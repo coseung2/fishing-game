@@ -1,0 +1,19 @@
+{
+  "asset_key": "map_shore_transition_tiles_v02",
+  "category": "vfx_sheet",
+  "source": "C:\\Users\\심보승\\Desktop\\Projects\\fishing game\\godot_fishing_aquarium\\assets\\tilesets\\map_shore_transition_tiles_v02.png",
+  "path": "res://assets/tilesets/map_shore_transition_tiles_v02.png",
+  "cell_width": 32,
+  "cell_height": 32,
+  "frames": 32,
+  "columns": 8,
+  "rows": 4,
+  "fps": 1,
+  "contexts": [
+    "map",
+    "tilemap_layer",
+    "shore_transition_tiles",
+    "terrain_transition"
+  ],
+  "source_method": "local_postprocess_from_image_gen_tiles"
+}

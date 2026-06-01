@@ -1,0 +1,20 @@
+{
+  "asset_key": "ui_hud_parts_v01",
+  "category": "ui_grid",
+  "source": "C:/Users/심보승/Desktop/Projects/fishing game/art_sources/generated/ui/ui_hud_parts_v01.png",
+  "path": "res://assets/ui/production/ui_hud_parts_v01.png",
+  "cell_width": 128,
+  "cell_height": 32,
+  "frames": 8,
+  "columns": 4,
+  "rows": 2,
+  "fps": 1,
+  "contexts": [
+    "hud",
+    "fishing_first_person"
+  ],
+  "source_method": "image_gen",
+  "warnings": [
+    "source dimensions are not evenly divisible by grid; edge pixels will be ignored"
+  ]
+}

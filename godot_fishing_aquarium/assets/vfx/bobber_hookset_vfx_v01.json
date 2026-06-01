@@ -1,0 +1,21 @@
+{
+  "asset_key": "bobber_hookset_vfx_v01",
+  "category": "vfx_sheet",
+  "source": "C:/Users/심보승/Desktop/Projects/fishing game/art_sources/generated/vfx/bobber_hookset_vfx_v01.png",
+  "path": "res://assets/vfx/bobber_hookset_vfx_v01.png",
+  "cell_width": 64,
+  "cell_height": 64,
+  "frames": 8,
+  "columns": 4,
+  "rows": 2,
+  "fps": 1,
+  "contexts": [
+    "hook",
+    "waiting",
+    "fight"
+  ],
+  "source_method": "image_gen",
+  "warnings": [
+    "source dimensions are not evenly divisible by grid; edge pixels will be ignored"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "fish_carp_swim_64x32_4f_v06",
+  "path": "res://assets/sprites/fish/fish_carp_swim_64x32_4f_v06.png",
+  "cell_width": 64,
+  "cell_height": 32,
+  "frames": 4,
+  "columns": 4,
+  "rows": 1,
+  "fps": 6,
+  "align": "center",
+  "source": "F:\\AI\\ComfyUI\\outputs\\fish_carp_test_v02\\pixelized\\fish_carp_pixel_00001_.png",
+  "note": "Four distinct readable swim poses: shallow up, strong up, shallow down, strong down."
+}

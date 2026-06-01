@@ -1,0 +1,314 @@
+{
+  "schema_version": 1,
+  "body_group": "carp_like",
+  "display_name": "잉어/붕어형",
+  "generated_at": "2026-06-01T16:02:10",
+  "source_sprite": "godot_fishing_aquarium/assets/sprites/fish/fish_carp_swim_64x32_4f_v06.png",
+  "source_metadata": "godot_fishing_aquarium/assets/sprites/fish/fish_carp_swim_64x32_4f_v06.json",
+  "prompt_path": "art_sources/generated/prompts/modular_carp_like_v01.prompt.txt",
+  "canvas": [
+    128,
+    96
+  ],
+  "anchors": {
+    "head": [
+      42,
+      48
+    ],
+    "body_center": [
+      66,
+      48
+    ],
+    "tail_joint": [
+      88,
+      48
+    ],
+    "dorsal_fin_joint": [
+      66,
+      31
+    ],
+    "pectoral_fin_joint": [
+      62,
+      56
+    ],
+    "belly_line": [
+      65,
+      62
+    ]
+  },
+  "layers": {
+    "base_swim": {
+      "path": "res://assets/sprites/fish/modular/carp_like/base_swim_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/base_swim_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "mask_body": {
+      "path": "res://assets/sprites/fish/modular/carp_like/mask_body_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/mask_body_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "mask_belly": {
+      "path": "res://assets/sprites/fish/modular/carp_like/mask_belly_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/mask_belly_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "mask_fins": {
+      "path": "res://assets/sprites/fish/modular/carp_like/mask_fins_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/mask_fins_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "mask_tail": {
+      "path": "res://assets/sprites/fish/modular/carp_like/mask_tail_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/mask_tail_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "tail_round": {
+      "path": "res://assets/sprites/fish/modular/carp_like/tail_round_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/tail_round_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "tail_fork": {
+      "path": "res://assets/sprites/fish/modular/carp_like/tail_fork_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/tail_fork_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "tail_fan": {
+      "path": "res://assets/sprites/fish/modular/carp_like/tail_fan_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/tail_fan_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "tail_paddle": {
+      "path": "res://assets/sprites/fish/modular/carp_like/tail_paddle_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/tail_paddle_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "tail_needle": {
+      "path": "res://assets/sprites/fish/modular/carp_like/tail_needle_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/tail_needle_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "fin_short": {
+      "path": "res://assets/sprites/fish/modular/carp_like/fin_short_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/fin_short_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "fin_long": {
+      "path": "res://assets/sprites/fish/modular/carp_like/fin_long_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/fin_long_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "fin_veil": {
+      "path": "res://assets/sprites/fish/modular/carp_like/fin_veil_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/fin_veil_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "fin_low": {
+      "path": "res://assets/sprites/fish/modular/carp_like/fin_low_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/fin_low_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "fin_broad": {
+      "path": "res://assets/sprites/fish/modular/carp_like/fin_broad_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/fin_broad_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "fin_streamer": {
+      "path": "res://assets/sprites/fish/modular/carp_like/fin_streamer_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/fin_streamer_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "shine_silver": {
+      "path": "res://assets/sprites/fish/modular/carp_like/shine_silver_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/shine_silver_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "shine_rainbow": {
+      "path": "res://assets/sprites/fish/modular/carp_like/shine_rainbow_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/shine_rainbow_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "shine_pearl": {
+      "path": "res://assets/sprites/fish/modular/carp_like/shine_pearl_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/shine_pearl_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "shine_muddy_gold": {
+      "path": "res://assets/sprites/fish/modular/carp_like/shine_muddy_gold_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/shine_muddy_gold_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "patterns_spots": {
+      "path": "res://assets/sprites/fish/modular/carp_like/patterns_spots_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/patterns_spots_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "patterns_stripes": {
+      "path": "res://assets/sprites/fish/modular/carp_like/patterns_stripes_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/patterns_stripes_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "patterns_gradient": {
+      "path": "res://assets/sprites/fish/modular/carp_like/patterns_gradient_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/patterns_gradient_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "patterns_lateral_line": {
+      "path": "res://assets/sprites/fish/modular/carp_like/patterns_lateral_line_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/patterns_lateral_line_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "patterns_mottle": {
+      "path": "res://assets/sprites/fish/modular/carp_like/patterns_mottle_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/patterns_mottle_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "patterns_saddle": {
+      "path": "res://assets/sprites/fish/modular/carp_like/patterns_saddle_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/patterns_saddle_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    },
+    "patterns_speckles": {
+      "path": "res://assets/sprites/fish/modular/carp_like/patterns_speckles_v01.png",
+      "source_path": "art_sources/generated/fish/modular/carp_like/patterns_speckles_v01.png",
+      "canvas": [
+        128,
+        96
+      ]
+    }
+  },
+  "gene_defaults": {
+    "body_color": "gold",
+    "secondary_color": "cream",
+    "pattern": "spots",
+    "tail_type": "round",
+    "fin_type": "short",
+    "shine": "none",
+    "size_scale": 1.0
+  },
+  "gene_to_layer": {
+    "pattern": {
+      "spots": "patterns_spots",
+      "stripes": "patterns_stripes",
+      "gradient": "patterns_gradient",
+      "lateral_line": "patterns_lateral_line",
+      "mottle": "patterns_mottle",
+      "saddle": "patterns_saddle",
+      "speckles": "patterns_speckles"
+    },
+    "tail_type": {
+      "round": "tail_round",
+      "fork": "tail_fork",
+      "fan": "tail_fan",
+      "paddle": "tail_paddle",
+      "needle": "tail_needle"
+    },
+    "fin_type": {
+      "short": "fin_short",
+      "long": "fin_long",
+      "veil": "fin_veil",
+      "low": "fin_low",
+      "broad": "fin_broad",
+      "streamer": "fin_streamer"
+    },
+    "shine": {
+      "silver": "shine_silver",
+      "rainbow": "shine_rainbow",
+      "pearl": "shine_pearl",
+      "muddy_gold": "shine_muddy_gold"
+    }
+  },
+  "palettes": {
+    "body_color": {
+      "brown": "#9b6a3c",
+      "gold": "#e7a63f",
+      "white": "#f4ead5",
+      "black": "#35302c",
+      "red": "#c9553f",
+      "blue_gray": "#6f8d9d"
+    },
+    "secondary_color": {
+      "none": "#ffffff00",
+      "cream": "#f4d99d",
+      "orange": "#d97b35",
+      "charcoal": "#4a4038"
+    }
+  }
+}

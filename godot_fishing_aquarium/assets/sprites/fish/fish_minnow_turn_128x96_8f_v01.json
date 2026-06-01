@@ -1,0 +1,20 @@
+{
+  "asset_key": "fish_minnow_turn_v01",
+  "category": "icon_sheet",
+  "source": "C:/Users/심보승/Desktop/Projects/fishing game/art_sources/generated/fish/fish_minnow_turn_v01.png",
+  "path": "res://assets/sprites/fish/fish_minnow_turn_128x96_8f_v01.png",
+  "cell_width": 128,
+  "cell_height": 96,
+  "frames": 8,
+  "columns": 2,
+  "rows": 4,
+  "fps": 11,
+  "contexts": [
+    "aquarium",
+    "turn"
+  ],
+  "source_method": "image_gen",
+  "warnings": [
+    "source dimensions are not evenly divisible by grid; edge pixels will be ignored"
+  ]
+}

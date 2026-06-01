@@ -1,0 +1,19 @@
+{
+  "asset_key": "map_props_fishery_v01",
+  "category": "prop_atlas",
+  "source": "C:/Users/심보승/Desktop/Projects/fishing game/art_sources/generated/props/map_props_fishery_v01.png",
+  "path": "res://assets/props/map_props_fishery_generated_v01.png",
+  "cell_width": 96,
+  "cell_height": 96,
+  "frames": 16,
+  "columns": 4,
+  "rows": 4,
+  "fps": 1,
+  "contexts": [
+    "map"
+  ],
+  "source_method": "image_gen",
+  "warnings": [
+    "source dimensions are not evenly divisible by grid; edge pixels will be ignored"
+  ]
+}

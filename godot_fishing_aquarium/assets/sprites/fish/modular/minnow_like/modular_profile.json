@@ -1,0 +1,313 @@
+{
+  "schema_version": 1,
+  "body_group": "minnow_like",
+  "display_name": "송사리/소형어형",
+  "generated_at": "2026-06-01T16:02:10",
+  "source_sprite": "godot_fishing_aquarium/assets/sprites/fish/fish_minnow_swim_96x64_4f_v01.png",
+  "source_metadata": "godot_fishing_aquarium/assets/sprites/fish/fish_minnow_swim_96x64_4f_v01.json",
+  "prompt_path": "art_sources/generated/prompts/modular_minnow_like_v01.prompt.txt",
+  "canvas": [
+    96,
+    64
+  ],
+  "anchors": {
+    "head": [
+      24,
+      34
+    ],
+    "body_center": [
+      48,
+      34
+    ],
+    "tail_joint": [
+      66,
+      34
+    ],
+    "dorsal_fin_joint": [
+      48,
+      25
+    ],
+    "pectoral_fin_joint": [
+      43,
+      41
+    ],
+    "belly_line": [
+      48,
+      45
+    ]
+  },
+  "layers": {
+    "base_swim": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/base_swim_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/base_swim_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "mask_body": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/mask_body_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/mask_body_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "mask_belly": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/mask_belly_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/mask_belly_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "mask_fins": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/mask_fins_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/mask_fins_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "mask_tail": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/mask_tail_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/mask_tail_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "tail_round": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/tail_round_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/tail_round_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "tail_fork": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/tail_fork_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/tail_fork_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "tail_fan": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/tail_fan_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/tail_fan_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "tail_paddle": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/tail_paddle_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/tail_paddle_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "tail_needle": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/tail_needle_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/tail_needle_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "fin_short": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/fin_short_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/fin_short_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "fin_long": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/fin_long_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/fin_long_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "fin_veil": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/fin_veil_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/fin_veil_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "fin_low": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/fin_low_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/fin_low_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "fin_broad": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/fin_broad_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/fin_broad_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "fin_streamer": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/fin_streamer_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/fin_streamer_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "shine_silver": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/shine_silver_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/shine_silver_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "shine_rainbow": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/shine_rainbow_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/shine_rainbow_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "shine_pearl": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/shine_pearl_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/shine_pearl_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "shine_muddy_gold": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/shine_muddy_gold_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/shine_muddy_gold_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "patterns_spots": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/patterns_spots_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/patterns_spots_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "patterns_stripes": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/patterns_stripes_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/patterns_stripes_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "patterns_gradient": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/patterns_gradient_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/patterns_gradient_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "patterns_lateral_line": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/patterns_lateral_line_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/patterns_lateral_line_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "patterns_mottle": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/patterns_mottle_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/patterns_mottle_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "patterns_saddle": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/patterns_saddle_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/patterns_saddle_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    },
+    "patterns_speckles": {
+      "path": "res://assets/sprites/fish/modular/minnow_like/patterns_speckles_v01.png",
+      "source_path": "art_sources/generated/fish/modular/minnow_like/patterns_speckles_v01.png",
+      "canvas": [
+        96,
+        64
+      ]
+    }
+  },
+  "gene_defaults": {
+    "body_color": "silver",
+    "secondary_color": "none",
+    "pattern": "lateral_line",
+    "tail_type": "fork",
+    "fin_type": "short",
+    "shine": "none",
+    "size_scale": 1.0
+  },
+  "gene_to_layer": {
+    "pattern": {
+      "spots": "patterns_spots",
+      "stripes": "patterns_stripes",
+      "gradient": "patterns_gradient",
+      "lateral_line": "patterns_lateral_line",
+      "mottle": "patterns_mottle",
+      "saddle": "patterns_saddle",
+      "speckles": "patterns_speckles"
+    },
+    "tail_type": {
+      "round": "tail_round",
+      "fork": "tail_fork",
+      "fan": "tail_fan",
+      "paddle": "tail_paddle",
+      "needle": "tail_needle"
+    },
+    "fin_type": {
+      "short": "fin_short",
+      "long": "fin_long",
+      "veil": "fin_veil",
+      "low": "fin_low",
+      "broad": "fin_broad",
+      "streamer": "fin_streamer"
+    },
+    "shine": {
+      "silver": "shine_silver",
+      "rainbow": "shine_rainbow",
+      "pearl": "shine_pearl",
+      "muddy_gold": "shine_muddy_gold"
+    }
+  },
+  "palettes": {
+    "body_color": {
+      "silver": "#c6d0cc",
+      "olive": "#8d9863",
+      "pale_gold": "#d7bd70",
+      "blue": "#5c91c2",
+      "white": "#edf0df"
+    },
+    "secondary_color": {
+      "none": "#ffffff00",
+      "cream": "#e8d6ad",
+      "orange": "#d89042",
+      "charcoal": "#3d4540"
+    }
+  }
+}

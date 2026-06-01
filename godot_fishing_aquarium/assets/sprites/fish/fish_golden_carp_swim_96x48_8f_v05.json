@@ -1,0 +1,13 @@
+{
+  "name": "fish_golden_carp_swim_96x48_8f_v05",
+  "path": "res://assets/sprites/fish/fish_golden_carp_swim_96x48_8f_v05.png",
+  "cell_width": 96,
+  "cell_height": 48,
+  "frames": 8,
+  "columns": 8,
+  "rows": 1,
+  "fps": 10,
+  "align": "right-head-locked",
+  "source": "C:\\Users\\심보승\\Desktop\\Obsidian Vault\\fishing game\\godot_fishing_aquarium\\assets\\source\\fish\\fish_golden_carp_reference_v01_transparent.png",
+  "method": "head locked; balanced clean tail and fin motion"
+}

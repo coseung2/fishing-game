@@ -1,0 +1,21 @@
+{
+  "asset_key": "icons_fishing_gear_v01",
+  "category": "icon_sheet",
+  "source": "C:/Users/심보승/Desktop/Projects/fishing game/art_sources/generated/icons/icons_fishing_gear_v01.png",
+  "path": "res://assets/icons/icons_fishing_gear_v01.png",
+  "cell_width": 32,
+  "cell_height": 32,
+  "frames": 16,
+  "columns": 8,
+  "rows": 2,
+  "fps": 1,
+  "contexts": [
+    "hud",
+    "inventory",
+    "upgrade"
+  ],
+  "source_method": "image_gen",
+  "warnings": [
+    "source dimensions are not evenly divisible by grid; edge pixels will be ignored"
+  ]
+}

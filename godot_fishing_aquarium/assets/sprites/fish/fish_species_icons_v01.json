@@ -1,0 +1,31 @@
+{
+  "asset_key": "fish_species_icons_v01",
+  "category": "icon_sheet",
+  "source": "C:/Users/심보승/Desktop/Projects/fishing game/art_sources/generated/fish/fish_species_icons_v01.png",
+  "path": "res://assets/sprites/fish/fish_species_icons_v01.png",
+  "cell_width": 96,
+  "cell_height": 64,
+  "frames": 9,
+  "columns": 3,
+  "rows": 3,
+  "fps": 1,
+  "contexts": [
+    "collection",
+    "aquarium",
+    "fight_visibility",
+    "result"
+  ],
+  "source_method": "image_gen",
+  "warnings": [],
+  "cells": {
+    "fish_minnow_icon": 0,
+    "fish_sea_bream_icon": 1,
+    "fish_ayu_icon": 2,
+    "fish_catfish_icon": 3,
+    "fish_jellyfish_icon": 4,
+    "fish_bass_icon": 5,
+    "fish_tuna_icon": 6,
+    "fish_trout_icon": 7,
+    "fish_halibut_icon": 8
+  }
+}

@@ -1,0 +1,88 @@
+{
+  "source_template": "F:\\AI\\ComfyUI\\_analysis\\8gb_vram_workflow\\8GB VRAM Workflow\\LTX2.3 8GB VRAM workflow.json",
+  "model_files": {
+    "unet": "F:/AI/models/ComfyUI/unet/LTX-2.3-22B-distilled-1.1-Q4_K_M.gguf",
+    "video_vae": "F:/AI/models/ComfyUI/vae/LTX23_video_vae_bf16.safetensors",
+    "audio_vae": "F:/AI/models/ComfyUI/vae/LTX23_audio_vae_bf16.safetensors",
+    "text_projection": "F:/AI/models/ComfyUI/text_encoders/ltx-2.3_text_projection_bf16.safetensors"
+  },
+  "variants": {
+    "ltx_fish_swim_i2v_v01.json": {
+      "id": "ltx-fish-swim-i2v-v01",
+      "input": "source_fish.png",
+      "fps": 10,
+      "frames": 17,
+      "width": 512,
+      "height": 512,
+      "filename_prefix": "ltx/fish_swim/fish_swim_ltx",
+      "prompt": "Pixel art golden carp fish swimming in place on a perfectly static plain background, fixed camera. The fish itself moves visibly in every frame: head gently nods, body bends in a clear S-curve, tail fin sweeps widely left and right, pectoral and belly fins flutter. Keep the same fish identity, same scale, full body visible, centered framing, loopable short game animation, crisp pixel art edges.",
+      "negative": "static subject, frozen pose, identical frames, only background changes, background flicker, camera movement, zoom, crop, rotation, blurry, motion smear, changing identity, changing colors, text, watermark, deformed anatomy, no tail movement, no fin movement, fish statue"
+    },
+    "ltx_fish_turn_i2v_v01.json": {
+      "id": "ltx-fish-turn-i2v-v01",
+      "input": "source_fish.png",
+      "fps": 10,
+      "frames": 25,
+      "width": 512,
+      "height": 512,
+      "filename_prefix": "ltx/fish_turn/fish_turn_ltx",
+      "prompt": "Pixel art golden carp fish turning around in place on a perfectly static plain background, fixed camera. The fish changes direction through a clear turn animation: side view facing right, body compresses and rotates through a narrow three-quarter/front pose, tail crosses behind the body, then side view facing left. Pectoral fins flutter, tail follows through, same fish identity and colors, full body visible, centered, loopable game animation.",
+      "negative": "static subject, frozen pose, identical frames, only background changes, background flicker, camera movement, zoom, crop, rotation, blurry, motion smear, changing identity, changing colors, text, watermark, deformed anatomy, instant flip, mirror cut, static side view, no turn, only background changes"
+    },
+    "ltx_character_walk_i2v_v01.json": {
+      "id": "ltx-character-walk-i2v-v01",
+      "input": "source_character.png",
+      "fps": 10,
+      "frames": 25,
+      "width": 512,
+      "height": 512,
+      "filename_prefix": "ltx/character_walk/character_walk_ltx",
+      "prompt": "Pixel art chibi fisherman character walking in place, fixed camera, full body centered, stable outfit and colors. Clear readable walk cycle with alternating feet, knees bending, arms swinging opposite the legs, subtle body bob, loopable game animation, crisp pixel art edges, plain static background.",
+      "negative": "static subject, frozen pose, identical frames, only background changes, background flicker, camera movement, zoom, crop, rotation, blurry, motion smear, changing identity, changing colors, text, watermark, deformed anatomy, standing still, no leg movement, no arm movement, sliding feet"
+    },
+    "ltx_character_cast_i2v_v01.json": {
+      "id": "ltx-character-cast-i2v-v01",
+      "input": "source_character.png",
+      "fps": 10,
+      "frames": 25,
+      "width": 512,
+      "height": 512,
+      "filename_prefix": "ltx/character_cast/character_cast_ltx",
+      "prompt": "Pixel art chibi fisherman casting a fishing rod, fixed camera, full body centered, same outfit and colors. Clear casting action: rod pulls back, body twists, rod swings forward, line releases, then returns to fishing stance. Exaggerated readable 2D game motion, loopable action preview, crisp pixel art edges, plain static background.",
+      "negative": "static subject, frozen pose, identical frames, only background changes, background flicker, camera movement, zoom, crop, rotation, blurry, motion smear, changing identity, changing colors, text, watermark, deformed anatomy, no rod movement, standing still, disappearing rod, extra limbs"
+    },
+    "ltx_bobber_bite_i2v_v01.json": {
+      "id": "ltx-bobber-bite-i2v-v01",
+      "input": "source_bobber.png",
+      "fps": 10,
+      "frames": 17,
+      "width": 512,
+      "height": 512,
+      "filename_prefix": "ltx/bobber_bite/bobber_bite_ltx",
+      "prompt": "Pixel art fishing bobber bite animation, fixed camera, centered object, plain static background. The bobber floats, twitches, dips below the water line, pops up, then shakes again. Clear readable game UI animation, same bobber identity and colors, crisp pixel art edges.",
+      "negative": "static subject, frozen pose, identical frames, only background changes, background flicker, camera movement, zoom, crop, rotation, blurry, motion smear, changing identity, changing colors, text, watermark, deformed anatomy, static bobber, no dip, no bite motion, camera movement"
+    },
+    "ltx_reel_spin_i2v_v01.json": {
+      "id": "ltx-reel-spin-i2v-v01",
+      "input": "source_reel.png",
+      "fps": 12,
+      "frames": 17,
+      "width": 512,
+      "height": 512,
+      "filename_prefix": "ltx/reel_spin/reel_spin_ltx",
+      "prompt": "Pixel art fishing reel handle spinning, fixed camera, centered object, plain static background. The reel handle rotates smoothly through a full cycle, metal body remains coherent, crank motion is readable, loopable game animation, crisp pixel art edges.",
+      "negative": "static subject, frozen pose, identical frames, only background changes, background flicker, camera movement, zoom, crop, rotation, blurry, motion smear, changing identity, changing colors, text, watermark, deformed anatomy, static reel, no rotation, warped object, camera movement"
+    },
+    "ltx_aquarium_prop_i2v_v01.json": {
+      "id": "ltx-aquarium-prop-i2v-v01",
+      "input": "source_aquarium_prop.png",
+      "fps": 8,
+      "frames": 17,
+      "width": 512,
+      "height": 512,
+      "filename_prefix": "ltx/aquarium_prop/aquarium_prop_ltx",
+      "prompt": "Pixel art aquarium decoration idle animation, fixed camera, centered object, plain static background. Aquatic plant leaves or soft decoration parts sway gently underwater while the base stays stable. Subtle readable loopable game animation, same colors and silhouette, crisp pixel art edges.",
+      "negative": "static subject, frozen pose, identical frames, only background changes, background flicker, camera movement, zoom, crop, rotation, blurry, motion smear, changing identity, changing colors, text, watermark, deformed anatomy, static prop, only background changes, object melts, camera movement"
+    }
+  }
+}

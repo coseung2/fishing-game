@@ -1,0 +1,21 @@
+{
+  "asset_key": "map_shore_transition_overlay_v01",
+  "category": "vfx_sheet",
+  "source": "C:/Users/심보승/Desktop/Projects/fishing game/art_sources/generated/tilesets/map_shore_transition_overlay_v01.png",
+  "path": "res://assets/tilesets/map_shore_transition_overlay_v01.png",
+  "cell_width": 64,
+  "cell_height": 64,
+  "frames": 12,
+  "columns": 4,
+  "rows": 3,
+  "fps": 1,
+  "contexts": [
+    "map",
+    "water_overlay",
+    "shore_transition_overlay"
+  ],
+  "source_method": "image_gen",
+  "warnings": [
+    "source dimensions are not evenly divisible by grid; edge pixels will be ignored"
+  ]
+}

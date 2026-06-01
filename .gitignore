@@ -1,0 +1,43 @@
+# Godot local/editor generated files
+.godot/
+godot_fishing_aquarium/.godot/
+*.tmp
+*.temp
+*.bak
+
+# Python/tooling caches
+__pycache__/
+.pytest_cache/
+*.py[cod]
+
+# Generated verification/playtest reports
+reports/
+godot_fishing_aquarium/reports/
+
+# RunPod and raw generation outputs
+outputs/
+runpod_jobs/
+
+# Large generated source experiments; keep plans and curated final game assets.
+art_sources/generated/
+art_sources/**/*.zip
+art_sources/**/*.mp4
+art_sources/**/*.webm
+
+# Local OS/editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Godot export/build outputs
+builds/
+exports/
+*.pck
+*.exe
+*.apk
+*.aab
+*.ipa
+
+# Local environment
+.env
+.env.*

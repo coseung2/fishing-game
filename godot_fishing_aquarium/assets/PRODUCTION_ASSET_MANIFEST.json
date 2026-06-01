@@ -1,0 +1,214 @@
+{
+  "schema_version": 1,
+  "static_assets": {
+    "map_tiles_fishery_v01": {
+      "path": "res://assets/tilesets/map_tiles_fishery_generated_v01.png",
+      "metadata": "res://assets/tilesets/map_tiles_fishery_generated_v01.json",
+      "context": "map",
+      "fallback": "res://assets/tilesets/fishery_tileset_v02.png"
+    },
+    "map_tiles_fishery_v02": {
+      "path": "res://assets/tilesets/map_tiles_fishery_generated_v02.png",
+      "metadata": "res://assets/tilesets/map_tiles_fishery_generated_v02.json",
+      "context": "map",
+      "fallback": "res://assets/tilesets/map_tiles_fishery_generated_v01.png"
+    },
+    "map_tiles_fishery_v03": {
+      "path": "res://assets/tilesets/map_tiles_fishery_generated_v03.png",
+      "metadata": "res://assets/tilesets/map_tiles_fishery_generated_v03.json",
+      "context": "map",
+      "fallback": "res://assets/tilesets/map_tiles_fishery_generated_v02.png"
+    },
+    "map_tiles_fishery_v04": {
+      "path": "res://assets/tilesets/map_tiles_fishery_generated_v04.png",
+      "metadata": "res://assets/tilesets/map_tiles_fishery_generated_v04.json",
+      "context": "map",
+      "fallback": "res://assets/tilesets/map_tiles_fishery_generated_v03.png"
+    },
+    "map_tiles_fishery_v05": {
+      "path": "res://assets/tilesets/map_tiles_fishery_generated_v05.png",
+      "metadata": "res://assets/tilesets/map_tiles_fishery_generated_v05.json",
+      "context": "map",
+      "fallback": "res://assets/tilesets/map_tiles_fishery_generated_v03.png"
+    },
+    "map_props_fishery_v01": {
+      "path": "res://assets/props/map_props_fishery_generated_v01.png",
+      "metadata": "res://assets/props/map_props_fishery_generated_v01.json",
+      "context": "map",
+      "fallback": "res://assets/props/fishery_props_atlas_v01.png"
+    },
+    "bg_fishing_river_upper_v01": {
+      "path": "res://assets/backgrounds/bg_fishing_river_upper_v01.png",
+      "context": "fishing_first_person"
+    },
+    "bg_fishing_lake_v01": {
+      "path": "res://assets/backgrounds/bg_fishing_lake_v01.png",
+      "context": "fishing_first_person",
+      "fallback": "res://assets/ui/production/fishing_view_lake_bg.png"
+    },
+    "bg_fishing_sea_breakwater_v01": {
+      "path": "res://assets/backgrounds/bg_fishing_sea_breakwater_v01.png",
+      "context": "fishing_first_person"
+    },
+    "bg_aquarium_room_v01": {
+      "path": "res://assets/backgrounds/bg_aquarium_room_v01.png",
+      "context": "aquarium",
+      "fallback": "res://assets/ui/production/aquarium_room_bg.png"
+    },
+    "bg_main_menu_lake_v01": {
+      "path": "res://assets/backgrounds/bg_main_menu_lake_v01.png",
+      "context": "main_menu",
+      "fallback": "res://assets/ui/production/title_lake_bg.png"
+    },
+    "bg_collection_book_v01": {
+      "path": "res://assets/backgrounds/bg_collection_book_v01.png",
+      "context": "collection",
+      "fallback": "res://assets/ui/production/collection_book_bg.png"
+    },
+    "ui_hud_fishing_v01": {
+      "path": "res://assets/ui/production/ui_hud_fishing_generated_v01.png",
+      "context": "hud"
+    },
+    "ui_hud_parts_v01": {
+      "path": "res://assets/ui/production/ui_hud_parts_v01.png",
+      "metadata": "res://assets/ui/production/ui_hud_parts_v01.json",
+      "context": "hud"
+    },
+    "ui_menu_parts_v01": {
+      "path": "res://assets/ui/production/ui_menu_parts_v01.png",
+      "metadata": "res://assets/ui/production/ui_menu_parts_v01.json",
+      "context": "main_menu"
+    },
+    "ui_collection_parts_v01": {
+      "path": "res://assets/ui/production/ui_collection_parts_v01.png",
+      "metadata": "res://assets/ui/production/ui_collection_parts_v01.json",
+      "context": "collection"
+    },
+    "ui_collection_parts_v03": {
+      "path": "res://assets/ui/production/ui_collection_parts_v03.png",
+      "metadata": "res://assets/ui/production/ui_collection_parts_v03.json",
+      "context": "collection"
+    },
+    "ui_collection_parts_v04": {
+      "path": "res://assets/ui/production/ui_collection_parts_v04.png",
+      "metadata": "res://assets/ui/production/ui_collection_parts_v04.json",
+      "context": "collection",
+      "fallback": "res://assets/ui/production/ui_collection_parts_v03.png"
+    },
+    "ui_global_chrome_v01": {
+      "path": "res://assets/ui/production/ui_global_chrome_v01.png",
+      "metadata": "res://assets/ui/production/ui_global_chrome_v01.json",
+      "context": "global_navigation"
+    },
+    "aquarium_tank_parts_v01": {
+      "path": "res://assets/ui/production/aquarium_tank_parts_v01.png",
+      "metadata": "res://assets/ui/production/aquarium_tank_parts_v01.json",
+      "context": "aquarium"
+    },
+    "map_player_walk_v01": {
+      "path": "res://assets/sprites/map/map_player_walk_v01.png",
+      "metadata": "res://assets/sprites/map/map_player_walk_v01.json",
+      "context": "map"
+    },
+    "icons_fishing_gear_v01": {
+      "path": "res://assets/icons/icons_fishing_gear_v01.png",
+      "metadata": "res://assets/icons/icons_fishing_gear_v01.json",
+      "context": "hud"
+    },
+    "rod_parts_first_person_v01": {
+      "path": "res://assets/props/rod_parts_first_person_v01.png",
+      "metadata": "res://assets/props/rod_parts_first_person_v01.json",
+      "context": "fishing_first_person"
+    },
+    "bobber_hookset_vfx_v01": {
+      "path": "res://assets/vfx/bobber_hookset_vfx_v01.png",
+      "metadata": "res://assets/vfx/bobber_hookset_vfx_v01.json",
+      "context": "hook"
+    },
+    "fish_species_icons_v01": {
+      "path": "res://assets/sprites/fish/fish_species_icons_v01.png",
+      "metadata": "res://assets/sprites/fish/fish_species_icons_v01.json",
+      "context": "fish_icons"
+    },
+    "fish_minnow_swim_v01": {
+      "path": "res://assets/sprites/fish/fish_minnow_swim_96x64_4f_v01.png",
+      "metadata": "res://assets/sprites/fish/fish_minnow_swim_96x64_4f_v01.json",
+      "context": "fish_swim"
+    },
+    "fish_minnow_turn_v01": {
+      "path": "res://assets/sprites/fish/fish_minnow_turn_128x96_8f_v01.png",
+      "metadata": "res://assets/sprites/fish/fish_minnow_turn_128x96_8f_v01.json",
+      "context": "fish_turn"
+    },
+    "fish_catfish_swim_v01": {
+      "path": "res://assets/sprites/fish/fish_catfish_swim_96x64_4f_v01.png",
+      "metadata": "res://assets/sprites/fish/fish_catfish_swim_96x64_4f_v01.json",
+      "context": "fish_swim"
+    },
+    "fish_catfish_turn_v01": {
+      "path": "res://assets/sprites/fish/fish_catfish_turn_128x96_8f_v01.png",
+      "metadata": "res://assets/sprites/fish/fish_catfish_turn_128x96_8f_v01.json",
+      "context": "fish_turn"
+    },
+    "fish_bass_swim_v01": {
+      "path": "res://assets/sprites/fish/fish_bass_swim_96x64_4f_v01.png",
+      "metadata": "res://assets/sprites/fish/fish_bass_swim_96x64_4f_v01.json",
+      "context": "fish_swim"
+    },
+    "fish_bass_turn_v01": {
+      "path": "res://assets/sprites/fish/fish_bass_turn_128x96_8f_v01.png",
+      "metadata": "res://assets/sprites/fish/fish_bass_turn_128x96_8f_v01.json",
+      "context": "fish_turn"
+    },
+    "fish_golden_carp_turn_v01": {
+      "path": "res://assets/sprites/fish/fish_golden_carp_turn_128x96_8f_v01.png",
+      "metadata": "res://assets/sprites/fish/fish_golden_carp_turn_128x96_8f_v01.json",
+      "context": "fish_turn"
+    },
+    "fish_carp_turn_v02": {
+      "path": "res://assets/sprites/fish/fish_carp_turn_128x96_8f_v02.png",
+      "metadata": "res://assets/sprites/fish/fish_carp_turn_128x96_8f_v02.json",
+      "context": "fish_turn"
+    },
+    "fish_tuna_swim_v01": {
+      "path": "res://assets/sprites/fish/fish_tuna_swim_128x64_4f_v01.png",
+      "metadata": "res://assets/sprites/fish/fish_tuna_swim_128x64_4f_v01.json",
+      "context": "fish_swim"
+    },
+    "fish_tuna_turn_v01": {
+      "path": "res://assets/sprites/fish/fish_tuna_turn_160x96_8f_v01.png",
+      "metadata": "res://assets/sprites/fish/fish_tuna_turn_160x96_8f_v01.json",
+      "context": "fish_turn"
+    },
+    "fish_sea_bream_swim_v01": {
+      "path": "res://assets/sprites/fish/fish_sea_bream_swim_96x64_4f_v01.png",
+      "metadata": "res://assets/sprites/fish/fish_sea_bream_swim_96x64_4f_v01.json",
+      "context": "fish_swim"
+    },
+    "fish_sea_bream_turn_v01": {
+      "path": "res://assets/sprites/fish/fish_sea_bream_turn_128x96_8f_v01.png",
+      "metadata": "res://assets/sprites/fish/fish_sea_bream_turn_128x96_8f_v01.json",
+      "context": "fish_turn"
+    },
+    "fish_ayu_swim_v01": {
+      "path": "res://assets/sprites/fish/fish_ayu_swim_96x64_4f_v01.png",
+      "metadata": "res://assets/sprites/fish/fish_ayu_swim_96x64_4f_v01.json",
+      "context": "fish_swim"
+    },
+    "fish_ayu_turn_v01": {
+      "path": "res://assets/sprites/fish/fish_ayu_turn_128x96_8f_v01.png",
+      "metadata": "res://assets/sprites/fish/fish_ayu_turn_128x96_8f_v01.json",
+      "context": "fish_turn"
+    },
+    "fish_jellyfish_pulse_v01": {
+      "path": "res://assets/sprites/fish/fish_jellyfish_pulse_96x96_4f_v01.png",
+      "metadata": "res://assets/sprites/fish/fish_jellyfish_pulse_96x96_4f_v01.json",
+      "context": "fish_swim"
+    },
+    "fish_jellyfish_turn_v01": {
+      "path": "res://assets/sprites/fish/fish_jellyfish_turn_128x128_8f_v01.png",
+      "metadata": "res://assets/sprites/fish/fish_jellyfish_turn_128x128_8f_v01.json",
+      "context": "fish_turn"
+    }
+  }
+}

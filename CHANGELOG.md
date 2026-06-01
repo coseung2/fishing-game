@@ -1,0 +1,484 @@
+# Changelog
+
+## 2026-06-01
+
+- Added pass_81 layer-specific shore transition tile support. `map_shore_transition_tiles_v01` is a 32px TileMapLayer-ready atlas derived from the directional shore sheet, and `WorldTileMapRenderer.gd` now supports per-layer tileset paths. v24 is preserved as rejected visual history because several placements became isolated colored artifacts in `reports/visual_snapshots_generated_pass_80/02_map.png`. Runtime now uses `fishery_overworld_tilemap_v25.json` with a conservative `shore_transition_tiles` TileMapLayer and 2 layer-specific tilesets verified by `--tilemap-smoke`. Snapshot evidence is `reports/visual_snapshots_generated_pass_81/02_map.png`; QA notes are in `reports/tilemap_layer_specific_shore_tiles_v25.md`.
+- Added pass_79 directional shore overlay integration. `map_shore_transition_overlay_v01` is a new image_gen 4x3 shoreline transition overlay atlas, preserved with prompt metadata, processed into a transparent Godot atlas, and spill-cleaned. v22 is preserved as rejected visual history because high-alpha corner/foam placements looked like floating terrain chunks in `reports/visual_snapshots_generated_pass_78/02_map.png`. Runtime now uses `fishery_overworld_tilemap_v23.json` with 10 conservative `ShoreTransitionOverlay` placements. Snapshot evidence is `reports/visual_snapshots_generated_pass_79/02_map.png`; QA notes are in `reports/tilemap_directional_shore_overlay_v23.md`.
+- Added pass_77 sparse shore transition layer. v20 is preserved as rejected visual history because its transition layer produced repeated orange stair-step shore bands in `reports/visual_snapshots_generated_pass_76/02_map.png`. Runtime now uses `fishery_overworld_tilemap_v21.json`, which keeps v19's v07 base tileset and adds only 13 conservative non-collision `transition_tiles` accents. Snapshot evidence is `reports/visual_snapshots_generated_pass_77/02_map.png`; QA notes are in `reports/tilemap_sparse_shore_transition_v21.md`.
+- Added pass_75 water/shore base tileset replacement. `map_tiles_fishery_v07` is a fresh image_gen 8x4 source tileset registered in `PRODUCTION_ASSET_PLAN.json`, processed into `map_tiles_fishery_generated_v07.png`, and connected through runtime map `fishery_overworld_tilemap_v19.json`. v19 preserves v18 map cells, collision, props, fishing points, and overlay groups while replacing the base water/shore visual source. Snapshot evidence is `reports/visual_snapshots_generated_pass_75/02_map.png`; QA notes are in `reports/tilemap_water_shore_base_v19.md`.
+- Added pass_74 large water overlay integration. `map_water_large_overlay_v01` is now preserved under `art_sources/generated/tilesets`, processed into a transparent 3x2 runtime atlas, registered in `PRODUCTION_ASSET_PLAN.json`, and placed through `water_overlay_groups` in runtime map `fishery_overworld_tilemap_v18.json`. `WorldMapOverlayRenderer.gd` now supports multiple overlay atlases, and `--tilemap-smoke` verifies both small and large water overlay atlases load. Snapshot evidence is `reports/visual_snapshots_generated_pass_74/02_map.png`; QA notes are in `reports/tilemap_large_water_overlay_v18.md`.
+- Added pass_73 water/shore overlay layer. `map_water_overlay_v01` is now preserved under `art_sources/generated/tilesets`, processed into a transparent 4x2 overlay atlas, registered in `PRODUCTION_ASSET_PLAN.json`, and rendered through the new `WorldMapOverlayRenderer.gd`. Runtime map `fishery_overworld_tilemap_v17.json` places 58 water/shore overlays and removes the purple-fringed ripple/ring placements seen in v16. Snapshot evidence is `reports/visual_snapshots_generated_pass_73/02_map.png`; QA notes are in `reports/tilemap_water_overlay_v17.md`.
+- Added pass_72 image_gen map tileset replacement. `map_tiles_fishery_v06` is now preserved under `art_sources/generated/tilesets`, processed into `map_tiles_fishery_generated_v06.png`, registered in `PRODUCTION_ASSET_PLAN.json`, and used by runtime map `fishery_overworld_tilemap_v15.json`. v15 keeps v06 shore/dock/path art while mixing water variants in low-frequency patches to reduce identical wave-grid repetition. Snapshot evidence is `reports/visual_snapshots_generated_pass_72/02_map.png`; QA notes are in `reports/tilemap_visual_source_v15.md`.
+- Added pass_71 overworld tilemap readability polish. Runtime now points to `fishery_overworld_tilemap_v13.json`, which rejects the checker-like water feel found during v12 visual review. v13 keeps the accepted generated v05 raster tileset, calms water into larger readable surfaces, shifts variation to foam/detail/prop layers, raises detail tiles from 89 to 128, increases separate prop placements from 25 to 31, and reduces grass max run from 27 to 15. `reports/tilemap_water_readability_v13.md` records the QA metrics, and `godot_tilemap_smoke` is now part of `tools/run_verification.py`.
+- Added pass_70 post-catch reward input handoff verification. The `Tab/V/G` reward badge is now backed by an explicit `--post-catch-reward-handoff-smoke`: `V` exhibits the first bag fish directly from the fishery map, `G` sells the bag and confirms the sale in `status_text`, and `Tab` moves to the aquarium. This closes the gap between a visible reward cue and an actually playable reward action.
+- Added pass_69 post-catch reward handoff polish. The fishery reward badge now has a visible `보상 선택` header plus three action chips for `Tab 수족관`, `V 전시`, and `G 판매`, keeping the actions in the map context before the player opens the aquarium. `--vertical-slice-smoke`, `--screen-asset-context-smoke`, `--ui-text-fit-smoke`, and `--visual-snapshot-smoke` pass, with updated snapshot evidence in `reports/visual_snapshots_generated_pass_69/04_reward_cue_map.png`.
+- Added pass_68 controlled hold and dash line-out tuning. Sustained high tension now has a controlled-hold relief path when the player stops reeling and matches rod direction/depth, while dash fish start farther out and line-out warnings accumulate overdrag pressure when the fish is kept near the spool limit too long. Agent-input telemetry is target PASS again with 6 sessions, 66.7% catch rate, avg max tension 94.8, avg danger time 1.39s, and avg risk-cue time 3.20s (`reports/agent_input_pass_68_dash_distance_final_summary.md`).
+- Added pass_67 risk cue de-noising. Long high-tension fights now distinguish urgent danger from sustained hold-state feedback: `risk_cue_time` counts actionable danger/slack/line-out/strike cues instead of the whole danger duration, and the HUD shifts older non-critical high tension to `버티기` copy. `reports/agent_input_pass_67_risk_cue_summary.md` is target PASS at 6 sessions, 66.7% catch rate, avg max tension 99.6, and avg risk-cue time 3.44s, down from pass_66's 8.56s. Remaining issue: total danger time is still high, so the next play review should judge whether tension feels like readable pressure or too much sustained red-zone fighting.
+- Added pass_66 dash burst readability tuning. Dash fish now use shorter burst windows, a slightly softer sustained pull curve, a small direction-match relief during bursts, and a dash-only line-out pressure scale so agent-input catch rate stays in target instead of becoming too easy. `reports/agent_input_pass_66_dash_lineout_summary.md` is target PASS at 6 sessions, 66.7% catch rate, avg max tension 100.5, with dash pattern catch rate 33.3%. Remaining issue: danger/risk cues are visible for long stretches and need real-input readability review.
+- Added pass_65 dash/overdrag fairness tuning. Overdrag no longer fails immediately on the exact frame line-out reaches capacity; it now requires a short `line_out_over_time` window, and high-drag plus matched rod direction can slowly recover line-out without reeling. Agent-controlled real-input telemetry remains target PASS at 6 sessions, 66.7% catch rate, avg max tension 100.7, with repeated overdrag reduced from 2 to 1. The new remaining fight-feel issue is dash tension spike readability (`reports/agent_input_pass_65_dash_tuned_summary.md`).
+- Added `--fishing-phase-snapshot-smoke` for fixed first-person fishing phase review. It captures AIMING, WAITING, HOOK, near FIGHT, deep/far FIGHT, and LANDING states, verifies context-specific sprite visibility, and checks that deep/far fish are less prominent than near fish. The non-fight tackle HUD is now more compact and no longer overlaps its icon strip. Latest snapshots are `reports/fishing_phase_snapshots_pass_64`.
+- Compacted the persistent top UI on non-fishing screens. The title/status/tabs now occupy a much shorter top bar, keep text fitted, and leave more map and screen space visible. The overworld renderer now loads `fishery_overworld_tilemap_v11.json`, which keeps the accepted generated v05 tileset but adds mild grass/detail variation while rejecting the stronger v10 water variation that created checker-like bands. Latest snapshots are `reports/visual_snapshots_generated_pass_63`.
+- Replaced the fishery idle bottom label row with a custom two-line mini HUD bar. The HUD now draws explicit cells for action, bait/bag, rod/tackle, and goal/reward cues using generated HUD frames and gear icons, with each text line fitted inside its cell instead of relying on multiline HBox labels. Latest snapshots are `reports/visual_snapshots_generated_pass_62`.
+- Folded the fishery idle gear dock fully into the bottom HUD. The map screen no longer draws a floating right-side fishery panel; bait, bag, rod upgrade, line, hook, float depth, tier goal, point action, and sell/exhibit cues are compacted into the bottom HUD with short labels so text does not escape its UI bar. Latest snapshots are `reports/visual_snapshots_generated_pass_61`.
+- Converted the fishery idle helper from a tall preparation panel into a compact gear dock. The panel now draws from a fixed 244x228 dock rect (236x204 after a catch), hides RichText children before layout so hidden content cannot force the panel tall, uses short rod/quest labels, and keeps line/hook details in the bottom HUD. Latest snapshots are `reports/visual_snapshots_generated_pass_60`.
+- Added a post-catch fishery reward compact mode. After a catch, the right fishery panel shrinks from the normal 292x352 preparation panel to a 276x306 reward-aware panel, stops repeating the full caught status line, and shows only next-cast essentials while the bottom badge remains the primary `Tab/V/G` reward cue. Latest snapshots are `reports/visual_snapshots_generated_pass_58`.
+- Compacted the first-person FIGHT tackle HUD to four rows or fewer. Gear setup is collapsed into one summary row, fight-only icons are reduced to tension/slack/distance/depth, and `--ui-cue-smoke` now guards against the long control manual returning to the fight HUD. Latest snapshots are `reports/visual_snapshots_generated_pass_55`.
+- Added `--fight-line-state-smoke` for fixed neutral/danger/slack first-person fight line review. The smoke validates line width/color behavior in headless runs, writes three state snapshots in visible runs, and fixes the neutral pressure cue percent-formatting issue. Latest snapshots are `reports/visual_snapshots_generated_pass_54`.
+- Reduced first-person fight HUD density and line over-emphasis. The active fight HUD no longer repeats the long control manual during FIGHT, combines tension/line/depth into a compact row, and uses `line_feedback_width()` so the fishing line only becomes thick/bright in danger or strike states. Latest snapshots are `reports/visual_snapshots_generated_pass_53`.
+- Split the aquarium reward information into data lines and a visual-only compact summary. The aquarium screen now draws a 3-row, 62px-high bottom summary instead of the older 4-row block, while `--aquarium-reward-smoke` and `--vertical-slice-smoke` verify the summary stays compact. Latest snapshots are `reports/visual_snapshots_generated_pass_52`.
+- Hid the aquarium right-side management panel so the aquarium screen reads as a display/reward surface instead of a dashboard. Reward/income/storage cues remain in the tank-bottom summary, and `--screen-asset-context-smoke` now verifies the aquarium keeps exhibit sprites primary. Latest snapshots are `reports/visual_snapshots_generated_pass_51`.
+- Tuned live aquarium patrol depth for multi-fish displays. Aquarium fish now use up to 7 lanes, lane-depth scale and opacity, species-specific patrol phase/speed offsets, and lane-based z-indexing; `--aquarium-patrol-smoke` now also checks lane-sorted z-index. Latest patrol snapshots are `reports/visual_snapshots_generated_pass_50`.
+- Generated and integrated `ui_collection_parts_v04`, a collection row art restyle that removes the scroll/button-like row decoration from the previous card pass. Runtime now points `ui_collection_parts_generated` at v04, the production manifest records v04 with v03 fallback, and locked collection rows use a shorter `발견 후 단서 공개` cue instead of repeated centered `단서 잠김` text. Latest visual snapshots are `reports/visual_snapshots_generated_pass_49`.
+- Added a collection composition polish pass. The collection list now uses a dedicated right-page content rect, starts farther from the book spine, sits on a translucent paper panel, and has a `--collection-layout-smoke` gate to prevent rows from drifting outside the intended page area. Latest visual snapshots are `reports/visual_snapshots_generated_pass_48`.
+- Expanded the text-overflow polish pass from internal asset-review cards to player-facing screens. Top/status/bottom Label text and draw-string text in the menu, cast aim prompt, tackle HUD, context cue, aquarium reward summary, and collection rows now use width fitting, backed by `--ui-text-fit-smoke`. Latest visual snapshots are `reports/visual_snapshots_generated_pass_47`.
+- Added `--aquarium-patrol-smoke` for all-current-fish aquarium patrol review. It stages 9 catalog fish, validates swim/turn assets, checks sprites remain inside the tank, and can save left-turn, mid-swim, and right-turn snapshots. Multi-fish aquarium display now uses up to 6 lanes with density scaling, and asset review cards use `fit_text_to_width()` to prevent long asset labels from escaping compact UI boxes. Latest patrol snapshots are `reports/visual_snapshots_generated_pass_46`.
+- Completed primary current-catalog fish turn coverage with `fish_minnow_turn_v01`, `fish_carp_turn_v02`, and `fish_golden_carp_turn_v01`. 송사리, 붕어, and 비단잉어 now have generated turn sheets connected through `turn_asset_key`, and runtime uses the 2x4 production-format carp turn instead of the older 1-row prototype. Asset review now shows 21 manifest assets; latest accepted visual snapshots are `reports/visual_snapshots_generated_pass_45`.
+- Added current-catalog generated turn coverage for 메기, 황금참치, 청줄돔, 은어, and 야광해파리 with `fish_catfish_turn_v01`, `fish_tuna_turn_v01`, `fish_sea_bream_turn_v01`, `fish_ayu_turn_v01`, and `fish_jellyfish_turn_v01`. The new sheets are preserved under `art_sources/generated/fish`, processed into transparent Godot sheets/metadata, registered in manifests and `AssetDB`, and connected through `turn_asset_key`. Asset review now uses a 5-column compact grid for 18 manifest assets; latest accepted visual snapshots are `reports/visual_snapshots_generated_pass_44`.
+- Added `--aquarium-turn-smoke`, a dedicated runtime check and optional snapshot path for aquarium fish direction changes. The smoke verifies that 대물 농어 uses `fish_bass_turn` texture/region during the turn window, and pass 42 fixed the left-edge turn scale so the fish faces back into the tank. Snapshot evidence is `reports/visual_snapshots_generated_pass_42/08_aquarium_turn.png`.
+- Completed current-catalog P0 swim/pulse runtime coverage with `fish_sea_bream_swim_v01`, `fish_ayu_swim_v01`, and `fish_jellyfish_pulse_v01`. 청줄돔, 은어, and 야광해파리 now use generated sprite/pulse sheets instead of static icon fallback. Asset review now uses a 4-column compact grid for 13 current manifest assets, and latest accepted visual snapshots are `reports/visual_snapshots_generated_pass_41`.
+
+## 2026-05-31
+
+- Added `fish_bass_turn_v01`, the first runtime-connected P0 turn sheet after the earlier carp prototype. Aquarium fish now patrol left/right instead of wrapping one-way, and the 대물 농어 catalog entry uses `turn_asset_key = fish_bass_turn` so tank-edge direction changes can play an 8-frame turn animation. `SpriteSheetAnimator.gd` now supports deterministic frame-index application, and `tools/process_static_generated_assets.py` supports `fit_scale` for padded turn sheets. Latest accepted visual snapshots are `reports/visual_snapshots_generated_pass_40`.
+- Expanded P0 fish swim coverage with `fish_catfish_swim_v01`, `fish_bass_swim_v01`, and `fish_tuna_swim_v01`. The generated sheets are preserved under `art_sources/generated/fish`, processed into transparent Godot sprite sheets, registered through the sprite manifest and `AssetDB`, and connected to the 메기, 대물 농어, and 황금참치 catalog entries. Asset review now uses a 3x3 compact grid and hides the side helper panel so all 9 current manifest assets fit on screen. Latest accepted visual snapshots are `reports/visual_snapshots_generated_pass_39`.
+- Generated and integrated `fish_minnow_swim_v01`, a 2x2 image_gen raster swim sheet for 송사리. It is preserved under `art_sources/generated/fish`, processed into `fish_minnow_swim_96x64_4f_v01.png` with transparent metadata, registered in `ASSET_MANIFEST.json` and `AssetDB`, and connected to the 송사리 fish catalog entry so the first P0 species now uses a swim sheet instead of only the static icon atlas. Latest accepted visual snapshots are `reports/visual_snapshots_generated_pass_38`.
+- Added `docs/FULL_PRODUCTION_OUTPUT_PLAN.md`, a full-output execution plan that treats every screen, sprite group, UI/VFX layer, data set, verification gate, and later 4x regional expansion as the target instead of optimizing around the first generated asset.
+- Generated and integrated `fish_species_icons_v01`, a 3x3 image_gen raster fish icon atlas for minnow, sea bream, ayu, catfish, jellyfish, bass, tuna, trout, and halibut. The atlas is processed into transparent Godot assets, mapped through `AssetDB` by per-species cell offsets, and used by the fish catalog so collection thumbnails and locked silhouettes are species-specific instead of generic procedural fish marks. Latest accepted collection snapshots are `reports/visual_snapshots_generated_pass_36`.
+- Strengthened first-person fishing input feedback: line rendering now bends and changes thickness/color with tension/slack, rod tip position reacts to fish pressure, hookset always draws a readable shrinking timing ring over the bobber, and fish pressure wake arcs show fight direction. Latest accepted first-person snapshots are `reports/visual_snapshots_generated_pass_34`.
+- Rebuilt the idle fishery gear/upgrade surface into an icon-led compact preparation panel. The right panel now keeps bait, line, hook, float depth, rod tier upgrade status, and bag sell value near the fishing-start context without dumping a long RichText instruction block over the map. Latest accepted snapshots are `reports/visual_snapshots_generated_pass_33`.
+- Reworked the collection/codex screen into a book-first layout: collection now hides the side helper panel, uses a single scan-friendly row list on the right page, shows discovered fish thumbnails/strategy data in-row, and keeps progress/next clue inside the book instead of duplicating the list in a side panel. Latest accepted snapshots are `reports/visual_snapshots_generated_pass_32`.
+- Added `tools/polish_tileset_noise.py` for deterministic postprocessing of image-generated tilesets, preserving tile index order while calming broad grass/water noise.
+- Promoted the runtime overworld to `fishery_overworld_tilemap_v09.json` with `map_tiles_fishery_generated_v05.png`: v05 keeps the median-calmed grass texture from v03 and averages only broad water tiles so the water field reads calmer without flattening the whole map.
+- Expanded overworld prop dressing from 15 to 25 placed props and tuned prop scale so the map is less empty while preserving core walk routes and fishing point triggers. v08 is preserved as rejected QC history because fully averaged grass/water made the map too flat.
+- Tightened the aquarium management pass: the right panel is now a compact operation/display/storage panel instead of a tall duplicate reward panel, aquarium fish swim lower inside the tank at smaller scale, the plant prop is less dominant, and visible snapshots now use `reports/visual_snapshots_generated_pass_26`.
+- Added a production raster UI asset generator and asset pack under `godot_fishing_aquarium/assets/ui/production`: title lake background, fishing view background, aquarium room background, button states, HUD panel, gauge frame, icon strip, transparent bobber, transparent character cast, and transparent aquarium plant.
+- Added a production-facing main menu with `새게임`, `이어하기`, `에셋 보기`, and `종료`, including save/load support via `user://nakksigwang_save.json`.
+- Added `--main-menu-smoke` to verify boot menu, new-game entry, save creation, continue load, and asset-review navigation.
+- Added `--visual-snapshot-smoke` for non-headless visual snapshot capture into `reports/visual_snapshots`; reviewed menu, casting, fight, aquarium, and asset-review screenshots.
+- Replaced opaque/white-box bobber, character cast, and aquarium plant runtime assets with transparent v02 raster sprite sheets and updated the Godot sprite manifest/default manifest.
+- Applied raster backgrounds to the first-person fishing view and aquarium screen, and applied production PNG panels/buttons/gauge frames to menu/HUD/cue/reward UI.
+- Added `tests/test_production_ui_assets.py`; targeted tests now cover production UI asset existence, dimensions, non-flat imagery, menu wiring, and save/load hooks.
+- Added raster `map_world_bg.png` and `collection_book_bg.png`, then wired the map and collection screens to those production PNG backgrounds.
+- Expanded `--visual-snapshot-smoke` from five to seven screenshots: main menu, map, casting, fight, aquarium, collection, and asset review.
+- Removed playtest/debug-heavy text from the normal fishery side panel and replaced it with compact equipment, operation, log, recent result, tier, and control sections.
+- Removed the duplicate bottom key-hint text from the map screen so it no longer overlaps the production bottom HUD.
+- Added `NEXT_SESSION_HANDOFF.md` to make the next-session state explicit: the real project root is `C:\Users\심보승\Desktop\Projects\fishing game`, not the empty Obsidian Vault context folder.
+- Documented the main correction from review: the project has a useful RunPod/LTX/Godot asset pipeline and playable systems prototype, but the generated assets are not yet naturally integrated into the actual game screens.
+- Marked the next priority as a visual integration pass: asset review screen, approved/fallback gating, correct per-context asset usage, and no forced use of `char_player_cast` as a map player sprite.
+- Updated `TODO.md` so future sessions do not mistake verification/pass reports for visual quality approval.
+- Switched the visual integration policy to "apply every generated asset, but only in the correct context."
+- Added the `ASSET_REVIEW` view as tab/key 4 so all manifest assets can be inspected in-game with frame metadata, first-frame preview, sheet preview, guides, and runtime-use labels.
+- Restricted `char_player_cast` to `AIMING` / `CASTING` cut-in usage and prevented it from replacing the map player.
+- Tuned first-pass runtime placement for bobber, fight fish depth/distance visibility, aquarium fish scale, and aquarium prop scale.
+- Added compact fight mini gauges for tension, line-out, and distance beside the existing depth/drag indicators.
+- Added `tests/test_gameplay_asset_context.py` and verified the pass with targeted pytest, Godot headless load, `--vertical-slice-smoke`, `verify_godot_asset_integration.py`, and `run_verification.py --strict-assets --assert-targets`.
+- Added `--screen-asset-context-smoke` to verify the requested screen responsibilities directly: map keeps generated cast art hidden, fishing uses cast/bobber/fight fish only in matching phases, aquarium shows fish/prop sprites, and asset review lists every manifest asset.
+- Synced `AssetDB.gd` defaults and `docs/GODOT_ASSET_INTEGRATION.md` with the current v02/v03 transparent runtime assets and the real project path under `Desktop\Projects\fishing game`.
+- Hid the normal top navigation, status labels, action button, and bottom global HUD during active first-person fishing so the compact in-water HUD/cue is the only gameplay UI layer.
+- Scoped the bottom action HUD and transient status label to idle fishery only, preventing stale fishing telemetry from leaking into aquarium and asset-review screens.
+- Replaced the overworld's baked/procedural map background with a runtime Godot `TileMapLayer` built from `assets/tilesets/fishery_tileset_v01.png` and `assets/maps/fishery_overworld_tilemap_v01.json`; the old map PNG now acts only as fallback.
+- Added `tools/generate_tilemap_assets.py`, `scripts/world/WorldTileMapRenderer.gd`, `--tilemap-smoke`, and tilemap asset tests so the project verifies real PNG tilemap usage instead of relying on vector-like `_draw()` map art.
+- Upgraded the overworld art pass from one-cell object tiles to a production-style split: `fishery_tileset_v02.png` for terrain tiles, `fishery_props_atlas_v01.png` for larger transparent props, `fishery_overworld_tilemap_v02.json` for tile/prop placement, and `WorldPropRenderer.gd` for y-sorted prop sprites.
+
+## 2026-05-27
+
+- Added optional `--review-note` support to `tools/playtest_cycle.py`; when the watcher detects a new real-input session, the cycle can now record the linked suggested review and refresh goal reports automatically.
+- Tuned the fight balance after automated balance simulation: line breaks now require a short sustained overload window, reel/mismatch tension pressure is slightly lower, high-tension relief is stronger, and risk-cue telemetry counts the frame that entered danger so warnings remain measurable after recovery.
+- Re-ran the gate after the fight tuning: `python -m pytest -q` reports `277 passed`, `--risk-cue-telemetry-smoke` passes, and `python tools\run_verification.py` reports overall PASS.
+- Added `tools/record_suggested_review.py`, a short linked-review recorder that consumes `manual_review_command_suggestion.json`, preserves the target real-input session index, and requires a human note unless `--accept-suggested-note` is explicitly used.
+- Updated manual review suggestions and playtest-cycle reports to surface `record_suggested_review.py --note "<what you observed>"` as the shorter post-session review command.
+- Added tests for suggested-review recording, note requirement, dry-run behavior, override handling, and no-target behavior; Python test coverage is now `277 passed`.
+- Added `tools/playtest_cycle.py` as the single next-session entrypoint: it can clean duplicate Godot windows, refresh manual preflight, optionally launch/watch Godot, and write `reports/playtest_cycle.json/md`.
+- Added playtest-cycle tests covering review-command handoff, report writing, watcher skip on blocked preflight, and watcher execution after a ready preflight.
+- Ran `python tools\playtest_cycle.py --clean-instances`; current local state reports `READY_TO_WATCH` and points the next real-input run at `python tools\playtest_cycle.py --watch`.
+- Cleaned the active goal dashboard so completed RunPod work now reads as `RunPod assets: DONE`, with start/preflight/approval marked not needed unless regenerating assets.
+- Replaced the older two-command watcher/review handoff with `python tools\playtest_cycle.py --clean-instances --watch` as the primary next action for the 2차 polish loop.
+- Added watch-cycle fields to the manual review suggestion and next playtest packet, so the same report now shows both the legacy safe launch command and the preferred launch/watch loop.
+- Added a manual preflight warning for duplicate visible Godot project instances; duplicate windows no longer block launch, but they are called out before real-input evidence is collected.
+- Added `tools/ensure_single_godot_instance.py` to report duplicate visible Godot project windows and optionally close duplicates while keeping the newest or oldest instance.
+- Aligned `completion_audit.py` with the cycle-based playtest loop, so the next completion sequence now points to `playtest_cycle.py --clean-instances --watch`.
+- Cleaned the live local playtest environment to one visible Godot project window and no stale watcher process before the next scored real-input session.
+- Updated the in-game one-session playtest card to mention the watcher flow and linked review evidence, so the Godot preparation panel matches the current real-input review workflow.
+- Extended `watch_manual_playtest.py` so a detected real-input session refreshes manual preflight, next playtest packet, and goal dashboard, and the watch report now shows review debt plus remaining real-input/review counts.
+- Completed the RunPod raw asset receive path for the required vertical-slice sprites: `bobber_basic_bite`, `aquarium_plant_idle`, and `char_player_cast` now report ready/pass from `reports/runpod_asset_receiver.json`.
+- Updated `completion_audit.py` and `next_goal_action.py` so post-RunPod reports use the receiver/finalized raw PNG evidence instead of stale pre-download handoff state.
+- Updated `validate_goal_handoff.py` so next-action validation transitions from RunPod generation/receive to real-input playtest collection once required assets are ready.
+- Added `tools/stop_runpod_pod.py` and stopped Pod `tt1byoynu1iadf` after confirming local raw assets and verification reports, preventing continued RunPod billing while local playtest work remains.
+- Re-ran verification after the report fixes: Python tests pass with `262 passed`, goal report refresh passes, and `run_verification.py` passes.
+- Current next objective is now the 2차 polish loop: collect 5 real-input sessions and 5 linked qualitative reviews, then tune handfeel/balance from those reports.
+- Updated the goal dashboard execution brief so completed RunPod environment/generation/receive stages show `DONE` and no longer distract from the real-input playtest action.
+- Added `tools/watch_manual_playtest.py` to wait for the next real-input telemetry row, refresh manual playtest reports, and surface the linked review command after a played session.
+- Extended `watch_manual_playtest.py` with `--launch`, `--godot`, and `--project` so the next polish pass can start/confirm the visible Godot session and then watch for real-input telemetry with one command.
+- Added watcher test coverage and surfaced `python tools\playtest_cycle.py --clean-instances --watch` in manual preflight, next manual packet, and goal dashboard as the preferred real-input playtest loop command.
+- Refreshed manual playtest asset review after RunPod replacement; `bobber_basic_bite`, `aquarium_plant_idle`, and `char_player_cast` now show `runpod_raw`/`PASS` in `reports/manual_playtest_run.json`.
+
+## 2026-05-26
+
+- Added RunPod Jupyter repair automation that uploads the handoff pack, installs the Deno custom nodes, stages source images/workflows, and restarts ComfyUI with `CUDA_VISIBLE_DEVICES=0`.
+- Fixed RunPod `/object_info` fetching for proxy behavior by sending a browser-like User-Agent and preserving RunPod token auth metadata in refresh reports.
+- Advanced RunPod environment state from missing Deno node blockers to PASS; `reports/runpod_environment_validation.md` now shows zero blocking node types.
+- Added ComfyUI API queue tooling that converts UI workflows toward API prompts and reports the remaining blocker: a UUID ComfyUI component node that must be expanded/replaced before direct API queueing can run.
+- Hardened custom-node bundle export so the Deno plugin remains included even after the active RunPod environment already validates cleanly.
+- Excluded placeholder/fallback visual scores from final `visual_polish` coverage while keeping them as provisional review context, so final visual polish cannot pass before RunPod raw assets replace placeholder sprites.
+- Connected manual review suggestions to the preflight visual-pending state, making the first-session review command explicitly label placeholder visual scores as temporary fallback notes.
+- Surfaced provisional placeholder visual review counts in completion audit, so excluded fallback visual scores are visible alongside final polish blockers.
+- Clarified the RunPod operator post-download path so asset receiving flows into a repeated real-input playtest plus linked-review loop before strict completion, not a misleading one-session finish.
+- Fixed RunPod ComfyUI waiting so strict object_info mode keeps polling after a running proxy URL appears until object_info validation passes or attempts are exhausted.
+- Added specific RunPod `/object_info` 403/502 guidance so proxy readiness, ComfyUI API serving, and custom node restart steps are separated in the refresh report.
+- Updated RunPod start preflight so an already-running Pod in repair/generation phase is treated as start-phase satisfied instead of a failed cost-approval preflight.
+- Kept the RunPod approval packet's billable command stable after the Pod starts, while separately reporting the current operator repair/generation command.
+- Promoted `godot_asset_integration` into completion audit and dashboard evidence so manifest/AssetDB/Main.gd wiring is checked as a first-class vertical-slice requirement.
+- Added the Godot asset integration verifier to the active goal refresh chain so ordinary report refreshes keep manifest/code wiring evidence current.
+- Documented `verify_godot_asset_integration.py --strict` in the Godot asset integration checklist before headless smoke testing.
+- Added a Godot asset integration verifier that checks required vertical-slice asset keys across `ASSET_MANIFEST.json`, `AssetDB.gd`, and `Main.gd` render/telemetry usage.
+- Wired the Godot asset integration verifier into full verification so manifest/code drift is caught before vertical-slice asset replacement claims pass.
+- Hardened RunPod raw-frame import so local Godot raw folders are replaced only after the downloaded frames meet the required count and pass quality checks.
+- Added import-report protection notes for skipped target replacement, making static/green/insufficient RunPod outputs visible without polluting existing local assets.
+- Added goal handoff validation for manual practice drills, ensuring next-goal actions carry the current drills while practice remains excluded from completion evidence.
+- Fixed verification report ordering so manual practice plans are generated before next-goal actions, preventing stale drill handoffs.
+- Clarified base verification state in the goal card and handoff validator so runnable smoke/tool health can pass while external completion gates remain waiting.
+- Added manual practice drills to the next-goal action report, keeping handfeel practice visible while explicitly marking it as non-completion evidence.
+- Connected telemetry failure diagnostics to the manual practice plan, turning repeated failure reasons into focused drills with representative controls and tuning observations.
+- Added failure-specific tuning focus to the in-game one-session playtest card, so recent real-input fail reasons are visible before the next run.
+- Surfaced telemetry failure diagnostics on the goal dashboard, keeping RunPod state, review coverage, and handfeel tuning actions visible in the same status page.
+- Promoted telemetry failure diagnostics into the polish priority plan, so repeated line-break/slack/hookset/overdrag failures become actionable P1/P2 tuning items.
+- Linked manual review suggestions to telemetry failure diagnostics, so failed real-input sessions carry the matching failure reason, representative controls, and next tuning action into the review prompt.
+- Added failure-reason diagnostics to playtest telemetry summaries, grouping failed real-input sessions by reason with representative feedback controls and the next tuning action.
+- Reduced RunPod receiver candidate noise by hiding zero-score nearest candidates and explicitly reporting when no plausible near-miss output folder resembles the required asset names.
+- Added nearest required-asset candidate diagnostics to RunPod output discovery and asset receiver reports, making old/unrelated PNG folders easier to distinguish from valid raw-frame replacements.
+- Added an `Immediate Handoff Snapshot` to the completion audit, mirroring RunPod cost-approval/download rules and the real-input after-session review flow from the goal state card.
+- Expanded completion audit tests so handoff readiness is visible but never counts as final completion without RunPod raw assets and linked real-input reviews.
+- Added score/check review seeds to the in-game fishery preparation one-session card, and expanded the telemetry progress smoke so Godot fails if those review seeds disappear.
+- Mirrored the next manual playtest packet's after-session review flow into the goal dashboard, and added handoff validation so dashboard score/check seeds cannot drift from the packet.
+- Added RunPod approval/download acceptance details to the goal dashboard so the central status page shows raw PNG naming rules and MP4-preview rejection before any asset receive step.
+- Updated live high-tension fishing feedback so the active HUD tells the player to release left click, lower drag with wheel down, and brace with right click before line break; line-break practice/review metrics now include `danger_reel_time` and drag response.
+- Added after-session review flow to the next manual playtest packet, including observation points and suggested score/check seeds for linked real-input reviews.
+- Split the manual playtest card's launch command from the after-session review refresh command, so a one-session run naturally leads into `suggest_manual_review_command.py`.
+- Expanded the RunPod asset receiver with required download naming rules and near-miss PNG folder listings, preventing old PNG folders or preview-adjacent outputs from being mistaken for required raw frame replacements.
+- Extended goal handoff validation so receiver download rules must match the required RunPod asset list, keywords, minimum frames, and `frame*.png` raw-output expectations.
+- Added `tools/manual_playtest_preflight.py` coverage for the live goal reports, separating `READY_TO_LAUNCH`, `REVIEW_REQUIRED`, and blocked states before a real-input playtest.
+- Added `tests/test_manual_playtest_preflight.py` so the playtest preflight catches unsafe launch commands, pending unreviewed sessions, and foreign review-source contamination before the 2차 polish loop.
+- Updated the manual playtest preflight report to show the exact next command, ready-to-launch status, placeholder asset warning, and refreshed goal-report state.
+- Wired `manual_playtest_preflight.py --refresh` into `run_verification.py`, so the full verification gate now proves the next real-input launch/review handoff is safe before reporting PASS.
+- Updated the RunPod operator checklist and upload-pack validation so downloaded raw outputs now flow through `manual_playtest_preflight.py --refresh` before launching a manual real-input session.
+- Extended goal handoff validation to fail if the RunPod receive step skips the manual playtest preflight before `run_manual_playtest.py`.
+- Updated `runpod_asset_readiness` to point missing required assets at the v03 RunPod-safe workflows instead of the older v02 sprite workflow reminder.
+- Hardened `export_runpod_job_bundle.py` so re-exporting a bundle skips same-file workflow copies, avoiding Windows file-lock failures during full verification.
+- Fixed RunPod-safe workflow patching to avoid generating doubled names like `_v03_runpod_safe_v03_runpod_safe.json`, and added handoff validation/upload-pack checks to catch any recurrence.
+- Cleaned stale workflow JSONs during RunPod bundle export while preserving currently referenced bundle workflows, so the upload pack exposes only the intended v03 workflow files.
+- Added the `manual_playtest_preflight.py --refresh` step to RunPod upload-pack `START_HERE.md` and the RunPod goal orchestrator report, keeping the post-download path aligned with the operator checklist.
+- Extended upload-pack validation so `START_HERE.md` must run manual playtest preflight after asset receive and before real-input playtest launch.
+- Added `tools/runpod_start_preflight.py`, a local non-billable gate that verifies token discovery, selected Pod, upload pack validation, clean v03 workflows, and the explicit `--apply-start --confirm-cost` command before RunPod cost approval.
+- Wired RunPod start preflight into full verification so the billable-start handoff appears in `reports/verification_summary.md`.
+- Promoted RunPod start preflight into `next_goal_action` and `goal_dashboard`, so the first visible RunPod action is the non-billable preflight before the billable start command.
+- Tightened `run_verification.py --strict-assets` so the RunPod asset receiver requires an actual downloaded raw-output source via `--strict-source`, preventing final strict completion from passing without RunPod outputs.
+- Updated `runpod_asset_receiver.md` to show no-source discovery as `WAITING` instead of `PASS`, clarifying the difference between a harmless scan state and a strict completion blocker.
+- Surfaced the RunPod receiver state in `completion_audit`, `goal_dashboard`, and `next_goal_action`, including a dedicated `runpod_raw_output_source` blocker when no downloaded raw PNG source has been applied.
+- Added a non-blocking `final_asset_visuals_pending` manual playtest preflight warning, so real-input fallback testing can proceed while still separating it from final RunPod visual review.
+- Standardized first-run manual playtest suggestions on `run_manual_playtest.py --require-review-before-launch --assert-new`, including the manual review suggestion and manual playtest score template.
+- Extended `validate_goal_handoff.py` to fail if `manual_review_command_suggestion.json` regresses to an unsafe `suggested_command`, while still accepting linked `--no-launch --score ... --review-note` review commands.
+- Surfaced manual playtest preflight status and `final_asset_visuals_pending` in the goal dashboard, and added handoff validation to keep the dashboard aligned with preflight/placeholder RunPod state.
+- Updated goal report refresh and verification ordering to write a dashboard preflight input, regenerate manual playtest preflight, then rewrite the final dashboard before handoff validation.
+- Adjusted manual playtest preflight so a stale embedded `manual_playtest_run` refresh no longer creates a warning when the current `goal_report_refresh` has already passed.
+- Added an in-game asset status line that labels placeholder sessions as `fallback` feel/readability validation with final visual review pending until RunPod raw assets are received.
+- Added custom output paths to `run_manual_playtest.py` so tests and ad-hoc analyses can avoid writing temporary telemetry/review suggestions into production `reports/`.
+- Extended goal handoff validation to detect manual review suggestion/report source mismatches against the telemetry summary and dashboard.
+- Wired `refresh_goal_reports.py` into manual playtest reporting, so real-input telemetry/review changes immediately refresh the goal dashboard and handoff validation.
+- Wired `refresh_goal_reports.py` into RunPod asset receiving/finalization paths, so downloaded raw-output imports refresh completion audit, dashboard, and handoff validation in the correct order.
+- Extended goal handoff validation to require safe real-input playtest card commands and a `Required action` in manual review suggestions, preventing review/launch flow regressions.
+- Added `tools/refresh_goal_reports.py`, a safe report refresh command that runs manual review suggestion, review summary, polish plan, next action, completion audit, dashboard, and handoff validation in the dependency order that avoids stale goal reports.
+- Added required-action guidance to manual review suggestions, making it explicit when the next step is to play a real-input session versus recording a linked review.
+- Updated the one-session playtest card to prefer the safe `--require-review-before-launch --assert-new` command, preventing new playtest launches while older real-input sessions still need reviews.
+- Added a per-check `Manual Checklist Coverage` table to the goal dashboard, showing `cast`, `hud`, `tackle`, `cue`, `pattern`, `result`, `aquarium`, and `reward` review progress as `n/5`.
+- Expanded `next_goal_action` score gap reporting from bare key names to `n/5, missing n` rows, matching the dashboard and making the next qualitative review input more concrete.
+- Added a per-score `Manual Score Coverage` table to the goal dashboard, showing each feel-score key's `n/5` progress and missing sample count for the 2차 polish review loop.
+- Added score coverage progress to the goal dashboard and next-action report, so qualitative polish requires all 6 feel-score keys to reach 5 samples before the review gate looks ready.
+- Updated the completion audit evidence matrix so the qualitative polish proof explicitly requires score, note, and checklist review samples.
+- Added manual review note progress to `next_goal_action` and made missing notes a P0 qualitative-review action after real-input sessions are collected.
+- Extended goal handoff validation so `next_goal_action` must keep RunPod raw PNG generation and local output receive as separate ordered actions.
+- Split `next_goal_action` RunPod asset work into separate `Generate required RunPod raw PNG assets` and `Receive downloaded RunPod raw outputs` actions, keeping the next-action report aligned with the dashboard and completion audit.
+- `run_manual_playtest.py` now rejects scored/checklisted manual reviews without a non-empty `--review-note`, preventing format-only reviews from entering the polish evidence trail.
+- Surfaced qualitative review note progress in the goal dashboard, including `Review notes: n/5`, qualitative phase evidence, and the qualitative review execution brief.
+- Strengthened the qualitative polish gate so manual review completion now requires 5 scored reviews with non-empty notes, unique real-input session links, complete checklist coverage, and no low-score or failed-check blockers.
+- Updated manual playtest and completion reports to show review note progress (`notes n/5`) and to describe final qualitative review completion as scored reviews with notes.
+- Added `tools/validate_goal_handoff.py` and wired it into full verification, so completion audit, goal dashboard, RunPod operator checklist, and next-action reports must agree on environment start, v03 raw-frame generation, local receive, required assets, and v03 workflow names.
+- Split the goal dashboard's RunPod handoff into separate `RunPod asset generation` and `RunPod asset receive` rows, so v03 workflow execution on RunPod no longer appears as the same step as local raw-output import.
+- Updated completion audit sequencing so the final goal report now starts with RunPod environment start/repair, then required v03 workflow execution, before receiver-first import, sprite quality, real-input review, and strict completion.
+- Added an explicit approval note to the completion audit for the `--apply-start --confirm-cost` RunPod command, keeping billable Pod startup separate from local verification work.
+- Updated the RunPod goal orchestrator so its dry-run path refreshes the operator checklist, re-exports the upload pack, validates it, then discovers/starts/waits; its post-download hint now uses `receive_runpod_assets.py --apply --strict`.
+- Updated full verification to refresh `runpod_operator_checklist.md` before exporting the upload pack, preventing stale checklist copies inside `runpod_upload_pack.zip`.
+- Extended upload-pack validation to require that the embedded `RUNPOD_OPERATOR_CHECKLIST.md` includes the `Copy/Paste Run Sequence`.
+- Added a `Copy/Paste Run Sequence` to the RunPod operator checklist, grouping the local billable start command, RunPod terminal unpack/install commands, object-info verification, required v03 workflow execution targets, and local receive/playtest/strict verification commands.
+- Added file fingerprints to the RunPod upload pack flow: `START_HERE.md`, `reports/runpod_upload_pack.md`, and validation reports now show size plus SHA-256 for the asset zip, custom nodes zip, and final upload pack.
+- Extended RunPod upload-pack validation to verify that `START_HERE.md` includes the file fingerprint section.
+- Updated the RunPod upload pack `START_HERE.md` generator with a required workflow checklist, explicit MP4-preview warning, and receiver-first local handoff command (`receive_runpod_assets.py --apply --strict`).
+- Updated RunPod upload-pack validation so it enforces the receiver-first handoff and required workflow checklist rather than the older `runpod_to_godot_assets.py` command.
+- Surfaced the manual `One-Session Playtest Card` in `reports/goal_dashboard.md`, so the central goal status page now shows the next real-input objective, watch points, controls, stop condition, and record command before the broader execution brief.
+- Mirrored the manual report's one-session playtest card into the in-game fishery preparation panel as compact `한판/관찰/기록` lines, so real-input testing has the same objective/review handoff inside Godot and in reports.
+- Added a `One-Session Playtest Card` to manual playtest reports, keeping the immediate objective, two watch points, core controls, stop condition, and review command above the longer checklist for faster real-input iteration.
+- Split RunPod asset handoff strictness from final completion strictness: `runpod_to_godot_assets.py` now treats `completion_audit` and `goal_dashboard` as refresh/status steps, so a successful asset receive is not reported as failed just because real-input polish work remains.
+- `receive_runpod_assets.py` now refreshes `goal_dashboard.py` after processing downloaded outputs, keeping the active 1차/2차 status board aligned with the receiver-first RunPod path.
+- Added a `Next Completion Sequence` to `reports/completion_audit.md/json`, turning the remaining gates into an ordered RunPod receive -> sprite quality -> real-input playtest -> qualitative review -> strict completion command path.
+- Updated completion audit tests so the final goal report must expose the receiver-first RunPod command and strict completion command instead of only listing blockers.
+- Added session-level practice focus and review metric fields to Godot telemetry, and surfaced them in the recent-session panel as `연습:` and `관찰:` so the next real-input pass has a clearer coaching target.
+- Propagated those practice/review metric fields through telemetry summary reports, manual playtest briefs, manual review suggestions, and CSV export so post-playtest tuning can use the same coaching targets shown in-game.
+- Added a dedicated `Session Coaching` section to the manual playtest report so the latest practice focus and observation metric are visible before the detailed checklist.
+- Manual review records now preserve the reviewed session's practice focus, observation metric, feedback action key, and feedback controls; the review summary aggregates those coaching targets for later polish decisions.
+- Added RunPod terminal repair commands to the operator checklist, covering upload-pack extraction, custom node installation, source image discovery, and v03 workflow discovery before generation.
+- Added a goal evidence matrix to the completion audit, splitting proof for the 1st vertical slice and 2nd polish loop into explicit evidence and missing-work rows.
+- Refined the completion evidence matrix so playable placeholder/fallback sprite loading is reported separately from final RunPod asset replacement and sprite quality gates.
+- Added `RUNPOD_TERMINAL_COMMANDS.md` to the RunPod upload pack and validation checks so custom-node install and v03 workflow discovery commands travel with the uploaded zip.
+- Surfaced RunPod source diagnosis at the top of the asset receiver report, so upload packs, handoff bundles, missing paths, and real raw-output folders are distinguished before finalization.
+- Added hookset quality to the in-game recent-session summary and manual-review suggestion flow, so late hooksets are treated as cue/timing review evidence instead of disappearing into generic success/fail feedback.
+- Made successful hooksets quality-based: perfect, solid, and late hooksets now apply different fight-start pressure/reward, and `hookset_quality` plus `hookset_window_remaining` are exported to telemetry summaries and CSV.
+- Added hookset timing feedback: during bite windows the active HUD now shows `입질 <초반/중반/늦음> · 남은창 %`, and the bobber draws a shrinking timing ring so the player can read when to strike.
+- Made rod pitch visible in the first-person fishing view: rod tip height now follows FIGHT pitch, and the active HUD shows rod side, rod angle, and depth-match percentage for dive/depth response review.
+- Added rod-control telemetry for real-input tuning: `max_abs_rod_aim`, `max_rod_pitch`, `min_rod_pitch`, and `avg_depth_match` now flow from Godot sessions into telemetry summaries, CSV export, manual reports, and depth-control risk flags.
+- Connected mouse vertical aim to rod pitch during FIGHT, so moving the mouse upward now supports depth/dive response instead of relying only on W/S or right-click lift.
+- Updated dive/context HUD text and UI cue smoke to verify mouse-up rod lift guidance and actual rod pitch response.
+- Added a compact `조작` line to the active fishing tackle HUD so mouse-first actions are visible in context: left hold/release for reel/slack control, right hold for rod lift, wheel for drag, and left/F/Space for hookset/landing.
+- Expanded `--ui-cue-smoke` to verify the active HUD exposes mouse hookset and fight controls, including release-to-loosen behavior.
+- Added `tools/goal_dashboard.py` and wired it into full verification so the active 1차/2차 goal now has a compact status board covering base verification, RunPod asset replacement, real-input sample progress, qualitative review coverage, and strict completion.
+- Extended the goal dashboard with an `Execution Brief` that separates RunPod environment setup, RunPod asset generation, real-input playtest, qualitative review, and final completion gate into context-specific commands and done-when criteria.
+- Reworked the in-game asset status panel into a compact grouped summary: ready, placeholder, review-needed, and missing counts plus a `RunPod raw` receive reminder while placeholder assets remain.
+- Expanded telemetry progress smoke to verify the grouped asset status exposes placeholder count and the next RunPod receive action.
+- Added a compact `조작:` line to the in-game recent-session summary, showing the concrete feedback controls from the last catch/fail outcome without expanding the fishing HUD.
+- Expanded `--failure-reason-smoke` so recent-session summaries must include next action, concrete controls, and manual review hint together.
+- Promoted `repeated_feedback_action` into the combined polish priority plan as `Repeated next-action hint:<key>`, with explicit review guidance to decide whether to improve cue placement or tune fish pressure/drag response.
+- Added repeated feedback-action detection to playtest telemetry analysis: if one next-action hint dominates the sample, reports now raise `repeated_feedback_action`, add tuning notes, and focus the next playtest on whether players notice that hint before repeating the same failure.
+- Added structured telemetry for result feedback: completed sessions now store `feedback_action_key` and `feedback_controls`, so balance/review reports can count which next-action hint was shown after catch/fail outcomes.
+- Updated telemetry analysis, CSV export, and manual playtest summaries to include feedback action/control fields for post-playtest tuning.
+- Made failure-result feedback more actionable in Godot: line break, slack escape, missed hookset, and overdrag now name the immediate controls to change (`좌클릭`, `휠↓`, `F/Space`, `휠↑`, `A/D`) instead of only describing the failure.
+- Expanded `--failure-reason-smoke` to verify those per-failure control hints, then checked the vertical-slice smoke still passes.
+- Added a `Review Rubric` to manual review command suggestions and manual playtest reports, defining pass/fail/na criteria for `cast`, `hud`, `tackle`, `cue`, `pattern`, `result`, `aquarium`, and `reward`.
+- Refreshed manual playtest reports so the next real-input session has observation points plus a concrete scoring rubric before the player records qualitative review evidence.
+- Added `tools/receive_runpod_assets.py`, a single local receiver for downloaded RunPod raw outputs that discovers candidate folders, runs the existing import/finalize/audit/quality pipeline, refreshes next-action reports, and stays non-failing while no outputs have arrived.
+- Added receiver tests and wired a dry-run receiver step into full verification so the RunPod download-to-Godot handoff is covered before the final strict asset gate.
+- Added a `Required Raw Outputs` section to the packed RunPod `START_HERE.md`, listing required asset key, workflow, source image, raw PNG glob, and minimum usable frame count before generation starts.
+- Expanded RunPod upload-pack validation with `start_here_lists_required_raw_outputs`, then regenerated `runpod_jobs/upload_pack/runpod_upload_pack.zip`; full verification remains PASS with Python tests `131 passed`.
+- Linked recent-session in-game review hints to the active HUD warning labels: failed sessions now point reviewers to `위험`, `느슨`, `타격`, or `풀림` label clarity based on the fail reason.
+- Expanded `--failure-reason-smoke` to verify those per-fail-reason review hints and reran full verification with Python tests `131 passed`.
+- Aligned required RunPod asset import next-actions on the `*_v03_runpod_safe.json` workflow copies, removing the previous mismatch where operator docs preferred v03 but importer diagnostics still named v02.
+- Updated RunPod importer/checklist/next-action tests and reran full verification with Python tests `131 passed`.
+- Added `Required Output Blockers` to `reports/runpod_operator_checklist.md`, listing each required asset's workflow, expected raw PNG glob, blocking reason, and next action before the full Jobs table.
+- Wired `tools/build_runpod_operator_checklist.py` to consume `reports/runpod_output_import.json` so the RunPod handoff checklist stays aligned with importer quality/missing-frame diagnostics; full verification remains PASS with Python tests `131 passed`.
+- Added `Review Observation Points` to `reports/manual_playtest_run.md` by carrying the review-command suggestion's observation prompts into the manual playtest report.
+- Refreshed the manual playtest report with `python tools\run_manual_playtest.py --no-launch` and reran full verification with Python tests `131 passed`.
+- Connected RunPod importer `blocking_reason` and per-asset next actions into `reports/next_goal_action.md`, so the primary next-action report now shows exactly which required raw PNG outputs are missing or quality-blocked.
+- Added next-goal tests for importer-backed RunPod blocker reasons and reran full verification with Python tests `131 passed`.
+- Added per-asset `blocking_reason` details to RunPod output import reports, including a `Required Blockers` section that names missing, insufficient, failed-quality, and review-needed raw frame outputs with direct next actions.
+- Added importer tests for blocker summaries and reran full verification with Python tests `131 passed`.
+- Added observation points to `tools/suggest_manual_review_command.py` so the next real-input review report names what to check before scoring: full loop, compact tackle HUD, warning labels, and linked review recording.
+- Added tests for manual-review observation points and reran full verification with Python tests `131 passed`.
+- Added explicit `위험/느슨/풀림/타격` labels to the active HUD response line so the player can read the failure risk even without relying on color.
+- Expanded `--ui-cue-smoke` to verify those warning labels for high tension, slack, line-out, and strike windows, then reran full verification with Python tests `130 passed`.
+- Colored the active tackle HUD's `대응` line and FIGHT metric line with the current warning color, keeping the HUD compact while making the immediate action and danger state easier to scan.
+- Expanded `--ui-cue-smoke` again to verify warning-colored response and fight metric lines, then reran full verification with Python tests `130 passed`.
+- Linked the compact active-fishing tackle HUD accent bar to the same warning color system used by the bottom cue, so high tension/slack/line-out/strike states are readable by color as well as text.
+- Expanded `--ui-cue-smoke` to assert that the tackle HUD accent matches the active high-tension warning color, then reran full verification with Python tests `130 passed`.
+- Set the active implementation goal as two linked phases: 1차 vertical slice completion, then 2차 polish loop for fishing feel, compact UI feedback, aquarium reward motivation, balance telemetry, and final reports.
+- Updated catch result feedback so a successful catch now points to the actual next flow: switch to the aquarium tab, then exhibit with `V` or sell with `G`.
+- Expanded vertical slice smoke validation to assert that caught-session feedback mentions the aquarium tab before exhibition.
+- Re-ran full Python and Godot verification after the result-flow change.
+- Completion audit still intentionally reports incomplete until RunPod placeholder assets are replaced and 5 real-input playtest sessions meet balance targets.
+- Updated `tools/run_manual_playtest.py` so manual playtest reports and console output show target real-input sessions and remaining sessions.
+- Refreshed `reports/manual_playtest_run.md`; current real-input sample is `0/5`, so 5 real-input sessions remain.
+- Expanded `tools/analyze_playtest_telemetry.py` with sample progress and `Next Playtest Focus` notes so each real-input pass has a clear feel/balance review target.
+- Added source image filenames and intended frames/fps to RunPod readiness reports and the vertical-slice RunPod job bundle README/manifest.
+- RunPod bundle export now creates `source_images/` with 512x512 source PNGs extracted from current Godot sprite sheets for the remaining asset jobs.
+- Added `--zip` to `tools/export_runpod_job_bundle.py` and generated `runpod_jobs/vertical_slice_assets.zip` for one-file RunPod handoff.
+- RunPod output import now accepts downloaded zip files and ignores handoff `source_images/source_*.png` so input seeds are not mistaken for raw generated frames.
+- Added `tools/validate_runpod_bundle.py` and wired it into verification to check the RunPod handoff zip, manifest, workflows, and 512x512 source images before upload.
+- Added qualitative manual playtest review support to `tools/run_manual_playtest.py` with `--score` and `--review-note`, saving structured feel notes to `reports/manual_playtest_reviews.jsonl`.
+- Added `tools/analyze_manual_reviews.py` and wired manual playtest runs to refresh `reports/manual_playtest_review_summary.*` with average feel scores, low-score polish targets, and recent notes.
+- Added `tools/build_polish_plan.py` and wired manual playtest/verification flows to refresh `reports/polish_priority_plan.*` from telemetry, qualitative reviews, and completion blockers.
+- Added `--aquarium-reward-smoke` to verify that exhibition consumes bag fish, increments exhibit metrics, creates income/appeal, and exposes next-goal/action reward UI.
+- Wired aquarium reward smoke into `tools/run_verification.py` and documented the new gate.
+- Promoted telemetry `Next Playtest Focus` into `reports/manual_playtest_run.md` so each real-input session has explicit observation targets before the 5-session balance sample is complete.
+- Added in-game `다음 검수` text to the fishing preparation panel so real-input playtests show the next observation target without opening external reports.
+- Replaced generic in-game asset `OK` labels with source-aware labels (`RunPod`, `RAW`, `임시`, `누락`, `출처?`) so placeholder blockers stay visible during manual checks.
+- Strengthened `tools/import_runpod_outputs.py` with per-variant minimum frame counts, status labels, matched file previews, and strict failure for insufficient downloaded frames.
+- Updated RunPod import reporting to separate required placeholder replacements from optional already-ready fish replacement, keeping the P0 asset blocker focused on the remaining three assets.
+- Added the same required/optional import summary to `tools/runpod_to_godot_assets.py` reports so one-command handoff failures expose the exact missing raw frame scope.
+- Added `tools/next_goal_action.py` and wired it into verification so the current next command is summarized from RunPod, telemetry, polish, and completion reports.
+- Added required flags and final minimum sprite frame counts to the RunPod job bundle manifest/README, then regenerated `runpod_jobs/vertical_slice_assets.zip`.
+- Extended RunPod bundle validation to fail when required/min-frame manifest fields are missing or absent from the zipped manifest.
+- Changed strict RunPod-to-Godot handoff to skip finalize/audit/quality/completion after import failure, avoiding accidental promotion of stale raw frames.
+- Wired a RunPod-to-Godot handoff dry-run into full verification so `reports/runpod_to_godot_assets.*` stays current before `next_goal_action` is generated.
+- Added required RunPod frame matched/min evidence to `completion_audit.py`, making missing generated frames visible in the final completion gate.
+- Added `tools/export_playtest_csv.py` and wired it into full verification for spreadsheet-friendly real-input telemetry review.
+- Wired CSV export into `tools/run_manual_playtest.py` so manual playtest runs refresh the spreadsheet-friendly session file automatically.
+- Added fish-pattern-aware FIGHT cues for dash, dive, erratic, and steady behavior so the compact bottom cue now tells the player how to respond, not only which warning state is active.
+- Expanded `--ui-cue-smoke` to verify dash and dive behavior cue text, then reran full verification with Python tests `57 passed` and Godot verification `PASS`.
+- Updated manual playtest focus/checklist generation so real-input sessions explicitly review fish-behavior cue clarity: dash side matching, short reeling, dive rod lift/depth control, and erratic A/D tracking.
+- Added tests for behavior-cue playtest guidance and reran full verification with Python tests `59 passed`.
+- Extended fishing telemetry with `fish_pattern`, preferred depth range, max/min fish depth, and max side displacement so real-input sessions can be reviewed by behavior pattern.
+- Added pattern breakdown and depth/side metrics to telemetry reports and CSV export, then reran full verification with Python tests `59 passed`.
+- Wired pattern telemetry into `tools/build_polish_plan.py` so dash/dive/erratic outliers create `Pattern feel` polish priorities.
+- Added top polish priorities to `reports/next_goal_action.md` and reran full verification with Python tests `60 passed`.
+- Improved RunPod output import diagnostics so upload handoff bundles are detected separately from downloaded output folders.
+- RunPod import and one-command handoff reports now show the exact v02 workflow and expected raw PNG path for each missing or insufficient asset.
+- Strengthened RunPod bundle validation to inspect bundled workflow JSON text for the expected source image filename and raw PNG save prefix.
+- Added `tools/build_runpod_operator_checklist.py` and wired it into full verification to generate a single RunPod upload/run/download checklist.
+- Extended sprite quality inspection to generate `reports/sprite_contact_sheet.png` for visual frame review after RunPod asset replacement.
+- Added asset visual review details to manual playtest reports, including contact sheet path and asset-level placeholder/RunPod quality status.
+- Expanded the Godot vertical-slice smoke test to assert bobber sprites during WAITING/HOOK and a fight fish sprite during FIGHT.
+- Re-ran full verification after active-fishing sprite smoke coverage; Python tests `65 passed` and all Godot smoke gates passed, while completion audit remains incomplete for RunPod assets and real-input sessions.
+- Added `tools/discover_runpod_outputs.py` to scan common local/download folders for RunPod raw PNG candidates and report the recommended import command.
+- Wired RunPod output discovery into full verification and reran it; Python tests `67 passed`, all Godot smoke gates passed, and discovery currently finds no downloaded required raw PNG candidates.
+- RunPod bundle validation now creates `reports/runpod_source_contact_sheet.png`, and the operator checklist links it so source images can be reviewed before spending generation time.
+- Added RunPod environment validation against ComfyUI `/object_info`, reporting missing Deno LTX workflow node types before generation.
+- Added `tools/fetch_runpod_object_info.py` to fetch active RunPod ComfyUI `/object_info` and immediately rerun environment validation.
+- Added `tools/discover_runpod_pods.py` to safely list RunPod Pods through the REST API, redact tokens, and derive ComfyUI proxy URL candidates.
+- Added dry-run-first `tools/start_runpod_pod.py` for starting the existing RunPod Pod only when `--apply` is explicitly passed.
+- Added `tools/wait_for_runpod_comfyui.py` to poll for a running ComfyUI proxy URL after Pod start and optionally fetch/validate `/object_info`.
+- Added adaptive in-game manual review checkpoints to the fishing preparation panel and expanded telemetry progress smoke to verify them.
+- Strengthened RunPod raw PNG import quality gates: corrupt/transparent/green-only outputs fail, static or mismatched frame sequences require review, and strict handoff stops before stale assets are finalized.
+- Added a RunPod environment repair guide that maps missing ComfyUI workflow node types to local custom node plugin candidates before generation time is spent.
+- Added a RunPod-safe workflow patch step that creates `*_v03_runpod_safe.json` bundle copies without `LTXFloatToInt`/`RAMCleanup`, preserving original v02 workflows.
+- Added a RunPod custom-node bundle export for local Deno LTX plugin candidates and surfaced it in the operator checklist.
+- Added structured manual playtest checklist recording with `--check`, plus checklist failure summaries for polish planning.
+- Added a manual review command suggestion report that drafts `--score` and `--check` input from the latest real-input telemetry.
+- Added compact in-game recent-session review hints for which manual checklist fields to record after catch/fail outcomes.
+- Added a single RunPod upload pack zip that bundles sprite workflows, source images, custom nodes, and start-here instructions.
+- Strengthened RunPod import diagnostics so the single upload pack is clearly rejected as an upload handoff, not confused with downloaded raw output frames.
+- Added a verification guard that checks the upload pack import diagnosis without overwriting the normal RunPod output import report.
+- Promoted the RunPod upload pack status and zip path into `reports/next_goal_action.md` so the next external step is visible from the primary action report.
+- Added `tools/validate_runpod_upload_pack.py` and wired it into full verification/operator reports to validate the final single-file RunPod upload handoff, including nested zips and `START_HERE.md` instructions.
+- Added `tools/runpod_goal_orchestrator.py`, a dry-run-first RunPod handoff driver that validates the upload pack, discovers Pods, previews Pod start, waits once for ComfyUI, and refreshes operator/next-action reports without starting a billable Pod unless `--apply-start` is explicitly passed.
+- Added `--pod-id` support to the RunPod orchestrator and promoted the selected discovered Pod ID into `reports/next_goal_action.md`, replacing the generic `<pod_id>` next command with a concrete orchestrator command.
+- Strengthened `completion_audit.py` so final completion requires at least 5 scored qualitative real-input reviews with no low-score or failed-checklist blockers, matching the requested polish-loop evidence instead of accepting telemetry counts alone.
+- Updated `next_goal_action.py` so real-input collection explicitly asks for scored/checklisted playtest sessions and surfaces qualitative review count as part of the next-action state.
+- Tightened qualitative completion evidence again: `completion_audit.py` now requires checklist coverage for every manual review key, not just absence of failed checklist items.
+- Added manual review checklist coverage to `analyze_manual_reviews.py` and `next_goal_action.py`, so polish completion now visibly tracks `cast/hud/tackle/cue/pattern/result/aquarium/reward` sample counts instead of only total review count.
+- Hardened the RunPod handoff order: `START_HERE.md`, upload-pack validation, operator checklist, and next-action reports now require/install Deno custom nodes before executing LTX sprite workflows.
+- Added real-input review session linking: `suggest_manual_review_command.py` now emits `--review-session-index`, `run_manual_playtest.py` stores it, and `analyze_manual_reviews.py` reports reviewed/duplicate real-input session indices.
+- Guarded the manual review flow so zero real-input sessions suggest `run_manual_playtest.py --assert-new` instead of a premature `--no-launch --score` review, and chained review-command generation into the next-action playtest step.
+- Tightened `completion_audit.py` so qualitative polish completion requires reviews linked to at least 5 unique real-input session indices with no duplicate or out-of-range review links.
+- Mirrored the manual session-link gate into `next_goal_action.py`, exposing reviewed/duplicate/out-of-range real-input review links before final verification.
+- Updated `suggest_manual_review_command.py` to target the first unreviewed real-input session using `manual_playtest_reviews.jsonl`, preventing skipped session reviews when the latest session is not the next missing review.
+- Added input validation to `run_manual_playtest.py` so qualitative reviews cannot be recorded before any real-input session exists or against an out-of-range session index.
+- Added duplicate review protection to `run_manual_playtest.py`; repeated reviews for the same real-input session are rejected unless `--allow-duplicate-review` is explicitly used.
+- Added `--replace-review` to `run_manual_playtest.py` so a mistaken session review can be corrected without creating duplicate review links that would fail final completion.
+- Added compact active-fishing HUD response hints (`대응 ...`) for hookset, high tension, slack, line-out, strike, landing, and fish behavior patterns, then expanded `--ui-cue-smoke` to verify the HUD response layer.
+- Added compact fight risk timing to the active-fishing HUD so high tension, slack, line-out, and strike windows show failure pressure without adding another panel.
+- Updated manual playtest/review tooling so the new compact risk timing is part of real-input review prompts, checklist text, and rubric coverage.
+- Added fight cue exposure telemetry (`line_out_warning_time`, `strike_window_time`, `risk_cue_time`) and surfaced it through CSV export, telemetry analysis, manual session briefs, and review suggestions.
+- Added a Godot `--risk-cue-telemetry-smoke` gate and wired it into full verification, proving risk cue exposure telemetry accumulates through the real `update_fight()` path.
+- Tightened aquarium reward choice UI: the reward summary and aquarium side panel now compare `V` exhibit income delta against `G` bag sale value when fish are waiting in the bag.
+- Updated manual review prompts and checklist wording so the exhibit income delta versus immediate bag sale value is explicitly reviewed during reward clarity passes.
+- Expanded the RunPod asset receiver report so processed downloads show a required-asset table with status, quality, matched/min frames, workflow, and next action.
+- Aligned the RunPod operator checklist with the receiver-first handoff path, so post-download instructions use `receive_runpod_assets.py` and its Required Asset Status table.
+- Added a Review Coverage Gate section to the manual playtest report, showing review count, unique linked sessions, score/checklist readiness, missing checklist coverage, and next review actions.
+
+## 2026-05-25
+
+- Added Godot sprite asset loading through `AssetDB.gd`.
+- Added `SpriteSheetAnimator.gd` using `Sprite2D.region_rect`.
+- Added placeholder bobber, aquarium plant, and character cast sprite sheets for fallback validation.
+- Connected aquarium fish/prop sprites, bobber bite sprite, and fight fish sprite with fallback drawing.
+- Added fishing session telemetry summary and structured failure reasons.
+- Added result feedback text for catches and each failure reason, and persisted it in telemetry.
+- Recent session summary now shows the next-action feedback line in the fishing preparation panel.
+- Added JSON Lines telemetry export to `user://playtest_sessions.jsonl`.
+- Added code-driven reel feedback indicator during FIGHT.
+- Improved aquarium reward clarity with income and bonus text.
+- Added compact aquarium reward summary under the tank with income, exhibit count, appeal, bonus multiplier, and next bonus goal.
+- Added `--vertical-slice-smoke` deterministic Godot smoke test for catch-to-aquarium flow.
+- Added `--input-loop-smoke` Godot smoke test for cast charge, cast release, bite, hookset, landing, bag, aquarium, and non-real-input telemetry tagging.
+- Added `--balance-sim-smoke` Godot smoke test for scripted fight balance checks with mixed caught/failed outcomes.
+- Added `--failure-reason-smoke` deterministic Godot smoke test for line break, slack escape, missed hookset, and overdrag failure telemetry.
+- Made `AssetDB.gd` load JSON/PNG directly via `FileAccess`/`ImageTexture` so freshly generated assets work before editor import cache exists.
+- Added shared Godot sprite `ASSET_MANIFEST.json`.
+- Added `tools/process_vertical_slice_assets.py` for RunPod raw frame batch postprocessing.
+- Added `tools/audit_godot_assets.py` and generated `reports/godot_asset_audit.*`.
+- Reprocessed existing RunPod fish raw frames into `fish_golden_carp_swim_ltx_96x48_4f_v03`.
+- Added `tools/analyze_playtest_telemetry.py` for balance summaries from Godot JSONL playtest logs.
+- Added telemetry target checks and `--assert-targets` for catch rate, fight duration, max tension, and slack time.
+- Expanded telemetry summaries with median/max fight stats, fish breakdowns, recent session briefs, risk flags, and tuning notes.
+- Added fight feel telemetry fields for danger-time, slack events, max line-out ratio, strike attempts, and perfect hits.
+- Added tests for asset audit and telemetry analysis tools.
+- Added `tools/run_verification.py` as the single vertical-slice and polish verification gate.
+- Added `tools/run_manual_playtest.py` to launch or analyze manual Godot playtests and report new `real_input` sessions.
+- Expanded manual playtest reports with checks for compact tackle HUD, result feedback, aquarium reward summary, line-out ratio, and strike success.
+- Added strict asset verification options: `audit_godot_assets.py --fail-on-placeholder` and `run_verification.py --strict-assets`.
+- Added `tools/completion_audit.py` to summarize remaining blockers before marking the full goal complete.
+- Completion audit now requires the sprite quality gate as well as raw asset replacement and real-input balance targets.
+- Added telemetry `source` tagging so smoke sessions are excluded from final balance targets.
+- Added `balance_sim` telemetry source and `reports/balance_sim_summary.*`.
+- Isolated verification smoke telemetry into `reports/verification_telemetry.jsonl`.
+- Tuned fight tension spikes so scripted balance simulation reaches the target range before manual real-input balancing.
+- Hid the management side panel during active fishing and added a compact contextual cue for hookset, reel, slack, line-out, and tension danger states.
+- Added compact in-water tackle HUD for active fishing with bait, float depth, line, hook, rod tier, drag, tension, and line-out.
+- Added `--ui-cue-smoke` to verify active-fishing side panel hiding and context cue labels.
+- Added in-game real-input playtest progress text to the fishing preparation panel and `--telemetry-progress-smoke` verification.
+- Added `tools/check_runpod_asset_readiness.py` and `reports/runpod_asset_readiness.*` to show which RunPod raw frame folders are ready for Godot replacement.
+- Added `tools/export_runpod_job_bundle.py` to copy missing LTX v02 workflows and handoff notes into `runpod_jobs/vertical_slice_assets/`.
+- Added `tools/verify_vertical_slice_assets.py` and wired it into verification/completion audit.
+- Added `tools/finalize_runpod_assets.py` to process ready raw frames and refresh strict vertical-slice asset reports.
+- Added `tools/import_runpod_outputs.py` to scan downloaded RunPod/ComfyUI output folders and copy PNGs into expected local raw folders.
+- Added `tools/runpod_to_godot_assets.py` as a one-command handoff from downloaded RunPod PNG outputs to Godot sprite sheets, asset audit, and completion audit.
+- Added `tools/inspect_sprite_quality.py` to inspect sprite sheet alpha coverage, frame motion, metadata sizing, and placeholder status.
+- Wired sprite quality inspection into `runpod_to_godot_assets.py --strict` so downloaded assets cannot be promoted without quality checks.
+- Adjusted scripted balance scenarios to model lower drag on stronger fish, keeping the simulated catch rate in the target range.
+- Expanded `tools/run_manual_playtest.py` reports with a manual checklist and new/recent real-input session summaries.
+- Added Godot asset integration docs and playtest report.
+## 2026-05-31
+
+- Added a production visual asset plan at `art_sources/PRODUCTION_ASSET_PLAN.json` covering static image_gen assets and LTX animated assets.
+- Added prompt files for generated fishing tilesets, map props, first-person fishing backgrounds, aquarium room background, HUD sheet, and gear icons.
+- Generated and preserved image_gen source PNGs for the fishery tileset, fishery prop atlas, river/lake/sea fishing backgrounds, aquarium room, HUD sheet, and gear icon sheet.
+- Added `tools/process_static_generated_assets.py` to postprocess image_gen PNGs into Godot-ready static assets without procedurally drawing the art.
+- Added generated Godot outputs for `map_tiles_fishery_generated_v01`, `map_props_fishery_generated_v01`, fishing backgrounds, aquarium background, HUD sheet, and gear icons.
+- Added `godot_fishing_aquarium/assets/PRODUCTION_ASSET_MANIFEST.json` for the generated static asset pack.
+- Promoted the overworld map to `fishery_overworld_tilemap_v03.json`, which uses the generated tileset and prop atlas while preserving legacy assets as fallback.
+- Updated `WorldTileMapRenderer.gd` to load the v03 generated-asset map.
+- Updated the first-person fishing view to choose generated river/lake/sea backgrounds by fishing spot habitat.
+- Updated the aquarium screen to prefer the generated aquarium room background.
+- Updated tilemap tests to verify generated tileset/prop atlas usage.
+- Generated `rod_parts_first_person_v01` as an image_gen prop atlas and wired it into first-person rod, hand, and reel feedback rendering.
+- Replaced the active fishing HUD's old tiny icon strip with generated fishing gear icons.
+- Improved static asset postprocessing with cell inset trimming and stronger magenta cleanup to remove generated sheet gutters.
+- Captured visible Godot snapshot sets through `--visual-snapshot-smoke`, with the latest review stored in `reports/visual_snapshots_generated_pass_5`.
+- Added `reports/production_asset_visual_review.md` to track visible production-asset issues and next polish actions.
+- Generated `ui_hud_parts_v01` and wired its gauge/cue regions into fight mini gauges and bottom action cue.
+- Generated `bobber_hookset_vfx_v01` and replaced primitive hookset timing arcs with sprite-based ripple/splash feedback.
+- Expanded visible snapshot smoke to capture `03_hookset.png`, so bite/hookset VFX is part of every visual pass.
+- Added `docs/MASTER_PRODUCTION_DELIVERABLE_PLAN.md` as the source of truth for all production deliverable groups, so the goal does not collapse to the first generated asset.
+- Generated and applied `bg_main_menu_lake_v01` and `bg_collection_book_v01` as production raster backgrounds for the main menu and collection screens.
+- Updated `Main.gd` to prefer the generated menu/collection backgrounds while preserving legacy backgrounds as fallback.
+- Repositioned collection entry cards onto the right-hand page of the generated book background, keeping the left illustration as scene dressing instead of covering it with UI.
+- Captured the latest visible snapshot set in `reports/visual_snapshots_generated_pass_10`.
+- Generated and applied `ui_menu_parts_v01` for main menu buttons, focus cursor, and status panel styling.
+- Generated collection UI sheets through QC passes and applied `ui_collection_parts_v03` for collection card frames, unknown silhouette, and rarity markers.
+- Added `preserve_aspect` support to `tools/process_static_generated_assets.py` so mixed UI sheets are trimmed and centered without stretching buttons or icons.
+- Captured the latest visible snapshot set in `reports/visual_snapshots_generated_pass_12`.
+- Generated and applied `ui_global_chrome_v01` for shared top navigation, bottom bar, and right helper panel chrome.
+- Generated and applied `aquarium_tank_parts_v01` as a subtle water shimmer, surface, bubble, and reward bar overlay for the aquarium screen.
+- Made top navigation and side panel control backgrounds transparent so generated raster chrome sits behind the existing labels.
+- Repositioned aquarium fish/prop sprites into the tank bounds instead of allowing them to appear outside the tank.
+- Captured the latest visible snapshot set in `reports/visual_snapshots_generated_pass_16`.
+- Generated and applied `map_player_walk_v01` so the overworld player no longer uses the primitive fallback marker.
+- Generated and applied `map_tiles_fishery_v02`, preserving the v01 tile index order while reducing the old terrain/water noise.
+- Promoted the overworld map to `fishery_overworld_tilemap_v04.json`, which points to `map_tiles_fishery_generated_v02.png` and keeps v01 as fallback.
+- Updated `WorldTileMapRenderer.gd` and tilemap tests to use the v04 map.
+- Verified the pass with targeted Python tests (`11 passed`), Godot `--tilemap-smoke`, Godot `--screen-asset-context-smoke`, and visible snapshots in `reports/visual_snapshots_generated_pass_18`.
+- Added a follow-up overworld polish map pass. `fishery_overworld_tilemap_v05.json` remains QC history because alternating water variants produced checkerboard water in snapshot review; runtime now uses `fishery_overworld_tilemap_v06.json`, which keeps water continuous and only reduces loud grass/flower repetition.
+- Compactified the fishery idle right panel so the map screen shows equipment/recent result context without a tall management/debug-style panel covering the world view.
+- Verified the map polish pass with targeted Python tests (`11 passed`), Godot `--tilemap-smoke`, Godot `--screen-asset-context-smoke`, and visible snapshots in `reports/visual_snapshots_generated_pass_23`.
+- Tuned the first-person fishing rod/hand/reel placement so generated rod assets sit lower/right and take less of the water/target area during casting, hookset, and fight.
+- Tuned `bobber_hookset_vfx_v01` usage so the hookset splash is more readable while keeping the timing cue compact.
+- Verified the first-person visual tuning with targeted Python tests (`11 passed`), Godot `--screen-asset-context-smoke`, `--ui-cue-smoke`, `--vertical-slice-smoke`, and visible snapshots in `reports/visual_snapshots_generated_pass_24`.
+
+## 2026-06-01
+
+- Added pass 56 agent-controlled real-input validation for rod lift and drag adjustment during fights.
+- Updated the headless input actor to use `rod_lift_pressed` for dive/deep fish states and to call `adjust_drag(-1/1)` when tension or line-out pressure changes.
+- Added/updated gameplay context tests so the agent input batch proves the rod-lift and drag paths are exercised.
+- Generated `reports/agent_input_pass_56_final_sessions.jsonl`, `reports/agent_input_pass_56_final_sessions.csv`, `reports/agent_input_pass_56_final_summary.md`, and `reports/agent_input_pass_56_final_csv.md`.
+- Verified pass 56 with targeted Python tests (`25 passed`), Godot `--ui-cue-smoke`, `--vertical-slice-smoke`, `--balance-sim-smoke`, `--screen-asset-context-smoke`, `--fight-line-state-smoke`, and `--agent-input-batch`.
+- Telemetry target check now passes on the final pass 56 agent batch: catch rate 50.0%, average fight duration 14.83s, average max tension 99.13, and mixed caught/failed outcomes.
+- Added pass 57 post-catch reward cue polish: caught fish now shows a compact bottom-center `Tab 수족관 · V 전시 · G 판매` badge on the map before the player enters the aquarium.
+- Shortened the caught status text so player-facing UI no longer prints internal `result/aquarium/reward` review wording across the map.
+- Expanded visual snapshot smoke with `04_reward_cue_map.png` and generated the latest visible set in `reports/visual_snapshots_generated_pass_57`.
+- Verified pass 57 with targeted Python tests (`19 passed`), full Python tests (`308 passed`), Godot `--vertical-slice-smoke`, `--aquarium-reward-smoke`, `--screen-asset-context-smoke`, `--ui-text-fit-smoke`, visible `--visual-snapshot-smoke`, and full `python tools\run_verification.py`.

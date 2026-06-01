@@ -1,0 +1,14 @@
+{
+  "name": "char_player_cast",
+  "path": "res://assets/ui/production/char_player_cast_64x64_8f_v02.png",
+  "cell_width": 64,
+  "cell_height": 64,
+  "frames": 8,
+  "columns": 8,
+  "rows": 1,
+  "fps": 10,
+  "align": "baseline",
+  "source_frames": [
+    "production_raster_generated"
+  ]
+}

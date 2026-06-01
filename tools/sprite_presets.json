@@ -1,0 +1,135 @@
+{
+  "character_run": {
+    "cell_width": 64,
+    "cell_height": 64,
+    "frames": 8,
+    "columns": 8,
+    "fps": 8,
+    "align": "baseline",
+    "baseline_offset": 4
+  },
+  "character_walk": {
+    "cell_width": 64,
+    "cell_height": 64,
+    "frames": 8,
+    "columns": 8,
+    "fps": 8,
+    "align": "baseline",
+    "baseline_offset": 4
+  },
+  "character_cast": {
+    "cell_width": 64,
+    "cell_height": 64,
+    "frames": 8,
+    "columns": 8,
+    "fps": 10,
+    "align": "baseline",
+    "baseline_offset": 4
+  },
+  "character_hookset": {
+    "cell_width": 64,
+    "cell_height": 64,
+    "frames": 4,
+    "columns": 4,
+    "fps": 10,
+    "align": "baseline",
+    "baseline_offset": 4
+  },
+  "character_reel": {
+    "cell_width": 64,
+    "cell_height": 64,
+    "frames": 4,
+    "columns": 4,
+    "fps": 8,
+    "align": "baseline",
+    "baseline_offset": 4
+  },
+  "fish_small": {
+    "cell_width": 64,
+    "cell_height": 32,
+    "frames": 4,
+    "columns": 4,
+    "fps": 6,
+    "align": "center"
+  },
+  "fish_turn_small": {
+    "cell_width": 64,
+    "cell_height": 32,
+    "frames": 8,
+    "columns": 8,
+    "fps": 8,
+    "align": "center"
+  },
+  "fish_large": {
+    "cell_width": 96,
+    "cell_height": 48,
+    "frames": 4,
+    "columns": 4,
+    "fps": 6,
+    "align": "center"
+  },
+  "fish_turn_large": {
+    "cell_width": 96,
+    "cell_height": 48,
+    "frames": 8,
+    "columns": 8,
+    "fps": 8,
+    "align": "center"
+  },
+  "fish_turn": {
+    "cell_width": 96,
+    "cell_height": 48,
+    "frames": 8,
+    "columns": 8,
+    "fps": 8,
+    "align": "center"
+  },
+  "bobber": {
+    "cell_width": 32,
+    "cell_height": 32,
+    "frames": 4,
+    "columns": 4,
+    "fps": 8,
+    "align": "center"
+  },
+  "bobber_bite": {
+    "cell_width": 32,
+    "cell_height": 32,
+    "frames": 4,
+    "columns": 4,
+    "fps": 8,
+    "align": "center"
+  },
+  "reel": {
+    "cell_width": 64,
+    "cell_height": 64,
+    "frames": 4,
+    "columns": 4,
+    "fps": 8,
+    "align": "center"
+  },
+  "reel_spin": {
+    "cell_width": 64,
+    "cell_height": 64,
+    "frames": 4,
+    "columns": 4,
+    "fps": 10,
+    "align": "center"
+  },
+  "aquarium_prop": {
+    "cell_width": 32,
+    "cell_height": 32,
+    "frames": 1,
+    "columns": 1,
+    "fps": 1,
+    "align": "center"
+  },
+  "aquarium_prop_animated": {
+    "cell_width": 48,
+    "cell_height": 48,
+    "frames": 4,
+    "columns": 4,
+    "fps": 6,
+    "align": "bottom"
+  }
+}

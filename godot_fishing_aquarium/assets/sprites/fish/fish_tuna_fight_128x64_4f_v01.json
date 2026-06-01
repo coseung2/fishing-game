@@ -1,0 +1,20 @@
+{
+  "asset_key": "fish_tuna_fight",
+  "category": "icon_sheet",
+  "source": "C:/Users/심보승/Desktop/Projects/fishing game/art_sources/generated/fish/fish_tuna_swim_v01.png",
+  "path": "res://assets/sprites/fish/fish_tuna_fight_128x64_4f_v01.png",
+  "cell_width": 128,
+  "cell_height": 64,
+  "frames": 4,
+  "columns": 2,
+  "rows": 2,
+  "fps": 6,
+  "contexts": [
+    "fight_visibility",
+    "underwater_silhouette"
+  ],
+  "source_method": "local_postprocess_from_swim_sheet",
+  "warnings": [],
+  "source_asset": "fish_tuna_swim_v01",
+  "notes": "Subdued fight-visible variant generated locally from accepted swim frames; used only in first-person fight visibility."
+}

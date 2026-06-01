@@ -1,0 +1,21 @@
+{
+  "name": "aquarium_plant_idle_48x48_4f_v01",
+  "path": "res://assets/sprites/aquarium/aquarium_plant_idle_48x48_4f_v01.png",
+  "cell_width": 48,
+  "cell_height": 48,
+  "frames": 4,
+  "columns": 4,
+  "rows": 1,
+  "fps": 6,
+  "align": "bottom",
+  "baseline_offset": 0,
+  "padding": 0,
+  "scale": 1.0,
+  "preset": "aquarium_prop_animated",
+  "source_frames": [
+    "C:\\Users\\심보승\\Desktop\\Obsidian Vault\\fishing game\\outputs\\ltx\\raw\\aquarium_prop\\frame_0000.png",
+    "C:\\Users\\심보승\\Desktop\\Obsidian Vault\\fishing game\\outputs\\ltx\\raw\\aquarium_prop\\frame_0005.png",
+    "C:\\Users\\심보승\\Desktop\\Obsidian Vault\\fishing game\\outputs\\ltx\\raw\\aquarium_prop\\frame_0011.png",
+    "C:\\Users\\심보승\\Desktop\\Obsidian Vault\\fishing game\\outputs\\ltx\\raw\\aquarium_prop\\frame_0016.png"
+  ]
+}

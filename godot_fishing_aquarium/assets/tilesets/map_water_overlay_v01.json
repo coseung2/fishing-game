@@ -1,0 +1,20 @@
+{
+  "asset_key": "map_water_overlay_v01",
+  "category": "vfx_sheet",
+  "source": "C:/Users/심보승/Desktop/Projects/fishing game/art_sources/generated/tilesets/map_water_overlay_v01.png",
+  "path": "res://assets/tilesets/map_water_overlay_v01.png",
+  "cell_width": 32,
+  "cell_height": 32,
+  "frames": 8,
+  "columns": 4,
+  "rows": 2,
+  "fps": 1,
+  "contexts": [
+    "map",
+    "water_overlay"
+  ],
+  "source_method": "image_gen",
+  "warnings": [
+    "source dimensions are not evenly divisible by grid; edge pixels will be ignored"
+  ]
+}

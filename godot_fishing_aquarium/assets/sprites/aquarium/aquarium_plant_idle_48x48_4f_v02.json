@@ -1,0 +1,14 @@
+{
+  "name": "aquarium_plant_idle",
+  "path": "res://assets/ui/production/aquarium_plant_idle_48x48_4f_v02.png",
+  "cell_width": 48,
+  "cell_height": 48,
+  "frames": 4,
+  "columns": 4,
+  "rows": 1,
+  "fps": 6,
+  "align": "bottom",
+  "source_frames": [
+    "production_raster_generated"
+  ]
+}

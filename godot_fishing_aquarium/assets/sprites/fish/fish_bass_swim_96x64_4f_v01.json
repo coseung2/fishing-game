@@ -1,0 +1,20 @@
+{
+  "asset_key": "fish_bass_swim_v01",
+  "category": "icon_sheet",
+  "source": "C:/Users/심보승/Desktop/Projects/fishing game/art_sources/generated/fish/fish_bass_swim_v01.png",
+  "path": "res://assets/sprites/fish/fish_bass_swim_96x64_4f_v01.png",
+  "cell_width": 96,
+  "cell_height": 64,
+  "frames": 4,
+  "columns": 2,
+  "rows": 2,
+  "fps": 7,
+  "contexts": [
+    "aquarium",
+    "fight_visibility",
+    "collection",
+    "result"
+  ],
+  "source_method": "image_gen",
+  "warnings": []
+}

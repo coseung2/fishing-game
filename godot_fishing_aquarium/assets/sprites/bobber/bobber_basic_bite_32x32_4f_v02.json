@@ -1,0 +1,14 @@
+{
+  "name": "bobber_basic_bite",
+  "path": "res://assets/ui/production/bobber_basic_bite_32x32_4f_v02.png",
+  "cell_width": 32,
+  "cell_height": 32,
+  "frames": 4,
+  "columns": 4,
+  "rows": 1,
+  "fps": 8,
+  "align": "center",
+  "source_frames": [
+    "production_raster_generated"
+  ]
+}
