@@ -27,6 +27,7 @@ const NetworkConfigScript := preload("res://scripts/net/NetworkConfig.gd")
 const SnapshotInterpolatorScript := preload("res://scripts/net/SnapshotInterpolator.gd")
 const GameStateScript := preload("res://scripts/shared/GameState.gd")
 const SupabaseClientScript := preload("res://scripts/data/SupabaseClient.gd")
+const AquariumDecorSystemScript := preload("res://scripts/aquarium/AquariumManager.gd")
 
 enum OnlineMode { OFFLINE, CLIENT, SERVER }
 enum ViewMode { FISHERY, AQUARIUM, COLLECTION, ASSET_REVIEW }
@@ -242,6 +243,8 @@ var server_hotspots: Dictionary = {}  # hotspot_id -> {pos, active, remaining}
 # Phase 6: Supabase DB 연동 (선택적 — null이면 스킵)
 var _supabase  # SupabaseClient; init_supabase()에서 생성
 var _supabase_player_id := ""
+# Phase 0: 수족관 시스템 매니저
+var _aquarium_manager: Node = null  # AquariumDecorSystem 인스턴스
 var _cached_map_data: Dictionary = {}
 var _server_fight_active := false  # Phase 5: 서버가 전투 관리 중이면 로컬 시뮬레이션 스킵
 var _strike_triggered := false  # Phase 5: 1회성 strike 입력
@@ -365,6 +368,9 @@ func _ready() -> void:
 	_create_casting_system()
 	_create_ui()
 	_update_ui()
+	# Phase 0: 수족관 매니저 초기화 (장식/점수/뷰어 시스템)
+	_aquarium_manager = AquariumDecorSystemScript.new()
+	add_child(_aquarium_manager)
 	set_process(true)
 	if _has_user_arg("--vertical-slice-smoke"):
 		call_deferred("_run_vertical_slice_smoke")
