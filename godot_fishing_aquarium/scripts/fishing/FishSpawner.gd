@@ -21,6 +21,7 @@ func roll(
 ) -> Dictionary:
 	var pool := []
 	var habitat := String(spot.get("habitat", ""))
+	var habitat_pool: Array = spot.get("habitats", [])
 	for item in fish_catalog:
 		var fish: Dictionary = item
 		if _matches_habitat_and_bait(fish, habitat, bait_key):
@@ -37,6 +38,31 @@ func roll(
 				weight += 2
 			for _index in range(weight):
 				pool.append(fish)
+
+	# P0-8: 자유 낚시 fallback - habitat 정확 매칭 실패시 habitats 풀과 교집합
+	if pool.is_empty() and not habitat_pool.is_empty():
+		for item in fish_catalog:
+			if not item is Dictionary:
+				continue
+			if _bait_match(item, bait_key) and _habitat_intersects(item, habitat_pool):
+				var weight := int(RARITY_WEIGHTS.get(String(item.get("rarity", "")), 1))
+				# 자유 낚시는 common/uncommon 가중치를 약간 낮춤
+				if String(item.get("rarity", "")) == "legend":
+					weight = 1
+				elif String(item.get("rarity", "")) == "rare":
+					weight = max(1, weight - 1)
+				for _index in range(weight):
+					pool.append(item)
+
+	# 최종 fallback: pool 비었으면 카탈로그의 common만이라도 보장
+	if pool.is_empty() and not fish_catalog.is_empty():
+		for item in fish_catalog:
+			if not item is Dictionary:
+				continue
+			if _bait_match(item, bait_key):
+				var rarity := String(item.get("rarity", ""))
+				if rarity == "common" or rarity == "uncommon":
+					pool.append(item)
 
 	if pool.is_empty():
 		for item in fish_catalog:
@@ -79,6 +105,18 @@ func preferred_depth_center(fish: Dictionary, bottom_depth: float) -> float:
 
 func _matches_habitat_and_bait(fish: Dictionary, habitat: String, bait_key: String) -> bool:
 	return _has_value(fish.get("habitats", []), habitat) and _has_value(fish.get("baits", []), bait_key)
+
+
+func _bait_match(fish: Dictionary, bait_key: String) -> bool:
+	return _has_value(fish.get("baits", []), bait_key)
+
+
+func _habitat_intersects(fish: Dictionary, habitat_pool: Array) -> bool:
+	var fish_habitats: Array = fish.get("habitats", [])
+	for h in habitat_pool:
+		if _has_value(fish_habitats, String(h)):
+			return true
+	return false
 
 
 func _has_value(values: Variant, target: String) -> bool:
