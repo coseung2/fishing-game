@@ -22,7 +22,12 @@ const RegionMapScript := preload("res://scripts/world/RegionMap.gd")
 const FishingDetectorScript := preload("res://scripts/fishing/FishingDetector.gd")
 # (smoke_test.gd에서만 직접 사용. Main.gd는 RegionMap.detector로 위임)
 const SaveManagerScript := preload("res://scripts/data/SaveManager.gd")
+const NetworkClientScript := preload("res://scripts/net/NetworkClient.gd")
+const NetworkConfigScript := preload("res://scripts/net/NetworkConfig.gd")
+const SnapshotInterpolatorScript := preload("res://scripts/net/SnapshotInterpolator.gd")
+const GameStateScript := preload("res://scripts/shared/GameState.gd")
 
+enum OnlineMode { OFFLINE, CLIENT, SERVER }
 enum ViewMode { FISHERY, AQUARIUM, COLLECTION, ASSET_REVIEW }
 enum FishingPhase { NONE, AIMING, CASTING, WAITING, HOOK, FIGHT, LANDING }
 
@@ -226,6 +231,13 @@ var current_region_map: RegionMap
 var current_fishing_context: Dictionary = {}
 var map_positions: Dictionary = {}  # map_key -> Vector2 saved
 var current_time_band: String = "day"
+
+# 온라인 멀티플레이
+var online_mode := OnlineMode.OFFLINE
+var network_client  # NetworkClient
+var snap_interpolator  # SnapshotInterpolator
+var remote_player_colors := {}
+var server_hotspots: Dictionary = {}  # hotspot_id -> {pos, active, remaining}
 var _cached_map_data: Dictionary = {}
 var water_surface_effect: Node2D
 var region_scene_host: Node2D  # RegionMap 인스턴스들이 add_child되는 부모
@@ -3344,6 +3356,9 @@ func _process(delta: float) -> void:
 	_update_asset_sprites()
 	_update_ui()
 	_update_depth_gauge()
+	# 온라인: 주기적으로 입력 전송
+	if online_mode == OnlineMode.CLIENT and snap_interpolator != null:
+		_send_online_input()
 	queue_redraw()
 
 
@@ -3488,6 +3503,7 @@ func main_menu_options() -> Array:
 	return [
 		{"id": "new", "label": "새게임", "enabled": true, "hint": "처음부터 낚시터로 들어갑니다"},
 		{"id": "continue", "label": "이어하기", "enabled": has_save_game(), "hint": "저장된 수족관과 장비로 계속합니다"},
+		{"id": "online", "label": "온라인 접속", "enabled": true, "hint": "서버에 접속해서 다른 낚시꾼과 만납니다"},
 		{"id": "asset_review", "label": "에셋 보기", "enabled": true, "hint": "현재 적용된 PNG/Sprite 에셋을 검수합니다"},
 		{"id": "quit", "label": "종료", "enabled": true, "hint": "게임을 닫습니다"},
 	]
@@ -3546,8 +3562,149 @@ func activate_menu_option(option_id: String) -> void:
 			main_menu_visible = false
 			set_view(ViewMode.ASSET_REVIEW)
 			status_text = "에셋 검수 화면"
+		"online":
+			_connect_online()
 		"quit":
 			get_tree().quit()
+
+
+func _connect_online() -> void:
+	if online_mode == OnlineMode.CLIENT:
+		_disconnect_online()
+		return
+	if network_client == null:
+		network_client = NetworkClientScript.new()
+		add_child(network_client)
+		network_client.connected_to_server.connect(_on_online_connected)
+		network_client.connection_failed.connect(_on_online_failed)
+		network_client.disconnected_from_server.connect(_on_online_disconnected)
+	if snap_interpolator == null:
+		snap_interpolator = SnapshotInterpolatorScript.new()
+	var host := NetworkConfigScript.DEFAULT_HOST
+	var port := NetworkConfigScript.DEFAULT_PORT
+	menu_status_text = "서버 %s:%d 에 접속하는 중..." % [host, port]
+	if not network_client.connect_to_server(host, port):
+		menu_status_text = "서버 접속 실패"
+
+func _on_online_connected() -> void:
+	online_mode = OnlineMode.CLIENT
+	main_menu_visible = false
+	menu_status_text = ""
+	status_text = "서버에 접속했습니다"
+	start_new_game()
+
+func _on_online_failed() -> void:
+	menu_status_text = "서버 접속에 실패했습니다"
+
+func _on_online_disconnected() -> void:
+	online_mode = OnlineMode.OFFLINE
+	menu_status_text = "서버 연결이 끊어졌습니다"
+	main_menu_visible = true
+
+func _disconnect_online() -> void:
+	if network_client != null:
+		network_client.disconnect_from_server()
+	online_mode = OnlineMode.OFFLINE
+	snap_interpolator = null
+
+
+func _send_online_input() -> void:
+	if not network_client or not network_client.connected:
+		return
+	var dir := [0.0, 0.0]
+	if Input.is_key_pressed(KEY_W):
+		dir[1] = -1.0
+	if Input.is_key_pressed(KEY_S):
+		dir[1] = 1.0
+	if Input.is_key_pressed(KEY_A):
+		dir[0] = -1.0
+	if Input.is_key_pressed(KEY_D):
+		dir[0] = 1.0
+	var actions := []
+	if Input.is_key_pressed(KEY_F):
+		actions.append("cast")
+	if Input.is_key_pressed(KEY_SPACE):
+		actions.append("reel")
+	# 빈 입력은 전송하지 않음 (트래픽 절약)
+	if dir == [0.0, 0.0] and actions.is_empty():
+		return
+	var command := {GameStateScript.C_MOVE_DIR: dir}
+	if actions.size() > 0:
+		command[GameStateScript.C_ACTIONS] = actions
+	rpc_id(1, "submit_input", command)
+
+
+# 서버로부터 월드 스냅샷 수신 (ServerWorld.rpc 호출)
+# 서버로부터 월드 스냅샷 수신 (ServerWorld.rpc 호출)
+@rpc("authority", "unreliable")
+func receive_world_snapshot(snapshot: Dictionary) -> void:
+	var my_peer_id := multiplayer.get_unique_id() if multiplayer.multiplayer_peer != null else 0
+	var my_key := str(my_peer_id)
+
+	# 0. 핫스팟 데이터 추출 (snapshot에 포함된 경우)
+	if snapshot.has("_hotspots"):
+		server_hotspots = snapshot["_hotspots"]
+		snapshot.erase("_hotspots")
+
+	# 1. 내 캐릭터 위치: 서버 authoritative (client-side prediction + reconciliation)
+	if snapshot.has(my_key):
+		GameStateScript.apply_network(self, snapshot[my_key])
+
+	# 2. 나머지 원격 플레이어는 snap_interpolator로 전달 (보간 렌더링용)
+	if snap_interpolator != null:
+		var remote_snapshot: Dictionary = {}
+		for key in snapshot.keys():
+			if key != my_key:
+				remote_snapshot[key] = snapshot[key]
+		snap_interpolator.call("apply_snapshot", remote_snapshot)
+
+	# 3. snap_interpolator 업데이트
+	if snap_interpolator != null:
+		snap_interpolator.call("update", get_process_delta_time())
+
+
+func _draw_remote_players() -> void:
+	if snap_interpolator == null:
+		return
+	var remotes: Dictionary = snap_interpolator.call("get_all_players")
+	var my_peer_id := multiplayer.get_unique_id() if multiplayer.multiplayer_peer != null else 0
+	for peer_key in remotes.keys():
+		var pid := int(peer_key)
+		if pid == my_peer_id:
+			continue
+		var player: Dictionary = remotes.get(peer_key, {})
+		if player.is_empty():
+			continue
+		var pos: Vector2 = snap_interpolator.call("get_render_pos", pid)
+		if pos == Vector2.ZERO:
+			continue
+		var p := _screen(pos)
+		var color: Color = remote_player_colors.get(pid, Color("#44ccff"))
+		draw_circle(p, 14, color)
+		draw_circle(p + Vector2(0, -18), 10, color)
+		var state: Dictionary = player.get("state", {})
+		var name_tag := String(state.get("display_name", "P%d" % pid))
+		draw_string(ThemeDB.fallback_font, p + Vector2(-40, -30), fit_text_to_width(name_tag, 80, 12), HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color("#fffaf0"))
+
+
+func _draw_hotspots() -> void:
+	if server_hotspots.is_empty():
+		return
+	for hid in server_hotspots.keys():
+		var h: Dictionary = server_hotspots[hid]
+		if not h.get("a", false):
+			continue
+		var pos_arr: Array = h.get("p", [0, 0])
+		var pos := Vector2(float(pos_arr[0]), float(pos_arr[1]))
+		var p := _screen(pos)
+		var remaining := float(h.get("r", 0.0))
+		var alpha := clampf(remaining / 30.0, 0.3, 1.0)
+		var hotspot_color := Color(1.0, 0.85, 0.2, alpha)
+		draw_circle(p, 20, Color(hotspot_color.r, hotspot_color.g, hotspot_color.b, alpha * 0.3))
+		draw_circle(p, 12, hotspot_color)
+		draw_circle(p, 4, Color(1.0, 1.0, 1.0, alpha))
+		var time_str := "%.0fs" % remaining
+		draw_string(ThemeDB.fallback_font, p + Vector2(-20, -26), time_str, HORIZONTAL_ALIGNMENT_LEFT, 40, 10, Color("#fffaf0"))
 
 
 func menu_button_rect(index: int, size: Vector2) -> Rect2:
@@ -6826,6 +6983,8 @@ func _draw_map(size: Vector2) -> void:
 		draw_circle(p, 14.0 + sin(Time.get_ticks_msec() * 0.006) * 2.0, Color("#f2a93b") if nearest_spot() == spot else Color("#fffaf0"))
 		draw_arc(p, 17, 0, TAU, 24, Color("#5d3924"), 3)
 	_draw_player()
+	_draw_remote_players()
+	_draw_hotspots()
 	draw_post_catch_reward_cue(size)
 
 
