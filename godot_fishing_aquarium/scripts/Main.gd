@@ -20,6 +20,8 @@ const BreedingManagerScript := preload("res://scripts/breeding/BreedingManager.g
 const MapSelectionScript := preload("res://scripts/ui/MapSelection.gd")
 const RegionMapScript := preload("res://scripts/world/RegionMap.gd")
 const FishingDetectorScript := preload("res://scripts/fishing/FishingDetector.gd")
+# (smoke_test.gd에서만 직접 사용. Main.gd는 RegionMap.detector로 위임)
+const SaveManagerScript := preload("res://scripts/data/SaveManager.gd")
 
 enum ViewMode { FISHERY, AQUARIUM, COLLECTION, ASSET_REVIEW }
 enum FishingPhase { NONE, AIMING, CASTING, WAITING, HOOK, FIGHT, LANDING }
@@ -221,12 +223,12 @@ var region_fishing_spots_cache := {}
 var current_map_key := "base"
 var map_selection_layer: MapSelection
 var current_region_map: RegionMap
-var fishing_detector: FishingDetector
 var current_fishing_context: Dictionary = {}
 var map_positions: Dictionary = {}  # map_key -> Vector2 saved
 var current_time_band: String = "day"
 var _cached_map_data: Dictionary = {}
 var water_surface_effect: Node2D
+var region_scene_host: Node2D  # RegionMap 인스턴스들이 add_child되는 부모
 var gold := 80.0
 var bait := {"worm": 10, "shrimp": 4, "minnow": 2, "lure": 3}
 var selected_bait := "worm"
@@ -3226,6 +3228,11 @@ func _create_world_tilemap() -> void:
 	add_child(water_surface_effect)
 	if not _cached_map_data.is_empty():
 		water_surface_effect.set_map_data(_cached_map_data)
+	# RegionSceneHost: RegionMap 인스턴스들이 add_child되는 부모 노드
+	region_scene_host = Node2D.new()
+	region_scene_host.name = "RegionSceneHost"
+	region_scene_host.z_index = -300
+	add_child(region_scene_host)
 
 
 func _create_asset_layer() -> void:
@@ -3548,7 +3555,7 @@ func menu_button_rect(index: int, size: Vector2) -> Rect2:
 
 
 func has_save_game() -> bool:
-	return FileAccess.file_exists(save_path)
+	return SaveManagerScript.has_save_game(save_path)
 
 
 func start_new_game() -> void:
@@ -3597,7 +3604,12 @@ func reset_game_state() -> void:
 
 func save_game() -> void:
 	store_current_region_discovery()
-	var payload := {
+	var state := _build_save_state()
+	SaveManagerScript.save_game(state, save_path)
+
+
+func _build_save_state() -> Dictionary:
+	return {
 		"version": 2,
 		"gold": gold,
 		"bait": bait,
@@ -3609,7 +3621,7 @@ func save_game() -> void:
 		"tank_limit": tank_limit,
 		"active_region_key": active_region_key,
 		"current_map_key": current_map_key,
-		"map_positions": _serialize_map_positions(map_positions),
+		"map_positions": SaveManagerScript.serialize_map_positions(map_positions),
 		"player_pos": [player_pos.x, player_pos.y],
 		"bag": serialize_fish_list(bag),
 		"aquarium": serialize_fish_list(aquarium),
@@ -3617,35 +3629,15 @@ func save_game() -> void:
 		"discovered_by_region": discovered_by_region,
 		"metrics": metrics,
 	}
-	var file := FileAccess.open(save_path, FileAccess.WRITE)
-	if file == null:
-		return
-	file.store_string(JSON.stringify(payload))
-	file.close()
 
 
-func _serialize_map_positions(positions: Dictionary) -> Dictionary:
-	var out := {}
-	for key in positions.keys():
-		var v = positions[key]
-		if v is Vector2:
-			out[String(key)] = [v.x, v.y]
-		elif v is Array and v.size() >= 2:
-			out[String(key)] = [float(v[0]), float(v[1])]
-	return out
+
 
 
 func load_game() -> bool:
-	if not FileAccess.file_exists(save_path):
+	var data: Dictionary = SaveManagerScript.load_game(save_path)
+	if data.is_empty():
 		return false
-	var file := FileAccess.open(save_path, FileAccess.READ)
-	if file == null:
-		return false
-	var parsed = JSON.parse_string(file.get_as_text())
-	file.close()
-	if not parsed is Dictionary:
-		return false
-	var data: Dictionary = parsed
 	var version := int(data.get("version", 1))
 	reset_game_state()
 	var saved_region := String(data.get("active_region_key", "base"))
@@ -3674,7 +3666,7 @@ func load_game() -> bool:
 		player_pos = Vector2(float(pos[0]), float(pos[1]))
 	# P0-9: map_positions 복원
 	if version >= 2 and data.get("map_positions", {}) is Dictionary:
-		map_positions = _deserialize_map_positions(data["map_positions"])
+		map_positions = SaveManagerScript.deserialize_map_positions(data["map_positions"])
 	# v1 player_pos는 current_map_key 위치로 매핑
 	if version == 1 and not pos is Array:
 		pass
@@ -3696,15 +3688,6 @@ func load_game() -> bool:
 	return true
 
 
-func _deserialize_map_positions(positions: Dictionary) -> Dictionary:
-	var out := {}
-	for key in positions.keys():
-		var v = positions[key]
-		if v is Array and v.size() >= 2:
-			out[String(key)] = Vector2(float(v[0]), float(v[1]))
-		elif v is Vector2:
-			out[String(key)] = v
-	return out
 
 
 func _v1_to_v2_map_key(region_key: String) -> String:
@@ -4186,10 +4169,6 @@ func load_map_selection(key: String) -> bool:
 		fishing_spots = base_fishing_spots.duplicate(true) if not base_fishing_spots.is_empty() else fishing_spots
 	else:
 		fishing_spots = region_fishing_spots(key, map_data)
-	# 자유 낚시 디텍터 갱신
-	if fishing_detector == null:
-		fishing_detector = FishingDetectorScript.new()
-	fishing_detector.setup(map_data)
 	# 스폰 위치 (저장된 위치가 맵 안일 때만 복원)
 	var spawn_array: Array = entry.get("spawn", [260.0, 420.0])
 	var default_spawn := Vector2(float(spawn_array[0]), float(spawn_array[1]))
@@ -4209,6 +4188,20 @@ func load_map_selection(key: String) -> bool:
 		depth_overlay.call("set_camera", camera_pos)
 	if has_method("_update_world_tilemap_visibility"):
 		_update_world_tilemap_visibility()
+	# RegionMap 인스턴스: 기존 렌더러와 병행 (passive, query용)
+	if region_scene_host != null:
+		if current_region_map != null and is_instance_valid(current_region_map):
+			current_region_map.queue_free()
+			current_region_map = null
+		var scene_path := String(entry.get("scene_path", ""))
+		if scene_path != "":
+			var scene := load(scene_path) as PackedScene
+			if scene != null:
+				current_region_map = scene.instantiate() as RegionMap
+				if current_region_map != null:
+					current_region_map.name = "RegionMap_%s" % key
+					region_scene_host.add_child(current_region_map)
+					current_region_map.setup_from_entry(entry)
 	return true
 
 
@@ -4221,11 +4214,11 @@ func _is_inside_map(pos: Vector2, map_data: Dictionary) -> bool:
 
 
 func get_free_fishing_context() -> Dictionary:
-	if fishing_detector == null:
+	if current_region_map == null or not current_region_map.is_ready():
 		current_fishing_context = {}
 		return current_fishing_context
-	current_fishing_context = fishing_detector.get_fishing_context(
-		player_pos, player_move_dir, current_map_key, current_time_band
+	current_fishing_context = current_region_map.get_fishing_context(
+		player_pos, player_move_dir, current_time_band
 	)
 	return current_fishing_context
 
@@ -5308,10 +5301,14 @@ func _update_player(delta: float) -> void:
 
 
 func is_walkable(pos: Vector2) -> bool:
+	if current_region_map != null and current_region_map.is_ready():
+		return current_region_map.is_walkable(pos)
 	return WalkableMapScript.new().is_walkable(pos, current_world_size, fishing_spots)
 
 
 func is_water(pos: Vector2) -> bool:
+	if current_region_map != null and current_region_map.is_ready():
+		return current_region_map.is_water(pos)
 	return WalkableMapScript.new().is_water(pos)
 
 
