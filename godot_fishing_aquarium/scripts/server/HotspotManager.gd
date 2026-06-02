@@ -19,7 +19,7 @@ var detector: FishingDetector
 var hotspots: Dictionary = {}  # hotspot_id -> {id, world_pos, spawn_time, active}
 var next_hotspot_id := 0
 var spawn_timer := 0.0
-var ready := false
+var hotspot_ready := false
 
 
 func _ready() -> void:
@@ -51,12 +51,12 @@ func _load_map() -> void:
 		return
 	print("[HOTSPOT] loaded %s — %d water cells" % [map_path, detector.water_cells.size()])
 	if detector.water_cells.size() >= MIN_WATER_CELLS:
-		ready = true
+		hotspot_ready = true
 		_spawn_hotspot()
 
 
 func _process(delta: float) -> void:
-	if not ready:
+	if not hotspot_ready:
 		return
 	var now := Time.get_ticks_msec() / 1000.0
 	# 소멸 체크
@@ -89,7 +89,7 @@ func _spawn_hotspot() -> void:
 			candidates.append(cell)
 	if candidates.is_empty():
 		candidates = detector.water_cells.duplicate()
-	var cell := candidates[randi() % candidates.size()]
+	var cell: Variant = candidates[randi() % candidates.size()]
 	var world_pos: Vector2 = cell.get("world_pos", Vector2.ZERO)
 	var hid := next_hotspot_id
 	next_hotspot_id += 1
@@ -104,13 +104,13 @@ func _spawn_hotspot() -> void:
 
 # ServerWorld가 snapshot broadcast에 포함시킬 핫스팟 데이터 반환
 func get_snapshot_data() -> Dictionary:
-	if not ready:
+	if not hotspot_ready:
 		return {}
 	var now := Time.get_ticks_msec() / 1000.0
 	var packed := {}
 	for hid in hotspots.keys():
 		var h: Dictionary = hotspots[hid]
-		var remaining := HOTSPOT_DURATION - (now - h.get("spawn_time", now))
+		var remaining: float = HOTSPOT_DURATION - (now - h.get("spawn_time", now))
 		packed[str(hid)] = {
 			"p": [h.world_pos.x, h.world_pos.y],
 			"a": h.get("active", false),

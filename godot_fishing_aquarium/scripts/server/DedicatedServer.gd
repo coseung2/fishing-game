@@ -4,10 +4,12 @@ const NetworkConfigScript := preload("res://scripts/net/NetworkConfig.gd")
 const NetworkServerScript := preload("res://scripts/net/NetworkServer.gd")
 const ServerWorldScript := preload("res://scripts/server/ServerWorld.gd")
 const HotspotManagerScript := preload("res://scripts/server/HotspotManager.gd")
+const ServerFightManagerScript := preload("res://scripts/server/ServerFightManager.gd")
 
 var network  # NetworkServer
 var world  # ServerWorld
 var hotspot  # HotspotManager
+var fight_manager  # ServerFightManager
 
 func _ready() -> void:
 	print("[SERVER] Fishing Aquarium Dedicated Server booting...")
@@ -23,6 +25,10 @@ func _ready() -> void:
 	hotspot = HotspotManagerScript.new()
 	add_child(hotspot)
 	world.hotspot_data_provider = Callable(hotspot, "get_snapshot_data")
+
+	fight_manager = ServerFightManagerScript.new()
+	add_child(fight_manager)
+	world.fight_manager = fight_manager
 
 	var port := NetworkConfigScript.DEFAULT_PORT
 	if "--port" in OS.get_cmdline_args():

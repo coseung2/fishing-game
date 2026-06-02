@@ -26,6 +26,7 @@ const NetworkClientScript := preload("res://scripts/net/NetworkClient.gd")
 const NetworkConfigScript := preload("res://scripts/net/NetworkConfig.gd")
 const SnapshotInterpolatorScript := preload("res://scripts/net/SnapshotInterpolator.gd")
 const GameStateScript := preload("res://scripts/shared/GameState.gd")
+const SupabaseClientScript := preload("res://scripts/data/SupabaseClient.gd")
 
 enum OnlineMode { OFFLINE, CLIENT, SERVER }
 enum ViewMode { FISHERY, AQUARIUM, COLLECTION, ASSET_REVIEW }
@@ -238,7 +239,12 @@ var network_client  # NetworkClient
 var snap_interpolator  # SnapshotInterpolator
 var remote_player_colors := {}
 var server_hotspots: Dictionary = {}  # hotspot_id -> {pos, active, remaining}
+# Phase 6: Supabase DB 연동 (선택적 — null이면 스킵)
+var _supabase  # SupabaseClient; init_supabase()에서 생성
+var _supabase_player_id := ""
 var _cached_map_data: Dictionary = {}
+var _server_fight_active := false  # Phase 5: 서버가 전투 관리 중이면 로컬 시뮬레이션 스킵
+var _strike_triggered := false  # Phase 5: 1회성 strike 입력
 var water_surface_effect: Node2D
 var region_scene_host: Node2D  # RegionMap 인스턴스들이 add_child되는 부모
 var gold := 80.0
@@ -3381,6 +3387,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					buffer_hook_input()
 				elif phase == FishingPhase.FIGHT:
 					timing_strike()
+					if online_mode == OnlineMode.CLIENT:
+						_strike_triggered = true
 				reeling = true
 			elif key == KEY_Q:
 				cycle_bait(-1)
@@ -3631,6 +3639,17 @@ func _send_online_input() -> void:
 	var command := {GameStateScript.C_MOVE_DIR: dir}
 	if actions.size() > 0:
 		command[GameStateScript.C_ACTIONS] = actions
+	# Phase 5: 전투 입력 (서버 권위 fight)
+	if phase == FishingPhase.FIGHT:
+		var fight_cmd := {
+			"rod_aim": rod_aim,
+			"rod_pitch": rod_pitch,
+			"reeling": reeling or Input.is_key_pressed(KEY_SPACE),
+			"reel_burst": reel_burst,
+			"strike": _strike_triggered,
+		}
+		command["fight"] = fight_cmd
+		_strike_triggered = false
 	rpc_id(1, "submit_input", command)
 
 
@@ -3645,6 +3664,18 @@ func receive_world_snapshot(snapshot: Dictionary) -> void:
 	if snapshot.has("_hotspots"):
 		server_hotspots = snapshot["_hotspots"]
 		snapshot.erase("_hotspots")
+
+	# Phase 5: 전투 상태 추출 (서버 권위)
+	if snapshot.has("_fight"):
+		var fight_data: Dictionary = snapshot["_fight"].get(str(my_peer_id), {})
+		if not fight_data.is_empty() and fight_data.get("active", false):
+			_apply_server_fight_state(fight_data)
+			_server_fight_active = true
+		else:
+			_server_fight_active = false
+		snapshot.erase("_fight")
+	else:
+		_server_fight_active = false
 
 	# 1. 내 캐릭터 위치: 서버 authoritative (client-side prediction + reconciliation)
 	if snapshot.has(my_key):
@@ -3707,6 +3738,34 @@ func _draw_hotspots() -> void:
 		draw_string(ThemeDB.fallback_font, p + Vector2(-20, -26), time_str, HORIZONTAL_ALIGNMENT_LEFT, 40, 10, Color("#fffaf0"))
 
 
+func _apply_server_fight_state(fight_data: Dictionary) -> void:
+	## Phase 5: 서버 권위 전투 상태를 current_fishing에 적용
+	if fight_data.get("done", false):
+		var result := String(fight_data.get("result", ""))
+		if result == "catch":
+			finish_fishing()
+		else:
+			fail_fishing(result)
+		return
+	# current_fishing에 서버 상태 덮어쓰기 (HUD 렌더링이 이 dict를 읽음)
+	current_fishing["tension"] = fight_data.get("tension", float(current_fishing.get("tension", 0.0)))
+	current_fishing["distance"] = fight_data.get("distance", float(current_fishing.get("distance", 120.0)))
+	current_fishing["stamina"] = fight_data.get("stamina", float(current_fishing.get("stamina", 100.0)))
+	current_fishing["slack"] = fight_data.get("slack", float(current_fishing.get("slack", 0.0)))
+	current_fishing["fish_side"] = fight_data.get("fish_side", float(current_fishing.get("fish_side", 0.0)))
+	current_fishing["fish_depth"] = fight_data.get("fish_depth", float(current_fishing.get("fish_depth", 1.5)))
+	current_fishing["bottom_depth"] = fight_data.get("bottom_depth", float(current_fishing.get("bottom_depth", 3.0)))
+	current_fishing["impact"] = fight_data.get("impact", float(current_fishing.get("impact", 0.0)))
+	current_fishing["strike_window"] = fight_data.get("strike_window", float(current_fishing.get("strike_window", 0.0)))
+	current_fishing["line_strength"] = fight_data.get("line_strength", float(current_fishing.get("line_strength", 104.0)))
+	var server_fish: Dictionary = fight_data.get("fish", {})
+	if not server_fish.is_empty():
+		current_fishing["fish"] = server_fish
+	if phase != FishingPhase.FIGHT:
+		phase = FishingPhase.FIGHT
+		status_text = "%s 와의 전투 시작!" % current_fishing["fish"].get("name", "???")
+
+
 func menu_button_rect(index: int, size: Vector2) -> Rect2:
 	return Rect2(Vector2(size.x * 0.12, 318 + index * 68), Vector2(280, 54))
 
@@ -3763,6 +3822,44 @@ func save_game() -> void:
 	store_current_region_discovery()
 	var state := _build_save_state()
 	SaveManagerScript.save_game(state, save_path)
+	_sync_supabase(state)
+
+
+# Phase 6: Supabase 로그인 (player_name으로)
+func init_supabase(player_name: String) -> void:
+	if _supabase != null:
+		return
+	_supabase = SupabaseClientScript.new()
+	add_child(_supabase)
+	_supabase.login_completed.connect(_on_supabase_login)
+	_supabase.login(player_name)
+
+
+func _on_supabase_login(success: bool, player_id: String, player_data: Dictionary) -> void:
+	if not success:
+		push_log("Supabase: 로그인 실패 (로컬 저장 유지)")
+		return
+	_supabase_player_id = player_id
+	push_log("Supabase: 로그인 성공 (%s)" % player_data.get("player_name", ""))
+
+
+func _sync_supabase(state: Dictionary) -> void:
+	if _supabase == null or _supabase_player_id == "":
+		return
+	var player_data := {
+		gold = state.get("gold", 80.0),
+		rod_tier = state.get("rod_tier", 1),
+		line_setup = state.get("line_setup", "light"),
+		drag_level = state.get("drag_level", 5),
+		bait_index = state.get("bait_index", 0),
+	}
+	_supabase.save_player(_supabase_player_id, player_data)
+
+
+func _sync_supabase_fish(fish_data: Dictionary) -> void:
+	if _supabase == null or _supabase_player_id == "":
+		return
+	_supabase.save_fish(_supabase_player_id, fish_data)
 
 
 func _build_save_state() -> Dictionary:
@@ -4798,7 +4895,11 @@ func _update_fishing(delta: float) -> void:
 		if current_fishing["hook_timer"] > current_fishing["hook_window"]:
 			fail_fishing("missed_hookset")
 	elif phase == FishingPhase.FIGHT:
-		update_fight(delta)
+		if _server_fight_active:
+			# 서버 권위 전투: 로컬 시뮬레이션 스킵 (서버에서 계산된 상태를 snapshot으로 수신)
+			pass
+		else:
+			update_fight(delta)
 	elif phase == FishingPhase.LANDING:
 		landing_timer = max(0.0, landing_timer - delta)
 
@@ -5315,6 +5416,7 @@ func finish_fishing() -> void:
 	mouse_reeling = false
 	rod_lift_pressed = false
 	save_game()
+	_sync_supabase_fish(fish)
 
 
 func fail_fishing(reason: String) -> void:

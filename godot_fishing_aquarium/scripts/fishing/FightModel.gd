@@ -33,8 +33,8 @@ func update_fight_state(state: Dictionary, input: Dictionary, data: Dictionary, 
 	var reel_tension := (18.0 + float(fish.get("difficulty", 24.0)) * 0.07) if is_reeling else 0.0
 	var line_relax := 0.0 if is_reeling else 5.2
 	var mismatch_tension := ((1.0 - direction_match) + (1.0 - depth_match) * 0.65) * (12.0 + float(fish.get("difficulty", 24.0)) * 0.18) * burst_pressure
-	var dive_tension := max(0.0, float(next.get("fish_depth", 0.5)) - float(next.get("bait_depth", 0.5))) * 1.1
-	var relief := max(0.0, float(next.get("tension", 42.0)) - 72.0) * 0.18 * rod_control * (0.62 + direction_match * 0.36 + depth_match * 0.22)
+	var dive_tension: float = max(0.0, float(next.get("fish_depth", 0.5)) - float(next.get("bait_depth", 0.5))) * 1.1
+	var relief: float = max(0.0, float(next.get("tension", 42.0)) - 72.0) * 0.18 * rod_control * (0.62 + direction_match * 0.36 + depth_match * 0.22)
 
 	next["tension"] = clampf(float(next.get("tension", 42.0)) + (fish_pull + reel_tension + mismatch_tension + dive_tension - line_relax - relief) * delta, 0.0, 125.0)
 	var tension := float(next["tension"])

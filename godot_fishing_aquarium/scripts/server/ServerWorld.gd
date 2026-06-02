@@ -11,6 +11,9 @@ var snapshot_accum := 0.0
 # Phase 4: DedicatedServer가 설정 — snapshot에 핫스팟 데이터 포함
 var hotspot_data_provider: Callable = Callable()
 
+# Phase 5: DedicatedServer가 설정 — 서버 권위 전투
+var fight_manager  # ServerFightManager
+
 
 func _process(delta: float) -> void:
 	tick_accum += delta
@@ -42,9 +45,17 @@ func submit_input(command: Dictionary) -> void:
 	var step := 1.0 / NetworkConfigScript.SERVER_TICK_RATE
 	GameStateScript.server_apply_input(state, command, step)
 
+	# Phase 5: 전투 입력 전달
+	if fight_manager != null and command.has("fight"):
+		fight_manager.apply_input(peer_id, command["fight"])
+
 # --- 스냅샷 브로드캐스트 ---
 
 func _server_tick(delta: float) -> void:
+	# Phase 5: 서버 권위 전투 상태 업데이트
+	if fight_manager != null:
+		fight_manager.update_fights(delta)
+
 	snapshot_accum += delta
 	if snapshot_accum >= 1.0 / NetworkConfigScript.SNAPSHOT_RATE:
 		snapshot_accum = 0.0
@@ -56,9 +67,14 @@ func _broadcast_snapshot() -> void:
 		packed[str(pid)] = GameStateScript.server_to_wire(players[pid])
 	# Phase 4: 핫스팟 데이터를 snapshot에 포함
 	if hotspot_data_provider.is_valid():
-		var hs := hotspot_data_provider.call()
+		var hs: Variant = hotspot_data_provider.call()
 		if not hs.is_empty():
 			packed["_hotspots"] = hs
+	# Phase 5: 전투 상태를 snapshot에 포함
+	if fight_manager != null:
+		var fight_data: Variant = fight_manager.get_snapshot_data()
+		if not fight_data.is_empty():
+			packed["_fight"] = fight_data
 	rpc("receive_world_snapshot", packed)
 
 # 서버 stub
