@@ -45,6 +45,7 @@ func _on_peer_joined(peer_id: int) -> void:
 
 func _on_peer_left(peer_id: int) -> void:
 	world.despawn_player(peer_id)
+	fight_manager.end_fight(peer_id)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:

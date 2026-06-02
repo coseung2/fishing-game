@@ -10,6 +10,11 @@ extends Node
 const FightModelScript := preload("res://scripts/fishing/FightModel.gd")
 
 var fights: Dictionary = {}  # peer_id -> fight_state Dictionary
+var _model  # FightModelScript instance, created once in _ready
+
+
+func _ready() -> void:
+	_model = FightModelScript.new()
 
 
 # 새 낚시 시작 (클라이언트가 캐스트했을 때 서버가 호출)
@@ -62,7 +67,14 @@ func apply_input(peer_id: int, input: Dictionary) -> void:
 
 # 서버 틱마다 모든 전투 업데이트
 func update_fights(delta: float) -> void:
-	var model := FightModelScript.new()
+	# 완료된 전투 정리 (1회 broadcast 후 제거)
+	var done := PackedInt32Array()
+	for pid in fights.keys():
+		if fights[pid].get("_done", false):
+			done.append(pid)
+	for pid in done:
+		fights.erase(pid)
+
 	for pid in fights.keys():
 		var state: Dictionary = fights[pid]
 		var input := {
@@ -81,7 +93,7 @@ func update_fights(delta: float) -> void:
 			"float_depth": state.get("bait_depth", 1.2),
 		}
 		state["time"] = float(state.get("time", 0.0)) + delta
-		state = model.update_fight_state(state, input, data, delta)
+		state = _model.update_fight_state(state, input, data, delta)
 		# strike는 1회성 — 처리 후 false
 		state["strike"] = false
 

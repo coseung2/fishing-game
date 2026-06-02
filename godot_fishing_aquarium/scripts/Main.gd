@@ -3741,8 +3741,11 @@ func _draw_hotspots() -> void:
 func _apply_server_fight_state(fight_data: Dictionary) -> void:
 	## Phase 5: 서버 권위 전투 상태를 current_fishing에 적용
 	if fight_data.get("done", false):
+		# 중복 완료 처리 방지 (서버가 완료 상태를 재전송할 경우)
+		if current_fishing.is_empty() or phase != FishingPhase.FIGHT:
+			return
 		var result := String(fight_data.get("result", ""))
-		if result == "catch":
+		if result == "caught":
 			finish_fishing()
 		else:
 			fail_fishing(result)
