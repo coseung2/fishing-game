@@ -41,3 +41,4 @@ exports/
 # Local environment
 .env
 .env.*
+.worktrees/
