@@ -12,9 +12,13 @@ const GAUGE_WIDTH := 22.0
 const GAUGE_HEIGHT := 160.0
 const GAUGE_MARGIN := 100.0
 
-const COLOR_LOW := Color(0.25, 0.95, 0.35)    # 초록
-const COLOR_MID := Color(1.0, 0.85, 0.25)     # 노랑
-const COLOR_HIGH := Color(1.0, 0.32, 0.22)    # 빨강
+# v02 UI 스킨 팔레트: v08 타일셋과 통일
+const COLOR_LOW := Color(0.32, 0.79, 0.29)    # GRASS_LIGHT
+const COLOR_MID := Color(1.0, 0.85, 0.35)     # YELLOW
+const COLOR_HIGH := Color(0.9, 0.29, 0.29)    # RED
+const COLOR_BG := Color(0.54, 0.42, 0.25, 0.55) # BORDER_MD 반투명
+const COLOR_FRAME := Color(0.54, 0.42, 0.25)  # BORDER_MD
+const GAUGE_USE_TEXTURE := false  # true로 설정시 TextureRect 모드 (향후)
 
 
 func _ready() -> void:
@@ -29,7 +33,7 @@ func _ensure_children() -> void:
 	if _bg == null or not is_instance_valid(_bg):
 		_bg = ColorRect.new()
 		_bg.name = "Background"
-		_bg.color = Color(0, 0, 0, 0.42)
+		_bg.color = COLOR_BG
 		add_child(_bg)
 	_bg.size = Vector2(GAUGE_WIDTH, GAUGE_HEIGHT)
 	_bg.position = Vector2(4, 8)
@@ -76,7 +80,7 @@ func hide_gauge() -> void:
 
 
 func set_warning(active: bool) -> void:
-	_fill.color = Color(1, 0, 0, 0.6) if active else COLOR_HIGH
+	_fill.color = Color(0.9, 0.2, 0.2, 0.6) if active else COLOR_HIGH
 
 
 func reset() -> void:
