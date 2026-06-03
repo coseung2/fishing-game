@@ -61,7 +61,7 @@ func _on_peer_joined(peer_id: int) -> void:
 	world.spawn_player(peer_id, inv)
 
 func _on_peer_left(peer_id: int) -> void:
-	var inv := world.get_inventory(peer_id)
+	var inv: ServerInventoryScript = world.get_inventory(peer_id)
 	if inv != null:
 		_save_inventory(inv)
 	world.despawn_player(peer_id)
@@ -72,7 +72,7 @@ func _notification(what: int) -> void:
 		# Phase 10: Save all inventories on shutdown
 		if world != null:
 			for pid in world.get_all_player_ids():
-				var inv := world.get_inventory(pid)
+				var inv: ServerInventoryScript = world.get_inventory(pid)
 				if inv != null:
 					_save_inventory(inv)
 		network.stop_server()
