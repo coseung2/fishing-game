@@ -3881,6 +3881,15 @@ func _apply_server_fight_state(fight_data: Dictionary) -> void:
 	current_fishing["impact"] = fight_data.get("impact", float(current_fishing.get("impact", 0.0)))
 	current_fishing["strike_window"] = fight_data.get("strike_window", float(current_fishing.get("strike_window", 0.0)))
 	current_fishing["line_strength"] = fight_data.get("line_strength", float(current_fishing.get("line_strength", 104.0)))
+	# Phase 8d: 서버 벡터 상태 적용 (fallback, 없으면 기존 scalar 사용)
+	if fight_data.has("lure_pos"):
+		current_fishing["lure_pos"] = fight_data["lure_pos"]
+	if fight_data.has("fish_pos"):
+		current_fishing["fish_pos"] = fight_data["fish_pos"]
+	if fight_data.has("line_vector"):
+		current_fishing["line_vector"] = fight_data["line_vector"]
+	if fight_data.has("tension_vector"):
+		current_fishing["tension_vector"] = fight_data["tension_vector"]
 	var server_fish: Dictionary = fight_data.get("fish", {})
 	if not server_fish.is_empty():
 		current_fishing["fish"] = server_fish
