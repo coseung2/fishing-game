@@ -99,23 +99,26 @@ SHADOW_OFFSET_TILE  = Vector2(10, 8)                 # 큰 오브젝트 그림�
 - 작은 소품 (꽃, 돌): SHADOW_OFFSET_SMALL
 - 큰 오브젝트 (나무, 다리): SHADOW_OFFSET_TILE
 
-## 5. Z-INDEX 규칙 (Phase 7에서 적용)
+## 5. Z-INDEX 규칙 (Phase 7 적용 완료)
 
 ```
-Z_GROUND            = 0     # 잔디/물/길 베이스
-Z_PATH              = 1     # 길 가장자리/텍스처
-Z_WATER_SURFACE     = 2     # 수면 효과/거품
-Z_BRIDGE            = 5     # 다리/데크
-Z_PROPS             = 8     # 모든 소품 (꽃, 돌, 관목, 가구)
-Z_PLAYER            = 10    # 플레이어 + 그 외 캐릭터
-Z_FOREGROUND_DECOR  = 20    # 전경 장식 (갈대, 큰 꽃)
-Z_FOREGROUND_LEAF   = 30    # 전경 잎 (나무 윗부분 일부)
+# Main.gd 상수 (Low → High)
+Z_TILEMAP       = -250    # 지면 타일 (WorldTileMapRenderer)
+Z_WATER_OVERLAY = -220    # 수면 반사/파문 타일 (WorldMapOverlayRenderer)
+Z_WATER_SURFACE = -200    # CPU ripple (WaterSurfaceEffect, water area only)
+Z_DEPTH_DEBUG   = -195    # Shift+D 수심 디버그 (WaterDepthLayer)
+Z_PROPS_V07     = -185    # 레거시 v07 props (WorldPropRenderer)
+Z_DECOR_SMALL   = -180    # Phase 4 소형 장식 (DecorV01 small)
+Z_FACILITY      = -170    # Phase 5 시설 건물 (DecorV01 large, 64x64)
+Z_PLAYER        = -150    # 플레이어
+Z_REGION_MAP    = -300    # 지역맵 (RegionSceneHost, 가장 뒤)
+Z_UI            = 100     # HUD/UI CanvasLayer
 ```
 
 ### 5.1 Y-sort
-- `Z_PROPS` 이상만 Y-sort 활성화 (캐릭터/소품/전경)
-- `Z_GROUND`~`Z_WATER_SURFACE`는 Y-sort 비활성 (타일 정렬)
-- 플레이어 주변 96px 이내에는 `Z_FOREGROUND_*` 배치 금지
+- `WorldPropRenderer`에서 `y_sort_enabled = true` (sprite position.y → z_index)
+- Phase 4~5 장식은 개별 z_index 대신 WorldPropRenderer Y-sort 사용
+- 타일맵/물 레이어는 Y-sort 비활성 (고정 z_index)
 
 ## 6. 배치 금지 규칙
 

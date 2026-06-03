@@ -61,6 +61,19 @@ const FIGHT_SLACK_GRACE := 4.8
 const STRIKE_ARC_MIN := -PI * 0.92
 const STRIKE_ARC_MAX := -PI * 0.08
 const SAVE_PATH := "user://nakksigwang_save.json"
+
+# === Z-index 계층 (Low → High) ===
+# Phase 7: 모든 레이어 일원화. docs/map-polish/reference-screen-spec.md 참조.
+const Z_TILEMAP := -250          # 지면 타일
+const Z_WATER_OVERLAY := -220   # 수면 반사/파문 타일
+const Z_WATER_SURFACE := -200   # CPU ripple (WaterSurfaceEffect, over water only via culling)
+const Z_DEPTH_DEBUG := -195     # Shift+D 수심 디버그
+const Z_PROPS_V07 := -185       # 레거시 v07 props
+const Z_DECOR_SMALL := -180     # Phase 4 소형 장식
+const Z_FACILITY := -170        # Phase 5 시설 건물
+const Z_PLAYER := -150          # 플레이어
+const Z_REGION_MAP := -300      # 지역맵 (가장 뒤)
+const Z_UI := 100               # HUD/UI CanvasLayer
 const UI_ASSET_PATHS := {
 	"title_bg": "res://assets/ui/production/title_lake_bg.png",
 	"title_bg_generated": "res://assets/backgrounds/bg_main_menu_lake_v01.png",
@@ -3218,21 +3231,21 @@ func _seed_smoke_failure_session(reason: String) -> void:
 func _create_world_tilemap() -> void:
 	world_tilemap = WorldTileMapRendererScript.new()
 	world_tilemap.name = "WorldTileMap"
-	world_tilemap.z_index = -250
+	world_tilemap.z_index = Z_TILEMAP
 	world_tilemap.show_behind_parent = true
 	add_child(world_tilemap)
 	if world_tilemap.has_method("setup"):
 		world_tilemap.call("setup")
 	world_props = WorldPropRendererScript.new()
 	world_props.name = "WorldProps"
-	world_props.z_index = -180
+	world_props.z_index = Z_PROPS_V07
 	world_props.show_behind_parent = true
 	add_child(world_props)
 	if world_tilemap.has_method("get_map_data") and world_props.has_method("setup"):
 		world_props.call("setup", world_tilemap.call("get_map_data"))
 	world_water_overlays = WorldMapOverlayRendererScript.new()
 	world_water_overlays.name = "WorldWaterOverlays"
-	world_water_overlays.z_index = -205
+	world_water_overlays.z_index = Z_WATER_OVERLAY
 	world_water_overlays.show_behind_parent = true
 	add_child(world_water_overlays)
 	if world_tilemap.has_method("get_map_data") and world_water_overlays.has_method("setup"):
@@ -3241,7 +3254,7 @@ func _create_world_tilemap() -> void:
 	var DepthLayerScript := preload("res://scripts/views/WaterDepthLayer.gd")
 	depth_overlay = DepthLayerScript.new()
 	depth_overlay.name = "WaterDepthOverlay"
-	depth_overlay.z_index = -180
+	depth_overlay.z_index = Z_DEPTH_DEBUG
 	add_child(depth_overlay)
 	if world_tilemap.has_method("get_map_data"):
 		depth_overlay.call("set_map_data", world_tilemap.call("get_map_data"))
@@ -3250,14 +3263,14 @@ func _create_world_tilemap() -> void:
 	var SurfaceEffectScript := preload("res://scripts/views/WaterSurfaceEffect.gd")
 	water_surface_effect = SurfaceEffectScript.new()
 	water_surface_effect.name = "WaterSurfaceEffect"
-	water_surface_effect.z_index = -179
+	water_surface_effect.z_index = Z_WATER_SURFACE
 	add_child(water_surface_effect)
 	if not _cached_map_data.is_empty():
 		water_surface_effect.set_map_data(_cached_map_data)
 	# RegionSceneHost: RegionMap 인스턴스들이 add_child되는 부모 노드
 	region_scene_host = Node2D.new()
 	region_scene_host.name = "RegionSceneHost"
-	region_scene_host.z_index = -300
+	region_scene_host.z_index = Z_REGION_MAP
 	add_child(region_scene_host)
 
 
