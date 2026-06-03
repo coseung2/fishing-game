@@ -28,6 +28,8 @@ const SnapshotInterpolatorScript := preload("res://scripts/net/SnapshotInterpola
 const GameStateScript := preload("res://scripts/shared/GameState.gd")
 const SupabaseClientScript := preload("res://scripts/data/SupabaseClient.gd")
 const AquariumDecorSystemScript := preload("res://scripts/aquarium/AquariumManager.gd")
+# Phase 1: 기준 화면 상수/워프 (map polish 9 phases)
+const ReferenceScreenScript := preload("res://scripts/world/ReferenceScreen.gd")
 
 enum OnlineMode { OFFLINE, CLIENT, SERVER }
 enum ViewMode { FISHERY, AQUARIUM, COLLECTION, ASSET_REVIEW }
@@ -3419,6 +3421,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif key == KEY_D and event.shift_pressed:
 				if depth_overlay != null and depth_overlay.has_method("toggle_overlay"):
 					depth_overlay.call("toggle_overlay")
+			elif key == KEY_F8:
+				# Phase 1: 기준 화면 워프 (map polish 9 phases)
+				warp_to_reference_screen()
 			elif key == KEY_O and view_mode == ViewMode.AQUARIUM:
 				sell_latest_offspring()
 			elif key == KEY_Z:
@@ -4311,6 +4316,28 @@ func region_sequence() -> Array:
 func cycle_region() -> void:
 	# P0 deprecated: 이제 open_map_selection()으로 라우팅
 	open_map_selection()
+
+
+# ---- Phase 1: 기준 화면 (map polish 9 phases) ----
+
+## 기준 화면으로 워프 (F8 디버그 키에서 호출)
+## 화면 1366×768에 REFERENCE_CAMERA_CENTER가 화면 중앙에 오도록 camera_pos를 정렬하고,
+## player_pos를 REFERENCE_PLAYER_SPAWN으로 이동한다.
+## 낚시 중에는 호출하지 않는다 (phase == NONE 제약).
+func warp_to_reference_screen() -> void:
+	if phase != FishingPhase.NONE:
+		status_text = "낚시 중에는 기준 화면으로 워프할 수 없습니다"
+		return
+	player_pos = ReferenceScreenScript.REFERENCE_PLAYER_SPAWN
+	# viewport는 main loop에서 결정; 1366×768 가정. clamp로 world 안에 묶음.
+	var viewport_size := Vector2(ReferenceScreenScript.SCREEN_WIDTH, ReferenceScreenScript.SCREEN_HEIGHT)
+	camera_pos = Vector2(
+		ReferenceScreenScript.REFERENCE_CAMERA_CENTER.x - viewport_size.x * 0.5,
+		ReferenceScreenScript.REFERENCE_CAMERA_CENTER.y - viewport_size.y * 0.5
+	).clamp(Vector2.ZERO, current_world_size - viewport_size)
+	# camera transform이 즉시 따라가도록 다음 프레임에 redraw
+	queue_redraw()
+	print("REFERENCE_SCREEN_WARP player=%s camera=%s viewport=%s" % [player_pos, camera_pos, viewport_size])
 
 
 func apply_region(region_key: String) -> bool:
