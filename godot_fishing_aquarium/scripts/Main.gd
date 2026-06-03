@@ -373,6 +373,15 @@ const MODULAR_BODY_GROUPS := ["carp_like", "minnow_like", "catfish_like"]
 
 func _ready() -> void:
 	randomize()
+	# Phase 11: --server flag → load dedicated server scene directly
+	if _has_user_arg("--server") or "--server" in OS.get_cmdline_user_args():
+		var server_scene := load("res://scenes/server/DedicatedServer.tscn")
+		if server_scene != null:
+			var instance := server_scene.instantiate()
+			add_child(instance)
+			# Don't initialize client-side systems — server handles itself
+			set_process(false)
+			return
 	if not is_automation_run():
 		get_window().mode = Window.MODE_FULLSCREEN
 	var telemetry_arg := _user_arg_value("--telemetry-path")
