@@ -7,6 +7,7 @@ const HotspotManagerScript := preload("res://scripts/server/HotspotManager.gd")
 const ServerFightManagerScript := preload("res://scripts/server/ServerFightManager.gd")
 const GameStateScript := preload("res://scripts/shared/GameState.gd")
 const ServerCollisionScript := preload("res://scripts/server/ServerCollision.gd")
+const ServerInventoryScript := preload("res://scripts/server/ServerInventory.gd")
 
 var network  # NetworkServer
 var world  # ServerWorld
@@ -54,13 +55,62 @@ func _ready() -> void:
 		get_tree().quit(1)
 
 func _on_peer_joined(peer_id: int) -> void:
-	world.spawn_player(peer_id)
+	# Phase 10: Create + load server inventory for this player
+	var inv := ServerInventoryScript.new(peer_id)
+	_load_inventory(inv, peer_id)
+	world.spawn_player(peer_id, inv)
 
 func _on_peer_left(peer_id: int) -> void:
+	var inv := world.get_inventory(peer_id)
+	if inv != null:
+		_save_inventory(inv)
 	world.despawn_player(peer_id)
 	fight_manager.end_fight(peer_id)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		# Phase 10: Save all inventories on shutdown
+		if world != null:
+			for pid in world.get_all_player_ids():
+				var inv := world.get_inventory(pid)
+				if inv != null:
+					_save_inventory(inv)
 		network.stop_server()
 		get_tree().quit()
+
+
+# --- Phase 10: Inventory persistence (per-player JSON file) ---
+
+const INVENTORY_DIR := "user://server_inventories/"
+
+func _inventory_path(peer_id: int) -> String:
+	return INVENTORY_DIR + "player_" + str(peer_id) + ".json"
+
+
+func _load_inventory(inv: ServerInventoryScript, peer_id: int) -> void:
+	var path := _inventory_path(peer_id)
+	if not FileAccess.file_exists(path):
+		return  # use defaults
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return
+	var json_text := file.get_as_text()
+	file.close()
+	var json := JSON.new()
+	var err := json.parse(json_text)
+	if err != OK:
+		return
+	var data: Dictionary = json.data if json.data is Dictionary else {}
+	inv.deserialize(data)
+
+
+func _save_inventory(inv: ServerInventoryScript) -> void:
+	var path := _inventory_path(inv.peer_id)
+	DirAccess.make_dir_recursive_absolute(INVENTORY_DIR)
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		push_warning("[SERVER] failed to save inventory for peer %d" % inv.peer_id)
+		return
+	var json_text := JSON.stringify(inv.serialize(), "	")
+	file.store_string(json_text)
+	file.close()

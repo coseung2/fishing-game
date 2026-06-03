@@ -3401,9 +3401,10 @@ func _process(delta: float) -> void:
 	# Phase 7: Interest Area 시각 상태 갱신 (fade in/out, stale 감지)
 	if interest_visual_state != null:
 		interest_visual_state.update(delta)
-	gold += income_per_second() * delta
+	if online_mode != OnlineMode.CLIENT:
+		gold += income_per_second() * delta
 	autosave_timer += delta
-	if autosave_timer >= 8.0:
+	if autosave_timer >= 8.0 and online_mode != OnlineMode.CLIENT:
 		save_game()
 		autosave_timer = 0.0
 	_update_asset_sprites()
@@ -3737,7 +3738,22 @@ func receive_world_snapshot(snapshot: Dictionary) -> void:
 
 	# 1. 내 캐릭터 위치: 서버 authoritative (client-side prediction + reconciliation)
 	if snapshot.has(my_key):
-		GameStateScript.apply_network(self, snapshot[my_key])
+		var my_data: Dictionary = snapshot[my_key]
+		GameStateScript.apply_network(self, my_data)
+		# Phase 10: 서버 인벤토리 → 로컬 HUD 반영
+		if my_data.has("_inv"):
+			var inv_data: Dictionary = my_data["_inv"]
+			gold = float(inv_data.get("gold", gold))
+			if inv_data.get("bait", {}) is Dictionary:
+				bait = inv_data["bait"]
+			selected_bait = String(inv_data.get("selected_bait", selected_bait))
+			rod_tier = int(inv_data.get("rod_tier", rod_tier))
+			line_setup = int(inv_data.get("line_setup", line_setup))
+			hook_setup = int(inv_data.get("hook_setup", hook_setup))
+		if my_data.has("_bag"):
+			var bag_data: Dictionary = my_data["_bag"]
+			# bag count/value from server — currently we still track bag locally
+			# for display. Server authoritative bag is in inventory save.
 
 	# 2. 나머지 원격 플레이어는 snap_interpolator로 전달 (보간 렌더링용)
 	if snap_interpolator != null:
@@ -3951,6 +3967,8 @@ func reset_game_state() -> void:
 
 
 func save_game() -> void:
+	if online_mode == OnlineMode.CLIENT:
+		return  # server handles persistence
 	store_current_region_discovery()
 	var state := _build_save_state()
 	SaveManagerScript.save_game(state, save_path)
@@ -5608,6 +5626,14 @@ func preferred_depth(fish: Dictionary) -> float:
 
 
 func finish_fishing() -> void:
+	if online_mode == OnlineMode.CLIENT:
+		# Server handles bag/metrics/persistence — just clean up local state
+		phase = FishingPhase.NONE
+		current_fishing = {}
+		reeling = false
+		mouse_reeling = false
+		rod_lift_pressed = false
+		return
 	var fish: Dictionary = ensure_fish_individual_fields(current_fishing["fish"])
 	bag.append(fish)
 	if not discovered.has(fish["name"]):
@@ -5630,6 +5656,14 @@ func finish_fishing() -> void:
 
 
 func fail_fishing(reason: String) -> void:
+	if online_mode == OnlineMode.CLIENT:
+		# Server handles metrics/persistence — just clean up local state
+		phase = FishingPhase.NONE
+		current_fishing = {}
+		reeling = false
+		mouse_reeling = false
+		rod_lift_pressed = false
+		return
 	metrics["failed"] += 1
 	var label := fail_reason_label(reason)
 	push_log("실패: %s" % label)
@@ -5789,12 +5823,18 @@ func nearest_spot() -> Dictionary:
 
 
 func cycle_bait(direction: int) -> void:
+	if online_mode == OnlineMode.CLIENT:
+		rpc_id(1, "request_cycle_bait", direction)
+		return
 	var index := BAIT_KEYS.find(selected_bait)
 	selected_bait = BAIT_KEYS[(index + direction + BAIT_KEYS.size()) % BAIT_KEYS.size()]
 	push_log("미끼: %s" % bait_catalog[selected_bait]["label"])
 
 
 func buy_bait() -> void:
+	if online_mode == OnlineMode.CLIENT:
+		rpc_id(1, "request_buy_bait")
+		return
 	var cost := int(bait_catalog[selected_bait]["cost"])
 	if gold < cost:
 		status_text = "골드가 부족합니다"
@@ -5806,11 +5846,17 @@ func buy_bait() -> void:
 
 
 func cycle_line() -> void:
+	if online_mode == OnlineMode.CLIENT:
+		rpc_id(1, "request_cycle_line")
+		return
 	line_setup = (line_setup + 1) % LINE_SETUPS.size()
 	push_log("줄: %s" % LINE_SETUPS[line_setup]["label"])
 
 
 func cycle_hook() -> void:
+	if online_mode == OnlineMode.CLIENT:
+		rpc_id(1, "request_cycle_hook")
+		return
 	hook_setup = (hook_setup + 1) % HOOK_SETUPS.size()
 	push_log("바늘: %s" % HOOK_SETUPS[hook_setup]["label"])
 
@@ -5821,6 +5867,9 @@ func adjust_float_depth(amount: float) -> void:
 
 
 func upgrade_rod() -> void:
+	if online_mode == OnlineMode.CLIENT:
+		rpc_id(1, "request_upgrade_rod")
+		return
 	if rod_tier >= 10:
 		status_text = "낚싯대가 이미 티어 10입니다"
 		return
@@ -5851,6 +5900,9 @@ func rod_upgrade_cost() -> int:
 
 
 func sell_bag() -> void:
+	if online_mode == OnlineMode.CLIENT:
+		rpc_id(1, "request_sell_bag")
+		return
 	if bag.is_empty():
 		status_text = "판매할 물고기가 없습니다"
 		return
