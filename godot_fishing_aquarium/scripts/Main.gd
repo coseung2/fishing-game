@@ -286,6 +286,8 @@ var hook_setup := 1
 var server_host := NetworkConfigScript.DEFAULT_HOST
 var server_port := NetworkConfigScript.DEFAULT_PORT
 var float_depth_m := 1.2
+# Phase 12c: Online player count tracking
+var _online_player_count := 0
 var bag := []
 var aquarium := []
 var discovered := []
@@ -3431,6 +3433,19 @@ func _process(delta: float) -> void:
 	# 온라인: 주기적으로 입력 전송
 	if online_mode == OnlineMode.CLIENT and snap_interpolator != null:
 		_send_online_input()
+		# Phase 12c: Update player count & status
+		var all_players: Dictionary = snap_interpolator.call("get_all_players")
+		var remote_count := all_players.size()
+		# Subtract self if we appear in the snapshot
+		var my_pid := multiplayer.get_unique_id() if multiplayer.multiplayer_peer != null else 0
+		if all_players.has(str(my_pid)):
+			remote_count -= 1
+		if remote_count != _online_player_count:
+			_online_player_count = remote_count
+			if remote_count > 0:
+				status_text = "서버 접속 중 · %d명 온라인" % remote_count
+			else:
+				status_text = "서버 접속 중 · 혼자입니다"
 	queue_redraw()
 
 
@@ -3802,17 +3817,58 @@ func _draw_remote_players() -> void:
 		if pos == Vector2.ZERO:
 			continue
 		var p := _screen(pos)
-		var color: Color = remote_player_colors.get(pid, Color("#44ccff"))
-		draw_circle(p, 14, color)
-		draw_circle(p + Vector2(0, -18), 10, color)
 		var state: Dictionary = player.get("state", {})
+		var facing := float(state.get("facing", 1.0))
+		var phase := int(state.get("phase", 0))
+		var is_moving := bool(state.get("is_moving", false))
 		var name_tag := String(state.get("display_name", "P%d" % pid))
-		draw_string(ThemeDB.fallback_font, p + Vector2(-40, -30), fit_text_to_width(name_tag, 80, 12), HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color("#fffaf0"))
+		var color: Color = remote_player_colors.get(pid, Color("#44ccff"))
+		
+		# Phase-based color tint
+		var phase_tint := Color.WHITE
+		match phase:
+			3, 4:  # WAITING, HOOK
+				phase_tint = Color(1.0, 0.9, 0.4)
+			5:  # FIGHT
+				phase_tint = Color(1.0, 0.6, 0.3)
+		
+		# Draw player figure
+		var body_color := color * phase_tint
+		var head_color := color.lightened(0.3) * phase_tint
+		
+		# Body (torso)
+		draw_circle(p, 14, body_color)
+		# Head
+		draw_circle(p + Vector2(0, -22), 10, head_color)
+		# Facing indicator (eyes/nose dot)
+		var face_dir := facing * 4.0
+		draw_circle(p + Vector2(face_dir, -24), 3, Color("#222222"))
+		# Feet when moving
+		if is_moving:
+			draw_circle(p + Vector2(-5, 16), 4, body_color.darkened(0.2))
+			draw_circle(p + Vector2(5, 16), 4, body_color.darkened(0.2))
+		
+		# Rod tool when fishing
+		if phase >= 2 and phase <= 5:  # CASTING through FIGHT
+			var rod_base := p + Vector2(0, -8)
+			var rod_tip := rod_base + Vector2(facing * 14, -24)
+			draw_line(rod_base, rod_tip, Color("#8B4513"), 3.0)
+			# Line hanging from rod tip
+			var line_end := rod_tip + Vector2(facing * -2, 20)
+			draw_line(rod_tip, line_end, Color("#aaaaaa"), 1.5)
+		
+		# Name tag
+		draw_string(ThemeDB.fallback_font, p + Vector2(-40, -38), fit_text_to_width(name_tag, 80, 11), HORIZONTAL_ALIGNMENT_CENTER, 80, 11, Color("#fffaf0"))
+		# Phase label
+		var phase_labels := ["", "조준", "캐스팅", "대기", "바이트", "전투"]
+		if phase > 0 and phase < phase_labels.size():
+			draw_string(ThemeDB.fallback_font, p + Vector2(-40, -48), phase_labels[phase], HORIZONTAL_ALIGNMENT_LEFT, 80, 10, Color("#fff3a3"))
 
 
 func _draw_hotspots() -> void:
 	if server_hotspots.is_empty():
 		return
+	var t := Time.get_ticks_msec() * 0.003  # animation phase
 	for hid in server_hotspots.keys():
 		var h: Dictionary = server_hotspots[hid]
 		if not h.get("a", false):
@@ -3822,12 +3878,23 @@ func _draw_hotspots() -> void:
 		var p := _screen(pos)
 		var remaining := float(h.get("r", 0.0))
 		var alpha := clampf(remaining / 30.0, 0.3, 1.0)
-		var hotspot_color := Color(1.0, 0.85, 0.2, alpha)
-		draw_circle(p, 20, Color(hotspot_color.r, hotspot_color.g, hotspot_color.b, alpha * 0.3))
-		draw_circle(p, 12, hotspot_color)
-		draw_circle(p, 4, Color(1.0, 1.0, 1.0, alpha))
+		
+		# Pulsing glow
+		var pulse := 0.7 + 0.3 * sin(t + hid.hash())
+		var hotspot_color := Color(1.0, 0.85, 0.2, alpha * pulse)
+		var glow_radius := 24.0 + 4.0 * sin(t * 1.3 + hid.hash() * 0.7)
+		
+		# Outer glow
+		draw_circle(p, glow_radius, Color(hotspot_color.r * 0.4, hotspot_color.g * 0.4, 0.0, alpha * 0.3 * pulse))
+		# Middle ring
+		draw_circle(p, 16, Color(hotspot_color.r, hotspot_color.g, hotspot_color.b, alpha * 0.5))
+		# Core
+		draw_circle(p, 10, hotspot_color)
+		# Center
+		draw_circle(p, 4, Color(1.0, 1.0, 1.0, alpha * pulse))
+		
 		var time_str := "%.0fs" % remaining
-		draw_string(ThemeDB.fallback_font, p + Vector2(-20, -26), time_str, HORIZONTAL_ALIGNMENT_LEFT, 40, 10, Color("#fffaf0"))
+		draw_string(ThemeDB.fallback_font, p + Vector2(-20, -28), time_str, HORIZONTAL_ALIGNMENT_LEFT, 40, 10, Color("#fffaf0"))
 
 
 func _draw_interest_areas() -> void:
