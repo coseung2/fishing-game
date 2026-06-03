@@ -8,6 +8,7 @@ extends RefCounted
 #
 # Phase 2: Position/movement/region sync
 # Phase 5+: Fishing phase, equipment, inventory sync
+# Phase 9b: ServerCollision walkable check (set by DedicatedServer)
 ##
 
 enum OnlineMode { OFFLINE, CLIENT, SERVER }
@@ -39,6 +40,10 @@ const C_ACTIONS  := "ac"
 # ---- Server tick defaults ----
 const DEFAULT_POS := Vector2(260.0, 420.0)
 const DEFAULT_SPEED := 150.0
+
+# Phase 9b: Optional collision checker for server-side walkable validation
+const ServerCollisionScript := preload("res://scripts/server/ServerCollision.gd")
+static var collision: ServerCollisionScript = null
 
 # ======================================================================
 # NETWORK SNAPSHOT: Client ↔ Server
@@ -116,7 +121,13 @@ static func server_apply_input(state: Dictionary, command: Dictionary, delta: fl
 	var dir := _parse_move_dir(command.get(C_MOVE_DIR))
 	var speed := DEFAULT_SPEED
 	var next_pos: Vector2 = state.get("pos", DEFAULT_POS) + dir * speed * delta
-	# TODO: Phase 5+ — 서버 측 충돌 검증 (simplified nav mesh or RegionMap bounds)
+	
+	# Phase 9b: Walkable collision check (anti-cheat)
+	if collision != null and collision.is_ready():
+		if not collision.is_walkable(next_pos):
+			# Blocked — revert to current position, stop movement
+			next_pos = state.get("pos", DEFAULT_POS)
+			dir = Vector2.ZERO
 
 	state["pos"] = next_pos
 	state["move_dir"] = dir
@@ -124,10 +135,10 @@ static func server_apply_input(state: Dictionary, command: Dictionary, delta: fl
 	state["facing"] = 1.0 if dir.x >= 0 else -1.0 if abs(dir.x) > 0.001 else state.get("facing", 1.0)
 	state["updated_at_ms"] = Time.get_ticks_msec()
 
-	# Phase 5+: process actions (cast, hook, reel, etc.)
+	# Phase 5+: process actions (cast, hook, reel, etc.) — Phase 9c: casting stub
 	var actions: Array = command.get(C_ACTIONS, [])
 	if actions.size() > 0:
-		pass  # Stub for Phase 5
+		pass  # Stub for Phase 9c — casting RPC will go here
 
 	return state
 

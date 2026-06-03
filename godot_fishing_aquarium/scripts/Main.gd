@@ -4759,6 +4759,19 @@ func active_region_label(region_key: String = "") -> String:
 func primary_action() -> void:
 	if view_mode != ViewMode.FISHERY:
 		return
+	# Phase 9c: 온라인 모드 — 서버에 캐스팅 요청 RPC 전송
+	if online_mode == OnlineMode.CLIENT:
+		if phase == FishingPhase.NONE:
+			rpc_id(1, "request_cast", {})
+			status_text = "서버에 캐스팅 요청 중..."
+		elif phase == FishingPhase.WAITING or phase == FishingPhase.HOOK:
+			# 버퍼 훅 입력 (서버 fight snapshot에 반영)
+			buffer_hook_input()
+		elif phase == FishingPhase.FIGHT:
+			timing_strike()
+			reel_burst = 0.42
+		return
+	# 오프라인 모드 — 기존 로컬 낚시
 	if phase == FishingPhase.NONE:
 		start_fishing()
 	elif phase == FishingPhase.AIMING:

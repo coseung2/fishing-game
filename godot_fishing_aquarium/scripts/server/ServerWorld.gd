@@ -3,6 +3,7 @@ extends Node
 
 const GameStateScript := preload("res://scripts/shared/GameState.gd")
 const NetworkConfigScript := preload("res://scripts/net/NetworkConfig.gd")
+const ServerFishRollerScript := preload("res://scripts/server/ServerFishRoller.gd")
 
 var players: Dictionary = {} # peer_id -> Dictionary (GameState server defaults)
 var tick_accum := 0.0
@@ -16,6 +17,9 @@ var hotspot_manager  # HotspotManager
 
 # Phase 5: DedicatedServer가 설정 — 서버 권위 전투
 var fight_manager  # ServerFightManager
+
+# Phase 9c: 서버 권위 캐스팅 — Fish Roller 인스턴스
+var fish_roller: ServerFishRollerScript = null
 
 
 func _process(delta: float) -> void:
@@ -51,6 +55,66 @@ func submit_input(command: Dictionary) -> void:
 	# Phase 5: 전투 입력 전달
 	if fight_manager != null and command.has("fight"):
 		fight_manager.apply_input(peer_id, command["fight"])
+
+
+# Phase 9c: 서버 권위 캐스팅 요청
+## Client → Server: Request to cast fishing line.
+## Server validates position, rolls fish, starts fight.
+@rpc("any_peer", "reliable")
+func request_cast(_params: Dictionary = {}) -> void:
+	var peer_id := multiplayer.get_remote_sender_id()
+	if not players.has(peer_id):
+		return
+	# Validate player state
+	var state: Dictionary = players[peer_id]
+	var pos: Vector2 = state.get("pos", Vector2.ZERO)
+	
+	# 1. Validate: player must be near water
+	var col := GameStateScript.collision
+	if col == null or not col.is_ready():
+		return  # collision not loaded — can't validate
+	if not col.is_near_water(pos):
+		return  # too far from water
+	
+	# 2. Validate: player must not already be fighting
+	if fight_manager != null and fight_manager.fights.has(peer_id):
+		return  # already in a fight
+	
+	# 3. Initialize fish roller lazily
+	if fish_roller == null:
+		fish_roller = ServerFishRollerScript.new()
+	
+	# 4. Set bait from player state (default to "worm")
+	var bait: String = String(state.get("bait", "worm"))
+	fish_roller.set_bait(bait)
+	
+	# 5. Check hotspot bonus (from hotspot_manager)
+	var hotspot_mult: float = 1.0
+	if hotspot_manager != null:
+		# Rough check: is player near any active hotspot?
+		var hotspots := hotspot_manager.hotspots
+		for hid in hotspots.keys():
+			var h: Dictionary = hotspots[hid]
+			if not h.get("active", false):
+				continue
+			var hpos: Vector2 = h.get("world_pos", Vector2.ZERO)
+			if pos.distance_to(hpos) < 192.0:
+				hotspot_mult = float(h.get("spawn_rate_mult", 2.0))
+				break
+	
+	# 6. Roll fish
+	var fish_data: Dictionary = fish_roller.roll(hotspot_mult)
+	if fish_data.is_empty():
+		return  # no fish available
+	
+	# 7. Start fight with default tackle
+	var tackle := fish_roller.default_tackle()
+	if fight_manager != null:
+		fight_manager.start_fight(peer_id, fish_data, tackle)
+		print("[WORLD] peer %d started fishing → %s" % [peer_id, fish_data.get("name", "?")])
+	
+	# 8. Update player phase on server
+	state["phase"] = GameStateScript.FishingPhase.WAITING
 
 # --- 스냅샷 브로드캐스트 ---
 

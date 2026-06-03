@@ -5,14 +5,26 @@ const NetworkServerScript := preload("res://scripts/net/NetworkServer.gd")
 const ServerWorldScript := preload("res://scripts/server/ServerWorld.gd")
 const HotspotManagerScript := preload("res://scripts/server/HotspotManager.gd")
 const ServerFightManagerScript := preload("res://scripts/server/ServerFightManager.gd")
+const GameStateScript := preload("res://scripts/shared/GameState.gd")
+const ServerCollisionScript := preload("res://scripts/server/ServerCollision.gd")
 
 var network  # NetworkServer
 var world  # ServerWorld
 var hotspot  # HotspotManager
 var fight_manager  # ServerFightManager
 
+const SERVER_MAP_PATH := "res://assets/maps/fishery_overworld_tilemap_v29.json"
+
 func _ready() -> void:
 	print("[SERVER] Fishing Aquarium Dedicated Server booting...")
+
+	# Phase 9b: Initialize collision checker for walkable validation
+	var collision := ServerCollisionScript.new()
+	if collision.setup(SERVER_MAP_PATH):
+		GameStateScript.collision = collision
+		print("[SERVER] collision checker ready")
+	else:
+		push_warning("[SERVER] collision checker failed — movement validation disabled")
 
 	world = ServerWorldScript.new()
 	add_child(world)
