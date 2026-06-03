@@ -2,6 +2,9 @@ class_name WorldTileMapRenderer
 extends Node2D
 
 const MAP_PATH := "res://assets/maps/fishery_overworld_tilemap_v26.json"
+# Phase 2: v08 타일셋 (map polish 9 phases) — 24+8 alias, 새 팔레트, autotile
+const MAP_PATH_V28 := "res://assets/maps/fishery_overworld_tilemap_v28.json"
+const TILESET_V08_PATH := "res://assets/tilesets/map_tiles_fishery_generated_v08.png"
 const TILE_SIZE := Vector2i(32, 32)
 
 var map_path := MAP_PATH
@@ -140,6 +143,7 @@ func get_tile_set_info(texture_path: String) -> Dictionary:
 
 
 func paint_layer(layer: TileMapLayer, cells: Array, layer_source_id: int, atlas_columns: int) -> void:
+	var is_v08 := _source_uses_v08(layer_source_id)
 	for y in range(cells.size()):
 		var row = cells[y]
 		if not row is Array:
@@ -148,6 +152,36 @@ func paint_layer(layer: TileMapLayer, cells: Array, layer_source_id: int, atlas_
 			var tile_index := int(row[x])
 			if tile_index < 0:
 				continue
+			# Phase 2: v08 타일셋일 때 v07 인덱스를 v08 인덱스로 마이그레이션
+			if is_v08:
+				tile_index = _migrate_tile_index_v08(tile_index, layer.tile_set, atlas_columns)
 			var atlas_coords := Vector2i(tile_index % atlas_columns, tile_index / atlas_columns)
 			layer.set_cell(Vector2i(x, y), layer_source_id, atlas_coords)
 			painted_cells += 1
+
+
+## v08 타일셋 소스인지 검사 (source_id → texture path 매핑)
+func _source_uses_v08(src_id: int) -> bool:
+	for path in tile_set_cache.keys():
+		var info: Dictionary = tile_set_cache[path]
+		if int(info.get("source_id", -1)) == src_id and String(path) == TILESET_V08_PATH:
+			return true
+	return false
+
+
+## v07 인덱스 → v08 인덱스 마이그레이션 (in-place 룩업, O(1))
+func _migrate_tile_index_v08(old_id: int, _ts: TileSet, atlas_columns: int) -> int:
+	# 0~23이면 그대로 (이미 v08)
+	if old_id >= 0 and old_id <= 23:
+		return old_id
+	# alias 슬롯 (24~31) → 같은 v08 슬롯 그대로 (PIL 생성기에서 같은 이미지 복사됨)
+	if old_id >= 24 and old_id < 32:
+		return old_id
+	# v07 안전 fallback 매핑
+	return _v07_to_v08_table.get(old_id, 0)
+
+
+const _v07_to_v08_table := {
+	0: 0, 1: 2, 2: 6, 3: 12, 4: 14, 5: 16, 6: 20, 7: 21,
+	8: 17, 9: 22, 10: 1, 11: 1, 12: 2, 13: 4, 14: 1, 15: 14,
+}

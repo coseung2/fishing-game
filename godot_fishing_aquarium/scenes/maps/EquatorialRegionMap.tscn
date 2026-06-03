@@ -1,0 +1,24 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/RegionMap.gd" id="1_regionmap"]
+[ext_resource type="Script" path="res://scripts/world/WorldTileMapRenderer.gd" id="2_tilerender"]
+[ext_resource type="Script" path="res://scripts/world/WorldPropRenderer.gd" id="3_proprender"]
+[ext_resource type="Script" path="res://scripts/world/WorldMapOverlayRenderer.gd" id="4_wateroverlay"]
+
+[node name="RegionMap" type="Node2D"]
+script = ExtResource("1_regionmap")
+region_key = "equatorial"
+map_path = "res://assets/maps/region_equatorial_map_v01.json"
+spawn_position = Vector2(520.0, 420.0)
+
+[node name="TileRenderer" type="Node2D" parent="."]
+script = ExtResource("2_tilerender")
+
+[node name="PropRenderer" type="Node2D" parent="."]
+script = ExtResource("3_proprender")
+
+[node name="WaterOverlay" type="Node2D" parent="."]
+script = ExtResource("4_wateroverlay")
+
+[node name="PlayerSpawn" type="Marker2D" parent="."]
+position = Vector2(520.0, 420.0)

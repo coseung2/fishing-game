@@ -1,5 +1,12 @@
 # Changelog
 
+## Role Of This File
+
+This file records factual project history only.
+- Keep pass-by-pass implementation notes here.
+- Keep current executable work in `TODO.md`.
+- Keep startup context in `NEXT_SESSION_HANDOFF.md`.
+
 ## 2026-06-01
 
 - Added pass_81 layer-specific shore transition tile support. `map_shore_transition_tiles_v01` is a 32px TileMapLayer-ready atlas derived from the directional shore sheet, and `WorldTileMapRenderer.gd` now supports per-layer tileset paths. v24 is preserved as rejected visual history because several placements became isolated colored artifacts in `reports/visual_snapshots_generated_pass_80/02_map.png`. Runtime now uses `fishery_overworld_tilemap_v25.json` with a conservative `shore_transition_tiles` TileMapLayer and 2 layer-specific tilesets verified by `--tilemap-smoke`. Snapshot evidence is `reports/visual_snapshots_generated_pass_81/02_map.png`; QA notes are in `reports/tilemap_layer_specific_shore_tiles_v25.md`.

@@ -33,8 +33,8 @@ func update_fight_state(state: Dictionary, input: Dictionary, data: Dictionary, 
 	var reel_tension := (18.0 + float(fish.get("difficulty", 24.0)) * 0.07) if is_reeling else 0.0
 	var line_relax := 0.0 if is_reeling else 5.2
 	var mismatch_tension := ((1.0 - direction_match) + (1.0 - depth_match) * 0.65) * (12.0 + float(fish.get("difficulty", 24.0)) * 0.18) * burst_pressure
-	var dive_tension := max(0.0, float(next.get("fish_depth", 0.5)) - float(next.get("bait_depth", 0.5))) * 1.1
-	var relief := max(0.0, float(next.get("tension", 42.0)) - 72.0) * 0.18 * rod_control * (0.62 + direction_match * 0.36 + depth_match * 0.22)
+	var dive_tension: float = max(0.0, float(next.get("fish_depth", 0.5)) - float(next.get("bait_depth", 0.5))) * 1.1
+	var relief: float = max(0.0, float(next.get("tension", 42.0)) - 72.0) * 0.18 * rod_control * (0.62 + direction_match * 0.36 + depth_match * 0.22)
 
 	next["tension"] = clampf(float(next.get("tension", 42.0)) + (fish_pull + reel_tension + mismatch_tension + dive_tension - line_relax - relief) * delta, 0.0, 125.0)
 	var tension := float(next["tension"])
@@ -78,29 +78,60 @@ func update_fight_state(state: Dictionary, input: Dictionary, data: Dictionary, 
 
 func _update_fish_motion(state: Dictionary, fish: Dictionary, delta: float, time: float) -> Dictionary:
 	var side := float(state.get("fish_side", 0.0))
+	var side_velocity := float(state.get("fish_side_velocity", 0.0))
 	var burst_timer: float = max(0.0, float(state.get("burst_timer", 0.0)) - delta)
 	var cooldown: float = max(0.0, float(state.get("burst_cooldown", 0.0)) - delta)
+	var difficulty := float(fish.get("difficulty", 24.0))
+	var speed := float(fish.get("speed", 1.0))
+	# 난이도 스케일: 쉬운 물고기는 전반적 패턴 약하게
+	var diff_scale := clampf(0.4 + difficulty / 50.0, 0.4, 1.0)
+
+	# 첫 프레임: 초기 cooldown 부여 (즉시 burst 방지)
+	if not state.has("_motion_initialized"):
+		state["_motion_initialized"] = true
+		cooldown = randf_range(1.5, 3.0) * (2.0 - diff_scale)
+		state["burst_cooldown"] = cooldown
+
 	if cooldown <= 0.0 and burst_timer <= 0.0:
-		burst_timer = randf_range(0.75, 1.2)
-		cooldown = randf_range(1.3, 2.6) / max(0.1, float(fish.get("speed", 1.0)))
+		# 쿨다운 기준: 2.6~5.0초, speed 보정 후 최소 1.5초 유지
+		var base_cd := randf_range(2.6, 5.0)
+		cooldown = maxf(1.5, base_cd / max(0.1, speed))
+		burst_timer = randf_range(0.5, 0.8)
 		state["burst_side"] = -1.0 if randf() < 0.5 else 1.0
+		state["burst_depth_offset"] = randf_range(-0.55, 0.85)
 		state["strike_window"] = 0.46
 		state["burst_started"] = true
 	else:
 		state["burst_started"] = false
 
-	var target_side := float(state.get("burst_side", 0.0)) if burst_timer > 0.0 else sin(time * 1.7 * float(fish.get("speed", 1.0)) + float(fish.get("difficulty", 24.0))) * 0.45
-	side = move_toward(side, target_side, delta * (1.8 + float(fish.get("speed", 1.0)) * (2.1 if burst_timer > 0.0 else 0.8)))
+	# 타겟 위치: burst 중엔 결정된 방향, 평소는 sin 파 (진폭 축소)
+	var base_amp := 0.45 * diff_scale
+	var burst_amp := 1.0 * diff_scale
+	var target_side := float(state.get("burst_side", 0.0)) * burst_amp if burst_timer > 0.0 else sin(time * 1.7 * speed + difficulty) * base_amp
+	# 관성 기반 이동: velocity로 부드러운 가속/감속
+	var move_rate := 4.0 + speed * (3.0 if burst_timer > 0.0 else 1.2)
+	var desired_velocity := (target_side - side) * move_rate
+	var acceleration := 6.0 + speed * (3.0 if burst_timer > 0.0 else 2.0)
+	side_velocity = move_toward(side_velocity, desired_velocity, delta * acceleration)
+	side += side_velocity * delta
+
+	# 경계 도달 시 velocity 감쇠 (clamp 경계에서 튀는 현상 방지)
+	if abs(side) >= 0.99:
+		side_velocity *= 0.5
+	side = clampf(side, -1.0, 1.0)
 
 	var bottom_depth := float(state.get("bottom_depth", 1.0))
 	var target_depth := _preferred_depth_center(fish, bottom_depth)
 	if burst_timer > 0.0 and String(fish.get("pattern", "steady")) == "dive":
-		target_depth = min(bottom_depth, target_depth + 1.9)
+		target_depth = min(bottom_depth, target_depth + 1.9 * diff_scale)
 	elif burst_timer > 0.0:
-		target_depth = clampf(target_depth + randf_range(-0.55, 0.85), 0.25, bottom_depth)
+		# burst 시작 시 결정된 depth_offset 사용 (매 프레임 재계산 금지)
+		var burst_offset := float(state.get("burst_depth_offset", 0.0)) * diff_scale
+		target_depth = clampf(target_depth + burst_offset, 0.25, bottom_depth)
 
-	state["fish_depth"] = move_toward(float(state.get("fish_depth", target_depth)), target_depth, delta * (0.45 + float(fish.get("speed", 1.0)) * 0.4))
+	state["fish_depth"] = move_toward(float(state.get("fish_depth", target_depth)), target_depth, delta * (0.45 + speed * 0.4))
 	state["fish_side"] = clampf(side, -1.0, 1.0)
+	state["fish_side_velocity"] = side_velocity
 	state["burst_timer"] = burst_timer
 	state["burst_cooldown"] = cooldown
 	return state

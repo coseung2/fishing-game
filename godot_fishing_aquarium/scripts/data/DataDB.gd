@@ -45,6 +45,47 @@ const REGION_KEYS := ["equatorial", "mid_latitude", "polar"]
 const REGION_CATALOG_DIR := "res://assets/data/regions"
 const REGION_MAP_DIR := "res://assets/maps"
 
+# 맵 선택 시스템 (P0 추가)
+const MAP_SELECTION_KEYS := ["base", "equatorial", "mid_latitude", "polar"]
+const MAP_SELECTION_ENTRIES := {
+	"base": {
+		"label": "기본 낚시터",
+		"subtitle": "강·호수·바다 기본 연습 맵",
+		"scene_path": "res://scenes/maps/BaseRegionMap.tscn",
+		"map_path": "res://assets/maps/fishery_overworld_tilemap_v26.json",
+		"catalog_path": "",
+		"spawn": [260.0, 420.0],
+		"is_base": true,
+	},
+	"equatorial": {
+		"label": "적도 지역",
+		"subtitle": "정글 강·맹그로브·산호 라군",
+		"scene_path": "res://scenes/maps/EquatorialRegionMap.tscn",
+		"map_path": "%s/region_equatorial_map_v01.json" % REGION_MAP_DIR,
+		"catalog_path": "%s/equatorial_fish_catalog_v01.json" % REGION_CATALOG_DIR,
+		"spawn": [520.0, 420.0],
+		"is_base": false,
+	},
+	"mid_latitude": {
+		"label": "중위도 지역",
+		"subtitle": "계곡천·대형 호수·갈대 습지",
+		"scene_path": "res://scenes/maps/MidLatitudeRegionMap.tscn",
+		"map_path": "%s/region_mid_latitude_map_v01.json" % REGION_MAP_DIR,
+		"catalog_path": "%s/mid_latitude_fish_catalog_v01.json" % REGION_CATALOG_DIR,
+		"spawn": [520.0, 420.0],
+		"is_base": false,
+	},
+	"polar": {
+		"label": "극지방",
+		"subtitle": "빙하 해안·얼음 호수·설원 강",
+		"scene_path": "res://scenes/maps/PolarRegionMap.tscn",
+		"map_path": "%s/region_polar_map_v01.json" % REGION_MAP_DIR,
+		"catalog_path": "%s/polar_fish_catalog_v01.json" % REGION_CATALOG_DIR,
+		"spawn": [520.0, 420.0],
+		"is_base": false,
+	},
+}
+
 
 static func get_bait_catalog() -> Dictionary:
 	return _BAIT_CATALOG.duplicate(true)
@@ -111,6 +152,39 @@ static func get_all_region_maps() -> Dictionary:
 		if not data.is_empty():
 			maps[region_key] = data
 	return maps
+
+
+# ---- 맵 선택 시스템 (P0) ----
+
+static func get_map_selection_keys() -> Array:
+	return MAP_SELECTION_KEYS.duplicate()
+
+
+static func get_map_selection_entry(key: String) -> Dictionary:
+	if not MAP_SELECTION_ENTRIES.has(key):
+		return {}
+	return MAP_SELECTION_ENTRIES[key].duplicate(true)
+
+
+static func get_all_map_selection_entries() -> Dictionary:
+	var result := {}
+	for key in MAP_SELECTION_KEYS:
+		result[key] = MAP_SELECTION_ENTRIES[key].duplicate(true)
+	return result
+
+
+static func get_map_selection_spawn(key: String) -> Vector2:
+	var entry := get_map_selection_entry(key)
+	if entry.is_empty():
+		return Vector2.ZERO
+	var spawn: Array = entry.get("spawn", [0, 0])
+	if spawn.size() < 2:
+		return Vector2.ZERO
+	return Vector2(float(spawn[0]), float(spawn[1]))
+
+
+static func is_map_selection_key(key: String) -> bool:
+	return MAP_SELECTION_ENTRIES.has(key)
 
 
 static func get_fishing_spots() -> Array:

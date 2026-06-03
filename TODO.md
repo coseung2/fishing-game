@@ -1,273 +1,77 @@
 # TODO
 
-## Immediate Correction 2026-06-01
+## Role Of This File
 
-- 최신 pass_81: shore transition을 Sprite2D overlay에서 TileMapLayer 데이터로 한 단계 올렸다. `map_shore_transition_tiles_v01`을 32px 타일 atlas로 만들고, `WorldTileMapRenderer.gd`가 레이어별 tileset path를 지원하게 확장했다. v24는 위치가 잘못된 전환 타일이 풀/물 위 이물질처럼 보여 reject했고, runtime은 `fishery_overworld_tilemap_v25.json`다. 스냅샷 증거는 `reports/visual_snapshots_generated_pass_81/02_map.png`, QA 노트는 `reports/tilemap_layer_specific_shore_tiles_v25.md`다. 다음 A02 병목은 자유형 overlay 원본에서 파생한 타일이 아니라 진짜 32px terrain transition set을 새로 생성하는 일이다.
-- 최신 pass_79: 방향별 shore transition overlay atlas를 생성하고 보수적으로 runtime에 적용했다. `map_shore_transition_overlay_v01`은 image_gen 4x3 overlay atlas이며 magenta/purple spill을 정리해 `godot_fishing_aquarium/assets/tilesets/map_shore_transition_overlay_v01.png`로 들어갔다. v22는 고alpha 코너/foam 배치가 물 위에 떠 있는 풀/모래 덩어리처럼 보여 reject했고, runtime은 `fishery_overworld_tilemap_v23.json`로 전환했다. 스냅샷 증거는 `reports/visual_snapshots_generated_pass_79/02_map.png`, QA 노트는 `reports/tilemap_directional_shore_overlay_v23.md`다. 다음 A02 병목은 overlay accent가 아니라 autotile급 directional edge/corner terrain set이다.
-- 최신 pass_77: v07의 row-4 transition/corner tile을 runtime에서 쓰게 만들되, 과한 v20 배치는 reject했다. v20은 `reports/visual_snapshots_generated_pass_76/02_map.png`에서 주황색 계단형 shore band가 반복되어 거부했고, runtime은 `fishery_overworld_tilemap_v21.json`로 전환했다. v21은 `transition_tiles` 레이어를 유지하지만 13개 sparse accent만 둔다. 스냅샷 증거는 `reports/visual_snapshots_generated_pass_77/02_map.png`, QA 노트는 `reports/tilemap_sparse_shore_transition_v21.md`다. 다음 A02 병목은 단일 대각 전환 타일이 아니라 방향별 shore/river corner tile 세트를 생성하는 일이다.
-- 최신 pass_75: overlay 추가가 아니라 water/shore base tile source를 직접 교체했다. `map_tiles_fishery_v07`을 image_gen으로 생성하고 `map_tiles_fishery_generated_v07.png`로 후처리했으며, runtime map은 `fishery_overworld_tilemap_v19.json`다. v19는 v18의 map cells/collision/props/fishing points/overlay groups를 유지하면서 base tileset만 v07로 바꾼다. 스냅샷 증거는 `reports/visual_snapshots_generated_pass_75/02_map.png`, QA 노트는 `reports/tilemap_water_shore_base_v19.md`다. 다음 A02 병목은 water/shore/path transition corner와 placement rule을 늘려 32px grid 경계가 덜 보이게 하는 일이다.
-- 최신 pass_74: large water overlay layer까지 runtime에 붙였다. `map_water_large_overlay_v01`을 image_gen으로 생성/후처리하고, `fishery_overworld_tilemap_v18.json`의 `water_overlay_groups`에 16개 low-alpha placement로 배치했다. `WorldMapOverlayRenderer.gd`는 작은 overlay atlas와 큰 surface overlay atlas를 함께 렌더링하며, `--tilemap-smoke`는 atlas 2개 이상 로드를 검증한다. 스냅샷 증거는 `reports/visual_snapshots_generated_pass_74/02_map.png`, QA 노트는 `reports/tilemap_large_water_overlay_v18.md`다. 남은 병목은 overlay 수량이 아니라 water/shore base tile 자체의 block transition이므로 다음 A02 작업은 water/shore tile source 재생성/재설계다.
-- 최신 pass_73: water/shore overlay layer를 추가했다. `map_water_overlay_v01`을 image_gen으로 생성하고 투명 4x2 atlas로 후처리했으며, `WorldMapOverlayRenderer.gd`가 `fishery_overworld_tilemap_v17.json`의 58개 overlay placement를 별도 레이어로 그린다. v16에서 보라 magenta fringe가 보인 ripple/ring placement는 제거했다. 스냅샷 증거는 `reports/visual_snapshots_generated_pass_73/02_map.png`, QA 노트는 `reports/tilemap_water_overlay_v17.md`다. 다음 맵 병목은 타일 기반 큰 수면의 block transition 자체이므로, water/shore-only compatible large-surface variants 또는 low-alpha animated shimmer layer가 필요하다.
-- 최신 pass_72: image_gen으로 `map_tiles_fishery_v06`를 새로 생성해 `map_tiles_fishery_generated_v06.png`로 후처리했고, runtime map을 `fishery_overworld_tilemap_v15.json`로 올렸다. v15는 v06의 해안/부두/길 타일을 쓰면서 물 변형 타일을 낮은 빈도의 큰 패치로 섞어 동일 물결 격자 반복을 줄인다. 스냅샷 증거는 `reports/visual_snapshots_generated_pass_72/02_map.png`, QA 노트는 `reports/tilemap_visual_source_v15.md`다. 다음 맵 병목은 넓은 물 영역의 block transition이 아직 보이는 문제이며, water/shore-only 전용 image_gen atlas나 별도 wave/detail overlay가 필요하다.
-- 최신 pass_71: 월드맵 runtime을 `fishery_overworld_tilemap_v13.json`로 올렸다. v12 스냅샷에서 물이 체커처럼 읽혀 즉시 거부하고, v13은 승인된 generated v05 tileset/prop atlas를 유지한 채 물은 큰 면으로 안정시키고 변화는 foam/detail/prop 레이어에 맡긴다. detail tile은 89→128, prop placement는 25→31, grass max run은 27→15로 개선했다. `reports/tilemap_water_readability_v13.md`가 before/after 지표를 남기며, `tools/run_verification.py`에도 `godot_tilemap_smoke`를 포함했다. 다음 맵 병목은 pass_71 non-headless snapshot에서 물/해안이 충분히 자연스러운지 보고, 부족하면 image_gen으로 water/shore tileset 자체를 재생성하는 일이다.
-- 최신 pass_70: 포획 직후 보상 badge의 실제 입력 handoff를 smoke로 고정했다. `--post-catch-reward-handoff-smoke`는 지도 화면에서 `V`가 첫 가방 물고기를 바로 전시하고, `G`가 판매 후 `가방 판매 완료` 상태를 남기며, `Tab`이 수족관으로 이동하는지 검증한다. 다음 병목은 같은 보상 흐름을 visible play에서 눈으로 보고, 그 다음 A01~A13 전체 산출물 계획의 Wave 2/3 병목인 지도 타일 반복감과 1인칭 낚시 phase별 에셋 배치를 고치는 일이다.
-- 최신 계획 보정: `docs/ALL_OUTPUTS_PRODUCTION_EXECUTION_PLAN.md`를 추가했다. 다음 목표는 첫 산출물이 아니라 A01~A13 전체 산출물 포트폴리오이며, 모든 항목은 `asset plan -> 생성/후처리 -> Godot 적용 -> snapshot -> gameplay smoke -> play review`를 통과해야 완료다.
-- 최신 pass_69: 포획 직후 보상 handoff를 강화했다. 지도 화면 badge는 이제 `보상 선택` 헤더와 `Tab 수족관`, `V 전시`, `G 판매` action chip 3개를 한 badge 안에 표시한다. `reports/visual_snapshots_generated_pass_69/04_reward_cue_map.png`가 최신 시각 증거이며, 다음 병목은 실제 visible play에서 플레이어가 이 badge를 보고 Tab/V/G 행동을 바로 수행하는지 확인하는 일이다.
-- 최신 pass_68: controlled hold와 dash line-out 튜닝을 적용했다. 릴을 놓고 방향/수심 대응을 맞추면 장력 red-zone에서 벗어날 수 있고, dash 어종은 더 멀리 시작하며 줄풀림 한계권을 오래 유지하면 overdrag 압박이 누적된다. `reports/agent_input_pass_68_dash_distance_final_summary.md`는 6 sessions, catch rate 66.7%, avg max tension 94.8, avg danger time 1.39s, avg risk-cue time 3.20s로 target PASS다. 다음 병목은 반복 보상 cue `aquarium_or_sell`가 실제 visible play에서 충분히 읽히는지 확인하는 일이다.
-- 최신 pass_67: 위험 cue de-noising을 적용했다. `risk_cue_time`은 이제 긴 장력 위험 전체가 아니라 즉시 행동해야 하는 위험/느슨/풀림/타격 cue 중심으로 누적되며, 오래 지속되는 낮은 red-zone은 `버티기` 문구로 낮춰 표시한다. `reports/agent_input_pass_67_risk_cue_summary.md`는 6 sessions, catch rate 66.7%, avg max tension 99.6, avg risk-cue time 3.44s로 target PASS다. 다음 병목은 danger time 자체가 7.52s로 아직 길어 전투 압박이 sustained punishment처럼 느껴지는지 확인하는 일이다.
-- 최신 pass_66: dash burst readability 튜닝을 적용했다. 짧은 dash burst window, 낮아진 지속 pull, 방향 대응 relief, dash-only line-out pressure로 조정했고 `reports/agent_input_pass_66_dash_lineout_summary.md`는 6 sessions, catch rate 66.7%, avg max tension 100.5로 target PASS다. 다음 병목은 danger/risk cue 시간이 길어 HUD 경고가 지속 소음처럼 보일 수 있는 문제다.
-- 최신 pass_65: dash/overdrag 공정성 튜닝을 적용했다. `line_out_over_time`으로 capacity 즉시 실패를 막고, high drag + A/D 방향 대응이 맞으면 줄풀림이 조금 회복된다. `reports/agent_input_pass_65_dash_tuned_summary.md`는 6 sessions, catch rate 66.7%, avg max tension 100.7로 target PASS이며 overdrag 반복은 2건에서 1건으로 줄었다. 다음 병목은 은어 dash의 line_break와 dash 장력 피크가 지속 처벌처럼 느껴지는 문제다.
-- 최신 pass_64: `--fishing-phase-snapshot-smoke`를 추가해 AIMING/WAITING/HOOK/FIGHT near/FIGHT deep/LANDING 상태를 고정 스냅샷으로 검수한다. 비전투 tackle HUD는 조작 설명 반복을 하단 cue로 넘기고, 내부 아이콘 스트립과 텍스트가 겹치던 문제를 제거했다. 스냅샷 증거는 `reports/fishing_phase_snapshots_pass_64/03_phase_hook.png`, `04_phase_fight_near.png`, `04_phase_fight_deep.png`다.
-- 다음 P3/P4/P5 병목: 실제 입력에서 FIGHT near/deep fish 크기와 투명도, 장력 위험/도주 타이밍 cue 빈도를 확인한다. 눈검수만으로는 손맛과 실패 원인 납득성을 완료 처리하지 않는다.
-- 최신 pass_63: 비낚시 화면의 상단 title/status/tabs를 compact top bar로 줄였고, runtime map을 `fishery_overworld_tilemap_v11.json`으로 전환했다. v10의 강한 water variation은 체커/밴드처럼 보여 rejected history로 남기고, v11은 안정적인 water base에 약한 grass/detail variation만 추가한다. 스냅샷 증거는 `reports/visual_snapshots_generated_pass_63/02_map.png`다.
-- 다음 병목: v11은 v10보다 안전하지만 map art의 반복감 자체는 아직 production 최고 수준은 아니다. 다음 P2 pass는 image_gen으로 water/shore tileset 자체를 재생성하거나, P3/P4/P5로 넘어가 1인칭 낚시 phase별 rod/line/bobber/fish visibility를 고정 snapshot으로 검수한다.
-- 최신 계획 보정: 첫 번째 산출물은 목표가 아니다. `docs/FULL_PRODUCTION_OUTPUT_PLAN.md`의 `2026-06-01 모든 산출물 실행 계획`이 최신 기준이며, P1 화면 셸부터 P12 4배 지역 확장까지 모든 운영 단위가 `asset plan -> 생성/후처리 -> Godot 적용 -> snapshot -> gameplay smoke -> play review`를 통과해야 완료다.
-- 다음 실행은 새 PNG 하나를 뽑는 일이 아니라 전체 병목 기준으로 진행한다. 현재 우선순위는 P1/P2 상단 navigation/title/status 밀도와 지도 타일 반복감, 그 다음 P3/P4/P5 낚시 phase별 rod/line/bobber/fish visibility 검수다.
-- 최신 pass_62: 낚시터 idle 하단 HUD를 직접 그리는 2줄 mini HUD bar로 교체했다. action, bait/bag, rod/tackle, goal/reward cell을 분리하고 각 텍스트 줄을 cell 안에서 fit 처리한다. 스냅샷 증거는 `reports/visual_snapshots_generated_pass_62/02_map.png`와 `04_reward_cue_map.png`다.
-- 다음 UI 병목: 하단 HUD 잘림은 줄었고 오른쪽 맵도 깨끗해졌다. 다음은 상단 탭/타이틀 영역의 세로 밀도, 지도 타일 반복감, 또는 실제 입력 중 하단 HUD 가독성 검수 중 하나를 고른다.
-- 최신 pass_61: 낚시터 idle 오른쪽 장비 dock을 완전히 숨기고, 장비/목표/보상 행동을 하단 HUD로 흡수했다. 지도 오른쪽 물가/부두가 더 이상 UI에 덮이지 않는다. 하단 HUD는 짧은 표기로 `Q/E 미끼`, 가방, `R` 낚싯대 업그레이드, 줄/바늘/찌, 티어 목표, 포인트 시작, 판매/전시 cue를 표시한다. 스냅샷 증거는 `reports/visual_snapshots_generated_pass_61/02_map.png`와 `04_reward_cue_map.png`다.
-- 다음 UI 병목: 하단 HUD가 이제 많은 정보를 맡는다. 다음 pass는 아이콘 기반 HUD sheet 적용 또는 2줄 mini bar 분리로 텍스트 밀도를 더 낮추는 방향이 좋다.
-- 최신 pass_60: 낚시터 idle 오른쪽 패널을 244x228 compact gear dock으로 바꿨다. 숨겨진 RichText child가 패널 크기를 밀어 올리던 순서를 고쳤고, 실제 렌더링 rect도 dock 크기로 고정했다. 줄/바늘 상세는 하단 HUD가 맡고, 오른쪽 dock은 미끼/찌/낚싯대/가방만 보여준다. 스냅샷 증거는 `reports/visual_snapshots_generated_pass_60/02_map.png`와 `04_reward_cue_map.png`다.
-- 다음 UI 병목: 오른쪽 dock은 이제 작지만 아직 지도 오른쪽 물가 위에 뜬다. 다음 pass는 지도에 UI-safe zone을 만들거나, 장비 dock을 상단/하단 HUD로 완전히 흡수해서 map prop과 낚시 포인트를 더 우선시키는 판단이 필요하다.
-- 최신 pass_58: 포획 직후 낚시터 idle 오른쪽 패널을 reward compact mode로 줄였다. 패널 크기는 276x306으로 줄고, 전체 포획 상태 문장을 반복하지 않으며, 하단 badge가 `Tab 수족관 · V 전시 · G 판매`의 primary cue가 되도록 했다. 스냅샷 증거는 `reports/visual_snapshots_generated_pass_58/04_reward_cue_map.png`다.
-- 다음 UI 병목: pass_58에서 중복 문구는 줄었지만 오른쪽 패널이 여전히 물가/맵 위에 떠 있어 시각 경쟁이 남는다. 다음 pass는 idle 지도에서 장비 패널을 더 접는 토글/호출형으로 바꾸거나, 위치/투명도/폭을 더 줄여 맵과 낚시 포인트가 주 시각 요소가 되게 하는 것이다.
-- 최신 계획 기준: 첫 번째 이미지/스프라이트/타일맵을 목표로 삼지 않는다. `docs/FULL_PRODUCTION_OUTPUT_PLAN.md`의 `2026-06-01 실행 계약`이 전 산출물 기준이며, O1~O13 산출물 묶음이 `asset plan -> 생성/후처리 -> Godot 적용 -> 화면 검수 -> 실제 플레이 검수`까지 통과해야 완료다.
-- 최신 pass_56: agent-controlled real-input batch가 rod lift와 drag 조절을 실제 runtime 경로로 사용한다. 최종 증거는 `reports/agent_input_pass_56_final_summary.md`이며 6 sessions, catch rate 50.0%, avg fight 14.83s, avg max tension 99.13, avg rod lift 2.13s, drag adjustments 62로 target PASS다.
-- 다음 P0 판단은 fight 수치 추가 보정이 아니라 visible/manual play에서 `수족관 탭에서 V 전시 또는 G 판매` 보상 cue가 즉시 읽히는지 확인하는 것이다. 이 cue가 안 읽히면 reward/result UI placement를 고치고, 읽히는데도 overdrag/dive 실패가 불공정하면 그때 overdrag timing 또는 dive burst tension을 낮춘다.
-- 최신 pass_57: 포획 직후 지도 화면에 `Tab 수족관 · V 전시 +...G/s · G 판매 ...G` compact badge를 추가했고, 상단 status line의 내부 검수 표현을 `리뷰: 보상`으로 줄였다. 스냅샷 증거는 `reports/visual_snapshots_generated_pass_57/04_reward_cue_map.png`다.
-- 다음 visible/manual review는 pass_57 badge가 실제 조작 중 눈에 들어와 Tab/V/G 행동으로 이어지는지 확인한다. 이게 통과하면 reward cue 이슈는 수치 튜닝보다 플레이 리뷰로 닫는다.
-- 전체 산출물의 실행 기준 문서는 `docs/FULL_PRODUCTION_OUTPUT_PLAN.md`다. 이 문서는 첫 번째 이미지/스프라이트가 아니라 메인 메뉴, 월드맵, 1인칭 낚시, 수족관, 도감, 장비, UI/VFX, 물고기, 데이터, 검수, 4배 지역 확장까지 모두 같은 생산 게이트로 닫는 순서를 정의한다.
-- 전체 산출물의 기준 문서는 `docs/MASTER_PRODUCTION_DELIVERABLE_PLAN.md`다. 첫 번째 PNG/시트 생성이 목표가 아니라, 메인 메뉴/맵/1인칭 낚시/수족관/도감/장비/UI/VFX/물고기/파이프라인/검수 산출물을 모두 닫는 것이 목표다.
-- 전체 산출물 실행 로드맵은 `docs/ALL_DELIVERABLES_ROADMAP.md`다. 다음 작업을 잡을 때는 첫 번째 산출물 완료가 아니라 D1~D11 산출물 묶음과 Wave 0~6 전체 흐름 안에서 현재 병목을 고른다.
-- 확장된 최종 목표는 core production/polish를 완료한 뒤 같은 방식으로 현재보다 4배 큰 `적도`, `중위도`, `극지방` 지역 맵과 지역별 어종까지 구현하는 것이다. 이 확장은 `docs/MASTER_PRODUCTION_DELIVERABLE_PLAN.md`의 `M6`와 `art_sources/PRODUCTION_ASSET_PLAN.json`의 `future_region_expansion`을 기준으로 진행한다.
-- 다음 작업은 마스터 계획의 P0부터 진행한다: 모든 주요 화면을 production raster 중심으로 닫고, visible snapshot 7장에서 fallback 도형이 핵심 비주얼로 보이지 않게 만든다.
-- 완료된 P0 진행: `bg_main_menu_lake_v01`, `bg_collection_book_v01`, `ui_menu_parts_v01`, `ui_collection_parts_v03`, `ui_global_chrome_v01`, `aquarium_tank_parts_v01`, `map_player_walk_v01`, `map_tiles_fishery_v02`를 생성/적용했다. 맵은 pass_29에서 `fishery_overworld_tilemap_v09.json`과 `map_tiles_fishery_generated_v05.png`로 승격해 grass는 질감을 유지하고 water 반복감은 줄였으며, prop dressing을 25개로 늘렸다. 1인칭 낚시 rod/hand/reel/VFX scale도 pass_24에서 낮췄고, pass_34에서 장력 기반 줄 곡선/색/두께, 로드 압박 표시, 훅셋 타이밍 링, 물고기 pressure wake를 추가했다. 수족관은 pass_26에서 오른쪽 관리 패널을 compact하게 줄이고 fish/prop 배치를 수조 안쪽으로 낮췄다. 도감은 pass_32에서 side panel을 숨기고 책 페이지 안의 1열 compact row로 정리했고, pass_36에서 `fish_species_icons_v01` atlas를 붙여 미발견 어종도 종별 실루엣으로 보이게 했다. 장비/업그레이드는 pass_33에서 낚시터 idle 우측 패널을 아이콘 기반 compact 준비 패널로 바꿨다. 최신 visible snapshot은 `reports/visual_snapshots_generated_pass_36`이다.
-- 최신 P0 fish content 진행: `fish_minnow_swim_v01`, `fish_sea_bream_swim_v01`, `fish_ayu_swim_v01`, `fish_catfish_swim_v01`, `fish_jellyfish_pulse_v01`, `fish_bass_swim_v01`, `fish_tuna_swim_v01`을 image_gen sheet에서 후처리해 Godot sprite/metadata로 등록했다. 현재 fish catalog의 모든 어종은 정적 icon fallback 대신 swim/pulse sheet 또는 이전에 승인된 runtime sheet를 사용한다. `fish_bass_turn_v01`도 추가했고, 대물 농어의 `turn_asset_key`로 연결했다. 수족관 fish 이동은 한 방향 래핑 대신 좌우 patrol로 바꿨으며, 끝부분에서 turn asset을 쓴다. 에셋 검수 화면은 13개 manifest asset을 4열 compact grid로 보여주며 asset-review side panel은 숨긴다. 최신 visible snapshot은 `reports/visual_snapshots_generated_pass_41`이다.
-- 다음 P0 진행: 실제 입력 기준으로 pass_34의 줄 색/두께가 너무 강한지, hookset ring이 충분히 빠르게 읽히는지, rod load 표시가 손맛에 도움이 되는지 검토한다. fish content는 current-catalog swim/pulse coverage가 닫혔으므로 turn sheet와 turn moment 검수로 넘어간다. 맵 물 타일은 더 큰 개선이 필요하면 기존 후처리보다 image_gen으로 water/shore tile 자체를 재생성하는 쪽이 맞다.
-- 다음 P0 fish content 진행: catfish/tuna/sea-bream/ayu/jellyfish turn sheet를 추가한다. 기존 방식처럼 `art_sources/generated/fish`, `PRODUCTION_ASSET_PLAN.json`, Godot sprite manifest, `AssetDB`, fish catalog, asset review, tests까지 한 번에 닫는다.
-- 완료된 turn 검수 진행: `--aquarium-turn-smoke`를 추가했고 `reports/visual_snapshots_generated_pass_42/08_aquarium_turn.png`로 배스 turn moment를 고정 저장한다. 첫 스냅샷에서 왼쪽 벽 turn 방향이 바깥을 향하는 문제가 보여 runtime scale 규칙을 고쳤다. 다음은 나머지 어종의 turn sheet 또는 명시적 code-driven turn fallback이다.
-- 최신 P0 turn content 진행: `fish_catfish_turn_v01`, `fish_tuna_turn_v01`, `fish_sea_bream_turn_v01`, `fish_ayu_turn_v01`, `fish_jellyfish_turn_v01`을 image_gen sheet에서 후처리해 Godot sprite/metadata로 등록했고, 해당 catalog entries에 `turn_asset_key`를 연결했다. Asset review는 18개 manifest asset을 5열 compact grid로 보여준다. 최신 visible snapshot은 `reports/visual_snapshots_generated_pass_44`다.
-- 최신 P0 turn content 진행 2: `fish_minnow_turn_v01`, `fish_carp_turn_v02`, `fish_golden_carp_turn_v01`도 추가했고 송사리/붕어/비단잉어에 `turn_asset_key`를 연결했다. 현재 fish catalog의 primary swim/pulse/turn runtime coverage는 닫혔다. Asset review는 21개 manifest asset을 5열 compact grid로 보여주며 최신 visible snapshot은 `reports/visual_snapshots_generated_pass_45`다.
-- 다음 fish visual 병목: 실제 수족관 live patrol에서 어종별 turn 타이밍, 방향, 크기 차이를 눈검수하고 조정한다. 이후 4배 확장 지역용 신규 어종 세트로 같은 pipeline을 반복한다.
-- 최신 수족관 live patrol 검수 진행: `--aquarium-patrol-smoke`를 추가해 현재 fish catalog 9종을 모두 전시하고 `09_aquarium_patrol_left_turn.png`, `10_aquarium_patrol_mid_swim.png`, `11_aquarium_patrol_right_turn.png` snapshot을 저장한다. 검수용 tank limit은 9/9로 맞추고, 다종 전시에서는 6 lane + density scale을 적용한다.
-- 최신 수족관 live patrol polish 진행: pass_50에서 다종 전시 lane을 최대 7개로 늘리고, 레인별 깊이 스케일/투명도, 어종별 patrol 위상/속도 차이, lane 기반 z-index를 적용했다. 최신 patrol snapshot은 `reports/visual_snapshots_generated_pass_50`이다. 다음 수족관 병목은 우측 운영 패널이 탱크 끝 어종과 시각적으로 경쟁하는 문제다.
-- 최신 수족관 display-focus 진행: pass_51에서 수족관 우측 운영 side panel을 숨기고 탱크 하단 reward summary만 남겼다. `--screen-asset-context-smoke`는 수족관에서 side panel이 숨겨지는지 검증하며, 최신 snapshot은 `reports/visual_snapshots_generated_pass_51`이다. 다음 수족관 병목은 하단 reward summary의 줄 수/대비/높이가 실제 전시 공간과 잘 맞는지 조정하는 일이다.
-- 최신 수족관 reward-summary compact 진행: pass_52에서 원본 `aquarium_reward_lines()`는 4줄 데이터로 유지하고, 화면 표시용 `aquarium_reward_summary_lines()`/`aquarium_reward_summary_rect()`를 추가해 3줄/62px 하단 요약만 그리도록 분리했다. 최신 snapshot은 `reports/visual_snapshots_generated_pass_52`이며, 다음 수족관 검수는 실제 입력으로 전시/판매를 반복할 때 이 compact summary가 충분히 읽히는지 확인하는 일이다.
-- 최신 1인칭 낚시 readability 진행: pass_53에서 FIGHT 중 active tackle HUD의 긴 조작 설명 줄을 제거하고, 장력/줄/수심/로드/대응만 남겼다. 줄 렌더링은 `line_feedback_width()`로 분리해 위험/타격 상태에서만 굵고 밝아지며 일반 전투에서는 얇고 반투명하게 보이도록 낮췄다. 최신 snapshot은 `reports/visual_snapshots_generated_pass_53`이며, 다음 낚시 병목은 neutral/danger/slack 상태별 고정 스냅샷 또는 실제 입력 검수다.
-- 최신 1인칭 줄 상태 검수 진행: pass_54에서 `--fight-line-state-smoke`를 추가해 neutral/danger/slack 상태를 각각 검증하고 `04_fight_line_neutral.png`, `04_fight_line_danger.png`, `04_fight_line_slack.png` 스냅샷으로 저장한다. 중립 cue의 `75%` 문자열 포맷 오류도 수정했다. 최신 snapshot은 `reports/visual_snapshots_generated_pass_54`이며, 다음 낚시 병목은 실제 입력에서 이 세 상태 전환 빈도와 색 대비를 확인하는 일이다.
-- 최신 1인칭 전투 HUD compact 진행: pass_55에서 FIGHT HUD를 4줄 이하로 줄였다. 장비 정보는 `미끼 · T · D · 찌` 한 줄로 접고, HUD 내부 아이콘은 tension/slack/distance/depth 4개만 남겼다. `--ui-cue-smoke`가 긴 조작 매뉴얼이 FIGHT HUD로 돌아오지 않도록 검증한다. 최신 snapshot은 `reports/visual_snapshots_generated_pass_55`다.
-- 최신 UI/composition 진행: `fit_text_to_width()` 적용 범위를 asset review 카드에서 player-facing 메뉴, 상단/하단 Label HUD, 낚시 준비 장비 패널, 1인칭 캐스팅 안내, tackle HUD, context cue, 수족관 reward summary, 도감 row까지 넓혔다. pass_48에서는 도감 오른쪽 페이지에 `collection_content_rect()` 정보 영역을 만들고 list를 book spine에서 떨어뜨렸다. pass_49에서는 image_gen 기반 `ui_collection_parts_v04`를 생성/후처리/적용해 도감 row의 scroll/button-like 장식을 줄였고, 미발견 row 문구를 `발견 후 단서 공개`로 압축했다. `--ui-text-fit-smoke`와 `--collection-layout-smoke`를 유지한다.
-- 최신 구현은 게임 실행 첫 화면에 PNG title background와 `새게임/이어하기/에셋 보기/종료` 메인 메뉴를 표시한다. `--main-menu-smoke`로 새게임, 저장 생성, 이어하기, 에셋 보기 진입을 검증한다.
-- 현재 runtime 에셋은 v02 투명 raster sheet를 우선 사용한다: `bobber_basic_bite`, `char_player_cast`, `aquarium_plant_idle`. 기존 흰 사각형 배경이 보이면 manifest가 v02를 가리키는지 먼저 확인한다.
-- `reports/visual_snapshots_generated_pass_49`에는 non-headless Godot로 저장한 메뉴/맵/캐스팅/훅셋/전투/수족관/도감/에셋 검수 화면이 있다. 다음 폴리싱은 이 스냅샷을 기준으로 실제 화면 크기, 여백, 가독성을 조정한다.
-- 최신 스냅샷 범위는 메뉴/맵/캐스팅/전투/수족관/도감/에셋 검수 7장이다. 맵과 도감도 production PNG 배경을 사용한다.
-- 낚시터 side panel에서는 플레이테스트/검증 문구를 제거했고, 장비/운영/최근 로그/최근 결과/티어/조작만 남겼다. 다음 폴리싱은 오른쪽 패널 폭과 텍스트 줄바꿈을 줄이는 방향이다.
-- 실제 프로젝트 루트는 `C:\Users\심보승\Desktop\Projects\fishing game`이다. `C:\Users\심보승\Desktop\Obsidian Vault\fishing game`는 비어 있거나 잘못된 컨텍스트일 수 있으므로 다음 세션에서 source of truth로 쓰지 않는다.
-- 지금까지의 성과는 "게임 비주얼 완성"보다 "게임 제작 파이프라인 + 시스템 프로토타입"에 가깝다. 다음 작업은 파이프라인 추가가 아니라 실제 Godot 화면의 에셋 배치/스케일/용도/연출을 고치는 visual integration pass로 시작한다.
-- 최신 정책은 생성 에셋 전부 적용이다. 단, `char_player_cast`는 맵 플레이어 대체 에셋처럼 쓰지 않고 `AIMING/CASTING` 캐스팅 액션 컷인으로만 표시한다.
-- 4번 `에셋` 화면에서 모든 manifest 에셋의 sprite sheet, frame, scale, 용도 라벨을 검수한다.
-- 다음 세션 시작 시 `NEXT_SESSION_HANDOFF.md`를 먼저 읽고, "검증 통과"와 "게임 화면 품질 통과"를 분리해서 판단한다.
-- P0: 실제 Godot 화면에서 찌/물고기/수초/캐스팅 컷인/맵 플레이어/타일 반복감의 크기, 위치, 투명도, UI 겹침을 눈검수하고 조정한다.
+This file contains only current executable work.
+- Keep it action-oriented.
+- Keep pass-by-pass history in `CHANGELOG.md`.
+- Keep startup context in `NEXT_SESSION_HANDOFF.md`.
 
-## Current Status 2026-05-27
+## Current Priorities
 
-- 1차 vertical slice의 필수 RunPod raw asset 수신/후처리/품질 검증은 완료됐다.
-- 자동 검증은 현재 PASS다: `python -m pytest -q`는 277 passed, `python tools\run_verification.py`는 overall PASS.
-- 최근 fight tuning으로 line break는 즉시 임계값이 아니라 짧은 지속 과부하에서 발생한다. 다음 실제 입력 세션에서는 위험 cue가 보이면 좌클릭을 떼고 휠↓/우클릭 대응이 충분히 읽히는지 확인한다.
-- Pod `tt1byoynu1iadf`는 로컬 자산 검증 후 정지했다. 추가 생성이 필요할 때만 RunPod start preflight를 다시 실행한다.
-- 현재 P0는 RunPod 생성이 아니라 실제 입력 5회와 linked qualitative review 5개 수집이다.
-- 다음 세션 운영은 `python tools\playtest_cycle.py --clean-instances --watch`를 우선 사용한다. 이 명령은 중복 Godot 창 정리, preflight refresh, Godot launch/watch, 세션 후 리뷰 제안 리포트 생성을 한 사이클로 묶는다.
-- preflight만 확인하려면 `python tools\playtest_cycle.py --clean-instances`를 사용한다. 현재 결과는 `READY_TO_WATCH`다.
-- 한 판이 끝난 뒤 긴 `run_manual_playtest.py --no-launch --score ...` 명령 대신 `python tools\record_suggested_review.py --note "<플레이 후 관찰>"`를 우선 사용한다. 이 명령은 현재 suggestion의 세션 번호/점수/체크를 적용하고 note만 사람이 남기게 한다.
-- 다음 실행 전 `python tools\manual_playtest_preflight.py --refresh`로 `READY_TO_LAUNCH`를 확인한다.
-- 한 판 실행/감시는 `python tools\playtest_cycle.py --clean-instances --watch`로 시작한다.
-- watcher가 새 세션을 감지하면 출력하는 `suggested_command`로 score/check/review-note를 기록한다. 감시 없이 직접 끝낸 경우 `python tools\suggest_manual_review_command.py`를 실행한다.
-- 게임 창을 띄우고 세션 종료를 기다리려면 `python tools\playtest_cycle.py --clean-instances --watch`를 실행한다. 이미 창이 떠 있으면 재실행하지 않고 감시만 하며, 새 `real_input` 세션이 생기면 리뷰 제안 리포트를 자동 갱신한다.
-- 한 번에 감시와 리뷰 기록까지 처리하려면 `python tools\playtest_cycle.py --clean-instances --watch --review-note "<플레이 후 관찰>"`를 사용할 수 있다. 이 명령은 새 real-input 세션이 감지된 경우에만 리뷰를 기록한다.
-- `reports/goal_dashboard.md` 기준 현재 RunPod 항목은 `DONE/not needed` 상태다. 아래 RunPod 관련 작업들은 새 에셋을 다시 뽑을 때 쓰는 regeneration 절차이며, 현재 완료를 막는 P0가 아니다.
-- `reports/manual_playtest_preflight.md`가 Godot 중복 실행을 S2 경고로 표시한다. 현재처럼 2개가 떠 있으면 실플레이 입력은 하나의 창에서만 진행하고, 헷갈리면 수동으로 하나만 남긴 뒤 watcher를 다시 실행한다.
-- 중복 Godot 창을 명령으로 정리하려면 먼저 `python tools\ensure_single_godot_instance.py`로 dry-run 확인 후, 필요할 때만 `python tools\ensure_single_godot_instance.py --apply --keep newest`를 실행한다.
-- 현재 로컬 상태는 Godot 창 1개, stale watcher 0개, preflight `READY_TO_LAUNCH`다. 다음 실플레이를 시작할 때 watcher 명령을 새로 실행한다.
-- 최종 완료 전 `python tools\run_verification.py --strict-assets --assert-targets --strict-completion`가 통과해야 한다.
+### P0. A02 World Map Transition Sheet
 
-## P0
+Goal:
+- Replace the current derived/freeform-feeling shore transition solution with a true 32px terrain transition set.
 
-- 1차 목표: RunPod 에셋 교체까지 포함한 `에셋 생산 -> Godot 표시 -> 낚시 1회 -> 가방/수족관 전시` vertical slice는 자동 검증 기준으로 완료 상태를 유지한다.
-- 2차 목표: 실제 입력 로그를 기준으로 낚시 손맛, compact HUD/context cue, 성공/실패 피드백, 수족관 보상 동기, 밸런스 수치를 polish한다.
-- RunPod에서는 bundle manifest/README가 가리키는 `*_v03_runpod_safe.json` workflow로 bobber/prop/character raw PNG를 생성한 뒤 placeholder assets를 교체한다.
-- RunPod raw 복사 후 `python tools\check_runpod_asset_readiness.py`로 준비 상태 확인.
-- RunPod 업로드 전 `python tools\export_runpod_job_bundle.py`로 누락 workflow 묶음 생성.
-- RunPod 업로드 전 `python tools\patch_runpod_safe_workflows.py --zip`으로 `*_v03_runpod_safe.json` 사본을 생성해 cached RunPod에 없는 utility node 의존성을 줄인다.
-- RunPod 업로드 전 `python tools\validate_runpod_bundle.py`가 workflow refs까지 PASS인지 확인.
-- RunPod 실행 순서는 `reports/runpod_operator_checklist.md`를 기준으로 진행.
-- RunPod로 넘어갈 때는 `reports/runpod_operator_checklist.md`의 `Copy/Paste Run Sequence`를 위에서부터 진행한다. 비용 발생 명령은 `--confirm-cost`가 포함된 첫 local command다.
-- `python tools\discover_runpod_pods.py`에서 running ComfyUI URL이 0개면 RunPod 콘솔에서 기존 Pod를 시작한 뒤 다시 확인.
-- 명령으로 시작하려면 먼저 `python tools\start_runpod_pod.py` dry-run 리포트를 확인하고, 비용 발생을 감수할 때만 `python tools\start_runpod_pod.py --pod-id <pod_id> --apply` 실행.
-- Pod 시작 직후 `python tools\wait_for_runpod_comfyui.py --fetch-object-info --strict-object-info`로 ComfyUI URL 발견과 Deno LTX node 검증을 한 번에 진행.
-- Deno LTX node 검증이 실패하면 `reports/runpod_environment_repair_guide.md`를 확인해 로컬 후보가 있는 노드는 RunPod custom_nodes에 설치/복사하고, 로컬 후보가 없는 노드는 workflow variant에서 제거/우회할지 판단한다.
-- `runpod_jobs/custom_nodes/runpod_custom_nodes.zip`을 RunPod에 업로드할 준비를 하고, Deno LTX 노드가 없으면 RunPod ComfyUI `custom_nodes/`에 풀어 넣은 뒤 ComfyUI를 재시작한다.
-- 한 파일로 올리려면 `python tools\export_runpod_upload_pack.py`로 만든 `runpod_jobs/upload_pack/runpod_upload_pack.zip`을 RunPod에 업로드하고 내부 `START_HERE.md`를 따른다.
-- upload pack 내부 `START_HERE.md`의 Required Workflow Checklist에서 `bobber_basic_bite`, `aquarium_plant_idle`, `char_player_cast`를 체크하면서 실행하고, MP4 preview가 아니라 raw PNG frame을 내려받는다.
-- RunPod 업로드 전에 `reports/runpod_upload_pack.md` 또는 `reports/runpod_upload_pack_validation.md`의 upload pack size/SHA-256을 확인해 방금 검증한 `runpod_upload_pack.zip`을 올린다.
-- upload pack validation의 `operator_checklist_has_copy_sequence`가 PASS인지 확인해, zip 내부 체크리스트에도 최신 Copy/Paste Run Sequence가 들어갔는지 확인한다.
-- 업로드 직전 `python tools\validate_runpod_upload_pack.py`로 최상위 upload pack이 nested zip, 체크리스트, `START_HERE.md`, v03 workflow/source image를 포함하는지 확인한다.
-- RunPod에서 workflow 실행 전 `runpod_custom_nodes.zip`을 ComfyUI `custom_nodes/`에 풀고 재시작한 뒤 `/object_info`가 Deno LTX 노드를 인식하는지 먼저 확인한다.
-- RunPod Pod를 시작한 뒤에는 `reports/runpod_operator_checklist.md`의 RunPod Terminal Repair Commands를 먼저 실행해 upload pack, custom nodes, source images, v03 workflow 위치를 확인한다.
-- RunPod에 `runpod_upload_pack.zip`을 올린 뒤에는 zip 안의 `RUNPOD_TERMINAL_COMMANDS.md`를 열어 같은 명령을 실행한다.
-- RunPod 작업 재개 전 `python tools\runpod_goal_orchestrator.py`를 실행해 비용 없는 dry-run으로 upload pack, Pod 상태, start preview, checklist, next action을 한 번에 갱신한다.
-- `runpod_goal_orchestrator.py` dry-run은 operator checklist 갱신, upload pack 재생성, upload pack validation까지 포함하므로 RunPod 업로드 직전 preflight로 사용한다.
-- `runpod_jobs/upload_pack/runpod_upload_pack.zip`을 실수로 import 소스로 넣으면 `Source diagnosis: upload_pack`가 떠야 정상이다. 이 경우 아직 생성 결과물이 아니므로 RunPod에 업로드/실행/다운로드부터 진행한다.
-- RunPod 결과 폴더를 내려받으면 `python tools\import_runpod_outputs.py --source <download> --apply`로 raw 폴더에 가져오기.
-- import 후 `reports/runpod_output_import.md`에서 required asset의 `quality`가 `pass`인지 확인하기. `quality_review`는 정지/크기 불일치 의심, `quality_failed`는 corrupt/투명/green-only 결과이므로 재생성한다.
-- RunPod 결과 위치가 헷갈리면 `python tools\discover_runpod_outputs.py`로 `Downloads`, 프로젝트 후보 폴더, `F:/AI/ComfyUI/output(s)`를 스캔해 import 가능한 raw PNG 후보를 찾기.
-- `reports/runpod_output_import.md`의 Source diagnosis가 `handoff_bundle`이면 아직 다운로드 결과물이 아니라 업로드용 묶음을 넣은 것이므로 RunPod에서 실행/다운로드부터 다시 확인.
-- RunPod 결과를 내려받은 뒤에는 우선 `python tools\receive_runpod_assets.py --source <downloaded_runpod_zip_or_folder> --apply --strict`를 사용해 발견/import/finalize/audit/quality/next-action 갱신을 한 번에 처리한다.
-- RunPod 결과 수신/후처리 경로는 `refresh_goal_reports.py`를 자동 호출하므로, 수신 뒤에는 `reports/goal_report_refresh.md`와 `reports/goal_dashboard.md`를 먼저 확인한다.
-- 이 receiver strict는 에셋 handoff 기준이다. 성공해도 2차 실플레이/정성 리뷰가 남아 있으면 최종 완료는 `completion_audit.md`와 strict completion gate에서 계속 BLOCKED로 남는 것이 정상이다.
-- `reports/runpod_asset_receiver.md`의 Required Asset Status 표에서 각 필수 에셋의 matched/min, quality, next action을 확인한다.
-- `reports/runpod_asset_receiver.md`의 `Required Download Naming Rules`에서 필수 키워드와 최소 프레임을 먼저 확인한다: bobber는 `bobber_bite`/`bobber`, aquarium prop은 `aquarium_prop`/`aquarium`, character cast는 `character_cast`/`cast`.
-- 같은 리포트의 `PNG Folders Found But Not Usable Yet`는 near-miss 목록일 뿐이므로, 여기에 있는 오래된 PNG 폴더를 최종 에셋 교체 증거로 보지 않는다.
-- receiver/import 관련 문서를 바꾸면 `python tools\validate_goal_handoff.py`가 `receiver_download_rules_match_required_assets` PASS인지 확인한다.
-- RunPod operator checklist의 After Download 섹션은 receiver-first 경로다. 특수 디버깅이 아니면 `runpod_to_godot_assets.py` 직접 호출보다 `receive_runpod_assets.py`를 우선 사용한다.
-- `reports/runpod_asset_receiver.md` 상단의 Source diagnosis가 `upload_pack`이나 `handoff_bundle`이면 아직 생성 결과물이 아니므로 RunPod 실행/다운로드부터 다시 진행한다.
-- 결과 위치가 확실하지 않으면 `python tools\receive_runpod_assets.py`만 실행해 `Downloads`, 프로젝트 후보 폴더, `F:/AI/ComfyUI/output(s)` 중 import 가능한 raw PNG 후보를 찾는다.
-- 일반 경로는 `python tools\receive_runpod_assets.py --source <downloaded_runpod_zip_or_folder> --apply --strict` 한 명령으로 import, finalize, audit, sprite quality, completion audit까지 실행한다.
-- `finalize_runpod_assets.py`와 `runpod_to_godot_assets.py` 직접 호출은 receiver 경로를 디버깅할 때만 사용한다.
-- 에셋 교체 후 `python tools\inspect_sprite_quality.py --strict`로 정지 프레임/투명 프레임/메타데이터 불일치 검수하고 `reports/sprite_contact_sheet.png`로 눈검수.
-- 낚시 1회 전체 루프를 실제 입력으로 수동 검증: 캐스팅, 입질, 훅셋, 파이팅, 성공/실패, 전시.
-- `--input-loop-smoke`는 통과했으므로, 다음 수동 검증은 손맛/시야/타이밍 판정에 집중.
-- `--vertical-slice-smoke`는 bobber/fight fish/aquarium sprite 표시 경로까지 확인하므로, 남은 시각 검증은 실제 RunPod 에셋 품질과 화면 배치 중심으로 진행.
-- bobber bite 위치와 scale을 실제 플레이 화면에서 조정.
-- fight fish sprite visibility와 깊이/거리 alpha를 플레이 감각 기준으로 조정.
-- 실제 플레이 중 context cue가 너무 잦거나 늦게 바뀌는지 확인.
-- 실제 플레이 중 pattern cue가 물고기 행동과 맞는지 확인: dash는 방향/짧은 릴, dive는 로드 리프트/수심, erratic은 A/D 추적.
-- `reports/manual_playtest_run.md`의 behavior-cue 체크리스트를 기준으로 실제 입력 중 cue 문구와 손 움직임이 바로 연결되는지 기록.
-- 실제 입력 세션이 쌓이면 CSV의 `fish_pattern`, `max_fish_depth`, `max_abs_fish_side` 필드를 기준으로 패턴별 손맛 편차를 확인.
-- active tackle HUD가 낚시 화면을 가리지 않으면서 bait/line/hook/float/rod/drag를 즉시 읽히게 하는지 확인.
-- active tackle HUD의 `대응` 라인이 실제 조작 선택과 바로 연결되는지 확인: 훅셋, 릴 멈춤, 짧게 감기, 드래그 조절, 패턴 방향 대응.
-- active tackle HUD의 위험 시간/느슨함 카운트다운/줄풀림 한계/타격 창 표시가 실제 플레이에서 너무 길거나 복잡하지 않은지 확인.
-- 실제 플레이 직후 `reports/manual_review_command_suggestion.md`의 Observation Points에서 compact risk timing 항목을 보고 `cue`/`tackle` 체크를 기록한다.
-- 실제 플레이 직후 `reports/manual_playtest_run.md`의 Review Coverage Gate를 보고 리뷰 수, 고유 세션 링크, 체크리스트 누락 항목을 보강한다.
-- 실제 입력 세션이 쌓이면 CSV의 `risk_cue_time`, `line_out_warning_time`, `strike_window_time`을 보고 cue가 충분히 노출됐는지, 또는 너무 오래 떠서 배경 소음이 되는지 판단한다.
-- cue telemetry를 수정할 때는 `--risk-cue-telemetry-smoke`와 full `run_verification.py`가 모두 통과하는지 확인한다.
-- `user://playtest_sessions.jsonl`를 확인해 실패 원인과 장력 곡선을 1차 밸런싱.
-- `reports/playtest_telemetry_summary.md`의 Risk Flags/Tuning Notes를 기준으로 가독성 문제와 수치 문제를 분리해서 수정.
-- `reports/playtest_telemetry_summary.md`의 Pattern Breakdown으로 dash/dive/erratic별 catch rate, depth, side 이동, 장력 피크를 비교.
-- `reports/polish_priority_plan.md`에 올라오는 `Pattern feel:*` 항목은 다음 패턴별 수치 조정의 우선순위로 사용.
-- 새 telemetry 지표(`tension_danger_time`, `slack_events`, `max_line_out_ratio`, `strike_attempts`, `perfect_hits`)로 릴/드래그/타격 피드백을 실제 입력 기준으로 조정.
-- `reports/balance_sim_summary.md`로 scripted fight가 한쪽 결과로 쏠리지 않는지 먼저 확인.
-- scripted balance는 현재 target PASS이므로, 다음 밸런싱 판단은 `real_input` 로그를 우선한다.
-- smoke 로그가 아닌 실제 입력 로그 기준으로 catch rate 45~70% 범위에 맞춰 조정.
-- 실제 입력 로그 5회 이상 수집 후 `--assert-targets` 통과시키기.
-- 실제 입력 수집은 `python tools\run_manual_playtest.py`로 실행/분석을 한 번에 처리.
-- `run_manual_playtest.py` 실행 뒤에는 `manual_playtest_run.md`의 `Goal Report Refresh` 섹션이 PASS인지 확인해 real-input/review 변화가 goal dashboard까지 반영됐는지 본다.
-- 실제 입력을 시작하기 전 `reports/manual_playtest_run.md`의 `One-Session Playtest Card`만 먼저 보고, 한 판이 끝난 뒤 같은 카드의 Record 명령과 Suggested Review Command로 리뷰를 연결한다.
-- `reports/manual_playtest_run.md`의 One-Session Playtest Card에서 `Record`는 세션 실행, `After the session, refresh/record review`는 세션 후 linked review 명령 생성/기록으로 구분해서 따른다.
-- `reports/manual_review_command_suggestion.md`의 Suggested Command와 `reports/manual_playtest_run.md`의 Suggested Review Command가 모두 `--require-review-before-launch --assert-new`를 포함하는지 확인한다. 빠진 명령은 안전 경로가 아니므로 사용하지 않는다.
-- `One-Session Playtest Card`의 Record 명령은 `--require-review-before-launch`가 붙은 안전 경로를 우선 사용해, 미리뷰 실입력 세션이 남아 있으면 새 플레이 전에 리뷰를 먼저 남긴다.
-- Godot 낚시 준비 패널의 `한판/관찰/기록` 라인이 `manual_playtest_run.md`의 One-Session Playtest Card와 같은 목표를 말하는지 실플레이 때 확인한다.
-- Godot 낚시 준비 패널의 `점수:`와 `체크:` seed가 `reports/goal_dashboard.md`의 score/check seed와 같은 리뷰 항목을 말하는지 실플레이 전에 확인한다.
-- 전체 상태를 볼 때는 `reports/goal_dashboard.md`의 `Next Real-Input Session`을 먼저 확인하고, 그 다음 Execution Brief의 RunPod/real-input 명령을 진행한다.
-- `reports/goal_dashboard.md` 상단의 `Review notes n/5`도 5/5가 될 때까지 각 실플레이 리뷰에 비어 있지 않은 메모를 남긴다.
-- `reports/goal_dashboard.md`의 Execution Brief에서는 `RunPod asset generation`을 먼저 따라 v03 workflow raw PNG를 만들고, 다운로드 후에만 `RunPod asset receive` 명령을 실행한다.
-- `reports/goal_dashboard.md`의 `Manual Score Coverage` 표에서 각 feel-score 항목의 `n/5`와 부족분을 보고, 부족한 항목이 0이 될 때까지 다음 실제 입력 리뷰 점수를 보강한다.
-- `reports/goal_dashboard.md`의 `Manual Checklist Coverage` 표에서 `cast/hud/tackle/cue/pattern/result/aquarium/reward`가 각각 5/5가 되는지 확인한다.
-- `reports/next_goal_action.md`에서도 `Generate required RunPod raw PNG assets`를 먼저 처리한 뒤 `Receive downloaded RunPod raw outputs`를 실행한다.
-- `reports/next_goal_action.md`의 `Manual Score Coverage Gaps`에서 각 score의 `n/5, missing n`을 보고, 부족한 점수 항목을 다음 리뷰 명령에 포함한다.
-- `reports/next_goal_action.md`의 `Manual review notes n/5`가 5/5가 될 때까지 정성 리뷰 메모를 보강한다.
-- `reports/completion_audit.md`의 Goal Evidence Matrix에서 `점수/노트/체크리스트` 리뷰 샘플 행이 PASS가 되어야 2차 polish 완료로 볼 수 있다.
-- `reports/goal_dashboard.md`와 `reports/next_goal_action.md`의 score coverage가 6/6 또는 READY가 될 때까지 각 feel-score 항목을 5회씩 채운다.
-- RunPod/goal 문서를 수정한 뒤에는 `python tools\validate_goal_handoff.py` 또는 full `python tools\run_verification.py`를 실행해 completion audit, dashboard, operator checklist, next action 순서가 다시 어긋나지 않는지 확인한다.
-- `validate_goal_handoff.py`의 `manual_review_suggestion_uses_safe_suggested_command`가 PASS인지 확인해, manual review suggestion의 첫 추천 명령이 안전 실행/리뷰 경로를 유지하는지 본다.
-- goal 리포트가 오래됐거나 순서가 헷갈리면 `python tools\refresh_goal_reports.py`를 먼저 실행해 completion audit, dashboard, handoff validation을 안전한 순서로 맞춘다.
-- `reports/goal_report_refresh.md`의 마지막 순서가 `goal_dashboard_preflight_input -> manual_playtest_preflight -> goal_dashboard -> goal_handoff_validation`인지 확인해 dashboard가 최신 preflight 경고를 반영했는지 본다.
-- `manual_playtest_preflight.md`의 `manual_report_refresh_passed`가 `manual report embedded refresh is missing/stale; current goal refresh is PASS`로 표시되면 현재 goal refresh가 최신이라는 뜻이므로, 실제 경고는 아니다.
-- 실제 입력을 시작하기 전 `python tools\manual_playtest_preflight.py --refresh`를 실행해 `Ready to launch: YES`인지 확인한다.
-- `manual_playtest_preflight.md`에 `final_asset_visuals_pending` 경고가 있으면 그 세션은 조작감/가독성 fallback 검수로 기록하고, 최종 비주얼 polish 평가는 RunPod raw PNG 수신 뒤 다시 한다.
-- `reports/goal_dashboard.md`의 `Final asset visuals pending: YES`와 `asset visual note`가 preflight와 같은 내용을 말하는지 확인한다. 이 값이 어긋나면 `validate_goal_handoff.py`가 실패해야 정상이다.
-- preflight가 `REVIEW_REQUIRED`를 표시하면 새 Godot 세션을 시작하지 말고, 리포트의 `Next command`에 나온 리뷰 명령을 먼저 실행한다.
-- full verification의 `manual_playtest_preflight` 단계가 FAIL이면 실제 입력 루프를 진행하지 말고 `reports/manual_playtest_preflight.md`의 blocking check를 먼저 해결한다.
-- RunPod raw output을 수신한 뒤에는 `reports/runpod_operator_checklist.md`의 After Download 순서대로 `receive_runpod_assets.py`, `manual_playtest_preflight.py --refresh`, `run_manual_playtest.py` 순서를 지킨다.
-- RunPod에서 누락 에셋을 생성할 때는 `reports/runpod_asset_readiness.md`와 `reports/runpod_operator_checklist.md`가 모두 가리키는 `*_v03_runpod_safe.json` workflow를 사용한다.
-- RunPod workflow 목록에 `_v03_runpod_safe_v03_runpod_safe.json` 같은 중복 suffix 파일이 보이면 bundle을 쓰지 말고 `python tools\export_runpod_job_bundle.py --zip && python tools\patch_runpod_safe_workflows.py --zip && python tools\validate_runpod_upload_pack.py`를 다시 실행한다.
-- RunPod upload pack 안 `START_HERE.md`에서도 다운로드 후 `receive_runpod_assets.py` 다음에 `manual_playtest_preflight.py --refresh`가 안내되는지 확인한다.
-- RunPod Pod를 시작하기 전 `python tools\runpod_start_preflight.py`를 실행하고 `Ready for cost approval: YES`인지 확인한다. 이 명령은 Pod를 시작하지 않는다.
-- `reports/next_goal_action.md`와 `reports/goal_dashboard.md`에서 `RunPod start preflight: READY`가 보일 때만 비용 발생 start 명령을 승인 대상으로 본다.
-- 최종 확인 명령 `python tools\run_verification.py --strict-assets --assert-targets --strict-completion`은 RunPod raw output source가 없으면 실패해야 정상이다. 먼저 `receive_runpod_assets.py --source <downloaded_runpod_zip_or_folder> --apply --strict`를 끝낸다.
-- `reports/runpod_asset_receiver.md`의 `Overall: WAITING`은 아직 다운로드 raw output source가 없다는 뜻이다. 최종 에셋 교체 완료 증거로 보지 않는다.
-- `reports/completion_audit.md`의 `runpod_raw_output_source`가 BLOCKED이면, 자동 smoke PASS와 무관하게 RunPod 다운로드 raw PNG source를 receiver에 아직 적용하지 않은 상태로 본다.
-- `reports/goal_dashboard.md`의 `RunPod receiver: WAITING`과 Execution Brief의 `RunPod asset receive | WAITING`을 확인해, 생성/다운로드 전에는 receive 명령을 완료 처리하지 않는다.
-- `validate_goal_handoff.py`는 `next_goal_action`의 RunPod generation/receive 분리도 검사하므로, 다음 행동 리포트 변경 후 반드시 PASS를 확인한다.
-- `validate_goal_handoff.py`는 이제 dashboard/manual playtest card의 안전 실행 명령과 review suggestion의 `Required action`도 검사한다. 실플레이/리뷰 도구를 바꾼 뒤에도 PASS를 확인한다.
-- `validate_goal_handoff.py`는 manual review suggestion의 telemetry/review 경로와 dashboard/review summary count도 검사한다. 테스트나 임시 분석 뒤 `reports/`가 오염되면 `python tools\refresh_goal_reports.py`로 복구하고 원인 테스트에 custom output path를 지정한다.
-- real-input 세션이 0개일 때는 리뷰부터 남기지 말고 `python tools\run_manual_playtest.py --require-review-before-launch --assert-new`를 먼저 실행한다.
-- `run_manual_playtest.py`는 real-input 세션이 없거나 `--review-session-index`가 현재 세션 수를 넘으면 리뷰 기록을 거부한다.
-- 같은 real-input 세션에 리뷰를 중복 기록하면 기본적으로 거부된다. 의도적인 재검토만 `--allow-duplicate-review`로 남긴다.
-- 잘못 기록한 세션 리뷰는 중복 기록 대신 `--replace-review --review-session-index <n>`으로 교체한다.
-- 실제 플레이 직후 `python tools\run_manual_playtest.py --no-launch --score input=3,readability=4,fight=3,reward=4,aquarium=3,visual=2 --check cast=pass,hud=pass,tackle=fail,cue=pass,pattern=fail,result=pass,aquarium=na,reward=na --review-note "..."`로 점수, 체크리스트, 메모를 함께 기록한다.
-- 리뷰 명령에는 가능하면 `--review-session-index <n>`을 포함한다. `python tools\suggest_manual_review_command.py`가 최신 real-input 세션 번호가 포함된 명령을 생성한다.
-- `reports/manual_review_command_suggestion.md`의 Session Coaching 섹션을 보고 Godot 최근 세션의 `연습/관찰` 포인트와 같은 기준으로 리뷰한다.
-- `reports/manual_playtest_run.md`의 Session Coaching 섹션을 먼저 보고, 그 다음 Review Observation Points와 Rubric을 순서대로 기록한다.
-- `reports/manual_playtest_review_summary.md`의 Coaching Coverage를 보고 반복되는 연습 과제/관찰 지표가 UI 가독성 문제인지 밸런스 문제인지 분리한다.
-- 이미 일부 세션을 리뷰했다면 `python tools\suggest_manual_review_command.py`가 첫 번째 미리뷰 real-input 세션 번호를 우선 추천한다.
-- 최종 완료 감사는 real-input 세션 5회뿐 아니라 scored qualitative review 5회, 고유한 real-input 세션 번호 연결 5개, 낮은 점수 없음, failed checklist 없음까지 요구한다.
-- 각 qualitative review에는 점수와 체크리스트뿐 아니라 비어 있지 않은 review note도 남긴다. 완료 감사는 review note 5개를 요구한다.
-- `--score` 또는 `--check`로 리뷰를 기록할 때 `--review-note`를 빼면 도구가 거부한다. `tools\suggest_manual_review_command.py`가 만든 명령을 우선 사용한다.
-- 각 scored review는 `cast/hud/tackle/cue/pattern/result/aquarium/reward` 체크리스트 결과도 함께 남겨야 하며, 완료 감사는 각 체크 항목 5회 기록을 요구한다.
-- `reports/manual_playtest_review_summary.md`와 `reports/next_goal_action.md`의 Manual checklist coverage를 확인해 각 체크 항목이 모두 5/5가 될 때까지 리뷰를 보강한다.
-- 리뷰 입력이 막히면 `python tools\suggest_manual_review_command.py`가 만든 `reports/manual_review_command_suggestion.md`의 명령 초안을 사용한다.
-- `reports/manual_playtest_run.md` 체크리스트로 active HUD, context cue, 결과 피드백, 수족관 reward summary를 함께 검수.
-- 게임 안 낚시 준비 패널의 `체크:` 항목을 따라 이번 세션에서 입질 cue, 실패 원인, 랜딩 흐름, 패턴 손맛 중 무엇을 볼지 확인.
-- 최근 세션의 `리뷰:` 힌트를 보고 `--check` 항목 중 어떤 값을 기록할지 바로 결정한다.
-- 최근 세션의 `연습:`과 `관찰:` 줄을 보고 다음 실플레이에서 반복할 행동과 기록할 지표를 정한다.
-- `reports/manual_playtest_run.md`의 Asset Visual Review로 실제 입력 전 placeholder/RunPod 상태와 contact sheet를 확인.
-- 낚시터 준비 패널의 에셋 섹션에 `현재: fallback 손맛/가독성 검수 · 비주얼 최종 보류`가 보이면, 그 세션의 visual score는 최종 판정이 아니라 placeholder 상태 참고값으로 기록한다.
-- smoke가 아닌 `source=real_input` 로그 5회 이상 확보.
-- 낚시터 준비 패널의 `실플레이 n/5` 표시를 보면서 실제 입력 세션이 누적되는지 확인.
-- RunPod 에셋 교체 후 `python tools\run_verification.py` 재실행.
-- 최종 완료 게이트: `python tools\run_verification.py --strict-assets --assert-targets`.
-- `reports/completion_audit.md`의 blocker를 0개로 만들기.
-- `reports/completion_audit.md`의 Goal Evidence Matrix에서 1차 vertical slice와 2차 polish loop 행이 모두 PASS인지 확인한다.
-- `reports/completion_audit.md`의 Next Completion Sequence를 순서대로 실행한다: RunPod 환경 시작/수리, v03 workflow 실행, RunPod 결과 수신, sprite quality gate, real-input playtest, 정성 리뷰, strict completion gate.
-- RunPod Pod 시작 명령에 `--apply-start --confirm-cost`가 포함되어 있으면 비용이 발생할 수 있으므로 명시 승인 후에만 실행한다.
-- 실패 원인별 실제 플레이 문구가 충분히 이해되는지 수동 검증.
-- 결과 피드백이 다음 시도에서 릴/드래그/훅셋 선택을 바꾸게 만드는지 수동 검증.
-- 성공 피드백의 `수족관 탭에서 V 전시 또는 G 판매` 문구가 실제 화면 이동과 조작을 충분히 안내하는지 수동 검증.
-- 최근 세션 패널의 `다음:` 피드백이 충분히 짧고 행동 지향적인지 실제 플레이 후 조정.
-- 최근 세션 패널의 `연습:`/`관찰:` 문구가 플레이어에게 과한 설명으로 느껴지지 않는지 실제 플레이 후 조정.
+Do:
+- Generate or assemble a directional transition atlas for shore/path/water edges and corners.
+- Integrate it through the existing layer-specific tileset path in `WorldTileMapRenderer.gd`.
+- Apply conservative placements to the runtime map.
+- Re-run tilemap snapshot review and QA note update.
 
-## P1
+Evidence target:
+- Runtime map remains `fishery_overworld_tilemap_v25+` lineage.
+- New snapshot under `reports/visual_snapshots_generated_pass_*`.
+- New QA note under `reports/tilemap_*`.
 
-- 최종 reel asset이 필요해지면 body/handle 파츠 분리로 현재 code-driven indicator 교체.
-- 수족관 reward UI를 더 컴팩트하게 정리.
-- 수조 아래 reward summary가 실제 플레이에서 충분히 읽히는지 확인하고, 필요하면 전시 목록과 간격 조정.
-- 잡은 직후 수족관 화면의 `V 전시 +xG/s`와 `G 판매 yG` 비교가 실제로 전시 동기를 만드는지 실플레이 리뷰에서 `reward` 체크로 확인한다.
-- 첫 real-input 세션이 성공으로 끝나면 `reports/manual_review_command_suggestion.md`의 reward 항목에 따라 전시/판매 tradeoff가 이해되는지 바로 기록한다.
-- fish pattern별 tension/distance/stamina 밸런스 조정.
-- telemetry JSON Lines를 읽어 Godot 내부 debug panel 또는 CSV export 추가.
+### P1. First-Person Fishing Phase Readability Review
 
-## P2
+Goal:
+- Confirm that rod/line/bobber/fish visibility works in actual gameplay context, not only in fixed snapshots.
 
-- fish_turn sprite를 수족관 방향 전환에 연결.
-- rare fish 효과와 수족관 prop variation 추가.
-- RunPod workflow 실행 리포트 자동 수집.
-# Current Visual Asset Direction
+Do:
+- Review AIMING / WAITING / HOOK / FIGHT / LANDING visibility.
+- Check whether fish scale/opacity and danger/strike cue frequency feel fair.
+- If needed, tune HUD density before adding more art.
 
-- Replace remaining vector-like `_draw()` gameplay visuals with PNG sprite/atlas assets.
-- Keep the overworld as a real Godot `TileMapLayer` backed by `assets/tilesets/fishery_tileset_v02.png`, `assets/maps/fishery_overworld_tilemap_v02.json`, plus y-sorted prop sprites from `assets/props/fishery_props_atlas_v01.png`.
-- Next sprite pass should replace first-person rod/hand/reel/ripple gauges with dedicated PNG sprite sheets instead of `draw_line` / `draw_circle` primitives.
-# Current Production Asset Direction
+Evidence target:
+- Updated phase snapshot pass and/or visible play notes.
+- No regression in `--fishing-phase-snapshot-smoke` and related smokes.
 
-- Static visible game assets now start from image_gen source PNGs under `art_sources/generated/`; scripts may only postprocess, slice, validate, and integrate.
-- Overworld runtime now targets `assets/maps/fishery_overworld_tilemap_v06.json`, `assets/tilesets/map_tiles_fishery_generated_v02.png`, and `assets/props/map_props_fishery_generated_v01.png`.
-- First-person fishing now has generated river/lake/sea backgrounds wired by habitat.
-- Aquarium screen now prefers `assets/backgrounds/bg_aquarium_room_v01.png`.
-- Legacy script-generated tiles/UI remain fallback only and should not be treated as production source art.
-- Next pass: wire `icons_fishing_gear_v01.png` into compact HUD elements and replace remaining drawn rod/hand/reel/ripple primitives with image_gen or LTX sprite assets.
-- Done: `icons_fishing_gear_v01.png` is now visible in the active fishing HUD.
-- Done: `rod_parts_first_person_v01.png` now drives the first-person rod/hand/reel visuals.
-- Done: `ui_hud_parts_v01.png` now backs fight mini gauge frames and context cue frame.
-- Done: `bobber_hookset_vfx_v01.png` now backs hookset/ripple feedback.
-- Next pass: review hookset VFX timing feel during live input; pass_24 already reduced rod dominance and made the splash slightly clearer.
-- Next pass: replace collection/menu fallback backgrounds with generated production images.
-- Next pass: run visible Godot play review and tune generated background crop/scale, prop sizes, and tile readability in actual screen composition.
+### P2. Reward Handoff Visible Review
+
+Goal:
+- Verify that `Tab / V / G` is immediately understandable after a catch.
+
+Do:
+- Review the reward badge during visible/manual play.
+- If it is readable, close this as a play-review issue.
+- If not, adjust placement/copy/density before more tuning.
+
+Evidence target:
+- Visible/manual review note linked to the reward flow.
+
+## Verification Commands
+
+Use non-completion verification during normal work:
+
+```powershell
+python tools\run_verification.py --strict-assets --assert-targets
+```
+
+Use strict completion only when goal/handoff docs are intentionally updated to close a phase:
+
+```powershell
+python tools\run_verification.py --strict-completion
+```
+
+## Reference Docs
+
+- `README.md`
+- `NEXT_SESSION_HANDOFF.md`
+- `CHANGELOG.md`
+- `docs/HERMES_ASSET_PIPELINE_HANDOFF.md`
+- `docs/MASTER_PRODUCTION_DELIVERABLE_PLAN.md`
+- `docs/ALL_OUTPUTS_PRODUCTION_EXECUTION_PLAN.md`
+- `docs/ALL_DELIVERABLES_ROADMAP.md`

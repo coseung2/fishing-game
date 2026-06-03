@@ -1,0 +1,149 @@
+{
+  "version": "v08",
+  "phase": "Phase 2 (map polish 9 phases)",
+  "tile_count": 24,
+  "alias_count": 8,
+  "palette": {
+    "GRASS_LIGHT": "#52C94A",
+    "GRASS_MID": "#2FA83A",
+    "GRASS_DARK": "#1F7A32",
+    "GRASS_LIME": "#86E35C",
+    "WATER_LIGHT": "#74D7C7",
+    "WATER_MID": "#38AEB5",
+    "WATER_DEEP": "#1B728D",
+    "PATH_LIGHT": "#EAD19A",
+    "PATH_MAIN": "#D8B77A",
+    "PATH_EDGE": "#B98F58",
+    "WOOD_LIGHT": "#B07642",
+    "WOOD_MID": "#8A5A2E",
+    "WOOD_DARK": "#5C3A1E",
+    "ACCENT_YEL": "#FFD85A",
+    "ACCENT_PINK": "#FF8FB3",
+    "ACCENT_PUR": "#B58CFF",
+    "ACCENT_WHITE": "#F4FFF0",
+    "GRASS_DEEP": "#156026",
+    "WATER_FOAM": "#E0FAF4"
+  },
+  "tile_definitions": [
+    {
+      "id": 0,
+      "name": "grass_base",
+      "role": "기본 잔디"
+    },
+    {
+      "id": 1,
+      "name": "grass_lime",
+      "role": "밝은 잔디/하이라이트"
+    },
+    {
+      "id": 2,
+      "name": "grass_dark",
+      "role": "짙은 잔디/그늘"
+    },
+    {
+      "id": 3,
+      "name": "grass_edge_water",
+      "role": "잔디-물 엣지 (shore)"
+    },
+    {
+      "id": 4,
+      "name": "grass_edge_path",
+      "role": "잔디-길 엣지"
+    },
+    {
+      "id": 5,
+      "name": "grass_corner",
+      "role": "잔디 코너 (양쪽 엣지)"
+    },
+    {
+      "id": 6,
+      "name": "path_main",
+      "role": "메인 흙길 (전체)"
+    },
+    {
+      "id": 7,
+      "name": "path_vertical",
+      "role": "세로 길"
+    },
+    {
+      "id": 8,
+      "name": "path_horizontal",
+      "role": "가로 길"
+    },
+    {
+      "id": 9,
+      "name": "path_t",
+      "role": "T자 길"
+    },
+    {
+      "id": 10,
+      "name": "path_cross",
+      "role": "+자 길 (교차로)"
+    },
+    {
+      "id": 11,
+      "name": "path_corner",
+      "role": "코너 길"
+    },
+    {
+      "id": 12,
+      "name": "path_edge_grass",
+      "role": "길-잔디 가장자리"
+    },
+    {
+      "id": 13,
+      "name": "path_edge_water",
+      "role": "길-물 가장자리"
+    },
+    {
+      "id": 14,
+      "name": "water_shallow",
+      "role": "얕은 물"
+    },
+    {
+      "id": 15,
+      "name": "water_mid",
+      "role": "중간 물"
+    },
+    {
+      "id": 16,
+      "name": "water_deep",
+      "role": "깊은 물"
+    },
+    {
+      "id": 17,
+      "name": "water_edge_grass",
+      "role": "물-잔디 shore"
+    },
+    {
+      "id": 18,
+      "name": "water_edge_path",
+      "role": "물-길 shore"
+    },
+    {
+      "id": 19,
+      "name": "water_edge_corner",
+      "role": "물 코너 shore"
+    },
+    {
+      "id": 20,
+      "name": "bridge_horizontal",
+      "role": "가로 다리"
+    },
+    {
+      "id": 21,
+      "name": "bridge_vertical",
+      "role": "세로 다리"
+    },
+    {
+      "id": 22,
+      "name": "plaza_sand",
+      "role": "모래/베이지 광장"
+    },
+    {
+      "id": 23,
+      "name": "plaza_sand_edge",
+      "role": "모래-잔디 가장자리"
+    }
+  ]
+}

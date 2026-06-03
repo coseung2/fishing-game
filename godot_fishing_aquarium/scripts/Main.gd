@@ -16,7 +16,22 @@ const DataDBScript := preload("res://scripts/data/DataDB.gd")
 const FishIndividualScript := preload("res://scripts/data/FishIndividual.gd")
 const FishSpeciesScript := preload("res://scripts/data/FishSpecies.gd")
 const BreedingManagerScript := preload("res://scripts/breeding/BreedingManager.gd")
+# P0 추가: 맵 선택/자유 낚시
+const MapSelectionScript := preload("res://scripts/ui/MapSelection.gd")
+const RegionMapScript := preload("res://scripts/world/RegionMap.gd")
+const FishingDetectorScript := preload("res://scripts/fishing/FishingDetector.gd")
+# (smoke_test.gd에서만 직접 사용. Main.gd는 RegionMap.detector로 위임)
+const SaveManagerScript := preload("res://scripts/data/SaveManager.gd")
+const NetworkClientScript := preload("res://scripts/net/NetworkClient.gd")
+const NetworkConfigScript := preload("res://scripts/net/NetworkConfig.gd")
+const SnapshotInterpolatorScript := preload("res://scripts/net/SnapshotInterpolator.gd")
+const GameStateScript := preload("res://scripts/shared/GameState.gd")
+const SupabaseClientScript := preload("res://scripts/data/SupabaseClient.gd")
+const AquariumDecorSystemScript := preload("res://scripts/aquarium/AquariumManager.gd")
+# Phase 1: 기준 화면 상수/워프 (map polish 9 phases)
+const ReferenceScreenScript := preload("res://scripts/world/ReferenceScreen.gd")
 
+enum OnlineMode { OFFLINE, CLIENT, SERVER }
 enum ViewMode { FISHERY, AQUARIUM, COLLECTION, ASSET_REVIEW }
 enum FishingPhase { NONE, AIMING, CASTING, WAITING, HOOK, FIGHT, LANDING }
 
@@ -46,6 +61,19 @@ const FIGHT_SLACK_GRACE := 4.8
 const STRIKE_ARC_MIN := -PI * 0.92
 const STRIKE_ARC_MAX := -PI * 0.08
 const SAVE_PATH := "user://nakksigwang_save.json"
+
+# === Z-index 계층 (Low → High) ===
+# Phase 7: 모든 레이어 일원화. docs/map-polish/reference-screen-spec.md 참조.
+const Z_TILEMAP := -250          # 지면 타일
+const Z_WATER_OVERLAY := -220   # 수면 반사/파문 타일
+const Z_WATER_SURFACE := -200   # CPU ripple (WaterSurfaceEffect, over water only via culling)
+const Z_DEPTH_DEBUG := -195     # Shift+D 수심 디버그
+const Z_PROPS_V07 := -185       # 레거시 v07 props
+const Z_DECOR_SMALL := -180     # Phase 4 소형 장식
+const Z_FACILITY := -170        # Phase 5 시설 건물
+const Z_PLAYER := -150          # 플레이어
+const Z_REGION_MAP := -300      # 지역맵 (가장 뒤)
+const Z_UI := 100               # HUD/UI CanvasLayer
 const UI_ASSET_PATHS := {
 	"title_bg": "res://assets/ui/production/title_lake_bg.png",
 	"title_bg_generated": "res://assets/backgrounds/bg_main_menu_lake_v01.png",
@@ -58,10 +86,10 @@ const UI_ASSET_PATHS := {
 	"gauge_frame": "res://assets/ui/production/gauge_frame.png",
 	"hud_icons": "res://assets/ui/production/hud_icons.png",
 	"icons_fishing_gear_generated": "res://assets/icons/icons_fishing_gear_v01.png",
-	"ui_hud_parts_generated": "res://assets/ui/production/ui_hud_parts_v01.png",
-	"ui_menu_parts_generated": "res://assets/ui/production/ui_menu_parts_v01.png",
-	"ui_collection_parts_generated": "res://assets/ui/production/ui_collection_parts_v04.png",
-	"ui_global_chrome_generated": "res://assets/ui/production/ui_global_chrome_v01.png",
+	"ui_hud_parts_generated": "res://assets/ui/production/ui_hud_parts_v02.png",
+	"ui_menu_parts_generated": "res://assets/ui/production/ui_menu_parts_v02.png",
+	"ui_collection_parts_generated": "res://assets/ui/production/ui_collection_parts_v05.png",
+	"ui_global_chrome_generated": "res://assets/ui/production/ui_global_chrome_v02.png",
 	"aquarium_tank_parts_generated": "res://assets/ui/production/aquarium_tank_parts_v01.png",
 	"rod_parts_generated": "res://assets/props/rod_parts_first_person_v01.png",
 	"bobber_hookset_vfx": "res://assets/vfx/bobber_hookset_vfx_v01.png",
@@ -213,6 +241,30 @@ var active_region_key := "base"
 var base_fishing_spots := []
 var base_fish_catalog := []
 var region_fishing_spots_cache := {}
+# P0 추가: 맵 선택/자유 낚시 상태
+var current_map_key := "base"
+var map_selection_layer: MapSelection
+var current_region_map: RegionMap
+var current_fishing_context: Dictionary = {}
+var map_positions: Dictionary = {}  # map_key -> Vector2 saved
+var current_time_band: String = "day"
+
+# 온라인 멀티플레이
+var online_mode := OnlineMode.OFFLINE
+var network_client  # NetworkClient
+var snap_interpolator  # SnapshotInterpolator
+var remote_player_colors := {}
+var server_hotspots: Dictionary = {}  # hotspot_id -> {pos, active, remaining}
+# Phase 6: Supabase DB 연동 (선택적 — null이면 스킵)
+var _supabase  # SupabaseClient; init_supabase()에서 생성
+var _supabase_player_id := ""
+# Phase 0: 수족관 시스템 매니저
+var _aquarium_manager: Node = null  # AquariumDecorSystem 인스턴스
+var _cached_map_data: Dictionary = {}
+var _server_fight_active := false  # Phase 5: 서버가 전투 관리 중이면 로컬 시뮬레이션 스킵
+var _strike_triggered := false  # Phase 5: 1회성 strike 입력
+var water_surface_effect: Node2D
+var region_scene_host: Node2D  # RegionMap 인스턴스들이 add_child되는 부모
 var gold := 80.0
 var bait := {"worm": 10, "shrimp": 4, "minnow": 2, "lure": 3}
 var selected_bait := "worm"
@@ -239,6 +291,10 @@ var cast_power_dir := 1.0
 var cast_target_screen := Vector2.ZERO
 var cast_target_world := Vector2.ZERO
 var cast_timer := 0.0
+var casting_controller
+var casting_power_gauge: Control
+var casting_visual_layer: Node2D
+var casting_hud_layer: CanvasLayer
 var mouse_reeling := false
 var hook_input_buffer_time := 0.0
 const HOOK_INPUT_BUFFER_WINDOW := 0.34
@@ -280,6 +336,8 @@ var ui_assets := {}
 var world_tilemap: Node2D
 var world_props: Node2D
 var world_water_overlays: Node2D
+var depth_overlay: Node2D
+var depth_gauge: CanvasLayer
 var sprite_layer: Node2D
 var player_sprite: Sprite2D
 var fight_fish_sprite: Sprite2D
@@ -322,8 +380,12 @@ func _ready() -> void:
 	_create_world_tilemap()
 	_create_asset_layer()
 	_create_input()
+	_create_casting_system()
 	_create_ui()
 	_update_ui()
+	# Phase 0: 수족관 매니저 초기화 (장식/점수/뷰어 시스템)
+	_aquarium_manager = AquariumDecorSystemScript.new()
+	add_child(_aquarium_manager)
 	set_process(true)
 	if _has_user_arg("--vertical-slice-smoke"):
 		call_deferred("_run_vertical_slice_smoke")
@@ -389,6 +451,98 @@ func _ready() -> void:
 		call_deferred("_run_fight_line_state_smoke")
 	elif _has_user_arg("--visual-snapshot-smoke"):
 		call_deferred("_run_visual_snapshot_smoke")
+	elif _has_user_arg("--diagnostic-boot"):
+		call_deferred("_run_diagnostic_boot")
+
+
+func _run_diagnostic_boot() -> void:
+	var failures := []
+	
+	# 1. Open map selection and test click
+	print("=== DIAGNOSTIC BOOT ===")
+	print("Testing map selection...")
+	
+	# Force main_menu_visible=false to simulate being in-game
+	main_menu_visible = false
+	view_mode = ViewMode.FISHERY
+	phase = FishingPhase.NONE
+	player_pos = Vector2(260, 420)
+	
+	# Push a deferred frame to let _process() run once
+	await get_tree().process_frame
+	await get_tree().process_frame
+	
+	# Test is_walkable
+	print("--- Walkable test ---")
+	for d_x in [-5.0, 0.0, 5.0]:
+		for d_y in [-5.0, 0.0, 5.0]:
+			var pos := player_pos + Vector2(d_x, d_y)
+			var w := is_walkable(pos)
+			if not w:
+				print("  BLOCKED at (%0.1f, %0.1f)" % [pos.x, pos.y])
+				failures.append("walkable(%0.1f,%0.1f)=false" % [pos.x, pos.y])
+			else:
+				print("  OK at (%0.1f, %0.1f)" % [pos.x, pos.y])
+	
+	# Test map selection open
+	print("--- MapSelection test ---")
+	open_map_selection()
+	await get_tree().process_frame
+	
+	if map_selection_layer == null:
+		print("  FAIL: map_selection_layer is null")
+		failures.append("map_selection_layer creation failed")
+	else:
+		print("  map_selection_layer visible=%s" % map_selection_layer.visible)
+		if not map_selection_layer.visible:
+			failures.append("map_selection_layer not visible")
+		else:
+			print("  Calling _on_map_selection_chosen('equatorial')...")
+			_on_map_selection_chosen("equatorial")
+			await get_tree().process_frame
+			print("  After: current_map_key=%s" % current_map_key)
+			if current_map_key != "equatorial":
+				failures.append("map did NOT change to equatorial; still=%s" % current_map_key)
+	
+	# Test _update_player
+	print("--- Movement simulation ---")
+	var before_pos: Vector2 = player_pos
+	print("  player_pos before=%s" % before_pos)
+	# Simulate pressing W
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_W
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	
+	# Let _process run with input held
+	for i in range(5):
+		await get_tree().process_frame
+		if player_pos.distance_to(before_pos) > 1.0:
+			print("  player_pos after=%s (moved)" % player_pos)
+			break
+		elif i == 4:
+			print("  player_pos after=%s (STILL STUCK)" % player_pos)
+			failures.append("player did NOT move when pressing W")
+	
+	# Release key
+	var ev_up := InputEventKey.new()
+	ev_up.keycode = KEY_W
+	ev_up.pressed = false
+	Input.parse_input_event(ev_up)
+	
+	print("--- STATE DUMP ---")
+	print("current_map_key=%s" % current_map_key)
+	print("current_world_size=%s" % current_world_size)
+	print("fishing_spots count=%d" % fishing_spots.size())
+	print("base_fishing_spots count=%d" % base_fishing_spots.size())
+	
+	print("--- RESULTS ---")
+	if failures.is_empty():
+		print("ALL CHECKS PASSED")
+	else:
+		for f in failures:
+			print("FAIL: %s" % f)
+	get_tree().quit(0)
 
 
 func _has_user_arg(flag: String) -> bool:
@@ -3077,25 +3231,47 @@ func _seed_smoke_failure_session(reason: String) -> void:
 func _create_world_tilemap() -> void:
 	world_tilemap = WorldTileMapRendererScript.new()
 	world_tilemap.name = "WorldTileMap"
-	world_tilemap.z_index = -250
+	world_tilemap.z_index = Z_TILEMAP
 	world_tilemap.show_behind_parent = true
 	add_child(world_tilemap)
 	if world_tilemap.has_method("setup"):
 		world_tilemap.call("setup")
 	world_props = WorldPropRendererScript.new()
 	world_props.name = "WorldProps"
-	world_props.z_index = -180
+	world_props.z_index = Z_PROPS_V07
 	world_props.show_behind_parent = true
 	add_child(world_props)
 	if world_tilemap.has_method("get_map_data") and world_props.has_method("setup"):
 		world_props.call("setup", world_tilemap.call("get_map_data"))
 	world_water_overlays = WorldMapOverlayRendererScript.new()
 	world_water_overlays.name = "WorldWaterOverlays"
-	world_water_overlays.z_index = -205
+	world_water_overlays.z_index = Z_WATER_OVERLAY
 	world_water_overlays.show_behind_parent = true
 	add_child(world_water_overlays)
 	if world_tilemap.has_method("get_map_data") and world_water_overlays.has_method("setup"):
 		world_water_overlays.call("setup", world_tilemap.call("get_map_data"))
+	# Water depth overlay (toggled with Shift+D)
+	var DepthLayerScript := preload("res://scripts/views/WaterDepthLayer.gd")
+	depth_overlay = DepthLayerScript.new()
+	depth_overlay.name = "WaterDepthOverlay"
+	depth_overlay.z_index = Z_DEPTH_DEBUG
+	add_child(depth_overlay)
+	if world_tilemap.has_method("get_map_data"):
+		depth_overlay.call("set_map_data", world_tilemap.call("get_map_data"))
+	_cached_map_data = world_tilemap.call("get_map_data") if world_tilemap != null and world_tilemap.has_method("get_map_data") else {}
+	# Water surface effect (always-on ripples)
+	var SurfaceEffectScript := preload("res://scripts/views/WaterSurfaceEffect.gd")
+	water_surface_effect = SurfaceEffectScript.new()
+	water_surface_effect.name = "WaterSurfaceEffect"
+	water_surface_effect.z_index = Z_WATER_SURFACE
+	add_child(water_surface_effect)
+	if not _cached_map_data.is_empty():
+		water_surface_effect.set_map_data(_cached_map_data)
+	# RegionSceneHost: RegionMap 인스턴스들이 add_child되는 부모 노드
+	region_scene_host = Node2D.new()
+	region_scene_host.name = "RegionSceneHost"
+	region_scene_host.z_index = Z_REGION_MAP
+	add_child(region_scene_host)
 
 
 func _create_asset_layer() -> void:
@@ -3146,6 +3322,49 @@ func _create_input() -> void:
 	fishing_input.landing_requested.connect(try_landing)
 
 
+func _create_casting_system() -> void:
+	# Casting visual layer (world-space children: rod, bobber, splash)
+	casting_visual_layer = Node2D.new()
+	casting_visual_layer.name = "CastingVisualLayer"
+	add_child(casting_visual_layer)
+
+	# Rod swing visual
+	var rod_visual := preload("res://scripts/fishing/RodSwingVisual.gd").new()
+	rod_visual.name = "RodSwingVisual"
+	casting_visual_layer.add_child(rod_visual)
+
+	# Bobber projectile
+	var bobber := preload("res://scripts/fishing/BobberProjectile.gd").new()
+	bobber.name = "BobberProjectile"
+	casting_visual_layer.add_child(bobber)
+
+	# Water splash effect
+	var splash := preload("res://scripts/fishing/WaterSplashEffect.gd").new()
+	splash.name = "WaterSplashEffect"
+	casting_visual_layer.add_child(splash)
+
+	# Casting HUD (screen-space: power gauge)
+	casting_hud_layer = CanvasLayer.new()
+	casting_hud_layer.name = "CastingHudLayer"
+	casting_hud_layer.layer = 20
+	add_child(casting_hud_layer)
+
+	# Power gauge
+	var gauge := preload("res://scripts/ui/CastingPowerGauge.gd").new()
+	gauge.name = "CastingPowerGauge"
+	casting_hud_layer.add_child(gauge)
+	casting_power_gauge = gauge
+
+	# Casting controller
+	var CtrlScript := preload("res://scripts/fishing/CastingController.gd")
+	var controller = CtrlScript.new()
+	controller.name = "CastingController"
+	controller.call("setup", rod_visual, bobber, splash, gauge)
+	controller.cast_sequence_finished.connect(_on_cast_sequence_finished)
+	add_child(controller)
+	casting_controller = controller
+
+
 func _process(delta: float) -> void:
 	session_seconds += delta
 	if main_menu_visible:
@@ -3163,6 +3382,10 @@ func _process(delta: float) -> void:
 		autosave_timer = 0.0
 	_update_asset_sprites()
 	_update_ui()
+	_update_depth_gauge()
+	# 온라인: 주기적으로 입력 전송
+	if online_mode == OnlineMode.CLIENT and snap_interpolator != null:
+		_send_online_input()
 	queue_redraw()
 
 
@@ -3185,6 +3408,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					buffer_hook_input()
 				elif phase == FishingPhase.FIGHT:
 					timing_strike()
+					if online_mode == OnlineMode.CLIENT:
+						_strike_triggered = true
 				reeling = true
 			elif key == KEY_Q:
 				cycle_bait(-1)
@@ -3206,6 +3431,12 @@ func _unhandled_input(event: InputEvent) -> void:
 					exhibit_first_bag_fish()
 			elif key == KEY_G:
 				sell_bag()
+			elif key == KEY_D and event.shift_pressed:
+				if depth_overlay != null and depth_overlay.has_method("toggle_overlay"):
+					depth_overlay.call("toggle_overlay")
+			elif key == KEY_F8:
+				# Phase 1: 기준 화면 워프 (map polish 9 phases)
+				warp_to_reference_screen()
 			elif key == KEY_O and view_mode == ViewMode.AQUARIUM:
 				sell_latest_offspring()
 			elif key == KEY_Z:
@@ -3227,6 +3458,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif key == KEY_TAB:
 				set_view((view_mode + 1) % VIEW_NAMES.size())
 			elif key == KEY_ESCAPE:
+				_cancel_casting_if_active()
 				save_game()
 				main_menu_visible = true
 				menu_status_text = "진행 상황을 저장했습니다"
@@ -3303,6 +3535,7 @@ func main_menu_options() -> Array:
 	return [
 		{"id": "new", "label": "새게임", "enabled": true, "hint": "처음부터 낚시터로 들어갑니다"},
 		{"id": "continue", "label": "이어하기", "enabled": has_save_game(), "hint": "저장된 수족관과 장비로 계속합니다"},
+		{"id": "online", "label": "온라인 접속", "enabled": true, "hint": "서버에 접속해서 다른 낚시꾼과 만납니다"},
 		{"id": "asset_review", "label": "에셋 보기", "enabled": true, "hint": "현재 적용된 PNG/Sprite 에셋을 검수합니다"},
 		{"id": "quit", "label": "종료", "enabled": true, "hint": "게임을 닫습니다"},
 	]
@@ -3361,8 +3594,203 @@ func activate_menu_option(option_id: String) -> void:
 			main_menu_visible = false
 			set_view(ViewMode.ASSET_REVIEW)
 			status_text = "에셋 검수 화면"
+		"online":
+			_connect_online()
 		"quit":
 			get_tree().quit()
+
+
+func _connect_online() -> void:
+	if online_mode == OnlineMode.CLIENT:
+		_disconnect_online()
+		return
+	if network_client == null:
+		network_client = NetworkClientScript.new()
+		add_child(network_client)
+		network_client.connected_to_server.connect(_on_online_connected)
+		network_client.connection_failed.connect(_on_online_failed)
+		network_client.disconnected_from_server.connect(_on_online_disconnected)
+	if snap_interpolator == null:
+		snap_interpolator = SnapshotInterpolatorScript.new()
+	var host := NetworkConfigScript.DEFAULT_HOST
+	var port := NetworkConfigScript.DEFAULT_PORT
+	menu_status_text = "서버 %s:%d 에 접속하는 중..." % [host, port]
+	if not network_client.connect_to_server(host, port):
+		menu_status_text = "서버 접속 실패"
+
+func _on_online_connected() -> void:
+	online_mode = OnlineMode.CLIENT
+	main_menu_visible = false
+	menu_status_text = ""
+	status_text = "서버에 접속했습니다"
+	start_new_game()
+
+func _on_online_failed() -> void:
+	menu_status_text = "서버 접속에 실패했습니다"
+
+func _on_online_disconnected() -> void:
+	online_mode = OnlineMode.OFFLINE
+	menu_status_text = "서버 연결이 끊어졌습니다"
+	main_menu_visible = true
+
+func _disconnect_online() -> void:
+	if network_client != null:
+		network_client.disconnect_from_server()
+	online_mode = OnlineMode.OFFLINE
+	snap_interpolator = null
+
+
+func _send_online_input() -> void:
+	if not network_client or not network_client.connected:
+		return
+	var dir := [0.0, 0.0]
+	if Input.is_key_pressed(KEY_W):
+		dir[1] = -1.0
+	if Input.is_key_pressed(KEY_S):
+		dir[1] = 1.0
+	if Input.is_key_pressed(KEY_A):
+		dir[0] = -1.0
+	if Input.is_key_pressed(KEY_D):
+		dir[0] = 1.0
+	var actions := []
+	if Input.is_key_pressed(KEY_F):
+		actions.append("cast")
+	if Input.is_key_pressed(KEY_SPACE):
+		actions.append("reel")
+	# 빈 입력은 전송하지 않음 (트래픽 절약)
+	if dir == [0.0, 0.0] and actions.is_empty():
+		return
+	var command := {GameStateScript.C_MOVE_DIR: dir}
+	if actions.size() > 0:
+		command[GameStateScript.C_ACTIONS] = actions
+	# Phase 5: 전투 입력 (서버 권위 fight)
+	if phase == FishingPhase.FIGHT:
+		var fight_cmd := {
+			"rod_aim": rod_aim,
+			"rod_pitch": rod_pitch,
+			"reeling": reeling or Input.is_key_pressed(KEY_SPACE),
+			"reel_burst": reel_burst,
+			"strike": _strike_triggered,
+		}
+		command["fight"] = fight_cmd
+		_strike_triggered = false
+	rpc_id(1, "submit_input", command)
+
+
+# 서버로부터 월드 스냅샷 수신 (ServerWorld.rpc 호출)
+# 서버로부터 월드 스냅샷 수신 (ServerWorld.rpc 호출)
+@rpc("authority", "unreliable")
+func receive_world_snapshot(snapshot: Dictionary) -> void:
+	var my_peer_id := multiplayer.get_unique_id() if multiplayer.multiplayer_peer != null else 0
+	var my_key := str(my_peer_id)
+
+	# 0. 핫스팟 데이터 추출 (snapshot에 포함된 경우)
+	if snapshot.has("_hotspots"):
+		server_hotspots = snapshot["_hotspots"]
+		snapshot.erase("_hotspots")
+
+	# Phase 5: 전투 상태 추출 (서버 권위)
+	if snapshot.has("_fight"):
+		var fight_data: Dictionary = snapshot["_fight"].get(str(my_peer_id), {})
+		if not fight_data.is_empty() and fight_data.get("active", false):
+			_apply_server_fight_state(fight_data)
+			_server_fight_active = true
+		else:
+			_server_fight_active = false
+		snapshot.erase("_fight")
+	else:
+		_server_fight_active = false
+
+	# 1. 내 캐릭터 위치: 서버 authoritative (client-side prediction + reconciliation)
+	if snapshot.has(my_key):
+		GameStateScript.apply_network(self, snapshot[my_key])
+
+	# 2. 나머지 원격 플레이어는 snap_interpolator로 전달 (보간 렌더링용)
+	if snap_interpolator != null:
+		var remote_snapshot: Dictionary = {}
+		for key in snapshot.keys():
+			if key != my_key:
+				remote_snapshot[key] = snapshot[key]
+		snap_interpolator.call("apply_snapshot", remote_snapshot)
+
+	# 3. snap_interpolator 업데이트
+	if snap_interpolator != null:
+		snap_interpolator.call("update", get_process_delta_time())
+
+
+func _draw_remote_players() -> void:
+	if snap_interpolator == null:
+		return
+	var remotes: Dictionary = snap_interpolator.call("get_all_players")
+	var my_peer_id := multiplayer.get_unique_id() if multiplayer.multiplayer_peer != null else 0
+	for peer_key in remotes.keys():
+		var pid := int(peer_key)
+		if pid == my_peer_id:
+			continue
+		var player: Dictionary = remotes.get(peer_key, {})
+		if player.is_empty():
+			continue
+		var pos: Vector2 = snap_interpolator.call("get_render_pos", pid)
+		if pos == Vector2.ZERO:
+			continue
+		var p := _screen(pos)
+		var color: Color = remote_player_colors.get(pid, Color("#44ccff"))
+		draw_circle(p, 14, color)
+		draw_circle(p + Vector2(0, -18), 10, color)
+		var state: Dictionary = player.get("state", {})
+		var name_tag := String(state.get("display_name", "P%d" % pid))
+		draw_string(ThemeDB.fallback_font, p + Vector2(-40, -30), fit_text_to_width(name_tag, 80, 12), HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color("#fffaf0"))
+
+
+func _draw_hotspots() -> void:
+	if server_hotspots.is_empty():
+		return
+	for hid in server_hotspots.keys():
+		var h: Dictionary = server_hotspots[hid]
+		if not h.get("a", false):
+			continue
+		var pos_arr: Array = h.get("p", [0, 0])
+		var pos := Vector2(float(pos_arr[0]), float(pos_arr[1]))
+		var p := _screen(pos)
+		var remaining := float(h.get("r", 0.0))
+		var alpha := clampf(remaining / 30.0, 0.3, 1.0)
+		var hotspot_color := Color(1.0, 0.85, 0.2, alpha)
+		draw_circle(p, 20, Color(hotspot_color.r, hotspot_color.g, hotspot_color.b, alpha * 0.3))
+		draw_circle(p, 12, hotspot_color)
+		draw_circle(p, 4, Color(1.0, 1.0, 1.0, alpha))
+		var time_str := "%.0fs" % remaining
+		draw_string(ThemeDB.fallback_font, p + Vector2(-20, -26), time_str, HORIZONTAL_ALIGNMENT_LEFT, 40, 10, Color("#fffaf0"))
+
+
+func _apply_server_fight_state(fight_data: Dictionary) -> void:
+	## Phase 5: 서버 권위 전투 상태를 current_fishing에 적용
+	if fight_data.get("done", false):
+		# 중복 완료 처리 방지 (서버가 완료 상태를 재전송할 경우)
+		if current_fishing.is_empty() or phase != FishingPhase.FIGHT:
+			return
+		var result := String(fight_data.get("result", ""))
+		if result == "caught":
+			finish_fishing()
+		else:
+			fail_fishing(result)
+		return
+	# current_fishing에 서버 상태 덮어쓰기 (HUD 렌더링이 이 dict를 읽음)
+	current_fishing["tension"] = fight_data.get("tension", float(current_fishing.get("tension", 0.0)))
+	current_fishing["distance"] = fight_data.get("distance", float(current_fishing.get("distance", 120.0)))
+	current_fishing["stamina"] = fight_data.get("stamina", float(current_fishing.get("stamina", 100.0)))
+	current_fishing["slack"] = fight_data.get("slack", float(current_fishing.get("slack", 0.0)))
+	current_fishing["fish_side"] = fight_data.get("fish_side", float(current_fishing.get("fish_side", 0.0)))
+	current_fishing["fish_depth"] = fight_data.get("fish_depth", float(current_fishing.get("fish_depth", 1.5)))
+	current_fishing["bottom_depth"] = fight_data.get("bottom_depth", float(current_fishing.get("bottom_depth", 3.0)))
+	current_fishing["impact"] = fight_data.get("impact", float(current_fishing.get("impact", 0.0)))
+	current_fishing["strike_window"] = fight_data.get("strike_window", float(current_fishing.get("strike_window", 0.0)))
+	current_fishing["line_strength"] = fight_data.get("line_strength", float(current_fishing.get("line_strength", 104.0)))
+	var server_fish: Dictionary = fight_data.get("fish", {})
+	if not server_fish.is_empty():
+		current_fishing["fish"] = server_fish
+	if phase != FishingPhase.FIGHT:
+		phase = FishingPhase.FIGHT
+		status_text = "%s 와의 전투 시작!" % current_fishing["fish"].get("name", "???")
 
 
 func menu_button_rect(index: int, size: Vector2) -> Rect2:
@@ -3370,7 +3798,7 @@ func menu_button_rect(index: int, size: Vector2) -> Rect2:
 
 
 func has_save_game() -> bool:
-	return FileAccess.file_exists(save_path)
+	return SaveManagerScript.has_save_game(save_path)
 
 
 func start_new_game() -> void:
@@ -3419,8 +3847,51 @@ func reset_game_state() -> void:
 
 func save_game() -> void:
 	store_current_region_discovery()
-	var payload := {
-		"version": 1,
+	var state := _build_save_state()
+	SaveManagerScript.save_game(state, save_path)
+	_sync_supabase(state)
+
+
+# Phase 6: Supabase 로그인 (player_name으로)
+func init_supabase(player_name: String) -> void:
+	if _supabase != null:
+		return
+	_supabase = SupabaseClientScript.new()
+	add_child(_supabase)
+	_supabase.login_completed.connect(_on_supabase_login)
+	_supabase.login(player_name)
+
+
+func _on_supabase_login(success: bool, player_id: String, player_data: Dictionary) -> void:
+	if not success:
+		push_log("Supabase: 로그인 실패 (로컬 저장 유지)")
+		return
+	_supabase_player_id = player_id
+	push_log("Supabase: 로그인 성공 (%s)" % player_data.get("player_name", ""))
+
+
+func _sync_supabase(state: Dictionary) -> void:
+	if _supabase == null or _supabase_player_id == "":
+		return
+	var player_data := {
+		gold = state.get("gold", 80.0),
+		rod_tier = state.get("rod_tier", 1),
+		line_setup = state.get("line_setup", "light"),
+		drag_level = state.get("drag_level", 5),
+		bait_index = state.get("bait_index", 0),
+	}
+	_supabase.save_player(_supabase_player_id, player_data)
+
+
+func _sync_supabase_fish(fish_data: Dictionary) -> void:
+	if _supabase == null or _supabase_player_id == "":
+		return
+	_supabase.save_fish(_supabase_player_id, fish_data)
+
+
+func _build_save_state() -> Dictionary:
+	return {
+		"version": 2,
 		"gold": gold,
 		"bait": bait,
 		"selected_bait": selected_bait,
@@ -3430,6 +3901,8 @@ func save_game() -> void:
 		"float_depth_m": float_depth_m,
 		"tank_limit": tank_limit,
 		"active_region_key": active_region_key,
+		"current_map_key": current_map_key,
+		"map_positions": SaveManagerScript.serialize_map_positions(map_positions),
 		"player_pos": [player_pos.x, player_pos.y],
 		"bag": serialize_fish_list(bag),
 		"aquarium": serialize_fish_list(aquarium),
@@ -3437,28 +3910,29 @@ func save_game() -> void:
 		"discovered_by_region": discovered_by_region,
 		"metrics": metrics,
 	}
-	var file := FileAccess.open(save_path, FileAccess.WRITE)
-	if file == null:
-		return
-	file.store_string(JSON.stringify(payload))
-	file.close()
+
+
+
 
 
 func load_game() -> bool:
-	if not FileAccess.file_exists(save_path):
+	var data: Dictionary = SaveManagerScript.load_game(save_path)
+	if data.is_empty():
 		return false
-	var file := FileAccess.open(save_path, FileAccess.READ)
-	if file == null:
-		return false
-	var parsed = JSON.parse_string(file.get_as_text())
-	file.close()
-	if not parsed is Dictionary:
-		return false
-	var data: Dictionary = parsed
+	var version := int(data.get("version", 1))
 	reset_game_state()
 	var saved_region := String(data.get("active_region_key", "base"))
+	var saved_map_key := String(data.get("current_map_key", ""))
+	if saved_map_key == "":
+		# v1 → v2 마이그레이션: v1은 map_key 개념 없음, region_key로 폴백
+		saved_map_key = _v1_to_v2_map_key(saved_region)
+	if not DataDBScript.is_map_selection_key(saved_map_key):
+		saved_map_key = "base"
 	if saved_region != "base" and not apply_region(saved_region):
 		apply_region("base")
+	# P0-9: v2에서 저장된 current_map_key가 active_region과 다를 수 있음 → load_map_selection으로 통일
+	if version >= 2 and saved_map_key != current_map_key:
+		load_map_selection(saved_map_key)
 	gold = float(data.get("gold", gold))
 	if data.get("bait", {}) is Dictionary:
 		bait = data["bait"]
@@ -3471,6 +3945,15 @@ func load_game() -> bool:
 	var pos = data.get("player_pos", [])
 	if pos is Array and pos.size() >= 2:
 		player_pos = Vector2(float(pos[0]), float(pos[1]))
+	# P0-9: map_positions 복원
+	if version >= 2 and data.get("map_positions", {}) is Dictionary:
+		map_positions = SaveManagerScript.deserialize_map_positions(data["map_positions"])
+	# v1 player_pos는 current_map_key 위치로 매핑
+	if version == 1 and not pos is Array:
+		pass
+	elif version == 1 and pos is Array and pos.size() >= 2:
+		# v1의 player_pos는 현재 맵 위치로 사용
+		map_positions[saved_map_key] = player_pos
 	if data.get("bag", []) is Array:
 		bag = deserialize_fish_list(data["bag"])
 	if data.get("aquarium", []) is Array:
@@ -3482,8 +3965,18 @@ func load_game() -> bool:
 		restore_current_region_discovery()
 	if data.get("metrics", {}) is Dictionary:
 		metrics = data["metrics"]
-	status_text = "저장된 진행을 불러왔습니다"
+	status_text = "저장된 진행을 불러왔습니다 (v%d → v2)" % version if version < 2 else "저장된 진행을 불러왔습니다"
 	return true
+
+
+
+
+func _v1_to_v2_map_key(region_key: String) -> String:
+	# v1은 "base"/"equatorial"/"mid_latitude"/"polar"을 region_key로 사용
+	# v2의 map_key는 같은 4개 값
+	if DataDBScript.is_map_selection_key(region_key):
+		return region_key
+	return "base"
 
 
 func serialize_fish_list(items: Array) -> Array:
@@ -3788,10 +4281,42 @@ func _create_ui() -> void:
 	quest_body.custom_minimum_size = Vector2(300, 260)
 	side_box.add_child(quest_body)
 
+	# Depth gauge HUD (auto-shows during WAITING/FIGHTING)
+	var DepthGaugeScript := preload("res://scripts/ui/DepthGauge.gd")
+	depth_gauge = DepthGaugeScript.new()
+	depth_gauge.name = "DepthGauge"
+	add_child(depth_gauge)
+	depth_gauge.hide_gauge()
+
 
 func set_view(next_view: int) -> void:
+	_cancel_casting_if_active()
 	view_mode = next_view
 	status_text = "%s 화면" % VIEW_NAMES[view_mode]
+
+
+func _cancel_casting_if_active() -> void:
+	if casting_controller != null and (casting_controller.call("is_charging") or casting_controller.call("is_casting_sequence_active")):
+		casting_controller.call("cancel_charge", "view_changed")
+		phase = FishingPhase.NONE
+		current_fishing = {}
+		cast_charging = false
+
+
+func _update_depth_gauge() -> void:
+	if depth_gauge == null:
+		return
+	if view_mode != ViewMode.FISHERY or main_menu_visible or current_fishing.is_empty():
+		depth_gauge.hide_gauge()
+		return
+	if phase == FishingPhase.WAITING or phase == FishingPhase.HOOK or phase == FishingPhase.FIGHT:
+		var bottom: float = float(current_fishing.get("bottom_depth", 0.0))
+		var bait: float = float(current_fishing.get("bait_depth", 0.0))
+		var fish: float = float(current_fishing.get("fish_depth", 0.0))
+		depth_gauge.call("set_depth", bottom, bait, fish)
+		depth_gauge.call("show_gauge")
+	else:
+		depth_gauge.hide_gauge()
 
 
 func region_sequence() -> Array:
@@ -3802,11 +4327,30 @@ func region_sequence() -> Array:
 
 
 func cycle_region() -> void:
-	var sequence := region_sequence()
-	var index := sequence.find(active_region_key)
-	if index < 0:
-		index = 0
-	apply_region(String(sequence[(index + 1) % sequence.size()]))
+	# P0 deprecated: 이제 open_map_selection()으로 라우팅
+	open_map_selection()
+
+
+# ---- Phase 1: 기준 화면 (map polish 9 phases) ----
+
+## 기준 화면으로 워프 (F8 디버그 키에서 호출)
+## 화면 1366×768에 REFERENCE_CAMERA_CENTER가 화면 중앙에 오도록 camera_pos를 정렬하고,
+## player_pos를 REFERENCE_PLAYER_SPAWN으로 이동한다.
+## 낚시 중에는 호출하지 않는다 (phase == NONE 제약).
+func warp_to_reference_screen() -> void:
+	if phase != FishingPhase.NONE:
+		status_text = "낚시 중에는 기준 화면으로 워프할 수 없습니다"
+		return
+	player_pos = ReferenceScreenScript.REFERENCE_PLAYER_SPAWN
+	# viewport는 main loop에서 결정; 1366×768 가정. clamp로 world 안에 묶음.
+	var viewport_size := Vector2(ReferenceScreenScript.SCREEN_WIDTH, ReferenceScreenScript.SCREEN_HEIGHT)
+	camera_pos = Vector2(
+		ReferenceScreenScript.REFERENCE_CAMERA_CENTER.x - viewport_size.x * 0.5,
+		ReferenceScreenScript.REFERENCE_CAMERA_CENTER.y - viewport_size.y * 0.5
+	).clamp(Vector2.ZERO, current_world_size - viewport_size)
+	# camera transform이 즉시 따라가도록 다음 프레임에 redraw
+	queue_redraw()
+	print("REFERENCE_SCREEN_WARP player=%s camera=%s viewport=%s" % [player_pos, camera_pos, viewport_size])
 
 
 func apply_region(region_key: String) -> bool:
@@ -3838,6 +4382,13 @@ func apply_region(region_key: String) -> bool:
 			if not bool(world_tilemap.call("setup_for_path", DataDBScript.get_region_map_path(region_key))):
 				return false
 	_update_region_world_nodes(map_data)
+	# Phase 6: WaterDepthLayer region transition + map data update
+	# ★ transition → set_map_data 순서 중요
+	if depth_overlay != null:
+		if depth_overlay.has_method("transition_palette"):
+			depth_overlay.transition_palette(region_key, 0.5)
+		if depth_overlay.has_method("set_map_data"):
+			depth_overlay.set_map_data(map_data)
 	if not fishing_spots.is_empty():
 		player_pos = Vector2(fishing_spots[0].get("pos", player_pos))
 	camera_pos = Vector2.ZERO
@@ -3845,6 +4396,134 @@ func apply_region(region_key: String) -> bool:
 	status_text = "%s 지역 · 5키로 지역 전환" % active_region_label()
 	_update_world_tilemap_visibility()
 	return true
+
+
+# ---- P0: 맵 선택 / 자유 낚시 ----
+
+func open_map_selection() -> void:
+	if phase != FishingPhase.NONE:
+		status_text = "낚시 중에는 맵을 바꿀 수 없습니다"
+		return
+	if view_mode != ViewMode.FISHERY:
+		return
+	if map_selection_layer == null:
+		map_selection_layer = MapSelectionScript.new()
+		map_selection_layer.name = "MapSelectionLayer"
+		map_selection_layer.map_selected.connect(_on_map_selection_chosen)
+		map_selection_layer.closed.connect(_on_map_selection_closed)
+		add_child(map_selection_layer)
+	map_selection_layer.open(current_map_key)
+
+
+func _on_map_selection_chosen(key: String) -> void:
+	if key == current_map_key:
+		status_text = "이미 %s 맵에 있습니다" % active_region_label()
+		return
+	if load_map_selection(key):
+		status_text = "%s 맵으로 이동했습니다" % DataDBScript.get_map_selection_entry(key).get("label", key)
+
+
+func _on_map_selection_closed() -> void:
+	pass
+
+
+func load_map_selection(key: String) -> bool:
+	if phase != FishingPhase.NONE:
+		return false
+	if not DataDBScript.is_map_selection_key(key):
+		return false
+	var entry := DataDBScript.get_map_selection_entry(key)
+	if entry.is_empty():
+		return false
+	# 현재 위치 저장
+	map_positions[current_map_key] = player_pos
+	# 새 맵 로드
+	current_map_key = key
+	active_region_key = "base" if bool(entry.get("is_base", false)) else key
+	var map_path := String(entry.get("map_path", ""))
+	var map_data: Dictionary = {}
+	if world_tilemap != null and world_tilemap.has_method("setup_for_path"):
+		if not bool(world_tilemap.call("setup_for_path", map_path)):
+			return false
+		map_data = world_tilemap.call("get_map_data") if world_tilemap.has_method("get_map_data") else {}
+	current_world_size = Vector2(
+		float(map_data.get("width", 72)) * 32.0,
+		float(map_data.get("height", 29)) * 32.0
+	)
+	if world_props != null and world_props.has_method("setup"):
+		world_props.call("setup", map_data)
+	if world_water_overlays != null and world_water_overlays.has_method("setup"):
+		world_water_overlays.call("setup", map_data)
+	if depth_overlay != null and depth_overlay.has_method("set_map_data"):
+		depth_overlay.call("set_map_data", map_data)
+		if depth_overlay.call("is_overlay_visible"):
+			depth_overlay.hide_overlay()
+	# 어종 카탈로그 갱신
+	if bool(entry.get("is_base", false)):
+		if not base_fish_catalog.is_empty():
+			fish_catalog = base_fish_catalog.duplicate(true)
+	else:
+		var region_fish := regional_fish_catalog_for_runtime(key)
+		if not region_fish.is_empty():
+			fish_catalog = FishSpeciesScript.ensure_catalog_species_ids(region_fish)
+	# fishing_spots는 자유 낚시에서는 직접 쓰지 않지만, 회귀 안전을 위해 갱신 시도
+	# (기존 nearest_spot fallback이 동작하도록)
+	if bool(entry.get("is_base", false)):
+		fishing_spots = base_fishing_spots.duplicate(true) if not base_fishing_spots.is_empty() else fishing_spots
+	else:
+		fishing_spots = region_fishing_spots(key, map_data)
+	# 스폰 위치 (저장된 위치가 맵 안일 때만 복원)
+	var spawn_array: Array = entry.get("spawn", [260.0, 420.0])
+	var default_spawn := Vector2(float(spawn_array[0]), float(spawn_array[1]))
+	var saved_pos = map_positions.get(key, default_spawn)
+	if not _is_inside_map(saved_pos, map_data):
+		saved_pos = default_spawn
+	player_pos = saved_pos
+	camera_pos = Vector2.ZERO
+	# 가시성 갱신
+	if world_tilemap != null and world_tilemap.has_method("set_camera"):
+		world_tilemap.call("set_camera", camera_pos)
+	if world_props != null and world_props.has_method("set_camera"):
+		world_props.call("set_camera", camera_pos)
+	if world_water_overlays != null and world_water_overlays.has_method("set_camera"):
+		world_water_overlays.call("set_camera", camera_pos)
+	if depth_overlay != null and depth_overlay.has_method("set_camera"):
+		depth_overlay.call("set_camera", camera_pos)
+	if has_method("_update_world_tilemap_visibility"):
+		_update_world_tilemap_visibility()
+	# RegionMap 인스턴스: 기존 렌더러와 병행 (passive, query용)
+	if region_scene_host != null:
+		if current_region_map != null and is_instance_valid(current_region_map):
+			current_region_map.queue_free()
+			current_region_map = null
+		var scene_path := String(entry.get("scene_path", ""))
+		if scene_path != "":
+			var scene := load(scene_path) as PackedScene
+			if scene != null:
+				current_region_map = scene.instantiate() as RegionMap
+				if current_region_map != null:
+					current_region_map.name = "RegionMap_%s" % key
+					region_scene_host.add_child(current_region_map)
+					current_region_map.setup_from_entry(entry)
+	return true
+
+
+func _is_inside_map(pos: Vector2, map_data: Dictionary) -> bool:
+	if map_data.is_empty():
+		return true
+	var w := float(map_data.get("width", 0)) * 32.0
+	var h := float(map_data.get("height", 0)) * 32.0
+	return pos.x >= 16.0 and pos.y >= 16.0 and pos.x < w - 16.0 and pos.y < h - 16.0
+
+
+func get_free_fishing_context() -> Dictionary:
+	if current_region_map == null or not current_region_map.is_ready():
+		current_fishing_context = {}
+		return current_fishing_context
+	current_fishing_context = current_region_map.get_fishing_context(
+		player_pos, player_move_dir, current_time_band
+	)
+	return current_fishing_context
 
 
 func store_current_region_discovery() -> void:
@@ -3863,6 +4542,9 @@ func _update_region_world_nodes(map_data: Dictionary) -> void:
 		world_props.call("setup", map_data)
 	if world_water_overlays != null and world_water_overlays.has_method("setup"):
 		world_water_overlays.call("setup", map_data)
+	_cached_map_data = map_data
+	if water_surface_effect != null and water_surface_effect.has_method("set_map_data"):
+		water_surface_effect.set_map_data(map_data)
 
 
 func regional_fish_catalog_for_runtime(region_key: String) -> Array:
@@ -3963,6 +4645,19 @@ func request_hook_action() -> void:
 
 
 func start_fishing() -> void:
+	# P0: 자유 낚시 컨텍스트 우선, 없으면 기존 nearest_spot
+	var ctx: Dictionary = get_free_fishing_context()
+	if not ctx.is_empty():
+		current_fishing = {
+			"spot": ctx,
+			"cast_distance": 0.0,
+			"bottom_depth": float(ctx.get("depth_m", 2.0)),
+			"bait_depth": rig_depth(float(ctx.get("depth_m", 2.0))),
+			"is_free_fishing": true,
+		}
+		begin_cast_charge(get_viewport_rect().size * 0.5, ctx)
+		return
+	# fallback: 기존 nearest_spot 시스템
 	var spot := nearest_spot()
 	if spot.is_empty():
 		status_text = "낚시 포인트 근처에서 F를 누르세요"
@@ -3970,10 +4665,10 @@ func start_fishing() -> void:
 	begin_cast_charge(get_viewport_rect().size * 0.5)
 
 
-func begin_cast_charge(screen_pos: Vector2) -> void:
+func begin_cast_charge(screen_pos: Vector2, spot_override: Dictionary = {}) -> void:
 	if view_mode != ViewMode.FISHERY or phase != FishingPhase.NONE:
 		return
-	var spot := nearest_spot()
+	var spot: Dictionary = spot_override if not spot_override.is_empty() else nearest_spot()
 	if spot.is_empty():
 		status_text = "낚시 포인트 근처에서 F를 누르세요"
 		return
@@ -3995,7 +4690,10 @@ func begin_cast_charge(screen_pos: Vector2) -> void:
 		"bait_depth": rig_depth(spot_bottom_depth(spot, 0.0)),
 	}
 	phase = FishingPhase.AIMING
-	status_text = "%s 1인칭 조준. 좌클릭을 떼거나 F로 캐스팅" % spot["name"]
+	status_text = "%s 1인칭 조준. 좌클릭 파워 모은 후 떼서 캐스팅" % spot["name"]
+	# Notify casting controller
+	if casting_controller != null:
+		casting_controller.call("begin_charge", spot, player_pos, screen_pos)
 
 
 func release_cast(screen_pos: Vector2) -> void:
@@ -4004,21 +4702,40 @@ func release_cast(screen_pos: Vector2) -> void:
 	cast_charging = false
 	cast_target_screen = screen_pos
 	cast_target_world = screen_pos
-	if cast_power < 0.12:
+	# Use controller power if available (Main.cast_power is stale when controller handles charging)
+	var release_power := cast_power
+	if casting_controller != null:
+		release_power = casting_controller.call("get_power")
+	if release_power < 0.12:
 		phase = FishingPhase.NONE
 		current_fishing = {}
 		status_text = "캐스팅 파워가 부족합니다"
+		if casting_controller != null:
+			casting_controller.call("cancel_charge", "power_too_low")
 		return
 	var spot: Dictionary = current_fishing.get("spot", nearest_spot())
 	if spot.is_empty():
 		phase = FishingPhase.NONE
 		current_fishing = {}
 		status_text = "낚시 포인트를 벗어났습니다"
+		if casting_controller != null:
+			casting_controller.call("cancel_charge", "spot_lost")
 		return
-	start_fishing_with_cast(spot, cast_target_screen, cast_power)
+	# Delegate to casting controller for visual sequence
+	phase = FishingPhase.CASTING
+	status_text = "%s 캐스팅 중..." % spot["name"]
+	if casting_controller != null:
+		casting_controller.call("release_charge", screen_pos)
+	else:
+		# Fallback: immediate cast (old behavior)
+		start_fishing_with_cast(spot, cast_target_screen, cast_power)
 
 
 func update_cast_charge(delta: float) -> void:
+	if casting_controller != null:
+		casting_controller.call("update_charge", delta)
+		return
+	# Fallback: old logic when no casting controller
 	if phase != FishingPhase.AIMING or not cast_charging:
 		return
 	cast_power += cast_power_dir * delta * 0.95
@@ -4030,7 +4747,7 @@ func update_cast_charge(delta: float) -> void:
 		cast_power_dir = 1.0
 
 
-func start_fishing_with_cast(spot: Dictionary, target_screen: Vector2, power: float) -> void:
+func start_fishing_with_cast(spot: Dictionary, target_screen: Vector2, power: float, skip_phase_timer: bool = false) -> void:
 	if int(bait[selected_bait]) <= 0:
 		status_text = "%s 미끼가 부족합니다" % bait_catalog[selected_bait]["label"]
 		phase = FishingPhase.NONE
@@ -4160,11 +4877,14 @@ func start_fishing_with_cast(spot: Dictionary, target_screen: Vector2, power: fl
 		"result": "started",
 		"fail_reason": "",
 	}
-	phase = FishingPhase.CASTING
-	cast_timer = 0.45
+	phase = FishingPhase.CASTING if not skip_phase_timer else FishingPhase.WAITING
+	cast_timer = 0.45 if not skip_phase_timer else 0.0
 	metrics["visited"][spot["name"]] = int(metrics["visited"].get(spot["name"], 0)) + 1
 	push_log("%s: %.1fm 지점 / 찌 %.1fm / 바닥 %.1fm" % [spot["name"], cast_distance, bait_depth, bottom_depth])
-	status_text = "%s %.1fm 지점으로 캐스팅" % [spot["name"], cast_distance]
+	if skip_phase_timer:
+		status_text = "%s 착수. 찌와 수심을 관찰하세요" % spot["name"]
+	else:
+		status_text = "%s %.1fm 지점으로 캐스팅" % [spot["name"], cast_distance]
 
 
 func first_person_cast_distance(spot: Dictionary, target_screen: Vector2, power: float) -> float:
@@ -4177,11 +4897,36 @@ func first_person_cast_distance(spot: Dictionary, target_screen: Vector2, power:
 	return clampf(lerpf(8.0, max_distance, far_factor) * clampf(power, 0.22, 1.0) * center_bias, 6.0, max_distance)
 
 
+func _on_cast_sequence_finished(result: Dictionary) -> void:
+	# Guard: only process if we're actually in casting phase
+	if phase != FishingPhase.CASTING:
+		return
+	# Casting visual sequence complete — now start the actual fishing
+	var spot: Dictionary = result.get("context", current_fishing.get("spot", {}))
+	if spot.is_empty():
+		spot = nearest_spot()
+	if spot.is_empty():
+		phase = FishingPhase.NONE
+		status_text = "낚시 포인트를 벗어났습니다"
+		return
+	var power: float = result.get("power", cast_power)
+	var target_screen: Vector2 = result.get("target_screen", cast_target_screen)
+	start_fishing_with_cast(spot, target_screen, power, true)  # skip_phase_timer: visual sequence already played
+
+
+func start_fishing_after_cast_motion(result: Dictionary) -> void:
+	# Alias for backward compatibility
+	_on_cast_sequence_finished(result)
+
+
 func _update_fishing(delta: float) -> void:
 	if phase == FishingPhase.NONE:
 		return
 	hook_input_buffer_time = max(0.0, hook_input_buffer_time - delta)
 	if phase == FishingPhase.CASTING:
+		# During visual casting sequence, skip old timer — handled by CastingController
+		if casting_controller != null and casting_controller.call("is_casting_sequence_active"):
+			return
 		cast_timer -= delta
 		if cast_timer <= 0.0:
 			phase = FishingPhase.WAITING
@@ -4199,7 +4944,11 @@ func _update_fishing(delta: float) -> void:
 		if current_fishing["hook_timer"] > current_fishing["hook_window"]:
 			fail_fishing("missed_hookset")
 	elif phase == FishingPhase.FIGHT:
-		update_fight(delta)
+		if _server_fight_active:
+			# 서버 권위 전투: 로컬 시뮬레이션 스킵 (서버에서 계산된 상태를 snapshot으로 수신)
+			pass
+		else:
+			update_fight(delta)
 	elif phase == FishingPhase.LANDING:
 		landing_timer = max(0.0, landing_timer - delta)
 
@@ -4716,6 +5465,7 @@ func finish_fishing() -> void:
 	mouse_reeling = false
 	rod_lift_pressed = false
 	save_game()
+	_sync_supabase_fish(fish)
 
 
 func fail_fishing(reason: String) -> void:
@@ -4859,10 +5609,14 @@ func _update_player(delta: float) -> void:
 
 
 func is_walkable(pos: Vector2) -> bool:
+	if current_region_map != null and current_region_map.is_ready():
+		return current_region_map.is_walkable(pos)
 	return WalkableMapScript.new().is_walkable(pos, current_world_size, fishing_spots)
 
 
 func is_water(pos: Vector2) -> bool:
+	if current_region_map != null and current_region_map.is_ready():
+		return current_region_map.is_water(pos)
 	return WalkableMapScript.new().is_water(pos)
 
 
@@ -6372,7 +7126,7 @@ func _draw_map(size: Vector2) -> void:
 			_draw_world_rect(Rect2(980, 190, 110, 330), Color("#d7bd86"))
 			_draw_world_rect(Rect2(1740, 190, 100, 350), Color("#d7bd86"))
 			_draw_world_rect(Rect2(82, 110, 135, 80), Color("#816144"))
-			_draw_water()
+			_draw_fallback_water(size)
 			for spot in fishing_spots:
 				_draw_world_rect(spot["dock"], Color("#8a6040"))
 	for spot in fishing_spots:
@@ -6380,6 +7134,8 @@ func _draw_map(size: Vector2) -> void:
 		draw_circle(p, 14.0 + sin(Time.get_ticks_msec() * 0.006) * 2.0, Color("#f2a93b") if nearest_spot() == spot else Color("#fffaf0"))
 		draw_arc(p, 17, 0, TAU, 24, Color("#5d3924"), 3)
 	_draw_player()
+	_draw_remote_players()
+	_draw_hotspots()
 	draw_post_catch_reward_cue(size)
 
 
@@ -6402,11 +7158,34 @@ func _draw_world_rect(rect: Rect2, color: Color) -> void:
 	draw_rect(Rect2(_screen(rect.position), rect.size), color)
 
 
-func _draw_water() -> void:
-	_draw_world_rect(Rect2(350, 90, 180, 560), Color("#1f8fb3"))
-	draw_circle(_screen(Vector2(1110, 360)), 190, Color("#1d7281"))
-	_draw_world_rect(Rect2(1580, 0, 720, 920), Color("#0d5872"))
-	_draw_world_rect(Rect2(1360, 520, 940, 190), Color("#0d5872"))
+func _draw_fallback_water(size: Vector2) -> void:
+	var dl: Array = _cached_map_data.get("depth_layer", []) if not _cached_map_data.is_empty() else []
+	var ts: int = _cached_map_data.get("tile_size", 32) if not _cached_map_data.is_empty() else 32
+	if dl.is_empty():
+		_draw_world_rect(Rect2(350, 90, 180, 560), Color("#1f8fb3"))
+		draw_circle(_screen(Vector2(1110, 360)), 190, Color("#1d7281"))
+		_draw_world_rect(Rect2(1580, 0, 720, 920), Color("#0d5872"))
+		_draw_world_rect(Rect2(1360, 520, 940, 190), Color("#0d5872"))
+		return
+	for y in range(dl.size()):
+		var row: Array = dl[y]
+		if not row is Array: continue
+		for x in range(row.size()):
+			var val = row[x]
+			if typeof(val) != TYPE_FLOAT and typeof(val) != TYPE_INT: continue
+			if float(val) < 0.0: continue
+			draw_rect(Rect2(_screen(Vector2(x * ts, y * ts)), Vector2(ts, ts)),
+				_depth_palette_color(float(val)))
+
+
+func _depth_palette_color(depth: float) -> Color:
+	if depth < 0.5:  return Color("#4fc3f7")
+	if depth < 1.5:  return Color("#29b6f6")
+	if depth < 2.5:  return Color("#039be5")
+	if depth < 3.5:  return Color("#0277bd")
+	if depth < 4.5:  return Color("#01579b")
+	if depth < 6.0:  return Color("#0d47a1")
+	return Color("#0a0a3a")
 
 
 func _draw_player() -> void:
@@ -6435,9 +7214,8 @@ func _draw_first_person(size: Vector2) -> void:
 		var sky_color := Color("#b8e0ed") if habitat == "sea" else Color("#cde8dc")
 		draw_rect(Rect2(0, 0, size.x, size.y * 0.45), sky_color)
 		draw_rect(Rect2(0, size.y * 0.42, size.x, size.y * 0.12), Color("#7ea35f"))
-		draw_rect(Rect2(0, size.y * 0.48, size.x, size.y * 0.52), Color("#1d7281"))
-		for y in range(int(size.y * 0.56), int(size.y), 42):
-			draw_line(Vector2(0, y + sin(Time.get_ticks_msec() * 0.003 + y) * 6), Vector2(size.x, y + cos(Time.get_ticks_msec() * 0.003 + y) * 6), Color(1, 1, 1, 0.35), 2)
+		var bd := float(current_fishing.get("bottom_depth", 3.0))
+		draw_first_person_water(size, habitat, bd)
 	var fight_side: float = float(current_fishing.get("fish_side", 0.0)) if phase == FishingPhase.FIGHT else 0.0
 	var fight_distance: float = float(current_fishing.get("distance", 120.0)) if phase == FishingPhase.FIGHT else 130.0
 	var impact: float = float(current_fishing.get("impact", 0.0)) if phase == FishingPhase.FIGHT else 0.0
@@ -6481,6 +7259,57 @@ func _draw_first_person(size: Vector2) -> void:
 		draw_drag_gauge(Vector2(size.x - 220, size.y - 58))
 	_draw_tackle_hud(size)
 	_draw_context_cue(size)
+
+
+func draw_first_person_water(size: Vector2, habitat: String, bottom_depth: float) -> void:
+	var water_top := size.y * 0.48
+	var water_rect := Rect2(0, water_top, size.x, size.y * 0.52)
+	var water_color := _habitat_water_color(habitat)
+	# Depth darkening: deeper water = darker surface
+	var max_depth := _habitat_max_depth(habitat)
+	var deep_factor := clampf(bottom_depth / max_depth, 0.0, 1.0)
+	if deep_factor > 0.4:
+		water_color = water_color.darkened((deep_factor - 0.4) * 0.35)
+	draw_rect(water_rect, water_color)
+	# Multi-wave surface: 3 sine components, continuous lines
+	var t := Time.get_ticks_msec() * 0.001
+	var intensity := _surface_wave_intensity(habitat)
+	var wave_start_y := int(water_top)
+	for y in range(wave_start_y, int(size.y), 2):
+		var depth_ratio := clampf(float(y - wave_start_y) / (size.y * 0.52), 0.0, 1.0)
+		var amp := lerpf(7.0, 1.5, depth_ratio) * intensity
+		# 3-component sine composite
+		var wave1 := sin(t * 1.8 + float(y) * 0.07) * amp
+		var wave2 := cos(t * 2.4 + float(y) * 0.04) * amp * 0.5
+		var wave3 := sin(t * 0.9 + float(y) * 0.12) * amp * 0.3
+		var offset: float = wave1 + wave2 + wave3
+		var line_y := float(y) + offset
+		var alpha := lerpf(0.35, 0.05, depth_ratio)
+		draw_line(Vector2(0, line_y), Vector2(size.x, line_y), Color(1, 1, 1, alpha), 1.2)
+
+
+func _habitat_water_color(habitat: String) -> Color:
+	match habitat:
+		"lake":  return Color("#1d7281")
+		"river": return Color("#2a7a5c")
+		"sea":   return Color("#0d5872")
+		_:       return Color("#1d7281")
+
+
+func _surface_wave_intensity(habitat: String) -> float:
+	match habitat:
+		"lake":  return 0.7
+		"river": return 1.0
+		"sea":   return 1.4
+		_:       return 0.7
+
+
+func _habitat_max_depth(habitat: String) -> float:
+	match habitat:
+		"lake":  return 5.0
+		"river": return 3.0
+		"sea":   return 8.0
+		_:       return 5.0
 
 
 func active_tackle_hud_lines() -> Array:
