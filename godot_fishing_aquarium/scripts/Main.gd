@@ -6762,9 +6762,16 @@ func _notification(what: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V and view_mode == ViewMode.AQUARIUM:
-		exhibit_first_bag_fish()
-		get_viewport().set_input_as_handled()
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_V:
+				if view_mode == ViewMode.AQUARIUM:
+					exhibit_first_bag_fish()
+					get_viewport().set_input_as_handled()
+			KEY_F11:
+				var win := get_window()
+				win.mode = Window.MODE_FULLSCREEN if win.mode == Window.MODE_WINDOWED else Window.MODE_FULLSCREEN
+				get_viewport().set_input_as_handled()
 
 
 func _screen(pos: Vector2) -> Vector2:
