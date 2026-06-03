@@ -1,6 +1,8 @@
 class_name FightModel
 extends RefCounted
 
+const FishSpeciesScript := preload("res://scripts/data/FishSpecies.gd")
+
 const DEFAULT_LINE_STRENGTH := 104.0
 const DEFAULT_LINE_CONTROL := 1.0
 const DEFAULT_MIN_FLOAT_DEPTH := 0.5
@@ -135,6 +137,7 @@ func _update_line_tension_vector(state: Dictionary) -> Dictionary:
 # ── Existing fish AI ──
 
 func _update_fish_motion(state: Dictionary, fish: Dictionary, delta: float, time: float) -> Dictionary:
+	var phys := FishSpeciesScript.physics_profile_for(fish)
 	var side := float(state.get("fish_side", 0.0))
 	var side_velocity := float(state.get("fish_side_velocity", 0.0))
 	var burst_timer: float = max(0.0, float(state.get("burst_timer", 0.0)) - delta)
@@ -142,6 +145,7 @@ func _update_fish_motion(state: Dictionary, fish: Dictionary, delta: float, time
 	var difficulty := float(fish.get("difficulty", 24.0))
 	var speed := float(fish.get("speed", 1.0))
 	var diff_scale := clampf(0.4 + difficulty / 50.0, 0.4, 1.0)
+	var profile := String(phys.get("drag_profile", fish.get("pattern", "steady")))
 
 	if not state.has("_motion_initialized"):
 		state["_motion_initialized"] = true
@@ -149,8 +153,9 @@ func _update_fish_motion(state: Dictionary, fish: Dictionary, delta: float, time
 		state["burst_cooldown"] = cooldown
 
 	if cooldown <= 0.0 and burst_timer <= 0.0:
+		var freq := float(phys.get("direction_change_frequency", 0.5 + speed * 0.35))
 		var base_cd := randf_range(2.6, 5.0)
-		cooldown = maxf(1.5, base_cd / max(0.1, speed))
+		cooldown = maxf(1.5, base_cd / max(0.1, freq))
 		burst_timer = randf_range(0.5, 0.8)
 		state["burst_side"] = -1.0 if randf() < 0.5 else 1.0
 		state["burst_depth_offset"] = randf_range(-0.55, 0.85)
@@ -160,11 +165,13 @@ func _update_fish_motion(state: Dictionary, fish: Dictionary, delta: float, time
 		state["burst_started"] = false
 
 	var base_amp := 0.45 * diff_scale
-	var burst_amp := 1.0 * diff_scale
+	var burst_speed_mult := float(phys.get("burst_speed", speed))
+	var burst_amp := 0.8 * diff_scale * burst_speed_mult
 	var target_side := float(state.get("burst_side", 0.0)) * burst_amp if burst_timer > 0.0 else sin(time * 1.7 * speed + difficulty) * base_amp
-	var move_rate := 4.0 + speed * (3.0 if burst_timer > 0.0 else 1.2)
+	var turn_rate := float(phys.get("turn_rate", 1.0 + speed * 0.6))
+	var move_rate := turn_rate * (4.5 if burst_timer > 0.0 else 2.0)
 	var desired_velocity := (target_side - side) * move_rate
-	var acceleration := 6.0 + speed * (3.0 if burst_timer > 0.0 else 2.0)
+	var acceleration := turn_rate * (5.0 if burst_timer > 0.0 else 2.5)
 	side_velocity = move_toward(side_velocity, desired_velocity, delta * acceleration)
 	side += side_velocity * delta
 
@@ -174,7 +181,9 @@ func _update_fish_motion(state: Dictionary, fish: Dictionary, delta: float, time
 
 	var bottom_depth := float(state.get("bottom_depth", 1.0))
 	var target_depth := _preferred_depth_center(fish, bottom_depth)
-	if burst_timer > 0.0 and String(fish.get("pattern", "steady")) == "dive":
+	# Drag profile 에 따른 burst 깊이 변화
+	var burst_is_dive := profile == "dive"
+	if burst_timer > 0.0 and burst_is_dive:
 		target_depth = min(bottom_depth, target_depth + 1.9 * diff_scale)
 	elif burst_timer > 0.0:
 		var burst_offset := float(state.get("burst_depth_offset", 0.0)) * diff_scale
