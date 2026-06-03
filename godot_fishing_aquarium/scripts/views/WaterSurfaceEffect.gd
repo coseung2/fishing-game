@@ -276,12 +276,16 @@ func _draw_arc_ripples() -> void:
 	var ts := float(_tile_size)
 	var t := _anim_time
 	var drawn := 0
+	# Phase 4: viewport culling — cell 중심점이 카메라 영역 내일 때만 그리기
+	var vis := _visible_rect()
 	for seed in _ripple_seeds:
 		if drawn >= max_arcs_per_frame:
 			break
 		var cell: Dictionary = _water_cells[seed.cell_idx]
 		var cx := float(cell.x) * ts + ts * 0.5
 		var cy := float(cell.y) * ts + ts * 0.5
+		if not vis.has_point(Vector2(cx, cy)):
+			continue
 		var phase: float = seed.phase_offset + t * wave_speed
 		var radius: float = 2.0 + sin(phase) * 1.5
 		var depth_alpha: float = clamp(1.0 - float(cell.depth) / 8.0, 0.2, 1.0)
@@ -313,7 +317,7 @@ func _init_bubbles() -> void:
 	candidates.sort_custom(func(a, b): return a.seed > b.seed)
 	var ts := float(_tile_size)
 	for i in range(mini(candidates.size(), MAX_BUBBLES)):
-		var c := candidates[i]
+		var c: Dictionary = candidates[i]
 		_bubble_deterministic_seeds.append({
 			"wx": c.x * ts + (c.seed % int(ts * 0.7)) + ts * 0.15,
 			"wy": c.y * ts + ((c.seed / 7) % int(ts * 0.7)) + ts * 0.15,
@@ -335,11 +339,11 @@ func _update_bubble_particles(delta: float) -> void:
 	var cell_w := float(_map_width) * ts
 	var cell_h := float(_map_height) * ts
 	for i in range(_bubble_particles.size() - 1, -1, -1):
-		var bp := _bubble_particles[i]
+		var bp = _bubble_particles[i]
 		bp.t += delta
 		bp.wy -= delta * 8.0 * (1.0 + float(bp.seed % 5) * 0.1)
 		bp.wx += sin(bp.t * 1.7 + float(bp.seed) * 0.1) * delta * 3.0
-		var phase := fmod(bp.t, bp.period) / bp.period
+		var phase = fmod(bp.t, bp.period) / bp.period
 		var bp_alpha := 1.0
 		if phase < 0.2:
 			bp_alpha = phase / 0.2
@@ -356,8 +360,8 @@ func _respawn_bubble(idx: int) -> void:
 	if seeds.is_empty():
 		_bubble_particles.remove_at(idx)
 		return
-	var s := seeds[idx % seeds.size()]
-	var bp := _bubble_particles[idx]
+	var s = seeds[idx % seeds.size()]
+	var bp = _bubble_particles[idx]
 	bp.wx = s.wx
 	bp.wy = s.wy
 	bp.seed = s.seed + (idx * 7)
@@ -399,7 +403,7 @@ func trigger_sparkle(world_pos: Vector2) -> void:
 
 func _update_sparkles(delta: float) -> void:
 	for i in range(_sparkles.size() - 1, -1, -1):
-		var s := _sparkles[i]
+		var s = _sparkles[i]
 		s.t += delta
 		if s.t >= s.lifetime:
 			_sparkles.remove_at(i)
@@ -408,13 +412,17 @@ func _update_sparkles(delta: float) -> void:
 func _draw_sparkles() -> void:
 	if _sparkles.is_empty():
 		return
+	# Phase 4: viewport culling — sparkle 위치가 카메라 영역 내일 때만 그리기
+	var vis := _visible_rect()
 	for s in _sparkles:
-		var progress := s.t / s.lifetime
-		var alpha := 1.0 - progress
+		var p = s.pos
+		if not vis.has_point(p):
+			continue
+		var progress = s.t / s.lifetime
+		var alpha = 1.0 - progress
 		if alpha <= 0.0:
 			continue
-		var size: float = 2.0 + progress * 4.0
+		var size = 2.0 + progress * 4.0
 		var color := Color(1.0, 0.95, 0.6, alpha)
-		var p := s.pos
 		draw_line(p + Vector2(-size, 0), p + Vector2(size, 0), color, 1.0)
 		draw_line(p + Vector2(0, -size), p + Vector2(0, size), color, 1.0)
