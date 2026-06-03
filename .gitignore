@@ -41,3 +41,9 @@ exports/
 # Local environment
 .env
 .env.*
+
+# Python virtual environments
+.venv/
+.venv-audio/
+venv/
+.env/
