@@ -87,7 +87,7 @@ const UI_ASSET_PATHS := {
 	"hud_icons": "res://assets/ui/production/hud_icons.png",
 	"icons_fishing_gear_generated": "res://assets/icons/icons_fishing_gear_v01.png",
 	"ui_hud_parts_generated": "res://assets/ui/production/ui_hud_parts_v02.png",
-	"ui_menu_parts_generated": "res://assets/ui/production/ui_menu_parts_v02.png",
+	"ui_menu_parts_generated": "res://assets/ui/production/ui_menu_parts_v01.png",
 	"ui_collection_parts_generated": "res://assets/ui/production/ui_collection_parts_v05.png",
 	"ui_global_chrome_generated": "res://assets/ui/production/ui_global_chrome_v02.png",
 	"aquarium_tank_parts_generated": "res://assets/ui/production/aquarium_tank_parts_v01.png",
@@ -243,8 +243,8 @@ var base_fish_catalog := []
 var region_fishing_spots_cache := {}
 # P0 추가: 맵 선택/자유 낚시 상태
 var current_map_key := "base"
-var map_selection_layer: MapSelection
-var current_region_map: RegionMap
+var map_selection_layer
+var current_region_map
 var current_fishing_context: Dictionary = {}
 var map_positions: Dictionary = {}  # map_key -> Vector2 saved
 var current_time_band: String = "day"
@@ -268,6 +268,7 @@ var _aquarium_manager: Node = null  # AquariumDecorSystem 인스턴스
 var _cached_map_data: Dictionary = {}
 var _server_fight_active := false  # Phase 5: 서버가 전투 관리 중이면 로컬 시뮬레이션 스킵
 var _strike_triggered := false  # Phase 5: 1회성 strike 입력
+var interest_visual_state: InterestAreaVisualState = null  # Phase 7: hotspot의 사람 몰림 시각화
 var water_surface_effect: Node2D
 var region_scene_host: Node2D  # RegionMap 인스턴스들이 add_child되는 부모
 var gold := 80.0
@@ -367,6 +368,8 @@ const MODULAR_BODY_GROUPS := ["carp_like", "minnow_like", "catfish_like"]
 
 func _ready() -> void:
 	randomize()
+	if not is_automation_run():
+		get_window().mode = Window.MODE_FULLSCREEN
 	var telemetry_arg := _user_arg_value("--telemetry-path")
 	if telemetry_arg != "":
 		telemetry_path = telemetry_arg
@@ -391,6 +394,7 @@ func _ready() -> void:
 	# Phase 0: 수족관 매니저 초기화 (장식/점수/뷰어 시스템)
 	_aquarium_manager = AquariumDecorSystemScript.new()
 	add_child(_aquarium_manager)
+	interest_visual_state = InterestAreaVisualState.new()
 	set_process(true)
 	if _has_user_arg("--vertical-slice-smoke"):
 		call_deferred("_run_vertical_slice_smoke")
@@ -3380,6 +3384,9 @@ func _process(delta: float) -> void:
 		_update_player(delta)
 	update_cast_charge(delta)
 	_update_fishing(delta)
+	# Phase 7: Interest Area 시각 상태 갱신 (fade in/out, stale 감지)
+	if interest_visual_state != null:
+		interest_visual_state.update(delta)
 	gold += income_per_second() * delta
 	autosave_timer += delta
 	if autosave_timer >= 8.0:
@@ -3689,10 +3696,18 @@ func receive_world_snapshot(snapshot: Dictionary) -> void:
 	var my_peer_id := multiplayer.get_unique_id() if multiplayer.multiplayer_peer != null else 0
 	var my_key := str(my_peer_id)
 
+	# 0.1 Phase 7: Interest Area (player_count) 추출 — _interest 비어도 처리 (0명이면 키 자체가 안 옴)
+	var interest_data: Dictionary = {}
+	if snapshot.has("_interest"):
+		interest_data = snapshot["_interest"]
+		snapshot.erase("_interest")
+
 	# 0. 핫스팟 데이터 추출 (snapshot에 포함된 경우)
 	if snapshot.has("_hotspots"):
 		server_hotspots = snapshot["_hotspots"]
 		snapshot.erase("_hotspots")
+		if interest_visual_state != null:
+			interest_visual_state.apply_snapshot(server_hotspots, interest_data)
 
 	# Phase 5: 전투 상태 추출 (서버 권위)
 	if snapshot.has("_fight"):
@@ -3765,6 +3780,40 @@ func _draw_hotspots() -> void:
 		draw_circle(p, 4, Color(1.0, 1.0, 1.0, alpha))
 		var time_str := "%.0fs" % remaining
 		draw_string(ThemeDB.fallback_font, p + Vector2(-20, -26), time_str, HORIZONTAL_ALIGNMENT_LEFT, 40, 10, Color("#fffaf0"))
+
+
+func _draw_interest_areas() -> void:
+	## Phase 7: 핫스팟 주변 사람 몰림(Interest Area) 시각화.
+	## tier 색상으로 "여기 지금 사람 많다" 신호 제공. 기존 hotspot marker 위에 추가 렌더.
+	if interest_visual_state == null:
+		return
+	var items: Array = interest_visual_state.get_draw_items()
+	if items.is_empty():
+		return
+	var font := ThemeDB.fallback_font
+	for it in items:
+		var pos: Vector2 = it["pos"]
+		var radius: float = float(it["radius"])
+		if radius <= 0.0:
+			continue
+		var p := _screen(pos)
+		var base_color: Color = InterestAreaVisualState.color_for_tier(int(it["tier"]))
+		var a: float = clampf(float(it["alpha"]), 0.0, 1.0)
+		# 외부 테두리 호 (반경 그대로)
+		var ring_alpha: float = a * 0.55
+		draw_arc(p, radius, 0.0, TAU, 48, Color(base_color.r, base_color.g, base_color.b, ring_alpha), 2.0)
+		# 내부 반투명 채움 (반경 60%)
+		var fill_color := Color(base_color.r, base_color.g, base_color.b, a * 0.18)
+		draw_circle(p, radius * 0.6, fill_color)
+		# tier 변화 시 펄스 호 (반경 1.0~1.25)
+		var pulse: float = float(it.get("pulse", 0.0))
+		if pulse > 0.0:
+			var pulse_r := radius * (1.0 + pulse * 0.25)
+			draw_arc(p, pulse_r, 0.0, TAU, 36, Color(base_color.r, base_color.g, base_color.b, a * 0.7), 1.5)
+		# zone_id + count 라벨
+		var zone_id: String = String(it.get("zone_id", ""))
+		if zone_id != "":
+			draw_string(font, p + Vector2(0, -radius - 10), zone_id, HORIZONTAL_ALIGNMENT_CENTER, 140, 11, Color(1, 1, 1, a * 0.9))
 
 
 func _apply_server_fight_state(fight_data: Dictionary) -> void:
@@ -7184,6 +7233,7 @@ func _draw_map(size: Vector2) -> void:
 	_draw_player()
 	_draw_remote_players()
 	_draw_hotspots()
+	_draw_interest_areas()
 	draw_post_catch_reward_cue(size)
 
 
