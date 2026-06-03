@@ -15,14 +15,24 @@ signal context_changed(context: Dictionary)
 @export var time_band: String = "day"
 
 var map_data: Dictionary = {}
-var detector: FishingDetector
+var detector
 var last_context: Dictionary = {}
 var _tile_size_cache: int = 32
 
-# 외부 주입 또는 @onready 자동 탐색
-var tile_renderer: WorldTileMapRenderer
-var prop_renderer: WorldPropRenderer
-var water_overlay: WorldMapOverlayRenderer
+const FishingDetectorScript := preload("res://scripts/fishing/FishingDetector.gd")
+var tile_renderer
+var prop_renderer
+var water_overlay
+
+# Phase 3: spatial indices (water_set, water_zones, hotspot_candidates)
+# - build_indices()가 setup_from_entry() 끝에 1회 호출
+# - Phase 5 (큰 맵 hot reload) / Phase 6 (HotspotManager)에서 활용
+const HOTSPOT_GRID_SIZE := 8              # water_zones 분할 단위 (8x8 tiles)
+const MAX_HOTSPOT_CANDIDATES_PER_ZONE := 4
+var _water_set: Dictionary = {}            # "x,y" -> true (cell 좌표, 빠른 lookup)
+var _water_zones: Array = []               # [{origin: Vector2i, size: Vector2i, cells: Array}]
+var _hotspot_candidates: Array = []        # Array[Vector2i] (zone 중심 + 코너)
+var _indices_built := false
 
 
 func _ready() -> void:
@@ -30,7 +40,7 @@ func _ready() -> void:
 
 
 # 외부에서 노드 주입 후 setup_from_entry() 호출
-func inject_renderers(tile: WorldTileMapRenderer, prop: WorldPropRenderer, overlay: WorldMapOverlayRenderer) -> void:
+func inject_renderers(tile, prop, overlay) -> void:
 	tile_renderer = tile
 	prop_renderer = prop
 	water_overlay = overlay
@@ -57,8 +67,10 @@ func setup_from_entry(entry: Dictionary) -> bool:
 		prop_renderer.setup(map_data)
 	if water_overlay != null:
 		water_overlay.setup(map_data)
-	detector = FishingDetector.new()
+	detector = FishingDetectorScript.new()
 	detector.setup(map_data)
+	# Phase 3: spatial indices (water_set, water_zones, hotspot_candidates)
+	build_indices()
 	ready_for_play.emit(region_key)
 	return true
 
@@ -106,7 +118,102 @@ func stats() -> Dictionary:
 		"map_path": map_path,
 		"ready": is_ready(),
 		"detector": detector.stats() if detector != null else {},
+		"water_cells": detector.water_cells.size() if detector != null else 0,
+		"water_zones": _water_zones.size(),
+		"hotspot_candidates": _hotspot_candidates.size(),
 	}
+
+
+# === Phase 3: Spatial indices ===
+
+## build_indices: water cells를 set/zone/hotspot으로 인덱스화
+## - setup_from_entry() 끝에 1회 호출
+## - 맵 hot reload / region 전환 시 재호출 가능
+func build_indices() -> void:
+	_water_set.clear()
+	_water_zones.clear()
+	_hotspot_candidates.clear()
+	_indices_built = false
+	if detector == null or detector.water_cells.is_empty():
+		return
+	# water_cells 원소 구조: {"pos": Vector2i, "world_pos": Vector2, "kind": ...} (FishingDetector.gd)
+	for cell in detector.water_cells:
+		var pos: Vector2i = cell.get("pos", Vector2i.ZERO) if cell is Dictionary else (cell if cell is Vector2i else Vector2i.ZERO)
+		_water_set["%d,%d" % [pos.x, pos.y]] = true
+	var mw := int(map_data.get("width", 0))
+	var mh := int(map_data.get("height", 0))
+	if mw <= 0 or mh <= 0:
+		return
+	var gsz := HOTSPOT_GRID_SIZE
+	for gz in range(0, mh, gsz):
+		for gx in range(0, mw, gsz):
+			var zone_w := mini(gsz, mw - gx)
+			var zone_h := mini(gsz, mh - gz)
+			var cells: Array = []
+			for y in range(gz, gz + zone_h):
+				for x in range(gx, gx + zone_w):
+					if _water_set.has("%d,%d" % [x, y]):
+						cells.append(Vector2i(x, y))
+			if cells.is_empty():
+				continue
+			_water_zones.append({
+				"origin": Vector2i(gx, gz),
+				"size": Vector2i(zone_w, zone_h),
+				"cells": cells,
+			})
+	# hotspot_candidates: 각 zone의 중심 + 4코너 중 water cell을 최대 MAX_HOTSPOT_CANDIDATES_PER_ZONE개 선택
+	for zone in _water_zones:
+		var origin: Vector2i = zone["origin"]
+		var size: Vector2i = zone["size"]
+		var picked: Array = []
+		var center := Vector2i(origin.x + size.x / 2, origin.y + size.y / 2)
+		if _water_set.has("%d,%d" % [center.x, center.y]):
+			picked.append(center)
+		var corners: Array = [
+			origin,
+			Vector2i(origin.x + size.x - 1, origin.y),
+			Vector2i(origin.x, origin.y + size.y - 1),
+			Vector2i(origin.x + size.x - 1, origin.y + size.y - 1),
+		]
+		for c in corners:
+			if picked.size() >= MAX_HOTSPOT_CANDIDATES_PER_ZONE:
+				break
+			if _water_set.has("%d,%d" % [c.x, c.y]) and not picked.has(c):
+				picked.append(c)
+		# Fallback: 비정형 호수(zone 내 water가 코너/중심에 없는 경우) → 중심에 가장 가까운 water cell 1개 추가
+		if picked.is_empty() and not zone["cells"].is_empty():
+			var zone_cells: Array = zone["cells"]
+			var best: Vector2i = zone_cells[0]
+			var best_dist: int = 2147483647
+			for c in zone_cells:
+				var d: int = abs(int(c.x) - center.x) + abs(int(c.y) - center.y)
+				if d < best_dist:
+					best_dist = d
+					best = c
+			picked.append(best)
+		for p in picked:
+			_hotspot_candidates.append(p)
+	_indices_built = true
+
+
+# --- read-only accessors (Phase 6 HotspotManager에서 사용) ---
+## Note: outer array/dictionary는 .duplicate()로 안전하게 반환. 단, zone["cells"]는
+## reference 그대로 (deep copy 비용 큼) — 컨벤션상 read-only. mutate 금지.
+
+func water_set() -> Dictionary:
+	return _water_set.duplicate()
+
+
+func water_zones() -> Array:
+	return _water_zones.duplicate()
+
+
+func hotspot_candidates() -> Array:
+	return _hotspot_candidates.duplicate()
+
+
+func indices_built() -> bool:
+	return _indices_built
 
 
 # 물/걷기 가능 판정 — Main.gd is_walkable/is_water에서 위임 수신
