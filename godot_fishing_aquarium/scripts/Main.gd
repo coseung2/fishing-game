@@ -269,6 +269,11 @@ var _cached_map_data: Dictionary = {}
 var _server_fight_active := false  # Phase 5: 서버가 전투 관리 중이면 로컬 시뮬레이션 스킵
 var _strike_triggered := false  # Phase 5: 1회성 strike 입력
 var interest_visual_state: InterestAreaVisualState = null  # Phase 7: hotspot의 사람 몰림 시각화
+# Phase 7.5: Interest Area 사운드 큐
+var _sfx_interest_attention: AudioStreamWAV = preload("res://assets/audio/sfx/water_splash.wav")
+var _sfx_interest_decline: AudioStreamWAV = preload("res://assets/audio/sfx/line_snap.wav")
+var _sfx_interest_gone: AudioStreamWAV = preload("res://assets/audio/sfx/fish_caught.wav")
+var _sfx_interest_players: Array[AudioStreamPlayer] = []  # 3개 pre-alloc, 전역 UI 알림용
 var water_surface_effect: Node2D
 var region_scene_host: Node2D  # RegionMap 인스턴스들이 add_child되는 부모
 var gold := 80.0
@@ -395,6 +400,15 @@ func _ready() -> void:
 	_aquarium_manager = AquariumDecorSystemScript.new()
 	add_child(_aquarium_manager)
 	interest_visual_state = InterestAreaVisualState.new()
+	# Phase 7.5: interest 사운드 AudioStreamPlayer 3개 생성 (미리 할당해 pool 재생)
+	for i in 3:
+		var ap := AudioStreamPlayer.new()
+		ap.bus = &"Master"
+		ap.volume_db = -7.0
+		add_child(ap)
+		_sfx_interest_players.append(ap)
+	# signal 연결 (Main.gd의 _on_interest_sound_cue)
+	interest_visual_state.interest_sound_cue.connect(_on_interest_sound_cue)
 	set_process(true)
 	if _has_user_arg("--vertical-slice-smoke"):
 		call_deferred("_run_vertical_slice_smoke")
@@ -3814,6 +3828,34 @@ func _draw_interest_areas() -> void:
 		var zone_id: String = String(it.get("zone_id", ""))
 		if zone_id != "":
 			draw_string(font, p + Vector2(0, -radius - 10), zone_id, HORIZONTAL_ALIGNMENT_CENTER, 140, 11, Color(1, 1, 1, a * 0.9))
+
+
+# ===== Phase 7.5: Interest Area 사운드 큐 =====
+func _on_interest_sound_cue(type: String, hid: int) -> void:
+	## InterestAreaVisualState에서 emit된 사운드 cue를 pool player로 재생.
+	## type: "attention", "decline", "gone"
+	match type:
+		"attention":
+			_play_interest_sfx(_sfx_interest_attention, -6.0, 0.9)
+		"decline":
+			_play_interest_sfx(_sfx_interest_decline, -10.0, 0.85)
+		"gone":
+			_play_interest_sfx(_sfx_interest_gone, -8.0, 0.8)
+
+
+func _play_interest_sfx(stream: AudioStreamWAV, volume: float, pitch: float) -> void:
+	## pool에서 idle player 찾아 재생. 모두 busy면 가장 오래된 player를 재사용.
+	var player: AudioStreamPlayer = null
+	for ap in _sfx_interest_players:
+		if not ap.playing:
+			player = ap
+			break
+	if player == null:
+		player = _sfx_interest_players[0]  # fallback: 첫 번째 재사용
+	player.stream = stream
+	player.volume_db = volume
+	player.pitch_scale = pitch
+	player.play()
 
 
 func _apply_server_fight_state(fight_data: Dictionary) -> void:

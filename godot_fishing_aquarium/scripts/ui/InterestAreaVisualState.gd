@@ -14,11 +14,14 @@ const APPEAR_FADE_TIME := 0.3
 const FADE_OUT_TIME := 0.6
 const PULSE_TIME := 0.3
 const STALE_TIMEOUT_MS := 5000
+const SOUND_COOLDOWN := 0.35
 
 const COLOR_TIER_0 := Color(0.60, 0.60, 0.62)  # gray, count=0
 const COLOR_TIER_1 := Color(0.36, 0.84, 0.42)  # green, count=1~2
 const COLOR_TIER_2 := Color(0.94, 0.78, 0.23)  # yellow, count=3~5
 const COLOR_TIER_3 := Color(0.93, 0.35, 0.29)  # red, count=6+
+
+signal interest_sound_cue(type: String, hid: int)  # Phase 7.5: tier 변화 사운드
 
 # hid -> {
 #   pos, radius, active, remaining, count, mult, zone_id,
@@ -26,6 +29,7 @@ const COLOR_TIER_3 := Color(0.93, 0.35, 0.29)  # red, count=6+
 # }
 var _zones: Dictionary = {}
 var _last_snapshot_ms: int = 0
+var _last_sound_at: Dictionary = {}  # "hid:type" -> last emit time (Phase 7.5 cooldown)
 
 
 # hotspots: Dict[hid_str -> {p, a, r, m, ra, z}]  (서버 _hotspots packed)
@@ -51,6 +55,7 @@ func apply_snapshot(hotspots: Dictionary, interest: Dictionary) -> void:
 		seen[hid] = true
 		if _zones.has(hid):
 			var z: Dictionary = _zones[hid]
+			var old_tier := int(z.get("current_tier", -1))
 			z["pos"] = pos
 			z["radius"] = radius
 			z["active"] = active
@@ -65,13 +70,14 @@ func apply_snapshot(hotspots: Dictionary, interest: Dictionary) -> void:
 					z["fade_start_time"] = now
 			else:
 				if z["state"] == "fading":
-					# re-activated: restore from fading
 					z["state"] = "appearing"
 					z["fade_start_time"] = now
 				var new_tier := _tier_for_count(count)
 				if new_tier != int(z.get("current_tier", -1)):
 					z["current_tier"] = new_tier
 					z["tier_change_time"] = now
+					# Phase 7.5: 사운드 큐 emit
+					_emit_sound_cue(new_tier, old_tier, hid, now)
 		else:
 			_zones[hid] = {
 				"pos": pos,
@@ -88,13 +94,17 @@ func apply_snapshot(hotspots: Dictionary, interest: Dictionary) -> void:
 				"current_tier": _tier_for_count(count),
 				"tier_change_time": now,
 			}
-	# 사라진 zone: fading 시작
+	# 사라진 zone: fading 시작 + gone sound
 	for hid in _zones.keys():
 		if not seen.has(hid):
 			var z: Dictionary = _zones[hid]
 			if z["state"] != "fading":
 				z["state"] = "fading"
 				z["fade_start_time"] = now
+				# Phase 7.5: zone 제거 → gone 사운드.
+				# 이미 count 1→0으로 gone이 난 tier 0 zone은 제거 시 중복 재생하지 않음.
+				if int(z.get("current_tier", 0)) > 0:
+					_emit_gone_sound_cue(hid, now)
 
 
 func update(delta: float) -> void:
@@ -126,6 +136,9 @@ func update(delta: float) -> void:
 			to_remove.append(hid)
 	for hid in to_remove:
 		_zones.erase(hid)
+		_last_sound_at.erase(hid)
+		_last_sound_at.erase(hid + "_gone")
+		_erase_sound_cooldowns(hid)
 
 
 # 그릴 아이템 반환 (Main.gd가 카메라 컬링 + draw_arc/draw_circle 호출)
@@ -164,6 +177,41 @@ func zone_count() -> int:
 
 func has_zone(hid: int) -> bool:
 	return _zones.has(hid)
+
+
+# Phase 7.5: tier 변화 → 사운드 cue (attention/decline/gone). cooldown으로 반복 방지.
+func _emit_sound_cue(new_tier: int, old_tier: int, hid: int, now: float) -> void:
+	if new_tier > old_tier:
+		_emit_sound_cue_type("attention", hid, now)
+	elif new_tier < old_tier:
+		if new_tier == 0:
+			_emit_sound_cue_type("gone", hid, now)
+		else:
+			_emit_sound_cue_type("decline", hid, now)
+
+
+func _emit_gone_sound_cue(hid: int, now: float) -> void:
+	_emit_sound_cue_type("gone", hid, now)
+
+
+func _emit_sound_cue_type(type: String, hid: int, now: float) -> void:
+	var key := "%d:%s" % [hid, type]
+	if _last_sound_at.has(key):
+		var last_time: float = float(_last_sound_at[key])
+		if now - last_time < SOUND_COOLDOWN:
+			return
+	_last_sound_at[key] = now
+	interest_sound_cue.emit(type, hid)
+
+
+func _erase_sound_cooldowns(hid: int) -> void:
+	var prefix := "%d:" % hid
+	var keys_to_remove := []
+	for key in _last_sound_at.keys():
+		if String(key).begins_with(prefix):
+			keys_to_remove.append(key)
+	for key in keys_to_remove:
+		_last_sound_at.erase(key)
 
 
 static func color_for_tier(tier: int) -> Color:
