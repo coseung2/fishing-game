@@ -380,14 +380,13 @@ func _ready() -> void:
 	randomize()
 	# Phase 11: --server flag → load dedicated server scene directly
 	if _has_user_arg("--server") or "--server" in OS.get_cmdline_user_args():
-		var server_scene := load("res://scenes/server/DedicatedServer.tscn")
-		if server_scene != null:
-			var instance := server_scene.instantiate()
-			add_child(instance)
-			# Don't initialize client-side systems — server handles itself
-			set_process(false)
-			return
-	var ip_arg := _user_arg_value("--server-ip")
+		var server_scene: PackedScene = load("res://scenes/server/DedicatedServer.tscn")
+		var instance: Node = server_scene.instantiate()
+		add_child(instance)
+		# Don't initialize client-side systems — server handles itself
+		set_process(false)
+		return
+	var ip_arg := _user_arg_value("--s...[truncated]
 	if ip_arg != "":
 		server_host = ip_arg
 	var port_arg := _user_arg_value("--server-port")

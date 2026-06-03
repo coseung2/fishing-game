@@ -114,7 +114,7 @@ func request_cast(_params: Dictionary = {}) -> void:
 	# 5. Check hotspot bonus
 	var hotspot_mult: float = 1.0
 	if hotspot_manager != null:
-		var hotspots := hotspot_manager.hotspots
+		var hotspots: Dictionary = hotspot_manager.hotspots
 		for hid in hotspots.keys():
 			var h: Dictionary = hotspots[hid]
 			if not h.get("active", false):
