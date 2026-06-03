@@ -8,7 +8,32 @@
     "x": 28,
     "y": 65
   },
-  "hotspot_zones": [],
+  "hotspot_zones": [
+    {
+      "id": "spawn_lake",
+      "kind": "lake",
+      "x": 36,
+      "y": 50,
+      "w": 20,
+      "h": 22,
+      "interest_radius_px": 192.0,
+      "spawn_rate_mult": 2.0,
+      "max_duration": 180.0,
+      "weight": 1.0
+    },
+    {
+      "id": "right_sea",
+      "kind": "sea",
+      "x": 192,
+      "y": 0,
+      "w": 64,
+      "h": 128,
+      "interest_radius_px": 256.0,
+      "spawn_rate_mult": 2.5,
+      "max_duration": 180.0,
+      "weight": 1.5
+    }
+  ],
   "tile_index": {
     "grass_a": 0,
     "grass_b": 1,

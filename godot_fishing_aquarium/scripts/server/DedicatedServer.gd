@@ -25,6 +25,7 @@ func _ready() -> void:
 	hotspot = HotspotManagerScript.new()
 	add_child(hotspot)
 	world.hotspot_data_provider = Callable(hotspot, "get_snapshot_data")
+	world.hotspot_manager = hotspot
 
 	fight_manager = ServerFightManagerScript.new()
 	add_child(fight_manager)

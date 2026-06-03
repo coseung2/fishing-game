@@ -11,6 +11,9 @@ var snapshot_accum := 0.0
 # Phase 4: DedicatedServer가 설정 — snapshot에 핫스팟 데이터 포함
 var hotspot_data_provider: Callable = Callable()
 
+# Phase 6: HotspotManager 직접 참조 (Interest Area 계산용)
+var hotspot_manager  # HotspotManager
+
 # Phase 5: DedicatedServer가 설정 — 서버 권위 전투
 var fight_manager  # ServerFightManager
 
@@ -63,13 +66,22 @@ func _server_tick(delta: float) -> void:
 
 func _broadcast_snapshot() -> void:
 	var packed := {}
+	var player_positions: Array = []
 	for pid in players.keys():
-		packed[str(pid)] = GameStateScript.server_to_wire(players[pid])
+		var st: Dictionary = players[pid]
+		packed[str(pid)] = GameStateScript.server_to_wire(st)
+		if st.has("pos") and st["pos"] is Vector2:
+			player_positions.append(st["pos"])
 	# Phase 4: 핫스팟 데이터를 snapshot에 포함
 	if hotspot_data_provider.is_valid():
 		var hs: Variant = hotspot_data_provider.call()
 		if not hs.is_empty():
 			packed["_hotspots"] = hs
+	# Phase 6: Interest Area — 각 활성 hotspot의 zone 내 플레이어 수
+	if hotspot_manager != null:
+		var interest: Variant = hotspot_manager.get_interest_areas(player_positions)
+		if not interest.is_empty():
+			packed["_interest"] = interest
 	# Phase 5: 전투 상태를 snapshot에 포함
 	if fight_manager != null:
 		var fight_data: Variant = fight_manager.get_snapshot_data()
