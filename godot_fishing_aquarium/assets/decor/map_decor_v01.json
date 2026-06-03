@@ -3,7 +3,7 @@
   "category": "decor_atlas",
   "path": "res://assets/decor/map_decor_v01.png",
   "atlas_width": 256,
-  "atlas_height": 416,
+  "atlas_height": 544,
   "sections": {
     "small_32x32": {
       "cell_size": [
@@ -23,7 +23,7 @@
         64
       ],
       "cols": 4,
-      "rows": 4,
+      "rows": 6,
       "grid_offset": [
         0,
         160
@@ -725,6 +725,90 @@
       "atlas_pos": [
         2,
         8
+      ],
+      "pixel_size": [
+        64,
+        64
+      ]
+    },
+    {
+      "atlas_index": 1015,
+      "name": "bait_shop",
+      "category": "facility",
+      "kind": "large",
+      "atlas_pos": [
+        0,
+        9
+      ],
+      "pixel_size": [
+        64,
+        64
+      ]
+    },
+    {
+      "atlas_index": 1016,
+      "name": "hatchery",
+      "category": "facility",
+      "kind": "large",
+      "atlas_pos": [
+        1,
+        9
+      ],
+      "pixel_size": [
+        64,
+        64
+      ]
+    },
+    {
+      "atlas_index": 1017,
+      "name": "feed_storage",
+      "category": "facility",
+      "kind": "large",
+      "atlas_pos": [
+        2,
+        9
+      ],
+      "pixel_size": [
+        64,
+        64
+      ]
+    },
+    {
+      "atlas_index": 1018,
+      "name": "research_equipment",
+      "category": "facility",
+      "kind": "large",
+      "atlas_pos": [
+        3,
+        9
+      ],
+      "pixel_size": [
+        64,
+        64
+      ]
+    },
+    {
+      "atlas_index": 1019,
+      "name": "pier",
+      "category": "facility",
+      "kind": "large",
+      "atlas_pos": [
+        0,
+        10
+      ],
+      "pixel_size": [
+        64,
+        64
+      ]
+    },
+    {
+      "atlas_index": 1020,
+      "name": "bridge_wood",
+      "category": "facility",
+      "kind": "large",
+      "atlas_pos": [
+        1,
+        10
       ],
       "pixel_size": [
         64,

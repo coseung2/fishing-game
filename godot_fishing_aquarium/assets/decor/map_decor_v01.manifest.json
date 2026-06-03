@@ -1,11 +1,11 @@
 {
-  "version": "v01",
-  "phase": "Phase 4 (map polish 9 phases)",
-  "prop_count": 50,
+  "version": "v01 + facilities",
+  "phase": "Phase 4 + 5 (map polish 9 phases)",
+  "prop_count": 56,
   "categories": {
     "shoreline": 15,
     "grass": 10,
-    "facility": 15,
+    "facility": 21,
     "aquarium": 10
   },
   "palette": {
@@ -66,6 +66,16 @@
     "small_bush",
     "fallen_leaves",
     "acorn",
+    "small_tank_a",
+    "small_tank_b",
+    "tank_filter",
+    "tank_plant_a",
+    "tank_plant_b",
+    "tank_decor_castle",
+    "tank_decor_shipwreck",
+    "tank_decor_cave",
+    "tank_substrate_gravel",
+    "tank_substrate_sand",
     "wood_fence_h",
     "wood_fence_v",
     "lantern_standing",
@@ -81,15 +91,11 @@
     "stone_path_marker",
     "flag_pole",
     "signboard",
-    "small_tank_a",
-    "small_tank_b",
-    "tank_filter",
-    "tank_plant_a",
-    "tank_plant_b",
-    "tank_decor_castle",
-    "tank_decor_shipwreck",
-    "tank_decor_cave",
-    "tank_substrate_gravel",
-    "tank_substrate_sand"
+    "bait_shop",
+    "hatchery",
+    "feed_storage",
+    "research_equipment",
+    "pier",
+    "bridge_wood"
   ]
 }

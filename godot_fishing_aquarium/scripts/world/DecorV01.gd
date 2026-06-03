@@ -69,6 +69,13 @@ const PROP_INDEX := {
 	"stone_path_marker": {"idx": 1012, "kind": "large", "category": "facility"},
 	"flag_pole": {"idx": 1013, "kind": "large", "category": "facility"},
 	"signboard": {"idx": 1014, "kind": "large", "category": "facility"},
+	# Phase 5 시설 건물 6개 (명시적 atlas_pos: row, col)
+	"bait_shop": {"idx": 1015, "kind": "large", "category": "facility", "_row": 4, "_col": 0},
+	"hatchery": {"idx": 1016, "kind": "large", "category": "facility", "_row": 4, "_col": 1},
+	"feed_storage": {"idx": 1017, "kind": "large", "category": "facility", "_row": 4, "_col": 2},
+	"research_equipment": {"idx": 1018, "kind": "large", "category": "facility", "_row": 4, "_col": 3},
+	"pier": {"idx": 1019, "kind": "large", "category": "facility", "_row": 5, "_col": 0},
+	"bridge_wood": {"idx": 1020, "kind": "large", "category": "facility", "_row": 5, "_col": 1},
 	# 수족관 10
 	"small_tank_a": {"idx": 25, "kind": "small", "category": "aquarium"},
 	"small_tank_b": {"idx": 26, "kind": "small", "category": "aquarium"},
@@ -92,7 +99,9 @@ const CATEGORY_NAMES := {
 		"mushroom_red", "mushroom_brown", "small_bush", "fallen_leaves", "acorn"],
 	"facility": ["wood_fence_h", "wood_fence_v", "lantern_standing", "sign_wood", "barrel_fish",
 		"crate_wood", "anvil", "workbench", "chest", "net_drying", "mailbox", "well",
-		"stone_path_marker", "flag_pole", "signboard"],
+		"stone_path_marker", "flag_pole", "signboard",
+		# Phase 5
+		"bait_shop", "hatchery", "feed_storage", "research_equipment", "pier", "bridge_wood"],
 	"aquarium": ["small_tank_a", "small_tank_b", "tank_filter", "tank_plant_a", "tank_plant_b",
 		"tank_decor_castle", "tank_decor_shipwreck", "tank_decor_cave",
 		"tank_substrate_gravel", "tank_substrate_sand"],
@@ -107,7 +116,13 @@ static func get_atlas_pos(prop_name: String) -> Dictionary:
 	var entry: Dictionary = PROP_INDEX[prop_name]
 	var idx: int = entry.idx
 	if entry.kind == "large":
-		# 1000+ → large 0..14
+		# 명시적 atlas_pos (Phase 5+) 가 있으면 우선 사용
+		if entry.has("_row"):
+			return {
+				"pos": Vector2i(entry._col, 5 + entry._row),
+				"size": LARGE_CELL,
+			}
+		# 레거시: idx 1000+ → LARGE_COLS=4 연속 배치 (row 0-3)
 		var large_idx: int = idx - 1000
 		var col: int = large_idx % LARGE_COLS
 		var row: int = large_idx / LARGE_COLS
