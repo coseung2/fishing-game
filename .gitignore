@@ -47,3 +47,6 @@ exports/
 .venv-audio/
 venv/
 .env/
+
+# Worktrees
+.worktrees/
