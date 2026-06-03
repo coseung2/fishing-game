@@ -4,7 +4,7 @@ extends Node
 # ServerFightManager — 서버 권한 낚시 전투 관리
 #
 # Phase 5: FightModel.update_fight_state()를 서버 틱마다 실행
-# 각 플레이어의 fight state를 관리하고, snapshot broadcast에 포함시킴
+# Phase 8b: Vector 상태 (rod_pos/lure_pos/fish_pos) 추가
 ##
 
 const FightModelScript := preload("res://scripts/fishing/FightModel.gd")
@@ -40,6 +40,13 @@ func start_fight(peer_id: int, fish_data: Dictionary, tackle_data: Dictionary) -
 		"line_control": tackle_data.get("line_control", 1.0),
 		"hook_hold": tackle_data.get("hook_hold", 1.0),
 		"rod_tier": tackle_data.get("rod_tier", 1),
+		# Phase 8b: Vector state
+		"rod_pos": Vector2.ZERO,
+		"lure_pos": Vector2(tackle_data.get("distance", 120.0), -tackle_data.get("float_depth_m", 1.2)),
+		"fish_pos": Vector2(tackle_data.get("distance", 120.0), -1.5),
+		"line_vector": Vector2.ZERO,
+		"tension_vector": Vector2.ZERO,
+		"slack_length": 8.0,
 	}
 	fights[peer_id] = state
 	print("[FIGHT] started for peer %s, fish=%s" % [peer_id, fish_data.get("name", "?")])
@@ -131,5 +138,11 @@ func get_snapshot_data() -> Dictionary:
 			"result": s.get("result", ""),
 			"done": s.get("_done", false),
 			"fish": s.get("fish", {}),
+			# Phase 8b: Vector fields (클라이언트 렌더링용)
+			"rod_pos": s.get("rod_pos", Vector2.ZERO),
+			"lure_pos": s.get("lure_pos", Vector2.ZERO),
+			"fish_pos": s.get("fish_pos", Vector2.ZERO),
+			"line_vector": s.get("line_vector", Vector2.ZERO),
+			"tension_vector": s.get("tension_vector", Vector2.ZERO),
 		}
 	return packed

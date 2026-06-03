@@ -26,17 +26,17 @@ func update_fight_state(state: Dictionary, input: Dictionary, data: Dictionary, 
 	var rod_control := (1.0 + float(rod_tier) * 0.085) * float(data.get("line_control", DEFAULT_LINE_CONTROL))
 	var max_tension: float = min(132.0, float(data.get("line_strength", DEFAULT_LINE_STRENGTH)) + float(rod_tier) * 2.2)
 	var fish_pull := _fish_pattern_pull(fish, time) * 0.16
-	var fish_side := float(next.get("fish_side", 0.0))
-	var direction_match: float = 1.0 - clampf(abs(rod_aim - fish_side), 0.0, 1.5) / 1.5
+	var fish_side_val := float(next.get("fish_side", 0.0))
+	var direction_match: float = 1.0 - clampf(abs(rod_aim - fish_side_val), 0.0, 1.5) / 1.5
 	var depth_match := _rod_depth_match(next, rod_pitch)
 	var burst_pressure := 1.0 if float(next.get("burst_timer", 0.0)) > 0.0 else 0.0
-	var reel_tension := (18.0 + float(fish.get("difficulty", 24.0)) * 0.07) if is_reeling else 0.0
+	var reel_tension_val := (18.0 + float(fish.get("difficulty", 24.0)) * 0.07) if is_reeling else 0.0
 	var line_relax := 0.0 if is_reeling else 5.2
 	var mismatch_tension := ((1.0 - direction_match) + (1.0 - depth_match) * 0.65) * (12.0 + float(fish.get("difficulty", 24.0)) * 0.18) * burst_pressure
-	var dive_tension: float = max(0.0, float(next.get("fish_depth", 0.5)) - float(next.get("bait_depth", 0.5))) * 1.1
+	var dive_tension_val: float = max(0.0, float(next.get("fish_depth", 0.5)) - float(next.get("bait_depth", 0.5))) * 1.1
 	var relief: float = max(0.0, float(next.get("tension", 42.0)) - 72.0) * 0.18 * rod_control * (0.62 + direction_match * 0.36 + depth_match * 0.22)
 
-	next["tension"] = clampf(float(next.get("tension", 42.0)) + (fish_pull + reel_tension + mismatch_tension + dive_tension - line_relax - relief) * delta, 0.0, 125.0)
+	next["tension"] = clampf(float(next.get("tension", 42.0)) + (fish_pull + reel_tension_val + mismatch_tension + dive_tension_val - line_relax - relief) * delta, 0.0, 125.0)
 	var tension := float(next["tension"])
 	var reel_gain := 0.45 + direction_match * 0.58 + depth_match * 0.32
 
@@ -66,6 +66,13 @@ func update_fight_state(state: Dictionary, input: Dictionary, data: Dictionary, 
 
 	next["direction_match"] = direction_match
 	next["depth_match"] = depth_match
+
+	# ── Phase 8b: Vector state (additive, no regression) ──
+	next = _ensure_vector_state(next, data)
+	next = _update_vector_positions(next)
+	next = _update_line_tension_vector(next)
+
+	# ── Result ──
 	next["result"] = ""
 	if tension >= max_tension:
 		next["result"] = "line_break"
@@ -76,6 +83,57 @@ func update_fight_state(state: Dictionary, input: Dictionary, data: Dictionary, 
 	return next
 
 
+# ── Vector state helpers (Phase 8b) ──
+
+func _ensure_vector_state(state: Dictionary, data: Dictionary = {}) -> Dictionary:
+	## 1회성 bootstraps: scalar → vector fields if missing.
+	if not state.has("rod_pos"):
+		state["rod_pos"] = Vector2.ZERO
+	if not state.has("lure_pos"):
+		var distance := float(state.get("distance", 120.0))
+		var bait_depth := float(state.get("bait_depth", 1.0))
+		state["lure_pos"] = Vector2(distance, -bait_depth)
+	if not state.has("fish_pos"):
+		var fish_side := float(state.get("fish_side", 0.0))
+		var fish_depth := float(state.get("fish_depth", 1.5))
+		var distance := float(state.get("distance", 120.0))
+		state["fish_pos"] = Vector2(distance + fish_side * 32.0, -fish_depth)
+	if not state.has("line_vector"):
+		state["line_vector"] = Vector2.ZERO
+	if not state.has("tension_vector"):
+		state["tension_vector"] = Vector2.ZERO
+	if not state.has("slack_length"):
+		state["slack_length"] = 8.0
+	return state
+
+
+func _update_vector_positions(state: Dictionary) -> Dictionary:
+	## 매 틱: scalar → Vector2 동기화 (보조적, 거울)
+	var distance := float(state.get("distance", 120.0))
+	var bait_depth := float(state.get("bait_depth", 1.0))
+	var fish_side := float(state.get("fish_side", 0.0))
+	var fish_depth := float(state.get("fish_depth", 1.5))
+	state["lure_pos"] = Vector2(distance, -bait_depth)
+	state["fish_pos"] = Vector2(distance + fish_side * 32.0, -fish_depth)
+	return state
+
+
+func _update_line_tension_vector(state: Dictionary) -> Dictionary:
+	## line_vector + tension_vector 계산 (tension scalar 기반 보조)
+	var rod_pos: Vector2 = state.get("rod_pos", Vector2.ZERO)
+	var fish_pos: Vector2 = state.get("fish_pos", Vector2.ZERO)
+	var tension_val := float(state.get("tension", 42.0))
+	var line_vec := fish_pos - rod_pos
+	state["line_vector"] = line_vec
+	if line_vec.length() > 0.001:
+		state["tension_vector"] = line_vec.normalized() * tension_val
+	else:
+		state["tension_vector"] = Vector2.ZERO
+	return state
+
+
+# ── Existing fish AI ──
+
 func _update_fish_motion(state: Dictionary, fish: Dictionary, delta: float, time: float) -> Dictionary:
 	var side := float(state.get("fish_side", 0.0))
 	var side_velocity := float(state.get("fish_side_velocity", 0.0))
@@ -83,17 +141,14 @@ func _update_fish_motion(state: Dictionary, fish: Dictionary, delta: float, time
 	var cooldown: float = max(0.0, float(state.get("burst_cooldown", 0.0)) - delta)
 	var difficulty := float(fish.get("difficulty", 24.0))
 	var speed := float(fish.get("speed", 1.0))
-	# 난이도 스케일: 쉬운 물고기는 전반적 패턴 약하게
 	var diff_scale := clampf(0.4 + difficulty / 50.0, 0.4, 1.0)
 
-	# 첫 프레임: 초기 cooldown 부여 (즉시 burst 방지)
 	if not state.has("_motion_initialized"):
 		state["_motion_initialized"] = true
 		cooldown = randf_range(1.5, 3.0) * (2.0 - diff_scale)
 		state["burst_cooldown"] = cooldown
 
 	if cooldown <= 0.0 and burst_timer <= 0.0:
-		# 쿨다운 기준: 2.6~5.0초, speed 보정 후 최소 1.5초 유지
 		var base_cd := randf_range(2.6, 5.0)
 		cooldown = maxf(1.5, base_cd / max(0.1, speed))
 		burst_timer = randf_range(0.5, 0.8)
@@ -104,18 +159,15 @@ func _update_fish_motion(state: Dictionary, fish: Dictionary, delta: float, time
 	else:
 		state["burst_started"] = false
 
-	# 타겟 위치: burst 중엔 결정된 방향, 평소는 sin 파 (진폭 축소)
 	var base_amp := 0.45 * diff_scale
 	var burst_amp := 1.0 * diff_scale
 	var target_side := float(state.get("burst_side", 0.0)) * burst_amp if burst_timer > 0.0 else sin(time * 1.7 * speed + difficulty) * base_amp
-	# 관성 기반 이동: velocity로 부드러운 가속/감속
 	var move_rate := 4.0 + speed * (3.0 if burst_timer > 0.0 else 1.2)
 	var desired_velocity := (target_side - side) * move_rate
 	var acceleration := 6.0 + speed * (3.0 if burst_timer > 0.0 else 2.0)
 	side_velocity = move_toward(side_velocity, desired_velocity, delta * acceleration)
 	side += side_velocity * delta
 
-	# 경계 도달 시 velocity 감쇠 (clamp 경계에서 튀는 현상 방지)
 	if abs(side) >= 0.99:
 		side_velocity *= 0.5
 	side = clampf(side, -1.0, 1.0)
@@ -125,7 +177,6 @@ func _update_fish_motion(state: Dictionary, fish: Dictionary, delta: float, time
 	if burst_timer > 0.0 and String(fish.get("pattern", "steady")) == "dive":
 		target_depth = min(bottom_depth, target_depth + 1.9 * diff_scale)
 	elif burst_timer > 0.0:
-		# burst 시작 시 결정된 depth_offset 사용 (매 프레임 재계산 금지)
 		var burst_offset := float(state.get("burst_depth_offset", 0.0)) * diff_scale
 		target_depth = clampf(target_depth + burst_offset, 0.25, bottom_depth)
 
