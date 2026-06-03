@@ -1,17 +1,21 @@
 extends Node2D
 class_name BobberProjectile
 
-## 찌 포물선 궤적. _process() 기반 수식 보간. 물리 엔진 불필요.
+## 찌 포물선 궤적. Verlet 물리 기반 (LurePhysicsModel).
+## Node 의존성 없이 순수 모델로 계산 → 서버 호환 가능.
 
 signal landed(world_pos: Vector2)
 
+const LurePhysicsModelScript := preload("res://scripts/fishing/LurePhysicsModel.gd")
+
 var _active := false
 var _elapsed := 0.0
-var _duration := 0.6
+var _max_age := 2.2
 
 var _from_world := Vector2.ZERO
 var _to_world := Vector2.ZERO
-var _arc_height := 80.0
+var _physics_state: Dictionary = {}
+var _emitted_landed := false
 
 ## bobber visual
 var _bobber: ColorRect
@@ -31,23 +35,29 @@ func _ready() -> void:
 func launch(from_world: Vector2, to_world: Vector2, power: float, duration: float = -1.0) -> void:
 	_from_world = from_world
 	_to_world = to_world
-	_arc_height = lerpf(40.0, 140.0, power)
+	_physics_state = LurePhysicsModelScript.initial_state(from_world, to_world, power, {
+		"fixed_delta": 1.0 / 60.0,
+		"water_y": to_world.y,
+	})
 
 	if duration > 0.0:
-		_duration = duration
+		_max_age = duration
 	else:
-		_duration = lerpf(0.38, 0.82, power)
+		_max_age = lerpf(1.5, 2.5, power)
 
 	_elapsed = 0.0
+	_emitted_landed = false
 	_active = true
 	visible = true
-	position = _from_world
+	position = from_world
 	set_process(true)
 
 
 func reset() -> void:
 	_active = false
+	_emitted_landed = false
 	_elapsed = 0.0
+	_physics_state = {}
 	visible = false
 	set_process(false)
 
@@ -61,25 +71,19 @@ func _process(delta: float) -> void:
 		return
 
 	_elapsed += delta
-	var t := clampf(_elapsed / _duration, 0.0, 1.0)
+	var step_delta := minf(delta, 1.0 / 30.0)  # cap to prevent tunneling
+	_physics_state = LurePhysicsModelScript.step(_physics_state, step_delta)
+	position = _physics_state.get("pos", position)
 
-	# Arc position
-	var linear_pos: Vector2 = _from_world.lerp(_to_world, t)
-	var y_offset: float = -sin(t * PI) * _arc_height
-	position = linear_pos + Vector2(0.0, y_offset)
-
-	# Scale bobber for depth effect
+	# Visual: scale grows slightly, alpha fades over flight
+	var t := clampf(_elapsed / _max_age, 0.0, 1.0)
 	_bobber.scale = Vector2.ONE * (1.0 + t * 0.3)
 	_bobber.color.a = 1.0 - t * 0.15
 
-	if t >= 1.0:
+	if LurePhysicsModelScript.is_landed(_physics_state) and not _emitted_landed:
+		_emitted_landed = true
 		_active = false
 		visible = false
 		set_process(false)
-		landed.emit(_to_world)
-
-
-func _arc_position(from_world: Vector2, to_world: Vector2, t: float, arc_height: float) -> Vector2:
-	var linear: Vector2 = from_world.lerp(to_world, t)
-	var y_offset: float = -sin(t * PI) * arc_height
-	return linear + Vector2(0.0, y_offset)
+		var landed_pos: Variant = _physics_state.get("landed_pos", null)
+		landed.emit(landed_pos if landed_pos is Vector2 else _to_world)
