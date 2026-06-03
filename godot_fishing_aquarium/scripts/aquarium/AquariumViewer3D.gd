@@ -85,7 +85,18 @@ func _ready() -> void:
 func set_profile(p: AquariumDataRef.AquariumProfile) -> void:
 	profile = p
 	if is_inside_tree():
-		_apply_profile()
+		_rebuild_3d_world()
+
+
+func _rebuild_3d_world() -> void:
+	clear_decorations()
+	clear_fish()
+	_apply_profile()
+	if profile != null:
+		for d in profile.decorations:
+			add_decoration(d.item_id, d.pos, d.rot, d.scale_mult, d.surface)
+		for f in profile.fish_slots:
+			add_fish(f.individual_id, f.species_id, f.pos_offset, f.swim_zone)
 
 
 func _apply_profile() -> void:
