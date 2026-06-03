@@ -282,6 +282,9 @@ var selected_bait := "worm"
 var rod_tier := 1
 var line_setup := 1
 var hook_setup := 1
+# Phase 11: Server connection target (configurable via --server-ip --server-port)
+var server_host := NetworkConfigScript.DEFAULT_HOST
+var server_port := NetworkConfigScript.DEFAULT_PORT
 var float_depth_m := 1.2
 var bag := []
 var aquarium := []
@@ -382,6 +385,12 @@ func _ready() -> void:
 			# Don't initialize client-side systems — server handles itself
 			set_process(false)
 			return
+	var ip_arg := _user_arg_value("--server-ip")
+	if ip_arg != "":
+		server_host = ip_arg
+	var port_arg := _user_arg_value("--server-port")
+	if port_arg != "":
+		server_port = int(port_arg)
 	if not is_automation_run():
 		get_window().mode = Window.MODE_FULLSCREEN
 	var telemetry_arg := _user_arg_value("--telemetry-path")
@@ -3571,7 +3580,7 @@ func main_menu_options() -> Array:
 	return [
 		{"id": "new", "label": "새게임", "enabled": true, "hint": "처음부터 낚시터로 들어갑니다"},
 		{"id": "continue", "label": "이어하기", "enabled": has_save_game(), "hint": "저장된 수족관과 장비로 계속합니다"},
-		{"id": "online", "label": "온라인 접속", "enabled": true, "hint": "서버에 접속해서 다른 낚시꾼과 만납니다"},
+		{"id": "online", "label": "온라인 접속", "enabled": true, "hint": "서버 %s:%d · 접속해서 다른 낚시꾼과 만납니다" % [server_host, server_port]},
 		{"id": "asset_review", "label": "에셋 보기", "enabled": true, "hint": "현재 적용된 PNG/Sprite 에셋을 검수합니다"},
 		{"id": "quit", "label": "종료", "enabled": true, "hint": "게임을 닫습니다"},
 	]
@@ -3648,8 +3657,8 @@ func _connect_online() -> void:
 		network_client.disconnected_from_server.connect(_on_online_disconnected)
 	if snap_interpolator == null:
 		snap_interpolator = SnapshotInterpolatorScript.new()
-	var host := NetworkConfigScript.DEFAULT_HOST
-	var port := NetworkConfigScript.DEFAULT_PORT
+	var host := server_host
+	var port := server_port
 	menu_status_text = "서버 %s:%d 에 접속하는 중..." % [host, port]
 	if not network_client.connect_to_server(host, port):
 		menu_status_text = "서버 접속 실패"
