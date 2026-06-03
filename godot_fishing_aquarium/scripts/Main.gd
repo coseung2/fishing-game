@@ -248,6 +248,11 @@ var current_region_map: RegionMap
 var current_fishing_context: Dictionary = {}
 var map_positions: Dictionary = {}  # map_key -> Vector2 saved
 var current_time_band: String = "day"
+# Phase 1: 맵 manifest 정규화 결과 저장 (world size, spawn, hotspot zones)
+# _load_map_manifest() → _apply_map_manifest() 흐름으로 채워짐
+var manifest_spawn: Dictionary = {}
+var manifest_hotspot_zones: Array = []
+var manifest_tile_size: float = 32.0
 
 # 온라인 멀티플레이
 var online_mode := OnlineMode.OFFLINE
@@ -4353,6 +4358,48 @@ func warp_to_reference_screen() -> void:
 	print("REFERENCE_SCREEN_WARP player=%s camera=%s viewport=%s" % [player_pos, camera_pos, viewport_size])
 
 
+## 맵 manifest 정규화/적용 헬퍼 (Phase 1: 월드 크기 manifest 우선 정책)
+## _load_map_manifest: map_path의 tilemap을 setup 후 map_data(dict)를 반환
+## _apply_map_manifest: map_data를 current_world_size / manifest_spawn / manifest_hotspot_zones에 반영
+func _load_map_manifest(map_path: String) -> Dictionary:
+	if world_tilemap == null or not world_tilemap.has_method("setup_for_path"):
+		return {}
+	if not bool(world_tilemap.call("setup_for_path", map_path)):
+		return {}
+	if not world_tilemap.has_method("get_map_data"):
+		return {}
+	return world_tilemap.call("get_map_data")
+
+
+func _apply_map_manifest(map_data: Dictionary) -> void:
+	if map_data.is_empty():
+		push_warning("_apply_map_manifest: map_data empty, fallback to WORLD_SIZE")
+		current_world_size = WORLD_SIZE
+		manifest_spawn = {}
+		manifest_hotspot_zones = []
+		manifest_tile_size = 32.0
+		return
+	var tile_size := float(map_data.get("tile_size", 32))
+	if tile_size <= 0.0:
+		tile_size = 32.0
+	var w := float(map_data.get("width", int(WORLD_SIZE.x / tile_size)))
+	var h := float(map_data.get("height", int(WORLD_SIZE.y / tile_size)))
+	current_world_size = Vector2(w * tile_size, h * tile_size)
+	manifest_tile_size = tile_size
+	var spawn_raw: Variant = map_data.get("spawn", {})
+	# spawn 좌표는 **타일 단위** (예: {"x":16, "y":18} → 픽셀 중심 (16*32+16, 18*32+16) = (528, 592))
+	# Phase 5에서 manifest_spawn을 player_pos 픽셀 좌표로 환산하여 적용 예정
+	manifest_spawn = spawn_raw if spawn_raw is Dictionary else {}
+	# hotspot_zones는 일관성 위해 Array[Dictionary]로 정규화
+	var zones_raw: Variant = map_data.get("hotspot_zones", [])
+	var zones: Array = []
+	if zones_raw is Array:
+		for z in zones_raw:
+			if z is Dictionary:
+				zones.append(z)
+	manifest_hotspot_zones = zones
+
+
 func apply_region(region_key: String) -> bool:
 	if phase != FishingPhase.NONE:
 		return false
@@ -4360,13 +4407,13 @@ func apply_region(region_key: String) -> bool:
 	var map_data := {}
 	if region_key == "base":
 		active_region_key = "base"
-		current_world_size = WORLD_SIZE
 		fishing_spots = base_fishing_spots.duplicate(true)
 		fish_catalog = base_fish_catalog.duplicate(true)
-		if world_tilemap != null and world_tilemap.has_method("setup_for_path"):
-			if not bool(world_tilemap.call("setup_for_path", WorldTileMapRendererScript.MAP_PATH)):
-				return false
-		map_data = world_tilemap.call("get_map_data") if world_tilemap != null and world_tilemap.has_method("get_map_data") else {}
+		map_data = _load_map_manifest(WorldTileMapRendererScript.MAP_PATH)
+		if map_data.is_empty():
+			push_error("apply_region(base): _load_map_manifest returned empty, abort")
+			return false
+		_apply_map_manifest(map_data)
 	else:
 		map_data = DataDBScript.get_region_map_data(region_key)
 		if map_data.is_empty():
@@ -4375,12 +4422,15 @@ func apply_region(region_key: String) -> bool:
 		if region_fish.is_empty():
 			return false
 		active_region_key = region_key
-		current_world_size = Vector2(float(map_data.get("width", 72)) * 32.0, float(map_data.get("height", 29)) * 32.0)
 		fishing_spots = region_fishing_spots(region_key, map_data)
 		fish_catalog = FishSpeciesScript.ensure_catalog_species_ids(region_fish)
+		# manifest 우선: current_world_size는 _apply_map_manifest로 일원화
+		var region_map_path := DataDBScript.get_region_map_path(region_key)
 		if world_tilemap != null and world_tilemap.has_method("setup_for_path"):
-			if not bool(world_tilemap.call("setup_for_path", DataDBScript.get_region_map_path(region_key))):
+			if not bool(world_tilemap.call("setup_for_path", region_map_path)):
 				return false
+		# map_data는 DataDBScript가 이미 채워준 dict 사용 + manifest 동기화
+		_apply_map_manifest(map_data)
 	_update_region_world_nodes(map_data)
 	# Phase 6: WaterDepthLayer region transition + map data update
 	# ★ transition → set_map_data 순서 중요
@@ -4446,10 +4496,8 @@ func load_map_selection(key: String) -> bool:
 		if not bool(world_tilemap.call("setup_for_path", map_path)):
 			return false
 		map_data = world_tilemap.call("get_map_data") if world_tilemap.has_method("get_map_data") else {}
-	current_world_size = Vector2(
-		float(map_data.get("width", 72)) * 32.0,
-		float(map_data.get("height", 29)) * 32.0
-	)
+	# Phase 1: manifest 우선 — current_world_size / manifest_* 일원화
+	_apply_map_manifest(map_data)
 	if world_props != null and world_props.has_method("setup"):
 		world_props.call("setup", map_data)
 	if world_water_overlays != null and world_water_overlays.has_method("setup"):

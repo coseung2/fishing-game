@@ -1,7 +1,7 @@
 class_name WorldTileMapRenderer
 extends Node2D
 
-const MAP_PATH := "res://assets/maps/fishery_overworld_tilemap_v26.json"
+const MAP_PATH := "res://assets/maps/fishery_overworld_tilemap_v28.json"
 # Phase 2: v08 타일셋 (map polish 9 phases) — 24+8 alias, 새 팔레트, autotile
 const MAP_PATH_V28 := "res://assets/maps/fishery_overworld_tilemap_v28.json"
 const TILESET_V08_PATH := "res://assets/tilesets/map_tiles_fishery_generated_v08.png"

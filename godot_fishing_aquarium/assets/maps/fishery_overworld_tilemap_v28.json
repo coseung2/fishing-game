@@ -4,6 +4,8 @@
   "width": 72,
   "height": 29,
   "tileset": "res://assets/tilesets/map_tiles_fishery_generated_v08.png",
+  "spawn": { "x": 16, "y": 18 },
+  "hotspot_zones": [],
   "tile_index": {
     "grass_a": 0,
     "grass_b": 1,
