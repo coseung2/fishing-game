@@ -7,6 +7,18 @@ const EDGE_TOP := 62.0
 const EDGE_BOTTOM := 38.0
 const SOUTH_BLOCK_Y := 700.0
 
+## v30: 보이지 않는 SOUTH_BLOCK 경계 위에 시각적 표식(울타리/낭떠러지)을 그리기 위한 좌표 리스트
+## - span_x: 맵 가로 폭 (월드 px)
+## - gap: 표식 사이 간격 (월드 px)
+## 반환: Vector2 배열 (y는 SOUTH_BLOCK_BANNER_Y 고정)
+func south_block_banner_positions(span_x: float = 8192.0, gap: float = 64.0) -> Array:
+	var out: Array = []
+	var x := EDGE_LEFT + 16.0
+	while x < span_x - EDGE_RIGHT - 16.0:
+		out.append(Vector2(x, SOUTH_BLOCK_Y))
+		x += gap
+	return out
+
 
 func is_water(pos: Vector2) -> bool:
 	var river := pos.x > 350.0 and pos.x < 530.0 and pos.y > 90.0 and pos.y < 650.0

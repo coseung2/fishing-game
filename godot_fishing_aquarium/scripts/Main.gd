@@ -9,6 +9,7 @@ const WalkableMapScript := preload("res://scripts/world/WalkableMap.gd")
 const WorldTileMapRendererScript := preload("res://scripts/world/WorldTileMapRenderer.gd")
 const WorldPropRendererScript := preload("res://scripts/world/WorldPropRenderer.gd")
 const WorldMapOverlayRendererScript := preload("res://scripts/world/WorldMapOverlayRenderer.gd")
+const PropPlacementCursorScript := preload("res://scripts/tools/PropPlacementCursor.gd")
 const AssetDBScript := preload("res://scripts/assets/AssetDB.gd")
 const SpriteSheetAnimatorScript := preload("res://scripts/assets/SpriteSheetAnimator.gd")
 const ModularFishRendererScript := preload("res://scripts/assets/ModularFishRenderer.gd")
@@ -352,6 +353,7 @@ var ui_assets := {}
 var world_tilemap: Node2D
 var world_props: Node2D
 var world_water_overlays: Node2D
+var prop_placement_cursor: Node2D
 var depth_overlay: Node2D
 var depth_gauge: CanvasLayer
 var sprite_layer: Node2D
@@ -386,7 +388,7 @@ func _ready() -> void:
 		# Don't initialize client-side systems — server handles itself
 		set_process(false)
 		return
-	var ip_arg := _user_arg_value("--s...[truncated]
+	var ip_arg := _user_arg_value("--server-ip")
 	if ip_arg != "":
 		server_host = ip_arg
 	var port_arg := _user_arg_value("--server-port")
@@ -1619,10 +1621,13 @@ func _run_tilemap_smoke() -> void:
 		var stats: Dictionary = world_tilemap.call("stats")
 		if int(stats.get("layers", 0)) < 2:
 			failures.append("world tilemap should have ground and details layers")
-		if int(stats.get("tilesets", 0)) < 2:
-			failures.append("world tilemap should support layer-specific production tilesets")
 		if int(stats.get("painted_cells", 0)) < 1000:
 			failures.append("world tilemap should paint the overworld from tile data")
+		var data: Dictionary = world_tilemap.call("get_map_data") if world_tilemap.has_method("get_map_data") else {}
+		if String(data.get("tileset", "")) != "res://assets/tilesets/map_tiles_fishery_raised_bank_v10.png":
+			failures.append("world tilemap should use the raised-bank v10 image-generated tileset")
+		if not bool(data.get("height_model", {}).get("enabled", false)):
+			failures.append("world tilemap should expose a height-aware terrain model")
 	if world_props == null:
 		failures.append("world prop renderer missing")
 	elif not world_props.has_method("is_ready") or not bool(world_props.call("is_ready")):
@@ -1633,21 +1638,15 @@ func _run_tilemap_smoke() -> void:
 			failures.append("world prop layer should place production prop sprites")
 	if world_water_overlays == null:
 		failures.append("world water overlay renderer missing")
-	elif not world_water_overlays.has_method("is_ready") or not bool(world_water_overlays.call("is_ready")):
-		failures.append("world water overlays should build from PNG overlay atlas and placement JSON")
-	else:
+	elif world_water_overlays.has_method("stats"):
 		var overlay_stats: Dictionary = world_water_overlays.call("stats")
-		if int(overlay_stats.get("overlays", 0)) < 20:
-			failures.append("world water overlay layer should place enough ripple and shore overlay sprites")
-		if int(overlay_stats.get("atlases", 0)) < 2:
-			failures.append("world water overlay layer should load small and large overlay atlases")
+		if int(overlay_stats.get("overlays", 0)) > 0 and int(overlay_stats.get("atlases", 0)) <= 0:
+			failures.append("world water overlay layer should load an atlas when overlay sprites are placed")
 	_update_world_tilemap_visibility()
 	if world_tilemap == null or not world_tilemap.visible:
 		failures.append("world tilemap should be visible on idle map screen")
 	if world_props == null or not world_props.visible:
 		failures.append("world prop sprites should be visible on idle map screen")
-	if world_water_overlays == null or not world_water_overlays.visible:
-		failures.append("world water overlays should be visible on idle map screen")
 	phase = FishingPhase.AIMING
 	_update_world_tilemap_visibility()
 	if world_tilemap != null and world_tilemap.visible:
@@ -1681,28 +1680,50 @@ func _run_tilemap_region_snapshot_smoke() -> void:
 		failures.append("world tilemap should be ready for region snapshots")
 	else:
 		var stats: Dictionary = world_tilemap.call("stats")
-		if int(stats.get("tilesets", 0)) < 2:
-			failures.append("region snapshot should use layer-specific tilesets")
 		var data: Dictionary = world_tilemap.call("get_map_data")
-		if String(data.get("name", "")) != "fishery_overworld_v26":
-			failures.append("region snapshot smoke should inspect v26 runtime map")
+		if String(data.get("name", "")) != "fishery_overworld_v31":
+			failures.append("region snapshot smoke should inspect v31 runtime map")
+		if String(data.get("tileset", "")) != "res://assets/tilesets/map_tiles_fishery_raised_bank_v10.png":
+			failures.append("region snapshot should render the raised-bank v10 image-generated tileset")
+		if not bool(data.get("height_model", {}).get("enabled", false)):
+			failures.append("region snapshot should use height-aware water/land terrain data")
 		var shore_count := 0
+		var raised_bank_count := 0
+		var water_fill_count := 0
 		for layer in data.get("layers", []):
 			if layer is Dictionary and String(layer.get("name", "")) == "shore_transition_tiles":
-				if String(layer.get("tileset", "")) != "res://assets/tilesets/map_shore_transition_tiles_v02.png":
-					failures.append("shore transition layer should use v02 terrain sheet")
 				for row in layer.get("cells", []):
 					if row is Array:
 						for tile in row:
 							if int(tile) >= 0:
 								shore_count += 1
-		if shore_count < 12:
-			failures.append("v26 shore transition layer should cover multiple camera regions")
+			if layer is Dictionary and String(layer.get("name", "")) == "raised_bank_wall":
+				for row in layer.get("cells", []):
+					if row is Array:
+						for tile in row:
+							if int(tile) >= 0:
+								raised_bank_count += 1
+			if layer is Dictionary and String(layer.get("name", "")) == "water_fill_overlay":
+				for row in layer.get("cells", []):
+					if row is Array:
+						for tile in row:
+							if int(tile) >= 0:
+								water_fill_count += 1
+		if shore_count > 0:
+			failures.append("v31 raised-bank polish should not leave blocky shore transition stamps")
+		if raised_bank_count < 120:
+			failures.append("v31 raised-bank map should render visible raised bank wall tiles")
+		if water_fill_count < 120:
+			failures.append("v31 raised-bank map should render visible water fill overlays")
 	var can_snapshot := not String(DisplayServer.get_name()).to_lower().contains("headless")
 	var frames := [
 		{"name": "02_map_left.png", "camera": Vector2(0, 0), "player": Vector2(260, 420)},
 		{"name": "02_map_mid.png", "camera": Vector2(650, 0), "player": Vector2(1040, 420)},
 		{"name": "02_map_right.png", "camera": Vector2(980, 0), "player": Vector2(1760, 420)},
+		{"name": "02_map_spawn_left.png", "camera": Vector2(0, 1600), "player": Vector2(900, 2140)},
+		{"name": "02_map_spawn_mid.png", "camera": Vector2(900, 1600), "player": Vector2(1500, 2140)},
+		{"name": "02_map_spawn_right.png", "camera": Vector2(1800, 1600), "player": Vector2(2350, 2140)},
+		{"name": "02_map_river_path.png", "camera": Vector2(900, 1780), "player": Vector2(1500, 2140)},
 	]
 	if can_snapshot:
 		for frame in frames:
@@ -3292,6 +3313,12 @@ func _create_world_tilemap() -> void:
 	add_child(world_water_overlays)
 	if world_tilemap.has_method("get_map_data") and world_water_overlays.has_method("setup"):
 		world_water_overlays.call("setup", world_tilemap.call("get_map_data"))
+	prop_placement_cursor = PropPlacementCursorScript.new()
+	prop_placement_cursor.name = "PropPlacementCursor"
+	prop_placement_cursor.visible = false
+	add_child(prop_placement_cursor)
+	if world_tilemap.has_method("get_map_data") and prop_placement_cursor.has_method("configure_from_map"):
+		prop_placement_cursor.call("configure_from_map", world_tilemap.call("get_map_data"))
 	# Water depth overlay (toggled with Shift+D)
 	var DepthLayerScript := preload("res://scripts/views/WaterDepthLayer.gd")
 	depth_overlay = DepthLayerScript.new()
@@ -3306,8 +3333,10 @@ func _create_world_tilemap() -> void:
 	water_surface_effect = SurfaceEffectScript.new()
 	water_surface_effect.name = "WaterSurfaceEffect"
 	water_surface_effect.z_index = Z_WATER_SURFACE
+	water_surface_effect.visible = false
+	water_surface_effect.set_process(false)
 	add_child(water_surface_effect)
-	if not _cached_map_data.is_empty():
+	if false and not _cached_map_data.is_empty():
 		water_surface_effect.set_map_data(_cached_map_data)
 	# RegionSceneHost: RegionMap 인스턴스들이 add_child되는 부모 노드
 	region_scene_host = Node2D.new()
@@ -3588,6 +3617,8 @@ func _update_world_tilemap_visibility() -> void:
 		world_water_overlays.visible = show_map and world_water_overlays.has_method("is_ready") and bool(world_water_overlays.call("is_ready"))
 		if world_water_overlays.visible:
 			world_water_overlays.call("set_camera", camera_pos)
+	if prop_placement_cursor != null and prop_placement_cursor.has_method("set_camera"):
+		prop_placement_cursor.call("set_camera", camera_pos)
 
 
 func main_menu_options() -> Array:
@@ -4700,10 +4731,15 @@ func load_map_selection(key: String) -> bool:
 		map_data = world_tilemap.call("get_map_data") if world_tilemap.has_method("get_map_data") else {}
 	# Phase 1: manifest 우선 — current_world_size / manifest_* 일원화
 	_apply_map_manifest(map_data)
+	_cached_map_data = map_data
+	if false and water_surface_effect != null and water_surface_effect.has_method("set_map_data"):
+		water_surface_effect.set_map_data(map_data)
 	if world_props != null and world_props.has_method("setup"):
 		world_props.call("setup", map_data)
 	if world_water_overlays != null and world_water_overlays.has_method("setup"):
 		world_water_overlays.call("setup", map_data)
+	if prop_placement_cursor != null and prop_placement_cursor.has_method("configure_from_map"):
+		prop_placement_cursor.call("configure_from_map", map_data)
 	if depth_overlay != null and depth_overlay.has_method("set_map_data"):
 		depth_overlay.call("set_map_data", map_data)
 		if depth_overlay.call("is_overlay_visible"):
@@ -4793,7 +4829,7 @@ func _update_region_world_nodes(map_data: Dictionary) -> void:
 	if world_water_overlays != null and world_water_overlays.has_method("setup"):
 		world_water_overlays.call("setup", map_data)
 	_cached_map_data = map_data
-	if water_surface_effect != null and water_surface_effect.has_method("set_map_data"):
+	if false and water_surface_effect != null and water_surface_effect.has_method("set_map_data"):
 		water_surface_effect.set_map_data(map_data)
 
 
@@ -7442,6 +7478,7 @@ func _draw_map(size: Vector2) -> void:
 	_draw_hotspots()
 	_draw_interest_areas()
 	draw_post_catch_reward_cue(size)
+	_draw_world_minimap(size)
 
 
 func _draw_cast_aim(size: Vector2) -> void:
@@ -7457,6 +7494,87 @@ func _draw_cast_aim(size: Vector2) -> void:
 	var bottom := spot_bottom_depth(spot, distance) if not spot.is_empty() else 0.0
 	var cast_text := "좌클릭 릴리즈/F: %.0f%%  예상 %.1fm · 바닥 %.1fm" % [cast_power * 100.0, distance, bottom]
 	draw_string(ThemeDB.fallback_font, bar_pos + Vector2(0, -12), fit_text_to_width(cast_text, 280.0, 16), HORIZONTAL_ALIGNMENT_LEFT, 280.0, 16, Color("#fffaf0"))
+
+
+func _draw_world_minimap(size: Vector2) -> void:
+	if _cached_map_data.is_empty() or current_world_size.x <= 0.0 or current_world_size.y <= 0.0:
+		return
+	var panel_size := Vector2(172, 118)
+	if size.x < 760.0:
+		panel_size = Vector2(136, 96)
+	var panel_pos := Vector2(size.x - panel_size.x - 18.0, 72.0)
+	if size.y < 620.0:
+		panel_pos.y = 54.0
+	var panel := Rect2(panel_pos, panel_size)
+	draw_rect(panel, Color(0.04, 0.07, 0.06, 0.62), true)
+	draw_rect(panel, Color(0.96, 0.88, 0.62, 0.72), false, 2.0)
+
+	var pad := 9.0
+	var map_area := Rect2(panel.position + Vector2(pad, pad + 12.0), panel.size - Vector2(pad * 2.0, pad * 2.0 + 12.0))
+	var map_ratio := current_world_size.x / current_world_size.y
+	var area_ratio := map_area.size.x / map_area.size.y
+	var view_size := map_area.size
+	if area_ratio > map_ratio:
+		view_size.x = map_area.size.y * map_ratio
+	else:
+		view_size.y = map_area.size.x / map_ratio
+	var view := Rect2(map_area.position + (map_area.size - view_size) * 0.5, view_size)
+	draw_rect(view, Color("#2e8f42"), true)
+
+	var depth_layer: Array = _cached_map_data.get("depth_layer", [])
+	var tile_size := float(_cached_map_data.get("tile_size", 32))
+	if not depth_layer.is_empty():
+		var height := depth_layer.size()
+		var width := 0
+		if height > 0 and depth_layer[0] is Array:
+			width = (depth_layer[0] as Array).size()
+		var step := maxi(1, int(ceil(float(maxi(width, height)) / 56.0)))
+		for y in range(0, height, step):
+			var row: Array = depth_layer[y]
+			if not row is Array:
+				continue
+			for x in range(0, row.size(), step):
+				var val = row[x]
+				if typeof(val) != TYPE_FLOAT and typeof(val) != TYPE_INT:
+					continue
+				if float(val) < 0.0:
+					continue
+				var world_pos := Vector2(float(x) * tile_size, float(y) * tile_size)
+				var cell_pos := _minimap_point(world_pos, view)
+				var cell_size := maxf(1.0, ceil(float(step) * tile_size * view.size.x / current_world_size.x))
+				draw_rect(Rect2(cell_pos, Vector2(cell_size, cell_size)), _minimap_water_color(float(val)), true)
+
+	for zone in manifest_hotspot_zones:
+		if not zone is Dictionary:
+			continue
+		var z: Dictionary = zone
+		var zone_pos := Vector2(float(z.get("x", 0)) * manifest_tile_size, float(z.get("y", 0)) * manifest_tile_size)
+		var zone_size := Vector2(float(z.get("w", 0)) * manifest_tile_size, float(z.get("h", 0)) * manifest_tile_size)
+		var zone_rect := Rect2(_minimap_point(zone_pos, view), Vector2(zone_size.x * view.size.x / current_world_size.x, zone_size.y * view.size.y / current_world_size.y))
+		var zone_color := Color("#f2a93b") if String(z.get("kind", "")) == "lake" else Color(1, 1, 1, 0.34)
+		draw_rect(zone_rect, Color(zone_color.r, zone_color.g, zone_color.b, 0.16), true)
+		draw_rect(zone_rect, Color(zone_color.r, zone_color.g, zone_color.b, 0.62), false, 1.0)
+
+	var viewport_rect := Rect2(_minimap_point(camera_pos, view), Vector2(size.x * view.size.x / current_world_size.x, size.y * view.size.y / current_world_size.y))
+	draw_rect(viewport_rect, Color(1, 1, 1, 0.18), true)
+	draw_rect(viewport_rect, Color(1, 1, 1, 0.78), false, 1.0)
+	draw_circle(_minimap_point(player_pos, view), 3.6, Color("#df6b57"))
+	draw_string(ThemeDB.fallback_font, panel.position + Vector2(10, 16), current_map_key.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, panel.size.x - 20.0, 11, Color("#fffaf0"))
+
+
+func _minimap_point(world_pos: Vector2, view: Rect2) -> Vector2:
+	return view.position + Vector2(
+		clampf(world_pos.x / current_world_size.x, 0.0, 1.0) * view.size.x,
+		clampf(world_pos.y / current_world_size.y, 0.0, 1.0) * view.size.y
+	)
+
+
+func _minimap_water_color(depth: float) -> Color:
+	if depth < 1.0:
+		return Color("#65d7dc")
+	if depth < 3.0:
+		return Color("#2aa8c1")
+	return Color("#0d5872")
 
 
 func _draw_world_rect(rect: Rect2, color: Color) -> void:

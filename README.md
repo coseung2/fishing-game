@@ -13,14 +13,18 @@ Production target for a Godot fishing aquarium game.
 
 1. `README.md` - current root, source of truth, and document map.
 2. `docs/HERMES_ASSET_PIPELINE_HANDOFF.md` - asset pipeline handoff for Hermes and future agents.
-3. `NEXT_SESSION_HANDOFF.md` - compact session-start state.
-4. `TODO.md` - next executable actions.
+3. `docs/PROP_PLACEMENT_WORKFLOW.md` - prop placement coordinate contract, builder tool, and Godot debug cursor.
+4. `NEXT_SESSION_HANDOFF.md` - compact session-start state.
+5. `TODO.md` - next executable actions.
 
 ## Source Of Truth
 
 - `godot_fishing_aquarium/` is the playable game project.
+- Current overworld runtime map: `godot_fishing_aquarium/assets/maps/fishery_overworld_tilemap_v31.json`.
+- Prop placement is bottom-center anchored. Use `tools/prop_placement.py` or the in-game `Ctrl+P` placement cursor; do not hand-type guessed pixel coordinates.
 - `art_sources/PRODUCTION_ASSET_PLAN.json` is the production asset manifest.
 - `docs/HERMES_ASSET_PIPELINE_HANDOFF.md` describes image generation, postprocessing, RunPod/LTX, and modular fish/breeding asset flow.
+- `docs/PROP_PLACEMENT_WORKFLOW.md` describes tile-to-pixel prop placement, prop collision footprints, and placement verification.
 - Generated or local-only work folders such as `reports/`, `outputs/`, `runpod_jobs/`, and `art_sources/generated/` are intentionally ignored by git.
 
 ## Current Bottleneck

@@ -1,0 +1,143 @@
+{
+  "asset_key": "map_tiles_fishery_cozy_v09",
+  "category": "tileset",
+  "path": "res://assets/tilesets/map_tiles_fishery_cozy_v09.png",
+  "cell_width": 32,
+  "cell_height": 32,
+  "frames": 32,
+  "columns": 8,
+  "rows": 4,
+  "source_method": "image_gen_postprocessed",
+  "source_image": "C:\\Users\\심보승\\.codex\\generated_images\\019e922e-7569-7773-b7b4-f6adacba20ee\\ig_06c24be177841cd9016a218087b0a0819183b49321b0bc6c86.png",
+  "prompt_file": "res://assets/tilesets/map_tiles_fishery_cozy_v09.prompt.txt",
+  "tiles": [
+    {
+      "id": 0,
+      "name": "grass_base"
+    },
+    {
+      "id": 1,
+      "name": "grass_dark"
+    },
+    {
+      "id": 2,
+      "name": "grass_light"
+    },
+    {
+      "id": 3,
+      "name": "grass_detail"
+    },
+    {
+      "id": 4,
+      "name": "dirt_path_center"
+    },
+    {
+      "id": 5,
+      "name": "dirt_path_edge"
+    },
+    {
+      "id": 6,
+      "name": "dirt_path_corner"
+    },
+    {
+      "id": 7,
+      "name": "sand"
+    },
+    {
+      "id": 8,
+      "name": "wet_sand"
+    },
+    {
+      "id": 9,
+      "name": "shallow_water"
+    },
+    {
+      "id": 10,
+      "name": "deep_water"
+    },
+    {
+      "id": 11,
+      "name": "animated_water_detail"
+    },
+    {
+      "id": 12,
+      "name": "shore_top"
+    },
+    {
+      "id": 13,
+      "name": "shore_bottom"
+    },
+    {
+      "id": 14,
+      "name": "shore_left"
+    },
+    {
+      "id": 15,
+      "name": "shore_right"
+    },
+    {
+      "id": 16,
+      "name": "shore_inner_corner"
+    },
+    {
+      "id": 17,
+      "name": "shore_outer_corner"
+    },
+    {
+      "id": 18,
+      "name": "grass_to_sand_transition"
+    },
+    {
+      "id": 19,
+      "name": "sand_to_water_transition"
+    },
+    {
+      "id": 20,
+      "name": "dock_planks"
+    },
+    {
+      "id": 21,
+      "name": "dock_edge"
+    },
+    {
+      "id": 22,
+      "name": "dock_end"
+    },
+    {
+      "id": 23,
+      "name": "wooden_bridge_horizontal"
+    },
+    {
+      "id": 24,
+      "name": "wooden_bridge_vertical"
+    },
+    {
+      "id": 25,
+      "name": "soft_grass_shadow"
+    },
+    {
+      "id": 26,
+      "name": "path_scatter_detail"
+    },
+    {
+      "id": 27,
+      "name": "water_foam_detail"
+    },
+    {
+      "id": 28,
+      "name": "reed_edge"
+    },
+    {
+      "id": 29,
+      "name": "stone_path"
+    },
+    {
+      "id": 30,
+      "name": "dark_grass_detail"
+    },
+    {
+      "id": 31,
+      "name": "empty"
+    }
+  ]
+}

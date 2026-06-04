@@ -8,7 +8,7 @@
 [node name="RegionMap" type="Node2D"]
 script = ExtResource("1_regionmap")
 region_key = "base"
-map_path = "res://assets/maps/fishery_overworld_tilemap_v26.json"
+map_path = "res://assets/maps/fishery_overworld_tilemap_v30.json"
 spawn_position = Vector2(260.0, 420.0)
 
 [node name="TileRenderer" type="Node2D" parent="."]

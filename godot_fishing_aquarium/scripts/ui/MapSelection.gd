@@ -152,10 +152,10 @@ func _on_card_selected(key: String) -> void:
 
 
 func _navigate(delta: int) -> void:
-	var keys := DataDBScript.get_map_selection_keys()
+	var keys = DataDBScript.get_map_selection_keys()
 	if keys.is_empty():
 		return
-	var idx := keys.find(current_highlight)
+	var idx = keys.find(current_highlight)
 	if idx < 0:
 		current_highlight = String(keys[0])
 	else:

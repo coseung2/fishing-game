@@ -1,14 +1,6 @@
 # Next Session Handoff
 
-Generated: 2026-06-02
-
-## Role Of This File
-
-This file is the compressed startup brief for the next session.
-- Keep it short.
-- Keep only current truth, current bottlenecks, and read order.
-- Move factual pass-by-pass history to `CHANGELOG.md`.
-- Move executable work items to `TODO.md`.
+Generated: 2026-06-04
 
 ## Project Path
 
@@ -16,56 +8,87 @@ Use this folder as the real project root:
 
 `C:\Users\심보승\Desktop\Projects\fishing game`
 
-Treat this old path as obsolete/archive unless explicitly re-verified:
+Godot project:
 
-`C:\Users\심보승\Desktop\Obsidian Vault\fishing game`
+`godot_fishing_aquarium`
 
 ## Read Order
 
 1. `README.md`
-2. `docs/HERMES_ASSET_PIPELINE_HANDOFF.md`
-3. `docs/MASTER_PRODUCTION_DELIVERABLE_PLAN.md`
-4. `docs/ALL_OUTPUTS_PRODUCTION_EXECUTION_PLAN.md`
-5. `docs/ALL_DELIVERABLES_ROADMAP.md`
-6. `TODO.md`
+2. `docs/PROP_PLACEMENT_WORKFLOW.md`
+3. `docs/HERMES_ASSET_PIPELINE_HANDOFF.md`
+4. `TODO.md`
 
-## Current Truth
+## Current Runtime Truth
 
-- This project is a playable systems prototype plus a strong production asset pipeline, not a visually finished game.
-- Source-of-truth deliverable planning is based on A01~A13 in `docs/ALL_OUTPUTS_PRODUCTION_EXECUTION_PLAN.md` and D1~D11 in `docs/ALL_DELIVERABLES_ROADMAP.md`.
-- Success is not "first asset generated". Success is `asset plan -> generation/postprocess -> Godot integration -> snapshot -> gameplay smoke -> play review`.
+- Current overworld runtime map: `godot_fishing_aquarium/assets/maps/fishery_overworld_tilemap_v31.json`
+- Current raised-bank tileset: `godot_fishing_aquarium/assets/tilesets/map_tiles_fishery_raised_bank_v10.png`
+- Current prop atlas: `godot_fishing_aquarium/assets/props/map_props_fishery_cozy_v02.png`
+- `WorldTileMapRenderer.gd` defaults to v31.
+- `DataDB.gd` defaults to v31.
+- v31 uses a height-aware terrain model:
+  - `water_base`
+  - `underwater_detail`
+  - `ground`
+  - `raised_bank_wall`
+  - `water_fill_overlay`
+  - `detail_tiles`
 
-## Current Runtime Snapshot
+## Prop Placement Contract
 
-- Godot project: `godot_fishing_aquarium/`
-- Current overworld runtime map: `godot_fishing_aquarium/assets/maps/fishery_overworld_tilemap_v25.json`
-- Current latest accepted map snapshot: `reports/visual_snapshots_generated_pass_81/02_map.png`
-- Current latest map QA note: `reports/tilemap_layer_specific_shore_tiles_v25.md`
+Do not hand-type guessed prop pixel coordinates.
 
-## Current Bottlenecks
+Use:
 
-1. **A02 world map**
-   - The renderer now supports layer-specific tilesets.
-   - The next real step is not more freeform overlay reuse.
-   - Generate a true 32px terrain transition sheet for shore/path/water edges and corners.
+```powershell
+python tools\prop_placement.py godot_fishing_aquarium\assets\maps\fishery_overworld_tilemap_v31.json
+```
 
-2. **A03/A04/A05 first-person fishing readability**
-   - Re-check phase-specific rod/line/bobber/fish visibility.
-   - Validate that cues remain readable during actual play, not only snapshots.
+Or use the in-game placement cursor:
 
-3. **Reward handoff visible review**
-   - `Tab / V / G` reward actions are mechanically wired.
-   - The remaining question is whether they are immediately legible in visible/manual play.
+```text
+Ctrl+P   Toggle placement cursor
+G        32px grid snap while held
+Shift    16px half-grid snap while held
+Enter    Copy current prop JSON item
+```
 
-## Current Policy Reminders
+Coordinate formula:
 
-- Do not treat verification PASS as visual quality PASS.
-- Do not use MP4 previews as sprite production inputs; use raw PNG frames.
-- Do not use `char_player_cast` as the map player sprite; it is for casting context only.
-- Keep production changes grounded in the correct gameplay context.
+```text
+prop_x = tile_x * 32 + 16
+prop_y = tile_y * 32 + 32
+y_sort = prop_y
+```
 
-## Where History Lives
+Details live in `docs/PROP_PLACEMENT_WORKFLOW.md`.
 
-- Pass-by-pass implementation history: `CHANGELOG.md`
-- Current executable next steps: `TODO.md`
-- Asset pipeline operating details: `docs/HERMES_ASSET_PIPELINE_HANDOFF.md`
+## Verification
+
+Run after map, placement, or renderer changes:
+
+```powershell
+pytest tests\test_tilemap_assets.py -q
+```
+
+```powershell
+$exe = Get-ChildItem -Path "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe" -Recurse -File -Filter "Godot_v4.6.2-stable_win64_console.exe" | Select-Object -First 1 -ExpandProperty FullName
+& $exe --headless --path "C:\Users\심보승\Desktop\Projects\fishing game\godot_fishing_aquarium" -- --tilemap-smoke
+& $exe --path "C:\Users\심보승\Desktop\Projects\fishing game\godot_fishing_aquarium" -- --tilemap-region-snapshot-smoke
+```
+
+Latest snapshot folder:
+
+`C:\Users\심보승\AppData\Roaming\Godot\app_userdata\Fishing Aquarium Tycoon\tilemap_region_snapshots`
+
+## Active Quality Notes
+
+- The map now has real water/land height separation, but the raised-bank art still needs better directional tile variants to reduce stair-step repetition.
+- Treat smoke tests as integration gates, not visual quality approval.
+- Visual approval still requires opening the snapshot and checking the actual screen.
+
+## Keep Clean
+
+- Do not reintroduce raw JSON prop placement.
+- Do not use legacy v25/v30 plan folders as current truth.
+- Keep temporary run scripts, debug backups, and generated cache files out of the working handoff.

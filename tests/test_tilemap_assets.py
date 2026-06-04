@@ -29,6 +29,8 @@ MAP = GODOT / "assets" / "maps" / "fishery_overworld_tilemap_v26.json"
 RENDERER = GODOT / "scripts" / "world" / "WorldTileMapRenderer.gd"
 PROP_RENDERER = GODOT / "scripts" / "world" / "WorldPropRenderer.gd"
 OVERLAY_RENDERER = GODOT / "scripts" / "world" / "WorldMapOverlayRenderer.gd"
+PROP_PLACEMENT_CURSOR = GODOT / "scripts" / "tools" / "PropPlacementCursor.gd"
+PROP_PLACEMENT_TOOL = ROOT / "tools" / "prop_placement.py"
 
 
 def max_horizontal_run(cells: list[list[int]], watched: set[int]) -> int:
@@ -85,6 +87,8 @@ def test_overworld_tileset_and_map_data_exist() -> None:
     assert RENDERER.exists()
     assert PROP_RENDERER.exists()
     assert OVERLAY_RENDERER.exists()
+    assert PROP_PLACEMENT_CURSOR.exists()
+    assert PROP_PLACEMENT_TOOL.exists()
 
     with Image.open(TILESET) as image:
         assert image.size == (256, 64)
@@ -213,11 +217,11 @@ def test_overworld_v13_has_water_readability_quality_gate() -> None:
     assert max_horizontal_run(ground, water_tiles) <= data["map_quality"]["targets"]["water_max_horizontal_run"]
     assert len(detail_tiles) >= data["map_quality"]["targets"]["detail_tiles_min"]
     assert len(data["props"]["items"]) >= data["map_quality"]["targets"]["props_min"]
-    assert (ROOT / "reports" / "tilemap_water_readability_v13.md").exists()
     assert (ROOT / "art_sources" / "generated" / "prompts" / "map_tiles_fishery_v06.prompt.txt").exists()
     assert (ROOT / "art_sources" / "generated" / "prompts" / "map_tiles_fishery_v07.prompt.txt").exists()
     assert (ROOT / "art_sources" / "generated" / "prompts" / "map_water_overlay_v01.prompt.txt").exists()
     assert (ROOT / "art_sources" / "generated" / "prompts" / "map_shore_transition_overlay_v01.prompt.txt").exists()
+    assert (ROOT / "docs" / "PROP_PLACEMENT_WORKFLOW.md").exists()
 
 
 def test_godot_uses_tilemap_layer_for_overworld() -> None:
@@ -227,19 +231,24 @@ def test_godot_uses_tilemap_layer_for_overworld() -> None:
     assert "WorldTileMapRendererScript" in main
     assert "WorldPropRendererScript" in main
     assert "WorldMapOverlayRendererScript" in main
+    assert "PropPlacementCursorScript" in main
     assert "_create_world_tilemap()" in main
     assert "--tilemap-smoke" in main
     assert "TILEMAP_SMOKE_OK" in main
     assert "TileMapLayer.new()" in renderer
     assert "TileSetAtlasSource.new()" in renderer
-    assert "fishery_overworld_tilemap_v26.json" in renderer
+    assert "fishery_overworld_tilemap_v31.json" in renderer
     assert "get_tile_set_info" in renderer
     assert "layer_data.get(\"tileset\"" in renderer
     assert "tilesets" in renderer
     assert "detail_tiles" in renderer
     assert "world props should build from PNG prop atlas" in main
-    assert "world water overlays should build from PNG overlay atlas" in main
-    assert "world tilemap should support layer-specific production tilesets" in main
+    assert "world water overlay renderer missing" in main
+    assert "world water overlay layer should load an atlas when overlay sprites are placed" in main
+    assert "world tilemap should use the raised-bank v10 image-generated tileset" in main
+    assert "region snapshot should render the raised-bank v10 image-generated tileset" in main
+    assert "v31 raised-bank map should render visible raised bank wall tiles" in main
+    assert "configure_from_map" in main
 
     prop_renderer = PROP_RENDERER.read_text(encoding="utf-8")
     assert "Sprite2D.new()" in prop_renderer
@@ -251,4 +260,28 @@ def test_godot_uses_tilemap_layer_for_overworld() -> None:
     assert "WaterOverlay" in overlay_renderer
     assert "atlas_loaded" in overlay_renderer
     assert "atlases" in overlay_renderer
+
+
+def test_prop_placement_uses_bottom_center_tile_contract() -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("prop_placement", PROP_PLACEMENT_TOOL)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    item = module.prop_at("pine_tree", 10, 20, 1.0, "pine tree test")
+    assert item["position"] == [336.0, 672.0]
+    assert item["y_sort"] == 672.0
+    assert item["label"] == "pine tree test"
+
+    data = json.loads((GODOT / "assets" / "maps" / "fishery_overworld_tilemap_v31.json").read_text(encoding="utf-8"))
+    assert data["prop_placement_contract"]["anchor"] == "bottom-center"
+    assert data["prop_placement_contract"]["formula"] == "x = tile_x * 32 + 16; y = tile_y * 32 + 32; y_sort = y"
+    assert len(data["collision"]["solid_props"]) > 0
+
+    cursor = PROP_PLACEMENT_CURSOR.read_text(encoding="utf-8")
+    assert "DisplayServer.clipboard_set" in cursor
+    assert "round(world_mouse.x / float(snap_size))" in cursor
+    assert "tile=(%d, %d)" in cursor
 

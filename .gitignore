@@ -10,6 +10,12 @@ __pycache__/
 .pytest_cache/
 *.py[cod]
 
+# Local Codex/Godot session scratch
+godot_fishing_aquarium/.hermes/
+godot_fishing_aquarium/_v*_state.pkl
+run_snapshot*.bat
+run_snapshot*.ps1
+
 # Generated verification/playtest reports
 reports/
 godot_fishing_aquarium/reports/
