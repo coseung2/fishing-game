@@ -35,6 +35,7 @@ const ReferenceScreenScript := preload("res://scripts/world/ReferenceScreen.gd")
 enum OnlineMode { OFFLINE, CLIENT, SERVER }
 enum ViewMode { FISHERY, AQUARIUM, COLLECTION, ASSET_REVIEW }
 enum FishingPhase { NONE, AIMING, CASTING, WAITING, HOOK, FIGHT, LANDING }
+enum CameraMode { FOLLOW_PLAYER, FISHING_THIRD_PERSON, FISHING_FIRST_PERSON }
 
 const WORLD_SIZE := Vector2(2300, 920)
 const VIEW_NAMES := ["낚시터", "수족관", "도감", "에셋"]
@@ -84,6 +85,21 @@ const UI_ASSET_PATHS := {
 	"panel_dark": "res://assets/ui/production/panel_dark.png",
 	"panel_light": "res://assets/ui/production/panel_light.png",
 	"hud_panel": "res://assets/ui/production/hud_panel.png",
+	"idle_hud_bottom_1188x64": "res://assets/ui/production/idle_hud_bottom_1188x64.png",
+	"idle_hud_cell_104x44": "res://assets/ui/production/idle_hud_cell_104x44.png",
+	"idle_hud_cell_116x44": "res://assets/ui/production/idle_hud_cell_116x44.png",
+	"idle_hud_cell_184x44": "res://assets/ui/production/idle_hud_cell_184x44.png",
+	"idle_hud_cell_208x44": "res://assets/ui/production/idle_hud_cell_208x44.png",
+	"idle_hud_cell_230x44": "res://assets/ui/production/idle_hud_cell_230x44.png",
+	"idle_hud_cell_268x44": "res://assets/ui/production/idle_hud_cell_268x44.png",
+	"idle_hud_cell_558x44": "res://assets/ui/production/idle_hud_cell_558x44.png",
+	"idle_hud_cell_632x44": "res://assets/ui/production/idle_hud_cell_632x44.png",
+	"reward_cue_panel_548x76": "res://assets/ui/production/reward_cue_panel_548x76.png",
+	"reward_cue_panel_626x76": "res://assets/ui/production/reward_cue_panel_626x76.png",
+	"reward_cue_panel_722x76": "res://assets/ui/production/reward_cue_panel_722x76.png",
+	"reward_cue_chip_166x25": "res://assets/ui/production/reward_cue_chip_166x25.png",
+	"reward_cue_chip_192x25": "res://assets/ui/production/reward_cue_chip_192x25.png",
+	"reward_cue_chip_224x25": "res://assets/ui/production/reward_cue_chip_224x25.png",
 	"gauge_frame": "res://assets/ui/production/gauge_frame.png",
 	"hud_icons": "res://assets/ui/production/hud_icons.png",
 	"icons_fishing_gear_generated": "res://assets/icons/icons_fishing_gear_v01.png",
@@ -237,6 +253,9 @@ var player_move_dir := Vector2.DOWN
 var player_is_moving := false
 var player_walk_time := 0.0
 var camera_pos := Vector2.ZERO
+var camera_mode := CameraMode.FOLLOW_PLAYER
+var camera_zoom := 1.0
+var camera_pan_tween := 0.0
 var current_world_size := WORLD_SIZE
 var active_region_key := "base"
 var base_fishing_spots := []
@@ -441,12 +460,20 @@ func _ready() -> void:
 		call_deferred("_run_aquarium_patrol_smoke")
 	elif _has_user_arg("--ui-text-fit-smoke"):
 		call_deferred("_run_ui_text_fit_smoke")
+	elif _has_user_arg("--ui-resolution-snapshot-smoke"):
+		call_deferred("_run_ui_resolution_snapshot_smoke")
 	elif _has_user_arg("--collection-layout-smoke"):
 		call_deferred("_run_collection_layout_smoke")
 	elif _has_user_arg("--failure-reason-smoke"):
 		call_deferred("_run_failure_reason_smoke")
 	elif _has_user_arg("--input-loop-smoke"):
 		call_deferred("_run_input_loop_smoke")
+	elif _has_user_arg("--left-click-cast-smoke"):
+		call_deferred("_run_left_click_cast_smoke")
+	elif _has_user_arg("--walkability-rule-smoke"):
+		call_deferred("_run_walkability_rule_smoke")
+	elif _has_user_arg("--fishing-hotspot-smoke"):
+		call_deferred("_run_fishing_hotspot_smoke")
 	elif _has_user_arg("--manual-source-smoke"):
 		call_deferred("_run_manual_source_smoke")
 	elif _has_user_arg("--agent-input-batch"):
@@ -612,9 +639,13 @@ func is_automation_run() -> bool:
 		"--aquarium-turn-smoke",
 		"--aquarium-patrol-smoke",
 		"--ui-text-fit-smoke",
+		"--ui-resolution-snapshot-smoke",
 		"--collection-layout-smoke",
 		"--failure-reason-smoke",
 		"--input-loop-smoke",
+		"--left-click-cast-smoke",
+		"--walkability-rule-smoke",
+		"--fishing-hotspot-smoke",
 		"--manual-source-smoke",
 		"--agent-input-batch",
 		"--ui-cue-smoke",
@@ -934,6 +965,16 @@ func _run_main_menu_smoke() -> void:
 		failures.append("main menu should expose new, continue, asset review, quit")
 	elif String(options[0].get("id", "")) != "new" or String(options[1].get("id", "")) != "continue":
 		failures.append("main menu first actions should be new game and continue")
+	for resolution in [Vector2(1280, 720), Vector2(1536, 864), Vector2(1920, 1080)]:
+		var status_rect: Rect2 = main_menu_layout(resolution)["status"]
+		for index in range(options.size()):
+			var rect := menu_button_rect(index, resolution)
+			if rect.intersects(status_rect):
+				failures.append("main menu button overlaps status panel at %dx%d" % [int(resolution.x), int(resolution.y)])
+			if rect.end.x > resolution.x or rect.end.y > resolution.y:
+				failures.append("main menu button exits viewport at %dx%d" % [int(resolution.x), int(resolution.y)])
+		if status_rect.end.x > resolution.x or status_rect.end.y > resolution.y:
+			failures.append("main menu status exits viewport at %dx%d" % [int(resolution.x), int(resolution.y)])
 	start_new_game()
 	if main_menu_visible:
 		failures.append("new game should enter gameplay")
@@ -1289,6 +1330,8 @@ func _run_region_map_runtime_smoke() -> void:
 	var source_data: Dictionary = world_tilemap.get_map_data() if world_tilemap != null and world_tilemap.has_method("get_map_data") else {}
 	var source_width := int(source_data.get("width", 72))
 	var source_height := int(source_data.get("height", 29))
+	var source_expansion: Dictionary = source_data.get("region_expansion", {})
+	var source_is_production_size := int(source_expansion.get("area_multiplier", 1)) >= 4 or source_width >= 512 or source_height >= 288
 	var region_maps := DataDBScript.get_all_region_maps()
 	if region_maps.size() != DataDBScript.REGION_KEYS.size():
 		failures.append("all planned region maps should load")
@@ -1299,11 +1342,13 @@ func _run_region_map_runtime_smoke() -> void:
 			continue
 		if String(data.get("region_key", "")) != region_key:
 			failures.append("region map should identify itself: %s" % region_key)
-		if int(data.get("width", 0)) != source_width * 2 or int(data.get("height", 0)) != source_height * 2:
-			failures.append("%s should be 4x area versus current overworld" % region_key)
 		var expansion: Dictionary = data.get("region_expansion", {})
 		if int(expansion.get("area_multiplier", 0)) != 4:
 			failures.append("%s should declare area_multiplier 4" % region_key)
+		var expected_width := source_width if source_is_production_size else source_width * 2
+		var expected_height := source_height if source_is_production_size else source_height * 2
+		if int(data.get("width", 0)) != expected_width or int(data.get("height", 0)) != expected_height:
+			failures.append("%s should match production 4x map size %dx%d" % [region_key, expected_width, expected_height])
 		if Array(expansion.get("candidate_species", [])).size() < 5:
 			failures.append("%s should include at least five candidate species" % region_key)
 		var layers: Array = data.get("layers", [])
@@ -1487,12 +1532,12 @@ func _run_region_visual_snapshot_smoke() -> void:
 	phase = FishingPhase.NONE
 	var can_snapshot := not String(DisplayServer.get_name()).to_lower().contains("headless")
 	for region_key in DataDBScript.REGION_KEYS:
-		if not apply_region(region_key):
-			failures.append("region visual should apply: %s" % region_key)
+		if not load_map_selection(region_key):
+			failures.append("region visual should load map selection: %s" % region_key)
 			continue
 		var map_data: Dictionary = world_tilemap.call("get_map_data") if world_tilemap != null and world_tilemap.has_method("get_map_data") else {}
-		if int(map_data.get("width", 0)) < 144 or int(map_data.get("height", 0)) < 58:
-			failures.append("%s visual map should use regional dimensions" % region_key)
+		if int(map_data.get("width", 0)) < 288 or int(map_data.get("height", 0)) < 116:
+			failures.append("%s visual map should use 4x-area regional dimensions" % region_key)
 		if fishing_spots.is_empty():
 			failures.append("%s visual map should have camera anchor spots" % region_key)
 			continue
@@ -1511,6 +1556,15 @@ func _run_region_visual_snapshot_smoke() -> void:
 			await save_visual_snapshot(absolute_dir, "region_%s_map.png" % region_key)
 			if not FileAccess.file_exists(absolute_dir.path_join("region_%s_map.png" % region_key)):
 				failures.append("missing region visual snapshot: %s" % region_key)
+			var old_width_px := float(int(map_data.get("width", 0)) / 2) * float(map_data.get("tile_size", 32))
+			var old_height_px := float(int(map_data.get("height", 0)) / 2) * float(map_data.get("tile_size", 32))
+			player_pos = Vector2(minf(current_world_size.x - 260.0, old_width_px + 960.0), minf(current_world_size.y - 220.0, old_height_px + 760.0))
+			camera_pos = Vector2(player_pos.x - 1280.0 * 0.42, player_pos.y - 720.0 * 0.52).clamp(Vector2.ZERO, current_world_size - Vector2(1280, 720))
+			_update_ui()
+			_update_asset_sprites()
+			await save_visual_snapshot(absolute_dir, "region_%s_expanded.png" % region_key)
+			if not FileAccess.file_exists(absolute_dir.path_join("region_%s_expanded.png" % region_key)):
+				failures.append("missing expanded region visual snapshot: %s" % region_key)
 	if failures.is_empty():
 		print("REGION_VISUAL_SNAPSHOT_SMOKE_OK%s" % (" %s" % absolute_dir if can_snapshot else ""))
 		get_tree().quit(0)
@@ -1624,10 +1678,17 @@ func _run_tilemap_smoke() -> void:
 		if int(stats.get("painted_cells", 0)) < 1000:
 			failures.append("world tilemap should paint the overworld from tile data")
 		var data: Dictionary = world_tilemap.call("get_map_data") if world_tilemap.has_method("get_map_data") else {}
-		if String(data.get("tileset", "")) != "res://assets/tilesets/map_tiles_fishery_raised_bank_v10.png":
-			failures.append("world tilemap should use the raised-bank v10 image-generated tileset")
-		if not bool(data.get("height_model", {}).get("enabled", false)):
-			failures.append("world tilemap should expose a height-aware terrain model")
+		if String(data.get("name", "")) != "basemap_mid_lake_v01":
+			failures.append("world tilemap should inspect the promoted basemap")
+		if String(data.get("tileset", "")) != "res://assets/tilesets/basemap_raw_atlas_v12_16px.png":
+			failures.append("world tilemap should use the current image-generated basemap atlas")
+		var layer_names := []
+		for layer in data.get("layers", []):
+			if layer is Dictionary:
+				layer_names.append(String(layer.get("name", "")))
+		for required_layer in ["ground", "water_base", "shore_detail_overlay", "water_life_overlay"]:
+			if not layer_names.has(required_layer):
+				failures.append("world tilemap should include basemap layer: %s" % required_layer)
 	if world_props == null:
 		failures.append("world prop renderer missing")
 	elif not world_props.has_method("is_ready") or not bool(world_props.call("is_ready")):
@@ -1681,49 +1742,44 @@ func _run_tilemap_region_snapshot_smoke() -> void:
 	else:
 		var stats: Dictionary = world_tilemap.call("stats")
 		var data: Dictionary = world_tilemap.call("get_map_data")
-		if String(data.get("name", "")) != "fishery_overworld_v31":
-			failures.append("region snapshot smoke should inspect v31 runtime map")
-		if String(data.get("tileset", "")) != "res://assets/tilesets/map_tiles_fishery_raised_bank_v10.png":
-			failures.append("region snapshot should render the raised-bank v10 image-generated tileset")
-		if not bool(data.get("height_model", {}).get("enabled", false)):
-			failures.append("region snapshot should use height-aware water/land terrain data")
-		var shore_count := 0
-		var raised_bank_count := 0
-		var water_fill_count := 0
+		if String(data.get("name", "")) != "basemap_mid_lake_v01":
+			failures.append("region snapshot smoke should inspect promoted basemap")
+		if String(data.get("tileset", "")) != "res://assets/tilesets/basemap_raw_atlas_v12_16px.png":
+			failures.append("region snapshot should render the current image-generated basemap atlas")
+		var water_count := 0
+		var shore_detail_count := 0
+		var water_life_count := 0
 		for layer in data.get("layers", []):
-			if layer is Dictionary and String(layer.get("name", "")) == "shore_transition_tiles":
+			if layer is Dictionary and String(layer.get("name", "")) == "water_base":
 				for row in layer.get("cells", []):
 					if row is Array:
 						for tile in row:
 							if int(tile) >= 0:
-								shore_count += 1
-			if layer is Dictionary and String(layer.get("name", "")) == "raised_bank_wall":
+								water_count += 1
+			if layer is Dictionary and String(layer.get("name", "")) == "shore_detail_overlay":
 				for row in layer.get("cells", []):
 					if row is Array:
 						for tile in row:
 							if int(tile) >= 0:
-								raised_bank_count += 1
-			if layer is Dictionary and String(layer.get("name", "")) == "water_fill_overlay":
+								shore_detail_count += 1
+			if layer is Dictionary and String(layer.get("name", "")) == "water_life_overlay":
 				for row in layer.get("cells", []):
 					if row is Array:
 						for tile in row:
 							if int(tile) >= 0:
-								water_fill_count += 1
-		if shore_count > 0:
-			failures.append("v31 raised-bank polish should not leave blocky shore transition stamps")
-		if raised_bank_count < 120:
-			failures.append("v31 raised-bank map should render visible raised bank wall tiles")
-		if water_fill_count < 120:
-			failures.append("v31 raised-bank map should render visible water fill overlays")
+								water_life_count += 1
+		if water_count < 500:
+			failures.append("basemap should render enough water_base cells")
+		if shore_detail_count < 10:
+			failures.append("basemap should render visual shore detail overlay")
+		if water_life_count < 10:
+			failures.append("basemap should render visible water-life overlay")
 	var can_snapshot := not String(DisplayServer.get_name()).to_lower().contains("headless")
 	var frames := [
-		{"name": "02_map_left.png", "camera": Vector2(0, 0), "player": Vector2(260, 420)},
-		{"name": "02_map_mid.png", "camera": Vector2(650, 0), "player": Vector2(1040, 420)},
-		{"name": "02_map_right.png", "camera": Vector2(980, 0), "player": Vector2(1760, 420)},
-		{"name": "02_map_spawn_left.png", "camera": Vector2(0, 1600), "player": Vector2(900, 2140)},
-		{"name": "02_map_spawn_mid.png", "camera": Vector2(900, 1600), "player": Vector2(1500, 2140)},
-		{"name": "02_map_spawn_right.png", "camera": Vector2(1800, 1600), "player": Vector2(2350, 2140)},
-		{"name": "02_map_river_path.png", "camera": Vector2(900, 1780), "player": Vector2(1500, 2140)},
+		{"name": "02_basemap_full.png", "camera": Vector2(0, 0), "player": Vector2(136, 552)},
+		{"name": "02_basemap_lake.png", "camera": Vector2(280, 120), "player": Vector2(488, 392)},
+		{"name": "02_basemap_pond.png", "camera": Vector2(560, 260), "player": Vector2(920, 472)},
+		{"name": "02_basemap_spawn_path.png", "camera": Vector2(0, 360), "player": Vector2(136, 552)},
 	]
 	if can_snapshot:
 		for frame in frames:
@@ -1740,6 +1796,271 @@ func _run_tilemap_region_snapshot_smoke() -> void:
 	else:
 		push_error("TILEMAP_REGION_SNAPSHOT_SMOKE_FAILED: %s" % "; ".join(failures))
 		get_tree().quit(1)
+
+
+func _run_walkability_rule_smoke() -> void:
+	set_process(false)
+	var failures := []
+	main_menu_visible = false
+	view_mode = ViewMode.FISHERY
+	phase = FishingPhase.NONE
+	load_map_selection("base")
+	await get_tree().process_frame
+	if current_region_map == null or not current_region_map.is_ready():
+		failures.append("current RegionMap should be ready for walkability rules")
+	else:
+		var stats: Dictionary = current_region_map.collision_stats() if current_region_map.has_method("collision_stats") else {}
+		if int(stats.get("water_cells", 0)) < 500:
+			failures.append("walkability should index basemap water_base cells")
+		if int(stats.get("solid_props", 0)) < 10:
+			failures.append("walkability should index collision.solid_props")
+		var data: Dictionary = current_region_map.map_data
+		var tile_size := int(data.get("tile_size", 32))
+		var spawn_cell := _spawn_cell_for_smoke(data)
+		var spawn_pos := _tile_center(spawn_cell, tile_size)
+		if not current_region_map.is_walkable(spawn_pos):
+			failures.append("basemap spawn tile should be walkable")
+		var water_cell := _first_layer_cell_with_any(data, "water_base", _water_tile_ids_for_smoke(data))
+		if water_cell == Vector2i(-1, -1) or not current_region_map.is_water(_tile_center(water_cell, tile_size)):
+			failures.append("water_base cell should be detected as water")
+		elif current_region_map.is_walkable(_tile_center(water_cell, tile_size)):
+			failures.append("water_base cell should block walking")
+		var solid_cell := _first_solid_prop_cell(data)
+		if solid_cell == Vector2i(-1, -1):
+			failures.append("collision.solid_props should contain tile coordinates")
+		elif current_region_map.is_walkable(_tile_center(solid_cell, tile_size)):
+			failures.append("solid prop tile should block walking")
+		for edge in data.get("fishing_edges", []):
+			if not edge is Dictionary:
+				continue
+			var candidate := _fishing_edge_candidate_for_smoke(data, edge, current_region_map, tile_size)
+			if candidate.is_empty():
+				failures.append("fishing edge should expose a walkable bank tile: %s" % String(edge.get("id", "")))
+	if failures.is_empty():
+		print("WALKABILITY_RULE_SMOKE_OK")
+		get_tree().quit(0)
+	else:
+		push_error("WALKABILITY_RULE_SMOKE_FAILED: %s" % "; ".join(failures))
+		get_tree().quit(1)
+
+
+func _run_fishing_hotspot_smoke() -> void:
+	set_process(false)
+	var failures := []
+	main_menu_visible = false
+	view_mode = ViewMode.FISHERY
+	phase = FishingPhase.NONE
+	load_map_selection("base")
+	await get_tree().process_frame
+	if current_region_map == null or not current_region_map.is_ready():
+		failures.append("current RegionMap should be ready for fishing hotspot checks")
+	else:
+		var data: Dictionary = current_region_map.map_data
+		var tile_size := int(data.get("tile_size", 32))
+		var fishing_edge_count := 0
+		for edge in data.get("fishing_edges", []):
+			if not edge is Dictionary:
+				continue
+			fishing_edge_count += 1
+			var candidate := _fishing_edge_candidate_for_smoke(data, edge, current_region_map, tile_size)
+			if candidate.is_empty():
+				failures.append("fishing edge has no standable adjacent water: %s" % String(edge.get("id", "")))
+				continue
+			var player_world: Vector2 = candidate["player_world"]
+			var facing: Vector2 = candidate["facing"]
+			var context: Dictionary = current_region_map.get_fishing_context(player_world, facing, current_time_band)
+			if context.is_empty():
+				failures.append("FishingDetector returns no context at fishing edge: %s tile=%s" % [String(edge.get("id", "")), String(candidate["player_tile"])])
+			elif not Rect2i(candidate["zone_rect"]).has_point(context.get("tile_pos", Vector2i(-1, -1))):
+				failures.append("FishingDetector picked water outside edge zone: %s tile=%s" % [String(edge.get("id", "")), String(context.get("tile_pos", Vector2i(-1, -1)))])
+		if fishing_edge_count <= 0:
+			failures.append("map should declare at least one fishing edge")
+	if failures.is_empty():
+		print("FISHING_HOTSPOT_SMOKE_OK")
+		get_tree().quit(0)
+	else:
+		push_error("FISHING_HOTSPOT_SMOKE_FAILED: %s" % "; ".join(failures))
+		get_tree().quit(1)
+
+
+func _fishing_candidate_for_zone(data: Dictionary, zone: Dictionary, region_map: RegionMap, tile_size: int) -> Dictionary:
+	var rect := Rect2i(int(zone.get("x", 0)), int(zone.get("y", 0)), int(zone.get("w", 0)), int(zone.get("h", 0)))
+	var search := rect.grow(1)
+	search.position.x = maxi(0, search.position.x)
+	search.position.y = maxi(0, search.position.y)
+	search.size.x = mini(int(data.get("width", 0)) - search.position.x, search.size.x)
+	search.size.y = mini(int(data.get("height", 0)) - search.position.y, search.size.y)
+	var dirs: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
+	for y in range(search.position.y, search.end.y):
+		for x in range(search.position.x, search.end.x):
+			var tile := Vector2i(x, y)
+			var player_world := _tile_center(tile, tile_size)
+			if not region_map.is_walkable(player_world):
+				continue
+			for dir in dirs:
+				var water_tile: Vector2i = tile + dir
+				if not rect.has_point(water_tile):
+					continue
+				var water_world := _tile_center(water_tile, tile_size)
+				if region_map.is_water(water_world):
+					return {
+						"player_tile": tile,
+						"player_world": player_world,
+						"water_tile": water_tile,
+						"facing": (water_world - player_world).normalized(),
+					}
+	return {}
+
+
+func _zone_contains_prop_token_for_smoke(rect: Rect2i, props: Array, token: String) -> bool:
+	for item in props:
+		if not item is Dictionary:
+			continue
+		var haystack := "%s %s" % [String(item.get("kind", "")), String(item.get("label", ""))]
+		if not haystack.to_lower().contains(token):
+			continue
+		var pos: Array = item.get("position", [])
+		if pos.size() >= 2 and rect.has_point(Vector2i(floori(float(pos[0]) / 32.0), floori((float(pos[1]) - 1.0) / 32.0))):
+			return true
+		var tile := Vector2i(int(item.get("x", -1)), int(item.get("y", -1)))
+		if tile.x >= 0 and rect.has_point(tile):
+			return true
+	return false
+
+
+func _tile_center(cell: Vector2i, tile_size: int) -> Vector2:
+	return Vector2(float(cell.x * tile_size) + float(tile_size) * 0.5, float(cell.y * tile_size) + float(tile_size) * 0.5)
+
+
+func _collision_ids(data: Dictionary, key: String) -> Dictionary:
+	var result := {}
+	for value in data.get("collision", {}).get(key, []):
+		result[int(value)] = true
+	return result
+
+
+func _water_tile_ids_for_smoke(data: Dictionary) -> Dictionary:
+	var result := _collision_ids(data, "water_tiles")
+	if not result.is_empty():
+		return result
+	var tile_index: Dictionary = data.get("tile_index", {})
+	for name in ["water_a", "water_b", "deep_water_a", "deep_water_b", "shallow_water_base", "deep_water_base"]:
+		if tile_index.has(name):
+			result[int(tile_index[name])] = true
+	return result
+
+
+func _spawn_cell_for_smoke(data: Dictionary) -> Vector2i:
+	var tile_size := int(data.get("tile_size", 32))
+	var spawn = data.get("spawn", [136.0, 552.0])
+	if spawn is Dictionary:
+		return Vector2i(int(spawn.get("x", 0)), int(spawn.get("y", 0)))
+	if spawn is Array and Array(spawn).size() >= 2:
+		return Vector2i(floori(float(spawn[0]) / float(tile_size)), floori(float(spawn[1]) / float(tile_size)))
+	return Vector2i(0, 0)
+
+
+func _water_zone_rect_for_smoke(data: Dictionary, zone_id: String) -> Rect2i:
+	for zone in data.get("water_zones", []):
+		if not zone is Dictionary or String(zone.get("id", "")) != zone_id:
+			continue
+		var bounds: Dictionary = zone.get("bounds_tiles", {})
+		return Rect2i(
+			int(bounds.get("x", 0)),
+			int(bounds.get("y", 0)),
+			int(bounds.get("w", 0)),
+			int(bounds.get("h", 0))
+		)
+	return Rect2i()
+
+
+func _fishing_edge_candidate_for_smoke(data: Dictionary, edge: Dictionary, region_map: RegionMap, tile_size: int) -> Dictionary:
+	var zone_rect := _water_zone_rect_for_smoke(data, String(edge.get("zone_id", "")))
+	if zone_rect.size.x <= 0 or zone_rect.size.y <= 0:
+		return {}
+	var dirs: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
+	for raw_tile in edge.get("tiles", []):
+		if not raw_tile is Array or Array(raw_tile).size() < 2:
+			continue
+		var player_tile := Vector2i(int(raw_tile[0]), int(raw_tile[1]))
+		var player_world := _tile_center(player_tile, tile_size)
+		if not region_map.is_walkable(player_world):
+			continue
+		for dir in dirs:
+			var water_tile := player_tile + dir
+			if not zone_rect.has_point(water_tile):
+				continue
+			if region_map.is_water(_tile_center(water_tile, tile_size)):
+				return {
+					"player_tile": player_tile,
+					"player_world": player_world,
+					"facing": Vector2(dir),
+					"zone_rect": zone_rect,
+				}
+	return {}
+
+
+func _tile_ids_for_names(data: Dictionary, names: Array) -> Dictionary:
+	var result := {}
+	var tile_index: Dictionary = data.get("tile_index", {})
+	for name in names:
+		if tile_index.has(name):
+			result[int(tile_index[name])] = true
+	return result
+
+
+func _first_layer_cell_with_any(data: Dictionary, layer_name: String, tile_ids: Dictionary) -> Vector2i:
+	for layer in data.get("layers", []):
+		if not layer is Dictionary or String(layer.get("name", "")) != layer_name:
+			continue
+		var cells: Array = layer.get("cells", [])
+		for y in range(cells.size()):
+			var row = cells[y]
+			if not row is Array:
+				continue
+			for x in range(row.size()):
+				if tile_ids.has(int(row[x])):
+					return Vector2i(x, y)
+	return Vector2i(-1, -1)
+
+
+func _first_solid_prop_cell(data: Dictionary) -> Vector2i:
+	for item in data.get("collision", {}).get("solid_props", []):
+		if item is Dictionary:
+			return Vector2i(int(item.get("x", -1)), int(item.get("y", -1)))
+	return Vector2i(-1, -1)
+
+
+func _hotspot_zone_cell(data: Dictionary, zone_id: String) -> Vector2i:
+	for zone in data.get("hotspot_zones", []):
+		if zone is Dictionary and String(zone.get("id", "")) == zone_id:
+			return Vector2i(int(zone.get("x", 0)) + int(zone.get("w", 1)) / 2, int(zone.get("y", 0)) + int(zone.get("h", 1)) / 2)
+	return Vector2i(-1, -1)
+
+
+func _has_walkable_path(region_map: RegionMap, start: Vector2i, target: Vector2i, tile_size: int, max_steps: int) -> bool:
+	var queue: Array[Vector2i] = [start]
+	var visited := {_cell_key_for_smoke(start): true}
+	var head := 0
+	var dirs := [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
+	while head < queue.size() and visited.size() < max_steps:
+		var current: Vector2i = queue[head]
+		head += 1
+		if current.distance_to(target) <= 4.0:
+			return true
+		for dir in dirs:
+			var next_cell: Vector2i = current + dir
+			var key := _cell_key_for_smoke(next_cell)
+			if visited.has(key):
+				continue
+			if region_map.is_walkable(_tile_center(next_cell, tile_size)):
+				visited[key] = true
+				queue.append(next_cell)
+	return false
+
+
+func _cell_key_for_smoke(cell: Vector2i) -> String:
+	return "%d,%d" % [cell.x, cell.y]
 
 
 func _screen_asset_context_state() -> Dictionary:
@@ -2371,6 +2692,50 @@ func _run_ui_text_fit_smoke() -> void:
 		get_tree().quit(1)
 
 
+func _run_ui_resolution_snapshot_smoke() -> void:
+	set_process(false)
+	var failures := []
+	var snapshot_dir := _user_arg_value("--snapshot-dir")
+	if snapshot_dir == "":
+		snapshot_dir = "user://ui_resolution_snapshots"
+	var absolute_dir := ProjectSettings.globalize_path(snapshot_dir)
+	DirAccess.make_dir_recursive_absolute(absolute_dir)
+	var resolutions := [
+		Vector2i(1280, 720),
+		Vector2i(1366, 768),
+		Vector2i(1600, 900),
+		Vector2i(1920, 1080),
+	]
+	main_menu_visible = false
+	view_mode = ViewMode.FISHERY
+	phase = FishingPhase.NONE
+	for resolution in resolutions:
+		get_window().size = resolution
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var size := Vector2(resolution)
+		var layout := fishery_idle_bottom_hud_layout(size)
+		var rect: Rect2 = layout["rect"]
+		if rect.end.x > size.x or rect.end.y > size.y:
+			failures.append("idle HUD outside viewport at %dx%d" % [resolution.x, resolution.y])
+		for key in ["action", "bait", "rod", "goal"]:
+			var cell: Rect2 = layout[key]
+			if cell.end.x > rect.end.x or cell.end.y > rect.end.y:
+				failures.append("%s cell outside HUD at %dx%d" % [key, resolution.x, resolution.y])
+			if idle_hud_cell_asset_key(cell.size) == "":
+				failures.append("%s cell missing exact generated asset for %.0fx%.0f at %dx%d" % [key, cell.size.x, cell.size.y, resolution.x, resolution.y])
+		if int(round(rect.size.x)) == 1188 and ui_texture("idle_hud_bottom_1188x64") == null:
+			failures.append("missing exact idle HUD bottom asset at %dx%d" % [resolution.x, resolution.y])
+		if not String(DisplayServer.get_name()).to_lower().contains("headless"):
+			await save_visual_snapshot(absolute_dir, "ui_%dx%d_idle_hud.png" % [resolution.x, resolution.y])
+	if failures.is_empty():
+		print("UI_RESOLUTION_SNAPSHOT_SMOKE_OK%s" % (" %s" % absolute_dir if not String(DisplayServer.get_name()).to_lower().contains("headless") else ""))
+		get_tree().quit(0)
+	else:
+		push_error("UI_RESOLUTION_SNAPSHOT_SMOKE_FAILED: %s" % "; ".join(failures))
+		get_tree().quit(1)
+
+
 func _run_collection_layout_smoke() -> void:
 	set_process(false)
 	var failures := []
@@ -2493,12 +2858,17 @@ func _run_input_loop_smoke() -> void:
 	if phase != FishingPhase.AIMING:
 		failures.append("cast charge did not enter AIMING")
 	else:
-		cast_power = 0.82
+		for _i in range(52):
+			update_cast_charge(1.0 / 60.0)
 		release_cast(Vector2(675, 350))
 		if phase != FishingPhase.CASTING:
 			failures.append("cast release did not enter CASTING")
 		else:
-			_update_fishing(0.5)
+			for _i in range(240):
+				_process(1.0 / 60.0)
+				await get_tree().process_frame
+				if phase == FishingPhase.WAITING:
+					break
 			if phase != FishingPhase.WAITING:
 				failures.append("cast did not settle into WAITING")
 			else:
@@ -2541,6 +2911,49 @@ func _run_input_loop_smoke() -> void:
 		get_tree().quit(0)
 	else:
 		push_error("INPUT_LOOP_SMOKE_FAILED: %s" % "; ".join(failures))
+		get_tree().quit(1)
+
+
+func _run_left_click_cast_smoke() -> void:
+	var failures := []
+	telemetry_source_override = "left_click_cast_smoke"
+	main_menu_visible = false
+	view_mode = ViewMode.FISHERY
+	phase = FishingPhase.NONE
+	player_pos = Vector2(fishing_spots[1]["pos"])
+	selected_bait = "worm"
+	float_depth_m = 1.4
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = Vector2(640, 390)
+	if fishing_input == null or not fishing_input.process_input(press, phase, view_mode, true):
+		failures.append("left click press was not accepted by FishingInput")
+	if phase != FishingPhase.AIMING:
+		failures.append("left click press did not enter AIMING; phase=%d status=%s" % [phase, status_text])
+	for _i in range(18):
+		update_cast_charge(1.0 / 60.0)
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	release.position = Vector2(675, 350)
+	if fishing_input == null or not fishing_input.process_input(release, phase, view_mode, true):
+		failures.append("left click release was not accepted by FishingInput")
+	if phase != FishingPhase.CASTING:
+		failures.append("left click release did not enter CASTING; phase=%d status=%s" % [phase, status_text])
+	for _i in range(240):
+		_process(1.0 / 60.0)
+		await get_tree().process_frame
+		if phase == FishingPhase.WAITING:
+			break
+	if phase != FishingPhase.WAITING:
+		failures.append("left click cast did not settle into WAITING; phase=%d status=%s" % [phase, status_text])
+	telemetry_source_override = ""
+	if failures.is_empty():
+		print("LEFT_CLICK_CAST_SMOKE_OK")
+		get_tree().quit(0)
+	else:
+		push_error("LEFT_CLICK_CAST_SMOKE_FAILED: %s" % "; ".join(failures))
 		get_tree().quit(1)
 
 
@@ -3438,6 +3851,7 @@ func _create_casting_system() -> void:
 
 func _process(delta: float) -> void:
 	session_seconds += delta
+	camera_pan_tween = maxf(0.0, camera_pan_tween - delta)
 	if main_menu_visible:
 		_update_ui()
 		queue_redraw()
@@ -3560,7 +3974,7 @@ func _draw() -> void:
 		_draw_main_menu(size)
 		return
 	if view_mode == ViewMode.FISHERY:
-		if phase == FishingPhase.NONE:
+		if phase == FishingPhase.NONE or camera_mode == CameraMode.FISHING_THIRD_PERSON:
 			_draw_map(size)
 		else:
 			_draw_first_person(size)
@@ -3605,7 +4019,7 @@ func _hide_asset_sprites() -> void:
 func _update_world_tilemap_visibility() -> void:
 	if world_tilemap == null:
 		return
-	var show_map := not main_menu_visible and view_mode == ViewMode.FISHERY and phase == FishingPhase.NONE
+	var show_map := not main_menu_visible and view_mode == ViewMode.FISHERY and (phase == FishingPhase.NONE or camera_mode == CameraMode.FISHING_THIRD_PERSON)
 	world_tilemap.visible = show_map and world_tilemap.has_method("is_ready") and bool(world_tilemap.call("is_ready"))
 	if world_tilemap.visible:
 		world_tilemap.call("set_camera", camera_pos)
@@ -4030,7 +4444,30 @@ func _apply_server_fight_state(fight_data: Dictionary) -> void:
 
 
 func menu_button_rect(index: int, size: Vector2) -> Rect2:
-	return Rect2(Vector2(size.x * 0.12, 318 + index * 68), Vector2(280, 54))
+	var layout := main_menu_layout(size)
+	var button_step := float(layout["button_step"])
+	return Rect2(Vector2(float(layout["button_x"]), float(layout["button_y"]) + float(index) * button_step), Vector2(float(layout["button_w"]), float(layout["button_h"])))
+
+
+func main_menu_layout(size: Vector2) -> Dictionary:
+	var button_count := main_menu_options().size()
+	var button_h := 50.0
+	var button_gap := 10.0
+	var status_h := 76.0
+	var status_y := maxf(560.0, size.y - status_h - 42.0)
+	var title_bottom := minf(size.y * 0.32, 260.0)
+	var total_buttons_h := float(button_count) * button_h + float(maxi(0, button_count - 1)) * (button_h + button_gap - button_h)
+	var button_y := maxf(title_bottom + 28.0, status_y - 24.0 - total_buttons_h)
+	var button_w := minf(280.0, maxf(220.0, size.x * 0.20))
+	var left_x := maxf(36.0, size.x * 0.08)
+	return {
+		"button_x": left_x + maxf(0.0, button_w * 0.55),
+		"button_y": button_y,
+		"button_w": button_w,
+		"button_h": button_h,
+		"button_step": button_h + button_gap,
+		"status": Rect2(Vector2(left_x + 24.0, status_y), Vector2(minf(520.0, maxf(360.0, size.x * 0.34)), status_h)),
+	}
 
 
 func has_save_game() -> bool:
@@ -4279,6 +4716,8 @@ func catalog_fish_by_name(name: String) -> Dictionary:
 
 
 func _update_player_asset_sprite(size: Vector2) -> void:
+	if camera_mode == CameraMode.FISHING_THIRD_PERSON:
+		return
 	if not (phase == FishingPhase.AIMING or phase == FishingPhase.CASTING):
 		return
 	var asset: Dictionary = asset_db.get_asset("char_player_cast")
@@ -4539,6 +4978,7 @@ func _cancel_casting_if_active() -> void:
 		phase = FishingPhase.NONE
 		current_fishing = {}
 		cast_charging = false
+		restore_follow_camera()
 
 
 func _update_depth_gauge() -> void:
@@ -4783,14 +5223,19 @@ func load_map_selection(key: String) -> bool:
 			current_region_map.queue_free()
 			current_region_map = null
 		var scene_path := String(entry.get("scene_path", ""))
+		var runtime_entry := entry.duplicate(true)
+		runtime_entry["key"] = key
 		if scene_path != "":
 			var scene := load(scene_path) as PackedScene
 			if scene != null:
 				current_region_map = scene.instantiate() as RegionMap
-				if current_region_map != null:
-					current_region_map.name = "RegionMap_%s" % key
-					region_scene_host.add_child(current_region_map)
-					current_region_map.setup_from_entry(entry)
+		else:
+			current_region_map = RegionMapScript.new() as RegionMap
+		if current_region_map != null:
+			current_region_map.name = "RegionMap_%s" % key
+			region_scene_host.add_child(current_region_map)
+			current_region_map.inject_renderers(world_tilemap, world_props, world_water_overlays)
+			current_region_map.setup_from_entry(runtime_entry)
 	return true
 
 
@@ -4964,19 +5409,20 @@ func start_fishing() -> void:
 	begin_cast_charge(get_viewport_rect().size * 0.5)
 
 
-func begin_cast_charge(screen_pos: Vector2, spot_override: Dictionary = {}) -> void:
+func begin_cast_charge(screen_pos: Vector2, spot_override: Dictionary = {}) -> bool:
 	if view_mode != ViewMode.FISHERY or phase != FishingPhase.NONE:
-		return
+		debug_cast_block_reason("bad_state", "view=%d phase=%d" % [view_mode, phase])
+		return false
 	var spot: Dictionary = spot_override if not spot_override.is_empty() else nearest_spot()
 	if spot.is_empty():
-		status_text = "낚시 포인트 근처에서 F를 누르세요"
-		return
+		debug_cast_block_reason("not_near_fishing_point")
+		return false
 	if int(bait[selected_bait]) <= 0:
-		status_text = "%s 미끼가 부족합니다" % bait_catalog[selected_bait]["label"]
-		return
+		debug_cast_block_reason("no_bait", String(bait_catalog[selected_bait]["label"]))
+		return false
 	if bag.size() >= 8:
-		status_text = "가방이 가득 찼습니다. G로 판매하거나 수족관에 전시하세요"
-		return
+		debug_cast_block_reason("bag_full")
+		return false
 	cast_charging = true
 	cast_power = 0.0
 	cast_power_dir = 1.0
@@ -4989,15 +5435,18 @@ func begin_cast_charge(screen_pos: Vector2, spot_override: Dictionary = {}) -> v
 		"bait_depth": rig_depth(spot_bottom_depth(spot, 0.0)),
 	}
 	phase = FishingPhase.AIMING
+	enter_fishing_camera(true)
 	status_text = "%s 1인칭 조준. 좌클릭 파워 모은 후 떼서 캐스팅" % spot["name"]
 	# Notify casting controller
 	if casting_controller != null:
 		casting_controller.call("begin_charge", spot, player_pos, screen_pos)
+	return true
 
 
-func release_cast(screen_pos: Vector2) -> void:
+func release_cast(screen_pos: Vector2) -> bool:
 	if phase != FishingPhase.AIMING:
-		return
+		debug_cast_block_reason("release_bad_state", "phase=%d" % phase)
+		return false
 	cast_charging = false
 	cast_target_screen = screen_pos
 	cast_target_world = screen_pos
@@ -5008,26 +5457,71 @@ func release_cast(screen_pos: Vector2) -> void:
 	if release_power < 0.12:
 		phase = FishingPhase.NONE
 		current_fishing = {}
-		status_text = "캐스팅 파워가 부족합니다"
+		restore_follow_camera()
+		debug_cast_block_reason("power_too_low")
 		if casting_controller != null:
 			casting_controller.call("cancel_charge", "power_too_low")
-		return
+		return false
 	var spot: Dictionary = current_fishing.get("spot", nearest_spot())
 	if spot.is_empty():
 		phase = FishingPhase.NONE
 		current_fishing = {}
-		status_text = "낚시 포인트를 벗어났습니다"
+		restore_follow_camera()
+		debug_cast_block_reason("spot_lost")
 		if casting_controller != null:
 			casting_controller.call("cancel_charge", "spot_lost")
-		return
+		return false
 	# Delegate to casting controller for visual sequence
 	phase = FishingPhase.CASTING
+	enter_fishing_camera(false)
 	status_text = "%s 캐스팅 중..." % spot["name"]
 	if casting_controller != null:
 		casting_controller.call("release_charge", screen_pos)
 	else:
 		# Fallback: immediate cast (old behavior)
 		start_fishing_with_cast(spot, cast_target_screen, cast_power)
+	return true
+
+
+func debug_cast_block_reason(reason: String, detail: String = "") -> void:
+	var message := ""
+	match reason:
+		"bad_state":
+			message = "CAST_BLOCKED: already casting or not in fishery"
+		"release_bad_state":
+			message = "CAST_BLOCKED: release ignored outside aiming"
+		"not_near_fishing_point":
+			message = "CAST_BLOCKED: not near fishing point"
+		"no_bait":
+			message = "CAST_BLOCKED: no bait"
+		"bag_full":
+			message = "CAST_BLOCKED: bag full"
+		"power_too_low":
+			message = "CAST_BLOCKED: power too low"
+		"spot_lost":
+			message = "CAST_BLOCKED: fishing point lost"
+		_:
+			message = "CAST_BLOCKED: %s" % reason
+	if detail != "":
+		message = "%s (%s)" % [message, detail]
+	print(message)
+	status_text = _cast_block_status_text(reason)
+
+
+func _cast_block_status_text(reason: String) -> String:
+	match reason:
+		"not_near_fishing_point":
+			return "낚시 포인트 근처에서 좌클릭/F를 누르세요"
+		"no_bait":
+			return "%s 미끼가 부족합니다" % bait_catalog[selected_bait]["label"]
+		"bag_full":
+			return "가방이 가득 찼습니다. G로 판매하거나 수족관에 전시하세요"
+		"power_too_low":
+			return "캐스팅 파워가 부족합니다"
+		"spot_lost":
+			return "낚시 포인트를 벗어났습니다"
+		_:
+			return "지금은 캐스팅할 수 없습니다"
 
 
 func update_cast_charge(delta: float) -> void:
@@ -5050,10 +5544,12 @@ func start_fishing_with_cast(spot: Dictionary, target_screen: Vector2, power: fl
 	if int(bait[selected_bait]) <= 0:
 		status_text = "%s 미끼가 부족합니다" % bait_catalog[selected_bait]["label"]
 		phase = FishingPhase.NONE
+		restore_follow_camera()
 		return
 	if bag.size() >= 8:
 		status_text = "가방이 가득 찼습니다. G로 판매하거나 수족관에 전시하세요"
 		phase = FishingPhase.NONE
+		restore_follow_camera()
 		return
 	bait[selected_bait] -= 1
 	var cast_distance: float = first_person_cast_distance(spot, target_screen, power)
@@ -5062,6 +5558,7 @@ func start_fishing_with_cast(spot: Dictionary, target_screen: Vector2, power: fl
 	var fish := create_catch(spot, selected_bait, bait_depth, bottom_depth, cast_distance)
 	if fish.is_empty():
 		phase = FishingPhase.NONE
+		restore_follow_camera()
 		status_text = "이 포인트에 반응하는 물고기가 없습니다"
 		return
 	var depth_score: float = depth_preference_score(fish, bait_depth, bottom_depth)
@@ -5177,6 +5674,7 @@ func start_fishing_with_cast(spot: Dictionary, target_screen: Vector2, power: fl
 		"fail_reason": "",
 	}
 	phase = FishingPhase.CASTING if not skip_phase_timer else FishingPhase.WAITING
+	enter_fishing_camera(skip_phase_timer)
 	cast_timer = 0.45 if not skip_phase_timer else 0.0
 	metrics["visited"][spot["name"]] = int(metrics["visited"].get(spot["name"], 0)) + 1
 	push_log("%s: %.1fm 지점 / 찌 %.1fm / 바닥 %.1fm" % [spot["name"], cast_distance, bait_depth, bottom_depth])
@@ -5206,6 +5704,7 @@ func _on_cast_sequence_finished(result: Dictionary) -> void:
 		spot = nearest_spot()
 	if spot.is_empty():
 		phase = FishingPhase.NONE
+		restore_follow_camera()
 		status_text = "낚시 포인트를 벗어났습니다"
 		return
 	var power: float = result.get("power", cast_power)
@@ -5753,6 +6252,7 @@ func finish_fishing() -> void:
 		reeling = false
 		mouse_reeling = false
 		rod_lift_pressed = false
+		restore_follow_camera()
 		return
 	var fish: Dictionary = ensure_fish_individual_fields(current_fishing["fish"])
 	bag.append(fish)
@@ -5771,6 +6271,7 @@ func finish_fishing() -> void:
 	reeling = false
 	mouse_reeling = false
 	rod_lift_pressed = false
+	restore_follow_camera()
 	save_game()
 	_sync_supabase_fish(fish)
 
@@ -5783,6 +6284,7 @@ func fail_fishing(reason: String) -> void:
 		reeling = false
 		mouse_reeling = false
 		rod_lift_pressed = false
+		restore_follow_camera()
 		return
 	metrics["failed"] += 1
 	var label := fail_reason_label(reason)
@@ -5795,6 +6297,7 @@ func fail_fishing(reason: String) -> void:
 	reeling = false
 	mouse_reeling = false
 	rod_lift_pressed = false
+	restore_follow_camera()
 	save_game()
 
 
@@ -7035,6 +7538,25 @@ func draw_sheet_part(texture_key: String, index: int, columns: int, cell_size: V
 	return true
 
 
+func draw_sheet_part_tiled(texture_key: String, index: int, columns: int, cell_size: Vector2, rect: Rect2, modulate: Color = Color.WHITE) -> bool:
+	var texture := ui_texture(texture_key)
+	if texture == null:
+		return false
+	var base_pos := Vector2((index % columns) * cell_size.x, int(index / columns) * cell_size.y)
+	var y := rect.position.y
+	while y < rect.end.y - 0.01:
+		var tile_h := minf(cell_size.y, rect.end.y - y)
+		var x := rect.position.x
+		while x < rect.end.x - 0.01:
+			var tile_w := minf(cell_size.x, rect.end.x - x)
+			var dest := Rect2(Vector2(x, y), Vector2(tile_w, tile_h))
+			var source := Rect2(base_pos, Vector2(tile_w, tile_h))
+			draw_texture_rect_region(texture, dest, source, modulate)
+			x += tile_w
+		y += tile_h
+	return true
+
+
 func draw_menu_part(part_key: String, rect: Rect2, modulate: Color = Color.WHITE) -> bool:
 	if not MENU_PART_INDEX.has(part_key):
 		return false
@@ -7107,7 +7629,7 @@ func fish_bait_summary(fish: Dictionary) -> String:
 func draw_global_chrome_part(part_key: String, rect: Rect2, modulate: Color = Color.WHITE) -> bool:
 	if not GLOBAL_CHROME_INDEX.has(part_key):
 		return false
-	return draw_sheet_part("ui_global_chrome_generated", int(GLOBAL_CHROME_INDEX[part_key]), GLOBAL_CHROME_COLUMNS, GLOBAL_CHROME_PART_SIZE, rect, modulate)
+	return draw_sheet_part_tiled("ui_global_chrome_generated", int(GLOBAL_CHROME_INDEX[part_key]), GLOBAL_CHROME_COLUMNS, GLOBAL_CHROME_PART_SIZE, rect, modulate)
 
 
 func draw_aquarium_part(part_key: String, rect: Rect2, modulate: Color = Color.WHITE) -> bool:
@@ -7183,31 +7705,73 @@ func fishery_side_panel_rect(size: Vector2) -> Rect2:
 
 
 func fishery_idle_bottom_hud_rect(size: Vector2) -> Rect2:
-	var width: float = minf(1010.0, size.x - 28.0)
-	return Rect2(Vector2(14.0, size.y - 62.0), Vector2(width, 52.0))
+	var width: float = minf(1188.0, size.x - 28.0)
+	return Rect2(Vector2(14.0, size.y - 74.0), Vector2(width, 64.0))
+
+
+func fishery_idle_bottom_hud_layout(size: Vector2) -> Dictionary:
+	var rect := fishery_idle_bottom_hud_rect(size)
+	var gap := 6.0
+	var inner_left := rect.position.x + 10.0
+	var inner_y := rect.position.y + 10.0
+	var inner_height := rect.size.y - 20.0
+	var compact := size.x < 1360.0
+	var action_w := 104.0 if compact else 116.0
+	var bait_w := 184.0 if compact else 208.0
+	var rod_w := 230.0 if compact else 268.0
+	var action_rect := Rect2(Vector2(inner_left, inner_y), Vector2(action_w, inner_height))
+	var bait_rect := Rect2(action_rect.position + Vector2(action_rect.size.x + gap, 0), Vector2(bait_w, inner_height))
+	var rod_rect := Rect2(bait_rect.position + Vector2(bait_rect.size.x + gap, 0), Vector2(rod_w, inner_height))
+	var goal_width := maxf(160.0, rect.end.x - (rod_rect.end.x + gap) - 10.0)
+	var goal_rect := Rect2(rod_rect.position + Vector2(rod_rect.size.x + gap, 0), Vector2(goal_width, inner_height))
+	return {
+		"rect": rect,
+		"action": action_rect,
+		"bait": bait_rect,
+		"rod": rod_rect,
+		"goal": goal_rect,
+	}
 
 
 func draw_idle_hud_cell(rect: Rect2, icon_key: String, line_one: String, line_two: String, accent: Color = Color("#fffaf0")) -> void:
-	if not draw_hud_part("gauge_frame", rect, Color(1, 1, 1, 0.68)):
-		draw_rect(rect, Color(0.04, 0.08, 0.09, 0.55), true, 4.0)
-	var icon_rect := Rect2(rect.position + Vector2(8, 13), Vector2(24, 24))
+	var cell_key := idle_hud_cell_asset_key(rect.size)
+	if cell_key == "" or not draw_ui_texture(cell_key, rect, Color(1, 1, 1, 0.96)):
+		draw_rect(rect, Color(0.04, 0.08, 0.09, 0.60), true)
+		draw_rect(rect, Color(1.0, 0.91, 0.64, 0.52), false, 1.0)
+	var icon_rect := Rect2(rect.position + Vector2(8, 10), Vector2(24, 24))
 	if not draw_gear_icon(icon_key, icon_rect, Color(1, 1, 1, 0.92)):
 		draw_rect(icon_rect, Color("#f2a93b"), true, 3.0)
 	var text_x := rect.position.x + 38.0
 	var text_width := rect.size.x - 46.0
-	draw_string(ThemeDB.fallback_font, Vector2(text_x, rect.position.y + 21.0), fit_text_to_width(line_one, text_width, 12), HORIZONTAL_ALIGNMENT_LEFT, text_width, 12, accent)
+	draw_string(ThemeDB.fallback_font, Vector2(text_x, rect.position.y + 20.0), fit_text_to_width(line_one, text_width, 12), HORIZONTAL_ALIGNMENT_LEFT, text_width, 12, accent)
 	draw_string(ThemeDB.fallback_font, Vector2(text_x, rect.position.y + 39.0), fit_text_to_width(line_two, text_width, 11), HORIZONTAL_ALIGNMENT_LEFT, text_width, 11, Color("#b9cfd2"))
 
 
+func idle_hud_cell_asset_key(cell_size: Vector2) -> String:
+	var w := int(round(cell_size.x))
+	var h := int(round(cell_size.y))
+	if h != 44:
+		return ""
+	match w:
+		104, 116, 184, 208, 230, 268, 558, 632:
+			return "idle_hud_cell_%dx44" % w
+	return ""
+
+
 func draw_fishery_idle_bottom_hud(size: Vector2) -> void:
-	var rect := fishery_idle_bottom_hud_rect(size)
-	if not draw_global_chrome_part("bottom_bar", rect, Color(1, 1, 1, 0.82)):
-		draw_rect(rect, Color(0.03, 0.05, 0.06, 0.60))
-	var gap := 8.0
-	var action_rect := Rect2(rect.position + Vector2(10, 8), Vector2(120, 36))
-	var bait_rect := Rect2(action_rect.position + Vector2(action_rect.size.x + gap, 0), Vector2(178, 36))
-	var rod_rect := Rect2(bait_rect.position + Vector2(bait_rect.size.x + gap, 0), Vector2(248, 36))
-	var goal_rect := Rect2(rod_rect.position + Vector2(rod_rect.size.x + gap, 0), Vector2(rect.end.x - (rod_rect.end.x + gap) - 10.0, 36))
+	var layout := fishery_idle_bottom_hud_layout(size)
+	var rect: Rect2 = layout["rect"]
+	if int(round(rect.size.x)) == 1188 and int(round(rect.size.y)) == 64:
+		if not draw_ui_texture("idle_hud_bottom_1188x64", rect, Color(1, 1, 1, 0.96)):
+			draw_rect(rect, Color(0.03, 0.05, 0.06, 0.64), true)
+			draw_rect(rect, Color(1.0, 0.91, 0.64, 0.56), false, 1.0)
+	else:
+		draw_rect(rect, Color(0.03, 0.05, 0.06, 0.64), true)
+		draw_rect(rect, Color(1.0, 0.91, 0.64, 0.56), false, 1.0)
+	var action_rect: Rect2 = layout["action"]
+	var bait_rect: Rect2 = layout["bait"]
+	var rod_rect: Rect2 = layout["rod"]
+	var goal_rect: Rect2 = layout["goal"]
 	draw_idle_hud_cell(action_rect, "quest", "F", "상호작용", Color("#fff3a3"))
 	draw_idle_hud_cell(bait_rect, bait_icon_key(), "5 %s · Q/E %s" % [active_region_label(), bait_catalog[selected_bait]["label"]], "가방 %d/8 · %d종" % [bag.size(), fish_catalog.size()])
 	draw_idle_hud_cell(rod_rect, "rod", "T%d R%s · C%.1f" % [rod_tier, rod_upgrade_short_status_text(), float_depth_m], "Z%s · X%s" % [line_short_label(), hook_short_label()])
@@ -7272,13 +7836,7 @@ func draw_hud_part(part_key: String, rect: Rect2, modulate: Color = Color.WHITE)
 	var texture := ui_texture("ui_hud_parts_generated")
 	if texture == null or not HUD_PART_INDEX.has(part_key):
 		return false
-	var index := int(HUD_PART_INDEX[part_key])
-	var region := Rect2(
-		Vector2((index % HUD_PART_COLUMNS) * HUD_PART_SIZE.x, int(index / HUD_PART_COLUMNS) * HUD_PART_SIZE.y),
-		HUD_PART_SIZE
-	)
-	draw_texture_rect_region(texture, rect, region, modulate)
-	return true
+	return draw_sheet_part_tiled("ui_hud_parts_generated", int(HUD_PART_INDEX[part_key]), HUD_PART_COLUMNS, HUD_PART_SIZE, rect, modulate)
 
 
 func draw_vfx_cell(frame_index: int, row: int, center: Vector2, size: Vector2, modulate: Color = Color.WHITE) -> bool:
@@ -7429,6 +7987,7 @@ func _draw_main_menu(size: Vector2) -> void:
 	draw_string(ThemeDB.fallback_font, title_pos + Vector2(0, 86), "1인칭 낚시와 수족관 성장을 하나의 루프로", HORIZONTAL_ALIGNMENT_LEFT, 520, 18, Color("#d7e9e9"))
 
 	var options := main_menu_options()
+	var layout := main_menu_layout(size)
 	for index in range(options.size()):
 		var option: Dictionary = options[index]
 		var rect := menu_button_rect(index, size)
@@ -7436,23 +7995,54 @@ func _draw_main_menu(size: Vector2) -> void:
 		var key := "button_disabled" if not enabled else ("button_focus" if index == menu_index else "button_normal")
 		if not draw_menu_part(key, rect):
 			draw_ui_texture(key, rect)
-		draw_string(ThemeDB.fallback_font, rect.position + Vector2(62, 35), fit_text_to_width(String(option["label"]), rect.size.x - 88, 22), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 88, 22, Color("#fffaf0") if enabled else Color("#aeb6b9"))
+		draw_string(ThemeDB.fallback_font, rect.position + Vector2(62, 32), fit_text_to_width(String(option["label"]), rect.size.x - 88, 20), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 88, 20, Color("#fffaf0") if enabled else Color("#aeb6b9"))
 		if index == menu_index:
-			draw_menu_part("focus_cursor", Rect2(rect.position + Vector2(rect.size.x + 8, 12), Vector2(34, 30)))
-			draw_string(ThemeDB.fallback_font, rect.position + Vector2(rect.size.x + 18, 33), fit_text_to_width(String(option["hint"]), minf(360.0, size.x - (rect.position.x + rect.size.x + 32.0)), 15), HORIZONTAL_ALIGNMENT_LEFT, minf(360.0, size.x - (rect.position.x + rect.size.x + 32.0)), 15, Color("#fff3a3") if enabled else Color("#aeb6b9"))
+			var cursor_rect := Rect2(rect.position + Vector2(rect.size.x + 8, 10), Vector2(34, 30))
+			if cursor_rect.end.x <= size.x - 12.0:
+				draw_menu_part("focus_cursor", cursor_rect)
+			var hint_width := minf(360.0, size.x - (rect.position.x + rect.size.x + 32.0))
+			var hint_pos := rect.position + Vector2(rect.size.x + 18, 31)
+			if hint_width < 180.0:
+				hint_width = rect.size.x
+				hint_pos = rect.position + Vector2(12.0, rect.size.y - 2.0)
+			draw_string(ThemeDB.fallback_font, hint_pos, fit_text_to_width(String(option["hint"]), hint_width, 14), HORIZONTAL_ALIGNMENT_LEFT, hint_width, 14, Color("#fff3a3") if enabled else Color("#aeb6b9"))
 
-	var status_rect := Rect2(Vector2(size.x * 0.08, size.y - 148), Vector2(520, 88))
+	var status_rect: Rect2 = layout["status"]
 	if not draw_menu_part("status_panel", status_rect, Color(1, 1, 1, 0.92)):
 		draw_ui_texture("panel_dark", status_rect, Color(1, 1, 1, 0.92))
-	draw_string(ThemeDB.fallback_font, status_rect.position + Vector2(18, 30), fit_text_to_width(menu_status_text, status_rect.size.x - 36, 16), HORIZONTAL_ALIGNMENT_LEFT, status_rect.size.x - 36, 16, Color("#fffaf0"))
-	draw_string(ThemeDB.fallback_font, status_rect.position + Vector2(18, 58), fit_text_to_width("W/S 또는 마우스 선택 · Enter/F 확인 · Esc 종료", status_rect.size.x - 36, 14), HORIZONTAL_ALIGNMENT_LEFT, status_rect.size.x - 36, 14, Color("#b9cfd2"))
+	draw_string(ThemeDB.fallback_font, status_rect.position + Vector2(18, 27), fit_text_to_width(menu_status_text, status_rect.size.x - 36, 15), HORIZONTAL_ALIGNMENT_LEFT, status_rect.size.x - 36, 15, Color("#fffaf0"))
+	draw_string(ThemeDB.fallback_font, status_rect.position + Vector2(18, 52), fit_text_to_width("W/S 또는 마우스 선택 · Enter/F 확인 · Esc 종료", status_rect.size.x - 36, 13), HORIZONTAL_ALIGNMENT_LEFT, status_rect.size.x - 36, 13, Color("#b9cfd2"))
 
 	var save_text := "저장 있음" if has_save_game() else "저장 없음"
 	draw_string(ThemeDB.fallback_font, Vector2(size.x - 170, size.y - 28), save_text, HORIZONTAL_ALIGNMENT_RIGHT, 140, 14, Color("#fffaf0"))
 
 
+func set_camera_mode(next_mode: int, pan_tween: float = 0.0, zoom: float = 1.0) -> void:
+	camera_mode = next_mode
+	camera_pan_tween = maxf(0.0, pan_tween)
+	camera_zoom = maxf(0.25, zoom)
+
+
+func enter_fishing_camera(first_person: bool = true) -> void:
+	set_camera_mode(CameraMode.FISHING_FIRST_PERSON if first_person else CameraMode.FISHING_THIRD_PERSON, 0.18, 1.0)
+
+
+func restore_follow_camera() -> void:
+	set_camera_mode(CameraMode.FOLLOW_PLAYER, 0.18, 1.0)
+
+
+func update_camera_controller(size: Vector2) -> void:
+	if camera_mode != CameraMode.FOLLOW_PLAYER and camera_mode != CameraMode.FISHING_THIRD_PERSON:
+		return
+	var target := Vector2(player_pos.x - size.x * 0.42, player_pos.y - size.y * 0.52).clamp(Vector2.ZERO, current_world_size - size)
+	if camera_pan_tween > 0.0:
+		camera_pos = camera_pos.lerp(target, 0.35)
+	else:
+		camera_pos = target
+
+
 func _draw_map(size: Vector2) -> void:
-	camera_pos = Vector2(player_pos.x - size.x * 0.42, player_pos.y - size.y * 0.52).clamp(Vector2.ZERO, current_world_size - size)
+	update_camera_controller(size)
 	_update_world_tilemap_visibility()
 	var has_runtime_tilemap := world_tilemap != null and world_tilemap.visible
 	if not has_runtime_tilemap:
@@ -7486,14 +8076,19 @@ func _draw_cast_aim(size: Vector2) -> void:
 	var target_screen := cast_target_screen
 	draw_line(hand, target_screen, Color(1, 1, 1, 0.34), 2)
 	draw_arc(target_screen, 18.0 + cast_power * 18.0, 0, TAU, 36, Color("#f2a93b"), 3)
-	var bar_pos := Vector2(size.x * 0.5 - 140, size.y - 92)
-	draw_rect(Rect2(bar_pos, Vector2(280, 16)), Color(0, 0, 0, 0.42))
-	draw_rect(Rect2(bar_pos, Vector2(280 * cast_power, 16)), Color("#f2a93b"))
+	var panel_width := minf(360.0, maxf(280.0, size.x - 56.0))
+	var panel := Rect2(Vector2(size.x * 0.5 - panel_width * 0.5, size.y - 116.0), Vector2(panel_width, 54.0))
+	draw_rect(panel, Color(0.02, 0.04, 0.05, 0.58), true)
+	draw_rect(panel, Color(1.0, 0.93, 0.68, 0.58), false, 1.0)
+	var bar_pos := panel.position + Vector2(14.0, 30.0)
+	var bar_width := panel.size.x - 28.0
+	draw_rect(Rect2(bar_pos, Vector2(bar_width, 14)), Color(0, 0, 0, 0.42))
+	draw_rect(Rect2(bar_pos, Vector2(bar_width * cast_power, 14)), Color("#f2a93b"))
 	var spot: Dictionary = current_fishing.get("spot", {})
 	var distance := first_person_cast_distance(spot, target_screen, max(cast_power, 0.22)) if not spot.is_empty() else 0.0
 	var bottom := spot_bottom_depth(spot, distance) if not spot.is_empty() else 0.0
-	var cast_text := "좌클릭 릴리즈/F: %.0f%%  예상 %.1fm · 바닥 %.1fm" % [cast_power * 100.0, distance, bottom]
-	draw_string(ThemeDB.fallback_font, bar_pos + Vector2(0, -12), fit_text_to_width(cast_text, 280.0, 16), HORIZONTAL_ALIGNMENT_LEFT, 280.0, 16, Color("#fffaf0"))
+	var cast_text := "좌클릭 릴리즈/F %.0f%% · %.1fm · 바닥 %.1fm" % [cast_power * 100.0, distance, bottom]
+	draw_string(ThemeDB.fallback_font, panel.position + Vector2(14.0, 21.0), fit_text_to_width(cast_text, panel.size.x - 28.0, 15), HORIZONTAL_ALIGNMENT_LEFT, panel.size.x - 28.0, 15, Color("#fffaf0"))
 
 
 func _draw_world_minimap(size: Vector2) -> void:
@@ -7520,6 +8115,7 @@ func _draw_world_minimap(size: Vector2) -> void:
 		view_size.y = map_area.size.x / map_ratio
 	var view := Rect2(map_area.position + (map_area.size - view_size) * 0.5, view_size)
 	draw_rect(view, Color("#2e8f42"), true)
+	_draw_minimap_from_tile_layers(view)
 
 	var depth_layer: Array = _cached_map_data.get("depth_layer", [])
 	var tile_size := float(_cached_map_data.get("tile_size", 32))
@@ -7560,6 +8156,152 @@ func _draw_world_minimap(size: Vector2) -> void:
 	draw_rect(viewport_rect, Color(1, 1, 1, 0.78), false, 1.0)
 	draw_circle(_minimap_point(player_pos, view), 3.6, Color("#df6b57"))
 	draw_string(ThemeDB.fallback_font, panel.position + Vector2(10, 16), current_map_key.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, panel.size.x - 20.0, 11, Color("#fffaf0"))
+
+
+func _draw_minimap_from_tile_layers(view: Rect2) -> void:
+	if _cached_map_data.is_empty():
+		return
+	var layers: Array = _cached_map_data.get("layers", [])
+	var tile_index: Dictionary = _cached_map_data.get("tile_index", {})
+	var tile_categories := _minimap_tile_categories(tile_index)
+	var width := int(_cached_map_data.get("width", 0))
+	var height := int(_cached_map_data.get("height", 0))
+	if width <= 0 or height <= 0:
+		return
+	var step := maxi(1, int(ceil(float(maxi(width, height)) / 72.0)))
+	var tile_size := float(_cached_map_data.get("tile_size", 32))
+	for y in range(0, height, step):
+		for x in range(0, width, step):
+			var color := _minimap_color_at_cell(layers, tile_categories, Vector2i(x, y))
+			if color.a <= 0.0:
+				continue
+			var world_pos := Vector2(float(x) * tile_size, float(y) * tile_size)
+			var cell_pos := _minimap_point(world_pos, view)
+			var cell_size := Vector2(
+				maxf(1.0, ceil(float(step) * tile_size * view.size.x / current_world_size.x)),
+				maxf(1.0, ceil(float(step) * tile_size * view.size.y / current_world_size.y))
+			)
+			draw_rect(Rect2(cell_pos, cell_size), color, true)
+
+
+func _minimap_tile_categories(tile_index: Dictionary) -> Dictionary:
+	var result := {}
+	for key in tile_index.keys():
+		var name := String(key).to_lower()
+		var id := int(tile_index[key])
+		if name.contains("deep_water"):
+			result[id] = "deep_water"
+		elif name.contains("water") or name.contains("foam") or name.contains("submerged"):
+			result[id] = "water"
+		elif name.contains("cliff") or name.contains("bank") or name.contains("edge") or name.contains("shore") or name.contains("wet"):
+			result[id] = "shore"
+		elif name.contains("path") or name.contains("dirt") or name.contains("sand") or name.contains("stone"):
+			result[id] = "path"
+		elif name.contains("grass"):
+			result[id] = "forest" if name.contains("dark") else "plain"
+		elif name.contains("dock") or name.contains("pier") or name.contains("wood"):
+			result[id] = "dock"
+	return result
+
+
+func _minimap_color_at_cell(layers: Array, tile_categories: Dictionary, cell: Vector2i) -> Color:
+	var color := Color(0, 0, 0, 0)
+	var palette := _minimap_region_palette()
+	for layer in layers:
+		if not layer is Dictionary:
+			continue
+		var layer_name := String(layer.get("name", "")).to_lower()
+		var tile_id := _tile_id_at_layer(layer.get("cells", []), cell)
+		if tile_id < 0:
+			continue
+		var category := String(tile_categories.get(tile_id, _minimap_v08_category(tile_id)))
+		if layer_name.contains("water") or category == "water":
+			color = palette["water"]
+		elif category == "deep_water":
+			color = palette["deep_water"]
+		elif category == "shore":
+			color = palette["shore"]
+		elif category == "path":
+			color = palette["path"]
+		elif category == "dock":
+			color = palette["dock"]
+		elif category == "forest":
+			color = palette["forest"]
+		elif category == "plain":
+			color = palette["plain"]
+	return color
+
+
+func _minimap_region_palette() -> Dictionary:
+	match current_map_key:
+		"equatorial":
+			return {
+				"water": Color("#149ca4"),
+				"deep_water": Color("#08657d"),
+				"shore": Color("#7f5c2e"),
+				"path": Color("#d9a246"),
+				"dock": Color("#6f471e"),
+				"forest": Color("#1a6f2e"),
+				"plain": Color("#28a637"),
+			}
+		"mid_latitude":
+			return {
+				"water": Color("#3989ab"),
+				"deep_water": Color("#1f5681"),
+				"shore": Color("#8e643e"),
+				"path": Color("#b98f53"),
+				"dock": Color("#79502e"),
+				"forest": Color("#2c7637"),
+				"plain": Color("#4c9d48"),
+			}
+		"polar":
+			return {
+				"water": Color("#3787b3"),
+				"deep_water": Color("#184c77"),
+				"shore": Color("#c7d7da"),
+				"path": Color("#b0bcb7"),
+				"dock": Color("#6f7174"),
+				"forest": Color("#85a6aa"),
+				"plain": Color("#dfeee6"),
+			}
+		_:
+			return {
+				"water": Color("#2aa8c1"),
+				"deep_water": Color("#0d5872"),
+				"shore": Color("#9f7a45"),
+				"path": Color("#d4a94b"),
+				"dock": Color("#8a6040"),
+				"forest": Color("#1f6f37"),
+				"plain": Color("#4da35a"),
+			}
+
+
+func _minimap_v08_category(tile_id: int) -> String:
+	match tile_id:
+		14, 15, 17, 18, 19, 25:
+			return "water"
+		16:
+			return "deep_water"
+		3, 4, 5, 12, 13, 23, 27:
+			return "shore"
+		6, 7, 8, 9, 10, 11, 22, 26, 30, 31:
+			return "path"
+		20, 21, 28, 29:
+			return "dock"
+		2:
+			return "forest"
+		0, 1, 24:
+			return "plain"
+	return ""
+
+
+func _tile_id_at_layer(cells: Array, cell: Vector2i) -> int:
+	if cell.y < 0 or cell.y >= cells.size() or not cells[cell.y] is Array:
+		return -1
+	var row: Array = cells[cell.y]
+	if cell.x < 0 or cell.x >= row.size():
+		return -1
+	return int(row[cell.x])
 
 
 func _minimap_point(world_pos: Vector2, view: Rect2) -> Vector2:
@@ -8232,7 +8974,7 @@ func _draw_context_cue(size: Vector2) -> void:
 			if chip_x + chip_width > rect.end.x - 16.0:
 				break
 			var action_rect := Rect2(Vector2(chip_x, chip_y), Vector2(chip_width, 18.0))
-			draw_rect(action_rect, Color(0.02, 0.05, 0.06, 0.48), true, 4.0)
+			draw_rect(action_rect, Color(0.02, 0.05, 0.06, 0.48), true)
 			draw_rect(Rect2(action_rect.position, Vector2(3.0, action_rect.size.y)), fight_warning_color(), true)
 			draw_string(
 				ThemeDB.fallback_font,
@@ -8281,8 +9023,25 @@ func post_catch_reward_cue_rect(size: Vector2) -> Rect2:
 	var cue := post_catch_reward_cue_text()
 	if cue == "":
 		return Rect2(Vector2.ZERO, Vector2.ZERO)
-	var width: float = minf(720.0, maxf(540.0, float(cue.length()) * 12.4))
+	var width := post_catch_reward_cue_width(cue)
 	return Rect2(Vector2(size.x * 0.5 - width * 0.5, size.y - 194.0), Vector2(width, 76.0))
+
+
+func post_catch_reward_cue_width(cue: String) -> float:
+	var raw_width: float = maxf(548.0, float(cue.length()) * 12.4)
+	if raw_width <= 548.0:
+		return 548.0
+	if raw_width <= 626.0:
+		return 626.0
+	return 722.0
+
+
+func reward_cue_panel_asset_key(width: float) -> String:
+	return "reward_cue_panel_%dx76" % int(round(width))
+
+
+func reward_cue_chip_asset_key(width: float) -> String:
+	return "reward_cue_chip_%dx25" % int(round(width))
 
 
 func draw_post_catch_reward_cue(size: Vector2) -> void:
@@ -8290,11 +9049,10 @@ func draw_post_catch_reward_cue(size: Vector2) -> void:
 	if cue == "":
 		return
 	var rect := post_catch_reward_cue_rect(size)
-	if not draw_hud_part("cue_badge", rect, Color(1, 1, 1, 0.90)) and not draw_ui_texture("panel_dark", rect, Color(1, 1, 1, 0.84)):
+	if not draw_ui_texture(reward_cue_panel_asset_key(rect.size.x), rect, Color(1, 1, 1, 0.96)) and not draw_hud_part("cue_badge", rect, Color(1, 1, 1, 0.90)) and not draw_ui_texture("panel_dark", rect, Color(1, 1, 1, 0.84)):
 		draw_rect(rect, Color(0.03, 0.05, 0.06, 0.66))
 	var pulse := 0.5 + sin(Time.get_ticks_msec() * 0.010) * 0.5
 	draw_rect(rect.grow(3.0), Color("#f2a93b", 0.05 + pulse * 0.05), false, 2.0)
-	draw_rect(Rect2(rect.position, Vector2(5, rect.size.y)), Color("#f2a93b"))
 	draw_gear_icon("aquarium", Rect2(rect.position + Vector2(16, 11), Vector2(24, 24)), Color(1, 1, 1, 0.94))
 	draw_string(
 		ThemeDB.fallback_font,
@@ -8320,8 +9078,9 @@ func draw_post_catch_reward_cue(size: Vector2) -> void:
 	for index in range(actions.size()):
 		var action: Dictionary = actions[index]
 		var chip_rect := Rect2(rect.position + Vector2(14.0 + float(index) * (chip_width + chip_gap), 43.0), Vector2(chip_width, 25.0))
-		draw_rect(chip_rect, Color(0.03, 0.05, 0.06, 0.42))
-		draw_rect(Rect2(chip_rect.position, Vector2(34, chip_rect.size.y)), Color("#f2a93b", 0.30))
+		if not draw_ui_texture(reward_cue_chip_asset_key(chip_rect.size.x), chip_rect, Color(1, 1, 1, 0.96)):
+			draw_rect(chip_rect, Color(0.03, 0.05, 0.06, 0.42))
+			draw_rect(Rect2(chip_rect.position, Vector2(34, chip_rect.size.y)), Color("#f2a93b", 0.30))
 		draw_gear_icon(String(action["icon"]), Rect2(chip_rect.position + Vector2(7, 4), Vector2(17, 17)), Color(1, 1, 1, 0.92))
 		draw_string(ThemeDB.fallback_font, chip_rect.position + Vector2(33, 17), fit_text_to_width("%s %s" % [String(action["key"]), String(action["text"])], chip_rect.size.x - 42, 13), HORIZONTAL_ALIGNMENT_LEFT, chip_rect.size.x - 42, 13, Color("#fffaf0"))
 

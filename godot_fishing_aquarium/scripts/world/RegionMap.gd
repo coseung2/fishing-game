@@ -10,8 +10,8 @@ signal ready_for_play(region_key: String)
 signal context_changed(context: Dictionary)
 
 @export var region_key: String = "base"
-@export var map_path: String = "res://assets/maps/fishery_overworld_tilemap_v26.json"
-@export var spawn_position: Vector2 = Vector2(260.0, 420.0)
+@export var map_path: String = "res://assets/maps/basemap_mid_lake_v01.json"
+@export var spawn_position: Vector2 = Vector2(136.0, 552.0)
 @export var time_band: String = "day"
 
 var map_data: Dictionary = {}
@@ -33,6 +33,22 @@ var _water_set: Dictionary = {}            # "x,y" -> true (cell 좌표, 빠른 
 var _water_zones: Array = []               # [{origin: Vector2i, size: Vector2i, cells: Array}]
 var _hotspot_candidates: Array = []        # Array[Vector2i] (zone 중심 + 코너)
 var _indices_built := false
+var _collision_water_set: Dictionary = {}
+var _collision_wall_set: Dictionary = {}
+var _collision_walkable_override_set: Dictionary = {}
+var _solid_prop_set: Dictionary = {}
+
+const COLLISION_WALL_TILE_NAMES := [
+	"raised_bank_bottom_edge", "raised_bank_top_edge",
+	"raised_bank_left_edge", "raised_bank_right_edge",
+	"raised_bank_outer_corner_bottom_left", "raised_bank_outer_corner_bottom_right",
+	"raised_bank_inner_corner",
+]
+const WALKABLE_OVERRIDE_TILE_NAMES := [
+	"dock_planks", "dock_edge", "dock_end",
+	"wooden_bridge_horizontal", "wooden_bridge_vertical",
+	"wooden_fishing_ledge_edge",
+]
 
 
 func _ready() -> void:
@@ -71,6 +87,7 @@ func setup_from_entry(entry: Dictionary) -> bool:
 	detector.setup(map_data)
 	# Phase 3: spatial indices (water_set, water_zones, hotspot_candidates)
 	build_indices()
+	_build_collision_indices()
 	ready_for_play.emit(region_key)
 	return true
 
@@ -196,6 +213,73 @@ func build_indices() -> void:
 	_indices_built = true
 
 
+func _build_collision_indices() -> void:
+	_collision_water_set.clear()
+	_collision_wall_set.clear()
+	_collision_walkable_override_set.clear()
+	_solid_prop_set.clear()
+	var tile_index: Dictionary = map_data.get("tile_index", {})
+	var water_ids := _ids_from_collision_water(tile_index)
+	var wall_ids := _ids_for_names(tile_index, COLLISION_WALL_TILE_NAMES)
+	var override_ids := _ids_for_names(tile_index, WALKABLE_OVERRIDE_TILE_NAMES)
+	for layer in map_data.get("layers", []):
+		if not layer is Dictionary:
+			continue
+		var layer_name := String(layer.get("name", ""))
+		var cells: Array = layer.get("cells", [])
+		for y in range(cells.size()):
+			var row = cells[y]
+			if not row is Array:
+				continue
+			for x in range(row.size()):
+				var tile_id := int(row[x])
+				if tile_id < 0:
+					continue
+				var key := _cell_key(Vector2i(x, y))
+				if (layer_name == "water_base" or layer_name == "ground" or layer_name == "ground_tiles" or layer_name == "tiles") and water_ids.has(tile_id):
+					_collision_water_set[key] = true
+				if layer_name == "raised_bank_wall" and wall_ids.has(tile_id):
+					_collision_wall_set[key] = true
+				if override_ids.has(tile_id):
+					_collision_walkable_override_set[key] = true
+	var collision: Dictionary = map_data.get("collision", {})
+	for item in collision.get("solid_props", []):
+		if not item is Dictionary:
+			continue
+		var tile := Vector2i(int(item.get("x", -99999)), int(item.get("y", -99999)))
+		if tile.x >= 0 and tile.y >= 0:
+			_solid_prop_set[_cell_key(tile)] = true
+
+
+func _ids_from_collision_water(tile_index: Dictionary) -> Dictionary:
+	var result := {}
+	var collision: Dictionary = map_data.get("collision", {})
+	for tile_id in collision.get("water_tiles", []):
+		result[int(tile_id)] = true
+	if result.is_empty():
+		for name in ["water_a", "water_b", "deep_water_a", "deep_water_b", "deep_water_base", "shallow_water_base"]:
+			if tile_index.has(name):
+				result[int(tile_index[name])] = true
+	return result
+
+
+func _ids_for_names(tile_index: Dictionary, names: Array) -> Dictionary:
+	var result := {}
+	for name in names:
+		if tile_index.has(name):
+			result[int(tile_index[name])] = true
+	return result
+
+
+func _cell_key(cell: Vector2i) -> String:
+	return "%d,%d" % [cell.x, cell.y]
+
+
+func _world_to_cell(pos: Vector2) -> Vector2i:
+	var ts: int = maxi(1, _tile_size_cache)
+	return Vector2i(floori(pos.x / float(ts)), floori(pos.y / float(ts)))
+
+
 # --- read-only accessors (Phase 6 HotspotManager에서 사용) ---
 ## Note: outer array/dictionary는 .duplicate()로 안전하게 반환. 단, zone["cells"]는
 ## reference 그대로 (deep copy 비용 큼) — 컨벤션상 read-only. mutate 금지.
@@ -223,13 +307,8 @@ func _resolve_tile_size() -> void:
 
 
 func is_water(pos: Vector2) -> bool:
-	if detector == null or detector.water_cells.is_empty():
-		return false
-	var threshold := float(_tile_size_cache) * 0.5
-	for cell in detector.water_cells:
-		if pos.distance_to(cell.world_pos) <= threshold:
-			return true
-	return false
+	var cell := _world_to_cell(pos)
+	return _collision_water_set.has(_cell_key(cell)) or _water_set.has(_cell_key(cell))
 
 
 func _inside_map(pos: Vector2, margin: float = 36.0) -> bool:
@@ -238,7 +317,27 @@ func _inside_map(pos: Vector2, margin: float = 36.0) -> bool:
 
 
 func is_walkable(pos: Vector2) -> bool:
-	return _inside_map(pos) and not is_water(pos)
+	if not _inside_map(pos):
+		return false
+	var key := _cell_key(_world_to_cell(pos))
+	if _collision_walkable_override_set.has(key):
+		return true
+	if _solid_prop_set.has(key):
+		return false
+	if _collision_wall_set.has(key):
+		return false
+	if _collision_water_set.has(key) or _water_set.has(key):
+		return false
+	return true
+
+
+func collision_stats() -> Dictionary:
+	return {
+		"water_cells": _collision_water_set.size(),
+		"wall_cells": _collision_wall_set.size(),
+		"walkable_overrides": _collision_walkable_override_set.size(),
+		"solid_props": _solid_prop_set.size(),
+	}
 
 
 # ---- 내부 ----
@@ -261,10 +360,17 @@ func _resolve_renderers() -> void:
 func _find_renderer(candidate_names: Array, expected_class: String) -> Node:
 	for name in candidate_names:
 		var found := get_node_or_null(NodePath(name))
-		if found != null and is_instance_of(found, expected_class):
+		if found != null and _node_has_global_class(found, expected_class):
 			return found
 	# 최후: 같은 expected_class인 첫 자식
 	for child in get_children():
-		if is_instance_of(child, expected_class):
+		if _node_has_global_class(child, expected_class):
 			return child
 	return null
+
+
+func _node_has_global_class(node: Node, expected_class: String) -> bool:
+	var script = node.get_script()
+	if script != null and script is Script:
+		return String(script.get_global_name()) == expected_class
+	return false

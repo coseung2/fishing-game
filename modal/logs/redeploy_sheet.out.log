@@ -1,0 +1,48 @@
+Building image im-vBE2O96C83A6u1qYzDm8ju
+
+=> Step 0: FROM base
+
+=> Step 1: COPY . /
+Saving image...
+Image saved, took 3.50s
+
+Built image im-vBE2O96C83A6u1qYzDm8ju in 6.07s
+
+
+Building image im-WB5QXv28roMdNSYdzmzUDI
+
+=> Step 0: FROM base
+
+=> Step 1: COPY . /
+Saving image...
+Image saved, took 891.57ms
+
+Built image im-WB5QXv28roMdNSYdzmzUDI in 1.79s
+
+
+Building image im-rQufS4AQMkgod81x3FCXYS
+
+=> Step 0: FROM base
+
+=> Step 1: COPY . /
+Saving image...
+Image saved, took 1.27s
+
+Built image im-rQufS4AQMkgod81x3FCXYS in 2.65s
+
+
+✓ Created objects.
+├── 🔨 Created mount C:\Users\심보승\Desktop\Projects\fishing 
+│   game\modal\modal_comfyui_server.py
+├── 🔨 Created mount 
+│   F:\AI\ComfyUI\custom_nodes\comfyui-deno-custom-nodes\deno_ltx23_preset_load
+│   er.py
+├── 🔨 Created mount 
+│   F:\AI\ComfyUI\custom_nodes\comfyui-deno-custom-nodes\__init__.py
+├── 🔨 Created mount F:\AI\ComfyUI\custom_nodes\tvl_sprite_tools
+└── 🔨 Created web function comfyui => 
+    https://mallagaenge--pixel-idle-ltx-comfyui.modal.run
+✓ App deployed in 32.984s! 🎉
+
+View Deployment: 
+https://modal.com/apps/mallagaenge/main/deployed/pixel-idle-ltx

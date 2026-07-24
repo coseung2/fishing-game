@@ -115,6 +115,59 @@ def gauge() -> None:
     img.save(OUT / "gauge_frame.png")
 
 
+def idle_hud_background() -> None:
+    w, h = 1188, 64
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    draw.rectangle((0, 0, w - 1, h - 1), fill=(8, 14, 16, 184), outline=(255, 232, 164, 150), width=1)
+    draw.rectangle((2, 2, w - 3, h - 3), outline=(14, 29, 31, 140), width=2)
+    for x in range(8, w - 8, 19):
+        a = 18 + (x * 7 % 24)
+        draw.line((x, 5, min(w - 9, x + 9), 5), fill=(246, 228, 170, a))
+        draw.line((x, h - 6, min(w - 9, x + 12), h - 6), fill=(45, 138, 142, a))
+    for y in range(8, h - 8, 11):
+        draw.line((4, y, 16, y), fill=(255, 255, 255, 18))
+        draw.line((w - 17, y, w - 5, y), fill=(255, 255, 255, 18))
+    img.save(OUT / "idle_hud_bottom_1188x64.png")
+
+
+def idle_hud_cell_assets() -> None:
+    sizes = [(104, 44), (116, 44), (184, 44), (208, 44), (230, 44), (268, 44), (558, 44), (632, 44)]
+    for w, h in sizes:
+        img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+        draw.rectangle((0, 0, w - 1, h - 1), fill=(9, 19, 21, 174), outline=(255, 232, 164, 132), width=1)
+        draw.rectangle((2, 2, w - 3, h - 3), outline=(27, 84, 88, 92), width=1)
+        draw.rectangle((1, 1, 4, h - 2), fill=(226, 109, 70, 110))
+        for x in range(10, w - 8, 17):
+            draw.point((x, 6 + (x * 5 % max(1, h - 12))), fill=(255, 255, 255, 34))
+        img.save(OUT / f"idle_hud_cell_{w}x{h}.png")
+
+
+def reward_cue_assets() -> None:
+    for w, h in [(548, 76), (626, 76), (722, 76)]:
+        img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+        draw.rectangle((0, 0, w - 1, h - 1), fill=(8, 16, 19, 218), outline=(255, 232, 164, 138), width=1)
+        draw.rectangle((2, 2, w - 3, h - 3), outline=(24, 73, 77, 120), width=1)
+        draw.rectangle((0, 0, 5, h - 1), fill=(242, 169, 59, 210))
+        draw.rectangle((8, 7, w - 9, 8), fill=(255, 245, 198, 30))
+        draw.rectangle((8, h - 9, w - 9, h - 8), fill=(50, 151, 151, 42))
+        for x in range(18, w - 18, 31):
+            draw.point((x, 14 + (x * 7 % 44)), fill=(255, 255, 255, 24))
+        img.save(OUT / f"reward_cue_panel_{w}x76.png")
+
+    for w, h in [(166, 25), (192, 25), (224, 25)]:
+        img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+        draw.rectangle((0, 0, w - 1, h - 1), fill=(7, 15, 18, 190), outline=(246, 216, 145, 70), width=1)
+        draw.rectangle((1, 1, 33, h - 2), fill=(242, 169, 59, 76))
+        draw.rectangle((36, 4, w - 8, 5), fill=(255, 250, 220, 24))
+        for x in range(42, w - 8, 23):
+            draw.point((x, 11 + (x * 3 % 7)), fill=(255, 255, 255, 20))
+        img.save(OUT / f"reward_cue_chip_{w}x25.png")
+
+
 def icon_strip() -> None:
     img = Image.new("RGBA", (192, 32), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
@@ -319,6 +372,9 @@ def main() -> None:
     button("button_focus.png", (280, 54), (38, 143, 179, 255), (255, 243, 163, 255))
     button("button_disabled.png", (280, 54), (74, 82, 88, 210), (120, 128, 132, 255))
     gauge()
+    idle_hud_background()
+    idle_hud_cell_assets()
+    reward_cue_assets()
     icon_strip()
     fishing_bg()
     aquarium_bg()

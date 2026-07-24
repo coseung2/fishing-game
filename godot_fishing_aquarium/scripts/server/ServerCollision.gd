@@ -8,7 +8,7 @@ extends RefCounted
 #
 # Usage:
 #   var col := ServerCollision.new()
-#   col.setup("res://assets/maps/fishery_overworld_tilemap_v29.json")
+#   col.setup("res://assets/maps/basemap_mid_lake_v01.json")
 #   col.is_walkable(Vector2(300, 500))  # -> bool
 ##
 

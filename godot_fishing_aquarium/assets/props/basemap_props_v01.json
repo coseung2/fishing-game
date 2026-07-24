@@ -1,0 +1,56 @@
+{
+  "atlas": "res://assets/props/basemap_props_v01.png",
+  "atlas_regions": {
+    "tree_round": [
+      0,
+      0,
+      32,
+      48
+    ],
+    "pine_small": [
+      32,
+      0,
+      32,
+      48
+    ],
+    "boulder": [
+      64,
+      0,
+      32,
+      32
+    ],
+    "bush": [
+      96,
+      0,
+      16,
+      16
+    ],
+    "signpost": [
+      112,
+      0,
+      16,
+      24
+    ],
+    "dock_short": [
+      128,
+      0,
+      48,
+      32
+    ],
+    "reed_clump": [
+      176,
+      0,
+      16,
+      24
+    ],
+    "flower_patch": [
+      192,
+      0,
+      16,
+      16
+    ]
+  },
+  "anchor": "bottom-center",
+  "tile_size": 16,
+  "notes": "First deterministic prop atlas for basemap_mid_lake_v01."
+}

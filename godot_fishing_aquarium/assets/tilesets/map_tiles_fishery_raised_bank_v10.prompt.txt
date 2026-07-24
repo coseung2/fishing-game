@@ -1,1 +1,0 @@
-Godot 4 32x32 top-down 3/4 cozy farming RPG raised-bank water-height tileset. Land is visibly higher than water, with muddy bank walls, foam, water-under-bank shadow, shallow/deep water, transparent overlays, seamless tile cells, no SVG/vector/flat icon style. See source prompt in conversation for full cell list.

@@ -322,9 +322,16 @@ func _neighbor_has_any_class(cell: Vector2i, class_names: Array) -> bool:
 func _fishing_candidates_for_zone(zone: Dictionary) -> Array[Vector2i]:
 	var candidates: Array[Vector2i] = []
 	var rect := Rect2i(int(zone.get("x", 0)), int(zone.get("y", 0)), int(zone.get("w", 0)), int(zone.get("h", 0)))
-	for y in range(rect.position.y, rect.end.y):
-		for x in range(rect.position.x, rect.end.x):
+	var search := rect.grow(1)
+	search.position.x = maxi(0, search.position.x)
+	search.position.y = maxi(0, search.position.y)
+	search.size.x = mini(int(data.get("width", 0)) - search.position.x, search.size.x)
+	search.size.y = mini(int(data.get("height", 0)) - search.position.y, search.size.y)
+	for y in range(search.position.y, search.end.y):
+		for x in range(search.position.x, search.end.x):
 			var cell := Vector2i(x, y)
+			if rect.has_point(cell) and _cell_has_any_class(cell, ["water"]):
+				continue
 			if _cell_has_any_class(cell, ["grass", "sand", "dock", "shore"]) and _neighbor_has_any_class(cell, ["water"]):
 				candidates.append(cell)
 	return candidates

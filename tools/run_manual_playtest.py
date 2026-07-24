@@ -175,11 +175,15 @@ def validate_review_not_duplicate(review_output: Path, review_session_index: int
 
 
 def real_input_count(path: Path) -> int:
-    return len([item for item in read_sessions(path) if str(item.get("source", "unknown")) == "real_input"])
+    return len(real_input_sessions(path))
 
 
 def real_input_sessions(path: Path) -> list[dict]:
-    return [item for item in read_sessions(path) if str(item.get("source", "unknown")) == "real_input"]
+    return [
+        item
+        for item in read_sessions(path)
+        if str(item.get("source", "unknown")) == "real_input" and str(item.get("input_actor", "")) != "codex_agent"
+    ]
 
 
 def session_brief(session: dict) -> str:
@@ -550,7 +554,11 @@ def main() -> int:
             print(f"godot_returncode={returncode}", file=sys.stderr)
 
     sessions = read_sessions(telemetry)
-    after_sessions = [item for item in sessions if str(item.get("source", "unknown")) == "real_input"]
+    after_sessions = [
+        item
+        for item in sessions
+        if str(item.get("source", "unknown")) == "real_input" and str(item.get("input_actor", "")) != "codex_agent"
+    ]
     after = len(after_sessions)
     summary = summarize(sessions, "real_input")
     summary_json, summary_md = write_reports(summary, Path(args.summary_output))

@@ -14,7 +14,7 @@ var world  # ServerWorld
 var hotspot  # HotspotManager
 var fight_manager  # ServerFightManager
 
-const SERVER_MAP_PATH := "res://assets/maps/fishery_overworld_tilemap_v29.json"
+const SERVER_MAP_PATH := "res://assets/maps/basemap_mid_lake_v01.json"
 
 func _ready() -> void:
 	print("[SERVER] Fishing Aquarium Dedicated Server booting...")

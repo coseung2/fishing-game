@@ -20,7 +20,7 @@ Production target for a Godot fishing aquarium game.
 ## Source Of Truth
 
 - `godot_fishing_aquarium/` is the playable game project.
-- Current overworld runtime map: `godot_fishing_aquarium/assets/maps/fishery_overworld_tilemap_v31.json`.
+- Current overworld runtime map: `godot_fishing_aquarium/assets/maps/basemap_mid_lake_v01.json`.
 - Prop placement is bottom-center anchored. Use `tools/prop_placement.py` or the in-game `Ctrl+P` placement cursor; do not hand-type guessed pixel coordinates.
 - `art_sources/PRODUCTION_ASSET_PLAN.json` is the production asset manifest.
 - `docs/HERMES_ASSET_PIPELINE_HANDOFF.md` describes image generation, postprocessing, RunPod/LTX, and modular fish/breeding asset flow.

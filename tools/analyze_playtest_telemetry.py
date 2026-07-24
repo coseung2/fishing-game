@@ -318,11 +318,16 @@ def summarize(sessions: list[dict], source_filter: str = "real_input") -> dict:
     raw_sessions = sessions
     if source_filter != "all":
         sessions = [item for item in raw_sessions if str(item.get("source", "unknown")) == source_filter]
+    assisted_sessions: list[dict] = []
+    if source_filter == "real_input":
+        assisted_sessions = [item for item in sessions if str(item.get("input_actor", "")) == "codex_agent"]
+        sessions = [item for item in sessions if str(item.get("input_actor", "")) != "codex_agent"]
     result_counts = Counter(str(item.get("result", "unknown")) for item in sessions)
     fail_counts = Counter(str(item.get("fail_reason", "")) for item in sessions if str(item.get("fail_reason", "")))
     fish_counts = Counter(str(item.get("fish_id", "unknown")) for item in sessions)
     pattern_counts = Counter(str(item.get("fish_pattern", "unknown")) for item in sessions)
     source_counts = Counter(str(item.get("source", "unknown")) for item in raw_sessions)
+    input_actor_counts = Counter(str(item.get("input_actor", "") or "<manual>") for item in raw_sessions if str(item.get("source", "unknown")) == "real_input")
     feedback_action_counts = Counter(str(item.get("feedback_action_key", "")) for item in sessions if str(item.get("feedback_action_key", "")))
     feedback_control_counts = Counter(str(item.get("feedback_controls", "")) for item in sessions if str(item.get("feedback_controls", "")))
     hookset_quality_counts = Counter(str(item.get("hookset_quality", "")) for item in sessions if str(item.get("hookset_quality", "")))
@@ -374,6 +379,8 @@ def summarize(sessions: list[dict], source_filter: str = "real_input") -> dict:
         "sessions": total,
         "raw_sessions": len(raw_sessions),
         "source_filter": source_filter,
+        "excluded_assisted_sessions": len(assisted_sessions),
+        "input_actor_counts": dict(input_actor_counts),
         "caught": caught,
         "failed": failed,
         "catch_rate": caught / total if total else 0.0,
@@ -590,6 +597,7 @@ def write_reports(summary: dict, output: Path) -> tuple[Path, Path]:
         f"- Sessions: {summary['sessions']}",
         f"- Raw sessions: {summary.get('raw_sessions', summary['sessions'])}",
         f"- Source filter: {summary.get('source_filter', 'real_input')}",
+        f"- Excluded assisted sessions: {summary.get('excluded_assisted_sessions', 0)}",
         f"- Catch rate: {pct(float(summary['catch_rate']))}",
         f"- Avg fight duration: {float(summary['avg_fight_duration']):.2f}s",
         f"- Median fight duration: {float(summary.get('median_fight_duration', 0.0)):.2f}s",

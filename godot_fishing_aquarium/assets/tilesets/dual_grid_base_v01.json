@@ -1,0 +1,32 @@
+{
+  "name": "dual_grid_base_v01",
+  "tile_size": 16,
+  "columns": 8,
+  "tiles": {
+    "grass_base": 0,
+    "grass_alt": 1,
+    "path_base": 2,
+    "water_base": 3,
+    "water_deep": 4,
+    "dual_water_mask_00": 5,
+    "dual_water_mask_01": 6,
+    "dual_water_mask_02": 7,
+    "dual_water_mask_03": 8,
+    "dual_water_mask_04": 9,
+    "dual_water_mask_05": 10,
+    "dual_water_mask_06": 11,
+    "dual_water_mask_07": 12,
+    "dual_water_mask_08": 13,
+    "dual_water_mask_09": 14,
+    "dual_water_mask_10": 15,
+    "dual_water_mask_11": 16,
+    "dual_water_mask_12": 17,
+    "dual_water_mask_13": 18,
+    "dual_water_mask_14": 19,
+    "dual_water_mask_15": 20,
+    "reed_overlay": 21,
+    "visible_fish_overlay": 22,
+    "ripple_overlay": 23
+  },
+  "purpose": "16px dual-grid base map prototype"
+}

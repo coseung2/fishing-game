@@ -42,7 +42,7 @@ func setup(map_data: Dictionary) -> bool:
 		sprite.scale = Vector2(scale_value, scale_value)
 		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		sprite.y_sort_enabled = true
-		sprite.z_index = int(item.get("y_sort", sprite.position.y))
+		sprite.z_index = clampi(int(float(item.get("y_sort", sprite.position.y)) / 8.0), -4096, 4096)
 		add_child(sprite)
 		prop_count += 1
 	y_sort_enabled = true

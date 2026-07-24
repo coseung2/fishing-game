@@ -38,7 +38,7 @@ var _to_palette: Array = []
 var _current_palette: Array = _default_palette()
 
 # Wave visual params
-const WAVE_COLOR := Color(1.0, 1.0, 1.0, 0.28)
+const WAVE_COLOR := Color(1.0, 1.0, 1.0, 0.14)
 const WAVE_DEEP_AMP := 6.0
 const WAVE_SHALLOW_AMP := 2.0
 const WAVE_FREQ := 0.035
@@ -124,6 +124,8 @@ func _draw() -> void:
 	# 2) Wave lines on surface edges (animated, continuous across tiles)
 	var t := _anim_time
 	for edge in _surface_edges:
+		if (int(edge.x) * 17 + int(edge.y) * 31) % 5 in [1, 3]:
+			continue
 		var ex := float(edge.x) * ts
 		var ey := float(edge.y) * ts
 		if not vis.intersects(Rect2(Vector2(ex, ey), Vector2(ts, ts))):
@@ -132,12 +134,12 @@ func _draw() -> void:
 		var amp := lerpf(WAVE_SHALLOW_AMP, WAVE_DEEP_AMP, clampf(depth / 4.0, 0.0, 1.0))
 		# Continuous sine across tile boundaries: same formula for all x
 		var p1 := Vector2(ex, ey + sin(t * 2.0 + ex * WAVE_FREQ) * amp)
-		var p2 := Vector2(ex + ts, ey + sin(t * 2.0 + (ex + ts) * WAVE_FREQ) * amp)
-		draw_line(p1, p2, WAVE_COLOR, 1.8)
+		var p2 := Vector2(ex + ts * 0.62, ey + sin(t * 2.0 + (ex + ts * 0.62) * WAVE_FREQ) * amp)
+		draw_line(p1, p2, WAVE_COLOR, 1.0)
 		# Second shimmer pass with offset frequency
 		var s1 := Vector2(ex, ey + 2.0 + sin(t * 1.3 + ex * WAVE_FREQ * 0.7 + 3.0) * amp * 0.5)
-		var s2 := Vector2(ex + ts, ey + 2.0 + sin(t * 1.3 + (ex + ts) * WAVE_FREQ * 0.7 + 3.0) * amp * 0.5)
-		draw_line(s1, s2, Color(1, 1, 1, 0.12), 1.0)
+		var s2 := Vector2(ex + ts * 0.44, ey + 2.0 + sin(t * 1.3 + (ex + ts * 0.44) * WAVE_FREQ * 0.7 + 3.0) * amp * 0.5)
+		draw_line(s1, s2, Color(1, 1, 1, 0.06), 1.0)
 
 
 ## Phase 2: 카메라 viewport rect 계산 (WaterSurfaceEffect._visible_rect()와 동일 패턴)
@@ -155,19 +157,21 @@ func _visible_rect() -> Rect2:
 
 func _color_for_depth(depth: float) -> Color:
 	var pal := _get_current_palette()
+	var color: Color = pal[6]
 	if depth < 0.5:
-		return pal[0]
-	if depth < 1.5:
-		return pal[1]
-	if depth < 2.5:
-		return pal[2]
-	if depth < 3.5:
-		return pal[3]
-	if depth < 4.5:
-		return pal[4]
-	if depth < 6.0:
-		return pal[5]
-	return pal[6]
+		color = pal[0]
+	elif depth < 1.5:
+		color = pal[1]
+	elif depth < 2.5:
+		color = pal[2]
+	elif depth < 3.5:
+		color = pal[3]
+	elif depth < 4.5:
+		color = pal[4]
+	elif depth < 6.0:
+		color = pal[5]
+	color.a = 0.34
+	return color
 
 
 func _get_current_palette() -> Array:

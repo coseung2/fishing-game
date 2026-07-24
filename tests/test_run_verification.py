@@ -50,21 +50,27 @@ def test_verification_resets_only_dedicated_telemetry_file() -> None:
 def test_verification_includes_manual_source_smoke_after_input_loop() -> None:
     source = Path("tools/run_verification.py").read_text(encoding="utf-8")
 
+    assert "godot_left_click_cast_smoke" in source
+    assert "--left-click-cast-smoke" in source
     assert "godot_manual_source_smoke" in source
     assert "--manual-source-smoke" in source
-    assert source.find("godot_input_loop_smoke") < source.find("godot_manual_source_smoke")
+    assert source.find("godot_input_loop_smoke") < source.find("godot_left_click_cast_smoke")
+    assert source.find("godot_left_click_cast_smoke") < source.find("godot_manual_source_smoke")
 
 
 def test_verification_includes_text_fit_and_collection_layout_before_ui_cue() -> None:
-    source = Path("tools/run_verification.py").read_text(encoding="utf-8")
+	source = Path("tools/run_verification.py").read_text(encoding="utf-8")
 
-    assert "godot_ui_text_fit_smoke" in source
-    assert "--ui-text-fit-smoke" in source
-    assert "godot_collection_layout_smoke" in source
-    assert "--collection-layout-smoke" in source
-    assert source.find("godot_manual_source_smoke") < source.find("godot_ui_text_fit_smoke")
-    assert source.find("godot_ui_text_fit_smoke") < source.find("godot_collection_layout_smoke")
-    assert source.find("godot_collection_layout_smoke") < source.find("godot_ui_cue_smoke")
+	assert "godot_ui_text_fit_smoke" in source
+	assert "--ui-text-fit-smoke" in source
+	assert "godot_ui_resolution_snapshot_smoke" in source
+	assert "--ui-resolution-snapshot-smoke" in source
+	assert "godot_collection_layout_smoke" in source
+	assert "--collection-layout-smoke" in source
+	assert source.find("godot_manual_source_smoke") < source.find("godot_ui_text_fit_smoke")
+	assert source.find("godot_ui_text_fit_smoke") < source.find("godot_ui_resolution_snapshot_smoke")
+	assert source.find("godot_ui_resolution_snapshot_smoke") < source.find("godot_collection_layout_smoke")
+	assert source.find("godot_collection_layout_smoke") < source.find("godot_ui_cue_smoke")
 
 
 def test_verification_includes_post_catch_reward_handoff_smoke_after_vertical_slice() -> None:
@@ -169,6 +175,33 @@ def test_verification_includes_tilemap_region_snapshot_after_tilemap_smoke() -> 
     assert "--tilemap-region-snapshot-smoke" in source
     assert source.find("godot_tilemap_smoke") < source.find("godot_tilemap_region_snapshot_smoke")
     assert source.find("godot_tilemap_region_snapshot_smoke") < source.find("godot_input_loop_smoke")
+
+
+def test_verification_includes_shoreline_quality_after_tilemap_snapshot() -> None:
+    source = Path("tools/run_verification.py").read_text(encoding="utf-8")
+
+    assert "shoreline_quality_report" in source
+    assert "measure_shoreline_quality.py" in source
+    assert source.find("godot_tilemap_region_snapshot_smoke") < source.find("shoreline_quality_report")
+    assert source.find("shoreline_quality_report") < source.find("godot_walkability_rule_smoke")
+
+
+def test_verification_includes_walkability_rule_smoke_after_shoreline_quality() -> None:
+    source = Path("tools/run_verification.py").read_text(encoding="utf-8")
+
+    assert "godot_walkability_rule_smoke" in source
+    assert "--walkability-rule-smoke" in source
+    assert source.find("shoreline_quality_report") < source.find("godot_walkability_rule_smoke")
+    assert source.find("godot_walkability_rule_smoke") < source.find("godot_input_loop_smoke")
+
+
+def test_verification_includes_fishing_hotspot_smoke_after_walkability() -> None:
+    source = Path("tools/run_verification.py").read_text(encoding="utf-8")
+
+    assert "godot_fishing_hotspot_smoke" in source
+    assert "--fishing-hotspot-smoke" in source
+    assert source.find("godot_walkability_rule_smoke") < source.find("godot_fishing_hotspot_smoke")
+    assert source.find("godot_fishing_hotspot_smoke") < source.find("godot_input_loop_smoke")
 
 
 def test_verification_includes_godot_asset_integration_before_vertical_asset_verification() -> None:

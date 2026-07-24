@@ -72,6 +72,7 @@ def test_analyze_playtest_telemetry_summary(tmp_path: Path) -> None:
             [
                 json.dumps({"source": "real_input", "fish_id": "붕어", "fish_pattern": "steady", "result": "caught", "fight_duration": 5.0, "max_tension": 72, "min_tension": 28, "slack_time": 0.2, "tension_danger_time": 0.0, "line_out_warning_time": 0.0, "strike_window_time": 0.5, "risk_cue_time": 0.5, "slack_events": 0, "max_line_out_ratio": 0.32, "hookset_quality": "perfect", "hookset_window_remaining": 0.82, "max_fish_depth": 2.0, "min_fish_depth": 1.1, "max_abs_fish_side": 0.35, "max_abs_rod_aim": 0.38, "max_rod_pitch": 0.72, "min_rod_pitch": -0.15, "avg_depth_match": 0.82, "reel_time": 3.2, "reel_release_time": 1.8, "danger_reel_time": 0.0, "rod_lift_time": 0.6, "side_match_time": 4.1, "depth_match_time": 4.5, "reel_start_count": 3, "reel_release_count": 2, "drag_adjustments": 1, "strike_attempts": 1, "perfect_hits": 1, "feedback": "수족관 V 전시", "feedback_action_key": "aquarium_or_sell", "feedback_controls": "Tab,V,G", "practice_focus": "전시/판매 선택 확인", "review_metric": "보상 선택 이해", "asset_visual_review_state": "final_visual_blocked", "asset_placeholder_keys": ["bobber_basic_bite", "aquarium_plant_idle"]}),
                 json.dumps({"source": "real_input", "fish_id": "붕어", "fish_pattern": "steady", "result": "failed", "fail_reason": "slack_lost", "fight_duration": 8.0, "max_tension": 61, "min_tension": 5, "slack_time": 4.6, "tension_danger_time": 0.0, "line_out_warning_time": 0.4, "strike_window_time": 0.2, "risk_cue_time": 4.8, "slack_events": 2, "max_line_out_ratio": 0.58, "hookset_quality": "late", "hookset_window_remaining": 0.18, "max_fish_depth": 2.4, "min_fish_depth": 1.0, "max_abs_fish_side": 0.62, "max_abs_rod_aim": 0.74, "max_rod_pitch": 0.52, "min_rod_pitch": -0.42, "avg_depth_match": 0.46, "reel_time": 6.0, "reel_release_time": 2.0, "danger_reel_time": 0.4, "rod_lift_time": 0.2, "side_match_time": 3.0, "depth_match_time": 2.5, "reel_start_count": 4, "reel_release_count": 4, "drag_adjustments": 2, "strike_attempts": 1, "perfect_hits": 0, "feedback": "짧게 릴", "feedback_action_key": "short_reel_recover_slack", "feedback_controls": "좌클릭 short", "practice_focus": "느슨 라벨에서 짧게 감기", "review_metric": "slack_time과 반응", "review_hint": "cue·tackle·느슨 라벨 체크"}),
+                json.dumps({"source": "real_input", "input_actor": "codex_agent", "fish_id": "비단잉어", "fish_pattern": "steady", "result": "caught", "fight_duration": 7.0, "max_tension": 55, "min_tension": 28, "slack_time": 0.0}),
                 json.dumps({"source": "smoke", "fish_id": "붕어", "result": "caught", "fight_duration": 2.0, "max_tension": 50, "min_tension": 30, "slack_time": 0.0}),
                 json.dumps({"source": "balance_sim", "fish_id": "메기", "result": "failed", "fail_reason": "line_break", "fight_duration": 18.0, "max_tension": 108, "min_tension": 34, "slack_time": 0.1}),
             ]
@@ -86,8 +87,10 @@ def test_analyze_playtest_telemetry_summary(tmp_path: Path) -> None:
     )
     summary = json.loads(output.read_text(encoding="utf-8"))
     assert summary["sessions"] == 2
-    assert summary["raw_sessions"] == 4
+    assert summary["raw_sessions"] == 5
     assert summary["source_filter"] == "real_input"
+    assert summary["excluded_assisted_sessions"] == 1
+    assert summary["input_actor_counts"]["codex_agent"] == 1
     assert summary["source_counts"]["balance_sim"] == 1
     assert summary["catch_rate"] == 0.5
     assert summary["fail_counts"]["slack_lost"] == 1

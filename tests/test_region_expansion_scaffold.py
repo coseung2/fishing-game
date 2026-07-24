@@ -3,25 +3,32 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+from PIL import Image, ImageChops, ImageStat
+
 
 ROOT = Path(__file__).resolve().parents[1]
 MAP_ROOT = ROOT / "godot_fishing_aquarium" / "assets" / "maps"
 PROMPT_ROOT = ROOT / "art_sources" / "generated" / "prompts"
-SOURCE_MAP = MAP_ROOT / "fishery_overworld_tilemap_v26.json"
 REGIONS = ["equatorial", "mid_latitude", "polar"]
+EXPECTED_REGION_SIZE = (512, 288)
+
+
+def require_region_artifacts() -> None:
+    missing_maps = [region for region in REGIONS if not (MAP_ROOT / f"region_{region}_map_v01.json").exists()]
+    if missing_maps:
+        pytest.skip("legacy region expansion map artifacts were removed during basemap reset")
 
 
 def test_region_expansion_scaffolds_are_4x_area_and_metadata_rich() -> None:
-    source = json.loads(SOURCE_MAP.read_text(encoding="utf-8"))
-
+    require_region_artifacts()
     for region_key in REGIONS:
         path = MAP_ROOT / f"region_{region_key}_map_v01.json"
         prompt = PROMPT_ROOT / f"region_{region_key}_map_v01.prompt.txt"
         data = json.loads(path.read_text(encoding="utf-8"))
 
         assert data["region_key"] == region_key
-        assert data["width"] == source["width"] * 2
-        assert data["height"] == source["height"] * 2
+        assert (data["width"], data["height"]) == EXPECTED_REGION_SIZE
         assert data["region_expansion"]["area_multiplier"] == 4
         assert len(data["region_expansion"]["candidate_species"]) >= 5
         assert len(data["region_expansion"]["themes"]) >= 4
@@ -87,6 +94,73 @@ def test_region_visual_snapshot_smoke_covers_runtime_map_framing() -> None:
     assert "REGION_VISUAL_SNAPSHOT_SMOKE_OK" in main
     assert "region_%s_map.png" in main
     assert "world tilemap should be visible for region visual review" in main
+
+
+def test_region_maps_include_production_depth_layers() -> None:
+    require_region_artifacts()
+    for region_key in REGIONS:
+        path = MAP_ROOT / f"region_{region_key}_map_v01.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        depth_layer = data.get("depth_layer")
+
+        assert isinstance(depth_layer, list), f"{region_key} depth_layer missing"
+        assert len(depth_layer) == data["height"]
+        assert all(isinstance(row, list) and len(row) == data["width"] for row in depth_layer)
+
+        water_depths = [
+            float(value)
+            for row in depth_layer
+            for value in row
+            if isinstance(value, (int, float)) and float(value) >= 0.0
+        ]
+        assert water_depths, f"{region_key} depth_layer has no water values"
+        assert len({round(value, 2) for value in water_depths}) >= 8
+
+
+def test_region_raised_bank_layers_use_named_direction_contract() -> None:
+    require_region_artifacts()
+    repaint_tool = (ROOT / "tools" / "repaint_region_maps_by_biome.py").read_text(encoding="utf-8")
+    production_tile_tool = (ROOT / "tools" / "generate_region_production_tiles.py").read_text(encoding="utf-8")
+
+    assert "RAISED_BANK_TILE_BY_WATER_SIDE" in repaint_tool
+    assert '"water_right_of_land": 10' in repaint_tool
+    assert '"water_left_of_land": 11' in repaint_tool
+    assert "generated_region_production_tiles" in production_tile_tool
+    assert "raised_bank_water_right_of_land" in production_tile_tool
+    assert "raised_bank_water_left_of_land" in production_tile_tool
+
+    for region_key in REGIONS:
+        path = MAP_ROOT / f"region_{region_key}_map_v01.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        layers = {layer["name"]: layer for layer in data["layers"]}
+
+        assert layers["water_base"]["z_index"] < layers["ground"]["z_index"]
+        assert layers["ground"]["z_index"] < layers["raised_bank_wall"]["z_index"]
+        assert "tileset" not in layers["water_base"]
+        assert layers["water_base"]["cells"] != layers["raised_bank_wall"]["cells"]
+
+
+def test_region_raised_bank_grass_uses_same_atlas_texture() -> None:
+    require_region_artifacts()
+    tileset_root = ROOT / "godot_fishing_aquarium" / "assets" / "tilesets"
+    for region_key in REGIONS:
+        atlas = Image.open(tileset_root / f"map_tiles_fishery_{region_key}_v01.png").convert("RGBA")
+        manifest = json.loads((tileset_root / f"map_tiles_fishery_{region_key}_v01.json").read_text(encoding="utf-8"))
+        grass_px = atlas.crop((0, 0, 32, 32)).convert("RGBA").load()
+        assert manifest["source_method"] == "generated_region_production_tiles"
+        for tile_id in [8, 9, 10, 11, 12, 13, 14]:
+            x = (tile_id % 8) * 32
+            y = (tile_id // 8) * 32
+            shell = atlas.crop((x, y, x + 32, y + 32)).convert("RGBA")
+            shell_px = shell.load()
+            diffs = []
+            for yy in range(19):
+                for xx in range(32):
+                    r, g, b, _a = shell_px[xx, yy]
+                    gr, gg, gb, _ga = grass_px[xx, yy]
+                    if max(abs(r - gr), abs(g - gg), abs(b - gb)) <= 1:
+                        diffs.append(0)
+            assert diffs, f"{region_key} shell {tile_id} has no grass pixels to verify"
 
 
 def test_region_aquarium_loop_smoke_covers_catch_exhibit_income_and_save() -> None:

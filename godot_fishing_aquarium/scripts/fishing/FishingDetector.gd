@@ -8,6 +8,7 @@ extends RefCounted
 const WATER_TILE_NAMES := [
 	"water_a", "water_b", "deep_water_a", "deep_water_b",
 	"water_foam", "water_detail_soft",
+	"deep_water_base", "shallow_water_base",
 ]
 const SHORE_TILE_NAMES := [
 	"shore_top", "shore_left",
@@ -15,9 +16,13 @@ const SHORE_TILE_NAMES := [
 	"wet_shore_corner", "shoreline_foam_corner",
 	"dock_planks", "dock_shadow", "dock_side_edge",
 	"pier_end",
+	"raised_bank_bottom_edge", "raised_bank_top_edge",
+	"raised_bank_left_edge", "raised_bank_right_edge",
+	"raised_bank_outer_corner_bottom_left", "raised_bank_outer_corner_bottom_right",
+	"raised_bank_inner_corner", "wooden_fishing_ledge_edge",
 ]
-const DEEP_TILE_NAMES := ["deep_water_a", "deep_water_b", "deep_water_transition"]
-const SHALLOW_TILE_NAMES := ["water_a", "water_b", "shallow_water_transition"]
+const DEEP_TILE_NAMES := ["deep_water_a", "deep_water_b", "deep_water_transition", "deep_water_base"]
+const SHALLOW_TILE_NAMES := ["water_a", "water_b", "shallow_water_transition", "shallow_water_base"]
 
 const SEARCH_RADIUS_PX := 52.0
 const FACING_DOT_THRESHOLD := 0.25
@@ -142,9 +147,9 @@ func _scan_layers() -> void:
 		if not layer is Dictionary:
 			continue
 		var layer_name := String(layer.get("name", ""))
-		# ground/ground_tiles 같은 메인 타일 레이어만 사용
+		# ground/ground_tiles 같은 메인 타일 레이어와 v31 water_base만 사용
 		# (detail_tiles, water_overlay 등 중복 검출 회피)
-		if layer_name != "ground" and layer_name != "ground_tiles" and layer_name != "tiles":
+		if layer_name != "ground" and layer_name != "ground_tiles" and layer_name != "tiles" and layer_name != "water_base" and layer_name != "raised_bank_wall" and layer_name != "dock_layer":
 			continue
 		_scan_row_major_cells(layer.get("cells", []))
 

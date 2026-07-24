@@ -20,7 +20,7 @@ const HOTSPOT_DURATION := 120.0
 const MAX_HOTSPOTS := 5
 const MIN_WATER_CELLS := 10
 
-var map_path := "res://assets/maps/fishery_overworld_tilemap_v29.json"
+var map_path := "res://assets/maps/basemap_mid_lake_v01.json"
 var detector: FishingDetector
 var hotspots: Dictionary = {}  # hotspot_id -> {id, world_pos, spawn_time, active, zone_id, interest_radius_px, spawn_rate_mult, max_duration}
 var next_hotspot_id := 0

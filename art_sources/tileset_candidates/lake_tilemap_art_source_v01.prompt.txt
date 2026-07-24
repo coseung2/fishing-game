@@ -1,0 +1,12 @@
+Use case: stylized-concept
+Asset type: source art sheet for a Godot TileMapLayer terrain tileset candidate
+Primary request: Top-down 2D terrain art source sheet for a cozy fishing game map, lake biome.
+Scene/backdrop: A clean orthographic terrain source sheet showing connected lake-map terrain materials in context, not UI.
+Subject: Grass fields, dirt footpaths, shallow lake water, deep lake water, soft grass-to-water shorelines, rounded coves, reeds, lily pads, small stones, and a simple wooden fishing dock edge.
+Style/medium: Hand-authored raster game art with quiet pixel-art readability; cohesive 2D top-down fishing game terrain art; readable at gameplay zoom.
+Composition/framing: One unified source sheet with terrain patches and transitions shown together; no labels; no grid lines; no framed tile cards; no isolated sticker icons. Include enough clear material for later manual slicing into terrain tiles.
+Lighting/mood: Calm daylight, gentle cozy fishing village mood, one consistent shadow direction.
+Color palette: Natural freshwater palette with readable separation between grass, dirt, shallow water, deep water, shore, and reeds.
+Materials/textures: Soft grass texture, compact dirt path, calm water surface, damp shoreline edge, wooden dock planks, small natural stones; all textures should feel hand-painted but tilemap-friendly.
+Constraints: This is source art only, not a final atlas. It must feel like one coherent game tileset art direction. Terrain transitions should be visibly reusable for tilemap slicing.
+Avoid: text, labels, UI, grid lines, black outlines around tiles, border frames, hard square tile cards, procedural noise, photographic texture, mismatched lighting, overly painterly blur, tiny unreadable details, separate sticker objects, watermark.

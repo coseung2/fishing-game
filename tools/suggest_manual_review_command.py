@@ -66,7 +66,11 @@ REVIEW_RUBRIC = {
 
 
 def real_input_sessions(path: Path) -> list[dict]:
-    return [item for item in read_sessions(path) if str(item.get("source", "unknown")) == "real_input"]
+    return [
+        item
+        for item in read_sessions(path)
+        if str(item.get("source", "unknown")) == "real_input" and str(item.get("input_actor", "")) != "codex_agent"
+    ]
 
 
 def reviewed_session_indices(path: Path) -> set[int]:

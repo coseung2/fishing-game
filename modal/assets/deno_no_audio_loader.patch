@@ -1,0 +1,78 @@
+diff --git a/deno_ltx23_preset_loader.py b/deno_ltx23_preset_loader.py
+index cbcdb19..da33671 100644
+--- a/deno_ltx23_preset_loader.py
++++ b/deno_ltx23_preset_loader.py
+@@ -562,3 +562,151 @@ class DenoLTX23PresetLoader:
+             )
+ 
+         return (model, clip, video_vae, audio_vae)
++
++
++class DenoLTX23VideoPresetLoader(DenoLTX23PresetLoader):
++    @classmethod
++    def INPUT_TYPES(cls):
++        return {"required": {
++            "pipeline_mode": (PIPELINE_MODES, {"default": "Checkpoint Style"}),
++            "checkpoint_name": (_build_combo_options("checkpoints", cls._RECOMMENDED_CHECKPOINTS), {"default": cls._RECOMMENDED_CHECKPOINTS[0]}),
++            "diffusion_model_name": (_build_combo_options("diffusion_models", cls._RECOMMENDED_DIFFUSION), {"default": cls._RECOMMENDED_DIFFUSION[0]}),
++            "gguf_unet_name": (_get_gguf_choices(), {"default": _get_gguf_choices()[0]}),
++            "video_vae_name": (_build_combo_options("vae", cls._RECOMMENDED_VAE), {"default": "LTX23_video_vae_bf16.safetensors"}),
++            "text_encoder_name": (_build_combo_options("text_encoders", cls._RECOMMENDED_TEXT_ENCODERS), {"default": cls._RECOMMENDED_TEXT_ENCODERS[1]}),
++            "text_projection_name": (_build_text_projection_options(cls._RECOMMENDED_TEXT_PROJECTION), {"default": cls._RECOMMENDED_TEXT_PROJECTION[2]}),
++            "clip_device": (DEVICE_CHOICES, {"default": "default"}),
++            "weight_dtype": (DTYPE_CHOICES, {"default": "default"}),
++        }}
++
++    RETURN_TYPES = ("MODEL", "CLIP", "VAE")
++    RETURN_NAMES = ("model", "clip", "video_vae")
++    FUNCTION = "load_ltx_video_model"
++    CATEGORY = "Deno/LTX"
++
++    def _load_kj_video_vae(self, video_vae_name: str):
++        vae_loader_cls = _get_kj_vae_loader_class()
++        return _extract_output_value(vae_loader_cls().load_vae(video_vae_name, KJ_VAE_DEVICE, KJ_VAE_DTYPE), "VAELoaderKJ(video)")
++
++    def _load_checkpoint_video_style(self, checkpoint_name: str, text_encoder_name: str, clip_device: str):
++        model, _clip, video_vae = nodes.CheckpointLoaderSimple().load_checkpoint(checkpoint_name)
++        return model, _load_ltx_audio_text_encoder(text_encoder_name, checkpoint_name, clip_device), video_vae
++
++    def _load_kj_video_style(self, diffusion_model_name: str, text_encoder_name: str, text_projection_name: str, video_vae_name: str, clip_device: str, weight_dtype: str):
++        model = nodes.UNETLoader().load_unet(diffusion_model_name, weight_dtype)[0]
++        clip = nodes.DualCLIPLoader().load_clip(text_encoder_name, text_projection_name, "ltxv", clip_device)[0]
++        return model, clip, self._load_kj_video_vae(video_vae_name)
++
++    def _load_gguf_video_style(self, gguf_unet_name: str, text_encoder_name: str, text_projection_name: str, video_vae_name: str, clip_device: str):
++        if gguf_unet_name == "__none__":
++            raise RuntimeError("[Deno] No GGUF model was selected.")
++        _assert_comfy_supports_ltx23_gguf_metadata()
++        loader = _get_gguf_loader_class()()
++        try:
++            try:
++                model = loader.load_unet(gguf_unet_name, dequant_dtype="default", patch_dtype="default", patch_on_device=False)[0]
++            except TypeError:
++                model = loader.load_unet(gguf_unet_name)[0]
++        except RuntimeError as exc:
++            raise _friendly_ltx23_shape_error(exc) from exc
++        clip = nodes.DualCLIPLoader().load_clip(text_encoder_name, text_projection_name, "ltxv", clip_device)[0]
++        return model, clip, self._load_kj_video_vae(video_vae_name)
++
++    def load_ltx_video_model(self, pipeline_mode: str, checkpoint_name: str, text_encoder_name: str, text_projection_name: str, diffusion_model_name: str, gguf_unet_name: str, video_vae_name: str, clip_device: str, weight_dtype: str):
++        if pipeline_mode == "Checkpoint Style":
++            return self._load_checkpoint_video_style(checkpoint_name, text_encoder_name, clip_device)
++        if pipeline_mode == "KJ Style":
++            _get_kj_vae_loader_class()
++            return self._load_kj_video_style(diffusion_model_name, text_encoder_name, text_projection_name, video_vae_name, clip_device, weight_dtype)
++        _assert_comfy_supports_ltx23_gguf_metadata()
++        _get_gguf_loader_class()
++        _get_kj_vae_loader_class()
++        return self._load_gguf_video_style(gguf_unet_name, text_encoder_name, text_projection_name, video_vae_name, clip_device)
+diff --git a/__init__.py b/__init__.py
+index 455a753..1b344b7 100644
+--- a/__init__.py
++++ b/__init__.py
+@@ -369,6 +369,7 @@ _OPTIONAL_NODES = (
+     ("deno_advanced_image_source_loader", "DenoAdvancedImageSourceLoader", "(Deno) Advanced Image Source Loader"),
+     ("deno_ltx_sequencer_plus", "DenoLTXSequencer", "(Deno) LTX Sequencer"),
+     ("deno_ltx23_preset_loader", "DenoLTX23PresetLoader", "(Deno) LTX Model Loader"),
++    ("deno_ltx23_preset_loader", "DenoLTX23VideoPresetLoader", "(Deno) LTX Video Model Loader"),
+     ("deno_ltx_model_downloader", "DenoLTXModelDownloader", "(Deno) Easy Model Download Helper"),

@@ -199,11 +199,30 @@ def test_generated_first_person_parts_are_used_in_fishing_view() -> None:
     assert "draw_rod_part(\"reel_body\"" in source
     assert "icons_fishing_gear_generated" in source
     assert "draw_gear_icon" in source
-    assert '"ui_hud_parts_generated": "res://assets/ui/production/ui_hud_parts_v01.png"' in source
+    assert '"ui_hud_parts_generated": "res://assets/ui/production/ui_hud_parts_v02.png"' in source
     assert '"bobber_hookset_vfx": "res://assets/vfx/bobber_hookset_vfx_v01.png"' in source
     assert "draw_hud_part(\"cue_badge\"" in source
     assert "draw_vfx_cell(frame, 0" in source
     assert "03_hookset.png" in source
+
+
+def test_camera_controller_contract_restores_after_fishing() -> None:
+    source = main_source()
+
+    assert "enum CameraMode { FOLLOW_PLAYER, FISHING_THIRD_PERSON, FISHING_FIRST_PERSON }" in source
+    assert "var camera_mode := CameraMode.FOLLOW_PLAYER" in source
+    assert "func enter_fishing_camera(first_person: bool = true) -> void:" in source
+    assert "func restore_follow_camera() -> void:" in source
+    assert "func update_camera_controller(size: Vector2) -> void:" in source
+    assert "enter_fishing_camera(true)" in source
+    assert "enter_fishing_camera(false)" in source
+    assert "enter_fishing_camera(skip_phase_timer)" in source
+    assert "if phase == FishingPhase.NONE or camera_mode == CameraMode.FISHING_THIRD_PERSON:" in source
+    assert "(phase == FishingPhase.NONE or camera_mode == CameraMode.FISHING_THIRD_PERSON)" in source
+    assert "if camera_mode == CameraMode.FISHING_THIRD_PERSON:" in source
+    assert "camera_pan_tween = maxf(0.0, camera_pan_tween - delta)" in source
+    assert "camera_pos = camera_pos.lerp(target, 0.35)" in source
+    assert source.count("restore_follow_camera()") >= 7
 
 
 def test_first_person_fight_hud_and_line_feedback_stay_compact() -> None:
@@ -260,7 +279,10 @@ def test_post_catch_reward_cue_is_compact_and_player_facing() -> None:
     assert "post-catch reward cue should stay compact but visible" in source
     assert "post-catch reward cue should expose three action chips" in source
     assert "post-catch reward cue should sit above the bottom HUD" in source
-    assert "minf(720.0, maxf(540.0" in source
+    assert "func post_catch_reward_cue_width(cue: String) -> float:" in source
+    assert "return 722.0" in source
+    assert "reward_cue_panel_asset_key(rect.size.x)" in source
+    assert "reward_cue_chip_asset_key(chip_rect.size.x)" in source
     assert "rect.grow(3.0)" in source
     assert "draw_gear_icon(\"aquarium\"" in source
     assert "보상 선택" in source
@@ -548,7 +570,7 @@ def test_player_facing_text_surfaces_use_fit_helper() -> None:
     assert "fit_text_to_width(menu_status_text" in source
     assert "fit_text_to_width(String(option[\"label\"])" in source
     assert "fit_text_to_width(String(option[\"hint\"])" in source
-    assert "fit_text_to_width(cast_text, 280.0, 16)" in source
+    assert "fit_text_to_width(cast_text, panel.size.x - 28.0, 15)" in source
     assert "fitted_line := fit_text_to_width(String(lines[index])" in source
     assert "fit_text_to_width(cue, rect.size.x - 24, 17)" in source
     assert "fit_text_to_width(String(lines[index]), rect.size.x - 24, 13)" in source
@@ -576,7 +598,7 @@ def test_aquarium_reward_summary_is_compact_visual_overlay() -> None:
 def test_collection_layout_keeps_rows_inside_right_page_content_panel() -> None:
     source = main_source()
 
-    assert '"ui_collection_parts_generated": "res://assets/ui/production/ui_collection_parts_v04.png"' in source
+    assert '"ui_collection_parts_generated": "res://assets/ui/production/ui_collection_parts_v05.png"' in source
     assert "--collection-layout-smoke" in source
     assert "COLLECTION_LAYOUT_SMOKE_OK" in source
     assert "func collection_content_rect(size: Vector2) -> Rect2:" in source

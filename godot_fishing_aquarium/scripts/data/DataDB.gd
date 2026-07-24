@@ -50,11 +50,11 @@ const MAP_SELECTION_KEYS := ["base", "equatorial", "mid_latitude", "polar"]
 const MAP_SELECTION_ENTRIES := {
 	"base": {
 		"label": "기본 낚시터",
-		"subtitle": "강·호수·바다 기본 연습 맵",
-		"scene_path": "res://scenes/maps/BaseRegionMap.tscn",
-		"map_path": "res://assets/maps/fishery_overworld_tilemap_v31.json",
+		"subtitle": "강과 호수가 만나는 기본 낚시터",
+		"scene_path": "",
+		"map_path": "res://assets/maps/basemap_mid_lake_v01.json",
 		"catalog_path": "",
-		"spawn": [912.0, 2096.0],
+		"spawn": [136.0, 552.0],
 		"is_base": true,
 	},
 	"equatorial": {

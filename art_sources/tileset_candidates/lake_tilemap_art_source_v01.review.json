@@ -1,0 +1,19 @@
+{
+  "asset_key": "lake_tilemap_art_source_v01",
+  "source_path": "art_sources/tileset_candidates/lake_tilemap_art_source_v01.png",
+  "prompt_path": "art_sources/tileset_candidates/lake_tilemap_art_source_v01.prompt.txt",
+  "status": "approved_source",
+  "reviewer": "user",
+  "review_date": "2026-06-14",
+  "approved_for": [
+    "manual_tile_selection",
+    "slicing_plan",
+    "godot_tilemap_layer_atlas_candidate"
+  ],
+  "not_approved_for": [
+    "direct_runtime_promotion",
+    "procedural_pixel_generation",
+    "palette_swap_map_type_generation"
+  ],
+  "next_step": "Select reusable terrain regions from this source image, then slice/package them without inventing new visual pixels."
+}
