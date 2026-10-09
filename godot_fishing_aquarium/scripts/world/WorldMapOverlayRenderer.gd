@@ -8,6 +8,7 @@ var atlas_count := 0
 
 func setup(map_data: Dictionary) -> bool:
 	for child in get_children():
+		remove_child(child)
 		child.queue_free()
 	overlay_count = 0
 	atlas_count = 0

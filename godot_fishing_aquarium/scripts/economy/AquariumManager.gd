@@ -44,6 +44,19 @@ func can_exhibit(aquarium: Array, tank_limit: int) -> bool:
 	return aquarium.size() < tank_limit
 
 
+func visitors_per_minute(aquarium: Array, decoration_appeal: float, ticket_price: int) -> float:
+	if aquarium.is_empty():
+		return 0.0
+	var appeal := total_appeal(aquarium) + decoration_appeal
+	var fair_price := clampf(1.5 + sqrt(appeal) * .24, 1.5, 4.5)
+	var demand := exp(-pow(float(ticket_price) / fair_price, 2.0) * .45)
+	return (6.0 + appeal * 1.35) * bonus_multiplier(aquarium) * demand
+
+
+func admission_income(aquarium: Array, decoration_appeal: float, ticket_price: int) -> float:
+	return visitors_per_minute(aquarium, decoration_appeal, ticket_price) * ticket_price / 60.0
+
+
 static func count_by(items: Array, key: String) -> Dictionary:
 	var counts := {}
 	for item in items:

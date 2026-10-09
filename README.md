@@ -1,5 +1,16 @@
 # Fishing Game
 
+## 실행
+
+Windows에서 `Play.cmd`를 더블클릭하면 설치된 Godot 4.6으로 게임이 열립니다.
+
+- WASD 이동 · 물가에서 F 또는 마우스 홀드로 캐스팅 준비, 떼면 투척
+- F/좌클릭 훅셋 · 좌클릭 홀드 릴 감기 · 마우스 방향 대응 · 우클릭 로드 들기 · 휠 드래그
+- Q/E 미끼 · C/Shift+C 수심 · 2 수족관 · 화면 하단 버튼으로 전시/판매/확장/교배
+- F10 소리 · F11 전체화면 · Esc 저장 후 메뉴
+
+전체 목표는 진행 중입니다. 최신 검증과 남은 작업은 `NEXT_SESSION_HANDOFF.md`의 2026-10-03 기록을 참고하세요.
+
 Production target for a Godot fishing aquarium game.
 
 ## Current Root

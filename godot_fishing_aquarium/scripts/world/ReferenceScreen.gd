@@ -20,7 +20,7 @@ const FOCAL_CLEAR_RECT := Rect2i(31, 14, 9, 6)
 
 # --- 라이팅 ---
 # 좌상단 광원 → 우하단 그림자
-const LIGHT_DIR := Vector2(-1.0, -1.0).normalized()
+const LIGHT_DIR := Vector2(-0.70710678118, -0.70710678118)
 const SHADOW_OFFSET_SMALL := Vector2(3.0, 3.0)
 const SHADOW_OFFSET_TILE := Vector2(10.0, 8.0)
 

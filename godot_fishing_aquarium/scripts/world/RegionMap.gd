@@ -33,6 +33,7 @@ var _water_set: Dictionary = {}            # "x,y" -> true (cell 좌표, 빠른 
 var _water_zones: Array = []               # [{origin: Vector2i, size: Vector2i, cells: Array}]
 var _hotspot_candidates: Array = []        # Array[Vector2i] (zone 중심 + 코너)
 var _indices_built := false
+var _blocked_cells := {}
 
 
 func _ready() -> void:
@@ -71,6 +72,9 @@ func setup_from_entry(entry: Dictionary) -> bool:
 	detector.setup(map_data)
 	# Phase 3: spatial indices (water_set, water_zones, hotspot_candidates)
 	build_indices()
+	_blocked_cells.clear()
+	for cell in map_data.get("blocked_cells", []):
+		_blocked_cells[Vector2i(int(cell[0]), int(cell[1]))] = true
 	ready_for_play.emit(region_key)
 	return true
 
@@ -223,13 +227,8 @@ func _resolve_tile_size() -> void:
 
 
 func is_water(pos: Vector2) -> bool:
-	if detector == null or detector.water_cells.is_empty():
-		return false
-	var threshold := float(_tile_size_cache) * 0.5
-	for cell in detector.water_cells:
-		if pos.distance_to(cell.world_pos) <= threshold:
-			return true
-	return false
+	var cell := Vector2i(floori(pos.x / _tile_size_cache), floori(pos.y / _tile_size_cache))
+	return _water_set.has("%d,%d" % [cell.x, cell.y])
 
 
 func _inside_map(pos: Vector2, margin: float = 36.0) -> bool:
@@ -238,7 +237,8 @@ func _inside_map(pos: Vector2, margin: float = 36.0) -> bool:
 
 
 func is_walkable(pos: Vector2) -> bool:
-	return _inside_map(pos) and not is_water(pos)
+	var cell := Vector2i(floori(pos.x / _tile_size_cache), floori(pos.y / _tile_size_cache))
+	return _inside_map(pos) and not is_water(pos) and not _blocked_cells.has(cell)
 
 
 # ---- 내부 ----
@@ -247,18 +247,18 @@ func _resolve_renderers() -> void:
 	if tile_renderer == null:
 		tile_renderer = _find_renderer([
 			"TileRenderer", "WorldTilemap", "WorldTileMap",
-		], "WorldTileMapRenderer")
+		], preload("res://scripts/world/WorldTileMapRenderer.gd"))
 	if prop_renderer == null:
 		prop_renderer = _find_renderer([
 			"PropRenderer", "WorldProps",
-		], "WorldPropRenderer")
+		], preload("res://scripts/world/WorldPropRenderer.gd"))
 	if water_overlay == null:
 		water_overlay = _find_renderer([
 			"WaterOverlay", "WorldWaterOverlays", "WorldWaterOverlay",
-		], "WorldMapOverlayRenderer")
+		], preload("res://scripts/world/WorldMapOverlayRenderer.gd"))
 
 
-func _find_renderer(candidate_names: Array, expected_class: String) -> Node:
+func _find_renderer(candidate_names: Array, expected_class: Script) -> Node:
 	for name in candidate_names:
 		var found := get_node_or_null(NodePath(name))
 		if found != null and is_instance_of(found, expected_class):

@@ -34,6 +34,7 @@ var player_world := Vector2.ZERO
 var target_screen := Vector2.ZERO
 var target_world := Vector2.ZERO
 var cast_distance := 0.0
+var screen_space_cast := false
 
 # ─── timers ───
 var _seq_timer: Timer       # sequence step timer
@@ -170,6 +171,9 @@ func compute_cast_distance(context: Dictionary, _ts: Vector2, p_power: float) ->
 
 
 func compute_target_world(context: Dictionary, _ts: Vector2, _pp: float) -> Vector2:
+	if screen_space_cast:
+		var viewport := get_viewport().get_visible_rect().size
+		return Vector2(clampf(_ts.x, viewport.x * 0.18, viewport.x * 0.78), clampf(_ts.y, viewport.y * 0.45, viewport.y * 0.67))
 	if context.has("pos"):
 		return context["pos"] as Vector2
 	if context.has("dock"):
@@ -206,7 +210,7 @@ func _on_seq_timeout() -> void:
 
 func _launch_bobber() -> void:
 	var from_world: Vector2 = player_world
-	if rod_visual != null:
+	if rod_visual != null and not screen_space_cast:
 		var tip: Vector2 = rod_visual.get_tip_world_position()
 		if tip != Vector2.ZERO:
 			from_world = tip

@@ -53,7 +53,7 @@ def test_main_menu_and_ui_assets_are_wired_in_godot() -> None:
     assert "aquarium_room_bg.png" in source
     assert "map_world_bg.png" in source
     assert "collection_book_bg.png" in source
-    assert "ui_collection_parts_v04.png" in source
+    assert "ui_collection_parts_v05.png" in source
     assert "button_normal.png" in source
     assert "main_menu_visible" in source
     assert "새게임" in source

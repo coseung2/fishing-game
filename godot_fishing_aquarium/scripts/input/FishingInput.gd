@@ -28,6 +28,14 @@ var _reeling := false
 var _rod_lifting := false
 
 
+func reset_gestures() -> void:
+	_cast_charging = false
+	_reeling = false
+	_rod_lifting = false
+	reel_changed.emit(false)
+	rod_lift_changed.emit(false)
+
+
 func process_input(event: InputEvent, phase: int, view_mode: int, field_accepts_mouse: bool = true) -> bool:
 	if event is InputEventMouseMotion:
 		return _process_mouse_motion(event as InputEventMouseMotion, view_mode, field_accepts_mouse)

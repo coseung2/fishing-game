@@ -7,6 +7,7 @@ var prop_count := 0
 
 func setup(map_data: Dictionary) -> bool:
 	for child in get_children():
+		remove_child(child)
 		child.queue_free()
 	prop_count = 0
 	var prop_data: Dictionary = map_data.get("props", {})
@@ -16,18 +17,26 @@ func setup(map_data: Dictionary) -> bool:
 	if atlas_texture == null:
 		return false
 	var regions: Dictionary = prop_data.get("atlas_regions", {})
+	var asset_sources: Dictionary = prop_data.get("asset_sources", {})
+	var textures := {}
 	for item in prop_data.get("items", []):
 		if not item is Dictionary:
 			continue
 		var kind := String(item.get("kind", ""))
-		if not regions.has(kind):
+		if not regions.has(kind) and not asset_sources.has(kind):
 			continue
-		var region_array: Array = regions[kind]
+		var definition: Dictionary = asset_sources.get(kind, {})
+		var region_array: Array = definition.get("region", regions.get(kind, []))
 		if region_array.size() < 4:
 			continue
 		var sprite := Sprite2D.new()
 		sprite.name = "Prop_%s_%02d" % [kind, prop_count]
 		sprite.texture = atlas_texture
+		if definition.has("texture"):
+			var texture_path := String(definition["texture"])
+			if not textures.has(texture_path):
+				textures[texture_path] = load_texture(texture_path)
+			sprite.texture = textures[texture_path]
 		sprite.region_enabled = true
 		sprite.region_rect = Rect2(
 			float(region_array[0]),
@@ -42,7 +51,7 @@ func setup(map_data: Dictionary) -> bool:
 		sprite.scale = Vector2(scale_value, scale_value)
 		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		sprite.y_sort_enabled = true
-		sprite.z_index = int(item.get("y_sort", sprite.position.y))
+		sprite.z_index = 0
 		add_child(sprite)
 		prop_count += 1
 	y_sort_enabled = true

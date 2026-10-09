@@ -4,8 +4,8 @@ class_name CastingPowerGauge
 ## 세로형 파워 게이지. 좌클릭 차징 중 0→1→0→1 왕복.
 
 var power := 0.0
-var _bg: ColorRect
-var _fill: ColorRect
+var _bg: TextureRect
+var _fill: TextureRect
 var _power_label: Label
 
 const GAUGE_WIDTH := 22.0
@@ -18,7 +18,18 @@ const COLOR_MID := Color(1.0, 0.85, 0.35)     # YELLOW
 const COLOR_HIGH := Color(0.9, 0.29, 0.29)    # RED
 const COLOR_BG := Color(0.54, 0.42, 0.25, 0.55) # BORDER_MD 반투명
 const COLOR_FRAME := Color(0.54, 0.42, 0.25)  # BORDER_MD
-const GAUGE_USE_TEXTURE := false  # true로 설정시 TextureRect 모드 (향후)
+var _skin := preload("res://scripts/ui/NauticalSkin.gd").new()
+
+
+func _draw() -> void:
+	_skin.draw_panel(self, "normal", Rect2(-4, 0, GAUGE_WIDTH + 16, GAUGE_HEIGHT + 16))
+
+
+func _material_texture(region: Rect2) -> AtlasTexture:
+	var texture := AtlasTexture.new()
+	texture.atlas = _skin.texture
+	texture.region = region
+	return texture
 
 
 func _ready() -> void:
@@ -31,17 +42,22 @@ func _ready() -> void:
 func _ensure_children() -> void:
 	# Background bar
 	if _bg == null or not is_instance_valid(_bg):
-		_bg = ColorRect.new()
+		_bg = TextureRect.new()
 		_bg.name = "Background"
-		_bg.color = COLOR_BG
+		_bg.texture = _material_texture(Rect2(90, 620, 580, 200))
+		_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_bg)
 	_bg.size = Vector2(GAUGE_WIDTH, GAUGE_HEIGHT)
 	_bg.position = Vector2(4, 8)
 
 	# Fill bar
 	if _fill == null or not is_instance_valid(_fill):
-		_fill = ColorRect.new()
+		_fill = TextureRect.new()
 		_fill.name = "Fill"
+		_fill.texture = _material_texture(Rect2(860, 630, 550, 190))
+		_fill.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_fill)
 	_fill.size = Vector2(GAUGE_WIDTH, 0.0)
 	_fill.position = Vector2(4, 8 + GAUGE_HEIGHT)
@@ -80,7 +96,7 @@ func hide_gauge() -> void:
 
 
 func set_warning(active: bool) -> void:
-	_fill.color = Color(0.9, 0.2, 0.2, 0.6) if active else COLOR_HIGH
+	_fill.modulate = Color(0.9, 0.2, 0.2, 0.6) if active else COLOR_HIGH
 
 
 func reset() -> void:
@@ -93,7 +109,7 @@ func _update_visuals() -> void:
 	var fill_height: float = GAUGE_HEIGHT * power
 	_fill.size.y = fill_height
 	_fill.position.y = 8.0 + GAUGE_HEIGHT - fill_height
-	_fill.color = _color_for_power(power)
+	_fill.modulate = _color_for_power(power)
 	_power_label.text = "%d%%" % (power * 100.0)
 
 

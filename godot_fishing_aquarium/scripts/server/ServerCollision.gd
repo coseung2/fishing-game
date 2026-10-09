@@ -21,6 +21,8 @@ var _margin: float = 36.0
 var _top_margin: float = 62.0
 var _bottom_margin: float = 38.0
 var _ready := false
+var _water_cells := {}
+var _blocked_cells := {}
 
 
 func setup(map_path: String) -> bool:
@@ -50,6 +52,12 @@ func setup(map_path: String) -> bool:
 	if not detector.setup(map_data):
 		push_error("[COLLISION] FishingDetector setup failed")
 		return false
+	_water_cells.clear()
+	_blocked_cells.clear()
+	for cell in detector.water_cells:
+		_water_cells[cell["pos"]] = true
+	for cell in map_data.get("blocked_cells", []):
+		_blocked_cells[Vector2i(int(cell[0]), int(cell[1]))] = true
 	
 	_ready = true
 	print("[COLLISION] loaded %s — %d water cells, %dx%d tiles" % [
@@ -65,7 +73,8 @@ func is_ready() -> bool:
 
 ## Check if position is on walkable ground (not water, within map bounds)
 func is_walkable(pos: Vector2) -> bool:
-	return _ready and _inside_map(pos) and not _is_water_pos(pos)
+	var cell := Vector2i(floori(pos.x / _tile_size), floori(pos.y / _tile_size))
+	return _ready and _inside_map(pos) and not _is_water_pos(pos) and not _blocked_cells.has(cell)
 
 
 ## Check if position is on water surface
@@ -89,13 +98,7 @@ func is_near_water(pos: Vector2, radius_px: float = 52.0) -> bool:
 
 
 func _is_water_pos(pos: Vector2) -> bool:
-	if detector == null or detector.water_cells.is_empty():
-		return false
-	var threshold := float(_tile_size) * 0.5
-	for cell in detector.water_cells:
-		if pos.distance_to(cell.world_pos) <= threshold:
-			return true
-	return false
+	return _water_cells.has(Vector2i(floori(pos.x / _tile_size), floori(pos.y / _tile_size)))
 
 
 func _inside_map(pos: Vector2) -> bool:

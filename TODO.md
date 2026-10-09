@@ -1,5 +1,17 @@
 # TODO
 
+## Current priorities — 2026-10-03
+
+1. Repair v29 enlarged-map edge repetition. Start with `reports/repaired_map_20261003/02_map.png`; matching atlas bindings are repaired, but edge tiles repeat across wide strips.
+2. Verify real-spawn walking/free-shore fishing across regions. Current startup now initializes actual map collision/detection; previous fallback behavior was not proof.
+3. Finish management: individual fish selection/retrieval, existing decor systems, compelling operating progression/economy. Reuse existing state owners.
+4. Finish player-facing collection/reward/gear controls and verify longer play at multiple sizes.
+5. Investigate legacy immediate-quit Godot resource warnings; build and test Windows distribution. `Play.cmd` currently runs the source project with installed Godot.
+
+Goal remains active. Automated engine events and snapshots are not human play-feel validation.
+
+## Historical priorities
+
 ## Role Of This File
 
 This file contains only current executable work.

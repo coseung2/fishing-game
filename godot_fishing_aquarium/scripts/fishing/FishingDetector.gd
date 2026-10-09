@@ -33,6 +33,8 @@ var water_cells: Array = []          # [{pos: Vector2i, world_pos: Vector2, kind
 var shore_cells: Array = []          # [{pos: Vector2i, world_pos: Vector2}]
 var region_habitats: Array = []      # 이 맵의 habitat id들 (region_expansion.themes)
 var ready := false
+var _water_lookup := {}
+var _shore_lookup := {}
 
 
 func setup(data: Dictionary) -> bool:
@@ -41,6 +43,8 @@ func setup(data: Dictionary) -> bool:
 	shore_cells.clear()
 	water_tile_ids.clear()
 	shore_tile_ids.clear()
+	_water_lookup.clear()
+	_shore_lookup.clear()
 	ready = false
 	if data.is_empty():
 		return false
@@ -82,7 +86,7 @@ func get_fishing_context(player_pos: Vector2, facing_dir: Vector2, region_key: S
 	var search_radius := SEARCH_RADIUS_PX * 1.5
 	var best_water = null
 	var best_score := -INF
-	for cell in water_cells:
+	for cell in _nearby_water(player_pos, search_radius):
 		var wp: Vector2 = cell.world_pos
 		var dist: float = player_pos.distance_to(wp)
 		if dist > search_radius:
@@ -108,7 +112,7 @@ func get_fishing_context(player_pos: Vector2, facing_dir: Vector2, region_key: S
 func is_near_water(player_pos: Vector2, radius_px: float = SEARCH_RADIUS_PX) -> bool:
 	if not ready:
 		return false
-	for cell in water_cells:
+	for cell in _nearby_water(player_pos, radius_px):
 		if player_pos.distance_to(cell.world_pos) <= radius_px:
 			return true
 	return false
@@ -119,7 +123,7 @@ func list_fishable_candidates(player_pos: Vector2, radius_px: float = SEARCH_RAD
 	var result := []
 	if not ready:
 		return result
-	for cell in water_cells:
+	for cell in _nearby_water(player_pos, radius_px):
 		if player_pos.distance_to(cell.world_pos) <= radius_px:
 			result.append(cell.world_pos)
 	return result
@@ -168,19 +172,37 @@ func _scan_row_major_cells(cells: Array) -> void:
 					"world_pos": world_pos,
 					"kind": String(water_tile_ids[tile_id]),
 				})
+				_water_lookup[Vector2i(x, y)] = water_cells.back()
 			elif shore_tile_ids.has(tile_id):
 				shore_cells.append({
 					"pos": Vector2i(x, y),
 					"world_pos": world_pos,
 				})
+				_shore_lookup[Vector2i(x, y)] = world_pos
 
 
 func _is_near_shore(world_pos: Vector2, tile_multiplier: float) -> bool:
 	var threshold := float(tile_size) * tile_multiplier
-	for sc in shore_cells:
-		if world_pos.distance_to(sc.world_pos) <= threshold:
-			return true
+	var cell := Vector2i(floori(world_pos.x / tile_size), floori(world_pos.y / tile_size))
+	var radius := ceili(tile_multiplier)
+	for y in range(cell.y - radius, cell.y + radius + 1):
+		for x in range(cell.x - radius, cell.x + radius + 1):
+			var p := Vector2i(x, y)
+			if _shore_lookup.has(p) and world_pos.distance_to(_shore_lookup[p]) <= threshold:
+				return true
 	return false
+
+
+func _nearby_water(position: Vector2, radius_px: float) -> Array:
+	var result := []
+	var center := Vector2i(floori(position.x / tile_size), floori(position.y / tile_size))
+	var radius := ceili(radius_px / tile_size)
+	for y in range(center.y - radius, center.y + radius + 1):
+		for x in range(center.x - radius, center.x + radius + 1):
+			var cell := Vector2i(x, y)
+			if _water_lookup.has(cell):
+				result.append(_water_lookup[cell])
+	return result
 
 
 func _build_context(water_cell: Dictionary, region_key: String, time_band: String, facing: Vector2) -> Dictionary:
@@ -193,10 +215,17 @@ func _build_context(water_cell: Dictionary, region_key: String, time_band: Strin
 	var habitat_id := ""
 	if not region_habitats.is_empty():
 		habitat_id = String(region_habitats[0])
+	var local_habitats := region_habitats.duplicate()
+	var habitat_grid: Array = map_data.get("habitat_layer", [])
+	if cell_pos.y < habitat_grid.size() and cell_pos.x < habitat_grid[cell_pos.y].size():
+		var local_habitat := String(habitat_grid[cell_pos.y][cell_pos.x])
+		if local_habitat != "":
+			habitat_id = local_habitat
+			local_habitats = [local_habitat]
 	return {
 		"name": "%s 자유 낚시 · %s" % [_region_label(region_key), _habitat_label(kind)],
 		"habitat": habitat_id,
-		"habitats": region_habitats.duplicate(),  # P0-8: FishSpawner가 habitat pool로 사용
+		"habitats": local_habitats,
 		"pos": wp,
 		"dock": Rect2(wp - Vector2(48.0, 16.0), Vector2(96.0, 32.0)),
 		"depth_profile": {

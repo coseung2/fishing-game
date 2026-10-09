@@ -20,13 +20,13 @@ def fishing_input_source() -> str:
     return FISHING_INPUT.read_text(encoding="utf-8")
 
 
-def test_character_cast_asset_is_casting_context_only() -> None:
+def test_first_person_cast_uses_rod_assets_without_third_person_character() -> None:
     source = main_source()
 
     assert 'player_sprite = _make_asset_sprite("PlayerCharacterSprite")' in source
-    assert "if not (phase == FishingPhase.AIMING or phase == FishingPhase.CASTING):" in source
+    assert "third-person character should not cover the first-person rod" in source
     assert "character cast sprite should not replace map player" in source
-    assert "character cast sprite not visible while aiming" in source
+    assert "first-person textured rod and hand must be available while aiming" in source
 
 
 def test_map_player_walk_uses_eight_direction_rows() -> None:
@@ -199,7 +199,7 @@ def test_generated_first_person_parts_are_used_in_fishing_view() -> None:
     assert "draw_rod_part(\"reel_body\"" in source
     assert "icons_fishing_gear_generated" in source
     assert "draw_gear_icon" in source
-    assert '"ui_hud_parts_generated": "res://assets/ui/production/ui_hud_parts_v01.png"' in source
+    assert '"ui_hud_parts_generated": "res://assets/ui/production/ui_hud_parts_v02.png"' in source
     assert '"bobber_hookset_vfx": "res://assets/vfx/bobber_hookset_vfx_v01.png"' in source
     assert "draw_hud_part(\"cue_badge\"" in source
     assert "draw_vfx_cell(frame, 0" in source
@@ -297,7 +297,7 @@ def test_post_catch_reward_cue_is_compact_and_player_facing() -> None:
     assert "보상은 하단 badge" in source
     assert "04_reward_cue_map.png" in source
     assert "status_text = \"%s 포획 · 보상 선택 대기\"" in source
-    assert "status_text += \" · 리뷰: 보상\"" in source
+    assert "status_text += \" · 리뷰: 보상\"" not in source
     assert "result/aquarium/reward 체크" in source
     assert "--post-catch-reward-handoff-smoke" in source
     assert "POST_CATCH_REWARD_HANDOFF_SMOKE_OK" in source
@@ -548,7 +548,7 @@ def test_player_facing_text_surfaces_use_fit_helper() -> None:
     assert "fit_text_to_width(menu_status_text" in source
     assert "fit_text_to_width(String(option[\"label\"])" in source
     assert "fit_text_to_width(String(option[\"hint\"])" in source
-    assert "fit_text_to_width(cast_text, 280.0, 16)" in source
+    assert "fit_text_to_width(cast_text, 460.0, 15)" in source
     assert "fitted_line := fit_text_to_width(String(lines[index])" in source
     assert "fit_text_to_width(cue, rect.size.x - 24, 17)" in source
     assert "fit_text_to_width(String(lines[index]), rect.size.x - 24, 13)" in source
@@ -576,7 +576,7 @@ def test_aquarium_reward_summary_is_compact_visual_overlay() -> None:
 def test_collection_layout_keeps_rows_inside_right_page_content_panel() -> None:
     source = main_source()
 
-    assert '"ui_collection_parts_generated": "res://assets/ui/production/ui_collection_parts_v04.png"' in source
+    assert '"ui_collection_parts_generated": "res://assets/ui/production/ui_collection_parts_v05.png"' in source
     assert "--collection-layout-smoke" in source
     assert "COLLECTION_LAYOUT_SMOKE_OK" in source
     assert "func collection_content_rect(size: Vector2) -> Rect2:" in source

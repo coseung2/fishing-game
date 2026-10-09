@@ -1,7 +1,7 @@
 class_name WorldTileMapRenderer
 extends Node2D
 
-const MAP_PATH := "res://assets/maps/fishery_overworld_tilemap_v29.json"
+const MAP_PATH := "res://assets/maps/fishery_overworld_tilemap_v30.json"
 # Phase 2: v08 타일셋 (map polish 9 phases) — 24+8 alias, 새 팔레트, autotile
 const MAP_PATH_V28 := "res://assets/maps/fishery_overworld_tilemap_v28.json"
 const MAP_PATH_V29 := "res://assets/maps/fishery_overworld_tilemap_v29.json"
@@ -34,6 +34,7 @@ func setup() -> bool:
 	source_id = int(default_tile_info["source_id"])
 	map_size = Vector2i(int(map_data.get("width", 0)), int(map_data.get("height", 0)))
 	for child in get_children():
+		remove_child(child)
 		child.queue_free()
 	layer_count = 0
 	painted_cells = 0
@@ -52,7 +53,7 @@ func setup() -> bool:
 		layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		layer.show_behind_parent = true
 		add_child(layer)
-		paint_layer(layer, layer_data.get("cells", []), int(tile_info["source_id"]), int(tile_info["columns"]))
+		paint_layer(layer, layer_data.get("cells", []), int(tile_info["source_id"]), int(tile_info["columns"]), layer_data.get("transforms", []))
 		layer_count += 1
 		if layer.name == "ground":
 			ground_layer = layer
@@ -143,7 +144,7 @@ func get_tile_set_info(texture_path: String) -> Dictionary:
 	return info
 
 
-func paint_layer(layer: TileMapLayer, cells: Array, layer_source_id: int, atlas_columns: int) -> void:
+func paint_layer(layer: TileMapLayer, cells: Array, layer_source_id: int, atlas_columns: int, transforms: Array = []) -> void:
 	var is_v08 := _source_uses_v08(layer_source_id)
 	for y in range(cells.size()):
 		var row = cells[y]
@@ -156,8 +157,11 @@ func paint_layer(layer: TileMapLayer, cells: Array, layer_source_id: int, atlas_
 			# Phase 2: v08 타일셋일 때 v07 인덱스를 v08 인덱스로 마이그레이션
 			if is_v08:
 				tile_index = _migrate_tile_index_v08(tile_index, layer.tile_set, atlas_columns)
+			if layer.name == "ground":
+				tile_index = int(map_data.get("tile_visual_overrides", {}).get(str(tile_index), tile_index))
 			var atlas_coords := Vector2i(tile_index % atlas_columns, tile_index / atlas_columns)
-			layer.set_cell(Vector2i(x, y), layer_source_id, atlas_coords)
+			var transform := int(transforms[y][x]) if y < transforms.size() and x < transforms[y].size() else 0
+			layer.set_cell(Vector2i(x, y), layer_source_id, atlas_coords, transform)
 			painted_cells += 1
 
 

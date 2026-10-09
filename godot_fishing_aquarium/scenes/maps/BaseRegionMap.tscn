@@ -8,8 +8,8 @@
 [node name="RegionMap" type="Node2D"]
 script = ExtResource("1_regionmap")
 region_key = "base"
-map_path = "res://assets/maps/fishery_overworld_tilemap_v26.json"
-spawn_position = Vector2(260.0, 420.0)
+map_path = "res://assets/maps/fishery_overworld_tilemap_v30.json"
+spawn_position = Vector2(912, 2096)
 
 [node name="TileRenderer" type="Node2D" parent="."]
 script = ExtResource("2_tilerender")
@@ -21,4 +21,4 @@ script = ExtResource("3_proprender")
 script = ExtResource("4_wateroverlay")
 
 [node name="PlayerSpawn" type="Marker2D" parent="."]
-position = Vector2(260.0, 420.0)
+position = Vector2(912, 2096)

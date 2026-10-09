@@ -3,7 +3,7 @@
   "tile_size": 32,
   "width": 256,
   "height": 144,
-  "tileset": "res://assets/tilesets/map_tiles_fishery_generated_v08.png",
+  "tileset": "res://assets/tilesets/map_tiles_fishery_generated_v07.png",
   "spawn": {
     "x": 28,
     "y": 65
@@ -37226,12 +37226,12 @@
           9
         ]
       ],
-      "tileset": "res://assets/tilesets/map_tiles_fishery_generated_v08.png"
+      "tileset": "res://assets/tilesets/map_tiles_fishery_generated_v07.png"
     },
     {
       "name": "shore_transition_tiles",
       "z_index": -236,
-      "tileset": "res://assets/tilesets/map_tiles_fishery_generated_v08.png",
+      "tileset": "res://assets/tilesets/map_shore_transition_tiles_v02.png",
       "tileset_columns": 4,
       "cells": [
         [
@@ -111545,7 +111545,7 @@
           -1
         ]
       ],
-      "tileset": "res://assets/tilesets/map_tiles_fishery_generated_v08.png"
+      "tileset": "res://assets/tilesets/map_tiles_fishery_generated_v07.png"
     },
     {
       "name": "detail_tiles",
@@ -148704,7 +148704,7 @@
           -1
         ]
       ],
-      "tileset": "res://assets/tilesets/map_tiles_fishery_generated_v08.png"
+      "tileset": "res://assets/tilesets/map_tiles_fishery_generated_v07.png"
     }
   ],
   "props": {

@@ -1,5 +1,22 @@
 extends Node2D
 
+const FishingAudioScript := preload("res://scripts/audio/FishingAudio.gd")
+const NauticalSkinScript := preload("res://scripts/ui/NauticalSkin.gd")
+var fishing_audio: Node
+var nautical_skin: RefCounted
+var aquarium_actions: Array[Button] = []
+var cast_motion_elapsed := 0.0
+var landing_splash_time := 0.0
+var aquarium_ledger: Control
+var aquarium_manage_button: Button
+var ticket_price := 2
+const DecorCatalog := preload("res://scripts/data/AquariumCatalog.gd")
+const DECOR_REGIONS := {
+	"plant_narrow": Rect2(0,0,96,96), "stone_medium": Rect2(96,0,96,96),
+	"shell": Rect2(288,288,96,96),
+}
+var _decor_textures := {}
+
 const AquariumManagerScript := preload("res://scripts/economy/AquariumManager.gd")
 const FishingInputScript := preload("res://scripts/input/FishingInput.gd")
 const FishingViewModelScript := preload("res://scripts/views/FishingViewModel.gd")
@@ -386,13 +403,13 @@ func _ready() -> void:
 		# Don't initialize client-side systems — server handles itself
 		set_process(false)
 		return
-	var ip_arg := _user_arg_value("--s...[truncated]
+	var ip_arg := _user_arg_value("--server-ip")
 	if ip_arg != "":
 		server_host = ip_arg
 	var port_arg := _user_arg_value("--server-port")
 	if port_arg != "":
 		server_port = int(port_arg)
-	if not is_automation_run():
+	if _has_user_arg("--fullscreen") and not is_automation_run():
 		get_window().mode = Window.MODE_FULLSCREEN
 	var telemetry_arg := _user_arg_value("--telemetry-path")
 	if telemetry_arg != "":
@@ -404,6 +421,9 @@ func _ready() -> void:
 		if FileAccess.file_exists(telemetry_path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(telemetry_path))
 	load_production_ui_assets()
+	nautical_skin = NauticalSkinScript.new()
+	fishing_audio = FishingAudioScript.new()
+	add_child(fishing_audio)
 	fish_catalog = FishSpeciesScript.ensure_catalog_species_ids(fish_catalog)
 	base_fish_catalog = fish_catalog.duplicate(true)
 	base_fishing_spots = fishing_spots.duplicate(true)
@@ -605,6 +625,8 @@ func _user_arg_value(name: String) -> String:
 
 func is_automation_run() -> bool:
 	for flag in [
+		"--client-acceptance",
+		"--main-menu-smoke",
 		"--vertical-slice-smoke",
 		"--aquarium-reward-smoke",
 		"--aquarium-turn-smoke",
@@ -768,8 +790,8 @@ func _run_vertical_slice_smoke() -> void:
 		failures.append("character cast sprite should not replace map player")
 	phase = FishingPhase.AIMING
 	_update_asset_sprites()
-	if player_sprite == null or not player_sprite.visible:
-		failures.append("character cast sprite not visible while aiming")
+	if ui_texture("rod_parts_generated") == null:
+		failures.append("first-person textured rod and hand must be available while aiming")
 	phase = FishingPhase.WAITING
 	_update_asset_sprites()
 	if bobber_sprite == null or not bobber_sprite.visible:
@@ -800,8 +822,8 @@ func _run_vertical_slice_smoke() -> void:
 		failures.append("placeholder telemetry should include bobber_basic_bite before RunPod replacement")
 	if completed_sessions.is_empty() or String(completed_sessions[0].get("review_hint", "")) == "":
 		failures.append("caught telemetry should include review hint")
-	if not String(status_text).contains("리뷰:"):
-		failures.append("caught status text should include review hint")
+	if not String(status_text).contains("포획"):
+		failures.append("caught status should confirm the catch")
 	var post_catch_cue := post_catch_reward_cue_text()
 	if not post_catch_cue.contains("Tab") or not post_catch_cue.contains("V 전시") or not post_catch_cue.contains("G 판매"):
 		failures.append("post-catch reward cue should expose Tab/V/G actions before aquarium entry")
@@ -986,8 +1008,8 @@ func _run_screen_asset_context_smoke() -> void:
 	phase = FishingPhase.AIMING
 	_update_ui()
 	_update_asset_sprites()
-	if player_sprite == null or not player_sprite.visible:
-		failures.append("char_player_cast should appear as AIMING cut-in")
+	if player_sprite != null and player_sprite.visible:
+		failures.append("third-person character should not cover the first-person rod")
 	if bobber_sprite != null and bobber_sprite.visible:
 		failures.append("bobber should not replace the cast cut-in while aiming")
 	if side_panel == null or side_panel.visible:
@@ -1000,8 +1022,8 @@ func _run_screen_asset_context_smoke() -> void:
 	phase = FishingPhase.CASTING
 	cast_timer = 0.35
 	_update_asset_sprites()
-	if player_sprite == null or not player_sprite.visible:
-		failures.append("char_player_cast should remain visible during CASTING")
+	if ui_texture("rod_parts_generated") == null:
+		failures.append("CASTING must use textured first-person rod parts")
 
 	phase = FishingPhase.WAITING
 	_update_asset_sprites()
@@ -2057,8 +2079,8 @@ func _run_fishing_phase_snapshot_smoke() -> void:
 		apply_fishing_phase_review_state(kind)
 		match kind:
 			"aiming":
-				if player_sprite == null or not player_sprite.visible:
-					failures.append("AIMING should show character cast cut-in")
+				if ui_texture("rod_parts_generated") == null:
+					failures.append("AIMING should show textured first-person rod")
 				if bobber_sprite != null and bobber_sprite.visible:
 					failures.append("AIMING should not show bobber sprite")
 				if nav_tabs != null and nav_tabs.visible:
@@ -2472,12 +2494,14 @@ func _run_input_loop_smoke() -> void:
 	if phase != FishingPhase.AIMING:
 		failures.append("cast charge did not enter AIMING")
 	else:
-		cast_power = 0.82
+		update_cast_charge(0.86)
 		release_cast(Vector2(675, 350))
 		if phase != FishingPhase.CASTING:
 			failures.append("cast release did not enter CASTING")
 		else:
-			_update_fishing(0.5)
+			var cast_deadline := Time.get_ticks_msec() + 5000
+			while phase == FishingPhase.CASTING and Time.get_ticks_msec() < cast_deadline:
+				await get_tree().process_frame
 			if phase != FishingPhase.WAITING:
 				failures.append("cast did not settle into WAITING")
 			else:
@@ -3336,7 +3360,7 @@ func _create_asset_layer() -> void:
 	sprite_layer.add_child(aquarium_prop_sprite)
 	sprite_animator.configure(aquarium_prop_sprite, asset_db.get_asset("aquarium_plant_idle"))
 
-	for index in range(12):
+	for index in range(24):
 		var fish_sprite := _make_asset_sprite("AquariumFishSprite%d" % index)
 		sprite_layer.add_child(fish_sprite)
 		aquarium_fish_sprites.append(fish_sprite)
@@ -3368,6 +3392,9 @@ func _create_casting_system() -> void:
 	# Casting visual layer (world-space children: rod, bobber, splash)
 	casting_visual_layer = Node2D.new()
 	casting_visual_layer.name = "CastingVisualLayer"
+	# The first-person renderer draws the textured rod, lure and splash.
+	# Keep the controller's trajectory/timers running without its world-map placeholders.
+	casting_visual_layer.visible = false
 	add_child(casting_visual_layer)
 
 	# Rod swing visual
@@ -3401,6 +3428,7 @@ func _create_casting_system() -> void:
 	var CtrlScript := preload("res://scripts/fishing/CastingController.gd")
 	var controller = CtrlScript.new()
 	controller.name = "CastingController"
+	controller.screen_space_cast = true
 	controller.call("setup", rod_visual, bobber, splash, gauge)
 	controller.cast_sequence_finished.connect(_on_cast_sequence_finished)
 	add_child(controller)
@@ -3409,6 +3437,10 @@ func _create_casting_system() -> void:
 
 func _process(delta: float) -> void:
 	session_seconds += delta
+	if phase == FishingPhase.CASTING:
+		cast_motion_elapsed += delta
+	landing_splash_time = maxf(0.0, landing_splash_time - delta)
+	fishing_audio.update_mix(delta, phase, main_menu_visible, view_mode == ViewMode.AQUARIUM, mouse_reeling or reeling or reel_burst > 0.0, float(current_fishing.get("tension", 0.0)))
 	if main_menu_visible:
 		_update_ui()
 		queue_redraw()
@@ -3449,6 +3481,8 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if aquarium_ledger != null and aquarium_ledger.visible:
+		return
 	if main_menu_visible:
 		handle_main_menu_input(event)
 		return
@@ -3476,6 +3510,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				cycle_bait(1)
 			elif key == KEY_R:
 				upgrade_rod()
+			elif key == KEY_U and view_mode == ViewMode.AQUARIUM:
+				expand_tank()
+			elif key == KEY_I and view_mode == ViewMode.AQUARIUM:
+				aquarium_ledger.open_ledger()
 			elif key == KEY_B:
 				if view_mode == ViewMode.AQUARIUM:
 					breed_first_compatible_pair()
@@ -3515,7 +3553,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif key == KEY_5:
 				cycle_region()
 			elif key == KEY_TAB:
-				set_view((view_mode + 1) % VIEW_NAMES.size())
+				set_view((view_mode + 1) % mode_buttons.size())
 			elif key == KEY_ESCAPE:
 				_cancel_casting_if_active()
 				save_game()
@@ -3555,7 +3593,6 @@ func _update_asset_sprites() -> void:
 	if view_mode == ViewMode.AQUARIUM:
 		_update_aquarium_asset_sprites(size)
 	elif view_mode == ViewMode.FISHERY:
-		_update_player_asset_sprite(size)
 		if not current_fishing.is_empty():
 			_update_fishing_asset_sprites(size)
 
@@ -3591,13 +3628,15 @@ func _update_world_tilemap_visibility() -> void:
 
 
 func main_menu_options() -> Array:
-	return [
+	var options := [
 		{"id": "new", "label": "새게임", "enabled": true, "hint": "처음부터 낚시터로 들어갑니다"},
 		{"id": "continue", "label": "이어하기", "enabled": has_save_game(), "hint": "저장된 수족관과 장비로 계속합니다"},
 		{"id": "online", "label": "온라인 접속", "enabled": true, "hint": "서버 %s:%d · 접속해서 다른 낚시꾼과 만납니다" % [server_host, server_port]},
-		{"id": "asset_review", "label": "에셋 보기", "enabled": true, "hint": "현재 적용된 PNG/Sprite 에셋을 검수합니다"},
 		{"id": "quit", "label": "종료", "enabled": true, "hint": "게임을 닫습니다"},
 	]
+	if _has_user_arg("--developer"):
+		options.insert(3, {"id": "asset_review", "label": "에셋 보기", "enabled": true, "hint": "적용된 이미지 에셋 검수"})
+	return options
 
 
 func handle_main_menu_input(event: InputEvent) -> void:
@@ -3999,7 +4038,8 @@ func _apply_server_fight_state(fight_data: Dictionary) -> void:
 
 
 func menu_button_rect(index: int, size: Vector2) -> Rect2:
-	return Rect2(Vector2(size.x * 0.12, 318 + index * 68), Vector2(280, 54))
+	var step := minf(62.0, (size.y - 370.0) / 5.0)
+	return Rect2(Vector2(size.x * 0.08, 270 + index * step), Vector2(320, step - 8.0))
 
 
 func has_save_game() -> bool:
@@ -4010,7 +4050,7 @@ func start_new_game() -> void:
 	reset_game_state()
 	main_menu_visible = false
 	menu_status_text = "새 게임을 시작했습니다"
-	status_text = "낚시 포인트로 이동하세요"
+	status_text = "동쪽 부두로 걸어가 첫 물고기를 만나 보세요"
 	save_game()
 
 
@@ -4018,7 +4058,10 @@ func reset_game_state() -> void:
 	view_mode = ViewMode.FISHERY
 	phase = FishingPhase.NONE
 	apply_region("base")
-	player_pos = Vector2(260, 420)
+	current_map_key = "base"
+	map_positions.clear()
+	player_pos = DataDBScript.get_map_selection_spawn("base")
+	load_map_selection("base")
 	player_facing = 1.0
 	camera_pos = Vector2.ZERO
 	gold = 80.0
@@ -4030,6 +4073,9 @@ func reset_game_state() -> void:
 	float_depth_m = 1.2
 	bag.clear()
 	aquarium.clear()
+	ticket_price = 2
+	if _aquarium_manager != null:
+		_aquarium_manager.load_from_save({})
 	discovered.clear()
 	discovered_by_region = {"base": []}
 	tank_limit = 4
@@ -4055,6 +4101,8 @@ func save_game() -> void:
 		return  # server handles persistence
 	store_current_region_discovery()
 	var state := _build_save_state()
+	if _aquarium_manager != null:
+		_aquarium_manager.write_to_save(state)
 	SaveManagerScript.save_game(state, save_path)
 	_sync_supabase(state)
 
@@ -4107,6 +4155,8 @@ func _build_save_state() -> Dictionary:
 		"hook_setup": hook_setup,
 		"float_depth_m": float_depth_m,
 		"tank_limit": tank_limit,
+		"ticket_price": ticket_price,
+		"world_revision": 30,
 		"active_region_key": active_region_key,
 		"current_map_key": current_map_key,
 		"map_positions": SaveManagerScript.serialize_map_positions(map_positions),
@@ -4149,6 +4199,8 @@ func load_game() -> bool:
 	hook_setup = clampi(int(data.get("hook_setup", hook_setup)), 0, HOOK_SETUPS.size() - 1)
 	float_depth_m = float(data.get("float_depth_m", float_depth_m))
 	tank_limit = int(data.get("tank_limit", tank_limit))
+	ticket_price = clampi(int(data.get("ticket_price", 2)), 1, 5)
+	_aquarium_manager.load_from_save(data)
 	var pos = data.get("player_pos", [])
 	if pos is Array and pos.size() >= 2:
 		player_pos = Vector2(float(pos[0]), float(pos[1]))
@@ -4173,6 +4225,9 @@ func load_game() -> bool:
 	if data.get("metrics", {}) is Dictionary:
 		metrics = data["metrics"]
 	status_text = "저장된 진행을 불러왔습니다 (v%d → v2)" % version if version < 2 else "저장된 진행을 불러왔습니다"
+	if current_map_key == "base" and (int(data.get("world_revision", 0)) < 30 or not is_walkable(player_pos)):
+		player_pos = DataDBScript.get_map_selection_spawn("base")
+		map_positions["base"] = player_pos
 	return true
 
 
@@ -4245,23 +4300,6 @@ func catalog_fish_by_name(name: String) -> Dictionary:
 		if String(fish.get("name", "")) == name:
 			return fish.duplicate(true)
 	return {}
-
-
-func _update_player_asset_sprite(size: Vector2) -> void:
-	if not (phase == FishingPhase.AIMING or phase == FishingPhase.CASTING):
-		return
-	var asset: Dictionary = asset_db.get_asset("char_player_cast")
-	if asset.is_empty() or player_sprite == null:
-		return
-	sprite_animator.configure(player_sprite, asset)
-	player_sprite.position = Vector2(size.x * 0.82, size.y * 0.78)
-	player_sprite.scale = Vector2(1.55, 1.55)
-	var action_time := cast_timer + cast_power * 0.55
-	if phase == FishingPhase.CASTING:
-		action_time += 0.45
-	sprite_animator.apply_frame(player_sprite, asset, action_time)
-	player_sprite.modulate = Color(1, 1, 1, 0.86)
-	player_sprite.visible = true
 
 
 func _update_aquarium_asset_sprites(size: Vector2) -> void:
@@ -4383,6 +4421,14 @@ func fish_turn_asset(fish: Dictionary) -> Dictionary:
 func current_bobber_screen_position(size: Vector2) -> Vector2:
 	if phase == FishingPhase.AIMING:
 		return cast_target_screen
+	if phase == FishingPhase.CASTING and casting_controller != null:
+		var projectile: Node2D = casting_controller.bobber_projectile
+		if projectile.is_active():
+			return projectile.position
+		return rod_tip_position(size)
+	if phase == FishingPhase.WAITING or phase == FishingPhase.HOOK:
+		var resting := Vector2(clampf(cast_target_screen.x, size.x * 0.18, size.x * 0.78), clampf(cast_target_screen.y, size.y * 0.45, size.y * 0.67))
+		return resting + Vector2(sin(session_seconds * 2.1) * 3.0, sin(session_seconds * 3.2) * (6.0 if phase == FishingPhase.HOOK else 2.0))
 	var fight_side: float = float(current_fishing.get("fish_side", 0.0)) if phase == FishingPhase.FIGHT else 0.0
 	return Vector2(size.x * (0.52 + fight_side * 0.22) + sin(session_seconds * 5.0) * 10.0, size.y * 0.62)
 
@@ -4413,7 +4459,7 @@ func _create_ui() -> void:
 	nav_tabs = HBoxContainer.new()
 	nav_tabs.position = Vector2(336, 7)
 	hud_root.add_child(nav_tabs)
-	for index in range(VIEW_NAMES.size()):
+	for index in range(VIEW_NAMES.size() if _has_user_arg("--developer") else 3):
 		var button := Button.new()
 		button.text = "%d %s" % [index + 1, VIEW_NAMES[index]]
 		button.custom_minimum_size = Vector2(86, 26)
@@ -4487,6 +4533,22 @@ func _create_ui() -> void:
 	quest_body.scroll_active = false
 	quest_body.custom_minimum_size = Vector2(300, 260)
 	side_box.add_child(quest_body)
+	for index in 4:
+		var button := Button.new()
+		button.add_theme_font_size_override("font_size", 15)
+		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		_make_control_chrome_transparent(button)
+		button.pressed.connect(_activate_aquarium_action.bind(index))
+		hud_root.add_child(button)
+		aquarium_actions.append(button)
+	aquarium_manage_button = Button.new()
+	aquarium_manage_button.text = "I  물고기 · 수조 관리"
+	nautical_skin.apply_button(aquarium_manage_button)
+	aquarium_manage_button.pressed.connect(func(): aquarium_ledger.open_ledger())
+	hud_root.add_child(aquarium_manage_button)
+	aquarium_ledger = preload("res://scripts/ui/AquariumLedger.gd").new()
+	aquarium_ledger.game = self
+	hud_root.add_child(aquarium_ledger)
 
 	# Depth gauge HUD (auto-shows during WAITING/FIGHTING)
 	var DepthGaugeScript := preload("res://scripts/ui/DepthGauge.gd")
@@ -4497,6 +4559,11 @@ func _create_ui() -> void:
 
 
 func set_view(next_view: int) -> void:
+	if aquarium_ledger != null:
+		aquarium_ledger.close_ledger()
+	if phase != FishingPhase.NONE and phase != FishingPhase.AIMING and phase != FishingPhase.CASTING:
+		status_text = "낚시를 마친 후 이동할 수 있습니다"
+		return
 	_cancel_casting_if_active()
 	view_mode = next_view
 	status_text = "%s 화면" % VIEW_NAMES[view_mode]
@@ -4932,6 +4999,10 @@ func begin_cast_charge(screen_pos: Vector2, spot_override: Dictionary = {}) -> v
 	if view_mode != ViewMode.FISHERY or phase != FishingPhase.NONE:
 		return
 	var spot: Dictionary = spot_override if not spot_override.is_empty() else nearest_spot()
+	if spot_override.is_empty():
+		var shore_context := get_free_fishing_context()
+		if not shore_context.is_empty():
+			spot = shore_context
 	if spot.is_empty():
 		status_text = "낚시 포인트 근처에서 F를 누르세요"
 		return
@@ -4956,7 +5027,7 @@ func begin_cast_charge(screen_pos: Vector2, spot_override: Dictionary = {}) -> v
 	status_text = "%s 1인칭 조준. 좌클릭 파워 모은 후 떼서 캐스팅" % spot["name"]
 	# Notify casting controller
 	if casting_controller != null:
-		casting_controller.call("begin_charge", spot, player_pos, screen_pos)
+		casting_controller.call("begin_charge", spot, rod_tip_position(get_viewport_rect().size), screen_pos)
 
 
 func release_cast(screen_pos: Vector2) -> void:
@@ -4986,6 +5057,7 @@ func release_cast(screen_pos: Vector2) -> void:
 		return
 	# Delegate to casting controller for visual sequence
 	phase = FishingPhase.CASTING
+	cast_motion_elapsed = 0.0
 	status_text = "%s 캐스팅 중..." % spot["name"]
 	if casting_controller != null:
 		casting_controller.call("release_charge", screen_pos)
@@ -4997,6 +5069,8 @@ func release_cast(screen_pos: Vector2) -> void:
 func update_cast_charge(delta: float) -> void:
 	if casting_controller != null:
 		casting_controller.call("update_charge", delta)
+		if phase == FishingPhase.AIMING:
+			cast_power = float(casting_controller.call("get_power"))
 		return
 	# Fallback: old logic when no casting controller
 	if phase != FishingPhase.AIMING or not cast_charging:
@@ -5164,6 +5238,7 @@ func _on_cast_sequence_finished(result: Dictionary) -> void:
 	# Guard: only process if we're actually in casting phase
 	if phase != FishingPhase.CASTING:
 		return
+	landing_splash_time = 0.8
 	# Casting visual sequence complete — now start the actual fishing
 	var spot: Dictionary = result.get("context", current_fishing.get("spot", {}))
 	if spot.is_empty():
@@ -5710,6 +5785,8 @@ func preferred_depth(fish: Dictionary) -> float:
 
 
 func finish_fishing() -> void:
+	fishing_audio.play_cue("caught")
+	fishing_input.reset_gestures()
 	if online_mode == OnlineMode.CLIENT:
 		# Server handles bag/metrics/persistence — just clean up local state
 		phase = FishingPhase.NONE
@@ -5729,7 +5806,6 @@ func finish_fishing() -> void:
 	push_log("성공: %s %dcm" % [fish["name"], fish["size"]])
 	status_text = "%s 포획 · 보상 선택 대기" % fish["name"]
 	_complete_session("caught")
-	status_text += " · 리뷰: 보상"
 	phase = FishingPhase.NONE
 	current_fishing = {}
 	reeling = false
@@ -5740,6 +5816,8 @@ func finish_fishing() -> void:
 
 
 func fail_fishing(reason: String) -> void:
+	fishing_audio.play_cue("snap" if reason == "line_break" else "splash", 0.7)
+	fishing_input.reset_gestures()
 	if online_mode == OnlineMode.CLIENT:
 		# Server handles metrics/persistence — just clean up local state
 		phase = FishingPhase.NONE
@@ -5753,7 +5831,6 @@ func fail_fishing(reason: String) -> void:
 	push_log("실패: %s" % label)
 	status_text = "낚시 실패: %s · %s" % [label, result_feedback_text("failed", reason)]
 	_complete_session("failed", reason)
-	status_text += " · 리뷰: %s" % latest_session_review_hint()
 	phase = FishingPhase.NONE
 	current_fishing = {}
 	reeling = false
@@ -6002,6 +6079,7 @@ func sell_bag() -> void:
 
 func exhibit_first_bag_fish() -> void:
 	if bag.is_empty():
+		status_text = "가방이 비었습니다. 물고기를 잡아 전시해 보세요"
 		return
 	if not AquariumManagerScript.new().can_exhibit(aquarium, tank_limit):
 		status_text = "전시 수조가 가득 찼습니다"
@@ -6012,6 +6090,53 @@ func exhibit_first_bag_fish() -> void:
 	status_text = "%s 전시 완료 · 수익 %.1fG/s" % [String(fish["name"]), income_per_second()]
 	push_log("전시: %s" % fish["name"])
 	save_game()
+
+
+func tank_expansion_cost() -> int:
+	return 120 + maxi(0, tank_limit - 4) * 45
+
+
+func expand_tank() -> void:
+	if tank_limit >= 24:
+		status_text = "수조를 최대로 확장했습니다"
+		return
+	var cost := tank_expansion_cost()
+	if gold < cost:
+		status_text = "수조 확장에 %dG가 더 필요합니다" % int(ceil(cost - gold))
+		return
+	gold -= cost
+	tank_limit = mini(24, tank_limit + 4)
+	status_text = "수조 확장 완료 · %d마리 전시 가능" % tank_limit
+	fishing_audio.play_cue("caught", 1.2)
+	save_game()
+
+
+func _activate_aquarium_action(index: int) -> void:
+	match index:
+		0: exhibit_first_bag_fish()
+		1: sell_bag()
+		2: expand_tank()
+		3: breed_first_compatible_pair()
+	_update_ui()
+	queue_redraw()
+
+
+func _update_aquarium_actions() -> void:
+	var size := get_viewport_rect().size
+	aquarium_manage_button.visible = view_mode == ViewMode.AQUARIUM
+	aquarium_manage_button.position = Vector2(size.x - 272, 70)
+	aquarium_manage_button.size = Vector2(246, 48)
+	var width := minf(940.0, size.x - 80.0)
+	var x := (size.x - width) * 0.5
+	var labels := ["V  물고기 전시", "G  가방 판매 · %dG" % bag_sell_value(), "U  수조 확장 · %dG" % tank_expansion_cost(), "B  물고기 교배"]
+	for index in aquarium_actions.size():
+		var button := aquarium_actions[index]
+		button.visible = view_mode == ViewMode.AQUARIUM
+		button.position = Vector2(x + index * (width + 12.0) / 4.0, size.y - 92.0)
+		button.size = Vector2((width - 36.0) / 4.0, 52)
+		button.text = labels[index]
+		button.disabled = (bag.is_empty() or aquarium.size() >= tank_limit) if index == 0 else bag.is_empty() if index == 1 else (tank_limit >= 24 or gold < tank_expansion_cost()) if index == 2 else (breeding_pair_indices().size() < 2 or aquarium.size() >= tank_limit)
+		button.tooltip_text = ("다음 전시: %s · +%.1fG/s" % [String(bag[0].get("name", "물고기")), next_exhibit_income_delta()]) if index == 0 and not bag.is_empty() else ""
 
 
 func breeding_pair_indices() -> Array:
@@ -6120,7 +6245,88 @@ func sell_latest_offspring() -> void:
 
 
 func income_per_second() -> float:
-	return AquariumManagerScript.new().income_per_second(aquarium, rod_tier)
+	return visitors_per_minute() * ticket_price / 60.0
+
+
+func owned_decor_ids() -> Array:
+	var result := []
+	if _aquarium_manager != null and _aquarium_manager.profile != null:
+		for decoration in _aquarium_manager.profile.decorations:
+			result.append(decoration.item_id)
+	return result
+
+
+func decor_appeal() -> float:
+	var value := 0.0
+	for id in owned_decor_ids():
+		value += float(DecorCatalog.ITEMS.get(id, {}).get("appeal", 0))
+	return value
+
+
+func visitors_per_minute() -> float:
+	return AquariumManagerScript.new().visitors_per_minute(aquarium, decor_appeal(), ticket_price)
+
+
+func change_ticket_price() -> void:
+	ticket_price = ticket_price % 5 + 1
+	status_text = "입장료 %dG · 방문객 예상 %.0f명/분" % [ticket_price, visitors_per_minute()]
+	save_game()
+
+
+func move_selected_fish(id: String, to_exhibit: bool) -> void:
+	var source: Array = bag if to_exhibit else aquarium
+	var destination: Array = aquarium if to_exhibit else bag
+	var capacity := tank_limit if to_exhibit else 8
+	if destination.size() >= capacity:
+		status_text = "수조가 가득 찼습니다" if to_exhibit else "가방이 가득 찼습니다"
+		return
+	for index in source.size():
+		if String(source[index].get("individual_id", "")) == id:
+			var fish: Dictionary = source.pop_at(index)
+			destination.append(fish)
+			if to_exhibit:
+				metrics["exhibited"] += 1
+			status_text = "%s · %s" % [fish["name"], "전시 완료" if to_exhibit else "가방으로 회수"]
+			save_game()
+			return
+
+
+func sell_selected_fish(id: String) -> void:
+	for index in bag.size():
+		if String(bag[index].get("individual_id", "")) == id:
+			var fish: Dictionary = bag.pop_at(index)
+			var value := int(fish.get("value", 0))
+			gold += value
+			metrics["earned"] += value
+			metrics["sold"] += 1
+			status_text = "%s 판매 · +%dG" % [fish["name"], value]
+			save_game()
+			return
+
+
+func buy_aquarium_decor(id: String) -> void:
+	if not DECOR_REGIONS.has(id) or owned_decor_ids().has(id):
+		return
+	var item: Dictionary = DecorCatalog.ITEMS[id]
+	if gold < int(item["cost"]):
+		status_text = "골드가 부족합니다"
+		return
+	if _aquarium_manager.add_decoration(id, Vector3.ZERO):
+		gold -= int(item["cost"])
+		status_text = "%s 설치 · 매력 +%d" % [item["label"], item["appeal"]]
+		fishing_audio.play_cue("caught", 1.1)
+		save_game()
+
+
+func decor_texture(id: String) -> Texture2D:
+	if not DECOR_REGIONS.has(id):
+		return null
+	if not _decor_textures.has(id):
+		var atlas := AtlasTexture.new()
+		atlas.atlas = load("res://assets/props/map_props_fishery_generated_v01.png")
+		atlas.region = DECOR_REGIONS[id]
+		_decor_textures[id] = atlas
+	return _decor_textures[id]
 
 
 func total_appeal() -> float:
@@ -6142,7 +6348,7 @@ func next_exhibit_income_delta() -> float:
 	var preview := aquarium.duplicate(true)
 	preview.append(bag[0])
 	var manager := AquariumManagerScript.new()
-	return max(0.0, manager.income_per_second(preview, rod_tier) - manager.income_per_second(aquarium, rod_tier))
+	return max(0.0, manager.admission_income(preview, decor_appeal(), ticket_price) - income_per_second())
 
 
 func aquarium_bonuses() -> Array:
@@ -6182,6 +6388,7 @@ func _update_ui() -> void:
 		return
 	if hud_root != null:
 		hud_root.visible = true
+	_update_aquarium_actions()
 	var active_fishing := view_mode == ViewMode.FISHERY and phase != FishingPhase.NONE
 	var idle_fishery := view_mode == ViewMode.FISHERY and phase == FishingPhase.NONE
 	var viewport_width := get_viewport_rect().size.x
@@ -6192,7 +6399,7 @@ func _update_ui() -> void:
 	fight_label.text = fit_two_line_text(idle_fishery_goal_line_text(), idle_fishery_action_line_text(), 418.0, 12) if idle_fishery else fit_text_to_width(fight_text(), 304.0, 14)
 	action_button.text = fit_two_line_text("F", action_text().replace("상호작용", "상호작용"), 104.0, 12)
 	top_label.visible = not active_fishing
-	status_label.visible = idle_fishery
+	status_label.visible = idle_fishery or view_mode == ViewMode.AQUARIUM
 	action_button.visible = idle_fishery
 	if nav_tabs != null:
 		nav_tabs.visible = not active_fishing
@@ -6224,7 +6431,10 @@ func action_text() -> String:
 			return "F 랜딩"
 		_:
 			var spot := nearest_spot()
-			return "F %s 낚시" % spot["name"] if not spot.is_empty() else "F 상호작용"
+			var shore_context := get_free_fishing_context()
+			if not shore_context.is_empty():
+				return "F %s 낚시" % habitat_label(String(shore_context.get("habitat", "lake")))
+			return "F %s 낚시" % spot["name"] if not spot.is_empty() else "물가로 이동"
 
 
 func fight_text() -> String:
@@ -6958,19 +7168,28 @@ func collection_header_subtitle() -> String:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if not main_menu_visible and online_mode != OnlineMode.CLIENT:
+			save_game()
 		get_tree().quit()
 
 
 func _input(event: InputEvent) -> void:
+	if aquarium_ledger != null and aquarium_ledger.visible:
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
+			KEY_F10:
+				fishing_audio.toggle_mute()
+				menu_status_text = "소리 끔 · F10으로 켜기" if fishing_audio.muted else "소리 켬"
+				status_text = menu_status_text
+				get_viewport().set_input_as_handled()
 			KEY_V:
-				if view_mode == ViewMode.AQUARIUM:
+				if not main_menu_visible and view_mode == ViewMode.AQUARIUM:
 					exhibit_first_bag_fish()
 					get_viewport().set_input_as_handled()
 			KEY_F11:
 				var win := get_window()
-				win.mode = Window.MODE_FULLSCREEN if win.mode == Window.MODE_WINDOWED else Window.MODE_FULLSCREEN
+				win.mode = Window.MODE_FULLSCREEN if win.mode == Window.MODE_WINDOWED else Window.MODE_WINDOWED
 				get_viewport().set_input_as_handled()
 
 
@@ -6983,6 +7202,9 @@ func ui_texture(key: String) -> Texture2D:
 
 
 func draw_ui_texture(key: String, rect: Rect2, modulate: Color = Color.WHITE) -> bool:
+	if nautical_skin != null and key in ["panel_dark", "hud_panel", "panel_light", "gauge_frame"]:
+		nautical_skin.draw_panel(self, "paper" if key == "panel_light" else "dark", rect, modulate)
+		return true
 	var texture := ui_texture(key)
 	if texture == null:
 		return false
@@ -7000,6 +7222,9 @@ func draw_sheet_part(texture_key: String, index: int, columns: int, cell_size: V
 
 
 func draw_menu_part(part_key: String, rect: Rect2, modulate: Color = Color.WHITE) -> bool:
+	if nautical_skin != null and part_key in ["button_normal", "button_focus", "button_disabled", "status_panel"]:
+		nautical_skin.draw_panel(self, "focus" if part_key == "button_focus" else "dark" if part_key == "status_panel" else "normal", rect, modulate * (Color(0.58, 0.66, 0.68) if part_key == "button_disabled" else Color.WHITE))
+		return true
 	if not MENU_PART_INDEX.has(part_key):
 		return false
 	return draw_sheet_part("ui_menu_parts_generated", int(MENU_PART_INDEX[part_key]), MENU_PART_COLUMNS, MENU_PART_SIZE, rect, modulate)
@@ -7069,6 +7294,9 @@ func fish_bait_summary(fish: Dictionary) -> String:
 
 
 func draw_global_chrome_part(part_key: String, rect: Rect2, modulate: Color = Color.WHITE) -> bool:
+	if nautical_skin != null and part_key in ["right_panel", "bottom_bar", "stat_pill", "warning_pill"]:
+		nautical_skin.draw_panel(self, "dark", rect, modulate)
+		return true
 	if not GLOBAL_CHROME_INDEX.has(part_key):
 		return false
 	return draw_sheet_part("ui_global_chrome_generated", int(GLOBAL_CHROME_INDEX[part_key]), GLOBAL_CHROME_COLUMNS, GLOBAL_CHROME_PART_SIZE, rect, modulate)
@@ -7134,7 +7362,7 @@ func _make_panel_chrome_transparent(panel: Control) -> void:
 
 
 func aquarium_tank_rect(size: Vector2) -> Rect2:
-	return Rect2(Vector2(220, 146), Vector2(maxf(460.0, size.x - 560.0), 312.0))
+	return Rect2(Vector2(size.x * 220.0 / 1366.0, size.y * 146.0 / 768.0), Vector2(size.x * 806.0 / 1366.0, size.y * 312.0 / 768.0))
 
 
 func fishery_side_panel_size() -> Vector2:
@@ -7172,7 +7400,7 @@ func draw_fishery_idle_bottom_hud(size: Vector2) -> void:
 	var bait_rect := Rect2(action_rect.position + Vector2(action_rect.size.x + gap, 0), Vector2(178, 36))
 	var rod_rect := Rect2(bait_rect.position + Vector2(bait_rect.size.x + gap, 0), Vector2(248, 36))
 	var goal_rect := Rect2(rod_rect.position + Vector2(rod_rect.size.x + gap, 0), Vector2(rect.end.x - (rod_rect.end.x + gap) - 10.0, 36))
-	draw_idle_hud_cell(action_rect, "quest", "F", "상호작용", Color("#fff3a3"))
+	draw_idle_hud_cell(action_rect, "quest", "F", action_text().trim_prefix("F "), Color("#fff3a3"))
 	draw_idle_hud_cell(bait_rect, bait_icon_key(), "5 %s · Q/E %s" % [active_region_label(), bait_catalog[selected_bait]["label"]], "가방 %d/8 · %d종" % [bag.size(), fish_catalog.size()])
 	draw_idle_hud_cell(rod_rect, "rod", "T%d R%s · C%.1f" % [rod_tier, rod_upgrade_short_status_text(), float_depth_m], "Z%s · X%s" % [line_short_label(), hook_short_label()])
 	draw_idle_hud_cell(goal_rect, "coin" if post_catch_reward_pending() else "quest", idle_fishery_goal_line_text(), idle_fishery_action_line_text(), Color("#fff3a3") if post_catch_reward_pending() else Color("#fffaf0"))
@@ -7233,6 +7461,9 @@ func draw_rod_part(part_key: String, center: Vector2, size: Vector2, rotation: f
 
 
 func draw_hud_part(part_key: String, rect: Rect2, modulate: Color = Color.WHITE) -> bool:
+	if nautical_skin != null and part_key in ["gauge_frame", "cue_badge", "reward_panel", "warning_badge", "tab"]:
+		nautical_skin.draw_panel(self, "dark", rect, modulate)
+		return true
 	var texture := ui_texture("ui_hud_parts_generated")
 	if texture == null or not HUD_PART_INDEX.has(part_key):
 		return false
@@ -7257,10 +7488,28 @@ func draw_vfx_cell(frame_index: int, row: int, center: Vector2, size: Vector2, m
 
 func draw_first_person_rod_parts(hand: Vector2, tip: Vector2) -> bool:
 	var direction: Vector2 = tip - hand
-	var length: float = maxf(1.0, direction.length())
 	var rotation: float = direction.angle() + PI * 0.5
-	var mid: Vector2 = hand + direction * 0.5
-	var ok: bool = draw_rod_part("rod_segment", mid, Vector2(28, length + 36), rotation, Color(1, 1, 1, 0.96))
+	var texture := ui_texture("rod_parts_generated")
+	if texture == null:
+		return false
+	var tension := clampf(float(current_fishing.get("tension", 0.0)) / 110.0, 0, 1) if phase == FishingPhase.FIGHT else 0.0
+	var impact := float(current_fishing.get("impact", 0.0))
+	var bend := direction.normalized().orthogonal() * (tension * 78.0 + sin(session_seconds * 24.0) * impact * 10.0)
+	var control := hand.lerp(tip, 0.56) + bend
+	var texture_size := texture.get_size()
+	var previous := hand
+	var ok := true
+	for index in range(1, 17):
+		var t := float(index) / 16.0
+		var last_t := float(index - 1) / 16.0
+		var point := hand.bezier_interpolate(control, control, tip, t)
+		var normal := (point - previous).normalized().orthogonal()
+		var width_a := lerpf(7.0, 2.0, last_t)
+		var width_b := lerpf(7.0, 2.0, t)
+		var vertices := PackedVector2Array([previous - normal * width_a, previous + normal * width_a, point + normal * width_b, point - normal * width_b])
+		var uv := PackedVector2Array([Vector2(18, lerpf(94, 2, last_t)) / texture_size, Vector2(45, lerpf(94, 2, last_t)) / texture_size, Vector2(45, lerpf(94, 2, t)) / texture_size, Vector2(18, lerpf(94, 2, t)) / texture_size])
+		draw_polygon(vertices, PackedColorArray([Color.WHITE]), uv, texture)
+		previous = point
 	ok = draw_rod_part("rod_tip", tip, Vector2(36, 44), rotation, Color(1, 1, 1, 0.94)) or ok
 	ok = draw_rod_part("hand_grip", hand + Vector2(4, 12), Vector2(58, 58), 0.0, Color(1, 1, 1, 1.0)) or ok
 	ok = draw_rod_part("reel_body", hand + Vector2(-34, -2), Vector2(42, 42), 0.0, Color(1, 1, 1, 0.94)) or ok
@@ -7390,7 +7639,7 @@ func _draw_main_menu(size: Vector2) -> void:
 	var title_pos := Vector2(size.x * 0.08, 118)
 	draw_string(ThemeDB.fallback_font, title_pos, "낚시 수족관", HORIZONTAL_ALIGNMENT_LEFT, 520, 52, Color("#fffaf0"))
 	draw_string(ThemeDB.fallback_font, title_pos + Vector2(2, 44), "FISHING AQUARIUM TYCOON", HORIZONTAL_ALIGNMENT_LEFT, 520, 18, Color("#f2a93b"))
-	draw_string(ThemeDB.fallback_font, title_pos + Vector2(0, 86), "1인칭 낚시와 수족관 성장을 하나의 루프로", HORIZONTAL_ALIGNMENT_LEFT, 520, 18, Color("#d7e9e9"))
+	draw_string(ThemeDB.fallback_font, title_pos + Vector2(0, 86), "한 번의 입질에서, 나만의 수족관까지.", HORIZONTAL_ALIGNMENT_LEFT, 520, 18, Color("#d7e9e9"))
 
 	var options := main_menu_options()
 	for index in range(options.size()):
@@ -7400,16 +7649,15 @@ func _draw_main_menu(size: Vector2) -> void:
 		var key := "button_disabled" if not enabled else ("button_focus" if index == menu_index else "button_normal")
 		if not draw_menu_part(key, rect):
 			draw_ui_texture(key, rect)
-		draw_string(ThemeDB.fallback_font, rect.position + Vector2(62, 35), fit_text_to_width(String(option["label"]), rect.size.x - 88, 22), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 88, 22, Color("#fffaf0") if enabled else Color("#aeb6b9"))
+		draw_string(ThemeDB.fallback_font, rect.position + Vector2(0, rect.size.y * 0.5 + 7), fit_text_to_width(String(option["label"]), rect.size.x - 36, 20), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 20, Color("#fffaf0") if enabled else Color("#aeb6b9"))
 		if index == menu_index:
-			draw_menu_part("focus_cursor", Rect2(rect.position + Vector2(rect.size.x + 8, 12), Vector2(34, 30)))
 			draw_string(ThemeDB.fallback_font, rect.position + Vector2(rect.size.x + 18, 33), fit_text_to_width(String(option["hint"]), minf(360.0, size.x - (rect.position.x + rect.size.x + 32.0)), 15), HORIZONTAL_ALIGNMENT_LEFT, minf(360.0, size.x - (rect.position.x + rect.size.x + 32.0)), 15, Color("#fff3a3") if enabled else Color("#aeb6b9"))
 
-	var status_rect := Rect2(Vector2(size.x * 0.08, size.y - 148), Vector2(520, 88))
+	var status_rect := Rect2(Vector2(size.x * 0.08, size.y - 136), Vector2(520, 88))
 	if not draw_menu_part("status_panel", status_rect, Color(1, 1, 1, 0.92)):
 		draw_ui_texture("panel_dark", status_rect, Color(1, 1, 1, 0.92))
 	draw_string(ThemeDB.fallback_font, status_rect.position + Vector2(18, 30), fit_text_to_width(menu_status_text, status_rect.size.x - 36, 16), HORIZONTAL_ALIGNMENT_LEFT, status_rect.size.x - 36, 16, Color("#fffaf0"))
-	draw_string(ThemeDB.fallback_font, status_rect.position + Vector2(18, 58), fit_text_to_width("W/S 또는 마우스 선택 · Enter/F 확인 · Esc 종료", status_rect.size.x - 36, 14), HORIZONTAL_ALIGNMENT_LEFT, status_rect.size.x - 36, 14, Color("#b9cfd2"))
+	draw_string(ThemeDB.fallback_font, status_rect.position + Vector2(18, 58), fit_text_to_width("W/S 선택 · Enter 확인 · F10 소리 · F11 전체화면", status_rect.size.x - 36, 14), HORIZONTAL_ALIGNMENT_LEFT, status_rect.size.x - 36, 14, Color("#b9cfd2"))
 
 	var save_text := "저장 있음" if has_save_game() else "저장 없음"
 	draw_string(ThemeDB.fallback_font, Vector2(size.x - 170, size.y - 28), save_text, HORIZONTAL_ALIGNMENT_RIGHT, 140, 14, Color("#fffaf0"))
@@ -7449,14 +7697,12 @@ func _draw_cast_aim(size: Vector2) -> void:
 	var target_screen := cast_target_screen
 	draw_line(hand, target_screen, Color(1, 1, 1, 0.34), 2)
 	draw_arc(target_screen, 18.0 + cast_power * 18.0, 0, TAU, 36, Color("#f2a93b"), 3)
-	var bar_pos := Vector2(size.x * 0.5 - 140, size.y - 92)
-	draw_rect(Rect2(bar_pos, Vector2(280, 16)), Color(0, 0, 0, 0.42))
-	draw_rect(Rect2(bar_pos, Vector2(280 * cast_power, 16)), Color("#f2a93b"))
+	var bar_pos := Vector2(size.x * 0.5 - 230, size.y - 114)
 	var spot: Dictionary = current_fishing.get("spot", {})
 	var distance := first_person_cast_distance(spot, target_screen, max(cast_power, 0.22)) if not spot.is_empty() else 0.0
 	var bottom := spot_bottom_depth(spot, distance) if not spot.is_empty() else 0.0
 	var cast_text := "좌클릭 릴리즈/F: %.0f%%  예상 %.1fm · 바닥 %.1fm" % [cast_power * 100.0, distance, bottom]
-	draw_string(ThemeDB.fallback_font, bar_pos + Vector2(0, -12), fit_text_to_width(cast_text, 280.0, 16), HORIZONTAL_ALIGNMENT_LEFT, 280.0, 16, Color("#fffaf0"))
+	draw_string(ThemeDB.fallback_font, bar_pos, fit_text_to_width(cast_text, 460.0, 15), HORIZONTAL_ALIGNMENT_CENTER, 460.0, 15, Color("#fffaf0"))
 
 
 func _draw_world_rect(rect: Rect2, color: Color) -> void:
@@ -7533,7 +7779,10 @@ func _draw_first_person(size: Vector2) -> void:
 	draw_tension_line(tip, bobber)
 	draw_rod_load_feedback(hand, tip)
 	if phase != FishingPhase.AIMING and (bobber_sprite == null or not bobber_sprite.visible):
-		draw_circle(bobber, 14 if phase == FishingPhase.HOOK else 9, Color("#df6b57") if phase == FishingPhase.HOOK else Color.WHITE)
+		draw_vfx_cell(0, 0, bobber, Vector2(28, 28))
+	if landing_splash_time > 0.0:
+		var splash_progress := 1.0 - landing_splash_time / 0.8
+		draw_vfx_cell(mini(3, int(splash_progress * 4)), 1, bobber, Vector2(110, 70), Color(1, 1, 1, 1.0 - splash_progress))
 	if phase == FishingPhase.HOOK:
 		draw_hookset_feedback(bobber)
 	if not rod_parts_drawn:
@@ -7806,6 +8055,15 @@ func draw_fish_pressure_wake(fish_pos: Vector2, visibility: float, side: float) 
 
 
 func rod_tip_position(size: Vector2) -> Vector2:
+	if phase == FishingPhase.AIMING:
+		return size * Vector2(0.62 + cast_power * 0.17, 0.35 - cast_power * 0.20)
+	if phase == FishingPhase.CASTING:
+		var time := cast_motion_elapsed
+		if time < 0.12:
+			return size * Vector2(0.79, 0.15).lerp(Vector2(0.89, 0.04), time / 0.12)
+		if time < 0.38:
+			return size * Vector2(0.89, 0.04).lerp(Vector2(0.47, 0.44), ease((time - 0.12) / 0.26, 0.5))
+		return size * Vector2(0.47, 0.44).lerp(Vector2(0.60, 0.35), clampf((time - 0.38) / 0.55, 0, 1))
 	var lift_offset := 0.09 if rod_lift_pressed else 0.0
 	var pitch_offset: float = clampf(rod_pitch, -1.0, 1.0) * 0.075 if phase == FishingPhase.FIGHT else 0.0
 	var tension_pull := 0.0
@@ -8106,7 +8364,7 @@ func _draw_context_cue(size: Vector2) -> void:
 			12,
 			Color("#b9cfd2")
 		)
-		var chip_x := text_x
+		var chip_x := rect.position.x + text_x
 		var chip_y := rect.position.y + 53.0
 		for chip in action_chips:
 			var chip_text := String(chip)
@@ -8114,7 +8372,7 @@ func _draw_context_cue(size: Vector2) -> void:
 			if chip_x + chip_width > rect.end.x - 16.0:
 				break
 			var action_rect := Rect2(Vector2(chip_x, chip_y), Vector2(chip_width, 18.0))
-			draw_rect(action_rect, Color(0.02, 0.05, 0.06, 0.48), true, 4.0)
+			nautical_skin.draw_panel(self, "dark", action_rect)
 			draw_rect(Rect2(action_rect.position, Vector2(3.0, action_rect.size.y)), fight_warning_color(), true)
 			draw_string(
 				ThemeDB.fallback_font,
@@ -8239,6 +8497,13 @@ func _draw_aquarium(size: Vector2) -> void:
 		draw_rect(Rect2(80, 120, size.x - 440, 300), Color("#8dcbd2"))
 		draw_rect(Rect2(80, 400, size.x - 440, 48), Color("#6b4a34"))
 	var tank_rect := aquarium_tank_rect(size)
+	var decorations := owned_decor_ids()
+	for index in decorations.size():
+		var texture := decor_texture(String(decorations[index]))
+		if texture != null:
+			var decoration_size := Vector2(110,110) if decorations[index] != "shell" else Vector2(76,76)
+			var at := Vector2(tank_rect.position.x + tank_rect.size.x * (.28 + index * .22), tank_rect.end.y - 8)
+			draw_texture_rect(texture, Rect2(at - Vector2(decoration_size.x * .5, decoration_size.y), decoration_size), false)
 	draw_aquarium_part("water_shimmer", tank_rect.grow(-34), Color(1, 1, 1, 0.09))
 	for index in range(aquarium.size()):
 		var fish: Dictionary = aquarium[index]
@@ -8253,6 +8518,9 @@ func _draw_aquarium(size: Vector2) -> void:
 	draw_aquarium_part("glass_shine", Rect2(tank_rect.position + Vector2(12, 16), Vector2(190, 150)), Color(1, 1, 1, 0.08))
 	draw_aquarium_reward_summary(tank_rect.position + Vector2(26, tank_rect.size.y + 20), minf(tank_rect.size.x - 52.0, 700.0))
 	draw_aquarium_breeding_summary(tank_rect.position + Vector2(26, tank_rect.size.y + 90), minf(tank_rect.size.x - 52.0, 700.0))
+	for button in aquarium_actions:
+		var selected := button.is_hovered() or button.has_focus()
+		nautical_skin.draw_panel(self, "focus" if selected and not button.disabled else "normal", button.get_global_rect(), Color(0.6, 0.67, 0.7) if button.disabled else Color.WHITE)
 
 
 func aquarium_reward_lines() -> Array:
