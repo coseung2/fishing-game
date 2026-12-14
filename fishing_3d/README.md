@@ -6,3 +6,5 @@
 - I 보관함, J 도감, T 수족관. 결과에서 1 보관, 2 방생, 3 수족관, P 사진. 저장은 현재 브라우저에만 남습니다.
 - `assets/catalog.json`에서 web_bytes 필드가 있는 57종만 경량 GLB로 포함합니다. 나머지 6종은 고해상도 출처 정보만 있습니다. `assets/Props.gd`에 자체 소품 16종, `assets/SetDressing.gd`에 실제 배치와 시야 거리가 있습니다. `assets/materials`의 재질 11종과 모델 출처는 Credits.txt 참조. 원본 library 폴더는 필요 없습니다.
 - Godot에서 `--headless --import` 후 각 `--headless --audio-driver Dummy --script tests/Smoke.gd`, `tests/TechniqueTrial.gd`, `tests/CatchTrial.gd`를 실행합니다. `--audio-driver Dummy --script tests/GalleryShot.gd`는 화면 출력 가능한 환경에서 user://에 갤러리 4장을 저장합니다.
+
+[다른 PC에서 이어서 개발하기](DEVELOPMENT_HANDOFF.md) · [선택 사항: 원본 복원](ASSET_PIPELINE.md)
