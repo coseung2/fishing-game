@@ -1,6 +1,6 @@
 # 산빛 저수지 개발 규칙
 
-먼저 [인수인계](DEVELOPMENT_HANDOFF.md)를 읽는다. 이 폴더가 독립 Godot 프로젝트다. 상위 저장소의 2D판·서버를 함께 수정하지 않는다. 공통 로직을 옮겼지만 자동 동기화되지는 않는다.
+먼저 [인수인계](DEVELOPMENT_HANDOFF.md)를 읽는다. 이 폴더가 독립 Godot 프로젝트다. 기존 2D판과 서버는 `archive/2d-final` 브랜치에 보존한다.
 
 - 브라우저 우선. Compatibility / Web 단일 스레드를 유지하고 고사양 전용 효과는 대체 경로를 둔다.
 - 기본 음소거를 유지한다. 자동 테스트는 `--audio-driver Dummy`를 사용한다.

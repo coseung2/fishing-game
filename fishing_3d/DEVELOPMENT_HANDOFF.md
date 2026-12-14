@@ -6,7 +6,7 @@
 git lfs install
 ```
 ```powershell
-git clone --config core.longpaths=true --branch feat/reservoir-web-3d --single-branch --depth 1 --filter=blob:none --sparse https://github.com/coseung2/fishing-game.git
+git clone --config core.longpaths=true --branch main --single-branch --depth 1 --filter=blob:none --sparse https://github.com/coseung2/fishing-game.git
 ```
 ```powershell
 cd fishing-game
