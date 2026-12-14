@@ -1,0 +1,57 @@
+{
+ "concrete_wall_004": {
+  "diff": "concrete_wall_004_diff.webp",
+  "nor": "concrete_wall_004_nor.webp",
+  "rough": "concrete_wall_004_rough.webp"
+ },
+ "concrete_floor_worn_001": {
+  "diff": "concrete_floor_worn_001_diff.webp",
+  "nor": "concrete_floor_worn_001_nor.webp",
+  "rough": "concrete_floor_worn_001_rough.webp"
+ },
+ "rusty_metal_03": {
+  "diff": "rusty_metal_03_diff.webp",
+  "nor": "rusty_metal_03_nor.webp",
+  "rough": "rusty_metal_03_rough.webp"
+ },
+ "corrugated_iron_02": {
+  "diff": "corrugated_iron_02_diff.webp",
+  "nor": "corrugated_iron_02_nor.webp",
+  "rough": "corrugated_iron_02_rough.webp"
+ },
+ "clay_roof_tiles_02": {
+  "diff": "clay_roof_tiles_02_diff.webp",
+  "nor": "clay_roof_tiles_02_nor.webp",
+  "rough": "clay_roof_tiles_02_rough.webp"
+ },
+ "asphalt_02": {
+  "diff": "asphalt_02_diff.webp",
+  "nor": "asphalt_02_nor.webp",
+  "rough": "asphalt_02_rough.webp"
+ },
+ "bicolour_gravel": {
+  "diff": "bicolour_gravel_diff.webp",
+  "nor": "bicolour_gravel_nor.webp",
+  "rough": "bicolour_gravel_rough.webp"
+ },
+ "brown_mud_leaves_01": {
+  "diff": "brown_mud_leaves_01_diff.webp",
+  "nor": "brown_mud_leaves_01_nor.webp",
+  "rough": "brown_mud_leaves_01_rough.webp"
+ },
+ "metal_grate_rusty": {
+  "diff": "metal_grate_rusty_diff.webp",
+  "nor": "metal_grate_rusty_nor.webp",
+  "rough": "metal_grate_rusty_rough.webp"
+ },
+ "distressed_painted_planks": {
+  "diff": "distressed_painted_planks_diff.webp",
+  "nor": "distressed_painted_planks_nor.webp",
+  "rough": "distressed_painted_planks_rough.webp"
+ },
+ "rusty_painted_metal": {
+  "diff": "rusty_painted_metal_diff.webp",
+  "nor": "rusty_painted_metal_nor.webp",
+  "rough": "rusty_painted_metal_rough.webp"
+ }
+}

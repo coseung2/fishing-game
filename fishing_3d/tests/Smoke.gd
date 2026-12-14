@@ -1,0 +1,36 @@
+extends SceneTree
+var caught=0
+func _initialize():
+	check.call_deferred()
+func check():
+	var lake=load("res://Lake.tscn").instantiate()
+	root.add_child(lake)
+	await process_frame
+	var f=lake.f
+	if lake.audio.playing or lake.shore_audio.playing or lake.wind.playing or lake.splash.playing: quit(3);return
+	f.landed.disconnect(lake.landed)
+	f.landed.connect(func(i,cm):
+		caught+=1
+		lake.stock({"id":i,"cm":cm}))
+	for run in 50:
+		var i=run%5
+		f.click(true,lake.p,lake.w)
+		f.tick(run/35.0,lake.p)
+		f.click(false,lake.p,lake.w)
+		if f.phase!="flight": quit(2);return
+		for j in 450:
+			f.tick(.016,lake.p)
+			if f.phase=="bite": break
+		f.index=i
+		f.click(true,lake.p,lake.w)
+		for j in 2400:
+			if f.phase!="fight": break
+			f.held=true
+			f.tick(.016,lake.p)
+			lake.gear.update_gear(f)
+		if f.state.get("result")!="caught": print(i, " ",f.state.get("result")," ",f.state.get("distance"))
+		f.cancel()
+	lake.menu("tank")
+	await process_frame
+	print("CATCHES ",caught," TANK ",lake.tank.get_child_count()-3)
+	quit(0 if caught==50 else 1)

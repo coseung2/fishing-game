@@ -1,0 +1,113 @@
+extends RefCounted
+# A fish changes its pull; the angler controls lateral pressure, rod lift and spool slip.
+var move=''
+var side=0.0
+var lift=0.0
+var brake=false
+var force=0.0
+var window=0.0
+var reserve=100.0
+var stored=0.0
+var offset=0.0
+var dive=0.0
+var feedback=''
+var flash=0.0
+var responses=0
+var recovery=false
+var pattern=[]
+var step=0
+var rng=RandomNumberGenerator.new()
+var heading=1
+var matched=0.0
+func begin(species,perfect):
+	rng.seed=randi()
+	heading=1 if rng.randf()>.5 else -1
+	match species.pattern:
+		'dive': pattern=['dive','run','side','dive']
+		'dash': pattern=['run','side','run','dive']
+		'pattern_shift': pattern=['side','dive','run']
+		_: pattern=['side','run','dive'] if species.difficulty>20 else ['side','side','dive']
+	if species.pattern=='pattern_shift': step=rng.randi_range(0,2)
+	reserve=62 if species.difficulty<20 else 100
+	if perfect:
+		reserve-=12
+		praise('정확한 챔질')
+	next_move()
+func praise(text):
+	feedback=text
+	flash=1.05
+func next_move():
+	move=pattern[step%pattern.size()]
+	step+=1
+	if move=='side': heading=-heading
+	matched=0
+	window=rng.randf_range(2.15,2.75)
+	recovery=false
+func resolve_pull(dt,state,held,assisted,steer,raise_rod,slip):
+	flash=maxf(0,flash-dt)
+	window-=dt
+	if window<=0:
+		if recovery and reserve>0: next_move()
+		else:
+			move='rest'
+			recovery=true
+			window=1.5
+	side=move_toward(side,steer,dt*4.2)
+	lift=move_toward(lift,1.0 if raise_rod else 0.0,dt*2.5)
+	brake=slip
+	force=clampf(reserve/85.0,.0,1.)
+	var correct=false
+	var reel=held and not slip and not raise_rod
+	var load=0.0
+	var lost=0.0
+	var gain=0.0
+	var label=''
+	match move:
+		'side':
+			correct=side*heading<-.58 and not slip and not raise_rod
+			label='방향 전환'
+			if not correct:
+				lost=6.0+maxf(0,side*heading)*5
+				load=9.0
+		'run':
+			correct=slip and not raise_rod
+			label='돌진 흡수'
+			lost=1.5 if correct else 11.0
+			load=-31 if correct else 19
+		'dive':
+			correct=lift>.65 and not slip
+			label='잠수 저지'
+			load=3 if correct else 13
+			lost=0 if correct else 8
+	if correct and not recovery:
+		matched+=dt
+		reserve-=32*dt
+		if matched>=.48:
+			responses+=1
+			reserve-=12
+			state.tension=maxf(24,state.tension-19)
+			praise(label+' 성공')
+			move='rest'
+			window=1.85
+			recovery=true
+	else: matched=maxf(0,matched-dt*2)
+	# Raising under load stores line only during a dive or a lull. Lower and reel to collect it.
+	if raise_rod and not slip and move in ['dive','rest'] and state.tension>16:
+		stored=minf(7,stored+dt*10*lift)
+	elif reel and stored>0:
+		gain=minf(stored/dt,19)
+		if stored>=4: praise('펌핑 회수')
+		stored=maxf(0,stored-gain*dt)
+	else: stored=maxf(0,stored-dt*5)
+	if slip and move!='run':
+		lost+=4
+		load-=24
+	if reel: reserve-=dt*(7 if assisted else 3)
+	reserve=maxf(0,reserve)
+	if reserve<=0: move='rest'; recovery=true
+	offset=move_toward(offset,heading*2.8*force if move=='side' else 0.0,dt*2.4)
+	dive=move_toward(dive,force if move=='dive' else 0.0,dt*1.6)
+	state.distance=maxf(.05,state.distance+(lost*force-gain)*dt)
+	state.tension=clampf(state.tension+(load-(0 if reel else 15))*dt,0,125)
+	if assisted and (held or correct or raise_rod): state.tension=clampf(state.tension,24,78)
+	return reel
