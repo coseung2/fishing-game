@@ -101,12 +101,33 @@ func _check_art() -> void:
 			var attr := part.mesh.surface_get_arrays(s)
 			var count: int = attr[Mesh.ARRAY_INDEX].size() if attr[Mesh.ARRAY_INDEX] else 0
 			triangles += floori(float(count if count > 0 else attr[Mesh.ARRAY_VERTEX].size()) / 3.0)
-	_check(triangles > 0 and triangles <= 1000, "Approach triangle budget: %s" % triangles)
+	_check(triangles == 180, "Expected 180 approach triangles; found %d" % triangles)
 	var path := group.get_node_or_null("WeatheredGravel") as MeshInstance3D
-	_check(path != null and path.get_aabb().position.z > 39.03, "Gravel overlaps the deck")
+	_check(path != null, "Missing WeatheredGravel")
 	if path != null:
+		# Mesh positions are authored in lake-local metres; include both
+		# assembly transforms so a future reposition cannot avoid this test.
+		var bounds: AABB = (group.transform * path.transform) * path.get_aabb()
+		_check(bounds.position.z >= 39.06 and bounds.position.z <= 39.08,
+				"Gravel must end on the yard clear of the first deck plank")
+		_check(bounds.end.x >= 4.40 and bounds.end.x <= 4.44
+				and bounds.position.z <= 42.0 and bounds.end.z >= 42.0,
+				"Gravel must start outside the west threshold at z=42")
+		var attrs := path.mesh.surface_get_arrays(0)
+		var points: PackedVector3Array = attrs[Mesh.ARRAY_VERTEX]
+		var landfall := 0
+		var west := INF
+		var east := -INF
+		for vertex in points:
+			var point := group.transform * (path.transform * vertex)
+			if absf(point.z - 39.07) < 0.02:
+				landfall += 1
+				west = minf(west, point.x)
+				east = maxf(east, point.x)
+		_check(landfall >= 7 and west >= -1.5 and east <= 1.5 and west < 0 and east > 0,
+				"Gravel landfall must span the centre of the dock width")
 		var gravel := path.material_override as StandardMaterial3D
-		var colors: PackedColorArray = path.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+		var colors: PackedColorArray = attrs[Mesh.ARRAY_COLOR]
 		var faint := 0
 		var core := 0
 		for color in colors:
