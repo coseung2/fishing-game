@@ -1,4 +1,5 @@
 """Byte-level tests for PCK v3 inventory; imports no production assets."""
+import base64
 import hashlib
 import io
 import struct
@@ -44,6 +45,40 @@ def pck(files, *, changed=None, trailing=b""):
 
 
 class InventoryTest(unittest.TestCase):
+
+    def test_godot_461_pckpacker_fixture(self):
+        # Exact PCKPacker bytes, NOT the synthetic builder above. See
+        # PCK_INVENTORY.md for the two inputs and the reproduction script.
+        raw = base64.b64decode(
+            b"R0RQQwMAAAAEAAAABgAAAAEAAAACAAAAgAAAAAAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            b"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            b"AAAAAAAAAAAAAAAAAAAAAf7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFtyZW1hcF0KcGF0"
+            b"aD0icmVzOi8vdGlueS5iaW4iCgAAAgAAAAgAAAB0aW55LmJpbgAAAAAAAAAABAAAAAAAAADxKawt"
+            b"ig7nSSMBLRyO2DqGAAAAABAAAAB0aW55LnJhdy5yZW1hcAAAIAAAAAAAAAAeAAAAAAAAAPKV1M8i"
+            b"Q4QPYup1eReFNpYAAAAA",
+            validate=True,
+        )
+        report = audit(io.BytesIO(raw), check_payloads=True)
+        self.assertEqual(report["sha256"], "35206d3cbd40f424887633a60f63f68d2ccb739af9b06f1577990c677e0e0ac9")
+        self.assertTrue(report["payload_md5_verified"])
+        self.assertEqual(report["files"], 2)
+        self.assertEqual(report["pack_bytes"], 300)
+        self.assertEqual(sum(report["accounting"].values()), 300)
+        self.assertEqual(report["accounting"]["payload_bytes"], 34)
+        self.assertEqual(report["largest_files"], [
+            {"path": "res://tiny.raw.remap", "offset": 160, "bytes": 30, "source_aliases": []},
+            {"path": "res://tiny.bin", "offset": 128, "bytes": 4, "source_aliases": ["res://tiny.raw"]},
+        ])
+        self.assertEqual(report["remaps"], [{
+            "source": "res://tiny.raw", "metadata": "res://tiny.raw.remap", "variant": "default",
+            "target": "res://tiny.bin", "target_in_pack": True,
+        }])
+        self.assertEqual(report["remap_metadata_unparsed"], [])
+        corrupt = bytearray(raw)
+        corrupt[128] ^= 1
+        with self.assertRaisesRegex(PackError, r"Payload MD5 mismatch: res://tiny\.bin"):
+            audit(io.BytesIO(corrupt), check_payloads=True)
+
     def test_accounting_and_order(self):
         data = pck([("z.gdc", b"y" * 129), ("가나다.bin", b"y" * 129), ("a.gdc", b"")], trailing=b"test")
         row = audit(io.BytesIO(data), top=2, check_payloads=True)
@@ -83,6 +118,7 @@ class InventoryTest(unittest.TestCase):
             (0, "<4s", b"zip!", "standalone"),
             (4, "<I", 2, "Unsupported PCK"),
             (16, "<I", 0, "expected v3 / 4.6.1"),
+            (16, "<I", 2, r"Unsupported PCK v3 from Godot 4\.6\.2; expected v3 / 4\.6\.1"),
             (20, "<I", 1, "Unsupported pack flags"),
             (20, "<I", 4, "Unsupported pack flags"),
             (20, "<I", 8, "Unsupported pack flags"),
