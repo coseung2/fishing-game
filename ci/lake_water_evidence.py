@@ -15,6 +15,7 @@ import subprocess
 import tempfile
 
 BASE = "5d4abd158020df1054851a09e6e31f6a3ada0a5a"
+QA_PRIOR = "4b2299a5b71bfbabbd26052f6ab60cbe1ba67326"
 BASE_WATER = "058c0f67f703f61e6dbc28e4341c52a113b0c545bd69d8cf595bf2ed568de2bb"
 GATE = "72afe9458d59141e9353acf65b001c4da7e444f70c8cb8a91b107899d0c754cc"
 SHOTS = "9d6c07dacff0024d346eda4d2c9e929159a75c18a9f0696f5aa41f38fc581fba"
@@ -153,6 +154,7 @@ def web_smoke(project, work, engine, driver, chrome):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("baseline_file", type=Path)
     parser.add_argument("out", type=Path)
     args = parser.parse_args()
     if shutil.which("xvfb-run") is None:
@@ -164,9 +166,14 @@ def main():
     parent = gate.git("rev-parse", "HEAD^").decode().strip()
     revision = gate.git("rev-parse", "HEAD").decode().strip()
     changed = gate.git("diff", "--name-only", "-z", BASE, revision).split(b"\0")[:-1]
-    if parent != BASE or set(changed) != EXACT_DIFF or len(changed) != len(EXACT_DIFF):
-        raise ValueError("The QA-only head must be exactly one commit atop the original hero head")
-    baseline = gate.git("show", f"{BASE}:{SHADER}")
+    verification = {b".github/workflows/lake-water-qa.yml", b"ci/lake_water_evidence.py"}
+    repair = (parent == QA_PRIOR and gate.git("rev-parse", "HEAD^^").decode().strip() == BASE
+              and set(gate.git("diff", "--name-only", "-z", parent, revision).split(b"\0")[:-1]) == verification)
+    if not (parent == BASE or repair) or set(changed) != EXACT_DIFF or len(changed) != len(EXACT_DIFF):
+        raise ValueError("Unexpected water changes; require exact baseline + QA files and checkout repair only")
+    if not args.baseline_file.is_file() or args.baseline_file.is_symlink():
+        raise ValueError("Missing regular baseline file from the pinned partial checkout")
+    baseline = args.baseline_file.read_bytes()
     candidate = Path(SHADER).read_bytes()
     fixture = Path(__file__).resolve().with_name("water-shots.gd")
     driver = fixture.with_name("web_water_smoke.mjs")
