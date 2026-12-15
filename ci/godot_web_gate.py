@@ -83,16 +83,16 @@ def install(work, archives):
                 (work / ENGINE).chmod(0o700)
 
 
-def verify(work, browser_smoke=False):
+def verify(work, browser_check=None):
     project = work / "fishing_3d"
     env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"),
            "PATH": os.defpath, "LANG": "C.UTF-8"}
 
-    def run(*args, marker=None, limit=180):
+    def run(*args, marker=None, limit=180, cwd=project):
         print("Godot", *args, flush=True)
         result = subprocess.run(
             [work / ENGINE, "--headless", "--audio-driver", "Dummy", *args],
-            cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, errors="replace", timeout=limit,
         )
         log = re.sub(r"\x1b\[[\d;]*m", "", result.stdout)
@@ -134,18 +134,44 @@ def verify(work, browser_smoke=False):
     if "const GODOT_THREADS_ENABLED = false;" not in (web / "index.html").read_text():
         raise SystemExit("Expected a single-threaded Web export")
     print("Web export passed; nothing deployed or uploaded.", flush=True)
-    if browser_smoke:
+    if browser_check:
+        if browser_check == "web_catch_smoke.mjs":
+            qa_project = work / "qa-catch"
+            shutil.copytree(project, qa_project, ignore=shutil.ignore_patterns(".godot"))
+            project_config = qa_project / "project.godot"
+            config = project_config.read_text()
+            hook = "CatchSmokeRenderBudget"
+            entry = f'{hook}="*res://{hook}.gd"'
+            if hook in config or (qa_project / f"{hook}.gd").exists():
+                raise SystemExit("QA render-budget autoload conflicts with project content")
+            if re.search(r"(?m)^\[autoload\]\s*$", config):
+                config = re.sub(r"(?m)^\[autoload\] *$", f"[autoload]\n{entry}", config, count=1)
+            else:
+                config = config.rstrip() + f"\n\n[autoload]\n{entry}\n"
+            ordinary_release = web / "index.pck"
+            with ordinary_release.open("rb") as stream:
+                digest_before = hashlib.file_digest(stream, "sha256").digest()
+            project_config.write_text(config)
+            shutil.copyfile(Path(__file__).with_name("qa") / f"{hook}.gd", qa_project / f"{hook}.gd")
+            web = work / "web-catch-qa"
+            web.mkdir()
+            print("Building separate render-budget QA export; normal release untouched.", flush=True)
+            run("--import", limit=600, cwd=qa_project)
+            run("--export-release", "Web", web / "index.html", limit=420, cwd=qa_project)
+            with ordinary_release.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").digest() != digest_before:
+                    raise SystemExit("Normal release changed during disposable QA export")
         node = shutil.which("node")
         chrome = shutil.which("google-chrome") or shutil.which("chromium")
         if not node or not chrome:
-            raise SystemExit("--browser-smoke requires Node.js and Chrome or Chromium")
+            raise SystemExit("Browser checks require Node.js 22+ and Chrome or Chromium")
         with subprocess.Popen(
-            [node, Path(__file__).with_name("web_smoke.mjs"), chrome, web, work / "browser-profile"],
+            [node, Path(__file__).with_name(browser_check), chrome, web, work / "browser-profile"],
             env=env, start_new_session=True,
         ) as smoke:
             try:
-                if smoke.wait(timeout=360):
-                    raise SystemExit("Web browser smoke failed")
+                if smoke.wait(timeout=780 if browser_check == "web_catch_smoke.mjs" else 360):
+                    raise SystemExit(f"Browser check failed: {browser_check}")
             except (subprocess.TimeoutExpired, KeyboardInterrupt):
                 os.killpg(smoke.pid, signal.SIGKILL)
                 raise
@@ -154,13 +180,17 @@ def verify(work, browser_smoke=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archives", type=Path, help="Reuse the two pinned release archives offline")
-    parser.add_argument("--browser-smoke", action="store_true", help="Open the unmodified release in isolated headless Chrome")
+    browser = parser.add_mutually_exclusive_group()
+    browser.add_argument("--browser-smoke", dest="browser_check", action="store_const", const="web_smoke.mjs",
+                         help="Open the unmodified release in isolated headless Chrome")
+    browser.add_argument("--browser-catch", dest="browser_check", action="store_const", const="web_catch_smoke.mjs",
+                         help="Catch one fish and reopen a fresh test profile in headless Chrome")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="fishing-gate-") as tmp:
         work = Path(tmp)
         copy_project(work)
         install(work, args.archives)
-        verify(work, args.browser_smoke)
+        verify(work, args.browser_check)
 
 
 if __name__ == "__main__":

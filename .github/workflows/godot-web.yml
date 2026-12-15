@@ -9,6 +9,8 @@ on:
       - '.lfsconfig'
       - 'ci/godot_web_gate.py'
       - 'ci/web_smoke.mjs'
+      - 'ci/web_catch_smoke.mjs'
+      - 'ci/qa/CatchSmokeRenderBudget.gd'
       - '.github/workflows/godot-web.yml'
   workflow_dispatch:
 
@@ -35,7 +37,7 @@ jobs:
           sparse-checkout: |
             fishing_3d
             ci
-      - name: Verify assets, run the lake and trials, export single-threaded Web
+      - name: Verify LFS, native trials, normal export, and disposable browser catch
         timeout-minutes: 30
         # Explicit opt-in on this integration-only branch, not the default gate.
-        run: python3 -I ci/godot_web_gate.py --browser-smoke
+        run: python3 -I ci/godot_web_gate.py --browser-catch
