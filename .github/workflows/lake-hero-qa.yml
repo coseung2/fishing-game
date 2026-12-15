@@ -1,0 +1,60 @@
+name: Lake hero approach comparison (QA only)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/lake-hero-qa.yml'
+      - 'ci/lake_hero_evidence.py'
+      - 'fishing_3d/assets/SetDressing.gd'
+      - 'fishing_3d/assets/HeroApproach.gd'
+      - 'ci/hero-shots.gd'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lake-hero-qa-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/lake-hero-compare-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out actual Lake and game LFS assets
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: true
+          sparse-checkout: |
+            fishing_3d
+            ci
+      - name: Check out exact original scenery script (one source file, no LFS)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 3879d47899a0468c52e510075b71f5de5b5c2b96
+          path: .hero-before
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /fishing_3d/assets/SetDressing.gd
+      - name: Compare full-LFS Lake with fixed cameras in native Compatibility
+        run: python3 -I ci/lake_hero_evidence.py .hero-before/fishing_3d/assets/SetDressing.gd "${RUNNER_TEMP}/lake-hero-evidence"
+      - name: Keep only private diagnostic images and reports for one day
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: private-lake-hero-qa-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 1
+          if-no-files-found: error
+          include-hidden-files: false
+          path: |
+            ${{ runner.temp }}/lake-hero-evidence/before/*.png
+            ${{ runner.temp }}/lake-hero-evidence/before/before-audit.json
+            ${{ runner.temp }}/lake-hero-evidence/after/*.png
+            ${{ runner.temp }}/lake-hero-evidence/after/after-audit.json
+            ${{ runner.temp }}/lake-hero-evidence/comparison.json
