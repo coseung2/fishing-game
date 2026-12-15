@@ -24,6 +24,8 @@ var expire=0.0
 var landing=preload('res://Landing.gd').new()
 var card=preload('res://CatchCard.gd').new()
 var pending={}
+const CatchJournal=preload('res://scripts/save/CatchJournal.gd')
+var journal
 var save_path=SAVE
 var records=[]
 var tank=Node3D.new()
@@ -89,11 +91,8 @@ func _ready():
 	message.modulate=Color('ffd38c')
 	card.game=self
 	ui.add_child(card)
-	if FileAccess.file_exists(save_path):
-		var saved=JSON.parse_string(FileAccess.get_file_as_string(save_path))
-		if saved is Array:
-			for item in saved:
-				if item is Dictionary and item.has('id') and item.has('cm') and int(item.id) in range(f.catalog.size()): records.append(item)
+	journal=CatchJournal.new(save_path,f.catalog.size())
+	records=journal.records
 	add_child(tank)
 	tank.position=Vector3(0,220,0)
 	tank.add_child(tank_cam)
@@ -110,6 +109,9 @@ func _ready():
 	var residents=records.filter(func(r): return r.get('place','tank')=='tank')
 	for j in range(maxi(0,residents.size()-10),residents.size()): stock(residents[j])
 	menu('intro')
+	if not journal.notice.is_empty(): status.text=journal.notice
+	if OS.has_feature('web') and not OS.is_userfs_persistent():
+		status.text+='     /     브라우저를 닫으면 기록이 사라질 수 있어요.'
 func stock(rec):
 	if tank.get_child_count()>=13: tank.get_child(3).free()
 	var o=gear.fish(tank,int(rec.id),f.catalog[int(rec.id)].color)
@@ -129,11 +131,13 @@ func decide(place):
 	if screen!='result' or pending.is_empty(): return
 	var rec=pending.duplicate()
 	rec.place=place
-	records.append(rec)
-	var file=FileAccess.open(save_path,FileAccess.WRITE)
-	if file:
-		file.store_string(JSON.stringify(records))
-		file.close()
+	var error=journal.append(rec)
+	if error!=OK:
+		card.note='저장하지 못했어요. 저장 공간과 권한을 확인한 뒤 다시 선택해 주세요.'
+		if error==ERR_BUSY: card.note='기록이 변경됐어요. 원본을 복원한 뒤 다시 선택해 주세요.'
+		if error==ERR_FILE_CANT_READ: card.note='기록을 읽지 못했어요. 저장 권한을 확인하고 다시 시작해 주세요.'
+		card.queue_redraw()
+		return
 	pending={}
 	card.hide()
 	if place=='release':
@@ -143,7 +147,7 @@ func decide(place):
 		if place=='tank': stock(rec)
 		landing.clear_fish()
 		menu('play')
-	notify(({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[place] if file else '기기에 저장되지 않았습니다')
+	notify(({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[place])
 func notify(text):
 	message.text=text
 	expire=3.4
