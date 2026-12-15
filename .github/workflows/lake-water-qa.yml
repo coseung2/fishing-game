@@ -1,0 +1,49 @@
+name: Lake water surface comparison (QA only)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/lake-water-qa.yml'
+      - 'ci/lake_water_evidence.py'
+      - 'ci/water-shots.gd'
+      - 'fishing_3d/Water.gdshader'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lake-water-qa-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/lake-water-compare-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out exact game head and original LFS assets
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: true
+          sparse-checkout: |
+            fishing_3d
+            ci
+      - name: Compare only the water shader and validate Web startup
+        run: python3 -I ci/lake_water_evidence.py "${RUNNER_TEMP}/lake-water-evidence"
+      - name: Keep only private diagnostic images and reports for one day
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: private-lake-water-qa-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 1
+          if-no-files-found: error
+          include-hidden-files: false
+          path: |
+            ${{ runner.temp }}/lake-water-evidence/before/*.png
+            ${{ runner.temp }}/lake-water-evidence/before/before-audit.json
+            ${{ runner.temp }}/lake-water-evidence/after/*.png
+            ${{ runner.temp }}/lake-water-evidence/after/after-audit.json
+            ${{ runner.temp }}/lake-water-evidence/comparison.json
