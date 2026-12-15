@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import zipfile
@@ -82,7 +83,7 @@ def install(work, archives):
                 (work / ENGINE).chmod(0o700)
 
 
-def verify(work):
+def verify(work, browser_smoke=False):
     project = work / "fishing_3d"
     env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"),
            "PATH": os.defpath, "LANG": "C.UTF-8"}
@@ -132,18 +133,34 @@ def verify(work):
         print(artifact.name, artifact.stat().st_size, "bytes")
     if "const GODOT_THREADS_ENABLED = false;" not in (web / "index.html").read_text():
         raise SystemExit("Expected a single-threaded Web export")
-    print("Web export passed; nothing deployed or uploaded.")
+    print("Web export passed; nothing deployed or uploaded.", flush=True)
+    if browser_smoke:
+        node = shutil.which("node")
+        chrome = shutil.which("google-chrome") or shutil.which("chromium")
+        if not node or not chrome:
+            raise SystemExit("--browser-smoke requires Node.js and Chrome or Chromium")
+        with subprocess.Popen(
+            [node, Path(__file__).with_name("web_smoke.mjs"), chrome, web, work / "browser-profile"],
+            env=env, start_new_session=True,
+        ) as smoke:
+            try:
+                if smoke.wait(timeout=360):
+                    raise SystemExit("Web browser smoke failed")
+            except (subprocess.TimeoutExpired, KeyboardInterrupt):
+                os.killpg(smoke.pid, signal.SIGKILL)
+                raise
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archives", type=Path, help="Reuse the two pinned release archives offline")
+    parser.add_argument("--browser-smoke", action="store_true", help="Open the unmodified release in isolated headless Chrome")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="fishing-gate-") as tmp:
         work = Path(tmp)
         copy_project(work)
         install(work, args.archives)
-        verify(work)
+        verify(work, args.browser_smoke)
 
 
 if __name__ == "__main__":
