@@ -1,0 +1,41 @@
+name: QA only · Full-LFS Web bytes 20261216
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-web-cold-20261216-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  cold-byte-baseline:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'qa/web-cold-baseline-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 47
+    steps:
+      - name: Check out exact QA head with original LFS assets
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 10
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: true
+          sparse-checkout: |
+            fishing_3d
+            ci
+      - name: Export single-threaded release and measure bytes
+        timeout-minutes: 36
+        env:
+          EXPECTED_QA_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_QA_HEAD"
+          python3 -I ci/godot_web_cold_baseline.py
