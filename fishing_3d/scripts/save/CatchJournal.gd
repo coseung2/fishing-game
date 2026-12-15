@@ -29,14 +29,39 @@ func _init(path: String, species_count: int) -> void:
 	# A pending .tmp is not a committed decision. Recover the last complete
 	# backup if it holds more usable history; never combine unrelated rows.
 	var backup := _read(_path + ".bak")
-	if backup.rows.size() > records.size():
+	var recovered_backup: bool = backup.rows.size() > records.size()
+	if recovered_backup:
 		records = backup.rows
 		notice = "백업에서 낚시 기록 %d건을 복구했어요." % records.size()
 	elif _damaged or not backup.digest.is_empty():
 		notice = "저장 파일이 손상되어 읽을 수 있는 기록 %d건만 불러왔어요." % records.size()
 	_unreadable = _unreadable or backup.error
 	if _unreadable:
-		notice = "기록을 읽지 못했어요. 저장 권한을 확인하고 다시 시작해 주세요."
+		notice = "기록 파일을 읽지 못했어요."
+		if recovered_backup:
+			notice += " 백업에서 %d건을 불러왔어요." % records.size()
+		elif not records.is_empty():
+			notice += " 읽을 수 있는 기록 %d건을 불러왔어요." % records.size()
+
+
+func continues_history(previous: Array) -> bool:
+	# A conflict retry may adopt only a complete current primary with the
+	# history we already showed intact. Never use salvage as replacement.
+	if _unreadable or _damaged or _digest.is_empty() or records.size() < previous.size():
+		return false
+	# Compare persisted JSON values, not in-memory int/float Variant tags.
+	var prior = JSON.parse_string(JSON.stringify(previous, "", true, true))
+	return records.slice(0, previous.size()) == prior
+
+
+func _check_current() -> Error:
+	if DirAccess.dir_exists_absolute(_path):
+		return ERR_FILE_CANT_WRITE
+	if FileAccess.file_exists(_path) != (not _digest.is_empty()):
+		return ERR_BUSY
+	if not _digest.is_empty() and FileAccess.get_sha256(_path) != _digest:
+		return ERR_BUSY
+	return OK
 
 
 func append(record: Dictionary) -> Error:
@@ -48,31 +73,33 @@ func append(record: Dictionary) -> Error:
 		var repair := _restore_previous()
 		if repair != OK:
 			return repair
-	# Reject stale writers instead of silently replacing newer progress.
-	if DirAccess.dir_exists_absolute(_path):
-		return ERR_FILE_CANT_WRITE
-	if FileAccess.file_exists(_path) != (not _digest.is_empty()):
-		return ERR_BUSY
-	if not _digest.is_empty() and FileAccess.get_sha256(_path) != _digest:
-		return ERR_BUSY
+	# Optimistic conflict detection; this is not a cross-process/tab lock.
+	var error := _check_current()
+	if error != OK:
+		return error
 
 	var candidate := records.duplicate()
 	candidate.append(record)
 	var payload := JSON.stringify(candidate, "", true, true)
 	var next_digest := payload.sha256_text()
 	var tmp := _path + ".tmp"
-	var error := _stage(tmp, payload, next_digest)
+	error = _stage(tmp, payload, next_digest)
 	if error != OK:
 		return error
 	if not _digest.is_empty():
 		error = _preserve_previous()
+	if error == OK and FileAccess.get_sha256(tmp) != next_digest:
+		return ERR_BUSY  # Unknown staging bytes are not ours to delete.
 	if error == OK:
+		error = _check_current()
+	var attempted_promotion := error == OK
+	if attempted_promotion:
 		error = _promote(tmp)
 	if error != OK:
 		DirAccess.remove_absolute(tmp)
 		# On Windows a failed replace may already have removed the old file.
 		# Restore only a missing destination and retry repair on the next choice.
-		if not _digest.is_empty() and not FileAccess.file_exists(_path):
+		if attempted_promotion and not _digest.is_empty() and not FileAccess.file_exists(_path):
 			_restore_needed = true
 			_restore_previous()
 		return error

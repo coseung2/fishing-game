@@ -27,7 +27,10 @@ var pending={}
 const CatchJournal=preload('res://scripts/save/CatchJournal.gd')
 var journal
 var save_path=SAVE
+# Read-only gameplay view of the active CatchJournal's committed records.
 var records=[]
+var _retry_from_disk=false
+var _web_save_hint_shown=false
 var tank=Node3D.new()
 var tank_cam=Camera3D.new()
 var prev_screen=''
@@ -106,12 +109,16 @@ func _ready():
 	glow.light_color=Color('88edff')
 	glow.light_energy=4
 	tank.add_child(glow)
-	var residents=records.filter(func(r): return r.get('place','tank')=='tank')
-	for j in range(maxi(0,residents.size()-10),residents.size()): stock(residents[j])
+	_sync_tank_from_journal()
 	menu('intro')
 	if not journal.notice.is_empty(): status.text=journal.notice
 	if OS.has_feature('web') and not OS.is_userfs_persistent():
 		status.text+='     /     브라우저를 닫으면 기록이 사라질 수 있어요.'
+func _sync_tank_from_journal():
+	# The camera, backdrop and light are always the first three nodes.
+	for i in range(tank.get_child_count()-1,2,-1): tank.get_child(i).free()
+	var residents=records.filter(func(r): return r.get('place','tank')=='tank')
+	for i in range(maxi(0,residents.size()-10),residents.size()): stock(residents[i])
 func stock(rec):
 	if tank.get_child_count()>=13: tank.get_child(3).free()
 	var o=gear.fish(tank,int(rec.id),f.catalog[int(rec.id)].color)
@@ -127,27 +134,52 @@ func present():
 		if int(rec.id)==pending.id: best=maxf(best,rec.cm)
 	menu('result')
 	card.open(pending.cm>best)
+	if not _web_save_hint_shown and OS.has_feature('web') and not OS.is_userfs_persistent():
+		_web_save_hint_shown=true
+		card.note='이 창을 닫으면 낚시 기록이 사라질 수 있어요.'
 func decide(place):
-	if screen!='result' or pending.is_empty(): return
+	if screen!='result' or pending.is_empty() or card.confirming_unrecorded: return
+	var target=journal
+	if _retry_from_disk:
+		target=CatchJournal.new(save_path,f.catalog.size())
+		if not target.continues_history(records):
+			card.save_failed('이전 기록을 확인할 수 없어요. 기록 파일은 그대로 둘게요.')
+			return
 	var rec=pending.duplicate()
 	rec.place=place
-	var error=journal.append(rec)
+	var error=target.append(rec)
 	if error!=OK:
-		card.note='저장하지 못했어요. 저장 공간과 권한을 확인한 뒤 다시 선택해 주세요.'
-		if error==ERR_BUSY: card.note='기록이 변경됐어요. 원본을 복원한 뒤 다시 선택해 주세요.'
-		if error==ERR_FILE_CANT_READ: card.note='기록을 읽지 못했어요. 저장 권한을 확인하고 다시 시작해 주세요.'
-		card.queue_redraw()
+		var failure='저장하지 못했어요. 공간과 권한을 확인한 뒤 다시 선택해 주세요.'
+		if error==ERR_BUSY:
+			_retry_from_disk=true
+			failure='기록이 바뀌었어요. 다시 선택하면 최신 기록을 읽어 저장해요.'
+		elif error==ERR_FILE_CANT_READ:
+			_retry_from_disk=true
+			failure='기록을 읽지 못했어요. 저장 권한을 확인한 뒤 다시 선택해 주세요.'
+		card.save_failed(failure)
 		return
+	if target!=journal:
+		# Never adopt a retry snapshot or its tank until the new catch commits.
+		journal=target
+		records=journal.records
+		_sync_tank_from_journal()
+	elif place=='tank': stock(rec)
+	_finish_catch(place,({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[place])
+func release_unrecorded():
+	if screen!='result' or pending.is_empty(): return
+	if not card.can_release_unrecorded or not card.confirming_unrecorded: return
+	_finish_catch('release','기록 없이 방생했어요.')
+func _finish_catch(place, notice):
+	_retry_from_disk=false
 	pending={}
 	card.hide()
 	if place=='release':
 		menu('release')
 		landing.release_fish()
 	else:
-		if place=='tank': stock(rec)
 		landing.clear_fish()
 		menu('play')
-	notify(({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[place])
+	notify(notice)
 func notify(text):
 	message.text=text
 	expire=3.4
