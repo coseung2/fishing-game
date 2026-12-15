@@ -26,6 +26,8 @@ const FISH_LAYER := 2 # Keep out of the lake mirror (layer 1).
 const SWIM := &"Swim"
 const HOVER := &"Hover"
 
+# For a rig, this root's inherited mesh is null: the visible surface
+# and its bounds belong to the skinned child. Legacy profiles use mesh.
 static var geometry := {}
 var coating: ShaderMaterial
 var _rig: Node3D

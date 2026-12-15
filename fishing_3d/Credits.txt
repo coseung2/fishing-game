@@ -78,12 +78,11 @@ https://polyhaven.com/a/wooden_picnic_table
 https://polyhaven.com/a/wooden_stool_01
 
 Freshwater Field Kit v3.0 · 물빛 도감
-assets/fish/common-carp.glb (Cyprinus carpio), amur-catfish.glb (Silurus asotus)
-and rainbow-trout.glb (Oncorhynchus mykiss) were generated for this project.
-The original generator produced the geometry, painted colour/normal maps,
-rigs and Swim/Hover clips. Project use, modification and redistribution are
-permitted by the supplied v3 pack. No photographs, external meshes or viewer
-code are embedded. This statement does not apply to the legacy catch profiles.
+Original procedural models: common carp, Amur catfish, rainbow trout.
+Generator: Freshwater Field Kit / reference-led ocular rebuild v3.0
+(Python/NumPy/Pillow, no Blender). Asset-specific permission and provenance:
+assets/fish/FRESHWATER_FIELD_KIT_V3_LICENSE.txt.
+This entry does not cover the legacy catch profiles or other project assets.
 
 Anatomy references only:
 https://mdc.mo.gov/discover-nature/field-guide/common-carp
