@@ -172,3 +172,34 @@ func _check_cornea(part: MeshInstance3D, peer: Node3D, eye: StandardMaterial3D) 
 			and is_equal_approx(corrected.get_shader_parameter("eye_metallic"), eye.metallic)
 			and is_equal_approx(corrected.get_shader_parameter("eye_specular"), eye.metallic_specular),
 			"Cornea PBR factors changed")
+
+	_check_unsupported_cornea(part, eye)
+
+
+func _check_unsupported_cornea(part: MeshInstance3D, eye: StandardMaterial3D) -> void:
+	var adapter := Specimen.new()
+	var probe := MeshInstance3D.new()
+	var test_mesh := part.mesh.duplicate() as Mesh
+	probe.mesh = test_mesh
+	var normal := Image.create_empty(1, 1, false, Image.FORMAT_RGB8)
+	normal.fill(Color(0.5, 0.5, 1.0))
+	for feature in ["alpha", "non-back cull", "normal map"]:
+		var candidate := eye.duplicate() as StandardMaterial3D
+		match feature:
+			"alpha":
+				candidate.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			"non-back cull":
+				candidate.cull_mode = BaseMaterial3D.CULL_DISABLED
+			"normal map":
+				candidate.normal_enabled = true
+				candidate.normal_texture = ImageTexture.create_from_image(normal)
+		test_mesh.surface_set_material(2, candidate)
+		probe.set_surface_override_material(2, null)
+		adapter._apply_compatibility_cornea(probe)
+		_check(probe.get_surface_override_material(2) == null,
+				"Unsupported cornea must stay imported: %s" % feature)
+		_check(test_mesh.surface_get_material(2) == candidate
+				and part.mesh.surface_get_material(2) == eye,
+				"Material probing must not mutate the imported mesh: %s" % feature)
+	adapter.free()
+	probe.free()

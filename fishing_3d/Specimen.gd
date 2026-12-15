@@ -126,8 +126,13 @@ func _apply_compatibility_cornea(part: MeshInstance3D) -> void:
 		var original := part.mesh.surface_get_material(surface) as StandardMaterial3D
 		if original == null or original.resource_name != CORNEA_NAME:
 			continue
+		# The replacement only models opaque, back-culled vertex colour and
+		# scalar PBR factors. A matching name alone is not a material contract.
 		if (not original.vertex_color_use_as_albedo or original.vertex_color_is_srgb
-				or original.albedo_texture != null or original.albedo_color != Color.WHITE):
+				or original.albedo_texture != null or original.albedo_color != Color.WHITE
+				or original.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
+				or original.cull_mode != BaseMaterial3D.CULL_BACK
+				or original.normal_texture != null):
 			continue
 		var pbr := Vector3(original.roughness, original.metallic, original.metallic_specular)
 		if not _cornea_materials.has(pbr):
