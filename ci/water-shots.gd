@@ -88,6 +88,13 @@ func _run() -> void:
 
 	if not _cast():
 		return
+	# The wait HUD draws separate wall-clock screen rings, not shader reflections.
+	# Hide only that overlay in the disposable splash measurements.
+	lake.hud.hide()
+	if lake.hud.visible:
+		_fail("Unable to isolate the in-world splash.")
+		return
+	splash["wait_hud_hidden"] = true
 	var eye := camera.global_position
 	var impact: Vector3 = lake.ring_at
 	var focus := Vector3(impact.x, 0, impact.z)
@@ -127,8 +134,8 @@ func _run() -> void:
 func _cast() -> bool:
 	lake.p.position = Vector3(0.06, 0.5658, 35.98)
 	lake.p.velocity = Vector3.ZERO
-	lake.p.rotation.y = 0.0
-	camera.rotation.x = -0.11
+	lake.p.rotation.y = 0.39
+	camera.rotation = Vector3(-0.11, 0.0, 0.0)
 	lake.f.click(true, lake.p, lake.w)
 	for i in 33:
 		lake._physics_process(STEP)
@@ -144,7 +151,7 @@ func _cast() -> bool:
 	var impact: Vector3 = lake.ring_at
 	if (lake.f.phase != "wait" or absf(lake.ring_time) > 0.0001
 			or Vector2(impact.x, impact.z).distance_to(Vector2(target.x, target.z)) > 0.05
-			or lake.w.height(impact.x, impact.z) >= -0.12
+			or impact.x >= -3.0 or lake.w.height(impact.x, impact.z) >= -0.12
 			or lake.audible):
 		_fail("Actual cast did not reach open water and start the muted production ring.")
 		return false

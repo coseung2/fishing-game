@@ -1,4 +1,4 @@
-"""QA on the private branch only: original-LFS native water A/B and uninstrumented Web release startup."""
+"""QA on the private branch only: original-LFS native water A/B with the independent wait HUD excluded."""
 
 import argparse
 import hashlib
@@ -13,12 +13,14 @@ import signal
 import struct
 import subprocess
 import tempfile
+import zipfile
 
 BASE = "5d4abd158020df1054851a09e6e31f6a3ada0a5a"
-QA_PRIOR = "4b2299a5b71bfbabbd26052f6ab60cbe1ba67326"
+QA_PRIOR = "7c96faa935b13c089806b165679dae85f4937f53"
+PRIOR_WEB_RUN = 49672901850
 BASE_WATER = "058c0f67f703f61e6dbc28e4341c52a113b0c545bd69d8cf595bf2ed568de2bb"
 GATE = "72afe9458d59141e9353acf65b001c4da7e444f70c8cb8a91b107899d0c754cc"
-SHOTS = "9d6c07dacff0024d346eda4d2c9e929159a75c18a9f0696f5aa41f38fc581fba"
+SHOTS = "35e17c37585e88ef155d1be2439f4e56508ae3db31fa70eddc757851497eea5f"
 CANDIDATE = "86da781f39f88f3386dd39d38affaf7935ffa2db2aab7652ece186ed2dfafa42"
 SIZE = (1280, 720)
 VERSION = "4.6.1.stable.official.14d19694e"
@@ -89,6 +91,7 @@ def validate(directory, variant):
     target = splash["target_xz"]
     expected_ages = {"E-splash-early": 0.30, "F-splash-late": 37 / 60}
     if (splash["transition"] != "flight→wait" or not 0 < splash["ticks"] <= 90
+            or splash.get("wait_hud_hidden") is not True or not landed[0] < -3.0
             or len(centre) != 2 or len(landed) != 2 or len(target) != 2
             or not all(math.isfinite(v) for v in centre + landed + target)
             or math.dist(landed, target) > 0.05
@@ -127,29 +130,22 @@ def capture(project, engine, variant, shots, out):
     return validate(out, variant)
 
 
-def web_smoke(project, work, engine, driver, chrome):
-    env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"),
-           "PATH": os.defpath, "LANG": "C.UTF-8"}
-    web = work / "unmodified-web"
-    web.mkdir()
-    run([str(engine), "--headless", "--audio-driver", "Dummy", "--export-release",
-         "Web", str(web / "index.html")], project, env, 420)
-    for ext, magic in (("pck", b"GDPC"), ("wasm", b"\0asm")):
-        with (web / f"index.{ext}").open("rb") as body:
-            if body.read(len(magic)) != magic:
-                raise ValueError("Unexpected Web release signature")
-    if "const GODOT_THREADS_ENABLED = false;" not in (web / "index.html").read_text():
-        raise ValueError("Expected the unmodified single-thread Web release")
-    node = shutil.which("node")
-    if not node:
-        raise RuntimeError("Node is required for the existing private-pipe smoke")
-    result = run([node, str(driver), chrome, str(web), str(work / "chrome-profile")],
-                 work, {**os.environ, "HOME": str(work)}, 390)
-    marker = "Water Web smoke passed: unmodified release, software WebGL2 startup"
-    if result.count(marker) != 1:
-        raise RuntimeError("Missing required water Web startup signal")
-    print(result.strip())
-    return result.split(marker, 1)[1].strip()
+def install_native(work, gate):
+    # The exact same unmodified shader already passed actual Web startup in PRIOR_WEB_RUN.
+    # Only the fixture changes here; download the hash-pinned editor, not the Web templates.
+    asset = gate.ENGINE + ".zip"
+    archive = work / asset
+    engine = work / gate.ENGINE
+    run(["curl", "-q", "-fsSL", "--proto", "=https", "--proto-redir", "=https",
+         "--retry", "2", "--max-time", "180", "-o", str(archive), f"{gate.RELEASE}/{asset}"],
+        work, dict(os.environ), 240)
+    with archive.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha512").hexdigest() != gate.PINS[asset]:
+            raise ValueError("Expected official Godot editor SHA-512")
+    with zipfile.ZipFile(archive) as package:
+        engine.write_bytes(package.read(gate.ENGINE))
+    engine.chmod(0o700)
+    return engine
 
 
 def main():
@@ -159,24 +155,20 @@ def main():
     args = parser.parse_args()
     if shutil.which("xvfb-run") is None:
         raise RuntimeError("Need explicitly provisioned native Compatibility and software GL")
-    chrome = shutil.which("google-chrome") or shutil.which("chromium")
-    if not chrome:
-        raise RuntimeError("Need the GitHub runner's local browser")
     gate = gate_module()
     parent = gate.git("rev-parse", "HEAD^").decode().strip()
     revision = gate.git("rev-parse", "HEAD").decode().strip()
     changed = gate.git("diff", "--name-only", "-z", BASE, revision).split(b"\0")[:-1]
-    verification = {b".github/workflows/lake-water-qa.yml", b"ci/lake_water_evidence.py"}
-    repair = (parent == QA_PRIOR and gate.git("rev-parse", "HEAD^^").decode().strip() == BASE
-              and set(gate.git("diff", "--name-only", "-z", parent, revision).split(b"\0")[:-1]) == verification)
-    if not (parent == BASE or repair) or set(changed) != EXACT_DIFF or len(changed) != len(EXACT_DIFF):
-        raise ValueError("Unexpected water changes; require exact baseline + QA files and checkout repair only")
+    verification = {b".github/workflows/lake-water-qa.yml", b"ci/lake_water_evidence.py", b"ci/water-shots.gd"}
+    is_rerun = (parent == QA_PRIOR and gate.git("rev-parse", "HEAD~3").decode().strip() == BASE
+                and set(gate.git("diff", "--name-only", "-z", parent, revision).split(b"\0")[:-1]) == verification)
+    if not is_rerun or set(changed) != EXACT_DIFF or len(changed) != len(EXACT_DIFF):
+        raise ValueError("Unexpected water changes; require the isolated native splash retest")
     if not args.baseline_file.is_file() or args.baseline_file.is_symlink():
         raise ValueError("Missing regular baseline file from the pinned partial checkout")
     baseline = args.baseline_file.read_bytes()
     candidate = Path(SHADER).read_bytes()
     fixture = Path(__file__).resolve().with_name("water-shots.gd")
-    driver = fixture.with_name("web_water_smoke.mjs")
     if (sha(baseline) != BASE_WATER or sha(candidate) != CANDIDATE
             or sha(fixture.read_bytes()) != SHOTS):
         raise ValueError("Require exact independently reviewed water before, candidate and shot fixture")
@@ -185,8 +177,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="lake-water-qa-") as tmp:
         work = Path(tmp)
         gate.copy_project(work)
-        gate.install(work, None)
-        engine = work / gate.ENGINE
+        engine = install_native(work, gate)
         if VERSION not in run([str(engine), "--version"], work, dict(os.environ), 60):
             raise ValueError("Unexpected pinned engine version")
         shader = work / SHADER
@@ -197,15 +188,15 @@ def main():
         after = capture(project, engine, "after", fixture, output / "after")
         if before[:2] != after[:2]:
             raise ValueError("A/B cameras, clocks or cast/splash details did not match")
-        smoke = web_smoke(project, work, engine, driver, chrome)
         (output / "comparison.json").write_text(json.dumps({
             "checkout_revision": revision, "baseline_commit": BASE, "baseline_water_sha256": BASE_WATER,
             "candidate_water_sha256": CANDIDATE, "fixture_sha256": SHOTS,
             "matched_poses_and_clocks": before[0], "matched_actual_splash": before[1],
             "same_phase_ring_visibility": {"before": before[2], "after": after[2]},
             "native": "Original LFS, Godot 4.6.1 Compatibility, Xvfb software GL",
-            "web": "Unmodified candidate single-threaded release started in private Chrome using loopback",
-            "web_smoke_stats": smoke, "scope": "No hardware timings, compiled artifacts or deploy; images are native only.",
+            "web": "Same exact candidate previously passed original-LFS unmodified software Chromium startup",
+            "web_baseline_run": PRIOR_WEB_RUN,
+            "scope": "Only native stills retested here; no hardware timing, compiled artifacts or deploy.",
         }, indent=2) + "\n")
 
 
