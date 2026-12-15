@@ -188,7 +188,8 @@ const cue = String.raw`new Promise(resolve => {
     const px = g.getImageData(0,0,w,h).data;
     const near = (i,r,b,c) => Math.abs(px[i]-r)+Math.abs(px[i+1]-b)+Math.abs(px[i+2]-c) < 19;
     let bite=0, charge=0, fight=0, result=0, pale=0, amber=0;
-    const tiles = Array(4).fill(0), ring = new Uint8Array(w*h);
+    const tiles = Array(4).fill(0), savedButtons = Array(4).fill(0), buttonSamples = Array(4).fill(0);
+    const savedGaps = Array(3).fill(0), gapSamples = Array(3).fill(0), ring = new Uint8Array(w*h);
     for (let y=0; y<h; y++) {
       for (let x=0; x<w; x++) {
         const i = (y*w+x)*4, u=x/w, v=y/h;
@@ -202,9 +203,21 @@ const cue = String.raw`new Promise(resolve => {
             px[i]>70 && px[i]-px[i+1]>30 && px[i+2]-px[i+1]>10) fight++;
         if (u>.30 && u<.70 && v>.04 && v<.10 && near(i,255,220,148)) result++;
         if (u>.40 && u<.60 && v>.27 && v<.76 && px[i]>140 && px[i+1]>140 && px[i+2]>140) pale++;
-        if (v>.885 && v<.935 && px[i]<40 && px[i+1]<62 && px[i+2]<68) {
-          const j=Math.floor((u-.224)/.140);
-          if (j>=0 && j<4) tiles[j]++;
+        if (v>.885 && v<.935) {
+          // CatchCard.rect(): left=width/2-353, stride=179, button width=169.
+          const tile=(u-.22421875)/.13984375, j=Math.floor(tile), f=tile-j;
+          if (j>=0 && j<4) {
+            if (px[i]<40 && px[i+1]<62 && px[i+2]<68) tiles[j]++;
+            const ink = px[i]<29 && px[i+1]<48 && px[i+2]<53;
+            if (f>.16 && f<.80) {
+              buttonSamples[j]++;
+              if (ink) savedButtons[j]++;
+            }
+            if (j<3 && f>169/179) {
+              gapSamples[j]++;
+              if (ink) savedGaps[j]++;
+            }
+          }
         }
       }
     }
@@ -225,7 +238,9 @@ const cue = String.raw`new Promise(resolve => {
       const dx=x1-x0,dy=y1-y0;
       if (dx>=3 && dx<=24 && dy>=3 && dy<=24) bite=Math.max(bite,q.length);
     }
-    resolve({bite,amber,charge,fight,result,pale,tiles,lock:!!document.pointerLockElement});
+    const buttonInk = savedButtons.map((n,i) => n / Math.max(1,buttonSamples[i]));
+    const gapInk = savedGaps.map((n,i) => n / Math.max(1,gapSamples[i]));
+    resolve({bite,amber,charge,fight,result,pale,tiles,buttonInk,gapInk,lock:!!document.pointerLockElement});
   });
 })`;
 
@@ -312,7 +327,15 @@ try {
     await browser.mouse(true);
     await seek(browser, x => !x.lock && x.tiles[0] < 200 && x.tiles[3] < 200 &&
       (x.fight > 12 || (x.tiles[1] > 220 && x.tiles[2] > 220)), 'Fight HUD', 100);
-    await seek(browser, x => !x.lock && x.result > 2 && x.tiles.every(n => n > 235), 'Catch card', 240);
+    // Four button interiors span the result card. Text colour is not reliable
+    // across browser rasterizers/fonts; never use it to decide whether to save.
+    const isCard = x => !x.lock && x.charge === 0 && x.fight < 8 &&
+      x.tiles.every(n => n > 235) && x.buttonInk.every(r => r > .63) && x.gapInk.every(r => r < .53);
+    const card = await seek(browser, isCard, 'Catch card', 240);
+    const confirmedCard = await browser.evalPage(cue);
+    if (!isCard(confirmedCard) || confirmedCard.tiles.some((n, i) => Math.abs(n - card.tiles[i]) > 24)) {
+      throw new Error('Catch card was not stable over two rendered frames');
+    }
     await browser.mouse(false);
     await browser.key('3','Digit3',51); // shipped "3: aquarium" disposition
     stored = await browser.until(journal, 'automatic IndexedDB save', 90);
