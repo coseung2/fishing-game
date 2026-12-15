@@ -2,11 +2,13 @@
 
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import zipfile
 
@@ -17,6 +19,16 @@ TEMPLATES = "Godot_v4.6.1-stable_export_templates.tpz"
 PINS = {
     ENGINE + ".zip": "a76fd0fe1d44a2dd6c065b6f7b434ad75f5593c07bda3d3017f8304f2d069acbcf0f39cb5d0976f0434b56e9ea852032ddbcbdb7e0ce1c75a47e1dacb6794bd7",
     TEMPLATES: "d80001711c07973b1fd3e88077ba99644e19db7c9e52627e16f38a2937879f809f94dbd8493936fb8204908bbc57a521d41173dce5208061fe4c99772490c541",
+}
+
+# Each feature and test land together. Pin merged features in REQUIRED so
+# deleting both sides cannot turn a required check into a silent skip.
+REQUIRED = ()
+FEATURES = {
+    "journal": ("scripts/save/CatchJournal.gd", "CatchJournalTrial", r"Catch journal: [1-9]\d* checks, 0 failures"),
+    "rigs": ("assets/fish/", "SpecimenTrial", r"Specimen trial: 3 rig slots, 2 profiles, 0 failures"),
+    "pointer": ("scripts/input/FishingPointer.gd", "PointerInputTrial", r"Fishing pointer: [1-9]\d* checks, 0 failures"),
+    "hero": ("assets/HeroApproach.gd", "HeroApproachTrial", r"Hero approach: 5 round trips, 5 casts, 0 failures"),
 }
 
 
@@ -54,7 +66,11 @@ def copy_project(work):
             total += dest.stat().st_size
     if not count:
         raise SystemExit("No project LFS assets found")
-    git("diff", "--quiet", "HEAD", "--", ".gitattributes", "fishing_3d")
+    diff = subprocess.run(["git", "diff", "--quiet", "HEAD", "--", ".gitattributes", "fishing_3d"], timeout=60)
+    if diff.returncode == 1:
+        raise SystemExit("Tracked changes in .gitattributes or fishing_3d; check out a clean commit before testing.")
+    if diff.returncode:
+        raise SystemExit(f"Unable to compare tracked project files with HEAD (git diff exit {diff.returncode}).")
     print(f"Verified {count} hydrated LFS files ({total:,} bytes)")
 
 
@@ -82,8 +98,66 @@ def install(work, archives):
                 (work / ENGINE).chmod(0o700)
 
 
-def verify(work):
+def select_checks(project, required):
+    """Allow an unmerged feature to be absent, never a half-present pair."""
+    unknown = set(required) - set(FEATURES) - {"pck"}
+    if unknown:
+        raise SystemExit(f"Unknown required features: {sorted(unknown)}")
+
+    def included(name, source, test):
+        path, suite = project / source, project / test
+        if name not in required and not path.exists() and not suite.exists():
+            return False
+        if not (path.is_dir() if source.endswith("/") else path.is_file()):
+            raise SystemExit(f"Missing {name} feature: {source} (paired with {test})")
+        if not suite.is_file():
+            raise SystemExit(f"Missing {name} test: {test} (paired with {source})")
+        return True
+
+    trials = {
+        "Smoke": r"CATCHES 50 TANK \d+",
+        "TechniqueTrial": r"caught \[50,\s*50\] mean seconds",
+        "CatchTrial": r"Catch trial: 5 journal entries, 2 in tank",
+    }
+    for feature, (source, name, marker) in FEATURES.items():
+        if included(feature, source, f"tests/{name}.gd"):
+            trials[name] = marker
+    inventory = included("pck", "tools/pck_inventory.py", "tools/test_pck_inventory.py")
+    return trials, inventory
+
+
+def verify_inventory(project, env, pck):
+    def python(*args):
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", *args], cwd=project, env=env,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=120,
+        )
+        if result.returncode:
+            for line in result.stdout.splitlines()[-30:]:
+                print("  " + line.replace("::", ": :"))
+            raise SystemExit(f"PCK check failed (exit {result.returncode})")
+        return result.stdout
+
+    tests = python("-m", "unittest", "discover", "-s", "tools", "-p", "test_pck_inventory.py")
+    match = re.search(r"Ran ([1-9]\d*) tests?\b", tests)
+    if not match:
+        raise SystemExit("No inventory tests ran")
+    # Request all entries, not merely the largest 20. A partial report fails closed.
+    report = json.loads(python("tools/pck_inventory.py", pck, "--json", "--verify-payloads", "--top", "250000"))
+    entries = report["largest_files"]
+    if (not report["payload_md5_verified"] or not entries or len(entries) != report["files"]
+            or report["pack_bytes"] != pck.stat().st_size):
+        raise SystemExit("Incomplete PCK inventory or payload verification")
+    if any(row["path"].startswith("res://tools/") for row in entries):
+        raise SystemExit("QA tools leaked into the Web release PCK")
+    missing = sum(not row["target_in_pack"] for row in report["remaps"])
+    print(f"PCK: {match[1]} tests, {len(entries)} verified payloads, no tools, "
+          f"{missing} absent remap targets, {len(report['remap_metadata_unparsed'])} unparsed remaps")
+
+
+def verify(work, required=()):
     project = work / "fishing_3d"
+    trials, inventory = select_checks(project, (*REQUIRED, *required))
     env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"),
            "PATH": os.defpath, "LANG": "C.UTF-8"}
 
@@ -107,17 +181,6 @@ def verify(work):
     run("--version", marker=r"4\.6\.1\.stable\.official\.14d19694e")
     run("--import", limit=600)
     run("--quit-after", "5")  # configured main scene, not a test wrapper
-    trials = {
-        "Smoke": r"CATCHES 50 TANK \d+",
-        "TechniqueTrial": r"caught \[50,\s*50\] mean seconds",
-        "CatchTrial": r"Catch trial: 5 journal entries, 2 in tank",
-    }
-    if (project / "scripts/save/CatchJournal.gd").exists() or (project / "tests/CatchJournalTrial.gd").exists():
-        trials["CatchJournalTrial"] = r"Catch journal: [1-9]\d* checks, 0 failures"
-    if (project / "assets/fish").exists() or (project / "tests/SpecimenTrial.gd").exists():
-        trials["SpecimenTrial"] = r"Specimen trial: 3 rig slots, 2 profiles, 0 failures"
-    if (project / "scripts/input/FishingPointer.gd").exists() or (project / "tests/PointerInputTrial.gd").exists():
-        trials["PointerInputTrial"] = r"Fishing pointer: [1-9]\d* checks, 0 failures"
     for name, marker in trials.items():
         run("--script", f"tests/{name}.gd", marker=marker)
 
@@ -132,18 +195,22 @@ def verify(work):
         print(artifact.name, artifact.stat().st_size, "bytes")
     if "const GODOT_THREADS_ENABLED = false;" not in (web / "index.html").read_text():
         raise SystemExit("Expected a single-threaded Web export")
+    if inventory:
+        verify_inventory(project, env, web / "index.pck")
     print("Web export passed; nothing deployed or uploaded.")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archives", type=Path, help="Reuse the two pinned release archives offline")
+    parser.add_argument("--require", choices=(*FEATURES, "pck"), action="append", default=[],
+                        help="Require this feature and its tests even if both are absent; repeat for more")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="fishing-gate-") as tmp:
         work = Path(tmp)
         copy_project(work)
         install(work, args.archives)
-        verify(work)
+        verify(work, args.require)
 
 
 if __name__ == "__main__":
