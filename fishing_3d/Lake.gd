@@ -12,7 +12,10 @@ var ring_at=Vector3.ZERO
 var audio=AudioStreamPlayer.new()
 var hud=preload("res://Hud.gd").new()
 var ui=CanvasLayer.new()
-var look_after=0
+const FishingPointer=preload('res://scripts/input/FishingPointer.gd')
+var pointer=FishingPointer.new()
+var pointer_help
+var _tap_to_strike=false
 var screen='intro'
 var title
 var hint
@@ -80,6 +83,8 @@ func _ready():
 	title=label(66,.066,.49,900,100)
 	hint=label(21,.07,.66,1070,100)
 	status=label(20,.045,.055,1170,45)
+	pointer_help=label(18,.045,.12,1170,36)
+	pointer.setup()
 	dot=label(27,.5,.5,35,40)
 	dot.position-=Vector2(5,21)
 	dot.text='·'
@@ -147,23 +152,14 @@ func decide(place):
 func notify(text):
 	message.text=text
 	expire=3.4
-func menu(next):
+func menu(next, capture_click=false):
 	screen=next
-	look_after=Time.get_ticks_msec()+300
 	if next=='pause': set_audio(false)
 	var play=screen=='play'
-	p.turn=0
-	p.zoom=false
-	f.held=false
-	if not play and f.phase=='charge': f.cancel()
-	if OS.has_feature("web"):
-		Input.mouse_mode=Input.MOUSE_MODE_HIDDEN if play else Input.MOUSE_MODE_VISIBLE
-		if play:
-			JavaScriptBridge.eval("document.querySelector('canvas').requestPointerLock?.()?.catch(()=>console.info('Using free mouse look'))")
-		else:
-			JavaScriptBridge.eval("if(document.pointerLockElement) document.exitPointerLock()")
-	else:
-		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if play else Input.MOUSE_MODE_VISIBLE
+	_reset_hand()
+	if play: pointer.begin(capture_click)
+	else: pointer.stop()
+	_show_pointer_help()
 	tank_cam.current=next=='tank'
 	if next!='tank': p.eye.current=true
 	gear.rod.visible=play
@@ -187,7 +183,7 @@ func menu(next):
 			status.hide()
 		'intro','pause':
 			title.text='산빛 저수지' if next=='intro' else '잠시 쉬어 가기'
-			hint.text='클릭하면 낚시터로    /    마우스로 시점 이동     WASD 걷기     Shift 달리기     Space 점프\n왼쪽 버튼을 길게 눌렀다 놓아 던지기     입질이 오면 계속 누르기\nB 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     Esc 일시 정지'
+			hint.text='클릭 또는 Enter로 낚시 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\n마우스로 시점 이동     왼쪽 버튼을 길게 눌렀다 놓아 던지기     입질이 오면 계속 누르기\nB 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     Esc 일시 정지'
 		'tank':
 			title.text='나의 수족관'
 			title.anchor_top=.085
@@ -208,7 +204,33 @@ func menu(next):
 				if next=='book': hint.text+=('%02d     '%(i+1))+(f.catalog[i].name+'    ·    '+str(f.catalog[i].depth_min)+' ~ '+str(f.catalog[i].depth_max)+' m    /    최고 %.1f cm'%longest if count else '미발견')+'\n'
 				else: hint.text+='%s     %d마리     최대 %.1f cm\n'%[f.catalog[i].name,count,longest]
 			hint.text+='\n클릭해서 돌아가기'
+func _reset_hand():
+	pointer.reset_gesture()
+	_tap_to_strike=false
+	p.zoom=false
+	f.held=false
+	if f.phase=='charge': f.cancel()
+
+func _show_pointer_help():
+	pointer_help.visible=screen=='play' and pointer.mode in ['pending','drag']
+	var copy='마우스를 고정하는 중…' if pointer.mode=='pending' else '끌어서 시점 이동  /  누른 채 움직이지 않고 던지기  /  입질엔 톡, 이후 눌러 감기  /  L 고정 시도'
+	if pointer_help.text!=copy: pointer_help.text=copy
+
+func _poll_pointer():
+	var before=pointer.mode
+	if not pointer.poll():
+		menu('pause')
+		status.text='마우스 연결이 풀렸어요. 클릭해서 다시 고정하거나 Enter로 돌아가세요.'
+		return false
+	if before!=pointer.mode: _show_pointer_help()
+	return true
+
+func _turn_view(delta: Vector2):
+	if delta.is_finite() and delta!=Vector2.ZERO: p.look(delta.limit_length(300.0))
+
 func _input(e):
+	if screen=='play' and (not e is InputEventMouseMotion or (pointer.mode=='drag' and pointer.down)):
+		if not _poll_pointer(): return
 	if screen in ['lift','release','result']:
 		if e is InputEventKey and e.pressed and e.physical_keycode==KEY_M: set_audio(not audible)
 		if screen=='result': card.handle(e)
@@ -217,8 +239,14 @@ func _input(e):
 		if e.keycode==KEY_ESCAPE:
 			menu('pause')
 			return
-		if screen!='play': return
+		if screen!='play':
+			if e.keycode in [KEY_ENTER,KEY_KP_ENTER]: menu('play')
+			return
 		match e.physical_keycode:
+			KEY_L:
+				if OS.has_feature('web') and pointer.mode=='drag' and not pointer.down and f.phase=='idle':
+					pointer.begin(true)
+					_show_pointer_help()
 			KEY_M:
 				set_audio(not audible)
 			KEY_F: p.lamp.visible=not p.lamp.visible
@@ -242,18 +270,48 @@ func _input(e):
 			KEY_G: w.sun.shadow_enabled=not w.sun.shadow_enabled
 	if e is InputEventMouseButton:
 		if screen!='play':
-			if e.pressed and e.button_index==1:
-				menu('play')
+			if e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+				menu('play',e.device!=InputEvent.DEVICE_ID_EMULATION)
+			return # The entry down/up isn't a fishing gesture.
+		# Include queued captured motion when releasing the cast between frames.
+		_turn_view(pointer.web_motion(get_viewport().get_visible_rect().size))
+		if e.is_canceled():
+			_reset_hand()
 			return
-		if e.button_index==1: f.click(e.pressed,p,w)
-		if e.button_index==2: p.zoom=e.pressed
-	if e is InputEventMouseMotion and screen=='play' and Time.get_ticks_msec()>look_after and e.relative.length()<300: p.look(e)
+		if e.button_index==MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				if pointer.press(e.device,e.position):
+					# An unlocked look drag must not set the hook on its down event.
+					_tap_to_strike=pointer.uses_drag and f.phase=='bite'
+					if not _tap_to_strike: f.click(true,p,w)
+			else:
+				var released=pointer.release(e.device,e.position)
+				match released:
+					FishingPointer.Release.FISH:
+						if _tap_to_strike and f.phase=='bite': f.click(true,p,w)
+						f.click(false,p,w)
+					FishingPointer.Release.DRAG:
+						f.held=false
+						if f.phase=='charge': f.cancel()
+				if released!=FishingPointer.Release.IGNORE: _tap_to_strike=false
+		if e.button_index==MOUSE_BUTTON_RIGHT: p.zoom=e.pressed
+	if e is InputEventMouseMotion and screen=='play':
+		var delta=pointer.motion(e.device,e.position,e.relative)
+		if pointer.dragging:
+			f.held=false
+			if f.phase=='charge': f.cancel()
+		_turn_view(delta)
+
 func _notification(what):
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
 		if screen=='play': menu('pause')
 		elif audible: set_audio(false)
+
+func _exit_tree():
+	pointer.stop()
+
 func _physics_process(dt):
-	if screen!='play': return
+	if screen!='play' or not _poll_pointer(): return
 	p.step(dt,f.phase=='idle')
 	var last=f.phase
 	f.tick(dt,p)
@@ -278,7 +336,9 @@ func _physics_process(dt):
 	landing.follow()
 	expire-=dt
 func _process(_dt):
-	if screen!='play':
+	if screen=='play':
+		_turn_view(pointer.web_motion(get_viewport().get_visible_rect().size))
+	else:
 		ring_time+=_dt
 		w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
 	w.reflect_lake(p.eye)
