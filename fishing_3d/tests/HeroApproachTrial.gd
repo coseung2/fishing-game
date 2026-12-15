@@ -104,4 +104,14 @@ func _check_art() -> void:
 	_check(triangles > 0 and triangles <= 1000, "Approach triangle budget: %s" % triangles)
 	var path := group.get_node_or_null("WeatheredGravel") as MeshInstance3D
 	_check(path != null and path.get_aabb().position.z > 39.03, "Gravel overlaps the deck")
+	if path != null:
+		var gravel := path.material_override as StandardMaterial3D
+		var colors: PackedColorArray = path.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+		var faint := 0
+		var core := 0
+		for color in colors:
+			faint += int(color.a <= 0.01)
+			core += int(color.a >= 0.6)
+		_check(gravel != null and gravel.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA
+				and faint > 0 and core > 0, "Missing local gravel feathering")
 	print("Hero approach: %d meshes, %d triangles" % [meshes.size(), triangles])

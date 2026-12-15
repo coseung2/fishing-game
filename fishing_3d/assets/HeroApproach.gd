@@ -33,8 +33,12 @@ static func place(world: Node3D) -> void:
 	gravel.uv1_world_triplanar = false
 	gravel.uv1_scale = Vector3.ONE
 	gravel.vertex_color_use_as_albedo = true
-	gravel.albedo_color = Color("c9b99c")
-	gravel.normal_scale = 0.72
+	# Only this small strip blends: let the existing soil and leaves read
+	# through the shoulders and between grains, without a second overlay.
+	gravel.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gravel.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	gravel.albedo_color = Color("f0e3c3")
+	gravel.normal_scale = 0.63
 	_part(group, &"WeatheredGravel", _gravel_mesh(), Vector3.ZERO, gravel)
 
 	var concrete := Props.surface("concrete_floor_worn_001").duplicate() as StandardMaterial3D
@@ -79,13 +83,17 @@ static func _gravel_mesh() -> ArrayMesh:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(SECTIONS.size() - 1):
+		var near_fade := _end_fade(i)
+		var far_fade := _end_fade(i + 1)
 		for k in range(CROSS.size() - 1):
 			var a := _point(i, CROSS[k])
 			var b := _point(i, CROSS[k + 1])
 			var c := _point(i + 1, CROSS[k + 1])
 			var d := _point(i + 1, CROSS[k])
-			_triangle(tool, a, b, c, Vector3(CROSS[k], CROSS[k + 1], CROSS[k + 1]))
-			_triangle(tool, a, c, d, Vector3(CROSS[k], CROSS[k + 1], CROSS[k]))
+			_triangle(tool, a, b, c, Vector3(CROSS[k], CROSS[k + 1], CROSS[k + 1]),
+					Vector3(near_fade, near_fade, far_fade))
+			_triangle(tool, a, c, d, Vector3(CROSS[k], CROSS[k + 1], CROSS[k]),
+					Vector3(near_fade, far_fade, far_fade))
 	tool.index()
 	tool.generate_tangents()
 	return tool.commit()
@@ -105,25 +113,31 @@ static func _point(i: int, t: float) -> Vector3:
 	return Vector3(p.x, YARD_SURFACE, p.y)
 
 
+static func _end_fade(i: int) -> float:
+	var sections_from_end := minf(float(i), float(SECTIONS.size() - 1 - i))
+	return smoothstep(0.0, 1.12, sections_from_end)
+
+
 static func _triangle(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3,
-		t: Vector3) -> void:
+		t: Vector3, fade: Vector3) -> void:
 	# Godot front faces are clockwise, keeping the planar strip single-sided.
-	_vertex(tool, a, t.x)
+	_vertex(tool, a, t.x, fade.x)
 	if (b - a).cross(c - a).y > 0:
-		_vertex(tool, c, t.z)
-		_vertex(tool, b, t.y)
+		_vertex(tool, c, t.z, fade.z)
+		_vertex(tool, b, t.y, fade.y)
 	else:
-		_vertex(tool, b, t.y)
-		_vertex(tool, c, t.z)
+		_vertex(tool, b, t.y, fade.y)
+		_vertex(tool, c, t.z, fade.z)
 
 
-static func _vertex(tool: SurfaceTool, p: Vector3, t: float) -> void:
-	# Patches of ground colour soften the margins without alpha, an extra
-	# light, or consuming Reservoir's global random sequence.
-	var border := smoothstep(0.58, 1.0, absf(t))
-	var grain := 0.97 + 0.03 * sin(p.x * 2.4 + p.z * 1.8)
-	var tint := Color(grain, grain, grain).lerp(Color("aba18b"), border * 0.79)
+static func _vertex(tool: SurfaceTool, p: Vector3, t: float, fade: float) -> void:
+	# Deterministic patchiness over the existing strip, independent of the
+	# forest RNG. Preserve actual leaf litter at the margins on both sides.
+	var mottled := 0.5 + 0.32 * sin(p.x * 17.0 + p.z * 9.0) + 0.18 * sin(p.x * 6.7 - p.z * 13.1)
+	var shoulder := 1.0 - smoothstep(0.44 + 0.2 * mottled, 1.0, absf(t))
+	var opacity := (0.70 + 0.15 * mottled) * shoulder * fade
+	var tint := Color(1.0, 0.97 + 0.03 * mottled, 0.91 + 0.09 * mottled, opacity)
 	tool.set_color(tint)
 	tool.set_normal(Vector3.UP)
-	tool.set_uv(Vector2(p.x, p.z) * 0.82)
+	tool.set_uv(Vector2(p.x, p.z) * 0.69)
 	tool.add_vertex(p)
