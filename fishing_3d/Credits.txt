@@ -90,3 +90,13 @@ https://www.jstage.jst.go.jp/article/ichthy/73/0/73_9/_pdf/-char/ja#page=2
 https://www.jstage.jst.go.jp/article/ichthy/73/0/73_9/_pdf/-char/ja#page=4
 https://mdc.mo.gov/discover-nature/field-guide/rainbow-trout
 https://nas.er.usgs.gov/queries/factsheet.aspx?SpeciesID=910
+
+Japanese seabass (농어, Lateolabrax japonicus; slot 3)
+assets/fish/japanese-seabass.glb
+SHA-256 d987726f85a3300506e51666cb5f4b26ae61525603a982a137238318c205e9bf
+Original model, painted textures, rig and animation from the Blender-free
+Freshwater Field Kit legacy-slot generator. The delivery permits copying,
+modifying and reusing this authored GLB and its generator in this game and
+the recipient's projects. Reference imagery was for observation only; it
+is not included or licensed here. This records asset-specific provenance,
+not a project-wide license or authorization for public release.
