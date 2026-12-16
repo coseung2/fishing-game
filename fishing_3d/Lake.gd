@@ -41,6 +41,17 @@ var _retry_from_disk=false
 var _web_save_hint_shown=false
 var tank=Node3D.new()
 var tank_cam=Camera3D.new()
+const AquariumPresentation=preload("res://assets/AquariumPresentation.gd")
+const AquariumNavigator=preload("res://scripts/aquarium/AquariumNavigator.gd")
+const AquariumDecor=preload("res://scripts/aquarium/AquariumDecor.gd")
+var aquarium_nav=AquariumNavigator.new()
+var aquarium_decor=AquariumDecor.new()
+var aquarium_save_path: String = AquariumDecor.DEFAULT_PATH
+var _aquarium_walk_guard := false
+var _aquarium_web_window
+var _aquarium_web_document
+var _aquarium_web_blur_callback
+var _aquarium_web_visibility_callback
 var prev_screen=''
 const SAVE='user://reservoir_demo_v1.json'
 func label(size,x,y,wide,high):
@@ -115,12 +126,19 @@ func _ready():
 	var bg=BoxMesh.new()
 	bg.size=Vector3(20,12,.12)
 	var backdrop=w.draw_mesh(tank,bg,Vector3(0,0,-2),w.material('154559'))
-	preload('res://assets/AquariumPresentation.gd').install(backdrop,p.eye)
+	AquariumPresentation.install(backdrop,p.eye)
 	var glow=OmniLight3D.new()
 	glow.position=Vector3(0,1,1)
 	glow.light_color=Color('88edff')
 	glow.light_energy=4
 	tank.add_child(glow)
+	# Keep the three direct stage children and all resident indices stable.
+	add_child(aquarium_nav)
+	aquarium_nav.setup(tank_cam,ui)
+	aquarium_nav.exit_requested.connect(_leave_aquarium)
+	backdrop.add_child(aquarium_decor)
+	aquarium_decor.configure(tank_cam,aquarium_save_path,Callable(AquariumPresentation,"_sand_y"),ui)
+	aquarium_decor.editing_changed.connect(aquarium_nav.set_editing)
 	_sync_tank_from_journal()
 	menu('intro')
 	if not journal.notice.is_empty(): status.text=journal.notice
@@ -196,7 +214,14 @@ func notify(text):
 	message.text=text
 	expire=3.4
 func menu(next, capture_click=false):
+	var was_tank: bool = screen=='tank'
 	screen=next
+	if was_tank and next!='tank':
+		_aquarium_walk_guard=_aquarium_movement_held()
+	elif next=='tank' and not was_tank:
+		# Do not carry the lake walk's horizontal momentum through a visit.
+		p.velocity.x=0.0
+		p.velocity.z=0.0
 	if next=='pause': set_audio(false)
 	var play=screen=='play'
 	_reset_hand()
@@ -207,6 +232,10 @@ func menu(next, capture_click=false):
 		_refresh_pointer_ui()
 	tank_cam.current=next=='tank'
 	if next!='tank': p.eye.current=true
+	aquarium_nav.set_opened(next=='tank')
+	aquarium_decor.set_active(next=='tank')
+	if was_tank!=(next=='tank'):
+		_set_aquarium_web_focus_hooks(next=='tank')
 	gear.rod.visible=play
 	dot.visible=play
 	shade.visible=not play and next!='tank'
@@ -233,7 +262,7 @@ func menu(next, capture_click=false):
 			title.text='나의 수족관'
 			title.anchor_top=.085
 			hint.anchor_top=.84
-			hint.text='최근 입수한 물고기 %d마리   ·   클릭해서 돌아가기' % (tank.get_child_count()-3)
+			hint.text='최근 입수한 물고기 %d마리   ·   Esc로 돌아가기' % (tank.get_child_count()-3)
 		'bag','book':
 			title.anchor_top=.14
 			hint.anchor_top=.32
@@ -360,7 +389,83 @@ func _poll_pointer():
 func _turn_view(delta: Vector2):
 	if delta.is_finite() and delta!=Vector2.ZERO: p.look(delta.limit_length(300.0))
 
+func _leave_aquarium() -> void:
+	if screen!='tank':
+		return
+	# Aquarium controls may never enter the fishing pointer/cast lifecycle.
+	# The following, separate pause-screen click or Enter resumes the lake.
+	menu('pause')
+	status.text='수족관에서 나왔어요. 클릭 또는 Enter로 낚시를 이어가세요.'
+
+func _aquarium_movement_held() -> bool:
+	for key in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN,KEY_SPACE,KEY_C]:
+		if Input.is_physical_key_pressed(key) or Input.is_key_pressed(key):
+			return true
+	return false
+
+func _clear_aquarium_focus() -> void:
+	if screen!='tank':
+		return
+	# A GUI button armed before a window-only blur cannot confirm from a
+	# stale release. The owned world gestures are independently retired below.
+	var armed := get_viewport().gui_get_focus_owner() as BaseButton
+	if armed!=null and ui.is_ancestor_of(armed):
+		var disabled := armed.disabled
+		armed.disabled=true
+		armed.release_focus()
+		armed.disabled=disabled
+	aquarium_nav.clear_input()
+	aquarium_decor.clear_input()
+
+func _aquarium_web_blur(_args: Array) -> void:
+	_clear_aquarium_focus()
+
+func _aquarium_web_visibility(_args: Array) -> void:
+	if _aquarium_web_document!=null and bool(_aquarium_web_document.hidden):
+		_clear_aquarium_focus()
+
+func _set_aquarium_web_focus_hooks(active: bool) -> void:
+	if not OS.has_feature('web'):
+		return
+	if active:
+		if _aquarium_web_window!=null:
+			return
+		# Window-only blur in Godot Web clears Input's tables without KeyUp.
+		# This observer exists only while aquarium gestures can be armed.
+		_aquarium_web_window=JavaScriptBridge.get_interface('window')
+		_aquarium_web_document=JavaScriptBridge.get_interface('document')
+		if _aquarium_web_window!=null:
+			_aquarium_web_blur_callback=JavaScriptBridge.create_callback(_aquarium_web_blur)
+			_aquarium_web_window.addEventListener('blur',_aquarium_web_blur_callback)
+		if _aquarium_web_document!=null:
+			_aquarium_web_visibility_callback=JavaScriptBridge.create_callback(_aquarium_web_visibility)
+			_aquarium_web_document.addEventListener('visibilitychange',_aquarium_web_visibility_callback)
+	else:
+		if _aquarium_web_window!=null:
+			_aquarium_web_window.removeEventListener('blur',_aquarium_web_blur_callback)
+		if _aquarium_web_document!=null:
+			_aquarium_web_document.removeEventListener('visibilitychange',_aquarium_web_visibility_callback)
+		_aquarium_web_window=null
+		_aquarium_web_document=null
+		_aquarium_web_blur_callback=null
+		_aquarium_web_visibility_callback=null
+
+func _route_aquarium_input(e: InputEvent) -> void:
+	# An already-owned gesture gets its move/up even across another control.
+	if aquarium_nav.owns_pointer(e):
+		aquarium_nav.handle_input(e)
+	elif aquarium_decor.owns_pointer(e):
+		aquarium_decor.route_input(e)
+	elif aquarium_nav.wants_gui(e) or aquarium_decor.wants_gui(e):
+		return # Godot's real Controls receive their own gesture, not the world.
+	elif not aquarium_decor.route_input(e) and not aquarium_nav.handle_input(e):
+		return
+	get_viewport().set_input_as_handled()
+
 func _input(e):
+	if screen=='tank':
+		_route_aquarium_input(e)
+		return
 	if screen=='play' and (not e is InputEventMouseMotion or (pointer.mode=='drag' and pointer.down)):
 		if not _poll_pointer(): return
 	if screen=='play' and _route_pointer_relock(e):
@@ -450,14 +555,20 @@ func _input(e):
 func _notification(what):
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
 		if screen=='play': menu('pause')
-		elif audible: set_audio(false)
+		elif screen=='tank':
+			_clear_aquarium_focus()
+		if audible: set_audio(false)
 
 func _exit_tree():
+	_set_aquarium_web_focus_hooks(false)
 	pointer.stop()
 
 func _physics_process(dt):
 	if screen!='play' or not _poll_pointer(): return
-	p.step(dt,f.phase=='idle')
+	if _aquarium_walk_guard and not _aquarium_movement_held():
+		_aquarium_walk_guard=false
+	if not _aquarium_walk_guard:
+		p.step(dt,f.phase=='idle')
 	var last=f.phase
 	f.tick(dt,p)
 	if screen!='play': return
