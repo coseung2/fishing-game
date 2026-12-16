@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<!--
+Modified from Godot 4.6.1 stable, web_nothreads_release.zip, godot.html.
+Local changes: require exclusive access before mounting saves; explicit memory-only play where locking is unavailable.
+MIT License
+
+Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md).
+Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<html lang="ko">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<title>$GODOT_PROJECT_NAME</title>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: white;
+	background-color: black;
+	overflow: hidden;
+	touch-action: none;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status, #status-splash, #status-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+}
+
+#status, #status-splash {
+	top: 0;
+	bottom: 0;
+}
+
+#status {
+	background-color: $GODOT_SPLASH_COLOR;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+}
+
+#status-splash {
+	max-height: 100%;
+	max-width: 100%;
+	margin: auto;
+}
+
+#status-splash.show-image--false {
+	display: none;
+}
+
+#status-splash.fullsize--true {
+	height: 100%;
+	width: 100%;
+	object-fit: contain;
+}
+
+#status-splash.use-filter--false {
+	image-rendering: pixelated;
+}
+
+#status-progress, #status-notice {
+	display: none;
+}
+
+#status-progress {
+	bottom: 10%;
+	width: 50%;
+	margin: 0 auto;
+}
+
+#status-notice button {
+	cursor: pointer;
+	min-height: 44px;
+	margin-top: 0.75rem;
+	padding: 0.5rem 1rem;
+	border: 0;
+	border-radius: 0.4rem;
+	color: #102929;
+	background-color: #f2dfaf;
+	font: inherit;
+}
+
+#status-notice button + button {
+	margin-inline-start: 0.5rem;
+	background-color: transparent;
+	color: white;
+	border: 1px solid currentColor;
+}
+
+#session-only {
+	position: fixed;
+	bottom: max(0.4rem, env(safe-area-inset-bottom));
+	left: max(0.4rem, env(safe-area-inset-left));
+	padding: 0.2rem 0.45rem;
+	background-color: #102929ee;
+	color: #f2dfaf;
+	border-radius: 0.35rem;
+	font: 600 0.8rem/1.3 sans-serif;
+	pointer-events: none;
+	user-select: none;
+}
+
+#status-notice {
+	background-color: #5b3943;
+	border-radius: 0.5rem;
+	border: 1px solid #9b3943;
+	color: #e0e0e0;
+	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
+	line-height: 1.3;
+	margin: 0 1rem;
+	overflow: auto;
+	touch-action: pan-y;
+	padding: 1rem;
+	text-align: center;
+	z-index: 1;
+}
+		</style>
+		$GODOT_HEAD_INCLUDE
+	</head>
+	<body>
+		<canvas id="canvas">
+			캔버스를 지원하는 브라우저에서 열어 주세요.
+		</canvas>
+
+		<div id="session-only" role="status" hidden>저장 안 됨</div>
+
+		<noscript>
+			자바스크립트를 켜고 다시 열어 주세요.
+		</noscript>
+
+		<div id="status">
+			<img id="status-splash" class="$GODOT_SPLASH_CLASSES" src="$GODOT_SPLASH" alt="">
+			<progress id="status-progress"></progress>
+			<div id="status-notice" role="alert"></div>
+		</div>
+
+		<script src="$GODOT_URL"></script>
+		<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const SAVE_SESSION = "sanbit-reservoir:godot-userfs";
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusProgress = document.getElementById('status-progress');
+	const statusNotice = document.getElementById('status-notice');
+
+	let initializing = true;
+	let statusMode = '';
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			statusOverlay.remove();
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		const lines = text.split('\n');
+		lines.forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		if (err instanceof Error) {
+			setStatusNotice(err.message);
+		} else if (typeof err === 'string') {
+			setStatusNotice(err);
+		} else {
+			setStatusNotice('An unknown error occurred.');
+		}
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	function offerReload(message) {
+		setStatusNotice(message);
+		const retry = document.createElement('button');
+		retry.type = 'button';
+		retry.textContent = '다시 시도';
+		retry.addEventListener('click', () => window.location.reload());
+		statusNotice.appendChild(retry);
+		setStatusMode('notice');
+	}
+
+	function offerTemporary(message) {
+		offerReload(message + '\n저장 없이 시작하면 기존 기록을 불러오지 않아요.\n이번 기록은 새로고침하거나 창을 닫으면 사라져요.');
+		const play = document.createElement('button');
+		play.type = 'button';
+		play.textContent = '저장 없이 시작';
+		play.addEventListener('click', () => {
+			const badge = document.getElementById('session-only');
+			badge.hidden = false;
+			// Explicit opt-in only. In 4.6.1 an empty array skips IDBFS entirely.
+			launch({ ...GODOT_CONFIG, persistentPaths: [] }, () => { badge.hidden = true; });
+		}, { once: true });
+		statusNotice.appendChild(play);
+	}
+
+	function launch(config, exited) {
+		setStatusMode('progress');
+		Promise.resolve().then(() => new Engine(config).startGame({
+			'onExit': exited,
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					statusProgress.value = current;
+					statusProgress.max = total;
+				} else {
+					statusProgress.removeAttribute('value');
+					statusProgress.removeAttribute('max');
+				}
+			},
+		})).then(() => setStatusMode('hidden')).catch((err) => {
+			console.error(err);
+			offerReload('게임을 불러오지 못했어요. 연결을 확인한 뒤 다시 시도하세요.');
+		});
+	}
+
+	// Godot populates a private IDBFS snapshot during engine initialization.
+	// A second tab must never mount a competing snapshot, even read-only.
+	async function startSafely() {
+		let answered = false;
+		try {
+			const locks = navigator.locks;
+			if (!locks || typeof locks.request !== 'function') {
+				offerTemporary('이 환경에서는 낚시 기록을 보호할 수 없어요.\nWeb Locks를 지원하는 브라우저에서 HTTPS 또는 로컬 주소로 열어 주세요.');
+				return;
+			}
+			await locks.request(SAVE_SESSION, { mode: 'exclusive', ifAvailable: true }, (lock) => {
+				answered = true;
+				if (!lock) {
+					offerReload('다른 탭에서 산빛 저수지가 열려 있어요.\n그 탭에서 계속하거나, 저장을 마치고 닫은 뒤 여기서 다시 시도하세요.');
+					return;
+				}
+				window.addEventListener('pageshow', (event) => {
+					if (event.persisted) window.location.reload();
+				});
+				// startGame resolves at boot. Keep ownership through blur, pagehide,
+				// partial startup errors and final sync, until onExit or document end.
+				return new Promise(exited => launch(GODOT_CONFIG, exited));
+			});
+		} catch (err) {
+			// Never start another engine after a lock callback or unknown failure.
+			if (answered) return;
+			if (err && ['SecurityError', 'NotAllowedError', 'NotSupportedError'].includes(err.name)) {
+				offerTemporary('브라우저에서 낚시 기록 보호를 허용하지 않았어요.\n브라우저 설정을 확인하거나 새 창에서 열어 주세요.');
+			} else {
+				offerReload('낚시 기록 보호를 시작하지 못했어요. 다시 시도해 주세요.');
+			}
+		}
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+			let serviceWorkerRegistrationPromise;
+			try {
+				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
+			} catch (err) {
+				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
+			}
+			// There's a chance that installing the service worker would fix the issue
+			Promise.race([
+				serviceWorkerRegistrationPromise.then((registration) => {
+					if (registration != null) {
+						return Promise.reject(new Error('Service worker already exists.'));
+					}
+					return registration;
+				}).then(() => new Engine(GODOT_CONFIG).installServiceWorker()),
+				// For some reason, `getRegistration()` can stall
+				new Promise((resolve) => {
+					setTimeout(() => resolve(), 2000);
+				}),
+			]).then(() => {
+				// Reload if there was no error.
+				window.location.reload();
+			}).catch((err) => {
+				console.error('Error while registering service worker:', err);
+			});
+		} else {
+			// Display the message as usual
+			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
+			displayFailureNotice(missingMsg + missing.join('\n'));
+		}
+	} else {
+		setStatusMode('progress');
+		startSafely();
+	}
+}());
+		</script>
+	</body>
+</html>

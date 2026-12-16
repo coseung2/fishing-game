@@ -8,6 +8,8 @@ var dragging=false
 var hover=-1
 var busy=false
 var note=''
+var can_release_unrecorded=false
+var confirming_unrecorded=false
 var active_record=false
 var snap_name=''
 func _ready():
@@ -18,8 +20,14 @@ func open(best):
 	active_record=best
 	dragging=false
 	note=''
+	can_release_unrecorded=false
+	confirming_unrecorded=false
 	hover=-1
 	show()
+	queue_redraw()
+func save_failed(text):
+	note=text
+	can_release_unrecorded=true
 	queue_redraw()
 func label_at(x,y,s,px,col):
 	var width=FONT.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
@@ -27,6 +35,17 @@ func label_at(x,y,s,px,col):
 	draw_string_outline(FONT,at,s,HORIZONTAL_ALIGNMENT_LEFT,-1,px,4,Color('09161b77'))
 	draw_string(FONT,at,s,HORIZONTAL_ALIGNMENT_LEFT,-1,px,col)
 func rect(i): return Rect2(size.x*.5-353+i*179,size.y-96,169,56)
+func unrecorded_rect(): return Rect2(size.x*.5-119,size.y-37,238,29)
+func confirmation_rect(i): return Rect2(size.x*.5-212+i*218,size.y-96,206,56)
+func option(bounds, text, active, color, px=22):
+	var style=StyleBoxFlat.new()
+	style.bg_color=Color('23574f') if active else INK
+	style.border_color=GOLD if active else Color('bed2c96e')
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(12)
+	draw_style_box(style,bounds)
+	var pos=bounds.get_center()
+	label_at(pos.x,pos.y+px*.36,text,px,color)
 func _draw():
 	if not visible or not game or game.pending.is_empty(): return
 	var r=game.pending
@@ -41,23 +60,46 @@ func _draw():
 	label_at(x,111,fish.name,45,Color.WHITE)
 	var weight='%.2f kg'%(r.grams/1000.) if r.grams>=1000 else '%d g'%r.grams
 	label_at(x,size.y-174,'%.1f cm      /      '%r.cm+weight,34,Color.WHITE)
+	if confirming_unrecorded:
+		label_at(x,size.y-127,'지금 방생하면 이 물고기는 기록이나 수족관에 남지 않아요.',19,GOLD)
+		option(confirmation_rect(0),'Esc   취소',hover==0,ICE)
+		option(confirmation_rect(1),'Y   기록 없이 방생',hover==1,GOLD)
+		return
 	label_at(x,size.y-127,'드래그  회전      휠  확대      더블클릭  원위치' if note=='' else note,19,ICE)
 	for i in 4:
-		var style=StyleBoxFlat.new()
-		style.bg_color=Color('23574f') if hover==i else INK
-		style.border_color=GOLD if hover==i else Color('bed2c96e')
-		style.set_border_width_all(1)
-		style.set_corner_radius_all(12)
-		draw_style_box(style,rect(i))
-		var pos=rect(i).get_center()
-		label_at(pos.x,pos.y+8,['1   보관','2   방생','3   수족관','P   사진 저장'][i],22,GOLD if i==2 else ICE)
+		option(rect(i),['1   보관','2   방생','3   수족관','P   사진 저장'][i],hover==i,GOLD if i==2 else ICE)
+	if can_release_unrecorded:
+		option(unrecorded_rect(),'X   기록 없이 방생',hover==4,ICE,16)
+func _set_confirmation(active):
+	confirming_unrecorded=active
+	dragging=false
+	hover=-1
+	queue_redraw()
+func _confirmation_input(e):
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode==KEY_ESCAPE: _set_confirmation(false)
+		elif e.physical_keycode==KEY_Y and not (e.ctrl_pressed or e.alt_pressed or e.meta_pressed): game.release_unrecorded()
+	elif e is InputEventMouseMotion:
+		hover=-1
+		for i in 2:
+			if confirmation_rect(i).has_point(e.position): hover=i
+		queue_redraw()
+	elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed and not e.double_click and not e.is_canceled():
+		if confirmation_rect(0).has_point(e.position): _set_confirmation(false)
+		elif confirmation_rect(1).has_point(e.position): game.release_unrecorded()
 func handle(e):
 	if busy: return
+	if confirming_unrecorded:
+		_confirmation_input(e)
+		return
 	var choice=-1
 	if e is InputEventKey and e.pressed and not e.echo:
+		if can_release_unrecorded and e.physical_keycode==KEY_X:
+			_set_confirmation(true)
+			return
 		choice=[KEY_1,KEY_2,KEY_3,KEY_P].find(e.physical_keycode)
 	if e is InputEventMouseMotion:
-		hover=-1
+		hover=4 if can_release_unrecorded and unrecorded_rect().has_point(e.position) else -1
 		for i in 4:
 			if rect(i).has_point(e.position): hover=i
 		if dragging:
@@ -66,6 +108,9 @@ func handle(e):
 		queue_redraw()
 	if e is InputEventMouseButton:
 		if e.button_index==MOUSE_BUTTON_LEFT:
+			if can_release_unrecorded and e.pressed and unrecorded_rect().has_point(e.position):
+				_set_confirmation(true)
+				return
 			dragging=e.pressed
 			if e.pressed:
 				for i in 4:
