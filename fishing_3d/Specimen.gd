@@ -19,6 +19,8 @@ const RIGS := {
 		"path": "res://assets/fish/rainbow-trout.glb",
 		"metres": 0.36,
 		"lip": Vector3(0.14351465, -0.00298230, 0),
+		# Preserve the iris under the dock's strong near-side catchlight.
+		"cornea_specular": 0.35,
 	},
 }
 const HOOK := Vector3(0.47, 0, 0) # Landing.follow and lift use this local point.
@@ -97,7 +99,7 @@ func _mount_rig(profile: Dictionary) -> bool:
 		part.cast_shadow = SHADOW_CASTING_SETTING_OFF
 		if part is MeshInstance3D and part.mesh != null and part.skin != null:
 			has_skin = true
-			_apply_compatibility_cornea(part)
+			_apply_compatibility_cornea(part, float(profile.get("cornea_specular", -1.0)))
 	if not has_skin:
 		model.free()
 		return false
@@ -118,7 +120,7 @@ func _mount_rig(profile: Dictionary) -> bool:
 	return true
 
 
-func _apply_compatibility_cornea(part: MeshInstance3D) -> void:
+func _apply_compatibility_cornea(part: MeshInstance3D, specular_override: float = -1.0) -> void:
 	# The V3 glTF colours are already linear. Compatibility uses their raw
 	# vertex bytes as display values and crushes the iris around the pupil.
 	# Leave other renderers, the imported material, and skin/fins alone.
@@ -136,7 +138,9 @@ func _apply_compatibility_cornea(part: MeshInstance3D) -> void:
 				or original.cull_mode != BaseMaterial3D.CULL_BACK
 				or original.normal_texture != null):
 			continue
-		var pbr := Vector3(original.roughness, original.metallic, original.metallic_specular)
+		# Key by the effective parameters before creating an immutable override.
+		var specular := specular_override if specular_override >= 0.0 else original.metallic_specular
+		var pbr := Vector3(original.roughness, original.metallic, specular)
 		if not _cornea_materials.has(pbr):
 			var material := ShaderMaterial.new()
 			material.shader = CORNEA_SHADER

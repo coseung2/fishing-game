@@ -1,0 +1,43 @@
+name: Private QA - aquarium Windows exact candidate
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [feature/aquarium-explore-and-decor-20261216]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-aquarium-windows-owner-20261216-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: >-
+      github.repository == 'coseung2/fishing-game'
+      && github.event.repository.private
+      && github.event.pull_request.draft
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.head.ref == 'qa/aquarium-windows-owner-20261216'
+      && github.event.pull_request.base.sha == '85079964c6deafc8bdda5f264f06efb573207715'
+    runs-on: windows-2025
+    timeout-minutes: 48
+    steps:
+      - name: Check out only the frozen private candidate and pinned ancestry
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 12
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 6
+          lfs: true
+          sparse-checkout: |
+            fishing_3d
+            ci/release
+            ci/qa
+            .github/workflows
+      - name: Verify all original media and exercise the untouched full Windows game
+        timeout-minutes: 36
+        shell: pwsh
+        run: python -IB ci/qa/windows_aquarium_gate.py
