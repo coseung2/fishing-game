@@ -13,6 +13,18 @@ const LAYER := 1 << (Presentation.AQUARIUM_LAYER - 1)
 const HAND_NAMES := {"plant": "수초", "stone": "조약돌", "wood": "유목"}
 const TOUCH_SLOP := 18.0
 
+# Optional, reviewed assets only. Files outside these paths (including
+# quarantined drafts) are not materialized in the aquarium.
+const PBR_ROOT := "res://assets/aquarium/ornaments/"
+const PBR_PROP := {
+	"plant": {"file": "sanbit-creek-rosette.glb", "tri": 5852, "px": 512, "normal": false,
+		"min": Vector3(-.111320,-.011368,-.124924), "max": Vector3(.164001,.297656,.145512)},
+	"stone": {"file": "sanbit-waterworn-cobble.glb", "tri": 2200, "px": 512, "normal": true,
+		"min": Vector3(-.163787,-.012864,-.121140), "max": Vector3(.135840,.137446,.133654)},
+	"wood": {"file": "sanbit-submerged-root.glb", "tri": 6400, "px": 768, "normal": true,
+		"min": Vector3(-.153791,-.008508,-.166867), "max": Vector3(.488246,.307411,.161516)},
+}
+
 enum Tool { PLACE, PICK_MOVE, MOVE, PICK_REMOVE, REMOVE }
 
 var _camera: Camera3D
@@ -35,6 +47,7 @@ var _emulated_world_down := false
 var _touch := -1
 var _gesture_start := Vector2.ZERO
 var _v_shape := {}
+var _placed_pbr := {}
 var _ornaments := {}
 var _sketch: MeshInstance3D
 var _guide: MeshInstance3D
@@ -379,16 +392,96 @@ func _sync_visible() -> void:
 	for item: Dictionary in _visible_rows:
 		var id: int = item.id
 		keep[id] = true
+		var pbr := _placed_pbr_mesh(item.kind)
+		var model: Mesh = _v_shape[item.kind] if pbr == null else pbr
+		var surface: Material = _underwater if pbr == null else null
 		if not _ornaments.has(id):
-			_ornaments[id] = _mesh(StringName("Ornament_%d" % id),_v_shape[item.kind],_underwater)
+			_ornaments[id] = _mesh(StringName("Ornament_%d" % id),model,surface)
 		var prop: MeshInstance3D = _ornaments[id]
-		prop.mesh = _v_shape[item.kind]
+		prop.mesh = model
+		prop.material_override = surface
 		prop.position = _place_origin(Vector2i(item.x,item.z))
 		prop.rotation.y = float(item.turn)*PI*.5
 	for id: Variant in _ornaments.keys():
 		if not keep.has(id):
 			_ornaments[id].free()
 			_ornaments.erase(id)
+
+
+func _placed_pbr_mesh(kind: String) -> ArrayMesh:
+	if not PBR_PROP.has(kind):
+		return null
+	if not _placed_pbr.has(kind):
+		# Cache both acceptance and fallback for this aquarium instance.
+		_placed_pbr[kind] = null
+		var spec: Dictionary = PBR_PROP[kind]
+		var path: String = PBR_ROOT + String(spec.file)
+		if ResourceLoader.exists(path, "PackedScene"):
+			var scene := ResourceLoader.load(path, "PackedScene") as PackedScene
+			_placed_pbr[kind] = _reviewed_mesh(scene, spec)
+	return _placed_pbr[kind] as ArrayMesh
+
+
+static func _reviewed_mesh(packed: PackedScene, spec: Dictionary) -> ArrayMesh:
+	if packed == null:
+		return null
+	# Imported glTF has a single mesh, optionally beneath an identity Node3D.
+	# Read the mesh resource without spawning its scene or inheriting any state.
+	var state := packed.get_state()
+	var count := state.get_node_count()
+	if count < 1 or count > 2 or state.get_connection_count() != 0:
+		return null
+	if count == 2 and state.get_node_type(0) != &"Node3D":
+		return null
+	var mesh_node := count - 1
+	if state.get_node_type(mesh_node) != &"MeshInstance3D":
+		return null
+	var result: ArrayMesh
+	for node in range(count):
+		if state.get_node_instance(node) != null:
+			return null
+		for property in range(state.get_node_property_count(node)):
+			var label := state.get_node_property_name(node, property)
+			var value: Variant = state.get_node_property_value(node, property)
+			if label == &"transform" and value is Transform3D and value.is_equal_approx(Transform3D.IDENTITY):
+				continue
+			# The pinned 4.6.1 static glTF importer serializes disabled GI.
+			# It is node metadata only; neither this node nor its flags are adopted.
+			if node == mesh_node and label == &"gi_mode" and typeof(value) == TYPE_INT \
+					and value == GeometryInstance3D.GI_MODE_DISABLED:
+				continue
+			if node == mesh_node and label == &"mesh" and value is ArrayMesh:
+				result = value as ArrayMesh
+				continue
+			return null
+	if result == null or result.get_surface_count() != 1 \
+			or result.surface_get_primitive_type(0) != Mesh.PRIMITIVE_TRIANGLES \
+			or result.surface_get_array_index_len(0) != int(spec.tri) * 3:
+		return null
+	var bounds := result.get_aabb()
+	if not bounds.position.is_finite() or not bounds.end.is_finite() \
+			or bounds.position.distance_to(spec.min) > .001 or bounds.end.distance_to(spec.max) > .001:
+		return null
+	var material := result.surface_get_material(0) as StandardMaterial3D
+	if material == null or material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED \
+			or material.shading_mode != BaseMaterial3D.SHADING_MODE_PER_PIXEL or material.next_pass != null \
+			or not is_equal_approx(material.albedo_color.a, 1.0) or not is_zero_approx(material.metallic):
+		return null
+	var px: int = spec.px
+	if not _matches_texture(material.albedo_texture, px) or not _matches_texture(material.roughness_texture, px) \
+			or material.roughness_texture_channel != BaseMaterial3D.TEXTURE_CHANNEL_GREEN:
+		return null
+	if spec.normal:
+		if material.cull_mode != BaseMaterial3D.CULL_BACK or not material.normal_enabled \
+				or not _matches_texture(material.normal_texture, px):
+			return null
+	elif material.cull_mode != BaseMaterial3D.CULL_DISABLED or material.normal_enabled or material.normal_texture != null:
+		return null
+	return result
+
+
+static func _matches_texture(tex: Texture2D, px: int) -> bool:
+	return tex != null and tex.get_width() == px and tex.get_height() == px
 
 
 func _place_origin(cell: Vector2i) -> Vector3:
