@@ -17,6 +17,22 @@ class InterruptedJournal extends Journal:
 		return super._promote(tmp)
 
 
+# Change the primary after a verified backup, before the final promotion.
+class ChangedWhileStagingJournal extends Journal:
+	var replacement: String
+
+	func _preserve_previous() -> Error:
+		var error := super._preserve_previous()
+		if error != OK:
+			return error
+		var file := FileAccess.open(_path, FileAccess.WRITE)
+		if not file:
+			return FileAccess.get_open_error()
+		var stored := file.store_string(replacement)
+		file.close()
+		return OK if stored else ERR_FILE_CANT_WRITE
+
+
 var _folder: String
 var _checks := 0
 var _failures := 0
@@ -33,6 +49,9 @@ func _initialize() -> void:
 	_recovery()
 	_retry()
 	_failed_promotion()
+	_refresh()
+	_late_conflict()
+	_backup_notice()
 	var directory := DirAccess.open(_folder)
 	for filename in directory.get_files():
 		_check(directory.remove(filename) == OK, "remove " + filename)
@@ -150,3 +169,44 @@ func _failed_promotion() -> void:
 		_check(FileAccess.get_file_as_string(path + suffix) == previous, "retained verified copy")
 		_check(journal.append(CATCH) == OK, "retry promotion")
 		_check(Journal.new(path, 5).records.size() == count + 1, "successful retry exactly once")
+
+
+func _refresh() -> void:
+	var path := _folder.path_join("refresh.json")
+	_put(path, LEGACY)
+	var prior := Journal.new(path, 5)
+	_check(prior.append(CATCH) == OK, "first client commits an integer ID")
+	var other := Journal.new(path, 5)
+	var external := {"id": 1, "cm": 51.0, "grams": 950, "place": "tank"}
+	_check(other.append(external) == OK, "second client extends history")
+	var current := FileAccess.get_file_as_string(path)
+	_check(prior.append(CATCH) == ERR_BUSY, "old digest refuses overwrite")
+	var refreshed := Journal.new(path, 5)
+	_check(refreshed.continues_history(prior.records), "fresh JSON preserves exact earlier values including numeric conversions")
+	_check(prior.records.size() == 2 and FileAccess.get_file_as_string(path) == current, "refresh candidate is read-only")
+	_check(refreshed.append(CATCH) == OK and refreshed.records.size() == 4, "retry extends fresh snapshot once")
+	_check(refreshed.records[2] == JSON.parse_string(JSON.stringify(external, "", true, true)), "other catch survives")
+	for bad in ["[]", "broken", '[{"id":0,"cm":8.2},{"id":4,"cm":39.3}]']:
+		_put(path, bad)
+		_check(not Journal.new(path, 5).continues_history(prior.records), "refuse truncated, damaged or changed prior row")
+		_check(FileAccess.get_file_as_string(path) == bad, "validation does not overwrite a refused primary")
+
+
+func _late_conflict() -> void:
+	var path := _folder.path_join("late-conflict.json")
+	_put(path, LEGACY)
+	var journal := ChangedWhileStagingJournal.new(path, 5)
+	journal.replacement = '[{"id":0,"cm":8.2},{"id":1,"cm":28}]'
+	_check(journal.append(CATCH) == ERR_BUSY, "recheck primary just before promotion")
+	_check(FileAccess.get_file_as_string(path) == journal.replacement and journal.records.size() == 1, "leave latest primary and memory unchanged")
+	_check(not FileAccess.file_exists(path + ".tmp"), "clean staging after late conflict")
+
+
+func _backup_notice() -> void:
+	var path := _folder.path_join("blocked-read.json")
+	_check(DirAccess.make_dir_absolute(path) == OK, "unreadable primary fixture")
+	_put(path + ".bak", LEGACY)
+	var journal := Journal.new(path, 5)
+	_check(journal.notice.contains("읽지 못") and journal.notice.contains("백업에서 1건"), "report both read failure and backup count")
+	_check(journal.records.size() == 1 and journal.append(CATCH) == ERR_FILE_CANT_READ, "fail closed during unreadable primary")
+	_check(DirAccess.remove_absolute(path) == OK, "remove unreadable fixture only")

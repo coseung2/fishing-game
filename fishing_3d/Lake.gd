@@ -14,7 +14,12 @@ var hud=preload("res://Hud.gd").new()
 var ui=CanvasLayer.new()
 const FishingPointer=preload('res://scripts/input/FishingPointer.gd')
 var pointer=FishingPointer.new()
-var pointer_help
+var pointer_help: Label
+var pointer_relock := Button.new()
+var _pointer_help_until := 0
+var _pointer_touch := false
+var _relock_touch_index := -1
+var _relock_emulated_down := false
 var _tap_to_strike=false
 var screen='intro'
 var title
@@ -30,7 +35,10 @@ var pending={}
 const CatchJournal=preload('res://scripts/save/CatchJournal.gd')
 var journal
 var save_path=SAVE
+# Read-only gameplay view of the active CatchJournal's committed records.
 var records=[]
+var _retry_from_disk=false
+var _web_save_hint_shown=false
 var tank=Node3D.new()
 var tank_cam=Camera3D.new()
 var prev_screen=''
@@ -86,6 +94,7 @@ func _ready():
 	hint=label(21,.07,.66,1070,100)
 	status=label(20,.045,.055,1170,45)
 	pointer_help=label(18,.045,.12,1170,36)
+	_setup_pointer_relock()
 	pointer.setup()
 	dot=label(27,.5,.5,35,40)
 	dot.position-=Vector2(5,21)
@@ -111,12 +120,16 @@ func _ready():
 	glow.light_color=Color('88edff')
 	glow.light_energy=4
 	tank.add_child(glow)
-	var residents=records.filter(func(r): return r.get('place','tank')=='tank')
-	for j in range(maxi(0,residents.size()-10),residents.size()): stock(residents[j])
+	_sync_tank_from_journal()
 	menu('intro')
 	if not journal.notice.is_empty(): status.text=journal.notice
 	if OS.has_feature('web') and not OS.is_userfs_persistent():
 		status.text+='     /     브라우저를 닫으면 기록이 사라질 수 있어요.'
+func _sync_tank_from_journal():
+	# The camera, backdrop and light are always the first three nodes.
+	for i in range(tank.get_child_count()-1,2,-1): tank.get_child(i).free()
+	var residents=records.filter(func(r): return r.get('place','tank')=='tank')
+	for i in range(maxi(0,residents.size()-10),residents.size()): stock(residents[i])
 func stock(rec):
 	if tank.get_child_count()>=13: tank.get_child(3).free()
 	var o=gear.fish(tank,int(rec.id),f.catalog[int(rec.id)].color)
@@ -132,27 +145,52 @@ func present():
 		if int(rec.id)==pending.id: best=maxf(best,rec.cm)
 	menu('result')
 	card.open(pending.cm>best)
+	if not _web_save_hint_shown and OS.has_feature('web') and not OS.is_userfs_persistent():
+		_web_save_hint_shown=true
+		card.note='이 창을 닫으면 낚시 기록이 사라질 수 있어요.'
 func decide(place):
-	if screen!='result' or pending.is_empty(): return
+	if screen!='result' or pending.is_empty() or card.confirming_unrecorded: return
+	var target=journal
+	if _retry_from_disk:
+		target=CatchJournal.new(save_path,f.catalog.size())
+		if not target.continues_history(records):
+			card.save_failed('이전 기록을 확인할 수 없어요. 기록 파일은 그대로 둘게요.')
+			return
 	var rec=pending.duplicate()
 	rec.place=place
-	var error=journal.append(rec)
+	var error=target.append(rec)
 	if error!=OK:
-		card.note='저장하지 못했어요. 저장 공간과 권한을 확인한 뒤 다시 선택해 주세요.'
-		if error==ERR_BUSY: card.note='기록이 변경됐어요. 원본을 복원한 뒤 다시 선택해 주세요.'
-		if error==ERR_FILE_CANT_READ: card.note='기록을 읽지 못했어요. 저장 권한을 확인하고 다시 시작해 주세요.'
-		card.queue_redraw()
+		var failure='저장하지 못했어요. 공간과 권한을 확인한 뒤 다시 선택해 주세요.'
+		if error==ERR_BUSY:
+			_retry_from_disk=true
+			failure='기록이 바뀌었어요. 다시 선택하면 최신 기록을 읽어 저장해요.'
+		elif error==ERR_FILE_CANT_READ:
+			_retry_from_disk=true
+			failure='기록을 읽지 못했어요. 저장 권한을 확인한 뒤 다시 선택해 주세요.'
+		card.save_failed(failure)
 		return
+	if target!=journal:
+		# Never adopt a retry snapshot or its tank until the new catch commits.
+		journal=target
+		records=journal.records
+		_sync_tank_from_journal()
+	elif place=='tank': stock(rec)
+	_finish_catch(place,({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[place])
+func release_unrecorded():
+	if screen!='result' or pending.is_empty(): return
+	if not card.can_release_unrecorded or not card.confirming_unrecorded: return
+	_finish_catch('release','기록 없이 방생했어요.')
+func _finish_catch(place, notice):
+	_retry_from_disk=false
 	pending={}
 	card.hide()
 	if place=='release':
 		menu('release')
 		landing.release_fish()
 	else:
-		if place=='tank': stock(rec)
 		landing.clear_fish()
 		menu('play')
-	notify(({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[place])
+	notify(notice)
 func notify(text):
 	message.text=text
 	expire=3.4
@@ -161,9 +199,11 @@ func menu(next, capture_click=false):
 	if next=='pause': set_audio(false)
 	var play=screen=='play'
 	_reset_hand()
-	if play: pointer.begin(capture_click)
-	else: pointer.stop()
-	_show_pointer_help()
+	if play:
+		_begin_play_pointer(capture_click)
+	else:
+		pointer.stop()
+		_refresh_pointer_ui()
 	tank_cam.current=next=='tank'
 	if next!='tank': p.eye.current=true
 	gear.rod.visible=play
@@ -187,7 +227,7 @@ func menu(next, capture_click=false):
 			status.hide()
 		'intro','pause':
 			title.text='산빛 저수지' if next=='intro' else '잠시 쉬어 가기'
-			hint.text='클릭 또는 Enter로 낚시 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\n마우스로 시점 이동     왼쪽 버튼을 길게 눌렀다 놓아 던지기     입질이 오면 계속 누르기\nB 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     Esc 일시 정지'
+			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\n움직이지 않고 왼쪽 버튼을 눌렀다 떼면 던지기\n입질: 마우스 고정 중엔 눌러 감기 / 끌기·터치에선 톡 눌러 떼고 다시 눌러 감기\nB 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     Esc 일시 정지'
 		'tank':
 			title.text='나의 수족관'
 			title.anchor_top=.085
@@ -210,15 +250,101 @@ func menu(next, capture_click=false):
 			hint.text+='\n클릭해서 돌아가기'
 func _reset_hand():
 	pointer.reset_gesture()
+	_relock_touch_index=-1
+	_relock_emulated_down=false
 	_tap_to_strike=false
 	p.zoom=false
 	f.held=false
 	if f.phase=='charge': f.cancel()
 
-func _show_pointer_help():
-	pointer_help.visible=screen=='play' and pointer.mode in ['pending','drag']
-	var copy='마우스를 고정하는 중…' if pointer.mode=='pending' else '끌어서 시점 이동  /  누른 채 움직이지 않고 던지기  /  입질엔 톡, 이후 눌러 감기  /  L 고정 시도'
-	if pointer_help.text!=copy: pointer_help.text=copy
+func _setup_pointer_relock() -> void:
+	ui.add_child(pointer_relock)
+	pointer_relock.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	pointer_relock.offset_left=-216
+	pointer_relock.offset_right=-36
+	pointer_relock.offset_top=46
+	pointer_relock.offset_bottom=90
+	pointer_relock.text='마우스 고정 (L)'
+	pointer_relock.tooltip_text='마우스 시점 고정 시도. 키보드 L도 사용할 수 있어요.'
+	pointer_relock.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	pointer_relock.action_mode=BaseButton.ACTION_MODE_BUTTON_PRESS
+	pointer_relock.add_theme_font_override('font',preload('res://Gowun.ttf'))
+	pointer_relock.add_theme_font_size_override('font_size',18)
+	var normal := StyleBoxFlat.new()
+	normal.bg_color=Color('07181de3')
+	normal.border_color=Color('bed2c96e')
+	normal.set_border_width_all(1)
+	normal.set_corner_radius_all(9)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color=Color('23574f')
+	var focus_style := normal.duplicate() as StyleBoxFlat
+	focus_style.draw_center=false
+	focus_style.border_color=Color('ffdc94')
+	focus_style.set_border_width_all(2)
+	pointer_relock.add_theme_stylebox_override('normal',normal)
+	pointer_relock.add_theme_stylebox_override('hover',hover)
+	pointer_relock.add_theme_stylebox_override('pressed',hover)
+	pointer_relock.add_theme_stylebox_override('focus',focus_style)
+	pointer_relock.pressed.connect(_try_pointer_relock)
+	pointer_relock.hide()
+
+func _can_pointer_relock() -> bool:
+	return OS.has_feature('web') and screen=='play' and pointer.mode=='drag' and not pointer.down and f.phase=='idle'
+
+func _try_pointer_relock() -> void:
+	if _can_pointer_relock():
+		pointer_relock.release_focus()
+		_begin_play_pointer(true)
+
+func _begin_play_pointer(capture_click: bool) -> void:
+	pointer.begin(capture_click)
+	_show_pointer_help(capture_click and pointer.mode=='drag')
+
+func _show_pointer_help(capture_unavailable: bool = false) -> void:
+	_pointer_help_until=Time.get_ticks_msec()+4500
+	if pointer.mode=='pending':
+		pointer_help.text='마우스를 고정하는 중…'
+	elif capture_unavailable:
+		pointer_help.text='고정되지 않았어요. 끌어서 시점을 바꾸거나 L로 다시 시도하세요.'
+	else:
+		pointer_help.text='끌어서 시점 이동 / 움직이지 않고 눌렀다 떼면 던지기'
+	_refresh_pointer_ui()
+
+func _refresh_pointer_ui() -> void:
+	pointer_help.visible=screen=='play' and (pointer.mode=='pending' or (
+		pointer.mode=='drag' and f.phase=='idle' and Time.get_ticks_msec()<_pointer_help_until))
+	pointer_relock.visible=_can_pointer_relock() and not _pointer_touch
+
+func bite_pointer_hint() -> String:
+	if _tap_to_strike and pointer.down and not pointer.dragging:
+		return '지금 떼서 챔질'
+	if pointer.mode!='locked' or _pointer_touch:
+		return '톡 눌러 떼고 다시 눌러 감기'
+	return '지금 눌러 감기'
+
+func _route_pointer_relock(e: InputEvent) -> bool:
+	var offered := pointer_relock.visible and _can_pointer_relock()
+	var area := pointer_relock.get_global_rect()
+	if e is InputEventScreenTouch:
+		if e.index==_relock_touch_index or (e.pressed and offered and area.has_point(e.position)):
+			_relock_touch_index=e.index if e.pressed else -1
+			_pointer_touch=true
+			_refresh_pointer_ui()
+			get_viewport().set_input_as_handled()
+			return true
+	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
+		var over_button := offered and area.has_point(e.position)
+		if e.device==InputEvent.DEVICE_ID_EMULATION and (over_button or _relock_touch_index>=0 or _relock_emulated_down):
+			# The emulated half may arrive before or after the touch event.
+			_relock_emulated_down=e.pressed
+			_pointer_touch=true
+			_refresh_pointer_ui()
+			get_viewport().set_input_as_handled()
+			return true
+		# Real mouse goes to the button on the same browser event stack.
+		# The button never arms a fishing click, even if it hides before mouse-up.
+		return over_button
+	return false
 
 func _poll_pointer():
 	var before=pointer.mode
@@ -226,7 +352,8 @@ func _poll_pointer():
 		menu('pause')
 		status.text='마우스 연결이 풀렸어요. 클릭해서 다시 고정하거나 Enter로 돌아가세요.'
 		return false
-	if before!=pointer.mode: _show_pointer_help()
+	if before!=pointer.mode:
+		_show_pointer_help(before=='pending' and pointer.mode=='drag')
 	return true
 
 func _turn_view(delta: Vector2):
@@ -235,6 +362,14 @@ func _turn_view(delta: Vector2):
 func _input(e):
 	if screen=='play' and (not e is InputEventMouseMotion or (pointer.mode=='drag' and pointer.down)):
 		if not _poll_pointer(): return
+	if screen=='play' and _route_pointer_relock(e):
+		return
+	if e is InputEventScreenTouch and e.pressed:
+		_pointer_touch=true
+	elif e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+		_pointer_touch=e.device==InputEvent.DEVICE_ID_EMULATION
+	elif e is InputEventMouseMotion and e.device!=InputEvent.DEVICE_ID_EMULATION and _relock_touch_index<0 and not _relock_emulated_down:
+		_pointer_touch=false
 	if screen in ['lift','release','result']:
 		if e is InputEventKey and e.pressed and e.physical_keycode==KEY_M: set_audio(not audible)
 		if screen=='result': card.handle(e)
@@ -246,11 +381,12 @@ func _input(e):
 		if screen!='play':
 			if e.keycode in [KEY_ENTER,KEY_KP_ENTER]: menu('play')
 			return
+		if e.keycode==KEY_TAB and not e.shift_pressed and pointer_relock.visible and not pointer_relock.has_focus():
+			pointer_relock.grab_focus()
+			get_viewport().set_input_as_handled()
+			return
 		match e.physical_keycode:
-			KEY_L:
-				if OS.has_feature('web') and pointer.mode=='drag' and not pointer.down and f.phase=='idle':
-					pointer.begin(true)
-					_show_pointer_help()
+			KEY_L: _try_pointer_relock()
 			KEY_M:
 				set_audio(not audible)
 			KEY_F: p.lamp.visible=not p.lamp.visible
@@ -341,6 +477,7 @@ func _physics_process(dt):
 	expire-=dt
 func _process(_dt):
 	if screen=='play':
+		_refresh_pointer_ui()
 		_turn_view(pointer.web_motion(get_viewport().get_visible_rect().size))
 	else:
 		ring_time+=_dt

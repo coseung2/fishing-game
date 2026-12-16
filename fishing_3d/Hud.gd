@@ -92,6 +92,11 @@ func _draw():
 		arc(q,34,v,RED if v<.32 else SUN,7)
 		mouse(q,WHITE)
 		draw_arc(q,41+sin(t*11)*5,0,TAU,70,WHITE,2,true)
+		var wording: String = game.bite_pointer_hint()
+		var width: float = FONT.get_string_size(wording,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+24
+		var cue=Vector2(clampf(q.x,width*.5+8,size.x-width*.5-8),q.y+58)
+		draw_style_box(box,Rect2(cue-Vector2(width*.5,17),Vector2(width,34)))
+		text(cue,wording,19)
 	if phase!='fight': return
 	var tech=f.tech
 	var tension=clampf(f.state.tension/106.4,0,1)

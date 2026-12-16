@@ -25,19 +25,38 @@ const BROWSER := """
 		if (own() && document.exitPointerLock) document.exitPointerLock();
 	}
 	function stop(mode) {
-		if (attempt) attempt.live = false;
+		// Retire the ticket, even if the browser never emits an event or settles.
+		attempt = null;
 		state.mode = mode;
 		clearMotion();
 		exit();
 	}
 	function deny(ticket) {
-		if (!ticket || attempt !== ticket) return;
-		attempt = null;
-		if (ticket.live && state.mode === 'pending') state.mode = 'drag';
+		if (ticket && attempt === ticket) stop('drag');
+	}
+	function complete(ticket) {
+		if (attempt === ticket) {
+			ticket.confirmed = true;
+			sync();
+			return;
+		}
+		// An older grant must not confirm the current Promise. Let any current
+		// confirmation in this turn run before releasing orphaned ownership.
+		if (!own() || state.mode === 'locked') return;
+		const current = attempt;
+		window.setTimeout(() => {
+			if (attempt === current && own() && state.mode !== 'locked') {
+				stop(state.mode === 'pending' ? 'drag' : state.mode);
+			}
+		}, 0);
 	}
 	function sync() {
 		if (own()) {
-			if (attempt && attempt.live && state.mode === 'pending') {
+			if (attempt && state.mode === 'pending') {
+				// The untagged event can precede Promise fulfillment; wait for
+				// this ticket. Legacy void can only use current explicit intent
+				// and canvas ownership, not the identity of a DOM event.
+				if (attempt.kind !== 'legacy' && !attempt.confirmed) return state.mode;
 				attempt = null;
 				state.mode = 'locked';
 				ignoreMotionUntil = performance.now() + %d;
@@ -67,23 +86,24 @@ const BROWSER := """
 			if (!(canvas instanceof HTMLCanvasElement)) canvas = null;
 			if (canvas) canvas.addEventListener('blur', interrupt);
 		}
-		if (!requestLock || attempt || document.pointerLockElement ||
+		if (!requestLock || document.pointerLockElement ||
 			!canvas || typeof canvas.requestPointerLock !== 'function') return state.mode;
 
-		const ticket = { live: true };
+		const ticket = { kind: 'unknown', confirmed: false };
 		attempt = ticket;
 		state.mode = 'pending';
 		try {
 			const result = canvas.requestPointerLock();
 			if (result && typeof result.then === 'function') {
-				ticket.promise = true;
-				result.then(sync, () => deny(ticket));
+				ticket.kind = 'promise';
+				result.then(() => complete(ticket), () => deny(ticket));
+			} else {
+				ticket.kind = 'legacy';
 			}
-			// Older browsers return void and signal success or denial via events.
-			// Missing callbacks must not make the game unplayable. Still release a
-			// late grant and don't issue a competing request while it's unresolved.
+			// A missing callback expires to drag, never an automatic re-lock.
+			// The next explicit gesture may create a fresh ticket.
 			window.setTimeout(() => {
-				if (attempt === ticket && ticket.live) stop('drag');
+				if (attempt === ticket) stop('drag');
 			}, 1400);
 		} catch (_) {
 			deny(ticket);
@@ -114,7 +134,9 @@ const BROWSER := """
 	state.poll = sync;
 	document.addEventListener('pointerlockchange', sync);
 	document.addEventListener('pointerlockerror', () => {
-		if (attempt && !attempt.promise) deny(attempt);
+		// An untagged legacy error may conservatively fall back to drag.
+		// A modern error is associated with a ticket by its rejection.
+		if (attempt && attempt.kind === 'legacy') deny(attempt);
 	});
 	document.addEventListener('visibilitychange', () => {
 		if (document.hidden) interrupt();

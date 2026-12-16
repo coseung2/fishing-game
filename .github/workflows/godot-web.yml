@@ -1,4 +1,4 @@
-name: Godot web gate
+name: Godot web review snapshot
 
 on:
   pull_request:
@@ -11,6 +11,7 @@ on:
       - 'ci/web_smoke.mjs'
       - 'ci/web_catch_smoke.mjs'
       - 'ci/qa/CatchSmokeRenderBudget.gd'
+      - 'ci/qa/review-snapshot.json'
       - '.github/workflows/godot-web.yml'
   workflow_dispatch:
 
@@ -23,7 +24,11 @@ concurrency:
 
 jobs:
   verify:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref_name == 'qa/integration-20261216')
+      || (github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.head.ref == 'qa/integration-20261216')
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -31,13 +36,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 10
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
           fetch-depth: 1
           lfs: true
           sparse-checkout: |
             fishing_3d
             ci
-      - name: Verify LFS, native trials, normal export, and disposable browser catch
+      - name: Verify exact review tree, native and bridge trials, and both browser paths
         timeout-minutes: 30
         # Explicit opt-in on this integration-only branch, not the default gate.
-        run: python3 -I ci/godot_web_gate.py --browser-catch
+        run: python3 -I ci/godot_web_gate.py --browser-smoke --browser-catch

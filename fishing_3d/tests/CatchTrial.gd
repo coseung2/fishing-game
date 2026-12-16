@@ -57,4 +57,94 @@ func exercise(path):
 	root.add_child(b)
 	await process_frame
 	print('Catch trial: ',b.records.size(),' journal entries, ',b.tank.get_child_count()-3,' in tank')
-	return 0 if b.records.size()==5 and b.tank.get_child_count()-3==2 and a.tank.get_child_count()==b.tank.get_child_count() else 4
+	if b.records.size()!=5 or b.tank.get_child_count()-3!=2 or a.tank.get_child_count()!=b.tank.get_child_count(): return 4
+	return review_recovery(a,path)
+
+func caught(game, id, cm):
+	game.f.index=id
+	game.f.hooked_cm=cm
+	game.landed(id,cm)
+	game.landing._process(2.1)
+
+func key(game, code, repeat=false):
+	var event=InputEventKey.new()
+	event.pressed=true
+	event.echo=repeat
+	event.keycode=code
+	event.physical_keycode=code
+	game._input(event)
+
+func click(game, position, double_click=false):
+	var event=InputEventMouseButton.new()
+	event.button_index=MOUSE_BUTTON_LEFT
+	event.position=position
+	event.pressed=true
+	event.double_click=double_click
+	game._input(event)
+
+func review_recovery(a,path):
+	caught(a,4,64.2)
+	var fish=a.pending.duplicate()
+	var original=a.records.duplicate(true)
+	var residents=a.tank.get_children()
+	var other=preload('res://scripts/save/CatchJournal.gd').new(path,a.f.catalog.size())
+	var other_fish={'id':1,'cm':42.7,'grams':900,'place':'tank'}
+	if other.append(other_fish)!=OK: return 20
+	var latest=FileAccess.get_sha256(path)
+	# The real result button detects a stale save and keeps this catch visible.
+	click(a,a.card.rect(2).get_center())
+	if not a.card.note.contains('기록이 바뀌었어요') or not a.card.can_release_unrecorded: return 21
+	if a.pending!=fish or a.records!=original or a.tank.get_children()!=residents: return 22
+	if DirAccess.make_dir_absolute(path+'.tmp')!=OK: return 23
+	key(a,KEY_3)
+	key(a,KEY_3)
+	if DirAccess.remove_absolute(path+'.tmp')!=OK: return 24
+	if a.pending!=fish or a.records!=original or a.tank.get_children()!=residents: return 25
+	if a.screen!='result' or FileAccess.get_sha256(path)!=latest: return 26
+	key(a,KEY_3)
+	key(a,KEY_3) # Repeated selection must not add or stock twice.
+	if a.screen!='play' or not a.pending.is_empty() or a.records.size()!=7: return 27
+	if a.records[5]!=JSON.parse_string(JSON.stringify(other_fish, "", true, true)) or a.records[6].id!=fish.id or not is_equal_approx(a.records[6].cm,fish.cm): return 28
+	if a.tank.get_child_count()!=7: return 29
+	if preload('res://scripts/save/CatchJournal.gd').new(path,5).records.size()!=7: return 30
+
+	caught(a,3,31.2)
+	fish=a.pending.duplicate()
+	original=a.records.duplicate(true)
+	residents=a.tank.get_children()
+	key(a,KEY_X)
+	if a.card.confirming_unrecorded or a.pending!=fish: return 31
+	var damaged=FileAccess.open(path,FileAccess.WRITE)
+	if not damaged or not damaged.store_string('malformed replacement'): return 32
+	damaged.close()
+	var saved_backup=FileAccess.get_sha256(path+'.bak')
+	key(a,KEY_1)
+	key(a,KEY_1)
+	if a.screen!='result' or a.pending!=fish or not a.card.note.contains('이전 기록을 확인할 수 없어요'): return 33
+	if a.records!=original or a.tank.get_children()!=residents: return 34
+	key(a,KEY_ESCAPE)
+	key(a,KEY_Y)
+	if a.pending!=fish or a.card.confirming_unrecorded: return 35
+	key(a,KEY_X)
+	key(a,KEY_X,true)
+	if not a.card.confirming_unrecorded or a.pending!=fish: return 36
+	key(a,KEY_ESCAPE)
+	if a.card.confirming_unrecorded or a.pending!=fish: return 37
+	var skip=a.card.unrecorded_rect().get_center()
+	click(a,skip)
+	click(a,skip,true)
+	if not a.card.confirming_unrecorded or a.pending!=fish: return 38
+	click(a,a.card.confirmation_rect(0).get_center())
+	if a.card.confirming_unrecorded or a.pending!=fish: return 39
+	key(a,KEY_X)
+	key(a,KEY_Y)
+	key(a,KEY_Y)
+	if a.screen!='release' or not a.pending.is_empty() or a.card.visible: return 40
+	a.landing._process(1.2)
+	if a.screen!='play' or a.landing.specimen!=null or a.message.text!='기록 없이 방생했어요.': return 41
+	if FileAccess.get_file_as_string(path)!='malformed replacement': return 42
+	if FileAccess.get_sha256(path+'.bak')!=saved_backup or FileAccess.file_exists(path+'.tmp'): return 43
+	if a.records!=original or a.tank.get_children()!=residents: return 44
+	print('Catch recovery: newer catch preserved, confirmation cancellable, unsaved release leaves disk and tank unchanged')
+	return 0
+

@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -25,7 +26,30 @@ def git(*args, data=None):
     return subprocess.check_output(["git", *args], input=data, timeout=60)
 
 
-def copy_project(work):
+def verify_review_snapshot():
+    """Pin the complete project tree, not just a few reviewed source patches."""
+    manifest_file = Path(__file__).with_name("qa") / "review-snapshot.json"
+    manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    sha = re.compile(r"[0-9a-f]{40}")
+    heads = [manifest.get("baseline"), *manifest.get("sources", {}).values(),
+             manifest.get("project_tree"), manifest.get("lfs_attributes")]
+    if (manifest.get("schema_version") != 1 or set(manifest.get("sources", {})) != {"save", "pointer"}
+            or any(not isinstance(value, str) or not sha.fullmatch(value) for value in heads)
+            or type(manifest.get("lfs_objects")) is not int or manifest["lfs_objects"] <= 0
+            or len(manifest.get("reviewed_blobs", {})) != 10):
+        raise SystemExit("Invalid private review snapshot manifest")
+    for name, want in (("fishing_3d", manifest["project_tree"]), (".gitattributes", manifest["lfs_attributes"]),
+                       *manifest["reviewed_blobs"].items()):
+        if name not in ("fishing_3d", ".gitattributes") and not re.fullmatch(r"fishing_3d/[A-Za-z0-9_./-]+", name):
+            raise SystemExit("Out-of-scope snapshot path")
+        if git("rev-parse", "HEAD:" + name).decode().strip() != want:
+            raise SystemExit(f"Review snapshot SHA mismatch: {name}")
+    print(f"Approved reviewed project tree {manifest['project_tree']}, with 10 reviewed game blobs")
+    print(f"Review sources: QA {manifest['baseline']}, save {manifest['sources']['save']}, pointer {manifest['sources']['pointer']}")
+    return manifest
+
+
+def copy_project(work, expected_lfs):
     """Copy only HEAD files, excluding stale imports, untracked assets and user data."""
     print("Checking", git("rev-parse", "HEAD").decode().strip(), git("lfs", "version").decode().strip())
     files = git("ls-tree", "-rz", "--name-only", "HEAD", "--", "fishing_3d")
@@ -53,8 +77,8 @@ def copy_project(work):
                     raise SystemExit(f"LFS SHA-256 mismatch: {path!r}")
             count += 1
             total += dest.stat().st_size
-    if not count:
-        raise SystemExit("No project LFS assets found")
+    if count != expected_lfs:
+        raise SystemExit(f"Expected {expected_lfs} approved LFS files, verified {count}")
     git("diff", "--quiet", "HEAD", "--", ".gitattributes", "fishing_3d")
     print(f"Verified {count} hydrated LFS files ({total:,} bytes)")
 
@@ -83,7 +107,7 @@ def install(work, archives):
                 (work / ENGINE).chmod(0o700)
 
 
-def verify(work, browser_check=None):
+def verify(work, browser_checks=()):
     project = work / "fishing_3d"
     env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"),
            "PATH": os.defpath, "LANG": "C.UTF-8"}
@@ -97,30 +121,46 @@ def verify(work, browser_check=None):
         )
         log = re.sub(r"\x1b\[[\d;]*m", "", result.stdout)
         errors = [line for line in log.splitlines() if "ERROR:" in line]
-        proof = re.search(marker, log) if marker else None
-        if result.returncode or errors or (marker and not proof):
+        markers = (marker,) if isinstance(marker, str) else marker or ()
+        proofs = [re.search(item, log) for item in markers]
+        if result.returncode or errors or any(not proof for proof in proofs):
             for line in (errors[:25] + log.splitlines()[-30:]):
                 print("  " + line.replace("::", ": :"))
             raise SystemExit(f"Godot gate failed (exit {result.returncode}, expected {marker!r})")
-        if proof:
+        for proof in proofs:
             print(proof.group())
 
     run("--version", marker=r"4\.6\.1\.stable\.official\.14d19694e")
     run("--import", limit=600)
     run("--quit-after", "5")  # configured main scene, not a test wrapper
     trials = {
-        "Smoke": r"CATCHES 50 TANK \d+",
+        "Smoke": r"CATCHES 50 TANK 10",
         "TechniqueTrial": r"caught \[50,\s*50\] mean seconds",
-        "CatchTrial": r"Catch trial: 5 journal entries, 2 in tank",
+        "CatchTrial": (
+            r"Catch trial: 5 journal entries, 2 in tank",
+            r"Catch recovery: newer catch preserved, confirmation cancellable, unsaved release leaves disk and tank unchanged",
+        ),
+        "CatchJournalTrial": r"Catch journal: 133 checks, 0 failures",
+        "SpecimenTrial": r"Specimen trial: 3 rig slots, 2 profiles, 0 failures",
+        "PointerInputTrial": r"Fishing pointer: 36 checks, 0 failures",
+        "PointerUxTrial": r"Pointer UX: 15 checks, 0 failures",
     }
-    if (project / "scripts/save/CatchJournal.gd").exists() or (project / "tests/CatchJournalTrial.gd").exists():
-        trials["CatchJournalTrial"] = r"Catch journal: [1-9]\d* checks, 0 failures"
-    if (project / "assets/fish").exists() or (project / "tests/SpecimenTrial.gd").exists():
-        trials["SpecimenTrial"] = r"Specimen trial: 3 rig slots, 2 profiles, 0 failures"
-    if (project / "scripts/input/FishingPointer.gd").exists() or (project / "tests/PointerInputTrial.gd").exists():
-        trials["PointerInputTrial"] = r"Fishing pointer: [1-9]\d* checks, 0 failures"
     for name, marker in trials.items():
         run("--script", f"tests/{name}.gd", marker=marker)
+
+    node = shutil.which("node")
+    if not node:
+        raise SystemExit("Node.js 22+ is required for the pointer bridge and browser tests")
+    bridge = subprocess.run(
+        [node, "--test", "--test-reporter=tap", "tests/PointerBridgeTrial.mjs"],
+        cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, errors="replace", timeout=120,
+    )
+    expected = {"tests": 17, "pass": 17, "fail": 0, "skipped": 0, "todo": 0}
+    if bridge.returncode or any(not re.search(rf"(?m)^# {k} {n}\s*$", bridge.stdout) for k, n in expected.items()):
+        print(bridge.stdout[-5000:].replace("::", ": :"))
+        raise SystemExit("Pointer bridge gate failed")
+    print("Pointer bridge: 17 checks, 0 failures")
 
     web = work / "web"
     web.mkdir()
@@ -134,7 +174,8 @@ def verify(work, browser_check=None):
     if "const GODOT_THREADS_ENABLED = false;" not in (web / "index.html").read_text():
         raise SystemExit("Expected a single-threaded Web export")
     print("Web export passed; nothing deployed or uploaded.", flush=True)
-    if browser_check:
+    for browser_check in browser_checks:
+        browser_export = web
         if browser_check == "web_catch_smoke.mjs":
             qa_project = work / "qa-catch"
             shutil.copytree(project, qa_project, ignore=shutil.ignore_patterns(".godot"))
@@ -153,20 +194,21 @@ def verify(work, browser_check=None):
                 digest_before = hashlib.file_digest(stream, "sha256").digest()
             project_config.write_text(config)
             shutil.copyfile(Path(__file__).with_name("qa") / f"{hook}.gd", qa_project / f"{hook}.gd")
-            web = work / "web-catch-qa"
-            web.mkdir()
+            browser_export = work / "web-catch-qa"
+            browser_export.mkdir()
             print("Building separate render-budget QA export; normal release untouched.", flush=True)
             run("--import", limit=600, cwd=qa_project)
-            run("--export-release", "Web", web / "index.html", limit=420, cwd=qa_project)
+            run("--export-release", "Web", browser_export / "index.html", limit=420, cwd=qa_project)
             with ordinary_release.open("rb") as stream:
                 if hashlib.file_digest(stream, "sha256").digest() != digest_before:
                     raise SystemExit("Normal release changed during disposable QA export")
-        node = shutil.which("node")
         chrome = shutil.which("google-chrome") or shutil.which("chromium")
-        if not node or not chrome:
-            raise SystemExit("Browser checks require Node.js 22+ and Chrome or Chromium")
+        if not chrome:
+            raise SystemExit("Browser checks require Chrome or Chromium")
+        print(f"Browser gate: {browser_check}", flush=True)
+        profile = work / (Path(browser_check).stem + "-profile")
         with subprocess.Popen(
-            [node, Path(__file__).with_name(browser_check), chrome, web, work / "browser-profile"],
+            [node, Path(__file__).with_name(browser_check), chrome, browser_export, profile],
             env=env, start_new_session=True,
         ) as smoke:
             try:
@@ -180,17 +222,17 @@ def verify(work, browser_check=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archives", type=Path, help="Reuse the two pinned release archives offline")
-    browser = parser.add_mutually_exclusive_group()
-    browser.add_argument("--browser-smoke", dest="browser_check", action="store_const", const="web_smoke.mjs",
-                         help="Open the unmodified release in isolated headless Chrome")
-    browser.add_argument("--browser-catch", dest="browser_check", action="store_const", const="web_catch_smoke.mjs",
-                         help="Catch one fish and reopen a fresh test profile in headless Chrome")
+    parser.add_argument("--browser-smoke", dest="browser_checks", action="append_const", const="web_smoke.mjs",
+                        help="Open the unmodified release in isolated headless Chrome; combinable with --browser-catch")
+    parser.add_argument("--browser-catch", dest="browser_checks", action="append_const", const="web_catch_smoke.mjs",
+                        help="Catch one fish and reopen a fresh test profile in headless Chrome")
     args = parser.parse_args()
+    snapshot = verify_review_snapshot()
     with tempfile.TemporaryDirectory(prefix="fishing-gate-") as tmp:
         work = Path(tmp)
-        copy_project(work)
+        copy_project(work, snapshot["lfs_objects"])
         install(work, args.archives)
-        verify(work, args.browser_check)
+        verify(work, args.browser_checks or ())
 
 
 if __name__ == "__main__":
