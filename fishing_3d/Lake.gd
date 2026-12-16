@@ -33,6 +33,9 @@ var landing=preload('res://Landing.gd').new()
 var card=preload('res://CatchCard.gd').new()
 var pending={}
 const CatchJournal=preload('res://scripts/save/CatchJournal.gd')
+const WebSaveProfile=preload('res://scripts/save/WebSaveProfile.gd')
+const WEB_NO_RECORD='이 창에서는 새 낚시 기록을 저장할 수 없어요. X를 눌러 기록 없이 방생할 수 있어요.'
+var _web_profile: WebSaveProfile
 var journal
 var save_path=SAVE
 # Read-only gameplay view of the active CatchJournal's committed records.
@@ -56,7 +59,38 @@ const StationShop=preload("res://scripts/shop/StationShop.gd")
 const ShopWallet=preload("res://scripts/shop/ShopWallet.gd")
 const ShopCatalog=preload("res://scripts/shop/ShopCatalog.gd")
 const ShopWalletAdmission=preload("res://scripts/shop/ShopWalletAdmission.gd")
+const WebShopProtectedPort=preload("res://scripts/shop/WebShopProtectedPort.gd")
 var station_shop=StationShop.new()
+var _points_requested := OS.has_feature("web") and OS.has_feature(WebShopProtectedPort.POINTS_FEATURE)
+var _points_port: WebShopProtectedPort
+var _points_ui_bound := false
+var _points_opt_in := false
+var _points_init_failed := false
+var _points_activation_requested := false
+var _points_active := false
+var _points_grant_due := false
+var _points_grant_in_flight := false
+var _points_record_in_flight := false
+var _points_next_pump := 0
+var _points_next_grant := 0
+var _points_result_ready_msec := 0
+var _points_unproved_release := false
+var _points_result_id := 0
+var _points_durability_closed := false
+var _points_staged_record := {}
+const POINTS_CATCH_WAIT := '브라우저가 기록을 확인 중이에요. 같은 물고기를 다시 저장하지 않아요.'
+const POINTS_CATCH_UNKNOWN := '이전 저장 결과를 확인하지 못했어요. 새로운 기록은 쓰지 않아요.'
+const POINTS_NO_NEW_RECORD := '이 창에서는 새 기록을 쓰지 않아요. 나중에 다시 열어 저장 결과를 확인할 수 있어요.'
+var _points_last_view := {}
+var _points_intro: PanelContainer
+var _points_intro_note: Label
+var _points_enter: Button
+var _points_basic: Button
+var _points_ready_keys_up := false
+# Intent is independent of admission: an unavailable protected profile
+# must not gain an ordinary-session bait by falling back.
+const PROTECTED_WEB_PROFILE_FEATURE := "sanbit_guarded_profile_v1"
+var _protected_tackle_requested := OS.has_feature("web") and OS.has_feature(PROTECTED_WEB_PROFILE_FEATURE)
 var _shop_owner: Callable
 var _shop_profile_dir := "user://"
 var _shop_admission: ShopWalletAdmission
@@ -87,6 +121,15 @@ func label(size,x,y,wide,high):
 	l.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	return l
 func _ready():
+	_web_profile=WebSaveProfile.new()
+	if _web_profile.mode==WebSaveProfile.Mode.BLOCKED:
+		_stop_unconfirmed_web_boot()
+		return
+	_web_profile.observe_suspension(_on_web_profile_suspended)
+	if _points_requested:
+		_points_port=WebShopProtectedPort.new()
+		if not _points_port.bind_profile(_web_profile,save_path):
+			_points_port=null
 	add_child(w)
 	add_child(p)
 	p.position=Vector3(.31,.62,27)
@@ -134,8 +177,9 @@ func _ready():
 	message.modulate=Color('ffd38c')
 	card.game=self
 	ui.add_child(card)
-	journal=CatchJournal.new(save_path,f.catalog.size())
-	records=journal.records
+	if _game_records_allowed():
+		journal=CatchJournal.new(save_path,f.catalog.size())
+		records=journal.records
 	add_child(tank)
 	tank.position=Vector3(0,220,0)
 	tank.add_child(tank_cam)
@@ -155,25 +199,62 @@ func _ready():
 	aquarium_nav.setup(tank_cam,ui)
 	aquarium_nav.exit_requested.connect(_leave_aquarium)
 	backdrop.add_child(aquarium_decor)
-	aquarium_decor.configure(tank_cam,aquarium_save_path,Callable(AquariumPresentation,"_sand_y"),ui)
+	if _game_records_allowed():
+		aquarium_decor.configure(tank_cam,aquarium_save_path,Callable(AquariumPresentation,"_sand_y"),ui)
 	aquarium_decor.editing_changed.connect(aquarium_nav.set_editing)
 	_sync_tank_from_journal()
 	add_child(station_shop)
 	station_shop.setup(ui,null)
 	station_shop.open_requested.connect(_open_shop)
 	station_shop.exit_requested.connect(_leave_shop)
-	var proof: Variant = _shop_owner.call() if _shop_owner.is_valid() else false
+	var proof: Variant = _shop_owner.call() if not _points_requested and _shop_owner.is_valid() else false
 	var owner_proven: bool = proof is bool and proof and _same_shop_save_profile()
-	# Availability of user:// is not exclusive Web/native profile ownership.
-	if OS.has_feature('web') and not OS.is_userfs_persistent(): owner_proven=false
+	if OS.has_feature('web'): owner_proven=false
 	_shop_admission=ShopWalletAdmission.new(_shop_profile_dir,owner_proven)
 	_apply_shop_admission(_shop_admission.inspect())
 	if _shop_can_write: _schedule_shop_recovery()
-	f.set_cast_resolver(_resolve_accepted_cast)
+	if _points_port!=null:
+		_points_ui_bound=station_shop.configure_points_port(_points_buy_line,_points_equip_line)
+		if _points_ui_bound:
+			_build_points_intro()
+		else:
+			_points_port.retire()
+			_points_port=null
+	if _protected_tackle_requested or _points_requested:
+		f.set_cast_resolver(_resolve_accepted_cast)
 	menu('intro')
-	if not journal.notice.is_empty(): status.text=journal.notice
+	if journal!=null and not journal.notice.is_empty(): status.text=journal.notice
 	if OS.has_feature('web') and not OS.is_userfs_persistent():
 		status.text+='     /     브라우저를 닫으면 기록이 사라질 수 있어요.'
+func _stop_unconfirmed_web_boot() -> void:
+	set_process(false)
+	set_physics_process(false)
+	set_process_input(false)
+	# No canonical journal, decorations, wallet, or child-game startup.
+	for pending_node: Node in [w,p,f,gear,wind,shore_audio,splash,audio,hud,pointer_relock,shade,landing,card,tank_cam,tank,aquarium_nav,aquarium_decor,station_shop]:
+		pending_node.free()
+	add_child(ui)
+	var blocked: Label = label(24,.06,.65,900,64)
+	blocked.text='저장 세션을 확인할 수 없어 게임을 시작하지 않았어요. 페이지를 다시 열어 주세요.'
+
+func _on_web_profile_suspended(_args: Array) -> void:
+	# The shell keeps the browser lock; new game mutations are disarmed.
+	if _points_port!=null:
+		if _points_opt_in or _points_active:
+			_points_forbid_further_saves()
+		else:
+			_points_port.retire()
+		_points_refresh()
+	if is_instance_valid(aquarium_decor): aquarium_decor.set_active(false)
+	if is_instance_valid(station_shop): station_shop.set_writes_allowed(false)
+	if screen=='result' and not _points_durability_closed: card.save_failed(WEB_NO_RECORD)
+
+func _game_records_allowed() -> bool:
+	if _points_requested:
+		return (not _points_durability_closed and _points_port!=null
+			and save_path==WebShopProtectedPort.CANONICAL_CATCH and _points_port.permits_bound_records())
+	return _web_profile.permits_game_records()
+
 func _sync_tank_from_journal():
 	# The camera, backdrop and light are always the first three nodes.
 	for i in range(tank.get_child_count()-1,2,-1): tank.get_child(i).free()
@@ -194,13 +275,41 @@ func present():
 		if int(rec.id)==pending.id: best=maxf(best,rec.cm)
 	menu('result')
 	card.open(pending.cm>best)
+	if _points_requested:
+		_points_result_id+=1
+		_points_result_ready_msec=Time.get_ticks_msec()+180
+	if not _game_records_allowed():
+		card.save_failed(POINTS_NO_NEW_RECORD if _points_durability_closed else WEB_NO_RECORD)
+		return
 	if _can_offer_catch_reward():
 		card.show_shop_rewards(ShopCatalog.receipt_value('bag'),ShopCatalog.receipt_value('tank'))
+		if _points_requested: card.note='포인트는 브라우저가 저장을 확인한 뒤 들어와요.'
 	if not _web_save_hint_shown and OS.has_feature('web') and not OS.is_userfs_persistent():
 		_web_save_hint_shown=true
 		card.note='이 창을 닫으면 낚시 기록이 사라질 수 있어요.'
 func decide(place):
 	if screen!='result' or pending.is_empty() or card.confirming_unrecorded or place not in ['bag','tank','release']: return
+	if _points_requested and _points_active and _points_result_unconfirmed():
+		if not _game_records_allowed():
+			_points_forbid_further_saves()
+			card.hold_points_record(POINTS_CATCH_UNKNOWN)
+			return
+		if _points_projection().phase!='ready' or not _points_staged_record.is_empty():
+			card.hold_points_record(POINTS_CATCH_WAIT)
+			return
+	if not _game_records_allowed():
+		card.save_failed(POINTS_NO_NEW_RECORD if _points_durability_closed else WEB_NO_RECORD)
+		return
+	var track_points := false
+	if _points_requested and _points_active:
+		var point_phase: String = _points_projection().phase
+		if point_phase=='blocked':
+			_points_forbid_further_saves()
+			return
+		if point_phase!='ready' or _points_grant_due or _points_grant_in_flight:
+			card.save_failed('앞선 낚시 기록과 포인트를 확인하고 있어요. 잠시 기다리거나 기록 없이 방생할 수 있어요.')
+			return
+		track_points=true
 	var target=journal
 	if _retry_from_disk or not _previous_receipt_submission.is_empty():
 		target=CatchJournal.new(save_path,f.catalog.size())
@@ -208,10 +317,17 @@ func decide(place):
 			var prior: int = target.probe_receipt(_previous_receipt_submission)
 			var history_matches: bool = target.continues_history(records)
 			if prior==OK and history_matches:
-				_complete_catch(target,_previous_receipt_submission,true)
+				# This legacy recovery isn't a completed browser checkpoint.
+				if track_points:
+					_points_forbid_further_saves()
+				else:
+					_complete_catch(target,_previous_receipt_submission,true)
 				return
 			if prior!=ERR_DOES_NOT_EXIST:
-				card.save_failed('이전 저장 결과를 확인하지 못했어요. 새 기록을 쓰지 않았어요.')
+				if track_points:
+					_points_forbid_further_saves()
+				else:
+					card.save_failed('이전 저장 결과를 확인하지 못했어요. 새 기록을 쓰지 않았어요.')
 				return
 			if not history_matches:
 				if not _retry_from_disk and records.is_empty() and target.records.is_empty():
@@ -219,22 +335,89 @@ func decide(place):
 					# journal. A missing existing prefix must never start afresh.
 					target=journal
 				else:
-					card.save_failed('이전 기록을 확인할 수 없어요. 기록 파일은 그대로 둘게요.')
+					if track_points:
+						_points_forbid_further_saves()
+					else:
+						card.save_failed('이전 기록을 확인할 수 없어요. 기록 파일은 그대로 둘게요.')
 					return
 			_previous_receipt_submission={}
 			card.previous_save_uncertain=false
 		if _retry_from_disk and not target.continues_history(records):
-			card.save_failed('이전 기록을 확인할 수 없어요. 기록 파일은 그대로 둘게요.')
+			if track_points:
+				_points_forbid_further_saves()
+			else:
+				card.save_failed('이전 기록을 확인할 수 없어요. 기록 파일은 그대로 둘게요.')
+			return
+	if track_points:
+		# Do not use Lake's Journal object: its records array is the live bag,
+		# book and aquarium projection. Append only to a detached same-history
+		# reader, even when the previous wrapper referred to the active object.
+		if target==journal:
+			target=CatchJournal.new(save_path,f.catalog.size())
+		var same_visible_history: bool=target.records.size()==records.size() and target.continues_history(records)
+		if not same_visible_history and target.records.is_empty() and records.is_empty():
+			# A fresh profile has no primary yet. Journal must positively prove
+			# there is no previous primary or pending backup/temp. The controller
+			# independently requires its exact previously witnessed null hash.
+			var empty: Dictionary=target.read_reward_outbox()
+			same_visible_history=empty.error==OK and not empty.primary_exists and empty.receipts.is_empty()
+		if not same_visible_history:
+			_points_forbid_further_saves()
 			return
 	var rec=pending.duplicate()
 	rec.place=place
+	var existing_tag := _pending_receipt
 	if place in ['bag','tank']:
 		if _pending_receipt.is_empty() and _prepare_catch_reward(target):
 			_pending_receipt=CatchJournal.new_receipt_id()
 		if not _pending_receipt.is_empty():
 			rec.receipt_id=_pending_receipt
-			_previous_receipt_submission=rec.duplicate()
+	# A retired Points lease must not be used even for an already allocated ID.
+	if _points_requested and not _game_records_allowed():
+		_points_forbid_further_saves()
+		return
+	var record_permit := ""
+	if track_points:
+		record_permit=_points_port.begin_catch_record(rec)
+		if record_permit.is_empty():
+			_pending_receipt=existing_tag  # No new append was issued here.
+			if not _game_records_allowed() or _points_projection().phase=='blocked':
+				_points_forbid_further_saves()
+			else:
+				card.save_failed('포인트에 연결할 기록을 확인하지 못했어요. 새 기록은 쓰지 않았어요.')
+			return
+	if rec.has('receipt_id'):
+		_previous_receipt_submission=rec.duplicate()
 	var error=target.append(rec)
+	if track_points:
+		var replayed: bool=target.last_append_replayed
+		if error!=OK and rec.has('receipt_id') and _game_records_allowed():
+			# A local exact probe may classify the attempted append, never
+			# confirm persistence or publish a row to the player.
+			var seen := CatchJournal.new(save_path,f.catalog.size())
+			if seen.probe_receipt(rec)==OK and seen.continues_history(records):
+				target=seen
+				error=OK
+				replayed=true
+		if error==OK:
+			_points_staged_record={"permit":record_permit,"result":_points_result_id,
+				"target":target,"row":rec.duplicate(true),"replayed":replayed}
+			if not _game_records_allowed() or not _points_port.finish_catch_record(record_permit,true):
+				_points_forbid_further_saves()
+			else:
+				_points_record_in_flight=true
+				card.hold_points_record(POINTS_CATCH_WAIT)
+			return
+		# No UI or wallet commit on a false/ambiguous local result. The pure
+		# controller can return to ready only after a new exact unchanged read.
+		_points_unproved_release=not rec.has('receipt_id')
+		if _game_records_allowed():
+			_points_port.finish_catch_record(record_permit,false)
+		if not _game_records_allowed() or _points_projection().phase=='blocked':
+			_points_forbid_further_saves()
+		else:
+			card.hold_points_record(POINTS_CATCH_WAIT)
+		return
 	if error!=OK:
 		var failure='저장하지 못했어요. 공간과 권한을 확인한 뒤 다시 선택해 주세요.'
 		if error==ERR_BUSY:
@@ -248,7 +431,7 @@ func decide(place):
 		return
 	_complete_catch(target,rec,target.last_append_replayed)
 
-func _complete_catch(target, rec: Dictionary, replayed: bool) -> void:
+func _complete_catch(target, rec: Dictionary, replayed: bool, witnessed_points: bool = false) -> void:
 	if target!=journal:
 		# Never adopt a retry snapshot or its tank until the new catch commits.
 		journal=target
@@ -258,16 +441,39 @@ func _complete_catch(target, rec: Dictionary, replayed: bool) -> void:
 		stock(rec)
 	var notice: String = ({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[rec.place]
 	if rec.has('receipt_id'):
-		var credit := _credit_committed_catch(rec)
-		if credit>0: notice+=' · 포인트 +%d점' % credit
-		elif credit<0: notice+=' · 포인트 저장은 아직 확인하지 못했어요.'
+		if _points_requested:
+			if witnessed_points:
+				notice+=' · 포인트 적립 확인 중'
+			else:
+				notice+=' · 포인트 저장은 아직 확인하지 못했어요.'
+		else:
+			var credit := _credit_committed_catch(rec)
+			if credit>0: notice+=' · 포인트 +%d점' % credit
+			elif credit<0: notice+=' · 포인트 저장은 아직 확인하지 못했어요.'
 	_finish_catch(rec.place,notice)
 
 func release_unrecorded():
 	if screen!='result' or pending.is_empty(): return
 	if not card.can_release_unrecorded or not card.confirming_unrecorded: return
+	if _points_result_unconfirmed():
+		# This doesn't undo the prior append or start another one. The owner
+		# may see its durable result next time this browser profile mounts.
+		_points_forbid_further_saves()
+		_points_staged_record={}
+		_points_unproved_release=false
+		_retry_from_disk=false
+		_pending_receipt=""
+		_previous_receipt_submission={}
+		pending={}
+		card.hide()
+		landing.clear_fish()
+		menu('pause')
+		notify('저장 결과를 확인하지 못했어요. 이전 기록은 다음 실행에 나타날 수 있어요.')
+		return
 	var text := '기록 없이 방생했어요.'
-	if not _previous_receipt_submission.is_empty():
+	if _points_requested and not _previous_receipt_submission.is_empty() and not _game_records_allowed():
+		text='새 기록 없이 방생했어요. 이전 선택의 저장 여부는 확인하지 못했어요.'
+	elif not _previous_receipt_submission.is_empty():
 		var seen=CatchJournal.new(save_path,f.catalog.size())
 		var result: int=seen.probe_receipt(_previous_receipt_submission)
 		if result==OK and seen.continues_history(records):
@@ -277,6 +483,7 @@ func release_unrecorded():
 			text='새 기록 없이 방생했어요. 이전 선택의 저장 여부는 확인하지 못했어요.'
 	_finish_catch('release',text)
 func _finish_catch(place, notice):
+	_points_unproved_release=false
 	_retry_from_disk=false
 	_pending_receipt=""
 	_previous_receipt_submission={}
@@ -313,7 +520,7 @@ func menu(next, capture_click=false):
 	tank_cam.current=next=='tank'
 	if next!='tank': p.eye.current=true
 	aquarium_nav.set_opened(next=='tank')
-	aquarium_decor.set_active(next=='tank')
+	aquarium_decor.set_active(next=='tank' and _game_records_allowed())
 	if next!='play': station_shop.set_offered(false)
 	station_shop.set_opened(next=='shop')
 	if was_visit!=is_visit:
@@ -360,6 +567,7 @@ func menu(next, capture_click=false):
 				if next=='book': hint.text+=('%02d     '%(i+1))+(f.catalog[i].name+'    ·    '+str(f.catalog[i].depth_min)+' ~ '+str(f.catalog[i].depth_max)+' m    /    최고 %.1f cm'%longest if count else '미발견')+'\n'
 				else: hint.text+='%s     %d마리     최대 %.1f cm\n'%[f.catalog[i].name,count,longest]
 			hint.text+='\n클릭해서 돌아가기'
+	_points_refresh_intro()
 func _reset_hand():
 	pointer.reset_gesture()
 	_relock_touch_index=-1
@@ -482,11 +690,282 @@ func _leave_aquarium() -> void:
 ## Only a trusted application/profile launcher can supply this capability
 ## before the scene starts. Stock exports intentionally have no owner.
 func configure_shop_profile(owner_check: Callable, profile_dir: String = "user://") -> bool:
-	if is_inside_tree() or not owner_check.is_valid() or _shop_owner.is_valid():
+	if is_inside_tree():
+		return false
+	# Calling the pre-tree profile path selects protected tackle even when
+	# its capability is missing, denied, stale, or later fails admission.
+	_protected_tackle_requested = true
+	if not owner_check.is_valid() or _shop_owner.is_valid():
 		return false
 	_shop_owner=owner_check
 	_shop_profile_dir=profile_dir
 	return true
+
+func _points_result_unconfirmed() -> bool:
+	return (_points_requested and _points_active and (not _points_staged_record.is_empty()
+		or _points_unproved_release or not _previous_receipt_submission.is_empty()))
+
+func _points_forbid_further_saves() -> void:
+	if not _points_requested or _points_durability_closed:
+		return
+	# An unrelated persistent write can also schedule a whole /userfs sync.
+	# Leave existing storage alone; a new owner can reconcile on reopen.
+	_points_durability_closed=true
+	_points_grant_due=false
+	_points_grant_in_flight=false
+	_points_record_in_flight=false
+	if _points_port!=null: _points_port.retire()
+	if is_instance_valid(aquarium_decor): aquarium_decor.set_active(false)
+	if is_instance_valid(station_shop): station_shop.set_writes_allowed(false)
+	if screen=='result':
+		if _points_result_unconfirmed():
+			card.hold_points_record(POINTS_CATCH_UNKNOWN)
+		else:
+			card.save_failed(POINTS_NO_NEW_RECORD)
+
+func _points_can_tag(source) -> bool:
+	if not _points_active or source==null or not _game_records_allowed():
+		return false
+	if _points_projection().phase!='ready' or _points_grant_due or _points_grant_in_flight:
+		return false
+	var out: Dictionary=source.read_reward_outbox()
+	return out.error==OK
+
+func _points_projection() -> Dictionary:
+	if _points_port!=null and _points_opt_in:
+		var received := _points_port.view()
+		if _points_init_failed or _points_durability_closed:
+			received.phase='blocked'
+			received.can_activate=false
+			received.can_transact=false
+			received.cast_loadout=ShopCatalog.free_loadout()
+		return received
+	return {"phase":"blocked" if _points_durability_closed else "off",
+		"can_activate":false,"can_transact":false,"wallet":{},
+		"cast_loadout":ShopCatalog.free_loadout(),"shrimp_available":false,"outcome_unknown":false}
+
+func _points_buy_line() -> bool:
+	if not _points_active or screen!='shop' or _points_grant_due or not _game_records_allowed():
+		return false
+	return _points_port.request_line_purchase()
+
+func _points_equip_line(line: String) -> bool:
+	if not _points_active or screen!='shop' or _points_grant_due or not _game_records_allowed() or not ShopCatalog.valid_line(line):
+		return false
+	return _points_port.request_line_equip(line)
+
+func _points_push_station(event: Dictionary) -> void:
+	if not _points_ui_bound: return
+	var view := _points_projection()
+	if _points_grant_due and _points_active:
+		view.can_transact=false
+	if view!=_points_last_view or not event.is_empty():
+		_points_last_view=view.duplicate(true)
+		station_shop.set_points_view(view,event)
+
+func _points_refresh() -> void:
+	_points_refresh_intro()
+	_points_push_station({})
+
+func _points_pump() -> void:
+	var now := Time.get_ticks_msec()
+	if now<_points_next_pump: return
+	_points_next_pump=now+70
+	if not _points_opt_in:
+		_points_refresh_intro()
+		return
+	if not _game_records_allowed():
+		_points_forbid_further_saves()
+		_points_refresh()
+		return
+	# No canonical scans or wallet mutation during charge, flight, bite,
+	# fight, the landing transition, or a fresh result's first paint.
+	# A settled CatchCard may wait for the prior checkpoint without
+	# trapping the user until they leave it or lose the storage deadline.
+	var settled_result: bool=screen=='result' and not pending.is_empty() and now>=_points_result_ready_msec
+	var safe: bool=(screen in ['intro','pause','shop','tank','bag','book'] or settled_result
+		or (screen=='play' and f.phase=='idle' and not f.held and not pointer.down))
+	if safe: _points_port.pump()
+	var event := _points_port.take_confirmation()
+	var view := _points_projection()
+	if view.phase=='activation_required' and not _points_activation_requested and screen=='intro':
+		# The visible opt-in already authorized first establishment. Its
+		# still-current explicit intent may run this single activation.
+		_points_activation_requested=true
+		if not _points_port.request_first_activation():
+			_points_init_failed=true
+	if view.phase=='blocked':
+		if (_points_grant_in_flight or _points_record_in_flight) and screen!='result':
+			notify('포인트 저장을 확인하지 못했어요. 기본 장비로 계속 낚을 수 있어요.')
+		_points_forbid_further_saves()
+		event={}
+	if not event.is_empty():
+		if event.get('kind')=='record_catch':
+			var held := _points_staged_record
+			if (held.is_empty() or screen!='result' or pending.is_empty()
+					or event.get('id')!=held.permit or held.result!=_points_result_id
+					or view.phase!='ready' or event.get('generation',-1)!=view.wallet.get('generation',-2)
+					or not _game_records_allowed()):
+				_points_forbid_further_saves()
+			else:
+				_points_staged_record={}
+				_points_record_in_flight=false
+				_complete_catch(held.target,held.row,held.replayed,true)
+				_points_grant_due=true
+				_points_next_grant=now+150
+			event={}
+		elif event.get('kind')=='grant':
+			_points_grant_in_flight=false
+			_points_grant_due=true
+			_points_next_grant=now+250
+			if _points_active:
+				notify('포인트 +%d점' % ShopCatalog.receipt_value(event.disposition))
+			event={}
+		elif not _points_active or event.get('kind') not in ['buy_line','equip_line']:
+			event={}
+	if (view.phase=='ready' and _points_staged_record.is_empty() and screen=='result'
+			and card.protected_save_unconfirmed and not card.confirming_unrecorded
+			and not _points_durability_closed):
+		# Only the controller's fresh exact unchanged proof reaches READY
+		# without a record ACK after a failed local attempt.
+		_points_unproved_release=false
+		_previous_receipt_submission={}
+		card.resume_points_record()
+	# Publish the exact acknowledged generation and one matching event
+	# before submitting any later intent, including a queued receipt.
+	_points_refresh_intro()
+	_points_push_station(event)
+	if _points_grant_due and _points_active and safe and view.phase=='ready' and now>=_points_next_grant:
+		_points_grant_due=false
+		_points_grant_in_flight=_points_port.request_next_grant()
+		_points_push_station({})
+
+func _build_points_intro() -> void:
+	_points_intro=PanelContainer.new()
+	_points_intro.name='ProtectedPointsTitle'
+	ui.add_child(_points_intro)
+	_points_intro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_points_intro.anchor_left=.12
+	_points_intro.anchor_right=.88
+	_points_intro.anchor_top=.25
+	_points_intro.anchor_bottom=.64
+	var surface := StyleBoxFlat.new()
+	surface.bg_color=Color('0d242bf5')
+	surface.border_color=Color('90a79a')
+	surface.set_border_width_all(1)
+	surface.set_corner_radius_all(14)
+	for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:
+		surface.set_content_margin(side,16)
+	_points_intro.add_theme_stylebox_override('panel',surface)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override('separation',8)
+	_points_intro.add_child(stack)
+	var header := Label.new()
+	header.text='산빛 저수지 · 포인트 검수판'
+	header.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	header.add_theme_font_override('font',preload('res://Gowun.ttf'))
+	header.add_theme_font_size_override('font_size',29)
+	header.add_theme_color_override('font_color',Color('fff4dd'))
+	stack.add_child(header)
+	_points_intro_note=Label.new()
+	_points_intro_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_points_intro_note.add_theme_font_override('font',preload('res://Gowun.ttf'))
+	_points_intro_note.add_theme_font_size_override('font_size',18)
+	_points_intro_note.add_theme_color_override('font_color',Color('eef0da'))
+	stack.add_child(_points_intro_note)
+	_points_enter=_points_intro_button(stack,'EnableProtectedPoints','포인트 낚시 켜기',_points_start_action)
+	_points_basic=_points_intro_button(stack,'StartWithoutPoints','포인트 없이 시작',_points_start_basic)
+	_points_basic.call_deferred('grab_focus')
+
+func _points_intro_button(parent: VBoxContainer, node_name: String, button_text: String, pressed_cb: Callable) -> Button:
+	var button := Button.new()
+	button.name=node_name
+	button.text=button_text
+	button.custom_minimum_size=Vector2(0,39)
+	button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	button.action_mode=BaseButton.ACTION_MODE_BUTTON_RELEASE
+	button.add_theme_font_override('font',preload('res://Gowun.ttf'))
+	button.add_theme_font_size_override('font_size',19)
+	var normal := StyleBoxFlat.new()
+	normal.bg_color=Color('23574f')
+	normal.border_color=Color('9bb8a9')
+	normal.set_border_width_all(1)
+	normal.set_corner_radius_all(7)
+	var focus := normal.duplicate() as StyleBoxFlat
+	focus.draw_center=false
+	focus.border_color=Color('ffd98f')
+	focus.set_border_width_all(2)
+	button.add_theme_stylebox_override('normal',normal)
+	button.add_theme_stylebox_override('focus',focus)
+	parent.add_child(button)
+	button.pressed.connect(pressed_cb)
+	return button
+
+func _points_intro_held() -> bool:
+	return (Input.is_key_pressed(KEY_ENTER) or Input.is_key_pressed(KEY_KP_ENTER)
+		or Input.is_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+
+func _points_refresh_intro() -> void:
+	if not is_instance_valid(_points_intro): return
+	_points_intro.visible=screen=='intro'
+	if not _points_intro.visible: return
+	title.hide()
+	hint.hide()
+	var view := _points_projection()
+	if not _points_opt_in:
+		_points_basic.text='포인트 없이 시작'
+		_points_enter.disabled=not _game_records_allowed()
+		_points_enter.text='포인트 낚시 켜기'
+		_points_intro_note.text='저장한 물고기로 게임 포인트를 모아 강화 낚싯줄을 장만할 수 있어요. 실제 결제는 없어요. 포인트 전에 남긴 기록은 적립되지 않아요.'
+		return
+	_points_basic.text='저장 없이 계속'
+	match view.phase:
+		'ready':
+			_points_enter.text='포인트 낚시 시작'
+			if not _points_ready_keys_up and not _points_intro_held():
+				_points_ready_keys_up=true
+			_points_enter.disabled=not _points_ready_keys_up
+			_points_intro_note.text='포인트 저장을 확인했어요. 다시 눌러 낚시를 시작하세요.'
+		'blocked':
+			_points_enter.disabled=true
+			_points_intro_note.text='포인트 저장을 확인하지 못했어요. 이번 창에서는 기록을 쓰지 않고 기본 장비로 낚시할 수 있어요.'
+		_:
+			_points_enter.disabled=true
+			_points_intro_note.text='포인트 저장소를 확인하고 있어요. 기다리거나 이번 창에서는 저장하지 않고 낚시를 계속할 수 있어요.'
+
+func _points_start_action() -> void:
+	if screen!='intro' or not is_instance_valid(_points_intro) or not _points_intro.visible or _points_enter.disabled:
+		return
+	if not _points_opt_in:
+		if not _game_records_allowed(): return
+		_points_opt_in=true
+		_points_ready_keys_up=false
+		_points_init_failed=not _points_port.choose_points()
+		_points_refresh()
+		return
+	if not _points_ready_keys_up or _points_projection().phase!='ready' or not _game_records_allowed():
+		return
+	_points_active=true
+	_points_grant_due=true
+	_points_next_grant=Time.get_ticks_msec()+180
+	menu('play')
+
+func _points_start_basic() -> void:
+	if screen!='intro' or not is_instance_valid(_points_intro) or not _points_intro.visible: return
+	var escaped_opt_in := _points_opt_in
+	if escaped_opt_in:
+		_points_forbid_further_saves()
+	else:
+		_points_port.choose_basic()
+	_points_active=false
+	_points_opt_in=false
+	_points_grant_due=false
+	_points_push_station({})
+	menu('play')
+	if escaped_opt_in:
+		notify('포인트 확인을 그만뒀어요. 이번 창에서는 새 기록 없이 기본 장비로 낚시해요.')
+	else:
+		notify('포인트 없이 시작했어요. 새 포인트 설정은 낚시 기록이 없는 프로필에서만 가능해요.')
 
 func _same_shop_save_profile() -> bool:
 	# One profile's verified catch IDs must not be earned in a different
@@ -515,11 +994,15 @@ func _shop_ready_or_new() -> bool:
 	return _shop_ready() or (not _shop_can_write and _shop_can_activate)
 
 func _can_offer_catch_reward() -> bool:
+	if _points_requested:
+		return _points_can_tag(journal)
 	if not _shop_ready_or_new(): return false
 	var out: Dictionary=journal.read_reward_outbox()
 	return out.error==OK and (_shop_can_write or out.receipts.is_empty())
 
 func _prepare_catch_reward(source) -> bool:
+	if _points_requested:
+		return _points_can_tag(source)
 	if not _shop_ready_or_new(): return false
 	var out: Dictionary=source.read_reward_outbox()
 	if out.error!=OK: return false
@@ -590,6 +1073,10 @@ func _credit_committed_catch(rec: Dictionary) -> int:
 
 func _resolve_accepted_cast() -> Dictionary:
 	var fallback := {'may_cast':true,'loadout':ShopCatalog.free_loadout()}
+	if _points_requested:
+		if _points_active and _game_records_allowed():
+			return {'may_cast':true,'loadout':_points_projection().cast_loadout}
+		return fallback
 	if not _shop_ready():
 		return fallback
 	var token := _shop_wallet.issue_cast_token()
@@ -597,11 +1084,19 @@ func _resolve_accepted_cast() -> Dictionary:
 
 func _show_current_tackle() -> void:
 	var loadout := ShopCatalog.free_loadout()
-	if _shop_ready():
+	var hint_text := '관리소에서 장비 변경' if _shop_ready_or_new() else '이 창에서는 무료 장비를 써요'
+	if _points_requested:
+		var points := _points_projection()
+		if _points_active and _game_records_allowed():
+			loadout=points.cast_loadout
+			hint_text='관리소에서 장비 변경' if points.phase=='ready' else '포인트 확인 전에는 기본 장비를 써요'
+	elif not _protected_tackle_requested:
+		loadout=ShopCatalog.loadout(f.baits[f.bait],ShopCatalog.STARTER_LINE)
+		hint_text='B로 무료 미끼 변경'
+	elif _shop_ready():
 		loadout=_shop_wallet.snapshot().effective_loadout
 	var bait: String = '새우 미끼' if loadout.bait==ShopCatalog.SHRIMP else '지렁이 미끼'
 	var line: String = '강화 낚싯줄' if loadout.line==ShopCatalog.REINFORCED_LINE else '기본 낚싯줄'
-	var hint_text := '관리소에서 장비 변경' if _shop_ready_or_new() else '이 창에서는 무료 장비를 써요'
 	notify('%s · %s / %s' % [bait,line,hint_text])
 
 func _can_open_shop() -> bool:
@@ -618,10 +1113,13 @@ func _can_open_shop() -> bool:
 func _open_shop() -> void:
 	# Both the prompt Control and E go through the live world gate.
 	if _can_open_shop():
-		if not _shop_recovery_due and _shop_recovery.is_empty():
+		if _points_requested:
+			_points_push_station({})
+		elif not _shop_recovery_due and _shop_recovery.is_empty():
 			var was_blocked := _shop_recovery_blocked or (_shop_can_write and not _shop_ready())
 			_apply_shop_admission(_shop_admission.inspect())
 			if was_blocked and _shop_can_write: _schedule_shop_recovery()
+		station_shop.set_legacy_bait_display(f.baits[f.bait] if not _protected_tackle_requested else "")
 		menu('shop')
 
 func _leave_shop() -> void:
@@ -699,6 +1197,13 @@ func _route_aquarium_input(e: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _input(e):
+	if screen=='intro' and is_instance_valid(_points_intro) and _points_intro.visible:
+		if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:
+			_points_start_basic()
+			get_viewport().set_input_as_handled()
+		# Normal Godot title buttons own the fresh press/release. A blanket
+		# mouse-down or held Enter is not an activation or a world cast.
+		return
 	if screen=='tank':
 		_route_aquarium_input(e)
 		return
@@ -748,7 +1253,9 @@ func _input(e):
 					f.beginner=not f.beginner
 					notify('자동 장력 보조' if f.beginner else '수동 장력 조절')
 			KEY_B:
-				if f.phase=='idle': _show_current_tackle()
+				if f.phase=='idle':
+					if not _protected_tackle_requested and not _points_requested: f.bait=1-f.bait
+					_show_current_tackle()
 			KEY_Q: f.cancel('채비 회수')
 			KEY_I: menu('bag')
 			KEY_J: menu('book')
@@ -805,6 +1312,8 @@ func _notification(what):
 		if audible: set_audio(false)
 
 func _exit_tree():
+	if _points_port!=null: _points_port.retire()
+	if _web_profile!=null: _web_profile.detach()
 	_set_aquarium_web_focus_hooks(false)
 	pointer.stop()
 
@@ -837,6 +1346,7 @@ func _physics_process(dt):
 	landing.follow()
 	expire-=dt
 func _process(_dt):
+	if _points_port!=null: _points_pump()
 	if screen in ['intro','shop','pause'] and (_shop_recovery_due or not _shop_recovery.is_empty()) and Time.get_ticks_msec()>=_shop_next_replay_msec:
 		_shop_next_replay_msec=Time.get_ticks_msec()+120
 		_step_shop_recovery()
