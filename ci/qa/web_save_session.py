@@ -13,6 +13,12 @@ import subprocess
 import tempfile
 
 BASE = "aeab63c730c32d9104c9046ee61636093755fa49"
+PREVIOUS_QA = "c3a34a5d8bde9d2d06e3b7e3270fcc3b3852e045"
+PREVIOUS_QA_TREE = "3734075282d705eafe2ef718f18cea57b13a1fa7"
+REPAIR_PATHS = {
+    ".github/workflows/qa-web-save-session-20261216.yml",
+    "ci/qa/web_save_session.py",
+}
 SOURCE_PR_19 = "f4ca25553bcf9b596c52a01b3363e4d520182e6e"
 BASE_PROJECT = "b6123b84a9ad563f614e01be0ae6ee4a5cbd051a"
 ATTR = "051fd9ed08cab4f4fa5a9b5c4f38addae84f4f45"
@@ -44,16 +50,30 @@ ROOT = CI.parent
 
 
 def git(*args):
-    return subprocess.check_output(["git", *args], cwd=ROOT, timeout=60)
+    return subprocess.check_output(["git", "--no-lazy-fetch", *args], cwd=ROOT, timeout=60)
 
 
 def sha(spec):
     return git("rev-parse", "--verify", spec).strip().decode("ascii")
 
 
-def file_blob(path):
-    data = path.read_bytes()
+def git_blob(data):
     return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
+
+
+def file_blob(path):
+    return git_blob(path.read_bytes())
+
+
+def reconstruct_stock(guard):
+    # The sparse promisor checkout need not contain the parent-only preset blob.
+    # Reconstruct its exact bytes offline and compare the pinned Git object hash.
+    if guard.count(SHELL_SETTING) != 1:
+        raise SystemExit("The guard preset must contain the single approved custom shell setting")
+    stock = guard.replace(SHELL_SETTING, b"", 1)
+    if git_blob(stock) != STOCK_PRESET:
+        raise SystemExit("The offline stock preset does not match the pinned PR #5 blob")
+    return stock
 
 
 def regular_checkout(name, wanted):
@@ -61,6 +81,23 @@ def regular_checkout(name, wanted):
     if not file.is_file() or file.resolve() != file or file_blob(file) != wanted:
         raise SystemExit(f"Unexpected checkout bytes: {name}")
     return file
+
+
+def parents(commit):
+    header = git("cat-file", "-p", commit).split(b"\n\n", 1)[0]
+    declared = [line.split(b" ", 1)[1].decode("ascii")
+                for line in header.splitlines() if line.startswith(b"parent ")]
+    present = git("rev-list", "--parents", "-n", "1", commit).decode().split()[1:]
+    if declared != present:
+        raise SystemExit(f"QA ancestry is incomplete in the shallow checkout: {commit}")
+    return present
+
+
+def require_delta(old, wanted_delta):
+    raw = git("diff-tree", "-r", "--no-commit-id", "--name-status", "--no-renames", "-z", old, "HEAD").split(b"\0")
+    actual_delta = set(zip((v.decode() for v in raw[:-1:2]), (v.decode() for v in raw[1:-1:2]), strict=True))
+    if raw[-1] or actual_delta != wanted_delta or len(raw) != 2 * len(wanted_delta) + 1:
+        raise SystemExit(f"HEAD contains changes outside the approved paths relative to {old}")
 
 
 def verify_head():
@@ -73,19 +110,14 @@ def verify_head():
             or sorted(snap.get("qa_paths", [])) != sorted(QA)
             or not re.fullmatch(r"[0-9a-f]{40}", snap.get("guarded_project_tree", ""))):
         raise SystemExit("Invalid private save-session QA manifest")
-    parent_line = next((line for line in git("cat-file", "-p", "HEAD").split(b"\n\n", 1)[0].splitlines()
-                        if line.startswith(b"parent ")), b"")
-    actual_parents = git("rev-list", "--parents", "-n", "1", "HEAD").decode().split()[1:]
-    if parent_line != b"parent " + BASE.encode() or actual_parents != [BASE]:
-        raise SystemExit("QA must be a direct single-parent child of the pinned PR #5 review snapshot")
+    if (parents("HEAD") != [PREVIOUS_QA] or parents(PREVIOUS_QA) != [BASE]
+            or sha(PREVIOUS_QA + "^{tree}") != PREVIOUS_QA_TREE):
+        raise SystemExit("Expected the two-hop chain: sole parent pinned PR #20 QA, then sole parent pinned PR #5")
     if (sha(BASE + ":fishing_3d") != BASE_PROJECT or sha("HEAD:fishing_3d") != snap["guarded_project_tree"]
             or sha(BASE + ":.gitattributes") != ATTR or sha("HEAD:.gitattributes") != ATTR):
         raise SystemExit("Project tree or LFS attributes do not match the approved snapshot")
-    raw = git("diff-tree", "-r", "--no-commit-id", "--name-status", "--no-renames", "-z", BASE, "HEAD").split(b"\0")
-    wanted_delta = {("M" if name == PRESET else "A", name) for name in OVERLAY.keys() | QA}
-    actual_delta = set(zip((v.decode() for v in raw[:-1:2]), (v.decode() for v in raw[1:-1:2]), strict=True))
-    if raw[-1] or actual_delta != wanted_delta or len(raw) != 2 * len(wanted_delta) + 1:
-        raise SystemExit("HEAD contains changes outside the three reviewed game blobs and exact QA paths")
+    require_delta(BASE, {("M" if name == PRESET else "A", name) for name in OVERLAY.keys() | QA})
+    require_delta(PREVIOUS_QA, {("M", name) for name in REPAIR_PATHS})
     for name, want in INHERITED.items():
         if sha(BASE + ":" + name) != want or sha("HEAD:" + name) != want:
             raise SystemExit(f"Inherited PR #5 file changed: {name}")
@@ -106,11 +138,8 @@ def verify_head():
             raise SystemExit(f"Inherited review source changed: {name}")
     if sha(BASE + ":" + PRESET) != STOCK_PRESET:
         raise SystemExit("Unrecognized stock export preset")
-    stock = git("show", BASE + ":" + PRESET)
-    guard = (ROOT / PRESET).read_bytes()
-    if guard.count(SHELL_SETTING) != 1 or guard.replace(SHELL_SETTING, b"", 1) != stock:
-        raise SystemExit("The guard preset must differ only by the single custom shell setting")
-    print(f"PR #5 baseline {BASE}; exact guarded tree {snap['guarded_project_tree']}; three reviewed game blobs", flush=True)
+    stock = reconstruct_stock((ROOT / PRESET).read_bytes())
+    print(f"PR #5 baseline {BASE}; exact guarded tree {snap['guarded_project_tree']}; three reviewed game blobs; two-path QA repair", flush=True)
     return stock
 
 
