@@ -55,14 +55,14 @@ func _draw():
 	var phase=f.phase
 	var t=Time.get_ticks_msec()*.001
 	if phase=='idle':
+		var offered: bool=game._can_open_shop()
 		if game.expire>0:
+			if offered: bottom.y=size.y-34
 			var msg=game.message.text
 			var w=FONT.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x+48
 			draw_style_box(box,Rect2(bottom-Vector2(w/2,22),Vector2(w,46)))
 			text(bottom,msg,21)
-		elif game.p.position.distance_to(Vector3(9,.8,42))<3:
-			draw_circle(bottom,24,DARK);text(bottom,'E')
-		else:
+		elif not offered:
 			draw_circle(bottom,23,DARK)
 			if game.w.shore(game.p.position.x,game.p.position.z)>6: text(bottom,'R')
 			else: mouse(bottom,SEA)
