@@ -3,6 +3,8 @@ extends SceneTree
 # godot --headless --audio-driver Dummy --script tests/SpecimenTrial.gd
 const Specimen := preload("res://Specimen.gd")
 const MODELS := {1: "common-carp", 2: "amur-catfish", 4: "rainbow-trout"}
+const TROUT_SPECULAR := 0.35
+const STOCK_SPECULAR := 0.5
 const MAX_GLB_BYTES := 1_048_576
 const MAX_TRIANGLES := 16_000
 const HOOK := Vector3(0.47, 0, 0)
@@ -36,6 +38,7 @@ func _run() -> void:
 
 	for slot in MODELS:
 		await _check_rig(slot, tank, camera)
+	_check_mixed_school(tank)
 
 	var fish := _spawn(tank, 1)
 	for slot in [0, 3]:
@@ -90,7 +93,7 @@ func _check_rig(slot: int, tank: Node3D, camera: Camera3D) -> void:
 			"Missing skin maps")
 	var eye := part.mesh.surface_get_material(2) as StandardMaterial3D
 	_check(eye != null and eye.vertex_color_use_as_albedo, "Eye shading lost its iris colours")
-	_check_cornea(part, other, eye)
+	_check_cornea(slot, part, other, eye)
 	var size := part.get_aabb().size.x
 	_check(is_equal_approx(size * part.global_basis.x.length(), 1.0), "Wrong base length")
 
@@ -149,7 +152,7 @@ func _check_rig(slot: int, tank: Node3D, camera: Camera3D) -> void:
 	_check(not is_instance_valid(fish) and not is_instance_valid(peer), "Actor leak")
 
 
-func _check_cornea(part: MeshInstance3D, peer: Node3D, eye: StandardMaterial3D) -> void:
+func _check_cornea(slot: int, part: MeshInstance3D, peer: Node3D, eye: StandardMaterial3D) -> void:
 	var peer_parts := peer.find_children("*", "MeshInstance3D", true, false)
 	_check(peer_parts.size() == 1, "Missing peer rig")
 	if peer_parts.size() != 1 or eye == null:
@@ -157,7 +160,8 @@ func _check_cornea(part: MeshInstance3D, peer: Node3D, eye: StandardMaterial3D) 
 	var peer_part := peer_parts[0] as MeshInstance3D
 	_check(part.get_surface_override_material(0) == null and
 			part.get_surface_override_material(1) == null, "Fish skin/fins must stay imported")
-	_check(eye == peer_part.mesh.surface_get_material(2) and not eye.vertex_color_is_srgb,
+	_check(eye == peer_part.mesh.surface_get_material(2) and not eye.vertex_color_is_srgb
+			and is_equal_approx(eye.metallic_specular, STOCK_SPECULAR),
 			"Shared base eye material was mutated")
 	var corrected := part.get_surface_override_material(2) as ShaderMaterial
 	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
@@ -169,11 +173,53 @@ func _check_cornea(part: MeshInstance3D, peer: Node3D, eye: StandardMaterial3D) 
 	_check(corrected.shader == preload("res://Cornea.gdshader"), "Incorrect cornea shader")
 	_check(corrected == peer_part.get_surface_override_material(2), "Cornea shader not reused")
 	_check(is_equal_approx(corrected.get_shader_parameter("eye_roughness"), eye.roughness)
-			and is_equal_approx(corrected.get_shader_parameter("eye_metallic"), eye.metallic)
-			and is_equal_approx(corrected.get_shader_parameter("eye_specular"), eye.metallic_specular),
-			"Cornea PBR factors changed")
+			and is_equal_approx(corrected.get_shader_parameter("eye_metallic"), eye.metallic),
+			"Cornea roughness or metallic factor changed")
+	var wanted := TROUT_SPECULAR if slot == 4 else STOCK_SPECULAR
+	_check(is_equal_approx(corrected.get_shader_parameter("eye_specular"), wanted),
+			"Cornea specular differs from the approved value for slot %d" % slot)
 
 	_check_unsupported_cornea(part, eye)
+
+
+func _check_mixed_school(tank: Node3D) -> void:
+	var compatibility := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	var members: Array[Specimen] = []
+	var shared_trout_eye: ShaderMaterial
+	# Staging art must not advance the RNG used for the next actual catch.
+	seed(43119)
+	var next_roll := randi()
+	seed(43119)
+	for slot in [4, 0, 2, 3, 1, 4]:
+		var fish := _spawn(tank, slot)
+		members.append(fish)
+		if slot not in MODELS:
+			var legacy := fish.material_override as ShaderMaterial
+			var texture := legacy.get_shader_parameter("skin_tex") as Texture2D if legacy != null else null
+			_check(fish.mesh != null and fish.get_child_count() == 0 and texture != null
+					and texture.resource_path == "res://catch/fish%d.webp" % slot,
+					"Mixed school changed the original profile for slot %d" % slot)
+			continue
+		var part := fish.find_child("*_skinned", true, false) as MeshInstance3D
+		_check(part != null and str(part.name) == MODELS[slot] + "_skinned",
+				"Mixed school selected the wrong rig for slot %d" % slot)
+		if part == null:
+			continue
+		var actual := part.get_surface_override_material(2) as ShaderMaterial
+		if not compatibility:
+			_check(part.get_surface_override_material(2) == null, "Mixed school overrode a non-Compatibility eye")
+			continue
+		var wanted := TROUT_SPECULAR if slot == 4 else STOCK_SPECULAR
+		_check(actual != null and is_equal_approx(actual.get_shader_parameter("eye_specular"), wanted),
+				"Mixed cornea cache used the wrong factor for slot %d" % slot)
+		if slot == 4 and actual != null:
+			if shared_trout_eye == null:
+				shared_trout_eye = actual
+			else:
+				_check(shared_trout_eye == actual, "The two trout did not share the same immutable override")
+	_check(randi() == next_roll, "Fish setup changed the shared gameplay RNG")
+	for fish in members:
+		fish.free()
 
 
 func _check_unsupported_cornea(part: MeshInstance3D, eye: StandardMaterial3D) -> void:
