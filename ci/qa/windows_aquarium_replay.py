@@ -18,6 +18,11 @@ CANDIDATE_ROW = {"version": 1, "next_id": 2,
                  "items": [{"id": 1, "kind": "wood", "turn": 1, "x": -1, "z": -1}]}
 BANDS = ((7, 83, 94, 147), (225, 101, 314, 146))
 BUTTONS = ((9, 63, 28, 72), (37, 63, 55, 72), (65, 63, 85, 72))
+FIRST_PLAY_SAMPLES = 6
+FIRST_PLAY_GAP_NS = 400_000_000
+FIRST_PLAY_DISTINCT = 4
+FIRST_PLAY_DISTINCT_SPAN_NS = 1_200_000_000
+FIRST_PLAY_LIMIT_NS = 18_000_000_000
 
 
 def base_replay():
@@ -146,6 +151,42 @@ class HomeReset:
                 "anchor_max":self.max_delta,"samples":self.samples,"original_tank_cue_matches":self.cue_matches}
 
 
+def initial_play_observation(qa, read_owned_client, clock=time.monotonic_ns, sleep=time.sleep):
+    # Fixed neutral samples after the first accepted normal play, before T
+    # can freeze cold camera/rod/physics history. Observe identities and the
+    # original in_play cue, not a motion score or a favorable baseline.
+    origin = clock()
+    deadline = origin + FIRST_PLAY_LIMIT_NS
+    observed = []
+    distinct = {}
+    matches = 0
+    for _ in range(FIRST_PLAY_SAMPLES):
+        if observed:
+            delay = observed[-1] + FIRST_PLAY_GAP_NS - clock()
+            if delay > 0:
+                sleep(delay / 1_000_000_000)
+        if clock() >= deadline:
+            break
+        raw = read_owned_client()  # Inherited physical HWND/DPI/foreground guarded BitBlt.
+        at = clock()
+        observed.append(at)
+        frame = qa.from_bgra(raw)
+        if not qa.in_play(frame, raw):
+            break  # Seeing another mode is a failure, not a later restart.
+        matches += 1
+        distinct.setdefault(qa.sha256(raw).digest(), at)
+    current = clock()
+    unique_span = (next(reversed(distinct.values())) - next(iter(distinct.values()))) if distinct else 0
+    gaps = [b-a for a,b in zip(observed,observed[1:])]
+    proof = {"samples": len(observed), "original_in_play": matches, "distinct_frames": len(distinct),
+             "elapsed_ms": (current-origin)//1_000_000, "distinct_span_ms": unique_span//1_000_000,
+             "sample_clock_ms": [(at-origin)//1_000_000 for at in observed]}
+    enough = (len(observed)==matches==FIRST_PLAY_SAMPLES and len(distinct)>=FIRST_PLAY_DISTINCT
+              and unique_span>=FIRST_PLAY_DISTINCT_SPAN_NS and all(gap>=FIRST_PLAY_GAP_NS for gap in gaps)
+              and current<=deadline)
+    return enough, proof
+
+
 def warm_driftwood(qa, frame):
     """Static visible prop in the canonical (-1,-1) slot, below fish-motion ROI."""
     out = 0
@@ -243,7 +284,7 @@ def replay_type(qa):
         _tank_open = False
         stage_checks = ("keyboard_forward","keyboard_lateral","mouse_drag","reset",
                         "tank_escape_pause","editor_open","placed","editor_escape_stays_tank",
-                        "reopened_exact_layout","reopened_visible_prop")
+                        "reopened_exact_layout","reopened_visible_prop","initial_play_warmup")
 
         @contextmanager
         def launch(self, attempt):
@@ -318,6 +359,15 @@ def replay_type(qa):
                 self._tank_open=False
                 self._aq("tank_escape_pause",cue)
             super().play()  # exact original trusted Enter and original play matcher
+            if self.report["stage"]=="title":
+                qa.need("initial_play_warmup" not in self.report.get("aquarium",{}),
+                        "Initial lake preflight must run exactly once")
+                ok, proof=initial_play_observation(qa, lambda: self.desktop.scan_frame(
+                    self.proc,self.hwnd,full_client=True))
+                if not ok:
+                    self.visual_timeout("fixed first active lake observation before T",proof)
+                    raise qa.Failure("First ordinary play did not deliver the fixed active-frame preflight")
+                self._aq("initial_play_warmup",proof)
 
         def tank(self):
             frame=super().tank()

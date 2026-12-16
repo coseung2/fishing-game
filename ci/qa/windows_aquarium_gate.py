@@ -23,11 +23,14 @@ PRESENTATION = "9c64043859aeae03afbd1d92626fae566f6c5a3d"
 SHIPPED = "6992d7fcb0159a3ac63035e4422350120cc5d6df"
 SHIPPED_GAME = "ffe7c202e1466c0008b71d9b47f93b33f6a4cd88"
 ATTRS = "051fd9ed08cab4f4fa5a9b5c4f38addae84f4f45"
-PREVIOUS_QA = "7884b6c6ba92ed1b6d07ba326bef0f53cee183d2"
+PREVIOUS_QA = "b229c947c5eabbde79085ed1dfde939f133003fd"
+ARROW_BASE = "7884b6c6ba92ed1b6d07ba326bef0f53cee183d2"
 AFTER_R_BASE = "ccc631f3152d206878b500323ba4060bdc7074c0"
-PREVIOUS_TREE = "ea53ee0bd810303d085b57a1d2dc55238217fe5a"
+PREVIOUS_TREE = "005045f0a667e5f6bd5b12a3d6842066b4ccd64a"
 UNCHANGED_GAME = "23017913858fe627d09884bd71cfd4f8c691c696"
-FROZEN_REPLAY = "7748f80305a388508eb5f666d97c37a589dbbfc5"
+FROZEN_REPLAY = "7a39229cd5a3fcfdf9f241d9bbce3fc5503f3d45"
+WORKFLOW = ".github/workflows/qa-aquarium-windows-owner-20261216.yml"
+DEPTH7_WORKFLOW = "b8a15b269729990bd3c0a74555df635ffd890b31"
 INHERITED = {
     "ci/release/windows_release.py": "74f476dc074201f510256a9e6f8ff0dd5201e010",
     "ci/release/native-snapshot.json": "e6f65cb4684bb61850dd3a968bcd13c37e81c6dc",
@@ -44,12 +47,13 @@ GAME_DELTA = {
     "fishing_3d/tests/AudioToggleTrial.gd.uid": ("A","76bb6072e79fb8ecfd278895dc2836a1a882a46f"),
 }
 NEW_QA = frozenset({
-    ".github/workflows/qa-aquarium-windows-owner-20261216.yml",
+    WORKFLOW,
     "ci/qa/windows_aquarium_gate.py","ci/qa/windows_aquarium_replay.py",
 })
 AQ_GATES = frozenset({
     "keyboard_forward","keyboard_lateral","mouse_drag","reset","tank_escape_pause",
     "editor_open","placed","editor_escape_stays_tank","reopened_exact_layout","reopened_visible_prop",
+    "initial_play_warmup",
 })
 REQUIRED_PACKED = frozenset({
     "res://assets/AquariumPresentation.gdc","res://assets/AquariumDecorMeshes.gdc",
@@ -108,7 +112,8 @@ def source(release, event_head):
     need(head==event_head and release.exact_parents(head)==[PREVIOUS_QA]
          and release.oid(PREVIOUS_QA+"^{tree}")==PREVIOUS_TREE
          and release.oid("HEAD:fishing_3d")==UNCHANGED_GAME
-         and release.exact_parents(PREVIOUS_QA)==[AFTER_R_BASE]
+         and release.exact_parents(PREVIOUS_QA)==[ARROW_BASE]
+         and release.exact_parents(ARROW_BASE)==[AFTER_R_BASE]
          and release.exact_parents(AFTER_R_BASE)==[AQUARIUM]
          and release.exact_parents(AQUARIUM)==[PRESENTATION]
          and release.exact_parents(PRESENTATION)==[SHIPPED]
@@ -116,8 +121,8 @@ def source(release, event_head):
          and release.oid("HEAD:.gitattributes")==ATTRS
          and release.oid(SHIPPED+":.gitattributes")==ATTRS,
          "Wrong, stale, shallow or unrelated project ancestry")
-    forward={("M","ci/qa/windows_aquarium_replay.py"),("M","ci/qa/windows_aquarium_gate.py")}
-    need(release.clean_delta(PREVIOUS_QA,head)==forward,"Only the exact scoped decoration-arrow QA repair may change")
+    forward={("M",path) for path in NEW_QA}
+    need(release.clean_delta(PREVIOUS_QA,head)==forward,"Only the scoped first-play QA and required checkout depth may change")
     approved={("A",p) for p in NEW_QA}|{(change,p) for p,(change,_) in GAME_DELTA.items()}
     need(release.clean_delta(AQUARIUM,head)==approved,
          "Unapproved change, media, shop, wallet, native-lock or attachment in successor checkout")
@@ -125,6 +130,7 @@ def source(release, event_head):
         need(release.oid("HEAD:"+path)==expected,"Unexpected exact gameplay overlay: "+path)
     need(release.oid("HEAD:ci/qa/windows_aquarium_replay.py")==FROZEN_REPLAY,
          "The reviewed successor physical replay bytes changed")
+    need(release.oid("HEAD:"+WORKFLOW)==DEPTH7_WORKFLOW, "The independently approved depth-only workflow changed")
     for path,wanted in INHERITED.items():
         need(release.oid("HEAD:"+path)==wanted,"Unapproved pinned QA Git blob: "+path)
         blob(path,wanted)
@@ -218,6 +224,16 @@ def play_exact(release, out, work):
 def verify_added(report):
     a=report.get("aquarium",{})
     need(set(a)==AQ_GATES,"Some independent aquarium checkpoints did not run")
+    warm=a["initial_play_warmup"]
+    logged=warm.get("sample_clock_ms")
+    distinct,span,elapsed=(warm.get(field) for field in ("distinct_frames","distinct_span_ms","elapsed_ms"))
+    need(type(warm.get("samples")) is int and warm["samples"]==6
+         and type(warm.get("original_in_play")) is int and warm["original_in_play"]==6
+         and all(type(x) is int for x in (distinct,span,elapsed))
+         and isinstance(logged,list) and len(logged)==6 and all(type(x) is int and x>=0 for x in logged)
+         and all(y-x>=400 for x,y in zip(logged,logged[1:]))
+         and 4<=distinct<=6 and 1200<=span<=logged[-1]-logged[0] and logged[-1]<=elapsed<=18000,
+         "Initial normal lake lacked fixed active-frame evidence before T")
     motions={"keyboard_forward","keyboard_lateral","mouse_drag"}
     rests=a["reset"].get("by_motion",{})
     need(set(rests)==motions,"Each observed movement needs its own confirmed R reset")
