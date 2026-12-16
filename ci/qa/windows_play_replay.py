@@ -10,11 +10,9 @@ import os
 from pathlib import Path
 import re
 import stat
-import struct
 import subprocess
 import sys
 import time
-import zlib
 
 TITLE = "Evening Angler"
 VIEW = (640, 360)
@@ -243,8 +241,6 @@ class Desktop:
         bind(u, "IsChild", BOOL, HANDLE, HANDLE)
         bind(u, "GetGUIThreadInfo", BOOL, U32, C.POINTER(GuiInfo))
         bind(u, "GetClientRect", BOOL, HANDLE, C.POINTER(Rect))
-        bind(u, "GetWindow", HANDLE, HANDLE, U32)
-        bind(u, "GetWindowRect", BOOL, HANDLE, C.POINTER(Rect))
         bind(u, "ClientToScreen", BOOL, HANDLE, C.POINTER(Point))
         bind(u, "WindowFromPoint", HANDLE, Point)
         bind(u, "GetCursorPos", BOOL, C.POINTER(Point))
@@ -407,29 +403,11 @@ class Desktop:
         need(not self.held, "Cannot close while an input is held")
         need(self.PostMessageW(hwnd,0x0010,0,0), "Windows rejected the owned window close")
 
-    def require_clear_rect(self, hwnd, x, y):
-        # Refuse any other visible higher-Z top-level window overlapping any
-        # client pixel before persisting, even if technically transparent.
-        seen = {hwnd}
-        above = self.GetWindow(hwnd, 3)  # GW_HWNDPREV
-        while above:
-            need(above not in seen and len(seen)<512, "Unstable window Z order")
-            seen.add(above)
-            if self.IsWindowVisible(above) and not self.IsIconic(above):
-                rect = Rect()
-                need(self.GetWindowRect(above,C.byref(rect)), "Cannot verify whole client unobscured")
-                intersects = (rect.left < x+VIEW[0] and rect.right > x
-                              and rect.top < y+VIEW[1] and rect.bottom > y)
-                need(not intersects, "A higher-Z window intersects the game client")
-            above = self.GetWindow(above,3)
-
-    def scan_frame(self, proc, hwnd, *, raw_client=False):
+    def scan_frame(self, proc, hwnd, *, full_client=False):
         x, y = self.guard(proc, hwnd)
         points = [(x + i, y + j) for i in (3, VIEW[0] // 2, VIEW[0] - 4)
                   for j in (3, VIEW[1] // 2, VIEW[1] - 4)]
         need(all(self.pointer_is_over(hwnd, Point(*p)) for p in points), "Game client is obstructed")
-        if raw_client:
-            self.require_clear_rect(hwnd,x,y)
         dc = self.GetDC(None)
         need(dc, "No accessible desktop screen pixels")
         memory, bitmap, previous = None, None, None
@@ -457,31 +435,7 @@ class Desktop:
         need(self.guard(proc, hwnd) == (x, y) and
              all(self.pointer_is_over(hwnd, Point(*p)) for p in points),
              "Game moved or was obscured during readback")
-        if raw_client:
-            self.require_clear_rect(hwnd,x,y)
-            return raw
-        return from_bgra(raw)
-
-
-def client_png(raw):
-    """Encode only the verified top-down 640×360 game BGRA client."""
-    width,height = VIEW
-    stride=width*4
-    need(len(raw)==stride*height,"Wrong owned client buffer size")
-    scanlines = bytearray()
-    for offset in range(0,len(raw),stride):
-        bgra=raw[offset:offset+stride]
-        rgb_row=bytearray(width*3)
-        rgb_row[0::3],rgb_row[1::3],rgb_row[2::3]=bgra[2::4],bgra[1::4],bgra[0::4]
-        scanlines.append(0)
-        scanlines.extend(rgb_row)
-
-    def chunk(kind,data):
-        return (struct.pack(">I",len(data))+kind+data+
-                struct.pack(">I",zlib.crc32(kind+data)))
-
-    return (b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",width,height,8,2,0,0,0))+
-            chunk(b"IDAT",zlib.compress(scanlines,6))+chunk(b"IEND",b""))
+        return raw if full_client else from_bgra(raw)
 
 
 def from_bgra(raw):
@@ -518,6 +472,56 @@ def palette(frame):
 def title_signature(frame):
     return (colors(frame,(20,90,104,118),(255,244,221),34),
             colors(frame,(20,118,235,151),(255,244,221),65))
+
+
+def guidance_geometry(raw):
+    """Detect the shipped four-line intro hint at native 640×360 client scale."""
+    width,height=VIEW
+    need(len(raw)==width*height*4,"Incomplete native client readback")
+    # Exact geometry calibrated on the hosted Windows screenshot and a
+    # trusted-Enter fixture with the original Korean font. Native pixels
+    # matter: downsampling the thin antialiased strokes loses their contrast.
+    bands=((241,251),(258,269),(276,287),(293,304))
+    spaces=((252,257),(270,275),(288,292))
+    x0,x1=44,438
+    gray=[
+        [(299*raw[p+2]+587*raw[p+1]+114*raw[p]+500)//1000
+         for p in range(4*(y*width+x0),4*(y*width+x1),4)]
+        for y in range(239,306)
+    ]
+    rows={}
+    for y in range(241,304):
+        i=y-239
+        peak=strokes=0
+        last=False
+        for center,above,below in zip(gray[i],gray[i-2],gray[i+2]):
+            bright=center-max(above,below)>=18
+            peak+=bright
+            strokes+=bright and not last
+            last=bright
+        rows[y]=(peak,strokes)
+    line_scores=[max(rows[y] for y in range(lo,hi)) for lo,hi in bands]
+    peaks=[score[0] for score in line_scores]
+    strokes=[score[1] for score in line_scores]
+    gaps=[max(rows[y][0] for y in range(lo,hi)) for lo,hi in spaces]
+    return {"match":min(peaks)>=28 and min(peaks)>=3*max(gaps) and min(strokes)>=8,
+            "lines":peaks,"gaps":gaps,"strokes":strokes}
+
+
+def title_evidence(frame, raw):
+    title,hint=title_signature(frame)
+    scene=palette(frame)
+    geometry=guidance_geometry(raw) if hint<=21 else None
+    evidence = {"title_ink":title,"hint_ink":hint,"scene_palette":scene,"hint_geometry":geometry}
+    return evidence, title>58 and scene>=24 and (hint>21 or geometry["match"])
+
+
+def in_play(frame,raw):
+    title,hint=title_signature(frame)
+    tank_title,tank_hint,tank_teal,_=tank_signature(frame)
+    in_tank=tank_title>48 and tank_hint>10 and tank_teal>=13
+    return (title<45 and hint<26 and not in_tank and palette(frame)>=24
+            and not guidance_geometry(raw)["match"])
 
 
 class TitleReadback:
@@ -750,9 +754,8 @@ def renderer_info(log, requested):
 
 
 class Replay:
-    def __init__(self, desktop, exe, profile, renderer, report, title_png=None):
+    def __init__(self, desktop, exe, profile, renderer, report):
         self.desktop = desktop
-        self.title_png = title_png
         self.exe, self.profile, self.renderer = exe, profile, renderer
         self.env, self.journal = profile_env(profile)
         self.report = report
@@ -848,12 +851,17 @@ class Replay:
     def frame(self):
         return self.desktop.scan_frame(self.proc,self.hwnd)
 
-    def seek(self, predicate, seconds, name):
+    def seek(self, predicate, seconds, name, *, full_client=False):
         frame = None
         def scan():
             nonlocal frame
-            frame = self.frame()
-            result = predicate(frame)
+            if full_client:
+                raw=self.desktop.scan_frame(self.proc,self.hwnd,full_client=True)
+                frame=from_bgra(raw)
+                result=predicate(frame,raw)
+            else:
+                frame=self.frame()
+                result=predicate(frame)
             return (frame,result) if result is not None else None
         try:
             return polling(scan, seconds, name)
@@ -867,16 +875,16 @@ class Replay:
 
     def title(self):
         stats=TitleReadback()
+        last=None
 
-        def match(frame):
-            title, hint = title_signature(frame)
-            p = palette(frame)
-            stats.add(frame,title,hint,p)
-            if title>58 and hint>21 and p>=24:
-                return {"title_ink":title,"hint_ink":hint,"scene_palette":p}
+        def match(frame,raw):
+            nonlocal last
+            last,valid=title_evidence(frame,raw)
+            stats.add(frame,last["title_ink"],last["hint_ink"],last["scene_palette"])
+            return last if valid else None
 
         try:
-            _, evidence = self.seek(match, 45, "nonblank 3D title and instructions")
+            _, evidence = self.seek(match,45,"nonblank 3D title and instructions",full_client=True)
             return evidence
         except ProbeTimeout as err:
             if (self.report["stage"]!="title" or self.report["stages"]["title"]
@@ -891,36 +899,15 @@ class Replay:
             self.desktop.active_desktop()
             self.desktop.guard(self.proc,self.hwnd)
             summary=stats.summary()
+            summary["last_hint_geometry"]=last["hint_geometry"]
             self.report["title_metrics"]=summary
             print("Windows title readback:",json.dumps(summary,separators=(",",":")),flush=True)
-            if self.title_png is not None:
-                try:
-                    raw=self.desktop.scan_frame(self.proc,self.hwnd,raw_client=True)
-                    data=client_png(raw)
-                    check_no_links(self.title_png)
-                    self.desktop.guard(self.proc,self.hwnd)
-                    self.check_logs()
-                    with self.title_png.open("xb") as dest:
-                        dest.write(data)
-                    self.report["title_diagnostic"] = {
-                        "file":self.title_png.name,"pid":self.proc.pid,"hwnd":self.hwnd,
-                        "width":VIEW[0],"height":VIEW[1],"bytes":len(data),
-                        "sha256":sha256(data).hexdigest(),"ownership_verified":True}
-                except EngineErrors:
-                    raise
-                except (Failure,OSError) as blocked:
-                    self.report["title_diagnostic_unavailable"]=str(blocked)[:280]
-                    print("Windows client image withheld:",str(blocked)[:280],flush=True)
             raise TitleTimeout(str(err)) from err
 
     def play(self):
         self.key(0x0D)  # Enter
-        def matches(frame):
-            title,hint = title_signature(frame)
-            tank_title,tank_hint,tank_teal,_ = tank_signature(frame)
-            in_tank = tank_title>48 and tank_hint>10 and tank_teal>=13
-            return True if title<45 and hint<26 and not in_tank and palette(frame)>=24 else None
-        self.seek(matches, 20, "title/hints disappear, full lake draws")
+        self.seek(lambda frame,raw: True if in_play(frame,raw) else None,20,
+                  "title/hints disappear, full lake draws",full_client=True)
 
     def tank(self):
         self.key(ord("T"))
@@ -1043,7 +1030,6 @@ def cli():
     parser.add_argument("--renderer", choices=("default","opengl3_angle"), default="default")
     parser.add_argument("--audio-driver", choices=("default","Dummy"), default="default")
     parser.add_argument("--prior-audio-report", type=Path)
-    parser.add_argument("--capture-title-timeout", action="store_true")
     args = parser.parse_args()
     need((args.audio_driver=="Dummy") == (args.prior_audio_report is not None),
          "Dummy requires the exact preceding default-audio failure report")
@@ -1069,8 +1055,7 @@ def cli():
             need(C.sizeof(HANDLE)==8 and os.environ.get("RUNNER_ARCH")=="X64", "Expected an x64 Windows runner")
             desk = Desktop()
             report["desktop"] = {"session_id":desk.session_id,"verified_interactive":True}
-            title_png = dst.with_name(dst.stem+"-title-client.png") if args.capture_title_timeout else None
-            runner = Replay(desk,exe,profile,args.renderer,report,title_png)
+            runner = Replay(desk,exe,profile,args.renderer,report)
             try:
                 runner.run()
             finally:
