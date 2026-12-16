@@ -101,16 +101,15 @@ const webState = "(()=>{const c=document.querySelector('#canvas');if(!c||documen
   "css:[rect.width,rect.height],dpr:devicePixelRatio,focus:document.hasFocus()&&document.visibilityState==='visible'," +
   "lock:!!document.pointerLockElement}})()";
 
-async function withBrowser(exe,web,profileParent,observe,body) {
-  const {server,served,origin} = await loopback(web);
+async function withBrowser(lanes,web,profileParent,observe,body) {
   const profile = mkdtempSync(join(profileParent,observe?'observed-':'stock-'));
-  const child = spawn(exe,[
-    '--headless','--remote-debugging-pipe','--user-data-dir='+profile,
-    '--no-first-run','--no-default-browser-check','--disable-sync','--disable-extensions',
-    '--disable-background-networking','--disable-component-update','--disable-default-apps',
-    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
-    '--proxy-server=http://127.0.0.1:9','--proxy-bypass-list=127.0.0.1','about:blank',
-  ],{cwd:profile,windowsHide:true,stdio:['ignore','ignore','pipe','pipe','pipe']});
+  const {server,served,origin} = await loopback(web);
+  // Only the reviewed Python child opens the two Win32 anonymous HANDLE pipes.
+  // The helper's standard input/output carry the same byte-transparent CDP stream.
+  const {label,exe,python,bridge,tempRoot}=lanes;
+  const child = spawn(python,['-IB',bridge,'--serve',label,exe,tempRoot,profile],
+    {cwd:profile,windowsHide:true,stdio:['pipe','pipe','pipe']});
+  const command=child.stdin,response=child.stdout;
   const closed = new Promise(ok => child.once('close',ok));
   let session, id=0, buffer='', failure=null, transport=null, row=null, progress=null;
   let engine=false, gfx='', stdoutErrors=0, lastReceived=elapsed();
@@ -122,10 +121,27 @@ async function withBrowser(exe,web,profileParent,observe,body) {
   };
   child.on('error',()=>fail('Installed browser failed to launch'));
   child.on('exit',()=>fail('Installed browser exited'));
-  child.stderr.on('data',()=>{}); // no host/page internals are echoed
-  child.stdio[3].on('error',()=>fail('Browser command pipe closed'));
-  child.stdio[4].on('error',()=>fail('Browser response pipe closed'));
-  child.stdio[4].setEncoding('utf8').on('data',chunk=>{
+  const marks=[];
+  let errBuffer='';
+  child.stderr.setEncoding('utf8').on('data',chunk=>{
+    const parts=(errBuffer+chunk).split('\n');
+    errBuffer=parts.pop();
+    if(errBuffer.length>512)errBuffer='';
+    for(const part of parts){
+      const prefix='WINDOWS_NATIVE_PIPE ';
+      if(!part.startsWith(prefix)||part.length>240||marks.length>=12)continue;
+      try{
+        const {stage,winerror}=JSON.parse(part.slice(prefix.length));
+        if(typeof stage==='string' && /^[a-z-]{3,32}$/.test(stage) &&
+           (winerror===undefined || (count(winerror) && winerror<65536))){
+          marks.push(stage+(winerror?':'+winerror:''));
+        }
+      }catch{}
+    }
+  });
+  command.on('error',()=>fail('Bridge command pipe closed'));
+  response.on('error',()=>fail('Bridge response pipe closed'));
+  response.setEncoding('utf8').on('data',chunk=>{
     const parts=(buffer+chunk).split('\0');
     buffer=parts.pop();
     if(buffer.length>2_000_000){fail('Browser pipe frame was oversized');return;}
@@ -168,7 +184,7 @@ async function withBrowser(exe,web,profileParent,observe,body) {
       const timer=setTimeout(()=>{pending.delete(n);reject(new Error('Browser deadline: '+method));},max).unref();
       pending.set(n,{ok,reject,timer});
       const top=/^(Browser|SystemInfo|Target)\./.test(method);
-      child.stdio[3].write(JSON.stringify({id:n,method,params,...(top?{}:{sessionId:session})})+'\0');
+      command.write(JSON.stringify({id:n,method,params,...(top?{}:{sessionId:session})})+'\0');
     });
   }
   function healthy(){
@@ -209,7 +225,7 @@ async function withBrowser(exe,web,profileParent,observe,body) {
   try{
     let browser;
     try{ browser=await cmd('Browser.getVersion'); }
-    catch(error){throw new Error('Private CDP pipe startup not proven: '+trim(error.message));}
+    catch(error){throw new Error('Explicit Windows HANDLE CDP startup not proven: '+trim(error.message)+' ['+marks.join(',')+']');}
     const {targetId}=await cmd('Target.createTarget',{url:'about:blank'});
     ({sessionId:session}=await cmd('Target.attachToTarget',{targetId,flatten:true}));
     for(const name of ['Page','Runtime','Log','Network'])await cmd(name+'.enable');
@@ -223,7 +239,7 @@ async function withBrowser(exe,web,profileParent,observe,body) {
       seq(ready.css,[WIDTH,HEIGHT])&&typeof ready.renderer==='string'&&ready.renderer.length>0,
       'Missing measurable WebGL2 backend, focused unlocked canvas or exact 640x360');
     await body({key,mouse,frame,until,healthy,get:()=>row,stale:()=>elapsed()-(progress??lastReceived),
-      boot:{browser:trim(browser.product), revision:trim(browser.revision),
+      boot:{transport:'win32-anonymous-handle',browser:trim(browser.product), revision:trim(browser.revision),
         platform_ua:trim(browser.userAgent), renderer:trim(ready.renderer),vendor:trim(ready.vendor),version:trim(ready.version),gfx,
         viewport:[WIDTH,HEIGHT], dpr:1}});
   }finally{
@@ -304,10 +320,11 @@ async function oneCatch(b,report){
   assert(seq(transitions,ordered),'Wrong catch event order');
 }
 
-async function run(label,exe,stock,observed,work){
+async function run(label,exe,stock,observed,work,python,bridge,tempRoot){
+  const lanes={label,exe,python,bridge,tempRoot};
   const report={browser_label:label, windows:[], attempts:0, stock:false, observed:false};
   try{
-    await withBrowser(exe,stock,work,false,async b=>{
+    await withBrowser(lanes,stock,work,false,async b=>{
       report.stock_backend=b.boot;
       const title=await b.frame();await enter(b);
       // Allow real readback for the unlocked title→play transition. No observer in this build.
@@ -316,7 +333,7 @@ async function run(label,exe,stock,observed,work){
       report.stock_palette={title:title.bins,play:play.bins,changed:play.changed};
       report.stock=true;
     });
-    await withBrowser(exe,observed,work,true,async b=>{
+    await withBrowser(lanes,observed,work,true,async b=>{
       report.observed_backend=b.boot;
       assert(report.stock_backend.renderer===b.boot.renderer&&report.stock_backend.version===b.boot.version,
         'Observed build changed browser WebGL backend');
@@ -352,7 +369,7 @@ async function run(label,exe,stock,observed,work){
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const [label,exe,stock,observed,work]=process.argv.slice(2);
-  assert(process.argv.length===7 && ['chrome','edge'].includes(label) && work,'Need exact browser, both exports and fresh temporary parent');
-  process.exitCode=await run(label,exe,stock,observed,work);
+  const [label,exe,stock,observed,work,python,bridge,tempRoot]=process.argv.slice(2);
+  assert(process.platform==='win32' && process.argv.length===10 && ['chrome','edge'].includes(label) && work && tempRoot,'Need exact Windows private bridge and both exports');
+  process.exitCode=await run(label,exe,stock,observed,work,python,bridge,tempRoot);
 }
