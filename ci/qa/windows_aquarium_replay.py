@@ -62,6 +62,44 @@ def scene_shift(qa, first, second):
     return [qa.moving_pixels(first, second, bounds, 20, 2) for bounds in BANDS]
 
 
+class HomeReset:
+    """Evidence from one explicit R. Do not accept a broad tank cue by itself."""
+    def __init__(self, idle):
+        self.limits = [max(8,2*n+5) for n in idle]  # original thresholds
+        self.min_delta = None
+        self.last_delta = None
+        self.max_delta = None
+        self.samples = 0
+        self.cue_matches = 0
+        self.first = None
+
+    def sample(self, cue, delta, frame_token, at):
+        self.samples += 1
+        self.cue_matches += bool(cue["match"])
+        self.last_delta = list(delta)
+        if self.min_delta is None:
+            self.min_delta = list(delta)
+            self.max_delta = list(delta)
+        else:
+            self.min_delta = [min(a,b) for a,b in zip(self.min_delta,delta,strict=True)]
+            self.max_delta = [max(a,b) for a,b in zip(self.max_delta,delta,strict=True)]
+        if not cue["match"] or any(x>bound for x,bound in zip(delta,self.limits,strict=True)):
+            self.first = None
+            return None
+        if self.first is None:
+            self.first = (frame_token,at,list(delta))
+            return None
+        previous,t0,anchor0 = self.first
+        if frame_token==previous or at-t0 < .18:
+            return None  # Repeated framebuffer, or no confirmed temporal separation.
+        return {"anchor_delta":list(delta),"first_anchor_delta":anchor0,"anchor_limits":self.limits,
+                "home_cue":cue,"distinct_matching_frames":2,"separation_ms":round((at-t0)*1000)}
+
+    def timeout_evidence(self):
+        return {"anchor_limits":self.limits,"anchor_min":self.min_delta,"anchor_last":self.last_delta,
+                "anchor_max":self.max_delta,"samples":self.samples,"original_tank_cue_matches":self.cue_matches}
+
+
 def warm_driftwood(qa, frame):
     """Static visible prop in the canonical (-1,-1) slot, below fish-motion ROI."""
     out = 0
@@ -155,6 +193,7 @@ def replay_type(qa):
 
         def _navigation(self):
             home,_=self._state()
+            resets={}
             # Original stable empty scene: anchored stone and foliage in two
             # distinct rims; no fish, editor UI, or click-driven position seam.
             for name, action in (("keyboard_forward",lambda:self.key(ord("W"),1.45)),
@@ -176,13 +215,19 @@ def replay_type(qa):
                 _,metrics=self.seek(shifted,22,f"genuine aquarium {name} physical camera parallax")
                 self._aq(name,metrics)
                 self.key(ord("R"))
-                # The original tank classifier intentionally describes its
-                # home frame, not arbitrary active inspection angles.
-                reset,reset_cue=self._state()
-                distance=scene_shift(qa,home,reset)
-                qa.need(all(x<=max(8,2*n+5) for x,n in zip(distance,idle,strict=True)),
-                        "Explicit R did not re-establish the original framing")
-            self._aq("reset",{"anchor_delta":distance,"home_cue":reset_cue})
+                # The host compositor can still show the previous moving
+                # view after R. Wait only here for actual original home
+                # framing, not the first frame with a broad aquarium cue.
+                observer=HomeReset(idle)
+
+                def restored(frame,raw):
+                    return observer.sample(qa.aquarium_evidence(frame,raw),scene_shift(qa,home,frame),
+                                           qa.sha256(raw).digest(),time.monotonic())
+
+                _,reset=self.seek(restored,12,"two fresh original aquarium home frames after R",
+                                  full_client=True,details=observer.timeout_evidence)
+                resets[name]=reset
+            self._aq("reset",{"by_motion":resets})
 
         def play(self):
             if self._tank_open:

@@ -23,7 +23,10 @@ PRESENTATION = "9c64043859aeae03afbd1d92626fae566f6c5a3d"
 SHIPPED = "6992d7fcb0159a3ac63035e4422350120cc5d6df"
 SHIPPED_GAME = "ffe7c202e1466c0008b71d9b47f93b33f6a4cd88"
 ATTRS = "051fd9ed08cab4f4fa5a9b5c4f38addae84f4f45"
-FROZEN_REPLAY = "86bbbc874a024f2832da743d26142b7163d96c02"
+PREVIOUS_QA = "ccc631f3152d206878b500323ba4060bdc7074c0"
+PREVIOUS_TREE = "959023c7829fe02f2099cd3ae192e75b8c1b2957"
+UNCHANGED_GAME = "23017913858fe627d09884bd71cfd4f8c691c696"
+FROZEN_REPLAY = "d599f8896ba61a413942d690c4407503e49bc314"
 INHERITED = {
     "ci/release/windows_release.py": "74f476dc074201f510256a9e6f8ff0dd5201e010",
     "ci/release/native-snapshot.json": "e6f65cb4684bb61850dd3a968bcd13c37e81c6dc",
@@ -101,13 +104,18 @@ def scope():
 
 def source(release, event_head):
     head=release.oid("HEAD")
-    need(head==event_head and release.exact_parents(head)==[AQUARIUM]
+    need(head==event_head and release.exact_parents(head)==[PREVIOUS_QA]
+         and release.oid(PREVIOUS_QA+"^{tree}")==PREVIOUS_TREE
+         and release.oid("HEAD:fishing_3d")==UNCHANGED_GAME
+         and release.exact_parents(PREVIOUS_QA)==[AQUARIUM]
          and release.exact_parents(AQUARIUM)==[PRESENTATION]
          and release.exact_parents(PRESENTATION)==[SHIPPED]
          and release.oid(SHIPPED+":fishing_3d")==SHIPPED_GAME
          and release.oid("HEAD:.gitattributes")==ATTRS
          and release.oid(SHIPPED+":.gitattributes")==ATTRS,
          "Wrong, stale, shallow or unrelated project ancestry")
+    forward={("M","ci/qa/windows_aquarium_replay.py"),("M","ci/qa/windows_aquarium_gate.py")}
+    need(release.clean_delta(PREVIOUS_QA,head)==forward,"Only the exact scoped after-R QA repair may change")
     approved={("A",p) for p in NEW_QA}|{(change,p) for p,(change,_) in GAME_DELTA.items()}
     need(release.clean_delta(AQUARIUM,head)==approved,
          "Unapproved change, media, shop, wallet, native-lock or attachment in successor checkout")
@@ -208,13 +216,25 @@ def play_exact(release, out, work):
 def verify_added(report):
     a=report.get("aquarium",{})
     need(set(a)==AQ_GATES,"Some independent aquarium checkpoints did not run")
-    for key in ("keyboard_forward","keyboard_lateral","mouse_drag"):
+    motions={"keyboard_forward","keyboard_lateral","mouse_drag"}
+    rests=a["reset"].get("by_motion",{})
+    need(set(rests)==motions,"Each observed movement needs its own confirmed R reset")
+    for key in sorted(motions):
         record=a[key]
         idle,after,required=(record.get(s) for s in ("idle","after","required"))
         need(all(isinstance(row,list) and len(row)==2 and all(type(n) is int and n>=0 for n in row)
                  for row in (idle,after,required))
              and required==[max(12,2*n+8) for n in idle] and all(x>=y for x,y in zip(after,required,strict=True)),
              "A real camera input lacked independent two-strip positive movement: "+key)
+        home=rests[key]
+        limits=[max(8,2*n+5) for n in idle]
+        need(home.get("anchor_limits")==limits and home.get("distinct_matching_frames")==2
+             and type(home.get("separation_ms")) is int and home["separation_ms"]>=180
+             and home.get("home_cue",{}).get("match") is True
+             and all(isinstance(d,list) and len(d)==2 and
+                     all(type(x) is int and 0<=x<=bound for x,bound in zip(d,limits,strict=True))
+                     for d in (home.get("first_anchor_delta"),home.get("anchor_delta"))),
+             "R reset lacks two observed home anchor frames without widening: "+key)
     want={"version":1,"next_id":2,"items":[{"id":1,"kind":"wood","turn":1,"x":-1,"z":-1}]}
     saved,new=a["placed"],a["reopened_exact_layout"]
     need(saved.get("row")==new.get("row")==want and saved.get("first_pid")==report["processes"][0]
