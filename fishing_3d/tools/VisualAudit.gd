@@ -2,6 +2,9 @@ extends Node
 ## Disposable visual/performance runner for the actual Lake.tscn.
 ## See docs/FISH_VISUAL_REVIEW.md. Do not include in the shipping export.
 
+# --expect=rigged requires PR #3's Specimen adapter and its three GLBs.
+# SPECIES node names and HOOK must match SpecimenTrial and Landing.follow.
+# Keep these as independent expectations; --expect=legacy checks the baseline.
 const SPECIES := {
 	1: ["carp", 59.0, "common-carp_skinned"],
 	2: ["catfish", 64.0, "amur-catfish_skinned"],
@@ -26,6 +29,12 @@ var cycle_index := -1
 var cycle_state := ""
 var previous_t := 0.0
 var tank_ready := false
+var focus_losses := 0
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		focus_losses += 1
 
 
 func _ready() -> void:
@@ -104,8 +113,11 @@ func _run() -> void:
 		"fps_cap": Engine.max_fps,
 		"scene_instantiate_and_ready_ms": (Time.get_ticks_usec() - start) / 1000.0,
 		"vsync_mode": DisplayServer.window_get_vsync_mode(),
-		"windows": [], "captures": [], "cold_staging_ms": {},
+		"windows": [], "captures": [], "first_fight_setup_ms": {},
 	}
+	# Preserve the original key for existing report consumers. This is CPU-side
+	# fight setup (including the first pose), not network or GPU latency.
+	report["cold_staging_ms"] = report.first_fight_setup_ms
 	if OS.has_feature("web"):
 		report["browser_ua"] = JavaScriptBridge.eval("navigator.userAgent")
 	if mode != "logic":
@@ -173,8 +185,8 @@ func _stage_fight(slot: int) -> bool:
 	f.hooked_cm = cm
 	f.state.distance = f.initial * 0.52
 	_fight_pose(0.75)
-	if not report.cold_staging_ms.has(slot):
-		report.cold_staging_ms[slot] = (Time.get_ticks_usec() - start) / 1000.0
+	if not report.first_fight_setup_ms.has(slot):
+		report.first_fight_setup_ms[slot] = (Time.get_ticks_usec() - start) / 1000.0
 	var fish: Node3D = game.landing.specimen
 	if not _check_fish(fish, "Swim", slot) or not _scene_ok("play"):
 		return false
@@ -201,7 +213,7 @@ func _check_fish(fish: Node3D, clip: String, slot: int) -> bool:
 	if expected == "rigged":
 		var parts := fish.find_children("*", "MeshInstance3D", true, false)
 		if player == null or player.current_animation != clip or parts.size() != 1:
-			_fail("Expected actual rig and %s; legacy fallback is not a candidate pass." % clip)
+			_fail("Expected PR #3 rig and %s; legacy fallback is not a candidate pass." % clip)
 			return false
 		var part := parts[0] as MeshInstance3D
 		if part.skin == null or part.layers != 2 or part.name != SPECIES[slot][2]:
@@ -281,6 +293,31 @@ func _photos() -> bool:
 	return _stage_tank() and await _shot("tank-ten", "tank")
 
 
+# 8 x 4 tiles in the checked 1280 x 720 readback, 20 local contrasts per
+# tile. A tooltip, a few stray pixels or a narrow HUD strip cannot stand
+# in for detail across the scene. This is a blank-frame guard, not art QA.
+static func _has_scene_detail(image: Image) -> bool:
+	var rows := {}
+	var columns := {}
+	var varied := 0
+	for row in 4:
+		for column in 8:
+			var edges := 0
+			for dy in range(22, 180, 45):
+				for dx in range(8, 160, 32):
+					var x: int = column * 160 + dx
+					var y: int = row * 180 + dy
+					var a := image.get_pixel(x, y)
+					var b := image.get_pixel(x + 16, y)
+					if maxf(absf(a.r - b.r), maxf(absf(a.g - b.g), absf(a.b - b.b))) >= 0.05:
+						edges += 1
+			if edges >= 2:
+				varied += 1
+				rows[row] = true
+				columns[column] = true
+	return varied >= 8 and rows.size() >= 3 and columns.size() >= 4
+
+
 func _shot(label: String, screen: String) -> bool:
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -290,13 +327,8 @@ func _shot(label: String, screen: String) -> bool:
 	if image == null or image.is_empty() or image.get_size() != Vector2i(1280, 720):
 		_fail("Empty or unexpected viewport readback for " + label)
 		return false
-	var first := image.get_pixel(100, 100)
-	var spatial_detail := false
-	for pixel in [Vector2i(540, 240), Vector2i(640, 360), Vector2i(940, 540), Vector2i(190, 610)]:
-		if not image.get_pixelv(pixel).is_equal_approx(first):
-			spatial_detail = true
-	if not spatial_detail:
-		_fail("Uniform frame in " + label)
+	if not _has_scene_detail(image):
+		_fail("Insufficient distributed scene detail in " + label)
 		return false
 	var name := label + ".png"
 	if image.save_png(save_dir.path_join(name)) != OK:
@@ -321,6 +353,15 @@ func _bench() -> bool:
 	return true
 
 
+# Only probe the browser at the boundaries, not inside each frame interval.
+# Visibility does not tell us whether another window obscures the canvas.
+func _display_state() -> Dictionary:
+	if OS.has_feature("web"):
+		return {"focused": JavaScriptBridge.eval("document.hasFocus()") == true,
+				"visible": JavaScriptBridge.eval("document.visibilityState === 'visible'") == true}
+	return {"focused": window.has_focus(), "visible": window.visible and window.mode != Window.MODE_MINIMIZED}
+
+
 func _sample(route: String) -> Dictionary:
 	cycle_index = -1
 	if route == "tank":
@@ -334,6 +375,8 @@ func _sample(route: String) -> Dictionary:
 	var started := Time.get_ticks_usec()
 	var previous := started
 	var first_sample := 0
+	var display_start := {}
+	var losses_at_start := 0
 	var intervals := PackedFloat64Array()
 	var draws := PackedFloat64Array()
 	var seen := {}
@@ -355,6 +398,9 @@ func _sample(route: String) -> Dictionary:
 		elapsed = (now - started) / 1000000.0
 		if elapsed >= WARMUP_SECONDS:
 			if first_sample == 0:
+				display_start = _display_state()
+				losses_at_start = focus_losses
+				now = Time.get_ticks_usec()
 				first_sample = now
 			else:
 				intervals.append((now - previous) / 1000.0)
@@ -362,6 +408,9 @@ func _sample(route: String) -> Dictionary:
 				var phase := cycle_state if route == "catch" else route
 				seen[phase] = int(seen.get(phase, 0)) + 1
 		previous = now
+	var display_end := _display_state()
+	var focus_ok: bool = (display_start.focused and display_start.visible
+			and display_end.focused and display_end.visible and focus_losses == losses_at_start)
 	if intervals.is_empty():
 		_fail("No rendered frame timing samples.")
 		return {}
@@ -375,6 +424,8 @@ func _sample(route: String) -> Dictionary:
 			and seen.has("result") and seen.has("release")))
 	return {"route": route, "warmup_s": WARMUP_SECONDS, "sample_s": seconds,
 			"coverage_complete": coverage, "frames_by_stage": seen,
+			"display_start": display_start, "display_end": display_end,
+			"focus_losses": focus_losses - losses_at_start, "focus_ok": focus_ok,
 			"frames": intervals.size(), "fps": intervals.size() / seconds,
 			"p50_ms": _percentile(intervals, 0.50), "p95_ms": _percentile(intervals, 0.95),
 			"p99_ms": _percentile(intervals, 0.99), "worst_ms": intervals[-1],
