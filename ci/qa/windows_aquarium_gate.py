@@ -23,14 +23,15 @@ PRESENTATION = "9c64043859aeae03afbd1d92626fae566f6c5a3d"
 SHIPPED = "6992d7fcb0159a3ac63035e4422350120cc5d6df"
 SHIPPED_GAME = "ffe7c202e1466c0008b71d9b47f93b33f6a4cd88"
 ATTRS = "051fd9ed08cab4f4fa5a9b5c4f38addae84f4f45"
-PREVIOUS_QA = "b229c947c5eabbde79085ed1dfde939f133003fd"
+PREVIOUS_QA = "d0d67ca6a13a7582b2e6a10173c7777b3f433d0e"
+FIRST_PLAY_BASE = "b229c947c5eabbde79085ed1dfde939f133003fd"
 ARROW_BASE = "7884b6c6ba92ed1b6d07ba326bef0f53cee183d2"
 AFTER_R_BASE = "ccc631f3152d206878b500323ba4060bdc7074c0"
-PREVIOUS_TREE = "005045f0a667e5f6bd5b12a3d6842066b4ccd64a"
+PREVIOUS_TREE = "eecb075bfd7f018f11f97e27fde67826fde3e46d"
 UNCHANGED_GAME = "23017913858fe627d09884bd71cfd4f8c691c696"
-FROZEN_REPLAY = "7a39229cd5a3fcfdf9f241d9bbce3fc5503f3d45"
+FROZEN_REPLAY = "d8e691375e17c319be9e3cc3ac85ce4a0b0a0f5d"
 WORKFLOW = ".github/workflows/qa-aquarium-windows-owner-20261216.yml"
-DEPTH7_WORKFLOW = "b8a15b269729990bd3c0a74555df635ffd890b31"
+DEPTH8_WORKFLOW = "731616543cee2c5b11de177db1cd1325326cace2"
 INHERITED = {
     "ci/release/windows_release.py": "74f476dc074201f510256a9e6f8ff0dd5201e010",
     "ci/release/native-snapshot.json": "e6f65cb4684bb61850dd3a968bcd13c37e81c6dc",
@@ -112,7 +113,8 @@ def source(release, event_head):
     need(head==event_head and release.exact_parents(head)==[PREVIOUS_QA]
          and release.oid(PREVIOUS_QA+"^{tree}")==PREVIOUS_TREE
          and release.oid("HEAD:fishing_3d")==UNCHANGED_GAME
-         and release.exact_parents(PREVIOUS_QA)==[ARROW_BASE]
+         and release.exact_parents(PREVIOUS_QA)==[FIRST_PLAY_BASE]
+         and release.exact_parents(FIRST_PLAY_BASE)==[ARROW_BASE]
          and release.exact_parents(ARROW_BASE)==[AFTER_R_BASE]
          and release.exact_parents(AFTER_R_BASE)==[AQUARIUM]
          and release.exact_parents(AQUARIUM)==[PRESENTATION]
@@ -122,7 +124,7 @@ def source(release, event_head):
          and release.oid(SHIPPED+":.gitattributes")==ATTRS,
          "Wrong, stale, shallow or unrelated project ancestry")
     forward={("M",path) for path in NEW_QA}
-    need(release.clean_delta(PREVIOUS_QA,head)==forward,"Only the scoped first-play QA and required checkout depth may change")
+    need(release.clean_delta(PREVIOUS_QA,head)==forward,"Only the scoped physical decor-arrow QA and required checkout depth may change")
     approved={("A",p) for p in NEW_QA}|{(change,p) for p,(change,_) in GAME_DELTA.items()}
     need(release.clean_delta(AQUARIUM,head)==approved,
          "Unapproved change, media, shop, wallet, native-lock or attachment in successor checkout")
@@ -130,7 +132,7 @@ def source(release, event_head):
         need(release.oid("HEAD:"+path)==expected,"Unexpected exact gameplay overlay: "+path)
     need(release.oid("HEAD:ci/qa/windows_aquarium_replay.py")==FROZEN_REPLAY,
          "The reviewed successor physical replay bytes changed")
-    need(release.oid("HEAD:"+WORKFLOW)==DEPTH7_WORKFLOW, "The independently approved depth-only workflow changed")
+    need(release.oid("HEAD:"+WORKFLOW)==DEPTH8_WORKFLOW, "The independently approved depth-only workflow changed")
     for path,wanted in INHERITED.items():
         need(release.oid("HEAD:"+path)==wanted,"Unapproved pinned QA Git blob: "+path)
         blob(path,wanted)

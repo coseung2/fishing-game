@@ -30,7 +30,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-          fetch-depth: 7
+          fetch-depth: 8
           lfs: true
           sparse-checkout: |
             fishing_3d

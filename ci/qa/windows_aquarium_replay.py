@@ -13,7 +13,9 @@ import time
 
 BASE_REPLAY = "079a30ee8ec24dc8b183bd395609de3afada12d1"
 DECOR_NAME = "aquarium_decor_v1.json"
-DECOR_ARROWS = {0x25: 0xE04B, 0x26: 0xE048}  # dedicated Left / Up, not keypad 4 / 8
+# Microsoft Keyboard Input Overview documents dedicated Set-1 E0 4B / E0 48.
+# The low byte goes in KEYBDINPUT.wScan; KEYEVENTF_EXTENDEDKEY carries E0.
+DECOR_ARROW_SCAN = {0x25: 0x4B, 0x26: 0x48}  # Left / Up only.
 CANDIDATE_ROW = {"version": 1, "next_id": 2,
                  "items": [{"id": 1, "kind": "wood", "turn": 1, "x": -1, "z": -1}]}
 BANDS = ((7, 83, 94, 147), (225, 101, 314, 146))
@@ -210,7 +212,7 @@ def desktop_type(qa):
             # The pinned ordinary driver intentionally only maps simple keys.
             # Keep its original group behavior unless an editor arrow is
             # present; mixed groups are permitted only for held-key cleanup.
-            if not any(name in DECOR_ARROWS for name, _ in signals):
+            if not any(name in DECOR_ARROW_SCAN for name, _ in signals):
                 return super().send(proc, hwnd, signals)
             if len(signals) != 1:
                 qa.need(all(not down for _, down in signals), "Unexpected grouped decoration key press")
@@ -218,26 +220,40 @@ def desktop_type(qa):
                     self.send(proc, hwnd, [(name, down)])
                 return
             name, down = signals[0]
-            self.active_desktop()
-            self.guard(proc, hwnd)
-            mapped = self.MapVirtualKeyW(name, 4)  # MAPVK_VK_TO_VSC_EX preserves E0.
-            qa.need(mapped == DECOR_ARROWS[name], "Cannot map dedicated decoration arrow scan code")
-            if down:
-                qa.need(not self.GetAsyncKeyState(name) & 0x8000 or name in self.held,
-                        "Unowned arrow already pressed on runner desktop")
+            scan = DECOR_ARROW_SCAN[name]
             flags = 0x08 | 0x01 | (0 if down else 0x02)  # SCANCODE | EXTENDEDKEY | optional KEYUP.
-            event = qa.Input(1, qa.Union(key=qa.Key(scan=mapped & 0xff, flags=flags)))
-            self.guard(proc, hwnd)
-            sent = self.SendInput(1, (qa.Input * 1)(event), C.sizeof(qa.Input))
-            if sent == 1:
-                # Update before the final ownership check so exact extended
-                # release is used by the inherited unwind on any later error.
+            witness = {"vk":name,"scan":scan,"flags":flags,"edge":"down" if down else "up",
+                       "map_ex":None,"sent":None,"owned_after":False}
+            try:
+                self.active_desktop()
+                self.guard(proc, hwnd)
+                # Non-authoritative runner diagnostic only; never substitute
+                # or veto a public dedicated physical Set-1 scan.
+                try:
+                    mapped = self.MapVirtualKeyW(name, 4)
+                    if type(mapped) is int and 0<=mapped<=0xffffffff:
+                        witness["map_ex"] = mapped
+                except (C.ArgumentError,OSError,TypeError,ValueError,OverflowError):
+                    pass
                 if down:
-                    self.held.add(name)
-                else:
-                    self.held.discard(name)
-            qa.need(sent == 1, "Windows rejected dedicated arrow input")
-            self.guard(proc, hwnd)
+                    qa.need(not self.GetAsyncKeyState(name) & 0x8000 or name in self.held,
+                            "Unowned arrow already pressed on runner desktop")
+                event = qa.Input(1, qa.Union(key=qa.Key(vk=0,scan=scan,flags=flags)))
+                self.guard(proc, hwnd)
+                sent = self.SendInput(1, (qa.Input * 1)(event), C.sizeof(qa.Input))
+                witness["sent"] = sent
+                if sent == 1:
+                    # Recorded before the final guard; unwind still uses the
+                    # exact extended release and never targets a new HWND.
+                    if down:
+                        self.held.add(name)
+                    else:
+                        self.held.discard(name)
+                qa.need(sent == 1, "Windows rejected dedicated arrow input")
+                self.guard(proc, hwnd)
+                witness["owned_after"] = True
+            finally:
+                print("Windows dedicated decor arrow:",json.dumps(witness,separators=(",",":")),flush=True)
 
         def _point(self, proc, hwnd, px, py):
             x,y = self.guard(proc,hwnd)
