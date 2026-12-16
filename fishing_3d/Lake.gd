@@ -418,6 +418,10 @@ func _input(e):
 		if e.is_canceled():
 			_reset_hand()
 			return
+		# A quick world drag can finish before the button hides. Zoom never hides it.
+		# Return focus now so the next Space jumps without also activating re-lock.
+		if e.pressed and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT] and pointer_relock.has_focus():
+			pointer_relock.release_focus()
 		if e.button_index==MOUSE_BUTTON_LEFT:
 			if e.pressed:
 				if pointer.press(e.device,e.position):

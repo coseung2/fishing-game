@@ -1,0 +1,116 @@
+{
+  "approved_release_base": "aeab63c730c32d9104c9046ee61636093755fa49",
+  "artifact_audience": "private-repository-owner-only",
+  "base_game_tree": "b6123b84a9ad563f614e01be0ae6ee4a5cbd051a",
+  "base_repo_tree": "0476b5134a94698c0d230fa90143786ab7dfe90c",
+  "candidate_game_tree": "ffe7c202e1466c0008b71d9b47f93b33f6a4cd88",
+  "candidate_profile": "polish",
+  "lfs_attributes": "051fd9ed08cab4f4fa5a9b5c4f38addae84f4f45",
+  "original_authored_binaries": 318,
+  "original_lfs_bytes": 9777434,
+  "original_lfs_objects": 252,
+  "overlay": {
+    "fishing_3d/Cornea.gdshader": {
+      "blob": "6f8f05cd4e539c10e82673ec2e7451daa08dafa5",
+      "sources": [
+        "22ca40c031792362aa9ed25c23b33cfef40fd30b"
+      ],
+      "status": "A"
+    },
+    "fishing_3d/Cornea.gdshader.uid": {
+      "blob": "9693a784623d07c68ef1fcd3b0278057c995018a",
+      "sources": [
+        "22ca40c031792362aa9ed25c23b33cfef40fd30b"
+      ],
+      "status": "A"
+    },
+    "fishing_3d/Credits.txt": {
+      "blob": "f19c139eb570a1793d1e32c7e45d8da4875a8c8e",
+      "sources": [
+        "1ba6f591e8e9d53073cee9bbe60b04403a3de57a"
+      ],
+      "status": "M"
+    },
+    "fishing_3d/Lake.gd": {
+      "blob": "8981b1ef4486d210c45f09ef2188b5874b938c80",
+      "sources": [
+        "9c6a16cfbbac67b7f6c3ec72610058321bd13174",
+        "6f516d1cb5fbb09f10f3b859efe682c6397e8a08"
+      ],
+      "status": "M"
+    },
+    "fishing_3d/Specimen.gd": {
+      "blob": "eb77b5a976c832765a47d4a97e50ce3dc2c7a038",
+      "sources": [
+        "12489177f8663f8dd990d21454f7b24227dc2b42",
+        "d2124bc77e03591c3094f57ffd2670375799efcc"
+      ],
+      "status": "M"
+    },
+    "fishing_3d/Water.gdshader": {
+      "blob": "af2c9862e49a1cf132365c7227b49ce5339ce9a7",
+      "sources": [
+        "ae547bfc699128d5cdfbe6949f9fd5ce56b3c15a"
+      ],
+      "status": "M"
+    },
+    "fishing_3d/assets/HeroApproach.gd": {
+      "blob": "4ab796bfbf4b7bf0cd1f8ccd1c20f4e3b9affae6",
+      "sources": [
+        "5eb1d98b08ea60226934f5e396d45f99cce96c83"
+      ],
+      "status": "A"
+    },
+    "fishing_3d/assets/HeroApproach.gd.uid": {
+      "blob": "ae765dc7adb86d299eca718637b49cb68db64638",
+      "sources": [
+        "5eb1d98b08ea60226934f5e396d45f99cce96c83"
+      ],
+      "status": "A"
+    },
+    "fishing_3d/assets/SetDressing.gd": {
+      "blob": "cc8984c3975fa4eb5b8bc4833283b9d281bac514",
+      "sources": [
+        "5eb1d98b08ea60226934f5e396d45f99cce96c83"
+      ],
+      "status": "M"
+    },
+    "fishing_3d/assets/fish/FRESHWATER_FIELD_KIT_V3_LICENSE.txt": {
+      "blob": "fbc89365cb8571d8bc67392d3cb01c85afdef716",
+      "sources": [
+        "1ba6f591e8e9d53073cee9bbe60b04403a3de57a"
+      ],
+      "status": "A"
+    },
+    "fishing_3d/tests/HeroApproachTrial.gd": {
+      "blob": "1134c738a14f02df5f3476c935e938fc36d0404a",
+      "sources": [
+        "5eb1d98b08ea60226934f5e396d45f99cce96c83"
+      ],
+      "status": "A"
+    },
+    "fishing_3d/tests/HeroApproachTrial.gd.uid": {
+      "blob": "cdbb091c179c74bdf4775274211ca264aae6fdbd",
+      "sources": [
+        "5eb1d98b08ea60226934f5e396d45f99cce96c83"
+      ],
+      "status": "A"
+    },
+    "fishing_3d/tests/PointerUxTrial.gd": {
+      "blob": "3d6ffcf5c8de6ffca2ff41924451963f62eef2d7",
+      "sources": [
+        "6f516d1cb5fbb09f10f3b859efe682c6397e8a08"
+      ],
+      "status": "M"
+    },
+    "fishing_3d/tests/SpecimenTrial.gd": {
+      "blob": "e935128817302ce018f5d2dda6157cf6f6f06394",
+      "sources": [
+        "22ca40c031792362aa9ed25c23b33cfef40fd30b"
+      ],
+      "status": "M"
+    }
+  },
+  "pointer_ux_checks": 19,
+  "schema_version": 1
+}

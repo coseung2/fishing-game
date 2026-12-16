@@ -25,8 +25,13 @@ const HOOK := Vector3(0.47, 0, 0) # Landing.follow and lift use this local point
 const FISH_LAYER := 2 # Keep out of the lake mirror (layer 1).
 const SWIM := &"Swim"
 const HOVER := &"Hover"
+const CORNEA_NAME := "Subtle wet cornea"
+const CORNEA_SHADER := preload("res://Cornea.gdshader")
 
+# For a rig, this root's inherited mesh is null: the visible surface
+# and its bounds belong to the skinned child. Legacy profiles use mesh.
 static var geometry := {}
+static var _cornea_materials := {}
 var coating: ShaderMaterial
 var _rig: Node3D
 var _player: AnimationPlayer
@@ -92,6 +97,7 @@ func _mount_rig(profile: Dictionary) -> bool:
 		part.cast_shadow = SHADOW_CASTING_SETTING_OFF
 		if part is MeshInstance3D and part.mesh != null and part.skin != null:
 			has_skin = true
+			_apply_compatibility_cornea(part)
 	if not has_skin:
 		model.free()
 		return false
@@ -110,6 +116,35 @@ func _mount_rig(profile: Dictionary) -> bool:
 	var phase := float(get_instance_id() % 997) / 997.0
 	_player.seek(phase * _player.current_animation_length, true)
 	return true
+
+
+func _apply_compatibility_cornea(part: MeshInstance3D) -> void:
+	# The V3 glTF colours are already linear. Compatibility uses their raw
+	# vertex bytes as display values and crushes the iris around the pupil.
+	# Leave other renderers, the imported material, and skin/fins alone.
+	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		return
+	for surface in part.mesh.get_surface_count():
+		var original := part.mesh.surface_get_material(surface) as StandardMaterial3D
+		if original == null or original.resource_name != CORNEA_NAME:
+			continue
+		# The replacement only models opaque, back-culled vertex colour and
+		# scalar PBR factors. A matching name alone is not a material contract.
+		if (not original.vertex_color_use_as_albedo or original.vertex_color_is_srgb
+				or original.albedo_texture != null or original.albedo_color != Color.WHITE
+				or original.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
+				or original.cull_mode != BaseMaterial3D.CULL_BACK
+				or original.normal_texture != null):
+			continue
+		var pbr := Vector3(original.roughness, original.metallic, original.metallic_specular)
+		if not _cornea_materials.has(pbr):
+			var material := ShaderMaterial.new()
+			material.shader = CORNEA_SHADER
+			material.set_shader_parameter("eye_roughness", pbr.x)
+			material.set_shader_parameter("eye_metallic", pbr.y)
+			material.set_shader_parameter("eye_specular", pbr.z)
+			_cornea_materials[pbr] = material
+		part.set_surface_override_material(surface, _cornea_materials[pbr])
 
 
 func _pin_lip() -> void:

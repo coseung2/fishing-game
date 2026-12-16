@@ -90,6 +90,7 @@ func _check_rig(slot: int, tank: Node3D, camera: Camera3D) -> void:
 			"Missing skin maps")
 	var eye := part.mesh.surface_get_material(2) as StandardMaterial3D
 	_check(eye != null and eye.vertex_color_use_as_albedo, "Eye shading lost its iris colours")
+	_check_cornea(part, other, eye)
 	var size := part.get_aabb().size.x
 	_check(is_equal_approx(size * part.global_basis.x.length(), 1.0), "Wrong base length")
 
@@ -146,3 +147,59 @@ func _check_rig(slot: int, tank: Node3D, camera: Camera3D) -> void:
 	other.queue_free()
 	await process_frame
 	_check(not is_instance_valid(fish) and not is_instance_valid(peer), "Actor leak")
+
+
+func _check_cornea(part: MeshInstance3D, peer: Node3D, eye: StandardMaterial3D) -> void:
+	var peer_parts := peer.find_children("*", "MeshInstance3D", true, false)
+	_check(peer_parts.size() == 1, "Missing peer rig")
+	if peer_parts.size() != 1 or eye == null:
+		return
+	var peer_part := peer_parts[0] as MeshInstance3D
+	_check(part.get_surface_override_material(0) == null and
+			part.get_surface_override_material(1) == null, "Fish skin/fins must stay imported")
+	_check(eye == peer_part.mesh.surface_get_material(2) and not eye.vertex_color_is_srgb,
+			"Shared base eye material was mutated")
+	var corrected := part.get_surface_override_material(2) as ShaderMaterial
+	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		_check(part.get_surface_override_material(2) == null, "Non-Compatibility eye override")
+		return
+	_check(corrected != null, "Compatibility eye is missing the colour-space correction")
+	if corrected == null:
+		return
+	_check(corrected.shader == preload("res://Cornea.gdshader"), "Incorrect cornea shader")
+	_check(corrected == peer_part.get_surface_override_material(2), "Cornea shader not reused")
+	_check(is_equal_approx(corrected.get_shader_parameter("eye_roughness"), eye.roughness)
+			and is_equal_approx(corrected.get_shader_parameter("eye_metallic"), eye.metallic)
+			and is_equal_approx(corrected.get_shader_parameter("eye_specular"), eye.metallic_specular),
+			"Cornea PBR factors changed")
+
+	_check_unsupported_cornea(part, eye)
+
+
+func _check_unsupported_cornea(part: MeshInstance3D, eye: StandardMaterial3D) -> void:
+	var adapter := Specimen.new()
+	var probe := MeshInstance3D.new()
+	var test_mesh := part.mesh.duplicate() as Mesh
+	probe.mesh = test_mesh
+	var normal := Image.create_empty(1, 1, false, Image.FORMAT_RGB8)
+	normal.fill(Color(0.5, 0.5, 1.0))
+	for feature in ["alpha", "non-back cull", "normal map"]:
+		var candidate := eye.duplicate() as StandardMaterial3D
+		match feature:
+			"alpha":
+				candidate.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			"non-back cull":
+				candidate.cull_mode = BaseMaterial3D.CULL_DISABLED
+			"normal map":
+				candidate.normal_enabled = true
+				candidate.normal_texture = ImageTexture.create_from_image(normal)
+		test_mesh.surface_set_material(2, candidate)
+		probe.set_surface_override_material(2, null)
+		adapter._apply_compatibility_cornea(probe)
+		_check(probe.get_surface_override_material(2) == null,
+				"Unsupported cornea must stay imported: %s" % feature)
+		_check(test_mesh.surface_get_material(2) == candidate
+				and part.mesh.surface_get_material(2) == eye,
+				"Material probing must not mutate the imported mesh: %s" % feature)
+	adapter.free()
+	probe.free()

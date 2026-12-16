@@ -1,0 +1,45 @@
+name: Private QA - Sanbit Windows standalone
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-private-native-windows-20261216-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.head.ref == 'qa/private-native-windows-20261216'
+    runs-on: windows-2025
+    timeout-minutes: 75
+    steps:
+      - name: Check out the exact approved private QA head and parent
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 12
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: true
+          sparse-checkout: |
+            fishing_3d
+            ci/release
+            ci/qa
+      - name: Verify original assets, export, and actually play and restart the same Windows release
+        timeout-minutes: 62
+        shell: pwsh
+        run: python -IB ci/release/windows_release.py --output "$env:RUNNER_TEMP/sanbit-windows-delivery"
+      - name: Archive only the exact tested owner-only installer-free package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sanbit-windows-x64-owner-only
+          path: ${{ runner.temp }}/sanbit-windows-delivery/SanbitReservoir-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
