@@ -19,10 +19,13 @@ ROOT = Path(__file__).resolve().parents[2]
 BASE = "6992d7fcb0159a3ac63035e4422350120cc5d6df"
 BASE_TREE = "6242417671c9ff8cba8af0f19aaa37ca1e6e6f44"
 GAME_TREE = "ffe7c202e1466c0008b71d9b47f93b33f6a4cd88"
+PREVIOUS_BUILD_QA = "6f4102f7d5a77feee1d39979cceedd15269091a1"
+PREVIOUS_BUILD_TREE = "90539125a8d76043feb4f75ce88789a1815878c3"
 PREVIOUS_LOCK_QA = "8a80e313b44788e7baa11f0748ed4512d6f0b774"
 PREVIOUS_LOCK_TREE = "e9aa32f703494681f59783f4454c7ebb2bae0955"
 PREVIOUS_LOCK_GAME = "0375b18ae375add922ad6b3950bfe681be1d05b2"
 LOCK_ANCESTRY = (
+    (PREVIOUS_BUILD_QA, PREVIOUS_BUILD_TREE),
     (PREVIOUS_LOCK_QA, PREVIOUS_LOCK_TREE), (BASE, BASE_TREE),
     ("b4ad9d11ce4de3b7e476296cb170b97f4499d81f", "035670146d1fa1bb10a5778e7650516f52bd6036"),
     ("0182561e36aa4ac686f59e7d4b99695833cee97d", "422dd9124719f13344eb5e1b0645ae220ca78b34"),
@@ -34,7 +37,7 @@ LOCK_ANCESTRY = (
 FORWARD = {
     ".github/workflows/qa-native-save-profile-lock.yml": "M",
     "ci/qa/windows_save_profile_gate.py": "M",
-    "native/windows_save_lock/build.py": "M",
+    "ci/qa/windows_session_lock_replay.py": "M",
 }
 STOCK_LAKE = "8981b1ef4486d210c45f09ef2188b5874b938c80"
 JOURNAL = "283882b5bdaaf45210bacf799faebf0b8cd11cfd"
@@ -44,7 +47,7 @@ BRANCH = "qa/native-save-profile-lock-20261216"
 SRC_DIR = ROOT / "native/windows_save_lock"
 QA_HARNESS = "ci/qa/windows_session_lock_replay.py"
 QA_FILES = {
-    QA_HARNESS: "46a5827cd82997253018e60f13d4c37aaeeb6a43",
+    QA_HARNESS: "8f918892efcd4c56c9945e5d6eb536b1ad93cbb5",
     "ci/qa/windows_lock_directory_watch.py": "5db3d1171c1a3f6c82a45e4209657c2bd83ee6a1",
     "ci/qa/test_windows_session_lock_replay.py": "24c4c1cef80869f65fb79058fa7b3050a0282431",
 }
@@ -104,11 +107,12 @@ def verified_scope():
         if exact_parents(child)!=[parent] or oid(parent+"^{tree}")!=parent_tree:
             fail("Expected the exact forward chain through the already-reviewed lock and release ancestors")
         child = parent
-    if (clean_delta(PREVIOUS_LOCK_QA)!=FORWARD or clean_delta(BASE)!=PATHS
+    if (clean_delta(PREVIOUS_BUILD_QA)!=FORWARD or clean_delta(BASE)!=PATHS
             or oid(BASE+":fishing_3d")!=GAME_TREE
             or oid(PREVIOUS_LOCK_QA+":fishing_3d")!=PREVIOUS_LOCK_GAME
+            or oid(PREVIOUS_BUILD_QA+":fishing_3d")!=PREVIOUS_LOCK_GAME
             or oid("HEAD:fishing_3d")!=PREVIOUS_LOCK_GAME):
-        fail("Unapproved compiler-initialization forward or game/tree change")
+        fail("Unapproved concurrent replay forward or game/tree change")
     if oid("HEAD:fishing_3d/scripts/save/CatchJournal.gd")!=JOURNAL or oid(BASE+":fishing_3d/Lake.gd")!=STOCK_LAKE:
         fail("The existing journal or verified baseline changed")
     for name in (*PATHS,".gitattributes","ci/release/windows_release.py","ci/qa/windows_play_replay.py"):

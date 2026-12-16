@@ -137,6 +137,174 @@ class Child:
     requested_ns: int
 
 
+def disjoint_positions(area, sizes):
+    """Outer-rectangle targets inside the primary work area; never resize."""
+    left, top, right, bottom = area
+    room_w, room_h = right - left, bottom - top
+    (w1, h1), (w2, h2) = sizes
+    if min(room_w, room_h, w1, w2, h1, h2) <= 0:
+        return None
+    # Include breathing room for native window borders and shadows.
+    margin, gap = 12, 16
+    if w1 + w2 + gap + 2 * margin <= room_w and max(h1, h2) + 2 * margin <= room_h:
+        return [(left + margin, top + margin), (left + margin + w1 + gap, top + margin)]
+    if h1 + h2 + gap + 2 * margin <= room_h and max(w1, w2) + 2 * margin <= room_w:
+        return [(left + margin, top + margin), (left + margin, top + margin + h1 + gap)]
+    return None
+
+
+def disjoint_inside(area, rects):
+    left, top, right, bottom = area
+    a, b = rects
+    fits = all(left <= x < r <= right and top <= y < d <= bottom for x, y, r, d in rects)
+    return fits and (a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1])
+
+
+class OwnedWindowPair:
+    """Real overlapping clients are never sampled before positive visibility."""
+
+    def __init__(self, qa, desktop, children):
+        self.qa, self.desktop = qa, desktop
+        self.clients = [(child, self._find_hwnd(child)) for child in children]
+        need(len(self.clients) == 2 and len({c.proc.pid for c, _ in self.clients}) == 2
+             and len({hwnd for _, hwnd in self.clients}) == 2,
+             "Two distinct game-owned top-level windows must exist")
+        self._verify_live()
+        user = C.WinDLL("user32", use_last_error=True)
+        self.set_position = user.SetWindowPos
+        self.set_position.argtypes = (C.c_void_p, C.c_void_p, C.c_int, C.c_int,
+                                      C.c_int, C.c_int, C.c_uint)
+        self.set_position.restype = C.c_int32
+        self.window_rect = user.GetWindowRect
+        self.window_rect.argtypes = (C.c_void_p, C.POINTER(qa.Rect))
+        self.window_rect.restype = C.c_int32
+        work_area = user.SystemParametersInfoW
+        work_area.argtypes = (C.c_uint, C.c_uint, C.c_void_p, C.c_uint)
+        work_area.restype = C.c_int32
+        area = qa.Rect()
+        self.area = (area.left, area.top, area.right, area.bottom)
+        if work_area(0x0030, 0, C.byref(area), 0):  # SPI_GETWORKAREA
+            self.area = (area.left, area.top, area.right, area.bottom)
+        before = self._rectangles()
+        targets = disjoint_positions(self.area, [(r - x, d - y) for x, y, r, d in before])
+        if targets and not disjoint_inside(self.area, before):
+            for (child, hwnd), (x, y) in zip(self.clients, targets, strict=True):
+                self._verify_live()
+                # No resize, no Z-order change, no activation or minimization.
+                if not self.set_position(hwnd, None, x, y, 0, 0, 0x0015):
+                    break
+        actual = self._rectangles()
+        self.record = {"mode": "disjoint" if disjoint_inside(self.area, actual) else "sequential-foreground",
+                       "work_area": self.area, "before": before, "after": actual,
+                       "clients": [{"pid": c.proc.pid, "hwnd": hex(hwnd)} for c, hwnd in self.clients]}
+        print("Windows concurrent client layout:", json.dumps(self.record, separators=(",", ":")), flush=True)
+        self._verify_live()
+
+    def _find_hwnd(self, child):
+        desk, qa = self.desktop, self.qa
+
+        def locate():
+            need(child.proc.poll() is None, "Concurrent trial process exited before showing its real window")
+            desk.active_desktop()
+            matches = []
+
+            @desk.callback_type
+            def inspect(hwnd, _):
+                if (desk.owner(hwnd)[0] == child.proc.pid and desk.IsWindowVisible(hwnd)
+                        and not desk.IsIconic(hwnd)):
+                    title = C.create_unicode_buffer(128)
+                    desk.GetWindowTextW(hwnd, title, len(title))
+                    if title.value == qa.TITLE:
+                        matches.append(hwnd)
+                return 1
+
+            need(desk.EnumWindows(inspect, 0), "Cannot enumerate concurrent owned game windows")
+            need(len(matches) <= 1, "Ambiguous concurrent owned game window")
+            return matches[0] if matches else None
+
+        hwnd = qa.polling(locate, 50, "real unminimized window of launched child PID")
+        need(desk.session(child.proc.pid) == desk.session_id, "Concurrent child is in a different session")
+        return hwnd
+
+    def _verify_live(self):
+        desk = self.desktop
+        desk.active_desktop()
+        for child, hwnd in self.clients:
+            pid, thread = desk.owner(hwnd)
+            need(child.proc.poll() is None and pid == child.proc.pid and thread
+                 and desk.IsWindowVisible(hwnd) and not desk.IsIconic(hwnd),
+                 "A concurrent child did not remain live with its exact owned unminimized HWND")
+
+    def _rectangles(self):
+        self._verify_live()
+        result = []
+        for _, hwnd in self.clients:
+            bounds = self.qa.Rect()
+            need(self.window_rect(hwnd, C.byref(bounds)), "Cannot read an owned outer window rectangle")
+            result.append((bounds.left, bounds.top, bounds.right, bounds.bottom))
+        return result
+
+    def __getattr__(self, attr):
+        return getattr(self.desktop, attr)
+
+    def foreground(self, child):
+        qa, desk = self.qa, self.desktop
+        self._verify_live()
+        matches = [hwnd for owner, hwnd in self.clients if owner is child]
+        need(len(matches) == 1 and not desk.held, "Unknown concurrent owned window or an input held")
+        hwnd = matches[0]
+        if desk.GetForegroundWindow() != hwnd:
+            # A normal registered foreground request only; never bypass denial.
+            desk.SetForegroundWindow(hwnd)
+
+        def is_foreground():
+            self._verify_live()
+            return True if desk.GetForegroundWindow() == hwnd else None
+
+        qa.polling(is_foreground, 6, "requested owned client in foreground")
+        self._verify_live()
+        # HWND_TOP without TOPMOST, no move/resize/noactivate. Only the target
+        # we just verified is affected, even if the compositor still had the
+        # other child's old foreground rectangle stacked over it.
+        need(desk.GetForegroundWindow() == hwnd and self.set_position(hwnd, None, 0, 0, 0, 0, 0x0013),
+             "Could not raise the exact owned foreground game window")
+        stable = 0
+
+        def clear_and_stable():
+            nonlocal stable
+            self._verify_live()
+            if desk.GetForegroundWindow() != hwnd:
+                stable = 0
+                return None
+            try:
+                x, y = desk.guard(child.proc, hwnd)
+            except qa.Failure:
+                stable = 0
+                return None
+            w, h = qa.VIEW
+            points = [qa.Point(x + i, y + j) for i in (3, w // 2, w - 4)
+                      for j in (3, h // 2, h - 4)]
+            if not all(desk.pointer_is_over(hwnd, point) for point in points):
+                stable = 0
+                return None
+            stable += 1
+            return True if stable >= 4 else None
+
+        # Four consecutive observations let the owned foreground geometry
+        # settle; actual screen scoring still uses the unchanged strict gate.
+        qa.polling(clear_and_stable, 10, "stable unobstructed nine-point owned client", interval=.10)
+        self._verify_live()
+        return hwnd
+
+    def scan_frame(self, proc, hwnd, *, full_client=False):
+        need(any(child.proc is proc and owned_hwnd == hwnd for child, owned_hwnd in self.clients),
+             "Readback not from a positively identified concurrent owned window")
+        self._verify_live()
+        frame = self.desktop.scan_frame(proc, hwnd, full_client=full_client)
+        self._verify_live()
+        return frame
+
+
 class LockProbe:
     def __init__(self, qa, observation, desktop, exe, profile, renderer, audio, report):
         self.qa, self.watch, self.desktop = qa, observation.JournalDirectoryWatch, desktop
@@ -217,12 +385,14 @@ class LockProbe:
         no_links(path.parent)
         return self.lock_metadata(path)  # never opens journal or marker contents
 
-    def window(self, child):
+    def window(self, child, pair=None):
         """Use the unchanged #21 visual and renderer contract for an existing owned PID."""
         view = self.qa.Replay.__new__(self.qa.Replay)
-        view.desktop, view.exe, view.profile, view.renderer = self.desktop, self.exe, self.profile, self.renderer
+        view.desktop = pair if pair is not None else self.desktop
+        view.exe, view.profile, view.renderer = self.exe, self.profile, self.renderer
         view.env, view.journal = child.env, child.journal
-        view.proc, view.hwnd = child.proc, self.desktop.find(child.proc)
+        view.proc = child.proc
+        view.hwnd = pair.foreground(child) if pair is not None else self.desktop.find(child.proc)
         view.console, view.engine_log = child.console, child.log
         info = self.qa.polling(lambda: self.qa.renderer_info(view.check_logs(), self.renderer), 12,
                               "pinned 4.6.1 native Compatibility renderer")
@@ -231,10 +401,15 @@ class LockProbe:
                        "process_details": [child.record], "evidence": {}}
         return view
 
-    def title(self, child):
-        view = self.window(child)
+    def title(self, child, pair=None):
+        view = self.window(child, pair)
         child.record["real_title"] = view.title()
         return view
+
+    def concurrent_windows(self, *children):
+        pair = OwnedWindowPair(self.qa, self.desktop, children)
+        self.report.setdefault("concurrent_window_layouts", []).append(pair.record)
+        return pair
 
     def graceful(self, child):
         view = self.window(child)
@@ -333,10 +508,10 @@ class LockProbe:
             # Negative is positive evidence of TWO real title screens, not
             # absence of a marker, absent corruption, or a generic failure.
             with self.child("baseline-A", env, journal) as a, self.child("baseline-B", env, journal) as b:
-                self.title(a)
-                need(a.proc.pid != b.proc.pid and a.proc.poll() is None and b.proc.poll() is None,
-                     "Two distinct live baseline PIDs were not proven")
-                self.title(b)
+                live_pair = self.concurrent_windows(a, b)
+                self.title(a, live_pair)
+                self.title(b, live_pair)
+                live_pair._verify_live()
                 need(a.proc.poll() is None and b.proc.poll() is None
                      and self.status(a) == self.status(b) == (None, False),
                      "Baseline negative did not show two ordinary live clients")
@@ -377,8 +552,9 @@ class LockProbe:
             need(other_journal != journal and other_env["APPDATA"] != env["APPDATA"], "Distinct profile not proven")
             with self.child("independent-D", other_env, other_journal) as d:
                 self.wait_admitted(d)
-                self.title(d)
-                need(winner.proc.poll() is None, "Original owner not alive during independent launch")
+                live_pair = self.concurrent_windows(winner, d)
+                self.title(d, live_pair)
+                live_pair._verify_live()
                 self.graceful(d)
             need(self.validate_marker(winner) == lock_id, "Lifetime marker changed while owner remained open")
             self.graceful(winner)
