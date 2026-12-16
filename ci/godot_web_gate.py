@@ -23,8 +23,9 @@ PINS = {
 
 # Each feature and test land together. Pin merged features in REQUIRED so
 # deleting both sides cannot turn a required check into a silent skip.
-REQUIRED = ("journal",)
+REQUIRED = ("journal", "audio")
 FEATURES = {
+    "audio": ("Lake.gd", "AudioToggleTrial", r"Audio toggle: 39 checks, 0 failures"),
     "journal": ("scripts/save/CatchJournal.gd", "CatchJournalTrial", r"Catch journal: [1-9]\d* checks, 0 failures"),
     "rigs": ("assets/fish/", "SpecimenTrial", r"Specimen trial: 3 rig slots, 2 profiles, 0 failures"),
     "pointer": ("scripts/input/FishingPointer.gd", "PointerInputTrial", r"Fishing pointer: [1-9]\d* checks, 0 failures"),

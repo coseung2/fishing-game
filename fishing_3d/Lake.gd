@@ -246,7 +246,7 @@ func menu(next):
 			hint.text+='\n클릭해서 돌아가기'
 func _input(e):
 	if screen in ['lift','release','result']:
-		if e is InputEventKey and e.pressed and e.physical_keycode==KEY_M: set_audio(not audible)
+		if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_M: set_audio(not audible)
 		if screen=='result': card.handle(e)
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
