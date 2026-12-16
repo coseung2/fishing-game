@@ -1,0 +1,60 @@
+name: Private QA - installed Windows driver attach only
+
+on:
+  pull_request:
+    types: [opened]
+    branches: [qa/windows-full-web-native-pipe-20261216]
+    paths:
+      - '.github/workflows/qa-windows-stock-driver-attach-20261216.yml'
+      - 'ci/qa/windows_driver_attach/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-windows-stock-driver-attach-20261216
+  cancel-in-progress: false
+
+jobs:
+  attach:
+    if: >-
+      github.repository == 'coseung2/fishing-game'
+      && github.repository_owner == 'coseung2'
+      && github.actor == 'coseung2'
+      && github.triggering_actor == 'coseung2'
+      && github.run_attempt == '1'
+      && github.event.action == 'opened'
+      && github.event.sender.login == 'coseung2'
+      && github.event.repository.private
+      && github.event.pull_request.user.login == 'coseung2'
+      && github.event.pull_request.draft
+      && github.event.pull_request.head.repo.private
+      && github.event.pull_request.base.repo.private
+      && github.event.pull_request.head.repo.id == github.event.repository.id
+      && github.event.pull_request.base.repo.id == github.event.repository.id
+      && github.event.pull_request.head.ref == 'qa/windows-stock-driver-attach-20261216'
+      && github.event.pull_request.base.ref == 'qa/windows-full-web-native-pipe-20261216'
+      && github.event.pull_request.base.sha == '8e29ceb98c6657d42a2c572a5056b082a595cbd9'
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 8
+    steps:
+      - name: Check out the exact private asset-free diagnostic paths
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout: |
+            .github/workflows
+            ci/qa/windows_driver_attach
+      - name: Verify offline schema, ownership, launch scope and leak controls
+        shell: pwsh
+        run: python -IB ci/qa/windows_driver_attach/test_attach.py
+      - name: One blank PID-owned handshake per installed stock browser
+        timeout-minutes: 3
+        shell: pwsh
+        run: python -IB ci/qa/windows_driver_attach/attach.py
+        env:
+          APPROVED_HEAD: ${{ github.event.pull_request.head.sha }}
