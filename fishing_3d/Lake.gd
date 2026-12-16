@@ -25,6 +25,7 @@ var landing=preload('res://Landing.gd').new()
 var card=preload('res://CatchCard.gd').new()
 var pending={}
 const CatchJournal=preload('res://scripts/save/CatchJournal.gd')
+const SanbitCatchProfile=preload('res://scripts/data/SanbitCatchProfile.gd')
 var journal
 var save_path=SAVE
 # Read-only gameplay view of the active CatchJournal's committed records.
@@ -124,7 +125,10 @@ func stock(rec):
 	var o=gear.fish(tank,int(rec.id),f.catalog[int(rec.id)].color)
 	o.scale=Vector3.ONE*clampf(float(rec.cm)/50,.51,1.26)
 func landed(i,cm):
-	var grams=maxi(1,roundi(pow(cm,3)*[.009,.017,.008,.012,.011][i]*randf_range(.93,1.07)))
+	var coefficient := SanbitCatchProfile.grams_per_cm3_for(i)
+	if coefficient<=0.0 or not (cm is float or cm is int) or not is_finite(cm) or cm<=0.0:
+		return
+	var grams=maxi(1,roundi(pow(cm,3)*coefficient*randf_range(.93,1.07)))
 	pending={'id':i,'cm':snappedf(cm,.1),'grams':grams}
 	menu('lift')
 	landing.lift()
