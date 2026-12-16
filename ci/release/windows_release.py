@@ -19,6 +19,13 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 BASE = "aeab63c730c32d9104c9046ee61636093755fa49"
 BASE_TREE = "0476b5134a94698c0d230fa90143786ab7dfe90c"
+PREVIOUS_NATIVE_QA = "fa4f884f5642757bd936f0142cd666c5bc9975fa"
+PREVIOUS_NATIVE_QA_TREE = "2d5a22ce91deba1213de9e70e98ff399bd7ea4e3"
+FORWARD_REPAIR = frozenset({
+    ".github/workflows/qa-private-native-windows-20261216.yml",
+    "ci/qa/windows_play_replay.py",
+    "ci/release/windows_release.py",
+})
 BASE_GAME = "b6123b84a9ad563f614e01be0ae6ee4a5cbd051a"
 ATTRS = "051fd9ed08cab4f4fa5a9b5c4f38addae84f4f45"
 PINNED_GAME = "ffe7c202e1466c0008b71d9b47f93b33f6a4cd88"
@@ -65,7 +72,7 @@ NOTICE_SHA256 = {
     "notices/GODOT-COPYRIGHT.txt": "dc043a7dbf69632560219e72fbc61ef9fa7338c7a773660acd81b51590b69104",
 }
 PCK_PARSER_GIT = "59fe3fd5bd5d8719907e6c3e75b469de726094e5"
-PLAY_REPLAY_GIT = "ed7b2f56d4084de0cae153592e4944007fd852ac"
+PLAY_REPLAY_GIT = "d727804476598bf78df80a813749365feca4202a"
 FILES = frozenset({
     *("ci/release/outer/" + name for name in NOTICE_SHA256),
     ".github/workflows/qa-private-native-windows-20261216.yml",
@@ -139,11 +146,23 @@ def checked_blob(path, spec):
     return raw
 
 
+def exact_parents(commit):
+    header = git("cat-file", "-p", commit).split(b"\n\n", 1)[0]
+    declared = [ln.split(b" ", 1)[1].decode("ascii")
+                for ln in header.splitlines() if ln.startswith(b"parent ")]
+    present = git("rev-list", "--parents", "-n", "1", commit).decode("ascii").split()[1:]
+    if present != declared:
+        die("Native QA ancestor metadata is incomplete in the shallow checkout")
+    return present
+
+
 def verify_source():
     head = oid("HEAD")
-    parents = git("rev-list", "--parents", "-n", "1", head).decode("ascii").split()
-    if parents != [head, BASE] or oid(BASE + "^{tree}") != BASE_TREE:
-        die("Expected a confirmed direct child of the pinned PR #5 reviewed integration head")
+    if (exact_parents(head) != [PREVIOUS_NATIVE_QA] or exact_parents(PREVIOUS_NATIVE_QA) != [BASE]
+            or oid(PREVIOUS_NATIVE_QA + "^{tree}") != PREVIOUS_NATIVE_QA_TREE or oid(BASE + "^{tree}") != BASE_TREE):
+        die("Expected the exact one-commit QA repair of pinned PR #21 over pinned PR #5")
+    if clean_delta(PREVIOUS_NATIVE_QA, head) != {("M", name) for name in FORWARD_REPAIR}:
+        die("The native QA forward repair must modify only the replay, gateway, and checkout depth")
     if oid(BASE + ":fishing_3d") != BASE_GAME or oid("HEAD:.gitattributes") != ATTRS or oid(BASE + ":.gitattributes") != ATTRS:
         die("Unapproved baseline tree or LFS policy change")
     # Interpret the committed data, not mutable untracked workflow inputs.
@@ -432,35 +451,63 @@ def media_inventory(pack, authored):
             "authored_binary_omissions": 0}
 
 
+def startup_retry(rc, observed, payload_shas):
+    """Only a declared default-attempt startup capability failure permits one retry."""
+    state = observed.get("stages")
+    if (rc != 1 or observed.get("status") != "fail" or observed.get("stage") != "launch"
+            or observed.get("requested_renderer") != "default"
+            or observed.get("audio_driver") != "default" or observed.get("package_unchanged") is not True
+            or observed.get("desktop", {}).get("verified_interactive") is not True
+            or not isinstance(state, dict) or state.keys() != set(STAGES)
+            or any(value is not False for value in state.values())):
+        return None
+    packaged = observed.get("package", {})
+    if any(packaged.get(name, {}).get("sha256") != payload_shas[name + "_sha256"] for name in ("exe", "pck")):
+        return None
+    code = observed.get("failure_code")
+    if code == "audio_initialization":
+        return "dummy"
+    if code == "renderer_initialization":
+        return "angle"
+    return None
+
+
 def windows_play(out, work):
     exe, data = out / EXE_NAME, out / PCK_NAME
     shas = {"exe_sha256": digest(exe), "pck_sha256": digest(data)}
     runner = ROOT / "ci/qa/windows_play_replay.py"
 
-    def invoke(label, renderer=None):
+    def invoke(label, extra=()):
         proof = work / ("windows-play-" + label + ".json")
         profile = work / ("play-profile-" + label)
-        cmd = [sys.executable, "-IB", runner, "--exe", exe, "--pck", data, "--profile", profile, "--report", proof]
-        if renderer is not None:
-            cmd.extend(("--renderer", renderer))
+        cmd = [sys.executable, "-IB", runner, "--exe", exe, "--pck", data, "--profile", profile,
+               "--report", proof, *extra]
         result = subprocess.run(cmd, timeout=1650)
         if not proof.is_file():
             die(f"Windows {label} replay did not produce evidence, rc={result.returncode}")
-        data_at_return = json.loads(proof.read_text(encoding="utf-8"))
+        observation = json.loads(proof.read_text(encoding="utf-8"))
         if digest(exe) != shas["exe_sha256"] or digest(data) != shas["pck_sha256"]:
             die("The played Windows package changed its immutable bytes")
-        return result.returncode, data_at_return
+        return result.returncode, observation, proof
 
-    rc, observed = invoke("default")
-    if rc and observed.get("failure_code") == "renderer_initialization" and not observed.get("stages", {}).get("title"):
-        print("Cloud default GL initialization unavailable; trying the same game bytes with ANGLE/D3D11 only.", flush=True)
-        rc, observed = invoke("angle", "opengl3_angle")
+    rc, observed, first_report = invoke("default")
+    retry = startup_retry(rc, observed, shas)
+    expected_audio = "default"
+    if retry == "dummy":
+        print("Cloud WASAPI output device unavailable before gameplay; one fresh retry uses the same package/default renderer with Dummy audio.", flush=True)
+        rc, observed, _ = invoke("dummy", ("--audio-driver", "Dummy", "--prior-audio-report", first_report))
+        expected_audio = "Dummy"
+    elif retry == "angle":
+        print("Cloud default GL initialization unavailable; one fresh retry uses the same package/audio with ANGLE/D3D11 only.", flush=True)
+        rc, observed, _ = invoke("angle", ("--renderer", "opengl3_angle"))
         if not rc and observed.get("renderer") != "opengl3_angle":
             die("The ANGLE fallback did not verify its actual driver")
     if rc:
         die(f"Complete native gameplay gate did not pass: {observed.get('failure_code', 'unverified')}. No artefact.")
+    if observed.get("audio_driver") != expected_audio:
+        die("The verified audio backend does not match the commanded one-attempt policy")
     verify_play_report(observed, shas)
-    print("WINDOWS_RELEASE_PLAY_OK complete ordinary play, original scene, actual process restart", flush=True)
+    print(f"WINDOWS_RELEASE_PLAY_OK complete ordinary play, original scene, actual process restart; audio={expected_audio}, output audibility unverified", flush=True)
     return observed
 
 
@@ -471,6 +518,8 @@ def verify_play_report(observed, shas):
             or observed.get("input") != "Win32 SendInput" or observed.get("package_unchanged") is not True
             or observed.get("desktop", {}).get("verified_interactive") is not True
             or observed.get("engine") != OFFICIAL
+            or observed.get("audio_driver") not in ("default", "Dummy")
+            or observed.get("physical_audio_verified") is not False
             or any(observed.get(key) != val for key, val in shas.items())
             or observed.get("renderer") not in ("opengl3", "opengl3_angle")
             or observed.get("ordinary_full_scene") is not True
@@ -508,9 +557,13 @@ def assemble(out, destination, head, snap, lfs, media, play):
         "git_revision": head, "project_tree": snap["candidate_game_tree"], "base_revision": BASE,
         "engine": OFFICIAL, "source_asset_count": MEDIA_COUNT, "source_lfs_objects": len(lfs), "source_lfs_bytes": LFS_TOTAL,
         "source_lfs_index_sha256": hashlib.sha256(json.dumps(lfs, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
-        "media_inventory": media, "complete_ordinary_windows_replay": {k: play[k] for k in
-            ("renderer", "viewport", "stages", "exe_sha256", "pck_sha256", "saved_file_sha256",
-             "restored_file_sha256", "restored_tank_motion_samples")},
+        "media_inventory": media,
+        "complete_ordinary_windows_replay": {
+            **{k: play[k] for k in ("renderer", "viewport", "stages", "exe_sha256", "pck_sha256",
+                                   "saved_file_sha256", "restored_file_sha256", "restored_tank_motion_samples",
+                                   "audio_driver")},
+            "audio_output_unverified": not play["physical_audio_verified"],
+        },
         "limits": "Hosted Windows verification uses its software or virtual graphics; no frame rate, physical GPU or classroom license claim.",
     }
     (out / "BUILD.json").write_text(json.dumps(build, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

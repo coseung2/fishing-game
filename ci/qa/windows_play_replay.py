@@ -31,6 +31,14 @@ class RendererUnavailable(Failure):
     pass
 
 
+class EngineErrors(Failure):
+    pass
+
+
+class AudioUnavailable(Failure):
+    pass
+
+
 def need(condition, message):
     if not condition:
         raise Failure(message)
@@ -561,8 +569,60 @@ def tank_difference(empty, frames):
 def read_log(path):
     if path.is_file():
         with path.open("rb") as f:
-            return f.read(250_000).decode("utf-8", errors="replace")
+            raw = f.read(250_001)
+        # Never decide that the log contained only startup audio errors if the
+        # tail (which may report an unrelated fault) was not examined.
+        return raw[:250_000].decode("utf-8", errors="replace") + (
+            "\nERROR: QA log limit exceeded" if len(raw)>250_000 else "")
     return ""
+
+
+FATAL = re.compile(r"(?:SCRIPT ERROR:|\bERROR:|shader.*failed|device lost)", re.I)
+WASAPI_OUTPUT_PAIR = (
+    'ERROR: Condition "hr != ((HRESULT)0x00000000)" is true. Returning: ERR_CANT_OPEN',
+    'ERROR: WASAPI: init_output_device error.',
+)
+
+
+def audio_only(log):
+    """Pinned 4.6.1 runner error pair, not any failure mentioning WASAPI."""
+    lines = [line.strip() for line in re.sub(r"\x1b\[[0-9;]*m", "", log).splitlines()]
+    errors = [(i,line) for i,line in enumerate(lines) if FATAL.search(line)]
+    if not errors or len(errors)%2 or no_gl(log):
+        return False
+    for j,(i,line) in enumerate(errors):
+        if line != WASAPI_OUTPUT_PAIR[j%2]:
+            return False
+        # When the template prints source context, it must be the WASAPI
+        # module, not an unrelated ERR_CANT_OPEN returning the same HRESULT.
+        context = next((tail for tail in lines[i+1:] if tail), "")
+        if context.startswith("at:") and "drivers/wasapi/audio_driver_wasapi.cpp:" not in context.replace("\\","/"):
+            return False
+    return True
+
+
+def verify_prior_audio(path, temp, current):
+    path = Path(os.path.abspath(path))
+    check_no_links(path)
+    need(temp in path.parents and path.is_file() and path.stat().st_size<65_536,
+         "Requires the fresh default-audio failure report in RUNNER_TEMP")
+    try:
+        prior = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise Failure("Malformed prior audio report") from e
+    run = current["actions_run"]
+    need(len(run)==2 and all(isinstance(token,str) and re.fullmatch(r"[1-9][0-9]*",token)
+                             for token in run), "Missing exact Actions run and attempt")
+    need(isinstance(prior,dict) and prior.get("schema_version")==1 and
+         prior.get("status")=="fail" and prior.get("stage")=="launch" and
+         prior.get("failure_code")=="audio_initialization" and
+         prior.get("audio_driver")=="default" and
+         prior.get("stages")==dict.fromkeys(MARKS,False) and
+         prior.get("package_unchanged") is True and
+         prior.get("package")==current["package"] and
+         prior.get("requested_renderer")==current["requested_renderer"] and
+         prior.get("actions_run")==current["actions_run"],
+         "Prior report is not the default output-device failure for this exact package, renderer and run")
 
 
 def no_gl(log):
@@ -609,9 +669,9 @@ class Replay:
 
     def check_logs(self):
         log = read_log(self.console) + "\n" + read_log(self.engine_log)
-        errors = [line.strip()[:260] for line in log.splitlines() if
-                  re.search(r"(?:SCRIPT ERROR:|\bERROR:|shader.*failed|device lost)",line,re.I)]
-        need(not errors, "Engine errors: " + " | ".join(errors[:3]))
+        errors = [line.strip()[:260] for line in log.splitlines() if FATAL.search(line)]
+        if errors:
+            raise EngineErrors("Engine errors: " + " | ".join(errors[:3]))
         return log
 
     @contextmanager
@@ -624,6 +684,8 @@ class Replay:
                 "--position", "72,72", "--log-file", str(self.engine_log)]
         if self.renderer == "opengl3_angle":
             args += ["--rendering-driver", self.renderer]
+        if self.report["audio_driver"]=="Dummy":
+            args += ["--audio-driver","Dummy"]  # unchanged rendering, input, save and package
         with self.console.open("xb") as stdout:
             self.proc = subprocess.Popen([str(self.exe), *args], executable=str(self.exe),
                                          cwd=self.exe.parent, env=self.env, stdin=subprocess.DEVNULL,
@@ -646,7 +708,12 @@ class Replay:
                 self.check_logs()
             except Failure as err:
                 logs = read_log(self.console) + "\n" + read_log(self.engine_log)
-                if attempt=="first" and not self.report["stages"]["title"] and no_gl(logs):
+                first_start = attempt=="first" and self.report["stage"]=="launch"
+                if (first_start and self.hwnd is not None and isinstance(err,EngineErrors)
+                        and self.report["audio_driver"]=="default" and audio_only(logs)):
+                    raise AudioUnavailable("Pinned WASAPI output-device initialization failure: " + str(err)[:450]) from err
+                if (first_start and not self.report["stages"]["title"] and no_gl(logs)
+                        and WASAPI_OUTPUT_PAIR[1] not in logs):
                     raise RendererUnavailable("Engine explicitly reported GL initialization failure") from err
                 try:
                     self.check_logs()
@@ -833,12 +900,19 @@ def cli():
     for name in ("exe","pck","profile","report"):
         parser.add_argument("--"+name, type=Path, required=True)
     parser.add_argument("--renderer", choices=("default","opengl3_angle"), default="default")
+    parser.add_argument("--audio-driver", choices=("default","Dummy"), default="default")
+    parser.add_argument("--prior-audio-report", type=Path)
     args = parser.parse_args()
+    need((args.audio_driver=="Dummy") == (args.prior_audio_report is not None),
+         "Dummy requires the exact preceding default-audio failure report")
     need(sys.platform == "win32" and os.getenv("GITHUB_ACTIONS") == "true"
          and os.getenv("RUNNER_OS") == "Windows" and os.getenv("RUNNER_ENVIRONMENT") == "github-hosted",
          "Only an isolated GitHub-hosted Windows desktop is supported, not a personal profile")
-    profile, dst = new_paths(args.profile,args.report,Path(os.environ["RUNNER_TEMP"]))
+    temp = Path(os.path.abspath(os.environ["RUNNER_TEMP"]))
+    profile, dst = new_paths(args.profile,args.report,temp)
     report = {"schema_version":1,"status":"fail","stage":"package","requested_renderer":args.renderer,
+              "audio_driver":args.audio_driver,"physical_audio_verified":False,
+              "actions_run":[os.getenv("GITHUB_RUN_ID"),os.getenv("GITHUB_RUN_ATTEMPT")],
               "stages":dict.fromkeys(MARKS,False),"process_details":[],"evidence":{},
               "ordinary_full_scene":True,"platform":"windows-x86_64",
               "input":"Win32 SendInput","capture":"foreground client BitBlt"}
@@ -847,6 +921,8 @@ def cli():
             exe,pck = package(args.exe,args.pck)
             paths = {"exe":exe,"pck":pck}
             report["package"] = {key:fingerprint(path) for key,path in paths.items()}
+            if args.prior_audio_report is not None:
+                verify_prior_audio(args.prior_audio_report,temp,report)
             report["stage"] = "interactive-desktop"
             need(C.sizeof(HANDLE)==8 and os.environ.get("RUNNER_ARCH")=="X64", "Expected an x64 Windows runner")
             desk = Desktop()
@@ -867,7 +943,9 @@ def cli():
                           pck_sha256=report["package"]["pck"]["sha256"])
         except (Failure,OSError,subprocess.TimeoutExpired) as e:
             report["failure"] = str(e)[:1000]
-            report["failure_code"] = "renderer_initialization" if isinstance(e,RendererUnavailable) else "verification_failed"
+            report["failure_code"] = (
+                "audio_initialization" if isinstance(e,AudioUnavailable) else
+                "renderer_initialization" if isinstance(e,RendererUnavailable) else "verification_failed")
             print("Windows native QA blocked:",report["stage"],report["failure"],file=sys.stderr,flush=True)
         finally:
             json.dump(report,out,ensure_ascii=False,allow_nan=False,indent=2)
