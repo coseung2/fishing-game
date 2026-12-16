@@ -1,0 +1,62 @@
+name: Private QA - Windows full original Web
+
+on:
+  pull_request:
+    types: [opened]
+    branches: [qa/private-native-windows-20261216]
+    paths:
+      - '.github/workflows/qa-windows-full-web-20261216.yml'
+      - 'ci/qa/windows_full_web/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-windows-full-web-20261216
+  cancel-in-progress: false
+
+jobs:
+  full-web:
+    if: >-
+      github.repository == 'coseung2/fishing-game'
+      && github.repository_owner == 'coseung2'
+      && github.actor == 'coseung2'
+      && github.triggering_actor == 'coseung2'
+      && github.run_attempt == '1'
+      && github.event.action == 'opened'
+      && github.event.sender.login == 'coseung2'
+      && github.event.repository.private
+      && github.event.pull_request.user.login == 'coseung2'
+      && github.event.pull_request.draft
+      && github.event.pull_request.head.repo.private
+      && github.event.pull_request.base.repo.private
+      && github.event.pull_request.head.repo.id == github.event.repository.id
+      && github.event.pull_request.base.repo.id == github.event.repository.id
+      && github.event.pull_request.head.ref == 'qa/windows-full-web-20261216'
+      && github.event.pull_request.base.ref == 'qa/private-native-windows-20261216'
+      && github.event.pull_request.base.sha == '6992d7fcb0159a3ac63035e4422350120cc5d6df'
+    runs-on: windows-2025
+    timeout-minutes: 46
+    steps:
+      - name: Check out only the exact private head and direct #21 predecessor
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 10
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: true
+          sparse-checkout: |
+            .github/workflows
+            fishing_3d
+            ci/qa/windows_full_web
+            ci/release
+      - name: Check protocol controls offline
+        shell: pwsh
+        run: node --test ci/qa/windows_full_web/probe.test.mjs
+      - name: Verify original media, export stock Web and test both stock browser engines
+        timeout-minutes: 34
+        shell: pwsh
+        run: python -IB ci/qa/windows_full_web/gate.py
+        env:
+          APPROVED_HEAD: ${{ github.event.pull_request.head.sha }}
