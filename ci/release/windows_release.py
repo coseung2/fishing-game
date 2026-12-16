@@ -9,11 +9,13 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import struct
 import subprocess
 import sys
 import tempfile
 import zipfile
+import zlib
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -21,6 +23,8 @@ BASE = "aeab63c730c32d9104c9046ee61636093755fa49"
 BASE_TREE = "0476b5134a94698c0d230fa90143786ab7dfe90c"
 PREVIOUS_NATIVE_QA = "fa4f884f5642757bd936f0142cd666c5bc9975fa"
 PREVIOUS_NATIVE_QA_TREE = "2d5a22ce91deba1213de9e70e98ff399bd7ea4e3"
+PREVIOUS_AUDIO_QA = "6610efd0650fef62082370945b087504fbfdffda"
+PREVIOUS_AUDIO_QA_TREE = "219be0878f56e960c6ca3939482e4eb0a608b008"
 FORWARD_REPAIR = frozenset({
     ".github/workflows/qa-private-native-windows-20261216.yml",
     "ci/qa/windows_play_replay.py",
@@ -72,7 +76,7 @@ NOTICE_SHA256 = {
     "notices/GODOT-COPYRIGHT.txt": "dc043a7dbf69632560219e72fbc61ef9fa7338c7a773660acd81b51590b69104",
 }
 PCK_PARSER_GIT = "59fe3fd5bd5d8719907e6c3e75b469de726094e5"
-PLAY_REPLAY_GIT = "d727804476598bf78df80a813749365feca4202a"
+PLAY_REPLAY_GIT = "5ce35d148a9321a1f93c543125828e51a38133d3"
 FILES = frozenset({
     *("ci/release/outer/" + name for name in NOTICE_SHA256),
     ".github/workflows/qa-private-native-windows-20261216.yml",
@@ -102,6 +106,9 @@ TEMPLATE_MEMBERS = {
 }
 EXE_NAME, PCK_NAME = "SanbitReservoir.exe", "SanbitReservoir.pck"
 ZIP_NAME = "SanbitReservoir-Windows-x64.zip"
+TITLE_DIAGNOSTIC_NAME = "sanbit-windows-title-diagnostic.png"
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+PNG_LIMIT = 1_100_000
 EDITOR_ONLY = ("res://assets/library/",)
 RELEASE_PACKAGE = frozenset({EXE_NAME, PCK_NAME, "README-ko.txt", "BUILD.json", "SHA256SUMS.txt", *NOTICE_SHA256})
 STAGES = ("title", "walk", "cast", "bite", "fight", "catch", "store", "tank", "restart", "restored")
@@ -158,11 +165,15 @@ def exact_parents(commit):
 
 def verify_source():
     head = oid("HEAD")
-    if (exact_parents(head) != [PREVIOUS_NATIVE_QA] or exact_parents(PREVIOUS_NATIVE_QA) != [BASE]
+    if (exact_parents(head) != [PREVIOUS_AUDIO_QA]
+            or exact_parents(PREVIOUS_AUDIO_QA) != [PREVIOUS_NATIVE_QA]
+            or exact_parents(PREVIOUS_NATIVE_QA) != [BASE]
+            or oid(PREVIOUS_AUDIO_QA + "^{tree}") != PREVIOUS_AUDIO_QA_TREE
             or oid(PREVIOUS_NATIVE_QA + "^{tree}") != PREVIOUS_NATIVE_QA_TREE or oid(BASE + "^{tree}") != BASE_TREE):
-        die("Expected the exact one-commit QA repair of pinned PR #21 over pinned PR #5")
-    if clean_delta(PREVIOUS_NATIVE_QA, head) != {("M", name) for name in FORWARD_REPAIR}:
-        die("The native QA forward repair must modify only the replay, gateway, and checkout depth")
+        die("Expected a forward child of both pinned PR #21 QA attempts over pinned PR #5")
+    for previous, current in ((PREVIOUS_NATIVE_QA, PREVIOUS_AUDIO_QA), (PREVIOUS_AUDIO_QA, head)):
+        if clean_delta(previous, current) != {("M", name) for name in FORWARD_REPAIR}:
+            die("Each native QA forward delta must modify only the replay, gateway, and workflow")
     if oid(BASE + ":fishing_3d") != BASE_GAME or oid("HEAD:.gitattributes") != ATTRS or oid(BASE + ":.gitattributes") != ATTRS:
         die("Unapproved baseline tree or LFS policy change")
     # Interpret the committed data, not mutable untracked workflow inputs.
@@ -472,7 +483,141 @@ def startup_retry(rc, observed, payload_shas):
     return None
 
 
-def windows_play(out, work):
+def diagnostic_path(path, directory=False):
+    """Reject indirect or multiply linked inputs, even inside this disposable job."""
+    info = path.lstat()
+    if not (stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode)):
+        raise ValueError("Unexpected local diagnostic path type")
+    if (path.resolve(strict=True) != path or getattr(info, "st_file_attributes", 0) & 0x400
+            or not directory and info.st_nlink != 1):
+        raise ValueError("Indirect local diagnostic path")
+    return info
+
+
+def validate_title_png(raw):
+    """Accept pixel-only, bounded RGB(A) PNG; no text, icons, or extra images."""
+    if not raw.startswith(PNG_MAGIC) or not 0 < len(raw) <= PNG_LIMIT:
+        raise ValueError("Invalid bounded title PNG")
+    offset, stride, tail = len(PNG_MAGIC), 0, False
+    compressed = bytearray()
+    while offset + 12 <= len(raw):
+        size, kind = struct.unpack_from(">I4s", raw, offset)
+        end = offset + 8 + size
+        if end + 4 > len(raw) or struct.unpack_from(">I", raw, end)[0] != zlib.crc32(raw[offset + 4:end]):
+            raise ValueError("Title PNG chunk integrity failed")
+        value = raw[offset + 8:end]
+        if kind == b"IHDR" and offset == len(PNG_MAGIC) and size == 13:
+            w, h, depth, color, comp, filter_method, interlace = struct.unpack(">IIBBBBB", value)
+            if (w, h, depth, comp, filter_method, interlace) != (640, 360, 8, 0, 0, 0) or color not in (2, 6):
+                raise ValueError("Wrong title PNG dimensions or pixel format")
+            stride = w * (3 if color == 2 else 4) + 1
+        elif kind == b"IDAT" and stride and size:
+            compressed.extend(value)
+        elif kind == b"IEND" and not size and compressed and end + 4 == len(raw):
+            tail = True
+            break
+        else:
+            raise ValueError("Unapproved title PNG chunk")
+        offset = end + 4
+    if not tail:
+        raise ValueError("Incomplete title PNG")
+    decoder = zlib.decompressobj()
+    pixels = decoder.decompress(compressed, stride * 360 + 1)
+    if (len(pixels) != stride * 360 or not decoder.eof or decoder.unconsumed_tail or decoder.unused_data
+            or any(f > 4 for f in pixels[::stride])):
+        raise ValueError("Title PNG scanline integrity failed")
+
+
+def archive_title_diagnostic(rc, observed, proof, profile, dest, package, requested, audio):
+    """An optional failed-job screenshot is never sufficient for game delivery."""
+    if rc != 1 or observed.get("status") != "fail" or observed.get("failure_code") != "title_timeout":
+        return
+    try:
+        tmp = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
+        paths = {"exe": package[0], "pck": package[1]}
+        run = [os.environ[k] for k in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT")]
+        work = proof.parent
+        label = {"default": "default", "Dummy": "dummy"}[audio] if requested == "default" else "angle"
+        if (os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_OS") != "Windows"
+                or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted"
+                or os.environ.get("RUNNER_ARCH") != "X64" or not all(re.fullmatch(r"[1-9][0-9]{0,19}", n) for n in run)
+                or dest != tmp / TITLE_DIAGNOSTIC_NAME or os.path.lexists(dest)
+                or work.parent != tmp or not work.name.startswith("sanbit-tested-native-")
+                or proof != work / ("windows-play-" + label + ".json")
+                or profile != work / ("play-profile-" + label)):
+            raise ValueError("Diagnostic is outside the exact hosted replay")
+        diagnostic_path(work, directory=True)
+        diagnostic_path(profile, directory=True)
+        diagnostic_path(profile / "Roaming/Godot/app_userdata/Evening Angler", directory=True)
+        diagnostic_path(profile / "godot-first.txt")
+        if diagnostic_path(proof).st_size > 32_768 or json.loads(proof.read_bytes()) != observed:
+            raise ValueError("Diagnostic report does not match the verified attempt")
+        files = {k: {"sha256": digest(p), "bytes": p.stat().st_size} for k, p in paths.items()}
+        stages = observed.get("stages")
+        if (observed.get("schema_version") != 1 or observed.get("platform") != "windows-x86_64"
+                or observed.get("stage") != "title" or observed.get("failure_stage") != "title"
+                or observed.get("actions_run") != run or observed.get("input") != "Win32 SendInput"
+                or observed.get("capture") != "foreground client BitBlt"
+                or observed.get("ordinary_full_scene") is not True or observed.get("package_unchanged") is not True
+                or observed.get("desktop", {}).get("verified_interactive") is not True
+                or not isinstance(stages, dict) or stages.keys() != set(STAGES)
+                or any(value is not False for value in stages.values())
+                or observed.get("package") != files or observed.get("requested_renderer") != requested
+                or observed.get("audio_driver") != audio or observed.get("physical_audio_verified") is not False):
+            raise ValueError("Missing unchanged ordinary title-timeout evidence")
+        details, diag = observed.get("process_details"), observed.get("title_diagnostic")
+        if not isinstance(details, list) or len(details) != 1 or not isinstance(diag, dict):
+            raise ValueError("No proven single game client")
+        first = details[0]
+        pid, hwnd = diag.get("pid"), diag.get("hwnd")
+        expected_name = proof.stem + "-title-client.png"
+        if (type(pid) is not int or pid <= 0 or type(hwnd) is not int or hwnd <= 0
+                or first.get("pid") != pid or first.get("hwnd_owner_pid") != pid or first.get("hwnd") != hex(hwnd)
+                or first.get("engine") != OFFICIAL or first.get("viewport") != [640, 360]
+                or first.get("graceful_exit") is not False
+                or first.get("actual") not in ("opengl3", "opengl3_angle")
+                or requested != "default" and first.get("actual") != requested
+                or diag.get("ownership_verified") is not True or diag.get("file") != expected_name
+                or (diag.get("width"), diag.get("height")) != (640, 360)
+                or type(diag.get("bytes")) is not int or not 0 < diag["bytes"] <= PNG_LIMIT
+                or not re.fullmatch(r"[0-9a-f]{64}", diag.get("sha256", ""))):
+            raise ValueError("Title PNG is not the exact confirmed game client")
+        png = work / expected_name
+        info = diagnostic_path(png)
+        if info.st_size != diag["bytes"]:
+            raise ValueError("Title PNG length changed")
+        with png.open("rb") as f:
+            raw = f.read(PNG_LIMIT + 1)
+        if len(raw) != info.st_size or hashlib.sha256(raw).hexdigest() != diag["sha256"]:
+            raise ValueError("Title PNG digest changed")
+        validate_title_png(raw)
+
+        # Only this exact failed hosted step may allow its separate diagnostic artifact.
+        output = Path(os.environ["GITHUB_OUTPUT"])
+        if (output.parent != tmp / "_runner_file_commands"
+                or not re.fullmatch(r"set_output_[0-9a-f-]{36}", output.name)):
+            raise ValueError("Invalid hosted step output path")
+        diagnostic_path(output)
+        created = False
+        try:
+            with dest.open("xb") as screenshot:
+                created = True
+                if screenshot.write(raw) != len(raw):
+                    raise OSError("Short title PNG write")
+            if digest(dest) != diag["sha256"]:
+                raise OSError("Diagnostic copy failed its output digest")
+            with output.open("a", encoding="ascii") as outs:
+                outs.write("title_diagnostic=true\n")
+        except OSError:
+            if created:
+                dest.unlink(missing_ok=True)
+            raise
+        print(f"OWNER_ONLY_TITLE_DIAGNOSTIC 640x360 {len(raw)} bytes SHA-256 {diag['sha256']}; not a game package", flush=True)
+    except (OSError, ValueError, TypeError, AttributeError, KeyError, zlib.error) as error:
+        print(f"Optional title diagnostic not archived: {error}", flush=True)
+
+
+def windows_play(out, work, title_diagnostic=None):
     exe, data = out / EXE_NAME, out / PCK_NAME
     shas = {"exe_sha256": digest(exe), "pck_sha256": digest(data)}
     runner = ROOT / "ci/qa/windows_play_replay.py"
@@ -482,28 +627,35 @@ def windows_play(out, work):
         profile = work / ("play-profile-" + label)
         cmd = [sys.executable, "-IB", runner, "--exe", exe, "--pck", data, "--profile", profile,
                "--report", proof, *extra]
+        if title_diagnostic is not None:
+            cmd.append("--capture-title-timeout")
         result = subprocess.run(cmd, timeout=1650)
         if not proof.is_file():
             die(f"Windows {label} replay did not produce evidence, rc={result.returncode}")
         observation = json.loads(proof.read_text(encoding="utf-8"))
         if digest(exe) != shas["exe_sha256"] or digest(data) != shas["pck_sha256"]:
             die("The played Windows package changed its immutable bytes")
-        return result.returncode, observation, proof
+        return result.returncode, observation, proof, profile
 
-    rc, observed, first_report = invoke("default")
+    rc, observed, first_report, profile = invoke("default")
+    proof = first_report
     retry = startup_retry(rc, observed, shas)
-    expected_audio = "default"
+    expected_audio, requested_renderer = "default", "default"
     if retry == "dummy":
         print("Cloud WASAPI output device unavailable before gameplay; one fresh retry uses the same package/default renderer with Dummy audio.", flush=True)
-        rc, observed, _ = invoke("dummy", ("--audio-driver", "Dummy", "--prior-audio-report", first_report))
+        rc, observed, proof, profile = invoke("dummy", ("--audio-driver", "Dummy", "--prior-audio-report", first_report))
         expected_audio = "Dummy"
     elif retry == "angle":
         print("Cloud default GL initialization unavailable; one fresh retry uses the same package/audio with ANGLE/D3D11 only.", flush=True)
-        rc, observed, _ = invoke("angle", ("--renderer", "opengl3_angle"))
+        requested_renderer = "opengl3_angle"
+        rc, observed, proof, profile = invoke("angle", ("--renderer", requested_renderer))
         if not rc and observed.get("renderer") != "opengl3_angle":
             die("The ANGLE fallback did not verify its actual driver")
     if rc:
-        die(f"Complete native gameplay gate did not pass: {observed.get('failure_code', 'unverified')}. No artefact.")
+        if title_diagnostic is not None:
+            archive_title_diagnostic(rc, observed, proof, profile, title_diagnostic, (exe, data),
+                                     requested_renderer, expected_audio)
+        die(f"Complete native gameplay gate did not pass: {observed.get('failure_code', 'unverified')}. No game package.")
     if observed.get("audio_driver") != expected_audio:
         die("The verified audio backend does not match the commanded one-attempt policy")
     verify_play_report(observed, shas)
@@ -596,6 +748,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--archives", type=Path, help="Optional offline folder with the exact two official archives")
+    parser.add_argument("--title-diagnostic", type=Path, help="Optional exact RUNNER_TEMP diagnostic on a failed title gate")
     args = parser.parse_args()
     if (sys.platform != "win32" or struct.calcsize("P") != 8 or not args.output.is_absolute()
             or args.output.exists() or Path.cwd() != ROOT):
@@ -603,6 +756,9 @@ def main():
     runner_tmp = Path(os.environ.get("RUNNER_TEMP", "")).resolve()
     if not os.environ.get("RUNNER_TEMP") or not runner_tmp.is_dir() or args.output.resolve().parent != runner_tmp:
         die("Output and isolated play profiles must stay directly beneath RUNNER_TEMP")
+    if args.title_diagnostic is not None and (args.title_diagnostic != runner_tmp / TITLE_DIAGNOSTIC_NAME
+                                              or os.path.lexists(args.title_diagnostic)):
+        die("Title diagnostic path must be a new exact PNG under RUNNER_TEMP")
     head, snap = verify_source()
     with tempfile.TemporaryDirectory(prefix="sanbit-tested-native-", dir=runner_tmp) as path:
         work = Path(path)
@@ -613,7 +769,7 @@ def main():
         project = work / "fishing_3d"
         godot_gate(editor, profile, project, snap, out)
         media = media_inventory(out / PCK_NAME, authored)
-        play = windows_play(out, work)
+        play = windows_play(out, work, args.title_diagnostic)
         assemble(out, args.output, head, snap, lfs, media, play)
 
 

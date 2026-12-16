@@ -10,9 +10,11 @@ import os
 from pathlib import Path
 import re
 import stat
+import struct
 import subprocess
 import sys
 import time
+import zlib
 
 TITLE = "Evening Angler"
 VIEW = (640, 360)
@@ -24,6 +26,14 @@ MARKS = ("title", "walk", "cast", "bite", "fight", "catch", "store", "tank",
 
 
 class Failure(RuntimeError):
+    pass
+
+
+class ProbeTimeout(Failure):
+    pass
+
+
+class TitleTimeout(ProbeTimeout):
     pass
 
 
@@ -51,7 +61,7 @@ def polling(predicate, timeout, description, interval=0.075):
         if found is not None:
             return found
         time.sleep(interval)
-    raise Failure("No positive evidence: " + description)
+    raise ProbeTimeout("No positive evidence: " + description)
 
 
 def fingerprint(path):
@@ -233,6 +243,8 @@ class Desktop:
         bind(u, "IsChild", BOOL, HANDLE, HANDLE)
         bind(u, "GetGUIThreadInfo", BOOL, U32, C.POINTER(GuiInfo))
         bind(u, "GetClientRect", BOOL, HANDLE, C.POINTER(Rect))
+        bind(u, "GetWindow", HANDLE, HANDLE, U32)
+        bind(u, "GetWindowRect", BOOL, HANDLE, C.POINTER(Rect))
         bind(u, "ClientToScreen", BOOL, HANDLE, C.POINTER(Point))
         bind(u, "WindowFromPoint", HANDLE, Point)
         bind(u, "GetCursorPos", BOOL, C.POINTER(Point))
@@ -395,11 +407,29 @@ class Desktop:
         need(not self.held, "Cannot close while an input is held")
         need(self.PostMessageW(hwnd,0x0010,0,0), "Windows rejected the owned window close")
 
-    def scan_frame(self, proc, hwnd):
+    def require_clear_rect(self, hwnd, x, y):
+        # Refuse any other visible higher-Z top-level window overlapping any
+        # client pixel before persisting, even if technically transparent.
+        seen = {hwnd}
+        above = self.GetWindow(hwnd, 3)  # GW_HWNDPREV
+        while above:
+            need(above not in seen and len(seen)<512, "Unstable window Z order")
+            seen.add(above)
+            if self.IsWindowVisible(above) and not self.IsIconic(above):
+                rect = Rect()
+                need(self.GetWindowRect(above,C.byref(rect)), "Cannot verify whole client unobscured")
+                intersects = (rect.left < x+VIEW[0] and rect.right > x
+                              and rect.top < y+VIEW[1] and rect.bottom > y)
+                need(not intersects, "A higher-Z window intersects the game client")
+            above = self.GetWindow(above,3)
+
+    def scan_frame(self, proc, hwnd, *, raw_client=False):
         x, y = self.guard(proc, hwnd)
         points = [(x + i, y + j) for i in (3, VIEW[0] // 2, VIEW[0] - 4)
                   for j in (3, VIEW[1] // 2, VIEW[1] - 4)]
         need(all(self.pointer_is_over(hwnd, Point(*p)) for p in points), "Game client is obstructed")
+        if raw_client:
+            self.require_clear_rect(hwnd,x,y)
         dc = self.GetDC(None)
         need(dc, "No accessible desktop screen pixels")
         memory, bitmap, previous = None, None, None
@@ -427,7 +457,31 @@ class Desktop:
         need(self.guard(proc, hwnd) == (x, y) and
              all(self.pointer_is_over(hwnd, Point(*p)) for p in points),
              "Game moved or was obscured during readback")
+        if raw_client:
+            self.require_clear_rect(hwnd,x,y)
+            return raw
         return from_bgra(raw)
+
+
+def client_png(raw):
+    """Encode only the verified top-down 640×360 game BGRA client."""
+    width,height = VIEW
+    stride=width*4
+    need(len(raw)==stride*height,"Wrong owned client buffer size")
+    scanlines = bytearray()
+    for offset in range(0,len(raw),stride):
+        bgra=raw[offset:offset+stride]
+        rgb_row=bytearray(width*3)
+        rgb_row[0::3],rgb_row[1::3],rgb_row[2::3]=bgra[2::4],bgra[1::4],bgra[0::4]
+        scanlines.append(0)
+        scanlines.extend(rgb_row)
+
+    def chunk(kind,data):
+        return (struct.pack(">I",len(data))+kind+data+
+                struct.pack(">I",zlib.crc32(kind+data)))
+
+    return (b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",width,height,8,2,0,0,0))+
+            chunk(b"IDAT",zlib.compress(scanlines,6))+chunk(b"IEND",b""))
 
 
 def from_bgra(raw):
@@ -464,6 +518,53 @@ def palette(frame):
 def title_signature(frame):
     return (colors(frame,(20,90,104,118),(255,244,221),34),
             colors(frame,(20,118,235,151),(255,244,221),65))
+
+
+class TitleReadback:
+    """In-memory observability only; never changes the existing predicate."""
+    def __init__(self):
+        self.first,self.last=None,None
+        self.best=None
+        self.best_score=-1.
+        self.samples=0
+        self.unique=set()
+        self.started=time.monotonic()
+
+    def add(self,frame,title,hint,palette_bins):
+        if self.first is None:
+            self.first=frame
+        self.last=frame
+        self.samples+=1
+        self.unique.add(sha256(frame).digest())
+        score=min(title/59,hint/22,palette_bins/24)
+        if score>self.best_score:
+            self.best_score=score
+            self.best=[title,hint,palette_bins]
+
+    def summary(self):
+        need(self.last is not None, "No verified title frames")
+        frame=self.last
+        samples=[rgb(frame,x,y) for x,y in coords((0,0,W,H),5)]
+
+        def quantile(channel, part):
+            data=sorted(p[channel] for p in samples)
+            return data[int((len(data)-1)*part)]
+
+        # Warm near-white pixel counts by row band are independent of where
+        # the exact shipped title predicate expects its two text blocks.
+        band_cream=[colors(frame,(16,y,152,y+20),(255,244,221),78)
+                    for y in range(0,H,20)]
+        return {"readback_client":list(VIEW),"analysis_view":[W,H],
+                "elapsed_seconds":round(time.monotonic()-self.started,1),
+                "samples":self.samples,"distinct_samples":len(self.unique),
+                "first_last_changed":moving_pixels(self.first,frame,(0,0,W,H),18,4),
+                "rgb_05":[quantile(c,.05) for c in range(3)],
+                "rgb_50":[quantile(c,.50) for c in range(3)],
+                "rgb_95":[quantile(c,.95) for c in range(3)],
+                "near_black":sum(max(p)<=8 for p in samples),
+                "rgb_samples":len(samples),"palette_bins":palette(frame),
+                "last_title_hint":list(title_signature(frame)),"best_title_hint_palette":self.best,
+                "left_cream_20px_bands":band_cream}
 
 
 def tank_signature(frame):
@@ -649,8 +750,9 @@ def renderer_info(log, requested):
 
 
 class Replay:
-    def __init__(self, desktop, exe, profile, renderer, report):
+    def __init__(self, desktop, exe, profile, renderer, report, title_png=None):
         self.desktop = desktop
+        self.title_png = title_png
         self.exe, self.profile, self.renderer = exe, profile, renderer
         self.env, self.journal = profile_env(profile)
         self.report = report
@@ -764,13 +866,52 @@ class Replay:
             raise
 
     def title(self):
+        stats=TitleReadback()
+
         def match(frame):
             title, hint = title_signature(frame)
             p = palette(frame)
+            stats.add(frame,title,hint,p)
             if title>58 and hint>21 and p>=24:
                 return {"title_ink":title,"hint_ink":hint,"scene_palette":p}
-        _, evidence = self.seek(match, 45, "nonblank 3D title and instructions")
-        return evidence
+
+        try:
+            _, evidence = self.seek(match, 45, "nonblank 3D title and instructions")
+            return evidence
+        except ProbeTimeout as err:
+            if (self.report["stage"]!="title" or self.report["stages"]["title"]
+                    or len(self.report["process_details"])!=1 or not stats.samples):
+                raise
+            launch=self.report["process_details"][0]
+            if launch.get("hwnd_owner_pid")!=self.proc.pid or not launch.get("actual"):
+                raise
+            # Distinguish a predicate deadline from a renderer, process,
+            # ownership, or input failure. None of those authorize a PNG.
+            self.check_logs()
+            self.desktop.active_desktop()
+            self.desktop.guard(self.proc,self.hwnd)
+            summary=stats.summary()
+            self.report["title_metrics"]=summary
+            print("Windows title readback:",json.dumps(summary,separators=(",",":")),flush=True)
+            if self.title_png is not None:
+                try:
+                    raw=self.desktop.scan_frame(self.proc,self.hwnd,raw_client=True)
+                    data=client_png(raw)
+                    check_no_links(self.title_png)
+                    self.desktop.guard(self.proc,self.hwnd)
+                    self.check_logs()
+                    with self.title_png.open("xb") as dest:
+                        dest.write(data)
+                    self.report["title_diagnostic"] = {
+                        "file":self.title_png.name,"pid":self.proc.pid,"hwnd":self.hwnd,
+                        "width":VIEW[0],"height":VIEW[1],"bytes":len(data),
+                        "sha256":sha256(data).hexdigest(),"ownership_verified":True}
+                except EngineErrors:
+                    raise
+                except (Failure,OSError) as blocked:
+                    self.report["title_diagnostic_unavailable"]=str(blocked)[:280]
+                    print("Windows client image withheld:",str(blocked)[:280],flush=True)
+            raise TitleTimeout(str(err)) from err
 
     def play(self):
         self.key(0x0D)  # Enter
@@ -902,6 +1043,7 @@ def cli():
     parser.add_argument("--renderer", choices=("default","opengl3_angle"), default="default")
     parser.add_argument("--audio-driver", choices=("default","Dummy"), default="default")
     parser.add_argument("--prior-audio-report", type=Path)
+    parser.add_argument("--capture-title-timeout", action="store_true")
     args = parser.parse_args()
     need((args.audio_driver=="Dummy") == (args.prior_audio_report is not None),
          "Dummy requires the exact preceding default-audio failure report")
@@ -927,7 +1069,8 @@ def cli():
             need(C.sizeof(HANDLE)==8 and os.environ.get("RUNNER_ARCH")=="X64", "Expected an x64 Windows runner")
             desk = Desktop()
             report["desktop"] = {"session_id":desk.session_id,"verified_interactive":True}
-            runner = Replay(desk,exe,profile,args.renderer,report)
+            title_png = dst.with_name(dst.stem+"-title-client.png") if args.capture_title_timeout else None
+            runner = Replay(desk,exe,profile,args.renderer,report,title_png)
             try:
                 runner.run()
             finally:
@@ -944,8 +1087,11 @@ def cli():
         except (Failure,OSError,subprocess.TimeoutExpired) as e:
             report["failure"] = str(e)[:1000]
             report["failure_code"] = (
+                "title_timeout" if isinstance(e,TitleTimeout) else
                 "audio_initialization" if isinstance(e,AudioUnavailable) else
                 "renderer_initialization" if isinstance(e,RendererUnavailable) else "verification_failed")
+            if isinstance(e,TitleTimeout):
+                report["failure_stage"]="title"
             print("Windows native QA blocked:",report["stage"],report["failure"],file=sys.stderr,flush=True)
         finally:
             json.dump(report,out,ensure_ascii=False,allow_nan=False,indent=2)

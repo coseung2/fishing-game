@@ -25,16 +25,28 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 4
           lfs: true
           sparse-checkout: |
             fishing_3d
             ci/release
             ci/qa
       - name: Verify original assets, export, and actually play and restart the same Windows release
+        id: native_replay
         timeout-minutes: 62
         shell: pwsh
-        run: python -IB ci/release/windows_release.py --output "$env:RUNNER_TEMP/sanbit-windows-delivery"
+        run: >-
+          python -IB ci/release/windows_release.py
+          --output "$env:RUNNER_TEMP/sanbit-windows-delivery"
+          --title-diagnostic "$env:RUNNER_TEMP/sanbit-windows-title-diagnostic.png"
+      - name: Archive one verified title-timeout diagnostic (not a release)
+        if: ${{ failure() && steps.native_replay.outcome == 'failure' && steps.native_replay.outputs.title_diagnostic == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sanbit-windows-title-diagnostic-only
+          path: ${{ runner.temp }}/sanbit-windows-title-diagnostic.png
+          if-no-files-found: error
+          retention-days: 1
       - name: Archive only the exact tested owner-only installer-free package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
