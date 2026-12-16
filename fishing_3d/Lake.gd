@@ -114,7 +114,8 @@ func _ready():
 	tank_cam.fov=48
 	var bg=BoxMesh.new()
 	bg.size=Vector3(20,12,.12)
-	w.draw_mesh(tank,bg,Vector3(0,0,-2),w.material('154559'))
+	var backdrop=w.draw_mesh(tank,bg,Vector3(0,0,-2),w.material('154559'))
+	preload('res://assets/AquariumPresentation.gd').install(backdrop,p.eye)
 	var glow=OmniLight3D.new()
 	glow.position=Vector3(0,1,1)
 	glow.light_color=Color('88edff')
