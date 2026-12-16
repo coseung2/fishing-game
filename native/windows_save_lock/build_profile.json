@@ -1,0 +1,11 @@
+{
+  "enabled_classes": [
+    "Object",
+    "RefCounted",
+    "ProjectSettings",
+    "OS",
+    "Engine",
+    "SceneTree",
+    "Window"
+  ]
+}

@@ -1,0 +1,15 @@
+# Copied with pinned dependency into a disposable build directory, never res://.
+from SCons.Script import Default, SConscript
+
+env = SConscript("godot-cpp/SConstruct", {"api_version": "4.6"})
+if env["platform"] != "windows" or env["arch"] != "x86_64" or env["target"] != "template_release":
+    raise ValueError("Refusing an unapproved GDExtension target")
+if not env["use_llvm"] or not env["use_mingw"] or not env["mingw_prefix"]:
+    raise ValueError("Use the pinned LLVM-Mingw sysroot")
+# The LLVM sysroot uses static libc++, not libstdc++. Link with its C++ wrapper.
+env["LINK"] = env["CXX"]
+env["SHLINK"] = env["CXX"]
+env["SHLIBPREFIX"] = ""
+env["LINKFLAGS"] = [s for s in env["LINKFLAGS"] if s not in ("-lstdc++", "-static-libgcc", "-static-libstdc++")]
+env.AppendUnique(LINKFLAGS=["-static", "-Wl,--exclude-all-symbols", "-Wl,--no-insert-timestamp"])
+Default(env.SharedLibrary("sanbit_save_profile_lock", ["save_profile_lock.cpp"]))

@@ -1,21 +1,21 @@
 extends Node3D
-var w=preload('res://Reservoir.gd').new()
-var p=preload('res://Walker.gd').new()
-var f=preload('res://Angling.gd').new()
-var gear=preload('res://Tackle.gd').new()
-var wind=AudioStreamPlayer.new()
-var shore_audio=AudioStreamPlayer.new()
-var splash=AudioStreamPlayer3D.new()
+var w
+var p
+var f
+var gear
+var wind
+var shore_audio
+var splash
 var audible=false
 var ring_time=10.0
 var ring_at=Vector3.ZERO
-var audio=AudioStreamPlayer.new()
-var hud=preload("res://Hud.gd").new()
-var ui=CanvasLayer.new()
+var audio
+var hud
+var ui
 const FishingPointer=preload('res://scripts/input/FishingPointer.gd')
 var pointer=FishingPointer.new()
 var pointer_help: Label
-var pointer_relock := Button.new()
+var pointer_relock: Button
 var _pointer_help_until := 0
 var _pointer_touch := false
 var _relock_touch_index := -1
@@ -27,22 +27,50 @@ var hint
 var status
 var dot
 var message
-var shade=ColorRect.new()
+var shade
 var expire=0.0
-var landing=preload('res://Landing.gd').new()
-var card=preload('res://CatchCard.gd').new()
+var landing
+var card
 var pending={}
 const CatchJournal=preload('res://scripts/save/CatchJournal.gd')
 var journal
 var save_path=SAVE
+var _native_profile_save_path := ""
 # Read-only gameplay view of the active CatchJournal's committed records.
 var records=[]
 var _retry_from_disk=false
 var _web_save_hint_shown=false
-var tank=Node3D.new()
-var tank_cam=Camera3D.new()
+var tank
+var tank_cam
 var prev_screen=''
 const SAVE='user://reservoir_demo_v1.json'
+func _uses_native_save_lock() -> bool:
+	return OS.get_name() == "Windows" and OS.has_feature("template")
+
+func _init() -> void:
+	# The editor and existing Web/Linux paths keep their eager setup semantics.
+	# A refused Windows launch never allocates an unattached game node.
+	if not _uses_native_save_lock():
+		_create_game_nodes()
+
+func _create_game_nodes() -> void:
+	w = preload('res://Reservoir.gd').new()
+	p = preload('res://Walker.gd').new()
+	f = preload('res://Angling.gd').new()
+	gear = preload('res://Tackle.gd').new()
+	wind = AudioStreamPlayer.new()
+	shore_audio = AudioStreamPlayer.new()
+	splash = AudioStreamPlayer3D.new()
+	audio = AudioStreamPlayer.new()
+	hud = preload("res://Hud.gd").new()
+	ui = CanvasLayer.new()
+	pointer_relock = Button.new()
+	shade = ColorRect.new()
+	landing = preload('res://Landing.gd').new()
+	card = preload('res://CatchCard.gd').new()
+	tank = Node3D.new()
+	tank_cam = Camera3D.new()
+
 func label(size,x,y,wide,high):
 	var l=Label.new()
 	ui.add_child(l)
@@ -57,7 +85,39 @@ func label(size,x,y,wide,high):
 	l.add_theme_constant_override('shadow_outline_size',4)
 	l.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	return l
+func _admit_native_save_profile() -> bool:
+	# Only the exported Windows application needs this native gate. Web's
+	# storage/session guard and the editor's isolated trials are separate.
+	if not _uses_native_save_lock():
+		return true
+	var status: Variant = null
+	if OS.has_feature("x86_64") and ClassDB.class_exists(&"SanbitSaveProfileLock"):
+		var gate: Variant = ClassDB.instantiate(&"SanbitSaveProfileLock")
+		if gate is Object and gate.has_method(&"acquire"):
+			status = gate.call(&"acquire", save_path)
+	# Reject an absent, wrong-ABI or unexpected reply rather than coercing null to OK.
+	if typeof(status) == TYPE_INT and status == 0:
+		_native_profile_save_path = save_path
+		printerr("SANBIT_NATIVE_SAVE_ADMISSION=ACQUIRED")
+		return true
+	var busy: bool = typeof(status) == TYPE_INT and status == 1
+	printerr("SANBIT_NATIVE_SAVE_ADMISSION=" + ("BUSY" if busy else "UNAVAILABLE"))
+	set_process(false)
+	set_physics_process(false)
+	set_process_input(false)
+	var explanation := "같은 저장 공간에서 게임이 이미 실행 중이에요. 기존 창을 닫고 다시 시작해 주세요." if busy else "저장 공간을 안전하게 열 수 없어요. 이 창을 닫고 게임 파일과 저장 폴더 권한을 확인해 주세요."
+	OS.alert(explanation, "산빛 저수지")
+	get_tree().quit(17 if busy else 18)
+	return false
+
+func _journal_path() -> String:
+	return _native_profile_save_path if not _native_profile_save_path.is_empty() else save_path
+
 func _ready():
+	if not _admit_native_save_profile():
+		return
+	if w == null:
+		_create_game_nodes()
 	add_child(w)
 	add_child(p)
 	p.position=Vector3(.31,.62,27)
@@ -105,7 +165,9 @@ func _ready():
 	message.modulate=Color('ffd38c')
 	card.game=self
 	ui.add_child(card)
-	journal=CatchJournal.new(save_path,f.catalog.size())
+	if not _native_profile_save_path.is_empty():
+		printerr("SANBIT_NATIVE_JOURNAL_OPEN=BEGIN")
+	journal=CatchJournal.new(_journal_path(),f.catalog.size())
 	records=journal.records
 	add_child(tank)
 	tank.position=Vector3(0,220,0)
@@ -152,7 +214,7 @@ func decide(place):
 	if screen!='result' or pending.is_empty() or card.confirming_unrecorded: return
 	var target=journal
 	if _retry_from_disk:
-		target=CatchJournal.new(save_path,f.catalog.size())
+		target=CatchJournal.new(_journal_path(),f.catalog.size())
 		if not target.continues_history(records):
 			card.save_failed('이전 기록을 확인할 수 없어요. 기록 파일은 그대로 둘게요.')
 			return

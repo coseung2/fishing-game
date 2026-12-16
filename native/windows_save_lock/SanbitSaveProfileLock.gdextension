@@ -1,0 +1,7 @@
+[configuration]
+entry_symbol = "sanbit_save_profile_lock_init"
+compatibility_minimum = "4.6.1"
+reloadable = false
+
+[libraries]
+windows.x86_64 = "res://sanbit_save_profile_lock.dll"
