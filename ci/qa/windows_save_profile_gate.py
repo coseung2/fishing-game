@@ -19,12 +19,15 @@ ROOT = Path(__file__).resolve().parents[2]
 BASE = "6992d7fcb0159a3ac63035e4422350120cc5d6df"
 BASE_TREE = "6242417671c9ff8cba8af0f19aaa37ca1e6e6f44"
 GAME_TREE = "ffe7c202e1466c0008b71d9b47f93b33f6a4cd88"
+PREVIOUS_CAPTURE_QA = "1f601c8cc2d33a61507ba9debc82f3c764213cfd"
+PREVIOUS_CAPTURE_TREE = "611d911c32432ef39835df8f935eae27fb18d5cb"
 PREVIOUS_BUILD_QA = "6f4102f7d5a77feee1d39979cceedd15269091a1"
 PREVIOUS_BUILD_TREE = "90539125a8d76043feb4f75ce88789a1815878c3"
 PREVIOUS_LOCK_QA = "8a80e313b44788e7baa11f0748ed4512d6f0b774"
 PREVIOUS_LOCK_TREE = "e9aa32f703494681f59783f4454c7ebb2bae0955"
 PREVIOUS_LOCK_GAME = "0375b18ae375add922ad6b3950bfe681be1d05b2"
 LOCK_ANCESTRY = (
+    (PREVIOUS_CAPTURE_QA, PREVIOUS_CAPTURE_TREE),
     (PREVIOUS_BUILD_QA, PREVIOUS_BUILD_TREE),
     (PREVIOUS_LOCK_QA, PREVIOUS_LOCK_TREE), (BASE, BASE_TREE),
     ("b4ad9d11ce4de3b7e476296cb170b97f4499d81f", "035670146d1fa1bb10a5778e7650516f52bd6036"),
@@ -47,7 +50,7 @@ BRANCH = "qa/native-save-profile-lock-20261216"
 SRC_DIR = ROOT / "native/windows_save_lock"
 QA_HARNESS = "ci/qa/windows_session_lock_replay.py"
 QA_FILES = {
-    QA_HARNESS: "8f918892efcd4c56c9945e5d6eb536b1ad93cbb5",
+    QA_HARNESS: "578c086f5cf9fadc50bd2ab8811afe18a116d791",
     "ci/qa/windows_lock_directory_watch.py": "5db3d1171c1a3f6c82a45e4209657c2bd83ee6a1",
     "ci/qa/test_windows_session_lock_replay.py": "24c4c1cef80869f65fb79058fa7b3050a0282431",
 }
@@ -107,10 +110,11 @@ def verified_scope():
         if exact_parents(child)!=[parent] or oid(parent+"^{tree}")!=parent_tree:
             fail("Expected the exact forward chain through the already-reviewed lock and release ancestors")
         child = parent
-    if (clean_delta(PREVIOUS_BUILD_QA)!=FORWARD or clean_delta(BASE)!=PATHS
+    if (clean_delta(PREVIOUS_CAPTURE_QA)!=FORWARD or clean_delta(BASE)!=PATHS
             or oid(BASE+":fishing_3d")!=GAME_TREE
             or oid(PREVIOUS_LOCK_QA+":fishing_3d")!=PREVIOUS_LOCK_GAME
             or oid(PREVIOUS_BUILD_QA+":fishing_3d")!=PREVIOUS_LOCK_GAME
+            or oid(PREVIOUS_CAPTURE_QA+":fishing_3d")!=PREVIOUS_LOCK_GAME
             or oid("HEAD:fishing_3d")!=PREVIOUS_LOCK_GAME):
         fail("Unapproved concurrent replay forward or game/tree change")
     if oid("HEAD:fishing_3d/scripts/save/CatchJournal.gd")!=JOURNAL or oid(BASE+":fishing_3d/Lake.gd")!=STOCK_LAKE:
@@ -344,16 +348,21 @@ def main():
             fail("Baseline/candidate controls are not distinct packages on the same official engine")
         subprocess.run([sys.executable,"-IB",ROOT/"ci/qa/test_windows_session_lock_replay.py"],
                        cwd=ROOT,check=True,timeout=120)
-        # Sequential foreground sessions only. Each package must create its
-        # own exact same-run/startup WASAPI receipt before Dummy is allowed.
-        base_play=root/"baseline-play"
-        base_play.mkdir()
-        baseline_mode=release.windows_play(baseline,base_play)
-        run_multiple(release,baseline,root,baseline_mode,base_play,candidate=False)
+        # Keep sessions serial. The locked candidate gets its full attempt
+        # and independently gated lock checks before the historical negative.
+        # Each immutable package still needs its own same-run WASAPI receipt.
+        print("SANBIT_LOCK_CANDIDATE_PHASE_BEGIN",flush=True)
         guarded_play=root/"candidate-play"
         guarded_play.mkdir()
         play=release.windows_play(candidate,guarded_play)
         run_multiple(release,candidate,root,play,guarded_play,candidate=True)
+        if package_fingerprint(candidate,release,True)!=candidate_sig:
+            fail("Candidate concurrency QA changed its package")
+        print("SANBIT_LOCK_BASELINE_PHASE_BEGIN",flush=True)
+        base_play=root/"baseline-play"
+        base_play.mkdir()
+        baseline_mode=release.windows_play(baseline,base_play)
+        run_multiple(release,baseline,root,baseline_mode,base_play,candidate=False)
         if (package_fingerprint(candidate,release,True)!=candidate_sig or package_fingerprint(baseline,release,False)!=base_sig):
             fail("Concurrent QA changed a package")
         print("SANBIT_PRIVATE_LOCK_QA_OK",head,"media",len(authored),"LFS",len(lfs),

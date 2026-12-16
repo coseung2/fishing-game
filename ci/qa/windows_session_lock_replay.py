@@ -160,6 +160,62 @@ def disjoint_inside(area, rects):
     return fits and (a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1])
 
 
+def client_points(client):
+    x, y, right, bottom = client
+    w, h = right - x, bottom - y
+    return [(x + i, y + j) for i in (3, w // 2, w - 4) for j in (3, h // 2, h - 4)]
+
+
+def inside(area, rect):
+    x, y, r, b = rect
+    return area[0] <= x < r <= area[2] and area[1] <= y < b <= area[3]
+
+
+def intersection(a, b):
+    x, y, r, d = max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
+    return (x, y, r, d) if x < r and y < d else None
+
+
+def point_inside(rect, x, y):
+    return rect[0] <= x < rect[2] and rect[1] <= y < rect[3]
+
+
+def park_geometry(area, target, peer_outer, peer_client):
+    """The target stays wholly on-screen; retain a usable actual peer sliver."""
+    visible = intersection(area, peer_client)
+    if (not inside(area, target) or inside(area, peer_outer) or inside(area, peer_client) or not visible
+            or min(visible[2] - visible[0], visible[3] - visible[1]) < 32
+            or any(point_inside(peer_outer, x, y) for x, y in client_points(target))):
+        return None
+    return visible
+
+
+def park_position(area, target, peer_outer, peer_client):
+    l, t, r, b = area
+    px, py, pr, pb = peer_outer
+    w, h = pr - px, pb - py
+    # Keep a visible strip instead of hiding/minimizing the game window.
+    edge_x = min(112, w // 3)
+    edge_y = min(112, h // 3)
+    ix = max(l, min(px, r - w))
+    iy = max(t, min(py, b - h))
+    options = [(r - edge_x, iy), (l + edge_x - w, iy),
+               (ix, b - edge_y), (ix, t + edge_y - h)]
+    viable = []
+    for x, y in options:
+        candidate = (x, y, x + w, y + h)
+        shifted = tuple(coord + delta for coord, delta in
+                        zip(peer_client, (x - px, y - py, x - px, y - py), strict=True))
+        if park_geometry(area, target, candidate, shifted):
+            viable.append((intersection(target, candidate) is not None, (x, y)))
+    # Prefer intersecting none of the subject client, even beyond the nine probes.
+    return min(viable, key=lambda entry: entry[0])[1] if viable else None
+
+
+class OwnedClientObstructed(ContractFailure):
+    pass
+
+
 class OwnedWindowPair:
     """Real overlapping clients are never sampled before positive visibility."""
 
@@ -185,20 +241,52 @@ class OwnedWindowPair:
         self.area = (area.left, area.top, area.right, area.bottom)
         if work_area(0x0030, 0, C.byref(area), 0):  # SPI_GETWORKAREA
             self.area = (area.left, area.top, area.right, area.bottom)
-        before = self._rectangles()
-        targets = disjoint_positions(self.area, [(r - x, d - y) for x, y, r, d in before])
-        if targets and not disjoint_inside(self.area, before):
-            for (child, hwnd), (x, y) in zip(self.clients, targets, strict=True):
-                self._verify_live()
-                # No resize, no Z-order change, no activation or minimization.
-                if not self.set_position(hwnd, None, x, y, 0, 0, 0x0015):
+        self.before = self._rectangles()
+        self.moved = set()
+        self.parked = {}
+        self.disjoint = False
+        self.record = {"work_area": self.area, "before": self.before, "samples": [],
+                       "clients": [{"pid": c.proc.pid, "hwnd": hex(hwnd)} for c, hwnd in self.clients]}
+
+    def _position(self, hwnd, x, y, *, restoring=False):
+        need(any(own == hwnd for _, own in self.clients), "Cannot position another process's window")
+        if not restoring:
+            self._verify_live()
+        if self._outer(hwnd)[:2] == (x, y):
+            return True
+        # No resize, Z-order change, activation or minimization.
+        if not self.set_position(hwnd, None, x, y, 0, 0, 0x0015):
+            return False
+        self.moved.add(hwnd)
+        return True
+
+    def place(self):
+        need(self.area[2] > self.area[0] and self.area[3] > self.area[1],
+             "Usable primary Windows work area not confirmed")
+        targets = disjoint_positions(self.area, [(r - x, d - y) for x, y, r, d in self.before])
+        if targets and not disjoint_inside(self.area, self.before):
+            for (_, hwnd), (x, y) in zip(self.clients, targets, strict=True):
+                if not self._position(hwnd, x, y):
                     break
         actual = self._rectangles()
-        self.record = {"mode": "disjoint" if disjoint_inside(self.area, actual) else "sequential-foreground",
-                       "work_area": self.area, "before": before, "after": actual,
-                       "clients": [{"pid": c.proc.pid, "hwnd": hex(hwnd)} for c, hwnd in self.clients]}
+        self.disjoint = disjoint_inside(self.area, actual)
+        self.record.update(mode="disjoint" if self.disjoint else "peer-edge-parking", after=actual)
         print("Windows concurrent client layout:", json.dumps(self.record, separators=(",", ":")), flush=True)
-        self._verify_live()
+
+    def restore(self):
+        restored = []
+        for (child, hwnd), orig in zip(self.clients, self.before, strict=True):
+            if hwnd not in self.moved:
+                continue
+            desk = self.desktop
+            desk.active_desktop()
+            if child.proc.poll() is not None or desk.owner(hwnd)[0] != child.proc.pid:
+                continue  # An exited or replaced HWND is never touched.
+            need(desk.IsWindowVisible(hwnd) and not desk.IsIconic(hwnd)
+                 and self._position(hwnd, *orig[:2], restoring=True) and self._outer(hwnd) == orig,
+                 "Could not restore the moved owned window to its original placement")
+            restored.append(child.proc.pid)
+        self.record["restored_position_pids"] = restored
 
     def _find_hwnd(self, child):
         desk, qa = self.desktop, self.qa
@@ -235,26 +323,78 @@ class OwnedWindowPair:
                  and desk.IsWindowVisible(hwnd) and not desk.IsIconic(hwnd),
                  "A concurrent child did not remain live with its exact owned unminimized HWND")
 
+    def _outer(self, hwnd):
+        bounds = self.qa.Rect()
+        need(self.window_rect(hwnd, C.byref(bounds)), "Cannot read an owned outer window rectangle")
+        return (bounds.left, bounds.top, bounds.right, bounds.bottom)
+
     def _rectangles(self):
         self._verify_live()
-        result = []
-        for _, hwnd in self.clients:
-            bounds = self.qa.Rect()
-            need(self.window_rect(hwnd, C.byref(bounds)), "Cannot read an owned outer window rectangle")
-            result.append((bounds.left, bounds.top, bounds.right, bounds.bottom))
-        return result
+        return [self._outer(hwnd) for _, hwnd in self.clients]
+
+    def _client(self, hwnd):
+        desk, qa = self.desktop, self.qa
+        bounds, origin = qa.Rect(), qa.Point()
+        need(desk.GetClientRect(hwnd, C.byref(bounds)) and desk.ClientToScreen(hwnd, C.byref(origin)),
+             "Cannot measure actual owned client rectangle")
+        w, h = bounds.right - bounds.left, bounds.bottom - bounds.top
+        need((w, h) == qa.VIEW, "Concurrent client is not the exact unscaled QA viewport")
+        return (origin.x, origin.y, origin.x + w, origin.y + h)
+
+    def _peer(self, hwnd):
+        return next(other for _, other in self.clients if other != hwnd)
+
+    def _prepare_park(self, hwnd):
+        self._verify_live()
+        # A target may have been parked for the preceding observation. Its
+        # original unscaled client must fit completely before it can be scored.
+        original = next(r for (_, mine), r in zip(self.clients, self.before, strict=True) if mine == hwnd)
+        need(self._position(hwnd, *original[:2]), "Could not return the sampled owned target to its original spot")
+        target = self._client(hwnd)
+        need(inside(self.area, target), "Sampled owned client is not wholly inside the actual work area")
+        peer = self._peer(hwnd)
+        proposed = park_position(self.area, target, self._outer(peer), self._client(peer))
+        need(proposed is not None and self._position(peer, *proposed),
+             "No measured visible peer edge placement avoids the owned target probes")
+        self.parked = {hwnd: peer}
+        self._geometry(hwnd)
+        self.disjoint = False
+
+    def _geometry(self, hwnd):
+        self._verify_live()
+        target = self._client(hwnd)
+        need(inside(self.area, target), "Sampled owned client left the actual work area")
+        if hwnd not in self.parked:
+            return target, None
+        peer = self.parked[hwnd]
+        rect = park_geometry(self.area, target, self._outer(peer), self._client(peer))
+        need(rect is not None, "The parked owned peer stopped retaining a safe visible sliver")
+        return target, rect
+
+    def _counts(self, hwnd, target):
+        desk, qa = self.desktop, self.qa
+        peer = self._peer(hwnd)
+        owners = dict(target=0, peer=0, other=0, none=0)
+        for x, y in client_points(target):
+            hit = desk.WindowFromPoint(qa.Point(x, y))
+            name = ("none" if not hit else "target" if hit == hwnd or desk.IsChild(hwnd, hit)
+                    else "peer" if hit == peer or desk.IsChild(peer, hit) else "other")
+            owners[name] += 1
+        return owners
+
+    def _peer_visible(self, hwnd, area):
+        if area is None:
+            return True
+        x, y, r, b = area
+        return bool(self.desktop.pointer_is_over(self._peer(hwnd), self.qa.Point((x + r) // 2, (y + b) // 2)))
 
     def __getattr__(self, attr):
         return getattr(self.desktop, attr)
 
-    def foreground(self, child):
+    def _settle(self, child, hwnd):
         qa, desk = self.qa, self.desktop
-        self._verify_live()
-        matches = [hwnd for owner, hwnd in self.clients if owner is child]
-        need(len(matches) == 1 and not desk.held, "Unknown concurrent owned window or an input held")
-        hwnd = matches[0]
         if desk.GetForegroundWindow() != hwnd:
-            # A normal registered foreground request only; never bypass denial.
+            # One ordinary foreground request, never a bypass or another PID.
             desk.SetForegroundWindow(hwnd)
 
         def is_foreground():
@@ -263,45 +403,72 @@ class OwnedWindowPair:
 
         qa.polling(is_foreground, 6, "requested owned client in foreground")
         self._verify_live()
-        # HWND_TOP without TOPMOST, no move/resize/noactivate. Only the target
-        # we just verified is affected, even if the compositor still had the
-        # other child's old foreground rectangle stacked over it.
+        # HWND_TOP without TOPMOST, no move/resize/noactivate.
         need(desk.GetForegroundWindow() == hwnd and self.set_position(hwnd, None, 0, 0, 0, 0, 0x0013),
              "Could not raise the exact owned foreground game window")
-        stable = 0
+        stable, counts = 0, dict(target=0, peer=0, other=0, none=0)
 
         def clear_and_stable():
-            nonlocal stable
-            self._verify_live()
+            nonlocal stable, counts
+            target, sliver = self._geometry(hwnd)
             if desk.GetForegroundWindow() != hwnd:
                 stable = 0
                 return None
+            counts = self._counts(hwnd, target)
+            if counts["target"] != 9 or not self._peer_visible(hwnd, sliver):
+                stable = 0
+                return None
             try:
-                x, y = desk.guard(child.proc, hwnd)
+                desk.guard(child.proc, hwnd)
             except qa.Failure:
                 stable = 0
                 return None
-            w, h = qa.VIEW
-            points = [qa.Point(x + i, y + j) for i in (3, w // 2, w - 4)
-                      for j in (3, h // 2, h - 4)]
-            if not all(desk.pointer_is_over(hwnd, point) for point in points):
-                stable = 0
-                return None
             stable += 1
-            return True if stable >= 4 else None
+            return (target, sliver) if stable >= 4 else None
 
-        # Four consecutive observations let the owned foreground geometry
-        # settle; actual screen scoring still uses the unchanged strict gate.
-        qa.polling(clear_and_stable, 10, "stable unobstructed nine-point owned client", interval=.10)
+        try:
+            target, sliver = qa.polling(clear_and_stable, 10, "stable unobstructed nine-point owned client",
+                                       interval=.10)
+        except qa.ProbeTimeout as err:
+            self.record.setdefault("obstruction_counts", []).append(counts)
+            print("Windows owned point counts:", json.dumps(counts, separators=(",", ":")), flush=True)
+            raise OwnedClientObstructed("Stable unobstructed owned client not proven") from err
         self._verify_live()
+        row = {"target_pid": child.proc.pid, "target_client": target, "peer_inside_client": sliver,
+               "point_owners": counts}
+        self.record["samples"].append(row)
+        print("Windows owned client capture gate:", json.dumps(row, separators=(",", ":")), flush=True)
+
+    def foreground(self, child):
+        self._verify_live()
+        matches = [hwnd for owner, hwnd in self.clients if owner is child]
+        need(len(matches) == 1 and not self.desktop.held, "Unknown concurrent owned window or an input held")
+        hwnd = matches[0]
+        if self.disjoint:
+            try:
+                self._settle(child, hwnd)
+                return hwnd
+            except OwnedClientObstructed:
+                # A disjoint pair can still be unusable in the clipped actual
+                # compositor. Try only the deterministic safe peer placement.
+                pass
+        self._prepare_park(hwnd)
+        self._settle(child, hwnd)
         return hwnd
 
     def scan_frame(self, proc, hwnd, *, full_client=False):
         need(any(child.proc is proc and owned_hwnd == hwnd for child, owned_hwnd in self.clients),
              "Readback not from a positively identified concurrent owned window")
-        self._verify_live()
+        target, sliver = self._geometry(hwnd)
+        need(self._counts(hwnd, target)["target"] == 9 and self._peer_visible(hwnd, sliver),
+             "Owned capture geometry/visibility changed before scoring")
+        # Exact original 640×360 viewport, foreground and nine-point BitBlt
+        # gate; do not capture another window or weaken title scoring.
         frame = self.desktop.scan_frame(proc, hwnd, full_client=full_client)
-        self._verify_live()
+        after_target, after_sliver = self._geometry(hwnd)
+        need((after_target, after_sliver) == (target, sliver)
+             and self._counts(hwnd, after_target)["target"] == 9 and self._peer_visible(hwnd, after_sliver),
+             "Owned capture geometry/visibility changed while scoring")
         return frame
 
 
@@ -406,10 +573,16 @@ class LockProbe:
         child.record["real_title"] = view.title()
         return view
 
+    @contextmanager
     def concurrent_windows(self, *children):
         pair = OwnedWindowPair(self.qa, self.desktop, children)
         self.report.setdefault("concurrent_window_layouts", []).append(pair.record)
-        return pair
+        try:
+            pair.place()
+            yield pair
+            pair._verify_live()
+        finally:
+            pair.restore()
 
     def graceful(self, child):
         view = self.window(child)
@@ -508,10 +681,9 @@ class LockProbe:
             # Negative is positive evidence of TWO real title screens, not
             # absence of a marker, absent corruption, or a generic failure.
             with self.child("baseline-A", env, journal) as a, self.child("baseline-B", env, journal) as b:
-                live_pair = self.concurrent_windows(a, b)
-                self.title(a, live_pair)
-                self.title(b, live_pair)
-                live_pair._verify_live()
+                with self.concurrent_windows(a, b) as live_pair:
+                    self.title(a, live_pair)
+                    self.title(b, live_pair)
                 need(a.proc.poll() is None and b.proc.poll() is None
                      and self.status(a) == self.status(b) == (None, False),
                      "Baseline negative did not show two ordinary live clients")
@@ -552,9 +724,8 @@ class LockProbe:
             need(other_journal != journal and other_env["APPDATA"] != env["APPDATA"], "Distinct profile not proven")
             with self.child("independent-D", other_env, other_journal) as d:
                 self.wait_admitted(d)
-                live_pair = self.concurrent_windows(winner, d)
-                self.title(d, live_pair)
-                live_pair._verify_live()
+                with self.concurrent_windows(winner, d) as live_pair:
+                    self.title(d, live_pair)
                 self.graceful(d)
             need(self.validate_marker(winner) == lock_id, "Lifetime marker changed while owner remained open")
             self.graceful(winner)
