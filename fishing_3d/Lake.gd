@@ -371,7 +371,7 @@ func _input(e):
 	elif e is InputEventMouseMotion and e.device!=InputEvent.DEVICE_ID_EMULATION and _relock_touch_index<0 and not _relock_emulated_down:
 		_pointer_touch=false
 	if screen in ['lift','release','result']:
-		if e is InputEventKey and e.pressed and e.physical_keycode==KEY_M: set_audio(not audible)
+		if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_M: set_audio(not audible)
 		if screen=='result': card.handle(e)
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
