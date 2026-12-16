@@ -1,0 +1,39 @@
+name: Godot web gate
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'fishing_3d/**'
+      - '.gitattributes'
+      - '.lfsconfig'
+      - 'ci/godot_web_gate.py'
+      - '.github/workflows/godot-web.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: godot-web-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Check out the event revision with project LFS assets
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 10
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: true
+          sparse-checkout: |
+            fishing_3d
+            ci
+      - name: Verify assets, run the lake and trials, export single-threaded Web
+        timeout-minutes: 30
+        run: python3 -I ci/godot_web_gate.py
