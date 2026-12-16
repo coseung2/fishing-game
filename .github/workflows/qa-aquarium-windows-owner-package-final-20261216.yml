@@ -1,0 +1,59 @@
+name: Private aquarium Windows owner package final
+
+on:
+  pull_request:
+    types: [opened]
+    branches: [qa/aquarium-windows-owner-20261216]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: private-aquarium-windows-owner-package-final-20261216
+  cancel-in-progress: false
+
+jobs:
+  verify-and-package:
+    if: >-
+      github.repository == 'coseung2/fishing-game'
+      && github.repository_owner == 'coseung2'
+      && github.actor == 'coseung2'
+      && github.triggering_actor == 'coseung2'
+      && github.run_attempt == '1'
+      && github.event.repository.private
+      && github.event.pull_request.user.login == 'coseung2'
+      && github.event.pull_request.draft
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.head.ref == 'qa/aquarium-windows-owner-package-final-20261216'
+      && github.event.pull_request.base.ref == 'qa/aquarium-windows-owner-20261216'
+      && github.event.pull_request.base.sha == 'c41fa3ecd9ebd761db873f991c7e0851a29c7103'
+    runs-on: windows-2025
+    timeout-minutes: 50
+    steps:
+      - name: Check out the exact private owner candidate and required historical media provenance
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 12
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 9
+          lfs: true
+          sparse-checkout: |
+            .github/workflows
+            fishing_3d
+            ci/release
+            ci/qa
+      - name: Play and restart the exact original-assets release before creating the private ZIP
+        timeout-minutes: 36
+        shell: pwsh
+        run: python -IB ci/qa/windows_aquarium_owner_package.py
+      - name: Keep only the verified ZIP and its external checksum for one day
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sanbit-aquarium-windows-x64-owner-only-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/sanbit-aquarium-owner-delivery/SanbitReservoir-Aquarium-Windows-x64-20261216.zip
+            ${{ runner.temp }}/sanbit-aquarium-owner-delivery/SanbitReservoir-Aquarium-Windows-x64-20261216.zip.sha256
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
