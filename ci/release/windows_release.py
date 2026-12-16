@@ -9,13 +9,11 @@ import os
 from pathlib import Path
 import re
 import shutil
-import stat
 import struct
 import subprocess
 import sys
 import tempfile
 import zipfile
-import zlib
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -29,6 +27,8 @@ PREVIOUS_TITLE_QA = "4e27d6207b7197d75baeae1ff3864edcad4c0006"
 PREVIOUS_TITLE_QA_TREE = "302236c4f67bde5117d5a0d8d9c79287c3b30e81"
 PREVIOUS_SCORER_QA = "0182561e36aa4ac686f59e7d4b99695833cee97d"
 PREVIOUS_SCORER_QA_TREE = "422dd9124719f13344eb5e1b0645ae220ca78b34"
+PREVIOUS_TANK_QA = "b4ad9d11ce4de3b7e476296cb170b97f4499d81f"
+PREVIOUS_TANK_QA_TREE = "035670146d1fa1bb10a5778e7650516f52bd6036"
 FORWARD_REPAIR = frozenset({
     ".github/workflows/qa-private-native-windows-20261216.yml",
     "ci/qa/windows_play_replay.py",
@@ -80,7 +80,7 @@ NOTICE_SHA256 = {
     "notices/GODOT-COPYRIGHT.txt": "dc043a7dbf69632560219e72fbc61ef9fa7338c7a773660acd81b51590b69104",
 }
 PCK_PARSER_GIT = "59fe3fd5bd5d8719907e6c3e75b469de726094e5"
-PLAY_REPLAY_GIT = "7bbdf1f55e1ec4fc8b1d2803a72bd87db061e3ae"
+PLAY_REPLAY_GIT = "079a30ee8ec24dc8b183bd395609de3afada12d1"
 FILES = frozenset({
     *("ci/release/outer/" + name for name in NOTICE_SHA256),
     ".github/workflows/qa-private-native-windows-20261216.yml",
@@ -110,9 +110,6 @@ TEMPLATE_MEMBERS = {
 }
 EXE_NAME, PCK_NAME = "SanbitReservoir.exe", "SanbitReservoir.pck"
 ZIP_NAME = "SanbitReservoir-Windows-x64.zip"
-EMPTY_TANK_DIAGNOSTIC_NAME = "sanbit-windows-empty-tank-diagnostic.png"
-PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
-PNG_LIMIT = 1_100_000
 EDITOR_ONLY = ("res://assets/library/",)
 RELEASE_PACKAGE = frozenset({EXE_NAME, PCK_NAME, "README-ko.txt", "BUILD.json", "SHA256SUMS.txt", *NOTICE_SHA256})
 STAGES = ("title", "walk", "cast", "bite", "fight", "catch", "store", "tank", "restart", "restored")
@@ -169,14 +166,15 @@ def exact_parents(commit):
 
 def verify_source():
     head = oid("HEAD")
-    ancestry = ((PREVIOUS_SCORER_QA, PREVIOUS_SCORER_QA_TREE),
+    ancestry = ((PREVIOUS_TANK_QA, PREVIOUS_TANK_QA_TREE),
+                (PREVIOUS_SCORER_QA, PREVIOUS_SCORER_QA_TREE),
                 (PREVIOUS_TITLE_QA, PREVIOUS_TITLE_QA_TREE),
                 (PREVIOUS_AUDIO_QA, PREVIOUS_AUDIO_QA_TREE),
                 (PREVIOUS_NATIVE_QA, PREVIOUS_NATIVE_QA_TREE), (BASE, BASE_TREE))
     current = head
     for parent, tree in ancestry:
         if exact_parents(current) != [parent] or oid(parent + "^{tree}") != tree:
-            die("Expected the exact four pinned PR #21 QA attempts over pinned PR #5")
+            die("Expected the exact five pinned PR #21 QA attempts over pinned PR #5")
         if parent != BASE and clean_delta(parent, current) != {("M", name) for name in FORWARD_REPAIR}:
             die("Each native QA forward delta must modify only the replay, gateway, and workflow")
         current = parent
@@ -489,152 +487,7 @@ def startup_retry(rc, observed, payload_shas):
     return None
 
 
-def diagnostic_path(path, directory=False):
-    """Reject indirect or multiply linked inputs, even inside this disposable job."""
-    info = path.lstat()
-    if not (stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode)):
-        raise ValueError("Unexpected local diagnostic path type")
-    if (path.resolve(strict=True) != path or getattr(info, "st_file_attributes", 0) & 0x400
-            or not directory and info.st_nlink != 1):
-        raise ValueError("Indirect local diagnostic path")
-    return info
-
-
-def validate_empty_tank_png(raw):
-    """Accept pixel-only, bounded RGB(A) PNG; no text, icons, or extra images."""
-    if not raw.startswith(PNG_MAGIC) or not 0 < len(raw) <= PNG_LIMIT:
-        raise ValueError("Invalid bounded empty-tank PNG")
-    offset, stride, tail = len(PNG_MAGIC), 0, False
-    compressed = bytearray()
-    while offset + 12 <= len(raw):
-        size, kind = struct.unpack_from(">I4s", raw, offset)
-        end = offset + 8 + size
-        if end + 4 > len(raw) or struct.unpack_from(">I", raw, end)[0] != zlib.crc32(raw[offset + 4:end]):
-            raise ValueError("Empty-tank PNG chunk integrity failed")
-        value = raw[offset + 8:end]
-        if kind == b"IHDR" and offset == len(PNG_MAGIC) and size == 13:
-            w, h, depth, color, comp, filter_method, interlace = struct.unpack(">IIBBBBB", value)
-            if (w, h, depth, comp, filter_method, interlace) != (640, 360, 8, 0, 0, 0) or color not in (2, 6):
-                raise ValueError("Wrong empty-tank PNG dimensions or pixel format")
-            stride = w * (3 if color == 2 else 4) + 1
-        elif kind == b"IDAT" and stride and size:
-            compressed.extend(value)
-        elif kind == b"IEND" and not size and compressed and end + 4 == len(raw):
-            tail = True
-            break
-        else:
-            raise ValueError("Unapproved empty-tank PNG chunk")
-        offset = end + 4
-    if not tail:
-        raise ValueError("Incomplete empty-tank PNG")
-    decoder = zlib.decompressobj()
-    pixels = decoder.decompress(compressed, stride * 360 + 1)
-    if (len(pixels) != stride * 360 or not decoder.eof or decoder.unconsumed_tail or decoder.unused_data
-            or any(f > 4 for f in pixels[::stride])):
-        raise ValueError("Empty-tank PNG scanline integrity failed")
-
-
-def archive_empty_tank_diagnostic(rc, observed, proof, profile, dest, package, requested, audio):
-    """An optional failed-job screenshot is never sufficient for game delivery."""
-    if rc != 1 or observed.get("status") != "fail" or observed.get("failure_code") != "empty_tank_timeout":
-        return
-    try:
-        tmp = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
-        paths = {"exe": package[0], "pck": package[1]}
-        run = [os.environ[k] for k in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT")]
-        work = proof.parent
-        label = {"default": "default", "Dummy": "dummy"}[audio] if requested == "default" else "angle"
-        if (os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_OS") != "Windows"
-                or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted"
-                or os.environ.get("RUNNER_ARCH") != "X64" or not all(re.fullmatch(r"[1-9][0-9]{0,19}", n) for n in run)
-                or dest != tmp / EMPTY_TANK_DIAGNOSTIC_NAME or os.path.lexists(dest)
-                or work.parent != tmp or not work.name.startswith("sanbit-tested-native-")
-                or proof != work / ("windows-play-" + label + ".json")
-                or profile != work / ("play-profile-" + label)):
-            raise ValueError("Diagnostic is outside the exact hosted replay")
-        diagnostic_path(work, directory=True)
-        diagnostic_path(profile, directory=True)
-        user_data = profile / "Roaming/Godot/app_userdata/Evening Angler"
-        diagnostic_path(user_data, directory=True)
-        diagnostic_path(profile / "godot-first.txt")
-        if any(os.path.lexists(user_data / ("reservoir_demo_v1.json" + ext)) for ext in ("", ".tmp", ".bak")):
-            raise ValueError("Fresh empty-tank attempt unexpectedly has a journal")
-        if diagnostic_path(proof).st_size > 32_768 or json.loads(proof.read_bytes()) != observed:
-            raise ValueError("Diagnostic report does not match the verified attempt")
-        files = {k: {"sha256": digest(p), "bytes": p.stat().st_size} for k, p in paths.items()}
-        stages = observed.get("stages")
-        title = observed.get("evidence", {}).get("title", {})
-        if (observed.get("schema_version") != 1 or observed.get("platform") != "windows-x86_64"
-                or observed.get("stage") != "empty-tank-control" or observed.get("failure_stage") != "empty-tank-control"
-                or observed.get("post_title_play_verified") is not True
-                or observed.get("first_empty_tank_attempted") is not True
-                or observed.get("empty_tank_journal_absent") is not True
-                or type(title.get("title_ink")) is not int or title["title_ink"] <= 58
-                or type(title.get("scene_palette")) is not int or title["scene_palette"] < 24
-                or not ((type(title.get("hint_ink")) is int and title["hint_ink"] > 21)
-                        or (isinstance(title.get("hint_geometry"), dict) and title["hint_geometry"].get("match") is True))
-                or observed.get("actions_run") != run or observed.get("input") != "Win32 SendInput"
-                or observed.get("capture") != "foreground client BitBlt"
-                or observed.get("ordinary_full_scene") is not True or observed.get("package_unchanged") is not True
-                or observed.get("desktop", {}).get("verified_interactive") is not True
-                or not isinstance(stages, dict) or stages.keys() != set(STAGES)
-                or any(value is not (name == "title") for name, value in stages.items())
-                or observed.get("package") != files or observed.get("requested_renderer") != requested
-                or observed.get("audio_driver") != audio or observed.get("physical_audio_verified") is not False):
-            raise ValueError("Missing unchanged ordinary first empty-tank timeout evidence")
-        details, diag = observed.get("process_details"), observed.get("empty_tank_diagnostic")
-        if not isinstance(details, list) or len(details) != 1 or not isinstance(diag, dict):
-            raise ValueError("No proven single game client")
-        first = details[0]
-        pid, hwnd = diag.get("pid"), diag.get("hwnd")
-        expected_name = proof.stem + "-empty-tank-client.png"
-        if (type(pid) is not int or pid <= 0 or type(hwnd) is not int or hwnd <= 0
-                or first.get("pid") != pid or first.get("hwnd_owner_pid") != pid or first.get("hwnd") != hex(hwnd)
-                or first.get("engine") != OFFICIAL or first.get("viewport") != [640, 360]
-                or first.get("graceful_exit") is not False
-                or first.get("actual") not in ("opengl3", "opengl3_angle")
-                or requested != "default" and first.get("actual") != requested
-                or diag.get("ownership_verified") is not True or diag.get("file") != expected_name
-                or (diag.get("width"), diag.get("height")) != (640, 360)
-                or type(diag.get("bytes")) is not int or not 0 < diag["bytes"] <= PNG_LIMIT
-                or not re.fullmatch(r"[0-9a-f]{64}", diag.get("sha256", ""))):
-            raise ValueError("Empty-tank PNG is not the exact confirmed game client")
-        png = work / expected_name
-        info = diagnostic_path(png)
-        if info.st_size != diag["bytes"]:
-            raise ValueError("Empty-tank PNG length changed")
-        with png.open("rb") as f:
-            raw = f.read(PNG_LIMIT + 1)
-        if len(raw) != info.st_size or hashlib.sha256(raw).hexdigest() != diag["sha256"]:
-            raise ValueError("Empty-tank PNG digest changed")
-        validate_empty_tank_png(raw)
-
-        # Only this exact failed hosted step may allow its separate diagnostic artifact.
-        output = Path(os.environ["GITHUB_OUTPUT"])
-        if (output.parent != tmp / "_runner_file_commands"
-                or not re.fullmatch(r"set_output_[0-9a-f-]{36}", output.name)):
-            raise ValueError("Invalid hosted step output path")
-        diagnostic_path(output)
-        created = False
-        try:
-            with dest.open("xb") as screenshot:
-                created = True
-                if screenshot.write(raw) != len(raw):
-                    raise OSError("Short empty-tank PNG write")
-            if digest(dest) != diag["sha256"]:
-                raise OSError("Diagnostic copy failed its output digest")
-            with output.open("a", encoding="ascii") as outs:
-                outs.write("empty_tank_diagnostic=true\n")
-        except OSError:
-            if created:
-                dest.unlink(missing_ok=True)
-            raise
-        print(f"OWNER_ONLY_EMPTY_TANK_DIAGNOSTIC 640x360 {len(raw)} bytes SHA-256 {diag['sha256']}; not a game package", flush=True)
-    except (OSError, ValueError, TypeError, AttributeError, KeyError, zlib.error) as error:
-        print(f"Optional first empty-tank diagnostic not archived: {error}", flush=True)
-
-
-def windows_play(out, work, empty_tank_diagnostic=None):
+def windows_play(out, work):
     exe, data = out / EXE_NAME, out / PCK_NAME
     shas = {"exe_sha256": digest(exe), "pck_sha256": digest(data)}
     runner = ROOT / "ci/qa/windows_play_replay.py"
@@ -644,35 +497,28 @@ def windows_play(out, work, empty_tank_diagnostic=None):
         profile = work / ("play-profile-" + label)
         cmd = [sys.executable, "-IB", runner, "--exe", exe, "--pck", data, "--profile", profile,
                "--report", proof, *extra]
-        if empty_tank_diagnostic is not None:
-            cmd.append("--capture-empty-tank-timeout")
         result = subprocess.run(cmd, timeout=1650)
         if not proof.is_file():
             die(f"Windows {label} replay did not produce evidence, rc={result.returncode}")
         observation = json.loads(proof.read_text(encoding="utf-8"))
         if digest(exe) != shas["exe_sha256"] or digest(data) != shas["pck_sha256"]:
             die("The played Windows package changed its immutable bytes")
-        return result.returncode, observation, proof, profile
+        return result.returncode, observation, proof
 
-    rc, observed, first_report, profile = invoke("default")
-    proof = first_report
+    rc, observed, first_report = invoke("default")
     retry = startup_retry(rc, observed, shas)
-    expected_audio, requested_renderer = "default", "default"
+    expected_audio = "default"
     if retry == "dummy":
         print("Cloud WASAPI output device unavailable before gameplay; one fresh retry uses the same package/default renderer with Dummy audio.", flush=True)
-        rc, observed, proof, profile = invoke("dummy", ("--audio-driver", "Dummy", "--prior-audio-report", first_report))
+        rc, observed, _ = invoke("dummy", ("--audio-driver", "Dummy", "--prior-audio-report", first_report))
         expected_audio = "Dummy"
     elif retry == "angle":
         print("Cloud default GL initialization unavailable; one fresh retry uses the same package/audio with ANGLE/D3D11 only.", flush=True)
-        requested_renderer = "opengl3_angle"
-        rc, observed, proof, profile = invoke("angle", ("--renderer", requested_renderer))
+        rc, observed, _ = invoke("angle", ("--renderer", "opengl3_angle"))
         if not rc and observed.get("renderer") != "opengl3_angle":
             die("The ANGLE fallback did not verify its actual driver")
     if rc:
-        if empty_tank_diagnostic is not None:
-            archive_empty_tank_diagnostic(rc, observed, proof, profile, empty_tank_diagnostic, (exe, data),
-                                     requested_renderer, expected_audio)
-        die(f"Complete native gameplay gate did not pass: {observed.get('failure_code', 'unverified')}. No game package.")
+        die(f"Complete native gameplay gate did not pass: {observed.get('failure_code', 'unverified')}. No artefact.")
     if observed.get("audio_driver") != expected_audio:
         die("The verified audio backend does not match the commanded one-attempt policy")
     verify_play_report(observed, shas)
@@ -765,7 +611,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--archives", type=Path, help="Optional offline folder with the exact two official archives")
-    parser.add_argument("--empty-tank-diagnostic", type=Path, help="Optional exact RUNNER_TEMP diagnostic on a failed first empty-tank gate")
     args = parser.parse_args()
     if (sys.platform != "win32" or struct.calcsize("P") != 8 or not args.output.is_absolute()
             or args.output.exists() or Path.cwd() != ROOT):
@@ -773,9 +618,6 @@ def main():
     runner_tmp = Path(os.environ.get("RUNNER_TEMP", "")).resolve()
     if not os.environ.get("RUNNER_TEMP") or not runner_tmp.is_dir() or args.output.resolve().parent != runner_tmp:
         die("Output and isolated play profiles must stay directly beneath RUNNER_TEMP")
-    if args.empty_tank_diagnostic is not None and (args.empty_tank_diagnostic != runner_tmp / EMPTY_TANK_DIAGNOSTIC_NAME
-                                              or os.path.lexists(args.empty_tank_diagnostic)):
-        die("First empty-tank diagnostic path must be a new exact PNG under RUNNER_TEMP")
     head, snap = verify_source()
     with tempfile.TemporaryDirectory(prefix="sanbit-tested-native-", dir=runner_tmp) as path:
         work = Path(path)
@@ -786,7 +628,7 @@ def main():
         project = work / "fishing_3d"
         godot_gate(editor, profile, project, snap, out)
         media = media_inventory(out / PCK_NAME, authored)
-        play = windows_play(out, work, args.empty_tank_diagnostic)
+        play = windows_play(out, work)
         assemble(out, args.output, head, snap, lfs, media, play)
 
 

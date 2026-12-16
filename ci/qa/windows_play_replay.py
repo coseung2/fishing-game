@@ -10,11 +10,9 @@ import os
 from pathlib import Path
 import re
 import stat
-import struct
 import subprocess
 import sys
 import time
-import zlib
 
 TITLE = "Evening Angler"
 VIEW = (640, 360)
@@ -247,8 +245,6 @@ class Desktop:
         bind(u, "IsChild", BOOL, HANDLE, HANDLE)
         bind(u, "GetGUIThreadInfo", BOOL, U32, C.POINTER(GuiInfo))
         bind(u, "GetClientRect", BOOL, HANDLE, C.POINTER(Rect))
-        bind(u, "GetWindow", HANDLE, HANDLE, U32)
-        bind(u, "GetWindowRect", BOOL, HANDLE, C.POINTER(Rect))
         bind(u, "ClientToScreen", BOOL, HANDLE, C.POINTER(Point))
         bind(u, "WindowFromPoint", HANDLE, Point)
         bind(u, "GetCursorPos", BOOL, C.POINTER(Point))
@@ -411,29 +407,11 @@ class Desktop:
         need(not self.held, "Cannot close while an input is held")
         need(self.PostMessageW(hwnd,0x0010,0,0), "Windows rejected the owned window close")
 
-    def require_clear_rect(self, hwnd, x, y):
-        # Refuse any other visible higher-Z top-level window overlapping any
-        # client pixel before persisting, even if technically transparent.
-        seen = {hwnd}
-        above = self.GetWindow(hwnd, 3)  # GW_HWNDPREV
-        while above:
-            need(above not in seen and len(seen)<512, "Unstable window Z order")
-            seen.add(above)
-            if self.IsWindowVisible(above) and not self.IsIconic(above):
-                rect = Rect()
-                need(self.GetWindowRect(above,C.byref(rect)), "Cannot verify whole client unobscured")
-                intersects = (rect.left < x+VIEW[0] and rect.right > x
-                              and rect.top < y+VIEW[1] and rect.bottom > y)
-                need(not intersects, "A higher-Z window intersects the game client")
-            above = self.GetWindow(above,3)
-
-    def scan_frame(self, proc, hwnd, *, full_client=False, empty_tank_image=False):
+    def scan_frame(self, proc, hwnd, *, full_client=False):
         x, y = self.guard(proc, hwnd)
         points = [(x + i, y + j) for i in (3, VIEW[0] // 2, VIEW[0] - 4)
                   for j in (3, VIEW[1] // 2, VIEW[1] - 4)]
         need(all(self.pointer_is_over(hwnd, Point(*p)) for p in points), "Game client is obstructed")
-        if empty_tank_image:
-            self.require_clear_rect(hwnd,x,y)
         dc = self.GetDC(None)
         need(dc, "No accessible desktop screen pixels")
         memory, bitmap, previous = None, None, None
@@ -461,30 +439,7 @@ class Desktop:
         need(self.guard(proc, hwnd) == (x, y) and
              all(self.pointer_is_over(hwnd, Point(*p)) for p in points),
              "Game moved or was obscured during readback")
-        if empty_tank_image:
-            self.require_clear_rect(hwnd,x,y)
-        return raw if full_client or empty_tank_image else from_bgra(raw)
-
-
-def client_png(raw):
-    """Encode only the verified top-down 640×360 game BGRA client."""
-    width,height = VIEW
-    stride=width*4
-    need(len(raw)==stride*height,"Wrong owned client buffer size")
-    scanlines = bytearray()
-    for offset in range(0,len(raw),stride):
-        bgra=raw[offset:offset+stride]
-        rgb_row=bytearray(width*3)
-        rgb_row[0::3],rgb_row[1::3],rgb_row[2::3]=bgra[2::4],bgra[1::4],bgra[0::4]
-        scanlines.append(0)
-        scanlines.extend(rgb_row)
-
-    def chunk(kind,data):
-        return (struct.pack(">I",len(data))+kind+data+
-                struct.pack(">I",zlib.crc32(kind+data)))
-
-    return (b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",width,height,8,2,0,0,0))+
-            chunk(b"IDAT",zlib.compress(scanlines,6))+chunk(b"IEND",b""))
+        return raw if full_client else from_bgra(raw)
 
 
 def from_bgra(raw):
@@ -567,9 +522,7 @@ def title_evidence(frame, raw):
 
 def in_play(frame,raw):
     title,hint=title_signature(frame)
-    tank_title,tank_hint,tank_teal,_=tank_signature(frame)
-    in_tank=tank_title>48 and tank_hint>10 and tank_teal>=13
-    return (title<45 and hint<26 and not in_tank and palette(frame)>=24
+    return (title<45 and hint<26 and not aquarium_evidence(frame,raw)["match"] and palette(frame)>=24
             and not guidance_geometry(raw)["match"])
 
 
@@ -627,6 +580,47 @@ def tank_signature(frame):
     edge = tuple(rgb(frame,x,y) for x in (5,314) for y in (16,38,58,81,104,127,148,165))
     teal = sum(g-r > 12 and b-r > 15 and b > 58 for r,g,b in edge)
     return title, hint, teal, edge
+
+
+def aquarium_hint_geometry(raw):
+    """One authentic Korean instruction row, with an empty margin on both sides."""
+    width,height=VIEW
+    need(len(raw)==width*height*4,"Incomplete native client readback")
+    # Full-resolution Windows evidence: y=305–316, x=44–265. The real
+    # antialiased hint needs this contrast, rather than decimated cream RGB.
+    first_y=293
+    gray=[
+        [(299*raw[p+2]+587*raw[p+1]+114*raw[p]+500)//1000
+         for p in range(4*(y*width+44),4*(y*width+266),4)]
+        for y in range(first_y,330)
+    ]
+
+    def peak(lo,hi):
+        best=(0,0)
+        for y in range(lo,hi):
+            i=y-first_y
+            n=strokes=0
+            last=False
+            for center,above,below in zip(gray[i],gray[i-2],gray[i+2]):
+                bright=center-max(above,below)>=18
+                n+=bright
+                strokes+=bright and not last
+                last=bright
+            best=max(best,(n,strokes))
+        return best
+
+    line,strokes=peak(305,317)
+    gaps=[peak(lo,hi)[0] for lo,hi in ((295,303),(320,328))]
+    return {"match":line>=24 and strokes>=8 and max(gaps)<=7 and line>=3*max(gaps),
+            "line":line,"strokes":strokes,"gaps":gaps}
+
+
+def aquarium_evidence(frame,raw):
+    heading,hint,teal,_=tank_signature(frame)
+    # Keep the existing positive hint; only its font recognition has an alternate.
+    geometry=aquarium_hint_geometry(raw) if hint<=10 else None
+    return {"heading":heading,"hint":hint,"teal":teal,"hint_geometry":geometry,
+            "match":heading>48 and teal>=13 and (hint>10 or geometry["match"])}
 
 
 def moving_pixels(before, after, box, tolerance=36, stride=1):
@@ -701,12 +695,13 @@ def fight_cue(frame):
             "match": min(stripes)>6 and min(panel)>33}
 
 
-def tank_difference(empty, frames):
+def tank_difference(empty, reads):
     baseline = tank_signature(empty)
     interior = (46, 42, 274, 135)
-    for frame in frames:
-        title, hint, teal, edge = tank_signature(frame)
-        need(title>48 and hint>10 and teal>=13 and
+    frames = [frame for frame,_ in reads]
+    for frame,raw in reads:
+        edge = tank_signature(frame)[3]
+        need(aquarium_evidence(frame,raw)["match"] and
              all(distance(a,b)<=22 for a,b in zip(baseline[3],edge)),
              "Resident frames do not match the empty aquarium's perimeter")
     pivot = lambda a,b: {(x,y) for x,y in coords(interior)
@@ -803,9 +798,8 @@ def renderer_info(log, requested):
 
 
 class Replay:
-    def __init__(self, desktop, exe, profile, renderer, report, empty_tank_png=None):
+    def __init__(self, desktop, exe, profile, renderer, report):
         self.desktop = desktop
-        self.empty_tank_png = empty_tank_png
         self.exe, self.profile, self.renderer = exe, profile, renderer
         self.env, self.journal = profile_env(profile)
         self.report = report
@@ -935,6 +929,7 @@ class Replay:
                     values["grid_samples"]=((W+7)//8)*((H+7)//8)
                     if raw is not None:
                         values["guidance_rows"]=guidance_geometry(raw)
+                        values["aquarium"]=aquarium_evidence(frame,raw)
                     if details is not None:
                         values["specific"]=details()
                     self.visual_timeout(name,values)
@@ -982,12 +977,14 @@ class Replay:
         if first:
             self.report["first_empty_tank_attempted"]=True
 
-        def matches(frame):
-            title,hint,teal,_ = tank_signature(frame)
-            return (title,hint,teal) if title>48 and hint>10 and teal>=13 else None
+        def matches(frame,raw):
+            cue=aquarium_evidence(frame,raw)
+            return cue if cue["match"] else None
 
         try:
-            return self.seek(matches,20,"rendered aquarium heading, hint and blue perimeter")[0]
+            frame,cue=self.seek(matches,20,"rendered aquarium heading, hint and blue perimeter",full_client=True)
+            print("Windows aquarium cue:",json.dumps(cue,separators=(",",":")),flush=True)
+            return frame
         except ProbeTimeout as err:
             if (not first or not self.report.get("post_title_play_verified")
                     or self.report["stages"]!=dict(dict.fromkeys(MARKS,False),title=True)
@@ -1001,41 +998,24 @@ class Replay:
             self.desktop.active_desktop()
             self.desktop.guard(self.proc,self.hwnd)
             self.report["empty_tank_journal_absent"]=True
-            if self.empty_tank_png is not None:
-                try:
-                    raw=self.desktop.scan_frame(self.proc,self.hwnd,empty_tank_image=True)
-                    data=client_png(raw)
-                    check_no_links(self.empty_tank_png)
-                    self.desktop.guard(self.proc,self.hwnd)
-                    self.check_logs()
-                    with self.empty_tank_png.open("xb") as dest:
-                        dest.write(data)
-                    self.report["empty_tank_diagnostic"]={
-                        "file":self.empty_tank_png.name,"pid":self.proc.pid,"hwnd":self.hwnd,
-                        "width":VIEW[0],"height":VIEW[1],"bytes":len(data),
-                        "sha256":sha256(data).hexdigest(),"ownership_verified":True}
-                except EngineErrors:
-                    raise
-                except (Failure,OSError) as blocked:
-                    self.report["empty_tank_diagnostic_unavailable"]=str(blocked)[:280]
-                    print("Windows empty aquarium image withheld:",str(blocked)[:280],flush=True)
             raise EmptyTankTimeout(str(err)) from err
 
     def resident(self, empty):
-        frames = []
+        reads = []
         for _ in range(4):
             time.sleep(.45)
-            frames.append(self.frame())
+            raw=self.desktop.scan_frame(self.proc,self.hwnd,full_client=True)
+            reads.append((from_bgra(raw),raw))
         motion = {}
         try:
-            motion = tank_difference(empty,frames)
+            motion = tank_difference(empty,reads)
             need(motion["new_shape"]>=12 and motion["changed_sample_pairs"]>=2,
                  "No rendered fish silhouette moving against the empty aquarium")
         except Failure:
             baseline=tank_signature(empty)[3]
-            views=[tank_signature(frame) for frame in frames]
+            views=[tank_signature(frame) for frame,_ in reads]
             self.visual_timeout("aquarium resident",{
-                "motion":motion,"view_signatures":[v[:3] for v in views],
+                "motion":motion,"view_signatures":[aquarium_evidence(frame,raw) for frame,raw in reads],
                 "max_perimeter_rgb_delta":[max(distance(a,b) for a,b in zip(baseline,v[3])) for v in views]})
             raise
         return motion
@@ -1154,7 +1134,6 @@ def cli():
     parser.add_argument("--renderer", choices=("default","opengl3_angle"), default="default")
     parser.add_argument("--audio-driver", choices=("default","Dummy"), default="default")
     parser.add_argument("--prior-audio-report", type=Path)
-    parser.add_argument("--capture-empty-tank-timeout", action="store_true")
     args = parser.parse_args()
     need((args.audio_driver=="Dummy") == (args.prior_audio_report is not None),
          "Dummy requires the exact preceding default-audio failure report")
@@ -1180,8 +1159,7 @@ def cli():
             need(C.sizeof(HANDLE)==8 and os.environ.get("RUNNER_ARCH")=="X64", "Expected an x64 Windows runner")
             desk = Desktop()
             report["desktop"] = {"session_id":desk.session_id,"verified_interactive":True}
-            tank_png=dst.with_name(dst.stem+"-empty-tank-client.png") if args.capture_empty_tank_timeout else None
-            runner = Replay(desk,exe,profile,args.renderer,report,tank_png)
+            runner = Replay(desk,exe,profile,args.renderer,report)
             try:
                 runner.run()
             finally:
