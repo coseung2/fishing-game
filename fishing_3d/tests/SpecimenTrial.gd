@@ -2,13 +2,14 @@ extends SceneTree
 
 # godot --headless --audio-driver Dummy --script tests/SpecimenTrial.gd
 const Specimen := preload("res://Specimen.gd")
-const MODELS := {1: "common-carp", 2: "amur-catfish", 4: "rainbow-trout"}
+const MODELS := {1: "common-carp", 2: "amur-catfish", 3: "japanese-seabass", 4: "rainbow-trout"}
 const TROUT_SPECULAR := 0.35
 const STOCK_SPECULAR := 0.5
 const MAX_GLB_BYTES := 1_048_576
 const MAX_TRIANGLES := 16_000
 const HOOK := Vector3(0.47, 0, 0)
 var failures := 0
+var missing_seabass := false
 
 
 func _initialize() -> void:
@@ -29,6 +30,11 @@ func _spawn(parent: Node3D, slot: int) -> Specimen:
 
 
 func _run() -> void:
+	# Only run the missing control in a clean, isolated project copy with
+	# the whole slot-3 import absent, never on the normal game checkout.
+	missing_seabass = OS.get_cmdline_user_args().has("--expect-missing-seabass")
+	_check(ResourceLoader.exists("res://assets/fish/japanese-seabass.glb", "PackedScene")
+			!= missing_seabass, "Unexpected availability of the exact slot-3 rig")
 	var tank := Node3D.new()
 	var camera := Camera3D.new()
 	root.add_child(tank)
@@ -37,11 +43,12 @@ func _run() -> void:
 	camera.rotation = Vector3(0.1, 0.7, 0)
 
 	for slot in MODELS:
-		await _check_rig(slot, tank, camera)
+		if slot != 3 or not missing_seabass:
+			await _check_rig(slot, tank, camera)
 	_check_mixed_school(tank)
 
 	var fish := _spawn(tank, 1)
-	for slot in [0, 3]:
+	for slot in ([0, 3] if missing_seabass else [0]):
 		fish.setup(slot)
 		_check(fish.mesh != null and fish.get_child_count() == 0, "Profile %d" % slot)
 		var material := fish.material_override as ShaderMaterial
@@ -57,7 +64,10 @@ func _run() -> void:
 	tank.queue_free()
 	camera.queue_free()
 	await process_frame
-	print("Specimen trial: 3 rig slots, 2 profiles, %d failures" % failures)
+	if missing_seabass:
+		print("Specimen missing seabass control: 3 rig slots, 2 profiles, %d failures" % failures)
+	else:
+		print("Specimen trial: 4 rig slots, 1 profile, %d failures" % failures)
 	quit(0 if failures == 0 else 1)
 
 
@@ -88,6 +98,14 @@ func _check_rig(slot: int, tank: Node3D, camera: Camera3D) -> void:
 	for surface in part.mesh.get_surface_count():
 		index_count += part.mesh.surface_get_array_index_len(surface)
 	_check(index_count > 0 and index_count <= 3 * MAX_TRIANGLES, "LOD0 triangle budget")
+	if slot == 3:
+		var fin := part.mesh.surface_get_material(1) as StandardMaterial3D
+		_check(skeleton.get_bone_count() == 15 and index_count == 3 * 13922,
+				"Slot 3 authored skeleton or topology changed")
+		_check(fin != null and fin.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED
+				and part.get_surface_override_material(1) == null
+				and fin.albedo_texture != null and fin.albedo_texture.get_size() == Vector2(256, 200),
+				"Slot 3 lost its original opaque fin surface")
 	var skin := part.mesh.surface_get_material(0) as StandardMaterial3D
 	_check(skin != null and skin.albedo_texture != null and skin.normal_texture != null,
 			"Missing skin maps")
@@ -193,7 +211,7 @@ func _check_mixed_school(tank: Node3D) -> void:
 	for slot in [4, 0, 2, 3, 1, 4]:
 		var fish := _spawn(tank, slot)
 		members.append(fish)
-		if slot not in MODELS:
+		if slot not in MODELS or (slot == 3 and missing_seabass):
 			var legacy := fish.material_override as ShaderMaterial
 			var texture := legacy.get_shader_parameter("skin_tex") as Texture2D if legacy != null else null
 			_check(fish.mesh != null and fish.get_child_count() == 0 and texture != null

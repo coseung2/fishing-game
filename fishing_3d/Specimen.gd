@@ -15,6 +15,11 @@ const RIGS := {
 		"metres": 0.48,
 		"lip": Vector3(0.22367625, -0.01521189, 0),
 	},
+	3: {
+		"path": "res://assets/fish/japanese-seabass.glb",
+		"metres": 0.355,
+		"lip": Vector3(0.1430065780878067, -0.008517012000083923, 0),
+	},
 	4: {
 		"path": "res://assets/fish/rainbow-trout.glb",
 		"metres": 0.36,
@@ -156,8 +161,8 @@ func _pin_lip() -> void:
 	_rig.position = HOOK - _rig.basis * point
 
 
-# Slots 0 and 3 have no exact v3 match. Keep their legacy geometry and
-# shader, also used when a rig cannot be loaded on the target platform.
+# Slot 0 keeps its legacy geometry and shader. The same fallback is
+# used for any supported slot whose rig cannot load on the target platform.
 func _mount_profile(i: int) -> void:
 	if not geometry.has(i):
 		var file := FileAccess.open("res://catch/fish%d.bin" % i, FileAccess.READ)
