@@ -220,6 +220,10 @@ def build(source, work, editor, engine_env, offline=None):
            ("systemroot","systemdrive","windir","comspec","tmp","temp","appdata","localappdata","userprofile","home","pathext")}
     sysroot = Path(next(v for k,v in env.items() if k.casefold() == "systemroot"))
     env["PATH"] = str(work/"llvm/bin") + os.pathsep + str(sysroot/"System32")
+    # QA proves RUNNER_ARCH=X64 before calling this Windows PE64 builder.
+    # SCons probes Intel's compiler during Environment() setup even if the
+    # pinned LLVM-MinGW backend is selected next. Supply its one expected key.
+    env["PROCESSOR_ARCHITECTURE"] = "AMD64"
     if command([python,"-IB","-c","import struct,sys; print(*sys.version_info[:3],struct.calcsize('P'))"],work,env,30).strip()!="3 13 9 8":
         fail("Unexpected pinned build Python")
     tool = command([compiler,"--version"],work,env,30)

@@ -19,6 +19,23 @@ ROOT = Path(__file__).resolve().parents[2]
 BASE = "6992d7fcb0159a3ac63035e4422350120cc5d6df"
 BASE_TREE = "6242417671c9ff8cba8af0f19aaa37ca1e6e6f44"
 GAME_TREE = "ffe7c202e1466c0008b71d9b47f93b33f6a4cd88"
+PREVIOUS_LOCK_QA = "8a80e313b44788e7baa11f0748ed4512d6f0b774"
+PREVIOUS_LOCK_TREE = "e9aa32f703494681f59783f4454c7ebb2bae0955"
+PREVIOUS_LOCK_GAME = "0375b18ae375add922ad6b3950bfe681be1d05b2"
+LOCK_ANCESTRY = (
+    (PREVIOUS_LOCK_QA, PREVIOUS_LOCK_TREE), (BASE, BASE_TREE),
+    ("b4ad9d11ce4de3b7e476296cb170b97f4499d81f", "035670146d1fa1bb10a5778e7650516f52bd6036"),
+    ("0182561e36aa4ac686f59e7d4b99695833cee97d", "422dd9124719f13344eb5e1b0645ae220ca78b34"),
+    ("4e27d6207b7197d75baeae1ff3864edcad4c0006", "302236c4f67bde5117d5a0d8d9c79287c3b30e81"),
+    ("6610efd0650fef62082370945b087504fbfdffda", "219be0878f56e960c6ca3939482e4eb0a608b008"),
+    ("fa4f884f5642757bd936f0142cd666c5bc9975fa", "2d5a22ce91deba1213de9e70e98ff399bd7ea4e3"),
+    ("aeab63c730c32d9104c9046ee61636093755fa49", "0476b5134a94698c0d230fa90143786ab7dfe90c"),
+)
+FORWARD = {
+    ".github/workflows/qa-native-save-profile-lock.yml": "M",
+    "ci/qa/windows_save_profile_gate.py": "M",
+    "native/windows_save_lock/build.py": "M",
+}
 STOCK_LAKE = "8981b1ef4486d210c45f09ef2188b5874b938c80"
 JOURNAL = "283882b5bdaaf45210bacf799faebf0b8cd11cfd"
 DRIVER = "74f476dc074201f510256a9e6f8ff0dd5201e010"
@@ -71,14 +88,27 @@ def clean_delta(older):
     return dict(pairs)
 
 
+def exact_parents(sha):
+    declared = [line.removeprefix(b"parent ").decode("ascii")
+                for line in git("cat-file","-p",sha).split(b"\n\n",1)[0].splitlines() if line.startswith(b"parent ")]
+    live = git("rev-list","--parents","-n","1",sha).decode("ascii").split()
+    if live!=[sha,*declared]:
+        fail("The pinned Windows lock history is truncated; original LFS base must be present")
+    return declared
+
+
 def verified_scope():
     head = oid("HEAD")
-    declared = [line.removeprefix(b"parent ").decode("ascii")
-                for line in git("cat-file","-p",head).split(b"\n\n",1)[0].splitlines() if line.startswith(b"parent ")]
-    if declared!=[BASE] or git("rev-list","--parents","-n","1",head).decode().split()!=[head,BASE]:
-        fail("Candidate must be the single direct descendant of the authenticated release")
-    if oid(BASE+"^{tree}")!=BASE_TREE or oid(BASE+":fishing_3d")!=GAME_TREE or clean_delta(BASE)!=PATHS:
-        fail("Unapproved parent, tree, or lock candidate paths")
+    child = head
+    for parent, parent_tree in LOCK_ANCESTRY:
+        if exact_parents(child)!=[parent] or oid(parent+"^{tree}")!=parent_tree:
+            fail("Expected the exact forward chain through the already-reviewed lock and release ancestors")
+        child = parent
+    if (clean_delta(PREVIOUS_LOCK_QA)!=FORWARD or clean_delta(BASE)!=PATHS
+            or oid(BASE+":fishing_3d")!=GAME_TREE
+            or oid(PREVIOUS_LOCK_QA+":fishing_3d")!=PREVIOUS_LOCK_GAME
+            or oid("HEAD:fishing_3d")!=PREVIOUS_LOCK_GAME):
+        fail("Unapproved compiler-initialization forward or game/tree change")
     if oid("HEAD:fishing_3d/scripts/save/CatchJournal.gd")!=JOURNAL or oid(BASE+":fishing_3d/Lake.gd")!=STOCK_LAKE:
         fail("The existing journal or verified baseline changed")
     for name in (*PATHS,".gitattributes","ci/release/windows_release.py","ci/qa/windows_play_replay.py"):
