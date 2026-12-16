@@ -1,0 +1,20 @@
+{
+  "approved_v2_source_pr_19": "f4ca25553bcf9b596c52a01b3363e4d520182e6e",
+  "base_commit": "aeab63c730c32d9104c9046ee61636093755fa49",
+  "base_project_tree": "b6123b84a9ad563f614e01be0ae6ee4a5cbd051a",
+  "guarded_project_tree": "f0f8004cfe1b2f027d697995c666001ba8bcfa9c",
+  "lfs_attributes": "051fd9ed08cab4f4fa5a9b5c4f38addae84f4f45",
+  "lfs_objects": 252,
+  "qa_paths": [
+    ".github/workflows/qa-web-save-session-20261216.yml",
+    "ci/qa/save-session-snapshot.json",
+    "ci/qa/web_save_session.py",
+    "ci/qa/web_save_session_smoke.mjs"
+  ],
+  "reviewed_overlay": {
+    "fishing_3d/export_presets.cfg": "758e3126be709b443dd38e5e5ff18f337c7eff2b",
+    "fishing_3d/tests/SaveSessionTrial.mjs": "281001c8568550fb3d19b08ce027f9bff70c6eec",
+    "fishing_3d/tools/SaveSession.html": "c545e2f73dd7b1c3c1ff5d55f5fb1569c7a1fc0a"
+  },
+  "schema_version": 1
+}

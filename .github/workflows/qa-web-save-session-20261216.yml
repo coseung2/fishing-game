@@ -1,0 +1,35 @@
+name: QA only - Web save session
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-web-save-session-20261216-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.head.ref == 'qa/web-save-session-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - name: Check out the exact same-repository QA head and its pinned parent
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 10
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: true
+          sparse-checkout: |
+            fishing_3d
+            ci
+      - name: Compare stock and guarded release with true assets in fresh local profiles
+        timeout-minutes: 45
+        run: python3 -IB ci/qa/web_save_session.py
