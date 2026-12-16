@@ -33,6 +33,22 @@ class ChangedWhileStagingJournal extends Journal:
 		return OK if stored else ERR_FILE_CANT_WRITE
 
 
+# Change only the test journal's .tmp after the verified backup.
+class ChangedTempWhileStagingJournal extends Journal:
+	const REPLACEMENT = '[{"id":2,"cm":61,"place":"bag"}]'
+
+	func _preserve_previous() -> Error:
+		var error := super._preserve_previous()
+		if error != OK:
+			return error
+		var file := FileAccess.open(_path + ".tmp", FileAccess.WRITE)
+		if not file:
+			return FileAccess.get_open_error()
+		var stored := file.store_string(REPLACEMENT)
+		file.close()
+		return OK if stored else ERR_FILE_CANT_WRITE
+
+
 var _folder: String
 var _checks := 0
 var _failures := 0
@@ -51,6 +67,7 @@ func _initialize() -> void:
 	_failed_promotion()
 	_refresh()
 	_late_conflict()
+	_changed_staging_retry()
 	_backup_notice()
 	var directory := DirAccess.open(_folder)
 	for filename in directory.get_files():
@@ -200,6 +217,26 @@ func _late_conflict() -> void:
 	_check(journal.append(CATCH) == ERR_BUSY, "recheck primary just before promotion")
 	_check(FileAccess.get_file_as_string(path) == journal.replacement and journal.records.size() == 1, "leave latest primary and memory unchanged")
 	_check(not FileAccess.file_exists(path + ".tmp"), "clean staging after late conflict")
+
+
+func _changed_staging_retry() -> void:
+	var path := _folder.path_join("changed-staging.json")
+	var temp := path + ".tmp"
+	_put(path, LEGACY)
+	var journal := ChangedTempWhileStagingJournal.new(path, 5)
+	var prior := journal.records.duplicate(true)
+	_check(journal.append(CATCH) == ERR_BUSY, "refuse changed staging bytes")
+	_check(FileAccess.get_file_as_string(temp) == ChangedTempWhileStagingJournal.REPLACEMENT, "leave changed temp intact for this attempt")
+	_check(journal.records == prior and FileAccess.get_file_as_string(path) == LEGACY, "rejected temp never becomes primary or memory")
+	_check(FileAccess.get_file_as_string(path + ".bak") == LEGACY, "retain exact verified predecessor")
+
+	var refreshed := Journal.new(path, 5)
+	_check(refreshed.continues_history(prior) and refreshed.records == prior, "retry uses the trusted primary, not the changed temp")
+	_check(FileAccess.get_file_as_string(temp) == ChangedTempWhileStagingJournal.REPLACEMENT, "read-only refresh does not consume the changed temp")
+	_check(refreshed.append(CATCH) == OK and refreshed.records == prior + [CATCH], "new choice stages afresh and saves once")
+	_check(FileAccess.get_file_as_string(path) == JSON.stringify(prior + [CATCH], "", true, true), "publish exact retry bytes")
+	_check(FileAccess.get_file_as_string(path + ".bak") == LEGACY and not FileAccess.file_exists(temp), "verified retry consumes its own staging and retains predecessor")
+	_check(Journal.new(path, 5).records == JSON.parse_string(JSON.stringify(prior + [CATCH], "", true, true)), "restart sees only the trusted history and saved catch")
 
 
 func _backup_notice() -> void:
