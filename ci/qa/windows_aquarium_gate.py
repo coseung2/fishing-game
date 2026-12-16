@@ -23,10 +23,11 @@ PRESENTATION = "9c64043859aeae03afbd1d92626fae566f6c5a3d"
 SHIPPED = "6992d7fcb0159a3ac63035e4422350120cc5d6df"
 SHIPPED_GAME = "ffe7c202e1466c0008b71d9b47f93b33f6a4cd88"
 ATTRS = "051fd9ed08cab4f4fa5a9b5c4f38addae84f4f45"
-PREVIOUS_QA = "ccc631f3152d206878b500323ba4060bdc7074c0"
-PREVIOUS_TREE = "959023c7829fe02f2099cd3ae192e75b8c1b2957"
+PREVIOUS_QA = "7884b6c6ba92ed1b6d07ba326bef0f53cee183d2"
+AFTER_R_BASE = "ccc631f3152d206878b500323ba4060bdc7074c0"
+PREVIOUS_TREE = "ea53ee0bd810303d085b57a1d2dc55238217fe5a"
 UNCHANGED_GAME = "23017913858fe627d09884bd71cfd4f8c691c696"
-FROZEN_REPLAY = "d599f8896ba61a413942d690c4407503e49bc314"
+FROZEN_REPLAY = "7748f80305a388508eb5f666d97c37a589dbbfc5"
 INHERITED = {
     "ci/release/windows_release.py": "74f476dc074201f510256a9e6f8ff0dd5201e010",
     "ci/release/native-snapshot.json": "e6f65cb4684bb61850dd3a968bcd13c37e81c6dc",
@@ -107,7 +108,8 @@ def source(release, event_head):
     need(head==event_head and release.exact_parents(head)==[PREVIOUS_QA]
          and release.oid(PREVIOUS_QA+"^{tree}")==PREVIOUS_TREE
          and release.oid("HEAD:fishing_3d")==UNCHANGED_GAME
-         and release.exact_parents(PREVIOUS_QA)==[AQUARIUM]
+         and release.exact_parents(PREVIOUS_QA)==[AFTER_R_BASE]
+         and release.exact_parents(AFTER_R_BASE)==[AQUARIUM]
          and release.exact_parents(AQUARIUM)==[PRESENTATION]
          and release.exact_parents(PRESENTATION)==[SHIPPED]
          and release.oid(SHIPPED+":fishing_3d")==SHIPPED_GAME
@@ -115,7 +117,7 @@ def source(release, event_head):
          and release.oid(SHIPPED+":.gitattributes")==ATTRS,
          "Wrong, stale, shallow or unrelated project ancestry")
     forward={("M","ci/qa/windows_aquarium_replay.py"),("M","ci/qa/windows_aquarium_gate.py")}
-    need(release.clean_delta(PREVIOUS_QA,head)==forward,"Only the exact scoped after-R QA repair may change")
+    need(release.clean_delta(PREVIOUS_QA,head)==forward,"Only the exact scoped decoration-arrow QA repair may change")
     approved={("A",p) for p in NEW_QA}|{(change,p) for p,(change,_) in GAME_DELTA.items()}
     need(release.clean_delta(AQUARIUM,head)==approved,
          "Unapproved change, media, shop, wallet, native-lock or attachment in successor checkout")

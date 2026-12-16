@@ -13,6 +13,7 @@ import time
 
 BASE_REPLAY = "079a30ee8ec24dc8b183bd395609de3afada12d1"
 DECOR_NAME = "aquarium_decor_v1.json"
+DECOR_ARROWS = {0x25: 0xE04B, 0x26: 0xE048}  # dedicated Left / Up, not keypad 4 / 8
 CANDIDATE_ROW = {"version": 1, "next_id": 2,
                  "items": [{"id": 1, "kind": "wood", "turn": 1, "x": -1, "z": -1}]}
 BANDS = ((7, 83, 94, 147), (225, 101, 314, 146))
@@ -31,10 +32,51 @@ def base_replay():
     return module
 
 
+class LayoutMismatch(ValueError):
+    def __init__(self, reason, observed):
+        super().__init__(reason)
+        self.observed = observed
+
+
+def layout_witness(obj):
+    """Report only typed allowlisted fields from the disposable generated row."""
+    if type(obj) is not dict:
+        return {"shape": "not-object"}
+
+    def bounded(value, low, high):
+        if type(value) is int and low <= value <= high:
+            return value
+        if type(value) is float and low <= value <= high:
+            return {"type": "float", "value": value}
+        return None
+
+    witness = {"version": bounded(obj.get("version"), 0, 10),
+               "next_id": bounded(obj.get("next_id"), 0, 1000000)}
+    rows = obj.get("items")
+    if type(rows) is not list:
+        return dict(witness, items="not-array")
+    witness["item_count"] = len(rows)
+    witness["items"] = []
+    for item in rows[:2]:
+        if type(item) is not dict:
+            witness["items"].append({"shape": "not-object"})
+            continue
+        kind = item.get("kind")
+        witness["items"].append({
+            "id": bounded(item.get("id"), 0, 1000000),
+            "kind": kind if kind in ("plant", "stone", "wood") else None,
+            "turn": bounded(item.get("turn"), 0, 3),
+            "x": bounded(item.get("x"), -5, 5),
+            "z": bounded(item.get("z"), -2, 3),
+        })
+    return witness
+
+
 def ordinary_layout(raw):
     """One exact placement, no arbitrary profile content in this proof."""
     if raw is None or not 20 <= len(raw) <= 1024:
-        raise ValueError("Expected the one expected already-committed decor snapshot")
+        raise LayoutMismatch("Expected the one expected already-committed decor snapshot",
+                             {"shape": "missing-or-out-of-size-bound"})
 
     def unique(items):
         obj = dict(items)
@@ -42,10 +84,14 @@ def ordinary_layout(raw):
             raise ValueError("Duplicate JSON keys in saved decoration")
         return obj
 
-    obj = json.loads(raw, object_pairs_hook=unique)
+    try:
+        obj = json.loads(raw, object_pairs_hook=unique)
+    except (ValueError, TypeError) as error:
+        raise LayoutMismatch("Invalid or duplicate-key JSON in saved decoration",
+                             {"shape": "invalid-json"}) from error
     if obj != CANDIDATE_ROW or any(type(v) is not int for v in (obj["version"], obj["next_id"],
             *(obj["items"][0][name] for name in ("id", "turn", "x", "z")))):
-        raise ValueError("Wrong saved decoration identity, cell, or quarter-turn")
+        raise LayoutMismatch("Wrong saved decoration identity, cell, or quarter-turn", layout_witness(obj))
     return obj
 
 
@@ -118,6 +164,39 @@ def desktop_type(qa):
             qa.need(self.SendInput(1,(qa.Input*1)(event),C.sizeof(qa.Input))==1,
                     "Windows refused actual aquarium pointer input")
             self.guard(proc,hwnd)
+
+        def send(self, proc, hwnd, signals):
+            # The pinned ordinary driver intentionally only maps simple keys.
+            # Keep its original group behavior unless an editor arrow is
+            # present; mixed groups are permitted only for held-key cleanup.
+            if not any(name in DECOR_ARROWS for name, _ in signals):
+                return super().send(proc, hwnd, signals)
+            if len(signals) != 1:
+                qa.need(all(not down for _, down in signals), "Unexpected grouped decoration key press")
+                for name, down in signals:
+                    self.send(proc, hwnd, [(name, down)])
+                return
+            name, down = signals[0]
+            self.active_desktop()
+            self.guard(proc, hwnd)
+            mapped = self.MapVirtualKeyW(name, 4)  # MAPVK_VK_TO_VSC_EX preserves E0.
+            qa.need(mapped == DECOR_ARROWS[name], "Cannot map dedicated decoration arrow scan code")
+            if down:
+                qa.need(not self.GetAsyncKeyState(name) & 0x8000 or name in self.held,
+                        "Unowned arrow already pressed on runner desktop")
+            flags = 0x08 | 0x01 | (0 if down else 0x02)  # SCANCODE | EXTENDEDKEY | optional KEYUP.
+            event = qa.Input(1, qa.Union(key=qa.Key(scan=mapped & 0xff, flags=flags)))
+            self.guard(proc, hwnd)
+            sent = self.SendInput(1, (qa.Input * 1)(event), C.sizeof(qa.Input))
+            if sent == 1:
+                # Update before the final ownership check so exact extended
+                # release is used by the inherited unwind on any later error.
+                if down:
+                    self.held.add(name)
+                else:
+                    self.held.discard(name)
+            qa.need(sent == 1, "Windows rejected dedicated arrow input")
+            self.guard(proc, hwnd)
 
         def _point(self, proc, hwnd, px, py):
             x,y = self.guard(proc,hwnd)
@@ -275,7 +354,13 @@ def replay_type(qa):
             result=qa.polling(lambda:qa.read_raw(file),18,"UI committed the separate on-disk decor")
             try:
                 saved=ordinary_layout(result)
-            except (ValueError,TypeError) as e:
+            except LayoutMismatch as e:
+                # Fresh, owned QA profile and generated data only: no raw
+                # file bytes, path, arbitrary fields, or private settings.
+                details = {"expected": CANDIDATE_ROW, "observed": e.observed,
+                           "bytes": len(result), "sha256": qa.sha256(result).hexdigest()}
+                self.report["decor_layout_mismatch"] = details
+                print("Windows decor layout mismatch:", json.dumps(details,separators=(",",":")),flush=True)
                 raise qa.Failure(str(e)) from e
             self._decor_raw=result
             qa.need(qa.read_raw(self.journal)==original_catch,"Decor interaction modified the original catch journal")
