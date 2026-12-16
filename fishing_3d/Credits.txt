@@ -94,9 +94,18 @@ https://nas.er.usgs.gov/queries/factsheet.aspx?SpeciesID=910
 Japanese seabass (농어, Lateolabrax japonicus; slot 3)
 assets/fish/japanese-seabass.glb
 SHA-256 d987726f85a3300506e51666cb5f4b26ae61525603a982a137238318c205e9bf
-Original model, painted textures, rig and animation from the Blender-free
-Freshwater Field Kit legacy-slot generator. The delivery permits copying,
-modifying and reusing this authored GLB and its generator in this game and
-the recipient's projects. Reference imagery was for observation only; it
-is not included or licensed here. This records asset-specific provenance,
-not a project-wide license or authorization for public release.
+
+Original delivery: 낚시게임 송사리·농어 3D 모델 2종
+Archive: fishing-game-rigged-fish-pair.zip
+Archive SHA-256: 6ac80b42e09242792cd7213f447e69aa0cb2e67e35a34c65d248b573d36a3cc5
+Asset entry: fishing-game-rigged-fish-pair/assets/japanese-seabass.glb
+Permission source: fishing-game-rigged-fish-pair/REFERENCES.md,
+section "제작과 사용 범위"
+Permission source SHA-256: a2c97f058457f90d98472f5b9e70d9e729867e7b17544f7ef9e8eb07f9d742a2
+
+The original delivery permits its recipient to copy, modify and reuse this
+authored GLB and its generation source in this fishing game and in the
+recipient's other work. Linked reference materials were used for observation
+only; their media are not embedded, and their reuse is not covered by this
+permission. This notice applies to this asset only. It is not a project-wide
+license and does not establish permission for public redistribution.
