@@ -1,6 +1,7 @@
 extends Node
 signal landed(index:int,length:float)
 signal notice(text:String)
+const SanbitCatchProfile=preload('res://scripts/data/SanbitCatchProfile.gd')
 var model=preload('res://scripts/fishing/FightModel.gd').new()
 var catalog=JSON.parse_string(FileAccess.get_file_as_string('res://catalog.json'))
 var state={}
@@ -40,8 +41,12 @@ func click(pressed,player,world):
 		timer=0
 		bob=start
 	elif pressed and phase=='bite':
+		var nominal_cm := SanbitCatchProfile.nominal_cm_for(index)
+		if nominal_cm<=0 or not catalog is Array or index>=catalog.size() or not catalog[index] is Dictionary or catalog[index].is_empty():
+			cancel()
+			return
 		phase='fight'
-		hooked_cm=randf_range(.74,1.3)*[9,52,58,34,40][index]
+		hooked_cm=randf_range(.74,1.3)*nominal_cm
 		tech=preload('res://Technique.gd').new()
 		tech.begin(catalog[index],timer<=.8)
 		initial=(26+power*22) if beginner else (36+power*36)
