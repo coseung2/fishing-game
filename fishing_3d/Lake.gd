@@ -645,7 +645,7 @@ func _refresh_bail() -> void:
 	if f.phase=='flight':
 		caption='줄 풀림\n착수 뒤 닫기' if _bail_compact else '베일 열림 · 줄 풀림\n착수 후 V 또는 터치로 닫기'
 	elif f.phase=='charge':
-		caption='떼면 투척\nV · 취소' if _bail_compact else '베일 열림 · 떼서 던지기\nV 또는 터치로 취소'
+		caption='떼면 투척\nV로 취소' if _bail_compact else '베일 열림 · 떼서 던지기\nV로 취소'
 	elif f.bail_open:
 		caption='베일 열림\nV · 닫기' if _bail_compact else '베일 열림 · 줄 풀림\nV 또는 터치로 닫기'
 	else:

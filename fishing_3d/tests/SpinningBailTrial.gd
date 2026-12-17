@@ -109,7 +109,19 @@ func _guard() -> void:
 			and f.target == target and randi() == next, "one opening; no cast or RNG from held left")
 	_mouse(LEFT, true)
 	await _ticks(4)
-	_check(f.phase == "charge" and f.power > 0.0, "opened physical charge")
+	var was_compact: bool = lake._bail_compact
+	lake._bail_compact = false
+	lake._refresh_bail()
+	var wide_ok: bool = button.text.ends_with("\nV로 취소") and not button.text.contains("터치") \
+		and button.accessibility_name == button.text
+	lake._bail_compact = true
+	lake._refresh_bail()
+	var compact_ok: bool = button.text.ends_with("\nV로 취소") and not button.text.contains("터치") \
+		and button.accessibility_name == button.text
+	lake._bail_compact = was_compact
+	lake._refresh_bail()
+	_check(f.phase == "charge" and f.power > 0.0 and wide_ok and compact_ok,
+			"opened physical charge with truthful cancel guide at both sizes")
 	_tap(KEY_V)
 	_mouse(LEFT, false)
 	_check(not f.bail_open and f.phase == "idle" and not f.held and f.target == target,
