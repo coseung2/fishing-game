@@ -75,3 +75,4 @@ func place(scene):
 		var id=species[i%species.size()]
 		model(id,pos.x,world.height(pos.x,pos.y)-.11,pos.y,local.randf_range(.55,1.3),a)
 	HeroApproach.place(world)
+	preload("res://assets/StationEquipment.gd").new().place(world)
