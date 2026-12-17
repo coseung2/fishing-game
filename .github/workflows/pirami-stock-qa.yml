@@ -1,0 +1,156 @@
+name: Private exact stock material relay (temporary QA)
+on:
+  pull_request:
+    types: [opened]
+    branches: [main]
+    paths:
+      - '.github/workflows/pirami-stock-qa.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  material:
+    if: github.repository == 'coseung2/fishing-game' && github.event.repository.private == true && github.actor == 'coseung2' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/pirami-stock-custody-20261217' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Hydrate only immutable authorized stock inputs
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 94275451397aefb8f71c0834f1aacc40526db5e2
+          fetch-depth: 1
+          lfs: true
+          persist-credentials: false
+          sparse-checkout: fishing_3d
+      - name: Verify every stock blob and split into three private artifacts
+        run: |
+          python3 -IB - <<'PY'
+          import hashlib, json, os, re, stat, subprocess, zipfile
+          from pathlib import Path, PurePosixPath
+          
+          MAIN = "94275451397aefb8f71c0834f1aacc40526db5e2"
+          TREE = "3308ecf0dfaff762c8dbc330085d19df35ffa6e2"
+          COUNT, LFS_COUNT, LFS_BYTES = 904, 285, 12812122
+          CAP = 18 * 1024 * 1024
+          PARTS = 3
+          
+          def require(ok, message):
+              if not ok:
+                  raise SystemExit(message)
+          
+          def git(*args, data=None):
+              return subprocess.run(["git", *args], input=data, stdout=subprocess.PIPE,
+                                    check=True, timeout=20).stdout
+          
+          def sha(data):
+              return hashlib.sha256(data).hexdigest()
+          
+          def regular(path):
+              return path.is_file() and not path.is_symlink() and path.resolve() == Path.cwd() / path
+          
+          require(git("rev-parse", "HEAD").strip().decode() == MAIN, "Wrong immutable source")
+          require(git("rev-parse", "HEAD:fishing_3d").strip().decode() == TREE, "Wrong game tree")
+          raw_items = git("ls-tree", "-rz", "HEAD", "--", "fishing_3d").split(b"\0")[:-1]
+          items = []
+          for raw in raw_items:
+              meta, name = raw.split(b"\t", 1)
+              mode, kind, oid = meta.decode().split()
+              path = name.decode("utf-8")
+              rel = PurePosixPath(path)
+              require(kind == "blob" and mode in {"100644", "100755"} and rel.parts[0] == "fishing_3d"
+                      and len(rel.parts) > 1 and not rel.is_absolute() and "\\" not in path
+                      and all(part not in {"", ".", "..", ".git", ".godot", ".env"} for part in rel.parts),
+                      "Refuse unsafe or untracked archive path")
+              items.append((name, path, mode, oid))
+          require(len(items) == COUNT and len({i[1] for i in items}) == COUNT, "Wrong stock file count")
+          attrs = git("check-attr", "--cached", "-z", "--stdin", "filter",
+                      data=b"\0".join(i[0] for i in items)+b"\0").split(b"\0")
+          require(attrs[-1] == b"" and attrs[::3][:-1] == [i[0] for i in items], "LFS attribute mismatch")
+          inventory = []
+          n_lfs = lfs_bytes = 0
+          for (_, path, mode, oid), key in zip(items, attrs[2:-1:3], strict=True):
+              disk = Path(path)
+              require(regular(disk), "Missing/nonregular stock file: " + path)
+              data = disk.read_bytes()
+              digest = sha(data)
+              if key == b"lfs":
+                  pointer = git("cat-file", "blob", oid)
+                  m = re.fullmatch(rb"version https://git-lfs.github.com/spec/v1\noid sha256:([0-9a-f]{64})\nsize (\d+)\n",pointer)
+                  require(m is not None and len(data) == int(m[2]) and digest == m[1].decode(),
+                          "Missing/mismatched authoritative LFS object: " + path)
+                  n_lfs += 1
+                  lfs_bytes += len(data)
+              else:
+                  raw_oid = hashlib.sha1(("blob %d\0" % len(data)).encode()+data,usedforsecurity=False).hexdigest()
+                  require(raw_oid == oid and not data.startswith(b"version https://git-lfs.github.com/spec/v1\n"),
+                          "Changed/unhydrated stock file: " + path)
+              inventory.append({"path":path,"mode":mode,"git_blob":oid,"sha256":digest,"bytes":len(data),"lfs":key==b"lfs"})
+          require((n_lfs, lfs_bytes) == (LFS_COUNT, LFS_BYTES), "Wrong hydration count or bytes")
+          total = sum(i["bytes"] for i in inventory)
+          require(total <= 42 * 1024 * 1024, "Unexpected stock byte budget")
+          all_hash = sha(json.dumps(inventory, sort_keys=True, separators=(",",":")).encode())
+          out = Path(os.environ["RUNNER_TEMP"]) / "sanbit-stock-material"
+          out.mkdir(mode=0o700)
+          parts = [[] for _ in range(PARTS)]
+          loads = [0] * PARTS
+          for row in sorted(inventory, key=lambda x: (-x["bytes"], x["path"])):
+              i = min(range(PARTS), key=lambda x: (loads[x],x))
+              parts[i].append(row)
+              loads[i] += row["bytes"]
+          for i, batch in enumerate(parts,1):
+              slot = out / ("part-%02d" % i)
+              slot.mkdir(mode=0o700)
+              pack = slot / "payload.zip"
+              with zipfile.ZipFile(pack,"w",zipfile.ZIP_STORED,allowZip64=False) as z:
+                  for row in sorted(batch,key=lambda x:x["path"]):
+                      path = row["path"]
+                      data = Path(path).read_bytes()
+                      require(len(data)==row["bytes"] and sha(data)==row["sha256"], "Stock changed during packaging")
+                      info=zipfile.ZipInfo(path,date_time=(1980,1,1,0,0,0))
+                      info.create_system=3
+                      info.external_attr=(stat.S_IFREG | int(row["mode"][-3:],8)) << 16
+                      z.writestr(info,data)
+              require(pack.stat().st_size < CAP, "Private artifact exceeds strict per-part limit")
+              with zipfile.ZipFile(pack) as z:
+                  require(z.testzip() is None and z.namelist()==sorted(r["path"] for r in batch), "ZIP validation failed")
+              (slot/"receipt.json").write_text(json.dumps({"stock_commit":MAIN,"stock_tree":TREE,"inventory_sha256":all_hash,
+                  "parts":PARTS,"part":i,"stock_file_count":COUNT,"stock_lfs_count":n_lfs,"stock_lfs_bytes":lfs_bytes,
+                  "stock_hydrated_bytes":total,"zip_bytes":pack.stat().st_size,"zip_sha256":sha(pack.read_bytes()),"files":batch},
+                  sort_keys=True,indent=2)+"\n")
+              print("stock part",i,len(batch),pack.stat().st_size,"bytes")
+          print("verified",COUNT,"stock files",n_lfs,"LFS",lfs_bytes,"LFS bytes",total,"raw bytes; no saves/caches/metadata")
+          PY
+      - name: Retain only checked stock chunk 01
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: private-stock-9427545-${{ github.run_id }}-part-01
+          path: |
+            ${{ runner.temp }}/sanbit-stock-material/part-01/payload.zip
+            ${{ runner.temp }}/sanbit-stock-material/part-01/receipt.json
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+          include-hidden-files: false
+      - name: Retain only checked stock chunk 02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: private-stock-9427545-${{ github.run_id }}-part-02
+          path: |
+            ${{ runner.temp }}/sanbit-stock-material/part-02/payload.zip
+            ${{ runner.temp }}/sanbit-stock-material/part-02/receipt.json
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+          include-hidden-files: false
+      - name: Retain only checked stock chunk 03
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: private-stock-9427545-${{ github.run_id }}-part-03
+          path: |
+            ${{ runner.temp }}/sanbit-stock-material/part-03/payload.zip
+            ${{ runner.temp }}/sanbit-stock-material/part-03/receipt.json
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+          include-hidden-files: false
