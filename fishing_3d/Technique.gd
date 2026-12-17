@@ -4,6 +4,8 @@ var move=''
 var side=0.0
 var lift=0.0
 var brake=false
+var winding:=false
+var grip:=0.0
 var force=0.0
 var window=0.0
 var reserve=100.0
@@ -43,7 +45,7 @@ func next_move():
 	matched=0
 	window=rng.randf_range(2.15,2.75)
 	recovery=false
-func resolve_pull(dt,state,held,assisted,steer,raise_rod,slip):
+func resolve_pull(dt,state,held,assisted,steer,raise_rod,slip,line_delta=0.0):
 	flash=maxf(0,flash-dt)
 	window-=dt
 	if window<=0:
@@ -53,11 +55,15 @@ func resolve_pull(dt,state,held,assisted,steer,raise_rod,slip):
 			recovery=true
 			window=1.5
 	side=move_toward(side,steer,dt*4.2)
+	var old_lift=lift
 	lift=move_toward(lift,1.0 if raise_rod else 0.0,dt*2.5)
 	brake=slip
 	force=clampf(reserve/85.0,.0,1.)
 	var correct=false
+	# A pump takes the load first. Keep LMB held to wind on the downstroke.
 	var reel=held and not slip and not raise_rod
+	winding=reel
+	grip=move_toward(grip,1.0 if reel else 0.0,dt*7.5)
 	var load=0.0
 	var lost=0.0
 	var gain=0.0
@@ -108,6 +114,8 @@ func resolve_pull(dt,state,held,assisted,steer,raise_rod,slip):
 	offset=move_toward(offset,heading*2.8*force if move=='side' else 0.0,dt*2.4)
 	dive=move_toward(dive,force if move=='dive' else 0.0,dt*1.6)
 	state.distance=maxf(.05,state.distance+(lost*force-gain)*dt)
-	state.tension=clampf(state.tension+(load-(0 if reel else 15))*dt,0,125)
+	# Apply displacement once, not per second or repeatedly while held.
+	var stroke=15.0*(lift-old_lift)+12.0*line_delta
+	state.tension=clampf(state.tension+stroke+(load-(0 if reel else 15))*dt,0,125)
 	if assisted and (held or correct or raise_rod): state.tension=clampf(state.tension,24,78)
 	return reel

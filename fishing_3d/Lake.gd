@@ -21,6 +21,7 @@ var _pointer_touch := false
 var _relock_touch_index := -1
 var _relock_emulated_down := false
 var _tap_to_strike=false
+var _right_down:=false
 var screen='intro'
 var title
 var hint
@@ -55,6 +56,24 @@ var _aquarium_web_window
 var _aquarium_web_document
 var _aquarium_web_blur_callback
 var _aquarium_web_visibility_callback
+const StationShop=preload("res://scripts/shop/StationShop.gd")
+const ShopWallet=preload("res://scripts/shop/ShopWallet.gd")
+const ShopCatalog=preload("res://scripts/shop/ShopCatalog.gd")
+const ShopWalletAdmission=preload("res://scripts/shop/ShopWalletAdmission.gd")
+var station_shop
+var _shop_owner: Callable
+var _shop_profile_dir := "user://"
+var _shop_admission: ShopWalletAdmission
+var _shop_wallet: ShopWallet
+var _shop_can_activate := false
+var _shop_can_write := false
+var _shop_recovery: Array = []
+var _shop_recovery_index := 0
+var _shop_recovery_due := false
+var _shop_recovery_blocked := false
+var _shop_next_replay_msec := 0
+var _pending_receipt := ""
+var _previous_receipt_submission := {}
 var prev_screen=''
 const SAVE='user://reservoir_demo_v1.json'
 func _uses_native_save_lock() -> bool:
@@ -85,6 +104,7 @@ func _create_game_nodes() -> void:
 	tank_cam = Camera3D.new()
 	aquarium_nav = AquariumNavigator.new()
 	aquarium_decor = AquariumDecor.new()
+	station_shop = StationShop.new()
 
 func label(size,x,y,wide,high):
 	var l=Label.new()
@@ -206,6 +226,18 @@ func _ready():
 	aquarium_decor.configure(tank_cam,aquarium_save_path,Callable(AquariumPresentation,"_sand_y"),ui)
 	aquarium_decor.editing_changed.connect(aquarium_nav.set_editing)
 	_sync_tank_from_journal()
+	add_child(station_shop)
+	station_shop.setup(ui,null)
+	station_shop.open_requested.connect(_open_shop)
+	station_shop.exit_requested.connect(_leave_shop)
+	var proof: Variant = _shop_owner.call() if _shop_owner.is_valid() else false
+	var owner_proven: bool = proof is bool and proof and _same_shop_save_profile()
+	# Availability of user:// is not exclusive Web/native profile ownership.
+	if OS.has_feature('web') and not OS.is_userfs_persistent(): owner_proven=false
+	_shop_admission=ShopWalletAdmission.new(_shop_profile_dir,owner_proven)
+	_apply_shop_admission(_shop_admission.inspect())
+	if _shop_can_write: _schedule_shop_recovery()
+	f.set_cast_resolver(_resolve_accepted_cast)
 	menu('intro')
 	if not journal.notice.is_empty(): status.text=journal.notice
 	if OS.has_feature('web') and not OS.is_userfs_persistent():
@@ -233,19 +265,46 @@ func present():
 		if int(rec.id)==pending.id: best=maxf(best,rec.cm)
 	menu('result')
 	card.open(pending.cm>best)
+	if _can_offer_catch_reward():
+		card.show_shop_rewards(ShopCatalog.receipt_value('bag'),ShopCatalog.receipt_value('tank'))
 	if not _web_save_hint_shown and OS.has_feature('web') and not OS.is_userfs_persistent():
 		_web_save_hint_shown=true
 		card.note='이 창을 닫으면 낚시 기록이 사라질 수 있어요.'
 func decide(place):
-	if screen!='result' or pending.is_empty() or card.confirming_unrecorded: return
+	if screen!='result' or pending.is_empty() or card.confirming_unrecorded or place not in ['bag','tank','release']: return
 	var target=journal
-	if _retry_from_disk:
+	if _retry_from_disk or not _previous_receipt_submission.is_empty():
 		target=CatchJournal.new(_journal_path(),f.catalog.size())
-		if not target.continues_history(records):
+		if not _previous_receipt_submission.is_empty():
+			var prior: int = target.probe_receipt(_previous_receipt_submission)
+			var history_matches: bool = target.continues_history(records)
+			if prior==OK and history_matches:
+				_complete_catch(target,_previous_receipt_submission,true)
+				return
+			if prior!=ERR_DOES_NOT_EXIST:
+				card.save_failed('이전 저장 결과를 확인하지 못했어요. 새 기록을 쓰지 않았어요.')
+				return
+			if not history_matches:
+				if not _retry_from_disk and records.is_empty() and target.records.is_empty():
+					# A definitively absent first receipt can retry on the original
+					# journal. A missing existing prefix must never start afresh.
+					target=journal
+				else:
+					card.save_failed('이전 기록을 확인할 수 없어요. 기록 파일은 그대로 둘게요.')
+					return
+			_previous_receipt_submission={}
+			card.previous_save_uncertain=false
+		if _retry_from_disk and not target.continues_history(records):
 			card.save_failed('이전 기록을 확인할 수 없어요. 기록 파일은 그대로 둘게요.')
 			return
 	var rec=pending.duplicate()
 	rec.place=place
+	if place in ['bag','tank']:
+		if _pending_receipt.is_empty() and _prepare_catch_reward(target):
+			_pending_receipt=CatchJournal.new_receipt_id()
+		if not _pending_receipt.is_empty():
+			rec.receipt_id=_pending_receipt
+			_previous_receipt_submission=rec.duplicate()
 	var error=target.append(rec)
 	if error!=OK:
 		var failure='저장하지 못했어요. 공간과 권한을 확인한 뒤 다시 선택해 주세요.'
@@ -255,21 +314,43 @@ func decide(place):
 		elif error==ERR_FILE_CANT_READ:
 			_retry_from_disk=true
 			failure='기록을 읽지 못했어요. 저장 권한을 확인한 뒤 다시 선택해 주세요.'
+		card.previous_save_uncertain=not _previous_receipt_submission.is_empty()
 		card.save_failed(failure)
 		return
+	_complete_catch(target,rec,target.last_append_replayed)
+
+func _complete_catch(target, rec: Dictionary, replayed: bool) -> void:
 	if target!=journal:
 		# Never adopt a retry snapshot or its tank until the new catch commits.
 		journal=target
 		records=journal.records
 		_sync_tank_from_journal()
-	elif place=='tank': stock(rec)
-	_finish_catch(place,({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[place])
+	elif rec.place=='tank' and not replayed:
+		stock(rec)
+	var notice: String = ({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[rec.place]
+	if rec.has('receipt_id'):
+		var credit := _credit_committed_catch(rec)
+		if credit>0: notice+=' · 포인트 +%d점' % credit
+		elif credit<0: notice+=' · 포인트 저장은 아직 확인하지 못했어요.'
+	_finish_catch(rec.place,notice)
+
 func release_unrecorded():
 	if screen!='result' or pending.is_empty(): return
 	if not card.can_release_unrecorded or not card.confirming_unrecorded: return
-	_finish_catch('release','기록 없이 방생했어요.')
+	var text := '기록 없이 방생했어요.'
+	if not _previous_receipt_submission.is_empty():
+		var seen=CatchJournal.new(save_path,f.catalog.size())
+		var result: int=seen.probe_receipt(_previous_receipt_submission)
+		if result==OK and seen.continues_history(records):
+			_complete_catch(seen,_previous_receipt_submission,true)
+			return
+		if result!=ERR_DOES_NOT_EXIST or (not records.is_empty() and not seen.continues_history(records)):
+			text='새 기록 없이 방생했어요. 이전 선택의 저장 여부는 확인하지 못했어요.'
+	_finish_catch('release',text)
 func _finish_catch(place, notice):
 	_retry_from_disk=false
+	_pending_receipt=""
+	_previous_receipt_submission={}
 	pending={}
 	card.hide()
 	if place=='release':
@@ -283,12 +364,13 @@ func notify(text):
 	message.text=text
 	expire=3.4
 func menu(next, capture_click=false):
-	var was_tank: bool = screen=='tank'
+	var was_visit: bool = screen in ['tank','shop']
+	var is_visit: bool = next in ['tank','shop']
 	screen=next
-	if was_tank and next!='tank':
+	if was_visit and not is_visit:
 		_aquarium_walk_guard=_aquarium_movement_held()
-	elif next=='tank' and not was_tank:
-		# Do not carry the lake walk's horizontal momentum through a visit.
+	elif is_visit and not was_visit:
+		# A stationary menu entry must not carry the lake walk's momentum.
 		p.velocity.x=0.0
 		p.velocity.z=0.0
 	if next=='pause': set_audio(false)
@@ -303,11 +385,13 @@ func menu(next, capture_click=false):
 	if next!='tank': p.eye.current=true
 	aquarium_nav.set_opened(next=='tank')
 	aquarium_decor.set_active(next=='tank')
-	if was_tank!=(next=='tank'):
-		_set_aquarium_web_focus_hooks(next=='tank')
+	if next!='play': station_shop.set_offered(false)
+	station_shop.set_opened(next=='shop')
+	if was_visit!=is_visit:
+		_set_aquarium_web_focus_hooks(is_visit)
 	gear.rod.visible=play
 	dot.visible=play
-	shade.visible=not play and next!='tank'
+	shade.visible=not play and not is_visit
 	title.visible=not play
 	hint.visible=not play
 	message.hide()
@@ -319,14 +403,14 @@ func menu(next, capture_click=false):
 	hint.anchor_top=.66
 	hint.offset_top=0
 	match screen:
-		'lift','release','result':
+		'lift','release','result','shop':
 			title.hide()
 			hint.hide()
 			shade.hide()
 			status.hide()
 		'intro','pause':
 			title.text='산빛 저수지' if next=='intro' else '잠시 쉬어 가기'
-			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\n움직이지 않고 왼쪽 버튼을 눌렀다 떼면 던지기\n입질: 마우스 고정 중엔 눌러 감기 / 끌기·터치에선 톡 눌러 떼고 다시 눌러 감기\nB 지렁이/새우     N 작은 물고기 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     Esc 일시 정지'
+			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\n움직이지 않고 왼쪽 버튼을 눌렀다 떼면 던지기\n입질: 마우스 고정 중엔 눌러 감기 / 끌기·터치에선 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질 · 힘겨루기 중 당기기\nB 지렁이/새우     N 작은 물고기 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     Esc 일시 정지'
 		'tank':
 			title.text='나의 수족관'
 			title.anchor_top=.085
@@ -359,8 +443,10 @@ func _reset_hand():
 	_relock_touch_index=-1
 	_relock_emulated_down=false
 	_tap_to_strike=false
+	_right_down=false
 	p.zoom=false
-	f.held=false
+	p.stop_actions()
+	f.release_actions()
 	if f.phase=='charge': f.cancel()
 
 func _setup_pointer_relock() -> void:
@@ -473,6 +559,159 @@ func _leave_aquarium() -> void:
 	menu('pause')
 	status.text='수족관에서 나왔어요. 클릭 또는 Enter로 낚시를 이어가세요.'
 
+## Only a trusted application/profile launcher can supply this capability
+## before the scene starts. Stock exports intentionally have no owner.
+func configure_shop_profile(owner_check: Callable, profile_dir: String = "user://") -> bool:
+	if is_inside_tree() or not owner_check.is_valid() or _shop_owner.is_valid():
+		return false
+	_shop_owner=owner_check
+	_shop_profile_dir=profile_dir
+	return true
+
+func _same_shop_save_profile() -> bool:
+	# One profile's verified catch IDs must not be earned in a different
+	# wallet. The launcher capability is for the same canonical directory.
+	var journal_dir := ProjectSettings.globalize_path(save_path).replace("\\","/").get_base_dir().simplify_path().trim_suffix("/")
+	var wallet_dir := ProjectSettings.globalize_path(_shop_profile_dir).replace("\\","/").simplify_path().trim_suffix("/")
+	return not journal_dir.is_empty() and journal_dir==wallet_dir
+
+func _apply_shop_admission(info: Dictionary) -> void:
+	_shop_wallet=info.get('wallet')
+	_shop_can_activate=info.get('can_activate',false)
+	_shop_can_write=info.get('can_write',false)
+	station_shop.set_wallet(_shop_wallet)
+	var access_reason := ""
+	if info.status==ShopWalletAdmission.UNOWNED:
+		access_reason="unowned"
+	elif not _shop_can_write and not _shop_can_activate:
+		access_reason="blocked"
+	station_shop.set_access_reason(access_reason)
+	station_shop.set_writes_allowed(_shop_ready())
+
+func _shop_ready() -> bool:
+	return _shop_can_write and not _shop_recovery_due and not _shop_recovery_blocked and _shop_recovery.is_empty() and _shop_wallet.snapshot().status==ShopWallet.READY
+
+func _shop_ready_or_new() -> bool:
+	return _shop_ready() or (not _shop_can_write and _shop_can_activate)
+
+func _can_offer_catch_reward() -> bool:
+	if not _shop_ready_or_new(): return false
+	var out: Dictionary=journal.read_reward_outbox()
+	return out.error==OK and (_shop_can_write or out.receipts.is_empty())
+
+func _prepare_catch_reward(source) -> bool:
+	if not _shop_ready_or_new(): return false
+	var out: Dictionary=source.read_reward_outbox()
+	if out.error!=OK: return false
+	if not _shop_can_write and _shop_can_activate and out.receipts.is_empty():
+		# Selecting a reward-bearing disposition is the explicit first action.
+		# Never initialize just for opening the scene or looking at the store.
+		_apply_shop_admission(_shop_admission.establish())
+	return _shop_ready()
+
+func _schedule_shop_recovery() -> void:
+	# The loading/title frame can paint first. Never scan or grant from a
+	# fishing frame; the next safe visit/pause can finish fault recovery.
+	_shop_recovery_due=true
+	_shop_recovery_blocked=false
+	_shop_next_replay_msec=Time.get_ticks_msec()+160
+	station_shop.set_access_reason("")
+	station_shop.set_writes_allowed(false)
+
+func _block_shop_recovery() -> void:
+	_shop_recovery=[]
+	_shop_recovery_index=0
+	_shop_recovery_due=false
+	_shop_recovery_blocked=true
+	station_shop.set_writes_allowed(false)
+	station_shop.set_access_reason("blocked")
+
+func _step_shop_recovery() -> void:
+	if _shop_recovery_due:
+		_shop_recovery_due=false
+		var out: Dictionary=journal.read_reward_outbox()
+		if out.error!=OK:
+			_block_shop_recovery()
+			return
+		var plan: Dictionary=_shop_wallet.plan_receipt_replay(out.receipts)
+		if plan.status!=ShopWallet.OK_STATUS:
+			_block_shop_recovery()
+			return
+		_shop_recovery=plan.unseen
+		_shop_recovery_index=0
+		station_shop.set_writes_allowed(_shop_ready())
+		return
+	if _shop_recovery.is_empty(): return
+	var row: Dictionary=_shop_recovery[_shop_recovery_index]
+	var outcome: Dictionary=_shop_wallet.grant_receipt(row.receipt_id,row.disposition)
+	if outcome.status not in [ShopWallet.OK_STATUS,ShopWallet.DUPLICATE]:
+		_block_shop_recovery()
+		return
+	_shop_recovery_index+=1
+	if _shop_recovery_index>=_shop_recovery.size():
+		_shop_recovery=[]
+		_shop_recovery_index=0
+		station_shop.set_writes_allowed(_shop_ready())
+
+func _credit_committed_catch(rec: Dictionary) -> int:
+	if not _shop_ready(): return -1
+	var out: Dictionary=journal.read_reward_outbox()
+	if out.error!=OK:
+		_block_shop_recovery()
+		return -1
+	for row in out.receipts:
+		if row.receipt_id==rec.receipt_id and row.disposition==rec.place:
+			var result: Dictionary=_shop_wallet.grant_receipt(row.receipt_id,row.disposition)
+			if result.status==ShopWallet.OK_STATUS: return int(result.credited)
+			if result.status==ShopWallet.DUPLICATE: return 0
+			break
+	_block_shop_recovery()
+	return -1
+
+func _resolve_accepted_cast() -> Dictionary:
+	# Ordinary play keeps the free B/N bait choice. A launcher-owned shop
+	# profile never falls back to it, even before its wallet is ready.
+	var fallback := {'may_cast':true,'loadout':ShopCatalog.free_loadout(),'free_bait':not _shop_owner.is_valid()}
+	if not _shop_ready():
+		return fallback
+	var token := _shop_wallet.issue_cast_token()
+	return fallback if token.is_empty() else _shop_wallet.authorize_accepted_cast(token)
+
+func _show_current_tackle() -> void:
+	var loadout := ShopCatalog.free_loadout()
+	if _shop_ready():
+		loadout=_shop_wallet.snapshot().effective_loadout
+	var bait: String = '새우 미끼' if loadout.bait==ShopCatalog.SHRIMP else '지렁이 미끼'
+	var line: String = '강화 낚싯줄' if loadout.line==ShopCatalog.REINFORCED_LINE else '기본 낚싯줄'
+	var hint_text := '관리소에서 장비 변경' if _shop_ready_or_new() else '이 창에서는 무료 장비를 써요'
+	notify('%s · %s / %s' % [bait,line,hint_text])
+
+func _can_open_shop() -> bool:
+	if screen!='play' or f.phase!='idle' or f.held or pointer.down or _aquarium_walk_guard:
+		return false
+	var at: Vector3 = p.global_position
+	if at.x<6.30 or at.x>8.25 or at.z<41.0 or at.z>43.0 or at.y<.58 or at.y>.86 or not p.is_on_floor():
+		return false
+	# The reachable west face of the real counter is at x=8.85; require
+	# facing it from the lodge floor, not from the outside/wall/roof.
+	var to_counter: Vector3 = Vector3(8.85,2.12,at.z) - p.eye.global_position
+	return (-p.eye.global_basis.z).dot(to_counter.normalized()) >= .65
+
+func _open_shop() -> void:
+	# Both the prompt Control and E go through the live world gate.
+	if _can_open_shop():
+		if not _shop_recovery_due and _shop_recovery.is_empty():
+			var was_blocked := _shop_recovery_blocked or (_shop_can_write and not _shop_ready())
+			_apply_shop_admission(_shop_admission.inspect())
+			if was_blocked and _shop_can_write: _schedule_shop_recovery()
+		menu('shop')
+
+func _leave_shop() -> void:
+	if screen!='shop':
+		return
+	menu('pause')
+	status.text='상점에서 나왔어요. 클릭 또는 Enter로 낚시를 이어가세요.'
+
 func _aquarium_movement_held() -> bool:
 	for key in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN,KEY_SPACE,KEY_C]:
 		if Input.is_physical_key_pressed(key) or Input.is_key_pressed(key):
@@ -480,6 +719,9 @@ func _aquarium_movement_held() -> bool:
 	return false
 
 func _clear_aquarium_focus() -> void:
+	if screen=='shop':
+		station_shop.clear_input()
+		return
 	if screen!='tank':
 		return
 	# A GUI button armed before a window-only blur cannot confirm from a
@@ -507,7 +749,7 @@ func _set_aquarium_web_focus_hooks(active: bool) -> void:
 		if _aquarium_web_window!=null:
 			return
 		# Window-only blur in Godot Web clears Input's tables without KeyUp.
-		# This observer exists only while aquarium gestures can be armed.
+		# This observer exists only while aquarium/shop gestures can be armed.
 		_aquarium_web_window=JavaScriptBridge.get_interface('window')
 		_aquarium_web_document=JavaScriptBridge.get_interface('document')
 		if _aquarium_web_window!=null:
@@ -544,8 +786,19 @@ func _input(e):
 		return
 	if screen=='play' and (not e is InputEventMouseMotion or (pointer.mode=='drag' and pointer.down)):
 		if not _poll_pointer(): return
-	if screen=='play' and _route_pointer_relock(e):
-		return
+	if screen=='shop':
+		if station_shop.handle_input(e):
+			get_viewport().set_input_as_handled()
+		return # Unhandled events go to real shop Controls, never to fishing.
+	if screen=='play':
+		station_shop.set_offered(_can_open_shop())
+		if station_shop.wants_prompt_gui(e):
+			return
+		if station_shop.handle_input(e):
+			get_viewport().set_input_as_handled()
+			return
+		if _route_pointer_relock(e):
+			return
 	if e is InputEventScreenTouch and e.pressed:
 		_pointer_touch=true
 	elif e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
@@ -577,7 +830,9 @@ func _input(e):
 					f.beginner=not f.beginner
 					notify('자동 장력 보조' if f.beginner else '수동 장력 조절')
 			KEY_B,KEY_N:
-				if f.phase=='idle':
+				if f.phase=='idle' and (_shop_ready() or _shop_owner.is_valid()):
+					_show_current_tackle()
+				elif f.phase=='idle':
 					if e.physical_keycode==KEY_N:
 						if e.ctrl_pressed or e.alt_pressed or e.meta_pressed: return
 						f.minnow_equipped=not f.minnow_equipped
@@ -591,13 +846,14 @@ func _input(e):
 						notify('새우 미끼: 지렁이보다 메기와 가물치가 나올 비중이 높아요')
 					else:
 						notify('지렁이 미끼: 새우보다 쉬리와 송사리가 나올 비중이 높아요')
-			KEY_Q: f.cancel('채비 회수')
+			KEY_Q:
+				_reset_hand()
+				f.cancel('채비 회수')
 			KEY_I: menu('bag')
 			KEY_J: menu('book')
 			KEY_T: menu('tank')
-			KEY_E:
-				if p.position.distance_to(Vector3(9,.8,42))<3: menu('tank')
 			KEY_R:
+				_reset_hand()
 				f.cancel()
 				p.position=Vector3(0,.65,36)
 				p.rotation.y=0
@@ -633,7 +889,11 @@ func _input(e):
 						f.held=false
 						if f.phase=='charge': f.cancel()
 				if released!=FishingPointer.Release.IGNORE: _tap_to_strike=false
-		if e.button_index==MOUSE_BUTTON_RIGHT: p.zoom=e.pressed
+		if e.button_index==MOUSE_BUTTON_RIGHT and e.pressed!=_right_down:
+			# Right button: strike a bite, then hold to lift the rod in a fight.
+			_right_down=e.pressed
+			p.zoom=e.pressed and f.phase=='idle'
+			f.pull(e.pressed,p,w)
 	if e is InputEventMouseMotion and screen=='play':
 		var delta=pointer.motion(e.device,e.position,e.relative)
 		if pointer.dragging:
@@ -644,7 +904,7 @@ func _input(e):
 func _notification(what):
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
 		if screen=='play': menu('pause')
-		elif screen=='tank':
+		elif screen in ['tank','shop']:
 			_clear_aquarium_focus()
 		if audible: set_audio(false)
 
@@ -657,9 +917,10 @@ func _physics_process(dt):
 	if _aquarium_walk_guard and not _aquarium_movement_held():
 		_aquarium_walk_guard=false
 	if not _aquarium_walk_guard:
-		p.step(dt,f.phase=='idle')
+		# Once the line is out, step within reach of where the cast was made.
+		p.step(dt,f.phase=='idle',f.stance if f.phase in ['wait','bite','fight'] else null)
 	var last=f.phase
-	f.tick(dt,p)
+	f.tick(dt,p,gear.tip.global_position)
 	if screen!='play': return
 	ring_time+=dt
 	if (last=='flight' and f.phase=='wait') or (last=='wait' and f.phase=='bite') or (last=='fight' and f.phase=='idle'):
@@ -681,9 +942,13 @@ func _physics_process(dt):
 	landing.follow()
 	expire-=dt
 func _process(_dt):
+	if screen in ['intro','shop','pause'] and (_shop_recovery_due or not _shop_recovery.is_empty()) and Time.get_ticks_msec()>=_shop_next_replay_msec:
+		_shop_next_replay_msec=Time.get_ticks_msec()+120
+		_step_shop_recovery()
 	if screen=='play':
 		_refresh_pointer_ui()
 		_turn_view(pointer.web_motion(get_viewport().get_visible_rect().size))
+		station_shop.set_offered(_can_open_shop())
 	else:
 		ring_time+=_dt
 		w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))

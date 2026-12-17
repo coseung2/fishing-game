@@ -1,0 +1,295 @@
+extends SceneTree
+## CI: (?m)^Station shop: [1-9]\d* checks, 0 failures$
+## Presentation-leaf tests with real Catalog/Wallet, disposable user:// only.
+const Shop := preload("res://scripts/shop/StationShop.gd")
+const Catalog := preload("res://scripts/shop/ShopCatalog.gd")
+const Wallet := preload("res://scripts/shop/ShopWallet.gd")
+
+class FaultWallet extends Wallet:
+	var fault := 0
+	func _promote(staged: String, dest: String) -> Error:
+		if fault == 1:
+			return ERR_CANT_CREATE
+		if fault == 2:
+			var out := FileAccess.open(dest,FileAccess.WRITE)
+			if out != null:
+				out.store_string("broken private QA generation")
+				out.close()
+			return ERR_CANT_CREATE
+		return super._promote(staged,dest)
+
+var total := 0
+var failed := 0
+var opened := 0
+var exited := 0
+var changed := 0
+var dir := ""
+var stage := SubViewport.new()
+var canvas := CanvasLayer.new()
+var shop: Node
+var wallet: Wallet
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func check(value: bool, label: String) -> void:
+	total+=1
+	if not value:
+		failed+=1
+		push_error(label)
+
+
+func hit(name_: String) -> Button:
+	return canvas.find_child(name_,true,false) as Button
+
+
+func text(name_: String) -> String:
+	return (canvas.find_child(name_,true,false) as Label).text
+
+
+func key(code: Key, echo := false, meta := false) -> InputEventKey:
+	var e:=InputEventKey.new()
+	e.keycode=code
+	e.physical_keycode=code
+	e.pressed=true
+	e.echo=echo
+	e.meta_pressed=meta
+	return e
+
+
+func press(at: Vector2, down: bool, device := 0, canceled := false) -> InputEventMouseButton:
+	var e:=InputEventMouseButton.new()
+	e.button_index=MOUSE_BUTTON_LEFT
+	e.pressed=down
+	e.position=at
+	e.device=device
+	e.canceled=canceled
+	return e
+
+
+func motion(at: Vector2, device := 0) -> InputEventMouseMotion:
+	var e:=InputEventMouseMotion.new()
+	e.position=at
+	e.device=device
+	return e
+
+
+func touch(at: Vector2, index: int, down: bool, canceled := false) -> InputEventScreenTouch:
+	var e:=InputEventScreenTouch.new()
+	e.position=at
+	e.index=index
+	e.pressed=down
+	e.canceled=canceled
+	return e
+
+
+func drag(at: Vector2, index: int) -> InputEventScreenDrag:
+	var e:=InputEventScreenDrag.new()
+	e.position=at
+	e.index=index
+	return e
+
+
+func check_prompt_gestures(at: Vector2) -> void:
+	var far:=at+Vector2(96,-52)
+	var simulated:=InputEvent.DEVICE_ID_EMULATION
+	check(shop.wants_prompt_gui(press(at,true)) and shop.wants_prompt_gui(motion(far))
+		and shop.wants_prompt_gui(motion(at)) and shop.wants_prompt_gui(press(at,false))
+		and opened==0, "Returned mouse drag opened the prompt or leaked an owned step")
+	check(not shop.wants_prompt_gui(motion(at)) and not shop.wants_prompt_gui(press(at,false)),
+		"Released mouse drag retained pointer ownership")
+	check(not shop.wants_prompt_gui(press(Vector2.ZERO,true)) and not shop.wants_prompt_gui(motion(at))
+		and not shop.wants_prompt_gui(press(at,false)) and opened==0, "World press became a tap by crossing the prompt")
+	check(shop.wants_prompt_gui(press(at,true)) and not shop.wants_prompt_gui(press(at,false,1))
+		and shop.wants_prompt_gui(press(at,false,0,true)) and opened==0, "Mouse cancellation or wrong-device release activated")
+	check(shop.wants_prompt_gui(press(at,true)) and shop.wants_prompt_gui(press(at+Vector2(9,0),false))
+		and opened==0, "Large release-only displacement opened the prompt")
+	check(shop.wants_prompt_gui(press(at,true)), "Could not capture mouse before offer loss")
+	shop.set_offered(false)
+	check(shop.wants_prompt_gui(motion(far)), "Offer loss leaked a pointer still down")
+	shop.set_offered(true)
+	check(shop.wants_prompt_gui(press(at,false)) and opened==0, "Reappearing offer revived a canceled tap")
+	check(shop.wants_prompt_gui(press(at,true)), "Could not capture mouse before blur")
+	shop.clear_input()
+	check(not shop.wants_prompt_gui(press(at,false)) and opened==0, "Canceled focus-loss release opened the prompt")
+	check(shop.wants_prompt_gui(press(at,true,simulated)) and shop.wants_prompt_gui(touch(at,7,true))
+		and not shop.wants_prompt_gui(drag(far,8)) and shop.wants_prompt_gui(motion(far,simulated))
+		and shop.wants_prompt_gui(drag(far,7)) and shop.wants_prompt_gui(motion(at,simulated))
+		and shop.wants_prompt_gui(drag(at,7)) and shop.wants_prompt_gui(press(at,false,simulated))
+		and shop.wants_prompt_gui(touch(at,7,false)) and opened==0,
+		"Touch and its emulated peer leaked, wrong contact claimed, or returning drag opened")
+	check(shop.wants_prompt_gui(touch(at,7,true)) and shop.wants_prompt_gui(touch(at,7,false,true))
+		and opened==0, "Canceled raw touch opened the prompt")
+	check(shop.wants_prompt_gui(press(at,true,simulated)) and shop.wants_prompt_gui(touch(at,3,true))
+		and shop.wants_prompt_gui(press(at,false,simulated)) and opened==0
+		and shop.wants_prompt_gui(touch(at,3,false)) and opened==1,
+		"Paired stationary touch was lost or its emulated release opened early")
+	shop.set_opened(false)
+	check(shop.wants_prompt_gui(press(at,true)) and shop.wants_prompt_gui(motion(at+Vector2(4,0)))
+		and opened==1 and shop.wants_prompt_gui(press(at+Vector2(8,0),false)) and opened==2,
+		"Stationary physical mouse tolerance lost or double-triggered")
+	shop.set_opened(false)
+	check(shop.wants_prompt_gui(touch(at,9,true)) and shop.wants_prompt_gui(touch(at,9,false))
+		and opened==3, "Native touchscreen without mouse emulation could not tap")
+	shop.set_opened(false)
+	opened=0 # Preserve the existing independent E/purchase lifecycle expectations.
+
+
+func seed_shop(path: String, profile: Wallet) -> bool:
+	var abs:=ProjectSettings.globalize_path(path)
+	check(DirAccess.dir_exists_absolute(abs),"QA seed directory missing")
+	if profile.initialize_empty()!=Wallet.OK_STATUS: return false
+	for i in range(1,6):
+		if profile.grant_receipt("%032x" % i,"bag")["status"]!=Wallet.OK_STATUS: return false
+	return profile.grant_receipt("%032x" % 6,"tank")["credited"]==5
+
+
+func subdir(label: String) -> String:
+	var path:=dir.path_join(label)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path))
+	return path
+
+
+func bytes_hash(path: String) -> String:
+	return FileAccess.get_sha256(path.path_join(Wallet.FILE_A))+FileAccess.get_sha256(path.path_join(Wallet.FILE_B))
+
+
+func in_view(node: Control) -> bool:
+	var measured:=node.get_global_rect()
+	return measured.position.x>=-1 and measured.position.y>=-1 \
+		and measured.end.x<=float(stage.size.x)+1 and measured.end.y<=float(stage.size.y)+1
+
+
+func run() -> void:
+	dir="user://station-ui-isolated-"+Crypto.new().generate_random_bytes(9).hex_encode()
+	var path:=subdir("normal")
+	root.add_child(stage)
+	stage.size=Vector2i(1280,720)
+	stage.add_child(canvas)
+	shop=Shop.new()
+	stage.add_child(shop)
+	wallet=Wallet.new(path)
+	shop.setup(canvas,wallet)
+	shop.open_requested.connect(func() -> void: opened+=1;shop.set_opened(true))
+	shop.exit_requested.connect(func() -> void: exited+=1;shop.set_opened(false))
+	shop.loadout_changed.connect(func(_snapshot: Dictionary) -> void: changed+=1)
+	await process_frame
+	check(not shop.handle_input(key(KEY_E)) and opened==0,"Closed shop stole the main E key")
+	shop.set_offered(true)
+	await process_frame
+	var prompt:=hit("StationCounterPrompt")
+	check(prompt.is_visible_in_tree(),"Counter reach prompt is not visible")
+	check(not shop.handle_input(key(KEY_E,false,true)) and opened==0,"Meta+E shortcut was consumed")
+	check(shop.wants_prompt_gui(press(prompt.get_global_rect().get_center(),true)) and shop.wants_prompt_gui(press(Vector2.ZERO,false)),"Counter UI lost ownership of a release outside the prompt")
+	check_prompt_gestures(prompt.get_global_rect().get_center())
+	check(shop.handle_input(key(KEY_E,true)) and opened==0,"Autorepeat opened the shop")
+	check(shop.handle_input(key(KEY_E)) and opened==1,"Deliberate E did not request open")
+	check(not prompt.is_visible_in_tree(),"Counter prompt leaked through shop UI")
+	check(text("StationNotice").contains("아직"),"No wallet activation notice")
+	shop.set_access_reason("unowned")
+	check(text("StationNotice")=="이 실행 환경에서는 상점 저장이 지원되지 않아요. 기본 장비로는 계속 낚시할 수 있어요.",
+		"Unowned export implied ordinary activation")
+	shop.set_access_reason("blocked")
+	check(text("StationNotice").contains("기록을 지우지 말고") and not text("StationNotice").contains("지원되지"),
+		"Owned blocked storage was conflated with unavailable profile ownership")
+	check(hit("BuyShrimp").disabled and hit("BuyReinforced").disabled, "Changing copy changed purchase authority")
+	shop.set_access_reason("")
+	shop.set_writes_allowed(true)
+	check(hit("BuyShrimp").disabled and hit("BuyReinforced").disabled,"Unknown wallet allowed paid actions")
+	check(not FileAccess.file_exists(path.path_join(Wallet.FILE_A)) and not FileAccess.file_exists(path.path_join(Wallet.FILE_B)),"Opening the shop initialized a wallet")
+	shop.handle_input(key(KEY_ESCAPE))
+	check(exited==1,"Escape didn't request neutral exit")
+	check(seed_shop(path,wallet) and wallet.snapshot()["balance"]==45,"Real quote seed was not explicit")
+	shop.set_writes_allowed(false)
+	shop.set_opened(true)
+	check(hit("BuyShrimp").disabled and text("StationNotice").contains("이 창"),"Missing authority allowed purchasing")
+	shop.set_writes_allowed(true)
+	check(not hit("BuyShrimp").disabled and not hit("BuyReinforced").disabled,"Ready affordances unavailable")
+	check(text("StationBalance")=="45점","Wrong fictional balance label")
+	check(hit("EquipWorm").disabled and hit("EquipWorm").text=="장착 중","Free worm not default")
+	check(hit("EquipStarter").disabled and hit("EquipStarter").text=="장착 중","Free line not default")
+	check(hit("EquipShrimp").disabled,"Nonexistent bait was equip-able")
+
+	seed(1841)
+	var exact_randi:=randi()
+	seed(1841)
+	var before:=bytes_hash(path)
+	hit("BuyShrimp").pressed.emit()
+	var id: String=shop.get("_action_id")
+	check(id.length()==32 and randi()==exact_randi,"Order did not use independent 128-bit entropy")
+	check(bytes_hash(path)==before and wallet.snapshot()["balance"]==45,"Opening confirmation spent points")
+	check(hit("StationReturn").disabled,"Background Return could steal modal keyboard focus")
+	check(shop.handle_input(key(KEY_ENTER,true)), "Held UI Accept was not consumed before the Control")
+	shop.clear_input()
+	check(shop.get("_action_id")==id and bytes_hash(path)==before,"Blur changed a prepared action")
+	hit("ConfirmShopPurchase").pressed.emit()
+	hit("ConfirmShopPurchase").pressed.emit()
+	var snap:=wallet.snapshot()
+	check(snap["balance"]==40 and snap["shrimp"]==3 and changed==1,"One confirmation should charge exactly once")
+	check(wallet.get("_data")["purchases"].get(id,"")==Catalog.SHRIMP_PACK,"Committed ID not in durable ledger")
+	check(Wallet.new(path).snapshot()["balance"]==40 and Wallet.new(path).snapshot()["shrimp"]==3,"Purchase did not reopen from disk")
+	check(text("StationBalance")=="40점" and not hit("EquipShrimp").disabled,"UI did not reflect committed inventory")
+	check(shop.get("_action_id")=="" and hit("StationReturn").disabled==false,"Committed modal couldn't dismiss cleanly")
+	hit("EquipShrimp").pressed.emit()
+	check(wallet.snapshot()["effective_loadout"]["bait"]==Catalog.SHRIMP and wallet.snapshot()["balance"]==40,"Gear choice spent credits")
+	hit("BuyReinforced").pressed.emit()
+	var line_id:String=shop.get("_action_id")
+	check(line_id.length()==32 and line_id!=id,"Separate deliberate action reused the id")
+	hit("ConfirmShopPurchase").pressed.emit()
+	check(wallet.snapshot()["balance"]==16 and wallet.snapshot()["equipped_line"]==Catalog.REINFORCED_LINE and wallet.snapshot()["effective_loadout"]["line_strength"]==108,"Reinforced line wasn't equipped as in the Wallet rule")
+	check(not hit("BuyReinforced").visible and hit("EquipReinforced").text=="장착 중","Owned line incorrectly presents another buy")
+	for i in 3:
+		var accepted:=wallet.authorize_accepted_cast(wallet.issue_cast_token())
+		check(accepted["shrimp_debited"]==1,"Actual fixture cast didn't consume one paid unit")
+	shop.set_opened(false)
+	shop.set_opened(true)
+	check(wallet.snapshot()["shrimp"]==0 and wallet.snapshot()["effective_loadout"]["bait"]==Catalog.WORM,"Effective free fallback not rendered")
+	hit("EquipStarter").pressed.emit()
+	check(wallet.snapshot()["desired_bait"]==Catalog.SHRIMP and wallet.snapshot()["effective_loadout"]["line_strength"]==102,"Changing line silently discarded bait preference")
+	before=bytes_hash(path)
+	hit("BuyShrimp").pressed.emit()
+	shop.handle_input(key(KEY_ESCAPE))
+	check(bytes_hash(path)==before and shop.get("_action_id")=="" and exited==1,"Cancelling confirmation mutated or closed shop")
+
+	for dims in [Vector2i(1280,720), Vector2i(800,600), Vector2i(844,390), Vector2i(640,360), Vector2i(390,720)]:
+		stage.size=dims
+		await process_frame
+		await process_frame
+		check(in_view(shop.get("_panel")), "Shop escaped viewport "+str(dims))
+		hit("BuyShrimp").pressed.emit()
+		await process_frame
+		check(in_view(shop.get("_confirm_panel")), "Purchase dialog escaped viewport "+str(dims))
+		check(in_view(hit("ConfirmShopPurchase")), "Confirm choice escaped viewport "+str(dims))
+		hit("CancelShopPurchase").pressed.emit()
+
+	var fault_path:=subdir("faults")
+	var broken:=FaultWallet.new(fault_path)
+	check(seed_shop(fault_path,broken),"Real fault fixture seed failed")
+	shop.set_wallet(broken)
+	hit("BuyShrimp").pressed.emit()
+	var retry:String=shop.get("_action_id")
+	broken.fault=1
+	before=bytes_hash(fault_path)
+	hit("ConfirmShopPurchase").pressed.emit()
+	hit("ConfirmShopPurchase").pressed.emit()
+	check(shop.get("_action_id")==retry and bytes_hash(fault_path)==before and broken.snapshot()["balance"]==45,
+		"Write refusal did not preserve the same order without charge")
+	check(hit("ConfirmShopPurchase").text.contains("같은 주문"),"Retry is not explicitly described")
+	broken.fault=0
+	while Time.get_ticks_msec()<int(shop.get("_retry_at")):
+		await process_frame
+	hit("ConfirmShopPurchase").pressed.emit()
+	check(broken.snapshot()["balance"]==40 and broken.get("_data")["purchases"].get(retry,"")==Catalog.SHRIMP_PACK,
+		"Explicit retry used a different id or charged twice")
+	hit("BuyShrimp").pressed.emit()
+	broken.fault=2
+	hit("ConfirmShopPurchase").pressed.emit()
+	check(hit("BuyShrimp").disabled and shop.get("_action_id")=="" and text("StationNotice").contains("다시 구입하지 말고"),
+		"Unknown commit presented a retry or promised a refund")
+	hit("StationReturn").pressed.emit()
+	hit("StationReturn").pressed.emit()
+	check(exited==2,"Two Return activations escaped the closing guard")
+	print("Station shop: %d checks, %d failures" % [total,failed])
+	quit(0 if failed==0 else 1)
