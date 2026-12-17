@@ -78,7 +78,7 @@ func _reset() -> void:
 func _check_help(context: String) -> void:
 	var caption: String = lake.hint.text
 	_check(lake.screen == context and lake.hint.visible
-		and caption.count("M 게임 소리 켜기/끄기(발소리 포함)") == 1
+		and caption.count("M 소리 켜기/끄기") == 1
 		and not caption.contains("M 새소리"), context + ": accurate audio help")
 	_tap(KEY_M)
 	_check(not lake.audible and not player.playing, context + ": guidance does not change input")
