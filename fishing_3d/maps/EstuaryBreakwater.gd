@@ -83,7 +83,7 @@ func ambience()->Dictionary:
 		'birds_stream':'res://maps/audio/gulls.ogg','shore_stream':'res://maps/audio/lapping.ogg'}
 
 func _ready():
-	seed(31337)
+	_seed_construction(31337)
 	noise.seed=9003
 	noise.frequency=.05
 	set_wind(Vector2(-.6,.8),.75)
@@ -183,15 +183,15 @@ func tetrapods():
 	var z=ROOT_Z-1
 	while z>HEAD_Z-6:
 		for row in 3:
-			var x=-3.2-row*1.7+randf_range(-.4,.4)
-			var y=1.3-row*1.1+randf_range(-.3,.2)
-			poses.append(Transform3D(Basis.from_euler(Vector3(randf()*TAU,randf()*TAU,randf()*TAU)).scaled(Vector3.ONE*randf_range(.95,1.15)),Vector3(x,y,z+randf_range(-.5,.5))))
+			var x=-3.2-row*1.7+_build_randf_range(-.4,.4)
+			var y=1.3-row*1.1+_build_randf_range(-.3,.2)
+			poses.append(Transform3D(Basis.from_euler(Vector3(_build_randf()*TAU,_build_randf()*TAU,_build_randf()*TAU)).scaled(Vector3.ONE*_build_randf_range(.95,1.15)),Vector3(x,y,z+_build_randf_range(-.5,.5))))
 		z-=1.6
 	# Around the head of the breakwater.
 	for i in 26:
-		var a=randf_range(-PI*.9,PI*.4)
-		var r=randf_range(3.6,7)
-		poses.append(Transform3D(Basis.from_euler(Vector3(randf()*TAU,randf()*TAU,randf()*TAU)),Vector3(sin(a)*r,randf_range(-.6,1.2),HEAD_Z-2-cos(a)*r*.7)))
+		var a=_build_randf_range(-PI*.9,PI*.4)
+		var r=_build_randf_range(3.6,7)
+		poses.append(Transform3D(Basis.from_euler(Vector3(_build_randf()*TAU,_build_randf()*TAU,_build_randf()*TAU)),Vector3(sin(a)*r,_build_randf_range(-.6,1.2),HEAD_Z-2-cos(a)*r*.7)))
 	batch(tetrapod_mesh(),poses,surface('concrete_wall_004',.45,Color('c7c3b9')))
 
 func lighthouse(at:Vector3,body:Color):
@@ -255,7 +255,7 @@ func east_breakwater():
 	var z=ROOT_Z-2
 	while z>-34:
 		for row in 2:
-			poses.append(Transform3D(Basis.from_euler(Vector3(randf()*TAU,randf()*TAU,randf()*TAU)),Vector3(EAST_X+3.2+row*1.6,1.0-row*1.0,z+randf_range(-.4,.4))))
+			poses.append(Transform3D(Basis.from_euler(Vector3(_build_randf()*TAU,_build_randf()*TAU,_build_randf()*TAU)),Vector3(EAST_X+3.2+row*1.6,1.0-row*1.0,z+_build_randf_range(-.4,.4))))
 		z-=1.7
 	batch(tetrapod_mesh(),poses,surface('concrete_wall_004',.45,Color('c7c3b9')))
 
@@ -281,7 +281,7 @@ func quay():
 		var bollard=lathe([Vector2(.2,0),Vector2(.18,.4),Vector2(.26,.47),Vector2(.26,.55),Vector2(0,.57)],14,paint('2d2f31',.5,.4))
 		draw_mesh(self,bollard,Vector3(x,1.2,ROOT_Z+.9),null)
 	for i in 9:
-		scenery(['plastic_crate_01','wooden_crate_01','old_tyre','metal_jerrycan'][i%4],Vector3(5+i*3.7,1.2,ROOT_Z+2.4+randf()*1.5),randf_range(.5,.9),randf()*TAU,90)
+		scenery(['plastic_crate_01','wooden_crate_01','old_tyre','metal_jerrycan'][i%4],Vector3(5+i*3.7,1.2,ROOT_Z+2.4+_build_randf()*1.5),_build_randf_range(.5,.9),_build_randf()*TAU,90)
 	var shed_roof=surface('corrugated_iron_02',.5,Color('4c79a8'))
 	var steel=paint('6d7378',.5,.6)
 	for x in [10.0,18.0,26.0]:
@@ -300,14 +300,14 @@ func village():
 	var k=0
 	for row in 3:
 		for col in 6:
-			var x=-2+col*8.0+randf_range(-1,1)+row*2.5
-			var z=48+row*9.0+randf_range(-1,1)
+			var x=-2+col*8.0+_build_randf_range(-1,1)+row*2.5
+			var z=48+row*9.0+_build_randf_range(-1,1)
 			if x>EAST_X+2: continue
-			var w=randf_range(5,7)
-			var d=randf_range(4.5,6)
-			var h=randf_range(2.6,3.4)*(2 if (k%5==2) else 1)
+			var w=_build_randf_range(5,7)
+			var d=_build_randf_range(4.5,6)
+			var h=_build_randf_range(2.6,3.4)*(2 if (k%5==2) else 1)
 			var y=height(x,z)
-			var body=slab(Transform3D(Basis(Vector3.UP,randf_range(-.05,.05)),Vector3(x,y+h*.5,z)),Vector3(w,h,d),paint(walls[k%walls.size()],.85))
+			var body=slab(Transform3D(Basis(Vector3.UP,_build_randf_range(-.05,.05)),Vector3(x,y+h*.5,z)),Vector3(w,h,d),paint(walls[k%walls.size()],.85))
 			var roof=surface('corrugated_iron_02',.6,Color(roofs[k%roofs.size()]))
 			for side in [-1.0,1.0]:
 				slab(Transform3D(Basis(Vector3.RIGHT,side*.38),Vector3(x,y+h+.55,z+side*d*.25)),Vector3(w+.5,.08,d*.56),roof,false)
@@ -330,37 +330,37 @@ func beach():
 	# Coastal pine belt (haesongsup) behind the dunes, grass on the dunes.
 	var pines=[]
 	for i in 1300:
-		var x=randf_range(-148,-8)
-		var z=randf_range(44,148)
+		var x=_build_randf_range(-148,-8)
+		var z=_build_randf_range(44,148)
 		var bank=z-zs(x)
 		if bank<11: continue
-		var h=randf_range(7,13)
-		pines.append(Transform3D(Basis(Vector3.UP,randf()*TAU).scaled(Vector3.ONE*h),Vector3(x,height(x,z)-.3,z)))
+		var h=_build_randf_range(7,13)
+		pines.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*h),Vector3(x,height(x,z)-.3,z)))
 	crowns(pines,Vector3(.62,.74,.66),[1,2])
 	var hill=[]
 	for i in 2400:
-		var x=randf_range(-20,148)
-		var z=randf_range(74,148)
+		var x=_build_randf_range(-20,148)
+		var z=_build_randf_range(74,148)
 		if absf(x-54)<10 and z<118: continue
-		hill.append(Transform3D(Basis(Vector3.UP,randf()*TAU).scaled(Vector3.ONE*randf_range(8,14)),Vector3(x,height(x,z)-.3,z)))
+		hill.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*_build_randf_range(8,14)),Vector3(x,height(x,z)-.3,z)))
 	crowns(hill,Vector3(.6,.74,.62))
 	var grass=[]
 	for i in 2600:
-		var x=randf_range(-115,-8)
-		var bank=randf_range(5,14)
+		var x=_build_randf_range(-115,-8)
+		var bank=_build_randf_range(5,14)
 		var z=zs(x)+bank
-		grass.append(Transform3D(Basis(Vector3.UP,randf()*TAU)*Basis(Vector3.RIGHT,randf()*.6).scaled(Vector3.ONE*randf_range(.25,.6)),Vector3(x,height(x,z)+.1,z)))
+		grass.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.6).scaled(Vector3.ONE*_build_randf_range(.25,.6)),Vector3(x,height(x,z)+.1,z)))
 	reeds(grass,'8d9455','cfc98a',.02,1.3)
 	for i in 10:
-		var x=randf_range(-100,-14)
-		scenery(['coast_rocks_01','rock_07','rock_09'][i%3],Vector3(x,-.2,zs(x)-randf_range(1,6)),randf_range(1.5,3.5),randf()*TAU,140)
+		var x=_build_randf_range(-100,-14)
+		scenery(['coast_rocks_01','rock_07','rock_09'][i%3],Vector3(x,-.2,zs(x)-_build_randf_range(1,6)),_build_randf_range(1.5,3.5),_build_randf()*TAU,140)
 	# Reeds along the stream mouth.
 	var mouth=[]
 	for i in 900:
-		var z=randf_range(36,110)
+		var z=_build_randf_range(36,110)
 		var side=-1.0 if i%2 else 1.0
-		var x=54+side*(5.5+1.5*sin(z*.05)+randf_range(-.3,1.8))
-		mouth.append(Transform3D(Basis(Vector3.UP,randf()*TAU)*Basis(Vector3.RIGHT,randf()*.4).scaled(Vector3.ONE*randf_range(.6,1.4)),Vector3(x,height(x,z)+.4,z)))
+		var x=54+side*(5.5+1.5*sin(z*.05)+_build_randf_range(-.3,1.8))
+		mouth.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.4).scaled(Vector3.ONE*_build_randf_range(.6,1.4)),Vector3(x,height(x,z)+.4,z)))
 	reeds(mouth,'7b8a4a','c2bd7c')
 
 func life():

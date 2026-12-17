@@ -20,7 +20,7 @@ func terrain():
 			var c = Color('607148').lerp(Color('a48b68'),1-smoothstep(.9,2.2,absf(d-5+sin(x*.3))))
 			if d<2: c=Color('9d8465')
 			if d>23: c=Color('414e4f')
-			var ao = .68+.23*noise.get_noise_2d(x*6,z*6)+randf()*.14
+			var ao = .68+.23*noise.get_noise_2d(x*6,z*6)+_build_randf()*.14
 			if absf(x-8)<4.6 and absf(z-42)<4: ao*=.5
 			st.set_color(c.lerp(Color.WHITE,.55)*ao)
 			st.add_vertex(Vector3(x,height(x,z),z))
@@ -43,7 +43,7 @@ func pier():
 	solid(Vector3(0,.33,31),Vector3(3,.49,16))
 	for j in range(64):
 		var z = 38.87-j*.25
-		box(Vector3(0,.49,z),Vector3(3,.17,.238),['855841','704d3b','80543b','936447'].pick_random())
+		box(Vector3(0,.49,z),Vector3(3,.17,.238),_build_pick(['855841','704d3b','80543b','936447']))
 	for side in [-1,1]:
 		box(Vector3(side*1.27,.29,31),Vector3(.16,.25,16),'432e27')
 		for j in range(6):
@@ -104,13 +104,13 @@ func forest():
 	var far=[]
 	var reeds=[]
 	for i in range(3650):
-		var x=randf_range(-107,107)
-		var z=randf_range(-107,107)
+		var x=_build_randf_range(-107,107)
+		var z=_build_randf_range(-107,107)
 		var d=shore(x,z)
 		if d<1.4 or absf(d-5)<2 or (absf(x-4)<10 and absf(z-41)<6): continue
-		var h=randf_range(4.0,13.2)
+		var h=_build_randf_range(4.0,13.2)
 		var p=Vector3(x,height(x,z)-.44,z)
-		var tr=Transform3D(Basis(Vector3.UP,randf()*TAU).scaled(Vector3.ONE*h),p)
+		var tr=Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*h),p)
 		if d<36:
 			near.append(tr)
 			solid(p+Vector3.UP*2,Vector3(.34,5,.34))
@@ -149,25 +149,25 @@ func forest():
 	stone.albedo_color=Color('897e70')
 	var rocks=[]
 	for i in 1800:
-		var a=randf()*TAU
-		var point=Vector3(sin(a),0,cos(a))*randf_range(29,47)
+		var a=_build_randf()*TAU
+		var point=Vector3(sin(a),0,cos(a))*_build_randf_range(29,47)
 		if absf(shore(point.x,point.z))>1.7 or (absf(point.x)<3 and point.z>0): continue
 		point.y=height(point.x,point.z)-.09
-		var r=.08+pow(randf(),3)*.69
+		var r=.08+pow(_build_randf(),3)*.69
 		rocks.append(Transform3D(Basis(Vector3.UP,a*13).scaled(Vector3(1.3,.7,1)*r),point))
 	var rock=SphereMesh.new()
 	rock.radial_segments=8
 	rock.rings=4
 	batch(rock,rocks,stone)
 	for i in 5400:
-		var a=randf()*TAU
-		var p=Vector3(sin(a),0,cos(a))*randf_range(31,49)
+		var a=_build_randf()*TAU
+		var p=Vector3(sin(a),0,cos(a))*_build_randf_range(31,49)
 		var d=shore(p.x,p.z)
 		if absf(p.x)<2.2 or d<-.48 or d>2.2 or (p.x<14 and p.z>38 and p.x>0): continue
 		p.y=height(p.x,p.z)
 		for j in 4:
-			var b=Basis(Vector3.UP,randf()*TAU)*Basis(Vector3.RIGHT,randf()*.54)
-			reeds.append(Transform3D(b.scaled(Vector3.ONE*randf_range(.46,1.45)),p+Vector3(randf()*.4,.25,0)))
+			var b=Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.54)
+			reeds.append(Transform3D(b.scaled(Vector3.ONE*_build_randf_range(.46,1.45)),p+Vector3(_build_randf()*.4,.25,0)))
 	var blade=CylinderMesh.new()
 	blade.radial_segments=3
 	blade.rings=0
@@ -176,7 +176,7 @@ func forest():
 	blade.height=1
 	batch(blade,reeds,material('908147'))
 func _ready():
-	seed(45678)
+	_seed_construction(45678)
 	terrain()
 	pier()
 	lodge()
