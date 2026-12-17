@@ -601,8 +601,9 @@ func _credit_committed_catch(rec: Dictionary) -> int:
 	return -1
 
 func _resolve_accepted_cast() -> Dictionary:
-	# Without a working shop the free B/N bait choice stays in charge.
-	var fallback := {'may_cast':true,'loadout':ShopCatalog.free_loadout(),'free_bait':true}
+	# Ordinary play keeps the free B/N bait choice. A launcher-owned shop
+	# profile never falls back to it, even before its wallet is ready.
+	var fallback := {'may_cast':true,'loadout':ShopCatalog.free_loadout(),'free_bait':not _shop_owner.is_valid()}
 	if not _shop_ready():
 		return fallback
 	var token := _shop_wallet.issue_cast_token()
@@ -761,7 +762,7 @@ func _input(e):
 					f.beginner=not f.beginner
 					notify('자동 장력 보조' if f.beginner else '수동 장력 조절')
 			KEY_B,KEY_N:
-				if f.phase=='idle' and _shop_ready():
+				if f.phase=='idle' and (_shop_ready() or _shop_owner.is_valid()):
 					_show_current_tackle()
 				elif f.phase=='idle':
 					if e.physical_keycode==KEY_N:
