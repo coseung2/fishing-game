@@ -13,6 +13,7 @@
    - `nominal_cm`: 보통 크기. 치어, 성어, 대물, 트로피 기준이 여기서 나온다.
    - `young_model`: 어릴 때 무늬가 아주 다르면 치어용 모델을 따로 지정한다.
    - `looks`: 크기군별 색과 무늬 조정.
-6. `Credits.txt`에 출처를 적고 `FishModelTrial`, `SizeClassTrial`을 실행한다.
+   - `vary`: 같은 종 안의 개체 차이. `build` 체형, `shift` 무늬 위치, `marks` 부위별 무늬 진하기, `blotch` 얼룩, `freckle` 점, `warmth` 색감.
+6. `Credits.txt`에 출처를 적고 `FishModelTrial`, `SizeClassTrial`, `IndividualTrial`을 실행한다.
 
 기존 5종의 원본 그림은 `sources/`에 있다. 나머지 사진은 저장소에 넣지 않고 JSON에 주소만 남긴다.

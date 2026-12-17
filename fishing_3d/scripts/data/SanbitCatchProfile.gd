@@ -25,6 +25,11 @@ static func young_model_for(id: int) -> String:
 	return _rows[id].get("young_model", "") if id >= 0 and id < _rows.size() else ""
 
 
+## How strongly individuals of this species differ from each other.
+static func vary_for(id: int) -> Dictionary:
+	return _rows[id].get("vary", {}) if id >= 0 and id < _rows.size() else {}
+
+
 static func looks_for(id: int) -> Dictionary:
 	return _rows[id].get("looks", {}) if id >= 0 and id < _rows.size() else {}
 

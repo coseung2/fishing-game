@@ -1,13 +1,14 @@
 extends MeshInstance3D
 ## One fish, in the fight, on the catch card and in the aquarium.
 ## The catalog names a jointed Blender model, one unit long with the head at +X.
-## Its size class sets colour, pattern, body depth and eye size.
+## Its size class sets colour, pattern, body depth and eye size, and the
+## individual varies around that in build, markings and tone.
 const Catalog := preload("res://scripts/data/SanbitCatchProfile.gd")
 const SizeClass := preload("res://scripts/data/SizeClass.gd")
+const Individual := preload("res://scripts/data/Individual.gd")
 const FISH_LAYER := 2 # Keep out of the lake mirror (layer 1).
 const HOOK := Vector3(.47, 0, 0) # Landing ties the line here.
 
-static var skins := {}
 var coating: ShaderMaterial
 var size_class := SizeClass.ADULT
 var _model: Node3D
@@ -23,7 +24,7 @@ func setup(i: int, cm := 0.0) -> void:
 	var model := Catalog.model_for(i)
 	if size_class == SizeClass.YOUNG and Catalog.young_model_for(i) != "":
 		model = Catalog.young_model_for(i)
-	_mount_model("res://catch/models/" + model, SizeClass.look(i, size_class))
+	_mount_model("res://catch/models/" + model, SizeClass.look(i, size_class), Individual.of(i, cm, Catalog.vary_for(i)) if cm > 0. else {})
 
 
 func motion(speed: float, strength: float) -> void:
@@ -33,7 +34,7 @@ func motion(speed: float, strength: float) -> void:
 	_player.speed_scale = speed * _player.get_animation(cycle).length / TAU # speed: radians per second.
 
 
-func _mount_model(path: String, look := {}) -> void:
+func _mount_model(path: String, look := {}, own := {}) -> void:
 	var scene := load(path + ".glb") as PackedScene
 	if scene == null:
 		push_error("Missing fish model: " + path)
@@ -44,27 +45,59 @@ func _mount_model(path: String, look := {}) -> void:
 	_lip = _skeleton.find_bone("lip")
 	for cycle in [&"Swim", &"Hover"]:
 		_player.get_animation(cycle).loop_mode = Animation.LOOP_LINEAR
-	var key := path + str(look)
-	if not skins.has(key):
-		skins[key] = {"Body": _skin(path, "body", 1., .62), "Eyes": _skin(path, "fins", 0., .3),
-			"Fins": _skin(path, "fins", 0., .12, .75)}
+	var parts := {"Body": _skin(path, "body", 1., .62), "Eyes": _skin(path, "fins", 0., .3),
+		"Fins": _skin(path, "fins", 0., .12, .75)}
 	for part: MeshInstance3D in _skeleton.find_children("*", "MeshInstance3D", true, false):
-		part.material_override = skins[key][String(part.name)]
+		var skin: ShaderMaterial = parts[String(part.name)]
+		part.material_override = skin
 		part.layers = FISH_LAYER
 		part.cast_shadow = SHADOW_CASTING_SETTING_OFF
-		for setting in ["light", "saturation", "contrast", "tint", "bars"]:
-			if look.has(setting) and (setting != "bars" or part.name == "Body"):
-				var value = look[setting]
-				part.material_override.set_shader_parameter(setting, Vector3(value[0], value[1], value[2]) if value is Array else value)
-	coating = skins[key].Body
+		for setting in ["light", "saturation", "contrast"]:
+			skin.set_shader_parameter(setting, float(look.get(setting, 1.)) * float(own.get(setting, 1.)))
+		var cast: Array = look.get("tint", [1., 1., 1.])
+		var warmth: float = own.get("warmth", 0.)
+		skin.set_shader_parameter("tint", Vector3(cast[0] * (1. + .045 * warmth), cast[1], cast[2] * (1. - .07 * warmth)))
+		if part.name == "Body":
+			skin.set_shader_parameter("bars", look.get("bars", 0.))
+			for setting in ["pattern", "shift", "blotch", "freckle", "depth_of_mark"]:
+				if own.has(setting):
+					skin.set_shader_parameter(setting, own[setting])
+	coating = parts.Body
 	_model.scale.y = look.get("depth", 1.)
 	for side in ["eye_L", "eye_R"]:
-		_skeleton.set_bone_pose_scale(_skeleton.find_bone(side), Vector3.ONE * float(look.get("eye", 1.)))
+		_skeleton.set_bone_pose_scale(_skeleton.find_bone(side), Vector3.ONE * float(look.get("eye", 1.)) * float(own.get("eye", 1.)))
+	if not own.is_empty():
+		_build(own)
 	_player.mixer_applied.connect(_pin_lip)
 	add_child(_model)
 	motion(5., .085)
 	# Stagger a school of one species without consuming gameplay RNG.
 	_player.seek(float(get_instance_id() % 997) / 997. * _player.current_animation_length, true)
+
+
+func _build(own: Dictionary) -> void:
+	## Deepen or slim the body joint by joint. A joint passes its scale on, so
+	## each one is set relative to the joint before it.
+	var depth: float = own.head
+	var width: float = own.head
+	_stretch("head", depth, width)
+	for i in 7:
+		_stretch("spine%d" % i, own.depth[i] / depth, own.width[i] / width, own.tail_fin if i == 6 else 1.)
+		depth = own.depth[i]
+		width = own.width[i]
+	for side in ["pectoral_L", "pectoral_R"]:
+		if _skeleton.find_bone(side) >= 0:
+			_skeleton.set_bone_pose_scale(_skeleton.find_bone(side), Vector3.ONE * float(own.pectoral))
+
+
+func _stretch(bone: String, depth: float, width: float, length := 1.) -> void:
+	var index := _skeleton.find_bone(bone)
+	var rest := _skeleton.get_bone_global_rest(index).basis
+	var size := Vector3.ONE
+	for axis in 3: # Joints lie along the body; find which of their axes is up.
+		var direction := rest[axis].normalized()
+		size[axis] = 1. + (depth - 1.) * absf(direction.y) + (width - 1.) * absf(direction.z) + (length - 1.) * absf(direction.x)
+	_skeleton.set_bone_pose_scale(index, size)
 
 
 func _skin(path: String, part: String, relief: float, gloss: float, roughness := .31) -> ShaderMaterial:
