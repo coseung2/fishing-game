@@ -1,11 +1,13 @@
 extends SceneTree
 ## CI: (?m)^Footsteps: wood dock/lodge, gravel, soil; walk/run, blocked, jump, reset, menus, M; 0 writes$
+## CI: (?m)^Footstep guards: stock ground fallback, restored gravel, malformed surface data, true M help$
 ## Stock Lake at 60 Hz in the existing disposable CI checkout. Observe the
 ## actual player/PCM, not speaker quality. No forced surfaces or teleports.
 
 const LAKE := preload("res://Lake.tscn")
+const FOOTSTEPS := preload("res://scripts/audio/SurfaceFootsteps.gd")
 var lake: Node
-var player: AudioStreamPlayer
+var player: FOOTSTEPS
 var walker: CharacterBody3D
 var fault := ""
 var sound_id := 0
@@ -73,7 +75,77 @@ func _reset() -> void:
 		and absf(walker.position.z - 36.0) < 0.01, "R and settling are silent")
 
 
+func _check_help(context: String) -> void:
+	var caption: String = lake.hint.text
+	_check(lake.screen == context and lake.hint.visible
+		and caption.count("M 게임 소리 켜기/끄기(발소리 포함)") == 1
+		and not caption.contains("M 새소리"), context + ": accurate audio help")
+	_tap(KEY_M)
+	_check(not lake.audible and not player.playing, context + ": guidance does not change input")
+
+
+func _test_mesh_guards() -> void:
+	# At the normal diagonal path's centre, not a relocated player or a mock.
+	var path := lake.w.get_node_or_null("HeroApproach/WeatheredGravel") as MeshInstance3D
+	var source: ArrayMesh = path.mesh as ArrayMesh if path != null else null
+	_check(source != null and walker.is_on_floor() and player._underfoot(walker) == &"gravel",
+		"actual authored gravel on the walking route")
+	if source == null:
+		return
+
+	var data := source.surface_get_arrays(0)
+	_check(FOOTSTEPS._valid_gravel_surface(data), "imported stock triangle arrays")
+	# Unsafe array shapes go to the same validator as the mesh, never through
+	# ArrayMesh.add_surface_from_arrays (which itself reports native errors).
+	var wrong := [
+		[Mesh.ARRAY_VERTEX, null], [Mesh.ARRAY_VERTEX, PackedVector2Array()],
+		[Mesh.ARRAY_COLOR, null], [Mesh.ARRAY_COLOR, PackedColorArray()],
+		[Mesh.ARRAY_COLOR, PackedColorArray([Color.WHITE])],
+		[Mesh.ARRAY_INDEX, null], [Mesh.ARRAY_INDEX, PackedInt32Array()],
+		[Mesh.ARRAY_INDEX, PackedInt32Array([0, 1])],
+		[Mesh.ARRAY_INDEX, PackedInt32Array([0, 1, 2, 0])],
+		[Mesh.ARRAY_INDEX, PackedInt32Array([0, -1, 2])],
+		[Mesh.ARRAY_INDEX, PackedInt32Array([0, data[Mesh.ARRAY_VERTEX].size(), 2])],
+		[Mesh.ARRAY_INDEX, PackedInt32Array([0, 0, 0])],
+	]
+	_check(not FOOTSTEPS._valid_gravel_surface([]), "empty surface descriptor")
+	for i in wrong.size():
+		var broken := data.duplicate()
+		broken[wrong[i][0]] = wrong[i][1]
+		_check(not FOOTSTEPS._valid_gravel_surface(broken), "malformed surface case %d" % i)
+	var opacity := data.duplicate(true)
+	var colors: PackedColorArray = opacity[Mesh.ARRAY_COLOR].duplicate()
+	colors[0] = Color(1, 1, 1, NAN)
+	opacity[Mesh.ARRAY_COLOR] = colors
+	_check(not FOOTSTEPS._valid_gravel_surface(opacity), "nonfinite opacity")
+
+	path.name = &"UnboundWeatheredGravel"
+	player.bind_terrain(lake.w)
+	_check(player._underfoot(walker) == &"soil", "missing path falls back to its real soil")
+	path.name = &"WeatheredGravel"
+	path.mesh = null
+	player.bind_terrain(lake.w)
+	_check(player._underfoot(walker) == &"soil", "null mesh falls back to soil")
+	path.mesh = ArrayMesh.new()
+	player.bind_terrain(lake.w)
+	_check(player._underfoot(walker) == &"soil", "zero surfaces falls back to soil")
+	var unpainted := ArrayMesh.new()
+	var unpainted_data := data.duplicate()
+	unpainted_data[Mesh.ARRAY_COLOR] = null
+	unpainted.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, unpainted_data)
+	path.mesh = unpainted
+	player.bind_terrain(lake.w)
+	_check(player._underfoot(walker) == &"soil", "mesh without painted colors falls back to soil")
+	path.mesh = source
+	player.bind_terrain(lake.w)
+	_check(player._underfoot(walker) == &"gravel", "restored authored gravel")
+	path.mesh = null
+	_check(player._underfoot(walker) == &"soil", "changed mesh cannot reuse cached gravel")
+	path.mesh = source
+
+
 func _route() -> void:
+	_check_help("intro")
 	_tap(KEY_ENTER)
 	await _reset()
 	await _hold(KEY_S, 28)
@@ -86,7 +158,9 @@ func _route() -> void:
 	beats.clear()
 	_key(KEY_D, true)
 	_key(KEY_S, true)
-	await _ticks(90)
+	await _ticks(76)
+	_test_mesh_guards()
+	await _ticks(14)
 	_key(KEY_D, false)
 	_key(KEY_S, false)
 	await _ticks(18)
@@ -166,6 +240,8 @@ func _cadence() -> void:
 		_check(beats.size() == 1 and player.playing, "active step before stop")
 		_tap(menu_key)
 		_check(not player.playing, "stop the live voice at once")
+		if menu_key == KEY_ESCAPE:
+			_check_help("pause")
 		await _ticks(24)
 		_check(beats.size() == 1, "held W cannot leak through stop")
 		_key(KEY_W, false)
@@ -212,6 +288,7 @@ func _run() -> void:
 	if DirAccess.remove_absolute(path) != OK or not fault.is_empty():
 		quit(1)
 		return
+	print("Footstep guards: stock ground fallback, restored gravel, malformed surface data, true M help")
 	print("Footsteps: wood dock/lodge, gravel, soil; walk/run, blocked, jump, reset, menus, M; 0 writes")
 	quit(0)
 
