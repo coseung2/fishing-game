@@ -1,6 +1,7 @@
 extends SceneTree
-## CI: (?m)^Extended collection codec: 13 checks, 0 failures; no profile I/O$
+## CI: (?m)^Extended collection codec: 20 checks, 0 failures; no profile I/O$
 const Codec := preload("res://scripts/save/ExtendedCollectionCodec.gd")
+const Reason := Codec.ReadError
 var checks := 0
 var failures := 0
 
@@ -22,7 +23,7 @@ func run() -> void:
 		return
 	for i in Codec.LEGACY_CATALOG_CAP:
 		stock.append(baseline[i].species_id)
-	_check(stock.size() == 9 and stock[0] == "mid_latitude_minnow" and stock[8] == "bluegill", "known legacy catalog prefix")
+	_check(Array(stock) == Codec.STOCK_PREFIX, "all nine literal legacy numeric slots")
 	var extended := stock.duplicate()
 	extended.append("synthetic_future_test")
 	var old_row := {"id": 0, "species": stock[0], "cm10": 98, "grams": 16, "place": "tank"}
@@ -36,11 +37,11 @@ func run() -> void:
 			and typeof(row.grams) == TYPE_INT
 	_check(decoded.get("ok") == true and typed_rows and decoded_rows == [old_row, new_row],
 		"old and prospective rows roundtrip as integers")
-	_check(not Codec.decode(text, stock).get("ok"), "prior catalog refuses future rows as a whole")
-	_check(not Codec.decode('[{"id":0,"cm":9.8,"grams":16,"place":"tank"}]', extended).get("ok"), "legacy array refused by extended codec")
-	_check(not Codec.decode(text.replace("sanbit.collection.v2", "sanbit.collection.v3"), extended).get("ok"), "unsupported version refused")
-	_check(not Codec.decode(text.replace('"id":9', '"id":8,"id":9'), extended).get("ok"), "duplicate serialized key refused")
-	_check(not Codec.decode(text.replace('"bag"', '"none"'), extended).get("ok"), "bad disposition refused")
+	_check(Codec.decode(text, stock).get("error") == Reason.CATALOG_MISMATCH, "prior catalog refuses future rows as a whole")
+	_check(Codec.decode('[{"id":0,"cm":9.8}]', extended).get("error") == Reason.LEGACY_UNVERSIONED, "legacy array refused by extended codec")
+	_check(Codec.decode(text.replace("sanbit.collection.v2", "sanbit.collection.v3"), extended).get("error") == Reason.UNSUPPORTED_VERSION, "unsupported version refused")
+	_check(Codec.decode(text.replace('"id":9', '"id":8,"id":9'), extended).get("error") == Reason.CORRUPT, "duplicate serialized key refused")
+	_check(Codec.decode(text.replace('"bag"', '"none"'), extended).get("error") == Reason.CORRUPT, "bad disposition refused")
 	_check(Codec.encode([old_row, new_row.merged({"species": stock[0]}, true)], extended).is_empty(), "numeric/key mismatch")
 	_check(Codec.encode([new_row.merged({"cm10": 75.2}, true)], extended).is_empty(), "fractional tenths")
 	_check(Codec.encode([new_row.merged({"grams": 0}, true)], extended).is_empty(), "invalid grams")
@@ -49,5 +50,23 @@ func run() -> void:
 	var repeated := extended.duplicate()
 	repeated.append(repeated[0])
 	_check(Codec.encode([old_row], repeated).is_empty(), "duplicate stable catalog key")
+	var reversed_prefix := extended.duplicate()
+	reversed_prefix[0] = stock[1]
+	reversed_prefix[1] = stock[0]
+	_check(Codec.decode(text, reversed_prefix).get("error") == Reason.CATALOG_MISMATCH,
+		"reordered stock prefix fails even if values look like valid ids")
+	_check(Codec.encode([], reversed_prefix).is_empty(), "empty collection cannot bless wrong prefix")
+	var extra := extended.duplicate()
+	extra[extra.size() - 1] = "Bad key"
+	_check(Codec.decode(text, extra).get("error") == Reason.CATALOG_MISMATCH, "stable extension-key contract")
+	_check(Codec.decode(" ".repeat(Codec.MAX_BYTES + 1), extended).get("error") == Reason.OVERSIZE,
+		"oversize distinct from damaged")
+	_check(Codec.decode("{", extended).get("error") == Reason.CORRUPT, "syntax typed corruption")
+	var duplicate_rows := [new_row, old_row, new_row]
+	_check(Codec.decode(Codec.encode(duplicate_rows, extended), extended).get("rows") == duplicate_rows,
+		"order and duplicate catches retained")
+	var invalid := new_row.duplicate()
+	invalid.erase("grams")
+	_check(Codec.encode([invalid], extended).is_empty(), "new codec cannot invent legacy missing fields")
 	print("Extended collection codec: %d checks, %d failures; no profile I/O" % [checks, failures])
 	quit(0 if failures == 0 else 1)
