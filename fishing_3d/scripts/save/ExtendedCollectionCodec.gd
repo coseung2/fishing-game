@@ -44,7 +44,9 @@ static func decode(text: String, catalog_keys: PackedStringArray) -> Dictionary:
 	if not (parsed is Dictionary):
 		return _failure(ReadError.CORRUPT)
 	var format: Variant = parsed.get("format")
-	if format is String and format != FORMAT and format.begins_with("sanbit.collection.v"):
+	if not (format is String):
+		return _failure(ReadError.CORRUPT)
+	if format != FORMAT and format.begins_with("sanbit.collection.v"):
 		var number: String = format.trim_prefix("sanbit.collection.v")
 		if number.is_valid_int():
 			return _failure(ReadError.UNSUPPORTED_VERSION)
