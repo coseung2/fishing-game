@@ -5,8 +5,8 @@ extends SceneTree
 ## XDG_DATA_HOME=HOME/data): --headless --audio-driver Dummy --script tests/DirectFightTrial.gd
 
 const LAKE := preload("res://Lake.tscn")
-const STRAIGHT := 309 # Rainbow trout from the nine-species worm draw.
-const SIDE := 331
+const STRAIGHT := 76113 # Unforced rainbow trout/run from all 34 species.
+const SIDE := 119049 # Unforced carp/side from the same full worm pool.
 const LEFT := MOUSE_BUTTON_LEFT
 const RIGHT := MOUSE_BUTTON_RIGHT
 var lake: Node
@@ -136,9 +136,11 @@ func _cast(roll: int) -> bool:
 		return false
 	if not (await _until("play", "wait", 45)):
 		return false
-	return _need(lake.f.index == (4 if roll == STRAIGHT else 1)
-		and absf(lake.f.timer + (3.329294 if roll == STRAIGHT else 4.694819)) < 0.001,
-		"unforced seeded draw and wait time")
+	var expected_id := 4 if roll == STRAIGHT else 1
+	var expected_delay := 3.242983942 if roll == STRAIGHT else 4.761155433
+	return _need(lake.f.index == expected_id and absf(lake.f.timer + expected_delay) < 0.001,
+		"unforced seeded draw and wait: expected %d/%f; observed %d/%f" %
+		[expected_id, expected_delay, lake.f.index, -lake.f.timer])
 
 
 func _hook(roll: int) -> bool:
@@ -371,7 +373,9 @@ func _exercise() -> bool:
 	await physics_frame
 	_button(LEFT, true)
 	_button(LEFT, false)
-	if not _need(lake.screen == "play" and lake.f.phase == "idle" and lake.f.beginner, "clean entry"):
+	if not _need(lake.screen == "play" and lake.f.phase == "idle" and lake.f.beginner
+		and lake.f.catalog.size() == 34 and lake.f._species_pool("worm").size() == 61,
+		"clean entry with the complete 34-species, 61-ticket worm pool"):
 		return false
 	_button(LEFT, true)
 	await _ticks(3)

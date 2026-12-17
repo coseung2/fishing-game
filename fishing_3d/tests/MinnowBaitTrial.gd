@@ -1,11 +1,20 @@
 extends SceneTree
-## CI: (?m)^Minnow bait: 446 checks, 0 failures$
+## CI: (?m)^Minnow bait: 458 checks, 0 failures$
 ## Run after importing: godot --headless --audio-driver Dummy --path fishing_3d --script tests/MinnowBaitTrial.gd
 ## Real viewport events, stock accepted casts and fishing code. No injected catch or species.
 ## Each bait's first cast uses the Lake physics loop; the remaining flights advance in one tick.
 
 const LAKE := preload("res://Lake.tscn")
 const DT := 1.0 / 60.0
+const HISTORIC_CASTS := 128
+const FIRST_SEED := 143001
+# The 128 original seeds are retained first. These seeds each add exactly
+# one ticket the original corpus misses in the 34-species catalog.
+const EXTRA_ROLLS := {
+	"worm": [143132, 143135, 143140, 143141, 143143, 143146, 143164],
+	"shrimp": [143154, 143203, 143242, 143321],
+	"minnow": [143160],
+}
 const ROW := '[{"id":1,"cm":39.2,"grams":900,"place":"bag"}]\n'
 var lake: Node
 var checks := 0
@@ -112,14 +121,18 @@ func casts(kind: String, base: int) -> void:
 	var seen := {}
 	var special := kind == "minnow"
 	check(equipped(base, special) and not lake.audible, kind + ": selected before charge")
-	for i in 128:
+	var rolls: Array = range(FIRST_SEED, FIRST_SEED + HISTORIC_CASTS)
+	rolls.append_array(EXTRA_ROLLS[kind])
+	for i in rolls.size():
 		# Draw from indices of the same length to witness even repeated ticket slots.
-		seed(143001 + i)
+		var roll: int = rolls[i]
+		seed(roll)
 		var delay := randf_range(2.6, 5.5)
 		var slot: int = slots.pick_random()
 		var following := randi()
+		var covered_before := seen.has(slot)
 		seen[slot] = true
-		seed(143001 + i)
+		seed(roll)
 		mouse(true)
 		if i == 0:
 			fence("charge", base, special)
@@ -138,7 +151,8 @@ func casts(kind: String, base: int) -> void:
 		else:
 			lake.f.tick(0.64, lake.p)
 		check(accepted and lake.f.phase == "wait" and lake.f.index == table[slot]
-			and lake.f.timer == -delay and randi() == following, "%s: ticket/RNG %d" % [kind, i])
+			and lake.f.timer == -delay and randi() == following
+			and (i < HISTORIC_CASTS or not covered_before), "%s: ticket/RNG %d" % [kind, i])
 		if i == 0:
 			fence("wait", base, special)
 			lake.f.tick(-lake.f.timer + DT, lake.p)
@@ -202,7 +216,7 @@ func run() -> void:
 		and not FileAccess.file_exists(path + ".tmp") and not FileAccess.file_exists(path + ".bak"), "journal untouched")
 	lake.free()
 	check(DirAccess.remove_absolute(path) == OK and DirAccess.remove_absolute(folder) == OK, "fixture cleanup")
-	if checks != 446:
+	if checks != 458:
 		failures += 1
 		printerr("MINNOW_FAIL: incomplete exercise")
 	print("Minnow bait: %d checks, %d failures" % [checks, failures])
