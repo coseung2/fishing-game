@@ -1,0 +1,16 @@
+{
+  "species_id": "yellow_perch",
+  "name": "옐로퍼치",
+  "model": "yellow_perch",
+  "nominal_cm": 19,
+  "grams_per_cm3": 0.012,
+  "looks": {},
+  "vary": {
+    "build": 0.94,
+    "shift": 0.51,
+    "marks": 0.56,
+    "blotch": 0.14,
+    "freckle": 0,
+    "warmth": 1.35
+  }
+}

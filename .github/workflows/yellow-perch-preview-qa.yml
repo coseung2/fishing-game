@@ -1,0 +1,47 @@
+name: Yellow perch canonical Godot preview (QA only)
+on:
+  pull_request:
+    types: [opened]
+    branches: [qa/overseas-visual-anchor-85260ff]
+permissions:
+  contents: read
+jobs:
+  canonical-preview:
+    if: github.repository == 'coseung2/fishing-game' && github.event.repository.private == true && github.actor == 'coseung2' && github.event.pull_request.user.login == 'coseung2' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/yellow-perch-canonical-preview-85260ff' && github.event.pull_request.base.sha == '85260ff84a42adf14ae631e48ee9db28f0313e9c' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/workflows/yellow-perch-preview-qa.yml
+            /ci/fish-preview-qa/
+            /fishing_3d/FISH_GUIDE.md
+            /fishing_3d/catalog.json
+            /fishing_3d/Specimen.gd
+            /fishing_3d/Skin.gdshader
+            /fishing_3d/scripts/data/SanbitCatchProfile.gd
+            /fishing_3d/scripts/data/Individual.gd
+            /fishing_3d/scripts/data/SizeClass.gd
+            /fishing_3d/tests/FishModelTrial.gd
+            /fishing_3d/tools/fish/produce.py
+            /fishing_3d/tools/fish/build_fish.py
+            /fishing_3d/tools/fish/preview.gd
+      - name: Build pinned yellow perch and capture canonical 14 views
+        env:
+          APPROVED_QA_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 -IB ci/fish-preview-qa/run.py
+      - name: Retain only candidate preview and evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: private-yellow-perch-preview-${{ github.run_id }}
+          retention-days: 1
+          if-no-files-found: error
+          include-hidden-files: false
+          path: |
+            ${{ runner.temp }}/yellow-perch-preview/preview.png
+            ${{ runner.temp }}/yellow-perch-preview/receipt.json
