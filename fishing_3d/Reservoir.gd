@@ -4,6 +4,19 @@ var mats = {}
 var trees = []
 var sun = DirectionalLight3D.new()
 var water
+
+const WeatherModel := preload("res://WeatherState.gd")
+const WeatherPresets := preload("res://WeatherPresets.gd")
+const WEATHER_SKY := &"sanbit_weather_sky"
+# Only the current reservoir writes the shared sky buffer. An obsolete scene's
+# teardown cannot reset a successor, and the mirror is not a second writer.
+static var _sky_owner := 0
+var _weather := WeatherModel.new()
+var _weather_env: Environment
+var _weather_surface: ShaderMaterial
+var _weather_aquarium := false
+var _weather_applied := WeatherPresets.CLEAR_WEIGHTS
+
 func material(hex):
 	if not mats.has(hex):
 		var m = StandardMaterial3D.new()
@@ -238,7 +251,12 @@ func _ready():
 	preload("res://assets/SetDressing.gd").new().place(self)
 
 func atmosphere():
+	if _sky_owner != 0 and _sky_owner != get_instance_id():
+		RenderingServer.global_shader_parameter_set(WEATHER_SKY, Vector4.ZERO)
+	_sky_owner=get_instance_id()
 	var env=Environment.new()
+	_weather_env=env
+	var clear := WeatherPresets.sample(WeatherPresets.CLEAR_WEIGHTS)
 	var world=WorldEnvironment.new()
 	world.environment=env
 	env.background_mode=Environment.BG_SKY
@@ -247,16 +265,18 @@ func atmosphere():
 	sky.shader=preload('res://Clouds.gdshader')
 	env.sky.sky_material=sky
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color=Color('c3d2dc')
-	env.ambient_light_energy=.73
+	env.ambient_light_color=clear.ambient_color
+	env.ambient_light_energy=clear.ambient_energy
 	env.fog_enabled=true
-	env.fog_density=.0056
-	env.fog_light_color=Color('97abb4')
+	env.fog_density=clear.fog_density
+	env.fog_light_color=clear.fog_color
+	# GLES3 dirties sky radiance on moving sun data when sun scatter is enabled.
+	# Keep the stock zero here; the sky's warm horizon is authored separately.
 	env.fog_sun_scatter=0
 	add_child(world)
-	sun.rotation_degrees=Vector3(-32,72,0)
-	sun.light_color=Color('ffe3ba')
-	sun.light_energy=1.04
+	sun.rotation_degrees=clear.sun_rotation
+	sun.light_color=clear.sun_color
+	sun.light_energy=clear.sun_energy
 	sun.light_angular_distance=.25
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=48
@@ -265,6 +285,7 @@ func atmosphere():
 	g.size=Vector2(110,110)
 	var m=ShaderMaterial.new()
 	m.shader=load('res://Water.gdshader')
+	_weather_surface=m
 	water=draw_mesh(self,g,Vector3.ZERO,m)
 
 	water.layers=2
@@ -276,6 +297,49 @@ func atmosphere():
 	mirror.cull_mask=1
 	mirror.current=true
 	m.set_shader_parameter('surface',reflection.get_texture())
+
+func cycle_weather() -> String:
+	return WeatherPresets.LABELS[_weather.cycle()]
+
+func reset_weather() -> void:
+	_weather.reset()
+	_apply_weather(WeatherPresets.CLEAR_WEIGHTS)
+
+func step_weather(dt: float) -> void:
+	if not _weather_aquarium and _weather.advance(dt):
+		_apply_weather(_weather.weights())
+
+func set_weather_aquarium(active: bool) -> void:
+	if active == _weather_aquarium:
+		return
+	_weather_aquarium=active
+	# The tank shares the world environment. Keep its stock lighting; preserve
+	# the lake's exact pre-visit blend internally and restore it on return.
+	_apply_weather(WeatherPresets.CLEAR_WEIGHTS if active else _weather.weights())
+
+func _apply_weather(weights: Vector3) -> void:
+	if _weather_env == null or _weather_surface == null or _sky_owner != get_instance_id() or weights == _weather_applied:
+		return
+	var frame := WeatherPresets.sample(weights)
+	_weather_env.ambient_light_color=frame.ambient_color
+	_weather_env.ambient_light_energy=frame.ambient_energy
+	_weather_env.fog_density=frame.fog_density
+	_weather_env.fog_light_color=frame.fog_color
+	sun.rotation_degrees=frame.sun_rotation
+	sun.light_color=frame.sun_color
+	sun.light_energy=frame.sun_energy
+	RenderingServer.global_shader_parameter_set(WEATHER_SKY, frame.sky_payload)
+	_weather_surface.set_shader_parameter(&"weather_wind", frame.wind)
+	_weather_surface.set_shader_parameter(&"weather_wave", frame.wave)
+	_weather_surface.set_shader_parameter(&"weather_tint", frame.water_tint)
+	_weather_applied=weights
+
+func _exit_tree() -> void:
+	if _sky_owner == get_instance_id():
+		if _weather_applied != WeatherPresets.CLEAR_WEIGHTS:
+			RenderingServer.global_shader_parameter_set(WEATHER_SKY, Vector4.ZERO)
+		_sky_owner=0
+
 var reflection=SubViewport.new()
 var mirror=Camera3D.new()
 func reflect_lake(cam):

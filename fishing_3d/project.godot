@@ -14,3 +14,10 @@ renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 [physics]
 common/physics_ticks_per_second=60
+
+[shader_globals]
+
+sanbit_weather_sky={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

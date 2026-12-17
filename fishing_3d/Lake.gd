@@ -524,6 +524,7 @@ func menu(next, capture_click=false):
 	else:
 		pointer.stop()
 		_refresh_pointer_ui()
+	w.set_weather_aquarium(next=='tank')
 	tank_cam.current=next=='tank'
 	if next!='tank': p.eye.current=true
 	aquarium_nav.set_opened(next=='tank')
@@ -1215,6 +1216,11 @@ func _route_aquarium_input(e: InputEvent) -> void:
 		return
 	get_viewport().set_input_as_handled()
 
+func _can_switch_weather() -> bool:
+	return (screen=='play' and pointer.mode in ['locked','drag'] and not pointer.down
+		and not _right_down and _relock_touch_index<0 and not _relock_emulated_down
+		and f.phase=='idle' and not f.held and not _aquarium_walk_guard)
+
 func _input(e):
 	if screen=='intro' and is_instance_valid(_points_intro) and _points_intro.visible:
 		if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:
@@ -1301,6 +1307,15 @@ func _input(e):
 				p.rotation.y=0
 				p.eye.rotation.x=-.11
 			KEY_G: w.sun.shadow_enabled=not w.sun.shadow_enabled
+			KEY_K:
+				if e.ctrl_pressed or e.alt_pressed or e.meta_pressed: return
+				get_viewport().set_input_as_handled()
+				if not _can_switch_weather(): return
+				if e.shift_pressed:
+					w.reset_weather()
+					notify('날씨: 산빛 저녁')
+				else:
+					notify('날씨: %s  ·  Shift+K로 기본 날씨' % w.cycle_weather())
 	if e is InputEventMouseButton:
 		if screen!='play':
 			if e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
@@ -1397,6 +1412,7 @@ func _process(_dt):
 	else:
 		ring_time+=_dt
 		w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
+	if screen=='play': w.step_weather(_dt)
 	w.reflect_lake(p.eye)
 	if screen=='tank':
 		for i in range(3,tank.get_child_count()):

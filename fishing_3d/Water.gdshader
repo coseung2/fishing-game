@@ -1,7 +1,9 @@
 shader_type spatial;
 render_mode unshaded;
 
-const vec2 WIND = vec2(0.92848, 0.37139);
+uniform vec2 weather_wind = vec2(0.92848, 0.37139);
+uniform float weather_wave = 1.0;
+uniform vec3 weather_tint = vec3(1.0);
 varying vec3 wp;
 uniform sampler2D surface : filter_linear, repeat_disable;
 uniform vec3 ring = vec3(0.0, 0.0, 10.0);
@@ -38,17 +40,19 @@ void fragment() {
 
 	// World-anchored long crests instead of close-up greyscale grain.
 	// Soften the curl before its screen-space period becomes too small.
-	float along = dot(wp.xz, WIND);
-	float across = dot(wp.xz, vec2(-WIND.y, WIND.x));
+	float along = dot(wp.xz, weather_wind);
+	float across = dot(wp.xz, vec2(-weather_wind.y, weather_wind.x));
 	float phase = 15.5 * along - TIME * 2.16 + 0.55 * sin(across * 1.3 + t * 0.5) + 1.45 * l;
 	float resolved = 1.0 - smoothstep(0.55, 1.65, fwidth(phase));
-	float wind_wave = sin(phase) * resolved;
-	float wind_slope = cos(phase) * resolved * (0.84 + 0.38 * l);
+	float wind_wave = sin(phase) * resolved * weather_wave;
+	float wind_slope = cos(phase) * resolved * (0.84 + 0.38 * l) * weather_wave;
 
 	// Keep the gameplay ring's spread, lifetime, and signal strength.
 	float dist = length(wp.xz - ring.xy) - ring.z * 1.23;
 	float ripple = sin(dist * 21.0) * exp(-abs(dist) * 3.0) * (1.0 - smoothstep(0.0, 3.0, ring.z));
-	vec2 legacy_offset = vec2(g * 0.009, 0.043 * (f + 0.55 * g + 0.7 * l + 0.59 * ripple));
+	// Weather only scales natural wave slopes, never the player's ring.
+	vec2 legacy_offset = vec2(g * 0.009 * weather_wave,
+		0.043 * ((f + 0.55 * g + 0.7 * l) * weather_wave + 0.59 * ripple));
 	vec2 wind_offset = vec2(wind_slope * 0.004, 0.014 * wind_slope + 0.043 * 0.59 * ripple);
 	vec2 uv = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y)
 		+ mix(legacy_offset, wind_offset, near_water) * smoothstep(0.0, 0.16, downward);
@@ -67,5 +71,5 @@ void fragment() {
 	// This is the existing transparent surface, not a depth/refraction pass.
 	float close_transmission = near_water * smoothstep(0.24, 0.68, downward);
 	ALPHA = 0.78 + 0.21 * fresnel - 0.145 * close_transmission;
-	ALBEDO = mix(far_color, near_color, near_water) + 0.073 * ripple;
+	ALBEDO = mix(far_color, near_color, near_water) * weather_tint + 0.073 * ripple;
 }
