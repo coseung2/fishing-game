@@ -1,73 +1,95 @@
 extends RefCounted
 ## Isolated extended-collection schema. No I/O, save path, promotion, or migration.
-## Use only after an independent caller has verified profile ownership.
+## Use only after an independent caller verifies profile ownership. Legacy rows stay v1.
 const FORMAT := "sanbit.collection.v2"
 const MAX_ROWS := 20000
 const MAX_BYTES := 4000000
 const LEGACY_CATALOG_CAP := 9
+const STOCK_PREFIX := [
+	"mid_latitude_minnow", "mid_latitude_carp", "mid_latitude_catfish", "mid_latitude_bass",
+	"mid_latitude_trout_or_salmon", "crucian_carp", "shiri", "northern_snakehead", "bluegill",
+]
 const PLACES := ["bag", "tank", "release"]
+enum ReadError { NONE, CORRUPT, UNSUPPORTED_VERSION, OVERSIZE, CATALOG_MISMATCH, LEGACY_UNVERSIONED }
 
 static func encode(rows: Array, catalog_keys: PackedStringArray) -> String:
-	var checked: Variant = _normalize(rows, catalog_keys)
-	if checked == null:
+	var checked := _normalize(rows, catalog_keys)
+	if not checked.ok:
 		return ""
-	var result := _serialize(checked)
+	var result := _serialize(checked.rows)
 	return result if result.to_utf8_buffer().size() <= MAX_BYTES else ""
 
 static func decode(text: String, catalog_keys: PackedStringArray) -> Dictionary:
-	if text.is_empty() or text.length() > MAX_BYTES or text.to_utf8_buffer().size() > MAX_BYTES:
-		return {"ok": false}
-	var parsed: Variant = JSON.parse_string(text)
-	if not (parsed is Dictionary) or parsed.size() != 2 or parsed.get("format") != FORMAT:
-		return {"ok": false}
+	if text.length() > MAX_BYTES or text.to_utf8_buffer().size() > MAX_BYTES:
+		return _failure(ReadError.OVERSIZE)
+	var json := JSON.new()
+	if text.is_empty() or json.parse(text) != OK:
+		return _failure(ReadError.CORRUPT)
+	var parsed: Variant = json.data
+	if parsed is Array:
+		# It might be v1. Never import automatically or fill in missing fields.
+		return _failure(ReadError.LEGACY_UNVERSIONED)
+	if not (parsed is Dictionary):
+		return _failure(ReadError.CORRUPT)
+	var format: Variant = parsed.get("format")
+	if format is String and format != FORMAT and format.begins_with("sanbit.collection.v"):
+		var number: String = format.trim_prefix("sanbit.collection.v")
+		if number.is_valid_int():
+			return _failure(ReadError.UNSUPPORTED_VERSION)
 	var rows: Variant = parsed.get("rows")
-	if not (rows is Array):
-		return {"ok": false}
-	# Reject duplicate JSON keys, partial or future rows, and ambiguous noncanonical input.
-	var checked: Variant = _normalize(rows, catalog_keys)
-	if checked == null or _serialize(checked) != text:
-		return {"ok": false}
-	# JSON numbers enter as floats; only the checked integer rows leave the codec.
-	return {"ok": true, "rows": checked}
+	if format != FORMAT or parsed.size() != 2 or not (rows is Array):
+		return _failure(ReadError.CORRUPT)
+	var checked := _normalize(rows, catalog_keys)
+	if not checked.ok:
+		return checked
+	# Reject duplicate fields or noncanonical representations. Never silently salvage.
+	if _serialize(checked.rows) != text:
+		return _failure(ReadError.CORRUPT)
+	return checked
 
 static func _serialize(rows: Array) -> String:
 	return JSON.stringify({"format": FORMAT, "rows": rows}, "", true, true)
 
-static func _normalize(rows: Array, catalog_keys: PackedStringArray) -> Variant:
-	if rows.size() > MAX_ROWS or not _valid_catalog(catalog_keys):
-		return null
+static func _failure(error: ReadError) -> Dictionary:
+	return {"ok": false, "error": error}
+
+static func _normalize(rows: Array, catalog_keys: PackedStringArray) -> Dictionary:
+	if rows.size() > MAX_ROWS:
+		return _failure(ReadError.OVERSIZE)
+	if not _valid_catalog(catalog_keys):
+		return _failure(ReadError.CATALOG_MISMATCH)
 	var checked: Array = []
 	for raw in rows:
-		if not (raw is Dictionary):
-			return null
-		var row := _row(raw, catalog_keys)
-		if row.is_empty():
-			return null
-		checked.append(row)
-	return checked
+		if not (raw is Dictionary) or raw.size() != 5:
+			return _failure(ReadError.CORRUPT)
+		var id := _whole(raw.get("id"), 0, 2147483647)
+		var cm10 := _whole(raw.get("cm10"), 1, 100000)
+		var grams := _whole(raw.get("grams"), 1, 100000000)
+		var key: Variant = raw.get("species")
+		var place: Variant = raw.get("place")
+		if id < 0 or cm10 < 0 or grams < 0 or not (key is String) or not _stable_key(key) \
+				or not (place is String) or not PLACES.has(place):
+			return _failure(ReadError.CORRUPT)
+		if id >= catalog_keys.size() or key != catalog_keys[id]:
+			return _failure(ReadError.CATALOG_MISMATCH)
+		# Preserve chronology, including byte-identical rows from separate real catches.
+		checked.append({"id": id, "species": key, "cm10": cm10, "grams": grams, "place": place})
+	return {"ok": true, "error": ReadError.NONE, "rows": checked}
 
 static func _valid_catalog(keys: PackedStringArray) -> bool:
 	if keys.size() < LEGACY_CATALOG_CAP:
 		return false
 	var seen := {}
-	for key in keys:
-		if key.is_empty() or seen.has(key):
+	for i in keys.size():
+		var key := keys[i]
+		if not _stable_key(key) or seen.has(key) or (i < LEGACY_CATALOG_CAP and key != STOCK_PREFIX[i]):
 			return false
 		seen[key] = true
 	return true
 
-static func _row(raw: Dictionary, keys: PackedStringArray) -> Dictionary:
-	if raw.size() != 5:
-		return {}
-	var id := _whole(raw.get("id"), 0, keys.size() - 1)
-	var cm10 := _whole(raw.get("cm10"), 1, 100000)
-	var grams := _whole(raw.get("grams"), 1, 100000000)
-	var key: Variant = raw.get("species")
-	var place: Variant = raw.get("place")
-	if id < 0 or cm10 < 0 or grams < 0 or not (key is String) or key != keys[id] \
-			or not (place is String) or not PLACES.has(place):
-		return {}
-	return {"id": id, "species": key, "cm10": cm10, "grams": grams, "place": place}
+static func _stable_key(key: String) -> bool:
+	return (not key.is_empty() and key.length() <= 64 and key.is_valid_ascii_identifier()
+		and key.to_lower() == key and key.unicode_at(0) >= 97 and key.unicode_at(0) <= 122)
 
 static func _whole(value: Variant, low: int, high: int) -> int:
 	if not (value is int or value is float):
