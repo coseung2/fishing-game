@@ -1,0 +1,313 @@
+extends SceneTree
+## CI: (?m)^Spinning bail: 40 checks, 3 casts, 0 failures, no writes$
+## Headless input replay, not physical keyboard, touch-screen or render proof.
+## Use the same isolated Linux 4.6.1 CI copy as DirectFightTrial.
+const LAKE := preload("res://Lake.tscn")
+const LEFT := MOUSE_BUTTON_LEFT
+const RIGHT := MOUSE_BUTTON_RIGHT
+const TOUCH := InputEvent.DEVICE_ID_EMULATION
+const CENTER := Vector2(640, 360)
+
+var lake: Node
+var checks := 0
+var failures := 0
+var casts := 0
+var mask := 0
+
+
+func _check(ok: bool, label: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		printerr("BAIL_FAIL ", label, " ", lake.screen, "/", lake.f.phase)
+
+
+func _key(code: Key, down: bool, repeat := false, ctrl := false) -> void:
+	var e := InputEventKey.new()
+	e.keycode = code
+	e.physical_keycode = code
+	e.pressed = down
+	e.echo = repeat
+	e.ctrl_pressed = ctrl
+	root.push_input(e, true)
+
+
+func _tap(code: Key) -> void:
+	_key(code, true)
+	_key(code, false)
+
+
+func _mouse(button: MouseButton, down: bool, pos := CENTER, device := 0) -> void:
+	var e := InputEventMouseButton.new()
+	var flag := MOUSE_BUTTON_MASK_LEFT if button == LEFT else MOUSE_BUTTON_MASK_RIGHT
+	mask = (mask | flag) if down else (mask & ~flag)
+	e.device = device
+	e.button_index = button
+	e.button_mask = mask
+	e.pressed = down
+	e.position = pos
+	e.global_position = pos
+	root.push_input(e, true)
+
+
+func _touch(at: Vector2, down: bool, canceled := false) -> void:
+	var e := InputEventScreenTouch.new()
+	e.position = at
+	e.pressed = down
+	e.canceled = canceled
+	root.push_input(e, true)
+
+
+func _pad(down: bool) -> void:
+	var e := InputEventJoypadButton.new()
+	e.device = 1
+	e.button_index = JOY_BUTTON_Y
+	e.pressed = down
+	root.push_input(e, true)
+
+
+func _ticks(count: int) -> void:
+	for i in count:
+		await physics_frame
+
+
+func _until(phase: String, limit: int) -> bool:
+	for i in limit:
+		await physics_frame
+		if lake.screen != "play":
+			return false
+		if lake.f.phase == phase:
+			return true
+	return false
+
+
+func _guard() -> void:
+	var f = lake.f
+	var button: Button = lake.bail_control
+	_tap(KEY_V)
+	_check(not f.bail_open and not button.visible and "베일" in lake.hint.text, "closed at intro")
+	_tap(KEY_ENTER)
+	_check(lake.screen == "play" and button.is_visible_in_tree() and "닫힘" in button.text
+			and button.focus_mode == Control.FOCUS_NONE, "live closed control without focus")
+	_key(KEY_V, true, false, true)
+	_key(KEY_V, false)
+	_key(KEY_V, true, true)
+	_key(KEY_V, false)
+	_check(not f.bail_open, "modified and repeated V do not toggle")
+	seed(92146)
+	var next := randi()
+	seed(92146)
+	var target: Vector3 = f.target
+	_mouse(LEFT, true)
+	_check(f.phase == "idle" and not f.held and "베일" in lake.message.text, "closed never charges")
+	_key(KEY_V, true)
+	_key(KEY_V, true)
+	_key(KEY_V, true, true)
+	_key(KEY_V, false)
+	_mouse(LEFT, false)
+	_check(f.bail_open and "열림" in button.text and f.phase == "idle" and not f.held
+			and f.target == target and randi() == next, "one opening; no cast or RNG from held left")
+	_mouse(LEFT, true)
+	await _ticks(4)
+	_check(f.phase == "charge" and f.power > 0.0, "opened physical charge")
+	_tap(KEY_V)
+	_mouse(LEFT, false)
+	_check(not f.bail_open and f.phase == "idle" and not f.held and f.target == target,
+			"close cancels a charge without phantom release")
+	_pad(true)
+	_pad(true)
+	_pad(false)
+	_check(f.bail_open, "one north-button edge")
+	_mouse(LEFT, true)
+	await _ticks(3)
+	lake.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_tap(KEY_V)
+	_mouse(LEFT, false)
+	_check(lake.screen == "pause" and f.phase == "idle" and f.bail_open
+			and not button.visible and not lake.pointer.down, "focus pause and late release")
+	_tap(KEY_ENTER)
+	_tap(KEY_T)
+	_tap(KEY_V)
+	_check(lake.screen == "tank" and f.bail_open and not button.visible, "tank owns input")
+	_tap(KEY_ESCAPE)
+	_tap(KEY_ENTER)
+	_check(lake.screen == "play" and f.bail_open and not f.held, "neutral re-entry")
+	var at := button.get_global_rect().get_center()
+	_mouse(LEFT, true, at, TOUCH)
+	_check(f.bail_open and not lake.pointer.down, "synthetic-first does not switch or arm")
+	_touch(at, true)
+	_touch(at, true)
+	_touch(CENTER, false, true)
+	_mouse(LEFT, false, CENTER, TOUCH)
+	_check(not f.bail_open and f.phase == "idle" and not lake.pointer.down,
+			"one true touch down, no second activation at cancel or synthetic release")
+	_touch(at, true)
+	_mouse(LEFT, true, at, TOUCH)
+	_mouse(LEFT, false, at, TOUCH)
+	_touch(at, false)
+	_check(f.bail_open and f.phase == "idle" and not f.held, "touch-first opens once")
+	_mouse(LEFT, true, CENTER, TOUCH)
+	var drag := InputEventMouseMotion.new()
+	drag.device = TOUCH
+	drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+	drag.position = at
+	drag.relative = at - CENTER
+	root.push_input(drag, true)
+	_mouse(LEFT, false, at, TOUCH)
+	_check(f.bail_open and f.phase == "idle" and not f.held and not lake.pointer.down,
+			"look drag crossing the control cannot switch or cast")
+
+
+func _cast() -> bool:
+	_tap(KEY_R)
+	await _ticks(20)
+	seed(309)
+	_mouse(LEFT, true)
+	await _ticks(18)
+	_mouse(LEFT, false)
+	_check(lake.f.phase == "flight" and lake.f.bail_open and lake.f.target.z < 22.7,
+			"open normal cast to legal water")
+	if lake.f.phase != "flight": return false
+	casts += 1
+	_tap(KEY_V)
+	_check(lake.f.bail_open, "no in-flight interruption")
+	if not (await _until("wait", 45)): return false
+	_check(lake.f.bail_open and lake.ring_at.is_equal_approx(lake.f.target)
+			and lake.f.index == 4 and absf(lake.f.timer + 3.329294) < 0.001,
+			"unchanged launch, splash and seeded fish")
+	_mouse(LEFT, true)
+	if not (await _until("bite", 350)): return false
+	_mouse(LEFT, false)
+	_check(lake.f.phase == "bite" and not lake.f.held and "베일" in lake.bite_pointer_hint(),
+			"pre-held wait never winds or strikes")
+	return true
+
+
+func _fight() -> bool:
+	var f = lake.f
+	if not (await _cast()): return false
+	_mouse(LEFT, true)
+	await _ticks(4)
+	_check(f.phase == "fight" and f.bail_open and not f.held and not f.tech.winding
+			and f.tech.brake and f.state.distance >= f.initial, "left strikes but pays out")
+	_tap(KEY_V)
+	await _ticks(3)
+	_check(not f.bail_open and not f.held and not f.tech.winding, "closing does not inherit left")
+	_mouse(LEFT, false)
+	_mouse(LEFT, true)
+	await _ticks(3)
+	_check(f.held and f.tech.winding and f.tech.grip > 0, "new crank engages")
+	_tap(KEY_V)
+	_check(f.bail_open and not f.held and not f.tech.winding and f.tech.grip == 0,
+			"opening drops winding immediately")
+	_mouse(LEFT, false)
+	_tap(KEY_Q)
+	if not (await _cast()): return false
+	_mouse(RIGHT, true)
+	await _ticks(7)
+	_check(f.phase == "fight" and f.pulling and f.tech.lift > 0 and f.tech.brake
+			and not f.tech.winding, "open right strike still lifts, cannot reel")
+	_tap(KEY_V)
+	_mouse(LEFT, true)
+	await _ticks(3)
+	_check(not f.bail_open and f.pulling and f.held and not f.tech.winding, "closed lift wins")
+	_mouse(RIGHT, false)
+	await _ticks(3)
+	_check(not f.pulling and f.held and f.tech.winding, "closed downstroke reels")
+	_tap(KEY_Q)
+	_mouse(LEFT, false)
+	return f.phase == "idle" and not f.bail_open and not f.held and not f.pulling
+
+
+func _pair(at: Vector2, down: bool) -> void:
+	# One physical finger and the same viewport's emulated left-button twin.
+	_touch(at, down)
+	_mouse(LEFT, down, at, TOUCH)
+
+
+func _touch_loop() -> bool:
+	var f = lake.f
+	var at: Vector2 = lake.bail_control.get_global_rect().get_center()
+	_pair(CENTER, true)
+	_pair(CENTER, false)
+	_check(f.phase == "idle" and not f.held and not f.bail_open and "베일" in lake.message.text,
+			"closed touch tap cannot cast")
+	_pair(at, true)
+	_pair(at, false)
+	_check(f.bail_open and not lake.pointer.down and not f.held and f.phase == "idle",
+			"touch pair opens once with world released")
+	seed(309)
+	_pair(CENTER, true)
+	await _ticks(18)
+	_check(f.phase == "charge" and lake.pointer.uses_drag and lake.pointer.down
+			and is_equal_approx(f.timer, 0.3), "stationary touch holds uninterrupted charge")
+	_pair(CENTER, false)
+	if f.phase != "flight": return false
+	casts += 1
+	if not (await _until("wait", 45)): return false
+	_check(f.bail_open and f.index == 4 and absf(f.timer + 3.329294) < 0.001
+			and lake.ring_at.is_equal_approx(f.target), "touch splash preserves seeded draw")
+	_pair(at, true)
+	_pair(at, false)
+	_check(not f.bail_open and not f.held and not lake.pointer.down and f.phase == "wait",
+			"touch closes once after splash without cast or wind")
+	if not (await _until("bite", 350)): return false
+	_pair(CENTER, true)
+	_check(f.phase == "bite" and not f.held and lake.bite_pointer_hint() == "지금 떼서 챔질",
+			"touch down is pending strike")
+	_pair(CENTER, false)
+	_check(f.phase == "fight" and not f.held and not f.tech.winding and not lake.pointer.down,
+			"touch release strikes, not a stale crank")
+	_pair(CENTER, true)
+	await _ticks(4)
+	_check(f.phase == "fight" and f.held and f.tech.winding and f.tech.grip > 0,
+			"fresh touch hold reels")
+	_pair(CENTER, false)
+	await _ticks(2)
+	_check(not f.held and not f.tech.winding and not lake.pointer.down and not f.bail_open,
+			"touch release stops winding")
+	return f.phase == "fight"
+
+
+func _run() -> void:
+	var home := OS.get_environment("HOME")
+	var data := OS.get_environment("XDG_DATA_HOME")
+	if (DisplayServer.get_name() != "headless" or not OS.has_feature("linux")
+			or Engine.get_version_info().hex != 0x040601 or Engine.physics_ticks_per_second != 60
+			or not home.is_absolute_path() or data != home.path_join("data")
+			or not OS.get_user_data_dir().begins_with(data + "/")
+			or ProjectSettings.globalize_path("res://project.godot") != home.path_join("fishing_3d/project.godot")):
+		printerr("BAIL_FAIL: isolated Linux CI copy required")
+		quit(2)
+		return
+	var folder := DirAccess.create_temp("sanbit-bail-" + Crypto.new().generate_random_bytes(12).hex_encode(), true)
+	if folder == null or not folder.get_files().is_empty() or not folder.get_directories().is_empty():
+		quit(2)
+		return
+	var path := folder.get_current_dir()
+	root.size = Vector2i(1280, 720)
+	lake = LAKE.instantiate()
+	lake.save_path = path.path_join("catch.json")
+	lake.aquarium_save_path = path.path_join("decor.json")
+	lake._shop_profile_dir = path
+	root.add_child(lake)
+	await physics_frame
+	await _guard()
+	var completed: bool = await _fight()
+	if completed:
+		completed = await _touch_loop()
+	_check(completed and mask == 0 and casts == 3 and lake.records.is_empty()
+			and lake.pending.is_empty() and not lake.pointer.down, "clean two-mouse plus one-touch completion")
+	lake.free()
+	var untouched := folder.get_files().is_empty() and folder.get_directories().is_empty()
+	folder = null
+	if DirAccess.remove_absolute(path) != OK or not untouched or checks != 40 or failures != 0:
+		printerr("BAIL_FAIL coverage ", checks, " failures=", failures, " empty=", untouched)
+		quit(1)
+		return
+	print("Spinning bail: %d checks, %d casts, %d failures, no writes" % [checks, casts, failures])
+	quit(0)
+
+
+func _initialize() -> void:
+	_run.call_deferred()

@@ -73,6 +73,7 @@ func check_bait() -> void:
 	key(KEY_B, true, true)
 	key(KEY_B, false)
 	check(lake.f.bait == 1 and lake.message.text == SHRIMP and lake.expire == 1.0, "echo/up ignored")
+	tap(KEY_V)
 	mouse(true)
 	tap(KEY_B)
 	check(lake.f.phase == "charge" and lake.f.bait == 1 and lake.expire == 1.0, "charge ignores B")

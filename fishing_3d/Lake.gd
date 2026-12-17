@@ -16,6 +16,10 @@ const FishingPointer=preload('res://scripts/input/FishingPointer.gd')
 var pointer=FishingPointer.new()
 var pointer_help: Label
 var pointer_relock := Button.new()
+var bail_control := Button.new()
+var _bail_contacts: Dictionary[Vector3i,bool] = {}
+var _closed_tap:=false
+var _bail_compact:=false
 var _pointer_help_until := 0
 var _pointer_touch := false
 var _relock_touch_index := -1
@@ -170,6 +174,7 @@ func _ready():
 	status=label(20,.045,.055,1170,45)
 	pointer_help=label(18,.045,.12,1170,36)
 	_setup_pointer_relock()
+	_setup_bail()
 	pointer.setup()
 	dot=label(27,.5,.5,35,40)
 	dot.position-=Vector2(5,21)
@@ -538,6 +543,7 @@ func menu(next, capture_click=false):
 	hint.visible=not play
 	message.hide()
 	hud.visible=play
+	_refresh_bail()
 	status.visible=not play
 	status.text='물빛 산책     /     산빛 저수지'
 	title.anchor_top=.49
@@ -552,7 +558,7 @@ func menu(next, capture_click=false):
 			status.hide()
 		'intro','pause':
 			title.text='산빛 저수지' if next=='intro' else '잠시 쉬어 가기'
-			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\n움직이지 않고 왼쪽 버튼을 눌렀다 떼면 던지기\n입질: 마우스 고정 중엔 눌러 감기 / 끌기·터치에선 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질 · 힘겨루기 중 당기기\nB 지렁이/새우     N 작은 물고기 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     Esc 일시 정지'
+			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 베일 버튼으로 열기 → 좌클릭을 눌렀다 떼서 던지기 → 착수 후 닫기\n입질: 좌클릭으로 챔질·감기 / 끌기·터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질·당기기\nB 지렁이/새우     N 작은 물고기 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     Esc 일시 정지'
 		'tank':
 			title.text='나의 수족관'
 			title.anchor_top=.085
@@ -583,6 +589,8 @@ func menu(next, capture_click=false):
 	_points_refresh_intro()
 func _reset_hand():
 	pointer.reset_gesture()
+	_bail_contacts.clear()
+	_closed_tap=false
 	_relock_touch_index=-1
 	_relock_emulated_down=false
 	_tap_to_strike=false
@@ -591,6 +599,113 @@ func _reset_hand():
 	p.stop_actions()
 	f.release_actions()
 	if f.phase=='charge': f.cancel()
+
+func _setup_bail() -> void:
+	ui.add_child(bail_control)
+	# Global fishing input precedes GUI dispatch. Own these contacts exactly
+	# once (including the synthetic mouse twin), without taking jump focus.
+	bail_control.focus_mode=Control.FOCUS_NONE
+	bail_control.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	bail_control.action_mode=BaseButton.ACTION_MODE_BUTTON_PRESS
+	bail_control.accessibility_live=DisplayServer.LIVE_POLITE
+	bail_control.add_theme_font_override('font',preload('res://Gowun.ttf'))
+	bail_control.add_theme_stylebox_override('normal',pointer_relock.get_theme_stylebox('normal'))
+	bail_control.pressed.connect(_toggle_bail)
+	get_viewport().size_changed.connect(_layout_bail)
+	_layout_bail()
+
+func _layout_bail() -> void:
+	# Canvas-items expand keeps a large virtual viewport on small screens.
+	var space:=get_viewport().get_visible_rect().size
+	var pixels:=get_window().size
+	var ratio:=clampf(minf(float(pixels.x)/maxf(1.0,space.x),float(pixels.y)/maxf(1.0,space.y)),.25,1.0)
+	_bail_compact=ratio<.75 or space.x<1024
+	bail_control.text=''
+	if _bail_compact:
+		# Below re-lock and camera guidance, above shop, depth and fight HUD.
+		bail_control.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		bail_control.offset_left=-16-clampf(110/ratio,174,370)
+		bail_control.offset_right=-16
+		bail_control.offset_top=maxf(100,space.y*.12+42)
+		bail_control.offset_bottom=bail_control.offset_top+clampf(48/ratio,76,180)
+		bail_control.add_theme_font_size_override('font_size',roundi(clampf(14/ratio,18,46)))
+	else:
+		bail_control.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+		bail_control.offset_left=-303
+		bail_control.offset_right=-36
+		bail_control.offset_top=-172
+		bail_control.offset_bottom=-96
+		bail_control.add_theme_font_size_override('font_size',18)
+	_refresh_bail()
+
+func _refresh_bail() -> void:
+	bail_control.visible=screen=='play'
+	if not bail_control.visible: return
+	var caption: String
+	if f.phase=='flight':
+		caption='줄 풀림\n착수 뒤 닫기' if _bail_compact else '베일 열림 · 줄 풀림\n착수 후 V 또는 터치로 닫기'
+	elif f.phase=='charge':
+		caption='떼면 투척\nV · 취소' if _bail_compact else '베일 열림 · 떼서 던지기\nV 또는 터치로 취소'
+	elif f.bail_open:
+		caption='베일 열림\nV · 닫기' if _bail_compact else '베일 열림 · 줄 풀림\nV 또는 터치로 닫기'
+	else:
+		caption='베일 닫힘\nV · 열기' if _bail_compact else '베일 닫힘 · 감기 준비\nV 또는 터치로 열기'
+	if bail_control.text!=caption:
+		bail_control.text=caption
+		bail_control.accessibility_name=caption
+		bail_control.add_theme_color_override('font_color',Color('92ebd9') if f.bail_open else Color('fff4dd'))
+
+func _toggle_bail() -> void:
+	if screen!='play' or pointer.mode not in ['drag','locked'] or f.phase=='flight': return
+	# Keep the left contact owned until up; no pre-held tap/strike/wind
+	# can carry over. A right-hand lift or a view drag can continue.
+	_tap_to_strike=false
+	_closed_tap=false
+	pointer_relock.release_focus()
+	f.toggle_bail()
+	_refresh_bail()
+
+func _route_bail(e: InputEvent) -> bool:
+	var channel: Vector3i
+	var contact:=false
+	var at:=Vector2.ZERO
+	if e is InputEventKey and (e.physical_keycode==KEY_V or (e.physical_keycode==KEY_NONE and e.keycode==KEY_V)):
+		channel=Vector3i(0,e.device,0)
+		if e.is_pressed() and (e.ctrl_pressed or e.alt_pressed or e.meta_pressed): return false
+		if e.echo and e.is_pressed(): return true
+	elif e is InputEventJoypadButton and e.button_index==JOY_BUTTON_Y:
+		# Supplemental bail shortcut only, not a complete gamepad scheme.
+		channel=Vector3i(1,e.device,0)
+	elif e is InputEventScreenDrag:
+		return _bail_contacts.has(Vector3i(2,e.device,e.index))
+	elif e is InputEventScreenTouch:
+		channel=Vector3i(2,e.device,e.index)
+		at=e.position
+		contact=true
+	elif e is InputEventMouseMotion:
+		return _bail_contacts.has(Vector3i(3,e.device,0))
+	elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
+		channel=Vector3i(3,e.device,0)
+		if e.pressed and pointer.mode=='locked' and e.device!=InputEvent.DEVICE_ID_EMULATION: return false
+		at=e.position
+		contact=true
+	else:
+		return false
+	if e.is_canceled() or not e.is_pressed():
+		return _bail_contacts.erase(channel)
+	if _bail_contacts.has(channel): return true
+	if contact and (pointer.down or not bail_control.is_visible_in_tree() or not bail_control.get_global_rect().has_point(at)):
+		return false
+	if contact:
+		_pointer_touch=e is InputEventScreenTouch or e.device==InputEvent.DEVICE_ID_EMULATION
+		_refresh_pointer_ui()
+	var physical:=not contact or e.device!=InputEvent.DEVICE_ID_EMULATION
+	var first:=physical and not _bail_contacts.values().has(true)
+	_bail_contacts[channel]=physical
+	# Like the re-lock control, switch on physical down. A canceled/late
+	# release never acts. Touch's mouse peer is consumed, not a second click.
+	if first: _toggle_bail()
+	return true
 
 func _setup_pointer_relock() -> void:
 	ui.add_child(pointer_relock)
@@ -642,7 +757,7 @@ func _show_pointer_help(capture_unavailable: bool = false) -> void:
 	elif capture_unavailable:
 		pointer_help.text='고정되지 않았어요. 끌어서 시점을 바꾸거나 L로 다시 시도하세요.'
 	else:
-		pointer_help.text='끌어서 시점 이동 / 움직이지 않고 눌렀다 떼면 던지기'
+		pointer_help.text='끌어서 시점 이동 / 베일을 열고 가만히 눌렀다 떼면 던지기'
 	_refresh_pointer_ui()
 
 func _refresh_pointer_ui() -> void:
@@ -653,6 +768,7 @@ func _refresh_pointer_ui() -> void:
 func bite_pointer_hint() -> String:
 	if _tap_to_strike and pointer.down and not pointer.dragging:
 		return '지금 떼서 챔질'
+	if f.bail_open: return '챔질 후 베일을 닫고 다시 눌러 감기'
 	if pointer.mode!='locked' or _pointer_touch:
 		return '톡 눌러 떼고 다시 눌러 감기'
 	return '지금 눌러 감기'
@@ -1232,6 +1348,9 @@ func _input(e):
 			get_viewport().set_input_as_handled()
 		return # Unhandled events go to real shop Controls, never to fishing.
 	if screen=='play':
+		if _route_bail(e):
+			get_viewport().set_input_as_handled()
+			return
 		station_shop.set_offered(_can_open_shop())
 		if station_shop.wants_prompt_gui(e):
 			return
@@ -1319,17 +1438,22 @@ func _input(e):
 				if pointer.press(e.device,e.position):
 					# An unlocked look drag must not set the hook on its down event.
 					_tap_to_strike=pointer.uses_drag and f.phase=='bite'
-					if not _tap_to_strike: f.click(true,p,w)
+					# A closed-bail look drag is not a rejected cast. Wait for a tap.
+					_closed_tap=pointer.uses_drag and f.phase=='idle' and not f.bail_open
+					if not _tap_to_strike and not _closed_tap: f.click(true,p,w)
 			else:
 				var released=pointer.release(e.device,e.position)
 				match released:
 					FishingPointer.Release.FISH:
+						if _closed_tap and f.phase=='idle' and not f.bail_open: notify(f.OPEN_BAIL_HINT)
 						if _tap_to_strike and f.phase=='bite': f.click(true,p,w)
 						f.click(false,p,w)
 					FishingPointer.Release.DRAG:
 						f.held=false
 						if f.phase=='charge': f.cancel()
-				if released!=FishingPointer.Release.IGNORE: _tap_to_strike=false
+				if released!=FishingPointer.Release.IGNORE:
+					_tap_to_strike=false
+					_closed_tap=false
 		if e.button_index==MOUSE_BUTTON_RIGHT and e.pressed!=_right_down:
 			# Right button: strike a bite, then hold to lift the rod in a fight.
 			_right_down=e.pressed
@@ -1391,6 +1515,7 @@ func _process(_dt):
 		_step_shop_recovery()
 	if screen=='play':
 		_refresh_pointer_ui()
+		_refresh_bail()
 		_turn_view(pointer.web_motion(get_viewport().get_visible_rect().size))
 		station_shop.set_offered(_can_open_shop())
 	else:

@@ -118,6 +118,7 @@ func run_case(mode: String) -> void:
 	# Even a stale raw bait value cannot bypass protected accepted-cast admission.
 	if not ordinary:
 		lake.f.bait=1
+	key(KEY_V)
 	mouse(true)
 	check(lake.f.phase=="charge","actual game down didn't charge "+mode)
 	key(KEY_B)
