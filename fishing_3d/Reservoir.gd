@@ -1,48 +1,5 @@
-extends Node3D
-var noise = FastNoiseLite.new()
-var mats = {}
-var trees = []
-var sun = DirectionalLight3D.new()
-var water
-func material(hex):
-	if not mats.has(hex):
-		var m = StandardMaterial3D.new()
-		m.albedo_color = Color(hex)
-		m.roughness = .83
-		if hex == 'ffcf80':
-			m.emission_enabled = true
-			m.emission = Color('ffb04c')
-			m.emission_energy_multiplier = .34
-		if hex in ['855841','704d3b','80543b','936447','51362a','432e27','4c3528','855139','72422a','6b4836','634838','614535']:
-			m.albedo_texture = preload('res://nature/weathered_planksDiffuse.webp')
-			m.normal_enabled = true
-			m.normal_texture = preload('res://nature/weathered_planksnor_gl.webp')
-			m.uv1_triplanar=true
-			m.uv1_world_triplanar=true
-			m.uv1_scale=Vector3(.23,.34,.41)
-			m.albedo_color = Color('cdbaa5').lerp(Color.WHITE,randf()*.52)
-		mats[hex] = m
-	return mats[hex]
-func draw_mesh(parent,geo,pos,mat):
-	var o = MeshInstance3D.new()
-	o.mesh = geo
-	o.position = pos
-	o.material_override = mat
-	parent.add_child(o)
-	return o
-func solid(pos,size):
-	var b = StaticBody3D.new()
-	var c = CollisionShape3D.new()
-	c.shape = BoxShape3D.new()
-	c.shape.size = size
-	b.add_child(c)
-	b.position = pos
-	add_child(b)
-func box(pos,size,hex,collide=false):
-	var g = BoxMesh.new()
-	g.size = size
-	if collide: solid(pos,size)
-	return draw_mesh(self,g,pos,material(hex))
+extends 'res://maps/MapBase.gd'
+## 산빛 저수지: the original map. Its terrain, pier, lodge and forest are unchanged.
 func shore(x,z):
 	return Vector2(x,z).length()-37+noise.get_noise_2d(x,z)*minf(9,absf(x)*.83)
 func height(x,z):
@@ -142,16 +99,6 @@ func lodge():
 	bulb.light_color = Color('ffbd75')
 	bulb.omni_range = 6
 	add_child(bulb)
-func batch(geo,poses,mat):
-	var mm=MultiMesh.new()
-	mm.transform_format=MultiMesh.TRANSFORM_3D
-	mm.mesh=geo
-	mm.instance_count=poses.size()
-	for i in poses.size(): mm.set_instance_transform(i,poses[i])
-	var node=MultiMeshInstance3D.new()
-	node.multimesh=mm
-	node.material_override=mat
-	add_child(node)
 func forest():
 	var near=[]
 	var far=[]
@@ -276,14 +223,10 @@ func atmosphere():
 	mirror.cull_mask=1
 	mirror.current=true
 	m.set_shader_parameter('surface',reflection.get_texture())
-var reflection=SubViewport.new()
-var mirror=Camera3D.new()
-func reflect_lake(cam):
-	var size=get_viewport().get_visible_rect().size
-	var width=640 if sun.shadow_enabled else 384
-	var resolution=Vector2i(width,maxi(144,roundi(width*size.y/size.x)))
-	if reflection.size!=resolution: reflection.size=resolution
-	mirror.fov=cam.fov
-	var direction=(-cam.global_basis.z).bounce(Vector3.UP)
-	var point=cam.global_position*Vector3(1,-1,1)
-	mirror.look_at_from_position(point,point+direction,Vector3.UP)
+
+func cast_blocked(target:Vector3)->bool:
+	return absf(target.x)<1.6 and target.z>22.7
+func has_shop()->bool:
+	return true
+func indoor(at:Vector3)->bool:
+	return abs(at.x-8)<3.5 and abs(at.z-42)<3

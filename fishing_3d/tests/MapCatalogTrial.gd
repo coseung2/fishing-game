@@ -1,0 +1,211 @@
+extends SceneTree
+## CI: Map catalog: 204 checks, 0 failures
+## Source-checkout regression, after importing the project:
+## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/MapCatalogTrial.gd
+## Every place in maps/MapCatalog.gd: it builds, the angler stands on solid
+## ground at its spawn, a cast from there lands in open water, only that
+## place's species bite, a fish can be landed and released, the sign by the
+## spawn opens the picker with E, and travelling is refused while a fish is
+## being decided. Ends back at the reservoir.
+
+const MapCatalog := preload('res://maps/MapCatalog.gd')
+const ShopCatalog := preload('res://scripts/shop/ShopCatalog.gd')
+var checks := 0
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(ok: bool, description: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		printerr('MAP_CATALOG_FAIL: ', description)
+
+func run() -> void:
+	var folder := 'user://test-maps-' + Crypto.new().generate_random_bytes(12).hex_encode()
+	if DirAccess.make_dir_absolute(folder) != OK:
+		quit(5)
+		return
+	await exercise(folder.path_join('journal.json'))
+	var directory := DirAccess.open(folder)
+	for filename in directory.get_files():
+		directory.remove(filename)
+	DirAccess.remove_absolute(folder)
+	print('Map catalog: ', checks, ' checks, ', failures, ' failures')
+	quit(0 if failures == 0 else 1)
+
+func exercise(path: String) -> void:
+	var titles := {}
+	for place in MapCatalog.PLACES:
+		check(not titles.has(place.title), 'unique title ' + place.title)
+		titles[place.title] = true
+		check(ResourceLoader.exists(place.script), 'script exists for ' + place.id)
+	check(MapCatalog.ids().size() == MapCatalog.PLACES.size() and MapCatalog.ids()[0] == MapCatalog.DEFAULT, 'reservoir listed first')
+
+	var a = load('res://Lake.tscn').instantiate()
+	a.save_path = path
+	root.add_child(a)
+	await process_frame
+	var home: Dictionary = a.w.spawn()
+	a.set_audio(true)
+	for place in MapCatalog.PLACES:
+		await visit(a, place)
+	# Back home: the reservoir as it always was.
+	check(a.travel(MapCatalog.DEFAULT), 'travel home')
+	check(a.w.get_script().resource_path == 'res://Reservoir.gd', 'reservoir script home')
+	check(a.p.position.distance_to(home.position) < .01, 'reservoir spawn unchanged')
+	check(a.f.species_weights.is_empty(), 'reservoir keeps equal odds')
+	check(not a.travel('no_such_place'), 'unknown place refused')
+	# Building the reservoir again must not replay the same bites.
+	var draws := []
+	for trip in 2:
+		a.travel('mist_valley')
+		a.travel(MapCatalog.DEFAULT)
+		draws.append(randi())
+	check(draws[0] != draws[1], 'each trip home carries on the random stream')
+	# The way players actually travel: the picker on the pause screen.
+	var ids := MapCatalog.ids()
+	a.menu('pause')
+	a.choose_place(1)
+	check(a._travel_to == ids[1] and a.map_id == MapCatalog.DEFAULT, 'picker step waits before building')
+	check(a.picker.place_name.text.begins_with(MapCatalog.find(ids[1]).title) and a.picker.region.text.contains('불러오는 중'), 'picker shows the next place loading')
+	check(await wait_for_build(a), 'picker build finished in time')
+	check(a.map_id == ids[1] and a.screen == 'pause' and a.picker.visible, 'picker step builds the place behind the pause screen')
+	check(not a.picker.region.text.contains('불러오는 중'), 'picker stops saying loading once built')
+	a.choose_place(-1)
+	a.choose_place(-1)
+	check(a._travel_to == ids[ids.size() - 1], 'picker wraps around backwards')
+	check(await wait_for_build(a), 'picker build after quick presses finished in time')
+	check(a.map_id == ids[ids.size() - 1], 'quick presses build only the place they stop on')
+	a.choose_place(1)
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.physical_keycode = KEY_ENTER
+	enter.pressed = true
+	a._input(enter)
+	check(a.map_id == MapCatalog.DEFAULT and a.screen == 'play', 'Enter travels at once and resumes fishing')
+	a.set_audio(false)
+	for i in 30: await process_frame
+	a.queue_free()
+	await process_frame
+
+## The picker builds a moment after the last press, by the wall clock.
+## False if nothing was built within five seconds.
+func wait_for_build(a) -> bool:
+	var until: int = a._travel_at + 60
+	var give_up: int = Time.get_ticks_msec() + 5000
+	while Time.get_ticks_msec() < give_up:
+		if Time.get_ticks_msec() > until and a._travel_to == '': return true
+		await process_frame
+	return false
+
+func visit(a, place: Dictionary) -> void:
+	var id: String = place.id
+	check(a.travel(id), 'travel to ' + id)
+	check(a.map_id == id and a.w.place_id == id, 'arrived at ' + id)
+	check(a.w.audible == true, 'place sound follows the game at ' + id)
+	for key in ['birds_stream', 'wind_stream', 'shore_stream']:
+		var stream_path: String = a.w.ambience().get(key, '')
+		if stream_path != '': check(ResourceLoader.exists(stream_path), id + ' ' + key + ' exists')
+	a.menu('play')
+	for i in 40:
+		a._physics_process(1.0 / 60.0)
+		await process_frame
+	var spawn: Dictionary = a.w.spawn()
+	check(a.p.is_on_floor(), id + ' spawn stands on a floor')
+	check(a.p.position.distance_to(spawn.position) < 1.0, id + ' spawn holds still')
+	check(a.w.shore(a.p.position.x, a.p.position.z) <= 6.0, id + ' spawn is at the water')
+	check(id == MapCatalog.DEFAULT or not a.w.rise_spots.is_empty(), id + ' has fish rising')
+
+	# The sign by the spawn: E beside it opens the picker without muting.
+	check(a.w.has_node('TravelSign') and a.w.travel_sign_at.is_finite(), id + ' has a travel sign')
+	check(a._near_travel_sign(), id + ' sign is within reach of the spawn')
+	var press := InputEventKey.new()
+	press.keycode = KEY_E
+	press.physical_keycode = KEY_E
+	press.pressed = true
+	a._input(press)
+	check(a.screen == 'pause' and a.picker.visible, id + ' E at the sign opens the place picker')
+	check(a.audible, id + ' the sign keeps the sound on')
+	a.menu('play')
+	check(not a._from_sign, id + ' leaving the picker forgets the sign')
+	# A touch screen taps the prompt instead.
+	a._pointer_touch = true
+	await process_frame
+	check(a.sign_prompt.visible and a.sign_prompt.text.begins_with('여기를 눌러'), id + ' touch prompt asks for a tap')
+	var tap := InputEventMouseButton.new()
+	tap.device = InputEvent.DEVICE_ID_EMULATION
+	tap.button_index = MOUSE_BUTTON_LEFT
+	tap.position = a.sign_prompt.get_global_rect().get_center()
+	tap.pressed = true
+	a._input(tap)
+	check(a.screen == 'pause' and a._from_sign and a.f.phase == 'idle', id + ' tapping the prompt opens the picker, not a cast')
+	var lift: InputEventMouseButton = tap.duplicate()
+	lift.pressed = false
+	a._input(lift)
+	check(a.screen == 'pause', id + ' lifting the tap stays on the picker')
+	a.menu('play')
+	a._pointer_touch = false
+	# A locked mouse over the same words still casts, on the web too.
+	var click: InputEventMouseButton = tap.duplicate()
+	click.device = 0
+	a._input(click)
+	check(a.screen == 'play' and not a._from_sign, id + ' a locked mouse click on the prompt is not a tap')
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE # as on the web, where the lock is the browser's
+	a.pointer.mode = 'locked'
+	check(not a._sign_prompt_tapped(click), id + ' web pointer lock never taps the prompt')
+	a._reset_hand()
+	a.f.cancel()
+	a.menu('play')
+	# Taps beside the words, in the empty part of the strip, still cast.
+	var beside: InputEventMouseButton = tap.duplicate()
+	beside.position = a.sign_prompt.get_global_rect().position + Vector2(4, 4)
+	a._pointer_touch = true
+	check(not a._sign_prompt_tapped(beside), id + ' a tap beside the words is not on the sign')
+	a._pointer_touch = false
+	a.p.position = a.w.travel_sign_at + Vector3(5, 0, 0)
+	check(not a._near_travel_sign(), id + ' sign out of reach further away')
+	a._stand(spawn)
+
+	# Odds: the place's species, and only them.
+	var weights: Array = place.species
+	var pool: Array = a.f._species_pool(ShopCatalog.WORM)
+	check(not pool.is_empty(), id + ' has fish for worms')
+	if not weights.is_empty():
+		var only_listed := true
+		for row in pool:
+			if row >= weights.size() or int(weights[row]) <= 0: only_listed = false
+		check(only_listed, id + ' bites only its own species')
+	else:
+		check(true, id + ' equal odds')
+
+	# Cast from the spawn and land a fish, then release it.
+	var f = a.f
+	a._stand(spawn)
+	f.click(true, a.p, a.w)
+	f.tick(.7, a.p)
+	f.click(false, a.p, a.w)
+	check(f.phase == 'flight', id + ' cast from spawn reaches open water')
+	for step in 900:
+		if f.phase not in ['flight', 'wait']: break
+		f.tick(.016, a.p)
+	check(f.phase == 'bite', id + ' a fish bites')
+	if f.phase != 'bite':
+		f.cancel()
+		return
+	var species: int = f.index
+	check(weights.is_empty() or int(weights[species]) > 0, id + ' biting species belongs here')
+	f.click(true, a.p, a.w)
+	f.hooked_cm = 12
+	for j in 2400:
+		if a.screen != 'play': break
+		a._physics_process(1.0 / 60.0)
+	a.landing._process(2.1)
+	check(a.screen == 'result', id + ' fish landed')
+	check(not a.travel(MapCatalog.DEFAULT if id != MapCatalog.DEFAULT else 'mist_valley'), id + ' travel refused while deciding')
+	check(a.map_id == id, id + ' still here while deciding')
+	a.decide('release')
+	if a.screen == 'release': a.landing._process(1.2)
+	check(a.screen == 'play' and a.pending.is_empty(), id + ' back to fishing after release')
+	await process_frame

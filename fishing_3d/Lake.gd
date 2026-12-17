@@ -1,5 +1,16 @@
 extends Node3D
 var w=preload('res://Reservoir.gd').new()
+const MapCatalog=preload('res://maps/MapCatalog.gd')
+const MapPicker=preload('res://maps/MapPicker.gd')
+## The place being fished. It is not saved: every visit starts at the reservoir.
+var map_id:=MapCatalog.DEFAULT
+var picker=MapPicker.new()
+var _ambience:={}
+var _travel_to:=''
+var _travel_at:=0
+## The picker was opened from the sign by the dock, not by Esc.
+var _from_sign:=false
+var sign_prompt
 var p=preload('res://Walker.gd').new()
 var f=preload('res://Angling.gd').new()
 var gear=preload('res://Tackle.gd').new()
@@ -135,8 +146,7 @@ func _ready():
 			_points_port=null
 	add_child(w)
 	add_child(p)
-	p.position=Vector3(.31,.62,27)
-	p.rotation.y=.43
+	_arrive()
 	add_child(f)
 	add_child(gear)
 	gear.setup(w,p.eye)
@@ -156,6 +166,7 @@ func _ready():
 		layer.stream.loop=true
 		layer.volume_db=-20
 		add_child(layer)
+	_apply_beds()
 	add_child(splash)
 	add_child(audio)
 	add_child(ui)
@@ -178,6 +189,11 @@ func _ready():
 	message.position.x-=520
 	message.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	message.modulate=Color('ffd38c')
+	sign_prompt=label(23,.5,.76,640,40)
+	sign_prompt.position.x-=320
+	sign_prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	sign_prompt.text='E  다른 낚시터로 가기'
+	sign_prompt.hide()
 	card.game=self
 	ui.add_child(card)
 	if _game_records_allowed():
@@ -225,6 +241,8 @@ func _ready():
 			_points_port=null
 	if _protected_tackle_requested or _points_requested:
 		f.set_cast_resolver(_resolve_accepted_cast)
+	ui.add_child(picker)
+	picker.setup(self)
 	menu('intro')
 	if journal!=null and not journal.notice.is_empty(): status.text=journal.notice
 	if OS.has_feature('web') and not OS.is_userfs_persistent():
@@ -234,7 +252,7 @@ func _stop_unconfirmed_web_boot() -> void:
 	set_physics_process(false)
 	set_process_input(false)
 	# No canonical journal, decorations, wallet, or child-game startup.
-	for pending_node: Node in [w,p,f,gear,wind,shore_audio,splash,audio,hud,pointer_relock,shade,landing,card,tank_cam,tank,aquarium_nav,aquarium_decor,station_shop]:
+	for pending_node: Node in [w,p,f,gear,wind,shore_audio,splash,audio,hud,pointer_relock,shade,landing,card,tank_cam,tank,aquarium_nav,aquarium_decor,station_shop,picker]:
 		pending_node.free()
 	add_child(ui)
 	var blocked: Label = label(24,.06,.65,900,64)
@@ -516,7 +534,8 @@ func menu(next, capture_click=false):
 		# A stationary menu entry must not carry the lake walk's momentum.
 		p.velocity.x=0.0
 		p.velocity.z=0.0
-	if next=='pause': set_audio(false)
+	if next!='pause': _from_sign=false
+	elif not _from_sign: set_audio(false)
 	var play=screen=='play'
 	_reset_hand()
 	if play:
@@ -540,7 +559,7 @@ func menu(next, capture_click=false):
 	message.hide()
 	hud.visible=play
 	status.visible=not play
-	status.text='물빛 산책     /     산빛 저수지'
+	status.text='물빛 산책     /     '+place_title()
 	title.anchor_top=.49
 	title.offset_top=0
 	hint.anchor_top=.66
@@ -552,8 +571,8 @@ func menu(next, capture_click=false):
 			shade.hide()
 			status.hide()
 		'intro','pause':
-			title.text='산빛 저수지' if next=='intro' else '잠시 쉬어 가기'
-			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\n움직이지 않고 왼쪽 버튼을 눌렀다 떼면 던지기\n입질: 마우스 고정 중엔 눌러 감기 / 끌기·터치에선 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질 · 힘겨루기 중 당기기\nB 지렁이/새우     N 작은 물고기 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     Esc 일시 정지'
+			title.text=place_title() if next=='intro' else ('낚시터 이동' if _from_sign else '잠시 쉬어 가기')
+			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\n움직이지 않고 왼쪽 버튼을 눌렀다 떼면 던지기\n입질: 마우스 고정 중엔 눌러 감기 / 끌기·터치에선 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질 · 힘겨루기 중 당기기\nB 지렁이/새우     N 작은 물고기 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     E 표지판에서 낚시터 이동     Esc 일시 정지'
 		'tank':
 			title.text='나의 수족관'
 			title.anchor_top=.085
@@ -579,8 +598,10 @@ func menu(next, capture_click=false):
 					hint.text+=('%02d     '%(i+1))+(f.catalog[i].name+'    ·    '+str(f.catalog[i].depth_min)+' ~ '+str(f.catalog[i].depth_max)+' m    /    최고 %.1f cm  %s'%[longest,SizeClass.NAMES[SizeClass.of(i,longest)]] if count else '미발견')+'\n'
 				else: hint.text+='%s     %d마리     최대 %.1f cm\n'%[f.catalog[i].name,count,longest]
 			if next=='book':
-				status.text='산빛 저수지     /     %d종 중 %d종 발견     /     트로피 %d마리' % [f.catalog.size(),discovered,trophies]
+				status.text='%s     /     %d종 중 %d종 발견     /     트로피 %d마리' % [place_title(),f.catalog.size(),discovered,trophies]
 			hint.text+='\n클릭해서 돌아가기'
+	picker.visible=screen in ['intro','pause']
+	picker.refresh()
 	_points_refresh_intro()
 func _reset_hand():
 	pointer.reset_gesture()
@@ -1121,6 +1142,7 @@ func _show_current_tackle() -> void:
 func _can_open_shop() -> bool:
 	if screen!='play' or f.phase!='idle' or f.held or pointer.down or _aquarium_walk_guard:
 		return false
+	if not w.has_shop(): return false
 	var at: Vector3 = p.global_position
 	if at.x<6.30 or at.x>8.25 or at.z<41.0 or at.z>43.0 or at.y<.58 or at.y>.86 or not p.is_on_floor():
 		return false
@@ -1241,6 +1263,10 @@ func _input(e):
 			return
 		if _route_pointer_relock(e):
 			return
+		if _sign_prompt_tapped(e):
+			_open_travel_picker()
+			get_viewport().set_input_as_handled()
+			return
 	if e is InputEventScreenTouch and e.pressed:
 		_pointer_touch=true
 	elif e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
@@ -1256,7 +1282,11 @@ func _input(e):
 			menu('pause')
 			return
 		if screen!='play':
-			if e.keycode in [KEY_ENTER,KEY_KP_ENTER]: menu('play')
+			if e.keycode in [KEY_ENTER,KEY_KP_ENTER]:
+				if _travel_to!='': travel(_travel_to)
+				menu('play')
+			elif screen in ['intro','pause'] and e.keycode in [KEY_LEFT,KEY_RIGHT]:
+				choose_place(1 if e.keycode==KEY_RIGHT else -1)
 			return
 		if e.keycode==KEY_TAB and not e.shift_pressed and pointer_relock.visible and not pointer_relock.has_focus():
 			pointer_relock.grab_focus()
@@ -1297,13 +1327,16 @@ func _input(e):
 			KEY_R:
 				_reset_hand()
 				f.cancel()
-				p.position=Vector3(0,.65,36)
-				p.rotation.y=0
-				p.eye.rotation.x=-.11
+				_stand(w.reset_point())
 			KEY_G: w.sun.shadow_enabled=not w.sun.shadow_enabled
+			KEY_E:
+				if _near_travel_sign(): _open_travel_picker()
 	if e is InputEventMouseButton:
 		if screen!='play':
+			# The place picker's own buttons take their clicks.
+			if picker.visible and picker.get_global_rect().has_point(e.position): return
 			if e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+				if _travel_to!='': travel(_travel_to)
 				menu('play',e.device!=InputEvent.DEVICE_ID_EMULATION)
 			return # The entry down/up isn't a fishing gesture.
 		# Include queued captured motion when releasing the cast between frames.
@@ -1378,15 +1411,17 @@ func _physics_process(dt):
 	w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
 	if audible:
 		var land=smoothstep(-1.0,8.0,w.shore(p.position.x,p.position.z))
-		var room=10 if abs(p.position.x-8)<3.5 and abs(p.position.z-42)<3 else 0
-		shore_audio.volume_db=lerpf(shore_audio.volume_db,-10-16*land-room,dt*2)
-		wind.volume_db=lerpf(wind.volume_db,-19+7*land-room,dt*2)
-		audio.volume_db=lerpf(audio.volume_db,-19+6*land-room,dt*2)
+		var room=10 if w.indoor(p.position) else 0
+		shore_audio.volume_db=lerpf(shore_audio.volume_db,_ambience.shore-16*land-room,dt*2)
+		wind.volume_db=lerpf(wind.volume_db,_ambience.wind+7*land-room+w.gust_db(p.position),dt*2)
+		audio.volume_db=lerpf(audio.volume_db,_ambience.birds+6*land-room,dt*2)
 	gear.update_gear(f)
 	landing.follow()
 	expire-=dt
 func _process(_dt):
 	if _points_port!=null: _points_pump()
+	if _travel_to!='' and screen in ['intro','pause'] and Time.get_ticks_msec()>=_travel_at:
+		travel(_travel_to)
 	if screen in ['intro','shop','pause'] and (_shop_recovery_due or not _shop_recovery.is_empty()) and Time.get_ticks_msec()>=_shop_next_replay_msec:
 		_shop_next_replay_msec=Time.get_ticks_msec()+120
 		_step_shop_recovery()
@@ -1394,7 +1429,9 @@ func _process(_dt):
 		_refresh_pointer_ui()
 		_turn_view(pointer.web_motion(get_viewport().get_visible_rect().size))
 		station_shop.set_offered(_can_open_shop())
-	else:
+	sign_prompt.visible=_near_travel_sign()
+	if sign_prompt.visible: sign_prompt.text='여기를 눌러 다른 낚시터로 가기' if _pointer_touch else 'E  다른 낚시터로 가기'
+	if screen!='play':
 		ring_time+=_dt
 		w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
 	w.reflect_lake(p.eye)
@@ -1408,6 +1445,110 @@ func _process(_dt):
 func set_audio(enabled):
 	audible=enabled
 	for layer in [audio,wind,shore_audio]:
-		if enabled: layer.play(randf_range(1.0,12.0))
+		if enabled: layer.play(randf_range(1.0,minf(12.0,layer.stream.get_length()*.8)))
 		else: layer.stop()
 	if not audible: splash.stop()
+	w.set_audible(enabled)
+
+# --- Places -------------------------------------------------------------------
+
+func place_title() -> String:
+	return MapCatalog.find(map_id).get('title','산빛 저수지')
+
+func _stand(at: Dictionary) -> void:
+	p.position=at.position
+	p.rotation.y=at.yaw
+	p.eye.rotation.x=at.get('pitch',-.11)
+	p.velocity=Vector3.ZERO
+
+## True while the angler stands idle beside the sign by the dock.
+func _near_travel_sign() -> bool:
+	if screen!='play' or f.phase!='idle' or f.held or not w.travel_sign_at.is_finite():
+		return false
+	var d:Vector3=p.global_position-w.travel_sign_at
+	return Vector2(d.x,d.z).length()<1.9 and absf(d.y)<1.4
+
+## Both ways in from the sign, E and a tap, open the picker the same way:
+## the pause screen titled for travel, with the sound left on.
+func _open_travel_picker() -> void:
+	_from_sign=true
+	menu('pause')
+
+## A tap (or a free-cursor click) on the sign's words opens the picker too,
+## so touch screens without an E key get the same way in. Its release then
+## lands on the pause screen, where a release does nothing. A real mouse
+## counts only with a free cursor: a locked one (web pointer lock or a
+## captured desktop mouse) always casts.
+func _sign_prompt_tapped(e: InputEvent) -> bool:
+	if not (e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT): return false
+	if not sign_prompt.visible or not _near_travel_sign(): return false
+	if e.device!=InputEvent.DEVICE_ID_EMULATION and (pointer.mode!='drag' or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED): return false
+	# Only the words themselves, not the whole centred strip.
+	var box:Rect2=sign_prompt.get_global_rect()
+	var wide:float=minf(box.size.x,sign_prompt.get_minimum_size().x+24.0)
+	return Rect2(box.get_center()-Vector2(wide*.5,box.size.y*.5),Vector2(wide,box.size.y)).has_point(e.position)
+
+func _arrive() -> void:
+	w.build_travel_sign()
+	_stand(w.spawn())
+	p.bound=w.walk_radius
+	f.species_weights=w.species_weights()
+	_ambience=w.ambience()
+	_apply_beds()
+	w.set_audible(audible)
+	ring_at=Vector3.ZERO
+	ring_time=10.0
+
+## Each place may bring its own looping beds for the three ambience layers.
+## No place swaps the wind bed yet: all keep the shared recording, which the
+## places set only the level of and whose gusts drive the foliage.
+func _apply_beds() -> void:
+	if audio.stream==null: return
+	for pair in [[audio,'birds_stream','res://birds.mp3'],[wind,'wind_stream','res://nature/wind.mp3'],[shore_audio,'shore_stream','res://nature/shore.mp3']]:
+		var layer:AudioStreamPlayer=pair[0]
+		var path:String=_ambience.get(pair[1],pair[2])
+		if layer.stream.resource_path==path: continue
+		layer.stream=load(path)
+		layer.stream.loop=true
+		if audible: layer.play(randf_range(0.0,layer.stream.get_length()*.8))
+
+## Step the destination on the title or pause screen. The place is built a
+## moment later, so quick presses only build the one they stop on.
+func choose_place(step: int) -> void:
+	var ids:=MapCatalog.ids()
+	var from:=ids.find(_travel_to if _travel_to!='' else map_id)
+	_travel_to=ids[posmod(from+step,ids.size())]
+	_travel_at=Time.get_ticks_msec()+350
+	picker.refresh()
+
+## Replaces the world with another place. Refused while a fish is being
+## landed or decided, so a catch is never carried between places.
+func travel(id: String) -> bool:
+	if MapCatalog.find(id).is_empty() or not pending.is_empty() or screen in ['lift','release','result']:
+		_travel_to=''
+		return false
+	_travel_to=''
+	if id==map_id: return true
+	_reset_hand()
+	f.cancel()
+	var shadows: bool=w.sun.shadow_enabled
+	# Free the old place before building the new one, so a single-threaded
+	# web build never holds two worlds at once.
+	var old=w
+	remove_child(old)
+	old.free()
+	# Building a place draws scenery from the shared random stream (the
+	# reservoir even reseeds it), so carry on from a fresh draw afterwards
+	# instead of replaying the same bites after every trip home.
+	var carry_on:=randi()
+	w=MapCatalog.create(id)
+	map_id=id
+	add_child(w)
+	seed(carry_on)
+	move_child(w,0)
+	w.sun.shadow_enabled=shadows
+	gear.world=w
+	_arrive()
+	if screen in ['intro','pause']: menu(screen)
+	return true
+
