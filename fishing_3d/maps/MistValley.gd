@@ -51,7 +51,7 @@ func ambience()->Dictionary:
 	return {'birds':-21.0,'wind':-23.0,'shore':-9.0,'shore_stream':'res://maps/audio/riffle.ogg'}
 
 func _ready():
-	seed(70421)
+	_seed_construction(70421)
 	noise.seed=5521
 	noise.frequency=.05
 	# Morning air drains down the valley; gusts roll through every few seconds.
@@ -108,16 +108,16 @@ func falls():
 	var rocks=[]
 	for i in 70:
 		var side=-1 if i%2==0 else 1
-		var p=Vector3(x+side*(hw(FALL_Z)+randf_range(.3,4)),0,FALL_Z+randf_range(-3,3))
-		p.y=randf_range(-.5,LEDGE+.6)
-		var r=randf_range(.9,2.6)
-		rocks.append(Transform3D(Basis(Vector3.UP,randf()*TAU).rotated(Vector3.RIGHT,randf()*.5).scaled(Vector3(1.2,.8,1.1)*r),p))
+		var p=Vector3(x+side*(hw(FALL_Z)+_build_randf_range(.3,4)),0,FALL_Z+_build_randf_range(-3,3))
+		p.y=_build_randf_range(-.5,LEDGE+.6)
+		var r=_build_randf_range(.9,2.6)
+		rocks.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).rotated(Vector3.RIGHT,_build_randf()*.5).scaled(Vector3(1.2,.8,1.1)*r),p))
 	boulders(rocks,Color('aca799'))
 	for i in 8:
 		var side=-1 if i%2==0 else 1
-		scenery('rock_moss_set_0%d'%(1+i%2),Vector3(x+side*(hw(FALL_Z)+randf_range(1,3.5)),randf_range(-.3,LEDGE*.6),FALL_Z+randf_range(-2,2.5)),randf_range(3,5.5),randf()*TAU,120)
+		scenery('rock_moss_set_0%d'%(1+i%2),Vector3(x+side*(hw(FALL_Z)+_build_randf_range(1,3.5)),_build_randf_range(-.3,LEDGE*.6),FALL_Z+_build_randf_range(-2,2.5)),_build_randf_range(3,5.5),_build_randf()*TAU,120)
 	for i in 5:
-		scenery('boulder_01',Vector3(x+(i-2)*3.4,randf_range(-.3,.2),FALL_Z+6.5+randf()*2),randf_range(2.4,4),randf()*TAU)
+		scenery('boulder_01',Vector3(x+(i-2)*3.4,_build_randf_range(-.3,.2),FALL_Z+6.5+_build_randf()*2),_build_randf_range(2.4,4),_build_randf()*TAU)
 
 func spawn_rock():
 	# A broad, flat granite shelf the angler fishes from.
@@ -126,9 +126,9 @@ func spawn_rock():
 	slab(Transform3D(Basis(Vector3.UP,-.2).rotated(Vector3.FORWARD,.06),Vector3(12.5,.2,-5.3)),Vector3(2.4,.4,2.6),granite)
 	var around=[]
 	for i in 14:
-		var a=randf()*TAU
-		var p=Vector3(14.4+cos(a)*randf_range(2.4,3.6),randf_range(-.1,.2),-6.4+sin(a)*randf_range(2.2,3.2))
-		around.append(Transform3D(Basis(Vector3.UP,a).scaled(Vector3(1.3,.6,1)*randf_range(.4,.95)),p))
+		var a=_build_randf()*TAU
+		var p=Vector3(14.4+cos(a)*_build_randf_range(2.4,3.6),_build_randf_range(-.1,.2),-6.4+sin(a)*_build_randf_range(2.2,3.2))
+		around.append(Transform3D(Basis(Vector3.UP,a).scaled(Vector3(1.3,.6,1)*_build_randf_range(.4,.95)),p))
 	boulders(around,Color('948f84'))
 	prop('fold_chair',Vector3(15.6,.6,-5.4),-.9)
 	prop('tackle_box',Vector3(15.3,.6,-7.4),.4)
@@ -213,19 +213,19 @@ func riverbed():
 	# Pebble bars and mid-stream rocks, then riffles and driftwood downstream.
 	var stones=[]
 	for i in 2600:
-		var z=randf_range(-32,95)
-		var x=cx(z)+randf_range(-1,1)*(hw(z)+5)
+		var z=_build_randf_range(-32,95)
+		var x=cx(z)+_build_randf_range(-1,1)*(hw(z)+5)
 		var d=shore(x,z)
 		if d>4.5 or d<-1.2: continue
 		var y=height(x,z)
-		stones.append(Transform3D(Basis(Vector3.UP,randf()*TAU).scaled(Vector3(1.3,.55,1)*randf_range(.06,.28)),Vector3(x,y-.02,z)))
+		stones.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,.55,1)*_build_randf_range(.06,.28)),Vector3(x,y-.02,z)))
 	boulders(stones,Color('a19b8c'))
 	var mid=[]
 	for i in 60:
-		var z=randf_range(-28,90)
+		var z=_build_randf_range(-28,90)
 		if absf(z-24)<4 or (z>-18 and z<4): continue
-		var x=cx(z)+randf_range(-.8,.8)*hw(z)
-		mid.append(Transform3D(Basis(Vector3.UP,randf()*TAU).scaled(Vector3(1.4,.7,1.1)*randf_range(.5,1.4)),Vector3(x,height(x,z)+.2,z)))
+		var x=cx(z)+_build_randf_range(-.8,.8)*hw(z)
+		mid.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.4,.7,1.1)*_build_randf_range(.5,1.4)),Vector3(x,height(x,z)+.2,z)))
 	boulders(mid,Color('857f74'))
 	for z in [34.0,47.0,61.0,76.0]:
 		var strip=QuadMesh.new()
@@ -235,13 +235,13 @@ func riverbed():
 		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for p in [Vector3(cx(40)+hw(40)+1.5,0,40),Vector3(cx(-24)-hw(-24)-1,0,-24),Vector3(cx(58)-hw(58)-.5,0,58)]:
 		p.y=height(p.x,p.z)
-		scenery('dead_tree_trunk',p,randf_range(4,6),randf()*TAU)
+		scenery('dead_tree_trunk',p,_build_randf_range(4,6),_build_randf()*TAU)
 	for i in 26:
-		var z=randf_range(-30,80)
+		var z=_build_randf_range(-30,80)
 		var side=-1 if i%2 else 1
-		var x=cx(z)+side*(hw(z)+randf_range(.5,3))
+		var x=cx(z)+side*(hw(z)+_build_randf_range(.5,3))
 		if Vector2(x-14.4,z+6.4).length()<4: continue
-		scenery(['rock_moss_set_01','rock_moss_set_02','boulder_01','rock_07','rock_09'][i%5],Vector3(x,height(x,z)-.15,z),randf_range(1.2,3.2),randf()*TAU)
+		scenery(['rock_moss_set_01','rock_moss_set_02','boulder_01','rock_07','rock_09'][i%5],Vector3(x,height(x,z)-.15,z),_build_randf_range(1.2,3.2),_build_randf()*TAU)
 
 func woods():
 	var poses=[]
@@ -249,13 +249,13 @@ func woods():
 	var local=RandomNumberGenerator.new()
 	local.seed=811
 	for i in 4200:
-		var x=randf_range(-99,99)
-		var z=randf_range(-99,99)
+		var x=_build_randf_range(-99,99)
+		var z=_build_randf_range(-99,99)
 		var d=shore(x,z)
 		if d<6.5 or Vector2(x-20,z-4).length()<7 or (absf(z-24)<3 and d<9): continue
 		var y=height(x,z)
-		var h=randf_range(6,15)
-		var tr=Transform3D(Basis(Vector3.UP,randf()*TAU).scaled(Vector3.ONE*h),Vector3(x,y-.4,z))
+		var h=_build_randf_range(6,15)
+		var tr=Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*h),Vector3(x,y-.4,z))
 		poses.append(tr)
 		if Vector2(x-14,z+6).length()<34 and d<22: solid(Vector3(x,y+2,z),Vector3(.34,5,.34))
 	crowns(poses,Vector3(.66,.80,.74))
@@ -267,12 +267,12 @@ func woods():
 		scenery(plants[i%plants.size()],Vector3(x,height(x,z)-.08,z),local.randf_range(.6,1.5),local.randf()*TAU,55)
 	var reeds=[]
 	for i in 1600:
-		var z=randf_range(-25,95)
+		var z=_build_randf_range(-25,95)
 		var side=-1 if i%2 else 1
-		var x=cx(z)+side*(hw(z)+randf_range(-.4,1.6))
+		var x=cx(z)+side*(hw(z)+_build_randf_range(-.4,1.6))
 		if absf(z-24)<3 or Vector2(x-14.4,z+6.4).length()<3.5: continue
 		var p=Vector3(x,height(x,z),z)
-		reeds.append(Transform3D((Basis(Vector3.UP,randf()*TAU)*Basis(Vector3.RIGHT,randf()*.5)).scaled(Vector3.ONE*randf_range(.4,1.1)),p+Vector3(0,.2,0)))
+		reeds.append(Transform3D((Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.5)).scaled(Vector3.ONE*_build_randf_range(.4,1.1)),p+Vector3(0,.2,0)))
 	reeds(reeds,'7f8a4a','bcb97c')
 
 func mist():

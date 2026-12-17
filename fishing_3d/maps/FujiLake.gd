@@ -58,7 +58,7 @@ func ambience()->Dictionary:
 const TORII:=Vector3(27,0,-25)
 
 func _ready():
-	seed(3776)
+	_seed_construction(3776)
 	noise.seed=2236
 	noise.frequency=.05
 	set_wind(Vector2(.4,.9),.3)
@@ -214,8 +214,8 @@ func shrine_island():
 	# The island: rocks, a stone path, a small shrine with a copper roof.
 	var rocks=[]
 	for i in 26:
-		var a=randf()*TAU
-		rocks.append(Transform3D(Basis(Vector3.UP,randf()*TAU).scaled(Vector3(1.3,.7,1.1)*randf_range(.6,1.4)),Vector3(34+cos(a)*7.4,randf_range(-.4,.3),-18+sin(a)*7.4)))
+		var a=_build_randf()*TAU
+		rocks.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,.7,1.1)*_build_randf_range(.6,1.4)),Vector3(34+cos(a)*7.4,_build_randf_range(-.4,.3),-18+sin(a)*7.4)))
 	boulders(rocks,Color('8b857a'))
 	var shrine=Vector3(36,height(36,-21),-21)
 	slab(Transform3D(Basis(),shrine+Vector3(0,.3,0)),Vector3(3.2,.6,2.8),stone(Color('aaa496')))
@@ -281,7 +281,7 @@ func jetty():
 	for i in 3:
 		var b=boat('row')
 		b.position=Vector3(-26.6+(i%2)*5.2,0,-4+i*3.2)
-		b.rotation.y=PI*.5+randf_range(-.1,.1)
+		b.rotation.y=PI*.5+_build_randf_range(-.1,.1)
 		float_on_water(b,.6)
 	# A lone angler rowing a slow circuit far out on the lake.
 	var rower=boat('row')
@@ -292,17 +292,17 @@ func woods():
 	var maples=[]
 	var leaves_at=[]
 	for i in 2600:
-		var x=randf_range(-110,110)
-		var z=randf_range(-110,110)
+		var x=_build_randf_range(-110,110)
+		var z=_build_randf_range(-110,110)
 		var s=shore(x,z)
 		if s<3 or (z>-12 and s<16 and absf(x)<50) or _on_island(x,z): continue
 		var y=height(x,z)
-		var tr=Transform3D(Basis(Vector3.UP,randf()*TAU).scaled(Vector3.ONE*randf_range(7,13)),Vector3(x,y-.3,z))
-		if randf()<.38: maples.append(tr)
+		var tr=Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*_build_randf_range(7,13)),Vector3(x,y-.3,z))
+		if _build_randf()<.38: maples.append(tr)
 		else: pines.append(tr)
 	# Specimen trees along the promenade.
 	for lx in [-44.0,-31.0,-16.0,-6.0,12.0,24.0]:
-		var tr=Transform3D(Basis(Vector3.UP,randf()*TAU).scaled(Vector3.ONE*randf_range(6,8)),Vector3(lx,WALK-.2,_shore_z(lx)+7))
+		var tr=Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*_build_randf_range(6,8)),Vector3(lx,WALK-.2,_shore_z(lx)+7))
 		if int(lx)%2==0: maples.append(tr)
 		else: pines.append(tr)
 		if int(lx)%2==0: leaves_at.append(tr.origin)
@@ -312,17 +312,17 @@ func woods():
 		drift('leaves',p+Vector3(0,.3,0),Vector3(3,.6,3),26,{'color_a':Color('c4361c'),'color_b':Color('e0862a'),'fall_height':5.5,'fall_speed':.5,'size':.05})
 	var grass=[]
 	for i in 1800:
-		var x=randf_range(-60,60)
-		var z=randf_range(14,30)
-		grass.append(Transform3D(Basis(Vector3.UP,randf()*TAU)*Basis(Vector3.RIGHT,randf()*.5).scaled(Vector3.ONE*randf_range(.25,.55)),Vector3(x,height(x,z)+.12,z)))
+		var x=_build_randf_range(-60,60)
+		var z=_build_randf_range(14,30)
+		grass.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.5).scaled(Vector3.ONE*_build_randf_range(.25,.55)),Vector3(x,height(x,z)+.12,z)))
 	reeds(grass,'7c8a4a','b7ae6a',.02,1.4)
 	var susuki=[]
 	for i in 900:
-		var a=randf()*TAU
-		var v=Vector2(cos(a)*100,sin(a)*84)*(lake_radius(a)+randf_range(.0,.05))
+		var a=_build_randf()*TAU
+		var v=Vector2(cos(a)*100,sin(a)*84)*(lake_radius(a)+_build_randf_range(.0,.05))
 		var p=Vector3(CENTER.x+v.x,0,CENTER.z+v.y)
 		if p.z>-12 or _on_island(p.x,p.z): continue
-		susuki.append(Transform3D(Basis(Vector3.UP,randf()*TAU)*Basis(Vector3.RIGHT,randf()*.35).scaled(Vector3.ONE*randf_range(.8,1.5)),Vector3(p.x,height(p.x,p.z)+.5,p.z)))
+		susuki.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.35).scaled(Vector3.ONE*_build_randf_range(.8,1.5)),Vector3(p.x,height(p.x,p.z)+.5,p.z)))
 	reeds(susuki,'9a8a5a','e6dcc0',.02,1.0)
 
 func life():
