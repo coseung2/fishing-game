@@ -98,6 +98,55 @@ func build_travel_sign() -> void:
 		board.add_child(caption)
 	travel_sign_at=at.position
 
+## A place opened by the catalogue gets a private construction stream before entering the
+## tree. The original direct Reservoir boot still uses the legacy globals.
+var _construction_rng: RandomNumberGenerator
+var _construction_float := PackedFloat32Array([0.0])
+const BUILD_UINT32_SPAN := 4294967296.0
+
+func enable_private_construction_rng() -> void:
+	_construction_rng=RandomNumberGenerator.new()
+
+func _seed_construction(value: int) -> void:
+	if _construction_rng==null:
+		seed(value)
+	else:
+		_construction_rng.seed=value
+
+func _build_randf() -> float:
+	if _construction_rng==null:
+		return randf()
+	# Godot 4.6.1's global randf uses one PCG word rounded as binary32,
+	# unlike RandomNumberGenerator.randf(). Preserve the authored layout.
+	_construction_float[0]=float(_construction_rng.randi())/BUILD_UINT32_SPAN
+	return _construction_float[0]
+
+func _build_randf_range(low: float, high: float) -> float:
+	if _construction_rng==null:
+		return randf_range(low,high)
+	# Match the double sampler used by the pinned Godot build's global range.
+	# The local real_t range normally consumes a different number of words.
+	var selector := _construction_rng.randi()
+	var value := 0.0
+	if selector!=0:
+		var scale := 1.0/(BUILD_UINT32_SPAN*BUILD_UINT32_SPAN)
+		while (selector & 0x80000000)==0:
+			selector <<= 1
+			scale *= 0.5
+		var upper := _construction_rng.randi() | 0x80000000
+		var lower := _construction_rng.randi() | 1
+		var significand := float(upper)*BUILD_UINT32_SPAN+float(lower)
+		value=significand*scale
+	return value*(high-low)+low
+
+func _build_randi_range(low: int, high: int) -> int:
+	return randi_range(low,high) if _construction_rng==null else _construction_rng.randi_range(low,high)
+
+func _build_pick(values: Array) -> Variant:
+	if _construction_rng==null or values.is_empty():
+		return values.pick_random()
+	return values[_construction_rng.randi()%values.size()]
+
 # --- Building blocks (unchanged from the original reservoir) ---------------
 
 func material(hex):
@@ -116,7 +165,7 @@ func material(hex):
 			m.uv1_triplanar=true
 			m.uv1_world_triplanar=true
 			m.uv1_scale=Vector3(.23,.34,.41)
-			m.albedo_color = Color('cdbaa5').lerp(Color.WHITE,randf()*.52)
+			m.albedo_color = Color('cdbaa5').lerp(Color.WHITE,_build_randf()*.52)
 		mats[hex] = m
 	return mats[hex]
 func draw_mesh(parent,geo,pos,mat):
