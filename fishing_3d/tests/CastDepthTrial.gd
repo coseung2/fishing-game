@@ -82,12 +82,22 @@ func accepted_cast(ticks: int, table: Array, description: String) -> float:
 		and randf() == following_draw, description + ": existing bite timing and species RNG")
 	return measured
 
+## The game's own draw: every species once, twice when it likes the bait.
+## Read from the catalog so a new species needs no edit here.
+func tickets(kind: String) -> Array:
+	var table := []
+	for i in lake.f.catalog.size():
+		table.append(i)
+		if kind in lake.f.catalog[i].baits:
+			table.append(i)
+	return table
+
 func exercise() -> void:
 	check(lake.screen == "intro" and hidden(), "intro does not display a measurement")
 	enter()
 	check(lake.screen == "play" and lake.f.phase == "idle" and hidden(), "no cast/depth on entry")
-	var worm := [0, 0, 1, 1, 2, 3, 4]
-	var shrimp := [0, 0, 1, 1, 2, 2, 3, 4]
+	var worm := tickets("worm")
+	var shrimp := tickets("shrimp")
 	await accepted_cast(36, worm, "stock intro stance")
 	var text_before := caption.text
 	tap(KEY_ESCAPE)

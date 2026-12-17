@@ -6,11 +6,6 @@ extends SceneTree
 
 const LAKE := preload("res://Lake.tscn")
 const DT := 1.0 / 60.0
-const TABLES := {
-	"worm": [0, 0, 1, 1, 2, 3, 4],
-	"shrimp": [0, 0, 1, 1, 2, 2, 3, 4],
-	"minnow": [0, 1, 2, 2, 3, 3, 4, 4],
-}
 const ROW := '[{"id":1,"cm":39.2,"grams":900,"place":"bag"}]\n'
 var lake: Node
 var checks := 0
@@ -100,9 +95,19 @@ func switch_checks() -> void:
 	tap(KEY_B)
 	check(equipped(0, false) and randi() == untouched, "legacy cycle resumes; no RNG drawn by switching")
 
+## The game's own draw: every species once, twice when it likes the bait.
+## Read from the catalog so a new species needs no edit here.
+func tickets(kind: String) -> Array:
+	var table := []
+	for i in lake.f.catalog.size():
+		table.append(i)
+		if kind in lake.f.catalog[i].baits:
+			table.append(i)
+	return table
+
 func casts(kind: String, base: int) -> void:
 	tap(KEY_R)
-	var table: Array = TABLES[kind]
+	var table: Array = tickets(kind)
 	var slots: Array = range(table.size())
 	var seen := {}
 	var special := kind == "minnow"

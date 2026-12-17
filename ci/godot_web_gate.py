@@ -25,7 +25,7 @@ PINS = {
 # line near the top: "## CI: <regular expression>". Repeat the line to require
 # several. A new test therefore never edits this file. Deleting gated tests
 # cannot pass unnoticed: fewer than MIN_TRIALS fails the gate.
-MIN_TRIALS = 16
+MIN_TRIALS = 19
 # Seed, then reopen in a second process. This trial only accepts its own empty profile.
 DECOR_NOTICE = "tests/AquariumDecorReadOnlyTrial.gd"
 
