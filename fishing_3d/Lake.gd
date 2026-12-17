@@ -21,6 +21,7 @@ var _pointer_touch := false
 var _relock_touch_index := -1
 var _relock_emulated_down := false
 var _tap_to_strike=false
+var _right_down:=false
 var screen='intro'
 var title
 var hint
@@ -344,7 +345,7 @@ func menu(next, capture_click=false):
 			status.hide()
 		'intro','pause':
 			title.text='산빛 저수지' if next=='intro' else '잠시 쉬어 가기'
-			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\n움직이지 않고 왼쪽 버튼을 눌렀다 떼면 던지기\n입질: 마우스 고정 중엔 눌러 감기 / 끌기·터치에선 톡 눌러 떼고 다시 눌러 감기\nB 지렁이/새우     N 작은 물고기 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     Esc 일시 정지'
+			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\n움직이지 않고 왼쪽 버튼을 눌렀다 떼면 던지기\n입질: 마우스 고정 중엔 눌러 감기 / 끌기·터치에선 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질 · 힘겨루기 중 당기기\nB 지렁이/새우     N 작은 물고기 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     Esc 일시 정지'
 		'tank':
 			title.text='나의 수족관'
 			title.anchor_top=.085
@@ -377,8 +378,10 @@ func _reset_hand():
 	_relock_touch_index=-1
 	_relock_emulated_down=false
 	_tap_to_strike=false
+	_right_down=false
 	p.zoom=false
-	f.held=false
+	p.stop_actions()
+	f.release_actions()
 	if f.phase=='charge': f.cancel()
 
 func _setup_pointer_relock() -> void:
@@ -778,11 +781,14 @@ func _input(e):
 						notify('새우 미끼: 지렁이보다 메기와 가물치가 나올 비중이 높아요')
 					else:
 						notify('지렁이 미끼: 새우보다 쉬리와 송사리가 나올 비중이 높아요')
-			KEY_Q: f.cancel('채비 회수')
+			KEY_Q:
+				_reset_hand()
+				f.cancel('채비 회수')
 			KEY_I: menu('bag')
 			KEY_J: menu('book')
 			KEY_T: menu('tank')
 			KEY_R:
+				_reset_hand()
 				f.cancel()
 				p.position=Vector3(0,.65,36)
 				p.rotation.y=0
@@ -818,7 +824,11 @@ func _input(e):
 						f.held=false
 						if f.phase=='charge': f.cancel()
 				if released!=FishingPointer.Release.IGNORE: _tap_to_strike=false
-		if e.button_index==MOUSE_BUTTON_RIGHT: p.zoom=e.pressed
+		if e.button_index==MOUSE_BUTTON_RIGHT and e.pressed!=_right_down:
+			# Right button: strike a bite, then hold to lift the rod in a fight.
+			_right_down=e.pressed
+			p.zoom=e.pressed and f.phase=='idle'
+			f.pull(e.pressed,p,w)
 	if e is InputEventMouseMotion and screen=='play':
 		var delta=pointer.motion(e.device,e.position,e.relative)
 		if pointer.dragging:
@@ -842,9 +852,10 @@ func _physics_process(dt):
 	if _aquarium_walk_guard and not _aquarium_movement_held():
 		_aquarium_walk_guard=false
 	if not _aquarium_walk_guard:
-		p.step(dt,f.phase=='idle')
+		# Once the line is out, step within reach of where the cast was made.
+		p.step(dt,f.phase=='idle',f.stance if f.phase in ['wait','bite','fight'] else null)
 	var last=f.phase
-	f.tick(dt,p)
+	f.tick(dt,p,gear.tip.global_position)
 	if screen!='play': return
 	ring_time+=dt
 	if (last=='flight' and f.phase=='wait') or (last=='wait' and f.phase=='bite') or (last=='fight' and f.phase=='idle'):
