@@ -952,7 +952,7 @@ func _refresh() -> void:
 		var bait_name := "작은 물고기 미끼" if free_minnow else ("지렁이 미끼" if free_worm else "새우 미끼")
 		var inactive := "미사용" if free_minnow else "B로 변경"
 		_summary.text = "무료 %s · 기본 낚싯줄" % bait_name
-		_details["shrimp"].text = "기존 무료 미끼 · N으로 직전 미끼 복귀" if free_minnow else "기존 무료 미끼 · 낚시터에서 B로 전환"
+		_details["shrimp"].text = "낚시터에서 B 또는 N으로 이전 미끼 복귀" if free_minnow else "기존 무료 미끼 · 낚시터에서 B로 전환"
 		_button_state(_worm_equip,"사용 중" if free_worm else inactive,false)
 		_button_state(_shrimp_equip,inactive if free_worm or free_minnow else "사용 중",false)
 		_button_state(_shrimp_buy,"구입 불가",false)
