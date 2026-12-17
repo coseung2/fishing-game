@@ -23,7 +23,8 @@ PINS = {
 
 # Each feature and test land together. Pin merged features in REQUIRED so
 # deleting both sides cannot turn a required check into a silent skip.
-REQUIRED = ("journal", "audio", "profile", "notebook")
+REQUIRED = ("journal", "audio", "profile", "notebook", "rigs", "pointer", "pointer-ux", "hero",
+            "decor", "navigator", "aquarium")
 FEATURES = {
     "notebook": ("Lake.gd", "BaitNotebookTrial", r"(?m)^Bait notebook: 64 checks, 0 failures$"),
     "profile": ("scripts/data/SanbitCatchProfile.gd", "SanbitCatchProfileTrial", r'(?m)^SANBIT_PROFILE_SOURCE_TRIAL \{"arm":"candidate","checks":954,"failures":0,"trace_rows":676,"trace_sha256":"[0-9a-f]{64}"\}$'),
@@ -32,7 +33,13 @@ FEATURES = {
     "rigs": ("assets/fish/", "SpecimenTrial", r"Specimen trial: 3 rig slots, 2 profiles, 0 failures"),
     "pointer": ("scripts/input/FishingPointer.gd", "PointerInputTrial", r"Fishing pointer: [1-9]\d* checks, 0 failures"),
     "hero": ("assets/HeroApproach.gd", "HeroApproachTrial", r"Hero approach: 5 round trips, 5 casts, 0 failures"),
+    "pointer-ux": ("scripts/input/FishingPointer.gd", "PointerUxTrial", r"(?m)^Pointer UX: 19 checks, 0 failures$"),
+    "decor": ("scripts/aquarium/AquariumDecor.gd", "AquariumDecorTrial", r"(?m)^AQUARIUM_DECOR_TRIAL local: 105 checks, 0 failures$"),
+    "navigator": ("scripts/aquarium/AquariumNavigator.gd", "AquariumNavigatorTrial", r"(?m)^Aquarium navigator: 57 checks, 0 failures$"),
+    "aquarium": ("assets/AquariumPresentation.gd", "AquariumFeatureTrial", r"(?m)^AQUARIUM_FEATURE_TRIAL 231 checks / 0 failures$"),
 }
+# Seed, then reopen in a second process. This trial only accepts its own empty profile.
+DECOR_NOTICE = "tests/AquariumDecorReadOnlyTrial.gd"
 
 
 def git(*args, data=None):
@@ -164,7 +171,7 @@ def verify(work, required=()):
     env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"),
            "PATH": os.defpath, "LANG": "C.UTF-8"}
 
-    def run(*args, marker=None, limit=180):
+    def run(*args, marker=None, limit=180, env=env):
         print("Godot", *args, flush=True)
         result = subprocess.run(
             [work / ENGINE, "--headless", "--audio-driver", "Dummy", *args],
@@ -186,6 +193,13 @@ def verify(work, required=()):
     run("--quit-after", "5")  # configured main scene, not a test wrapper
     for name, marker in trials.items():
         run("--script", f"tests/{name}.gd", marker=marker)
+    if not (project / DECOR_NOTICE).is_file():
+        raise SystemExit(f"Missing aquarium backup notice test: {DECOR_NOTICE}")
+    notice_home = work / "aquarium-read-only-qa-gate"
+    for phase, checks in (("seed", 56), ("reopen", 52)):
+        run("--script", DECOR_NOTICE, "--", phase, notice_home / "godot/app_userdata/Evening Angler",
+            marker=rf"(?m)^AQUARIUM_DECOR_BACKUP_NOTICE {phase} pid=\d+ checks={checks} failures=0 ",
+            env={**env, "XDG_DATA_HOME": str(notice_home)})
 
     web = work / "web"
     web.mkdir()

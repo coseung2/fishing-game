@@ -1,5 +1,6 @@
 extends RefCounted
 const Props=preload('res://assets/Props.gd')
+const HeroApproach=preload('res://assets/HeroApproach.gd')
 var world
 var makers={}
 func prop(id,x,y,z,angle=0.0):
@@ -73,3 +74,4 @@ func place(scene):
 		if bank<.25 or absf(bank-5)<1.7 or (absf(pos.x)<13 and pos.y>0) or (absf(pos.x)<8 and pos.y<0): continue
 		var id=species[i%species.size()]
 		model(id,pos.x,world.height(pos.x,pos.y)-.11,pos.y,local.randf_range(.55,1.3),a)
+	HeroApproach.place(world)
