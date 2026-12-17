@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: (?m)^Extended collection codec: 28 checks, 0 failures; no profile I/O$
+## CI: (?m)^Extended collection codec: 34 checks, 0 failures; no profile I/O$
 const Codec := preload("res://scripts/save/ExtendedCollectionCodec.gd")
 const Reason := Codec.ReadError
 var checks := 0
@@ -80,6 +80,13 @@ func run() -> void:
 	_check(Codec.decode(" ".repeat(Codec.MAX_BYTES + 1), extended).get("error") == Reason.OVERSIZE,
 		"oversize distinct from damaged")
 	_check(Codec.decode("{", extended).get("error") == Reason.CORRUPT, "syntax typed corruption")
+	for malformed_envelope: String in [
+		'{"format":2,"rows":[]}', '{"format":true,"rows":[]}', '{"format":[],"rows":[]}',
+		'{"format":{},"rows":[]}', '{"format":null,"rows":[]}', '{"rows":[]}',
+	]:
+		var malformed := Codec.decode(malformed_envelope, extended)
+		_check(malformed == {"ok": false, "error": Reason.CORRUPT},
+			"non-string or absent format never exposes rows: " + malformed_envelope)
 	var duplicate_rows := [new_row, old_row, new_row]
 	var ordered := Codec.encode(duplicate_rows, extended)
 	_check(ordered.ok and Codec.decode(ordered.text, extended).get("rows") == duplicate_rows,
