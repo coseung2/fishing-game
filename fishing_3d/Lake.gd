@@ -1477,6 +1477,8 @@ func _arrive() -> void:
 	ring_time=10.0
 
 ## Each place may bring its own looping beds for the three ambience layers.
+## No place swaps the wind bed yet: all keep the shared recording, which the
+## places set only the level of and whose gusts drive the foliage.
 func _apply_beds() -> void:
 	if audio.stream==null: return
 	for pair in [[audio,'birds_stream','res://birds.mp3'],[wind,'wind_stream','res://nature/wind.mp3'],[shore_audio,'shore_stream','res://nature/shore.mp3']]:
@@ -1507,9 +1509,11 @@ func travel(id: String) -> bool:
 	_reset_hand()
 	f.cancel()
 	var shadows: bool=w.sun.shadow_enabled
+	# Free the old place before building the new one, so a single-threaded
+	# web build never holds two worlds at once.
 	var old=w
 	remove_child(old)
-	old.queue_free()
+	old.free()
 	# Building a place draws scenery from the shared random stream (the
 	# reservoir even reseeds it), so carry on from a fresh draw afterwards
 	# instead of replaying the same bites after every trip home.

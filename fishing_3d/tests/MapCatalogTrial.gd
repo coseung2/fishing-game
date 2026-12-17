@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Map catalog: 159 checks, 0 failures
+## CI: Map catalog: 166 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/MapCatalogTrial.gd
 ## Every place in maps/MapCatalog.gd: it builds, the angler stands on solid
@@ -64,10 +64,38 @@ func exercise(path: String) -> void:
 		a.travel(MapCatalog.DEFAULT)
 		draws.append(randi())
 	check(draws[0] != draws[1], 'each trip home carries on the random stream')
+	# The way players actually travel: the picker on the pause screen.
+	var ids := MapCatalog.ids()
+	a.menu('pause')
+	a.choose_place(1)
+	check(a._travel_to == ids[1] and a.map_id == MapCatalog.DEFAULT, 'picker step waits before building')
+	check(a.picker.place_name.text.begins_with(MapCatalog.find(ids[1]).title) and a.picker.region.text.contains('불러오는 중'), 'picker shows the next place loading')
+	await wait_for_build(a)
+	check(a.map_id == ids[1] and a.screen == 'pause' and a.picker.visible, 'picker step builds the place behind the pause screen')
+	check(not a.picker.region.text.contains('불러오는 중'), 'picker stops saying loading once built')
+	a.choose_place(-1)
+	a.choose_place(-1)
+	check(a._travel_to == ids[ids.size() - 1], 'picker wraps around backwards')
+	await wait_for_build(a)
+	check(a.map_id == ids[ids.size() - 1], 'quick presses build only the place they stop on')
+	a.choose_place(1)
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.physical_keycode = KEY_ENTER
+	enter.pressed = true
+	a._input(enter)
+	check(a.map_id == MapCatalog.DEFAULT and a.screen == 'play', 'Enter travels at once and resumes fishing')
 	a.set_audio(false)
 	for i in 30: await process_frame
 	a.queue_free()
 	await process_frame
+
+## The picker builds a moment after the last press, by the wall clock.
+func wait_for_build(a) -> void:
+	var until: int = a._travel_at + 60
+	for i in 3000:
+		if Time.get_ticks_msec() > until and a._travel_to == '': return
+		await process_frame
 
 func visit(a, place: Dictionary) -> void:
 	var id: String = place.id
