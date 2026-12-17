@@ -30,5 +30,5 @@ Godot에서 `fishing_3d/project.godot`을 가져온 뒤 F5. 전체 이력이나 
 
 - Lake.gd: 입력·화면·저장·음향. Walker.gd: 캐릭터. Reservoir.gd와 assets/SetDressing.gd: 지형과 소품.
 - Angling.gd → Technique.gd → scripts/fishing/FightModel.gd: 조작·대응·원본 계산. Tackle.gd와 Hud.gd: 장비 및 계기판.
-- Landing.gd → CatchCard.gd → Lake.decide: 연출과 처분. Specimen.gd와 Scales.gdshader: 물고기 몸체와 움직임.
+- Landing.gd → CatchCard.gd → Lake.decide: 연출과 처분. Specimen.gd와 Skin.gdshader: 물고기 몸체와 움직임. scripts/data/SizeClass.gd: 크기군과 트로피. 새 어종은 tools/fish/README.md.
 - [게임 기획](GAME_DESIGN.md) · [미술과 음향](ART_DIRECTION.md) · [에셋 복원](ASSET_PIPELINE.md) · [다음 작업](ROADMAP.md)

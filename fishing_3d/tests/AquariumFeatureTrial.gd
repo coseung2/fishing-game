@@ -3,7 +3,7 @@ extends SceneTree
 ## No existing save data is opened. A separate browser QA uses trusted input.
 
 const DT := 1.0/60.0
-const SPECIES := [0,1,2,3,4,5,4,1,5,3]
+const SPECIES := [0,1,2,3,4,5,6,7,8,1]
 var lake
 var failures := 0
 var checked := 0
@@ -146,8 +146,10 @@ func residents(rows: Array) -> void:
 	for i in last.size():
 		var fish= tank.get_child(i+3)
 		var skin: Texture2D=fish.coating.get_shader_parameter("skin_tex")
-		var model: String=lake.f.catalog[int(last[i].id)].get("model","")
-		check(skin.resource_path==("res://catch/models/%s_body.webp"%model if model!="" else "res://catch/fish%d.webp"%int(last[i].id)),"Stock identity changed")
+		var species: Dictionary=lake.f.catalog[int(last[i].id)]
+		var young: bool=float(last[i].cm)<species.nominal_cm*.8-.05
+		var model: String=species.get("young_model",species.model) if young else species.model
+		check(skin.resource_path=="res://catch/models/%s_body.webp"%model,"Stock identity changed")
 		check(is_equal_approx(fish.scale.x,clampf(float(last[i].cm)/50.,.51,1.26)),"Stock scale changed")
 
 func browse_and_edit() -> Array:
@@ -255,7 +257,7 @@ func run() -> void:
 	key(KEY_ENTER)
 	var rows: Array=[]
 	var seeds: Dictionary={}
-	for n in range(1,120):
+	for n in range(1,240):
 		var id:=to_bite(n)
 		if id>=0 and not seeds.has(id): seeds[id]=n
 		if seeds.size()==lake.f.catalog.size(): break

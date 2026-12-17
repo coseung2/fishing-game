@@ -70,7 +70,7 @@ func ripple(pos):
 		game.splash.play()
 func create_fish():
 	var f=game.f
-	specimen=game.gear.fish(self,f.index,'')
+	specimen=game.gear.fish(self,f.index,f.hooked_cm)
 	real_size=f.hooked_cm*.01
 	specimen.scale=Vector3.ONE*real_size
 	specimen.motion(14,.16)

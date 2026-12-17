@@ -46,22 +46,35 @@ def inside(poly, xx, yy):
 
 
 img = bpy.data.images.load(str(photo))
+if "crop" in spec:
+    w, h = img.size
+    left, upper, right, lower = spec["crop"]
+    part = np.array(img.pixels[:], np.float32).reshape(h, w, -1)[::-1]
+    part = part[int(upper * h):int(lower * h), int(left * w):int(right * w)][::-1]
+    img = bpy.data.images.new("crop", part.shape[1], part.shape[0])
+    img.pixels.foreach_set(part.astype(np.float32).ravel())
 W = spec["photo_width"]
 H = round(img.size[1] * W / img.size[0])
 img.scale(W, H)
-rgb = np.array(img.pixels[:], np.float32).reshape(H, W, img.channels)[::-1, :, :3].copy()
+raw = np.array(img.pixels[:], np.float32).reshape(H, W, img.channels)[::-1].copy()
 if spec["flip"]:
-    rgb = rgb[:, ::-1].copy()
+    raw = raw[:, ::-1].copy()
+rgb = raw[..., :3].copy()
 yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
 at = lambda key, x: np.interp(x, *np.array(spec[key], float).T)
 tail_x = min(p[0] for f in spec["fins"].values() for p in f["polygon"])
 nose_x = spec["top"][-1][0]
 
 # Fins: keep what differs from the backdrop, inside each measured region.
-background = np.array(spec["background"], np.float32)
-differs = np.clip((np.abs(rgb - background).max(2) - .10) / .16, 0, 1)
-closed = 1 - blur(np.clip(1 - blur(differs, 3) * 1.6, 0, 1), 2)
-differs = np.maximum(differs, np.clip(closed * 1.4 - .4, 0, 1))
+if spec.get("cutout"):
+    differs = raw[..., 3].copy()
+    # An open jaw shows the dark of the mouth, not the removed backdrop.
+    rgb = rgb * differs[..., None] + np.array([.13, .07, .06], np.float32) * (1 - differs[..., None])
+else:
+    background = np.array(spec["background"], np.float32)
+    differs = np.clip((np.abs(rgb - background).max(2) - .10) / .16, 0, 1)
+    closed = 1 - blur(np.clip(1 - blur(differs, 3) * 1.6, 0, 1), 2)
+    differs = np.maximum(differs, np.clip(closed * 1.4 - .4, 0, 1))
 alpha = np.zeros((H, W), np.float32)
 for fin in spec["fins"].values():
     area = blur(inside(fin["polygon"], xx, yy).astype(np.float32), 1)
@@ -79,8 +92,21 @@ body = rgb.copy()
 for patch in spec.get("clone", []):
     dx, dy = patch["offset"]
     mask = blur(inside(patch["polygon"], xx, yy).astype(np.float32), 5)[..., None]
-    src = rgb[np.clip(yy + dy, 0, H - 1).astype(int), np.clip(xx + dx, 0, W - 1).astype(int)]
+    src = body[np.clip(yy + dy, 0, H - 1).astype(int), np.clip(xx + dx, 0, W - 1).astype(int)]
     body = body * (1 - mask) + src * mask
+
+# Let the skin colour run past the outline, so no backdrop or fin tints the rim.
+outside = (yy < at("top", xx[0]) + 5) | (yy > at("bottom", xx[0]) - 5)
+outside |= (xx < spec["top"][0][0] + 5) | (xx > spec["top"][-1][0] - 4)
+if spec.get("cutout"):
+    outside |= (raw[..., 3] < .6) & (xx < spec["scales_end"])
+body[outside] = np.nan
+for r in (3, 9, 27):
+    known = ~np.isnan(body[..., 0])
+    spread = blur(np.nan_to_num(body), r) / np.maximum(blur(known.astype(np.float32), r), 1e-6)[..., None]
+    reach = blur(known.astype(np.float32), r) > 1e-3
+    body = np.where((~known & reach)[..., None], spread, body)
+body = np.nan_to_num(body, nan=.2).astype(np.float32)
 
 
 def to_mouth(px, py):
@@ -155,7 +181,7 @@ for col in range(TW):
     flank = flank * flank * (3 - 2 * flank)
     colour = look(body, xs, y) * flank + carried * (1 - flank)
     gape = to_mouth(xs, y)[:, None]
-    lips = np.exp(-(gape / 13) ** 4) * .45
+    lips = np.exp(-(gape / 13) ** 4) * spec.get("lip_strength", .45)
     colour = colour * (1 - lips) + np.array(spec["lip_colour"]) * lips
     skin[:, col] = colour * (1 - .85 * np.exp(-(gape / 3.6) ** 2))
 skin = np.clip(skin, 0, 1)
@@ -170,6 +196,10 @@ normal /= np.linalg.norm(normal, axis=2, keepdims=True)
 ex, ey = spec["eye"]["at"]
 disc = np.hypot(xx - ex, yy - ey) < spec["eye"]["radius"] + 6
 alpha[disc], fin_rgb[disc] = 1, rgb[disc]
+for strand in spec.get("strands", []):
+    cx, cy = strand["colour_at"]
+    dot = np.hypot(xx - cx, yy - cy) < 14
+    alpha[dot], fin_rgb[dot] = 1, body[cy, cx]
 
 margin = 24
 x0, x1 = max(0, tail_x - margin), min(W, nose_x + margin)
@@ -199,11 +229,13 @@ save("fins", np.clip(fin_rgb, 0, 1)[y0:y1, x0:x1], 1024, alpha[y0:y1, x0:x1])
 # ---- geometry ---------------------------------------------------------------
 LENGTH = nose_x - tail_x
 MID_X = (nose_x + tail_x) / 2
-MID_Y = (at("top", 1200) + at("bottom", 1200)) / 2
+MID_Y = (at("top", 1200) + at("bottom", 1200)) / 2 - (np.interp(1200, *np.array(spec["bend"], float).T) if spec.get("bend") else 0)
 
 
 def place(px, py, lateral=0.0):
     """Photo pixels (and a sideways distance in the same pixels) to Blender space."""
+    if spec.get("bend"):  # Straighten a fish photographed with a drooping head.
+        py = py - np.interp(px, *np.array(spec["bend"], float).T)
     return Vector(((px - MID_X) / LENGTH, lateral / LENGTH, (MID_Y - py) / LENGTH))
 
 
@@ -301,6 +333,25 @@ for tag, fin in spec["fins"].items():
                 faces.append((a, a + 1, a + nx + 2, a + nx + 1))
         group = tag if not side else tag + ("_L" if side > 0 else "_R")
         fin_groups[group] = (range(base, len(verts)), fin.get("bone"))
+for number, strand in enumerate(spec.get("strands", [])):  # Barbels: tapered tubes on both sides.
+    line = np.array(strand["line"], float)
+    knots = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(line, axis=0).T))])
+    for side in (1, -1):
+        base, steps = len(verts), 14
+        for j in range(steps + 1):
+            f = j / steps
+            px, py = (np.interp(f * knots[-1], knots, line[:, c]) for c in (0, 1))
+            lateral = surface(*line[0]) * .9 + .30 * f * knots[-1]
+            r = strand["radius"] * (1 - .8 * f)
+            for k in range(6):
+                a = math.tau * k / 6
+                verts.append(place(px + r * math.cos(a), py, side * (lateral + r * math.sin(a))))
+                coords.append(uv(*strand["colour_at"]))
+        for j in range(steps):
+            for k in range(6):
+                a, b = base + j * 6 + k, base + j * 6 + (k + 1) % 6
+                faces.append((a, b, b + 6, a + 6))
+        fin_groups[f"strand{number}_{side}"] = (range(base, len(verts)), "head")
 fins_obj = make("Fins", verts, coords, faces)
 
 for obj in (body_obj, eye_obj):
@@ -344,6 +395,9 @@ if pec:
     for tag, side in (("pectoral_L", 1), ("pectoral_R", -1)):
         root = place(hx, hy, side * (surface(hx, hy) + pec["lateral"]))
         bone(tag, root, root + Vector((-.08, 0, 0)), "head")
+for tag, side in (("eye_L", 1), ("eye_R", -1)):
+    root = place(*eye["at"], side * surface(*eye["at"]))
+    bone(tag, root, root + Vector((.03, 0, 0)), "head")
 bpy.ops.object.mode_set(mode="OBJECT")
 
 
@@ -363,11 +417,13 @@ def spine_weights(x):
 
 owner = {}
 for tag, (indices, kind) in fin_groups.items():
-    if kind == "pectoral":
-        owner.update(dict.fromkeys(indices, tag))
+    if kind in ("pectoral", "head"):
+        owner.update(dict.fromkeys(indices, tag if kind == "pectoral" else "head"))
 for obj in (body_obj, eye_obj, fins_obj):
     for vertex in obj.data.vertices:
         fixed = owner.get(vertex.index) if obj is fins_obj else None
+        if obj is eye_obj:
+            fixed = "eye_L" if vertex.co.y > 0 else "eye_R"
         for group, w in ([(fixed, 1.0)] if fixed else spine_weights(vertex.co.x)):
             (obj.vertex_groups.get(group) or obj.vertex_groups.new(name=group)).add([vertex.index], w, "REPLACE")
     obj.parent = rig
@@ -403,7 +459,7 @@ def action(tag, frames, sway, paddle):
             if f"pectoral_{label}" in rig.pose.bones:
                 turn(rig.pose.bones[f"pectoral_{label}"], side * paddle * (math.sin(phase * 2 + .8) - 1) * .5)
         for pose in rig.pose.bones:
-            if pose.name != "lip":
+            if pose.name not in ("lip", "eye_L", "eye_R"):
                 pose.keyframe_insert("rotation_quaternion", frame=frame)
     track = rig.animation_data.nla_tracks.new()
     track.name = tag

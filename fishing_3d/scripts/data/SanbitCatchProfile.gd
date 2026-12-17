@@ -20,6 +20,15 @@ static func model_for(id: int) -> String:
 	return _rows[id].get("model", "") if id >= 0 and id < _rows.size() else ""
 
 
+static func young_model_for(id: int) -> String:
+	## Separate model for the youngest size class, where the pattern differs.
+	return _rows[id].get("young_model", "") if id >= 0 and id < _rows.size() else ""
+
+
+static func looks_for(id: int) -> Dictionary:
+	return _rows[id].get("looks", {}) if id >= 0 and id < _rows.size() else {}
+
+
 static func _load() -> Array:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(CATALOG))
 	if not parsed is Array:

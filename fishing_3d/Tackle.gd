@@ -86,8 +86,8 @@ func connect_line(end):
 	var delta=tip.global_position-end
 	line.position=end+delta*.5
 	line.basis=Basis(Quaternion(Vector3.UP,delta.normalized())).scaled_local(Vector3(.003,delta.length()*.5,.003))
-func fish(parent,i,_color):
+func fish(parent,i,cm:=0.0):
 	var o=preload('res://Specimen.gd').new()
 	parent.add_child(o)
-	o.setup(i)
+	o.setup(i,cm)
 	return o

@@ -33,6 +33,7 @@ var landing=preload('res://Landing.gd').new()
 var card=preload('res://CatchCard.gd').new()
 var pending={}
 const CatchJournal=preload('res://scripts/save/CatchJournal.gd')
+const SizeClass=preload('res://scripts/data/SizeClass.gd')
 const SanbitCatchProfile=preload('res://scripts/data/SanbitCatchProfile.gd')
 var journal
 var save_path=SAVE
@@ -152,7 +153,7 @@ func _sync_tank_from_journal():
 	for i in range(maxi(0,residents.size()-10),residents.size()): stock(residents[i])
 func stock(rec):
 	if tank.get_child_count()>=13: tank.get_child(3).free()
-	var o=gear.fish(tank,int(rec.id),f.catalog[int(rec.id)].color)
+	var o=gear.fish(tank,int(rec.id),float(rec.cm))
 	o.scale=Vector3.ONE*clampf(float(rec.cm)/50,.51,1.26)
 func landed(i,cm):
 	var coefficient := SanbitCatchProfile.grams_per_cm3_for(i)
@@ -273,6 +274,7 @@ func menu(next, capture_click=false):
 			title.text='어류 도감' if next=='book' else '보관함    %d마리' % records.filter(func(r): return r.get('place','tank')=='bag').size()
 			hint.text=''
 			var discovered:=0
+			var trophies:=0
 			for i in f.catalog.size():
 				var count=0
 				var longest=0.0
@@ -280,12 +282,13 @@ func menu(next, capture_click=false):
 					if int(rec.id)==i and (next=='book' or rec.get('place','tank')=='bag'):
 						count+=1
 						longest=maxf(longest,rec.cm)
+						if SizeClass.of(i,rec.cm)==SizeClass.TROPHY: trophies+=1
 				if next=='book':
 					if count>0: discovered+=1
-					hint.text+=('%02d     '%(i+1))+(f.catalog[i].name+'    ·    '+str(f.catalog[i].depth_min)+' ~ '+str(f.catalog[i].depth_max)+' m    /    최고 %.1f cm'%longest if count else '미발견')+'\n'
+					hint.text+=('%02d     '%(i+1))+(f.catalog[i].name+'    ·    '+str(f.catalog[i].depth_min)+' ~ '+str(f.catalog[i].depth_max)+' m    /    최고 %.1f cm  %s'%[longest,SizeClass.NAMES[SizeClass.of(i,longest)]] if count else '미발견')+'\n'
 				else: hint.text+='%s     %d마리     최대 %.1f cm\n'%[f.catalog[i].name,count,longest]
 			if next=='book':
-				status.text='산빛 저수지     /     %d종 중 %d종 발견' % [f.catalog.size(),discovered]
+				status.text='산빛 저수지     /     %d종 중 %d종 발견     /     트로피 %d마리' % [f.catalog.size(),discovered,trophies]
 			hint.text+='\n클릭해서 돌아가기'
 func _reset_hand():
 	pointer.reset_gesture()
@@ -513,9 +516,9 @@ func _input(e):
 				if f.phase=='idle':
 					f.bait=1-f.bait
 					if f.bait==1:
-						notify('새우 미끼: 지렁이보다 메기가 나올 비중이 높아요')
+						notify('새우 미끼: 지렁이보다 메기와 가물치가 나올 비중이 높아요')
 					else:
-						notify('지렁이 미끼: 새우보다 송사리와 잉어가 나올 비중이 높아요')
+						notify('지렁이 미끼: 새우보다 쉬리와 송사리가 나올 비중이 높아요')
 			KEY_Q: f.cancel('채비 회수')
 			KEY_I: menu('bag')
 			KEY_J: menu('book')

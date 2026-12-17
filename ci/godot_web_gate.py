@@ -24,19 +24,20 @@ PINS = {
 # Each feature and test land together. Pin merged features in REQUIRED so
 # deleting both sides cannot turn a required check into a silent skip.
 REQUIRED = ("journal", "audio", "profile", "notebook", "pointer", "pointer-ux", "hero",
-            "decor", "navigator", "aquarium", "models")
+            "decor", "navigator", "aquarium", "models", "sizes")
 FEATURES = {
     "notebook": ("Lake.gd", "BaitNotebookTrial", r"(?m)^Bait notebook: 64 checks, 0 failures$"),
-    "profile": ("scripts/data/SanbitCatchProfile.gd", "SanbitCatchProfileTrial", r'(?m)^SANBIT_PROFILE_SOURCE_TRIAL \{"arm":"candidate","checks":1088,"failures":0,"trace_rows":760,"trace_sha256":"[0-9a-f]{64}"\}$'),
+    "profile": ("scripts/data/SanbitCatchProfile.gd", "SanbitCatchProfileTrial", r'(?m)^SANBIT_PROFILE_SOURCE_TRIAL \{"arm":"candidate","checks":1490,"failures":0,"trace_rows":1012,"trace_sha256":"[0-9a-f]{64}"\}$'),
     "audio": ("Lake.gd", "AudioToggleTrial", r"Audio toggle: 39 checks, 0 failures"),
     "journal": ("scripts/save/CatchJournal.gd", "CatchJournalTrial", r"Catch journal: [1-9]\d* checks, 0 failures"),
+    "sizes": ("scripts/data/SizeClass.gd", "SizeClassTrial", r"(?m)^Size classes: [1-9]\d* checks, 0 failures$"),
     "models": ("catch/models/", "FishModelTrial", r"(?m)^Fish models: [1-9]\d* species, \d+ checks, 0 failures$"),
     "pointer": ("scripts/input/FishingPointer.gd", "PointerInputTrial", r"Fishing pointer: [1-9]\d* checks, 0 failures"),
     "hero": ("assets/HeroApproach.gd", "HeroApproachTrial", r"Hero approach: 5 round trips, 5 casts, 0 failures"),
     "pointer-ux": ("scripts/input/FishingPointer.gd", "PointerUxTrial", r"(?m)^Pointer UX: 19 checks, 0 failures$"),
     "decor": ("scripts/aquarium/AquariumDecor.gd", "AquariumDecorTrial", r"(?m)^AQUARIUM_DECOR_TRIAL local: 105 checks, 0 failures$"),
     "navigator": ("scripts/aquarium/AquariumNavigator.gd", "AquariumNavigatorTrial", r"(?m)^Aquarium navigator: 57 checks, 0 failures$"),
-    "aquarium": ("assets/AquariumPresentation.gd", "AquariumFeatureTrial", r"(?m)^AQUARIUM_FEATURE_TRIAL 237 checks / 0 failures$"),
+    "aquarium": ("assets/AquariumPresentation.gd", "AquariumFeatureTrial", r"(?m)^AQUARIUM_FEATURE_TRIAL 317 checks / 0 failures$"),
 }
 # Seed, then reopen in a second process. This trial only accepts its own empty profile.
 DECOR_NOTICE = "tests/AquariumDecorReadOnlyTrial.gd"
