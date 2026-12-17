@@ -36,6 +36,8 @@ const CatchJournal=preload('res://scripts/save/CatchJournal.gd')
 const WebSaveProfile=preload('res://scripts/save/WebSaveProfile.gd')
 const WEB_NO_RECORD='이 창에서는 새 낚시 기록을 저장할 수 없어요. X를 눌러 기록 없이 방생할 수 있어요.'
 var _web_profile: WebSaveProfile
+const SizeClass=preload('res://scripts/data/SizeClass.gd')
+const SanbitCatchProfile=preload('res://scripts/data/SanbitCatchProfile.gd')
 var journal
 var save_path=SAVE
 # Read-only gameplay view of the active CatchJournal's committed records.
@@ -262,10 +264,13 @@ func _sync_tank_from_journal():
 	for i in range(maxi(0,residents.size()-10),residents.size()): stock(residents[i])
 func stock(rec):
 	if tank.get_child_count()>=13: tank.get_child(3).free()
-	var o=gear.fish(tank,int(rec.id),f.catalog[int(rec.id)].color)
+	var o=gear.fish(tank,int(rec.id),float(rec.cm))
 	o.scale=Vector3.ONE*clampf(float(rec.cm)/50,.51,1.26)
 func landed(i,cm):
-	var grams=maxi(1,roundi(pow(cm,3)*[.009,.017,.008,.012,.011][i]*randf_range(.93,1.07)))
+	var coefficient := SanbitCatchProfile.grams_per_cm3_for(i)
+	if coefficient<=0.0 or not (cm is float or cm is int) or not is_finite(cm) or cm<=0.0:
+		return
+	var grams=maxi(1,roundi(pow(cm,3)*coefficient*randf_range(.93,1.07)))
 	pending={'id':i,'cm':snappedf(cm,.1),'grams':grams}
 	menu('lift')
 	landing.lift()
@@ -546,7 +551,7 @@ func menu(next, capture_click=false):
 			status.hide()
 		'intro','pause':
 			title.text='산빛 저수지' if next=='intro' else '잠시 쉬어 가기'
-			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\n움직이지 않고 왼쪽 버튼을 눌렀다 떼면 던지기\n입질: 마우스 고정 중엔 눌러 감기 / 끌기·터치에선 톡 눌러 떼고 다시 눌러 감기\nB 장비 확인     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     Esc 일시 정지'
+			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\n움직이지 않고 왼쪽 버튼을 눌렀다 떼면 던지기\n입질: 마우스 고정 중엔 눌러 감기 / 끌기·터치에선 톡 눌러 떼고 다시 눌러 감기\nB 지렁이/새우     N 작은 물고기 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     Esc 일시 정지'
 		'tank':
 			title.text='나의 수족관'
 			title.anchor_top=.085
@@ -557,6 +562,8 @@ func menu(next, capture_click=false):
 			hint.anchor_top=.32
 			title.text='어류 도감' if next=='book' else '보관함    %d마리' % records.filter(func(r): return r.get('place','tank')=='bag').size()
 			hint.text=''
+			var discovered:=0
+			var trophies:=0
 			for i in f.catalog.size():
 				var count=0
 				var longest=0.0
@@ -564,8 +571,13 @@ func menu(next, capture_click=false):
 					if int(rec.id)==i and (next=='book' or rec.get('place','tank')=='bag'):
 						count+=1
 						longest=maxf(longest,rec.cm)
-				if next=='book': hint.text+=('%02d     '%(i+1))+(f.catalog[i].name+'    ·    '+str(f.catalog[i].depth_min)+' ~ '+str(f.catalog[i].depth_max)+' m    /    최고 %.1f cm'%longest if count else '미발견')+'\n'
+						if SizeClass.of(i,rec.cm)==SizeClass.TROPHY: trophies+=1
+				if next=='book':
+					if count>0: discovered+=1
+					hint.text+=('%02d     '%(i+1))+(f.catalog[i].name+'    ·    '+str(f.catalog[i].depth_min)+' ~ '+str(f.catalog[i].depth_max)+' m    /    최고 %.1f cm  %s'%[longest,SizeClass.NAMES[SizeClass.of(i,longest)]] if count else '미발견')+'\n'
 				else: hint.text+='%s     %d마리     최대 %.1f cm\n'%[f.catalog[i].name,count,longest]
+			if next=='book':
+				status.text='산빛 저수지     /     %d종 중 %d종 발견     /     트로피 %d마리' % [f.catalog.size(),discovered,trophies]
 			hint.text+='\n클릭해서 돌아가기'
 	_points_refresh_intro()
 func _reset_hand():
@@ -1072,7 +1084,10 @@ func _credit_committed_catch(rec: Dictionary) -> int:
 	return -1
 
 func _resolve_accepted_cast() -> Dictionary:
-	var fallback := {'may_cast':true,'loadout':ShopCatalog.free_loadout()}
+	# Ordinary play keeps the free B/N bait choice. A requested protected
+	# profile never falls back to it: a stale shrimp choice must not leak in.
+	var fallback := {'may_cast':true,'loadout':ShopCatalog.free_loadout(),
+		'free_bait':not (_protected_tackle_requested or _points_requested or _shop_owner.is_valid())}
 	if _points_requested:
 		if _points_active and _game_records_allowed():
 			return {'may_cast':true,'loadout':_points_projection().cast_loadout}
@@ -1229,7 +1244,7 @@ func _input(e):
 	elif e is InputEventMouseMotion and e.device!=InputEvent.DEVICE_ID_EMULATION and _relock_touch_index<0 and not _relock_emulated_down:
 		_pointer_touch=false
 	if screen in ['lift','release','result']:
-		if e is InputEventKey and e.pressed and e.physical_keycode==KEY_M: set_audio(not audible)
+		if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_M: set_audio(not audible)
 		if screen=='result': card.handle(e)
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
@@ -1252,10 +1267,23 @@ func _input(e):
 				if f.phase=='idle':
 					f.beginner=not f.beginner
 					notify('자동 장력 보조' if f.beginner else '수동 장력 조절')
-			KEY_B:
-				if f.phase=='idle':
-					if not _protected_tackle_requested and not _points_requested: f.bait=1-f.bait
+			KEY_B,KEY_N:
+				if f.phase=='idle' and (_shop_ready() or _protected_tackle_requested or _points_requested or _shop_owner.is_valid()):
 					_show_current_tackle()
+				elif f.phase=='idle':
+					if e.physical_keycode==KEY_N:
+						if e.ctrl_pressed or e.alt_pressed or e.meta_pressed: return
+						f.minnow_equipped=not f.minnow_equipped
+					elif f.minnow_equipped:
+						f.minnow_equipped=false
+					else:
+						f.bait=1-f.bait
+					if f.minnow_equipped:
+						notify('작은 물고기 미끼: 새우보다 농어와 송어/연어 비중이 높아요')
+					elif f.bait==1:
+						notify('새우 미끼: 지렁이보다 메기와 가물치가 나올 비중이 높아요')
+					else:
+						notify('지렁이 미끼: 새우보다 쉬리와 송사리가 나올 비중이 높아요')
 			KEY_Q: f.cancel('채비 회수')
 			KEY_I: menu('bag')
 			KEY_J: menu('book')

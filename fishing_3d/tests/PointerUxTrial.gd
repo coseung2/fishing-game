@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: (?m)^Pointer UX: 19 checks, 0 failures$
 ## Lake-level regression without browser lock assumptions. Browser checks separately
 ## prove trusted re-lock, sandbox denial, and real touch events.
 var checks := 0

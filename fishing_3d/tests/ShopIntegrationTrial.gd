@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: (?m)^SHOP_INTEGRATION_TRIAL [1-9]\d* checks, 0 failures$
 
 # These tests use the actual Lake scene, Walker collider/physics and Viewport
 # input routing; native physics inputs below are scripted, not hardware.

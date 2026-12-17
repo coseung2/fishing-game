@@ -1,10 +1,10 @@
 extends SceneTree
+## CI: (?m)^AQUARIUM_FEATURE_TRIAL 317 checks / 0 failures$
 ## Synthetic Godot events reach the actual game input and real fishing rules.
 ## No existing save data is opened. A separate browser QA uses trusted input.
 
 const DT := 1.0/60.0
-const SPECIES := [0,1,2,3,4,2,4,1,0,3]
-const RIG_NAMES := {1:"common-carp.glb",2:"amur-catfish.glb",4:"rainbow-trout.glb"}
+const SPECIES := [0,1,2,3,4,5,6,7,8,1]
 var lake
 var failures := 0
 var checked := 0
@@ -146,9 +146,11 @@ func residents(rows: Array) -> void:
 	if not check(tank.get_child_count()==last.size()+3,"Last ten stock cap changed"): return
 	for i in last.size():
 		var fish= tank.get_child(i+3)
-		var rig=fish.get("_rig")
-		var model: String=rig.scene_file_path.get_file() if is_instance_valid(rig) else "legacy"
-		check(model==RIG_NAMES.get(int(last[i].id),"legacy"),"Stock identity changed")
+		var skin: Texture2D=fish.coating.get_shader_parameter("skin_tex")
+		var species: Dictionary=lake.f.catalog[int(last[i].id)]
+		var young: bool=float(last[i].cm)<species.nominal_cm*.8-.05
+		var model: String=species.get("young_model",species.model) if young else species.model
+		check(skin.resource_path=="res://catch/models/%s_body.webp"%model,"Stock identity changed")
 		check(is_equal_approx(fish.scale.x,clampf(float(last[i].cm)/50.,.51,1.26)),"Stock scale changed")
 
 func browse_and_edit() -> Array:
@@ -255,15 +257,15 @@ func run() -> void:
 	fresh(decor_path)
 	key(KEY_ENTER)
 	var rows: Array=[]
-	var first:=take_catch(43,4)
-	if first.is_empty(): finish();return
-	rows.append(first)
-	var seeds: Dictionary={4:43}
-	for n in range(1,70):
+	var seeds: Dictionary={}
+	for n in range(1,240):
 		var id:=to_bite(n)
 		if id>=0 and not seeds.has(id): seeds[id]=n
-		if seeds.size()==5: break
-	if not check(seeds.size()==5,"Real cast seeds didn't cover all existing IDs"): finish();return
+		if seeds.size()==lake.f.catalog.size(): break
+	if not check(seeds.size()==lake.f.catalog.size(),"Real cast seeds didn't cover all existing IDs"): finish();return
+	var first:=take_catch(seeds[4],4)
+	if first.is_empty(): finish();return
+	rows.append(first)
 	for id: int in SPECIES:
 		var caught:=take_catch(seeds[id],id)
 		if caught.is_empty(): finish();return
