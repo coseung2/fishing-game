@@ -21,7 +21,12 @@ func _initialize() -> void:
 func _need(ok: bool, why: String) -> bool:
 	if not ok and fault.is_empty():
 		fault=why
-		printerr("SOLGAE_FAIL: ",why)
+		if is_instance_valid(game):
+			printerr("SOLGAE_FAIL: ",why,"; observed screen=",game.screen," phase=",game.f.phase,
+				" walk=",game.p.position," timer=",game.f.timer," index=",game.f.index,
+				" depth=",game.f.cast_depth_m," casts=",casts," joins=",joins)
+		else:
+			printerr("SOLGAE_FAIL: ",why,"; observed casts=",casts," joins=",joins)
 	return fault.is_empty()
 
 func _key(code: Key, down: bool, physical: bool = false) -> void:
@@ -83,6 +88,8 @@ func _load(scene: PackedScene, profile: String) -> void:
 	game=scene.instantiate()
 	game.save_path=profile.path_join("comparison-scratch.json")
 	game.aquarium_save_path=profile.path_join("comparison-decor.json")
+	# Set only the scratch destination; configure_shop_profile() opts the
+	# stock comparator into protected tackle instead of ordinary free bait.
 	game._shop_profile_dir=profile
 	root.add_child(game)
 
@@ -216,15 +223,65 @@ func _cove(prof: String) -> bool:
 	return _need(game.records.is_empty() and game.journal==null and game.landing.specimen==null
 		and game.p.is_on_floor() and buttons==0 and casts==2,"no-write release did not return actual controls")
 
+func _app_data_snapshot(base_path: String) -> Dictionary:
+	if not DirAccess.dir_exists_absolute(base_path):
+		# Stock runs with file logging may already have created user://.
+		return {"directories":PackedStringArray(),"files":{},"exists":false}
+	var remaining: Array[String]=[""]
+	var dirs := PackedStringArray()
+	var files: Dictionary={}
+	var bytes := 0
+	while not remaining.is_empty():
+		var parent: String=remaining.pop_back()
+		var absolute := base_path if parent.is_empty() else base_path.path_join(parent)
+		var dir := DirAccess.open(absolute)
+		if dir==null:
+			return {}
+		dir.include_hidden=true
+		for name: String in dir.get_directories():
+			if dir.is_link(absolute.path_join(name)):
+				return {}
+			var rel := name if parent.is_empty() else parent.path_join(name)
+			dirs.append(rel)
+			remaining.append(rel)
+		for name: String in dir.get_files():
+			if dir.is_link(absolute.path_join(name)):
+				return {}
+			var rel := name if parent.is_empty() else parent.path_join(name)
+			# Engine logs may grow during the test. Their names and directories
+			# still have to match; all other files must retain identical bytes.
+			if parent=="logs" and name.begins_with("godot") and name.ends_with(".log"):
+				files[rel]="engine log"
+				continue
+			var path := base_path.path_join(rel)
+			var length := FileAccess.get_size(path)
+			if length<0 or length>16777216 or bytes+length>33554432:
+				return {}
+			bytes+=length
+			var digest := FileAccess.get_sha256(path)
+			if digest.length()!=64:
+				return {}
+			files[rel]=digest
+		if files.size()+dirs.size()>256:
+			return {}
+	dirs.sort()
+	return {"directories":dirs,"files":files,"exists":true}
+
 func _run() -> void:
 	var home := OS.get_environment("HOME")
 	var data := OS.get_environment("XDG_DATA_HOME")
+	var app_dir := OS.get_user_data_dir()
 	if (DisplayServer.get_name()!="headless" or not OS.has_feature("linux")
 		or Engine.get_version_info().hex!=0x040601 or not str(Engine.get_version_info().hash).begins_with("14d19694e")
 		or Engine.physics_ticks_per_second!=60 or not home.is_absolute_path() or data!=home.path_join("data")
-		or not OS.get_user_data_dir().begins_with(data+"/")
+		or not app_dir.begins_with(data+"/")
 		or ProjectSettings.globalize_path("res://project.godot")!=home.path_join("fishing_3d/project.godot")):
 		printerr("SOLGAE_FAIL: use the isolated official CI HOME")
+		quit(2)
+		return
+	var app_before := _app_data_snapshot(app_dir)
+	if app_before.is_empty():
+		printerr("SOLGAE_FAIL: could not snapshot isolated app-data before play")
 		quit(2)
 		return
 	var work := DirAccess.create_temp("solgae-route-"+Crypto.new().generate_random_bytes(12).hex_encode(),true)
@@ -257,6 +314,11 @@ func _run() -> void:
 	work=null
 	# Only the unique proof directory and its original synthetic file.
 	_need(DirAccess.remove_absolute(marker)==OK and DirAccess.remove_absolute(owned)==OK,"cannot clean test-owned directory")
+	var app_after := _app_data_snapshot(app_dir)
+	_need(not app_after.is_empty() and app_after==app_before,
+		"isolated app-data file/directory names or payload digests changed (observed %d files and %d dirs, expected %d and %d)" %
+		[app_after.get("files",{}).size(),app_after.get("directories",[]).size(),
+			app_before.files.size(),app_before.directories.size()])
 	if not passed or not fault.is_empty():
 		quit(1)
 		return
