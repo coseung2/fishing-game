@@ -1,0 +1,49 @@
+{
+  "species_id": "dongsari",
+  "name": "동사리",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream",
+    "large_lake"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 16,
+  "appeal": 4,
+  "color": "#8a7a4a",
+  "speed": 0.7,
+  "difficulty": 30,
+  "pattern": "steady",
+  "depth_min": 0.8,
+  "depth_max": 4.0,
+  "body_group": "carp_like",
+  "nominal_cm": 13,
+  "grams_per_cm3": 0.01,
+  "leaps": false,
+  "model": "dongsari",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.9
+    },
+    "trophy": {
+      "light": 0.9,
+      "contrast": 1.15,
+      "tint": [
+        1.0,
+        0.98,
+        0.9
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.8,
+    "blotch": 0.42,
+    "build": 1.0,
+    "warmth": 1.8,
+    "marks": 0.95
+  }
+}

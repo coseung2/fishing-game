@@ -1,0 +1,55 @@
+{
+  "species_id": "samchi",
+  "name": "삼치",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "open_sea"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 46,
+  "appeal": 19,
+  "color": "#68798a",
+  "speed": 1.33,
+  "difficulty": 62,
+  "pattern": "dash",
+  "depth_min": 2.0,
+  "depth_max": 30.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 70,
+  "grams_per_cm3": 0.00583,
+  "leaps": true,
+  "model": "samchi",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.92
+    },
+    "big": {
+      "saturation": 1.06,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.12,
+      "contrast": 1.1,
+      "tint": [
+        0.98,
+        1.02,
+        1.04
+      ],
+      "mark_gain": 1.04
+    }
+  },
+  "vary": {
+    "shift": 0.7,
+    "blotch": 0.14,
+    "marks": 0.8,
+    "freckle": 0.2,
+    "warmth": 1.05,
+    "build": 0.9
+  }
+}

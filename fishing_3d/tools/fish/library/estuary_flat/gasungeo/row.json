@@ -1,0 +1,53 @@
+{
+  "species_id": "gasungeo",
+  "name": "가숭어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "estuary_flat"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 22,
+  "appeal": 8,
+  "color": "#7e8b93",
+  "speed": 1.08,
+  "difficulty": 48,
+  "pattern": "steady",
+  "depth_min": 0.5,
+  "depth_max": 6.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 40,
+  "grams_per_cm3": 0.00863,
+  "leaps": true,
+  "model": "gasungeo",
+  "looks": {
+    "young": {
+      "light": 1.07,
+      "saturation": 0.9
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.04
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.1,
+      "contrast": 1.1,
+      "tint": [
+        1.02,
+        1.03,
+        0.97
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.6,
+    "blotch": 0.12,
+    "marks": 0.75,
+    "warmth": 1.05,
+    "build": 0.9
+  }
+}

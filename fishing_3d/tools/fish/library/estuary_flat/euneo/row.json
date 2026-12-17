@@ -1,0 +1,53 @@
+{
+  "species_id": "euneo",
+  "name": "은어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "estuary_flat"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 18,
+  "appeal": 15,
+  "color": "#7b876a",
+  "speed": 1.13,
+  "difficulty": 34,
+  "pattern": "dash",
+  "depth_min": 0.3,
+  "depth_max": 4.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 15,
+  "grams_per_cm3": 0.00794,
+  "leaps": true,
+  "model": "euneo",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.9
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.1,
+      "contrast": 1.12,
+      "tint": [
+        1.02,
+        1.02,
+        0.95
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.65,
+    "blotch": 0.12,
+    "marks": 0.7,
+    "warmth": 1.15,
+    "build": 1.0
+  }
+}

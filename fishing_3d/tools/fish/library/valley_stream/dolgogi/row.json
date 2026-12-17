@@ -1,0 +1,45 @@
+{
+  "species_id": "dolgogi",
+  "name": "돌고기",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 11,
+  "appeal": 3,
+  "color": "#8a7a58",
+  "speed": 0.95,
+  "difficulty": 20,
+  "pattern": "steady",
+  "depth_min": 0.3,
+  "depth_max": 3.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 10,
+  "grams_per_cm3": 0.0097,
+  "leaps": false,
+  "model": "dolgogi",
+  "looks": {
+    "young": {
+      "contrast": 1.05,
+      "saturation": 0.95,
+      "mark_gain": 1.0
+    },
+    "trophy": {
+      "saturation": 0.85,
+      "contrast": 0.95,
+      "mark_gain": 0.8
+    }
+  },
+  "vary": {
+    "shift": 0.9,
+    "blotch": 0.18,
+    "marks": 0.9,
+    "warmth": 1.6,
+    "build": 0.9
+  }
+}

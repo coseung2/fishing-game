@@ -1,0 +1,51 @@
+{
+  "species_id": "miyugi",
+  "name": "미유기",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 48,
+  "appeal": 10,
+  "color": "#6b5137",
+  "speed": 0.95,
+  "difficulty": 48,
+  "pattern": "dive",
+  "depth_min": 0.5,
+  "depth_max": 3.0,
+  "body_group": "catfish_like",
+  "nominal_cm": 18,
+  "grams_per_cm3": 0.0056,
+  "leaps": false,
+  "model": "miyugi",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.95,
+      "contrast": 1.04,
+      "mark_gain": 0.95
+    },
+    "trophy": {
+      "light": 0.88,
+      "saturation": 1.08,
+      "contrast": 1.12,
+      "tint": [
+        1.03,
+        0.98,
+        0.9
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.8,
+    "blotch": 0.18,
+    "marks": 0.8,
+    "warmth": 1.8,
+    "build": 0.88
+  }
+}

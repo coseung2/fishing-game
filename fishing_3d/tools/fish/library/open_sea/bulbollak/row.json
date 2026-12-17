@@ -1,0 +1,55 @@
+{
+  "species_id": "bulbollak",
+  "name": "불볼락",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "open_sea"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 34,
+  "appeal": 29,
+  "color": "#c0683b",
+  "speed": 0.84,
+  "difficulty": 49,
+  "pattern": "dive",
+  "depth_min": 8.0,
+  "depth_max": 50.0,
+  "body_group": "carp_like",
+  "nominal_cm": 18,
+  "grams_per_cm3": 0.01616,
+  "leaps": false,
+  "model": "bulbollak",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.94,
+      "mark_gain": 1.05
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.1,
+      "contrast": 1.12,
+      "tint": [
+        1.03,
+        0.97,
+        0.9
+      ],
+      "mark_gain": 1.05
+    }
+  },
+  "vary": {
+    "shift": 0.65,
+    "blotch": 0.3,
+    "marks": 0.85,
+    "warmth": 2.2,
+    "build": 0.95
+  }
+}

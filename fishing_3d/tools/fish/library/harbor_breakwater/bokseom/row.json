@@ -1,0 +1,49 @@
+{
+  "species_id": "bokseom",
+  "name": "복섬",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "harbor_breakwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 13,
+  "appeal": 8,
+  "color": "#7f8558",
+  "speed": 0.8,
+  "difficulty": 26,
+  "pattern": "steady",
+  "depth_min": 0.8,
+  "depth_max": 4.5,
+  "body_group": "carp_like",
+  "nominal_cm": 12,
+  "grams_per_cm3": 0.021,
+  "leaps": false,
+  "model": "bokseom",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.9
+    },
+    "big": {
+      "light": 0.96,
+      "saturation": 1.06,
+      "mark_gain": 1.08
+    },
+    "trophy": {
+      "light": 0.91,
+      "contrast": 1.1,
+      "mark_gain": 1.15
+    }
+  },
+  "vary": {
+    "shift": 0.7,
+    "blotch": 0.14,
+    "marks": 0.9,
+    "warmth": 1.1,
+    "build": 1.0
+  }
+}

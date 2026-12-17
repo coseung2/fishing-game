@@ -1,0 +1,51 @@
+{
+  "species_id": "tunggari",
+  "name": "퉁가리",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 34,
+  "appeal": 8,
+  "color": "#8b5a3c",
+  "speed": 0.85,
+  "difficulty": 42,
+  "pattern": "dive",
+  "depth_min": 0.3,
+  "depth_max": 2.0,
+  "body_group": "catfish_like",
+  "nominal_cm": 10,
+  "grams_per_cm3": 0.0078,
+  "leaps": false,
+  "model": "tunggari",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.92,
+      "contrast": 1.04,
+      "mark_gain": 1.0
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.08,
+      "contrast": 1.12,
+      "tint": [
+        1.02,
+        0.98,
+        0.92
+      ]
+    }
+  },
+  "vary": {
+    "shift": 1.0,
+    "blotch": 0.3,
+    "marks": 0.9,
+    "warmth": 2.0,
+    "build": 0.95
+  }
+}

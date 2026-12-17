@@ -1,0 +1,53 @@
+{
+  "species_id": "baendaengi",
+  "name": "밴댕이",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "estuary_flat"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 10,
+  "appeal": 3,
+  "color": "#8fa1b2",
+  "speed": 1.07,
+  "difficulty": 20,
+  "pattern": "steady",
+  "depth_min": 0.5,
+  "depth_max": 6.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 12,
+  "grams_per_cm3": 0.00831,
+  "leaps": false,
+  "model": "baendaengi",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.9
+    },
+    "big": {
+      "saturation": 1.06,
+      "contrast": 1.04
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.12,
+      "contrast": 1.1,
+      "tint": [
+        0.98,
+        1.0,
+        1.04
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.55,
+    "blotch": 0.1,
+    "marks": 0.7,
+    "warmth": 1.05,
+    "build": 0.95
+  }
+}

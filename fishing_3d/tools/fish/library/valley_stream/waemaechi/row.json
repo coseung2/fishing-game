@@ -1,0 +1,50 @@
+{
+  "species_id": "waemaechi",
+  "name": "왜매치",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 14,
+  "appeal": 4,
+  "color": "#a3936d",
+  "speed": 0.88,
+  "difficulty": 26,
+  "pattern": "steady",
+  "depth_min": 0.5,
+  "depth_max": 2.8,
+  "body_group": "minnow_like",
+  "nominal_cm": 8,
+  "grams_per_cm3": 0.0107,
+  "leaps": false,
+  "model": "waemaechi",
+  "looks": {
+    "young": {
+      "light": 1.1,
+      "saturation": 0.88,
+      "contrast": 1.02,
+      "mark_gain": 1.0
+    },
+    "big": {
+      "saturation": 1.05
+    },
+    "trophy": {
+      "contrast": 1.08,
+      "saturation": 1.1,
+      "light": 0.94
+    }
+  },
+  "vary": {
+    "shift": 0.7,
+    "blotch": 0.35,
+    "marks": 0.8,
+    "freckle": 0.5,
+    "warmth": 1.7,
+    "build": 0.9
+  }
+}

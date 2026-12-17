@@ -44,7 +44,7 @@ def profile(photo, flip):
     if not ids or (len(ids)>1 and stats[ids[1], 4] > .15*stats[ids[0], 4]):
         raise ValueError('Expected one connected fish')
     x, y, w, h, area = stats[ids[0]]
-    if w < 400 or not 1.5 < w/h < 9 or not .12 < area/(w*h) < .95:
+    if w < 400 or not 1.5 < w/h < 18 or not .12 < area/(w*h) < .95:
         raise ValueError('Check side view, resolution and background')
     a[(labels != 0) & (labels != ids[0]), 3] = 0
     return cv2.resize(a[y:y+h, x:x+w], (2000, round(2000*h/w)), interpolation=cv2.INTER_LINEAR)

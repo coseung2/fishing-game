@@ -1,0 +1,46 @@
+{
+  "species_id": "beodeulgae",
+  "name": "버들개",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm"
+  ],
+  "rarity": "uncommon",
+  "value": 24,
+  "appeal": 5,
+  "color": "#b09a62",
+  "speed": 1.1,
+  "difficulty": 22,
+  "pattern": "steady",
+  "depth_min": 0.3,
+  "depth_max": 1.2,
+  "body_group": "minnow_like",
+  "nominal_cm": 12,
+  "grams_per_cm3": 0.01,
+  "leaps": false,
+  "model": "beodeulgae",
+  "looks": {
+    "young": {
+      "saturation": 0.85,
+      "light": 1.06
+    },
+    "trophy": {
+      "saturation": 1.12,
+      "contrast": 1.08,
+      "tint": [
+        1.06,
+        1.0,
+        0.9
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.7,
+    "blotch": 0.22,
+    "warmth": 1.7,
+    "marks": 0.85
+  }
+}

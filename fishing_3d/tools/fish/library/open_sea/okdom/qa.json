@@ -1,0 +1,13 @@
+{
+  "preset": "seabass",
+  "sha256": "718c771812af26a0b11fb6446b990f0e2efdb98acd159444f2450d670ed01f2a",
+  "strength": 0.65,
+  "flip": false,
+  "warnings": [],
+  "bright_before": 5.176921284911863e-05,
+  "bright_after": 0.0,
+  "status": "needs_visual_review",
+  "bytes": 875474,
+  "model_checks": 229,
+  "visual_review": "passed 2026-12-18"
+}

@@ -52,7 +52,7 @@ func _run() -> void:
 				_check(looks[a] != looks[b], "%s looks the same at sizes %d and %d" % [catalog[id].name, a, b])
 		_check(looks[0][3] <= looks[1][3] and looks[1][3] < looks[2][3] and looks[2][3] < looks[3][3], catalog[id].name + " grows deeper")
 	_check(Size.of(1, 52 * 1.3) == Size.BIG, "an older save gains no trophy it did not earn")
-	_check(Size.of(99, 10.) == Size.ADULT and Size.of(0, 0.) == Size.ADULT, "unknown fish fall back to adult")
+	_check(Size.of(9999, 10.) == Size.ADULT and Size.of(0, 0.) == Size.ADULT, "unknown fish fall back to adult")
 
 	lake.menu("play")
 	lake.f.index = 5

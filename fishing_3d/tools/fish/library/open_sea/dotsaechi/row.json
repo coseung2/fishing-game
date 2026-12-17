@@ -1,0 +1,53 @@
+{
+  "species_id": "dotsaechi",
+  "name": "돛새치",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "open_sea"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 180,
+  "appeal": 31,
+  "color": "#3d5d88",
+  "speed": 1.72,
+  "difficulty": 89,
+  "pattern": "dash",
+  "depth_min": 1.0,
+  "depth_max": 50.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 200,
+  "grams_per_cm3": 0.00148,
+  "leaps": true,
+  "model": "dotsaechi",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.92
+    },
+    "big": {
+      "saturation": 1.06,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.92,
+      "saturation": 1.12,
+      "contrast": 1.1,
+      "tint": [
+        0.97,
+        1.0,
+        1.04
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.5,
+    "blotch": 0.12,
+    "marks": 0.7,
+    "warmth": 1.1,
+    "build": 0.95
+  }
+}

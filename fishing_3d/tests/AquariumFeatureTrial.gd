@@ -1,9 +1,10 @@
 extends SceneTree
-## CI: (?m)^AQUARIUM_FEATURE_TRIAL 317 checks / 0 failures$
+## CI: (?m)^AQUARIUM_FEATURE_TRIAL [1-9]\d* checks / 0 failures$
 ## Synthetic Godot events reach the actual game input and real fishing rules.
 ## No existing save data is opened. A separate browser QA uses trusted input.
 
 const DT := 1.0/60.0
+const GOLDEN_COUNT := 9
 const SPECIES := [0,1,2,3,4,5,6,7,8,1]
 var lake
 var failures := 0
@@ -13,6 +14,7 @@ var decor_path := ""
 var other_path := ""
 var invalid_path := ""
 var _only_trial_paths := false
+var _expected_checks := -1
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -243,6 +245,50 @@ func browse_and_edit() -> Array:
 	check(lake.screen=="play" and lake.f.phase=="idle" and not lake.pointer.down,"Separate deliberate Enter didn't resume cleanly")
 	return final
 
+func species_plan(catalog_size: int) -> Array:
+	if catalog_size == GOLDEN_COUNT:
+		return SPECIES
+	var plan: Array = []
+	for id in range(catalog_size):
+		plan.append(id)
+	return plan
+
+func new_species_caught(id: int, seeds: Dictionary, rows: Array, plan: Array) -> bool:
+	var species: Variant = lake.f.catalog[id] if id >= 0 and id < lake.f.catalog.size() else null
+	if not (species is Dictionary):
+		return false
+	var name: Variant = species.get("name")
+	var nominal: Variant = species.get("nominal_cm")
+	var density: Variant = species.get("grams_per_cm3")
+	var baits: Variant = species.get("baits")
+	var baits_ok: bool = baits is Array and not baits.is_empty()
+	if baits_ok:
+		var unique := {}
+		for bait in baits:
+			if not (bait is String) or not (String(bait) in ["worm","shrimp","minnow","lure"]) or unique.has(bait):
+				baits_ok = false
+				break
+			unique[bait] = true
+	var caught := false
+	for row: Dictionary in rows:
+		if int(row.get("id", -1)) == id:
+			caught = true
+			break
+	var sid_ok: bool = typeof(species.get("species_id")) == TYPE_STRING and String(species.species_id) != ""
+	if sid_ok:
+		var matches := 0
+		for j in range(lake.f.catalog.size()):
+			var other: Variant = lake.f.catalog[j]
+			if other is Dictionary and typeof(other.get("species_id")) == TYPE_STRING \
+				and String(other.species_id) == String(species.species_id):
+				matches += 1
+		if matches != 1:
+			sid_ok = false
+	return seeds.has(id) and plan.has(id) and caught and baits_ok and sid_ok \
+		and typeof(name) == TYPE_STRING and String(name) != "" \
+		and nominal is float and is_finite(nominal) and nominal > 0.0 and nominal == floorf(nominal) \
+		and density is float and is_finite(density) and density > 0.0
+
 func run() -> void:
 	root.size=Vector2i(1280,720)
 	var nonce: String="%d-%d" % [OS.get_process_id(),Time.get_ticks_usec()]
@@ -256,20 +302,28 @@ func run() -> void:
 	_only_trial_paths=true
 	fresh(decor_path)
 	key(KEY_ENTER)
+	var catalog_size: int = lake.f.catalog.size()
+	var extra: int = maxi(0, catalog_size - GOLDEN_COUNT)
+	var plan: Array = species_plan(catalog_size)
 	var rows: Array=[]
 	var seeds: Dictionary={}
-	for n in range(1,240):
+	var probe_calls := 0
+	var seed_limit: int = maxi(240, 80 * catalog_size)
+	for n in range(1,seed_limit):
+		probe_calls+=1
 		var id:=to_bite(n)
 		if id>=0 and not seeds.has(id): seeds[id]=n
-		if seeds.size()==lake.f.catalog.size(): break
-	if not check(seeds.size()==lake.f.catalog.size(),"Real cast seeds didn't cover all existing IDs"): finish();return
+		if seeds.size()==catalog_size: break
+	if not check(seeds.size()==catalog_size,"Real cast seeds didn't cover all existing IDs"): finish();return
 	var first:=take_catch(seeds[4],4)
 	if first.is_empty(): finish();return
 	rows.append(first)
-	for id: int in SPECIES:
+	for id: int in plan:
 		var caught:=take_catch(seeds[id],id)
 		if caught.is_empty(): finish();return
 		rows.append(caught)
+	for id in range(GOLDEN_COUNT, catalog_size):
+		check(new_species_caught(id,seeds,rows,plan),"New species %d is catalogued and actually caught" % id)
 	var catch_sha:=FileAccess.get_sha256(catch_path)
 	residents(rows)
 	var decorated:=browse_and_edit()
@@ -304,7 +358,9 @@ func run() -> void:
 	check(lake.aquarium_decor.snapshot().is_empty() and not lake.aquarium_decor.status_text().is_empty()
 		and FileAccess.get_sha256(invalid_path)==invalid_sha,"Corrupt profile was consumed or overwritten")
 	check(same_catches(lake.records,rows) and FileAccess.get_sha256(catch_path)==catch_sha,"Corrupt decor affected prior catches")
-	print("AQUARIUM_FEATURE_STATE ",JSON.stringify({"actual_catches":rows.size(),"retained_residents":10,
+	var last_size: int = mini(10, rows.size())
+	_expected_checks = 64 + 6 * last_size + 9 * rows.size() + 2 * probe_calls + extra
+	print("AQUARIUM_FEATURE_STATE ",JSON.stringify({"actual_catches":rows.size(),"retained_residents":last_size,
 		"last_catch":rows.back(),"exact_layout":decorated,"catch_sha256":catch_sha,"layout_sha256":decor_sha,
 		"invalid_preserved_sha256":invalid_sha,"synthetic_godot_events":true}))
 	finish()
@@ -317,5 +373,8 @@ func finish() -> void:
 			for suffix in ["",".tmp",".bak",".recovery",".corrupt"]:
 				if FileAccess.file_exists(path+suffix):
 					DirAccess.remove_absolute(path+suffix)
+	if _expected_checks >= 0 and checked != _expected_checks:
+		failures += 1
+		push_error("AQUARIUM_FEATURE_TRIAL check contract: %d != %d" % [checked, _expected_checks])
 	print("AQUARIUM_FEATURE_TRIAL ",checked," checks / ",failures," failures")
 	quit(0 if failures==0 else 1)

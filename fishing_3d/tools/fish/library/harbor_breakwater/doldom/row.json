@@ -1,0 +1,55 @@
+{
+  "species_id": "doldom",
+  "name": "돌돔",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "harbor_breakwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 38,
+  "appeal": 10,
+  "color": "#56544f",
+  "speed": 0.95,
+  "difficulty": 56,
+  "pattern": "dive",
+  "depth_min": 1.0,
+  "depth_max": 8.0,
+  "body_group": "carp_like",
+  "nominal_cm": 26,
+  "grams_per_cm3": 0.0206,
+  "leaps": false,
+  "model": "doldom",
+  "looks": {
+    "young": {
+      "light": 1.05,
+      "saturation": 1.08,
+      "tint": [
+        1.05,
+        1.0,
+        0.9
+      ],
+      "mark_gain": 1.04
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.08,
+      "contrast": 1.12,
+      "mark_gain": 1.06
+    }
+  },
+  "vary": {
+    "shift": 0.45,
+    "blotch": 0.14,
+    "marks": 0.85,
+    "warmth": 1.0,
+    "build": 0.95
+  }
+}

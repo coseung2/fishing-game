@@ -1,0 +1,51 @@
+{
+  "species_id": "malttukmangdungeo",
+  "name": "말뚝망둥어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "estuary_flat"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 14,
+  "appeal": 10,
+  "color": "#5e6360",
+  "speed": 0.65,
+  "difficulty": 26,
+  "pattern": "steady",
+  "depth_min": 0.1,
+  "depth_max": 0.6,
+  "body_group": "minnow_like",
+  "nominal_cm": 7,
+  "grams_per_cm3": 0.00967,
+  "leaps": false,
+  "model": "malttukmangdungeo",
+  "looks": {
+    "young": {
+      "light": 1.05,
+      "saturation": 0.94
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.08,
+      "contrast": 1.12,
+      "tint": [
+        1.0,
+        1.0,
+        0.97
+      ],
+      "mark_gain": 1.05
+    }
+  },
+  "vary": {
+    "shift": 0.8,
+    "blotch": 0.35,
+    "marks": 0.85,
+    "freckle": 0.25,
+    "warmth": 1.2,
+    "build": 0.95
+  }
+}

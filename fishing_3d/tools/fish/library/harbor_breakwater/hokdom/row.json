@@ -1,0 +1,43 @@
+{
+  "species_id": "hokdom",
+  "name": "혹돔",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "harbor_breakwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "nominal_cm": 35,
+  "grams_per_cm3": 0.0144,
+  "rarity": "rare",
+  "value": 88,
+  "appeal": 16,
+  "color": "#b4544a",
+  "speed": 1.04,
+  "difficulty": 72,
+  "pattern": "dive",
+  "depth_min": 5,
+  "depth_max": 25,
+  "body_group": "carp_like",
+  "leaps": false,
+  "vary": {
+    "shift": 0.7,
+    "blotch": 0.18,
+    "marks": 0.85,
+    "warmth": 1.0,
+    "build": 0.95
+  },
+  "model": "hokdom",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.88
+    },
+    "trophy": {
+      "saturation": 1.1,
+      "contrast": 1.08
+    }
+  }
+}

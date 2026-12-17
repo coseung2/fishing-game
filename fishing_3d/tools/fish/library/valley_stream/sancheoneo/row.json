@@ -1,0 +1,47 @@
+{
+  "species_id": "sancheoneo",
+  "name": "산천어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 48,
+  "appeal": 9,
+  "color": "#8f8a6a",
+  "speed": 1.2,
+  "difficulty": 46,
+  "pattern": "dash",
+  "depth_min": 0.4,
+  "depth_max": 1.8,
+  "body_group": "minnow_like",
+  "nominal_cm": 22,
+  "grams_per_cm3": 0.01,
+  "leaps": true,
+  "model": "sancheoneo",
+  "looks": {
+    "young": {
+      "saturation": 0.85,
+      "light": 1.08
+    },
+    "trophy": {
+      "saturation": 1.18,
+      "contrast": 1.08,
+      "tint": [
+        1.1,
+        0.95,
+        0.92
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.5,
+    "blotch": 0.22,
+    "warmth": 1.8,
+    "marks": 0.9
+  }
+}

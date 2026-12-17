@@ -1,0 +1,54 @@
+{
+  "species_id": "mineo",
+  "name": "민어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "open_sea"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 76,
+  "appeal": 25,
+  "color": "#877c68",
+  "speed": 1.15,
+  "difficulty": 65,
+  "pattern": "dive",
+  "depth_min": 5.0,
+  "depth_max": 40.0,
+  "body_group": "carp_like",
+  "nominal_cm": 45,
+  "grams_per_cm3": 0.00909,
+  "leaps": false,
+  "model": "mineo",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.94
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.08,
+      "contrast": 1.12,
+      "tint": [
+        1.02,
+        0.99,
+        0.92
+      ],
+      "mark_gain": 1.04
+    }
+  },
+  "vary": {
+    "shift": 0.6,
+    "blotch": 0.16,
+    "marks": 0.8,
+    "warmth": 1.2,
+    "build": 1.0
+  }
+}

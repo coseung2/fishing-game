@@ -7,6 +7,10 @@ const CATALOG := "res://catalog.json"
 static var _rows: Array = _load()
 
 
+static func species_count() -> int:
+	return _rows.size()
+
+
 static func nominal_cm_for(id: Variant) -> int:
 	return int(_positive(id, "nominal_cm"))
 

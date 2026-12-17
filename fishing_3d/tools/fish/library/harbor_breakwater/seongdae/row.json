@@ -1,0 +1,43 @@
+{
+  "species_id": "seongdae",
+  "name": "성대",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "harbor_breakwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "nominal_cm": 22,
+  "grams_per_cm3": 0.00833,
+  "rarity": "uncommon",
+  "value": 31,
+  "appeal": 11,
+  "color": "#b5573f",
+  "speed": 0.92,
+  "difficulty": 39,
+  "pattern": "steady",
+  "depth_min": 4,
+  "depth_max": 20,
+  "body_group": "carp_like",
+  "leaps": false,
+  "vary": {
+    "shift": 0.7,
+    "blotch": 0.22,
+    "marks": 0.85,
+    "warmth": 1.0,
+    "build": 0.95
+  },
+  "model": "seongdae",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.88
+    },
+    "trophy": {
+      "saturation": 1.1,
+      "contrast": 1.08
+    }
+  }
+}
