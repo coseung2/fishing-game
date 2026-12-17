@@ -1,6 +1,7 @@
 extends SceneTree
 ## CI: (?m)^SOLGAE_ROUTE_TRIAL: real walks, two legitimate casts, distinct ecology, live land and no-write release$
 ## Separate QA only. Uses actual Lake dispatch/Walker, physics ticks and Landing.
+## Run with XDG_DATA_HOME set before launch to a fresh $HOME/solgae-excursion-data.
 const STOCK := preload("res://Lake.tscn")
 const LOCAL := preload("res://habitats/solgae/SolgaeExcursion.tscn")
 const REACH := preload("res://habitats/solgae/SolgaeReach.gd")
@@ -271,12 +272,21 @@ func _run() -> void:
 	var home := OS.get_environment("HOME")
 	var data := OS.get_environment("XDG_DATA_HOME")
 	var app_dir := OS.get_user_data_dir()
+	var expected_app := home.path_join("solgae-excursion-data/godot/app_userdata/Evening Angler")
 	if (DisplayServer.get_name()!="headless" or not OS.has_feature("linux")
 		or Engine.get_version_info().hex!=0x040601 or not str(Engine.get_version_info().hash).begins_with("14d19694e")
-		or Engine.physics_ticks_per_second!=60 or not home.is_absolute_path() or data!=home.path_join("data")
-		or not app_dir.begins_with(data+"/")
+		or Engine.physics_ticks_per_second!=60 or not home.is_absolute_path()
+		or not (home.get_file().begins_with("fishing-gate-") or home.get_file().begins_with("fishing-solgae-"))
+		or data!=home.path_join("solgae-excursion-data") or app_dir!=expected_app
+		or ProjectSettings.globalize_path("user://").trim_suffix("/")!=expected_app
 		or ProjectSettings.globalize_path("res://project.godot")!=home.path_join("fishing_3d/project.godot")):
-		printerr("SOLGAE_FAIL: use the isolated official CI HOME")
+		printerr("SOLGAE_FAIL: use the dedicated official trial app-data")
+		quit(2)
+		return
+	var home_dir := DirAccess.open(home)
+	if (home_dir==null or not DirAccess.dir_exists_absolute(data) or home_dir.is_link(data)
+		or home_dir.is_link(data.path_join("godot")) or home_dir.is_link(app_dir.get_base_dir()) or home_dir.is_link(app_dir)):
+		printerr("SOLGAE_FAIL: dedicated app-data path is missing or linked")
 		quit(2)
 		return
 	var app_before := _app_data_snapshot(app_dir)

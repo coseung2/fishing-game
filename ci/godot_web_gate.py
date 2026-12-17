@@ -168,7 +168,14 @@ def verify(work):
     run("--import", limit=600)
     run("--quit-after", "5")  # configured main scene, not a test wrapper
     for name, marker in trials.items():
-        run("--script", f"tests/{name}.gd", marker=marker)
+        if name == "SolgaeExcursionTrial":
+            # Earlier trials deliberately leave symlinks under shared user://.
+            solgae_data = work / "solgae-excursion-data"
+            solgae_data.mkdir(mode=0o700)
+            run("--script", f"tests/{name}.gd", marker=marker,
+                env={**env, "XDG_DATA_HOME": str(solgae_data)})
+        else:
+            run("--script", f"tests/{name}.gd", marker=marker)
     if not (project / DECOR_NOTICE).is_file():
         raise SystemExit(f"Missing aquarium backup notice test: {DECOR_NOTICE}")
     notice_home = work / "aquarium-read-only-qa-gate"
