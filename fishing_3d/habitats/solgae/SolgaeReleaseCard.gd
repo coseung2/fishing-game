@@ -5,6 +5,9 @@ extends "res://CatchCard.gd"
 func release_rect() -> Rect2:
 	return Rect2(size.x*0.5-103.0,size.y-91.0,206.0,53.0)
 
+static func _mass_text(grams: int) -> String:
+	return "%.2f kg" % (float(grams)/1000.0) if grams>=1000 else "%d g" % grams
+
 func _draw():
 	if not visible or not game or game.pending.is_empty():
 		return
@@ -15,7 +18,7 @@ func _draw():
 	var px := mini(42,roundi(size.x/9.0))
 	label_at(x,49,"솔개 물굽이  /  "+SizeClass.NAMES[grade],20,GOLD)
 	label_at(x,105,row.name,px,Color.WHITE)
-	label_at(x,size.y-153,"%.1f cm   /   %d g" % [game.pending.cm,game.pending.grams],26,Color.WHITE)
+	label_at(x,size.y-153,"%.1f cm   /   %s" % [game.pending.cm,_mass_text(int(game.pending.grams))],26,Color.WHITE)
 	label_at(x,size.y-113,"기록이나 포인트 없이 물굽이로 돌려보내요." if note.is_empty() else note,17,ICE)
 	option(release_rect(),"2   방생",hover==0,GOLD,20)
 
