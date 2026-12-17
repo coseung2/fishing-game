@@ -23,8 +23,9 @@ PINS = {
 
 # Each feature and test land together. Pin merged features in REQUIRED so
 # deleting both sides cannot turn a required check into a silent skip.
-REQUIRED = ("journal", "audio", "profile", "notebook")
+REQUIRED = ("journal", "audio", "profile", "notebook", "cast_line")
 FEATURES = {
+    "cast_line": ("Tackle.gd", "CastLineTrial", r"(?m)^Cast line: 32 checks, 0 failures$"),
     "notebook": ("Lake.gd", "BaitNotebookTrial", r"(?m)^Bait notebook: 64 checks, 0 failures$"),
     "profile": ("scripts/data/SanbitCatchProfile.gd", "SanbitCatchProfileTrial", r'(?m)^SANBIT_PROFILE_SOURCE_TRIAL \{"arm":"candidate","checks":954,"failures":0,"trace_rows":676,"trace_sha256":"[0-9a-f]{64}"\}$'),
     "audio": ("Lake.gd", "AudioToggleTrial", r"Audio toggle: 39 checks, 0 failures"),

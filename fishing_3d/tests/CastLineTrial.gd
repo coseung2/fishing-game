@@ -1,0 +1,229 @@
+extends SceneTree
+## Opt-in exact Lake trial. --headless --audio-driver Dummy --script tests/CastLineTrial.gd
+## Use throwaway HOME/XDG paths; no engine settings, user records or force-selected fish.
+const LAKE := preload("res://Lake.tscn")
+const DT := 1.0 / 60.0
+const TOL := 0.0003
+const SECTIONS := 6
+const SIDES := 5
+var lake: Node
+var checks := 0
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(ok: bool, label: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		printerr("CAST_LINE_FAIL: ", label)
+
+func mouse(down: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = down
+	e.position = Vector2(root.size) * 0.5
+	e.global_position = e.position
+	e.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+	root.push_input(e, true)
+
+func key(code: Key) -> void:
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = code
+		e.physical_keycode = code
+		e.pressed = down
+		root.push_input(e, true)
+
+func tick() -> void:
+	# Dispatch exactly one unchanged Lake real-physics handler inside each physics frame.
+	await physics_frame
+	lake._physics_process(DT)
+
+func straight_joins(line: MeshInstance3D, tip: Vector3, bob: Vector3) -> bool:
+	return line.visible and line.mesh is CylinderMesh and line.to_global(Vector3.UP).distance_to(tip) < TOL \
+		and line.to_global(Vector3.DOWN).distance_to(bob) < TOL
+
+func mesh_bow(line: MeshInstance3D, tip: Vector3, bob: Vector3, heading: Vector3) -> float:
+	# Read the actual dependency-free low-poly surface even under Godot Dummy storage.
+	if not line.mesh is ImmediateMesh or line.mesh.get_surface_count() != 1:
+		return -1.0
+	var arrays := line.mesh.surface_get_arrays(0)
+	if arrays.is_empty() or not arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array:
+		return -1.0
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	if vertices.size() != SECTIONS * SIDES * 6:
+		return -1.0
+	var most_bow := 0.0
+	for i in (SECTIONS + 1):
+		var centre := Vector3.ZERO
+		for j in SIDES:
+			var v := (i * SIDES + j) * 6 if i < SECTIONS else ((i - 1) * SIDES + j) * 6 + 4
+			var point := line.to_global(vertices[v])
+			if not point.is_finite():
+				return -1.0
+			centre += point
+		centre /= SIDES
+		var base := tip.lerp(bob, float(i) / SECTIONS)
+		var bow := base.y - centre.y
+		# Ring centres cannot reverse along the cast or detach at either endpoint.
+		if absf((centre - base).dot(heading)) > TOL or bow < -TOL:
+			return -1.0
+		if (i == 0 or i == SECTIONS) and centre.distance_to(base) > TOL:
+			return -1.0
+		if minf(tip.y, bob.y) >= 0.0 and centre.y < -TOL:
+			return -1.0
+		most_bow = maxf(most_bow, bow)
+	return most_bow
+
+func exercise_cast(charge_ticks: int, rng_seed: int, label: String) -> void:
+	key(KEY_R) # Stock safe dock reset, no arbitrary player/bob pose or fish selector.
+	await tick()
+	var f = lake.f
+	var gear = lake.gear
+	var line: MeshInstance3D = gear.line
+	var weights: Array[int] = []
+	for i in f.catalog.size():
+		weights.append(i)
+		if f.baits[f.bait] in f.catalog[i].baits:
+			weights.append(i)
+	seed(rng_seed)
+	var expected_wait := randf_range(2.6, 5.5)
+	var expected_index: int = weights.pick_random()
+	var expected_next := randf()
+	seed(rng_seed)
+	mouse(true)
+	for i in charge_ticks:
+		await tick()
+	check(f.phase == "charge" and not line.visible, label + ": charge still hides the line")
+	var pre_pitch: float = gear.rod.rotation.x
+	var pre_tip: Vector3 = gear.tip.global_position
+	mouse(false)
+	# Sample the launch pose before the first physics tick, with the genuine input state.
+	gear.update_gear(f)
+	var start: Vector3 = f.start
+	var end: Vector3 = f.target
+	var heading := ((end - start) * Vector3(1, 0, 1)).normalized()
+	check(f.phase == "flight" and gear.bob.position.is_equal_approx(start)
+		and is_equal_approx(gear.rod.rotation.x, pre_pitch) and gear.tip.global_position.distance_to(pre_tip) < TOL,
+		label + ": release remains anchored to the charged rod")
+	check((start - pre_tip).dot(heading) < 0.0 and not line.visible, label + ": no backward line near the eye")
+	var previous_pitch: float = gear.rod.rotation.x
+	var max_pitch_step := 0.0
+	var bows_ok := true
+	var trajectory_ok := true
+	var forward_ok := true
+	var peak_bow := 0.0
+	var near_taut := false
+	var rod_loaded := false
+	var flight_ticks := 0
+	for i in 44:
+		await tick()
+		max_pitch_step = maxf(max_pitch_step, absf(gear.rod.rotation.x - previous_pitch))
+		previous_pitch = gear.rod.rotation.x
+		if f.phase != "flight":
+			break
+		flight_ticks += 1
+		var u := minf(f.timer / 0.64, 1.0)
+		var float_pos: Vector3 = f.bob
+		var tip_pos: Vector3 = gear.tip.global_position
+		trajectory_ok = trajectory_ok and float_pos.is_equal_approx(start.lerp(end, u) + Vector3.UP * 3.5 * sin(PI * u)) \
+			and gear.bob.position.is_equal_approx(float_pos)
+		if line.visible:
+			forward_ok = forward_ok and (float_pos - tip_pos).dot(heading) > 0.0
+			if line.mesh is ImmediateMesh:
+				var bow := mesh_bow(line, tip_pos, float_pos, heading)
+				bows_ok = bows_ok and bow >= 0.0
+				peak_bow = maxf(peak_bow, bow)
+			elif u >= 0.96:
+				near_taut = near_taut or straight_joins(line, tip_pos, float_pos)
+		rod_loaded = rod_loaded or gear.tip.position.y < -0.05
+	check(trajectory_ok and flight_ticks == 38, label + ": stock float arc on every flight tick")
+	check(forward_ok and bows_ok and peak_bow > 0.15 and near_taut, label + ": attached forward line bows then straightens")
+	check(max_pitch_step < 0.14 and rod_loaded, label + ": bounded follow-through and a real rod bend")
+	check(f.phase == "wait" and f.bob.is_equal_approx(end) and lake.ring_at.is_equal_approx(end) and lake.ring_time == 0.0,
+		label + ": unchanged actual splash position")
+	check(is_equal_approx(gear.rod.rotation.x, 0.18) and absf(gear.tip.position.y) < TOL
+		and straight_joins(line, gear.tip.global_position, end), label + ": waiting uses the exact legacy straight line")
+	check(is_equal_approx(f.timer, -expected_wait) and f.index == expected_index and randf() == expected_next,
+		label + ": waiting time, species and next RNG draw unchanged")
+	key(KEY_Q)
+	await tick()
+	check(f.phase == "idle" and not line.visible and not gear.bob.visible, label + ": wait cancel clears tackle")
+
+func exercise_cancels() -> void:
+	key(KEY_R)
+	mouse(true)
+	await tick()
+	key(KEY_Q)
+	mouse(false)
+	await tick()
+	check(lake.f.phase == "idle" and not lake.gear.line.visible, "late release after charge cancel cannot cast")
+	mouse(true)
+	await tick()
+	mouse(false)
+	for i in 15:
+		await tick()
+	check(lake.f.phase == "flight" and lake.gear.line.visible and lake.gear.line.mesh is ImmediateMesh,
+		"negative starts with an actual paid-out curve")
+	var previous_ring: Vector3 = lake.ring_at
+	key(KEY_Q)
+	mouse(false)
+	await tick()
+	check(lake.f.phase == "idle" and not lake.gear.line.visible and not lake.gear.bob.visible
+		and lake.gear.line.mesh is CylinderMesh, "mid-flight cancel hides and restores straight mesh next update")
+	for i in 44:
+		await tick()
+	check(lake.f.phase == "idle" and not lake.gear.line.visible and lake.ring_at == previous_ring and lake.ring_time > 0.65,
+		"late mouse release cannot resurrect flight or splash")
+
+func exercise_endpoint_edges() -> void:
+	# Direct visual-helper inputs only for exact degenerate points, not a seeded cast.
+	var gear = lake.gear
+	var line: MeshInstance3D = gear.line
+	var tip: Vector3 = gear.tip.global_position
+	gear._connect_cast_line(tip, Vector3.FORWARD, 0.25, 1.0)
+	check(not line.visible, "zero length cannot create a visible line")
+	gear._connect_cast_line(tip + Vector3.UP * 0.1, Vector3.FORWARD, 0.25, 1.0)
+	check(not line.visible, "exact forward crossing stays hidden at zero width")
+	gear._connect_cast_line(tip + Vector3.FORWARD * 0.0001, Vector3.FORWARD, 0.25, 1.0)
+	check(not line.visible, "near-zero forward span stays hidden")
+	var end := tip + Vector3.FORWARD * 0.06 + Vector3.UP * 0.03
+	gear._connect_cast_line(end, Vector3.FORWARD, 0.25, 1.0)
+	check(line.visible and mesh_bow(line, tip, end, Vector3.FORWARD) >= 0.0,
+		"first narrow visible tube is finite and stays attached")
+	gear.update_gear(lake.f)
+	check(not line.visible and line.mesh is CylinderMesh, "idle update removes the direct edge probe")
+
+func run() -> void:
+	if DisplayServer.get_name() != "headless":
+		printerr("Run CastLineTrial with --headless --audio-driver Dummy.")
+		quit(2)
+		return
+	var folder := "user://cast-line-trial-" + Crypto.new().generate_random_bytes(12).hex_encode()
+	if DirAccess.dir_exists_absolute(folder) or DirAccess.make_dir_absolute(folder) != OK:
+		quit(2)
+		return
+	lake = LAKE.instantiate()
+	lake.save_path = folder.path_join("journal.json")
+	root.add_child(lake)
+	lake.set_physics_process(false)
+	lake.set_process(false)
+	lake.landing.set_process(false)
+	await process_frame
+	mouse(true)
+	mouse(false)
+	check(lake.screen == "play" and lake.f.phase == "idle", "stock enter does not cast")
+	await exercise_cast(1, 92146, "short cast")
+	await exercise_cast(81, 48123, "full cast")
+	await exercise_cancels()
+	exercise_endpoint_edges()
+	check(lake.records.is_empty() and not FileAccess.file_exists(lake.save_path), "no journal written by the trial")
+	lake.free()
+	check(DirAccess.remove_absolute(folder) == OK, "empty isolated profile removed")
+	if checks != 32:
+		failures += 1
+		printerr("CAST_LINE_FAIL: incomplete exercise")
+	print("Cast line: %d checks, %d failures" % [checks, failures])
+	quit(0 if failures == 0 else 1)
