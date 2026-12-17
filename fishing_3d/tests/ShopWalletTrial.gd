@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: (?m)^Shop wallet: [1-9]\d* checks, 0 failures
 ## All cases use freshly created fixture directories, never the actual wallet.
 const Wallet = preload("res://scripts/shop/ShopWallet.gd")
 const Catalog = preload("res://scripts/shop/ShopCatalog.gd")

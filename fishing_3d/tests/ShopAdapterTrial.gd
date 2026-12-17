@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: (?m)^SHOP_ADAPTER_TRIAL: [1-9]\d* checks, 0 failures$
 ## No real player profile or external runtime service is accessed.
 const Journal = preload("res://scripts/save/CatchJournal.gd")
 const Wallet = preload("res://scripts/shop/ShopWallet.gd")
@@ -355,7 +356,13 @@ func _casts() -> void:
 	_check(_resolver_calls == 1 and _wallet.snapshot().shrimp == 2, "duplicate mouse release cannot spend")
 	var worm := _angler._species_pool("worm")
 	var shrimp := _angler._species_pool("shrimp")
-	_check(worm == [0,0,1,1,2,3,4] and shrimp == [0,0,1,1,2,2,3,4], "unchanged catalogue reference: catfish weight 1/7 versus 2/8")
+	var expected := {"worm": [], "shrimp": []}
+	for i in _angler.catalog.size():
+		for kind in expected:
+			expected[kind].append(i)
+			if kind in _angler.catalog[i].baits:
+				expected[kind].append(i)
+	_check(worm == expected.worm and shrimp == expected.shrimp, "species pool follows the catalogue: each fish once, twice on its bait")
 	var chosen := 0
 	var force_shrimp: Variant
 	var force_worm: Variant

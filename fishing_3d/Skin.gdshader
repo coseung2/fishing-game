@@ -1,0 +1,82 @@
+shader_type spatial;
+render_mode cull_disabled;
+// Same response to light as Scales.gdshader, for jointed fish with a normal map.
+uniform sampler2D skin_tex:source_color,filter_linear_mipmap_anisotropic,repeat_disable;
+uniform sampler2D relief_tex:hint_normal,filter_linear_mipmap_anisotropic,repeat_disable;
+uniform float relief=1.;
+uniform float gloss=.62;
+uniform float roughness=.31;
+// Age of the fish: overall light, colour strength, pattern contrast, warm or cool cast.
+uniform float light=1.;
+uniform float saturation=1.;
+uniform float contrast=1.;
+uniform vec3 tint=vec3(1.);
+// One fish among its kind. The pattern drifts differently on each flank.
+uniform vec2 pattern=vec2(0.);
+uniform float shift=0.;
+uniform float blotch=0.;
+uniform float depth_of_mark=0.; // How far markings fade or darken from place to place.
+uniform float freckle=0.;
+varying float flank;
+uniform float bars=0.; // Dark flank blotches carried by some young fish.
+// Integer arithmetic: a float hash can round differently in neighbouring cells
+// on some GPUs and draw a hard edge between them.
+float hash(vec2 p){
+	uvec2 q=uvec2(ivec2(floor(p+.5))+ivec2(4096));
+	uint h=q.x*374761393u+q.y*668265263u;
+	h=(h^(h>>13u))*1274126177u;
+	return float((h^(h>>16u))&65535u)/65535.;
+}
+float noise(vec2 p){
+	vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.-2.*f);
+	return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.)),f.x),f.y);
+}
+void vertex(){flank=NORMAL.z;}
+void fragment(){
+	// Leave the head, the tail root and the back and belly midlines in place.
+	float free=(1.-smoothstep(.60,.72,UV.x))*smoothstep(.0,.08,UV.x)*smoothstep(.0,.16,UV.y)*(1.-smoothstep(.84,1.,UV.y));
+	float rim=smoothstep(.0,.16,UV.y)*(1.-smoothstep(.84,1.,UV.y));
+	vec2 own=pattern+vec2(0.,flank>0.?11.:0.); // Both flanks fade out before they meet.
+	vec2 at=vec2(UV.x*5.,UV.y*2.6)+own;
+	vec2 skin_uv=UV;
+	if(shift>0.)skin_uv+=free*shift*vec2(.085,.11)*vec2(noise(at)-.5,noise(at+19.7)-.5);
+	vec4 c=texture(skin_tex,skin_uv);
+	if(c.a<.4)discard;
+	if(depth_of_mark>0.){
+		// Compare with the skin colour around each marking, then weaken or
+		// deepen the marking itself. The eye, jaw and gill cover stay put.
+		vec3 around=max(textureLod(skin_tex,skin_uv,5.).rgb,vec3(.02));
+		float patch_=noise(at*vec2(1.15,.95)+31.4)*.7+noise(at*vec2(2.7,2.2)+12.8)*.3;
+		float strength=exp((patch_-.5)*3.4*depth_of_mark*mix(.25,1.,free));
+		c.rgb=around*pow(max(c.rgb,vec3(.004))/around,vec3(strength));
+	}
+	float tone=dot(c.rgb,vec3(.3,.59,.11));
+	c.rgb=max(vec3(0.),mix(vec3(tone),c.rgb,saturation));
+	c.rgb=pow(c.rgb/.22,vec3(contrast))*.22*light*tint;
+	if(blotch>0.){
+		float cloud=noise(at*vec2(1.7,1.5)+5.3)*.65+noise(at*vec2(4.1,3.4)+2.9)*.35;
+		c.rgb*=1.+blotch*rim*(1.-smoothstep(.72,.95,UV.x))*(cloud-.5)*2.6;
+	}
+	if(freckle>0.){
+		vec2 cell=vec2(UV.x*46.,UV.y*21.)+own;
+		vec2 home=floor(cell);
+		vec2 spot=fract(cell)-.5-.28*vec2(hash(home+31.)-.5,hash(home+86.)-.5);
+		float size=.13+.17*hash(home+17.);
+		float dot_=step(1.-freckle*.34,hash(home))*(1.-smoothstep(size*.75,size,length(spot)));
+		c.rgb=mix(c.rgb,vec3(.035,.035,.03),dot_*.85*free*(1.-smoothstep(.50,.70,UV.y)));
+	}
+	if(bars>0.){
+		float along=fract(UV.x*bars+(shift>0.?(noise(vec2(UV.x*6.,3.)+own)-.5)*.55:0.));
+		float mark=smoothstep(.30,.44,along)*(1.-smoothstep(.62,.76,along));
+		mark*=smoothstep(.20,.32,UV.y)*(1.-smoothstep(.55,.68,UV.y))*smoothstep(.04,.10,UV.x)*(1.-smoothstep(.66,.74,UV.x));
+		c.rgb=mix(c.rgb,c.rgb*vec3(.30,.36,.46),mark*.8);
+	}
+	NORMAL_MAP=texture(relief_tex,skin_uv).xyz;
+	NORMAL_MAP_DEPTH=relief;
+	vec3 n=normalize(NORMAL);
+	float glint=pow(max(0.,dot(n,normalize(vec3(.18,.32,.94)))),22.);
+	ALBEDO=c.rgb*.65;
+	ROUGHNESS=roughness;
+	SPECULAR=gloss;
+	EMISSION=c.rgb*.47+vec3(.13,.16,.17)*glint*gloss;
+}

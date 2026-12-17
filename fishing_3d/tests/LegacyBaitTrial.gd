@@ -125,10 +125,13 @@ func run_case(mode: String) -> void:
 	lake.f.tick(.45,lake.p)
 	mouse(false)
 	check(lake.f.phase=="flight", "accepted real dock cast "+mode)
+	# The same draw the game makes: wait time, then the bait's species pool.
+	seed(1)
+	randf_range(2.6,5.5)
+	var want_id: int = lake.f._species_pool("shrimp" if ordinary else "worm").pick_random()
 	seed(1)
 	lake.f.tick(.65,lake.p)
 	var strength := Catalog.REINFORCED_STRENGTH if mode=="line_only" else Catalog.STARTER_STRENGTH
-	var want_id := 2 if ordinary else 0
 	check(lake.f.phase=="wait" and lake.f.index==want_id and lake.f.get("_managed_cast") != ordinary,
 		"legacy/managed path produced the wrong seeded species "+mode)
 	var steering: Dictionary=lake.f.get("_cast_loadout")

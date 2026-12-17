@@ -1,181 +1,117 @@
 extends MeshInstance3D
-
-# Save IDs belong to Lake, not to the order of files in the art pack.
-# Each profile records total length in metres and the head-weighted lip
-# vertex in bind space. These GLBs are +X forward, +Y up. Do not use the
-# origin, height or barbel span as the fish's centre or scale.
-const RIGS := {
-	1: {
-		"path": "res://assets/fish/common-carp.glb",
-		"metres": 0.42,
-		"lip": Vector3(0.16597557, -0.00723255, 0),
-	},
-	2: {
-		"path": "res://assets/fish/amur-catfish.glb",
-		"metres": 0.48,
-		"lip": Vector3(0.22367625, -0.01521189, 0),
-	},
-	4: {
-		"path": "res://assets/fish/rainbow-trout.glb",
-		"metres": 0.36,
-		"lip": Vector3(0.14351465, -0.00298230, 0),
-	},
-}
-const HOOK := Vector3(0.47, 0, 0) # Landing.follow and lift use this local point.
+## One fish, in the fight, on the catch card and in the aquarium.
+## The catalog names a jointed Blender model, one unit long with the head at +X.
+## Its size class sets colour, pattern, body depth and eye size, and the
+## individual varies around that in build, markings and tone.
+const Catalog := preload("res://scripts/data/SanbitCatchProfile.gd")
+const SizeClass := preload("res://scripts/data/SizeClass.gd")
+const Individual := preload("res://scripts/data/Individual.gd")
 const FISH_LAYER := 2 # Keep out of the lake mirror (layer 1).
-const SWIM := &"Swim"
-const HOVER := &"Hover"
-const CORNEA_NAME := "Subtle wet cornea"
-const CORNEA_SHADER := preload("res://Cornea.gdshader")
+const HOOK := Vector3(.47, 0, 0) # Landing ties the line here.
 
-# For a rig, this root's inherited mesh is null: the visible surface
-# and its bounds belong to the skinned child. Legacy profiles use mesh.
-static var geometry := {}
-static var _cornea_materials := {}
 var coating: ShaderMaterial
-var _rig: Node3D
+var size_class := SizeClass.ADULT
+var _model: Node3D
 var _player: AnimationPlayer
 var _skeleton: Skeleton3D
-var _head: int
-var _lip_in_head: Vector3
+var _lip := -1
 
 
-func setup(i: int) -> void:
-	if _rig != null:
-		_rig.free()
-		_rig = null
-		_player = null
-		_skeleton = null
-	mesh = null
-	material_override = null
-	coating = null
+func setup(i: int, cm := 0.0) -> void:
 	layers = FISH_LAYER
 	cast_shadow = SHADOW_CASTING_SETTING_OFF
-
-	if RIGS.has(i):
-		if _mount_rig(RIGS[i]):
-			return
-		push_warning("Fish %d rig unavailable; using the original catch model." % i)
-	_mount_profile(i)
+	size_class = SizeClass.of(i, cm)
+	var model := Catalog.model_for(i)
+	if size_class == SizeClass.YOUNG and Catalog.young_model_for(i) != "":
+		model = Catalog.young_model_for(i)
+	_mount_model("res://catch/models/" + model, SizeClass.look(i, size_class), Individual.of(i, cm, Catalog.vary_for(i)) if cm > 0. else {})
 
 
 func motion(speed: float, strength: float) -> void:
-	if _player != null:
-		# Legacy speed is radians/second. Match its period, not the
-		# source clip's FPS. Only the player, never shared clips, is edited.
-		var cycle := HOVER if strength <= 0.05 else SWIM
-		if _player.current_animation != cycle:
-			_player.play(cycle, 0.12)
-		_player.speed_scale = speed * _player.get_animation(cycle).length / TAU
-	elif coating != null:
-		coating.set_shader_parameter("rate", speed)
-		coating.set_shader_parameter("beat", strength)
+	var cycle := &"Hover" if strength <= .05 else &"Swim"
+	if _player.current_animation != cycle:
+		_player.play(cycle, .12)
+	_player.speed_scale = speed * _player.get_animation(cycle).length / TAU # speed: radians per second.
 
 
-func _mount_rig(profile: Dictionary) -> bool:
-	if not ResourceLoader.exists(profile.path, "PackedScene"):
-		return false
-	var source := load(profile.path) as PackedScene
-	if source == null or not source.can_instantiate():
-		return false
-	var model := source.instantiate()
-	if model == null:
-		return false
-	var skeleton := model.get_node_or_null(^"Skeleton3D") as Skeleton3D
-	var player := model.get_node_or_null(^"AnimationPlayer") as AnimationPlayer
-	if not (model is Node3D and skeleton != null and player != null
-			and skeleton.find_bone("head") >= 0
-			and player.has_animation(SWIM) and player.has_animation(HOVER)
-			and player.get_animation(SWIM).loop_mode == Animation.LOOP_LINEAR
-			and player.get_animation(HOVER).loop_mode == Animation.LOOP_LINEAR):
-		model.free()
-		return false
-
-	var has_skin := false
-	for part: GeometryInstance3D in model.find_children("*", "GeometryInstance3D", true, false):
+func _mount_model(path: String, look := {}, own := {}) -> void:
+	var scene := load(path + ".glb") as PackedScene
+	if scene == null:
+		push_error("Missing fish model: " + path)
+		return
+	_model = scene.instantiate()
+	_skeleton = _model.find_child("Skeleton3D", true, false)
+	_player = _model.find_child("AnimationPlayer", true, false)
+	_lip = _skeleton.find_bone("lip")
+	for cycle in [&"Swim", &"Hover"]:
+		_player.get_animation(cycle).loop_mode = Animation.LOOP_LINEAR
+	var parts := {"Body": _skin(path, "body", 1., .62), "Eyes": _skin(path, "fins", 0., .3),
+		"Fins": _skin(path, "fins", 0., .12, .75)}
+	for part: MeshInstance3D in _skeleton.find_children("*", "MeshInstance3D", true, false):
+		var skin: ShaderMaterial = parts[String(part.name)]
+		part.material_override = skin
 		part.layers = FISH_LAYER
 		part.cast_shadow = SHADOW_CASTING_SETTING_OFF
-		if part is MeshInstance3D and part.mesh != null and part.skin != null:
-			has_skin = true
-			_apply_compatibility_cornea(part)
-	if not has_skin:
-		model.free()
-		return false
-
-	_rig = model
-	_skeleton = skeleton
-	_player = player
-	_head = skeleton.find_bone("head")
-	_lip_in_head = skeleton.get_bone_global_rest(_head).affine_inverse() * profile.lip
-	# Outer scale remains controlled by Landing and Lake.stock.
-	_rig.scale = Vector3.ONE / profile.metres
+		for setting in ["light", "saturation", "contrast"]:
+			skin.set_shader_parameter(setting, float(look.get(setting, 1.)) * float(own.get(setting, 1.)))
+		var cast: Array = look.get("tint", [1., 1., 1.])
+		var warmth: float = own.get("warmth", 0.)
+		skin.set_shader_parameter("tint", Vector3(cast[0] * (1. + .045 * warmth), cast[1], cast[2] * (1. - .07 * warmth)))
+		if part.name == "Body":
+			skin.set_shader_parameter("bars", look.get("bars", 0.))
+			for setting in ["pattern", "shift", "blotch", "freckle", "depth_of_mark"]:
+				if own.has(setting):
+					skin.set_shader_parameter(setting, own[setting])
+	coating = parts.Body
+	_model.scale.y = look.get("depth", 1.)
+	for side in ["eye_L", "eye_R"]:
+		_skeleton.set_bone_pose_scale(_skeleton.find_bone(side), Vector3.ONE * float(look.get("eye", 1.)) * float(own.get("eye", 1.)))
+	if not own.is_empty():
+		_build(own)
 	_player.mixer_applied.connect(_pin_lip)
-	add_child(_rig)
-	motion(5.0, 0.085)
-	# Stagger a school of the same species without consuming gameplay RNG.
-	var phase := float(get_instance_id() % 997) / 997.0
-	_player.seek(phase * _player.current_animation_length, true)
-	return true
+	add_child(_model)
+	motion(5., .085)
+	# Stagger a school of one species without consuming gameplay RNG.
+	_player.seek(float(get_instance_id() % 997) / 997. * _player.current_animation_length, true)
 
 
-func _apply_compatibility_cornea(part: MeshInstance3D) -> void:
-	# The V3 glTF colours are already linear. Compatibility uses their raw
-	# vertex bytes as display values and crushes the iris around the pupil.
-	# Leave other renderers, the imported material, and skin/fins alone.
-	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
-		return
-	for surface in part.mesh.get_surface_count():
-		var original := part.mesh.surface_get_material(surface) as StandardMaterial3D
-		if original == null or original.resource_name != CORNEA_NAME:
-			continue
-		# The replacement only models opaque, back-culled vertex colour and
-		# scalar PBR factors. A matching name alone is not a material contract.
-		if (not original.vertex_color_use_as_albedo or original.vertex_color_is_srgb
-				or original.albedo_texture != null or original.albedo_color != Color.WHITE
-				or original.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
-				or original.cull_mode != BaseMaterial3D.CULL_BACK
-				or original.normal_texture != null):
-			continue
-		var pbr := Vector3(original.roughness, original.metallic, original.metallic_specular)
-		if not _cornea_materials.has(pbr):
-			var material := ShaderMaterial.new()
-			material.shader = CORNEA_SHADER
-			material.set_shader_parameter("eye_roughness", pbr.x)
-			material.set_shader_parameter("eye_metallic", pbr.y)
-			material.set_shader_parameter("eye_specular", pbr.z)
-			_cornea_materials[pbr] = material
-		part.set_surface_override_material(surface, _cornea_materials[pbr])
+func _build(own: Dictionary) -> void:
+	## Deepen or slim the body joint by joint. A joint passes its scale on, so
+	## each one is set relative to the joint before it.
+	var depth: float = own.head
+	var width: float = own.head
+	_stretch("head", depth, width)
+	for i in 7:
+		_stretch("spine%d" % i, own.depth[i] / depth, own.width[i] / width, own.tail_fin if i == 6 else 1.)
+		depth = own.depth[i]
+		width = own.width[i]
+	for side in ["pectoral_L", "pectoral_R"]:
+		if _skeleton.find_bone(side) >= 0:
+			_skeleton.set_bone_pose_scale(_skeleton.find_bone(side), Vector3.ONE * float(own.pectoral))
+
+
+func _stretch(bone: String, depth: float, width: float, length := 1.) -> void:
+	var index := _skeleton.find_bone(bone)
+	var rest := _skeleton.get_bone_global_rest(index).basis
+	var size := Vector3.ONE
+	for axis in 3: # Joints lie along the body; find which of their axes is up.
+		var direction := rest[axis].normalized()
+		size[axis] = 1. + (depth - 1.) * absf(direction.y) + (width - 1.) * absf(direction.z) + (length - 1.) * absf(direction.x)
+	_skeleton.set_bone_pose_scale(index, size)
+
+
+func _skin(path: String, part: String, relief: float, gloss: float, roughness := .31) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://Skin.gdshader")
+	material.set_shader_parameter("skin_tex", load(path + "_" + part + ".webp"))
+	material.set_shader_parameter("relief_tex", load(path + "_normal.webp"))
+	material.set_shader_parameter("relief", relief)
+	material.set_shader_parameter("gloss", gloss)
+	material.set_shader_parameter("roughness", roughness)
+	return material
 
 
 func _pin_lip() -> void:
-	var point := _skeleton.get_bone_global_pose(_head) * _lip_in_head
-	_rig.position = HOOK - _rig.basis * point
-
-
-# Slots 0 and 3 have no exact v3 match. Keep their legacy geometry and
-# shader, also used when a rig cannot be loaded on the target platform.
-func _mount_profile(i: int) -> void:
-	if not geometry.has(i):
-		var file := FileAccess.open("res://catch/fish%d.bin" % i, FileAccess.READ)
-		if file == null:
-			push_error("Missing catch geometry for fish %d" % i)
-			return
-		var buffers := []
-		for k in 3:
-			buffers.append(file.get_buffer(file.get_32()))
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = buffers[0].to_vector3_array()
-		arrays[Mesh.ARRAY_TEX_UV] = buffers[1].to_vector2_array()
-		arrays[Mesh.ARRAY_INDEX] = buffers[2].to_int32_array()
-		var st := SurfaceTool.new()
-		var raw := ArrayMesh.new()
-		raw.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		st.create_from(raw, 0)
-		st.generate_normals()
-		geometry[i] = st.commit()
-	mesh = geometry[i]
-	coating = ShaderMaterial.new()
-	coating.shader = preload("res://Scales.gdshader")
-	coating.set_shader_parameter("skin_tex", load("res://catch/fish%d.webp" % i))
-	material_override = coating
+	# The swimming head sways; keep the mouth where the line is tied.
+	var lip := _skeleton.get_bone_global_pose(_lip).origin
+	_model.position = HOOK - _model.basis * (_skeleton.transform * lip)

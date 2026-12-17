@@ -34,7 +34,21 @@
     "asset_key": "fish_mid_latitude_minnow_swim",
     "turn_asset_key": "fish_mid_latitude_minnow_turn",
     "fight_asset_key": "fish_mid_latitude_minnow_fight",
-    "asset_status": "local_runtime_sprite_set_generated"
+    "asset_status": "local_runtime_sprite_set_generated",
+    "nominal_cm": 9,
+    "grams_per_cm3": 0.009,
+    "leaps": false,
+    "model": "minnow",
+    "looks": {
+      "young": {
+        "saturation": 0.6
+      }
+    },
+    "vary": {
+      "shift": 0.5,
+      "blotch": 0.12,
+      "marks": 0.5
+    }
   },
   {
     "species_id": "mid_latitude_carp",
@@ -71,7 +85,26 @@
     "asset_key": "fish_mid_latitude_carp_swim",
     "turn_asset_key": "fish_mid_latitude_carp_turn",
     "fight_asset_key": "fish_mid_latitude_carp_fight",
-    "asset_status": "local_runtime_sprite_set_generated"
+    "asset_status": "local_runtime_sprite_set_generated",
+    "nominal_cm": 52,
+    "grams_per_cm3": 0.017,
+    "leaps": false,
+    "model": "common_carp",
+    "looks": {
+      "trophy": {
+        "tint": [
+          1.12,
+          0.98,
+          0.72
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.45,
+      "blotch": 0.34,
+      "warmth": 2.6,
+      "marks": 0.8
+    }
   },
   {
     "species_id": "mid_latitude_catfish",
@@ -108,7 +141,26 @@
     "asset_key": "fish_mid_latitude_catfish_swim",
     "turn_asset_key": "fish_mid_latitude_catfish_turn",
     "fight_asset_key": "fish_mid_latitude_catfish_fight",
-    "asset_status": "local_runtime_sprite_set_generated"
+    "asset_status": "local_runtime_sprite_set_generated",
+    "nominal_cm": 58,
+    "grams_per_cm3": 0.008,
+    "leaps": false,
+    "model": "catfish",
+    "looks": {
+      "young": {
+        "light": 1.3,
+        "contrast": 1.2
+      },
+      "trophy": {
+        "light": 0.78,
+        "contrast": 1.35
+      }
+    },
+    "vary": {
+      "shift": 1.4,
+      "blotch": 0.42,
+      "marks": 1.0
+    }
   },
   {
     "species_id": "mid_latitude_bass",
@@ -145,7 +197,29 @@
     "asset_key": "fish_mid_latitude_bass_swim",
     "turn_asset_key": "fish_mid_latitude_bass_turn",
     "fight_asset_key": "fish_mid_latitude_bass_fight",
-    "asset_status": "local_runtime_sprite_set_generated"
+    "asset_status": "local_runtime_sprite_set_generated",
+    "nominal_cm": 34,
+    "grams_per_cm3": 0.012,
+    "leaps": true,
+    "model": "seabass",
+    "looks": {
+      "young": {
+        "contrast": 1.25
+      },
+      "trophy": {
+        "tint": [
+          0.95,
+          1.0,
+          0.92
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.8,
+      "blotch": 0.14,
+      "build": 0.85,
+      "marks": 0.95
+    }
   },
   {
     "species_id": "mid_latitude_trout_or_salmon",
@@ -182,6 +256,208 @@
     "asset_key": "fish_mid_latitude_trout_or_salmon_swim",
     "turn_asset_key": "fish_mid_latitude_trout_or_salmon_turn",
     "fight_asset_key": "fish_mid_latitude_trout_or_salmon_fight",
-    "asset_status": "local_runtime_sprite_set_generated"
+    "asset_status": "local_runtime_sprite_set_generated",
+    "nominal_cm": 40,
+    "grams_per_cm3": 0.011,
+    "leaps": true,
+    "model": "rainbow_trout",
+    "looks": {
+      "young": {
+        "saturation": 0.45,
+        "bars": 9
+      },
+      "trophy": {
+        "saturation": 1.5,
+        "tint": [
+          1.1,
+          0.94,
+          0.92
+        ]
+      }
+    },
+    "vary": {
+      "shift": 1.3,
+      "blotch": 0.16,
+      "freckle": 0.9,
+      "marks": 0.95
+    }
+  },
+  {
+    "species_id": "crucian_carp",
+    "name": "붕어",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "large_lake",
+      "reed_wetland"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "common",
+    "value": 12,
+    "appeal": 2,
+    "color": "#a88a50",
+    "speed": 0.65,
+    "difficulty": 22,
+    "pattern": "steady",
+    "depth_min": 0.8,
+    "depth_max": 4.2,
+    "body_group": "carp_like",
+    "nominal_cm": 24,
+    "grams_per_cm3": 0.018,
+    "leaps": false,
+    "model": "crucian_carp",
+    "looks": {
+      "young": {
+        "light": 1.25,
+        "tint": [
+          1.0,
+          1.02,
+          1.05
+        ]
+      },
+      "trophy": {
+        "tint": [
+          1.12,
+          1.0,
+          0.78
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.45,
+      "blotch": 0.32,
+      "warmth": 2.2,
+      "marks": 0.7
+    }
+  },
+  {
+    "species_id": "shiri",
+    "name": "쉬리",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "large_lake",
+      "reed_wetland"
+    ],
+    "baits": [
+      "worm"
+    ],
+    "rarity": "uncommon",
+    "value": 26,
+    "appeal": 6,
+    "color": "#b99a3c",
+    "speed": 1.1,
+    "difficulty": 20,
+    "pattern": "steady",
+    "depth_min": 0.5,
+    "depth_max": 2.4,
+    "body_group": "carp_like",
+    "nominal_cm": 11,
+    "grams_per_cm3": 0.008,
+    "leaps": false,
+    "model": "shiri",
+    "looks": {
+      "young": {
+        "saturation": 0.6
+      },
+      "trophy": {
+        "saturation": 1.45,
+        "tint": [
+          1.14,
+          0.98,
+          0.8
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.6,
+      "blotch": 0.2,
+      "warmth": 1.5,
+      "marks": 0.8
+    }
+  },
+  {
+    "species_id": "northern_snakehead",
+    "name": "가물치",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "large_lake",
+      "reed_wetland"
+    ],
+    "baits": [
+      "shrimp"
+    ],
+    "rarity": "rare",
+    "value": 96,
+    "appeal": 14,
+    "color": "#4a4030",
+    "speed": 1.05,
+    "difficulty": 74,
+    "pattern": "dash",
+    "depth_min": 0.6,
+    "depth_max": 3.2,
+    "body_group": "carp_like",
+    "nominal_cm": 60,
+    "grams_per_cm3": 0.009,
+    "leaps": true,
+    "model": "snakehead",
+    "young_model": "snakehead_young",
+    "looks": {
+      "trophy": {
+        "light": 0.85,
+        "contrast": 1.3
+      }
+    },
+    "vary": {
+      "shift": 1.5,
+      "blotch": 0.3,
+      "freckle": 0.35,
+      "marks": 1.0
+    }
+  },
+  {
+    "species_id": "bluegill",
+    "name": "블루길",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "large_lake",
+      "reed_wetland"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "common",
+    "value": 9,
+    "appeal": 3,
+    "color": "#b5812f",
+    "speed": 0.85,
+    "difficulty": 20,
+    "pattern": "steady",
+    "depth_min": 0.5,
+    "depth_max": 3.6,
+    "body_group": "carp_like",
+    "nominal_cm": 17,
+    "grams_per_cm3": 0.019,
+    "leaps": false,
+    "model": "bluegill",
+    "young_model": "bluegill_young",
+    "looks": {
+      "trophy": {
+        "saturation": 1.3,
+        "tint": [
+          1.1,
+          0.96,
+          0.92
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.6,
+      "blotch": 0.34,
+      "warmth": 2.2,
+      "marks": 0.8
+    }
   }
 ]
