@@ -67,11 +67,18 @@ func _resolve_cast_loadout() -> bool:
 				_cast_loadout=ShopCatalog.loadout(bait_name,line)
 	return true
 
+## Relative odds per catalog row at the current place. Empty keeps every
+## species at one share; a row past the end or at zero does not bite there.
+var species_weights:=[]
 func _species_pool(bait_name: String) -> Array:
 	var choices=[]
 	for i in catalog.size():
-		choices.append(i)
-		if bait_name in catalog[i].baits: choices.append(i)
+		var share:=1
+		if not species_weights.is_empty():
+			share=int(species_weights[i]) if i<species_weights.size() else 0
+		for n in share:
+			choices.append(i)
+			if bait_name in catalog[i].baits: choices.append(i)
 	return choices
 
 # Terrain-to-water estimate for the HUD, not rig depth or a fight input.
@@ -106,7 +113,7 @@ func click(pressed,player,world):
 		target=start+dir*(14+power*12)
 		target.y=0
 		var bed_height: float=world.height(target.x,target.z)
-		if bed_height>-.12 or world.shore(player.position.x,player.position.z)>6 or (absf(target.x)<1.6 and target.z>22.7):
+		if bed_height>-.12 or world.shore(player.position.x,player.position.z)>6 or world.cast_blocked(target):
 			cancel('물가에서 탁 트인 수면을 향해 던지세요')
 			return
 		if not _resolve_cast_loadout():

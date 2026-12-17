@@ -7,6 +7,10 @@ Free Sounds Library - https://www.freesoundslibrary.com/restless-lake-sounds/ ed
 Free Sounds Library - https://www.freesoundslibrary.com/water-splash-sound-effect/ edited, filtered and normalized. CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 Free Sounds Library - https://www.freesoundslibrary.com/natural-wind-blowing-through-leaves-ambience-sound-effect/ edited, filtered and normalized. CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 
+Place sounds (maps/audio/*.ogg: surf, gulls, rigging, riffle, waterfall, bayou, uguisu, bell,
+jungle, engine, lapping): synthesised for this project by tools/synth_map_audio.py from
+filtered noise and oscillators. No recordings or third-party samples are used.
+
 Map library: Poly Haven (CC0, https://polyhaven.com/license). Adapted mesh topology and texture resolution.
 https://polyhaven.com/a/asphalt_02
 https://polyhaven.com/a/bark_debris_01
