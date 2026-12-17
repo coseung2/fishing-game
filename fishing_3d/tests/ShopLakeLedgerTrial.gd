@@ -117,6 +117,7 @@ func _seed() -> void:
 	_assert(lake._shop_wallet.buy(Catalog.SHRIMP_PACK,Journal.new_receipt_id()).status==Wallet.OK_STATUS,"three shrimp for five")
 	_assert(lake._shop_wallet.buy(Catalog.REINFORCED_LINE,Journal.new_receipt_id()).status==Wallet.OK_STATUS,"one lasting line for 24")
 	_assert(lake._shop_wallet.select_loadout(Catalog.SHRIMP,Catalog.REINFORCED_LINE)==Wallet.OK_STATUS,"deliberate equip")
+	_tap(KEY_V)
 	lake.p.position=Vector3(7.4,.65,42)
 	lake.p.rotation.y=PI*.5
 	lake.p.force_update_transform()

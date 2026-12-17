@@ -30,6 +30,7 @@ func _run() -> void:
 	root.add_child(lake)
 	lake.set_physics_process(false)
 	lake.set_process_input(false)
+	lake.f.toggle_bail()
 	walker = lake.p
 	_check_art()
 	var route := [Vector2(3.6, 42.0), Vector2(0.0, 38.8), Vector2(0.0, 35.9),

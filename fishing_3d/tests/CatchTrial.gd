@@ -19,6 +19,7 @@ func exercise(path):
 	var f=a.f
 	for i in 5:
 		a.menu('play')
+		f.toggle_bail()
 		f.click(true,a.p,a.w)
 		f.tick(.7,a.p)
 		f.click(false,a.p,a.w)
@@ -27,6 +28,7 @@ func exercise(path):
 			f.tick(.016,a.p)
 		if f.phase!='bite': return 7
 		f.index=i
+		f.toggle_bail()
 		f.click(true,a.p,a.w)
 		f.hooked_cm=[8,59,64,32,42][i]
 		for j in 2400:

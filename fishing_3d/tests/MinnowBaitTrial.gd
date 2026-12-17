@@ -192,6 +192,7 @@ func run() -> void:
 	await process_frame
 	check(lake.records.size() == 1 and lake.f.baits == ["worm", "shrimp"], "legacy fixture")
 	switch_checks()
+	tap(KEY_V)
 	await casts("worm", 0)
 	tap(KEY_B)
 	await casts("shrimp", 1)
