@@ -33,7 +33,8 @@ static func index_of(id: String) -> int:
 static func create(id: String) -> Node3D:
 	var place := find(id)
 	if place.is_empty(): place = find(DEFAULT)
-	var world: Node3D = load(place.script).new()
+	var world = load(place.script).new()
+	world.enable_private_construction_rng()
 	world.name = 'Place_' + place.id
 	world.place_id = place.id
 	return world
