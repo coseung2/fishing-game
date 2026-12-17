@@ -265,14 +265,15 @@ func _sync_tank_from_journal():
 	for i in range(maxi(0,residents.size()-10),residents.size()): stock(residents[i])
 func stock(rec):
 	if tank.get_child_count()>=13: tank.get_child(3).free()
-	var o=gear.fish(tank,int(rec.id),float(rec.cm))
+	var o=gear.fish(tank,int(rec.id),float(rec.cm),int(rec.get('appearance_seed',0)))
 	o.scale=Vector3.ONE*clampf(float(rec.cm)/50,.51,1.26)
 func landed(i,cm):
-	var coefficient := SanbitCatchProfile.grams_per_cm3_for(i)
-	if coefficient<=0.0 or not (cm is float or cm is int) or not is_finite(cm) or cm<=0.0:
+	if SanbitCatchProfile.grams_per_cm3_for(i)<=0.0 or not (cm is float or cm is int) or not is_finite(cm) or cm<=0.0:
 		return
-	var grams=maxi(1,roundi(pow(cm,3)*coefficient*randf_range(.93,1.07)))
+	var grams := preload("res://scripts/data/Individual.gd").weight_grams(i,cm,f.appearance_seed)
+	if grams<=0: return
 	pending={'id':i,'cm':snappedf(cm,.1),'grams':grams}
+	if f.appearance_seed>0: pending.appearance_seed=f.appearance_seed
 	menu('lift')
 	landing.lift()
 func present():

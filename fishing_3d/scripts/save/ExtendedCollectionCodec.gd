@@ -75,7 +75,10 @@ static func _normalize(rows: Array, catalog_keys: PackedStringArray) -> Dictiona
 		return _failure(ReadError.CATALOG_MISMATCH)
 	var checked: Array = []
 	for raw in rows:
-		if not (raw is Dictionary) or raw.size() != 5:
+		if not (raw is Dictionary):
+			return _failure(ReadError.CORRUPT)
+		var has_seed: bool = raw.has("appearance_seed")
+		if raw.size() != (6 if has_seed else 5):
 			return _failure(ReadError.CORRUPT)
 		var id := _whole(raw.get("id"), 0, 2147483647)
 		var cm10 := _whole(raw.get("cm10"), 1, 100000)
@@ -88,7 +91,14 @@ static func _normalize(rows: Array, catalog_keys: PackedStringArray) -> Dictiona
 		if id >= catalog_keys.size() or key != catalog_keys[id]:
 			return _failure(ReadError.CATALOG_MISMATCH)
 		# Preserve chronology, including byte-identical rows from separate real catches.
-		checked.append({"id": id, "species": key, "cm10": cm10, "grams": grams, "place": place})
+		var row := {"id": id, "species": key, "cm10": cm10, "grams": grams, "place": place}
+		if has_seed:
+			# Same positive int32 bound as main's CatchReceiptShape.valid_appearance.
+			var appearance_seed := _whole(raw.get("appearance_seed"), 1, 2147483647)
+			if appearance_seed < 0:
+				return _failure(ReadError.CORRUPT)
+			row["appearance_seed"] = appearance_seed
+		checked.append(row)
 	return {"ok": true, "error": ReadError.NONE, "rows": checked}
 
 static func _valid_catalog(keys: PackedStringArray) -> bool:

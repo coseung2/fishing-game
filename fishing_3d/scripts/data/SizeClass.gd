@@ -45,3 +45,31 @@ static func look(id: int, size: int) -> Dictionary:
 		result.merge(LOOKS[ADULT], true) # Already modelled from a young fish.
 	result.merge(Catalog.looks_for(id).get(KEYS[size], {}), true)
 	return result
+
+
+const ANCHORS := [.65, 1., 1.22, 1.55]
+const MARK_GAIN := [.88, 1., 1.04, 1.08]
+
+
+static func growth(id: int, cm: float) -> Dictionary:
+	var usual := Catalog.nominal_cm_for(id)
+	if usual <= 0 or cm <= 0.:
+		return look(id, ADULT)
+	var ratio := snappedf(cm, .1) / float(usual)
+	var lo := YOUNG if ratio < 1. else (ADULT if ratio < 1.22 else BIG)
+	var hi := lo + 1
+	var t := smoothstep(ANCHORS[lo], ANCHORS[hi], ratio)
+	var a := look(id, lo)
+	var b := look(id, hi)
+	var result := {}
+	for key in ["light", "saturation", "contrast", "depth", "eye", "spot_opacity"]:
+		result[key] = lerpf(a.get(key, 1.), b.get(key, 1.), t)
+	result.mark_gain = lerpf(a.get("mark_gain", MARK_GAIN[lo]), b.get("mark_gain", MARK_GAIN[hi]), t)
+	var ca: Array = a.get("tint", [1., 1., 1.])
+	var cb: Array = b.get("tint", [1., 1., 1.])
+	result.tint = [lerpf(ca[0], cb[0], t), lerpf(ca[1], cb[1], t), lerpf(ca[2], cb[2], t)]
+	# Fade fixed bars instead of sliding them along the flank.
+	result.bars = maxf(a.get("bars", 0.), b.get("bars", 0.))
+	result.bar_opacity = lerpf(a.get("bar_opacity", 1.) if a.get("bars", 0.) > 0 else 0.,
+		b.get("bar_opacity", 1.) if b.get("bars", 0.) > 0 else 0., t)
+	return result

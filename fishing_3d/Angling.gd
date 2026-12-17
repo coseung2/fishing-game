@@ -13,6 +13,7 @@ var start=Vector3.ZERO
 var bob=Vector3.ZERO
 var index=0
 var hooked_cm=0.0
+var appearance_seed := 0
 var tech=preload('res://Technique.gd').new()
 var beginner=true
 var held=false
@@ -126,6 +127,7 @@ func click(pressed,player,world):
 		hook=target
 		if player!=null: _last_eye=player.eye.global_transform
 		hooked_cm=SizeClass.length_for(index,randf())
+		appearance_seed=preload("res://scripts/data/Individual.gd").new_seed()
 		tech=preload('res://Technique.gd').new()
 		tech.begin(catalog[index],timer<=.8)
 		initial=(26+power*22) if beginner else (36+power*36)
