@@ -1,0 +1,49 @@
+{
+  "species_id": "saekomi",
+  "name": "새코미꾸리",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 30,
+  "appeal": 6,
+  "color": "#b58a55",
+  "speed": 0.9,
+  "difficulty": 30,
+  "pattern": "steady",
+  "depth_min": 0.2,
+  "depth_max": 2.0,
+  "body_group": "carp_like",
+  "nominal_cm": 10,
+  "grams_per_cm3": 0.006,
+  "leaps": false,
+  "model": "saekomi",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.85
+    },
+    "trophy": {
+      "saturation": 1.25,
+      "contrast": 1.08,
+      "tint": [
+        1.08,
+        0.96,
+        0.9
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.9,
+    "blotch": 0.26,
+    "marks": 0.95,
+    "warmth": 2.0,
+    "build": 0.95,
+    "freckle": 0.35
+  }
+}

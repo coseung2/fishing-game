@@ -1,0 +1,55 @@
+{
+  "species_id": "pulmangduk",
+  "name": "풀망둑",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "estuary_flat"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 26,
+  "appeal": 9,
+  "color": "#a08c5b",
+  "speed": 0.93,
+  "difficulty": 38,
+  "pattern": "dash",
+  "depth_min": 0.5,
+  "depth_max": 5.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 25,
+  "grams_per_cm3": 0.00493,
+  "leaps": false,
+  "model": "pulmangduk",
+  "looks": {
+    "young": {
+      "light": 1.07,
+      "saturation": 0.95,
+      "mark_gain": 1.1
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.04
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.08,
+      "contrast": 1.1,
+      "tint": [
+        1.02,
+        1.0,
+        0.93
+      ],
+      "mark_gain": 1.04
+    }
+  },
+  "vary": {
+    "shift": 0.85,
+    "blotch": 0.22,
+    "marks": 0.75,
+    "warmth": 1.2,
+    "build": 1.0
+  }
+}

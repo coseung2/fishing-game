@@ -1,0 +1,54 @@
+{
+  "species_id": "busiri",
+  "name": "부시리",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "open_sea"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 125,
+  "appeal": 28,
+  "color": "#5f7a79",
+  "speed": 1.52,
+  "difficulty": 83,
+  "pattern": "dash",
+  "depth_min": 3.0,
+  "depth_max": 40.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 80,
+  "grams_per_cm3": 0.0137,
+  "leaps": true,
+  "model": "busiri",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.92,
+      "mark_gain": 1.1
+    },
+    "big": {
+      "saturation": 1.06,
+      "contrast": 1.04
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.12,
+      "contrast": 1.1,
+      "tint": [
+        0.98,
+        1.02,
+        1.03
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.55,
+    "blotch": 0.12,
+    "marks": 0.75,
+    "warmth": 1.05,
+    "build": 0.95
+  }
+}

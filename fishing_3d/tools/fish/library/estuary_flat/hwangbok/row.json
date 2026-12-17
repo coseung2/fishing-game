@@ -1,0 +1,55 @@
+{
+  "species_id": "hwangbok",
+  "name": "황복",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "estuary_flat"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 42,
+  "appeal": 17,
+  "color": "#8b8257",
+  "speed": 0.86,
+  "difficulty": 45,
+  "pattern": "dive",
+  "depth_min": 0.5,
+  "depth_max": 5.0,
+  "body_group": "carp_like",
+  "nominal_cm": 25,
+  "grams_per_cm3": 0.0274,
+  "leaps": false,
+  "model": "hwangbok",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.92,
+      "mark_gain": 1.0
+    },
+    "big": {
+      "saturation": 1.06,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.1,
+      "contrast": 1.12,
+      "tint": [
+        1.02,
+        1.0,
+        0.92
+      ],
+      "mark_gain": 1.04
+    }
+  },
+  "vary": {
+    "shift": 0.45,
+    "blotch": 0.18,
+    "marks": 0.8,
+    "warmth": 1.1,
+    "build": 1.05
+  }
+}

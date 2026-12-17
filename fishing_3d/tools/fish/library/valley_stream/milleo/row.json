@@ -1,0 +1,49 @@
+{
+  "species_id": "milleo",
+  "name": "밀어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream",
+    "large_lake"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 8,
+  "appeal": 2,
+  "color": "#a58f6e",
+  "speed": 0.8,
+  "difficulty": 16,
+  "pattern": "steady",
+  "depth_min": 0.5,
+  "depth_max": 3.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 6,
+  "grams_per_cm3": 0.0101,
+  "leaps": false,
+  "model": "milleo",
+  "looks": {
+    "young": {
+      "light": 1.05,
+      "saturation": 0.9
+    },
+    "trophy": {
+      "light": 0.92,
+      "contrast": 1.12,
+      "tint": [
+        1.02,
+        0.99,
+        0.92
+      ]
+    }
+  },
+  "vary": {
+    "shift": 1.0,
+    "blotch": 0.36,
+    "build": 0.95,
+    "warmth": 1.6,
+    "marks": 0.9
+  }
+}

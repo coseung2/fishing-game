@@ -1,0 +1,50 @@
+{
+  "species_id": "dolmaja",
+  "name": "돌마자",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 16,
+  "appeal": 5,
+  "color": "#9b8858",
+  "speed": 0.95,
+  "difficulty": 32,
+  "pattern": "dash",
+  "depth_min": 0.5,
+  "depth_max": 3.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 8,
+  "grams_per_cm3": 0.0086,
+  "leaps": false,
+  "model": "dolmaja",
+  "looks": {
+    "young": {
+      "light": 1.1,
+      "saturation": 0.88,
+      "contrast": 1.02,
+      "mark_gain": 1.0
+    },
+    "big": {
+      "saturation": 1.05
+    },
+    "trophy": {
+      "contrast": 1.08,
+      "saturation": 1.12,
+      "light": 0.94
+    }
+  },
+  "vary": {
+    "shift": 0.55,
+    "blotch": 0.45,
+    "marks": 0.8,
+    "freckle": 0.35,
+    "warmth": 1.6,
+    "build": 0.95
+  }
+}

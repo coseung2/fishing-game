@@ -1,0 +1,49 @@
+{
+  "species_id": "bungjangeo",
+  "name": "붕장어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "harbor_breakwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 29,
+  "appeal": 4,
+  "color": "#6f6250",
+  "speed": 0.94,
+  "difficulty": 54,
+  "pattern": "dive",
+  "depth_min": 2.5,
+  "depth_max": 12.0,
+  "body_group": "catfish_like",
+  "nominal_cm": 45,
+  "grams_per_cm3": 0.0017,
+  "leaps": false,
+  "model": "bungjangeo",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.9
+    },
+    "big": {
+      "light": 0.95,
+      "contrast": 1.05,
+      "mark_gain": 1.08
+    },
+    "trophy": {
+      "light": 0.9,
+      "contrast": 1.08,
+      "saturation": 1.08
+    }
+  },
+  "vary": {
+    "shift": 1.0,
+    "blotch": 0.25,
+    "marks": 0.85,
+    "warmth": 1.1,
+    "build": 0.9
+  }
+}

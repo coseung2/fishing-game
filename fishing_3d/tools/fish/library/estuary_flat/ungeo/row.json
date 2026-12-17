@@ -1,0 +1,49 @@
+{
+  "species_id": "ungeo",
+  "name": "웅어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "estuary_flat"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 30,
+  "appeal": 14,
+  "color": "#b7ae8a",
+  "speed": 0.96,
+  "difficulty": 33,
+  "pattern": "steady",
+  "depth_min": 0.5,
+  "depth_max": 5.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 20,
+  "grams_per_cm3": 0.00223,
+  "leaps": false,
+  "model": "ungeo",
+  "looks": {
+    "young": {
+      "light": 1.07,
+      "saturation": 0.92
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.1,
+      "contrast": 1.1,
+      "tint": [
+        1.02,
+        1.02,
+        0.94
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.7,
+    "blotch": 0.12,
+    "marks": 0.75,
+    "warmth": 1.15,
+    "build": 0.9
+  }
+}

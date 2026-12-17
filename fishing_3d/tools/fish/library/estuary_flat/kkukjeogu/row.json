@@ -1,0 +1,51 @@
+{
+  "species_id": "kkukjeogu",
+  "name": "꾹저구",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "estuary_flat"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 11,
+  "appeal": 2,
+  "color": "#806b47",
+  "speed": 0.72,
+  "difficulty": 22,
+  "pattern": "steady",
+  "depth_min": 0.3,
+  "depth_max": 3.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 8,
+  "grams_per_cm3": 0.01065,
+  "leaps": false,
+  "model": "kkukjeogu",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.95,
+      "contrast": 1.03
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.08,
+      "contrast": 1.12,
+      "tint": [
+        1.02,
+        0.98,
+        0.9
+      ],
+      "mark_gain": 1.05
+    }
+  },
+  "vary": {
+    "shift": 0.8,
+    "blotch": 0.32,
+    "marks": 0.85,
+    "warmth": 1.6,
+    "build": 0.95
+  }
+}

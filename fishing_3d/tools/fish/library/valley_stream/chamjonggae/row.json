@@ -1,0 +1,51 @@
+{
+  "species_id": "chamjonggae",
+  "name": "참종개",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 20,
+  "appeal": 5,
+  "color": "#c9b074",
+  "speed": 0.9,
+  "difficulty": 24,
+  "pattern": "steady",
+  "depth_min": 0.2,
+  "depth_max": 1.8,
+  "body_group": "carp_like",
+  "nominal_cm": 7,
+  "grams_per_cm3": 0.0059,
+  "leaps": false,
+  "model": "chamjonggae",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.9,
+      "mark_gain": 1.0
+    },
+    "trophy": {
+      "light": 0.94,
+      "saturation": 1.08,
+      "contrast": 1.06,
+      "tint": [
+        1.02,
+        1.0,
+        0.94
+      ],
+      "mark_gain": 0.92
+    }
+  },
+  "vary": {
+    "shift": 0.7,
+    "blotch": 0.25,
+    "marks": 0.85,
+    "warmth": 1.6,
+    "build": 0.92
+  }
+}

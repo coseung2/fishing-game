@@ -1,0 +1,50 @@
+{
+  "species_id": "jwinoraemi",
+  "name": "쥐노래미",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "harbor_breakwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 38,
+  "appeal": 8,
+  "color": "#8a7250",
+  "speed": 1.0,
+  "difficulty": 50,
+  "pattern": "dash",
+  "depth_min": 2.0,
+  "depth_max": 12.0,
+  "body_group": "carp_like",
+  "nominal_cm": 30,
+  "grams_per_cm3": 0.012,
+  "leaps": false,
+  "model": "jwinoraemi",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.92,
+      "contrast": 1.04
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.08,
+      "contrast": 1.1,
+      "tint": [
+        1.03,
+        0.99,
+        0.93
+      ]
+    }
+  },
+  "vary": {
+    "shift": 1.0,
+    "blotch": 0.36,
+    "marks": 0.85,
+    "warmth": 1.7,
+    "build": 0.95
+  }
+}

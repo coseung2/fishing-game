@@ -1,0 +1,43 @@
+{
+  "species_id": "yongchinollaegi",
+  "name": "용치놀래기",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "harbor_breakwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "nominal_cm": 18,
+  "grams_per_cm3": 0.0151,
+  "rarity": "common",
+  "value": 21,
+  "appeal": 9,
+  "color": "#4f9a86",
+  "speed": 1.02,
+  "difficulty": 29,
+  "pattern": "pattern_shift",
+  "depth_min": 1,
+  "depth_max": 8,
+  "body_group": "carp_like",
+  "leaps": false,
+  "vary": {
+    "shift": 0.7,
+    "blotch": 0.16,
+    "marks": 0.9,
+    "warmth": 1.0,
+    "build": 0.95
+  },
+  "model": "yongchinollaegi",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.88
+    },
+    "trophy": {
+      "saturation": 1.1,
+      "contrast": 1.08
+    }
+  }
+}

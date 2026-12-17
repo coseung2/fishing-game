@@ -1,0 +1,55 @@
+{
+  "species_id": "dolsangeo",
+  "name": "돌상어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 90,
+  "appeal": 16,
+  "color": "#b09a5c",
+  "speed": 1.05,
+  "difficulty": 58,
+  "pattern": "dash",
+  "depth_min": 0.3,
+  "depth_max": 2.5,
+  "body_group": "minnow_like",
+  "nominal_cm": 11,
+  "grams_per_cm3": 0.008,
+  "leaps": false,
+  "model": "dolsangeo",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.9,
+      "contrast": 1.03,
+      "mark_gain": 1.0
+    },
+    "big": {
+      "saturation": 1.05
+    },
+    "trophy": {
+      "contrast": 1.08,
+      "saturation": 1.1,
+      "light": 0.92
+    }
+  },
+  "vary": {
+    "shift": 0.5,
+    "blotch": 0.5,
+    "marks": 0.85,
+    "freckle": 0.25,
+    "warmth": 1.4,
+    "build": 0.92
+  },
+  "conservation": {
+    "notice": "멸종위기 야생생물 Ⅱ급",
+    "source": "https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)",
+    "checked_on": "2026-12-18"
+  }
+}

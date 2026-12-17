@@ -1,0 +1,56 @@
+{
+  "species_id": "dukjunggae",
+  "name": "둑중개",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 58,
+  "appeal": 12,
+  "color": "#7b6a55",
+  "speed": 0.72,
+  "difficulty": 38,
+  "pattern": "dash",
+  "depth_min": 0.3,
+  "depth_max": 1.5,
+  "body_group": "minnow_like",
+  "nominal_cm": 7,
+  "grams_per_cm3": 0.0114,
+  "leaps": false,
+  "model": "dukjunggae",
+  "looks": {
+    "young": {
+      "light": 1.07,
+      "saturation": 0.94,
+      "contrast": 1.03,
+      "mark_gain": 0.95
+    },
+    "trophy": {
+      "light": 0.88,
+      "saturation": 1.1,
+      "contrast": 1.14,
+      "tint": [
+        1.02,
+        0.99,
+        0.94
+      ]
+    }
+  },
+  "vary": {
+    "shift": 1.0,
+    "blotch": 0.36,
+    "marks": 0.9,
+    "warmth": 1.6,
+    "build": 0.95
+  },
+  "conservation": {
+    "notice": "멸종위기 야생생물 Ⅱ급",
+    "source": "https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)",
+    "checked_on": "2026-12-18"
+  }
+}

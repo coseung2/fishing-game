@@ -1,0 +1,55 @@
+{
+  "species_id": "jeoneo",
+  "name": "전어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "estuary_flat"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 12,
+  "appeal": 5,
+  "color": "#9fa9ad",
+  "speed": 0.99,
+  "difficulty": 27,
+  "pattern": "steady",
+  "depth_min": 0.5,
+  "depth_max": 5.0,
+  "body_group": "carp_like",
+  "nominal_cm": 15,
+  "grams_per_cm3": 0.00866,
+  "leaps": false,
+  "model": "jeoneo",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.92,
+      "mark_gain": 1.1
+    },
+    "big": {
+      "saturation": 1.06,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.12,
+      "contrast": 1.1,
+      "tint": [
+        1.02,
+        1.03,
+        0.96
+      ],
+      "mark_gain": 1.04
+    }
+  },
+  "vary": {
+    "shift": 0.6,
+    "blotch": 0.14,
+    "marks": 0.75,
+    "warmth": 1.15,
+    "build": 1.05
+  }
+}

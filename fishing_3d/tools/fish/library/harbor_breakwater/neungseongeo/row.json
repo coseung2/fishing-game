@@ -1,0 +1,50 @@
+{
+  "species_id": "neungseongeo",
+  "name": "능성어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "harbor_breakwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 88,
+  "appeal": 17,
+  "color": "#6d6455",
+  "speed": 0.83,
+  "difficulty": 66,
+  "pattern": "dive",
+  "depth_min": 2.5,
+  "depth_max": 12.0,
+  "body_group": "carp_like",
+  "nominal_cm": 42,
+  "grams_per_cm3": 0.00942,
+  "leaps": false,
+  "model": "neungseongeo",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.95,
+      "mark_gain": 1.1
+    },
+    "big": {
+      "light": 0.95,
+      "saturation": 1.05,
+      "contrast": 1.06
+    },
+    "trophy": {
+      "light": 0.9,
+      "contrast": 1.1,
+      "mark_gain": 0.8
+    }
+  },
+  "vary": {
+    "shift": 0.8,
+    "blotch": 0.22,
+    "marks": 0.8,
+    "warmth": 1.15,
+    "build": 1.0
+  }
+}

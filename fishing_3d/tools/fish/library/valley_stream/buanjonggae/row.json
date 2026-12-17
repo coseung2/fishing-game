@@ -1,0 +1,60 @@
+{
+  "species_id": "buanjonggae",
+  "name": "부안종개",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 72,
+  "appeal": 20,
+  "color": "#c2ab72",
+  "speed": 0.85,
+  "difficulty": 28,
+  "pattern": "steady",
+  "depth_min": 0.2,
+  "depth_max": 1.2,
+  "body_group": "carp_like",
+  "nominal_cm": 6,
+  "grams_per_cm3": 0.00552,
+  "leaps": false,
+  "model": "buanjonggae",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.92,
+      "mark_gain": 1.0
+    },
+    "big": {
+      "light": 0.96,
+      "contrast": 1.05,
+      "mark_gain": 1.05
+    },
+    "trophy": {
+      "light": 0.91,
+      "contrast": 1.1,
+      "mark_gain": 1.1,
+      "tint": [
+        1.03,
+        0.99,
+        0.92
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.4,
+    "blotch": 0.25,
+    "marks": 0.9,
+    "warmth": 1.15,
+    "build": 0.95
+  },
+  "conservation": {
+    "notice": "멸종위기 야생생물 Ⅱ급",
+    "source": "https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)",
+    "checked_on": "2026-12-18"
+  }
+}

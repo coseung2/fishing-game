@@ -1,0 +1,52 @@
+{
+  "species_id": "pseudopungtungia_nigra",
+  "name": "감돌고기",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 40,
+  "appeal": 8,
+  "color": "#62563f",
+  "speed": 0.95,
+  "difficulty": 38,
+  "pattern": "steady",
+  "depth_min": 0.3,
+  "depth_max": 1.5,
+  "body_group": "minnow_like",
+  "nominal_cm": 9,
+  "grams_per_cm3": 0.0102,
+  "leaps": false,
+  "model": "pseudopungtungia_nigra",
+  "looks": {
+    "young": {
+      "light": 1.12,
+      "saturation": 0.85
+    },
+    "big": {
+      "saturation": 1.05
+    },
+    "trophy": {
+      "contrast": 1.08,
+      "saturation": 1.12
+    }
+  },
+  "vary": {
+    "shift": 0.45,
+    "blotch": 0.45,
+    "marks": 0.95,
+    "freckle": 0.25,
+    "warmth": 0.9,
+    "build": 0.95
+  },
+  "conservation": {
+    "notice": "멸종위기 야생생물 Ⅰ급",
+    "source": "https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)",
+    "checked_on": "2026-12-18"
+  }
+}

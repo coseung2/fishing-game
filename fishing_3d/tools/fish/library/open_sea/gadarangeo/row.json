@@ -1,0 +1,54 @@
+{
+  "species_id": "gadarangeo",
+  "name": "가다랑어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "open_sea"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 58,
+  "appeal": 22,
+  "color": "#4c5f78",
+  "speed": 1.61,
+  "difficulty": 71,
+  "pattern": "dash",
+  "depth_min": 2.0,
+  "depth_max": 40.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 55,
+  "grams_per_cm3": 0.01912,
+  "leaps": true,
+  "model": "gadarangeo",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.92
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.1,
+      "contrast": 1.1,
+      "tint": [
+        0.98,
+        1.01,
+        1.04
+      ],
+      "mark_gain": 1.04
+    }
+  },
+  "vary": {
+    "shift": 0.55,
+    "blotch": 0.1,
+    "marks": 0.75,
+    "warmth": 1.05,
+    "build": 0.95
+  }
+}

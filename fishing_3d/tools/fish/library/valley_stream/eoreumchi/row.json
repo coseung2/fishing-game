@@ -1,0 +1,58 @@
+{
+  "species_id": "eoreumchi",
+  "name": "어름치",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 86,
+  "appeal": 15,
+  "color": "#b09a72",
+  "speed": 1.0,
+  "difficulty": 52,
+  "pattern": "dash",
+  "depth_min": 0.5,
+  "depth_max": 3.5,
+  "body_group": "carp_like",
+  "nominal_cm": 22,
+  "grams_per_cm3": 0.0121,
+  "leaps": false,
+  "model": "eoreumchi",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.9,
+      "contrast": 1.04,
+      "mark_gain": 1.0
+    },
+    "trophy": {
+      "light": 0.92,
+      "saturation": 1.1,
+      "contrast": 1.08,
+      "tint": [
+        1.02,
+        0.98,
+        0.94
+      ]
+    }
+  },
+  "vary": {
+    "shift": 1.0,
+    "blotch": 0.2,
+    "marks": 0.9,
+    "warmth": 1.8,
+    "build": 0.95,
+    "freckle": 0.35
+  },
+  "conservation": {
+    "notice": "천연기념물 · 멸종위기 야생생물 Ⅱ급",
+    "source": "https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)",
+    "checked_on": "2026-12-18",
+    "source_heritage": "https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaKdcd=16&ccbaAsno=02590000&ccbaCtcd=ZZ&ccbaCpno=1369902590000"
+  }
+}

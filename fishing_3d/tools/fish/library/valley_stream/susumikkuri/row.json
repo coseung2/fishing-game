@@ -1,0 +1,50 @@
+{
+  "species_id": "susumikkuri",
+  "name": "수수미꾸리",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 28,
+  "appeal": 7,
+  "color": "#d9a04a",
+  "speed": 0.95,
+  "difficulty": 30,
+  "pattern": "steady",
+  "depth_min": 0.2,
+  "depth_max": 1.8,
+  "body_group": "carp_like",
+  "nominal_cm": 10,
+  "grams_per_cm3": 0.006,
+  "leaps": false,
+  "model": "susumikkuri",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.88,
+      "mark_gain": 1.02
+    },
+    "trophy": {
+      "light": 0.94,
+      "saturation": 1.1,
+      "contrast": 1.06,
+      "tint": [
+        1.03,
+        1.0,
+        0.93
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.4,
+    "blotch": 0.2,
+    "marks": 0.85,
+    "warmth": 1.8,
+    "build": 0.9
+  }
+}

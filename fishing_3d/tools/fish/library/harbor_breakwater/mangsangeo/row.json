@@ -1,0 +1,39 @@
+{
+  "species_id": "mangsangeo",
+  "name": "망상어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "harbor_breakwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 22,
+  "appeal": 7,
+  "color": "#8f8a6e",
+  "speed": 0.86,
+  "difficulty": 30,
+  "pattern": "steady",
+  "depth_min": 1.0,
+  "depth_max": 8.0,
+  "body_group": "carp_like",
+  "nominal_cm": 17,
+  "grams_per_cm3": 0.0085,
+  "leaps": false,
+  "model": "mangsangeo",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.88
+    }
+  },
+  "vary": {
+    "shift": 0.8,
+    "blotch": 0.18,
+    "marks": 0.85,
+    "warmth": 1.1,
+    "build": 1.0
+  }
+}
