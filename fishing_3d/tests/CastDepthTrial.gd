@@ -108,9 +108,18 @@ func exercise() -> void:
 	check(lake.f.phase == "idle" and lake.f.cast_depth_m == 0.0 and hidden(), "Q clears the measurement")
 
 	tap(KEY_R)
+	var previous_toast: String = lake.message.text
 	tap(KEY_B)
 	check(lake.f.bait == 1 and hidden(), "changing bait never displays stale depth")
+	var bait_toast: String = lake.message.text
+	var bait_expiry: float = lake.expire
+	check(lake.hud.is_visible_in_tree() and not bait_toast.is_empty() and bait_toast != previous_toast
+		and bait_expiry > 0.0 and not lake.message.is_visible_in_tree(),
+		"B schedules a HUD toast without showing its backing Label")
 	var shallow: float = await accepted_cast(1, shrimp, "dock reset short cast")
+	check(lake.f.phase == "wait" and caption.is_visible_in_tree() and lake.message.text == bait_toast
+		and lake.expire > 0.0 and lake.expire < bait_expiry and not lake.message.is_visible_in_tree(),
+		"quick cast reaches WAIT before the bait toast expires, but its Label remains hidden")
 	tap(KEY_Q)
 	tap(KEY_R)
 	var deep: float = await accepted_cast(81, shrimp, "dock reset full cast")
@@ -164,7 +173,7 @@ func run() -> void:
 		await exercise()
 	lake.free()
 	check(DirAccess.remove_absolute(folder) == OK, "isolated unused test folder removed")
-	if has_caption and checks != 33:
+	if has_caption and checks != 35:
 		failures += 1
 		printerr("CAST_DEPTH_FAIL: incomplete exercise")
 	print("Cast depth: %d checks, %d failures" % [checks, failures])
