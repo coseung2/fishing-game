@@ -248,7 +248,7 @@ def main():
     p.add_argument('--row',type=Path,help='Reviewed catalog row, including species-specific weight and looks')
     p.add_argument('--source',type=Path,help='Source attribution JSON object')
     p.add_argument('--size-exception-reason',type=size_exception_reason,
-                   help='One species-specific reason to keep visible detail above 1 MB, up to 1.5 MB')
+                   help='One species-specific reason to keep visible detail above 1 MB, up to 1.5 MB; unused at or below 1 MB')
     p.add_argument('--draft',action='store_true')
     p.add_argument('--blender',default='blender')
     p.add_argument('--godot',default='godot')
