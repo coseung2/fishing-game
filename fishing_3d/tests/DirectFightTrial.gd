@@ -409,6 +409,9 @@ func _run() -> void:
 	lake = LAKE.instantiate()
 	lake.save_path = path.path_join("scratch.json")
 	root.add_child(lake)
+	# The seeded rolls below were chosen against the original nine-species draw.
+	# Keep that pool so a larger catalog does not change which fish bites.
+	lake.f.species_weights = [1, 1, 1, 1, 1, 1, 1, 1, 1]
 	var passed: bool = await _exercise()
 	for code in [KEY_W, KEY_S, KEY_D]:
 		_key(code, false, true)
