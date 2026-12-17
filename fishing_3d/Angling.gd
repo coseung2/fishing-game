@@ -2,6 +2,7 @@ extends Node
 signal landed(index:int,length:float)
 signal notice(text:String)
 const SanbitCatchProfile=preload('res://scripts/data/SanbitCatchProfile.gd')
+const SizeClass=preload('res://scripts/data/SizeClass.gd')
 var model=preload('res://scripts/fishing/FightModel.gd').new()
 var catalog=JSON.parse_string(FileAccess.get_file_as_string('res://catalog.json'))
 var state={}
@@ -15,13 +16,18 @@ var hooked_cm=0.0
 var tech=preload('res://Technique.gd').new()
 var beginner=true
 var held=false
+# Keep B's last ordinary selection while the separate N option is equipped.
+var minnow_equipped:=false
 var bait=0
 var baits=['worm','shrimp']
 var power=0.0
 var initial=0.0
+# Terrain-to-water estimate for the HUD, not rig depth or a fight input.
+var cast_depth_m:=0.0
 func cancel(msg=''):
 	phase='idle'
 	held=false
+	cast_depth_m=0.0
 	if msg!='': notice.emit(msg)
 func click(pressed,player,world):
 	held=pressed
@@ -34,9 +40,11 @@ func click(pressed,player,world):
 		var dir=-player.global_basis.z
 		target=start+dir*(14+power*12)
 		target.y=0
-		if world.height(target.x,target.z)>-.12 or world.shore(player.position.x,player.position.z)>6 or (absf(target.x)<1.6 and target.z>22.7):
+		var bed_height: float=world.height(target.x,target.z)
+		if bed_height>-.12 or world.shore(player.position.x,player.position.z)>6 or (absf(target.x)<1.6 and target.z>22.7):
 			cancel('물가에서 탁 트인 수면을 향해 던지세요')
 			return
+		cast_depth_m=-bed_height
 		phase='flight'
 		timer=0
 		bob=start
@@ -46,7 +54,7 @@ func click(pressed,player,world):
 			cancel()
 			return
 		phase='fight'
-		hooked_cm=randf_range(.74,1.3)*nominal_cm
+		hooked_cm=SizeClass.length_for(index,randf())
 		tech=preload('res://Technique.gd').new()
 		tech.begin(catalog[index],timer<=.8)
 		initial=(26+power*22) if beginner else (36+power*36)
@@ -63,9 +71,10 @@ func tick(dt,player):
 				phase='wait'
 				timer=-randf_range(2.6,5.5)
 				var choices=[]
+				var selected: String='minnow' if minnow_equipped else baits[bait]
 				for i in catalog.size():
 					choices.append(i)
-					if baits[bait] in catalog[i].baits: choices.append(i)
+					if selected in catalog[i].baits: choices.append(i)
 				index=choices.pick_random()
 		'wait':
 			bob.y=.03+sin(timer*3)*.033

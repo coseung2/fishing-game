@@ -76,3 +76,37 @@ https://polyhaven.com/a/wooden_ladder
 https://polyhaven.com/a/wooden_lantern_01
 https://polyhaven.com/a/wooden_picnic_table
 https://polyhaven.com/a/wooden_stool_01
+
+Jointed fish, modelled in Blender from side photographs (tools/fish). Photographs were
+mirrored, cropped, retouched and wrapped onto the models.
+
+Crucian carp: Carassius gibelio dark 2009 G1.jpg
+George Chernilevsky, Public domain
+https://commons.wikimedia.org/wiki/File:Carassius_gibelio_dark_2009_G1.jpg
+
+Crucian carp: Carassius gibelio male head 2009 G1.jpg
+George Chernilevsky, Public domain
+https://commons.wikimedia.org/wiki/File:Carassius_gibelio_male_head_2009_G1.jpg
+
+Korean splendid dace: Coreoleuciscus splendidus (swiri), animalloTV, 1.jpg
+애니몰로TV, CC BY 3.0, https://creativecommons.org/licenses/by/3.0
+https://commons.wikimedia.org/wiki/File:Coreoleuciscus_splendidus_(swiri),_animalloTV,_1.jpg
+
+Northern snakehead: Channa argus (S0422) (12659119674).jpg
+Smithsonian Environmental Research Center, CC BY 2.0, https://creativecommons.org/licenses/by/2.0
+https://commons.wikimedia.org/wiki/File:Channa_argus_(S0422)_(12659119674).jpg
+
+Northern snakehead, young: Channa argus Parkers 07-30-17 0197 (35907340410).jpg
+Smithsonian Environmental Research Center, CC BY 2.0, https://creativecommons.org/licenses/by/2.0
+https://commons.wikimedia.org/wiki/File:Channa_argus_Parkers_07-30-17_0197_(35907340410).jpg
+
+Bluegill: Bluegill (Lepomis macrochirus).jpg
+Ltshears, Public domain
+https://commons.wikimedia.org/wiki/File:Bluegill_(Lepomis_macrochirus).jpg
+
+Bluegill, young: Lepomis macrochirus (S0033) (12678952275).jpg
+Smithsonian Environmental Research Center, CC BY 2.0, https://creativecommons.org/licenses/by/2.0
+https://commons.wikimedia.org/wiki/File:Lepomis_macrochirus_(S0033)_(12678952275).jpg
+
+Minnow, common carp, catfish, sea bass and rainbow trout use the side profiles already
+made for this project (tools/fish/sources).

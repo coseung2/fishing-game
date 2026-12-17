@@ -70,7 +70,7 @@ func ripple(pos):
 		game.splash.play()
 func create_fish():
 	var f=game.f
-	specimen=game.gear.fish(self,f.index,'')
+	specimen=game.gear.fish(self,f.index,f.hooked_cm)
 	real_size=f.hooked_cm*.01
 	specimen.scale=Vector3.ONE*real_size
 	specimen.motion(14,.16)
@@ -91,7 +91,7 @@ func follow():
 	var far_ratio=clampf(f.state.distance/f.initial,0,1)
 	var point=f.bob
 	var leap=0.
-	if f.index in [3,4]: leap=maxf(0,sin((a-.32)*3.4))*maxf(0,cos((a-.82)*1.7))
+	if f.catalog[f.index].get("leaps",false): leap=maxf(0,sin((a-.32)*3.4))*maxf(0,cos((a-.82)*1.7))
 	point.y=-.065-far_ratio*.34-f.tech.dive*.73+leap*.94+.052*sin(a*9)
 	if (point.y>0)!=jumping:
 		jumping=point.y>0

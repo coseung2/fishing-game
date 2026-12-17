@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: Catch trial: 5 journal entries, 2 in tank
 func _initialize(): trial.call_deferred()
 func trial():
 	var folder='user://test-catch-'+Crypto.new().generate_random_bytes(12).hex_encode()

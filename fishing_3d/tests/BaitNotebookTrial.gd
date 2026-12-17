@@ -1,11 +1,12 @@
 extends SceneTree
+## CI: (?m)^Bait notebook: 64 checks, 0 failures$
 ## After importing: godot --headless --audio-driver Dummy --path fishing_3d --script tests/BaitNotebookTrial.gd
 ## Inject key/mouse events at the root viewport, known catch sizes at the landed signal,
 ## not at the journal, to exercise the real card, failed save, disposition and reload.
 
 const LAKE := preload("res://Lake.tscn")
-const SHRIMP := "새우 미끼: 지렁이보다 메기가 나올 비중이 높아요"
-const WORM := "지렁이 미끼: 새우보다 송사리와 잉어가 나올 비중이 높아요"
+const SHRIMP := "새우 미끼: 지렁이보다 메기와 가물치가 나올 비중이 높아요"
+const WORM := "지렁이 미끼: 새우보다 쉬리와 송사리가 나올 비중이 높아요"
 var lake: Node
 var checks := 0
 var failures := 0
@@ -62,7 +63,7 @@ func check_bait() -> void:
 		for species in lake.f.catalog:
 			row.append(2 if bait in species.baits else 1)
 		tickets.append(row)
-	check(lake.f.baits == ["worm", "shrimp"] and tickets == [[2, 2, 1, 1, 1], [2, 2, 2, 1, 1]], "catalog bait affinities")
+	check(lake.f.baits == ["worm", "shrimp"] and tickets == [[2, 2, 1, 1, 1, 2, 2, 1, 2], [2, 2, 2, 1, 1, 2, 1, 2, 2]], "catalog bait affinities")
 	tap(KEY_B)
 	check(lake.screen == "intro" and lake.f.bait == 0, "intro does not switch bait")
 	enter()
@@ -84,8 +85,8 @@ func check_bait() -> void:
 func book(discovered: int) -> void:
 	tap(KEY_J)
 	check(lake.screen == "book" and lake.f.phase == "idle" and lake.status.visible and lake.title.text == "어류 도감", "J opens notebook from idle")
-	check(lake.status.text == "산빛 저수지     /     5종 중 %d종 발견" % discovered, "unique species: %d" % discovered)
-	check(lake.hint.text.count("미발견") == 5 - discovered, "undiscovered rows")
+	check(lake.status.text == "산빛 저수지     /     9종 중 %d종 발견     /     트로피 0마리" % discovered, "unique species: %d" % discovered)
+	check(lake.hint.text.count("미발견") == 9 - discovered, "undiscovered rows")
 	tap(KEY_B)
 	check(lake.screen == "book" and lake.f.bait == 0, "book ignores B")
 	enter()
@@ -143,7 +144,7 @@ func exercise(path: String) -> void:
 	check(lake.records.size() == 4 and lake.tank.get_child_count() == 5, "reload from disk")
 	enter()
 	tap(KEY_J)
-	check(lake.screen == "book" and lake.status.text == "산빛 저수지     /     5종 중 3종 발견", "reload discovery")
+	check(lake.screen == "book" and lake.status.text == "산빛 저수지     /     9종 중 3종 발견     /     트로피 0마리", "reload discovery")
 	check(lake.hint.text.contains("최고 47.3 cm") and lake.hint.text.contains("송어/연어") and not lake.hint.text.contains("메기"), "longest, released and absent species")
 	enter()
 	tap(KEY_I)

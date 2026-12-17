@@ -12,7 +12,15 @@ var ring_at=Vector3.ZERO
 var audio=AudioStreamPlayer.new()
 var hud=preload("res://Hud.gd").new()
 var ui=CanvasLayer.new()
-var look_after=0
+const FishingPointer=preload('res://scripts/input/FishingPointer.gd')
+var pointer=FishingPointer.new()
+var pointer_help: Label
+var pointer_relock := Button.new()
+var _pointer_help_until := 0
+var _pointer_touch := false
+var _relock_touch_index := -1
+var _relock_emulated_down := false
+var _tap_to_strike=false
 var screen='intro'
 var title
 var hint
@@ -25,6 +33,7 @@ var landing=preload('res://Landing.gd').new()
 var card=preload('res://CatchCard.gd').new()
 var pending={}
 const CatchJournal=preload('res://scripts/save/CatchJournal.gd')
+const SizeClass=preload('res://scripts/data/SizeClass.gd')
 const SanbitCatchProfile=preload('res://scripts/data/SanbitCatchProfile.gd')
 var journal
 var save_path=SAVE
@@ -34,6 +43,17 @@ var _retry_from_disk=false
 var _web_save_hint_shown=false
 var tank=Node3D.new()
 var tank_cam=Camera3D.new()
+const AquariumPresentation=preload("res://assets/AquariumPresentation.gd")
+const AquariumNavigator=preload("res://scripts/aquarium/AquariumNavigator.gd")
+const AquariumDecor=preload("res://scripts/aquarium/AquariumDecor.gd")
+var aquarium_nav=AquariumNavigator.new()
+var aquarium_decor=AquariumDecor.new()
+var aquarium_save_path: String = AquariumDecor.DEFAULT_PATH
+var _aquarium_walk_guard := false
+var _aquarium_web_window
+var _aquarium_web_document
+var _aquarium_web_blur_callback
+var _aquarium_web_visibility_callback
 var prev_screen=''
 const SAVE='user://reservoir_demo_v1.json'
 func label(size,x,y,wide,high):
@@ -86,6 +106,9 @@ func _ready():
 	title=label(66,.066,.49,900,100)
 	hint=label(21,.07,.66,1070,100)
 	status=label(20,.045,.055,1170,45)
+	pointer_help=label(18,.045,.12,1170,36)
+	_setup_pointer_relock()
+	pointer.setup()
 	dot=label(27,.5,.5,35,40)
 	dot.position-=Vector2(5,21)
 	dot.text='·'
@@ -104,12 +127,20 @@ func _ready():
 	tank_cam.fov=48
 	var bg=BoxMesh.new()
 	bg.size=Vector3(20,12,.12)
-	w.draw_mesh(tank,bg,Vector3(0,0,-2),w.material('154559'))
+	var backdrop=w.draw_mesh(tank,bg,Vector3(0,0,-2),w.material('154559'))
+	AquariumPresentation.install(backdrop,p.eye)
 	var glow=OmniLight3D.new()
 	glow.position=Vector3(0,1,1)
 	glow.light_color=Color('88edff')
 	glow.light_energy=4
 	tank.add_child(glow)
+	# Keep the three direct stage children and all resident indices stable.
+	add_child(aquarium_nav)
+	aquarium_nav.setup(tank_cam,ui)
+	aquarium_nav.exit_requested.connect(_leave_aquarium)
+	backdrop.add_child(aquarium_decor)
+	aquarium_decor.configure(tank_cam,aquarium_save_path,Callable(AquariumPresentation,"_sand_y"),ui)
+	aquarium_decor.editing_changed.connect(aquarium_nav.set_editing)
 	_sync_tank_from_journal()
 	menu('intro')
 	if not journal.notice.is_empty(): status.text=journal.notice
@@ -122,7 +153,7 @@ func _sync_tank_from_journal():
 	for i in range(maxi(0,residents.size()-10),residents.size()): stock(residents[i])
 func stock(rec):
 	if tank.get_child_count()>=13: tank.get_child(3).free()
-	var o=gear.fish(tank,int(rec.id),f.catalog[int(rec.id)].color)
+	var o=gear.fish(tank,int(rec.id),float(rec.cm))
 	o.scale=Vector3.ONE*clampf(float(rec.cm)/50,.51,1.26)
 func landed(i,cm):
 	var coefficient := SanbitCatchProfile.grams_per_cm3_for(i)
@@ -187,25 +218,29 @@ func _finish_catch(place, notice):
 func notify(text):
 	message.text=text
 	expire=3.4
-func menu(next):
+func menu(next, capture_click=false):
+	var was_tank: bool = screen=='tank'
 	screen=next
-	look_after=Time.get_ticks_msec()+300
+	if was_tank and next!='tank':
+		_aquarium_walk_guard=_aquarium_movement_held()
+	elif next=='tank' and not was_tank:
+		# Do not carry the lake walk's horizontal momentum through a visit.
+		p.velocity.x=0.0
+		p.velocity.z=0.0
 	if next=='pause': set_audio(false)
 	var play=screen=='play'
-	p.turn=0
-	p.zoom=false
-	f.held=false
-	if not play and f.phase=='charge': f.cancel()
-	if OS.has_feature("web"):
-		Input.mouse_mode=Input.MOUSE_MODE_HIDDEN if play else Input.MOUSE_MODE_VISIBLE
-		if play:
-			JavaScriptBridge.eval("document.querySelector('canvas').requestPointerLock?.()?.catch(()=>console.info('Using free mouse look'))")
-		else:
-			JavaScriptBridge.eval("if(document.pointerLockElement) document.exitPointerLock()")
+	_reset_hand()
+	if play:
+		_begin_play_pointer(capture_click)
 	else:
-		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if play else Input.MOUSE_MODE_VISIBLE
+		pointer.stop()
+		_refresh_pointer_ui()
 	tank_cam.current=next=='tank'
 	if next!='tank': p.eye.current=true
+	aquarium_nav.set_opened(next=='tank')
+	aquarium_decor.set_active(next=='tank')
+	if was_tank!=(next=='tank'):
+		_set_aquarium_web_focus_hooks(next=='tank')
 	gear.rod.visible=play
 	dot.visible=play
 	shade.visible=not play and next!='tank'
@@ -227,18 +262,19 @@ func menu(next):
 			status.hide()
 		'intro','pause':
 			title.text='산빛 저수지' if next=='intro' else '잠시 쉬어 가기'
-			hint.text='클릭하면 낚시터로    /    마우스로 시점 이동     WASD 걷기     Shift 달리기     Space 점프\n왼쪽 버튼을 길게 눌렀다 놓아 던지기     입질이 오면 계속 누르기\nB 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     Esc 일시 정지'
+			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\n움직이지 않고 왼쪽 버튼을 눌렀다 떼면 던지기\n입질: 마우스 고정 중엔 눌러 감기 / 끌기·터치에선 톡 눌러 떼고 다시 눌러 감기\nB 지렁이/새우     N 작은 물고기 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     Esc 일시 정지'
 		'tank':
 			title.text='나의 수족관'
 			title.anchor_top=.085
 			hint.anchor_top=.84
-			hint.text='최근 입수한 물고기 %d마리   ·   클릭해서 돌아가기' % (tank.get_child_count()-3)
+			hint.text='최근 입수한 물고기 %d마리   ·   Esc로 돌아가기' % (tank.get_child_count()-3)
 		'bag','book':
 			title.anchor_top=.14
 			hint.anchor_top=.32
 			title.text='어류 도감' if next=='book' else '보관함    %d마리' % records.filter(func(r): return r.get('place','tank')=='bag').size()
 			hint.text=''
 			var discovered:=0
+			var trophies:=0
 			for i in f.catalog.size():
 				var count=0
 				var longest=0.0
@@ -246,14 +282,212 @@ func menu(next):
 					if int(rec.id)==i and (next=='book' or rec.get('place','tank')=='bag'):
 						count+=1
 						longest=maxf(longest,rec.cm)
+						if SizeClass.of(i,rec.cm)==SizeClass.TROPHY: trophies+=1
 				if next=='book':
 					if count>0: discovered+=1
-					hint.text+=('%02d     '%(i+1))+(f.catalog[i].name+'    ·    '+str(f.catalog[i].depth_min)+' ~ '+str(f.catalog[i].depth_max)+' m    /    최고 %.1f cm'%longest if count else '미발견')+'\n'
+					hint.text+=('%02d     '%(i+1))+(f.catalog[i].name+'    ·    '+str(f.catalog[i].depth_min)+' ~ '+str(f.catalog[i].depth_max)+' m    /    최고 %.1f cm  %s'%[longest,SizeClass.NAMES[SizeClass.of(i,longest)]] if count else '미발견')+'\n'
 				else: hint.text+='%s     %d마리     최대 %.1f cm\n'%[f.catalog[i].name,count,longest]
 			if next=='book':
-				status.text='산빛 저수지     /     %d종 중 %d종 발견' % [f.catalog.size(),discovered]
+				status.text='산빛 저수지     /     %d종 중 %d종 발견     /     트로피 %d마리' % [f.catalog.size(),discovered,trophies]
 			hint.text+='\n클릭해서 돌아가기'
+func _reset_hand():
+	pointer.reset_gesture()
+	_relock_touch_index=-1
+	_relock_emulated_down=false
+	_tap_to_strike=false
+	p.zoom=false
+	f.held=false
+	if f.phase=='charge': f.cancel()
+
+func _setup_pointer_relock() -> void:
+	ui.add_child(pointer_relock)
+	pointer_relock.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	pointer_relock.offset_left=-216
+	pointer_relock.offset_right=-36
+	pointer_relock.offset_top=46
+	pointer_relock.offset_bottom=90
+	pointer_relock.text='마우스 고정 (L)'
+	pointer_relock.tooltip_text='마우스 시점 고정 시도. 키보드 L도 사용할 수 있어요.'
+	pointer_relock.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	pointer_relock.action_mode=BaseButton.ACTION_MODE_BUTTON_PRESS
+	pointer_relock.add_theme_font_override('font',preload('res://Gowun.ttf'))
+	pointer_relock.add_theme_font_size_override('font_size',18)
+	var normal := StyleBoxFlat.new()
+	normal.bg_color=Color('07181de3')
+	normal.border_color=Color('bed2c96e')
+	normal.set_border_width_all(1)
+	normal.set_corner_radius_all(9)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color=Color('23574f')
+	var focus_style := normal.duplicate() as StyleBoxFlat
+	focus_style.draw_center=false
+	focus_style.border_color=Color('ffdc94')
+	focus_style.set_border_width_all(2)
+	pointer_relock.add_theme_stylebox_override('normal',normal)
+	pointer_relock.add_theme_stylebox_override('hover',hover)
+	pointer_relock.add_theme_stylebox_override('pressed',hover)
+	pointer_relock.add_theme_stylebox_override('focus',focus_style)
+	pointer_relock.pressed.connect(_try_pointer_relock)
+	pointer_relock.hide()
+
+func _can_pointer_relock() -> bool:
+	return OS.has_feature('web') and screen=='play' and pointer.mode=='drag' and not pointer.down and f.phase=='idle'
+
+func _try_pointer_relock() -> void:
+	if _can_pointer_relock():
+		pointer_relock.release_focus()
+		_begin_play_pointer(true)
+
+func _begin_play_pointer(capture_click: bool) -> void:
+	pointer.begin(capture_click)
+	_show_pointer_help(capture_click and pointer.mode=='drag')
+
+func _show_pointer_help(capture_unavailable: bool = false) -> void:
+	_pointer_help_until=Time.get_ticks_msec()+4500
+	if pointer.mode=='pending':
+		pointer_help.text='마우스를 고정하는 중…'
+	elif capture_unavailable:
+		pointer_help.text='고정되지 않았어요. 끌어서 시점을 바꾸거나 L로 다시 시도하세요.'
+	else:
+		pointer_help.text='끌어서 시점 이동 / 움직이지 않고 눌렀다 떼면 던지기'
+	_refresh_pointer_ui()
+
+func _refresh_pointer_ui() -> void:
+	pointer_help.visible=screen=='play' and (pointer.mode=='pending' or (
+		pointer.mode=='drag' and f.phase=='idle' and Time.get_ticks_msec()<_pointer_help_until))
+	pointer_relock.visible=_can_pointer_relock() and not _pointer_touch
+
+func bite_pointer_hint() -> String:
+	if _tap_to_strike and pointer.down and not pointer.dragging:
+		return '지금 떼서 챔질'
+	if pointer.mode!='locked' or _pointer_touch:
+		return '톡 눌러 떼고 다시 눌러 감기'
+	return '지금 눌러 감기'
+
+func _route_pointer_relock(e: InputEvent) -> bool:
+	var offered := pointer_relock.visible and _can_pointer_relock()
+	var area := pointer_relock.get_global_rect()
+	if e is InputEventScreenTouch:
+		if e.index==_relock_touch_index or (e.pressed and offered and area.has_point(e.position)):
+			_relock_touch_index=e.index if e.pressed else -1
+			_pointer_touch=true
+			_refresh_pointer_ui()
+			get_viewport().set_input_as_handled()
+			return true
+	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
+		var over_button := offered and area.has_point(e.position)
+		if e.device==InputEvent.DEVICE_ID_EMULATION and (over_button or _relock_touch_index>=0 or _relock_emulated_down):
+			# The emulated half may arrive before or after the touch event.
+			_relock_emulated_down=e.pressed
+			_pointer_touch=true
+			_refresh_pointer_ui()
+			get_viewport().set_input_as_handled()
+			return true
+		# Real mouse goes to the button on the same browser event stack.
+		# The button never arms a fishing click, even if it hides before mouse-up.
+		return over_button
+	return false
+
+func _poll_pointer():
+	var before=pointer.mode
+	if not pointer.poll():
+		menu('pause')
+		status.text='마우스 연결이 풀렸어요. 클릭해서 다시 고정하거나 Enter로 돌아가세요.'
+		return false
+	if before!=pointer.mode:
+		_show_pointer_help(before=='pending' and pointer.mode=='drag')
+	return true
+
+func _turn_view(delta: Vector2):
+	if delta.is_finite() and delta!=Vector2.ZERO: p.look(delta.limit_length(300.0))
+
+func _leave_aquarium() -> void:
+	if screen!='tank':
+		return
+	# Aquarium controls may never enter the fishing pointer/cast lifecycle.
+	# The following, separate pause-screen click or Enter resumes the lake.
+	menu('pause')
+	status.text='수족관에서 나왔어요. 클릭 또는 Enter로 낚시를 이어가세요.'
+
+func _aquarium_movement_held() -> bool:
+	for key in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN,KEY_SPACE,KEY_C]:
+		if Input.is_physical_key_pressed(key) or Input.is_key_pressed(key):
+			return true
+	return false
+
+func _clear_aquarium_focus() -> void:
+	if screen!='tank':
+		return
+	# A GUI button armed before a window-only blur cannot confirm from a
+	# stale release. The owned world gestures are independently retired below.
+	var armed := get_viewport().gui_get_focus_owner() as BaseButton
+	if armed!=null and ui.is_ancestor_of(armed):
+		var disabled := armed.disabled
+		armed.disabled=true
+		armed.release_focus()
+		armed.disabled=disabled
+	aquarium_nav.clear_input()
+	aquarium_decor.clear_input()
+
+func _aquarium_web_blur(_args: Array) -> void:
+	_clear_aquarium_focus()
+
+func _aquarium_web_visibility(_args: Array) -> void:
+	if _aquarium_web_document!=null and bool(_aquarium_web_document.hidden):
+		_clear_aquarium_focus()
+
+func _set_aquarium_web_focus_hooks(active: bool) -> void:
+	if not OS.has_feature('web'):
+		return
+	if active:
+		if _aquarium_web_window!=null:
+			return
+		# Window-only blur in Godot Web clears Input's tables without KeyUp.
+		# This observer exists only while aquarium gestures can be armed.
+		_aquarium_web_window=JavaScriptBridge.get_interface('window')
+		_aquarium_web_document=JavaScriptBridge.get_interface('document')
+		if _aquarium_web_window!=null:
+			_aquarium_web_blur_callback=JavaScriptBridge.create_callback(_aquarium_web_blur)
+			_aquarium_web_window.addEventListener('blur',_aquarium_web_blur_callback)
+		if _aquarium_web_document!=null:
+			_aquarium_web_visibility_callback=JavaScriptBridge.create_callback(_aquarium_web_visibility)
+			_aquarium_web_document.addEventListener('visibilitychange',_aquarium_web_visibility_callback)
+	else:
+		if _aquarium_web_window!=null:
+			_aquarium_web_window.removeEventListener('blur',_aquarium_web_blur_callback)
+		if _aquarium_web_document!=null:
+			_aquarium_web_document.removeEventListener('visibilitychange',_aquarium_web_visibility_callback)
+		_aquarium_web_window=null
+		_aquarium_web_document=null
+		_aquarium_web_blur_callback=null
+		_aquarium_web_visibility_callback=null
+
+func _route_aquarium_input(e: InputEvent) -> void:
+	# An already-owned gesture gets its move/up even across another control.
+	if aquarium_nav.owns_pointer(e):
+		aquarium_nav.handle_input(e)
+	elif aquarium_decor.owns_pointer(e):
+		aquarium_decor.route_input(e)
+	elif aquarium_nav.wants_gui(e) or aquarium_decor.wants_gui(e):
+		return # Godot's real Controls receive their own gesture, not the world.
+	elif not aquarium_decor.route_input(e) and not aquarium_nav.handle_input(e):
+		return
+	get_viewport().set_input_as_handled()
+
 func _input(e):
+	if screen=='tank':
+		_route_aquarium_input(e)
+		return
+	if screen=='play' and (not e is InputEventMouseMotion or (pointer.mode=='drag' and pointer.down)):
+		if not _poll_pointer(): return
+	if screen=='play' and _route_pointer_relock(e):
+		return
+	if e is InputEventScreenTouch and e.pressed:
+		_pointer_touch=true
+	elif e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+		_pointer_touch=e.device==InputEvent.DEVICE_ID_EMULATION
+	elif e is InputEventMouseMotion and e.device!=InputEvent.DEVICE_ID_EMULATION and _relock_touch_index<0 and not _relock_emulated_down:
+		_pointer_touch=false
 	if screen in ['lift','release','result']:
 		if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_M: set_audio(not audible)
 		if screen=='result': card.handle(e)
@@ -262,8 +496,15 @@ func _input(e):
 		if e.keycode==KEY_ESCAPE:
 			menu('pause')
 			return
-		if screen!='play': return
+		if screen!='play':
+			if e.keycode in [KEY_ENTER,KEY_KP_ENTER]: menu('play')
+			return
+		if e.keycode==KEY_TAB and not e.shift_pressed and pointer_relock.visible and not pointer_relock.has_focus():
+			pointer_relock.grab_focus()
+			get_viewport().set_input_as_handled()
+			return
 		match e.physical_keycode:
+			KEY_L: _try_pointer_relock()
 			KEY_M:
 				set_audio(not audible)
 			KEY_F: p.lamp.visible=not p.lamp.visible
@@ -271,13 +512,21 @@ func _input(e):
 				if f.phase=='idle':
 					f.beginner=not f.beginner
 					notify('자동 장력 보조' if f.beginner else '수동 장력 조절')
-			KEY_B:
+			KEY_B,KEY_N:
 				if f.phase=='idle':
-					f.bait=1-f.bait
-					if f.bait==1:
-						notify('새우 미끼: 지렁이보다 메기가 나올 비중이 높아요')
+					if e.physical_keycode==KEY_N:
+						if e.ctrl_pressed or e.alt_pressed or e.meta_pressed: return
+						f.minnow_equipped=not f.minnow_equipped
+					elif f.minnow_equipped:
+						f.minnow_equipped=false
 					else:
-						notify('지렁이 미끼: 새우보다 송사리와 잉어가 나올 비중이 높아요')
+						f.bait=1-f.bait
+					if f.minnow_equipped:
+						notify('작은 물고기 미끼: 새우보다 농어와 송어/연어 비중이 높아요')
+					elif f.bait==1:
+						notify('새우 미끼: 지렁이보다 메기와 가물치가 나올 비중이 높아요')
+					else:
+						notify('지렁이 미끼: 새우보다 쉬리와 송사리가 나올 비중이 높아요')
 			KEY_Q: f.cancel('채비 회수')
 			KEY_I: menu('bag')
 			KEY_J: menu('book')
@@ -292,19 +541,59 @@ func _input(e):
 			KEY_G: w.sun.shadow_enabled=not w.sun.shadow_enabled
 	if e is InputEventMouseButton:
 		if screen!='play':
-			if e.pressed and e.button_index==1:
-				menu('play')
+			if e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+				menu('play',e.device!=InputEvent.DEVICE_ID_EMULATION)
+			return # The entry down/up isn't a fishing gesture.
+		# Include queued captured motion when releasing the cast between frames.
+		_turn_view(pointer.web_motion(get_viewport().get_visible_rect().size))
+		if e.is_canceled():
+			_reset_hand()
 			return
-		if e.button_index==1: f.click(e.pressed,p,w)
-		if e.button_index==2: p.zoom=e.pressed
-	if e is InputEventMouseMotion and screen=='play' and Time.get_ticks_msec()>look_after and e.relative.length()<300: p.look(e)
+		# A quick world drag can finish before the button hides. Zoom never hides it.
+		# Return focus now so the next Space jumps without also activating re-lock.
+		if e.pressed and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT] and pointer_relock.has_focus():
+			pointer_relock.release_focus()
+		if e.button_index==MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				if pointer.press(e.device,e.position):
+					# An unlocked look drag must not set the hook on its down event.
+					_tap_to_strike=pointer.uses_drag and f.phase=='bite'
+					if not _tap_to_strike: f.click(true,p,w)
+			else:
+				var released=pointer.release(e.device,e.position)
+				match released:
+					FishingPointer.Release.FISH:
+						if _tap_to_strike and f.phase=='bite': f.click(true,p,w)
+						f.click(false,p,w)
+					FishingPointer.Release.DRAG:
+						f.held=false
+						if f.phase=='charge': f.cancel()
+				if released!=FishingPointer.Release.IGNORE: _tap_to_strike=false
+		if e.button_index==MOUSE_BUTTON_RIGHT: p.zoom=e.pressed
+	if e is InputEventMouseMotion and screen=='play':
+		var delta=pointer.motion(e.device,e.position,e.relative)
+		if pointer.dragging:
+			f.held=false
+			if f.phase=='charge': f.cancel()
+		_turn_view(delta)
+
 func _notification(what):
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
 		if screen=='play': menu('pause')
-		elif audible: set_audio(false)
+		elif screen=='tank':
+			_clear_aquarium_focus()
+		if audible: set_audio(false)
+
+func _exit_tree():
+	_set_aquarium_web_focus_hooks(false)
+	pointer.stop()
+
 func _physics_process(dt):
-	if screen!='play': return
-	p.step(dt,f.phase=='idle')
+	if screen!='play' or not _poll_pointer(): return
+	if _aquarium_walk_guard and not _aquarium_movement_held():
+		_aquarium_walk_guard=false
+	if not _aquarium_walk_guard:
+		p.step(dt,f.phase=='idle')
 	var last=f.phase
 	f.tick(dt,p)
 	if screen!='play': return
@@ -328,7 +617,10 @@ func _physics_process(dt):
 	landing.follow()
 	expire-=dt
 func _process(_dt):
-	if screen!='play':
+	if screen=='play':
+		_refresh_pointer_ui()
+		_turn_view(pointer.web_motion(get_viewport().get_visible_rect().size))
+	else:
 		ring_time+=_dt
 		w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
 	w.reflect_lake(p.eye)

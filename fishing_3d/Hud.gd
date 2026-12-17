@@ -10,12 +10,37 @@ var game
 var history=[]
 var elapsed=0.0
 var box=StyleBoxFlat.new()
+var depth_label:=Label.new()
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_IGNORE
 	box.bg_color=DARK
 	box.set_corner_radius_all(14)
+	depth_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	depth_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	depth_label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	depth_label.add_theme_font_override('font',FONT)
+	depth_label.add_theme_font_size_override('font_size',21)
+	depth_label.add_theme_color_override('font_color',WHITE)
+	depth_label.add_theme_stylebox_override('normal',box)
+	depth_label.accessibility_name='찌 아래 추정 수심'
+	depth_label.accessibility_live=DisplayServer.LIVE_POLITE
+	depth_label.hide()
+	add_child(depth_label)
+	depth_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	depth_label.offset_left=-144
+	depth_label.offset_right=144
+	depth_label.offset_top=-93
+	depth_label.offset_bottom=-47
 func _process(dt):
+	# Expose the estimate only during the wait after splash.
+	var show_depth:=false
+	if visible and game and game.f.phase=='wait':
+		var sample: float=game.f.cast_depth_m
+		show_depth=is_finite(sample) and sample>0.0
+	if show_depth!=depth_label.visible:
+		depth_label.text='찌 아래 수심 약 %.1f m'%game.f.cast_depth_m if show_depth else ''
+		depth_label.visible=show_depth
 	if not visible or not game: return
 	if game.f.phase=='fight':
 		elapsed+=dt
@@ -92,6 +117,11 @@ func _draw():
 		arc(q,34,v,RED if v<.32 else SUN,7)
 		mouse(q,WHITE)
 		draw_arc(q,41+sin(t*11)*5,0,TAU,70,WHITE,2,true)
+		var wording: String = game.bite_pointer_hint()
+		var width: float = FONT.get_string_size(wording,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+24
+		var cue=Vector2(clampf(q.x,width*.5+8,size.x-width*.5-8),q.y+58)
+		draw_style_box(box,Rect2(cue-Vector2(width*.5,17),Vector2(width,34)))
+		text(cue,wording,19)
 	if phase!='fight': return
 	var tech=f.tech
 	var tension=clampf(f.state.tension/106.4,0,1)
