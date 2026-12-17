@@ -54,7 +54,7 @@ func ambience()->Dictionary:
 	return {'birds':-19.0,'wind':-21.0,'shore':-12.0,'shore_stream':'res://maps/audio/lapping.ogg'}
 
 func _ready():
-	seed(147070311)
+	_seed_construction(147070311)
 	noise.seed=4707
 	noise.frequency=.05
 	set_wind(Vector2(-.6,.8),.35)
