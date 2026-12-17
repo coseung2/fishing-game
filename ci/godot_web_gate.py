@@ -140,7 +140,60 @@ def verify_inventory(project, env, pck):
           f"{missing} absent remap targets, {len(report['remap_metadata_unparsed'])} unparsed remaps")
 
 
-def verify(work):
+def reservoir_reopen(work, run, env, markers):
+    """Opt-in: run #55 once and check its two real commits after native process exit."""
+    if (not work.name.startswith("fishing-gate-") or env["HOME"] != str(work)
+            or env["XDG_DATA_HOME"] != str(work / "data") or (work / "data").resolve() != work / "data"):
+        raise SystemExit("Reservoir restart requires the isolated gate")
+    nonce = os.urandom(16).hex()
+    data = work / "data" / ("qa-loop-" + nonce)
+    data.mkdir(mode=0o700)  # Never reuse a profile, even if it appears empty.
+    pair = data / "pair"
+    pair.mkdir(mode=0o700)
+    owned = pair.stat().st_ino
+    fresh = {**env, "XDG_DATA_HOME": str(data)}
+    cmd = ("--script", "tests/ReservoirLoopTrial.gd", "--")
+    names = ("loop.json", "loop.json.bak")
+
+    def snapshot():
+        if (pair.resolve() != pair or pair.stat().st_ino != owned
+                or sorted(p.name for p in pair.iterdir()) != list(names)):
+            raise SystemExit("Unexpected reservoir files or directories")
+        app = data / "godot/app_userdata/Evening Angler"
+        engine_dirs = {"logs", "shader_cache", "vulkan"}
+        if app.resolve() != app or (app.exists() and any(
+                p.name not in engine_dirs or p.is_symlink() or not p.is_dir() for p in app.iterdir())):
+            raise SystemExit("Unexpected file in the disposable engine user directory")
+        result = []
+        for name in names:
+            p = pair / name
+            st = p.lstat()
+            if p.is_symlink() or not p.is_file() or st.st_nlink != 1 or not 0 < st.st_size <= 4096:
+                raise SystemExit("Invalid reservoir journal")
+            result.append((hashlib.sha256(p.read_bytes()).hexdigest(), st.st_ino, st.st_mtime_ns))
+        return result
+
+    seed = run(*cmd, "seed", nonce, marker=markers, env=fresh)
+    receipt = re.findall(r"(?m)^RESERVOIR_SEED ([1-9]\d*) ([0-9a-f]{64}) ([0-9a-f]{64}) "
+                         r"(res://catch/models/[a-z0-9_-]+_body\.webp)$", seed)
+    if len(receipt) != 1 or seed.count("RESERVOIR_SEED ") != 1:
+        raise SystemExit("Missing or duplicate reservoir receipt")
+    pid, journal, backup, skin = receipt[0]
+    before = snapshot()
+    if journal == backup or [row[0] for row in before] != [journal, backup]:
+        raise SystemExit("Seed bytes differ from the two live checkpoints")
+    log = run(*cmd, "reopen", nonce, env={**fresh, "QA_LOOP_SKIN": skin,
+                                         "QA_LOOP_SHA": journal, "QA_LOOP_BAK": backup})
+    reopened = re.findall(r"(?m)^RESERVOIR_REOPEN ([1-9]\d*)$", log)
+    if (len(reopened) != 1 or log.count("RESERVOIR_REOPEN ") != 1
+            or reopened[0] == pid or snapshot() != before):
+        raise SystemExit("Missing fresh process or reservoir data changed on reopen")
+    print(f"Reservoir restart: pids={pid}/{reopened[0]} tank=4 bag=7 moving=1 wallet=0 "
+          f"sha256={journal} backup={backup}")
+    # The gate's existing temporary HOME owns this fresh profile even on failure.
+
+
+def verify(work, *, restart=False):
     project = work / "fishing_3d"
     trials, inventory = select_checks(project)
     env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"),
@@ -163,12 +216,18 @@ def verify(work):
             raise SystemExit(f"Godot gate failed (exit {result.returncode}, missing {missing!r})")
         for m in markers:
             print(re.search(m, log).group())
+        return log
 
     run("--version", marker=r"4\.6\.1\.stable\.official\.14d19694e")
     run("--import", limit=600)
     run("--quit-after", "5")  # configured main scene, not a test wrapper
+    if restart and "ReservoirLoopTrial" not in trials:
+        raise SystemExit("ReservoirLoopTrial is not gated")
     for name, marker in trials.items():
-        run("--script", f"tests/{name}.gd", marker=marker)
+        if restart and name == "ReservoirLoopTrial":
+            reservoir_reopen(work, run, env, marker)
+        else:
+            run("--script", f"tests/{name}.gd", marker=marker)
     if not (project / DECOR_NOTICE).is_file():
         raise SystemExit(f"Missing aquarium backup notice test: {DECOR_NOTICE}")
     notice_home = work / "aquarium-read-only-qa-gate"
@@ -196,12 +255,13 @@ def verify(work):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archives", type=Path, help="Reuse the two pinned release archives offline")
+    parser.add_argument("--reservoir-reopen", action="store_true", help="Also verify native process restart")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="fishing-gate-") as tmp:
         work = Path(tmp)
         copy_project(work)
         install(work, args.archives)
-        verify(work)
+        verify(work, restart=args.reservoir_reopen)
 
 
 if __name__ == "__main__":
