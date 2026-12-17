@@ -50,6 +50,7 @@ class ShiftedDuringScan extends Journal:
 
 class WalkerFixture extends Node3D:
 	var eye := Camera3D.new()
+	var wait_for_keys := false # Walker: keys held across a menu stay ignored.
 
 	func _ready() -> void:
 		add_child(eye)

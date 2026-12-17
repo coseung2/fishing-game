@@ -63,9 +63,9 @@ func fish(c,col):
 	draw_colored_polygon(PackedVector2Array([c+Vector2(-6,0),c+Vector2(-16,-8),c+Vector2(-16,8)]),col)
 	draw_colored_polygon(points,col)
 	draw_circle(c+Vector2(9,-1),1.8,DARK)
-func mouse(c,col):
+func mouse(c,col,right=false):
 	draw_rect(Rect2(c-Vector2(9,14),Vector2(18,28)),WHITE,false,2,true)
-	draw_rect(Rect2(c-Vector2(7,12),Vector2(6,11)),col)
+	draw_rect(Rect2(c+Vector2(1 if right else -7,-12),Vector2(6,11)),col)
 	line(c+Vector2(0,-13),c,WHITE)
 	line(c+Vector2(-9,0),c+Vector2(9,0),WHITE)
 func arrow(c,d):
@@ -115,7 +115,7 @@ func _draw():
 		var q=marker-Vector2(0,60)
 		draw_circle(q,29,DARK)
 		arc(q,34,v,RED if v<.32 else SUN,7)
-		mouse(q,WHITE)
+		mouse(q,WHITE,true)
 		draw_arc(q,41+sin(t*11)*5,0,TAU,70,WHITE,2,true)
 		var wording: String = game.bite_pointer_hint()
 		var width: float = FONT.get_string_size(wording,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+24
@@ -131,18 +131,19 @@ func _draw():
 	var dir=Vector2.ZERO
 	match tech.move:
 		'side':
-			key='A' if tech.heading>0 else 'D'
+			key='왼쪽' if tech.heading>0 else '오른쪽'
 			dir=Vector2(-tech.heading,0)
-		'run': key='Shift';dir=Vector2.DOWN
-		'dive': key='Space';dir=Vector2.UP
-	if not f.beginner and tension>.82: key='Shift';dir=Vector2.DOWN
+		'run': key='놓기';dir=Vector2.DOWN
+		'dive': key='당기기';dir=Vector2.UP
+	if not f.beginner and tension>.82: key='놓기';dir=Vector2.DOWN
 	draw_circle(q,31,DARK)
 	if key=='':
-		mouse(q,SEA if f.held else WHITE)
+		mouse(q,SEA if tech.winding else WHITE)
 		arc(q,33,tech.stored/7. if tech.stored>0 else 1.,SEA,4)
 	else:
 		arc(q,34,tech.window/2.75,SUN,5)
-		text(q,key,18 if key.length()>1 else 26)
+		if dir==Vector2.UP: mouse(q,SEA if f.pulling else WHITE,true)
+		else: text(q,key,15 if key.length()>2 else 18)
 		var at=q+dir*61
 		draw_circle(at,22,DARK)
 		arrow(at,dir)
@@ -157,7 +158,7 @@ func _draw():
 	fish(o+Vector2(32,23),WHITE)
 	for i in 24:
 		draw_rect(Rect2(o+Vector2(62+i*12,18),Vector2(10,10)),SEA if i<tech.reserve*.24 else FAINT)
-	text(o+Vector2(399,22),'%.1f m'%(f.state.distance*f.target.distance_to(f.start)/f.initial),20)
+	text(o+Vector2(399,22),'%.1f m'%(f.span_m),20)
 	var origin=o+Vector2(62,80)
 	for i in 3: line(origin-Vector2(0,20*i),origin+Vector2(360,-20*i),FAINT,1)
 	for i in 9: line(origin+Vector2(i*45,-40),origin+Vector2(i*45,0),FAINT,1)

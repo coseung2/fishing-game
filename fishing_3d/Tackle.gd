@@ -65,7 +65,7 @@ func setup(w,cam):
 		if child is MeshInstance3D: child.layers=2
 	line.layers=2
 func update_gear(f):
-	rod.rotation.x=.18+(.91*f.power if f.phase=='charge' else 0.0)+(.24 if f.phase=='fight' and f.held else 0.0)
+	rod.rotation.x=.18+(.91*f.power if f.phase=='charge' else 0.0)+(.24*f.tech.grip if f.phase=='fight' else 0.0)
 	rod.rotation.y=.096
 	var bend=0.0
 	var cast_heading:=Vector3.ZERO
