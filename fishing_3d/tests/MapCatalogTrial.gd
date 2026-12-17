@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Map catalog: 166 checks, 0 failures
+## CI: Map catalog: 184 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/MapCatalogTrial.gd
 ## Every place in maps/MapCatalog.gd: it builds, the angler stands on solid
@@ -93,7 +93,8 @@ func exercise(path: String) -> void:
 ## The picker builds a moment after the last press, by the wall clock.
 func wait_for_build(a) -> void:
 	var until: int = a._travel_at + 60
-	for i in 3000:
+	var give_up: int = Time.get_ticks_msec() + 5000
+	while Time.get_ticks_msec() < give_up:
 		if Time.get_ticks_msec() > until and a._travel_to == '': return
 		await process_frame
 
@@ -127,6 +128,23 @@ func visit(a, place: Dictionary) -> void:
 	check(a.audible, id + ' the sign keeps the sound on')
 	a.menu('play')
 	check(not a._from_sign, id + ' leaving the picker forgets the sign')
+	# A touch screen taps the prompt instead.
+	a._pointer_touch = true
+	await process_frame
+	check(a.sign_prompt.visible and a.sign_prompt.text.begins_with('여기를 눌러'), id + ' touch prompt asks for a tap')
+	var tap := InputEventMouseButton.new()
+	tap.device = InputEvent.DEVICE_ID_EMULATION
+	tap.button_index = MOUSE_BUTTON_LEFT
+	tap.position = a.sign_prompt.get_global_rect().get_center()
+	tap.pressed = true
+	a._input(tap)
+	check(a.screen == 'pause' and a._from_sign and a.f.phase == 'idle', id + ' tapping the prompt opens the picker, not a cast')
+	var lift: InputEventMouseButton = tap.duplicate()
+	lift.pressed = false
+	a._input(lift)
+	check(a.screen == 'pause', id + ' lifting the tap stays on the picker')
+	a.menu('play')
+	a._pointer_touch = false
 	a.p.position = a.w.travel_sign_at + Vector3(5, 0, 0)
 	check(not a._near_travel_sign(), id + ' sign out of reach further away')
 	a._stand(spawn)

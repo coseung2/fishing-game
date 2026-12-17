@@ -1263,6 +1263,11 @@ func _input(e):
 			return
 		if _route_pointer_relock(e):
 			return
+		if _sign_prompt_tapped(e):
+			_from_sign=true
+			menu('pause')
+			get_viewport().set_input_as_handled()
+			return
 	if e is InputEventScreenTouch and e.pressed:
 		_pointer_touch=true
 	elif e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
@@ -1428,6 +1433,7 @@ func _process(_dt):
 		_turn_view(pointer.web_motion(get_viewport().get_visible_rect().size))
 		station_shop.set_offered(_can_open_shop())
 	sign_prompt.visible=_near_travel_sign()
+	if sign_prompt.visible: sign_prompt.text='여기를 눌러 다른 낚시터로 가기' if _pointer_touch else 'E  다른 낚시터로 가기'
 	if screen!='play':
 		ring_time+=_dt
 		w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
@@ -1464,6 +1470,15 @@ func _near_travel_sign() -> bool:
 		return false
 	var d:Vector3=p.global_position-w.travel_sign_at
 	return Vector2(d.x,d.z).length()<1.9 and absf(d.y)<1.4
+
+## A tap (or a free-cursor click) on the sign's prompt opens the picker too,
+## so touch screens without an E key get the same way in. Its release then
+## lands on the pause screen, where a release does nothing.
+func _sign_prompt_tapped(e: InputEvent) -> bool:
+	if not (e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT): return false
+	if not sign_prompt.visible or not _near_travel_sign(): return false
+	if e.device!=InputEvent.DEVICE_ID_EMULATION and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED: return false
+	return sign_prompt.get_global_rect().has_point(e.position)
 
 func _arrive() -> void:
 	w.build_travel_sign()
