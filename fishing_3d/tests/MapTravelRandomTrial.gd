@@ -121,6 +121,42 @@ func _audible_leg(target: String, arrow: Key, probe: int, bed: String, shore: St
 	await _ticks(42)
 	return true
 
+func _bed_playback_refs() -> Array[WeakRef]:
+	var refs: Array[WeakRef]=[]
+	for layer: AudioStreamPlayer in [lake.audio,lake.wind,lake.shore_audio]:
+		if layer.has_stream_playback():
+			refs.append(weakref(layer.get_stream_playback()))
+	return refs
+
+func _live_playbacks(refs: Array[WeakRef]) -> int:
+	var count:=0
+	for reference: WeakRef in refs:
+		if reference.get_ref()!=null:
+			count+=1
+	return count
+
+func _retire_fixture(require_beds: bool) -> bool:
+	# Prove teardown of the real active beds, not just player.playing=false:
+	# Godot 4.6.1 retires stopped stream references on later mixer/main frames.
+	var refs:=_bed_playback_refs()
+	var scene_ref: WeakRef=weakref(lake)
+	lake.set_audio(false)
+	var deadline:=Time.get_ticks_msec()+1500
+	var left:=_live_playbacks(refs)
+	while left>0 and Time.get_ticks_msec()<deadline:
+		await process_frame
+		left=_live_playbacks(refs)
+	lake.queue_free()
+	lake=null
+	await process_frame
+	await process_frame
+	var ok:=_check(not require_beds or refs.size()==3,"the three active bed playbacks were not witnessed")
+	ok=_check(left==0,"audio mixer retained %d playback objects after the shutdown deadline"%left) and ok
+	ok=_check(scene_ref.get_ref()==null,"the test-owned lake was not deleted") and ok
+	if ok and require_beds:
+		print("MAP81_AUDIO_TEARDOWN: 3 bed playbacks retired and test lake deleted")
+	return ok
+
 func _run() -> void:
 	var home:=OS.get_environment("HOME")
 	var data:=OS.get_environment("XDG_DATA_HOME")
@@ -165,8 +201,8 @@ func _run() -> void:
 		ok=await _audible_leg(CYPRESS,KEY_RIGHT,260709,"res://maps/audio/bayou.ogg","res://maps/audio/lapping.ogg")
 	if ok:
 		ok=await _audible_leg(STOCK,KEY_LEFT,352417,"res://birds.mp3","res://nature/shore.mp3")
-	lake.free()
-	lake=null
+	var fixture_retired:=await _retire_fixture(ok)
+	ok=fixture_retired and ok
 	ok=_check(FileAccess.get_file_as_string(saved)==STOCK_PROFILE
 		and DirAccess.get_files_at(fixture)==PackedStringArray(["journal.json"])
 		and DirAccess.get_directories_at(fixture).is_empty(),"audio/RNG proof unexpectedly wrote game data") and ok
