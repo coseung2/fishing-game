@@ -264,7 +264,8 @@
     "looks": {
       "young": {
         "saturation": 0.45,
-        "bars": 9
+        "bars": 9,
+        "spot_opacity": 0.35
       },
       "trophy": {
         "saturation": 1.5,

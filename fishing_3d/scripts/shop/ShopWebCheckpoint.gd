@@ -199,6 +199,8 @@ func finish_catch_record(permit: String, committed: bool, raw_wallet: Dictionary
 
 func _record_row(raw: Dictionary) -> Dictionary:
 	var keys := ["id", "cm", "grams", "place"]
+	if raw.has("appearance_seed"):
+		keys.append("appearance_seed")
 	var disposition: Variant = raw.get("place")
 	if disposition in ["bag", "tank"]:
 		keys.append("receipt_id")
@@ -609,7 +611,7 @@ func _catch_proof(raw: PackedByteArray, outbox: Dictionary) -> Dictionary:
 func _valid_catch(row: Dictionary) -> bool:
 	var cm: Variant = row.get("cm")
 	var grams: Variant = row.get("grams")
-	return _int_between(row.get("id"), 0, 4) and _positive(cm) \
+	return Receipt.valid_appearance(row) and _int_between(row.get("id"), 0, 4) and _positive(cm) \
 		and (not row.has("grams") or _positive(grams)) and row.get("place", "tank") in ["bag", "tank", "release"]
 
 

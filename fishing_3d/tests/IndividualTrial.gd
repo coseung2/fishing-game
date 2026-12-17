@@ -53,6 +53,22 @@ func _run() -> void:
 	for cm in [50.04, 50.0499, 49.96, 31.2500001]:
 		_check(Individual.of(1, cm) == Individual.of(1, snappedf(cm, .1)), "rounding the saved length keeps the fish")
 
+	var growth := preload("res://scripts/data/SizeClass.gd")
+	var usual_cm := float(preload("res://scripts/data/SanbitCatchProfile.gd").nominal_cm_for(4))
+	var young := growth.growth(4, usual_cm * .65)
+	var middle := growth.growth(4, usual_cm * .82)
+	var adult := growth.growth(4, usual_cm)
+	_check(young.bar_opacity > middle.bar_opacity and middle.bar_opacity > adult.bar_opacity, "bars fade")
+	_check(young.spot_opacity < middle.spot_opacity and middle.spot_opacity < adult.spot_opacity, "spots emerge")
+	_check(Individual.of(4, 20., {}, 101) == Individual.of(4, 30., {}, 101), "identity survives growth")
+	_check(Individual.of(4, 20., {}, 101) != Individual.of(4, 20., {}, 102), "same length, different fish")
+	var weights := {}
+	for identity in range(101, 106):
+		var grams := Individual.weight_grams(4, 40., identity)
+		weights[grams] = true
+		_check(grams == Individual.weight_grams(4, 40.04, identity), "weight uses recorded length")
+		_check(grams > Individual.weight_grams(4, 32., identity), "growth increases mass")
+	_check(weights.size() > 1, "different builds vary in weight at identical length")
 	var path := "user://individual-%d.json" % Time.get_ticks_usec()
 	var lake = load("res://Lake.tscn").instantiate()
 	lake.save_path = path
@@ -60,6 +76,7 @@ func _run() -> void:
 	await process_frame
 	lake.menu("play")
 	lake.f.index = 4
+	lake.f.appearance_seed = Individual.new_seed()
 	lake.f.hooked_cm = 41.2374
 	lake.landed(4, 41.2374)
 	for i in 300:
@@ -67,6 +84,8 @@ func _run() -> void:
 		if lake.screen == "result":
 			break
 	var caught := _look(lake.landing.specimen)
+	var caught_grams := Individual.weight_grams(4, 41.2, lake.f.appearance_seed)
+	_check(lake.pending.grams == caught_grams, "card weight follows build")
 	lake.decide("tank")
 	_check(_look(lake.tank.get_child(3)) == caught, "the aquarium shows the fish that was caught")
 	lake.free()
@@ -75,6 +94,7 @@ func _run() -> void:
 	root.add_child(lake)
 	await process_frame
 	_check(_look(lake.tank.get_child(3)) == caught, "the same fish returns after a restart")
+	_check(lake.records[0].grams == caught_grams, "recorded weight survives restart")
 	lake.free()
 	for suffix in ["", ".bak", ".tmp"]:
 		if FileAccess.file_exists(path + suffix):

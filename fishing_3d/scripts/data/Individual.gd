@@ -1,11 +1,13 @@
 extends RefCounted
 ## What sets one fish apart from others of its species and size.
-## Drawn from the species and the recorded length, so a fish looks the same on
-## the hook, on the card, in the aquarium and after a restart, with nothing extra
-## to save. Uses its own generator: gameplay randomness is untouched.
+## New catches keep a positive seed. Zero preserves the exact legacy sequence.
 
 ## Depth and width along the body, shoulder to tail root. Each trait adds its
 ## curve times a personal amount.
+const Catalog := preload("res://scripts/data/SanbitCatchProfile.gd")
+const SizeClass := preload("res://scripts/data/SizeClass.gd")
+# Relative section volumes, shoulder to tail. Fins do not add body mass.
+const SECTIONS := [14., 21., 23., 19., 13., 7., 3.]
 const BUILD := {
 	"hump": {"depth": [.05, .11, .06, .00, -.01, .0, .0], "width": [.02, .03, .02, .0, .0, .0, .0]},
 	"belly": {"depth": [.01, .05, .09, .07, .02, .0, .0], "width": [.03, .10, .14, .10, .03, .0, .0]},
@@ -14,9 +16,29 @@ const BUILD := {
 }
 
 
-static func of(id: int, cm: float, vary := {}) -> Dictionary:
+static func weight_grams(id: int, cm: float, appearance_seed: int) -> int:
+	var length_cm := snappedf(cm, .1)
+	var coefficient := Catalog.grams_per_cm3_for(id)
+	if coefficient <= 0. or not is_finite(length_cm) or length_cm <= 0.:
+		return 0
+	var own := of(id, length_cm, Catalog.vary_for(id), appearance_seed)
+	var look := SizeClass.growth(id, length_cm) if appearance_seed > 0 else SizeClass.look(id, SizeClass.of(id, length_cm))
+	var volume := 0.
+	for i in SECTIONS.size():
+		volume += SECTIONS[i] * own.depth[i] * own.width[i]
+	var condition := clampf(volume * .01 * float(look.depth), .70, 1.35)
+	return maxi(1, roundi(pow(length_cm, 3) * coefficient * condition))
+
+
+static func new_seed() -> int:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([id, roundi(snappedf(cm, .1) * 10.)])
+	rng.randomize()
+	return rng.randi_range(1, 2147483647)
+
+
+static func of(id: int, cm: float, vary := {}, appearance_seed := 0) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([id, appearance_seed]) if appearance_seed > 0 else hash([id, roundi(snappedf(cm, .1) * 10.)])
 	var build: float = vary.get("build", 1.)
 	var depth := [1., 1., 1., 1., 1., 1., 1.]
 	var width := [1., 1., 1., 1., 1., 1., 1.]
