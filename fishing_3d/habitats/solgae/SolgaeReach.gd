@@ -125,7 +125,13 @@ func _build_landing() -> void:
 		_landing_block(Vector3(side*1.01,0.24,25.35),Vector3(0.21,1.92,0.22),trim)
 		_landing_block(Vector3(side*1.01,0.29,28.36),Vector3(0.21,1.75,0.22),trim)
 		_landing_block(Vector3(side*2.30,0.85,20.6),Vector3(0.23,0.57,0.23),trim,true)
-		_landing_block(Vector3(side*1.49,1.62,28.85),Vector3(0.10,1.72,0.14),trim,true)
+	# Only the trail sign needs a post. Anchor that post below the bank
+	# without widening its footprint into the gangway or changing its top.
+	var post_at := Vector2(-1.49,28.85)
+	var post_base := land_height(post_at)-0.09
+	var post_top := 2.48
+	_landing_block(Vector3(post_at.x,(post_base+post_top)*0.5,post_at.y),
+		Vector3(0.10,post_top-post_base,0.14),trim,true)
 	# Flush inlay is only a visual stance cue; it changes no collision height.
 	var mark := StandardMaterial3D.new()
 	mark.albedo_color=Color("c7ad70")

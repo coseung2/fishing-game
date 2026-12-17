@@ -23,8 +23,11 @@ func _ready():
 		for node: Node in [w.sun,w.mirror,w.reflection,p.eye,p.lamp,gear.rod,gear.bob,gear.tip,gear.line,landing.net]:
 			node.free()
 		_stop_unconfirmed_web_boot()
-		var warning := ui.get_child(0) as Label
-		warning.text="솔개 물굽이는 현재 PC에서 따로 실행하는 출조입니다."
+		# Keep the base blocked UI if its child layout changes.
+		if ui.get_child_count()==1:
+			var warning := ui.get_child(0) as Label
+			if warning!=null:
+				warning.text="솔개 물굽이는 현재 PC에서 따로 실행하는 출조입니다."
 		return
 	_points_requested=false
 	_protected_tackle_requested=false
