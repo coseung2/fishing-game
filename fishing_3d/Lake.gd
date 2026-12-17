@@ -553,7 +553,7 @@ func menu(next, capture_click=false):
 			status.hide()
 		'intro','pause':
 			title.text='산빛 저수지' if next=='intro' else '잠시 쉬어 가기'
-			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\n움직이지 않고 왼쪽 버튼을 눌렀다 떼면 던지기\n입질: 마우스 고정 중엔 눌러 감기 / 끌기·터치에선 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질 · 힘겨루기 중 당기기\nB 지렁이/새우     N 작은 물고기 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     Esc 일시 정지'
+			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\n움직이지 않고 왼쪽 버튼을 눌렀다 떼면 던지기\n입질: 마우스 고정 중엔 눌러 감기 / 끌기·터치에선 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질 · 힘겨루기 중 당기기\nB 지렁이/새우     N 작은 물고기 미끼     I 가방     J 도감     T 수족관     F 조명     M 게임 소리 켜기/끄기(발소리 포함)     Esc 일시 정지'
 		'tank':
 			title.text='나의 수족관'
 			title.anchor_top=.085

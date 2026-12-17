@@ -11,6 +11,7 @@ var _clips := {}
 var _progress := 0.35
 var _beat := 0
 var _path_mesh: MeshInstance3D
+var _path_source: ArrayMesh
 var _vertices: PackedVector3Array
 var _colors: PackedColorArray
 var _indices: PackedInt32Array
@@ -19,12 +20,54 @@ var _indices: PackedInt32Array
 func bind_terrain(world: Node3D) -> void:
 	# A visual gravel ribbon lies 6 mm above the yard, not a collision box.
 	# Read the exact painted triangles once; never change movement geometry.
-	_path_mesh = world.get_node_or_null("HeroApproach/WeatheredGravel") as MeshInstance3D
-	if _path_mesh != null:
-		var data := _path_mesh.mesh.surface_get_arrays(0)
-		_vertices = data[Mesh.ARRAY_VERTEX]
-		_colors = data[Mesh.ARRAY_COLOR]
-		_indices = data[Mesh.ARRAY_INDEX]
+	_path_mesh = null
+	_path_source = null
+	_vertices = PackedVector3Array()
+	_colors = PackedColorArray()
+	_indices = PackedInt32Array()
+	var path := world.get_node_or_null("HeroApproach/WeatheredGravel") as MeshInstance3D
+	if path != null:
+		var mesh := path.mesh as ArrayMesh
+		if mesh != null and mesh.get_surface_count() == 1 \
+				and mesh.surface_get_primitive_type(0) == Mesh.PRIMITIVE_TRIANGLES:
+			var data := mesh.surface_get_arrays(0)
+			if _valid_gravel_surface(data):
+				_vertices = data[Mesh.ARRAY_VERTEX]
+				_colors = data[Mesh.ARRAY_COLOR]
+				_indices = data[Mesh.ARRAY_INDEX]
+				_path_source = mesh
+				_path_mesh = path
+				return
+	# Only warn on binding, not on each step. The soil collider still works.
+	push_warning("Footsteps: WeatheredGravel is missing or invalid; using the ground surface.")
+
+
+static func _valid_gravel_surface(data: Array) -> bool:
+	if (data.size() != Mesh.ARRAY_MAX
+			or not (data[Mesh.ARRAY_VERTEX] is PackedVector3Array)
+			or not (data[Mesh.ARRAY_COLOR] is PackedColorArray)
+			or not (data[Mesh.ARRAY_INDEX] is PackedInt32Array)):
+		return false
+	var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+	var colors: PackedColorArray = data[Mesh.ARRAY_COLOR]
+	var indices: PackedInt32Array = data[Mesh.ARRAY_INDEX]
+	if vertices.size() < 3 or colors.size() != vertices.size() \
+			or indices.size() < 3 or indices.size() % 3 != 0:
+		return false
+	for i in vertices.size():
+		if not vertices[i].is_finite() or not is_finite(colors[i].a):
+			return false
+	for vertex in indices:
+		if vertex < 0 or vertex >= vertices.size():
+			return false
+	for i in range(0, indices.size(), 3):
+		var a := vertices[indices[i]]
+		var b := vertices[indices[i + 1]]
+		var c := vertices[indices[i + 2]]
+		var area := (b - a).cross(c - a).y
+		if not is_finite(area) or is_zero_approx(area):
+			return false
+	return true
 
 
 func set_enabled(value: bool) -> void:
@@ -84,7 +127,7 @@ func _underfoot(actor: CharacterBody3D) -> StringName:
 
 
 func _on_gravel(at: Vector3) -> bool:
-	if not is_instance_valid(_path_mesh) or not _path_mesh.is_visible_in_tree():
+	if not is_instance_valid(_path_mesh) or _path_mesh.mesh != _path_source or not _path_mesh.is_visible_in_tree():
 		return false
 	var p := _path_mesh.to_local(at)
 	if not _path_mesh.get_aabb().grow(0.025).has_point(p):
