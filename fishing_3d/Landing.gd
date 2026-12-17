@@ -97,9 +97,11 @@ func follow():
 		jumping=point.y>0
 		ripple(Vector3(point.x,0,point.z))
 	specimen.position=point
-	specimen.rotation=Vector3(.15*sin(a*6),game.p.rotation.y+.6*sin(a*3),leap*cos((a-.32)*3.4)+.1*sin(a*4))
+	specimen.rotation=Vector3(.15*sin(a*6),f.cast_yaw+.6*sin(a*3),leap*cos((a-.32)*3.4)+.1*sin(a*4))
 	game.gear.bob.hide()
-	game.gear.connect_line(specimen.to_global(Vector3(.47,0,0)))
+	f.hook=specimen.to_global(Vector3(.47,0,0))
+	f.span_m=game.gear.tip.global_position.distance_to(f.hook)
+	game.gear.connect_line(f.hook)
 func lift():
 	if not specimen: create_fish();specimen.position=game.f.bob
 	elapsed=0
