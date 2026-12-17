@@ -321,7 +321,11 @@ func menu(next, capture_click=false):
 	aquarium_nav.set_opened(next=='tank')
 	aquarium_decor.set_active(next=='tank')
 	if next!='play': station_shop.set_offered(false)
-	station_shop.set_opened(next=='shop')
+	# Show B/N only for ordinary play, never a failed launcher admission.
+	var free_bait := ""
+	if next=='shop' and not _shop_owner.is_valid():
+		free_bait="minnow" if f.minnow_equipped else f.baits[f.bait]
+	station_shop.set_opened(next=='shop',free_bait)
 	if was_visit!=is_visit:
 		_set_aquarium_web_focus_hooks(is_visit)
 	gear.rod.visible=play

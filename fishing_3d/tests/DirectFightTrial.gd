@@ -1,5 +1,6 @@
 extends SceneTree
 ## CI: (?m)^Direct fight replay: 7 casts, movement and aim paired, pull and reel, break and catch, no writes$
+## CI: (?m)^Shop to rod: B and N, refused owner, 1 minnow cast, footwork and reel, no writes$
 ## Stock Lake, native 4.6.1, 60 Hz. Injected events, not OS/GPU/latency proof.
 ## Run after import only in a disposable CI HOME (project below HOME/fishing_3d,
 ## XDG_DATA_HOME=HOME/data): --headless --audio-driver Dummy --script tests/DirectFightTrial.gd
@@ -108,7 +109,7 @@ func _until(screen: String, phase: String, limit: int) -> bool:
 	return _need(false, "timeout awaiting " + screen + "/" + phase)
 
 
-func _cast(roll: int) -> bool:
+func _cast(roll: int, after_shop := false) -> bool:
 	if not _need(mask == 0 and lake.screen == "play" and lake.f.phase == "idle", "dirty start"):
 		return false
 	casts += 1
@@ -136,6 +137,11 @@ func _cast(roll: int) -> bool:
 		return false
 	if not (await _until("play", "wait", 45)):
 		return false
+	if after_shop:
+		# Same seed and nine-species catalog: worm draws 4, shrimp 8, minnow 7.
+		return _need(roll == STRAIGHT and lake.f.index == 7 and absf(lake.f.timer + 3.329294) < 0.001
+			and lake.f._managed_cast and lake.f._free_bait and lake.f._cast_loadout.line_strength == 102
+			and lake._shop_wallet == null and not lake._can_offer_catch_reward(), "no worm fallback or debit")
 	return _need(lake.f.index == (4 if roll == STRAIGHT else 1)
 		and absf(lake.f.timer + (3.329294 if roll == STRAIGHT else 4.694819)) < 0.001,
 		"unforced seeded draw and wait time")
@@ -299,8 +305,8 @@ func _resume(panel: String) -> bool:
 		and not lake.f.pulling and not lake.f.tech.winding, "entry click is not a reel")
 
 
-func _hands() -> bool:
-	if not (await _cast(STRAIGHT)):
+func _hands(after_shop := false) -> bool:
+	if not (await _cast(STRAIGHT, after_shop)):
 		return false
 	var target: Vector3 = lake.f.target
 	_button(RIGHT, true)
@@ -327,8 +333,16 @@ func _hands() -> bool:
 			and _xz(lake.f.bob).distance_to(_xz(target)) < 0.001,
 			"bite footwork with an anchored float, no pre-held strike"):
 		return false
+	var at_bite := _xz(lake.p.position)
 	_button(RIGHT, true)
+	if after_shop:
+		_key(KEY_S, true, true)
 	await _ticks(18)
+	if after_shop:
+		_key(KEY_S, false, true)
+		if not _need(_xz(lake.p.position).y > at_bite.y + 0.16 and lake.f.line_delta > 0.01,
+				"post-shop backstep moves the rod under load"):
+			return false
 	if not _need(lake.f.phase == "fight" and not lake.p.zoom and lake.f.pulling
 			and not lake.f.held and lake.f.tech.lift > 0.65 and not lake.f.tech.winding, "fresh right strike"):
 		return false
@@ -342,6 +356,8 @@ func _hands() -> bool:
 	if not _need(lake.f.held and not lake.f.pulling and lake.f.tech.winding
 			and lake.gear.rod.rotation.x < raised - 0.05, "release right lowers rod and reels"):
 		return false
+	if after_shop:
+		return await _recover()
 	for code in [KEY_ESCAPE, KEY_T, KEY_NONE]:
 		if not (mask & MOUSE_BUTTON_MASK_LEFT):
 			_button(LEFT, true)
@@ -388,6 +404,85 @@ func _exercise() -> bool:
 	return await _hands()
 
 
+func _refused_owner() -> bool:
+	return false
+
+
+func _counter(path: String, refused: bool) -> bool:
+	lake.save_path = path.path_join("counter.json")
+	lake.aquarium_save_path = path.path_join("decor.json")
+	if refused:
+		if not _need(lake.configure_shop_profile(_refused_owner, path), "register negative owner"):
+			return false
+	else:
+		lake._shop_profile_dir = path # Isolate storage without registering an owner.
+	root.add_child(lake)
+	await physics_frame
+	_button(LEFT, true)
+	_button(LEFT, false)
+	_tap(KEY_R)
+	await _ticks(39)
+	# Follow the dock to land, then the diagonal approach and west doorway.
+	_key(KEY_S, true, true)
+	await _ticks(54)
+	_key(KEY_S, false, true)
+	await _ticks(18)
+	_key(KEY_D, true, true)
+	_key(KEY_S, true, true)
+	await _ticks(90)
+	_key(KEY_S, false, true)
+	_key(KEY_D, false, true)
+	await _ticks(18)
+	_key(KEY_D, true, true)
+	await _ticks(80)
+	_key(KEY_D, false, true)
+	await _ticks(18)
+	for _i in 3:
+		_turn(PI / (6.0 * 0.0024))
+	await _ticks(2)
+	if not _need(lake._can_open_shop() and lake.p.is_on_floor(), "walk through west door and face counter"):
+		return false
+	var shop: Node = lake.station_shop
+	_tap(KEY_B)
+	_tap(KEY_E)
+	if not _need(lake.screen == "shop" and lake._shop_wallet == null and not lake._can_offer_catch_reward()
+			and shop._shrimp_buy.disabled and shop._line_buy.disabled and shop._shrimp_equip.disabled,
+			"no wallet, credit or purchase"):
+		return false
+	if refused:
+		return _need(lake.f.bait == 0 and not lake.f.minnow_equipped and not shop._details["shrimp"].text.contains("무료")
+			and not shop._summary.text.contains("현재 미끼:") and shop._worm_equip.text == "장착 중",
+			"refused launcher must not offer ordinary B/N selection")
+	if not _need(lake.f.bait == 1 and shop._summary.text.begins_with("현재 미끼: 새우")
+			and shop._balance.text == "적립·사용 안 함" and shop._details["shrimp"].text == "무료 · 무제한"
+			and not shop._shrimp_buy.visible and shop._shrimp_equip.text == "장착 중"
+			and shop._worm_equip.text != "장착 중", "free B bait, not a purchase"):
+		return false
+	var here := _xz(lake.p.position)
+	_key(KEY_S, true, true)
+	_tap(KEY_ESCAPE)
+	if not _need(lake.screen == "pause", "shop exits to neutral pause"):
+		return false
+	_tap(KEY_ENTER)
+	await _ticks(6)
+	_key(KEY_S, false, true)
+	await _ticks(2)
+	if not _need(lake.screen == "play" and _xz(lake.p.position).distance_to(here) < 0.001
+			and not lake.p.wait_for_keys and not lake.pointer.down and not lake._right_down, "no inherited input"):
+		return false
+	_tap(KEY_N)
+	_tap(KEY_E)
+	_tap(KEY_B) # Shop owns the keyboard, not Angling.
+	if not _need(lake.screen == "shop" and lake.f.minnow_equipped and lake.f.bait == 1
+			and shop._summary.text.begins_with("현재 미끼: 작은 물고기")
+			and shop._worm_equip.text != "장착 중" and shop._shrimp_equip.text != "장착 중",
+			"free N bait survives second shop visit"):
+		return false
+	_tap(KEY_ESCAPE)
+	_tap(KEY_ENTER)
+	return await _hands(true)
+
+
 func _run() -> void:
 	# The outer launcher must use its own disposable HOME before starting Godot,
 	# including platform-specific log paths. Never run against a player profile.
@@ -415,10 +510,22 @@ func _run() -> void:
 	passed = _need(joins > 200 and casts == 7 and mask == 0 and lake.records.is_empty()
 		and folder.get_files().is_empty() and folder.get_directories().is_empty(), "coverage or disk") and passed
 	lake.free()
+	# Keep the original seven casts and their coverage check independent.
+	for refused in [true, false]:
+		if not passed:
+			break
+		lake = LAKE.instantiate()
+		passed = await _counter(path, refused)
+		for code in [KEY_W, KEY_S, KEY_D]:
+			_key(code, false, true)
+		passed = _need(casts == (7 if refused else 8) and mask == 0 and lake.records.is_empty()
+			and folder.get_files().is_empty() and folder.get_directories().is_empty(), "counter coverage or disk") and passed
+		lake.free()
 	folder = null
 	if DirAccess.remove_absolute(path) != OK or not passed:
 		quit(1)
 		return
+	print("Shop to rod: B and N, refused owner, 1 minnow cast, footwork and reel, no writes")
 	print("Direct fight replay: 7 casts, movement and aim paired, pull and reel, break and catch, no writes")
 	quit(0)
 

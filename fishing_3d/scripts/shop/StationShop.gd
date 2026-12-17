@@ -18,6 +18,7 @@ const PROMPT_DRAG_RADIUS_SQ := 64.0 # Eight logical viewport pixels.
 var _wallet: Wallet
 var _permitted := false
 var _access_reason := ""
+var _display_bait := ""
 var _offered := false
 var _touch_layout := false
 var _opened := false
@@ -128,11 +129,12 @@ func set_offered(offered: bool) -> void:
 		_prompt.visible = _offered and not _opened
 
 
-func set_opened(opened: bool) -> void:
+func set_opened(opened: bool, free_bait: String = "") -> void:
 	if not is_instance_valid(_root) or _opened == opened:
 		return
 	clear_input()
 	_opened = opened
+	_display_bait = free_bait if opened and free_bait in [Catalog.WORM, Catalog.SHRIMP, "minnow"] else ""
 	_closing = false
 	_dismiss_confirmation()
 	_notice = ""
@@ -504,6 +506,18 @@ func _refresh() -> void:
 	_line_equip.visible = line_owned
 	_button_state(_line_buy,"%d점에 구입" % Catalog.price(Catalog.REINFORCED_LINE),shopping and _can_buy(Catalog.REINFORCED_LINE,info))
 	_button_state(_line_equip,"장착" if starter_on else "장착 중",shopping and line_owned and starter_on)
+
+	# A legacy bait is a fishing selection, not paid inventory or a wallet grant.
+	var free_play := not _display_bait.is_empty() and _access_reason == "unowned" and not _permitted and _wallet == null
+	_shrimp_buy.visible = not free_play
+	if free_play:
+		var label := "작은 물고기" if _display_bait == "minnow" else ("새우" if _display_bait == Catalog.SHRIMP else "지렁이")
+		_balance.text = "적립·사용 안 함"
+		_summary.text = "현재 미끼: %s / 낚시터에서 B 지렁이·새우, N 작은 물고기" % label
+		_details["shrimp"].text = "무료 · 무제한"
+		_button_state(_worm_equip, "장착 중" if _display_bait == Catalog.WORM else "무료", false)
+		_button_state(_shrimp_equip, "장착 중" if _display_bait == Catalog.SHRIMP else "무료", false)
+		_button_state(_line_buy, "사용 불가", false)
 
 	var text := _notice
 	if text.is_empty():
