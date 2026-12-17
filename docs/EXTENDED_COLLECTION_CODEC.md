@@ -14,13 +14,20 @@ or changes the original v1 journal.
 Stock fish caught in an independently owned v2 profile are new v2 rows, not
 copies of v1 rows. V2 preserves catch order, including identical separate
 catches, and never changes the numeric IDs of the nine stock entries.
+A new v2 row may carry an integer `appearance_seed` from 1 to 2147483647
+to preserve its specific size-class appearance and body variation. If
+the field is absent, canonical v2 output leaves it absent; the codec
+neither generates nor inserts a seed.
 
 V2 remains off by default. A future writer must require opt-in and prove
 ownership of a separate guarded v2 profile. Before acknowledging a catch
 as saved, it must durably commit its entry and idempotency receipt as one
 verified operation. A retry of the same receipt returns the confirmed
 outcome without adding a row; an uncertain commit is not a success.
-Receipts belong to that future storage boundary, not to this codec or v1.
+Existing v1 rows can already carry `receipt_id` and `receipt_fence_v1`
+for the v1 shop/recovery workflow. They stay with that original journal.
+This v2 codec accepts neither field; the future v2 receipt belongs to
+its own guarded storage boundary, not to the serialized collection row.
 
 `encode(rows, catalog_keys)` returns `{ok, error, text}` on every path; failed
 calls have no usable text. `decode(text, catalog_keys)` exposes rows only on

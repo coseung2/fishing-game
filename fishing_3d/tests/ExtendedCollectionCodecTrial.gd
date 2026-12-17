@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: (?m)^Extended collection codec: 34 checks, 0 failures; no profile I/O$
+## CI: (?m)^Extended collection codec: 52 checks, 0 failures; no profile I/O$
 const Codec := preload("res://scripts/save/ExtendedCollectionCodec.gd")
 const Reason := Codec.ReadError
 var checks := 0
@@ -91,7 +91,34 @@ func run() -> void:
 	var ordered := Codec.encode(duplicate_rows, extended)
 	_check(ordered.ok and Codec.decode(ordered.text, extended).get("rows") == duplicate_rows,
 		"order and byte-identical duplicate catches retained")
+
 	_check(Codec.encode(decoded_rows, extended).get("text") == text, "same canonical bytes after roundtrip")
+	_check(text == '{"format":"sanbit.collection.v2","rows":[{"cm10":98,"grams":16,"id":0,"place":"tank","species":"mid_latitude_minnow"},{"cm10":75,"grams":5,"id":9,"place":"bag","species":"synthetic_future_test"}]}',
+		"known older seedless canonical byte string is unchanged")
+	var first_seed := new_row.merged({"appearance_seed": 1}, true)
+	var max_seed := new_row.merged({"appearance_seed": 2147483647}, true)
+	var seeded_rows := [new_row, max_seed, first_seed, new_row]
+	var seeded := Codec.encode(seeded_rows, extended)
+	var grown := Codec.decode(seeded.text, extended)
+	var grown_rows: Array = grown.get("rows", [])
+	_check(seeded.ok and grown.ok and grown_rows == seeded_rows, "mixed rows keep order and seeds")
+	_check(grown_rows.size() == 4 and typeof(grown_rows[1].appearance_seed) == TYPE_INT
+		and typeof(grown_rows[2].appearance_seed) == TYPE_INT, "integer endpoints stay typed")
+	_check(grown_rows.size() == 4 and not grown_rows[0].has("appearance_seed")
+		and not grown_rows[3].has("appearance_seed"), "seedless rows remain absent, not defaults")
+	_check(Codec.encode(grown_rows, extended).get("text") == seeded.text, "seeded canonical bytes roundtrip")
+	var repeated_seed := Codec.decode(seeded.text.replace('"appearance_seed":1,', '"appearance_seed":2,"appearance_seed":1,'), extended)
+	_check(repeated_seed == {"ok": false, "error": Reason.NONCANONICAL}, "duplicate seed cannot expose rows")
+	for invalid_seed: Variant in [0, -1, 2147483648, 1.25, true, null, "1", [], {}]:
+		_check(_encode_rejected(Codec.encode([new_row.merged({"appearance_seed": invalid_seed}, true)], extended), Reason.CORRUPT),
+			"invalid optional seed never yields text: " + str(invalid_seed))
+	var missing_seeded := first_seed.duplicate()
+	missing_seeded.erase("grams")
+	_check(_encode_rejected(Codec.encode([missing_seeded], extended), Reason.CORRUPT), "seed does not replace required field")
+	_check(_encode_rejected(Codec.encode([first_seed.merged({"receipt_id": "legacy"}, true)], extended), Reason.CORRUPT),
+		"seed does not permit unrelated legacy metadata")
+	_check(Codec.decode(seeded.text.replace('"appearance_seed":1,', '"appearance_seed":true,'), extended)
+		== {"ok": false, "error": Reason.CORRUPT}, "invalid seeded JSON cannot expose rows")
 	var invalid := new_row.duplicate()
 	invalid.erase("grams")
 	_check(_encode_rejected(Codec.encode([invalid], extended), Reason.CORRUPT), "missing grams are never invented")
