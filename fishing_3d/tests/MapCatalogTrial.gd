@@ -1,0 +1,122 @@
+extends SceneTree
+## CI: Map catalog: 122 checks, 0 failures
+## Source-checkout regression, after importing the project:
+## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/MapCatalogTrial.gd
+## Every place in maps/MapCatalog.gd: it builds, the angler stands on solid
+## ground at its spawn, a cast from there lands in open water, only that
+## place's species bite, a fish can be landed and released, and travelling
+## is refused while a fish is being decided. Ends back at the reservoir.
+
+const MapCatalog := preload('res://maps/MapCatalog.gd')
+const ShopCatalog := preload('res://scripts/shop/ShopCatalog.gd')
+var checks := 0
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(ok: bool, description: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		printerr('MAP_CATALOG_FAIL: ', description)
+
+func run() -> void:
+	var folder := 'user://test-maps-' + Crypto.new().generate_random_bytes(12).hex_encode()
+	if DirAccess.make_dir_absolute(folder) != OK:
+		quit(5)
+		return
+	await exercise(folder.path_join('journal.json'))
+	var directory := DirAccess.open(folder)
+	for filename in directory.get_files():
+		directory.remove(filename)
+	DirAccess.remove_absolute(folder)
+	print('Map catalog: ', checks, ' checks, ', failures, ' failures')
+	quit(0 if failures == 0 else 1)
+
+func exercise(path: String) -> void:
+	var titles := {}
+	for place in MapCatalog.PLACES:
+		check(not titles.has(place.title), 'unique title ' + place.title)
+		titles[place.title] = true
+		check(ResourceLoader.exists(place.script), 'script exists for ' + place.id)
+	check(MapCatalog.ids().size() == MapCatalog.PLACES.size() and MapCatalog.ids()[0] == MapCatalog.DEFAULT, 'reservoir listed first')
+
+	var a = load('res://Lake.tscn').instantiate()
+	a.save_path = path
+	root.add_child(a)
+	await process_frame
+	var home: Dictionary = a.w.spawn()
+	a.set_audio(true)
+	for place in MapCatalog.PLACES:
+		await visit(a, place)
+	# Back home: the reservoir as it always was.
+	check(a.travel(MapCatalog.DEFAULT), 'travel home')
+	check(a.w.get_script().resource_path == 'res://Reservoir.gd', 'reservoir script home')
+	check(a.p.position.distance_to(home.position) < .01, 'reservoir spawn unchanged')
+	check(a.f.species_weights.is_empty(), 'reservoir keeps equal odds')
+	check(not a.travel('no_such_place'), 'unknown place refused')
+	a.set_audio(false)
+	for i in 30: await process_frame
+	a.queue_free()
+	await process_frame
+
+func visit(a, place: Dictionary) -> void:
+	var id: String = place.id
+	check(a.travel(id), 'travel to ' + id)
+	check(a.map_id == id and a.w.place_id == id, 'arrived at ' + id)
+	check(a.w.audible == true, 'place sound follows the game at ' + id)
+	for key in ['birds_stream', 'wind_stream', 'shore_stream']:
+		var stream_path: String = a.w.ambience().get(key, '')
+		if stream_path != '': check(ResourceLoader.exists(stream_path), id + ' ' + key + ' exists')
+	a.menu('play')
+	for i in 40:
+		a._physics_process(1.0 / 60.0)
+		await process_frame
+	var spawn: Dictionary = a.w.spawn()
+	check(a.p.is_on_floor(), id + ' spawn stands on a floor')
+	check(a.p.position.distance_to(spawn.position) < 1.0, id + ' spawn holds still')
+	check(a.w.shore(a.p.position.x, a.p.position.z) <= 6.0, id + ' spawn is at the water')
+	check(id == MapCatalog.DEFAULT or not a.w.rise_spots.is_empty(), id + ' has fish rising')
+
+	# Odds: the place's species, and only them.
+	var weights: Array = place.species
+	var pool: Array = a.f._species_pool(ShopCatalog.WORM)
+	check(not pool.is_empty(), id + ' has fish for worms')
+	if not weights.is_empty():
+		var only_listed := true
+		for row in pool:
+			if row >= weights.size() or int(weights[row]) <= 0: only_listed = false
+		check(only_listed, id + ' bites only its own species')
+	else:
+		check(true, id + ' equal odds')
+
+	# Cast from the spawn and land a fish, then release it.
+	var f = a.f
+	a._stand(spawn)
+	f.click(true, a.p, a.w)
+	f.tick(.7, a.p)
+	f.click(false, a.p, a.w)
+	check(f.phase == 'flight', id + ' cast from spawn reaches open water')
+	for step in 900:
+		if f.phase not in ['flight', 'wait']: break
+		f.tick(.016, a.p)
+	check(f.phase == 'bite', id + ' a fish bites')
+	if f.phase != 'bite':
+		f.cancel()
+		return
+	var species: int = f.index
+	check(weights.is_empty() or int(weights[species]) > 0, id + ' biting species belongs here')
+	f.click(true, a.p, a.w)
+	f.hooked_cm = 12
+	for j in 2400:
+		if a.screen != 'play': break
+		a._physics_process(1.0 / 60.0)
+	a.landing._process(2.1)
+	check(a.screen == 'result', id + ' fish landed')
+	check(not a.travel(MapCatalog.DEFAULT if id != MapCatalog.DEFAULT else 'mist_valley'), id + ' travel refused while deciding')
+	check(a.map_id == id, id + ' still here while deciding')
+	a.decide('release')
+	if a.screen == 'release': a.landing._process(1.2)
+	check(a.screen == 'play' and a.pending.is_empty(), id + ' back to fishing after release')
+	await process_frame

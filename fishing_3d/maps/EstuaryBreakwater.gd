@@ -1,0 +1,386 @@
+extends 'res://maps/MapBase.gd'
+## 솔바람항 방파제: a small harbour on Korea's east coast where a stream meets
+## the sea. The angler fishes from a long concrete breakwater with tetrapods
+## on its sea side and a red lighthouse at its head; the harbour basin holds
+## moored fishing boats, and a sand beach with coastal pines runs off to the
+## west. Swell, gulls, a boat working in and out, and surf on the beach.
+
+const DECK:=2.0
+const ROOT_Z:=34.0
+const HEAD_Z:=-56.0
+const EAST_X:=40.0
+
+func _init():
+	super()
+	walk_radius=100.0
+
+## The shoreline's z: a curving sand beach in the west, straight quay walls
+## in front of the village.
+func zs(x:float)->float:
+	return 37.0+2.4*sin(x*.06) if x<-4 else ROOT_Z
+func on_breakwater(x:float,z:float)->bool:
+	return (absf(x)<2.7 and z>HEAD_Z-3 and z<ROOT_Z+1) or (absf(x-EAST_X)<2.3 and z>-30 and z<ROOT_Z+1)
+func shore(x,z):
+	if on_breakwater(x,z): return 1.0
+	var d=z-zs(x)
+	if d<0: return d
+	# The stream's channel cuts the land east of the harbour.
+	return minf(d,absf(x-54.0)-5.5-1.5*sin(z*.05))
+func height(x,z):
+	var d=z-zs(x)
+	var river=absf(x-54.0)-5.5-1.5*sin(z*.05)
+	if d<0:
+		var depth=.35+minf(-d,40)*.16+noise.get_noise_2d(x*.3,z*.3)*.3
+		if x>3 and x<EAST_X-2 and z>-32: depth=minf(depth,3.4)
+		return -depth
+	if river<0 and z<120:
+		return -(.25+minf(-river,4)*.3)
+	var bank=minf(d,river)
+	# The village terrace behind the quay, rising at its back into the hill.
+	var east:float
+	if x<EAST_X+6:
+		east=1.2+maxf(0,z-58)*.12+maxf(0,z-72)*.5
+	else:
+		east=1.2+maxf(0,bank-3)*.22+maxf(0,z-72)*.5
+	# Beach, dunes, then the pine-covered hillside, eased into the terrace.
+	var west=minf(bank,6)*.11+maxf(0,bank-6)*.32+maxf(0,bank-22)*.6
+	west+=smoothstep(4,14,bank)*noise.get_noise_2d(x*.9,z*.9)*.7
+	var h=lerpf(west,east,smoothstep(-22.0,-4.0,x))
+	h+=maxf(0,z-80)*(.7+.4*noise.get_noise_2d(x*.2,z*.2))
+	return minf(h,55)
+func ground_color(x,z)->Color:
+	# Alpha 0 is sand and gravel, alpha 1 the grassy, wooded ground.
+	var d=z-zs(x)
+	var n=noise.get_noise_2d(x*2.5,z*2.5)
+	var grass=Color('e4e8cf').lerp(Color('b8c29c'),smoothstep(20,44,d+maxf(0,z-80)))*(.94+.1*n)
+	if d<0:
+		var c=Color('c9bc9c').lerp(Color('8f8a76'),clampf(-d/14,0,1))
+		return Color(c.r,c.g,c.b,0)
+	var sand:Color
+	var to_grass:float
+	if x<-4:
+		sand=Color('ead9b4').lerp(Color('dccaa3'),.5+n*.5)
+		to_grass=smoothstep(9,15,d)
+	else:
+		sand=Color('b4b0a6')*(.95+.06*n)
+		to_grass=smoothstep(72,80,z)
+	var river=absf(x-54)-7.0
+	if river<4: to_grass=minf(to_grass,smoothstep(0,4,river))
+	var c=sand.lerp(grass,to_grass)
+	return Color(c.r,c.g,c.b,to_grass)
+func spawn()->Dictionary:
+	return {'position':Vector3(1.3,DECK+.62,-16),'yaw':-1.42,'pitch':-.16}
+func reset_point()->Dictionary:
+	return spawn()
+func cast_blocked(target:Vector3)->bool:
+	# The breakwaters, the tetrapod apron and the boats along the quay.
+	if on_breakwater(target.x,target.z): return true
+	if target.x>-10 and target.x<0 and target.z>HEAD_Z-8 and target.z<ROOT_Z: return true
+	if target.z>27 and target.x>4 and target.x<EAST_X-3: return true
+	return false
+func ambience()->Dictionary:
+	return {'birds':-26.0,'wind':-17.0,'shore':-8.0,
+		'birds_stream':'res://maps/audio/gulls.ogg','shore_stream':'res://maps/audio/lapping.ogg'}
+
+func _ready():
+	seed(31337)
+	noise.seed=9003
+	noise.frequency=.05
+	set_wind(Vector2(-.6,.8),.75)
+	ground(230,1.3,preload('res://nature/rocky_terrain_02Diffuse.webp'),preload('res://nature/rocky_terrain_02nor_gl.webp'),.16,.5,
+		[preload('res://assets/materials/bicolour_gravel_diff.webp'),preload('res://assets/materials/bicolour_gravel_nor.webp'),.45,1.6])
+	breakwater()
+	tetrapods()
+	lighthouse(Vector3(0,DECK,HEAD_Z),Color('c8352d'))
+	east_breakwater()
+	quay()
+	village()
+	beach()
+	weather({
+		'horizon':Vector3(.78,.86,.92),'zenith':Vector3(.27,.48,.75),
+		'cloud_light':Vector3(.98,.98,.97),'cloud_dark':Vector3(.66,.72,.8),'cover':Vector2(.32,.7),
+		'ambient':Color('c9dbe8'),'ambient_energy':.86,
+		'fog':.0042,'fog_color':Color('a9c0d2'),'sun_scatter':.08,
+		'sun_angle':Vector3(-38,-118,0),'sun_color':Color('fff1dc'),'sun_energy':1.2,
+		'deep':Vector3(.02,.13,.22),'shallow':Vector3(.05,.27,.32),
+		'reflect_far':Vector3(.72,.84,.95),'reflect_near':Vector3(.62,.78,.88),
+		'swell':.13,'murk':.85,'water_size':900.0,
+		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.1,'white':6.0,'bloom':.18,
+		'mirror_far':2000.0,
+	})
+	ridges(Vector3(0,0,0),330,PI*.55,PI*1.45,70,'5d7064',.6,140,3.0)
+	ridges(Vector3(0,0,0),250,PI*.62,PI*1.3,38,'4f6355',.5,120,9.0)
+	life()
+
+func breakwater():
+	var concrete=surface('concrete_wall_004',.35,Color('d5d2ca'))
+	var deck=surface('concrete_floor_worn_001',.3,Color('cfcac0'))
+	var length=ROOT_Z-HEAD_Z+2
+	var mid=(ROOT_Z+HEAD_Z)*.5-1
+	# The body down to the seabed, the walkable deck and the sea-side parapet.
+	slab(Transform3D(Basis(),Vector3(0,(DECK-6)*.5,mid)),Vector3(5.4,DECK+6,length),concrete,false)
+	slab(Transform3D(Basis(),Vector3(.4,DECK-.1,mid)),Vector3(4.6,.2,length),deck)
+	slab(Transform3D(Basis(),Vector3(-2.25,DECK+.55,mid)),Vector3(.9,1.3,length),concrete)
+	# Ramp up from the quay.
+	var ramp_len=8.0
+	var rise=DECK-1.2
+	var tilt=atan(rise/ramp_len)
+	slab(Transform3D(Basis(Vector3.RIGHT,tilt),Vector3(.4,1.2+rise*.5-.1,ROOT_Z+ramp_len*.5+.6)),Vector3(4.6,.2,ramp_len/cos(tilt)),deck)
+	# Bollards, a safety rail on the harbour edge and painted access steps.
+	var post=CylinderMesh.new()
+	post.top_radius=.03
+	post.bottom_radius=.03
+	post.height=1.0
+	var rails=[]
+	var z=ROOT_Z-2
+	while z>HEAD_Z+4:
+		rails.append(Transform3D(Basis(),Vector3(2.55,DECK+.5,z)))
+		z-=2.5
+	batch(post,rails,paint('e3c329',.5,.2))
+	var bar=BoxMesh.new()
+	bar.size=Vector3(.05,.05,ROOT_Z-HEAD_Z-6)
+	for y in [.55,1.0]:
+		draw_mesh(self,bar,Vector3(2.55,DECK+y,(ROOT_Z+HEAD_Z)*.5+.5),paint('e3c329',.5,.2))
+	solid(Vector3(2.65,DECK+.6,(ROOT_Z+HEAD_Z)*.5+.5),Vector3(.12,1.2,ROOT_Z-HEAD_Z-6))
+	for zz in [-6.0,-30.0]:
+		var bollard=lathe([Vector2(.22,0),Vector2(.2,.45),Vector2(.28,.52),Vector2(.28,.6),Vector2(0,.62)],14,paint('2d2f31',.5,.4))
+		draw_mesh(self,bollard,Vector3(1.6,DECK,zz),null)
+		solid(Vector3(1.6,DECK+.3,zz),Vector3(.5,.6,.5))
+	# Anglers' things left along the deck.
+	prop('ice_box',Vector3(1.7,DECK,-14.2),.3)
+	prop('fold_chair',Vector3(1.4,DECK,-18.0),-1.2)
+	prop('rod_pod',Vector3(2.1,DECK,-17.0),-1.57)
+	prop('bucket',Vector3(.4,DECK,-15.3))
+	scenery('rubber_boots',Vector3(-.6,DECK,-13.4),.36,.6)
+	scenery('plastic_crate_01',Vector3(-1.1,DECK,-24),.6,.2)
+	scenery('lifebuoy',Vector3(-1.75,DECK+1.1,-9.0),.75,PI/2)
+	prop('sign_warning',Vector3(1.9,DECK,ROOT_Z-3),PI)
+
+## Four-legged concrete armour units stacked along the sea side.
+func tetrapod_mesh()->ArrayMesh:
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var legs=[Vector3(0,1,0),Vector3(.943,-.333,0),Vector3(-.471,-.333,.816),Vector3(-.471,-.333,-.816)]
+	for leg in legs:
+		var basis=Basis(Quaternion(Vector3.UP,leg.normalized()))
+		var seg=8
+		for i in seg:
+			var a0=TAU*i/seg
+			var a1=TAU*(i+1)/seg
+			var r0=.42
+			var r1=.27
+			var p00=basis*Vector3(cos(a0)*r0,0,sin(a0)*r0)
+			var p01=basis*Vector3(cos(a1)*r0,0,sin(a1)*r0)
+			var p10=basis*Vector3(cos(a0)*r1,1.15,sin(a0)*r1)
+			var p11=basis*Vector3(cos(a1)*r1,1.15,sin(a1)*r1)
+			for v in [p00,p10,p11,p00,p11,p01]: st.add_vertex(v)
+			var tip=basis*Vector3(0,1.2,0)
+			for v in [p10,tip,p11]: st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
+func tetrapods():
+	var poses=[]
+	var z=ROOT_Z-1
+	while z>HEAD_Z-6:
+		for row in 3:
+			var x=-3.2-row*1.7+randf_range(-.4,.4)
+			var y=1.3-row*1.1+randf_range(-.3,.2)
+			poses.append(Transform3D(Basis.from_euler(Vector3(randf()*TAU,randf()*TAU,randf()*TAU)).scaled(Vector3.ONE*randf_range(.95,1.15)),Vector3(x,y,z+randf_range(-.5,.5))))
+		z-=1.6
+	# Around the head of the breakwater.
+	for i in 26:
+		var a=randf_range(-PI*.9,PI*.4)
+		var r=randf_range(3.6,7)
+		poses.append(Transform3D(Basis.from_euler(Vector3(randf()*TAU,randf()*TAU,randf()*TAU)),Vector3(sin(a)*r,randf_range(-.6,1.2),HEAD_Z-2-cos(a)*r*.7)))
+	batch(tetrapod_mesh(),poses,surface('concrete_wall_004',.45,Color('c7c3b9')))
+
+func lighthouse(at:Vector3,body:Color):
+	var paint_body=paint(body.to_html(false),.55)
+	var white=paint('f2efe8',.5)
+	var plinth=CylinderMesh.new()
+	plinth.top_radius=1.9
+	plinth.bottom_radius=2.1
+	plinth.height=1.2
+	draw_mesh(self,plinth,at+Vector3(0,.6,0),surface('concrete_wall_004',.4,Color('d8d4cb')))
+	solid(at+Vector3(0,.6,0),Vector3(3.6,1.2,3.6))
+	var tower=lathe([Vector2(1.3,0),Vector2(1.15,4),Vector2(.95,8.6),Vector2(.95,8.8)],20,paint_body)
+	draw_mesh(self,tower,at+Vector3(0,1.2,0),null)
+	solid(at+Vector3(0,5,0),Vector3(2.2,8,2.2))
+	for y in [3.0,6.2]:
+		var stripe=CylinderMesh.new()
+		stripe.top_radius=1.03 if y>4 else 1.17
+		stripe.bottom_radius=stripe.top_radius+.03
+		stripe.height=.5
+		draw_mesh(self,stripe,at+Vector3(0,1.2+y,0),white)
+	var gallery=CylinderMesh.new()
+	gallery.top_radius=1.45
+	gallery.bottom_radius=1.45
+	gallery.height=.14
+	draw_mesh(self,gallery,at+Vector3(0,10.1,0),white)
+	var rail=TorusMesh.new()
+	rail.inner_radius=1.4
+	rail.outer_radius=1.45
+	draw_mesh(self,rail,at+Vector3(0,10.85,0),white)
+	var lantern=CylinderMesh.new()
+	lantern.top_radius=.7
+	lantern.bottom_radius=.7
+	lantern.height=1.3
+	var glass=StandardMaterial3D.new()
+	glass.albedo_color=Color(.75,.85,.9,.45)
+	glass.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness=.05
+	glass.metallic=.4
+	draw_mesh(self,lantern,at+Vector3(0,10.85,0),glass)
+	var lamp=SphereMesh.new()
+	lamp.radius=.32
+	lamp.height=.64
+	var beacon=draw_mesh(self,lamp,at+Vector3(0,10.85,0),glow('ffd9a0',2.2))
+	_beacons.append(beacon)
+	var dome=lathe([Vector2(.85,0),Vector2(.6,.35),Vector2(.2,.6),Vector2(.05,.75)],18,paint_body)
+	draw_mesh(self,dome,at+Vector3(0,11.5,0),null)
+
+var _beacons=[]
+func _process(dt):
+	super(dt)
+	# The harbour light flashes every four seconds, as Korean port lights do.
+	var on=fmod(_clock,4.0)<.6
+	for b in _beacons: b.visible=on
+
+func east_breakwater():
+	var concrete=surface('concrete_wall_004',.35,Color('d5d2ca'))
+	var length=ROOT_Z+30.0
+	slab(Transform3D(Basis(),Vector3(EAST_X,(DECK-6)*.5,(ROOT_Z-30)*.5)),Vector3(4.4,DECK+6,length),concrete)
+	lighthouse(Vector3(EAST_X,DECK,-31),Color('f2efe8'))
+	var poses=[]
+	var z=ROOT_Z-2
+	while z>-34:
+		for row in 2:
+			poses.append(Transform3D(Basis.from_euler(Vector3(randf()*TAU,randf()*TAU,randf()*TAU)),Vector3(EAST_X+3.2+row*1.6,1.0-row*1.0,z+randf_range(-.4,.4))))
+		z-=1.7
+	batch(tetrapod_mesh(),poses,surface('concrete_wall_004',.45,Color('c7c3b9')))
+
+func quay():
+	var concrete=surface('concrete_wall_004',.35,Color('cbc7bd'))
+	var floor_mat=surface('concrete_floor_worn_001',.3,Color('c6c1b5'))
+	# Quay wall and apron in front of the village.
+	slab(Transform3D(Basis(),Vector3(EAST_X*.5,-1.6,ROOT_Z+.6)),Vector3(EAST_X+4,5.6,1.2),concrete,false)
+	slab(Transform3D(Basis(),Vector3(EAST_X*.5,1.24,ROOT_Z+4)),Vector3(EAST_X+4,.12,8),floor_mat,false)
+	# Moored boats along the quay, each riding the swell on its own.
+	var trims=['2f5f9e','b23a2e','2f8a6e','2f5f9e','c78a1b']
+	for i in 5:
+		var b=boat('fishing',trims[i])
+		b.position=Vector3(8+i*6.6,0,ROOT_Z-3.4)
+		b.rotation.y=PI*.5+(i%2)*PI
+		float_on_water(b,1.0)
+	# A small boat that works out of the harbour and back.
+	var worker=boat('fishing','2f5f9e')
+	sail(worker,[Vector3(24,0,8),Vector3(22,0,-22),Vector3(16,0,-48),Vector3(-8,0,-78),Vector3(-48,0,-82),Vector3(-62,0,-58),Vector3(-34,0,-66),Vector3(8,0,-64),Vector3(26,0,-40),Vector3(30,0,-12)],3.4,.2)
+	emitter('res://maps/audio/engine.ogg',Vector3(0,1,1.5),5,-2.0,120,worker)
+	# Things on the quay: crates, nets, bollards, a fish-market shed and lamps.
+	for x in [6.0,13.0,20.0,27.0,34.0]:
+		var bollard=lathe([Vector2(.2,0),Vector2(.18,.4),Vector2(.26,.47),Vector2(.26,.55),Vector2(0,.57)],14,paint('2d2f31',.5,.4))
+		draw_mesh(self,bollard,Vector3(x,1.2,ROOT_Z+.9),null)
+	for i in 9:
+		scenery(['plastic_crate_01','wooden_crate_01','old_tyre','metal_jerrycan'][i%4],Vector3(5+i*3.7,1.2,ROOT_Z+2.4+randf()*1.5),randf_range(.5,.9),randf()*TAU,90)
+	var shed_roof=surface('corrugated_iron_02',.5,Color('4c79a8'))
+	var steel=paint('6d7378',.5,.6)
+	for x in [10.0,18.0,26.0]:
+		for z in [ROOT_Z+4.0,ROOT_Z+9.0]:
+			box(Vector3(x,2.4,z),Vector3(.16,2.4,.16),'6d7378',true)
+	slab(Transform3D(Basis(Vector3.RIGHT,.08),Vector3(18,3.7,ROOT_Z+6.5)),Vector3(17.5,.08,6.6),shed_roof,false)
+	slab(Transform3D(Basis(),Vector3(18,1.6,ROOT_Z+6.5)),Vector3(5,.8,1.2),steel,true)
+	for x in [3.0,15.0,30.0]:
+		scenery('street_lamp_01',Vector3(x,1.2,ROOT_Z+7.6),5.2,PI,140)
+	scenery('modular_electricity_poles',Vector3(36,1.2,ROOT_Z+10),8.5,0,160)
+
+func village():
+	# Low concrete houses with coloured metal roofs, as on the east coast.
+	var walls=['efece4','e8e2d2','dfe6e8','f1e9dc','e6e1d7']
+	var roofs=['3f6f9f','c0612f','2f7d6a','8a2f2f','3f6f9f','5f8a3a']
+	var k=0
+	for row in 3:
+		for col in 6:
+			var x=-2+col*8.0+randf_range(-1,1)+row*2.5
+			var z=48+row*9.0+randf_range(-1,1)
+			if x>EAST_X+2: continue
+			var w=randf_range(5,7)
+			var d=randf_range(4.5,6)
+			var h=randf_range(2.6,3.4)*(2 if (k%5==2) else 1)
+			var y=height(x,z)
+			var body=slab(Transform3D(Basis(Vector3.UP,randf_range(-.05,.05)),Vector3(x,y+h*.5,z)),Vector3(w,h,d),paint(walls[k%walls.size()],.85))
+			var roof=surface('corrugated_iron_02',.6,Color(roofs[k%roofs.size()]))
+			for side in [-1.0,1.0]:
+				slab(Transform3D(Basis(Vector3.RIGHT,side*.38),Vector3(x,y+h+.55,z+side*d*.25)),Vector3(w+.5,.08,d*.56),roof,false)
+			var window=BoxMesh.new()
+			window.size=Vector3(1.0,.8,.05)
+			for wx in [-w*.25,w*.25]:
+				draw_mesh(self,window,Vector3(x+wx,y+h*.55,z-d*.5-.02),paint('2a3439',.2,.2))
+			k+=1
+	for i in 6:
+		scenery('modular_electricity_poles',Vector3(-6+i*9,height(-6+i*9,44.5),44.5),8.5,0,150)
+
+func beach():
+	# Surf rolls up the sand west of the breakwater.
+	var strip=PlaneMesh.new()
+	strip.size=Vector2(120,7)
+	strip.subdivide_width=60
+	var o=draw_mesh(self,strip,Vector3(-66,.04,0),shaded('res://maps/Surf.gdshader',{'length_m':120.0}))
+	o.position=Vector3(-64,.06,zs(-64)-1.5)
+	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Coastal pine belt (haesongsup) behind the dunes, grass on the dunes.
+	var pines=[]
+	for i in 1300:
+		var x=randf_range(-148,-8)
+		var z=randf_range(44,148)
+		var bank=z-zs(x)
+		if bank<11: continue
+		var h=randf_range(7,13)
+		pines.append(Transform3D(Basis(Vector3.UP,randf()*TAU).scaled(Vector3.ONE*h),Vector3(x,height(x,z)-.3,z)))
+	crowns(pines,Vector3(.62,.74,.66),[1,2])
+	var hill=[]
+	for i in 2400:
+		var x=randf_range(-20,148)
+		var z=randf_range(74,148)
+		if absf(x-54)<10 and z<118: continue
+		hill.append(Transform3D(Basis(Vector3.UP,randf()*TAU).scaled(Vector3.ONE*randf_range(8,14)),Vector3(x,height(x,z)-.3,z)))
+	crowns(hill,Vector3(.6,.74,.62))
+	var grass=[]
+	for i in 2600:
+		var x=randf_range(-115,-8)
+		var bank=randf_range(5,14)
+		var z=zs(x)+bank
+		grass.append(Transform3D(Basis(Vector3.UP,randf()*TAU)*Basis(Vector3.RIGHT,randf()*.6).scaled(Vector3.ONE*randf_range(.25,.6)),Vector3(x,height(x,z)+.1,z)))
+	reeds(grass,'8d9455','cfc98a',.02,1.3)
+	for i in 10:
+		var x=randf_range(-100,-14)
+		scenery(['coast_rocks_01','rock_07','rock_09'][i%3],Vector3(x,-.2,zs(x)-randf_range(1,6)),randf_range(1.5,3.5),randf()*TAU,140)
+	# Reeds along the stream mouth.
+	var mouth=[]
+	for i in 900:
+		var z=randf_range(36,110)
+		var side=-1.0 if i%2 else 1.0
+		var x=54+side*(5.5+1.5*sin(z*.05)+randf_range(-.3,1.8))
+		mouth.append(Transform3D(Basis(Vector3.UP,randf()*TAU)*Basis(Vector3.RIGHT,randf()*.4).scaled(Vector3.ONE*randf_range(.6,1.4)),Vector3(x,height(x,z)+.4,z)))
+	reeds(mouth,'7b8a4a','c2bd7c')
+
+func life():
+	flock(Vector3(10,13,-14),26,7,1.25,Color('f3f3f0'),Color('26272a'),5.0)
+	flock(Vector3(-30,9,-40),18,4,1.25,Color('f3f3f0'),Color('26272a'),5.4)
+	var gulls=flock(Vector3(18,6,ROOT_Z-6),9,3,1.15,Color('f3f3f0'),Color('26272a'),5.8)
+	emitter('res://maps/audio/gulls.ogg',Vector3.ZERO,14,-6.0,160,gulls)
+	emitter('res://maps/audio/surf.ogg',Vector3(-46,.5,zs(-46)),26,2.0,220)
+	emitter('res://maps/audio/surf.ogg',Vector3(-88,.5,zs(-88)),26,0.0,220)
+	emitter('res://maps/audio/lapping.ogg',Vector3(-4,.2,-20),5,-2.0,40)
+	emitter('res://maps/audio/rigging.ogg',Vector3(22,2,ROOT_Z-3),7,-2.0,60)
+	emitter('res://maps/audio/riffle.ogg',Vector3(54,.2,40),8,-8.0,60)
+	# Mullet jumping is the harbour's trademark; they show in the basin and outside.
+	var spots=PackedVector3Array()
+	for p in scan_rise_spots(110,3.0,-1.0):
+		if p.distance_to(Vector3(0,0,-16))<60: spots.append(p)
+	fish_rises(spots,6.5,.55,Color('8d969a'))
+	flag(Vector3(-1.9,DECK+3.6,ROOT_Z-1),PI*.5,Vector2(1.2,.8),Color('2f5f9e'),Color('f4f2ec'),0.0)
+	var pole=CylinderMesh.new()
+	pole.top_radius=.04
+	pole.bottom_radius=.05
+	pole.height=3.6
+	draw_mesh(self,pole,Vector3(-1.9,DECK+1.8,ROOT_Z-1),paint('d9d6cc',.6))
