@@ -8,6 +8,9 @@ var picker=MapPicker.new()
 var _ambience:={}
 var _travel_to:=''
 var _travel_at:=0
+## The picker was opened from the sign by the dock, not by Esc.
+var _from_sign:=false
+var sign_prompt
 var p=preload('res://Walker.gd').new()
 var f=preload('res://Angling.gd').new()
 var gear=preload('res://Tackle.gd').new()
@@ -186,6 +189,11 @@ func _ready():
 	message.position.x-=520
 	message.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	message.modulate=Color('ffd38c')
+	sign_prompt=label(23,.5,.76,640,40)
+	sign_prompt.position.x-=320
+	sign_prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	sign_prompt.text='E  다른 낚시터로 가기'
+	sign_prompt.hide()
 	card.game=self
 	ui.add_child(card)
 	if _game_records_allowed():
@@ -526,7 +534,8 @@ func menu(next, capture_click=false):
 		# A stationary menu entry must not carry the lake walk's momentum.
 		p.velocity.x=0.0
 		p.velocity.z=0.0
-	if next=='pause': set_audio(false)
+	if next!='pause': _from_sign=false
+	elif not _from_sign: set_audio(false)
 	var play=screen=='play'
 	_reset_hand()
 	if play:
@@ -562,8 +571,8 @@ func menu(next, capture_click=false):
 			shade.hide()
 			status.hide()
 		'intro','pause':
-			title.text=place_title() if next=='intro' else '잠시 쉬어 가기'
-			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\n움직이지 않고 왼쪽 버튼을 눌렀다 떼면 던지기\n입질: 마우스 고정 중엔 눌러 감기 / 끌기·터치에선 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질 · 힘겨루기 중 당기기\nB 지렁이/새우     N 작은 물고기 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     Esc 일시 정지'
+			title.text=place_title() if next=='intro' else ('낚시터 이동' if _from_sign else '잠시 쉬어 가기')
+			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\n움직이지 않고 왼쪽 버튼을 눌렀다 떼면 던지기\n입질: 마우스 고정 중엔 눌러 감기 / 끌기·터치에선 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질 · 힘겨루기 중 당기기\nB 지렁이/새우     N 작은 물고기 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     E 표지판에서 낚시터 이동     Esc 일시 정지'
 		'tank':
 			title.text='나의 수족관'
 			title.anchor_top=.085
@@ -1316,6 +1325,10 @@ func _input(e):
 				f.cancel()
 				_stand(w.reset_point())
 			KEY_G: w.sun.shadow_enabled=not w.sun.shadow_enabled
+			KEY_E:
+				if _near_travel_sign():
+					_from_sign=true
+					menu('pause')
 	if e is InputEventMouseButton:
 		if screen!='play':
 			# The place picker's own buttons take their clicks.
@@ -1414,7 +1427,8 @@ func _process(_dt):
 		_refresh_pointer_ui()
 		_turn_view(pointer.web_motion(get_viewport().get_visible_rect().size))
 		station_shop.set_offered(_can_open_shop())
-	else:
+	sign_prompt.visible=_near_travel_sign()
+	if screen!='play':
 		ring_time+=_dt
 		w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
 	w.reflect_lake(p.eye)
@@ -1444,7 +1458,15 @@ func _stand(at: Dictionary) -> void:
 	p.eye.rotation.x=at.get('pitch',-.11)
 	p.velocity=Vector3.ZERO
 
+## True while the angler stands idle beside the sign by the dock.
+func _near_travel_sign() -> bool:
+	if screen!='play' or f.phase!='idle' or f.held or not w.travel_sign_at.is_finite():
+		return false
+	var d:Vector3=p.global_position-w.travel_sign_at
+	return Vector2(d.x,d.z).length()<1.9 and absf(d.y)<1.4
+
 func _arrive() -> void:
+	w.build_travel_sign()
 	_stand(w.spawn())
 	p.bound=w.walk_radius
 	f.species_weights=w.species_weights()
@@ -1488,9 +1510,14 @@ func travel(id: String) -> bool:
 	var old=w
 	remove_child(old)
 	old.queue_free()
+	# Building a place draws scenery from the shared random stream (the
+	# reservoir even reseeds it), so carry on from a fresh draw afterwards
+	# instead of replaying the same bites after every trip home.
+	var carry_on:=randi()
 	w=MapCatalog.create(id)
 	map_id=id
 	add_child(w)
+	seed(carry_on)
 	move_child(w,0)
 	w.sun.shadow_enabled=shadows
 	gear.world=w

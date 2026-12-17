@@ -50,6 +50,53 @@ func indoor(_at:Vector3)->bool:
 ## Ambience levels in dB at the waterline: birds, wind and lapping water.
 func ambience()->Dictionary:
 	return {'birds':-19.0,'wind':-19.0,'shore':-10.0}
+## Where the wooden "other places" sign stands: just to the angler's right
+## on arrival, on the floor they stand on. Pressing E beside it opens the
+## place picker. Maps whose spawn edge is awkward may move it.
+func travel_sign()->Dictionary:
+	var s:=spawn()
+	var yaw:float=s.yaw
+	var right:=Vector3(cos(yaw),0,-sin(yaw))
+	var ahead:=Vector3(-sin(yaw),0,-cos(yaw))
+	return {'position':s.position+right*1.25+ahead*.35,'yaw':yaw}
+
+## Set once the sign is built; Lake measures the angler's distance to it.
+var travel_sign_at:=Vector3.INF
+
+func build_travel_sign() -> void:
+	if has_node('TravelSign'): return
+	var at:=travel_sign()
+	var root:=Node3D.new()
+	root.name='TravelSign'
+	root.position=at.position
+	root.rotation.y=at.yaw
+	add_child(root)
+	var wood=material('704d3b')
+	var post:=BoxMesh.new()
+	post.size=Vector3(.1,2.9,.1)
+	draw_mesh(root,post,Vector3(0,-.15,0),wood)
+	# The board turns to face the arrival spot (local -x, slightly behind).
+	var board:=Node3D.new()
+	board.position=Vector3(0,1.18,0)
+	board.rotation.y=atan2(-1.25,.35)
+	root.add_child(board)
+	var plank:=BoxMesh.new()
+	plank.size=Vector3(.98,.44,.06)
+	draw_mesh(board,plank,Vector3.ZERO,wood)
+	for side in [0.0,PI]:
+		var caption:=Label3D.new()
+		caption.font=preload('res://Gowun.ttf')
+		caption.font_size=30
+		caption.pixel_size=.0036
+		caption.double_sided=false
+		caption.modulate=Color('fff1cd')
+		caption.outline_modulate=Color('243632')
+		caption.outline_size=6
+		caption.text='다른 낚시터\nE'
+		caption.rotation.y=side
+		caption.position=Vector3(0,0,.06 if side==0.0 else -.06)
+		board.add_child(caption)
+	travel_sign_at=at.position
 
 # --- Building blocks (unchanged from the original reservoir) ---------------
 

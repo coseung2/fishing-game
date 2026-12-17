@@ -1,11 +1,12 @@
 extends SceneTree
-## CI: Map catalog: 122 checks, 0 failures
+## CI: Map catalog: 159 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/MapCatalogTrial.gd
 ## Every place in maps/MapCatalog.gd: it builds, the angler stands on solid
 ## ground at its spawn, a cast from there lands in open water, only that
-## place's species bite, a fish can be landed and released, and travelling
-## is refused while a fish is being decided. Ends back at the reservoir.
+## place's species bite, a fish can be landed and released, the sign by the
+## spawn opens the picker with E, and travelling is refused while a fish is
+## being decided. Ends back at the reservoir.
 
 const MapCatalog := preload('res://maps/MapCatalog.gd')
 const ShopCatalog := preload('res://scripts/shop/ShopCatalog.gd')
@@ -56,6 +57,13 @@ func exercise(path: String) -> void:
 	check(a.p.position.distance_to(home.position) < .01, 'reservoir spawn unchanged')
 	check(a.f.species_weights.is_empty(), 'reservoir keeps equal odds')
 	check(not a.travel('no_such_place'), 'unknown place refused')
+	# Building the reservoir again must not replay the same bites.
+	var draws := []
+	for trip in 2:
+		a.travel('mist_valley')
+		a.travel(MapCatalog.DEFAULT)
+		draws.append(randi())
+	check(draws[0] != draws[1], 'each trip home carries on the random stream')
 	a.set_audio(false)
 	for i in 30: await process_frame
 	a.queue_free()
@@ -78,6 +86,22 @@ func visit(a, place: Dictionary) -> void:
 	check(a.p.position.distance_to(spawn.position) < 1.0, id + ' spawn holds still')
 	check(a.w.shore(a.p.position.x, a.p.position.z) <= 6.0, id + ' spawn is at the water')
 	check(id == MapCatalog.DEFAULT or not a.w.rise_spots.is_empty(), id + ' has fish rising')
+
+	# The sign by the spawn: E beside it opens the picker without muting.
+	check(a.w.has_node('TravelSign') and a.w.travel_sign_at.is_finite(), id + ' has a travel sign')
+	check(a._near_travel_sign(), id + ' sign is within reach of the spawn')
+	var press := InputEventKey.new()
+	press.keycode = KEY_E
+	press.physical_keycode = KEY_E
+	press.pressed = true
+	a._input(press)
+	check(a.screen == 'pause' and a.picker.visible, id + ' E at the sign opens the place picker')
+	check(a.audible, id + ' the sign keeps the sound on')
+	a.menu('play')
+	check(not a._from_sign, id + ' leaving the picker forgets the sign')
+	a.p.position = a.w.travel_sign_at + Vector3(5, 0, 0)
+	check(not a._near_travel_sign(), id + ' sign out of reach further away')
+	a._stand(spawn)
 
 	# Odds: the place's species, and only them.
 	var weights: Array = place.species
