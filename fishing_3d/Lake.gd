@@ -238,6 +238,7 @@ func menu(next):
 			hint.anchor_top=.32
 			title.text='어류 도감' if next=='book' else '보관함    %d마리' % records.filter(func(r): return r.get('place','tank')=='bag').size()
 			hint.text=''
+			var discovered:=0
 			for i in f.catalog.size():
 				var count=0
 				var longest=0.0
@@ -245,8 +246,12 @@ func menu(next):
 					if int(rec.id)==i and (next=='book' or rec.get('place','tank')=='bag'):
 						count+=1
 						longest=maxf(longest,rec.cm)
-				if next=='book': hint.text+=('%02d     '%(i+1))+(f.catalog[i].name+'    ·    '+str(f.catalog[i].depth_min)+' ~ '+str(f.catalog[i].depth_max)+' m    /    최고 %.1f cm'%longest if count else '미발견')+'\n'
+				if next=='book':
+					if count>0: discovered+=1
+					hint.text+=('%02d     '%(i+1))+(f.catalog[i].name+'    ·    '+str(f.catalog[i].depth_min)+' ~ '+str(f.catalog[i].depth_max)+' m    /    최고 %.1f cm'%longest if count else '미발견')+'\n'
 				else: hint.text+='%s     %d마리     최대 %.1f cm\n'%[f.catalog[i].name,count,longest]
+			if next=='book':
+				status.text='산빛 저수지     /     %d종 중 %d종 발견' % [f.catalog.size(),discovered]
 			hint.text+='\n클릭해서 돌아가기'
 func _input(e):
 	if screen in ['lift','release','result']:
@@ -267,7 +272,12 @@ func _input(e):
 					f.beginner=not f.beginner
 					notify('자동 장력 보조' if f.beginner else '수동 장력 조절')
 			KEY_B:
-				if f.phase=='idle': f.bait=1-f.bait
+				if f.phase=='idle':
+					f.bait=1-f.bait
+					if f.bait==1:
+						notify('새우 미끼: 지렁이보다 메기가 나올 비중이 높아요')
+					else:
+						notify('지렁이 미끼: 새우보다 송사리와 잉어가 나올 비중이 높아요')
 			KEY_Q: f.cancel('채비 회수')
 			KEY_I: menu('bag')
 			KEY_J: menu('book')
