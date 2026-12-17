@@ -1,6 +1,7 @@
 extends RefCounted
 ## Isolated extended-collection schema. No I/O, save path, promotion, or migration.
-## Use only after an independent caller verifies profile ownership. Legacy rows stay v1.
+## A future caller must verify profile ownership separately. V1 and v2 are
+## separate histories permanently: no automatic migration, merge, or repair.
 const FORMAT := "sanbit.collection.v2"
 const MAX_ROWS := 20000
 const MAX_BYTES := 4000000
@@ -10,14 +11,25 @@ const STOCK_PREFIX := [
 	"mid_latitude_trout_or_salmon", "crucian_carp", "shiri", "northern_snakehead", "bluegill",
 ]
 const PLACES := ["bag", "tank", "release"]
-enum ReadError { NONE, CORRUPT, UNSUPPORTED_VERSION, OVERSIZE, CATALOG_MISMATCH, LEGACY_UNVERSIONED }
+enum ReadError {
+	NONE, CORRUPT, UNSUPPORTED_VERSION, OVERSIZE, CATALOG_MISMATCH, LEGACY_UNVERSIONED,
+	NONCANONICAL,
+}
 
-static func encode(rows: Array, catalog_keys: PackedStringArray) -> String:
+## Always returns {ok: bool, error: ReadError, text: String}. Do not use
+## text unless ok is true; every failure carries an empty text field.
+static func encode(rows: Array, catalog_keys: PackedStringArray) -> Dictionary:
 	var checked := _normalize(rows, catalog_keys)
 	if not checked.ok:
-		return ""
+		return _encode_failure(checked.error)
 	var result := _serialize(checked.rows)
-	return result if result.to_utf8_buffer().size() <= MAX_BYTES else ""
+	# Retain the byte cap as a second guard if row/key budgets change later.
+	if result.to_utf8_buffer().size() > MAX_BYTES:
+		return _encode_failure(ReadError.OVERSIZE)
+	return {"ok": true, "error": ReadError.NONE, "text": result}
+
+static func _encode_failure(error: ReadError) -> Dictionary:
+	return {"ok": false, "error": error, "text": ""}
 
 static func decode(text: String, catalog_keys: PackedStringArray) -> Dictionary:
 	if text.length() > MAX_BYTES or text.to_utf8_buffer().size() > MAX_BYTES:
@@ -42,9 +54,10 @@ static func decode(text: String, catalog_keys: PackedStringArray) -> Dictionary:
 	var checked := _normalize(rows, catalog_keys)
 	if not checked.ok:
 		return checked
-	# Reject duplicate fields or noncanonical representations. Never silently salvage.
+	# A parsed body can still contain ambiguous duplicate keys or alternate
+	# spellings. NONCANONICAL also fails closed; never rewrite it on read.
 	if _serialize(checked.rows) != text:
-		return _failure(ReadError.CORRUPT)
+		return _failure(ReadError.NONCANONICAL)
 	return checked
 
 static func _serialize(rows: Array) -> String:
