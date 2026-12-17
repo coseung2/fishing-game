@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: (?m)^Station shop: [1-9]\d* checks, 0 failures$
 ## Presentation-leaf tests with real Catalog/Wallet, disposable user:// only.
 const Shop := preload("res://scripts/shop/StationShop.gd")
 const Catalog := preload("res://scripts/shop/ShopCatalog.gd")

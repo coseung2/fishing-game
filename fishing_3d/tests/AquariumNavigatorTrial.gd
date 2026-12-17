@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: (?m)^Aquarium navigator: 57 checks, 0 failures$
 ## Standalone camera, gesture ownership, and projection checks, no catch/save changes.
 const Navigator := preload("res://scripts/aquarium/AquariumNavigator.gd")
 const WALL_Z := -1.94

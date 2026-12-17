@@ -1,0 +1,191 @@
+extends SceneTree
+## CI: (?m)^Cast depth: 35 checks, 0 failures$
+## Headless after project import: --script tests/CastDepthTrial.gd
+## Real input dispatch and stock physics through splash; named fixture poses are not a route test.
+
+const LAKE := preload("res://Lake.tscn")
+const DT := 1.0 / 60.0
+const RNG_PROBE := 92146
+var lake: Node
+var caption: Label
+var checks := 0
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(ok: bool, context: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		printerr("CAST_DEPTH_FAIL: ", context)
+
+func mouse(down: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = down
+	event.position = Vector2(root.size) * 0.5
+	event.global_position = event.position
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+	root.push_input(event, true)
+
+func tap(code: Key) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.physical_keycode = code
+		event.pressed = down
+		root.push_input(event, true)
+
+func enter() -> void:
+	mouse(true)
+	mouse(false)
+
+func hidden() -> bool:
+	lake.hud._process(0.0)
+	return not caption.is_visible_in_tree() and caption.text.is_empty()
+
+func cast(ticks: int) -> void:
+	mouse(true)
+	check(lake.f.phase == "charge" and hidden(), "no depth during charge")
+	# Charge is elapsed time only; keep the documented stance and power exact.
+	lake.f.tick(ticks * DT, lake.p)
+	mouse(false)
+
+func await_splash() -> void:
+	lake.set_physics_process(true)
+	for _frame in 80:
+		if lake.f.phase != "flight":
+			break
+		await physics_frame
+	lake.set_physics_process(false)
+	lake.hud._process(0.0)
+
+func accepted_cast(ticks: int, table: Array, description: String) -> float:
+	seed(RNG_PROBE)
+	var expected_wait := randf_range(2.6, 5.5)
+	var expected_index: int = table.pick_random()
+	var following_draw := randf()
+	seed(RNG_PROBE)
+	cast(ticks)
+	check(lake.f.phase == "flight" and hidden(), description + ": no depth in flight")
+	await await_splash()
+	var target: Vector3 = lake.f.target
+	var measured: float = -lake.w.height(target.x, target.z)
+	var centered: bool = absf(caption.get_rect().get_center().x - lake.hud.size.x * 0.5) < 1.0
+	check(lake.f.phase == "wait" and lake.ring_at.is_equal_approx(target) and lake.ring_time == 0.0,
+		description + ": real splash")
+	check(measured >= 0.12 and is_equal_approx(lake.f.cast_depth_m, measured)
+		and caption.is_visible_in_tree() and centered and caption.text == "찌 아래 수심 약 %.1f m" % measured,
+		description + ": estimate visible from actual splash coordinate")
+	check(lake.f.index == expected_index and is_equal_approx(lake.f.timer, -expected_wait)
+		and randf() == following_draw, description + ": existing bite timing and species RNG")
+	return measured
+
+## The game's own draw: every species once, twice when it likes the bait.
+## Read from the catalog so a new species needs no edit here.
+func tickets(kind: String) -> Array:
+	var table := []
+	for i in lake.f.catalog.size():
+		table.append(i)
+		if kind in lake.f.catalog[i].baits:
+			table.append(i)
+	return table
+
+func exercise() -> void:
+	check(lake.screen == "intro" and hidden(), "intro does not display a measurement")
+	enter()
+	check(lake.screen == "play" and lake.f.phase == "idle" and hidden(), "no cast/depth on entry")
+	var worm := tickets("worm")
+	var shrimp := tickets("shrimp")
+	await accepted_cast(36, worm, "stock intro stance")
+	var text_before := caption.text
+	tap(KEY_ESCAPE)
+	check(lake.screen == "pause" and hidden(), "pause hides measurement")
+	enter()
+	lake.hud._process(0.0)
+	check(lake.screen == "play" and lake.f.phase == "wait" and caption.text == text_before
+		and caption.is_visible_in_tree(), "resume retains estimated depth for the same cast")
+
+	# Advance the remaining original wait through the real bite handler.
+	lake.f.tick(-lake.f.timer + DT, lake.p)
+	check(lake.f.phase == "bite" and hidden(), "bite keeps its own cue")
+	mouse(true)
+	var state: Dictionary = lake.f.state
+	check(lake.f.phase == "fight" and not state.has("bottom_depth") and state.get("fish_depth") == 0.8
+		and state.get("bait_depth") == 0.65 and hidden(), "fight inputs unchanged")
+	mouse(false)
+	tap(KEY_Q)
+	check(lake.f.phase == "idle" and lake.f.cast_depth_m == 0.0 and hidden(), "Q clears the measurement")
+
+	tap(KEY_R)
+	var previous_toast: String = lake.message.text
+	tap(KEY_B)
+	check(lake.f.bait == 1 and hidden(), "changing bait never displays stale depth")
+	var bait_toast: String = lake.message.text
+	var bait_expiry: float = lake.expire
+	check(lake.hud.is_visible_in_tree() and not bait_toast.is_empty() and bait_toast != previous_toast
+		and bait_expiry > 0.0 and not lake.message.is_visible_in_tree(),
+		"B schedules a HUD toast without showing its backing Label")
+	var shallow: float = await accepted_cast(1, shrimp, "dock reset short cast")
+	check(lake.f.phase == "wait" and caption.is_visible_in_tree() and lake.message.text == bait_toast
+		and lake.expire > 0.0 and lake.expire < bait_expiry and not lake.message.is_visible_in_tree(),
+		"quick cast reaches WAIT before the bait toast expires, but its Label remains hidden")
+	tap(KEY_Q)
+	tap(KEY_R)
+	var deep: float = await accepted_cast(81, shrimp, "dock reset full cast")
+	check(shallow > 3.0 and shallow < 4.0 and deep > 6.0 and deep < 7.0,
+		"the exact centerline bed gives a distinct near/deep estimate")
+	tap(KEY_Q)
+
+	# Landward end of the same dry deck: a very short cast reaches submerged terrain
+	# under the deck. The stock under-pier guard, not dry land, rejects it.
+	lake.p.position = Vector3(0.0, 0.65, 38.2)
+	cast(1)
+	var target: Vector3 = lake.f.target
+	check(absf(target.x) < 1.6 and target.z > 22.7
+		and lake.w.height(target.x, target.z) <= -0.12 and lake.w.shore(0.0, 38.2) <= 6.0,
+		"under-pier fixture is wet, in range, and falls in the protected strip")
+	check(lake.f.phase == "idle" and not lake.f.held and lake.f.cast_depth_m == 0.0 and hidden(),
+		"under-pier cast stays rejected with no measurement")
+	# Face the flattened lodge bank from the deck. This is an exact dry target
+	# outside the protected strip; no procedural-noise assumption is needed.
+	lake.p.position = Vector3(0.31, 0.62, 27.0)
+	lake.p.rotation.y = PI * 0.95
+	cast(1)
+	target = lake.f.target
+	check(absf(target.x) > 1.6 and is_equal_approx(lake.w.height(target.x, target.z), 0.57),
+		"flattened dry bank outside the under-pier strip")
+	check(lake.f.phase == "idle" and lake.f.cast_depth_m == 0.0 and hidden(),
+		"dry cast stays rejected with no measurement")
+	check(lake.records.is_empty() and not FileAccess.file_exists(lake.save_path),
+		"cast estimates do not create a journal")
+
+func run() -> void:
+	if DisplayServer.get_name() != "headless":
+		printerr("Run CastDepthTrial with --headless --audio-driver Dummy.")
+		quit(2)
+		return
+	var folder := "user://cast-depth-trial-" + Crypto.new().generate_random_bytes(12).hex_encode()
+	if DirAccess.dir_exists_absolute(folder) or DirAccess.make_dir_absolute(folder) != OK:
+		quit(2)
+		return
+	lake = LAKE.instantiate()
+	lake.save_path = folder.path_join("journal.json")
+	root.add_child(lake)
+	lake.set_process(false)
+	lake.set_physics_process(false)
+	lake.landing.set_process(false)
+	await process_frame
+	caption = lake.hud.get("depth_label") as Label
+	var has_caption := caption != null
+	check(has_caption, "stock HUD has depth readout")
+	if has_caption:
+		await exercise()
+	lake.free()
+	check(DirAccess.remove_absolute(folder) == OK, "isolated unused test folder removed")
+	if has_caption and checks != 35:
+		failures += 1
+		printerr("CAST_DEPTH_FAIL: incomplete exercise")
+	print("Cast depth: %d checks, %d failures" % [checks, failures])
+	quit(0 if failures == 0 else 1)

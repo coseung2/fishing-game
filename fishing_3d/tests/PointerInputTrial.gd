@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: Fishing pointer: [1-9]\d* checks, 0 failures
 
 const Pointer = preload("res://scripts/input/FishingPointer.gd")
 const TOUCH := InputEvent.DEVICE_ID_EMULATION

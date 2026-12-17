@@ -1,4 +1,5 @@
 extends Control
+const SizeClass=preload('res://scripts/data/SizeClass.gd')
 const FONT=preload('res://Gowun.ttf')
 const GOLD=Color('ffdc94')
 const ICE=Color('ddf5ed')
@@ -64,7 +65,9 @@ func _draw():
 		draw_rect(Rect2(0,size.y-(i+1)*3.5,size.x,3.7),Color(.02,.07,.09,alpha))
 	var fish=game.f.catalog[int(r.id)]
 	var rarity={'common':'일반','uncommon':'고급','rare':'희귀'}.get(fish.rarity,'일반')
-	label_at(x,52,rarity+('     /     개인 최고 길이' if active_record else ''),21,GOLD)
+	var grade=SizeClass.of(int(r.id),r.cm)
+	label_at(x,52,rarity+'     /     '+SizeClass.NAMES[grade]+('     /     개인 최고 길이' if active_record else ''),21,GOLD)
+	if grade==SizeClass.TROPHY: draw_trophy(Vector2(x+FONT.get_string_size(fish.name,HORIZONTAL_ALIGNMENT_LEFT,-1,45).x*.5+118,96))
 	label_at(x,111,fish.name,45,Color.WHITE)
 	var weight='%.2f kg'%(r.grams/1000.) if r.grams>=1000 else '%d g'%r.grams
 	label_at(x,size.y-174,'%.1f cm      /      '%r.cm+weight,34,Color.WHITE)
@@ -82,6 +85,18 @@ func _draw():
 		option(rect(i),choices[i],hover==i,GOLD if i==2 else ICE)
 	if can_release_unrecorded:
 		option(unrecorded_rect(),'X   기록 없이 방생',hover==4,ICE,16)
+func draw_trophy(at):
+	var plate=StyleBoxFlat.new()
+	plate.bg_color=Color('5a3d0fd9')
+	plate.border_color=GOLD
+	plate.set_border_width_all(2)
+	plate.set_corner_radius_all(20)
+	draw_style_box(plate,Rect2(at-Vector2(92,20),Vector2(184,40)))
+	for side in [-1,1]:
+		var star=PackedVector2Array()
+		for k in 10: star.append(at+Vector2(side*66,0)+Vector2.UP.rotated(TAU*k/10.)*(11. if k%2==0 else 4.6))
+		draw_colored_polygon(star,GOLD)
+	label_at(at.x,at.y+8,'트로피',23,GOLD)
 func _set_confirmation(active):
 	confirming_unrecorded=active
 	dragging=false

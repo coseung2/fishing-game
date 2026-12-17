@@ -3,6 +3,7 @@ extends RefCounted
 ## before the UI adopts anything. Conflict checks are optimistic, not a process lock.
 
 const DEFAULT_PATH := "user://aquarium_decor_v1.json"
+const CORRUPT_BACKUP_NOTICE := "꾸미기 백업을 읽을 수 없어요. 확인된 배치는 볼 수 있지만 지금은 편집할 수 없어요."
 const VERSION := 1
 const GRID := 0.36
 const MIN_CELL := Vector2i(-5, -2)
@@ -19,6 +20,7 @@ var _path: String
 var _data := _blank()
 var _primary_digest := ""
 var _backup_digest := ""
+var _corrupt_backup_with_valid_primary := false
 
 
 func _init(path: String = DEFAULT_PATH) -> void:
@@ -43,6 +45,14 @@ func _init(path: String = DEFAULT_PATH) -> void:
 		notice = "꾸미기 저장 파일을 읽지 못했어요. 원본은 그대로 두었어요."
 		if not _data.items.is_empty():
 			notice += " 확인된 배치만 볼 수 있어요."
+		_corrupt_backup_with_valid_primary = primary.present and primary.error == OK \
+			and backup.present and backup.error == ERR_FILE_CORRUPT
+		if _corrupt_backup_with_valid_primary:
+			notice = CORRUPT_BACKUP_NOTICE
+
+
+func is_read_only_due_to_corrupt_backup() -> bool:
+	return _corrupt_backup_with_valid_primary
 
 
 static func _blank() -> Dictionary:

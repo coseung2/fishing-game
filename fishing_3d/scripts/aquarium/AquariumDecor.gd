@@ -45,6 +45,7 @@ var _red: StandardMaterial3D
 var _ui: Control
 var _toggle: Button
 var _panel: PanelContainer
+var _browse_notice: PanelContainer
 var _header: Label
 var _message: Label
 var _place_button: Button
@@ -87,6 +88,7 @@ func set_active(active: bool) -> void:
 		_set_editing(false)
 		clear_input()
 	_ui.visible = active
+	_update_browse_notice()
 
 
 func _refresh_storage() -> void:
@@ -236,6 +238,7 @@ func _set_editing(on: bool) -> void:
 		if focus != null and _ui.is_ancestor_of(focus):
 			focus.release_focus()
 	_update_preview()
+	_update_browse_notice()
 	editing_changed.emit(on)
 
 
@@ -428,12 +431,17 @@ func _update_preview() -> void:
 	elif _tool == Tool.REMOVE:
 		prompt = "이 장식을 빼려면 확정해 주세요."
 	var display := _toast if not _toast.is_empty() else (invalid if not invalid.is_empty() else prompt)
-	_message.text = display
+	_message.text = invalid if _journal.is_read_only_due_to_corrupt_backup() else display
 	_message.modulate = Color("#efd8b7") if not invalid.is_empty() else Color("#d2f0e6")
 	for i in range(_kind_buttons.size()):
 		_kind_buttons[i].set_pressed_no_signal(_tool == Tool.PLACE and Journal.KINDS[i] == _kind)
 	for b in _option_buttons:
 		b.disabled = _journal.load_error != OK
+
+
+func _update_browse_notice() -> void:
+	_browse_notice.visible = _active and not _editing and _journal != null \
+		and _journal.is_read_only_due_to_corrupt_backup()
 
 
 func _mesh(label: StringName, model: Mesh, surface: Material) -> MeshInstance3D:
@@ -564,6 +572,22 @@ func _build_ui(existing: CanvasLayer) -> void:
 	_message.add_theme_font_size_override(&"font_size",19)
 	body.add_child(_message)
 	_panel.hide()
+	_browse_notice = PanelContainer.new()
+	_browse_notice.name = &"AquariumDecorReadOnlyNotice"
+	_browse_notice.position = _panel.position
+	_browse_notice.custom_minimum_size.x = _panel.custom_minimum_size.x
+	_browse_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_browse_notice.add_theme_stylebox_override(&"panel",_style(Color("#122932ed"),Color("#709991"),12))
+	var notice := Label.new()
+	notice.text = Journal.CORRUPT_BACKUP_NOTICE
+	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	notice.custom_minimum_size = Vector2(336,55)
+	notice.add_theme_font_size_override(&"font_size",19)
+	notice.modulate = Color("#efd8b7")
+	notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_browse_notice.add_child(notice)
+	_ui.add_child(_browse_notice)
+	_browse_notice.hide()
 	_ui.hide()
 
 

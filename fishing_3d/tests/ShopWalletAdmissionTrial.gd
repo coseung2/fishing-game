@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: (?m)^Shop wallet admission: [1-9]\d* checks, 0 failures$
 ## Real-wallet admission tests; only private disposable user:// children.
 const Admit := preload("res://scripts/shop/ShopWalletAdmission.gd")
 const Wallet := preload("res://scripts/shop/ShopWallet.gd")
