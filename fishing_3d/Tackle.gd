@@ -2,7 +2,7 @@ extends Node3D
 var pieces=[]
 var rod=Node3D.new()
 var bob=Node3D.new()
-var tip=Marker3D.new()
+var tip: Marker3D = Marker3D.new()
 var line=MeshInstance3D.new()
 var straight_line:=CylinderMesh.new()
 var cast_line:=ImmediateMesh.new()
