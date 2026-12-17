@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: CATCHES 50 TANK \d+
 var caught=0
 func _initialize():
 	check.call_deferred()

@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: (?m)^Bait notebook: 64 checks, 0 failures$
 ## After importing: godot --headless --audio-driver Dummy --path fishing_3d --script tests/BaitNotebookTrial.gd
 ## Inject key/mouse events at the root viewport, known catch sizes at the landed signal,
 ## not at the journal, to exercise the real card, failed save, disposition and reload.

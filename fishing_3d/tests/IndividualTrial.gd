@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: (?m)^Individuals: [1-9]\d* checks, 0 failures$
 ## Fish of one species differ, and one fish stays itself from hook to restart.
 const Specimen := preload("res://Specimen.gd")
 const Individual := preload("res://scripts/data/Individual.gd")

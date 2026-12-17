@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: caught \[50,\s*50\] mean seconds
 func _initialize():
 	trial.call_deferred()
 func trial():

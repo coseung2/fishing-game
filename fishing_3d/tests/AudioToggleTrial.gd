@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: Audio toggle: 39 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/AudioToggleTrial.gd
 ## Checks key routing and playback state, not speaker output.

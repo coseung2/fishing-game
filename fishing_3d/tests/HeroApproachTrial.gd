@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: Hero approach: 5 round trips, 5 casts, 0 failures
 
 var lake
 var walker: CharacterBody3D

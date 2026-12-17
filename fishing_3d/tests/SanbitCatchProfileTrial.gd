@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: (?m)^SANBIT_PROFILE_SOURCE_TRIAL \{"arm":"candidate","checks":1490,"failures":0,"trace_rows":1012,"trace_sha256":"[0-9a-f]{64}"\}$
 ## Real Angling methods with fixture-controlled initial phases/seeds.
 ## This is not a physical-input, Lake, renderer or save-loop assertion.
 const PROFILE := "res://scripts/data/SanbitCatchProfile.gd"

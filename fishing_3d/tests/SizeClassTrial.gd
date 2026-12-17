@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: (?m)^Size classes: [1-9]\d* checks, 0 failures$
 ## Size classes, their odds, their looks and what the card and notebook say.
 const Size := preload("res://scripts/data/SizeClass.gd")
 const Specimen := preload("res://Specimen.gd")

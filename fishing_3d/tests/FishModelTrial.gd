@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: (?m)^Fish models: [1-9]\d* species, \d+ checks, 0 failures$
 ## Every jointed species must be one closed body, unit length, head at +X, and
 ## must really bend. Headless: --script tests/FishModelTrial.gd
 const Specimen := preload("res://Specimen.gd")

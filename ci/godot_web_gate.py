@@ -21,25 +21,11 @@ PINS = {
     TEMPLATES: "d80001711c07973b1fd3e88077ba99644e19db7c9e52627e16f38a2937879f809f94dbd8493936fb8204908bbc57a521d41173dce5208061fe4c99772490c541",
 }
 
-# Each feature and test land together. Pin merged features in REQUIRED so
-# deleting both sides cannot turn a required check into a silent skip.
-REQUIRED = ("journal", "audio", "profile", "notebook", "pointer", "pointer-ux", "hero",
-            "decor", "navigator", "aquarium", "models", "sizes", "individuals")
-FEATURES = {
-    "notebook": ("Lake.gd", "BaitNotebookTrial", r"(?m)^Bait notebook: 64 checks, 0 failures$"),
-    "profile": ("scripts/data/SanbitCatchProfile.gd", "SanbitCatchProfileTrial", r'(?m)^SANBIT_PROFILE_SOURCE_TRIAL \{"arm":"candidate","checks":1490,"failures":0,"trace_rows":1012,"trace_sha256":"[0-9a-f]{64}"\}$'),
-    "audio": ("Lake.gd", "AudioToggleTrial", r"Audio toggle: 39 checks, 0 failures"),
-    "journal": ("scripts/save/CatchJournal.gd", "CatchJournalTrial", r"Catch journal: [1-9]\d* checks, 0 failures"),
-    "individuals": ("scripts/data/Individual.gd", "IndividualTrial", r"(?m)^Individuals: [1-9]\d* checks, 0 failures$"),
-    "sizes": ("scripts/data/SizeClass.gd", "SizeClassTrial", r"(?m)^Size classes: [1-9]\d* checks, 0 failures$"),
-    "models": ("catch/models/", "FishModelTrial", r"(?m)^Fish models: [1-9]\d* species, \d+ checks, 0 failures$"),
-    "pointer": ("scripts/input/FishingPointer.gd", "PointerInputTrial", r"Fishing pointer: [1-9]\d* checks, 0 failures"),
-    "hero": ("assets/HeroApproach.gd", "HeroApproachTrial", r"Hero approach: 5 round trips, 5 casts, 0 failures"),
-    "pointer-ux": ("scripts/input/FishingPointer.gd", "PointerUxTrial", r"(?m)^Pointer UX: 19 checks, 0 failures$"),
-    "decor": ("scripts/aquarium/AquariumDecor.gd", "AquariumDecorTrial", r"(?m)^AQUARIUM_DECOR_TRIAL local: 105 checks, 0 failures$"),
-    "navigator": ("scripts/aquarium/AquariumNavigator.gd", "AquariumNavigatorTrial", r"(?m)^Aquarium navigator: 57 checks, 0 failures$"),
-    "aquarium": ("assets/AquariumPresentation.gd", "AquariumFeatureTrial", r"(?m)^AQUARIUM_FEATURE_TRIAL 317 checks / 0 failures$"),
-}
+# A test joins the gate by naming the output that proves it passed, on its own
+# line near the top: "## CI: <regular expression>". Repeat the line to require
+# several. A new test therefore never edits this file. Deleting gated tests
+# cannot pass unnoticed: fewer than MIN_TRIALS fails the gate.
+MIN_TRIALS = 16
 # Seed, then reopen in a second process. This trial only accepts its own empty profile.
 DECOR_NOTICE = "tests/AquariumDecorReadOnlyTrial.gd"
 
@@ -110,32 +96,19 @@ def install(work, archives):
                 (work / ENGINE).chmod(0o700)
 
 
-def select_checks(project, required):
-    """Allow an unmerged feature to be absent, never a half-present pair."""
-    unknown = set(required) - set(FEATURES) - {"pck"}
-    if unknown:
-        raise SystemExit(f"Unknown required features: {sorted(unknown)}")
-
-    def included(name, source, test):
-        path, suite = project / source, project / test
-        if name not in required and not path.exists() and not suite.exists():
-            return False
-        if not (path.is_dir() if source.endswith("/") else path.is_file()):
-            raise SystemExit(f"Missing {name} feature: {source} (paired with {test})")
-        if not suite.is_file():
-            raise SystemExit(f"Missing {name} test: {test} (paired with {source})")
-        return True
-
-    trials = {
-        "Smoke": r"CATCHES 50 TANK \d+",
-        "TechniqueTrial": r"caught \[50,\s*50\] mean seconds",
-        "CatchTrial": r"Catch trial: 5 journal entries, 2 in tank",
-    }
-    for feature, (source, name, marker) in FEATURES.items():
-        if included(feature, source, f"tests/{name}.gd"):
-            trials[name] = marker
-    inventory = included("pck", "tools/pck_inventory.py", "tools/test_pck_inventory.py")
-    return trials, inventory
+def select_checks(project):
+    """Every test that declares its proof, and the PCK check when its tool is present."""
+    trials = {}
+    for suite in sorted((project / "tests").glob("*.gd")):
+        proof = re.findall(r"(?m)^## CI: (.+?)\s*$", suite.read_text(encoding="utf-8"))
+        if proof:
+            trials[suite.stem] = proof
+    if len(trials) < MIN_TRIALS:
+        raise SystemExit(f"Only {len(trials)} gated tests, expected at least {MIN_TRIALS}")
+    tool, test = project / "tools/pck_inventory.py", project / "tools/test_pck_inventory.py"
+    if tool.exists() != test.exists():
+        raise SystemExit("PCK inventory tool and its test must land together")
+    return trials, tool.exists()
 
 
 def verify_inventory(project, env, pck):
@@ -167,9 +140,9 @@ def verify_inventory(project, env, pck):
           f"{missing} absent remap targets, {len(report['remap_metadata_unparsed'])} unparsed remaps")
 
 
-def verify(work, required=()):
+def verify(work):
     project = work / "fishing_3d"
-    trials, inventory = select_checks(project, (*REQUIRED, *required))
+    trials, inventory = select_checks(project)
     env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"),
            "PATH": os.defpath, "LANG": "C.UTF-8"}
 
@@ -182,13 +155,14 @@ def verify(work, required=()):
         )
         log = re.sub(r"\x1b\[[\d;]*m", "", result.stdout)
         errors = [line for line in log.splitlines() if "ERROR:" in line]
-        proof = re.search(marker, log) if marker else None
-        if result.returncode or errors or (marker and not proof):
+        markers = [marker] if isinstance(marker, str) else marker or []
+        missing = [m for m in markers if not re.search(m, log)]
+        if result.returncode or errors or missing:
             for line in (errors[:25] + log.splitlines()[-30:]):
                 print("  " + line.replace("::", ": :"))
-            raise SystemExit(f"Godot gate failed (exit {result.returncode}, expected {marker!r})")
-        if proof:
-            print(proof.group())
+            raise SystemExit(f"Godot gate failed (exit {result.returncode}, missing {missing!r})")
+        for m in markers:
+            print(re.search(m, log).group())
 
     run("--version", marker=r"4\.6\.1\.stable\.official\.14d19694e")
     run("--import", limit=600)
@@ -222,14 +196,12 @@ def verify(work, required=()):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archives", type=Path, help="Reuse the two pinned release archives offline")
-    parser.add_argument("--require", choices=(*FEATURES, "pck"), action="append", default=[],
-                        help="Require this feature and its tests even if both are absent; repeat for more")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="fishing-gate-") as tmp:
         work = Path(tmp)
         copy_project(work)
         install(work, args.archives)
-        verify(work, args.require)
+        verify(work)
 
 
 if __name__ == "__main__":
