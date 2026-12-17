@@ -227,7 +227,7 @@ func menu(next):
 			status.hide()
 		'intro','pause':
 			title.text='산빛 저수지' if next=='intro' else '잠시 쉬어 가기'
-			hint.text='클릭하면 낚시터로    /    마우스로 시점 이동     WASD 걷기     Shift 달리기     Space 점프\n왼쪽 버튼을 길게 눌렀다 놓아 던지기     입질이 오면 계속 누르기\nB 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     Esc 일시 정지'
+			hint.text='클릭하면 낚시터로    /    마우스로 시점 이동     WASD 걷기     Shift 달리기     Space 점프\n왼쪽 버튼을 길게 눌렀다 놓아 던지기     입질이 오면 계속 누르기\nB 지렁이/새우   N 작은 물고기 미끼 전환   I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     Esc 일시 정지'
 		'tank':
 			title.text='나의 수족관'
 			title.anchor_top=.085
@@ -271,10 +271,18 @@ func _input(e):
 				if f.phase=='idle':
 					f.beginner=not f.beginner
 					notify('자동 장력 보조' if f.beginner else '수동 장력 조절')
-			KEY_B:
+			KEY_B,KEY_N:
 				if f.phase=='idle':
-					f.bait=1-f.bait
-					if f.bait==1:
+					if e.physical_keycode==KEY_N:
+						if e.ctrl_pressed or e.alt_pressed or e.meta_pressed: return
+						f.minnow_equipped=not f.minnow_equipped
+					elif f.minnow_equipped:
+						f.minnow_equipped=false
+					else:
+						f.bait=1-f.bait
+					if f.minnow_equipped:
+						notify('작은 물고기 미끼: 새우보다 농어와 송어/연어 비중이 높아요')
+					elif f.bait==1:
 						notify('새우 미끼: 지렁이보다 메기가 나올 비중이 높아요')
 					else:
 						notify('지렁이 미끼: 새우보다 송사리와 잉어가 나올 비중이 높아요')

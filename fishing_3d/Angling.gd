@@ -15,6 +15,8 @@ var hooked_cm=0.0
 var tech=preload('res://Technique.gd').new()
 var beginner=true
 var held=false
+# Keep B's last ordinary selection while the separate N option is equipped.
+var minnow_equipped:=false
 var bait=0
 var baits=['worm','shrimp']
 var power=0.0
@@ -63,9 +65,10 @@ func tick(dt,player):
 				phase='wait'
 				timer=-randf_range(2.6,5.5)
 				var choices=[]
+				var selected: String='minnow' if minnow_equipped else baits[bait]
 				for i in catalog.size():
 					choices.append(i)
-					if baits[bait] in catalog[i].baits: choices.append(i)
+					if selected in catalog[i].baits: choices.append(i)
 				index=choices.pick_random()
 		'wait':
 			bob.y=.03+sin(timer*3)*.033
