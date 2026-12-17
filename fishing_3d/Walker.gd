@@ -5,6 +5,8 @@ var stride := 0.0
 var zoom := false
 const CAST_RADIUS := 1.2
 var wait_for_keys := false
+## Set by the current place; the angler stays within this many metres of its centre.
+var bound := 71.0
 
 func _controls_down() -> bool:
 	for key in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_SPACE, KEY_SHIFT]:
@@ -62,7 +64,7 @@ func step(dt, can_walk, stance = null):
 	velocity.y -= dt*14
 	var old = position
 	move_and_slide()
-	var unsafe := Vector2(position.x,position.z).length()>71 or position.y < -.04
+	var unsafe := Vector2(position.x,position.z).length()>bound or position.y < -.04
 	if planted and (position.x!=old.x or position.z!=old.z):
 		var offset := Vector2(position.x-stance.x,position.z-stance.z)
 		unsafe = unsafe or offset.length_squared()>CAST_RADIUS*CAST_RADIUS or not _supported()

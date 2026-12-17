@@ -1,0 +1,1068 @@
+extends Node3D
+## Shared map contract and building blocks. Every fishing place is a Node3D
+## whose surface is y=0 water, a height field, solids for walking and the
+## methods below, which Lake, Angling, Hud and Landing read.
+##
+## Contract (defaults are the Sanbit reservoir's, so it overrides nothing):
+##   shore(x,z)       signed metres from the waterline, land positive
+##   height(x,z)      ground or bed height; casts need <= -0.12 at the target
+##   cast_blocked(p)  water that must not be fished (under a pier, a rock)
+##   spawn / reset    where the angler stands and looks on arrival and on R
+##   species_weights  relative odds per catalog row, from MapCatalog; [] keeps the old pool
+const Props=preload('res://assets/Props.gd')
+const MapCatalog=preload('res://maps/MapCatalog.gd')
+const PLANKS=['855841','704d3b','80543b','936447','51362a','432e27','4c3528','855139','72422a','6b4836','634838','614535']
+var noise=FastNoiseLite.new()
+var mats={}
+var trees=[]
+var sun=DirectionalLight3D.new()
+var water
+var reflection=SubViewport.new()
+var mirror=Camera3D.new()
+## The angler may not walk further than this from the origin.
+var walk_radius:=71.0
+## Set by MapCatalog.create; the reservoir is also built directly by Lake.
+var place_id:='sanbit_reservoir'
+func _init():
+	motion_rng.seed=hash(get_script().resource_path)
+	_track.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_track.frequency=.05
+
+# --- Contract -------------------------------------------------------------
+
+func shore(x,z):
+	return Vector2(x,z).length()-37
+func height(x,z):
+	return -shore(x,z)*-.1
+func cast_blocked(target:Vector3)->bool:
+	return false
+func spawn()->Dictionary:
+	return {'position':Vector3(.31,.62,27),'yaw':.43,'pitch':-.11}
+func reset_point()->Dictionary:
+	return {'position':Vector3(0,.65,36),'yaw':0.0,'pitch':-.11}
+func species_weights()->Array:
+	return MapCatalog.find(place_id).get('species',[])
+func has_shop()->bool:
+	return false
+## Muffles the outdoor ambience while under a roof.
+func indoor(_at:Vector3)->bool:
+	return false
+## Ambience levels in dB at the waterline: birds, wind and lapping water.
+func ambience()->Dictionary:
+	return {'birds':-19.0,'wind':-19.0,'shore':-10.0}
+## Where the wooden "other places" sign stands: just to the angler's right
+## on arrival, on the floor they stand on. Pressing E beside it opens the
+## place picker. Maps whose spawn edge is awkward may move it.
+func travel_sign()->Dictionary:
+	var s:=spawn()
+	var yaw:float=s.yaw
+	var right:=Vector3(cos(yaw),0,-sin(yaw))
+	var ahead:=Vector3(-sin(yaw),0,-cos(yaw))
+	return {'position':s.position+right*1.25+ahead*.35,'yaw':yaw}
+
+## Set once the sign is built; Lake measures the angler's distance to it.
+var travel_sign_at:=Vector3.INF
+
+func build_travel_sign() -> void:
+	if has_node('TravelSign'): return
+	var at:=travel_sign()
+	var root:=Node3D.new()
+	root.name='TravelSign'
+	root.position=at.position
+	root.rotation.y=at.yaw
+	add_child(root)
+	var wood=material('704d3b')
+	var post:=BoxMesh.new()
+	post.size=Vector3(.1,2.9,.1)
+	draw_mesh(root,post,Vector3(0,-.15,0),wood)
+	# The board turns to face the arrival spot (local -x, slightly behind).
+	var board:=Node3D.new()
+	board.position=Vector3(0,1.18,0)
+	board.rotation.y=atan2(-1.25,.35)
+	root.add_child(board)
+	var plank:=BoxMesh.new()
+	plank.size=Vector3(.98,.44,.06)
+	draw_mesh(board,plank,Vector3.ZERO,wood)
+	for side in [0.0,PI]:
+		var caption:=Label3D.new()
+		caption.font=preload('res://Gowun.ttf')
+		caption.font_size=30
+		caption.pixel_size=.0036
+		caption.double_sided=false
+		caption.modulate=Color('fff1cd')
+		caption.outline_modulate=Color('243632')
+		caption.outline_size=6
+		caption.text='다른 낚시터\nE'
+		caption.rotation.y=side
+		caption.position=Vector3(0,0,.06 if side==0.0 else -.06)
+		board.add_child(caption)
+	travel_sign_at=at.position
+
+## A place opened by the catalogue gets a private construction stream before entering the
+## tree. The original direct Reservoir boot still uses the legacy globals.
+var _construction_rng: RandomNumberGenerator
+var _construction_float := PackedFloat32Array([0.0])
+const BUILD_UINT32_SPAN := 4294967296.0
+
+func enable_private_construction_rng() -> void:
+	_construction_rng=RandomNumberGenerator.new()
+
+func _seed_construction(value: int) -> void:
+	if _construction_rng==null:
+		seed(value)
+	else:
+		_construction_rng.seed=value
+
+func _build_randf() -> float:
+	if _construction_rng==null:
+		return randf()
+	# Godot 4.6.1's global randf uses one PCG word rounded as binary32,
+	# unlike RandomNumberGenerator.randf(). Preserve the authored layout.
+	_construction_float[0]=float(_construction_rng.randi())/BUILD_UINT32_SPAN
+	return _construction_float[0]
+
+func _build_randf_range(low: float, high: float) -> float:
+	if _construction_rng==null:
+		return randf_range(low,high)
+	# Match the double sampler used by the pinned Godot build's global range.
+	# The local real_t range normally consumes a different number of words.
+	var selector := _construction_rng.randi()
+	var value := 0.0
+	if selector!=0:
+		var scale := 1.0/(BUILD_UINT32_SPAN*BUILD_UINT32_SPAN)
+		while (selector & 0x80000000)==0:
+			selector <<= 1
+			scale *= 0.5
+		var upper := _construction_rng.randi() | 0x80000000
+		var lower := _construction_rng.randi() | 1
+		var significand := float(upper)*BUILD_UINT32_SPAN+float(lower)
+		value=significand*scale
+	return value*(high-low)+low
+
+func _build_randi_range(low: int, high: int) -> int:
+	return randi_range(low,high) if _construction_rng==null else _construction_rng.randi_range(low,high)
+
+func _build_pick(values: Array) -> Variant:
+	if _construction_rng==null or values.is_empty():
+		return values.pick_random()
+	return values[_construction_rng.randi()%values.size()]
+
+# --- Building blocks (unchanged from the original reservoir) ---------------
+
+func material(hex):
+	if not mats.has(hex):
+		var m = StandardMaterial3D.new()
+		m.albedo_color = Color(hex)
+		m.roughness = .83
+		if hex == 'ffcf80':
+			m.emission_enabled = true
+			m.emission = Color('ffb04c')
+			m.emission_energy_multiplier = .34
+		if hex in PLANKS:
+			m.albedo_texture = preload('res://nature/weathered_planksDiffuse.webp')
+			m.normal_enabled = true
+			m.normal_texture = preload('res://nature/weathered_planksnor_gl.webp')
+			m.uv1_triplanar=true
+			m.uv1_world_triplanar=true
+			m.uv1_scale=Vector3(.23,.34,.41)
+			m.albedo_color = Color('cdbaa5').lerp(Color.WHITE,_build_randf()*.52)
+		mats[hex] = m
+	return mats[hex]
+func draw_mesh(parent,geo,pos,mat):
+	var o = MeshInstance3D.new()
+	o.mesh = geo
+	o.position = pos
+	o.material_override = mat
+	parent.add_child(o)
+	return o
+func solid(pos,size):
+	var b = StaticBody3D.new()
+	var c = CollisionShape3D.new()
+	c.shape = BoxShape3D.new()
+	c.shape.size = size
+	b.add_child(c)
+	b.position = pos
+	add_child(b)
+func box(pos,size,hex,collide=false):
+	var g = BoxMesh.new()
+	g.size = size
+	if collide: solid(pos,size)
+	return draw_mesh(self,g,pos,material(hex))
+func batch(geo,poses,mat):
+	var mm=MultiMesh.new()
+	mm.transform_format=MultiMesh.TRANSFORM_3D
+	mm.mesh=geo
+	mm.instance_count=poses.size()
+	for i in poses.size(): mm.set_instance_transform(i,poses[i])
+	var node=MultiMeshInstance3D.new()
+	node.multimesh=mm
+	node.material_override=mat
+	add_child(node)
+	return node
+func reflect_lake(cam):
+	var size=get_viewport().get_visible_rect().size
+	var width=640 if sun.shadow_enabled else 384
+	var resolution=Vector2i(width,maxi(144,roundi(width*size.y/size.x)))
+	if reflection.size!=resolution: reflection.size=resolution
+	mirror.fov=cam.fov
+	var direction=(-cam.global_basis.z).bounce(Vector3.UP)
+	var point=cam.global_position*Vector3(1,-1,1)
+	mirror.look_at_from_position(point,point+direction,Vector3.UP)
+
+# --- Building blocks for the newer places ----------------------------------
+
+## A solid box turned by a basis, for ramps, decks and arches.
+func solid_at(xf:Transform3D,size:Vector3):
+	var b=StaticBody3D.new()
+	var c=CollisionShape3D.new()
+	c.shape=BoxShape3D.new()
+	c.shape.size=size
+	b.add_child(c)
+	b.transform=xf
+	add_child(b)
+	return b
+## Visible and walkable box turned by a basis.
+func slab(xf:Transform3D,size:Vector3,mat,collide=true):
+	var g=BoxMesh.new()
+	g.size=size
+	var o=MeshInstance3D.new()
+	o.mesh=g
+	o.transform=xf
+	o.material_override=mat
+	add_child(o)
+	if collide: solid_at(xf,size)
+	return o
+## Scanned or photographed surface from assets/materials, tiled in world space.
+func surface(id,scale:=.5,tint:=Color.WHITE):
+	var key='surface:%s:%.2f:%s'%[id,scale,tint.to_html()]
+	if not mats.has(key):
+		var m=StandardMaterial3D.new()
+		m.albedo_texture=load(Props.DIR+id+'_diff.webp')
+		m.normal_enabled=true
+		m.normal_texture=load(Props.DIR+id+'_nor.webp')
+		m.roughness_texture=load(Props.DIR+id+'_rough.webp')
+		m.uv1_triplanar=true
+		m.uv1_world_triplanar=true
+		m.uv1_scale=Vector3.ONE*scale
+		m.albedo_color=tint
+		mats[key]=m
+	return mats[key]
+func stone(tint:=Color('897e70')):
+	var key='stone:'+tint.to_html()
+	if not mats.has(key):
+		var m=StandardMaterial3D.new()
+		m.albedo_texture=preload('res://nature/rocky_terrain_02Diffuse.webp')
+		m.normal_enabled=true
+		m.normal_texture=preload('res://nature/rocky_terrain_02nor_gl.webp')
+		m.uv1_world_triplanar=true
+		m.uv1_triplanar=true
+		m.albedo_color=tint
+		mats[key]=m
+	return mats[key]
+func paint(hex,rough:=.7,metal:=0.0):
+	var key='paint:%s:%.2f:%.2f'%[hex,rough,metal]
+	if not mats.has(key):
+		var m=StandardMaterial3D.new()
+		m.albedo_color=Color(hex)
+		m.roughness=rough
+		m.metallic=metal
+		mats[key]=m
+	return mats[key]
+func glow(hex,energy:=1.0):
+	var key='glow:%s:%.2f'%[hex,energy]
+	if not mats.has(key):
+		var m=StandardMaterial3D.new()
+		m.albedo_color=Color(hex)
+		m.emission_enabled=true
+		m.emission=Color(hex)
+		m.emission_energy_multiplier=energy
+		mats[key]=m
+	return mats[key]
+
+## Height field from height(x,z) and ground_color(x,z), cells metres apart,
+## with collision for the walker. The ground texture is tiled in world space.
+## Ambient occlusion is baked once into the vertex colours from the height
+## grid (open sky over each vertex in six directions), so hollows, banks and
+## gorge floors darken without any runtime cost.
+## alt: [albedo, normal, uv scale, gain] of a second ground texture, shown
+## where ground_color's alpha is 0 (sand, gravel); main where it is 1.
+func ground(cells:int,step:float,diffuse:Texture2D,normal:Texture2D,uv:=.25,ao_strength:=.55,alt:=[]):
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half=cells*.5*step
+	var row=cells+1
+	var hs=PackedFloat32Array()
+	hs.resize(row*row)
+	for j in row:
+		for i in row:
+			hs[j*row+i]=height(i*step-half,j*step-half)
+	var dirs=[Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1),Vector2i(1,1),Vector2i(-1,-1)]
+	for j in row:
+		for i in row:
+			var x=i*step-half
+			var z=j*step-half
+			var h0=hs[j*row+i]
+			var open=0.0
+			for d in dirs:
+				var rise=0.0
+				for k in [1,3,6,10]:
+					var ii=clampi(i+d.x*k,0,cells)
+					var jj=clampi(j+d.y*k,0,cells)
+					rise=maxf(rise,(hs[jj*row+ii]-h0)/(k*step*(1.41 if d.x!=0 and d.y!=0 else 1.0)))
+				open+=1.0-clampf(atan(rise)/1.3,0.0,1.0)
+			var ao=lerpf(1.0,open/dirs.size(),ao_strength)
+			var c:Color=ground_color(x,z)
+			st.set_color(Color(c.r*ao,c.g*ao,c.b*ao,c.a))
+			st.add_vertex(Vector3(x,h0,z))
+			if i>0 and j>0:
+				var t=j*row+i
+				for v in [t-row-1,t-row,t,t-row-1,t,t-1]: st.add_index(v)
+	st.generate_normals()
+	var mat=StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo=true
+	mat.albedo_texture=diffuse
+	mat.normal_enabled=true
+	mat.normal_texture=normal
+	mat.uv1_triplanar=true
+	mat.uv1_world_triplanar=true
+	mat.uv1_scale=Vector3.ONE*uv
+	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	if alt.size()>=2:
+		mat=shaded('res://maps/Ground.gdshader',{'main_albedo':diffuse,'main_normal':normal,'main_scale':uv,
+			'alt_albedo':alt[0],'alt_normal':alt[1],'alt_scale':alt[2] if alt.size()>2 else .3,'alt_gain':alt[3] if alt.size()>3 else 1.8})
+	var land=draw_mesh(self,st.commit(),Vector3.ZERO,mat)
+	land.create_trimesh_collision()
+	return land
+func ground_color(_x,_z)->Color:
+	return Color('8d8a74')
+
+## Sky, fog, sun and the reflective water plane. Every key is optional.
+func weather(o:Dictionary):
+	var env=Environment.new()
+	var world=WorldEnvironment.new()
+	world.environment=env
+	env.background_mode=Environment.BG_SKY
+	env.sky=Sky.new()
+	var sky=ShaderMaterial.new()
+	sky.shader=preload('res://Clouds.gdshader')
+	for k in ['horizon','zenith','cloud_light','cloud_dark','cover']:
+		if o.has(k): sky.set_shader_parameter(k,o[k])
+	env.sky.sky_material=sky
+	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color=o.get('ambient',Color('c3d2dc'))
+	env.ambient_light_energy=o.get('ambient_energy',.73)
+	env.fog_enabled=true
+	env.fog_density=o.get('fog',.0056)
+	env.fog_light_color=o.get('fog_color',Color('97abb4'))
+	haze_color=env.fog_light_color
+	haze_density=env.fog_density
+	env.fog_sun_scatter=o.get('sun_scatter',0.0)
+	env.fog_sky_affect=o.get('fog_sky',1.0)
+	# Film curve and a soft bloom for the newer places (Hable is FILMIC).
+	env.tonemap_mode=o.get('tonemap',Environment.TONE_MAPPER_LINEAR)
+	env.tonemap_exposure=o.get('exposure',1.0)
+	env.tonemap_white=o.get('white',1.0)
+	if o.get('bloom',0.0)>0.0:
+		env.glow_enabled=true
+		env.glow_intensity=o.bloom
+		env.glow_bloom=.04
+		env.glow_hdr_threshold=o.get('bloom_threshold',1.0)
+		env.glow_blend_mode=Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	add_child(world)
+	sun.rotation_degrees=o.get('sun_angle',Vector3(-32,72,0))
+	sun.light_color=o.get('sun_color',Color('ffe3ba'))
+	sun.light_energy=o.get('sun_energy',1.04)
+	sun.light_angular_distance=.25
+	sun.shadow_enabled=true
+	sun.directional_shadow_max_distance=48
+	add_child(sun)
+	var g=PlaneMesh.new()
+	var span=o.get('water_size',110.0)
+	swell=o.get('swell',0.0)
+	g.size=Vector2(span,span)
+	if o.get('swell',0.0)>0.0:
+		g.subdivide_width=int(span/5.0)
+		g.subdivide_depth=int(span/5.0)
+	var m=ShaderMaterial.new()
+	m.shader=load('res://Water.gdshader')
+	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity']:
+		if o.has(k): m.set_shader_parameter(k,o[k])
+	water=draw_mesh(self,g,o.get('water_at',Vector3.ZERO),m)
+	water.layers=2
+	water.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(reflection)
+	reflection.size=Vector2i(640,360)
+	reflection.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+	reflection.add_child(mirror)
+	mirror.cull_mask=1
+	mirror.current=true
+	mirror.far=o.get('mirror_far',4000.0)
+	m.set_shader_parameter('surface',reflection.get_texture())
+	return env
+
+## Billboard crowns from nature/trees.webp with thin trunks, as at the reservoir.
+## kinds limits which of the four painted trees are used.
+func crowns(poses:Array,tint:=Vector3(.76,.86,.89),kinds:=[0,1,2,3],trunk_hex:='51362a'):
+	var bark=CylinderMesh.new()
+	bark.bottom_radius=.021
+	bark.top_radius=.009
+	bark.height=.5
+	bark.radial_segments=7
+	bark.rings=0
+	var trunks=[]
+	for tr in poses: trunks.append(tr.translated_local(Vector3.UP*.25))
+	if not trunks.is_empty(): batch(bark,trunks,material(trunk_hex))
+	var sheet=ShaderMaterial.new()
+	sheet.shader=preload('res://Crown.gdshader')
+	sheet.set_shader_parameter('foliage',preload('res://nature/trees.webp'))
+	sheet.set_shader_parameter('tint',tint)
+	windy(sheet)
+	for n in kinds.size():
+		var kind=kinds[n]
+		var st=SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for j in 3:
+			var a=j*PI/3
+			for uv in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]:
+				st.set_uv(Vector2((kind+.01+.98*uv.x)/4,uv.y))
+				st.set_normal(Vector3.UP)
+				st.add_vertex(Vector3(cos(a)*(uv.x-.5)*.57,1.-uv.y,sin(a)*(uv.x-.5)*.57))
+		var group=[]
+		for i in range(n,poses.size(),kinds.size()): group.append(poses[i])
+		if not group.is_empty(): batch(st.commit(),group,sheet)
+## Low-poly stones with the rocky scan, flattened like river and shore rocks.
+func boulders(poses:Array,tint:=Color('897e70')):
+	var rock=SphereMesh.new()
+	rock.radial_segments=8
+	rock.rings=4
+	return batch(rock,poses,stone(tint))
+## Reed or grass blades.
+func blades(poses:Array,hex:='908147',width:=.026):
+	var blade=CylinderMesh.new()
+	blade.radial_segments=3
+	blade.rings=0
+	blade.top_radius=0
+	blade.bottom_radius=width
+	blade.height=1
+	return batch(blade,poses,material(hex))
+## A Poly Haven model from assets/models, scaled so its longest side is span.
+func scenery(id,pos:Vector3,span:float,angle:=0.0,far:=95.0):
+	var model_root=load('res://assets/models/'+id+'.glb').instantiate()
+	var pivot=Node3D.new()
+	add_child(pivot)
+	pivot.add_child(model_root)
+	var bounds=AABB()
+	var first=true
+	for mesh in model_root.find_children('*','MeshInstance3D',true,false):
+		var b=mesh.global_transform*mesh.get_aabb()
+		bounds=b if first else bounds.merge(b)
+		first=false
+		mesh.visibility_range_end=far
+		mesh.visibility_range_end_margin=4
+	if first:
+		push_error('Empty scenery: '+id)
+		return pivot
+	model_root.position-=Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)
+	pivot.scale=Vector3.ONE*span/maxf(.01,bounds.size[bounds.size.max_axis_index()])
+	pivot.rotation.y=angle
+	pivot.position=pos
+	return pivot
+## One of the procedural fishing props in assets/Props.gd.
+func prop(id,pos:Vector3,angle:=0.0):
+	for item in Props.catalog():
+		if item.id==id:
+			var o=item.make.call()
+			add_child(o)
+			o.position=pos
+			o.rotation.y=angle
+			return o
+	push_error('Unknown prop: '+id)
+
+## Solid of revolution from (radius, height) pairs, bottom to top.
+func lathe(profile:Array,segments:=16,mat=null,cap:=true)->ArrayMesh:
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in profile.size()-1:
+		var a:Vector2=profile[k]
+		var b:Vector2=profile[k+1]
+		for s in segments:
+			var t0=TAU*s/segments
+			var t1=TAU*(s+1)/segments
+			var p00=Vector3(cos(t0)*a.x,a.y,sin(t0)*a.x)
+			var p01=Vector3(cos(t1)*a.x,a.y,sin(t1)*a.x)
+			var p10=Vector3(cos(t0)*b.x,b.y,sin(t0)*b.x)
+			var p11=Vector3(cos(t1)*b.x,b.y,sin(t1)*b.x)
+			for v in [p00,p10,p11,p00,p11,p01]:
+				st.set_uv(Vector2(float(s)/segments,v.y))
+				st.add_vertex(v)
+	if cap:
+		var top:Vector2=profile[-1]
+		for s in segments:
+			var t0=TAU*s/segments
+			var t1=TAU*(s+1)/segments
+			for v in [Vector3(0,top.y,0),Vector3(cos(t1)*top.x,top.y,sin(t1)*top.x),Vector3(cos(t0)*top.x,top.y,sin(t0)*top.x)]:
+				st.add_vertex(v)
+	st.generate_normals()
+	var mesh=st.commit()
+	if mat!=null: mesh.surface_set_material(0,mat)
+	return mesh
+## Boat hull, bow toward -z: length, beam and depth in metres, open at the top.
+func hull(length:float,beam:float,depth:float,flare:=.18)->ArrayMesh:
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rows=12
+	var ring=[]
+	for i in rows+1:
+		var t=float(i)/rows
+		var z=lerpf(length*.5,-length*.5,t)
+		# Full beam aft, a fine entry forward and a raised sheer at the bow.
+		var w=beam*.5*(1.0-pow(maxf(0.0,(t-.55)/.45),1.7))*(.86+.14*sin(t*PI))
+		var sheer=depth*(1.0+.35*pow(t,3))
+		var keel=-depth*.15*sin(t*PI)
+		ring.append([Vector3(-w*(1+flare),sheer,z),Vector3(-w*.72,keel+depth*.18,z),Vector3(0,keel,z),Vector3(w*.72,keel+depth*.18,z),Vector3(w*(1+flare),sheer,z)])
+	for i in rows:
+		for k in 4:
+			var a=ring[i][k]; var b=ring[i][k+1]; var c=ring[i+1][k]; var d=ring[i+1][k+1]
+			for v in [a,c,d,a,d,b]: st.add_vertex(v)
+			for v in [a,d,c,a,b,d]: st.add_vertex(v)
+	# Transom.
+	var aft=ring[0]
+	for k in [1,2,3]:
+		for v in [aft[0],aft[k],aft[k+1]]: st.add_vertex(v)
+		for v in [aft[0],aft[k+1],aft[k]]: st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
+# --- Natural motion --------------------------------------------------------
+# Nothing here repeats in step: wind gusts are value noise that rolls across
+# the map, every plant, bird, leaf and boat takes its own phase from a hash or
+# its own noise track, and fish rises come at random (Poisson) intervals.
+# Maps opt in by calling these; the reservoir calls none, so it is unchanged.
+
+## Shared wind: direction on the ground and gust strength (0 = still). The
+## same envelope runs in maps/Wind.gdshaderinc for grass, crowns and flags.
+var wind_dir:=Vector2(.8,.6)
+var gust:=0.0
+## Sea swell height in metres, set by weather(); 0 on still water.
+var swell:=0.0
+var _windy:Array[ShaderMaterial]=[]
+## Motion has its own random stream, so it never shifts the catch rolls.
+var motion_rng:=RandomNumberGenerator.new()
+var _track:=FastNoiseLite.new()
+var _clock:=0.0
+func windy(m:ShaderMaterial)->ShaderMaterial:
+	m.set_shader_parameter('gust',gust)
+	m.set_shader_parameter('wind_dir',wind_dir)
+	_windy.append(m)
+	return m
+func set_wind(direction:Vector2,strength:float):
+	wind_dir=direction.normalized()
+	gust=strength
+	for m in _windy:
+		m.set_shader_parameter('gust',gust)
+		m.set_shader_parameter('wind_dir',wind_dir)
+## Same as wind_gust in Wind.gdshaderinc: 0..1, rolling downwind.
+static func _w_hash(x:float)->float:
+	var v=sin(x*127.1)*43758.5453
+	return v-floorf(v)
+static func _w_noise(x:float)->float:
+	var i=floorf(x)
+	var f=x-i
+	f=f*f*(3.0-2.0*f)
+	return lerpf(_w_hash(i),_w_hash(i+1.0),f)
+func wind_gust(at:Vector3,t:=-1.0)->float:
+	if t<0: t=_clock
+	var s=t*.32-Vector2(at.x,at.z).dot(wind_dir)*.04
+	return clampf(_w_noise(s)*.62+_w_noise(s*2.3+7.0)*.28+_w_noise(s*5.3+3.0)*.1,0.0,1.0)
+## Height of the sea swell at a point, as Water.gdshader draws it.
+func swell_at(x:float,z:float,t:=-1.0)->float:
+	var k:=swell
+	if k<=0.0: return 0.0
+	if t<0: t=_clock
+	return k*(sin(x*.11+z*.19-t*.9)*.6+sin(-x*.23+z*.07-t*1.3)*.4)
+
+## Wind-bent reeds and grass (Blade.gdshader) in place of stiff blades.
+func reeds(poses:Array,hex:='908147',tip:='c4b673',width:=.026,stiffness:=1.0):
+	var blade=CylinderMesh.new()
+	blade.radial_segments=3
+	blade.rings=2
+	blade.top_radius=0
+	blade.bottom_radius=width
+	blade.height=1
+	var node=batch(blade,poses,windy(shaded('res://maps/Blade.gdshader',{'color':Color(hex),'tip_color':Color(tip),'stiffness':stiffness})))
+	node.extra_cull_margin=1.0
+	return node
+
+## Moored boats, buoys and floats ride the swell and the chop: each has its
+## own noise track for heave, roll and pitch, plus a lean away from the wind.
+var _floating=[]
+func float_on_water(node:Node3D,amount:=1.0):
+	_floating.append({'node':node,'pos':node.position,'rot':node.rotation,'k':amount,'seed':motion_rng.randf()*1000.0,'len':2.0})
+func _process(dt):
+	_clock+=dt
+	var t=_clock
+	for f in _floating:
+		var n:Node3D=f.node
+		if not is_instance_valid(n): continue
+		var k:float=f.k
+		var p:Vector3=f.pos
+		var g=wind_gust(p,t)*gust
+		var heave=_track.get_noise_2d(t*18.0,f.seed)*.05+sin(t*1.1+f.seed)*.02
+		n.position.y=p.y+swell_at(p.x,p.z,t)+heave*k
+		# Pitch and roll follow the swell's slope, then the chop and the wind.
+		var ahead=n.global_basis.z*.9
+		var side=n.global_basis.x*.6
+		var slope_x=swell_at(p.x+ahead.x,p.z+ahead.z,t)-swell_at(p.x-ahead.x,p.z-ahead.z,t)
+		var slope_z=swell_at(p.x+side.x,p.z+side.z,t)-swell_at(p.x-side.x,p.z-side.z,t)
+		n.rotation.x=f.rot.x+atan(slope_x/1.8)+_track.get_noise_2d(t*14.0,f.seed+50.0)*.03*k
+		n.rotation.z=f.rot.z-atan(slope_z/1.2)+_track.get_noise_2d(t*16.0,f.seed+90.0)*.05*k+g*.03*k
+	_fly(t)
+	_cruise(dt,t)
+	_rise(dt)
+	_sound(dt)
+
+## A flock of birds (gulls, herons, crows) wheeling over center. Each bird has
+## its own orbit and noise tracks for radius, height and pace, banks into its
+## turns, glides on the way down and flaps on the way up (INSTANCE_CUSTOM.r).
+var _flocks=[]
+func flock(center:Vector3,radius:float,count:int,size:=1.0,color:=Color('ececea'),tips:=Color('202022'),beat_rate:=5.5):
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Body: a slim diamond along -z.
+	var body=[Vector3(0,0,-.32),Vector3(.045,0,0),Vector3(0,.04,0),Vector3(-.045,0,0),Vector3(0,-.035,0),Vector3(0,0,.26)]
+	for tri in [[0,1,2],[0,2,3],[0,4,1],[0,3,4],[5,2,1],[5,3,2],[5,1,4],[5,4,3]]:
+		for i in tri: st.add_vertex(body[i])
+	# Wings: two tapering panels with a crooked elbow, swept back at the tip.
+	for sx in [-1.0,1.0]:
+		var w=[Vector3(.04*sx,0,-.08),Vector3(.38*sx,.02,-.06),Vector3(.78*sx,0,.1),Vector3(.38*sx,.02,.1),Vector3(.04*sx,0,.1)]
+		for tri in [[0,1,4],[1,3,4],[1,2,3]]:
+			for i in tri: st.add_vertex(w[i])
+	# Tail.
+	for v in [Vector3(-.07,0,.2),Vector3(.07,0,.2),Vector3(0,0,.4)]: st.add_vertex(v)
+	st.generate_normals()
+	var mm=MultiMesh.new()
+	mm.transform_format=MultiMesh.TRANSFORM_3D
+	mm.use_custom_data=true
+	mm.mesh=st.commit()
+	mm.instance_count=count
+	var node=MultiMeshInstance3D.new()
+	node.multimesh=mm
+	node.material_override=shaded('res://maps/Gull.gdshader',{'color':color,'tips':tips,'beat_rate':beat_rate})
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.custom_aabb=AABB(Vector3(-radius*2,-10,-radius*2),Vector3(radius*4,40,radius*4))
+	node.position=center
+	add_child(node)
+	var birds=[]
+	for i in count:
+		birds.append({'seed':motion_rng.randf()*1000.0,'phase':motion_rng.randf()*TAU,'pace':motion_rng.randf_range(.07,.13)*(1 if motion_rng.randf()<.75 else -1),'last':Vector3.ZERO,'flap':.5,'bank':0.0,'heading':0.0})
+	_flocks.append({'node':node,'radius':radius,'size':size,'birds':birds})
+	return node
+func _fly(t:float):
+	for fl in _flocks:
+		var mm:MultiMesh=fl.node.multimesh
+		var R:float=fl.radius
+		for i in fl.birds.size():
+			var b=fl.birds[i]
+			var sd:float=b.seed
+			var ang=b.phase+t*b.pace+_track.get_noise_2d(t*3.0,sd)*1.2
+			var r=R*(.65+.35*_track.get_noise_2d(t*2.0,sd+300.0))
+			var drift=Vector3(_track.get_noise_2d(t*1.2,sd+600.0),0,_track.get_noise_2d(t*1.2,sd+900.0))*R*.35
+			var pos=Vector3(cos(ang)*r,_track.get_noise_2d(t*4.0,sd+1200.0)*3.0,sin(ang)*r)+drift
+			var vel:Vector3=(pos-b.last) if b.last!=Vector3.ZERO else Vector3(-sin(ang),0,cos(ang))
+			b.last=pos
+			if vel.length_squared()<1e-8: continue
+			var heading=atan2(-vel.x,-vel.z)
+			var turn=wrapf(heading-b.heading,-PI,PI)
+			b.heading=heading
+			b.bank=lerpf(b.bank,clampf(turn*40.0,-.7,.7),.08)
+			# Climbing or slow means flapping; sinking means a glide.
+			var climb=vel.y/maxf(.001,vel.length())
+			b.flap=lerpf(b.flap,clampf(.35+climb*4.0+maxf(0.0,_track.get_noise_2d(t*6.0,sd+1500.0))*1.2,0.0,1.0),.05)
+			var basis=Basis(Vector3.UP,heading)*Basis(Vector3.FORWARD,b.bank)*Basis(Vector3.RIGHT,clampf(climb,-.4,.4))
+			mm.set_instance_transform(i,Transform3D(basis.scaled(Vector3.ONE*fl.size),pos))
+			mm.set_instance_custom_data(i,Color(b.flap,0,0,0))
+
+## Falling leaves or petals over a box (Leaf.gdshader), or fireflies and
+## sunlit dust motes (Glow.gdshader). All their motion runs on the GPU.
+func drift(kind:String,center:Vector3,extent:Vector3,count:int,params:={})->MultiMeshInstance3D:
+	var quad=QuadMesh.new()
+	quad.size=Vector2(2,2)
+	var mm=MultiMesh.new()
+	mm.transform_format=MultiMesh.TRANSFORM_3D
+	mm.mesh=quad
+	mm.instance_count=count
+	for i in count:
+		mm.set_instance_transform(i,Transform3D(Basis(),Vector3(motion_rng.randf_range(-1,1)*extent.x,motion_rng.randf_range(-1,1)*extent.y,motion_rng.randf_range(-1,1)*extent.z)))
+	var node=MultiMeshInstance3D.new()
+	node.multimesh=mm
+	var path='res://maps/Leaf.gdshader' if kind=='leaves' else 'res://maps/Glow.gdshader'
+	var m=shaded(path,params)
+	if kind=='leaves': windy(m)
+	node.material_override=m
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.custom_aabb=AABB(-extent-Vector3(4,4,4),extent*2+Vector3(8,params.get('fall_height',4.0)+8,8))
+	node.position=center
+	add_child(node)
+	return node
+
+## A flag or banner on its pole (Flag.gdshader): x along the cloth.
+func flag(pos:Vector3,angle:float,size:Vector2,a:Color,b:=Color.WHITE,stripes:=0.0,hang:=0.0)->MeshInstance3D:
+	var cloth=PlaneMesh.new()
+	cloth.size=size
+	cloth.orientation=PlaneMesh.FACE_Z
+	cloth.subdivide_width=14
+	cloth.subdivide_depth=4
+	cloth.center_offset=Vector3(size.x*.5,-size.y*.5,0)
+	var o=draw_mesh(self,cloth,pos,windy(shaded('res://maps/Flag.gdshader',{'color_a':a,'color_b':b,'stripes':stripes,'hang':hang})))
+	o.rotation.y=angle
+	o.extra_cull_margin=.5
+	return o
+
+## Fish rising and jumping. rise_spots are water points (y = 0) where fish
+## show; every few seconds, at random, one near the angler dimples the
+## surface or leaps out, leaving spreading rings.
+var rise_spots:PackedVector3Array=PackedVector3Array()
+var rise_every:=8.0
+var jump_share:=.35
+var fish_tint:=Color('5d6458')
+var _rings=[]
+var _jumper:MeshInstance3D
+var _jump={}
+var _next_rise:=4.0
+func fish_rises(spots:PackedVector3Array,every:=8.0,jumps:=.35,tint:=Color('5d6458')):
+	rise_spots=spots
+	rise_every=every
+	jump_share=jumps
+	fish_tint=tint
+	for i in 4:
+		var card=PlaneMesh.new()
+		card.size=Vector2(4,4)
+		var o=draw_mesh(self,card,Vector3(0,-50,0),shaded('res://maps/Ripple.gdshader',{'age':10.0}))
+		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		o.visible=false
+		_rings.append(o)
+	var body=SphereMesh.new()
+	body.radial_segments=10
+	body.rings=6
+	body.radius=.5
+	body.height=1.0
+	var skin=StandardMaterial3D.new()
+	skin.albedo_color=tint
+	skin.metallic=.55
+	skin.roughness=.35
+	_jumper=draw_mesh(self,body,Vector3(0,-50,0),skin)
+	_jumper.visible=false
+	_next_rise=motion_rng.randf_range(2.0,every)
+## Water spots from a scan of the map: deep enough, open and castable.
+func scan_rise_spots(half:float,step:=3.0,min_depth:=-.5)->PackedVector3Array:
+	var out=PackedVector3Array()
+	var x=-half
+	while x<=half:
+		var z=-half
+		while z<=half:
+			var p=Vector3(x,0,z)
+			if height(x,z)<=min_depth and shore(x,z)<-1.5 and not cast_blocked(p): out.append(p)
+			z+=step
+		x+=step
+	return out
+func _ring_at(p:Vector3,scale:=1.0):
+	for o in _rings:
+		var m:ShaderMaterial=o.material_override
+		if float(m.get_shader_parameter('age'))>3.2:
+			o.position=Vector3(p.x,swell_at(p.x,p.z)+.02,p.z)
+			o.visible=true
+			m.set_shader_parameter('age',0.0)
+			m.set_shader_parameter('scale',scale)
+			return
+func _rise(dt:float):
+	if rise_spots.is_empty(): return
+	for o in _rings:
+		if o.visible:
+			var m:ShaderMaterial=o.material_override
+			var age=float(m.get_shader_parameter('age'))+dt
+			m.set_shader_parameter('age',age)
+			o.position.y=swell_at(o.position.x,o.position.z)+.02
+			if age>3.2: o.visible=false
+	if not _jump.is_empty():
+		_jump.t+=dt
+		var u:float=_jump.t
+		var v0:float=_jump.v
+		var y=v0*u-4.9*u*u
+		var p:Vector3=_jump.from+_jump.dir*u*_jump.run
+		_jumper.position=Vector3(p.x,y-.05,p.z)
+		_jumper.basis=Basis.looking_at(_jump.dir*_jump.run+Vector3(0,v0-9.8*u,0),Vector3.UP)*Basis.from_scale(_jump.scale)
+		if y<-.15 and u>.1:
+			_ring_at(p,1.2)
+			_splash_at(p,-16.0)
+			_jumper.visible=false
+			_jump={}
+	_next_rise-=dt
+	if _next_rise>0: return
+	# Poisson timing: exponential gaps around rise_every seconds.
+	_next_rise=-log(maxf(.001,motion_rng.randf()))*rise_every+.8
+	var cam=get_viewport().get_camera_3d() if is_inside_tree() else null
+	var eye:Vector3=cam.global_position if cam else Vector3.ZERO
+	var fwd:Vector3=-cam.global_basis.z if cam else Vector3.FORWARD
+	for attempt in 12:
+		var p=rise_spots[motion_rng.randi()%rise_spots.size()]
+		var to=p-eye
+		to.y=0
+		var d=to.length()
+		if d<7.0 or d>34.0 or to.normalized().dot(Vector3(fwd.x,0,fwd.z).normalized())<.2: continue
+		if motion_rng.randf()<jump_share and _jump.is_empty():
+			var dir=Vector3.FORWARD.rotated(Vector3.UP,motion_rng.randf()*TAU)
+			var length=motion_rng.randf_range(.22,.5)
+			_jump={'from':p,'dir':dir,'run':motion_rng.randf_range(.6,1.4),'v':motion_rng.randf_range(2.2,3.4),'t':0.0,'scale':Vector3(length*.32,length*.36,length)}
+			_jumper.visible=true
+			_ring_at(p,1.1)
+			_splash_at(p,-22.0)
+		else:
+			_ring_at(p,motion_rng.randf_range(.55,.9))
+		return
+
+# --- Sound -----------------------------------------------------------------
+# Lake owns the three ambience beds (a place can swap their streams through
+# ambience()); a place adds positional sounds of its own here. They only play
+# while the game's sound is on (Lake calls set_audible).
+var audible:=false
+var _emitters:Array[AudioStreamPlayer3D]=[]
+var _timed=[]
+var _splash:AudioStreamPlayer3D
+## A looping sound fixed in the world, louder as the angler comes closer and
+## duller with distance (the 3D player's air absorption filter).
+func emitter(path:String,pos:Vector3,unit_size:=8.0,volume_db:=0.0,max_distance:=0.0,parent:Node=null)->AudioStreamPlayer3D:
+	var s=AudioStreamPlayer3D.new()
+	s.stream=load(path)
+	s.stream.loop=true
+	s.unit_size=unit_size
+	s.volume_db=volume_db
+	s.max_distance=max_distance
+	s.attenuation_filter_cutoff_hz=6000
+	s.attenuation_filter_db=-18
+	s.position=pos
+	(parent if parent else self).add_child(s)
+	_emitters.append(s)
+	if audible: s.play(motion_rng.randf()*s.stream.get_length())
+	return s
+## A sound that plays once every so often (seconds between low and high),
+## at pos or riding on a node such as a flock.
+func now_and_then(path:String,where,low:float,high:float,unit_size:=20.0,volume_db:=0.0)->AudioStreamPlayer3D:
+	var s=AudioStreamPlayer3D.new()
+	s.stream=load(path)
+	s.unit_size=unit_size
+	s.volume_db=volume_db
+	s.attenuation_filter_cutoff_hz=6000
+	s.attenuation_filter_db=-14
+	if where is Node3D: where.add_child(s)
+	else:
+		s.position=where
+		add_child(s)
+	_timed.append({'player':s,'low':low,'high':high,'next':motion_rng.randf_range(low*.3,high*.6)})
+	return s
+func set_audible(on:bool):
+	audible=on
+	for s in _emitters:
+		if on: s.play(motion_rng.randf()*s.stream.get_length())
+		else: s.stop()
+	for item in _timed:
+		if not on: item.player.stop()
+	if not on and _splash: _splash.stop()
+## dB to add to the wind bed as gusts roll past the angler.
+func gust_db(at:Vector3)->float:
+	if gust<=0.0: return 0.0
+	return (wind_gust(at)-.45)*gust*16.0
+func _sound(dt:float):
+	for item in _timed:
+		item.next-=dt
+		if item.next<=0:
+			item.next=motion_rng.randf_range(item.low,item.high)
+			if audible:
+				item.player.pitch_scale=motion_rng.randf_range(.94,1.06)
+				item.player.play()
+func _splash_at(p:Vector3,loud:float):
+	if not audible: return
+	if _splash==null:
+		_splash=AudioStreamPlayer3D.new()
+		_splash.stream=preload('res://nature/cast.mp3')
+		_splash.unit_size=6
+		add_child(_splash)
+	_splash.position=p
+	_splash.volume_db=loud
+	_splash.pitch_scale=motion_rng.randf_range(1.15,1.6)
+	_splash.play()
+
+# --- Scenery helpers ---------------------------------------------------------
+
+## Distant mountains as one strip between two bearings (radians, 0 = -z, then
+## turning toward +x), their feet nearer than their peaks so slopes face you.
+var haze_color:=Color('97abb4')
+var haze_density:=.0056
+func ridges(center:Vector3,radius:float,a0:float,a1:float,top:float,hex:String,jag:=.5,steps:=120,salt:=0.0)->MeshInstance3D:
+	# Distant hills: the air between does the work of fog here, mixed in by
+	# distance once, so that far ridges read as blue-grey silhouettes with
+	# darker forested feet rather than as flat pale walls.
+	var air=clampf(1.0-exp(-haze_density*radius*.55),0.0,.78)
+	var base=Color(hex)
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rows=[]
+	for i in steps+1:
+		var a=lerpf(a0,a1,float(i)/steps)
+		var dir=Vector3(sin(a),0,-cos(a))
+		var h=top*(.62+.38*noise.get_noise_1d(a*70+salt))+top*jag*.25*noise.get_noise_1d(a*260+salt*3)
+		h=maxf(h,top*.15)
+		var near=radius-h*1.8
+		var shade=1.0+.12*noise.get_noise_1d(a*400+salt*5)
+		rows.append([[center+dir*near+Vector3(0,-4,0),.62*shade],[center+dir*(radius-h*.7)+Vector3(0,h*.62,0),.86*shade],[center+dir*radius+Vector3(0,h,0),1.0*shade]])
+	for i in steps:
+		for k in 2:
+			var a=rows[i][k]; var b=rows[i][k+1]; var c=rows[i+1][k]; var d=rows[i+1][k+1]
+			for v in [a,b,d,a,d,c]:
+				var c0=Color(base.r*v[1],base.g*v[1],base.b*v[1])
+				st.set_color(c0.lerp(haze_color,air*(.8+.25*(v[1]-.62))))
+				st.add_vertex(v[0])
+	st.generate_normals()
+	var m=StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo=true
+	m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.disable_fog=true
+	m.cull_mode=BaseMaterial3D.CULL_DISABLED
+	var o=draw_mesh(self,st.commit(),Vector3.ZERO,m)
+	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return o
+
+## A boat (or anything) that cruises a closed loop of waypoints on the water,
+## turning along a smooth curve, riding the swell and heeling in the turns.
+var _sailing=[]
+func sail(node:Node3D,waypoints:Array,speed:=3.0,start:=0.0):
+	var pts=PackedVector3Array()
+	var n=waypoints.size()
+	for i in n:
+		var p0:Vector3=waypoints[(i-1+n)%n]; var p1:Vector3=waypoints[i]; var p2:Vector3=waypoints[(i+1)%n]; var p3:Vector3=waypoints[(i+2)%n]
+		for k in 24:
+			var t=k/24.0
+			pts.append(.5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t*t+(-p0+3*p1-3*p2+p3)*t*t*t))
+	var acc=PackedFloat32Array([0.0])
+	for i in range(1,pts.size()+1): acc.append(acc[-1]+pts[i-1].distance_to(pts[i%pts.size()]))
+	_sailing.append({'node':node,'pts':pts,'acc':acc,'speed':speed,'d':start*acc[-1],'yaw':0.0,'heel':0.0,'seed':motion_rng.randf()*500})
+func _cruise(dt:float,t:float):
+	for b in _sailing:
+		var total:float=b.acc[-1]
+		b.d=fmod(b.d+b.speed*dt,total)
+		var i=b.acc.bsearch(b.d)-1
+		i=clampi(i,0,b.pts.size()-1)
+		var a:Vector3=b.pts[i]
+		var c:Vector3=b.pts[(i+1)%b.pts.size()]
+		var u=(b.d-b.acc[i])/maxf(.001,b.acc[i+1]-b.acc[i])
+		var p=a.lerp(c,u)
+		var yaw=atan2(-(c-a).x,-(c-a).z)
+		var turn=wrapf(yaw-b.yaw,-PI,PI)
+		b.yaw=yaw
+		b.heel=lerpf(b.heel,clampf(turn*30.0,-.12,.12),.05)
+		var n:Node3D=b.node
+		n.position=Vector3(p.x,swell_at(p.x,p.z,t)+_track.get_noise_2d(t*20,b.seed)*.04,p.z)
+		n.rotation=Vector3(swell_at(p.x,p.z-1.5,t)-swell_at(p.x,p.z+1.5,t),yaw,b.heel)
+
+## A boat assembled from a hull and parts, bow toward -z, waterline at y=0.
+## kind: fishing (Korean coastal boat), jon (aluminium flat), row, canoe.
+func boat(kind:String,trim:='2f5f9e')->Node3D:
+	var root=Node3D.new()
+	add_child(root)
+	var shell:ArrayMesh
+	var skin
+	match kind:
+		'fishing':
+			shell=hull(9.0,2.9,1.25,.12)
+			skin=paint('f1efe8',.55)
+		'jon':
+			shell=hull(4.4,1.55,.5,.02)
+			skin=paint('9aa3a6',.38,.65)
+		'row':
+			shell=hull(3.7,1.35,.5,.2)
+			skin=material(PLANKS[3])
+		_:
+			shell=hull(5.2,.72,.38,.05)
+			skin=material(PLANKS[4])
+	draw_mesh(root,shell,Vector3(0,-.45 if kind=='fishing' else -.18,0),skin)
+	var deck=BoxMesh.new()
+	match kind:
+		'fishing':
+			deck.size=Vector3(2.7,.1,8.2)
+			draw_mesh(root,deck,Vector3(0,.55,.2),paint('8b8f8c',.8))
+			var band=BoxMesh.new()
+			band.size=Vector3(3.36,.22,7.0)
+			draw_mesh(root,band,Vector3(0,.55,.5),paint(trim,.5))
+			# Wheelhouse with dark windows, a mast, lamps and work lights.
+			var house=BoxMesh.new()
+			house.size=Vector3(1.9,1.6,2.2)
+			draw_mesh(root,house,Vector3(0,1.4,1.6),paint('f4f2ec',.5))
+			var glass=BoxMesh.new()
+			glass.size=Vector3(1.94,.45,2.24)
+			draw_mesh(root,glass,Vector3(0,1.75,1.6),paint('1d2a33',.15,.3))
+			var roof=BoxMesh.new()
+			roof.size=Vector3(2.1,.12,2.5)
+			draw_mesh(root,roof,Vector3(0,2.26,1.6),paint(trim,.5))
+			var mast=CylinderMesh.new()
+			mast.top_radius=.04
+			mast.bottom_radius=.06
+			mast.height=4.6
+			draw_mesh(root,mast,Vector3(0,3.5,.3),paint('d9d6cc',.6))
+			var spar=BoxMesh.new()
+			spar.size=Vector3(2.2,.06,.06)
+			draw_mesh(root,spar,Vector3(0,4.4,.3),paint('d9d6cc',.6))
+			for x in [-1.0,1.0]:
+				var bulb=SphereMesh.new()
+				bulb.radius=.13
+				bulb.height=.26
+				draw_mesh(root,bulb,Vector3(x,4.25,.3),glow('fff3d6',.6))
+			# Fishing flags (pungeogi) streaming from the mast.
+			flag(Vector3(0,5.7,.3),0.0,Vector2(1.1,.7),Color('d8262c'),Color('f2d23a'),4.0).reparent(root)
+			flag(Vector3(0,4.9,.3),PI,Vector2(.9,.55),Color('1f5bb5'),Color('2f9e5a'),2.0).reparent(root)
+			for z in [-1.8,-.4,3.2]:
+				var tyre=TorusMesh.new()
+				tyre.inner_radius=.18
+				tyre.outer_radius=.32
+				for x in [-1.62,1.62]:
+					var o=draw_mesh(root,tyre,Vector3(x,.3,z),paint('1c1c1c',.9))
+					o.rotation.z=PI/2
+		'jon':
+			deck.size=Vector3(1.4,.05,4.0)
+			draw_mesh(root,deck,Vector3(0,.0,0),paint('7f8789',.5,.6))
+			var motor=BoxMesh.new()
+			motor.size=Vector3(.36,.5,.4)
+			draw_mesh(root,motor,Vector3(0,.42,2.35),paint('1d1f22',.4))
+			var leg=BoxMesh.new()
+			leg.size=Vector3(.1,.7,.14)
+			draw_mesh(root,leg,Vector3(0,-.1,2.42),paint('2b2d30',.4))
+			for z in [-.6,.8]:
+				var seat=BoxMesh.new()
+				seat.size=Vector3(1.5,.05,.3)
+				draw_mesh(root,seat,Vector3(0,.3,z),paint('8d9496',.4,.6))
+		'row':
+			for z in [-.5,.6]:
+				var thwart=BoxMesh.new()
+				thwart.size=Vector3(1.3,.05,.26)
+				draw_mesh(root,thwart,Vector3(0,.22,z),material(PLANKS[5]))
+			for x in [-1.0,1.0]:
+				var oar=CylinderMesh.new()
+				oar.top_radius=.025
+				oar.bottom_radius=.025
+				oar.height=2.4
+				var o=draw_mesh(root,oar,Vector3(x*.55,.28,.1),material(PLANKS[1]))
+				o.rotation=Vector3(PI/2,x*.25,x*.22)
+		_:
+			deck.size=Vector3(.5,.04,4.2)
+			draw_mesh(root,deck,Vector3(0,-.12,0),material(PLANKS[6]))
+			var paddle=CylinderMesh.new()
+			paddle.top_radius=.02
+			paddle.bottom_radius=.02
+			paddle.height=1.6
+			var o=draw_mesh(root,paddle,Vector3(.12,.1,.4),material(PLANKS[1]))
+			o.rotation=Vector3(PI/2-.1,.1,0)
+	return root
+
+## A shader material from maps/, with parameters.
+func shaded(path:String,params:={})->ShaderMaterial:
+	var m=ShaderMaterial.new()
+	m.shader=load(path)
+	for k in params: m.set_shader_parameter(k,params[k])
+	return m

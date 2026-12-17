@@ -1,0 +1,41 @@
+extends RefCounted
+## Every fishing place, in the order the destination picker shows them.
+## species gives each catalog.json row's relative odds there (the row order
+## is the save ID). An empty list keeps the original equal odds.
+## Catalog rows: 0 송사리 1 잉어 2 메기 3 농어 4 송어/연어 5 붕어 6 쉬리 7 가물치 8 블루길
+## The id is never saved, so a place can be added or reordered freely.
+## docs/MAP_CATALOG.md describes each place and its planned species.
+
+const DEFAULT := 'sanbit_reservoir'
+const PLACES := [
+	{'id':'sanbit_reservoir','title':'산빛 저수지','region':'국내 · 산골 저수지','script':'res://Reservoir.gd','species':[]},
+	{'id':'mist_valley','title':'물안개 계곡','region':'국내 · 강원 산간 계곡','script':'res://maps/MistValley.gd','species':[2,0,0,0,3,1,4,0,0]},
+	{'id':'solgae_bend','title':'솔개 물굽이','region':'국내 · 강 굽이 소','script':'res://maps/SolgaeBend.gd','species':[0,3,2,0,0,4,0,0,0]},
+	{'id':'estuary_breakwater','title':'솔바람항 방파제','region':'국내 · 동해 하구 방파제','script':'res://maps/EstuaryBreakwater.gd','species':[0,0,0,4,2,0,0,0,0]},
+	{'id':'cypress_bayou','title':'사이프러스 호수','region':'미국 · 남부 늪지 호수','script':'res://maps/CypressBayou.gd','species':[0,2,3,0,0,0,0,0,4]},
+	{'id':'fuji_lake','title':'후지 호숫가','region':'일본 · 야마나시 후지 오호','script':'res://maps/FujiLake.gd','species':[0,2,0,0,3,2,0,0,2]},
+	{'id':'amazon_blackwater','title':'네그루 강','region':'브라질 · 아마존 흑수 강','script':'res://maps/AmazonBlackwater.gd','species':[0,0,1,0,0,0,0,0,0]},
+]
+
+static func ids() -> Array:
+	return PLACES.map(func(place): return place.id)
+
+static func find(id: String) -> Dictionary:
+	for place in PLACES:
+		if place.id == id: return place
+	return {}
+
+static func index_of(id: String) -> int:
+	for i in PLACES.size():
+		if PLACES[i].id == id: return i
+	return -1
+
+## Builds the place's scene graph. Call add_child to run its _ready.
+static func create(id: String) -> Node3D:
+	var place := find(id)
+	if place.is_empty(): place = find(DEFAULT)
+	var world = load(place.script).new()
+	world.enable_private_construction_rng()
+	world.name = 'Place_' + place.id
+	world.place_id = place.id
+	return world
