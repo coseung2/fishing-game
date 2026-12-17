@@ -1087,7 +1087,7 @@ func _resolve_accepted_cast() -> Dictionary:
 	# Ordinary play keeps the free B/N bait choice. A requested protected
 	# profile never falls back to it: a stale shrimp choice must not leak in.
 	var fallback := {'may_cast':true,'loadout':ShopCatalog.free_loadout(),
-		'free_bait':not (_protected_tackle_requested or _points_requested)}
+		'free_bait':not (_protected_tackle_requested or _points_requested or _shop_owner.is_valid())}
 	if _points_requested:
 		if _points_active and _game_records_allowed():
 			return {'may_cast':true,'loadout':_points_projection().cast_loadout}
@@ -1268,7 +1268,7 @@ func _input(e):
 					f.beginner=not f.beginner
 					notify('자동 장력 보조' if f.beginner else '수동 장력 조절')
 			KEY_B,KEY_N:
-				if f.phase=='idle' and (_shop_ready() or _protected_tackle_requested or _points_requested):
+				if f.phase=='idle' and (_shop_ready() or _protected_tackle_requested or _points_requested or _shop_owner.is_valid()):
 					_show_current_tackle()
 				elif f.phase=='idle':
 					if e.physical_keycode==KEY_N:
