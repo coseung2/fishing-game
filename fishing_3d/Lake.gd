@@ -6,6 +6,7 @@ const MapPicker=preload('res://maps/MapPicker.gd')
 var map_id:=MapCatalog.DEFAULT
 var picker=MapPicker.new()
 var _ambience:={}
+var _travel_audio_rng := RandomNumberGenerator.new()
 var _travel_to:=''
 var _travel_at:=0
 ## The picker was opened from the sign by the dock, not by Esc.
@@ -1487,7 +1488,7 @@ func _apply_beds() -> void:
 		if layer.stream.resource_path==path: continue
 		layer.stream=load(path)
 		layer.stream.loop=true
-		if audible: layer.play(randf_range(0.0,layer.stream.get_length()*.8))
+		if audible: layer.play(_travel_audio_rng.randf_range(0.0,layer.stream.get_length()*.8))
 
 ## Step the destination on the title or pause screen. The place is built a
 ## moment later, so quick presses only build the one they stop on.
@@ -1514,14 +1515,10 @@ func travel(id: String) -> bool:
 	var old=w
 	remove_child(old)
 	old.free()
-	# Building a place draws scenery from the shared random stream (the
-	# reservoir even reseeds it), so carry on from a fresh draw afterwards
-	# instead of replaying the same bites after every trip home.
-	var carry_on:=randi()
+	# The factory installs a private construction stream before _ready.
 	w=MapCatalog.create(id)
 	map_id=id
 	add_child(w)
-	seed(carry_on)
 	move_child(w,0)
 	w.sun.shadow_enabled=shadows
 	gear.world=w

@@ -70,7 +70,7 @@ func ambience()->Dictionary:
 var _trunks:PackedVector3Array=PackedVector3Array()
 
 func _ready():
-	seed(6015)
+	_seed_construction(6015)
 	noise.seed=811
 	noise.frequency=.05
 	set_wind(Vector2(-1,.2),.22)
@@ -151,7 +151,7 @@ func thatch(at:Vector3,size:Vector2,pitch:float):
 	for side in [-1.0,1.0]:
 		var i=0.0
 		while i<size.x:
-			fringe.append(Transform3D(Basis(Vector3.UP,randf()*TAU).scaled(Vector3(1,randf_range(.3,.55),1)),at+Vector3(i-size.x*.5,-sin(pitch)*size.y*.55-.18,side*size.y*.52)))
+			fringe.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1,_build_randf_range(.3,.55),1)),at+Vector3(i-size.x*.5,-sin(pitch)*size.y*.55-.18,side*size.y*.52)))
 			i+=.09
 	var blade=QuadMesh.new()
 	blade.size=Vector2(.05,1)
@@ -299,15 +299,15 @@ func forest():
 	var crowns_at=[]
 	var tall=[]
 	for i in 5200:
-		var x=randf_range(-130,130)
-		var z=randf_range(-130,130)
+		var x=_build_randf_range(-130,130)
+		var z=_build_randf_range(-130,130)
 		var s=shore(x,z)
 		if s<4 or on_dock(x,z) or Vector2(x,z-HOUSE_Z).length()<9: continue
 		if z>0 and absf(x)<9 and z<HOUSE_Z+6: continue
 		var y=height(x,z)
-		var h=randf_range(11,19)
-		crowns_at.append(Transform3D(Basis(Vector3.UP,randf()*TAU).scaled(Vector3(1.25,1.0,1.25)*h),Vector3(x,y-.4,z)))
-		if randf()<.06: tall.append(Transform3D(Basis(Vector3.UP,randf()*TAU).scaled(Vector3(1.4,1.0,1.4)*randf_range(24,30)),Vector3(x,y-.4,z)))
+		var h=_build_randf_range(11,19)
+		crowns_at.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.25,1.0,1.25)*h),Vector3(x,y-.4,z)))
+		if _build_randf()<.06: tall.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.4,1.0,1.4)*_build_randf_range(24,30)),Vector3(x,y-.4,z)))
 	crowns(crowns_at,Vector3(.58,.78,.46),[0,1,3],'5a4535')
 	crowns(tall,Vector3(.64,.8,.5),[0,3],'6a5644')
 	# Igapó: trees standing in the river along both banks, bare-footed.
@@ -321,24 +321,24 @@ func forest():
 	var drowned=[]
 	for i in 900:
 		if _trunks.size()>=70: break
-		var x=randf_range(-120,120)
-		var near=randf()<.5
-		var z=zb(x)-randf_range(2,11) if near else zf(x)+randf_range(2,12)
+		var x=_build_randf_range(-120,120)
+		var near=_build_randf()<.5
+		var z=zb(x)-_build_randf_range(2,11) if near else zf(x)+_build_randf_range(2,12)
 		if near and absf(x)<16: continue
 		if Vector2(x+46,z-4).length()<16: continue
 		var ok=true
 		for t in _trunks:
 			if Vector2(x-t.x,z-t.z).length()<3.5: ok=false
 		if not ok: continue
-		var s=randf_range(.7,1.3)
+		var s=_build_randf_range(.7,1.3)
 		var o=draw_mesh(self,trunk,Vector3(x,-.4,z),null)
-		o.scale=Vector3(s,s*randf_range(.8,1.2),s)
-		o.rotation=Vector3(randf_range(-.05,.05),randf()*TAU,randf_range(-.05,.05))
+		o.scale=Vector3(s,s*_build_randf_range(.8,1.2),s)
+		o.rotation=Vector3(_build_randf_range(-.05,.05),_build_randf()*TAU,_build_randf_range(-.05,.05))
 		_trunks.append(Vector3(x,.5*s,z))
 		var top=9.5*s
 		for k in 2:
-			var h=randf_range(5,8)*s
-			drowned.append(Transform3D(Basis(Vector3.UP,randf()*TAU).scaled(Vector3(1.3,1,1.3)*h),Vector3(x+randf_range(-1,1),top-k*2.2-h*.25,z+randf_range(-1,1))))
+			var h=_build_randf_range(5,8)*s
+			drowned.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,1,1.3)*h),Vector3(x+_build_randf_range(-1,1),top-k*2.2-h*.25,z+_build_randf_range(-1,1))))
 	crowns(drowned,Vector3(.6,.76,.44),[0,2],'5a4535')
 	palms()
 	kapok(Vector3(-24,0,44))
@@ -364,24 +364,24 @@ func palms():
 	var placed=0
 	for i in 2400:
 		if placed>=150: break
-		var x=randf_range(-125,125)
-		var z=randf_range(-125,125)
+		var x=_build_randf_range(-125,125)
+		var z=_build_randf_range(-125,125)
 		var s=shore(x,z)
 		if s<1.5 or s>22 or on_dock(x,z) or Vector2(x,z-HOUSE_Z).length()<7: continue
 		if z>0 and absf(x)<6 and z<HOUSE_Z: continue
 		# Açaí grow in clumps of slender stems.
-		var stems=randi_range(1,4)
+		var stems=_build_randi_range(1,4)
 		for k in stems:
-			var p=Vector3(x+randf_range(-1.2,1.2),height(x,z)-.2,z+randf_range(-1.2,1.2))
-			var tall=randf_range(7,15)
-			var lean=Basis(Vector3(randf_range(-1,1),0,randf_range(-1,1)).normalized(),randf_range(0,.14))
+			var p=Vector3(x+_build_randf_range(-1.2,1.2),height(x,z)-.2,z+_build_randf_range(-1.2,1.2))
+			var tall=_build_randf_range(7,15)
+			var lean=Basis(Vector3(_build_randf_range(-1,1),0,_build_randf_range(-1,1)).normalized(),_build_randf_range(0,.14))
 			trunks.append(Transform3D(lean.scaled(Vector3(1,tall,1)),p+lean*Vector3(0,tall*.5,0)))
 			var crown=p+lean*Vector3(0,tall,0)
-			var n=randi_range(8,11)
-			var spin=randf()*TAU
-			var size=randf_range(.7,1.15)
+			var n=_build_randi_range(8,11)
+			var spin=_build_randf()*TAU
+			var size=_build_randf_range(.7,1.15)
 			for f in n:
-				var b=Basis(Vector3.UP,spin+f*TAU/n+randf_range(-.15,.15))*Basis(Vector3.RIGHT,deg_to_rad(randf_range(78,122)))
+				var b=Basis(Vector3.UP,spin+f*TAU/n+_build_randf_range(-.15,.15))*Basis(Vector3.RIGHT,deg_to_rad(_build_randf_range(78,122)))
 				fronds.append(Transform3D(b.scaled(Vector3.ONE*size),crown))
 		placed+=1
 	batch(trunk,trunks,paint('6f6252',.9))
@@ -393,20 +393,20 @@ func kapok(at:Vector3):
 	var bark=paint('a59a88',.92)
 	draw_mesh(self,lathe([Vector2(2.2,0),Vector2(1.7,1.5),Vector2(1.3,4),Vector2(1.1,14),Vector2(.9,30),Vector2(.6,40)],14,bark,false),at+Vector3(0,y,0),null)
 	for i in 7:
-		var a=i*TAU/7+randf_range(-.2,.2)
+		var a=i*TAU/7+_build_randf_range(-.2,.2)
 		var fin=BoxMesh.new()
 		fin.size=Vector3(.35,1,1)
 		var o=draw_mesh(self,fin,Vector3.ZERO,bark)
-		var reach=randf_range(4.5,6.5)
-		var high=randf_range(4,6)
+		var reach=_build_randf_range(4.5,6.5)
+		var high=_build_randf_range(4,6)
 		o.basis=Basis(Vector3.UP,a)*Basis(Vector3.RIGHT,-atan2(high,reach)*.5).scaled(Vector3(1,high,reach))
 		o.position=at+Vector3(sin(a)*reach*.42,y+high*.42,cos(a)*reach*.42)
 	solid(at+Vector3(0,y+5,0),Vector3(3.4,10,3.4))
 	var limbs=[]
 	for i in 7:
 		var a=i*TAU/7+.3
-		var r=randf_range(5,10)
-		limbs.append(Transform3D(Basis(Vector3.UP,randf()*TAU).scaled(Vector3(1.7,.9,1.7)*randf_range(11,15)),at+Vector3(cos(a)*r,y+33-randf_range(0,4),sin(a)*r)))
+		var r=_build_randf_range(5,10)
+		limbs.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.7,.9,1.7)*_build_randf_range(11,15)),at+Vector3(cos(a)*r,y+33-_build_randf_range(0,4),sin(a)*r)))
 	limbs.append(Transform3D(Basis().scaled(Vector3(2.0,1.0,2.0)*16),at+Vector3(0,y+36,0)))
 	crowns(limbs,Vector3(.62,.8,.5),[0,3],'8a7e6c')
 
