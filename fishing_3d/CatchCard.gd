@@ -13,6 +13,8 @@ var can_release_unrecorded=false
 var confirming_unrecorded=false
 var active_record=false
 var snap_name=''
+var previous_save_uncertain := false
+var _shop_rewards := Vector2i.ZERO
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_IGNORE
@@ -21,11 +23,17 @@ func open(best):
 	active_record=best
 	dragging=false
 	note=''
+	_shop_rewards=Vector2i.ZERO
+	previous_save_uncertain=false
 	can_release_unrecorded=false
 	confirming_unrecorded=false
 	hover=-1
 	show()
 	queue_redraw()
+func show_shop_rewards(bag: int, tank: int) -> void:
+	_shop_rewards=Vector2i(bag,tank)
+	queue_redraw()
+
 func save_failed(text):
 	note=text
 	can_release_unrecorded=true
@@ -64,13 +72,17 @@ func _draw():
 	var weight='%.2f kg'%(r.grams/1000.) if r.grams>=1000 else '%d g'%r.grams
 	label_at(x,size.y-174,'%.1f cm      /      '%r.cm+weight,34,Color.WHITE)
 	if confirming_unrecorded:
-		label_at(x,size.y-127,'지금 방생하면 이 물고기는 기록이나 수족관에 남지 않아요.',19,GOLD)
+		var warning := '새 기록 없이 방생해요. 이전 선택의 저장 여부는 확인이 필요해요.' if previous_save_uncertain else '지금 방생하면 이 물고기는 기록이나 수족관에 남지 않아요.'
+		label_at(x,size.y-127,warning,19,GOLD)
 		option(confirmation_rect(0),'Esc   취소',hover==0,ICE)
 		option(confirmation_rect(1),'Y   기록 없이 방생',hover==1,GOLD)
 		return
 	label_at(x,size.y-127,'드래그  회전      휠  확대      더블클릭  원위치' if note=='' else note,19,ICE)
+	var choices := ['1   보관','2   방생','3   수족관','P   사진 저장']
+	if _shop_rewards.x>0: choices[0]+=' +%d점'%_shop_rewards.x
+	if _shop_rewards.y>0: choices[2]+=' +%d점'%_shop_rewards.y
 	for i in 4:
-		option(rect(i),['1   보관','2   방생','3   수족관','P   사진 저장'][i],hover==i,GOLD if i==2 else ICE)
+		option(rect(i),choices[i],hover==i,GOLD if i==2 else ICE)
 	if can_release_unrecorded:
 		option(unrecorded_rect(),'X   기록 없이 방생',hover==4,ICE,16)
 func draw_trophy(at):

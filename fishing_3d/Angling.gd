@@ -27,8 +27,52 @@ var line_delta:=0.0
 var _last_eye:=Transform3D.IDENTITY
 var bait=0
 var baits=['worm','shrimp']
+const ShopCatalog=preload('res://scripts/shop/ShopCatalog.gd')
+var _cast_resolver: Callable
+var _managed_cast:=false
+var _free_bait:=false
+var _cast_loadout:=ShopCatalog.free_loadout()
 var power=0.0
 var initial=0.0
+## Optional wallet adapter. Legacy callers still pick bait the old way and
+## use the starter line. Only accepted launches may ask the wallet to spend.
+func set_cast_resolver(resolver: Callable) -> void:
+	_cast_resolver=resolver
+
+func _resolve_cast_loadout() -> bool:
+	_managed_cast=_cast_resolver.is_valid()
+	_cast_loadout=ShopCatalog.free_loadout()
+	if not _managed_cast:
+		return true
+	var decision: Variant=_cast_resolver.call()
+	_free_bait=decision is Dictionary and decision.get('free_bait')==true
+	if not decision is Dictionary:
+		return true
+	var allowed: Variant=decision.get('may_cast')
+	if not allowed is bool:
+		return true
+	if not allowed:
+		return false  # This is an explicit refused/replayed physical cast.
+	var selected: Variant=decision.get('loadout')
+	if selected is Dictionary:
+		var bait_name: Variant=selected.get('bait')
+		var line: Variant=selected.get('line')
+		if bait_name is String and line is String and ShopCatalog.valid_bait(bait_name) and ShopCatalog.valid_line(line):
+			# A premium bait selection alone is not proof of an actual debit.
+			var debit: Variant=decision.get('shrimp_debited')
+			if bait_name==ShopCatalog.SHRIMP and (decision.get('status')!='ok' or not debit is int or debit!=1):
+				bait_name=ShopCatalog.WORM
+			if selected.get('line_strength')==ShopCatalog.strength(line):
+				_cast_loadout=ShopCatalog.loadout(bait_name,line)
+	return true
+
+func _species_pool(bait_name: String) -> Array:
+	var choices=[]
+	for i in catalog.size():
+		choices.append(i)
+		if bait_name in catalog[i].baits: choices.append(i)
+	return choices
+
 # Terrain-to-water estimate for the HUD, not rig depth or a fight input.
 var cast_depth_m:=0.0
 func release_actions():
@@ -63,6 +107,9 @@ func click(pressed,player,world):
 		var bed_height: float=world.height(target.x,target.z)
 		if bed_height>-.12 or world.shore(player.position.x,player.position.z)>6 or (absf(target.x)<1.6 and target.z>22.7):
 			cancel('물가에서 탁 트인 수면을 향해 던지세요')
+			return
+		if not _resolve_cast_loadout():
+			cancel()
 			return
 		cast_depth_m=-bed_height
 		stance=player.position
@@ -101,12 +148,9 @@ func tick(dt,player,tip=null):
 			if t>=1:
 				phase='wait'
 				timer=-randf_range(2.6,5.5)
-				var choices=[]
-				var selected: String='minnow' if minnow_equipped else baits[bait]
-				for i in catalog.size():
-					choices.append(i)
-					if selected in catalog[i].baits: choices.append(i)
-				index=choices.pick_random()
+				# A working shop decides bait; otherwise B and N choose it for free.
+				var bait_name: String=_cast_loadout['bait'] if _managed_cast and not _free_bait else ('minnow' if minnow_equipped else baits[bait])
+				index=_species_pool(bait_name).pick_random()
 		'wait':
 			bob.y=.03+sin(timer*3)*.033
 			if timer>=0:
@@ -127,7 +171,7 @@ func tick(dt,player,tip=null):
 			var yield_line=not lift and ((not held and tech.move=='run') or (not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SHIFT)))
 			var reel=tech.resolve_pull(dt,state,held,beginner,steer,lift,yield_line,line_delta)
 			var pitch=clampf(player.eye.rotation.x+tech.lift*.85,-1,1)
-			state=model.update_fight_state(state,{'time':timer,'reeling':reel,'rod_aim':aim,'rod_pitch':pitch},{'rod_tier':2,'line_strength':102.0,'line_control':1.0},dt)
+			state=model.update_fight_state(state,{'time':timer,'reeling':reel,'rod_aim':aim,'rod_pitch':pitch},{'rod_tier':2,'line_strength':float(_cast_loadout['line_strength']),'line_control':1.0},dt)
 			# Spool progress is along the fixed cast, never a drag from the player.
 			bob=start.lerp(target,clampf(state.distance/initial,.12,1.25))+right*(float(state.fish_side)*.7+tech.offset)
 			bob.y=.02-.17*tech.dive
