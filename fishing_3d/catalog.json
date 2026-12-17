@@ -34,7 +34,10 @@
     "asset_key": "fish_mid_latitude_minnow_swim",
     "turn_asset_key": "fish_mid_latitude_minnow_turn",
     "fight_asset_key": "fish_mid_latitude_minnow_fight",
-    "asset_status": "local_runtime_sprite_set_generated"
+    "asset_status": "local_runtime_sprite_set_generated",
+    "nominal_cm": 9,
+    "grams_per_cm3": 0.009,
+    "leaps": false
   },
   {
     "species_id": "mid_latitude_carp",
@@ -71,7 +74,10 @@
     "asset_key": "fish_mid_latitude_carp_swim",
     "turn_asset_key": "fish_mid_latitude_carp_turn",
     "fight_asset_key": "fish_mid_latitude_carp_fight",
-    "asset_status": "local_runtime_sprite_set_generated"
+    "asset_status": "local_runtime_sprite_set_generated",
+    "nominal_cm": 52,
+    "grams_per_cm3": 0.017,
+    "leaps": false
   },
   {
     "species_id": "mid_latitude_catfish",
@@ -108,7 +114,10 @@
     "asset_key": "fish_mid_latitude_catfish_swim",
     "turn_asset_key": "fish_mid_latitude_catfish_turn",
     "fight_asset_key": "fish_mid_latitude_catfish_fight",
-    "asset_status": "local_runtime_sprite_set_generated"
+    "asset_status": "local_runtime_sprite_set_generated",
+    "nominal_cm": 58,
+    "grams_per_cm3": 0.008,
+    "leaps": false
   },
   {
     "species_id": "mid_latitude_bass",
@@ -145,7 +154,10 @@
     "asset_key": "fish_mid_latitude_bass_swim",
     "turn_asset_key": "fish_mid_latitude_bass_turn",
     "fight_asset_key": "fish_mid_latitude_bass_fight",
-    "asset_status": "local_runtime_sprite_set_generated"
+    "asset_status": "local_runtime_sprite_set_generated",
+    "nominal_cm": 34,
+    "grams_per_cm3": 0.012,
+    "leaps": true
   },
   {
     "species_id": "mid_latitude_trout_or_salmon",
@@ -182,6 +194,9 @@
     "asset_key": "fish_mid_latitude_trout_or_salmon_swim",
     "turn_asset_key": "fish_mid_latitude_trout_or_salmon_turn",
     "fight_asset_key": "fish_mid_latitude_trout_or_salmon_fight",
-    "asset_status": "local_runtime_sprite_set_generated"
+    "asset_status": "local_runtime_sprite_set_generated",
+    "nominal_cm": 40,
+    "grams_per_cm3": 0.011,
+    "leaps": true
   }
 ]

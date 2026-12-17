@@ -4,7 +4,6 @@ extends SceneTree
 
 const DT := 1.0/60.0
 const SPECIES := [0,1,2,3,4,2,4,1,0,3]
-const RIG_NAMES := {1:"common-carp.glb",2:"amur-catfish.glb",4:"rainbow-trout.glb"}
 var lake
 var failures := 0
 var checked := 0
@@ -146,9 +145,8 @@ func residents(rows: Array) -> void:
 	if not check(tank.get_child_count()==last.size()+3,"Last ten stock cap changed"): return
 	for i in last.size():
 		var fish= tank.get_child(i+3)
-		var rig=fish.get("_rig")
-		var model: String=rig.scene_file_path.get_file() if is_instance_valid(rig) else "legacy"
-		check(model==RIG_NAMES.get(int(last[i].id),"legacy"),"Stock identity changed")
+		var skin: Texture2D=fish.coating.get_shader_parameter("skin_tex")
+		check(skin.resource_path=="res://catch/fish%d.webp"%int(last[i].id),"Stock identity changed")
 		check(is_equal_approx(fish.scale.x,clampf(float(last[i].cm)/50.,.51,1.26)),"Stock scale changed")
 
 func browse_and_edit() -> Array:
