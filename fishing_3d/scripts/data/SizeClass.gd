@@ -23,8 +23,10 @@ static func of(id: int, cm: float) -> int:
 	var usual := Catalog.nominal_cm_for(id)
 	if usual <= 0 or cm <= 0.0:
 		return ADULT
+	# Fight models see raw lengths; the card and aquarium see the recorded tenth.
+	var recorded_cm := snappedf(cm, .1)
 	for size in [TROPHY, BIG, ADULT]:
-		if cm >= FROM[size] * usual - .05: # Saved lengths are rounded to 0.1 cm.
+		if recorded_cm >= FROM[size] * usual - .05:
 			return size
 	return YOUNG
 
