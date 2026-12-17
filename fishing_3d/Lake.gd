@@ -1264,8 +1264,7 @@ func _input(e):
 		if _route_pointer_relock(e):
 			return
 		if _sign_prompt_tapped(e):
-			_from_sign=true
-			menu('pause')
+			_open_travel_picker()
 			get_viewport().set_input_as_handled()
 			return
 	if e is InputEventScreenTouch and e.pressed:
@@ -1331,9 +1330,7 @@ func _input(e):
 				_stand(w.reset_point())
 			KEY_G: w.sun.shadow_enabled=not w.sun.shadow_enabled
 			KEY_E:
-				if _near_travel_sign():
-					_from_sign=true
-					menu('pause')
+				if _near_travel_sign(): _open_travel_picker()
 	if e is InputEventMouseButton:
 		if screen!='play':
 			# The place picker's own buttons take their clicks.
@@ -1471,14 +1468,25 @@ func _near_travel_sign() -> bool:
 	var d:Vector3=p.global_position-w.travel_sign_at
 	return Vector2(d.x,d.z).length()<1.9 and absf(d.y)<1.4
 
-## A tap (or a free-cursor click) on the sign's prompt opens the picker too,
+## Both ways in from the sign, E and a tap, open the picker the same way:
+## the pause screen titled for travel, with the sound left on.
+func _open_travel_picker() -> void:
+	_from_sign=true
+	menu('pause')
+
+## A tap (or a free-cursor click) on the sign's words opens the picker too,
 ## so touch screens without an E key get the same way in. Its release then
-## lands on the pause screen, where a release does nothing.
+## lands on the pause screen, where a release does nothing. A real mouse
+## counts only with a free cursor: a locked one (web pointer lock or a
+## captured desktop mouse) always casts.
 func _sign_prompt_tapped(e: InputEvent) -> bool:
 	if not (e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT): return false
 	if not sign_prompt.visible or not _near_travel_sign(): return false
-	if e.device!=InputEvent.DEVICE_ID_EMULATION and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED: return false
-	return sign_prompt.get_global_rect().has_point(e.position)
+	if e.device!=InputEvent.DEVICE_ID_EMULATION and (pointer.mode!='drag' or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED): return false
+	# Only the words themselves, not the whole centred strip.
+	var box:Rect2=sign_prompt.get_global_rect()
+	var wide:float=minf(box.size.x,sign_prompt.get_minimum_size().x+24.0)
+	return Rect2(box.get_center()-Vector2(wide*.5,box.size.y*.5),Vector2(wide,box.size.y)).has_point(e.position)
 
 func _arrive() -> void:
 	w.build_travel_sign()

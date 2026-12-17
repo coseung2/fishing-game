@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Map catalog: 184 checks, 0 failures
+## CI: Map catalog: 204 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/MapCatalogTrial.gd
 ## Every place in maps/MapCatalog.gd: it builds, the angler stands on solid
@@ -70,13 +70,13 @@ func exercise(path: String) -> void:
 	a.choose_place(1)
 	check(a._travel_to == ids[1] and a.map_id == MapCatalog.DEFAULT, 'picker step waits before building')
 	check(a.picker.place_name.text.begins_with(MapCatalog.find(ids[1]).title) and a.picker.region.text.contains('불러오는 중'), 'picker shows the next place loading')
-	await wait_for_build(a)
+	check(await wait_for_build(a), 'picker build finished in time')
 	check(a.map_id == ids[1] and a.screen == 'pause' and a.picker.visible, 'picker step builds the place behind the pause screen')
 	check(not a.picker.region.text.contains('불러오는 중'), 'picker stops saying loading once built')
 	a.choose_place(-1)
 	a.choose_place(-1)
 	check(a._travel_to == ids[ids.size() - 1], 'picker wraps around backwards')
-	await wait_for_build(a)
+	check(await wait_for_build(a), 'picker build after quick presses finished in time')
 	check(a.map_id == ids[ids.size() - 1], 'quick presses build only the place they stop on')
 	a.choose_place(1)
 	var enter := InputEventKey.new()
@@ -91,12 +91,14 @@ func exercise(path: String) -> void:
 	await process_frame
 
 ## The picker builds a moment after the last press, by the wall clock.
-func wait_for_build(a) -> void:
+## False if nothing was built within five seconds.
+func wait_for_build(a) -> bool:
 	var until: int = a._travel_at + 60
 	var give_up: int = Time.get_ticks_msec() + 5000
 	while Time.get_ticks_msec() < give_up:
-		if Time.get_ticks_msec() > until and a._travel_to == '': return
+		if Time.get_ticks_msec() > until and a._travel_to == '': return true
 		await process_frame
+	return false
 
 func visit(a, place: Dictionary) -> void:
 	var id: String = place.id
@@ -144,6 +146,23 @@ func visit(a, place: Dictionary) -> void:
 	a._input(lift)
 	check(a.screen == 'pause', id + ' lifting the tap stays on the picker')
 	a.menu('play')
+	a._pointer_touch = false
+	# A locked mouse over the same words still casts, on the web too.
+	var click: InputEventMouseButton = tap.duplicate()
+	click.device = 0
+	a._input(click)
+	check(a.screen == 'play' and not a._from_sign, id + ' a locked mouse click on the prompt is not a tap')
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE # as on the web, where the lock is the browser's
+	a.pointer.mode = 'locked'
+	check(not a._sign_prompt_tapped(click), id + ' web pointer lock never taps the prompt')
+	a._reset_hand()
+	a.f.cancel()
+	a.menu('play')
+	# Taps beside the words, in the empty part of the strip, still cast.
+	var beside: InputEventMouseButton = tap.duplicate()
+	beside.position = a.sign_prompt.get_global_rect().position + Vector2(4, 4)
+	a._pointer_touch = true
+	check(not a._sign_prompt_tapped(beside), id + ' a tap beside the words is not on the sign')
 	a._pointer_touch = false
 	a.p.position = a.w.travel_sign_at + Vector3(5, 0, 0)
 	check(not a._near_travel_sign(), id + ' sign out of reach further away')
