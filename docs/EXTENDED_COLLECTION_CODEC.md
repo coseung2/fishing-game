@@ -7,11 +7,20 @@ or touches a profile. This format does not enable a new save, add a fish, or
 admit any profile; a future caller needs separate storage ownership approval.
 
 An existing v1 row can lack weight or disposition. V2 must not guess those
-values, duplicate a past catch, or drop its original. A future view can show
-the histories separately, but showing them does not mean converting them.
+values, duplicate a past catch, or drop its original. A future guide or
+aquarium uses one read-only view of confirmed rows from the separate
+histories, not two species lists. That view never copies v1 rows into v2
+or changes the original v1 journal.
 Stock fish caught in an independently owned v2 profile are new v2 rows, not
 copies of v1 rows. V2 preserves catch order, including identical separate
 catches, and never changes the numeric IDs of the nine stock entries.
+
+V2 remains off by default. A future writer must require opt-in and prove
+ownership of a separate guarded v2 profile. Before acknowledging a catch
+as saved, it must durably commit its entry and idempotency receipt as one
+verified operation. A retry of the same receipt returns the confirmed
+outcome without adding a row; an uncertain commit is not a success.
+Receipts belong to that future storage boundary, not to this codec or v1.
 
 `encode(rows, catalog_keys)` returns `{ok, error, text}` on every path; failed
 calls have no usable text. `decode(text, catalog_keys)` exposes rows only on
