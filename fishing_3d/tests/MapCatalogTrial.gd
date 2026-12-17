@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Map catalog: 204 checks, 0 failures
+## CI: Map catalog: 235 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/MapCatalogTrial.gd
 ## Every place in maps/MapCatalog.gd: it builds, the angler stands on solid

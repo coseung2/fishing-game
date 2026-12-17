@@ -10,6 +10,7 @@ const DEFAULT := 'sanbit_reservoir'
 const PLACES := [
 	{'id':'sanbit_reservoir','title':'산빛 저수지','region':'국내 · 산골 저수지','script':'res://Reservoir.gd','species':[]},
 	{'id':'mist_valley','title':'물안개 계곡','region':'국내 · 강원 산간 계곡','script':'res://maps/MistValley.gd','species':[2,0,0,0,3,1,4,0,0]},
+	{'id':'solgae_bend','title':'솔개 물굽이','region':'국내 · 강 굽이 소','script':'res://maps/SolgaeBend.gd','species':[0,3,2,0,0,4,0,0,0]},
 	{'id':'estuary_breakwater','title':'솔바람항 방파제','region':'국내 · 동해 하구 방파제','script':'res://maps/EstuaryBreakwater.gd','species':[0,0,0,4,2,0,0,0,0]},
 	{'id':'cypress_bayou','title':'사이프러스 호수','region':'미국 · 남부 늪지 호수','script':'res://maps/CypressBayou.gd','species':[0,2,3,0,0,0,0,0,4]},
 	{'id':'fuji_lake','title':'후지 호숫가','region':'일본 · 야마나시 후지 오호','script':'res://maps/FujiLake.gd','species':[0,2,0,0,3,2,0,0,2]},
