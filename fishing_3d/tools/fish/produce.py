@@ -135,6 +135,36 @@ def run(cmd, log):
         raise RuntimeError(f'Check {log}')
 
 
+RUNTIME_TARGET_BYTES = 1_000_000
+RUNTIME_MAX_BYTES = 1_500_000
+
+
+def size_exception_reason(value):
+    reason = value.strip()
+    if not reason or len(reason) > 240 or not reason.isprintable():
+        raise argparse.ArgumentTypeError('Use one printable line of 1–240 characters')
+    return reason
+
+
+def runtime_budget(size, reason=None):
+    if size <= RUNTIME_TARGET_BYTES:
+        status = 'within_target'
+    elif size > RUNTIME_MAX_BYTES:
+        status = 'hold_over_hard_cap'
+    elif reason:
+        status = 'exception_candidate'
+    else:
+        status = 'hold_reason_required'
+    budget = {
+        'bytes': size, 'target_bytes': RUNTIME_TARGET_BYTES,
+        'hard_cap_bytes': RUNTIME_MAX_BYTES, 'status': status,
+        'over_target_bytes': max(0, size - RUNTIME_TARGET_BYTES),
+    }
+    if status == 'exception_candidate':
+        budget['reason'] = reason
+    return budget
+
+
 def build(args, out, row, report):
     name = row['model']
     assets = out/'assets'
@@ -163,8 +193,14 @@ def build(args, out, row, report):
                 raise ValueError('Flat texture: '+tag)
         report['bytes'] += path.stat().st_size
         shutil.copy(path, dest)
-    if report['bytes'] > 1_000_000:
-        report['warnings'].append('over 1 MB; do not register')
+    budget = runtime_budget(report['bytes'], args.size_exception_reason)
+    report['runtime_budget'] = budget
+    if budget['status'] == 'exception_candidate':
+        report['warnings'].append('over 1 MB: manual visual and map load review required; no registration proposal')
+    elif budget['status'] == 'hold_reason_required':
+        report['warnings'].append('over 1 MB: per-species detail preservation reason required')
+    elif budget['status'] == 'hold_over_hard_cap':
+        report['warnings'].append('over 1.5 MB hard cap; do not register')
     for rel in ['Specimen.gd','Skin.gdshader','scripts/data/SanbitCatchProfile.gd','scripts/data/Individual.gd','scripts/data/SizeClass.gd','tools/fish/preview.gd','tests/FishModelTrial.gd']:
         (sandbox/rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT/rel, sandbox/rel)
@@ -211,6 +247,8 @@ def main():
     p.add_argument('--measurements',type=Path)
     p.add_argument('--row',type=Path,help='Reviewed catalog row, including species-specific weight and looks')
     p.add_argument('--source',type=Path,help='Source attribution JSON object')
+    p.add_argument('--size-exception-reason',type=size_exception_reason,
+                   help='One species-specific reason to keep visible detail above 1 MB, up to 1.5 MB')
     p.add_argument('--draft',action='store_true')
     p.add_argument('--blender',default='blender')
     p.add_argument('--godot',default='godot')
@@ -251,8 +289,9 @@ def main():
     save(out/'qa.json',report)
     if not args.draft:
         build(args,out,row,report)
-        report['status'] = 'needs_visual_review'
-        if args.row and args.source and report['bytes'] <= 1_000_000:
+        budget_status = report['runtime_budget']['status']
+        report['status'] = 'size_hold' if budget_status.startswith('hold_') else 'needs_visual_review'
+        if args.row and args.source and budget_status == 'within_target':
             source = spec['sources'][0]
             if not all(source.get(k) for k in ['author','url','license','use']):
                 raise ValueError('Incomplete attribution')

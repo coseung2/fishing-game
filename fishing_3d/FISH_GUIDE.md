@@ -63,7 +63,7 @@ python -I -X utf8 tools/fish/produce.py tools/fish/sources/profile0.webp C:\refs
 2. `minnow`(가는 체형), `common_carp`(체고가 높고 수염 있음), `seabass`(등지느러미 두 개), `rainbow_trout`(기름지느러미 있음) 중 해부 구조가 가장 비슷한 것을 고른다. `normalized.png`는 폭 2000px이다. `overlay.png`의 초록 등·배선과 빨간 눈은 윤곽과 밝기로 보정한 추정치다. 주황 지느러미, 파란 입, 수염, 폭, 복제 영역은 프리셋에서 옮긴 초안이다. 다른 종에서 그대로 맞는다고 가정하지 않는다.
 3. 틀린 부분은 `measurements.json` 사본에서 수정하고 `--measurements C:\refs\fixed.json`으로 원사진과 같은 옵션, 새 출력 폴더에 재실행한다. 이 파일은 정규화 **후** 좌표라 `flip=false`, `cutout=true`, `crop` 없음으로 둔다. 기존 원사진용 좌표는 아래 수동 경로를 쓴다. `--strength 0`은 원색 유지, 기본 0.65는 몸통의 밝은 부분만 압축한다. `prepared.png`와 원색을 비교한다. 날아간 비늘 복원이나 물리적 조명 분해는 아니다.
 4. `assets/`에 GLB, WebP 세 장과 편집용 blend가 생긴다. `stage/`의 분리된 Godot에서 밉맵 생성, 네 크기군 모델 시험과 14칸 미리보기를 실행한다. `qa.json`의 `status`가 `needs_visual_review`여야 검수 후보이다. `draft` 또는 실행 실패 시 `blender.log`, `import*.log`, `model.log`, `preview.log`를 확인한다. `bright_before/after`는 몸통 마스크 내 밝기 235 초과 비율이지 합격 점수가 아니다.
-5. `row.json`은 프리셋의 생태·낚시 데이터까지 복사한 임시값이다. 실제 종 자료로 모든 필드를 점검해 `--row`로 한 행을, `--source`로 `file`, `author`, `url`, `license`, `use`가 있는 출처 객체를 넘긴다. 두 입력이 있고 용량 기준을 통과하면 `catalog.proposed.json`과 `credits.proposed.txt`를 만든다. 해당 파일은 **검토용**이며 라이선스나 보호종 여부를 자동 판정하지 않는다. 별도 치어 모델은 수동 경로를 사용한다.
+5. `row.json`은 프리셋의 생태·낚시 데이터까지 복사한 임시값이다. 실제 종 자료로 모든 필드를 점검해 `--row`로 한 행을, `--source`로 `file`, `author`, `url`, `license`, `use`가 있는 출처 객체를 넘긴다. 두 입력이 있고 1MB 목표 이내면 `catalog.proposed.json`과 `credits.proposed.txt`를 만든다. 용량 예외 후보는 `qa.json`에만 기록하고 자동 등록안을 만들지 않는다. 해당 파일은 **검토용**이며 라이선스나 보호종 여부를 자동 판정하지 않는다. 별도 치어 모델은 수동 경로를 사용한다.
 6. 아래 4장의 시각 검수 후에만 최신 목록 끝에 새 행을 추가한다. 전체 목록을 덮어쓰지 않는다. 런타임 네 파일만 복사하고 `.import` 밉맵, 출처, 종 수가 고정된 시험을 갱신한다. 에이전트가 이미지를 볼 수 없으면 `overlay.png`, `preview.png`, `qa.json`을 전달하고 승인 전 등록하지 않는다.
 
 ### 수동 제작 및 좌표 상세
@@ -102,7 +102,10 @@ blender -b --factory-startup -P tools/fish/grid.py -- C:\refs\fish.png C:\refs\g
 2. 비늘 중앙에 흰 점이 여러 줄로 이어지면 밝은 영역만 부드럽게 눌러 본다. 비늘 테두리, 측면 띠, 배의 본래 밝은 색은 남긴다. 흰색으로 날아가 결이 없으면 노출을 낮춰도 복구되지 않는다. 다른 사진을 고르거나 같은 줄의 온전한 비늘을 참고한다.
 3. 등에서 옆구리까지 완만하게 색을 연결한다. 굽은 사진에서는 화면의 고정된 높이 대신 각 x의 `(y - top) / (bottom - top)`을 쓴다. 두 선이 만나는 끝점은 제외한다. 참붕어라면 어두운 등과 회색 옆구리가 구분되고, 비늘 일부만 밝게 남는지 본다. 이 색을 다른 종의 공통값으로 쓰지 않는다.
 
-**4) 모델 만들기.** GLB 1개와 webp 3장이 나온다. 종당 1MB를 넘기지 않는다.
+**4) 모델 만들기.** GLB 1개와 WebP 3장의 합계는 종당 **1MB(1,000,000바이트) 목표**, **1.5MB(1,500,000바이트) 절대 상한**이다. 편집용 Blender 파일과 원본 사진은 이 합계에 포함하지 않는다.
+
+- 1MB 초과~1.5MB 이하: 비늘이나 얇은 지느러미처럼 실제 화면에서 보이는 디테일을 지켜야 할 때만, 해당 종에 한해 `--size-exception-reason "얇은 지느러미 줄무늬 보존"`처럼 사유를 기록한다. 사유가 없으면 보류한다. 1.5MB를 넘으면 사유와 관계없이 보류한다.
+- `qa.json`의 `runtime_budget`에 실제 바이트, 기준 초과분, 상태와 예외 사유를 기록한다. 용량을 통과해도 리깅·텍스처·실제 화면 검수와 게임 편입 검증은 그대로다. 예외 후보는 품질 차이를 같은 화면에서 비교하고, 대상 맵 Web 빌드의 최초 로딩·어종 진입 로딩과 에셋 일괄 로딩 여부를 확인해야 수동 등록 검토를 할 수 있다.
 
 ```powershell
 blender -b --factory-startup -P tools/fish/build_fish.py -- tools/fish/이름.json C:\refs\fish.png C:\refs\out
