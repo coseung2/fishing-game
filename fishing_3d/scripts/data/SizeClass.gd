@@ -1,0 +1,45 @@
+extends RefCounted
+## Young, adult, big and trophy fish of one species.
+## The class follows from the saved length, so the journal format is unchanged.
+const Catalog := preload("res://scripts/data/SanbitCatchProfile.gd")
+enum { YOUNG, ADULT, BIG, TROPHY }
+const NAMES := ["치어", "성어", "대물", "트로피"]
+const KEYS := ["young", "adult", "big", "trophy"]
+## Shortest length of each class, as a share of the species' usual length.
+const FROM := [0.0, .80, 1.12, 1.35]
+## Share of catches below each length: 12% young, 64% adult, 19% big, 5% trophy.
+const CHANCE := [[0.0, .55], [.12, .80], [.76, 1.12], [.95, 1.35], [1.0, 1.70]]
+## How any fish ages: the young are pale and slim with large eyes, the old are
+## deep-bodied and strongly coloured. Catalog "looks" adjusts this by species.
+const LOOKS := [
+	{"light": 1.16, "saturation": .78, "contrast": .95, "depth": .91, "eye": 1.24},
+	{"light": 1.0, "saturation": 1.0, "contrast": 1.0, "depth": 1.0, "eye": 1.0},
+	{"light": .94, "saturation": 1.1, "contrast": 1.08, "depth": 1.05, "eye": .93},
+	{"light": .86, "saturation": 1.22, "contrast": 1.18, "depth": 1.11, "eye": .85},
+]
+
+
+static func of(id: int, cm: float) -> int:
+	var usual := Catalog.nominal_cm_for(id)
+	if usual <= 0 or cm <= 0.0:
+		return ADULT
+	for size in [TROPHY, BIG, ADULT]:
+		if cm >= FROM[size] * usual - .05: # Saved lengths are rounded to 0.1 cm.
+			return size
+	return YOUNG
+
+
+## Length for one uniform roll in 0..1.
+static func length_for(id: int, roll: float) -> float:
+	for i in range(1, CHANCE.size()):
+		if roll <= CHANCE[i][0]:
+			return Catalog.nominal_cm_for(id) * remap(roll, CHANCE[i - 1][0], CHANCE[i][0], CHANCE[i - 1][1], CHANCE[i][1])
+	return Catalog.nominal_cm_for(id) * CHANCE[-1][1]
+
+
+static func look(id: int, size: int) -> Dictionary:
+	var result: Dictionary = LOOKS[size].duplicate()
+	if size == YOUNG and Catalog.young_model_for(id) != "":
+		result.merge(LOOKS[ADULT], true) # Already modelled from a young fish.
+	result.merge(Catalog.looks_for(id).get(KEYS[size], {}), true)
+	return result

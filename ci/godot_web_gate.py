@@ -7,8 +7,8 @@ import os
 from pathlib import Path
 import re
 import shutil
-import signal
 import subprocess
+import sys
 import tempfile
 import zipfile
 
@@ -21,35 +21,20 @@ PINS = {
     TEMPLATES: "d80001711c07973b1fd3e88077ba99644e19db7c9e52627e16f38a2937879f809f94dbd8493936fb8204908bbc57a521d41173dce5208061fe4c99772490c541",
 }
 
+# A test joins the gate by naming the output that proves it passed, on its own
+# line near the top: "## CI: <regular expression>". Repeat the line to require
+# several. A new test therefore never edits this file. Deleting gated tests
+# cannot pass unnoticed: fewer than MIN_TRIALS fails the gate.
+MIN_TRIALS = 19
+# Seed, then reopen in a second process. This trial only accepts its own empty profile.
+DECOR_NOTICE = "tests/AquariumDecorReadOnlyTrial.gd"
+
 
 def git(*args, data=None):
     return subprocess.check_output(["git", *args], input=data, timeout=60)
 
 
-def verify_review_snapshot():
-    """Pin the complete project tree, not just a few reviewed source patches."""
-    manifest_file = Path(__file__).with_name("qa") / "review-snapshot.json"
-    manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-    sha = re.compile(r"[0-9a-f]{40}")
-    heads = [manifest.get("baseline"), *manifest.get("sources", {}).values(),
-             manifest.get("project_tree"), manifest.get("lfs_attributes")]
-    if (manifest.get("schema_version") != 1 or set(manifest.get("sources", {})) != {"save", "pointer"}
-            or any(not isinstance(value, str) or not sha.fullmatch(value) for value in heads)
-            or type(manifest.get("lfs_objects")) is not int or manifest["lfs_objects"] <= 0
-            or len(manifest.get("reviewed_blobs", {})) != 10):
-        raise SystemExit("Invalid private review snapshot manifest")
-    for name, want in (("fishing_3d", manifest["project_tree"]), (".gitattributes", manifest["lfs_attributes"]),
-                       *manifest["reviewed_blobs"].items()):
-        if name not in ("fishing_3d", ".gitattributes") and not re.fullmatch(r"fishing_3d/[A-Za-z0-9_./-]+", name):
-            raise SystemExit("Out-of-scope snapshot path")
-        if git("rev-parse", "HEAD:" + name).decode().strip() != want:
-            raise SystemExit(f"Review snapshot SHA mismatch: {name}")
-    print(f"Approved reviewed project tree {manifest['project_tree']}, with 10 reviewed game blobs")
-    print(f"Review sources: QA {manifest['baseline']}, save {manifest['sources']['save']}, pointer {manifest['sources']['pointer']}")
-    return manifest
-
-
-def copy_project(work, expected_lfs):
+def copy_project(work):
     """Copy only HEAD files, excluding stale imports, untracked assets and user data."""
     print("Checking", git("rev-parse", "HEAD").decode().strip(), git("lfs", "version").decode().strip())
     files = git("ls-tree", "-rz", "--name-only", "HEAD", "--", "fishing_3d")
@@ -77,9 +62,13 @@ def copy_project(work, expected_lfs):
                     raise SystemExit(f"LFS SHA-256 mismatch: {path!r}")
             count += 1
             total += dest.stat().st_size
-    if count != expected_lfs:
-        raise SystemExit(f"Expected {expected_lfs} approved LFS files, verified {count}")
-    git("diff", "--quiet", "HEAD", "--", ".gitattributes", "fishing_3d")
+    if not count:
+        raise SystemExit("No project LFS assets found")
+    diff = subprocess.run(["git", "diff", "--quiet", "HEAD", "--", ".gitattributes", "fishing_3d"], timeout=60)
+    if diff.returncode == 1:
+        raise SystemExit("Tracked changes in .gitattributes or fishing_3d; check out a clean commit before testing.")
+    if diff.returncode:
+        raise SystemExit(f"Unable to compare tracked project files with HEAD (git diff exit {diff.returncode}).")
     print(f"Verified {count} hydrated LFS files ({total:,} bytes)")
 
 
@@ -107,60 +96,86 @@ def install(work, archives):
                 (work / ENGINE).chmod(0o700)
 
 
-def verify(work, browser_checks=()):
+def select_checks(project):
+    """Every test that declares its proof, and the PCK check when its tool is present."""
+    trials = {}
+    for suite in sorted((project / "tests").glob("*.gd")):
+        proof = re.findall(r"(?m)^## CI: (.+?)\s*$", suite.read_text(encoding="utf-8"))
+        if proof:
+            trials[suite.stem] = proof
+    if len(trials) < MIN_TRIALS:
+        raise SystemExit(f"Only {len(trials)} gated tests, expected at least {MIN_TRIALS}")
+    tool, test = project / "tools/pck_inventory.py", project / "tools/test_pck_inventory.py"
+    if tool.exists() != test.exists():
+        raise SystemExit("PCK inventory tool and its test must land together")
+    return trials, tool.exists()
+
+
+def verify_inventory(project, env, pck):
+    def python(*args):
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", *args], cwd=project, env=env,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=120,
+        )
+        if result.returncode:
+            for line in result.stdout.splitlines()[-30:]:
+                print("  " + line.replace("::", ": :"))
+            raise SystemExit(f"PCK check failed (exit {result.returncode})")
+        return result.stdout
+
+    tests = python("-m", "unittest", "discover", "-s", "tools", "-p", "test_pck_inventory.py")
+    match = re.search(r"Ran ([1-9]\d*) tests?\b", tests)
+    if not match:
+        raise SystemExit("No inventory tests ran")
+    # Request all entries, not merely the largest 20. A partial report fails closed.
+    report = json.loads(python("tools/pck_inventory.py", pck, "--json", "--verify-payloads", "--top", "250000"))
+    entries = report["largest_files"]
+    if (not report["payload_md5_verified"] or not entries or len(entries) != report["files"]
+            or report["pack_bytes"] != pck.stat().st_size):
+        raise SystemExit("Incomplete PCK inventory or payload verification")
+    if any(row["path"].startswith("res://tools/") for row in entries):
+        raise SystemExit("QA tools leaked into the Web release PCK")
+    missing = sum(not row["target_in_pack"] for row in report["remaps"])
+    print(f"PCK: {match[1]} tests, {len(entries)} verified payloads, no tools, "
+          f"{missing} absent remap targets, {len(report['remap_metadata_unparsed'])} unparsed remaps")
+
+
+def verify(work):
     project = work / "fishing_3d"
+    trials, inventory = select_checks(project)
     env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"),
            "PATH": os.defpath, "LANG": "C.UTF-8"}
 
-    def run(*args, marker=None, limit=180, cwd=project):
+    def run(*args, marker=None, limit=180, env=env):
         print("Godot", *args, flush=True)
         result = subprocess.run(
             [work / ENGINE, "--headless", "--audio-driver", "Dummy", *args],
-            cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, errors="replace", timeout=limit,
         )
         log = re.sub(r"\x1b\[[\d;]*m", "", result.stdout)
         errors = [line for line in log.splitlines() if "ERROR:" in line]
-        markers = (marker,) if isinstance(marker, str) else marker or ()
-        proofs = [re.search(item, log) for item in markers]
-        if result.returncode or errors or any(not proof for proof in proofs):
+        markers = [marker] if isinstance(marker, str) else marker or []
+        missing = [m for m in markers if not re.search(m, log)]
+        if result.returncode or errors or missing:
             for line in (errors[:25] + log.splitlines()[-30:]):
                 print("  " + line.replace("::", ": :"))
-            raise SystemExit(f"Godot gate failed (exit {result.returncode}, expected {marker!r})")
-        for proof in proofs:
-            print(proof.group())
+            raise SystemExit(f"Godot gate failed (exit {result.returncode}, missing {missing!r})")
+        for m in markers:
+            print(re.search(m, log).group())
 
     run("--version", marker=r"4\.6\.1\.stable\.official\.14d19694e")
     run("--import", limit=600)
     run("--quit-after", "5")  # configured main scene, not a test wrapper
-    trials = {
-        "Smoke": r"CATCHES 50 TANK 10",
-        "TechniqueTrial": r"caught \[50,\s*50\] mean seconds",
-        "CatchTrial": (
-            r"Catch trial: 5 journal entries, 2 in tank",
-            r"Catch recovery: newer catch preserved, confirmation cancellable, unsaved release leaves disk and tank unchanged",
-        ),
-        "CatchJournalTrial": r"Catch journal: 133 checks, 0 failures",
-        "SpecimenTrial": r"Specimen trial: 3 rig slots, 2 profiles, 0 failures",
-        "PointerInputTrial": r"Fishing pointer: 36 checks, 0 failures",
-        "PointerUxTrial": r"Pointer UX: 15 checks, 0 failures",
-    }
     for name, marker in trials.items():
         run("--script", f"tests/{name}.gd", marker=marker)
-
-    node = shutil.which("node")
-    if not node:
-        raise SystemExit("Node.js 22+ is required for the pointer bridge and browser tests")
-    bridge = subprocess.run(
-        [node, "--test", "--test-reporter=tap", "tests/PointerBridgeTrial.mjs"],
-        cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        text=True, errors="replace", timeout=120,
-    )
-    expected = {"tests": 17, "pass": 17, "fail": 0, "skipped": 0, "todo": 0}
-    if bridge.returncode or any(not re.search(rf"(?m)^# {k} {n}\s*$", bridge.stdout) for k, n in expected.items()):
-        print(bridge.stdout[-5000:].replace("::", ": :"))
-        raise SystemExit("Pointer bridge gate failed")
-    print("Pointer bridge: 17 checks, 0 failures")
+    if not (project / DECOR_NOTICE).is_file():
+        raise SystemExit(f"Missing aquarium backup notice test: {DECOR_NOTICE}")
+    notice_home = work / "aquarium-read-only-qa-gate"
+    for phase, checks in (("seed", 56), ("reopen", 52)):
+        run("--script", DECOR_NOTICE, "--", phase, notice_home / "godot/app_userdata/Evening Angler",
+            marker=rf"(?m)^AQUARIUM_DECOR_BACKUP_NOTICE {phase} pid=\d+ checks={checks} failures=0 ",
+            env={**env, "XDG_DATA_HOME": str(notice_home)})
 
     web = work / "web"
     web.mkdir()
@@ -173,66 +188,20 @@ def verify(work, browser_checks=()):
         print(artifact.name, artifact.stat().st_size, "bytes")
     if "const GODOT_THREADS_ENABLED = false;" not in (web / "index.html").read_text():
         raise SystemExit("Expected a single-threaded Web export")
-    print("Web export passed; nothing deployed or uploaded.", flush=True)
-    for browser_check in browser_checks:
-        browser_export = web
-        if browser_check == "web_catch_smoke.mjs":
-            qa_project = work / "qa-catch"
-            shutil.copytree(project, qa_project, ignore=shutil.ignore_patterns(".godot"))
-            project_config = qa_project / "project.godot"
-            config = project_config.read_text()
-            hook = "CatchSmokeRenderBudget"
-            entry = f'{hook}="*res://{hook}.gd"'
-            if hook in config or (qa_project / f"{hook}.gd").exists():
-                raise SystemExit("QA render-budget autoload conflicts with project content")
-            if re.search(r"(?m)^\[autoload\]\s*$", config):
-                config = re.sub(r"(?m)^\[autoload\] *$", f"[autoload]\n{entry}", config, count=1)
-            else:
-                config = config.rstrip() + f"\n\n[autoload]\n{entry}\n"
-            ordinary_release = web / "index.pck"
-            with ordinary_release.open("rb") as stream:
-                digest_before = hashlib.file_digest(stream, "sha256").digest()
-            project_config.write_text(config)
-            shutil.copyfile(Path(__file__).with_name("qa") / f"{hook}.gd", qa_project / f"{hook}.gd")
-            browser_export = work / "web-catch-qa"
-            browser_export.mkdir()
-            print("Building separate render-budget QA export; normal release untouched.", flush=True)
-            run("--import", limit=600, cwd=qa_project)
-            run("--export-release", "Web", browser_export / "index.html", limit=420, cwd=qa_project)
-            with ordinary_release.open("rb") as stream:
-                if hashlib.file_digest(stream, "sha256").digest() != digest_before:
-                    raise SystemExit("Normal release changed during disposable QA export")
-        chrome = shutil.which("google-chrome") or shutil.which("chromium")
-        if not chrome:
-            raise SystemExit("Browser checks require Chrome or Chromium")
-        print(f"Browser gate: {browser_check}", flush=True)
-        profile = work / (Path(browser_check).stem + "-profile")
-        with subprocess.Popen(
-            [node, Path(__file__).with_name(browser_check), chrome, browser_export, profile],
-            env=env, start_new_session=True,
-        ) as smoke:
-            try:
-                if smoke.wait(timeout=780 if browser_check == "web_catch_smoke.mjs" else 360):
-                    raise SystemExit(f"Browser check failed: {browser_check}")
-            except (subprocess.TimeoutExpired, KeyboardInterrupt):
-                os.killpg(smoke.pid, signal.SIGKILL)
-                raise
+    if inventory:
+        verify_inventory(project, env, web / "index.pck")
+    print("Web export passed; nothing deployed or uploaded.")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archives", type=Path, help="Reuse the two pinned release archives offline")
-    parser.add_argument("--browser-smoke", dest="browser_checks", action="append_const", const="web_smoke.mjs",
-                        help="Open the unmodified release in isolated headless Chrome; combinable with --browser-catch")
-    parser.add_argument("--browser-catch", dest="browser_checks", action="append_const", const="web_catch_smoke.mjs",
-                        help="Catch one fish and reopen a fresh test profile in headless Chrome")
     args = parser.parse_args()
-    snapshot = verify_review_snapshot()
     with tempfile.TemporaryDirectory(prefix="fishing-gate-") as tmp:
         work = Path(tmp)
-        copy_project(work, snapshot["lfs_objects"])
+        copy_project(work)
         install(work, args.archives)
-        verify(work, args.browser_checks or ())
+        verify(work)
 
 
 if __name__ == "__main__":

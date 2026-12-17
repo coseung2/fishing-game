@@ -1,0 +1,480 @@
+"""Model one fish in Blender from a licensed side photograph.
+
+blender -b --factory-startup -P tools/fish/build_fish.py -- <spec.json> <photo> <output folder>
+
+Writes <name>.glb (body, eyes, fins, bones, Swim and Hover), <name>_body.webp,
+<name>_normal.webp and <name>_fins.webp. The spec measures the photo in pixels
+after scaling it to photo_width and turning the head to the right. The result is
+one unit long, head toward +X, centred on x = 0.
+"""
+import json
+import math
+import sys
+from pathlib import Path
+
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Vector
+
+spec_path, photo, out = [Path(p).resolve() for p in sys.argv[sys.argv.index("--") + 1:]]
+spec = json.loads(spec_path.read_text(encoding="utf-8"))
+name = spec["name"]
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+
+
+# ---- photograph -> textures -------------------------------------------------
+def blur(a, r):
+    """Separable box blur, twice, with edge padding."""
+    for axis in (0, 1, 0, 1):
+        pad = [(0, 0)] * a.ndim
+        pad[axis] = (r + 1, r)
+        c = np.cumsum(np.pad(a, pad, mode="edge"), axis=axis)
+        n = a.shape[axis]
+        a = (np.take(c, range(2 * r + 1, 2 * r + 1 + n), axis) - np.take(c, range(0, n), axis)) / (2 * r + 1)
+    return a
+
+
+def inside(poly, xx, yy):
+    hit = np.zeros(xx.shape, bool)
+    for (x1, y1), (x2, y2) in zip(poly, poly[1:] + poly[:1]):
+        if y1 != y2:
+            cross = (x2 - x1) * (yy - y1) / (y2 - y1) + x1
+            hit ^= ((y1 > yy) != (y2 > yy)) & (xx < cross)
+    return hit
+
+
+img = bpy.data.images.load(str(photo))
+if "crop" in spec:
+    w, h = img.size
+    left, upper, right, lower = spec["crop"]
+    part = np.array(img.pixels[:], np.float32).reshape(h, w, -1)[::-1]
+    part = part[int(upper * h):int(lower * h), int(left * w):int(right * w)][::-1]
+    img = bpy.data.images.new("crop", part.shape[1], part.shape[0])
+    img.pixels.foreach_set(part.astype(np.float32).ravel())
+W = spec["photo_width"]
+H = round(img.size[1] * W / img.size[0])
+img.scale(W, H)
+raw = np.array(img.pixels[:], np.float32).reshape(H, W, img.channels)[::-1].copy()
+if spec["flip"]:
+    raw = raw[:, ::-1].copy()
+rgb = raw[..., :3].copy()
+yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+at = lambda key, x: np.interp(x, *np.array(spec[key], float).T)
+tail_x = min(p[0] for f in spec["fins"].values() for p in f["polygon"])
+nose_x = spec["top"][-1][0]
+
+# Fins: keep what differs from the backdrop, inside each measured region.
+if spec.get("cutout"):
+    differs = raw[..., 3].copy()
+    # An open jaw shows the dark of the mouth, not the removed backdrop.
+    rgb = rgb * differs[..., None] + np.array([.13, .07, .06], np.float32) * (1 - differs[..., None])
+else:
+    background = np.array(spec["background"], np.float32)
+    differs = np.clip((np.abs(rgb - background).max(2) - .10) / .16, 0, 1)
+    closed = 1 - blur(np.clip(1 - blur(differs, 3) * 1.6, 0, 1), 2)
+    differs = np.maximum(differs, np.clip(closed * 1.4 - .4, 0, 1))
+alpha = np.zeros((H, W), np.float32)
+for fin in spec["fins"].values():
+    area = blur(inside(fin["polygon"], xx, yy).astype(np.float32), 1)
+    alpha = np.maximum(alpha, area if fin.get("solid") else area * differs)
+solid = (alpha > .85).astype(np.float32)
+fin_rgb, weight = rgb * solid[..., None], solid
+for r in (2, 5, 14, 40):
+    b, w = blur(fin_rgb, r), blur(weight, r)
+    gap = (weight < .5) & (w > 1e-3)
+    fin_rgb[gap] = b[gap] / w[gap, None]
+    weight = np.where(gap, 1, weight)
+
+# Body: paint the near pectoral out with neighbouring scales.
+body = rgb.copy()
+for patch in spec.get("clone", []):
+    dx, dy = patch["offset"]
+    mask = blur(inside(patch["polygon"], xx, yy).astype(np.float32), 5)[..., None]
+    src = body[np.clip(yy + dy, 0, H - 1).astype(int), np.clip(xx + dx, 0, W - 1).astype(int)]
+    body = body * (1 - mask) + src * mask
+
+# Let the skin colour run past the outline, so no backdrop or fin tints the rim.
+outside = (yy < at("top", xx[0]) + 5) | (yy > at("bottom", xx[0]) - 5)
+outside |= (xx < spec["top"][0][0] + 5) | (xx > spec["top"][-1][0] - 4)
+if spec.get("cutout"):
+    outside |= (raw[..., 3] < .6) & (xx < spec["scales_end"])
+body[outside] = np.nan
+for r in (3, 9, 27):
+    known = ~np.isnan(body[..., 0])
+    spread = blur(np.nan_to_num(body), r) / np.maximum(blur(known.astype(np.float32), r), 1e-6)[..., None]
+    reach = blur(known.astype(np.float32), r) > 1e-3
+    body = np.where((~known & reach)[..., None], spread, body)
+body = np.nan_to_num(body, nan=.2).astype(np.float32)
+
+
+def to_mouth(px, py):
+    """Distance in photo pixels from the line where the lips meet."""
+    best = np.full(np.broadcast(px, py).shape, 1e9)
+    line = spec["mouth"]
+    for (ax, ay), (bx, by) in zip(line, line[1:]):
+        f = np.clip(((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0, 1)
+        best = np.minimum(best, np.hypot(px - ax - f * (bx - ax), py - ay - f * (by - ay)))
+    return best
+
+
+def section(px, angle):
+    """Solid cross-section: angle runs from the back (0) down one flank to the belly (pi)."""
+    hi, lo = at("top", px), at("bottom", px)
+    t = np.cos(angle)
+    ridge = 1 - .16 * np.clip(t, 0, 1) ** 2
+    reach = at("half_width", px) * np.sin(angle) ** .92 * ridge
+    py = (hi + lo) / 2 - t * (lo - hi) / 2
+    gap = to_mouth(px, py)
+    relief = 5 * np.exp(-((gap - 8) / 5) ** 2) - 7 * np.exp(-(gap / 4) ** 2)
+    return py, np.maximum(0, reach + relief * np.clip(reach / 12, 0, 1))
+
+
+# Lengthwise positions are spaced by distance along the skin, so the snout
+# gets its own texels instead of a smear.
+start = spec["top"][0][0]
+fine = np.linspace(start, nose_x, 4000)
+profile = np.hypot(at("half_width", fine), (at("bottom", fine) - at("top", fine)) / 2)
+along = np.concatenate([[0], np.cumsum(np.hypot(np.diff(fine), np.diff(profile)))])
+along /= along[-1]
+x_at = lambda u: np.interp(u, along, fine)
+ANGLES = np.linspace(0, math.pi, 400)
+
+
+def around(px):
+    """Skin distance from the back midline for every sample angle at px."""
+    py, reach = section(np.full(ANGLES.shape, float(px)), ANGLES)
+    return np.concatenate([[0], np.cumsum(np.hypot(np.diff(py), np.diff(reach)))]), py, reach
+
+
+# Paint the whole skin, back midline to belly midline. The photograph covers
+# the flank. Where the surface turns away from the camera, carry the scale
+# pattern on at true size over the flank's own edge colour.
+TW, TH = 1536, 768
+smooth = blur(body, 16)
+detail = body / np.maximum(smooth, .03)
+grain = body - blur(body, 2)
+skin = np.zeros((TH, TW, 3), np.float32)
+look = lambda a, x, y: a[np.clip(np.rint(y), 0, H - 1).astype(int), np.clip(np.rint(x), 0, W - 1).astype(int)]
+head_from = spec["scales_end"]
+for col in range(TW):
+    px = x_at((col + .5) / TW)
+    arc, py, reach = around(px)
+    s = (np.arange(TH) + .5) / TH * arc[-1]
+    y = np.interp(s, arc, py)
+    facing = np.abs(np.gradient(y, s))  # 1 on the flank, 0 on back and belly
+    seen = np.where(facing > .62)[0]
+    scale = np.clip((head_from - px) / 60, 0, 1)
+    if len(seen) < 8:
+        seen = np.array([TH // 2 - 1, TH // 2])
+    first, last = s[seen[0]], s[seen[-1]]
+    inner = np.clip(s, first, last)
+    folded = np.where(s < first, 2 * first - s, np.where(s > last, 2 * last - s, s))
+    folded = np.clip(folded, first, last)
+    y_rim, y_fold = np.interp(inner, s, y), np.interp(folded, s, y)
+    xs = np.full(TH, px)
+    base = look(smooth, xs, np.clip(y_rim, at("top", px) + 20, max(at("top", px) + 20, at("bottom", px) - 20)))
+    carried = base * (1 + (look(detail, xs, y_fold) - 1) * scale) + look(grain, np.full(TH, spec["plain_skin"][0]) + s % 60, spec["plain_skin"][1] + (col * .7 + s * .3) % 60) * (1 - scale)
+    edge = np.minimum(s - first, last - s) / max(14.0, .10 * arc[-1])
+    flank = np.clip(edge, 0, 1)[:, None]
+    flank = flank * flank * (3 - 2 * flank)
+    colour = look(body, xs, y) * flank + carried * (1 - flank)
+    gape = to_mouth(xs, y)[:, None]
+    lips = np.exp(-(gape / 13) ** 4) * spec.get("lip_strength", .45)
+    colour = colour * (1 - lips) + np.array(spec["lip_colour"]) * lips
+    skin[:, col] = colour * (1 - .85 * np.exp(-(gape / 3.6) ** 2))
+skin = np.clip(skin, 0, 1)
+
+grey = skin @ np.array([.3, .59, .11], np.float32)
+relief = blur(grey, 1) - blur(grey, 10)
+gx, gy = np.gradient(relief, axis=1), np.gradient(relief, axis=0)
+normal = np.dstack([-gx * 6, gy * 6, np.ones_like(gx)])
+normal /= np.linalg.norm(normal, axis=2, keepdims=True)
+
+# The eyes borrow a corner of the fin sheet, at their own place in the photo.
+ex, ey = spec["eye"]["at"]
+disc = np.hypot(xx - ex, yy - ey) < spec["eye"]["radius"] + 6
+alpha[disc], fin_rgb[disc] = 1, rgb[disc]
+for strand in spec.get("strands", []):
+    cx, cy = strand["colour_at"]
+    dot = np.hypot(xx - cx, yy - cy) < 14
+    alpha[dot], fin_rgb[dot] = 1, body[cy, cx]
+
+margin = 24
+x0, x1 = max(0, tail_x - margin), min(W, nose_x + margin)
+ys = [p[1] for f in spec["fins"].values() for p in f["polygon"]] + [p[1] for p in spec["top"] + spec["bottom"]]
+y0, y1 = max(0, min(ys) - margin), min(H, max(ys) + margin)
+
+
+def save(tag, part, width, a=None):
+    a = np.ones(part.shape[:2], np.float32) if a is None else a
+    data = np.dstack([part, a])[::-1].astype(np.float32)
+    im = bpy.data.images.new(tag, data.shape[1], data.shape[0], alpha=True)
+    im.alpha_mode = "CHANNEL_PACKED"
+    im.colorspace_settings.name = "sRGB" if tag != "normal" else "Non-Color"
+    im.pixels.foreach_set(data.ravel())
+    im.scale(width, round(data.shape[0] * width / data.shape[1]))
+    im.file_format = "WEBP"
+    im.filepath_raw = str(out / f"{name}_{tag}.webp")
+    im.save(quality=88)
+
+
+out.mkdir(parents=True, exist_ok=True)
+save("body", skin, TW)
+save("normal", normal * .5 + .5, 1024)
+save("fins", np.clip(fin_rgb, 0, 1)[y0:y1, x0:x1], 1024, alpha[y0:y1, x0:x1])
+
+
+# ---- geometry ---------------------------------------------------------------
+LENGTH = nose_x - tail_x
+MID_X = (nose_x + tail_x) / 2
+MID_Y = (at("top", 1200) + at("bottom", 1200)) / 2 - (np.interp(1200, *np.array(spec["bend"], float).T) if spec.get("bend") else 0)
+
+
+def place(px, py, lateral=0.0):
+    """Photo pixels (and a sideways distance in the same pixels) to Blender space."""
+    if spec.get("bend"):  # Straighten a fish photographed with a drooping head.
+        py = py - np.interp(px, *np.array(spec["bend"], float).T)
+    return Vector(((px - MID_X) / LENGTH, lateral / LENGTH, (MID_Y - py) / LENGTH))
+
+
+def uv(px, py):
+    return ((px - x0) / (x1 - x0), 1 - (py - y0) / (y1 - y0))
+
+
+def make(tag, verts, coords, faces):
+    mesh = bpy.data.meshes.new(tag)
+    mesh.from_pydata(verts, [], faces)
+    layer = mesh.uv_layers.new(name="UVMap")
+    for loop in mesh.loops:
+        layer.data[loop.index].uv = coords[loop.vertex_index]
+    mesh.polygons.foreach_set("use_smooth", [True] * len(faces))
+    obj = bpy.data.objects.new(tag, mesh)
+    scene.collection.objects.link(obj)
+    return obj
+
+
+HALF = 26  # steps from back to belly on one side
+stations = [x_at(u) for u in np.linspace(0, 1, 110)]
+verts, coords, faces = [], [], []
+for i, px in enumerate(stations):
+    arc, _, _ = around(px)
+    # One closed ring: down the near flank, up the far one. Back and belly
+    # vertices are shared, so there is no seam to open between the sides.
+    for k in range(2 * HALF):
+        side, step = (1, k) if k <= HALF else (-1, 2 * HALF - k)
+        v = step / HALF
+        angle = np.interp(v * arc[-1], arc, ANGLES)
+        py, reach = section(np.array([px]), np.array([angle]))
+        verts.append(place(px, float(py[0]), 0.0 if step in (0, HALF) else side * float(reach[0])))
+        coords.append((i / (len(stations) - 1), 1 - v))
+RING = 2 * HALF
+for i in range(len(stations) - 1):
+    for k in range(RING):
+        a, b = i * RING + k, i * RING + (k + 1) % RING
+        faces.append((a, a + RING, b + RING, b))
+faces.append(tuple(range(RING)))
+faces.append(tuple(reversed(range((len(stations) - 1) * RING, len(stations) * RING))))
+body_obj = make("Body", verts, coords, faces)
+
+
+def surface(px, py):
+    """Sideways reach of the body at a photo position."""
+    hi, lo = at("top", px), at("bottom", px)
+    t = np.clip(((hi + lo) / 2 - py) / ((lo - hi) / 2), -1, 1)
+    return float(section(np.array([float(px)]), np.array([math.acos(t)]))[1][0])
+
+
+eye = spec["eye"]
+verts, coords, faces = [], [], []
+for side in (1, -1):
+    base = len(verts)
+    ex, ey = eye["at"]
+    for ring in range(9):
+        reach = ring / 8
+        for k in range(24):
+            px = ex + math.cos(math.tau * k / 24) * reach * eye["radius"]
+            py = ey + math.sin(math.tau * k / 24) * reach * eye["radius"]
+            lift = eye["bulge"] * math.sqrt(1 - reach ** 2) - 1.5 * reach
+            verts.append(place(px, py, side * (surface(px, py) + lift)))
+            coords.append(uv(px, py))
+    for ring in range(8):
+        for k in range(24):
+            a, b = base + ring * 24 + k, base + ring * 24 + (k + 1) % 24
+            faces.append((a, b, b + 24, a + 24))
+eye_obj = make("Eyes", verts, coords, faces)
+
+fin_groups = {}
+verts, coords, faces = [], [], []
+for tag, fin in spec["fins"].items():
+    poly = np.array(fin["polygon"], float)
+    (ax, ay), (bx, by) = poly.min(0), poly.max(0)
+    nx, ny = max(4, round((bx - ax) / 26)), max(4, round((by - ay) / 26))
+    for side in ((1, -1) if fin["kind"] == "pair" else (0,)):
+        base = len(verts)
+        for j in range(ny + 1):
+            for i in range(nx + 1):
+                px, py = ax + (bx - ax) * i / nx, ay + (by - ay) * j / ny
+                lateral = 0.0
+                if side:
+                    hx, hy = fin["hinge"]
+                    away = max(0.0, hx - px)
+                    root = fin["lateral"] + (surface(hx, hy) if fin["bone"] == "pectoral" else 0)
+                    lateral = root + fin["splay"][0] * away + fin["splay"][1] * max(0.0, py - hy)
+                    if fin["bone"] == "pectoral":  # Never sink into the flank behind it.
+                        lateral = max(lateral, surface(px, py) + 3)
+                    lateral *= side
+                verts.append(place(px, py, lateral))
+                coords.append(uv(px, py))
+        for j in range(ny):
+            for i in range(nx):
+                a = base + j * (nx + 1) + i
+                faces.append((a, a + 1, a + nx + 2, a + nx + 1))
+        group = tag if not side else tag + ("_L" if side > 0 else "_R")
+        fin_groups[group] = (range(base, len(verts)), fin.get("bone"))
+for number, strand in enumerate(spec.get("strands", [])):  # Barbels: tapered tubes on both sides.
+    line = np.array(strand["line"], float)
+    knots = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(line, axis=0).T))])
+    for side in (1, -1):
+        base, steps = len(verts), 14
+        for j in range(steps + 1):
+            f = j / steps
+            px, py = (np.interp(f * knots[-1], knots, line[:, c]) for c in (0, 1))
+            lateral = surface(*line[0]) * .9 + .30 * f * knots[-1]
+            r = strand["radius"] * (1 - .8 * f)
+            for k in range(6):
+                a = math.tau * k / 6
+                verts.append(place(px + r * math.cos(a), py, side * (lateral + r * math.sin(a))))
+                coords.append(uv(*strand["colour_at"]))
+        for j in range(steps):
+            for k in range(6):
+                a, b = base + j * 6 + k, base + j * 6 + (k + 1) % 6
+                faces.append((a, b, b + 6, a + 6))
+        fin_groups[f"strand{number}_{side}"] = (range(base, len(verts)), "head")
+fins_obj = make("Fins", verts, coords, faces)
+
+for obj in (body_obj, eye_obj):
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    if obj is body_obj:
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    else:  # Open caps: face each one away from the midline.
+        for face in bm.faces:
+            face.normal_update()
+            if face.normal.y * face.calc_center_median().y < 0:
+                face.normal_flip()
+    bm.to_mesh(obj.data)
+    bm.free()
+
+# ---- bones and motion -------------------------------------------------------
+JOINTS = [.30, .16, .02, -.11, -.23, -.335, -.42]  # x of each spine joint, head to tail
+arm = bpy.data.armatures.new("Skeleton")
+rig = bpy.data.objects.new("Skeleton", arm)
+scene.collection.objects.link(rig)
+bpy.context.view_layer.objects.active = rig
+bpy.ops.object.mode_set(mode="EDIT")
+lip_z = place(nose_x, (spec["top"][-1][1] + spec["bottom"][-1][1]) / 2).z
+
+
+def bone(tag, head, tail, parent=None):
+    b = arm.edit_bones.new(tag)
+    b.head, b.tail = head, tail
+    b.roll = 0
+    b.parent = arm.edit_bones[parent] if parent else None
+
+
+bone("head", (JOINTS[0], 0, 0), (.45, 0, 0))
+bone("lip", (.5, 0, lip_z), (.53, 0, lip_z), "head")
+for i, x in enumerate(JOINTS):
+    tail = JOINTS[i + 1] if i + 1 < len(JOINTS) else -.5
+    bone(f"spine{i}", (x, 0, 0), (tail, 0, 0), f"spine{i - 1}" if i else "head")
+pec = spec["fins"].get("pectoral")
+if pec:
+    hx, hy = pec["hinge"]
+    for tag, side in (("pectoral_L", 1), ("pectoral_R", -1)):
+        root = place(hx, hy, side * (surface(hx, hy) + pec["lateral"]))
+        bone(tag, root, root + Vector((-.08, 0, 0)), "head")
+for tag, side in (("eye_L", 1), ("eye_R", -1)):
+    root = place(*eye["at"], side * surface(*eye["at"]))
+    bone(tag, root, root + Vector((.03, 0, 0)), "head")
+bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def spine_weights(x):
+    """Blend between neighbouring segments, centred on each joint."""
+    centres = [.40] + [(a + b) / 2 for a, b in zip(JOINTS, JOINTS[1:] + [-.5])]
+    names = ["head"] + [f"spine{i}" for i in range(len(JOINTS))]
+    if x >= centres[0]:
+        return [("head", 1.0)]
+    for i in range(len(centres) - 1):
+        if x >= centres[i + 1]:
+            f = (centres[i] - x) / (centres[i] - centres[i + 1])
+            f = f * f * (3 - 2 * f)
+            return [(names[i], 1 - f), (names[i + 1], f)]
+    return [(names[-1], 1.0)]
+
+
+owner = {}
+for tag, (indices, kind) in fin_groups.items():
+    if kind in ("pectoral", "head"):
+        owner.update(dict.fromkeys(indices, tag if kind == "pectoral" else "head"))
+for obj in (body_obj, eye_obj, fins_obj):
+    for vertex in obj.data.vertices:
+        fixed = owner.get(vertex.index) if obj is fins_obj else None
+        if obj is eye_obj:
+            fixed = "eye_L" if vertex.co.y > 0 else "eye_R"
+        for group, w in ([(fixed, 1.0)] if fixed else spine_weights(vertex.co.x)):
+            (obj.vertex_groups.get(group) or obj.vertex_groups.new(name=group)).add([vertex.index], w, "REPLACE")
+    obj.parent = rig
+    obj.modifiers.new("Armature", "ARMATURE").object = rig
+
+for tag in ("body", "eyes", "fins"):
+    material = bpy.data.materials.new(tag)
+    material.use_nodes = True
+    material.use_backface_culling = tag != "fins"
+    {"body": body_obj, "eyes": eye_obj, "fins": fins_obj}[tag].data.materials.append(material)
+
+scene.render.fps = 24
+rig.animation_data_create()
+
+
+def turn(pose, angle):
+    """Swing a bone sideways about the world's up axis."""
+    local = pose.bone.matrix_local.to_3x3().inverted() @ Vector((0, 0, 1))
+    pose.rotation_mode = "QUATERNION"
+    from mathutils import Quaternion
+    pose.rotation_quaternion = Quaternion(local, angle)
+
+
+def action(tag, frames, sway, paddle):
+    act = bpy.data.actions.new(tag)
+    rig.animation_data.action = act
+    for frame in range(0, frames + 1, 2):
+        phase = math.tau * frame / frames
+        turn(rig.pose.bones["head"], sway * .35 * math.sin(phase + .6))
+        for i in range(len(JOINTS)):
+            turn(rig.pose.bones[f"spine{i}"], sway * (.22 + .20 * i) * math.sin(phase - i * .62))
+        for side, label in ((1, "L"), (-1, "R")):
+            if f"pectoral_{label}" in rig.pose.bones:
+                turn(rig.pose.bones[f"pectoral_{label}"], side * paddle * (math.sin(phase * 2 + .8) - 1) * .5)
+        for pose in rig.pose.bones:
+            if pose.name not in ("lip", "eye_L", "eye_R"):
+                pose.keyframe_insert("rotation_quaternion", frame=frame)
+    track = rig.animation_data.nla_tracks.new()
+    track.name = tag
+    track.strips.new(tag, 0, act).name = tag
+    rig.animation_data.action = None
+
+
+action("Swim", 24, .20, .10)
+action("Hover", 48, .055, .30)
+for pose in rig.pose.bones:
+    pose.rotation_quaternion = (1, 0, 0, 0)
+
+bpy.ops.export_scene.gltf(
+    filepath=str(out / f"{name}.glb"), export_format="GLB", export_animation_mode="NLA_TRACKS",
+    export_yup=True, export_apply=False, export_skins=True, export_image_format="NONE",
+    export_force_sampling=False, export_optimize_animation_size=False)
+bpy.ops.wm.save_as_mainfile(filepath=str(out / f"{name}.blend"))
+print("FISH", name, {o.name: len(o.data.polygons) for o in (body_obj, eye_obj, fins_obj)})

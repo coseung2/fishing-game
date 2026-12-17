@@ -89,7 +89,9 @@ func append(record: Dictionary) -> Error:
 	if not _digest.is_empty():
 		error = _preserve_previous()
 	if error == OK and FileAccess.get_sha256(tmp) != next_digest:
-		return ERR_BUSY  # Unknown staging bytes are not ours to delete.
+		# Leave changed staging bytes alone on this attempt. A later
+		# append can reuse this path after checking the current primary.
+		return ERR_BUSY
 	if error == OK:
 		error = _check_current()
 	var attempted_promotion := error == OK
