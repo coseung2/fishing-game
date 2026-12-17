@@ -76,17 +76,3 @@ https://polyhaven.com/a/wooden_ladder
 https://polyhaven.com/a/wooden_lantern_01
 https://polyhaven.com/a/wooden_picnic_table
 https://polyhaven.com/a/wooden_stool_01
-
-Freshwater Field Kit v3.0 · 물빛 도감
-Original procedural models: common carp, Amur catfish, rainbow trout.
-Generator: Freshwater Field Kit / reference-led ocular rebuild v3.0
-(Python/NumPy/Pillow, no Blender). Asset-specific permission and provenance:
-assets/fish/FRESHWATER_FIELD_KIT_V3_LICENSE.txt.
-This entry does not cover the legacy catch profiles or other project assets.
-
-Anatomy references only:
-https://mdc.mo.gov/discover-nature/field-guide/common-carp
-https://www.jstage.jst.go.jp/article/ichthy/73/0/73_9/_pdf/-char/ja#page=2
-https://www.jstage.jst.go.jp/article/ichthy/73/0/73_9/_pdf/-char/ja#page=4
-https://mdc.mo.gov/discover-nature/field-guide/rainbow-trout
-https://nas.er.usgs.gov/queries/factsheet.aspx?SpeciesID=910
