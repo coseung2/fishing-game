@@ -17,14 +17,15 @@ var _skeleton: Skeleton3D
 var _lip := -1
 
 
-func setup(i: int, cm := 0.0) -> void:
+func setup(i: int, cm := 0.0, appearance_seed := 0) -> void:
 	layers = FISH_LAYER
 	cast_shadow = SHADOW_CASTING_SETTING_OFF
 	size_class = SizeClass.of(i, cm)
+	var look := SizeClass.growth(i, cm) if appearance_seed > 0 else SizeClass.look(i, size_class)
 	var model := Catalog.model_for(i)
 	if size_class == SizeClass.YOUNG and Catalog.young_model_for(i) != "":
 		model = Catalog.young_model_for(i)
-	_mount_model("res://catch/models/" + model, SizeClass.look(i, size_class), Individual.of(i, cm, Catalog.vary_for(i)) if cm > 0. else {})
+	_mount_model("res://catch/models/" + model, look, Individual.of(i, cm, Catalog.vary_for(i), appearance_seed) if cm > 0. else {})
 
 
 func motion(speed: float, strength: float) -> void:
@@ -59,6 +60,9 @@ func _mount_model(path: String, look := {}, own := {}) -> void:
 		skin.set_shader_parameter("tint", Vector3(cast[0] * (1. + .045 * warmth), cast[1], cast[2] * (1. - .07 * warmth)))
 		if part.name == "Body":
 			skin.set_shader_parameter("bars", look.get("bars", 0.))
+			skin.set_shader_parameter("bar_opacity", look.get("bar_opacity", 1.))
+			skin.set_shader_parameter("mark_gain", look.get("mark_gain", 1.))
+			skin.set_shader_parameter("spot_opacity", look.get("spot_opacity", 1.))
 			for setting in ["pattern", "shift", "blotch", "freckle", "depth_of_mark"]:
 				if own.has(setting):
 					skin.set_shader_parameter(setting, own[setting])

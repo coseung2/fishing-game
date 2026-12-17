@@ -13,12 +13,19 @@ static func valid_id(value: Variant) -> bool:
 	return true
 
 
+static func valid_appearance(row: Dictionary) -> bool:
+	var value: Variant = row.get("appearance_seed", 1)
+	return (value is int or value is float) and value >= 1 and value <= 2147483647 and floorf(value) == value
+
+
 static func valid_row(row: Dictionary) -> bool:
 	# Caller separately verifies the v1 species/length/weight checks.
 	var grams: Variant = row.get("grams")
 	var place: Variant = row.get("place")
 	var keys := 6 if row.has(FENCE) else 5
-	return (row.size() == keys and valid_fence(row) and valid_id(row.get("receipt_id"))
+	if row.has("appearance_seed"):
+		keys += 1
+	return (row.size() == keys and valid_appearance(row) and valid_fence(row) and valid_id(row.get("receipt_id"))
 		and (grams is int or grams is float) and floorf(grams) == grams
 		and place is String and place in ["bag", "tank"])
 
@@ -35,6 +42,7 @@ static func same_row(a: Dictionary, b: Dictionary) -> bool:
 	# JSON stores integrals as floats when decoded. Both inputs are typed rows.
 	return (a["id"] == b["id"] and a["cm"] == b["cm"]
 		and a["grams"] == b["grams"] and a["place"] == b["place"]
+		and a.get("appearance_seed") == b.get("appearance_seed")
 		and a["receipt_id"] == b["receipt_id"])
 
 
