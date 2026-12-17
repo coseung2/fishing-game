@@ -20,9 +20,12 @@ var bait=0
 var baits=['worm','shrimp']
 var power=0.0
 var initial=0.0
+# Terrain-to-water estimate for the HUD, not rig depth or a fight input.
+var cast_depth_m:=0.0
 func cancel(msg=''):
 	phase='idle'
 	held=false
+	cast_depth_m=0.0
 	if msg!='': notice.emit(msg)
 func click(pressed,player,world):
 	held=pressed
@@ -35,9 +38,11 @@ func click(pressed,player,world):
 		var dir=-player.global_basis.z
 		target=start+dir*(14+power*12)
 		target.y=0
-		if world.height(target.x,target.z)>-.12 or world.shore(player.position.x,player.position.z)>6 or (absf(target.x)<1.6 and target.z>22.7):
+		var bed_height: float=world.height(target.x,target.z)
+		if bed_height>-.12 or world.shore(player.position.x,player.position.z)>6 or (absf(target.x)<1.6 and target.z>22.7):
 			cancel('물가에서 탁 트인 수면을 향해 던지세요')
 			return
+		cast_depth_m=-bed_height
 		phase='flight'
 		timer=0
 		bob=start
