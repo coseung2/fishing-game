@@ -5,6 +5,7 @@ var stride := 0.0
 var zoom := false
 const CAST_RADIUS := 1.2
 var wait_for_keys := false
+@onready var footsteps := preload("res://scripts/audio/SurfaceFootsteps.gd").new()
 
 func _controls_down() -> bool:
 	for key in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_SPACE, KEY_SHIFT]:
@@ -12,6 +13,7 @@ func _controls_down() -> bool:
 	return false
 
 func stop_actions() -> void:
+	if is_instance_valid(footsteps): footsteps.hush()
 	wait_for_keys = _controls_down()
 	zoom = false
 	velocity.x = 0.0
@@ -43,6 +45,7 @@ func _ready():
 	lamp.spot_range = 24
 	lamp.spot_angle = 23
 	lamp.hide()
+	add_child(footsteps)
 func look(delta: Vector2):
 	var k = .001 if zoom else .0024
 	rotate_y(-delta.x*k)
@@ -70,6 +73,7 @@ func step(dt, can_walk, stance = null):
 		position = old
 		velocity = Vector3.ZERO
 		if planted: apply_floor_snap()
+	if footsteps.enabled: footsteps.travel(self, old, dir, grounded, dt)
 	if is_on_floor(): stride += position.distance_to(old)*2.7
 	eye.position.y = lerpf(eye.position.y,(1.12 if Input.is_key_pressed(KEY_C) else 1.59)+sin(stride)*.026,dt*11)
 	eye.fov = lerpf(eye.fov,39 if zoom else 68,dt*10)

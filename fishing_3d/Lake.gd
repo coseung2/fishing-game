@@ -135,6 +135,7 @@ func _ready():
 			_points_port=null
 	add_child(w)
 	add_child(p)
+	p.footsteps.bind_terrain(w)
 	p.position=Vector3(.31,.62,27)
 	p.rotation.y=.43
 	add_child(f)
@@ -1406,6 +1407,7 @@ func _process(_dt):
 
 func set_audio(enabled):
 	audible=enabled
+	if is_instance_valid(p.footsteps): p.footsteps.set_enabled(enabled)
 	for layer in [audio,wind,shore_audio]:
 		if enabled: layer.play(randf_range(1.0,12.0))
 		else: layer.stop()
