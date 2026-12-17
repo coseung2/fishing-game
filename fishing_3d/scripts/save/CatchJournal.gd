@@ -375,7 +375,7 @@ func _valid(row: Dictionary) -> bool:
 	# Older entries may have neither weight nor disposition (tank by default).
 	if row.has("grams") and (not _number(row.grams) or row.grams <= 0):
 		return false
-	return row.get("place", "tank") in ["bag", "release", "tank"]
+	return Receipt.valid_appearance(row) and row.get("place", "tank") in ["bag", "release", "tank"]
 
 
 func _number(value: Variant) -> bool:

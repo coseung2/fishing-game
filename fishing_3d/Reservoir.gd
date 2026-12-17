@@ -1,49 +1,5 @@
-extends Node3D
-var noise = FastNoiseLite.new()
-var mats = {}
-var trees = []
-var sun = DirectionalLight3D.new()
-var water
-func material(hex):
-	if not mats.has(hex):
-		var m = StandardMaterial3D.new()
-		m.albedo_color = Color(hex)
-		m.roughness = .83
-		if hex == 'ffcf80':
-			m.emission_enabled = true
-			m.emission = Color('ffb04c')
-			m.emission_energy_multiplier = .34
-		if hex in ['855841','704d3b','80543b','936447','51362a','432e27','4c3528','855139','72422a','6b4836','634838','614535']:
-			m.albedo_texture = preload('res://nature/weathered_planksDiffuse.webp')
-			m.normal_enabled = true
-			m.normal_texture = preload('res://nature/weathered_planksnor_gl.webp')
-			m.uv1_triplanar=true
-			m.uv1_world_triplanar=true
-			m.uv1_scale=Vector3(.23,.34,.41)
-			m.albedo_color = Color('cdbaa5').lerp(Color.WHITE,randf()*.52)
-		mats[hex] = m
-	return mats[hex]
-func draw_mesh(parent,geo,pos,mat):
-	var o = MeshInstance3D.new()
-	o.mesh = geo
-	o.position = pos
-	o.material_override = mat
-	parent.add_child(o)
-	return o
-func solid(pos,size,surface: StringName = &""):
-	var b = StaticBody3D.new()
-	var c = CollisionShape3D.new()
-	c.shape = BoxShape3D.new()
-	c.shape.size = size
-	b.add_child(c)
-	b.position = pos
-	if not surface.is_empty(): b.set_meta(&"footstep_surface",surface)
-	add_child(b)
-func box(pos,size,hex,collide=false,surface: StringName = &""):
-	var g = BoxMesh.new()
-	g.size = size
-	if collide: solid(pos,size,surface)
-	return draw_mesh(self,g,pos,material(hex))
+extends 'res://maps/MapBase.gd'
+## 산빛 저수지: the original map. Its terrain, pier, lodge and forest are unchanged.
 func shore(x,z):
 	return Vector2(x,z).length()-37+noise.get_noise_2d(x,z)*minf(9,absf(x)*.83)
 func height(x,z):
@@ -64,7 +20,7 @@ func terrain():
 			var c = Color('607148').lerp(Color('a48b68'),1-smoothstep(.9,2.2,absf(d-5+sin(x*.3))))
 			if d<2: c=Color('9d8465')
 			if d>23: c=Color('414e4f')
-			var ao = .68+.23*noise.get_noise_2d(x*6,z*6)+randf()*.14
+			var ao = .68+.23*noise.get_noise_2d(x*6,z*6)+_build_randf()*.14
 			if absf(x-8)<4.6 and absf(z-42)<4: ao*=.5
 			st.set_color(c.lerp(Color.WHITE,.55)*ao)
 			st.add_vertex(Vector3(x,height(x,z),z))
@@ -89,7 +45,7 @@ func pier():
 	solid(Vector3(0,.33,31),Vector3(3,.49,16),&"wood")
 	for j in range(64):
 		var z = 38.87-j*.25
-		box(Vector3(0,.49,z),Vector3(3,.17,.238),['855841','704d3b','80543b','936447'].pick_random())
+		box(Vector3(0,.49,z),Vector3(3,.17,.238),_build_pick(['855841','704d3b','80543b','936447']))
 	for side in [-1,1]:
 		box(Vector3(side*1.27,.29,31),Vector3(.16,.25,16),'432e27')
 		for j in range(6):
@@ -145,28 +101,18 @@ func lodge():
 	bulb.light_color = Color('ffbd75')
 	bulb.omni_range = 6
 	add_child(bulb)
-func batch(geo,poses,mat):
-	var mm=MultiMesh.new()
-	mm.transform_format=MultiMesh.TRANSFORM_3D
-	mm.mesh=geo
-	mm.instance_count=poses.size()
-	for i in poses.size(): mm.set_instance_transform(i,poses[i])
-	var node=MultiMeshInstance3D.new()
-	node.multimesh=mm
-	node.material_override=mat
-	add_child(node)
 func forest():
 	var near=[]
 	var far=[]
 	var reeds=[]
 	for i in range(3650):
-		var x=randf_range(-107,107)
-		var z=randf_range(-107,107)
+		var x=_build_randf_range(-107,107)
+		var z=_build_randf_range(-107,107)
 		var d=shore(x,z)
 		if d<1.4 or absf(d-5)<2 or (absf(x-4)<10 and absf(z-41)<6): continue
-		var h=randf_range(4.0,13.2)
+		var h=_build_randf_range(4.0,13.2)
 		var p=Vector3(x,height(x,z)-.44,z)
-		var tr=Transform3D(Basis(Vector3.UP,randf()*TAU).scaled(Vector3.ONE*h),p)
+		var tr=Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*h),p)
 		if d<36:
 			near.append(tr)
 			solid(p+Vector3.UP*2,Vector3(.34,5,.34))
@@ -205,25 +151,25 @@ func forest():
 	stone.albedo_color=Color('897e70')
 	var rocks=[]
 	for i in 1800:
-		var a=randf()*TAU
-		var point=Vector3(sin(a),0,cos(a))*randf_range(29,47)
+		var a=_build_randf()*TAU
+		var point=Vector3(sin(a),0,cos(a))*_build_randf_range(29,47)
 		if absf(shore(point.x,point.z))>1.7 or (absf(point.x)<3 and point.z>0): continue
 		point.y=height(point.x,point.z)-.09
-		var r=.08+pow(randf(),3)*.69
+		var r=.08+pow(_build_randf(),3)*.69
 		rocks.append(Transform3D(Basis(Vector3.UP,a*13).scaled(Vector3(1.3,.7,1)*r),point))
 	var rock=SphereMesh.new()
 	rock.radial_segments=8
 	rock.rings=4
 	batch(rock,rocks,stone)
 	for i in 5400:
-		var a=randf()*TAU
-		var p=Vector3(sin(a),0,cos(a))*randf_range(31,49)
+		var a=_build_randf()*TAU
+		var p=Vector3(sin(a),0,cos(a))*_build_randf_range(31,49)
 		var d=shore(p.x,p.z)
 		if absf(p.x)<2.2 or d<-.48 or d>2.2 or (p.x<14 and p.z>38 and p.x>0): continue
 		p.y=height(p.x,p.z)
 		for j in 4:
-			var b=Basis(Vector3.UP,randf()*TAU)*Basis(Vector3.RIGHT,randf()*.54)
-			reeds.append(Transform3D(b.scaled(Vector3.ONE*randf_range(.46,1.45)),p+Vector3(randf()*.4,.25,0)))
+			var b=Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.54)
+			reeds.append(Transform3D(b.scaled(Vector3.ONE*_build_randf_range(.46,1.45)),p+Vector3(_build_randf()*.4,.25,0)))
 	var blade=CylinderMesh.new()
 	blade.radial_segments=3
 	blade.rings=0
@@ -232,7 +178,7 @@ func forest():
 	blade.height=1
 	batch(blade,reeds,material('908147'))
 func _ready():
-	seed(45678)
+	_seed_construction(45678)
 	terrain()
 	pier()
 	lodge()
@@ -279,14 +225,10 @@ func atmosphere():
 	mirror.cull_mask=1
 	mirror.current=true
 	m.set_shader_parameter('surface',reflection.get_texture())
-var reflection=SubViewport.new()
-var mirror=Camera3D.new()
-func reflect_lake(cam):
-	var size=get_viewport().get_visible_rect().size
-	var width=640 if sun.shadow_enabled else 384
-	var resolution=Vector2i(width,maxi(144,roundi(width*size.y/size.x)))
-	if reflection.size!=resolution: reflection.size=resolution
-	mirror.fov=cam.fov
-	var direction=(-cam.global_basis.z).bounce(Vector3.UP)
-	var point=cam.global_position*Vector3(1,-1,1)
-	mirror.look_at_from_position(point,point+direction,Vector3.UP)
+
+func cast_blocked(target:Vector3)->bool:
+	return absf(target.x)<1.6 and target.z>22.7
+func has_shop()->bool:
+	return true
+func indoor(at:Vector3)->bool:
+	return abs(at.x-8)<3.5 and abs(at.z-42)<3

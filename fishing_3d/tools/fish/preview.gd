@@ -2,7 +2,7 @@ extends SceneTree
 ## Contact sheet for one species.
 ## godot --audio-driver Dummy --path . --script tools/fish/preview.gd ++ <catalog ID> <output.png>
 ## Row 1: side, quarter, front, top, belly. Row 2: young, adult, big, trophy.
-## Row 3: five adults of nearly one length. Needs a window, so on a shared PC run
+## Row 3: five adults of identical length. Needs a window, so on a shared PC run
 ## it through tools/hidden.ps1.
 const Specimen := preload("res://Specimen.gd")
 
@@ -46,7 +46,7 @@ func _run() -> void:
 	for k in 4:
 		_place(stage, id, usual * [.65, 1., 1.22, 1.55][k], Vector2(k, 1), Vector3.ZERO)
 	for k in 5:
-		_place(stage, id, usual + .1 + k * .3, Vector2(k, 2), Vector3.ZERO)
+		_place(stage, id, usual, Vector2(k, 2), Vector3.ZERO, 101 + k)
 	await create_timer(.5).timeout
 	await RenderingServer.frame_post_draw
 	var error := root.get_texture().get_image().save_png(args[1])
@@ -54,10 +54,10 @@ func _run() -> void:
 	quit(0 if error == OK else 1)
 
 
-func _place(stage: Node3D, id: int, cm: float, cell: Vector2, turn: Vector3) -> void:
+func _place(stage: Node3D, id: int, cm: float, cell: Vector2, turn: Vector3, appearance_seed := 101) -> void:
 	var fish := Specimen.new()
 	stage.add_child(fish)
-	fish.setup(id, cm)
+	fish.setup(id, cm, appearance_seed)
 	fish._player.speed_scale = 0.
 	fish._player.seek(0., true)
 	fish.position = Vector3(-2.1 + cell.x * 1.04, .84 - cell.y * .84, 0)
