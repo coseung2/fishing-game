@@ -52,7 +52,7 @@ func ambience()->Dictionary:
 var _trunks:PackedVector3Array=PackedVector3Array()
 
 func _ready():
-	seed(1849)
+	_seed_construction(1849)
 	noise.seed=4417
 	noise.frequency=.05
 	set_wind(Vector2(.9,-.3),.28)
@@ -87,7 +87,7 @@ func pier():
 	var z=34.0
 	while z>-1:
 		for x in [-1.1,1.1]:
-			posts.append(Transform3D(Basis(Vector3.FORWARD,randf_range(-.03,.03)),Vector3(x,DECK-1.3,z)))
+			posts.append(Transform3D(Basis(Vector3.FORWARD,_build_randf_range(-.03,.03)),Vector3(x,DECK-1.3,z)))
 		z-=2.4
 	batch(post,posts,material(PLANKS[5]))
 	slab(Transform3D(Basis(),Vector3(0,DECK-.06,17.5)),Vector3(2.4,.12,37),plank)
@@ -212,7 +212,7 @@ func cypresses():
 	bark.roughness=.95
 	var shapes=[]
 	for k in 3:
-		var flare=randf_range(1.0,1.4)
+		var flare=_build_randf_range(1.0,1.4)
 		shapes.append(lathe([Vector2(flare,-.8),Vector2(flare*.75,.1),Vector2(.55,.9),Vector2(.38,2.2),Vector2(.3,6),Vector2(.22,11),Vector2(.08,14)],12,bark,false))
 	var crowns_at=[]
 	var moss_at=[]
@@ -223,10 +223,10 @@ func cypresses():
 		var p:Vector3
 		if i%3==0:
 			# A grove standing out in open water ahead of the pier.
-			p=Vector3(randf_range(-30,30),0,randf_range(-60,-12))
+			p=Vector3(_build_randf_range(-30,30),0,_build_randf_range(-60,-12))
 		else:
-			var a=randf()*TAU
-			var r=radius_at(a)+randf_range(-22,6)
+			var a=_build_randf()*TAU
+			var r=radius_at(a)+_build_randf_range(-22,6)
 			p=CENTER+Vector3(cos(a)*r,0,sin(a)*r)
 		if Vector2(p.x,p.z-15).length()<14 or Vector2(p.x-11,p.z-43).length()<9: continue
 		# Keep a lane open ahead of the pier for casting.
@@ -235,25 +235,25 @@ func cypresses():
 		for t in _trunks:
 			if Vector2(p.x-t.x,p.z-t.z).length()<4.5: ok=false
 		if not ok: continue
-		var s=randf_range(.75,1.25)
+		var s=_build_randf_range(.75,1.25)
 		var y=minf(height(p.x,p.z),.3)
 		var o=draw_mesh(self,shapes[count%3],Vector3(p.x,y,p.z),null)
-		o.scale=Vector3(s,s*randf_range(.9,1.2),s)
-		o.rotation.y=randf()*TAU
+		o.scale=Vector3(s,s*_build_randf_range(.9,1.2),s)
+		o.rotation.y=_build_randf()*TAU
 		_trunks.append(Vector3(p.x,.85*s,p.z))
 		var top=y+12*s
 		# Flat, feathery crowns in tiers, as old cypress grow.
 		for tier in 3:
-			var h=randf_range(4,6)*s
-			crowns_at.append(Transform3D(Basis(Vector3.UP,randf()*TAU).scaled(Vector3(1.4,1,1.4)*h),Vector3(p.x+randf_range(-1,1),top-tier*2.6*s-h*.2,p.z+randf_range(-1,1))))
-		for m in randi_range(8,13):
-			var ang=randf()*TAU
-			var rr=randf_range(.6,3.4)*s
-			moss_at.append(Transform3D(Basis(Vector3.UP,ang).scaled(Vector3(randf_range(1.1,2.0),randf_range(2.4,4.6),1)),Vector3(p.x+cos(ang)*rr,top-randf_range(2,6)*s,p.z+sin(ang)*rr)))
-		for k in randi_range(3,7):
-			var ang=randf()*TAU
-			var rr=randf_range(1.4,3.4)*s
-			knees.append(Transform3D(Basis(Vector3.UP,randf()*TAU).scaled(Vector3(1,randf_range(.5,1.4),1)),Vector3(p.x+cos(ang)*rr,-.25,p.z+sin(ang)*rr)))
+			var h=_build_randf_range(4,6)*s
+			crowns_at.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.4,1,1.4)*h),Vector3(p.x+_build_randf_range(-1,1),top-tier*2.6*s-h*.2,p.z+_build_randf_range(-1,1))))
+		for m in _build_randi_range(8,13):
+			var ang=_build_randf()*TAU
+			var rr=_build_randf_range(.6,3.4)*s
+			moss_at.append(Transform3D(Basis(Vector3.UP,ang).scaled(Vector3(_build_randf_range(1.1,2.0),_build_randf_range(2.4,4.6),1)),Vector3(p.x+cos(ang)*rr,top-_build_randf_range(2,6)*s,p.z+sin(ang)*rr)))
+		for k in _build_randi_range(3,7):
+			var ang=_build_randf()*TAU
+			var rr=_build_randf_range(1.4,3.4)*s
+			knees.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1,_build_randf_range(.5,1.4),1)),Vector3(p.x+cos(ang)*rr,-.25,p.z+sin(ang)*rr)))
 		count+=1
 	crowns(crowns_at,Vector3(.74,.78,.5),[0,2,3],'4c3c2e')
 	var strand=QuadMesh.new()
@@ -273,15 +273,15 @@ func shoreline():
 	var oaks=[]
 	var moss_at=[]
 	for i in 1500:
-		var x=randf_range(-99,99)
-		var z=randf_range(-99,99)
+		var x=_build_randf_range(-99,99)
+		var z=_build_randf_range(-99,99)
 		if shore(x,z)<6 or Vector2(x-11,z-43).length()<9 or (absf(x)<5 and z>30 and z<50): continue
-		var h=randf_range(7,13)
+		var h=_build_randf_range(7,13)
 		var y=height(x,z)
-		oaks.append(Transform3D(Basis(Vector3.UP,randf()*TAU).scaled(Vector3(1.3,1,1.3)*h),Vector3(x,y-.3,z)))
-		if randf()<.35:
+		oaks.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,1,1.3)*h),Vector3(x,y-.3,z)))
+		if _build_randf()<.35:
 			for m in 3:
-				moss_at.append(Transform3D(Basis(Vector3.UP,randf()*TAU).scaled(Vector3(1,randf_range(1.5,2.8),1)),Vector3(x+randf_range(-2,2),y+h*.45,z+randf_range(-2,2))))
+				moss_at.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1,_build_randf_range(1.5,2.8),1)),Vector3(x+_build_randf_range(-2,2),y+h*.45,z+_build_randf_range(-2,2))))
 	crowns(oaks,Vector3(.66,.72,.5),[0,1,3])
 	var strand=QuadMesh.new()
 	strand.size=Vector2(1,1)
@@ -291,13 +291,13 @@ func shoreline():
 	var reeds_at=[]
 	var heads=[]
 	for i in 3200:
-		var a=randf()*TAU
-		var r=radius_at(a)+randf_range(-5,1.5)
+		var a=_build_randf()*TAU
+		var r=radius_at(a)+_build_randf_range(-5,1.5)
 		var p=CENTER+Vector3(cos(a)*r,0,sin(a)*r)
 		if Vector2(p.x,p.z-15).length()<4 or absf(p.x)<2.5 and p.z>0: continue
-		var tall=randf_range(.9,1.9)
+		var tall=_build_randf_range(.9,1.9)
 		var y=maxf(height(p.x,p.z),-.6)
-		reeds_at.append(Transform3D(Basis(Vector3.UP,randf()*TAU)*Basis(Vector3.RIGHT,randf()*.25).scaled(Vector3(1,tall,1)),Vector3(p.x,y+tall*.5,p.z)))
+		reeds_at.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.25).scaled(Vector3(1,tall,1)),Vector3(p.x,y+tall*.5,p.z)))
 		if i%3==0: heads.append(Transform3D(Basis(),Vector3(p.x,y+tall*.92,p.z)))
 	reeds(reeds_at,'6f7b3c','a8a45e',.025,1.2)
 	var head=CylinderMesh.new()
@@ -307,16 +307,16 @@ func shoreline():
 	head.radial_segments=6
 	batch(head,heads,paint('5a3a22',.9))
 	for i in 34:
-		var a=randf()*TAU
-		var r=radius_at(a)-randf_range(3,14)
+		var a=_build_randf()*TAU
+		var r=radius_at(a)-_build_randf_range(3,14)
 		var p=CENTER+Vector3(cos(a)*r,0,sin(a)*r)
 		if absf(p.x)<6 and p.z>-14: continue
-		prop('lily_pads',Vector3(p.x,0,p.z),randf()*TAU)
+		prop('lily_pads',Vector3(p.x,0,p.z),_build_randf()*TAU)
 	for i in 6:
-		var a=randf()*TAU
-		var r=radius_at(a)-randf_range(1,6)
+		var a=_build_randf()*TAU
+		var r=radius_at(a)-_build_randf_range(1,6)
 		var p=CENTER+Vector3(cos(a)*r,0,sin(a)*r)
-		scenery(['dead_tree_trunk','dead_tree_trunk_02'][i%2],Vector3(p.x,-.35,p.z),randf_range(4,7),randf()*TAU,120)
+		scenery(['dead_tree_trunk','dead_tree_trunk_02'][i%2],Vector3(p.x,-.35,p.z),_build_randf_range(4,7),_build_randf()*TAU,120)
 
 func life():
 	flock(CENTER+Vector3(0,14,-10),34,3,1.7,Color('f7f6f0'),Color('e8e6dc'),2.6)
