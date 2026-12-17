@@ -1,0 +1,420 @@
+extends SceneTree
+## Stock Lake, native 4.6.1, 60 Hz. Injected events, not OS/GPU/latency proof.
+## Run after import only in a disposable CI HOME (project below HOME/fishing_3d,
+## XDG_DATA_HOME=HOME/data): --headless --audio-driver Dummy --script tests/DirectFightTrial.gd
+
+const LAKE := preload("res://Lake.tscn")
+const STRAIGHT := 337
+const SIDE := 331
+const LEFT := MOUSE_BUTTON_LEFT
+const RIGHT := MOUSE_BUTTON_RIGHT
+var lake: Node
+var mask = 0
+var frames := 0
+var joins := 0
+var casts := 0
+var fault := ""
+
+
+func _need(ok: bool, label: String) -> bool:
+	if not ok and fault.is_empty():
+		fault = label
+		printerr("DIRECT_FIGHT_FAIL: ", label, " cast=", casts, " tick=", frames,
+			" screen=", lake.screen, " phase=", lake.f.phase, " actor=", lake.p.position)
+	return fault.is_empty()
+
+
+func _key(code: Key, down: bool, polled: bool) -> void:
+	var e := InputEventKey.new()
+	e.keycode = code
+	e.physical_keycode = code
+	e.pressed = down
+	if polled:
+		# push_input alone never updates Walker's physical-key polling map.
+		Input.parse_input_event(e)
+		Input.flush_buffered_events()
+		_need(Input.is_physical_key_pressed(code) == down, "physical key map")
+	else:
+		root.push_input(e, true)
+
+
+func _tap(code: Key) -> void:
+	_key(code, true, false)
+	_key(code, false, false)
+
+
+func _button(button: MouseButton, down: bool, canceled := false) -> void:
+	var e := InputEventMouseButton.new()
+	var flag := MOUSE_BUTTON_MASK_LEFT if button == LEFT else MOUSE_BUTTON_MASK_RIGHT
+	mask = (mask | flag) if down else (mask & ~flag)
+	e.button_index = button
+	e.canceled = canceled
+	e.button_mask = mask
+	e.pressed = down
+	e.position = Vector2(root.size) * 0.5
+	e.global_position = e.position
+	root.push_input(e, true)
+
+
+func _turn(dx: float) -> void:
+	var e := InputEventMouseMotion.new()
+	e.button_mask = mask
+	e.position = Vector2(root.size) * 0.5
+	e.global_position = e.position
+	e.relative = Vector2(dx, 0)
+	e.screen_relative = e.relative
+	root.push_input(e, true)
+
+
+func _xz(v: Vector3) -> Vector2:
+	return Vector2(v.x, v.z)
+
+
+func _connected() -> bool:
+	var line: MeshInstance3D = lake.gear.line
+	var fish: Node3D = lake.landing.specimen
+	var cylinder := line.mesh as CylinderMesh
+	if not _need(is_instance_valid(fish) and is_instance_valid(cylinder)
+			and line.visible and fish.visible, "missing live fish or line"):
+		return false
+	var half := line.global_basis.y * cylinder.height * 0.5
+	var tip: Vector3 = lake.gear.tip.global_position
+	var lip := fish.to_global(Vector3(0.47, 0, 0))
+	joins += 1
+	return _need((line.global_position + half).distance_to(tip) < 0.0001
+		and (line.global_position - half).distance_to(lip) < 0.0001
+		and absf(lake.f.span_m - tip.distance_to(lip)) < 0.0001,
+		"physical tip / mouth / span mismatch")
+
+
+func _ticks(n: int) -> void:
+	for _i in n:
+		await physics_frame
+		frames += 1
+		if lake.screen == "play" and lake.f.phase == "fight" and not _connected():
+			return
+		if not fault.is_empty():
+			return
+
+
+func _until(screen: String, phase: String, limit: int) -> bool:
+	for _i in limit:
+		await _ticks(1)
+		if not fault.is_empty():
+			return false
+		if lake.screen == screen and lake.f.phase == phase:
+			return true
+	return _need(false, "timeout awaiting " + screen + "/" + phase)
+
+
+func _cast(roll: int) -> bool:
+	if not _need(mask == 0 and lake.screen == "play" and lake.f.phase == "idle", "dirty start"):
+		return false
+	casts += 1
+	# R provides a known heading. Actually walk 12 m; don't land under the pier at R.
+	_tap(KEY_R)
+	await _ticks(39)
+	var start: Vector3 = lake.p.position
+	_key(KEY_W, true, true)
+	await _ticks(238)
+	_key(KEY_W, false, true)
+	await _ticks(18)
+	var end: Vector3 = lake.p.position
+	if not _need(lake.p is CharacterBody3D and lake.p.is_on_floor() and absf(start.z - 36) < 0.01
+			and absf(end.x) < 0.02 and absf(end.z - 23.7033) < 0.06 and end.y > 0.55,
+			"ordinary W walk to dry dock head"):
+		return false
+	seed(roll)
+	_button(LEFT, true)
+	await _ticks(18)
+	if not _need(lake.f.phase == "charge" and is_equal_approx(lake.f.timer, 0.30), "18 real charge ticks"):
+		return false
+	_button(LEFT, false)
+	if not _need(lake.f.phase == "flight" and absf(lake.f.target.z - 7.0367) < 0.07,
+			"unchanged legal cast outside pier"):
+		return false
+	if not (await _until("play", "wait", 45)):
+		return false
+	return _need(lake.f.index == (4 if roll == STRAIGHT else 1)
+		and absf(lake.f.timer + (3.077395 if roll == STRAIGHT else 4.694819)) < 0.001,
+		"unforced seeded draw and wait time")
+
+
+func _hook(roll: int) -> bool:
+	if not (await _cast(roll)):
+		return false
+	if not (await _until("play", "bite", 305)):
+		return false
+	await _ticks(6)
+	_button(LEFT, true)
+	await _ticks(1)
+	return _need(lake.f.phase == "fight" and lake.f.held and lake.f.tech.winding,
+		"fresh left strike starts reeling")
+
+
+func _recover() -> bool:
+	_tap(KEY_Q)
+	if mask & MOUSE_BUTTON_MASK_LEFT:
+		_button(LEFT, false)
+	if mask & MOUSE_BUTTON_MASK_RIGHT:
+		_button(RIGHT, false)
+	await _ticks(2)
+	return _need(lake.screen == "play" and lake.f.phase == "idle" and not lake.f.held
+		and not lake.f.pulling and not lake.gear.line.visible and lake.pending.is_empty(),
+		"Q and late releases cannot recast or latch")
+
+
+func _sample() -> Dictionary:
+	var fish: Node3D = lake.landing.specimen
+	var lip := fish.to_global(Vector3(0.47, 0, 0))
+	# Correct for legitimate solver gain. Compare the remaining XZ difference
+	# to catch a bob lerped from the actor instead of the cast anchor.
+	var along := clampf(lake.f.state.distance / lake.f.initial, 0.12, 1.25)
+	var anchor := _xz(lake.f.start.lerp(lake.f.target, along))
+	return {"body": _xz(lake.p.position), "drift": _xz(lake.f.bob) - anchor, "aim": lake.p.rotation.y,
+		"fish_axis": fish.global_basis.x.normalized(), "lip": lip,
+		"range": lake.gear.tip.global_position.distance_to(lip),
+		"delta": lake.f.line_delta, "load": lake.f.state.tension,
+		"side": lake.f.tech.side, "debt": lake.f.state.distance}
+
+
+func _body() -> bool:
+	var sample := []
+	for code in [KEY_NONE, KEY_W, KEY_S]:
+		if not (await _hook(STRAIGHT)):
+			return false
+		if code != KEY_NONE:
+			_key(code, true, true)
+		await _ticks(10)
+		if not _need(lake.f.phase == "fight" and lake.f.beginner, "assisted effort"):
+			return false
+		sample.append(_sample())
+		if code != KEY_NONE:
+			# W reaches the water-facing edge. S reaches the footwork radius on land.
+			await _ticks(60)
+			var blocked: Vector3 = lake.p.position
+			await _ticks(5)
+			var radius := _xz(blocked).distance_to(_xz(lake.f.stance))
+			var boundary := (blocked.z >= 22.998 and blocked.z < 23.48) if code == KEY_W else (radius > 1.10 and radius <= 1.2001)
+			if not _need(boundary and blocked.y > 0.55 and lake.p.is_on_floor()
+					and _xz(lake.p.position).distance_to(_xz(blocked)) < 0.002
+					and lake.p.position.y > 0.55 and absf(lake.f.line_delta) < 0.001,
+					"held at boundary: no drop, no phantom displacement"):
+				return false
+			_key(code, false, true)
+		if code == KEY_S:
+			_button(RIGHT, true)
+			await _ticks(2)
+		if not (await _recover()):
+			return false
+	var still: Dictionary = sample[0]
+	var front: Dictionary = sample[1]
+	var back: Dictionary = sample[2]
+	print("Direct W/neutral/S tip ranges: ", front.range, "/", still.range, "/", back.range,
+		" m; tension: ", front.load, "/", still.load, "/", back.load)
+	# Real physical separation, not f.state.distance (a virtual spool debt).
+	return _need(front.body.y < still.body.y - 0.16 and back.body.y > still.body.y + 0.16
+		and absf(front.aim - back.aim) < 0.001 and absf(still.aim) < 0.001
+		and front.range < still.range - 0.10 and back.range > still.range + 0.10
+		and front.delta < -0.01 and back.delta > 0.01
+		and front.load < still.load - 0.1 and back.load > still.load + 0.1
+		and front.drift.distance_to(still.drift) < 0.001 and back.drift.distance_to(still.drift) < 0.001,
+		"footwork changes tension and tip range without dragging the fish along")
+
+
+func _aim() -> bool:
+	var sample := []
+	for sign_dir in [-1, 1]:
+		if not (await _hook(SIDE)):
+			return false
+		var heading: int = lake.f.tech.heading
+		var before := _xz(lake.p.position)
+		if not _need(lake.f.tech.move == "side" and Time.get_ticks_msec() > lake.look_after,
+				"natural lateral run and open camera gate"):
+			return false
+		# Counter the observed side first, then repeat the SAME roll steering with it.
+		_turn(sign_dir * heading * 150.0)
+		await _ticks(1)
+		var row := _sample()
+		await _ticks(47)
+		if not _need(lake.f.phase == "fight" and _xz(lake.p.position).distance_to(before) < 0.002
+				and row.aim * sign_dir * heading < -0.25
+				and lake.f.tech.side * sign_dir * heading > 0.5, "view-only steer without walking"):
+			return false
+		row["load"] = lake.f.state.tension
+		row["debt"] = lake.f.state.distance
+		row["wins"] = lake.f.tech.responses
+		row["heading"] = heading
+		sample.append(row)
+		if not (await _recover()):
+			return false
+	var good: Dictionary = sample[0]
+	var wrong: Dictionary = sample[1]
+	return _need(good.heading == wrong.heading and good.body.distance_to(wrong.body) < 0.002
+		and good.fish_axis.dot(wrong.fish_axis) > 0.999 and good.lip.distance_to(wrong.lip) < 0.02
+		and good.wins == 1 and wrong.wins == 0 and good.load < wrong.load
+		and good.debt < wrong.debt, "countersteering changes actual fight, not fish orientation")
+
+
+func _break_line() -> bool:
+	_tap(KEY_H)
+	if not (await _hook(STRAIGHT)):
+		return false
+	if not _need(not lake.f.beginner and lake.f.tech.move == "run", "manual, same natural run"):
+		return false
+	if not (await _until("play", "idle", 210)):
+		return false
+	_button(LEFT, false)
+	if not _need(lake.f.state.result == "line_break" and lake.f.state.tension >= 106.4
+			and lake.pending.is_empty() and not lake.gear.line.visible, "manual overload must break"):
+		return false
+	_tap(KEY_H)
+	return _need(lake.f.beginner, "restored assistance")
+
+
+func _resume(panel: String) -> bool:
+	if not _need(lake.screen == panel and not lake.f.held and not lake.f.pulling, "menu clears grips"):
+		return false
+	var frozen: float = lake.f.timer
+	var paused := _xz(lake.p.position)
+	_button(LEFT, false)
+	_button(RIGHT, false)
+	await _ticks(3)
+	if not _need(lake.screen == panel and lake.f.timer == frozen, "late releases stay paused"):
+		return false
+	_button(LEFT, true)
+	_button(LEFT, false)
+	await _ticks(4)
+	_key(KEY_S, false, true)
+	await _ticks(1)
+	return _need(_xz(lake.p.position).distance_to(paused) < 0.001
+		and lake.screen == "play" and lake.f.phase == "fight" and not lake.f.held
+		and not lake.f.pulling and not lake.f.tech.winding, "entry click is not a reel")
+
+
+func _hands() -> bool:
+	if not (await _cast(STRAIGHT)):
+		return false
+	var target: Vector3 = lake.f.target
+	_button(RIGHT, true)
+	_key(KEY_D, true, true)
+	await _ticks(70)
+	var side: Vector3 = lake.p.position
+	await _ticks(5)
+	_key(KEY_D, false, true)
+	if not _need(lake.f.phase == "wait" and not lake.p.zoom and side.x > 0.75 and side.x < 1.06
+			and _xz(side).distance_to(_xz(lake.p.position)) < 0.005 and lake.p.is_on_floor()
+			and _xz(lake.f.bob).distance_to(_xz(target)) < 0.001, "wait footwork stopped by actual rail"):
+		return false
+	_button(LEFT, true)
+	if not (await _until("play", "bite", 130)):
+		return false
+	var before := _xz(lake.p.position)
+	_key(KEY_W, true, true)
+	await _ticks(8)
+	_key(KEY_W, false, true)
+	_button(LEFT, false)
+	_button(RIGHT, false)
+	if not _need(lake.f.phase == "bite" and not lake.f.held and not lake.f.pulling
+			and _xz(lake.p.position).distance_to(before) > 0.07
+			and _xz(lake.f.bob).distance_to(_xz(target)) < 0.001,
+			"bite footwork with an anchored float, no pre-held strike"):
+		return false
+	_button(RIGHT, true)
+	await _ticks(18)
+	if not _need(lake.f.phase == "fight" and not lake.p.zoom and lake.f.pulling
+			and not lake.f.held and lake.f.tech.lift > 0.65 and not lake.f.tech.winding, "fresh right strike"):
+		return false
+	_button(LEFT, true)
+	await _ticks(4)
+	if not _need(lake.f.held and lake.f.pulling and not lake.f.tech.winding, "lift wins chord"):
+		return false
+	var raised: float = lake.gear.rod.rotation.x
+	_button(RIGHT, false)
+	await _ticks(21)
+	if not _need(lake.f.held and not lake.f.pulling and lake.f.tech.winding
+			and lake.gear.rod.rotation.x < raised - 0.05, "release right lowers rod and reels"):
+		return false
+	for code in [KEY_ESCAPE, KEY_T, KEY_NONE]:
+		if not (mask & MOUSE_BUTTON_MASK_LEFT):
+			_button(LEFT, true)
+		_button(RIGHT, true)
+		await _ticks(2)
+		_key(KEY_S, true, true) # Held across both pause and re-entry.
+		if code == KEY_NONE:
+			lake.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+		else:
+			_tap(code)
+		if not (await _resume("tank" if code == KEY_T else "pause")):
+			return false
+	_button(LEFT, true)
+	if not (await _until("lift", "idle", 2400)):
+		return false
+	_button(LEFT, false)
+	if not _need(lake.f.state.result == "caught" and lake.pending.get("id") == 4
+			and lake.landing.origin.z < 23.0, "assisted rod and reel land over open water"):
+		return false
+	if not (await _until("result", "idle", 240)):
+		return false
+	return _need(lake.card.visible and lake.pending.get("id") == 4 and lake.records.is_empty(),
+		"live result stays undecided")
+
+
+func _exercise() -> bool:
+	await physics_frame
+	_button(LEFT, true)
+	_button(LEFT, false)
+	if not _need(lake.screen == "play" and lake.f.phase == "idle" and lake.f.beginner, "clean entry"):
+		return false
+	_button(LEFT, true)
+	await _ticks(3)
+	_button(LEFT, false, true)
+	_button(LEFT, false)
+	if not _need(lake.f.phase == "idle" and not lake.f.held, "canceled charge must not launch"):
+		return false
+	if not (await _body()):
+		return false
+	if not (await _aim()):
+		return false
+	if not (await _break_line()):
+		return false
+	return await _hands()
+
+
+func _run() -> void:
+	# The outer launcher must use its own disposable HOME before starting Godot,
+	# including platform-specific log paths. Never run against a player profile.
+	var home := OS.get_environment("HOME")
+	var data := OS.get_environment("XDG_DATA_HOME")
+	if (DisplayServer.get_name() != "headless" or not OS.has_feature("linux")
+			or Engine.get_version_info().hex != 0x040601 or Engine.physics_ticks_per_second != 60
+			or not home.is_absolute_path() or data != home.path_join("data")
+			or not OS.get_user_data_dir().begins_with(data + "/")
+			or ProjectSettings.globalize_path("res://project.godot") != home.path_join("fishing_3d/project.godot")):
+		printerr("DIRECT_FIGHT_FAIL: use isolated CI copy with Linux headless 4.6.1 at 60 Hz")
+		quit(2)
+		return
+	var folder := DirAccess.create_temp("sanbit-input-" + Crypto.new().generate_random_bytes(12).hex_encode(), true)
+	if folder == null or not folder.get_files().is_empty() or not folder.get_directories().is_empty():
+		quit(2)
+		return
+	var path := folder.get_current_dir()
+	lake = LAKE.instantiate()
+	lake.save_path = path.path_join("scratch.json")
+	root.add_child(lake)
+	var passed: bool = await _exercise()
+	for code in [KEY_W, KEY_S, KEY_D]:
+		_key(code, false, true)
+	passed = _need(joins > 200 and casts == 7 and mask == 0 and lake.records.is_empty()
+		and folder.get_files().is_empty() and folder.get_directories().is_empty(), "coverage or disk") and passed
+	lake.free()
+	folder = null
+	if DirAccess.remove_absolute(path) != OK or not passed:
+		quit(1)
+		return
+	print("Direct fight replay: 7 casts, movement and aim paired, pull and reel, break and catch, no writes")
+	quit(0)
+
+
+func _initialize() -> void:
+	_run.call_deferred()

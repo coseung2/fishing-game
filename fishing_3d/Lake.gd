@@ -13,6 +13,10 @@ var audio=AudioStreamPlayer.new()
 var hud=preload("res://Hud.gd").new()
 var ui=CanvasLayer.new()
 var look_after=0
+var _left_down:=false
+var _right_down:=false
+var _bite_tap:=false
+var _drag_pixels:=0.0
 var screen='intro'
 var title
 var hint
@@ -187,14 +191,20 @@ func _finish_catch(place, notice):
 func notify(text):
 	message.text=text
 	expire=3.4
+func _drop_actions():
+	_left_down=false
+	_right_down=false
+	_bite_tap=false
+	_drag_pixels=0.0
+	p.stop_actions()
+	f.release_actions()
+
 func menu(next):
 	screen=next
 	look_after=Time.get_ticks_msec()+300
 	if next=='pause': set_audio(false)
 	var play=screen=='play'
-	p.turn=0
-	p.zoom=false
-	f.held=false
+	_drop_actions()
 	if not play and f.phase=='charge': f.cancel()
 	if OS.has_feature("web"):
 		Input.mouse_mode=Input.MOUSE_MODE_HIDDEN if play else Input.MOUSE_MODE_VISIBLE
@@ -227,7 +237,7 @@ func menu(next):
 			status.hide()
 		'intro','pause':
 			title.text='산빛 저수지' if next=='intro' else '잠시 쉬어 가기'
-			hint.text='클릭하면 낚시터로    /    마우스로 시점 이동     WASD 걷기     Shift 달리기     Space 점프\n왼쪽 버튼을 길게 눌렀다 놓아 던지기     입질이 오면 계속 누르기\nB 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     Esc 일시 정지'
+			hint.text='클릭하면 낚시터로    /    마우스로 시점 이동     WASD 걷기     Shift 달리기     Space 점프\n왼쪽 길게 눌렀다 놓아 던지기   /   입질에 우클릭   /   우클릭 당기기 · 놓고 좌클릭 유지해 감기\nB 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     Esc 일시 정지'
 		'tank':
 			title.text='나의 수족관'
 			title.anchor_top=.085
@@ -278,35 +288,62 @@ func _input(e):
 						notify('새우 미끼: 지렁이보다 메기가 나올 비중이 높아요')
 					else:
 						notify('지렁이 미끼: 새우보다 송사리와 잉어가 나올 비중이 높아요')
-			KEY_Q: f.cancel('채비 회수')
+			KEY_Q:
+				_drop_actions()
+				f.cancel('채비 회수')
 			KEY_I: menu('bag')
 			KEY_J: menu('book')
 			KEY_T: menu('tank')
 			KEY_E:
 				if p.position.distance_to(Vector3(9,.8,42))<3: menu('tank')
 			KEY_R:
+				_drop_actions()
 				f.cancel()
 				p.position=Vector3(0,.65,36)
 				p.rotation.y=0
 				p.eye.rotation.x=-.11
 			KEY_G: w.sun.shadow_enabled=not w.sun.shadow_enabled
 	if e is InputEventMouseButton:
+		if e.button_index not in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]: return
 		if screen!='play':
-			if e.pressed and e.button_index==1:
+			if e.pressed and not e.canceled and e.button_index==MOUSE_BUTTON_LEFT:
 				menu('play')
 			return
-		if e.button_index==1: f.click(e.pressed,p,w)
-		if e.button_index==2: p.zoom=e.pressed
-	if e is InputEventMouseMotion and screen=='play' and Time.get_ticks_msec()>look_after and e.relative.length()<300: p.look(e)
+		if e.canceled:
+			_drop_actions()
+			if f.phase=='charge': f.cancel()
+			return
+		if e.button_index==MOUSE_BUTTON_RIGHT:
+			if e.pressed==_right_down: return
+			_right_down=e.pressed
+			p.zoom=e.pressed and f.phase=='idle'
+			f.pull(e.pressed,p,w)
+			return
+		if e.pressed==_left_down: return
+		_left_down=e.pressed
+		if e.pressed:
+			if f.phase not in ['idle','bite','fight']: return
+			p.zoom=false
+			_bite_tap=f.phase=='bite' and OS.has_feature('web') and not p.has_capture()
+			_drag_pixels=0.0
+			if not _bite_tap: f.click(true,p,w)
+		else:
+			if _bite_tap and _drag_pixels<=8.0 and f.phase=='bite': f.click(true,p,w)
+			_bite_tap=false
+			f.click(false,p,w)
+	if e is InputEventMouseMotion and screen=='play':
+		if _bite_tap: _drag_pixels+=e.relative.length()
+		if Time.get_ticks_msec()>look_after and e.relative.length()<300: p.look(e)
 func _notification(what):
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		if screen=='play': menu('pause')
 		elif audible: set_audio(false)
 func _physics_process(dt):
 	if screen!='play': return
-	p.step(dt,f.phase=='idle')
+	var footwork=f.phase in ['wait','bite','fight']
+	p.step(dt,f.phase=='idle',f.stance if footwork else null)
 	var last=f.phase
-	f.tick(dt,p)
+	f.tick(dt,p,gear.tip.global_position)
 	if screen!='play': return
 	ring_time+=dt
 	if (last=='flight' and f.phase=='wait') or (last=='wait' and f.phase=='bite') or (last=='fight' and f.phase=='idle'):
