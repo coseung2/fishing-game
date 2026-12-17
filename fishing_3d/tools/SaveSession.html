@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<!--
+Modified from Godot 4.6.1 stable, web_nothreads_release.zip, godot.html.
+Local changes: reviewed #19 pre-engine Web Lock, private one-shot profile handoff, and explicit save-free fallback.
+MIT License
+
+Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md).
+Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<html lang="ko">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<title>$GODOT_PROJECT_NAME</title>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: white;
+	background-color: black;
+	overflow: hidden;
+	touch-action: none;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status, #status-splash, #status-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+}
+
+#status, #status-splash {
+	top: 0;
+	bottom: 0;
+}
+
+#status {
+	background-color: $GODOT_SPLASH_COLOR;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+}
+
+#status-splash {
+	max-height: 100%;
+	max-width: 100%;
+	margin: auto;
+}
+
+#status-splash.show-image--false {
+	display: none;
+}
+
+#status-splash.fullsize--true {
+	height: 100%;
+	width: 100%;
+	object-fit: contain;
+}
+
+#status-splash.use-filter--false {
+	image-rendering: pixelated;
+}
+
+#status-progress, #status-notice {
+	display: none;
+}
+
+#status-progress {
+	bottom: 10%;
+	width: 50%;
+	margin: 0 auto;
+}
+
+#status-notice button {
+	cursor: pointer;
+	min-height: 44px;
+	margin-top: 0.75rem;
+	padding: 0.5rem 1rem;
+	border: 0;
+	border-radius: 0.4rem;
+	color: #102929;
+	background-color: #f2dfaf;
+	font: inherit;
+}
+
+#status-notice button + button {
+	margin-inline-start: 0.5rem;
+	background-color: transparent;
+	color: white;
+	border: 1px solid currentColor;
+}
+
+#session-only {
+	position: fixed;
+	bottom: max(0.4rem, env(safe-area-inset-bottom));
+	left: max(0.4rem, env(safe-area-inset-left));
+	padding: 0.2rem 0.45rem;
+	background-color: #102929ee;
+	color: #f2dfaf;
+	border-radius: 0.35rem;
+	font: 600 0.8rem/1.3 sans-serif;
+	pointer-events: none;
+	user-select: none;
+}
+
+#status-notice {
+	background-color: #5b3943;
+	border-radius: 0.5rem;
+	border: 1px solid #9b3943;
+	color: #e0e0e0;
+	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
+	line-height: 1.3;
+	margin: 0 1rem;
+	overflow: auto;
+	touch-action: pan-y;
+	padding: 1rem;
+	text-align: center;
+	z-index: 1;
+}
+		</style>
+		$GODOT_HEAD_INCLUDE
+	</head>
+	<body>
+		<canvas id="canvas">
+			캔버스를 지원하는 브라우저에서 열어 주세요.
+		</canvas>
+
+		<div id="session-only" role="status" hidden>저장 안 됨</div>
+
+		<noscript>
+			자바스크립트를 켜고 다시 열어 주세요.
+		</noscript>
+
+		<div id="status">
+			<img id="status-splash" class="$GODOT_SPLASH_CLASSES" src="$GODOT_SPLASH" alt="">
+			<progress id="status-progress"></progress>
+			<div id="status-notice" role="alert"></div>
+		</div>
+
+		<script src="$GODOT_URL"></script>
+		<script>
+const CONFIG = $GODOT_CONFIG;
+const THREADED_ENGINE = $GODOT_THREADS_ENABLED;
+const SAVE_SESSION = 'sanbit-reservoir:godot-userfs';
+const PROFILE_PROTOCOL = 'sanbit-profile-4.6.1-v1';
+const START_ARG = 'sanbit-profile-grant=';
+// This is an internal same-origin handoff, not a defense against arbitrary
+// script execution on the hosting origin. No query string or mutable flag.
+(function () {
+	const overlay = document.getElementById('status');
+	const progress = document.getElementById('status-progress');
+	const notice = document.getElementById('status-notice');
+	const badge = document.getElementById('session-only');
+	let current = null;
+	let armed = false;
+	let mode = '';
+	let startTaken = false;
+	let pageSuspended = false;
+	let terminal = false;
+
+	// Official Godot 4.6.1, pinned Emscripten IDBFS layout. No input
+	// supplies a filename or a digest. The catch key is opt-in and fixed.
+	const DB_NAME = '/userfs';
+	const DB_VERSION = 21;
+	const FILE_STORE = 'FILE_DATA';
+	const PROFILE_ROOT = '/userfs/godot/app_userdata/Evening Angler/';
+	const SNAPSHOT_KEYS = Object.freeze([
+		Object.freeze({alias:'marker', name:PROFILE_ROOT+'sanbit_shop_established_v1.json', max:4096}),
+		Object.freeze({alias:'slot_a', name:PROFILE_ROOT+'sanbit_shop_v1-a.json', max:2097152}),
+		Object.freeze({alias:'slot_b', name:PROFILE_ROOT+'sanbit_shop_v1-b.json', max:2097152}),
+		Object.freeze({alias:'catch', name:PROFILE_ROOT+'reservoir_demo_v1.json', max:8388608})
+	]);
+	const WALLET_ONLY_KEYS = Object.freeze(SNAPSHOT_KEYS.slice(0,3));
+	const GENESIS_SNAPSHOT_KEYS = Object.freeze([
+		Object.freeze({alias:'genesis', name:PROFILE_ROOT+'sanbit_shop_genesis_v1.json', max:4096}),
+		...SNAPSHOT_KEYS
+	]);
+	const MAX_WITNESS_SEQUENCE = 2147483647;
+	const MAX_WITNESS_TIME_MS = 8000;
+
+	function ownerReady(grant) {
+		return grant === current && grant.live && !grant.suspended && !pageSuspended && !terminal &&
+			grant.kind === 'owner' && grant.claimed && grant.accepted && grant.started &&
+			grant.lock && grant.lock.name === SAVE_SESSION && grant.lock.mode === 'exclusive';
+	}
+
+	function stopProfileWitness(grant, deliver) {
+		if (grant && grant.witnessJob) grant.witnessJob.finish('inactive',{},deliver);
+	}
+
+	function copySnapshotBytes(value, limit) {
+		// Godot's IDBFS persists a signed HEAP8 slice or an unsigned
+		// MEMFS allocation. Both encode a file's exact raw byte view.
+		const type = Object.prototype.toString.call(value?.contents);
+		if (!value || typeof value !== 'object' ||
+			Object.keys(value).sort().join(',') !== 'contents,mode,timestamp' ||
+			!Number.isInteger(value.mode) || value.mode < 0 || value.mode > 65535 || (value.mode & 0xf000) !== 0x8000 ||
+			!Number.isFinite(Date.prototype.getTime.call(value.timestamp)) ||
+			!ArrayBuffer.isView(value.contents) ||
+			(type !== '[object Uint8Array]' && type !== '[object Int8Array]') ||
+			value.contents.byteLength > limit) {
+			throw new Error('Bad IDBFS value');
+		}
+		return new Uint8Array(value.contents.buffer,value.contents.byteOffset,value.contents.byteLength).slice();
+	}
+
+	function acceptsStore(db, store) {
+		if (db.name !== DB_NAME || db.version !== DB_VERSION || db.objectStoreNames.length !== 1 ||
+			!db.objectStoreNames.contains(FILE_STORE) || store.name !== FILE_STORE || store.keyPath !== null ||
+			store.autoIncrement !== false || store.indexNames.length !== 1 || !store.indexNames.contains('timestamp')) {
+			return false;
+		}
+		const timestamp = store.index('timestamp');
+		return timestamp.keyPath === 'timestamp' && timestamp.unique === false && timestamp.multiEntry === false;
+	}
+
+	// Only the private, paired methods below choose a fixed version/key set.
+	// This shared observer has one sequence and pending job across both APIs.
+	function observeProfileSnapshot(grant, seq, keys, version, callback) {
+		if (!ownerReady(grant) || !Number.isInteger(seq) || seq <= grant.witnessSeq ||
+			seq < 1 || seq > MAX_WITNESS_SEQUENCE || typeof callback !== 'function' || grant.witnessJob) {
+			return false;
+		}
+		const samples = new Map();
+		let deadline;
+		let done = false;
+		let database = null;
+		let transaction = null;
+
+		function active() {
+			return !done && grant.witnessJob === job && ownerReady(grant);
+		}
+
+		function finish(status, files = {}, deliver = true) {
+			if (done) return;
+			if (status === 'ok' && !active()) {
+				status = 'inactive';
+				files = {};
+			}
+			done = true;
+			samples.clear();
+			window.clearTimeout(deadline);
+			if (grant.witnessJob === job) grant.witnessJob = null;
+			if (transaction) {
+				try { transaction.abort(); } catch (_) {}
+			}
+			if (database) database.close();
+			if (deliver) {
+				const payload = JSON.stringify({version,seq,status,files:status === 'ok' ? files : {}});
+				try { callback(payload); } catch (_) {} // Never retry a consumer.
+			}
+		}
+
+		async function attestCompletedSnapshot() {
+			if (!active()) { finish('inactive'); return; }
+			if (samples.size !== keys.length) { finish('unknown'); return; }
+			const files = {};
+			for (const key of keys) {
+				if (!active()) { finish('inactive'); return; }
+				const bytes = samples.get(key.alias);
+				if (bytes === null) {
+					files[key.alias] = {present:false,sha256:''};
+					continue;
+				}
+				try {
+					const digest = await window.crypto.subtle.digest('SHA-256',bytes);
+					if (!active()) { finish('inactive'); return; }
+					if (Object.prototype.toString.call(digest) !== '[object ArrayBuffer]' || digest.byteLength !== 32) {
+						finish('unknown');
+						return;
+					}
+					const hash = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2,'0')).join('');
+					files[key.alias] = {present:true,sha256:hash};
+				} catch (_) {
+					finish(active() ? 'unknown' : 'inactive');
+					return;
+				}
+			}
+			finish('ok',files);
+		}
+
+		function readOneSnapshot(db) {
+			if (!active()) { db.close(); finish('inactive'); return; }
+			database = db;
+			db.onversionchange = () => finish('schema');
+			db.onclose = () => finish('unavailable');
+			try {
+				if (db.name !== DB_NAME || db.version !== DB_VERSION || !db.objectStoreNames.contains(FILE_STORE)) {
+					finish('schema');
+					return;
+				}
+				transaction = db.transaction(FILE_STORE,'readonly');
+				transaction.onabort = () => finish(active() ? 'aborted' : 'inactive');
+				transaction.oncomplete = () => {
+					transaction = null;
+					void attestCompletedSnapshot();
+				};
+				const store = transaction.objectStore(FILE_STORE);
+				if (transaction.mode !== 'readonly' || !acceptsStore(db,store)) {
+					finish('schema');
+					return;
+				}
+				for (const key of keys) {
+					// A null cursor proves absence. A value that is actually
+					// undefined at a present key is invalid, not an absent file.
+					const request = store.openCursor(key.name);
+					request.onsuccess = () => {
+						if (!active()) { finish('inactive'); return; }
+						try {
+							const cursor = request.result;
+							if (cursor === null) {
+								samples.set(key.alias,null);
+							} else if (cursor.primaryKey === key.name && cursor.key === key.name) {
+								samples.set(key.alias,copySnapshotBytes(cursor.value,key.max));
+							} else {
+								finish('malformed');
+							}
+						} catch (_) {
+							finish('malformed');
+						}
+					};
+				}
+			} catch (_) {
+				finish(active() ? 'schema' : 'inactive');
+			}
+		}
+
+		async function openExisting() {
+			if (!active()) { finish('inactive'); return; }
+			try {
+				const factory = window.indexedDB;
+				if (!factory || typeof factory.databases !== 'function' || !window.crypto?.subtle) {
+					finish('unavailable');
+					return;
+				}
+				const databases = await factory.databases();
+				if (!active()) { finish('inactive'); return; }
+				if (!Array.isArray(databases)) { finish('unavailable'); return; }
+				const matching = databases.filter(entry => entry?.name === DB_NAME);
+				if (matching.length === 0) { finish('unavailable'); return; }
+				if (matching.length !== 1 || matching[0].version !== DB_VERSION) { finish('schema'); return; }
+				const open = factory.open(DB_NAME);
+				open.onblocked = () => finish('blocked');
+				open.onerror = () => finish(active() ? 'unavailable' : 'inactive');
+				open.onupgradeneeded = () => {
+					// The database may disappear after listing. Never
+					// create/recreate it, even in this exceptional case.
+					try { open.transaction.abort(); } catch (_) {}
+					finish('schema');
+				};
+				open.onsuccess = () => {
+					const connection = open.result;
+					if (done) { connection.close(); return; }
+					readOneSnapshot(connection);
+				};
+			} catch (_) {
+				finish(active() ? 'unavailable' : 'inactive');
+			}
+		}
+
+		const job = Object.freeze({seq,finish});
+		grant.witnessSeq = seq;
+		grant.witnessJob = job;
+		deadline = window.setTimeout(() => finish(active() ? 'unknown' : 'inactive'),MAX_WITNESS_TIME_MS);
+		void Promise.resolve().then(openExisting);
+		return true;
+	}
+
+	function show(next) {
+		if (mode === next) return;
+		mode = next;
+		overlay.style.visibility = next === 'hidden' ? 'hidden' : 'visible';
+		progress.style.display = next === 'progress' ? 'block' : 'none';
+		notice.style.display = next === 'notice' ? 'block' : 'none';
+	}
+
+	function offerReload(message, temporary) {
+		notice.replaceChildren();
+		message.split('\n').forEach(line => notice.append(document.createTextNode(line), document.createElement('br')));
+		const retry = document.createElement('button');
+		retry.type = 'button';
+		retry.textContent = '다시 시도';
+		retry.addEventListener('click', () => window.location.reload());
+		notice.appendChild(retry);
+		if (temporary && !startTaken && !pageSuspended) {
+			const play = document.createElement('button');
+			play.type = 'button';
+			play.textContent = '저장 없이 시작';
+			play.addEventListener('click', event => {
+				if (!event.isTrusted || startTaken || pageSuspended) return;
+				begin('temporary', null, () => { badge.hidden = true; });
+			});
+			notice.appendChild(play);
+		}
+		show('notice');
+	}
+
+	function reportBootFailure(grant) {
+		if (grant !== current || !grant.live) return;
+		terminal = true;
+		grant.live = false;
+		stopProfileWitness(grant,false);
+		offerReload('저장 세션을 확인할 수 없어 게임을 시작하지 않았어요. 저장 설정을 확인한 뒤 다시 시도해 주세요.', false);
+	}
+
+	function maybeShowGame(grant) {
+		if (grant === current && grant.live && grant.accepted && grant.started && !terminal) show('hidden');
+	}
+
+	Object.defineProperty(window, 'SanbitProfileBootV1', {
+		configurable:false, writable:false, enumerable:false,
+		value:Object.freeze({
+			claim: function (ticket, protocol) {
+				const grant = current;
+				if (!grant || !grant.live || grant.suspended || grant.claimed ||
+					protocol !== PROFILE_PROTOCOL || ticket !== grant.ticket ||
+					(grant.kind === 'owner' && (!grant.lock || grant.lock.name !== SAVE_SESSION || grant.lock.mode !== 'exclusive'))) {
+					return null;
+				}
+				grant.claimed = true;
+				return Object.freeze({
+					kind:function () { return grant.kind; },
+					isLive:function () { return grant === current && grant.live && !grant.suspended; },
+					witnessWallet:function (seq,includeCatch,callback) {
+						return typeof includeCatch === 'boolean' &&
+							observeProfileSnapshot(grant,seq,includeCatch ? SNAPSHOT_KEYS : WALLET_ONLY_KEYS,1,callback);
+					},
+					witnessGenesis:function (seq,callback) {
+						return observeProfileSnapshot(grant,seq,GENESIS_SNAPSHOT_KEYS,2,callback);
+					},
+					// This cancels either fixed reply protocol on the same lease.
+					cancelWalletWitness:function (seq) {
+						if (grant === current && grant.witnessJob?.seq === seq) stopProfileWitness(grant,false);
+					},
+					watchSuspension:function (fn) {
+						if (grant === current && grant.live) grant.onSuspended = typeof fn === 'function' ? fn : null;
+					},
+					ready:function () {
+						if (grant !== current || !grant.live || grant.suspended || grant.accepted) return false;
+						grant.accepted = true;
+						maybeShowGame(grant);
+						return true;
+					},
+					reject:function () { reportBootFailure(grant); }
+				});
+			}
+		})
+	});
+
+	window.addEventListener('pagehide', () => {
+		// No release on pagehide, blur, visibility or sleep. A BFCache page
+		// cannot regain a stale capability even before its verified reload.
+		pageSuspended = true;
+		if (!current || current.suspended) return;
+		current.suspended = true;
+		stopProfileWitness(current,true);
+		if (current.onSuspended) {
+			try { current.onSuspended(); } catch (_) {} // The authority is already revoked for new writes.
+		}
+	});
+	window.addEventListener('pageshow', event => {
+		if (event.persisted) {
+			if (current) {
+				current.live = false;
+				stopProfileWitness(current,false);
+			}
+			window.location.reload();
+		}
+	});
+
+	async function begin(kind, lock, released) {
+		if (startTaken || pageSuspended) return;
+		startTaken = true;
+		const random = new Uint8Array(16);
+		try {
+			window.crypto.getRandomValues(random);
+		} catch (_) {
+			offerReload('저장 세션을 안전하게 시작할 수 없어요. 다시 열어 주세요.', false);
+			return;
+		}
+		const ticket = Array.from(random, n => n.toString(16).padStart(2,'0')).join('');
+		const grant = {kind, lock, ticket, live:true, suspended:false, claimed:false, accepted:false, started:false,
+			witnessSeq:0,witnessJob:null};
+		current = grant;
+		let fsInitFailure = false;
+		const log = (...args) => {
+			// This diagnostic is pinned to official Godot 4.6.1. A missed log
+			// is not positive proof; the game itself checks the OS mount result.
+			if (kind === 'owner' && args.some(value => typeof value === 'string' && value.startsWith('IndexedDB not available:'))) {
+				fsInitFailure = true;
+			}
+			console.log(...args);
+		};
+
+		badge.hidden = kind !== 'temporary';
+		show('progress');
+		try {
+			const engine = new Engine({
+				...CONFIG, args:['--', START_ARG + ticket],
+				persistentPaths:kind === 'owner' ? ['/userfs'] : [],
+				onPrint:log
+			});
+			if (kind === 'owner') {
+				// Pinned Engine.init loads WASM then awaits IDBFS populate.
+				// Do not preload a PCK or call Godot main on a known mount failure.
+				let guardTimer;
+				try {
+					await Promise.race([engine.init(CONFIG.executable), new Promise((_,reject) => {
+						guardTimer=window.setTimeout(() => reject(new Error('IndexedDB boot not confirmed')),90000);
+					})]);
+				} finally {
+					window.clearTimeout(guardTimer);
+				}
+				if (fsInitFailure || !grant.live || grant.suspended) {
+					reportBootFailure(grant);
+					return;
+				}
+			}
+			await engine.startGame({
+				onExit:code => {
+					// After Godot's attempted final sync and cleanup. Not a
+					// per-write or media-durability acknowledgement.
+					grant.live = false;
+					stopProfileWitness(grant,false);
+					terminal = true;
+					released();
+					console.info('SANBIT_PROTECTED_ONEXIT_CODE', code);
+					offerReload(code === 0 ? '게임을 종료했어요. 다시 하려면 새로 시작해 주세요.' :
+						'게임이 중단됐어요. 다시 열어 기존 기록을 확인해 주세요.', false);
+				},
+				onProgress:(done, total) => {
+					if (done > 0 && total > 0) {
+						progress.value = done;
+						progress.max = total;
+					} else {
+						progress.removeAttribute('value');
+						progress.removeAttribute('max');
+					}
+				}
+			});
+			grant.started = true;
+			maybeShowGame(grant);
+			window.setTimeout(() => {
+				if (grant === current && grant.live && !grant.accepted) reportBootFailure(grant);
+			}, 15000);
+		} catch (error) {
+			grant.live = false;
+			stopProfileWitness(grant,false);
+			terminal = true;
+			console.error(error);
+			// A partial initialization never becomes a second engine or
+			// releases a possibly active filesystem holder in this document.
+			offerReload('게임을 불러오지 못했어요. 연결과 저장 설정을 확인한 뒤 다시 시도하세요.', false);
+		}
+	}
+
+	function temporaryOnly(message) {
+		offerReload(message + '\n직접 선택하면 기록을 읽거나 저장하지 않는 임시 플레이만 시작해요.', true);
+	}
+
+	async function acquireBeforeGodot() {
+		if (armed) return;
+		armed = true;
+		let answered = false;
+		try {
+			const locks = navigator.locks;
+			if (!locks || typeof locks.request !== 'function') {
+				temporaryOnly('이 브라우저에서는 낚시 저장 세션을 보호할 수 없어요. 웹 잠금을 지원하는 HTTPS 또는 로컬 주소에서 열어 주세요.');
+				return;
+			}
+			await locks.request(SAVE_SESSION, {mode:'exclusive', ifAvailable:true}, lock => {
+				answered = true;
+				if (!lock) {
+					offerReload('다른 탭에서 산빛 저수지를 실행 중이에요. 앞선 탭을 닫고 여기서 다시 시도하세요.', false);
+					return;
+				}
+				if (lock.name !== SAVE_SESSION || lock.mode !== 'exclusive') {
+					offerReload('낚시 저장 잠금을 확인할 수 없어요. 다시 열어 주세요.', false);
+					return;
+				}
+				// No engine, PCK or persistent path initializes before this point.
+				// Only onExit resolves it. Otherwise document destruction releases it.
+				return new Promise(exited => {
+					// Standard read-only capability check. Never open/create a
+					// canonical database before the engine; this list is not an
+					// acknowledgement of storage readiness or writability.
+					let listingDeadline;
+					Promise.race([
+						Promise.resolve().then(() => window.indexedDB.databases()),
+						new Promise((_,reject) => {
+							listingDeadline=window.setTimeout(() => reject(new Error('storage listing unavailable')),8000);
+						})
+					]).finally(() => window.clearTimeout(listingDeadline)).then(list => {
+						if (!Array.isArray(list)) throw new Error('IndexedDB listing unavailable');
+					}).then(() => {
+						// A partial engine startup never reaches the release below.
+						void begin('owner',lock,exited).catch(error => {
+							console.error(error);
+							offerReload('게임의 저장 세션을 안전하게 확인하지 못했어요. 다시 열어 주세요.', false);
+						});
+					}, () => {
+						// Only a read-only capability check occurred: there is
+						// no engine instance or mounted filesystem to drain.
+						exited();
+						temporaryOnly('브라우저 저장소에 접근할 수 없어요.');
+					});
+				});
+			});
+		} catch (e) {
+			if (answered) {
+				if (current?.kind === 'owner' && current.live) {
+					current.live = false;
+					terminal = true;
+					stopProfileWitness(current,true);
+					if (current.onSuspended) {
+						try { current.onSuspended(); } catch (_) {}
+					}
+					offerReload('저장 잠금을 더는 확인할 수 없어요. 다시 열어 주세요.',false);
+				}
+				return;
+			}
+			if (e && ['SecurityError','NotAllowedError','NotSupportedError'].includes(e.name)) {
+				temporaryOnly('이 영역에서는 저장 잠금이 허용되지 않아요.');
+			} else {
+				offerReload('낚시 저장 세션을 시작하지 못했어요. 다시 시도하세요.', false);
+			}
+		}
+	}
+
+	if (typeof Engine !== 'function') {
+		offerReload('게임을 불러오지 못했어요. 다시 시도해 주세요.', false);
+		return;
+	}
+	const missing = Engine.getMissingFeatures({threads:false});
+	if (THREADED_ENGINE || !Array.isArray(missing) || missing.length !== 0) {
+		offerReload('이 검수판은 Godot 4.6.1 단일 스레드 WebGL 환경에서만 시작할 수 있어요.', false);
+		return;
+	}
+	show('progress');
+	acquireBeforeGodot();
+}());
+		</script>
+	</body>
+</html>

@@ -14,6 +14,7 @@ var confirming_unrecorded=false
 var active_record=false
 var snap_name=''
 var previous_save_uncertain := false
+var protected_save_unconfirmed := false
 var _shop_rewards := Vector2i.ZERO
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -25,6 +26,7 @@ func open(best):
 	note=''
 	_shop_rewards=Vector2i.ZERO
 	previous_save_uncertain=false
+	protected_save_unconfirmed=false
 	can_release_unrecorded=false
 	confirming_unrecorded=false
 	hover=-1
@@ -38,6 +40,19 @@ func save_failed(text):
 	note=text
 	can_release_unrecorded=true
 	queue_redraw()
+## Only the dedicated Points adapter enters this state after a real Journal
+## call. An existing tentative record may still survive a browser reopen.
+func hold_points_record(text: String) -> void:
+	protected_save_unconfirmed=true
+	previous_save_uncertain=true
+	save_failed(text)
+
+func resume_points_record() -> void:
+	protected_save_unconfirmed=false
+	previous_save_uncertain=false
+	note='이전 기록은 새로 저장되지 않았어요. 다시 선택할 수 있어요.'
+	queue_redraw()
+
 func label_at(x,y,s,px,col):
 	var width=FONT.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
 	var at=Vector2(x-width*.5,y)
@@ -73,11 +88,16 @@ func _draw():
 	label_at(x,size.y-174,'%.1f cm      /      '%r.cm+weight,34,Color.WHITE)
 	if confirming_unrecorded:
 		var warning := '새 기록 없이 방생해요. 이전 선택의 저장 여부는 확인이 필요해요.' if previous_save_uncertain else '지금 방생하면 이 물고기는 기록이나 수족관에 남지 않아요.'
+		if protected_save_unconfirmed:
+			warning='이전 기록은 다음 실행에 나타날 수 있어요. 새 기록은 쓰지 않아요.'
 		label_at(x,size.y-127,warning,19,GOLD)
 		option(confirmation_rect(0),'Esc   취소',hover==0,ICE)
-		option(confirmation_rect(1),'Y   기록 없이 방생',hover==1,GOLD)
+		option(confirmation_rect(1),'Y   돌아가기' if protected_save_unconfirmed else 'Y   기록 없이 방생',hover==1,GOLD)
 		return
 	label_at(x,size.y-127,'드래그  회전      휠  확대      더블클릭  원위치' if note=='' else note,19,ICE)
+	if protected_save_unconfirmed:
+		option(unrecorded_rect(),'X   저장 결과 미확인 · 돌아가기',hover==4,ICE,16)
+		return
 	var choices := ['1   보관','2   방생','3   수족관','P   사진 저장']
 	if _shop_rewards.x>0: choices[0]+=' +%d점'%_shop_rewards.x
 	if _shop_rewards.y>0: choices[2]+=' +%d점'%_shop_rewards.y
@@ -118,6 +138,17 @@ func handle(e):
 	if busy: return
 	if confirming_unrecorded:
 		_confirmation_input(e)
+		return
+	if protected_save_unconfirmed:
+		if (e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_X
+				and not (e.ctrl_pressed or e.alt_pressed or e.meta_pressed)):
+			_set_confirmation(true)
+		elif e is InputEventMouseMotion:
+			hover=4 if unrecorded_rect().has_point(e.position) else -1
+			queue_redraw()
+		elif (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed
+				and not e.double_click and not e.is_canceled() and unrecorded_rect().has_point(e.position)):
+			_set_confirmation(true)
 		return
 	var choice=-1
 	if e is InputEventKey and e.pressed and not e.echo:

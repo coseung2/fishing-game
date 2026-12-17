@@ -23,6 +23,8 @@ var failed := 0
 var opened := 0
 var exited := 0
 var changed := 0
+var web_buys := 0
+var web_equips: Array[String] = []
 var dir := ""
 var stage := SubViewport.new()
 var canvas := CanvasLayer.new()
@@ -49,11 +51,11 @@ func text(name_: String) -> String:
 	return (canvas.find_child(name_,true,false) as Label).text
 
 
-func key(code: Key, echo := false, meta := false) -> InputEventKey:
+func key(code: Key, echo := false, meta := false, down := true) -> InputEventKey:
 	var e:=InputEventKey.new()
 	e.keycode=code
 	e.physical_keycode=code
-	e.pressed=true
+	e.pressed=down
 	e.echo=echo
 	e.meta_pressed=meta
 	return e
@@ -137,6 +139,138 @@ func check_prompt_gestures(at: Vector2) -> void:
 	opened=0 # Preserve the existing independent E/purchase lifecycle expectations.
 
 
+func check_paid_gestures(path: String, at: Vector2, order: String) -> void:
+	var before := bytes_hash(path)
+	var far := at + Vector2(100,-100)
+	var emulated := InputEvent.DEVICE_ID_EMULATION
+	check(not shop.handle_input(press(at,false)), "Release with no paid down was owned")
+	check(not shop.handle_input(press(Vector2.ZERO,true)) and not shop.handle_input(press(at,false)),
+		"Another target's down and release were treated as a paid tap")
+	check(shop.handle_input(press(at,true)) and shop.handle_input(motion(far))
+		and shop.handle_input(motion(at)) and shop.handle_input(press(at,false)),
+		"Canceled paid drag lost ownership before release")
+	check(shop.handle_input(press(at,true)) and not shop.handle_input(press(at,false,1))
+		and shop.handle_input(press(at,false,0,true)), "Wrong device stole paid release or canceled state leaked")
+	check(shop.handle_input(press(at,true)) and shop.handle_input(press(at,true))
+		and shop.handle_input(press(at,false)), "Duplicate paid contact escaped ownership")
+	var doubled := press(at,true)
+	doubled.double_click = true
+	check(shop.handle_input(doubled) and shop.handle_input(press(at,false)),
+		"Double-click inheritance escaped paid ownership")
+	check(shop.handle_input(press(at,true)) and shop.handle_input(key(KEY_ENTER))
+		and shop.handle_input(press(at,false)), "Keyboard and pointer mixed paid gestures")
+	shop.handle_input(key(KEY_ENTER,false,false,false))
+	check(shop.handle_input(press(at,true)) and not shop.handle_input(touch(far,8,true))
+		and not shop.handle_input(touch(far,8,false)) and shop.handle_input(press(at,false)),
+		"Second contact leaked or reactivated initial paid gesture")
+	check(shop.handle_input(press(at,true,emulated)) and shop.handle_input(touch(at,7,true))
+		and shop.handle_input(press(at,false,emulated)) and shop.handle_input(touch(at,7,false,true)),
+		"Canceled touch and its emulated peer did not drain their paid captures")
+	check(shop.handle_input(press(at,true)), "Paid focus-loss test did not arm")
+	shop.clear_input()
+	check(not shop.handle_input(press(at,false)), "Cleared focus left a stale paid capture")
+	check(bytes_hash(path)==before and wallet.snapshot()["balance"]==45 and changed==0
+		and shop.get("_action_id")==order, "Invalid/canceled input mutated wallet, receipt or prepared order")
+	check(shop.handle_input(press(at,true,emulated)) and shop.handle_input(touch(at,9,true))
+		and shop.handle_input(press(at,false,emulated)) and bytes_hash(path)==before
+		and shop.handle_input(touch(at,9,false)), "Emulated peer charged first, or deliberate paid tap was lost")
+	check(not shop.handle_input(touch(at,9,false)) and changed==1, "Duplicate paid release charged again")
+
+
+func web_buy() -> bool:
+	web_buys += 1
+	return true
+
+
+func web_equip(line: String) -> bool:
+	web_equips.append(line)
+	return true
+
+
+func web_view(phase: String, generation := -1, owned := false, line := Catalog.STARTER_LINE,
+		unknown := false) -> Dictionary:
+	var wallet_readback := {} if generation < 0 else {"status":"ready", "generation":generation,
+		"balance":5 if owned else 29,"earned":29,"spent":24 if owned else 0,"shrimp":0,
+		"owns_reinforced":owned, "desired_bait":Catalog.WORM, "equipped_line":line,
+		"effective_loadout":Catalog.loadout(Catalog.WORM,line)}
+	return {"phase":phase,"can_activate":phase=="activation_required","can_transact":phase=="ready",
+		"wallet":wallet_readback,"cast_loadout":Catalog.loadout(Catalog.WORM,line) if phase=="ready" else Catalog.free_loadout(),
+		"shrimp_available":false,"outcome_unknown":unknown}
+
+
+func check_web_points(path: String) -> void:
+	var guarded_paths := bytes_hash(path)
+	var native_changes := changed
+	check(not shop.configure_points_port(Callable(),web_equip),"invalid ports enabled Points")
+	check(shop.configure_points_port(web_buy,web_equip),"deliberate trusted Points binding was denied")
+	check(not shop.configure_points_port(web_buy,web_equip),"an existing Points controller was replaced")
+	shop.set_wallet(wallet)
+	shop.set_writes_allowed(true)
+	shop.set_opened(true)
+	check(shop.get("_wallet")==null and hit("BuyReinforced").disabled,"Points kept a raw wallet or bypassed admission")
+	shop.set_points_view(web_view("activation_required"))
+	check("비활성" in text("StationNotice") and "이전 기록" in text("StationNotice"),
+		"Unactivated panel suggested points would appear from its menu or from prior catches")
+	var malformed := web_view("ready",6)
+	malformed["shrimp_available"]=true
+	shop.set_points_view(malformed)
+	check(hit("BuyReinforced").disabled and not hit("BuyShrimp").is_visible_in_tree(),
+		"Unexpected paid stock enabled the line-only panel")
+	var current := web_view("ready",6)
+	shop.set_points_view(current)
+	current["wallet"]["balance"]=300
+	check(text("StationBalance")=="29점" and not hit("BuyReinforced").disabled,
+		"Shared caller dictionary could change verified display")
+	hit("BuyShrimp").pressed.emit()
+	check(web_buys==0 and shop.get("_sku")=="","A hidden shrimp signal armed an order")
+	hit("BuyReinforced").pressed.emit()
+	await process_frame
+	await process_frame
+	var at:=hit("ConfirmShopPurchase").get_global_rect().get_center()
+	hit("ConfirmShopPurchase").pressed.emit()
+	check(web_buys==0 and shop.get("_sku")!="","Stock pressed signal bypassed trusted confirmation")
+	check(shop.handle_input(press(at,true)) and shop.handle_input(motion(at+Vector2(100,-60)))
+		and shop.handle_input(motion(at)) and shop.handle_input(press(at,false)) and web_buys==0,
+		"Returning drag charged at the protected web boundary")
+	check(shop.handle_input(press(at,true)) and shop.handle_input(press(at,false)) and web_buys==1,
+		"Complete physical confirmation failed to submit one no-argument purchase")
+	check("확인 중" in text("StationNotice") and "마지막 확인" in text("StationBalance")
+		and hit("BuyReinforced").disabled and not hit("StationReturn").disabled
+		and "기본 낚싯줄" in shop.get("_summary").text,"Pending panel claimed current points or trapped the player")
+	shop.set_points_view(web_view("pending",6))
+	hit("BuyReinforced").pressed.emit()
+	hit("ConfirmShopPurchase").pressed.emit()
+	shop.clear_input()
+	check(web_buys==1 and shop.get("_sku")=="","Focus or a duplicate signal resubmitted a live operation")
+	var leave_count := exited
+	shop.handle_input(key(KEY_ESCAPE))
+	check(exited==leave_count+1 and not shop.get("_opened"),"Pending Escape missed the ordinary neutral return")
+	var good := web_view("ready",7,true,Catalog.REINFORCED_LINE)
+	shop.set_points_view(good,{"kind":"buy_line","id":"bad","generation":7})
+	shop.set_opened(true)
+	check("기본 낚싯줄" in shop.get("_summary").text and web_buys==1,"Mismatched acknowledgement applied or resubmitted a purchase")
+	hit("StationReturn").pressed.emit()
+	shop.set_points_view(good,{"kind":"buy_line","id":"1".repeat(32),"generation":7})
+	check(not shop.get("_opened") and shop.get("_notice")=="","Late callback reopened or stole focus from the lake")
+	shop.set_opened(true)
+	check(text("StationBalance")=="5점" and "강화 낚싯줄" in shop.get("_summary").text,
+		"Durable confirmed line was not displayed on a new explicit visit")
+	hit("EquipStarter").pressed.emit()
+	check(web_equips.is_empty() and shop.get("_sku")!="","Equipment changed without explicit same-control review")
+	await process_frame
+	await process_frame
+	check(shop.handle_input(key(KEY_ENTER)) and shop.handle_input(key(KEY_ENTER,false,false,false))
+		and web_equips==[Catalog.STARTER_LINE],"Fresh explicit keypad control did not issue exactly one starter request")
+	shop.set_points_view(web_view("blocked",7,true,Catalog.REINFORCED_LINE,true),
+		{"kind":"equip_line","id":"2".repeat(32),"generation":7,"line":Catalog.STARTER_LINE})
+	check("결과를 알 수 없어요" in text("StationNotice") and "기본 낚싯줄" in shop.get("_summary").text
+		and "마지막 확인" in text("StationBalance") and hit("BuyReinforced").disabled,
+		"Ambiguous state exposed live line, promised debit/refund or enabled another order")
+	shop.handle_input(key(KEY_ESCAPE))
+	check(not shop.get("_opened") and web_buys==1 and web_equips.size()==1,"Unknown order trapped the shop or retried")
+	check(bytes_hash(path)==guarded_paths and changed==native_changes,"Points panel reached native wallet or loadout signal")
+
+
 func seed_shop(path: String, profile: Wallet) -> bool:
 	var abs:=ProjectSettings.globalize_path(path)
 	check(DirAccess.dir_exists_absolute(abs),"QA seed directory missing")
@@ -191,9 +325,19 @@ func run() -> void:
 	shop.set_access_reason("unowned")
 	check(text("StationNotice")=="이 실행 환경에서는 상점 저장이 지원되지 않아요. 기본 장비로는 계속 낚시할 수 있어요.",
 		"Unowned export implied ordinary activation")
+	shop.set_legacy_bait_display(Catalog.SHRIMP)
+	check(shop.get("_summary").text=="무료 새우 미끼 · 기본 낚싯줄" and hit("EquipShrimp").text=="사용 중"
+		and hit("EquipWorm").text=="B로 변경" and hit("BuyShrimp").disabled and hit("BuyShrimp").text=="구입 불가",
+		"Legacy shrimp display implied the wrong bait or a paid stock/purchase")
+	check(shop.get("_details")["shrimp"].text.contains("기존 무료 미끼"), "Legacy display had no clear B guidance")
+	shop.set_legacy_bait_display(Catalog.WORM)
+	check(shop.get("_summary").text=="무료 지렁이 미끼 · 기본 낚싯줄" and hit("EquipWorm").text=="사용 중",
+		"Legacy worm display disagreed with its equipped state")
 	shop.set_access_reason("blocked")
 	check(text("StationNotice").contains("기록을 지우지 말고") and not text("StationNotice").contains("지원되지"),
 		"Owned blocked storage was conflated with unavailable profile ownership")
+	check(not shop.get("_summary").text.begins_with("무료"), "Protected/blocked profile displayed ordinary legacy bait")
+	shop.set_legacy_bait_display("")
 	check(hit("BuyShrimp").disabled and hit("BuyReinforced").disabled, "Changing copy changed purchase authority")
 	shop.set_access_reason("")
 	shop.set_writes_allowed(true)
@@ -216,16 +360,20 @@ func run() -> void:
 	var exact_randi:=randi()
 	seed(1841)
 	var before:=bytes_hash(path)
+	check(not shop.handle_input(key(KEY_ENTER)), "Non-confirmation control lost native key routing")
 	hit("BuyShrimp").pressed.emit()
 	var id: String=shop.get("_action_id")
 	check(id.length()==32 and randi()==exact_randi,"Order did not use independent 128-bit entropy")
 	check(bytes_hash(path)==before and wallet.snapshot()["balance"]==45,"Opening confirmation spent points")
 	check(hit("StationReturn").disabled,"Background Return could steal modal keyboard focus")
 	check(shop.handle_input(key(KEY_ENTER,true)), "Held UI Accept was not consumed before the Control")
+	check(shop.handle_input(key(KEY_ENTER)) and shop.handle_input(key(KEY_ENTER,false,false,false))
+		and bytes_hash(path)==before, "Held key across focus handoff completed the paid action")
 	shop.clear_input()
 	check(shop.get("_action_id")==id and bytes_hash(path)==before,"Blur changed a prepared action")
-	hit("ConfirmShopPurchase").pressed.emit()
-	hit("ConfirmShopPurchase").pressed.emit()
+	await process_frame
+	await process_frame
+	check_paid_gestures(path,hit("ConfirmShopPurchase").get_global_rect().get_center(),id)
 	var snap:=wallet.snapshot()
 	check(snap["balance"]==40 and snap["shrimp"]==3 and changed==1,"One confirmation should charge exactly once")
 	check(wallet.get("_data")["purchases"].get(id,"")==Catalog.SHRIMP_PACK,"Committed ID not in durable ledger")
@@ -291,5 +439,6 @@ func run() -> void:
 	hit("StationReturn").pressed.emit()
 	hit("StationReturn").pressed.emit()
 	check(exited==2,"Two Return activations escaped the closing guard")
+	await check_web_points(path)
 	print("Station shop: %d checks, %d failures" % [total,failed])
 	quit(0 if failed==0 else 1)
