@@ -75,6 +75,11 @@ func _run() -> void:
 	root.add_child(lake)
 	await process_frame
 	lake.menu("play")
+	# Synthetic notice on the test catalog only; no live species is relabelled.
+	lake.f.catalog[4].conservation = {"notice": "보호 안내 시험"}
+	lake.menu("book")
+	_check(not lake.hint.text.contains("보호 안내 시험"), "undiscovered species stay hidden")
+	lake.menu("play")
 	lake.f.index = 4
 	lake.f.appearance_seed = Individual.new_seed()
 	lake.f.hooked_cm = 41.2374
@@ -87,6 +92,8 @@ func _run() -> void:
 	var caught_grams := Individual.weight_grams(4, 41.2, lake.f.appearance_seed)
 	_check(lake.pending.grams == caught_grams, "card weight follows build")
 	lake.decide("tank")
+	lake.menu("book")
+	_check(lake.hint.text.contains("현실: 보호 안내 시험"), "discovered species show real-world status")
 	_check(_look(lake.tank.get_child(3)) == caught, "the aquarium shows the fish that was caught")
 	lake.free()
 	lake = load("res://Lake.tscn").instantiate()

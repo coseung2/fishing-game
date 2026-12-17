@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: (?m)^Bait notebook: 64 checks, 0 failures$
+## CI: (?m)^Bait notebook: [1-9]\d* checks, 0 failures$
 ## After importing: godot --headless --audio-driver Dummy --path fishing_3d --script tests/BaitNotebookTrial.gd
 ## Inject key/mouse events at the root viewport, known catch sizes at the landed signal,
 ## not at the journal, to exercise the real card, failed save, disposition and reload.
@@ -7,9 +7,14 @@ extends SceneTree
 const LAKE := preload("res://Lake.tscn")
 const SHRIMP := "새우 미끼: 지렁이보다 메기와 가물치가 나올 비중이 높아요"
 const WORM := "지렁이 미끼: 새우보다 쉬리와 송사리가 나올 비중이 높아요"
+const GOLDEN_COUNT := 9
+const GOLDEN_CHECKS := 64
+const GOLDEN_AFFINITIES := [[2, 2, 1, 1, 1, 2, 2, 1, 2], [2, 2, 2, 1, 1, 2, 1, 2, 2]]
+const BAITS := ["worm", "shrimp", "minnow", "lure"]
 var lake: Node
 var checks := 0
 var failures := 0
+var species_count := 0
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -53,7 +58,32 @@ func mount(path: String) -> void:
 	lake.set_process(false)
 	lake.set_physics_process(false)
 	lake.landing.set_process(false)
+	species_count = lake.f.catalog.size()
 	await process_frame
+
+func raw_page_size() -> int:
+	return int(lake.get_script().get_script_constant_map().get("LIBRARY_PAGE_SIZE", 0))
+
+func page_size() -> int:
+	var size := raw_page_size()
+	return size if size > 0 else species_count
+
+func current_page() -> int:
+	return int(lake.get("_library_page")) if raw_page_size() > 0 else 0
+
+func page_missing_rows() -> int:
+	var known := {}
+	for rec in lake.records:
+		known[int(rec.get("id", -1))] = true
+	var page := current_page()
+	var size := page_size()
+	var start := page * size
+	var end := mini(start + size, species_count)
+	var missing := 0
+	for i in range(start, end):
+		if not known.has(i):
+			missing += 1
+	return missing
 
 func check_bait() -> void:
 	# Guard the assumptions behind the copy against catalog changes.
@@ -63,7 +93,42 @@ func check_bait() -> void:
 		for species in lake.f.catalog:
 			row.append(2 if bait in species.baits else 1)
 		tickets.append(row)
-	check(lake.f.baits == ["worm", "shrimp"] and tickets == [[2, 2, 1, 1, 1, 2, 2, 1, 2], [2, 2, 2, 1, 1, 2, 1, 2, 2]], "catalog bait affinities")
+	var golden_ok: bool = tickets.size() == 2 \
+		and tickets[0].slice(0, GOLDEN_COUNT) == GOLDEN_AFFINITIES[0] \
+		and tickets[1].slice(0, GOLDEN_COUNT) == GOLDEN_AFFINITIES[1]
+	var new_ok: bool = tickets.size() == 2 and tickets[0].size() == species_count and tickets[1].size() == species_count
+	var seen_ids := {}
+	for i in range(mini(GOLDEN_COUNT, species_count)):
+		seen_ids[lake.f.catalog[i].species_id] = true
+	for i in range(GOLDEN_COUNT, species_count):
+		if not new_ok:
+			break
+		var species: Variant = lake.f.catalog[i]
+		var row: Dictionary = species if species is Dictionary else {}
+		var baits: Variant = row.get("baits")
+		var nominal: Variant = row.get("nominal_cm")
+		var density: Variant = row.get("grams_per_cm3")
+		var sid: Variant = row.get("species_id")
+		if not (sid is String) or String(sid) == "" or seen_ids.has(sid):
+			new_ok = false
+			break
+		seen_ids[sid] = true
+		if not (baits is Array) or baits.is_empty() or typeof(row.get("name")) != TYPE_STRING or String(row.get("name")) == "":
+			new_ok = false
+			break
+		if not (nominal is float) or not is_finite(nominal) or nominal <= 0.0 or nominal != floorf(nominal) \
+			or not (density is float) or not is_finite(density) or density <= 0.0:
+			new_ok = false
+			break
+		var unique := {}
+		for bait in baits:
+			if not (bait is String) or not (String(bait) in BAITS) or unique.has(bait):
+				new_ok = false
+				break
+			unique[bait] = true
+		if not new_ok or tickets[0][i] != (2 if "worm" in baits else 1) or tickets[1][i] != (2 if "shrimp" in baits else 1):
+			new_ok = false
+	check(lake.f.baits == ["worm", "shrimp"] and golden_ok and new_ok, "catalog bait affinities")
 	tap(KEY_B)
 	check(lake.screen == "intro" and lake.f.bait == 0, "intro does not switch bait")
 	enter()
@@ -85,8 +150,8 @@ func check_bait() -> void:
 func book(discovered: int) -> void:
 	tap(KEY_J)
 	check(lake.screen == "book" and lake.f.phase == "idle" and lake.status.visible and lake.title.text == "어류 도감", "J opens notebook from idle")
-	check(lake.status.text == "산빛 저수지     /     9종 중 %d종 발견     /     트로피 0마리" % discovered, "unique species: %d" % discovered)
-	check(lake.hint.text.count("미발견") == 9 - discovered, "undiscovered rows")
+	check(lake.status.text == "산빛 저수지     /     %d종 중 %d종 발견     /     트로피 0마리" % [species_count, discovered], "unique species: %d" % discovered)
+	check(species_count > 0 and lake.hint.text.count("미발견") == page_missing_rows(), "undiscovered rows")
 	tap(KEY_B)
 	check(lake.screen == "book" and lake.f.bait == 0, "book ignores B")
 	enter()
@@ -144,13 +209,73 @@ func exercise(path: String) -> void:
 	check(lake.records.size() == 4 and lake.tank.get_child_count() == 5, "reload from disk")
 	enter()
 	tap(KEY_J)
-	check(lake.screen == "book" and lake.status.text == "산빛 저수지     /     9종 중 3종 발견     /     트로피 0마리", "reload discovery")
+	check(lake.screen == "book" and lake.status.text == "산빛 저수지     /     %d종 중 3종 발견     /     트로피 0마리" % species_count, "reload discovery")
 	check(lake.hint.text.contains("최고 47.3 cm") and lake.hint.text.contains("송어/연어") and not lake.hint.text.contains("메기"), "longest, released and absent species")
 	enter()
 	tap(KEY_I)
 	check(lake.screen == "bag" and lake.title.text == "보관함    1마리" and lake.status.text == "물빛 산책     /     산빛 저수지", "I remains bag-only")
 	check(lake.hint.text.contains("잉어     1마리     최대 39.2 cm") and not lake.hint.text.contains("47.3 cm"), "bag maximum excludes stocked catch")
 	check(FileAccess.get_sha256(path) == digest, "viewing leaves the save untouched")
+	if species_count > GOLDEN_COUNT:
+		await exercise_new_species(path)
+
+func species_height(id: int) -> float:
+	var species: Variant = lake.f.catalog[id]
+	var nominal: Variant = species.get("nominal_cm") if species is Dictionary else null
+	if nominal is float and is_finite(nominal) and nominal > 0.0 and nominal == floorf(nominal):
+		return snappedf(float(nominal), .1)
+	return 0.0
+
+func new_species_row(id: int) -> String:
+	var species: Variant = lake.f.catalog[id]
+	if not (species is Dictionary) or typeof(species.get("name")) != TYPE_STRING:
+		return ""
+	return "%02d     %s" % [id + 1, String(species.name)]
+
+func show_new_species_page(id: int, name: String, cm: float) -> bool:
+	var size := page_size()
+	if size <= 0:
+		return false
+	var target_page := id / size
+	tap(KEY_J)
+	for _page in range(target_page):
+		tap(KEY_RIGHT)
+	return lake.screen == "book" and current_page() == target_page \
+		and name != "" and lake.hint.text.contains(name) and lake.hint.text.contains("최고 %.1f cm" % cm)
+
+func exercise_new_species(path: String) -> void:
+	enter()
+	var discovered := 3
+	var expected_records := 4
+	for id in range(GOLDEN_COUNT, species_count):
+		var cm := species_height(id)
+		result(id, cm)
+		tap(KEY_1)
+		expected_records += 1
+		check(lake.screen == "play" and lake.records.size() == expected_records
+			and int(lake.records.back().get("id", -1)) == id and lake.records.back().get("place") == "bag",
+			"new species recorded %d" % id)
+		discovered += 1
+		book(discovered)
+		var row_name := new_species_row(id)
+		check(show_new_species_page(id, row_name, cm), "new species row shown %d" % id)
+		enter()
+	lake.free()
+	await mount(path)
+	check(lake.records.size() == expected_records and lake.tank.get_child_count() == 5, "new species reload from disk")
+	var digest := FileAccess.get_sha256(path)
+	enter()
+	tap(KEY_J)
+	check(lake.screen == "book" and lake.status.text == "산빛 저수지     /     %d종 중 %d종 발견     /     트로피 0마리" % [species_count, discovered], "new species reload discovery")
+	var size := page_size()
+	for id in range(GOLDEN_COUNT, species_count):
+		var target_page := id / size if size > 0 else 0
+		while current_page() < target_page:
+			tap(KEY_RIGHT)
+		check(size > 0 and current_page() == target_page and lake.hint.text.contains(new_species_row(id)), "new species persisted row %d" % id)
+	check(size > 0 and lake.hint.text.count("미발견") == page_missing_rows(), "new species undiscovered rows")
+	enter()
+	check(FileAccess.get_sha256(path) == digest, "new species viewing returns to play")
 
 func run() -> void:
 	if DisplayServer.get_name() != "headless":
@@ -167,8 +292,10 @@ func run() -> void:
 	for file in [path, path + ".bak"]:
 		check(DirAccess.remove_absolute(file) == OK, "remove trial journal file")
 	check(DirAccess.remove_absolute(folder) == OK, "remove trial directory")
-	if checks != 64:
+	var extra := species_count - GOLDEN_COUNT
+	var expected_checks: int = GOLDEN_CHECKS + (10 * extra + 7 if extra > 0 else 0)
+	if checks != expected_checks:
 		failures += 1
-		printerr("BAIT_BOOK_FAIL: incomplete exercise")
+		printerr("BAIT_BOOK_FAIL: incomplete exercise %d != %d" % [checks, expected_checks])
 	print("Bait notebook: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)
