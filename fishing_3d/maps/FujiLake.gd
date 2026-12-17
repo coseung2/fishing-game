@@ -1,0 +1,336 @@
+extends 'res://maps/MapBase.gd'
+## 후지 호숫가: a lake at the foot of Mt Fuji in autumn, in the manner of the
+## Fuji Five Lakes in Yamanashi. The angler fishes from a granite embankment
+## promenade with stone lanterns; across the still water the snow-capped cone
+## stands mirrored in the lake. A red arched bridge leads to a little shrine
+## island with a torii in the shallows; rental rowboats wait at a wooden
+## jetty; black pines and red maples line the shore.
+
+const CENTER:=Vector3(0,0,-74)
+const WALK:=1.0
+const FUJI:=Vector3(-40,0,-372)
+
+func lake_radius(a:float)->float:
+	return 1.0+.06*sin(a*3.0+1.1)+.04*sin(a*5.0+.2)
+func shore(x,z):
+	if _on_island(x,z): return 1.0
+	if absf(x-30)<1.6 and z>-10 and z<9.5: return 1.0
+	var v=Vector2((x-CENTER.x)/100.0,(z-CENTER.z)/84.0)
+	return (v.length()-lake_radius(v.angle()))*84.0
+func _on_island(x,z)->bool:
+	return Vector2(x-34,z+18).length()<7.5
+func height(x,z):
+	var v=Vector2((x-CENTER.x)/100.0,(z-CENTER.z)/84.0)
+	var s=(v.length()-lake_radius(v.angle()))*84.0
+	var isl=7.5-Vector2(x-34,z+18).length()
+	if isl>0: return minf(isl*.3,1.4)-.2
+	if s<0: return -(.4+minf(-s,40)*.14)+noise.get_noise_2d(x*.3,z*.3)*.2
+	# A level promenade along the south shore, rising woods behind it.
+	var prom=1.0-smoothstep(8,13,s)
+	var h=lerpf(WALK+maxf(0,s-10)*.2,WALK,prom) if z>-10 else minf(s,4)*.2+maxf(0,s-4)*.45
+	h+=maxf(0,s-24)*(.5+.3*noise.get_noise_2d(x*.25,z*.25))
+	return minf(h,60)+smoothstep(10,20,s)*noise.get_noise_2d(x*.8,z*.8)*.8
+func ground_color(x,z)->Color:
+	var v=Vector2((x-CENTER.x)/100.0,(z-CENTER.z)/84.0)
+	var s=(v.length()-lake_radius(v.angle()))*84.0
+	var n=noise.get_noise_2d(x*2,z*2)
+	if s<0:
+		var bed=Color('a49a84').lerp(Color('6e6a5c'),clampf(-s/10,0,1))
+		return Color(bed.r,bed.g,bed.b,0)
+	if _on_island(x,z): return Color('8a8a5a')
+	# Pale granite chippings on the promenade, leaf litter under the trees.
+	var paved=1.0-smoothstep(8.5,10.5,s) if z>-10 else 0.0
+	var c=Color('d9d4c8').lerp(Color('cdc7b8'),.5+n*.5).lerp(Color('6b7a44').lerp(Color('8a7a46'),.5+n*.5)*(.95+.08*n),1.0-paved)
+	return Color(c.r,c.g,c.b,1.0-paved)
+func spawn()->Dictionary:
+	return {'position':Vector3(-3,WALK+.62,12.5),'yaw':.12,'pitch':-.1}
+func reset_point()->Dictionary:
+	return spawn()
+func cast_blocked(target:Vector3)->bool:
+	if Vector2(target.x-34,target.z+18).length()<9: return true
+	if absf(target.x-30)<3 and target.z>-12: return true
+	if Vector2(target.x-TORII.x,target.z-TORII.z).length()<3: return true
+	if absf(target.x+24)<3 and target.z>-1: return true
+	return false
+func ambience()->Dictionary:
+	return {'birds':-20.0,'wind':-25.0,'shore':-13.0,'shore_stream':'res://maps/audio/lapping.ogg'}
+
+const TORII:=Vector3(27,0,-25)
+
+func _ready():
+	_seed_construction(3776)
+	noise.seed=2236
+	noise.frequency=.05
+	set_wind(Vector2(.4,.9),.3)
+	ground(220,1.1,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'),.25,.55,
+		[preload('res://assets/materials/bicolour_gravel_diff.webp'),preload('res://assets/materials/bicolour_gravel_nor.webp'),.5,1.7])
+	embankment()
+	shrine_island()
+	jetty()
+	woods()
+	weather({
+		'horizon':Vector3(.80,.87,.95),'zenith':Vector3(.22,.42,.76),
+		'cloud_light':Vector3(1,1,1),'cloud_dark':Vector3(.72,.78,.86),'cover':Vector2(.5,.82),
+		'ambient':Color('cfdcea'),'ambient_energy':.82,
+		'fog':.0021,'fog_sky':.25,'fog_color':Color('b6c8dc'),'sun_scatter':.05,
+		'sun_angle':Vector3(-30,22,0),'sun_color':Color('fff4e2'),'sun_energy':1.18,
+		'deep':Vector3(.05,.15,.24),'shallow':Vector3(.1,.22,.24),
+		'reflect_far':Vector3(.85,.92,1.0),'reflect_near':Vector3(.7,.8,.88),
+		'murk':.5,'water_size':520.0,'water_at':Vector3(0,0,-140),
+		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.06,'white':6.0,'bloom':.16,
+		'mirror_far':4000.0,
+	})
+	fuji()
+	# Wooded hills round the lake, lower ones in front of the mountain.
+	ridges(CENTER,210,-PI*.95,-PI*.25,46,'40553c',.6,140,1.0)
+	ridges(CENTER,210,PI*.25,PI*.95,52,'3f533b',.6,140,7.0)
+	ridges(Vector3(0,0,-60),230,-PI*.3,PI*.3,20,'34472f',.5,120,13.0)
+	life()
+
+## The mountain: a concave cone, snow on its upper third in streaks down its
+## gullies, darker volcanic rock below. Vertex colours carry the shading.
+func fuji():
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var H=124.0
+	var R=226.0
+	var seg=128
+	var rings=44
+	# The air between the lake and the mountain, mixed in once as for ridges,
+	# but lighter: on a clear autumn day the cone stands out sharp.
+	var air=clampf(1.0-exp(-haze_density*FUJI.length()*.5),0.0,.5)
+	var verts=[]
+	for j in rings+1:
+		# Rings bunch up toward the summit, where the profile turns fastest.
+		var t=sin(float(j)/rings*PI*.5)
+		var row=[]
+		for i in seg+1:
+			var a=TAU*i/seg
+			var gully=noise.get_noise_1d(a*40)*.5+noise.get_noise_1d(a*110)*.25
+			# Concave flanks that steepen toward a broad summit, whose rim
+			# rounds over into a nearly flat top instead of a cut-off plug.
+			var r=R*(pow(1.0-t,1.9)*.95+.05*sqrt(maxf(0.0,1.0-pow(t,20.0))))*(1.0+gully*.05*(1-t))
+			row.append(Vector3(cos(a)*r,H*t,sin(a)*r))
+		verts.append(row)
+	for j in rings:
+		for i in seg:
+			for v in [[j,i],[j+1,i],[j+1,i+1],[j,i],[j+1,i+1],[j,i+1]]:
+				var p:Vector3=verts[v[0]][v[1]]
+				var t=p.y/H
+				var a=TAU*v[1]/seg
+				var streak=noise.get_noise_1d(a*90)*.16+noise.get_noise_1d(a*31)*.08
+				var snow=smoothstep(.64+streak,.69+streak,t)
+				# Lit from the south-west: the right flank falls into shade.
+				var gully=.94+.12*noise.get_noise_1d(a*60)
+				var lit=(.7+.3*cos(a-PI*.75))*gully
+				var rock=Color('7b87a6').lerp(Color('8a849a'),clampf(t*1.3,0,1))*lit
+				var c=rock.lerp(Color('f6f8fc')*lerpf(.76,1.0,lit),snow)
+				st.set_color(c.lerp(haze_color,air*(1.25-t*.85)))
+				st.add_vertex(p)
+	st.generate_normals()
+	var m=StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo=true
+	m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.disable_fog=true
+	var o=draw_mesh(self,st.commit(),FUJI+Vector3(0,-14,0),m)
+	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func embankment():
+	var granite=surface('concrete_wall_004',.5,Color('c9c4b8'))
+	var paving=surface('concrete_floor_worn_001',.35,Color('cfc9bc'))
+	# The wall's face follows the shore, in short straight runs.
+	var x=-46.0
+	while x<26:
+		var z0=_shore_z(x)
+		var z1=_shore_z(x+4)
+		var mid=Vector3(x+2,WALK-1.3,(z0+z1)*.5)
+		var yaw=atan2(z1-z0,4.0)
+		slab(Transform3D(Basis(Vector3.UP,-yaw),mid),Vector3(4.05,2.6,.9),granite,false)
+		slab(Transform3D(Basis(Vector3.UP,-yaw),mid+Vector3(0,1.32,.0)),Vector3(4.1,.12,1.1),paving,false)
+		x+=4
+	# Stone lanterns (toro) along the promenade.
+	for lx in [-38.0,-22.0,-8.0,8.0,21.0]:
+		toro(Vector3(lx,WALK,_shore_z(lx)+2.6))
+	# Benches and anglers' things.
+	scenery('painted_wooden_bench',Vector3(-14,WALK,_shore_z(-14)+3.6),1.6,PI,90)
+	scenery('painted_wooden_bench',Vector3(14,WALK,_shore_z(14)+3.6),1.6,PI,90)
+	prop('rod_pod',Vector3(-2.2,WALK,_shore_z(-2.2)+.9),0.0)
+	prop('ice_box',Vector3(-4.6,WALK,13.4),.2)
+	prop('fold_chair',Vector3(-1.7,WALK,13.6),.3)
+	scenery('wicker_basket_01',Vector3(-5.2,WALK,12.6),.42,.5)
+	for lx in [-30.0,0.0,30.0]:
+		scenery('street_lamp_01',Vector3(lx+5,WALK,_shore_z(lx+5)+6.5),4.4,PI,110)
+func _shore_z(x:float)->float:
+	var z=12.0
+	while z>-10 and shore(x,z)>0: z-=.25
+	return z+.25
+
+func toro(at:Vector3):
+	var stone_mat=paint('a29d92',.95)
+	draw_mesh(self,lathe([Vector2(.42,0),Vector2(.42,.22),Vector2(.18,.3),Vector2(.14,1.0),Vector2(.3,1.06),Vector2(.32,1.18)],8,stone_mat),at,null)
+	var box_m=BoxMesh.new()
+	box_m.size=Vector3(.46,.44,.46)
+	draw_mesh(self,box_m,at+Vector3(0,1.42,0),stone_mat)
+	var light=BoxMesh.new()
+	light.size=Vector3(.3,.24,.48)
+	draw_mesh(self,light,at+Vector3(0,1.44,0),glow('ffd8a0',.6))
+	draw_mesh(self,lathe([Vector2(.5,0),Vector2(.44,.08),Vector2(.16,.32),Vector2(.06,.42),Vector2(.09,.5),Vector2(0,.58)],6,stone_mat),at+Vector3(0,1.64,0),null)
+	solid(at+Vector3(0,.9,0),Vector3(.6,1.8,.6))
+
+func shrine_island():
+	var red=paint('c23b22',.55)
+	var black=paint('1d1b1a',.6)
+	# Taiko bridge: a high arch of planks from the promenade to the island.
+	var steps=18
+	for i in steps:
+		var t=(i+.5)/steps
+		var z=lerpf(9.0,-11.0,t)
+		var y=WALK-.1+sin(t*PI)*1.6
+		var slope=cos(t*PI)*1.6*PI/20.0
+		slab(Transform3D(Basis(Vector3.RIGHT,slope),Vector3(30,y,z)),Vector3(2.4,.14,20.0/steps+.05),material(PLANKS[1]))
+		if i%3==0:
+			for x in [-1.25,1.25]:
+				box(Vector3(30+x,y+.5,z),Vector3(.12,1.0,.12),'c23b22',false)
+	for x in [-1.25,1.25]:
+		var pts=[]
+		for i in 25:
+			var t=i/24.0
+			pts.append(Vector3(30+x,WALK+.9+sin(t*PI)*1.6,lerpf(9,-11,t)))
+		for i in 24:
+			var a:Vector3=pts[i]
+			var b:Vector3=pts[i+1]
+			var rail=BoxMesh.new()
+			rail.size=Vector3(.1,.1,a.distance_to(b)+.02)
+			var o=draw_mesh(self,rail,(a+b)*.5,red)
+			o.look_at_from_position((a+b)*.5,b,Vector3.UP)
+		solid(Vector3(30+x,WALK+1.4,-1),Vector3(.15,1.6,20))
+	for z in [3.0,-5.0]:
+		for x in [-1.1,1.1]:
+			var leg=CylinderMesh.new()
+			leg.top_radius=.12
+			leg.bottom_radius=.14
+			leg.height=3.2
+			draw_mesh(self,leg,Vector3(30+x,0,z),red)
+	# The island: rocks, a stone path, a small shrine with a copper roof.
+	var rocks=[]
+	for i in 26:
+		var a=_build_randf()*TAU
+		rocks.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,.7,1.1)*_build_randf_range(.6,1.4)),Vector3(34+cos(a)*7.4,_build_randf_range(-.4,.3),-18+sin(a)*7.4)))
+	boulders(rocks,Color('8b857a'))
+	var shrine=Vector3(36,height(36,-21),-21)
+	slab(Transform3D(Basis(),shrine+Vector3(0,.3,0)),Vector3(3.2,.6,2.8),stone(Color('aaa496')))
+	slab(Transform3D(Basis(),shrine+Vector3(0,1.6,0)),Vector3(2.2,2.0,1.8),material(PLANKS[9]))
+	var roof=surface('rusty_metal_03',.6,Color('5f9a86'))
+	for side in [-1.0,1.0]:
+		slab(Transform3D(Basis(Vector3.FORWARD,side*.55),shrine+Vector3(side*.85,2.95,0)),Vector3(2.0,.1,2.9),roof,false)
+	var ridge_cap=BoxMesh.new()
+	ridge_cap.size=Vector3(.2,.2,3.0)
+	draw_mesh(self,ridge_cap,shrine+Vector3(0,3.45,0),black)
+	scenery('wooden_lantern_01',shrine+Vector3(-1.8,.6,-1.6),.55)
+	scenery('wooden_lantern_01',shrine+Vector3(1.8,.6,-1.6),.55)
+	torii(TORII,PI*.15)
+
+func torii(at:Vector3,yaw:float):
+	var root=Node3D.new()
+	add_child(root)
+	root.position=at
+	root.rotation.y=yaw
+	var red=paint('d0401f',.5)
+	var black=paint('1c1b1b',.55)
+	for x in [-2.1,2.1]:
+		var pillar=CylinderMesh.new()
+		pillar.top_radius=.26
+		pillar.bottom_radius=.3
+		pillar.height=6.2
+		var o=draw_mesh(root,pillar,Vector3(x,2.4,0),red)
+		o.rotation.z=-signf(x)*.03
+		var base=CylinderMesh.new()
+		base.top_radius=.34
+		base.bottom_radius=.36
+		base.height=1.2
+		draw_mesh(root,base,Vector3(x,-.4,0),black)
+	var nuki=BoxMesh.new()
+	nuki.size=Vector3(5.6,.36,.3)
+	draw_mesh(root,nuki,Vector3(0,4.3,0),red)
+	var gakuzuka=BoxMesh.new()
+	gakuzuka.size=Vector3(.3,.8,.26)
+	draw_mesh(root,gakuzuka,Vector3(0,4.9,0),red)
+	# Kasagi: the top lintel, its ends sweeping up.
+	for i in 9:
+		var t=(i-4)/4.0
+		var piece=BoxMesh.new()
+		piece.size=Vector3(.86,.42,.5)
+		var o=draw_mesh(root,piece,Vector3(t*3.4,5.55+t*t*.32,0),red)
+		o.rotation.z=t*.18
+		var cap=BoxMesh.new()
+		cap.size=Vector3(.88,.16,.62)
+		var c=draw_mesh(root,cap,Vector3(t*3.4,5.84+t*t*.34,0),black)
+		c.rotation.z=t*.18
+
+func jetty():
+	var plank=material(PLANKS[0])
+	slab(Transform3D(Basis(),Vector3(-24,WALK-.35,0)),Vector3(2.2,.14,12),plank)
+	var post=CylinderMesh.new()
+	post.top_radius=.09
+	post.bottom_radius=.1
+	post.height=2.6
+	var posts=[]
+	for z in [-5.5,-2.5,.5,3.5]:
+		for x in [-1.0,1.0]: posts.append(Transform3D(Basis(),Vector3(-24+x,-.6,z)))
+	batch(post,posts,material(PLANKS[5]))
+	for i in 3:
+		var b=boat('row')
+		b.position=Vector3(-26.6+(i%2)*5.2,0,-4+i*3.2)
+		b.rotation.y=PI*.5+_build_randf_range(-.1,.1)
+		float_on_water(b,.6)
+	# A lone angler rowing a slow circuit far out on the lake.
+	var rower=boat('row')
+	sail(rower,[Vector3(-30,0,-60),Vector3(10,0,-82),Vector3(50,0,-70),Vector3(30,0,-110),Vector3(-20,0,-118),Vector3(-50,0,-90)],.9,.3)
+
+func woods():
+	var pines=[]
+	var maples=[]
+	var leaves_at=[]
+	for i in 2600:
+		var x=_build_randf_range(-110,110)
+		var z=_build_randf_range(-110,110)
+		var s=shore(x,z)
+		if s<3 or (z>-12 and s<16 and absf(x)<50) or _on_island(x,z): continue
+		var y=height(x,z)
+		var tr=Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*_build_randf_range(7,13)),Vector3(x,y-.3,z))
+		if _build_randf()<.38: maples.append(tr)
+		else: pines.append(tr)
+	# Specimen trees along the promenade.
+	for lx in [-44.0,-31.0,-16.0,-6.0,12.0,24.0]:
+		var tr=Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*_build_randf_range(6,8)),Vector3(lx,WALK-.2,_shore_z(lx)+7))
+		if int(lx)%2==0: maples.append(tr)
+		else: pines.append(tr)
+		if int(lx)%2==0: leaves_at.append(tr.origin)
+	crowns(pines,Vector3(.5,.62,.5),[1,2],'3d2e25')
+	crowns(maples,Vector3(1.25,.55,.3),[0,3],'4a3328')
+	for p in leaves_at:
+		drift('leaves',p+Vector3(0,.3,0),Vector3(3,.6,3),26,{'color_a':Color('c4361c'),'color_b':Color('e0862a'),'fall_height':5.5,'fall_speed':.5,'size':.05})
+	var grass=[]
+	for i in 1800:
+		var x=_build_randf_range(-60,60)
+		var z=_build_randf_range(14,30)
+		grass.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.5).scaled(Vector3.ONE*_build_randf_range(.25,.55)),Vector3(x,height(x,z)+.12,z)))
+	reeds(grass,'7c8a4a','b7ae6a',.02,1.4)
+	var susuki=[]
+	for i in 900:
+		var a=_build_randf()*TAU
+		var v=Vector2(cos(a)*100,sin(a)*84)*(lake_radius(a)+_build_randf_range(.0,.05))
+		var p=Vector3(CENTER.x+v.x,0,CENTER.z+v.y)
+		if p.z>-12 or _on_island(p.x,p.z): continue
+		susuki.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.35).scaled(Vector3.ONE*_build_randf_range(.8,1.5)),Vector3(p.x,height(p.x,p.z)+.5,p.z)))
+	reeds(susuki,'9a8a5a','e6dcc0',.02,1.0)
+
+func life():
+	flock(Vector3(10,22,-40),40,2,2.2,Color('4a3c30'),Color('2a221c'),1.8)
+	flock(Vector3(-30,12,30),14,5,.9,Color('1a1a1c'),Color('0c0c0d'),4.4)
+	drift('motes',Vector3(-4,3,4),Vector3(12,2.5,8),40,{'blink':0.0,'color':Color('fff4dc'),'size':.02,'wander':.8,'rise':.6,'strength':.35})
+	fish_rises(scan_rise_spots(100,3.0,-.8),11.0,.22,Color('6a7466'))
+	# A bush warbler in the trees behind; a temple bell somewhere across the water.
+	emitter('res://maps/audio/uguisu.ogg',Vector3(-10,6,28),14,-4.0,90)
+	now_and_then('res://maps/audio/bell.ogg',Vector3(80,10,-120),45.0,95.0,70.0,-2.0)
+	emitter('res://maps/audio/lapping.ogg',Vector3(-3,.2,10),4,-10.0,25)
