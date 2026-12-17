@@ -12,7 +12,7 @@ func trial():
 	for mode in 2:
 		for run in 50:
 			seed(1200+run)
-			f.index=run%5
+			f.index=run%f.catalog.size()
 			f.phase='bite'
 			f.timer=.5
 			f.power=.8

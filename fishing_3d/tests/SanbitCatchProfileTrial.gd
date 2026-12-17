@@ -2,10 +2,10 @@ extends SceneTree
 ## Real Angling methods with fixture-controlled initial phases/seeds.
 ## This is not a physical-input, Lake, renderer or save-loop assertion.
 const PROFILE := "res://scripts/data/SanbitCatchProfile.gd"
-const CMS := [9,52,58,34,40]
-const GRAMS_PER_CM3 := [.009,.017,.008,.012,.011]
-const NAMES := ["mid_latitude_minnow","mid_latitude_carp","mid_latitude_catfish","mid_latitude_bass","mid_latitude_trout_or_salmon"]
-const OLD_CHOICES := [[0,0,1,1,2,3,4],[0,0,1,1,2,2,3,4]]
+const CMS := [9,52,58,34,40,24]
+const GRAMS_PER_CM3 := [.009,.017,.008,.012,.011,.018]
+const NAMES := ["mid_latitude_minnow","mid_latitude_carp","mid_latitude_catfish","mid_latitude_bass","mid_latitude_trout_or_salmon","crucian_carp"]
+const OLD_CHOICES := [[0,0,1,1,2,3,4,5,5],[0,0,1,1,2,2,3,4,5,5]]
 
 var checks := 0
 var failures := 0
@@ -49,8 +49,8 @@ func _run() -> void:
 			quit(3)
 			return
 	var actor=angling.new()
-	_expect(actor.catalog is Array and actor.catalog.size()==5,"original catalog count")
-	if not actor.catalog is Array or actor.catalog.size()!=5:
+	_expect(actor.catalog is Array and actor.catalog.size()==6,"original catalog count")
+	if not actor.catalog is Array or actor.catalog.size()!=6:
 		actor.free()
 		quit(4)
 		return
@@ -88,7 +88,7 @@ func _selection(actor) -> void:
 
 
 func _hook(actor) -> void:
-	for i in range(5):
+	for i in range(6):
 		for help in [true,false]:
 			for when in [.799999,.8,.800001]:
 				for n in range(8):
@@ -118,7 +118,7 @@ func _hook(actor) -> void:
 
 
 func _measurement_reference(typed: GDScript) -> void:
-	for i in range(5):
+	for i in range(6):
 		var ref: float = GRAMS_PER_CM3[i]
 		var weight := ref
 		if typed!=null:
@@ -141,7 +141,7 @@ func _measurement_reference(typed: GDScript) -> void:
 
 func _reject_bad_ids(typed: GDScript,actor) -> void:
 	var intact: Array = actor.catalog
-	for value: Variant in [null, true, 0.0, 4.0, "0", &"4", -2,-1,5,6,100000]:
+	for value: Variant in [null, true, 0.0, 4.0, "0", &"4", -2,-1,6,7,100000]:
 		_expect(typed.call("nominal_cm_for",value)==0 and typed.call("grams_per_cm3_for",value)==0.0,
 			"malformed/out-of-range ID must not select a fallback")
 		_negative_hook(actor,value,intact)

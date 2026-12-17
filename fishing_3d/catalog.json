@@ -198,5 +198,32 @@
     "nominal_cm": 40,
     "grams_per_cm3": 0.011,
     "leaps": true
+  },
+  {
+    "species_id": "crucian_carp",
+    "name": "붕어",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "large_lake",
+      "reed_wetland"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "common",
+    "value": 12,
+    "appeal": 2,
+    "color": "#a88a50",
+    "speed": 0.65,
+    "difficulty": 22,
+    "pattern": "steady",
+    "depth_min": 0.8,
+    "depth_max": 4.2,
+    "body_group": "carp_like",
+    "nominal_cm": 24,
+    "grams_per_cm3": 0.018,
+    "leaps": false,
+    "model": "crucian_carp"
   }
 ]

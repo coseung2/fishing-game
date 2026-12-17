@@ -76,3 +76,10 @@ https://polyhaven.com/a/wooden_ladder
 https://polyhaven.com/a/wooden_lantern_01
 https://polyhaven.com/a/wooden_picnic_table
 https://polyhaven.com/a/wooden_stool_01
+
+Jointed fish, modelled in Blender from reference photographs (tools/fish)
+Crucian carp (catch/models/crucian_carp*):
+Carassius gibelio dark 2009 G1.jpg, George Chernilevsky, Public domain; outline, proportions and surface texture
+https://commons.wikimedia.org/wiki/File:Carassius_gibelio_dark_2009_G1.jpg
+Carassius gibelio male head 2009 G1.jpg, George Chernilevsky, Public domain; head and eye shape reference
+https://commons.wikimedia.org/wiki/File:Carassius_gibelio_male_head_2009_G1.jpg

@@ -15,6 +15,11 @@ static func grams_per_cm3_for(id: Variant) -> float:
 	return _positive(id, "grams_per_cm3")
 
 
+static func model_for(id: int) -> String:
+	## Jointed model under catch/models, or "" for a side-profile species.
+	return _rows[id].get("model", "") if id >= 0 and id < _rows.size() else ""
+
+
 static func _load() -> Array:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(CATALOG))
 	if not parsed is Array:
