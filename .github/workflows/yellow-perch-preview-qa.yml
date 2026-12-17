@@ -1,4 +1,4 @@
-name: Yellow perch canonical Godot preview (QA only)
+name: Yellow perch isolated Godot view framing (QA only)
 on:
   pull_request:
     types: [opened]
@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   canonical-preview:
-    if: github.repository == 'coseung2/fishing-game' && github.event.repository.private == true && github.actor == 'coseung2' && github.event.pull_request.user.login == 'coseung2' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/yellow-perch-canonical-preview-85260ff' && github.event.pull_request.base.sha == '85260ff84a42adf14ae631e48ee9db28f0313e9c' && github.run_attempt == 1
+    if: github.repository == 'coseung2/fishing-game' && github.event.repository.private == true && github.actor == 'coseung2' && github.event.pull_request.user.login == 'coseung2' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/yellow-perch-framed-preview-85260ff' && github.event.pull_request.base.sha == '85260ff84a42adf14ae631e48ee9db28f0313e9c' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
@@ -15,7 +15,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /.github/workflows/yellow-perch-preview-qa.yml
@@ -38,10 +38,10 @@ jobs:
       - name: Retain only candidate preview and evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: private-yellow-perch-preview-${{ github.run_id }}
+          name: private-yellow-perch-framed-preview-${{ github.run_id }}
           retention-days: 1
           if-no-files-found: error
           include-hidden-files: false
           path: |
-            ${{ runner.temp }}/yellow-perch-preview/preview.png
-            ${{ runner.temp }}/yellow-perch-preview/receipt.json
+            ${{ runner.temp }}/yellow-perch-framed-preview/preview.png
+            ${{ runner.temp }}/yellow-perch-framed-preview/receipt.json

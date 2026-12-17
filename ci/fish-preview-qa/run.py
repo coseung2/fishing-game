@@ -1,6 +1,7 @@
 """Private one-shot canonical Yellow Perch rebuild + actual Godot/Xvfb studio."""
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -12,10 +13,14 @@ import tarfile
 import zipfile
 
 BASE = "85260ff84a42adf14ae631e48ee9db28f0313e9c"
+PARENT = "e20360b7ec5d904606e5781cdc41e5ba1c93afbe"
+EXPECTED_SHA = "5b3f5e96c5a8107c190067cf26595eca29d731bad8786616a2c8a5e05d946e8e"
+CAMERA_SCRIPT_SHA = "057349ef4912086506e88c50fe8a9668991dafcc1629a2e8aded69770b8f4102"
 FISH = "yellow_perch"
 QA = "ci/fish-preview-qa"
 ALLOWED = {".github/workflows/yellow-perch-preview-qa.yml", f"{QA}/run.py",
-           *(f"{QA}/{x}.json" for x in ("measurements", "source", "qa-row"))}
+           *(f"{QA}/{x}.json" for x in ("measurements", "source", "qa-row", "expected")),
+           f"{QA}/framed-cells.gd"}
 STOCK = {
     "FISH_GUIDE.md":"c73bbf9fd0d497e443ed4fca2171f82b984196ec",
     "catalog.json":"c7537509eae1ec0856d4916a5fee188ba988acca",
@@ -45,20 +50,10 @@ PINS = {
     "normalized.png":"65fedcde7ec92f9f5d306da641b540891abc1a52a1298216afe9b40cda01cfbc",
     "prepared.png":"6c9fa9f843bffc8ff3880b19d68615fb5657694fb37f5d35524a7fbcf81a3050",
 }
-LOCAL_ASSETS = {
-    FISH+".blend":"9d93063c6a2990a56031d03998d39342f82ddcb8c9e75ed8b9b5c3de9b01768f",
-    FISH+".glb":"890294009885613b1fd05c05c30159a319e60281f3b868888b5f5445efd8d687",
-    FISH+"_body.webp":"87297dda562d983e4d5748f46a5f7980bb913f17c091068d6de97c7bdc256da7",
-    FISH+"_fins.webp":"f32b4358a5c5614ebacc947ce842d632996fef0f5c4a221dc12d161e6623b77f",
-    FISH+"_normal.webp":"276e930eb9fd70409b9aba91525404f768475aa3ededa070fecabc3680e630f8",
-}
-LOCAL_PIXELS = {
-    "body":[[1536,768],"f8e6d481327d5050ea4454c8f4c5c2e52f02db38c903494cbb7cf150dcc53331"],
-    "fins":[[1024,469],"4d4319df8193679178c19745ca71821ec0e5e5891ef455d6acb11c22bb22ab45"],
-    "normal":[[1024,512],"28f31cd3950bf923ab37881f6e35c527b9fc46d24c7166e408d6add2e543c0de"],
-}
-LOCAL_MODEL = ["33a42870718d5dc802930f4333aa8047e8c771b74d77a53035e645b61b715e1d",
-               "01f93f0ea4df6f8d0f662f2eadff3615c46af45698d9295280863bc4b4a25ae2"]
+LABELS = ("side","quarter","front","top","belly","young","adult","big","trophy",
+          "adult_101","adult_102","adult_103","adult_104","adult_105")
+FOREGROUND_MIN = 300
+EDGE_MIN = 12
 HOST = "https://files.pythonhosted.org/packages/"
 WHEELS = {
     "numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl":(
@@ -96,7 +91,11 @@ def validate_source():
             os.environ.get("GITHUB_EVENT_NAME") == "pull_request" and
             re.fullmatch("[0-9a-f]{40}", head) and git("rev-parse","HEAD") == head,
             "not approved owner-opened QA head")
-    require(git("show","-s","--format=%P","HEAD") == BASE, "wrong or multiple parents")
+    require(git("show","-s","--format=%P","HEAD") == PARENT and
+            git("show","-s","--format=%P",PARENT) == BASE, "wrong or multiple parents")
+    require(set(git("diff","--no-renames","--name-status",PARENT,head).splitlines()) ==
+            {"M\t.github/workflows/yellow-perch-preview-qa.yml","M\t"+QA+"/run.py",
+             "A\t"+QA+"/expected.json","A\t"+QA+"/framed-cells.gd"}, "unexpected successor scope")
     require(set(git("diff","--no-renames","--name-status",BASE,head).splitlines()) ==
             {"A\t"+p for p in ALLOWED}, "unexpected source scope")
     require(not git("status","--porcelain","--untracked-files=no"), "dirty tracked checkout")
@@ -108,6 +107,9 @@ def validate_source():
         p=Path(QA,k)
         require(p.is_file() and not p.is_symlink() and digest(p) == v,
                 "sealed Yellow Perch input mismatch: "+k)
+    for k,v in {"expected.json":EXPECTED_SHA,"framed-cells.gd":CAMERA_SCRIPT_SHA}.items():
+        f=Path(QA,k)
+        require(f.is_file() and not f.is_symlink() and digest(f)==v,"camera/expected witness source changed: "+k)
     require(sys.version_info[:2] == (3,12) and os.uname().machine == "x86_64" and
             all(shutil.which(x) for x in ("xvfb-run","Xvfb","xauth","curl")),
             "unexpected hosted CPython/image or missing stock Xvfb")
@@ -149,6 +151,70 @@ def model_fingerprint(p):
     return [hashlib.sha256(j.encode()).hexdigest(),dig.hexdigest()]
 
 
+def verify_cell(frame,mask,claim,Image,ImageChops):
+    require(frame.size==mask.size==(400,333),"noncanonical independent cell size")
+    require(frame.getchannel("A").getextrema()==(255,255),"opaque comparison frame has transparency")
+    alpha=mask.getchannel("A")
+    area=alpha.getbbox()
+    require(area is not None,"empty independent silhouette")
+    l,t,r,b=area
+    gap=min(l,t,400-r,333-b)
+    solid=sum(alpha.histogram()[64:])
+    require(gap>=EDGE_MIN and solid>=FOREGROUND_MIN and
+            claim["bbox"]==list(area) and claim["margin"]==gap, "invalid measured alpha margin or coverage")
+    bg=(91,111,116)
+    rgb=frame.convert("RGB")
+    require(all(rgb.getpixel(p)==bg for p in ((0,0),(399,0),(0,332),(399,332))),
+            "stock studio background differs or is occluded")
+    rr,gg,bb=ImageChops.difference(rgb,Image.new("RGB",rgb.size,bg)).split()
+    mx=ImageChops.lighter(ImageChops.lighter(rr,gg),bb)
+    visible=mx.point([255 if q>7 else 0 for q in range(256)])
+    visible_count=visible.histogram()[255]
+    visible_area=visible.getbbox()
+    require(visible_area is not None and visible_count>=FOREGROUND_MIN, "no photographed color silhouette")
+    vl,vt,vr,vb=visible_area
+    photographed_margin=min(vl,vt,400-vr,333-vb)
+    require(photographed_margin>=EDGE_MIN and
+            vl>=l-2 and vt>=t-2 and vr<=r+2 and vb<=b+2, "visible foreground crops/leaks outside alpha mask")
+    return {"alpha_bbox":list(area),"alpha_margin":gap,"alpha_pixels_ge_64":solid,
+            "visible_bbox":list(visible_area),"visible_margin":photographed_margin,
+            "visible_pixels_delta_gt_7":visible_count,"rgba_sha256":hashlib.sha256(frame.tobytes()).hexdigest()}
+
+
+def distinct_within_roles(cells):
+    require(set(cells)==set(LABELS), "missing canonical roles")
+    groups={"orthographic_views":LABELS[:5], "size_classes":LABELS[5:9],
+            "equal_length_individuals":LABELS[9:]}
+    hashes=lambda names: {cells[n]["rgba_sha256"] for n in names}
+    by_group={}
+    for role,names in groups.items():
+        count=len(hashes(names))
+        require(count==len(names), "duplicate image within canonical group: "+role)
+        by_group[role]=count
+    ref=("side","adult","adult_101")
+    return {"distinct_rgba_count":len(hashes(LABELS)), "distinct_by_group":by_group,
+            "shared_control_labels":list(ref),"shared_controls_identical":len(hashes(ref))==1,
+            "shared_controls_expected":"same nominal cm, side orientation and seed 101; cross-group repeat valid"}
+
+
+def validate_scale_roles(capture):
+    require(capture["common_scale"] is True and .8 <= capture["camera_size"] <= 2.25 and
+            capture["grade_multipliers"]==[.65,1,1.22,1.55] and
+            capture["individual_seeds"]==[101,102,103,104,105] and
+            tuple(v["label"] for v in capture["frames"])==LABELS and len(capture["coarse_boxes"])==14,
+            "canonical labels/order/scale changed")
+    usual=capture["nominal_cm"]
+    lengths=capture["grade_requested_cm"]
+    require(type(usual) in (int,float) and math.isfinite(usual) and usual>0 and
+            isinstance(lengths,list) and len(lengths)==4 and
+            all(type(x) in (int,float) and math.isfinite(x) and
+                math.isclose(x, usual*ratio, rel_tol=1e-5, abs_tol=1e-5)
+                for x,ratio in zip(lengths,(.65,1.,1.22,1.55))) and
+            capture["grade_classes"]==[0,1,2,3] and
+            capture["normalized_model_length_not_cm_scaled"] is True,
+            "actual requested centimetres or stock size-class mapping inconsistent")
+
+
 def main():
     head=validate_source()
     scratch=Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
@@ -156,7 +222,7 @@ def main():
             "not a fresh external runner temp")
     work=scratch/"yellow-perch-work"
     work.mkdir(mode=0o700)
-    dest=scratch/"yellow-perch-preview"
+    dest=scratch/"yellow-perch-framed-preview"
     env={"PATH":os.defpath,"LANG":"C.UTF-8","LIBGL_ALWAYS_SOFTWARE":"1",
          "OMP_NUM_THREADS":"2","OPENBLAS_NUM_THREADS":"2"}
     for key,lea in {"HOME":"home","TMPDIR":"tmp","XDG_CONFIG_HOME":"config",
@@ -224,42 +290,72 @@ def main():
             "stock preview gate not complete")
 
     sys.path.insert(0,str(deps))
-    from PIL import Image
-    tiles={}
-    with Image.open(out/"preview.png") as im:
-        require(im.size==(2000,1000), "noncanonical contact sheet size")
-        for row,count in enumerate((5,4,5)):
-            for col in range(count):
-                roi=im.crop((400*col,333*row,400*col+400,333*row+333)).convert("L")
-                lo,hi=roi.getextrema()
-                require(hi-lo>=10, "blank canonical view")
-                tiles[f"{row},{col}"]=[lo,hi]
+    from PIL import Image, ImageChops
+    expected=json.loads((args_path/"expected.json").read_text())
+    require(expected["schema"]=="sanbit-hosted-model-expected-v1" and
+            expected["reproduced_from"]["qa_head"]==PARENT and expected["photo_sha256"]==PHOTO_SHA,
+            "wrong prior run evidence")
+    pins=expected["hosted_sha256"]
     assets=out/"assets"
-    actual={n:digest(assets/n) for n in LOCAL_ASSETS}
-    runtime=sum((assets/n).stat().st_size for n in LOCAL_ASSETS if not n.endswith(".blend"))
-    require(0<runtime<=1_000_000 and runtime==qa["bytes"], "runtime bytes disagree")
+    actual={n:digest(assets/n) for n in pins}
+    runtime=sum((assets/n).stat().st_size for n in pins if not n.endswith(".blend"))
+    require(0<runtime<=1_000_000 and runtime==qa["bytes"]==expected["asset_bytes"], "runtime bytes disagree")
+    same={n:actual[n]==pins[n] for n in actual}
+    require(all(v for n,v in same.items() if not n.endswith(".blend")), "camera A/B requires exact prior runtime")
     rgba={}
-    for part in LOCAL_PIXELS:
+    for part in expected["decoded_texture_fingerprints"]:
         with Image.open(assets/(FISH+"_"+part+".webp")) as im:
             rgba[part]=[list(im.size),hashlib.sha256(im.convert("RGBA").tobytes()).hexdigest()]
     semantics=model_fingerprint(assets/(FISH+".glb"))
-    same={n:actual[n]==LOCAL_ASSETS[n] for n in actual}
-    equivalent=rgba==LOCAL_PIXELS and semantics==LOCAL_MODEL
-    result={"qa_head":head,"base":BASE,"photo_sha256":PHOTO_SHA,
-            "engine":"4.6.1.stable.official.14d19694e", "blender":"4.5.16 LTS",
-            "renderer_banner":[l for l in preview_log.splitlines()
-                                if "Compatibility" in l and "llvmpipe" in l.lower()],
-            "asset_scope":("byte-identical runtime" if all(v for n,v in same.items() if not n.endswith(".blend"))
-                           else "same decoded textures and full glTF semantic/raw buffers; container(s) differ"
-                           if equivalent else "host-generated candidate only; not equivalent to cloud candidate"),
-            "exact_sha_matches":same,"asset_sha256":actual,"decoded_texture_fingerprints":rgba,
-            "matches_local_geometry_and_texture_pixels":equivalent,"glb_geometry_fingerprints":semantics,
-            "asset_bytes":runtime,"model_checks":229,"canonical_cells":tiles,
-            "preview_sha256":digest(out/"preview.png"),"visual_accepted":False,"game_registered":False}
+    require(rgba==expected["decoded_texture_fingerprints"] and semantics==expected["glb_geometry_fingerprints"],
+            "expected raw model or independent decoded semantics differ")
+
+    stage=out/"stage"
+    script=stage/"framed-cells.gd"
+    shutil.copyfile(args_path/"framed-cells.gd",script)
+    raw=work/"isolated-frames"
+    capture_log=work/"framed-render.log"
+    with capture_log.open("xb") as log:
+        subprocess.run(["xvfb-run","-a","-s","-screen 0 2560x1440x24 -nolisten tcp",
+                        engine,"--audio-driver","Dummy","--path",stage,"--script","framed-cells.gd","++",raw],
+                       env=env,check=True,timeout=80,stdout=log,stderr=subprocess.STDOUT)
+    render=capture_log.read_text()
+    require("4.6.1.stable.official.14d19694e" in render and "Compatibility" in render and
+            "llvmpipe" in render.lower() and "ERROR:" not in render and
+            render.count("ISOLATED_FISH_VIEW_CAPTURE 14 shared-scale independent frames")==1,
+            "missing actual independent Godot render")
+    capture=json.loads((raw/"capture.json").read_text())
+    validate_scale_roles(capture)
+    allowed={"capture.json",*(label+suffix for label in LABELS for suffix in (".png","_mask.png"))}
+    require({f.name for f in raw.iterdir()}==allowed, "unexpected frames or metadata")
+    preview=Image.new("RGB",(2000,1000),(91,111,116))
+    cells={}
+    for idx,name in enumerate(LABELS):
+        with Image.open(raw/(name+".png")) as f, Image.open(raw/(name+"_mask.png")) as m:
+            frame=f.convert("RGBA");mask=m.convert("RGBA")
+        evidence=verify_cell(frame,mask,capture["frames"][idx],Image,ImageChops)
+        cells[name]=evidence
+        row,col=(0,idx) if idx<5 else ((1,idx-5) if idx<9 else (2,idx-9))
+        preview.paste(frame.convert("RGB"),(col*400,row*333))
+    variation=distinct_within_roles(cells)
+    grade_widths=[cells[g]["alpha_bbox"][2]-cells[g]["alpha_bbox"][0] for g in ("young","adult","big","trophy")]
+    # These measure crops only, not real centimetre length: stock Specimen uses a unit-length rig.
+    contact=work/"isolated-preview.png"
+    preview.save(contact)
+    original_sha=digest(out/"preview.png")
+    result={"qa_head":head,"base":BASE,"baseline":expected["reproduced_from"],
+            "old_sheet_repeat_matches_prior_sha":original_sha==expected["reproduced_from"]["old_sheet_sha256"],
+            "runtime_exact":True,"container_exact_matches":same,"asset_sha256":actual,
+            "asset_bytes":runtime,"model_checks":229,"reference_manifest_sha256":EXPECTED_SHA,
+            "shared_camera":capture,"grade_normalized_crop_widths_px":grade_widths,
+            "variation":variation,"canonical_cells":cells,
+            "engine":"4.6.1.stable.official.14d19694e",
+            "renderer_banner":[l for l in render.splitlines() if "Compatibility" in l and "llvmpipe" in l.lower()],
+            "preview_sha256":digest(contact),"visual_accepted":False,"game_registered":False}
     dest.mkdir(mode=0o700)
-    shutil.copyfile(out/"preview.png",dest/"preview.png")
+    shutil.copyfile(contact,dest/"preview.png")
     (dest/"receipt.json").write_text(json.dumps(result,indent=2,sort_keys=True)+"\n",encoding="utf-8")
-    print("CANONICAL_YELLOW_PERCH_PREVIEW 14/14; art acceptance pending")
+    print("FRAMED_YELLOW_PERCH_PREVIEW 14/14; margins and within-group variation; art acceptance pending")
     print(json.dumps(result,sort_keys=True))
 
 

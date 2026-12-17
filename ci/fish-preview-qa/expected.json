@@ -1,0 +1,62 @@
+{
+  "schema": "sanbit-hosted-model-expected-v1",
+  "reproduced_from": {
+    "repo": "coseung2/fishing-game",
+    "base": "85260ff84a42adf14ae631e48ee9db28f0313e9c",
+    "qa_head": "e20360b7ec5d904606e5781cdc41e5ba1c93afbe",
+    "run": 50112596937,
+    "job": 154513251631,
+    "artifact_id": 17144675116,
+    "artifact_zip_sha256": "916e5c762daa10e1c684cc7f814a79176261cb6d98681b119f5a187c503c6c4e",
+    "run_url": "https://github.com/coseung2/fishing-game/actions/runs/50112596937",
+    "job_url": "https://github.com/coseung2/fishing-game/actions/runs/50112596937/job/154513251631",
+    "old_sheet_sha256": "311c2567b9c55a0fb838e06e283ead0ba36f08c9308b35c8294bba17f0f52295",
+    "expected_archive_retention_days": 1
+  },
+  "photo_sha256": "c205a1bd5d8bde21aeaa98c14f23106e7ad835b6f070f3f54d07ab544da95989",
+  "asset_bytes": 941446,
+  "checks": 229,
+  "match_policy": "Four runtime files pinned from authenticated successful prior hosted job final JSON and independently compared byte-for-byte to the known cloud custody. Unlike the four runtime files, exact Blender authoring container bytes are not asserted across hosts. An outside reader must rebuild or have authorized bytes; this manifest alone is not an independently downloadable full asset pack.",
+  "hosted_sha256": {
+    "yellow_perch.blend": "3cd0c4e0bfec7b50b3ffabccdfa72432ea9eb7753f509bbf1687bbec11e23a35",
+    "yellow_perch.glb": "890294009885613b1fd05c05c30159a319e60281f3b868888b5f5445efd8d687",
+    "yellow_perch_body.webp": "87297dda562d983e4d5748f46a5f7980bb913f17c091068d6de97c7bdc256da7",
+    "yellow_perch_fins.webp": "f32b4358a5c5614ebacc947ce842d632996fef0f5c4a221dc12d161e6623b77f",
+    "yellow_perch_normal.webp": "276e930eb9fd70409b9aba91525404f768475aa3ededa070fecabc3680e630f8"
+  },
+  "cloud_sha256": {
+    "yellow_perch.blend": "9d93063c6a2990a56031d03998d39342f82ddcb8c9e75ed8b9b5c3de9b01768f",
+    "yellow_perch.glb": "890294009885613b1fd05c05c30159a319e60281f3b868888b5f5445efd8d687",
+    "yellow_perch_body.webp": "87297dda562d983e4d5748f46a5f7980bb913f17c091068d6de97c7bdc256da7",
+    "yellow_perch_fins.webp": "f32b4358a5c5614ebacc947ce842d632996fef0f5c4a221dc12d161e6623b77f",
+    "yellow_perch_normal.webp": "276e930eb9fd70409b9aba91525404f768475aa3ededa070fecabc3680e630f8"
+  },
+  "decoded_texture_fingerprints": {
+    "body": [
+      [
+        1536,
+        768
+      ],
+      "f8e6d481327d5050ea4454c8f4c5c2e52f02db38c903494cbb7cf150dcc53331"
+    ],
+    "fins": [
+      [
+        1024,
+        469
+      ],
+      "4d4319df8193679178c19745ca71821ec0e5e5891ef455d6acb11c22bb22ab45"
+    ],
+    "normal": [
+      [
+        1024,
+        512
+      ],
+      "28f31cd3950bf923ab37881f6e35c527b9fc46d24c7166e408d6add2e543c0de"
+    ]
+  },
+  "glb_geometry_fingerprints": [
+    "33a42870718d5dc802930f4333aa8047e8c771b74d77a53035e645b61b715e1d",
+    "01f93f0ea4df6f8d0f662f2eadff3615c46af45698d9295280863bc4b4a25ae2"
+  ],
+  "normative_canonical_notes": "The old shared-camera image proved successful capture only, not crop validity or art quality. Figure-grid semantics: same five orthographic views including belly, same four grades and same five equal-length adults."
+}
