@@ -25,6 +25,7 @@ PINS = {
 # deleting both sides cannot turn a required check into a silent skip.
 REQUIRED = ("journal", "audio", "profile")
 FEATURES = {
+    "notebook": ("Lake.gd", "BaitNotebookTrial", r"(?m)^Bait notebook: 64 checks, 0 failures$"),
     "profile": ("scripts/data/SanbitCatchProfile.gd", "SanbitCatchProfileTrial", r'(?m)^SANBIT_PROFILE_SOURCE_TRIAL \{"arm":"candidate","checks":954,"failures":0,"trace_rows":676,"trace_sha256":"[0-9a-f]{64}"\}$'),
     "audio": ("Lake.gd", "AudioToggleTrial", r"Audio toggle: 39 checks, 0 failures"),
     "journal": ("scripts/save/CatchJournal.gd", "CatchJournalTrial", r"Catch journal: [1-9]\d* checks, 0 failures"),
