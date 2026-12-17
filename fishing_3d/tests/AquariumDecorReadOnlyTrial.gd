@@ -13,6 +13,8 @@ const BAD_JSON := "{\"version\":1,\"next_id\":3,\"items\":["
 const REASON := "꾸미기 백업을 읽을 수 없어요. 확인된 배치는 볼 수 있지만 지금은 편집할 수 없어요."
 const GENERIC := "꾸미기 저장 파일을 읽지 못했어요. 원본은 그대로 두었어요."
 const JUST_CONFIRMED := " 확인된 배치만 볼 수 있어요."
+## Godot itself may create these in a fresh profile (log files, shader caches).
+const ENGINE_DIRS := ["logs", "shader_cache", "vulkan"]
 const RECORDS := [
 	{"id":1,"kind":"plant","x":1,"z":-1,"turn":0},
 	{"id":2,"kind":"wood","x":-3,"z":-1,"turn":1},
@@ -44,7 +46,7 @@ func _put(path: String, bytes: PackedByteArray) -> bool:
 
 
 func _seed() -> bool:
-	if not _ok(DirAccess.get_files_at("user://").is_empty() and DirAccess.get_directories_at("user://").is_empty(),
+	if not _ok(DirAccess.get_files_at("user://").is_empty() and _own_dirs().is_empty(),
 			"seed needs a fresh user-data directory"):
 		return false
 	if not _ok(DirAccess.make_dir_absolute(DIR) == OK, "create only the isolated case directory"):
@@ -64,9 +66,17 @@ func _seed() -> bool:
 		"only the deliberately bad test member differs from known-good journal bytes")
 
 
+func _own_dirs() -> PackedStringArray:
+	var own := PackedStringArray()
+	for name in DirAccess.get_directories_at("user://"):
+		if name not in ENGINE_DIRS:
+			own.append(name)
+	return own
+
+
 func _snapshot_dir() -> Dictionary:
 	var result := {"dir":DirAccess.get_directories_at(DIR), "root":DirAccess.get_files_at("user://"),
-		"root_dirs":DirAccess.get_directories_at("user://"), "files":{}}
+		"root_dirs":_own_dirs(), "files":{}}
 	for name: String in DirAccess.get_files_at(DIR):
 		result.files[name] = FileAccess.get_file_as_bytes(DIR.path_join(name))
 	return result
