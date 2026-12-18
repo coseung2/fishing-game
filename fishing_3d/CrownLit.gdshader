@@ -9,6 +9,10 @@ render_mode cull_disabled, depth_prepass_alpha;
 uniform sampler2D foliage : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D foliage_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec3 tint : source_color = vec3(1.0);
+// Autumn: green leaf pixels take this colour, keeping their light and dark;
+// trunks and branches (not green) keep the bake's colour.
+uniform vec3 recolor : source_color = vec3(1.0);
+uniform float recolor_amount = 0.0;
 #include "res://maps/Wind.gdshaderinc"
 varying float k;
 void vertex(){
@@ -19,7 +23,13 @@ void vertex(){
 }
 void fragment(){
 	vec4 tex=texture(foliage,UV);
-	ALBEDO=tex.rgb*tint*k;
+	vec3 c=tex.rgb*tint;
+	if(recolor_amount>0.){
+		float leaf=clamp((tex.g-tex.b)*12.,0.,1.)*(1.-clamp((tex.r-tex.g)*6.,0.,1.));
+		float lum=dot(tex.rgb,vec3(.299,.587,.114));
+		c=mix(c,lum*recolor*2.6,recolor_amount*leaf);
+	}
+	ALBEDO=c*k;
 	ALPHA=tex.a;
 	ALPHA_SCISSOR_THRESHOLD=.45;
 	ALPHA_ANTIALIASING_EDGE=.3;
@@ -28,5 +38,5 @@ void fragment(){
 	NORMAL_MAP_DEPTH=1.;
 	ROUGHNESS=.78;
 	SPECULAR=.35;
-	BACKLIGHT=tex.rgb*vec3(.55,.7,.35);
+	BACKLIGHT=c*vec3(.55,.7,.35);
 }

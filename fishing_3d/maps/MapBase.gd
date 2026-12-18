@@ -556,8 +556,17 @@ func crowns(poses:Array,tint:=Vector3(.76,.86,.89),kinds:=[0,1,2,3],trunk_hex:='
 		sheet.shader=load('res://CrownLit.gdshader')
 		sheet.set_shader_parameter('foliage',load(Fidelity.DIR+'trees_%s_color.webp'%tree_set))
 		sheet.set_shader_parameter('foliage_normal',load(Fidelity.DIR+'trees_%s_normal.webp'%tree_set))
-		var c:=Color(tint.x,tint.y,tint.z).lerp(Color.WHITE,.65)
-		sheet.set_shader_parameter('tint',Vector3(c.r,c.g,c.b))
+		if tint.x>tint.y*1.3:
+			# Autumn crowns (red/orange tint): recolour the baked green leaves
+			# rather than multiply them into olive.
+			var hue:=Color(tint.x,tint.y,tint.z)
+			hue=hue/maxf(maxf(hue.r,hue.g),hue.b)
+			sheet.set_shader_parameter('recolor',Vector3(hue.r,hue.g,hue.b))
+			sheet.set_shader_parameter('recolor_amount',float(look.get('trees',{}).get('autumn',.95)) if look.get('trees') is Dictionary else .95)
+			sheet.set_shader_parameter('tint',Vector3.ONE)
+		else:
+			var c:=Color(tint.x,tint.y,tint.z).lerp(Color.WHITE,.65)
+			sheet.set_shader_parameter('tint',Vector3(c.r,c.g,c.b))
 	else:
 		sheet.shader=preload('res://Crown.gdshader')
 		sheet.set_shader_parameter('foliage',preload('res://nature/trees.webp'))
