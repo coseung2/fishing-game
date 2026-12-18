@@ -101,12 +101,23 @@ func lake_checks(folder: String) -> void:
 	lake.landing.set_process(false)
 	await process_frame
 
-	lake.f.phase = "fight"
-	lake.f.state = {"distance": 30.0, "result": ""}
-	lake._tackle_sounds("bite")
+	# A bite that cannot become a fight is cancelled, and nothing swishes.
+	lake.f.phase = "bite"
+	lake.f.index = -1
+	lake.f.click(true, lake.p, lake.w)
+	check(lake.f.phase == "idle" and lake.tackle_news == StringName(), "a bite that comes to nothing stays quiet")
+	# The real strike: a press on a bite, the same call that _input makes.
+	lake.f.phase = "bite"
+	lake.f.index = 3
+	lake.f.click(true, lake.p, lake.w)
+	check(lake.f.phase == "fight", "a press on a bite sets the hook")
 	check(lake.tackle_news == TackleSounds.STRIKE and lake.tackle_audio.stream != null and lake.tackle_audio.stream.resource_name == "strike", "a strike swishes")
 	check(not lake.tackle_audio.playing, "with sound off nothing plays")
+	var hooked_at := float(lake.f.state.distance)
+	check(is_equal_approx(lake.spool._last, hooked_at) and lake.spool.feed(hooked_at - 0.36) == TackleSounds.REEL, "the strike starts the reel count at the hooked distance")
 	var swish: AudioStreamWAV = lake.tackle_audio.stream
+	lake.f.state = {"distance": 30.0, "result": ""}
+	lake.spool.begin(30.0)
 	lake.f.state.distance = 29.6
 	lake._tackle_sounds("fight")
 	check(lake.tackle_news == TackleSounds.REEL and lake.spool_audio.stream.resource_name == "reel" and is_same(lake.tackle_audio.stream, swish), "winding clicks the ratchet on its own player")
@@ -126,9 +137,9 @@ func lake_checks(folder: String) -> void:
 	check(is_same(lake.tackle_clip(TackleSounds.STRIKE), swish), "each clip is made once")
 
 	lake.set_audio(true)
-	lake.f.phase = "fight"
-	lake.f.state = {"distance": 20.0, "result": ""}
-	lake._tackle_sounds("bite")
+	lake.f.phase = "bite"
+	lake.f.index = 3
+	lake.f.click(true, lake.p, lake.w)
 	check(lake.tackle_audio.playing, "with sound on the strike plays")
 	lake.set_audio(false)
 	check(not lake.tackle_audio.playing and not lake.spool_audio.playing, "turning sound off stops the rod and reel")

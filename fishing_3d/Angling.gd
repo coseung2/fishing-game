@@ -1,6 +1,9 @@
 extends Node
 signal landed(index:int,length:float)
 signal notice(text:String)
+## The hook is set: a bite has just become a fight. Emitted from click(), so
+## it comes from input handling and not from a physics tick.
+signal struck
 const SanbitCatchProfile=preload('res://scripts/data/SanbitCatchProfile.gd')
 const SizeClass=preload('res://scripts/data/SizeClass.gd')
 var model=preload('res://scripts/fishing/FightModel.gd').new()
@@ -379,6 +382,7 @@ func click(pressed,player,world):
 		initial=(26+power*22) if beginner else (36+power*36)
 		state={'fish':catalog[index],'distance':initial,'slack':0.0,'tension':37.0,'stamina':100.0,'fish_depth':.8,'bait_depth':.65}
 		timer=0
+		struck.emit()
 # Compare the same hook and rod shape under two camera transforms. The tip
 # already moves with the walker's accepted step and aim, not key intent.
 func _measure_line(dt:float,eye:Transform3D,tip:Vector3):

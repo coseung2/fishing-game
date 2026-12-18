@@ -211,6 +211,7 @@ func _ready():
 	landing.setup(self)
 	f.landed.connect(landed)
 	f.notice.connect(_angling_notice)
+	f.struck.connect(_on_struck)
 	audio.stream=preload('res://birds.mp3')
 	audio.stream.loop=true
 	audio.volume_db=-17
@@ -2080,18 +2081,24 @@ func _process(_dt):
 			obj.position=Vector3(1.84*sin(a),.79*sin(a*.48+i),.44*cos(a))
 			obj.rotation.y=atan2(.44*sin(a),1.84*cos(a))
 
+## The strike's swish. Angling.click() sets the hook from _input, so a
+## physics step never sees the bite turn into a fight; the signal rings it.
+func _on_struck() -> void:
+	spool.begin(float(f.state.get('distance',0.0)))
+	_play_tackle(TackleSounds.STRIKE)
+
 ## The rod's and reel's sounds for a physics step whose line was in `last`
-## before Angling ticked: a swish on the strike, a snap on a broken line, and
-## during the fight a ratchet click as line comes in or a drag click as it goes.
+## before Angling ticked: a snap on a broken line, and during the fight a
+## ratchet click as line comes in or a drag click as it goes.
 func _tackle_sounds(last:String) -> void:
 	var kind:=StringName()
-	if last=='bite' and f.phase=='fight':
-		spool.begin(float(f.state.get('distance',0.0)))
-		kind=TackleSounds.STRIKE
-	elif last=='fight' and f.phase=='idle' and f.state.get('result')=='line_break':
+	if last=='fight' and f.phase=='idle' and f.state.get('result')=='line_break':
 		kind=TackleSounds.SNAP
 	elif last=='fight' and f.phase=='fight':
 		kind=spool.feed(float(f.state.get('distance',0.0)))
+	_play_tackle(kind)
+
+func _play_tackle(kind:StringName) -> void:
 	if kind==StringName(): return
 	tackle_news=kind
 	var player:AudioStreamPlayer=spool_audio if kind in [TackleSounds.REEL,TackleSounds.DRAG] else tackle_audio
