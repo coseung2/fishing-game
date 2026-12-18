@@ -1,0 +1,56 @@
+{
+  "species_id": "black_crappie",
+  "name": "블랙크래피",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "cypress_bayou"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 18,
+  "appeal": 8,
+  "color": "#6b7462",
+  "speed": 0.86,
+  "difficulty": 28,
+  "pattern": "steady",
+  "depth_min": 1.2,
+  "depth_max": 7.5,
+  "body_group": "carp_like",
+  "nominal_cm": 27,
+  "grams_per_cm3": 0.01306,
+  "leaps": false,
+  "model": "black_crappie",
+  "looks": {
+    "young": {
+      "light": 1.12,
+      "saturation": 0.85,
+      "contrast": 0.95
+    },
+    "big": {
+      "saturation": 1.06,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.1,
+      "contrast": 1.12,
+      "tint": [
+        1.0,
+        0.99,
+        0.96
+      ],
+      "mark_gain": 1.06
+    }
+  },
+  "vary": {
+    "shift": 0.55,
+    "blotch": 0.18,
+    "marks": 0.9,
+    "freckle": 0.3,
+    "warmth": 1.0,
+    "build": 0.95
+  }
+}

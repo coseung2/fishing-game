@@ -128,3 +128,12 @@ https://commons.wikimedia.org/wiki/File:Wakasagi_Adult_(70mm).tif
 https://www.inaturalist.org/observations/234096256
 https://creativecommons.org/licenses/by/4.0/
 모래무지, 민물검정망둑, 참중고기: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
+레드피라냐, 블랙피라냐, 자라키, 탐바키, 오스카, 피코크배스, 실버아로와나, 레드테일캣피시, 타이거쇼벨노즈, 파야라, 아이마라, 피라루쿠: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
+앨리게이터가아, 블랙크래피, 블루메기, 보우핀, 체인피커럴, 채널메기, 플랫헤드메기, 민물드럼, 레드이어선피시, 점박이가아, 워마우스, 화이트크래피: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
+벵에돔, 복섬, 볼락, 붕장어, 도루묵, 감성돔, 고등어, 학공치, 임연수어, 전갱이, 조피볼락, 쥐치, 쥐노래미, 망상어, 노래미, 용치놀래기: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
+버들개, 대륙종개, 돌고기, 둑중개, 어름치, 금강모치, 꺽지, 미유기, 참갈겨니, 버들치, 새코미꾸리, 산천어, 퉁가리, 열목어: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
+배가사리, 참종개, 돌마자, 동사리, 얼룩동사리, 긴몰개, 자가사리, 꾸구리, 밀어, 갈겨니, 수수미꾸리, 왜매치: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
+뱀장어, 밴댕이, 은어, 가숭어, 황복, 황어, 전어, 짱뚱어, 큰가시고기, 꾹저구, 말뚝망둥어, 문절망둑, 날망둑, 풀망둑, 숭어, 웅어: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
+방어, 불볼락, 부시리, 참다랑어, 참조기, 대구, 돛새치, 가다랑어, 갈치, 잿방어, 만새기, 민어, 명태, 눈볼대, 옥돔, 삼치: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
+부안종개, 돌상어, 가는돌고기, 꺽저기, 꼬치동자개, 묵납자루, 감돌고기, 새미, 연준모치: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
+벤자리, 범돔, 보리멸, 붉바리, 참돔, 독가시치, 돌돔, 개볼락, 강담돔, 혹돔, 자바리, 자리돔, 말쥐치, 미역치, 능성어, 놀래기, 삼세기, 성대, 쏨뱅이: ChatGPT-generated side profiles adapted for 3D (2026-12-18).

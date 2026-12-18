@@ -1,0 +1,53 @@
+{
+  "species_id": "black_piranha",
+  "name": "블랙피라냐",
+  "region_key": "tropical",
+  "habitats": [
+    "amazon_blackwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 58,
+  "appeal": 26,
+  "color": "#3d3d42",
+  "speed": 0.92,
+  "difficulty": 62,
+  "pattern": "dive",
+  "depth_min": 2.0,
+  "depth_max": 10.0,
+  "body_group": "carp_like",
+  "nominal_cm": 25,
+  "grams_per_cm3": 0.02374,
+  "leaps": false,
+  "model": "black_piranha",
+  "looks": {
+    "young": {
+      "light": 1.12,
+      "saturation": 0.9
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.06
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.08,
+      "contrast": 1.12,
+      "tint": [
+        0.98,
+        0.98,
+        1.0
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.5,
+    "blotch": 0.16,
+    "marks": 0.6,
+    "warmth": 1.0,
+    "build": 1.0
+  }
+}

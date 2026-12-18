@@ -310,7 +310,10 @@ func run() -> void:
 	_only_trial_paths=true
 	fresh(decor_path)
 	key(KEY_ENTER)
-	var catalog_size: int = lake.f.catalog.size()
+	# The reservoir lists its own rows first; rows past them belong to other
+	# places and never bite here, so only the reservoir's rows are cast for.
+	var place: Array = lake.f.species_weights
+	var catalog_size: int = lake.f.catalog.size() if place.is_empty() else mini(place.size(), lake.f.catalog.size())
 	var extra: int = maxi(0, catalog_size - GOLDEN_COUNT)
 	var plan: Array = species_plan(catalog_size)
 	var rows: Array=[]

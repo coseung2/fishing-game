@@ -1,0 +1,24 @@
+{
+  "preset": "common_carp",
+  "sha256": "c2b89c8731c0dc963f7a48b6ce88986c9a7094624d95df44ed56e1ea5e4dfc75",
+  "strength": 0.65,
+  "flip": false,
+  "warnings": [
+    "over 1 MB: manual visual and map load review required; no registration proposal"
+  ],
+  "bright_before": 2.3169845499257512e-05,
+  "bright_after": 0.0,
+  "status": "needs_visual_review",
+  "bytes": 934212,
+  "runtime_budget": {
+    "bytes": 1007976,
+    "target_bytes": 1000000,
+    "hard_cap_bytes": 1500000,
+    "status": "exception_candidate",
+    "over_target_bytes": 7976,
+    "reason": "고운 비늘 결, 점줄무늬 지느러미와 붉은 귀덮개 보존"
+  },
+  "model_checks": 229,
+  "recompressed_quality": 84,
+  "visual_review": "passed 2026-12-18"
+}

@@ -1,0 +1,55 @@
+{
+  "species_id": "bowfin",
+  "name": "보우핀",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "cypress_bayou"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 95,
+  "appeal": 14,
+  "color": "#6e6436",
+  "speed": 0.85,
+  "difficulty": 66,
+  "pattern": "dash",
+  "depth_min": 0.5,
+  "depth_max": 4.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 50,
+  "grams_per_cm3": 0.00699,
+  "leaps": false,
+  "model": "bowfin",
+  "looks": {
+    "young": {
+      "light": 1.07,
+      "saturation": 0.96,
+      "contrast": 1.05,
+      "mark_gain": 0.94
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.88,
+      "saturation": 1.12,
+      "contrast": 1.12,
+      "tint": [
+        1.03,
+        0.98,
+        0.88
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.9,
+    "blotch": 0.3,
+    "marks": 0.85,
+    "warmth": 1.45,
+    "build": 0.98
+  }
+}

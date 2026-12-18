@@ -1,0 +1,53 @@
+{
+  "species_id": "red_piranha",
+  "name": "레드피라냐",
+  "region_key": "tropical",
+  "habitats": [
+    "amazon_blackwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 26,
+  "appeal": 14,
+  "color": "#b6483c",
+  "speed": 0.95,
+  "difficulty": 50,
+  "pattern": "dash",
+  "depth_min": 1.0,
+  "depth_max": 6.0,
+  "body_group": "carp_like",
+  "nominal_cm": 20,
+  "grams_per_cm3": 0.03453,
+  "leaps": false,
+  "model": "red_piranha",
+  "looks": {
+    "young": {
+      "light": 1.05,
+      "saturation": 0.9
+    },
+    "big": {
+      "saturation": 1.06,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.92,
+      "saturation": 1.1,
+      "contrast": 1.1,
+      "tint": [
+        1.04,
+        0.96,
+        0.92
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.5,
+    "blotch": 0.2,
+    "marks": 0.7,
+    "warmth": 1.8,
+    "build": 1.0
+  }
+}

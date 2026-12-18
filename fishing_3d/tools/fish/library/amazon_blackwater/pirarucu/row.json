@@ -1,0 +1,58 @@
+{
+  "species_id": "pirarucu",
+  "name": "피라루쿠",
+  "region_key": "tropical",
+  "habitats": [
+    "amazon_blackwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 170,
+  "appeal": 28,
+  "color": "#9a4f3e",
+  "speed": 1.05,
+  "difficulty": 80,
+  "pattern": "dive",
+  "depth_min": 0.5,
+  "depth_max": 10.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 180,
+  "grams_per_cm3": 0.00803,
+  "leaps": false,
+  "model": "pirarucu",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.92
+    },
+    "big": {
+      "saturation": 1.08,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.88,
+      "saturation": 1.15,
+      "contrast": 1.12,
+      "tint": [
+        1.05,
+        0.96,
+        0.92
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.5,
+    "blotch": 0.2,
+    "marks": 0.85,
+    "warmth": 1.2,
+    "build": 0.95
+  },
+  "conservation": {
+    "notice": "CITES 부속서 Ⅱ (국제거래 규제)",
+    "source": "https://www.speciesplus.net/api/v1/taxon_concepts/7323",
+    "checked_on": "2026-12-18"
+  }
+}

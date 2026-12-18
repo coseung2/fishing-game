@@ -1,0 +1,51 @@
+{
+  "species_id": "amago",
+  "name": "아마고",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "fuji_lake"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 76,
+  "appeal": 10,
+  "color": "#9a8f62",
+  "speed": 1.2,
+  "difficulty": 50,
+  "pattern": "dash",
+  "depth_min": 0.5,
+  "depth_max": 3.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 20,
+  "grams_per_cm3": 0.00617,
+  "leaps": true,
+  "model": "amago",
+  "looks": {
+    "young": {
+      "saturation": 0.88,
+      "light": 1.05
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "saturation": 1.15,
+      "contrast": 1.08,
+      "tint": [
+        1.08,
+        0.96,
+        0.9
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.5,
+    "blotch": 0.22,
+    "marks": 1.0,
+    "warmth": 1.15
+  }
+}

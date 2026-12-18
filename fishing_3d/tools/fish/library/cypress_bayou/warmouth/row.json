@@ -1,0 +1,55 @@
+{
+  "species_id": "warmouth",
+  "name": "워마우스",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "cypress_bayou"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 20,
+  "appeal": 8,
+  "color": "#6e5a34",
+  "speed": 0.9,
+  "difficulty": 34,
+  "pattern": "dash",
+  "depth_min": 0.8,
+  "depth_max": 4.5,
+  "body_group": "carp_like",
+  "nominal_cm": 15,
+  "grams_per_cm3": 0.02,
+  "leaps": false,
+  "model": "warmouth",
+  "looks": {
+    "young": {
+      "light": 1.1,
+      "saturation": 0.88,
+      "contrast": 0.96
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.12,
+      "contrast": 1.12,
+      "tint": [
+        1.03,
+        0.99,
+        0.92
+      ],
+      "mark_gain": 1.05
+    }
+  },
+  "vary": {
+    "shift": 0.6,
+    "blotch": 0.22,
+    "marks": 0.85,
+    "warmth": 1.15,
+    "build": 0.98
+  }
+}
