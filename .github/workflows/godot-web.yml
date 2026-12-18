@@ -34,6 +34,11 @@ jobs:
           sparse-checkout: |
             fishing_3d
             ci
-      - name: Verify assets, run the lake and trials, export single-threaded Web
+      - name: Install a virtual display and software GPU for the shader check
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends xvfb xauth mesa-vulkan-drivers libvulkan1 libgl1-mesa-dri libgl1 libegl1 libglx-mesa0
+      - name: Verify assets, run the lake and trials, compile shaders, export single-threaded Web
         timeout-minutes: 30
-        run: python3 -I ci/godot_web_gate.py
+        run: python3 -I ci/godot_web_gate.py --shaders

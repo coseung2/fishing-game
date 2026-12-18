@@ -140,16 +140,20 @@ def verify_inventory(project, env, pck):
           f"{missing} absent remap targets, {len(report['remap_metadata_unparsed'])} unparsed remaps")
 
 
-def verify(work):
+def verify(work, shaders=False):
     project = work / "fishing_3d"
     trials, inventory = select_checks(project)
     env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"),
            "PATH": os.defpath, "LANG": "C.UTF-8"}
 
-    def run(*args, marker=None, limit=180, env=env):
+    def run(*args, marker=None, limit=180, env=env, display=False):
         print("Godot", *args, flush=True)
+        # The trials run headless; the shader check needs a real renderer, so
+        # it runs on a virtual display (software Vulkan and OpenGL from Mesa).
+        engine = [work / ENGINE] if not display else [
+            "xvfb-run", "-a", "-s", "-screen 0 1280x720x24", work / ENGINE]
         result = subprocess.run(
-            [work / ENGINE, "--headless", "--audio-driver", "Dummy", *args],
+            [*engine, *([] if display else ["--headless"]), "--audio-driver", "Dummy", *args],
             cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, errors="replace", timeout=limit,
         )
@@ -169,6 +173,15 @@ def verify(work):
     run("--quit-after", "5")  # configured main scene, not a test wrapper
     for name, marker in trials.items():
         run("--script", f"tests/{name}.gd", marker=marker)
+    if shaders:
+        # Every shader compiled and drawn on both tiers: Forward+ (desktop
+        # photoreal) and Compatibility (web), which skips Forward+-only files.
+        run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+            "--script", "tools/ShaderCheck.gd", display=True, limit=300,
+            marker=r"(?m)^SHADER_CHECK forward_plus drawn=([1-9]\d*) skipped=0 files=\1$")
+        run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",
+            "--script", "tools/ShaderCheck.gd", display=True, limit=300,
+            marker=r"(?m)^SHADER_CHECK gl_compatibility drawn=[1-9]\d* skipped=\d+ files=\d+$")
     if not (project / DECOR_NOTICE).is_file():
         raise SystemExit(f"Missing aquarium backup notice test: {DECOR_NOTICE}")
     notice_home = work / "aquarium-read-only-qa-gate"
@@ -196,12 +209,14 @@ def verify(work):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archives", type=Path, help="Reuse the two pinned release archives offline")
+    parser.add_argument("--shaders", action="store_true",
+                        help="Also compile every shader on Forward+ and Compatibility (needs xvfb-run and Mesa)")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="fishing-gate-") as tmp:
         work = Path(tmp)
         copy_project(work)
         install(work, args.archives)
-        verify(work)
+        verify(work, args.shaders)
 
 
 if __name__ == "__main__":

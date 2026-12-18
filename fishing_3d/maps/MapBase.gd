@@ -28,6 +28,8 @@ var place_id:='sanbit_reservoir'
 ## True on the desktop Forward+ tier (see maps/Fidelity.gd). Maps read it to
 ## swap in scanned surfaces and neutral ground tints; the web never sets it.
 var scanned:=Fidelity.photoreal()
+## The photoreal tier's water, swapped in for Water.gdshader when scanned.
+const REAL_WATER:='res://maps/photoreal/WaterReal.gdshader'
 ## The photoreal look of this place, from maps/photoreal/<place_id>.json
 ## (written by tools/scenery/produce.py): ground and rock scans, the baked
 ## tree set and light/fog keys merged into weather(). Empty on the web.
@@ -491,7 +493,9 @@ func weather(o:Dictionary):
 		g.subdivide_width=int(span/5.0)
 		g.subdivide_depth=int(span/5.0)
 	var m=ShaderMaterial.new()
-	m.shader=load('res://Water.gdshader')
+	# Photoreal tier: Forward+ water with refraction, depth absorption and
+	# shore foam (maps/photoreal, which the web exports leave out).
+	m.shader=load(REAL_WATER if scanned and ResourceLoader.exists(REAL_WATER) else 'res://Water.gdshader')
 	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam','wave_strength']:
 		if o.has(k): m.set_shader_parameter(k,_shader_value(o[k]))
 	water=draw_mesh(self,g,o.get('water_at',Vector3.ZERO),m)
