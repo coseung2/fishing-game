@@ -1,0 +1,61 @@
+name: Aquarium order Windows QA (do not merge)
+
+'on':
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [qa/aquarium-resident-reopen-order]
+    paths:
+      - '.github/workflows/aquarium-resident-order-windows-qa.yml'
+      - 'ci/qa/aquarium_native_rename/**'
+
+permissions:
+  contents: read
+
+jobs:
+  verify-replace:
+    if: >-
+      github.repository == 'coseung2/fishing-game' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'qa/aquarium-resident-reopen-order-windows' &&
+      github.event.pull_request.base.sha == '69db14a8cc3e1c3f34166ccb9be50ae1b8ebdc7a' &&
+      github.event.pull_request.draft == true
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - name: Verify and check out the isolated QA head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, same pin as the main gate
+        timeout-minutes: 3
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: qa-order-win
+          fetch-depth: 2
+          persist-credentials: false
+          fetch-tags: false
+          lfs: false
+          submodules: false
+          clean: false
+          set-safe-directory: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/workflows/aquarium-resident-order-windows-qa.yml
+            /ci/qa/aquarium_native_rename/
+            /fishing_3d/Lake.gd
+            /fishing_3d/catalog.json
+            /fishing_3d/scripts/aquarium/AquariumResidentOrder.gd
+            /fishing_3d/scripts/aquarium/AquariumResidentOrder.gd.uid
+            /fishing_3d/scripts/save/CatchJournal.gd
+            /fishing_3d/scripts/save/CatchReceiptShape.gd
+            /fishing_3d/scripts/save/ExtendedCollectionCodec.gd
+            /fishing_3d/scripts/save/ExtendedCollectionStore.gd
+            /fishing_3d/tests/AquariumResidentOrderTrial.gd
+      - name: Check sidecar replacement across two native processes
+        timeout-minutes: 6
+        shell: pwsh
+        working-directory: qa-order-win
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -I -B -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 'Python 3.11+ required')"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -I -B ci/qa/aquarium_native_rename/verify_order_replace.py --source . --fetch-official-windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
