@@ -104,7 +104,7 @@ func charter_boat():
 	holder.height=.42
 	var holders=[]
 	for i in 6:
-		holders.append(Transform3D(Basis(Vector3.RIGHT,-.5),Vector3(-1.8+i*.72,DECK+.95,STERN_Z-.05)))
+		holders.append(Transform3D(Basis(Vector3.RIGHT,.5),Vector3(-1.8+i*.72,DECK+.95,STERN_Z-.05)))
 	batch(holder,holders,paint('c9ccd0',.3,.7))
 
 ## Coolers, a bait tray and a life ring on the stern deck.
@@ -134,7 +134,7 @@ func other_boat():
 	d.position=Vector3(140,0,60)
 	d.rotation.y=2.4
 	float_on_water(d,1.0)
-	for boat_at in [b,c]: boat_at.add_child(RockKit.spray(Vector3(0,.3,-4.2),.9))
+	for boat_at in [b,c,d]: boat_at.add_child(RockKit.spray(Vector3(0,.3,-4.2),.9))
 
 ## Gulls over the stern, a few terns further out, sparkle drifting on the
 ## breeze, and fish breaking the surface round the boat.
@@ -153,7 +153,10 @@ func rods():
 	var poses=[]
 	for i in [0,2,5]:
 		var x:float=-1.8+i*.72
-		poses.append(Transform3D(Basis(Vector3.RIGHT,-.62).rotated(Vector3.UP,(x)*.08),Vector3(x,DECK+1.9,STERN_Z+.55)))
+		# Butt in the holder, leaning out over the stern like the holder.
+		var lean:=Basis(Vector3.RIGHT,.5)
+		var butt:=Vector3(x,DECK+.8,STERN_Z-.15)
+		poses.append(Transform3D(lean,butt+lean*Vector3(0,1.3,0)))
 	batch(rod,poses,paint('1d2226',.4))
 
 ## White water round the hull where the swell slaps it, and spray off the

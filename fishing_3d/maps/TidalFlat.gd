@@ -349,12 +349,19 @@ func boardwalk():
 	var dir:=Vector3(.12,0,1).normalized()
 	var length:=52.0
 	var mid:=Vector3(x0+(22.0-26.0)*.12,1.15,-4.0)
-	var deck:=BoxMesh.new()
-	deck.size=Vector3(1.8,.08,length)
-	var o=draw_mesh(self,deck,mid,plank)
-	o.rotation.y=atan2(dir.x,dir.z)
-	var rail:=BoxMesh.new()
-	rail.size=Vector3(.06,.06,length)
+	var turn:=Basis(Vector3.UP,atan2(dir.x,dir.z))
+	# The deck is walkable; the posts hold it up from the mud.
+	slab(Transform3D(turn,mid),Vector3(1.8,.08,length),plank)
+	# Handrails on short posts along both edges, with their own collision.
+	var rail_posts=[]
+	var t:=-length*.5
+	while t<=length*.5:
+		for side in [-.85,.85]:
+			rail_posts.append(Transform3D(turn,mid+turn*Vector3(side,.45,t)))
+		t+=2.5
+	var rail_post:=BoxMesh.new()
+	rail_post.size=Vector3(.06,.9,.06)
+	batch(rail_post,rail_posts,material(PLANKS[4]))
 	for side in [-.85,.85]:
-		var r=draw_mesh(self,rail,mid+Vector3(side,.85,0),material(PLANKS[4]))
-		r.rotation.y=atan2(dir.x,dir.z)
+		slab(Transform3D(turn,mid+turn*Vector3(side,.88,0)),Vector3(.06,.06,length),material(PLANKS[4]))
+		solid_at(Transform3D(turn,mid+turn*Vector3(side,.5,0)),Vector3(.08,1.0,length))

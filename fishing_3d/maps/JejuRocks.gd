@@ -166,7 +166,7 @@ func shelf_rocks():
 	# The front lip below the angler: low wet rocks in the swell.
 	for i in 8:
 		var x:=local.randf_range(-3.0,3.0)
-		var z:=POINT_Z+local.randf_range(-.6,.6)+.8
+		var z:=zs(x)-local.randf_range(.8,2.0)
 		var s:=local.randf_range(.8,1.6)
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.4,s*.6,s)),Vector3(x,-.5+local.randf()*.3,z)))
 	var m:=RockKit.stone_material(Color('19191b'),.35,1.0,.5)
@@ -189,7 +189,7 @@ func coast_rocks():
 		var s:=local.randf_range(1.2,3.6)
 		var y:float=minf(height(x,z),.8)-s*.25+local.randf_range(-.3,.2)
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.3,s*(.6+local.randf()*.5),s)),Vector3(x,y,z)))
-		if coast(x,z)<-.3: _sea_rocks.append(Vector3(x,s*.6,z))
+		if coast(x,z)<-.3: _sea_rocks.append(Vector3(x,s*.85,z))
 		elif s>1.6: solid(Vector3(x,y+s*.35,z),Vector3(s,s*.7,s*.9))
 	# Up the shore: broken lava, thinning out toward the fields.
 	for i in 420:
@@ -269,6 +269,13 @@ func stone_walls():
 					poses[local.randi()%6].append(Transform3D(Basis(axis,local.randf()*TAU).scaled(Vector3.ONE*s),
 						Vector3(x+local.randf_range(-.1,.1),y,z+local.randf_range(-.08,.08))))
 			x+=.42
+		# The wall blocks the way, gates and all but the gaps.
+		var wx:=-75.0
+		while wx<75.0:
+			if fposmod(wx+wall*17.0,30.0)>3.0:
+				var wz:=z0+4.0*sin(wx*.05+wall)+2.0*sin(wx*.13+wall*2.0)
+				solid(Vector3(wx,height(wx,wz)+.5,wz),Vector3(1.0,1.0,.5))
+			wx+=1.0
 	var m:=RockKit.stone_material(Color('25262a'),-5.0,1.0,.55)
 	for k in 6: batch(_shapes[k],poses[k],m)
 
