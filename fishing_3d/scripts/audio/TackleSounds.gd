@@ -9,6 +9,7 @@ extends RefCounted
 ## clicks, so the ratchet speeds up with the winding and the drag with the run.
 
 const RATE := 22050
+const PcmClip := preload("res://scripts/audio/PcmClip.gd")
 const STRIKE := &"strike"
 const SNAP := &"snap"
 const REEL := &"reel"
@@ -47,12 +48,12 @@ func feed(distance: float) -> StringName:
 		return StringName()
 	var moved := distance - _last
 	_last = distance
+	# Each way keeps its own count, so a shaky hand that gives a little line
+	# back between turns still hears the ratchet at the same spacing.
 	if moved < 0.0:
 		_wound += -moved
-		_given = 0.0
 	elif moved > 0.0:
 		_given += moved
-		_wound = 0.0
 	if _given >= DRAG_STEP:
 		_given = fmod(_given, DRAG_STEP)
 		return DRAG
@@ -72,7 +73,6 @@ static func clip(kind: StringName) -> AudioStreamWAV:
 	samples.resize(frames)
 	var state := 48271
 	var low := 0.0
-	var top := 0.0
 	for i in frames:
 		state = (state * 16807) % 2147483647
 		var noise := state / 1073741824.0 - 1.0
@@ -96,15 +96,4 @@ static func clip(kind: StringName) -> AudioStreamWAV:
 				wave = exp(-t * 320.0) * ((noise - low) + 0.5 * sin(TAU * 4600.0 * t))
 		var edge := minf(1.0, t * 2000.0) * minf(1.0, (frames - i - 1) / 60.0)
 		samples[i] = wave * edge
-		top = maxf(top, absf(samples[i]))
-	var scale := peak / top if top > 0.0 else 0.0
-	var pcm := PackedByteArray()
-	pcm.resize(frames * 2)
-	for i in frames:
-		pcm.encode_s16(i * 2, roundi(clampf(samples[i] * scale, -1.0, 1.0) * 32767.0))
-	var out := AudioStreamWAV.new()
-	out.resource_name = String(kind)
-	out.format = AudioStreamWAV.FORMAT_16_BITS
-	out.mix_rate = RATE
-	out.data = pcm
-	return out
+	return PcmClip.make(kind, samples, peak, RATE)

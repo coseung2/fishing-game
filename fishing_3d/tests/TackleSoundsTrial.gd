@@ -8,6 +8,7 @@ extends SceneTree
 
 const LAKE := preload("res://Lake.tscn")
 const TackleSounds := preload("res://scripts/audio/TackleSounds.gd")
+const PcmClip := preload("res://scripts/audio/PcmClip.gd")
 
 var lake: Node
 var checks := 0
@@ -41,6 +42,10 @@ func peak(clip: AudioStreamWAV) -> int:
 
 
 func clip_checks() -> void:
+	var hush := PcmClip.make(&"hush", PackedFloat32Array([0.0, 0.0, 0.0]), 0.5, TackleSounds.RATE)
+	check(hush.resource_name == "hush" and hush.data.size() == 6 and hush.data.decode_s16(2) == 0, "a silent clip stays silent and does not divide by zero")
+	var loud := PcmClip.make(&"loud", PackedFloat32Array([0.0, -4.0, 2.0]), 0.5, TackleSounds.RATE)
+	check(loud.data.decode_s16(2) == -16384 and loud.data.decode_s16(4) == 8192 and loud.mix_rate == TackleSounds.RATE and loud.format == AudioStreamWAV.FORMAT_16_BITS, "the loudest sample is scaled to the peak asked for")
 	for kind in [TackleSounds.STRIKE, TackleSounds.SNAP, TackleSounds.REEL, TackleSounds.DRAG]:
 		var clip := TackleSounds.clip(kind)
 		check(clip != null and clip.format == AudioStreamWAV.FORMAT_16_BITS and clip.mix_rate == TackleSounds.RATE
@@ -88,6 +93,10 @@ func spool_checks() -> void:
 	check(spool.feed(INF) == StringName() and spool.feed(NAN) == StringName(), "a length that is not a number is quiet")
 	var fresh := TackleSounds.new()
 	check(fresh.feed(12.0) == StringName() and fresh.feed(11.6) == TackleSounds.REEL, "without begin the first length starts the count")
+	var shaky := TackleSounds.new()
+	shaky.begin(20.0)
+	var shook := [shaky.feed(19.7), shaky.feed(19.8), shaky.feed(19.5)]
+	check(count(shook, TackleSounds.REEL) == 1 and count(shook, TackleSounds.DRAG) == 0, "0.6 m wound in with 0.1 m given back between still clicks the ratchet: %s" % str(shook))
 
 
 func lake_checks(folder: String) -> void:

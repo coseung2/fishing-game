@@ -36,6 +36,9 @@ static func rank_places(places: Array, catalog: Array, row: int, weights_for: Ca
 		return found
 	var ranked := []
 	for place in places:
+		# Any list may come in: skip what is not a place or has no name to show.
+		if not place is Dictionary or str(place.get('title', '')).is_empty():
+			continue
 		var table: Variant = place.get('species', [])
 		if not (table is Array or table is Dictionary) or table.is_empty():
 			continue
@@ -43,7 +46,7 @@ static func rank_places(places: Array, catalog: Array, row: int, weights_for: Ca
 		var weights: Variant = weights_for.call(table) if weights_for.is_valid() else table
 		var share := chance_at(weights, catalog[row], row, catalog)
 		if share > 0.0:
-			ranked.append([share, ranked.size(), str(place.title)])
+			ranked.append([share, ranked.size(), str(place.get('title', ''))])
 	ranked.sort_custom(func(a, b): return a[0] > b[0] or (a[0] == b[0] and a[1] < b[1]))
 	for entry in ranked:
 		found.append(str(entry[2]))
