@@ -48,6 +48,21 @@ Poly Haven CC0 2K 원본(JPG)을 저장소 밖 `~/Sanbit-originals/photoreal`에
 | sandy_gravel_diff_2k.jpg | 3591270 | 4cc3886a5c346201a0b13ac70d556cb9eba58e4b8a1c7f169940808cca245ec9 |
 | sandy_gravel_nor_gl_2k.jpg | 5102712 | 5440c7681aca746d8b952c972b1daaef1b0a1c78c1ea6522d53ece26bf058cbe |
 | sandy_gravel_arm_2k.jpg | 3261332 | b1f78113ab0d98c81ea9c7f782cb4ea62c30b543727725f89dc471327a72d4f4 |
+| concrete_floor_02_diff_2k.jpg | 3310792 | b08a20dcb306d08ee7f4a05ec216b19b7fd37e95745998ec5f81ecedaac1f0e9 |
+| concrete_floor_02_nor_gl_2k.jpg | 935810 | ce12d18f283f884f4be6f6c110f81582376049caada1e226958659d3d5fbaae1 |
+| concrete_floor_02_arm_2k.jpg | 702807 | bea1da529cfaf1dba9d127b8ae89793530d261f199409cdebb23abf750306c74 |
+| green_metal_rust_diff_2k.jpg | 787402 | 727515554ffb6410be82d3625a2837fe46612cb186ec391f77c50bd52c4d7ab2 |
+| green_metal_rust_nor_gl_2k.jpg | 357436 | 45ec5d256c91ccf4a87dd4c4a90f6c58b460f3862287f014bfde432055ece239 |
+| green_metal_rust_arm_2k.jpg | 477556 | 5e6592a800b82bff8cd24fa0ceb84588c1396ee56992ab8c85fd44f607f4de46 |
+| rusty_metal_02_diff_2k.jpg | 1952454 | 4c887dd400ed8a5964377c65e20654262307d6888443eae85feb80cc6e72287a |
+| rusty_metal_02_nor_gl_2k.jpg | 1307478 | a7aa9c3e4b6859c723c8e9dc5b96d7ed6eed863271358a91641c727555da75ce |
+| rusty_metal_02_arm_2k.jpg | 705888 | 500189e41e84d017937608171370b18e862d2c6d808c2b98963b8e23642b1cd4 |
+| worn_corrugated_iron_diff_2k.jpg | 3254293 | 523a3d07e3d5b3aabae8c8ed5f3e7dfb79df7ea01be5bc8b9826b12827f4fa0c |
+| worn_corrugated_iron_nor_gl_2k.jpg | 4264832 | 5a2ab6a4c4e117097d6d786e1b955b9c84d6d17a8c76b3f41538796f5fc1028f |
+| worn_corrugated_iron_arm_2k.jpg | 2863764 | 060cc7772fe90acc6392cd79ccbbb79614d0b7269a9ce4312a12c3d9856b5555 |
+| concrete_wall_007_diff_2k.jpg | 2926629 | 6399f39d4937d07b41a10f592eef5b4c955810545b889c0ba808fae77e394de4 |
+| concrete_wall_007_nor_gl_2k.jpg | 2572385 | 5ac45b016bcb9bac58c82b5c81bd4b2d49e14cb704795e6cc6b0e82a2db42969 |
+| concrete_wall_007_arm_2k.jpg | 2760239 | e821fb48a8a1f31fbee196ef8c7a6a67957fd71f77422391d59b7ae436660341 |
 
 ## 나무 임포스터
 
