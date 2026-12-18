@@ -303,6 +303,8 @@ func _run() -> void:
 	lake.aquarium_save_path = path.path_join("decor.json")
 	lake._shop_profile_dir = path
 	root.add_child(lake)
+	# The seeded launches below were chosen against the original nine-species draw.
+	lake.f.species_weights = [1, 1, 1, 1, 1, 1, 1, 1, 1]
 	await physics_frame
 	await _guard()
 	var completed: bool = await _fight()
