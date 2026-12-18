@@ -79,13 +79,13 @@ func spawn()->Dictionary:
 func reset_point()->Dictionary:
 	return spawn()
 func cast_blocked(target:Vector3)->bool:
-	# The rapids and the falls, the turtles' rock, the moored canoe and the rock
-	# islands downstream (their boulders reach about 8 m across and 6.5 m along).
+	# The rapids and the falls, the turtles' rock, the moored canoe, and each
+	# rock or shrub of the islands downstream that stands near the surface.
 	if target.z<-19: return true
 	if Vector2(target.x-TURTLE_ROCK.x,target.z-TURTLE_ROCK.z).length()<2.6: return true
 	if Vector2(target.x-13.2,target.z-9.0).length()<3.2: return true
-	for c in _islands:
-		if Vector2((target.x-cx(c.z)-c.x)/8.5,(target.z-c.z)/7.0).length()<1: return true
+	for snag in _snags:
+		if Vector2(target.x-snag.x,target.z-snag.y).length()<snag.z: return true
 	return false
 func ambience()->Dictionary:
 	return {'birds':-17.0,'wind':-27.0,'shore':-9.0,
@@ -238,7 +238,10 @@ func rapids():
 
 ## Rock islands downstream, grown over with shrubs that flood each wet season.
 var _islands:=[Vector3(-4,0,36),Vector3(6,0,52),Vector3(-6,0,66),Vector3(3,0,82)]
+## Footprints on the water of what islands() built, as (x, z, radius).
+var _snags:=[]
 func islands():
+	_snags.clear()
 	var rocks=[]
 	var shrubs=[]
 	for c in _islands:
@@ -248,14 +251,23 @@ func islands():
 			var r=_build_randf_range(0,4.5)
 			var p=Vector3(cxz+cos(a)*r*1.4,0,c.z+sin(a)*r)
 			var s=_build_randf_range(.8,2.2)*(1.2-r/6)
-			rocks.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,.7,1.1)*s),Vector3(p.x,_build_randf_range(-.3,.35),p.z)))
+			var turn=_build_randf()*TAU
+			var y=_build_randf_range(-.3,.35)
+			rocks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.3,.7,1.1)*s),Vector3(p.x,y,p.z)))
+			# A unit sphere scaled this way reaches .65*s sideways and .35*s up.
+			if y+.35*s>-.15: _snags.append(Vector3(p.x,p.z,.65*s+.3))
 		for i in 7:
 			var a=_build_randf()*TAU
 			var r=_build_randf_range(0,3)
 			var h=_build_randf_range(2.2,4.6)
-			shrubs.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.6,1,1.6)*h),Vector3(cxz+cos(a)*r*1.3,.15,c.z+sin(a)*r)))
+			var at=Vector3(cxz+cos(a)*r*1.3,.15,c.z+sin(a)*r)
+			shrubs.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.6,1,1.6)*h),at))
+			_snags.append(Vector3(at.x,at.z,1.2))
 		for k in 2:
-			scenery(['shrub_02','shrub_04'][k],Vector3(cxz+_build_randf_range(-2,2),.4,c.z+_build_randf_range(-1.5,1.5)),_build_randf_range(1.6,2.6),_build_randf()*TAU,120)
+			var at=Vector3(cxz+_build_randf_range(-2,2),.4,c.z+_build_randf_range(-1.5,1.5))
+			var span=_build_randf_range(1.6,2.6)
+			scenery(['shrub_02','shrub_04'][k],at,span,_build_randf()*TAU,120)
+			_snags.append(Vector3(at.x,at.z,span*.5+.3))
 	boulders(rocks,Color('3a3631'))
 	crowns(shrubs,Vector3(.62,.78,.5),[1,2],'4a3c30')
 
