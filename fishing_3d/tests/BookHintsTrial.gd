@@ -58,6 +58,8 @@ func run() -> void:
 	var bingeo := row_of(catalog, "bingeo")
 	check(", ".join(BookHints.places_for(catalog, bingeo)) == "후지 호숫가, 산빛 저수지", "the smelt leads with Fuji: %s" % str(BookHints.places_for(catalog, bingeo)))
 	check(is_equal_approx(BookHints.chance_at([1, 0, 3], catalog[2], 2), 0.75) and BookHints.chance_at([1, 0, 3], catalog[1], 1) == 0.0 and BookHints.chance_at([], catalog[0], 0) == 1.0, "a place's chance is the row's weight over the place's total")
+	var by_id := {str(catalog[2].species_id): 1, str(catalog[1].species_id): 3, "not_a_fish": 4}
+	check(is_equal_approx(BookHints.chance_at(by_id, catalog[2], 2, catalog), 0.25) and is_equal_approx(BookHints.chance_at(by_id, catalog[2], 2), 0.125), "a table by species id counts only the catalog's fish when given the catalog")
 	var shiri := row_of(catalog, "shiri")
 	check(BookHints.line(catalog, shiri) == "물안개 계곡·산빛 저수지  ·  낮에 가장 잘 물어요", "a small day fish bites best in the day: %s" % BookHints.line(catalog, shiri))
 	var minnow := row_of(catalog, "mid_latitude_minnow")

@@ -627,9 +627,20 @@ func _sync_bite_conditions() -> void:
 	f.bite_conditions['time']=clock.period()
 	f.bite_conditions['weather']=weather.current
 ## How the hour and the weather move the birds, wind and shore beds, in dB.
-## The world's sound follows the clock, not the cast in the water.
+## The world's sound follows the clock, not the cast in the water. The offsets
+## are worked out again only when the part of the day or the weather changes,
+## so the physics frame reads a kept table; callers must not change it.
+var _sound_period:=''
+var _sound_weather:=''
+var _sound_bias:={}
 func sound_bias() -> Dictionary:
-	return Soundscape.offsets(clock.period(),weather.current)
+	var period:String=clock.period()
+	var now:String=weather.current
+	if period!=_sound_period or now!=_sound_weather or _sound_bias.is_empty():
+		_sound_period=period
+		_sound_weather=now
+		_sound_bias=Soundscape.offsets(period,now)
+	return _sound_bias
 ## The hour, the part of the day and the weather, as the HUD shows them.
 ## While a cast is out, the part of the day and the weather are the ones the
 ## cast was thrown in, so the line agrees with what can bite; the clock still

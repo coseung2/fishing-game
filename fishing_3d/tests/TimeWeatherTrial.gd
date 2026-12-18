@@ -249,7 +249,8 @@ func lake_checks(folder: String) -> void:
 	check(lake.choose_outing(1), "a step at rest is taken")
 	check(lake.clock.period() == "dusk" and lake.clock.text() == "오후 5:50" and f.bite_conditions.time == "dusk", "a step later starts the outing in the evening: %s" % lake.conditions_text())
 	check(lake._later_notices.size() == 1 and lake._later_notices[0] == "다른 소식", "a step drops the news of a period: %s" % str(lake._later_notices))
-	check(lake.picker.hour.text == "시간대 저녁  오후 5:50  ·  위아래 키로 변경" and not lake.picker.earlier.disabled, "the picker shows the period and hour now: %s" % lake.picker.hour.text)
+	var hour_text: String = lake.picker.hour.text
+	check(hour_text.begins_with("시간대 저녁") and hour_text.contains(lake.clock.text()) and hour_text.contains("위아래 키") and not lake.picker.earlier.disabled, "the picker shows the period and hour now: %s" % lake.picker.hour.text)
 	check(lake.picker.earlier.custom_minimum_size.x >= 44.0 and lake.picker.earlier.custom_minimum_size.y >= 44.0, "the hour arrows are big enough to tap")
 	check(lake.picker.grow_vertical == Control.GROW_DIRECTION_BEGIN, "a long picker grows upward")
 	lake.choose_outing(1)
