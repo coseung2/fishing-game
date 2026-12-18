@@ -510,13 +510,23 @@ func crowns(poses:Array,tint:=Vector3(.76,.86,.89),kinds:=[0,1,2,3],trunk_hex:='
 	bark.height=.5
 	bark.radial_segments=7
 	bark.rings=0
+	# Photoreal tier: lit sheets from the Blender-baked impostor atlas; the
+	# bake carries the real trunk, so no separate bark sticks.
+	var baked:bool=scanned and ResourceLoader.exists(Fidelity.DIR+'trees_impostor_color.webp')
 	var trunks=[]
 	for tr in poses: trunks.append(tr.translated_local(Vector3.UP*.25))
-	if not trunks.is_empty(): batch(bark,trunks,material(trunk_hex))
+	if not trunks.is_empty() and not baked: batch(bark,trunks,material(trunk_hex))
 	var sheet=ShaderMaterial.new()
-	sheet.shader=preload('res://Crown.gdshader')
-	sheet.set_shader_parameter('foliage',preload('res://nature/trees.webp'))
-	sheet.set_shader_parameter('tint',tint)
+	if baked:
+		sheet.shader=preload('res://CrownLit.gdshader')
+		sheet.set_shader_parameter('foliage',load(Fidelity.DIR+'trees_impostor_color.webp'))
+		sheet.set_shader_parameter('foliage_normal',load(Fidelity.DIR+'trees_impostor_normal.webp'))
+		var c:=Color(tint.x,tint.y,tint.z).lerp(Color.WHITE,.65)
+		sheet.set_shader_parameter('tint',Vector3(c.r,c.g,c.b))
+	else:
+		sheet.shader=preload('res://Crown.gdshader')
+		sheet.set_shader_parameter('foliage',preload('res://nature/trees.webp'))
+		sheet.set_shader_parameter('tint',tint)
 	windy(sheet)
 	for n in kinds.size():
 		var kind=kinds[n]
@@ -524,9 +534,16 @@ func crowns(poses:Array,tint:=Vector3(.76,.86,.89),kinds:=[0,1,2,3],trunk_hex:='
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for j in 3:
 			var a=j*PI/3
+			# The sheet's right (+u) and the side it faces, so the baked
+			# normal map reads right; the web shader ignores both.
+			var right:=Vector3(cos(a),0,sin(a))
 			for uv in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]:
 				st.set_uv(Vector2((kind+.01+.98*uv.x)/4,uv.y))
-				st.set_normal(Vector3.UP)
+				if baked:
+					st.set_normal(right.cross(Vector3.UP))
+					st.set_tangent(Plane(right,1.0))
+				else:
+					st.set_normal(Vector3.UP)
 				st.add_vertex(Vector3(cos(a)*(uv.x-.5)*.57,1.-uv.y,sin(a)*(uv.x-.5)*.57))
 		var group=[]
 		for i in range(n,poses.size(),kinds.size()): group.append(poses[i])

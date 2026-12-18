@@ -24,3 +24,14 @@ Poly Haven CC0 2K 원본(JPG)을 저장소 밖 `~/Sanbit-originals/photoreal`에
 | sparse_grass_arm_2k.jpg | 3835537 | f498dcdbfd1c29b6c36232fc56e69d467be7d6d1d180d2a294138d9c725d6b66 |
 | sparse_grass_diff_2k.jpg | 3733797 | 3b655de96161164bf2324e136b3409ad8417c9f94750bc008e9c93ee507c2fac |
 | sparse_grass_nor_gl_2k.jpg | 5892473 | 5539a5913653a106a4e8a699a1d288f0b41907775b5fb36156ef5be2e937718b |
+
+## 나무 임포스터
+
+`trees_impostor_color.webp`·`trees_impostor_normal.webp`는 Poly Haven CC0 나무 모델(1k glTF)을 Blender 5.2로 정면 정사영 렌더해 만든 4칸 아틀라스다. 칸 순서는 `nature/trees.webp`와 같다: 소나무 `pine_sapling_medium`(셋 중 가장 큰 그루), 활엽수 `island_tree_02`, 가문비 `fir_tree_01`(셋 중 가장 큰 그루), 활엽수 `island_tree_01`. 원본과 MD5는 `~/Sanbit-originals/trees`에 있다. 다시 만들 때:
+
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" --background --factory-startup --python tools/blender/bake_tree_impostors.py -- "$HOME\Sanbit-originals\trees" "$HOME\Sanbit-originals\trees\impostors"
+```
+```powershell
+python -I tools/blender/pack_tree_atlas.py "$HOME\Sanbit-originals\trees\impostors" assets/photoreal
+```
