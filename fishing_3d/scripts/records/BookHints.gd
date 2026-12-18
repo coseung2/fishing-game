@@ -30,12 +30,12 @@ static func places_for(catalog: Array, row: int, weights_for: Callable = Callabl
 		return found
 	var ranked := []
 	for place in MapCatalog.PLACES:
-		var weights: Array = place.get('species', [])
-		if weights.is_empty():
+		var table: Array = place.get('species', [])
+		if table.is_empty():
 			continue
-		if weights_for.is_valid():
-			weights = weights_for.call(weights)
-		var share := chance_at(weights, catalog[row], row)
+		# weights_for may hand back rows (Array) or species ids (Dictionary).
+		var weights: Variant = weights_for.call(table) if weights_for.is_valid() else table
+		var share := chance_at(weights, catalog[row], row, catalog)
 		if share > 0.0:
 			ranked.append([share, ranked.size(), str(place.title)])
 	ranked.sort_custom(func(a, b): return a[0] > b[0] or (a[0] == b[0] and a[1] < b[1]))
@@ -47,7 +47,9 @@ static func places_for(catalog: Array, row: int, weights_for: Callable = Callabl
 ## The part of a place's draw that goes to the row: its weight over the sum of
 ## the place's positive weights, as the bite draw (BiteModel.pool) picks.
 ## 0 when the row can't bite there; 1 for a place that draws every fish alike.
-static func chance_at(place_weights: Variant, catalog_row: Dictionary, row: int) -> float:
+## A table keyed by species_id counts only the ids in catalog, as the draw
+## walks the catalog's rows (with no catalog, every key counts).
+static func chance_at(place_weights: Variant, catalog_row: Dictionary, row: int, catalog: Array = []) -> float:
 	var share := BiteModel.place_share(place_weights, catalog_row, row)
 	if share <= 0.0:
 		return 0.0
@@ -55,7 +57,14 @@ static func chance_at(place_weights: Variant, catalog_row: Dictionary, row: int)
 	if place_weights is Array:
 		values = place_weights
 	elif place_weights is Dictionary:
-		values = (place_weights as Dictionary).values()
+		var by_id: Dictionary = place_weights
+		if catalog.is_empty():
+			values = by_id.values()
+		else:
+			for entry in catalog:
+				var id := str(entry.get('species_id', ''))
+				if by_id.has(id):
+					values.append(by_id[id])
 	var total := 0.0
 	for value in values:
 		total += maxf(0.0, float(value))
@@ -67,10 +76,9 @@ static func chance_at(place_weights: Variant, catalog_row: Dictionary, row: int)
 ## Empty for a species Feeding doesn't know, which bites alike all day.
 static func best_times(species_id: String) -> Array[String]:
 	var times: Array[String] = []
-	var group := Feeding.group_of(species_id)
-	if group.is_empty():
+	var table := _time_table(species_id)
+	if table.is_empty():
 		return times
-	var table: Dictionary = Feeding.GROUPS[group].get('time', {})
 	var top := 0.0
 	for period_id in GameClock.PERIODS:
 		top = maxf(top, float(table.get(period_id, 1.0)))
@@ -84,14 +92,19 @@ static func best_times(species_id: String) -> Array[String]:
 ## True when some part of the day lifts the species' odds to GOOD or more;
 ## false when best_times only names the part that keeps them highest.
 static func feeds_strongly(species_id: String) -> bool:
-	var group := Feeding.group_of(species_id)
-	if group.is_empty():
-		return false
-	var table: Dictionary = Feeding.GROUPS[group].get('time', {})
+	var table := _time_table(species_id)
 	for period_id in GameClock.PERIODS:
 		if float(table.get(period_id, 1.0)) >= GOOD:
 			return true
 	return false
+
+
+## The species' time factors from Feeding, or {} for a fish it doesn't know.
+static func _time_table(species_id: String) -> Dictionary:
+	var group := Feeding.group_of(species_id)
+	if group.is_empty():
+		return {}
+	return Feeding.GROUPS[group].get('time', {})
 
 
 ## "후지 호숫가·솔개 물굽이 외 1곳  ·  새벽·저녁에 잘 물어요", or '' when
