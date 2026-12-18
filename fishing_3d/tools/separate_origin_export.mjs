@@ -8,7 +8,9 @@ import {separateOriginGate} from './separate_origin_gate.mjs';
 export const PINS=Object.freeze({
   main:'deb6a00fddaa8307aa10c6dafa785e2d236b0d2d',tree:'25c12729f14eef16bfdefa878193e7c060d8c892',
   shell:'67a378b3e2964f523ebea66aaf2c6e8b3da7ab55014e8b08bc89f04dbc5f3801',
-  preset:'3269555596e0003c71914260fd8ced74a72aa1509e82783b424624eedb6832b7'
+  preset:'3269555596e0003c71914260fd8ced74a72aa1509e82783b424624eedb6832b7',
+  // #149 adds only maps/Mountain.gdshader to the three stock Web exclusions.
+  presetMountainExcluded:'672ff2f8a994368e36ef4ef260564e8ceaa5e319e4935bcd7d9975a93dbbba7e'
 });
 export const MEMBERS=Object.freeze(['index.apple-touch-icon.png','index.audio.position.worklet.js','index.audio.worklet.js',
   'index.html','index.icon.png','index.js','index.pck','index.png','index.wasm']);
@@ -63,7 +65,8 @@ function checkConfig(cfg,raw,assets){
 export function transformStockHtml({stockShell,presetText,stockHtml,assets,approvedOrigin,legacyOrigin}){
   const [approved,legacy]=deploymentPair(approvedOrigin,legacyOrigin);
   yes(typeof stockShell==='string'&&typeof presetText==='string'&&sha(stockShell)===PINS.shell&&
-    sha(presetText)===PINS.preset,'The reviewed SaveSession.html / export_presets.cfg source bytes changed');
+    [PINS.preset,PINS.presetMountainExcluded].includes(sha(presetText)),
+    'The reviewed SaveSession.html / export_presets.cfg source bytes changed');
   yes(typeof stockHtml==='string'&&Buffer.byteLength(stockHtml)<=MAX_HTML&&
     sameKeys(assets,MEMBERS.filter(n=>n!=='index.html')),'Unexpected stock artifact closure');
   const rawConfig=part(stockHtml,/^const CONFIG = ([^\r\n]{2,2048});$/gm);
@@ -100,17 +103,17 @@ export function transformStockHtml({stockShell,presetText,stockHtml,assets,appro
 \tif(!isolation.startScope())return;
 \tconst overlay`);
   html=once(html,"function temporaryOnly(message) {\n\t\tofferReload(message + '\\n직접 선택하면 기록을 읽거나 저장하지 않는 임시 플레이만 시작해요.', true);\n\t}",
-    "function temporaryOnly(_message) { isolation.stopped(); }");
+    "function temporaryOnly(_message) { isolation.stopped('LOCK'); }");
   html=once(html,"\t\t\t\t\tofferReload('다른 탭에서 산빛 저수지를 실행 중이에요. 앞선 탭을 닫고 여기서 다시 시도하세요.', false);",
-    "\t\t\t\t\tdocument.getElementById('separate-origin-status').textContent='이 주소의 다른 탭에서 낚시를 실행 중이에요. 앞선 탭을 닫고 다시 열어 주세요.';");
+    "\t\t\t\t\tisolation.stopped('LOCK',true);");
   html=once(html,"let answered = false;","let answered = false, leaseLive = false;");
   html=once(html,"\t\t\t\t\tofferReload('낚시 저장 잠금을 확인할 수 없어요. 다시 열어 주세요.', false);",
-    "\t\t\t\t\tisolation.stopped();");
+    "\t\t\t\t\tisolation.stopped('LOCK');");
   html=once(html,"\t\t\t\treturn new Promise(exited => {","\t\t\t\tleaseLive = true;\n\t\t\t\treturn new Promise(exited => {");
   html=once(html,"\t\t} catch (e) {\n\t\t\tif (answered) {",
-    "\t\t} catch (e) {\n\t\t\tleaseLive=false;\n\t\t\tif (answered) {\n\t\t\t\tif(!current)isolation.stopped();");
+    "\t\t} catch (e) {\n\t\t\tleaseLive=false;\n\t\t\tif (answered) {\n\t\t\t\tif(!current)isolation.stopped('LOCK');");
   html=once(html,"\t\t\t\tofferReload('낚시 저장 세션을 시작하지 못했어요. 다시 시도하세요.', false);",
-    "\t\t\t\tisolation.stopped();");
+    "\t\t\t\tisolation.stopped('LOCK');");
   const a=html.indexOf('\t\t\t\t\t// Standard read-only capability check.');
   const b=html.indexOf('\n\t\t\t\t});\n\t\t\t});',a);
   yes(a>0&&b>a,'Stock Web Lock callback changed');
@@ -119,13 +122,14 @@ export function transformStockHtml({stockShell,presetText,stockHtml,assets,appro
 \t\t\t\t\t\tif(!admitted||!alive()){exited();return;}
 \t\t\t\t\t\ttry{
 \t\t\t\t\t\t\tconst missing=typeof Engine==='function'?Engine.getMissingFeatures({threads:false}):null;
-\t\t\t\t\t\t\tif(THREADED_ENGINE||!Array.isArray(missing)||missing.length!==0||!isolation.reveal()){
-\t\t\t\t\t\t\t\tisolation.stopped();exited();return;
+\t\t\t\t\t\t\tif(THREADED_ENGINE||!Array.isArray(missing)||missing.length!==0){
+\t\t\t\t\t\t\t\tisolation.stopped('FEATURE');exited();return;
 \t\t\t\t\t\t\t}
-\t\t\t\t\t\t}catch(_){isolation.stopped();exited();return;}
+\t\t\t\t\t\t}catch(_){isolation.stopped('FEATURE');exited();return;}
+\t\t\t\t\t\tif(!isolation.reveal()){isolation.stopped('STAGE');exited();return;}
 \t\t\t\t\t\t// This is the same lock and the same stock owner begin(). Never fall back to a guest.
 \t\t\t\t\t\tvoid begin('owner',lock,exited).catch(()=>offerReload('저장 세션을 안전하게 시작하지 못했어요. 다시 열어 주세요.',false));
-\t\t\t\t\t},()=>{isolation.stopped();exited();});`+html.slice(b);
+\t\t\t\t\t},()=>{isolation.stopped('STAGE');exited();});`+html.slice(b);
   const oldCheck=html.indexOf("\n\tif (typeof Engine !== 'function')",html.indexOf('async function acquireBeforeGodot()'));
   const oldCall=html.indexOf("\n\tacquireBeforeGodot();",oldCheck);
   yes(oldCheck>0&&oldCall>oldCheck,'Stock boot footer changed');

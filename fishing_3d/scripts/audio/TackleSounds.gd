@@ -1,0 +1,102 @@
+extends RefCounted
+## The rod's and reel's own sounds, made here in code like the catch bell
+## (no recorded sample, nothing to licence or import):
+## - STRIKE: the rod's swish when a bite is struck.
+## - SNAP: the twang of a line that breaks.
+## - REEL: the reel's ratchet, one click for each REEL_STEP of line wound in.
+## - DRAG: the drag's buzz, one click for each DRAG_STEP of line a fish takes.
+## A spool counter (begin/feed) turns the fight's line length into those
+## clicks, so the ratchet speeds up with the winding and the drag with the run.
+
+const RATE := 22050
+const PcmClip := preload("res://scripts/audio/PcmClip.gd")
+const STRIKE := &"strike"
+const SNAP := &"snap"
+const REEL := &"reel"
+const DRAG := &"drag"
+## Metres of line per ratchet click while winding, and per drag click while
+## a fish takes line.
+const REEL_STEP := 0.35
+const DRAG_STEP := 0.2
+## Each clip's loudest sample as a part of full scale, and its length (s).
+const SHAPE := {
+	STRIKE: [0.6, 0.24],
+	SNAP: [0.72, 0.42],
+	REEL: [0.32, 0.035],
+	DRAG: [0.4, 0.028],
+}
+
+var _last := NAN
+var _wound := 0.0
+var _given := 0.0
+
+
+## Starts counting a new fight from its line length.
+func begin(distance: float) -> void:
+	_last = distance
+	_wound = 0.0
+	_given = 0.0
+
+
+## The click the spool makes for this length of line: REEL, DRAG or nothing.
+## One click at most per call, so a long jump never makes a burst.
+func feed(distance: float) -> StringName:
+	if not is_finite(distance):
+		return StringName()
+	if is_nan(_last):
+		begin(distance)
+		return StringName()
+	var moved := distance - _last
+	_last = distance
+	# Line that comes back cancels line that went out, so only the net run each
+	# way clicks: a shaky hand still hears the ratchet for what it really wound
+	# in, and a rod rocking in place makes no sound at all.
+	if moved < 0.0:
+		_wound += -moved
+		_given = maxf(0.0, _given + moved)
+	elif moved > 0.0:
+		_given += moved
+		_wound = maxf(0.0, _wound - moved)
+	if _given >= DRAG_STEP:
+		_given = fmod(_given, DRAG_STEP)
+		return DRAG
+	if _wound >= REEL_STEP:
+		_wound = fmod(_wound, REEL_STEP)
+		return REEL
+	return StringName()
+
+
+## The clip for a sound, or null for anything else.
+static func clip(kind: StringName) -> AudioStreamWAV:
+	if not SHAPE.has(kind):
+		return null
+	var peak := float(SHAPE[kind][0])
+	var frames := int(float(SHAPE[kind][1]) * RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(frames)
+	var state := 48271
+	var low := 0.0
+	for i in frames:
+		state = (state * 16807) % 2147483647
+		var noise := state / 1073741824.0 - 1.0
+		var t := float(i) / RATE
+		var u := float(i) / frames
+		var wave := 0.0
+		match kind:
+			STRIKE:
+				# Air past the rod: noise whose brightness rises and falls.
+				low = lerpf(low, noise, lerpf(0.04, 0.35, sin(PI * u)))
+				wave = low * pow(sin(PI * u), 2.0)
+			SNAP:
+				# A sharp crack, then the freed line ringing down in pitch.
+				var hz := lerpf(1400.0, 650.0, u)
+				wave = noise * exp(-t * 900.0) + exp(-t * 11.0) * (sin(TAU * hz * t) + 0.3 * sin(TAU * hz * 2.01 * t))
+			REEL:
+				low = lerpf(low, noise, 0.5)
+				wave = exp(-t * 260.0) * ((noise - low) + 0.6 * sin(TAU * 3200.0 * t))
+			DRAG:
+				low = lerpf(low, noise, 0.5)
+				wave = exp(-t * 320.0) * ((noise - low) + 0.5 * sin(TAU * 4600.0 * t))
+		var edge := minf(1.0, t * 2000.0) * minf(1.0, (frames - i - 1) / 60.0)
+		samples[i] = wave * edge
+	return PcmClip.make(kind, samples, peak, RATE)

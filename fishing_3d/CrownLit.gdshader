@@ -26,9 +26,29 @@ void fragment(){
 	tex.a*=smoothstep(.08,.35,crown_edge(VIEW));
 	vec3 c=tex.rgb*tint;
 	if(recolor_amount>0.){
-		float leaf=clamp((tex.g-tex.b)*12.,0.,1.)*(1.-clamp((tex.r-tex.g)*6.,0.,1.));
+		// The bake is green leaf in linear light (luminance about .03-.16).
+		// Keep that shading, but map it to an autumn palette: crimson in the
+		// shade, scarlet to vermilion in the light. Multiplying green
+		// luminance by a red tint only produced rusty brown.
+		float leaf=clamp((tex.g-tex.b)*14.,0.,1.)*(1.-clamp((tex.r-tex.g)*5.,0.,1.));
 		float lum=dot(tex.rgb,vec3(.299,.587,.114));
-		c=mix(c,lum*recolor*2.6,recolor_amount*leaf);
+		float t=clamp((lum-.03)/.13,0.,1.);
+		vec3 hue=recolor/max(max(recolor.r,recolor.g),max(recolor.b,.0001));
+		float warm=clamp(hue.g*2.2,0.,1.);
+		// Real maples are not one flat scarlet: each tree turns at its own
+		// pace (crimson, orange, some still yellow-green), and the colour is
+		// a little dusty, not neon. k is this tree's own number.
+		float turn=fract(k*37.1);
+		warm=clamp(warm+turn*.55-.15,0.,1.);
+		vec3 deep=vec3(.20,.018,.010);
+		vec3 mid=mix(vec3(.46,.050,.018),vec3(.52,.14,.025),warm);
+		vec3 hot=mix(vec3(.70,.17,.040),vec3(.74,.36,.060),warm);
+		vec3 col=mix(deep,mid,smoothstep(0.,.52,t));
+		col=mix(col,hot,smoothstep(.52,1.,t));
+		col*=mix(.88,1.04,t);
+		// Keep some of the bake's own leaf colour so the crown keeps its
+		// texture and the odd green patch.
+		c=mix(c,col,recolor_amount*leaf*mix(.78,.92,turn));
 	}
 	ALBEDO=c*k;
 	ALPHA=tex.a;

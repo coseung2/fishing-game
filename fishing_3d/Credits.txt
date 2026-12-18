@@ -159,3 +159,30 @@ https://polyhaven.com/a/forest_leaves_03
 https://polyhaven.com/a/sandy_gravel
 https://polyhaven.com/a/searsia_lucida
 https://polyhaven.com/a/jacaranda_tree
+https://polyhaven.com/a/concrete_floor_02
+https://polyhaven.com/a/green_metal_rust
+https://polyhaven.com/a/rusty_metal_02
+https://polyhaven.com/a/worn_corrugated_iron
+https://polyhaven.com/a/concrete_wall_007
+https://polyhaven.com/a/concrete_wall_006
+https://polyhaven.com/a/dark_wooden_planks
+https://polyhaven.com/a/weathered_peeling_timber
+Basalt boulders (basalt_boulders.glb, boulder_0..5 & stone_0..1 maps) sculpted and baked in Blender from Poly Haven seaside_rock (CC0): https://polyhaven.com/a/seaside_rock
+Rock pipeline reference only (no runtime code): Zicore/swash (MIT) https://github.com/Zicore/swash
+https://polyhaven.com/a/old_wood_floor
+https://polyhaven.com/a/weathered_brown_planks
+https://polyhaven.com/a/wood_peeling_paint_weathered
+https://polyhaven.com/a/roof_09
+https://polyhaven.com/a/wooden_planks
+https://polyhaven.com/a/jolcham_oak_bark_01
+https://polyhaven.com/a/weathered_plank_siding
+https://polyhaven.com/a/fir_sapling_medium
+https://polyhaven.com/a/grey_roof_01
+https://polyhaven.com/a/knotted_pine_bark
+https://polyhaven.com/a/rust_coarse_01
+
+Photoreal tier (desktop only):
+Sky: kloofendal_38d_partly_cloudy_puresky by Greg Zaal, Poly Haven, CC0 1.0
+https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky
+Mt Fuji elevation: AWS Open Data Terrain Tiles (Mapzen/Tilezen) from SRTM (NASA), GMTED2010 (USGS), ETOPO1 (NOAA) and national DEMs
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md

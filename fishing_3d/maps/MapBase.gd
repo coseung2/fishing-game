@@ -166,7 +166,36 @@ func _build_pick(values: Array) -> Variant:
 
 # --- Building blocks (unchanged from the original reservoir) ---------------
 
+## Photoreal tier: a scanned material for a flat colour named in the place's
+## look ("paint": {"<hex>": {...}}), or null. Keys: scan (Poly Haven id),
+## scale (repeats per metre), tint (0 the scan's own colour .. 1 multiplied
+## by the hex), detail_only (keep the flat colour, take only the scan's
+## relief, roughness and occlusion: painted steel, gelcoat), rough, metal.
+func _look_paint(hex:String,rough:=-1.0,metal:=-1.0):
+	if not scanned or not look.has('paint'): return null
+	var spec=look.paint.get(hex)
+	if not spec is Dictionary: return null
+	var m:=Fidelity.scan_material(spec.get('scan',''),spec.get('scale',.5),Color.WHITE)
+	if m==null: return null
+	var base:=Color(hex)
+	if spec.get('detail_only',false):
+		m.albedo_texture=null
+		m.albedo_color=base
+	else:
+		m.albedo_color=Color.WHITE.lerp(base,spec.get('tint',.5))
+	if spec.has('rough'):
+		m.roughness_texture=null
+		m.roughness=spec.rough
+	elif rough>=0.0 and spec.get('detail_only',false):
+		m.roughness_texture=null
+		m.roughness=rough
+	if spec.has('metal'): m.metallic=spec.metal
+	elif metal>0.0: m.metallic=metal
+	return m
+
 func material(hex):
+	if not mats.has(hex) and _look_paint(hex)!=null:
+		mats[hex]=_look_paint(hex)
 	if not mats.has(hex):
 		var m = StandardMaterial3D.new()
 		m.albedo_color = Color(hex)
@@ -253,6 +282,11 @@ func slab(xf:Transform3D,size:Vector3,mat,collide=true):
 ## Scanned or photographed surface from assets/materials, tiled in world space.
 func surface(id,scale:=.5,tint:=Color.WHITE):
 	var key='surface:%s:%.2f:%s'%[id,scale,tint.to_html()]
+	# Photoreal tier: "surface": {"<asset id>": "<scan id>"} in the place's
+	# look swaps a 1K asset material for a 2K scan at the same scale and tint.
+	if not mats.has(key) and scanned and look.get('surface',{}) is Dictionary and look.get('surface',{}).has(id):
+		var m=Fidelity.scan_material(look.surface[id],scale,tint)
+		if m!=null: mats[key]=m
 	if not mats.has(key):
 		var m=StandardMaterial3D.new()
 		m.albedo_texture=load(Props.DIR+id+'_diff.webp')
@@ -281,6 +315,9 @@ func stone(tint:=Color('897e70')):
 	return mats[key]
 func paint(hex,rough:=.7,metal:=0.0):
 	var key='paint:%s:%.2f:%.2f'%[hex,rough,metal]
+	if not mats.has(key):
+		var scanned_paint=_look_paint(hex,rough,metal)
+		if scanned_paint!=null: mats[key]=scanned_paint
 	if not mats.has(key):
 		var m=StandardMaterial3D.new()
 		m.albedo_color=Color(hex)
@@ -382,6 +419,14 @@ func ground_color(_x,_z)->Color:
 static func ragged(x:float,z:float)->float:
 	return .85*sin(x*.31+z*.17)*sin(x*.13-z*.29+1.7)+.45*sin(x*.73+z*.61+.4)+.22*sin(x*1.37-z*1.11+2.3)
 
+## JSON specs give vectors as arrays ([x, y, z] or [x, y]): turn them into
+## Vector3/Vector2 so they reach vec3/vec2 shader uniforms.
+static func _shader_value(v):
+	if v is Array:
+		if v.size()>=3: return Vector3(float(v[0]),float(v[1]),float(v[2]))
+		if v.size()==2: return Vector2(float(v[0]),float(v[1]))
+	return v
+
 ## Sky, fog, sun and the reflective water plane. Every key is optional.
 func weather(o:Dictionary):
 	if scanned and look.has('air'):
@@ -395,7 +440,7 @@ func weather(o:Dictionary):
 	var sky=ShaderMaterial.new()
 	sky.shader=preload('res://Clouds.gdshader')
 	for k in ['horizon','zenith','cloud_light','cloud_dark','cover']:
-		if o.has(k): sky.set_shader_parameter(k,o[k])
+		if o.has(k): sky.set_shader_parameter(k,_shader_value(o[k]))
 	env.sky.sky_material=sky
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=o.get('ambient',Color('c3d2dc'))
@@ -447,8 +492,8 @@ func weather(o:Dictionary):
 		g.subdivide_depth=int(span/5.0)
 	var m=ShaderMaterial.new()
 	m.shader=load('res://Water.gdshader')
-	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam']:
-		if o.has(k): m.set_shader_parameter(k,o[k])
+	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam','wave_strength']:
+		if o.has(k): m.set_shader_parameter(k,_shader_value(o[k]))
 	water=draw_mesh(self,g,o.get('water_at',Vector3.ZERO),m)
 	water.layers=2
 	water.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -460,8 +505,108 @@ func weather(o:Dictionary):
 	mirror.current=true
 	mirror.far=o.get('mirror_far',4000.0)
 	m.set_shader_parameter('surface',reflection.get_texture())
+	if scanned: m.set_shader_parameter('photoreal',1.0)
 	if scanned: _photoreal_air(env,o)
 	return env
+
+## Photoreal tier: a real mountain from a baked elevation grid
+## (tools/scenery/dem_bake.py writes assets/photoreal/<dem>_dem.bin/.json).
+## The summit stands at `summit` (its foot at y 0 is real height `floor_m`),
+## real metres times `scale`, turned so the real bearing from the summit to
+## `viewer_real` (metres east, north) points at `viewer` in the game. Only a
+## disc of `radius_km` round the summit is built, every `step`th sample. Null
+## when the grid is missing (the web never has it).
+## How far the player's eye must see in this place (Lake sets the camera's
+## far plane to at least this). 0: the usual 420.
+var view_far:=0.0
+func dem_mountain(dem:String,summit:Vector3,scale:float,floor_m:float,viewer:Vector3,viewer_real:Vector2,radius_km:=12.0,step:=2,params:={})->MeshInstance3D:
+	var meta_path:=Fidelity.DIR+dem+'_dem.json'
+	if not scanned or not FileAccess.file_exists(meta_path): return null
+	var meta:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(meta_path))
+	var raw:=FileAccess.get_file_as_bytes(Fidelity.DIR+dem+'_dem.bin')
+	var N:int=int(meta.grid)
+	var cell:float=float(meta.cell_m)
+	var base:float=float(meta.base_m)
+	var mid:=(N-1)*.5
+	var M:=int((N-1)/step)+1
+	var pos:=PackedVector3Array()
+	var real:=PackedFloat32Array()
+	pos.resize(M*M)
+	real.resize(M*M)
+	# Game axes: +z is real north, +x real west (a viewer looking south has
+	# the west on the right).
+	for j in M:
+		for i in M:
+			var h:=base+raw.decode_u16(((j*step)*N+i*step)*2)*.1
+			real[j*M+i]=h
+			pos[j*M+i]=Vector3((mid-i*step)*cell,h-floor_m,(mid-j*step)*cell)*scale
+			# Past radius_km the ground runs down below the horizon over
+			# 1.2 km, so the foot meets the nearer hills instead of hanging
+			# in the sky.
+			var out:=(Vector2(i*step-mid,j*step-mid).length()*cell-radius_km*1000.0)/1200.0
+			if out>0.0:
+				pos[j*M+i].y=lerpf(pos[j*M+i].y,-.02*Vector2(pos[j*M+i].x,pos[j*M+i].z).length(),smoothstep(0.0,1.0,out))
+	var nrm:=PackedVector3Array()
+	var col:=PackedColorArray()
+	nrm.resize(M*M)
+	col.resize(M*M)
+	for j in M:
+		for i in M:
+			var k:=j*M+i
+			var tx:=pos[j*M+mini(i+1,M-1)]-pos[j*M+maxi(i-1,0)]
+			var tz:=pos[mini(j+1,M-1)*M+i]-pos[maxi(j-1,0)*M+i]
+			var n:=tx.cross(tz).normalized()
+			if n.y<0: n=-n
+			nrm[k]=n
+			# Hollowness: how far the ground sits below the mean of a ring
+			# of samples ~300 m out. Gullies and hollows darken and hold snow.
+			var r:=maxi(1,int(220.0/(cell*step)))
+			var ring:=0.0
+			for d in [Vector2i(r,0),Vector2i(-r,0),Vector2i(0,r),Vector2i(0,-r),Vector2i(r,r),Vector2i(-r,-r),Vector2i(r,-r),Vector2i(-r,r)]:
+				ring+=real[clampi(j+d.y,0,M-1)*M+clampi(i+d.x,0,M-1)]
+			var hollow:=clampf((ring/8.0-real[k])/22.0,0.0,1.0)
+			col[k]=Color(hollow,real[k]/4000.0,0,1)
+	var idx:=PackedInt32Array()
+	var lim:=(radius_km+1.2)*1000.0/cell
+	for j in M-1:
+		for i in M-1:
+			var di:=(i*step-mid)
+			var dj:=(j*step-mid)
+			if di*di+dj*dj>lim*lim: continue
+			var a:=j*M+i
+			var b:=a+1
+			var c:=a+M
+			var d:=c+1
+			# Godot culls counter-clockwise faces: wind so the top faces up.
+			if (pos[c]-pos[a]).cross(pos[b]-pos[a]).y>0:
+				idx.append_array([a,b,c,b,d,c])
+			else:
+				idx.append_array([a,c,b,b,c,d])
+	var arrays:=[]
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=pos
+	arrays[Mesh.ARRAY_NORMAL]=nrm
+	arrays[Mesh.ARRAY_COLOR]=col
+	arrays[Mesh.ARRAY_INDEX]=idx
+	var mesh:=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	var m:=ShaderMaterial.new()
+	m.shader=load('res://maps/Mountain.gdshader')
+	m.set_shader_parameter('haze',haze_color)
+	m.set_shader_parameter('unit_m',1.0/scale)
+	for key in params: m.set_shader_parameter(key,params[key])
+	var o:=MeshInstance3D.new()
+	o.mesh=mesh
+	o.material_override=m
+	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Turn the real bearing summit -> viewer onto the game's.
+	var want:=Vector2(viewer.x-summit.x,viewer.z-summit.z)
+	var have:=Vector2(-viewer_real.x,viewer_real.y)
+	o.rotation.y=have.angle()-want.angle()
+	o.position=summit
+	add_child(o)
+	view_far=maxf(view_far,Vector2(summit.x-viewer.x,summit.z-viewer.z).length()+(radius_km+1.2)*1000.0*scale+50.0)
+	return o
 
 ## Photoreal tier: rock transforms lowered by part of their height so they
 ## sit in the ground instead of on it. Unchanged on the web.
@@ -510,6 +655,25 @@ func _photoreal_air(env:Environment,o:Dictionary):
 	env.adjustment_enabled=true
 	env.adjustment_contrast=o.get('contrast',1.08)*1.02
 	env.adjustment_saturation=o.get('saturation',1.05)*1.1
+	# A photographed sky ("hdri": a Poly Haven pure-sky panorama in
+	# assets/photoreal/sky_<id>.hdr): it is the background, the ambient and
+	# the reflections, turned by hdri_yaw so its sun stands where this
+	# place's sun does; hdri_sun sets the sun's height and bearing to match.
+	if o.has('hdri') and ResourceLoader.exists(Fidelity.DIR+'sky_%s.hdr'%o.hdri):
+		var pano:=PanoramaSkyMaterial.new()
+		pano.panorama=load(Fidelity.DIR+'sky_%s.hdr'%o.hdri)
+		pano.energy_multiplier=o.get('sky_energy',1.0)
+		env.sky.sky_material=pano
+		env.sky_rotation=Vector3(0,deg_to_rad(o.get('hdri_yaw',0.0)),0)
+		env.ambient_light_source=Environment.AMBIENT_SOURCE_SKY
+		env.ambient_light_sky_contribution=1.0
+		env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
+		if o.has('hdri_sun'):
+			sun.rotation_degrees=Vector3(-float(o.hdri_sun[0]),float(o.hdri_sun[1]),0)
+	# A camera's film response: AgX rolls highlights off and keeps hue in
+	# bright light, where the filmic curve bleaches it.
+	if o.get('agx',false):
+		env.tonemap_mode=Environment.TONE_MAPPER_AGX
 	sun.light_angular_distance=.3
 	sun.light_volumetric_fog_energy=1.2
 	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
@@ -598,12 +762,26 @@ func crowns(poses:Array,tint:=Vector3(.76,.86,.89),kinds:=[0,1,2,3],trunk_hex:='
 var stone_scan:=''
 func boulders(poses:Array,tint:=Color('897e70')):
 	if scanned and stone_scan!='':
-		var kinds=[[],[],[]]
-		for i in poses.size(): kinds[i%3].append(poses[i])
+		# Photoreal tier: "rock_variety" in the place's look draws more
+		# distinct rock shapes and nudges every stone's turn, tilt and size
+		# from its own position, so rows do not read as one repeated mesh.
+		var n:int=clampi(int(look.get('rock_variety',3)),1,12)
+		var kinds=[]
+		for k in n: kinds.append([])
+		for i in poses.size():
+			var xf:Transform3D=poses[i]
+			if n>3:
+				var h:=fposmod(sin(xf.origin.x*12.9898+xf.origin.z*78.233)*43758.5453,1.0)
+				var h2:=fposmod(sin(xf.origin.z*39.346+xf.origin.x*11.135)*24634.6345,1.0)
+				var b:=xf.basis.rotated(Vector3.UP,(h-.5)*TAU).rotated(Vector3.RIGHT,(fposmod(h*7.13,1.0)-.5)*.32)
+				xf=Transform3D(b.scaled(Vector3.ONE*(.84+.32*h2)),xf.origin)
+			kinds[i%n].append(xf)
 		var last
-		for k in 3:
+		for k in n:
 			if kinds[k].is_empty(): continue
-			last=batch(RockKitScan.rock(900+k,.22,.18,4,true),seated(kinds[k]),stone(tint))
+			var jag:float=.22 if n<=3 else .2+.03*(k%3)
+			var bench:float=.18 if n<=3 else .15+.04*(k%4)
+			last=batch(RockKitScan.rock(900+k,jag,bench,4,true),seated(kinds[k]),stone(tint))
 		return last
 	var rock=SphereMesh.new()
 	rock.radial_segments=8
@@ -761,6 +939,16 @@ func swell_at(x:float,z:float,t:=-1.0)->float:
 	if k<=0.0: return 0.0
 	if t<0: t=_clock
 	return k*(sin(x*.11+z*.19-t*.9)*.6+sin(-x*.23+z*.07-t*1.3)*.4)
+
+## Photoreal tier helper: one clump of reed blades, each leaning and sized its
+## own way, rooted at root_y (used by waterside planting in scanned branches).
+func blade_clump(list:Array,x:float,y:float,z:float,rng:RandomNumberGenerator,root_y:float,h0:float,h1:float,sc:=1.0,spread:=.4,count:=6):
+	for j in count:
+		var a:=rng.randf()*TAU
+		var r:=rng.randf_range(0.0,spread)
+		var h:=rng.randf_range(h0,h1)*sc
+		var b:=Basis(Vector3.UP,a)*Basis(Vector3.RIGHT,rng.randf_range(-.3,.3))
+		list.append(Transform3D(b.scaled(Vector3(sc,h,sc)),Vector3(x+cos(a)*r,root_y+h*.5,z+sin(a)*r)))
 
 ## Wind-bent reeds and grass (Blade.gdshader) in place of stiff blades.
 func reeds(poses:Array,hex:='908147',tip:='c4b673',width:=.026,stiffness:=1.0):
@@ -1088,6 +1276,14 @@ func ridges(center:Vector3,radius:float,a0:float,a1:float,top:float,hex:String,j
 	# darker forested feet rather than as flat pale walls.
 	var air=clampf(1.0-exp(-haze_density*radius*.55),0.0,.78)
 	var base=Color(hex)
+	if scanned and look.get('lit_ridges',true):
+		return _ridges_lit(center,radius,a0,a1,top,jag,steps,salt,air,hex)
+	if scanned:
+		# Photoreal tier: distant forested hills sit back as muted, darker
+		# grey-green under more air, instead of saturated green cut-outs.
+		var hill_lum=base.r*.299+base.g*.587+base.b*.114
+		base=Color(hill_lum,hill_lum,hill_lum).lerp(base,.55).darkened(.12)
+		air=clampf(air*1.15+.10,0.0,.85)
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rows=[]
@@ -1098,12 +1294,25 @@ func ridges(center:Vector3,radius:float,a0:float,a1:float,top:float,hex:String,j
 		h=maxf(h,top*.15)
 		var near=radius-h*1.8
 		var shade=1.0+.12*noise.get_noise_1d(a*400+salt*5)
-		rows.append([[center+dir*near+Vector3(0,-4,0),.62*shade],[center+dir*(radius-h*.7)+Vector3(0,h*.62,0),.86*shade],[center+dir*radius+Vector3(0,h,0),1.0*shade]])
+		# Photoreal tier: wooded slopes with dark gullies and sunnier crowns
+		# instead of one flat green wall; the web multiplies by one.
+		var mott:=Vector3.ONE
+		if scanned:
+			var g1:=noise.get_noise_1d(a*1750.0+salt*9.0)
+			var g2:=noise.get_noise_1d(a*3300.0+salt*4.0+7.0)
+			var g3:=noise.get_noise_1d(a*820.0+salt*2.0+13.0)
+			mott=Vector3((.76+.22*g1)*(.9+.16*g2)*(.94+.10*g3),
+				(.82+.2*g1)*(.92+.11*g2)*(.97+.08*g3),
+				(.74+.16*g1)*(.9+.14*g2)*(.9+.12*g3))
+		rows.append([[center+dir*near+Vector3(0,-4,0),.62*shade,mott],
+			[center+dir*(radius-h*.7)+Vector3(0,h*.62,0),.86*shade,mott],
+			[center+dir*radius+Vector3(0,h,0),1.0*shade,mott]])
 	for i in steps:
 		for k in 2:
 			var a=rows[i][k]; var b=rows[i][k+1]; var c=rows[i+1][k]; var d=rows[i+1][k+1]
 			for v in [a,b,d,a,d,c]:
-				var c0=Color(base.r*v[1],base.g*v[1],base.b*v[1])
+				var mv:Vector3=v[2]
+				var c0=Color(base.r*v[1]*mv.x,base.g*v[1]*mv.y,base.b*v[1]*mv.z)
 				st.set_color(c0.lerp(haze_color,air*(.8+.25*(v[1]-.62))))
 				st.add_vertex(v[0])
 	st.generate_normals()
@@ -1115,6 +1324,92 @@ func ridges(center:Vector3,radius:float,a0:float,a1:float,top:float,hex:String,j
 	m.cull_mode=BaseMaterial3D.CULL_DISABLED
 	var o=draw_mesh(self,st.commit(),Vector3.ZERO,m)
 	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return o
+
+## Photoreal tier: the same skyline as ridges(), built as real wooded hills
+## (a heightfield in angle and depth with gullies cut by noise), lit by the
+## sun and painted by Mountain.gdshader as forest under its own air, instead
+## of a flat strip with vertical colour bands.
+func _ridges_lit(center:Vector3,radius:float,a0:float,a1:float,top:float,jag:float,steps:int,salt:float,air:float,hex:String)->MeshInstance3D:
+	var cols:=steps*3+1
+	var rows_n:=16
+	var depth:=top*2.4
+	var unit_m:=7.0
+	var pos:=PackedVector3Array()
+	var hgt:=PackedFloat32Array()
+	pos.resize(cols*rows_n)
+	hgt.resize(cols*rows_n)
+	for i in cols:
+		var a:=lerpf(a0,a1,float(i)/(cols-1))
+		var dir:=Vector3(sin(a),0,-cos(a))
+		var crest:float=top*(.62+.38*noise.get_noise_1d(a*70+salt))+top*jag*.25*noise.get_noise_1d(a*260+salt*3)
+		crest=maxf(crest,top*.15)
+		for j in rows_n:
+			var u:=float(j)/(rows_n-1)             # 0 front foot .. 1 behind the crest
+			var r:=radius-depth*.7+depth*u
+			var p:=center+dir*r
+			# Rise to the crest at u ~ .75, fall away behind it.
+			var prof:=sin(clampf(u/.75,0.0,1.0)*PI*.5) if u<.75 else 1.0-(u-.75)/.25*.6
+			var detail:=noise.get_noise_2d(p.x*.045+salt,p.z*.045)*.18+noise.get_noise_2d(p.x*.13,p.z*.13+salt)*.07
+			var h:=crest*clampf(prof+detail*prof,0.0,1.2)-4.0*(1.0-prof)*float(u<.75)
+			pos[j*cols+i]=Vector3(p.x,h,p.z)
+			hgt[j*cols+i]=h
+	var nrm:=PackedVector3Array()
+	var col:=PackedColorArray()
+	nrm.resize(cols*rows_n)
+	col.resize(cols*rows_n)
+	for j in rows_n:
+		for i in cols:
+			var k:=j*cols+i
+			var tx:=pos[j*cols+mini(i+1,cols-1)]-pos[j*cols+maxi(i-1,0)]
+			var tz:=pos[mini(j+1,rows_n-1)*cols+i]-pos[maxi(j-1,0)*cols+i]
+			var n:=tx.cross(tz).normalized()
+			if n.y<0: n=-n
+			nrm[k]=n
+			var ring:=(hgt[j*cols+mini(i+3,cols-1)]+hgt[j*cols+maxi(i-3,0)])*.5
+			var hollow:=clampf((ring-hgt[k])/(top*.08),0.0,1.0)
+			# Forest height band (km) for the paint, not the real altitude.
+			col[k]=Color(hollow,(.6+.5*clampf(hgt[k]/maxf(top,1.0),0.0,1.0))/4.0,0,1)
+	var idx:=PackedInt32Array()
+	for j in rows_n-1:
+		for i in cols-1:
+			var a:=j*cols+i
+			var b:=a+1
+			var c:=a+cols
+			var d:=c+1
+			if (pos[c]-pos[a]).cross(pos[b]-pos[a]).y>0:
+				idx.append_array([a,b,c,b,d,c])
+			else:
+				idx.append_array([a,c,b,b,c,d])
+	var arrays:=[]
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=pos
+	arrays[Mesh.ARRAY_NORMAL]=nrm
+	arrays[Mesh.ARRAY_COLOR]=col
+	arrays[Mesh.ARRAY_INDEX]=idx
+	var mesh:=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	var m:=ShaderMaterial.new()
+	m.shader=load('res://maps/Mountain.gdshader')
+	m.set_shader_parameter('haze',haze_color)
+	m.set_shader_parameter('unit_m',unit_m)
+	m.set_shader_parameter('snow_line',99.0)
+	m.set_shader_parameter('tree_line',99.0)
+	m.set_shader_parameter('air_base',clampf(air*1.1,0.0,.8))
+	m.set_shader_parameter('air_top',clampf(air*.85,0.0,.8))
+	m.set_shader_parameter('autumn',float(look.get('ridge_autumn',0.0)))
+	# Keep the place's own hill colour: the forest paint is tinted toward
+	# it (a reference fir green maps to white).
+	var hill:=Color(hex)
+	var ref:=Color(.13,.19,.12)
+	m.set_shader_parameter('forest_tint',Vector3(clampf(hill.r/ref.r*.5+.5,.5,1.8),clampf(hill.g/ref.g*.5+.5,.5,1.8),clampf(hill.b/ref.b*.5+.5,.5,1.8)))
+	m.set_shader_parameter('ground_air',false)
+	m.set_shader_parameter('canopy',1.0)
+	var o:=MeshInstance3D.new()
+	o.mesh=mesh
+	o.material_override=m
+	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(o)
 	return o
 
 ## A boat (or anything) that cruises a closed loop of waypoints on the water,

@@ -13,6 +13,10 @@ const MapCatalog := preload("res://maps/MapCatalog.gd")
 const Rigs := preload("res://scripts/fishing/Rigs.gd")
 const Spots := preload("res://scripts/fishing/Spots.gd")
 const SizeClass := preload("res://scripts/data/SizeClass.gd")
+const Tides := preload("res://scripts/fishing/Tides.gd")
+const Feeding := preload("res://scripts/fishing/Feeding.gd")
+const Weathers := preload("res://scripts/fishing/Weathers.gd")
+const GameClock := preload("res://scripts/fishing/GameClock.gd")
 
 var checks := 0
 var failures := 0
@@ -80,8 +84,27 @@ func _run() -> void:
 						spotted = spotted or _lives_at(catalog, place, row)
 					_check(Spots.SPOTS.has(str(request.value)) and spotted, "%s names a spot where the fish bites" % id)
 					_check(_column_suits(str(Rigs.FEEDS.get(str(request.species), "")), str(request.value)), "%s names a spot that suits its fish" % id)
+				"tide":
+					var tidal := false
+					for place in Tides.PLACES:
+						tidal = tidal or _lives_at(catalog, place, row)
+					_check(Tides.WORDS.has(str(request.value)) and tidal, "%s names a tide at a sea place where the fish bites" % id)
+					var tide_table: Dictionary = Tides.bite_traits().get(str(request.species), {}).get("tide", {})
+					_check(float(tide_table.get(str(request.value), 0.0)) > 1.0, "%s names a tide its fish bites better on" % id)
+				"time":
+					var time_table: Dictionary = Feeding.bite_traits().get(str(request.species), {}).get("time", {})
+					_check(GameClock.WORDS.has(str(request.value)) and float(time_table.get(str(request.value), 0.0)) > 1.0, "%s names a part of the day its fish bites better in" % id)
+				"weather":
+					var rained := false
+					for place in MapCatalog.ids():
+						rained = rained or (_lives_at(catalog, place, row) and Weathers.possible(place, str(request.value)))
+					var weather_table: Dictionary = Feeding.bite_traits().get(str(request.species), {}).get("weather", {})
+					_check(rained and float(weather_table.get(str(request.value), 0.0)) > 1.0, "%s names a weather its fish meets and bites better in" % id)
 				_:
 					_check(str(request.field) in CatchLog.FIELDS, "%s names a logged condition" % id)
+		if not request.has("place"):
+			var where := Requests.hint(catalog, request)
+			_check(not where.is_empty() and where.split(", ").size() <= Requests.HINT_PLACES, "%s says where its fish bites: %s" % [id, where])
 		if request.has("size"):
 			_check(SizeClass.KEYS.find(str(request.size)) >= SizeClass.KEYS.find(Requests.MIN_SIZE_KEY) and Requests.size_cm(catalog, request) > 0.0, "%s names a size the fish reaches" % id)
 
@@ -94,6 +117,25 @@ func _run() -> void:
 	_check(Requests.done_ids(book, catalog).is_empty(), "nothing is done on an empty log")
 	var empty_lines := Requests.lines(book, catalog)
 	_check(empty_lines.size() == Requests.LIST.size() and empty_lines[1] == "물고기 5종 낚기 · 0/5종", "an empty log lists every request: %s" % str(empty_lines))
+	_check(empty_lines[0] == "붕어 한 마리 낚기 · 후지 호숫가, 솔개 물굽이", "a request not done says where its fish bites best: %s" % empty_lines[0])
+	_check(Requests.hint(catalog, Requests.find("goby_flood")) == "노을 갯골 새벽·저녁 출조", "a tide request names the outings that start on its tide: %s" % Requests.hint(catalog, Requests.find("goby_flood")))
+	_check(Requests.hint(catalog, {"species": "mid_latitude_catfish"}) == "카심부 여울, 솔개 물굽이", "a hint names the likeliest places first: %s" % Requests.hint(catalog, {"species": "mid_latitude_catfish"}))
+	# At night the catfish wakes and most reservoir fish don't, so the
+	# reservoir draws it a little more often than the bend (0.071 to 0.069).
+	_check(Requests.hint(catalog, Requests.find("catfish_night")) == "카심부 여울, 산빛 저수지", "a time request ranks places under its own time: %s" % Requests.hint(catalog, Requests.find("catfish_night")))
+	_check(Requests.hint(catalog, Requests.find("nuchi_dawn")) == "솔개 물굽이, 산빛 저수지", "the dawn nuchi hint names its river and the reservoir: %s" % Requests.hint(catalog, Requests.find("nuchi_dawn")))
+	_check(Requests.hint(catalog, {"species": "mid_latitude_catfish", "field": "rig", "value": "bottom"}) == "카심부 여울, 솔개 물굽이", "a rig request ranks the plain draw: %s" % Requests.hint(catalog, {"species": "mid_latitude_catfish", "field": "rig", "value": "bottom"}))
+	_check(Requests.hint(catalog, Requests.find("shiri_mist")).is_empty() and Requests.hint(catalog, Requests.find("kinds_5")).is_empty() and Requests.hint(catalog, {"species": "nowhere"}).is_empty(), "place, kinds and unknown requests have no hint")
+	_check(empty_lines[2] == "물안개 계곡에서 쉬리 낚기", "a place request is its own hint")
+	# Every hint shows on an empty log, so its page is the tallest. The log
+	# panel (Lake._setup_log_panel) starts at 12% of the 720 px screen with a
+	# 20 px Gowun font and 22 px margins in a 520 px box, and the page hint
+	# below it sits at 86%.
+	var gowun: Font = load("res://Gowun.ttf")
+	var tall := gowun.get_height(24) + 8.0 + 44.0
+	for line in empty_lines:
+		tall += gowun.get_multiline_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, 476.0, 20).y + 4.0
+	_check(tall <= 720.0 * (0.86 - 0.12), "the requests page fits above the page hint: %s px" % str(tall))
 	var page := LogPanel.new()
 	page.show_requests(book, catalog)
 	var empty_page := page.shown()
@@ -142,8 +184,21 @@ func _run() -> void:
 	book.add({"species": "mid_latitude_bass", "cm": 30.0, "place": "estuary_breakwater", "spot": "dropoff", "rig": "lure", "bait": "lure"})
 	var news := Requests.news(before, book, catalog)
 	_check(news == "의뢰 완료 · 물고기 5종 낚기, 깊어지는 골에서 쏘가리 낚기, 솔바람항 방파제에서 중위도 농어 낚기", "one news line names every request just finished in list order: %s" % news)
+	book.add({"species": "munjeolmangduk", "cm": 12.0, "place": "tidal_flat", "rig": "bottom", "bait": "worm", "tide": "ebb"})
+	_check(not Requests.done(book, catalog, Requests.find("goby_flood")), "a goby on the ebb does not count")
+	before = Requests.done_ids(book, catalog)
+	book.add({"species": "munjeolmangduk", "cm": 13.0, "place": "tidal_flat", "rig": "bottom", "bait": "worm", "tide": "flood"})
+	_check(Requests.done(book, catalog, Requests.find("goby_flood")) and Requests.news(before, book, catalog) == "의뢰 완료 · 들물에 문절망둑 낚기", "a goby on the flood finishes the tide request")
+	book.add({"species": "mid_latitude_catfish", "cm": 40.0, "place": "solgae_bend", "rig": "bottom", "bait": "worm", "time": "day", "weather": "clear"})
+	_check(not Requests.done(book, catalog, Requests.find("catfish_night")), "a catfish by day does not count")
+	before = Requests.done_ids(book, catalog)
+	book.add({"species": "mid_latitude_catfish", "cm": 42.0, "place": "solgae_bend", "rig": "bottom", "bait": "worm", "time": "night", "weather": "clear"})
+	book.add({"species": "nuchi", "cm": 35.0, "place": "solgae_bend", "rig": "bottom", "bait": "worm", "time": "day", "weather": "clear"})
+	_check(not Requests.done(book, catalog, Requests.find("nuchi_dawn")), "a nuchi by day does not count")
+	book.add({"species": "nuchi", "cm": 36.0, "place": "solgae_bend", "rig": "bottom", "bait": "worm", "time": "dawn", "weather": "clear"})
+	_check(Requests.news(before, book, catalog) == "의뢰 완료 · 밤에 중위도 메기 낚기, 새벽에 누치 낚기", "time requests finish: %s" % Requests.news(before, book, catalog))
 	var shown := Requests.lines(book, catalog)
-	_check(shown[0] == "완료 · 붕어 한 마리 낚기" and shown[-1] == "물고기 10종 낚기 · 5/10종", "the list marks done requests and counts the rest: %s" % str(shown))
+	_check(shown[0] == "완료 · 붕어 한 마리 낚기" and shown[-1] == "물고기 10종 낚기 · 8/10종", "the list marks done requests and counts the rest: %s" % str(shown))
 	_check(Requests.done_ids(book, catalog).size() == Requests.LIST.size() - 1, "all but ten kinds are done")
 
 	# Read again from the file, the same requests are done.

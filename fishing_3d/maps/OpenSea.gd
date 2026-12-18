@@ -156,6 +156,9 @@ func _weather(root:Node):
 		m.uv1_world_triplanar=true
 		m.uv1_scale=Vector3.ONE*scale
 	var made:={}
+	# Photoreal tier: 2K scans named in the place's "surface" look replace the
+	# flat 1K boat maps (painted gelcoat, non-slip deck, stainless steel).
+	var surf:Dictionary = look.get('surface',{}) if scanned else {}
 	var gel:=func(tint:Color)->StandardMaterial3D:
 		var m:=StandardMaterial3D.new()
 		m.albedo_color=tint
@@ -166,11 +169,23 @@ func _weather(root:Node):
 		m.normal_texture=tex.call('boat_gelcoat_nor')
 		m.normal_scale=.5
 		tri.call(m,.35)
+		if scanned and surf.has('boat_gelcoat'):
+			var s:=Fidelity.scan(surf['boat_gelcoat'])
+			if not s.is_empty():
+				m.normal_texture=s.normal
+				m.normal_scale=1.0
+				m.roughness=.8
+				m.roughness_texture=s.arm
+				m.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+				m.ao_enabled=true
+				m.ao_texture=s.arm
+				m.ao_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_RED
+				m.uv1_scale=Vector3.ONE*.5
 		return m
 	made['gelcoat']=gel.call(Color.WHITE)
 	made['trim']=gel.call(Color('e2e1dc'))
 	made['boot']=gel.call(Color('2a5aa8'))
-	made['roof']=gel.call(Color('3c6fb6'))
+	made['roof']=gel.call(Color('35619e') if scanned else Color('3c6fb6'))
 	var anti:=StandardMaterial3D.new()
 	anti.albedo_texture=tex.call('boat_antifoul_diff')
 	anti.roughness=.85
@@ -183,6 +198,9 @@ func _weather(root:Node):
 	deck.normal_texture=tex.call('concrete_floor_worn_001_nor')
 	deck.roughness_texture=tex.call('concrete_floor_worn_001_rough')
 	tri.call(deck,.8)
+	if scanned and surf.has('boat_deck'):
+		var scanned_deck:=Fidelity.scan_material(surf['boat_deck'],.8,Color('bfcbda'))
+		if scanned_deck!=null: deck=scanned_deck
 	made['deck']=deck
 	var steel:=StandardMaterial3D.new()
 	steel.albedo_color=Color('c8cbcd')
@@ -190,7 +208,34 @@ func _weather(root:Node):
 	steel.roughness=.35
 	steel.roughness_texture=tex.call('boat_gelcoat_rough')
 	tri.call(steel,1.5)
+	if scanned and surf.has('boat_steel'):
+		var s:=Fidelity.scan(surf['boat_steel'])
+		if not s.is_empty():
+			# Brushed stainless with the paint scan's scuffs, roughness and AO,
+			# keeping a cool steel albedo instead of the scan's own paint.
+			var st:=StandardMaterial3D.new()
+			st.albedo_color=Color('98a0a6')
+			st.metallic=.8
+			st.roughness=.5
+			st.normal_enabled=true
+			st.normal_texture=s.normal
+			st.ao_enabled=true
+			st.ao_texture=s.arm
+			st.ao_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_RED
+			st.roughness_texture=s.arm
+			st.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+			tri.call(st,1.2)
+			steel=st
 	made['steel']=steel
+	if scanned:
+		# Dark reflective wheelhouse glass with a cool marine sheen.
+		var glass:=StandardMaterial3D.new()
+		glass.albedo_color=Color('13212b')
+		glass.metallic=.55
+		glass.roughness=.06
+		glass.rim_enabled=true
+		glass.rim=.25
+		made['glass']=glass
 	for node in root.find_children('*','MeshInstance3D',true,false):
 		var mi:=node as MeshInstance3D
 		for i in mi.mesh.get_surface_count():

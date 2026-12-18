@@ -3,7 +3,8 @@
 python -I tools/scenery/check_web_pck.py <web export>/index.pck
 
 Looks for imported photoreal scans and tree atlases (.ctex payload names)
-and for the contents of place look specs and the Forward+ crown shader.
+and for the contents of place look specs, the Forward+ crown and mountain
+shaders, baked elevation grids and photographed skies.
 Bare path strings (the UID cache, a load() literal in a script) carry no
 data and are allowed.
 """
@@ -17,6 +18,9 @@ bad = {
     'imported photoreal texture': rb'imported/[a-z0-9_]+_(?:diff|nor|arm|color|normal)\.webp-[0-9a-f]{32}(?:\.(?:s3tc|etc2|bptc|astc))?\.ctex',
     'place look spec': rb'"trees":\s*\{"set"',
     'Forward+ crown shader': rb'ALPHA_ANTIALIASING_EDGE=\.3',
+    'Forward+ mountain shader': rb'uniform bool ground_air',
+    'elevation grid': rb'elevation-tiles-prod',
+    'photographed sky': rb'sky_[a-z0-9_]+\.hdr-[0-9a-f]{32}',
 }
 found = []
 for what, pat in bad.items():

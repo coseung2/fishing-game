@@ -30,11 +30,24 @@ func ground_color(x,z)->Color:
 	# Alpha 0: the muddy, leafy margin and lake bed.
 	if s<0:
 		var bed=Color('8a7d5e').lerp(Color('5e5741'),clampf(-s/8,0,1))
-		return Color(bed.r,bed.g,bed.b,0)
+		var out=Color(bed.r,bed.g,bed.b,0)
+		if scanned:
+			# Photoreal tier: wet dark tea-soaked mud at the waterline grading
+			# into the paler bed; the web keeps its flat mud.
+			var wet=clampf(1.0-smoothstep(0.0,1.3,-s),0.0,1.0)
+			return Color(bed.r*.6,bed.g*.56,bed.b*.48,0).lerp(out,wet*.35)
+		return out
 	if s<4:
 		var mud=Color('9a8c66').lerp(Color('8c8a5a'),.5+n*.5)
-		return Color(mud.r,mud.g,mud.b,smoothstep(1.5,4,s))
-	return Color('677a3c').lerp(Color('86843f'),.5+n*.5)*(.95+.08*n)
+		var out=Color(mud.r,mud.g,mud.b,smoothstep(1.5,4,s))
+		if scanned:
+			# Damp, darker band at the bank's foot.
+			var damp=1.0-smoothstep(0.0,1.4,s)
+			out=Color(out.r*(1.0-.4*damp),out.g*(1.0-.37*damp),out.b*(1.0-.36*damp),out.a)
+		return out
+	var land=Color('677a3c').lerp(Color('86843f'),.5+n*.5)*(.95+.08*n)
+	if scanned: land=Color(land.r*.9,land.g*1.02,land.b*.84)
+	return land
 func spawn()->Dictionary:
 	return {'position':Vector3(.4,DECK+.62,-1.6),'yaw':.18,'pitch':-.1}
 func reset_point()->Dictionary:
@@ -78,10 +91,12 @@ func _ready():
 		# Photoreal tier: the sky fills the shade cool and the haze turns paler,
 		# so shaded leaves and reeds keep their greens under the warm low sun
 		# instead of the whole bayou going one sepia tone.
-		air['ambient']=Color('b4c0cc')
-		air['fog_color']=Color('cdc9bc')
-		air['sun_color']=Color('ffd4a4')
-		air['fog_sky']=.38
+		air['ambient']=Color('b8c3cc')
+		air['ambient_energy']=.76
+		air['fog_color']=Color('cdc7b8')
+		air['sun_color']=Color('ffd49a')
+		air['sun_energy']=1.22
+		air['fog_sky']=.34
 	weather(air)
 	ridges(CENTER,250,-PI,PI,14,'4f5a36',.4,160,5.0)
 	life()
@@ -210,15 +225,21 @@ func bait_shop():
 	scenery('street_lamp_01',Vector3(2.6,height(2.6,37.5),37.5),4.6,PI,120)
 
 func cypresses():
-	var bark=StandardMaterial3D.new()
-	bark.albedo_texture=preload('res://assets/models/dead_tree_trunk_dead_tree_trunk_diff.jpg')
-	bark.normal_enabled=true
-	bark.normal_texture=preload('res://assets/models/dead_tree_trunk_dead_tree_trunk_nor_gl.jpg')
-	bark.albedo_color=Color('b3a796')
-	bark.uv1_triplanar=true
-	bark.uv1_world_triplanar=true
-	bark.uv1_scale=Vector3(.5,.25,.5)
-	bark.roughness=.95
+	var bark:Material
+	if scanned:
+		# Photoreal tier: fibrous bark from a 2K scan (paint key b3a796).
+		bark=paint('b3a796',.95)
+	else:
+		var bk:=StandardMaterial3D.new()
+		bk.albedo_texture=preload('res://assets/models/dead_tree_trunk_dead_tree_trunk_diff.jpg')
+		bk.normal_enabled=true
+		bk.normal_texture=preload('res://assets/models/dead_tree_trunk_dead_tree_trunk_nor_gl.jpg')
+		bk.albedo_color=Color('b3a796')
+		bk.uv1_triplanar=true
+		bk.uv1_world_triplanar=true
+		bk.uv1_scale=Vector3(.5,.25,.5)
+		bk.roughness=.95
+		bark=bk
 	var shapes=[]
 	for k in 3:
 		var flare=_build_randf_range(1.0,1.4)
@@ -243,6 +264,9 @@ func cypresses():
 		if Vector2(p.x,p.z-15).length()<14 or Vector2(p.x-11,p.z-43).length()<9: continue
 		# Keep a lane open ahead of the pier for casting.
 		if absf(p.x)<6 and p.z<0 and p.z>-36: continue
+		# Photoreal tier: wider clear water round the angler and pier so no
+		# near tree fills the frame; the far cypress wall frames the pool.
+		if scanned and absf(p.x)<11.0 and p.z<2.0 and p.z>-26.0: continue
 		var ok=true
 		for t in _trunks:
 			if Vector2(p.x-t.x,p.z-t.z).length()<4.5: ok=false
@@ -252,7 +276,7 @@ func cypresses():
 		var trunk_scale=_build_randf_range(.9,1.2)
 		var rot=_build_randf()*TAU
 		if scanned:
-			full.append(Transform3D(Basis(Vector3.UP,rot).scaled(Vector3(1.35,1,1.35)*13.0*s),Vector3(p.x,y-.4,p.z)))
+			full.append(Transform3D(Basis(Vector3.UP,rot).scaled(Vector3(1.08,1,1.08)*13.0*s),Vector3(p.x,y-.4,p.z)))
 		else:
 			var o=draw_mesh(self,shapes[count%3],Vector3(p.x,y,p.z),null)
 			o.scale=Vector3(s,s*trunk_scale,s)
@@ -273,12 +297,12 @@ func cypresses():
 			knees.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1,_build_randf_range(.5,1.4),1)),Vector3(p.x+cos(ang)*rr,-.25,p.z+sin(ang)*rr)))
 		count+=1
 	# The baked pine and fir fill their whole atlas cell, like old cypress.
-	if scanned: crowns(full,Vector3(.74,.82,.56),[0,2],'4c3c2e')
+	if scanned: crowns(full,Vector3(.66,.78,.56),[0,2],'4c3c2e')
 	else: crowns(crowns_at,Vector3(.74,.78,.5),[0,2,3],'4c3c2e')
 	var strand=QuadMesh.new()
 	strand.size=Vector2(1,1)
 	strand.center_offset=Vector3(0,-.5,0)
-	batch(strand,moss_at,windy(shaded('res://maps/Moss.gdshader',{'color':Color('6e7664') if scanned else Color('a3a890')})))
+	batch(strand,moss_at,windy(shaded('res://maps/Moss.gdshader',{'color':Color('7a8372') if scanned else Color('a3a890'),'clump':1.0 if scanned else 0.0})))
 	var knee=CylinderMesh.new()
 	knee.top_radius=.03
 	knee.bottom_radius=.17
@@ -309,7 +333,7 @@ func shoreline():
 	var strand=QuadMesh.new()
 	strand.size=Vector2(1,1)
 	strand.center_offset=Vector3(0,-.5,0)
-	batch(strand,moss_at,windy(shaded('res://maps/Moss.gdshader',{'color':Color('6e7664') if scanned else Color('a3a890')})))
+	batch(strand,moss_at,windy(shaded('res://maps/Moss.gdshader',{'color':Color('7a8372') if scanned else Color('a3a890'),'clump':1.0 if scanned else 0.0})))
 	# Cattails and sedge along the waterline, lily pads in the shallows.
 	var reeds_at=[]
 	var heads=[]
@@ -320,10 +344,16 @@ func shoreline():
 		if Vector2(p.x,p.z-15).length()<4 or absf(p.x)<2.5 and p.z>0: continue
 		var tall=_build_randf_range(.9,1.9)
 		var y=maxf(height(p.x,p.z),-.6)
-		reeds_at.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.25).scaled(Vector3(1,tall,1)),Vector3(p.x,y+tall*.5,p.z)))
+		var pose=Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.25).scaled(Vector3(1,tall,1)),Vector3(p.x,y+tall*.5,p.z))
+		if scanned:
+			# WeedsJS banding: cattails stand in marsh colonies, not one ring.
+			var colony=noise.get_noise_2d(p.x*.33+11,p.z*.33-6)+.35*sin(p.x*.4+p.z*.57)
+			if colony<.02: continue
+		reeds_at.append(pose)
 		if i%3==0: heads.append(Transform3D(Basis(),Vector3(p.x,y+tall*.92,p.z)))
-	if scanned: reeds(reeds_at,'5f6b36','96925a',.025,1.2)
+	if scanned: reeds(reeds_at,'56683a','93955a',.028,1.3)
 	else: reeds(reeds_at,'6f7b3c','a8a45e',.025,1.2)
+	if scanned: _bayou_plants()
 	var head=CylinderMesh.new()
 	head.top_radius=.035
 	head.bottom_radius=.035
@@ -341,6 +371,60 @@ func shoreline():
 		var r=radius_at(a)-_build_randf_range(1,6)
 		var p=CENTER+Vector3(cos(a)*r,0,sin(a)*r)
 		scenery(['dead_tree_trunk','dead_tree_trunk_02'][i%2],Vector3(p.x,-.35,p.z),_build_randf_range(4,7),_build_randf()*TAU,120)
+
+## Photoreal tier lakeside planting, banded by shore distance and depth as
+## WeedsJS does: sawgrass standing in shallow water, a cattail and sedge belt
+## at the waterline, then grass and ferns on the bank, each in noise colonies.
+## The pier lane, boathouse, bait shop and angler stay clear.
+func _bayou_plants():
+	var rng=RandomNumberGenerator.new()
+	rng.seed=184902
+	var marsh=[]
+	var edge_dark=[]
+	var edge_gold=[]
+	var bank=[]
+	var bank_tall=[]
+	var spots=[]
+	for i in 2900:
+		var a=rng.randf()*TAU
+		var off=rng.randf_range(-5.5,7.5)
+		var rr=radius_at(a)+off
+		var p=CENTER+Vector3(cos(a)*rr,0,sin(a)*rr)
+		var rot=rng.randf()*TAU
+		var sc=rng.randf_range(.8,1.3)
+		var pick=rng.randf()
+		var count=rng.randi_range(4,10)
+		var tall=rng.randf_range(.85,1.8)
+		var gh=rng.randf_range(.4,.9)
+		if Vector2(p.x,p.z-15).length()<6: continue
+		if absf(p.x)<5.0 and p.z>-5 and p.z<40: continue
+		if Vector2(p.x-11,p.z-43).length()<9: continue
+		var d=off
+		if d<-5.5 or d>12.0: continue
+		var y=height(p.x,p.z)
+		var colony=noise.get_noise_2d(p.x*.34+17,p.z*.34-12)+.35*noise.get_noise_2d(p.x*1.1-3,p.z*1.1+8)
+		if d<-0.4:
+			if colony<.14 or pick<.45: continue
+			blade_clump(marsh,p.x,y,p.z,rng,maxf(y,-.7),.5,.85,sc,.44,count)
+		elif d<1.4:
+			if colony<-.06: continue
+			var target=edge_dark if pick<.55 else edge_gold
+			blade_clump(target,p.x,y,p.z,rng,y-.04,tall*.8,tall,sc,.48,count+2)
+		elif d<8.0:
+			if colony<-.1 or pick<.45: continue
+			var target2=bank if pick<.7 else bank_tall
+			blade_clump(target2,p.x,y,p.z,rng,y-.03,gh*.8,gh,sc*.9,.52,count+3)
+		elif spots.size()<40 and d<12.0 and colony>.25 and pick>.55:
+			spots.append([p.x,y,p.z,rot,rng.randf_range(.7,1.5)])
+	reeds(marsh,'56683a','98995c',.036,1.35)
+	reeds(edge_dark,'4f6336','93955a',.034,1.25)
+	reeds(edge_gold,'6d7740','b6ad6d',.034,1.2)
+	reeds(bank,'63743a','a9aa62',.03,1.3)
+	reeds(bank_tall,'737c42','bcb36e',.03,1.2)
+	var plants=['fern_02','grass_medium_01','grass_medium_02','shrub_02','shrub_03','nettle_plant','weed_plant_02']
+	for k in spots.size():
+		var s=spots[k]
+		scenery(plants[k%plants.size()],Vector3(s[0],s[1]-.08,s[2]),s[4],s[3],72.0)
 
 func life():
 	flock(CENTER+Vector3(0,14,-10),34,3,1.7,Color('f7f6f0'),Color('e8e6dc'),2.6)

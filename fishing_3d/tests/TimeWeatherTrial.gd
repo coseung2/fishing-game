@@ -249,7 +249,8 @@ func lake_checks(folder: String) -> void:
 	check(lake.choose_outing(1), "a step at rest is taken")
 	check(lake.clock.period() == "dusk" and lake.clock.text() == "오후 5:50" and f.bite_conditions.time == "dusk", "a step later starts the outing in the evening: %s" % lake.conditions_text())
 	check(lake._later_notices.size() == 1 and lake._later_notices[0] == "다른 소식", "a step drops the news of a period: %s" % str(lake._later_notices))
-	check(lake.picker.hour.text.begins_with("지금 시간대  저녁  오후 5:50") and not lake.picker.earlier.disabled, "the picker shows the period and hour now: %s" % lake.picker.hour.text)
+	var hour_text: String = lake.picker.hour.text
+	check(hour_text.begins_with("시간대 저녁") and hour_text.contains(lake.clock.text()) and hour_text.contains("위아래 키") and not lake.picker.earlier.disabled, "the picker shows the period and hour now: %s" % lake.picker.hour.text)
 	check(lake.picker.earlier.custom_minimum_size.x >= 44.0 and lake.picker.earlier.custom_minimum_size.y >= 44.0, "the hour arrows are big enough to tap")
 	check(lake.picker.grow_vertical == Control.GROW_DIRECTION_BEGIN, "a long picker grows upward")
 	lake.choose_outing(1)
@@ -283,7 +284,7 @@ func lake_checks(folder: String) -> void:
 	f.phase = "wait"
 	check(not lake.choose_outing(1), "a step is refused while a cast is out")
 	check(f.bite_conditions.time == "dusk" and lake.clock.period() == "dusk" and lake.clock.text() == cast_text, "a refused step leaves the clock and the cast's hour")
-	check(lake.picker.hour.text.contains("채비를 거둔 뒤") and lake.picker.earlier.disabled and lake.picker.later.disabled, "the picker says to reel in first: %s" % lake.picker.hour.text)
+	check(lake.picker.hour.text.ends_with("채비 거둔 뒤 변경") and lake.picker.earlier.disabled and lake.picker.later.disabled, "the picker says to reel in first: %s" % lake.picker.hour.text)
 	lake._input(down)
 	check(lake.clock.period() == "dusk", "the down key is refused too while a cast is out")
 	# The clock runs on into the night while the line is still out.

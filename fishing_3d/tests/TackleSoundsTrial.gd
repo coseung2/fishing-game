@@ -1,0 +1,193 @@
+extends SceneTree
+## CI: (?m)^TACKLE_SOUNDS_TRIAL: [1-9]\d* checks, 0 failures$
+## The rod's and reel's sounds: a swish on the strike, a snap on a broken
+## line, a ratchet click for each stretch of line wound in and a drag click
+## for each stretch a fish takes. The clips are made in code (TackleSounds),
+## and the lake plays them only with sound on. Every save lives in a fresh
+## user:// folder that the test removes.
+
+const LAKE := preload("res://Lake.tscn")
+const TackleSounds := preload("res://scripts/audio/TackleSounds.gd")
+const PcmClip := preload("res://scripts/audio/PcmClip.gd")
+
+var lake: Node
+var checks := 0
+var failures := 0
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func check(ok: bool, description: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		printerr("TACKLE_SOUNDS_FAIL: ", description)
+
+
+func remove_tree(path: String) -> void:
+	for entry in DirAccess.get_files_at(path):
+		DirAccess.remove_absolute(path.path_join(entry))
+	for entry in DirAccess.get_directories_at(path):
+		remove_tree(path.path_join(entry))
+	DirAccess.remove_absolute(path)
+
+
+func peak(clip: AudioStreamWAV) -> int:
+	var top := 0
+	for i in range(0, clip.data.size(), 2):
+		top = maxi(top, absi(clip.data.decode_s16(i)))
+	return top
+
+
+func clip_checks() -> void:
+	var hush := PcmClip.make(&"hush", PackedFloat32Array([0.0, 0.0, 0.0]), 0.5, TackleSounds.RATE)
+	check(hush.resource_name == "hush" and hush.data.size() == 6 and hush.data.decode_s16(2) == 0, "a silent clip stays silent and does not divide by zero")
+	var loud := PcmClip.make(&"loud", PackedFloat32Array([0.0, -4.0, 2.0]), 0.5, TackleSounds.RATE)
+	check(loud.data.decode_s16(2) == -16384 and loud.data.decode_s16(4) == 8192 and loud.mix_rate == TackleSounds.RATE and loud.format == AudioStreamWAV.FORMAT_16_BITS, "the loudest sample is scaled to the peak asked for")
+	for kind in [TackleSounds.STRIKE, TackleSounds.SNAP, TackleSounds.REEL, TackleSounds.DRAG]:
+		var clip := TackleSounds.clip(kind)
+		check(clip != null and clip.format == AudioStreamWAV.FORMAT_16_BITS and clip.mix_rate == TackleSounds.RATE
+			and not clip.stereo and clip.loop_mode == AudioStreamWAV.LOOP_DISABLED, "%s is a mono one-shot" % kind)
+		if clip == null:
+			continue
+		var seconds := clip.data.size() / 2.0 / TackleSounds.RATE
+		check(absf(seconds - float(TackleSounds.SHAPE[kind][1])) < 0.002, "%s lasts %.3f s" % [kind, seconds])
+		var want := float(TackleSounds.SHAPE[kind][0]) * 32767.0
+		check(absf(peak(clip) - want) < want * 0.01, "%s peaks where it should: %d" % [kind, peak(clip)])
+		check(absi(clip.data.decode_s16(clip.data.size() - 2)) < 100, "%s ends in silence" % kind)
+		check(clip.data == TackleSounds.clip(kind).data, "%s is the same every time" % kind)
+	check(TackleSounds.clip(TackleSounds.SNAP).data.size() > TackleSounds.clip(TackleSounds.STRIKE).data.size(), "the snap rings longer than the swish")
+	check(TackleSounds.clip(TackleSounds.REEL).data.size() < 2000 and TackleSounds.clip(TackleSounds.DRAG).data.size() < 2000, "the clicks are short")
+	check(TackleSounds.clip(&"nothing") == null and TackleSounds.clip(StringName()) == null, "no clip for anything else")
+
+
+func count(heard: Array, kind: StringName) -> int:
+	return heard.filter(func(k): return k == kind).size()
+
+
+func spool_checks() -> void:
+	var spool := TackleSounds.new()
+	spool.begin(30.0)
+	var heard := []
+	var at := 30.0
+	for i in 30:
+		at -= 0.04
+		heard.append(spool.feed(at))
+	check(count(heard, TackleSounds.REEL) == 3 and count(heard, TackleSounds.DRAG) == 0, "1.2 m wound in makes three ratchet clicks: %s" % str(heard))
+	heard.clear()
+	for i in 10:
+		at += 0.05
+		heard.append(spool.feed(at))
+	check(count(heard, TackleSounds.DRAG) == 2 and count(heard, TackleSounds.REEL) == 0, "0.5 m taken by the fish makes two drag clicks: %s" % str(heard))
+	heard.clear()
+	for i in 10:
+		heard.append(spool.feed(at))
+	check(count(heard, StringName()) == 10, "a still line is quiet")
+	check(spool.feed(at - 5.0) == TackleSounds.REEL and spool.feed(at - 5.0) == StringName(), "a long jump makes one click, not a burst")
+	at -= 5.0
+	spool.feed(at - 0.3)
+	spool.begin(10.0)
+	check(spool.feed(9.9) == StringName(), "a new fight starts its count again")
+	check(spool.feed(INF) == StringName() and spool.feed(NAN) == StringName(), "a length that is not a number is quiet")
+	var fresh := TackleSounds.new()
+	check(fresh.feed(12.0) == StringName() and fresh.feed(11.6) == TackleSounds.REEL, "without begin the first length starts the count")
+	var shaky := TackleSounds.new()
+	shaky.begin(20.0)
+	var shook := [shaky.feed(19.7), shaky.feed(19.8), shaky.feed(19.5)]
+	check(count(shook, TackleSounds.REEL) == 1 and count(shook, TackleSounds.DRAG) == 0, "0.6 m wound in with 0.1 m given back between still clicks the ratchet: %s" % str(shook))
+	var creep := TackleSounds.new()
+	creep.begin(20.0)
+	var crept := []
+	var crept_at := 20.0
+	for i in 20:
+		crept_at -= 0.07
+		crept.append(creep.feed(crept_at))
+		crept_at += 0.02
+		crept.append(creep.feed(crept_at))
+	check(count(crept, TackleSounds.REEL) == 2 and count(crept, TackleSounds.DRAG) == 0, "1 m wound in net, with a little given back each turn, clicks the ratchet for the net run only: %s" % str(crept))
+	var rock := TackleSounds.new()
+	rock.begin(20.0)
+	var rocked := []
+	for i in 20:
+		rocked.append(rock.feed(20.1))
+		rocked.append(rock.feed(20.0))
+	check(count(rocked, TackleSounds.REEL) == 0 and count(rocked, TackleSounds.DRAG) == 0, "a rod rocking 0.1 m out and back makes no sound: %s" % str(rocked))
+
+
+func lake_checks(folder: String) -> void:
+	lake = LAKE.instantiate()
+	lake.save_path = folder.path_join("catch.json")
+	lake.aquarium_save_path = folder.path_join("decor.json")
+	lake._shop_profile_dir = folder
+	root.add_child(lake)
+	lake.set_process(false)
+	lake.set_physics_process(false)
+	lake.landing.set_process(false)
+	await process_frame
+
+	# A bite that cannot become a fight is cancelled, and nothing swishes.
+	lake.f.phase = "bite"
+	lake.f.index = -1
+	lake.f.click(true, lake.p, lake.w)
+	check(lake.f.phase == "idle" and lake.tackle_news == StringName(), "a bite that comes to nothing stays quiet")
+	# The real strike: a press on a bite, the same call that _input makes.
+	lake.f.phase = "bite"
+	lake.f.index = 3
+	lake.f.click(true, lake.p, lake.w)
+	check(lake.f.phase == "fight", "a press on a bite sets the hook")
+	check(lake.tackle_news == TackleSounds.STRIKE and lake.tackle_audio.stream != null and lake.tackle_audio.stream.resource_name == "strike", "a strike swishes")
+	check(not lake.tackle_audio.playing, "with sound off nothing plays")
+	var hooked_at := float(lake.f.state.distance)
+	check(is_equal_approx(lake.spool._last, hooked_at) and lake.spool.feed(hooked_at - 0.36) == TackleSounds.REEL, "the strike starts the reel count at the hooked distance")
+	var swish: AudioStreamWAV = lake.tackle_audio.stream
+	lake.f.state = {"distance": 30.0, "result": ""}
+	lake.spool.begin(30.0)
+	lake.f.state.distance = 29.6
+	lake._tackle_sounds("fight")
+	check(lake.tackle_news == TackleSounds.REEL and lake.spool_audio.stream.resource_name == "reel" and is_same(lake.tackle_audio.stream, swish), "winding clicks the ratchet on its own player")
+	lake.f.state.distance = 29.9
+	lake._tackle_sounds("fight")
+	check(lake.tackle_news == TackleSounds.DRAG and lake.spool_audio.stream.resource_name == "drag", "a run clicks the drag")
+	lake.f.phase = "idle"
+	lake.f.state.result = "line_break"
+	lake._tackle_sounds("fight")
+	check(lake.tackle_news == TackleSounds.SNAP and lake.tackle_audio.stream.resource_name == "snap", "a broken line snaps")
+	lake.tackle_news = StringName()
+	lake.f.state.result = "slack_lost"
+	lake._tackle_sounds("fight")
+	lake._tackle_sounds("bite")
+	lake._tackle_sounds("idle")
+	check(lake.tackle_news == StringName(), "a slack line, a missed bite and an idle rod make no rod sound")
+	check(is_same(lake.tackle_clip(TackleSounds.STRIKE), swish), "each clip is made once")
+
+	lake.set_audio(true)
+	lake.f.phase = "bite"
+	lake.f.index = 3
+	lake.f.click(true, lake.p, lake.w)
+	check(lake.tackle_audio.playing, "with sound on the strike plays")
+	lake.set_audio(false)
+	check(not lake.tackle_audio.playing and not lake.spool_audio.playing, "turning sound off stops the rod and reel")
+	lake.f.phase = "idle"
+	# Let the audio thread let go of the stopped clips, as MapCatalogTrial does.
+	for i in 30:
+		await process_frame
+	lake.free()
+	lake = null
+
+
+func run() -> void:
+	clip_checks()
+	spool_checks()
+	var folder := "user://tackle-sounds-" + Crypto.new().generate_random_bytes(12).hex_encode()
+	if DirAccess.make_dir_absolute(folder) != OK:
+		check(false, "make a fresh folder")
+	else:
+		await lake_checks(folder)
+		remove_tree(folder)
+		check(not DirAccess.dir_exists_absolute(folder), "the trial folder is removed")
+	if is_instance_valid(lake):
+		lake.free()
+	print("TACKLE_SOUNDS_TRIAL: %d checks, %d failures" % [checks, failures])
+	quit(0 if failures == 0 else 1)

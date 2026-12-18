@@ -10,6 +10,7 @@ const Feeding := preload("res://scripts/fishing/Feeding.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
 
 var checks := 0
+var _catalog: Array = []
 var failures := 0
 
 
@@ -42,19 +43,54 @@ func nothing(_weights: Array) -> Array:
 	return [0]
 
 
+## A mode that keys every place by species id, with one stray id that isn't in
+## the catalog and must not thin out the real fish's share.
+func by_species_id(weights: Array) -> Dictionary:
+	var out := {"not_a_fish": 100}
+	for i in mini(weights.size(), _catalog.size()):
+		if float(weights[i]) > 0.0:
+			out[str(_catalog[i].species_id)] = weights[i]
+	return out
+
+
 func run() -> void:
 	var catalog := load_catalog()
 	check(catalog.size() == 160, "the catalog loads")
 
 	var carp := row_of(catalog, "crucian_carp")
-	check(", ".join(BookHints.places_for(catalog, carp)) == "산빛 저수지, 솔개 물굽이, 후지 호숫가", "crucian carp bites at three places: %s" % str(BookHints.places_for(catalog, carp)))
-	check(BookHints.line(catalog, carp) == "산빛 저수지·솔개 물굽이 외 1곳  ·  새벽·저녁에 잘 물어요", "the carp line: %s" % BookHints.line(catalog, carp))
+	check(", ".join(BookHints.places_for(catalog, carp)) == "후지 호숫가, 솔개 물굽이, 산빛 저수지", "crucian carp bites at three places, likeliest first: %s" % str(BookHints.places_for(catalog, carp)))
+	check(BookHints.line(catalog, carp) == "후지 호숫가·솔개 물굽이 외 1곳  ·  새벽·저녁에 잘 물어요", "the carp line: %s" % BookHints.line(catalog, carp))
+	var common_carp := row_of(catalog, "mid_latitude_carp")
+	check(BookHints.line(catalog, common_carp) == "후지 호숫가·솔개 물굽이 외 2곳  ·  새벽·저녁에 잘 물어요", "the common carp leads with Fuji, where it is a fifth of the draw: %s" % BookHints.line(catalog, common_carp))
 	var catfish := row_of(catalog, "mid_latitude_catfish")
-	check(BookHints.line(catalog, catfish).ends_with("새벽·저녁·밤에 잘 물어요"), "the catfish bites best from dusk through dawn: %s" % BookHints.line(catalog, catfish))
+	check(BookHints.line(catalog, catfish) == "카심부 여울·솔개 물굽이 외 1곳  ·  새벽·저녁·밤에 잘 물어요", "the catfish leads with the riffle, where it is the only fish: %s" % BookHints.line(catalog, catfish))
+	var bluegill := row_of(catalog, "bluegill")
+	check(BookHints.places_for(catalog, bluegill).size() > 1 and BookHints.places_for(catalog, bluegill)[0] == "후지 호숫가", "the bluegill leads with Fuji: %s" % str(BookHints.places_for(catalog, bluegill)))
+	var bingeo := row_of(catalog, "bingeo")
+	check(", ".join(BookHints.places_for(catalog, bingeo)) == "후지 호숫가, 산빛 저수지", "the smelt leads with Fuji: %s" % str(BookHints.places_for(catalog, bingeo)))
+	check(is_equal_approx(BookHints.chance_at([1, 0, 3], catalog[2], 2), 0.75) and BookHints.chance_at([1, 0, 3], catalog[1], 1) == 0.0 and BookHints.chance_at([], catalog[0], 0) == 1.0, "a place's chance is the row's weight over the place's total")
+	_catalog = catalog
+	check(BookHints.places_for(catalog, carp, Callable(self, "by_species_id")) == BookHints.places_for(catalog, carp), "a mode keyed by species id names the same places in the same order: %s" % str(BookHints.places_for(catalog, carp, Callable(self, "by_species_id"))))
+	var by_id := {str(catalog[2].species_id): 1, str(catalog[1].species_id): 3, "not_a_fish": 4}
+	check(is_equal_approx(BookHints.chance_at(by_id, catalog[2], 2, catalog), 0.25) and is_equal_approx(BookHints.chance_at(by_id, catalog[2], 2), 0.125), "a table by species id counts only the catalog's fish when given the catalog")
+	var made_up := [
+		{"title": "물 A", "species": {str(catalog[2].species_id): 1, str(catalog[1].species_id): 1}},
+		{"title": "물 B", "species": [0, 1, 3]},
+		{"title": "물 C", "species": 5},
+		{"title": "물 D", "species": {}},
+		{"title": "물 E"},
+		{"species": [0, 1, 3]},
+		{"title": "", "species": [0, 1, 3]},
+		{"title": null, "species": [0, 1, 3]},
+		{"title": 7, "species": [0, 1, 3]},
+		"물 F",
+		7,
+	]
+	check(", ".join(BookHints.rank_places(made_up, catalog, 2)) == "물 B, 물 A", "a place may keep its table by species id, and a place with no table, no name or no place at all is left out: %s" % str(BookHints.rank_places(made_up, catalog, 2)))
 	var shiri := row_of(catalog, "shiri")
-	check(BookHints.line(catalog, shiri) == "산빛 저수지·물안개 계곡  ·  낮에 잘 물어요", "a small day fish bites best in the day: %s" % BookHints.line(catalog, shiri))
+	check(BookHints.line(catalog, shiri) == "물안개 계곡·산빛 저수지  ·  낮에 가장 잘 물어요", "a small day fish bites best in the day: %s" % BookHints.line(catalog, shiri))
 	var minnow := row_of(catalog, "mid_latitude_minnow")
-	check(BookHints.line(catalog, minnow) == "산빛 저수지  ·  낮에 잘 물어요", "one place needs no count: %s" % BookHints.line(catalog, minnow))
+	check(BookHints.line(catalog, minnow) == "산빛 저수지  ·  낮에 가장 잘 물어요", "one place needs no count: %s" % BookHints.line(catalog, minnow))
 
 	var plain := -1
 	for i in catalog.size():
@@ -64,12 +100,25 @@ func run() -> void:
 	check(plain >= 0 and BookHints.best_times(str(catalog[plain].species_id)).is_empty() and not BookHints.line(catalog, plain).contains("잘 물어요"), "a fish with the usual odds all day gets no time")
 	check(BookHints.best_times("").is_empty() and BookHints.best_times("not_a_fish").is_empty(), "an unknown fish gets no time")
 
+	check(BookHints.feeds_strongly("crucian_carp") and not BookHints.feeds_strongly("shiri") and not BookHints.feeds_strongly("not_a_fish"), "only a real lift counts as biting strongly")
+	var gamseongdom := row_of(catalog, "gamseongdom")
+	check(BookHints.line(catalog, gamseongdom) == "솔바람항 방파제·검은여 갯바위 외 1곳  ·  새벽·저녁에 잘 물어요", "the longest hint: %s" % BookHints.line(catalog, gamseongdom))
+
 	var everywhere := true
 	var counted := true
+	var ordered := true
 	for i in catalog.size():
 		var places := BookHints.places_for(catalog, i)
 		if places.is_empty():
 			everywhere = false
+		var last := INF
+		for title in places:
+			for place in MapCatalog.PLACES:
+				if str(place.title) == title:
+					var share := BookHints.chance_at(place.species, catalog[i], i)
+					if share > last:
+						ordered = false
+					last = share
 		for place in MapCatalog.PLACES:
 			var bites := BiteModel.place_share(place.species, catalog[i], i) > 0.0
 			if bites != places.has(str(place.title)):
@@ -79,6 +128,7 @@ func run() -> void:
 			counted = false
 	check(everywhere, "every fish in the catalog bites somewhere the game can go")
 	check(counted, "every line names exactly the places whose weights let the fish bite")
+	check(ordered, "every line names first the places where the fish is the biggest part of the draw")
 
 	check(BookHints.places_for(catalog, carp, Callable(self, "nothing")).is_empty() and BookHints.line(catalog, carp, Callable(self, "nothing")) == "", "a fish that can't bite anywhere in this mode gets no hint")
 	check(BookHints.places_for(catalog, -1).is_empty() and BookHints.places_for(catalog, catalog.size()).is_empty(), "rows outside the catalog get no places")

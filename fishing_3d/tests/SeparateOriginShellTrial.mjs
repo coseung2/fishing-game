@@ -41,7 +41,7 @@ function fixture(B,stockShell,presetText){
 function mockPage(html,{
   href=A+'/',baseURI=href,locationOrigin=new URL(href).origin,frame=false,secure=true,worker=false,
   methods=true,offered=own,inventory=[{name:'/userfs',version:21}],data=items(),delayTransaction=false,
-  failMode='',wrongStore=false,badMount=false,shared=null
+  failMode='',wrongStore=false,badMount=false,shared=null,scriptFailure=false,missingFeatures=false
 }={}){
   const seen={locks:0,lock:null,releases:0,lists:0,opens:0,dbCloses:0,tx:0,updatesAborted:0,
     txAborts:0,engineJS:0,wasm:0,pck:0,starts:0,splash:0,writes:0,active:null,
@@ -55,6 +55,7 @@ function mockPage(html,{
     append(...els){this.children.push(...els);}
     contains(el){return this.children.includes(el);}
     remove(){}
+    setAttribute(name,value){this[name]=value;}
     removeAttribute(){}
     set src(_){if(this.id==='status-splash')seen.splash++;}
   }
@@ -130,8 +131,9 @@ function mockPage(html,{
     createElement:t=>t==='script'?{remove(){}}:new Element(t),
     createTextNode:text=>({text}),head:{appendChild(tag){
       seen.engineJS++;assert.ok(seen.lock);assert.equal(tag.src,A+'/index.js');assert.match(tag.integrity,/^sha256-/);
+      if(scriptFailure){queueMicrotask(()=>tag.onerror?.());return;}
       ctx.Engine=class {
-        static getMissingFeatures(q){assert.equal(q.threads,false);return [];}
+        static getMissingFeatures(q){assert.equal(q.threads,false);return missingFeatures?['synthetic feature']:[];}
         constructor(config){assert.deepEqual(Array.from(config.persistentPaths),['/userfs']);this.c=config;}
         async init(exe){assert.equal(exe,'index');assert.ok(seen.lock);seen.wasm++;if(badMount)this.c.onPrint('IndexedDB not available: fixture');}
         async startGame(config){
@@ -151,7 +153,8 @@ function mockPage(html,{
   const src=html.slice(html.indexOf('<script>')+8,html.indexOf('</script>'));
   vm.runInNewContext(src,ctx,{filename:'generated-isolated-stock-index.js',timeout:1000});
   const actionNode=nodes.get('separate-origin-actions');
-  return {seen,ctx,status:()=>nodes.get('separate-origin-status').textContent,buttons:()=>actionNode.children.map(n=>n.textContent),
+  return {seen,ctx,status:()=>nodes.get('separate-origin-status').textContent,
+    code:()=>nodes.get('separate-origin-entry')['data-block-code']??null,buttons:()=>actionNode.children.map(n=>n.textContent),
     click(label,isTrusted=true){const btn=actionNode.children.find(x=>x.textContent===label);assert.ok(btn,'no actual fixture button: '+label);btn.listeners.click({isTrusted});},
     emit(name,n={}){for(const f of [...(events.get(name)??[])])f(n);}
   };
@@ -200,8 +203,63 @@ function stopWithNoStart(m){
   assert.deepEqual(m.buttons(),[]);
 }
 
-export function installSeparateOriginTests(B,stockShell,presetText,builderURL){
-  const F=fixture(B,stockShell,presetText);
+// Names from pinned Godot 4.6.1 GLES3 shader SCsubs plus its Python title-case builder.
+const shaderNames=['canvas','feed','scene','sky','canvas_occlusion','canvas_sdf','particles','particles_copy',
+  'skeleton','copy','cubemap_filter','glow','post'].map(n=>
+    n.split('_').map(word=>word[0].toUpperCase()+word.slice(1)).join('')+'ShaderGLES3');
+const shaderCache=root+'/shader_cache';
+const catchLog=root+'/reservoir_demo_v1.catch-log-v1.json';
+const six=[v1,v1+'.bak',v2,v2+'.bak',catchLog,catchLog+'.bak'];
+const hashDir='0123456789abcdef'.repeat(4);
+function sixWithCache(){
+  const saveRows=six.map((key,i)=>[key,{...file(),contents:new Uint8Array(Buffer.from(JSON.stringify({synthetic:i+1})))}]);
+  const cacheRows=[[shaderCache,dir()],...shaderNames.flatMap(n=>[
+    [shaderCache+'/'+n,dir()],[shaderCache+'/'+n+'/'+hashDir,dir()]
+  ])];
+  return items([...saveRows,...cacheRows].sort(([a],[b])=>a<b?-1:a>b?1:0));
+}
+
+/* Also callable against the sealed preimage to prove the old false rejection, no device. */
+export async function probeShaderCacheReopen(B,stockShell,presetText){
+  const F=fixture(B,stockShell,presetText),data=sixWithCache();
+  const identities=()=>six.map(k=>B.sha(data.get(k).contents));
+  const before=identities();
+  const m=mockPage(F.html(),{data,delayTransaction:true});
+  await until(()=>m.seen.finishTx||m.seen.releases===1);
+  assert.equal(m.seen.engineJS,0);assert.equal(m.seen.writes,0);
+  if(m.seen.finishTx)m.seen.finishTx();
+  await until(()=>m.seen.starts===1||m.seen.releases===1);
+  const counts={started:m.seen.starts,engineJS:m.seen.engineJS,readonly:m.seen.tx,
+    opens:m.seen.opens,writes:m.seen.writes,sameSix:before.length===6&&
+      before.every((digest,i)=>digest===identities()[i]),code:m.code()};
+  if(m.seen.onExit){m.seen.onExit(0);await until(()=>m.seen.releases===1);}
+  return counts;
+}
+
+// Reconstruct the other reviewed fixture only in the test. Both whole-file
+// hashes must match authoritative bytes; keep all earlier scenarios on old.
+function presetPair(B,checked){
+  const historicalHash='3269555596e0003c71914260fd8ced74a72aa1509e82783b424624eedb6832b7';
+  const mountainHash='672ff2f8a994368e36ef4ef260564e8ceaa5e319e4935bcd7d9975a93dbbba7e';
+  const oldFilter='exclude_filter="tools/*,tests/*,assets/library/*,assets/photoreal/*,maps/photoreal/*,CrownLit*,Gallery*"';
+  const newFilter=oldFilter.replace('maps/photoreal/*,','maps/photoreal/*,maps/Mountain.gdshader,');
+  const sourceHash=B.sha(checked);
+  assert.ok(sourceHash===historicalHash||sourceHash===mountainHash,'unreviewed preset fixture');
+  const latest=sourceHash===mountainHash,lines=checked.split('\n');
+  for(const i of [6,25,45]){
+    assert.equal(lines[i],latest?newFilter:oldFilter);
+    lines[i]=latest?oldFilter:newFilter;
+  }
+  const pair=latest?[lines.join('\n'),checked]:[checked,lines.join('\n')];
+  assert.equal(B.sha(pair[0]),historicalHash);
+  assert.equal(B.sha(pair[1]),mountainHash);
+  return pair;
+}
+
+export function installSeparateOriginTests(B,stockShell,presetText,builderURL,independentlyCheckedCurrent=null){
+  const [historical,mountainExcluded]=presetPair(B,presetText);
+  if(independentlyCheckedCurrent!==null)assert.equal(mountainExcluded,independentlyCheckedCurrent);
+  const F=fixture(B,stockShell,historical);
   test('origin pair: actual tuple, canonical production HTTPS or numeric-loopback QA only',()=>{
     assert.deepEqual(Array.from(B.deploymentPair(A,L)),[A,L]);
     assert.deepEqual(Array.from(B.deploymentPair('http://127.0.0.1:18746','http://127.0.0.1:18745')),
@@ -228,6 +286,16 @@ export function installSeparateOriginTests(B,stockShell,presetText,builderURL){
     assert.equal(otherwiseStock.replace('"godotPoolSize":8','"godotPoolSize":4'),F.stockHtml);
     assert.doesNotThrow(()=>F.html());
     assert.throws(()=>F.html({stockHtml:otherwiseStock}),/exact unthreaded ordinary release export settings/);
+  });
+  test('both exact whole-preset revisions admit identical HTML; an unrelated one-field edit fails',()=>{
+    const latest=independentlyCheckedCurrent??mountainExcluded;
+    const prior=F.html();
+    assert.equal(F.html({presetText:latest}),prior);
+    for(const allowed of [historical,latest]){
+      const unrelated=allowed.replace('html/canvas_resize_policy=2','html/canvas_resize_policy=1');
+      assert.notEqual(unrelated,allowed);
+      assert.throws(()=>F.html({presetText:unrelated}),/reviewed SaveSession\.html \/ export_presets\.cfg source bytes changed/);
+    }
   });
   test('actual CLI logic: exclusively generate one guarded index, equal all asset bytes, and refuse alias/extra old bootstrap',()=>{
     const mk=()=>memoryFs(F,builderURL);
@@ -333,6 +401,55 @@ export function installSeparateOriginTests(B,stockShell,presetText,builderURL){
     assert.equal(m.seen.engineJS,1);assert.equal(m.seen.pck,0);assert.equal(m.seen.starts,0);
     assert.equal(m.seen.releases,0);assert.equal(m.seen.writes,0);
     assert.ok(m.ctx.SanbitProfileBootV1);
+  });
+  test('pinned WebGL directory tree and six saves reopen only after completed readonly scan',async()=>{
+    // Check the same scoped cache and six save identities under both approved preset revisions.
+    for(const approved of [historical,independentlyCheckedCurrent??mountainExcluded]){
+      assert.deepEqual(await probeShaderCacheReopen(B,stockShell,approved),
+        {started:1,engineJS:1,readonly:1,opens:1,writes:0,sameSix:true,code:null});
+    }
+  });
+  test('shader-cache scope is directories only, with exact names, hash shape and ancestor evidence',async()=>{
+    const type=shaderCache+'/SceneShaderGLES3',key=type+'/'+hashDir;
+    for(const [update,expected] of [
+      [rows=>rows.set(shaderCache,file()),'META'],
+      [rows=>rows.set(type,file()),'META'],
+      [rows=>rows.set(key,file()),'META'],
+      [rows=>rows.set(key+'/'+hashDir+'.cache',file()),'KEY'],
+      [rows=>rows.set(shaderCache+'/UnknownShaderGLES3',dir()),'KEY'],
+      [rows=>rows.set(type+'/'+hashDir.toUpperCase(),dir()),'KEY'],
+      [rows=>rows.set(type+'/'+hashDir.slice(1),dir()),'KEY'],
+      [rows=>rows.delete(type),'LAYOUT'],
+      [rows=>rows.delete(shaderCache),'LAYOUT'],
+      [rows=>rows.delete(root),'LAYOUT'],
+      [rows=>rows.delete(v1),'LAYOUT'],
+      [rows=>rows.set(v1+'.tmp',file()),'STAGE'],
+      [rows=>rows.set(root+'/not-owned.json',file()),'KEY']
+    ]){
+      const data=sixWithCache();update(data);
+      const m=mockPage(F.html(),{data});
+      await until(()=>m.seen.releases===1);stopWithNoStart(m);assert.equal(m.code(),expected);
+    }
+    // A real scoped project remains established with no catches.
+    const onlyDirs=sixWithCache();for(const k of six)onlyDirs.delete(k);
+    const emptyReopen=mockPage(F.html(),{data:onlyDirs});await until(()=>emptyReopen.seen.starts===1);
+    assert.deepEqual(emptyReopen.buttons(),[]);emptyReopen.seen.onExit(0);
+    await until(()=>emptyReopen.seen.releases===1);
+  });
+  test('finite local denial codes separate list, schema, scope, lock, script and feature failures',async()=>{
+    for(const [opts,code,scriptRequests] of [
+      [{methods:false},'LOCK',0],[{offered:null},'LOCK',0],[{href:L+'/'},'SCOPE',0],
+      [{inventory:()=>{throw Error('PRIVATE_SENTINEL_URL');}},'LIST',0],
+      [{inventory:[{name:'/userfs',version:22}]},'SCHEMA',0],
+      [{failMode:'upgrade'},'SCHEMA',0],[{scriptFailure:true},'SCRIPT',1],[{missingFeatures:true},'FEATURE',1]
+    ]){
+      const m=mockPage(F.html(),opts);
+      await until(()=>m.code()!==null);
+      assert.equal(m.code(),code);assert.equal(m.seen.engineJS,scriptRequests);
+      assert.equal(m.seen.wasm,0);assert.equal(m.seen.starts,0);assert.equal(m.seen.writes,0);
+      assert.doesNotMatch(m.status(),/PRIVATE_SENTINEL_URL|\/userfs|Evening Angler|index\.js|https?:/);
+      assert.match(m.status(),new RegExp('확인 코드: '+code));
+    }
   });
 }
 if(import.meta.url.startsWith('file:')){

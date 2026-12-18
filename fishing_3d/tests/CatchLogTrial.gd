@@ -151,6 +151,9 @@ func _run() -> void:
 	actor._cast_spotted = true
 	var entry: Dictionary = actor._catch_entry(carp_row, 24.0)
 	_check(entry == {"species": "crucian_carp", "name": carp_name, "cm": 24.0, "rig": "bottom", "bait": "worm", "spot": "drop_off", "place": "sanbit_reservoir", "weather": "mist"}, "the catch entry carries how it was caught")
+	actor.bite_conditions = {"weather": "mist", "tide": "flood"}
+	_check(actor._catch_entry(carp_row, 24.0).get("tide", "") == "flood", "the catch entry carries the tide where there is one")
+	actor.bite_conditions = {"weather": "mist"}
 	actor.spot_conditions = {}
 	_check(actor._catch_entry(carp_row, 24.0).spot == "open", "open water at a place with spots is kept as open water")
 	actor._cast_spotted = false
