@@ -46,6 +46,10 @@ func _run() -> void:
 
 	# An empty log.
 	_check(View.summary(book, catalog) == PackedStringArray([View.EMPTY]), "an empty log says so")
+	var blank := LogPanel.new()
+	blank.show_list(book, catalog)
+	_check(blank.shown() == PackedStringArray([LogPanel.TITLE, View.EMPTY]), "an empty page has a plain title")
+	blank.free()
 	_check(View.records(book, catalog, "crucian_carp") == PackedStringArray([View.UNCAUGHT]) and View.learned(book, "crucian_carp").is_empty(), "an uncaught fish says so")
 
 	var carp := _row(catalog, "crucian_carp")
@@ -53,7 +57,7 @@ func _run() -> void:
 	_check(carp >= 0 and big >= 0, "the catalog has both carp")
 	var carp_name := str(catalog[carp].name)
 	var big_name := str(catalog[big].name)
-	book.add({"species": "mid_latitude_carp", "cm": 41.5, "place": "solgae_bend", "spot": "deep", "rig": "bottom", "bait": "worm"})
+	book.add({"species": "mid_latitude_carp", "cm": 41.5, "place": "solgae_bend", "spot": "deep", "rig": "bottom", "bait": "worm", "time": "dawn", "weather": "mist"})
 	book.add({"species": "crucian_carp", "cm": 22.0, "place": "sanbit_reservoir", "rig": "float", "bait": "worm"})
 	book.add({"species": "crucian_carp", "cm": 18.5, "place": "solgae_bend", "spot": "edge", "rig": "float_shallow", "bait": "shrimp"})
 	var fish := book.species()
@@ -72,12 +76,13 @@ func _run() -> void:
 	# One fish.
 	_check(View.records(book, catalog, "crucian_carp") == PackedStringArray(["개인 최고 22.0cm · 산빛 저수지", "산빛 저수지 22.0cm", "솔개 물굽이 18.5cm"]), "a fish's records, longest place first")
 	_check(View.records(book, catalog, "mid_latitude_carp") == PackedStringArray(["개인 최고 41.5cm · 솔개 물굽이"]), "a fish from one place has one line")
-	_check(View.learned(book, "crucian_carp") == PackedStringArray(["장소 · 산빛 저수지, 솔개 물굽이", "자리 · 물가 가장자리", "채비 · 찌 채비 · 기본, 찌 채비 · 얕게", "미끼 · 지렁이, 새우"]), "a fish's learned conditions in words: %s" % str(View.learned(book, "crucian_carp")))
+	_check(book.learned("mid_latitude_carp").has("weather") and View.learned(book, "mid_latitude_carp") == PackedStringArray(["장소: 솔개 물굽이", "자리: 깊은 곳", "채비: 바닥 채비", "미끼: 지렁이"]), "time and weather stay in the log but off the page: %s" % str(View.learned(book, "mid_latitude_carp")))
+	_check(View.learned(book, "crucian_carp") == PackedStringArray(["장소: 산빛 저수지, 솔개 물굽이", "자리: 물가 가장자리", "채비: 찌 채비 · 기본, 찌 채비 · 얕게", "미끼: 지렁이, 새우"]), "a fish's learned conditions in words: %s" % str(View.learned(book, "crucian_carp")))
 
 	# The page.
 	var page := LogPanel.new()
 	page.show_list(book, catalog)
-	_check(page.shown()[0] == "조과 일지 · 3마리" and page.shown().slice(1) == listed, "the page lists the fish")
+	_check(page.shown()[0] == "조과 일지 · 2종 · 총 3마리" and page.shown().slice(1) == listed, "the page lists the fish")
 	page.show_fish(book, catalog, "crucian_carp", carp_name)
 	var expected := PackedStringArray(["조과 일지 · %s" % carp_name])
 	expected.append_array(View.records(book, catalog, "crucian_carp"))

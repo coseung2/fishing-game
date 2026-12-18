@@ -23,9 +23,12 @@ func _init() -> void:
 	add_child(body)
 
 
-## The list of fish with records.
+## The list of fish with records, titled with how many kinds of fish and
+## how many catches in all.
 func show_list(book: CatchLog, catalog: Array) -> void:
-	_fill("%s · %d마리" % [TITLE, book.count()], View.summary(book, catalog))
+	var kinds := book.species().size()
+	var title := TITLE if kinds == 0 else "%s · %d종 · 총 %d마리" % [TITLE, kinds, book.count()]
+	_fill(title, View.summary(book, catalog))
 
 
 ## One fish: its records, then the conditions learned for it.
