@@ -30,16 +30,6 @@ vec3 lin(vec3 c) {
 }
 #endif
 
-void vertex() {
-	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	if (swell > 0.0) {
-		float s = sin(dot(wp.xz, vec2(0.11, 0.19)) - TIME * 0.9) * 0.6
-			+ sin(dot(wp.xz, vec2(-0.23, 0.07)) - TIME * 1.3) * 0.4;
-		VERTEX.y += swell * s;
-		wp.y += swell * s;
-	}
-}
-
 float h(vec2 p) {
 	vec3 q = fract(p.xyx * 0.1031);
 	q += dot(q, q.yzx + 33.33);
@@ -52,6 +42,48 @@ float n(vec2 p) {
 	f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x),
 		mix(h(i + vec2(0.0, 1.0)), h(i + 1.0), f.x), f.y);
+}
+
+// A sum of wave trains in different directions and lengths, each bent by
+// noise. One train alone draws straight parallel crests (the old look: the
+// same 0.4 m stripes running one way across every lake); several crossing
+// trains and a warped domain read as a real wind-roughened surface. Each
+// train fades out before it gets finer than a pixel.
+const float WAVE_ANGLE[5] = float[](-0.95, -0.42, 0.0, 0.47, 1.02);
+const float WAVE_K[5] = float[](8.3, 11.9, 15.5, 19.7, 25.1);
+const float WAVE_A[5] = float[](0.2, 0.24, 0.26, 0.18, 0.12);
+float waves(vec2 x, float t, float l, out float slope) {
+	vec2 warp = vec2(n(x * 0.43 + vec2(t * 0.21, 3.1)), n(x * 0.43 + vec2(7.7, -t * 0.17))) - 0.5;
+	x += warp * 1.1;
+	float sum = 0.0;
+	slope = 0.0;
+	for (int i = 0; i < 5; i++) {
+		float a = WAVE_ANGLE[i];
+		vec2 d = vec2(WIND.x * cos(a) - WIND.y * sin(a), WIND.x * sin(a) + WIND.y * cos(a));
+		float k = WAVE_K[i];
+		float ph = k * dot(x, d) - TIME * 2.16 * sqrt(k / 15.5) + 1.45 * l + float(i) * 1.7;
+		float res = 1.0 - smoothstep(0.55, 1.65, fwidth(ph));
+		// Each train swells and fades across the water, so crests come in
+		// patches instead of running unbroken to the far shore.
+		float spread = 0.55 + 0.9 * n(x * 0.21 + vec2(float(i) * 5.3, t * 0.13));
+		sum += sin(ph) * WAVE_A[i] * res * spread;
+		slope += cos(ph) * WAVE_A[i] * res * spread;
+	}
+	return sum;
+}
+
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	if (swell > 0.0) {
+		// Three swells from different bearings, their height varying across
+		// the sea, so the rolls never line up into a regular corrugation.
+		float m = 0.65 + 0.7 * n(wp.xz * 0.013 + vec2(TIME * 0.02, 0.0));
+		float s = (sin(dot(wp.xz, vec2(0.11, 0.19)) - TIME * 0.9) * 0.5
+			+ sin(dot(wp.xz, vec2(-0.23, 0.07)) - TIME * 1.3) * 0.3
+			+ sin(dot(wp.xz, vec2(0.05, -0.29)) - TIME * 1.7 + 2.0 * n(wp.xz * 0.031)) * 0.2) * m;
+		VERTEX.y += swell * s;
+		wp.y += swell * s;
+	}
 }
 
 void fragment() {
@@ -67,20 +99,18 @@ void fragment() {
 	float downward = clamp(-look_y, 0.0, 1.0);
 	float near_water = 1.0 - smoothstep(6.0, 24.0, eye_distance);
 	vec2 drift = wp.xz - flow * TIME;
-	vec2 p = drift * vec2(1.7, 5.8);
+	// Grain stretched along the wind (as wind-roughened water looks), not
+	// along the world axes, where it lined up into horizontal streaks.
+	vec2 p = vec2(dot(drift, WIND), dot(drift, vec2(-WIND.y, WIND.x))) * vec2(2.4, 4.1);
 	float t = TIME * 0.36;
 	float f = n(p + t) - 0.5;
 	float g = n(p * 2.37 - t * 1.5) - 0.5;
 	float l = n(p * 0.36 + vec2(t * 0.76, -t)) - 0.5;
 
-	// World-anchored long crests instead of close-up greyscale grain.
-	// Soften the curl before its screen-space period becomes too small.
-	float along = dot(drift, WIND);
-	float across = dot(drift, vec2(-WIND.y, WIND.x));
-	float phase = 15.5 * along - TIME * 2.16 + 0.55 * sin(across * 1.3 + t * 0.5) + 1.45 * l;
-	float resolved = 1.0 - smoothstep(0.55, 1.65, fwidth(phase));
-	float wind_wave = sin(phase) * resolved;
-	float wind_slope = cos(phase) * resolved * (0.84 + 0.38 * l);
+	// World-anchored crests from crossing wave trains (see waves()).
+	float wind_slope;
+	float wind_wave = waves(drift, t, l, wind_slope);
+	wind_slope *= 0.84 + 0.38 * l;
 
 	// Keep the gameplay ring's spread, lifetime, and signal strength.
 	float dist = length(wp.xz - ring.xy) - ring.z * 1.23;

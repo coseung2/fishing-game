@@ -9,9 +9,12 @@ enum WeatherField {
 const _WEATHER_LABELS := ["맑음", "노을", "아침 안개"]
 const _WEATHER_SECONDS := 3.0
 const _WEATHER_TIME_EPS := 1e-9
+# Ambient and sun scaled with the clear base (ambient .73 -> .5, sun
+# 1.04 -> 1.2), so dusk and mist keep their tuned balance against it
+# instead of washing back to the old milky fill.
 const _WEATHER_LOOKS := [
-	[.0073, Color("b39b84"), .58, Color("d6c8bb"), .69, Color("ffbd7c"), .94],
-	[.019, Color("b8c9ce"), .91, Color("d7e3e6"), .71, Color("f0f3f1"), .62]
+	[.0073, Color("b39b84"), .58, Color("d6c8bb"), .47, Color("ffbd7c"), 1.08],
+	[.019, Color("b8c9ce"), .91, Color("d7e3e6"), .49, Color("f0f3f1"), .72]
 ]
 var _weather_mode := 0
 var _weather_epoch := 0
@@ -169,7 +172,7 @@ func forest():
 			var a=j*PI/3
 			for uv in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]:
 				st.set_uv(Vector2((kind+.01+.98*uv.x)/4,uv.y))
-				st.set_normal(Vector3.UP)
+				st.set_normal(Vector3(cos(a),0,sin(a)).cross(Vector3.UP))
 				st.add_vertex(Vector3(cos(a)*(uv.x-.5)*.57,1.-uv.y,sin(a)*(uv.x-.5)*.57))
 		var group=[]
 		var all=near+far
@@ -230,15 +233,23 @@ func atmosphere():
 	env.sky.sky_material=sky
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=Color('c3d2dc')
-	env.ambient_light_energy=.73
+	env.ambient_light_energy=.5
 	env.fog_enabled=true
-	env.fog_density=.0056
+	env.fog_density=.0042
 	env.fog_light_color=Color('97abb4')
 	env.fog_sun_scatter=0
+	# Fog thickens the distance but leaves the sky its own blue: at 1 it
+	# painted the whole sky the fog's grey, the milky veil over everything.
+	env.fog_sky_affect=.3
+	# A film curve rolls the highlights off like a camera instead of
+	# clipping them flat, so the light reads as light, not as paint.
+	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure=1.18
+	env.tonemap_white=6.0
 	add_child(world)
 	sun.rotation_degrees=Vector3(-32,72,0)
 	sun.light_color=Color('ffe3ba')
-	sun.light_energy=1.04
+	sun.light_energy=1.2
 	sun.light_angular_distance=.25
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=48
