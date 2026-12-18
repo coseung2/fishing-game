@@ -1674,5 +1674,659 @@
       "warmth": 1.2,
       "build": 0.9
     }
+  },
+  {
+    "species_id": "red_piranha",
+    "name": "레드피라냐",
+    "region_key": "tropical",
+    "habitats": [
+      "amazon_blackwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "common",
+    "value": 26,
+    "appeal": 14,
+    "color": "#b6483c",
+    "speed": 0.95,
+    "difficulty": 50,
+    "pattern": "dash",
+    "depth_min": 1.0,
+    "depth_max": 6.0,
+    "body_group": "carp_like",
+    "nominal_cm": 20,
+    "grams_per_cm3": 0.03453,
+    "leaps": false,
+    "model": "red_piranha",
+    "looks": {
+      "young": {
+        "light": 1.05,
+        "saturation": 0.9
+      },
+      "big": {
+        "saturation": 1.06,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.92,
+        "saturation": 1.1,
+        "contrast": 1.1,
+        "tint": [
+          1.04,
+          0.96,
+          0.92
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.5,
+      "blotch": 0.2,
+      "marks": 0.7,
+      "warmth": 1.8,
+      "build": 1.0
+    }
+  },
+  {
+    "species_id": "black_piranha",
+    "name": "블랙피라냐",
+    "region_key": "tropical",
+    "habitats": [
+      "amazon_blackwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "uncommon",
+    "value": 58,
+    "appeal": 26,
+    "color": "#3d3d42",
+    "speed": 0.92,
+    "difficulty": 62,
+    "pattern": "dive",
+    "depth_min": 2.0,
+    "depth_max": 10.0,
+    "body_group": "carp_like",
+    "nominal_cm": 25,
+    "grams_per_cm3": 0.02374,
+    "leaps": false,
+    "model": "black_piranha",
+    "looks": {
+      "young": {
+        "light": 1.12,
+        "saturation": 0.9
+      },
+      "big": {
+        "saturation": 1.05,
+        "contrast": 1.06
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.08,
+        "contrast": 1.12,
+        "tint": [
+          0.98,
+          0.98,
+          1.0
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.5,
+      "blotch": 0.16,
+      "marks": 0.6,
+      "warmth": 1.0,
+      "build": 1.0
+    }
+  },
+  {
+    "species_id": "jaraqui",
+    "name": "자라키",
+    "region_key": "tropical",
+    "habitats": [
+      "amazon_blackwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "common",
+    "value": 30,
+    "appeal": 15,
+    "color": "#c2bfa8",
+    "speed": 0.92,
+    "difficulty": 42,
+    "pattern": "dash",
+    "depth_min": 1.0,
+    "depth_max": 10.0,
+    "body_group": "carp_like",
+    "nominal_cm": 24,
+    "grams_per_cm3": 0.01995,
+    "leaps": false,
+    "model": "jaraqui",
+    "looks": {
+      "young": {
+        "light": 1.05,
+        "saturation": 0.93,
+        "contrast": 1.02,
+        "mark_gain": 0.9
+      },
+      "big": {
+        "saturation": 1.06,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.92,
+        "saturation": 1.08,
+        "contrast": 1.1,
+        "tint": [
+          1.0,
+          0.99,
+          0.94
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.6,
+      "blotch": 0.12,
+      "marks": 0.75,
+      "warmth": 1.15,
+      "build": 0.95
+    }
+  },
+  {
+    "species_id": "tambaqui",
+    "name": "탐바키",
+    "region_key": "tropical",
+    "habitats": [
+      "amazon_blackwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "common",
+    "value": 34,
+    "appeal": 16,
+    "color": "#6e6244",
+    "speed": 0.85,
+    "difficulty": 44,
+    "pattern": "steady",
+    "depth_min": 1.0,
+    "depth_max": 10.0,
+    "body_group": "carp_like",
+    "nominal_cm": 60,
+    "grams_per_cm3": 0.02149,
+    "leaps": false,
+    "model": "tambaqui",
+    "looks": {
+      "young": {
+        "light": 1.05,
+        "saturation": 0.92
+      },
+      "big": {
+        "saturation": 1.06,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.1,
+        "contrast": 1.1,
+        "tint": [
+          1.03,
+          0.99,
+          0.92
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.5,
+      "blotch": 0.28,
+      "marks": 0.7,
+      "warmth": 1.3,
+      "build": 0.95
+    }
+  },
+  {
+    "species_id": "oscar",
+    "name": "오스카",
+    "region_key": "tropical",
+    "habitats": [
+      "amazon_blackwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "uncommon",
+    "value": 62,
+    "appeal": 18,
+    "color": "#4a3b2d",
+    "speed": 0.88,
+    "difficulty": 56,
+    "pattern": "dash",
+    "depth_min": 1.0,
+    "depth_max": 8.0,
+    "body_group": "carp_like",
+    "nominal_cm": 24,
+    "grams_per_cm3": 0.0337,
+    "leaps": false,
+    "model": "oscar",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "saturation": 0.95,
+        "contrast": 1.03,
+        "mark_gain": 0.9
+      },
+      "big": {
+        "saturation": 1.06,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.08,
+        "contrast": 1.12,
+        "tint": [
+          1.02,
+          0.98,
+          0.92
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.8,
+      "blotch": 0.28,
+      "marks": 0.85,
+      "warmth": 1.8,
+      "build": 1.0
+    }
+  },
+  {
+    "species_id": "peacock_bass",
+    "name": "피코크배스",
+    "region_key": "tropical",
+    "habitats": [
+      "amazon_blackwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "rare",
+    "value": 70,
+    "appeal": 28,
+    "color": "#8b7a3e",
+    "speed": 1.08,
+    "difficulty": 64,
+    "pattern": "dash",
+    "depth_min": 1.0,
+    "depth_max": 8.0,
+    "body_group": "carp_like",
+    "nominal_cm": 45,
+    "grams_per_cm3": 0.01521,
+    "leaps": false,
+    "model": "peacock_bass",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "saturation": 0.92
+      },
+      "big": {
+        "saturation": 1.05,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.1,
+        "contrast": 1.12,
+        "tint": [
+          1.04,
+          0.99,
+          0.92
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.55,
+      "blotch": 0.18,
+      "marks": 0.8,
+      "warmth": 1.6,
+      "build": 0.95
+    }
+  },
+  {
+    "species_id": "silver_arowana",
+    "name": "실버아로와나",
+    "region_key": "tropical",
+    "habitats": [
+      "amazon_blackwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "rare",
+    "value": 120,
+    "appeal": 24,
+    "color": "#b7c0c4",
+    "speed": 1.15,
+    "difficulty": 62,
+    "pattern": "dash",
+    "depth_min": 0.3,
+    "depth_max": 4.0,
+    "body_group": "minnow_like",
+    "nominal_cm": 60,
+    "grams_per_cm3": 0.00628,
+    "leaps": true,
+    "model": "silver_arowana",
+    "looks": {
+      "young": {
+        "light": 1.07,
+        "saturation": 0.94
+      },
+      "big": {
+        "saturation": 1.05,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.12,
+        "contrast": 1.1,
+        "tint": [
+          1.03,
+          1.0,
+          0.97
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.35,
+      "blotch": 0.12,
+      "marks": 0.7,
+      "warmth": 1.05,
+      "build": 0.92
+    }
+  },
+  {
+    "species_id": "redtail_catfish",
+    "name": "레드테일캣피시",
+    "region_key": "tropical",
+    "habitats": [
+      "amazon_blackwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "rare",
+    "value": 140,
+    "appeal": 26,
+    "color": "#5a3a2a",
+    "speed": 0.72,
+    "difficulty": 66,
+    "pattern": "dive",
+    "depth_min": 1.0,
+    "depth_max": 12.0,
+    "body_group": "catfish_like",
+    "nominal_cm": 60,
+    "grams_per_cm3": 0.01215,
+    "leaps": false,
+    "model": "redtail_catfish",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "saturation": 0.95,
+        "contrast": 1.04
+      },
+      "big": {
+        "saturation": 1.05,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.92,
+        "saturation": 1.08,
+        "contrast": 1.1,
+        "tint": [
+          1.02,
+          0.98,
+          0.93
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.7,
+      "blotch": 0.14,
+      "marks": 0.8,
+      "warmth": 1.15,
+      "build": 0.95
+    }
+  },
+  {
+    "species_id": "tiger_shovelnose",
+    "name": "타이거쇼벨노즈",
+    "region_key": "tropical",
+    "habitats": [
+      "amazon_blackwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "rare",
+    "value": 150,
+    "appeal": 27,
+    "color": "#8b7355",
+    "speed": 0.78,
+    "difficulty": 68,
+    "pattern": "dash",
+    "depth_min": 1.0,
+    "depth_max": 12.0,
+    "body_group": "catfish_like",
+    "nominal_cm": 60,
+    "grams_per_cm3": 0.00887,
+    "leaps": false,
+    "model": "tiger_shovelnose",
+    "looks": {
+      "young": {
+        "light": 1.08,
+        "saturation": 0.96,
+        "contrast": 1.03,
+        "mark_gain": 0.92
+      },
+      "big": {
+        "saturation": 1.06,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.08,
+        "contrast": 1.12,
+        "tint": [
+          1.02,
+          0.98,
+          0.93
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.5,
+      "blotch": 0.14,
+      "marks": 0.8,
+      "warmth": 1.15,
+      "build": 0.95
+    }
+  },
+  {
+    "species_id": "payara",
+    "name": "파야라",
+    "region_key": "tropical",
+    "habitats": [
+      "amazon_blackwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "rare",
+    "value": 130,
+    "appeal": 22,
+    "color": "#aab6bd",
+    "speed": 1.35,
+    "difficulty": 70,
+    "pattern": "dash",
+    "depth_min": 0.5,
+    "depth_max": 8.0,
+    "body_group": "minnow_like",
+    "nominal_cm": 60,
+    "grams_per_cm3": 0.01499,
+    "leaps": true,
+    "model": "payara",
+    "looks": {
+      "young": {
+        "light": 1.07,
+        "saturation": 0.94
+      },
+      "big": {
+        "saturation": 1.05,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.1,
+        "contrast": 1.1,
+        "tint": [
+          0.98,
+          1.0,
+          1.05
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.4,
+      "blotch": 0.16,
+      "marks": 0.85,
+      "warmth": 1.0,
+      "build": 0.95
+    }
+  },
+  {
+    "species_id": "aimara",
+    "name": "아이마라",
+    "region_key": "tropical",
+    "habitats": [
+      "amazon_blackwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "rare",
+    "value": 115,
+    "appeal": 20,
+    "color": "#4a4034",
+    "speed": 1.05,
+    "difficulty": 72,
+    "pattern": "dive",
+    "depth_min": 0.5,
+    "depth_max": 6.0,
+    "body_group": "minnow_like",
+    "nominal_cm": 60,
+    "grams_per_cm3": 0.01262,
+    "leaps": false,
+    "model": "aimara",
+    "looks": {
+      "young": {
+        "light": 1.08,
+        "saturation": 0.92
+      },
+      "big": {
+        "saturation": 1.06,
+        "contrast": 1.06
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.12,
+        "contrast": 1.12,
+        "tint": [
+          1.04,
+          0.98,
+          0.92
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.45,
+      "blotch": 0.28,
+      "marks": 0.95,
+      "warmth": 1.15,
+      "build": 1.0
+    }
+  },
+  {
+    "species_id": "pirarucu",
+    "name": "피라루쿠",
+    "region_key": "tropical",
+    "habitats": [
+      "amazon_blackwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "rare",
+    "value": 170,
+    "appeal": 28,
+    "color": "#9a4f3e",
+    "speed": 1.05,
+    "difficulty": 80,
+    "pattern": "dive",
+    "depth_min": 0.5,
+    "depth_max": 10.0,
+    "body_group": "minnow_like",
+    "nominal_cm": 180,
+    "grams_per_cm3": 0.00803,
+    "leaps": false,
+    "model": "pirarucu",
+    "looks": {
+      "young": {
+        "light": 1.08,
+        "saturation": 0.92
+      },
+      "big": {
+        "saturation": 1.08,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.88,
+        "saturation": 1.15,
+        "contrast": 1.12,
+        "tint": [
+          1.05,
+          0.96,
+          0.92
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.5,
+      "blotch": 0.2,
+      "marks": 0.85,
+      "warmth": 1.2,
+      "build": 0.95
+    },
+    "conservation": {
+      "notice": "CITES 부속서 Ⅱ (국제거래 규제)",
+      "source": "https://www.speciesplus.net/api/v1/taxon_concepts/7323",
+      "checked_on": "2026-12-18"
+    }
   }
 ]

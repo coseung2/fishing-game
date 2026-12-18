@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Map catalog: 267 checks, 0 failures
+## CI: Map catalog: 271 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/MapCatalogTrial.gd
 ## Every place in maps/MapCatalog.gd: it builds, the angler stands on solid
@@ -55,7 +55,13 @@ func exercise(path: String) -> void:
 	check(a.travel(MapCatalog.DEFAULT), 'travel home')
 	check(a.w.get_script().resource_path == 'res://Reservoir.gd', 'reservoir script home')
 	check(a.p.position.distance_to(home.position) < .01, 'reservoir spawn unchanged')
-	check(a.f.species_weights.is_empty(), 'reservoir keeps equal odds')
+	check(a.f.species_weights.size() == 34 and a.f.species_weights.all(func(w): return int(w) == 1), 'reservoir keeps equal odds over its 34 rows')
+	# Fixed expectations, written here rather than read from MapCatalog, so a
+	# wrong table cannot vouch for itself.
+	check(_rows(a.f._species_pool(ShopCatalog.WORM)) == range(34), 'reservoir draws exactly rows 0-33')
+	check(a.travel('amazon_blackwater'), 'travel to the Negro')
+	check(_rows(a.f._species_pool(ShopCatalog.WORM)) == range(34, 46), 'Negro draws exactly rows 34-45')
+	check(a.travel(MapCatalog.DEFAULT), 'travel home again')
 	check(not a.travel('no_such_place'), 'unknown place refused')
 	# Building the reservoir again must not replay the same bites.
 	var draws := []
@@ -211,3 +217,11 @@ func visit(a, place: Dictionary) -> void:
 	if a.screen == 'release': a.landing._process(1.2)
 	check(a.screen == 'play' and a.pending.is_empty(), id + ' back to fishing after release')
 	await process_frame
+
+## The distinct rows in a draw pool, in order.
+func _rows(pool: Array) -> Array:
+	var seen := {}
+	for row in pool: seen[int(row)] = true
+	var out := seen.keys()
+	out.sort()
+	return out
