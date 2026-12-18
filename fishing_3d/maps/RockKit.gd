@@ -79,6 +79,7 @@ static func stone_material(base:Color,wet_line:=.35,vesicles:=1.0,lichen:=.4,sca
 	m.set_shader_parameter('wet_line',wet_line)
 	m.set_shader_parameter('vesicles',vesicles)
 	m.set_shader_parameter('lichen',lichen)
+	if scan=='': scan=preload('res://maps/Fidelity.gd').rock_scan
 	if scan!='':
 		var s:Dictionary=preload('res://maps/Fidelity.gd').scan(scan)
 		if not s.is_empty():

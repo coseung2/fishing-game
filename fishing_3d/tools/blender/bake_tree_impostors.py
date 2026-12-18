@@ -1,9 +1,9 @@
 """Bake Poly Haven tree models into billboard impostors for the photoreal tier.
 
-blender --background --factory-startup --python tools/blender/bake_tree_impostors.py -- <originals dir> <out dir>
+blender --background --factory-startup --python tools/blender/bake_tree_impostors.py -- <originals dir> <out dir> [id ...]
 
-<originals dir> holds <id>/<id>_1k.gltf for each id in TREES, in atlas order:
-the slots of nature/trees.webp (pine, birch, spruce, broadleaf). For each
+<originals dir> holds <id>/<id>_1k.gltf for each tree id: the ids given, or
+TREES (the slots of nature/trees.webp: pine, birch, spruce, broadleaf). For each
 tree a front orthographic camera renders, with Cycles:
 
   colour: the material's base colour times ambient occlusion, so the inside
@@ -212,7 +212,7 @@ def main():
     argv = sys.argv[sys.argv.index('--') + 1:]
     src, out = Path(argv[0]), Path(argv[1])
     out.mkdir(parents=True, exist_ok=True)
-    for tree in TREES:
+    for tree in argv[2:] or TREES:
         for mode in ('color', 'normal'):
             scene = reset()
             bpy.ops.import_scene.gltf(filepath=str(src / tree / f'{tree}_1k.gltf'))

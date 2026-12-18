@@ -1,10 +1,11 @@
 extends SceneTree
 ## Screen check for the photoreal pilot, needs real graphics output:
-## godot --path fishing_3d --rendering-method forward_plus --audio-driver Dummy --script res://tests/PhotorealShot.gd ++ <out dir>
+## godot --path fishing_3d --rendering-method forward_plus --audio-driver Dummy --script res://tests/PhotorealShot.gd ++ <out dir> [map id ...]
 ## Run it again with --rendering-method gl_compatibility for the web look.
-## Builds jeju_rocks and mist_valley on their own, frames each from the
-## angler's spot and two more viewpoints, and saves 1920x1080 PNGs named
-## <map>_<view>_<renderer>.png.
+## Builds each map on its own (jeju_rocks and mist_valley by default) and
+## saves 1920x1080 PNGs named <map>_<view>_<renderer>.png. Maps without set
+## views below are framed from the angler's eye: ahead, 60 degrees either
+## side, and from above behind the spawn.
 
 const VIEWS := {
 	'jeju_rocks': [
@@ -19,16 +20,30 @@ const VIEWS := {
 	],
 }
 
+func auto_views(map) -> Array:
+	var s: Dictionary = map.spawn()
+	var eye: Vector3 = s.position + Vector3(0, 1.6, 0)
+	var yaw := rad_to_deg(float(s.get('yaw', 0.0)))
+	var pitch := rad_to_deg(float(s.get('pitch', -0.1)))
+	var back := Vector3(sin(deg_to_rad(yaw)), 0, cos(deg_to_rad(yaw))) * 7.0
+	return [
+		['spawn', eye, Vector3(pitch, yaw, 0)],
+		['left', eye, Vector3(pitch, yaw + 60, 0)],
+		['right', eye, Vector3(pitch, yaw - 60, 0)],
+		['above', eye + back + Vector3(0, 6, 0), Vector3(-24, yaw, 0)],
+	]
+
 func _initialize() -> void:
 	run.call_deferred()
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var out := args[0] if args.size() > 0 else OS.get_user_data_dir()
+	var ids: Array = Array(args.slice(1)) if args.size() > 1 else VIEWS.keys()
 	DirAccess.make_dir_recursive_absolute(out)
 	var tier := RenderingServer.get_current_rendering_method()
 	root.size = Vector2i(1920, 1080)
-	for id in VIEWS:
+	for id in ids:
 		var map = preload('res://maps/MapCatalog.gd').create(id)
 		root.add_child(map)
 		var cam := Camera3D.new()
@@ -36,7 +51,7 @@ func run() -> void:
 		cam.far = 4000
 		root.add_child(cam)
 		cam.current = true
-		for v in VIEWS[id]:
+		for v in VIEWS.get(id, auto_views(map)):
 			cam.position = v[1]
 			cam.rotation_degrees = v[2]
 			# Let fog, SSIL and the mirror settle.

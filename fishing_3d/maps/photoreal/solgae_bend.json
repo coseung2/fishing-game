@@ -1,0 +1,7 @@
+{
+  "place": "solgae_bend",
+  "ground": {"main": "forest_leaves_02", "alt": "dry_river_pebbles", "uv": 0.3, "alt_uv": 0.32, "saturation": 0.35, "gain": 1.0},
+  "stone": "mossy_rock",
+  "trees": {"set": "impostor", "models": ["pine_sapling_medium", "island_tree_02", "fir_tree_01", "island_tree_01"]},
+  "air": {"vfog": 0.002}
+}

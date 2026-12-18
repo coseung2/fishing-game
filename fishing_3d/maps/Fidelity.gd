@@ -8,6 +8,9 @@ extends RefCounted
 ## Game logic and scenes are shared; only looks branch on this.
 
 const DIR:='res://assets/photoreal/'
+## The rock scan RockKit.stone_material lays over basalt and granite when a
+## map does not name one; set from the place's look as each map enters.
+static var rock_scan:=''
 
 static func photoreal()->bool:
 	if OS.has_feature('web'): return false

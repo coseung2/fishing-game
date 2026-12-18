@@ -28,6 +28,18 @@ var place_id:='sanbit_reservoir'
 ## True on the desktop Forward+ tier (see maps/Fidelity.gd). Maps read it to
 ## swap in scanned surfaces and neutral ground tints; the web never sets it.
 var scanned:=Fidelity.photoreal()
+## The photoreal look of this place, from maps/photoreal/<place_id>.json
+## (written by tools/scenery/produce.py): ground and rock scans, the baked
+## tree set and light/fog keys merged into weather(). Empty on the web.
+var look:={}
+func _enter_tree():
+	if not scanned or not look.is_empty(): return
+	var path:='res://maps/photoreal/%s.json'%place_id
+	if FileAccess.file_exists(path):
+		var parsed=JSON.parse_string(FileAccess.get_file_as_string(path))
+		if parsed is Dictionary: look=parsed
+	if stone_scan=='': stone_scan=look.get('stone','')
+	Fidelity.rock_scan=look.get('rock','')
 func _init():
 	motion_rng.seed=hash(get_script().resource_path)
 	_track.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -295,6 +307,19 @@ func glow(hex,energy:=1.0):
 ## alt: [albedo, normal, uv scale, gain] of a second ground texture, shown
 ## where ground_color's alpha is 0 (sand, gravel); main where it is 1.
 func ground(cells:int,step:float,diffuse:Texture2D,normal:Texture2D,uv:=.25,ao_strength:=.55,alt:=[]):
+	# Photoreal tier with a ground in the place's look: its scans replace the
+	# web textures (main where ground_color's alpha is 1, alt where 0).
+	var arms:=[]
+	if scanned and look.has('ground'):
+		var g:Dictionary=look.ground
+		var a:=Fidelity.scan(g.get('main',''))
+		var b:=Fidelity.scan(g.get('alt',g.get('main','')))
+		if not a.is_empty() and not b.is_empty():
+			diffuse=a.albedo
+			normal=a.normal
+			uv=g.get('uv',uv)
+			alt=[b.albedo,b.normal,g.get('alt_uv',.3),g.get('alt_gain',1.0)]
+			arms=[a.arm,b.arm,g.get('saturation',1.0),g.get('gain',1.0)]
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var half=cells*.5*step
@@ -339,6 +364,12 @@ func ground(cells:int,step:float,diffuse:Texture2D,normal:Texture2D,uv:=.25,ao_s
 	if alt.size()>=2:
 		mat=shaded('res://maps/Ground.gdshader',{'main_albedo':diffuse,'main_normal':normal,'main_scale':uv,
 			'alt_albedo':alt[0],'alt_normal':alt[1],'alt_scale':alt[2] if alt.size()>2 else .3,'alt_gain':alt[3] if alt.size()>3 else 1.8})
+	if arms.size()==4:
+		mat.set_shader_parameter('main_arm',arms[0])
+		mat.set_shader_parameter('alt_arm',arms[1])
+		mat.set_shader_parameter('use_arm',true)
+		mat.set_shader_parameter('tint_saturation',arms[2])
+		mat.set_shader_parameter('tint_gain',arms[3])
 	var land=draw_mesh(self,st.commit(),Vector3.ZERO,mat)
 	land.create_trimesh_collision()
 	return land
@@ -353,6 +384,9 @@ static func ragged(x:float,z:float)->float:
 
 ## Sky, fog, sun and the reflective water plane. Every key is optional.
 func weather(o:Dictionary):
+	if scanned and look.has('air'):
+		o=o.duplicate()
+		o.merge(look.air,true)
 	var env=Environment.new()
 	var world=WorldEnvironment.new()
 	world.environment=env
@@ -512,15 +546,16 @@ func crowns(poses:Array,tint:=Vector3(.76,.86,.89),kinds:=[0,1,2,3],trunk_hex:='
 	bark.rings=0
 	# Photoreal tier: lit sheets from the Blender-baked impostor atlas; the
 	# bake carries the real trunk, so no separate bark sticks.
-	var baked:bool=scanned and ResourceLoader.exists(Fidelity.DIR+'trees_impostor_color.webp')
+	var tree_set:String=look.get('trees',{}).get('set','impostor') if look.get('trees') is Dictionary else 'impostor'
+	var baked:bool=scanned and ResourceLoader.exists(Fidelity.DIR+'trees_%s_color.webp'%tree_set)
 	var trunks=[]
 	for tr in poses: trunks.append(tr.translated_local(Vector3.UP*.25))
 	if not trunks.is_empty() and not baked: batch(bark,trunks,material(trunk_hex))
 	var sheet=ShaderMaterial.new()
 	if baked:
-		sheet.shader=preload('res://CrownLit.gdshader')
-		sheet.set_shader_parameter('foliage',load(Fidelity.DIR+'trees_impostor_color.webp'))
-		sheet.set_shader_parameter('foliage_normal',load(Fidelity.DIR+'trees_impostor_normal.webp'))
+		sheet.shader=load('res://CrownLit.gdshader')
+		sheet.set_shader_parameter('foliage',load(Fidelity.DIR+'trees_%s_color.webp'%tree_set))
+		sheet.set_shader_parameter('foliage_normal',load(Fidelity.DIR+'trees_%s_normal.webp'%tree_set))
 		var c:=Color(tint.x,tint.y,tint.z).lerp(Color.WHITE,.65)
 		sheet.set_shader_parameter('tint',Vector3(c.r,c.g,c.b))
 	else:
