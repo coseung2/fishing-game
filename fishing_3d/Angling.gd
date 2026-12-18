@@ -81,7 +81,12 @@ const BiteModel=preload('res://scripts/fishing/BiteModel.gd')
 const Rigs=preload('res://scripts/fishing/Rigs.gd')
 ## The rig on the line. Z cycles it while idle; it is free and never saved.
 var rig:=Rigs.DEFAULT
-var _bite_traits:=Rigs.bite_traits()
+const Spots=preload('res://scripts/fishing/Spots.gd')
+var _bite_traits:=Spots.merge_traits(Rigs.bite_traits(),Spots.bite_traits())
+## What the water is like where this cast lands (Spots), read when the cast
+## is thrown. Empty at places without spots and in open water.
+var spot_conditions:={}
+var _last_spot:=''
 ## The rig this cast actually fishes with, fixed when the line lands. It is
 ## the chosen rig unless a shop bait stood in for its lure, so the bite odds,
 ## the notice and the fight all describe the same tackle.
@@ -90,7 +95,11 @@ func _species_pool(bait_name: String, rig_id: String='') -> Array:
 	if rig_id.is_empty():
 		rig_id=rig
 	var conditions:=bite_conditions.duplicate()
+	conditions.merge(spot_conditions,true)
 	conditions.merge(Rigs.conditions(rig_id),true)
+	# Shallow water is shallow at every depth, so no rig reaches a column there.
+	if conditions.get('spot','')=='shallows':
+		conditions.erase('column')
 	return BiteModel.pool(BiteModel.odds(catalog,species_weights,bait_name,conditions,_bite_traits))
 
 ## One species for this cast, or -1 when nothing at this place takes this
@@ -148,6 +157,21 @@ func _bite_bait(chosen: String) -> String:
 		return chosen
 	return rig_bait
 
+## Says where the line landed: always next to a fish that just rose, and
+## otherwise only when the kind of water changed since the last cast.
+func _tell_spot() -> void:
+	if spot_conditions.get('rise','')=='near':
+		notice.emit('물고기가 솟은 자리 근처예요 · 수면과 중층 물고기가 잘 물어요')
+		return
+	var id: String=spot_conditions.get('spot',Spots.OPEN)
+	if id==_last_spot:
+		return
+	_last_spot=id
+	if id==Spots.OPEN:
+		return
+	var about: Dictionary=Spots.SPOTS[id]
+	notice.emit('%s · %s' % [about.title,about.hint])
+
 # Terrain-to-water estimate for the HUD, not rig depth or a fight input.
 var cast_depth_m:=0.0
 func _fight_data() -> Dictionary:
@@ -176,6 +200,7 @@ func cancel(msg=''):
 	phase='idle'
 	release_actions()
 	cast_depth_m=0.0
+	spot_conditions={}
 	if msg!='': notice.emit(msg)
 func pull(pressed:bool,player,world):
 	if pressed and phase=='bite':
@@ -211,6 +236,7 @@ func click(pressed,player,world):
 			cancel()
 			return
 		cast_depth_m=-bed_height
+		spot_conditions=Spots.conditions(world,target,Time.get_ticks_msec())
 		stance=player.position
 		phase='flight'
 		timer=0
@@ -250,6 +276,7 @@ func tick(dt,player,tip=null):
 				timer=-randf_range(2.6,5.5)
 				# A working shop decides bait; otherwise B and N choose it for free.
 				var bait_name: String=_cast_loadout['bait'] if _managed_cast and not _free_bait else ('minnow' if minnow_equipped else baits[bait])
+				_tell_spot()
 				var bite_bait:=_bite_bait(bait_name)
 				var drawn:=_draw_species(bite_bait,_cast_rig)
 				if drawn<0:

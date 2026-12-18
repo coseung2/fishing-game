@@ -729,6 +729,9 @@ var _rings=[]
 var _jumper:MeshInstance3D
 var _jump={}
 var _next_rise:=4.0
+## Where and when the last fish showed ({'at': Vector3, 'msec': ticks}), empty
+## until one does. A cast close to it, soon after, bites differently (Spots).
+var last_rise:={}
 func fish_rises(spots:PackedVector3Array,every:=8.0,jumps:=.35,tint:=Color('5d6458')):
 	rise_spots=spots
 	rise_every=every
@@ -818,6 +821,7 @@ func _rise(dt:float):
 			_splash_at(p,-22.0)
 		else:
 			_ring_at(p,motion_rng.randf_range(.55,.9))
+		last_rise={'at':p,'msec':Time.get_ticks_msec()}
 		return
 
 # --- Sound -----------------------------------------------------------------
