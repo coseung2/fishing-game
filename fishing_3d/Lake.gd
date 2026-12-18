@@ -523,9 +523,7 @@ func _complete_catch(target, rec: Dictionary, replayed: bool, witnessed_points: 
 	if adopted: _sync_tank_from_journal()
 	elif rec.place=='tank' and not replayed:
 		stock(rec)
-	# The catch is kept now, so it reaches the log too; one let go without a
-	# record never does.
-	if not pending.is_empty(): f.log_landed(int(pending.id),float(pending.cm))
+	_log_kept_catch()
 	var notice: String = ({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[rec.place]
 	if rec.has('receipt_id'):
 		if _points_requested:
@@ -538,6 +536,11 @@ func _complete_catch(target, rec: Dictionary, replayed: bool, witnessed_points: 
 			if credit>0: notice+=' · 포인트 +%d점' % credit
 			elif credit<0: notice+=' · 포인트 저장은 아직 확인하지 못했어요.'
 	_finish_catch(rec.place,notice)
+
+## The fish on the card is kept now, in either collection, so it reaches the
+## log too; one let go without a record never does.
+func _log_kept_catch() -> void:
+	if not pending.is_empty(): f.log_landed(int(pending.id),float(pending.cm))
 
 func release_unrecorded():
 	if screen!='result' or pending.is_empty(): return
@@ -587,7 +590,8 @@ func notify(text):
 	message.text=text
 	expire=3.4
 func _next_later_notice() -> void:
-	if expire<=0 and not _later_notices.is_empty():
+	# The HUD shows a line only while the rod is idle; a new cast holds the rest.
+	if expire<=0 and f.phase=='idle' and not _later_notices.is_empty():
 		notify(_later_notices.pop_front())
 func _angling_notice(text: String) -> void:
 	if screen in ['lift','release','result']:
@@ -2132,4 +2136,5 @@ func _decide_extended(place: String) -> void:
 	_aquarium_catch_committed(AquariumResidentOrder.EXTENDED,place=='tank',adopted)
 	if adopted: _sync_tank_from_journal()
 	elif place=='tank': stock(ext_records[-1])
+	_log_kept_catch()
 	_finish_catch(place,({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[place])

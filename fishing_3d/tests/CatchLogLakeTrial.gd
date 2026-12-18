@@ -90,6 +90,10 @@ func exercise(folder: String) -> void:
 	lake._next_later_notice()
 	check(lake._later_notices.size() == 2, "news waits while the card's line shows")
 	lake.expire = 0.0
+	lake.f.phase = "wait"
+	lake._next_later_notice()
+	check(lake._later_notices.size() == 2, "news waits while a cast is out, since the HUD shows lines only at rest")
+	lake.f.phase = "idle"
 	lake._next_later_notice()
 	check(lake.message.text == "기록 · %s 첫 조과 24.0cm" % carp_name and lake.expire > 0.0, "then the record's line shows")
 	lake.expire = 0.0
@@ -124,6 +128,23 @@ func exercise(folder: String) -> void:
 	tap(KEY_ESCAPE)
 	check(lake.screen == "pause" and not lake.log_panel.visible, "Esc pauses from the log")
 
+	# A fish from the newer collection (catalog row 9 on) reaches the log too.
+	var mandarin := row_of("mandarin_fish")
+	check(mandarin >= 9, "the mandarin fish lives in the newer collection")
+	lake.menu("play")
+	lake.f._landed_entry = lake.f._catch_entry(mandarin, 30.0)
+	lake.landed(mandarin, 30.0)
+	lake.landing._process(2.1)
+	check(lake.screen == "result" and book.count() == 1, "the mandarin on the card is not logged yet")
+	lake.decide("bag")
+	check(lake.screen == "play" and book.count() == 2 and float(book.best("mandarin_fish").get("cm", 0.0)) == 30.0,
+		"keeping the mandarin logs it")
+	check(lake._later_notices.size() == 1 and lake._later_notices[0] == "기록 · 쏘가리 첫 조과 30.0cm",
+		"the mandarin's news waits behind the card's line: %s" % str(lake._later_notices))
+	tap(KEY_O)
+	check(lake.screen == "log" and lake.hint.text.contains("1 / 4 쪽"), "the log gains the mandarin's page")
+	tap(KEY_ENTER)
+
 	# A stopped window keeps no log and says so.
 	lake.menu("play")
 	lake._on_web_profile_suspended([])
@@ -135,7 +156,7 @@ func exercise(folder: String) -> void:
 
 	# The log outlives the lake; another save keeps its own.
 	await mount(path, folder)
-	check(lake.f.catch_log != null and lake.f.catch_log.count() == 1, "the log is read back with its save")
+	check(lake.f.catch_log != null and lake.f.catch_log.count() == 2, "the log is read back with its save")
 	lake.free()
 	lake = null
 	await mount(folder.path_join("other.json"), folder)
