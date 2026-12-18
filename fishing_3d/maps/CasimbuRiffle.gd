@@ -79,10 +79,13 @@ func spawn()->Dictionary:
 func reset_point()->Dictionary:
 	return spawn()
 func cast_blocked(target:Vector3)->bool:
-	# The rapids and the falls, the turtles' rock and the moored canoe.
+	# The rapids and the falls, the turtles' rock, the moored canoe and the rock
+	# islands downstream (their boulders reach about 8 m across and 6.5 m along).
 	if target.z<-19: return true
 	if Vector2(target.x-TURTLE_ROCK.x,target.z-TURTLE_ROCK.z).length()<2.6: return true
 	if Vector2(target.x-13.2,target.z-9.0).length()<3.2: return true
+	for c in _islands:
+		if Vector2((target.x-cx(c.z)-c.x)/8.5,(target.z-c.z)/7.0).length()<1: return true
 	return false
 func ambience()->Dictionary:
 	return {'birds':-17.0,'wind':-27.0,'shore':-9.0,
