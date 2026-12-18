@@ -322,6 +322,9 @@ func _read(path: String) -> Dictionary:
 		return {"present": true, "error": ERR_FILE_CORRUPT, "digest": "?", "text": "", "data": {}}
 	var text := file.get_as_text()
 	file.close()
-	var data := _normal(JSON.parse_string(text))
+	# JSON.parse() reports a bad file by its return value; parse_string()
+	# would also print an engine error for a file the log only refuses.
+	var json := JSON.new()
+	var data := _normal(json.data) if json.parse(text) == OK else {}
 	return {"present": true, "error": OK if not data.is_empty() else ERR_FILE_CORRUPT,
 		"digest": text.sha256_text(), "text": text, "data": data}
