@@ -419,6 +419,14 @@ func ground_color(_x,_z)->Color:
 static func ragged(x:float,z:float)->float:
 	return .85*sin(x*.31+z*.17)*sin(x*.13-z*.29+1.7)+.45*sin(x*.73+z*.61+.4)+.22*sin(x*1.37-z*1.11+2.3)
 
+## JSON specs give vectors as arrays ([x, y, z] or [x, y]): turn them into
+## Vector3/Vector2 so they reach vec3/vec2 shader uniforms.
+static func _shader_value(v):
+	if v is Array:
+		if v.size()>=3: return Vector3(float(v[0]),float(v[1]),float(v[2]))
+		if v.size()==2: return Vector2(float(v[0]),float(v[1]))
+	return v
+
 ## Sky, fog, sun and the reflective water plane. Every key is optional.
 func weather(o:Dictionary):
 	if scanned and look.has('air'):
@@ -432,7 +440,7 @@ func weather(o:Dictionary):
 	var sky=ShaderMaterial.new()
 	sky.shader=preload('res://Clouds.gdshader')
 	for k in ['horizon','zenith','cloud_light','cloud_dark','cover']:
-		if o.has(k): sky.set_shader_parameter(k,o[k])
+		if o.has(k): sky.set_shader_parameter(k,_shader_value(o[k]))
 	env.sky.sky_material=sky
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=o.get('ambient',Color('c3d2dc'))
@@ -483,7 +491,7 @@ func weather(o:Dictionary):
 	var m=ShaderMaterial.new()
 	m.shader=load('res://Water.gdshader')
 	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam']:
-		if o.has(k): m.set_shader_parameter(k,o[k])
+		if o.has(k): m.set_shader_parameter(k,_shader_value(o[k]))
 	water=draw_mesh(self,g,o.get('water_at',Vector3.ZERO),m)
 	water.layers=2
 	water.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -495,6 +503,7 @@ func weather(o:Dictionary):
 	mirror.current=true
 	mirror.far=o.get('mirror_far',4000.0)
 	m.set_shader_parameter('surface',reflection.get_texture())
+	if scanned: m.set_shader_parameter('photoreal',1.0)
 	if scanned: _photoreal_air(env,o)
 	return env
 

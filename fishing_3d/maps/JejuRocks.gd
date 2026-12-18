@@ -109,8 +109,8 @@ func ground_color(x,z)->Color:
 	var to_grass:=smoothstep(18.0,28.0,d+n*3.0)
 	if scanned:
 		# The scans carry their own colour: tint only lightly, darker low down.
-		var shade:=lerpf(.5,.68,smoothstep(.0,6.0,d))*(.94+.08*n)
-		var t:=Color(shade,shade,shade*1.04).lerp(Color(.82,1.0,.62),to_grass)
+		var shade:=lerpf(.58,.78,smoothstep(.0,6.0,d))*(.94+.08*n)
+		var t:=Color(shade,shade,shade*1.05).lerp(Color(.80,.88,.68),to_grass)
 		return Color(t.r,t.g,t.b,to_grass)
 	var c:=rock.lerp(grass,to_grass)
 	return Color(c.r,c.g,c.b,to_grass)
@@ -133,6 +133,11 @@ func ambience()->Dictionary:
 ## Rocks standing in the sea along the coast: x, radius, z.
 var _sea_rocks:=PackedVector3Array()
 var _shapes:=[]
+## Photoreal tier: baked basalt boulder and wall-stone meshes with PBR maps.
+var _basalt:={}
+
+func _basalt_ready()->bool:
+	return scanned and not _basalt.is_empty()
 
 func _ready():
 	_seed_construction(64091)
@@ -142,6 +147,7 @@ func _ready():
 	for s in 6:
 		if scanned: _shapes.append(RockKit.rock(640+s,(.30+.04*s)*.9,.15+.06*(s%3),4,true))
 		else: _shapes.append(RockKit.rock(640+s,.30+.04*s,.15+.06*(s%3)))
+	if scanned: _basalt=RockKit.basalt_rocks()
 	# Alpha 1 is the grassy fields inland; alpha 0 the basalt and the sea bed.
 	# Photoreal tier: scanned grass inland and the same basalt scan as the
 	# rocks and the shelf, so the shelf melts into the shore around it.
@@ -158,7 +164,7 @@ func _ready():
 	diver_floats()
 	boats()
 	gear()
-	weather({'sky_light':true,
+	var air:Dictionary={'sky_light':true,
 		'horizon':Vector3(.74,.85,.94),'zenith':Vector3(.2,.42,.8),
 		'cloud_light':Vector3(1,1,.97),'cloud_dark':Vector3(.64,.7,.78),'cover':Vector2(.36,.74),
 		'ambient':Color('c5d6e2'),'ambient_energy':.82,
@@ -169,14 +175,30 @@ func _ready():
 		'swell':.2,'murk':.35,'clarity':.85,'water_size':1200.0,
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.08,'white':6.0,'bloom':.16,
 		'mirror_far':2600.0,'vfog':0.0,'shore_fade':1.0,'shore_foam':.7,
-	})
+	}
+	if scanned:
+		# Photoreal tier: clear coastal daylight; the sky, ambient and fog take
+		# cooler sky colours instead of the flat web fill.
+		air['ambient']=Color('b8d2e8')
+		air['fog_color']=Color('b4cbdc')
+		air['sun_color']=Color('fff6e8')
+	weather(air)
 	# Islands out to sea; behind, Hallasan's long slope and its cones (oreum).
-	ridges(Vector3.ZERO,420,-PI*.75,-PI*.62,46,'3f5a52',.7,90,3.0)
-	ridges(Vector3.ZERO,560,-PI*.36,-PI*.28,30,'52675f',.6,70,8.0)
-	ridges(Vector3(0,0,120),900,PI*.2,PI*.8,300,'5a6b5b',.25,180,12.0)
-	ridges(Vector3(0,0,90),330,PI*.3,PI*.42,48,'4f6440',.35,40,21.0)
-	ridges(Vector3(0,0,90),380,PI*.58,PI*.66,62,'4b5f3e',.35,40,27.0)
-	ridges(Vector3(0,0,60),260,PI*.12,PI*.9,24,'56683f',.6,140,33.0)
+	var far1:='3f5a52'; var far2:='52675f'; var hala:='5a6b5b'
+	var cone1:='4f6440'; var cone2:='4b5f3e'; var cone3:='56683f'
+	var hala_r:=900.0; var hala_top:=300.0; var hala_jag:=.25
+	if scanned:
+		# Photoreal tier: hazy blue-green volcanic silhouettes, not lime walls;
+		# Hallasan sits lower and farther so it reads as distant slope.
+		far1='354a4d'; far2='3e5054'; hala='4d5f62'
+		cone1='40524b'; cone2='3c4d46'; cone3='485a4c'
+		hala_r=980.0; hala_top=150.0; hala_jag=.38
+	ridges(Vector3.ZERO,420,-PI*.75,-PI*.62,46,far1,.7,90,3.0)
+	ridges(Vector3.ZERO,560,-PI*.36,-PI*.28,30,far2,.6,70,8.0)
+	ridges(Vector3(0,0,120),hala_r,PI*.2,PI*.8,hala_top,hala,hala_jag,180,12.0)
+	ridges(Vector3(0,0,90),330,PI*.3,PI*.42,48,cone1,.35,40,21.0)
+	ridges(Vector3(0,0,90),380,PI*.58,PI*.66,62,cone2,.35,40,27.0)
+	ridges(Vector3(0,0,60),260,PI*.12,PI*.9,24,cone3,.6,140,33.0)
 	life()
 
 ## The shelf's broken rim: jagged black rocks round its edges and front, so
@@ -211,10 +233,20 @@ func shelf_rocks():
 		var s:=local.randf_range(.8,1.6)
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.4,s*.6,s)),Vector3(x,-.5+local.randf()*.3,z)))
 	var m:=RockKit.stone_material(Color('19191b'),.35,1.0,.5,'dark_rock')
-	for k in 6: batch(_shapes[k],seated(poses[k],SEAT),m)
+	if _basalt_ready():
+		# Photoreal tier: baked porous basalt boulders instead of procedural blobs.
+		var rocks:Array=_basalt.meshes
+		var mats:Dictionary=_basalt.mats
+		for k in 6: batch(rocks[k],seated(poses[k],SEAT),mats['boulder_%d'%k])
+	else:
+		for k in 6: batch(_shapes[k],seated(poses[k],SEAT),m)
 	# The shelf's own surface: pitted lava with the salt band and lichen.
-	var floor_mesh:=RockKit.skin(func(x,z): return height(x,z),func(x,z): return shelf(x,z) if height(x,z)>LEDGE_TOP-.25 else 0.0,Vector2(-8,POINT_Z-1),Vector2(8,POINT_Z+10),.25,.012)
-	draw_mesh(self,floor_mesh,Vector3.ZERO,RockKit.stone_material(Color('1e1e21'),.35,1.0,.55,'dark_rock'))
+	var lift:=.07 if scanned else .012
+	var floor_mesh:=RockKit.skin(func(x,z): return height(x,z),func(x,z): return shelf(x,z) if height(x,z)>LEDGE_TOP-.25 else 0.0,Vector2(-8,POINT_Z-1),Vector2(8,POINT_Z+10),.25,lift)
+	if scanned:
+		draw_mesh(self,RockKit.up_normals(floor_mesh),Vector3.ZERO,RockKit.stone_material(Color('6a645c'),.3,1.0,.55,'dark_rock',.8))
+	else:
+		draw_mesh(self,floor_mesh,Vector3.ZERO,RockKit.stone_material(Color('1e1e21'),.35,1.0,.55,'dark_rock'))
 
 ## Jagged black rocks crowding the waterline both ways from the point, some
 ## standing out in the water, a second, smaller row up the shore.
@@ -245,7 +277,12 @@ func coast_rocks():
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.2,s*.85,s)),Vector3(px,py-s*.15,pz)))
 		if s>1.0: solid(Vector3(px,py+s*.2,pz),Vector3(s,s*.5,s*.9))
 	var m:=RockKit.stone_material(Color('19191b'),.35,1.0,.45,'dark_rock')
-	for k in 6: batch(_shapes[k],seated(poses[k],SEAT),m)
+	if _basalt_ready():
+		var rocks:Array=_basalt.meshes
+		var mats:Dictionary=_basalt.mats
+		for k in 6: batch(rocks[k],seated(poses[k],SEAT),mats['boulder_%d'%k])
+	else:
+		for k in 6: batch(_shapes[k],seated(poses[k],SEAT),m)
 
 ## Each yeo: a stack of big black rocks standing out of the swell.
 func yeo_rocks():
@@ -258,9 +295,15 @@ func yeo_rocks():
 			var rr:=local.randf_range(.3,2.0)
 			var s:=local.randf_range(1.8,3.6)*(1.25 if k==0 else 1.0)
 			var y:=local.randf_range(-.5,.2)+(.5 if k==0 else 0.0)
+			if scanned: y+=.55
 			poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s,s*(.8+local.randf()*.5),s*.9)),Vector3(r.x+cos(a)*rr,y,r.z+sin(a)*rr)))
 	var m:=RockKit.stone_material(Color('151517'),.45,1.0,.0,'dark_rock')
-	for k in 6: batch(_shapes[k],seated(poses[k],.0),m)
+	if _basalt_ready():
+		var rocks:Array=_basalt.meshes
+		var mats:Dictionary=_basalt.mats
+		for k in 6: batch(rocks[k],seated(poses[k],.0),mats['boulder_%d'%k])
+	else:
+		for k in 6: batch(_shapes[k],seated(poses[k],.0),m)
 
 ## White water: foam rings round each yeo and round the rocks standing in the
 ## sea, and a band of surf along the whole waterline, all pulsing with the
@@ -323,7 +366,14 @@ func stone_walls():
 				solid(Vector3(wx,height(wx,wz)+.5,wz),Vector3(1.0,1.0,.5))
 			wx+=1.0
 	var m:=RockKit.stone_material(Color('25262a'),-5.0,1.0,.55,'dark_rock')
-	for k in 6: batch(_shapes[k],poses[k],m)
+	if _basalt_ready():
+		# Photoreal tier: small baked basalt stones, cheaper than the procedural
+		# rock and with the same porous face as the boulders.
+		var stones:Array=_basalt.stones
+		var mats:Dictionary=_basalt.mats
+		for k in 6: batch(stones[k%2],poses[k],mats['stone_%d'%(k%2)])
+	else:
+		for k in 6: batch(_shapes[k],poses[k],m)
 
 ## Grass and low shrubs in the fields, silver grass along the walls, and a
 ## few windbent trees further up.

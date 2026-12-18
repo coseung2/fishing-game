@@ -48,6 +48,18 @@ Poly Haven CC0 2K 원본(JPG)을 저장소 밖 `~/Sanbit-originals/photoreal`에
 | sandy_gravel_diff_2k.jpg | 3591270 | 4cc3886a5c346201a0b13ac70d556cb9eba58e4b8a1c7f169940808cca245ec9 |
 | sandy_gravel_nor_gl_2k.jpg | 5102712 | 5440c7681aca746d8b952c972b1daaef1b0a1c78c1ea6522d53ece26bf058cbe |
 | sandy_gravel_arm_2k.jpg | 3261332 | b1f78113ab0d98c81ea9c7f782cb4ea62c30b543727725f89dc471327a72d4f4 |
+| concrete_wall_006_diff_2k.jpg | 3109558 | daee26f5b5dae37e3fb2947c64f4045fd4e6d3b89884eb0d878ba6414746e8e8 |
+| concrete_wall_006_nor_gl_2k.jpg | 4939794 | 22bd9c17a6dfe3441f671cba1b40e2329767c79b6472004d1633aeac368d5210 |
+| concrete_wall_006_arm_2k.jpg | 3993163 | f1a60edecc22e1f6d0937ce4b65203e54a4b5d9abc720e5587d834a474ec6fe8 |
+| dark_wooden_planks_diff_2k.jpg | 2884395 | 527fa684c78d0a3b4fbfa87b9e2b48691215fcac8af0bf79fc6e01cefb4c4647 |
+| dark_wooden_planks_nor_gl_2k.jpg | 2930852 | 047941a8e483d941abf6562270abd2c91d30d65e0a339fca0b1d3df125e92154 |
+| dark_wooden_planks_arm_2k.jpg | 3171369 | f1ac45d462735e24fbc443d7825a5528bf7a7dafd9d42597cb40172bec339d58 |
+| weathered_peeling_timber_diff_2k.jpg | 3336923 | 8791ac1ac9c960ba130aa0a64443fa2a62525889ab4e2b1bff0cf150664e9715 |
+| weathered_peeling_timber_nor_gl_2k.jpg | 3080522 | 7b725665b0c7700409bc01d6221deea0d47c44c504d89aeb3abf91dd124b0ae3 |
+| weathered_peeling_timber_arm_2k.jpg | 2617119 | cf4b85a9d051e10b6c3f29a0d366b418fd7b9b5d52b3f8082a3e16f76d127bc9 |
+| weathered_planks_diff_2k.jpg | 2385451 | e763f1257acdfdbb31764c9ec9d480fd4efa5cc008f8b63d73a916d53d938942 |
+| weathered_planks_nor_gl_2k.jpg | 3184832 | d851c42bb0dbcf21012e9ca1ac308b04bc9071a4e87118ccd79eec762fd030dc |
+| weathered_planks_arm_2k.jpg | 2296561 | 379c785034a890844ac6a88497680a6d8a972d1fe489a8031fab432e007361c4 |
 
 ## 나무 임포스터
 
@@ -65,3 +77,15 @@ python -I tools/blender/pack_tree_atlas.py "$HOME\Sanbit-originals\trees\imposto
 ```powershell
 python -I tools/scenery/produce.py amazon_blackwater --rebake
 ```
+
+## 제주 현무암 바위 (베이크)
+
+`basalt_boulders.glb`의 `boulder_0`~`boulder_5`(1 m급 바위, 1750~1900 삼각형)와 `stone_0`·`stone_1`(담장용 작은 돌, 70·62 삼각형), 그리고 각각의 `*_diff.webp`·`*_nor.webp`·`*_arm.webp`(바위 1024², 돌 512²)는 Blender 5.2에서 절차적으로 조각·베이크한 것이다. 재질 디테일만 Poly Haven CC0 스캔 `seaside_rock`(위 표의 2K 원본)을 상자 투영으로 사용하고, 형상·기공(Voronoi 기포 구멍)·틈·lichens·염분 띠·젖은 밑동은 스크립트가 만든다. 시드 고정: 바위 640~645, 돌 901~902. `arm`은 R=AO, G=거칠기, B=금속도(0)이다. 다시 만들 때:
+
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" --background --factory-startup --python tools/blender/bake_basalt_rocks.py -- "$HOME\Sanbit-originals\photoreal" "$HOME\Sanbit-originals\basalt"
+python -I tools/blender/pack_basalt_rocks.py "$HOME\Sanbit-originals\basalt" assets/photoreal
+python -I tools/scenery/produce.py jeju_rocks --no-shots
+```
+
+절차는 Zicore/swash(MIT, https://github.com/Zicore/swash)의 바위 파이프라인과 휘도 기준을 참고만 했고 런타임 코드는 쓰지 않았다. `tools/blender/`의 스크립트와 시드가 원본이며, `~/Sanbit-originals/basalt`는 재생성 가능한 임시 산출물이다.

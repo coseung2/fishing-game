@@ -22,6 +22,10 @@ uniform float clarity = 1.0;
 // the shore, and how much a lapping wet line shows at the edge.
 uniform float shore_fade = 1.4;
 uniform float shore_foam = 0.35;
+// Photoreal tier only (set by MapBase when scanned): the wind-wave lattice
+// and screen-space reflection wobble are screen-space tricks tuned for the
+// web; on Forward+ the mirror reflection and depth fade carry the surface.
+uniform float photoreal = 0.0;
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 uniform sampler2D bed_depth : hint_depth_texture, filter_nearest;
 // The colours above are authored for Compatibility's sRGB output.
@@ -88,17 +92,39 @@ void fragment() {
 	vec2 legacy_offset = vec2(g * 0.009, 0.043 * (f + 0.55 * g + 0.7 * l + 0.59 * ripple));
 	vec2 wind_offset = vec2(wind_slope * 0.004, 0.014 * wind_slope + 0.043 * 0.59 * ripple);
 	vec2 uv = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y)
-		+ mix(legacy_offset, wind_offset, near_water) * smoothstep(0.0, 0.16, downward);
+		+ mix(legacy_offset * mix(1.0, 0.35, photoreal), wind_offset * mix(1.0, 0.3, photoreal), near_water) * smoothstep(0.0, 0.16, downward);
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	if (photoreal > 0.0) {
+		// Long, slow swells bend the mirror image into ripples on the
+		// photoreal tier, so reflections of rocks and hills are not glass.
+		vec2 swell_uv = vec2(
+			sin(across * 0.8 + l * 3.0 + TIME * 0.6) * 0.007 + g * 0.014,
+			sin(along * 0.55 + f * 2.0 - TIME * 0.8) * 0.018 + (l + 0.35 * g) * 0.040);
+		uv += swell_uv * smoothstep(0.0, 0.22, downward);
+	}
+#endif
 	vec3 refl = texture(surface, clamp(uv, vec2(0.002), vec2(0.998))).rgb;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	if (photoreal > 0.0) {
+		// Photoreal tier: a five-tap soft reflection, so mirrored rocks and
+		// hills break up into ripples instead of a hard glass silhouette.
+		vec2 px = vec2(0.0018, 0.0042);
+		vec3 ra = texture(surface, clamp(uv + px * vec2(1.0, 0.3), vec2(0.002), vec2(0.998))).rgb;
+		vec3 rb = texture(surface, clamp(uv - px * vec2(1.0, 0.3), vec2(0.002), vec2(0.998))).rgb;
+		vec3 rc = texture(surface, clamp(uv + px * vec2(-0.6, 1.0), vec2(0.002), vec2(0.998))).rgb;
+		vec3 rd = texture(surface, clamp(uv - px * vec2(-0.6, 1.0), vec2(0.002), vec2(0.998))).rgb;
+		refl = mix(refl, (refl * 2.0 + ra + rb + rc + rd) / 6.0, 0.9);
+	}
+#endif
 
 	float fresnel = pow(1.0 - abs(look_y), 3.0);
 	vec3 far_color = mix(deep_c, refl * reflect_far,
-		0.38 + 0.53 * fresnel) + 0.028 * (f + l + g);
+		0.38 + 0.53 * fresnel) + 0.028 * (f + l + g) * mix(1.0, 0.45, photoreal);
 	vec3 near_color = mix(shallow_c, refl * reflect_near,
 		0.30 + 0.59 * fresnel);
 	float crest = smoothstep(0.70, 0.96, wind_wave);
-	near_color += vec3(0.004, 0.008, 0.008) * wind_wave
-		+ vec3(0.006, 0.010, 0.011) * crest * (0.93 + 0.28 * l);
+	near_color += (vec3(0.004, 0.008, 0.008) * wind_wave
+		+ vec3(0.006, 0.010, 0.011) * crest * (0.93 + 0.28 * l)) * mix(1.0, 0.12, photoreal);
 
 	// See more of the existing bed only while looking down into nearby water.
 	// This is the existing transparent surface, not a depth/refraction pass.
