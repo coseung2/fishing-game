@@ -1109,11 +1109,15 @@ func _credit_committed_catch(rec: Dictionary) -> int:
 	_block_shop_recovery()
 	return -1
 
+# The shop's read-only selection must follow the same intent as casting.
+func _uses_ordinary_bait() -> bool:
+	return not (_protected_tackle_requested or _points_requested or _shop_owner.is_valid())
+
 func _resolve_accepted_cast() -> Dictionary:
 	# Ordinary play keeps the free B/N bait choice. A requested protected
 	# profile never falls back to it: a stale shrimp choice must not leak in.
 	var fallback := {'may_cast':true,'loadout':ShopCatalog.free_loadout(),
-		'free_bait':not (_protected_tackle_requested or _points_requested or _shop_owner.is_valid())}
+		'free_bait':_uses_ordinary_bait()}
 	if _points_requested:
 		if _points_active and _game_records_allowed():
 			return {'may_cast':true,'loadout':_points_projection().cast_loadout}
@@ -1161,7 +1165,10 @@ func _open_shop() -> void:
 			var was_blocked := _shop_recovery_blocked or (_shop_can_write and not _shop_ready())
 			_apply_shop_admission(_shop_admission.inspect())
 			if was_blocked and _shop_can_write: _schedule_shop_recovery()
-		station_shop.set_legacy_bait_display(f.baits[f.bait] if not _protected_tackle_requested else "")
+		var display_bait := ""
+		if _uses_ordinary_bait():
+			display_bait=StationShop.LEGACY_MINNOW if f.minnow_equipped else f.baits[f.bait]
+		station_shop.set_legacy_bait_display(display_bait)
 		menu('shop')
 
 func _leave_shop() -> void:
