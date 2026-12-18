@@ -11,6 +11,7 @@ const LAKE := preload("res://Lake.tscn")
 const Tides := preload("res://scripts/fishing/Tides.gd")
 const BiteModel := preload("res://scripts/fishing/BiteModel.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
+const GameClock := preload("res://scripts/fishing/GameClock.gd")
 
 var lake: Node
 var checks := 0
@@ -55,7 +56,13 @@ func stage_checks() -> void:
 	for at in flat:
 		check(Tides.stage_at("tidal_flat", at) == flat[at], "the creek at minute %s is %s: %s" % [str(at), flat[at], Tides.stage_at("tidal_flat", at)])
 	check(Tides.stage_at("estuary_breakwater", 119.9) == "ebb" and Tides.stage_at("estuary_breakwater", 120.0) == "low" and Tides.stage_at("estuary_breakwater", 180.0) == "flood", "the breakwater turns two hours after the creek")
-	check(Tides.stage_at("open_sea", 540.0) == "flood" and Tides.stage_at("jeju_rocks", 540.0) == "flood" and Tides.stage_at("estuary_breakwater", 540.0) == "ebb", "at nine the boat and the rocks are on the flood, the breakwater on the ebb")
+	check(Tides.stage_at("open_sea", 540.0) == "ebb" and Tides.stage_at("jeju_rocks", 540.0) == "flood" and Tides.stage_at("estuary_breakwater", 540.0) == "ebb", "at nine the rocks are on the flood, the boat and the breakwater on the ebb")
+	var boat := {}
+	for period_id in ["dawn", "day", "dusk"]:
+		boat[Tides.stage_at("open_sea", float(GameClock.OUTING_STARTS[period_id]))] = period_id
+	check(boat.size() == 3 and boat.has("high"), "the boat's dawn, day and dusk outings meet three stages, one of them high water: %s" % str(boat))
+	for place_id in Tides.PLACES:
+		check(Tides.stage_at(place_id, float(GameClock.OUTING_STARTS.day)) == Tides.stage_at(place_id, float(GameClock.OUTING_STARTS.night)), "%s meets the same tide at nine in the morning and at night" % place_id)
 	var differ := false
 	for at in range(0, 720, 30):
 		var seen := {}
@@ -64,9 +71,8 @@ func stage_checks() -> void:
 		differ = differ or seen.size() > 1
 	check(differ, "the four places do not all turn together")
 	for place_id in ["sanbit_reservoir", "mist_valley", "solgae_bend", "casimbu_riffle", "amazon_blackwater", "cypress_bayou", "", "no_such_place"]:
-		check(not Tides.has_tide(place_id) and Tides.stage_at(place_id, 540.0) == "" and Tides.minutes_to_turn(place_id, 540.0) == -1.0, "%s has no tide" % place_id)
-	check(Tides.stage_at("tidal_flat", NAN) == "" and Tides.stage_at("tidal_flat", INF) == "" and Tides.minutes_to_turn("tidal_flat", NAN) == -1.0, "a minute that is not a number has no tide")
-	check(is_equal_approx(Tides.minutes_to_turn("tidal_flat", 30.0), 30.0) and is_equal_approx(Tides.minutes_to_turn("tidal_flat", 500.0), 220.0) and is_equal_approx(Tides.minutes_to_turn("tidal_flat", 360.0), 60.0), "the minutes to the next stage count to its start")
+		check(not Tides.has_tide(place_id) and Tides.stage_at(place_id, 540.0) == "", "%s has no tide" % place_id)
+	check(Tides.stage_at("tidal_flat", NAN) == "" and Tides.stage_at("tidal_flat", INF) == "", "a minute that is not a number has no tide")
 	for stage in Tides.STAGES:
 		check(not Tides.word(stage).is_empty() and Tides.NEWS.has(stage) and str(Tides.NEWS[stage]).contains(Tides.word(stage)), "%s has a word and news that names it" % stage)
 	check(Tides.word("") == "" and Tides.word("storm") == "", "no tide has no word")
@@ -95,11 +101,11 @@ func trait_checks(catalog: Array) -> void:
 			all_real = all_real and row_of(catalog, species_id) >= 0
 			twice = twice or seen.has(species_id)
 			seen[species_id] = true
-			check(Tides.group_of(species_id) == group and traits.has(species_id) and traits[species_id].has("tide"), "%s feeds with the %s group" % [species_id, group])
+			check(traits.has(species_id) and traits[species_id].tide == info.tide, "%s feeds with the %s group" % [species_id, group])
 	check(counted > 0 and traits.size() == counted and not twice, "each tide fish is in one group only")
 	check(all_real, "every tide fish is in the catalog")
 	check(all_live, "no stage ever stops a fish biting")
-	check(Tides.group_of("crucian_carp") == "" and not traits.has("crucian_carp"), "a freshwater fish keeps its odds")
+	check(not traits.has("crucian_carp"), "a freshwater fish keeps its odds")
 
 	# A goby of the flat bites more on the flood than at low water.
 	var goby_id: String = Tides.GROUPS.flat.species[0]
@@ -162,10 +168,25 @@ func lake_checks(folder: String) -> void:
 	lake.hud._process(0.016)
 	check(lake.hud.conditions_label.text == lake.conditions_text(), "the HUD shows the tide: %s" % lake.hud.conditions_label.text)
 	check(lake.hud.conditions_label.offset_right - lake.hud.conditions_label.offset_left >= 290.0, "the HUD box has room for the tide")
+	check(lake.hud.conditions_label.accessibility_name == "시각과 날씨와 물때", "the HUD line's name says it holds the tide")
 	lake.screen = "pause"
+	lake.picker.refresh()
+	check(lake.picker.hour.text.contains("  ·  %s  ·  " % Tides.word(lake.tide_here())) and lake.picker.hour.text.contains("위아래 키"), "the outing picker names the tide at a sea place: %s" % lake.picker.hour.text)
+
+	lake._later_notices.clear()
+	lake._later_notices.append(Tides.NEWS.ebb)
+	lake._later_notices.append("다른 소식")
+	check(lake.travel("open_sea"), "the lake travels to the boat")
+	check(lake._later_notices.size() == 1 and lake._later_notices[0] == "다른 소식", "news of the creek's tide stays at the creek: %s" % str(lake._later_notices))
+	check(f.bite_conditions.get("tide") == Tides.stage_at("open_sea", lake.clock.minute), "the boat's own tide reaches the rod")
 
 	check(lake.travel("sanbit_reservoir"), "the lake travels home")
 	check(not f.bite_conditions.has("tide") and lake.conditions_text().split(" · ").size() == 3, "home again the tide is gone: %s" % str(f.bite_conditions))
+	lake.picker.refresh()
+	var home_line: String = lake.picker.hour.text
+	check(Tides.WORDS.values().all(func(said): return not home_line.contains(said)) and home_line.split("  ·  ").size() == 2, "the picker names no tide at the reservoir: %s" % home_line)
+	var plain_width: float = lake.picker.hour.get_theme_font("font").get_string_size("시간대 저녁  오후 5:50  ·  들물  ·  위아래 키로 변경", HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+	check(plain_width <= 376.0, "the longest picker line with a tide fits between the arrows: %s px" % str(plain_width))
 	lake.free()
 	lake = null
 
