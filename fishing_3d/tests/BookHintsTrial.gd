@@ -73,6 +73,14 @@ func run() -> void:
 	check(BookHints.places_for(catalog, carp, Callable(self, "by_species_id")) == BookHints.places_for(catalog, carp), "a mode keyed by species id names the same places in the same order: %s" % str(BookHints.places_for(catalog, carp, Callable(self, "by_species_id"))))
 	var by_id := {str(catalog[2].species_id): 1, str(catalog[1].species_id): 3, "not_a_fish": 4}
 	check(is_equal_approx(BookHints.chance_at(by_id, catalog[2], 2, catalog), 0.25) and is_equal_approx(BookHints.chance_at(by_id, catalog[2], 2), 0.125), "a table by species id counts only the catalog's fish when given the catalog")
+	var made_up := [
+		{"title": "물 A", "species": {str(catalog[2].species_id): 1, str(catalog[1].species_id): 1}},
+		{"title": "물 B", "species": [0, 1, 3]},
+		{"title": "물 C", "species": 5},
+		{"title": "물 D", "species": {}},
+		{"title": "물 E"},
+	]
+	check(", ".join(BookHints.rank_places(made_up, catalog, 2)) == "물 B, 물 A", "a place may keep its table by species id, and a place with no table is left out: %s" % str(BookHints.rank_places(made_up, catalog, 2)))
 	var shiri := row_of(catalog, "shiri")
 	check(BookHints.line(catalog, shiri) == "물안개 계곡·산빛 저수지  ·  낮에 가장 잘 물어요", "a small day fish bites best in the day: %s" % BookHints.line(catalog, shiri))
 	var minnow := row_of(catalog, "mid_latitude_minnow")

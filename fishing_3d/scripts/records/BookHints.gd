@@ -25,13 +25,19 @@ const SEP := '  ·  '
 ## catalog weights into the ones this game can draw (the protected web mode
 ## caps the rows); leave it empty to use them as they are.
 static func places_for(catalog: Array, row: int, weights_for: Callable = Callable()) -> Array[String]:
+	return rank_places(MapCatalog.PLACES, catalog, row, weights_for)
+
+
+## places_for over any list of places. A place's own table may be rows (Array)
+## or species ids (Dictionary), like what weights_for hands back.
+static func rank_places(places: Array, catalog: Array, row: int, weights_for: Callable = Callable()) -> Array[String]:
 	var found: Array[String] = []
 	if row < 0 or row >= catalog.size():
 		return found
 	var ranked := []
-	for place in MapCatalog.PLACES:
-		var table: Array = place.get('species', [])
-		if table.is_empty():
+	for place in places:
+		var table: Variant = place.get('species', [])
+		if not (table is Array or table is Dictionary) or table.is_empty():
 			continue
 		# weights_for may hand back rows (Array) or species ids (Dictionary).
 		var weights: Variant = weights_for.call(table) if weights_for.is_valid() else table
