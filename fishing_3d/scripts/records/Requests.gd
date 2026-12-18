@@ -16,6 +16,8 @@ const MapCatalog = preload("res://maps/MapCatalog.gd")
 const BiteModel = preload("res://scripts/fishing/BiteModel.gd")
 const GameClock = preload("res://scripts/fishing/GameClock.gd")
 const Tides = preload("res://scripts/fishing/Tides.gd")
+const Feeding = preload("res://scripts/fishing/Feeding.gd")
+const BookHints = preload("res://scripts/records/BookHints.gd")
 
 ## In the order they are shown. Keys: species (a catalog id), and at most one
 ## of place (caught there), field + value (learned under that condition),
@@ -31,7 +33,7 @@ const LIST := [
 	{"id": "crucian_big", "title": "붕어 대물 낚기", "species": "crucian_carp", "size": "big"},
 	{"id": "goby_flood", "title": "들물에 문절망둑 낚기", "species": "munjeolmangduk", "field": "tide", "value": "flood"},
 	{"id": "catfish_night", "title": "밤에 중위도 메기 낚기", "species": "mid_latitude_catfish", "field": "time", "value": "night"},
-	{"id": "crucian_overcast", "title": "흐린 날 붕어 낚기", "species": "crucian_carp", "field": "weather", "value": "overcast"},
+	{"id": "nuchi_dawn", "title": "새벽에 누치 낚기", "species": "nuchi", "field": "time", "value": "dawn"},
 	{"id": "kinds_10", "title": "물고기 10종 낚기", "kinds": 10},
 ]
 
@@ -41,6 +43,8 @@ const MIN_SIZE_KEY := "adult"
 const DONE_WORD := "완료"
 ## A hint names at most this many places.
 const HINT_PLACES := 2
+## The conditions a hint ranks under, with the bite traits that hold them.
+const CONDITION_TRAITS := ["time", "weather", "tide"]
 const NEWS := "의뢰 완료"
 
 
@@ -116,42 +120,61 @@ static func lines(book: CatchLog, catalog: Array) -> PackedStringArray:
 
 
 ## The places where a request's fish is the likeliest bite, best first, at
-## most HINT_PLACES of them: its share of the place's whole draw, so a place
-## with few kinds counts for more than one where every fish bites alike. A
-## tide request keeps only the places with a tide, and names the outings that
-## start on that tide there. "" for a place or kinds request, or a fish that
-## bites nowhere.
+## most HINT_PLACES of them: its share of the place's whole draw, as the book's
+## hints rank places (BookHints), so a place with few kinds counts for more
+## than one where every fish bites alike. A time, weather or tide request
+## ranks the draw under its own condition (CONDITION_TRAITS), as the bite
+## then draws it: a fish that wakes at night beside fish that don't leads
+## where the others sleep. A rig or spot request ranks the plain draw, since
+## any place takes any rig and the spot is picked where the angler stands.
+## A tide request keeps only the places with a tide, and names the outings
+## that start on that tide there. "" for a place or kinds request, or a fish
+## that bites nowhere.
 static func hint(catalog: Array, request: Dictionary) -> String:
 	if request.has("place") or request.has("kinds"):
 		return ""
 	var row := CatchLog.catalog_row(catalog, str(request.get("species", "")))
 	if row < 0:
 		return ""
-	var tide := str(request.value) if str(request.get("field", "")) == "tide" else ""
-	var ranked := []
+	var field := str(request.get("field", ""))
+	var conditions := {field: str(request.value)} if field in CONDITION_TRAITS else {}
+	var traits := condition_traits() if not conditions.is_empty() else {}
+	var tide := str(request.value) if field == "tide" else ""
+	var by_title := {}
+	var places := []
 	for place in MapCatalog.PLACES:
-		if not tide.is_empty() and not Tides.has_tide(place.id):
-			continue
-		var whole := 0.0
+		if tide.is_empty() or Tides.has_tide(place.id):
+			places.append(place)
+			by_title[str(place.title)] = place
+	var weights_for := func(table: Variant) -> Array:
+		var weights := []
 		for other in catalog.size():
-			whole += BiteModel.place_share(place.species, catalog[other], other)
-		var share := BiteModel.place_share(place.species, catalog[row], row)
-		if share > 0.0 and whole > 0.0:
-			ranked.append({"id": place.id, "title": place.title, "odds": share / whole, "order": ranked.size()})
-	# Places with the same odds keep the catalog's order.
-	ranked.sort_custom(func(a, b): return a.odds > b.odds or (a.odds == b.odds and a.order < b.order))
+			weights.append(BiteModel.place_share(table, catalog[other], other) * BiteModel.condition_factor(catalog[other], conditions, traits))
+		return weights
 	var named := PackedStringArray()
-	for place in ranked.slice(0, HINT_PLACES):
-		var said: String = place.title
+	for place_title in BookHints.rank_places(places, catalog, row, weights_for).slice(0, HINT_PLACES):
+		var said: String = place_title
 		if not tide.is_empty():
 			var outings := PackedStringArray()
 			for period in GameClock.PERIODS:
-				if Tides.stage_at(place.id, float(GameClock.OUTING_STARTS[period])) == tide:
+				if Tides.stage_at(by_title[place_title].id, float(GameClock.OUTING_STARTS[period])) == tide:
 					outings.append(GameClock.WORDS[period])
 			if not outings.is_empty():
 				said += " %s 출조" % "·".join(outings)
 		named.append(said)
 	return ", ".join(named)
+
+
+## species_id -> {time, weather, tide tables}: Feeding's and Tides' bite
+## traits together, as the bite reads them.
+static func condition_traits() -> Dictionary:
+	var out := Feeding.bite_traits()
+	var tides := Tides.bite_traits()
+	for species_id in tides:
+		var own: Dictionary = out.get(species_id, {})
+		own.merge(tides[species_id])
+		out[species_id] = own
+	return out
 
 
 ## The line to show after a catch for requests done since before, or "".
