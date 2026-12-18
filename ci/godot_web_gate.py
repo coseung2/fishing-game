@@ -29,9 +29,160 @@ MIN_TRIALS = 20
 # Seed, then reopen in a second process. This trial only accepts its own empty profile.
 DECOR_NOTICE = "tests/AquariumDecorReadOnlyTrial.gd"
 
+# Private, first-opened *diagnostic* only. This QA branch must not merge.
+WEATHER_MAIN = "1c45f06fb8dba207be9c374f4da474b9182dc1f4"
+WEATHER_DIAGNOSTIC_TREE = "6dcedb70feaa2c3aa2d2019211ad3f02dbe3cdb0"
+WEATHER_STOCK_GATE_BLOB = "0aca0caeead901324c73c7f16c37c6a6ab1926e6"
+WEATHER_REPO = "coseung2/fishing-game"
+WEATHER_REPO_ID = 1256220812
+WEATHER_BRANCH = "qa/sanbit-weather-discrete-native-20261218"
+WEATHER_TRIAL = "tests/SanbitWeatherUniformDiagnostic.gd"
+WEATHER_TRIAL_BLOB = "6e7d997eb517c135ac287f2f775b497a9412cc29"
+WEATHER_ENGINE_SHA512 = "5f812028bff7aa10f88e1ca7f923ed93cdd57b95c1b3061aaa1ec1aadd1514c296daef60492dd7296d59a652183649bfc5dc6eb5f853f602153640616ddae433"
+WEATHER_OK = r"(?m)^SANBIT_UNIFORM_DIAGNOSTIC_OK checks=34 failures=0 fixture_gameplay_files=0$"
+WEATHER_JEJU_AUDIO = {
+    "fishing_3d/maps/audio/gulls.ogg": (70187, "9faabddf7e629f35777a77f3fbdeb195c70ed3b7d0aaaa20cf85afb37b3148a3"),
+    "fishing_3d/maps/audio/surf.ogg": (254545, "cff7d100f793169f0289ec7a9c91e277e07dc2e75caba0f168341e50fe778b9b"),
+}
+
 
 def git(*args, data=None):
     return subprocess.check_output(["git", *args], input=data, timeout=60)
+
+
+def weather_refuse(reason):
+    raise SystemExit(f"Sanbit diagnostic not admitted: {reason}")
+
+
+def weather_oid(kind, data):
+    return hashlib.sha1(f"{kind} {len(data)}\0".encode() + data).hexdigest()
+
+
+def weather_ls_tree(tree):
+    entries = {}
+    raw = git("ls-tree", "-z", tree)
+    if raw and not raw.endswith(b"\0"):
+        weather_refuse("invalid Git tree")
+    for record in raw.split(b"\0")[:-1]:
+        header, path = record.split(b"\t", 1)
+        mode, kind, oid = header.split(b" ")
+        if path in entries or not path or b"/" in path or not re.fullmatch(rb"[0-9a-f]{40}", oid):
+            weather_refuse("invalid Git tree entry")
+        entries[path] = (mode, kind, oid)
+    return entries
+
+
+def weather_tree_oid(entries):
+    names = sorted(entries, key=lambda n: n + (b"/" if entries[n][1] == b"tree" else b""))
+    raw = b"".join(entries[n][0].lstrip(b"0") + b" " + n + b"\0" + bytes.fromhex(entries[n][2].decode())
+                   for n in names)
+    return weather_oid("tree", raw).encode()
+
+
+def weather_verify_projection(checked_tree, workspace):
+    """Subtract only this gate modification and the exact extra QA trial."""
+    game_dir, ci_dir, test_dir = b"fishing_3d", b"ci", b"tests"
+    test_name = Path(WEATHER_TRIAL).name.encode()
+    try:
+        root = weather_ls_tree(checked_tree)
+        ci = weather_ls_tree(root[ci_dir][2])
+        game = weather_ls_tree(root[game_dir][2])
+        tests = weather_ls_tree(game[test_dir][2])
+        gate_mode, gate_kind, gate_current = ci[b"godot_web_gate.py"]
+        test = tests.pop(test_name)
+        if (gate_mode, gate_kind) != (b"100644", b"blob") or gate_current == WEATHER_STOCK_GATE_BLOB.encode():
+            weather_refuse("wrong QA entry point")
+        if test != (b"100644", b"blob", WEATHER_TRIAL_BLOB.encode()):
+            weather_refuse("unexpected diagnostic test blob")
+        for path, oid in ((workspace / "ci/godot_web_gate.py", gate_current),
+                          (workspace / "fishing_3d" / WEATHER_TRIAL, test[2])):
+            if (path.resolve(strict=True) != path or not path.is_file() or not 1 <= path.stat().st_size <= 64_000
+                    or weather_oid("blob", path.read_bytes()).encode() != oid):
+                weather_refuse("checked-out QA source differs from Git")
+        ci[b"godot_web_gate.py"] = (gate_mode, gate_kind, WEATHER_STOCK_GATE_BLOB.encode())
+        game[test_dir] = (*game[test_dir][:2], weather_tree_oid(tests))
+        root[ci_dir] = (*root[ci_dir][:2], weather_tree_oid(ci))
+        root[game_dir] = (*root[game_dir][:2], weather_tree_oid(game))
+        if weather_tree_oid(root).decode() != WEATHER_DIAGNOSTIC_TREE:
+            weather_refuse("unreviewed change beyond the exact diagnostic and the two QA paths")
+    except (KeyError, OSError, ValueError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        weather_refuse("unable to attest the approved Git projection")
+
+
+def weather_admission():
+    env = os.environ
+    if any(env.get(k) != v for k, v in {
+        "GITHUB_ACTIONS": "true", "GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": WEATHER_REPO,
+        "GITHUB_EVENT_NAME": "pull_request", "GITHUB_RUN_ATTEMPT": "1",
+        "GITHUB_ACTOR": "coseung2", "GITHUB_TRIGGERING_ACTOR": "coseung2", "GITHUB_WORKFLOW": "Godot web gate",
+    }.items()):
+        weather_refuse("only the owner's initial private pull-request event is supported")
+    try:
+        workspace = Path(env["GITHUB_WORKSPACE"])
+        runner_temp = Path(env["RUNNER_TEMP"])
+        event_file = Path(env["GITHUB_EVENT_PATH"])
+        if (workspace != Path.cwd() or Path(__file__).resolve() != workspace / "ci/godot_web_gate.py"
+                or not runner_temp.is_absolute()
+                or event_file != runner_temp.resolve(strict=True) / "_github_workflow" / "event.json"
+                or event_file.resolve(strict=True) != event_file or not event_file.is_file()
+                or not 0 < event_file.stat().st_size <= 1_000_000):
+            weather_refuse("invalid Runner checkout or event location")
+        payload = json.loads(event_file.read_text(encoding="utf-8"))
+        pr = payload["pull_request"]
+        base, head = pr["base"], pr["head"]
+        n = payload["number"]
+        if (type(n) is not int or n <= 0 or pr["number"] != n or env.get("GITHUB_REF") != f"refs/pull/{n}/merge"
+                or payload["action"] != "opened" or pr["state"] != "open" or pr["draft"] is not True
+                or not pr["title"].startswith("[병합 금지] ")
+                or payload["sender"]["login"] != "coseung2" or pr["user"]["login"] != "coseung2"
+                or any(r["private"] is not True or r["full_name"] != WEATHER_REPO or r["id"] != WEATHER_REPO_ID
+                       for r in (payload["repository"], base["repo"], head["repo"]))
+                or base["ref"] != "main" or base["sha"] != WEATHER_MAIN or head["ref"] != WEATHER_BRANCH):
+            weather_refuse("wrong draft, owner, private repository, source branch or event main")
+        marker_lines = [line for line in pr["body"].splitlines() if line.lstrip().startswith("SANBIT_WEATHER_QA_APPROVED")]
+        token = re.fullmatch(r"SANBIT_WEATHER_QA_APPROVED_V1 base=([0-9a-f]{40}) head=([0-9a-f]{40}) tree=([0-9a-f]{40})",
+                             marker_lines[0]) if len(marker_lines) == 1 else None
+        if token is None or token[1] != WEATHER_MAIN or token[2] != head["sha"]:
+            weather_refuse("missing or mismatched owner approval token in the opened snapshot")
+        checked_head = git("rev-parse", "HEAD").decode().strip()
+        if not re.fullmatch(r"[0-9a-f]{40}", checked_head) or checked_head != env.get("GITHUB_SHA"):
+            weather_refuse("Actions merge checkout mismatch")
+        header = git("cat-file", "commit", "HEAD").split(b"\n\n", 1)[0].splitlines()
+        tree_lines = [line[5:].decode() for line in header if line.startswith(b"tree ")]
+        parents = [line[7:].decode() for line in header if line.startswith(b"parent ")]
+        if tree_lines != [token[3]] or parents != [WEATHER_MAIN, token[2]]:
+            weather_refuse("approved head/tree or raw shallow merge parents do not match")
+        weather_verify_projection(token[3], workspace)
+    except (AttributeError, KeyError, OSError, TypeError, ValueError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        weather_refuse("malformed event or unavailable checkout identity")
+    print(f"Sanbit discrete diagnostic: admitted original draft #{n}, base {WEATHER_MAIN}, head {token[2]}, tree {token[3]}", flush=True)
+
+
+def weather_verify_original(work):
+    for path, (length, oid) in WEATHER_JEJU_AUDIO.items():
+        pointer = (f"version https://git-lfs.github.com/spec/v1\noid sha256:{oid}\nsize {length}\n").encode()
+        asset = work / path
+        if git("show", f"HEAD:{path}") != pointer or asset.resolve() != asset or not asset.is_file() or asset.stat().st_size != length:
+            weather_refuse("required Jeju original audio pointer or hydration mismatch")
+        with asset.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != oid:
+                weather_refuse("required Jeju original audio SHA-256 mismatch")
+    print("Sanbit discrete diagnostic: both exact Jeju original audio files verified", flush=True)
+
+
+def weather_verify_no_game_files(work):
+    # The engine may produce its own logs; no game profile file/directory may survive.
+    home = work / "data/godot/app_userdata/Evening Angler"
+    if home.resolve() != home:
+        weather_refuse("profile directory redirected")
+    if home.exists():
+        if not home.is_dir():
+            weather_refuse("unexpected game profile path")
+        for entry in home.iterdir():
+            if entry.name != "logs" or entry.is_symlink() or not entry.is_dir():
+                weather_refuse("unexpected file or directory in disposable game profile")
+            if any(log.is_symlink() or not log.is_file() or log.suffix != ".log" for log in entry.iterdir()):
+                weather_refuse("non-engine data in disposable game profile")
 
 
 def copy_project(work):
@@ -164,8 +315,14 @@ def verify(work):
         for m in markers:
             print(re.search(m, log).group())
 
-    run("--version", marker=r"4\.6\.1\.stable\.official\.14d19694e")
+    with (work / ENGINE).open("rb") as binary:
+        if hashlib.file_digest(binary, "sha512").hexdigest() != WEATHER_ENGINE_SHA512:
+            weather_refuse("Godot 4.6.1 official executable digest mismatch")
+    run("--version", marker=r"(?m)^4\.6\.1\.stable\.official\.14d19694e$")
     run("--import", limit=600)
+    weather_verify_no_game_files(work)
+    run("--script", WEATHER_TRIAL, marker=WEATHER_OK)
+    weather_verify_no_game_files(work)
     run("--quit-after", "5")  # configured main scene, not a test wrapper
     for name, marker in trials.items():
         run("--script", f"tests/{name}.gd", marker=marker)
@@ -197,9 +354,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archives", type=Path, help="Reuse the two pinned release archives offline")
     args = parser.parse_args()
+    weather_admission()
     with tempfile.TemporaryDirectory(prefix="fishing-gate-") as tmp:
         work = Path(tmp)
         copy_project(work)
+        weather_verify_original(work)
         install(work, args.archives)
         verify(work)
 
