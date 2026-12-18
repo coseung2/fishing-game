@@ -6,6 +6,7 @@ extends SceneTree
 
 const LAKE := preload("res://Lake.tscn")
 const SizeClass := preload("res://scripts/data/SizeClass.gd")
+const BookHints := preload("res://scripts/records/BookHints.gd")
 var lake: Node
 var checks := 0
 var failures := 0
@@ -163,7 +164,8 @@ func book_lines() -> Array[String]:
 
 func expected_book_row(i: int, count: int, longest: float) -> String:
 	if count == 0:
-		return "%02d     미발견" % (i + 1)
+		var hint_line: String = BookHints.line(lake.f.catalog, i, lake.catchable_species_weights)
+		return "%02d     미발견" % (i + 1) + (BookHints.SEP + hint_line if not hint_line.is_empty() else "")
 	var species: Dictionary = lake.f.catalog[i]
 	return "%02d     %s    ·    %s ~ %s m    /    최고 %.1f cm  %s" % [
 		i + 1, species.name, str(species.depth_min), str(species.depth_max),
