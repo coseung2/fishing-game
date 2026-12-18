@@ -82,6 +82,18 @@ const FEEDS := {
 	"payara": "mid",
 	"aimara": "surface",
 	"pirarucu": "surface",
+	"alligator_gar": "surface",
+	"black_crappie": "mid",
+	"blue_catfish": "bottom",
+	"bowfin": "mid",
+	"chain_pickerel": "surface",
+	"channel_catfish": "bottom",
+	"flathead_catfish": "bottom",
+	"freshwater_drum": "bottom",
+	"redear_sunfish": "bottom",
+	"spotted_gar": "surface",
+	"warmouth": "mid",
+	"white_crappie": "mid",
 }
 
 
