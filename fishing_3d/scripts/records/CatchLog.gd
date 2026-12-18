@@ -57,6 +57,13 @@ func _init(path: String = DEFAULT_PATH) -> void:
 			notice += " 백업의 %d마리 기록만 볼 수 있어요." % count()
 
 
+## The log kept beside a catch journal, named after it like the other files
+## that belong to one save (ExtendedCollectionStore.path_for), so a test's or
+## another map's save never shares the player's log.
+static func path_for(journal_path: String) -> String:
+	return journal_path.get_basename() + ".catch-log-v1.json"
+
+
 static func _blank() -> Dictionary:
 	return {"version": VERSION, "count": 0, "recent": [], "bests": {}, "place_bests": {}, "learned": {}}
 

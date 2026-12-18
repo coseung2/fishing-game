@@ -163,10 +163,26 @@ func _run() -> void:
 	var fresh_path := folder.path_join("angler.json")
 	actor.catch_log = CatchLog.new(fresh_path)
 	actor._log_catch(entry)
-	_check(notices.size() == 1 and notices[-1] == "기록 · %s 첫 조과 24.0cm" % carp_name, "Angling tells the first crucian carp")
+	_check(notices.size() == 2 and notices[0] == "기록 · %s 첫 조과 24.0cm" % carp_name, "Angling tells the first crucian carp: %s" % str(notices))
+	_check(notices.size() == 2 and notices[1] == "의뢰 완료 · 붕어 한 마리 낚기", "the request it finished follows the record's line")
 	actor._log_catch(entry)
-	_check(notices.size() == 1, "the same catch again is no news")
+	_check(notices.size() == 2, "the same catch again is no news")
 	_check(actor.catch_log.count() == 2 and CatchLog.new(fresh_path).count() == 2, "Angling's catches reach the file")
+
+	# A landed fish waits for its host: only the same fish, kept once, is logged.
+	actor._landed_entry = entry.duplicate()
+	actor.log_landed(carp_row, 25.0)
+	_check(actor.catch_log.count() == 2 and actor._landed_entry.is_empty(), "another length is not the landed fish, and the wait ends")
+	actor._landed_entry = entry.duplicate()
+	actor.log_landed((carp_row + 1) % actor.catalog.size(), 24.0)
+	_check(actor.catch_log.count() == 2, "another fish is not the landed fish")
+	actor.log_landed(carp_row, 24.0)
+	_check(actor.catch_log.count() == 2, "with nothing landed, nothing is logged")
+	actor._landed_entry = entry.duplicate()
+	actor.log_landed(carp_row, 24.04)
+	_check(actor.catch_log.count() == 3, "the landed fish at its recorded tenth is logged")
+	actor.log_landed(carp_row, 24.0)
+	_check(actor.catch_log.count() == 3, "a fish is logged once")
 	actor.free()
 
 	# Leave nothing behind.
