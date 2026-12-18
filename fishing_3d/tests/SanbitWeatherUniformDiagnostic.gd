@@ -16,7 +16,7 @@ const DIAGNOSTIC_POSTS := {
   "res://Reservoir.gd": "5c1bc100795f8cd8137a6a73e168e0ec0f931481",
 }
 const EXACT_STOCK_BLOBS := {
-  "res://Angling.gd": "58caf3bbb8d94174956a991a0d5f4cb8fb4c07ae",
+  "res://Angling.gd": "418ee6a373c727e4c2c86bbcb08334bfb5072af2",
   "res://Clouds.gdshader": "2f6de6cc99b493c171849da13b2c6216db6da8f4",
   "res://Hud.gd": "9e015eb98bd2d1cb3fdc36a2d52aafb1704ced2c",
   "res://Lake.gd.uid": "d3f92f73d79f77eaee673c2218914fc218614636",

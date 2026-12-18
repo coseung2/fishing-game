@@ -41,17 +41,13 @@ static func _shown(field: String) -> bool:
 
 
 static func _name(catalog: Array, species_id: String) -> String:
-	for row in catalog:
-		if row is Dictionary and str(row.get("species_id", "")) == species_id:
-			return str(row.get("name", species_id))
-	return species_id
+	var row := CatchLog.catalog_row(catalog, species_id)
+	return species_id if row < 0 else str(catalog[row].get("name", species_id))
 
 
 static func _catalog_order(catalog: Array, species_id: String) -> int:
-	for i in catalog.size():
-		if catalog[i] is Dictionary and str(catalog[i].get("species_id", "")) == species_id:
-			return i
-	return catalog.size()
+	var row := CatchLog.catalog_row(catalog, species_id)
+	return catalog.size() if row < 0 else row
 
 
 ## One line per fish with a record, in catalog order: name, best length and

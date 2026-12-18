@@ -145,7 +145,7 @@ func set_rig(id: String) -> bool:
 		return false
 	rig=id
 	var about: Dictionary=Rigs.info(id)
-	var cast_rig:=_guide_rig(id)
+	var cast_rig:=_guide_rig(id,str(about.bait))
 	var here:=RigGuide.line(catalog,species_weights,cast_rig,_bite_traits,_guide_bait()) if catalog is Array else ''
 	if cast_rig!=id:
 		here=SHOP_BAIT_ON_LURE+('' if here.is_empty() else ' · '+here)
@@ -153,14 +153,15 @@ func set_rig(id: String) -> bool:
 	return true
 
 ## The rig the next cast will most likely be fished on, as _bite_bait picks it.
-func _guide_rig(id: String) -> String:
-	return Rigs.DEFAULT if _shop_bait_swaps(id) else id
+func _guide_rig(id: String, rig_bait: String) -> String:
+	return Rigs.DEFAULT if _shop_bait_swaps(rig_bait) else id
 
-## True when a working shop hands out the bait and the rig brings its own (the
-## lure): that cast keeps the shop's bait and is fished on the plain float.
-## The Z guide (_guide_rig) and the cast (_bite_bait) both ask this.
-func _shop_bait_swaps(id: String) -> bool:
-	return _managed_cast and not _free_bait and not str(Rigs.info(id).bait).is_empty()
+## True when a working shop hands out the bait and the rig brings its own
+## (rig_bait, read from Rigs.info by the caller; today the lure): that cast
+## keeps the shop's bait and is fished on the plain float. The Z guide
+## (_guide_rig) and the cast (_bite_bait) both ask this.
+func _shop_bait_swaps(rig_bait: String) -> bool:
+	return _managed_cast and not _free_bait and not rig_bait.is_empty()
 
 ## The bait the next cast will most likely fish with: the bait a working
 ## shop handed out on the last cast while it still decides, otherwise the
@@ -198,7 +199,7 @@ func _bite_bait(chosen: String) -> String:
 	var rig_bait: String=Rigs.info(rig).bait
 	if rig_bait.is_empty():
 		return chosen
-	if _shop_bait_swaps(rig):
+	if _shop_bait_swaps(rig_bait):
 		_cast_rig=Rigs.DEFAULT
 		return chosen
 	return rig_bait

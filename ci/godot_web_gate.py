@@ -30,14 +30,14 @@ MIN_TRIALS = 20
 DECOR_NOTICE = "tests/AquariumDecorReadOnlyTrial.gd"
 
 # Private, first-opened *diagnostic* only. This QA branch must not merge.
-WEATHER_MAIN = "577bb4fad546d7a654a2d19bdccb8fc89abdb410"
-WEATHER_DIAGNOSTIC_TREE = "3a31ef5d890c53d7a9f4af4b40a407a224a36326"
+WEATHER_MAIN = "1c45f06fb8dba207be9c374f4da474b9182dc1f4"
+WEATHER_DIAGNOSTIC_TREE = "6dcedb70feaa2c3aa2d2019211ad3f02dbe3cdb0"
 WEATHER_STOCK_GATE_BLOB = "0aca0caeead901324c73c7f16c37c6a6ab1926e6"
 WEATHER_REPO = "coseung2/fishing-game"
 WEATHER_REPO_ID = 1256220812
 WEATHER_BRANCH = "qa/sanbit-weather-discrete-native-20261218"
 WEATHER_TRIAL = "tests/SanbitWeatherUniformDiagnostic.gd"
-WEATHER_TRIAL_BLOB = "66f5131f4c5816755e061e2af677707fee59fdcb"
+WEATHER_TRIAL_BLOB = "6e7d997eb517c135ac287f2f775b497a9412cc29"
 WEATHER_ENGINE_SHA512 = "5f812028bff7aa10f88e1ca7f923ed93cdd57b95c1b3061aaa1ec1aadd1514c296daef60492dd7296d59a652183649bfc5dc6eb5f853f602153640616ddae433"
 WEATHER_OK = r"(?m)^SANBIT_UNIFORM_DIAGNOSTIC_OK checks=34 failures=0 fixture_gameplay_files=0$"
 WEATHER_JEJU_AUDIO = {
