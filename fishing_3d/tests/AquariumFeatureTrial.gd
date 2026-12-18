@@ -4,6 +4,7 @@ extends SceneTree
 ## No existing save data is opened. A separate browser QA uses trusted input.
 
 const DT := 1.0/60.0
+const Store := preload("res://scripts/save/ExtendedCollectionStore.gd")
 const GOLDEN_COUNT := 9
 const SPECIES := [0,1,2,3,4,5,6,7,8,1]
 var lake
@@ -128,7 +129,9 @@ func take_catch(rng_seed: int, expected: int) -> Dictionary:
 	key(KEY_3)
 	if not check(lake.screen=="play" and lake.f.phase=="idle","Actual 3-to-tank didn't return"): return {}
 	caught.place="tank"
-	check(lake.records.back()==caught,"Actual journal row changed")
+	# Row 9+ is saved to the separate v2 history, the original nine to v1.
+	var history: Array = lake.ext_records if Store.is_extended(int(caught.id)) else lake.records
+	check(history.back()==caught,"Actual journal row changed")
 	return caught
 
 func same_catches(left: Array, right: Array) -> bool:
@@ -301,7 +304,7 @@ func run() -> void:
 	decor_path="user://aquarium-feature-layout-%s.json"%nonce
 	other_path="user://aquarium-feature-profile-b-%s.json"%nonce
 	invalid_path="user://aquarium-feature-invalid-%s.json"%nonce
-	for path in [catch_path,decor_path,other_path,invalid_path]:
+	for path in [catch_path,decor_path,other_path,invalid_path,Store.path_for(catch_path)]:
 		for suffix in ["",".tmp",".bak",".recovery",".corrupt"]:
 			if not check(not FileAccess.file_exists(path+suffix),"Refusing to read an existing save"): finish();return
 	_only_trial_paths=true
@@ -330,6 +333,7 @@ func run() -> void:
 	for id in range(GOLDEN_COUNT, catalog_size):
 		check(new_species_caught(id,seeds,rows,plan),"New species %d is catalogued and actually caught" % id)
 	var catch_sha:=FileAccess.get_sha256(catch_path)
+	var extended_sha:=FileAccess.get_sha256(Store.path_for(catch_path))
 	residents(rows)
 	var decorated:=browse_and_edit()
 	var decor_sha:=FileAccess.get_sha256(decor_path)
@@ -341,7 +345,8 @@ func run() -> void:
 	residents(rows)
 	check(lake.aquarium_decor.snapshot()==decorated and FileAccess.get_sha256(decor_path)==decor_sha,
 		"An exact new aquarium lost persistent positions/turns/IDs")
-	check(same_catches(lake.records,rows) and FileAccess.get_sha256(catch_path)==catch_sha,"Old journal changed on restart")
+	check(same_catches(lake.catch_view(),rows) and FileAccess.get_sha256(catch_path)==catch_sha
+		and FileAccess.get_sha256(Store.path_for(catch_path))==extended_sha,"Old journal changed on restart")
 	lake.free()
 	fresh(other_path)
 	key(KEY_ENTER)
@@ -362,9 +367,10 @@ func run() -> void:
 	key(KEY_ENTER)
 	check(lake.aquarium_decor.snapshot().is_empty() and not lake.aquarium_decor.status_text().is_empty()
 		and FileAccess.get_sha256(invalid_path)==invalid_sha,"Corrupt profile was consumed or overwritten")
-	check(same_catches(lake.records,rows) and FileAccess.get_sha256(catch_path)==catch_sha,"Corrupt decor affected prior catches")
+	check(same_catches(lake.catch_view(),rows) and FileAccess.get_sha256(catch_path)==catch_sha
+		and FileAccess.get_sha256(Store.path_for(catch_path))==extended_sha,"Corrupt decor affected prior catches")
 	var last_size: int = mini(10, rows.size())
-	_expected_checks = 64 + 6 * last_size + 9 * rows.size() + 2 * probe_calls + extra
+	_expected_checks = 69 + 6 * last_size + 9 * rows.size() + 2 * probe_calls + extra
 	print("AQUARIUM_FEATURE_STATE ",JSON.stringify({"actual_catches":rows.size(),"retained_residents":last_size,
 		"last_catch":rows.back(),"exact_layout":decorated,"catch_sha256":catch_sha,"layout_sha256":decor_sha,
 		"invalid_preserved_sha256":invalid_sha,"synthetic_godot_events":true}))
@@ -374,7 +380,7 @@ func finish() -> void:
 	if is_instance_valid(lake):
 		lake.free()
 	if _only_trial_paths:
-		for path in [catch_path,decor_path,other_path,invalid_path]:
+		for path in [catch_path,decor_path,other_path,invalid_path,Store.path_for(catch_path)]:
 			for suffix in ["",".tmp",".bak",".recovery",".corrupt"]:
 				if FileAccess.file_exists(path+suffix):
 					DirAccess.remove_absolute(path+suffix)

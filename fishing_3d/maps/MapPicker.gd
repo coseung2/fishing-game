@@ -88,7 +88,7 @@ func _species_line(id:String) -> String:
 		if not weights.is_empty() and (row>=weights.size() or int(weights[row])<=0): continue
 		total+=1
 		var seen:=false
-		for rec in game.records:
+		for rec in game.catch_view():
 			if int(rec.id)==row:
 				seen=true
 				break
