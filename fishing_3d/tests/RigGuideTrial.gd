@@ -1,10 +1,12 @@
 extends SceneTree
 ## CI: (?m)^RIG_GUIDE_TRIAL: [1-9]\d* checks, 0 failures$
-## Z names the fish of this place that the new rig suits: only fish that
-## live here, only fish the rig makes bite more readily (the plain float
-## names the most common ones), most likely first, three at most. Sanbit,
-## where every fish is as common as the next, keeps the plain float's own
-## words, and a rig that suits no fish here says so.
+## Z names the fish of this place that the new rig suits on the bait the
+## player has chosen: only fish that live here, only fish the rig makes bite
+## more readily than the plain float on the same bait (the plain float names
+## the most likely ones), most likely first, three at most, and never a fish
+## picked out of several that are all as likely. Where those are all the rig
+## suits, a column rig speaks of its column. A rig that suits no fish says
+## few fish suit it only where it lowers their odds.
 ## No scene, map, weather node, shop wallet or save file is opened.
 const BiteModel := preload("res://scripts/fishing/BiteModel.gd")
 const Rigs := preload("res://scripts/fishing/Rigs.gd")
@@ -27,6 +29,10 @@ func _check(ok: bool, name: String) -> void:
 		push_error("RIG_GUIDE_FAIL: " + name)
 
 
+func _same(a: float, b: float) -> bool:
+	return is_equal_approx(a, b)
+
+
 func _run() -> void:
 	var actor = load("res://Angling.gd").new()
 	actor.notice.connect(func(text): notices.append(text))
@@ -36,67 +42,108 @@ func _run() -> void:
 	_check(RigGuide.subject_particle("우럭") == "이" and RigGuide.subject_particle("농어") == "가" \
 		and RigGuide.subject_particle("") == "가" and RigGuide.subject_particle("bass") == "가", "subject particle follows the last sound")
 
-	# Every place and rig: real fish of the place, raised by the rig, in order.
+	# Every place, bait and rig: real fish of the place, raised by the rig on
+	# that bait, in order, with no arbitrary cut.
 	for place in MapCatalog.PLACES:
 		var weights: Array = place.species
-		var plain := BiteModel.odds(catalog, weights, "")
-		for rig_id in Rigs.ORDER:
-			var rows := RigGuide.suited(catalog, weights, rig_id, traits)
-			var odds := plain if rig_id == Rigs.DEFAULT else BiteModel.odds(catalog, weights, Rigs.info(rig_id).bait, Rigs.conditions(rig_id), traits)
-			var where := "%s with %s" % [place.id, rig_id]
-			_check(rows.size() <= RigGuide.LISTED, "%s names three fish at most" % where)
-			var ordered := true
-			for n in rows.size():
-				var i: int = rows[n]
-				_check(BiteModel.place_share(weights, catalog[i], i) > 0.0, "%s names a fish of the place (row %d)" % [where, i])
-				if rig_id != Rigs.DEFAULT:
-					_check(float(odds[i]) > float(plain[i]), "%s names a fish the rig raises (row %d)" % [where, i])
-				var column: String = Rigs.info(rig_id).column
-				if rig_id != Rigs.DEFAULT and Rigs.info(rig_id).bait == "":
-					_check(Rigs.FEEDS.get(catalog[i].species_id, "") == column, "%s names a fish feeding at its column (row %d)" % [where, i])
-				if n > 0 and float(odds[rows[n - 1]]) < float(odds[i]):
-					ordered = false
-			_check(ordered, "%s names the most likely fish first" % where)
-			# No fish left out is more likely than a fish named.
-			if rows.size() == RigGuide.LISTED:
-				var last := float(odds[rows[-1]])
+		for bait in ["worm", "shrimp", "minnow"]:
+			var plain := BiteModel.odds(catalog, weights, bait)
+			for rig_id in Rigs.ORDER:
+				var rig_bait: String = Rigs.info(rig_id).bait
+				var odds := plain if rig_id == Rigs.DEFAULT else BiteModel.odds(catalog, weights, bait if rig_bait.is_empty() else rig_bait, Rigs.conditions(rig_id), traits)
+				var where := "%s, %s on %s" % [place.id, rig_id, bait]
+				var seen := RigGuide.read(catalog, weights, rig_id, traits, bait)
+				var rows: Array = seen.named
+				_check(rows == RigGuide.suited(catalog, weights, rig_id, traits, bait), "%s: suited is what the guide names" % where)
+				_check(rows.size() <= RigGuide.LISTED, "%s names three fish at most" % where)
+				# Fish the rig suits, as the guide should count them.
+				var raised: Array = []
+				var lowered := false
 				for i in odds.size():
-					if i in rows or float(odds[i]) <= 0.0:
+					if float(odds[i]) <= 0.0 and float(plain[i]) <= 0.0:
 						continue
-					if rig_id != Rigs.DEFAULT and float(odds[i]) <= float(plain[i]):
+					if rig_id == Rigs.DEFAULT or (float(odds[i]) > float(plain[i]) and not _same(float(odds[i]), float(plain[i]))):
+						if float(odds[i]) > 0.0:
+							raised.append(i)
+					elif float(odds[i]) < float(plain[i]) and not _same(float(odds[i]), float(plain[i])):
+						lowered = true
+				_check(int(seen.raised) == raised.size() and bool(seen.lowered) == lowered, "%s counts the fish it suits and lowers" % where)
+				var ordered := true
+				for n in rows.size():
+					var i: int = rows[n]
+					_check(i in raised and BiteModel.place_share(weights, catalog[i], i) > 0.0, "%s names a fish of the place it suits (row %d)" % [where, i])
+					if rig_id != Rigs.DEFAULT and rig_bait.is_empty():
+						_check(Rigs.FEEDS.get(catalog[i].species_id, "") == Rigs.info(rig_id).column, "%s names a fish feeding at its column (row %d)" % [where, i])
+					if n > 0 and float(odds[rows[n - 1]]) < float(odds[i]):
+						ordered = false
+				_check(ordered, "%s names the most likely fish first" % where)
+				# Every fish left out is less likely than every fish named.
+				for i in raised:
+					if i in rows:
 						continue
-					_check(float(odds[i]) <= last, "%s leaves out no likelier fish (row %d)" % [where, i])
-			var text := RigGuide.line(catalog, weights, rig_id, traits)
-			if rows.is_empty():
-				_check(text == ("" if rig_id == Rigs.DEFAULT else "여기선 이 채비로 노릴 물고기가 드물어요"), "%s says when it has no fish to name" % where)
-			else:
-				_check(text.begins_with("여기선 ") and text.contains(str(catalog[rows[0]].name)), "%s names its first fish" % where)
+					for j in rows:
+						_check(float(odds[i]) < float(odds[j]) and not _same(float(odds[i]), float(odds[j])), "%s leaves out only less likely fish (row %d)" % [where, i])
+				# Fewer than three names with more fish suited means a tie at the cut.
+				if rows.size() < RigGuide.LISTED and raised.size() > rows.size():
+					var next_odds := -1.0
+					for i in raised:
+						if not i in rows:
+							next_odds = maxf(next_odds, float(odds[i]))
+					var tied := 0
+					for i in raised:
+						if _same(float(odds[i]), next_odds):
+							tied += 1
+					_check(rows.size() + tied > RigGuide.LISTED, "%s drops names only for a tie at the cut" % where)
+				var text := RigGuide.line(catalog, weights, rig_id, traits, bait)
+				if not rows.is_empty():
+					_check(text.begins_with("여기선 ") and text.contains(str(catalog[rows[0]].name)), "%s names its first fish" % where)
+				elif rig_id == Rigs.DEFAULT:
+					_check(text == "", "%s keeps the plain float's words" % where)
+				elif not raised.is_empty():
+					var column: String = Rigs.info(rig_id).column
+					var expected: String = "" if not rig_bait.is_empty() else "여기선 %s 물고기가 고르게 잘 물어요" % RigGuide.COLUMN_WORDS[column]
+					_check(text == expected, "%s speaks of its column when its fish are all as likely" % where)
+				else:
+					_check(text == (RigGuide.FEW if lowered else ""), "%s says few fish suit it only where it lowers them" % where)
 
-	# Sanbit: every fish is as common as the next, so the plain float names none.
-	var sanbit: Array = MapCatalog.find("sanbit_reservoir").species
-	_check(RigGuide.suited(catalog, sanbit, Rigs.DEFAULT, traits).is_empty(), "Sanbit's plain float names no fish")
-	_check(RigGuide.suited(catalog, [], Rigs.DEFAULT, traits).is_empty(), "no place list: the plain float names no fish")
-	_check(not RigGuide.suited(catalog, sanbit, "bottom", traits).is_empty(), "Sanbit's bottom rig still names bottom fish")
-
-	# The breakwater's bottom rig names its bottom fish; the riffle's shallow float finds none.
+	# The plain float names the fish most likely on the bait chosen.
 	var breakwater: Array = MapCatalog.find("estuary_breakwater").species
-	var bottom_rows := RigGuide.suited(catalog, breakwater, "bottom", traits)
-	_check(bottom_rows.size() == RigGuide.LISTED, "the breakwater's bottom rig names three fish")
-	var riffle: Array = MapCatalog.find("casimbu_riffle").species
-	_check(RigGuide.line(catalog, riffle, "float_shallow", traits) == "여기선 이 채비로 노릴 물고기가 드물어요", "the riffle's shallow float says few fish suit it")
-	_check(RigGuide.line(catalog, riffle, Rigs.DEFAULT, traits).ends_with("많이 물어요"), "the riffle's plain float names its fish")
+	var worm_odds := BiteModel.odds(catalog, breakwater, "worm")
+	var top: int = RigGuide.suited(catalog, breakwater, Rigs.DEFAULT, traits, "worm")[0]
+	for i in worm_odds.size():
+		_check(float(worm_odds[i]) <= float(worm_odds[top]), "the breakwater's plain float on worm names its likeliest fish first (row %d)" % i)
 
-	# The Z notice carries the guide, or the rig's own words where there is none.
+	# Sanbit: many fish are all as likely, so the plain float names none.
+	var sanbit: Array = MapCatalog.find("sanbit_reservoir").species
+	_check(RigGuide.line(catalog, sanbit, Rigs.DEFAULT, traits, "") == "", "Sanbit's plain float with no bait names no fish")
+	_check(RigGuide.line(catalog, [], Rigs.DEFAULT, traits, "") == "", "no place list: the plain float names no fish")
+
+	# The riffle has one bottom fish: the deep float keeps its odds, the shallow float lowers them.
+	var riffle: Array = MapCatalog.find("casimbu_riffle").species
+	_check(RigGuide.line(catalog, riffle, "float_deep", traits, "worm") == "", "the riffle's deep float keeps its own words")
+	_check(RigGuide.line(catalog, riffle, "float_shallow", traits, "worm") == RigGuide.FEW, "the riffle's shallow float says few fish suit it")
+	_check(RigGuide.line(catalog, riffle, Rigs.DEFAULT, traits, "worm").ends_with("많이 물어요"), "the riffle's plain float names its fish")
+
+	# The Z notice carries the guide for the bait chosen, or the rig's own words.
 	actor.species_weights = breakwater
+	actor.bait = 0
+	actor.minnow_equipped = false
+	_check(actor._guide_bait() == "worm", "the guide reads the worm chosen with B")
 	_check(actor.set_rig("bottom"), "bottom rig set at the breakwater")
-	var expected := "Z · %s · %s" % [Rigs.info("bottom").title, RigGuide.line(catalog, breakwater, "bottom", traits)]
-	_check(notices.size() == 1 and notices[-1] == expected, "Z at the breakwater names its bottom fish")
+	var expected_line := RigGuide.line(catalog, breakwater, "bottom", traits, "worm")
+	_check(notices.size() == 1 and notices[-1] == "Z · %s · %s" % [Rigs.info("bottom").title, Rigs.info("bottom").hint if expected_line.is_empty() else expected_line], "Z at the breakwater speaks for the worm")
+	actor.minnow_equipped = true
+	_check(actor._guide_bait() == "minnow", "the guide reads the minnow chosen with N")
+	actor.minnow_equipped = false
 	actor.species_weights = sanbit
 	_check(actor.set_rig(Rigs.DEFAULT), "plain float set at Sanbit")
-	_check(notices[-1] == "Z · %s · %s" % [Rigs.info(Rigs.DEFAULT).title, Rigs.info(Rigs.DEFAULT).hint], "Z at Sanbit keeps the plain float's words")
+	var sanbit_line := RigGuide.line(catalog, sanbit, Rigs.DEFAULT, traits, "worm")
+	_check(notices[-1] == "Z · %s · %s" % [Rigs.info(Rigs.DEFAULT).title, Rigs.info(Rigs.DEFAULT).hint if sanbit_line.is_empty() else sanbit_line], "Z at Sanbit follows the guide")
 	actor.species_weights = riffle
+	actor.set_rig("float_deep")
+	_check(notices[-1] == "Z · %s · %s" % [Rigs.info("float_deep").title, Rigs.info("float_deep").hint], "Z keeps a rig's own words where it changes no odds")
 	actor.set_rig("float_shallow")
-	_check(str(notices[-1]).ends_with("드물어요"), "Z tells when a rig suits no fish here")
+	_check(str(notices[-1]).ends_with("드물어요"), "Z tells when a rig lowers the fish here")
 
 	actor.free()
 	print("RIG_GUIDE_TRIAL: %d checks, %d failures" % [checks, failures])
