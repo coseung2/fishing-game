@@ -72,10 +72,14 @@ func _run() -> void:
 			for spot in rule.spots:
 				spots_ok = spots_ok and Spots.SPOTS.has(spot) and spot != Spots.OPEN and spot != "shallows"
 			_check(spots_ok, "%s rule names water a rig can reach" % place)
+			# A rule may name a fish the place gets later; at least one lives there now.
+			var living := 0
 			for species_id in rule.species:
 				var row := _row_of(catalog, species_id)
-				_check(row >= 0 and row < weights.size() and float(weights[row]) > 0.0, "%s rule names %s, which lives there" % [place, species_id])
+				if row >= 0 and row < weights.size() and float(weights[row]) > 0.0:
+					living += 1
 				_check(float(rule.species[species_id]) > 1.0, "%s rule raises %s" % [place, species_id])
+			_check(living > 0, "%s rule names a fish that lives there" % place)
 
 	# The condition BiteModel reads.
 	_check(Styles.condition("sanbit_reservoir", {"spot": "deep", "column": "bottom"}) == "", "no condition at Sanbit")
@@ -106,6 +110,8 @@ func _run() -> void:
 			var styled: Array = actor._species_pool("worm")
 			for species_id in rule.species:
 				var row := _row_of(catalog, species_id)
+				if row < 0 or row >= weights.size() or float(weights[row]) <= 0.0:
+					continue
 				if listed > 1:
 					_check(_share(styled, row) > _share(plain, row), "%s: %s bites more readily on %s in %s" % [place, species_id, rig, rule.spots[0]])
 				else:
@@ -146,7 +152,7 @@ func _run() -> void:
 	# What the angler hears. The rig is set directly, since Z tells its own notice.
 	notices.clear()
 	actor._last_spot = ""
-	actor._tipped_place = ""
+	actor._tipped_places = {}
 	actor._spot_place = "cypress_bayou"
 	actor.spot_conditions = {"spot": "deep"}
 	actor._bite_bait("worm")
@@ -177,17 +183,24 @@ func _run() -> void:
 	_check(notices.size() == 4 and notices[3] == "%s · %s" % [fuji_rule.title, fuji_rule.hint], "fishing a new place its way at once needs no tip")
 	actor.spot_conditions = {}
 	actor._tell_landing()
-	_check(notices.size() == 4, "open water after that says nothing")
+	_check(notices.size() == 5 and notices[4] == "%s · %s" % [Styles.STYLES.fuji_lake.title, Styles.STYLES.fuji_lake.tip],
+		"the first landing there not fished its way gets the tip")
+	actor._tell_landing()
+	_check(notices.size() == 5, "open water after that says nothing")
 	actor.rig = Rigs.DEFAULT
 	actor._bite_bait("worm")
 	actor._spot_place = "mist_valley"
 	actor._tell_landing()
-	_check(notices.size() == 5 and notices[4] == "%s · %s" % [Styles.STYLES.mist_valley.title, Styles.STYLES.mist_valley.tip],
+	_check(notices.size() == 6 and notices[5] == "%s · %s" % [Styles.STYLES.mist_valley.title, Styles.STYLES.mist_valley.tip],
 		"open water at a new place still gets the tip")
+	actor._spot_place = "cypress_bayou"
+	actor.spot_conditions = {"spot": "dropoff"}
+	actor._tell_landing()
+	_check(notices.size() == 7 and not String(notices[6]).contains(Styles.STYLES.cypress_bayou.tip), "coming back to a place does not repeat its tip")
 	actor._spot_place = "sanbit_reservoir"
 	actor.spot_conditions = {"spot": "deep"}
 	actor._tell_landing()
-	_check(notices.size() == 6 and notices[5] == "%s · %s" % [Spots.SPOTS.deep.title, Spots.SPOTS.deep.hint], "a place without a way tells only the water")
+	_check(notices.size() == 8 and notices[7] == "%s · %s" % [Spots.SPOTS.deep.title, Spots.SPOTS.deep.hint], "a place without a way tells only the water")
 
 	actor.free()
 	print("STYLES_TRIAL: %d checks, %d failures" % [checks, failures])

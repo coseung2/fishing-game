@@ -171,18 +171,21 @@ func _run() -> void:
 	_check(notices.size() == 2 and String(notices[1]).contains("솟은"), "a rise close by is always told")
 	actor.spot_conditions = {"spot": "edge", "rise": "near"}
 	actor._tell_landing()
+	_check(notices.size() == 3 and String(notices[2]).contains("솟은"), "new water beside a rise tells the rise")
 	actor.spot_conditions = {"spot": "edge"}
 	actor._tell_landing()
-	_check(notices.size() == 3, "water told with a rise is not told again")
+	_check(notices.size() == 4 and String(notices[3]).begins_with(Spots.SPOTS.edge.title), "water heard only beside a rise is told later")
+	actor._tell_landing()
+	_check(notices.size() == 4, "then it is not repeated")
 	actor.spot_conditions = {}
 	actor._tell_landing()
-	_check(notices.size() == 3, "open water says nothing")
+	_check(notices.size() == 4, "open water says nothing")
 	actor.spot_conditions = {"spot": "edge"}
 	actor._tell_landing()
-	_check(notices.size() == 4, "back in the same water after open water is told again")
+	_check(notices.size() == 5, "back in the same water after open water is told again")
 	actor._spot_place = "fuji_lake"
 	actor._tell_landing()
-	_check(notices.size() == 5, "the same water at a new place is told")
+	_check(notices.size() == 6, "the same water at a new place is told")
 	actor.set_rig("lure")
 	notices.clear()
 	actor._managed_cast = true

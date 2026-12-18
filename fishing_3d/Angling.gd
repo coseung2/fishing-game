@@ -91,9 +91,8 @@ var spot_conditions:={}
 ## the line landed.
 var _spot_place:=''
 var _last_spot:=''
-## The last place whose way of fishing was told, so each place gives its tip
-## once when the line first lands there.
-var _tipped_place:=''
+## Places whose way of fishing was told, so each gives its tip once.
+var _tipped_places:={}
 ## The rig this cast actually fishes with, fixed when the line lands. It is
 ## the chosen rig unless a shop bait stood in for its lure, so the bite odds,
 ## the notice and the fight all describe the same tackle.
@@ -170,8 +169,8 @@ func _bite_bait(chosen: String) -> String:
 ## One notice when the line lands: where it landed (always next to a fish
 ## that just rose, otherwise only in a new kind of water or a new place),
 ## that the cast is fished the place's way, that a shop bait is fished on the
-## plain float instead of the lure, and on the first landing at a place that
-## is not fished its way yet, how that place is fished.
+## plain float instead of the lure, and, the first time a landing at a place
+## is not fished its way, how that place is fished.
 func _tell_landing() -> void:
 	var swapped:=_cast_rig!=rig
 	var id: String=spot_conditions.get('spot',Spots.OPEN)
@@ -187,11 +186,14 @@ func _tell_landing() -> void:
 		about=way
 	elif key!=_last_spot and id!=Spots.OPEN:
 		about=Spots.SPOTS[id]
-	_last_spot=key
+	# Water heard only beside a rise, or only by name beside a shop bait, is
+	# told in full on a later landing.
+	if about!=RISE_NEWS and not swapped:
+		_last_spot=key
 	var tip:=''
-	if _spot_place!=_tipped_place and Styles.has_style(_spot_place) and way.is_empty():
+	if not _tipped_places.has(_spot_place) and Styles.has_style(_spot_place) and way.is_empty():
 		tip=str(Styles.STYLES[_spot_place].tip)
-	_tipped_place=_spot_place
+		_tipped_places[_spot_place]=true
 	if swapped:
 		notice.emit(SHOP_BAIT_ON_LURE+('' if about.is_empty() else ' · '+str(about.title))+('' if tip.is_empty() else ' · '+tip))
 	elif not about.is_empty():
