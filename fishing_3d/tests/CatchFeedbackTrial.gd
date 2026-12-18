@@ -100,6 +100,15 @@ func lake_checks(folder: String) -> void:
 	check(not lake.card.first_species, "a released fish still counts as seen: %s" % lake.card.headline())
 	lake.decide("release")
 
+	# A species past the original nine keeps its catches in the second file.
+	present(12, 31.0, "")
+	check(lake.card.first_species and lake.catch_news == CatchChime.FIRST, "a newer species is new on its first catch")
+	lake.decide("tank")
+	check(lake.pending.is_empty() and lake.ext_records.size() == 1, "the newer species is kept in its own file")
+	present(12, 35.0, "")
+	check(not lake.card.first_species and lake.catch_news == CatchChime.RECORD, "the newer species is seen after its first catch, and a longer one is a best")
+	lake.decide("release")
+
 	lake.set_audio(true)
 	present(5, 18.0, "")
 	check(lake.chime.playing, "with sound on the bell rings")
