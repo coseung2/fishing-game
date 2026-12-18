@@ -51,10 +51,11 @@ function checkConfig(cfg,raw,assets){
   const keys=['args','canvasResizePolicy','emscriptenPoolSize','ensureCrossOriginIsolationHeaders','executable',
     'experimentalVK','fileSizes','focusCanvas','gdextensionLibs','godotPoolSize'];
   const all=[...raw.matchAll(/"([a-zA-Z0-9.]+)"\s*:/g)].map(m=>m[1]);
+  // Godot 4.6.1 (14d19694e), export_plugin.cpp:153–154,392–393: Godot 4, Emscripten 8.
   yes(sameKeys(cfg,keys)&&all.sort().join(',')===[...keys,'index.pck','index.wasm'].sort().join(',')&&
     cfg.executable==='index'&&Array.isArray(cfg.args)&&cfg.args.length===0&&Array.isArray(cfg.gdextensionLibs)&&
     cfg.gdextensionLibs.length===0&&cfg.canvasResizePolicy===2&&cfg.focusCanvas===true&&cfg.experimentalVK===false&&
-    cfg.ensureCrossOriginIsolationHeaders===true&&cfg.godotPoolSize===8&&cfg.emscriptenPoolSize===8&&
+    cfg.ensureCrossOriginIsolationHeaders===true&&cfg.godotPoolSize===4&&cfg.emscriptenPoolSize===8&&
     sameKeys(cfg.fileSizes,['index.pck','index.wasm'])&&
     ['index.pck','index.wasm'].every(n=>Number.isSafeInteger(assets[n].bytes)&&assets[n].bytes>0&&assets[n].bytes<=MAX_ASSET&&
       cfg.fileSizes[n]===assets[n].bytes),'Not the exact unthreaded ordinary release export settings or asset sizes');

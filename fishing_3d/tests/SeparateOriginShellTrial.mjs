@@ -25,7 +25,7 @@ function fixture(B,stockShell,presetText){
   const assets=Object.fromEntries(Object.entries(bodies).map(([n,b])=>[n,{bytes:b.length,sha256:B.sha(b)}]));
   const config={args:[],canvasResizePolicy:2,emscriptenPoolSize:8,ensureCrossOriginIsolationHeaders:true,
     executable:'index',experimentalVK:false,fileSizes:{'index.pck':assets['index.pck'].bytes,'index.wasm':assets['index.wasm'].bytes},
-    focusCanvas:true,gdextensionLibs:[],godotPoolSize:8};
+    focusCanvas:true,gdextensionLibs:[],godotPoolSize:4};
   const render=(opts={})=>stockShell.replace(/\$GODOT_([A-Z_]+)/g,(_,token)=>({
     URL:'index.js',PROJECT_NAME:'Evening Angler',
     HEAD_INCLUDE:'<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />\n'+
@@ -222,6 +222,12 @@ export function installSeparateOriginTests(B,stockShell,presetText,builderURL){
       {stockHtml:F.render({fileSizes:{'index.pck':12,'index.wasm':6}})}]){
       assert.throws(()=>F.html(x));
     }
+  });
+  test('rejects a stock-shaped export with only the Godot pool replaced by 8',()=>{
+    const otherwiseStock=F.render({godotPoolSize:8});
+    assert.equal(otherwiseStock.replace('"godotPoolSize":8','"godotPoolSize":4'),F.stockHtml);
+    assert.doesNotThrow(()=>F.html());
+    assert.throws(()=>F.html({stockHtml:otherwiseStock}),/exact unthreaded ordinary release export settings/);
   });
   test('actual CLI logic: exclusively generate one guarded index, equal all asset bytes, and refuse alias/extra old bootstrap',()=>{
     const mk=()=>memoryFs(F,builderURL);
