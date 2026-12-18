@@ -417,7 +417,9 @@ func weather(o:Dictionary):
 	haze_color=env.fog_light_color
 	haze_density=env.fog_density
 	env.fog_sun_scatter=o.get('sun_scatter',0.0)
-	env.fog_sky_affect=o.get('fog_sky',1.0)
+	# Fog thickens the distance but leaves the sky its own blue: at 1 the
+	# whole sky took the fog's grey, a milky veil over every place.
+	env.fog_sky_affect=o.get('fog_sky',.3)
 	# Film curve and a soft bloom for the newer places (Hable is FILMIC).
 	env.tonemap_mode=o.get('tonemap',Environment.TONE_MAPPER_LINEAR)
 	env.tonemap_exposure=o.get('exposure',1.0)
@@ -579,15 +581,13 @@ func crowns(poses:Array,tint:=Vector3(.76,.86,.89),kinds:=[0,1,2,3],trunk_hex:='
 		for j in 3:
 			var a=j*PI/3
 			# The sheet's right (+u) and the side it faces, so the baked
-			# normal map reads right; the web shader ignores both.
+			# normal map reads right; the web shader uses the facing to light
+			# the sheet and to thin it out when it turns edge-on.
 			var right:=Vector3(cos(a),0,sin(a))
 			for uv in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]:
 				st.set_uv(Vector2((kind+.01+.98*uv.x)/4,uv.y))
-				if baked:
-					st.set_normal(right.cross(Vector3.UP))
-					st.set_tangent(Plane(right,1.0))
-				else:
-					st.set_normal(Vector3.UP)
+				st.set_normal(right.cross(Vector3.UP))
+				if baked: st.set_tangent(Plane(right,1.0))
 				st.add_vertex(Vector3(cos(a)*(uv.x-.5)*.57,1.-uv.y,sin(a)*(uv.x-.5)*.57))
 		var group=[]
 		for i in range(n,poses.size(),kinds.size()): group.append(poses[i])
