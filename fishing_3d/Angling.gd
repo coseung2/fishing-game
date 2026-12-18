@@ -137,15 +137,26 @@ func _draw_species(bait_name: String, rig_id: String='') -> int:
 	return int(choices.pick_random())
 
 ## The notice names the fish of this place the rig suits (RigGuide), or the
-## rig's own hint where the place lists none.
+## rig's own hint where the place lists none. While a working shop hands out
+## the bait, a rig with its own bait (the lure) is fished on the plain float
+## (_bite_bait), so the notice says so and speaks for the plain float.
 func set_rig(id: String) -> bool:
 	if phase!='idle' or not Rigs.valid(id):
 		return false
 	rig=id
 	var about: Dictionary=Rigs.info(id)
-	var here:=RigGuide.line(catalog,species_weights,id,_bite_traits,_guide_bait()) if catalog is Array else ''
+	var cast_rig:=_guide_rig(id)
+	var here:=RigGuide.line(catalog,species_weights,cast_rig,_bite_traits,_guide_bait()) if catalog is Array else ''
+	if cast_rig!=id:
+		here=SHOP_BAIT_ON_LURE+('' if here.is_empty() else ' · '+here)
 	notice.emit('Z · %s · %s' % [about.title,about.hint if here.is_empty() else here])
 	return true
+
+## The rig the next cast will most likely be fished on, as _bite_bait picks it.
+func _guide_rig(id: String) -> String:
+	if _managed_cast and not _free_bait and not str(Rigs.info(id).bait).is_empty():
+		return Rigs.DEFAULT
+	return id
 
 ## The bait the next cast will most likely fish with: the bait a working
 ## shop handed out on the last cast while it still decides, otherwise the

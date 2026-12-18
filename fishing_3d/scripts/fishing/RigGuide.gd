@@ -9,8 +9,9 @@ extends RefCounted
 ## same bait, most likely first. Where the last name would be picked out of
 ## fish that are all as likely, only the fish above them are named, and where
 ## none are, a rig that reaches one water column speaks of that column
-## instead, and a rig with its own bait (the lure) says several fish take it. A rig that raises no fish says few fish suit it only where it
-## really lowers their odds; otherwise the rig's own hint stands.
+## instead, and a rig with its own bait (the lure) says several fish take it.
+## A rig that raises no fish says few fish suit it only where it really
+## lowers their odds; otherwise the rig's own hint stands.
 ## Spots and each place's way of fishing (Styles) are left out: they depend on
 ## where the line lands, which is told on landing.
 

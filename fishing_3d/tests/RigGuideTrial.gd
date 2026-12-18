@@ -6,12 +6,14 @@ extends SceneTree
 ## the most likely ones), most likely first, three at most, and never a fish
 ## picked out of several that are all as likely. Where those are all the rig
 ## suits, a column rig speaks of its column. A rig that suits no fish says
-## few fish suit it only where it lowers their odds.
+## few fish suit it only where it lowers their odds. While a shop hands out
+## the bait, the lure is fished on the plain float and Z says so.
 ## No scene, map, weather node, shop wallet or save file is opened.
 const BiteModel := preload("res://scripts/fishing/BiteModel.gd")
 const Rigs := preload("res://scripts/fishing/Rigs.gd")
 const RigGuide := preload("res://scripts/fishing/RigGuide.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
+const Angler := preload("res://Angling.gd")
 
 var checks := 0
 var failures := 0
@@ -138,8 +140,19 @@ func _run() -> void:
 	actor._managed_cast = true
 	actor._cast_loadout = {"bait": "shrimp"}
 	_check(actor._guide_bait() == "shrimp", "the guide reads the bait a working shop handed out")
+	# A lure picked while the shop hands out bait is fished on the plain float.
+	_check(actor._guide_rig("lure") == Rigs.DEFAULT and actor._guide_rig("bottom") == "bottom", "the shop's bait keeps the lure on the plain float only")
+	actor.set_rig("lure")
+	var shop_line := RigGuide.line(catalog, breakwater, Rigs.DEFAULT, traits, "shrimp")
+	var shop_notice := "Z · %s · %s" % [Rigs.info("lure").title, Angler.SHOP_BAIT_ON_LURE + ("" if shop_line.is_empty() else " · " + shop_line)]
+	_check(notices[-1] == shop_notice, "Z on the lure with a shop bait speaks for the plain float: %s" % str(notices[-1]))
+	_check(actor.rig == "lure", "the lure stays chosen for casts the shop leaves free")
 	actor._free_bait = true
 	_check(actor._guide_bait() == "worm", "a free cast goes back to the bait chosen with B")
+	_check(actor._guide_rig("lure") == "lure", "a free cast fishes the lure")
+	actor.set_rig("lure")
+	var lure_line := RigGuide.line(catalog, breakwater, "lure", traits, "worm")
+	_check(notices[-1] == "Z · %s · %s" % [Rigs.info("lure").title, Rigs.info("lure").hint if lure_line.is_empty() else lure_line], "Z on the lure with a free cast speaks for the lure")
 	actor._managed_cast = false
 	actor._free_bait = false
 	actor.species_weights = sanbit
