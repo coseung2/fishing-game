@@ -177,3 +177,6 @@ https://polyhaven.com/a/wooden_planks
 https://polyhaven.com/a/jolcham_oak_bark_01
 https://polyhaven.com/a/weathered_plank_siding
 https://polyhaven.com/a/fir_sapling_medium
+https://polyhaven.com/a/grey_roof_01
+https://polyhaven.com/a/knotted_pine_bark
+https://polyhaven.com/a/rust_coarse_01
