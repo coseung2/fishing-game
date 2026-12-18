@@ -83,6 +83,7 @@ const Rigs=preload('res://scripts/fishing/Rigs.gd')
 var rig:=Rigs.DEFAULT
 const Spots=preload('res://scripts/fishing/Spots.gd')
 const Styles=preload('res://scripts/fishing/Styles.gd')
+const RigGuide=preload('res://scripts/fishing/RigGuide.gd')
 var _bite_traits:=Spots.merge_traits(Spots.merge_traits(Rigs.bite_traits(),Spots.bite_traits()),Styles.bite_traits())
 ## What the water is like where this cast lands (Spots), read when the cast
 ## is thrown. Empty at places without spots and in open water.
@@ -127,12 +128,15 @@ func _draw_species(bait_name: String, rig_id: String='') -> int:
 		return -1
 	return int(choices.pick_random())
 
+## The notice names the fish of this place the rig suits (RigGuide), or the
+## rig's own hint where the place lists none.
 func set_rig(id: String) -> bool:
 	if phase!='idle' or not Rigs.valid(id):
 		return false
 	rig=id
 	var about: Dictionary=Rigs.info(id)
-	notice.emit('Z · %s · %s' % [about.title,about.hint])
+	var here:=RigGuide.line(catalog,species_weights,id,_bite_traits) if catalog is Array else ''
+	notice.emit('Z · %s · %s' % [about.title,about.hint if here.is_empty() else here])
 	return true
 
 func cycle_rig() -> bool:
@@ -170,7 +174,8 @@ func _bite_bait(chosen: String) -> String:
 ## that just rose, otherwise only in a new kind of water or a new place),
 ## that the cast is fished the place's way, that a shop bait is fished on the
 ## plain float instead of the lure, and, the first time a landing at a place
-## is not fished its way, how that place is fished.
+## is not fished its way, how that place is fished. A landing on a shop bait
+## keeps that tip back for the next plain landing.
 func _tell_landing() -> void:
 	var swapped:=_cast_rig!=rig
 	var id: String=spot_conditions.get('spot',Spots.OPEN)
