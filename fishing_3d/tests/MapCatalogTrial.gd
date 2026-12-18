@@ -183,12 +183,14 @@ func visit(a, place: Dictionary) -> void:
 	# Cast from the spawn and land a fish, then release it.
 	var f = a.f
 	a._stand(spawn)
+	if not f.bail_open: f.toggle_bail() # Only an open bail can throw.
 	f.click(true, a.p, a.w)
 	f.tick(.7, a.p)
 	f.click(false, a.p, a.w)
 	check(f.phase == 'flight', id + ' cast from spawn reaches open water')
 	for step in 900:
 		if f.phase not in ['flight', 'wait']: break
+		if f.phase == 'wait' and f.bail_open: f.toggle_bail() # Close after splash to reel.
 		f.tick(.016, a.p)
 	check(f.phase == 'bite', id + ' a fish bites')
 	if f.phase != 'bite':

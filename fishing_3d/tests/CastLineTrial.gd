@@ -216,6 +216,7 @@ func run() -> void:
 	mouse(true)
 	mouse(false)
 	check(lake.screen == "play" and lake.f.phase == "idle", "stock enter does not cast")
+	key(KEY_V)
 	await exercise_cast(1, 92146, "short cast")
 	await exercise_cast(81, 48123, "full cast")
 	await exercise_cancels()

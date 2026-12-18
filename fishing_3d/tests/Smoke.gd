@@ -15,6 +15,7 @@ func check():
 		lake.stock({"id":i,"cm":cm}))
 	for run in 50:
 		var i=run%f.catalog.size()
+		f.toggle_bail()
 		f.click(true,lake.p,lake.w)
 		f.tick(run/35.0,lake.p)
 		f.click(false,lake.p,lake.w)
@@ -23,6 +24,7 @@ func check():
 			f.tick(.016,lake.p)
 			if f.phase=="bite": break
 		f.index=i
+		f.toggle_bail()
 		f.click(true,lake.p,lake.w)
 		for j in 2400:
 			if f.phase!="fight": break

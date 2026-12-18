@@ -39,8 +39,10 @@ func terrain():
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var land = draw_mesh(self,st.commit(),Vector3.ZERO,mat)
 	land.create_trimesh_collision()
+	for child in land.get_children():
+		if child is StaticBody3D: child.set_meta(&"footstep_surface",&"soil")
 func pier():
-	solid(Vector3(0,.33,31),Vector3(3,.49,16))
+	solid(Vector3(0,.33,31),Vector3(3,.49,16),&"wood")
 	for j in range(64):
 		var z = 38.87-j*.25
 		box(Vector3(0,.49,z),Vector3(3,.17,.238),_build_pick(['855841','704d3b','80543b','936447']))
@@ -77,7 +79,7 @@ func pier():
 				rope.surface_end()
 				draw_mesh(self,rope,p,material('6b5034'))
 func lodge():
-	box(Vector3(8,.56,42),Vector3(7,.18,6),'634838',true)
+	box(Vector3(8,.56,42),Vector3(7,.18,6),'634838',true,&"wood")
 	for side in [-1,1]:
 		box(Vector3(8,2,42+side*2.94),Vector3(7,2.9,.15),'855139',true)
 		box(Vector3(4.6,2,42+side*1.99),Vector3(.2,2.9,1.98),'72422a',true)

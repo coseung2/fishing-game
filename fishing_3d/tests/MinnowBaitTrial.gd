@@ -112,7 +112,11 @@ func casts(kind: String, base: int) -> void:
 	var seen := {}
 	var special := kind == "minnow"
 	check(equipped(base, special) and not lake.audible, kind + ": selected before charge")
-	for i in 128:
+	# 128 checked casts, then unchecked-count casts until every ticket slot has
+	# been witnessed: a larger catalog needs more draws to cover its table.
+	var extra_ok := true
+	var i := 0
+	while i < 128 or (seen.size() < slots.size() and i < 4000):
 		# Draw from indices of the same length to witness even repeated ticket slots.
 		seed(143001 + i)
 		var delay := randf_range(2.6, 5.5)
@@ -137,8 +141,12 @@ func casts(kind: String, base: int) -> void:
 			check(lake.ring_time == 0.0 and lake.ring_at.is_equal_approx(lake.f.target), kind + ": splash")
 		else:
 			lake.f.tick(0.64, lake.p)
-		check(accepted and lake.f.phase == "wait" and lake.f.index == table[slot]
-			and lake.f.timer == -delay and randi() == following, "%s: ticket/RNG %d" % [kind, i])
+		var drawn: bool = accepted and lake.f.phase == "wait" and lake.f.index == table[slot] \
+			and lake.f.timer == -delay and randi() == following
+		if i < 128:
+			check(drawn, "%s: ticket/RNG %d" % [kind, i])
+		else:
+			extra_ok = extra_ok and drawn
 		if i == 0:
 			fence("wait", base, special)
 			lake.f.tick(-lake.f.timer + DT, lake.p)
@@ -148,7 +156,8 @@ func casts(kind: String, base: int) -> void:
 			check(lake.f.state.get("fish") == lake.f.catalog[table[slot]], kind + ": actual hook")
 			mouse(false)
 		tap(KEY_Q)
-	check(seen.size() == slots.size() and lake.f.phase == "idle" and equipped(base, special), kind + ": every slot, Q retains bait")
+		i += 1
+	check(extra_ok and seen.size() == slots.size() and lake.f.phase == "idle" and equipped(base, special), kind + ": every slot, Q retains bait")
 
 func reject_checks() -> void:
 	seed(7743)
@@ -192,6 +201,7 @@ func run() -> void:
 	await process_frame
 	check(lake.records.size() == 1 and lake.f.baits == ["worm", "shrimp"], "legacy fixture")
 	switch_checks()
+	tap(KEY_V)
 	await casts("worm", 0)
 	tap(KEY_B)
 	await casts("shrimp", 1)

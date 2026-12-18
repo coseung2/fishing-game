@@ -17,6 +17,9 @@ var appearance_seed := 0
 var tech=preload('res://Technique.gd').new()
 var beginner=true
 var held=false
+# The spinning bail is local tackle state, not a drag setting or a save field.
+var bail_open:=false
+const OPEN_BAIL_HINT='베일이 닫혀 있어요 · V 또는 베일 버튼으로 열고 던지세요'
 # Keep B's last ordinary selection while the separate N option is equipped.
 var minnow_equipped:=false
 var pulling:=false
@@ -90,6 +93,16 @@ func release_actions():
 	tech.grip=0.0
 	line_delta=0.0
 
+func toggle_bail() -> void:
+	# The accepted .64 s flight already owns the spool until splash.
+	if phase=='flight': return
+	bail_open=not bail_open
+	held=false
+	tech.winding=false
+	tech.grip=0.0
+	if phase=='charge':
+		cancel('베일을 닫아 투척을 취소했어요')
+
 func cancel(msg=''):
 	phase='idle'
 	release_actions()
@@ -102,12 +115,21 @@ func pull(pressed:bool,player,world):
 	pulling=pressed and phase=='fight'
 
 func click(pressed,player,world):
-	held=pressed
+	if pressed and phase=='idle' and not bail_open:
+		held=false
+		notice.emit(OPEN_BAIL_HINT)
+		return
+	# An open bail can cast and strike, never wind. Closing requires a fresh
+	# left press: a held strike or pre-toggle crank does not carry across.
+	held=pressed and (phase=='idle' or not bail_open)
 	if pressed and phase=='idle':
 		phase='charge'
 		timer=0
 		power=0
 	elif not pressed and phase=='charge':
+		if not bail_open:
+			cancel(OPEN_BAIL_HINT)
+			return
 		start=player.eye.global_position
 		var dir=-player.global_basis.z
 		target=start+dir*(14+power*12)
@@ -177,8 +199,8 @@ func tick(dt,player,tip=null):
 			var aim=clampf(player.basis.x.dot(line.normalized())*3.0,-1.0,1.0)
 			var steer=clampf(-player.basis.z.dot(right)*3.0+(player.position-start).dot(right),-1.0,1.0)
 			var lift=pulling or (not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SPACE))
-			var yield_line=not lift and ((not held and tech.move=='run') or (not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SHIFT)))
-			var reel=tech.resolve_pull(dt,state,held,beginner,steer,lift,yield_line,line_delta)
+			var yield_line=bail_open or (not lift and ((not held and tech.move=='run') or (not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SHIFT))))
+			var reel=tech.resolve_pull(dt,state,held and not bail_open,beginner,steer,lift,yield_line,line_delta)
 			var pitch=clampf(player.eye.rotation.x+tech.lift*.85,-1,1)
 			state=model.update_fight_state(state,{'time':timer,'reeling':reel,'rod_aim':aim,'rod_pitch':pitch},{'rod_tier':2,'line_strength':float(_cast_loadout['line_strength']),'line_control':1.0},dt)
 			# Spool progress is along the fixed cast, never a drag from the player.

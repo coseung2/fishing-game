@@ -90,6 +90,8 @@ func aim() -> void:
 
 func to_bite(rng_seed: int) -> int:
 	aim()
+	key(KEY_V)
+	key(KEY_V,false)
 	seed(rng_seed)
 	mouse_at(true)
 	if not check(lake.f.phase=="charge","Ordinary mouse no longer charges"): return -1
@@ -98,6 +100,9 @@ func to_bite(rng_seed: int) -> int:
 	if not check(lake.f.phase=="flight","Ordinary mouse no longer casts"): return -1
 	for i in 460:
 		tick()
+		if lake.f.phase=="wait" and lake.f.bail_open:
+			key(KEY_V)
+			key(KEY_V,false)
 		if lake.f.phase=="bite": return lake.f.index
 	check(false,"Actual cast never reached a bite")
 	return -1

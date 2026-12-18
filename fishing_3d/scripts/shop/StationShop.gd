@@ -6,6 +6,8 @@ signal exit_requested
 signal loadout_changed(snapshot: Dictionary)
 
 const Catalog := preload("res://scripts/shop/ShopCatalog.gd")
+# Display-only legacy selection, never a wallet SKU or loadout.
+const LEGACY_MINNOW := "minnow"
 const Wallet := preload("res://scripts/shop/ShopWallet.gd")
 const FONT := preload("res://Gowun.ttf")
 const CREAM := Color("fff0d5")
@@ -237,10 +239,10 @@ func set_access_reason(reason: String) -> void:
 	_refresh()
 
 
-## Read-only display of the ordinary game's historical B selection. Never
+## Read-only display of the ordinary game's B/N selection. Never
 ## feeds the wallet, purchase quantities, or protected tackle.
 func set_legacy_bait_display(bait: String) -> void:
-	var next := bait if Catalog.valid_bait(bait) else ""
+	var next := bait if Catalog.valid_bait(bait) or bait == LEGACY_MINNOW else ""
 	if next == _legacy_bait_display:
 		return
 	_legacy_bait_display = next
@@ -925,8 +927,6 @@ func _refresh() -> void:
 	var shopping := writable and not _busy and _sku.is_empty()
 	var effective: Dictionary = info.get("effective_loadout", Catalog.free_loadout()) if writable else Catalog.free_loadout()
 	var legacy := not writable and _access_reason == "unowned" and not _legacy_bait_display.is_empty()
-	if legacy:
-		effective = Catalog.loadout(_legacy_bait_display, Catalog.STARTER_LINE)
 	var shrimp := int(info["shrimp"]) if ready else -1
 	var credits := int(info["balance"]) if ready else 0
 	var line_owned := ready and bool(info.get("owns_reinforced", false))
@@ -947,10 +947,14 @@ func _refresh() -> void:
 	_button_state(_line_buy,"%d점에 구입" % Catalog.price(Catalog.REINFORCED_LINE),shopping and _can_buy(Catalog.REINFORCED_LINE,info))
 	_button_state(_line_equip,"장착" if starter_on else "장착 중",shopping and line_owned and starter_on)
 	if legacy:
-		_summary.text = "무료 %s · 기본 낚싯줄" % ("지렁이 미끼" if worm_on else "새우 미끼")
-		_details["shrimp"].text = "기존 무료 미끼 · 낚시터에서 B로 전환"
-		_button_state(_worm_equip,"사용 중" if worm_on else "B로 변경",false)
-		_button_state(_shrimp_equip,"B로 변경" if worm_on else "사용 중",false)
+		var free_worm := _legacy_bait_display == Catalog.WORM
+		var free_minnow := _legacy_bait_display == LEGACY_MINNOW
+		var bait_name := "작은 물고기 미끼" if free_minnow else ("지렁이 미끼" if free_worm else "새우 미끼")
+		var inactive := "미사용" if free_minnow else "B로 변경"
+		_summary.text = "무료 %s · 기본 낚싯줄" % bait_name
+		_details["shrimp"].text = "낚시터에서 B 또는 N으로 이전 미끼 복귀" if free_minnow else "기존 무료 미끼 · 낚시터에서 B로 전환"
+		_button_state(_worm_equip,"사용 중" if free_worm else inactive,false)
+		_button_state(_shrimp_equip,inactive if free_worm or free_minnow else "사용 중",false)
 		_button_state(_shrimp_buy,"구입 불가",false)
 
 	var text := _notice
