@@ -22,6 +22,8 @@ var splash=AudioStreamPlayer3D.new()
 ## The result card's bell: CatchChime.FIRST, CatchChime.RECORD or nothing.
 var chime=AudioStreamPlayer.new()
 var catch_news:=StringName()
+## Bells made once per kind, so a result card never builds one while it opens.
+var _chime_clips:={}
 var audible=false
 var ring_time=10.0
 var ring_at=Vector3.ZERO
@@ -392,10 +394,16 @@ func present():
 		card.note='이 창을 닫으면 낚시 기록이 사라질 수 있어요.'
 ## Rings the result card's bell for a new species or a new personal best.
 ## The clip is set even when sound is off, so the choice can be checked.
+## The bell for a kind of news, made the first time it is asked for.
+func chime_clip(kind: StringName) -> AudioStreamWAV:
+	if not _chime_clips.has(kind):
+		_chime_clips[kind]=CatchChime.clip(kind)
+	return _chime_clips[kind]
+
 func _ring_catch_news(kind: StringName) -> void:
 	catch_news=kind
 	chime.stop()
-	chime.stream=CatchChime.clip(kind)
+	chime.stream=chime_clip(kind)
 	if audible and chime.stream!=null: chime.play()
 func decide(place):
 	if screen!='result' or pending.is_empty() or card.confirming_unrecorded or place not in ['bag','tank','release']: return
@@ -657,6 +665,8 @@ func sound_bias() -> Dictionary:
 		_sound_period=period
 		_sound_weather=now
 		_sound_bias=Soundscape.offsets(period,now)
+		# Shared with every caller: a write would change the beds, so refuse it.
+		_sound_bias.make_read_only()
 	return _sound_bias
 ## The hour, the part of the day and the weather, as the HUD shows them.
 ## While a cast is out, the part of the day and the weather are the ones the

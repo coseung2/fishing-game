@@ -55,6 +55,8 @@ func chime_checks() -> void:
 	var first := CatchChime.clip(CatchChime.FIRST)
 	var record := CatchChime.clip(CatchChime.RECORD)
 	check(first.data.size() > record.data.size(), "a new species rings longer than a personal best")
+	var louder := 20.0 * log(float(peak(first)) / float(peak(record))) / log(10.0)
+	check(absf(louder) < 1.0, "both bells are about as loud: %.2f dB apart" % louder)
 	check(CatchChime.clip(&"nothing") == null and CatchChime.clip(StringName()) == null, "no bell for anything else")
 
 
@@ -81,6 +83,7 @@ func lake_checks(folder: String) -> void:
 	check(lake.card.first_species and lake.card.headline().contains("처음 잡은 어종"), "a first catch says so: %s" % lake.card.headline())
 	check(lake.catch_news == CatchChime.FIRST and lake.chime.stream != null and lake.chime.stream.resource_name == "first", "a first catch rings the three-note bell")
 	check(not lake.chime.playing, "with sound off the bell stays silent")
+	var first_bell: AudioStreamWAV = lake.chime.stream
 	lake.decide("bag")
 	check(lake.pending.is_empty() and lake.catch_view().size() == 1, "the first catch is kept")
 
@@ -101,6 +104,7 @@ func lake_checks(folder: String) -> void:
 	lake.landed(4, 20.0)
 	lake.landing._process(2.1)
 	check(lake.screen == "result" and lake.card.first_species and lake.catch_news == CatchChime.FIRST, "another species is new again")
+	check(is_same(lake.chime.stream, first_bell), "the first-catch bell is made once and played again")
 	lake.decide("release")
 	lake.landing._process(1.2)
 	check(lake.catch_view().filter(func(r): return int(r.id) == 4 and r.place == "release").size() == 1, "the released fish is in the record")

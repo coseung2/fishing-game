@@ -86,6 +86,7 @@ func lake_checks(folder: String) -> void:
 	var late: Dictionary = lake.sound_bias()
 	check(late == Soundscape.offsets(GameClock.NIGHT, Weathers.RAIN), "the lake's beds follow its own clock and weather: %s" % str(late))
 	check(is_same(lake.sound_bias(), late), "the beds' offsets are kept while the hour and the weather hold")
+	check(late.is_read_only(), "the kept offsets can't be changed by a caller")
 	lake.weather.current = Weathers.FOG
 	var foggy: Dictionary = lake.sound_bias()
 	check(not is_same(foggy, late) and foggy == Soundscape.offsets(GameClock.NIGHT, Weathers.FOG), "a change of weather works the offsets out again: %s" % str(foggy))
