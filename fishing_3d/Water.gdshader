@@ -115,6 +115,7 @@ void fragment() {
 	float l = n(p * 0.36 + vec2(t * 0.76, -t)) - 0.5;
 
 	// World-anchored crests from crossing wave trains (see waves()).
+	float along = dot(drift, WIND);
 	float across = dot(drift, vec2(-WIND.y, WIND.x));
 	float wind_slope;
 	float wind_wave = waves(drift, t, l, wind_slope);
