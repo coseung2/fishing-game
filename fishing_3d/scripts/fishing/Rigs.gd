@@ -152,6 +152,22 @@ const FEEDS := {
 	"pulmangduk": "bottom",
 	"sungeo": "surface",
 	"ungeo": "mid",
+	"bangeo": "mid",
+	"bulbollak": "mid",
+	"busiri": "surface",
+	"chamdarangeo": "surface",
+	"chamjogi": "bottom",
+	"daegu": "bottom",
+	"dotsaechi": "surface",
+	"gadarangeo": "surface",
+	"galchi": "mid",
+	"jaetbangeo": "mid",
+	"mansaegi": "surface",
+	"mineo": "bottom",
+	"myeongtae": "bottom",
+	"nunbolde": "bottom",
+	"okdom": "bottom",
+	"samchi": "mid",
 }
 
 

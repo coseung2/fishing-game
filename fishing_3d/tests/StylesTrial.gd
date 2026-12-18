@@ -13,7 +13,7 @@ const MapCatalog := preload("res://maps/MapCatalog.gd")
 
 ## Places that have a way of fishing, by name.
 const STYLED := ["mist_valley", "solgae_bend", "estuary_breakwater", "cypress_bayou",
-	"fuji_lake", "amazon_blackwater", "casimbu_riffle", "tidal_flat"]
+	"fuji_lake", "amazon_blackwater", "casimbu_riffle", "tidal_flat", "open_sea"]
 
 var checks := 0
 var failures := 0

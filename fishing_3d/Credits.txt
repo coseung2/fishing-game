@@ -134,3 +134,4 @@ https://creativecommons.org/licenses/by/4.0/
 버들개, 대륙종개, 돌고기, 둑중개, 어름치, 금강모치, 꺽지, 미유기, 참갈겨니, 버들치, 새코미꾸리, 산천어, 퉁가리, 열목어: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
 배가사리, 참종개, 돌마자, 동사리, 얼룩동사리, 긴몰개, 자가사리, 꾸구리, 밀어, 갈겨니, 수수미꾸리, 왜매치: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
 뱀장어, 밴댕이, 은어, 가숭어, 황복, 황어, 전어, 짱뚱어, 큰가시고기, 꾹저구, 말뚝망둥어, 문절망둑, 날망둑, 풀망둑, 숭어, 웅어: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
+방어, 불볼락, 부시리, 참다랑어, 참조기, 대구, 돛새치, 가다랑어, 갈치, 잿방어, 만새기, 민어, 명태, 눈볼대, 옥돔, 삼치: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
