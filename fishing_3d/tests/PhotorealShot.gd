@@ -8,6 +8,12 @@ extends SceneTree
 ## side, and from above behind the spawn.
 
 const VIEWS := {
+	'sanbit_reservoir': [
+		['spawn', Vector3(0.31, 2.22, 27), Vector3(-6.3, 24.6, 0)],
+		['shore', Vector3(-3.6, 2.15, 39.2), Vector3(-4, 48, 0)],
+		['lodge', Vector3(0.8, 2.25, 38.2), Vector3(-2, -107, 0)],
+		['above', Vector3(3.23, 8.22, 33.36), Vector3(-24, 24.6, 0)],
+	],
 	'jeju_rocks': [
 		['spawn', Vector3(0, 3.25, -3.4), Vector3(-9, 0, 0)],
 		['coast', Vector3(-12, 4.5, 2), Vector3(-12, -38, 0)],
@@ -48,7 +54,11 @@ func run() -> void:
 		root.add_child(map)
 		var cam := Camera3D.new()
 		cam.fov = 70
-		cam.far = 4000
+		# The player's eye: 420 unless the place asks to see farther
+		# (Lake._arrive applies the same rule), so these shots show what
+		# the game shows.
+		var view_far = map.get('view_far')
+		cam.far = 420.0 if view_far == null else maxf(420.0, float(view_far))
 		root.add_child(cam)
 		cam.current = true
 		for v in VIEWS.get(id, auto_views(map)):

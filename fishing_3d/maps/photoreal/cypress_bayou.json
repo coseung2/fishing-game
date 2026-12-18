@@ -5,72 +5,58 @@
     "alt": "brown_mud_02",
     "uv": 0.2,
     "alt_uv": 0.16,
-    "saturation": 0.75,
-    "gain": 1.0,
-    "alt_gain": 1.0
+    "saturation": 0.78,
+    "gain": 1.16,
+    "alt_gain": 1.18
   },
+  "rock_variety": 7,
   "trees": {
-    "set": "impostor",
+    "set": "bayou",
     "models": [
-      "pine_sapling_medium",
-      "island_tree_02",
       "fir_tree_01",
-      "island_tree_01"
+      "island_tree_01",
+      "fir_sapling_medium",
+      "island_tree_02"
     ]
+  },
+  "paint": {
+    "b3a796": {"scan": "jolcham_oak_bark_01", "scale": 0.42, "tint": 0.3, "rough": 0.95},
+    "80543b": {"scan": "weathered_brown_planks", "scale": 0.4, "tint": 0.32, "rough": 0.86},
+    "704d3b": {"scan": "weathered_brown_planks", "scale": 0.42, "tint": 0.28, "rough": 0.86},
+    "936447": {"scan": "weathered_brown_planks", "scale": 0.42, "tint": 0.3, "rough": 0.86},
+    "51362a": {"scan": "old_wood_floor", "scale": 0.5, "tint": 0.26, "rough": 0.9},
+    "432e27": {"scan": "old_wood_floor", "scale": 0.5, "tint": 0.22, "rough": 0.9},
+    "855139": {"scan": "wooden_planks", "scale": 0.42, "tint": 0.32, "rough": 0.88},
+    "2e2219": {"scan": "old_wood_floor", "scale": 0.8, "detail_only": true, "rough": 0.85},
+    "b8a27a": {"scan": "wood_peeling_paint_weathered", "scale": 1.2, "detail_only": true, "rough": 0.9},
+    "3a4a3f": {"scan": "wood_peeling_paint_weathered", "scale": 0.7, "detail_only": true, "rough": 0.6},
+    "6b2e24": {"scan": "wood_peeling_paint_weathered", "scale": 0.7, "detail_only": true, "rough": 0.7},
+    "5a3a22": {"scan": "old_wood_floor", "scale": 1.0, "detail_only": true, "rough": 0.9}
+  },
+  "surface": {
+    "corrugated_iron_02": "worn_corrugated_iron",
+    "distressed_painted_planks": "weathered_plank_siding"
   },
   "air": {
     "vfog": 0.00025,
-    "fill": 0.62,
+    "fill": 0.7,
     "haze": 0.28,
     "fog": 0.0026,
-    "exposure": 1.05,
-    "contrast": 1.08,
-    "saturation": 1.1,
-    "sun_energy": 1.05,
-    "bloom": 0.12,
-    "clarity": 0.14,
-    "murk": 0.9,
-    "shore_fade": 1.5,
-    "shore_foam": 0.2,
-    "horizon": [
-      1.0,
-      0.76,
-      0.52
-    ],
-    "zenith": [
-      0.13,
-      0.26,
-      0.54
-    ],
-    "cloud_light": [
-      1.0,
-      0.82,
-      0.6
-    ],
-    "cloud_dark": [
-      0.42,
-      0.34,
-      0.38
-    ],
-    "reflect_far": [
-      0.6,
-      0.52,
-      0.4
-    ],
-    "reflect_near": [
-      0.26,
-      0.24,
-      0.19
-    ],
-    "shallow": [
-      0.3,
-      0.31,
-      0.22
-    ],
-    "deep": [
-      0.17,
-      0.19,
-      0.14
-    ]
+    "exposure": 1.12,
+    "contrast": 1.06,
+    "saturation": 1.14,
+    "bloom": 0.14,
+    "clarity": 0.16,
+    "murk": 0.95,
+    "shore_fade": 1.4,
+    "shore_foam": 0.22,
+    "horizon": [0.62, 0.42, 0.24],
+    "zenith": [0.07, 0.16, 0.34],
+    "cloud_light": [0.85, 0.62, 0.38],
+    "cloud_dark": [0.19, 0.14, 0.17],
+    "reflect_far": [0.34, 0.29, 0.18],
+    "reflect_near": [0.16, 0.145, 0.10],
+    "shallow": [0.20, 0.18, 0.10],
+    "deep": [0.085, 0.08, 0.045]
   }
 }

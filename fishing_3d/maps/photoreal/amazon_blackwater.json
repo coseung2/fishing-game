@@ -1,8 +1,9 @@
 {
   "place": "amazon_blackwater",
-  "ground": {"main": "forest_leaves_03", "alt": "sandy_gravel", "uv": 0.28, "alt_uv": 0.36, "saturation": 0.38, "gain": 1.0, "alt_gain": 1.0},
+  "ground": {"main": "forest_leaves_03", "alt": "sandy_gravel", "uv": 0.28, "alt_uv": 0.36, "saturation": 0.38, "gain": 1.0, "alt_gain": 1.45},
   "trees": {"set": "tropics", "models": ["island_tree_01", "island_tree_02", "searsia_lucida", "jacaranda_tree"]},
   "air": {"vfog": 0.0004, "haze": 0.28, "fill": 0.34, "exposure": 0.87, "contrast": 1.12,
-          "reflect_far": [0.30, 0.25, 0.17], "reflect_near": [0.30, 0.27, 0.21],
-          "deep": [0.05, 0.028, 0.013], "shore_fade": 1.0, "shore_foam": 0.12}
+          "wave_strength": 0.3,
+          "reflect_far": [0.28, 0.27, 0.24], "reflect_near": [0.25, 0.24, 0.21],
+          "deep": [0.055, 0.032, 0.016], "shallow": [0.11, 0.066, 0.03], "shore_fade": 1.0, "shore_foam": 0.18}
 }

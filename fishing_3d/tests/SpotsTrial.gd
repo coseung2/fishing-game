@@ -11,6 +11,7 @@ const Rigs := preload("res://scripts/fishing/Rigs.gd")
 const Spots := preload("res://scripts/fishing/Spots.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
 const Feeding := preload("res://scripts/fishing/Feeding.gd")
+const Tides := preload("res://scripts/fishing/Tides.gd")
 const Styles := preload("res://scripts/fishing/Styles.gd")
 
 ## Bank along z = 0, water at z > 0. West of x = -50 is a shallow flat, east
@@ -123,7 +124,7 @@ func _run() -> void:
 	var merged := Spots.merge_traits(Rigs.bite_traits(), traits)
 	var sample: String = catalog[0].species_id
 	_check(merged[sample].has("column") and merged[sample].has("spot") and merged[sample].has("rise"), "rig and spot tables merge per species")
-	_check(actor._bite_traits == Spots.merge_traits(Spots.merge_traits(merged, Styles.bite_traits()), Feeding.bite_traits()), "the angler weighs rigs, spots, each place's way and feeding times together")
+	_check(actor._bite_traits == Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(merged, Styles.bite_traits()), Feeding.bite_traits()), Tides.bite_traits()), "the angler weighs rigs, spots, each place's way, feeding times and the tide together")
 
 	# The draw at a place with fish at every depth.
 	var weights: Array = []

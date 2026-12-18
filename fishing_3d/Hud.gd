@@ -42,12 +42,12 @@ func _ready():
 	conditions_label.add_theme_font_size_override('font_size',18)
 	conditions_label.add_theme_color_override('font_color',WHITE)
 	conditions_label.add_theme_stylebox_override('normal',box)
-	conditions_label.accessibility_name='시각과 날씨'
+	conditions_label.accessibility_name='시각과 날씨와 물때'
 	conditions_label.hide()
 	add_child(conditions_label)
 	conditions_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	conditions_label.offset_left=18
-	conditions_label.offset_right=252
+	conditions_label.offset_right=318
 	conditions_label.offset_top=18
 	conditions_label.offset_bottom=54
 func _process(dt):

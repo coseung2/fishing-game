@@ -71,14 +71,15 @@ static func rock(seed:int,jag:=.32,bench:=.2,detail:=3,smooth:=false)->ArrayMesh
 
 ## A shader material for basalt or granite rock, shared per colour.
 ## scan: a Poly Haven scan id laid over the rock on the photoreal tier only
-## (see Fidelity.gd); ignored on the web.
-static func stone_material(base:Color,wet_line:=.35,vesicles:=1.0,lichen:=.4,scan:='')->ShaderMaterial:
+## (see Fidelity.gd); ignored on the web. detail_scale is repeats per metre.
+static func stone_material(base:Color,wet_line:=.35,vesicles:=1.0,lichen:=.4,scan:='',detail_scale:=.35)->ShaderMaterial:
 	var m:=ShaderMaterial.new()
 	m.shader=preload('res://maps/Basalt.gdshader')
 	m.set_shader_parameter('base_color',base)
 	m.set_shader_parameter('wet_line',wet_line)
 	m.set_shader_parameter('vesicles',vesicles)
 	m.set_shader_parameter('lichen',lichen)
+	m.set_shader_parameter('detail_scale',detail_scale)
 	if scan=='': scan=preload('res://maps/Fidelity.gd').rock_scan
 	if scan!='':
 		var s:Dictionary=preload('res://maps/Fidelity.gd').scan(scan)
@@ -88,6 +89,76 @@ static func stone_material(base:Color,wet_line:=.35,vesicles:=1.0,lichen:=.4,sca
 			m.set_shader_parameter('detail_arm',s.arm)
 			m.set_shader_parameter('detail_mix',.85)
 	return m
+
+## Photoreal tier: baked porous black basalt boulders (see
+## tools/blender/bake_basalt_rocks.py) - six ~1 m boulders and two small wall
+## stones - with their PBR maps in assets/photoreal. Returns
+## {meshes: Array, stones: Array, mats: Dictionary by name} or {} on the web
+## tier or when the assets are missing. Only call from scanned branches.
+static func basalt_rocks()->Dictionary:
+	var dir:='res://assets/photoreal/'
+	if not ResourceLoader.exists(dir+'basalt_boulders.glb'): return {}
+	var packed:Resource=load(dir+'basalt_boulders.glb')
+	if packed==null or not packed is PackedScene: return {}
+	var root:Node=(packed as PackedScene).instantiate()
+	var found:Dictionary={}
+	for mi in root.find_children('*','MeshInstance3D',true,false):
+		var m:MeshInstance3D=mi
+		if m.mesh!=null: found[String(m.name)]=m.mesh
+	var names:Array=['boulder_0','boulder_1','boulder_2','boulder_3','boulder_4','boulder_5']
+	var out:Dictionary={'meshes':[],'stones':[],'mats':{}}
+	for n in names:
+		if found.has(n):
+			var bm:Mesh=found[n]
+			var ab:=bm.surface_get_arrays(0)
+			if ab[Mesh.ARRAY_TANGENT]==null or (ab[Mesh.ARRAY_TANGENT] as PackedFloat32Array).is_empty():
+				bm.generate_tangents()
+			out.meshes.append(bm)
+	for n in ['stone_0','stone_1']:
+		if found.has(n):
+			var sm:Mesh=found[n]
+			var sa:=sm.surface_get_arrays(0)
+			if sa[Mesh.ARRAY_TANGENT]==null or (sa[Mesh.ARRAY_TANGENT] as PackedFloat32Array).is_empty():
+				sm.generate_tangents()
+			out.stones.append(sm)
+	if (out.meshes as Array).size()<names.size() or (out.stones as Array).size()<2:
+		root.free()
+		return {}
+	var all_names:Array=names.duplicate()+['stone_0','stone_1']
+	for n in all_names:
+		var diff:Texture2D=load(dir+str(n)+'_diff.webp')
+		var nor:Texture2D=load(dir+str(n)+'_nor.webp')
+		var arm:Texture2D=load(dir+str(n)+'_arm.webp')
+		if diff==null or nor==null or arm==null: continue
+		var mat:=StandardMaterial3D.new()
+		mat.albedo_texture=diff
+		mat.normal_enabled=true
+		mat.normal_texture=nor
+		mat.normal_scale=1.0
+		mat.roughness_texture=arm
+		mat.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+		mat.ao_enabled=true
+		mat.ao_texture=arm
+		mat.ao_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_RED
+		mat.ao_light_affect=.5
+		mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		(out.mats as Dictionary)[String(n)]=mat
+	root.free()
+	if (out.mats as Dictionary).size()<all_names.size(): return {}
+	return out
+
+## A copy of a mesh with every normal pointing straight up: sunlit, mostly
+## horizontal shelves and slabs on the photoreal tier.
+static func up_normals(mesh:ArrayMesh)->ArrayMesh:
+	var arr:=mesh.surface_get_arrays(0)
+	var verts:PackedVector3Array=arr[Mesh.ARRAY_VERTEX]
+	var nrm:=PackedVector3Array()
+	nrm.resize(verts.size())
+	nrm.fill(Vector3.UP)
+	arr[Mesh.ARRAY_NORMAL]=nrm
+	var out:=ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
+	return out
 
 ## A flat ring of foam round a rock's foot at the waterline.
 static func foam_ring(radius:float,width:=1.6,segments:=40,seed:=0.0)->ArrayMesh:

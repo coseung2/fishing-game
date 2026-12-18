@@ -19,8 +19,8 @@ const MAX_WORD := 48
 ## Kinds of one condition kept per fish (places, rigs, ...).
 const MAX_KINDS := 64
 ## How a catch was caught, in the order the log keeps and tells it.
-const FIELDS := ["place", "spot", "rig", "bait", "time", "weather"]
-const FIELD_WORDS := {"place": "장소", "spot": "자리", "rig": "채비", "bait": "미끼", "time": "시간", "weather": "날씨"}
+const FIELDS := ["place", "spot", "rig", "bait", "time", "weather", "tide"]
+const FIELD_WORDS := {"place": "장소", "spot": "자리", "rig": "채비", "bait": "미끼", "time": "시간", "weather": "날씨", "tide": "물때"}
 const WORD_CHARS := "abcdefghijklmnopqrstuvwxyz0123456789_"
 const OTHER_SAVES := ["reservoir_demo_v1.json", "aquarium_decor_v1.json"]
 const SAVE_FAILED := "기록 · 조과 일지를 저장하지 못했어요. 이번 물고기는 도감에 그대로 남아요."
