@@ -175,7 +175,8 @@ func stakes():
 	pole.bottom_radius=.06
 	pole.height=1.6
 	var poses=[]
-	for row in 9:
+	# Seven rows keep the furthest (z -104) on the terrain mesh, which ends at 120.
+	for row in 7:
 		var side:=-1.0 if row%2==0 else 1.0
 		var z0:=-20.0-row*14.0
 		var x0:=cx(z0)+side*(half_width(z0)+6.0+local.randf_range(0.0,10.0))
