@@ -579,7 +579,7 @@ func menu(next, capture_click=false):
 			status.hide()
 		'intro','pause':
 			title.text=place_title() if next=='intro' else ('낚시터 이동' if _from_sign else '잠시 쉬어 가기')
-			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 베일 버튼으로 열기 → 좌클릭을 눌렀다 떼서 던지기 → 착수 후 닫기\n입질: 좌클릭으로 챔질·감기 / 끌기·터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질·당기기\nB 지렁이/새우     N 작은 물고기 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     E 표지판에서 낚시터 이동     Esc 일시 정지'
+			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 베일 버튼으로 열기 → 좌클릭을 눌렀다 떼서 던지기 → 착수 후 닫기\n입질: 좌클릭으로 챔질·감기 / 끌기·터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질·당기기\nB 지렁이/새우     N 작은 물고기 미끼     I 가방     J 도감     T 수족관     F 조명     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
 		'tank':
 			title.text='나의 수족관'
 			title.anchor_top=.085
@@ -1225,11 +1225,15 @@ func _credit_committed_catch(rec: Dictionary) -> int:
 	_block_shop_recovery()
 	return -1
 
+# The shop's read-only selection must follow the same intent as casting.
+func _uses_ordinary_bait() -> bool:
+	return not (_protected_tackle_requested or _points_requested or _shop_owner.is_valid())
+
 func _resolve_accepted_cast() -> Dictionary:
 	# Ordinary play keeps the free B/N bait choice. A requested protected
 	# profile never falls back to it: a stale shrimp choice must not leak in.
 	var fallback := {'may_cast':true,'loadout':ShopCatalog.free_loadout(),
-		'free_bait':not (_protected_tackle_requested or _points_requested or _shop_owner.is_valid())}
+		'free_bait':_uses_ordinary_bait()}
 	if _points_requested:
 		if _points_active and _game_records_allowed():
 			return {'may_cast':true,'loadout':_points_projection().cast_loadout}
@@ -1277,7 +1281,10 @@ func _open_shop() -> void:
 			var was_blocked := _shop_recovery_blocked or (_shop_can_write and not _shop_ready())
 			_apply_shop_admission(_shop_admission.inspect())
 			if was_blocked and _shop_can_write: _schedule_shop_recovery()
-		station_shop.set_legacy_bait_display(f.baits[f.bait] if not _protected_tackle_requested else "")
+		var display_bait := ""
+		if _uses_ordinary_bait():
+			display_bait=StationShop.LEGACY_MINNOW if f.minnow_equipped else f.baits[f.bait]
+		station_shop.set_legacy_bait_display(display_bait)
 		menu('shop')
 
 func _leave_shop() -> void:
@@ -1570,6 +1577,7 @@ func _process(_dt):
 
 func set_audio(enabled):
 	audible=enabled
+	if is_instance_valid(p.footsteps): p.footsteps.set_enabled(enabled)
 	for layer in [audio,wind,shore_audio]:
 		if enabled: layer.play(randf_range(1.0,minf(12.0,layer.stream.get_length()*.8)))
 		else: layer.stop()
@@ -1616,6 +1624,9 @@ func _sign_prompt_tapped(e: InputEvent) -> bool:
 
 func _arrive() -> void:
 	w.build_travel_sign()
+	# Only the reservoir tags walkable surfaces and paints a gravel path.
+	# Rebind on every arrival so a trip home reads the rebuilt path.
+	if w.has_node('HeroApproach'): p.footsteps.bind_terrain(w)
 	_stand(w.spawn())
 	p.bound=w.walk_radius
 	f.species_weights=w.species_weights()

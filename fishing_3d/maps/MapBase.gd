@@ -175,18 +175,19 @@ func draw_mesh(parent,geo,pos,mat):
 	o.material_override = mat
 	parent.add_child(o)
 	return o
-func solid(pos,size):
+func solid(pos,size,surface: StringName = &""):
 	var b = StaticBody3D.new()
 	var c = CollisionShape3D.new()
 	c.shape = BoxShape3D.new()
 	c.shape.size = size
 	b.add_child(c)
 	b.position = pos
+	if not surface.is_empty(): b.set_meta(&"footstep_surface",surface)
 	add_child(b)
-func box(pos,size,hex,collide=false):
+func box(pos,size,hex,collide=false,surface: StringName = &""):
 	var g = BoxMesh.new()
 	g.size = size
-	if collide: solid(pos,size)
+	if collide: solid(pos,size,surface)
 	return draw_mesh(self,g,pos,material(hex))
 func batch(geo,poses,mat):
 	var mm=MultiMesh.new()
