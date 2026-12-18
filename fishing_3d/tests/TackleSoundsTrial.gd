@@ -133,6 +133,9 @@ func lake_checks(folder: String) -> void:
 	lake.set_audio(false)
 	check(not lake.tackle_audio.playing and not lake.spool_audio.playing, "turning sound off stops the rod and reel")
 	lake.f.phase = "idle"
+	# Let the audio thread let go of the stopped clips, as MapCatalogTrial does.
+	for i in 30:
+		await process_frame
 	lake.free()
 	lake = null
 
