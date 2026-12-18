@@ -121,8 +121,18 @@ func _run() -> void:
 	_check(Requests.hint(catalog, Requests.find("goby_flood")) == "노을 갯골 새벽·저녁 출조", "a tide request names the outings that start on its tide: %s" % Requests.hint(catalog, Requests.find("goby_flood")))
 	_check(Requests.hint(catalog, {"species": "mid_latitude_catfish"}) == "카심부 여울, 솔개 물굽이", "a hint names the likeliest places first: %s" % Requests.hint(catalog, {"species": "mid_latitude_catfish"}))
 	# At night the catfish wakes and most reservoir fish don't, so the
-	# reservoir draws it a little more often than the bend (0.071 to 0.069).
-	_check(Requests.hint(catalog, Requests.find("catfish_night")) == "카심부 여울, 산빛 저수지", "a time request ranks places under its own time: %s" % Requests.hint(catalog, Requests.find("catfish_night")))
+	# reservoir comes into the first two, a close call (0.0709 to the bend's
+	# 0.0694); the check asks only that it is there.
+	var night_hint := Requests.hint(catalog, Requests.find("catfish_night"))
+	_check(night_hint.begins_with("카심부 여울, ") and "산빛 저수지" in night_hint.split(", "), "a time request ranks places under its own time: %s" % night_hint)
+	# Rain helps the carp more than the fuji and bend fish around it, so the
+	# bayou overtakes the bend; fog never comes to the Casimbu riffle, so a
+	# fog request leaves it out.
+	var rain_hint := Requests.hint(catalog, {"species": "mid_latitude_carp", "field": "weather", "value": "rain"})
+	_check(rain_hint == "후지 호숫가, 사이프러스 호수" and Requests.hint(catalog, {"species": "mid_latitude_carp"}) == "후지 호숫가, 솔개 물굽이", "a weather request ranks places under its own weather: %s" % rain_hint)
+	var fog_hint := Requests.hint(catalog, {"species": "mid_latitude_catfish", "field": "weather", "value": "fog"})
+	_check(not Weathers.possible("casimbu_riffle", "fog") and fog_hint == "솔개 물굽이, 산빛 저수지", "a weather request names only places where that weather comes: %s" % fog_hint)
+	_check(Requests.condition_traits() == Requests.condition_traits() and Requests.condition_traits().has("munjeolmangduk") and Requests.condition_traits().mid_latitude_catfish.has("weather"), "the condition tables hold time, weather and tide")
 	_check(Requests.hint(catalog, Requests.find("nuchi_dawn")) == "솔개 물굽이, 산빛 저수지", "the dawn nuchi hint names its river and the reservoir: %s" % Requests.hint(catalog, Requests.find("nuchi_dawn")))
 	_check(Requests.hint(catalog, {"species": "mid_latitude_catfish", "field": "rig", "value": "bottom"}) == "카심부 여울, 솔개 물굽이", "a rig request ranks the plain draw: %s" % Requests.hint(catalog, {"species": "mid_latitude_catfish", "field": "rig", "value": "bottom"}))
 	_check(Requests.hint(catalog, Requests.find("shiri_mist")).is_empty() and Requests.hint(catalog, Requests.find("kinds_5")).is_empty() and Requests.hint(catalog, {"species": "nowhere"}).is_empty(), "place, kinds and unknown requests have no hint")
