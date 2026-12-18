@@ -1,7 +1,8 @@
 extends PanelContainer
 ## Destination picker on the title and pause screens: < place >, its region,
 ## the species that bite there and how many of them this save has caught.
-## Under it, < part of the day > picks the hour the outing starts at.
+## Under it, < part of the day > moves the clock to that period's outing
+## hour, while the rod rests.
 const FONT=preload('res://Gowun.ttf')
 const MapCatalog=preload('res://maps/MapCatalog.gd')
 const GameClock=preload('res://scripts/fishing/GameClock.gd')
@@ -24,7 +25,9 @@ func setup(owner_game) -> void:
 	anchor_bottom=1
 	offset_left=-330
 	offset_right=330
-	offset_top=-186
+	offset_top=-200
+	# Long species lists wrap upward, never past the bottom of the screen.
+	grow_vertical=Control.GROW_DIRECTION_BEGIN
 	offset_bottom=-24
 	var style:=StyleBoxFlat.new()
 	style.bg_color=Color('0b1d22d0')
@@ -68,7 +71,7 @@ func setup(owner_game) -> void:
 	for b in [earlier,later]:
 		b.add_theme_font_override('font',FONT)
 		b.add_theme_font_size_override('font_size',18)
-		b.custom_minimum_size=Vector2(36,30)
+		b.custom_minimum_size=Vector2(44,44)
 		b.focus_mode=Control.FOCUS_NONE
 	earlier.text='<'
 	later.text='>'
@@ -110,7 +113,12 @@ func refresh() -> void:
 func _hour_line() -> String:
 	var clock=game.get('clock')
 	if clock==null: return ''
-	return '출조 시간대  %s  %s     ·     위아래 방향키로 바꾸기' % [GameClock.WORDS[clock.period()],clock.text()]
+	var now:='지금 시간대  %s  %s' % [GameClock.WORDS[clock.period()],clock.text()]
+	var angler=game.get('f')
+	var resting: bool=angler==null or angler.phase=='idle'
+	earlier.disabled=not resting
+	later.disabled=not resting
+	return now+('     ·     위아래 방향키로 바꾸기' if resting else '     ·     채비를 거둔 뒤 바꿀 수 있어요')
 
 ## Species that bite at the place, marking the ones this save already holds.
 func _species_line(id:String) -> String:

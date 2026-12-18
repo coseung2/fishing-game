@@ -246,10 +246,12 @@ func lake_checks(folder: String) -> void:
 	lake._later_notices.clear()
 	lake._later_notices.append(LAKE_SCRIPT.PERIOD_NEWS[GameClock.DUSK])
 	lake._later_notices.append("다른 소식")
-	lake.choose_outing(1)
+	check(lake.choose_outing(1), "a step at rest is taken")
 	check(lake.clock.period() == "dusk" and lake.clock.text() == "오후 5:50" and f.bite_conditions.time == "dusk", "a step later starts the outing in the evening: %s" % lake.conditions_text())
 	check(lake._later_notices.size() == 1 and lake._later_notices[0] == "다른 소식", "a step drops the news of a period: %s" % str(lake._later_notices))
-	check(lake.picker.hour.text.contains("저녁") and lake.picker.hour.text.contains("오후 5:50"), "the picker shows the outing's period and hour: %s" % lake.picker.hour.text)
+	check(lake.picker.hour.text.begins_with("지금 시간대  저녁  오후 5:50") and not lake.picker.earlier.disabled, "the picker shows the period and hour now: %s" % lake.picker.hour.text)
+	check(lake.picker.earlier.custom_minimum_size.x >= 44.0 and lake.picker.earlier.custom_minimum_size.y >= 44.0, "the hour arrows are big enough to tap")
+	check(lake.picker.grow_vertical == Control.GROW_DIRECTION_BEGIN, "a long picker grows upward")
 	lake.choose_outing(1)
 	lake.choose_outing(1)
 	check(lake.clock.period() == "dawn" and lake.clock.text() == "오전 5:20" and f.bite_conditions.time == "dawn", "steps wrap past the night into the dawn: %s" % lake.conditions_text())
@@ -277,9 +279,15 @@ func lake_checks(folder: String) -> void:
 	lake.clock.start_outing(GameClock.DUSK)
 	lake._sync_bite_conditions()
 	var cast_weather: String = lake.weather.current
+	var cast_text: String = lake.clock.text()
 	f.phase = "wait"
-	lake.choose_outing(1)
-	check(f.bite_conditions.time == "dusk" and lake.clock.period() == "night", "a step during a cast leaves the cast's hour")
+	check(not lake.choose_outing(1), "a step is refused while a cast is out")
+	check(f.bite_conditions.time == "dusk" and lake.clock.period() == "dusk" and lake.clock.text() == cast_text, "a refused step leaves the clock and the cast's hour")
+	check(lake.picker.hour.text.contains("채비를 거둔 뒤") and lake.picker.earlier.disabled and lake.picker.later.disabled, "the picker says to reel in first: %s" % lake.picker.hour.text)
+	lake._input(down)
+	check(lake.clock.period() == "dusk", "the down key is refused too while a cast is out")
+	# The clock runs on into the night while the line is still out.
+	lake.clock.start_outing(GameClock.NIGHT)
 	var other_weather := Weathers.RAIN if cast_weather != Weathers.RAIN else Weathers.OVERCAST
 	lake.weather.current = other_weather
 	check(lake.conditions_text() == "%s · 저녁 · %s" % [lake.clock.text(), Weathers.word(cast_weather)], "the HUD line follows the cast: %s" % lake.conditions_text())
