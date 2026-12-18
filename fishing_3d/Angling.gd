@@ -82,18 +82,26 @@ const Rigs=preload('res://scripts/fishing/Rigs.gd')
 ## The rig on the line. K cycles it while idle; it is free and never saved.
 var rig:=Rigs.DEFAULT
 var _bite_traits:=Rigs.bite_traits()
-func _species_pool(bait_name: String) -> Array:
+## The rig this cast actually fishes with, fixed when the line lands. It is
+## the chosen rig unless a shop bait stood in for its lure, so the bite odds,
+## the notice and the fight all describe the same tackle.
+var _cast_rig:=Rigs.DEFAULT
+func _species_pool(bait_name: String, rig_id: String='') -> Array:
+	if rig_id.is_empty():
+		rig_id=rig
 	var conditions:=bite_conditions.duplicate()
-	conditions.merge(Rigs.conditions(rig),true)
+	conditions.merge(Rigs.conditions(rig_id),true)
 	return BiteModel.pool(BiteModel.odds(catalog,species_weights,bait_name,conditions,_bite_traits))
 
 ## One species for this cast, or -1 when nothing at this place takes this
 ## bait and rig. Conditions only shift odds, so with none left the draw falls
 ## back to the place and bait alone before giving up.
-func _draw_species(bait_name: String) -> int:
-	var choices:=_species_pool(bait_name)
+func _draw_species(bait_name: String, rig_id: String='') -> int:
+	if rig_id.is_empty():
+		rig_id=rig
+	var choices:=_species_pool(bait_name,rig_id)
 	if choices.is_empty():
-		push_warning('BiteModel: no species for bait %s, rig %s; using place and bait only' % [bait_name,rig])
+		push_warning('BiteModel: no species for bait %s, rig %s; using place and bait only' % [bait_name,rig_id])
 		choices=BiteModel.pool(BiteModel.odds(catalog,species_weights,bait_name))
 	if choices.is_empty():
 		push_warning('BiteModel: no species can bite here with bait %s' % bait_name)
@@ -125,13 +133,16 @@ func _unhandled_input(e: InputEvent) -> void:
 	if cycle_rig():
 		get_viewport().set_input_as_handled()
 
-## The bite bait for this cast. A lure rig replaces a free bait choice; a bait
-## the shop handed out stays, so a paid bait is never spent unused.
+## The bite bait for this cast, and the rig it is fished on. A lure rig
+## replaces a free bait choice; a bait the shop handed out stays, so a paid
+## bait is never spent unused, and that cast is fished on the plain float.
 func _bite_bait(chosen: String) -> String:
+	_cast_rig=rig
 	var rig_bait: String=Rigs.info(rig).bait
 	if rig_bait.is_empty():
 		return chosen
 	if _managed_cast and not _free_bait:
+		_cast_rig=Rigs.DEFAULT
 		notice.emit('상점 미끼를 쓰는 중이라 이번에는 루어 대신 미끼로 낚아요')
 		return chosen
 	return rig_bait
@@ -140,7 +151,7 @@ func _bite_bait(chosen: String) -> String:
 var cast_depth_m:=0.0
 func _fight_data() -> Dictionary:
 	var data:={'rod_tier':2,'line_strength':float(_cast_loadout['line_strength']),'line_control':1.0}
-	data.merge(Rigs.info(rig).fight,true)
+	data.merge(Rigs.info(_cast_rig).fight,true)
 	return data
 
 func release_actions():
@@ -238,7 +249,8 @@ func tick(dt,player,tip=null):
 				timer=-randf_range(2.6,5.5)
 				# A working shop decides bait; otherwise B and N choose it for free.
 				var bait_name: String=_cast_loadout['bait'] if _managed_cast and not _free_bait else ('minnow' if minnow_equipped else baits[bait])
-				var drawn:=_draw_species(_bite_bait(bait_name))
+				var bite_bait:=_bite_bait(bait_name)
+				var drawn:=_draw_species(bite_bait,_cast_rig)
 				if drawn<0:
 					cancel('여기서는 이 채비에 물 물고기가 없어요')
 					return

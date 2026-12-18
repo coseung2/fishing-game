@@ -95,18 +95,24 @@ func _run() -> void:
 	actor._managed_cast = true
 	actor._free_bait = false
 	_check(actor._bite_bait("shrimp") == "shrimp", "a shop bait stays on a lure rig")
+	_check(actor._cast_rig == Rigs.DEFAULT and actor.rig == "lure", "a shop bait cast is fished on the plain float")
+	_check(actor._species_pool("shrimp", actor._cast_rig) == BiteModel.pool(BiteModel.odds(catalog, [], "shrimp")), "a shop bait cast keeps no lure column")
+	_check(actor._fight_data() == {"rod_tier": 2, "line_strength": float(actor._cast_loadout["line_strength"]), "line_control": 1.0}, "a shop bait cast fights like the plain float")
 	actor._free_bait = true
 	_check(actor._bite_bait("worm") == "lure", "a free bait in a managed cast still becomes the lure")
+	_check(actor._cast_rig == "lure" and actor._fight_data().get("bait_key") == "lure", "a lure cast fights as a lure")
 	actor._managed_cast = false
 	actor._free_bait = false
 
 	# Fight data: the default rig sends exactly the original data.
 	actor.set_rig("float")
+	actor._cast_rig = "float"
 	_check(actor._fight_data() == {"rod_tier": 2, "line_strength": float(actor._cast_loadout["line_strength"]), "line_control": 1.0}, "default rig fight data unchanged")
 	var model = FightModelScript.new()
 	var depths := {}
 	for id in ["float", "float_shallow", "bottom", "lure"]:
 		actor.rig = id
+		actor._cast_rig = id
 		var state := {"fish": catalog[1], "distance": 30.0, "slack": 0.0, "tension": 37.0, "stamina": 100.0, "fish_depth": .8, "bait_depth": .65}
 		var after: Dictionary = model.update_fight_state(state, {"time": 1.0, "reeling": false, "rod_aim": 0.0, "rod_pitch": 0.0}, actor._fight_data(), 0.1)
 		depths[id] = float(after.bait_depth)
@@ -117,6 +123,7 @@ func _run() -> void:
 
 	# Draw: a condition that zeroes everything falls back to place and bait.
 	actor.rig = Rigs.DEFAULT
+	actor._cast_rig = Rigs.DEFAULT
 	actor.species_weights = [1]
 	actor.bite_conditions = {"weather": "storm"}
 	actor._bite_traits = {catalog[0].species_id: {"weather": {"storm": 0}}}
