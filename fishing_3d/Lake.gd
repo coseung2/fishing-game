@@ -19,6 +19,9 @@ var gear=preload('res://Tackle.gd').new()
 var wind=AudioStreamPlayer.new()
 var shore_audio=AudioStreamPlayer.new()
 var splash=AudioStreamPlayer3D.new()
+## The result card's bell: CatchChime.FIRST, CatchChime.RECORD or nothing.
+var chime=AudioStreamPlayer.new()
+var catch_news:=StringName()
 var audible=false
 var ring_time=10.0
 var ring_at=Vector3.ZERO
@@ -71,6 +74,7 @@ var _log_page := 0
 var _later_notices: Array[String] = []
 const GameClock=preload('res://scripts/fishing/GameClock.gd')
 const Weathers=preload('res://scripts/fishing/Weathers.gd')
+const CatchChime=preload('res://scripts/audio/CatchChime.gd')
 const Soundscape=preload('res://scripts/audio/Soundscape.gd')
 ## The outing's hour and the weather where the angler stands. They shape the
 ## bites (f.bite_conditions) and run only while the play screen is up.
@@ -213,6 +217,8 @@ func _ready():
 	_apply_beds()
 	add_child(splash)
 	add_child(audio)
+	chime.volume_db=-9
+	add_child(chime)
 	add_child(ui)
 	ui.add_child(shade)
 	ui.add_child(hud)
@@ -364,10 +370,14 @@ func landed(i,cm):
 	landing.lift()
 func present():
 	var best=0.0
+	var seen=false
 	for rec in catch_view():
-		if int(rec.id)==pending.id: best=maxf(best,rec.cm)
+		if int(rec.id)==pending.id:
+			seen=true
+			best=maxf(best,rec.cm)
 	menu('result')
-	card.open(pending.cm>best)
+	card.open(pending.cm>best,not seen)
+	_ring_catch_news(CatchChime.FIRST if not seen else (CatchChime.RECORD if pending.cm>best else StringName()))
 	if _points_requested:
 		_points_result_id+=1
 		_points_result_ready_msec=Time.get_ticks_msec()+180
@@ -380,6 +390,13 @@ func present():
 	if not _web_save_hint_shown and OS.has_feature('web') and not OS.is_userfs_persistent():
 		_web_save_hint_shown=true
 		card.note='이 창을 닫으면 낚시 기록이 사라질 수 있어요.'
+## Rings the result card's bell for a new species or a new personal best.
+## The clip is set even when sound is off, so the choice can be checked.
+func _ring_catch_news(kind: StringName) -> void:
+	catch_news=kind
+	chime.stop()
+	chime.stream=CatchChime.clip(kind)
+	if audible and chime.stream!=null: chime.play()
 func decide(place):
 	if screen!='result' or pending.is_empty() or card.confirming_unrecorded or place not in ['bag','tank','release']: return
 	if _points_requested and _points_active and _points_result_unconfirmed():
@@ -2055,7 +2072,9 @@ func set_audio(enabled):
 	for layer in [audio,wind,shore_audio]:
 		if enabled: layer.play(randf_range(1.0,minf(12.0,layer.stream.get_length()*.8)))
 		else: layer.stop()
-	if not audible: splash.stop()
+	if not audible:
+		splash.stop()
+		chime.stop()
 	w.set_audible(enabled)
 
 # --- Places -------------------------------------------------------------------
