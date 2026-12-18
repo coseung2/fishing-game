@@ -34,13 +34,20 @@ void fragment(){
 		float t=clamp((lum-.03)/.13,0.,1.);
 		vec3 hue=recolor/max(max(recolor.r,recolor.g),max(recolor.b,.0001));
 		float warm=clamp(hue.g*2.2,0.,1.);
-		vec3 deep=vec3(.30,.006,.004);
-		vec3 mid=mix(vec3(.64,.020,.006),vec3(.66,.045,.006),warm);
-		vec3 hot=mix(vec3(.92,.16,.012),vec3(.95,.28,.018),warm);
+		// Real maples are not one flat scarlet: each tree turns at its own
+		// pace (crimson, orange, some still yellow-green), and the colour is
+		// a little dusty, not neon. k is this tree's own number.
+		float turn=fract(k*37.1);
+		warm=clamp(warm+turn*.55-.15,0.,1.);
+		vec3 deep=vec3(.20,.018,.010);
+		vec3 mid=mix(vec3(.46,.050,.018),vec3(.52,.14,.025),warm);
+		vec3 hot=mix(vec3(.70,.17,.040),vec3(.74,.36,.060),warm);
 		vec3 col=mix(deep,mid,smoothstep(0.,.52,t));
 		col=mix(col,hot,smoothstep(.52,1.,t));
-		col*=mix(.88,1.06,t);
-		c=mix(c,col,recolor_amount*leaf);
+		col*=mix(.88,1.04,t);
+		// Keep some of the bake's own leaf colour so the crown keeps its
+		// texture and the odd green patch.
+		c=mix(c,col,recolor_amount*leaf*mix(.78,.92,turn));
 	}
 	ALBEDO=c*k;
 	ALPHA=tex.a;
