@@ -76,6 +76,15 @@ const GameClock=preload('res://scripts/fishing/GameClock.gd')
 const Weathers=preload('res://scripts/fishing/Weathers.gd')
 const CatchChime=preload('res://scripts/audio/CatchChime.gd')
 const Soundscape=preload('res://scripts/audio/Soundscape.gd')
+const TackleSounds=preload('res://scripts/audio/TackleSounds.gd')
+## The rod's swish and the line's snap, and apart from them the reel's ratchet
+## and the drag, so a click never cuts off a strike.
+var tackle_audio=AudioStreamPlayer.new()
+var spool_audio=AudioStreamPlayer.new()
+var spool=TackleSounds.new()
+## The last rod or line sound: TackleSounds.STRIKE, SNAP, REEL, DRAG or nothing.
+var tackle_news:=StringName()
+var _tackle_clips:={}
 ## The outing's hour and the weather where the angler stands. They shape the
 ## bites (f.bite_conditions) and run only while the play screen is up.
 var clock=GameClock.new()
@@ -216,6 +225,10 @@ func _ready():
 		add_child(layer)
 	_apply_beds()
 	add_child(splash)
+	tackle_audio.volume_db=-8
+	add_child(tackle_audio)
+	spool_audio.volume_db=-14
+	add_child(spool_audio)
 	add_child(audio)
 	chime.volume_db=-9
 	add_child(chime)
@@ -2028,6 +2041,7 @@ func _physics_process(dt):
 			splash.volume_db=-15 if last=='wait' else -6
 			splash.pitch_scale=randf_range(1.05,1.3)
 			splash.play()
+	_tackle_sounds(last)
 	w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
 	if audible:
 		var land=smoothstep(-1.0,8.0,w.shore(p.position.x,p.position.z))
@@ -2066,6 +2080,32 @@ func _process(_dt):
 			obj.position=Vector3(1.84*sin(a),.79*sin(a*.48+i),.44*cos(a))
 			obj.rotation.y=atan2(.44*sin(a),1.84*cos(a))
 
+## The rod's and reel's sounds for a physics step whose line was in `last`
+## before Angling ticked: a swish on the strike, a snap on a broken line, and
+## during the fight a ratchet click as line comes in or a drag click as it goes.
+func _tackle_sounds(last:String) -> void:
+	var kind:=StringName()
+	if last=='bite' and f.phase=='fight':
+		spool.begin(float(f.state.get('distance',0.0)))
+		kind=TackleSounds.STRIKE
+	elif last=='fight' and f.phase=='idle' and f.state.get('result')=='line_break':
+		kind=TackleSounds.SNAP
+	elif last=='fight' and f.phase=='fight':
+		kind=spool.feed(float(f.state.get('distance',0.0)))
+	if kind==StringName(): return
+	tackle_news=kind
+	var player:AudioStreamPlayer=spool_audio if kind in [TackleSounds.REEL,TackleSounds.DRAG] else tackle_audio
+	player.stream=tackle_clip(kind)
+	if audible:
+		player.pitch_scale=randf_range(.93,1.07)
+		player.play()
+
+## A rod or reel sound, made the first time it is asked for.
+func tackle_clip(kind: StringName) -> AudioStreamWAV:
+	if not _tackle_clips.has(kind):
+		_tackle_clips[kind]=TackleSounds.clip(kind)
+	return _tackle_clips[kind]
+
 func set_audio(enabled):
 	audible=enabled
 	if is_instance_valid(p.footsteps): p.footsteps.set_enabled(enabled)
@@ -2075,6 +2115,8 @@ func set_audio(enabled):
 	if not audible:
 		splash.stop()
 		chime.stop()
+		tackle_audio.stop()
+		spool_audio.stop()
 	w.set_audible(enabled)
 
 # --- Places -------------------------------------------------------------------
