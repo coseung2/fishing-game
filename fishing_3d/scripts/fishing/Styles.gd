@@ -20,7 +20,7 @@ const Spots = preload("res://scripts/fishing/Spots.gd")
 const STYLES := {
 	"mist_valley": {
 		"title": "계곡 소 낚시",
-		"tip": "깊어지는 소 가장자리에 찌를 깊게 맞추면 산천어와 열목어가 잘 물어요",
+		"tip": "깊어지는 소 가장자리에 찌를 깊게 맞추면 산천어와 열목어, 꺽지가 잘 물어요",
 		"rules": [
 			{"columns": ["mid"], "spots": ["dropoff", "deep"],
 				"species": {"sancheoneo": 2.0, "yeolmogeo": 2.0, "kkeokji": 1.6},
@@ -29,11 +29,14 @@ const STYLES := {
 	},
 	"solgae_bend": {
 		"title": "물굽이 바닥낚시",
-		"tip": "굽이 안쪽 깊은 소에 바닥 채비를 넣으면 잉어와 메기가 잘 물어요",
+		"tip": "굽이 안쪽 깊은 소에 바닥 채비를 넣으면 잉어와 메기가, 가장자리 바위턱을 중층으로 훑으면 쏘가리가 잘 물어요",
 		"rules": [
 			{"columns": ["bottom"], "spots": ["dropoff", "deep"],
 				"species": {"mid_latitude_carp": 1.6, "mid_latitude_catfish": 1.8},
 				"title": "굽이 소 바닥에 채비가 닿았어요", "hint": "잉어와 메기가 잘 물어요"},
+			{"columns": ["mid"], "spots": ["dropoff"],
+				"species": {"mandarin_fish": 2.0, "predatory_carp": 1.6},
+				"title": "소 가장자리 바위턱을 중층으로 훑어요", "hint": "쏘가리와 강준치가 잘 물어요"},
 		],
 	},
 	"estuary_breakwater": {

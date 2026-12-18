@@ -124,6 +124,18 @@ const FEEDS := {
 	"sancheoneo": "mid",
 	"tunggari": "bottom",
 	"yeolmogeo": "mid",
+	"baegasari": "bottom",
+	"chamjonggae": "bottom",
+	"dolmaja": "bottom",
+	"dongsari": "bottom",
+	"eolrukdongsari": "bottom",
+	"ginmolgae": "mid",
+	"jagasari": "bottom",
+	"kkuguri": "bottom",
+	"milleo": "bottom",
+	"nipponocypris_temminckii": "surface",
+	"susumikkuri": "bottom",
+	"waemaechi": "bottom",
 }
 
 
