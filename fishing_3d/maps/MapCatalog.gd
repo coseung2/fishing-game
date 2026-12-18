@@ -2,7 +2,9 @@ extends RefCounted
 ## Every fishing place, in the order the destination picker shows them.
 ## species gives each catalog.json row's relative odds there (the row order
 ## is the save ID). An empty list keeps the original equal odds.
+## catalog.json currently has 160 rows (IDs 0-159); the v1 journal keeps IDs 0-8.
 ## Catalog rows: 0 송사리 1 잉어 2 메기 3 농어 4 송어/연어 5 붕어 6 쉬리 7 가물치 8 블루길
+## ID 10 빙어 (bingeo) also bites at Fuji in ordinary play; Points stays on IDs 0-8.
 ## 9-33 산빛 저수지 어종 · 34-45 네그루 강: 34 레드피라냐 35 블랙피라냐 36 자라키
 ## 37 탐바키 38 오스카 39 피코크배스 40 실버아로와나 41 레드테일캣피시
 ## 42 타이거쇼벨노즈 43 파야라 44 아이마라 45 피라루쿠
@@ -62,7 +64,7 @@ const PLACES := [
 	{'id':'solgae_bend','title':'솔개 물굽이','region':'국내 · 강 굽이 소','script':'res://maps/SolgaeBend.gd','species':SOLGAE},
 	{'id':'estuary_breakwater','title':'솔바람항 방파제','region':'국내 · 동해 하구 방파제','script':'res://maps/EstuaryBreakwater.gd','species':BREAKWATER},
 	{'id':'cypress_bayou','title':'사이프러스 호수','region':'미국 · 남부 늪지 호수','script':'res://maps/CypressBayou.gd','species':CYPRESS},
-	{'id':'fuji_lake','title':'후지 호숫가','region':'일본 · 야마나시 후지 오호','script':'res://maps/FujiLake.gd','species':[0,2,0,0,3,2,0,0,2]},
+	{'id':'fuji_lake','title':'후지 호숫가','region':'일본 · 야마나시 후지 오호','script':'res://maps/FujiLake.gd','species':[0,2,0,0,3,2,0,0,2,0,1]},
 	{'id':'amazon_blackwater','title':'네그루 강','region':'브라질 · 아마존 흑수 강','script':'res://maps/AmazonBlackwater.gd','species':NEGRO},
 	{'id':'casimbu_riffle','title':'카심부 여울','region':'브라질 · 싱구 수계 맑은 물 상류','script':'res://maps/CasimbuRiffle.gd','species':[0,0,1,0,0,0,0,0,0]},
 	{'id':'tidal_flat','title':'노을 갯골','region':'국내 · 서해 갯벌 하구','script':'res://maps/TidalFlat.gd','species':TIDAL},
