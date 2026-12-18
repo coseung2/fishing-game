@@ -482,7 +482,7 @@ func weather(o:Dictionary):
 		g.subdivide_depth=int(span/5.0)
 	var m=ShaderMaterial.new()
 	m.shader=load('res://Water.gdshader')
-	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam']:
+	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam','wave_strength']:
 		if o.has(k): m.set_shader_parameter(k,o[k])
 	water=draw_mesh(self,g,o.get('water_at',Vector3.ZERO),m)
 	water.layers=2
@@ -1125,6 +1125,12 @@ func ridges(center:Vector3,radius:float,a0:float,a1:float,top:float,hex:String,j
 	# darker forested feet rather than as flat pale walls.
 	var air=clampf(1.0-exp(-haze_density*radius*.55),0.0,.78)
 	var base=Color(hex)
+	if scanned:
+		# Photoreal tier: distant forested hills sit back as muted, darker
+		# grey-green under more air, instead of saturated green cut-outs.
+		var hill_lum=base.r*.299+base.g*.587+base.b*.114
+		base=Color(hill_lum,hill_lum,hill_lum).lerp(base,.55).darkened(.12)
+		air=clampf(air*1.15+.10,0.0,.85)
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rows=[]

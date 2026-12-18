@@ -73,6 +73,12 @@ func ground_color(x,z)->Color:
 	var edge=sand.lerp(stone_bank,1-beach)
 	var w=smoothstep(2.5,6,d) if beach<.5 else smoothstep(10,15,d)
 	var c=edge.lerp(floor_c,w)
+	if scanned and d>0 and beach>.12:
+		# Photoreal tier, Swash's waterline order: dry white sand, then a damp
+		# darker band (about 0.72 the linear luminance) just above the water,
+		# drying off over the first couple of metres of the beach.
+		var wet=1.0-smoothstep(.12,2.0,d+noise.get_noise_2d(x*2.2,z*2.2)*.35)
+		c=c.lerp(c*Color(.86,.85,.82),wet)
 	return Color(c.r,c.g,c.b,w)
 func spawn()->Dictionary:
 	return {'position':Vector3(SHELF.x-.3,.62,SHELF.z+.4),'yaw':.9,'pitch':-.1}
@@ -375,26 +381,69 @@ func forest():
 	crowns(crowns_at,Vector3(.6,.78,.5),[0,1,3],'5a4535')
 	crowns(tall,Vector3(.66,.8,.54),[0,3],'6a5644')
 	palms()
-	# Bank plants and grass where the forest meets the rock.
-	var plants=['fern_02','shrub_01','shrub_03','grass_medium_01','weed_plant_02','root_cluster_01']
-	var local=RandomNumberGenerator.new()
-	local.seed=2211
-	for i in 110:
-		var z=local.randf_range(-36,90)
-		var side=-1 if i%2 else 1
-		var x=cx(z)+side*(hw(z)+local.randf_range(2.5,7))
-		if side<0 and _beach(x,z)>.3: continue
-		if Vector2(x-SHELF.x,z-SHELF.z).length()<4.5: continue
-		scenery(plants[i%plants.size()],Vector3(x,height(x,z)-.08,z),local.randf_range(.7,1.6),local.randf()*TAU,60)
-	var grass=[]
-	for i in 1400:
-		var z=_build_randf_range(-36,95)
-		var side=-1 if i%2 else 1
-		var x=cx(z)+side*(hw(z)+_build_randf_range(1,6))
-		if side<0 and _beach(x,z)>.3: continue
-		if Vector2(x-SHELF.x,z-SHELF.z).length()<4: continue
-		grass.append(Transform3D((Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.45)).scaled(Vector3.ONE*_build_randf_range(.35,.8)),Vector3(x,height(x,z)+.1,z)))
-	reeds(grass,'6d7a3c','b9b26e',.03,1.4)
+	if scanned:
+		# Photoreal tier: WeedsJS bands by shore distance from the river:
+		# short tufts at the soggy water's edge, taller bank grass, then a
+		# meadow fringe that meets the ferns and shrubs of the forest edge.
+		# The rock shelf and the angler's casting lane stay clear. Grass is
+		# distance-culled (Grassworks) and uses deeper, natural olive tones.
+		var edge=[]
+		var bank=[]
+		var meadow=[]
+		for i in 1400:
+			var z=_build_randf_range(-36,95)
+			var side=-1 if i%2 else 1
+			var x=cx(z)+side*(hw(z)+_build_randf_range(-.5,8.5))
+			var d=shore(x,z)
+			if d<-.5 or d>9.0: continue
+			if Vector2(x-SHELF.x,z-SHELF.z).length()<6.5: continue
+			if side<0 and _beach(x,z)>.25 and absf(z-CAMP_Z)<7.0: continue
+			var p=Vector3(x,height(x,z)+.08,z)
+			if d<1.2:
+				edge.append(Transform3D((Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.4)).scaled(Vector3.ONE*_build_randf_range(.25,.5)),p))
+			elif d<5.5:
+				bank.append(Transform3D((Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.45)).scaled(Vector3.ONE*_build_randf_range(.4,.85)),p))
+			else:
+				meadow.append(Transform3D((Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.45)).scaled(Vector3.ONE*_build_randf_range(.5,.95)),p))
+		reeds(edge,'4f5b2f','777245',.028,1.5)
+		var bn=reeds(bank,'4f5a30','7d7748',.03,1.4)
+		bn.visibility_range_end=70.0
+		bn.visibility_range_end_margin=8.0
+		var mn=reeds(meadow,'555f34','827a4a',.03,1.3)
+		mn.visibility_range_end=55.0
+		mn.visibility_range_end_margin=6.0
+		var plants=['fern_02','shrub_01','shrub_03','grass_medium_01','weed_plant_02','root_cluster_01']
+		var local=RandomNumberGenerator.new()
+		local.seed=2211
+		for i in 110:
+			var z=local.randf_range(-36,90)
+			var side=-1 if i%2 else 1
+			var x=cx(z)+side*(hw(z)+local.randf_range(4.0,8.5))
+			if side<0 and _beach(x,z)>.3: continue
+			if Vector2(x-SHELF.x,z-SHELF.z).length()<4.5: continue
+			if side<0 and absf(z-CAMP_Z)<7.0: continue
+			scenery(plants[i%plants.size()],Vector3(x,height(x,z)-.08,z),local.randf_range(.7,1.6),local.randf()*TAU,60)
+	else:
+		# Bank plants and grass where the forest meets the rock.
+		var plants=['fern_02','shrub_01','shrub_03','grass_medium_01','weed_plant_02','root_cluster_01']
+		var local=RandomNumberGenerator.new()
+		local.seed=2211
+		for i in 110:
+			var z=local.randf_range(-36,90)
+			var side=-1 if i%2 else 1
+			var x=cx(z)+side*(hw(z)+local.randf_range(2.5,7))
+			if side<0 and _beach(x,z)>.3: continue
+			if Vector2(x-SHELF.x,z-SHELF.z).length()<4.5: continue
+			scenery(plants[i%plants.size()],Vector3(x,height(x,z)-.08,z),local.randf_range(.7,1.6),local.randf()*TAU,60)
+		var grass=[]
+		for i in 1400:
+			var z=_build_randf_range(-36,95)
+			var side=-1 if i%2 else 1
+			var x=cx(z)+side*(hw(z)+_build_randf_range(1,6))
+			if side<0 and _beach(x,z)>.3: continue
+			if Vector2(x-SHELF.x,z-SHELF.z).length()<4: continue
+			grass.append(Transform3D((Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.45)).scaled(Vector3.ONE*_build_randf_range(.35,.8)),Vector3(x,height(x,z)+.1,z)))
+		reeds(grass,'6d7a3c','b9b26e',.03,1.4)
 	# Midday light falling through the canopy on the east bank.
 	for i in 5:
 		var shaft=QuadMesh.new()

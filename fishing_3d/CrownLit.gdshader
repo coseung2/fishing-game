@@ -25,9 +25,22 @@ void fragment(){
 	vec4 tex=texture(foliage,UV);
 	vec3 c=tex.rgb*tint;
 	if(recolor_amount>0.){
-		float leaf=clamp((tex.g-tex.b)*12.,0.,1.)*(1.-clamp((tex.r-tex.g)*6.,0.,1.));
+		// The bake is green leaf in linear light (luminance about .03-.16).
+		// Keep that shading, but map it to an autumn palette: crimson in the
+		// shade, scarlet to vermilion in the light. Multiplying green
+		// luminance by a red tint only produced rusty brown.
+		float leaf=clamp((tex.g-tex.b)*14.,0.,1.)*(1.-clamp((tex.r-tex.g)*5.,0.,1.));
 		float lum=dot(tex.rgb,vec3(.299,.587,.114));
-		c=mix(c,lum*recolor*2.6,recolor_amount*leaf);
+		float t=clamp((lum-.03)/.13,0.,1.);
+		vec3 hue=recolor/max(max(recolor.r,recolor.g),max(recolor.b,.0001));
+		float warm=clamp(hue.g*2.2,0.,1.);
+		vec3 deep=vec3(.30,.006,.004);
+		vec3 mid=mix(vec3(.64,.020,.006),vec3(.66,.045,.006),warm);
+		vec3 hot=mix(vec3(.92,.16,.012),vec3(.95,.28,.018),warm);
+		vec3 col=mix(deep,mid,smoothstep(0.,.52,t));
+		col=mix(col,hot,smoothstep(.52,1.,t));
+		col*=mix(.88,1.06,t);
+		c=mix(c,col,recolor_amount*leaf);
 	}
 	ALBEDO=c*k;
 	ALPHA=tex.a;
