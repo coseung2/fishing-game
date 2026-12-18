@@ -150,3 +150,7 @@ https://polyhaven.com/a/pine_sapling_medium
 https://polyhaven.com/a/island_tree_02
 https://polyhaven.com/a/fir_tree_01
 https://polyhaven.com/a/island_tree_01
+https://polyhaven.com/a/forest_leaves_03
+https://polyhaven.com/a/sandy_gravel
+https://polyhaven.com/a/searsia_lucida
+https://polyhaven.com/a/jacaranda_tree

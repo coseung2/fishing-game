@@ -24,6 +24,12 @@ Poly Haven CC0 2K 원본(JPG)을 저장소 밖 `~/Sanbit-originals/photoreal`에
 | sparse_grass_arm_2k.jpg | 3835537 | f498dcdbfd1c29b6c36232fc56e69d467be7d6d1d180d2a294138d9c725d6b66 |
 | sparse_grass_diff_2k.jpg | 3733797 | 3b655de96161164bf2324e136b3409ad8417c9f94750bc008e9c93ee507c2fac |
 | sparse_grass_nor_gl_2k.jpg | 5892473 | 5539a5913653a106a4e8a699a1d288f0b41907775b5fb36156ef5be2e937718b |
+| forest_leaves_03_diff_2k.jpg | 3404048 | 638aa3006c508566fae0b78bb0f87ab8a3e7c89dd37d7a25966a4b8dd288c651 |
+| forest_leaves_03_nor_gl_2k.jpg | 5277984 | d2d3194cacf1b7cc424304626bbf7d05d556633dae92cfeadd73c1f6b8c3d73f |
+| forest_leaves_03_arm_2k.jpg | 3600385 | 0a9141b7cad8a46ad7f56dcdfd351e06ab2f475af44abdd1311c913cff0bc2c3 |
+| sandy_gravel_diff_2k.jpg | 3591270 | 4cc3886a5c346201a0b13ac70d556cb9eba58e4b8a1c7f169940808cca245ec9 |
+| sandy_gravel_nor_gl_2k.jpg | 5102712 | 5440c7681aca746d8b952c972b1daaef1b0a1c78c1ea6522d53ece26bf058cbe |
+| sandy_gravel_arm_2k.jpg | 3261332 | b1f78113ab0d98c81ea9c7f782cb4ea62c30b543727725f89dc471327a72d4f4 |
 
 ## 나무 임포스터
 
@@ -34,4 +40,10 @@ Poly Haven CC0 2K 원본(JPG)을 저장소 밖 `~/Sanbit-originals/photoreal`에
 ```
 ```powershell
 python -I tools/blender/pack_tree_atlas.py "$HOME\Sanbit-originals\trees\impostors" assets/photoreal
+```
+
+`trees_tropics_color.webp`·`trees_tropics_normal.webp`는 같은 방식으로 구운 열대 활엽수 세트다(아마존 흑수강·카심부 여울 공용). 칸 순서: `island_tree_01`, `island_tree_02`, `searsia_lucida`, `jacaranda_tree`. 다시 만들 때:
+
+```powershell
+python -I tools/scenery/produce.py amazon_blackwater --rebake
 ```
