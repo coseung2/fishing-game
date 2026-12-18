@@ -17,6 +17,8 @@ const APRON_TOP:=1.1
 ## The dike crest behind the apron.
 const DIKE_TOP:=3.2
 
+const RockKit=preload('res://maps/RockKit.gd')
+
 func _init():
 	super()
 	walk_radius=60.0
@@ -99,20 +101,24 @@ func _ready():
 	set_wind(Vector2(.7,.7),.45)
 	ground(200,1.2,preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.22,.45,
 		[preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.3,1.1])
+	mud_skin()
+	banks()
 	sluice()
 	dike()
 	stakes()
 	marsh()
+	shell_beds()
 	stranded_boat()
+	boardwalk()
 	weather({
 		'horizon':Vector3(1.0,.74,.52),'zenith':Vector3(.32,.42,.66),
 		'cloud_light':Vector3(1.0,.78,.58),'cloud_dark':Vector3(.56,.46,.52),'cover':Vector2(.28,.64),
 		'ambient':Color('d4bfa6'),'ambient_energy':.74,
 		'fog':.0045,'fog_sky':.5,'fog_color':Color('d0b394'),'sun_scatter':.3,
 		'sun_angle':Vector3(-10,168,0),'sun_color':Color('ffb877'),'sun_energy':1.15,
-		'deep':Vector3(.05,.06,.06),'shallow':Vector3(.11,.11,.1),
-		'reflect_far':Vector3(.78,.64,.52),'reflect_near':Vector3(.5,.46,.42),
-		'murk':.9,'water_size':600.0,
+		'deep':Vector3(.04,.05,.05),'shallow':Vector3(.08,.08,.075),
+		'reflect_far':Vector3(.86,.66,.48),'reflect_near':Vector3(.3,.3,.31),
+		'murk':.6,'clarity':.15,'water_size':600.0,
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.05,'white':5.0,'bloom':.3,'bloom_threshold':.9,
 		'mirror_far':1600.0,
 	})
@@ -175,6 +181,8 @@ func stakes():
 	pole.bottom_radius=.06
 	pole.height=1.6
 	var poses=[]
+	var lines=[]
+	var fringe=[]
 	# Seven rows keep the furthest (z -104) on the terrain mesh, which ends at 120.
 	for row in 7:
 		var side:=-1.0 if row%2==0 else 1.0
@@ -186,7 +194,19 @@ func stakes():
 			if creek(x,z)<1.5: continue
 			var tilt:=Basis(Vector3(local.randf_range(-1,1),0,local.randf_range(-1,1)).normalized(),local.randf_range(0,.12))
 			poses.append(Transform3D(tilt,Vector3(x,height(x,z)+.55,z)))
+			# Laver nets: two dark, sagging lines strung between the stakes,
+			# with a ragged fringe of weed hanging from the lower one.
+			if k>0 and creek(x-side*1.4,z)>=1.5:
+				for y in [.55,.95]:
+					lines.append(Transform3D(Basis(),Vector3(x-side*.7,height(x,z)+y,z)))
+				fringe.append(Transform3D(Basis(),Vector3(x-side*.7,height(x,z)+.4,z)))
 	batch(pole,poses,material(PLANKS[6]))
+	var line:=BoxMesh.new()
+	line.size=Vector3(1.4,.025,.025)
+	batch(line,lines,paint('2b2a26',.9))
+	var weed:=BoxMesh.new()
+	weed.size=Vector3(1.2,.28,.01)
+	batch(weed,fringe,paint('2f3a24',.95))
 
 ## Red seepweed on the high marsh along the dike, and a
 ## few grasses where the mud dries.
@@ -236,10 +256,105 @@ func stranded_boat():
 	b.rotation=Vector3(0,.6,.16)
 	solid(Vector3(x,height(x,z)+.8,z),Vector3(3.0,1.6,8.0))
 
+	# Two small boats further out, beached on the mud with their anchors out.
+	for k in 2:
+		var bz:=-60.0-k*30.0
+		var bx:float=cx(bz)+(1.0 if k==0 else -1.0)*(half_width(bz)+7.0)
+		var small:=boat('row' if k==0 else 'jon')
+		small.position=Vector3(bx,height(bx,bz)+.15,bz)
+		small.rotation=Vector3(.05,1.2+k*1.9,(.14 if k==0 else -.1))
+
 ## Gulls over the flats, a heron or two standing on the mud, haze drifting
 ## in the low sun, and mullet rolling in the creek.
 func life():
 	flock(Vector3(0,22,-40),40,6,1.0,Color('ecebe6'),Color('2a2a2c'),5.0)
+	# A wheeling flock of small shorebirds low over the far flat.
+	flock(Vector3(25,3,-70),22,24,.45,Color('d8d4cc'),Color('4a4640'),9.0)
 	flock(Vector3(-20,9,-60),18,2,1.7,Color('b8bcc0'),Color('3a3d42'),2.2)
 	drift('motes',Vector3(0,1.4,-10),Vector3(40,1.5,40),50,{'blink':0.0,'color':Color('ffe2c0'),'size':.02,'wander':.8,'rise':.2,'strength':.4})
 	fish_rises(scan_rise_spots(70,3.0,-1.2),7.0,.4,Color('6d6a5e'))
+
+## The mud itself: a skin over the flats and the creek's banks carrying
+## Mud.gdshader (wet gloss, ripples, burrows, pools, cracks, red marsh), in
+## place of the plain terrain texture, which stays below as the creek bed.
+func mud_skin():
+	var mesh:=RockKit.skin(func(x,z): return height(x,z),func(x,z): return 1.0 if z<23.0 and height(x,z)>-.35 else 0.0,
+		Vector2(-110,-118),Vector2(110,23),1.0,.01)
+	var m:=ShaderMaterial.new()
+	m.shader=preload('res://maps/Mud.gdshader')
+	m.set_shader_parameter('marsh_z',4.0)
+	draw_mesh(self,mesh,Vector3.ZERO,m)
+
+## The creek's banks slump: blocks of mud broken off the edge lie at the
+## waterline, glossy and wet, so the bank reads as soft mud, not a cut.
+func banks():
+	var local:=RandomNumberGenerator.new()
+	local.seed=52103
+	var shapes:=[RockKit.rock(521,.16,.45),RockKit.rock(522,.2,.5),RockKit.rock(523,.14,.4)]
+	var poses=[[],[],[]]
+	var z:=HEAD_Z-4.0
+	while z>-120.0:
+		z-=local.randf_range(1.0,2.6)
+		for side in [-1.0,1.0]:
+			if local.randf()<.35: continue
+			var x:float=cx(z)+side*(half_width(z)+local.randf_range(-.6,.6))
+			var s:=local.randf_range(.8,2.2)
+			poses[local.randi()%3].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.6,s*.35,s)),Vector3(x,local.randf_range(-.12,.08),z)))
+	var m:=ShaderMaterial.new()
+	m.shader=preload('res://maps/Mud.gdshader')
+	m.set_shader_parameter('wet_top',.5)
+	m.set_shader_parameter('dry_top',.8)
+	m.set_shader_parameter('gloss',.35)
+	for k in 3: batch(shapes[k],poses[k],m)
+
+## Oyster and shell beds crusting the creek's edge, pale grey-white.
+func shell_beds():
+	var local:=RandomNumberGenerator.new()
+	local.seed=52104
+	var shell:=SphereMesh.new()
+	shell.radial_segments=6
+	shell.rings=3
+	shell.radius=.5
+	shell.height=.5
+	var poses=[]
+	for bed in 26:
+		var z:=local.randf_range(-110.0,8.0)
+		var side:=-1.0 if local.randf()<.5 else 1.0
+		var x:float=cx(z)+side*(half_width(z)+local.randf_range(.5,3.0))
+		for k in 40:
+			var px:=x+local.randfn(0.0,.9)
+			var pz:=z+local.randfn(0.0,1.4)
+			if creek(px,pz)<.2: continue
+			var r:=local.randf_range(.05,.13)
+			poses.append(Transform3D(Basis(Vector3(local.randf(),1,local.randf()).normalized(),local.randf()*TAU).scaled(Vector3(r*1.5,r*.5,r)),Vector3(px,height(px,pz)+r*.15,pz)))
+	batch(shell,poses,paint('b9b4a8',.6))
+
+## A wooden walkway on posts runs from the dike out across the east flat,
+## for diggers and birdwatchers; its far end stands over the mud.
+func boardwalk():
+	var plank=material(PLANKS[2])
+	var post=CylinderMesh.new()
+	post.top_radius=.07
+	post.bottom_radius=.08
+	post.height=2.0
+	var posts=[]
+	var z:=22.0
+	var x0:=24.0
+	while z>-30.0:
+		var x:=x0+z*.12
+		for side in [-.8,.8]:
+			posts.append(Transform3D(Basis(),Vector3(x+side,height(x,z)+.2,z)))
+		z-=2.5
+	batch(post,posts,material(PLANKS[5]))
+	var dir:=Vector3(.12,0,1).normalized()
+	var length:=52.0
+	var mid:=Vector3(x0+(22.0-26.0)*.12,1.15,-4.0)
+	var deck:=BoxMesh.new()
+	deck.size=Vector3(1.8,.08,length)
+	var o=draw_mesh(self,deck,mid,plank)
+	o.rotation.y=atan2(dir.x,dir.z)
+	var rail:=BoxMesh.new()
+	rail.size=Vector3(.06,.06,length)
+	for side in [-.85,.85]:
+		var r=draw_mesh(self,rail,mid+Vector3(side,.85,0),material(PLANKS[4]))
+		r.rotation.y=atan2(dir.x,dir.z)
