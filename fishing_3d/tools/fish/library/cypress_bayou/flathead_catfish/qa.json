@@ -1,0 +1,20 @@
+{
+  "preset": "common_carp",
+  "sha256": "0c2812588ae551da2f17b4ada0751498192c90cc25ae748f09a41b058f6d6721",
+  "strength": 0.65,
+  "flip": false,
+  "warnings": [],
+  "bright_before": 0.0,
+  "bright_after": 0.0,
+  "status": "needs_visual_review",
+  "bytes": 874190,
+  "runtime_budget": {
+    "bytes": 874190,
+    "target_bytes": 1000000,
+    "hard_cap_bytes": 1500000,
+    "status": "within_target",
+    "over_target_bytes": 0
+  },
+  "model_checks": 229,
+  "visual_review": "passed 2026-12-18"
+}

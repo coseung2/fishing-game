@@ -1,0 +1,52 @@
+{
+  "species_id": "honmoroko",
+  "name": "혼모로코",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "fuji_lake"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 14,
+  "appeal": 4,
+  "color": "#b7ab8a",
+  "speed": 0.95,
+  "difficulty": 24,
+  "pattern": "dash",
+  "depth_min": 1.5,
+  "depth_max": 8.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 10,
+  "grams_per_cm3": 0.01097,
+  "leaps": false,
+  "model": "honmoroko",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.92
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "contrast": 1.1,
+      "tint": [
+        1.0,
+        0.99,
+        0.95
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.9,
+    "blotch": 0.2,
+    "marks": 0.95,
+    "warmth": 1.1,
+    "build": 0.95
+  }
+}

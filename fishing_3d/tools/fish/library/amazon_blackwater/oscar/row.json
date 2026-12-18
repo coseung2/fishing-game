@@ -1,0 +1,55 @@
+{
+  "species_id": "oscar",
+  "name": "오스카",
+  "region_key": "tropical",
+  "habitats": [
+    "amazon_blackwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 62,
+  "appeal": 18,
+  "color": "#4a3b2d",
+  "speed": 0.88,
+  "difficulty": 56,
+  "pattern": "dash",
+  "depth_min": 1.0,
+  "depth_max": 8.0,
+  "body_group": "carp_like",
+  "nominal_cm": 24,
+  "grams_per_cm3": 0.0337,
+  "leaps": false,
+  "model": "oscar",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.95,
+      "contrast": 1.03,
+      "mark_gain": 0.9
+    },
+    "big": {
+      "saturation": 1.06,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.08,
+      "contrast": 1.12,
+      "tint": [
+        1.02,
+        0.98,
+        0.92
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.8,
+    "blotch": 0.28,
+    "marks": 0.85,
+    "warmth": 1.8,
+    "build": 1.0
+  }
+}

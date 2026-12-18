@@ -1,0 +1,55 @@
+{
+  "species_id": "redear_sunfish",
+  "name": "레드이어선피시",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "cypress_bayou"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 16,
+  "appeal": 7,
+  "color": "#9a9050",
+  "speed": 0.88,
+  "difficulty": 28,
+  "pattern": "steady",
+  "depth_min": 0.8,
+  "depth_max": 5.0,
+  "body_group": "carp_like",
+  "nominal_cm": 19,
+  "grams_per_cm3": 0.01747,
+  "leaps": false,
+  "model": "redear_sunfish",
+  "looks": {
+    "young": {
+      "light": 1.1,
+      "saturation": 0.88,
+      "contrast": 0.96
+    },
+    "big": {
+      "saturation": 1.06,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.12,
+      "contrast": 1.12,
+      "tint": [
+        1.02,
+        1.0,
+        0.93
+      ],
+      "mark_gain": 1.05
+    }
+  },
+  "vary": {
+    "shift": 0.6,
+    "blotch": 0.2,
+    "marks": 0.8,
+    "warmth": 1.15,
+    "build": 0.95
+  }
+}

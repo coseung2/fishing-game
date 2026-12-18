@@ -1,0 +1,51 @@
+{
+  "species_id": "kokanee",
+  "name": "코카니",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "fuji_lake"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 64,
+  "appeal": 12,
+  "color": "#8fa3b0",
+  "speed": 1.3,
+  "difficulty": 52,
+  "pattern": "dash",
+  "depth_min": 2.0,
+  "depth_max": 15.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 25,
+  "grams_per_cm3": 0.01191,
+  "leaps": true,
+  "model": "kokanee",
+  "looks": {
+    "young": {
+      "saturation": 0.95,
+      "light": 1.03
+    },
+    "big": {
+      "saturation": 1.04,
+      "contrast": 1.04
+    },
+    "trophy": {
+      "saturation": 1.08,
+      "contrast": 1.1,
+      "tint": [
+        1.04,
+        0.98,
+        0.94
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.4,
+    "blotch": 0.12,
+    "marks": 0.65,
+    "warmth": 1.0
+  }
+}

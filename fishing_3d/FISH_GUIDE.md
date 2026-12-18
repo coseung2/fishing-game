@@ -224,7 +224,7 @@ godot --headless --audio-driver Dummy --path . --script tests/FishModelTrial.gd
 
 ## 6. 현황
 
-저수지 등록은 `catalog.json`의 34종이 기준이다. 아래 표는 처음 9종의 제작 방식만 남긴 기록이다. 다른 맵 후보는 맵이 생길 때까지 `tools/fish/library/<서식지>/`에 따로 보관하며 게임에는 나오지 않는다. 계곡·하천 35종, 바다 35종, 기수역·갯벌 16종, 먼바다 16종이 있고 목록은 [library/README.md](tools/fish/library/README.md)에 있다. 보호 등급은 [야생생물법 시행규칙 별표 1](https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)) 현행본으로 확인한다.
+저수지 등록은 `catalog.json`의 34종이 기준이다. 아래 표는 처음 9종의 제작 방식만 남긴 기록이다. 다른 맵 후보는 맵이 생길 때까지 `tools/fish/library/<서식지>/`에 따로 보관하며 게임에는 나오지 않는다. 계곡·하천 35종, 바다 35종, 기수역·갯벌 16종, 먼바다 16종, 해외 장소(네그루 강 12종, 사이프러스 호수 12종, 후지 호숫가 9종)가 있고 목록은 [library/README.md](tools/fish/library/README.md)에 있다. 보호 등급은 [야생생물법 시행규칙 별표 1](https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)) 현행본으로 확인한다.
 
 | ID | 어종 | 이미지 | 비고 |
 |---:|---|---|---|

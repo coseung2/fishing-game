@@ -1,0 +1,55 @@
+{
+  "species_id": "white_crappie",
+  "name": "화이트크래피",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "cypress_bayou"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 14,
+  "appeal": 6,
+  "color": "#b3b9a2",
+  "speed": 0.82,
+  "difficulty": 26,
+  "pattern": "steady",
+  "depth_min": 1.0,
+  "depth_max": 7.0,
+  "body_group": "carp_like",
+  "nominal_cm": 25,
+  "grams_per_cm3": 0.01323,
+  "leaps": false,
+  "model": "white_crappie",
+  "looks": {
+    "young": {
+      "light": 1.1,
+      "saturation": 0.86,
+      "contrast": 0.96
+    },
+    "big": {
+      "saturation": 1.06,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.12,
+      "contrast": 1.12,
+      "tint": [
+        1.02,
+        1.0,
+        0.94
+      ],
+      "mark_gain": 1.06
+    }
+  },
+  "vary": {
+    "shift": 0.65,
+    "blotch": 0.16,
+    "marks": 0.8,
+    "warmth": 1.1,
+    "build": 0.95
+  }
+}
