@@ -107,18 +107,19 @@ func refresh() -> void:
 	place_name.text='%s     %d / %d' % [place.title,i+1,MapCatalog.PLACES.size()]
 	region.text=place.region+('     ·     불러오는 중' if id!=game.map_id else '')+'     ·     좌우 방향키로 이동'
 	fish.text=_species_line(id)
-	hour.text=_hour_line()
-
-## The part of the day and the hour the outing is at, with how to change it.
-func _hour_line() -> String:
-	var clock=game.get('clock')
-	if clock==null: return ''
-	var now:='지금 시간대  %s  %s' % [GameClock.WORDS[clock.period()],clock.text()]
 	var angler=game.get('f')
 	var resting: bool=angler==null or angler.phase=='idle'
 	earlier.disabled=not resting
 	later.disabled=not resting
-	return now+('     ·     위아래 방향키로 바꾸기' if resting else '     ·     채비를 거둔 뒤 바꿀 수 있어요')
+	hour.text=_hour_line(resting)
+
+## The part of the day and the hour the clock is at, with how to change it,
+## kept short enough to fit between the arrows without widening the panel.
+func _hour_line(resting: bool) -> String:
+	var clock=game.get('clock')
+	if clock==null: return ''
+	var now:='시간대 %s  %s' % [GameClock.WORDS[clock.period()],clock.text()]
+	return now+('  ·  위아래 키로 변경' if resting else '  ·  채비 거둔 뒤 변경')
 
 ## Species that bite at the place, marking the ones this save already holds.
 func _species_line(id:String) -> String:
