@@ -1497,6 +1497,8 @@ func _input(e):
 					_tap_to_strike=false
 					_closed_tap=false
 		if e.button_index==MOUSE_BUTTON_RIGHT and e.pressed!=_right_down:
+			if e.pressed and pointer.mode=='pending':
+				return
 			# Right button: strike a bite, then hold to lift the rod in a fight.
 			_right_down=e.pressed
 			p.zoom=e.pressed and f.phase=='idle'
