@@ -31,7 +31,8 @@ func _row(catalog: Array, species_id: String) -> int:
 
 
 func _run() -> void:
-	var catalog: Array = load("res://Angling.gd").new().catalog
+	var actor: Node = load("res://Angling.gd").new()
+	var catalog: Array = actor.catalog
 	var folder := "user://catch-log-view-trial-" + Crypto.new().generate_random_bytes(12).hex_encode()
 	DirAccess.make_dir_recursive_absolute(folder)
 	var book := CatchLog.new(folder.path_join(CatchLog.FILE))
@@ -86,6 +87,7 @@ func _run() -> void:
 	page.show_fish(book, catalog, "trout", "송어")
 	_check(page.shown() == PackedStringArray(["조과 일지 · 송어", View.UNCAUGHT]), "the page shows an uncaught fish without stale lines")
 	page.free()
+	actor.free()
 
 	var dir := DirAccess.open(folder)
 	for file in dir.get_files():
