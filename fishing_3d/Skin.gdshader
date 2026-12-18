@@ -22,6 +22,14 @@ uniform float bar_opacity=1.;
 uniform float mark_gain=1.;
 uniform float spot_opacity=1.;
 uniform float bars=0.; // Dark flank blotches carried by some young fish.
+// Forward+ only (the web build ignores these): overlapping scale rows that
+// catch the light one by one, a thin-film sheen on the flank, a wet coat,
+// and light through the fins.
+uniform float scale_rows=22.;
+uniform float scale_relief=.35;
+uniform float iridescence=.5;
+uniform float fin=0.; // 1 on the fins: thin, so light from behind shows through.
+uniform float eye=0.; // 1 on the eyes: a hard wet glint.
 // Integer arithmetic: a float hash can round differently in neighbouring cells
 // on some GPUs and draw a hard edge between them.
 float hash(vec2 p){
@@ -75,7 +83,22 @@ void fragment(){
 		mark*=smoothstep(.20,.32,UV.y)*(1.-smoothstep(.55,.68,UV.y))*smoothstep(.04,.10,UV.x)*(1.-smoothstep(.66,.74,UV.x));
 		c.rgb=mix(c.rgb,c.rgb*vec3(.30,.36,.46),mark*.8*bar_opacity);
 	}
-	NORMAL_MAP=texture(relief_tex,skin_uv).xyz;
+	vec3 relief_n=texture(relief_tex,skin_uv).xyz;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	// Scales lie in rows, each row shifted half a scale. Every scale is a
+	// shallow dome whose rear edge lifts over the next, so it tilts towards
+	// the light on its own and the flank breaks into small glints.
+	float body=1.-max(fin,eye);
+	vec2 sc=vec2(UV.x*scale_rows*2.4,UV.y*scale_rows);
+	sc.x+=.5*mod(floor(sc.y),2.);
+	vec2 scale_home=floor(sc);
+	vec2 sf=fract(sc)-.5;
+	float lift=body*free*scale_relief;
+	relief_n.xy=clamp(relief_n.xy+(sf*vec2(.55,.4)+vec2(-.08,0.))*lift,vec2(0.),vec2(1.));
+	float overlap=smoothstep(.36,.5,max(abs(sf.x),abs(sf.y)));
+	c.rgb*=1.-.1*lift*overlap;
+#endif
+	NORMAL_MAP=relief_n;
 	NORMAL_MAP_DEPTH=relief;
 	vec3 n=normalize(NORMAL);
 	float glint=pow(max(0.,dot(n,normalize(vec3(.18,.32,.94)))),22.);
@@ -83,4 +106,20 @@ void fragment(){
 	ROUGHNESS=roughness;
 	SPECULAR=gloss;
 	EMISSION=c.rgb*.47+vec3(.13,.16,.17)*glint*gloss;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	// Guanine plates in the scales: a thin film whose colour turns with the
+	// viewing angle, strongest at grazing angles and on the silver flank.
+	float facing=clamp(dot(n,VIEW),0.,1.);
+	float own_plate=hash(scale_home+7.);
+	float film=fract(facing*1.35+own_plate*.22+UV.y*.4);
+	vec3 rainbow=.55+.45*cos(6.28318*(film+vec3(0.,.33,.67)));
+	float sheen=iridescence*body*rim*free*pow(1.-facing,1.3)*(.6+.4*own_plate);
+	EMISSION+=rainbow*sheen*.22*gloss*light;
+	// Mucus: a clear wet layer over body and eye, none on the dry-looking fins.
+	CLEARCOAT=mix(.45,1.,eye)*(1.-fin);
+	CLEARCOAT_ROUGHNESS=mix(.12,.03,eye);
+	if(eye>0.)ROUGHNESS=mix(roughness,.06,eye);
+	// Fins are a membrane between rays: the sun behind them lights them up.
+	BACKLIGHT=c.rgb*.6*fin;
+#endif
 }
