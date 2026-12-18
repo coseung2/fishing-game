@@ -117,7 +117,7 @@ func _ready():
 	diver_floats()
 	boats()
 	gear()
-	weather({
+	weather({'sky_light':true,
 		'horizon':Vector3(.74,.85,.94),'zenith':Vector3(.2,.42,.8),
 		'cloud_light':Vector3(1,1,.97),'cloud_dark':Vector3(.64,.7,.78),'cover':Vector2(.36,.74),
 		'ambient':Color('c5d6e2'),'ambient_energy':.82,

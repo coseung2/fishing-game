@@ -110,7 +110,7 @@ func _ready():
 	shell_beds()
 	stranded_boat()
 	boardwalk()
-	weather({
+	weather({'sky_light':true,
 		'horizon':Vector3(1.0,.74,.52),'zenith':Vector3(.32,.42,.66),
 		'cloud_light':Vector3(1.0,.78,.58),'cloud_dark':Vector3(.56,.46,.52),'cover':Vector2(.28,.64),
 		'ambient':Color('d4bfa6'),'ambient_energy':.74,
