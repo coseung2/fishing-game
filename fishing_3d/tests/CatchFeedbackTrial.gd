@@ -127,6 +127,9 @@ func lake_checks(folder: String) -> void:
 	lake.set_audio(false)
 	check(not lake.chime.playing, "turning sound off stops the bell")
 	lake.decide("bag")
+	# Let the audio thread let go of the stopped clips, as MapCatalogTrial does.
+	for i in 30:
+		await process_frame
 	lake.free()
 	lake = null
 
