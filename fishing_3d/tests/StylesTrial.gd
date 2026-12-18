@@ -90,8 +90,10 @@ func _run() -> void:
 	_check(Styles.condition("cypress_bayou", {"spot": "deep", "column": "bottom"}) == "cypress_bayou|bottom|deep", "place, column and spot together")
 	_check(Styles.condition("cypress_bayou", {"spot": "deep"}) == "cypress_bayou||deep", "the plain float has no column")
 	var traits := Styles.bite_traits()
-	_check(is_equal_approx(float(traits.mid_latitude_catfish.style["cypress_bayou|bottom|deep"]), 2.2), "catfish on the bottom among Cypress roots")
-	_check(not traits.mid_latitude_catfish.style.has("cypress_bayou||deep"), "the plain float is not the Cypress way")
+	for cat in ["channel_catfish", "blue_catfish", "flathead_catfish"]:
+		_check(is_equal_approx(float(traits[cat].style["cypress_bayou|bottom|deep"]), 2.2), "%s on the bottom among Cypress roots" % cat)
+	_check(not traits.channel_catfish.style.has("cypress_bayou||deep"), "the plain float is not the Cypress way")
+	_check(not traits.mid_latitude_catfish.style.has("cypress_bayou|bottom|deep"), "the old stand-in catfish no longer fishes the Cypress way")
 	var merged := Spots.merge_traits(Spots.merge_traits(Rigs.bite_traits(), Spots.bite_traits()), traits)
 	_check(actor._bite_traits == merged, "the angler weighs rigs, spots and each place's way together")
 

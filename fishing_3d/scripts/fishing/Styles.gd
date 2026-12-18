@@ -50,7 +50,7 @@ const STYLES := {
 		"tip": "나무뿌리 사이 깊은 물길에 바닥 채비를 넣으면 메기가, 물가에 얕은 찌를 띄우면 블루길이 잘 물어요",
 		"rules": [
 			{"columns": ["bottom"], "spots": ["dropoff", "deep"],
-				"species": {"mid_latitude_catfish": 2.2},
+				"species": {"channel_catfish": 2.2, "blue_catfish": 2.2, "flathead_catfish": 2.2},
 				"title": "뿌리 사이 물길 바닥에 닿았어요", "hint": "메기가 잘 물어요"},
 			{"columns": ["surface"], "spots": ["edge"],
 				"species": {"bluegill": 1.8},
