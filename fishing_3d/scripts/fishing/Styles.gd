@@ -34,7 +34,7 @@ const STYLES := {
 			{"columns": ["bottom"], "spots": ["dropoff", "deep"],
 				"species": {"mid_latitude_carp": 1.6, "mid_latitude_catfish": 1.8},
 				"title": "굽이 소 바닥에 채비가 닿았어요", "hint": "잉어와 메기가 잘 물어요"},
-			{"columns": ["mid"], "spots": ["dropoff"],
+			{"columns": ["mid"], "spots": ["edge", "dropoff"],
 				"species": {"mandarin_fish": 2.0, "predatory_carp": 1.6},
 				"title": "소 가장자리 바위턱을 중층으로 훑어요", "hint": "쏘가리와 강준치가 잘 물어요"},
 		],
@@ -85,6 +85,18 @@ const STYLES := {
 			{"columns": ["mid"], "spots": ["edge"],
 				"species": {"peacock_bass": 1.8},
 				"title": "잠긴 나무 가장자리 중층을 노려요", "hint": "피코크배스가 잘 물어요"},
+		],
+	},
+	"tidal_flat": {
+		"title": "갯골 망둥어 낚시",
+		"tip": "갯골 깊은 바닥에 바닥 채비를 넣으면 문절망둑과 풀망둑이, 갯벌 가장자리에 얕은 찌를 띄우면 숭어와 짱뚱어가 잘 물어요",
+		"rules": [
+			{"columns": ["bottom"], "spots": ["dropoff", "deep"],
+				"species": {"munjeolmangduk": 2.0, "pulmangduk": 2.0, "hwangbok": 1.6},
+				"title": "갯골 바닥에 채비가 닿았어요", "hint": "문절망둑과 풀망둑이 잘 물어요"},
+			{"columns": ["surface"], "spots": ["edge"],
+				"species": {"sungeo": 1.8, "gasungeo": 1.8, "jjangttungeo": 1.8, "malttukmangdungeo": 1.8},
+				"title": "갯벌 가장자리에 찌를 띄웠어요", "hint": "숭어와 짱뚱어가 잘 물어요"},
 		],
 	},
 	"casimbu_riffle": {

@@ -91,7 +91,9 @@
 | 쏨뱅이 | `sseombaengi` | 18 |  |
 | 용치놀래기 | `yongchinollaegi` | 18 |  |
 
-## 기수역·갯벌 `estuary_flat` (16종)
+## 기수역·갯벌 `estuary_flat` (16종, 등록됨)
+
+노을 갯골(`tidal_flat`)에 카탈로그 100~115번으로 등록했다. 런타임 파일 네 개는 `catch/models/`로 옮겼고 이 폴더에는 `row.json`·`qa.json`·`measurements.json`만 남는다.
 
 | 이름 | 모델 | 기준 cm | 보호 안내 |
 |---|---|---:|---|

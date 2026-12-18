@@ -136,6 +136,22 @@ const FEEDS := {
 	"nipponocypris_temminckii": "surface",
 	"susumikkuri": "bottom",
 	"waemaechi": "bottom",
+	"baemjangeo": "bottom",
+	"baendaengi": "mid",
+	"euneo": "mid",
+	"gasungeo": "surface",
+	"hwangbok": "bottom",
+	"hwangeo": "mid",
+	"jeoneo": "mid",
+	"jjangttungeo": "surface",
+	"keungasigogi": "mid",
+	"kkukjeogu": "bottom",
+	"malttukmangdungeo": "surface",
+	"munjeolmangduk": "bottom",
+	"nalmangduk": "bottom",
+	"pulmangduk": "bottom",
+	"sungeo": "surface",
+	"ungeo": "mid",
 }
 
 
