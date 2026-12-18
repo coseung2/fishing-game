@@ -82,7 +82,8 @@ const Rigs=preload('res://scripts/fishing/Rigs.gd')
 ## The rig on the line. Z cycles it while idle; it is free and never saved.
 var rig:=Rigs.DEFAULT
 const Spots=preload('res://scripts/fishing/Spots.gd')
-var _bite_traits:=Spots.merge_traits(Rigs.bite_traits(),Spots.bite_traits())
+const Styles=preload('res://scripts/fishing/Styles.gd')
+var _bite_traits:=Spots.merge_traits(Spots.merge_traits(Rigs.bite_traits(),Spots.bite_traits()),Styles.bite_traits())
 ## What the water is like where this cast lands (Spots), read when the cast
 ## is thrown. Empty at places without spots and in open water.
 var spot_conditions:={}
@@ -90,6 +91,9 @@ var spot_conditions:={}
 ## the line landed.
 var _spot_place:=''
 var _last_spot:=''
+## The last place whose way of fishing was told, so each place gives its tip
+## once when the line first lands there.
+var _tipped_place:=''
 ## The rig this cast actually fishes with, fixed when the line lands. It is
 ## the chosen rig unless a shop bait stood in for its lure, so the bite odds,
 ## the notice and the fight all describe the same tackle.
@@ -103,6 +107,10 @@ func _species_pool(bait_name: String, rig_id: String='') -> Array:
 	# Shallow water is shallow at every depth, so no rig reaches a column there.
 	if conditions.get('spot','')=='shallows':
 		conditions.erase('column')
+	# Each place's own way of fishing (Styles) needs the column and spot together.
+	var style:=Styles.condition(_spot_place,conditions)
+	if not style.is_empty():
+		conditions['style']=style
 	return BiteModel.pool(BiteModel.odds(catalog,species_weights,bait_name,conditions,_bite_traits))
 
 ## One species for this cast, or -1 when nothing at this place takes this
@@ -161,21 +169,35 @@ func _bite_bait(chosen: String) -> String:
 
 ## One notice when the line lands: where it landed (always next to a fish
 ## that just rose, otherwise only in a new kind of water or a new place),
-## and that a shop bait is fished on the plain float instead of the lure.
+## that the cast is fished the place's way, that a shop bait is fished on the
+## plain float instead of the lure, and on the first landing at a place that
+## is not fished its way yet, how that place is fished.
 func _tell_landing() -> void:
 	var swapped:=_cast_rig!=rig
 	var id: String=spot_conditions.get('spot',Spots.OPEN)
+	var column: String='' if id=='shallows' else str(Rigs.info(_cast_rig).column)
+	var way:=Styles.fit(_spot_place,column,id)
 	var key:='%s/%s' % [_spot_place,id]
+	if not way.is_empty():
+		key+='/'+str(way.title)
 	var about:={}
 	if spot_conditions.get('rise','')=='near':
 		about=RISE_NEWS
+	elif key!=_last_spot and not way.is_empty():
+		about=way
 	elif key!=_last_spot and id!=Spots.OPEN:
 		about=Spots.SPOTS[id]
 	_last_spot=key
+	var tip:=''
+	if _spot_place!=_tipped_place and Styles.has_style(_spot_place) and way.is_empty():
+		tip=str(Styles.STYLES[_spot_place].tip)
+	_tipped_place=_spot_place
 	if swapped:
-		notice.emit(SHOP_BAIT_ON_LURE+('' if about.is_empty() else ' · '+str(about.title)))
+		notice.emit(SHOP_BAIT_ON_LURE+('' if about.is_empty() else ' · '+str(about.title))+('' if tip.is_empty() else ' · '+tip))
 	elif not about.is_empty():
-		notice.emit('%s · %s' % [about.title,about.hint])
+		notice.emit('%s · %s' % [about.title,about.hint if tip.is_empty() else tip])
+	elif not tip.is_empty():
+		notice.emit('%s · %s' % [Styles.STYLES[_spot_place].title,tip])
 
 const SHOP_BAIT_ON_LURE:='상점 미끼라 이번에는 루어 대신 기본 찌로 낚아요'
 const RISE_NEWS:={'title':'물고기가 솟은 자리 근처예요','hint':'수면과 중층 물고기가 잘 물어요'}
