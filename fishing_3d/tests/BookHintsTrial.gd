@@ -10,6 +10,7 @@ const Feeding := preload("res://scripts/fishing/Feeding.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
 
 var checks := 0
+var _catalog: Array = []
 var failures := 0
 
 
@@ -42,6 +43,16 @@ func nothing(_weights: Array) -> Array:
 	return [0]
 
 
+## A mode that keys every place by species id, with one stray id that isn't in
+## the catalog and must not thin out the real fish's share.
+func by_species_id(weights: Array) -> Dictionary:
+	var out := {"not_a_fish": 100}
+	for i in mini(weights.size(), _catalog.size()):
+		if float(weights[i]) > 0.0:
+			out[str(_catalog[i].species_id)] = weights[i]
+	return out
+
+
 func run() -> void:
 	var catalog := load_catalog()
 	check(catalog.size() == 160, "the catalog loads")
@@ -58,6 +69,8 @@ func run() -> void:
 	var bingeo := row_of(catalog, "bingeo")
 	check(", ".join(BookHints.places_for(catalog, bingeo)) == "후지 호숫가, 산빛 저수지", "the smelt leads with Fuji: %s" % str(BookHints.places_for(catalog, bingeo)))
 	check(is_equal_approx(BookHints.chance_at([1, 0, 3], catalog[2], 2), 0.75) and BookHints.chance_at([1, 0, 3], catalog[1], 1) == 0.0 and BookHints.chance_at([], catalog[0], 0) == 1.0, "a place's chance is the row's weight over the place's total")
+	_catalog = catalog
+	check(BookHints.places_for(catalog, carp, Callable(self, "by_species_id")) == BookHints.places_for(catalog, carp), "a mode keyed by species id names the same places in the same order: %s" % str(BookHints.places_for(catalog, carp, Callable(self, "by_species_id"))))
 	var by_id := {str(catalog[2].species_id): 1, str(catalog[1].species_id): 3, "not_a_fish": 4}
 	check(is_equal_approx(BookHints.chance_at(by_id, catalog[2], 2, catalog), 0.25) and is_equal_approx(BookHints.chance_at(by_id, catalog[2], 2), 0.125), "a table by species id counts only the catalog's fish when given the catalog")
 	var shiri := row_of(catalog, "shiri")

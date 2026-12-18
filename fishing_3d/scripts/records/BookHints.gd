@@ -30,11 +30,11 @@ static func places_for(catalog: Array, row: int, weights_for: Callable = Callabl
 		return found
 	var ranked := []
 	for place in MapCatalog.PLACES:
-		var weights: Array = place.get('species', [])
-		if weights.is_empty():
+		var table: Array = place.get('species', [])
+		if table.is_empty():
 			continue
-		if weights_for.is_valid():
-			weights = weights_for.call(weights)
+		# weights_for may hand back rows (Array) or species ids (Dictionary).
+		var weights: Variant = weights_for.call(table) if weights_for.is_valid() else table
 		var share := chance_at(weights, catalog[row], row, catalog)
 		if share > 0.0:
 			ranked.append([share, ranked.size(), str(place.title)])
