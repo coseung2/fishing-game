@@ -28,6 +28,10 @@ var ui=CanvasLayer.new()
 const FishingPointer=preload('res://scripts/input/FishingPointer.gd')
 var pointer=FishingPointer.new()
 var pointer_help: Label
+## The first fishing lesson's line, shown on the play screen until a first fish.
+var lesson: Label
+## True once a fish has been landed in this visit, before any record is kept.
+var _landed_once:=false
 var pointer_relock := Button.new()
 var bail_control := Button.new()
 var _bail_contacts: Dictionary[Vector3i,bool] = {}
@@ -61,6 +65,7 @@ const CatchJournal=preload('res://scripts/save/CatchJournal.gd')
 const CatchLog=preload('res://scripts/records/CatchLog.gd')
 const CatchLogPanel=preload('res://scripts/records/CatchLogPanel.gd')
 const BookHints=preload('res://scripts/records/BookHints.gd')
+const FirstLesson=preload('res://scripts/fishing/FirstLesson.gd')
 const LOG_UNAVAILABLE := '이 창에서는 조과 일지를 열 수 없어요.'
 ## The catch log pages: the list, the requests, then one page per fish.
 const LOG_FIXED_PAGES := 2
@@ -224,6 +229,19 @@ func _ready():
 	hint=label(21,.07,.66,1070,100)
 	status=label(20,.045,.055,1170,45)
 	pointer_help=label(18,.045,.12,1170,36)
+	lesson=label(20,.5,.17,1040,40)
+	lesson.position.x-=520
+	lesson.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	lesson.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	var lesson_box:=StyleBoxFlat.new()
+	lesson_box.bg_color=Color('07181dcc')
+	lesson_box.set_corner_radius_all(12)
+	lesson_box.content_margin_left=18
+	lesson_box.content_margin_right=18
+	lesson.add_theme_stylebox_override('normal',lesson_box)
+	lesson.accessibility_name='처음 낚시 안내'
+	lesson.accessibility_live=DisplayServer.LIVE_POLITE
+	lesson.hide()
 	_setup_pointer_relock()
 	_setup_bail()
 	pointer.setup()
@@ -358,6 +376,7 @@ func landed(i,cm):
 		return
 	var grams := preload("res://scripts/data/Individual.gd").weight_grams(i,cm,f.appearance_seed)
 	if grams<=0: return
+	_landed_once=true
 	pending={'id':i,'cm':snappedf(cm,.1),'grams':grams}
 	if f.appearance_seed>0: pending.appearance_seed=f.appearance_seed
 	menu('lift')
@@ -715,6 +734,7 @@ func menu(next, capture_click=false):
 	log_panel.visible=next=='log'
 	hud.visible=play
 	_refresh_bail()
+	_refresh_lesson()
 	status.visible=not play
 	status.text='물빛 산책     /     '+place_title()
 	title.anchor_top=.49
@@ -1193,6 +1213,24 @@ func _refresh_pointer_ui() -> void:
 	pointer_help.visible=screen=='play' and (pointer.mode=='pending' or (
 		pointer.mode=='drag' and f.phase=='idle' and Time.get_ticks_msec()<_pointer_help_until))
 	pointer_relock.visible=_can_pointer_relock() and not _pointer_touch
+
+## True until the player has a first fish: none landed in this visit, none
+## kept in the bag or tank, and none in the catch log, released ones included.
+func needs_lesson() -> bool:
+	if _landed_once: return false
+	if records is Array and not records.is_empty(): return false
+	if ext_records is Array and not ext_records.is_empty(): return false
+	return f.catch_log==null or f.catch_log.species().is_empty()
+
+## The first lesson's line for this moment, or '' when there is none.
+func lesson_text() -> String:
+	if screen!='play' or not needs_lesson(): return ''
+	return FirstLesson.line(f.phase,f.bail_open,_pointer_touch)
+
+func _refresh_lesson() -> void:
+	var said:=lesson_text()
+	if lesson.text!=said: lesson.text=said
+	lesson.visible=said!=''
 
 func bite_pointer_hint() -> String:
 	if _tap_to_strike and pointer.down and not pointer.dragging:
@@ -2024,6 +2062,7 @@ func _process(_dt):
 		_refresh_pointer_ui()
 		_refresh_bail()
 		_turn_view(pointer.web_motion(get_viewport().get_visible_rect().size))
+	_refresh_lesson()
 		station_shop.set_offered(_can_open_shop())
 	sign_prompt.visible=_near_travel_sign()
 	if sign_prompt.visible: sign_prompt.text='여기를 눌러 다른 낚시터로 가기' if _pointer_touch else 'E  다른 낚시터로 가기'
