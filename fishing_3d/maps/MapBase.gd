@@ -405,7 +405,7 @@ func weather(o:Dictionary):
 		g.subdivide_depth=int(span/5.0)
 	var m=ShaderMaterial.new()
 	m.shader=load('res://Water.gdshader')
-	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity']:
+	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam']:
 		if o.has(k): m.set_shader_parameter(k,o[k])
 	water=draw_mesh(self,g,o.get('water_at',Vector3.ZERO),m)
 	water.layers=2
@@ -421,14 +421,26 @@ func weather(o:Dictionary):
 	if scanned: _photoreal_air(env,o)
 	return env
 
+## Photoreal tier: rock transforms lowered by part of their height so they
+## sit in the ground instead of on it. Unchanged on the web.
+func seated(poses:Array,amount:=.16)->Array:
+	if not scanned: return poses
+	var out:=[]
+	for xf in poses:
+		var t:Transform3D=xf
+		t.origin.y-=t.basis.y.length()*amount
+		out.append(t)
+	return out
+
 ## The photoreal tier's light: contact shadows and bounce light in the
 ## cracks, screen-space reflections on wet rock, light shafts through
 ## volumetric fog, softer and longer sun shadows and a sharper water mirror.
 ## Keys: vfog (volumetric density, 0 off), vfog_length, haze (scales depth fog).
 func _photoreal_air(env:Environment,o:Dictionary):
 	env.ssao_enabled=true
-	env.ssao_radius=1.4
-	env.ssao_intensity=1.8
+	env.ssao_radius=2.0
+	env.ssao_intensity=2.6
+	env.ssao_light_affect=.25
 	env.ssao_power=1.5
 	env.ssao_detail=.7
 	env.ssil_enabled=true
@@ -519,7 +531,7 @@ func boulders(poses:Array,tint:=Color('897e70')):
 		var last
 		for k in 3:
 			if kinds[k].is_empty(): continue
-			last=batch(RockKitScan.rock(900+k,.26,.18),kinds[k],stone(tint))
+			last=batch(RockKitScan.rock(900+k,.22,.18,4,true),seated(kinds[k]),stone(tint))
 		return last
 	var rock=SphereMesh.new()
 	rock.radial_segments=8
@@ -553,6 +565,15 @@ func scenery(id,pos:Vector3,span:float,angle:=0.0,far:=95.0):
 		return pivot
 	model_root.position-=Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)
 	pivot.scale=Vector3.ONE*span/maxf(.01,bounds.size[bounds.size.max_axis_index()])
+	if scanned:
+		# Photoreal tier: settle onto the lowest ground under the footprint so
+		# nothing hangs over a slope, and bed stones and logs in a little.
+		var reach:float=bounds.size.x*pivot.scale.x*.4
+		for i in 8:
+			var a:=TAU*i/8.0
+			pos.y=minf(pos.y,height(pos.x+cos(a)*reach,pos.z+sin(a)*reach))
+		if id.contains('rock') or id.contains('boulder') or id.contains('trunk') or id.contains('log'):
+			pos.y-=bounds.size.y*pivot.scale.y*.12
 	pivot.rotation.y=angle
 	pivot.position=pos
 	return pivot

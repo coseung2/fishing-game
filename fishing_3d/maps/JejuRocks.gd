@@ -18,6 +18,8 @@ const POINT_Z:=-8.0
 const YEO:=[Vector3(-16,0,-34),Vector3(13,0,-40),Vector3(-31,0,-15),Vector3(27,0,-21)]
 ## Where the next point's light stands.
 const LIGHT:=Vector3(-58,0,-4)
+## Photoreal tier: how far loose rocks settle into the ground (part of height).
+const SEAT:=.06
 
 func _init():
 	super()
@@ -108,10 +110,13 @@ func _ready():
 	noise.seed=6409
 	noise.frequency=.05
 	set_wind(Vector2(-.4,-.9),.8)
-	for s in 6: _shapes.append(RockKit.rock(640+s,.30+.04*s,.15+.06*(s%3)))
+	for s in 6:
+		if scanned: _shapes.append(RockKit.rock(640+s,(.30+.04*s)*.9,.15+.06*(s%3),4,true))
+		else: _shapes.append(RockKit.rock(640+s,.30+.04*s,.15+.06*(s%3)))
 	# Alpha 1 is the grassy fields inland; alpha 0 the basalt and the sea bed.
-	# Photoreal tier: scanned grass inland, scanned sea rock on the basalt.
-	if scan_ground(200,1.0,'sparse_grass','seaside_rock',.2,.16,.7)==null:
+	# Photoreal tier: scanned grass inland and the same basalt scan as the
+	# rocks and the shelf, so the shelf melts into the shore around it.
+	if scan_ground(200,1.0,'sparse_grass','dark_rock',.2,.3,.7)==null:
 		ground(200,1.0,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'),.25,.7,
 			[preload('res://assets/materials/asphalt_02_diff.webp'),preload('res://assets/materials/asphalt_02_nor.webp'),.18,.55])
 	shelf_rocks()
@@ -134,7 +139,7 @@ func _ready():
 		'reflect_far':Vector3(.7,.84,.95),'reflect_near':Vector3(.55,.72,.86),
 		'swell':.2,'murk':.35,'clarity':.85,'water_size':1200.0,
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.08,'white':6.0,'bloom':.16,
-		'mirror_far':2600.0,'vfog':0.0,
+		'mirror_far':2600.0,'vfog':0.0,'shore_fade':1.0,'shore_foam':.7,
 	})
 	# Islands out to sea; behind, Hallasan's long slope and its cones (oreum).
 	ridges(Vector3.ZERO,420,-PI*.75,-PI*.62,46,'3f5a52',.7,90,3.0)
@@ -177,7 +182,7 @@ func shelf_rocks():
 		var s:=local.randf_range(.8,1.6)
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.4,s*.6,s)),Vector3(x,-.5+local.randf()*.3,z)))
 	var m:=RockKit.stone_material(Color('19191b'),.35,1.0,.5,'dark_rock')
-	for k in 6: batch(_shapes[k],poses[k],m)
+	for k in 6: batch(_shapes[k],seated(poses[k],SEAT),m)
 	# The shelf's own surface: pitted lava with the salt band and lichen.
 	var floor_mesh:=RockKit.skin(func(x,z): return height(x,z),func(x,z): return shelf(x,z) if height(x,z)>LEDGE_TOP-.25 else 0.0,Vector2(-8,POINT_Z-1),Vector2(8,POINT_Z+10),.25,.012)
 	draw_mesh(self,floor_mesh,Vector3.ZERO,RockKit.stone_material(Color('1e1e21'),.35,1.0,.55,'dark_rock'))
@@ -211,7 +216,7 @@ func coast_rocks():
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.2,s*.85,s)),Vector3(px,py-s*.15,pz)))
 		if s>1.0: solid(Vector3(px,py+s*.2,pz),Vector3(s,s*.5,s*.9))
 	var m:=RockKit.stone_material(Color('19191b'),.35,1.0,.45,'dark_rock')
-	for k in 6: batch(_shapes[k],poses[k],m)
+	for k in 6: batch(_shapes[k],seated(poses[k],SEAT),m)
 
 ## Each yeo: a stack of big black rocks standing out of the swell.
 func yeo_rocks():
@@ -226,7 +231,7 @@ func yeo_rocks():
 			var y:=local.randf_range(-.5,.2)+(.5 if k==0 else 0.0)
 			poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s,s*(.8+local.randf()*.5),s*.9)),Vector3(r.x+cos(a)*rr,y,r.z+sin(a)*rr)))
 	var m:=RockKit.stone_material(Color('151517'),.45,1.0,.0,'dark_rock')
-	for k in 6: batch(_shapes[k],poses[k],m)
+	for k in 6: batch(_shapes[k],seated(poses[k],.0),m)
 
 ## White water: foam rings round each yeo and round the rocks standing in the
 ## sea, and a band of surf along the whole waterline, all pulsing with the
@@ -236,6 +241,11 @@ func surf():
 	for r in YEO:
 		var o=draw_mesh(self,RockKit.foam_ring(2.6,1.6,40,r.x),Vector3(r.x,.06,r.z),foam)
 		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# On the photoreal tier the water's own lapping edge rings every rock
+	# and runs along the coast; only the yeo keep their white water.
+	if scanned:
+		for r in YEO: add_child(RockKit.spray(Vector3(r.x,.6,r.z),2.4))
+		return
 	var small:=shaded('res://maps/Foam.gdshader',{'length_m':8.0,'strength':.8})
 	for r in _sea_rocks:
 		var o=draw_mesh(self,RockKit.foam_ring(r.y*.7,.9,20,r.x*1.7),Vector3(r.x,.05,r.z),small)
