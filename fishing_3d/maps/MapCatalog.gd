@@ -37,6 +37,10 @@ const MIST := [0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 const SOLGAE := [0,3,2,0,0,4,0,0,0,0,0,0,0,1,1,2,0,0,0,0,3,0,0,0,0,0,2,0,0,2,0,2,0,0,
 	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 	2,2,3,2,2,3,2,1,2,3,1,2]
+## Phase 1 of the tidal creek: sea bass, black sea bream and halfbeak from
+## rows already in the catalog, until its own mudflat species are added.
+const TIDAL := [0,0,0,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,2]
 const PLACES := [
 	{'id':'sanbit_reservoir','title':'산빛 저수지','region':'국내 · 산골 저수지','script':'res://Reservoir.gd','species':SANBIT},
 	{'id':'mist_valley','title':'물안개 계곡','region':'국내 · 강원 산간 계곡','script':'res://maps/MistValley.gd','species':MIST},
@@ -46,6 +50,7 @@ const PLACES := [
 	{'id':'fuji_lake','title':'후지 호숫가','region':'일본 · 야마나시 후지 오호','script':'res://maps/FujiLake.gd','species':[0,2,0,0,3,2,0,0,2]},
 	{'id':'amazon_blackwater','title':'네그루 강','region':'브라질 · 아마존 흑수 강','script':'res://maps/AmazonBlackwater.gd','species':NEGRO},
 	{'id':'casimbu_riffle','title':'카심부 여울','region':'브라질 · 싱구 수계 맑은 물 상류','script':'res://maps/CasimbuRiffle.gd','species':[0,0,1,0,0,0,0,0,0]},
+	{'id':'tidal_flat','title':'노을 갯골','region':'국내 · 서해 갯벌 하구','script':'res://maps/TidalFlat.gd','species':TIDAL},
 ]
 
 static func ids() -> Array:
