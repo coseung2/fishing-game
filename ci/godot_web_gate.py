@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -70,6 +71,7 @@ def copy_project(work):
     if diff.returncode:
         raise SystemExit(f"Unable to compare tracked project files with HEAD (git diff exit {diff.returncode}).")
     print(f"Verified {count} hydrated LFS files ({total:,} bytes)")
+    return count, total  # review-only witness from the existing exact LFS admission
 
 
 def install(work, archives):
@@ -140,7 +142,7 @@ def verify_inventory(project, env, pck):
           f"{missing} absent remap targets, {len(report['remap_metadata_unparsed'])} unparsed remaps")
 
 
-def verify(work):
+def verify(work, review, admission, originals):
     project = work / "fishing_3d"
     trials, inventory = select_checks(project)
     env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"),
@@ -177,6 +179,8 @@ def verify(work):
             marker=rf"(?m)^AQUARIUM_DECOR_BACKUP_NOTICE {phase} pid=\d+ checks={checks} failures=0 ",
             env={**env, "XDG_DATA_HOME": str(notice_home)})
 
+    review["run_originals"](admission, work, project, work / ENGINE, originals)
+
     web = work / "web"
     web.mkdir()
     run("--export-release", "Web", web / "index.html", limit=420)
@@ -197,11 +201,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archives", type=Path, help="Reuse the two pinned release archives offline")
     args = parser.parse_args()
+    review = runpy.run_path(str(Path(__file__).resolve().with_name("fuji92_original_qa.py")))
+    admission = review["require_checkout"](Path.cwd())
     with tempfile.TemporaryDirectory(prefix="fishing-gate-") as tmp:
         work = Path(tmp)
-        copy_project(work)
+        originals = copy_project(work)
         install(work, args.archives)
-        verify(work)
+        verify(work, review, admission, originals)
 
 
 if __name__ == "__main__":
