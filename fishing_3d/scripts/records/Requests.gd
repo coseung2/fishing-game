@@ -36,16 +36,12 @@ static func find(id: String) -> Dictionary:
 	return {}
 
 
-static func _row(catalog: Array, species_id: String) -> int:
-	return CatchLog.catalog_row(catalog, species_id)
-
-
-## The shortest length that counts for a size request, or 0 when the fish or
-## the size is unknown.
+## The shortest length that counts for a size request, or 0 when the fish is
+## unknown or the size is not one of adult and up (young has no lower bound).
 static func size_cm(catalog: Array, request: Dictionary) -> float:
-	var row := _row(catalog, str(request.get("species", "")))
+	var row := CatchLog.catalog_row(catalog, str(request.get("species", "")))
 	var size := SizeClass.KEYS.find(str(request.get("size", "")))
-	if row < 0 or size < 0:
+	if row < 0 or size <= 0:
 		return 0.0
 	var usual := Profile.nominal_cm_for(row)
 	return snappedf(SizeClass.FROM[size] * usual, .1) if usual > 0 else 0.0
