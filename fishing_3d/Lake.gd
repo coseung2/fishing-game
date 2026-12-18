@@ -78,6 +78,8 @@ var tank_cam=Camera3D.new()
 const AquariumPresentation=preload("res://assets/AquariumPresentation.gd")
 const AquariumNavigator=preload("res://scripts/aquarium/AquariumNavigator.gd")
 const AquariumDecor=preload("res://scripts/aquarium/AquariumDecor.gd")
+const AquariumResidentOrder=preload("res://scripts/aquarium/AquariumResidentOrder.gd")
+var _aquarium_order: AquariumResidentOrder
 var aquarium_nav=AquariumNavigator.new()
 var aquarium_decor=AquariumDecor.new()
 var aquarium_save_path: String = AquariumDecor.DEFAULT_PATH
@@ -219,6 +221,9 @@ func _ready():
 		journal=CatchJournal.new(save_path,_v1_species())
 		records=journal.records
 		_load_collection()
+		if not _points_requested:
+			_aquarium_order=AquariumResidentOrder.new(AquariumResidentOrder.path_for(save_path),
+				_aquarium_order_revision(),records,ext_records)
 	add_child(tank)
 	tank.position=Vector3(0,220,0)
 	tank.add_child(tank_cam)
@@ -297,13 +302,25 @@ func _game_records_allowed() -> bool:
 			and save_path==WebShopProtectedPort.CANONICAL_CATCH and _points_port.permits_bound_records())
 	return _web_profile.permits_game_records()
 
+func _aquarium_order_revision() -> Array:
+	return [journal.display_snapshot_digest(),collection.display_snapshot_digest()]
+
+func _aquarium_view() -> Dictionary:
+	if _aquarium_order!=null and not _points_requested:
+		return _aquarium_order.project(records,ext_records)
+	var fish=catch_view().filter(func(r): return r.get('place','tank')=='tank')
+	return {"fish":fish.slice(maxi(0,fish.size()-AquariumResidentOrder.LIMIT)),"uncertain":false}
+
+func _aquarium_catch_committed(source: String, in_tank: bool, adopted: bool) -> void:
+	if _aquarium_order!=null and not _points_requested and _game_records_allowed():
+		_aquarium_order.committed(_aquarium_order_revision(),source if in_tank else "",adopted)
+
 func _sync_tank_from_journal():
 	# The camera, backdrop and light are always the first three nodes.
 	for i in range(tank.get_child_count()-1,2,-1): tank.get_child(i).free()
-	var residents=catch_view().filter(func(r): return r.get('place','tank')=='tank')
-	for i in range(maxi(0,residents.size()-10),residents.size()): stock(residents[i])
+	for rec in _aquarium_view().fish: stock(rec)
 func stock(rec):
-	if tank.get_child_count()>=13: tank.get_child(3).free()
+	if tank.get_child_count()>=3+AquariumResidentOrder.LIMIT: tank.get_child(3).free()
 	var o=gear.fish(tank,int(rec.id),float(rec.cm),int(rec.get('appearance_seed',0)))
 	o.scale=Vector3.ONE*clampf(float(rec.cm)/50,.51,1.26)
 func landed(i,cm):
@@ -481,11 +498,13 @@ func decide(place):
 	_complete_catch(target,rec,target.last_append_replayed)
 
 func _complete_catch(target, rec: Dictionary, replayed: bool, witnessed_points: bool = false) -> void:
-	if target!=journal:
+	var adopted: bool=target!=journal
+	if adopted:
 		# Never adopt a retry snapshot or its tank until the new catch commits.
 		journal=target
 		records=journal.records
-		_sync_tank_from_journal()
+	_aquarium_catch_committed(AquariumResidentOrder.LEGACY,rec.place=='tank' and not replayed,adopted)
+	if adopted: _sync_tank_from_journal()
 	elif rec.place=='tank' and not replayed:
 		stock(rec)
 	var notice: String = ({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[rec.place]
@@ -606,7 +625,10 @@ func menu(next, capture_click=false):
 			title.text='나의 수족관'
 			title.anchor_top=.085
 			hint.anchor_top=.84
-			hint.text='최근 입수한 물고기 %d마리   ·   Esc로 돌아가기' % (tank.get_child_count()-3)
+			var uncertain: bool=_aquarium_order!=null and not _points_requested and _aquarium_view().uncertain
+			hint.text=('전시 중인 물고기 %d마리   ·   Esc로 돌아가기' if uncertain else
+				'최근 입수한 물고기 %d마리   ·   Esc로 돌아가기') % (tank.get_child_count()-3)
+			if uncertain: hint.text+='\n이전 기록의 전체 입수 순서는 알 수 없어요.'
 		'bag','book':
 			title.anchor_top=.14
 			hint.anchor_top=.32
@@ -1903,8 +1925,8 @@ func travel(id: String) -> bool:
 func _v1_species() -> int:
 	return mini(ExtendedCollectionStore.LEGACY_CAP,f.catalog.size())
 
-## Bag, book and aquarium read both histories as one read-only list: v1 rows
-## first, then v2 rows. Neither history is copied into the other.
+## Bag/book and best lengths keep the existing grouped read-only view.
+## Aquarium recency uses _aquarium_view(), not this v1/v2 concatenation.
 func catch_view() -> Array:
 	return records+ext_records
 
@@ -1948,6 +1970,7 @@ func _decide_extended(place: String) -> void:
 	var adopted: bool=store!=collection
 	collection=store
 	ext_records=collection.view()
+	_aquarium_catch_committed(AquariumResidentOrder.EXTENDED,place=='tank',adopted)
 	if adopted: _sync_tank_from_journal()
 	elif place=='tank': stock(ext_records[-1])
 	_finish_catch(place,({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[place])

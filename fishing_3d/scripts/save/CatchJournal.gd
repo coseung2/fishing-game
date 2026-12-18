@@ -58,6 +58,14 @@ func _init(path: String, species_count: int) -> void:
 			notice += " 읽을 수 있는 기록 %d건을 불러왔어요." % records.size()
 
 
+## Display cache binding only. Salvaged/backup rows are viewable but cannot
+## certify the revision of a missing or damaged primary file.
+func display_snapshot_digest() -> Variant:
+	if _damaged or _unreadable or _restore_needed or (_digest.is_empty() and (not records.is_empty() or not notice.is_empty())):
+		return null
+	return _digest
+
+
 func _has_reward_metadata(rows: Array) -> bool:
 	return rows.any(Receipt.carries_metadata)
 
