@@ -89,11 +89,24 @@ func charter_boat():
 	add_child(boat_root)
 	_weather(boat_root)
 	# The angler walks on the deck and is kept aboard by the bulwarks.
-	solid(Vector3(0,DECK-.15,(BOW_Z+STERN_Z)*.5),Vector3(HALF_BEAM*2.0,.3,STERN_Z-BOW_Z))
-	for side in [-1.0,1.0]:
-		solid(Vector3(side*(HALF_BEAM+.08),DECK+.45,(BOW_Z+STERN_Z)*.5),Vector3(.12,1.4,STERN_Z-BOW_Z))
-	solid(Vector3(0,DECK+.45,STERN_Z+.06),Vector3(HALF_BEAM*2.0+.2,1.4,.12))
-	solid(Vector3(0,DECK+.8,BOW_Z-.06),Vector3(HALF_BEAM*2.0+.2,2.0,.12))
+	# Deck and bulwark collision follow the hull's taper toward the bow, in
+	# short lengths, so the angler can neither walk off the narrow foredeck
+	# nor stand outside the hull.
+	var n:=16
+	for i in n:
+		var t0:=float(i)/n
+		var t1:=float(i+1)/n
+		var za:=lerpf(HULL_STERN,HULL_BOW,t0)
+		var zb:=lerpf(HULL_STERN,HULL_BOW,t1)
+		var half:=minf(_beam(t0),_beam(t1))-.12
+		if half<.3: break
+		solid(Vector3(0,DECK-.15,(za+zb)*.5),Vector3(half*2.0,.3,absf(zb-za)+.02))
+		for side in [-1.0,1.0]:
+			var wall:=Basis(Vector3.UP,atan2(side*(_beam(t1)-_beam(t0)),zb-za))
+			solid_at(Transform3D(wall,Vector3(side*(half+.06),DECK+.7,(za+zb)*.5)),Vector3(.12,1.4,absf(zb-za)+.05))
+		if i==n-1 or minf(_beam(float(i+2)/n),_beam(t1))-.12<.3:
+			solid(Vector3(0,DECK+.7,zb),Vector3(half*2.0+.2,1.4,.12))
+	solid(Vector3(0,DECK+.7,STERN_Z+.06),Vector3(HALF_BEAM*2.0+.2,1.4,.12))
 	# The cabin blocks the middle of the deck; narrower than the beam by more
 	# than a person each side, so the angler can walk past it to the bow.
 	solid(Vector3(0,DECK+1.4,2.7),Vector3(2.9,2.8,3.8))
@@ -125,6 +138,14 @@ func charter_boat():
 	for i in 6:
 		holders.append(Transform3D(Basis(Vector3.RIGHT,.5),Vector3(-1.8+i*.72,DECK+.95,STERN_Z-.05)))
 	batch(holder,holders,paint('c9ccd0',.3,.7))
+
+## The hull's span along z and its half-breadth at a station t (0 stern ..
+## 1 bow), as in tools/blender/charter_boat.py.
+const HULL_STERN:=STERN_Z+.25
+const HULL_BOW:=BOW_Z-1.3
+static func _beam(t:float)->float:
+	var s:=smoothstep(.55,1.0,t)
+	return (HALF_BEAM+.15)*(1.0-pow(s,1.6))*(1.0-.04*(1.0-t))
 
 ## Weathered materials by the Blender material names: chalky gelcoat with rust
 ## drips and scratches, slimy antifouling, worn non-slip deck, brushed steel.

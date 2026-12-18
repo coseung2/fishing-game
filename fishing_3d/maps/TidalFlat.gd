@@ -343,7 +343,10 @@ func boardwalk():
 	while z>-30.0:
 		var x:=x0+z*.12
 		for side in [-.8,.8]:
-			posts.append(Transform3D(Basis(),Vector3(x+side,height(x,z)+.2,z)))
+			# From the mud up to the underside of the deck (1.11 m), no higher.
+			var foot:float=height(x+side,z)
+			var tall:=maxf(.1,1.11-foot)
+			posts.append(Transform3D(Basis().scaled(Vector3(1,tall/2.0,1)),Vector3(x+side,foot+tall*.5,z)))
 		z-=2.5
 	batch(post,posts,material(PLANKS[5]))
 	var dir:=Vector3(.12,0,1).normalized()
@@ -365,3 +368,12 @@ func boardwalk():
 	for side in [-.85,.85]:
 		slab(Transform3D(turn,mid+turn*Vector3(side,.88,0)),Vector3(.06,.06,length),material(PLANKS[4]))
 		solid_at(Transform3D(turn,mid+turn*Vector3(side,.5,0)),Vector3(.08,1.0,length))
+	# A ramp at each end, about 20 degrees, from the deck down to the mud.
+	for end in [-1.0,1.0]:
+		var top:Vector3=mid+dir*(length*.5*end)
+		var foot:Vector3=top+dir*(3.0*end)
+		foot.y=height(foot.x,foot.z)
+		top.y=mid.y+.04
+		var run:Vector3=foot-top
+		var along:=Basis.looking_at(run.normalized(),Vector3.UP)
+		slab(Transform3D(along,(top+foot)*.5-along.y*.04),Vector3(1.6,.08,run.length()+.1),plank)

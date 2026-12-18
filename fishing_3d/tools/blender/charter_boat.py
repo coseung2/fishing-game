@@ -62,7 +62,7 @@ def keel(t):
     s = max(0, min(1, (t-.75)/.25)); return .3+(.18-.3)*s*s*(3-2*s)
 
 N = 48
-y0, y1 = STERN+.25, BOW-1.3
+y0, y1 = STERN-.25, BOW+1.3
 rows = []
 for i in range(N+1):
     t = i/N; y = y0+(y1-y0)*t; b = beam(t); k = keel(t); sh = sheer(t)
@@ -92,8 +92,8 @@ hull = obj('hull', me, names); smooth(hull, 30)
 
 # Deck plate following the hull inside the bulwarks.
 me = bpy.data.meshes.new('deck'); bm = bmesh.new()
-L = [bm.verts.new((-(max(0.0,beam(i/N*.93)-.13)), y0+(y1-y0)*i/N*.93, DECK+.05+max(0, sheer(i/N*.93)-DECK-.95)*.5)) for i in range(N+1)]
-R = [bm.verts.new((max(0.0,beam(i/N*.93)-.13), y0+(y1-y0)*i/N*.93, DECK+.05+max(0, sheer(i/N*.93)-DECK-.95)*.5)) for i in range(N+1)]
+L = [bm.verts.new((-(max(0.0,beam(i/N*.93)-.13)), y0+(y1-y0)*i/N*.93, DECK+.002)) for i in range(N+1)]
+R = [bm.verts.new((max(0.0,beam(i/N*.93)-.13), y0+(y1-y0)*i/N*.93, DECK+.002)) for i in range(N+1)]
 for i in range(N): bm.faces.new([L[i], R[i], R[i+1], L[i+1]])
 bm.to_mesh(me); bm.free(); obj('deck', me, ['deck'])
 
