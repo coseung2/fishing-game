@@ -172,6 +172,20 @@ func best_at(place: String, species: String) -> float:
 	return float(_data.place_bests.get(place, {}).get(species, 0.0))
 
 
+## Fish with a record. The order is not kept across a reload.
+func species() -> Array:
+	return _data.bests.keys()
+
+
+## place -> the longest of this fish caught there.
+func places_for(species_id: String) -> Dictionary:
+	var out := {}
+	for place in _data.place_bests:
+		if _data.place_bests[place].has(species_id):
+			out[place] = float(_data.place_bests[place][species_id])
+	return out
+
+
 ## field -> kinds this fish has been caught under, in the order first seen.
 func learned(species: String) -> Dictionary:
 	return _data.learned.get(species, {}).duplicate(true)
