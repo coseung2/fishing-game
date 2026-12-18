@@ -87,18 +87,26 @@ func lake_checks(folder: String) -> void:
 	present(3, 30.0, "")
 	check(not lake.card.first_species and lake.card.headline().contains("개인 최고 길이"), "a longer fish of a known species is a personal best: %s" % lake.card.headline())
 	check(lake.catch_news == CatchChime.RECORD and lake.chime.stream.resource_name == "record", "a personal best rings the two-note bell")
-	lake.decide("release")
+	lake.decide("bag")
 
 	present(3, 12.0, "")
 	check(lake.card.headline() == "" and lake.catch_news == StringName() and lake.chime.stream == null, "a smaller fish of a known species is quiet")
-	lake.decide("release")
+	lake.decide("bag")
 
-	present(4, 20.0, "")
-	check(lake.card.first_species and lake.catch_news == CatchChime.FIRST, "another species is new again")
+	# A real lift, so the release has a fish on the line to let go.
+	lake.f.index = 4
+	lake.f.hooked_cm = 20.0
+	lake.f.target = Vector3(0, 0, 17)
+	lake.f.bob = lake.f.target
+	lake.landed(4, 20.0)
+	lake.landing._process(2.1)
+	check(lake.screen == "result" and lake.card.first_species and lake.catch_news == CatchChime.FIRST, "another species is new again")
 	lake.decide("release")
+	lake.landing._process(1.2)
+	check(lake.catch_view().filter(func(r): return int(r.id) == 4 and r.place == "release").size() == 1, "the released fish is in the record")
 	present(4, 25.0, "")
 	check(not lake.card.first_species, "a released fish still counts as seen: %s" % lake.card.headline())
-	lake.decide("release")
+	lake.decide("bag")
 
 	# A species past the original nine keeps its catches in the second file.
 	present(12, 31.0, "")
@@ -107,14 +115,14 @@ func lake_checks(folder: String) -> void:
 	check(lake.pending.is_empty() and lake.ext_records.size() == 1, "the newer species is kept in its own file")
 	present(12, 35.0, "")
 	check(not lake.card.first_species and lake.catch_news == CatchChime.RECORD, "the newer species is seen after its first catch, and a longer one is a best")
-	lake.decide("release")
+	lake.decide("bag")
 
 	lake.set_audio(true)
 	present(5, 18.0, "")
 	check(lake.chime.playing, "with sound on the bell rings")
 	lake.set_audio(false)
 	check(not lake.chime.playing, "turning sound off stops the bell")
-	lake.decide("release")
+	lake.decide("bag")
 	lake.free()
 	lake = null
 
