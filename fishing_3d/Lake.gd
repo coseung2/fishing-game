@@ -60,6 +60,7 @@ var pending={}
 const CatchJournal=preload('res://scripts/save/CatchJournal.gd')
 const CatchLog=preload('res://scripts/records/CatchLog.gd')
 const CatchLogPanel=preload('res://scripts/records/CatchLogPanel.gd')
+const BookHints=preload('res://scripts/records/BookHints.gd')
 const LOG_UNAVAILABLE := '이 창에서는 조과 일지를 열 수 없어요.'
 ## The catch log pages: the list, the requests, then one page per fish.
 const LOG_FIXED_PAGES := 2
@@ -68,6 +69,18 @@ var _log_page := 0
 ## Angling's lines that come while a catch is on screen; they follow the
 ## card's own closing line instead of being covered by it.
 var _later_notices: Array[String] = []
+const GameClock=preload('res://scripts/fishing/GameClock.gd')
+const Weathers=preload('res://scripts/fishing/Weathers.gd')
+## The outing's hour and the weather where the angler stands. They shape the
+## bites (f.bite_conditions) and run only while the play screen is up.
+var clock=GameClock.new()
+var weather=Weathers.new()
+const PERIOD_NEWS := {
+	'dawn':'새벽이에요. 포식어와 붕어·잉어가 깨어나요',
+	'day':'해가 떴어요. 입질이 평소대로 돌아와요',
+	'dusk':'저녁이에요. 입질이 살아나는 시간이에요',
+	'night':'밤이 됐어요. 메기와 장어가 움직여요',
+}
 const ExtendedCollectionStore=preload('res://scripts/save/ExtendedCollectionStore.gd')
 const WebSaveProfile=preload('res://scripts/save/WebSaveProfile.gd')
 const WEB_NO_RECORD='이 창에서는 새 낚시 기록을 저장할 수 없어요. X를 눌러 기록 없이 방생할 수 있어요.'
@@ -593,6 +606,54 @@ func _next_later_notice() -> void:
 	# The HUD shows a line only while the rod is idle; a new cast holds the rest.
 	if expire<=0 and f.phase=='idle' and not _later_notices.is_empty():
 		notify(_later_notices.pop_front())
+## Runs the outing's clock and weather by one play frame. A new period or
+## weather waits for the rod to rest, like the other later notices.
+func _tick_conditions(dt: float) -> void:
+	var before: String=clock.period()
+	var passed: float=clock.advance(dt)
+	var changed: bool=weather.advance(passed)
+	var now: String=clock.period()
+	if now!=before:
+		_later_notices.append(PERIOD_NEWS[now])
+	if changed:
+		_later_notices.append('날씨가 바뀌었어요: %s' % Weathers.word(weather.current))
+	_sync_bite_conditions()
+## Hands the hour and weather to the rod. A cast keeps the conditions it was
+## thrown in, so its bite, its notice and its log entry all agree.
+func _sync_bite_conditions() -> void:
+	if f.phase!='idle':
+		return
+	f.bite_conditions['time']=clock.period()
+	f.bite_conditions['weather']=weather.current
+## The hour, the part of the day and the weather, as the HUD shows them.
+## While a cast is out, the part of the day and the weather are the ones the
+## cast was thrown in, so the line agrees with what can bite; the clock still
+## runs, and the news of a new period waits for the rod to rest.
+func conditions_text() -> String:
+	var period_id: String=clock.period()
+	var weather_id: String=weather.current
+	if f!=null and f.phase!='idle':
+		period_id=str(f.bite_conditions.get('time',period_id))
+		weather_id=str(f.bite_conditions.get('weather',weather_id))
+	return '%s · %s · %s' % [clock.text(),GameClock.WORDS.get(period_id,GameClock.WORDS[clock.period()]),Weathers.word(weather_id)]
+## Steps the outing's part of the day on the title or pause screen and sets
+## the clock to that period's outing hour. News of a period that the step
+## skipped past is dropped, since the picker already says where the day is.
+## Refused while a cast is out, so the clock never leaves the period the cast
+## bites in; the picker says to reel in first.
+func choose_outing(step: int) -> bool:
+	if f.phase!='idle':
+		picker.refresh()
+		return false
+	clock.start_outing(GameClock.period_after(clock.period(),step))
+	var stale:=PERIOD_NEWS.values()
+	var kept: Array[String]=[]
+	for line in _later_notices:
+		if not stale.has(line): kept.append(line)
+	_later_notices=kept
+	_sync_bite_conditions()
+	picker.refresh()
+	return true
 func _angling_notice(text: String) -> void:
 	if screen in ['lift','release','result']:
 		_later_notices.append(text)
@@ -784,7 +845,9 @@ func _render_library() -> void:
 					var detail: String=str(species.depth_min)+' ~ '+str(species.depth_max)+' m' if notice.is_empty() else '현실: '+notice
 					rows+=species.name+'    ·    '+detail+'    /    최고 %.1f cm  %s'%[longest,SizeClass.NAMES[SizeClass.of(i,longest)]]+'\n'
 				else:
-					rows+='미발견\n'
+					# Where a missing fish bites and when it bites best.
+					var hint_line:=BookHints.line(f.catalog,i,catchable_species_weights)
+					rows+='미발견'+(BookHints.SEP+hint_line if not hint_line.is_empty() else '')+'\n'
 		elif i>=start and i<end:
 			rows+='%s     %d마리     최대 %.1f cm\n'%[f.catalog[i].name,count,longest]
 	hint.text=rows
@@ -1783,6 +1846,8 @@ func _input(e):
 				menu('play')
 			elif screen in ['intro','pause'] and e.keycode in [KEY_LEFT,KEY_RIGHT]:
 				choose_place(1 if e.keycode==KEY_RIGHT else -1)
+			elif screen in ['intro','pause'] and e.keycode in [KEY_UP,KEY_DOWN]:
+				choose_outing(1 if e.keycode==KEY_DOWN else -1)
 			elif screen=='log' and e.keycode in [KEY_LEFT,KEY_RIGHT,KEY_PAGEUP,KEY_PAGEDOWN]:
 				_turn_log_page(1 if e.keycode in [KEY_RIGHT,KEY_PAGEDOWN] else -1)
 			return
@@ -1940,6 +2005,7 @@ func _physics_process(dt):
 	gear.update_gear(f)
 	landing.follow()
 	expire-=dt
+	_tick_conditions(dt)
 	_next_later_notice()
 func _process(_dt):
 	if _points_port!=null: _points_pump()
@@ -2025,6 +2091,8 @@ func _arrive() -> void:
 	_stand(w.spawn())
 	p.bound=w.walk_radius
 	f.species_weights=_species_weights_here()
+	weather.arrive(map_id)
+	_sync_bite_conditions()
 	_ambience=w.ambience()
 	_apply_beds()
 	w.set_audible(audible)

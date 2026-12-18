@@ -9,6 +9,7 @@ const BiteModel := preload("res://scripts/fishing/BiteModel.gd")
 const Rigs := preload("res://scripts/fishing/Rigs.gd")
 const Spots := preload("res://scripts/fishing/Spots.gd")
 const Styles := preload("res://scripts/fishing/Styles.gd")
+const Feeding := preload("res://scripts/fishing/Feeding.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
 
 var checks := 0
@@ -92,8 +93,8 @@ func _run() -> void:
 		_check(is_equal_approx(float(traits[cat].style["cypress_bayou|bottom|deep"]), 2.2), "%s on the bottom among Cypress roots" % cat)
 	_check(not traits.channel_catfish.style.has("cypress_bayou||deep"), "the plain float is not the Cypress way")
 	_check(not traits.mid_latitude_catfish.style.has("cypress_bayou|bottom|deep"), "the old stand-in catfish no longer fishes the Cypress way")
-	var merged := Spots.merge_traits(Spots.merge_traits(Rigs.bite_traits(), Spots.bite_traits()), traits)
-	_check(actor._bite_traits == merged, "the angler weighs rigs, spots and each place's way together")
+	var merged := Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(Rigs.bite_traits(), Spots.bite_traits()), traits), Feeding.bite_traits())
+	_check(actor._bite_traits == merged, "the angler weighs rigs, spots, each place's way and feeding times together")
 
 	# The draw: the place's way raises its fish, and nothing else changes.
 	for place in Styles.STYLES:

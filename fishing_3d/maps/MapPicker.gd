@@ -1,14 +1,20 @@
 extends PanelContainer
 ## Destination picker on the title and pause screens: < place >, its region,
 ## the species that bite there and how many of them this save has caught.
+## Under it, < part of the day > moves the clock to that period's outing
+## hour, while the rod rests.
 const FONT=preload('res://Gowun.ttf')
 const MapCatalog=preload('res://maps/MapCatalog.gd')
+const GameClock=preload('res://scripts/fishing/GameClock.gd')
 var game
 var place_name:=Label.new()
 var region:=Label.new()
 var fish:=Label.new()
 var back:=Button.new()
 var next:=Button.new()
+var hour:=Label.new()
+var earlier:=Button.new()
+var later:=Button.new()
 
 func setup(owner_game) -> void:
 	game=owner_game
@@ -19,7 +25,9 @@ func setup(owner_game) -> void:
 	anchor_bottom=1
 	offset_left=-330
 	offset_right=330
-	offset_top=-150
+	offset_top=-200
+	# Long species lists wrap upward, never past the bottom of the screen.
+	grow_vertical=Control.GROW_DIRECTION_BEGIN
 	offset_bottom=-24
 	var style:=StyleBoxFlat.new()
 	style.bg_color=Color('0b1d22d0')
@@ -56,6 +64,28 @@ func setup(owner_game) -> void:
 		l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		info.add_child(l)
+	var hour_row:=HBoxContainer.new()
+	hour_row.alignment=BoxContainer.ALIGNMENT_CENTER
+	hour_row.add_theme_constant_override('separation',10)
+	info.add_child(hour_row)
+	for b in [earlier,later]:
+		b.add_theme_font_override('font',FONT)
+		b.add_theme_font_size_override('font_size',18)
+		b.custom_minimum_size=Vector2(44,44)
+		b.focus_mode=Control.FOCUS_NONE
+	earlier.text='<'
+	later.text='>'
+	earlier.tooltip_text='이른 시간대'
+	later.tooltip_text='늦은 시간대'
+	earlier.pressed.connect(func(): game.choose_outing(-1))
+	later.pressed.connect(func(): game.choose_outing(1))
+	hour.add_theme_font_override('font',FONT)
+	hour.add_theme_font_size_override('font_size',17)
+	hour.add_theme_color_override('font_color',Color('fff4dd'))
+	hour.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	hour_row.add_child(earlier)
+	hour_row.add_child(hour)
+	hour_row.add_child(later)
 	place_name.add_theme_font_size_override('font_size',27)
 	place_name.add_theme_color_override('font_color',Color('fff4dd'))
 	region.add_theme_font_size_override('font_size',17)
@@ -77,6 +107,18 @@ func refresh() -> void:
 	place_name.text='%s     %d / %d' % [place.title,i+1,MapCatalog.PLACES.size()]
 	region.text=place.region+('     ·     불러오는 중' if id!=game.map_id else '')+'     ·     좌우 방향키로 이동'
 	fish.text=_species_line(id)
+	hour.text=_hour_line()
+
+## The part of the day and the hour the outing is at, with how to change it.
+func _hour_line() -> String:
+	var clock=game.get('clock')
+	if clock==null: return ''
+	var now:='지금 시간대  %s  %s' % [GameClock.WORDS[clock.period()],clock.text()]
+	var angler=game.get('f')
+	var resting: bool=angler==null or angler.phase=='idle'
+	earlier.disabled=not resting
+	later.disabled=not resting
+	return now+('     ·     위아래 방향키로 바꾸기' if resting else '     ·     채비를 거둔 뒤 바꿀 수 있어요')
 
 ## Species that bite at the place, marking the ones this save already holds.
 func _species_line(id:String) -> String:
