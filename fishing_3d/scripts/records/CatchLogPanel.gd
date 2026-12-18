@@ -43,11 +43,11 @@ func show_fish(book: CatchLog, catalog: Array, species_id: String, fish_name: St
 	_fill("%s · %s" % [TITLE, fish_name], lines)
 
 
-
-## The requests, done ones marked, titled with how many are done.
+## The requests, done ones marked, titled under the log with how many are done.
 func show_requests(book: CatchLog, catalog: Array) -> void:
 	var done := Requests.done_ids(book, catalog).size()
-	_fill("%s · %d/%d 완료" % [REQUESTS_TITLE, done, Requests.LIST.size()], Requests.lines(book, catalog))
+	_fill("%s · %s · %d/%d 완료" % [TITLE, REQUESTS_TITLE, done, Requests.LIST.size()], Requests.lines(book, catalog))
+
 
 ## What the page shows now, title first.
 func shown() -> PackedStringArray:

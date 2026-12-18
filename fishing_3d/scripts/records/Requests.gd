@@ -25,7 +25,7 @@ const LIST := [
 	{"id": "kinds_10", "title": "물고기 10종 낚기", "kinds": 10},
 ]
 
-## A size request asks at least this size; smaller keys have no lower bound.
+## A size request asks at least this size; smaller keys are not size requests.
 const MIN_SIZE_KEY := "adult"
 
 const DONE_WORD := "완료"

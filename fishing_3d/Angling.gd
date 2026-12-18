@@ -85,9 +85,12 @@ const Spots=preload('res://scripts/fishing/Spots.gd')
 const Styles=preload('res://scripts/fishing/Styles.gd')
 const RigGuide=preload('res://scripts/fishing/RigGuide.gd')
 const CatchLog=preload('res://scripts/records/CatchLog.gd')
+const Requests=preload('res://scripts/records/Requests.gd')
 ## The angler's catch log (CatchLog), or null to keep none. Whoever owns the
 ## save folder sets it, so a test's catches never reach a player's log.
 var catch_log=null
+## The entry of the fish just landed, until the host logs it (log_landed).
+var _landed_entry:={}
 ## The bait this cast fishes with, fixed when the line lands.
 var _cast_bait:=''
 ## Whether this cast's place reads spots (Spots), fixed when it is thrown.
@@ -285,15 +288,32 @@ func _catch_entry(i:int,cm:float) -> Dictionary:
 			entry[key]=str(bite_conditions[key])
 	return entry
 
+## Logs the fish just landed once the host keeps its record, so a fish let
+## go without one is never logged. Only the landed fish itself counts: the
+## species row and length must be the ones that were landed.
+func log_landed(i:int, cm:float) -> void:
+	var entry:=_landed_entry
+	_landed_entry={}
+	if entry.is_empty() or not catalog is Array or i<0 or i>=catalog.size():
+		return
+	if str(entry.species)!=str(catalog[i].get('species_id','')) or snappedf(float(entry.cm),.1)!=snappedf(cm,.1):
+		return
+	_log_catch(entry)
+
 ## Keeps the catch in the log, if there is one, and tells a first catch, a
 ## new personal record or a newly learned condition in one line.
 func _log_catch(entry:Dictionary) -> void:
 	if catch_log==null or entry.is_empty():
 		return
+	var done_before:=Requests.done_ids(catch_log,catalog)
 	var seen:Dictionary=catch_log.add(entry)
 	var told:=CatchLog.news(seen,str(entry.get('name','')),float(entry.cm))
 	if not told.is_empty():
 		notice.emit(told)
+	# A request done by this catch is its own line, after the record's.
+	var finished:=Requests.news(done_before,catch_log,catalog)
+	if not finished.is_empty():
+		notice.emit(finished)
 
 func cancel(msg=''):
 	phase='idle'
@@ -414,7 +434,7 @@ func tick(dt,player,tip=null):
 				'caught':
 					var entry:=_catch_entry(index,hooked_cm)
 					cancel()
+					_landed_entry=entry
 					landed.emit(index,hooked_cm)
-					_log_catch(entry)
 				'line_break': cancel('줄이 끊어졌습니다 · 장력이 높아지면 버튼을 놓으세요')
 				'slack_lost': cancel('줄이 느슨해져 놓쳤습니다')

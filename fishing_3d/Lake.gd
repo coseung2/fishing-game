@@ -58,6 +58,16 @@ var landing=preload('res://Landing.gd').new()
 var card=preload('res://CatchCard.gd').new()
 var pending={}
 const CatchJournal=preload('res://scripts/save/CatchJournal.gd')
+const CatchLog=preload('res://scripts/records/CatchLog.gd')
+const CatchLogPanel=preload('res://scripts/records/CatchLogPanel.gd')
+const LOG_UNAVAILABLE := '이 창에서는 조과 일지를 열 수 없어요.'
+## The catch log pages: the list, the requests, then one page per fish.
+const LOG_FIXED_PAGES := 2
+var log_panel=CatchLogPanel.new()
+var _log_page := 0
+## Angling's lines that come while a catch is on screen; they follow the
+## card's own closing line instead of being covered by it.
+var _later_notices: Array[String] = []
 const ExtendedCollectionStore=preload('res://scripts/save/ExtendedCollectionStore.gd')
 const WebSaveProfile=preload('res://scripts/save/WebSaveProfile.gd')
 const WEB_NO_RECORD='이 창에서는 새 낚시 기록을 저장할 수 없어요. X를 눌러 기록 없이 방생할 수 있어요.'
@@ -173,7 +183,7 @@ func _ready():
 	add_child(landing)
 	landing.setup(self)
 	f.landed.connect(landed)
-	f.notice.connect(notify)
+	f.notice.connect(_angling_notice)
 	audio.stream=preload('res://birds.mp3')
 	audio.stream.loop=true
 	audio.volume_db=-17
@@ -218,11 +228,15 @@ func _ready():
 	_setup_page_controls()
 	card.game=self
 	ui.add_child(card)
+	_setup_log_panel()
 	if _game_records_allowed():
 		journal=CatchJournal.new(save_path,_v1_species())
 		records=journal.records
 		_load_collection()
 		if not _points_requested:
+			# Named after this save, so each save keeps its own log. The
+			# protected points shell owns every write there, so it keeps none.
+			f.catch_log=CatchLog.new(CatchLog.path_for(save_path))
 			_aquarium_order=AquariumResidentOrder.new(AquariumResidentOrder.path_for(save_path),
 				_aquarium_order_revision(),records,ext_records)
 	add_child(tank)
@@ -295,6 +309,7 @@ func _on_web_profile_suspended(_args: Array) -> void:
 		_points_refresh()
 	if is_instance_valid(aquarium_decor): aquarium_decor.set_active(false)
 	if is_instance_valid(station_shop): station_shop.set_writes_allowed(false)
+	f.catch_log=null
 	if screen=='result' and not _points_durability_closed: card.save_failed(WEB_NO_RECORD)
 
 func _game_records_allowed() -> bool:
@@ -508,6 +523,9 @@ func _complete_catch(target, rec: Dictionary, replayed: bool, witnessed_points: 
 	if adopted: _sync_tank_from_journal()
 	elif rec.place=='tank' and not replayed:
 		stock(rec)
+	# The catch is kept now, so it reaches the log too; one let go without a
+	# record never does.
+	if not pending.is_empty(): f.log_landed(int(pending.id),float(pending.cm))
 	var notice: String = ({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[rec.place]
 	if rec.has('receipt_id'):
 		if _points_requested:
@@ -568,6 +586,14 @@ func _finish_catch(place, notice):
 func notify(text):
 	message.text=text
 	expire=3.4
+func _next_later_notice() -> void:
+	if expire<=0 and not _later_notices.is_empty():
+		notify(_later_notices.pop_front())
+func _angling_notice(text: String) -> void:
+	if screen in ['lift','release','result']:
+		_later_notices.append(text)
+	else:
+		notify(text)
 func menu(next, capture_click=false):
 	var was_visit: bool = screen in ['tank','shop']
 	var is_visit: bool = next in ['tank','shop']
@@ -585,6 +611,8 @@ func menu(next, capture_click=false):
 	_page_emulated_down=false
 	if next in ['bag','book']:
 		_library_page=0
+	if next=='log':
+		_log_page=0
 	if was_visit and not is_visit:
 		_aquarium_walk_guard=_aquarium_movement_held()
 	elif is_visit and not was_visit:
@@ -614,6 +642,7 @@ func menu(next, capture_click=false):
 	title.visible=not play
 	hint.visible=not play
 	message.hide()
+	log_panel.visible=next=='log'
 	hud.visible=play
 	_refresh_bail()
 	status.visible=not play
@@ -630,7 +659,7 @@ func menu(next, capture_click=false):
 			status.hide()
 		'intro','pause':
 			title.text=place_title() if next=='intro' else ('낚시터 이동' if _from_sign else '잠시 쉬어 가기')
-			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 베일 버튼으로 열기 → 좌클릭을 눌렀다 떼서 던지기 → 착수 후 닫기\n입질: 좌클릭으로 챔질·감기 / 끌기·터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질·당기기\nB 지렁이/새우     N 작은 물고기 미끼     I 가방     J 도감     T 수족관     F 조명     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
+			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 베일 버튼으로 열기 → 좌클릭을 눌렀다 떼서 던지기 → 착수 후 닫기\n입질: 좌클릭으로 챔질·감기 / 끌기·터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질·당기기\nB 지렁이/새우     N 작은 물고기 미끼     Z 채비 바꾸기     I 가방     J 도감     O 조과 일지\nT 수족관     F 조명     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
 		'tank':
 			title.text='나의 수족관'
 			title.anchor_top=.085
@@ -643,11 +672,81 @@ func menu(next, capture_click=false):
 			title.anchor_top=.14
 			hint.anchor_top=.32
 			_render_library()
+		'log':
+			title.hide()
+			hint.anchor_top=.86
+			_render_log()
 	if next not in ['bag','book']:
 		_refresh_page_controls(1)
 	picker.visible=screen in ['intro','pause']
 	picker.refresh()
 	_points_refresh_intro()
+
+func _setup_log_panel() -> void:
+	log_panel.name='CatchLogPanel'
+	var theme := Theme.new()
+	theme.default_font=preload('res://Gowun.ttf')
+	theme.default_font_size=20
+	log_panel.theme=theme
+	var box := StyleBoxFlat.new()
+	box.bg_color=Color('07181de3')
+	box.border_color=Color('bed2c96e')
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(12)
+	box.set_content_margin_all(22)
+	log_panel.add_theme_stylebox_override('panel',box)
+	log_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	ui.add_child(log_panel)
+	log_panel.anchor_left=.5
+	log_panel.anchor_right=.5
+	log_panel.anchor_top=.12
+	log_panel.anchor_bottom=.12
+	log_panel.grow_horizontal=Control.GROW_DIRECTION_BOTH
+	log_panel.hide()
+
+## Fish with a record, in catalog order; fish the catalog lacks come last.
+func _log_fish() -> Array:
+	var fish: Array = [] if f.catch_log==null else f.catch_log.species()
+	fish.sort_custom(_log_before)
+	return fish
+
+func _log_before(a, b) -> bool:
+	var ra := _log_order(str(a))
+	var rb := _log_order(str(b))
+	return ra<rb if ra!=rb else str(a)<str(b)
+
+func _log_order(species_id: String) -> int:
+	var row := CatchLog.catalog_row(f.catalog,species_id)
+	return f.catalog.size() if row<0 else row
+
+func _render_log() -> void:
+	var book=f.catch_log
+	if book==null:
+		return
+	var fish := _log_fish()
+	var pages := LOG_FIXED_PAGES+fish.size()
+	_log_page=clampi(_log_page,0,pages-1)
+	if _log_page==0:
+		log_panel.show_list(book,f.catalog)
+	elif _log_page==1:
+		log_panel.show_requests(book,f.catalog)
+	else:
+		var id: String = str(fish[_log_page-LOG_FIXED_PAGES])
+		var row := CatchLog.catalog_row(f.catalog,id)
+		log_panel.show_fish(book,f.catalog,id,id if row<0 else str(f.catalog[row].name))
+	hint.text='%d / %d 쪽   ·   좌우 방향키·PageUp/PageDown 쪽 넘기기   ·   클릭해서 돌아가기' % [_log_page+1,pages]
+	if not book.notice.is_empty():
+		hint.text=book.notice+'\n'+hint.text
+	log_panel.reset_size()
+
+func _turn_log_page(delta: int) -> void:
+	if screen!='log' or f.catch_log==null:
+		return
+	var pages := LOG_FIXED_PAGES+_log_fish().size()
+	var target := clampi(_log_page+delta,0,pages-1)
+	if target!=_log_page:
+		_log_page=target
+		_render_log()
 
 func _library_pages() -> int:
 	return maxi(1,ceili(float(f.catalog.size())/float(LIBRARY_PAGE_SIZE)))
@@ -1106,6 +1205,7 @@ func _points_forbid_further_saves() -> void:
 	if _points_port!=null: _points_port.retire()
 	if is_instance_valid(aquarium_decor): aquarium_decor.set_active(false)
 	if is_instance_valid(station_shop): station_shop.set_writes_allowed(false)
+	f.catch_log=null
 	if screen=='result':
 		if _points_result_unconfirmed():
 			card.hold_points_record(POINTS_CATCH_UNKNOWN)
@@ -1172,7 +1272,7 @@ func _points_pump() -> void:
 	# A settled CatchCard may wait for the prior checkpoint without
 	# trapping the user until they leave it or lose the storage deadline.
 	var settled_result: bool=screen=='result' and not pending.is_empty() and now>=_points_result_ready_msec
-	var safe: bool=(screen in ['intro','pause','shop','tank','bag','book'] or settled_result
+	var safe: bool=(screen in ['intro','pause','shop','tank','bag','book','log'] or settled_result
 		or (screen=='play' and f.phase=='idle' and not f.held and not pointer.down))
 	if safe: _points_port.pump()
 	var event := _points_port.take_confirmation()
@@ -1679,6 +1779,8 @@ func _input(e):
 				menu('play')
 			elif screen in ['intro','pause'] and e.keycode in [KEY_LEFT,KEY_RIGHT]:
 				choose_place(1 if e.keycode==KEY_RIGHT else -1)
+			elif screen=='log' and e.keycode in [KEY_LEFT,KEY_RIGHT,KEY_PAGEUP,KEY_PAGEDOWN]:
+				_turn_log_page(1 if e.keycode in [KEY_RIGHT,KEY_PAGEDOWN] else -1)
 			return
 		if e.keycode==KEY_TAB and not e.shift_pressed and pointer_relock.visible and not pointer_relock.has_focus():
 			pointer_relock.grab_focus()
@@ -1715,6 +1817,9 @@ func _input(e):
 				f.cancel('채비 회수')
 			KEY_I: menu('bag')
 			KEY_J: menu('book')
+			KEY_O:
+				if f.catch_log==null: notify(LOG_UNAVAILABLE)
+				else: menu('log')
 			KEY_T: menu('tank')
 			KEY_R:
 				_reset_hand()
@@ -1831,6 +1936,7 @@ func _physics_process(dt):
 	gear.update_gear(f)
 	landing.follow()
 	expire-=dt
+	_next_later_notice()
 func _process(_dt):
 	if _points_port!=null: _points_pump()
 	if _travel_to!='' and screen in ['intro','pause'] and Time.get_ticks_msec()>=_travel_at:
