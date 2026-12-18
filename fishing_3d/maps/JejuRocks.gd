@@ -31,7 +31,14 @@ static func zs(x:float)->float:
 	return 4.0*sin(x*.07)+2.5*sin(x*.19+1.0)-2.5*sin(1.0)+POINT_Z*exp(-pow(x/9.0,2.0))+absf(x)*.04-9.0*exp(-pow((x-LIGHT.x)/7.0,2.0))
 
 static func coast(x:float,z:float)->float:
-	return z-zs(x)
+	# A ragged edge everywhere but the point itself, whose shelf stays put.
+	return z-zs(x)+ragged(x*1.3,z*1.3)*1.4*smoothstep(7.0,14.0,absf(x))
+
+## The actual waterline's z at x, ragged edge included (coast(x, z) == 0).
+static func zline(x:float)->float:
+	var z:=zs(x)
+	for i in 4: z-=coast(x,z)
+	return z
 
 ## Signed distance to the nearest offshore rock's rim, positive on the rock.
 static func yeo(x:float,z:float)->float:
@@ -197,7 +204,7 @@ func coast_rocks():
 	while x<80.0:
 		x+=local.randf_range(1.1,2.4)
 		if absf(x)<7.0: continue
-		var z:=zs(x)+local.randf_range(-1.8,1.4)
+		var z:=zline(x)+local.randf_range(-1.8,1.4)
 		var s:=local.randf_range(1.2,3.6)
 		var y:float=minf(height(x,z),.8)-s*.25+local.randf_range(-.3,.2)
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.3,s*(.6+local.randf()*.5),s)),Vector3(x,y,z)))
@@ -255,8 +262,8 @@ func surf():
 	var outs:=PackedVector3Array()
 	var x:=-90.0
 	while x<=90.0:
-		var z:=zs(x)
-		var slope:=zs(x+.5)-zs(x-.5)
+		var z:=zline(x)
+		var slope:=zline(x+.5)-zline(x-.5)
 		pts.append(Vector3(x,.05,z+.2))
 		outs.append(Vector3(slope,0,-1.0).normalized())
 		x+=1.0
@@ -330,7 +337,7 @@ func fields():
 
 ## The next point west carries a small white harbour light.
 func light():
-	var at:=Vector3(LIGHT.x,0,zs(LIGHT.x)+1.5)
+	var at:=Vector3(LIGHT.x,0,zline(LIGHT.x)+1.5)
 	var y:float=height(at.x,at.z)
 	var white=paint('f1efe9',.5)
 	var tower:=lathe([Vector2(1.3,0),Vector2(1.1,1.0),Vector2(.95,6.5),Vector2(1.15,6.7),Vector2(1.15,7.0),Vector2(.7,7.1),Vector2(.7,8.1),Vector2(.0,8.6)],16,white)

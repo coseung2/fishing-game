@@ -345,6 +345,12 @@ func ground(cells:int,step:float,diffuse:Texture2D,normal:Texture2D,uv:=.25,ao_s
 func ground_color(_x,_z)->Color:
 	return Color('8d8a74')
 
+## Metres to push a waterline in or out at (x, z): broken, uneven bays and
+## spits a metre or so deep, so shores do not follow a smooth curve. Plain
+## sums of sines, so static, deterministic and the same on every tier.
+static func ragged(x:float,z:float)->float:
+	return .85*sin(x*.31+z*.17)*sin(x*.13-z*.29+1.7)+.45*sin(x*.73+z*.61+.4)+.22*sin(x*1.37-z*1.11+2.3)
+
 ## Sky, fog, sun and the reflective water plane. Every key is optional.
 func weather(o:Dictionary):
 	var env=Environment.new()
@@ -459,15 +465,20 @@ func _photoreal_air(env:Environment,o:Dictionary):
 	env.volumetric_fog_ambient_inject=.15
 	env.volumetric_fog_sky_affect=.0
 	env.fog_density*=o.get('haze',.6)
+	# Real daylight: the sky fills far less than the sun lights, so faces
+	# away from the sun fall into shade and shadows read. The web keeps its
+	# brighter, flatter fill.
+	env.ambient_light_energy*=o.get('fill',.42)
+	sun.light_energy*=1.45
 	# Keep the map's film curve; the screen-space passes already deepen it.
 	env.adjustment_enabled=true
 	env.adjustment_contrast=o.get('contrast',1.08)*1.02
 	env.adjustment_saturation=o.get('saturation',1.05)*1.1
-	sun.light_angular_distance=.6
+	sun.light_angular_distance=.3
 	sun.light_volumetric_fog_energy=1.2
 	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance=160
-	sun.shadow_blur=1.2
+	sun.shadow_blur=1.0
 	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
 	RenderingServer.directional_shadow_atlas_set_size(8192,true)
 	reflection.size=Vector2i(1280,720)

@@ -15,7 +15,10 @@ func lift(z:float)->float:
 	var t=clampf((FALL_Z+2-z)/4,0,1)
 	return LEDGE*t*t*(3-2*t)
 func shore(x,z):
-	return absf(x-cx(z))-hw(z)
+	# Uneven banks with small bays and gravel spits; kept clean at the
+	# angler's rock, under the footbridge and at the foot of the falls.
+	var keep:float=smoothstep(4.0,9.0,Vector2(x-14.4,z+6.4).length())*smoothstep(3.0,6.0,absf(z-24.0))*smoothstep(FALL_Z+4.0,FALL_Z+9.0,z)
+	return absf(x-cx(z))-hw(z)+ragged(x,z)*1.2*keep
 func height(x,z):
 	var d=shore(x,z)
 	var up=lift(z)
