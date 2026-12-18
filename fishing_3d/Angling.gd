@@ -95,7 +95,8 @@ var _landed_entry:={}
 var _cast_bait:=''
 ## Whether this cast's place reads spots (Spots), fixed when it is thrown.
 var _cast_spotted:=false
-var _bite_traits:=Spots.merge_traits(Spots.merge_traits(Rigs.bite_traits(),Spots.bite_traits()),Styles.bite_traits())
+const Feeding=preload('res://scripts/fishing/Feeding.gd')
+var _bite_traits:=Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(Rigs.bite_traits(),Spots.bite_traits()),Styles.bite_traits()),Feeding.bite_traits())
 ## What the water is like where this cast lands (Spots), read when the cast
 ## is thrown. Empty at places without spots and in open water.
 var spot_conditions:={}
@@ -274,8 +275,8 @@ func toggle_bail() -> void:
 ## What the catch log keeps of this catch: the fish, its name and length, and
 ## where and how it was caught. The spot is kept only where the place reads
 ## spots, so a learned spot is one the angler really met. Time and weather
-## join once bite conditions carry them. Read before cancel(), which clears
-## the spot.
+## come from the bite conditions the cast was thrown in. Read before
+## cancel(), which clears the spot.
 func _catch_entry(i:int,cm:float) -> Dictionary:
 	if not catalog is Array or i<0 or i>=catalog.size() or not catalog[i] is Dictionary:
 		return {}
