@@ -99,6 +99,18 @@ const STYLES := {
 				"title": "갯벌 가장자리에 찌를 띄웠어요", "hint": "숭어와 짱뚱어가 잘 물어요"},
 		],
 	},
+	"open_sea": {
+		"title": "여 위 선상낚시",
+		"tip": "여 바닥까지 바닥 채비를 내리면 옥돔과 참조기가, 중층을 루어로 훑으면 방어와 부시리가 잘 물어요",
+		"rules": [
+			{"columns": ["bottom"], "spots": ["deep", "dropoff"],
+				"species": {"okdom": 1.8, "nunbolde": 1.8, "chamjogi": 1.8},
+				"title": "여 바닥에 채비가 닿았어요", "hint": "옥돔과 참조기가 잘 물어요"},
+			{"columns": ["mid"], "spots": ["deep", "dropoff"],
+				"species": {"bangeo": 1.8, "busiri": 1.8, "samchi": 1.6},
+				"title": "여 위 중층을 훑어요", "hint": "방어와 부시리가 잘 물어요"},
+		],
+	},
 	"casimbu_riffle": {
 		"title": "여울 아래 소 찌낚시",
 		"tip": "바위턱 앞 깊어지는 골에 찌를 깊게 흘려요",

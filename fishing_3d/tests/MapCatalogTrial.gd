@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Map catalog: 345 checks, 0 failures
+## CI: Map catalog: 347 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/MapCatalogTrial.gd
 ## Every place in maps/MapCatalog.gd: it builds, the angler stands on solid
@@ -71,6 +71,8 @@ func exercise(path: String) -> void:
 	check(_rows(a.f._species_pool(ShopCatalog.WORM)) == [1, 2, 5, 13, 14, 15, 20, 26, 29, 31] + range(88, 100), 'bend draws exactly its ten reservoir rows and rows 88-99')
 	check(a.travel('tidal_flat'), 'travel to the tidal creek')
 	check(_rows(a.f._species_pool(ShopCatalog.WORM)) == [3, 63, 65] + range(100, 116), 'creek draws exactly sea bass, sea bream, halfbeak and rows 100-115')
+	check(a.travel('open_sea'), 'travel to the boat')
+	check(_rows(a.f._species_pool(ShopCatalog.WORM)) == [64, 67, 68] + range(116, 132), 'boat draws exactly mackerel, jack mackerel, rockfish and rows 116-131')
 	check(a.travel(MapCatalog.DEFAULT), 'travel home again')
 	check(not a.travel('no_such_place'), 'unknown place refused')
 	# Building the reservoir again must not replay the same bites.
