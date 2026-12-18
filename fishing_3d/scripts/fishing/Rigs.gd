@@ -94,6 +94,22 @@ const FEEDS := {
 	"spotted_gar": "surface",
 	"warmouth": "mid",
 	"white_crappie": "mid",
+	"bengedom": "mid",
+	"bokseom": "bottom",
+	"bollak": "mid",
+	"bungjangeo": "bottom",
+	"dorumuk": "bottom",
+	"gamseongdom": "bottom",
+	"godeungeo": "mid",
+	"hakgongchi": "surface",
+	"imyeonsueo": "mid",
+	"jeongaengi": "mid",
+	"jopibollak": "bottom",
+	"jwichi": "mid",
+	"jwinoraemi": "bottom",
+	"mangsangeo": "mid",
+	"noraemi": "bottom",
+	"yongchinollaegi": "bottom",
 }
 
 
