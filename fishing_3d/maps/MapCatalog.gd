@@ -3,18 +3,26 @@ extends RefCounted
 ## species gives each catalog.json row's relative odds there (the row order
 ## is the save ID). An empty list keeps the original equal odds.
 ## Catalog rows: 0 송사리 1 잉어 2 메기 3 농어 4 송어/연어 5 붕어 6 쉬리 7 가물치 8 블루길
+## 9-33 산빛 저수지 어종 · 34-45 네그루 강: 34 레드피라냐 35 블랙피라냐 36 자라키
+## 37 탐바키 38 오스카 39 피코크배스 40 실버아로와나 41 레드테일캣피시
+## 42 타이거쇼벨노즈 43 파야라 44 아이마라 45 피라루쿠
+## A row past the end of a list does not bite there, so the reservoir names
+## its 34 rows: rows added for other places stay out of it.
 ## The id is never saved, so a place can be added or reordered freely.
 ## docs/MAP_CATALOG.md describes each place and its planned species.
 
 const DEFAULT := 'sanbit_reservoir'
+const SANBIT := [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+const NEGRO := [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+	6,3,5,4,4,4,2,2,2,1,1,1]
 const PLACES := [
-	{'id':'sanbit_reservoir','title':'산빛 저수지','region':'국내 · 산골 저수지','script':'res://Reservoir.gd','species':[]},
+	{'id':'sanbit_reservoir','title':'산빛 저수지','region':'국내 · 산골 저수지','script':'res://Reservoir.gd','species':SANBIT},
 	{'id':'mist_valley','title':'물안개 계곡','region':'국내 · 강원 산간 계곡','script':'res://maps/MistValley.gd','species':[2,0,0,0,3,1,4,0,0]},
 	{'id':'solgae_bend','title':'솔개 물굽이','region':'국내 · 강 굽이 소','script':'res://maps/SolgaeBend.gd','species':[0,3,2,0,0,4,0,0,0]},
 	{'id':'estuary_breakwater','title':'솔바람항 방파제','region':'국내 · 동해 하구 방파제','script':'res://maps/EstuaryBreakwater.gd','species':[0,0,0,4,2,0,0,0,0]},
 	{'id':'cypress_bayou','title':'사이프러스 호수','region':'미국 · 남부 늪지 호수','script':'res://maps/CypressBayou.gd','species':[0,2,3,0,0,0,0,0,4]},
 	{'id':'fuji_lake','title':'후지 호숫가','region':'일본 · 야마나시 후지 오호','script':'res://maps/FujiLake.gd','species':[0,2,0,0,3,2,0,0,2]},
-	{'id':'amazon_blackwater','title':'네그루 강','region':'브라질 · 아마존 흑수 강','script':'res://maps/AmazonBlackwater.gd','species':[0,0,1,0,0,0,0,0,0]},
+	{'id':'amazon_blackwater','title':'네그루 강','region':'브라질 · 아마존 흑수 강','script':'res://maps/AmazonBlackwater.gd','species':NEGRO},
 	{'id':'casimbu_riffle','title':'카심부 여울','region':'브라질 · 싱구 수계 맑은 물 상류','script':'res://maps/CasimbuRiffle.gd','species':[0,0,1,0,0,0,0,0,0]},
 ]
 

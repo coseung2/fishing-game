@@ -70,6 +70,18 @@ const FEEDS := {
 	"pseudogobio_esocinus": "bottom",
 	"tridentiger_brevispinis": "bottom",
 	"sarcocheilichthys_variegatus_wakiyae": "bottom",
+	"red_piranha": "mid",
+	"black_piranha": "mid",
+	"jaraqui": "mid",
+	"tambaqui": "surface",
+	"oscar": "mid",
+	"peacock_bass": "mid",
+	"silver_arowana": "surface",
+	"redtail_catfish": "bottom",
+	"tiger_shovelnose": "bottom",
+	"payara": "mid",
+	"aimara": "surface",
+	"pirarucu": "surface",
 }
 
 

@@ -86,10 +86,15 @@ func accepted_cast(ticks: int, table: Array, description: String) -> float:
 ## Read from the catalog so a new species needs no edit here.
 func tickets(kind: String) -> Array:
 	var table := []
+	# Rows the place leaves out (other places' fish) never bite here.
+	var place: Array = lake.f.species_weights
 	for i in lake.f.catalog.size():
-		table.append(i)
-		if kind in lake.f.catalog[i].baits:
+		var share: int = 1 if place.is_empty() else (int(place[i]) if i < place.size() else 0)
+		for n in share:
 			table.append(i)
+		if kind in lake.f.catalog[i].baits:
+			for n in share:
+				table.append(i)
 	return table
 
 func exercise() -> void:
