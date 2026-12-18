@@ -1,0 +1,53 @@
+{
+  "species_id": "alligator_gar",
+  "name": "앨리게이터가아",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "cypress_bayou"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 92,
+  "appeal": 26,
+  "color": "#5f4e39",
+  "speed": 1.12,
+  "difficulty": 76,
+  "pattern": "dash",
+  "depth_min": 0.5,
+  "depth_max": 4.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 120,
+  "grams_per_cm3": 0.005686,
+  "leaps": true,
+  "model": "alligator_gar",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.9
+    },
+    "big": {
+      "saturation": 1.06,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.1,
+      "contrast": 1.1,
+      "tint": [
+        1.02,
+        1.0,
+        0.94
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.5,
+    "blotch": 0.28,
+    "marks": 0.75,
+    "warmth": 1.1,
+    "build": 0.95
+  }
+}

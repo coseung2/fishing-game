@@ -1,0 +1,54 @@
+{
+  "species_id": "blue_catfish",
+  "name": "블루메기",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "cypress_bayou"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 80,
+  "appeal": 10,
+  "color": "#7f8fa6",
+  "speed": 0.68,
+  "difficulty": 62,
+  "pattern": "steady",
+  "depth_min": 2.0,
+  "depth_max": 12.0,
+  "body_group": "catfish_like",
+  "nominal_cm": 55,
+  "grams_per_cm3": 0.0083,
+  "leaps": false,
+  "model": "blue_catfish",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.92,
+      "contrast": 1.05
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.88,
+      "saturation": 1.1,
+      "contrast": 1.12,
+      "tint": [
+        1.04,
+        0.99,
+        0.9
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.6,
+    "blotch": 0.14,
+    "marks": 0.7,
+    "warmth": 1.05,
+    "build": 1.0
+  }
+}

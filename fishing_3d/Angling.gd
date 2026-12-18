@@ -73,19 +73,150 @@ func _resolve_cast_loadout() -> bool:
 ## Relative odds per catalog row at the current place. Empty keeps every
 ## species at one share; a row past the end or at zero does not bite there.
 var species_weights:=[]
-func _species_pool(bait_name: String) -> Array:
-	var choices=[]
-	for i in catalog.size():
-		var share:=1
-		if not species_weights.is_empty():
-			share=int(species_weights[i]) if i<species_weights.size() else 0
-		for n in share:
-			choices.append(i)
-			if bait_name in catalog[i].baits: choices.append(i)
-	return choices
+## Named conditions for the next bite, such as time, weather or spot. The
+## rig adds its own column on top. Empty, with the default rig, keeps the
+## original draw. See BiteModel.
+var bite_conditions:={}
+const BiteModel=preload('res://scripts/fishing/BiteModel.gd')
+const Rigs=preload('res://scripts/fishing/Rigs.gd')
+## The rig on the line. Z cycles it while idle; it is free and never saved.
+var rig:=Rigs.DEFAULT
+const Spots=preload('res://scripts/fishing/Spots.gd')
+const Styles=preload('res://scripts/fishing/Styles.gd')
+const RigGuide=preload('res://scripts/fishing/RigGuide.gd')
+var _bite_traits:=Spots.merge_traits(Spots.merge_traits(Rigs.bite_traits(),Spots.bite_traits()),Styles.bite_traits())
+## What the water is like where this cast lands (Spots), read when the cast
+## is thrown. Empty at places without spots and in open water.
+var spot_conditions:={}
+## The place and kind of water last told, so a new place always says where
+## the line landed.
+var _spot_place:=''
+var _last_spot:=''
+## Places whose way of fishing was told, so each gives its tip once.
+var _tipped_places:={}
+## The rig this cast actually fishes with, fixed when the line lands. It is
+## the chosen rig unless a shop bait stood in for its lure, so the bite odds,
+## the notice and the fight all describe the same tackle.
+var _cast_rig:=Rigs.DEFAULT
+func _species_pool(bait_name: String, rig_id: String='') -> Array:
+	if rig_id.is_empty():
+		rig_id=rig
+	var conditions:=bite_conditions.duplicate()
+	conditions.merge(spot_conditions,true)
+	conditions.merge(Rigs.conditions(rig_id),true)
+	# Shallow water is shallow at every depth, so no rig reaches a column there.
+	if conditions.get('spot','')=='shallows':
+		conditions.erase('column')
+	# Each place's own way of fishing (Styles) needs the column and spot together.
+	var style:=Styles.condition(_spot_place,conditions)
+	if not style.is_empty():
+		conditions['style']=style
+	return BiteModel.pool(BiteModel.odds(catalog,species_weights,bait_name,conditions,_bite_traits))
+
+## One species for this cast, or -1 when nothing at this place takes this
+## bait and rig. Conditions only shift odds, so with none left the draw falls
+## back to the place and bait alone before giving up.
+func _draw_species(bait_name: String, rig_id: String='') -> int:
+	if rig_id.is_empty():
+		rig_id=rig
+	var choices:=_species_pool(bait_name,rig_id)
+	if choices.is_empty():
+		push_warning('BiteModel: no species for bait %s, rig %s; using place and bait only' % [bait_name,rig_id])
+		choices=BiteModel.pool(BiteModel.odds(catalog,species_weights,bait_name))
+	if choices.is_empty():
+		push_warning('BiteModel: no species can bite here with bait %s' % bait_name)
+		return -1
+	return int(choices.pick_random())
+
+## The notice names the fish of this place the rig suits (RigGuide), or the
+## rig's own hint where the place lists none.
+func set_rig(id: String) -> bool:
+	if phase!='idle' or not Rigs.valid(id):
+		return false
+	rig=id
+	var about: Dictionary=Rigs.info(id)
+	var here:=RigGuide.line(catalog,species_weights,id,_bite_traits) if catalog is Array else ''
+	notice.emit('Z · %s · %s' % [about.title,about.hint if here.is_empty() else here])
+	return true
+
+func cycle_rig() -> bool:
+	return set_rig(Rigs.next(rig))
+
+## Z changes the rig on the fishing screen while nothing is in the water.
+## Lake leaves Z unhandled, so this sees it only after Lake's own keys. K is
+## kept for the weather switch (#75).
+func _unhandled_input(e: InputEvent) -> void:
+	var key:=e as InputEventKey
+	if key==null or not key.pressed or key.echo:
+		return
+	if key.physical_keycode!=KEY_Z or key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
+		return
+	var host:=get_parent()
+	if host==null or host.get('screen')!='play' or phase!='idle':
+		return
+	if cycle_rig():
+		get_viewport().set_input_as_handled()
+
+## The bite bait for this cast, and the rig it is fished on. A lure rig
+## replaces a free bait choice; a bait the shop handed out stays, so a paid
+## bait is never spent unused, and that cast is fished on the plain float.
+func _bite_bait(chosen: String) -> String:
+	_cast_rig=rig
+	var rig_bait: String=Rigs.info(rig).bait
+	if rig_bait.is_empty():
+		return chosen
+	if _managed_cast and not _free_bait:
+		_cast_rig=Rigs.DEFAULT
+		return chosen
+	return rig_bait
+
+## One notice when the line lands: where it landed (always next to a fish
+## that just rose, otherwise only in a new kind of water or a new place),
+## that the cast is fished the place's way, that a shop bait is fished on the
+## plain float instead of the lure, and, the first time a landing at a place
+## is not fished its way, how that place is fished. A landing on a shop bait
+## keeps that tip back for the next plain landing.
+func _tell_landing() -> void:
+	var swapped:=_cast_rig!=rig
+	var id: String=spot_conditions.get('spot',Spots.OPEN)
+	var column: String='' if id=='shallows' else str(Rigs.info(_cast_rig).column)
+	var way:=Styles.fit(_spot_place,column,id)
+	var key:='%s/%s' % [_spot_place,id]
+	if not way.is_empty():
+		key+='/'+str(way.title)
+	var about:={}
+	if spot_conditions.get('rise','')=='near':
+		about=RISE_NEWS
+	elif key!=_last_spot and not way.is_empty():
+		about=way
+	elif key!=_last_spot and id!=Spots.OPEN:
+		about=Spots.SPOTS[id]
+	# Water heard only beside a rise, or only by name beside a shop bait, is
+	# told in full on a later landing.
+	if about!=RISE_NEWS and not swapped:
+		_last_spot=key
+	var tip:=''
+	# A shop-bait line is already full, so the tip waits for a plain landing.
+	if not swapped and not _tipped_places.has(_spot_place) and Styles.has_style(_spot_place) and way.is_empty():
+		tip=str(Styles.STYLES[_spot_place].tip)
+		_tipped_places[_spot_place]=true
+	if swapped:
+		notice.emit(SHOP_BAIT_ON_LURE+('' if about.is_empty() else ' · '+str(about.title))+('' if tip.is_empty() else ' · '+tip))
+	elif not about.is_empty():
+		notice.emit('%s · %s' % [about.title,about.hint if tip.is_empty() else tip])
+	elif not tip.is_empty():
+		notice.emit('%s · %s' % [Styles.STYLES[_spot_place].title,tip])
+
+const SHOP_BAIT_ON_LURE:='상점 미끼라 이번에는 루어 대신 기본 찌로 낚아요'
+const RISE_NEWS:={'title':'물고기가 솟은 자리 근처예요','hint':'수면과 중층 물고기가 잘 물어요'}
 
 # Terrain-to-water estimate for the HUD, not rig depth or a fight input.
 var cast_depth_m:=0.0
+func _fight_data() -> Dictionary:
+	var data:={'rod_tier':2,'line_strength':float(_cast_loadout['line_strength']),'line_control':1.0}
+	data.merge(Rigs.info(_cast_rig).fight,true)
+	return data
+
 func release_actions():
 	held=false
 	pulling=false
@@ -107,6 +238,7 @@ func cancel(msg=''):
 	phase='idle'
 	release_actions()
 	cast_depth_m=0.0
+	spot_conditions={}
 	if msg!='': notice.emit(msg)
 func pull(pressed:bool,player,world):
 	if pressed and phase=='bite':
@@ -142,6 +274,8 @@ func click(pressed,player,world):
 			cancel()
 			return
 		cast_depth_m=-bed_height
+		spot_conditions=Spots.conditions(world,target,Time.get_ticks_msec())
+		_spot_place=str(world.get('place_id'))
 		stance=player.position
 		phase='flight'
 		timer=0
@@ -181,7 +315,13 @@ func tick(dt,player,tip=null):
 				timer=-randf_range(2.6,5.5)
 				# A working shop decides bait; otherwise B and N choose it for free.
 				var bait_name: String=_cast_loadout['bait'] if _managed_cast and not _free_bait else ('minnow' if minnow_equipped else baits[bait])
-				index=_species_pool(bait_name).pick_random()
+				var bite_bait:=_bite_bait(bait_name)
+				_tell_landing()
+				var drawn:=_draw_species(bite_bait,_cast_rig)
+				if drawn<0:
+					cancel('여기서는 이 채비에 물 물고기가 없어요')
+					return
+				index=drawn
 		'wait':
 			bob.y=.03+sin(timer*3)*.033
 			if timer>=0:
@@ -202,7 +342,7 @@ func tick(dt,player,tip=null):
 			var yield_line=bail_open or (not lift and ((not held and tech.move=='run') or (not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SHIFT))))
 			var reel=tech.resolve_pull(dt,state,held and not bail_open,beginner,steer,lift,yield_line,line_delta)
 			var pitch=clampf(player.eye.rotation.x+tech.lift*.85,-1,1)
-			state=model.update_fight_state(state,{'time':timer,'reeling':reel,'rod_aim':aim,'rod_pitch':pitch},{'rod_tier':2,'line_strength':float(_cast_loadout['line_strength']),'line_control':1.0},dt)
+			state=model.update_fight_state(state,{'time':timer,'reeling':reel,'rod_aim':aim,'rod_pitch':pitch},_fight_data(),dt)
 			# Spool progress is along the fixed cast, never a drag from the player.
 			bob=start.lerp(target,clampf(state.distance/initial,.12,1.25))+right*(float(state.fish_side)*.7+tech.offset)
 			bob.y=.02-.17*tech.dive

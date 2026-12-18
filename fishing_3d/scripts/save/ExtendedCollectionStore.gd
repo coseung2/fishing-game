@@ -63,6 +63,11 @@ func readable() -> bool:
 	return _readable
 
 
+## Display cache binding only. An unreadable file is not a fresh profile.
+func display_snapshot_digest() -> Variant:
+	return _digest if _readable else null
+
+
 ## A fresh read of the same file, for a retry after another writer moved it.
 func reopen() -> RefCounted:
 	return get_script().new(_path, _keys)

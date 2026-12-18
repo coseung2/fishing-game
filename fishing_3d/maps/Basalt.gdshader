@@ -1,0 +1,59 @@
+shader_type spatial;
+render_mode cull_disabled;
+// Procedural coastal rock: porous basalt (or, with vesicles 0, plain rock),
+// tinted by height above the sea. Below the swell line it is wet, dark and
+// glossy with white barnacle specks; a little above, a salt-bleached band;
+// higher up, pale and orange lichen in the hollows. Everything is computed
+// in world space, so any rock mesh at any scale shares the same tide line.
+uniform vec3 base_color : source_color = vec3(0.17, 0.17, 0.18);
+// World height of the top of the wet band (the swell's reach).
+uniform float wet_line = 0.35;
+// 0 smooth rock .. 1 lava full of gas holes.
+uniform float vesicles = 1.0;
+// How much lichen grows on high, dry faces.
+uniform float lichen = 0.4;
+varying vec3 wp;
+varying vec3 wn;
+void vertex(){
+	wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+	wn=normalize((MODEL_MATRIX*vec4(NORMAL,0.)).xyz);
+}
+float h(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+	return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
+		mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm(vec3 p){float s=0.,a=.5;for(int k=0;k<4;k++){s+=a*vn(p);p*=2.03;a*=.5;}return s;}
+// Distance to the nearest random cell point: small round pits (gas holes).
+float pits(vec3 p){vec3 i=floor(p),f=fract(p);float d=1.;
+	for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){
+		vec3 o=vec3(float(x),float(y),float(z));vec3 r=o+vec3(h(i+o),h(i+o+3.1),h(i+o+7.7))-f;d=min(d,dot(r,r));}
+	return sqrt(d);}
+void fragment(){
+	float grain=fbm(wp*3.1);
+	float broad=fbm(wp*.35);
+	vec3 col=base_color*(.72+.5*grain)*(.85+.3*broad);
+	// Gas holes: dark round pits with a lighter rim.
+	// Gas holes of mixed sizes, scattered unevenly: some patches dense, some bare.
+	float patchy=smoothstep(.35,.65,fbm(wp*.9+4.));
+	float pit=min(pits(wp*13.),pits(wp*5.3+2.)*1.6);
+	float hole=smoothstep(.22,.1,pit)*vesicles*patchy;
+	float rim=smoothstep(.3,.22,pit)*(1.-hole)*vesicles*patchy;
+	col*=1.-hole*.6;
+	col+=rim*.04;
+	float above=wp.y-wet_line;
+	// Wet band: darker and glossy, with barnacles near its top.
+	float wet=smoothstep(.25,-.15,above);
+	float barnacle=step(.86,h(floor(wp*22.)))*smoothstep(-1.2,-.2,above)*wet;
+	// Salt-bleached band just above the swell, then lichen on upward faces.
+	float salt=smoothstep(-.1,.4,above)*smoothstep(1.6,.6,above);
+	float up=clamp(wn.y,0.,1.);
+	float li=lichen*smoothstep(1.,2.5,above)*smoothstep(.55,.8,fbm(wp*1.7+9.))*(.4+.6*up);
+	vec3 lichen_col=mix(vec3(.78,.74,.62),vec3(.78,.46,.18),step(.62,fbm(wp*2.3)));
+	col=mix(col,col*1.2+vec3(.02),salt*.3);
+	col=mix(col,lichen_col,li*.75);
+	col=mix(col,col*.55,wet);
+	col=mix(col,vec3(.82,.8,.74),barnacle*.8);
+	ALBEDO=col;
+	ROUGHNESS=mix(.92,.28,wet*(1.-barnacle));
+	SPECULAR=mix(.35,.6,wet);
+}

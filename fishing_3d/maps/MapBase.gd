@@ -352,6 +352,17 @@ func weather(o:Dictionary):
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=o.get('ambient',Color('c3d2dc'))
 	env.ambient_light_energy=o.get('ambient_energy',.73)
+	# Opt-in: light from the sky itself rather than one flat colour. Shaded
+	# sides take the sky's tint, and glossy surfaces (gelcoat, wet rock,
+	# mud) reflect it, which is what keeps them from looking like clay.
+	if o.get('sky_light',false):
+		env.ambient_light_source=Environment.AMBIENT_SOURCE_SKY
+		env.ambient_light_sky_contribution=o.get('sky_contribution',.7)
+		env.ambient_light_energy=o.get('ambient_energy',.6)
+		env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
+		env.adjustment_enabled=true
+		env.adjustment_contrast=o.get('contrast',1.08)
+		env.adjustment_saturation=o.get('saturation',1.05)
 	env.fog_enabled=true
 	env.fog_density=o.get('fog',.0056)
 	env.fog_light_color=o.get('fog_color',Color('97abb4'))
@@ -729,6 +740,9 @@ var _rings=[]
 var _jumper:MeshInstance3D
 var _jump={}
 var _next_rise:=4.0
+## Where and when the last fish showed ({'at': Vector3, 'msec': ticks}), empty
+## until one does. A cast close to it, soon after, bites differently (Spots).
+var last_rise:={}
 func fish_rises(spots:PackedVector3Array,every:=8.0,jumps:=.35,tint:=Color('5d6458')):
 	rise_spots=spots
 	rise_every=every
@@ -818,6 +832,7 @@ func _rise(dt:float):
 			_splash_at(p,-22.0)
 		else:
 			_ring_at(p,motion_rng.randf_range(.55,.9))
+		last_rise={'at':p,'msec':Time.get_ticks_msec()}
 		return
 
 # --- Sound -----------------------------------------------------------------
