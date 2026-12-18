@@ -9,9 +9,12 @@ enum WeatherField {
 const _WEATHER_LABELS := ["맑음", "노을", "아침 안개"]
 const _WEATHER_SECONDS := 3.0
 const _WEATHER_TIME_EPS := 1e-9
+# Ambient and sun scaled with the clear base (ambient .73 -> .5, sun
+# 1.04 -> 1.2), so dusk and mist keep their tuned balance against it
+# instead of washing back to the old milky fill.
 const _WEATHER_LOOKS := [
-	[.0073, Color("b39b84"), .58, Color("d6c8bb"), .69, Color("ffbd7c"), .94],
-	[.019, Color("b8c9ce"), .91, Color("d7e3e6"), .71, Color("f0f3f1"), .62]
+	[.0073, Color("b39b84"), .58, Color("d6c8bb"), .47, Color("ffbd7c"), 1.08],
+	[.019, Color("b8c9ce"), .91, Color("d7e3e6"), .49, Color("f0f3f1"), .72]
 ]
 var _weather_mode := 0
 var _weather_epoch := 0
