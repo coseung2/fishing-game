@@ -18,6 +18,12 @@ uniform float tint_saturation=1.;
 uniform float tint_gain=1.;
 uniform sampler2D main_arm:filter_linear_mipmap,repeat_enable;
 uniform sampler2D alt_arm:filter_linear_mipmap,repeat_enable;
+// Photoreal tier only: ground below wet_level metres is water-soaked, darker
+// and glossy, so tidal flats and shorelines get a wet rim that follows the
+// terrain instead of a painted band (0 keeps the surface unchanged).
+uniform float wet_level=0.;
+uniform float wet_gloss=.14;
+uniform float wet_edge=.10;
 varying vec3 wp;
 void vertex(){wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
 void fragment(){
@@ -43,5 +49,10 @@ void fragment(){
 		AO=arm.r;
 		AO_LIGHT_AFFECT=.35;
 		ROUGHNESS=arm.g;
+	}
+	if(wet_level>0.){
+		float wet=1.-smoothstep(wet_level,wet_level+wet_edge,wp.y);
+		ALBEDO*=mix(1.,.8,wet);
+		ROUGHNESS=mix(ROUGHNESS,wet_gloss,wet);
 	}
 }

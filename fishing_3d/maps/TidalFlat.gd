@@ -68,13 +68,13 @@ func ground_color(x,z)->Color:
 	var n:=noise.get_noise_2d(x*2.2,z*2.2)
 	if scanned:
 		# Photoreal tier: the flats are two scanned muds. Wet, rippled mud
-		# (alpha 0) lies by the creek and low down; the drier mud inland
-		# (alpha 1) lies higher up. Seepweed reddens the higher marsh.
+		# (alpha 0) lies low by the creek and in the rills; drier, paler mud
+		# (alpha 1) lies higher up. Seepweed reddens the marsh along the dike.
 		var hgt:float=height(x,z)
-		var dry:=smoothstep(3.0,20.0,d+n*2.0)*smoothstep(.10,.24,hgt)
-		var tint:=Color(.86,.82,.78).lerp(Color(1.0,.97,.9),dry)*(.94+.08*n)
-		var marsh:=smoothstep(6.0,16.0,z)*smoothstep(8.0,20.0,d)
-		tint=tint.lerp(Color(.92,.42,.32),marsh*.5*(.7+.3*n))
+		var dry:=smoothstep(4.0,22.0,d+n*2.5)*smoothstep(.08,.22,hgt)
+		var tint:=Color(.64,.65,.66).lerp(Color(1.0,.97,.92),dry)*(.93+.09*n)
+		var marsh:=smoothstep(5.0,15.0,z)*smoothstep(8.0,20.0,d)*smoothstep(.10,.20,hgt)
+		tint=tint.lerp(Color(.80,.56,.46),marsh*.28*(.7+.3*n))
 		return Color(tint.r,tint.g,tint.b,dry)
 	# Alpha 0 is the mud texture: creek bed, flats and marsh.
 	if d<0.0:
@@ -109,8 +109,16 @@ func _ready():
 	noise.seed=5210
 	noise.frequency=.05
 	set_wind(Vector2(.7,.7),.45)
-	ground(200,1.2,preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.22,.45,
+	var land=ground(200,1.2,preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.22,.45,
 		[preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.3,1.1])
+	if scanned and land!=null:
+		# Photoreal tier: the scans' roughness is swapped for a mirror-wet
+		# band on the low mud, so the channel edge and rills shine at sunset.
+		var gm:ShaderMaterial=land.material_override
+		if gm!=null:
+			gm.set_shader_parameter('wet_level',.047)
+			gm.set_shader_parameter('wet_edge',.022)
+			gm.set_shader_parameter('wet_gloss',.34)
 	mud_skin()
 	banks()
 	sluice()
@@ -133,8 +141,13 @@ func _ready():
 		'mirror_far':1600.0,
 	})
 	# Low islands far out on the flats, and the coast curving away behind.
-	ridges(Vector3(0,0,0),300,-PI*.82,-PI*.18,16,'5a5a60',.45,140,4.0)
-	ridges(Vector3(0,0,0),230,PI*.12,PI*.88,30,'52604a',.55,120,7.0)
+	if scanned:
+		# Photoreal tier: dusk silhouettes, muted so the haze tints them.
+		ridges(Vector3(0,0,0),340,-PI*.82,-PI*.18,12,'52545c',.45,140,4.0)
+		ridges(Vector3(0,0,0),330,PI*.12,PI*.88,18,'5f5c5a',.5,140,7.0)
+	else:
+		ridges(Vector3(0,0,0),300,-PI*.82,-PI*.18,16,'5a5a60',.45,140,4.0)
+		ridges(Vector3(0,0,0),230,PI*.12,PI*.88,30,'52604a',.55,120,7.0)
 	life()
 
 ## The sluice: a concrete apron over the creek head, its gate housing in the
@@ -221,6 +234,9 @@ func stakes():
 ## Red seepweed on the high marsh along the dike, and a
 ## few grasses where the mud dries.
 func marsh():
+	if scanned:
+		_marsh_scanned()
+		return
 	var local:=RandomNumberGenerator.new()
 	local.seed=52102
 	# Seepweed grows in low succulent clumps: squashed low-poly domes, two
@@ -255,6 +271,90 @@ func marsh():
 		if absf(x)<5.0 or shore_at(x,z)<6.0: continue
 		grass.append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3.ONE*local.randf_range(.5,1.0)),Vector3(x,height(x,z)+.2,z)))
 	reeds(grass,'8a8a4e','c9bf82')
+
+## Photoreal marsh: seepweed in low succulent clumps along the high marsh, and
+## reeds, rushes and grass tufts banded by distance from the water and height
+## (WeedsJS: waterline -> marsh reeds -> drier grass), keeping the casting lane
+## below the apron clear.
+func _marsh_scanned():
+	var local:=RandomNumberGenerator.new()
+	local.seed=52102
+	var clump:=SphereMesh.new()
+	clump.radial_segments=8
+	clump.rings=4
+	clump.radius=.5
+	clump.height=.62
+	var reds=[[],[],[]]
+	var patches:=0
+	var guard:=0
+	while patches<230 and guard<4000:
+		guard+=1
+		var cxp:=local.randf_range(-68.0,68.0)
+		var czp:=local.randf_range(-10.0,22.0)
+		if shore_at(cxp,czp)<4.5 or (absf(cxp)<5.0 and czp>12.0): continue
+		if local.randf()>smoothstep(-4.0,12.0,czp)*.75+.1: continue
+		patches+=1
+		var spread:=local.randf_range(.7,2.6)
+		var count:=local.randi_range(22,52)
+		for k in count:
+			var x:=cxp+local.randfn(0.0,spread*.5)
+			var z:=czp+local.randfn(0.0,spread*.5)
+			if shore_at(x,z)<3.2 or (absf(x)<4.2 and z<26.0): continue
+			var hgt:float=height(x,z)
+			if hgt<.075: continue
+			var r:=local.randf_range(.07,.20)*(1.0-smoothstep(.12,.24,hgt)*.35)
+			var bs:=Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(r*1.35,r*local.randf_range(.45,.8),r*local.randf_range(.9,1.3)))
+			var pick:=local.randi()%10
+			reds[0 if pick<5 else (1 if pick<8 else 2)].append(Transform3D(bs,Vector3(x,hgt+r*.12,z)))
+	batch(clump,reds[0],paint('5a2622',.85))
+	batch(clump,reds[1],paint('76362b',.85))
+	batch(clump,reds[2],paint('5d4b3c',.9))
+	# Reeds clumped on the wet marsh near the dike and the creek's upper bank.
+	var reeds_dark=[]
+	var reeds_olive=[]
+	var count:=0
+	var tries:=0
+	while count<280 and tries<9000:
+		tries+=1
+		var x:=local.randf_range(-66.0,66.0)
+		var z:=local.randf_range(-6.0,23.5)
+		var d:=shore_at(x,z)
+		if d<1.6: continue
+		if absf(x)<4.8 and z<27.0: continue
+		var hgt:float=height(x,z)
+		if hgt<.075 or hgt>.25: continue
+		var want:=smoothstep(2.0,7.0,d)*(1.0-smoothstep(.16,.24,hgt))*(.35+.65*smoothstep(0.0,14.0,z))
+		if local.randf()>want: continue
+		count+=1
+		var blades:=local.randi_range(4,8)
+		var tall:=local.randf_range(.75,1.55)
+		for k in blades:
+			var bx:=x+local.randf_range(-.22,.22)
+			var bz:=z+local.randf_range(-.22,.22)
+			var bh:=tall*local.randf_range(.6,1.1)
+			var tilt:=Vector3(local.randf_range(-1,1),0,local.randf_range(-1,1)).normalized()
+			var basis:=Basis(Vector3.UP,local.randf()*TAU)*Basis(tilt,local.randf_range(.02,.2))
+			basis=basis.scaled(Vector3(local.randf_range(.8,1.25),bh,local.randf_range(.8,1.25)))
+			var pos:=Vector3(bx,height(bx,bz)+bh*.5-.03,bz)
+			if local.randf()<.55: reeds_dark.append(Transform3D(basis,pos))
+			else: reeds_olive.append(Transform3D(basis,pos))
+	reeds(reeds_dark,'3d472a','7e7754',.022,.8)
+	reeds(reeds_olive,'514e30','958a60',.02,.75)
+	# Dry grass tufts higher on the flat.
+	var grass=[]
+	for i in 750:
+		var x:=local.randf_range(-70.0,70.0)
+		var z:=local.randf_range(-2.0,24.0)
+		if shore_at(x,z)<6.0 or (absf(x)<4.8 and z<27.0): continue
+		if height(x,z)<.12: continue
+		for k in local.randi_range(3,7):
+			var bx:=x+local.randf_range(-.18,.18)
+			var bz:=z+local.randf_range(-.18,.18)
+			var bh:=local.randf_range(.28,.62)
+			var tilt:=Vector3(local.randf_range(-1,1),0,local.randf_range(-1,1)).normalized()
+			var basis:=Basis(Vector3.UP,local.randf()*TAU)*Basis(tilt,local.randf_range(.05,.32)).scaled(Vector3(1,bh,1))
+			grass.append(Transform3D(basis,Vector3(bx,height(bx,bz)+bh*.5-.02,bz)))
+	reeds(grass,'6d6840','b3a577',.024,.9)
 
 ## A small fishing boat resting on its keel on the west flat, heeled over,
 ## waiting for the tide.
@@ -305,6 +405,9 @@ func banks():
 	var local:=RandomNumberGenerator.new()
 	local.seed=52103
 	var shapes:=[RockKit.rock(521,.16,.45),RockKit.rock(522,.2,.5),RockKit.rock(523,.14,.4)]
+	if scanned:
+		# Photoreal tier: rounded, smooth-shaded slumped mud, not flat plates.
+		shapes=[RockKit.rock(521,.10,.12,3,true),RockKit.rock(522,.13,.15,3,true),RockKit.rock(523,.09,.10,3,true)]
 	var poses=[[],[],[]]
 	var z:=HEAD_Z-4.0
 	while z>-120.0:
@@ -313,17 +416,20 @@ func banks():
 			if local.randf()<.35: continue
 			var x:float=cx(z)+side*(half_width(z)+local.randf_range(-.6,.6))
 			var s:=local.randf_range(.8,2.2)
-			poses[local.randi()%3].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.6,s*.35,s)),Vector3(x,local.randf_range(-.12,.08),z)))
+			poses[local.randi()%3].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.6,s*(.42 if scanned else .35),s)),Vector3(x,local.randf_range(-.12,.08)-(.14 if scanned else 0.0),z)))
 	var m:=ShaderMaterial.new()
 	m.shader=preload('res://maps/Mud.gdshader')
 	m.set_shader_parameter('wet_top',.5)
 	m.set_shader_parameter('dry_top',.8)
 	m.set_shader_parameter('gloss',.35)
 	if scanned:
-		# Photoreal tier: soaked dark West Sea mud on the slumped bank blocks.
-		m.set_shader_parameter('wet_mud',Color(.30,.24,.19))
-		m.set_shader_parameter('dry_mud',Color(.52,.44,.36))
-		m.set_shader_parameter('gloss',.25)
+		# Soaked dark West Sea mud on the slumped bank blocks: glistening and
+		# nearly as dark as the wet rim beside it, so they read as torn mud.
+		m.set_shader_parameter('wet_mud',Color(.27,.19,.13))
+		m.set_shader_parameter('dry_mud',Color(.35,.26,.18))
+		m.set_shader_parameter('gloss',.6)
+		m.set_shader_parameter('wet_top',.45)
+		m.set_shader_parameter('dry_top',.8)
 	for k in 3: batch(shapes[k],poses[k],m)
 
 ## Oyster and shell beds crusting the creek's edge, pale grey-white.
