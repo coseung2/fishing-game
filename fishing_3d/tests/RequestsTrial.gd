@@ -97,7 +97,7 @@ func _run() -> void:
 	var page := LogPanel.new()
 	page.show_requests(book, catalog)
 	var empty_page := page.shown()
-	_check(empty_page[0] == "의뢰 · 0/%d 완료" % Requests.LIST.size() and empty_page.slice(1) == empty_lines, "the requests page lists every request under its count: %s" % str(empty_page))
+	_check(empty_page[0] == "조과 일지 · 의뢰 · 0/%d 완료" % Requests.LIST.size() and empty_page.slice(1) == empty_lines, "the requests page lists every request under its count: %s" % str(empty_page))
 	var big := Requests.find("crucian_big")
 	var big_cm := Requests.size_cm(catalog, big)
 	_check(big_cm == snappedf(SizeClass.FROM[SizeClass.BIG] * Requests.Profile.nominal_cm_for(CatchLog.catalog_row(catalog, "crucian_carp")), .1), "the big crucian length follows the size classes")
@@ -152,7 +152,7 @@ func _run() -> void:
 
 	page.show_requests(book, catalog)
 	var full_page := page.shown()
-	_check(full_page[0] == "의뢰 · %d/%d 완료" % [Requests.LIST.size() - 1, Requests.LIST.size()] and full_page.slice(1) == Requests.lines(book, catalog), "the requests page counts the done ones: %s" % full_page[0])
+	_check(full_page[0] == "조과 일지 · 의뢰 · %d/%d 완료" % [Requests.LIST.size() - 1, Requests.LIST.size()] and full_page.slice(1) == Requests.lines(book, catalog), "the requests page counts the done ones: %s" % full_page[0])
 	page.free()
 	actor.free()
 	var dir := DirAccess.open(folder)
