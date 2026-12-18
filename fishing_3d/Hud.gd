@@ -47,7 +47,7 @@ func _ready():
 	add_child(conditions_label)
 	conditions_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	conditions_label.offset_left=18
-	conditions_label.offset_right=252
+	conditions_label.offset_right=318
 	conditions_label.offset_top=18
 	conditions_label.offset_bottom=54
 func _process(dt):
