@@ -3,8 +3,9 @@ extends RefCounted
 ## bites best, so a missing row tells the angler where to go next.
 ##
 ## Places come from MapCatalog's own weights (one row per catalog row), the
-## likeliest first (ties keep the catalog's order), the first few by name and
-## the rest counted. A place with an empty table (every fish alike) is left
+## likeliest first: the place where the row takes the biggest part of the
+## draw (its weight over the place's total) leads, ties keep the catalog's
+## order, the first few by name and the rest counted. A place with an empty table (every fish alike) is left
 ## out, so it never lands on every row. The best time
 ## comes from Feeding: the parts of the day that raise the odds, or the one
 ## that keeps them highest when none does. Nothing here reads or writes saves.
@@ -34,13 +35,31 @@ static func places_for(catalog: Array, row: int, weights_for: Callable = Callabl
 			continue
 		if weights_for.is_valid():
 			weights = weights_for.call(weights)
-		var share := BiteModel.place_share(weights, catalog[row], row)
+		var share := chance_at(weights, catalog[row], row)
 		if share > 0.0:
 			ranked.append([share, ranked.size(), str(place.title)])
 	ranked.sort_custom(func(a, b): return a[0] > b[0] or (a[0] == b[0] and a[1] < b[1]))
 	for entry in ranked:
 		found.append(str(entry[2]))
 	return found
+
+
+## The part of a place's draw that goes to the row: its weight over the sum of
+## the place's positive weights, as the bite draw (BiteModel.pool) picks.
+## 0 when the row can't bite there; 1 for a place that draws every fish alike.
+static func chance_at(place_weights: Variant, catalog_row: Dictionary, row: int) -> float:
+	var share := BiteModel.place_share(place_weights, catalog_row, row)
+	if share <= 0.0:
+		return 0.0
+	var values: Array = []
+	if place_weights is Array:
+		values = place_weights
+	elif place_weights is Dictionary:
+		values = (place_weights as Dictionary).values()
+	var total := 0.0
+	for value in values:
+		total += maxf(0.0, float(value))
+	return share / total if total > 0.0 else 1.0
 
 
 ## The parts of the day the species feeds best in, in day order: those whose
@@ -75,7 +94,7 @@ static func feeds_strongly(species_id: String) -> bool:
 	return false
 
 
-## "솔개 물굽이·후지 호숫가 외 1곳  ·  새벽·저녁에 잘 물어요", or '' when
+## "후지 호숫가·솔개 물굽이 외 1곳  ·  새벽·저녁에 잘 물어요", or '' when
 ## the species bites nowhere this game can go.
 static func line(catalog: Array, row: int, weights_for: Callable = Callable()) -> String:
 	var places := places_for(catalog, row, weights_for)
