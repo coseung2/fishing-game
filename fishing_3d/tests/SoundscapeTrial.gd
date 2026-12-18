@@ -45,12 +45,12 @@ func offset_checks() -> void:
 			for layer in Soundscape.LAYERS:
 				if not out.has(layer) or not (out[layer] is float):
 					complete = false
-				elif is_nan(out[layer]) or out[layer] < -30.0 or out[layer] > 6.0:
+				elif is_nan(out[layer]) or out[layer] < -40.0 or out[layer] > 6.0:
 					sane = false
 	for weather in Weathers.IDS:
 		check(Soundscape.WEATHER.has(weather), "the weather %s has its own levels" % weather)
 	check(complete, "every hour and weather gives all three beds a number")
-	check(sane, "no bed moves by more than 30 dB down or 6 dB up")
+	check(sane, "no bed moves by more than 40 dB down (birds at night in rain) or 6 dB up")
 
 	var plain := Soundscape.offsets(GameClock.DAY, Weathers.CLEAR)
 	check(plain.birds == 0.0 and plain.wind == 0.0 and plain.shore == 0.0, "the day in clear weather sounds as before: %s" % str(plain))
