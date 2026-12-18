@@ -110,7 +110,14 @@ func _run() -> void:
 	_check(not (1 in storm) and 0 in storm, "a zero factor removes only that row")
 	var wind: Array = BiteModel.odds(rows, shares, "worm", {"weather": "wind"})
 	_check(wind[1] == 0.0, "a negative factor counts as zero")
-	_check(BiteModel.pool([0.1, 0.0]) == [0], "a small weight above zero keeps one entry")
+	_check(BiteModel.pool([0.01, 0.0]) == [0], "a small weight above zero keeps one entry")
+	_check(BiteModel.pool([1.3, 1.0]).count(0) == 26 and BiteModel.pool([1.3, 1.0]).count(1) == 20, "fractional weights keep 1/20 precision")
+	var half: Array = BiteModel.odds(catalog, [0.5], "lure")
+	_check(half[0] == 0.5, "row weights keep fractions")
+	_check(half == BiteModel.odds(catalog, {catalog[0].species_id: 0.5}, "lure"), "fractional row weights match species_id weights")
+	var traits := {catalog[0].species_id: {"weather": {"rain": 3.0}}}
+	_check(BiteModel.odds(catalog, [1], "lure", {"weather": "rain"}, traits)[0] == 3.0, "traits give a factor outside the catalog")
+	_check(BiteModel.odds(rows, shares, "worm", {"weather": "rain"}, {rows[1].species_id: {"weather": {"rain": 9.0}}})[1] == rain[1], "a catalog row table wins over traits")
 	_check(BiteModel.pool([]).is_empty(), "no rows, no draw")
 	_check(catalog[1].get("bite_weather") == null, "the real catalog row is untouched")
 

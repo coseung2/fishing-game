@@ -73,15 +73,76 @@ func _resolve_cast_loadout() -> bool:
 ## Relative odds per catalog row at the current place. Empty keeps every
 ## species at one share; a row past the end or at zero does not bite there.
 var species_weights:=[]
-## Named conditions for the next bite, such as time, weather, rig or spot.
-## Empty, as nothing sets it yet, keeps the original draw. See BiteModel.
+## Named conditions for the next bite, such as time, weather or spot. The
+## rig adds its own column on top. Empty, with the default rig, keeps the
+## original draw. See BiteModel.
 var bite_conditions:={}
 const BiteModel=preload('res://scripts/fishing/BiteModel.gd')
+const Rigs=preload('res://scripts/fishing/Rigs.gd')
+## The rig on the line. K cycles it while idle; it is free and never saved.
+var rig:=Rigs.DEFAULT
+var _bite_traits:=Rigs.bite_traits()
 func _species_pool(bait_name: String) -> Array:
-	return BiteModel.pool(BiteModel.odds(catalog,species_weights,bait_name,bite_conditions))
+	var conditions:=bite_conditions.duplicate()
+	conditions.merge(Rigs.conditions(rig),true)
+	return BiteModel.pool(BiteModel.odds(catalog,species_weights,bait_name,conditions,_bite_traits))
+
+## One species for this cast, or -1 when nothing at this place takes this
+## bait and rig. Conditions only shift odds, so with none left the draw falls
+## back to the place and bait alone before giving up.
+func _draw_species(bait_name: String) -> int:
+	var choices:=_species_pool(bait_name)
+	if choices.is_empty():
+		push_warning('BiteModel: no species for bait %s, rig %s; using place and bait only' % [bait_name,rig])
+		choices=BiteModel.pool(BiteModel.odds(catalog,species_weights,bait_name))
+	if choices.is_empty():
+		push_warning('BiteModel: no species can bite here with bait %s' % bait_name)
+		return -1
+	return int(choices.pick_random())
+
+func set_rig(id: String) -> bool:
+	if phase!='idle' or not Rigs.valid(id):
+		return false
+	rig=id
+	var about: Dictionary=Rigs.info(id)
+	notice.emit('%s · %s' % [about.title,about.hint])
+	return true
+
+func cycle_rig() -> bool:
+	return set_rig(Rigs.next(rig))
+
+## K changes the rig on the fishing screen while nothing is in the water.
+## Lake leaves K unhandled, so this sees it only after Lake's own keys.
+func _unhandled_input(e: InputEvent) -> void:
+	var key:=e as InputEventKey
+	if key==null or not key.pressed or key.echo:
+		return
+	if key.physical_keycode!=KEY_K or key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
+		return
+	var host:=get_parent()
+	if host==null or host.get('screen')!='play' or phase!='idle':
+		return
+	if cycle_rig():
+		get_viewport().set_input_as_handled()
+
+## The bite bait for this cast. A lure rig replaces a free bait choice; a bait
+## the shop handed out stays, so a paid bait is never spent unused.
+func _bite_bait(chosen: String) -> String:
+	var rig_bait: String=Rigs.info(rig).bait
+	if rig_bait.is_empty():
+		return chosen
+	if _managed_cast and not _free_bait:
+		notice.emit('상점 미끼를 쓰는 중이라 이번에는 루어 대신 미끼로 낚아요')
+		return chosen
+	return rig_bait
 
 # Terrain-to-water estimate for the HUD, not rig depth or a fight input.
 var cast_depth_m:=0.0
+func _fight_data() -> Dictionary:
+	var data:={'rod_tier':2,'line_strength':float(_cast_loadout['line_strength']),'line_control':1.0}
+	data.merge(Rigs.info(rig).fight,true)
+	return data
+
 func release_actions():
 	held=false
 	pulling=false
@@ -177,7 +238,11 @@ func tick(dt,player,tip=null):
 				timer=-randf_range(2.6,5.5)
 				# A working shop decides bait; otherwise B and N choose it for free.
 				var bait_name: String=_cast_loadout['bait'] if _managed_cast and not _free_bait else ('minnow' if minnow_equipped else baits[bait])
-				index=_species_pool(bait_name).pick_random()
+				var drawn:=_draw_species(_bite_bait(bait_name))
+				if drawn<0:
+					cancel('여기서는 이 채비에 물 물고기가 없어요')
+					return
+				index=drawn
 		'wait':
 			bob.y=.03+sin(timer*3)*.033
 			if timer>=0:
@@ -198,7 +263,7 @@ func tick(dt,player,tip=null):
 			var yield_line=bail_open or (not lift and ((not held and tech.move=='run') or (not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SHIFT))))
 			var reel=tech.resolve_pull(dt,state,held and not bail_open,beginner,steer,lift,yield_line,line_delta)
 			var pitch=clampf(player.eye.rotation.x+tech.lift*.85,-1,1)
-			state=model.update_fight_state(state,{'time':timer,'reeling':reel,'rod_aim':aim,'rod_pitch':pitch},{'rod_tier':2,'line_strength':float(_cast_loadout['line_strength']),'line_control':1.0},dt)
+			state=model.update_fight_state(state,{'time':timer,'reeling':reel,'rod_aim':aim,'rod_pitch':pitch},_fight_data(),dt)
 			# Spool progress is along the fixed cast, never a drag from the player.
 			bob=start.lerp(target,clampf(state.distance/initial,.12,1.25))+right*(float(state.fish_side)*.7+tech.offset)
 			bob.y=.02-.17*tech.dive
