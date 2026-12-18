@@ -24,10 +24,13 @@ Poly Haven CC0 2K 원본(JPG)을 저장소 밖 `~/Sanbit-originals/photoreal`에
 | sparse_grass_arm_2k.jpg | 3835537 | f498dcdbfd1c29b6c36232fc56e69d467be7d6d1d180d2a294138d9c725d6b66 |
 | sparse_grass_diff_2k.jpg | 3733797 | 3b655de96161164bf2324e136b3409ad8417c9f94750bc008e9c93ee507c2fac |
 | sparse_grass_nor_gl_2k.jpg | 5892473 | 5539a5913653a106a4e8a699a1d288f0b41907775b5fb36156ef5be2e937718b |
+| bicolour_gravel_diff_2k.jpg | 4732852 | f3d82b56b34cfbfe5c5093893b17daaf46b5863091283d78a7620b65b10b1d0f |
+| bicolour_gravel_nor_gl_2k.jpg | 6003337 | af3802d15a7ba5206b13a0f54eef1cdc9d3a51cc2170809233615b60a10dc969 |
+| bicolour_gravel_arm_2k.jpg | 4554907 | 296a86dbf34ef75bd621e2f6e016e49ab5ec850cca1b57b6a466eb96d7d259eb |
 
 ## 나무 임포스터
 
-`trees_impostor_color.webp`·`trees_impostor_normal.webp`는 Poly Haven CC0 나무 모델(1k glTF)을 Blender 5.2로 정면 정사영 렌더해 만든 4칸 아틀라스다. 칸 순서는 `nature/trees.webp`와 같다: 소나무 `pine_sapling_medium`(셋 중 가장 큰 그루), 활엽수 `island_tree_02`, 가문비 `fir_tree_01`(셋 중 가장 큰 그루), 활엽수 `island_tree_01`. 원본과 MD5는 `~/Sanbit-originals/trees`에 있다. 다시 만들 때:
+`trees_impostor_color.webp`·`trees_impostor_normal.webp`는 Poly Haven CC0 나무 모델(1k glTF)을 Blender 5.2로 정면 정사영 렌더해 만든 4칸 아틀라스다. 칸 순서는 `nature/trees.webp`와 같다: 소나무 `pine_sapling_medium`(셋 중 가장 큰 그루), 활엽수 `island_tree_02`, 가문비 `fir_tree_01`(셋 중 가장 큰 그루), 활엽수 `island_tree_01`. `trees_fuji_color.webp`·`trees_fuji_normal.webp`(fuji_lake 세트)는 같은 네 모델을 `FujiLake.gd`의 `crowns(kinds)`에 맞춰 활엽·소나무·가문비·활엽 순서(`island_tree_02`, `pine_sapling_medium`, `fir_tree_01`, `island_tree_01`)로 다시 구운 것이다. 원본과 MD5는 `~/Sanbit-originals/trees`에 있다. 다시 만들 때:
 
 ```powershell
 & "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" --background --factory-startup --python tools/blender/bake_tree_impostors.py -- "$HOME\Sanbit-originals\trees" "$HOME\Sanbit-originals\trees\impostors"

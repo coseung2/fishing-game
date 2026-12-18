@@ -42,6 +42,12 @@ func ground_color(x,z)->Color:
 	var out:=c.lerp(Color.WHITE,.12)*mottle
 	# Alpha picks the second texture: gravel along the waterline.
 	out.a=smoothstep(-.6,1.6,absf(d)-.2)
+	if scanned:
+		# Photoreal tier: a wider, broken pebble bar along the bank, wet-dark
+		# at the waterline; the web keeps its narrow band.
+		var edge:=absf(d)+.42*sin(x*.53+z*.31)*sin(z*.47-x*.39)
+		out.a=smoothstep(-.12,.3,edge-1.25)
+		out=out.lerp(Color('4c4840'),(1.0-smoothstep(-.5,.35,absf(d)))*.55)
 	return out
 func spawn()->Dictionary:
 	return {'position':Vector3(0,.62,18.4),'yaw':0.0,'pitch':-.12}
