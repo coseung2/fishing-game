@@ -1,0 +1,136 @@
+shader_type spatial;
+// renderer: forward_plus
+// Photoreal tier: a scanned stone (Poly Haven albedo, normal and ARM maps,
+// world-space triplanar, as Fidelity.scan_material lays them) that is wet
+// near the water. Fidelity.wet_scan_material builds it; MapBase.stone()
+// uses it for shore and river stones when scanned. The web never loads it.
+//
+// Wetness follows the height above the water line, as real shore rock does:
+//   - below the line and just above it, soaked: the porous surface darkens
+//     (water fills the pores and stops the light scattering back out), its
+//     roughness drops toward a water film, and the scan's fine relief
+//     flattens under that film;
+//   - the top of the wet band rises and falls a little with the lapping
+//     water and is ragged, not a ruled line, from capillary wicking;
+//   - on steep faces, drips run down from the band's top in streaks;
+//   - water pools in upward-facing hollows a little higher up (glossy,
+//     flat normal);
+//   - a thin green-brown film of algae grows in the soaked part.
+
+render_mode cull_back;
+
+uniform sampler2D albedo_scan : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D normal_scan : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D arm_scan : filter_linear_mipmap_anisotropic, repeat_enable;
+// Repeats per metre, and a colour multiplied over the scan.
+uniform float scale = 0.32;
+uniform vec4 tint : source_color = vec4(1.0);
+// World height of the still water surface.
+uniform float water_y = 0.0;
+// How far above the water the stone stays wet, in metres.
+uniform float wet_height = 0.32;
+// How dark soaked stone gets: 0 none, 1 the darkest porous rock.
+uniform float porosity = 0.7;
+// How much algae film grows in the soaked part.
+uniform float algae = 0.35;
+// How strongly the lapping water moves the wet line.
+uniform float lap = 0.05;
+
+varying vec3 wp;
+varying vec3 wn;
+
+float h3(vec3 p) {
+	p = fract(p * 0.3183099 + 0.1);
+	p *= 17.0;
+	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+float vn(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+
+float fbm(vec3 p) {
+	float s = 0.0;
+	float a = 0.5;
+	for (int k = 0; k < 4; k++) {
+		s += a * vn(p);
+		p *= 2.03;
+		a *= 0.5;
+	}
+	return s;
+}
+
+vec3 tri_weights(vec3 n) {
+	vec3 w = pow(abs(n), vec3(4.0));
+	return w / (w.x + w.y + w.z);
+}
+
+vec3 tri(sampler2D s, vec3 p, vec3 w) {
+	return texture(s, p.zy).rgb * w.x + texture(s, p.xz).rgb * w.y + texture(s, p.xy).rgb * w.z;
+}
+
+// Whiteout-blended triplanar normal in world space.
+vec3 tri_normal(vec3 p, vec3 n, vec3 w) {
+	vec3 tx = texture(normal_scan, p.zy).rgb * 2.0 - 1.0;
+	vec3 ty = texture(normal_scan, p.xz).rgb * 2.0 - 1.0;
+	vec3 tz = texture(normal_scan, p.xy).rgb * 2.0 - 1.0;
+	tx = vec3(tx.xy + n.zy, abs(tx.z) * n.x);
+	ty = vec3(ty.xy + n.xz, abs(ty.z) * n.y);
+	tz = vec3(tz.xy + n.xy, abs(tz.z) * n.z);
+	return normalize(tx.zyx * w.x + ty.xzy * w.y + tz.xyz * w.z);
+}
+
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+
+void fragment() {
+	vec3 n = normalize(wn);
+	vec3 w = tri_weights(n);
+	vec3 p = wp * scale;
+	vec3 albedo = tri(albedo_scan, p, w) * tint.rgb;
+	vec3 arm = tri(arm_scan, p, w);
+	vec3 relief = tri_normal(p, n, w);
+
+	// The wet band's top: ragged from wicking, rising and falling with the
+	// lapping water.
+	float ragged = (fbm(wp * vec3(2.2, 0.6, 2.2)) - 0.5) * 0.22;
+	float wash = lap * sin(TIME * 1.3 + dot(wp.xz, vec2(0.8, 0.5))) * (0.6 + 0.4 * vn(wp * 0.7 + vec3(TIME * 0.2)));
+	float above = wp.y - water_y;
+	float top = wet_height + ragged + wash;
+	float soaked = 1.0 - smoothstep(top - 0.12, top + 0.04, above);
+	// Drips run down steep faces from the band's top, in narrow streaks.
+	float steep = 1.0 - smoothstep(0.35, 0.7, abs(n.y));
+	float streak = smoothstep(0.6, 0.82, vn(vec3(wp.x * 7.0, wp.y * 0.6, wp.z * 7.0)));
+	float drips = steep * streak * (1.0 - smoothstep(top, top + 0.55, above)) * step(top - 0.12, above);
+	// Water pooled in upward hollows a little above the band (the scan's
+	// occlusion marks the hollows).
+	float up = smoothstep(0.75, 0.95, n.y);
+	float hollow = 1.0 - smoothstep(0.45, 0.75, arm.r);
+	float pool = up * hollow * (1.0 - smoothstep(top, top + 0.6, above));
+	float wet = clamp(max(soaked, max(drips * 0.75, pool)), 0.0, 1.0);
+
+	// Soaked stone: darker by porosity (pores filled with water), a touch
+	// more saturated, with a film of algae low down.
+	float lum = dot(albedo, vec3(0.299, 0.587, 0.114));
+	vec3 saturated = mix(vec3(lum), albedo, 1.15);
+	vec3 dark = saturated * mix(1.0, 0.38, porosity);
+	float film = algae * soaked * (1.0 - smoothstep(-0.25, 0.0, above - top + 0.1)) * smoothstep(0.35, 0.7, fbm(wp * 1.6 + vec3(5.0)));
+	dark = mix(dark, vec3(0.06, 0.075, 0.035), film * 0.7);
+	ALBEDO = mix(albedo, dark, wet);
+
+	// A water film smooths the surface and hides the fine relief.
+	float rough = arm.g;
+	ROUGHNESS = mix(rough, mix(0.22, 0.05, max(pool, soaked * 0.6)), wet);
+	METALLIC = 0.0;
+	SPECULAR = mix(0.5, 0.55, wet);
+	AO = arm.r;
+	AO_LIGHT_AFFECT = 0.3;
+	vec3 nw = normalize(mix(relief, n, wet * mix(0.45, 0.9, pool)));
+	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
+}

@@ -8,6 +8,7 @@ extends RefCounted
 ## Game logic and scenes are shared; only looks branch on this.
 
 const DIR:='res://assets/photoreal/'
+const WET_STONE:='res://maps/photoreal/WetStone.gdshader'
 ## The rock scan RockKit.stone_material lays over basalt and granite when a
 ## map does not name one; set from the place's look as each map enters.
 static var rock_scan:=''
@@ -44,4 +45,22 @@ static func scan_material(id:String,scale:=.35,tint:=Color.WHITE)->StandardMater
 	m.uv1_world_triplanar=true
 	m.uv1_triplanar_sharpness=4.0
 	m.uv1_scale=Vector3.ONE*scale
+	return m
+
+## The scan as scan_material lays it, wet near the water (WetStone.gdshader):
+## soaked, darker and glossy below wet_height metres above water_y, with
+## drips, pooled hollows and an algae film. Null off the photoreal tier or
+## when the files are missing.
+static func wet_scan_material(id:String,scale:=.35,tint:=Color.WHITE,water_y:=0.0,wet_height:=.32)->ShaderMaterial:
+	var s:=scan(id)
+	if s.is_empty() or not ResourceLoader.exists(WET_STONE): return null
+	var m:=ShaderMaterial.new()
+	m.shader=load(WET_STONE)
+	m.set_shader_parameter('albedo_scan',s.albedo)
+	m.set_shader_parameter('normal_scan',s.normal)
+	m.set_shader_parameter('arm_scan',s.arm)
+	m.set_shader_parameter('scale',scale)
+	m.set_shader_parameter('tint',tint)
+	m.set_shader_parameter('water_y',water_y)
+	m.set_shader_parameter('wet_height',wet_height)
 	return m

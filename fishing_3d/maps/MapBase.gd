@@ -304,7 +304,9 @@ func surface(id,scale:=.5,tint:=Color.WHITE):
 func stone(tint:=Color('897e70')):
 	var key='stone:'+tint.to_html()
 	if not mats.has(key) and scanned and stone_scan!='':
-		mats[key]=Fidelity.scan_material(stone_scan,.32,tint.lerp(Color.WHITE,.55))
+		# Photoreal tier: wet near the water (every place's water is at y 0).
+		mats[key]=Fidelity.wet_scan_material(stone_scan,.32,tint.lerp(Color.WHITE,.55))
+		if mats[key]==null: mats[key]=Fidelity.scan_material(stone_scan,.32,tint.lerp(Color.WHITE,.55))
 	if not mats.has(key) or mats[key]==null:
 		var m=StandardMaterial3D.new()
 		m.albedo_texture=preload('res://nature/rocky_terrain_02Diffuse.webp')
