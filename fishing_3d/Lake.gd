@@ -71,6 +71,7 @@ var _log_page := 0
 var _later_notices: Array[String] = []
 const GameClock=preload('res://scripts/fishing/GameClock.gd')
 const Weathers=preload('res://scripts/fishing/Weathers.gd')
+const Soundscape=preload('res://scripts/audio/Soundscape.gd')
 ## The outing's hour and the weather where the angler stands. They shape the
 ## bites (f.bite_conditions) and run only while the play screen is up.
 var clock=GameClock.new()
@@ -625,6 +626,10 @@ func _sync_bite_conditions() -> void:
 		return
 	f.bite_conditions['time']=clock.period()
 	f.bite_conditions['weather']=weather.current
+## How the hour and the weather move the birds, wind and shore beds, in dB.
+## The world's sound follows the clock, not the cast in the water.
+func sound_bias() -> Dictionary:
+	return Soundscape.offsets(clock.period(),weather.current)
 ## The hour, the part of the day and the weather, as the HUD shows them.
 ## While a cast is out, the part of the day and the weather are the ones the
 ## cast was thrown in, so the line agrees with what can bite; the clock still
@@ -1999,9 +2004,10 @@ func _physics_process(dt):
 	if audible:
 		var land=smoothstep(-1.0,8.0,w.shore(p.position.x,p.position.z))
 		var room=10 if w.indoor(p.position) else 0
-		shore_audio.volume_db=lerpf(shore_audio.volume_db,_ambience.shore-16*land-room,dt*2)
-		wind.volume_db=lerpf(wind.volume_db,_ambience.wind+7*land-room+w.gust_db(p.position),dt*2)
-		audio.volume_db=lerpf(audio.volume_db,_ambience.birds+6*land-room,dt*2)
+		var bias:=sound_bias()
+		shore_audio.volume_db=lerpf(shore_audio.volume_db,_ambience.shore+bias.shore-16*land-room,dt*2)
+		wind.volume_db=lerpf(wind.volume_db,_ambience.wind+bias.wind+7*land-room+w.gust_db(p.position),dt*2)
+		audio.volume_db=lerpf(audio.volume_db,_ambience.birds+bias.birds+6*land-room,dt*2)
 	gear.update_gear(f)
 	landing.follow()
 	expire-=dt
