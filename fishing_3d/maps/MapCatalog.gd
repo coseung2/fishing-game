@@ -51,6 +51,10 @@ const TIDAL := [0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 const OFFSHORE := [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 	2,3,2,1,3,1,1,2,3,1,2,1,1,2,2,3]
+## Phase 1 of the Jeju rocks: opaleye, black sea bream and wrasse from rows
+## already in the catalog, until the rocky shore's own species are added.
+const JEJU := [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3,0,0,0,0,2,0,0,0,0,0,0,0,0,0,2]
 const PLACES := [
 	{'id':'sanbit_reservoir','title':'산빛 저수지','region':'국내 · 산골 저수지','script':'res://Reservoir.gd','species':SANBIT},
 	{'id':'mist_valley','title':'물안개 계곡','region':'국내 · 강원 산간 계곡','script':'res://maps/MistValley.gd','species':MIST},
@@ -62,6 +66,7 @@ const PLACES := [
 	{'id':'casimbu_riffle','title':'카심부 여울','region':'브라질 · 싱구 수계 맑은 물 상류','script':'res://maps/CasimbuRiffle.gd','species':[0,0,1,0,0,0,0,0,0]},
 	{'id':'tidal_flat','title':'노을 갯골','region':'국내 · 서해 갯벌 하구','script':'res://maps/TidalFlat.gd','species':TIDAL},
 	{'id':'open_sea','title':'푸른여 선상','region':'국내 · 남해 먼바다 선상','script':'res://maps/OpenSea.gd','species':OFFSHORE},
+	{'id':'jeju_rocks','title':'검은여 갯바위','region':'국내 · 제주 남쪽 현무암 갯바위','script':'res://maps/JejuRocks.gd','species':JEJU},
 ]
 
 static func ids() -> Array:
