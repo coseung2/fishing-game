@@ -9,6 +9,9 @@ const Spots = preload("res://scripts/fishing/Spots.gd")
 const Rigs = preload("res://scripts/fishing/Rigs.gd")
 
 const BAIT_WORDS := {"worm": "지렁이", "shrimp": "새우", "minnow": "미노우", "lure": "루어"}
+## The kinds of condition the page speaks of. Time and weather stay in the log
+## but off the page until they have words of their own.
+const SHOWN_FIELDS := ["place", "spot", "rig", "bait"]
 const EMPTY := "아직 조과 일지에 남은 물고기가 없어요"
 const UNCAUGHT := "아직 잡은 기록이 없어요"
 
@@ -44,7 +47,7 @@ static func _catalog_order(catalog: Array, species_id: String) -> int:
 
 
 ## One line per fish with a record, in catalog order: name, best length and
-## how many conditions are known.
+## how many conditions the page can name are known.
 static func summary(book: CatchLog, catalog: Array) -> PackedStringArray:
 	var out := PackedStringArray()
 	var fish := book.species()
@@ -52,8 +55,10 @@ static func summary(book: CatchLog, catalog: Array) -> PackedStringArray:
 	for species_id in fish:
 		var top := book.best(species_id)
 		var known := 0
-		for kinds in book.learned(species_id).values():
-			known += kinds.size()
+		var seen := book.learned(species_id)
+		for field in seen:
+			if field in SHOWN_FIELDS:
+				known += seen[field].size()
 		out.append("%s · 최고 %.1fcm · 알아낸 조건 %d가지" % [_name(catalog, species_id), float(top.cm), known])
 	if out.is_empty():
 		out.append(EMPTY)
@@ -81,16 +86,17 @@ static func records(book: CatchLog, catalog: Array, species_id: String) -> Packe
 	return out
 
 
-## The conditions one fish was caught under, one line per kind of condition,
-## in the order the log keeps them.
+## The conditions one fish was caught under, one line per kind of condition
+## the page can name, in the order the log keeps them, as "채비: a, b" so the
+## label stands apart from names that hold " · " themselves.
 static func learned(book: CatchLog, species_id: String) -> PackedStringArray:
 	var out := PackedStringArray()
 	var seen := book.learned(species_id)
 	for field in CatchLog.FIELDS:
-		if not seen.has(field):
+		if not seen.has(field) or not (field in SHOWN_FIELDS):
 			continue
 		var words := PackedStringArray()
 		for id in seen[field]:
 			words.append(word(field, id))
-		out.append("%s · %s" % [CatchLog.FIELD_WORDS[field], ", ".join(words)])
+		out.append("%s: %s" % [CatchLog.FIELD_WORDS[field], ", ".join(words)])
 	return out
