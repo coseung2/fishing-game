@@ -11,6 +11,10 @@ const Spots := preload("res://scripts/fishing/Spots.gd")
 const Styles := preload("res://scripts/fishing/Styles.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
 
+## Places that have a way of fishing, by name.
+const STYLED := ["mist_valley", "solgae_bend", "estuary_breakwater", "cypress_bayou",
+	"fuji_lake", "amazon_blackwater", "casimbu_riffle"]
+
 var checks := 0
 var failures := 0
 var notices: Array = []
@@ -53,9 +57,10 @@ func _run() -> void:
 
 	# Which places have a way of fishing.
 	for place in MapCatalog.PLACES:
-		if Styles.has_style(place.id):
-			_check(place.id in Spots.PLACES, "%s has a way of fishing only where spots are read" % place.id)
-	_check(Styles.STYLES.size() == 6 and not Styles.has_style("amazon_blackwater"), "six places have a way; the Negro river waits for its own species")
+		_check(Styles.has_style(place.id) == (place.id in STYLED), "%s has a way of fishing exactly when listed" % place.id)
+	_check(Styles.STYLES.size() == STYLED.size(), "no way of fishing for a place that does not exist")
+	for id in STYLED:
+		_check(id in Spots.PLACES, "%s reads spots, which its way needs" % id)
 	_check(not Styles.has_style("sanbit_reservoir"), "Sanbit keeps its plain draw")
 
 	# The rules name real fish of their own place, real rigs and named water.
@@ -193,10 +198,26 @@ func _run() -> void:
 	actor.spot_conditions = {"spot": "dropoff"}
 	actor._tell_landing()
 	_check(notices.size() == 7 and not String(notices[6]).contains(Styles.STYLES.cypress_bayou.tip), "coming back to a place does not repeat its tip")
+	# A shop bait on the lure already fills the line, so the tip waits.
+	actor.rig = "lure"
+	actor._managed_cast = true
+	actor._free_bait = false
+	actor._bite_bait("shrimp")
+	actor._spot_place = "amazon_blackwater"
+	actor.spot_conditions = {"spot": "deep"}
+	actor._tell_landing()
+	_check(notices.size() == 8 and String(notices[7]).contains("기본 찌") and not String(notices[7]).contains(Styles.STYLES.amazon_blackwater.tip),
+		"a shop-bait landing keeps the place's tip for later")
+	actor._managed_cast = false
+	actor.rig = Rigs.DEFAULT
+	actor._bite_bait("worm")
+	actor._tell_landing()
+	_check(notices.size() == 9 and String(notices[8]).begins_with(Spots.SPOTS.deep.title) and String(notices[8]).contains(Styles.STYLES.amazon_blackwater.tip),
+		"the next plain landing there gets the tip")
 	actor._spot_place = "sanbit_reservoir"
 	actor.spot_conditions = {"spot": "deep"}
 	actor._tell_landing()
-	_check(notices.size() == 8 and notices[7] == "%s · %s" % [Spots.SPOTS.deep.title, Spots.SPOTS.deep.hint], "a place without a way tells only the water")
+	_check(notices.size() == 10 and notices[9] == "%s · %s" % [Spots.SPOTS.deep.title, Spots.SPOTS.deep.hint], "a place without a way tells only the water")
 
 	actor.free()
 	print("STYLES_TRIAL: %d checks, %d failures" % [checks, failures])
