@@ -180,3 +180,9 @@ https://polyhaven.com/a/fir_sapling_medium
 https://polyhaven.com/a/grey_roof_01
 https://polyhaven.com/a/knotted_pine_bark
 https://polyhaven.com/a/rust_coarse_01
+
+Photoreal tier (desktop only):
+Sky: kloofendal_38d_partly_cloudy_puresky by Greg Zaal, Poly Haven, CC0 1.0
+https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky
+Mt Fuji elevation: AWS Open Data Terrain Tiles (Mapzen/Tilezen) from SRTM (NASA), GMTED2010 (USGS), ETOPO1 (NOAA) and national DEMs
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
