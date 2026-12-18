@@ -329,6 +329,12 @@ func _casts() -> void:
 	# existing unassisted fight where the line strength can decide a break.
 	_angler.beginner = false
 	_angler.set_cast_resolver(_wallet_resolve)
+	player.position = Vector3(8, .62, 27)
+	_angler.click(true, player, world)
+	_angler.click(false, player, world)
+	_check(_angler.phase == "idle" and not _angler.held and _resolver_calls == 0
+		and _wallet.snapshot().shrimp == 3, "closed bail refuses even legal water before debit")
+	_angler.toggle_bail()
 	# Hook the unmodified reservoir queries without building the visual map.
 	player.position = Vector3(8, .62, 36)
 	player.rotation.y = PI
@@ -384,6 +390,7 @@ func _casts() -> void:
 	seed(chosen)
 	_angler.tick(.65, player)
 	_check(_angler.phase == "wait" and _angler.index == force_shrimp, "mid-flight wallet/adapter changes cannot change the snapshotted bait pool")
+	_angler.toggle_bail()
 	_angler.tick(6, player)
 	_angler.click(true, player, world)
 	_angler.state.tension = 110.0
@@ -392,17 +399,20 @@ func _casts() -> void:
 	_angler.state.tension = 120.0
 	_angler.tick(0, player)
 	_check(_angler.phase == "idle" and _angler.state.result == "line_break", "premium line still breaks at 120")
+	_angler.toggle_bail()
 	_launch(player, world)
 	# Slip B in flight to demonstrate exact legacy late-selection behavior.
 	_angler.bait = 1
 	seed(chosen)
 	_angler.tick(.65, player)
 	_check(_angler.index == force_shrimp and _resolver_calls == 1, "no adapter retains historical B/late bait behavior")
+	_angler.toggle_bail()
 	_angler.tick(6, player)
 	_angler.click(true, player, world)
 	_angler.state.tension = 110.0
 	_angler.tick(0, player)
 	_check(_angler.phase == "idle" and _angler.state.result == "line_break", "default 102 line still breaks at 110")
+	_angler.toggle_bail()
 	_angler.set_cast_resolver(func(): return {
 		"may_cast": true, "loadout": Catalog.free_loadout()
 	})

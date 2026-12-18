@@ -126,6 +126,7 @@ func _cast(roll: int, after_shop := false) -> bool:
 			and absf(end.x) < 0.02 and absf(end.z - 23.7033) < 0.06 and end.y > 0.55,
 			"ordinary W walk to dry dock head"):
 		return false
+	_tap(KEY_V)
 	seed(roll)
 	_button(LEFT, true)
 	await _ticks(18)
@@ -150,6 +151,7 @@ func _cast(roll: int, after_shop := false) -> bool:
 func _hook(roll: int) -> bool:
 	if not (await _cast(roll)):
 		return false
+	_tap(KEY_V) # Close after splash. The same physical left strike can now reel.
 	if not (await _until("play", "bite", 305)):
 		return false
 	await _ticks(6)
@@ -315,6 +317,7 @@ func _hands(after_shop := false) -> bool:
 	var side: Vector3 = lake.p.position
 	await _ticks(5)
 	_key(KEY_D, false, true)
+	_tap(KEY_V)
 	if not _need(lake.f.phase == "wait" and not lake.p.zoom and side.x > 0.75 and side.x < 1.06
 			and _xz(side).distance_to(_xz(lake.p.position)) < 0.005 and lake.p.is_on_floor()
 			and _xz(lake.f.bob).distance_to(_xz(target)) < 0.001, "wait footwork stopped by actual rail"):
@@ -389,12 +392,14 @@ func _exercise() -> bool:
 	_button(LEFT, false)
 	if not _need(lake.screen == "play" and lake.f.phase == "idle" and lake.f.beginner, "clean entry"):
 		return false
+	_tap(KEY_V)
 	_button(LEFT, true)
 	await _ticks(3)
 	_button(LEFT, false, true)
 	_button(LEFT, false)
 	if not _need(lake.f.phase == "idle" and not lake.f.held, "canceled charge must not launch"):
 		return false
+	_tap(KEY_V)
 	if not (await _body()):
 		return false
 	if not (await _aim()):

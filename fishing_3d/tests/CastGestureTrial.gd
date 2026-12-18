@@ -269,9 +269,12 @@ func _run_gesture() -> void:
 		and hand.layers == 2 and hand.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
 		"one 664-triangle hand and sleeve on the stock first-person layer")
 	if failures == 0:
+		lake.f.toggle_bail() # Open: only an open bail can load and throw.
 		await _both(true)
 		await _both(false)
+		lake.f.toggle_bail() # Close after splash so the strike can reel.
 		await _fight_after_full_cast()
+		lake.f.toggle_bail() # Reopen for the aborted loads below.
 		await _abort_while_visible("dry")
 		await _abort_while_visible("recall")
 		await _drag_abort()

@@ -96,6 +96,7 @@ func exercise() -> void:
 	check(lake.screen == "intro" and hidden(), "intro does not display a measurement")
 	enter()
 	check(lake.screen == "play" and lake.f.phase == "idle" and hidden(), "no cast/depth on entry")
+	tap(KEY_V)
 	var worm := tickets("worm")
 	var shrimp := tickets("shrimp")
 	await accepted_cast(36, worm, "stock intro stance")
