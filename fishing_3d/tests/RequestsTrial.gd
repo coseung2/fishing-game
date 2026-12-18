@@ -13,6 +13,7 @@ const MapCatalog := preload("res://maps/MapCatalog.gd")
 const Rigs := preload("res://scripts/fishing/Rigs.gd")
 const Spots := preload("res://scripts/fishing/Spots.gd")
 const SizeClass := preload("res://scripts/data/SizeClass.gd")
+const Tides := preload("res://scripts/fishing/Tides.gd")
 
 var checks := 0
 var failures := 0
@@ -80,6 +81,12 @@ func _run() -> void:
 						spotted = spotted or _lives_at(catalog, place, row)
 					_check(Spots.SPOTS.has(str(request.value)) and spotted, "%s names a spot where the fish bites" % id)
 					_check(_column_suits(str(Rigs.FEEDS.get(str(request.species), "")), str(request.value)), "%s names a spot that suits its fish" % id)
+				"tide":
+					var tidal := false
+					for place in Tides.PLACES:
+						tidal = tidal or _lives_at(catalog, place, row)
+					_check(Tides.WORDS.has(str(request.value)) and tidal, "%s names a tide at a sea place where the fish bites" % id)
+					_check(Tides.bite_traits().has(str(request.species)), "%s names a fish the tide moves" % id)
 				_:
 					_check(str(request.field) in CatchLog.FIELDS, "%s names a logged condition" % id)
 		if request.has("size"):
@@ -142,8 +149,13 @@ func _run() -> void:
 	book.add({"species": "mid_latitude_bass", "cm": 30.0, "place": "estuary_breakwater", "spot": "dropoff", "rig": "lure", "bait": "lure"})
 	var news := Requests.news(before, book, catalog)
 	_check(news == "의뢰 완료 · 물고기 5종 낚기, 깊어지는 골에서 쏘가리 낚기, 솔바람항 방파제에서 중위도 농어 낚기", "one news line names every request just finished in list order: %s" % news)
+	book.add({"species": "munjeolmangduk", "cm": 12.0, "place": "tidal_flat", "rig": "bottom", "bait": "worm", "tide": "ebb"})
+	_check(not Requests.done(book, catalog, Requests.find("goby_flood")), "a goby on the ebb does not count")
+	before = Requests.done_ids(book, catalog)
+	book.add({"species": "munjeolmangduk", "cm": 13.0, "place": "tidal_flat", "rig": "bottom", "bait": "worm", "tide": "flood"})
+	_check(Requests.done(book, catalog, Requests.find("goby_flood")) and Requests.news(before, book, catalog) == "의뢰 완료 · 들물에 문절망둑 낚기", "a goby on the flood finishes the tide request")
 	var shown := Requests.lines(book, catalog)
-	_check(shown[0] == "완료 · 붕어 한 마리 낚기" and shown[-1] == "물고기 10종 낚기 · 5/10종", "the list marks done requests and counts the rest: %s" % str(shown))
+	_check(shown[0] == "완료 · 붕어 한 마리 낚기" and shown[-1] == "물고기 10종 낚기 · 6/10종", "the list marks done requests and counts the rest: %s" % str(shown))
 	_check(Requests.done_ids(book, catalog).size() == Requests.LIST.size() - 1, "all but ten kinds are done")
 
 	# Read again from the file, the same requests are done.

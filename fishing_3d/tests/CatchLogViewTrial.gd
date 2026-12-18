@@ -43,6 +43,7 @@ func _run() -> void:
 	_check(View.word("rig", "bottom") == "바닥 채비" and View.word("rig", "lure") == "루어" and View.word("rig", "net") == "net", "rigs by their names")
 	_check(View.word("bait", "worm") == "지렁이" and View.word("bait", "minnow") == "미노우" and View.word("bait", "corn") == "corn", "baits by their names")
 	_check(View.word("time", "dusk") == "저녁" and View.word("weather", "rain") == "비" and View.word("time", "noon") == "noon", "parts of the day and weather by their names")
+	_check(View.word("tide", "flood") == "들물" and View.word("tide", "ebb") == "날물" and View.word("tide", "slack") == "slack", "tides by their names")
 	_check(View.word("weather", "mist") == "mist", "conditions without words keep their ids")
 
 	# An empty log.

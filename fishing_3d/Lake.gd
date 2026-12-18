@@ -740,12 +740,16 @@ func choose_outing(step: int) -> bool:
 	_sync_bite_conditions()
 	picker.refresh()
 	return true
-## Takes the given lines out of the news that waits for the rod to rest.
+## Takes the given lines out of the news that waits for the rod to rest, and
+## off the screen if one of them is showing (the pause screen stops its clock).
 func _drop_notices(stale: Array) -> void:
 	var kept: Array[String]=[]
 	for line in _later_notices:
 		if not stale.has(line): kept.append(line)
 	_later_notices=kept
+	# The first arrival comes before the message label exists.
+	if message!=null and expire>0.0 and stale.has(message.text):
+		expire=0.0
 func _angling_notice(text: String) -> void:
 	if screen in ['lift','release','result']:
 		_later_notices.append(text)

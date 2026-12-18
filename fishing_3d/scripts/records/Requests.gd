@@ -1,6 +1,7 @@
 extends RefCounted
 ## Requests: small goals read from the catch log (CatchLog), such as catching a
-## fish at a place, on a rig, in a kind of water, a big one, or many kinds.
+## fish at a place, on a rig, in a kind of water, on a tide, a big one, or
+## many kinds.
 ## A request is done as soon as the log shows it, so nothing extra is saved
 ## and a log read on another day gives the same answer. Each request checks
 ## one condition besides its fish, because the log keeps conditions per fish,
@@ -22,6 +23,7 @@ const LIST := [
 	{"id": "mandarin_dropoff", "title": "깊어지는 골에서 쏘가리 낚기", "species": "mandarin_fish", "field": "spot", "value": "dropoff"},
 	{"id": "bass_breakwater", "title": "솔바람항 방파제에서 중위도 농어 낚기", "species": "mid_latitude_bass", "place": "estuary_breakwater"},
 	{"id": "crucian_big", "title": "붕어 대물 낚기", "species": "crucian_carp", "size": "big"},
+	{"id": "goby_flood", "title": "들물에 문절망둑 낚기", "species": "munjeolmangduk", "field": "tide", "value": "flood"},
 	{"id": "kinds_10", "title": "물고기 10종 낚기", "kinds": 10},
 ]
 
