@@ -90,6 +90,8 @@ const CatchLog=preload('res://scripts/records/CatchLog.gd')
 var catch_log=null
 ## The bait this cast fishes with, fixed when the line lands.
 var _cast_bait:=''
+## Whether this cast's place reads spots (Spots), fixed when it is thrown.
+var _cast_spotted:=false
 var _bite_traits:=Spots.merge_traits(Spots.merge_traits(Rigs.bite_traits(),Spots.bite_traits()),Styles.bite_traits())
 ## What the water is like where this cast lands (Spots), read when the cast
 ## is thrown. Empty at places without spots and in open water.
@@ -145,9 +147,12 @@ func set_rig(id: String) -> bool:
 	notice.emit('Z · %s · %s' % [about.title,about.hint if here.is_empty() else here])
 	return true
 
-## The bait B and N have chosen for the next cast. A working shop may still
-## hand out another bait when the line is thrown.
+## The bait the next cast will most likely fish with: the bait a working
+## shop handed out on the last cast while it still decides, otherwise the
+## bait B and N have chosen. The shop decides again when the line is thrown.
 func _guide_bait() -> String:
+	if _managed_cast and not _free_bait:
+		return str(_cast_loadout.get('bait',''))
 	if minnow_equipped:
 		return 'minnow'
 	return str(baits[bait]) if bait>=0 and bait<baits.size() else ''
@@ -247,14 +252,18 @@ func toggle_bail() -> void:
 	if phase=='charge':
 		cancel('베일을 닫아 투척을 취소했어요')
 
-## What the catch log keeps of this catch: the fish, its length, and where
-## and how it was caught. Time and weather join once bite conditions carry
-## them. Read before cancel(), which clears the spot.
+## What the catch log keeps of this catch: the fish, its name and length, and
+## where and how it was caught. The spot is kept only where the place reads
+## spots, so a learned spot is one the angler really met. Time and weather
+## join once bite conditions carry them. Read before cancel(), which clears
+## the spot.
 func _catch_entry(i:int,cm:float) -> Dictionary:
 	if not catalog is Array or i<0 or i>=catalog.size() or not catalog[i] is Dictionary:
 		return {}
-	var entry:={'species':str(catalog[i].get('species_id','')),'cm':cm,'rig':_cast_rig,'bait':_cast_bait,
-		'spot':str(spot_conditions.get('spot',Spots.OPEN)),'place':_spot_place}
+	var entry:={'species':str(catalog[i].get('species_id','')),'name':str(catalog[i].get('name','')),'cm':cm,
+		'rig':_cast_rig,'bait':_cast_bait,'place':_spot_place}
+	if _cast_spotted:
+		entry['spot']=str(spot_conditions.get('spot',Spots.OPEN))
 	for key in ['time','weather']:
 		if bite_conditions.has(key):
 			entry[key]=str(bite_conditions[key])
@@ -266,12 +275,7 @@ func _log_catch(entry:Dictionary) -> void:
 	if catch_log==null or entry.is_empty():
 		return
 	var seen:Dictionary=catch_log.add(entry)
-	var fish:=''
-	for row in catalog:
-		if row is Dictionary and str(row.get('species_id',''))==entry.species:
-			fish=str(row.get('name',''))
-			break
-	var told:=CatchLog.news(seen,fish,float(entry.cm))
+	var told:=CatchLog.news(seen,str(entry.get('name','')),float(entry.cm))
 	if not told.is_empty():
 		notice.emit(told)
 
@@ -316,6 +320,7 @@ func click(pressed,player,world):
 			return
 		cast_depth_m=-bed_height
 		spot_conditions=Spots.conditions(world,target,Time.get_ticks_msec())
+		_cast_spotted=Spots.enabled(world)
 		_spot_place=str(world.get('place_id'))
 		stance=player.position
 		phase='flight'
