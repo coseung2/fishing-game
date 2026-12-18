@@ -516,6 +516,9 @@ func weather(o:Dictionary):
 ## `viewer_real` (metres east, north) points at `viewer` in the game. Only a
 ## disc of `radius_km` round the summit is built, every `step`th sample. Null
 ## when the grid is missing (the web never has it).
+## How far the player's eye must see in this place (Lake sets the camera's
+## far plane to at least this). 0: the usual 420.
+var view_far:=0.0
 func dem_mountain(dem:String,summit:Vector3,scale:float,floor_m:float,viewer:Vector3,viewer_real:Vector2,radius_km:=12.0,step:=2,params:={})->MeshInstance3D:
 	var meta_path:=Fidelity.DIR+dem+'_dem.json'
 	if not scanned or not FileAccess.file_exists(meta_path): return null
@@ -602,6 +605,7 @@ func dem_mountain(dem:String,summit:Vector3,scale:float,floor_m:float,viewer:Vec
 	o.rotation.y=have.angle()-want.angle()
 	o.position=summit
 	add_child(o)
+	view_far=maxf(view_far,Vector2(summit.x-viewer.x,summit.z-viewer.z).length()+(radius_km+1.2)*1000.0*scale+50.0)
 	return o
 
 ## Photoreal tier: rock transforms lowered by part of their height so they
@@ -1273,7 +1277,7 @@ func ridges(center:Vector3,radius:float,a0:float,a1:float,top:float,hex:String,j
 	var air=clampf(1.0-exp(-haze_density*radius*.55),0.0,.78)
 	var base=Color(hex)
 	if scanned and look.get('lit_ridges',true):
-		return _ridges_lit(center,radius,a0,a1,top,jag,steps,salt,air)
+		return _ridges_lit(center,radius,a0,a1,top,jag,steps,salt,air,hex)
 	if scanned:
 		# Photoreal tier: distant forested hills sit back as muted, darker
 		# grey-green under more air, instead of saturated green cut-outs.
@@ -1326,7 +1330,7 @@ func ridges(center:Vector3,radius:float,a0:float,a1:float,top:float,hex:String,j
 ## (a heightfield in angle and depth with gullies cut by noise), lit by the
 ## sun and painted by Mountain.gdshader as forest under its own air, instead
 ## of a flat strip with vertical colour bands.
-func _ridges_lit(center:Vector3,radius:float,a0:float,a1:float,top:float,jag:float,steps:int,salt:float,air:float)->MeshInstance3D:
+func _ridges_lit(center:Vector3,radius:float,a0:float,a1:float,top:float,jag:float,steps:int,salt:float,air:float,hex:String)->MeshInstance3D:
 	var cols:=steps*3+1
 	var rows_n:=16
 	var depth:=top*2.4
@@ -1393,7 +1397,12 @@ func _ridges_lit(center:Vector3,radius:float,a0:float,a1:float,top:float,jag:flo
 	m.set_shader_parameter('tree_line',99.0)
 	m.set_shader_parameter('air_base',clampf(air*1.1,0.0,.8))
 	m.set_shader_parameter('air_top',clampf(air*.85,0.0,.8))
-	m.set_shader_parameter('autumn',float(look.get('ridge_autumn',.5)))
+	m.set_shader_parameter('autumn',float(look.get('ridge_autumn',0.0)))
+	# Keep the place's own hill colour: the forest paint is tinted toward
+	# it (a reference fir green maps to white).
+	var hill:=Color(hex)
+	var ref:=Color(.13,.19,.12)
+	m.set_shader_parameter('forest_tint',Vector3(clampf(hill.r/ref.r*.5+.5,.5,1.8),clampf(hill.g/ref.g*.5+.5,.5,1.8),clampf(hill.b/ref.b*.5+.5,.5,1.8)))
 	m.set_shader_parameter('ground_air',false)
 	m.set_shader_parameter('canopy',1.0)
 	var o:=MeshInstance3D.new()

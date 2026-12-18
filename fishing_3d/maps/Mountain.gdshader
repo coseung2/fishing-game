@@ -24,6 +24,8 @@ uniform bool ground_air = true;
 // Near hills: the forest shows as crowns (light tops, dark gaps) rather than
 // one smooth green.
 uniform float canopy = 0.0;
+// The place's hill colour, as a multiplier on the forest paint.
+uniform vec3 forest_tint = vec3(1.0);
 varying float km;
 varying float hollow;
 varying vec3 wpos;
@@ -66,6 +68,7 @@ void fragment() {
 	float broad_mix = (1. - smoothstep(1.3, 1.7, km)) * smoothstep(.35, .75, grain) * autumn;
 	vec3 forest = mix(fir, larch, larch_band);
 	forest = mix(forest, broad, broad_mix * .7);
+	forest *= forest_tint;
 	vec3 ground = mix(forest, scoria, above_trees);
 	// Steep gully walls show bare rock even in the forest.
 	ground = mix(ground, scoria * .85, smoothstep(.55, .8, slope) * (1. - above_trees));

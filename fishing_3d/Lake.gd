@@ -2015,6 +2015,10 @@ func _sign_prompt_tapped(e: InputEvent) -> bool:
 
 func _arrive() -> void:
 	w.build_travel_sign()
+	# A place may stand something far beyond the usual view (the photoreal
+	# tier's real mountains); the eye then sees that far. 0 keeps 420.
+	var view_far=w.get('view_far')
+	p.eye.far=420.0 if view_far==null else maxf(420.0,float(view_far))
 	# Only the reservoir tags walkable surfaces and paints a gravel path.
 	# Rebind on every arrival so a trip home reads the rebuilt path.
 	if w.has_node('HeroApproach'): p.footsteps.bind_terrain(w)

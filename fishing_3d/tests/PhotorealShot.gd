@@ -54,7 +54,11 @@ func run() -> void:
 		root.add_child(map)
 		var cam := Camera3D.new()
 		cam.fov = 70
-		cam.far = 4000
+		# The player's eye: 420 unless the place asks to see farther
+		# (Lake._arrive applies the same rule), so these shots show what
+		# the game shows.
+		var view_far = map.get('view_far')
+		cam.far = 420.0 if view_far == null else maxf(420.0, float(view_far))
 		root.add_child(cam)
 		cam.current = true
 		for v in VIEWS.get(id, auto_views(map)):
