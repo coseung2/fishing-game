@@ -192,7 +192,7 @@ func lake_checks(folder: String) -> void:
 	lake._later_notices.clear()
 	lake._tick_conditions(10.0)
 	check(f.bite_conditions.time == "dusk" and lake.conditions_text().begins_with("오후 5:31 · 저녁"), "evening reaches the rod: %s" % lake.conditions_text())
-	check(lake._later_notices.has(lake.PERIOD_NEWS.dusk), "the evening is announced")
+	check(lake._later_notices.has("저녁이에요. 입질이 살아나는 시간이에요"), "the evening is announced")
 
 	lake.clock.set_minute(1169.0)
 	f.phase = "wait"
