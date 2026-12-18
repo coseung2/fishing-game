@@ -6826,5 +6826,508 @@
       "warmth": 1.05,
       "build": 0.9
     }
+  },
+  {
+    "species_id": "buanjonggae",
+    "name": "부안종개",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "rare",
+    "value": 72,
+    "appeal": 20,
+    "color": "#c2ab72",
+    "speed": 0.85,
+    "difficulty": 28,
+    "pattern": "steady",
+    "depth_min": 0.2,
+    "depth_max": 1.2,
+    "body_group": "carp_like",
+    "nominal_cm": 6,
+    "grams_per_cm3": 0.00552,
+    "leaps": false,
+    "model": "buanjonggae",
+    "looks": {
+      "young": {
+        "light": 1.08,
+        "saturation": 0.92,
+        "mark_gain": 1.0
+      },
+      "big": {
+        "light": 0.96,
+        "contrast": 1.05,
+        "mark_gain": 1.05
+      },
+      "trophy": {
+        "light": 0.91,
+        "contrast": 1.1,
+        "mark_gain": 1.1,
+        "tint": [
+          1.03,
+          0.99,
+          0.92
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.4,
+      "blotch": 0.25,
+      "marks": 0.9,
+      "warmth": 1.15,
+      "build": 0.95
+    },
+    "conservation": {
+      "notice": "멸종위기 야생생물 Ⅱ급",
+      "source": "https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)",
+      "checked_on": "2026-12-18"
+    }
+  },
+  {
+    "species_id": "dolsangeo",
+    "name": "돌상어",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "rare",
+    "value": 90,
+    "appeal": 16,
+    "color": "#b09a5c",
+    "speed": 1.05,
+    "difficulty": 58,
+    "pattern": "dash",
+    "depth_min": 0.3,
+    "depth_max": 2.5,
+    "body_group": "minnow_like",
+    "nominal_cm": 11,
+    "grams_per_cm3": 0.008,
+    "leaps": false,
+    "model": "dolsangeo",
+    "looks": {
+      "young": {
+        "light": 1.08,
+        "saturation": 0.9,
+        "contrast": 1.03,
+        "mark_gain": 1.0
+      },
+      "big": {
+        "saturation": 1.05
+      },
+      "trophy": {
+        "contrast": 1.08,
+        "saturation": 1.1,
+        "light": 0.92
+      }
+    },
+    "vary": {
+      "shift": 0.5,
+      "blotch": 0.5,
+      "marks": 0.85,
+      "freckle": 0.25,
+      "warmth": 1.4,
+      "build": 0.92
+    },
+    "conservation": {
+      "notice": "멸종위기 야생생물 Ⅱ급",
+      "source": "https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)",
+      "checked_on": "2026-12-18"
+    }
+  },
+  {
+    "species_id": "ganeundolgogi",
+    "name": "가는돌고기",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "rare",
+    "value": 74,
+    "appeal": 12,
+    "color": "#8c7a52",
+    "speed": 1.08,
+    "difficulty": 40,
+    "pattern": "dash",
+    "depth_min": 0.4,
+    "depth_max": 2.2,
+    "body_group": "minnow_like",
+    "nominal_cm": 9,
+    "grams_per_cm3": 0.0079,
+    "leaps": false,
+    "model": "ganeundolgogi",
+    "looks": {
+      "young": {
+        "light": 1.08,
+        "saturation": 0.82
+      },
+      "trophy": {
+        "saturation": 1.12,
+        "contrast": 1.08,
+        "tint": [
+          1.04,
+          1.0,
+          0.94
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.6,
+      "blotch": 0.2,
+      "warmth": 1.2,
+      "marks": 0.85,
+      "build": 0.9
+    },
+    "conservation": {
+      "notice": "멸종위기 야생생물 Ⅱ급",
+      "source": "https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)",
+      "checked_on": "2026-12-18"
+    }
+  },
+  {
+    "species_id": "kkeokjeogi",
+    "name": "꺽저기",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "rare",
+    "value": 83,
+    "appeal": 19,
+    "color": "#8b7a5f",
+    "speed": 0.92,
+    "difficulty": 42,
+    "pattern": "steady",
+    "depth_min": 0.4,
+    "depth_max": 2.5,
+    "body_group": "carp_like",
+    "nominal_cm": 10,
+    "grams_per_cm3": 0.0147,
+    "leaps": false,
+    "model": "kkeokjeogi",
+    "looks": {
+      "young": {
+        "light": 1.08,
+        "saturation": 0.9,
+        "mark_gain": 1.0
+      },
+      "big": {
+        "light": 0.95,
+        "contrast": 1.06,
+        "mark_gain": 1.05
+      },
+      "trophy": {
+        "light": 0.9,
+        "contrast": 1.1,
+        "tint": [
+          1.02,
+          1.0,
+          0.94
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.85,
+      "blotch": 0.28,
+      "marks": 0.9,
+      "warmth": 1.2,
+      "build": 1.0
+    },
+    "conservation": {
+      "notice": "멸종위기 야생생물 Ⅱ급",
+      "source": "https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)",
+      "checked_on": "2026-12-18"
+    }
+  },
+  {
+    "species_id": "kkochi_dongjagae",
+    "name": "꼬치동자개",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "rare",
+    "value": 120,
+    "appeal": 15,
+    "color": "#d8b84a",
+    "speed": 0.7,
+    "difficulty": 40,
+    "pattern": "steady",
+    "depth_min": 0.5,
+    "depth_max": 2.5,
+    "body_group": "catfish_like",
+    "nominal_cm": 7,
+    "grams_per_cm3": 0.009,
+    "leaps": false,
+    "model": "kkochi_dongjagae",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.92,
+        "contrast": 1.12,
+        "tint": [
+          1.02,
+          0.98,
+          0.9
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.8,
+      "blotch": 0.36,
+      "build": 1.0,
+      "warmth": 1.8,
+      "marks": 0.95
+    },
+    "conservation": {
+      "notice": "천연기념물 · 멸종위기 야생생물 Ⅰ급",
+      "source": "https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)",
+      "checked_on": "2026-12-18",
+      "source_heritage": "https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaKdcd=16&ccbaAsno=0004550000000&ccbaCtcd=ZZ&ccbaCpno=1369904550000"
+    }
+  },
+  {
+    "species_id": "muknapjaru",
+    "name": "묵납자루",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "rare",
+    "value": 70,
+    "appeal": 14,
+    "color": "#8a7d52",
+    "speed": 0.95,
+    "difficulty": 42,
+    "pattern": "steady",
+    "depth_min": 0.5,
+    "depth_max": 2.6,
+    "body_group": "carp_like",
+    "nominal_cm": 7,
+    "grams_per_cm3": 0.0127,
+    "leaps": false,
+    "model": "muknapjaru",
+    "looks": {
+      "young": {
+        "light": 1.08,
+        "saturation": 0.75
+      },
+      "big": {
+        "saturation": 1.06
+      },
+      "trophy": {
+        "saturation": 1.22,
+        "contrast": 1.06,
+        "tint": [
+          1.06,
+          0.98,
+          0.94
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.5,
+      "blotch": 0.16,
+      "warmth": 1.2,
+      "marks": 0.8,
+      "build": 0.95
+    },
+    "conservation": {
+      "notice": "멸종위기 야생생물 Ⅱ급",
+      "source": "https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)",
+      "checked_on": "2026-12-18"
+    }
+  },
+  {
+    "species_id": "pseudopungtungia_nigra",
+    "name": "감돌고기",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "rare",
+    "value": 40,
+    "appeal": 8,
+    "color": "#62563f",
+    "speed": 0.95,
+    "difficulty": 38,
+    "pattern": "steady",
+    "depth_min": 0.3,
+    "depth_max": 1.5,
+    "body_group": "minnow_like",
+    "nominal_cm": 9,
+    "grams_per_cm3": 0.0102,
+    "leaps": false,
+    "model": "pseudopungtungia_nigra",
+    "looks": {
+      "young": {
+        "light": 1.12,
+        "saturation": 0.85
+      },
+      "big": {
+        "saturation": 1.05
+      },
+      "trophy": {
+        "contrast": 1.08,
+        "saturation": 1.12
+      }
+    },
+    "vary": {
+      "shift": 0.45,
+      "blotch": 0.45,
+      "marks": 0.95,
+      "freckle": 0.25,
+      "warmth": 0.9,
+      "build": 0.95
+    },
+    "conservation": {
+      "notice": "멸종위기 야생생물 Ⅰ급",
+      "source": "https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)",
+      "checked_on": "2026-12-18"
+    }
+  },
+  {
+    "species_id": "saemi",
+    "name": "새미",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "rare",
+    "value": 79,
+    "appeal": 21,
+    "color": "#8a7a58",
+    "speed": 0.99,
+    "difficulty": 35,
+    "pattern": "steady",
+    "depth_min": 0.3,
+    "depth_max": 1.5,
+    "body_group": "minnow_like",
+    "nominal_cm": 10,
+    "grams_per_cm3": 0.00837,
+    "leaps": false,
+    "model": "saemi",
+    "looks": {
+      "young": {
+        "light": 1.08,
+        "saturation": 0.9,
+        "mark_gain": 1.1
+      },
+      "big": {
+        "light": 0.96,
+        "contrast": 1.04,
+        "mark_gain": 0.9
+      },
+      "trophy": {
+        "light": 0.92,
+        "contrast": 1.08,
+        "mark_gain": 0.78,
+        "tint": [
+          1.02,
+          0.99,
+          0.94
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.9,
+      "blotch": 0.2,
+      "marks": 0.85,
+      "warmth": 1.15,
+      "build": 0.9
+    },
+    "conservation": {
+      "notice": "멸종위기 야생생물 Ⅱ급",
+      "source": "https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)",
+      "checked_on": "2026-12-18"
+    }
+  },
+  {
+    "species_id": "yeonjunmochi",
+    "name": "연준모치",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "rare",
+    "value": 62,
+    "appeal": 10,
+    "color": "#7f8a55",
+    "speed": 1.15,
+    "difficulty": 38,
+    "pattern": "dash",
+    "depth_min": 0.3,
+    "depth_max": 1.6,
+    "body_group": "minnow_like",
+    "nominal_cm": 7,
+    "grams_per_cm3": 0.0093,
+    "leaps": false,
+    "model": "yeonjunmochi",
+    "looks": {
+      "young": {
+        "light": 1.08,
+        "saturation": 0.85
+      },
+      "trophy": {
+        "saturation": 1.15,
+        "contrast": 1.08,
+        "tint": [
+          1.05,
+          0.99,
+          0.93
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.45,
+      "blotch": 0.22,
+      "warmth": 1.2,
+      "marks": 0.85,
+      "build": 0.9
+    },
+    "conservation": {
+      "notice": "멸종위기 야생생물 Ⅱ급",
+      "source": "https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)",
+      "checked_on": "2026-12-18"
+    }
   }
 ]

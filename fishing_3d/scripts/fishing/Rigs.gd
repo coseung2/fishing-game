@@ -168,6 +168,15 @@ const FEEDS := {
 	"nunbolde": "bottom",
 	"okdom": "bottom",
 	"samchi": "mid",
+	"buanjonggae": "bottom",
+	"dolsangeo": "bottom",
+	"ganeundolgogi": "mid",
+	"kkeokjeogi": "mid",
+	"kkochi_dongjagae": "bottom",
+	"muknapjaru": "mid",
+	"pseudopungtungia_nigra": "mid",
+	"saemi": "bottom",
+	"yeonjunmochi": "surface",
 }
 
 
