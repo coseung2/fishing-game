@@ -1,0 +1,56 @@
+{
+  "species_id": "sungeo",
+  "name": "숭어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "estuary_flat"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 20,
+  "appeal": 7,
+  "color": "#7b878c",
+  "speed": 1.05,
+  "difficulty": 46,
+  "pattern": "dash",
+  "depth_min": 0.5,
+  "depth_max": 6.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 45,
+  "grams_per_cm3": 0.01463,
+  "leaps": true,
+  "model": "sungeo",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.9,
+      "mark_gain": 1.15
+    },
+    "big": {
+      "light": 0.96,
+      "saturation": 1.05,
+      "contrast": 1.04
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.1,
+      "contrast": 1.1,
+      "tint": [
+        0.98,
+        1.0,
+        1.02
+      ],
+      "mark_gain": 1.05
+    }
+  },
+  "vary": {
+    "shift": 0.6,
+    "blotch": 0.14,
+    "marks": 0.7,
+    "warmth": 1.1,
+    "build": 1.0
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "species_id": "noraemi",
+  "name": "노래미",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "harbor_breakwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 16,
+  "appeal": 5,
+  "color": "#9a7a52",
+  "speed": 0.92,
+  "difficulty": 44,
+  "pattern": "steady",
+  "depth_min": 1.2,
+  "depth_max": 8.0,
+  "body_group": "carp_like",
+  "nominal_cm": 20,
+  "grams_per_cm3": 0.0119,
+  "leaps": false,
+  "model": "noraemi",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.94,
+      "contrast": 1.04
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.08,
+      "contrast": 1.1,
+      "tint": [
+        1.03,
+        0.99,
+        0.93
+      ]
+    }
+  },
+  "vary": {
+    "shift": 1.0,
+    "blotch": 0.34,
+    "marks": 0.8,
+    "freckle": 0.3,
+    "warmth": 1.8,
+    "build": 0.92
+  }
+}

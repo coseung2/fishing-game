@@ -1,0 +1,56 @@
+{
+  "species_id": "eolrukdongsari",
+  "name": "얼룩동사리",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 25,
+  "appeal": 10,
+  "color": "#97824f",
+  "speed": 0.7,
+  "difficulty": 33,
+  "pattern": "steady",
+  "depth_min": 0.6,
+  "depth_max": 3.5,
+  "body_group": "carp_like",
+  "nominal_cm": 12,
+  "grams_per_cm3": 0.01233,
+  "leaps": false,
+  "model": "eolrukdongsari",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.9,
+      "mark_gain": 0.95
+    },
+    "big": {
+      "light": 0.95,
+      "contrast": 1.06,
+      "mark_gain": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "contrast": 1.1,
+      "mark_gain": 1.12,
+      "tint": [
+        1.0,
+        0.98,
+        0.93
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.8,
+    "blotch": 0.45,
+    "marks": 0.95,
+    "warmth": 1.2,
+    "build": 1.0,
+    "freckle": 0.35
+  }
+}

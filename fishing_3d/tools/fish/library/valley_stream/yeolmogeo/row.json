@@ -1,0 +1,52 @@
+{
+  "species_id": "yeolmogeo",
+  "name": "열목어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 80,
+  "appeal": 10,
+  "color": "#b9a98b",
+  "speed": 1.18,
+  "difficulty": 52,
+  "pattern": "dash",
+  "depth_min": 0.5,
+  "depth_max": 2.2,
+  "body_group": "minnow_like",
+  "nominal_cm": 26,
+  "grams_per_cm3": 0.011,
+  "leaps": true,
+  "model": "yeolmogeo",
+  "looks": {
+    "young": {
+      "saturation": 0.82,
+      "light": 1.05
+    },
+    "trophy": {
+      "saturation": 1.22,
+      "contrast": 1.06,
+      "tint": [
+        1.16,
+        0.9,
+        0.88
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.5,
+    "blotch": 0.25,
+    "warmth": 1.0,
+    "marks": 1.1
+  },
+  "conservation": {
+    "notice": "멸종위기 야생생물 Ⅱ급",
+    "source": "https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)",
+    "checked_on": "2026-12-18"
+  }
+}

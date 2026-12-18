@@ -1,0 +1,49 @@
+{
+  "species_id": "samsegi",
+  "name": "삼세기",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "harbor_breakwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 27,
+  "appeal": 14,
+  "color": "#8a6f55",
+  "speed": 0.62,
+  "difficulty": 45,
+  "pattern": "dive",
+  "depth_min": 2.5,
+  "depth_max": 11.0,
+  "body_group": "carp_like",
+  "nominal_cm": 22,
+  "grams_per_cm3": 0.01762,
+  "leaps": false,
+  "model": "samsegi",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.94
+    },
+    "big": {
+      "light": 0.94,
+      "saturation": 1.05,
+      "contrast": 1.08
+    },
+    "trophy": {
+      "light": 0.88,
+      "contrast": 1.12,
+      "mark_gain": 1.12
+    }
+  },
+  "vary": {
+    "shift": 1.4,
+    "blotch": 0.45,
+    "marks": 0.8,
+    "warmth": 1.2,
+    "build": 1.05
+  }
+}

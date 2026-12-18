@@ -1,0 +1,55 @@
+{
+  "species_id": "kkuguri",
+  "name": "꾸구리",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 60,
+  "appeal": 12,
+  "color": "#b58c4c",
+  "speed": 1.0,
+  "difficulty": 38,
+  "pattern": "pattern_shift",
+  "depth_min": 0.3,
+  "depth_max": 1.8,
+  "body_group": "carp_like",
+  "nominal_cm": 9,
+  "grams_per_cm3": 0.0079,
+  "leaps": false,
+  "model": "kkuguri",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.9,
+      "mark_gain": 0.95
+    },
+    "trophy": {
+      "light": 0.94,
+      "saturation": 1.1,
+      "contrast": 1.08,
+      "tint": [
+        1.03,
+        1.0,
+        0.93
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.7,
+    "blotch": 0.3,
+    "marks": 0.9,
+    "warmth": 1.7,
+    "build": 0.95
+  },
+  "conservation": {
+    "notice": "멸종위기 야생생물 Ⅱ급",
+    "source": "https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)",
+    "checked_on": "2026-12-18"
+  }
+}

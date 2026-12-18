@@ -1,0 +1,50 @@
+{
+  "species_id": "bulkbari",
+  "name": "붉바리",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "harbor_breakwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 76,
+  "appeal": 16,
+  "color": "#a5644d",
+  "speed": 0.87,
+  "difficulty": 62,
+  "pattern": "dive",
+  "depth_min": 1.8,
+  "depth_max": 9.0,
+  "body_group": "carp_like",
+  "nominal_cm": 28,
+  "grams_per_cm3": 0.0276,
+  "leaps": false,
+  "model": "bulkbari",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.9,
+      "mark_gain": 1.05
+    },
+    "big": {
+      "light": 0.95,
+      "saturation": 1.1,
+      "contrast": 1.06
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.15,
+      "contrast": 1.1
+    }
+  },
+  "vary": {
+    "shift": 0.9,
+    "blotch": 0.25,
+    "marks": 0.85,
+    "warmth": 1.2,
+    "build": 1.0
+  }
+}

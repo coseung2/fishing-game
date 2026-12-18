@@ -1,0 +1,53 @@
+{
+  "species_id": "galchi",
+  "name": "갈치",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "open_sea"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 44,
+  "appeal": 24,
+  "color": "#a8b0b8",
+  "speed": 1.19,
+  "difficulty": 60,
+  "pattern": "pattern_shift",
+  "depth_min": 3.0,
+  "depth_max": 50.0,
+  "body_group": "catfish_like",
+  "nominal_cm": 70,
+  "grams_per_cm3": 0.00073,
+  "leaps": false,
+  "model": "galchi",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.94
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.92,
+      "saturation": 1.1,
+      "contrast": 1.1,
+      "tint": [
+        0.98,
+        1.0,
+        1.03
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.5,
+    "blotch": 0.1,
+    "marks": 0.65,
+    "warmth": 1.0,
+    "build": 0.9
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "species_id": "muknapjaru",
+  "name": "묵납자루",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 70,
+  "appeal": 14,
+  "color": "#8a7d52",
+  "speed": 0.95,
+  "difficulty": 42,
+  "pattern": "steady",
+  "depth_min": 0.5,
+  "depth_max": 2.6,
+  "body_group": "carp_like",
+  "nominal_cm": 7,
+  "grams_per_cm3": 0.0127,
+  "leaps": false,
+  "model": "muknapjaru",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.75
+    },
+    "big": {
+      "saturation": 1.06
+    },
+    "trophy": {
+      "saturation": 1.22,
+      "contrast": 1.06,
+      "tint": [
+        1.06,
+        0.98,
+        0.94
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.5,
+    "blotch": 0.16,
+    "warmth": 1.2,
+    "marks": 0.8,
+    "build": 0.95
+  },
+  "conservation": {
+    "notice": "멸종위기 야생생물 Ⅱ급",
+    "source": "https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)",
+    "checked_on": "2026-12-18"
+  }
+}

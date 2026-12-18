@@ -611,7 +611,7 @@ func _catch_proof(raw: PackedByteArray, outbox: Dictionary) -> Dictionary:
 func _valid_catch(row: Dictionary) -> bool:
 	var cm: Variant = row.get("cm")
 	var grams: Variant = row.get("grams")
-	return Receipt.valid_appearance(row) and _int_between(row.get("id"), 0, 4) and _positive(cm) \
+	return Receipt.valid_appearance(row) and _int_between(row.get("id"), 0, preload("res://scripts/data/SanbitCatchProfile.gd").species_count() - 1) and _positive(cm) \
 		and (not row.has("grams") or _positive(grams)) and row.get("place", "tank") in ["bag", "tank", "release"]
 
 

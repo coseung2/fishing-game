@@ -1,0 +1,55 @@
+{
+  "species_id": "jwichi",
+  "name": "쥐치",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "harbor_breakwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 15,
+  "appeal": 5,
+  "color": "#8a7a52",
+  "speed": 0.72,
+  "difficulty": 30,
+  "pattern": "steady",
+  "depth_min": 1.0,
+  "depth_max": 6.0,
+  "body_group": "carp_like",
+  "nominal_cm": 16,
+  "grams_per_cm3": 0.01665,
+  "leaps": false,
+  "model": "jwichi",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.88,
+      "mark_gain": 0.95
+    },
+    "big": {
+      "light": 0.95,
+      "saturation": 1.08,
+      "contrast": 1.06
+    },
+    "trophy": {
+      "light": 0.88,
+      "saturation": 1.14,
+      "contrast": 1.1,
+      "tint": [
+        0.98,
+        0.99,
+        0.97
+      ]
+    }
+  },
+  "vary": {
+    "shift": 1.4,
+    "blotch": 0.38,
+    "marks": 0.7,
+    "warmth": 1.2,
+    "build": 1.0
+  }
+}

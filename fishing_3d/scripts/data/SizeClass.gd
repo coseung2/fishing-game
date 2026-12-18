@@ -26,7 +26,7 @@ static func of(id: int, cm: float) -> int:
 	# Fight models see raw lengths; the card and aquarium see the recorded tenth.
 	var recorded_cm := snappedf(cm, .1)
 	for size in [TROPHY, BIG, ADULT]:
-		if recorded_cm >= FROM[size] * usual - .05:
+		if recorded_cm >= snappedf(FROM[size] * usual, .1):
 			return size
 	return YOUNG
 
@@ -35,7 +35,12 @@ static func of(id: int, cm: float) -> int:
 static func length_for(id: int, roll: float) -> float:
 	for i in range(1, CHANCE.size()):
 		if roll <= CHANCE[i][0]:
-			return Catalog.nominal_cm_for(id) * remap(roll, CHANCE[i - 1][0], CHANCE[i][0], CHANCE[i - 1][1], CHANCE[i][1])
+			var usual := Catalog.nominal_cm_for(id)
+			var cm := usual * remap(roll, CHANCE[i - 1][0], CHANCE[i][0], CHANCE[i - 1][1], CHANCE[i][1])
+			# Do not let 0.1 cm storage rounding promote the last few rolls of a tier.
+			if usual < 9 and i < FROM.size() and roll < CHANCE[i][0]:
+				cm = minf(cm, snappedf(usual * FROM[i], .1) - .050001)
+			return cm
 	return Catalog.nominal_cm_for(id) * CHANCE[-1][1]
 
 

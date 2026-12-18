@@ -174,6 +174,7 @@ func _run_pending() -> void:
 	lake.aquarium_save_path = path.path_join("decor.json")
 	lake._shop_profile_dir = path
 	root.add_child(lake)
+	lake.f.species_weights = [1, 1, 1, 1, 1, 1, 1, 1, 1] # Nine-species seeded draw.
 	await physics_frame
 	# Native setup is complete. Substitute only the JS callback surface.
 	lake.pointer._web = true

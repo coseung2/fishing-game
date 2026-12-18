@@ -38,3 +38,24 @@ license to reuse parsed rows, rewrite a file, or attempt automatic recovery.
 `CORRUPT` denotes invalid JSON or ill-shaped values rather than this
 canonicality failure. Legacy arrays, unsupported versions, size limits and
 wrong catalog keys each have a separate failure reason.
+
+## Game storage (ExtendedCollectionStore)
+
+`scripts/save/ExtendedCollectionStore.gd` is the writer for this format. Lake
+sends every catch of catalog row 9 or later to it; the v1 `CatchJournal` is
+opened with the original nine species only and never receives those rows. An
+older nine-species build that rewrites the v1 file therefore cannot drop a new
+species.
+
+- File: beside the v1 journal, `catch.json` -> `catch.collection-v2.json`,
+  always canonical v2 bytes. Each append stages `.tmp`, keeps a verified
+  `.bak`, and refuses with `ERR_BUSY` if another writer changed the file.
+- An unreadable or noncanonical file blocks new-species writes and is left
+  untouched. Original-species catches keep saving to v1.
+- Bag, book, aquarium and the place picker read `Lake.catch_view()`: v1 rows,
+  then v2 rows, as one read-only list. Neither history is copied into the
+  other. Order across the two histories is not recorded, so after a reload
+  the aquarium lists v2 residents after v1 residents.
+- V2 rows carry no receipt. Keeping a new species earns no shop reward, and
+  the Points mode, which accounts for one v1 journal, lets only the original
+  nine species bite.

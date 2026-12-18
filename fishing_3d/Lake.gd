@@ -32,6 +32,13 @@ var bail_control := Button.new()
 var _bail_contacts: Dictionary[Vector3i,bool] = {}
 var _closed_tap:=false
 var _bail_compact:=false
+var page_prev := Button.new()
+var page_next := Button.new()
+var page_info: Label
+var _library_page := 0
+var _page_touch_index := -1
+var _page_emulated_down := false
+const LIBRARY_PAGE_SIZE := 9
 var _pointer_help_until := 0
 var _pointer_touch := false
 var _relock_touch_index := -1
@@ -50,6 +57,7 @@ var landing=preload('res://Landing.gd').new()
 var card=preload('res://CatchCard.gd').new()
 var pending={}
 const CatchJournal=preload('res://scripts/save/CatchJournal.gd')
+const ExtendedCollectionStore=preload('res://scripts/save/ExtendedCollectionStore.gd')
 const WebSaveProfile=preload('res://scripts/save/WebSaveProfile.gd')
 const WEB_NO_RECORD='이 창에서는 새 낚시 기록을 저장할 수 없어요. X를 눌러 기록 없이 방생할 수 있어요.'
 var _web_profile: WebSaveProfile
@@ -59,6 +67,10 @@ var journal
 var save_path=SAVE
 # Read-only gameplay view of the active CatchJournal's committed records.
 var records=[]
+## Species past the original nine are saved apart from the v1 journal, so an
+## older nine-species build cannot drop them. Null when records are off.
+var collection=null
+var ext_records=[]
 var _retry_from_disk=false
 var _web_save_hint_shown=false
 var tank=Node3D.new()
@@ -200,11 +212,13 @@ func _ready():
 	sign_prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	sign_prompt.text='E  다른 낚시터로 가기'
 	sign_prompt.hide()
+	_setup_page_controls()
 	card.game=self
 	ui.add_child(card)
 	if _game_records_allowed():
-		journal=CatchJournal.new(save_path,f.catalog.size())
+		journal=CatchJournal.new(save_path,_v1_species())
 		records=journal.records
+		_load_collection()
 	add_child(tank)
 	tank.position=Vector3(0,220,0)
 	tank.add_child(tank_cam)
@@ -251,6 +265,7 @@ func _ready():
 	picker.setup(self)
 	menu('intro')
 	if journal!=null and not journal.notice.is_empty(): status.text=journal.notice
+	elif collection!=null and not collection.notice.is_empty(): status.text=collection.notice
 	if OS.has_feature('web') and not OS.is_userfs_persistent():
 		status.text+='     /     브라우저를 닫으면 기록이 사라질 수 있어요.'
 func _stop_unconfirmed_web_boot() -> void:
@@ -285,7 +300,7 @@ func _game_records_allowed() -> bool:
 func _sync_tank_from_journal():
 	# The camera, backdrop and light are always the first three nodes.
 	for i in range(tank.get_child_count()-1,2,-1): tank.get_child(i).free()
-	var residents=records.filter(func(r): return r.get('place','tank')=='tank')
+	var residents=catch_view().filter(func(r): return r.get('place','tank')=='tank')
 	for i in range(maxi(0,residents.size()-10),residents.size()): stock(residents[i])
 func stock(rec):
 	if tank.get_child_count()>=13: tank.get_child(3).free()
@@ -302,7 +317,7 @@ func landed(i,cm):
 	landing.lift()
 func present():
 	var best=0.0
-	for rec in records:
+	for rec in catch_view():
 		if int(rec.id)==pending.id: best=maxf(best,rec.cm)
 	menu('result')
 	card.open(pending.cm>best)
@@ -331,6 +346,9 @@ func decide(place):
 	if not _game_records_allowed():
 		card.save_failed(POINTS_NO_NEW_RECORD if _points_durability_closed else WEB_NO_RECORD)
 		return
+	if ExtendedCollectionStore.is_extended(int(pending.id)):
+		_decide_extended(place)
+		return
 	var track_points := false
 	if _points_requested and _points_active:
 		var point_phase: String = _points_projection().phase
@@ -343,7 +361,7 @@ func decide(place):
 		track_points=true
 	var target=journal
 	if _retry_from_disk or not _previous_receipt_submission.is_empty():
-		target=CatchJournal.new(save_path,f.catalog.size())
+		target=CatchJournal.new(save_path,_v1_species())
 		if not _previous_receipt_submission.is_empty():
 			var prior: int = target.probe_receipt(_previous_receipt_submission)
 			var history_matches: bool = target.continues_history(records)
@@ -384,7 +402,7 @@ func decide(place):
 		# book and aquarium projection. Append only to a detached same-history
 		# reader, even when the previous wrapper referred to the active object.
 		if target==journal:
-			target=CatchJournal.new(save_path,f.catalog.size())
+			target=CatchJournal.new(save_path,_v1_species())
 		var same_visible_history: bool=target.records.size()==records.size() and target.continues_history(records)
 		if not same_visible_history and target.records.is_empty() and records.is_empty():
 			# A fresh profile has no primary yet. Journal must positively prove
@@ -425,7 +443,7 @@ func decide(place):
 		if error!=OK and rec.has('receipt_id') and _game_records_allowed():
 			# A local exact probe may classify the attempted append, never
 			# confirm persistence or publish a row to the player.
-			var seen := CatchJournal.new(save_path,f.catalog.size())
+			var seen := CatchJournal.new(save_path,_v1_species())
 			if seen.probe_receipt(rec)==OK and seen.continues_history(records):
 				target=seen
 				error=OK
@@ -505,7 +523,7 @@ func release_unrecorded():
 	if _points_requested and not _previous_receipt_submission.is_empty() and not _game_records_allowed():
 		text='새 기록 없이 방생했어요. 이전 선택의 저장 여부는 확인하지 못했어요.'
 	elif not _previous_receipt_submission.is_empty():
-		var seen=CatchJournal.new(save_path,f.catalog.size())
+		var seen=CatchJournal.new(save_path,_v1_species())
 		var result: int=seen.probe_receipt(_previous_receipt_submission)
 		if result==OK and seen.continues_history(records):
 			_complete_catch(seen,_previous_receipt_submission,true)
@@ -534,6 +552,10 @@ func menu(next, capture_click=false):
 	var was_visit: bool = screen in ['tank','shop']
 	var is_visit: bool = next in ['tank','shop']
 	screen=next
+	_page_touch_index=-1
+	_page_emulated_down=false
+	if next in ['bag','book']:
+		_library_page=0
 	if was_visit and not is_visit:
 		_aquarium_walk_guard=_aquarium_movement_held()
 	elif is_visit and not was_visit:
@@ -588,28 +610,209 @@ func menu(next, capture_click=false):
 		'bag','book':
 			title.anchor_top=.14
 			hint.anchor_top=.32
-			title.text='어류 도감' if next=='book' else '보관함    %d마리' % records.filter(func(r): return r.get('place','tank')=='bag').size()
-			hint.text=''
-			var discovered:=0
-			var trophies:=0
-			for i in f.catalog.size():
-				var count=0
-				var longest=0.0
-				for rec in records:
-					if int(rec.id)==i and (next=='book' or rec.get('place','tank')=='bag'):
-						count+=1
-						longest=maxf(longest,rec.cm)
-						if SizeClass.of(i,rec.cm)==SizeClass.TROPHY: trophies+=1
-				if next=='book':
-					if count>0: discovered+=1
-					hint.text+=('%02d     '%(i+1))+(f.catalog[i].name+'    ·    '+str(f.catalog[i].depth_min)+' ~ '+str(f.catalog[i].depth_max)+' m    /    최고 %.1f cm  %s'%[longest,SizeClass.NAMES[SizeClass.of(i,longest)]] if count else '미발견')+'\n'
-				else: hint.text+='%s     %d마리     최대 %.1f cm\n'%[f.catalog[i].name,count,longest]
-			if next=='book':
-				status.text='%s     /     %d종 중 %d종 발견     /     트로피 %d마리' % [place_title(),f.catalog.size(),discovered,trophies]
-			hint.text+='\n클릭해서 돌아가기'
+			_render_library()
+	if next not in ['bag','book']:
+		_refresh_page_controls(1)
 	picker.visible=screen in ['intro','pause']
 	picker.refresh()
 	_points_refresh_intro()
+
+func _library_pages() -> int:
+	return maxi(1,ceili(float(f.catalog.size())/float(LIBRARY_PAGE_SIZE)))
+
+func _render_library() -> void:
+	var is_book: bool = screen=='book'
+	var pages := _library_pages()
+	_library_page=clampi(_library_page,0,pages-1)
+	var start := _library_page*LIBRARY_PAGE_SIZE
+	var end := mini(start+LIBRARY_PAGE_SIZE,f.catalog.size())
+	var view := catch_view()
+	title.text='어류 도감' if is_book else '보관함    %d마리' % view.filter(func(r): return r.get('place','tank')=='bag').size()
+	var discovered:=0
+	var trophies:=0
+	var rows:=''
+	for i in f.catalog.size():
+		var count=0
+		var longest=0.0
+		for rec in view:
+			if int(rec.id)==i and (is_book or rec.get('place','tank')=='bag'):
+				count+=1
+				longest=maxf(longest,rec.cm)
+				if SizeClass.of(i,rec.cm)==SizeClass.TROPHY: trophies+=1
+		if is_book:
+			if count>0: discovered+=1
+			if i>=start and i<end:
+				rows+='%02d     '%(i+1)
+				if count:
+					var species: Dictionary=f.catalog[i]
+					var notice: String=species.get('conservation',{}).get('notice','')
+					var detail: String=str(species.depth_min)+' ~ '+str(species.depth_max)+' m' if notice.is_empty() else '현실: '+notice
+					rows+=species.name+'    ·    '+detail+'    /    최고 %.1f cm  %s'%[longest,SizeClass.NAMES[SizeClass.of(i,longest)]]+'\n'
+				else:
+					rows+='미발견\n'
+		elif i>=start and i<end:
+			rows+='%s     %d마리     최대 %.1f cm\n'%[f.catalog[i].name,count,longest]
+	hint.text=rows
+	if is_book:
+		status.text='%s     /     %d종 중 %d종 발견     /     트로피 %d마리' % [place_title(),f.catalog.size(),discovered,trophies]
+	if pages>1:
+		hint.text+='\n%d / %d 페이지   ·   좌우 방향키·PageUp/PageDown 페이지 이동   ·   클릭해서 돌아가기' % [_library_page+1,pages]
+	else:
+		hint.text+='\n클릭해서 돌아가기'
+	_refresh_page_controls(pages)
+
+func _turn_library_page(delta: int) -> bool:
+	if screen not in ['bag','book']:
+		return false
+	var pages := _library_pages()
+	if pages<=1:
+		return false
+	var target := clampi(_library_page+delta,0,pages-1)
+	if target==_library_page:
+		return false
+	_library_page=target
+	_render_library()
+	return true
+
+func _setup_page_controls() -> void:
+	page_prev.name='PagePrev'
+	page_next.name='PageNext'
+	_style_library_button(page_prev,'이전 페이지',-250,-70)
+	_style_library_button(page_next,'다음 페이지',70,250)
+	page_info=label(20,.5,1.0,120,44)
+	page_info.name='PageInfo'
+	page_info.anchor_left=.5
+	page_info.anchor_right=.5
+	page_info.anchor_top=1.0
+	page_info.anchor_bottom=1.0
+	page_info.offset_left=-60
+	page_info.offset_right=60
+	page_info.offset_top=-94
+	page_info.offset_bottom=-46
+	page_info.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	page_info.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	page_info.add_theme_color_override('font_color',Color('ffdc94'))
+	page_info.hide()
+	page_prev.hide()
+	page_next.hide()
+
+func _style_library_button(button: Button, text: String, left: float, right: float) -> void:
+	ui.add_child(button)
+	button.anchor_left=.5
+	button.anchor_right=.5
+	button.anchor_top=1.0
+	button.anchor_bottom=1.0
+	button.offset_left=left
+	button.offset_right=right
+	button.offset_top=-94
+	button.offset_bottom=-46
+	button.text=text
+	button.focus_mode=Control.FOCUS_NONE
+	button.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	button.add_theme_font_override('font',preload('res://Gowun.ttf'))
+	button.add_theme_font_size_override('font_size',19)
+	var normal := StyleBoxFlat.new()
+	normal.bg_color=Color('07181de3')
+	normal.border_color=Color('bed2c96e')
+	normal.set_border_width_all(1)
+	normal.set_corner_radius_all(9)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color=Color('23574f')
+	var disabled := normal.duplicate() as StyleBoxFlat
+	disabled.bg_color=Color('0b1c2077')
+	disabled.border_color=Color('7f978d55')
+	var focus := normal.duplicate() as StyleBoxFlat
+	focus.draw_center=false
+	focus.border_color=Color('ffdc94')
+	focus.set_border_width_all(2)
+	button.add_theme_stylebox_override('normal',normal)
+	button.add_theme_stylebox_override('hover',hover)
+	button.add_theme_stylebox_override('pressed',hover)
+	button.add_theme_stylebox_override('disabled',disabled)
+	button.add_theme_stylebox_override('focus',focus)
+	button.add_theme_color_override('font_color',Color('fff4dd'))
+	button.add_theme_color_override('font_hover_color',Color('fff4dd'))
+	button.add_theme_color_override('font_pressed_color',Color('fff4dd'))
+	button.add_theme_color_override('font_disabled_color',Color('8ea29a'))
+
+func _refresh_page_controls(pages: int) -> void:
+	var shown: bool = screen in ['bag','book'] and pages>1
+	if is_instance_valid(page_prev): page_prev.visible=shown
+	if is_instance_valid(page_next): page_next.visible=shown
+	if is_instance_valid(page_info): page_info.visible=shown
+	if not shown:
+		return
+	page_prev.disabled=_library_page<=0
+	page_next.disabled=_library_page>=pages-1
+	page_info.text='%d / %d' % [_library_page+1,pages]
+
+func _page_zone_at(position: Vector2) -> int:
+	if screen not in ['bag','book'] or _library_pages()<=1:
+		return 0
+	if page_prev.visible and page_prev.get_global_rect().has_point(position):
+		return -1
+	if page_next.visible and page_next.get_global_rect().has_point(position):
+		return 1
+	return 0
+
+func _route_library_pages(e: InputEvent) -> bool:
+	if screen not in ['bag','book']:
+		return false
+	var pages := _library_pages()
+	if pages<=1:
+		_page_touch_index=-1
+		_page_emulated_down=false
+		return false
+	if e is InputEventKey:
+		if not e.pressed or e.echo or e.ctrl_pressed or e.alt_pressed or e.meta_pressed:
+			return false
+		var code: int = e.keycode
+		var physical: int = e.physical_keycode
+		if code in [KEY_LEFT,KEY_PAGEUP] or physical in [KEY_LEFT,KEY_PAGEUP,KEY_A]:
+			_turn_library_page(-1)
+			get_viewport().set_input_as_handled()
+			return true
+		if code in [KEY_RIGHT,KEY_PAGEDOWN] or physical in [KEY_RIGHT,KEY_PAGEDOWN,KEY_D]:
+			_turn_library_page(1)
+			get_viewport().set_input_as_handled()
+			return true
+		return false
+	if e is InputEventScreenTouch:
+		if e.pressed:
+			var zone := _page_zone_at(e.position)
+			if zone!=0:
+				_page_touch_index=e.index
+				if not _page_emulated_down:
+					_turn_library_page(zone)
+				get_viewport().set_input_as_handled()
+				return true
+			return false
+		if e.index==_page_touch_index:
+			_page_touch_index=-1
+			get_viewport().set_input_as_handled()
+			return true
+		return false
+	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
+		var zone := _page_zone_at(e.position)
+		if e.device==InputEvent.DEVICE_ID_EMULATION:
+			if zone!=0 or _page_touch_index>=0 or _page_emulated_down:
+				if e.pressed:
+					if not _page_emulated_down and _page_touch_index<0 and zone!=0:
+						_turn_library_page(zone)
+					_page_emulated_down=true
+				else:
+					_page_emulated_down=false
+				get_viewport().set_input_as_handled()
+				return true
+			return false
+		if zone!=0:
+			if e.pressed:
+				_turn_library_page(zone)
+			get_viewport().set_input_as_handled()
+			return true
+		return false
+	return false
 func _reset_hand():
 	pointer.reset_gesture()
 	_bail_contacts.clear()
@@ -1148,6 +1351,8 @@ func _shop_ready_or_new() -> bool:
 	return _shop_ready() or (not _shop_can_write and _shop_can_activate)
 
 func _can_offer_catch_reward() -> bool:
+	# New-species rows carry no receipt, so they never earn a shop reward.
+	if not pending.is_empty() and ExtendedCollectionStore.is_extended(int(pending.id)): return false
 	if _points_requested:
 		return _points_can_tag(journal)
 	if not _shop_ready_or_new(): return false
@@ -1394,6 +1599,8 @@ func _input(e):
 			_open_travel_picker()
 			get_viewport().set_input_as_handled()
 			return
+	if screen in ['bag','book'] and _route_library_pages(e):
+		return
 	if e is InputEventScreenTouch and e.pressed:
 		_pointer_touch=true
 	elif e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
@@ -1512,6 +1719,9 @@ func _input(e):
 
 func _notification(what):
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		if screen in ['bag','book']:
+			_page_touch_index=-1
+			_page_emulated_down=false
 		if screen=='play': menu('pause')
 		elif screen in ['tank','shop']:
 			_clear_aquarium_focus()
@@ -1631,7 +1841,7 @@ func _arrive() -> void:
 	if w.has_node('HeroApproach'): p.footsteps.bind_terrain(w)
 	_stand(w.spawn())
 	p.bound=w.walk_radius
-	f.species_weights=w.species_weights()
+	f.species_weights=_species_weights_here()
 	_ambience=w.ambience()
 	_apply_beds()
 	w.set_audible(audible)
@@ -1687,3 +1897,57 @@ func travel(id: String) -> bool:
 	if screen in ['intro','pause']: menu(screen)
 	return true
 
+# --- New-species history (v2) ---------------------------------------------------
+
+## The v1 journal holds only the original nine species; it rejects later rows.
+func _v1_species() -> int:
+	return mini(ExtendedCollectionStore.LEGACY_CAP,f.catalog.size())
+
+## Bag, book and aquarium read both histories as one read-only list: v1 rows
+## first, then v2 rows. Neither history is copied into the other.
+func catch_view() -> Array:
+	return records+ext_records
+
+func _load_collection() -> void:
+	collection=ExtendedCollectionStore.new(ExtendedCollectionStore.path_for(save_path),
+		ExtendedCollectionStore.keys_for(f.catalog))
+	ext_records=collection.view()
+
+## The Points bridge accounts for one v1 journal only, so new species do not
+## bite there until v2 has its own receipts.
+func _species_weights_here() -> Array:
+	var weights: Array=w.species_weights()
+	if not _points_requested or f.catalog.size()<=ExtendedCollectionStore.LEGACY_CAP: return weights
+	var limited:=[]
+	for row in ExtendedCollectionStore.LEGACY_CAP:
+		limited.append(1 if weights.is_empty() else (int(weights[row]) if row<weights.size() else 0))
+	return limited
+
+## Saves a new-species catch to the v2 file. No receipt and no shop reward.
+func _decide_extended(place: String) -> void:
+	if _points_requested or collection==null:
+		card.save_failed('이 모드에서는 신규 어종을 기록할 수 없어요. 기록 없이 방생할 수 있어요.')
+		return
+	if not collection.readable():
+		card.save_failed('신규 어종 기록 파일을 읽지 못했어요. 파일은 그대로 둘게요.')
+		return
+	var store=collection
+	if _retry_from_disk:
+		store=collection.reopen()
+	var row: Dictionary=store.row_for(pending,place)
+	var error: int=store.append(row)
+	if error!=OK:
+		var failure='저장하지 못했어요. 공간과 권한을 확인한 뒤 다시 선택해 주세요.'
+		if error==ERR_BUSY:
+			_retry_from_disk=true
+			failure='기록이 바뀌었어요. 다시 선택하면 최신 기록을 읽어 저장해요.'
+		elif error==ERR_FILE_CANT_READ:
+			failure='신규 어종 기록 파일을 읽지 못했어요. 파일은 그대로 둘게요.'
+		card.save_failed(failure)
+		return
+	var adopted: bool=store!=collection
+	collection=store
+	ext_records=collection.view()
+	if adopted: _sync_tank_from_journal()
+	elif place=='tank': stock(ext_records[-1])
+	_finish_catch(place,({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[place])

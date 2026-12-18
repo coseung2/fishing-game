@@ -114,3 +114,17 @@ https://commons.wikimedia.org/wiki/File:Lepomis_macrochirus_(S0033)_(12678952275
 
 Minnow, common carp, catfish, sea bass and rainbow trout use the side profiles already
 made for this project (tools/fish/sources).
+
+살치 (Hemiculter leucisculus), 줄몰개 (Gnathopogon strigatus): ChatGPT-generated side profiles adapted for 3D.
+빙어 (Hypomesus nipponensis): René Reyes, public domain. Cropped, mirrored, background removed, tone-adjusted and mapped to 3D.
+https://commons.wikimedia.org/wiki/File:Wakasagi_Adult_(70mm).tif
+큰입배스, 쏘가리, 강준치: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
+누치, 참몰개, 흰줄납줄개: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
+초어, 백련어: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
+피라미, 참붕어, 각시붕어, 납자루, 칼납자루, 줄납자루: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
+동자개: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
+미꾸리, 미꾸라지, 참마자: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
+버들매치: Murodjon Rakhmonov (iNaturalist), CC BY 4.0. Photo cropped and adapted for 3D textures and geometry.
+https://www.inaturalist.org/observations/234096256
+https://creativecommons.org/licenses/by/4.0/
+모래무지, 민물검정망둑, 참중고기: ChatGPT-generated side profiles adapted for 3D (2026-12-18).

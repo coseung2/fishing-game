@@ -1,0 +1,13 @@
+{
+  "preset": "rainbow_trout",
+  "sha256": "8c91d567d8079b151266f33c6fba1d6a619d2c7fc9080b2505151fa610dc5a2d",
+  "strength": 0.65,
+  "flip": false,
+  "warnings": [],
+  "bright_before": 0.0009205873741582397,
+  "bright_after": 0.0,
+  "status": "needs_visual_review",
+  "bytes": 877048,
+  "model_checks": 229,
+  "visual_review": "passed 2026-12-18"
+}

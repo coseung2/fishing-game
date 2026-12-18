@@ -1,0 +1,54 @@
+{
+  "species_id": "munjeolmangduk",
+  "name": "문절망둑",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "estuary_flat"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 13,
+  "appeal": 4,
+  "color": "#8a7a55",
+  "speed": 0.78,
+  "difficulty": 24,
+  "pattern": "steady",
+  "depth_min": 0.5,
+  "depth_max": 4.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 15,
+  "grams_per_cm3": 0.00616,
+  "leaps": false,
+  "model": "munjeolmangduk",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.94,
+      "contrast": 1.04
+    },
+    "big": {
+      "saturation": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.08,
+      "contrast": 1.12,
+      "tint": [
+        1.02,
+        0.99,
+        0.93
+      ],
+      "mark_gain": 1.05
+    }
+  },
+  "vary": {
+    "shift": 0.8,
+    "blotch": 0.3,
+    "marks": 0.85,
+    "warmth": 1.5,
+    "build": 0.95
+  }
+}

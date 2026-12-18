@@ -1,0 +1,47 @@
+{
+  "species_id": "nipponocypris_koreanus",
+  "name": "참갈겨니",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 18,
+  "appeal": 7,
+  "color": "#8e9aa8",
+  "speed": 1.15,
+  "difficulty": 30,
+  "pattern": "dash",
+  "depth_min": 0.3,
+  "depth_max": 2.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 14,
+  "grams_per_cm3": 0.0086,
+  "leaps": false,
+  "model": "nipponocypris_koreanus",
+  "looks": {
+    "young": {
+      "light": 1.1,
+      "saturation": 0.85
+    },
+    "big": {
+      "saturation": 1.06
+    },
+    "trophy": {
+      "contrast": 1.08,
+      "saturation": 1.2
+    }
+  },
+  "vary": {
+    "shift": 0.5,
+    "blotch": 0.3,
+    "marks": 1.0,
+    "freckle": 0.2,
+    "warmth": 1.0,
+    "build": 0.95
+  }
+}

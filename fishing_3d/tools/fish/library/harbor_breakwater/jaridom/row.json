@@ -1,0 +1,43 @@
+{
+  "species_id": "jaridom",
+  "name": "자리돔",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "harbor_breakwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "nominal_cm": 10,
+  "grams_per_cm3": 0.0178,
+  "rarity": "common",
+  "value": 12,
+  "appeal": 5,
+  "color": "#7a6142",
+  "speed": 0.94,
+  "difficulty": 17,
+  "pattern": "steady",
+  "depth_min": 2,
+  "depth_max": 15,
+  "body_group": "carp_like",
+  "leaps": false,
+  "vary": {
+    "shift": 0.7,
+    "blotch": 0.14,
+    "marks": 0.85,
+    "warmth": 1.0,
+    "build": 0.95
+  },
+  "model": "jaridom",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.88
+    },
+    "trophy": {
+      "saturation": 1.1,
+      "contrast": 1.08
+    }
+  }
+}
