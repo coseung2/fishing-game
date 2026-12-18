@@ -2062,8 +2062,8 @@ func _process(_dt):
 		_refresh_pointer_ui()
 		_refresh_bail()
 		_turn_view(pointer.web_motion(get_viewport().get_visible_rect().size))
-	_refresh_lesson()
 		station_shop.set_offered(_can_open_shop())
+	_refresh_lesson()
 	sign_prompt.visible=_near_travel_sign()
 	if sign_prompt.visible: sign_prompt.text='여기를 눌러 다른 낚시터로 가기' if _pointer_touch else 'E  다른 낚시터로 가기'
 	if screen!='play':
