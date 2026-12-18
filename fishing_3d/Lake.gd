@@ -638,7 +638,12 @@ func conditions_text() -> String:
 ## Steps the outing's part of the day on the title or pause screen and sets
 ## the clock to that period's outing hour. News of a period that the step
 ## skipped past is dropped, since the picker already says where the day is.
-func choose_outing(step: int) -> void:
+## Refused while a cast is out, so the clock never leaves the period the cast
+## bites in; the picker says to reel in first.
+func choose_outing(step: int) -> bool:
+	if f.phase!='idle':
+		picker.refresh()
+		return false
 	clock.start_outing(GameClock.period_after(clock.period(),step))
 	var stale:=PERIOD_NEWS.values()
 	var kept: Array[String]=[]
@@ -647,6 +652,7 @@ func choose_outing(step: int) -> void:
 	_later_notices=kept
 	_sync_bite_conditions()
 	picker.refresh()
+	return true
 func _angling_notice(text: String) -> void:
 	if screen in ['lift','release','result']:
 		_later_notices.append(text)
