@@ -1,0 +1,86 @@
+extends SceneTree
+## CI: (?m)^BOOK_HINTS_TRIAL: [1-9]\d* checks, 0 failures$
+## The book's hint for a fish not yet caught (BookHints): the places whose
+## catalog weights let it bite, the first two by name and the rest counted,
+## and the parts of the day Feeding says it bites best in.
+
+const BookHints := preload("res://scripts/records/BookHints.gd")
+const BiteModel := preload("res://scripts/fishing/BiteModel.gd")
+const Feeding := preload("res://scripts/fishing/Feeding.gd")
+const MapCatalog := preload("res://maps/MapCatalog.gd")
+
+var checks := 0
+var failures := 0
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func check(ok: bool, description: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		printerr("BOOK_HINTS_FAIL: ", description)
+
+
+func load_catalog() -> Array:
+	var parser := JSON.new()
+	if parser.parse(FileAccess.get_file_as_string("res://catalog.json")) != OK:
+		return []
+	return parser.data if parser.data is Array else []
+
+
+func row_of(catalog: Array, species_id: String) -> int:
+	for i in catalog.size():
+		if str(catalog[i].get("species_id", "")) == species_id:
+			return i
+	return -1
+
+
+func nothing(_weights: Array) -> Array:
+	return [0]
+
+
+func run() -> void:
+	var catalog := load_catalog()
+	check(catalog.size() == 160, "the catalog loads")
+
+	var carp := row_of(catalog, "crucian_carp")
+	check(", ".join(BookHints.places_for(catalog, carp)) == "산빛 저수지, 솔개 물굽이, 후지 호숫가", "crucian carp bites at three places: %s" % str(BookHints.places_for(catalog, carp)))
+	check(BookHints.line(catalog, carp) == "산빛 저수지·솔개 물굽이 외 1곳  ·  새벽·저녁에 잘 물어요", "the carp line: %s" % BookHints.line(catalog, carp))
+	var catfish := row_of(catalog, "mid_latitude_catfish")
+	check(BookHints.line(catalog, catfish).ends_with("새벽·저녁·밤에 잘 물어요"), "the catfish bites best from dusk through dawn: %s" % BookHints.line(catalog, catfish))
+	var shiri := row_of(catalog, "shiri")
+	check(BookHints.line(catalog, shiri) == "산빛 저수지·물안개 계곡  ·  낮에 잘 물어요", "a small day fish bites best in the day: %s" % BookHints.line(catalog, shiri))
+	var minnow := row_of(catalog, "mid_latitude_minnow")
+	check(BookHints.line(catalog, minnow) == "산빛 저수지  ·  낮에 잘 물어요", "one place needs no count: %s" % BookHints.line(catalog, minnow))
+
+	var plain := -1
+	for i in catalog.size():
+		if Feeding.group_of(str(catalog[i].get("species_id", ""))).is_empty():
+			plain = i
+			break
+	check(plain >= 0 and BookHints.best_times(str(catalog[plain].species_id)).is_empty() and not BookHints.line(catalog, plain).contains("잘 물어요"), "a fish with the usual odds all day gets no time")
+	check(BookHints.best_times("").is_empty() and BookHints.best_times("not_a_fish").is_empty(), "an unknown fish gets no time")
+
+	var everywhere := true
+	var counted := true
+	for i in catalog.size():
+		var places := BookHints.places_for(catalog, i)
+		if places.is_empty():
+			everywhere = false
+		for place in MapCatalog.PLACES:
+			var bites := BiteModel.place_share(place.species, catalog[i], i) > 0.0
+			if bites != places.has(str(place.title)):
+				counted = false
+		var said := BookHints.line(catalog, i)
+		if places.size() > BookHints.SHOWN_PLACES and not said.contains("외 %d곳" % (places.size() - BookHints.SHOWN_PLACES)):
+			counted = false
+	check(everywhere, "every fish in the catalog bites somewhere the game can go")
+	check(counted, "every line names exactly the places whose weights let the fish bite")
+
+	check(BookHints.places_for(catalog, carp, Callable(self, "nothing")).is_empty() and BookHints.line(catalog, carp, Callable(self, "nothing")) == "", "a fish that can't bite anywhere in this mode gets no hint")
+	check(BookHints.places_for(catalog, -1).is_empty() and BookHints.places_for(catalog, catalog.size()).is_empty(), "rows outside the catalog get no places")
+	print("BOOK_HINTS_TRIAL: %d checks, %d failures" % [checks, failures])
+	quit(0 if failures == 0 else 1)

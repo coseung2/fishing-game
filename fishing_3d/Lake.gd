@@ -60,6 +60,7 @@ var pending={}
 const CatchJournal=preload('res://scripts/save/CatchJournal.gd')
 const CatchLog=preload('res://scripts/records/CatchLog.gd')
 const CatchLogPanel=preload('res://scripts/records/CatchLogPanel.gd')
+const BookHints=preload('res://scripts/records/BookHints.gd')
 const LOG_UNAVAILABLE := '이 창에서는 조과 일지를 열 수 없어요.'
 ## The catch log pages: the list, the requests, then one page per fish.
 const LOG_FIXED_PAGES := 2
@@ -844,7 +845,9 @@ func _render_library() -> void:
 					var detail: String=str(species.depth_min)+' ~ '+str(species.depth_max)+' m' if notice.is_empty() else '현실: '+notice
 					rows+=species.name+'    ·    '+detail+'    /    최고 %.1f cm  %s'%[longest,SizeClass.NAMES[SizeClass.of(i,longest)]]+'\n'
 				else:
-					rows+='미발견\n'
+					# Where a missing fish bites and when it bites best.
+					var hint_line:=BookHints.line(f.catalog,i,catchable_species_weights)
+					rows+='미발견'+(BookHints.SEP+hint_line if not hint_line.is_empty() else '')+'\n'
 		elif i>=start and i<end:
 			rows+='%s     %d마리     최대 %.1f cm\n'%[f.catalog[i].name,count,longest]
 	hint.text=rows
