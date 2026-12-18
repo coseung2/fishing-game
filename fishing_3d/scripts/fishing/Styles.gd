@@ -111,6 +111,18 @@ const STYLES := {
 				"title": "여 위 중층을 훑어요", "hint": "방어와 부시리가 잘 물어요"},
 		],
 	},
+	"jeju_rocks": {
+		"title": "갯바위 찌낚시",
+		"tip": "갯바위 가장자리를 중층 찌로 흘리면 벵에돔과 자리돔이, 깊어지는 골 바닥에 바닥 채비를 넣으면 돌돔과 참돔이 잘 물어요",
+		"rules": [
+			{"columns": ["mid"], "spots": ["edge", "dropoff"],
+				"species": {"bengedom": 1.8, "jaridom": 1.6, "benjari": 1.6},
+				"title": "갯바위 가장자리를 중층 찌가 흘러요", "hint": "벵에돔과 자리돔이 잘 물어요"},
+			{"columns": ["bottom"], "spots": ["dropoff", "deep"],
+				"species": {"doldom": 1.8, "chamdom": 1.6, "jabari": 1.6},
+				"title": "깊어지는 골 바닥에 채비가 닿았어요", "hint": "돌돔과 참돔이 잘 물어요"},
+		],
+	},
 	"casimbu_riffle": {
 		"title": "여울 아래 소 찌낚시",
 		"tip": "바위턱 앞 깊어지는 골에 찌를 깊게 흘려요",

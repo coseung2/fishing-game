@@ -7329,5 +7329,950 @@
       "source": "https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)",
       "checked_on": "2026-12-18"
     }
+  },
+  {
+    "species_id": "benjari",
+    "name": "벤자리",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "harbor_breakwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "uncommon",
+    "value": 37,
+    "appeal": 9,
+    "color": "#a8a390",
+    "speed": 1.02,
+    "difficulty": 44,
+    "pattern": "dive",
+    "depth_min": 1.5,
+    "depth_max": 10.0,
+    "body_group": "carp_like",
+    "nominal_cm": 24,
+    "grams_per_cm3": 0.00664,
+    "leaps": false,
+    "model": "benjari",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "saturation": 0.92,
+        "mark_gain": 1.1
+      },
+      "big": {
+        "light": 0.96,
+        "saturation": 1.06
+      },
+      "trophy": {
+        "light": 0.92,
+        "contrast": 1.05,
+        "mark_gain": 0.75
+      }
+    },
+    "vary": {
+      "shift": 0.85,
+      "blotch": 0.12,
+      "marks": 0.8,
+      "warmth": 1.1,
+      "build": 0.95
+    }
+  },
+  {
+    "species_id": "beomdom",
+    "name": "범돔",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "harbor_breakwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "uncommon",
+    "value": 31,
+    "appeal": 13,
+    "color": "#d9c77a",
+    "speed": 0.95,
+    "difficulty": 40,
+    "pattern": "dash",
+    "depth_min": 1.0,
+    "depth_max": 6.0,
+    "body_group": "carp_like",
+    "nominal_cm": 12,
+    "grams_per_cm3": 0.01349,
+    "leaps": false,
+    "model": "beomdom",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "saturation": 0.94,
+        "mark_gain": 0.95
+      },
+      "big": {
+        "light": 0.96,
+        "saturation": 1.06,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.92,
+        "saturation": 1.1,
+        "contrast": 1.08
+      }
+    },
+    "vary": {
+      "shift": 0.7,
+      "blotch": 0.1,
+      "marks": 0.9,
+      "warmth": 1.1,
+      "build": 1.0
+    }
+  },
+  {
+    "species_id": "borimyeol",
+    "name": "보리멸",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "harbor_breakwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "nominal_cm": 18,
+    "grams_per_cm3": 0.0075,
+    "rarity": "common",
+    "value": 20,
+    "appeal": 6,
+    "color": "#c9b58e",
+    "speed": 1.0,
+    "difficulty": 23,
+    "pattern": "steady",
+    "depth_min": 1,
+    "depth_max": 10,
+    "body_group": "minnow_like",
+    "leaps": false,
+    "vary": {
+      "shift": 0.7,
+      "blotch": 0.16,
+      "marks": 0.85,
+      "warmth": 1.0,
+      "build": 0.9
+    },
+    "model": "borimyeol",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "saturation": 0.88
+      },
+      "trophy": {
+        "saturation": 1.1,
+        "contrast": 1.08
+      }
+    }
+  },
+  {
+    "species_id": "bulkbari",
+    "name": "붉바리",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "harbor_breakwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "rare",
+    "value": 76,
+    "appeal": 16,
+    "color": "#a5644d",
+    "speed": 0.87,
+    "difficulty": 62,
+    "pattern": "dive",
+    "depth_min": 1.8,
+    "depth_max": 9.0,
+    "body_group": "carp_like",
+    "nominal_cm": 28,
+    "grams_per_cm3": 0.0276,
+    "leaps": false,
+    "model": "bulkbari",
+    "looks": {
+      "young": {
+        "light": 1.08,
+        "saturation": 0.9,
+        "mark_gain": 1.05
+      },
+      "big": {
+        "light": 0.95,
+        "saturation": 1.1,
+        "contrast": 1.06
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.15,
+        "contrast": 1.1
+      }
+    },
+    "vary": {
+      "shift": 0.9,
+      "blotch": 0.25,
+      "marks": 0.85,
+      "warmth": 1.2,
+      "build": 1.0
+    }
+  },
+  {
+    "species_id": "chamdom",
+    "name": "참돔",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "harbor_breakwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "uncommon",
+    "value": 42,
+    "appeal": 11,
+    "color": "#c94b45",
+    "speed": 1.06,
+    "difficulty": 58,
+    "pattern": "dash",
+    "depth_min": 2.0,
+    "depth_max": 15.0,
+    "body_group": "carp_like",
+    "nominal_cm": 32,
+    "grams_per_cm3": 0.0143,
+    "leaps": false,
+    "model": "chamdom",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "saturation": 0.8,
+        "tint": [
+          1.02,
+          1.0,
+          0.96
+        ],
+        "mark_gain": 1.0
+      },
+      "big": {
+        "saturation": 1.06,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.1,
+        "contrast": 1.12,
+        "tint": [
+          0.98,
+          0.99,
+          1.02
+        ],
+        "mark_gain": 1.06
+      }
+    },
+    "vary": {
+      "shift": 0.7,
+      "blotch": 0.14,
+      "marks": 0.85,
+      "warmth": 1.0,
+      "build": 0.95
+    }
+  },
+  {
+    "species_id": "dokgasichi",
+    "name": "독가시치",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "harbor_breakwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "uncommon",
+    "value": 33,
+    "appeal": 12,
+    "color": "#969a6b",
+    "speed": 0.88,
+    "difficulty": 46,
+    "pattern": "dash",
+    "depth_min": 1.2,
+    "depth_max": 8.0,
+    "body_group": "carp_like",
+    "nominal_cm": 22,
+    "grams_per_cm3": 0.01671,
+    "leaps": false,
+    "model": "dokgasichi",
+    "looks": {
+      "young": {
+        "light": 1.08,
+        "saturation": 0.92,
+        "mark_gain": 1.02
+      },
+      "big": {
+        "light": 0.95,
+        "saturation": 1.08,
+        "contrast": 1.04
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.12,
+        "contrast": 1.08,
+        "tint": [
+          1.02,
+          1.0,
+          0.96
+        ]
+      }
+    },
+    "vary": {
+      "shift": 1.0,
+      "blotch": 0.3,
+      "marks": 0.75,
+      "warmth": 1.15,
+      "build": 1.0
+    }
+  },
+  {
+    "species_id": "doldom",
+    "name": "돌돔",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "harbor_breakwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "uncommon",
+    "value": 38,
+    "appeal": 10,
+    "color": "#56544f",
+    "speed": 0.95,
+    "difficulty": 56,
+    "pattern": "dive",
+    "depth_min": 1.0,
+    "depth_max": 8.0,
+    "body_group": "carp_like",
+    "nominal_cm": 26,
+    "grams_per_cm3": 0.0206,
+    "leaps": false,
+    "model": "doldom",
+    "looks": {
+      "young": {
+        "light": 1.05,
+        "saturation": 1.08,
+        "tint": [
+          1.05,
+          1.0,
+          0.9
+        ],
+        "mark_gain": 1.04
+      },
+      "big": {
+        "saturation": 1.05,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.08,
+        "contrast": 1.12,
+        "mark_gain": 1.06
+      }
+    },
+    "vary": {
+      "shift": 0.45,
+      "blotch": 0.14,
+      "marks": 0.85,
+      "warmth": 1.0,
+      "build": 0.95
+    }
+  },
+  {
+    "species_id": "gaebollak",
+    "name": "개볼락",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "harbor_breakwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "common",
+    "value": 19,
+    "appeal": 7,
+    "color": "#7d5c46",
+    "speed": 0.81,
+    "difficulty": 48,
+    "pattern": "dive",
+    "depth_min": 1.5,
+    "depth_max": 8.5,
+    "body_group": "carp_like",
+    "nominal_cm": 20,
+    "grams_per_cm3": 0.0192,
+    "leaps": false,
+    "model": "gaebollak",
+    "looks": {
+      "young": {
+        "light": 1.08,
+        "saturation": 0.92
+      },
+      "big": {
+        "light": 0.95,
+        "contrast": 1.06,
+        "mark_gain": 1.05
+      },
+      "trophy": {
+        "light": 0.89,
+        "contrast": 1.1,
+        "tint": [
+          0.99,
+          0.97,
+          0.94
+        ]
+      }
+    },
+    "vary": {
+      "shift": 1.1,
+      "blotch": 0.4,
+      "marks": 0.8,
+      "warmth": 1.2,
+      "build": 1.05
+    }
+  },
+  {
+    "species_id": "gangdamdom",
+    "name": "강담돔",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "harbor_breakwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "rare",
+    "value": 52,
+    "appeal": 12,
+    "color": "#8a7f70",
+    "speed": 0.98,
+    "difficulty": 60,
+    "pattern": "steady",
+    "depth_min": 2.0,
+    "depth_max": 15.0,
+    "body_group": "carp_like",
+    "nominal_cm": 32,
+    "grams_per_cm3": 0.0207,
+    "leaps": false,
+    "model": "gangdamdom",
+    "looks": {
+      "young": {
+        "light": 1.05,
+        "saturation": 1.02,
+        "mark_gain": 1.02
+      },
+      "big": {
+        "saturation": 1.05,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.1,
+        "contrast": 1.12,
+        "mark_gain": 1.06
+      }
+    },
+    "vary": {
+      "shift": 0.8,
+      "blotch": 0.18,
+      "marks": 0.85,
+      "warmth": 1.0,
+      "build": 0.95,
+      "freckle": 0.35
+    }
+  },
+  {
+    "species_id": "hokdom",
+    "name": "혹돔",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "harbor_breakwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "nominal_cm": 35,
+    "grams_per_cm3": 0.0144,
+    "rarity": "rare",
+    "value": 88,
+    "appeal": 16,
+    "color": "#b4544a",
+    "speed": 1.04,
+    "difficulty": 72,
+    "pattern": "dive",
+    "depth_min": 5,
+    "depth_max": 25,
+    "body_group": "carp_like",
+    "leaps": false,
+    "vary": {
+      "shift": 0.7,
+      "blotch": 0.18,
+      "marks": 0.85,
+      "warmth": 1.0,
+      "build": 0.95
+    },
+    "model": "hokdom",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "saturation": 0.88
+      },
+      "trophy": {
+        "saturation": 1.1,
+        "contrast": 1.08
+      }
+    }
+  },
+  {
+    "species_id": "jabari",
+    "name": "자바리",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "harbor_breakwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "rare",
+    "value": 108,
+    "appeal": 18,
+    "color": "#5f5548",
+    "speed": 0.74,
+    "difficulty": 74,
+    "pattern": "dive",
+    "depth_min": 3.0,
+    "depth_max": 14.0,
+    "body_group": "carp_like",
+    "nominal_cm": 50,
+    "grams_per_cm3": 0.01712,
+    "leaps": false,
+    "model": "jabari",
+    "looks": {
+      "young": {
+        "light": 1.05,
+        "saturation": 0.95,
+        "mark_gain": 1.15
+      },
+      "big": {
+        "light": 0.95,
+        "saturation": 1.06,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.89,
+        "contrast": 1.12,
+        "mark_gain": 1.1
+      }
+    },
+    "vary": {
+      "shift": 1.0,
+      "blotch": 0.3,
+      "marks": 0.8,
+      "warmth": 1.15,
+      "build": 1.05
+    }
+  },
+  {
+    "species_id": "jaridom",
+    "name": "자리돔",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "harbor_breakwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "nominal_cm": 10,
+    "grams_per_cm3": 0.0178,
+    "rarity": "common",
+    "value": 12,
+    "appeal": 5,
+    "color": "#7a6142",
+    "speed": 0.94,
+    "difficulty": 17,
+    "pattern": "steady",
+    "depth_min": 2,
+    "depth_max": 15,
+    "body_group": "carp_like",
+    "leaps": false,
+    "vary": {
+      "shift": 0.7,
+      "blotch": 0.14,
+      "marks": 0.85,
+      "warmth": 1.0,
+      "build": 0.95
+    },
+    "model": "jaridom",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "saturation": 0.88
+      },
+      "trophy": {
+        "saturation": 1.1,
+        "contrast": 1.08
+      }
+    }
+  },
+  {
+    "species_id": "maljwichi",
+    "name": "말쥐치",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "harbor_breakwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "common",
+    "value": 21,
+    "appeal": 6,
+    "color": "#6f7780",
+    "speed": 0.98,
+    "difficulty": 36,
+    "pattern": "steady",
+    "depth_min": 1.5,
+    "depth_max": 9.0,
+    "body_group": "carp_like",
+    "nominal_cm": 20,
+    "grams_per_cm3": 0.01254,
+    "leaps": false,
+    "model": "maljwichi",
+    "looks": {
+      "young": {
+        "light": 1.1,
+        "saturation": 0.9
+      },
+      "big": {
+        "light": 0.94,
+        "contrast": 1.06
+      },
+      "trophy": {
+        "light": 0.88,
+        "saturation": 1.1,
+        "tint": [
+          0.97,
+          1.0,
+          1.03
+        ]
+      }
+    },
+    "vary": {
+      "shift": 1.3,
+      "blotch": 0.35,
+      "marks": 0.7,
+      "warmth": 1.1,
+      "build": 0.95
+    }
+  },
+  {
+    "species_id": "miyeokchi",
+    "name": "미역치",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "harbor_breakwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "uncommon",
+    "value": 23,
+    "appeal": 15,
+    "color": "#b5563a",
+    "speed": 0.66,
+    "difficulty": 34,
+    "pattern": "steady",
+    "depth_min": 0.8,
+    "depth_max": 4.0,
+    "body_group": "carp_like",
+    "nominal_cm": 7,
+    "grams_per_cm3": 0.01717,
+    "leaps": false,
+    "model": "miyeokchi",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "saturation": 0.92
+      },
+      "big": {
+        "light": 0.95,
+        "saturation": 1.08,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.12,
+        "contrast": 1.08
+      }
+    },
+    "vary": {
+      "shift": 1.2,
+      "blotch": 0.4,
+      "marks": 0.75,
+      "warmth": 1.2,
+      "build": 1.0
+    }
+  },
+  {
+    "species_id": "neungseongeo",
+    "name": "능성어",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "harbor_breakwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "rare",
+    "value": 88,
+    "appeal": 17,
+    "color": "#6d6455",
+    "speed": 0.83,
+    "difficulty": 66,
+    "pattern": "dive",
+    "depth_min": 2.5,
+    "depth_max": 12.0,
+    "body_group": "carp_like",
+    "nominal_cm": 42,
+    "grams_per_cm3": 0.00942,
+    "leaps": false,
+    "model": "neungseongeo",
+    "looks": {
+      "young": {
+        "light": 1.08,
+        "saturation": 0.95,
+        "mark_gain": 1.1
+      },
+      "big": {
+        "light": 0.95,
+        "saturation": 1.05,
+        "contrast": 1.06
+      },
+      "trophy": {
+        "light": 0.9,
+        "contrast": 1.1,
+        "mark_gain": 0.8
+      }
+    },
+    "vary": {
+      "shift": 0.8,
+      "blotch": 0.22,
+      "marks": 0.8,
+      "warmth": 1.15,
+      "build": 1.0
+    }
+  },
+  {
+    "species_id": "nollaegi",
+    "name": "놀래기",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "harbor_breakwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "nominal_cm": 12,
+    "grams_per_cm3": 0.0119,
+    "rarity": "common",
+    "value": 14,
+    "appeal": 7,
+    "color": "#a0764f",
+    "speed": 0.98,
+    "difficulty": 21,
+    "pattern": "steady",
+    "depth_min": 1,
+    "depth_max": 10,
+    "body_group": "carp_like",
+    "leaps": false,
+    "vary": {
+      "shift": 0.7,
+      "blotch": 0.22,
+      "marks": 0.85,
+      "warmth": 1.0,
+      "build": 0.95
+    },
+    "model": "nollaegi",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "saturation": 0.88
+      },
+      "trophy": {
+        "saturation": 1.1,
+        "contrast": 1.08
+      }
+    }
+  },
+  {
+    "species_id": "samsegi",
+    "name": "삼세기",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "harbor_breakwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "uncommon",
+    "value": 27,
+    "appeal": 14,
+    "color": "#8a6f55",
+    "speed": 0.62,
+    "difficulty": 45,
+    "pattern": "dive",
+    "depth_min": 2.5,
+    "depth_max": 11.0,
+    "body_group": "carp_like",
+    "nominal_cm": 22,
+    "grams_per_cm3": 0.01762,
+    "leaps": false,
+    "model": "samsegi",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "saturation": 0.94
+      },
+      "big": {
+        "light": 0.94,
+        "saturation": 1.05,
+        "contrast": 1.08
+      },
+      "trophy": {
+        "light": 0.88,
+        "contrast": 1.12,
+        "mark_gain": 1.12
+      }
+    },
+    "vary": {
+      "shift": 1.4,
+      "blotch": 0.45,
+      "marks": 0.8,
+      "warmth": 1.2,
+      "build": 1.05
+    }
+  },
+  {
+    "species_id": "seongdae",
+    "name": "성대",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "harbor_breakwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "nominal_cm": 22,
+    "grams_per_cm3": 0.00833,
+    "rarity": "uncommon",
+    "value": 31,
+    "appeal": 11,
+    "color": "#b5573f",
+    "speed": 0.92,
+    "difficulty": 39,
+    "pattern": "steady",
+    "depth_min": 4,
+    "depth_max": 20,
+    "body_group": "carp_like",
+    "leaps": false,
+    "vary": {
+      "shift": 0.7,
+      "blotch": 0.22,
+      "marks": 0.85,
+      "warmth": 1.0,
+      "build": 0.95
+    },
+    "model": "seongdae",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "saturation": 0.88
+      },
+      "trophy": {
+        "saturation": 1.1,
+        "contrast": 1.08
+      }
+    }
+  },
+  {
+    "species_id": "sseombaengi",
+    "name": "쏨뱅이",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "harbor_breakwater"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "uncommon",
+    "value": 34,
+    "appeal": 9,
+    "color": "#9b5b3d",
+    "speed": 0.8,
+    "difficulty": 46,
+    "pattern": "steady",
+    "depth_min": 1.5,
+    "depth_max": 10.0,
+    "body_group": "carp_like",
+    "nominal_cm": 18,
+    "grams_per_cm3": 0.0169,
+    "leaps": false,
+    "model": "sseombaengi",
+    "looks": {
+      "young": {
+        "light": 1.08,
+        "saturation": 0.94,
+        "contrast": 1.04
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.1,
+        "contrast": 1.12,
+        "tint": [
+          1.05,
+          0.98,
+          0.92
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.9,
+      "blotch": 0.4,
+      "marks": 0.85,
+      "freckle": 0.25,
+      "warmth": 2.0,
+      "build": 1.0
+    }
   }
 ]
