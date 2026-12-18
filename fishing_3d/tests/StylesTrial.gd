@@ -52,12 +52,12 @@ func _run() -> void:
 	var catalog: Array = actor.catalog
 
 	# Every place that reads spots has a way of fishing, and only those do.
-	var styled: Array = Styles.STYLES.keys()
-	styled.sort()
-	var spotted: Array = Spots.PLACES.duplicate()
-	spotted.sort()
-	_check(styled == spotted, "ways of fishing are exactly the places that read spots")
-	for id in styled:
+	var styled_places: Array = Styles.STYLES.keys()
+	styled_places.sort()
+	var spot_places: Array = Spots.PLACES.duplicate()
+	spot_places.sort()
+	_check(styled_places == spot_places, "ways of fishing are exactly the places that read spots")
+	for id in styled_places:
 		_check(MapCatalog.index_of(id) >= 0, "%s is a real place" % id)
 	_check(not Styles.has_style("sanbit_reservoir"), "Sanbit keeps its plain draw")
 
