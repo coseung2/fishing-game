@@ -288,7 +288,7 @@ func _catch_entry(i:int,cm:float) -> Dictionary:
 		'rig':_cast_rig,'bait':_cast_bait,'place':_spot_place}
 	if _cast_spotted:
 		entry['spot']=str(spot_conditions.get('spot',Spots.OPEN))
-	for key in ['time','weather']:
+	for key in ['time','weather','tide']:
 		if bite_conditions.has(key):
 			entry[key]=str(bite_conditions[key])
 	return entry
