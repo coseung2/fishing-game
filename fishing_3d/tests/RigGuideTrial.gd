@@ -36,7 +36,7 @@ func _same(a: float, b: float) -> bool:
 
 
 func _run() -> void:
-	var actor = load("res://Angling.gd").new()
+	var actor = Angler.new()
 	actor.notice.connect(func(text): notices.append(text))
 	var catalog: Array = actor.catalog
 	var traits: Dictionary = actor._bite_traits
@@ -153,6 +153,14 @@ func _run() -> void:
 	actor.set_rig("lure")
 	var lure_line := RigGuide.line(catalog, breakwater, "lure", traits, "worm")
 	_check(notices[-1] == "Z · %s · %s" % [Rigs.info("lure").title, Rigs.info("lure").hint if lure_line.is_empty() else lure_line], "Z on the lure with a free cast speaks for the lure")
+	# The guide and the cast pick the same rig for every rig and bait source.
+	for source in [[false, false], [true, false], [true, true]]:
+		actor._managed_cast = source[0]
+		actor._free_bait = source[1]
+		for id in Rigs.ORDER:
+			actor.rig = id
+			actor._bite_bait(actor._guide_bait())
+			_check(actor._cast_rig == actor._guide_rig(id), "the guide and the cast agree on %s (shop %s, free %s)" % [id, source[0], source[1]])
 	actor._managed_cast = false
 	actor._free_bait = false
 	actor.species_weights = sanbit

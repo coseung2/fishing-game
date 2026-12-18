@@ -154,9 +154,13 @@ func set_rig(id: String) -> bool:
 
 ## The rig the next cast will most likely be fished on, as _bite_bait picks it.
 func _guide_rig(id: String) -> String:
-	if _managed_cast and not _free_bait and not str(Rigs.info(id).bait).is_empty():
-		return Rigs.DEFAULT
-	return id
+	return Rigs.DEFAULT if _shop_bait_swaps(id) else id
+
+## True when a working shop hands out the bait and the rig brings its own (the
+## lure): that cast keeps the shop's bait and is fished on the plain float.
+## The Z guide (_guide_rig) and the cast (_bite_bait) both ask this.
+func _shop_bait_swaps(id: String) -> bool:
+	return _managed_cast and not _free_bait and not str(Rigs.info(id).bait).is_empty()
 
 ## The bait the next cast will most likely fish with: the bait a working
 ## shop handed out on the last cast while it still decides, otherwise the
@@ -194,7 +198,7 @@ func _bite_bait(chosen: String) -> String:
 	var rig_bait: String=Rigs.info(rig).bait
 	if rig_bait.is_empty():
 		return chosen
-	if _managed_cast and not _free_bait:
+	if _shop_bait_swaps(rig):
 		_cast_rig=Rigs.DEFAULT
 		return chosen
 	return rig_bait

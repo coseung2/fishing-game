@@ -17,7 +17,9 @@ const UNCAUGHT := "아직 잡은 기록이 없어요"
 
 
 ## How one condition is spoken of: a place, spot, rig or bait by its own name,
-## anything else (time, weather) by its id until those have words.
+## anything else (time, weather) by its id until those have words. Giving a
+## kind of condition words here and adding it to SHOWN_FIELDS go together, so
+## the page names it as soon as it is shown.
 static func word(field: String, id: String) -> String:
 	match field:
 		"place":
@@ -30,6 +32,12 @@ static func word(field: String, id: String) -> String:
 		"bait":
 			return str(BAIT_WORDS.get(id, id))
 	return id
+
+
+## Whether the page speaks of this kind of condition: the count in the list
+## and the learned lines both ask this, so they always agree.
+static func _shown(field: String) -> bool:
+	return field in SHOWN_FIELDS
 
 
 static func _name(catalog: Array, species_id: String) -> String:
@@ -57,7 +65,7 @@ static func summary(book: CatchLog, catalog: Array) -> PackedStringArray:
 		var known := 0
 		var seen := book.learned(species_id)
 		for field in seen:
-			if field in SHOWN_FIELDS:
+			if _shown(field):
 				known += seen[field].size()
 		out.append("%s · 최고 %.1fcm · 알아낸 조건 %d가지" % [_name(catalog, species_id), float(top.cm), known])
 	if out.is_empty():
@@ -93,7 +101,7 @@ static func learned(book: CatchLog, species_id: String) -> PackedStringArray:
 	var out := PackedStringArray()
 	var seen := book.learned(species_id)
 	for field in CatchLog.FIELDS:
-		if not seen.has(field) or not (field in SHOWN_FIELDS):
+		if not seen.has(field) or not _shown(field):
 			continue
 		var words := PackedStringArray()
 		for id in seen[field]:
