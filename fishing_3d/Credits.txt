@@ -150,3 +150,5 @@ https://polyhaven.com/a/pine_sapling_medium
 https://polyhaven.com/a/island_tree_02
 https://polyhaven.com/a/fir_tree_01
 https://polyhaven.com/a/island_tree_01
+https://polyhaven.com/a/coast_sand_01
+https://polyhaven.com/a/coast_sand_04

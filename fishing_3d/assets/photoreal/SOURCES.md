@@ -24,6 +24,12 @@ Poly Haven CC0 2K 원본(JPG)을 저장소 밖 `~/Sanbit-originals/photoreal`에
 | sparse_grass_arm_2k.jpg | 3835537 | f498dcdbfd1c29b6c36232fc56e69d467be7d6d1d180d2a294138d9c725d6b66 |
 | sparse_grass_diff_2k.jpg | 3733797 | 3b655de96161164bf2324e136b3409ad8417c9f94750bc008e9c93ee507c2fac |
 | sparse_grass_nor_gl_2k.jpg | 5892473 | 5539a5913653a106a4e8a699a1d288f0b41907775b5fb36156ef5be2e937718b |
+| coast_sand_01_diff_2k.jpg | 3552676 | e1c37ea8b4282fda612b0584d864ca4eef2da28c2fa9f3930cad9209414eb979 |
+| coast_sand_01_nor_gl_2k.jpg | 4630126 | e5b1430c751727c8ab0332adfd8960c48342936146de258aa9b7736630cdbb62 |
+| coast_sand_01_arm_2k.jpg | 2698547 | 0e1cc154bc6163f1f7f48aa4839876f6cae84b5b53f9ac3c2bf4c54057373e00 |
+| coast_sand_04_diff_2k.jpg | 4264697 | 02744081f9aef538b829b00db8ef9d5a11d25c22fc439d5acb4c4353d7dcd4dc |
+| coast_sand_04_nor_gl_2k.jpg | 5418999 | c2cd2fdd652229e0f4978ac7d6db2935d9845bcccb3dadecb01d6005221e17df |
+| coast_sand_04_arm_2k.jpg | 3646398 | 40ea69a79f8f88a1158ca62c3211f54a756e6014b835415021469b225d47f6c4 |
 
 ## 나무 임포스터
 
