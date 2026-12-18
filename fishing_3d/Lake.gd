@@ -736,14 +736,16 @@ func choose_outing(step: int) -> bool:
 		picker.refresh()
 		return false
 	clock.start_outing(GameClock.period_after(clock.period(),step))
-	var stale:=PERIOD_NEWS.values()+Tides.NEWS.values()
+	_drop_notices(PERIOD_NEWS.values()+Tides.NEWS.values())
+	_sync_bite_conditions()
+	picker.refresh()
+	return true
+## Takes the given lines out of the news that waits for the rod to rest.
+func _drop_notices(stale: Array) -> void:
 	var kept: Array[String]=[]
 	for line in _later_notices:
 		if not stale.has(line): kept.append(line)
 	_later_notices=kept
-	_sync_bite_conditions()
-	picker.refresh()
-	return true
 func _angling_notice(text: String) -> void:
 	if screen in ['lift','release','result']:
 		_later_notices.append(text)
@@ -2239,6 +2241,8 @@ func _arrive() -> void:
 	p.bound=w.walk_radius
 	f.species_weights=_species_weights_here()
 	weather.arrive(map_id)
+	# News of the tide belongs to the water it was heard at.
+	_drop_notices(Tides.NEWS.values())
 	_sync_bite_conditions()
 	_ambience=w.ambience()
 	_apply_beds()

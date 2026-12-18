@@ -6,9 +6,11 @@ extends RefCounted
 ## The tide turns twice a game day, so a cycle is 720 game minutes: low
 ## water, the flood (rising), high water, the ebb (falling). The real cycle is
 ## about 12 h 25 min; 720 keeps the same tides at the same hour every game
-## day, so the outing picker's hours always meet the same water. Each sea
-## place has its own offset, so the breakwater and the reef do not turn
-## together. Freshwater places have no tide and pass no condition.
+## day, so the outing picker's hours always meet the same water (the day and
+## night outings, twelve hours apart, meet the same stage). Each sea place has
+## its own offset, so the breakwater and the reef do not turn together, and
+## the boat's is set so its dawn, day and dusk outings meet three different
+## stages. Freshwater places have no tide and pass no condition.
 ##
 ## Moving water feeds the hunters and the shoal fish, the rising flood brings
 ## the gobies and mudskippers up the flat, and the rock and reef fish feed best
@@ -34,7 +36,7 @@ const NEWS := {
 const PLACES := {
 	"estuary_breakwater": 120.0,
 	"tidal_flat": 0.0,
-	"open_sea": 240.0,
+	"open_sea": 700.0,
 	"jeju_rocks": 330.0,
 }
 
@@ -79,18 +81,6 @@ static func stage_at(place_id: String, minute: float) -> String:
 	return found
 
 
-## Game minutes until the stage after the current one starts, or -1 where
-## there is no tide.
-static func minutes_to_turn(place_id: String, minute: float) -> float:
-	if stage_at(place_id, minute).is_empty():
-		return -1.0
-	var since := fposmod(minute - float(PLACES[place_id]), CYCLE)
-	for start in STARTS:
-		if float(start[0]) > since:
-			return float(start[0]) - since
-	return CYCLE - since
-
-
 static func word(stage: String) -> String:
 	return str(WORDS.get(stage, ""))
 
@@ -103,12 +93,3 @@ static func bite_traits() -> Dictionary:
 		for species_id in info.species:
 			out[species_id] = {"tide": (info.tide as Dictionary).duplicate()}
 	return out
-
-
-## The group a species feeds with at the tide, or "" for one the tide leaves
-## alone.
-static func group_of(species_id: String) -> String:
-	for group in GROUPS:
-		if species_id in GROUPS[group].species:
-			return group
-	return ""

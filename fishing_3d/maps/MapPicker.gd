@@ -6,6 +6,7 @@ extends PanelContainer
 const FONT=preload('res://Gowun.ttf')
 const MapCatalog=preload('res://maps/MapCatalog.gd')
 const GameClock=preload('res://scripts/fishing/GameClock.gd')
+const Tides=preload('res://scripts/fishing/Tides.gd')
 var game
 var place_name:=Label.new()
 var region:=Label.new()
@@ -113,12 +114,15 @@ func refresh() -> void:
 	later.disabled=not resting
 	hour.text=_hour_line(resting)
 
-## The part of the day and the hour the clock is at, with how to change it,
-## kept short enough to fit between the arrows without widening the panel.
+## The part of the day and the hour the clock is at, the tide there at a sea
+## place, and how to change it, kept short enough to fit between the arrows
+## without widening the panel (about 370 px at this size with the tide).
 func _hour_line(resting: bool) -> String:
 	var clock=game.get('clock')
 	if clock==null: return ''
 	var now:='시간대 %s  %s' % [GameClock.WORDS[clock.period()],clock.text()]
+	var tide:=Tides.word(Tides.stage_at(chosen(),clock.minute))
+	if not tide.is_empty(): now+='  ·  '+tide
 	return now+('  ·  위아래 키로 변경' if resting else '  ·  채비 거둔 뒤 변경')
 
 ## Species that bite at the place, marking the ones this save already holds.
