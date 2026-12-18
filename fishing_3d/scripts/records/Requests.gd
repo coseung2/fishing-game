@@ -25,6 +25,9 @@ const LIST := [
 	{"id": "kinds_10", "title": "물고기 10종 낚기", "kinds": 10},
 ]
 
+## A size request asks at least this size; smaller keys have no lower bound.
+const MIN_SIZE_KEY := "adult"
+
 const DONE_WORD := "완료"
 const NEWS := "의뢰 완료"
 
@@ -37,11 +40,12 @@ static func find(id: String) -> Dictionary:
 
 
 ## The shortest length that counts for a size request, or 0 when the fish is
-## unknown or the size is not one of adult and up (young has no lower bound).
+## unknown or the size is not MIN_SIZE_KEY or bigger. 0 means "not a size
+## request", so a screen can ask size_cm(...) > 0 to tell one.
 static func size_cm(catalog: Array, request: Dictionary) -> float:
 	var row := CatchLog.catalog_row(catalog, str(request.get("species", "")))
 	var size := SizeClass.KEYS.find(str(request.get("size", "")))
-	if row < 0 or size <= 0:
+	if row < 0 or size < SizeClass.KEYS.find(MIN_SIZE_KEY):
 		return 0.0
 	var usual := Profile.nominal_cm_for(row)
 	return snappedf(SizeClass.FROM[size] * usual, .1) if usual > 0 else 0.0
