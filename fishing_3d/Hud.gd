@@ -11,6 +11,9 @@ var history=[]
 var elapsed=0.0
 var box=StyleBoxFlat.new()
 var depth_label:=Label.new()
+## The outing's hour, part of the day and weather, in the top left corner, where
+## the play screen shows nothing else.
+var conditions_label:=Label.new()
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_IGNORE
@@ -32,6 +35,21 @@ func _ready():
 	depth_label.offset_right=144
 	depth_label.offset_top=-93
 	depth_label.offset_bottom=-47
+	conditions_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	conditions_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	conditions_label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	conditions_label.add_theme_font_override('font',FONT)
+	conditions_label.add_theme_font_size_override('font_size',18)
+	conditions_label.add_theme_color_override('font_color',WHITE)
+	conditions_label.add_theme_stylebox_override('normal',box)
+	conditions_label.accessibility_name='시각과 날씨'
+	conditions_label.hide()
+	add_child(conditions_label)
+	conditions_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	conditions_label.offset_left=18
+	conditions_label.offset_right=252
+	conditions_label.offset_top=18
+	conditions_label.offset_bottom=54
 func _process(dt):
 	# Expose the estimate only during the wait after splash.
 	var show_depth:=false
@@ -41,6 +59,11 @@ func _process(dt):
 	if show_depth!=depth_label.visible:
 		depth_label.text='찌 아래 수심 약 %.1f m'%game.f.cast_depth_m if show_depth else ''
 		depth_label.visible=show_depth
+	var show_conditions:bool=visible and game!=null and game.screen=='play'
+	if show_conditions:
+		var said:String=game.conditions_text()
+		if conditions_label.text!=said: conditions_label.text=said
+	if show_conditions!=conditions_label.visible: conditions_label.visible=show_conditions
 	if not visible or not game: return
 	if game.f.phase=='fight':
 		elapsed+=dt

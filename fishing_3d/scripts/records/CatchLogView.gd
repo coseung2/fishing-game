@@ -7,17 +7,18 @@ const CatchLog = preload("res://scripts/records/CatchLog.gd")
 const MapCatalog = preload("res://maps/MapCatalog.gd")
 const Spots = preload("res://scripts/fishing/Spots.gd")
 const Rigs = preload("res://scripts/fishing/Rigs.gd")
+const GameClock = preload("res://scripts/fishing/GameClock.gd")
+const Weathers = preload("res://scripts/fishing/Weathers.gd")
 
 const BAIT_WORDS := {"worm": "지렁이", "shrimp": "새우", "minnow": "미노우", "lure": "루어"}
-## The kinds of condition the page speaks of. Time and weather stay in the log
-## but off the page until they have words of their own.
-const SHOWN_FIELDS := ["place", "spot", "rig", "bait"]
+## The kinds of condition the page speaks of.
+const SHOWN_FIELDS := ["place", "spot", "rig", "bait", "time", "weather"]
 const EMPTY := "아직 조과 일지에 남은 물고기가 없어요"
 const UNCAUGHT := "아직 잡은 기록이 없어요"
 
 
-## How one condition is spoken of: a place, spot, rig or bait by its own name,
-## anything else (time, weather) by its id until those have words. Giving a
+## How one condition is spoken of: a place, spot, rig, bait, part of the day
+## or weather by its own name, and an id with no name as itself. Giving a
 ## kind of condition words here and adding it to SHOWN_FIELDS go together, so
 ## the page names it as soon as it is shown.
 static func word(field: String, id: String) -> String:
@@ -31,6 +32,10 @@ static func word(field: String, id: String) -> String:
 			return str(Rigs.info(id).title) if Rigs.valid(id) else id
 		"bait":
 			return str(BAIT_WORDS.get(id, id))
+		"time":
+			return str(GameClock.WORDS.get(id, id))
+		"weather":
+			return Weathers.word(id)
 	return id
 
 
