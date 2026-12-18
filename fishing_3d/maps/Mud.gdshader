@@ -35,8 +35,8 @@ void fragment(){
 	vec2 cell=floor(p*3.);
 	vec2 f=fract(p*3.)-.5-(vec2(h(cell),h(cell+7.))-.5)*.6;
 	float has=step(.72,h(cell+13.));
-	float hole=has*smoothstep(.08,.04,length(f));
-	float spoil=has*smoothstep(.16,.1,length(f))*(1.-hole);
+	float hole=has*(1.-smoothstep(.04,.08,length(f)));
+	float spoil=has*(1.-smoothstep(.1,.16,length(f)))*(1.-hole);
 	// Drying: pale crust and polygon cracks higher up.
 	vec2 c2=fract(p*.7+fbm(p*.5))-.5;
 	float crack=(1.-wet)*smoothstep(.47,.5,max(abs(c2.x),abs(c2.y)))*smoothstep(.3,.6,fbm(p*.3+8.));

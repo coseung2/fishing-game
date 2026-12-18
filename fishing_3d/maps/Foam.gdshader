@@ -32,5 +32,5 @@ void fragment(){
 	// Fizz left behind as the water drains.
 	foam=max(foam,step(.82,n(vec2(x*6.,UV.y*24.+t*.6)))*inside*.6);
 	ALBEDO=foam_color;
-	ALPHA=clamp(foam*strength,0.,1.)*smoothstep(1.,.6,UV.y);
+	ALPHA=clamp(foam*strength,0.,1.)*(1.-smoothstep(.6,1.,UV.y));
 }

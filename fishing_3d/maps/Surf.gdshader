@@ -18,5 +18,5 @@ void fragment() {
 	float foam = front * smoothstep(0.18, 0.5, lace + (1.0 - abs(UV.y - reach) * 6.0) * 0.4);
 	float wet = smoothstep(reach + 0.25, reach, UV.y) * 0.35;
 	ALBEDO = mix(wet_color, foam_color, clamp(foam * 1.4, 0.0, 1.0));
-	ALPHA = clamp(foam + wet * (1.0 - foam), 0.0, 1.0) * smoothstep(0.0, 0.05, UV.y) * smoothstep(1.0, 0.85, UV.y);
+	ALPHA = clamp(foam + wet * (1.0 - foam), 0.0, 1.0) * smoothstep(0.0, 0.05, UV.y) * (1.-smoothstep(0.85,1.0, UV.y));
 }

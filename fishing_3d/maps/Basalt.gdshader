@@ -36,16 +36,16 @@ void fragment(){
 	// Gas holes of mixed sizes, scattered unevenly: some patches dense, some bare.
 	float patchy=smoothstep(.35,.65,fbm(wp*.9+4.));
 	float pit=min(pits(wp*13.),pits(wp*5.3+2.)*1.6);
-	float hole=smoothstep(.22,.1,pit)*vesicles*patchy;
-	float rim=smoothstep(.3,.22,pit)*(1.-hole)*vesicles*patchy;
+	float hole=(1.-smoothstep(.1,.22,pit))*vesicles*patchy;
+	float rim=(1.-smoothstep(.22,.3,pit))*(1.-hole)*vesicles*patchy;
 	col*=1.-hole*.6;
 	col+=rim*.04;
 	float above=wp.y-wet_line;
 	// Wet band: darker and glossy, with barnacles near its top.
-	float wet=smoothstep(.25,-.15,above);
+	float wet=(1.-smoothstep(-.15,.25,above));
 	float barnacle=step(.86,h(floor(wp*22.)))*smoothstep(-1.2,-.2,above)*wet;
 	// Salt-bleached band just above the swell, then lichen on upward faces.
-	float salt=smoothstep(-.1,.4,above)*smoothstep(1.6,.6,above);
+	float salt=smoothstep(-.1,.4,above)*(1.-smoothstep(.6,1.6,above));
 	float up=clamp(wn.y,0.,1.);
 	float li=lichen*smoothstep(1.,2.5,above)*smoothstep(.55,.8,fbm(wp*1.7+9.))*(.4+.6*up);
 	vec3 lichen_col=mix(vec3(.78,.74,.62),vec3(.78,.46,.18),step(.62,fbm(wp*2.3)));
