@@ -1,6 +1,6 @@
 extends SceneTree
 ## CI: (?m)^STYLES_TRIAL: [1-9]\d* checks, 0 failures$
-## Every place outside Sanbit is fished its own way: the right rig in the
+## Places outside Sanbit are fished their own way: the right rig in the
 ## right kind of water makes that place's fish bite more readily, open water,
 ## shallows and Sanbit keep the draw they had, and the angler hears how a
 ## place is fished on the first landing there and when a cast fits its way.
@@ -53,7 +53,9 @@ func _run() -> void:
 
 	# Which places have a way of fishing.
 	for place in MapCatalog.PLACES:
-		_check(Styles.has_style(place.id) == (place.id in Spots.PLACES), "%s has a way of fishing only where spots are read" % place.id)
+		if Styles.has_style(place.id):
+			_check(place.id in Spots.PLACES, "%s has a way of fishing only where spots are read" % place.id)
+	_check(Styles.STYLES.size() == 6 and not Styles.has_style("amazon_blackwater"), "six places have a way; the Negro river waits for its own species")
 	_check(not Styles.has_style("sanbit_reservoir"), "Sanbit keeps its plain draw")
 
 	# The rules name real fish of their own place, real rigs and named water.
@@ -72,14 +74,10 @@ func _run() -> void:
 			for spot in rule.spots:
 				spots_ok = spots_ok and Spots.SPOTS.has(spot) and spot != Spots.OPEN and spot != "shallows"
 			_check(spots_ok, "%s rule names water a rig can reach" % place)
-			# A rule may name a fish the place gets later; at least one lives there now.
-			var living := 0
 			for species_id in rule.species:
 				var row := _row_of(catalog, species_id)
-				if row >= 0 and row < weights.size() and float(weights[row]) > 0.0:
-					living += 1
+				_check(row >= 0 and row < weights.size() and float(weights[row]) > 0.0, "%s rule names %s, which lives there" % [place, species_id])
 				_check(float(rule.species[species_id]) > 1.0, "%s rule raises %s" % [place, species_id])
-			_check(living > 0, "%s rule names a fish that lives there" % place)
 
 	# The condition BiteModel reads.
 	_check(Styles.condition("sanbit_reservoir", {"spot": "deep", "column": "bottom"}) == "", "no condition at Sanbit")
@@ -110,8 +108,6 @@ func _run() -> void:
 			var styled: Array = actor._species_pool("worm")
 			for species_id in rule.species:
 				var row := _row_of(catalog, species_id)
-				if row < 0 or row >= weights.size() or float(weights[row]) <= 0.0:
-					continue
 				if listed > 1:
 					_check(_share(styled, row) > _share(plain, row), "%s: %s bites more readily on %s in %s" % [place, species_id, rig, rule.spots[0]])
 				else:

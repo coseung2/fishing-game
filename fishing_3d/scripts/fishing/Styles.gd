@@ -1,5 +1,5 @@
 extends RefCounted
-## How each place is fished. Every place outside Sanbit has a way of fishing
+## How each place is fished. Places outside Sanbit have a way of fishing
 ## that suits its water: a rig (by the column it reaches) cast into a kind of
 ## spot (Spots) makes the fish that live there bite more readily. Casting the
 ## place's way is told once per kind of water, and the first landing at a new
@@ -7,9 +7,8 @@ extends RefCounted
 ##
 ## A rule only raises the odds of fish the place already has, and only in a
 ## named kind of spot, so open water, shallows and Sanbit keep the draw that
-## rigs and spots give them. A rule may also name a species the place is
-## about to get (the Negro river's catfish), which changes nothing until the
-## place lists it. New maps and their species bring their own rules here.
+## rigs and spots give them. New maps and their species bring their own
+## rules here. The Negro river gets its way with its own species (#105).
 
 const Spots = preload("res://scripts/fishing/Spots.gd")
 
@@ -65,15 +64,6 @@ const STYLES := {
 			{"columns": ["mid"], "spots": ["deep"],
 				"species": {"mid_latitude_trout_or_salmon": 2.0},
 				"title": "깊은 호수 중층을 노려요", "hint": "송어가 잘 물어요"},
-		],
-	},
-	"amazon_blackwater": {
-		"title": "흑수 강 바닥낚시",
-		"tip": "검은 물 깊은 곳에 바닥 채비를 넣어 큰 메기류를 기다려요",
-		"rules": [
-			{"columns": ["bottom"], "spots": ["dropoff", "deep"],
-				"species": {"mid_latitude_catfish": 2.0, "redtail_catfish": 2.0, "tiger_shovelnose": 2.0},
-				"title": "검은 물 바닥에 채비가 닿았어요", "hint": "큰 메기류가 기다리는 자리예요"},
 		],
 	},
 	"casimbu_riffle": {
