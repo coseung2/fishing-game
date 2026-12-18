@@ -9,6 +9,7 @@ extends RefCounted
 ## 46-57 사이프러스 호수: 46 앨리게이터가아 47 블랙크래피 48 블루메기 49 보우핀
 ## 50 체인피커럴 51 채널메기 52 플랫헤드메기 53 민물드럼 54 레드이어선피시
 ## 55 점박이가아 56 워마우스 57 화이트크래피
+## 58-73 솔바람항 방파제: 58 벵에돔 59 복섬 60 볼락 61 붕장어 62 도루묵 63 감성돔 64 고등어 65 학공치 66 임연수어 67 전갱이 68 조피볼락 69 쥐치 70 쥐노래미 71 망상어 72 노래미 73 용치놀래기
 ## A row past the end of a list does not bite there, so the reservoir names
 ## its 34 rows: rows added for other places stay out of it.
 ## The id is never saved, so a place can be added or reordered freely.
@@ -22,11 +23,15 @@ const NEGRO := [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 const CYPRESS := [0,2,0,0,0,0,0,0,4,0,0,0,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 	0,0,0,0,0,0,0,0,0,0,0,0,
 	1,3,1,2,2,2,1,2,4,2,3,3]
+## Sea bass and trout from the reservoir rows, then the breakwater's own 16.
+const BREAKWATER := [0,0,0,4,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+	2,2,2,2,2,3,4,3,2,4,3,2,2,3,3,3]
 const PLACES := [
 	{'id':'sanbit_reservoir','title':'산빛 저수지','region':'국내 · 산골 저수지','script':'res://Reservoir.gd','species':SANBIT},
 	{'id':'mist_valley','title':'물안개 계곡','region':'국내 · 강원 산간 계곡','script':'res://maps/MistValley.gd','species':[2,0,0,0,3,1,4,0,0]},
 	{'id':'solgae_bend','title':'솔개 물굽이','region':'국내 · 강 굽이 소','script':'res://maps/SolgaeBend.gd','species':[0,3,2,0,0,4,0,0,0]},
-	{'id':'estuary_breakwater','title':'솔바람항 방파제','region':'국내 · 동해 하구 방파제','script':'res://maps/EstuaryBreakwater.gd','species':[0,0,0,4,2,0,0,0,0]},
+	{'id':'estuary_breakwater','title':'솔바람항 방파제','region':'국내 · 동해 하구 방파제','script':'res://maps/EstuaryBreakwater.gd','species':BREAKWATER},
 	{'id':'cypress_bayou','title':'사이프러스 호수','region':'미국 · 남부 늪지 호수','script':'res://maps/CypressBayou.gd','species':CYPRESS},
 	{'id':'fuji_lake','title':'후지 호숫가','region':'일본 · 야마나시 후지 오호','script':'res://maps/FujiLake.gd','species':[0,2,0,0,3,2,0,0,2]},
 	{'id':'amazon_blackwater','title':'네그루 강','region':'브라질 · 아마존 흑수 강','script':'res://maps/AmazonBlackwater.gd','species':NEGRO},

@@ -38,11 +38,14 @@ const STYLES := {
 	},
 	"estuary_breakwater": {
 		"title": "방파제 골 공략",
-		"tip": "방파제 앞 깊어지는 골을 중층으로 노리면 농어가 잘 물어요",
+		"tip": "방파제 앞 깊어지는 골을 중층으로 노리면 농어가, 바닥 채비를 넣으면 우럭과 감성돔이 잘 물어요",
 		"rules": [
 			{"columns": ["mid"], "spots": ["dropoff", "deep"],
 				"species": {"mid_latitude_bass": 2.0},
 				"title": "방파제 앞 골을 중층으로 노려요", "hint": "농어가 잘 물어요"},
+			{"columns": ["bottom"], "spots": ["dropoff", "deep"],
+				"species": {"jopibollak": 2.0, "gamseongdom": 1.8, "jwinoraemi": 1.8},
+				"title": "테트라포드 앞 골 바닥에 닿았어요", "hint": "우럭과 감성돔이 잘 물어요"},
 		],
 	},
 	"cypress_bayou": {
