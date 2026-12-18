@@ -11,6 +11,7 @@ const BiteModel := preload("res://scripts/fishing/BiteModel.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
 const Rigs := preload("res://scripts/fishing/Rigs.gd")
 const Spots := preload("res://scripts/fishing/Spots.gd")
+const Styles := preload("res://scripts/fishing/Styles.gd")
 const SizeClass := preload("res://scripts/data/SizeClass.gd")
 
 var checks := 0
@@ -28,16 +29,22 @@ func _check(ok: bool, name: String) -> void:
 		push_error("REQUESTS_FAIL: %s" % name)
 
 
-func _row(catalog: Array, species_id: String) -> int:
-	for i in catalog.size():
-		if catalog[i] is Dictionary and str(catalog[i].get("species_id", "")) == species_id:
-			return i
-	return -1
-
-
 func _lives_at(catalog: Array, place: String, row: int) -> bool:
 	var at := MapCatalog.find(place)
 	return not at.is_empty() and BiteModel.place_share(at.species, catalog[row], row) > 0.0
+
+
+## True when the spot raises the fish's bites: through the kind of water it
+## feeds in (Spots.BY_COLUMN), or through a place's way of fishing (Styles).
+func _spot_suits(species_id: String, spot: String) -> bool:
+	var column := str(Rigs.FEEDS.get(species_id, ""))
+	if Spots.BY_COLUMN.has(column) and float(Spots.BY_COLUMN[column].get(spot, 0.0)) > 1.0:
+		return true
+	for place in Styles.STYLES:
+		for rule in Styles.STYLES[place].rules:
+			if rule.species.has(species_id) and float(rule.species[species_id]) > 1.0 and spot in rule.spots:
+				return true
+	return false
 
 
 func _run() -> void:
@@ -59,7 +66,7 @@ func _run() -> void:
 		if request.has("kinds"):
 			_check(not request.has("species") and int(request.kinds) > 0 and int(request.kinds) <= catalog.size(), "%s counts kinds the catalog has" % id)
 			continue
-		var row := _row(catalog, str(request.get("species", "")))
+		var row := CatchLog.catalog_row(catalog, str(request.get("species", "")))
 		_check(row >= 0, "%s names a fish of the catalog" % id)
 		if row < 0:
 			continue
@@ -78,6 +85,7 @@ func _run() -> void:
 					for place in Spots.PLACES:
 						spotted = spotted or _lives_at(catalog, place, row)
 					_check(Spots.SPOTS.has(str(request.value)) and spotted, "%s names a spot where the fish bites" % id)
+					_check(_spot_suits(str(request.species), str(request.value)), "%s names a spot that suits its fish" % id)
 				_:
 					_check(str(request.field) in CatchLog.FIELDS, "%s names a logged condition" % id)
 		if request.has("size"):
@@ -94,9 +102,10 @@ func _run() -> void:
 	_check(empty_lines.size() == Requests.LIST.size() and empty_lines[1] == "물고기 5종 낚기 · 0/5종", "an empty log lists every request: %s" % str(empty_lines))
 	var big := Requests.find("crucian_big")
 	var big_cm := Requests.size_cm(catalog, big)
-	_check(big_cm == snappedf(SizeClass.FROM[SizeClass.BIG] * Requests.Profile.nominal_cm_for(_row(catalog, "crucian_carp")), .1), "the big crucian length follows the size classes")
+	_check(big_cm == snappedf(SizeClass.FROM[SizeClass.BIG] * Requests.Profile.nominal_cm_for(CatchLog.catalog_row(catalog, "crucian_carp")), .1), "the big crucian length follows the size classes")
 	_check(Requests.title(catalog, big) == "붕어 대물 낚기 (%.1fcm 이상)" % big_cm, "a size request names its length")
 	_check(Requests.find("nowhere").is_empty(), "an unknown request is empty")
+	_check(CatchLog.catalog_row(catalog, "nowhere") == -1, "an unknown fish has no catalog row")
 
 	# One catch at a time.
 	var before := Requests.done_ids(book, catalog)
@@ -109,12 +118,14 @@ func _run() -> void:
 	before = Requests.done_ids(book, catalog)
 	book.add({"species": "crucian_carp", "cm": 20.0, "place": "sanbit_reservoir", "rig": "float", "bait": "worm"})
 	_check(Requests.news(before, book, catalog).is_empty(), "a catch that finishes nothing has no news")
+	var misspelt := {"id": "crucian_huge", "title": "붕어 낚기", "species": "crucian_carp", "size": "huge"}
+	_check(Requests.size_cm(catalog, misspelt) == 0.0 and not Requests.done(book, catalog, misspelt), "an unknown size counts no catch")
 
 	book.add({"species": "shiri", "cm": 10.0, "place": "sanbit_reservoir", "rig": "float", "bait": "worm"})
 	_check(not Requests.done(book, catalog, Requests.find("shiri_mist")), "a shiri elsewhere does not count")
-	book.add({"species": "shiri", "cm": 10.0, "place": "mist_valley", "spot": "edge", "rig": "float", "bait": "worm"})
+	book.add({"species": "shiri", "cm": 10.0, "place": "mist_valley", "spot": "dropoff", "rig": "float", "bait": "worm"})
 	_check(Requests.done(book, catalog, Requests.find("shiri_mist")), "a shiri at the mist valley counts")
-	_check(not Requests.done(book, catalog, Requests.find("mandarin_edge")), "the edge counts only for its own fish")
+	_check(not Requests.done(book, catalog, Requests.find("mandarin_dropoff")), "the dropoff counts only for its own fish")
 
 	book.add({"species": "mid_latitude_carp", "cm": 50.0, "place": "solgae_bend", "spot": "deep", "rig": "float", "bait": "worm"})
 	_check(not Requests.done(book, catalog, Requests.find("carp_bottom")), "a carp on the float does not count")
@@ -125,9 +136,11 @@ func _run() -> void:
 	_check(not ("kinds_5" in before), "three kinds are not five")
 	_check(Requests.lines(book, catalog)[1] == "물고기 5종 낚기 · 3/5종", "the kinds request shows its count")
 	book.add({"species": "mandarin_fish", "cm": 25.0, "place": "solgae_bend", "spot": "edge", "rig": "float_deep", "bait": "minnow"})
+	_check(not Requests.done(book, catalog, Requests.find("mandarin_dropoff")), "a mandarin fish at the edge does not count")
+	book.add({"species": "mandarin_fish", "cm": 24.0, "place": "solgae_bend", "spot": "dropoff", "rig": "bottom", "bait": "minnow"})
 	book.add({"species": "mid_latitude_bass", "cm": 30.0, "place": "estuary_breakwater", "spot": "dropoff", "rig": "lure", "bait": "lure"})
 	var news := Requests.news(before, book, catalog)
-	_check(news == "의뢰 완료 · 물고기 5종 낚기, 물가 가장자리에서 쏘가리 낚기, 솔바람항 방파제에서 중위도 농어 낚기", "one news line names every request just finished in list order: %s" % news)
+	_check(news == "의뢰 완료 · 물고기 5종 낚기, 깊어지는 골에서 쏘가리 낚기, 솔바람항 방파제에서 중위도 농어 낚기", "one news line names every request just finished in list order: %s" % news)
 	var shown := Requests.lines(book, catalog)
 	_check(shown[0] == "완료 · 붕어 한 마리 낚기" and shown[-1] == "물고기 10종 낚기 · 5/10종", "the list marks done requests and counts the rest: %s" % str(shown))
 	_check(Requests.done_ids(book, catalog).size() == Requests.LIST.size() - 1, "all but ten kinds are done")

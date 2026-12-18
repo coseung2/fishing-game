@@ -61,6 +61,15 @@ static func _blank() -> Dictionary:
 	return {"version": VERSION, "count": 0, "recent": [], "bests": {}, "place_bests": {}, "learned": {}}
 
 
+## The catalog row of a species id, or -1. The log keys fish by species id;
+## the screens and requests that read it share this one lookup.
+static func catalog_row(catalog: Array, species_id: String) -> int:
+	for i in catalog.size():
+		if catalog[i] is Dictionary and str(catalog[i].get("species_id", "")) == species_id:
+			return i
+	return -1
+
+
 static func is_word(x: Variant) -> bool:
 	if not x is String or x.is_empty() or x.length() > MAX_WORD:
 		return false
