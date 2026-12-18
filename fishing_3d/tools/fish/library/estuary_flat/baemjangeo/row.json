@@ -1,0 +1,54 @@
+{
+  "species_id": "baemjangeo",
+  "name": "뱀장어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "estuary_flat"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 68,
+  "appeal": 16,
+  "color": "#4d4a3e",
+  "speed": 0.74,
+  "difficulty": 58,
+  "pattern": "pattern_shift",
+  "depth_min": 0.5,
+  "depth_max": 6.0,
+  "body_group": "catfish_like",
+  "nominal_cm": 60,
+  "grams_per_cm3": 0.00159,
+  "leaps": false,
+  "model": "baemjangeo",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.95
+    },
+    "big": {
+      "light": 0.96,
+      "saturation": 1.06,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.08,
+      "contrast": 1.1,
+      "tint": [
+        1.03,
+        0.98,
+        0.9
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.7,
+    "blotch": 0.1,
+    "marks": 0.7,
+    "warmth": 1.2,
+    "build": 1.05
+  }
+}

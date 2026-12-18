@@ -1,0 +1,59 @@
+{
+  "species_id": "chamjogi",
+  "name": "참조기",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "open_sea"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 32,
+  "appeal": 18,
+  "color": "#c4a447",
+  "speed": 0.95,
+  "difficulty": 37,
+  "pattern": "steady",
+  "depth_min": 5.0,
+  "depth_max": 40.0,
+  "body_group": "carp_like",
+  "nominal_cm": 18,
+  "grams_per_cm3": 0.00834,
+  "leaps": false,
+  "model": "chamjogi",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.92,
+      "tint": [
+        1.0,
+        1.0,
+        0.96
+      ]
+    },
+    "big": {
+      "saturation": 1.06,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.12,
+      "contrast": 1.1,
+      "tint": [
+        1.02,
+        0.99,
+        0.88
+      ],
+      "mark_gain": 1.04
+    }
+  },
+  "vary": {
+    "shift": 0.65,
+    "blotch": 0.14,
+    "marks": 0.8,
+    "warmth": 1.15,
+    "build": 1.0
+  }
+}

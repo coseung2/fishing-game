@@ -1,0 +1,53 @@
+{
+  "species_id": "nunbolde",
+  "name": "눈볼대",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "open_sea"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 50,
+  "appeal": 20,
+  "color": "#c84e47",
+  "speed": 1.0,
+  "difficulty": 56,
+  "pattern": "dive",
+  "depth_min": 10.0,
+  "depth_max": 80.0,
+  "body_group": "carp_like",
+  "nominal_cm": 25,
+  "grams_per_cm3": 0.01373,
+  "leaps": false,
+  "model": "nunbolde",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.94
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.08,
+      "contrast": 1.12,
+      "tint": [
+        1.05,
+        0.95,
+        0.96
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.55,
+    "blotch": 0.18,
+    "marks": 0.75,
+    "warmth": 2.0,
+    "build": 0.95
+  }
+}

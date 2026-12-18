@@ -1,0 +1,53 @@
+{
+  "species_id": "myeongtae",
+  "name": "명태",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "open_sea"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 23,
+  "appeal": 13,
+  "color": "#77796a",
+  "speed": 0.94,
+  "difficulty": 43,
+  "pattern": "steady",
+  "depth_min": 5.0,
+  "depth_max": 70.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 40,
+  "grams_per_cm3": 0.00689,
+  "leaps": false,
+  "model": "myeongtae",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.94
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.04
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.08,
+      "contrast": 1.1,
+      "tint": [
+        1.0,
+        1.01,
+        0.98
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.7,
+    "blotch": 0.18,
+    "marks": 0.8,
+    "warmth": 1.1,
+    "build": 0.9
+  }
+}

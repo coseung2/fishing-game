@@ -1,0 +1,107 @@
+extends RefCounted
+## Requests: small goals read from the catch log (CatchLog), such as catching a
+## fish at a place, on a rig, in a kind of water, a big one, or many kinds.
+## A request is done as soon as the log shows it, so nothing extra is saved
+## and a log read on another day gives the same answer. Each request checks
+## one condition besides its fish, because the log keeps conditions per fish,
+## not per catch. There are no rewards yet; the shop's prices stay as they are.
+
+const CatchLog = preload("res://scripts/records/CatchLog.gd")
+const SizeClass = preload("res://scripts/data/SizeClass.gd")
+const Profile = preload("res://scripts/data/SanbitCatchProfile.gd")
+
+## In the order they are shown. Keys: species (a catalog id), and at most one
+## of place (caught there), field + value (learned under that condition),
+## size (a SizeClass key, caught at least that big), or kinds alone (this many
+## kinds of fish caught).
+const LIST := [
+	{"id": "crucian_first", "title": "붕어 한 마리 낚기", "species": "crucian_carp"},
+	{"id": "kinds_5", "title": "물고기 5종 낚기", "kinds": 5},
+	{"id": "shiri_mist", "title": "물안개 계곡에서 쉬리 낚기", "species": "shiri", "place": "mist_valley"},
+	{"id": "carp_bottom", "title": "바닥 채비로 중위도 잉어 낚기", "species": "mid_latitude_carp", "field": "rig", "value": "bottom"},
+	{"id": "mandarin_dropoff", "title": "깊어지는 골에서 쏘가리 낚기", "species": "mandarin_fish", "field": "spot", "value": "dropoff"},
+	{"id": "bass_breakwater", "title": "솔바람항 방파제에서 중위도 농어 낚기", "species": "mid_latitude_bass", "place": "estuary_breakwater"},
+	{"id": "crucian_big", "title": "붕어 대물 낚기", "species": "crucian_carp", "size": "big"},
+	{"id": "kinds_10", "title": "물고기 10종 낚기", "kinds": 10},
+]
+
+## A size request asks at least this size; smaller keys have no lower bound.
+const MIN_SIZE_KEY := "adult"
+
+const DONE_WORD := "완료"
+const NEWS := "의뢰 완료"
+
+
+static func find(id: String) -> Dictionary:
+	for request in LIST:
+		if request.id == id:
+			return request
+	return {}
+
+
+## The shortest length that counts for a size request, or 0 when the fish is
+## unknown or the size is not MIN_SIZE_KEY or bigger. 0 means "not a size
+## request", so a screen can ask size_cm(...) > 0 to tell one.
+static func size_cm(catalog: Array, request: Dictionary) -> float:
+	var row := CatchLog.catalog_row(catalog, str(request.get("species", "")))
+	var size := SizeClass.KEYS.find(str(request.get("size", "")))
+	if row < 0 or size < SizeClass.KEYS.find(MIN_SIZE_KEY):
+		return 0.0
+	var usual := Profile.nominal_cm_for(row)
+	return snappedf(SizeClass.FROM[size] * usual, .1) if usual > 0 else 0.0
+
+
+## The words shown for a request, with the length a size request asks for.
+static func title(catalog: Array, request: Dictionary) -> String:
+	var cm := size_cm(catalog, request)
+	return str(request.title) if cm <= 0.0 else "%s (%.1fcm 이상)" % [request.title, cm]
+
+
+static func done(book: CatchLog, catalog: Array, request: Dictionary) -> bool:
+	if request.has("kinds"):
+		return book.species().size() >= int(request.kinds)
+	var fish := str(request.get("species", ""))
+	var top := book.best(fish)
+	if top.is_empty():
+		return false
+	if request.has("place"):
+		return book.places_for(fish).has(str(request.place))
+	if request.has("field"):
+		return str(request.value) in book.learned(fish).get(str(request.field), [])
+	if request.has("size"):
+		# Both sides at the recorded tenth, as SizeClass.of compares them: a
+		# length read back from the file may differ from it in the last bit.
+		var cm := size_cm(catalog, request)
+		return cm > 0.0 and snappedf(float(top.cm), .1) >= cm
+	return true
+
+
+## The ids of the requests the log shows done.
+static func done_ids(book: CatchLog, catalog: Array) -> PackedStringArray:
+	var out := PackedStringArray()
+	for request in LIST:
+		if done(book, catalog, request):
+			out.append(request.id)
+	return out
+
+
+## One line per request: done ones say so, a kinds request shows its count.
+static func lines(book: CatchLog, catalog: Array) -> PackedStringArray:
+	var out := PackedStringArray()
+	for request in LIST:
+		var line := title(catalog, request)
+		if done(book, catalog, request):
+			line = "%s · %s" % [DONE_WORD, line]
+		elif request.has("kinds"):
+			line += " · %d/%d종" % [mini(book.species().size(), int(request.kinds)), int(request.kinds)]
+		out.append(line)
+	return out
+
+
+## The line to show after a catch for requests done since before, or "".
+static func news(before: PackedStringArray, book: CatchLog, catalog: Array) -> String:
+	var titles := PackedStringArray()
+	for id in done_ids(book, catalog):
+		if not (id in before):
+			titles.append(title(catalog, find(id)))
+	return "" if titles.is_empty() else "%s · %s" % [NEWS, ", ".join(titles)]

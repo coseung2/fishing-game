@@ -1,0 +1,51 @@
+{
+  "species_id": "daeryukjonggae",
+  "name": "대륙종개",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 24,
+  "appeal": 5,
+  "color": "#a98f5c",
+  "speed": 0.9,
+  "difficulty": 22,
+  "pattern": "steady",
+  "depth_min": 0.2,
+  "depth_max": 1.5,
+  "body_group": "carp_like",
+  "nominal_cm": 9,
+  "grams_per_cm3": 0.0072,
+  "leaps": false,
+  "model": "daeryukjonggae",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.9,
+      "mark_gain": 1.0
+    },
+    "trophy": {
+      "light": 0.94,
+      "saturation": 1.08,
+      "contrast": 1.06,
+      "tint": [
+        1.02,
+        1.0,
+        0.94
+      ],
+      "mark_gain": 0.9
+    }
+  },
+  "vary": {
+    "shift": 0.9,
+    "blotch": 0.35,
+    "marks": 0.85,
+    "warmth": 1.6,
+    "build": 0.95
+  }
+}

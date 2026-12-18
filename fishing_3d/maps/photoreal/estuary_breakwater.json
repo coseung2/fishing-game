@@ -1,0 +1,12 @@
+{
+  "place": "estuary_breakwater",
+  "ground": {"main": "sparse_grass", "alt": "coast_sand_01", "uv": 0.28, "alt_uv": 0.3, "saturation": 0.45, "gain": 1.3, "alt_gain": 2.0},
+  "trees": {"set": "impostor", "models": ["pine_sapling_medium", "island_tree_02", "fir_tree_01", "island_tree_01"]},
+  "air": {
+    "vfog": 0.0, "fog": 0.0022, "haze": 1.0,
+    "fill": 0.72, "sun_color": "fffaf2", "sun_energy": 1.0, "exposure": 1.26,
+    "saturation": 1.08, "contrast": 1.06,
+    "deep": [0.008, 0.085, 0.175], "shallow": [0.015, 0.145, 0.21],
+    "reflect_far": [0.26, 0.47, 0.63], "reflect_near": [0.26, 0.49, 0.65]
+  }
+}

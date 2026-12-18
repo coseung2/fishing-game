@@ -1,0 +1,13 @@
+{
+  "preset": "minnow",
+  "sha256": "f7586a30956145ce9e8161df1b65ea12b9ba6895a116bf7fcfc67db5e1c5ceb8",
+  "strength": 0.65,
+  "flip": false,
+  "warnings": [],
+  "bright_before": 0.00034863324871713857,
+  "bright_after": 0.0,
+  "status": "needs_visual_review",
+  "bytes": 902946,
+  "model_checks": 229,
+  "visual_review": "passed 2026-12-18"
+}

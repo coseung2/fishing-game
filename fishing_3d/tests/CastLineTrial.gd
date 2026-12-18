@@ -85,10 +85,15 @@ func exercise_cast(charge_ticks: int, rng_seed: int, label: String) -> void:
 	var gear = lake.gear
 	var line: MeshInstance3D = gear.line
 	var weights: Array[int] = []
+	# Rows the place leaves out (other places' fish) never bite here.
+	var place: Array = f.species_weights
 	for i in f.catalog.size():
-		weights.append(i)
-		if f.baits[f.bait] in f.catalog[i].baits:
+		var share: int = 1 if place.is_empty() else (int(place[i]) if i < place.size() else 0)
+		for n in share:
 			weights.append(i)
+		if f.baits[f.bait] in f.catalog[i].baits:
+			for n in share:
+				weights.append(i)
 	seed(rng_seed)
 	var expected_wait := randf_range(2.6, 5.5)
 	var expected_index: int = weights.pick_random()
@@ -216,6 +221,7 @@ func run() -> void:
 	mouse(true)
 	mouse(false)
 	check(lake.screen == "play" and lake.f.phase == "idle", "stock enter does not cast")
+	key(KEY_V)
 	await exercise_cast(1, 92146, "short cast")
 	await exercise_cast(81, 48123, "full cast")
 	await exercise_cancels()

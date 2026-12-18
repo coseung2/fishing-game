@@ -1,0 +1,56 @@
+{
+  "species_id": "jjangttungeo",
+  "name": "짱뚱어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "estuary_flat"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 24,
+  "appeal": 11,
+  "color": "#697072",
+  "speed": 0.61,
+  "difficulty": 30,
+  "pattern": "steady",
+  "depth_min": 0.1,
+  "depth_max": 0.8,
+  "body_group": "minnow_like",
+  "nominal_cm": 12,
+  "grams_per_cm3": 0.00888,
+  "leaps": false,
+  "model": "jjangttungeo",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.92,
+      "mark_gain": 1.05
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.1,
+      "contrast": 1.12,
+      "tint": [
+        0.98,
+        1.0,
+        1.03
+      ],
+      "mark_gain": 1.06
+    }
+  },
+  "vary": {
+    "shift": 0.7,
+    "blotch": 0.2,
+    "marks": 0.8,
+    "freckle": 0.4,
+    "warmth": 1.1,
+    "build": 1.0
+  }
+}

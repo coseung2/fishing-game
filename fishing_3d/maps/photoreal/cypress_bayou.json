@@ -1,0 +1,76 @@
+{
+  "place": "cypress_bayou",
+  "ground": {
+    "main": "mud_forest",
+    "alt": "brown_mud_02",
+    "uv": 0.2,
+    "alt_uv": 0.16,
+    "saturation": 0.75,
+    "gain": 1.0,
+    "alt_gain": 1.0
+  },
+  "trees": {
+    "set": "impostor",
+    "models": [
+      "pine_sapling_medium",
+      "island_tree_02",
+      "fir_tree_01",
+      "island_tree_01"
+    ]
+  },
+  "air": {
+    "vfog": 0.00025,
+    "fill": 0.62,
+    "haze": 0.28,
+    "fog": 0.0026,
+    "exposure": 1.05,
+    "contrast": 1.08,
+    "saturation": 1.1,
+    "sun_energy": 1.05,
+    "bloom": 0.12,
+    "clarity": 0.14,
+    "murk": 0.9,
+    "shore_fade": 1.5,
+    "shore_foam": 0.2,
+    "horizon": [
+      1.0,
+      0.76,
+      0.52
+    ],
+    "zenith": [
+      0.13,
+      0.26,
+      0.54
+    ],
+    "cloud_light": [
+      1.0,
+      0.82,
+      0.6
+    ],
+    "cloud_dark": [
+      0.42,
+      0.34,
+      0.38
+    ],
+    "reflect_far": [
+      0.6,
+      0.52,
+      0.4
+    ],
+    "reflect_near": [
+      0.26,
+      0.24,
+      0.19
+    ],
+    "shallow": [
+      0.3,
+      0.31,
+      0.22
+    ],
+    "deep": [
+      0.17,
+      0.19,
+      0.14
+    ]
+  }
+}

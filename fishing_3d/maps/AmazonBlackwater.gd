@@ -1,0 +1,484 @@
+extends 'res://maps/MapBase.gd'
+## 아마존 흑수강: a blackwater river in the Amazon, in the manner of the Rio
+## Negro above Manaus. Tea-dark water mirrors the forest wall and the towering
+## afternoon clouds; white sand shows at the banks; trees stand drowned in the
+## shallows. The angler fishes from a floating dock below a ribeirinho stilt
+## house. A riverboat lies moored downstream, a canoe works along the far
+## bank, macaws cross the river, and now and then a pink river dolphin rolls.
+
+const DOCK_Y:=.35
+const DOCK_Z:=15.0
+const HOUSE_Z:=33.0
+const FLOOR_Y:=2.7
+const ISLAND:=Vector3(64,0,-46)
+
+func _init():
+	super()
+	walk_radius=80.0
+
+## The near (south) bank and the far bank, as z along the river.
+func zb(x:float)->float:
+	return 22.0+3.0*sin(x*.05)+2.0*sin(x*.13+1.0)
+func zf(x:float)->float:
+	return -82.0+5.0*sin(x*.03+.4)+3.0*sin(x*.11)
+func _island(x,z)->float:
+	return 13.0-Vector2((x-ISLAND.x)/1.6,z-ISLAND.z).length()
+func on_dock(x,z)->bool:
+	return (absf(x)<3.6 and absf(z-DOCK_Z)<4.6) or (absf(x)<.9 and z>DOCK_Z and z<HOUSE_Z-2)
+func shore(x,z):
+	if on_dock(x,z): return 1.0
+	var isl=_island(x,z)
+	if isl>0: return isl
+	var b=z-zb(x)
+	var f=zf(x)-z
+	if b>0: return b
+	if f>0: return f
+	return maxf(maxf(b,f),isl)
+func height(x,z):
+	var s=shore(x,z) if not on_dock(x,z) else z-zb(x)
+	if s<0:
+		var depth=.3+minf(-s,30)*.22
+		return -minf(depth,6.5)+noise.get_noise_2d(x*.25,z*.25)*.25
+	var h=minf(s,5)*.1+maxf(0,s-5)*.2+maxf(0,s-25)*.1
+	return h+smoothstep(4,14,s)*noise.get_noise_2d(x*.6,z*.6)*.7
+func ground_color(x,z)->Color:
+	# Alpha 0: the white sand of the banks and the river bed; 1: forest floor.
+	var s=shore(x,z) if not on_dock(x,z) else z-zb(x)
+	var n=noise.get_noise_2d(x*2,z*2)
+	if s<0:
+		var bed=Color('cfc2a4').lerp(Color('5c4a35'),clampf(-s/6,0,1))
+		return Color(bed.r,bed.g,bed.b,0)
+	var sand=Color('f1ead8').lerp(Color('e6dcc4'),.5+n*.5)
+	var floor_c=Color('8a7d60').lerp(Color('6f6a49'),.5+n*.5)
+	var w=smoothstep(3,7,s)
+	var c=sand.lerp(floor_c,w)
+	return Color(c.r,c.g,c.b,w)
+func spawn()->Dictionary:
+	return {'position':Vector3(.6,DOCK_Y+.62,12.6),'yaw':.06,'pitch':-.08}
+func reset_point()->Dictionary:
+	return spawn()
+func cast_blocked(target:Vector3)->bool:
+	if on_dock(target.x,target.z) or absf(target.x-5.4)<1.2 and absf(target.z-DOCK_Z)<3.4: return true
+	if Vector2(target.x+46,target.z-4).length()<14: return true
+	for t in _trunks:
+		if Vector2(target.x-t.x,target.z-t.z).length()<t.y+.6: return true
+	return false
+func ambience()->Dictionary:
+	return {'birds':-15.0,'wind':-29.0,'shore':-12.0,
+		'birds_stream':'res://maps/audio/jungle.ogg','shore_stream':'res://maps/audio/lapping.ogg'}
+
+var _trunks:PackedVector3Array=PackedVector3Array()
+
+func _ready():
+	_seed_construction(6015)
+	noise.seed=811
+	noise.frequency=.05
+	set_wind(Vector2(-1,.2),.22)
+	ground(230,1.15,preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.22,.6,
+		[preload('res://assets/materials/bicolour_gravel_diff.webp'),preload('res://assets/materials/bicolour_gravel_nor.webp'),.55,1.75])
+	weather({
+		'horizon':Vector3(.86,.89,.87),'zenith':Vector3(.27,.48,.78),
+		'cloud_light':Vector3(1,1,.98),'cloud_dark':Vector3(.66,.7,.76),'cover':Vector2(.46,.74),
+		'ambient':Color('c9d3c2'),'ambient_energy':.8,
+		'fog':.0042,'fog_sky':.35,'fog_color':Color('c1cabd'),'sun_scatter':.12,
+		'sun_angle':Vector3(-46,148,0),'sun_color':Color('fff0d6'),'sun_energy':1.25,
+		'deep':Vector3(.022,.011,.005),'shallow':Vector3(.09,.05,.02),
+		'reflect_far':Vector3(.97,.96,.92),'reflect_near':Vector3(.8,.78,.72),
+		'murk':.2,'clarity':.28,'flow':Vector2(-.05,0),'water_size':560.0,
+		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.04,'white':6.0,'bloom':.2,
+	})
+	dock()
+	palafita()
+	riverboat()
+	forest()
+	# The forest goes on past the far bank: a low, even canopy line.
+	ridges(Vector3(0,0,-20),236,-PI*.62,PI*.62,15,'3e5a33',.18,160,2.0)
+	ridges(Vector3(0,0,-20),300,-PI*.5,PI*.5,22,'48603f',.2,160,8.0)
+	life()
+
+func dock():
+	var plank=material(PLANKS[0])
+	# Logs under the platform, the deck, a low rail and the walkway ashore.
+	var log=CylinderMesh.new()
+	log.top_radius=.34
+	log.bottom_radius=.34
+	log.height=9.4
+	var logs=[]
+	for x in [-2.7,-.9,.9,2.7]:
+		logs.append(Transform3D(Basis(Vector3.RIGHT,PI/2),Vector3(x,DOCK_Y-.42,DOCK_Z)))
+	batch(log,logs,material(PLANKS[6]))
+	slab(Transform3D(Basis(),Vector3(0,DOCK_Y-.06,DOCK_Z)),Vector3(7.2,.12,9.2),plank)
+	var seam=BoxMesh.new()
+	seam.size=Vector3(7.18,.13,.02)
+	var seams=[]
+	for i in 30: seams.append(Transform3D(Basis(),Vector3(0,DOCK_Y-.06,DOCK_Z-4.5+i*.31)))
+	batch(seam,seams,paint('2b2017',.9))
+	# A roof of palm thatch over the back of the platform, for shade.
+	for x in [-3.3,3.3]:
+		for z in [DOCK_Z+1.2,DOCK_Z+4.3]:
+			box(Vector3(x,DOCK_Y+1.2,z),Vector3(.16,2.4,.16),PLANKS[5],true)
+	thatch(Vector3(0,DOCK_Y+2.5,DOCK_Z+2.75),Vector2(7.6,4.4),.28)
+	var steps=8
+	for i in steps:
+		var t=(i+.5)/steps
+		var z=lerpf(DOCK_Z+4.6,HOUSE_Z-2.0,t)
+		var y=lerpf(DOCK_Y,FLOOR_Y,smoothstep(.15,1.0,t))
+		slab(Transform3D(Basis(Vector3.RIGHT,-.18*smoothstep(.0,.4,t)),Vector3(0,y-.06,z)),Vector3(1.4,.1,(HOUSE_Z-2.0-DOCK_Z-4.6)/steps+.06),material(PLANKS[i%3]))
+		if i%2==0:
+			for x in [-.62,.62]:
+				box(Vector3(x,y-1.0,z),Vector3(.12,2.2,.12),PLANKS[5],false)
+	# What a ribeirinho leaves on the dock: a fuel drum, a crate, nets, a hammock.
+	scenery('metal_jerrycan',Vector3(2.5,DOCK_Y,DOCK_Z+3.6),.45,.3)
+	scenery('plastic_crate_01',Vector3(-2.6,DOCK_Y,DOCK_Z+3.2),.6,.2)
+	scenery('wooden_bucket_01',Vector3(-2.2,DOCK_Y,DOCK_Z+2.0),.42)
+	scenery('folding_wooden_stool',Vector3(-.5,DOCK_Y,DOCK_Z-1.6),.55,.4)
+	prop('tackle_box',Vector3(1.2,DOCK_Y,DOCK_Z-2.6),.3)
+	hammock(Vector3(-3.3,DOCK_Y+1.7,DOCK_Z+1.2),Vector3(-3.3,DOCK_Y+1.7,DOCK_Z+4.3),Color('d6483a'),Color('f2c14e'))
+	var canoe=boat('canoe')
+	canoe.position=Vector3(5.4,0,DOCK_Z)
+	canoe.rotation.y=.05
+	float_on_water(canoe,.5)
+
+## Palm thatch: layered sheets of straw, darker underneath, with a fringe.
+func thatch(at:Vector3,size:Vector2,pitch:float):
+	var straw=surface('distressed_painted_planks',.9,Color('a88b58'))
+	var under=paint('5f4c30',.95)
+	for side in [-1.0,1.0]:
+		for layer in 3:
+			var o=Transform3D(Basis(Vector3.RIGHT,side*pitch),at+Vector3(0,-layer*.07,side*(size.y*.25+layer*.18)))
+			slab(o,Vector3(size.x+.3-layer*.1,.08,size.y*.55),straw if layer<2 else under,false)
+	var fringe=[]
+	for side in [-1.0,1.0]:
+		var i=0.0
+		while i<size.x:
+			fringe.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1,_build_randf_range(.3,.55),1)),at+Vector3(i-size.x*.5,-sin(pitch)*size.y*.55-.18,side*size.y*.52)))
+			i+=.09
+	var blade=QuadMesh.new()
+	blade.size=Vector2(.05,1)
+	batch(blade,fringe,paint('a38654',.95))
+
+func hammock(a:Vector3,b:Vector3,c1:Color,c2:Color):
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n=16
+	var pts=[]
+	for i in n+1:
+		var t=float(i)/n
+		var p=a.lerp(b,t)+Vector3(0,-sin(t*PI)*.85,0)
+		pts.append(p)
+	for i in n:
+		var p0:Vector3=pts[i]
+		var p1:Vector3=pts[i+1]
+		var w0=sin(float(i)/n*PI)*.55+.05
+		var w1=sin(float(i+1)/n*PI)*.55+.05
+		var col=c1 if (i/2)%2==0 else c2
+		for v in [[p0,-w0],[p1,-w1],[p1,w1],[p0,-w0],[p1,w1],[p0,w0]]:
+			st.set_color(col)
+			var dip=Vector3(0,-absf(v[1])*-.25,0)
+			st.add_vertex(v[0]+Vector3(v[1],0,0)+dip)
+	st.generate_normals()
+	var m=StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo=true
+	m.vertex_color_is_srgb=true
+	m.cull_mode=BaseMaterial3D.CULL_DISABLED
+	m.roughness=.9
+	draw_mesh(self,st.commit(),Vector3.ZERO,m)
+
+func palafita():
+	var y0=height(0,HOUSE_Z)
+	var stilts=[]
+	for x in [-4.0,-1.4,1.4,4.0]:
+		for z in [HOUSE_Z-2.0,HOUSE_Z+1.5,HOUSE_Z+5.0]:
+			stilts.append(Transform3D(Basis(),Vector3(x,(y0+FLOOR_Y)*.5-.4,z)))
+	var stilt=CylinderMesh.new()
+	stilt.top_radius=.12
+	stilt.bottom_radius=.14
+	stilt.height=FLOOR_Y-y0+1.2
+	batch(stilt,stilts,material(PLANKS[5]))
+	for p in stilts: solid(p.origin,Vector3(.28,FLOOR_Y-y0+1,.28))
+	# Veranda floor, then the house: painted plank walls, door, shuttered windows.
+	slab(Transform3D(Basis(),Vector3(0,FLOOR_Y-.07,HOUSE_Z+1.6)),Vector3(9.2,.14,7.6),material(PLANKS[2]))
+	var walls=surface('distressed_painted_planks',.55,Color('7fb3a4'))
+	slab(Transform3D(Basis(),Vector3(0,FLOOR_Y+1.3,HOUSE_Z+3.2)),Vector3(8.0,2.6,4.2),walls)
+	var trim=paint('f0e8d4',.7)
+	var door=BoxMesh.new()
+	door.size=Vector3(.95,2.0,.06)
+	draw_mesh(self,door,Vector3(-1.2,FLOOR_Y+1.0,HOUSE_Z+1.07),paint('b8453a',.7))
+	for x in [1.2,3.0]:
+		var shutter=BoxMesh.new()
+		shutter.size=Vector3(.9,.8,.06)
+		draw_mesh(self,shutter,Vector3(x,FLOOR_Y+1.5,HOUSE_Z+1.07),paint('d9a441',.7))
+		var frame=BoxMesh.new()
+		frame.size=Vector3(1.04,.94,.04)
+		draw_mesh(self,frame,Vector3(x,FLOOR_Y+1.5,HOUSE_Z+1.09),trim)
+	# Veranda rail and posts.
+	for x in [-4.4,-2.2,0.0,2.2,4.4]:
+		box(Vector3(x,FLOOR_Y+1.35,HOUSE_Z-2.1),Vector3(.12,2.7,.12),PLANKS[4],false)
+	for x in [-1.0,1.0]:
+		var rail=BoxMesh.new()
+		rail.size=Vector3(3.4,.08,.08)
+		draw_mesh(self,rail,Vector3(x*2.8,FLOOR_Y+.85,HOUSE_Z-2.1),material(PLANKS[4]))
+	solid(Vector3(-2.8,FLOOR_Y+.5,HOUSE_Z-2.1),Vector3(3.4,1,.12))
+	solid(Vector3(2.8,FLOOR_Y+.5,HOUSE_Z-2.1),Vector3(3.4,1,.12))
+	thatch(Vector3(0,FLOOR_Y+3.6,HOUSE_Z+1.6),Vector2(9.8,8.2),.42)
+	scenery('plastic_monobloc_chair_01',Vector3(2.4,FLOOR_Y,HOUSE_Z-.6),.8,2.7)
+	scenery('pot_enamel_01',Vector3(3.6,FLOOR_Y,HOUSE_Z+.4),.35)
+	hammock(Vector3(-4.3,FLOOR_Y+1.8,HOUSE_Z-1.9),Vector3(-4.3,FLOOR_Y+1.8,HOUSE_Z+.9),Color('3a7bc8'),Color('f4f0e6'))
+	var lamp=OmniLight3D.new()
+	lamp.light_color=Color('ffc27a')
+	lamp.light_energy=.5
+	lamp.omni_range=5
+	lamp.position=Vector3(0,FLOOR_Y+2.3,HOUSE_Z)
+	add_child(lamp)
+
+## A two-deck river passenger boat (recreio), moored by the bank downstream.
+func riverboat():
+	var root=Node3D.new()
+	add_child(root)
+	root.position=Vector3(-46,0,4)
+	root.rotation.y=PI*.5+.06
+	var white=paint('f2f0ea',.55)
+	var blue=paint('2d5fa8',.5)
+	draw_mesh(root,hull(22.0,5.6,1.6,.1),Vector3(0,-.6,0),white)
+	var band=BoxMesh.new()
+	band.size=Vector3(5.8,.5,18.5)
+	draw_mesh(root,band,Vector3(0,.55,.6),blue)
+	for deck in 2:
+		var y=1.0+deck*2.3
+		var floor_m=BoxMesh.new()
+		floor_m.size=Vector3(5.2,.14,17.0-deck*3)
+		draw_mesh(root,floor_m,Vector3(0,y,1.2+deck*1.2),paint('8c8a83',.8))
+		var roof=BoxMesh.new()
+		roof.size=Vector3(5.6,.12,17.4-deck*3)
+		draw_mesh(root,roof,Vector3(0,y+2.2,1.2+deck*1.2),white)
+		var rail=BoxMesh.new()
+		rail.size=Vector3(.06,.9,16.6-deck*3)
+		for x in [-2.55,2.55]:
+			draw_mesh(root,rail,Vector3(x,y+.5,1.2+deck*1.2),blue)
+		var posts=[]
+		var z=-6.5+deck*2.0
+		while z<9.0:
+			for x in [-2.6,2.6]: posts.append(Transform3D(Basis(),Vector3(x,y+1.1,z)))
+			z+=1.6
+		var post=BoxMesh.new()
+		post.size=Vector3(.1,2.2,.1)
+		for p in posts: draw_mesh(root,post,p.origin,white)
+		# Hammocks strung across the open decks, as on every recreio.
+		var colours=[Color('d6483a'),Color('f2c14e'),Color('3a7bc8'),Color('4aa36b'),Color('e07a2f'),Color('9b5bb5')]
+		for i in 6:
+			var hz=-4.0+deck*2+i*1.6
+			var hm=MeshInstance3D.new()
+			var cap=CapsuleMesh.new()
+			cap.radius=.22
+			cap.height=4.4
+			hm.mesh=cap
+			hm.material_override=paint(colours[(i+deck*2)%colours.size()].to_html(false),.9)
+			hm.position=Vector3(0,y+1.25,hz)
+			hm.rotation=Vector3(0,0,PI/2)
+			hm.scale=Vector3(1,1,.55)
+			root.add_child(hm)
+	var cabin=BoxMesh.new()
+	cabin.size=Vector3(3.2,1.8,3.0)
+	draw_mesh(root,cabin,Vector3(0,6.4,-3.2),white)
+	var glass=BoxMesh.new()
+	glass.size=Vector3(3.24,.6,3.04)
+	draw_mesh(root,glass,Vector3(0,6.8,-3.2),paint('1d2a33',.15,.3))
+	var name_board=Label3D.new()
+	name_board.text='N/M BOTO ROSA'
+	name_board.font_size=72
+	name_board.pixel_size=.008
+	name_board.modulate=Color('2d5fa8')
+	name_board.outline_size=0
+	name_board.position=Vector3(2.95,.55,-6.0)
+	name_board.rotation.y=PI*.5
+	root.add_child(name_board)
+	float_on_water(root,.12)
+	emitter('res://maps/audio/engine.ogg',Vector3.ZERO,6,-16.0,60,root)
+
+## Palms, the drowned forest at the banks, the forest itself, a great kapok.
+func forest():
+	var crowns_at=[]
+	var tall=[]
+	for i in 5200:
+		var x=_build_randf_range(-130,130)
+		var z=_build_randf_range(-130,130)
+		var s=shore(x,z)
+		if s<4 or on_dock(x,z) or Vector2(x,z-HOUSE_Z).length()<9: continue
+		if z>0 and absf(x)<9 and z<HOUSE_Z+6: continue
+		var y=height(x,z)
+		var h=_build_randf_range(11,19)
+		crowns_at.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.25,1.0,1.25)*h),Vector3(x,y-.4,z)))
+		if _build_randf()<.06: tall.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.4,1.0,1.4)*_build_randf_range(24,30)),Vector3(x,y-.4,z)))
+	crowns(crowns_at,Vector3(.58,.78,.46),[0,1,3],'5a4535')
+	crowns(tall,Vector3(.64,.8,.5),[0,3],'6a5644')
+	# Igapó: trees standing in the river along both banks, bare-footed.
+	var bark=StandardMaterial3D.new()
+	bark.albedo_texture=preload('res://assets/models/dead_tree_trunk_dead_tree_trunk_diff.jpg')
+	bark.albedo_color=Color('c4b8a6')
+	bark.uv1_triplanar=true
+	bark.uv1_world_triplanar=true
+	bark.uv1_scale=Vector3(.5,.25,.5)
+	var trunk=lathe([Vector2(.55,-1.0),Vector2(.42,.4),Vector2(.32,3.0),Vector2(.26,7.0),Vector2(.14,10.0)],9,bark,false)
+	var drowned=[]
+	for i in 900:
+		if _trunks.size()>=70: break
+		var x=_build_randf_range(-120,120)
+		var near=_build_randf()<.5
+		var z=zb(x)-_build_randf_range(2,11) if near else zf(x)+_build_randf_range(2,12)
+		if near and absf(x)<16: continue
+		if Vector2(x+46,z-4).length()<16: continue
+		var ok=true
+		for t in _trunks:
+			if Vector2(x-t.x,z-t.z).length()<3.5: ok=false
+		if not ok: continue
+		var s=_build_randf_range(.7,1.3)
+		var o=draw_mesh(self,trunk,Vector3(x,-.4,z),null)
+		o.scale=Vector3(s,s*_build_randf_range(.8,1.2),s)
+		o.rotation=Vector3(_build_randf_range(-.05,.05),_build_randf()*TAU,_build_randf_range(-.05,.05))
+		_trunks.append(Vector3(x,.5*s,z))
+		var top=9.5*s
+		for k in 2:
+			var h=_build_randf_range(5,8)*s
+			drowned.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,1,1.3)*h),Vector3(x+_build_randf_range(-1,1),top-k*2.2-h*.25,z+_build_randf_range(-1,1))))
+	crowns(drowned,Vector3(.6,.76,.44),[0,2],'5a4535')
+	palms()
+	kapok(Vector3(-24,0,44))
+	# Light reaching down through the canopy behind the house.
+	for i in 6:
+		var shaft=QuadMesh.new()
+		shaft.size=Vector2(5,26)
+		var o=draw_mesh(self,shaft,Vector3(-16+i*7,10,46+i%2*6),shaded('res://maps/Shaft.gdshader',{'strength':.07,'tint':Color('fff3cf')}))
+		o.rotation=Vector3(0,.6,.42)
+
+func palms():
+	var frond_m=windy(shaded('res://maps/Frond.gdshader',{'base':Color('2e5a1c'),'tip':Color('7a9a36'),'leaflets':30.0}))
+	var frond=QuadMesh.new()
+	frond.size=Vector2(1.6,4.2)
+	frond.center_offset=Vector3(0,-2.1,0)
+	var trunk=CylinderMesh.new()
+	trunk.top_radius=.12
+	trunk.bottom_radius=.17
+	trunk.height=1.0
+	trunk.radial_segments=8
+	var trunks=[]
+	var fronds=[]
+	var placed=0
+	for i in 2400:
+		if placed>=150: break
+		var x=_build_randf_range(-125,125)
+		var z=_build_randf_range(-125,125)
+		var s=shore(x,z)
+		if s<1.5 or s>22 or on_dock(x,z) or Vector2(x,z-HOUSE_Z).length()<7: continue
+		if z>0 and absf(x)<6 and z<HOUSE_Z: continue
+		# Açaí grow in clumps of slender stems.
+		var stems=_build_randi_range(1,4)
+		for k in stems:
+			var p=Vector3(x+_build_randf_range(-1.2,1.2),height(x,z)-.2,z+_build_randf_range(-1.2,1.2))
+			var tall=_build_randf_range(7,15)
+			var lean=Basis(Vector3(_build_randf_range(-1,1),0,_build_randf_range(-1,1)).normalized(),_build_randf_range(0,.14))
+			trunks.append(Transform3D(lean.scaled(Vector3(1,tall,1)),p+lean*Vector3(0,tall*.5,0)))
+			var crown=p+lean*Vector3(0,tall,0)
+			var n=_build_randi_range(8,11)
+			var spin=_build_randf()*TAU
+			var size=_build_randf_range(.7,1.15)
+			for f in n:
+				var b=Basis(Vector3.UP,spin+f*TAU/n+_build_randf_range(-.15,.15))*Basis(Vector3.RIGHT,deg_to_rad(_build_randf_range(78,122)))
+				fronds.append(Transform3D(b.scaled(Vector3.ONE*size),crown))
+		placed+=1
+	batch(trunk,trunks,paint('6f6252',.9))
+	batch(frond,fronds,frond_m)
+
+## Sumaúma: a kapok standing far above the canopy on great plank buttresses.
+func kapok(at:Vector3):
+	var y=height(at.x,at.z)-.6
+	var bark=paint('a59a88',.92)
+	draw_mesh(self,lathe([Vector2(2.2,0),Vector2(1.7,1.5),Vector2(1.3,4),Vector2(1.1,14),Vector2(.9,30),Vector2(.6,40)],14,bark,false),at+Vector3(0,y,0),null)
+	for i in 7:
+		var a=i*TAU/7+_build_randf_range(-.2,.2)
+		var fin=BoxMesh.new()
+		fin.size=Vector3(.35,1,1)
+		var o=draw_mesh(self,fin,Vector3.ZERO,bark)
+		var reach=_build_randf_range(4.5,6.5)
+		var high=_build_randf_range(4,6)
+		o.basis=Basis(Vector3.UP,a)*Basis(Vector3.RIGHT,-atan2(high,reach)*.5).scaled(Vector3(1,high,reach))
+		o.position=at+Vector3(sin(a)*reach*.42,y+high*.42,cos(a)*reach*.42)
+	solid(at+Vector3(0,y+5,0),Vector3(3.4,10,3.4))
+	var limbs=[]
+	for i in 7:
+		var a=i*TAU/7+.3
+		var r=_build_randf_range(5,10)
+		limbs.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.7,.9,1.7)*_build_randf_range(11,15)),at+Vector3(cos(a)*r,y+33-_build_randf_range(0,4),sin(a)*r)))
+	limbs.append(Transform3D(Basis().scaled(Vector3(2.0,1.0,2.0)*16),at+Vector3(0,y+36,0)))
+	crowns(limbs,Vector3(.62,.8,.5),[0,3],'8a7e6c')
+
+var _boto:Node3D
+var _boto_run={}
+var _next_boto:=14.0
+func life():
+	flock(Vector3(10,26,-30),55,4,1.5,Color('c8262a'),Color('1e5bb0'),3.6)
+	flock(Vector3(-40,18,-50),40,3,1.7,Color('f7f6f0'),Color('e4e2d8'),2.4)
+	flock(Vector3(30,30,-60),60,6,1.0,Color('2a2a2a'),Color('101010'),5.0)
+	drift('motes',Vector3(0,4,40),Vector3(16,3,8),60,{'blink':0.0,'color':Color('fff4d6'),'size':.02,'wander':.8,'rise':.5,'strength':.4})
+	drift('fireflies',Vector3(-14,1.6,30),Vector3(10,1.2,6),24,{'color':Color('d7ff7a'),'size':.035,'wander':1.2,'rise':.4,'blink':1.0,'strength':.9})
+	fish_rises(scan_rise_spots(110,3.0,-.8),9.0,.3,Color('70634a'))
+	emitter('res://maps/audio/lapping.ogg',Vector3(0,.2,DOCK_Z-3),4,-8.0,25)
+	emitter('res://maps/audio/jungle.ogg',Vector3(-30,8,46),22,-10.0,120)
+	emitter('res://maps/audio/jungle.ogg',Vector3(40,8,44),22,-12.0,120)
+	_boto=Node3D.new()
+	add_child(_boto)
+	var pink=paint('d89a9c',.45)
+	var body=lathe([Vector2(.02,-1.3),Vector2(.22,-1.0),Vector2(.34,-.3),Vector2(.32,.4),Vector2(.2,.9),Vector2(.08,1.3),Vector2(.05,1.55)],12,pink)
+	var o=draw_mesh(_boto,body,Vector3.ZERO,null)
+	o.rotation.x=-PI/2
+	var hump=SphereMesh.new()
+	hump.radius=.1
+	hump.height=.2
+	var h=draw_mesh(_boto,hump,Vector3(0,.33,.1),pink)
+	h.scale=Vector3(.6,1.2,3.0)
+	var beak=CylinderMesh.new()
+	beak.top_radius=.04
+	beak.bottom_radius=.07
+	beak.height=.5
+	var bk=draw_mesh(_boto,beak,Vector3(0,-.05,-1.5),pink)
+	bk.rotation.x=PI/2
+	_boto.visible=false
+
+func _process(dt):
+	super(dt)
+	_roll(dt)
+
+## A boto surfacing: a slow roll, back and hump breaking the water, then gone.
+func _roll(dt:float):
+	if _boto==null: return
+	if not _boto_run.is_empty():
+		_boto_run.t+=dt
+		var u:float=_boto_run.t/2.4
+		var p:Vector3=_boto_run.from+_boto_run.dir*u*5.0
+		var y=-.75+sin(u*PI)*.92
+		_boto.position=Vector3(p.x,y,p.z)
+		var slope=cos(u*PI)*.92*PI/5.0
+		_boto.basis=Basis.looking_at(_boto_run.dir+Vector3(0,slope,0),Vector3.UP)
+		if u>=1.0:
+			_boto.visible=false
+			_ring_at(p,1.4)
+			_boto_run={}
+		return
+	_next_boto-=dt
+	if _next_boto>0: return
+	_next_boto=motion_rng.randf_range(22,48)
+	var cam=get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam==null: return
+	var fwd=-cam.global_basis.z
+	fwd.y=0
+	for attempt in 10:
+		var d=motion_rng.randf_range(20,55)
+		var side=motion_rng.randf_range(-.5,.5)
+		var p=cam.global_position+(fwd.normalized().rotated(Vector3.UP,side))*d
+		p.y=0
+		if height(p.x,p.z)>-2.0 or shore(p.x,p.z)>-4: continue
+		var dir=Vector3.FORWARD.rotated(Vector3.UP,motion_rng.randf()*TAU)
+		_boto_run={'from':p,'dir':dir,'t':0.0}
+		_boto.visible=true
+		_ring_at(p+dir*1.2,1.6)
+		_splash_at(p,-24.0)
+		return

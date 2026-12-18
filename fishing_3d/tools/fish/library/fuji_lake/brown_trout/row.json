@@ -1,0 +1,51 @@
+{
+  "species_id": "brown_trout",
+  "name": "브라운송어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "fuji_lake"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 82,
+  "appeal": 13,
+  "color": "#b08a4a",
+  "speed": 1.15,
+  "difficulty": 54,
+  "pattern": "dive",
+  "depth_min": 1.5,
+  "depth_max": 12.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 35,
+  "grams_per_cm3": 0.00969,
+  "leaps": true,
+  "model": "brown_trout",
+  "looks": {
+    "young": {
+      "saturation": 0.88,
+      "light": 1.05
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "saturation": 1.15,
+      "contrast": 1.1,
+      "tint": [
+        1.08,
+        0.96,
+        0.9
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.5,
+    "blotch": 0.22,
+    "marks": 1.0,
+    "warmth": 1.15
+  }
+}

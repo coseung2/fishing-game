@@ -1,0 +1,47 @@
+{
+  "species_id": "rhynchocypris_oxycephala",
+  "name": "버들치",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 12,
+  "appeal": 4,
+  "color": "#948a63",
+  "speed": 0.95,
+  "difficulty": 20,
+  "pattern": "steady",
+  "depth_min": 0.2,
+  "depth_max": 1.5,
+  "body_group": "minnow_like",
+  "nominal_cm": 10,
+  "grams_per_cm3": 0.0105,
+  "leaps": false,
+  "model": "rhynchocypris_oxycephala",
+  "looks": {
+    "young": {
+      "light": 1.12,
+      "saturation": 0.85
+    },
+    "big": {
+      "saturation": 1.05
+    },
+    "trophy": {
+      "contrast": 1.08,
+      "saturation": 1.15
+    }
+  },
+  "vary": {
+    "shift": 0.5,
+    "blotch": 0.35,
+    "marks": 0.7,
+    "freckle": 0.35,
+    "warmth": 1.1,
+    "build": 0.95
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "species_id": "geumgangmochi",
+  "name": "금강모치",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm"
+  ],
+  "rarity": "uncommon",
+  "value": 28,
+  "appeal": 6,
+  "color": "#c9a35a",
+  "speed": 1.12,
+  "difficulty": 24,
+  "pattern": "dash",
+  "depth_min": 0.3,
+  "depth_max": 1.5,
+  "body_group": "minnow_like",
+  "nominal_cm": 7,
+  "grams_per_cm3": 0.008,
+  "leaps": false,
+  "model": "geumgangmochi",
+  "looks": {
+    "young": {
+      "saturation": 0.85,
+      "light": 1.05
+    },
+    "trophy": {
+      "saturation": 1.15,
+      "contrast": 1.06,
+      "tint": [
+        1.06,
+        1.0,
+        0.9
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.6,
+    "blotch": 0.2,
+    "warmth": 1.6,
+    "marks": 0.85
+  }
+}

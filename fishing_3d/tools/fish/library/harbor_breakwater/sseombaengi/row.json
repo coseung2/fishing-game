@@ -1,0 +1,51 @@
+{
+  "species_id": "sseombaengi",
+  "name": "쏨뱅이",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "harbor_breakwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 34,
+  "appeal": 9,
+  "color": "#9b5b3d",
+  "speed": 0.8,
+  "difficulty": 46,
+  "pattern": "steady",
+  "depth_min": 1.5,
+  "depth_max": 10.0,
+  "body_group": "carp_like",
+  "nominal_cm": 18,
+  "grams_per_cm3": 0.0169,
+  "leaps": false,
+  "model": "sseombaengi",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.94,
+      "contrast": 1.04
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.1,
+      "contrast": 1.12,
+      "tint": [
+        1.05,
+        0.98,
+        0.92
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.9,
+    "blotch": 0.4,
+    "marks": 0.85,
+    "freckle": 0.25,
+    "warmth": 2.0,
+    "build": 1.0
+  }
+}

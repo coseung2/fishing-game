@@ -1,0 +1,48 @@
+{
+  "species_id": "kkeokji",
+  "name": "꺽지",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 28,
+  "appeal": 6,
+  "color": "#8f8263",
+  "speed": 0.95,
+  "difficulty": 38,
+  "pattern": "steady",
+  "depth_min": 0.5,
+  "depth_max": 3.0,
+  "body_group": "carp_like",
+  "nominal_cm": 11,
+  "grams_per_cm3": 0.0096,
+  "leaps": false,
+  "model": "kkeokji",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.85
+    },
+    "trophy": {
+      "light": 0.9,
+      "contrast": 1.15,
+      "tint": [
+        1.02,
+        0.99,
+        0.92
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.9,
+    "blotch": 0.3,
+    "build": 1.0,
+    "warmth": 1.8,
+    "marks": 0.9
+  }
+}

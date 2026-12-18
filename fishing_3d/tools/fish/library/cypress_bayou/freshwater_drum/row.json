@@ -1,0 +1,53 @@
+{
+  "species_id": "freshwater_drum",
+  "name": "민물드럼",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "cypress_bayou"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 40,
+  "appeal": 12,
+  "color": "#918a82",
+  "speed": 0.85,
+  "difficulty": 46,
+  "pattern": "dive",
+  "depth_min": 1.0,
+  "depth_max": 12.0,
+  "body_group": "carp_like",
+  "nominal_cm": 45,
+  "grams_per_cm3": 0.01851,
+  "leaps": false,
+  "model": "freshwater_drum",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.94
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.1,
+      "contrast": 1.12,
+      "tint": [
+        1.03,
+        1.0,
+        0.95
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.45,
+    "blotch": 0.12,
+    "marks": 0.65,
+    "warmth": 1.15,
+    "build": 1.0
+  }
+}

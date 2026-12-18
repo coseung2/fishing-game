@@ -1,61 +1,37 @@
-extends Node3D
-var noise = FastNoiseLite.new()
-var mats = {}
-var trees = []
-var sun = DirectionalLight3D.new()
-var water
+extends 'res://maps/MapBase.gd'
+## 산빛 저수지: the original map. Its terrain, pier, lodge and forest are unchanged.
+## Weather is local to this Reservoir, with fixed Compatibility shaders.
+## Fog affects the visible background, not the sky's radiance cubemap.
+enum WeatherField {
+	FOG, FOG_COLOR, FOG_SKY_AFFECT, AMBIENT, AMBIENT_ENERGY, SUN, SUN_ENERGY
+}
 
-const WeatherModel := preload("res://WeatherState.gd")
-const WeatherPresets := preload("res://WeatherPresets.gd")
-const WEATHER_SKY := &"sanbit_weather_sky"
-# Only the current reservoir writes the shared sky buffer. An obsolete scene's
-# teardown cannot reset a successor, and the mirror is not a second writer.
-static var _sky_owner := 0
-var _weather := WeatherModel.new()
-var _weather_env: Environment
-var _weather_surface: ShaderMaterial
+const _WEATHER_LABELS := ["맑음", "노을", "아침 안개"]
+const _WEATHER_SECONDS := 3.0
+const _WEATHER_TIME_EPS := 1e-9
+const _WEATHER_LOOKS := [
+	[.0073, Color("b39b84"), .58, Color("d6c8bb"), .69, Color("ffbd7c"), .94],
+	[.019, Color("b8c9ce"), .91, Color("d7e3e6"), .71, Color("f0f3f1"), .62]
+]
+var _weather_mode := 0
+var _weather_epoch := 0
+var _weather_play_epoch := -1
+var _weather_elapsed := 0.0
+var _weather_transition := false
 var _weather_aquarium := false
-var _weather_applied := WeatherPresets.CLEAR_WEIGHTS
+var _weather_retired := false
+var _weather_return_mode := 0
+var _weather_clear: Array = []
+var _weather_from: Array = []
+var _weather_to: Array = []
+var _weather_sample: Array = []
+var _weather_world: WorldEnvironment
+var _weather_env: Environment
+var _weather_sky: Sky
+var _weather_sky_material: ShaderMaterial
+var _weather_water: ShaderMaterial
+var _weather_water_shader: Shader
 
-func material(hex):
-	if not mats.has(hex):
-		var m = StandardMaterial3D.new()
-		m.albedo_color = Color(hex)
-		m.roughness = .83
-		if hex == 'ffcf80':
-			m.emission_enabled = true
-			m.emission = Color('ffb04c')
-			m.emission_energy_multiplier = .34
-		if hex in ['855841','704d3b','80543b','936447','51362a','432e27','4c3528','855139','72422a','6b4836','634838','614535']:
-			m.albedo_texture = preload('res://nature/weathered_planksDiffuse.webp')
-			m.normal_enabled = true
-			m.normal_texture = preload('res://nature/weathered_planksnor_gl.webp')
-			m.uv1_triplanar=true
-			m.uv1_world_triplanar=true
-			m.uv1_scale=Vector3(.23,.34,.41)
-			m.albedo_color = Color('cdbaa5').lerp(Color.WHITE,randf()*.52)
-		mats[hex] = m
-	return mats[hex]
-func draw_mesh(parent,geo,pos,mat):
-	var o = MeshInstance3D.new()
-	o.mesh = geo
-	o.position = pos
-	o.material_override = mat
-	parent.add_child(o)
-	return o
-func solid(pos,size):
-	var b = StaticBody3D.new()
-	var c = CollisionShape3D.new()
-	c.shape = BoxShape3D.new()
-	c.shape.size = size
-	b.add_child(c)
-	b.position = pos
-	add_child(b)
-func box(pos,size,hex,collide=false):
-	var g = BoxMesh.new()
-	g.size = size
-	if collide: solid(pos,size)
-	return draw_mesh(self,g,pos,material(hex))
 func shore(x,z):
 	return Vector2(x,z).length()-37+noise.get_noise_2d(x,z)*minf(9,absf(x)*.83)
 func height(x,z):
@@ -76,7 +52,7 @@ func terrain():
 			var c = Color('607148').lerp(Color('a48b68'),1-smoothstep(.9,2.2,absf(d-5+sin(x*.3))))
 			if d<2: c=Color('9d8465')
 			if d>23: c=Color('414e4f')
-			var ao = .68+.23*noise.get_noise_2d(x*6,z*6)+randf()*.14
+			var ao = .68+.23*noise.get_noise_2d(x*6,z*6)+_build_randf()*.14
 			if absf(x-8)<4.6 and absf(z-42)<4: ao*=.5
 			st.set_color(c.lerp(Color.WHITE,.55)*ao)
 			st.add_vertex(Vector3(x,height(x,z),z))
@@ -86,6 +62,7 @@ func terrain():
 	st.generate_normals()
 	var mat = StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
 	mat.albedo_texture=preload('res://nature/forest_floorDiffuse.webp')
 	mat.normal_enabled=true
 	mat.normal_texture=preload('res://nature/forest_floornor_gl.webp')
@@ -95,11 +72,13 @@ func terrain():
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var land = draw_mesh(self,st.commit(),Vector3.ZERO,mat)
 	land.create_trimesh_collision()
+	for child in land.get_children():
+		if child is StaticBody3D: child.set_meta(&"footstep_surface",&"soil")
 func pier():
-	solid(Vector3(0,.33,31),Vector3(3,.49,16))
+	solid(Vector3(0,.33,31),Vector3(3,.49,16),&"wood")
 	for j in range(64):
 		var z = 38.87-j*.25
-		box(Vector3(0,.49,z),Vector3(3,.17,.238),['855841','704d3b','80543b','936447'].pick_random())
+		box(Vector3(0,.49,z),Vector3(3,.17,.238),_build_pick(['855841','704d3b','80543b','936447']))
 	for side in [-1,1]:
 		box(Vector3(side*1.27,.29,31),Vector3(.16,.25,16),'432e27')
 		for j in range(6):
@@ -133,7 +112,7 @@ func pier():
 				rope.surface_end()
 				draw_mesh(self,rope,p,material('6b5034'))
 func lodge():
-	box(Vector3(8,.56,42),Vector3(7,.18,6),'634838',true)
+	box(Vector3(8,.56,42),Vector3(7,.18,6),'634838',true,&"wood")
 	for side in [-1,1]:
 		box(Vector3(8,2,42+side*2.94),Vector3(7,2.9,.15),'855139',true)
 		box(Vector3(4.6,2,42+side*1.99),Vector3(.2,2.9,1.98),'72422a',true)
@@ -155,28 +134,18 @@ func lodge():
 	bulb.light_color = Color('ffbd75')
 	bulb.omni_range = 6
 	add_child(bulb)
-func batch(geo,poses,mat):
-	var mm=MultiMesh.new()
-	mm.transform_format=MultiMesh.TRANSFORM_3D
-	mm.mesh=geo
-	mm.instance_count=poses.size()
-	for i in poses.size(): mm.set_instance_transform(i,poses[i])
-	var node=MultiMeshInstance3D.new()
-	node.multimesh=mm
-	node.material_override=mat
-	add_child(node)
 func forest():
 	var near=[]
 	var far=[]
 	var reeds=[]
 	for i in range(3650):
-		var x=randf_range(-107,107)
-		var z=randf_range(-107,107)
+		var x=_build_randf_range(-107,107)
+		var z=_build_randf_range(-107,107)
 		var d=shore(x,z)
 		if d<1.4 or absf(d-5)<2 or (absf(x-4)<10 and absf(z-41)<6): continue
-		var h=randf_range(4.0,13.2)
+		var h=_build_randf_range(4.0,13.2)
 		var p=Vector3(x,height(x,z)-.44,z)
-		var tr=Transform3D(Basis(Vector3.UP,randf()*TAU).scaled(Vector3.ONE*h),p)
+		var tr=Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*h),p)
 		if d<36:
 			near.append(tr)
 			solid(p+Vector3.UP*2,Vector3(.34,5,.34))
@@ -215,25 +184,25 @@ func forest():
 	stone.albedo_color=Color('897e70')
 	var rocks=[]
 	for i in 1800:
-		var a=randf()*TAU
-		var point=Vector3(sin(a),0,cos(a))*randf_range(29,47)
+		var a=_build_randf()*TAU
+		var point=Vector3(sin(a),0,cos(a))*_build_randf_range(29,47)
 		if absf(shore(point.x,point.z))>1.7 or (absf(point.x)<3 and point.z>0): continue
 		point.y=height(point.x,point.z)-.09
-		var r=.08+pow(randf(),3)*.69
+		var r=.08+pow(_build_randf(),3)*.69
 		rocks.append(Transform3D(Basis(Vector3.UP,a*13).scaled(Vector3(1.3,.7,1)*r),point))
 	var rock=SphereMesh.new()
 	rock.radial_segments=8
 	rock.rings=4
 	batch(rock,rocks,stone)
 	for i in 5400:
-		var a=randf()*TAU
-		var p=Vector3(sin(a),0,cos(a))*randf_range(31,49)
+		var a=_build_randf()*TAU
+		var p=Vector3(sin(a),0,cos(a))*_build_randf_range(31,49)
 		var d=shore(p.x,p.z)
 		if absf(p.x)<2.2 or d<-.48 or d>2.2 or (p.x<14 and p.z>38 and p.x>0): continue
 		p.y=height(p.x,p.z)
 		for j in 4:
-			var b=Basis(Vector3.UP,randf()*TAU)*Basis(Vector3.RIGHT,randf()*.54)
-			reeds.append(Transform3D(b.scaled(Vector3.ONE*randf_range(.46,1.45)),p+Vector3(randf()*.4,.25,0)))
+			var b=Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.54)
+			reeds.append(Transform3D(b.scaled(Vector3.ONE*_build_randf_range(.46,1.45)),p+Vector3(_build_randf()*.4,.25,0)))
 	var blade=CylinderMesh.new()
 	blade.radial_segments=3
 	blade.rings=0
@@ -242,7 +211,7 @@ func forest():
 	blade.height=1
 	batch(blade,reeds,material('908147'))
 func _ready():
-	seed(45678)
+	_seed_construction(45678)
 	terrain()
 	pier()
 	lodge()
@@ -251,12 +220,7 @@ func _ready():
 	preload("res://assets/SetDressing.gd").new().place(self)
 
 func atmosphere():
-	if _sky_owner != 0 and _sky_owner != get_instance_id():
-		RenderingServer.global_shader_parameter_set(WEATHER_SKY, Vector4.ZERO)
-	_sky_owner=get_instance_id()
 	var env=Environment.new()
-	_weather_env=env
-	var clear := WeatherPresets.sample(WeatherPresets.CLEAR_WEIGHTS)
 	var world=WorldEnvironment.new()
 	world.environment=env
 	env.background_mode=Environment.BG_SKY
@@ -265,18 +229,16 @@ func atmosphere():
 	sky.shader=preload('res://Clouds.gdshader')
 	env.sky.sky_material=sky
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color=clear.ambient_color
-	env.ambient_light_energy=clear.ambient_energy
+	env.ambient_light_color=Color('c3d2dc')
+	env.ambient_light_energy=.73
 	env.fog_enabled=true
-	env.fog_density=clear.fog_density
-	env.fog_light_color=clear.fog_color
-	# GLES3 dirties sky radiance on moving sun data when sun scatter is enabled.
-	# Keep the stock zero here; the sky's warm horizon is authored separately.
+	env.fog_density=.0056
+	env.fog_light_color=Color('97abb4')
 	env.fog_sun_scatter=0
 	add_child(world)
-	sun.rotation_degrees=clear.sun_rotation
-	sun.light_color=clear.sun_color
-	sun.light_energy=clear.sun_energy
+	sun.rotation_degrees=Vector3(-32,72,0)
+	sun.light_color=Color('ffe3ba')
+	sun.light_energy=1.04
 	sun.light_angular_distance=.25
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=48
@@ -285,7 +247,6 @@ func atmosphere():
 	g.size=Vector2(110,110)
 	var m=ShaderMaterial.new()
 	m.shader=load('res://Water.gdshader')
-	_weather_surface=m
 	water=draw_mesh(self,g,Vector3.ZERO,m)
 
 	water.layers=2
@@ -298,56 +259,168 @@ func atmosphere():
 	mirror.current=true
 	m.set_shader_parameter('surface',reflection.get_texture())
 
-func cycle_weather() -> String:
-	return WeatherPresets.LABELS[_weather.cycle()]
+	_weather_world=world
+	_weather_env=env
+	_weather_sky=env.sky
+	_weather_sky_material=sky
+	_weather_water=m
+	_weather_water_shader=m.shader
 
-func reset_weather() -> void:
-	_weather.reset()
-	_apply_weather(WeatherPresets.CLEAR_WEIGHTS)
+func _sanbit_weather_owns_visuals() -> bool:
+	return not _weather_retired and is_instance_valid(_weather_world) and _weather_world.get_parent()==self \
+		and _weather_world.environment==_weather_env and _weather_env!=null \
+		and _weather_env.sky==_weather_sky and _weather_sky!=null \
+		and _weather_sky.sky_material==_weather_sky_material and _weather_sky_material!=null \
+		and _weather_env.fog_enabled and _weather_env.fog_sun_scatter==0.0 \
+		and is_instance_valid(sun) and sun.get_parent()==self and is_instance_valid(water) \
+		and water.material_override==_weather_water and _weather_water!=null \
+		and _weather_water.shader==_weather_water_shader and _weather_water_shader!=null
 
-func step_weather(dt: float) -> void:
-	if not _weather_aquarium and _weather.advance(dt):
-		_apply_weather(_weather.weights())
+func _weather_capture_origin() -> bool:
+	if not _sanbit_weather_owns_visuals() or RenderingServer.get_current_rendering_method()!="gl_compatibility":
+		return false
+	# Read the actual component values, including setter rounding, on accepted
+	# retargets only. Never read/write or force default sky/water overrides.
+	_weather_sample=[_weather_env.fog_density, _weather_env.fog_light_color, _weather_env.fog_sky_affect,
+		_weather_env.ambient_light_color, _weather_env.ambient_light_energy, sun.light_color, sun.light_energy]
+	if _weather_clear.is_empty():
+		_weather_clear=_weather_sample.duplicate()
+	return true
 
-func set_weather_aquarium(active: bool) -> void:
-	if active == _weather_aquarium:
+func _weather_write(slot: int, value: Variant) -> void:
+	match slot:
+		WeatherField.FOG: _weather_env.fog_density=value
+		WeatherField.FOG_COLOR: _weather_env.fog_light_color=value
+		WeatherField.FOG_SKY_AFFECT: _weather_env.fog_sky_affect=value
+		WeatherField.AMBIENT: _weather_env.ambient_light_color=value
+		WeatherField.AMBIENT_ENERGY: _weather_env.ambient_light_energy=value
+		WeatherField.SUN: sun.light_color=value
+		WeatherField.SUN_ENERGY: sun.light_energy=value
+
+func _weather_disarm_play_epoch() -> void:
+	_weather_epoch+=1
+	_weather_play_epoch=-1
+
+func _weather_forget_curve() -> void:
+	_weather_transition=false
+	_weather_elapsed=0.0
+	_weather_from=[]
+	_weather_to=[]
+
+func _weather_restore_clear() -> void:
+	_weather_forget_curve()
+	if not _weather_clear.is_empty() and _sanbit_weather_owns_visuals():
+		for i in _weather_clear.size():
+			if _weather_sample[i]!=_weather_clear[i]:
+				_weather_write(i,_weather_clear[i])
+	_weather_clear=[]
+	_weather_sample=[]
+
+func _weather_start_curve(selected: int) -> bool:
+	if not _weather_capture_origin():
+		return false
+	# Retarget from the exact last applied sample, not an old preset or wall clock.
+	_weather_from=_weather_sample.duplicate()
+	_weather_to=_weather_clear if selected==0 else _WEATHER_LOOKS[selected-1]
+	_weather_elapsed=0.0
+	_weather_transition=true
+	_weather_mode=selected
+	_weather_disarm_play_epoch()
+	return true
+
+## Ordinary K always blends. The explicitly requested Shift+K is an exact reset.
+func cycle_sanbit_weather(reset: bool) -> String:
+	if _weather_aquarium or not _sanbit_weather_owns_visuals() \
+			or RenderingServer.get_current_rendering_method()!="gl_compatibility":
+		return ""
+	if reset:
+		_weather_disarm_play_epoch()
+		_weather_return_mode=0
+		_weather_mode=0
+		_weather_restore_clear()
+		return _WEATHER_LABELS[0]
+	var selected := (_weather_mode+1)%_WEATHER_LABELS.size()
+	if not _weather_start_curve(selected):
+		return ""
+	_weather_return_mode=0
+	return _WEATHER_LABELS[selected]
+
+## A pause keeps the last visible sample and elapsed play time, not a live ticket.
+func pause_sanbit_weather() -> void:
+	if _weather_play_epoch>=0:
+		_weather_disarm_play_epoch()
+
+## Lake asks only when its own play camera/pointer/world have been revalidated.
+func sanbit_weather_play_epoch() -> int:
+	if _weather_retired or _weather_aquarium:
+		return -1
+	if _weather_return_mode>0:
+		var remembered := _weather_return_mode
+		_weather_return_mode=0
+		if not _weather_start_curve(remembered):
+			_weather_mode=0
+	_weather_play_epoch=_weather_epoch
+	return _weather_play_epoch
+
+func advance_sanbit_weather(dt: float, epoch: int) -> void:
+	if not _weather_transition or _weather_retired or _weather_aquarium or epoch<0 \
+			or epoch!=_weather_play_epoch or epoch!=_weather_epoch or not is_finite(dt) or dt<=0.0:
 		return
+	if not _sanbit_weather_owns_visuals():
+		retire_sanbit_weather()
+		return
+	_weather_elapsed=minf(_WEATHER_SECONDS,_weather_elapsed+dt)
+	var done := _weather_elapsed>=_WEATHER_SECONDS-_WEATHER_TIME_EPS
+	if done and _weather_mode==0:
+		_weather_restore_clear()
+		return
+	var t := _weather_elapsed/_WEATHER_SECONDS
+	var alpha := t*t*(3.0-2.0*t)
+	for i in _weather_sample.size():
+		var target: Variant = _weather_to[i]
+		var value: Variant = target
+		if not done:
+			match i:
+				WeatherField.FOG_COLOR,WeatherField.AMBIENT,WeatherField.SUN:
+					var from_color: Color = _weather_from[i]
+					var to_color: Color = target
+					value=from_color.lerp(to_color,alpha)
+				_:
+					value=lerpf(float(_weather_from[i]),float(target),alpha)
+		if value!=_weather_sample[i]:
+			_weather_write(i,value)
+			_weather_sample[i]=value
+	if done:
+		_weather_elapsed=_WEATHER_SECONDS
+		_weather_transition=false
+		_weather_from=[]
+		_weather_to=[]
+
+## Clear before switching the shared World3D to the aquarium camera. On return
+## the valid play camera starts a new 3 s curve from actual Clear, not old time.
+func set_sanbit_weather_aquarium(active: bool) -> void:
+	if _weather_retired or active==_weather_aquarium:
+		return
+	_weather_disarm_play_epoch()
 	_weather_aquarium=active
-	# The tank shares the world environment. Keep its stock lighting; preserve
-	# the lake's exact pre-visit blend internally and restore it on return.
-	_apply_weather(WeatherPresets.CLEAR_WEIGHTS if active else _weather.weights())
+	if active:
+		_weather_return_mode=_weather_mode
+		_weather_restore_clear()
 
-func _apply_weather(weights: Vector3) -> void:
-	if _weather_env == null or _weather_surface == null or _sky_owner != get_instance_id() or weights == _weather_applied:
-		return
-	var frame := WeatherPresets.sample(weights)
-	_weather_env.ambient_light_color=frame.ambient_color
-	_weather_env.ambient_light_energy=frame.ambient_energy
-	_weather_env.fog_density=frame.fog_density
-	_weather_env.fog_light_color=frame.fog_color
-	sun.rotation_degrees=frame.sun_rotation
-	sun.light_color=frame.sun_color
-	sun.light_energy=frame.sun_energy
-	RenderingServer.global_shader_parameter_set(WEATHER_SKY, frame.sky_payload)
-	_weather_surface.set_shader_parameter(&"weather_wind", frame.wind)
-	_weather_surface.set_shader_parameter(&"weather_wave", frame.wave)
-	_weather_surface.set_shader_parameter(&"weather_tint", frame.water_tint)
-	_weather_applied=weights
+## The old map synchronously frees its resources immediately after this call.
+## No callback or sampled write can reach the next world's instances.
+func retire_sanbit_weather() -> void:
+	_weather_disarm_play_epoch()
+	_weather_retired=true
+	_weather_mode=0
+	_weather_return_mode=0
+	_weather_forget_curve()
+	_weather_clear=[]
+	_weather_sample=[]
 
-func _exit_tree() -> void:
-	if _sky_owner == get_instance_id():
-		if _weather_applied != WeatherPresets.CLEAR_WEIGHTS:
-			RenderingServer.global_shader_parameter_set(WEATHER_SKY, Vector4.ZERO)
-		_sky_owner=0
-
-var reflection=SubViewport.new()
-var mirror=Camera3D.new()
-func reflect_lake(cam):
-	var size=get_viewport().get_visible_rect().size
-	var width=640 if sun.shadow_enabled else 384
-	var resolution=Vector2i(width,maxi(144,roundi(width*size.y/size.x)))
-	if reflection.size!=resolution: reflection.size=resolution
-	mirror.fov=cam.fov
-	var direction=(-cam.global_basis.z).bounce(Vector3.UP)
-	var point=cam.global_position*Vector3(1,-1,1)
-	mirror.look_at_from_position(point,point+direction,Vector3.UP)
+func cast_blocked(target:Vector3)->bool:
+	return absf(target.x)<1.6 and target.z>22.7
+func has_shop()->bool:
+	return true
+func indoor(at:Vector3)->bool:
+	return abs(at.x-8)<3.5 and abs(at.z-42)<3

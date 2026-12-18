@@ -1,0 +1,20 @@
+{
+  "preset": "common_carp",
+  "sha256": "3a48ed8ab9859b438bdc18bb4bf156d49d1fb07a8b0106a1444ce5bd77c3f2d5",
+  "strength": 0.65,
+  "flip": false,
+  "warnings": [],
+  "bright_before": 2.9383504688138174e-06,
+  "bright_after": 2.9383504688138174e-06,
+  "status": "needs_visual_review",
+  "bytes": 818140,
+  "runtime_budget": {
+    "bytes": 818140,
+    "target_bytes": 1000000,
+    "hard_cap_bytes": 1500000,
+    "status": "within_target",
+    "over_target_bytes": 0
+  },
+  "model_checks": 229,
+  "visual_review": "passed 2026-12-18"
+}

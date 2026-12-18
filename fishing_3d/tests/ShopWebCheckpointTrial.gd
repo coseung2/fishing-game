@@ -187,10 +187,10 @@ func _record(journal: Journal, row: Dictionary) -> PackedByteArray:
 
 
 func _grants() -> void:
-	var journal := Journal.new(CATCH, 5)
+	var journal := Journal.new(CATCH, preload("res://scripts/data/SanbitCatchProfile.gd").species_count())
 	for i in 3:
 		var id := "%032x" % (i + 1)
-		var catch_row := {"id": 4, "cm": 36.6, "grams": 522, "place": "bag", "receipt_id": id}
+		var catch_row := {"id": preload("res://scripts/data/SanbitCatchProfile.gd").species_count() - 1, "appearance_seed": 101, "cm": 36.6, "grams": 522, "place": "bag", "receipt_id": id}
 		var raw := _record(journal, catch_row)
 		var proof := journal.read_reward_outbox()
 		var fake := proof.duplicate(true)
@@ -227,7 +227,7 @@ func _grants() -> void:
 func _recorded_release() -> void:
 	var prior: PackedByteArray = _witness_catch
 	var available: int = _view().snapshot.balance
-	var journal := Journal.new(CATCH, 5)
+	var journal := Journal.new(CATCH, preload("res://scripts/data/SanbitCatchProfile.gd").species_count())
 	var release := {"id": 2, "cm": 47.0, "grams": 750, "place": "release"}
 	_last_catch = _record(journal, release)
 	_last_outbox = journal.read_reward_outbox()

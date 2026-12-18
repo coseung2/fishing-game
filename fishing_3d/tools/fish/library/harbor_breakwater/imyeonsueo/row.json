@@ -1,0 +1,53 @@
+{
+  "species_id": "imyeonsueo",
+  "name": "임연수어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "harbor_breakwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 41,
+  "appeal": 11,
+  "color": "#8f8a72",
+  "speed": 1.08,
+  "difficulty": 50,
+  "pattern": "dash",
+  "depth_min": 2.0,
+  "depth_max": 13.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 35,
+  "grams_per_cm3": 0.00904,
+  "leaps": false,
+  "model": "imyeonsueo",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.92
+    },
+    "big": {
+      "light": 0.95,
+      "saturation": 1.06,
+      "mark_gain": 1.06
+    },
+    "trophy": {
+      "light": 0.9,
+      "contrast": 1.08,
+      "tint": [
+        0.99,
+        1.0,
+        1.02
+      ]
+    }
+  },
+  "vary": {
+    "shift": 1.1,
+    "blotch": 0.28,
+    "marks": 0.75,
+    "warmth": 1.1,
+    "build": 0.9
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "species_id": "gamseongdom",
+  "name": "감성돔",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "harbor_breakwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 26,
+  "appeal": 7,
+  "color": "#8a8f93",
+  "speed": 1.02,
+  "difficulty": 46,
+  "pattern": "steady",
+  "depth_min": 1.0,
+  "depth_max": 10.0,
+  "body_group": "carp_like",
+  "nominal_cm": 28,
+  "grams_per_cm3": 0.0202,
+  "leaps": false,
+  "model": "gamseongdom",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.88,
+      "mark_gain": 1.0
+    },
+    "big": {
+      "saturation": 1.06,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.1,
+      "contrast": 1.12,
+      "tint": [
+        1.0,
+        1.0,
+        0.97
+      ],
+      "mark_gain": 1.06
+    }
+  },
+  "vary": {
+    "shift": 0.7,
+    "blotch": 0.16,
+    "marks": 0.85,
+    "warmth": 1.1,
+    "build": 0.95
+  }
+}

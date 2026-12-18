@@ -1,9 +1,11 @@
 extends SceneTree
-## CI: (?m)^AQUARIUM_FEATURE_TRIAL 317 checks / 0 failures$
+## CI: (?m)^AQUARIUM_FEATURE_TRIAL [1-9]\d* checks / 0 failures$
 ## Synthetic Godot events reach the actual game input and real fishing rules.
 ## No existing save data is opened. A separate browser QA uses trusted input.
 
 const DT := 1.0/60.0
+const Store := preload("res://scripts/save/ExtendedCollectionStore.gd")
+const GOLDEN_COUNT := 9
 const SPECIES := [0,1,2,3,4,5,6,7,8,1]
 var lake
 var failures := 0
@@ -13,6 +15,7 @@ var decor_path := ""
 var other_path := ""
 var invalid_path := ""
 var _only_trial_paths := false
+var _expected_checks := -1
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -88,6 +91,8 @@ func aim() -> void:
 
 func to_bite(rng_seed: int) -> int:
 	aim()
+	key(KEY_V)
+	key(KEY_V,false)
 	seed(rng_seed)
 	mouse_at(true)
 	if not check(lake.f.phase=="charge","Ordinary mouse no longer charges"): return -1
@@ -96,6 +101,9 @@ func to_bite(rng_seed: int) -> int:
 	if not check(lake.f.phase=="flight","Ordinary mouse no longer casts"): return -1
 	for i in 460:
 		tick()
+		if lake.f.phase=="wait" and lake.f.bail_open:
+			key(KEY_V)
+			key(KEY_V,false)
 		if lake.f.phase=="bite": return lake.f.index
 	check(false,"Actual cast never reached a bite")
 	return -1
@@ -121,7 +129,9 @@ func take_catch(rng_seed: int, expected: int) -> Dictionary:
 	key(KEY_3)
 	if not check(lake.screen=="play" and lake.f.phase=="idle","Actual 3-to-tank didn't return"): return {}
 	caught.place="tank"
-	check(lake.records.back()==caught,"Actual journal row changed")
+	# Row 9+ is saved to the separate v2 history, the original nine to v1.
+	var history: Array = lake.ext_records if Store.is_extended(int(caught.id)) else lake.records
+	check(history.back()==caught,"Actual journal row changed")
 	return caught
 
 func same_catches(left: Array, right: Array) -> bool:
@@ -243,6 +253,50 @@ func browse_and_edit() -> Array:
 	check(lake.screen=="play" and lake.f.phase=="idle" and not lake.pointer.down,"Separate deliberate Enter didn't resume cleanly")
 	return final
 
+func species_plan(catalog_size: int) -> Array:
+	if catalog_size == GOLDEN_COUNT:
+		return SPECIES
+	var plan: Array = []
+	for id in range(catalog_size):
+		plan.append(id)
+	return plan
+
+func new_species_caught(id: int, seeds: Dictionary, rows: Array, plan: Array) -> bool:
+	var species: Variant = lake.f.catalog[id] if id >= 0 and id < lake.f.catalog.size() else null
+	if not (species is Dictionary):
+		return false
+	var name: Variant = species.get("name")
+	var nominal: Variant = species.get("nominal_cm")
+	var density: Variant = species.get("grams_per_cm3")
+	var baits: Variant = species.get("baits")
+	var baits_ok: bool = baits is Array and not baits.is_empty()
+	if baits_ok:
+		var unique := {}
+		for bait in baits:
+			if not (bait is String) or not (String(bait) in ["worm","shrimp","minnow","lure"]) or unique.has(bait):
+				baits_ok = false
+				break
+			unique[bait] = true
+	var caught := false
+	for row: Dictionary in rows:
+		if int(row.get("id", -1)) == id:
+			caught = true
+			break
+	var sid_ok: bool = typeof(species.get("species_id")) == TYPE_STRING and String(species.species_id) != ""
+	if sid_ok:
+		var matches := 0
+		for j in range(lake.f.catalog.size()):
+			var other: Variant = lake.f.catalog[j]
+			if other is Dictionary and typeof(other.get("species_id")) == TYPE_STRING \
+				and String(other.species_id) == String(species.species_id):
+				matches += 1
+		if matches != 1:
+			sid_ok = false
+	return seeds.has(id) and plan.has(id) and caught and baits_ok and sid_ok \
+		and typeof(name) == TYPE_STRING and String(name) != "" \
+		and nominal is float and is_finite(nominal) and nominal > 0.0 and nominal == floorf(nominal) \
+		and density is float and is_finite(density) and density > 0.0
+
 func run() -> void:
 	root.size=Vector2i(1280,720)
 	var nonce: String="%d-%d" % [OS.get_process_id(),Time.get_ticks_usec()]
@@ -250,27 +304,39 @@ func run() -> void:
 	decor_path="user://aquarium-feature-layout-%s.json"%nonce
 	other_path="user://aquarium-feature-profile-b-%s.json"%nonce
 	invalid_path="user://aquarium-feature-invalid-%s.json"%nonce
-	for path in [catch_path,decor_path,other_path,invalid_path]:
+	for path in [catch_path,decor_path,other_path,invalid_path,Store.path_for(catch_path)]:
 		for suffix in ["",".tmp",".bak",".recovery",".corrupt"]:
 			if not check(not FileAccess.file_exists(path+suffix),"Refusing to read an existing save"): finish();return
 	_only_trial_paths=true
 	fresh(decor_path)
 	key(KEY_ENTER)
+	# The reservoir lists its own rows first; rows past them belong to other
+	# places and never bite here, so only the reservoir's rows are cast for.
+	var place: Array = lake.f.species_weights
+	var catalog_size: int = lake.f.catalog.size() if place.is_empty() else mini(place.size(), lake.f.catalog.size())
+	var extra: int = maxi(0, catalog_size - GOLDEN_COUNT)
+	var plan: Array = species_plan(catalog_size)
 	var rows: Array=[]
 	var seeds: Dictionary={}
-	for n in range(1,240):
+	var probe_calls := 0
+	var seed_limit: int = maxi(240, 80 * catalog_size)
+	for n in range(1,seed_limit):
+		probe_calls+=1
 		var id:=to_bite(n)
 		if id>=0 and not seeds.has(id): seeds[id]=n
-		if seeds.size()==lake.f.catalog.size(): break
-	if not check(seeds.size()==lake.f.catalog.size(),"Real cast seeds didn't cover all existing IDs"): finish();return
+		if seeds.size()==catalog_size: break
+	if not check(seeds.size()==catalog_size,"Real cast seeds didn't cover all existing IDs"): finish();return
 	var first:=take_catch(seeds[4],4)
 	if first.is_empty(): finish();return
 	rows.append(first)
-	for id: int in SPECIES:
+	for id: int in plan:
 		var caught:=take_catch(seeds[id],id)
 		if caught.is_empty(): finish();return
 		rows.append(caught)
+	for id in range(GOLDEN_COUNT, catalog_size):
+		check(new_species_caught(id,seeds,rows,plan),"New species %d is catalogued and actually caught" % id)
 	var catch_sha:=FileAccess.get_sha256(catch_path)
+	var extended_sha:=FileAccess.get_sha256(Store.path_for(catch_path))
 	residents(rows)
 	var decorated:=browse_and_edit()
 	var decor_sha:=FileAccess.get_sha256(decor_path)
@@ -282,7 +348,8 @@ func run() -> void:
 	residents(rows)
 	check(lake.aquarium_decor.snapshot()==decorated and FileAccess.get_sha256(decor_path)==decor_sha,
 		"An exact new aquarium lost persistent positions/turns/IDs")
-	check(same_catches(lake.records,rows) and FileAccess.get_sha256(catch_path)==catch_sha,"Old journal changed on restart")
+	check(same_catches(lake.catch_view(),rows) and FileAccess.get_sha256(catch_path)==catch_sha
+		and FileAccess.get_sha256(Store.path_for(catch_path))==extended_sha,"Old journal changed on restart")
 	lake.free()
 	fresh(other_path)
 	key(KEY_ENTER)
@@ -303,8 +370,11 @@ func run() -> void:
 	key(KEY_ENTER)
 	check(lake.aquarium_decor.snapshot().is_empty() and not lake.aquarium_decor.status_text().is_empty()
 		and FileAccess.get_sha256(invalid_path)==invalid_sha,"Corrupt profile was consumed or overwritten")
-	check(same_catches(lake.records,rows) and FileAccess.get_sha256(catch_path)==catch_sha,"Corrupt decor affected prior catches")
-	print("AQUARIUM_FEATURE_STATE ",JSON.stringify({"actual_catches":rows.size(),"retained_residents":10,
+	check(same_catches(lake.catch_view(),rows) and FileAccess.get_sha256(catch_path)==catch_sha
+		and FileAccess.get_sha256(Store.path_for(catch_path))==extended_sha,"Corrupt decor affected prior catches")
+	var last_size: int = mini(10, rows.size())
+	_expected_checks = 69 + 6 * last_size + 9 * rows.size() + 2 * probe_calls + extra
+	print("AQUARIUM_FEATURE_STATE ",JSON.stringify({"actual_catches":rows.size(),"retained_residents":last_size,
 		"last_catch":rows.back(),"exact_layout":decorated,"catch_sha256":catch_sha,"layout_sha256":decor_sha,
 		"invalid_preserved_sha256":invalid_sha,"synthetic_godot_events":true}))
 	finish()
@@ -313,9 +383,12 @@ func finish() -> void:
 	if is_instance_valid(lake):
 		lake.free()
 	if _only_trial_paths:
-		for path in [catch_path,decor_path,other_path,invalid_path]:
+		for path in [catch_path,decor_path,other_path,invalid_path,Store.path_for(catch_path)]:
 			for suffix in ["",".tmp",".bak",".recovery",".corrupt"]:
 				if FileAccess.file_exists(path+suffix):
 					DirAccess.remove_absolute(path+suffix)
+	if _expected_checks >= 0 and checked != _expected_checks:
+		failures += 1
+		push_error("AQUARIUM_FEATURE_TRIAL check contract: %d != %d" % [checked, _expected_checks])
 	print("AQUARIUM_FEATURE_TRIAL ",checked," checks / ",failures," failures")
 	quit(0 if failures==0 else 1)

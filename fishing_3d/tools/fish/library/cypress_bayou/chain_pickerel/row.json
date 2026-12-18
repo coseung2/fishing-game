@@ -1,0 +1,53 @@
+{
+  "species_id": "chain_pickerel",
+  "name": "체인피커럴",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "cypress_bayou"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 38,
+  "appeal": 14,
+  "color": "#7c733a",
+  "speed": 1.22,
+  "difficulty": 58,
+  "pattern": "dash",
+  "depth_min": 0.3,
+  "depth_max": 3.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 40,
+  "grams_per_cm3": 0.006059,
+  "leaps": true,
+  "model": "chain_pickerel",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.9
+    },
+    "big": {
+      "saturation": 1.06,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.1,
+      "contrast": 1.12,
+      "tint": [
+        1.04,
+        1.0,
+        0.92
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.55,
+    "blotch": 0.18,
+    "marks": 0.85,
+    "warmth": 1.15,
+    "build": 0.9
+  }
+}

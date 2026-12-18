@@ -1,0 +1,13 @@
+{
+  "preset": "common_carp",
+  "sha256": "0baa96b8d58d0e044c8e074bcd0f04132a9ef7572e4399a211150348f587f481",
+  "strength": 0.65,
+  "flip": false,
+  "warnings": [],
+  "bright_before": 2.4509128118403597e-05,
+  "bright_after": 0.0,
+  "status": "needs_visual_review",
+  "bytes": 958424,
+  "model_checks": 229,
+  "visual_review": "passed 2026-12-18"
+}

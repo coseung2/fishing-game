@@ -1,0 +1,54 @@
+{
+  "species_id": "jaetbangeo",
+  "name": "잿방어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "open_sea"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 98,
+  "appeal": 26,
+  "color": "#676b58",
+  "speed": 1.39,
+  "difficulty": 75,
+  "pattern": "dive",
+  "depth_min": 5.0,
+  "depth_max": 50.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 80,
+  "grams_per_cm3": 0.01151,
+  "leaps": false,
+  "model": "jaetbangeo",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.9,
+      "mark_gain": 1.1
+    },
+    "big": {
+      "saturation": 1.06,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.1,
+      "contrast": 1.1,
+      "tint": [
+        1.02,
+        1.0,
+        0.96
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.6,
+    "blotch": 0.16,
+    "marks": 0.75,
+    "warmth": 1.2,
+    "build": 1.0
+  }
+}

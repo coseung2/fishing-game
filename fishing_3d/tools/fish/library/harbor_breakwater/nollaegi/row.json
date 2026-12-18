@@ -1,0 +1,43 @@
+{
+  "species_id": "nollaegi",
+  "name": "놀래기",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "harbor_breakwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "nominal_cm": 12,
+  "grams_per_cm3": 0.0119,
+  "rarity": "common",
+  "value": 14,
+  "appeal": 7,
+  "color": "#a0764f",
+  "speed": 0.98,
+  "difficulty": 21,
+  "pattern": "steady",
+  "depth_min": 1,
+  "depth_max": 10,
+  "body_group": "carp_like",
+  "leaps": false,
+  "vary": {
+    "shift": 0.7,
+    "blotch": 0.22,
+    "marks": 0.85,
+    "warmth": 1.0,
+    "build": 0.95
+  },
+  "model": "nollaegi",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.88
+    },
+    "trophy": {
+      "saturation": 1.1,
+      "contrast": 1.08
+    }
+  }
+}

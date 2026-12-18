@@ -1,0 +1,55 @@
+{
+  "species_id": "jaraqui",
+  "name": "자라키",
+  "region_key": "tropical",
+  "habitats": [
+    "amazon_blackwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 30,
+  "appeal": 15,
+  "color": "#c2bfa8",
+  "speed": 0.92,
+  "difficulty": 42,
+  "pattern": "dash",
+  "depth_min": 1.0,
+  "depth_max": 10.0,
+  "body_group": "carp_like",
+  "nominal_cm": 24,
+  "grams_per_cm3": 0.01995,
+  "leaps": false,
+  "model": "jaraqui",
+  "looks": {
+    "young": {
+      "light": 1.05,
+      "saturation": 0.93,
+      "contrast": 1.02,
+      "mark_gain": 0.9
+    },
+    "big": {
+      "saturation": 1.06,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.92,
+      "saturation": 1.08,
+      "contrast": 1.1,
+      "tint": [
+        1.0,
+        0.99,
+        0.94
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.6,
+    "blotch": 0.12,
+    "marks": 0.75,
+    "warmth": 1.15,
+    "build": 0.95
+  }
+}

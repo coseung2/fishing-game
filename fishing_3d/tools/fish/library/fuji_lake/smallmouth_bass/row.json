@@ -1,0 +1,52 @@
+{
+  "species_id": "smallmouth_bass",
+  "name": "스몰마우스배스",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "fuji_lake"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 56,
+  "appeal": 12,
+  "color": "#8f7a3e",
+  "speed": 1.1,
+  "difficulty": 58,
+  "pattern": "pattern_shift",
+  "depth_min": 1.5,
+  "depth_max": 12.0,
+  "body_group": "carp_like",
+  "nominal_cm": 28,
+  "grams_per_cm3": 0.01225,
+  "leaps": true,
+  "model": "smallmouth_bass",
+  "looks": {
+    "young": {
+      "saturation": 0.9,
+      "light": 1.05
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "saturation": 1.12,
+      "contrast": 1.1,
+      "tint": [
+        1.06,
+        0.98,
+        0.9
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.45,
+    "blotch": 0.18,
+    "marks": 0.95,
+    "warmth": 1.2,
+    "build": 1.0
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "species_id": "flathead_catfish",
+  "name": "플랫헤드메기",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "cypress_bayou"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 110,
+  "appeal": 12,
+  "color": "#8a7440",
+  "speed": 0.55,
+  "difficulty": 68,
+  "pattern": "dive",
+  "depth_min": 2.0,
+  "depth_max": 10.0,
+  "body_group": "catfish_like",
+  "nominal_cm": 50,
+  "grams_per_cm3": 0.00906,
+  "leaps": false,
+  "model": "flathead_catfish",
+  "looks": {
+    "young": {
+      "light": 1.05,
+      "saturation": 0.98,
+      "contrast": 1.06,
+      "mark_gain": 0.92
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.06
+    },
+    "trophy": {
+      "light": 0.86,
+      "saturation": 1.1,
+      "contrast": 1.14,
+      "tint": [
+        1.04,
+        0.97,
+        0.88
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.9,
+    "blotch": 0.36,
+    "marks": 0.9,
+    "warmth": 1.2,
+    "build": 1.0
+  }
+}

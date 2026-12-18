@@ -76,10 +76,14 @@ else:
     closed = 1 - blur(np.clip(1 - blur(differs, 3) * 1.6, 0, 1), 2)
     differs = np.maximum(differs, np.clip(closed * 1.4 - .4, 0, 1))
 alpha = np.zeros((H, W), np.float32)
+whole = np.ones((H, W), np.float32)
+if spec.get("cutout"):  # Solid closes thin membrane; it must not paint the empty backdrop.
+    closed = 1 - blur(np.clip(1 - blur(differs, 3) * 1.6, 0, 1), 2)
+    whole = np.maximum(np.clip(differs * 3, 0, 1), np.clip(closed * 1.4 - .4, 0, 1))
 for fin in spec["fins"].values():
     area = blur(inside(fin["polygon"], xx, yy).astype(np.float32), 1)
-    alpha = np.maximum(alpha, area if fin.get("solid") else area * differs)
-solid = (alpha > .85).astype(np.float32)
+    alpha = np.maximum(alpha, area * (whole if fin.get("solid") else differs))
+solid = ((alpha > .85) & ((differs > .85) | (not spec.get("cutout")))).astype(np.float32)
 fin_rgb, weight = rgb * solid[..., None], solid
 for r in (2, 5, 14, 40):
     b, w = blur(fin_rgb, r), blur(weight, r)

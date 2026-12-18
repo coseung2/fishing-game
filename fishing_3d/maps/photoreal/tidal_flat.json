@@ -1,0 +1,68 @@
+{
+  "place": "tidal_flat",
+  "ground": {
+    "main": "brown_mud_03",
+    "alt": "brown_mud_02",
+    "uv": 0.14,
+    "alt_uv": 0.16,
+    "saturation": 0.7,
+    "gain": 1.0,
+    "alt_gain": 1.0
+  },
+  "stone": "seaside_rock",
+  "air": {
+    "vfog": 0.0006,
+    "fill": 0.32,
+    "haze": 0.26,
+    "fog": 0.0028,
+    "exposure": 0.88,
+    "contrast": 1.18,
+    "saturation": 1.14,
+    "sun_energy": 0.95,
+    "bloom": 0.13,
+    "clarity": 0.06,
+    "murk": 1.2,
+    "shore_fade": 1.8,
+    "shore_foam": 0.22,
+    "horizon": [
+      0.95,
+      0.46,
+      0.21
+    ],
+    "zenith": [
+      0.06,
+      0.11,
+      0.3
+    ],
+    "cloud_light": [
+      0.9,
+      0.48,
+      0.25
+    ],
+    "cloud_dark": [
+      0.18,
+      0.11,
+      0.14
+    ],
+    "reflect_far": [
+      0.68,
+      0.46,
+      0.28
+    ],
+    "reflect_near": [
+      0.2,
+      0.16,
+      0.12
+    ],
+    "shallow": [
+      0.42,
+      0.4,
+      0.35
+    ],
+    "deep": [
+      0.26,
+      0.27,
+      0.27
+    ]
+  }
+}

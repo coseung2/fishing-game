@@ -1,0 +1,50 @@
+{
+  "species_id": "baegasari",
+  "name": "배가사리",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 28,
+  "appeal": 8,
+  "color": "#8a7a5c",
+  "speed": 0.95,
+  "difficulty": 38,
+  "pattern": "steady",
+  "depth_min": 0.6,
+  "depth_max": 3.2,
+  "body_group": "minnow_like",
+  "nominal_cm": 10,
+  "grams_per_cm3": 0.008,
+  "leaps": false,
+  "model": "baegasari",
+  "looks": {
+    "young": {
+      "light": 1.1,
+      "saturation": 0.86,
+      "contrast": 1.02,
+      "mark_gain": 1.0
+    },
+    "big": {
+      "saturation": 1.05
+    },
+    "trophy": {
+      "contrast": 1.08,
+      "saturation": 1.12,
+      "light": 0.94
+    }
+  },
+  "vary": {
+    "shift": 0.55,
+    "blotch": 0.45,
+    "marks": 0.8,
+    "freckle": 0.3,
+    "warmth": 1.5,
+    "build": 1.0
+  }
+}

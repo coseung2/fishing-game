@@ -1,0 +1,54 @@
+{
+  "species_id": "chamdarangeo",
+  "name": "참다랑어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "open_sea"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 220,
+  "appeal": 32,
+  "color": "#3f5978",
+  "speed": 1.76,
+  "difficulty": 93,
+  "pattern": "pattern_shift",
+  "depth_min": 5.0,
+  "depth_max": 100.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 150,
+  "grams_per_cm3": 0.01293,
+  "leaps": false,
+  "model": "chamdarangeo",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.92
+    },
+    "big": {
+      "light": 0.96,
+      "saturation": 1.06,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.12,
+      "contrast": 1.12,
+      "tint": [
+        0.98,
+        1.0,
+        1.04
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.5,
+    "blotch": 0.1,
+    "marks": 0.65,
+    "warmth": 1.1,
+    "build": 1.05
+  }
+}

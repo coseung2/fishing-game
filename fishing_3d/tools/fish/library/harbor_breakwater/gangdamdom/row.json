@@ -1,0 +1,51 @@
+{
+  "species_id": "gangdamdom",
+  "name": "강담돔",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "harbor_breakwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 52,
+  "appeal": 12,
+  "color": "#8a7f70",
+  "speed": 0.98,
+  "difficulty": 60,
+  "pattern": "steady",
+  "depth_min": 2.0,
+  "depth_max": 15.0,
+  "body_group": "carp_like",
+  "nominal_cm": 32,
+  "grams_per_cm3": 0.0207,
+  "leaps": false,
+  "model": "gangdamdom",
+  "looks": {
+    "young": {
+      "light": 1.05,
+      "saturation": 1.02,
+      "mark_gain": 1.02
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.1,
+      "contrast": 1.12,
+      "mark_gain": 1.06
+    }
+  },
+  "vary": {
+    "shift": 0.8,
+    "blotch": 0.18,
+    "marks": 0.85,
+    "warmth": 1.0,
+    "build": 0.95,
+    "freckle": 0.35
+  }
+}

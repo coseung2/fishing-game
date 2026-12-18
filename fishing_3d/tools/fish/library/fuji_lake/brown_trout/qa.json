@@ -1,0 +1,20 @@
+{
+  "preset": "rainbow_trout",
+  "sha256": "899d0af4d1c3cfb35bd5ed680ff32d7856193fb9126eb478a85cd1b5c587de26",
+  "strength": 0.65,
+  "flip": false,
+  "warnings": [],
+  "bright_before": 0.00017830163005227054,
+  "bright_after": 0.0,
+  "status": "needs_visual_review",
+  "bytes": 896798,
+  "runtime_budget": {
+    "bytes": 896798,
+    "target_bytes": 1000000,
+    "hard_cap_bytes": 1500000,
+    "status": "within_target",
+    "over_target_bytes": 0
+  },
+  "model_checks": 229,
+  "visual_review": "passed 2026-12-18"
+}

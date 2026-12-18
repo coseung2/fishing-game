@@ -1,0 +1,56 @@
+{
+  "species_id": "daegu",
+  "name": "대구",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "open_sea"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 36,
+  "appeal": 23,
+  "color": "#7a7865",
+  "speed": 0.88,
+  "difficulty": 51,
+  "pattern": "dive",
+  "depth_min": 5.0,
+  "depth_max": 60.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 50,
+  "grams_per_cm3": 0.01025,
+  "leaps": false,
+  "model": "daegu",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.94,
+      "contrast": 1.03
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.04
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.08,
+      "contrast": 1.12,
+      "tint": [
+        1.02,
+        1.0,
+        0.94
+      ],
+      "mark_gain": 1.04
+    }
+  },
+  "vary": {
+    "shift": 0.6,
+    "blotch": 0.2,
+    "marks": 0.8,
+    "freckle": 0.15,
+    "warmth": 1.15,
+    "build": 1.0
+  }
+}

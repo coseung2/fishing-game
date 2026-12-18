@@ -1,0 +1,54 @@
+{
+  "species_id": "hwangeo",
+  "name": "황어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "estuary_flat"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 28,
+  "appeal": 12,
+  "color": "#8c8a63",
+  "speed": 1.02,
+  "difficulty": 41,
+  "pattern": "dash",
+  "depth_min": 0.5,
+  "depth_max": 6.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 25,
+  "grams_per_cm3": 0.00842,
+  "leaps": true,
+  "model": "hwangeo",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.94,
+      "mark_gain": 1.05
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.04
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.08,
+      "contrast": 1.1,
+      "tint": [
+        1.03,
+        1.0,
+        0.92
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.7,
+    "blotch": 0.18,
+    "marks": 0.75,
+    "warmth": 1.15,
+    "build": 0.95
+  }
+}

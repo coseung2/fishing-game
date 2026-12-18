@@ -1,0 +1,51 @@
+{
+  "species_id": "jagasari",
+  "name": "자가사리",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "valley_stream"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 32,
+  "appeal": 7,
+  "color": "#7a4f38",
+  "speed": 0.85,
+  "difficulty": 40,
+  "pattern": "dive",
+  "depth_min": 0.3,
+  "depth_max": 2.2,
+  "body_group": "catfish_like",
+  "nominal_cm": 11,
+  "grams_per_cm3": 0.0077,
+  "leaps": false,
+  "model": "jagasari",
+  "looks": {
+    "young": {
+      "light": 1.05,
+      "saturation": 0.94,
+      "contrast": 1.04,
+      "mark_gain": 1.0
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.08,
+      "contrast": 1.12,
+      "tint": [
+        1.02,
+        0.98,
+        0.93
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.9,
+    "blotch": 0.2,
+    "marks": 0.85,
+    "warmth": 2.2,
+    "build": 0.95
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "species_id": "peacock_bass",
+  "name": "피코크배스",
+  "region_key": "tropical",
+  "habitats": [
+    "amazon_blackwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 70,
+  "appeal": 28,
+  "color": "#8b7a3e",
+  "speed": 1.08,
+  "difficulty": 64,
+  "pattern": "dash",
+  "depth_min": 1.0,
+  "depth_max": 8.0,
+  "body_group": "carp_like",
+  "nominal_cm": 45,
+  "grams_per_cm3": 0.01521,
+  "leaps": false,
+  "model": "peacock_bass",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.92
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.1,
+      "contrast": 1.12,
+      "tint": [
+        1.04,
+        0.99,
+        0.92
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.55,
+    "blotch": 0.18,
+    "marks": 0.8,
+    "warmth": 1.6,
+    "build": 0.95
+  }
+}

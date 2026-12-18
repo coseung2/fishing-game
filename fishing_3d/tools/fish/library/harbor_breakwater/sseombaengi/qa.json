@@ -1,0 +1,18 @@
+{
+  "preset": "common_carp",
+  "sha256": "cf40383ca1dca1923ebf8150aa7f6f07512fe3b7d9b2b055362713a278290e5e",
+  "strength": 0.65,
+  "flip": false,
+  "warnings": [],
+  "warnings_initial": [
+    "over 1 MB; do not register"
+  ],
+  "bright_before": 2.717376535997087e-06,
+  "bright_after": 0.0,
+  "status": "needs_visual_review",
+  "bytes": 964584,
+  "bytes_initial": 1066318,
+  "recompressed_webp_quality": 84,
+  "model_checks": 229,
+  "visual_review": "passed 2026-12-18"
+}

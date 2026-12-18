@@ -1,0 +1,43 @@
+{
+  "species_id": "jeongaengi",
+  "name": "전갱이",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "harbor_breakwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "nominal_cm": 25,
+  "grams_per_cm3": 0.00973,
+  "rarity": "common",
+  "value": 19,
+  "appeal": 5,
+  "color": "#7f9a94",
+  "speed": 1.16,
+  "difficulty": 36,
+  "pattern": "dash",
+  "depth_min": 2,
+  "depth_max": 12,
+  "body_group": "carp_like",
+  "leaps": false,
+  "vary": {
+    "shift": 0.7,
+    "blotch": 0.12,
+    "marks": 0.85,
+    "warmth": 1.0,
+    "build": 0.95
+  },
+  "model": "jeongaengi",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.88
+    },
+    "trophy": {
+      "saturation": 1.1,
+      "contrast": 1.08
+    }
+  }
+}

@@ -1,0 +1,66 @@
+extends SceneTree
+## Screen check for the photoreal pilot, needs real graphics output:
+## godot --path fishing_3d --rendering-method forward_plus --audio-driver Dummy --script res://tests/PhotorealShot.gd ++ <out dir> [map id ...]
+## Run it again with --rendering-method gl_compatibility for the web look.
+## Builds each map on its own (jeju_rocks and mist_valley by default) and
+## saves 1920x1080 PNGs named <map>_<view>_<renderer>.png. Maps without set
+## views below are framed from the angler's eye: ahead, 60 degrees either
+## side, and from above behind the spawn.
+
+const VIEWS := {
+	'jeju_rocks': [
+		['spawn', Vector3(0, 3.25, -3.4), Vector3(-9, 0, 0)],
+		['coast', Vector3(-12, 4.5, 2), Vector3(-12, -38, 0)],
+		['inland', Vector3(4, 5.5, -6), Vector3(-6, 160, 0)],
+	],
+	'mist_valley': [
+		['spawn', Vector3(14.2, 2.3, -6.2), Vector3(-7, 47, 0)],
+		['falls', Vector3(6, 2.6, -14), Vector3(-2, 10, 0)],
+		['bridge', Vector3(10, 3.2, 40), Vector3(-8, -10, 0)],
+	],
+}
+
+func auto_views(map) -> Array:
+	var s: Dictionary = map.spawn()
+	var eye: Vector3 = s.position + Vector3(0, 1.6, 0)
+	var yaw := rad_to_deg(float(s.get('yaw', 0.0)))
+	var pitch := rad_to_deg(float(s.get('pitch', -0.1)))
+	var back := Vector3(sin(deg_to_rad(yaw)), 0, cos(deg_to_rad(yaw))) * 7.0
+	return [
+		['spawn', eye, Vector3(pitch, yaw, 0)],
+		['left', eye, Vector3(pitch, yaw + 60, 0)],
+		['right', eye, Vector3(pitch, yaw - 60, 0)],
+		['above', eye + back + Vector3(0, 6, 0), Vector3(-24, yaw, 0)],
+	]
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	var out := args[0] if args.size() > 0 else OS.get_user_data_dir()
+	var ids: Array = Array(args.slice(1)) if args.size() > 1 else VIEWS.keys()
+	DirAccess.make_dir_recursive_absolute(out)
+	var tier := RenderingServer.get_current_rendering_method()
+	root.size = Vector2i(1920, 1080)
+	for id in ids:
+		var map = preload('res://maps/MapCatalog.gd').create(id)
+		root.add_child(map)
+		var cam := Camera3D.new()
+		cam.fov = 70
+		cam.far = 4000
+		root.add_child(cam)
+		cam.current = true
+		for v in VIEWS.get(id, auto_views(map)):
+			cam.position = v[1]
+			cam.rotation_degrees = v[2]
+			# Let fog, SSIL and the mirror settle.
+			for i in 40: await process_frame
+			await RenderingServer.frame_post_draw
+			var path: String = out.path_join('%s_%s_%s.png' % [id, v[0], tier])
+			root.get_texture().get_image().save_png(path)
+			print('PHOTOREAL_SHOT ', path)
+		cam.queue_free()
+		map.queue_free()
+		await process_frame
+	quit(0)

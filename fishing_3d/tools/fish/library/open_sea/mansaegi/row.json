@@ -1,0 +1,54 @@
+{
+  "species_id": "mansaegi",
+  "name": "만새기",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "open_sea"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 52,
+  "appeal": 30,
+  "color": "#45948a",
+  "speed": 1.43,
+  "difficulty": 67,
+  "pattern": "dash",
+  "depth_min": 1.0,
+  "depth_max": 25.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 80,
+  "grams_per_cm3": 0.00524,
+  "leaps": true,
+  "model": "mansaegi",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.94
+    },
+    "big": {
+      "saturation": 1.06,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.92,
+      "saturation": 1.12,
+      "contrast": 1.1,
+      "tint": [
+        1.0,
+        1.02,
+        1.0
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.6,
+    "blotch": 0.14,
+    "marks": 0.7,
+    "freckle": 0.3,
+    "warmth": 1.2,
+    "build": 0.95
+  }
+}

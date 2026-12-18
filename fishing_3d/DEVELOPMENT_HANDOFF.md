@@ -26,6 +26,10 @@ Godot에서 `fishing_3d/project.godot`을 가져온 뒤 F5. 전체 이력이나 
 
 빈 출력 폴더를 프로젝트 밖에 만든 다음 Web 프리셋으로 내보낸다. 예: `godot --headless --export-release Web ../web/index.html`. `python -m http.server 8097 --bind 127.0.0.1 --directory ../web` 실행 후 http://127.0.0.1:8097/ 에서 검사한다. itch.io에는 index.html이 최상단에 오도록 웹 산출물과 Credits.txt, OFL.txt를 압축한다. 개발 자료를 함께 넣지 않는다.
 
+### 데스크톱 실사화 티어
+
+`Windows Photoreal` 프리셋은 `photoreal` 기능 태그로 Forward+를 켠다. 렌더러가 Forward+이면 `maps/Fidelity.gd`가 SSAO·SSIL·SSR·볼류메트릭 안개·부드러운 그림자와 `assets/photoreal`의 Poly Haven 2K 스캔을 켠다. 지금은 `jeju_rocks`와 `mist_valley`가 스캔을 쓰는 파일럿 맵이다. 화면 비교는 `godot --path fishing_3d --rendering-method forward_plus --audio-driver Dummy --resolution 1920x1080 --script res://tests/PhotorealShot.gd ++ <출력 폴더>`이고, `gl_compatibility`로 한 번 더 돌리면 웹 모습과 나란히 볼 수 있다. 실행은 `tools/hidden.ps1`로 한다. 스캔 원본과 해시는 `assets/photoreal/SOURCES.md`.
+
 ## 지점 찾기
 
 - Lake.gd: 입력·화면·저장·음향. Walker.gd: 캐릭터. Reservoir.gd와 assets/SetDressing.gd: 지형과 소품.

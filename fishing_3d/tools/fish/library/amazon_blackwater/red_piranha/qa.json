@@ -1,0 +1,24 @@
+{
+  "preset": "common_carp",
+  "sha256": "8be7928877731d565eb25c519daa581db219aeb380c53db6962f70a1c0979c12",
+  "strength": 0.65,
+  "flip": false,
+  "warnings": [
+    "over 1 MB: manual visual and map load review required; no registration proposal"
+  ],
+  "bright_before": 0.0007986405250104614,
+  "bright_after": 0.0,
+  "status": "needs_visual_review",
+  "bytes": 980868,
+  "runtime_budget": {
+    "bytes": 1070774,
+    "target_bytes": 1000000,
+    "hard_cap_bytes": 1500000,
+    "status": "exception_candidate",
+    "over_target_bytes": 70774,
+    "reason": "조밀한 은색 비늘 반점과 붉은 지느러미 줄무늬 보존"
+  },
+  "model_checks": 229,
+  "recompressed_quality": 84,
+  "visual_review": "passed 2026-12-18"
+}

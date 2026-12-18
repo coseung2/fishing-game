@@ -33,6 +33,7 @@ static func place(world: Node3D) -> void:
 	gravel.uv1_world_triplanar = false
 	gravel.uv1_scale = Vector3.ONE
 	gravel.vertex_color_use_as_albedo = true
+	gravel.vertex_color_is_srgb = true
 	# Only this small strip blends: let the existing soil and leaves read
 	# through the shoulders and between grains, without a second overlay.
 	gravel.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

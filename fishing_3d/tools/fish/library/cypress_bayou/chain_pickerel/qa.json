@@ -1,0 +1,20 @@
+{
+  "preset": "minnow",
+  "sha256": "8f62cd2603495a6377000ff84fd4e96a5f5842d7a1ad08273f9d68f98d35323c",
+  "strength": 0.65,
+  "flip": false,
+  "warnings": [],
+  "bright_before": 5.07046359882492e-05,
+  "bright_after": 0.0,
+  "status": "needs_visual_review",
+  "bytes": 950716,
+  "runtime_budget": {
+    "bytes": 950716,
+    "target_bytes": 1000000,
+    "hard_cap_bytes": 1500000,
+    "status": "within_target",
+    "over_target_bytes": 0
+  },
+  "model_checks": 229,
+  "visual_review": "passed 2026-12-18"
+}

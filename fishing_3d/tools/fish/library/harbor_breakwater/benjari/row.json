@@ -1,0 +1,49 @@
+{
+  "species_id": "benjari",
+  "name": "벤자리",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "harbor_breakwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 37,
+  "appeal": 9,
+  "color": "#a8a390",
+  "speed": 1.02,
+  "difficulty": 44,
+  "pattern": "dive",
+  "depth_min": 1.5,
+  "depth_max": 10.0,
+  "body_group": "carp_like",
+  "nominal_cm": 24,
+  "grams_per_cm3": 0.00664,
+  "leaps": false,
+  "model": "benjari",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.92,
+      "mark_gain": 1.1
+    },
+    "big": {
+      "light": 0.96,
+      "saturation": 1.06
+    },
+    "trophy": {
+      "light": 0.92,
+      "contrast": 1.05,
+      "mark_gain": 0.75
+    }
+  },
+  "vary": {
+    "shift": 0.85,
+    "blotch": 0.12,
+    "marks": 0.8,
+    "warmth": 1.1,
+    "build": 0.95
+  }
+}
