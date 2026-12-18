@@ -143,7 +143,7 @@ func _run() -> void:
 	_check(actor._species_pool("worm") == BiteModel.pool(BiteModel.odds(catalog, [], "worm", Rigs.conditions("bottom"), merged)), "Sanbit rigs count as before")
 	actor.set_rig(Rigs.DEFAULT)
 
-	# What the angler hears.
+	# What the angler hears. The rig is set directly, since Z tells its own notice.
 	notices.clear()
 	actor._last_spot = ""
 	actor._tipped_place = ""
@@ -155,20 +155,20 @@ func _run() -> void:
 		and String(notices[0]).contains(Styles.STYLES.cypress_bayou.tip), "the first landing at a place says how it is fished")
 	actor._tell_landing()
 	_check(notices.size() == 1, "the tip is told once")
-	actor.set_rig("bottom")
+	actor.rig = "bottom"
 	actor._bite_bait("worm")
 	actor._tell_landing()
 	var root_rule: Dictionary = Styles.STYLES.cypress_bayou.rules[0]
 	_check(notices.size() == 2 and notices[1] == "%s · %s" % [root_rule.title, root_rule.hint], "a cast fished the place's way says so")
 	actor._tell_landing()
 	_check(notices.size() == 2, "the same way in the same water is not repeated")
-	actor.set_rig("float_shallow")
+	actor.rig = "float_shallow"
 	actor._bite_bait("worm")
 	actor.spot_conditions = {"spot": "edge"}
 	actor._tell_landing()
 	var edge_rule: Dictionary = Styles.STYLES.cypress_bayou.rules[1]
 	_check(notices.size() == 3 and notices[2] == "%s · %s" % [edge_rule.title, edge_rule.hint], "each of a place's ways is told")
-	actor.set_rig("float_deep")
+	actor.rig = "float_deep"
 	actor._bite_bait("worm")
 	actor._spot_place = "fuji_lake"
 	actor.spot_conditions = {"spot": "deep"}
@@ -178,7 +178,7 @@ func _run() -> void:
 	actor.spot_conditions = {}
 	actor._tell_landing()
 	_check(notices.size() == 4, "open water after that says nothing")
-	actor.set_rig(Rigs.DEFAULT)
+	actor.rig = Rigs.DEFAULT
 	actor._bite_bait("worm")
 	actor._spot_place = "mist_valley"
 	actor._tell_landing()
