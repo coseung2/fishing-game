@@ -97,6 +97,23 @@ func spool_checks() -> void:
 	shaky.begin(20.0)
 	var shook := [shaky.feed(19.7), shaky.feed(19.8), shaky.feed(19.5)]
 	check(count(shook, TackleSounds.REEL) == 1 and count(shook, TackleSounds.DRAG) == 0, "0.6 m wound in with 0.1 m given back between still clicks the ratchet: %s" % str(shook))
+	var creep := TackleSounds.new()
+	creep.begin(20.0)
+	var crept := []
+	var crept_at := 20.0
+	for i in 20:
+		crept_at -= 0.07
+		crept.append(creep.feed(crept_at))
+		crept_at += 0.02
+		crept.append(creep.feed(crept_at))
+	check(count(crept, TackleSounds.REEL) == 2 and count(crept, TackleSounds.DRAG) == 0, "1 m wound in net, with a little given back each turn, clicks the ratchet for the net run only: %s" % str(crept))
+	var rock := TackleSounds.new()
+	rock.begin(20.0)
+	var rocked := []
+	for i in 20:
+		rocked.append(rock.feed(20.1))
+		rocked.append(rock.feed(20.0))
+	check(count(rocked, TackleSounds.REEL) == 0 and count(rocked, TackleSounds.DRAG) == 0, "a rod rocking 0.1 m out and back makes no sound: %s" % str(rocked))
 
 
 func lake_checks(folder: String) -> void:

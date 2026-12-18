@@ -99,7 +99,8 @@ var _cast_bait:=''
 ## Whether this cast's place reads spots (Spots), fixed when it is thrown.
 var _cast_spotted:=false
 const Feeding=preload('res://scripts/fishing/Feeding.gd')
-var _bite_traits:=Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(Rigs.bite_traits(),Spots.bite_traits()),Styles.bite_traits()),Feeding.bite_traits())
+const Tides=preload('res://scripts/fishing/Tides.gd')
+var _bite_traits:=Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(Rigs.bite_traits(),Spots.bite_traits()),Styles.bite_traits()),Feeding.bite_traits()),Tides.bite_traits())
 ## What the water is like where this cast lands (Spots), read when the cast
 ## is thrown. Empty at places without spots and in open water.
 var spot_conditions:={}

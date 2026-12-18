@@ -81,6 +81,7 @@ var _log_page := 0
 var _later_notices: Array[String] = []
 const GameClock=preload('res://scripts/fishing/GameClock.gd')
 const Weathers=preload('res://scripts/fishing/Weathers.gd')
+const Tides=preload('res://scripts/fishing/Tides.gd')
 const CatchChime=preload('res://scripts/audio/CatchChime.gd')
 const Soundscape=preload('res://scripts/audio/Soundscape.gd')
 const TackleSounds=preload('res://scripts/audio/TackleSounds.gd')
@@ -669,21 +670,31 @@ func _next_later_notice() -> void:
 ## weather waits for the rod to rest, like the other later notices.
 func _tick_conditions(dt: float) -> void:
 	var before: String=clock.period()
+	var tide_before: String=tide_here()
 	var passed: float=clock.advance(dt)
 	var changed: bool=weather.advance(passed)
 	var now: String=clock.period()
+	var tide_now: String=tide_here()
 	if now!=before:
 		_later_notices.append(PERIOD_NEWS[now])
+	if tide_now!=tide_before and Tides.NEWS.has(tide_now):
+		_later_notices.append(Tides.NEWS[tide_now])
 	if changed:
 		_later_notices.append('날씨가 바뀌었어요: %s' % Weathers.word(weather.current))
 	_sync_bite_conditions()
-## Hands the hour and weather to the rod. A cast keeps the conditions it was
-## thrown in, so its bite, its notice and its log entry all agree.
+## The tide where the angler stands now, or '' at a freshwater place.
+func tide_here() -> String:
+	return Tides.stage_at(map_id,clock.minute)
+## Hands the hour, weather and tide to the rod. A cast keeps the conditions it
+## was thrown in, so its bite, its notice and its log entry all agree.
 func _sync_bite_conditions() -> void:
 	if f.phase!='idle':
 		return
 	f.bite_conditions['time']=clock.period()
 	f.bite_conditions['weather']=weather.current
+	var tide:=tide_here()
+	if tide.is_empty(): f.bite_conditions.erase('tide')
+	else: f.bite_conditions['tide']=tide
 ## How the hour and the weather move the birds, wind and shore beds, in dB.
 ## The world's sound follows the clock, not the cast in the water. The offsets
 ## are worked out again only when the part of the day or the weather changes,
@@ -708,10 +719,13 @@ func sound_bias() -> Dictionary:
 func conditions_text() -> String:
 	var period_id: String=clock.period()
 	var weather_id: String=weather.current
+	var tide_id: String=tide_here()
 	if f!=null and f.phase!='idle':
 		period_id=str(f.bite_conditions.get('time',period_id))
 		weather_id=str(f.bite_conditions.get('weather',weather_id))
-	return '%s · %s · %s' % [clock.text(),GameClock.WORDS.get(period_id,GameClock.WORDS[clock.period()]),Weathers.word(weather_id)]
+		tide_id=str(f.bite_conditions.get('tide',tide_id))
+	var said: String='%s · %s · %s' % [clock.text(),GameClock.WORDS.get(period_id,GameClock.WORDS[clock.period()]),Weathers.word(weather_id)]
+	return said if Tides.word(tide_id).is_empty() else '%s · %s' % [said,Tides.word(tide_id)]
 ## Steps the outing's part of the day on the title or pause screen and sets
 ## the clock to that period's outing hour. News of a period that the step
 ## skipped past is dropped, since the picker already says where the day is.
@@ -722,7 +736,7 @@ func choose_outing(step: int) -> bool:
 		picker.refresh()
 		return false
 	clock.start_outing(GameClock.period_after(clock.period(),step))
-	var stale:=PERIOD_NEWS.values()
+	var stale:=PERIOD_NEWS.values()+Tides.NEWS.values()
 	var kept: Array[String]=[]
 	for line in _later_notices:
 		if not stale.has(line): kept.append(line)

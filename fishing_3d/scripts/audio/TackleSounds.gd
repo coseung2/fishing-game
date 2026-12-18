@@ -48,12 +48,15 @@ func feed(distance: float) -> StringName:
 		return StringName()
 	var moved := distance - _last
 	_last = distance
-	# Each way keeps its own count, so a shaky hand that gives a little line
-	# back between turns still hears the ratchet at the same spacing.
+	# Line that comes back cancels line that went out, so only the net run each
+	# way clicks: a shaky hand still hears the ratchet for what it really wound
+	# in, and a rod rocking in place makes no sound at all.
 	if moved < 0.0:
 		_wound += -moved
+		_given = maxf(0.0, _given + moved)
 	elif moved > 0.0:
 		_given += moved
+		_wound = maxf(0.0, _wound - moved)
 	if _given >= DRAG_STEP:
 		_given = fmod(_given, DRAG_STEP)
 		return DRAG

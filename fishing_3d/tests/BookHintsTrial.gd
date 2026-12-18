@@ -81,6 +81,8 @@ func run() -> void:
 		{"title": "물 E"},
 		{"species": [0, 1, 3]},
 		{"title": "", "species": [0, 1, 3]},
+		{"title": null, "species": [0, 1, 3]},
+		{"title": 7, "species": [0, 1, 3]},
 		"물 F",
 		7,
 	]
