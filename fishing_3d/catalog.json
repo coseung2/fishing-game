@@ -3786,5 +3786,702 @@
         "contrast": 1.08
       }
     }
+  },
+  {
+    "species_id": "beodeulgae",
+    "name": "버들개",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm"
+    ],
+    "rarity": "uncommon",
+    "value": 24,
+    "appeal": 5,
+    "color": "#b09a62",
+    "speed": 1.1,
+    "difficulty": 22,
+    "pattern": "steady",
+    "depth_min": 0.3,
+    "depth_max": 1.2,
+    "body_group": "minnow_like",
+    "nominal_cm": 12,
+    "grams_per_cm3": 0.01,
+    "leaps": false,
+    "model": "beodeulgae",
+    "looks": {
+      "young": {
+        "saturation": 0.85,
+        "light": 1.06
+      },
+      "trophy": {
+        "saturation": 1.12,
+        "contrast": 1.08,
+        "tint": [
+          1.06,
+          1.0,
+          0.9
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.7,
+      "blotch": 0.22,
+      "warmth": 1.7,
+      "marks": 0.85
+    }
+  },
+  {
+    "species_id": "daeryukjonggae",
+    "name": "대륙종개",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "uncommon",
+    "value": 24,
+    "appeal": 5,
+    "color": "#a98f5c",
+    "speed": 0.9,
+    "difficulty": 22,
+    "pattern": "steady",
+    "depth_min": 0.2,
+    "depth_max": 1.5,
+    "body_group": "carp_like",
+    "nominal_cm": 9,
+    "grams_per_cm3": 0.0072,
+    "leaps": false,
+    "model": "daeryukjonggae",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "saturation": 0.9,
+        "mark_gain": 1.0
+      },
+      "trophy": {
+        "light": 0.94,
+        "saturation": 1.08,
+        "contrast": 1.06,
+        "tint": [
+          1.02,
+          1.0,
+          0.94
+        ],
+        "mark_gain": 0.9
+      }
+    },
+    "vary": {
+      "shift": 0.9,
+      "blotch": 0.35,
+      "marks": 0.85,
+      "warmth": 1.6,
+      "build": 0.95
+    }
+  },
+  {
+    "species_id": "dolgogi",
+    "name": "돌고기",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "common",
+    "value": 11,
+    "appeal": 3,
+    "color": "#8a7a58",
+    "speed": 0.95,
+    "difficulty": 20,
+    "pattern": "steady",
+    "depth_min": 0.3,
+    "depth_max": 3.0,
+    "body_group": "minnow_like",
+    "nominal_cm": 10,
+    "grams_per_cm3": 0.0097,
+    "leaps": false,
+    "model": "dolgogi",
+    "looks": {
+      "young": {
+        "contrast": 1.05,
+        "saturation": 0.95,
+        "mark_gain": 1.0
+      },
+      "trophy": {
+        "saturation": 0.85,
+        "contrast": 0.95,
+        "mark_gain": 0.8
+      }
+    },
+    "vary": {
+      "shift": 0.9,
+      "blotch": 0.18,
+      "marks": 0.9,
+      "warmth": 1.6,
+      "build": 0.9
+    }
+  },
+  {
+    "species_id": "dukjunggae",
+    "name": "둑중개",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "rare",
+    "value": 58,
+    "appeal": 12,
+    "color": "#7b6a55",
+    "speed": 0.72,
+    "difficulty": 38,
+    "pattern": "dash",
+    "depth_min": 0.3,
+    "depth_max": 1.5,
+    "body_group": "minnow_like",
+    "nominal_cm": 7,
+    "grams_per_cm3": 0.0114,
+    "leaps": false,
+    "model": "dukjunggae",
+    "looks": {
+      "young": {
+        "light": 1.07,
+        "saturation": 0.94,
+        "contrast": 1.03,
+        "mark_gain": 0.95
+      },
+      "trophy": {
+        "light": 0.88,
+        "saturation": 1.1,
+        "contrast": 1.14,
+        "tint": [
+          1.02,
+          0.99,
+          0.94
+        ]
+      }
+    },
+    "vary": {
+      "shift": 1.0,
+      "blotch": 0.36,
+      "marks": 0.9,
+      "warmth": 1.6,
+      "build": 0.95
+    },
+    "conservation": {
+      "notice": "멸종위기 야생생물 Ⅱ급",
+      "source": "https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)",
+      "checked_on": "2026-12-18"
+    }
+  },
+  {
+    "species_id": "eoreumchi",
+    "name": "어름치",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "rare",
+    "value": 86,
+    "appeal": 15,
+    "color": "#b09a72",
+    "speed": 1.0,
+    "difficulty": 52,
+    "pattern": "dash",
+    "depth_min": 0.5,
+    "depth_max": 3.5,
+    "body_group": "carp_like",
+    "nominal_cm": 22,
+    "grams_per_cm3": 0.0121,
+    "leaps": false,
+    "model": "eoreumchi",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "saturation": 0.9,
+        "contrast": 1.04,
+        "mark_gain": 1.0
+      },
+      "trophy": {
+        "light": 0.92,
+        "saturation": 1.1,
+        "contrast": 1.08,
+        "tint": [
+          1.02,
+          0.98,
+          0.94
+        ]
+      }
+    },
+    "vary": {
+      "shift": 1.0,
+      "blotch": 0.2,
+      "marks": 0.9,
+      "warmth": 1.8,
+      "build": 0.95,
+      "freckle": 0.35
+    },
+    "conservation": {
+      "notice": "천연기념물 · 멸종위기 야생생물 Ⅱ급",
+      "source": "https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)",
+      "checked_on": "2026-12-18",
+      "source_heritage": "https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaKdcd=16&ccbaAsno=02590000&ccbaCtcd=ZZ&ccbaCpno=1369902590000"
+    }
+  },
+  {
+    "species_id": "geumgangmochi",
+    "name": "금강모치",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm"
+    ],
+    "rarity": "uncommon",
+    "value": 28,
+    "appeal": 6,
+    "color": "#c9a35a",
+    "speed": 1.12,
+    "difficulty": 24,
+    "pattern": "dash",
+    "depth_min": 0.3,
+    "depth_max": 1.5,
+    "body_group": "minnow_like",
+    "nominal_cm": 7,
+    "grams_per_cm3": 0.008,
+    "leaps": false,
+    "model": "geumgangmochi",
+    "looks": {
+      "young": {
+        "saturation": 0.85,
+        "light": 1.05
+      },
+      "trophy": {
+        "saturation": 1.15,
+        "contrast": 1.06,
+        "tint": [
+          1.06,
+          1.0,
+          0.9
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.6,
+      "blotch": 0.2,
+      "warmth": 1.6,
+      "marks": 0.85
+    }
+  },
+  {
+    "species_id": "kkeokji",
+    "name": "꺽지",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "uncommon",
+    "value": 28,
+    "appeal": 6,
+    "color": "#8f8263",
+    "speed": 0.95,
+    "difficulty": 38,
+    "pattern": "steady",
+    "depth_min": 0.5,
+    "depth_max": 3.0,
+    "body_group": "carp_like",
+    "nominal_cm": 11,
+    "grams_per_cm3": 0.0096,
+    "leaps": false,
+    "model": "kkeokji",
+    "looks": {
+      "young": {
+        "light": 1.08,
+        "saturation": 0.85
+      },
+      "trophy": {
+        "light": 0.9,
+        "contrast": 1.15,
+        "tint": [
+          1.02,
+          0.99,
+          0.92
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.9,
+      "blotch": 0.3,
+      "build": 1.0,
+      "warmth": 1.8,
+      "marks": 0.9
+    }
+  },
+  {
+    "species_id": "miyugi",
+    "name": "미유기",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "uncommon",
+    "value": 48,
+    "appeal": 10,
+    "color": "#6b5137",
+    "speed": 0.95,
+    "difficulty": 48,
+    "pattern": "dive",
+    "depth_min": 0.5,
+    "depth_max": 3.0,
+    "body_group": "catfish_like",
+    "nominal_cm": 18,
+    "grams_per_cm3": 0.0056,
+    "leaps": false,
+    "model": "miyugi",
+    "looks": {
+      "young": {
+        "light": 1.08,
+        "saturation": 0.95,
+        "contrast": 1.04,
+        "mark_gain": 0.95
+      },
+      "trophy": {
+        "light": 0.88,
+        "saturation": 1.08,
+        "contrast": 1.12,
+        "tint": [
+          1.03,
+          0.98,
+          0.9
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.8,
+      "blotch": 0.18,
+      "marks": 0.8,
+      "warmth": 1.8,
+      "build": 0.88
+    }
+  },
+  {
+    "species_id": "nipponocypris_koreanus",
+    "name": "참갈겨니",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "common",
+    "value": 18,
+    "appeal": 7,
+    "color": "#8e9aa8",
+    "speed": 1.15,
+    "difficulty": 30,
+    "pattern": "dash",
+    "depth_min": 0.3,
+    "depth_max": 2.0,
+    "body_group": "minnow_like",
+    "nominal_cm": 14,
+    "grams_per_cm3": 0.0086,
+    "leaps": false,
+    "model": "nipponocypris_koreanus",
+    "looks": {
+      "young": {
+        "light": 1.1,
+        "saturation": 0.85
+      },
+      "big": {
+        "saturation": 1.06
+      },
+      "trophy": {
+        "contrast": 1.08,
+        "saturation": 1.2
+      }
+    },
+    "vary": {
+      "shift": 0.5,
+      "blotch": 0.3,
+      "marks": 1.0,
+      "freckle": 0.2,
+      "warmth": 1.0,
+      "build": 0.95
+    }
+  },
+  {
+    "species_id": "rhynchocypris_oxycephala",
+    "name": "버들치",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "common",
+    "value": 12,
+    "appeal": 4,
+    "color": "#948a63",
+    "speed": 0.95,
+    "difficulty": 20,
+    "pattern": "steady",
+    "depth_min": 0.2,
+    "depth_max": 1.5,
+    "body_group": "minnow_like",
+    "nominal_cm": 10,
+    "grams_per_cm3": 0.0105,
+    "leaps": false,
+    "model": "rhynchocypris_oxycephala",
+    "looks": {
+      "young": {
+        "light": 1.12,
+        "saturation": 0.85
+      },
+      "big": {
+        "saturation": 1.05
+      },
+      "trophy": {
+        "contrast": 1.08,
+        "saturation": 1.15
+      }
+    },
+    "vary": {
+      "shift": 0.5,
+      "blotch": 0.35,
+      "marks": 0.7,
+      "freckle": 0.35,
+      "warmth": 1.1,
+      "build": 0.95
+    }
+  },
+  {
+    "species_id": "saekomi",
+    "name": "새코미꾸리",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "uncommon",
+    "value": 30,
+    "appeal": 6,
+    "color": "#b58a55",
+    "speed": 0.9,
+    "difficulty": 30,
+    "pattern": "steady",
+    "depth_min": 0.2,
+    "depth_max": 2.0,
+    "body_group": "carp_like",
+    "nominal_cm": 10,
+    "grams_per_cm3": 0.006,
+    "leaps": false,
+    "model": "saekomi",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "saturation": 0.85
+      },
+      "trophy": {
+        "saturation": 1.25,
+        "contrast": 1.08,
+        "tint": [
+          1.08,
+          0.96,
+          0.9
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.9,
+      "blotch": 0.26,
+      "marks": 0.95,
+      "warmth": 2.0,
+      "build": 0.95,
+      "freckle": 0.35
+    }
+  },
+  {
+    "species_id": "sancheoneo",
+    "name": "산천어",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "uncommon",
+    "value": 48,
+    "appeal": 9,
+    "color": "#8f8a6a",
+    "speed": 1.2,
+    "difficulty": 46,
+    "pattern": "dash",
+    "depth_min": 0.4,
+    "depth_max": 1.8,
+    "body_group": "minnow_like",
+    "nominal_cm": 22,
+    "grams_per_cm3": 0.01,
+    "leaps": true,
+    "model": "sancheoneo",
+    "looks": {
+      "young": {
+        "saturation": 0.85,
+        "light": 1.08
+      },
+      "trophy": {
+        "saturation": 1.18,
+        "contrast": 1.08,
+        "tint": [
+          1.1,
+          0.95,
+          0.92
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.5,
+      "blotch": 0.22,
+      "warmth": 1.8,
+      "marks": 0.9
+    }
+  },
+  {
+    "species_id": "tunggari",
+    "name": "퉁가리",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "uncommon",
+    "value": 34,
+    "appeal": 8,
+    "color": "#8b5a3c",
+    "speed": 0.85,
+    "difficulty": 42,
+    "pattern": "dive",
+    "depth_min": 0.3,
+    "depth_max": 2.0,
+    "body_group": "catfish_like",
+    "nominal_cm": 10,
+    "grams_per_cm3": 0.0078,
+    "leaps": false,
+    "model": "tunggari",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "saturation": 0.92,
+        "contrast": 1.04,
+        "mark_gain": 1.0
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.08,
+        "contrast": 1.12,
+        "tint": [
+          1.02,
+          0.98,
+          0.92
+        ]
+      }
+    },
+    "vary": {
+      "shift": 1.0,
+      "blotch": 0.3,
+      "marks": 0.9,
+      "warmth": 2.0,
+      "build": 0.95
+    }
+  },
+  {
+    "species_id": "yeolmogeo",
+    "name": "열목어",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "valley_stream"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "rare",
+    "value": 80,
+    "appeal": 10,
+    "color": "#b9a98b",
+    "speed": 1.18,
+    "difficulty": 52,
+    "pattern": "dash",
+    "depth_min": 0.5,
+    "depth_max": 2.2,
+    "body_group": "minnow_like",
+    "nominal_cm": 26,
+    "grams_per_cm3": 0.011,
+    "leaps": true,
+    "model": "yeolmogeo",
+    "looks": {
+      "young": {
+        "saturation": 0.82,
+        "light": 1.05
+      },
+      "trophy": {
+        "saturation": 1.22,
+        "contrast": 1.06,
+        "tint": [
+          1.16,
+          0.9,
+          0.88
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.5,
+      "blotch": 0.25,
+      "warmth": 1.0,
+      "marks": 1.1
+    },
+    "conservation": {
+      "notice": "멸종위기 야생생물 Ⅱ급",
+      "source": "https://www.law.go.kr/법령별표서식/(야생생물보호및관리에관한법률시행규칙,별표1)",
+      "checked_on": "2026-12-18"
+    }
   }
 ]

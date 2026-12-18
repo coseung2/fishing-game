@@ -110,6 +110,20 @@ const FEEDS := {
 	"mangsangeo": "mid",
 	"noraemi": "bottom",
 	"yongchinollaegi": "bottom",
+	"beodeulgae": "surface",
+	"daeryukjonggae": "bottom",
+	"dolgogi": "mid",
+	"dukjunggae": "bottom",
+	"eoreumchi": "bottom",
+	"geumgangmochi": "surface",
+	"kkeokji": "mid",
+	"miyugi": "bottom",
+	"nipponocypris_koreanus": "surface",
+	"rhynchocypris_oxycephala": "surface",
+	"saekomi": "bottom",
+	"sancheoneo": "mid",
+	"tunggari": "bottom",
+	"yeolmogeo": "mid",
 }
 
 
