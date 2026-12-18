@@ -20,11 +20,11 @@ const Spots = preload("res://scripts/fishing/Spots.gd")
 const STYLES := {
 	"mist_valley": {
 		"title": "계곡 소 낚시",
-		"tip": "깊어지는 소 가장자리에 찌를 깊게 맞추면 송어가 잘 물어요",
+		"tip": "깊어지는 소 가장자리에 찌를 깊게 맞추면 산천어와 열목어가 잘 물어요",
 		"rules": [
 			{"columns": ["mid"], "spots": ["dropoff", "deep"],
-				"species": {"mid_latitude_trout_or_salmon": 2.0},
-				"title": "소 가장자리를 중층으로 지나요", "hint": "송어가 잘 물어요"},
+				"species": {"sancheoneo": 2.0, "yeolmogeo": 2.0, "kkeokji": 1.6},
+				"title": "소 가장자리를 중층으로 지나요", "hint": "산천어와 열목어가 잘 물어요"},
 		],
 	},
 	"solgae_bend": {
