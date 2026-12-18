@@ -69,8 +69,10 @@ static func done(book: CatchLog, catalog: Array, request: Dictionary) -> bool:
 	if request.has("field"):
 		return str(request.value) in book.learned(fish).get(str(request.field), [])
 	if request.has("size"):
+		# Both sides at the recorded tenth, as SizeClass.of compares them: a
+		# length read back from the file may differ from it in the last bit.
 		var cm := size_cm(catalog, request)
-		return cm > 0.0 and float(top.cm) >= cm
+		return cm > 0.0 and snappedf(float(top.cm), .1) >= cm
 	return true
 
 
