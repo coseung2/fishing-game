@@ -12,6 +12,8 @@ var note=''
 var can_release_unrecorded=false
 var confirming_unrecorded=false
 var active_record=false
+## True when no catch of this species was seen before this one.
+var first_species=false
 var snap_name=''
 var previous_save_uncertain := false
 var protected_save_unconfirmed := false
@@ -20,8 +22,9 @@ func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_IGNORE
 	hide()
-func open(best):
+func open(best,first:=false):
 	active_record=best
+	first_species=first
 	dragging=false
 	note=''
 	_shop_rewards=Vector2i.ZERO
@@ -81,7 +84,7 @@ func _draw():
 	var fish=game.f.catalog[int(r.id)]
 	var rarity={'common':'일반','uncommon':'고급','rare':'희귀'}.get(fish.rarity,'일반')
 	var grade=SizeClass.of(int(r.id),r.cm)
-	label_at(x,52,rarity+'     /     '+SizeClass.NAMES[grade]+('     /     개인 최고 길이' if active_record else ''),21,GOLD)
+	label_at(x,52,rarity+'     /     '+SizeClass.NAMES[grade]+headline(),21,GOLD)
 	if grade==SizeClass.TROPHY: draw_trophy(Vector2(x+FONT.get_string_size(fish.name,HORIZONTAL_ALIGNMENT_LEFT,-1,45).x*.5+118,96))
 	label_at(x,111,fish.name,45,Color.WHITE)
 	var weight='%.2f kg'%(r.grams/1000.) if r.grams>=1000 else '%d g'%r.grams
@@ -105,6 +108,12 @@ func _draw():
 		option(rect(i),choices[i],hover==i,GOLD if i==2 else ICE)
 	if can_release_unrecorded:
 		option(unrecorded_rect(),'X   기록 없이 방생',hover==4,ICE,16)
+## The news on the card's top line: a first catch of the species says so (it is
+## trivially the longest too), a known species says when it beats its best.
+func headline() -> String:
+	if first_species: return '     /     처음 잡은 어종'
+	if active_record: return '     /     개인 최고 길이'
+	return ''
 func draw_trophy(at):
 	var plate=StyleBoxFlat.new()
 	plate.bg_color=Color('5a3d0fd9')
