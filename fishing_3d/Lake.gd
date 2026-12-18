@@ -573,7 +573,7 @@ func menu(next, capture_click=false):
 			status.hide()
 		'intro','pause':
 			title.text=place_title() if next=='intro' else ('낚시터 이동' if _from_sign else '잠시 쉬어 가기')
-			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\n움직이지 않고 왼쪽 버튼을 눌렀다 떼면 던지기\n입질: 마우스 고정 중엔 눌러 감기 / 끌기·터치에선 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질 · 힘겨루기 중 당기기\nB 지렁이/새우     N 작은 물고기 미끼     I 가방     J 도감     T 수족관     F 조명     M 새소리 켜기     E 표지판에서 낚시터 이동     Esc 일시 정지'
+			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\n움직이지 않고 왼쪽 버튼을 눌렀다 떼면 던지기\n입질: 마우스 고정 중엔 눌러 감기 / 끌기·터치에선 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질 · 힘겨루기 중 당기기\nB 지렁이/새우     N 작은 물고기 미끼     I 가방     J 도감     T 수족관     F 조명     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
 		'tank':
 			title.text='나의 수족관'
 			title.anchor_top=.085
@@ -1452,6 +1452,7 @@ func _process(_dt):
 
 func set_audio(enabled):
 	audible=enabled
+	if is_instance_valid(p.footsteps): p.footsteps.set_enabled(enabled)
 	for layer in [audio,wind,shore_audio]:
 		if enabled: layer.play(randf_range(1.0,minf(12.0,layer.stream.get_length()*.8)))
 		else: layer.stop()
@@ -1498,6 +1499,9 @@ func _sign_prompt_tapped(e: InputEvent) -> bool:
 
 func _arrive() -> void:
 	w.build_travel_sign()
+	# Only the reservoir tags walkable surfaces and paints a gravel path.
+	# Rebind on every arrival so a trip home reads the rebuilt path.
+	if w.has_node('HeroApproach'): p.footsteps.bind_terrain(w)
 	_stand(w.spawn())
 	p.bound=w.walk_radius
 	f.species_weights=w.species_weights()
