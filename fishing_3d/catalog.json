@@ -2328,5 +2328,666 @@
       "source": "https://www.speciesplus.net/api/v1/taxon_concepts/7323",
       "checked_on": "2026-12-18"
     }
+  },
+  {
+    "species_id": "alligator_gar",
+    "name": "앨리게이터가아",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "cypress_bayou"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "rare",
+    "value": 92,
+    "appeal": 26,
+    "color": "#5f4e39",
+    "speed": 1.12,
+    "difficulty": 76,
+    "pattern": "dash",
+    "depth_min": 0.5,
+    "depth_max": 4.0,
+    "body_group": "minnow_like",
+    "nominal_cm": 120,
+    "grams_per_cm3": 0.005686,
+    "leaps": true,
+    "model": "alligator_gar",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "saturation": 0.9
+      },
+      "big": {
+        "saturation": 1.06,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.1,
+        "contrast": 1.1,
+        "tint": [
+          1.02,
+          1.0,
+          0.94
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.5,
+      "blotch": 0.28,
+      "marks": 0.75,
+      "warmth": 1.1,
+      "build": 0.95
+    }
+  },
+  {
+    "species_id": "black_crappie",
+    "name": "블랙크래피",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "cypress_bayou"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "uncommon",
+    "value": 18,
+    "appeal": 8,
+    "color": "#6b7462",
+    "speed": 0.86,
+    "difficulty": 28,
+    "pattern": "steady",
+    "depth_min": 1.2,
+    "depth_max": 7.5,
+    "body_group": "carp_like",
+    "nominal_cm": 27,
+    "grams_per_cm3": 0.01306,
+    "leaps": false,
+    "model": "black_crappie",
+    "looks": {
+      "young": {
+        "light": 1.12,
+        "saturation": 0.85,
+        "contrast": 0.95
+      },
+      "big": {
+        "saturation": 1.06,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.1,
+        "contrast": 1.12,
+        "tint": [
+          1.0,
+          0.99,
+          0.96
+        ],
+        "mark_gain": 1.06
+      }
+    },
+    "vary": {
+      "shift": 0.55,
+      "blotch": 0.18,
+      "marks": 0.9,
+      "freckle": 0.3,
+      "warmth": 1.0,
+      "build": 0.95
+    }
+  },
+  {
+    "species_id": "blue_catfish",
+    "name": "블루메기",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "cypress_bayou"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "uncommon",
+    "value": 80,
+    "appeal": 10,
+    "color": "#7f8fa6",
+    "speed": 0.68,
+    "difficulty": 62,
+    "pattern": "steady",
+    "depth_min": 2.0,
+    "depth_max": 12.0,
+    "body_group": "catfish_like",
+    "nominal_cm": 55,
+    "grams_per_cm3": 0.0083,
+    "leaps": false,
+    "model": "blue_catfish",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "saturation": 0.92,
+        "contrast": 1.05
+      },
+      "big": {
+        "saturation": 1.05,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.88,
+        "saturation": 1.1,
+        "contrast": 1.12,
+        "tint": [
+          1.04,
+          0.99,
+          0.9
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.6,
+      "blotch": 0.14,
+      "marks": 0.7,
+      "warmth": 1.05,
+      "build": 1.0
+    }
+  },
+  {
+    "species_id": "bowfin",
+    "name": "보우핀",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "cypress_bayou"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "uncommon",
+    "value": 95,
+    "appeal": 14,
+    "color": "#6e6436",
+    "speed": 0.85,
+    "difficulty": 66,
+    "pattern": "dash",
+    "depth_min": 0.5,
+    "depth_max": 4.0,
+    "body_group": "minnow_like",
+    "nominal_cm": 50,
+    "grams_per_cm3": 0.00699,
+    "leaps": false,
+    "model": "bowfin",
+    "looks": {
+      "young": {
+        "light": 1.07,
+        "saturation": 0.96,
+        "contrast": 1.05,
+        "mark_gain": 0.94
+      },
+      "big": {
+        "saturation": 1.05,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.88,
+        "saturation": 1.12,
+        "contrast": 1.12,
+        "tint": [
+          1.03,
+          0.98,
+          0.88
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.9,
+      "blotch": 0.3,
+      "marks": 0.85,
+      "warmth": 1.45,
+      "build": 0.98
+    }
+  },
+  {
+    "species_id": "chain_pickerel",
+    "name": "체인피커럴",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "cypress_bayou"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "uncommon",
+    "value": 38,
+    "appeal": 14,
+    "color": "#7c733a",
+    "speed": 1.22,
+    "difficulty": 58,
+    "pattern": "dash",
+    "depth_min": 0.3,
+    "depth_max": 3.0,
+    "body_group": "minnow_like",
+    "nominal_cm": 40,
+    "grams_per_cm3": 0.006059,
+    "leaps": true,
+    "model": "chain_pickerel",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "saturation": 0.9
+      },
+      "big": {
+        "saturation": 1.06,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.1,
+        "contrast": 1.12,
+        "tint": [
+          1.04,
+          1.0,
+          0.92
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.55,
+      "blotch": 0.18,
+      "marks": 0.85,
+      "warmth": 1.15,
+      "build": 0.9
+    }
+  },
+  {
+    "species_id": "channel_catfish",
+    "name": "채널메기",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "cypress_bayou"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "common",
+    "value": 46,
+    "appeal": 8,
+    "color": "#737a70",
+    "speed": 0.62,
+    "difficulty": 50,
+    "pattern": "dive",
+    "depth_min": 1.0,
+    "depth_max": 8.0,
+    "body_group": "catfish_like",
+    "nominal_cm": 45,
+    "grams_per_cm3": 0.00861,
+    "leaps": false,
+    "model": "channel_catfish",
+    "looks": {
+      "young": {
+        "light": 1.08,
+        "saturation": 0.96,
+        "contrast": 1.05,
+        "mark_gain": 0.92
+      },
+      "big": {
+        "saturation": 1.04,
+        "contrast": 1.04
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.08,
+        "contrast": 1.1,
+        "tint": [
+          1.02,
+          0.99,
+          0.92
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.8,
+      "blotch": 0.16,
+      "marks": 0.85,
+      "freckle": 0.45,
+      "warmth": 1.15,
+      "build": 0.95
+    }
+  },
+  {
+    "species_id": "flathead_catfish",
+    "name": "플랫헤드메기",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "cypress_bayou"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "rare",
+    "value": 110,
+    "appeal": 12,
+    "color": "#8a7440",
+    "speed": 0.55,
+    "difficulty": 68,
+    "pattern": "dive",
+    "depth_min": 2.0,
+    "depth_max": 10.0,
+    "body_group": "catfish_like",
+    "nominal_cm": 50,
+    "grams_per_cm3": 0.00906,
+    "leaps": false,
+    "model": "flathead_catfish",
+    "looks": {
+      "young": {
+        "light": 1.05,
+        "saturation": 0.98,
+        "contrast": 1.06,
+        "mark_gain": 0.92
+      },
+      "big": {
+        "saturation": 1.05,
+        "contrast": 1.06
+      },
+      "trophy": {
+        "light": 0.86,
+        "saturation": 1.1,
+        "contrast": 1.14,
+        "tint": [
+          1.04,
+          0.97,
+          0.88
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.9,
+      "blotch": 0.36,
+      "marks": 0.9,
+      "warmth": 1.2,
+      "build": 1.0
+    }
+  },
+  {
+    "species_id": "freshwater_drum",
+    "name": "민물드럼",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "cypress_bayou"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "uncommon",
+    "value": 40,
+    "appeal": 12,
+    "color": "#918a82",
+    "speed": 0.85,
+    "difficulty": 46,
+    "pattern": "dive",
+    "depth_min": 1.0,
+    "depth_max": 12.0,
+    "body_group": "carp_like",
+    "nominal_cm": 45,
+    "grams_per_cm3": 0.01851,
+    "leaps": false,
+    "model": "freshwater_drum",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "saturation": 0.94
+      },
+      "big": {
+        "saturation": 1.05,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.1,
+        "contrast": 1.12,
+        "tint": [
+          1.03,
+          1.0,
+          0.95
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.45,
+      "blotch": 0.12,
+      "marks": 0.65,
+      "warmth": 1.15,
+      "build": 1.0
+    }
+  },
+  {
+    "species_id": "redear_sunfish",
+    "name": "레드이어선피시",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "cypress_bayou"
+    ],
+    "baits": [
+      "worm",
+      "shrimp"
+    ],
+    "rarity": "common",
+    "value": 16,
+    "appeal": 7,
+    "color": "#9a9050",
+    "speed": 0.88,
+    "difficulty": 28,
+    "pattern": "steady",
+    "depth_min": 0.8,
+    "depth_max": 5.0,
+    "body_group": "carp_like",
+    "nominal_cm": 19,
+    "grams_per_cm3": 0.01747,
+    "leaps": false,
+    "model": "redear_sunfish",
+    "looks": {
+      "young": {
+        "light": 1.1,
+        "saturation": 0.88,
+        "contrast": 0.96
+      },
+      "big": {
+        "saturation": 1.06,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.12,
+        "contrast": 1.12,
+        "tint": [
+          1.02,
+          1.0,
+          0.93
+        ],
+        "mark_gain": 1.05
+      }
+    },
+    "vary": {
+      "shift": 0.6,
+      "blotch": 0.2,
+      "marks": 0.8,
+      "warmth": 1.15,
+      "build": 0.95
+    }
+  },
+  {
+    "species_id": "spotted_gar",
+    "name": "점박이가아",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "cypress_bayou"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "uncommon",
+    "value": 46,
+    "appeal": 18,
+    "color": "#78653e",
+    "speed": 1.05,
+    "difficulty": 58,
+    "pattern": "dash",
+    "depth_min": 0.5,
+    "depth_max": 4.0,
+    "body_group": "minnow_like",
+    "nominal_cm": 50,
+    "grams_per_cm3": 0.00688,
+    "leaps": true,
+    "model": "spotted_gar",
+    "looks": {
+      "young": {
+        "light": 1.06,
+        "saturation": 0.92
+      },
+      "big": {
+        "saturation": 1.05,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.1,
+        "contrast": 1.12,
+        "tint": [
+          1.03,
+          1.0,
+          0.94
+        ]
+      }
+    },
+    "vary": {
+      "shift": 0.5,
+      "blotch": 0.16,
+      "marks": 0.8,
+      "freckle": 0.35,
+      "warmth": 1.15,
+      "build": 0.9
+    }
+  },
+  {
+    "species_id": "warmouth",
+    "name": "워마우스",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "cypress_bayou"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "uncommon",
+    "value": 20,
+    "appeal": 8,
+    "color": "#6e5a34",
+    "speed": 0.9,
+    "difficulty": 34,
+    "pattern": "dash",
+    "depth_min": 0.8,
+    "depth_max": 4.5,
+    "body_group": "carp_like",
+    "nominal_cm": 15,
+    "grams_per_cm3": 0.02,
+    "leaps": false,
+    "model": "warmouth",
+    "looks": {
+      "young": {
+        "light": 1.1,
+        "saturation": 0.88,
+        "contrast": 0.96
+      },
+      "big": {
+        "saturation": 1.05,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.12,
+        "contrast": 1.12,
+        "tint": [
+          1.03,
+          0.99,
+          0.92
+        ],
+        "mark_gain": 1.05
+      }
+    },
+    "vary": {
+      "shift": 0.6,
+      "blotch": 0.22,
+      "marks": 0.85,
+      "warmth": 1.15,
+      "build": 0.98
+    }
+  },
+  {
+    "species_id": "white_crappie",
+    "name": "화이트크래피",
+    "region_key": "mid_latitude",
+    "habitats": [
+      "cypress_bayou"
+    ],
+    "baits": [
+      "worm",
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "common",
+    "value": 14,
+    "appeal": 6,
+    "color": "#b3b9a2",
+    "speed": 0.82,
+    "difficulty": 26,
+    "pattern": "steady",
+    "depth_min": 1.0,
+    "depth_max": 7.0,
+    "body_group": "carp_like",
+    "nominal_cm": 25,
+    "grams_per_cm3": 0.01323,
+    "leaps": false,
+    "model": "white_crappie",
+    "looks": {
+      "young": {
+        "light": 1.1,
+        "saturation": 0.86,
+        "contrast": 0.96
+      },
+      "big": {
+        "saturation": 1.06,
+        "contrast": 1.05
+      },
+      "trophy": {
+        "light": 0.9,
+        "saturation": 1.12,
+        "contrast": 1.12,
+        "tint": [
+          1.02,
+          1.0,
+          0.94
+        ],
+        "mark_gain": 1.06
+      }
+    },
+    "vary": {
+      "shift": 0.65,
+      "blotch": 0.16,
+      "marks": 0.8,
+      "warmth": 1.1,
+      "build": 0.95
+    }
   }
 ]
