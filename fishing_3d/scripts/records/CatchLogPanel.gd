@@ -1,12 +1,14 @@
 extends PanelContainer
-## A page of the catch log (CatchLog): the list of fish with records, or one
-## fish's records and learned conditions. It only shows what it is given;
+## A page of the catch log (CatchLog): the list of fish with records, one
+## fish's records and learned conditions, or the requests read from the log. It only shows what it is given;
 ## whoever opens it owns the log, the catalog and closing it.
 
 const CatchLog = preload("res://scripts/records/CatchLog.gd")
 const View = preload("res://scripts/records/CatchLogView.gd")
+const Requests = preload("res://scripts/records/Requests.gd")
 
 const TITLE := "조과 일지"
+const REQUESTS_TITLE := "의뢰"
 
 var _title := Label.new()
 var _lines := VBoxContainer.new()
@@ -40,6 +42,12 @@ func show_fish(book: CatchLog, catalog: Array, species_id: String, fish_name: St
 		lines.append_array(known)
 	_fill("%s · %s" % [TITLE, fish_name], lines)
 
+
+
+## The requests, done ones marked, titled with how many are done.
+func show_requests(book: CatchLog, catalog: Array) -> void:
+	var done := Requests.done_ids(book, catalog).size()
+	_fill("%s · %d/%d 완료" % [REQUESTS_TITLE, done, Requests.LIST.size()], Requests.lines(book, catalog))
 
 ## What the page shows now, title first.
 func shown() -> PackedStringArray:
