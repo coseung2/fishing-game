@@ -191,7 +191,8 @@ func _tell_landing() -> void:
 	if about!=RISE_NEWS and not swapped:
 		_last_spot=key
 	var tip:=''
-	if not _tipped_places.has(_spot_place) and Styles.has_style(_spot_place) and way.is_empty():
+	# A shop-bait line is already full, so the tip waits for a plain landing.
+	if not swapped and not _tipped_places.has(_spot_place) and Styles.has_style(_spot_place) and way.is_empty():
 		tip=str(Styles.STYLES[_spot_place].tip)
 		_tipped_places[_spot_place]=true
 	if swapped:

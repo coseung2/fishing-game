@@ -1,5 +1,5 @@
 extends RefCounted
-## How each place is fished. Places outside Sanbit have a way of fishing
+## How each place is fished. Every place outside Sanbit has a way of fishing
 ## that suits its water: a rig (by the column it reaches) cast into a kind of
 ## spot (Spots) makes the fish that live there bite more readily. Casting the
 ## place's way is told once per kind of water, and the first landing at a new
@@ -8,7 +8,7 @@ extends RefCounted
 ## A rule only raises the odds of fish the place already has, and only in a
 ## named kind of spot, so open water, shallows and Sanbit keep the draw that
 ## rigs and spots give them. New maps and their species bring their own
-## rules here. The Negro river gets its way with its own species (#105).
+## rules here.
 
 const Spots = preload("res://scripts/fishing/Spots.gd")
 
@@ -64,6 +64,21 @@ const STYLES := {
 			{"columns": ["mid"], "spots": ["deep"],
 				"species": {"mid_latitude_trout_or_salmon": 2.0},
 				"title": "깊은 호수 중층을 노려요", "hint": "송어가 잘 물어요"},
+		],
+	},
+	"amazon_blackwater": {
+		"title": "흑수 강 물길 낚시",
+		"tip": "깊은 물길은 바닥 채비로, 물에 잠긴 나무 가장자리는 얕은 찌나 루어로 노려요",
+		"rules": [
+			{"columns": ["bottom"], "spots": ["dropoff", "deep"],
+				"species": {"redtail_catfish": 2.0, "tiger_shovelnose": 2.0},
+				"title": "검은 물 바닥에 채비가 닿았어요", "hint": "레드테일캣피시와 타이거쇼벨노즈가 잘 물어요"},
+			{"columns": ["surface"], "spots": ["edge"],
+				"species": {"silver_arowana": 1.8},
+				"title": "잠긴 나무 그늘 수면에 찌를 띄웠어요", "hint": "실버아로와나가 잘 물어요"},
+			{"columns": ["mid"], "spots": ["edge"],
+				"species": {"peacock_bass": 1.8},
+				"title": "잠긴 나무 가장자리 중층을 노려요", "hint": "피코크배스가 잘 물어요"},
 		],
 	},
 	"casimbu_riffle": {
