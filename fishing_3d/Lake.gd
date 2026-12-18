@@ -1,5 +1,6 @@
 extends Node3D
-var w=preload('res://Reservoir.gd').new()
+const SanbitReservoir=preload('res://Reservoir.gd')
+var w=SanbitReservoir.new()
 const MapCatalog=preload('res://maps/MapCatalog.gd')
 const MapPicker=preload('res://maps/MapPicker.gd')
 ## The place being fished. It is not saved: every visit starts at the reservoir.
@@ -570,6 +571,15 @@ func notify(text):
 func menu(next, capture_click=false):
 	var was_visit: bool = screen in ['tank','shop']
 	var is_visit: bool = next in ['tank','shop']
+	var weather_tank_boundary: bool = (screen=='tank')!=(next=='tank')
+	# Even a fresh play entry can hand off the pointer; pause the old epoch.
+	if weather_tank_boundary or screen=='play':
+		var sanbit := _sanbit_weather_world()
+		if sanbit!=null:
+			if screen=='play':
+				sanbit.pause_sanbit_weather()
+			if weather_tank_boundary:
+				sanbit.set_sanbit_weather_aquarium(next=='tank')
 	screen=next
 	_page_touch_index=-1
 	_page_emulated_down=false
@@ -1588,6 +1598,32 @@ func _route_aquarium_input(e: InputEvent) -> void:
 		return
 	get_viewport().set_input_as_handled()
 
+func _sanbit_weather_world() -> SanbitReservoir:
+	if map_id!=MapCatalog.DEFAULT or not is_instance_valid(w) or w.get_script()!=SanbitReservoir:
+		return null
+	return w as SanbitReservoir
+
+func _try_sanbit_weather(key: InputEventKey) -> bool:
+	if key.alt_pressed or key.ctrl_pressed or key.meta_pressed or key.is_canceled():
+		return false
+	if screen!='play' or get_tree().paused or not p.eye.current or tank_cam.current:
+		return false
+	if pointer.mode not in ['locked','drag'] or pointer.down or pointer.dragging or _right_down:
+		return false
+	if f.phase!='idle' or f.held or not pending.is_empty() or _aquarium_walk_guard or not _bail_contacts.is_empty():
+		return false
+	var focus := get_viewport().gui_get_focus_owner()
+	if is_instance_valid(focus) and focus.is_visible_in_tree():
+		return false
+	var sanbit := _sanbit_weather_world()
+	if sanbit==null:
+		return false
+	var label_text := sanbit.cycle_sanbit_weather(key.shift_pressed)
+	if label_text.is_empty():
+		return false
+	notify('날씨: %s  ·  Shift+K 맑음' % label_text)
+	return true
+
 func _input(e):
 	if screen=='intro' and is_instance_valid(_points_intro) and _points_intro.visible:
 		if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:
@@ -1685,6 +1721,10 @@ func _input(e):
 				f.cancel()
 				_stand(w.reset_point())
 			KEY_G: w.sun.shadow_enabled=not w.sun.shadow_enabled
+			KEY_K:
+				if _try_sanbit_weather(e):
+					get_viewport().set_input_as_handled()
+				return
 			KEY_E:
 				if _near_travel_sign(): _open_travel_picker()
 	if e is InputEventMouseButton:
@@ -1765,6 +1805,13 @@ func _physics_process(dt):
 	var last=f.phase
 	f.tick(dt,p,gear.tip.global_position)
 	if screen!='play': return
+	var sanbit := _sanbit_weather_world()
+	if sanbit!=null:
+		if get_tree().paused or not p.eye.current or tank_cam.current or pointer.mode not in ['locked','drag']:
+			sanbit.pause_sanbit_weather()
+		else:
+			var weather_epoch := sanbit.sanbit_weather_play_epoch()
+			sanbit.advance_sanbit_weather(dt,weather_epoch)
 	ring_time+=dt
 	if (last=='flight' and f.phase=='wait') or (last=='wait' and f.phase=='bite') or (last=='fight' and f.phase=='idle'):
 		ring_at=f.bob
@@ -1905,6 +1952,9 @@ func travel(id: String) -> bool:
 	var shadows: bool=w.sun.shadow_enabled
 	# Free the old place before building the new one, so a single-threaded
 	# web build never holds two worlds at once.
+	var retired_sanbit := _sanbit_weather_world()
+	if retired_sanbit!=null:
+		retired_sanbit.retire_sanbit_weather()
 	var old=w
 	remove_child(old)
 	old.free()

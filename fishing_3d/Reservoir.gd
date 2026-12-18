@@ -1,5 +1,40 @@
 extends 'res://maps/MapBase.gd'
 ## 산빛 저수지: the original map. Its terrain, pier, lodge and forest are unchanged.
+## Weather is local to this Reservoir, with fixed Compatibility shaders.
+## Fog affects the visible background, not the sky's radiance cubemap.
+enum WeatherField {
+	FOG, FOG_COLOR, FOG_SKY_AFFECT, AMBIENT, AMBIENT_ENERGY, SUN, SUN_ENERGY
+}
+
+const _WEATHER_LABELS := ["맑음", "노을", "아침 안개"]
+const _WEATHER_SECONDS := 3.0
+const _WEATHER_TIME_EPS := 1e-9
+# Ambient and sun scaled with the clear base (ambient .73 -> .5, sun
+# 1.04 -> 1.2), so dusk and mist keep their tuned balance against it
+# instead of washing back to the old milky fill.
+const _WEATHER_LOOKS := [
+	[.0073, Color("b39b84"), .58, Color("d6c8bb"), .47, Color("ffbd7c"), 1.08],
+	[.019, Color("b8c9ce"), .91, Color("d7e3e6"), .49, Color("f0f3f1"), .72]
+]
+var _weather_mode := 0
+var _weather_epoch := 0
+var _weather_play_epoch := -1
+var _weather_elapsed := 0.0
+var _weather_transition := false
+var _weather_aquarium := false
+var _weather_retired := false
+var _weather_return_mode := 0
+var _weather_clear: Array = []
+var _weather_from: Array = []
+var _weather_to: Array = []
+var _weather_sample: Array = []
+var _weather_world: WorldEnvironment
+var _weather_env: Environment
+var _weather_sky: Sky
+var _weather_sky_material: ShaderMaterial
+var _weather_water: ShaderMaterial
+var _weather_water_shader: Shader
+
 func shore(x,z):
 	return Vector2(x,z).length()-37+noise.get_noise_2d(x,z)*minf(9,absf(x)*.83)
 func height(x,z):
@@ -194,7 +229,7 @@ func forest():
 			var a=j*PI/3
 			for uv in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]:
 				st.set_uv(Vector2((kind+.01+.98*uv.x)/4,uv.y))
-				st.set_normal(Vector3.UP)
+				st.set_normal(Vector3(cos(a),0,sin(a)).cross(Vector3.UP))
 				st.add_vertex(Vector3(cos(a)*(uv.x-.5)*.57,1.-uv.y,sin(a)*(uv.x-.5)*.57))
 		var group=[]
 		var all=near+far
@@ -419,15 +454,23 @@ func atmosphere():
 	env.sky.sky_material=sky
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=Color('c3d2dc')
-	env.ambient_light_energy=.73
+	env.ambient_light_energy=.5
 	env.fog_enabled=true
-	env.fog_density=.0056
+	env.fog_density=.0042
 	env.fog_light_color=Color('97abb4')
 	env.fog_sun_scatter=0
+	# Fog thickens the distance but leaves the sky its own blue: at 1 it
+	# painted the whole sky the fog's grey, the milky veil over everything.
+	env.fog_sky_affect=.3
+	# A film curve rolls the highlights off like a camera instead of
+	# clipping them flat, so the light reads as light, not as paint.
+	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure=1.18
+	env.tonemap_white=6.0
 	add_child(world)
 	sun.rotation_degrees=Vector3(-32,72,0)
 	sun.light_color=Color('ffe3ba')
-	sun.light_energy=1.04
+	sun.light_energy=1.2
 	sun.light_angular_distance=.25
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=48
@@ -447,6 +490,165 @@ func atmosphere():
 	mirror.cull_mask=1
 	mirror.current=true
 	m.set_shader_parameter('surface',reflection.get_texture())
+
+	_weather_world=world
+	_weather_env=env
+	_weather_sky=env.sky
+	_weather_sky_material=sky
+	_weather_water=m
+	_weather_water_shader=m.shader
+
+func _sanbit_weather_owns_visuals() -> bool:
+	return not _weather_retired and is_instance_valid(_weather_world) and _weather_world.get_parent()==self \
+		and _weather_world.environment==_weather_env and _weather_env!=null \
+		and _weather_env.sky==_weather_sky and _weather_sky!=null \
+		and _weather_sky.sky_material==_weather_sky_material and _weather_sky_material!=null \
+		and _weather_env.fog_enabled and _weather_env.fog_sun_scatter==0.0 \
+		and is_instance_valid(sun) and sun.get_parent()==self and is_instance_valid(water) \
+		and water.material_override==_weather_water and _weather_water!=null \
+		and _weather_water.shader==_weather_water_shader and _weather_water_shader!=null
+
+func _weather_capture_origin() -> bool:
+	if not _sanbit_weather_owns_visuals() or RenderingServer.get_current_rendering_method()!="gl_compatibility":
+		return false
+	# Read the actual component values, including setter rounding, on accepted
+	# retargets only. Never read/write or force default sky/water overrides.
+	_weather_sample=[_weather_env.fog_density, _weather_env.fog_light_color, _weather_env.fog_sky_affect,
+		_weather_env.ambient_light_color, _weather_env.ambient_light_energy, sun.light_color, sun.light_energy]
+	if _weather_clear.is_empty():
+		_weather_clear=_weather_sample.duplicate()
+	return true
+
+func _weather_write(slot: int, value: Variant) -> void:
+	match slot:
+		WeatherField.FOG: _weather_env.fog_density=value
+		WeatherField.FOG_COLOR: _weather_env.fog_light_color=value
+		WeatherField.FOG_SKY_AFFECT: _weather_env.fog_sky_affect=value
+		WeatherField.AMBIENT: _weather_env.ambient_light_color=value
+		WeatherField.AMBIENT_ENERGY: _weather_env.ambient_light_energy=value
+		WeatherField.SUN: sun.light_color=value
+		WeatherField.SUN_ENERGY: sun.light_energy=value
+
+func _weather_disarm_play_epoch() -> void:
+	_weather_epoch+=1
+	_weather_play_epoch=-1
+
+func _weather_forget_curve() -> void:
+	_weather_transition=false
+	_weather_elapsed=0.0
+	_weather_from=[]
+	_weather_to=[]
+
+func _weather_restore_clear() -> void:
+	_weather_forget_curve()
+	if not _weather_clear.is_empty() and _sanbit_weather_owns_visuals():
+		for i in _weather_clear.size():
+			if _weather_sample[i]!=_weather_clear[i]:
+				_weather_write(i,_weather_clear[i])
+	_weather_clear=[]
+	_weather_sample=[]
+
+func _weather_start_curve(selected: int) -> bool:
+	if not _weather_capture_origin():
+		return false
+	# Retarget from the exact last applied sample, not an old preset or wall clock.
+	_weather_from=_weather_sample.duplicate()
+	_weather_to=_weather_clear if selected==0 else _WEATHER_LOOKS[selected-1]
+	_weather_elapsed=0.0
+	_weather_transition=true
+	_weather_mode=selected
+	_weather_disarm_play_epoch()
+	return true
+
+## Ordinary K always blends. The explicitly requested Shift+K is an exact reset.
+func cycle_sanbit_weather(reset: bool) -> String:
+	if _weather_aquarium or not _sanbit_weather_owns_visuals() \
+			or RenderingServer.get_current_rendering_method()!="gl_compatibility":
+		return ""
+	if reset:
+		_weather_disarm_play_epoch()
+		_weather_return_mode=0
+		_weather_mode=0
+		_weather_restore_clear()
+		return _WEATHER_LABELS[0]
+	var selected := (_weather_mode+1)%_WEATHER_LABELS.size()
+	if not _weather_start_curve(selected):
+		return ""
+	_weather_return_mode=0
+	return _WEATHER_LABELS[selected]
+
+## A pause keeps the last visible sample and elapsed play time, not a live ticket.
+func pause_sanbit_weather() -> void:
+	if _weather_play_epoch>=0:
+		_weather_disarm_play_epoch()
+
+## Lake asks only when its own play camera/pointer/world have been revalidated.
+func sanbit_weather_play_epoch() -> int:
+	if _weather_retired or _weather_aquarium:
+		return -1
+	if _weather_return_mode>0:
+		var remembered := _weather_return_mode
+		_weather_return_mode=0
+		if not _weather_start_curve(remembered):
+			_weather_mode=0
+	_weather_play_epoch=_weather_epoch
+	return _weather_play_epoch
+
+func advance_sanbit_weather(dt: float, epoch: int) -> void:
+	if not _weather_transition or _weather_retired or _weather_aquarium or epoch<0 \
+			or epoch!=_weather_play_epoch or epoch!=_weather_epoch or not is_finite(dt) or dt<=0.0:
+		return
+	if not _sanbit_weather_owns_visuals():
+		retire_sanbit_weather()
+		return
+	_weather_elapsed=minf(_WEATHER_SECONDS,_weather_elapsed+dt)
+	var done := _weather_elapsed>=_WEATHER_SECONDS-_WEATHER_TIME_EPS
+	if done and _weather_mode==0:
+		_weather_restore_clear()
+		return
+	var t := _weather_elapsed/_WEATHER_SECONDS
+	var alpha := t*t*(3.0-2.0*t)
+	for i in _weather_sample.size():
+		var target: Variant = _weather_to[i]
+		var value: Variant = target
+		if not done:
+			match i:
+				WeatherField.FOG_COLOR,WeatherField.AMBIENT,WeatherField.SUN:
+					var from_color: Color = _weather_from[i]
+					var to_color: Color = target
+					value=from_color.lerp(to_color,alpha)
+				_:
+					value=lerpf(float(_weather_from[i]),float(target),alpha)
+		if value!=_weather_sample[i]:
+			_weather_write(i,value)
+			_weather_sample[i]=value
+	if done:
+		_weather_elapsed=_WEATHER_SECONDS
+		_weather_transition=false
+		_weather_from=[]
+		_weather_to=[]
+
+## Clear before switching the shared World3D to the aquarium camera. On return
+## the valid play camera starts a new 3 s curve from actual Clear, not old time.
+func set_sanbit_weather_aquarium(active: bool) -> void:
+	if _weather_retired or active==_weather_aquarium:
+		return
+	_weather_disarm_play_epoch()
+	_weather_aquarium=active
+	if active:
+		_weather_return_mode=_weather_mode
+		_weather_restore_clear()
+
+## The old map synchronously frees its resources immediately after this call.
+## No callback or sampled write can reach the next world's instances.
+func retire_sanbit_weather() -> void:
+	_weather_disarm_play_epoch()
+	_weather_retired=true
+	_weather_mode=0
+	_weather_return_mode=0
+	_weather_forget_curve()
+	_weather_clear=[]
+	_weather_sample=[]
 
 func cast_blocked(target:Vector3)->bool:
 	return absf(target.x)<1.6 and target.z>22.7

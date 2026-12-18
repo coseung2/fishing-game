@@ -13,16 +13,17 @@ uniform vec3 tint : source_color = vec3(1.0);
 // trunks and branches (not green) keep the bake's colour.
 uniform vec3 recolor : source_color = vec3(1.0);
 uniform float recolor_amount = 0.0;
-#include "res://maps/Wind.gdshaderinc"
+#include "res://maps/CrownSway.gdshaderinc"
 varying float k;
 void vertex(){
 	vec3 p=MODEL_MATRIX[3].xyz;
 	k=0.86+0.14*sin(p.x*29.+p.z);
-	VERTEX.x+=sin(TIME*1.1+p.z*.4+VERTEX.y*3.)*.006*VERTEX.y;
-	if(gust>0.){vec2 push=wind_push(p,TIME,1.)*VERTEX.y*VERTEX.y*.28;VERTEX+=inverse(mat3(MODEL_MATRIX))*vec3(push.x,0.,push.y);}
+	crown_sheet_view=crown_vertex(VERTEX,NORMAL,MODEL_MATRIX,MODELVIEW_MATRIX,TIME);
 }
 void fragment(){
 	vec4 tex=texture(foliage,UV);
+	// Sheets turned edge-on thin out, so the crossing never shows as a fin.
+	tex.a*=smoothstep(.08,.35,crown_edge(VIEW));
 	vec3 c=tex.rgb*tint;
 	if(recolor_amount>0.){
 		// The bake is green leaf in linear light (luminance about .03-.16).

@@ -7,6 +7,7 @@ extends SceneTree
 ## user:// folder that the test removes.
 const CatchLog := preload("res://scripts/records/CatchLog.gd")
 const Requests := preload("res://scripts/records/Requests.gd")
+const LogPanel := preload("res://scripts/records/CatchLogPanel.gd")
 const BiteModel := preload("res://scripts/fishing/BiteModel.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
 const Rigs := preload("res://scripts/fishing/Rigs.gd")
@@ -33,11 +34,10 @@ func _lives_at(catalog: Array, place: String, row: int) -> bool:
 	return not at.is_empty() and BiteModel.place_share(at.species, catalog[row], row) > 0.0
 
 
-## True when the spot raises the fish's bites in the kind of water it feeds
-## in (Spots.BY_COLUMN), whatever rig is cast. A place's way of fishing
+## True when the spot raises bites in the kind of water a fish feeds in
+## (Spots.BY_COLUMN), whatever rig is cast. A place's way of fishing
 ## (Styles) needs a matching rig too, so it does not count here.
-func _spot_suits(species_id: String, spot: String) -> bool:
-	var column := str(Rigs.FEEDS.get(species_id, ""))
+func _column_suits(column: String, spot: String) -> bool:
 	return Spots.BY_COLUMN.has(column) and float(Spots.BY_COLUMN[column].get(spot, 0.0)) > 1.0
 
 
@@ -79,11 +79,11 @@ func _run() -> void:
 					for place in Spots.PLACES:
 						spotted = spotted or _lives_at(catalog, place, row)
 					_check(Spots.SPOTS.has(str(request.value)) and spotted, "%s names a spot where the fish bites" % id)
-					_check(_spot_suits(str(request.species), str(request.value)), "%s names a spot that suits its fish" % id)
+					_check(_column_suits(str(Rigs.FEEDS.get(str(request.species), "")), str(request.value)), "%s names a spot that suits its fish" % id)
 				_:
 					_check(str(request.field) in CatchLog.FIELDS, "%s names a logged condition" % id)
 		if request.has("size"):
-			_check(SizeClass.KEYS.find(str(request.size)) > 0 and Requests.size_cm(catalog, request) > 0.0, "%s names a size the fish reaches" % id)
+			_check(SizeClass.KEYS.find(str(request.size)) >= SizeClass.KEYS.find(Requests.MIN_SIZE_KEY) and Requests.size_cm(catalog, request) > 0.0, "%s names a size the fish reaches" % id)
 
 	var folder := "user://requests-trial-" + Crypto.new().generate_random_bytes(12).hex_encode()
 	DirAccess.make_dir_recursive_absolute(folder)
@@ -94,6 +94,10 @@ func _run() -> void:
 	_check(Requests.done_ids(book, catalog).is_empty(), "nothing is done on an empty log")
 	var empty_lines := Requests.lines(book, catalog)
 	_check(empty_lines.size() == Requests.LIST.size() and empty_lines[1] == "물고기 5종 낚기 · 0/5종", "an empty log lists every request: %s" % str(empty_lines))
+	var page := LogPanel.new()
+	page.show_requests(book, catalog)
+	var empty_page := page.shown()
+	_check(empty_page[0] == "의뢰 · 0/%d 완료" % Requests.LIST.size() and empty_page.slice(1) == empty_lines, "the requests page lists every request under its count: %s" % str(empty_page))
 	var big := Requests.find("crucian_big")
 	var big_cm := Requests.size_cm(catalog, big)
 	_check(big_cm == snappedf(SizeClass.FROM[SizeClass.BIG] * Requests.Profile.nominal_cm_for(CatchLog.catalog_row(catalog, "crucian_carp")), .1), "the big crucian length follows the size classes")
@@ -116,7 +120,7 @@ func _run() -> void:
 	_check(Requests.size_cm(catalog, misspelt) == 0.0 and not Requests.done(book, catalog, misspelt), "an unknown size counts no catch")
 	var young := {"id": "crucian_young", "title": "붕어 낚기", "species": "crucian_carp", "size": "young"}
 	_check(Requests.size_cm(catalog, young) == 0.0 and not Requests.done(book, catalog, young), "a size request asks adult and up")
-	_check(not _spot_suits("mandarin_fish", "edge") and _spot_suits("mandarin_fish", "dropoff"), "the mandarin fish's spot suits the water it feeds in")
+	_check(not _column_suits(Rigs.FEEDS.mandarin_fish, "edge") and _column_suits(Rigs.FEEDS.mandarin_fish, "dropoff"), "the mandarin fish's spot suits the water it feeds in")
 
 	book.add({"species": "shiri", "cm": 10.0, "place": "sanbit_reservoir", "rig": "float", "bait": "worm"})
 	_check(not Requests.done(book, catalog, Requests.find("shiri_mist")), "a shiri elsewhere does not count")
@@ -146,6 +150,10 @@ func _run() -> void:
 	var again := CatchLog.new(path)
 	_check(Requests.done_ids(again, catalog) == Requests.done_ids(book, catalog), "done requests stay done when the log is read again")
 
+	page.show_requests(book, catalog)
+	var full_page := page.shown()
+	_check(full_page[0] == "의뢰 · %d/%d 완료" % [Requests.LIST.size() - 1, Requests.LIST.size()] and full_page.slice(1) == Requests.lines(book, catalog), "the requests page counts the done ones: %s" % full_page[0])
+	page.free()
 	actor.free()
 	var dir := DirAccess.open(folder)
 	for file in dir.get_files():
