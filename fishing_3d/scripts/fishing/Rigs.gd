@@ -1,5 +1,5 @@
 extends RefCounted
-## Rigs the angler switches with K while idle. Each rig puts the bait at one
+## Rigs the angler switches with Z while idle. Each rig puts the bait at one
 ## water column, and BiteModel weighs every species by how well that column
 ## suits it. Rigs are free for now: the shop, the wallet and the save format
 ## do not know about them.

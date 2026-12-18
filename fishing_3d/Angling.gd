@@ -79,7 +79,7 @@ var species_weights:=[]
 var bite_conditions:={}
 const BiteModel=preload('res://scripts/fishing/BiteModel.gd')
 const Rigs=preload('res://scripts/fishing/Rigs.gd')
-## The rig on the line. K cycles it while idle; it is free and never saved.
+## The rig on the line. Z cycles it while idle; it is free and never saved.
 var rig:=Rigs.DEFAULT
 var _bite_traits:=Rigs.bite_traits()
 ## The rig this cast actually fishes with, fixed when the line lands. It is
@@ -119,13 +119,14 @@ func set_rig(id: String) -> bool:
 func cycle_rig() -> bool:
 	return set_rig(Rigs.next(rig))
 
-## K changes the rig on the fishing screen while nothing is in the water.
-## Lake leaves K unhandled, so this sees it only after Lake's own keys.
+## Z changes the rig on the fishing screen while nothing is in the water.
+## Lake leaves Z unhandled, so this sees it only after Lake's own keys. K is
+## kept for the weather switch (#75).
 func _unhandled_input(e: InputEvent) -> void:
 	var key:=e as InputEventKey
 	if key==null or not key.pressed or key.echo:
 		return
-	if key.physical_keycode!=KEY_K or key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
+	if key.physical_keycode!=KEY_Z or key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
 		return
 	var host:=get_parent()
 	if host==null or host.get('screen')!='play' or phase!='idle':

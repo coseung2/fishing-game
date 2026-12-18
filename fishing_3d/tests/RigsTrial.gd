@@ -1,7 +1,7 @@
 extends SceneTree
 ## CI: (?m)^RIGS_TRIAL: [1-9]\d* checks, 0 failures$
 ## Rigs change which species bite and where the bait sits in a fight, the
-## default float rig keeps the original draw, K cycles rigs only on the
+## default float rig keeps the original draw, Z cycles rigs only on the
 ## fishing screen while idle, and a shop bait is never replaced by a lure.
 ## No map, weather node, shop wallet or save file is opened.
 const BiteModel := preload("res://scripts/fishing/BiteModel.gd")
@@ -135,7 +135,7 @@ func _run() -> void:
 	actor._bite_traits = Rigs.bite_traits()
 	actor.species_weights = []
 
-	# K on the fishing screen while idle cycles the rig; elsewhere it does nothing.
+	# Z on the fishing screen while idle cycles the rig; elsewhere it does nothing.
 	var host_script := GDScript.new()
 	host_script.source_code = "extends Node\nvar screen := 'play'\n"
 	host_script.reload()
@@ -143,22 +143,24 @@ func _run() -> void:
 	root.add_child(host)
 	host.add_child(actor)
 	actor.rig = Rigs.DEFAULT
-	actor._unhandled_input(_key(KEY_K))
-	_check(actor.rig == Rigs.next(Rigs.DEFAULT), "K changes the rig while idle")
+	actor._unhandled_input(_key(KEY_Z))
+	_check(actor.rig == Rigs.next(Rigs.DEFAULT), "Z changes the rig while idle")
 	host.set("screen", "bag")
-	actor._unhandled_input(_key(KEY_K))
-	_check(actor.rig == Rigs.next(Rigs.DEFAULT), "K does nothing off the fishing screen")
+	actor._unhandled_input(_key(KEY_Z))
+	_check(actor.rig == Rigs.next(Rigs.DEFAULT), "Z does nothing off the fishing screen")
 	host.set("screen", "play")
 	actor.phase = "wait"
-	actor._unhandled_input(_key(KEY_K))
+	actor._unhandled_input(_key(KEY_Z))
 	_check(actor.rig == Rigs.next(Rigs.DEFAULT) and not actor.set_rig("bottom"), "no rig change with a line in the water")
 	actor.phase = "idle"
-	var ctrl := _key(KEY_K)
+	var ctrl := _key(KEY_Z)
 	ctrl.ctrl_pressed = true
 	actor._unhandled_input(ctrl)
-	_check(actor.rig == Rigs.next(Rigs.DEFAULT), "Ctrl+K is left alone")
+	_check(actor.rig == Rigs.next(Rigs.DEFAULT), "Ctrl+Z is left alone")
 	actor._unhandled_input(_key(KEY_B))
 	_check(actor.rig == Rigs.next(Rigs.DEFAULT), "other keys are left alone")
+	actor._unhandled_input(_key(KEY_K))
+	_check(actor.rig == Rigs.next(Rigs.DEFAULT), "K stays free for the weather switch")
 	_check(not actor.set_rig("no_such_rig"), "unknown rig refused")
 
 	host.free()
