@@ -11,6 +11,8 @@ extends Node3D
 ##   species_weights  relative odds per catalog row, from MapCatalog; [] keeps the old pool
 const Props=preload('res://assets/Props.gd')
 const MapCatalog=preload('res://maps/MapCatalog.gd')
+const Fidelity=preload('res://maps/Fidelity.gd')
+const RockKitScan=preload('res://maps/RockKit.gd')
 const PLANKS=['855841','704d3b','80543b','936447','51362a','432e27','4c3528','855139','72422a','6b4836','634838','614535']
 var noise=FastNoiseLite.new()
 var mats={}
@@ -23,6 +25,9 @@ var mirror=Camera3D.new()
 var walk_radius:=71.0
 ## Set by MapCatalog.create; the reservoir is also built directly by Lake.
 var place_id:='sanbit_reservoir'
+## True on the desktop Forward+ tier (see maps/Fidelity.gd). Maps read it to
+## swap in scanned surfaces and neutral ground tints; the web never sets it.
+var scanned:=Fidelity.photoreal()
 func _init():
 	motion_rng.seed=hash(get_script().resource_path)
 	_track.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -250,7 +255,9 @@ func surface(id,scale:=.5,tint:=Color.WHITE):
 	return mats[key]
 func stone(tint:=Color('897e70')):
 	var key='stone:'+tint.to_html()
-	if not mats.has(key):
+	if not mats.has(key) and scanned and stone_scan!='':
+		mats[key]=Fidelity.scan_material(stone_scan,.32,tint.lerp(Color.WHITE,.55))
+	if not mats.has(key) or mats[key]==null:
 		var m=StandardMaterial3D.new()
 		m.albedo_texture=preload('res://nature/rocky_terrain_02Diffuse.webp')
 		m.normal_enabled=true
@@ -321,6 +328,7 @@ func ground(cells:int,step:float,diffuse:Texture2D,normal:Texture2D,uv:=.25,ao_s
 	st.generate_normals()
 	var mat=StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo=true
+	mat.vertex_color_is_srgb=true
 	mat.albedo_texture=diffuse
 	mat.normal_enabled=true
 	mat.normal_texture=normal
@@ -410,7 +418,65 @@ func weather(o:Dictionary):
 	mirror.current=true
 	mirror.far=o.get('mirror_far',4000.0)
 	m.set_shader_parameter('surface',reflection.get_texture())
+	if scanned: _photoreal_air(env,o)
 	return env
+
+## The photoreal tier's light: contact shadows and bounce light in the
+## cracks, screen-space reflections on wet rock, light shafts through
+## volumetric fog, softer and longer sun shadows and a sharper water mirror.
+## Keys: vfog (volumetric density, 0 off), vfog_length, haze (scales depth fog).
+func _photoreal_air(env:Environment,o:Dictionary):
+	env.ssao_enabled=true
+	env.ssao_radius=1.4
+	env.ssao_intensity=1.8
+	env.ssao_power=1.5
+	env.ssao_detail=.7
+	env.ssil_enabled=true
+	env.ssil_radius=4.0
+	env.ssil_intensity=.7
+	env.ssr_enabled=true
+	env.ssr_max_steps=64
+	env.ssr_fade_in=.12
+	env.ssr_fade_out=2.5
+	# vfog 0 keeps clear air (distant ridges skip depth fog but not this).
+	env.volumetric_fog_enabled=o.get('vfog',.0025)>0.0
+	env.volumetric_fog_density=o.get('vfog',.0025)
+	env.volumetric_fog_albedo=env.fog_light_color
+	env.volumetric_fog_anisotropy=.55
+	env.volumetric_fog_length=o.get('vfog_length',120.0)
+	env.volumetric_fog_ambient_inject=.15
+	env.volumetric_fog_sky_affect=.0
+	env.fog_density*=o.get('haze',.6)
+	# Keep the map's film curve; the screen-space passes already deepen it.
+	env.adjustment_enabled=true
+	env.adjustment_contrast=o.get('contrast',1.08)*1.02
+	env.adjustment_saturation=o.get('saturation',1.05)*1.1
+	sun.light_angular_distance=.6
+	sun.light_volumetric_fog_energy=1.2
+	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance=160
+	sun.shadow_blur=1.2
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
+	RenderingServer.directional_shadow_atlas_set_size(8192,true)
+	reflection.size=Vector2i(1280,720)
+	var view:=get_viewport()
+	if view:
+		view.msaa_3d=Viewport.MSAA_4X
+		view.screen_space_aa=Viewport.SCREEN_SPACE_AA_SMAA
+
+## On the photoreal tier, the ground from two scans: main where ground_color's
+## alpha is 1, alt where it is 0, with their roughness and occlusion. Returns
+## null off that tier so the map builds its web ground instead.
+func scan_ground(cells:int,step:float,main_id:String,alt_id:String,uv:=.25,alt_uv:=.3,ao_strength:=.55):
+	var a:=Fidelity.scan(main_id)
+	var b:=Fidelity.scan(alt_id)
+	if a.is_empty() or b.is_empty(): return null
+	var land=ground(cells,step,a.albedo,a.normal,uv,ao_strength,[b.albedo,b.normal,alt_uv,1.0])
+	var m:ShaderMaterial=land.material_override
+	m.set_shader_parameter('main_arm',a.arm)
+	m.set_shader_parameter('alt_arm',b.arm)
+	m.set_shader_parameter('use_arm',true)
+	return land
 
 ## Billboard crowns from nature/trees.webp with thin trunks, as at the reservoir.
 ## kinds limits which of the four painted trees are used.
@@ -443,7 +509,18 @@ func crowns(poses:Array,tint:=Vector3(.76,.86,.89),kinds:=[0,1,2,3],trunk_hex:='
 		for i in range(n,poses.size(),kinds.size()): group.append(poses[i])
 		if not group.is_empty(): batch(st.commit(),group,sheet)
 ## Low-poly stones with the rocky scan, flattened like river and shore rocks.
+## On the photoreal tier stone() uses this scan (set by the map) and boulders
+## are jagged RockKit shapes instead of low spheres.
+var stone_scan:=''
 func boulders(poses:Array,tint:=Color('897e70')):
+	if scanned and stone_scan!='':
+		var kinds=[[],[],[]]
+		for i in poses.size(): kinds[i%3].append(poses[i])
+		var last
+		for k in 3:
+			if kinds[k].is_empty(): continue
+			last=batch(RockKitScan.rock(900+k,.26,.18),kinds[k],stone(tint))
+		return last
 	var rock=SphereMesh.new()
 	rock.radial_segments=8
 	rock.rings=4
@@ -939,6 +1016,7 @@ func ridges(center:Vector3,radius:float,a0:float,a1:float,top:float,hex:String,j
 	st.generate_normals()
 	var m=StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo=true
+	m.vertex_color_is_srgb=true
 	m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.disable_fog=true
 	m.cull_mode=BaseMaterial3D.CULL_DISABLED

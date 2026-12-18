@@ -1,0 +1,44 @@
+extends RefCounted
+## Render tier, chosen by the renderer the game started with. The web build
+## stays on Compatibility and looks exactly as before. A desktop build on
+## Forward+ (the "Windows Photoreal" export preset, or running with
+## --rendering-method forward_plus) is the photoreal tier: screen-space
+## occlusion, bounce light and reflections, volumetric fog, soft shadows and
+## 2K scanned surfaces from assets/photoreal, which the web presets exclude.
+## Game logic and scenes are shared; only looks branch on this.
+
+const DIR:='res://assets/photoreal/'
+
+static func photoreal()->bool:
+	if OS.has_feature('web'): return false
+	return RenderingServer.get_current_rendering_method()=='forward_plus'
+
+## A Poly Haven scan as {albedo, normal, arm}; arm packs ambient occlusion
+## (R), roughness (G) and metal (B). Empty off the photoreal tier or when
+## the files are missing, so callers keep their web textures.
+static func scan(id:String)->Dictionary:
+	if not photoreal(): return {}
+	var p:=DIR+id
+	if not ResourceLoader.exists(p+'_diff.webp'): return {}
+	return {'albedo':load(p+'_diff.webp'),'normal':load(p+'_nor.webp'),'arm':load(p+'_arm.webp')}
+
+## A world-space triplanar material from a scan, for rocks and slabs.
+static func scan_material(id:String,scale:=.35,tint:=Color.WHITE)->StandardMaterial3D:
+	var s:=scan(id)
+	if s.is_empty(): return null
+	var m:=StandardMaterial3D.new()
+	m.albedo_texture=s.albedo
+	m.albedo_color=tint
+	m.normal_enabled=true
+	m.normal_texture=s.normal
+	m.normal_scale=1.2
+	m.roughness_texture=s.arm
+	m.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+	m.ao_enabled=true
+	m.ao_texture=s.arm
+	m.ao_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_RED
+	m.uv1_triplanar=true
+	m.uv1_world_triplanar=true
+	m.uv1_triplanar_sharpness=4.0
+	m.uv1_scale=Vector3.ONE*scale
+	return m

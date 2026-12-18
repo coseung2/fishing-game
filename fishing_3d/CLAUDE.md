@@ -3,6 +3,7 @@
 먼저 [인수인계](DEVELOPMENT_HANDOFF.md)를 읽는다. 이 폴더가 독립 Godot 프로젝트다. 기존 2D판과 서버는 `archive/2d-final` 브랜치에 보존한다.
 
 - 브라우저 우선. Compatibility / Web 단일 스레드를 유지하고 고사양 전용 효과는 대체 경로를 둔다.
+- 데스크톱 실사화 티어는 `maps/Fidelity.gd`로만 분기한다. 게임 로직·씬은 하나로 두고, 렌더러(`Windows Photoreal` 프리셋의 Forward+)·환경·`assets/photoreal` 2K 스캔만 갈라진다. 웹 프리셋은 `assets/photoreal/*`을 내보내지 않는다.
 - 기본 음소거를 유지한다. 자동 테스트는 `--audio-driver Dummy`를 사용한다.
 - 마우스 이동 자체로 시점을 바꾼다. 플레이 중 안내 문단 대신 그래픽과 짧은 키 표시를 사용한다.
 - 세이브 형식과 과거 수족관 기록을 보존한다. 테스트는 실제 세이브를 덮어쓰지 않는다.

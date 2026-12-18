@@ -10,6 +10,10 @@ uniform sampler2D alt_normal:hint_normal,filter_linear_mipmap,repeat_enable;
 uniform float main_scale=.25;
 uniform float alt_scale=.3;
 uniform float alt_gain=1.8;
+// Photoreal tier only: packed AO (R) and roughness (G) of each scan.
+uniform bool use_arm=false;
+uniform sampler2D main_arm:filter_linear_mipmap,repeat_enable;
+uniform sampler2D alt_arm:filter_linear_mipmap,repeat_enable;
 varying vec3 wp;
 void vertex(){wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
 void fragment(){
@@ -20,7 +24,19 @@ void fragment(){
 	float w=smoothstep(.3,.7,edge);
 	vec3 m=texture(main_albedo,a).rgb;
 	vec3 s=texture(alt_albedo,b).rgb*alt_gain;
-	ALBEDO=mix(s,m,w)*COLOR.rgb;
+	vec3 tint=COLOR.rgb;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	// Vertex colours are authored as sRGB; Compatibility uses them as they
+	// are, Forward+ needs them linear or the whole ground washes out.
+	tint=mix(pow((tint+.055)/1.055,vec3(2.4)),tint/12.92,lessThan(tint,vec3(.04045)));
+#endif
+	ALBEDO=mix(s,m,w)*tint;
 	NORMAL_MAP=mix(texture(alt_normal,b).rgb,texture(main_normal,a).rgb,w);
 	ROUGHNESS=mix(.93,.97,w);
+	if(use_arm){
+		vec3 arm=mix(texture(alt_arm,b).rgb,texture(main_arm,a).rgb,w);
+		AO=arm.r;
+		AO_LIGHT_AFFECT=.35;
+		ROUGHNESS=arm.g;
+	}
 }

@@ -130,6 +130,7 @@ func fuji():
 	st.generate_normals()
 	var m=StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo=true
+	m.vertex_color_is_srgb=true
 	m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.disable_fog=true
 	var o=draw_mesh(self,st.commit(),FUJI+Vector3(0,-14,0),m)

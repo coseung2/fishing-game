@@ -57,13 +57,22 @@ static func rock(seed:int,jag:=.32,bench:=.2,detail:=3)->ArrayMesh:
 	return st.commit()
 
 ## A shader material for basalt or granite rock, shared per colour.
-static func stone_material(base:Color,wet_line:=.35,vesicles:=1.0,lichen:=.4)->ShaderMaterial:
+## scan: a Poly Haven scan id laid over the rock on the photoreal tier only
+## (see Fidelity.gd); ignored on the web.
+static func stone_material(base:Color,wet_line:=.35,vesicles:=1.0,lichen:=.4,scan:='')->ShaderMaterial:
 	var m:=ShaderMaterial.new()
 	m.shader=preload('res://maps/Basalt.gdshader')
 	m.set_shader_parameter('base_color',base)
 	m.set_shader_parameter('wet_line',wet_line)
 	m.set_shader_parameter('vesicles',vesicles)
 	m.set_shader_parameter('lichen',lichen)
+	if scan!='':
+		var s:Dictionary=preload('res://maps/Fidelity.gd').scan(scan)
+		if not s.is_empty():
+			m.set_shader_parameter('detail_albedo',s.albedo)
+			m.set_shader_parameter('detail_normal',s.normal)
+			m.set_shader_parameter('detail_arm',s.arm)
+			m.set_shader_parameter('detail_mix',.85)
 	return m
 
 ## A flat ring of foam round a rock's foot at the waterline.
@@ -162,6 +171,7 @@ static func spray(at:Vector3,size:float)->GPUParticles3D:
 	look.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	look.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	look.vertex_color_use_as_albedo=true
+	look.vertex_color_is_srgb=true
 	look.billboard_mode=BaseMaterial3D.BILLBOARD_PARTICLES
 	look.albedo_texture=puff()
 	quad.material=look

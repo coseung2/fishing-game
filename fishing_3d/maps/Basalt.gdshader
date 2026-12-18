@@ -12,6 +12,14 @@ uniform float wet_line = 0.35;
 uniform float vesicles = 1.0;
 // How much lichen grows on high, dry faces.
 uniform float lichen = 0.4;
+// Photoreal tier only: a scanned rock laid over the procedural one in world
+// space (triplanar), giving real fracture detail, relief and roughness.
+// 0 leaves the shader exactly as on the web.
+uniform float detail_mix = 0.0;
+uniform float detail_scale = 0.35;
+uniform sampler2D detail_albedo : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D detail_normal : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D detail_arm : filter_linear_mipmap, repeat_enable;
 varying vec3 wp;
 varying vec3 wn;
 void vertex(){
@@ -28,6 +36,21 @@ float pits(vec3 p){vec3 i=floor(p),f=fract(p);float d=1.;
 	for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){
 		vec3 o=vec3(float(x),float(y),float(z));vec3 r=o+vec3(h(i+o),h(i+o+3.1),h(i+o+7.7))-f;d=min(d,dot(r,r));}
 	return sqrt(d);}
+// Whiteout-blended triplanar normal in world space.
+vec3 tri_normal(vec3 p,vec3 n){
+	vec3 w=pow(abs(n),vec3(4.));w/=w.x+w.y+w.z;
+	vec3 tx=texture(detail_normal,p.zy).rgb*2.-1.;
+	vec3 ty=texture(detail_normal,p.xz).rgb*2.-1.;
+	vec3 tz=texture(detail_normal,p.xy).rgb*2.-1.;
+	tx=vec3(tx.xy+n.zy,abs(tx.z)*n.x);
+	ty=vec3(ty.xy+n.xz,abs(ty.z)*n.y);
+	tz=vec3(tz.xy+n.xy,abs(tz.z)*n.z);
+	return normalize(tx.zyx*w.x+ty.xzy*w.y+tz.xyz*w.z);
+}
+vec3 tri(sampler2D s,vec3 p,vec3 n){
+	vec3 w=pow(abs(n),vec3(4.));w/=w.x+w.y+w.z;
+	return texture(s,p.zy).rgb*w.x+texture(s,p.xz).rgb*w.y+texture(s,p.xy).rgb*w.z;
+}
 void fragment(){
 	float grain=fbm(wp*3.1);
 	float broad=fbm(wp*.35);
@@ -40,6 +63,21 @@ void fragment(){
 	float rim=(1.-smoothstep(.22,.3,pit))*(1.-hole)*vesicles*patchy;
 	col*=1.-hole*.6;
 	col+=rim*.04;
+	float rough_scan=.92;
+	if(detail_mix>0.){
+		vec3 dp=wp*detail_scale;
+		vec3 dn=normalize(wn);
+		vec3 dc=tri(detail_albedo,dp,dn);
+		// Keep the map's colour, take the scan's light and dark.
+		float lum=dot(dc,vec3(.299,.587,.114));
+		col=mix(col,base_color*(.35+2.6*lum)*(.85+.3*broad),detail_mix);
+		vec3 arm=tri(detail_arm,dp,dn);
+		AO=mix(1.,arm.r,detail_mix);
+		AO_LIGHT_AFFECT=.3;
+		rough_scan=mix(.92,arm.g,detail_mix);
+		vec3 nw=tri_normal(dp,dn);
+		NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(nw,0.)).xyz,detail_mix));
+	}
 	float above=wp.y-wet_line;
 	// Wet band: darker and glossy, with barnacles near its top.
 	float wet=(1.-smoothstep(-.15,.25,above));
@@ -54,6 +92,6 @@ void fragment(){
 	col=mix(col,col*.55,wet);
 	col=mix(col,vec3(.82,.8,.74),barnacle*.8);
 	ALBEDO=col;
-	ROUGHNESS=mix(.92,.28,wet*(1.-barnacle));
+	ROUGHNESS=mix(rough_scan,.28,wet*(1.-barnacle));
 	SPECULAR=mix(.35,.6,wet);
 }

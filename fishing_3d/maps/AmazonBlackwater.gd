@@ -179,6 +179,7 @@ func hammock(a:Vector3,b:Vector3,c1:Color,c2:Color):
 	st.generate_normals()
 	var m=StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo=true
+	m.vertex_color_is_srgb=true
 	m.cull_mode=BaseMaterial3D.CULL_DISABLED
 	m.roughness=.9
 	draw_mesh(self,st.commit(),Vector3.ZERO,m)

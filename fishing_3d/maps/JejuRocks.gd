@@ -76,6 +76,11 @@ func ground_color(x,z)->Color:
 	var rock:=Color('1c1d20').lerp(Color('34363a'),smoothstep(.0,6.0,d))*(.92+.1*n)
 	var grass:=Color('3f5a2a').lerp(Color('5b6c31'),.5+.5*n)
 	var to_grass:=smoothstep(18.0,28.0,d+n*3.0)
+	if scanned:
+		# The scans carry their own colour: tint only lightly, darker low down.
+		var shade:=lerpf(.5,.68,smoothstep(.0,6.0,d))*(.94+.08*n)
+		var t:=Color(shade,shade,shade*1.04).lerp(Color(.82,1.0,.62),to_grass)
+		return Color(t.r,t.g,t.b,to_grass)
 	var c:=rock.lerp(grass,to_grass)
 	return Color(c.r,c.g,c.b,to_grass)
 
@@ -105,8 +110,10 @@ func _ready():
 	set_wind(Vector2(-.4,-.9),.8)
 	for s in 6: _shapes.append(RockKit.rock(640+s,.30+.04*s,.15+.06*(s%3)))
 	# Alpha 1 is the grassy fields inland; alpha 0 the basalt and the sea bed.
-	ground(200,1.0,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'),.25,.7,
-		[preload('res://assets/materials/asphalt_02_diff.webp'),preload('res://assets/materials/asphalt_02_nor.webp'),.18,.55])
+	# Photoreal tier: scanned grass inland, scanned sea rock on the basalt.
+	if scan_ground(200,1.0,'sparse_grass','seaside_rock',.2,.16,.7)==null:
+		ground(200,1.0,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'),.25,.7,
+			[preload('res://assets/materials/asphalt_02_diff.webp'),preload('res://assets/materials/asphalt_02_nor.webp'),.18,.55])
 	shelf_rocks()
 	coast_rocks()
 	yeo_rocks()
@@ -127,7 +134,7 @@ func _ready():
 		'reflect_far':Vector3(.7,.84,.95),'reflect_near':Vector3(.55,.72,.86),
 		'swell':.2,'murk':.35,'clarity':.85,'water_size':1200.0,
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.08,'white':6.0,'bloom':.16,
-		'mirror_far':2600.0,
+		'mirror_far':2600.0,'vfog':0.0,
 	})
 	# Islands out to sea; behind, Hallasan's long slope and its cones (oreum).
 	ridges(Vector3.ZERO,420,-PI*.75,-PI*.62,46,'3f5a52',.7,90,3.0)
@@ -169,11 +176,11 @@ func shelf_rocks():
 		var z:=zs(x)-local.randf_range(.8,2.0)
 		var s:=local.randf_range(.8,1.6)
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.4,s*.6,s)),Vector3(x,-.5+local.randf()*.3,z)))
-	var m:=RockKit.stone_material(Color('19191b'),.35,1.0,.5)
+	var m:=RockKit.stone_material(Color('19191b'),.35,1.0,.5,'dark_rock')
 	for k in 6: batch(_shapes[k],poses[k],m)
 	# The shelf's own surface: pitted lava with the salt band and lichen.
 	var floor_mesh:=RockKit.skin(func(x,z): return height(x,z),func(x,z): return shelf(x,z) if height(x,z)>LEDGE_TOP-.25 else 0.0,Vector2(-8,POINT_Z-1),Vector2(8,POINT_Z+10),.25,.012)
-	draw_mesh(self,floor_mesh,Vector3.ZERO,RockKit.stone_material(Color('1e1e21'),.35,1.0,.55))
+	draw_mesh(self,floor_mesh,Vector3.ZERO,RockKit.stone_material(Color('1e1e21'),.35,1.0,.55,'dark_rock'))
 
 ## Jagged black rocks crowding the waterline both ways from the point, some
 ## standing out in the water, a second, smaller row up the shore.
@@ -203,7 +210,7 @@ func coast_rocks():
 		var py:float=height(px,pz)
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.2,s*.85,s)),Vector3(px,py-s*.15,pz)))
 		if s>1.0: solid(Vector3(px,py+s*.2,pz),Vector3(s,s*.5,s*.9))
-	var m:=RockKit.stone_material(Color('19191b'),.35,1.0,.45)
+	var m:=RockKit.stone_material(Color('19191b'),.35,1.0,.45,'dark_rock')
 	for k in 6: batch(_shapes[k],poses[k],m)
 
 ## Each yeo: a stack of big black rocks standing out of the swell.
@@ -218,7 +225,7 @@ func yeo_rocks():
 			var s:=local.randf_range(1.8,3.6)*(1.25 if k==0 else 1.0)
 			var y:=local.randf_range(-.5,.2)+(.5 if k==0 else 0.0)
 			poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s,s*(.8+local.randf()*.5),s*.9)),Vector3(r.x+cos(a)*rr,y,r.z+sin(a)*rr)))
-	var m:=RockKit.stone_material(Color('151517'),.45,1.0,.0)
+	var m:=RockKit.stone_material(Color('151517'),.45,1.0,.0,'dark_rock')
 	for k in 6: batch(_shapes[k],poses[k],m)
 
 ## White water: foam rings round each yeo and round the rocks standing in the
@@ -276,7 +283,7 @@ func stone_walls():
 				var wz:=z0+4.0*sin(wx*.05+wall)+2.0*sin(wx*.13+wall*2.0)
 				solid(Vector3(wx,height(wx,wz)+.5,wz),Vector3(1.0,1.0,.5))
 			wx+=1.0
-	var m:=RockKit.stone_material(Color('25262a'),-5.0,1.0,.55)
+	var m:=RockKit.stone_material(Color('25262a'),-5.0,1.0,.55,'dark_rock')
 	for k in 6: batch(_shapes[k],poses[k],m)
 
 ## Grass and low shrubs in the fields, silver grass along the walls, and a
