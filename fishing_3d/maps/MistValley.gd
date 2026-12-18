@@ -37,10 +37,12 @@ func ground_color(x,z)->Color:
 	var d=shore(x,z)
 	var n=noise.get_noise_2d(x*3,z*3)
 	if scanned:
-		# Pebbles (alpha 0) on the bed and the bars, leaf litter above.
-		var bar:float=smoothstep(3.0,5.0,d+n*1.2)
-		var wet:float=lerpf(.6,1.0,smoothstep(-.5,1.0,d))*(.94+.08*n)
-		return Color(wet,wet,wet*.98,bar)
+		# Photoreal tier: pebble bars fill the bed and a broken 2-4 m belt
+		# above it, with a darker sponge-wet band hugging the waterline; the
+		# leaf litter above is tinted a little green to match the valley.
+		var bar:float=smoothstep(2.2,4.8,d+n*1.6+noise.get_noise_2d(x*.55+7,z*.55-3)*1.0)
+		var wet:float=lerpf(.56,1.0,smoothstep(-.7,1.15,d))*(.94+.08*n)
+		return Color(wet*.72,wet*.94,wet*.62,bar)
 	var c:Color
 	if d<0: c=Color('5d6152')
 	elif d<4: c=Color('a39d8c').lerp(Color('8a8676'),.5+n*.5)
@@ -75,7 +77,7 @@ func _ready():
 	pavilion()
 	riverbed()
 	woods()
-	weather({
+	var air={
 		'horizon':Vector3(.80,.84,.83),'zenith':Vector3(.42,.56,.66),
 		'cloud_light':Vector3(.9,.91,.89),'cloud_dark':Vector3(.6,.66,.7),'cover':Vector2(.2,.62),
 		'ambient':Color('c8d6d6'),'ambient_energy':.8,
@@ -85,7 +87,17 @@ func _ready():
 		'reflect_far':Vector3(.78,.88,.86),'reflect_near':Vector3(.82,.92,.88),
 		'flow':Vector2(0,.25),'murk':1.4,'water_size':200.0,
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.08,'white':6.0,'bloom':.22,
-	})
+	}
+	if scanned:
+		# Photoreal tier: the pale grey sky above is stated for sRGB, so it
+		# blows out once Forward+ lights with it linearly; a cooler fill, a
+		# cream sun and a soft pale fog keep the valley bright morning green.
+		air['ambient']=Color('b9c8cc')
+		air['ambient_energy']=.78
+		air['fog_color']=Color('c3cfd1')
+		air['sun_color']=Color('fff0d8')
+		air['sun_energy']=1.05
+	weather(air)
 	mist()
 	life()
 
@@ -202,6 +214,7 @@ func pavilion():
 		box(Vector3(c.x+side*1.8,floor_y+.45,c.z),Vector3(.08,.08,3.6),'6b4836')
 		box(Vector3(c.x,floor_y+.45,c.z+side*1.8),Vector3(3.6,.08,.08),'6b4836')
 	var tiles=surface('clay_roof_tiles_02',.9,Color('5a5752'))
+	if scanned: tiles=surface('clay_roof_tiles_02',.9,Color('8f887c'))
 	# Hip roof as stacked, inset slabs with upswept eaves at each corner.
 	for k in 6:
 		var s=5.6-k*.85
@@ -240,6 +253,9 @@ func riverbed():
 		mid.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.4,.7,1.1)*_build_randf_range(.5,1.4)),Vector3(x,height(x,z)+.2,z)))
 	boulders(mid,Color('857f74'))
 	for z in [34.0,47.0,61.0,76.0]:
+		if scanned:
+			_riffle(z)
+			continue
 		var strip=QuadMesh.new()
 		strip.size=Vector2(hw(z)*1.8,6)
 		var o=draw_mesh(self,strip,Vector3(cx(z),.025,z),shaded('res://maps/Stream.gdshader',{'speed':.9,'foam':.55,'opacity':.55,'stretch':Vector2(4,2)}))
@@ -254,6 +270,108 @@ func riverbed():
 		var x=cx(z)+side*(hw(z)+_build_randf_range(.5,3))
 		if Vector2(x-14.4,z+6.4).length()<4: continue
 		scenery(['rock_moss_set_01','rock_moss_set_02','boulder_01','rock_07','rock_09'][i%5],Vector3(x,height(x,z)-.15,z),_build_randf_range(1.2,3.2),_build_randf()*TAU)
+
+func _riffle(z:float):
+	# Photoreal tier riffle: three narrow braided ribbons that follow the
+	# channel's waterline instead of a rectangle laid across the banks; the
+	# ends taper into the water body so no straight edge shows.
+	for k in 3:
+		_riffle_ribbon(z+(k-1)*1.5,-hw(z)*(.24-.22*k),.26+.07*k,2.3,z+k*2.7)
+
+func _riffle_ribbon(z:float,off:float,wscale:float,half:float,salt:float):
+	var rows=12
+	var cols=6
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pts=[]
+	for j in rows+1:
+		var fz=float(j)/rows
+		var zz=z-half+fz*half*2.0
+		var mid=cx(zz)+off+.35*sin(zz*1.1+salt)
+		var limit=hw(zz)*1.1
+		var l=mid
+		while l>mid-limit and height(l-.16,zz)<-.06: l-=.16
+		var r=mid
+		while r<mid+limit and height(r+.16,zz)<-.06: r+=.16
+		l+=.28*sin(zz*1.7+salt*1.3)
+		r+=.28*sin(zz*1.9-salt*.7+.8)
+		var taper=sin(clampf(fz,0.0,1.0)*PI)
+		var c=(l+r)*.5
+		var ww=maxf((r-l)*.5,0.15)*wscale*(.45+.55*pow(taper,.6))
+		var row=[]
+		for i in cols+1:
+			var u=float(i)/cols
+			var x=c+(u*2.0-1.0)*ww
+			row.append([Vector3(x,.022,zz),Vector2(u,fz)])
+		pts.append(row)
+	for j in rows:
+		for i in cols:
+			var a=pts[j][i]
+			var b=pts[j][i+1]
+			var c=pts[j+1][i]
+			var d=pts[j+1][i+1]
+			for v in [a,b,d,a,d,c]:
+				st.set_uv(v[1])
+				st.add_vertex(v[0])
+	st.generate_normals()
+	var o=draw_mesh(self,st.commit(),Vector3.ZERO,shaded('res://maps/Stream.gdshader',{
+		'speed':.95,'foam':.28,'opacity':.28,'stretch':Vector2(5.0,2.0),'body':.18,'fade_y':1.0}))
+	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	o.extra_cull_margin=.5
+
+## Photoreal tier waterside planting, banded by shore distance and depth as
+## WeedsJS does: shallow-water sedge, waterline reeds, then bank grass and
+## ferns on the slope. Each band clumps round noise colonies; the angler's
+## rock, the bridge landing and the falls' foot stay clear.
+func _undergrowth():
+	var rng=RandomNumberGenerator.new()
+	rng.seed=907311
+	var wet=[]
+	var edge_dark=[]
+	var edge_gold=[]
+	var bank=[]
+	var bank_tall=[]
+	var spots=[]
+	for i in 2600:
+		var z=rng.randf_range(-34,98)
+		var side=-1.0 if i%2==0 else 1.0
+		var off=rng.randf_range(-3.5,7.0)
+		var x=cx(z)+side*(hw(z)+off)
+		var rot=rng.randf()*TAU
+		var sc=rng.randf_range(.75,1.25)
+		var pick=rng.randf()
+		var count=rng.randi_range(4,10)
+		var tall=rng.randf_range(.8,1.55)
+		var gh=rng.randf_range(.4,.85)
+		var d=shore(x,z)
+		if Vector2(x-14.4,z+6.4).length()<4.8: continue
+		if absf(z-24)<3.4 and d<9.0: continue
+		if z>FALL_Z+2.0 and z<FALL_Z+9.0 and absf(x-cx(FALL_Z))<hw(FALL_Z)+2.5: continue
+		if d<-2.4 or d>14.0: continue
+		var y=height(x,z)
+		var colony=noise.get_noise_2d(x*.42+3.0,z*.42-11.0)+.35*noise.get_noise_2d(x*1.3-5.0,z*1.3+2.0)
+		if d<-0.35:
+			if colony<.14 or pick<.45: continue
+			blade_clump(wet,x,y,z,rng,maxf(y,-.5),.36,.66,sc,.42,count)
+		elif d<1.35:
+			if colony<-.06: continue
+			var target=edge_dark if pick<.55 else edge_gold
+			blade_clump(target,x,y,z,rng,y-.04,tall*.8,tall,sc,.45,count+2)
+		elif d<7.2:
+			if colony<-.1 or pick<.45: continue
+			var target2=bank if pick<.72 else bank_tall
+			blade_clump(target2,x,y,z,rng,y-.03,gh*.8,gh,sc*.9,.5,count+3)
+		elif spots.size()<80 and d<24.0 and colony>.1 and pick>.45:
+			spots.append([x,y,z,rot,rng.randf_range(.55,1.35)])
+	reeds(wet,'394b31','667650',.035)
+	reeds(edge_dark,'425437','798357',.04,1.05)
+	reeds(edge_gold,'58633a','8f8958',.04,1.1)
+	reeds(bank,'4d6036','85895a',.034,1.2)
+	reeds(bank_tall,'56643c','8d875c',.034,1.15)
+	var plants=['fern_02','grass_medium_01','grass_medium_02','shrub_02','shrub_03','nettle_plant','weed_plant_02']
+	for k in spots.size():
+		var s=spots[k]
+		scenery(plants[k%plants.size()],Vector3(s[0],s[1]-.08,s[2]),s[4],s[3],72.0)
 
 func woods():
 	var poses=[]
@@ -276,7 +394,12 @@ func woods():
 		var side=-1 if i%2 else 1
 		var x=cx(z)+side*(hw(z)+local.randf_range(3.5,8))
 		if Vector2(x-14.4,z+6.4).length()<3.5 or absf(z-24)<2.5: continue
-		scenery(plants[i%plants.size()],Vector3(x,height(x,z)-.08,z),local.randf_range(.6,1.5),local.randf()*TAU,55)
+		var pspan=local.randf_range(.6,1.5)
+		var prot=local.randf()*TAU
+		# Photoreal tier thins these near-bank plants: _undergrowth() adds
+		# denser colonies and keeps the scene inside its instance budget.
+		if scanned and i%3!=0: continue
+		scenery(plants[i%plants.size()],Vector3(x,height(x,z)-.08,z),pspan,prot,55)
 	var reeds=[]
 	for i in 1600:
 		var z=_build_randf_range(-25,95)
@@ -284,8 +407,15 @@ func woods():
 		var x=cx(z)+side*(hw(z)+_build_randf_range(-.4,1.6))
 		if absf(z-24)<3 or Vector2(x-14.4,z+6.4).length()<3.5: continue
 		var p=Vector3(x,height(x,z),z)
-		reeds.append(Transform3D((Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.5)).scaled(Vector3.ONE*_build_randf_range(.4,1.1)),p+Vector3(0,.2,0)))
-	reeds(reeds,'7f8a4a','bcb97c')
+		var pose=Transform3D((Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.5)).scaled(Vector3.ONE*_build_randf_range(.4,1.1)),p+Vector3(0,.2,0))
+		if scanned:
+			# WeedsJS banding: reeds stand in bankside colonies, not one belt.
+			var colony=noise.get_noise_2d(x*.28+13,z*.28-7)+.35*sin(z*.63+x*.41)
+			if colony<-.05: continue
+		reeds.append(pose)
+	if scanned: reeds(reeds,'516239','888455',.035)
+	else: reeds(reeds,'7f8a4a','bcb97c')
+	if scanned: _undergrowth()
 
 func mist():
 	for i in 7:

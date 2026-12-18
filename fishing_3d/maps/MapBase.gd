@@ -644,12 +644,26 @@ func crowns(poses:Array,tint:=Vector3(.76,.86,.89),kinds:=[0,1,2,3],trunk_hex:='
 var stone_scan:=''
 func boulders(poses:Array,tint:=Color('897e70')):
 	if scanned and stone_scan!='':
-		var kinds=[[],[],[]]
-		for i in poses.size(): kinds[i%3].append(poses[i])
+		# Photoreal tier: "rock_variety" in the place's look draws more
+		# distinct rock shapes and nudges every stone's turn, tilt and size
+		# from its own position, so rows do not read as one repeated mesh.
+		var n:int=clampi(int(look.get('rock_variety',3)),1,12)
+		var kinds=[]
+		for k in n: kinds.append([])
+		for i in poses.size():
+			var xf:Transform3D=poses[i]
+			if n>3:
+				var h:=fposmod(sin(xf.origin.x*12.9898+xf.origin.z*78.233)*43758.5453,1.0)
+				var h2:=fposmod(sin(xf.origin.z*39.346+xf.origin.x*11.135)*24634.6345,1.0)
+				var b:=xf.basis.rotated(Vector3.UP,(h-.5)*TAU).rotated(Vector3.RIGHT,(fposmod(h*7.13,1.0)-.5)*.32)
+				xf=Transform3D(b.scaled(Vector3.ONE*(.84+.32*h2)),xf.origin)
+			kinds[i%n].append(xf)
 		var last
-		for k in 3:
+		for k in n:
 			if kinds[k].is_empty(): continue
-			last=batch(RockKitScan.rock(900+k,.22,.18,4,true),seated(kinds[k]),stone(tint))
+			var jag:float=.22 if n<=3 else .2+.03*(k%3)
+			var bench:float=.18 if n<=3 else .15+.04*(k%4)
+			last=batch(RockKitScan.rock(900+k,jag,bench,4,true),seated(kinds[k]),stone(tint))
 		return last
 	var rock=SphereMesh.new()
 	rock.radial_segments=8
@@ -807,6 +821,16 @@ func swell_at(x:float,z:float,t:=-1.0)->float:
 	if k<=0.0: return 0.0
 	if t<0: t=_clock
 	return k*(sin(x*.11+z*.19-t*.9)*.6+sin(-x*.23+z*.07-t*1.3)*.4)
+
+## Photoreal tier helper: one clump of reed blades, each leaning and sized its
+## own way, rooted at root_y (used by waterside planting in scanned branches).
+func blade_clump(list:Array,x:float,y:float,z:float,rng:RandomNumberGenerator,root_y:float,h0:float,h1:float,sc:=1.0,spread:=.4,count:=6):
+	for j in count:
+		var a:=rng.randf()*TAU
+		var r:=rng.randf_range(0.0,spread)
+		var h:=rng.randf_range(h0,h1)*sc
+		var b:=Basis(Vector3.UP,a)*Basis(Vector3.RIGHT,rng.randf_range(-.3,.3))
+		list.append(Transform3D(b.scaled(Vector3(sc,h,sc)),Vector3(x+cos(a)*r,root_y+h*.5,z+sin(a)*r)))
 
 ## Wind-bent reeds and grass (Blade.gdshader) in place of stiff blades.
 func reeds(poses:Array,hex:='908147',tip:='c4b673',width:=.026,stiffness:=1.0):
@@ -1150,12 +1174,25 @@ func ridges(center:Vector3,radius:float,a0:float,a1:float,top:float,hex:String,j
 		h=maxf(h,top*.15)
 		var near=radius-h*1.8
 		var shade=1.0+.12*noise.get_noise_1d(a*400+salt*5)
-		rows.append([[center+dir*near+Vector3(0,-4,0),.62*shade],[center+dir*(radius-h*.7)+Vector3(0,h*.62,0),.86*shade],[center+dir*radius+Vector3(0,h,0),1.0*shade]])
+		# Photoreal tier: wooded slopes with dark gullies and sunnier crowns
+		# instead of one flat green wall; the web multiplies by one.
+		var mott:=Vector3.ONE
+		if scanned:
+			var g1:=noise.get_noise_1d(a*1750.0+salt*9.0)
+			var g2:=noise.get_noise_1d(a*3300.0+salt*4.0+7.0)
+			var g3:=noise.get_noise_1d(a*820.0+salt*2.0+13.0)
+			mott=Vector3((.76+.22*g1)*(.9+.16*g2)*(.94+.10*g3),
+				(.82+.2*g1)*(.92+.11*g2)*(.97+.08*g3),
+				(.74+.16*g1)*(.9+.14*g2)*(.9+.12*g3))
+		rows.append([[center+dir*near+Vector3(0,-4,0),.62*shade,mott],
+			[center+dir*(radius-h*.7)+Vector3(0,h*.62,0),.86*shade,mott],
+			[center+dir*radius+Vector3(0,h,0),1.0*shade,mott]])
 	for i in steps:
 		for k in 2:
 			var a=rows[i][k]; var b=rows[i][k+1]; var c=rows[i+1][k]; var d=rows[i+1][k+1]
 			for v in [a,b,d,a,d,c]:
-				var c0=Color(base.r*v[1],base.g*v[1],base.b*v[1])
+				var mv:Vector3=v[2]
+				var c0=Color(base.r*v[1]*mv.x,base.g*v[1]*mv.y,base.b*v[1]*mv.z)
 				st.set_color(c0.lerp(haze_color,air*(.8+.25*(v[1]-.62))))
 				st.add_vertex(v[0])
 	st.generate_normals()

@@ -169,3 +169,11 @@ https://polyhaven.com/a/dark_wooden_planks
 https://polyhaven.com/a/weathered_peeling_timber
 Basalt boulders (basalt_boulders.glb, boulder_0..5 & stone_0..1 maps) sculpted and baked in Blender from Poly Haven seaside_rock (CC0): https://polyhaven.com/a/seaside_rock
 Rock pipeline reference only (no runtime code): Zicore/swash (MIT) https://github.com/Zicore/swash
+https://polyhaven.com/a/old_wood_floor
+https://polyhaven.com/a/weathered_brown_planks
+https://polyhaven.com/a/wood_peeling_paint_weathered
+https://polyhaven.com/a/roof_09
+https://polyhaven.com/a/wooden_planks
+https://polyhaven.com/a/jolcham_oak_bark_01
+https://polyhaven.com/a/weathered_plank_siding
+https://polyhaven.com/a/fir_sapling_medium
