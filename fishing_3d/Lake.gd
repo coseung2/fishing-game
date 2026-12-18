@@ -1270,8 +1270,7 @@ func _refresh_pointer_ui() -> void:
 ## kept in the bag or tank, and none in the catch log, released ones included.
 func needs_lesson() -> bool:
 	if _landed_once: return false
-	if records is Array and not records.is_empty(): return false
-	if ext_records is Array and not ext_records.is_empty(): return false
+	if not records.is_empty() or not ext_records.is_empty(): return false
 	return f.catch_log==null or f.catch_log.species().is_empty()
 
 ## The first lesson's line for this moment, or '' when there is none.
@@ -2132,8 +2131,8 @@ func _process(_dt):
 
 ## The strike's swish. Angling.click() sets the hook from _input, so a
 ## physics step never sees the bite turn into a fight; the signal rings it.
-func _on_struck() -> void:
-	spool.begin(float(f.state.get('distance',0.0)))
+func _on_struck(distance:float) -> void:
+	spool.begin(distance)
 	_play_tackle(TackleSounds.STRIKE)
 
 ## The rod's and reel's sounds for a physics step whose line was in `last`

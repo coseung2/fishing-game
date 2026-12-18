@@ -96,6 +96,14 @@ func lake_checks(folder: String) -> void:
 	lake.screen = "pause"
 	check(shown(lake) == "", "the pause screen hides the lesson")
 	lake.screen = "play"
+	# The running game refreshes the line by itself, without shown()'s help.
+	lake.lesson.text = ""
+	lake.lesson.visible = false
+	lake.set_process(true)
+	await process_frame
+	await process_frame
+	lake.set_process(false)
+	check(lake.lesson.visible and lake.lesson.text.begins_with("처음 낚시 1/5"), "the game's own frame puts the lesson back: %s" % lake.lesson.text)
 
 	# A real lift ends the lesson before anything is kept.
 	lake.f.index = 3

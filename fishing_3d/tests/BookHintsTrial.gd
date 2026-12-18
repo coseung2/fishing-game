@@ -79,8 +79,12 @@ func run() -> void:
 		{"title": "물 C", "species": 5},
 		{"title": "물 D", "species": {}},
 		{"title": "물 E"},
+		{"species": [0, 1, 3]},
+		{"title": "", "species": [0, 1, 3]},
+		"물 F",
+		7,
 	]
-	check(", ".join(BookHints.rank_places(made_up, catalog, 2)) == "물 B, 물 A", "a place may keep its table by species id, and a place with no table is left out: %s" % str(BookHints.rank_places(made_up, catalog, 2)))
+	check(", ".join(BookHints.rank_places(made_up, catalog, 2)) == "물 B, 물 A", "a place may keep its table by species id, and a place with no table, no name or no place at all is left out: %s" % str(BookHints.rank_places(made_up, catalog, 2)))
 	var shiri := row_of(catalog, "shiri")
 	check(BookHints.line(catalog, shiri) == "물안개 계곡·산빛 저수지  ·  낮에 가장 잘 물어요", "a small day fish bites best in the day: %s" % BookHints.line(catalog, shiri))
 	var minnow := row_of(catalog, "mid_latitude_minnow")

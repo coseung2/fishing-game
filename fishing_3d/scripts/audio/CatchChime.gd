@@ -5,6 +5,7 @@ extends RefCounted
 ## licence or an import. The clips are mono 16-bit and play once.
 
 const RATE := 22050
+const PcmClip := preload("res://scripts/audio/PcmClip.gd")
 const FIRST := &"first"
 const RECORD := &"record"
 ## Note pitches (Hz) and their start times (s): a rising major arpeggio for a
@@ -31,7 +32,6 @@ static func clip(kind: StringName) -> AudioStreamWAV:
 	var frames := int((last_start + RING) * RATE)
 	var samples := PackedFloat32Array()
 	samples.resize(frames)
-	var top := 0.0
 	for i in frames:
 		var t := float(i) / RATE
 		var wave := 0.0
@@ -44,15 +44,4 @@ static func clip(kind: StringName) -> AudioStreamWAV:
 			wave += ring * (sin(TAU * hz * since) + 0.25 * sin(TAU * hz * 2.0 * since))
 		var tail := minf(1.0, (frames - i - 1) / 220.0)
 		samples[i] = wave * tail
-		top = maxf(top, absf(samples[i]))
-	var scale := PEAK / top if top > 0.0 else 0.0
-	var pcm := PackedByteArray()
-	pcm.resize(frames * 2)
-	for i in frames:
-		pcm.encode_s16(i * 2, roundi(clampf(samples[i] * scale, -1.0, 1.0) * 32767.0))
-	var out := AudioStreamWAV.new()
-	out.resource_name = String(kind)
-	out.format = AudioStreamWAV.FORMAT_16_BITS
-	out.mix_rate = RATE
-	out.data = pcm
-	return out
+	return PcmClip.make(kind, samples, PEAK, RATE)
