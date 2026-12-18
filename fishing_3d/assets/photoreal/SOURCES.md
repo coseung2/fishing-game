@@ -136,3 +136,8 @@ python -I tools/scenery/produce.py jeju_rocks --no-shots
 절차는 Zicore/swash(MIT, https://github.com/Zicore/swash)의 바위 파이프라인과 휘도 기준을 참고만 했고 런타임 코드는 쓰지 않았다. `tools/blender/`의 스크립트와 시드가 원본이며, `~/Sanbit-originals/basalt`는 재생성 가능한 임시 산출물이다.
 `trees_bayou_color.webp`·`trees_bayou_normal.webp`(cypress_bayou 세트)는 사이프러스 숲용으로 다시 구운 세트다. 칸 순서: `fir_tree_01`, `island_tree_01`, `fir_sapling_medium`, `island_tree_02`(0·2 칸이 전나무류 사이프러스, 1·3 칸이 활엽 참나무). 다시 만들 때:
 python -I tools/scenery/produce.py cypress_bayou --rebake
+
+## 후지산 실제 지형과 사진 하늘
+
+- `fuji_dem.bin`·`fuji_dem.json`: 후지산 정상 중심 28 km 사각 영역의 고도(지점당 uint16, 0.1 m, 기준 700 m). AWS Open Data Terrain Tiles(Terrarium, z12 ≈ 30 m; SRTM·GMTED2010·ETOPO1·각국 DEM, 출처 표기 조건)에서 `python -I tools/scenery/dem_bake.py fuji`로 구움. 타일 캐시는 `~/Sanbit-originals/dem`.
+- `sky_kloofendal_38d_partly_cloudy_puresky.hdr`: Poly Haven 2K HDR(CC0), 해 고도 37.9°, 파노라마 방위 35.95°. `maps/photoreal/fuji_lake.json`의 `hdri_yaw` 122°로 돌려 해가 장소의 해 방향(22°)에 오게 함.

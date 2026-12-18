@@ -1,17 +1,90 @@
 {
   "place": "fuji_lake",
-  "ground": {"main": "forest_leaves_02", "alt": "bicolour_gravel", "uv": 0.38, "alt_uv": 0.4, "saturation": 0.7, "gain": 1.08, "alt_gain": 1.35},
+  "ground": {
+    "main": "forest_leaves_02",
+    "alt": "bicolour_gravel",
+    "uv": 0.38,
+    "alt_uv": 0.4,
+    "saturation": 0.7,
+    "gain": 1.08,
+    "alt_gain": 1.35
+  },
   "stone": "dark_rock",
   "rock": "dark_rock",
-  "paint": {"a29d92": {"scan": "mossy_rock", "scale": 1.1, "tint": 0.3}},
-  "trees": {"set": "fuji", "models": ["island_tree_02", "pine_sapling_medium", "fir_tree_01", "island_tree_01"]},
+  "paint": {
+    "a29d92": {
+      "scan": "mossy_rock",
+      "scale": 1.1,
+      "tint": 0.3
+    }
+  },
+  "trees": {
+    "set": "fuji",
+    "models": [
+      "island_tree_02",
+      "pine_sapling_medium",
+      "fir_tree_01",
+      "island_tree_01"
+    ]
+  },
   "air": {
-    "vfog": 0.0006, "haze": 0.55, "fill": 0.6, "contrast": 1.12, "saturation": 1.08, "exposure": 1.07,
+    "vfog": 0.0006,
+    "haze": 0.55,
+    "fill": 0.6,
+    "contrast": 1.12,
+    "saturation": 1.08,
+    "exposure": 1.07,
     "wave_strength": 0.32,
-    "horizon": [0.42, 0.52, 0.66], "zenith": [0.04, 0.12, 0.36],
-    "cloud_light": [0.85, 0.87, 0.90], "cloud_dark": [0.35, 0.42, 0.52],
-    "reflect_far": [0.42, 0.50, 0.58], "reflect_near": [0.30, 0.38, 0.45],
-    "deep": [0.09, 0.19, 0.28], "shallow": [0.14, 0.28, 0.30],
-    "shore_fade": 0.9, "shore_foam": 0.16, "murk": 0.7
-  }
+    "horizon": [
+      0.42,
+      0.52,
+      0.66
+    ],
+    "zenith": [
+      0.04,
+      0.12,
+      0.36
+    ],
+    "cloud_light": [
+      0.85,
+      0.87,
+      0.9
+    ],
+    "cloud_dark": [
+      0.35,
+      0.42,
+      0.52
+    ],
+    "reflect_far": [
+      0.42,
+      0.5,
+      0.58
+    ],
+    "reflect_near": [
+      0.3,
+      0.38,
+      0.45
+    ],
+    "deep": [
+      0.09,
+      0.19,
+      0.28
+    ],
+    "shallow": [
+      0.14,
+      0.28,
+      0.3
+    ],
+    "shore_fade": 0.9,
+    "shore_foam": 0.16,
+    "murk": 0.7,
+    "hdri": "kloofendal_38d_partly_cloudy_puresky",
+    "hdri_yaw": 122.0,
+    "hdri_sun": [
+      37.9,
+      22.0
+    ],
+    "agx": true
+  },
+  "ridge_autumn": 0.5
 }

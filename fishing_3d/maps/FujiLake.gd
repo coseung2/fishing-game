@@ -95,6 +95,25 @@ func _ready():
 ## The mountain: a concave cone, snow on its upper third in streaks down its
 ## gullies, darker volcanic rock below. Vertex colours carry the shading.
 func fuji():
+	# Photoreal tier: the real mountain from elevation data, at its real
+	# proportions and real bearing from Kawaguchiko (16.9 km NNE of the
+	# summit), set back beyond the lake's hills so its foot hides behind
+	# them. In life it rises about 10 degrees there; photographs from the
+	# shore are taken long, so it is drawn about 14 degrees high (the
+	# telephoto view).
+	if scanned:
+		var eye:=Vector3(spawn().position.x,0,spawn().position.z)
+		var dir:=(Vector3(FUJI.x,0,FUJI.z)-eye).normalized()
+		var far:=float(look.get('fuji_distance',2400.0))
+		var rise:=deg_to_rad(float(look.get('fuji_degrees',14.0)))
+		# The plains and lower forest round the foot (below about 1300 m)
+		# stand behind the lake's own hills in life; they sink below the
+		# horizon here, so the mountain rises straight out of those hills.
+		var floor_m:=float(look.get('fuji_floor',1300.0))
+		var scale:=tan(rise)*far/(3745.0-floor_m)
+		if dem_mountain('fuji',eye+dir*far,scale,floor_m,eye,Vector2(2600,16700),12.0,1,
+				look.get('fuji',{}))!=null:
+			return
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var H=124.0

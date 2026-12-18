@@ -1,0 +1,11 @@
+{
+ "grid": 385,
+ "cell_m": 72.91666666666667,
+ "base_m": 700.0,
+ "summit_m": 3745.1,
+ "lat": 35.36072,
+ "lon": 138.72743,
+ "zoom": 12,
+ "source": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
+ "attribution": "Elevation: AWS Open Data Terrain Tiles (Mapzen/Tilezen), from SRTM (NASA), GMTED2010 (USGS), ETOPO1 (NOAA) and national DEMs; https://github.com/tilezen/joerd/blob/master/docs/attribution.md"
+}

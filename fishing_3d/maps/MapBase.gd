@@ -509,6 +509,105 @@ func weather(o:Dictionary):
 	if scanned: _photoreal_air(env,o)
 	return env
 
+## Photoreal tier: a real mountain from a baked elevation grid
+## (tools/scenery/dem_bake.py writes assets/photoreal/<dem>_dem.bin/.json).
+## The summit stands at `summit` (its foot at y 0 is real height `floor_m`),
+## real metres times `scale`, turned so the real bearing from the summit to
+## `viewer_real` (metres east, north) points at `viewer` in the game. Only a
+## disc of `radius_km` round the summit is built, every `step`th sample. Null
+## when the grid is missing (the web never has it).
+## How far the player's eye must see in this place (Lake sets the camera's
+## far plane to at least this). 0: the usual 420.
+var view_far:=0.0
+func dem_mountain(dem:String,summit:Vector3,scale:float,floor_m:float,viewer:Vector3,viewer_real:Vector2,radius_km:=12.0,step:=2,params:={})->MeshInstance3D:
+	var meta_path:=Fidelity.DIR+dem+'_dem.json'
+	if not scanned or not FileAccess.file_exists(meta_path): return null
+	var meta:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(meta_path))
+	var raw:=FileAccess.get_file_as_bytes(Fidelity.DIR+dem+'_dem.bin')
+	var N:int=int(meta.grid)
+	var cell:float=float(meta.cell_m)
+	var base:float=float(meta.base_m)
+	var mid:=(N-1)*.5
+	var M:=int((N-1)/step)+1
+	var pos:=PackedVector3Array()
+	var real:=PackedFloat32Array()
+	pos.resize(M*M)
+	real.resize(M*M)
+	# Game axes: +z is real north, +x real west (a viewer looking south has
+	# the west on the right).
+	for j in M:
+		for i in M:
+			var h:=base+raw.decode_u16(((j*step)*N+i*step)*2)*.1
+			real[j*M+i]=h
+			pos[j*M+i]=Vector3((mid-i*step)*cell,h-floor_m,(mid-j*step)*cell)*scale
+			# Past radius_km the ground runs down below the horizon over
+			# 1.2 km, so the foot meets the nearer hills instead of hanging
+			# in the sky.
+			var out:=(Vector2(i*step-mid,j*step-mid).length()*cell-radius_km*1000.0)/1200.0
+			if out>0.0:
+				pos[j*M+i].y=lerpf(pos[j*M+i].y,-.02*Vector2(pos[j*M+i].x,pos[j*M+i].z).length(),smoothstep(0.0,1.0,out))
+	var nrm:=PackedVector3Array()
+	var col:=PackedColorArray()
+	nrm.resize(M*M)
+	col.resize(M*M)
+	for j in M:
+		for i in M:
+			var k:=j*M+i
+			var tx:=pos[j*M+mini(i+1,M-1)]-pos[j*M+maxi(i-1,0)]
+			var tz:=pos[mini(j+1,M-1)*M+i]-pos[maxi(j-1,0)*M+i]
+			var n:=tx.cross(tz).normalized()
+			if n.y<0: n=-n
+			nrm[k]=n
+			# Hollowness: how far the ground sits below the mean of a ring
+			# of samples ~300 m out. Gullies and hollows darken and hold snow.
+			var r:=maxi(1,int(220.0/(cell*step)))
+			var ring:=0.0
+			for d in [Vector2i(r,0),Vector2i(-r,0),Vector2i(0,r),Vector2i(0,-r),Vector2i(r,r),Vector2i(-r,-r),Vector2i(r,-r),Vector2i(-r,r)]:
+				ring+=real[clampi(j+d.y,0,M-1)*M+clampi(i+d.x,0,M-1)]
+			var hollow:=clampf((ring/8.0-real[k])/22.0,0.0,1.0)
+			col[k]=Color(hollow,real[k]/4000.0,0,1)
+	var idx:=PackedInt32Array()
+	var lim:=(radius_km+1.2)*1000.0/cell
+	for j in M-1:
+		for i in M-1:
+			var di:=(i*step-mid)
+			var dj:=(j*step-mid)
+			if di*di+dj*dj>lim*lim: continue
+			var a:=j*M+i
+			var b:=a+1
+			var c:=a+M
+			var d:=c+1
+			# Godot culls counter-clockwise faces: wind so the top faces up.
+			if (pos[c]-pos[a]).cross(pos[b]-pos[a]).y>0:
+				idx.append_array([a,b,c,b,d,c])
+			else:
+				idx.append_array([a,c,b,b,c,d])
+	var arrays:=[]
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=pos
+	arrays[Mesh.ARRAY_NORMAL]=nrm
+	arrays[Mesh.ARRAY_COLOR]=col
+	arrays[Mesh.ARRAY_INDEX]=idx
+	var mesh:=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	var m:=ShaderMaterial.new()
+	m.shader=load('res://maps/Mountain.gdshader')
+	m.set_shader_parameter('haze',haze_color)
+	m.set_shader_parameter('unit_m',1.0/scale)
+	for key in params: m.set_shader_parameter(key,params[key])
+	var o:=MeshInstance3D.new()
+	o.mesh=mesh
+	o.material_override=m
+	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Turn the real bearing summit -> viewer onto the game's.
+	var want:=Vector2(viewer.x-summit.x,viewer.z-summit.z)
+	var have:=Vector2(-viewer_real.x,viewer_real.y)
+	o.rotation.y=have.angle()-want.angle()
+	o.position=summit
+	add_child(o)
+	view_far=maxf(view_far,Vector2(summit.x-viewer.x,summit.z-viewer.z).length()+(radius_km+1.2)*1000.0*scale+50.0)
+	return o
+
 ## Photoreal tier: rock transforms lowered by part of their height so they
 ## sit in the ground instead of on it. Unchanged on the web.
 func seated(poses:Array,amount:=.16)->Array:
@@ -556,6 +655,25 @@ func _photoreal_air(env:Environment,o:Dictionary):
 	env.adjustment_enabled=true
 	env.adjustment_contrast=o.get('contrast',1.08)*1.02
 	env.adjustment_saturation=o.get('saturation',1.05)*1.1
+	# A photographed sky ("hdri": a Poly Haven pure-sky panorama in
+	# assets/photoreal/sky_<id>.hdr): it is the background, the ambient and
+	# the reflections, turned by hdri_yaw so its sun stands where this
+	# place's sun does; hdri_sun sets the sun's height and bearing to match.
+	if o.has('hdri') and ResourceLoader.exists(Fidelity.DIR+'sky_%s.hdr'%o.hdri):
+		var pano:=PanoramaSkyMaterial.new()
+		pano.panorama=load(Fidelity.DIR+'sky_%s.hdr'%o.hdri)
+		pano.energy_multiplier=o.get('sky_energy',1.0)
+		env.sky.sky_material=pano
+		env.sky_rotation=Vector3(0,deg_to_rad(o.get('hdri_yaw',0.0)),0)
+		env.ambient_light_source=Environment.AMBIENT_SOURCE_SKY
+		env.ambient_light_sky_contribution=1.0
+		env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
+		if o.has('hdri_sun'):
+			sun.rotation_degrees=Vector3(-float(o.hdri_sun[0]),float(o.hdri_sun[1]),0)
+	# A camera's film response: AgX rolls highlights off and keeps hue in
+	# bright light, where the filmic curve bleaches it.
+	if o.get('agx',false):
+		env.tonemap_mode=Environment.TONE_MAPPER_AGX
 	sun.light_angular_distance=.3
 	sun.light_volumetric_fog_energy=1.2
 	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
@@ -1158,6 +1276,8 @@ func ridges(center:Vector3,radius:float,a0:float,a1:float,top:float,hex:String,j
 	# darker forested feet rather than as flat pale walls.
 	var air=clampf(1.0-exp(-haze_density*radius*.55),0.0,.78)
 	var base=Color(hex)
+	if scanned and look.get('lit_ridges',true):
+		return _ridges_lit(center,radius,a0,a1,top,jag,steps,salt,air,hex)
 	if scanned:
 		# Photoreal tier: distant forested hills sit back as muted, darker
 		# grey-green under more air, instead of saturated green cut-outs.
@@ -1204,6 +1324,92 @@ func ridges(center:Vector3,radius:float,a0:float,a1:float,top:float,hex:String,j
 	m.cull_mode=BaseMaterial3D.CULL_DISABLED
 	var o=draw_mesh(self,st.commit(),Vector3.ZERO,m)
 	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return o
+
+## Photoreal tier: the same skyline as ridges(), built as real wooded hills
+## (a heightfield in angle and depth with gullies cut by noise), lit by the
+## sun and painted by Mountain.gdshader as forest under its own air, instead
+## of a flat strip with vertical colour bands.
+func _ridges_lit(center:Vector3,radius:float,a0:float,a1:float,top:float,jag:float,steps:int,salt:float,air:float,hex:String)->MeshInstance3D:
+	var cols:=steps*3+1
+	var rows_n:=16
+	var depth:=top*2.4
+	var unit_m:=7.0
+	var pos:=PackedVector3Array()
+	var hgt:=PackedFloat32Array()
+	pos.resize(cols*rows_n)
+	hgt.resize(cols*rows_n)
+	for i in cols:
+		var a:=lerpf(a0,a1,float(i)/(cols-1))
+		var dir:=Vector3(sin(a),0,-cos(a))
+		var crest:float=top*(.62+.38*noise.get_noise_1d(a*70+salt))+top*jag*.25*noise.get_noise_1d(a*260+salt*3)
+		crest=maxf(crest,top*.15)
+		for j in rows_n:
+			var u:=float(j)/(rows_n-1)             # 0 front foot .. 1 behind the crest
+			var r:=radius-depth*.7+depth*u
+			var p:=center+dir*r
+			# Rise to the crest at u ~ .75, fall away behind it.
+			var prof:=sin(clampf(u/.75,0.0,1.0)*PI*.5) if u<.75 else 1.0-(u-.75)/.25*.6
+			var detail:=noise.get_noise_2d(p.x*.045+salt,p.z*.045)*.18+noise.get_noise_2d(p.x*.13,p.z*.13+salt)*.07
+			var h:=crest*clampf(prof+detail*prof,0.0,1.2)-4.0*(1.0-prof)*float(u<.75)
+			pos[j*cols+i]=Vector3(p.x,h,p.z)
+			hgt[j*cols+i]=h
+	var nrm:=PackedVector3Array()
+	var col:=PackedColorArray()
+	nrm.resize(cols*rows_n)
+	col.resize(cols*rows_n)
+	for j in rows_n:
+		for i in cols:
+			var k:=j*cols+i
+			var tx:=pos[j*cols+mini(i+1,cols-1)]-pos[j*cols+maxi(i-1,0)]
+			var tz:=pos[mini(j+1,rows_n-1)*cols+i]-pos[maxi(j-1,0)*cols+i]
+			var n:=tx.cross(tz).normalized()
+			if n.y<0: n=-n
+			nrm[k]=n
+			var ring:=(hgt[j*cols+mini(i+3,cols-1)]+hgt[j*cols+maxi(i-3,0)])*.5
+			var hollow:=clampf((ring-hgt[k])/(top*.08),0.0,1.0)
+			# Forest height band (km) for the paint, not the real altitude.
+			col[k]=Color(hollow,(.6+.5*clampf(hgt[k]/maxf(top,1.0),0.0,1.0))/4.0,0,1)
+	var idx:=PackedInt32Array()
+	for j in rows_n-1:
+		for i in cols-1:
+			var a:=j*cols+i
+			var b:=a+1
+			var c:=a+cols
+			var d:=c+1
+			if (pos[c]-pos[a]).cross(pos[b]-pos[a]).y>0:
+				idx.append_array([a,b,c,b,d,c])
+			else:
+				idx.append_array([a,c,b,b,c,d])
+	var arrays:=[]
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=pos
+	arrays[Mesh.ARRAY_NORMAL]=nrm
+	arrays[Mesh.ARRAY_COLOR]=col
+	arrays[Mesh.ARRAY_INDEX]=idx
+	var mesh:=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	var m:=ShaderMaterial.new()
+	m.shader=load('res://maps/Mountain.gdshader')
+	m.set_shader_parameter('haze',haze_color)
+	m.set_shader_parameter('unit_m',unit_m)
+	m.set_shader_parameter('snow_line',99.0)
+	m.set_shader_parameter('tree_line',99.0)
+	m.set_shader_parameter('air_base',clampf(air*1.1,0.0,.8))
+	m.set_shader_parameter('air_top',clampf(air*.85,0.0,.8))
+	m.set_shader_parameter('autumn',float(look.get('ridge_autumn',0.0)))
+	# Keep the place's own hill colour: the forest paint is tinted toward
+	# it (a reference fir green maps to white).
+	var hill:=Color(hex)
+	var ref:=Color(.13,.19,.12)
+	m.set_shader_parameter('forest_tint',Vector3(clampf(hill.r/ref.r*.5+.5,.5,1.8),clampf(hill.g/ref.g*.5+.5,.5,1.8),clampf(hill.b/ref.b*.5+.5,.5,1.8)))
+	m.set_shader_parameter('ground_air',false)
+	m.set_shader_parameter('canopy',1.0)
+	var o:=MeshInstance3D.new()
+	o.mesh=mesh
+	o.material_override=m
+	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(o)
 	return o
 
 ## A boat (or anything) that cruises a closed loop of waypoints on the water,
