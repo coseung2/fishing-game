@@ -1,0 +1,74 @@
+{
+  "place": "jeju_rocks",
+  "ground": {
+    "main": "sparse_grass",
+    "alt": "seaside_rock",
+    "uv": 0.2,
+    "alt_uv": 0.3,
+    "saturation": 0.36,
+    "gain": 0.95,
+    "alt_gain": 0.9
+  },
+  "rock": "seaside_rock",
+  "air": {
+    "halo_note": "sunny south-coast daylight; sky colours are linear for Forward+",
+    "vfog": 0.0002,
+    "fill": 0.5,
+    "haze": 1.0,
+    "fog": 0.003,
+    "exposure": 1.0,
+    "contrast": 1.12,
+    "saturation": 1.1,
+    "sun_energy": 1.0,
+    "bloom": 0.08,
+    "clarity": 0.95,
+    "murk": 0.35,
+    "shore_fade": 1.0,
+    "shore_foam": 0.6,
+    "horizon": [
+      0.3,
+      0.48,
+      0.75
+    ],
+    "zenith": [
+      0.06,
+      0.17,
+      0.5
+    ],
+    "cloud_light": [
+      0.85,
+      0.88,
+      0.93
+    ],
+    "cloud_dark": [
+      0.34,
+      0.42,
+      0.56
+    ],
+    "reflect_far": [
+      0.32,
+      0.52,
+      0.78
+    ],
+    "reflect_near": [
+      0.22,
+      0.42,
+      0.58
+    ],
+    "shallow": [
+      0.04,
+      0.42,
+      0.45
+    ],
+    "deep": [
+      0.01,
+      0.08,
+      0.2
+    ],
+    "fog_sky": 0.05,
+    "cover": [
+      0.44,
+      0.68
+    ]
+  }
+}

@@ -115,11 +115,18 @@ func _ready():
 func breakwater():
 	var concrete=surface('concrete_wall_004',.35,Color('d5d2ca'))
 	var deck=surface('concrete_floor_worn_001',.3,Color('cfcac0'))
+	if scanned: deck=surface('concrete_floor_worn_001',.3,Color('f7f3ec'))
 	var length=ROOT_Z-HEAD_Z+2
 	var mid=(ROOT_Z+HEAD_Z)*.5-1
 	# The body down to the seabed, the walkable deck and the sea-side parapet.
 	slab(Transform3D(Basis(),Vector3(0,(DECK-6)*.5,mid)),Vector3(5.4,DECK+6,length),concrete,false)
 	slab(Transform3D(Basis(),Vector3(.4,DECK-.1,mid)),Vector3(4.6,.2,length),deck)
+	if scanned:
+		# The body and deck boxes share their top face at DECK, so the scanned
+		# deck only shows without depth fighting under a hair-thin cover.
+		var top=BoxMesh.new()
+		top.size=Vector3(4.6,.022,length)
+		draw_mesh(self,top,Vector3(.4,DECK+.011,mid),deck)
 	slab(Transform3D(Basis(),Vector3(-2.25,DECK+.55,mid)),Vector3(.9,1.3,length),concrete)
 	# Ramp up from the quay.
 	var ramp_len=8.0
@@ -262,6 +269,7 @@ func east_breakwater():
 func quay():
 	var concrete=surface('concrete_wall_004',.35,Color('cbc7bd'))
 	var floor_mat=surface('concrete_floor_worn_001',.3,Color('c6c1b5'))
+	if scanned: floor_mat=surface('concrete_floor_worn_001',.3,Color('f2eee6'))
 	# Quay wall and apron in front of the village.
 	slab(Transform3D(Basis(),Vector3(EAST_X*.5,-1.6,ROOT_Z+.6)),Vector3(EAST_X+4,5.6,1.2),concrete,false)
 	slab(Transform3D(Basis(),Vector3(EAST_X*.5,1.24,ROOT_Z+4)),Vector3(EAST_X+4,.12,8),floor_mat,false)
@@ -283,6 +291,7 @@ func quay():
 	for i in 9:
 		scenery(['plastic_crate_01','wooden_crate_01','old_tyre','metal_jerrycan'][i%4],Vector3(5+i*3.7,1.2,ROOT_Z+2.4+_build_randf()*1.5),_build_randf_range(.5,.9),_build_randf()*TAU,90)
 	var shed_roof=surface('corrugated_iron_02',.5,Color('4c79a8'))
+	if scanned: shed_roof=surface('corrugated_iron_02',.5,Color('84b0e0'))
 	var steel=paint('6d7378',.5,.6)
 	for x in [10.0,18.0,26.0]:
 		for z in [ROOT_Z+4.0,ROOT_Z+9.0]:
@@ -309,6 +318,7 @@ func village():
 			var y=height(x,z)
 			var body=slab(Transform3D(Basis(Vector3.UP,_build_randf_range(-.05,.05)),Vector3(x,y+h*.5,z)),Vector3(w,h,d),paint(walls[k%walls.size()],.85))
 			var roof=surface('corrugated_iron_02',.6,Color(roofs[k%roofs.size()]))
+			if scanned: roof=surface('corrugated_iron_02',.6,Color(roofs[k%roofs.size()]).lightened(.3))
 			for side in [-1.0,1.0]:
 				slab(Transform3D(Basis(Vector3.RIGHT,side*.38),Vector3(x,y+h+.55,z+side*d*.25)),Vector3(w+.5,.08,d*.56),roof,false)
 			var window=BoxMesh.new()

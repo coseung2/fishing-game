@@ -72,6 +72,8 @@ def download(url, dest: Path, md5: str):
 def scan_ids(spec):
     g = spec.get('ground', {})
     ids = [g.get('main'), g.get('alt'), spec.get('stone'), spec.get('rock')]
+    ids += [p.get('scan') for p in spec.get('paint', {}).values() if isinstance(p, dict)]
+    ids += list(spec.get('surface', {}).values())
     return sorted({i for i in ids if i})
 
 

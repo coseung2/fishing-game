@@ -52,6 +52,12 @@ func ground_color(x,z)->Color:
 	var floor_c=Color('8a7d60').lerp(Color('6f6a49'),.5+n*.5)
 	var w=smoothstep(3,7,s)
 	var c=sand.lerp(floor_c,w)
+	if scanned and s>0:
+		# Photoreal tier, Swash's waterline order: dry white sand, then a damp
+		# darker band (about 0.72 the linear luminance) just above the water,
+		# drying off across the first couple of metres of beach.
+		var wet=1.0-smoothstep(.15,2.2,s+noise.get_noise_2d(x*2.1,z*2.1)*.35)
+		c=c.lerp(c*Color(.86,.85,.82),wet)
 	return Color(c.r,c.g,c.b,w)
 func spawn()->Dictionary:
 	return {'position':Vector3(.6,DOCK_Y+.62,12.6),'yaw':.06,'pitch':-.08}

@@ -166,7 +166,36 @@ func _build_pick(values: Array) -> Variant:
 
 # --- Building blocks (unchanged from the original reservoir) ---------------
 
+## Photoreal tier: a scanned material for a flat colour named in the place's
+## look ("paint": {"<hex>": {...}}), or null. Keys: scan (Poly Haven id),
+## scale (repeats per metre), tint (0 the scan's own colour .. 1 multiplied
+## by the hex), detail_only (keep the flat colour, take only the scan's
+## relief, roughness and occlusion: painted steel, gelcoat), rough, metal.
+func _look_paint(hex:String,rough:=-1.0,metal:=-1.0):
+	if not scanned or not look.has('paint'): return null
+	var spec=look.paint.get(hex)
+	if not spec is Dictionary: return null
+	var m:=Fidelity.scan_material(spec.get('scan',''),spec.get('scale',.5),Color.WHITE)
+	if m==null: return null
+	var base:=Color(hex)
+	if spec.get('detail_only',false):
+		m.albedo_texture=null
+		m.albedo_color=base
+	else:
+		m.albedo_color=Color.WHITE.lerp(base,spec.get('tint',.5))
+	if spec.has('rough'):
+		m.roughness_texture=null
+		m.roughness=spec.rough
+	elif rough>=0.0 and spec.get('detail_only',false):
+		m.roughness_texture=null
+		m.roughness=rough
+	if spec.has('metal'): m.metallic=spec.metal
+	elif metal>0.0: m.metallic=metal
+	return m
+
 func material(hex):
+	if not mats.has(hex) and _look_paint(hex)!=null:
+		mats[hex]=_look_paint(hex)
 	if not mats.has(hex):
 		var m = StandardMaterial3D.new()
 		m.albedo_color = Color(hex)
@@ -253,6 +282,11 @@ func slab(xf:Transform3D,size:Vector3,mat,collide=true):
 ## Scanned or photographed surface from assets/materials, tiled in world space.
 func surface(id,scale:=.5,tint:=Color.WHITE):
 	var key='surface:%s:%.2f:%s'%[id,scale,tint.to_html()]
+	# Photoreal tier: "surface": {"<asset id>": "<scan id>"} in the place's
+	# look swaps a 1K asset material for a 2K scan at the same scale and tint.
+	if not mats.has(key) and scanned and look.get('surface',{}) is Dictionary and look.get('surface',{}).has(id):
+		var m=Fidelity.scan_material(look.surface[id],scale,tint)
+		if m!=null: mats[key]=m
 	if not mats.has(key):
 		var m=StandardMaterial3D.new()
 		m.albedo_texture=load(Props.DIR+id+'_diff.webp')
@@ -281,6 +315,9 @@ func stone(tint:=Color('897e70')):
 	return mats[key]
 func paint(hex,rough:=.7,metal:=0.0):
 	var key='paint:%s:%.2f:%.2f'%[hex,rough,metal]
+	if not mats.has(key):
+		var scanned_paint=_look_paint(hex,rough,metal)
+		if scanned_paint!=null: mats[key]=scanned_paint
 	if not mats.has(key):
 		var m=StandardMaterial3D.new()
 		m.albedo_color=Color(hex)
@@ -382,6 +419,14 @@ func ground_color(_x,_z)->Color:
 static func ragged(x:float,z:float)->float:
 	return .85*sin(x*.31+z*.17)*sin(x*.13-z*.29+1.7)+.45*sin(x*.73+z*.61+.4)+.22*sin(x*1.37-z*1.11+2.3)
 
+## JSON specs give vectors as arrays ([x, y, z] or [x, y]): turn them into
+## Vector3/Vector2 so they reach vec3/vec2 shader uniforms.
+static func _shader_value(v):
+	if v is Array:
+		if v.size()>=3: return Vector3(float(v[0]),float(v[1]),float(v[2]))
+		if v.size()==2: return Vector2(float(v[0]),float(v[1]))
+	return v
+
 ## Sky, fog, sun and the reflective water plane. Every key is optional.
 func weather(o:Dictionary):
 	if scanned and look.has('air'):
@@ -395,7 +440,7 @@ func weather(o:Dictionary):
 	var sky=ShaderMaterial.new()
 	sky.shader=preload('res://Clouds.gdshader')
 	for k in ['horizon','zenith','cloud_light','cloud_dark','cover']:
-		if o.has(k): sky.set_shader_parameter(k,o[k])
+		if o.has(k): sky.set_shader_parameter(k,_shader_value(o[k]))
 	env.sky.sky_material=sky
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=o.get('ambient',Color('c3d2dc'))
@@ -447,8 +492,8 @@ func weather(o:Dictionary):
 		g.subdivide_depth=int(span/5.0)
 	var m=ShaderMaterial.new()
 	m.shader=load('res://Water.gdshader')
-	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam']:
-		if o.has(k): m.set_shader_parameter(k,o[k])
+	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam','wave_strength']:
+		if o.has(k): m.set_shader_parameter(k,_shader_value(o[k]))
 	water=draw_mesh(self,g,o.get('water_at',Vector3.ZERO),m)
 	water.layers=2
 	water.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -460,6 +505,7 @@ func weather(o:Dictionary):
 	mirror.current=true
 	mirror.far=o.get('mirror_far',4000.0)
 	m.set_shader_parameter('surface',reflection.get_texture())
+	if scanned: m.set_shader_parameter('photoreal',1.0)
 	if scanned: _photoreal_air(env,o)
 	return env
 
@@ -598,12 +644,26 @@ func crowns(poses:Array,tint:=Vector3(.76,.86,.89),kinds:=[0,1,2,3],trunk_hex:='
 var stone_scan:=''
 func boulders(poses:Array,tint:=Color('897e70')):
 	if scanned and stone_scan!='':
-		var kinds=[[],[],[]]
-		for i in poses.size(): kinds[i%3].append(poses[i])
+		# Photoreal tier: "rock_variety" in the place's look draws more
+		# distinct rock shapes and nudges every stone's turn, tilt and size
+		# from its own position, so rows do not read as one repeated mesh.
+		var n:int=clampi(int(look.get('rock_variety',3)),1,12)
+		var kinds=[]
+		for k in n: kinds.append([])
+		for i in poses.size():
+			var xf:Transform3D=poses[i]
+			if n>3:
+				var h:=fposmod(sin(xf.origin.x*12.9898+xf.origin.z*78.233)*43758.5453,1.0)
+				var h2:=fposmod(sin(xf.origin.z*39.346+xf.origin.x*11.135)*24634.6345,1.0)
+				var b:=xf.basis.rotated(Vector3.UP,(h-.5)*TAU).rotated(Vector3.RIGHT,(fposmod(h*7.13,1.0)-.5)*.32)
+				xf=Transform3D(b.scaled(Vector3.ONE*(.84+.32*h2)),xf.origin)
+			kinds[i%n].append(xf)
 		var last
-		for k in 3:
+		for k in n:
 			if kinds[k].is_empty(): continue
-			last=batch(RockKitScan.rock(900+k,.22,.18,4,true),seated(kinds[k]),stone(tint))
+			var jag:float=.22 if n<=3 else .2+.03*(k%3)
+			var bench:float=.18 if n<=3 else .15+.04*(k%4)
+			last=batch(RockKitScan.rock(900+k,jag,bench,4,true),seated(kinds[k]),stone(tint))
 		return last
 	var rock=SphereMesh.new()
 	rock.radial_segments=8
@@ -761,6 +821,16 @@ func swell_at(x:float,z:float,t:=-1.0)->float:
 	if k<=0.0: return 0.0
 	if t<0: t=_clock
 	return k*(sin(x*.11+z*.19-t*.9)*.6+sin(-x*.23+z*.07-t*1.3)*.4)
+
+## Photoreal tier helper: one clump of reed blades, each leaning and sized its
+## own way, rooted at root_y (used by waterside planting in scanned branches).
+func blade_clump(list:Array,x:float,y:float,z:float,rng:RandomNumberGenerator,root_y:float,h0:float,h1:float,sc:=1.0,spread:=.4,count:=6):
+	for j in count:
+		var a:=rng.randf()*TAU
+		var r:=rng.randf_range(0.0,spread)
+		var h:=rng.randf_range(h0,h1)*sc
+		var b:=Basis(Vector3.UP,a)*Basis(Vector3.RIGHT,rng.randf_range(-.3,.3))
+		list.append(Transform3D(b.scaled(Vector3(sc,h,sc)),Vector3(x+cos(a)*r,root_y+h*.5,z+sin(a)*r)))
 
 ## Wind-bent reeds and grass (Blade.gdshader) in place of stiff blades.
 func reeds(poses:Array,hex:='908147',tip:='c4b673',width:=.026,stiffness:=1.0):
@@ -1088,6 +1158,12 @@ func ridges(center:Vector3,radius:float,a0:float,a1:float,top:float,hex:String,j
 	# darker forested feet rather than as flat pale walls.
 	var air=clampf(1.0-exp(-haze_density*radius*.55),0.0,.78)
 	var base=Color(hex)
+	if scanned:
+		# Photoreal tier: distant forested hills sit back as muted, darker
+		# grey-green under more air, instead of saturated green cut-outs.
+		var hill_lum=base.r*.299+base.g*.587+base.b*.114
+		base=Color(hill_lum,hill_lum,hill_lum).lerp(base,.55).darkened(.12)
+		air=clampf(air*1.15+.10,0.0,.85)
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rows=[]
@@ -1098,12 +1174,25 @@ func ridges(center:Vector3,radius:float,a0:float,a1:float,top:float,hex:String,j
 		h=maxf(h,top*.15)
 		var near=radius-h*1.8
 		var shade=1.0+.12*noise.get_noise_1d(a*400+salt*5)
-		rows.append([[center+dir*near+Vector3(0,-4,0),.62*shade],[center+dir*(radius-h*.7)+Vector3(0,h*.62,0),.86*shade],[center+dir*radius+Vector3(0,h,0),1.0*shade]])
+		# Photoreal tier: wooded slopes with dark gullies and sunnier crowns
+		# instead of one flat green wall; the web multiplies by one.
+		var mott:=Vector3.ONE
+		if scanned:
+			var g1:=noise.get_noise_1d(a*1750.0+salt*9.0)
+			var g2:=noise.get_noise_1d(a*3300.0+salt*4.0+7.0)
+			var g3:=noise.get_noise_1d(a*820.0+salt*2.0+13.0)
+			mott=Vector3((.76+.22*g1)*(.9+.16*g2)*(.94+.10*g3),
+				(.82+.2*g1)*(.92+.11*g2)*(.97+.08*g3),
+				(.74+.16*g1)*(.9+.14*g2)*(.9+.12*g3))
+		rows.append([[center+dir*near+Vector3(0,-4,0),.62*shade,mott],
+			[center+dir*(radius-h*.7)+Vector3(0,h*.62,0),.86*shade,mott],
+			[center+dir*radius+Vector3(0,h,0),1.0*shade,mott]])
 	for i in steps:
 		for k in 2:
 			var a=rows[i][k]; var b=rows[i][k+1]; var c=rows[i+1][k]; var d=rows[i+1][k+1]
 			for v in [a,b,d,a,d,c]:
-				var c0=Color(base.r*v[1],base.g*v[1],base.b*v[1])
+				var mv:Vector3=v[2]
+				var c0=Color(base.r*v[1]*mv.x,base.g*v[1]*mv.y,base.b*v[1]*mv.z)
 				st.set_color(c0.lerp(haze_color,air*(.8+.25*(v[1]-.62))))
 				st.add_vertex(v[0])
 	st.generate_normals()

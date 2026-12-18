@@ -41,6 +41,11 @@ func ground_color(x,z)->Color:
 	# Pale granite chippings on the promenade, leaf litter under the trees.
 	var paved=1.0-smoothstep(8.5,10.5,s) if z>-10 else 0.0
 	var c=Color('d9d4c8').lerp(Color('cdc7b8'),.5+n*.5).lerp(Color('6b7a44').lerp(Color('8a7a46'),.5+n*.5)*(.95+.08*n),1.0-paved)
+	if scanned:
+		# Photoreal tier: a dark wet mud and pebble band at the natural
+		# waterline, drying out over the first metre of bank.
+		var wet=1.0-smoothstep(.05,1.25,s+noise.get_noise_2d(x*2.1,z*2.1)*.3)
+		c=c.lerp(Color('433b30'),wet*.62)
 	return Color(c.r,c.g,c.b,1.0-paved)
 func spawn()->Dictionary:
 	return {'position':Vector3(-3,WALK+.62,12.5),'yaw':.12,'pitch':-.1}
@@ -311,20 +316,57 @@ func woods():
 	crowns(maples,Vector3(1.25,.55,.3),[0,3],'4a3328')
 	for p in leaves_at:
 		drift('leaves',p+Vector3(0,.3,0),Vector3(3,.6,3),26,{'color_a':Color('c4361c'),'color_b':Color('e0862a'),'fall_height':5.5,'fall_speed':.5,'size':.05})
-	var grass=[]
-	for i in 1800:
-		var x=_build_randf_range(-60,60)
-		var z=_build_randf_range(14,30)
-		grass.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.5).scaled(Vector3.ONE*_build_randf_range(.25,.55)),Vector3(x,height(x,z)+.12,z)))
-	reeds(grass,'7c8a4a','b7ae6a',.02,1.4)
-	var susuki=[]
-	for i in 900:
-		var a=_build_randf()*TAU
-		var v=Vector2(cos(a)*100,sin(a)*84)*(lake_radius(a)+_build_randf_range(.0,.05))
-		var p=Vector3(CENTER.x+v.x,0,CENTER.z+v.y)
-		if p.z>-12 or _on_island(p.x,p.z): continue
-		susuki.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.35).scaled(Vector3.ONE*_build_randf_range(.8,1.5)),Vector3(p.x,height(p.x,p.z)+.5,p.z)))
-	reeds(susuki,'9a8a5a','e6dcc0',.02,1.0)
+	if scanned:
+		# Photoreal tier: WeedsJS-style lakeside bands by shore distance:
+		# dry meadow grass up the bank, a shorter damp fringe at the water's
+		# edge and pale susuki plumes standing just behind it. The angler's
+		# promenade and casting lane (south shore, z > -12) stay clear.
+		# Near meadow grass is distance-culled (Grassworks).
+		var meadow=[]
+		for i in 1500:
+			var x=_build_randf_range(-60,60)
+			var z=_build_randf_range(15,32)
+			var s=shore(x,z)
+			if s<7.5: continue
+			meadow.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.5).scaled(Vector3.ONE*_build_randf_range(.22,.5)),Vector3(x,height(x,z)+.12,z)))
+		var fringe=[]
+		for i in 1200:
+			var a=_build_randf()*TAU
+			var v=Vector2(cos(a)*100,sin(a)*84)*(lake_radius(a)+_build_randf_range(.0,.045))
+			var p=Vector3(CENTER.x+v.x,0,CENTER.z+v.y)
+			if p.z>-12 or _on_island(p.x,p.z): continue
+			var s=shore(p.x,p.z)
+			if s<-.35 or s>2.2: continue
+			fringe.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.35).scaled(Vector3.ONE*_build_randf_range(.35,.8)),Vector3(p.x,height(p.x,p.z)+.1,p.z)))
+		var susuki=[]
+		for i in 900:
+			var a=_build_randf()*TAU
+			var v=Vector2(cos(a)*100,sin(a)*84)*(lake_radius(a)+_build_randf_range(.0,.05))
+			var p=Vector3(CENTER.x+v.x,0,CENTER.z+v.y)
+			if p.z>-12 or _on_island(p.x,p.z): continue
+			var s=shore(p.x,p.z)
+			if s<.3 or s>3.5: continue
+			susuki.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.35).scaled(Vector3.ONE*_build_randf_range(.8,1.5)),Vector3(p.x,height(p.x,p.z)+.5,p.z)))
+		var gn=reeds(meadow,'5d6a3a','8a8550',.022,1.4)
+		gn.visibility_range_end=50.0
+		gn.visibility_range_end_margin=6.0
+		reeds(fringe,'586736','7f7a48',.026,1.5)
+		reeds(susuki,'877a52','c9c1a8',.02,1.0)
+	else:
+		var grass=[]
+		for i in 1800:
+			var x=_build_randf_range(-60,60)
+			var z=_build_randf_range(14,30)
+			grass.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.5).scaled(Vector3.ONE*_build_randf_range(.25,.55)),Vector3(x,height(x,z)+.12,z)))
+		reeds(grass,'7c8a4a','b7ae6a',.02,1.4)
+		var susuki=[]
+		for i in 900:
+			var a=_build_randf()*TAU
+			var v=Vector2(cos(a)*100,sin(a)*84)*(lake_radius(a)+_build_randf_range(.0,.05))
+			var p=Vector3(CENTER.x+v.x,0,CENTER.z+v.y)
+			if p.z>-12 or _on_island(p.x,p.z): continue
+			susuki.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.35).scaled(Vector3.ONE*_build_randf_range(.8,1.5)),Vector3(p.x,height(p.x,p.z)+.5,p.z)))
+		reeds(susuki,'9a8a5a','e6dcc0',.02,1.0)
 
 func life():
 	flock(Vector3(10,22,-40),40,2,2.2,Color('4a3c30'),Color('2a221c'),1.8)

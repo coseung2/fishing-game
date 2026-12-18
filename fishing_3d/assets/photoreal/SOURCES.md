@@ -48,6 +48,63 @@ Poly Haven CC0 2K 원본(JPG)을 저장소 밖 `~/Sanbit-originals/photoreal`에
 | sandy_gravel_diff_2k.jpg | 3591270 | 4cc3886a5c346201a0b13ac70d556cb9eba58e4b8a1c7f169940808cca245ec9 |
 | sandy_gravel_nor_gl_2k.jpg | 5102712 | 5440c7681aca746d8b952c972b1daaef1b0a1c78c1ea6522d53ece26bf058cbe |
 | sandy_gravel_arm_2k.jpg | 3261332 | b1f78113ab0d98c81ea9c7f782cb4ea62c30b543727725f89dc471327a72d4f4 |
+| concrete_floor_02_diff_2k.jpg | 3310792 | b08a20dcb306d08ee7f4a05ec216b19b7fd37e95745998ec5f81ecedaac1f0e9 |
+| concrete_floor_02_nor_gl_2k.jpg | 935810 | ce12d18f283f884f4be6f6c110f81582376049caada1e226958659d3d5fbaae1 |
+| concrete_floor_02_arm_2k.jpg | 702807 | bea1da529cfaf1dba9d127b8ae89793530d261f199409cdebb23abf750306c74 |
+| green_metal_rust_diff_2k.jpg | 787402 | 727515554ffb6410be82d3625a2837fe46612cb186ec391f77c50bd52c4d7ab2 |
+| green_metal_rust_nor_gl_2k.jpg | 357436 | 45ec5d256c91ccf4a87dd4c4a90f6c58b460f3862287f014bfde432055ece239 |
+| green_metal_rust_arm_2k.jpg | 477556 | 5e6592a800b82bff8cd24fa0ceb84588c1396ee56992ab8c85fd44f607f4de46 |
+| rusty_metal_02_diff_2k.jpg | 1952454 | 4c887dd400ed8a5964377c65e20654262307d6888443eae85feb80cc6e72287a |
+| rusty_metal_02_nor_gl_2k.jpg | 1307478 | a7aa9c3e4b6859c723c8e9dc5b96d7ed6eed863271358a91641c727555da75ce |
+| rusty_metal_02_arm_2k.jpg | 705888 | 500189e41e84d017937608171370b18e862d2c6d808c2b98963b8e23642b1cd4 |
+| worn_corrugated_iron_diff_2k.jpg | 3254293 | 523a3d07e3d5b3aabae8c8ed5f3e7dfb79df7ea01be5bc8b9826b12827f4fa0c |
+| worn_corrugated_iron_nor_gl_2k.jpg | 4264832 | 5a2ab6a4c4e117097d6d786e1b955b9c84d6d17a8c76b3f41538796f5fc1028f |
+| worn_corrugated_iron_arm_2k.jpg | 2863764 | 060cc7772fe90acc6392cd79ccbbb79614d0b7269a9ce4312a12c3d9856b5555 |
+| concrete_wall_007_diff_2k.jpg | 2926629 | 6399f39d4937d07b41a10f592eef5b4c955810545b889c0ba808fae77e394de4 |
+| concrete_wall_007_nor_gl_2k.jpg | 2572385 | 5ac45b016bcb9bac58c82b5c81bd4b2d49e14cb704795e6cc6b0e82a2db42969 |
+| concrete_wall_007_arm_2k.jpg | 2760239 | e821fb48a8a1f31fbee196ef8c7a6a67957fd71f77422391d59b7ae436660341 |
+| concrete_wall_006_diff_2k.jpg | 3109558 | daee26f5b5dae37e3fb2947c64f4045fd4e6d3b89884eb0d878ba6414746e8e8 |
+| concrete_wall_006_nor_gl_2k.jpg | 4939794 | 22bd9c17a6dfe3441f671cba1b40e2329767c79b6472004d1633aeac368d5210 |
+| concrete_wall_006_arm_2k.jpg | 3993163 | f1a60edecc22e1f6d0937ce4b65203e54a4b5d9abc720e5587d834a474ec6fe8 |
+| dark_wooden_planks_diff_2k.jpg | 2884395 | 527fa684c78d0a3b4fbfa87b9e2b48691215fcac8af0bf79fc6e01cefb4c4647 |
+| dark_wooden_planks_nor_gl_2k.jpg | 2930852 | 047941a8e483d941abf6562270abd2c91d30d65e0a339fca0b1d3df125e92154 |
+| dark_wooden_planks_arm_2k.jpg | 3171369 | f1ac45d462735e24fbc443d7825a5528bf7a7dafd9d42597cb40172bec339d58 |
+| weathered_peeling_timber_diff_2k.jpg | 3336923 | 8791ac1ac9c960ba130aa0a64443fa2a62525889ab4e2b1bff0cf150664e9715 |
+| weathered_peeling_timber_nor_gl_2k.jpg | 3080522 | 7b725665b0c7700409bc01d6221deea0d47c44c504d89aeb3abf91dd124b0ae3 |
+| weathered_peeling_timber_arm_2k.jpg | 2617119 | cf4b85a9d051e10b6c3f29a0d366b418fd7b9b5d52b3f8082a3e16f76d127bc9 |
+| weathered_planks_diff_2k.jpg | 2385451 | e763f1257acdfdbb31764c9ec9d480fd4efa5cc008f8b63d73a916d53d938942 |
+| weathered_planks_nor_gl_2k.jpg | 3184832 | d851c42bb0dbcf21012e9ca1ac308b04bc9071a4e87118ccd79eec762fd030dc |
+| weathered_planks_arm_2k.jpg | 2296561 | 379c785034a890844ac6a88497680a6d8a972d1fe489a8031fab432e007361c4 |
+| old_wood_floor_diff_2k.jpg | 3116403 | 5f07d01e98599d2cd90355145ef71733afda8f3756c94e0d0de26aa92f826400 |
+| old_wood_floor_nor_gl_2k.jpg | 2927156 | 17765f0cfc94a8e38cba2e8de29de25f0b0bd7dd6e940b385ea15989751fbfe3 |
+| old_wood_floor_arm_2k.jpg | 2766097 | 001022a3a6727e62a81c694eda15d64f690631f2dbc48251f3a3cb4814cff68e |
+| weathered_brown_planks_diff_2k.jpg | 911358 | 070ebc4c56a6729ca73a791f7cd3bab7670eb03bfa9ac0218864a554228bcc30 |
+| weathered_brown_planks_nor_gl_2k.jpg | 1029733 | 1c4882afd62de8da66b6e0730894e1a08db1e0cdd2370bd8bce77a6935d8812b |
+| weathered_brown_planks_arm_2k.jpg | 824806 | 61fbdcbd05b7fd66f11f691833dbca6fe458038e97695cfd4b8a96c4e0425311 |
+| wood_peeling_paint_weathered_diff_2k.jpg | 3287908 | 2f8930d993cee4f46d49513fb5434f8b01e4f5ba43f8b4db9e756b7f20dd370c |
+| wood_peeling_paint_weathered_nor_gl_2k.jpg | 3817729 | 4363dd4f92564c8714a78da333ccfa302bd23b1d63c2fb2ee82675a61365f774 |
+| wood_peeling_paint_weathered_arm_2k.jpg | 1671350 | 5a38e812c22b734e5a846ac8e8791ab795551c7415a0370791cd40ce24d1152e |
+| roof_09_diff_2k.jpg | 2059711 | 09c72186e2787dc4b77c21386eb2e2bf0349354af4747c6343c5aa344451601d |
+| roof_09_nor_gl_2k.jpg | 1055465 | 5096bb0bf99f2b9bac9ad0b1939435b4b99178017e3d70fac15969133d0cc44d |
+| roof_09_arm_2k.jpg | 1059238 | e2b871754fbd10d21b41a1d8a4239d7f50d7a0270e9e4e3da809d674b86b5052 |
+| wooden_planks_diff_2k.jpg | 1940468 | 02a124390e368fe7ae4bb98235fd02113cd4159fd5a7ea580ccba3e319b3577b |
+| wooden_planks_nor_gl_2k.jpg | 3135183 | a7ff9954729e7d4dd678b1e35a2edacef9246e45d25a714c000ce95e3cc4e436 |
+| wooden_planks_arm_2k.jpg | 1979267 | 1a7f957ef671fbf891deabc61dd454f1d8b2ae49d5b4fe0476dd0f2698d98e13 |
+| jolcham_oak_bark_01_diff_2k.jpg | 7512396 | 2eb8d1e79a64827ad70b20bc80bec2171494a442310099ac88d15970a46e6c5f |
+| jolcham_oak_bark_01_nor_gl_2k.jpg | 10334471 | f0c17caeafb7aad681e7a376e754ed1593a6bf61acc0bc71a45d9850f29e2ae3 |
+| jolcham_oak_bark_01_arm_2k.jpg | 7074922 | 81a8da5f51e92c5d82248800bb1860720c68338bf54d2505086ce2cb479aa0f5 |
+| weathered_plank_siding_diff_2k.jpg | 2362951 | e34b0bd8e5f7c5dafd62001074115be28edf8fa88043650dbafef8c7b34b13e7 |
+| weathered_plank_siding_nor_gl_2k.jpg | 2507695 | e950b30c36fcea80e793116e9c83001c95c39725f4af4c3684fc29491d86d7ae |
+| weathered_plank_siding_arm_2k.jpg | 1863130 | 6b458ca67d5da38e083e182733dc19d8c2a9bb14a84b35b35fb6f9ccaf9a09a3 |
+| grey_roof_01_diff_2k.jpg | 1388588 | 880583ff7508599b1dd6e83a6c70604120ad35f7ad187b1e98457c1a9d7b54ed |
+| grey_roof_01_nor_gl_2k.jpg | 1750511 | 2e2dbd57a8a1a09936b2a92373408c7658033966ffee25eddfe98b5988491da3 |
+| grey_roof_01_arm_2k.jpg | 807658 | 797d17bc80f144c5106755f339705a9a6f291f927f9d709914486e9e4e7992cb |
+| knotted_pine_bark_diff_2k.jpg | 3243094 | ec059bbf8a1dfb00ac22161ace6f7839d9986f92fca025833db41619dc3f994e |
+| knotted_pine_bark_nor_gl_2k.jpg | 5401498 | c3ec4658f31c7db09baaa75e309438296123731f3fd21a2d10ee1945251975a2 |
+| knotted_pine_bark_arm_2k.jpg | 3396911 | b2fc3a05d8811000d50a1027f800f16432fa7c45191ceecaf9970db3e28dbb31 |
+| rust_coarse_01_diff_2k.jpg | 3519719 | 5b8801674fa53ff1b6f7853300f50aa7a1b31e69278554803bd957fe9fa7e392 |
+| rust_coarse_01_nor_gl_2k.jpg | 3685688 | 495d3c87da059827ffaf49dae59f967cb3e0b187f4426ab0a47088c3fa83e50b |
+| rust_coarse_01_arm_2k.jpg | 3527204 | 22f10597662e8d5268f79960d23c4a03790a2083f9f05d0680c3535152b26843 |
 
 ## 나무 임포스터
 
@@ -65,3 +122,17 @@ python -I tools/blender/pack_tree_atlas.py "$HOME\Sanbit-originals\trees\imposto
 ```powershell
 python -I tools/scenery/produce.py amazon_blackwater --rebake
 ```
+
+## 제주 현무암 바위 (베이크)
+
+`basalt_boulders.glb`의 `boulder_0`~`boulder_5`(1 m급 바위, 1750~1900 삼각형)와 `stone_0`·`stone_1`(담장용 작은 돌, 70·62 삼각형), 그리고 각각의 `*_diff.webp`·`*_nor.webp`·`*_arm.webp`(바위 1024², 돌 512²)는 Blender 5.2에서 절차적으로 조각·베이크한 것이다. 재질 디테일만 Poly Haven CC0 스캔 `seaside_rock`(위 표의 2K 원본)을 상자 투영으로 사용하고, 형상·기공(Voronoi 기포 구멍)·틈·lichens·염분 띠·젖은 밑동은 스크립트가 만든다. 시드 고정: 바위 640~645, 돌 901~902. `arm`은 R=AO, G=거칠기, B=금속도(0)이다. 다시 만들 때:
+
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" --background --factory-startup --python tools/blender/bake_basalt_rocks.py -- "$HOME\Sanbit-originals\photoreal" "$HOME\Sanbit-originals\basalt"
+python -I tools/blender/pack_basalt_rocks.py "$HOME\Sanbit-originals\basalt" assets/photoreal
+python -I tools/scenery/produce.py jeju_rocks --no-shots
+```
+
+절차는 Zicore/swash(MIT, https://github.com/Zicore/swash)의 바위 파이프라인과 휘도 기준을 참고만 했고 런타임 코드는 쓰지 않았다. `tools/blender/`의 스크립트와 시드가 원본이며, `~/Sanbit-originals/basalt`는 재생성 가능한 임시 산출물이다.
+`trees_bayou_color.webp`·`trees_bayou_normal.webp`(cypress_bayou 세트)는 사이프러스 숲용으로 다시 구운 세트다. 칸 순서: `fir_tree_01`, `island_tree_01`, `fir_sapling_medium`, `island_tree_02`(0·2 칸이 전나무류 사이프러스, 1·3 칸이 활엽 참나무). 다시 만들 때:
+python -I tools/scenery/produce.py cypress_bayou --rebake

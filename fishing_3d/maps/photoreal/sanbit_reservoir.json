@@ -1,0 +1,251 @@
+{
+  "place": "sanbit_reservoir",
+  "ground": {
+    "main": "forest_leaves_02",
+    "alt": "dry_river_pebbles",
+    "uv": 0.3,
+    "alt_uv": 0.42,
+    "saturation": 0.48,
+    "gain": 1.0,
+    "alt_gain": 0.85
+  },
+  "stone": "mossy_rock",
+  "rock": "mossy_rock",
+  "trees": {
+    "set": "impostor",
+    "models": [
+      "pine_sapling_medium",
+      "island_tree_02",
+      "fir_tree_01",
+      "island_tree_01"
+    ]
+  },
+  "paint": {
+    "855841": {
+      "scan": "weathered_brown_planks",
+      "scale": 0.62,
+      "tint": 0.1,
+      "rough": 0.86
+    },
+    "704d3b": {
+      "scan": "weathered_brown_planks",
+      "scale": 0.62,
+      "tint": 0.15,
+      "rough": 0.85
+    },
+    "80543b": {
+      "scan": "weathered_brown_planks",
+      "scale": 0.62,
+      "tint": 0.12,
+      "rough": 0.87
+    },
+    "936447": {
+      "scan": "weathered_brown_planks",
+      "scale": 0.62,
+      "tint": 0.18,
+      "rough": 0.84
+    },
+    "432e27": {
+      "scan": "weathered_brown_planks",
+      "scale": 0.45,
+      "tint": 0.5,
+      "rough": 0.88
+    },
+    "634838": {
+      "scan": "weathered_brown_planks",
+      "scale": 0.52,
+      "tint": 0.2,
+      "rough": 0.86
+    },
+    "855139": {
+      "scan": "weathered_brown_planks",
+      "scale": 0.48,
+      "tint": 0.16,
+      "rough": 0.86
+    },
+    "72422a": {
+      "scan": "weathered_brown_planks",
+      "scale": 0.5,
+      "tint": 0.18,
+      "rough": 0.87
+    },
+    "6b4836": {
+      "scan": "weathered_brown_planks",
+      "scale": 0.48,
+      "tint": 0.18,
+      "rough": 0.86
+    },
+    "614535": {
+      "scan": "weathered_brown_planks",
+      "scale": 0.55,
+      "tint": 0.2,
+      "rough": 0.85
+    },
+    "49352d": {
+      "scan": "weathered_brown_planks",
+      "scale": 0.55,
+      "tint": 0.42,
+      "rough": 0.88
+    },
+    "352b28": {
+      "scan": "weathered_brown_planks",
+      "scale": 0.9,
+      "tint": 0.5,
+      "rough": 0.82
+    },
+    "6b5236": {
+      "scan": "weathered_brown_planks",
+      "scale": 0.55,
+      "tint": 0.16,
+      "rough": 0.85
+    },
+    "8a6a45": {
+      "scan": "weathered_brown_planks",
+      "scale": 1.0,
+      "tint": 0.26,
+      "rough": 0.8
+    },
+    "51362a": {
+      "scan": "knotted_pine_bark",
+      "scale": 0.75,
+      "tint": 0.28,
+      "rough": 0.9
+    },
+    "2a383c": {
+      "scan": "grey_roof_01",
+      "scale": 0.55,
+      "tint": 0.18,
+      "rough": 0.78
+    },
+    "373632": {
+      "scan": "rust_coarse_01",
+      "scale": 2.2,
+      "tint": 0.34,
+      "rough": 0.8,
+      "metal": 0.3
+    },
+    "5f4a3b": {
+      "scan": "rust_coarse_01",
+      "scale": 1.1,
+      "tint": 0.42,
+      "rough": 0.85,
+      "metal": 0.25
+    },
+    "b9c0c2": {
+      "scan": "rust_coarse_01",
+      "scale": 1.2,
+      "detail_only": true,
+      "rough": 0.45,
+      "metal": 0.75
+    },
+    "2b2d2e": {
+      "scan": "rust_coarse_01",
+      "scale": 1.5,
+      "detail_only": true,
+      "rough": 0.42,
+      "metal": 0.65
+    },
+    "3c4a44": {
+      "scan": "rust_coarse_01",
+      "scale": 1.8,
+      "detail_only": true,
+      "rough": 0.5,
+      "metal": 0.4
+    },
+    "9aa3a6": {
+      "scan": "rust_coarse_01",
+      "scale": 1.6,
+      "detail_only": true,
+      "rough": 0.45,
+      "metal": 0.6
+    },
+    "3d3128": {
+      "scan": "rust_coarse_01",
+      "scale": 0.8,
+      "detail_only": true,
+      "rough": 0.62,
+      "metal": 0.2
+    },
+    "2f4a3c": {
+      "scan": "rust_coarse_01",
+      "scale": 1.4,
+      "detail_only": true,
+      "rough": 0.5,
+      "metal": 0.5
+    },
+    "eef1ec": {
+      "scan": "rust_coarse_01",
+      "scale": 1.0,
+      "detail_only": true,
+      "rough": 0.42
+    },
+    "a9cfe0": {
+      "scan": "rust_coarse_01",
+      "scale": 1.0,
+      "detail_only": true,
+      "rough": 0.36
+    },
+    "e7e2d0": {
+      "scan": "rust_coarse_01",
+      "scale": 1.2,
+      "detail_only": true,
+      "rough": 0.5
+    },
+    "2f6b4a": {
+      "scan": "rust_coarse_01",
+      "scale": 1.2,
+      "detail_only": true,
+      "rough": 0.48
+    },
+    "2456a8": {
+      "scan": "rust_coarse_01",
+      "scale": 1.2,
+      "detail_only": true,
+      "rough": 0.4
+    },
+    "c8322b": {
+      "scan": "rust_coarse_01",
+      "scale": 1.2,
+      "detail_only": true,
+      "rough": 0.36
+    },
+    "c8462e": {
+      "scan": "rust_coarse_01",
+      "scale": 2.0,
+      "detail_only": true,
+      "rough": 0.7
+    },
+    "2f6b33": {
+      "scan": "mossy_rock",
+      "scale": 2.4,
+      "tint": 0.5,
+      "rough": 0.55
+    },
+    "f2c21b": {
+      "scan": "rust_coarse_01",
+      "scale": 1.5,
+      "detail_only": true,
+      "rough": 0.45
+    }
+  },
+  "surface": {
+    "bicolour_gravel": "bicolour_gravel",
+    "distressed_painted_planks": "weathered_brown_planks"
+  },
+  "air": {
+    "vfog": 0.0008,
+    "fog": 0.0036,
+    "haze": 0.52,
+    "fog_sky": 0.05,
+    "fill": 0.36,
+    "exposure": 1.0,
+    "contrast": 1.18,
+    "saturation": 0.98,
+    "sun_energy": 1.1,
+    "sun_scatter": 0.2,
+    "murk": 0.9,
+    "clarity": 0.8,
+    "shore_fade": 1.1,
+    "shore_foam": 0.22
+  }
+}

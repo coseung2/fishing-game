@@ -21,6 +21,17 @@
 - `trees`: 나무 아틀라스 세트. `models`는 Poly Haven 나무 모델 id 4개다. 칸 순서는 `nature/trees.webp`와 같아서 소나무, 자작/활엽, 가문비, 활엽이다. 맵마다 `crowns(..., kinds)`가 어느 칸을 쓰는지 확인한다. 기존 세트 `impostor`를 그대로 쓰면 굽기를 건너뛴다. 새 세트는 이름(영소문자·숫자·밑줄)을 새로 붙인다.
 - `air`: `weather()`에 덮어쓰는 키. `vfog` 볼류메트릭 안개 밀도(0 끔), `fill` 주변광 배율, `haze` 깊이 안개 배율, `shore_fade` 물가가 투명해지는 수심(m), `shore_foam` 물가 찰랑임 세기, 그 밖에 `weather()`가 받는 키(`exposure`, `contrast`, `saturation`, `sun_energy` 등).
 
+### 구조물·소품 재질 (`paint`, `surface`)
+
+```json
+"paint": {"f1efe8": {"scan": "painted_metal_02", "scale": 0.8, "detail_only": true, "rough": 0.4},
+          "8b8f8c": {"scan": "concrete_floor_02", "scale": 0.5, "tint": 0.3}},
+"surface": {"concrete_wall_004": "concrete_wall_007"}
+```
+
+- `paint`: 맵 코드의 `paint('<hex>')`·`material('<hex>')`·`box(..., '<hex>')`가 쓰는 단색을 스캔 재질로 바꾼다. 키는 코드에 적힌 6자리 hex 그대로다. `detail_only: true`는 원래 색은 두고 스캔의 요철·거칠기·AO만 입힌다(도장 철판, 겔코트). `tint`는 0이면 스캔 색 그대로, 1이면 hex 색을 곱한다. `rough`·`metal`로 값을 고정할 수 있다. 맵 코드에서 `rg -o "(paint|material|box)\('[0-9a-f]{6}'" maps/<맵>.gd`로 쓰이는 색을 찾는다.
+- `surface`: `surface('<에셋 id>')`가 쓰는 1K 재질(`assets/materials`)을 같은 배율·색조의 2K 스캔으로 바꾼다.
+
 ## 2. 찾기와 제작
 
 ```powershell
