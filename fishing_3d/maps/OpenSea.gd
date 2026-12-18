@@ -61,7 +61,7 @@ func _ready():
 	wake()
 	islet()
 	reef_buoy()
-	weather({
+	weather({'sky_light':true,
 		'horizon':Vector3(.7,.82,.94),'zenith':Vector3(.18,.38,.78),
 		'cloud_light':Vector3(1,1,.98),'cloud_dark':Vector3(.66,.72,.8),'cover':Vector2(.3,.68),
 		'ambient':Color('c6d8e8'),'ambient_energy':.9,
@@ -82,21 +82,53 @@ func _ready():
 ## The charter boat: the shared Korean fishing boat at a larger scale, with a
 ## walkable deck, bulwarks all round and a cabin the angler cannot walk into.
 func charter_boat():
-	var b:=boat('fishing','2f5f9e')
-	b.scale=Vector3.ONE*1.7
-	# Collision for the deck the angler walks on.
-	solid(Vector3(0,DECK-.15,(BOW_Z+STERN_Z)*.5),Vector3(HALF_BEAM*2.0,.3,STERN_Z-BOW_Z))
-	# Bulwarks: both sides, the bow and the stern transom.
-	var rail=paint('e8e4da',.6)
-	for side in [-1.0,1.0]:
-		var x:float=side*(HALF_BEAM+.08)
-		slab(Transform3D(Basis(),Vector3(x,DECK+.45,(BOW_Z+STERN_Z)*.5)),Vector3(.12,.9,STERN_Z-BOW_Z),rail)
-	slab(Transform3D(Basis(),Vector3(0,DECK+.45,STERN_Z+.06)),Vector3(HALF_BEAM*2.0+.2,.9,.12),rail)
-	slab(Transform3D(Basis(),Vector3(0,DECK+.45,BOW_Z-.06)),Vector3(HALF_BEAM*2.0+.2,.9,.12),rail)
-	# The cabin (from the boat model) blocks the middle of the deck.
-	# Narrower than the beam by more than a person each side, so the angler
-	# can walk past it to the bow.
+	# The boat is modelled in Blender (tools/blender/charter_boat.py): a lofted
+	# hull with a hard chine, bevelled wheelhouse, swept rails and strake.
+	# Its materials are replaced here with weathered ones.
+	var boat_root:Node3D=load('res://assets/models/charter_boat.glb').instantiate()
+	add_child(boat_root)
+	_weather(boat_root)
+	# The angler walks on the deck and is kept aboard by the bulwarks.
+	# Deck and bulwark collision follow the hull's taper toward the bow, in
+	# short lengths, so the angler can neither walk off the narrow foredeck
+	# nor stand outside the hull.
+	var n:=16
+	for i in n:
+		var t0:=float(i)/n
+		var t1:=float(i+1)/n
+		var za:=lerpf(HULL_STERN,HULL_BOW,t0)
+		var zb:=lerpf(HULL_STERN,HULL_BOW,t1)
+		var half:=minf(_beam(t0),_beam(t1))-.12
+		if half<.3: break
+		solid(Vector3(0,DECK-.15,(za+zb)*.5),Vector3(half*2.0,.3,absf(zb-za)+.02))
+		for side in [-1.0,1.0]:
+			var wall:=Basis(Vector3.UP,atan2(side*(_beam(t1)-_beam(t0)),zb-za))
+			solid_at(Transform3D(wall,Vector3(side*(half+.06),DECK+.7,(za+zb)*.5)),Vector3(.12,1.4,absf(zb-za)+.05))
+		if i==n-1 or minf(_beam(float(i+2)/n),_beam(t1))-.12<.3:
+			solid(Vector3(0,DECK+.7,zb),Vector3(half*2.0+.2,1.4,.12))
+	solid(Vector3(0,DECK+.7,STERN_Z+.06),Vector3(HALF_BEAM*2.0+.2,1.4,.12))
+	# The cabin blocks the middle of the deck; narrower than the beam by more
+	# than a person each side, so the angler can walk past it to the bow.
 	solid(Vector3(0,DECK+1.4,2.7),Vector3(2.9,2.8,3.8))
+	var c:=Vector3(0,DECK,2.7)
+	for x in [-.35,.35]:
+		var lamp:=SphereMesh.new()
+		lamp.radius=.08
+		lamp.height=.16
+		draw_mesh(self,lamp,c+Vector3(x,4.2,.9),glow('fff3d6',.5))
+	flag(c+Vector3(0,4.6,.9),0.0,Vector2(.8,.5),Color('d8262c'),Color('f2d23a'),4.0)
+	for side in [-1.0,1.0]:
+		var name_plate:=Label3D.new()
+		name_plate.font=preload('res://Gowun.ttf')
+		name_plate.text='푸른여호'
+		name_plate.font_size=64
+		name_plate.pixel_size=.006
+		name_plate.modulate=Color('1f4f93')
+		name_plate.outline_size=0
+		name_plate.double_sided=false
+		name_plate.position=c+Vector3(side*1.48,1.05,0)
+		name_plate.rotation.y=PI*.5*side
+		add_child(name_plate)
 	# A rod holder rail along the stern, as on charter boats.
 	var holder=CylinderMesh.new()
 	holder.top_radius=.035
@@ -104,8 +136,67 @@ func charter_boat():
 	holder.height=.42
 	var holders=[]
 	for i in 6:
-		holders.append(Transform3D(Basis(Vector3.RIGHT,-.5),Vector3(-1.8+i*.72,DECK+.95,STERN_Z-.05)))
+		holders.append(Transform3D(Basis(Vector3.RIGHT,.5),Vector3(-1.8+i*.72,DECK+.95,STERN_Z-.05)))
 	batch(holder,holders,paint('c9ccd0',.3,.7))
+
+## The hull's span along z and its half-breadth at a station t (0 stern ..
+## 1 bow), as in tools/blender/charter_boat.py.
+const HULL_STERN:=STERN_Z+.25
+const HULL_BOW:=BOW_Z-1.3
+static func _beam(t:float)->float:
+	var s:=smoothstep(.55,1.0,t)
+	return (HALF_BEAM+.15)*(1.0-pow(s,1.6))*(1.0-.04*(1.0-t))
+
+## Weathered materials by the Blender material names: chalky gelcoat with rust
+## drips and scratches, slimy antifouling, worn non-slip deck, brushed steel.
+func _weather(root:Node):
+	var tex:=func(n:String)->Texture2D: return load('res://assets/materials/'+n+'.webp')
+	var tri:=func(m:StandardMaterial3D,scale:float):
+		m.uv1_triplanar=true
+		m.uv1_world_triplanar=true
+		m.uv1_scale=Vector3.ONE*scale
+	var made:={}
+	var gel:=func(tint:Color)->StandardMaterial3D:
+		var m:=StandardMaterial3D.new()
+		m.albedo_color=tint
+		m.albedo_texture=tex.call('boat_gelcoat_diff')
+		m.roughness_texture=tex.call('boat_gelcoat_rough')
+		m.roughness=1.0
+		m.normal_enabled=true
+		m.normal_texture=tex.call('boat_gelcoat_nor')
+		m.normal_scale=.5
+		tri.call(m,.35)
+		return m
+	made['gelcoat']=gel.call(Color.WHITE)
+	made['trim']=gel.call(Color('e2e1dc'))
+	made['boot']=gel.call(Color('2a5aa8'))
+	made['roof']=gel.call(Color('3c6fb6'))
+	var anti:=StandardMaterial3D.new()
+	anti.albedo_texture=tex.call('boat_antifoul_diff')
+	anti.roughness=.85
+	tri.call(anti,.5)
+	made['antifoul']=anti
+	var deck:=StandardMaterial3D.new()
+	deck.albedo_color=Color('b9bcb8')
+	deck.albedo_texture=tex.call('concrete_floor_worn_001_diff')
+	deck.normal_enabled=true
+	deck.normal_texture=tex.call('concrete_floor_worn_001_nor')
+	deck.roughness_texture=tex.call('concrete_floor_worn_001_rough')
+	tri.call(deck,.8)
+	made['deck']=deck
+	var steel:=StandardMaterial3D.new()
+	steel.albedo_color=Color('c8cbcd')
+	steel.metallic=.9
+	steel.roughness=.35
+	steel.roughness_texture=tex.call('boat_gelcoat_rough')
+	tri.call(steel,1.5)
+	made['steel']=steel
+	for node in root.find_children('*','MeshInstance3D',true,false):
+		var mi:=node as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var src:=mi.mesh.surface_get_material(i)
+			if src and made.has(src.resource_name):
+				mi.set_surface_override_material(i,made[src.resource_name])
 
 ## Coolers, a bait tray and a life ring on the stern deck.
 func deck_gear():
@@ -134,7 +225,7 @@ func other_boat():
 	d.position=Vector3(140,0,60)
 	d.rotation.y=2.4
 	float_on_water(d,1.0)
-	for boat_at in [b,c]: boat_at.add_child(RockKit.spray(Vector3(0,.3,-4.2),.9))
+	for boat_at in [b,c,d]: boat_at.add_child(RockKit.spray(Vector3(0,.3,-4.2),.9))
 
 ## Gulls over the stern, a few terns further out, sparkle drifting on the
 ## breeze, and fish breaking the surface round the boat.
@@ -153,7 +244,10 @@ func rods():
 	var poses=[]
 	for i in [0,2,5]:
 		var x:float=-1.8+i*.72
-		poses.append(Transform3D(Basis(Vector3.RIGHT,-.62).rotated(Vector3.UP,(x)*.08),Vector3(x,DECK+1.9,STERN_Z+.55)))
+		# Butt in the holder, leaning out over the stern like the holder.
+		var lean:=Basis(Vector3.RIGHT,.5)
+		var butt:=Vector3(x,DECK+.8,STERN_Z-.15)
+		poses.append(Transform3D(lean,butt+lean*Vector3(0,1.3,0)))
 	batch(rod,poses,paint('1d2226',.4))
 
 ## White water round the hull where the swell slaps it, and spray off the

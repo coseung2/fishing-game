@@ -110,7 +110,7 @@ func _ready():
 	shell_beds()
 	stranded_boat()
 	boardwalk()
-	weather({
+	weather({'sky_light':true,
 		'horizon':Vector3(1.0,.74,.52),'zenith':Vector3(.32,.42,.66),
 		'cloud_light':Vector3(1.0,.78,.58),'cloud_dark':Vector3(.56,.46,.52),'cover':Vector2(.28,.64),
 		'ambient':Color('d4bfa6'),'ambient_energy':.74,
@@ -343,18 +343,37 @@ func boardwalk():
 	while z>-30.0:
 		var x:=x0+z*.12
 		for side in [-.8,.8]:
-			posts.append(Transform3D(Basis(),Vector3(x+side,height(x,z)+.2,z)))
+			# From the mud up to the underside of the deck (1.11 m), no higher.
+			var foot:float=height(x+side,z)
+			var tall:=maxf(.1,1.11-foot)
+			posts.append(Transform3D(Basis().scaled(Vector3(1,tall/2.0,1)),Vector3(x+side,foot+tall*.5,z)))
 		z-=2.5
 	batch(post,posts,material(PLANKS[5]))
 	var dir:=Vector3(.12,0,1).normalized()
 	var length:=52.0
 	var mid:=Vector3(x0+(22.0-26.0)*.12,1.15,-4.0)
-	var deck:=BoxMesh.new()
-	deck.size=Vector3(1.8,.08,length)
-	var o=draw_mesh(self,deck,mid,plank)
-	o.rotation.y=atan2(dir.x,dir.z)
-	var rail:=BoxMesh.new()
-	rail.size=Vector3(.06,.06,length)
+	var turn:=Basis(Vector3.UP,atan2(dir.x,dir.z))
+	# The deck is walkable; the posts hold it up from the mud.
+	slab(Transform3D(turn,mid),Vector3(1.8,.08,length),plank)
+	# Handrails on short posts along both edges, with their own collision.
+	var rail_posts=[]
+	var t:=-length*.5
+	while t<=length*.5:
+		for side in [-.85,.85]:
+			rail_posts.append(Transform3D(turn,mid+turn*Vector3(side,.45,t)))
+		t+=2.5
+	var rail_post:=BoxMesh.new()
+	rail_post.size=Vector3(.06,.9,.06)
+	batch(rail_post,rail_posts,material(PLANKS[4]))
 	for side in [-.85,.85]:
-		var r=draw_mesh(self,rail,mid+Vector3(side,.85,0),material(PLANKS[4]))
-		r.rotation.y=atan2(dir.x,dir.z)
+		slab(Transform3D(turn,mid+turn*Vector3(side,.88,0)),Vector3(.06,.06,length),material(PLANKS[4]))
+		solid_at(Transform3D(turn,mid+turn*Vector3(side,.5,0)),Vector3(.08,1.0,length))
+	# A ramp at each end, about 20 degrees, from the deck down to the mud.
+	for end in [-1.0,1.0]:
+		var top:Vector3=mid+dir*(length*.5*end)
+		var foot:Vector3=top+dir*(3.0*end)
+		foot.y=height(foot.x,foot.z)
+		top.y=mid.y+.04
+		var run:Vector3=foot-top
+		var along:=Basis.looking_at(run.normalized(),Vector3.UP)
+		slab(Transform3D(along,(top+foot)*.5-along.y*.04),Vector3(1.6,.08,run.length()+.1),plank)
