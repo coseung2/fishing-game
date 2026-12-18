@@ -86,6 +86,9 @@ var _bite_traits:=Spots.merge_traits(Rigs.bite_traits(),Spots.bite_traits())
 ## What the water is like where this cast lands (Spots), read when the cast
 ## is thrown. Empty at places without spots and in open water.
 var spot_conditions:={}
+## The place and kind of water last told, so a new place always says where
+## the line landed.
+var _spot_place:=''
 var _last_spot:=''
 ## The rig this cast actually fishes with, fixed when the line lands. It is
 ## the chosen rig unless a shop bait stood in for its lure, so the bite odds,
@@ -122,7 +125,7 @@ func set_rig(id: String) -> bool:
 		return false
 	rig=id
 	var about: Dictionary=Rigs.info(id)
-	notice.emit('%s · %s' % [about.title,about.hint])
+	notice.emit('Z · %s · %s' % [about.title,about.hint])
 	return true
 
 func cycle_rig() -> bool:
@@ -153,24 +156,29 @@ func _bite_bait(chosen: String) -> String:
 		return chosen
 	if _managed_cast and not _free_bait:
 		_cast_rig=Rigs.DEFAULT
-		notice.emit('상점 미끼를 쓰는 중이라 이번에는 루어 대신 미끼로 낚아요')
 		return chosen
 	return rig_bait
 
-## Says where the line landed: always next to a fish that just rose, and
-## otherwise only when the kind of water changed since the last cast.
-func _tell_spot() -> void:
-	if spot_conditions.get('rise','')=='near':
-		notice.emit('물고기가 솟은 자리 근처예요 · 수면과 중층 물고기가 잘 물어요')
-		return
+## One notice when the line lands: where it landed (always next to a fish
+## that just rose, otherwise only in a new kind of water or a new place),
+## and that a shop bait is fished on the plain float instead of the lure.
+func _tell_landing() -> void:
+	var swapped:=_cast_rig!=rig
 	var id: String=spot_conditions.get('spot',Spots.OPEN)
-	if id==_last_spot:
-		return
-	_last_spot=id
-	if id==Spots.OPEN:
-		return
-	var about: Dictionary=Spots.SPOTS[id]
-	notice.emit('%s · %s' % [about.title,about.hint])
+	var key:='%s/%s' % [_spot_place,id]
+	var about:={}
+	if spot_conditions.get('rise','')=='near':
+		about=RISE_NEWS
+	elif key!=_last_spot and id!=Spots.OPEN:
+		about=Spots.SPOTS[id]
+	_last_spot=key
+	if swapped:
+		notice.emit(SHOP_BAIT_ON_LURE+('' if about.is_empty() else ' · '+str(about.title)))
+	elif not about.is_empty():
+		notice.emit('%s · %s' % [about.title,about.hint])
+
+const SHOP_BAIT_ON_LURE:='상점 미끼라 이번에는 루어 대신 기본 찌로 낚아요'
+const RISE_NEWS:={'title':'물고기가 솟은 자리 근처예요','hint':'수면과 중층 물고기가 잘 물어요'}
 
 # Terrain-to-water estimate for the HUD, not rig depth or a fight input.
 var cast_depth_m:=0.0
@@ -237,6 +245,7 @@ func click(pressed,player,world):
 			return
 		cast_depth_m=-bed_height
 		spot_conditions=Spots.conditions(world,target,Time.get_ticks_msec())
+		_spot_place=str(world.get('place_id'))
 		stance=player.position
 		phase='flight'
 		timer=0
@@ -276,8 +285,8 @@ func tick(dt,player,tip=null):
 				timer=-randf_range(2.6,5.5)
 				# A working shop decides bait; otherwise B and N choose it for free.
 				var bait_name: String=_cast_loadout['bait'] if _managed_cast and not _free_bait else ('minnow' if minnow_equipped else baits[bait])
-				_tell_spot()
 				var bite_bait:=_bite_bait(bait_name)
+				_tell_landing()
 				var drawn:=_draw_species(bite_bait,_cast_rig)
 				if drawn<0:
 					cancel('여기서는 이 채비에 물 물고기가 없어요')

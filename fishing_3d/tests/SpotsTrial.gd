@@ -25,6 +25,16 @@ func height(x: float, z: float) -> float:
 	if x > 50.0:
 		return -(1.5 + 0.5 * (x - 50.0))
 	return -4.0 if z >= 20.0 else -2.0
+func cast_blocked(_p: Vector3) -> bool:
+	return false
+"""
+
+## An angler standing at the origin of its own eye, facing +z.
+const FAKE_ANGLER := """extends Node3D
+var eye := Node3D.new()
+func _init() -> void:
+	eye.position = Vector3(0, 1.6, 0)
+	add_child(eye)
 """
 
 var checks := 0
@@ -146,22 +156,68 @@ func _run() -> void:
 	actor.cancel()
 	_check(actor.spot_conditions.is_empty(), "cancel forgets the spot")
 
-	# What the angler hears.
+	# What the angler hears when the line lands.
 	notices.clear()
+	actor._spot_place = "mist_valley"
+	actor._last_spot = ""
 	actor.spot_conditions = {"spot": "deep"}
-	actor._tell_spot()
+	actor._tell_landing()
 	_check(notices.size() == 1 and String(notices[0]).begins_with(Spots.SPOTS.deep.title), "landing in new water says so")
-	actor._tell_spot()
+	actor._tell_landing()
 	_check(notices.size() == 1, "the same water is not repeated")
 	actor.spot_conditions = {"spot": "deep", "rise": "near"}
-	actor._tell_spot()
+	actor._tell_landing()
 	_check(notices.size() == 2 and String(notices[1]).contains("솟은"), "a rise close by is always told")
+	actor.spot_conditions = {"spot": "edge", "rise": "near"}
+	actor._tell_landing()
+	actor.spot_conditions = {"spot": "edge"}
+	actor._tell_landing()
+	_check(notices.size() == 3, "water told with a rise is not told again")
 	actor.spot_conditions = {}
-	actor._tell_spot()
-	_check(notices.size() == 2, "open water says nothing")
+	actor._tell_landing()
+	_check(notices.size() == 3, "open water says nothing")
+	actor.spot_conditions = {"spot": "edge"}
+	actor._tell_landing()
+	_check(notices.size() == 4, "back in the same water after open water is told again")
+	actor._spot_place = "fuji_lake"
+	actor._tell_landing()
+	_check(notices.size() == 5, "the same water at a new place is told")
+	actor.set_rig("lure")
+	notices.clear()
+	actor._managed_cast = true
+	actor._free_bait = false
 	actor.spot_conditions = {"spot": "deep"}
-	actor._tell_spot()
-	_check(notices.size() == 3, "back in deep water after open water is told again")
+	actor._bite_bait("shrimp")
+	actor._tell_landing()
+	_check(notices.size() == 1 and String(notices[0]).contains("기본 찌") and String(notices[0]).contains(Spots.SPOTS.deep.title),
+		"a shop bait on a lure and new water share one notice")
+	actor._managed_cast = false
+	actor.set_rig(Rigs.DEFAULT)
+
+	# A real cast reads the spot where it lands and draws with it.
+	var angler_script := GDScript.new()
+	angler_script.source_code = FAKE_ANGLER
+	_check(angler_script.reload() == OK, "fake angler compiles")
+	var angler: Node3D = angler_script.new()
+	root.add_child(angler)
+	angler.position = Vector3(0, 0, 5)
+	angler.rotation.y = PI
+	world.set("last_rise", {})
+	actor.species_weights = MapCatalog.find("mist_valley").species
+	actor._last_spot = ""
+	notices.clear()
+	actor.bail_open = true
+	actor.click(true, angler, world)
+	actor.power = 0.5
+	actor.click(false, angler, world)
+	_check(actor.phase == "flight" and actor.spot_conditions == {"spot": "deep"} and actor._spot_place == "mist_valley",
+		"a cast into deep water reads the spot when thrown")
+	actor.tick(0.7, angler)
+	_check(actor.phase == "wait" and float(MapCatalog.find("mist_valley").species[actor.index]) > 0.0,
+		"the fish drawn on landing lives at the place")
+	_check(notices.size() == 1 and String(notices[0]).begins_with(Spots.SPOTS.deep.title), "the landing says where the line is")
+	actor.cancel()
+	angler.free()
 
 	# The map records rises.
 	var has_last_rise := false
