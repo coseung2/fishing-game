@@ -1,0 +1,55 @@
+{
+  "species_id": "tiger_shovelnose",
+  "name": "타이거쇼벨노즈",
+  "region_key": "tropical",
+  "habitats": [
+    "amazon_blackwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 150,
+  "appeal": 27,
+  "color": "#8b7355",
+  "speed": 0.78,
+  "difficulty": 68,
+  "pattern": "dash",
+  "depth_min": 1.0,
+  "depth_max": 12.0,
+  "body_group": "catfish_like",
+  "nominal_cm": 60,
+  "grams_per_cm3": 0.00887,
+  "leaps": false,
+  "model": "tiger_shovelnose",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.96,
+      "contrast": 1.03,
+      "mark_gain": 0.92
+    },
+    "big": {
+      "saturation": 1.06,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.08,
+      "contrast": 1.12,
+      "tint": [
+        1.02,
+        0.98,
+        0.93
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.5,
+    "blotch": 0.14,
+    "marks": 0.8,
+    "warmth": 1.15,
+    "build": 0.95
+  }
+}

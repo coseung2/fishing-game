@@ -1,0 +1,53 @@
+{
+  "species_id": "payara",
+  "name": "파야라",
+  "region_key": "tropical",
+  "habitats": [
+    "amazon_blackwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 130,
+  "appeal": 22,
+  "color": "#aab6bd",
+  "speed": 1.35,
+  "difficulty": 70,
+  "pattern": "dash",
+  "depth_min": 0.5,
+  "depth_max": 8.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 60,
+  "grams_per_cm3": 0.01499,
+  "leaps": true,
+  "model": "payara",
+  "looks": {
+    "young": {
+      "light": 1.07,
+      "saturation": 0.94
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.1,
+      "contrast": 1.1,
+      "tint": [
+        0.98,
+        1.0,
+        1.05
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.4,
+    "blotch": 0.16,
+    "marks": 0.85,
+    "warmth": 1.0,
+    "build": 0.95
+  }
+}

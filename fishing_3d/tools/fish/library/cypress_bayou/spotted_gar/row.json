@@ -1,0 +1,54 @@
+{
+  "species_id": "spotted_gar",
+  "name": "점박이가아",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "cypress_bayou"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 46,
+  "appeal": 18,
+  "color": "#78653e",
+  "speed": 1.05,
+  "difficulty": 58,
+  "pattern": "dash",
+  "depth_min": 0.5,
+  "depth_max": 4.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 50,
+  "grams_per_cm3": 0.00688,
+  "leaps": true,
+  "model": "spotted_gar",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.92
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.1,
+      "contrast": 1.12,
+      "tint": [
+        1.03,
+        1.0,
+        0.94
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.5,
+    "blotch": 0.16,
+    "marks": 0.8,
+    "freckle": 0.35,
+    "warmth": 1.15,
+    "build": 0.9
+  }
+}
