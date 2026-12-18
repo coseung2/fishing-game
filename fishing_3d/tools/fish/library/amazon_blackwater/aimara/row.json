@@ -1,0 +1,53 @@
+{
+  "species_id": "aimara",
+  "name": "아이마라",
+  "region_key": "tropical",
+  "habitats": [
+    "amazon_blackwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 115,
+  "appeal": 20,
+  "color": "#4a4034",
+  "speed": 1.05,
+  "difficulty": 72,
+  "pattern": "dive",
+  "depth_min": 0.5,
+  "depth_max": 6.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 60,
+  "grams_per_cm3": 0.01262,
+  "leaps": false,
+  "model": "aimara",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.92
+    },
+    "big": {
+      "saturation": 1.06,
+      "contrast": 1.06
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.12,
+      "contrast": 1.12,
+      "tint": [
+        1.04,
+        0.98,
+        0.92
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.45,
+    "blotch": 0.28,
+    "marks": 0.95,
+    "warmth": 1.15,
+    "build": 1.0
+  }
+}

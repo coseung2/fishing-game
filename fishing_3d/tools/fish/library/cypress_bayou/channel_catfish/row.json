@@ -1,0 +1,56 @@
+{
+  "species_id": "channel_catfish",
+  "name": "채널메기",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "cypress_bayou"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 46,
+  "appeal": 8,
+  "color": "#737a70",
+  "speed": 0.62,
+  "difficulty": 50,
+  "pattern": "dive",
+  "depth_min": 1.0,
+  "depth_max": 8.0,
+  "body_group": "catfish_like",
+  "nominal_cm": 45,
+  "grams_per_cm3": 0.00861,
+  "leaps": false,
+  "model": "channel_catfish",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.96,
+      "contrast": 1.05,
+      "mark_gain": 0.92
+    },
+    "big": {
+      "saturation": 1.04,
+      "contrast": 1.04
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.08,
+      "contrast": 1.1,
+      "tint": [
+        1.02,
+        0.99,
+        0.92
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.8,
+    "blotch": 0.16,
+    "marks": 0.85,
+    "freckle": 0.45,
+    "warmth": 1.15,
+    "build": 0.95
+  }
+}

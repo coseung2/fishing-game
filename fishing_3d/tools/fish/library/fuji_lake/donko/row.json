@@ -1,0 +1,56 @@
+{
+  "species_id": "donko",
+  "name": "돈코",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "fuji_lake"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 18,
+  "appeal": 5,
+  "color": "#7a6444",
+  "speed": 0.65,
+  "difficulty": 32,
+  "pattern": "steady",
+  "depth_min": 0.5,
+  "depth_max": 3.5,
+  "body_group": "carp_like",
+  "nominal_cm": 13,
+  "grams_per_cm3": 0.01392,
+  "leaps": false,
+  "model": "donko",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.92,
+      "mark_gain": 0.95
+    },
+    "big": {
+      "light": 0.95,
+      "contrast": 1.06,
+      "mark_gain": 1.05
+    },
+    "trophy": {
+      "light": 0.88,
+      "contrast": 1.12,
+      "mark_gain": 1.1,
+      "tint": [
+        1.0,
+        0.98,
+        0.92
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.8,
+    "blotch": 0.42,
+    "marks": 0.95,
+    "warmth": 1.2,
+    "build": 1.0,
+    "freckle": 0.2
+  }
+}

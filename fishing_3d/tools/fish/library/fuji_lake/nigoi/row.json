@@ -1,0 +1,52 @@
+{
+  "species_id": "nigoi",
+  "name": "니고이",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "fuji_lake"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 40,
+  "appeal": 7,
+  "color": "#9aa098",
+  "speed": 0.95,
+  "difficulty": 46,
+  "pattern": "dive",
+  "depth_min": 3.0,
+  "depth_max": 12.0,
+  "body_group": "carp_like",
+  "nominal_cm": 30,
+  "grams_per_cm3": 0.01017,
+  "leaps": false,
+  "model": "nigoi",
+  "looks": {
+    "young": {
+      "light": 1.06,
+      "saturation": 0.9
+    },
+    "big": {
+      "saturation": 1.04,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "contrast": 1.1,
+      "tint": [
+        0.98,
+        1.0,
+        0.97
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.9,
+    "blotch": 0.2,
+    "marks": 0.8,
+    "warmth": 1.15,
+    "build": 0.95
+  }
+}

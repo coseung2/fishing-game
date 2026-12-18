@@ -1,0 +1,52 @@
+{
+  "species_id": "ddeokbungeo",
+  "name": "떡붕어",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "fuji_lake"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "common",
+  "value": 18,
+  "appeal": 5,
+  "color": "#c9cfd2",
+  "speed": 0.72,
+  "difficulty": 28,
+  "pattern": "steady",
+  "depth_min": 1.0,
+  "depth_max": 6.0,
+  "body_group": "carp_like",
+  "nominal_cm": 25,
+  "grams_per_cm3": 0.01219,
+  "leaps": false,
+  "model": "ddeokbungeo",
+  "looks": {
+    "young": {
+      "light": 1.08,
+      "saturation": 0.92
+    },
+    "big": {
+      "saturation": 1.04,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "contrast": 1.1,
+      "tint": [
+        1.02,
+        1.0,
+        0.95
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.5,
+    "blotch": 0.16,
+    "marks": 0.85,
+    "warmth": 1.0,
+    "build": 1.0
+  }
+}

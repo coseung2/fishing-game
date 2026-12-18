@@ -1,0 +1,20 @@
+{
+  "preset": "seabass",
+  "sha256": "dec4a627cb7afa58d60d0177f86f277f64a15f8de6fef17d7d5a843acfe759b3",
+  "strength": 0.65,
+  "flip": false,
+  "warnings": [],
+  "bright_before": 0.0,
+  "bright_after": 0.0,
+  "status": "needs_visual_review",
+  "bytes": 985152,
+  "runtime_budget": {
+    "bytes": 985152,
+    "target_bytes": 1000000,
+    "hard_cap_bytes": 1500000,
+    "status": "within_target",
+    "over_target_bytes": 0
+  },
+  "model_checks": 229,
+  "visual_review": "passed 2026-12-18"
+}

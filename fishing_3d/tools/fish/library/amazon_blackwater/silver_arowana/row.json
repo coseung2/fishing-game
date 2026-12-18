@@ -1,0 +1,53 @@
+{
+  "species_id": "silver_arowana",
+  "name": "실버아로와나",
+  "region_key": "tropical",
+  "habitats": [
+    "amazon_blackwater"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "rare",
+  "value": 120,
+  "appeal": 24,
+  "color": "#b7c0c4",
+  "speed": 1.15,
+  "difficulty": 62,
+  "pattern": "dash",
+  "depth_min": 0.3,
+  "depth_max": 4.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 60,
+  "grams_per_cm3": 0.00628,
+  "leaps": true,
+  "model": "silver_arowana",
+  "looks": {
+    "young": {
+      "light": 1.07,
+      "saturation": 0.94
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "light": 0.9,
+      "saturation": 1.12,
+      "contrast": 1.1,
+      "tint": [
+        1.03,
+        1.0,
+        0.97
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.35,
+    "blotch": 0.12,
+    "marks": 0.7,
+    "warmth": 1.05,
+    "build": 0.92
+  }
+}

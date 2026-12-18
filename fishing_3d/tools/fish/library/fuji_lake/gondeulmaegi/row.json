@@ -1,0 +1,51 @@
+{
+  "species_id": "gondeulmaegi",
+  "name": "곤들매기",
+  "region_key": "mid_latitude",
+  "habitats": [
+    "fuji_lake"
+  ],
+  "baits": [
+    "worm",
+    "shrimp"
+  ],
+  "rarity": "uncommon",
+  "value": 58,
+  "appeal": 11,
+  "color": "#a89a76",
+  "speed": 1.15,
+  "difficulty": 50,
+  "pattern": "dash",
+  "depth_min": 1.0,
+  "depth_max": 8.0,
+  "body_group": "minnow_like",
+  "nominal_cm": 25,
+  "grams_per_cm3": 0.00631,
+  "leaps": true,
+  "model": "gondeulmaegi",
+  "looks": {
+    "young": {
+      "saturation": 0.86,
+      "light": 1.06
+    },
+    "big": {
+      "saturation": 1.05,
+      "contrast": 1.05
+    },
+    "trophy": {
+      "saturation": 1.14,
+      "contrast": 1.08,
+      "tint": [
+        1.06,
+        0.98,
+        0.9
+      ]
+    }
+  },
+  "vary": {
+    "shift": 0.5,
+    "blotch": 0.2,
+    "marks": 0.9,
+    "warmth": 1.15
+  }
+}

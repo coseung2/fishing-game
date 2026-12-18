@@ -1,0 +1,24 @@
+{
+  "preset": "common_carp",
+  "sha256": "1a5324b3d4e4fd66920d7c294dac7b1dbcc6faab77951dbe4db04abe55764314",
+  "strength": 0.65,
+  "flip": false,
+  "warnings": [
+    "over 1 MB: manual visual and map load review required; no registration proposal"
+  ],
+  "bright_before": 0.0014943469174060681,
+  "bright_after": 4.4512461369542455e-05,
+  "status": "needs_visual_review",
+  "bytes": 938800,
+  "runtime_budget": {
+    "bytes": 1010822,
+    "target_bytes": 1000000,
+    "hard_cap_bytes": 1500000,
+    "status": "exception_candidate",
+    "over_target_bytes": 10822,
+    "reason": "세로 띠와 지느러미 점줄무늬, 고운 비늘 보존"
+  },
+  "model_checks": 229,
+  "recompressed_quality": 84,
+  "visual_review": "passed 2026-12-18"
+}
