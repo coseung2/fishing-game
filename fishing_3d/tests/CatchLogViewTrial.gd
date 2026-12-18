@@ -6,7 +6,7 @@ extends SceneTree
 ## that the test removes.
 const CatchLog := preload("res://scripts/records/CatchLog.gd")
 const View := preload("res://scripts/records/CatchLogView.gd")
-const Panel := preload("res://scripts/records/CatchLogPanel.gd")
+const LogPanel := preload("res://scripts/records/CatchLogPanel.gd")
 
 var checks := 0
 var failures := 0
@@ -74,7 +74,7 @@ func _run() -> void:
 	_check(View.learned(book, "crucian_carp") == PackedStringArray(["장소 · 산빛 저수지, 솔개 물굽이", "자리 · 물가 가장자리", "채비 · 찌 채비 · 기본, 찌 채비 · 얕게", "미끼 · 지렁이, 새우"]), "a fish's learned conditions in words: %s" % str(View.learned(book, "crucian_carp")))
 
 	# The page.
-	var page := Panel.new()
+	var page := LogPanel.new()
 	page.show_list(book, catalog)
 	_check(page.shown()[0] == "조과 일지 · 3마리" and page.shown().slice(1) == listed, "the page lists the fish")
 	page.show_fish(book, catalog, "crucian_carp", carp_name)
