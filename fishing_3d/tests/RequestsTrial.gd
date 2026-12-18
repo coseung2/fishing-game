@@ -11,7 +11,6 @@ const BiteModel := preload("res://scripts/fishing/BiteModel.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
 const Rigs := preload("res://scripts/fishing/Rigs.gd")
 const Spots := preload("res://scripts/fishing/Spots.gd")
-const Styles := preload("res://scripts/fishing/Styles.gd")
 const SizeClass := preload("res://scripts/data/SizeClass.gd")
 
 var checks := 0
@@ -34,17 +33,12 @@ func _lives_at(catalog: Array, place: String, row: int) -> bool:
 	return not at.is_empty() and BiteModel.place_share(at.species, catalog[row], row) > 0.0
 
 
-## True when the spot raises the fish's bites: through the kind of water it
-## feeds in (Spots.BY_COLUMN), or through a place's way of fishing (Styles).
+## True when the spot raises the fish's bites in the kind of water it feeds
+## in (Spots.BY_COLUMN), whatever rig is cast. A place's way of fishing
+## (Styles) needs a matching rig too, so it does not count here.
 func _spot_suits(species_id: String, spot: String) -> bool:
 	var column := str(Rigs.FEEDS.get(species_id, ""))
-	if Spots.BY_COLUMN.has(column) and float(Spots.BY_COLUMN[column].get(spot, 0.0)) > 1.0:
-		return true
-	for place in Styles.STYLES:
-		for rule in Styles.STYLES[place].rules:
-			if rule.species.has(species_id) and float(rule.species[species_id]) > 1.0 and spot in rule.spots:
-				return true
-	return false
+	return Spots.BY_COLUMN.has(column) and float(Spots.BY_COLUMN[column].get(spot, 0.0)) > 1.0
 
 
 func _run() -> void:
@@ -120,6 +114,9 @@ func _run() -> void:
 	_check(Requests.news(before, book, catalog).is_empty(), "a catch that finishes nothing has no news")
 	var misspelt := {"id": "crucian_huge", "title": "붕어 낚기", "species": "crucian_carp", "size": "huge"}
 	_check(Requests.size_cm(catalog, misspelt) == 0.0 and not Requests.done(book, catalog, misspelt), "an unknown size counts no catch")
+	var young := {"id": "crucian_young", "title": "붕어 낚기", "species": "crucian_carp", "size": "young"}
+	_check(Requests.size_cm(catalog, young) == 0.0 and not Requests.done(book, catalog, young), "a size request asks adult and up")
+	_check(not _spot_suits("mandarin_fish", "edge") and _spot_suits("mandarin_fish", "dropoff"), "the mandarin fish's spot suits the water it feeds in")
 
 	book.add({"species": "shiri", "cm": 10.0, "place": "sanbit_reservoir", "rig": "float", "bait": "worm"})
 	_check(not Requests.done(book, catalog, Requests.find("shiri_mist")), "a shiri elsewhere does not count")
