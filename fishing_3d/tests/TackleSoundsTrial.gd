@@ -100,12 +100,12 @@ func spool_checks() -> void:
 	var creep := TackleSounds.new()
 	creep.begin(20.0)
 	var crept := []
-	var at := 20.0
+	var crept_at := 20.0
 	for i in 20:
-		at -= 0.07
-		crept.append(creep.feed(at))
-		at += 0.02
-		crept.append(creep.feed(at))
+		crept_at -= 0.07
+		crept.append(creep.feed(crept_at))
+		crept_at += 0.02
+		crept.append(creep.feed(crept_at))
 	check(count(crept, TackleSounds.REEL) == 2 and count(crept, TackleSounds.DRAG) == 0, "1 m wound in net, with a little given back each turn, clicks the ratchet for the net run only: %s" % str(crept))
 	var rock := TackleSounds.new()
 	rock.begin(20.0)
