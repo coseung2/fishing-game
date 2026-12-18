@@ -1,5 +1,40 @@
 extends 'res://maps/MapBase.gd'
 ## 산빛 저수지: the original map. Its terrain, pier, lodge and forest are unchanged.
+
+# Sanbit-only looks. Clear is the actual material/environment state captured
+# before the first nonclear write, not a fourth set of duplicated defaults.
+const SANBIT_WEATHER_VERSION := "sanbit-uniforms-v1"
+const _WEATHER_LABELS := ["맑음", "노을", "아침 안개"]
+const _WEATHER_SKY_PARAMS := [&"horizon", &"zenith", &"cloud_light", &"cloud_dark", &"cover"]
+const _WEATHER_WATER_PARAMS := [&"deep", &"shallow", &"reflect_far", &"reflect_near"]
+const _WEATHER_LOOKS := [
+	{
+		"sky": [Vector3(.90,.65,.42), Vector3(.27,.42,.56),
+			Vector3(.95,.79,.61), Vector3(.47,.45,.43), Vector2(.31,.73)],
+		"water": [Vector3(.063,.126,.128), Vector3(.053,.113,.116),
+			Vector3(.92,.90,.82), Vector3(.91,.90,.85)],
+		"fog": .0073, "fog_color": Color("b39b84"),
+		"ambient": Color("d6c8bb"), "ambient_energy": .69,
+		"sun": Color("ffbd7c"), "sun_energy": .94
+	},
+	{
+		"sky": [Vector3(.65,.73,.77), Vector3(.44,.55,.64),
+			Vector3(.79,.82,.83), Vector3(.58,.66,.70), Vector2(.21,.63)],
+		"water": [Vector3(.070,.142,.153), Vector3(.058,.132,.149),
+			Vector3(.84,.90,.95), Vector3(.86,.92,.96)],
+		"fog": .019, "fog_color": Color("b8c9ce"),
+		"ambient": Color("d7e3e6"), "ambient_energy": .71,
+		"sun": Color("f0f3f1"), "sun_energy": .62
+	}
+]
+var _weather_mode := 0
+var _weather_applied := 0
+var _weather_aquarium := false
+var _weather_clear: Dictionary = {}
+var _weather_env: Environment
+var _weather_sky: ShaderMaterial
+var _weather_water: ShaderMaterial
+
 func shore(x,z):
 	return Vector2(x,z).length()-37+noise.get_noise_2d(x,z)*minf(9,absf(x)*.83)
 func height(x,z):
@@ -225,6 +260,60 @@ func atmosphere():
 	mirror.cull_mask=1
 	mirror.current=true
 	m.set_shader_parameter('surface',reflection.get_texture())
+	_weather_env=env
+	_weather_sky=sky
+	_weather_water=m
+
+## One accepted key press applies one look. No per-frame shader writes/tween.
+func cycle_sanbit_weather(reset: bool) -> String:
+	var selected := 0 if reset else (_weather_mode + 1) % _WEATHER_LABELS.size()
+	if _weather_aquarium or not _present_sanbit_weather(selected):
+		return ""
+	_weather_mode=selected
+	return _WEATHER_LABELS[selected]
+
+## The aquarium shares the lake's World3D. Restore its ordinary lighting
+## before the tank camera is made current, without changing the selected look.
+func set_sanbit_weather_aquarium(active: bool) -> void:
+	if _present_sanbit_weather(0 if active else _weather_mode):
+		_weather_aquarium=active
+
+func _weather_read_raw(mat: ShaderMaterial, names: Array) -> Array:
+	var values: Array = []
+	for uniform: StringName in names:
+		values.append(mat.get_shader_parameter(uniform))
+	return values
+
+func _present_sanbit_weather(selected: int) -> bool:
+	if selected==_weather_applied:
+		return true
+	if _weather_env==null or _weather_sky==null or _weather_water==null:
+		return false
+	if _weather_applied==0:
+		_weather_clear={
+			"sky": _weather_read_raw(_weather_sky,_WEATHER_SKY_PARAMS),
+			"water": _weather_read_raw(_weather_water,_WEATHER_WATER_PARAMS),
+			"fog": _weather_env.fog_density, "fog_color": _weather_env.fog_light_color,
+			"ambient": _weather_env.ambient_light_color, "ambient_energy": _weather_env.ambient_light_energy,
+			"sun": sun.light_color, "sun_energy": sun.light_energy
+		}
+	var look: Dictionary = _weather_clear if selected==0 else _WEATHER_LOOKS[selected-1]
+	# The original ShaderMaterials never leave their owners. Passing an actual
+	# null here removes our override and restores that stock shader's default.
+	for i in _WEATHER_SKY_PARAMS.size():
+		_weather_sky.set_shader_parameter(_WEATHER_SKY_PARAMS[i],look.sky[i])
+	for i in _WEATHER_WATER_PARAMS.size():
+		_weather_water.set_shader_parameter(_WEATHER_WATER_PARAMS[i],look.water[i])
+	_weather_env.fog_density=look.fog
+	_weather_env.fog_light_color=look.fog_color
+	_weather_env.ambient_light_color=look.ambient
+	_weather_env.ambient_light_energy=look.ambient_energy
+	sun.light_color=look.sun
+	sun.light_energy=look.sun_energy
+	_weather_applied=selected
+	if selected==0:
+		_weather_clear.clear()
+	return true
 
 func cast_blocked(target:Vector3)->bool:
 	return absf(target.x)<1.6 and target.z>22.7
