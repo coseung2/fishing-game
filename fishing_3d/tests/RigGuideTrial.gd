@@ -35,6 +35,11 @@ func _same(a: float, b: float) -> bool:
 	return is_equal_approx(a, b)
 
 
+## The rig the Z guide expects for a rig id, read the way set_rig reads it.
+func _guide(actor: Object, id: String) -> String:
+	return actor._guide_rig(id, str(Rigs.info(id).bait))
+
+
 func _run() -> void:
 	var actor = Angler.new()
 	actor.notice.connect(func(text): notices.append(text))
@@ -141,7 +146,7 @@ func _run() -> void:
 	actor._cast_loadout = {"bait": "shrimp"}
 	_check(actor._guide_bait() == "shrimp", "the guide reads the bait a working shop handed out")
 	# A lure picked while the shop hands out bait is fished on the plain float.
-	_check(actor._guide_rig("lure") == Rigs.DEFAULT and actor._guide_rig("bottom") == "bottom", "the shop's bait keeps the lure on the plain float only")
+	_check(_guide(actor, "lure") == Rigs.DEFAULT and _guide(actor, "bottom") == "bottom", "the shop's bait keeps the lure on the plain float only")
 	actor.set_rig("lure")
 	var shop_line := RigGuide.line(catalog, breakwater, Rigs.DEFAULT, traits, "shrimp")
 	var shop_notice := "Z · %s · %s" % [Rigs.info("lure").title, Angler.SHOP_BAIT_ON_LURE + ("" if shop_line.is_empty() else " · " + shop_line)]
@@ -149,18 +154,21 @@ func _run() -> void:
 	_check(actor.rig == "lure", "the lure stays chosen for casts the shop leaves free")
 	actor._free_bait = true
 	_check(actor._guide_bait() == "worm", "a free cast goes back to the bait chosen with B")
-	_check(actor._guide_rig("lure") == "lure", "a free cast fishes the lure")
+	_check(_guide(actor, "lure") == "lure", "a free cast fishes the lure")
 	actor.set_rig("lure")
 	var lure_line := RigGuide.line(catalog, breakwater, "lure", traits, "worm")
 	_check(notices[-1] == "Z · %s · %s" % [Rigs.info("lure").title, Rigs.info("lure").hint if lure_line.is_empty() else lure_line], "Z on the lure with a free cast speaks for the lure")
-	# The guide and the cast pick the same rig for every rig and bait source.
-	for source in [[false, false], [true, false], [true, true]]:
+	# The guide and the cast pick the same rig for every rig and bait source:
+	# [managed cast, free bait]. Outside a managed cast the free-bait flag
+	# changes nothing; inside one, only the shop's paid bait keeps the lure
+	# on the plain float.
+	for source in [[false, false], [false, true], [true, false], [true, true]]:
 		actor._managed_cast = source[0]
 		actor._free_bait = source[1]
 		for id in Rigs.ORDER:
 			actor.rig = id
 			actor._bite_bait(actor._guide_bait())
-			_check(actor._cast_rig == actor._guide_rig(id), "the guide and the cast agree on %s (shop %s, free %s)" % [id, source[0], source[1]])
+			_check(actor._cast_rig == _guide(actor, id), "the guide and the cast agree on %s (shop %s, free %s)" % [id, source[0], source[1]])
 	actor._managed_cast = false
 	actor._free_bait = false
 	actor.species_weights = sanbit

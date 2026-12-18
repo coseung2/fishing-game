@@ -19,7 +19,7 @@ const LIST := [
 	{"id": "kinds_5", "title": "물고기 5종 낚기", "kinds": 5},
 	{"id": "shiri_mist", "title": "물안개 계곡에서 쉬리 낚기", "species": "shiri", "place": "mist_valley"},
 	{"id": "carp_bottom", "title": "바닥 채비로 중위도 잉어 낚기", "species": "mid_latitude_carp", "field": "rig", "value": "bottom"},
-	{"id": "mandarin_edge", "title": "물가 가장자리에서 쏘가리 낚기", "species": "mandarin_fish", "field": "spot", "value": "edge"},
+	{"id": "mandarin_dropoff", "title": "깊어지는 골에서 쏘가리 낚기", "species": "mandarin_fish", "field": "spot", "value": "dropoff"},
 	{"id": "bass_breakwater", "title": "솔바람항 방파제에서 중위도 농어 낚기", "species": "mid_latitude_bass", "place": "estuary_breakwater"},
 	{"id": "crucian_big", "title": "붕어 대물 낚기", "species": "crucian_carp", "size": "big"},
 	{"id": "kinds_10", "title": "물고기 10종 낚기", "kinds": 10},
@@ -37,10 +37,7 @@ static func find(id: String) -> Dictionary:
 
 
 static func _row(catalog: Array, species_id: String) -> int:
-	for i in catalog.size():
-		if catalog[i] is Dictionary and str(catalog[i].get("species_id", "")) == species_id:
-			return i
-	return -1
+	return CatchLog.catalog_row(catalog, species_id)
 
 
 ## The shortest length that counts for a size request, or 0 when the fish or
@@ -72,8 +69,8 @@ static func done(book: CatchLog, catalog: Array, request: Dictionary) -> bool:
 	if request.has("field"):
 		return str(request.value) in book.learned(fish).get(str(request.field), [])
 	if request.has("size"):
-		var row := _row(catalog, fish)
-		return row >= 0 and SizeClass.of(row, float(top.cm)) >= SizeClass.KEYS.find(str(request.size))
+		var cm := size_cm(catalog, request)
+		return cm > 0.0 and float(top.cm) >= cm
 	return true
 
 
