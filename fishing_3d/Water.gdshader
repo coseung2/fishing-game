@@ -24,6 +24,9 @@ uniform float shore_fade = 1.4;
 uniform float shore_foam = 0.35;
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 uniform sampler2D bed_depth : hint_depth_texture, filter_nearest;
+// Photoreal tier: scales the wind chop and the reflected-sky banding. 1.0
+// (default) keeps the old water; places set calmer values in their spec air.
+uniform float wave_strength = 1.0;
 // The colours above are authored for Compatibility's sRGB output.
 vec3 lin(vec3 c) {
 	return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045)));
@@ -81,11 +84,17 @@ void fragment() {
 	float resolved = 1.0 - smoothstep(0.55, 1.65, fwidth(phase));
 	float wind_wave = sin(phase) * resolved;
 	float wind_slope = cos(phase) * resolved * (0.84 + 0.38 * l);
+	float wav = 1.0;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	wav = wave_strength;
+	wind_wave *= wav;
+	wind_slope *= wav;
+#endif
 
 	// Keep the gameplay ring's spread, lifetime, and signal strength.
 	float dist = length(wp.xz - ring.xy) - ring.z * 1.23;
 	float ripple = sin(dist * 21.0) * exp(-abs(dist) * 3.0) * (1.0 - smoothstep(0.0, 3.0, ring.z));
-	vec2 legacy_offset = vec2(g * 0.009, 0.043 * (f + 0.55 * g + 0.7 * l + 0.59 * ripple));
+	vec2 legacy_offset = vec2(g * 0.009 * wav, 0.043 * (wav * (f + 0.55 * g + 0.7 * l) + 0.59 * ripple));
 	vec2 wind_offset = vec2(wind_slope * 0.004, 0.014 * wind_slope + 0.043 * 0.59 * ripple);
 	vec2 uv = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y)
 		+ mix(legacy_offset, wind_offset, near_water) * smoothstep(0.0, 0.16, downward);
