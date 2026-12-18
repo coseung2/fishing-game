@@ -11,10 +11,6 @@ const Spots := preload("res://scripts/fishing/Spots.gd")
 const Styles := preload("res://scripts/fishing/Styles.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
 
-## Places that have a way of fishing, by name.
-const STYLED := ["mist_valley", "solgae_bend", "estuary_breakwater", "cypress_bayou",
-	"fuji_lake", "amazon_blackwater", "casimbu_riffle", "tidal_flat", "open_sea", "jeju_rocks"]
-
 var checks := 0
 var failures := 0
 var notices: Array = []
@@ -55,12 +51,14 @@ func _run() -> void:
 	actor.notice.connect(func(text): notices.append(text))
 	var catalog: Array = actor.catalog
 
-	# Which places have a way of fishing.
-	for place in MapCatalog.PLACES:
-		_check(Styles.has_style(place.id) == (place.id in STYLED), "%s has a way of fishing exactly when listed" % place.id)
-	_check(Styles.STYLES.size() == STYLED.size(), "no way of fishing for a place that does not exist")
-	for id in STYLED:
-		_check(id in Spots.PLACES, "%s reads spots, which its way needs" % id)
+	# Every place that reads spots has a way of fishing, and only those do.
+	var styled_places: Array = Styles.STYLES.keys()
+	styled_places.sort()
+	var spot_places: Array = Spots.PLACES.duplicate()
+	spot_places.sort()
+	_check(styled_places == spot_places, "ways of fishing are exactly the places that read spots")
+	for id in styled_places:
+		_check(MapCatalog.index_of(id) >= 0, "%s is a real place" % id)
 	_check(not Styles.has_style("sanbit_reservoir"), "Sanbit keeps its plain draw")
 
 	# The rules name real fish of their own place, real rigs and named water.
