@@ -73,7 +73,7 @@ func current_page() -> int:
 
 func page_missing_rows() -> int:
 	var known := {}
-	for rec in lake.records:
+	for rec in lake.catch_view():
 		known[int(rec.get("id", -1))] = true
 	var page := current_page()
 	var size := page_size()
@@ -253,8 +253,10 @@ func exercise_new_species(path: String) -> void:
 		result(id, cm)
 		tap(KEY_1)
 		expected_records += 1
-		check(lake.screen == "play" and lake.records.size() == expected_records
-			and int(lake.records.back().get("id", -1)) == id and lake.records.back().get("place") == "bag",
+		# Row 9+ goes to the separate v2 history; the book reads both.
+		check(lake.screen == "play" and lake.catch_view().size() == expected_records
+			and int(lake.catch_view().back().get("id", -1)) == id and lake.catch_view().back().get("place") == "bag"
+			and lake.records.size() == 4,
 			"new species recorded %d" % id)
 		discovered += 1
 		book(discovered)
@@ -263,8 +265,8 @@ func exercise_new_species(path: String) -> void:
 		enter()
 	lake.free()
 	await mount(path)
-	check(lake.records.size() == expected_records and lake.tank.get_child_count() == 5, "new species reload from disk")
-	var digest := FileAccess.get_sha256(path)
+	check(lake.catch_view().size() == expected_records and lake.tank.get_child_count() == 5, "new species reload from disk")
+	var digest := FileAccess.get_sha256(path) + FileAccess.get_sha256(path.get_basename() + ".collection-v2.json")
 	enter()
 	tap(KEY_J)
 	check(lake.screen == "book" and lake.status.text == "산빛 저수지     /     %d종 중 %d종 발견     /     트로피 0마리" % [species_count, discovered], "new species reload discovery")
@@ -276,7 +278,7 @@ func exercise_new_species(path: String) -> void:
 		check(size > 0 and current_page() == target_page and lake.hint.text.contains(new_species_row(id)), "new species persisted row %d" % id)
 	check(size > 0 and lake.hint.text.count("미발견") == page_missing_rows(), "new species undiscovered rows")
 	enter()
-	check(FileAccess.get_sha256(path) == digest, "new species viewing returns to play")
+	check(FileAccess.get_sha256(path) + FileAccess.get_sha256(path.get_basename() + ".collection-v2.json") == digest, "new species viewing returns to play")
 
 func run() -> void:
 	if DisplayServer.get_name() != "headless":
@@ -292,6 +294,9 @@ func run() -> void:
 	lake.free()
 	for file in [path, path + ".bak"]:
 		check(DirAccess.remove_absolute(file) == OK, "remove trial journal file")
+	for suffix in ["", ".bak"]:
+		var extended: String = path.get_basename() + ".collection-v2.json" + suffix
+		if FileAccess.file_exists(extended): DirAccess.remove_absolute(extended)
 	check(DirAccess.remove_absolute(folder) == OK, "remove trial directory")
 	var extra := species_count - GOLDEN_COUNT
 	var expected_checks: int = GOLDEN_CHECKS + (10 * extra + 7 if extra > 0 else 0)
