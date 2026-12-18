@@ -48,6 +48,30 @@ Poly Haven CC0 2K 원본(JPG)을 저장소 밖 `~/Sanbit-originals/photoreal`에
 | sandy_gravel_diff_2k.jpg | 3591270 | 4cc3886a5c346201a0b13ac70d556cb9eba58e4b8a1c7f169940808cca245ec9 |
 | sandy_gravel_nor_gl_2k.jpg | 5102712 | 5440c7681aca746d8b952c972b1daaef1b0a1c78c1ea6522d53ece26bf058cbe |
 | sandy_gravel_arm_2k.jpg | 3261332 | b1f78113ab0d98c81ea9c7f782cb4ea62c30b543727725f89dc471327a72d4f4 |
+| old_wood_floor_diff_2k.jpg | 3116403 | 5f07d01e98599d2cd90355145ef71733afda8f3756c94e0d0de26aa92f826400 |
+| old_wood_floor_nor_gl_2k.jpg | 2927156 | 17765f0cfc94a8e38cba2e8de29de25f0b0bd7dd6e940b385ea15989751fbfe3 |
+| old_wood_floor_arm_2k.jpg | 2766097 | 001022a3a6727e62a81c694eda15d64f690631f2dbc48251f3a3cb4814cff68e |
+| weathered_brown_planks_diff_2k.jpg | 911358 | 070ebc4c56a6729ca73a791f7cd3bab7670eb03bfa9ac0218864a554228bcc30 |
+| weathered_brown_planks_nor_gl_2k.jpg | 1029733 | 1c4882afd62de8da66b6e0730894e1a08db1e0cdd2370bd8bce77a6935d8812b |
+| weathered_brown_planks_arm_2k.jpg | 824806 | 61fbdcbd05b7fd66f11f691833dbca6fe458038e97695cfd4b8a96c4e0425311 |
+| wood_peeling_paint_weathered_diff_2k.jpg | 3287908 | 2f8930d993cee4f46d49513fb5434f8b01e4f5ba43f8b4db9e756b7f20dd370c |
+| wood_peeling_paint_weathered_nor_gl_2k.jpg | 3817729 | 4363dd4f92564c8714a78da333ccfa302bd23b1d63c2fb2ee82675a61365f774 |
+| wood_peeling_paint_weathered_arm_2k.jpg | 1671350 | 5a38e812c22b734e5a846ac8e8791ab795551c7415a0370791cd40ce24d1152e |
+| roof_09_diff_2k.jpg | 2059711 | 09c72186e2787dc4b77c21386eb2e2bf0349354af4747c6343c5aa344451601d |
+| roof_09_nor_gl_2k.jpg | 1055465 | 5096bb0bf99f2b9bac9ad0b1939435b4b99178017e3d70fac15969133d0cc44d |
+| roof_09_arm_2k.jpg | 1059238 | e2b871754fbd10d21b41a1d8a4239d7f50d7a0270e9e4e3da809d674b86b5052 |
+| wooden_planks_diff_2k.jpg | 1940468 | 02a124390e368fe7ae4bb98235fd02113cd4159fd5a7ea580ccba3e319b3577b |
+| wooden_planks_nor_gl_2k.jpg | 3135183 | a7ff9954729e7d4dd678b1e35a2edacef9246e45d25a714c000ce95e3cc4e436 |
+| wooden_planks_arm_2k.jpg | 1979267 | 1a7f957ef671fbf891deabc61dd454f1d8b2ae49d5b4fe0476dd0f2698d98e13 |
+| jolcham_oak_bark_01_diff_2k.jpg | 7512396 | 2eb8d1e79a64827ad70b20bc80bec2171494a442310099ac88d15970a46e6c5f |
+| jolcham_oak_bark_01_nor_gl_2k.jpg | 10334471 | f0c17caeafb7aad681e7a376e754ed1593a6bf61acc0bc71a45d9850f29e2ae3 |
+| jolcham_oak_bark_01_arm_2k.jpg | 7074922 | 81a8da5f51e92c5d82248800bb1860720c68338bf54d2505086ce2cb479aa0f5 |
+| weathered_plank_siding_diff_2k.jpg | 2362951 | e34b0bd8e5f7c5dafd62001074115be28edf8fa88043650dbafef8c7b34b13e7 |
+| weathered_plank_siding_nor_gl_2k.jpg | 2507695 | e950b30c36fcea80e793116e9c83001c95c39725f4af4c3684fc29491d86d7ae |
+| weathered_plank_siding_arm_2k.jpg | 1863130 | 6b458ca67d5da38e083e182733dc19d8c2a9bb14a84b35b35fb6f9ccaf9a09a3 |
+| worn_corrugated_iron_diff_2k.jpg | 3254293 | 523a3d07e3d5b3aabae8c8ed5f3e7dfb79df7ea01be5bc8b9826b12827f4fa0c |
+| worn_corrugated_iron_nor_gl_2k.jpg | 4264832 | 5a2ab6a4c4e117097d6d786e1b955b9c84d6d17a8c76b3f41538796f5fc1028f |
+| worn_corrugated_iron_arm_2k.jpg | 2863764 | 060cc7772fe90acc6392cd79ccbbb79614d0b7269a9ce4312a12c3d9856b5555 |
 
 ## 나무 임포스터
 
@@ -64,4 +88,10 @@ python -I tools/blender/pack_tree_atlas.py "$HOME\Sanbit-originals\trees\imposto
 
 ```powershell
 python -I tools/scenery/produce.py amazon_blackwater --rebake
+```
+
+`trees_bayou_color.webp`·`trees_bayou_normal.webp`(cypress_bayou 세트)는 사이프러스 숲용으로 다시 구운 세트다. 칸 순서: `fir_tree_01`, `island_tree_01`, `fir_sapling_medium`, `island_tree_02`(0·2 칸이 전나무류 사이프러스, 1·3 칸이 활엽 참나무). 다시 만들 때:
+
+```powershell
+python -I tools/scenery/produce.py cypress_bayou --rebake
 ```

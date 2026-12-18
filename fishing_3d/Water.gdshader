@@ -79,21 +79,28 @@ void fragment() {
 	float across = dot(drift, vec2(-WIND.y, WIND.x));
 	float phase = 15.5 * along - TIME * 2.16 + 0.55 * sin(across * 1.3 + t * 0.5) + 1.45 * l;
 	float resolved = 1.0 - smoothstep(0.55, 1.65, fwidth(phase));
-	float wind_wave = sin(phase) * resolved;
-	float wind_slope = cos(phase) * resolved * (0.84 + 0.38 * l);
+	// Forward+ linearizes the base colours above; the fixed sRGB sparkle then
+	// reads as strong diagonal stripes over dark tea or silt water, so the
+	// crest pattern follows the darker base there. The web keeps its 1.0.
+	float wave_amt = 1.0;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	wave_amt = 0.22;
+#endif
+	float wind_wave = sin(phase) * resolved * wave_amt;
+	float wind_slope = cos(phase) * resolved * (0.84 + 0.38 * l) * wave_amt;
 
 	// Keep the gameplay ring's spread, lifetime, and signal strength.
 	float dist = length(wp.xz - ring.xy) - ring.z * 1.23;
 	float ripple = sin(dist * 21.0) * exp(-abs(dist) * 3.0) * (1.0 - smoothstep(0.0, 3.0, ring.z));
-	vec2 legacy_offset = vec2(g * 0.009, 0.043 * (f + 0.55 * g + 0.7 * l + 0.59 * ripple));
-	vec2 wind_offset = vec2(wind_slope * 0.004, 0.014 * wind_slope + 0.043 * 0.59 * ripple);
+	vec2 legacy_offset = vec2(g * 0.009, 0.043 * (f + 0.55 * g + 0.7 * l + 0.59 * ripple)) * wave_amt;
+	vec2 wind_offset = vec2(wind_slope * 0.004, 0.014 * wind_slope + 0.043 * 0.59 * ripple * wave_amt);
 	vec2 uv = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y)
 		+ mix(legacy_offset, wind_offset, near_water) * smoothstep(0.0, 0.16, downward);
 	vec3 refl = texture(surface, clamp(uv, vec2(0.002), vec2(0.998))).rgb;
 
 	float fresnel = pow(1.0 - abs(look_y), 3.0);
 	vec3 far_color = mix(deep_c, refl * reflect_far,
-		0.38 + 0.53 * fresnel) + 0.028 * (f + l + g);
+		0.38 + 0.53 * fresnel) + 0.028 * (f + l + g) * (0.55 + 0.45 * wave_amt);
 	vec3 near_color = mix(shallow_c, refl * reflect_near,
 		0.30 + 0.59 * fresnel);
 	float crest = smoothstep(0.70, 0.96, wind_wave);

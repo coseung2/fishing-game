@@ -43,11 +43,19 @@ func ground_color(x,z)->Color:
 	# Alpha picks the second texture: gravel along the waterline.
 	out.a=smoothstep(-.6,1.6,absf(d)-.2)
 	if scanned:
-		# Photoreal tier: a wider, broken pebble bar along the bank, wet-dark
-		# at the waterline; the web keeps its narrow band.
-		var edge:=absf(d)+.42*sin(x*.53+z*.31)*sin(z*.47-x*.39)
-		out.a=smoothstep(-.12,.3,edge-1.25)
-		out=out.lerp(Color('4c4840'),(1.0-smoothstep(-.5,.35,absf(d)))*.55)
+		# Photoreal tier: a broken 1.5-3 m pebble bar along the bank, a
+		# wet-dark band at the waterline and an olive-green leaf-litter tint
+		# up the slope; the web keeps its narrow band and olive ground.
+		var edge:=absf(d)+1.05*sin(x*.31+z*.27)*cos(z*.41-x*.23)+.55*noise.get_noise_2d(x*.6+5.0,z*.6-2.0)
+		out.a=smoothstep(-.14,.32,edge-1.85)
+		var n:=noise.get_noise_2d(x*3,z*3)
+		# Wet dark shore, then pale bare pebbles, then the olive leaf litter.
+		var wetc:=Color('4a463f')
+		var pebbles:=Color('c6bfae').lerp(Color('a8a294'),.5+.5*n)
+		var land:=Color('8b9d68').lerp(Color('758a58'),.5+.5*n)
+		var tint:=wetc.lerp(pebbles,smoothstep(-.35,.15,d))
+		tint=tint.lerp(land,smoothstep(1.6,3.8,d))
+		out=Color(tint.r,tint.g,tint.b,out.a)*mottle
 	return out
 func spawn()->Dictionary:
 	return {'position':Vector3(0,.62,18.4),'yaw':0.0,'pitch':-.12}
@@ -93,18 +101,28 @@ func _plank(pos:Vector3,size:Vector3,mat,collide:=false)->MeshInstance3D:
 ## The gangway and the cantilevered platform over the pool, with beams,
 ## braces, a stance inlay and the trail sign at the bank.
 func landing():
-	var wood:=StandardMaterial3D.new()
-	wood.albedo_color=Color('aa947a')
-	wood.albedo_texture=preload('res://nature/weathered_planksDiffuse.webp')
-	wood.normal_enabled=true
-	wood.normal_texture=preload('res://nature/weathered_planksnor_gl.webp')
-	wood.uv1_triplanar=true
-	wood.uv1_world_triplanar=true
-	wood.uv1_scale=Vector3(.25,.26,.45)
-	wood.roughness=.88
-	var trim:=StandardMaterial3D.new()
-	trim.albedo_color=Color('404541')
-	trim.roughness=.86
+	var wood:Material
+	var trim:Material
+	if scanned:
+		# Photoreal tier: weathered 2K plank, painted trim and worn stance
+		# marks come from the place's paint keys (maps/photoreal/solgae_bend.json).
+		wood=paint('aa947a',.88)
+		trim=paint('404541',.86)
+	else:
+		var w:=StandardMaterial3D.new()
+		w.albedo_color=Color('aa947a')
+		w.albedo_texture=preload('res://nature/weathered_planksDiffuse.webp')
+		w.normal_enabled=true
+		w.normal_texture=preload('res://nature/weathered_planksnor_gl.webp')
+		w.uv1_triplanar=true
+		w.uv1_world_triplanar=true
+		w.uv1_scale=Vector3(.25,.26,.45)
+		w.roughness=.88
+		wood=w
+		var t:=StandardMaterial3D.new()
+		t.albedo_color=Color('404541')
+		t.roughness=.86
+		trim=t
 	_plank(Vector3(0,LANDING_TOP-.08,(31.0+DECK_END)*.5),Vector3(2.55,.16,31.0-DECK_END),wood,true)
 	_plank(Vector3(0,LANDING_TOP-.09,(FRONT+DECK_END)*.5),Vector3(4.48,.18,DECK_END-FRONT),wood,true)
 	for side in [-1.0,1.0]:
@@ -114,9 +132,14 @@ func landing():
 		_plank(Vector3(side*2.30,.85,20.6),Vector3(.23,.57,.23),trim,true)
 		# Piles down into the pool under the platform's front corners.
 		_plank(Vector3(side*2.05,-1.2,FRONT+.3),Vector3(.24,3.4,.24),trim)
-	var mark:=StandardMaterial3D.new()
-	mark.albedo_color=Color('c7ad70')
-	mark.roughness=.9
+	var mark:Material
+	if scanned:
+		mark=paint('c7ad70',.9)
+	else:
+		var mk:=StandardMaterial3D.new()
+		mk.albedo_color=Color('c7ad70')
+		mk.roughness=.9
+		mark=mk
 	for z in [17.30,18.18]:
 		_plank(Vector3(0,LANDING_TOP+.001,z),Vector3(2.86,.002,.043),mark)
 	var post_at:=Vector2(-1.5,28.66)
@@ -179,15 +202,90 @@ func banks():
 		var d:=shore_at(Vector2(x,z))
 		if d<-1.4 or d>1.2 or (z>12.0 and absf(x)<5.0): continue
 		var p:=Vector3(x,land_height(Vector2(x,z)),z)
-		margin.append(Transform3D((Basis(Vector3.UP,local.randf()*TAU)*Basis(Vector3.RIGHT,local.randf()*.45)).scaled(Vector3.ONE*local.randf_range(.5,1.3)),p+Vector3(0,.2,0)))
-	reeds(margin,'7d8748','c2b878')
+		var pose:=Transform3D((Basis(Vector3.UP,local.randf()*TAU)*Basis(Vector3.RIGHT,local.randf()*.45)).scaled(Vector3.ONE*local.randf_range(.5,1.3)),p+Vector3(0,.2,0))
+		if scanned:
+			# WeedsJS banding: reeds stand in bankside colonies, not one belt.
+			var colony:=noise.get_noise_2d(x*.31+21,z*.31-9)+.35*sin(z*.57+x*.33)
+			if colony<-.02: continue
+		margin.append(pose)
+	if scanned: reeds(margin,'56663a','97925c',.03)
+	else: reeds(margin,'7d8748','c2b878')
 	var plants:=['fern_02','grass_medium_01','grass_medium_02','shrub_02','weed_plant_02']
 	for i in 60:
 		var x:=local.randf_range(-40.0,40.0)
 		var z:=local.randf_range(-50.0,40.0)
 		var d:=shore_at(Vector2(x,z))
 		if d<1.5 or d>10.0 or (z>13.0 and absf(x)<4.5): continue
-		scenery(plants[i%plants.size()],Vector3(x,land_height(Vector2(x,z))-.06,z),local.randf_range(.6,1.4),local.randf()*TAU,55)
+		var pspan:=local.randf_range(.6,1.4)
+		var prot:=local.randf()*TAU
+		# Photoreal tier thins these near-bank plants: _banks_extra() adds
+		# denser colonies and keeps the scene inside its instance budget.
+		if scanned and i%2!=0: continue
+		scenery(plants[i%plants.size()],Vector3(x,land_height(Vector2(x,z))-.06,z),pspan,prot,55)
+	if scanned: _banks_extra()
+
+## Photoreal tier waterside planting, banded by shore distance and depth as
+## WeedsJS does: shallow-water sedge, waterline reeds, then bank grass and
+## ferns up the slope. Each band clumps round noise colonies; the gangway,
+## the trail sign and the angler's pool stay clear.
+func _banks_extra():
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=147070313
+	var wet=[]
+	var edge_dark=[]
+	var edge_gold=[]
+	var bank=[]
+	var bank_tall=[]
+	var spots=[]
+	for i in 2600:
+		var x:=rng.randf_range(-54.0,54.0)
+		var z:=rng.randf_range(-56.0,42.0)
+		var rot:=rng.randf()*TAU
+		var sc:=rng.randf_range(.75,1.25)
+		var n:=int(rng.randf_range(4,9))
+		var pick:=rng.randf()
+		var tall:=rng.randf_range(.8,1.55)
+		var gh:=rng.randf_range(.4,.85)
+		var d:=shore_at(Vector2(x,z))
+		if d<-2.6 or d>16.0: continue
+		if z>12.0 and absf(x)<5.5: continue
+		if z>16.0 and Vector2(x+1.5,z-28.7).length()<2.8: continue
+		if Vector2(x,z-18.4).length()<5.0: continue
+		var y:=land_height(Vector2(x,z))
+		var colony:=noise.get_noise_2d(x*.4-8,z*.4+4)+.35*noise.get_noise_2d(x*1.2+2,z*1.2-6)
+		if d<-.4:
+			if colony<.16 or pick<.35: continue
+			for j in n:
+				_blade(wet,x,y,z,rng,maxf(y,-.55),.45,.75,sc,.5)
+		elif d<1.4:
+			if colony<-.05: continue
+			var target=edge_dark if pick<.55 else edge_gold
+			for j in n+2:
+				_blade(target,x,y,z,rng,y-.05,tall*.8,tall,sc,.42)
+		elif d<8.5:
+			if colony<-.12 or pick<.38: continue
+			var target2=bank if pick<.72 else bank_tall
+			for j in n+4:
+				_blade(target2,x,y,z,rng,y-.03,gh*.8,gh,sc*.9,.55)
+		elif spots.size()<55 and d<22.0 and colony>.12 and pick>.5:
+			spots.append([x,y,z,rot,rng.randf_range(.55,1.35)])
+	reeds(wet,'3b4f32','6e7d54',.032)
+	reeds(edge_dark,'4a5935','7f8856',.036,1.05)
+	reeds(edge_gold,'5e6839','9a905a',.036,1.1)
+	reeds(bank,'55663a','8d8f5b',.03,1.2)
+	reeds(bank_tall,'5d683c','8f885a',.03,1.15)
+	var plants:=['fern_02','grass_medium_01','grass_medium_02','shrub_02','weed_plant_02']
+	for k in spots.size():
+		var s=spots[k]
+		scenery(plants[k%plants.size()],Vector3(s[0],s[1]-.08,s[2]),s[4],s[3],72.0)
+
+## One blade in a clump: root planted on the ground, leaning its own way.
+func _blade(list:Array,x:float,y:float,z:float,rng:RandomNumberGenerator,root_y:float,h0:float,h1:float,sc:float,spread:=.34)->void:
+	var a:=rng.randf()*TAU
+	var r:=rng.randf_range(0.0,spread)
+	var h:=rng.randf_range(h0,h1)*sc
+	var b:=Basis(Vector3.UP,a)*Basis(Vector3.RIGHT,rng.randf_range(-.3,.3))
+	list.append(Transform3D(b.scaled(Vector3(sc,h,sc)),Vector3(x+cos(a)*r,root_y+h*.5,z+sin(a)*r)))
 
 ## Things that move on their own: leaves off the bank trees, a pair of kites
 ## circling the bend (the place's name), dragonflies over the margins and
