@@ -42,6 +42,7 @@ func _run() -> void:
 	_check(View.word("spot", "dropoff") == "깊어지는 골" and View.word("spot", "open") == "탁 트인 물", "spots by their names")
 	_check(View.word("rig", "bottom") == "바닥 채비" and View.word("rig", "lure") == "루어" and View.word("rig", "net") == "net", "rigs by their names")
 	_check(View.word("bait", "worm") == "지렁이" and View.word("bait", "minnow") == "미노우" and View.word("bait", "corn") == "corn", "baits by their names")
+	_check(View.word("time", "dusk") == "저녁" and View.word("weather", "rain") == "비" and View.word("time", "noon") == "noon", "parts of the day and weather by their names")
 	_check(View.word("weather", "mist") == "mist", "conditions without words keep their ids")
 
 	# An empty log.
@@ -57,7 +58,7 @@ func _run() -> void:
 	_check(carp >= 0 and big >= 0, "the catalog has both carp")
 	var carp_name := str(catalog[carp].name)
 	var big_name := str(catalog[big].name)
-	book.add({"species": "mid_latitude_carp", "cm": 41.5, "place": "solgae_bend", "spot": "deep", "rig": "bottom", "bait": "worm", "time": "dawn", "weather": "mist"})
+	book.add({"species": "mid_latitude_carp", "cm": 41.5, "place": "solgae_bend", "spot": "deep", "rig": "bottom", "bait": "worm", "time": "dawn", "weather": "fog"})
 	book.add({"species": "crucian_carp", "cm": 22.0, "place": "sanbit_reservoir", "rig": "float", "bait": "worm"})
 	book.add({"species": "crucian_carp", "cm": 18.5, "place": "solgae_bend", "spot": "edge", "rig": "float_shallow", "bait": "shrimp"})
 	var fish := book.species()
@@ -70,13 +71,13 @@ func _run() -> void:
 	var listed := View.summary(book, catalog)
 	_check(listed.size() == 2, "two fish are listed")
 	var carp_line := "%s · 최고 22.0cm · 알아낸 조건 7가지" % carp_name
-	var big_line := "%s · 최고 41.5cm · 알아낸 조건 4가지" % big_name
+	var big_line := "%s · 최고 41.5cm · 알아낸 조건 6가지" % big_name
 	_check(listed == (PackedStringArray([carp_line, big_line]) if first == carp else PackedStringArray([big_line, carp_line])), "the list follows the catalog: %s" % str(listed))
 
 	# One fish.
 	_check(View.records(book, catalog, "crucian_carp") == PackedStringArray(["개인 최고 22.0cm · 산빛 저수지", "산빛 저수지 22.0cm", "솔개 물굽이 18.5cm"]), "a fish's records, longest place first")
 	_check(View.records(book, catalog, "mid_latitude_carp") == PackedStringArray(["개인 최고 41.5cm · 솔개 물굽이"]), "a fish from one place has one line")
-	_check(book.learned("mid_latitude_carp").has("weather") and View.learned(book, "mid_latitude_carp") == PackedStringArray(["장소: 솔개 물굽이", "자리: 깊은 곳", "채비: 바닥 채비", "미끼: 지렁이"]), "time and weather stay in the log but off the page: %s" % str(View.learned(book, "mid_latitude_carp")))
+	_check(View.learned(book, "mid_latitude_carp") == PackedStringArray(["장소: 솔개 물굽이", "자리: 깊은 곳", "채비: 바닥 채비", "미끼: 지렁이", "시간: 새벽", "날씨: 안개"]), "time and weather are learned in words: %s" % str(View.learned(book, "mid_latitude_carp")))
 	_check(View.learned(book, "crucian_carp") == PackedStringArray(["장소: 산빛 저수지, 솔개 물굽이", "자리: 물가 가장자리", "채비: 찌 채비 · 기본, 찌 채비 · 얕게", "미끼: 지렁이, 새우"]), "a fish's learned conditions in words: %s" % str(View.learned(book, "crucian_carp")))
 
 	# The page.
