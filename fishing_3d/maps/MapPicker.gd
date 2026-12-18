@@ -80,7 +80,7 @@ func refresh() -> void:
 
 ## Species that bite at the place, marking the ones this save already holds.
 func _species_line(id:String) -> String:
-	var weights:Array=MapCatalog.find(id).get('species',[])
+	var weights:Array=game.catchable_species_weights(MapCatalog.find(id).get('species',[]))
 	var names:=[]
 	var caught:=0
 	var total:=0
