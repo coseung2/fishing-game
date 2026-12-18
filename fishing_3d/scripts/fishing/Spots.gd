@@ -30,13 +30,14 @@ const SPOTS := {
 
 ## Shallower than this is a shallow margin.
 const SHALLOW_M := 1.2
-## At least this deep, away from banks and drops, is deep water.
-const DEEP_M := 3.0
+## At least this deep, away from banks and drops, is deep water. The stream
+## and swamp maps are under 3 m at their deepest, so this stays below that.
+const DEEP_M := 2.2
 ## Within this many metres of the waterline is the bank edge, checked
 ## before drops so a steep bank reads as the edge.
 const EDGE_M := 5.0
 ## A depth change this large within PROBE_M either way is a drop.
-const STEEP_M := 0.8
+const STEEP_M := 0.6
 const PROBE_M := 2.5
 
 ## How much each spot suits a species, by the column it feeds at (Rigs.FEEDS).
