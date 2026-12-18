@@ -8,6 +8,7 @@ extends SceneTree
 ## lives in a fresh user:// folder that the test removes.
 
 const LAKE := preload("res://Lake.tscn")
+const LAKE_SCRIPT := preload("res://Lake.gd")
 const GameClock := preload("res://scripts/fishing/GameClock.gd")
 const Weathers := preload("res://scripts/fishing/Weathers.gd")
 const Feeding := preload("res://scripts/fishing/Feeding.gd")
@@ -72,6 +73,16 @@ func clock_checks() -> void:
 	clock.advance(60.0)
 	check(is_equal_approx(clock.minute, 7.0) and clock.period() == "night", "the clock runs past midnight")
 	check(GameClock.WORDS.size() == 4 and GameClock.WORDS.dawn == "새벽" and GameClock.WORDS.night == "밤", "each part of the day has a word")
+	for period_id in GameClock.PERIODS:
+		var start: float = GameClock.OUTING_STARTS[period_id]
+		check(GameClock.period_at(start) == period_id and GameClock.period_at(start + 15.0) == period_id, "an outing at %s starts inside it" % period_id)
+	check(is_equal_approx(GameClock.OUTING_STARTS.day, GameClock.START), "a day outing keeps the usual start")
+	check(GameClock.period_after("day", 1) == "dusk" and GameClock.period_after("night", 1) == "dawn" and GameClock.period_after("dawn", -1) == "night" and GameClock.period_after("day", 2) == "night", "the outing steps walk the day in order and wrap")
+	check(GameClock.period_after("noon", 1) == "dusk", "an unknown period steps from the day")
+	clock.start_outing("dusk")
+	check(clock.period() == "dusk" and clock.text() == "오후 5:50", "a dusk outing starts at 5:50 in the evening")
+	clock.start_outing("noon")
+	check(is_equal_approx(clock.minute, GameClock.START), "an unknown outing starts at the usual hour")
 
 
 func weather_checks() -> void:
@@ -192,7 +203,7 @@ func lake_checks(folder: String) -> void:
 	lake._later_notices.clear()
 	lake._tick_conditions(10.0)
 	check(f.bite_conditions.time == "dusk" and lake.conditions_text().begins_with("오후 5:31 · 저녁"), "evening reaches the rod: %s" % lake.conditions_text())
-	check(lake._later_notices.has("저녁이에요. 입질이 살아나는 시간이에요"), "the evening is announced")
+	check(lake._later_notices.has(LAKE_SCRIPT.PERIOD_NEWS[GameClock.DUSK]), "the evening is announced")
 
 	lake.clock.set_minute(1169.0)
 	f.phase = "wait"
@@ -227,6 +238,60 @@ func lake_checks(folder: String) -> void:
 	lake.screen = "pause"
 	lake.hud._process(0.016)
 	check(not lake.hud.conditions_label.visible, "the HUD hides them off the play screen")
+
+	# The place picker also picks the part of the day the outing is at.
+	f.phase = "idle"
+	lake.clock.start_outing(GameClock.DAY)
+	lake._sync_bite_conditions()
+	lake._later_notices.clear()
+	lake._later_notices.append(LAKE_SCRIPT.PERIOD_NEWS[GameClock.DUSK])
+	lake._later_notices.append("다른 소식")
+	lake.choose_outing(1)
+	check(lake.clock.period() == "dusk" and lake.clock.text() == "오후 5:50" and f.bite_conditions.time == "dusk", "a step later starts the outing in the evening: %s" % lake.conditions_text())
+	check(lake._later_notices.size() == 1 and lake._later_notices[0] == "다른 소식", "a step drops the news of a period: %s" % str(lake._later_notices))
+	check(lake.picker.hour.text.contains("저녁") and lake.picker.hour.text.contains("오후 5:50"), "the picker shows the outing's period and hour: %s" % lake.picker.hour.text)
+	lake.choose_outing(1)
+	lake.choose_outing(1)
+	check(lake.clock.period() == "dawn" and lake.clock.text() == "오전 5:20" and f.bite_conditions.time == "dawn", "steps wrap past the night into the dawn: %s" % lake.conditions_text())
+	lake.choose_outing(-1)
+	check(lake.clock.period() == "night" and lake.clock.text() == "오후 9:00", "a step earlier goes back to the night")
+	var down := InputEventKey.new()
+	down.keycode = KEY_DOWN
+	down.physical_keycode = KEY_DOWN
+	down.pressed = true
+	lake._input(down)
+	check(lake.screen == "pause" and lake.clock.period() == "dawn", "the down key steps the outing later on the pause screen")
+	var up := InputEventKey.new()
+	up.pressed = true
+	up.keycode = KEY_UP
+	up.physical_keycode = KEY_UP
+	lake._input(up)
+	check(lake.clock.period() == "night", "the up key steps it earlier")
+	lake.picker.earlier.pressed.emit()
+	check(lake.clock.period() == "dusk", "the picker's earlier button steps it too")
+	lake.picker.later.pressed.emit()
+	lake.picker.later.pressed.emit()
+	check(lake.clock.period() == "dawn", "the picker's later button steps it too")
+
+	# While a cast is out, the HUD speaks of the hour and weather it was thrown in.
+	lake.clock.start_outing(GameClock.DUSK)
+	lake._sync_bite_conditions()
+	var cast_weather: String = lake.weather.current
+	f.phase = "wait"
+	lake.choose_outing(1)
+	check(f.bite_conditions.time == "dusk" and lake.clock.period() == "night", "a step during a cast leaves the cast's hour")
+	var other_weather := Weathers.RAIN if cast_weather != Weathers.RAIN else Weathers.OVERCAST
+	lake.weather.current = other_weather
+	check(lake.conditions_text() == "%s · 저녁 · %s" % [lake.clock.text(), Weathers.word(cast_weather)], "the HUD line follows the cast: %s" % lake.conditions_text())
+	lake.screen = "play"
+	lake.hud._process(0.016)
+	check(lake.hud.conditions_label.text == lake.conditions_text() and lake.hud.conditions_label.text.contains("저녁"), "the HUD shows the cast's hour: %s" % lake.hud.conditions_label.text)
+	f.phase = "idle"
+	lake._sync_bite_conditions()
+	lake.hud._process(0.016)
+	check(lake.hud.conditions_label.text == "%s · 밤 · %s" % [lake.clock.text(), Weathers.word(other_weather)], "at rest the HUD and the rod take the hour again: %s" % lake.hud.conditions_label.text)
+	check(f.bite_conditions.time == "night" and f.bite_conditions.weather == other_weather, "the rod at rest takes the night and the new weather")
+	lake.screen = "pause"
 	lake.free()
 	lake = null
 

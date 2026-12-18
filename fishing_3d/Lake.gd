@@ -625,8 +625,28 @@ func _sync_bite_conditions() -> void:
 	f.bite_conditions['time']=clock.period()
 	f.bite_conditions['weather']=weather.current
 ## The hour, the part of the day and the weather, as the HUD shows them.
+## While a cast is out, the part of the day and the weather are the ones the
+## cast was thrown in, so the line agrees with what can bite; the clock still
+## runs, and the news of a new period waits for the rod to rest.
 func conditions_text() -> String:
-	return '%s · %s · %s' % [clock.text(),GameClock.WORDS[clock.period()],Weathers.word(weather.current)]
+	var period_id: String=clock.period()
+	var weather_id: String=weather.current
+	if f!=null and f.phase!='idle':
+		period_id=str(f.bite_conditions.get('time',period_id))
+		weather_id=str(f.bite_conditions.get('weather',weather_id))
+	return '%s · %s · %s' % [clock.text(),GameClock.WORDS.get(period_id,GameClock.WORDS[clock.period()]),Weathers.word(weather_id)]
+## Steps the outing's part of the day on the title or pause screen and sets
+## the clock to that period's outing hour. News of a period that the step
+## skipped past is dropped, since the picker already says where the day is.
+func choose_outing(step: int) -> void:
+	clock.start_outing(GameClock.period_after(clock.period(),step))
+	var stale:=PERIOD_NEWS.values()
+	var kept: Array[String]=[]
+	for line in _later_notices:
+		if not stale.has(line): kept.append(line)
+	_later_notices=kept
+	_sync_bite_conditions()
+	picker.refresh()
 func _angling_notice(text: String) -> void:
 	if screen in ['lift','release','result']:
 		_later_notices.append(text)
@@ -1817,6 +1837,8 @@ func _input(e):
 				menu('play')
 			elif screen in ['intro','pause'] and e.keycode in [KEY_LEFT,KEY_RIGHT]:
 				choose_place(1 if e.keycode==KEY_RIGHT else -1)
+			elif screen in ['intro','pause'] and e.keycode in [KEY_UP,KEY_DOWN]:
+				choose_outing(1 if e.keycode==KEY_DOWN else -1)
 			elif screen=='log' and e.keycode in [KEY_LEFT,KEY_RIGHT,KEY_PAGEUP,KEY_PAGEDOWN]:
 				_turn_log_page(1 if e.keycode in [KEY_RIGHT,KEY_PAGEDOWN] else -1)
 			return

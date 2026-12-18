@@ -21,6 +21,9 @@ const PERIODS := [DAWN, DAY, DUSK, NIGHT]
 ## Where each period begins, in game minutes after midnight, in day order.
 const STARTS := [[0.0, NIGHT], [300.0, DAWN], [420.0, DAY], [1050.0, DUSK], [1170.0, NIGHT]]
 const WORDS := {DAWN: "새벽", DAY: "낮", DUSK: "저녁", NIGHT: "밤"}
+## The hour an outing starts at when the angler picks a period on the place
+## picker: early in each period, so the period lasts a while before it turns.
+const OUTING_STARTS := {DAWN: 320.0, DAY: START, DUSK: 1070.0, NIGHT: 1260.0}
 
 ## Game minutes after midnight, always within one day.
 var minute := START
@@ -68,3 +71,16 @@ static func clock_text(value: float) -> String:
 
 func text() -> String:
 	return clock_text(minute)
+
+
+## The period an outing picker step lands on, in day order, wrapping around.
+static func period_after(from: String, step: int) -> String:
+	var at := PERIODS.find(from)
+	if at < 0:
+		at = PERIODS.find(DAY)
+	return str(PERIODS[posmod(at + step, PERIODS.size())])
+
+
+## Sets the clock to the start of an outing in the given period.
+func start_outing(period_id: String) -> void:
+	set_minute(float(OUTING_STARTS.get(period_id, START)))
