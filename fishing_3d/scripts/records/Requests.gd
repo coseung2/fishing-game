@@ -6,10 +6,16 @@ extends RefCounted
 ## and a log read on another day gives the same answer. Each request checks
 ## one condition besides its fish, because the log keeps conditions per fish,
 ## not per catch. There are no rewards yet; the shop's prices stay as they are.
+## A request not yet done says where its fish bites best (hint), so a new
+## angler knows which place, and for a tide which outing, to pick.
 
 const CatchLog = preload("res://scripts/records/CatchLog.gd")
 const SizeClass = preload("res://scripts/data/SizeClass.gd")
 const Profile = preload("res://scripts/data/SanbitCatchProfile.gd")
+const MapCatalog = preload("res://maps/MapCatalog.gd")
+const BiteModel = preload("res://scripts/fishing/BiteModel.gd")
+const GameClock = preload("res://scripts/fishing/GameClock.gd")
+const Tides = preload("res://scripts/fishing/Tides.gd")
 
 ## In the order they are shown. Keys: species (a catalog id), and at most one
 ## of place (caught there), field + value (learned under that condition),
@@ -24,6 +30,8 @@ const LIST := [
 	{"id": "bass_breakwater", "title": "솔바람항 방파제에서 중위도 농어 낚기", "species": "mid_latitude_bass", "place": "estuary_breakwater"},
 	{"id": "crucian_big", "title": "붕어 대물 낚기", "species": "crucian_carp", "size": "big"},
 	{"id": "goby_flood", "title": "들물에 문절망둑 낚기", "species": "munjeolmangduk", "field": "tide", "value": "flood"},
+	{"id": "catfish_night", "title": "밤에 중위도 메기 낚기", "species": "mid_latitude_catfish", "field": "time", "value": "night"},
+	{"id": "crucian_overcast", "title": "흐린 날 붕어 낚기", "species": "crucian_carp", "field": "weather", "value": "overcast"},
 	{"id": "kinds_10", "title": "물고기 10종 낚기", "kinds": 10},
 ]
 
@@ -31,6 +39,8 @@ const LIST := [
 const MIN_SIZE_KEY := "adult"
 
 const DONE_WORD := "완료"
+## A hint names at most this many places.
+const HINT_PLACES := 2
 const NEWS := "의뢰 완료"
 
 
@@ -87,7 +97,8 @@ static func done_ids(book: CatchLog, catalog: Array) -> PackedStringArray:
 	return out
 
 
-## One line per request: done ones say so, a kinds request shows its count.
+## One line per request: done ones say so, a kinds request shows its count,
+## and the rest say where to go (hint).
 static func lines(book: CatchLog, catalog: Array) -> PackedStringArray:
 	var out := PackedStringArray()
 	for request in LIST:
@@ -96,8 +107,51 @@ static func lines(book: CatchLog, catalog: Array) -> PackedStringArray:
 			line = "%s · %s" % [DONE_WORD, line]
 		elif request.has("kinds"):
 			line += " · %d/%d종" % [mini(book.species().size(), int(request.kinds)), int(request.kinds)]
+		else:
+			var where := hint(catalog, request)
+			if not where.is_empty():
+				line += " · " + where
 		out.append(line)
 	return out
+
+
+## The places where a request's fish is the likeliest bite, best first, at
+## most HINT_PLACES of them: its share of the place's whole draw, so a place
+## with few kinds counts for more than one where every fish bites alike. A
+## tide request keeps only the places with a tide, and names the outings that
+## start on that tide there. "" for a place or kinds request, or a fish that
+## bites nowhere.
+static func hint(catalog: Array, request: Dictionary) -> String:
+	if request.has("place") or request.has("kinds"):
+		return ""
+	var row := CatchLog.catalog_row(catalog, str(request.get("species", "")))
+	if row < 0:
+		return ""
+	var tide := str(request.value) if str(request.get("field", "")) == "tide" else ""
+	var ranked := []
+	for place in MapCatalog.PLACES:
+		if not tide.is_empty() and not Tides.has_tide(place.id):
+			continue
+		var whole := 0.0
+		for other in catalog.size():
+			whole += BiteModel.place_share(place.species, catalog[other], other)
+		var share := BiteModel.place_share(place.species, catalog[row], row)
+		if share > 0.0 and whole > 0.0:
+			ranked.append({"id": place.id, "title": place.title, "odds": share / whole, "order": ranked.size()})
+	# Places with the same odds keep the catalog's order.
+	ranked.sort_custom(func(a, b): return a.odds > b.odds or (a.odds == b.odds and a.order < b.order))
+	var named := PackedStringArray()
+	for place in ranked.slice(0, HINT_PLACES):
+		var said: String = place.title
+		if not tide.is_empty():
+			var outings := PackedStringArray()
+			for period in GameClock.PERIODS:
+				if Tides.stage_at(place.id, float(GameClock.OUTING_STARTS[period])) == tide:
+					outings.append(GameClock.WORDS[period])
+			if not outings.is_empty():
+				said += " %s 출조" % "·".join(outings)
+		named.append(said)
+	return ", ".join(named)
 
 
 ## The line to show after a catch for requests done since before, or "".
