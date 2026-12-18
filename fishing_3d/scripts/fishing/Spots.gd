@@ -17,7 +17,7 @@ const Rigs = preload("res://scripts/fishing/Rigs.gd")
 
 ## Places whose bites follow the spot.
 const PLACES := ["mist_valley", "solgae_bend", "estuary_breakwater", "cypress_bayou",
-	"fuji_lake", "amazon_blackwater", "casimbu_riffle"]
+	"fuji_lake", "amazon_blackwater", "casimbu_riffle", "tidal_flat"]
 
 const OPEN := "open"
 const SPOTS := {
