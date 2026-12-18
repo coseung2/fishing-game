@@ -48,6 +48,18 @@ Poly Haven CC0 2K 원본(JPG)을 저장소 밖 `~/Sanbit-originals/photoreal`에
 | sandy_gravel_diff_2k.jpg | 3591270 | 4cc3886a5c346201a0b13ac70d556cb9eba58e4b8a1c7f169940808cca245ec9 |
 | sandy_gravel_nor_gl_2k.jpg | 5102712 | 5440c7681aca746d8b952c972b1daaef1b0a1c78c1ea6522d53ece26bf058cbe |
 | sandy_gravel_arm_2k.jpg | 3261332 | b1f78113ab0d98c81ea9c7f782cb4ea62c30b543727725f89dc471327a72d4f4 |
+| grey_roof_01_diff_2k.jpg | 1388588 | 880583ff7508599b1dd6e83a6c70604120ad35f7ad187b1e98457c1a9d7b54ed |
+| grey_roof_01_nor_gl_2k.jpg | 1750511 | 2e2dbd57a8a1a09936b2a92373408c7658033966ffee25eddfe98b5988491da3 |
+| grey_roof_01_arm_2k.jpg | 807658 | 797d17bc80f144c5106755f339705a9a6f291f927f9d709914486e9e4e7992cb |
+| knotted_pine_bark_diff_2k.jpg | 3243094 | ec059bbf8a1dfb00ac22161ace6f7839d9986f92fca025833db41619dc3f994e |
+| knotted_pine_bark_nor_gl_2k.jpg | 5401498 | c3ec4658f31c7db09baaa75e309438296123731f3fd21a2d10ee1945251975a2 |
+| knotted_pine_bark_arm_2k.jpg | 3396911 | b2fc3a05d8811000d50a1027f800f16432fa7c45191ceecaf9970db3e28dbb31 |
+| rust_coarse_01_diff_2k.jpg | 3519719 | 5b8801674fa53ff1b6f7853300f50aa7a1b31e69278554803bd957fe9fa7e392 |
+| rust_coarse_01_nor_gl_2k.jpg | 3685688 | 495d3c87da059827ffaf49dae59f967cb3e0b187f4426ab0a47088c3fa83e50b |
+| rust_coarse_01_arm_2k.jpg | 3527204 | 22f10597662e8d5268f79960d23c4a03790a2083f9f05d0680c3535152b26843 |
+| weathered_brown_planks_diff_2k.jpg | 911358 | 070ebc4c56a6729ca73a791f7cd3bab7670eb03bfa9ac0218864a554228bcc30 |
+| weathered_brown_planks_nor_gl_2k.jpg | 1029733 | 1c4882afd62de8da66b6e0730894e1a08db1e0cdd2370bd8bce77a6935d8812b |
+| weathered_brown_planks_arm_2k.jpg | 824806 | 61fbdcbd05b7fd66f11f691833dbca6fe458038e97695cfd4b8a96c4e0425311 |
 
 ## 나무 임포스터
 

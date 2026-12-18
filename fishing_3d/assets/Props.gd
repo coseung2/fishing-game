@@ -3,8 +3,12 @@ extends RefCounted
 const DIR='res://assets/materials/'
 static var cache={}
 static var materials={}
+## Photoreal tier only: the world whose look's "paint"/"surface" scans replace
+## the flat finishes while its props are built (null on the web).
+static var world=null
 
 static func surface(id):
+	if world!=null: return world.surface(id,.5,Color.WHITE)
 	if not cache.has(id):
 		var m=StandardMaterial3D.new()
 		m.albedo_texture=load(DIR+id+'_diff.webp')
@@ -18,6 +22,7 @@ static func surface(id):
 	return cache[id]
 
 static func finish(hex,rough=.6,metal=0.0):
+	if world!=null: return world.paint(hex,rough,metal)
 	var key='%s%.2f%.2f'%[hex,rough,metal]
 	if not materials.has(key):
 		var m=StandardMaterial3D.new()

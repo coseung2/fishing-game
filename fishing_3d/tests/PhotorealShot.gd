@@ -8,6 +8,12 @@ extends SceneTree
 ## side, and from above behind the spawn.
 
 const VIEWS := {
+	'sanbit_reservoir': [
+		['spawn', Vector3(0.31, 2.22, 27), Vector3(-6.3, 24.6, 0)],
+		['shore', Vector3(-3.6, 2.15, 39.2), Vector3(-4, 48, 0)],
+		['lodge', Vector3(0.8, 2.25, 38.2), Vector3(-2, -107, 0)],
+		['above', Vector3(3.23, 8.22, 33.36), Vector3(-24, 24.6, 0)],
+	],
 	'jeju_rocks': [
 		['spawn', Vector3(0, 3.25, -3.4), Vector3(-9, 0, 0)],
 		['coast', Vector3(-12, 4.5, 2), Vector3(-12, -38, 0)],

@@ -31,6 +31,9 @@ func model(id,x,y,z,span,angle=0.0):
 	pivot.position=Vector3(x,y,z)
 func place(scene):
 	world=scene
+	# Photoreal tier: the props' painted metal, wood and fabrics take the
+	# place's scanned paint/surface materials (see Maps/photoreal spec).
+	Props.world=scene if scene.scanned else null
 	for item in Props.catalog(): makers[item.id]=item.make
 	# Keep the centre of the deck free for casting and walking.
 	prop('fold_chair',.94,.58,25.3,-.28)
@@ -73,6 +76,13 @@ func place(scene):
 		var bank=world.shore(pos.x,pos.y)
 		if bank<.25 or absf(bank-5)<1.7 or (absf(pos.x)<13 and pos.y>0) or (absf(pos.x)<8 and pos.y<0): continue
 		var id=species[i%species.size()]
-		model(id,pos.x,world.height(pos.x,pos.y)-.11,pos.y,local.randf_range(.55,1.3),a)
+		if world.scanned:
+			# Photoreal tier: settle the bank plants and stones onto the ground
+			# and cull the small ones with distance.
+			var small=i%species.size() in [2,6,7,8]
+			world.scenery(id,Vector3(pos.x,world.height(pos.x,pos.y)-.06,pos.y),local.randf_range(.55,1.3),a,60 if small else 90)
+		else:
+			model(id,pos.x,world.height(pos.x,pos.y)-.11,pos.y,local.randf_range(.55,1.3),a)
 	HeroApproach.place(world)
 	preload("res://assets/StationEquipment.gd").new().place(world)
+	Props.world=null
