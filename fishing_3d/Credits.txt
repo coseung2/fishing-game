@@ -152,3 +152,6 @@ https://polyhaven.com/a/fir_tree_01
 https://polyhaven.com/a/island_tree_01
 https://polyhaven.com/a/coast_sand_01
 https://polyhaven.com/a/coast_sand_04
+https://polyhaven.com/a/brown_mud_02
+https://polyhaven.com/a/brown_mud_03
+https://polyhaven.com/a/mud_forest

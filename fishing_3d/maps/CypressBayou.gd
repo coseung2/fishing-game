@@ -63,7 +63,7 @@ func _ready():
 	bait_shop()
 	cypresses()
 	shoreline()
-	weather({
+	var air={
 		'horizon':Vector3(1.0,.82,.62),'zenith':Vector3(.34,.5,.72),
 		'cloud_light':Vector3(1.0,.84,.66),'cloud_dark':Vector3(.62,.52,.56),'cover':Vector2(.3,.66),
 		'ambient':Color('cfc6ad'),'ambient_energy':.72,
@@ -73,7 +73,16 @@ func _ready():
 		'reflect_far':Vector3(1.0,.8,.62),'reflect_near':Vector3(.86,.72,.56),
 		'murk':.45,'clarity':.6,'water_size':360.0,
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.05,'white':5.0,'bloom':.32,'bloom_threshold':.9,
-	})
+	}
+	if scanned:
+		# Photoreal tier: the sky fills the shade cool and the haze turns paler,
+		# so shaded leaves and reeds keep their greens under the warm low sun
+		# instead of the whole bayou going one sepia tone.
+		air['ambient']=Color('b4c0cc')
+		air['fog_color']=Color('cdc9bc')
+		air['sun_color']=Color('ffd4a4')
+		air['fog_sky']=.38
+	weather(air)
 	ridges(CENTER,250,-PI,PI,14,'4f5a36',.4,160,5.0)
 	life()
 
@@ -215,6 +224,9 @@ func cypresses():
 		var flare=_build_randf_range(1.0,1.4)
 		shapes.append(lathe([Vector2(flare,-.8),Vector2(flare*.75,.1),Vector2(.55,.9),Vector2(.38,2.2),Vector2(.3,6),Vector2(.22,11),Vector2(.08,14)],12,bark,false))
 	var crowns_at=[]
+	# Photoreal tier: whole baked trees (with their own trunks) go here, one
+	# per cypress, instead of lathe trunks with stacked crown sheets.
+	var full=[]
 	var moss_at=[]
 	var knees=[]
 	var count=0
@@ -237,9 +249,14 @@ func cypresses():
 		if not ok: continue
 		var s=_build_randf_range(.75,1.25)
 		var y=minf(height(p.x,p.z),.3)
-		var o=draw_mesh(self,shapes[count%3],Vector3(p.x,y,p.z),null)
-		o.scale=Vector3(s,s*_build_randf_range(.9,1.2),s)
-		o.rotation.y=_build_randf()*TAU
+		var trunk_scale=_build_randf_range(.9,1.2)
+		var rot=_build_randf()*TAU
+		if scanned:
+			full.append(Transform3D(Basis(Vector3.UP,rot).scaled(Vector3(1.35,1,1.35)*13.0*s),Vector3(p.x,y-.4,p.z)))
+		else:
+			var o=draw_mesh(self,shapes[count%3],Vector3(p.x,y,p.z),null)
+			o.scale=Vector3(s,s*trunk_scale,s)
+			o.rotation.y=rot
 		_trunks.append(Vector3(p.x,.85*s,p.z))
 		var top=y+12*s
 		# Flat, feathery crowns in tiers, as old cypress grow.
@@ -255,11 +272,13 @@ func cypresses():
 			var rr=_build_randf_range(1.4,3.4)*s
 			knees.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1,_build_randf_range(.5,1.4),1)),Vector3(p.x+cos(ang)*rr,-.25,p.z+sin(ang)*rr)))
 		count+=1
-	crowns(crowns_at,Vector3(.74,.78,.5),[0,2,3],'4c3c2e')
+	# The baked pine and fir fill their whole atlas cell, like old cypress.
+	if scanned: crowns(full,Vector3(.74,.82,.56),[0,2],'4c3c2e')
+	else: crowns(crowns_at,Vector3(.74,.78,.5),[0,2,3],'4c3c2e')
 	var strand=QuadMesh.new()
 	strand.size=Vector2(1,1)
 	strand.center_offset=Vector3(0,-.5,0)
-	batch(strand,moss_at,windy(shaded('res://maps/Moss.gdshader',{'color':Color('a3a890')})))
+	batch(strand,moss_at,windy(shaded('res://maps/Moss.gdshader',{'color':Color('6e7664') if scanned else Color('a3a890')})))
 	var knee=CylinderMesh.new()
 	knee.top_radius=.03
 	knee.bottom_radius=.17
@@ -278,15 +297,19 @@ func shoreline():
 		if shore(x,z)<6 or Vector2(x-11,z-43).length()<9 or (absf(x)<5 and z>30 and z<50): continue
 		var h=_build_randf_range(7,13)
 		var y=height(x,z)
-		oaks.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,1,1.3)*h),Vector3(x,y-.3,z)))
+		# Photoreal tier: the baked broadleaf cells are short in their atlas
+		# cell, so they are stood taller to read as full live oaks.
+		oaks.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,1,1.3)*h*(1.65 if scanned else 1.0)),Vector3(x,y-.3,z)))
 		if _build_randf()<.35:
 			for m in 3:
 				moss_at.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1,_build_randf_range(1.5,2.8),1)),Vector3(x+_build_randf_range(-2,2),y+h*.45,z+_build_randf_range(-2,2))))
-	crowns(oaks,Vector3(.66,.72,.5),[0,1,3])
+	# Photoreal tier: round-crowned oaks only among the baked trees.
+	if scanned: crowns(oaks,Vector3(.68,.78,.56),[1,3])
+	else: crowns(oaks,Vector3(.66,.72,.5),[0,1,3])
 	var strand=QuadMesh.new()
 	strand.size=Vector2(1,1)
 	strand.center_offset=Vector3(0,-.5,0)
-	batch(strand,moss_at,windy(shaded('res://maps/Moss.gdshader',{'color':Color('a3a890')})))
+	batch(strand,moss_at,windy(shaded('res://maps/Moss.gdshader',{'color':Color('6e7664') if scanned else Color('a3a890')})))
 	# Cattails and sedge along the waterline, lily pads in the shallows.
 	var reeds_at=[]
 	var heads=[]
@@ -299,7 +322,8 @@ func shoreline():
 		var y=maxf(height(p.x,p.z),-.6)
 		reeds_at.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.25).scaled(Vector3(1,tall,1)),Vector3(p.x,y+tall*.5,p.z)))
 		if i%3==0: heads.append(Transform3D(Basis(),Vector3(p.x,y+tall*.92,p.z)))
-	reeds(reeds_at,'6f7b3c','a8a45e',.025,1.2)
+	if scanned: reeds(reeds_at,'5f6b36','96925a',.025,1.2)
+	else: reeds(reeds_at,'6f7b3c','a8a45e',.025,1.2)
 	var head=CylinderMesh.new()
 	head.top_radius=.035
 	head.bottom_radius=.035

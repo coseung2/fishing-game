@@ -33,6 +33,15 @@ Poly Haven CC0 2K 원본(JPG)을 저장소 밖 `~/Sanbit-originals/photoreal`에
 | coast_sand_04_diff_2k.jpg | 4264697 | 02744081f9aef538b829b00db8ef9d5a11d25c22fc439d5acb4c4353d7dcd4dc |
 | coast_sand_04_nor_gl_2k.jpg | 5418999 | c2cd2fdd652229e0f4978ac7d6db2935d9845bcccb3dadecb01d6005221e17df |
 | coast_sand_04_arm_2k.jpg | 3646398 | 40ea69a79f8f88a1158ca62c3211f54a756e6014b835415021469b225d47f6c4 |
+| brown_mud_02_diff_2k.jpg | 2163682 | 5c735b1df784ab1990f4e209c55d27fa4e7a19508e40484ed5aa783266783726 |
+| brown_mud_02_nor_gl_2k.jpg | 4234657 | 3d6eec0adba8fd514d5634c56f806ad40206975c3ef17de1e2468b9e3ebcf719 |
+| brown_mud_02_arm_2k.jpg | 1008909 | 3a36675669ede2c2a85062b0201372acbafdfe14ae5e48efae3a2af85b039212 |
+| brown_mud_03_diff_2k.jpg | 2133326 | 57a87dae26769677578ab53b8829fe9b1e4dfec1ae1726f2942ce99fc73f400b |
+| brown_mud_03_nor_gl_2k.jpg | 3728131 | 4d9ea1c9321618dbde7bdb2287fae85b646e4bd7b27c294a3475096d30b33880 |
+| brown_mud_03_arm_2k.jpg | 1074767 | 29dae9a0c85cb0b91bd8c9b878d184f36363472212bd6a02662f415627f06992 |
+| mud_forest_diff_2k.jpg | 3683329 | 6726cf9ad9b1be9bf284c629dd95d732527b18fc92be06ae9093a96a68f77628 |
+| mud_forest_nor_gl_2k.jpg | 5909919 | 8d0ad08c4d0df9aabd2fc42ef34e0d34010d9a63eb472eed214be6fad5bc2d4e |
+| mud_forest_arm_2k.jpg | 3326167 | 909f709f75601721689f019afe2e1127d7a2fadb90711bba70fd365037003f94 |
 
 ## 나무 임포스터
 
