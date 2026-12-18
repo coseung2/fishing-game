@@ -135,9 +135,16 @@ func set_rig(id: String) -> bool:
 		return false
 	rig=id
 	var about: Dictionary=Rigs.info(id)
-	var here:=RigGuide.line(catalog,species_weights,id,_bite_traits) if catalog is Array else ''
+	var here:=RigGuide.line(catalog,species_weights,id,_bite_traits,_guide_bait()) if catalog is Array else ''
 	notice.emit('Z · %s · %s' % [about.title,about.hint if here.is_empty() else here])
 	return true
+
+## The bait B and N have chosen for the next cast. A working shop may still
+## hand out another bait when the line is thrown.
+func _guide_bait() -> String:
+	if minnow_equipped:
+		return 'minnow'
+	return str(baits[bait]) if bait>=0 and bait<baits.size() else ''
 
 func cycle_rig() -> bool:
 	return set_rig(Rigs.next(rig))
