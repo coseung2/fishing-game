@@ -119,7 +119,12 @@ func _run() -> void:
 	_check(empty_lines.size() == Requests.LIST.size() and empty_lines[1] == "물고기 5종 낚기 · 0/5종", "an empty log lists every request: %s" % str(empty_lines))
 	_check(empty_lines[0] == "붕어 한 마리 낚기 · 후지 호숫가, 솔개 물굽이", "a request not done says where its fish bites best: %s" % empty_lines[0])
 	_check(Requests.hint(catalog, Requests.find("goby_flood")) == "노을 갯골 새벽·저녁 출조", "a tide request names the outings that start on its tide: %s" % Requests.hint(catalog, Requests.find("goby_flood")))
-	_check(Requests.hint(catalog, Requests.find("catfish_night")) == "카심부 여울, 솔개 물굽이", "a hint names the likeliest places first: %s" % Requests.hint(catalog, Requests.find("catfish_night")))
+	_check(Requests.hint(catalog, {"species": "mid_latitude_catfish"}) == "카심부 여울, 솔개 물굽이", "a hint names the likeliest places first: %s" % Requests.hint(catalog, {"species": "mid_latitude_catfish"}))
+	# At night the catfish wakes and most reservoir fish don't, so the
+	# reservoir draws it a little more often than the bend (0.071 to 0.069).
+	_check(Requests.hint(catalog, Requests.find("catfish_night")) == "카심부 여울, 산빛 저수지", "a time request ranks places under its own time: %s" % Requests.hint(catalog, Requests.find("catfish_night")))
+	_check(Requests.hint(catalog, Requests.find("nuchi_dawn")) == "솔개 물굽이, 산빛 저수지", "the dawn nuchi hint names its river and the reservoir: %s" % Requests.hint(catalog, Requests.find("nuchi_dawn")))
+	_check(Requests.hint(catalog, {"species": "mid_latitude_catfish", "field": "rig", "value": "bottom"}) == "카심부 여울, 솔개 물굽이", "a rig request ranks the plain draw: %s" % Requests.hint(catalog, {"species": "mid_latitude_catfish", "field": "rig", "value": "bottom"}))
 	_check(Requests.hint(catalog, Requests.find("shiri_mist")).is_empty() and Requests.hint(catalog, Requests.find("kinds_5")).is_empty() and Requests.hint(catalog, {"species": "nowhere"}).is_empty(), "place, kinds and unknown requests have no hint")
 	_check(empty_lines[2] == "물안개 계곡에서 쉬리 낚기", "a place request is its own hint")
 	# Every hint shows on an empty log, so its page is the tallest. The log
@@ -188,10 +193,12 @@ func _run() -> void:
 	_check(not Requests.done(book, catalog, Requests.find("catfish_night")), "a catfish by day does not count")
 	before = Requests.done_ids(book, catalog)
 	book.add({"species": "mid_latitude_catfish", "cm": 42.0, "place": "solgae_bend", "rig": "bottom", "bait": "worm", "time": "night", "weather": "clear"})
-	book.add({"species": "crucian_carp", "cm": 21.0, "place": "solgae_bend", "rig": "float", "bait": "worm", "time": "day", "weather": "overcast"})
-	_check(Requests.news(before, book, catalog) == "의뢰 완료 · 밤에 중위도 메기 낚기, 흐린 날 붕어 낚기", "time and weather requests finish: %s" % Requests.news(before, book, catalog))
+	book.add({"species": "nuchi", "cm": 35.0, "place": "solgae_bend", "rig": "bottom", "bait": "worm", "time": "day", "weather": "clear"})
+	_check(not Requests.done(book, catalog, Requests.find("nuchi_dawn")), "a nuchi by day does not count")
+	book.add({"species": "nuchi", "cm": 36.0, "place": "solgae_bend", "rig": "bottom", "bait": "worm", "time": "dawn", "weather": "clear"})
+	_check(Requests.news(before, book, catalog) == "의뢰 완료 · 밤에 중위도 메기 낚기, 새벽에 누치 낚기", "time requests finish: %s" % Requests.news(before, book, catalog))
 	var shown := Requests.lines(book, catalog)
-	_check(shown[0] == "완료 · 붕어 한 마리 낚기" and shown[-1] == "물고기 10종 낚기 · 7/10종", "the list marks done requests and counts the rest: %s" % str(shown))
+	_check(shown[0] == "완료 · 붕어 한 마리 낚기" and shown[-1] == "물고기 10종 낚기 · 8/10종", "the list marks done requests and counts the rest: %s" % str(shown))
 	_check(Requests.done_ids(book, catalog).size() == Requests.LIST.size() - 1, "all but ten kinds are done")
 
 	# Read again from the file, the same requests are done.
