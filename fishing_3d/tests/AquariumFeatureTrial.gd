@@ -14,6 +14,7 @@ var catch_path := ""
 var decor_path := ""
 var other_path := ""
 var invalid_path := ""
+var order_path := ""
 var _only_trial_paths := false
 var _expected_checks := -1
 
@@ -304,7 +305,8 @@ func run() -> void:
 	decor_path="user://aquarium-feature-layout-%s.json"%nonce
 	other_path="user://aquarium-feature-profile-b-%s.json"%nonce
 	invalid_path="user://aquarium-feature-invalid-%s.json"%nonce
-	for path in [catch_path,decor_path,other_path,invalid_path,Store.path_for(catch_path)]:
+	order_path=catch_path+".aquarium-order-v1.json"
+	for path in [catch_path,decor_path,other_path,invalid_path,Store.path_for(catch_path),order_path]:
 		for suffix in ["",".tmp",".bak",".recovery",".corrupt"]:
 			if not check(not FileAccess.file_exists(path+suffix),"Refusing to read an existing save"): finish();return
 	_only_trial_paths=true
@@ -330,10 +332,19 @@ func run() -> void:
 		var caught:=take_catch(seeds[id],id)
 		if caught.is_empty(): finish();return
 		rows.append(caught)
+	# Catch older-species fish again after the new species have been admitted.
+	# A v1+v2 restore puts these two in the wrong positions or drops them.
+	if extra > 0:
+		for late_id in [0,4]:
+			var late:=take_catch(seeds[late_id],late_id)
+			if late.is_empty(): finish();return
+			rows.append(late)
+	var grouped:=rows.filter(func(row): return int(row.id)<GOLDEN_COUNT) + rows.filter(func(row): return int(row.id)>=GOLDEN_COUNT)
 	for id in range(GOLDEN_COUNT, catalog_size):
 		check(new_species_caught(id,seeds,rows,plan),"New species %d is catalogued and actually caught" % id)
 	var catch_sha:=FileAccess.get_sha256(catch_path)
 	var extended_sha:=FileAccess.get_sha256(Store.path_for(catch_path))
+	var order_sha:=FileAccess.get_sha256(order_path) if FileAccess.file_exists(order_path) else ""
 	residents(rows)
 	var decorated:=browse_and_edit()
 	var decor_sha:=FileAccess.get_sha256(decor_path)
@@ -345,7 +356,7 @@ func run() -> void:
 	residents(rows)
 	check(lake.aquarium_decor.snapshot()==decorated and FileAccess.get_sha256(decor_path)==decor_sha,
 		"An exact new aquarium lost persistent positions/turns/IDs")
-	check(same_catches(lake.catch_view(),rows) and FileAccess.get_sha256(catch_path)==catch_sha
+	check(same_catches(lake.catch_view(),grouped) and FileAccess.get_sha256(catch_path)==catch_sha
 		and FileAccess.get_sha256(Store.path_for(catch_path))==extended_sha,"Old journal changed on restart")
 	lake.free()
 	fresh(other_path)
@@ -367,10 +378,12 @@ func run() -> void:
 	key(KEY_ENTER)
 	check(lake.aquarium_decor.snapshot().is_empty() and not lake.aquarium_decor.status_text().is_empty()
 		and FileAccess.get_sha256(invalid_path)==invalid_sha,"Corrupt profile was consumed or overwritten")
-	check(same_catches(lake.catch_view(),rows) and FileAccess.get_sha256(catch_path)==catch_sha
+	check(same_catches(lake.catch_view(),grouped) and FileAccess.get_sha256(catch_path)==catch_sha
 		and FileAccess.get_sha256(Store.path_for(catch_path))==extended_sha,"Corrupt decor affected prior catches")
+	check((not order_sha.is_empty() and FileAccess.get_sha256(order_path)==order_sha) if extra>0 else not FileAccess.file_exists(order_path),
+		"Order checkpoint missing or modified by read-only aquarium/decor reload")
 	var last_size: int = mini(10, rows.size())
-	_expected_checks = 69 + 6 * last_size + 9 * rows.size() + 2 * probe_calls + extra
+	_expected_checks = 75 + 6 * last_size + 9 * rows.size() + 2 * probe_calls + extra
 	print("AQUARIUM_FEATURE_STATE ",JSON.stringify({"actual_catches":rows.size(),"retained_residents":last_size,
 		"last_catch":rows.back(),"exact_layout":decorated,"catch_sha256":catch_sha,"layout_sha256":decor_sha,
 		"invalid_preserved_sha256":invalid_sha,"synthetic_godot_events":true}))
@@ -380,7 +393,7 @@ func finish() -> void:
 	if is_instance_valid(lake):
 		lake.free()
 	if _only_trial_paths:
-		for path in [catch_path,decor_path,other_path,invalid_path,Store.path_for(catch_path)]:
+		for path in [catch_path,decor_path,other_path,invalid_path,Store.path_for(catch_path),order_path]:
 			for suffix in ["",".tmp",".bak",".recovery",".corrupt"]:
 				if FileAccess.file_exists(path+suffix):
 					DirAccess.remove_absolute(path+suffix)
