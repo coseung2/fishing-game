@@ -2,7 +2,9 @@ extends RefCounted
 ## Every fishing place, in the order the destination picker shows them.
 ## species gives each catalog.json row's relative odds there (the row order
 ## is the save ID). An empty list keeps the original equal odds.
+## catalog.json currently has 160 rows (IDs 0-159); the v1 journal keeps IDs 0-8.
 ## Catalog rows: 0 송사리 1 잉어 2 메기 3 농어 4 송어/연어 5 붕어 6 쉬리 7 가물치 8 블루길
+## ID 10 빙어 (bingeo) also bites at Fuji in ordinary play; Points stays on IDs 0-8.
 ## 9-33 산빛 저수지 어종 · 34-45 네그루 강: 34 레드피라냐 35 블랙피라냐 36 자라키
 ## 37 탐바키 38 오스카 39 피코크배스 40 실버아로와나 41 레드테일캣피시
 ## 42 타이거쇼벨노즈 43 파야라 44 아이마라 45 피라루쿠
