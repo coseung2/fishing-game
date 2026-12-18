@@ -9,7 +9,7 @@ extends RefCounted
 ## same bait, most likely first. Where the last name would be picked out of
 ## fish that are all as likely, only the fish above them are named, and where
 ## none are, a rig that reaches one water column speaks of that column
-## instead. A rig that raises no fish says few fish suit it only where it
+## instead, and a rig with its own bait (the lure) says several fish take it. A rig that raises no fish says few fish suit it only where it
 ## really lowers their odds; otherwise the rig's own hint stands.
 ## Spots and each place's way of fishing (Styles) are left out: they depend on
 ## where the line lands, which is told on landing.
@@ -22,6 +22,7 @@ const LISTED := 3
 ## How a water column is spoken of when fish there are all as likely.
 const COLUMN_WORDS := {"surface": "수면", "mid": "중층", "bottom": "바닥"}
 const FEW := "여기선 이 채비로 노릴 물고기가 드물어요"
+const EVEN_ON_RIG := "여기선 이 채비에 여러 물고기가 고르게 잘 물어요"
 
 
 ## Catalog rows this rig suits at the place, most likely first.
@@ -79,7 +80,11 @@ static func line(catalog: Array, place_weights: Variant, rig_id: String, traits:
 		return ""
 	if int(seen.raised) > 0:
 		var column: String = Rigs.info(rig_id).column
-		if Rigs.info(rig_id).bait.is_empty() and COLUMN_WORDS.has(column):
+		# A rig with its own bait raises fish by that bait, not only by its
+		# column, so it does not speak for the column.
+		if not Rigs.info(rig_id).bait.is_empty():
+			return EVEN_ON_RIG
+		if COLUMN_WORDS.has(column):
 			return "여기선 %s 물고기가 고르게 잘 물어요" % COLUMN_WORDS[column]
 		return ""
 	return FEW if seen.lowered else ""

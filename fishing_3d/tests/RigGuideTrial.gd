@@ -101,8 +101,8 @@ func _run() -> void:
 					_check(text == "", "%s keeps the plain float's words" % where)
 				elif not raised.is_empty():
 					var column: String = Rigs.info(rig_id).column
-					var expected: String = "" if not rig_bait.is_empty() else "여기선 %s 물고기가 고르게 잘 물어요" % RigGuide.COLUMN_WORDS[column]
-					_check(text == expected, "%s speaks of its column when its fish are all as likely" % where)
+					var expected: String = RigGuide.EVEN_ON_RIG if not rig_bait.is_empty() else "여기선 %s 물고기가 고르게 잘 물어요" % RigGuide.COLUMN_WORDS[column]
+					_check(text == expected, "%s speaks of its column or its bait when its fish are all as likely" % where)
 				else:
 					_check(text == (RigGuide.FEW if lowered else ""), "%s says few fish suit it only where it lowers them" % where)
 
@@ -135,6 +135,13 @@ func _run() -> void:
 	actor.minnow_equipped = true
 	_check(actor._guide_bait() == "minnow", "the guide reads the minnow chosen with N")
 	actor.minnow_equipped = false
+	actor._managed_cast = true
+	actor._cast_loadout = {"bait": "shrimp"}
+	_check(actor._guide_bait() == "shrimp", "the guide reads the bait a working shop handed out")
+	actor._free_bait = true
+	_check(actor._guide_bait() == "worm", "a free cast goes back to the bait chosen with B")
+	actor._managed_cast = false
+	actor._free_bait = false
 	actor.species_weights = sanbit
 	_check(actor.set_rig(Rigs.DEFAULT), "plain float set at Sanbit")
 	var sanbit_line := RigGuide.line(catalog, sanbit, Rigs.DEFAULT, traits, "worm")

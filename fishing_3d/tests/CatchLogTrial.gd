@@ -147,15 +147,22 @@ func _run() -> void:
 	actor._cast_bait = "worm"
 	actor.spot_conditions = {"spot": "drop_off"}
 	actor.bite_conditions = {"weather": "mist"}
+	var carp_name := str(actor.catalog[carp_row].name)
+	actor._cast_spotted = true
 	var entry: Dictionary = actor._catch_entry(carp_row, 24.0)
-	_check(entry == {"species": "crucian_carp", "cm": 24.0, "rig": "bottom", "bait": "worm", "spot": "drop_off", "place": "sanbit_reservoir", "weather": "mist"}, "the catch entry carries how it was caught")
+	_check(entry == {"species": "crucian_carp", "name": carp_name, "cm": 24.0, "rig": "bottom", "bait": "worm", "spot": "drop_off", "place": "sanbit_reservoir", "weather": "mist"}, "the catch entry carries how it was caught")
+	actor.spot_conditions = {}
+	_check(actor._catch_entry(carp_row, 24.0).spot == "open", "open water at a place with spots is kept as open water")
+	actor._cast_spotted = false
+	_check(not actor._catch_entry(carp_row, 24.0).has("spot"), "a place without spots keeps no spot")
+	actor.spot_conditions = {"spot": "drop_off"}
+	actor._cast_spotted = true
 	_check(actor._catch_entry(-1, 24.0).is_empty() and actor._catch_entry(actor.catalog.size(), 24.0).is_empty(), "no fish, no entry")
 	actor._log_catch(entry)
 	_check(notices.is_empty(), "with no log, a catch is told nothing")
 	var fresh_path := folder.path_join("angler.json")
 	actor.catch_log = CatchLog.new(fresh_path)
 	actor._log_catch(entry)
-	var carp_name := str(actor.catalog[carp_row].name)
 	_check(notices.size() == 1 and notices[-1] == "기록 · %s 첫 조과 24.0cm" % carp_name, "Angling tells the first crucian carp")
 	actor._log_catch(entry)
 	_check(notices.size() == 1, "the same catch again is no news")
