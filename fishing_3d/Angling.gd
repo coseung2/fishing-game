@@ -73,16 +73,12 @@ func _resolve_cast_loadout() -> bool:
 ## Relative odds per catalog row at the current place. Empty keeps every
 ## species at one share; a row past the end or at zero does not bite there.
 var species_weights:=[]
+## Named conditions for the next bite, such as time, weather, rig or spot.
+## Empty, as nothing sets it yet, keeps the original draw. See BiteModel.
+var bite_conditions:={}
+const BiteModel=preload('res://scripts/fishing/BiteModel.gd')
 func _species_pool(bait_name: String) -> Array:
-	var choices=[]
-	for i in catalog.size():
-		var share:=1
-		if not species_weights.is_empty():
-			share=int(species_weights[i]) if i<species_weights.size() else 0
-		for n in share:
-			choices.append(i)
-			if bait_name in catalog[i].baits: choices.append(i)
-	return choices
+	return BiteModel.pool(BiteModel.odds(catalog,species_weights,bait_name,bite_conditions))
 
 # Terrain-to-water estimate for the HUD, not rig depth or a fight input.
 var cast_depth_m:=0.0
