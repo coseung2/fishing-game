@@ -166,7 +166,36 @@ func _build_pick(values: Array) -> Variant:
 
 # --- Building blocks (unchanged from the original reservoir) ---------------
 
+## Photoreal tier: a scanned material for a flat colour named in the place's
+## look ("paint": {"<hex>": {...}}), or null. Keys: scan (Poly Haven id),
+## scale (repeats per metre), tint (0 the scan's own colour .. 1 multiplied
+## by the hex), detail_only (keep the flat colour, take only the scan's
+## relief, roughness and occlusion: painted steel, gelcoat), rough, metal.
+func _look_paint(hex:String,rough:=-1.0,metal:=-1.0):
+	if not scanned or not look.has('paint'): return null
+	var spec=look.paint.get(hex)
+	if not spec is Dictionary: return null
+	var m:=Fidelity.scan_material(spec.get('scan',''),spec.get('scale',.5),Color.WHITE)
+	if m==null: return null
+	var base:=Color(hex)
+	if spec.get('detail_only',false):
+		m.albedo_texture=null
+		m.albedo_color=base
+	else:
+		m.albedo_color=Color.WHITE.lerp(base,spec.get('tint',.5))
+	if spec.has('rough'):
+		m.roughness_texture=null
+		m.roughness=spec.rough
+	elif rough>=0.0 and spec.get('detail_only',false):
+		m.roughness_texture=null
+		m.roughness=rough
+	if spec.has('metal'): m.metallic=spec.metal
+	elif metal>0.0: m.metallic=metal
+	return m
+
 func material(hex):
+	if not mats.has(hex) and _look_paint(hex)!=null:
+		mats[hex]=_look_paint(hex)
 	if not mats.has(hex):
 		var m = StandardMaterial3D.new()
 		m.albedo_color = Color(hex)
@@ -253,6 +282,11 @@ func slab(xf:Transform3D,size:Vector3,mat,collide=true):
 ## Scanned or photographed surface from assets/materials, tiled in world space.
 func surface(id,scale:=.5,tint:=Color.WHITE):
 	var key='surface:%s:%.2f:%s'%[id,scale,tint.to_html()]
+	# Photoreal tier: "surface": {"<asset id>": "<scan id>"} in the place's
+	# look swaps a 1K asset material for a 2K scan at the same scale and tint.
+	if not mats.has(key) and scanned and look.get('surface',{}) is Dictionary and look.get('surface',{}).has(id):
+		var m=Fidelity.scan_material(look.surface[id],scale,tint)
+		if m!=null: mats[key]=m
 	if not mats.has(key):
 		var m=StandardMaterial3D.new()
 		m.albedo_texture=load(Props.DIR+id+'_diff.webp')
@@ -281,6 +315,9 @@ func stone(tint:=Color('897e70')):
 	return mats[key]
 func paint(hex,rough:=.7,metal:=0.0):
 	var key='paint:%s:%.2f:%.2f'%[hex,rough,metal]
+	if not mats.has(key):
+		var scanned_paint=_look_paint(hex,rough,metal)
+		if scanned_paint!=null: mats[key]=scanned_paint
 	if not mats.has(key):
 		var m=StandardMaterial3D.new()
 		m.albedo_color=Color(hex)
