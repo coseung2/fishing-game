@@ -11,6 +11,7 @@ extends RefCounted
 ## 55 점박이가아 56 워마우스 57 화이트크래피
 ## 58-73 솔바람항 방파제: 58 벵에돔 59 복섬 60 볼락 61 붕장어 62 도루묵 63 감성돔 64 고등어 65 학공치 66 임연수어 67 전갱이 68 조피볼락 69 쥐치 70 쥐노래미 71 망상어 72 노래미 73 용치놀래기
 ## 74-87 물안개 계곡: 74 버들개 75 대륙종개 76 돌고기 77 둑중개 78 어름치 79 금강모치 80 꺽지 81 미유기 82 참갈겨니 83 버들치 84 새코미꾸리 85 산천어 86 퉁가리 87 열목어
+## 88-99 솔개 물굽이: 88 배가사리 89 참종개 90 돌마자 91 동사리 92 얼룩동사리 93 긴몰개 94 자가사리 95 꾸구리 96 밀어 97 갈겨니 98 수수미꾸리 99 왜매치
 ## A row past the end of a list does not bite there, so the reservoir names
 ## its 34 rows: rows added for other places stay out of it.
 ## The id is never saved, so a place can be added or reordered freely.
@@ -32,10 +33,14 @@ const BREAKWATER := [0,0,0,4,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 const MIST := [0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 	2,2,4,1,1,3,3,2,4,4,2,3,2,1]
+## Crucian, carp, catfish and six river fish from the reservoir rows, then the bend's own 12.
+const SOLGAE := [0,3,2,0,0,4,0,0,0,0,0,0,0,1,1,2,0,0,0,0,3,0,0,0,0,0,2,0,0,2,0,2,0,0,
+	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+	2,2,3,2,2,3,2,1,2,3,1,2]
 const PLACES := [
 	{'id':'sanbit_reservoir','title':'산빛 저수지','region':'국내 · 산골 저수지','script':'res://Reservoir.gd','species':SANBIT},
 	{'id':'mist_valley','title':'물안개 계곡','region':'국내 · 강원 산간 계곡','script':'res://maps/MistValley.gd','species':MIST},
-	{'id':'solgae_bend','title':'솔개 물굽이','region':'국내 · 강 굽이 소','script':'res://maps/SolgaeBend.gd','species':[0,3,2,0,0,4,0,0,0]},
+	{'id':'solgae_bend','title':'솔개 물굽이','region':'국내 · 강 굽이 소','script':'res://maps/SolgaeBend.gd','species':SOLGAE},
 	{'id':'estuary_breakwater','title':'솔바람항 방파제','region':'국내 · 동해 하구 방파제','script':'res://maps/EstuaryBreakwater.gd','species':BREAKWATER},
 	{'id':'cypress_bayou','title':'사이프러스 호수','region':'미국 · 남부 늪지 호수','script':'res://maps/CypressBayou.gd','species':CYPRESS},
 	{'id':'fuji_lake','title':'후지 호숫가','region':'일본 · 야마나시 후지 오호','script':'res://maps/FujiLake.gd','species':[0,2,0,0,3,2,0,0,2]},
