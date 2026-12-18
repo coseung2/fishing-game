@@ -18,6 +18,17 @@ uniform float murk = 1.0;
 // How much of the bed shows through at all: 1 for clear lakes, low for
 // blackwater and silty rivers.
 uniform float clarity = 1.0;
+// Photoreal tier only: metres of water over which the surface fades in from
+// the shore, and how much a lapping wet line shows at the edge.
+uniform float shore_fade = 1.4;
+uniform float shore_foam = 0.35;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+uniform sampler2D bed_depth : hint_depth_texture, filter_nearest;
+// The colours above are authored for Compatibility's sRGB output.
+vec3 lin(vec3 c) {
+	return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045)));
+}
+#endif
 
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -44,6 +55,12 @@ float n(vec2 p) {
 }
 
 void fragment() {
+	vec3 deep_c = deep;
+	vec3 shallow_c = shallow;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	deep_c = lin(deep);
+	shallow_c = lin(shallow);
+#endif
 	vec3 from_eye = wp - CAMERA_POSITION_WORLD;
 	float eye_distance = length(from_eye);
 	float look_y = from_eye.y / max(eye_distance, 0.0001);
@@ -75,9 +92,9 @@ void fragment() {
 	vec3 refl = texture(surface, clamp(uv, vec2(0.002), vec2(0.998))).rgb;
 
 	float fresnel = pow(1.0 - abs(look_y), 3.0);
-	vec3 far_color = mix(deep, refl * reflect_far,
+	vec3 far_color = mix(deep_c, refl * reflect_far,
 		0.38 + 0.53 * fresnel) + 0.028 * (f + l + g);
-	vec3 near_color = mix(shallow, refl * reflect_near,
+	vec3 near_color = mix(shallow_c, refl * reflect_near,
 		0.30 + 0.59 * fresnel);
 	float crest = smoothstep(0.70, 0.96, wind_wave);
 	near_color += vec3(0.004, 0.008, 0.008) * wind_wave
@@ -88,4 +105,19 @@ void fragment() {
 	float close_transmission = near_water * smoothstep(0.24, 0.68, downward) * murk;
 	ALPHA = 1.0 - (0.22 - 0.21 * fresnel + 0.145 * close_transmission) * clarity;
 	ALBEDO = mix(far_color, near_color, near_water) + 0.073 * ripple;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	// Water thickness along the view ray from the depth of the bed behind it:
+	// thin water at the shore turns clear and shows the stones, so the
+	// waterline follows the ground smoothly instead of the mesh's facets,
+	// and a faint wet line laps at the very edge.
+	float bed_z = texture(bed_depth, SCREEN_UV).r;
+	vec4 bed = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, bed_z, 1.0);
+	bed.xyz /= bed.w;
+	float thick = max(length(bed.xyz) - length(VERTEX), 0.0);
+	float body = smoothstep(0.0, shore_fade, thick);
+	float lap = (1.0 - smoothstep(0.02, 0.22, thick)) * (0.55 + 0.45 * sin(TIME * 1.4 + dot(wp.xz, vec2(0.7, 0.45)) + 3.0 * l));
+	ALBEDO = mix(ALBEDO, vec3(0.78, 0.8, 0.78), lap * shore_foam);
+	ALPHA = ALPHA * mix(0.12, 1.0, body) + lap * shore_foam * 0.5;
+	ALPHA = clamp(ALPHA, 0.0, 1.0);
+#endif
 }

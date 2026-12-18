@@ -15,7 +15,10 @@ func lift(z:float)->float:
 	var t=clampf((FALL_Z+2-z)/4,0,1)
 	return LEDGE*t*t*(3-2*t)
 func shore(x,z):
-	return absf(x-cx(z))-hw(z)
+	# Uneven banks with small bays and gravel spits; kept clean at the
+	# angler's rock, under the footbridge and at the foot of the falls.
+	var keep:float=smoothstep(4.0,9.0,Vector2(x-14.4,z+6.4).length())*smoothstep(3.0,6.0,absf(z-24.0))*smoothstep(FALL_Z+4.0,FALL_Z+9.0,z)
+	return absf(x-cx(z))-hw(z)+ragged(x,z)*1.2*keep
 func height(x,z):
 	var d=shore(x,z)
 	var up=lift(z)
@@ -33,6 +36,11 @@ func height(x,z):
 func ground_color(x,z)->Color:
 	var d=shore(x,z)
 	var n=noise.get_noise_2d(x*3,z*3)
+	if scanned:
+		# Pebbles (alpha 0) on the bed and the bars, leaf litter above.
+		var bar:float=smoothstep(3.0,5.0,d+n*1.2)
+		var wet:float=lerpf(.6,1.0,smoothstep(-.5,1.0,d))*(.94+.08*n)
+		return Color(wet,wet,wet*.98,bar)
 	var c:Color
 	if d<0: c=Color('5d6152')
 	elif d<4: c=Color('a39d8c').lerp(Color('8a8676'),.5+n*.5)
@@ -56,7 +64,11 @@ func _ready():
 	noise.frequency=.05
 	# Morning air drains down the valley; gusts roll through every few seconds.
 	set_wind(Vector2(.25,1.0),.5)
-	ground(200,1.0,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'))
+	# Photoreal tier: lichen-grey granite, a leafy forest floor and real
+	# river pebbles on the bars and the bed.
+	stone_scan='mossy_rock'
+	if scan_ground(200,1.0,'forest_leaves_02','dry_river_pebbles',.3,.32)==null:
+		ground(200,1.0,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'))
 	falls()
 	spawn_rock()
 	footbridge()

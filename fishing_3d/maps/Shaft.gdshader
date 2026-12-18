@@ -12,7 +12,7 @@ void fragment() {
 	vec3 view = normalize(CAMERA_POSITION_WORLD - wp);
 	float facing = smoothstep(0.1, 0.6, abs(dot(view, nrm)));
 	float beams = n(vec2(UV.x * 9.0 + TIME * 0.05, 0.5)) * n(vec2(UV.x * 23.0 - TIME * 0.03, 2.0));
-	float fade = smoothstep(0.0, 0.3, UV.y) * smoothstep(1.0, 0.55, UV.y) * smoothstep(0.0, 0.2, UV.x) * smoothstep(1.0, 0.8, UV.x);
+	float fade = smoothstep(0.0, 0.3, UV.y) * (1.-smoothstep(0.55,1.0, UV.y)) * smoothstep(0.0, 0.2, UV.x) * (1.-smoothstep(0.8,1.0, UV.x));
 	float near = smoothstep(3.0, 12.0, length(wp - CAMERA_POSITION_WORLD));
 	ALBEDO = tint * strength * beams * fade * facing * near * 3.0;
 }

@@ -11,6 +11,8 @@ extends Node3D
 ##   species_weights  relative odds per catalog row, from MapCatalog; [] keeps the old pool
 const Props=preload('res://assets/Props.gd')
 const MapCatalog=preload('res://maps/MapCatalog.gd')
+const Fidelity=preload('res://maps/Fidelity.gd')
+const RockKitScan=preload('res://maps/RockKit.gd')
 const PLANKS=['855841','704d3b','80543b','936447','51362a','432e27','4c3528','855139','72422a','6b4836','634838','614535']
 var noise=FastNoiseLite.new()
 var mats={}
@@ -23,6 +25,21 @@ var mirror=Camera3D.new()
 var walk_radius:=71.0
 ## Set by MapCatalog.create; the reservoir is also built directly by Lake.
 var place_id:='sanbit_reservoir'
+## True on the desktop Forward+ tier (see maps/Fidelity.gd). Maps read it to
+## swap in scanned surfaces and neutral ground tints; the web never sets it.
+var scanned:=Fidelity.photoreal()
+## The photoreal look of this place, from maps/photoreal/<place_id>.json
+## (written by tools/scenery/produce.py): ground and rock scans, the baked
+## tree set and light/fog keys merged into weather(). Empty on the web.
+var look:={}
+func _enter_tree():
+	if not scanned or not look.is_empty(): return
+	var path:='res://maps/photoreal/%s.json'%place_id
+	if FileAccess.file_exists(path):
+		var parsed=JSON.parse_string(FileAccess.get_file_as_string(path))
+		if parsed is Dictionary: look=parsed
+	if stone_scan=='': stone_scan=look.get('stone','')
+	Fidelity.rock_scan=look.get('rock','')
 func _init():
 	motion_rng.seed=hash(get_script().resource_path)
 	_track.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -250,7 +267,9 @@ func surface(id,scale:=.5,tint:=Color.WHITE):
 	return mats[key]
 func stone(tint:=Color('897e70')):
 	var key='stone:'+tint.to_html()
-	if not mats.has(key):
+	if not mats.has(key) and scanned and stone_scan!='':
+		mats[key]=Fidelity.scan_material(stone_scan,.32,tint.lerp(Color.WHITE,.55))
+	if not mats.has(key) or mats[key]==null:
 		var m=StandardMaterial3D.new()
 		m.albedo_texture=preload('res://nature/rocky_terrain_02Diffuse.webp')
 		m.normal_enabled=true
@@ -288,6 +307,19 @@ func glow(hex,energy:=1.0):
 ## alt: [albedo, normal, uv scale, gain] of a second ground texture, shown
 ## where ground_color's alpha is 0 (sand, gravel); main where it is 1.
 func ground(cells:int,step:float,diffuse:Texture2D,normal:Texture2D,uv:=.25,ao_strength:=.55,alt:=[]):
+	# Photoreal tier with a ground in the place's look: its scans replace the
+	# web textures (main where ground_color's alpha is 1, alt where 0).
+	var arms:=[]
+	if scanned and look.has('ground'):
+		var g:Dictionary=look.ground
+		var a:=Fidelity.scan(g.get('main',''))
+		var b:=Fidelity.scan(g.get('alt',g.get('main','')))
+		if not a.is_empty() and not b.is_empty():
+			diffuse=a.albedo
+			normal=a.normal
+			uv=g.get('uv',uv)
+			alt=[b.albedo,b.normal,g.get('alt_uv',.3),g.get('alt_gain',1.0)]
+			arms=[a.arm,b.arm,g.get('saturation',1.0),g.get('gain',1.0)]
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var half=cells*.5*step
@@ -321,6 +353,7 @@ func ground(cells:int,step:float,diffuse:Texture2D,normal:Texture2D,uv:=.25,ao_s
 	st.generate_normals()
 	var mat=StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo=true
+	mat.vertex_color_is_srgb=true
 	mat.albedo_texture=diffuse
 	mat.normal_enabled=true
 	mat.normal_texture=normal
@@ -331,14 +364,29 @@ func ground(cells:int,step:float,diffuse:Texture2D,normal:Texture2D,uv:=.25,ao_s
 	if alt.size()>=2:
 		mat=shaded('res://maps/Ground.gdshader',{'main_albedo':diffuse,'main_normal':normal,'main_scale':uv,
 			'alt_albedo':alt[0],'alt_normal':alt[1],'alt_scale':alt[2] if alt.size()>2 else .3,'alt_gain':alt[3] if alt.size()>3 else 1.8})
+	if arms.size()==4:
+		mat.set_shader_parameter('main_arm',arms[0])
+		mat.set_shader_parameter('alt_arm',arms[1])
+		mat.set_shader_parameter('use_arm',true)
+		mat.set_shader_parameter('tint_saturation',arms[2])
+		mat.set_shader_parameter('tint_gain',arms[3])
 	var land=draw_mesh(self,st.commit(),Vector3.ZERO,mat)
 	land.create_trimesh_collision()
 	return land
 func ground_color(_x,_z)->Color:
 	return Color('8d8a74')
 
+## Metres to push a waterline in or out at (x, z): broken, uneven bays and
+## spits a metre or so deep, so shores do not follow a smooth curve. Plain
+## sums of sines, so static, deterministic and the same on every tier.
+static func ragged(x:float,z:float)->float:
+	return .85*sin(x*.31+z*.17)*sin(x*.13-z*.29+1.7)+.45*sin(x*.73+z*.61+.4)+.22*sin(x*1.37-z*1.11+2.3)
+
 ## Sky, fog, sun and the reflective water plane. Every key is optional.
 func weather(o:Dictionary):
+	if scanned and look.has('air'):
+		o=o.duplicate()
+		o.merge(look.air,true)
 	var env=Environment.new()
 	var world=WorldEnvironment.new()
 	world.environment=env
@@ -397,7 +445,7 @@ func weather(o:Dictionary):
 		g.subdivide_depth=int(span/5.0)
 	var m=ShaderMaterial.new()
 	m.shader=load('res://Water.gdshader')
-	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity']:
+	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam']:
 		if o.has(k): m.set_shader_parameter(k,o[k])
 	water=draw_mesh(self,g,o.get('water_at',Vector3.ZERO),m)
 	water.layers=2
@@ -410,7 +458,82 @@ func weather(o:Dictionary):
 	mirror.current=true
 	mirror.far=o.get('mirror_far',4000.0)
 	m.set_shader_parameter('surface',reflection.get_texture())
+	if scanned: _photoreal_air(env,o)
 	return env
+
+## Photoreal tier: rock transforms lowered by part of their height so they
+## sit in the ground instead of on it. Unchanged on the web.
+func seated(poses:Array,amount:=.16)->Array:
+	if not scanned: return poses
+	var out:=[]
+	for xf in poses:
+		var t:Transform3D=xf
+		t.origin.y-=t.basis.y.length()*amount
+		out.append(t)
+	return out
+
+## The photoreal tier's light: contact shadows and bounce light in the
+## cracks, screen-space reflections on wet rock, light shafts through
+## volumetric fog, softer and longer sun shadows and a sharper water mirror.
+## Keys: vfog (volumetric density, 0 off), vfog_length, haze (scales depth fog).
+func _photoreal_air(env:Environment,o:Dictionary):
+	env.ssao_enabled=true
+	env.ssao_radius=2.0
+	env.ssao_intensity=2.6
+	env.ssao_light_affect=.25
+	env.ssao_power=1.5
+	env.ssao_detail=.7
+	env.ssil_enabled=true
+	env.ssil_radius=4.0
+	env.ssil_intensity=.7
+	env.ssr_enabled=true
+	env.ssr_max_steps=64
+	env.ssr_fade_in=.12
+	env.ssr_fade_out=2.5
+	# vfog 0 keeps clear air (distant ridges skip depth fog but not this).
+	env.volumetric_fog_enabled=o.get('vfog',.0025)>0.0
+	env.volumetric_fog_density=o.get('vfog',.0025)
+	env.volumetric_fog_albedo=env.fog_light_color
+	env.volumetric_fog_anisotropy=.55
+	env.volumetric_fog_length=o.get('vfog_length',120.0)
+	env.volumetric_fog_ambient_inject=.15
+	env.volumetric_fog_sky_affect=.0
+	env.fog_density*=o.get('haze',.6)
+	# Real daylight: the sky fills far less than the sun lights, so faces
+	# away from the sun fall into shade and shadows read. The web keeps its
+	# brighter, flatter fill.
+	env.ambient_light_energy*=o.get('fill',.42)
+	sun.light_energy*=1.45
+	# Keep the map's film curve; the screen-space passes already deepen it.
+	env.adjustment_enabled=true
+	env.adjustment_contrast=o.get('contrast',1.08)*1.02
+	env.adjustment_saturation=o.get('saturation',1.05)*1.1
+	sun.light_angular_distance=.3
+	sun.light_volumetric_fog_energy=1.2
+	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance=160
+	sun.shadow_blur=1.0
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
+	RenderingServer.directional_shadow_atlas_set_size(8192,true)
+	reflection.size=Vector2i(1280,720)
+	var view:=get_viewport()
+	if view:
+		view.msaa_3d=Viewport.MSAA_4X
+		view.screen_space_aa=Viewport.SCREEN_SPACE_AA_SMAA
+
+## On the photoreal tier, the ground from two scans: main where ground_color's
+## alpha is 1, alt where it is 0, with their roughness and occlusion. Returns
+## null off that tier so the map builds its web ground instead.
+func scan_ground(cells:int,step:float,main_id:String,alt_id:String,uv:=.25,alt_uv:=.3,ao_strength:=.55):
+	var a:=Fidelity.scan(main_id)
+	var b:=Fidelity.scan(alt_id)
+	if a.is_empty() or b.is_empty(): return null
+	var land=ground(cells,step,a.albedo,a.normal,uv,ao_strength,[b.albedo,b.normal,alt_uv,1.0])
+	var m:ShaderMaterial=land.material_override
+	m.set_shader_parameter('main_arm',a.arm)
+	m.set_shader_parameter('alt_arm',b.arm)
+	m.set_shader_parameter('use_arm',true)
+	return land
 
 ## Billboard crowns from nature/trees.webp with thin trunks, as at the reservoir.
 ## kinds limits which of the four painted trees are used.
@@ -421,13 +544,33 @@ func crowns(poses:Array,tint:=Vector3(.76,.86,.89),kinds:=[0,1,2,3],trunk_hex:='
 	bark.height=.5
 	bark.radial_segments=7
 	bark.rings=0
+	# Photoreal tier: lit sheets from the Blender-baked impostor atlas; the
+	# bake carries the real trunk, so no separate bark sticks.
+	var tree_set:String=look.get('trees',{}).get('set','impostor') if look.get('trees') is Dictionary else 'impostor'
+	var baked:bool=scanned and ResourceLoader.exists(Fidelity.DIR+'trees_%s_color.webp'%tree_set)
 	var trunks=[]
 	for tr in poses: trunks.append(tr.translated_local(Vector3.UP*.25))
-	if not trunks.is_empty(): batch(bark,trunks,material(trunk_hex))
+	if not trunks.is_empty() and not baked: batch(bark,trunks,material(trunk_hex))
 	var sheet=ShaderMaterial.new()
-	sheet.shader=preload('res://Crown.gdshader')
-	sheet.set_shader_parameter('foliage',preload('res://nature/trees.webp'))
-	sheet.set_shader_parameter('tint',tint)
+	if baked:
+		sheet.shader=load('res://CrownLit.gdshader')
+		sheet.set_shader_parameter('foliage',load(Fidelity.DIR+'trees_%s_color.webp'%tree_set))
+		sheet.set_shader_parameter('foliage_normal',load(Fidelity.DIR+'trees_%s_normal.webp'%tree_set))
+		if tint.x>tint.y*1.3:
+			# Autumn crowns (red/orange tint): recolour the baked green leaves
+			# rather than multiply them into olive.
+			var hue:=Color(tint.x,tint.y,tint.z)
+			hue=hue/maxf(maxf(hue.r,hue.g),hue.b)
+			sheet.set_shader_parameter('recolor',Vector3(hue.r,hue.g,hue.b))
+			sheet.set_shader_parameter('recolor_amount',float(look.get('trees',{}).get('autumn',.95)) if look.get('trees') is Dictionary else .95)
+			sheet.set_shader_parameter('tint',Vector3.ONE)
+		else:
+			var c:=Color(tint.x,tint.y,tint.z).lerp(Color.WHITE,.65)
+			sheet.set_shader_parameter('tint',Vector3(c.r,c.g,c.b))
+	else:
+		sheet.shader=preload('res://Crown.gdshader')
+		sheet.set_shader_parameter('foliage',preload('res://nature/trees.webp'))
+		sheet.set_shader_parameter('tint',tint)
 	windy(sheet)
 	for n in kinds.size():
 		var kind=kinds[n]
@@ -435,15 +578,33 @@ func crowns(poses:Array,tint:=Vector3(.76,.86,.89),kinds:=[0,1,2,3],trunk_hex:='
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for j in 3:
 			var a=j*PI/3
+			# The sheet's right (+u) and the side it faces, so the baked
+			# normal map reads right; the web shader ignores both.
+			var right:=Vector3(cos(a),0,sin(a))
 			for uv in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]:
 				st.set_uv(Vector2((kind+.01+.98*uv.x)/4,uv.y))
-				st.set_normal(Vector3.UP)
+				if baked:
+					st.set_normal(right.cross(Vector3.UP))
+					st.set_tangent(Plane(right,1.0))
+				else:
+					st.set_normal(Vector3.UP)
 				st.add_vertex(Vector3(cos(a)*(uv.x-.5)*.57,1.-uv.y,sin(a)*(uv.x-.5)*.57))
 		var group=[]
 		for i in range(n,poses.size(),kinds.size()): group.append(poses[i])
 		if not group.is_empty(): batch(st.commit(),group,sheet)
 ## Low-poly stones with the rocky scan, flattened like river and shore rocks.
+## On the photoreal tier stone() uses this scan (set by the map) and boulders
+## are jagged RockKit shapes instead of low spheres.
+var stone_scan:=''
 func boulders(poses:Array,tint:=Color('897e70')):
+	if scanned and stone_scan!='':
+		var kinds=[[],[],[]]
+		for i in poses.size(): kinds[i%3].append(poses[i])
+		var last
+		for k in 3:
+			if kinds[k].is_empty(): continue
+			last=batch(RockKitScan.rock(900+k,.22,.18,4,true),seated(kinds[k]),stone(tint))
+		return last
 	var rock=SphereMesh.new()
 	rock.radial_segments=8
 	rock.rings=4
@@ -476,6 +637,15 @@ func scenery(id,pos:Vector3,span:float,angle:=0.0,far:=95.0):
 		return pivot
 	model_root.position-=Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)
 	pivot.scale=Vector3.ONE*span/maxf(.01,bounds.size[bounds.size.max_axis_index()])
+	if scanned:
+		# Photoreal tier: settle onto the lowest ground under the footprint so
+		# nothing hangs over a slope, and bed stones and logs in a little.
+		var reach:float=bounds.size.x*pivot.scale.x*.4
+		for i in 8:
+			var a:=TAU*i/8.0
+			pos.y=minf(pos.y,height(pos.x+cos(a)*reach,pos.z+sin(a)*reach))
+		if id.contains('rock') or id.contains('boulder') or id.contains('trunk') or id.contains('log'):
+			pos.y-=bounds.size.y*pivot.scale.y*.12
 	pivot.rotation.y=angle
 	pivot.position=pos
 	return pivot
@@ -939,6 +1109,7 @@ func ridges(center:Vector3,radius:float,a0:float,a1:float,top:float,hex:String,j
 	st.generate_normals()
 	var m=StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo=true
+	m.vertex_color_is_srgb=true
 	m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.disable_fog=true
 	m.cull_mode=BaseMaterial3D.CULL_DISABLED

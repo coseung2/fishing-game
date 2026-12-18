@@ -21,6 +21,7 @@ func place(world: Node3D) -> void:
 	group.position.z = WALL_Z
 	world.add_child(group)
 	_finish.vertex_color_use_as_albedo = true
+	_finish.vertex_color_is_srgb = true
 	_finish.roughness = 0.58
 	# Local +Z faces the room. Mounts enter the wall 2 mm. All parts stay
 	# inside the 32 cm capsule standoff and well clear of the counter.

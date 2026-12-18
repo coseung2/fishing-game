@@ -11,7 +11,9 @@ extends RefCounted
 ## A jagged rock about one metre across; scale it per instance.
 ## jag: how far faces are pushed (0.15 boulder .. 0.45 lava), bench: how much
 ## of the top is cut flat (0 none .. 0.5 table rock).
-static func rock(seed:int,jag:=.32,bench:=.2,detail:=3)->ArrayMesh:
+## smooth: shared, averaged normals (weathered stone for the photoreal tier)
+## instead of flat fractured faces.
+static func rock(seed:int,jag:=.32,bench:=.2,detail:=3,smooth:=false)->ArrayMesh:
 	var noise:=FastNoiseLite.new()
 	noise.seed=seed
 	noise.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -41,6 +43,17 @@ static func rock(seed:int,jag:=.32,bench:=.2,detail:=3)->ArrayMesh:
 		if p.y<-.38: p.y=-.38+(p.y+.38)*.3
 		verts[i]=p
 	var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+	if smooth:
+		var sm:=SurfaceTool.new()
+		sm.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for t in range(0,indices.size(),3):
+			for k in [0,1,2]:
+				var p:=verts[indices[t+k]]
+				sm.set_uv(Vector2(p.x+p.z,p.y))
+				sm.add_vertex(p)
+		sm.index()
+		sm.generate_normals()
+		return sm.commit()
 	# Unshare vertices so each face is flat-shaded: fractured planes.
 	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -57,13 +70,23 @@ static func rock(seed:int,jag:=.32,bench:=.2,detail:=3)->ArrayMesh:
 	return st.commit()
 
 ## A shader material for basalt or granite rock, shared per colour.
-static func stone_material(base:Color,wet_line:=.35,vesicles:=1.0,lichen:=.4)->ShaderMaterial:
+## scan: a Poly Haven scan id laid over the rock on the photoreal tier only
+## (see Fidelity.gd); ignored on the web.
+static func stone_material(base:Color,wet_line:=.35,vesicles:=1.0,lichen:=.4,scan:='')->ShaderMaterial:
 	var m:=ShaderMaterial.new()
 	m.shader=preload('res://maps/Basalt.gdshader')
 	m.set_shader_parameter('base_color',base)
 	m.set_shader_parameter('wet_line',wet_line)
 	m.set_shader_parameter('vesicles',vesicles)
 	m.set_shader_parameter('lichen',lichen)
+	if scan=='': scan=preload('res://maps/Fidelity.gd').rock_scan
+	if scan!='':
+		var s:Dictionary=preload('res://maps/Fidelity.gd').scan(scan)
+		if not s.is_empty():
+			m.set_shader_parameter('detail_albedo',s.albedo)
+			m.set_shader_parameter('detail_normal',s.normal)
+			m.set_shader_parameter('detail_arm',s.arm)
+			m.set_shader_parameter('detail_mix',.85)
 	return m
 
 ## A flat ring of foam round a rock's foot at the waterline.
@@ -162,8 +185,15 @@ static func spray(at:Vector3,size:float)->GPUParticles3D:
 	look.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	look.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	look.vertex_color_use_as_albedo=true
+	look.vertex_color_is_srgb=true
 	look.billboard_mode=BaseMaterial3D.BILLBOARD_PARTICLES
 	look.albedo_texture=puff()
+	if preload('res://maps/Fidelity.gd').photoreal():
+		# Soft particles: puffs fade where they meet rock and water instead
+		# of showing as flat discs, and thinner, as real spray is.
+		look.proximity_fade_enabled=true
+		look.proximity_fade_distance=.8
+		look.albedo_color=Color(1,1,1,.55)
 	quad.material=look
 	p.draw_pass_1=quad
 	p.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

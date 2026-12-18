@@ -1,0 +1,63 @@
+# 실사화 풍경 엔진
+
+장소 하나의 데스크톱 실사화 모습을 명세 파일 하나로 만든다. 어종 엔진(`tools/fish`)처럼 명세 → 자동 제작 → 검수 사진 → 시험 순서다. 웹(Compatibility)은 바뀌지 않는다.
+
+## 1. 명세: `maps/photoreal/<장소 id>.json`
+
+```json
+{
+  "place": "solgae_bend",
+  "ground": {"main": "forest_leaves_02", "alt": "dry_river_pebbles", "uv": 0.3, "alt_uv": 0.32, "saturation": 0.35, "gain": 1.0, "alt_gain": 1.0},
+  "stone": "mossy_rock",
+  "rock": "dark_rock",
+  "trees": {"set": "impostor", "models": ["pine_sapling_medium", "island_tree_02", "fir_tree_01", "island_tree_01"]},
+  "air": {"vfog": 0.002, "fill": 0.42, "haze": 0.6, "shore_fade": 1.4, "shore_foam": 0.35}
+}
+```
+
+- `ground`: Poly Haven 텍스처 id. 지형에서 `ground_color`의 알파가 1인 곳에 `main`, 0인 곳에 `alt`가 깔린다. 알파를 쓰지 않는 맵은 전부 `main`이다. `uv`·`alt_uv`는 m당 반복 수(작을수록 크게)다. `saturation`은 맵 원래 지면색이 스캔을 물들이는 정도(0 회색 ~ 1 그대로), `gain`은 밝기 배율이다.
+- `stone`: `stone()`·`boulders()`의 화강암·자갈 스캔. 지정하면 둥근 저폴리 돌이 울퉁불퉁한 돌로 바뀐다.
+- `rock`: `RockKit.stone_material`(현무암 셰이더)에 덧입히는 스캔. 맵 코드가 따로 지정하지 않은 곳에 쓰인다.
+- `trees`: 나무 아틀라스 세트. `models`는 Poly Haven 나무 모델 id 4개다. 칸 순서는 `nature/trees.webp`와 같아서 소나무, 자작/활엽, 가문비, 활엽이다. 맵마다 `crowns(..., kinds)`가 어느 칸을 쓰는지 확인한다. 기존 세트 `impostor`를 그대로 쓰면 굽기를 건너뛴다. 새 세트는 이름(영소문자·숫자·밑줄)을 새로 붙인다.
+- `air`: `weather()`에 덮어쓰는 키. `vfog` 볼류메트릭 안개 밀도(0 끔), `fill` 주변광 배율, `haze` 깊이 안개 배율, `shore_fade` 물가가 투명해지는 수심(m), `shore_foam` 물가 찰랑임 세기, 그 밖에 `weather()`가 받는 키(`exposure`, `contrast`, `saturation`, `sun_energy` 등).
+
+## 2. 찾기와 제작
+
+```powershell
+python -I tools/scenery/search.py textures moss rock
+```
+```powershell
+python -I tools/scenery/search.py models tree
+```
+```powershell
+python -I tools/scenery/produce.py <장소 id>
+```
+
+`search.py`는 조건에 맞는 id 목록과 미리보기 시트(`tools/scenery/review/search.png`)를 만든다. `produce.py`는 다음을 순서대로 한다.
+
+1. 스캔을 받아 MD5를 확인하고 WebP로 바꾼 뒤 출처표와 크레딧에 기록한다.
+2. 새 나무 세트면 모델을 받아 Blender로 굽고 아틀라스를 만든다.
+3. Godot에서 가져오고 밉맵과 VRAM 압축을 켠다.
+4. 두 렌더러로 찍은 검수 시트 `tools/scenery/review/<장소>.png`를 만든다.
+5. 지도 목록 시험과 장소 시험을 돌린다.
+
+나무를 다시 구울 때는 `--rebake`를 붙인다. 원본은 저장소 밖 `~/Sanbit-originals`에 둔다.
+
+## 3. 기준
+
+- 웹 모습과 게임 동작은 바꾸지 않는다. 맵 코드를 고쳐야 하면 `if scanned:` 분기 안에서만 고치고, 검수 시트의 web 열이 전과 같은지 본다.
+- 검수 시트에서 확인할 것: 물가가 곧은 선이 아니라 지형을 따라가는지, 돌과 소품이 땅에 앉아 있는지, 해를 등진 면에 그늘이 지는지, 나무와 지면 색이 장소와 맞는지(제주는 검은 현무암, 열대는 짙은 녹색 등), 화면이 뿌옇게 바래지 않았는지.
+- 스캔은 장소당 3~4종, 나무 세트는 꼭 필요할 때만 새로 만든다. 나무 모델은 1천만 삼각형을 넘으면 굽기가 느리다.
+- 커밋하는 파일은 명세 JSON, 새 스캔·아틀라스(`assets/photoreal`)와 그 `.import`, `SOURCES.md`, `Credits.txt`, 그리고 고친 맵 코드다. `review/`는 추적하지 않는다.
+
+## 4. 보조 베이크 소스 후보 (미도입)
+
+Poly Haven에 없는 변형이 많이 필요할 때 참고할 MIT 오픈소스. 도입 전 라이선스와 산출물 크기를 확인한다.
+
+- `@threenative/procedural-environment`: `bakeRock`, `bakeVegetation`으로 바위·해안 절벽·갈대/수초 변형 생성
+- WeedsJS: 기존 GLB에 이끼 덮기
+- `dgreenheck/ez-tree`: 수종별 LOD 나무 GLB
+
+## 5. 웹 게이트
+
+실사화 전용 자원은 웹에 실리면 안 된다. 웹 프리셋 세 개는 `assets/photoreal/*`과 `maps/photoreal/*`을 내보내지 않는다. Forward+ 전용 셰이더(`CrownLit.gdshader`)는 `preload`가 아닌 실사화 분기 안의 `load`로만 불러온다. PR 전에 `python -I tools/scenery/check_web_pck.py <웹 출력 폴더>/index.pck`로 확인한다.

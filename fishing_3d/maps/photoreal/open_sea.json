@@ -1,0 +1,10 @@
+{
+  "place": "open_sea",
+  "ground": {"main": "coast_sand_04", "uv": 0.12, "saturation": 0.55, "gain": 0.9},
+  "rock": "seaside_rock",
+  "air": {
+    "vfog": 0.0, "murk": 0.4,
+    "deep": [0.007, 0.065, 0.19], "shallow": [0.010, 0.08, 0.22],
+    "reflect_far": [0.27, 0.42, 0.68], "reflect_near": [0.21, 0.36, 0.64]
+  }
+}

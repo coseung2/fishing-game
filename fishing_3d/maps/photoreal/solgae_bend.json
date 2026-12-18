@@ -1,0 +1,14 @@
+{
+  "place": "solgae_bend",
+  "ground": {"main": "forest_leaves_02", "alt": "dry_river_pebbles", "uv": 0.3, "alt_uv": 0.3, "saturation": 0.68, "gain": 1.05, "alt_gain": 1.0},
+  "stone": "mossy_rock",
+  "trees": {"set": "impostor", "models": ["pine_sapling_medium", "island_tree_02", "fir_tree_01", "island_tree_01"]},
+  "air": {
+    "vfog": 0.0006, "haze": 0.65, "fill": 0.55, "contrast": 1.14, "saturation": 1.05, "exposure": 1.08,
+    "horizon": [0.50, 0.58, 0.68], "zenith": [0.10, 0.20, 0.40],
+    "cloud_light": [0.80, 0.82, 0.83], "cloud_dark": [0.28, 0.32, 0.38], "cover": [0.42, 0.78],
+    "reflect_far": [0.42, 0.48, 0.44], "reflect_near": [0.34, 0.42, 0.35],
+    "deep": [0.10, 0.17, 0.12], "shallow": [0.12, 0.20, 0.14],
+    "shore_fade": 0.8, "shore_foam": 0.15, "murk": 0.9
+  }
+}

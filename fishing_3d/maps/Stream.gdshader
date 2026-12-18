@@ -20,7 +20,7 @@ void fragment() {
 	float streak = fbm(vec2(uv.x * 3.0, uv.y - t * 2.2));
 	float churn = fbm(vec2(uv.x * 7.0 + 3.0, uv.y * 2.0 - t * 3.1));
 	float white = smoothstep(0.62 - foam * 0.35, 0.86, streak * 0.65 + churn * 0.55);
-	float edge = smoothstep(0.0, 0.08, UV.x) * smoothstep(1.0, 0.92, UV.x);
+	float edge = smoothstep(0.0, 0.08, UV.x) * (1.-smoothstep(0.92,1.0, UV.x));
 	float ends = smoothstep(0.0, 0.3, UV.y) * (1.0 - smoothstep(0.7, 1.0, UV.y));
 	float soft = smoothstep(0.0, 0.3, UV.x) * (1.0 - smoothstep(0.7, 1.0, UV.x));
 	edge = mix(edge, soft * ends, fade_y);

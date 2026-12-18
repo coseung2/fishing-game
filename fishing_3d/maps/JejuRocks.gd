@@ -18,6 +18,8 @@ const POINT_Z:=-8.0
 const YEO:=[Vector3(-16,0,-34),Vector3(13,0,-40),Vector3(-31,0,-15),Vector3(27,0,-21)]
 ## Where the next point's light stands.
 const LIGHT:=Vector3(-58,0,-4)
+## Photoreal tier: how far loose rocks settle into the ground (part of height).
+const SEAT:=.06
 
 func _init():
 	super()
@@ -29,7 +31,36 @@ static func zs(x:float)->float:
 	return 4.0*sin(x*.07)+2.5*sin(x*.19+1.0)-2.5*sin(1.0)+POINT_Z*exp(-pow(x/9.0,2.0))+absf(x)*.04-9.0*exp(-pow((x-LIGHT.x)/7.0,2.0))
 
 static func coast(x:float,z:float)->float:
-	return z-zs(x)
+	# A ragged edge everywhere but the point itself, whose shelf stays put.
+	return z-zs(x)+ragged(x*1.3,z*1.3)*1.4*smoothstep(7.0,14.0,absf(x))
+
+## The actual waterline's z at x, ragged edge included (coast(x, z) == 0).
+## The ragged term can bend coast() back on itself, so walk outward from
+## zs(x) in 5 cm steps to the nearest sign change, then bisect it down to
+## under a millimetre.
+static func zline(x:float)->float:
+	var z0:=zs(x)
+	var c0:=coast(x,z0)
+	if c0==0.0: return z0
+	var step:=.05
+	var lo:=z0
+	var hi:=z0
+	var found:=false
+	for i in 120:
+		for sgn in [1.0,-1.0]:
+			var z:float=z0+sgn*step*(i+1)
+			if signf(coast(x,z))!=signf(c0):
+				lo=z-sgn*step
+				hi=z
+				found=true
+				break
+		if found: break
+	if not found: return z0
+	for i in 24:
+		var mid:=(lo+hi)*.5
+		if signf(coast(x,mid))==signf(coast(x,lo)): lo=mid
+		else: hi=mid
+	return (lo+hi)*.5
 
 ## Signed distance to the nearest offshore rock's rim, positive on the rock.
 static func yeo(x:float,z:float)->float:
@@ -76,6 +107,11 @@ func ground_color(x,z)->Color:
 	var rock:=Color('1c1d20').lerp(Color('34363a'),smoothstep(.0,6.0,d))*(.92+.1*n)
 	var grass:=Color('3f5a2a').lerp(Color('5b6c31'),.5+.5*n)
 	var to_grass:=smoothstep(18.0,28.0,d+n*3.0)
+	if scanned:
+		# The scans carry their own colour: tint only lightly, darker low down.
+		var shade:=lerpf(.5,.68,smoothstep(.0,6.0,d))*(.94+.08*n)
+		var t:=Color(shade,shade,shade*1.04).lerp(Color(.82,1.0,.62),to_grass)
+		return Color(t.r,t.g,t.b,to_grass)
 	var c:=rock.lerp(grass,to_grass)
 	return Color(c.r,c.g,c.b,to_grass)
 
@@ -103,10 +139,15 @@ func _ready():
 	noise.seed=6409
 	noise.frequency=.05
 	set_wind(Vector2(-.4,-.9),.8)
-	for s in 6: _shapes.append(RockKit.rock(640+s,.30+.04*s,.15+.06*(s%3)))
+	for s in 6:
+		if scanned: _shapes.append(RockKit.rock(640+s,(.30+.04*s)*.9,.15+.06*(s%3),4,true))
+		else: _shapes.append(RockKit.rock(640+s,.30+.04*s,.15+.06*(s%3)))
 	# Alpha 1 is the grassy fields inland; alpha 0 the basalt and the sea bed.
-	ground(200,1.0,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'),.25,.7,
-		[preload('res://assets/materials/asphalt_02_diff.webp'),preload('res://assets/materials/asphalt_02_nor.webp'),.18,.55])
+	# Photoreal tier: scanned grass inland and the same basalt scan as the
+	# rocks and the shelf, so the shelf melts into the shore around it.
+	if scan_ground(200,1.0,'sparse_grass','dark_rock',.2,.3,.7)==null:
+		ground(200,1.0,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'),.25,.7,
+			[preload('res://assets/materials/asphalt_02_diff.webp'),preload('res://assets/materials/asphalt_02_nor.webp'),.18,.55])
 	shelf_rocks()
 	coast_rocks()
 	yeo_rocks()
@@ -127,7 +168,7 @@ func _ready():
 		'reflect_far':Vector3(.7,.84,.95),'reflect_near':Vector3(.55,.72,.86),
 		'swell':.2,'murk':.35,'clarity':.85,'water_size':1200.0,
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.08,'white':6.0,'bloom':.16,
-		'mirror_far':2600.0,
+		'mirror_far':2600.0,'vfog':0.0,'shore_fade':1.0,'shore_foam':.7,
 	})
 	# Islands out to sea; behind, Hallasan's long slope and its cones (oreum).
 	ridges(Vector3.ZERO,420,-PI*.75,-PI*.62,46,'3f5a52',.7,90,3.0)
@@ -169,11 +210,11 @@ func shelf_rocks():
 		var z:=zs(x)-local.randf_range(.8,2.0)
 		var s:=local.randf_range(.8,1.6)
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.4,s*.6,s)),Vector3(x,-.5+local.randf()*.3,z)))
-	var m:=RockKit.stone_material(Color('19191b'),.35,1.0,.5)
-	for k in 6: batch(_shapes[k],poses[k],m)
+	var m:=RockKit.stone_material(Color('19191b'),.35,1.0,.5,'dark_rock')
+	for k in 6: batch(_shapes[k],seated(poses[k],SEAT),m)
 	# The shelf's own surface: pitted lava with the salt band and lichen.
 	var floor_mesh:=RockKit.skin(func(x,z): return height(x,z),func(x,z): return shelf(x,z) if height(x,z)>LEDGE_TOP-.25 else 0.0,Vector2(-8,POINT_Z-1),Vector2(8,POINT_Z+10),.25,.012)
-	draw_mesh(self,floor_mesh,Vector3.ZERO,RockKit.stone_material(Color('1e1e21'),.35,1.0,.55))
+	draw_mesh(self,floor_mesh,Vector3.ZERO,RockKit.stone_material(Color('1e1e21'),.35,1.0,.55,'dark_rock'))
 
 ## Jagged black rocks crowding the waterline both ways from the point, some
 ## standing out in the water, a second, smaller row up the shore.
@@ -185,7 +226,7 @@ func coast_rocks():
 	while x<80.0:
 		x+=local.randf_range(1.1,2.4)
 		if absf(x)<7.0: continue
-		var z:=zs(x)+local.randf_range(-1.8,1.4)
+		var z:=zline(x)+local.randf_range(-1.8,1.4)
 		var s:=local.randf_range(1.2,3.6)
 		var y:float=minf(height(x,z),.8)-s*.25+local.randf_range(-.3,.2)
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.3,s*(.6+local.randf()*.5),s)),Vector3(x,y,z)))
@@ -203,8 +244,8 @@ func coast_rocks():
 		var py:float=height(px,pz)
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.2,s*.85,s)),Vector3(px,py-s*.15,pz)))
 		if s>1.0: solid(Vector3(px,py+s*.2,pz),Vector3(s,s*.5,s*.9))
-	var m:=RockKit.stone_material(Color('19191b'),.35,1.0,.45)
-	for k in 6: batch(_shapes[k],poses[k],m)
+	var m:=RockKit.stone_material(Color('19191b'),.35,1.0,.45,'dark_rock')
+	for k in 6: batch(_shapes[k],seated(poses[k],SEAT),m)
 
 ## Each yeo: a stack of big black rocks standing out of the swell.
 func yeo_rocks():
@@ -218,8 +259,8 @@ func yeo_rocks():
 			var s:=local.randf_range(1.8,3.6)*(1.25 if k==0 else 1.0)
 			var y:=local.randf_range(-.5,.2)+(.5 if k==0 else 0.0)
 			poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s,s*(.8+local.randf()*.5),s*.9)),Vector3(r.x+cos(a)*rr,y,r.z+sin(a)*rr)))
-	var m:=RockKit.stone_material(Color('151517'),.45,1.0,.0)
-	for k in 6: batch(_shapes[k],poses[k],m)
+	var m:=RockKit.stone_material(Color('151517'),.45,1.0,.0,'dark_rock')
+	for k in 6: batch(_shapes[k],seated(poses[k],.0),m)
 
 ## White water: foam rings round each yeo and round the rocks standing in the
 ## sea, and a band of surf along the whole waterline, all pulsing with the
@@ -229,6 +270,11 @@ func surf():
 	for r in YEO:
 		var o=draw_mesh(self,RockKit.foam_ring(2.6,1.6,40,r.x),Vector3(r.x,.06,r.z),foam)
 		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# On the photoreal tier the water's own lapping edge rings every rock
+	# and runs along the coast; only the yeo keep their white water.
+	if scanned:
+		for r in YEO: add_child(RockKit.spray(Vector3(r.x,.6,r.z),2.4))
+		return
 	var small:=shaded('res://maps/Foam.gdshader',{'length_m':8.0,'strength':.8})
 	for r in _sea_rocks:
 		var o=draw_mesh(self,RockKit.foam_ring(r.y*.7,.9,20,r.x*1.7),Vector3(r.x,.05,r.z),small)
@@ -238,8 +284,8 @@ func surf():
 	var outs:=PackedVector3Array()
 	var x:=-90.0
 	while x<=90.0:
-		var z:=zs(x)
-		var slope:=zs(x+.5)-zs(x-.5)
+		var z:=zline(x)
+		var slope:=zline(x+.5)-zline(x-.5)
 		pts.append(Vector3(x,.05,z+.2))
 		outs.append(Vector3(slope,0,-1.0).normalized())
 		x+=1.0
@@ -276,7 +322,7 @@ func stone_walls():
 				var wz:=z0+4.0*sin(wx*.05+wall)+2.0*sin(wx*.13+wall*2.0)
 				solid(Vector3(wx,height(wx,wz)+.5,wz),Vector3(1.0,1.0,.5))
 			wx+=1.0
-	var m:=RockKit.stone_material(Color('25262a'),-5.0,1.0,.55)
+	var m:=RockKit.stone_material(Color('25262a'),-5.0,1.0,.55,'dark_rock')
 	for k in 6: batch(_shapes[k],poses[k],m)
 
 ## Grass and low shrubs in the fields, silver grass along the walls, and a
@@ -313,7 +359,7 @@ func fields():
 
 ## The next point west carries a small white harbour light.
 func light():
-	var at:=Vector3(LIGHT.x,0,zs(LIGHT.x)+1.5)
+	var at:=Vector3(LIGHT.x,0,zline(LIGHT.x)+1.5)
 	var y:float=height(at.x,at.z)
 	var white=paint('f1efe9',.5)
 	var tower:=lathe([Vector2(1.3,0),Vector2(1.1,1.0),Vector2(.95,6.5),Vector2(1.15,6.7),Vector2(1.15,7.0),Vector2(.7,7.1),Vector2(.7,8.1),Vector2(.0,8.6)],16,white)

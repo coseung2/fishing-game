@@ -66,6 +66,16 @@ func height(x,z):
 func ground_color(x,z)->Color:
 	var d:=shore_at(x,z)
 	var n:=noise.get_noise_2d(x*2.2,z*2.2)
+	if scanned:
+		# Photoreal tier: the flats are two scanned muds. Wet, rippled mud
+		# (alpha 0) lies by the creek and low down; the drier mud inland
+		# (alpha 1) lies higher up. Seepweed reddens the higher marsh.
+		var hgt:float=height(x,z)
+		var dry:=smoothstep(3.0,20.0,d+n*2.0)*smoothstep(.10,.24,hgt)
+		var tint:=Color(.86,.82,.78).lerp(Color(1.0,.97,.9),dry)*(.94+.08*n)
+		var marsh:=smoothstep(6.0,16.0,z)*smoothstep(8.0,20.0,d)
+		tint=tint.lerp(Color(.92,.42,.32),marsh*.5*(.7+.3*n))
+		return Color(tint.r,tint.g,tint.b,dry)
 	# Alpha 0 is the mud texture: creek bed, flats and marsh.
 	if d<0.0:
 		var bed:=Color('5a5045').lerp(Color('3f3832'),clampf(-d/5.0,0.0,1.0))
@@ -278,6 +288,10 @@ func life():
 ## Mud.gdshader (wet gloss, ripples, burrows, pools, cracks, red marsh), in
 ## place of the plain terrain texture, which stays below as the creek bed.
 func mud_skin():
+	if scanned:
+		# Photoreal tier: the flats are the two scanned muds laid by ground()
+		# (see ground_color), so the painted mud skin is not drawn over them.
+		return
 	var mesh:=RockKit.skin(func(x,z): return height(x,z),func(x,z): return 1.0 if z<23.0 and height(x,z)>-.35 else 0.0,
 		Vector2(-110,-118),Vector2(110,23),1.0,.01)
 	var m:=ShaderMaterial.new()
@@ -305,6 +319,11 @@ func banks():
 	m.set_shader_parameter('wet_top',.5)
 	m.set_shader_parameter('dry_top',.8)
 	m.set_shader_parameter('gloss',.35)
+	if scanned:
+		# Photoreal tier: soaked dark West Sea mud on the slumped bank blocks.
+		m.set_shader_parameter('wet_mud',Color(.30,.24,.19))
+		m.set_shader_parameter('dry_mud',Color(.52,.44,.36))
+		m.set_shader_parameter('gloss',.25)
 	for k in 3: batch(shapes[k],poses[k],m)
 
 ## Oyster and shell beds crusting the creek's edge, pale grey-white.

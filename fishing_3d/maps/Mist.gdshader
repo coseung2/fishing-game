@@ -13,7 +13,7 @@ void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	vec2 p = wp.xz * scale + drift * TIME;
 	float cloud = smoothstep(0.42, 0.85, fbm(p) * 0.75 + fbm(p * 2.3 - drift * TIME * 1.7) * 0.4);
-	float edge = smoothstep(0.0, 0.25, UV.x) * smoothstep(1.0, 0.75, UV.x) * smoothstep(0.0, 0.25, UV.y) * smoothstep(1.0, 0.75, UV.y);
+	float edge = smoothstep(0.0, 0.25, UV.x) * (1.-smoothstep(0.75,1.0, UV.x)) * smoothstep(0.0, 0.25, UV.y) * (1.-smoothstep(0.75,1.0, UV.y));
 	// Thin out when the camera is inside the sheet or looks along it.
 	vec3 view = normalize(wp - CAMERA_POSITION_WORLD);
 	float grazing = smoothstep(0.02, 0.22, abs(view.y));
