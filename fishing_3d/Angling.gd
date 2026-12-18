@@ -84,6 +84,14 @@ var rig:=Rigs.DEFAULT
 const Spots=preload('res://scripts/fishing/Spots.gd')
 const Styles=preload('res://scripts/fishing/Styles.gd')
 const RigGuide=preload('res://scripts/fishing/RigGuide.gd')
+const CatchLog=preload('res://scripts/records/CatchLog.gd')
+## The angler's catch log (CatchLog), or null to keep none. Whoever owns the
+## save folder sets it, so a test's catches never reach a player's log.
+var catch_log=null
+## The bait this cast fishes with, fixed when the line lands.
+var _cast_bait:=''
+## Whether this cast's place reads spots (Spots), fixed when it is thrown.
+var _cast_spotted:=false
 var _bite_traits:=Spots.merge_traits(Spots.merge_traits(Rigs.bite_traits(),Spots.bite_traits()),Styles.bite_traits())
 ## What the water is like where this cast lands (Spots), read when the cast
 ## is thrown. Empty at places without spots and in open water.
@@ -129,15 +137,41 @@ func _draw_species(bait_name: String, rig_id: String='') -> int:
 	return int(choices.pick_random())
 
 ## The notice names the fish of this place the rig suits (RigGuide), or the
-## rig's own hint where the place lists none.
+## rig's own hint where the place lists none. While a working shop hands out
+## the bait, a rig with its own bait (the lure) is fished on the plain float
+## (_bite_bait), so the notice says so and speaks for the plain float.
 func set_rig(id: String) -> bool:
 	if phase!='idle' or not Rigs.valid(id):
 		return false
 	rig=id
 	var about: Dictionary=Rigs.info(id)
-	var here:=RigGuide.line(catalog,species_weights,id,_bite_traits) if catalog is Array else ''
+	var cast_rig:=_guide_rig(id,str(about.bait))
+	var here:=RigGuide.line(catalog,species_weights,cast_rig,_bite_traits,_guide_bait()) if catalog is Array else ''
+	if cast_rig!=id:
+		here=SHOP_BAIT_ON_LURE+('' if here.is_empty() else ' · '+here)
 	notice.emit('Z · %s · %s' % [about.title,about.hint if here.is_empty() else here])
 	return true
+
+## The rig the next cast will most likely be fished on, as _bite_bait picks it.
+func _guide_rig(id: String, rig_bait: String) -> String:
+	return Rigs.DEFAULT if _shop_bait_swaps(rig_bait) else id
+
+## True when a working shop hands out the bait and the rig brings its own
+## (rig_bait, read from Rigs.info by the caller; today the lure): that cast
+## keeps the shop's bait and is fished on the plain float. The Z guide
+## (_guide_rig) and the cast (_bite_bait) both ask this.
+func _shop_bait_swaps(rig_bait: String) -> bool:
+	return _managed_cast and not _free_bait and not rig_bait.is_empty()
+
+## The bait the next cast will most likely fish with: the bait a working
+## shop handed out on the last cast while it still decides, otherwise the
+## bait B and N have chosen. The shop decides again when the line is thrown.
+func _guide_bait() -> String:
+	if _managed_cast and not _free_bait:
+		return str(_cast_loadout.get('bait',''))
+	if minnow_equipped:
+		return 'minnow'
+	return str(baits[bait]) if bait>=0 and bait<baits.size() else ''
 
 func cycle_rig() -> bool:
 	return set_rig(Rigs.next(rig))
@@ -165,7 +199,7 @@ func _bite_bait(chosen: String) -> String:
 	var rig_bait: String=Rigs.info(rig).bait
 	if rig_bait.is_empty():
 		return chosen
-	if _managed_cast and not _free_bait:
+	if _shop_bait_swaps(rig_bait):
 		_cast_rig=Rigs.DEFAULT
 		return chosen
 	return rig_bait
@@ -234,6 +268,33 @@ func toggle_bail() -> void:
 	if phase=='charge':
 		cancel('베일을 닫아 투척을 취소했어요')
 
+## What the catch log keeps of this catch: the fish, its name and length, and
+## where and how it was caught. The spot is kept only where the place reads
+## spots, so a learned spot is one the angler really met. Time and weather
+## join once bite conditions carry them. Read before cancel(), which clears
+## the spot.
+func _catch_entry(i:int,cm:float) -> Dictionary:
+	if not catalog is Array or i<0 or i>=catalog.size() or not catalog[i] is Dictionary:
+		return {}
+	var entry:={'species':str(catalog[i].get('species_id','')),'name':str(catalog[i].get('name','')),'cm':cm,
+		'rig':_cast_rig,'bait':_cast_bait,'place':_spot_place}
+	if _cast_spotted:
+		entry['spot']=str(spot_conditions.get('spot',Spots.OPEN))
+	for key in ['time','weather']:
+		if bite_conditions.has(key):
+			entry[key]=str(bite_conditions[key])
+	return entry
+
+## Keeps the catch in the log, if there is one, and tells a first catch, a
+## new personal record or a newly learned condition in one line.
+func _log_catch(entry:Dictionary) -> void:
+	if catch_log==null or entry.is_empty():
+		return
+	var seen:Dictionary=catch_log.add(entry)
+	var told:=CatchLog.news(seen,str(entry.get('name','')),float(entry.cm))
+	if not told.is_empty():
+		notice.emit(told)
+
 func cancel(msg=''):
 	phase='idle'
 	release_actions()
@@ -275,6 +336,7 @@ func click(pressed,player,world):
 			return
 		cast_depth_m=-bed_height
 		spot_conditions=Spots.conditions(world,target,Time.get_ticks_msec())
+		_cast_spotted=Spots.enabled(world)
 		_spot_place=str(world.get('place_id'))
 		stance=player.position
 		phase='flight'
@@ -316,6 +378,7 @@ func tick(dt,player,tip=null):
 				# A working shop decides bait; otherwise B and N choose it for free.
 				var bait_name: String=_cast_loadout['bait'] if _managed_cast and not _free_bait else ('minnow' if minnow_equipped else baits[bait])
 				var bite_bait:=_bite_bait(bait_name)
+				_cast_bait=bite_bait
 				_tell_landing()
 				var drawn:=_draw_species(bite_bait,_cast_rig)
 				if drawn<0:
@@ -349,7 +412,9 @@ func tick(dt,player,tip=null):
 			hook=bob
 			match state.result:
 				'caught':
+					var entry:=_catch_entry(index,hooked_cm)
 					cancel()
 					landed.emit(index,hooked_cm)
+					_log_catch(entry)
 				'line_break': cancel('줄이 끊어졌습니다 · 장력이 높아지면 버튼을 놓으세요')
 				'slack_lost': cancel('줄이 느슨해져 놓쳤습니다')

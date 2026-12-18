@@ -6,6 +6,9 @@ var tip: Marker3D = Marker3D.new()
 var line=MeshInstance3D.new()
 var straight_line:=CylinderMesh.new()
 var cast_line:=ImmediateMesh.new()
+var _guide_thread := ImmediateMesh.new()
+var _guide_eyes: Array[MeshInstance3D] = []
+var _last_thread_bend := INF
 var world
 var casting_hand: MeshInstance3D
 var _throw_source: WeakRef
@@ -17,6 +20,9 @@ var _throw_phase := ''
 const ROD_HOME := Vector3(.29, -.33, -.39)
 const CAST_LINE_SECTIONS:=6
 const CAST_LINE_SIDES:=5
+# Spool's front lip, in the same metre-space as the rod and its eyelets.
+const THREAD_START := Vector3(0.0, -.041, -.303)
+const THREAD_RADIUS := .00125
 func sphere(parent,p,size,hex):
 	var g=SphereMesh.new()
 	g.radial_segments=16
@@ -45,6 +51,7 @@ func setup(w,cam):
 		var ring=w.draw_mesh(rod,guide,Vector3(0,-guide.outer_radius-.007,-.18*i),w.material('857c65'))
 		ring.rotation.x=PI/2
 		ring.reparent(pieces[i])
+		_guide_eyes.append(ring)
 	var reel=CylinderMesh.new()
 	reel.top_radius=.047
 	reel.bottom_radius=.048
@@ -74,6 +81,13 @@ func setup(w,cam):
 	for child in rod.get_children():
 		if child is MeshInstance3D: child.layers=2
 	line.layers=2
+	var thread := MeshInstance3D.new()
+	thread.name = 'GuideThread'
+	thread.mesh = _guide_thread
+	thread.material_override = line.material_override
+	thread.layers = 2
+	thread.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rod.add_child(thread)
 
 # One untextured mesh for the sleeve, glove and wrapped fingers. They never
 # parent the guides or physical tip. Cross-sections authored in metres.
@@ -230,6 +244,7 @@ func update_gear(f):
 		pieces[i].rotation.x=-PI/2+angle
 		cursor+=segment
 	tip.position=cursor
+	_update_guide_thread(bend)
 	bob.visible=f.phase in ['fight','wait','bite','flight']
 	line.visible=bob.visible
 	if bob.visible:
@@ -238,6 +253,39 @@ func update_gear(f):
 		else: connect_line(bob.position)
 	elif line.mesh==cast_line:
 		line.mesh=straight_line
+# Only the tiny line on the rod; the existing free span/physical tip are
+# unchanged. Camera movement and the whole-rod swing inherit the parent
+# transform, so straight charge/rest frames never rebuild these vertices.
+func _update_guide_thread(bend: float) -> void:
+	if bend == _last_thread_bend: return
+	_last_thread_bend = bend
+	var knots := PackedVector3Array([THREAD_START])
+	for eye in _guide_eyes:
+		var guide_segment := eye.get_parent() as Node3D
+		knots.append(guide_segment.transform * eye.position)
+	knots.append(tip.position)
+	var positions := PackedVector3Array()
+	var normals := PackedVector3Array()
+	for i in knots.size():
+		var tangent := (knots[mini(i + 1, knots.size() - 1)] - knots[maxi(i - 1, 0)]).normalized()
+		var right := Vector3.RIGHT.slide(tangent).normalized()
+		var across := tangent.cross(right)
+		for j in CAST_LINE_SIDES:
+			var a := TAU * j / CAST_LINE_SIDES
+			var normal := right * cos(a) + across * sin(a)
+			positions.append(knots[i] + normal * THREAD_RADIUS)
+			normals.append(normal)
+	_guide_thread.clear_surfaces()
+	_guide_thread.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in knots.size() - 1:
+		for j in CAST_LINE_SIDES:
+			var a := i * CAST_LINE_SIDES + j
+			var b := i * CAST_LINE_SIDES + (j + 1) % CAST_LINE_SIDES
+			for v in [a, b + CAST_LINE_SIDES, b, a, a + CAST_LINE_SIDES, b + CAST_LINE_SIDES]:
+				_guide_thread.surface_set_normal(normals[v])
+				_guide_thread.surface_add_vertex(positions[v])
+	_guide_thread.surface_end()
+
 func _connect_cast_line(end: Vector3, heading: Vector3, travel: float, power: float) -> void:
 	var start:=tip.global_position
 	var chord:=end-start

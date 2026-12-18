@@ -1938,7 +1938,10 @@ func _load_collection() -> void:
 ## The Points bridge accounts for one v1 journal only, so new species do not
 ## bite there until v2 has its own receipts.
 func _species_weights_here() -> Array:
-	var weights: Array=w.species_weights()
+	return catchable_species_weights(w.species_weights())
+
+## Also used by the destination preview before the selected world is built.
+func catchable_species_weights(weights: Array) -> Array:
 	if not _points_requested or f.catalog.size()<=ExtendedCollectionStore.LEGACY_CAP: return weights
 	var limited:=[]
 	for row in ExtendedCollectionStore.LEGACY_CAP:
