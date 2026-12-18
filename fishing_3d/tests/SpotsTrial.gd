@@ -10,6 +10,7 @@ const BiteModel := preload("res://scripts/fishing/BiteModel.gd")
 const Rigs := preload("res://scripts/fishing/Rigs.gd")
 const Spots := preload("res://scripts/fishing/Spots.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
+const Styles := preload("res://scripts/fishing/Styles.gd")
 
 ## Bank along z = 0, water at z > 0. West of x = -50 is a shallow flat, east
 ## of x = 50 the bottom falls away steeply, and between them the water is
@@ -121,7 +122,7 @@ func _run() -> void:
 	var merged := Spots.merge_traits(Rigs.bite_traits(), traits)
 	var sample: String = catalog[0].species_id
 	_check(merged[sample].has("column") and merged[sample].has("spot") and merged[sample].has("rise"), "rig and spot tables merge per species")
-	_check(actor._bite_traits == merged, "the angler weighs rigs and spots together")
+	_check(actor._bite_traits == Spots.merge_traits(merged, Styles.bite_traits()), "the angler weighs rigs, spots and each place's way together")
 
 	# The draw at a place with fish at every depth.
 	var weights: Array = []
@@ -170,18 +171,21 @@ func _run() -> void:
 	_check(notices.size() == 2 and String(notices[1]).contains("솟은"), "a rise close by is always told")
 	actor.spot_conditions = {"spot": "edge", "rise": "near"}
 	actor._tell_landing()
+	_check(notices.size() == 3 and String(notices[2]).contains("솟은"), "new water beside a rise tells the rise")
 	actor.spot_conditions = {"spot": "edge"}
 	actor._tell_landing()
-	_check(notices.size() == 3, "water told with a rise is not told again")
+	_check(notices.size() == 4 and String(notices[3]).begins_with(Spots.SPOTS.edge.title), "water heard only beside a rise is told later")
+	actor._tell_landing()
+	_check(notices.size() == 4, "then it is not repeated")
 	actor.spot_conditions = {}
 	actor._tell_landing()
-	_check(notices.size() == 3, "open water says nothing")
+	_check(notices.size() == 4, "open water says nothing")
 	actor.spot_conditions = {"spot": "edge"}
 	actor._tell_landing()
-	_check(notices.size() == 4, "back in the same water after open water is told again")
+	_check(notices.size() == 5, "back in the same water after open water is told again")
 	actor._spot_place = "fuji_lake"
 	actor._tell_landing()
-	_check(notices.size() == 5, "the same water at a new place is told")
+	_check(notices.size() == 6, "the same water at a new place is told")
 	actor.set_rig("lure")
 	notices.clear()
 	actor._managed_cast = true
