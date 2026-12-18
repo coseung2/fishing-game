@@ -14,6 +14,10 @@ const STERN_Z:=7.3
 ## The reef top far below, and the sea bed around it.
 const REEF_DEPTH:=26.0
 const BED_DEPTH:=40.0
+## The rock islet with its light, out on the reef's edge.
+const ISLET:=Vector3(-62,0,-95)
+
+const RockKit=preload('res://maps/RockKit.gd')
 
 func _init():
 	super()
@@ -38,7 +42,8 @@ func spawn()->Dictionary:
 func reset_point()->Dictionary:
 	return spawn()
 func cast_blocked(target:Vector3)->bool:
-	# The hull itself, with a little room for its flare.
+	# The hull itself, with a little room for its flare, and the islet.
+	if Vector2(target.x-ISLET.x,target.z-ISLET.z).length()<16.0: return true
 	return absf(target.x)<HALF_BEAM+.8 and target.z>BOW_Z-1.5 and target.z<STERN_Z+.6
 func ambience()->Dictionary:
 	return {'birds':-24.0,'wind':-16.0,'shore':-13.0,
@@ -53,6 +58,9 @@ func _ready():
 	charter_boat()
 	deck_gear()
 	other_boat()
+	wake()
+	islet()
+	reef_buoy()
 	weather({
 		'horizon':Vector3(.7,.82,.94),'zenith':Vector3(.18,.38,.78),
 		'cloud_light':Vector3(1,1,.98),'cloud_dark':Vector3(.66,.72,.8),'cover':Vector2(.3,.68),
@@ -86,7 +94,9 @@ func charter_boat():
 	slab(Transform3D(Basis(),Vector3(0,DECK+.45,STERN_Z+.06)),Vector3(HALF_BEAM*2.0+.2,.9,.12),rail)
 	slab(Transform3D(Basis(),Vector3(0,DECK+.45,BOW_Z-.06)),Vector3(HALF_BEAM*2.0+.2,.9,.12),rail)
 	# The cabin (from the boat model) blocks the middle of the deck.
-	solid(Vector3(0,DECK+1.4,2.7),Vector3(3.3,2.8,3.8))
+	# Narrower than the beam by more than a person each side, so the angler
+	# can walk past it to the bow.
+	solid(Vector3(0,DECK+1.4,2.7),Vector3(2.9,2.8,3.8))
 	# A rod holder rail along the stern, as on charter boats.
 	var holder=CylinderMesh.new()
 	holder.top_radius=.035
@@ -116,6 +126,15 @@ func other_boat():
 	b.position=Vector3(-46,0,-62)
 	b.rotation.y=.9
 	float_on_water(b,1.0)
+	var c:=boat('fishing','2f8a5e')
+	c.position=Vector3(70,0,-140)
+	c.rotation.y=-1.3
+	float_on_water(c,1.0)
+	var d:=boat('fishing','e0a82e')
+	d.position=Vector3(140,0,60)
+	d.rotation.y=2.4
+	float_on_water(d,1.0)
+	for boat_at in [b,c]: boat_at.add_child(RockKit.spray(Vector3(0,.3,-4.2),.9))
 
 ## Gulls over the stern, a few terns further out, sparkle drifting on the
 ## breeze, and fish breaking the surface round the boat.
@@ -124,3 +143,76 @@ func life():
 	flock(Vector3(30,10,-30),30,3,.8,Color('e4e6e8'),Color('333336'),6.0)
 	drift('motes',Vector3(0,2.0,12),Vector3(14,1.5,14),30,{'blink':0.0,'color':Color('ffffff'),'size':.016,'wander':.9,'rise':.2,'strength':.35})
 	fish_rises(scan_rise_spots(45,3.0,-5.0),6.0,.45,Color('51606a'))
+
+## Rods standing in the stern holders, a fish box and a coil of rope.
+func rods():
+	var rod:=CylinderMesh.new()
+	rod.top_radius=.006
+	rod.bottom_radius=.016
+	rod.height=2.6
+	var poses=[]
+	for i in [0,2,5]:
+		var x:float=-1.8+i*.72
+		poses.append(Transform3D(Basis(Vector3.RIGHT,-.62).rotated(Vector3.UP,(x)*.08),Vector3(x,DECK+1.9,STERN_Z+.55)))
+	batch(rod,poses,paint('1d2226',.4))
+
+## White water round the hull where the swell slaps it, and spray off the
+## bow in the bigger seas.
+func wake():
+	var ring:=RockKit.foam_ring(1.0,.45,48,3.0)
+	var o=draw_mesh(self,ring,Vector3(0,.06,0),shaded('res://maps/Foam.gdshader',{'length_m':30.0,'strength':.45}))
+	o.scale=Vector3(HALF_BEAM+.4,1,(STERN_Z-BOW_Z)*.5+.4)
+	o.position.z=(STERN_Z+BOW_Z)*.5
+	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(RockKit.spray(Vector3(0,.4,BOW_Z-.8),1.2))
+	rods()
+
+## A rock islet on the reef's edge: black rock stacks, foam round its foot
+## and a small white light on top.
+func islet():
+	var shapes:=[RockKit.rock(701,.32,.2),RockKit.rock(702,.38,.15),RockKit.rock(703,.28,.3)]
+	var poses=[[],[],[]]
+	var local:=RandomNumberGenerator.new()
+	local.seed=7021
+	for k in 18:
+		var a:=local.randf()*TAU
+		var r:=local.randf_range(0.0,11.0)
+		var s:=local.randf_range(4.0,10.0)*(1.0-r/16.0)
+		poses[k%3].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s,s*(.7+local.randf()*.6),s)),ISLET+Vector3(cos(a)*r,local.randf_range(-1.5,s*.15),sin(a)*r)))
+	var m:=RockKit.stone_material(Color('2c2b2a'),.5,.3,.6)
+	for k in 3: batch(shapes[k],poses[k],m)
+	var foam=draw_mesh(self,RockKit.foam_ring(12.0,3.5,48,1.0),ISLET+Vector3(0,.06,0),shaded('res://maps/Foam.gdshader',{'length_m':60.0}))
+	foam.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(RockKit.spray(ISLET+Vector3(9,.6,6),3.0))
+	var white=paint('f1efe9',.5)
+	var tower:=lathe([Vector2(1.2,0),Vector2(1.0,1.0),Vector2(.85,6.0),Vector2(1.05,6.2),Vector2(1.05,6.5),Vector2(.6,6.6),Vector2(.6,7.5),Vector2(0,8.0)],16,white)
+	draw_mesh(self,tower,ISLET+Vector3(0,5.5,0),white)
+	var lamp:=CylinderMesh.new()
+	lamp.top_radius=.5
+	lamp.bottom_radius=.5
+	lamp.height=.8
+	draw_mesh(self,lamp,ISLET+Vector3(0,12.6,0),glow('ffe2a8',.8))
+	flock(ISLET+Vector3(0,14,0),18,5,1.0,Color('efeeea'),Color('2b2b2e'),5.0)
+
+## A yellow and black reef marker riding the swell.
+func reef_buoy():
+	var root:=Node3D.new()
+	add_child(root)
+	root.position=Vector3(28,0,-38)
+	var body:=lathe([Vector2(.9,-.5),Vector2(1.0,0),Vector2(.7,.6),Vector2(.25,1.2),Vector2(.25,3.2),Vector2(0,3.3)],12,null)
+	draw_mesh(root,body,Vector3.ZERO,paint('e6c021',.5))
+	var band:=CylinderMesh.new()
+	band.top_radius=.27
+	band.bottom_radius=.27
+	band.height=.8
+	draw_mesh(root,band,Vector3(0,2.2,0),paint('1c1c1e',.5))
+	for k in 2:
+		var cone:=CylinderMesh.new()
+		cone.top_radius=0.0
+		cone.bottom_radius=.35
+		cone.height=.5
+		var o=draw_mesh(root,cone,Vector3(0,3.6+k*.55,0),paint('1c1c1e',.5))
+		o.rotation.x=0.0 if k==0 else PI
+	float_on_water(root,1.0)
+	var foam=draw_mesh(self,RockKit.foam_ring(1.1,.8,24,2.0),Vector3(28,.06,-38),shaded('res://maps/Foam.gdshader',{'length_m':6.0,'strength':.7}))
+	foam.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
