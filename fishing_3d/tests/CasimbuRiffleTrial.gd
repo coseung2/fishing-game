@@ -23,7 +23,8 @@ func open_water(map, p: Vector3) -> bool:
 	return map.height(p.x, p.z) <= -0.12 and not map.cast_blocked(p)
 
 func run() -> void:
-	var map = load('res://maps/CasimbuRiffle.gd').new()
+	# Built as the game builds it, on the construction random stream.
+	var map = preload('res://maps/MapCatalog.gd').create('casimbu_riffle')
 	root.add_child(map)
 	await process_frame
 	# Open pool in front of the shelf and down toward the first island.

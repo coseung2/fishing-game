@@ -262,7 +262,8 @@ func islands():
 			var h=_build_randf_range(2.2,4.6)
 			var at=Vector3(cxz+cos(a)*r*1.3,.15,c.z+sin(a)*r)
 			shrubs.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.6,1,1.6)*h),at))
-			_snags.append(Vector3(at.x,at.z,1.2))
+			# Crown reaches about .46*h sideways.
+			_snags.append(Vector3(at.x,at.z,.46*h+.3))
 		for k in 2:
 			var at=Vector3(cxz+_build_randf_range(-2,2),.4,c.z+_build_randf_range(-1.5,1.5))
 			var span=_build_randf_range(1.6,2.6)
