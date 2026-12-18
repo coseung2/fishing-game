@@ -35,10 +35,32 @@ static func coast(x:float,z:float)->float:
 	return z-zs(x)+ragged(x*1.3,z*1.3)*1.4*smoothstep(7.0,14.0,absf(x))
 
 ## The actual waterline's z at x, ragged edge included (coast(x, z) == 0).
+## The ragged term can bend coast() back on itself, so walk outward from
+## zs(x) in 5 cm steps to the nearest sign change, then bisect it down to
+## under a millimetre.
 static func zline(x:float)->float:
-	var z:=zs(x)
-	for i in 4: z-=coast(x,z)
-	return z
+	var z0:=zs(x)
+	var c0:=coast(x,z0)
+	if c0==0.0: return z0
+	var step:=.05
+	var lo:=z0
+	var hi:=z0
+	var found:=false
+	for i in 120:
+		for sgn in [1.0,-1.0]:
+			var z:float=z0+sgn*step*(i+1)
+			if signf(coast(x,z))!=signf(c0):
+				lo=z-sgn*step
+				hi=z
+				found=true
+				break
+		if found: break
+	if not found: return z0
+	for i in 24:
+		var mid:=(lo+hi)*.5
+		if signf(coast(x,mid))==signf(coast(x,lo)): lo=mid
+		else: hi=mid
+	return (lo+hi)*.5
 
 ## Signed distance to the nearest offshore rock's rim, positive on the rock.
 static func yeo(x:float,z:float)->float:

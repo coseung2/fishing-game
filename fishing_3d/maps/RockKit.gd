@@ -47,7 +47,7 @@ static func rock(seed:int,jag:=.32,bench:=.2,detail:=3,smooth:=false)->ArrayMesh
 		var sm:=SurfaceTool.new()
 		sm.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for t in range(0,indices.size(),3):
-			for k in [0,2,1]:
+			for k in [0,1,2]:
 				var p:=verts[indices[t+k]]
 				sm.set_uv(Vector2(p.x+p.z,p.y))
 				sm.add_vertex(p)

@@ -164,7 +164,6 @@ func _build_casting_hand(w) -> MeshInstance3D:
 	var finish := StandardMaterial3D.new()
 	finish.vertex_color_use_as_albedo = true
 	finish.vertex_color_is_srgb = true
-	finish.vertex_color_is_srgb = true
 	finish.roughness = .91
 	var hand: MeshInstance3D = w.draw_mesh(rod, builder.commit(), Vector3(0, 0, -.136), finish)
 	hand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
