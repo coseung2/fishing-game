@@ -195,7 +195,10 @@ func _in_clump(x:float,z:float)->bool:
 		if not _kit_filled.has(i): continue
 		var c:=clumps[i]
 		if c.z==0.0:
-			if absf(x-c.x)<c.y+.5 and z-zs(x)<_dune_low(x)+DUNE_BAND+.5: return true
+			# Only the clump's own band and a little above it: the dune grass
+			# below it, toward the surf, stays.
+			var bank:=z-zs(x)
+			if absf(x-c.x)<c.y+.5 and bank>=_dune_low(x) and bank<_dune_low(x)+DUNE_BAND+.5: return true
 		elif signf(x-STREAM_X)==c.z and absf(z-c.x)<c.y+.5 and absf(x-STREAM_X)<_stream_edge(z)+BANK_D.y+.5:
 			return true
 	return false
