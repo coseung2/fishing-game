@@ -1,5 +1,6 @@
 {
   "place": "jeju_rocks",
+  "mirror_clip": true,
   "ground": {
     "main": "sparse_grass",
     "alt": "seaside_rock",

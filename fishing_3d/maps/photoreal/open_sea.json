@@ -1,5 +1,6 @@
 {
   "place": "open_sea",
+  "mirror_clip": true,
   "ground": {"main": "coast_sand_04", "uv": 0.12, "saturation": 0.55, "gain": 0.9},
   "rock": "seaside_rock",
   "surface": {

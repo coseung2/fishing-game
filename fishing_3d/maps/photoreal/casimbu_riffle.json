@@ -1,5 +1,6 @@
 {
   "place": "casimbu_riffle",
+  "mirror_clip": true,
   "ground": {"main": "forest_leaves_03", "alt": "sandy_gravel", "uv": 0.28, "alt_uv": 0.34, "saturation": 0.95, "gain": 1.3, "alt_gain": 1.45},
   "stone": "dark_rock",
   "rock": "dark_rock",
