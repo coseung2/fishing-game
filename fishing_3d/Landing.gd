@@ -1,4 +1,6 @@
 extends Node3D
+## Plain drops pooled for spray() off the photoreal tier.
+const DROPS:=42
 var game
 var specimen
 var net=Node3D.new()
@@ -48,14 +50,15 @@ func setup(lake):
 	var mat=StandardMaterial3D.new()
 	mat.albedo_color=Color('bfe2ec')
 	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	for i in 42:
+	for i in DROPS:
 		var drop=lake.w.draw_mesh(self,geo,Vector3.ZERO,mat)
 		drop.layers=2
 		drop.hide()
 		drops.append([drop,Vector3.ZERO,0.])
-func spray(pos,amount,force):
+## foam false for water shaken off a fish in the air: drops only.
+func spray(pos,amount,force,foam:=true):
 	# Photoreal: lit droplets, spray and foam in place of the plain drops.
-	if game.w.splash_burst(pos,force,amount/42.0): return
+	if game.w.splash_burst(pos,force,float(amount)/DROPS,foam): return
 	for i in amount:
 		var drop=drops[i]
 		drop[0].position=pos+Vector3(randf_range(-.14,.14),0,randf_range(-.08,.08))*force
@@ -66,7 +69,7 @@ func spray(pos,amount,force):
 func ripple(pos):
 	game.ring_at=pos
 	game.ring_time=0
-	spray(pos,42,1.1)
+	spray(pos,DROPS,1.1)
 	if game.audible:
 		game.splash.position=pos
 		game.splash.play()
@@ -146,7 +149,7 @@ func _process(dt):
 		net.position=specimen.position+Vector3.UP*(-.28+.34*v)
 		net.rotation=Vector3(.31*v,game.p.rotation.y-.34,0)
 		game.gear.connect_line(specimen.to_global(Vector3(.47,0,0)))
-		if elapsed<1.55 and randf()<dt*9: spray(specimen.position,5,.4)
+		if elapsed<1.55 and randf()<dt*9: spray(specimen.position,5,.4,false)
 		if elapsed>=2.05: settle()
 	elif game.screen=='result': inspect()
 	elif game.screen=='release':

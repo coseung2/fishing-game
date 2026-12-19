@@ -33,7 +33,8 @@ uniform float wet_height = 0.32;
 uniform float porosity = 0.7;
 // How much algae film grows in the soaked part.
 uniform float algae = 0.35;
-// The scan's relief, as Fidelity.scan_material's normal_scale.
+// The scan's relief. Fidelity.wet_scan_material sets it to SCAN_RELIEF,
+// the same as the dry scan_material's normal_scale.
 uniform float normal_depth = 1.2;
 // How strongly the lapping water moves the wet line.
 uniform float lap = 0.05;

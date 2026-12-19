@@ -7,13 +7,17 @@ extends Node3D
 ##   - a puff of fine spray that drifts and thins (soft particles, so it fades
 ##     where it meets the water and the bank instead of showing as a disc);
 ##   - a foam patch on the surface that spreads as a ring and breaks up.
-## MapBase.splash_burst() builds one per place and calls burst(). The web
+## MapBase.splash_burst() builds one per place and calls burst(). On places
+## with a sea swell the drops start on the moving surface (MapBase.swell_at,
+## close to the water) and the foam rides it exactly (SplashFoam.gdshader
+## lifts it as WaterReal.gdshader lifts the water). The web
 ## never loads this (maps/photoreal is left out of the web exports).
 
 const POOL := 8 # A thrashing fish throws several small splashes a second.
 const FOAM := "res://maps/photoreal/SplashFoam.gdshader"
-const PUFF := preload("res://maps/RockKit.gd")
+const RockKit := preload("res://maps/RockKit.gd")
 const FOAM_LIFE := 2.6
+const FOAM_LIFT := .03 # Just above the water, so the water never hides it.
 
 var _drops: Array[GPUParticles3D] = []
 var _mists: Array[GPUParticles3D] = []
@@ -23,7 +27,7 @@ var _next := 0
 
 
 func _init() -> void:
-	var dot := PUFF.puff()
+	var dot := RockKit.puff()
 	for i in POOL:
 		var drops := _emitter(_drop_process(), _drop_pass(dot), 64, .95)
 		# Each drop faces the camera and stretches along its flight.
@@ -33,6 +37,9 @@ func _init() -> void:
 		var foam := MeshInstance3D.new()
 		var quad := PlaneMesh.new()
 		quad.size = Vector2(1, 1)
+		# A few rows, so the patch bends over a swell crest with the water.
+		quad.subdivide_width = 4
+		quad.subdivide_depth = 4
 		foam.mesh = quad
 		var look := ShaderMaterial.new()
 		look.shader = load(FOAM)
@@ -48,12 +55,13 @@ func _init() -> void:
 
 ## Throw up water at `at`: on the surface, or above it for water shaken off a
 ## fish in the air (then no foam). force 1 is a fish landing back; share
-## (0..1) thins the droplets for small splashes like the float.
-func burst(at: Vector3, force := 1.0, share := 1.0) -> void:
+## (0..1) thins the droplets for small splashes like the float. foam false
+## keeps the drops where `at` is, off the surface, with no foam patch.
+func burst(at: Vector3, force := 1.0, share := 1.0, foam := true) -> void:
 	var i := _next
 	_next = (_next + 1) % POOL
-	var surface := Vector3(at.x, 0.0, at.z)
-	var on_water := at.y < .3
+	var surface := Vector3(at.x, _water_y(at.x, at.z), at.z)
+	var on_water := foam and at.y < surface.y + .3
 	for emitter: GPUParticles3D in [_drops[i], _mists[i]]:
 		emitter.position = surface if on_water else at
 		var mat := emitter.process_material as ParticleProcessMaterial
@@ -64,10 +72,14 @@ func burst(at: Vector3, force := 1.0, share := 1.0) -> void:
 		emitter.restart()
 	if not on_water:
 		return
-	var foam := _foams[i]
-	foam.position = surface + Vector3(0, .03, 0)
-	foam.scale = Vector3.ONE * (.9 + 1.6 * force)
-	foam.visible = true
+	var patch := _foams[i]
+	patch.position = Vector3(at.x, FOAM_LIFT, at.z) # The shader adds the swell.
+	patch.scale = Vector3.ONE * (.9 + 1.6 * force)
+	# A reused patch starts fresh this frame, not at the age it left off.
+	var look := patch.material_override as ShaderMaterial
+	look.set_shader_parameter("age", 0.0)
+	look.set_shader_parameter("swell", _swell())
+	patch.visible = true
 	_ages[i] = 0.0
 
 
@@ -80,6 +92,22 @@ func _process(delta: float) -> void:
 		look.set_shader_parameter("age", _ages[i] / FOAM_LIFE)
 		if _ages[i] >= FOAM_LIFE:
 			_foams[i].visible = false
+
+
+## Height of the water at x, z: the sea swell where the place has one, else 0.
+func _water_y(x: float, z: float) -> float:
+	var map = get_parent()
+	if map != null and map.has_method("swell_at"):
+		return map.swell_at(x, z)
+	return 0.0
+
+
+## The place's swell, for the foam to ride (0 on still water).
+func _swell() -> float:
+	var map = get_parent()
+	if map != null and "swell" in map:
+		return float(map.swell)
+	return 0.0
 
 
 func _emitter(process: ParticleProcessMaterial, pass_mesh: Mesh, amount: int, life: float) -> GPUParticles3D:

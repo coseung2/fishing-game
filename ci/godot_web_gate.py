@@ -152,17 +152,25 @@ SHADER_SKIP_DIRS = {"addons", "export", "build"}
 
 def shader_files(project):
     """Count the .gdshader files tools/ShaderCheck.gd collects, and those
-    marked Forward+-only, so the gate knows what each tier must draw."""
+    marked Forward+-only, so the gate knows what each tier must draw. Prints
+    the list, so a count that doesn't match shows which file is the cause."""
     total = forward_only = 0
+    names = []
     for folder, dirs, files in os.walk(project):
         dirs[:] = [d for d in dirs if not d.startswith(".") and d not in SHADER_SKIP_DIRS]
         for name in files:
             if name.endswith(".gdshader"):
                 total += 1
-                head = (Path(folder) / name).read_text(errors="replace")[:400]
-                forward_only += "// renderer: forward_plus" in head
+                path = Path(folder) / name
+                head = path.read_text(errors="replace")[:400]
+                forward = "// renderer: forward_plus" in head
+                forward_only += forward
+                names.append(f"{path.relative_to(project)}{' (forward_plus)' if forward else ''}")
     if total == 0:
         raise SystemExit("No shaders found for the shader check")
+    print(f"SHADER_FILES total={total} forward_only={forward_only}")
+    for name in sorted(names):
+        print(f"  {name}")
     return total, forward_only
 
 
