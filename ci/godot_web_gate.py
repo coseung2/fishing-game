@@ -201,7 +201,8 @@ NUMBER = re.compile(r"-?(?:\d+\.\d*|\.\d+|\d+)(?:[eE]-?\d+)?")
 SHADER_COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 # A GDScript string is matched first so a `#` inside it is not taken for a
 # comment; the callback keeps strings and drops comments.
-SCRIPT_TOKEN = re.compile(r'''"""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\'|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|#[^\n]*''')
+SCRIPT_TOKEN = re.compile(r'''"""(?:\\.|(?!""")[\s\S])*"""|\'\'\'(?:\\.|(?!\'\'\')[\s\S])*\'\'\''''
+                          r'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|#[^\n]*''')
 
 
 def strip_shader_comments(text):
@@ -214,19 +215,27 @@ def strip_gdscript_comments(text):
     return SCRIPT_TOKEN.sub(lambda m: "" if m.group().startswith("#") else m.group(), text)
 
 
+# Every kind of GDScript string with a `#` inside it, each followed by a
+# comment; a `#` before an escaped quote is what tells whether the escape is
+# read as part of the string.
+SCRIPT_SAMPLE = "\n".join((
+    'a = b // c + SWELL_A # SWELL_B',
+    's = "#SWELL_C" + \'#\' # x',
+    't = "#a\\"SWELL_D" + \'#a\\\'SWELL_E\' # y',
+    'u = """\n# SWELL_F\n""" + \'\'\'\n# SWELL_G\n\'\'\' # z',
+    'v = """a\\""" # SWELL_H\n""" + \'\'\'a\\\'\'\' # SWELL_I\n\'\'\' # w',
+))
+SCRIPT_KEPT = re.sub(r" # [xyzw]$| # SWELL_B$", " ", SCRIPT_SAMPLE, flags=re.M)
+
+
 def comment_self_test():
     """The stripping itself, so a change to it cannot quietly pass or fail
     the swell check."""
     shader = strip_shader_comments("#define A 1\nx = SWELL_A; // SWELL_B\ny /* SWELL_C\n */ = 2;")
-    script = strip_gdscript_comments(
-        'a = b // c + SWELL_A # SWELL_B\ns = "#SWELL_C" + \'#\' # x\n'
-        't = "q\\"#SWELL_D" # y\nu = """\n# SWELL_E\n""" + \'\'\'\n# SWELL_F\n\'\'\' # z')
-    expect = (("#define A 1" in shader and "SWELL_A" in shader
-               and "SWELL_B" not in shader and "SWELL_C" not in shader),
-              ("b // c + SWELL_A" in script and '"#SWELL_C"' in script and "'#'" in script
-               and '"q\\"#SWELL_D"' in script and "# SWELL_E" in script and "# SWELL_F" in script
-               and "SWELL_B" not in script and "# x" not in script and "# y" not in script
-               and "# z" not in script))
+    script = strip_gdscript_comments(SCRIPT_SAMPLE)
+    # The whole output, so a string split in the wrong place fails here even
+    # when its pieces happen to print the same text.
+    expect = (shader == "#define A 1\nx = SWELL_A; \ny  = 2;", script == SCRIPT_KEPT)
     if not all(expect):
         raise SystemExit(f"comment stripping broke: shader {shader!r}, script {script!r}")
 
@@ -320,11 +329,20 @@ def verify(work, shaders=False, look=None):
         # it runs on a virtual display (software Vulkan and OpenGL from Mesa).
         engine = [work / ENGINE] if not display else [
             "xvfb-run", "-a", "-s", f"-screen 0 {SCREEN}", work / ENGINE]
-        result = subprocess.run(
-            [*engine, *([] if display else ["--headless"]), "--audio-driver", "Dummy", *args],
-            cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, errors="replace", timeout=limit,
-        )
+        try:
+            result = subprocess.run(
+                [*engine, *([] if display else ["--headless"]), "--audio-driver", "Dummy", *args],
+                cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, errors="replace", timeout=limit,
+            )
+        except subprocess.TimeoutExpired as late:
+            # What it printed before the limit, to see how far it got.
+            partial = late.stdout or b""
+            if isinstance(partial, bytes):
+                partial = partial.decode(errors="replace")
+            for line in re.sub(r"\x1b\[[\d;]*m", "", partial).splitlines()[-30:]:
+                print("  " + line.replace("::", ": :"))
+            raise SystemExit(f"Godot gate failed (no exit after {limit} s)") from None
         log = re.sub(r"\x1b\[[\d;]*m", "", result.stdout)
         errors = [line for line in log.splitlines() if "ERROR:" in line]
         markers = [marker] if isinstance(marker, str) else marker or []
