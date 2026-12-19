@@ -60,11 +60,17 @@ func _mount_model(path: String, look := {}, own := {}) -> void:
 		var cast: Array = look.get("tint", [1., 1., 1.])
 		var warmth: float = own.get("warmth", 0.)
 		skin.set_shader_parameter("tint", Vector3(cast[0] * (1. + .045 * warmth), cast[1], cast[2] * (1. - .07 * warmth)))
+		if part.name == "Fins" and look.has("fin_glow"):
+			skin.set_shader_parameter("fin_glow", look.fin_glow)
 		if part.name == "Body":
 			skin.set_shader_parameter("bars", look.get("bars", 0.))
 			skin.set_shader_parameter("bar_opacity", look.get("bar_opacity", 1.))
 			skin.set_shader_parameter("mark_gain", look.get("mark_gain", 1.))
 			skin.set_shader_parameter("spot_opacity", look.get("spot_opacity", 1.))
+			# Forward+ sheen, scale relief and wet coat, where a species needs its own.
+			for setting in ["iridescence", "scale_relief", "scale_rows", "clearcoat"]:
+				if look.has(setting):
+					skin.set_shader_parameter(setting, look[setting])
 			for setting in ["pattern", "shift", "blotch", "freckle", "depth_of_mark"]:
 				if own.has(setting):
 					skin.set_shader_parameter(setting, own[setting])

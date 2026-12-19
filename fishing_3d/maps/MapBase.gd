@@ -301,12 +301,14 @@ func surface(id,scale:=.5,tint:=Color.WHITE):
 		m.albedo_color=tint
 		mats[key]=m
 	return mats[key]
-func stone(tint:=Color('897e70')):
-	var key='stone:'+tint.to_html()
+## Stone for rocks, banks and slabs. On the photoreal tier, wet stone darkens
+## and shines within about 0.4 m of the water (every place's water is at y 0);
+## pass wet=false for stonework that never meets the water, like a shrine.
+func stone(tint:=Color('897e70'),wet:=true):
+	var key='stone:%s:%s'%[tint.to_html(),wet]
 	if not mats.has(key) and scanned and stone_scan!='':
-		# Photoreal tier: wet near the water (every place's water is at y 0).
-		mats[key]=Fidelity.wet_scan_material(stone_scan,.32,tint.lerp(Color.WHITE,.55))
-		if mats[key]==null: mats[key]=Fidelity.scan_material(stone_scan,.32,tint.lerp(Color.WHITE,.55))
+		if wet: mats[key]=Fidelity.wet_scan_material(stone_scan,.32,tint.lerp(Color.WHITE,.55))
+		if mats.get(key)==null: mats[key]=Fidelity.scan_material(stone_scan,.32,tint.lerp(Color.WHITE,.55))
 	if not mats.has(key) or mats[key]==null:
 		var m=StandardMaterial3D.new()
 		m.albedo_texture=preload('res://nature/rocky_terrain_02Diffuse.webp')
@@ -497,7 +499,12 @@ func weather(o:Dictionary):
 	var m=ShaderMaterial.new()
 	# Photoreal tier: Forward+ water with refraction, depth absorption and
 	# shore foam (maps/photoreal, which the web exports leave out).
-	m.shader=load(REAL_WATER if scanned and ResourceLoader.exists(REAL_WATER) else 'res://Water.gdshader')
+	var real:=scanned and ResourceLoader.exists(REAL_WATER)
+	m.shader=load(REAL_WATER if real else 'res://Water.gdshader')
+	# The real water is opaque where it is deep, so the shore foam, surf and
+	# ripples (transparent, depth_draw_never) must draw after it even when
+	# their centre lies further from the camera than the water's.
+	if real: m.render_priority=-1
 	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam','wave_strength']:
 		if o.has(k): m.set_shader_parameter(k,_shader_value(o[k]))
 	water=draw_mesh(self,g,o.get('water_at',Vector3.ZERO),m)
@@ -511,7 +518,7 @@ func weather(o:Dictionary):
 	mirror.current=true
 	mirror.far=o.get('mirror_far',4000.0)
 	m.set_shader_parameter('surface',reflection.get_texture())
-	if scanned: m.set_shader_parameter('photoreal',1.0)
+	if scanned and not real: m.set_shader_parameter('photoreal',1.0)
 	if scanned: _photoreal_air(env,o)
 	return env
 

@@ -140,6 +140,26 @@ def verify_inventory(project, env, pck):
           f"{missing} absent remap targets, {len(report['remap_metadata_unparsed'])} unparsed remaps")
 
 
+# Folders tools/ShaderCheck.gd leaves out (besides hidden ones); keep in step.
+SHADER_SKIP_DIRS = {"addons", "export", "build"}
+
+
+def shader_files(project):
+    """Count the .gdshader files tools/ShaderCheck.gd collects, and those
+    marked Forward+-only, so the gate knows what each tier must draw."""
+    total = forward_only = 0
+    for folder, dirs, files in os.walk(project):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in SHADER_SKIP_DIRS]
+        for name in files:
+            if name.endswith(".gdshader"):
+                total += 1
+                head = (Path(folder) / name).read_text(errors="replace")[:400]
+                forward_only += "// renderer: forward_plus" in head
+    if total == 0:
+        raise SystemExit("No shaders found for the shader check")
+    return total, forward_only
+
+
 def verify(work, shaders=False):
     project = work / "fishing_3d"
     trials, inventory = select_checks(project)
@@ -175,13 +195,16 @@ def verify(work, shaders=False):
         run("--script", f"tests/{name}.gd", marker=marker)
     if shaders:
         # Every shader compiled and drawn on both tiers: Forward+ (desktop
-        # photoreal) and Compatibility (web), which skips Forward+-only files.
+        # photoreal) and Compatibility (web), which skips exactly the files
+        # marked Forward+-only and draws every other one.
+        total, forward_only = shader_files(project)
         run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
             "--script", "tools/ShaderCheck.gd", display=True, limit=300,
-            marker=r"(?m)^SHADER_CHECK forward_plus drawn=([1-9]\d*) skipped=0 files=\1$")
+            marker=rf"(?m)^SHADER_CHECK forward_plus drawn={total} skipped=0 files={total}$")
         run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",
             "--script", "tools/ShaderCheck.gd", display=True, limit=300,
-            marker=r"(?m)^SHADER_CHECK gl_compatibility drawn=[1-9]\d* skipped=\d+ files=\d+$")
+            marker=rf"(?m)^SHADER_CHECK gl_compatibility drawn={total - forward_only} "
+                   rf"skipped={forward_only} files={total}$")
     if not (project / DECOR_NOTICE).is_file():
         raise SystemExit(f"Missing aquarium backup notice test: {DECOR_NOTICE}")
     notice_home = work / "aquarium-read-only-qa-gate"

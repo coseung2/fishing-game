@@ -172,7 +172,7 @@ static func hint(catalog: Array, request: Dictionary) -> String:
 
 ## species_id -> {time, weather, tide tables}: Feeding's and Tides' bite
 ## traits together, as the bite reads them. Built once; the tables are
-## constants.
+## constants. The cache itself is returned: read it, never change it.
 static func condition_traits() -> Dictionary:
 	if _condition_traits.is_empty():
 		_condition_traits = Feeding.bite_traits()

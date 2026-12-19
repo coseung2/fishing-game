@@ -29,6 +29,8 @@ uniform float scale_rows=22.;
 uniform float scale_relief=.35;
 uniform float iridescence=.5;
 uniform float fin=0.; // 1 on the fins: thin, so light from behind shows through.
+uniform float fin_glow=.6; // How much light gets through the fin membrane.
+uniform float clearcoat=.45; // The body's wet coat.
 uniform float eye=0.; // 1 on the eyes: a hard wet glint.
 // Integer arithmetic: a float hash can round differently in neighbouring cells
 // on some GPUs and draw a hard edge between them.
@@ -116,10 +118,10 @@ void fragment(){
 	float sheen=iridescence*body*rim*free*pow(1.-facing,1.3)*(.6+.4*own_plate);
 	EMISSION+=rainbow*sheen*.22*gloss*light;
 	// Mucus: a clear wet layer over body and eye, none on the dry-looking fins.
-	CLEARCOAT=mix(.45,1.,eye)*(1.-fin);
+	CLEARCOAT=mix(clearcoat,1.,eye)*(1.-fin);
 	CLEARCOAT_ROUGHNESS=mix(.12,.03,eye);
 	if(eye>0.)ROUGHNESS=mix(roughness,.06,eye);
 	// Fins are a membrane between rays: the sun behind them lights them up.
-	BACKLIGHT=c.rgb*.6*fin;
+	BACKLIGHT=c.rgb*fin_glow*fin;
 #endif
 }

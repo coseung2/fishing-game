@@ -49,9 +49,10 @@ static func scan_material(id:String,scale:=.35,tint:=Color.WHITE)->StandardMater
 
 ## The scan as scan_material lays it, wet near the water (WetStone.gdshader):
 ## soaked, darker and glossy below wet_height metres above water_y, with
-## drips, pooled hollows and an algae film. Null off the photoreal tier or
+## drips, pooled hollows and an algae film. porosity sets how dark soaked
+## stone gets (0 to 1) and algae how much film grows on it. Null off the photoreal tier or
 ## when the files are missing.
-static func wet_scan_material(id:String,scale:=.35,tint:=Color.WHITE,water_y:=0.0,wet_height:=.32)->ShaderMaterial:
+static func wet_scan_material(id:String,scale:=.35,tint:=Color.WHITE,water_y:=0.0,wet_height:=.32,porosity:=.7,algae:=.35)->ShaderMaterial:
 	var s:=scan(id)
 	if s.is_empty() or not ResourceLoader.exists(WET_STONE): return null
 	var m:=ShaderMaterial.new()
@@ -63,4 +64,6 @@ static func wet_scan_material(id:String,scale:=.35,tint:=Color.WHITE,water_y:=0.
 	m.set_shader_parameter('tint',tint)
 	m.set_shader_parameter('water_y',water_y)
 	m.set_shader_parameter('wet_height',wet_height)
+	m.set_shader_parameter('porosity',porosity)
+	m.set_shader_parameter('algae',algae)
 	return m
