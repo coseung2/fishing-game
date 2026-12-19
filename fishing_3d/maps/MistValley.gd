@@ -6,6 +6,15 @@ extends 'res://maps/MapBase.gd'
 const FALL_Z:=-35.0
 const LEDGE:=7.0
 var pebbles=[]
+## The big bank rocks riverbed() sets, as (x, size, z); the kit's boulders
+## keep clear of them.
+var _bank_rocks:=[]
+## Half the width of the built ground (ground(200, 1.0)).
+const GROUND_HALF:=100.0
+## The angler's rock, the pavilion terrace and the footbridge's line.
+const ANGLER_ROCK:=Vector2(14.4,-6.4)
+const TERRACE:=Vector2(20,4)
+const BRIDGE_Z:=24.0
 
 func cx(z:float)->float:
 	return 7*sin(z*.035)+3*sin(z*.09+1.3)
@@ -62,15 +71,9 @@ func ambience()->Dictionary:
 
 func _ready():
 	_seed_construction(70421)
-	noise.seed=5521
-	noise.frequency=.05
 	# Morning air drains down the valley; gusts roll through every few seconds.
 	set_wind(Vector2(.25,1.0),.5)
-	# Photoreal tier: lichen-grey granite, a leafy forest floor and real
-	# river pebbles on the bars and the bed.
-	stone_scan='mossy_rock'
-	if scan_ground(200,1.0,'forest_leaves_02','dry_river_pebbles',.3,.32)==null:
-		ground(200,1.0,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'))
+	terrain()
 	falls()
 	spawn_rock()
 	footbridge()
@@ -100,6 +103,15 @@ func _ready():
 	weather(air)
 	mist()
 	life()
+
+## The valley's ground. Photoreal tier: lichen-grey granite, a leafy forest
+## floor and real river pebbles on the bars and the bed.
+func terrain():
+	noise.seed=5521
+	noise.frequency=.05
+	stone_scan='mossy_rock'
+	if scan_ground(200,1.0,'forest_leaves_02','dry_river_pebbles',.3,.32)==null:
+		ground(200,1.0,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'))
 
 func falls():
 	var x=cx(FALL_Z)
@@ -269,7 +281,9 @@ func riverbed():
 		var side=-1 if i%2 else 1
 		var x=cx(z)+side*(hw(z)+_build_randf_range(.5,3))
 		if Vector2(x-14.4,z+6.4).length()<4: continue
-		scenery(['rock_moss_set_01','rock_moss_set_02','boulder_01','rock_07','rock_09'][i%5],Vector3(x,height(x,z)-.15,z),_build_randf_range(1.2,3.2),_build_randf()*TAU)
+		var size=_build_randf_range(1.2,3.2)
+		_bank_rocks.append(Vector3(x,size,z))
+		scenery(['rock_moss_set_01','rock_moss_set_02','boulder_01','rock_07','rock_09'][i%5],Vector3(x,height(x,z)-.15,z),size,_build_randf()*TAU)
 
 func _riffle(z:float):
 	# Photoreal tier riffle: three narrow braided ribbons that follow the
@@ -415,7 +429,31 @@ func woods():
 		reeds.append(pose)
 	if scanned: reeds(reeds,'516239','888455',.035)
 	else: reeds(reeds,'7f8a4a','bcb97c')
-	if scanned: _undergrowth()
+	if scanned:
+		_undergrowth()
+		# Real reed and sedge clumps along the stream below the falls, ferns
+		# under the trees, mossy boulders at the water and deadwood, pines
+		# and oaks on the banks (maps/photoreal/mist_valley.json).
+		waterside_kit()
+
+## The nature kit along the stream below the falls: a point a little way up
+## or down the valley, on either bank, about the distance wanted from the
+## water (the banks' ragged edge moves it a little either way).
+func kit_spot(rng:RandomNumberGenerator,_band:String,d_from:float,d_to:float)->Vector2:
+	var z:=rng.randf_range(FALL_Z+9.0,95.0)
+	var side:=-1.0 if rng.randf()<.5 else 1.0
+	return Vector2(cx(z)+side*(hw(z)+rng.randf_range(d_from,d_to)),z)
+## Not on the angler's rock, the pavilion's terrace, by the footbridge or
+## at the foot of the falls, and only on the ground that is built.
+func kit_clear(x:float,z:float,margin:float)->bool:
+	if absf(x)>GROUND_HALF-5.0-margin or absf(z)>GROUND_HALF-5.0-margin: return false
+	if z<FALL_Z+9.0+margin or absf(z-BRIDGE_Z)<3.4+margin: return false
+	var at:=Vector2(x,z)
+	return at.distance_to(ANGLER_ROCK)>4.8+margin and at.distance_to(TERRACE)>8.0+margin
+func kit_rock_ok(at:Vector3,tall:float)->bool:
+	for r in _bank_rocks:
+		if Vector2(r.x-at.x,r.z-at.z).length()<r.y*.8+tall*.6+1.0: return false
+	return true
 
 func mist():
 	for i in 7:

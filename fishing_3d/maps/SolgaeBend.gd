@@ -8,9 +8,28 @@ const FRONT:=17.12
 const LANDING_TOP:=.58
 const DECK_END:=21.5
 
+## The pool: an ellipse round (0, POOL_Z) with these half widths, its middle
+## swung sideways by bend(z); shore_at() counts SHORE_SCALE per ellipse
+## radius out from its edge.
+const POOL_Z:=-14.0
+const POOL_RX:=31.5
+const POOL_RZ:=39.0
+const SHORE_SCALE:=26.0
+## Half the width of the built ground (ground(160, 1.0)).
+const GROUND_HALF:=80.0
+
+static func bend(z:float)->float:
+	return 5.8*sin((z-25.0)*.05)
+
 static func shore_at(q:Vector2)->float:
-	var bend:=5.8*sin((q.y-25.0)*.05)
-	return (Vector2((q.x-bend)/31.5,(q.y+14.0)/39.0).length()-1.0)*26.0
+	return (Vector2((q.x-bend(q.y))/POOL_RX,(q.y-POOL_Z)/POOL_RZ).length()-1.0)*SHORE_SCALE
+
+## The point at angle a round the pool (0 straight downstream along +z) and
+## shore distance d out from its edge, so that shore_at() gives back d.
+static func pool_point(a:float,d:float)->Vector2:
+	var k:=1.0+d/SHORE_SCALE
+	var z:=POOL_Z+POOL_RZ*k*cos(a)
+	return Vector2(bend(z)+POOL_RX*k*sin(a),z)
 
 static func land_height(q:Vector2)->float:
 	var d:=shore_at(q)
@@ -257,9 +276,7 @@ func _banks_extra():
 		var gh:=rng.randf_range(.4,.85)
 		var d:=shore_at(Vector2(x,z))
 		if d<-2.6 or d>16.0: continue
-		if z>12.0 and absf(x)<5.5: continue
-		if z>16.0 and Vector2(x+1.5,z-28.7).length()<2.8: continue
-		if Vector2(x,z-18.4).length()<5.0: continue
+		if not kit_clear(x,z,0.0): continue
 		var y:=land_height(Vector2(x,z))
 		var colony:=noise.get_noise_2d(x*.4-8,z*.4+4)+.35*noise.get_noise_2d(x*1.2+2,z*1.2-6)
 		if d<-.4:
@@ -288,24 +305,26 @@ func _banks_extra():
 		var s=spots[k]
 		scenery(plants[k%plants.size()],Vector3(s[0],s[1]-.08,s[2]),s[4],s[3],72.0)
 
-## Where the moss rock sets stand round the pool (banks()); the kit's
-## boulders keep clear of them.
+## Where the moss rock sets stand round the pool (banks()). Photoreal tier:
+## half in the water at its edge, where they can be seen; the web keeps
+## their old places. The kit's boulders keep clear of them.
 const MOSS_SETS:=6
 func _moss_set(i:int)->Vector2:
 	var a:=-1.1+i*.45
+	if scanned: return pool_point(a,.6)
 	return Vector2(sin(a)*30.0,-14.0+cos(a)*36.0)
 
 ## The nature kit round the pool: at an angle round the bend, out from its
 ## edge by the distance wanted, following the bend as shore_at() does.
 func kit_spot(rng:RandomNumberGenerator,_band:String,d_from:float,d_to:float)->Vector2:
 	var a:=rng.randf()*TAU
-	var k:=1.0+rng.randf_range(d_from-.5,d_to+.5)/26.0
-	var z:=-14.0+39.0*k*cos(a)
-	return Vector2(5.8*sin((z-25.0)*.05)+31.5*k*sin(a),z)
+	return pool_point(a,rng.randf_range(d_from,d_to))
 ## Not on the gangway and platform, the dry approach and its sign, or off
-## the ground that is built (160 m square).
+## the ground that is built, a margin in from its edge. With no margin it is
+## also what _banks_extra() keeps clear (the angler's spot is on the
+## platform).
 func kit_clear(x:float,z:float,margin:float)->bool:
-	if absf(x)>75.0-margin or absf(z)>75.0-margin: return false
+	if absf(x)>GROUND_HALF-5.0-margin or absf(z)>GROUND_HALF-5.0-margin: return false
 	if z>12.0-margin and absf(x)<5.5+margin: return false
 	return Vector2(x+1.5,z-28.7).length()>2.8+margin
 func kit_rock_ok(at:Vector3,tall:float)->bool:

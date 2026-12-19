@@ -29,10 +29,18 @@ const PLACES := {
 			[Vector3(10.0, 1.6, -20.0), Vector3(34.0, 2.6, -30.0)],
 		],
 	},
+	'mist_valley': {
+		'script': 'res://maps/MistValley.gd', 'seed': 70421, 'wind': [Vector2(.25, 1.0), .5],
+		'views': [
+			[Vector3(14.2, 2.6, -4.0), Vector3(4.0, 2.0, 45.0)],
+			[Vector3(4.8, 1.6, 10.0), Vector3(-14.0, 2.6, 16.0)],
+			[Vector3(6.4, 1.6, 55.0), Vector3(24.0, 2.6, 62.0)],
+		],
+	},
 	'fuji_lake': {
 		'script': 'res://maps/FujiLake.gd', 'seed': 3776, 'wind': [Vector2(.4, .9), .3],
 		'views': [
-			[Vector3(-30.0, 2.8, -30.0), Vector3(-100.0, 4.0, -112.0)],
+			[Vector3(-30.0, 2.8, -30.0), Vector3(-105.0, 4.0, -70.0)],
 			[Vector3(-60.0, 1.6, -70.0), Vector3(-96.0, 3.0, -80.0)],
 			[Vector3(66.0, 1.6, -56.0), Vector3(100.0, 3.0, -48.0)],
 		],
