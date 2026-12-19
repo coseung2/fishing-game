@@ -18,6 +18,7 @@ const GameClock = preload("res://scripts/fishing/GameClock.gd")
 const Tides = preload("res://scripts/fishing/Tides.gd")
 const Feeding = preload("res://scripts/fishing/Feeding.gd")
 const BookHints = preload("res://scripts/records/BookHints.gd")
+const Weathers = preload("res://scripts/fishing/Weathers.gd")
 
 ## In the order they are shown. Keys: species (a catalog id), and at most one
 ## of place (caught there), field + value (learned under that condition),
@@ -128,7 +129,8 @@ static func lines(book: CatchLog, catalog: Array) -> PackedStringArray:
 ## where the others sleep. A rig or spot request ranks the plain draw, since
 ## any place takes any rig and the spot is picked where the angler stands.
 ## A tide request keeps only the places with a tide, and names the outings
-## that start on that tide there. "" for a place or kinds request, or a fish
+## that start on that tide there; a weather request keeps only the places
+## where that weather comes (Weathers.possible). "" for a place or kinds request, or a fish
 ## that bites nowhere.
 static func hint(catalog: Array, request: Dictionary) -> String:
 	if request.has("place") or request.has("kinds"):
@@ -140,17 +142,20 @@ static func hint(catalog: Array, request: Dictionary) -> String:
 	var conditions := {field: str(request.value)} if field in CONDITION_TRAITS else {}
 	var traits := condition_traits() if not conditions.is_empty() else {}
 	var tide := str(request.value) if field == "tide" else ""
+	var weather := str(request.value) if field == "weather" else ""
 	var by_title := {}
 	var places := []
 	for place in MapCatalog.PLACES:
-		if tide.is_empty() or Tides.has_tide(place.id):
-			places.append(place)
-			by_title[str(place.title)] = place
+		if not tide.is_empty() and not Tides.has_tide(place.id):
+			continue
+		if not weather.is_empty() and not Weathers.possible(place.id, weather):
+			continue
+		places.append(place)
+		by_title[str(place.title)] = place
+	# The bite's own weights with no bait, so a hint follows any factor the
+	# draw gains later.
 	var weights_for := func(table: Variant) -> Array:
-		var weights := []
-		for other in catalog.size():
-			weights.append(BiteModel.place_share(table, catalog[other], other) * BiteModel.condition_factor(catalog[other], conditions, traits))
-		return weights
+		return BiteModel.odds(catalog, table, "", conditions, traits)
 	var named := PackedStringArray()
 	for place_title in BookHints.rank_places(places, catalog, row, weights_for).slice(0, HINT_PLACES):
 		var said: String = place_title
@@ -166,15 +171,20 @@ static func hint(catalog: Array, request: Dictionary) -> String:
 
 
 ## species_id -> {time, weather, tide tables}: Feeding's and Tides' bite
-## traits together, as the bite reads them.
+## traits together, as the bite reads them. Built once; the tables are
+## constants.
 static func condition_traits() -> Dictionary:
-	var out := Feeding.bite_traits()
-	var tides := Tides.bite_traits()
-	for species_id in tides:
-		var own: Dictionary = out.get(species_id, {})
-		own.merge(tides[species_id])
-		out[species_id] = own
-	return out
+	if _condition_traits.is_empty():
+		_condition_traits = Feeding.bite_traits()
+		var tides := Tides.bite_traits()
+		for species_id in tides:
+			var own: Dictionary = _condition_traits.get(species_id, {})
+			own.merge(tides[species_id])
+			_condition_traits[species_id] = own
+	return _condition_traits
+
+
+static var _condition_traits := {}
 
 
 ## The line to show after a catch for requests done since before, or "".
