@@ -18,6 +18,8 @@ shader_type spatial;
 //     bed and deep water takes the deep tint;
 //   - lapping foam and a wet line where the water thins to nothing at the
 //     shore, lit by the scene's own brightness;
+//   - the swash: the edge creeping a few centimetres up the bank and back
+//     (maps/Swash.gdshaderinc), with the foam thicker as it runs up;
 //   - the sun's glint from the lit specular (ambient and sky radiance off, as
 //     the mirror already holds the sky).
 // The uniforms keep Water.gdshader's names, so the places' look dictionaries
@@ -66,6 +68,12 @@ uniform float caustics = 0.0;
 // The sun's strength (its light energy; MapBase.weather() passes it), which
 // the caustics follow: none without a sun.
 uniform float sunlight = 1.0;
+// How far the water's edge falls back below its rest level between laps, in
+// metres (0 still). The surface stays where it is drawn; per pixel the water
+// is taken that much thinner where the lap has it lower, so the bank shows
+// through at the edge. On a bank sloping 1 in 5 the edge moves five times as
+// far across the ground.
+uniform float swash = 0.0;
 
 // The colours above are authored for Compatibility's sRGB output.
 vec3 lin(vec3 c) {
@@ -73,6 +81,7 @@ vec3 lin(vec3 c) {
 }
 
 #include "res://maps/Swell.gdshaderinc"
+#include "res://maps/Swash.gdshaderinc"
 
 // The caustic net: the edges of a drifting Voronoi pattern (where the two
 // nearest cell points are equally near), sharpened into thin bright lines.
@@ -201,6 +210,23 @@ void fragment() {
 	bed.xyz /= bed.w;
 	float thick = max(length(bed.xyz) - length(VERTEX), 0.0);
 
+	// The swash: the water lies `drop` metres below the drawn plane here and
+	// now, so the view ray would meet it that much farther on and go that
+	// much less through water; where it would go through none, the bank
+	// shows. Past 25 to 45 m it settles a little below rest, where a pixel is
+	// too coarse to see the edge move.
+	float drop = 0.0;
+	float rising = 0.0;
+	if (swash > 0.0) {
+		float near_edge = 1.0 - smoothstep(25.0, 45.0, eye_distance);
+		drop = -swash * mix(-0.4, swash_height(wp.xz, swell_time), near_edge);
+		thick -= drop / max(-view_dir.y, 0.05);
+		if (thick <= 0.0) {
+			discard;
+		}
+		rising = swash_rising(wp.xz, swell_time) * near_edge;
+	}
+
 	// Refraction: bend by the surface tilt, less where the water is thin,
 	// and keep the straight sample where the bent one lands in front of the
 	// water (a rock or the hull above the surface).
@@ -209,7 +235,7 @@ void fragment() {
 	float bed_rz = texture(bed_depth, uv_r).r;
 	vec4 bed_r = INV_PROJECTION_MATRIX * vec4(uv_r * 2.0 - 1.0, bed_rz, 1.0);
 	bed_r.xyz /= bed_r.w;
-	float thick_r = length(bed_r.xyz) - length(VERTEX);
+	float thick_r = length(bed_r.xyz) - length(VERTEX) - drop / max(-view_dir.y, 0.05);
 	if (thick_r <= 0.0) {
 		uv_r = SCREEN_UV;
 		bed_r = bed;
@@ -232,7 +258,7 @@ void fragment() {
 	// bank filling the mirror drags down on a sunny day.
 	if (caustics > 0.0) {
 		vec3 bed_w = (INV_VIEW_MATRIX * vec4(bed_r.xyz, 1.0)).xyz;
-		float below = wp.y - bed_w.y;
+		float below = wp.y - drop - bed_w.y;
 		float reach = smoothstep(0.02, 0.12, below) * exp(-below * 0.5 * max(murk, 0.2) / max(clarity, 0.08));
 		float fine = 1.0 - smoothstep(0.1, 0.3, px);
 		float sun = clamp(sunlight, 0.0, 1.5);
@@ -262,11 +288,13 @@ void fragment() {
 	vec3 color = mix(under, refl, fresnel * edge);
 
 	// Foam laps where the water thins to nothing, breaking up with noise,
-	// and a darker wet line just inside it, lit by the scene's light.
+	// and a darker wet line just inside it, lit by the scene's light. With
+	// the swash it rides the moving edge, wider and thicker as the water
+	// runs up and thinning as it slides back.
 	float lap = 0.55 + 0.45 * sin(TIME * 1.4 + dot(wp.xz, vec2(0.7, 0.45)) + 3.0 * n(drift * 0.6));
 	float breakup = smoothstep(0.35, 0.75, n(drift * 2.6 + vec2(TIME * 0.3, 0.0)) * 0.7 + n(drift * 7.1 - TIME * 0.2) * 0.3);
-	float band = 1.0 - smoothstep(0.01, 0.12 + 0.1 * lap, thick);
-	float foam = band * breakup * lap * shore_foam * 2.0;
+	float band = 1.0 - smoothstep(0.01, 0.12 + 0.1 * lap + 0.08 * rising, thick);
+	float foam = band * breakup * lap * shore_foam * 2.0 * (swash > 0.0 ? 0.75 + 0.6 * rising : 1.0);
 	color = mix(color, vec3(0.82, 0.84, 0.82) * scene_light, clamp(foam, 0.0, 0.85));
 	float wet = (1.0 - smoothstep(0.0, shore_fade * 0.25, thick)) * (1.0 - band);
 	color *= 1.0 - 0.12 * wet;
