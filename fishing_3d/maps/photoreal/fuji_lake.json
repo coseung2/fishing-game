@@ -90,6 +90,7 @@
   "kit": {
     "seed": 37760,
     "wet_rim": 0.22,
+    "caustics": 0.8,
     "cover": [
       [
         "reeds",

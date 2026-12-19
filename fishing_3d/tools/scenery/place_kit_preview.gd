@@ -90,6 +90,10 @@ func _run() -> void:
 		for key: String in WATER_KEYS:
 			if air.has(key):
 				water[key] = place._shader_value(air[key])
+	if place.look.get('kit') is Dictionary:
+		water['caustics'] = float(place.look.kit.get('caustics', 0.0))
+	if not place.scanned:
+		push_warning("place_kit_preview: not the photoreal tier, so the place's air and kit are missing; run it with --rendering-method forward_plus")
 	place._seed_construction(setup['seed'])
 	place.set_wind(setup['wind'][0], setup['wind'][1])
 	place.terrain()

@@ -22,7 +22,7 @@ uniform sampler2D alt_arm:filter_linear_mipmap,repeat_enable;
 // and glossy, so tidal flats and shorelines get a wet rim that follows the
 // terrain instead of a painted band (0 keeps the surface unchanged).
 uniform float wet_level=0.;
-uniform float wet_gloss=.14;
+uniform float wet_gloss=.36;
 uniform float wet_edge=.10;
 // Waterside places (MapBase.waterside_kit): the wet rim's top wanders by up
 // to this many metres along the shore, and the ground darkens more the
