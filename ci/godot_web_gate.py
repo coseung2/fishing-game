@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import posixpath
 from pathlib import Path
 import re
 import shutil
@@ -148,7 +149,16 @@ def verify_inventory(project, env, pck):
           f"{included} shader includes present")
 
 
-INCLUDE = re.compile(r'(?m)^\s*#include\s+"(res://[^"]+)"')
+INCLUDE = re.compile(r"""(?m)^\s*#include\s+(["'])([^"']+)\1""")
+
+
+def include_target(path, target):
+    """The res:// path an #include names: as written when absolute, else
+    beside the including file, as Godot resolves it."""
+    if target.startswith("res://"):
+        return target
+    folder = posixpath.dirname(path.removeprefix("res://"))
+    return "res://" + posixpath.normpath(posixpath.join(folder, target))
 
 
 def verify_shader_includes(project, entries):
@@ -164,7 +174,8 @@ def verify_shader_includes(project, entries):
         source = project / path.removeprefix("res://")
         if not source.is_file():
             continue
-        for target in INCLUDE.findall(source.read_text(errors="replace")):
+        for _, written in INCLUDE.findall(source.read_text(errors="replace")):
+            target = include_target(path, written)
             checked += 1
             if target not in present:
                 lost.append(f"{path} -> {target}")
@@ -194,6 +205,17 @@ def swell_twins(project):
                              (project / SWELL_SCRIPT).read_text(encoding="utf-8")))
     if len(shader) < 8 or shader.keys() != script.keys():
         raise SystemExit(f"SWELL_* constants differ: shader {sorted(shader)} vs script {sorted(script)}")
+    # The formulas must use every constant on both sides, so a number written
+    # back into one of them as a literal fails here too.
+    for label, text, start, stop in (
+            (SWELL_SHADER, (project / SWELL_SHADER).read_text(encoding="utf-8"), r"(?m)^float h\(", r"\Z"),
+            (SWELL_SCRIPT, (project / SWELL_SCRIPT).read_text(encoding="utf-8"),
+             r"(?m)^func swell_at\(", r"(?m)^static func _s_fract\(")):
+        body = text[re.search(start, text).start():]
+        body = body[:re.search(stop, body).start()]
+        unused = [name for name in sorted(shader) if not re.search(rf"\b{name}\b", body)]
+        if unused:
+            raise SystemExit(f"{label}: the swell formulas do not use {unused}")
     for name in sorted(shader):
         a = [float(v) for v in NUMBER.findall(CONSTRUCTOR.sub("", shader[name]))]
         b = [float(v) for v in NUMBER.findall(CONSTRUCTOR.sub("", script[name]))]
@@ -233,7 +255,6 @@ def shader_files(project):
 def verify(work, shaders=False):
     project = work / "fishing_3d"
     trials, inventory = select_checks(project)
-    swell_twins(project)
     env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"),
            "PATH": os.defpath, "LANG": "C.UTF-8"}
 
@@ -309,6 +330,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="fishing-gate-") as tmp:
         work = Path(tmp)
         copy_project(work)
+        # Seconds, before the engine download: the swell's two copies agree.
+        swell_twins(work / "fishing_3d")
         install(work, args.archives)
         verify(work, args.shaders)
 
