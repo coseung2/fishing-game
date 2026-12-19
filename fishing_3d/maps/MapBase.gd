@@ -1272,12 +1272,12 @@ func _sound(dt:float):
 ## Returns false off that tier, where callers keep their own splash.
 const SPLASH:='res://maps/photoreal/Splash.gd'
 var _splash_fx # maps/photoreal/Splash.gd, built on first use.
-func splash_burst(at:Vector3,force:=1.0,share:=1.0)->bool:
+func splash_burst(at:Vector3,force:=1.0,share:=1.0,foam:=true)->bool:
 	if not scanned or not ResourceLoader.exists(SPLASH): return false
 	if _splash_fx==null:
 		_splash_fx=load(SPLASH).new()
 		add_child(_splash_fx)
-	_splash_fx.burst(at,force,share)
+	_splash_fx.burst(at,force,share,foam)
 	return true
 func _splash_at(p:Vector3,loud:float):
 	if not audible: return

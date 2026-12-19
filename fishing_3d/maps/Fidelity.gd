@@ -26,6 +26,10 @@ static func scan(id:String)->Dictionary:
 	if not ResourceLoader.exists(p+'_diff.webp'): return {}
 	return {'albedo':load(p+'_diff.webp'),'normal':load(p+'_nor.webp'),'arm':load(p+'_arm.webp')}
 
+## How strongly a scan's normal map relieves the stone, on both materials
+## below, so the dry and the wet stone match.
+const SCAN_RELIEF:=1.2
+
 ## A world-space triplanar material from a scan, for rocks and slabs.
 static func scan_material(id:String,scale:=.35,tint:=Color.WHITE)->StandardMaterial3D:
 	var s:=scan(id)
@@ -35,7 +39,7 @@ static func scan_material(id:String,scale:=.35,tint:=Color.WHITE)->StandardMater
 	m.albedo_color=tint
 	m.normal_enabled=true
 	m.normal_texture=s.normal
-	m.normal_scale=1.2
+	m.normal_scale=SCAN_RELIEF
 	m.roughness_texture=s.arm
 	m.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 	m.ao_enabled=true
@@ -66,4 +70,5 @@ static func wet_scan_material(id:String,scale:=.35,tint:=Color.WHITE,water_y:=0.
 	m.set_shader_parameter('wet_height',wet_height)
 	m.set_shader_parameter('porosity',porosity)
 	m.set_shader_parameter('algae',algae)
+	m.set_shader_parameter('normal_depth',SCAN_RELIEF)
 	return m
