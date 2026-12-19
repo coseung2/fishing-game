@@ -9,11 +9,14 @@ extends SceneTree
 ## place's own colours, with a mirror for each view, so the sheet shows what
 ## the water reflects, the bed through the shallows, the foam where the water
 ## thins and the ground's wet rim above it. Top: a long reach of bank seen
-## from the water. Bottom: two stretches of bank seen from a boat. The place
-## defaults to 산빛 저수지.
+## from the water. Middle: two stretches of bank seen from a boat. Bottom:
+## the same patch of shallow water by the bank, close up, with the place's
+## caustics on the left and with none on the right, so the light net on the
+## bed can be told from the waves. The place defaults to 산빛 저수지.
 ## Needs a window, so on a shared PC run it through tools/hidden.ps1. Prints
+## PLACE_PREVIEW_SHALLOW <place id> at=<x>,<z> depth=<m> and then
 ## PLACE_PREVIEW <place id> cover=<instances> pieces=<nodes> OK.
-const SIZE := Vector2i(2000, 1000)
+const SIZE := Vector2i(2000, 1500)
 const WATER := 'res://maps/photoreal/WaterReal.gdshader'
 ## The water's keys MapBase.weather() passes to it, which `air` may override.
 const WATER_KEYS := ['deep', 'shallow', 'reflect_far', 'reflect_near', 'flow', 'swell', 'murk', 'clarity', 'shore_fade', 'shore_foam', 'wave_strength']
@@ -98,6 +101,15 @@ func _run() -> void:
 	place.set_wind(setup['wind'][0], setup['wind'][1])
 	place.terrain()
 	var ground: int = place.get_child_count()
+	var views: Array = setup['views'].duplicate()
+	var close := _shallow(place, views)
+	if close.is_empty():
+		printerr("place_kit_preview: no water 0.12 to 0.6 m deep along the bank views of ", id)
+		quit(1)
+		return
+	print("PLACE_PREVIEW_SHALLOW %s at=%.1f,%.1f depth=%.2f" % [id, close[1].x, close[1].z, -close[2]])
+	views.append([close[0], close[1]])
+	views.append([close[0], close[1]])
 	place.waterside_kit()
 	var cover := 0
 	var pieces := 0
@@ -119,17 +131,19 @@ func _run() -> void:
 	place.free()
 	_light(stage)
 	var shots: Array[SubViewport] = []
-	var views: Array = setup['views']
+	var row := SIZE.y / 3
+	var plain := water.duplicate()
+	plain['caustics'] = 0.0
 	for i in views.size():
-		var size := Vector2i(SIZE.x, SIZE.y / 2) if i == 0 else Vector2i(SIZE.x / 2, SIZE.y / 2)
+		var size := Vector2i(SIZE.x, row) if i == 0 else Vector2i(SIZE.x / 2, row)
 		shots.append(_view(size, views[i][0], views[i][1], 50.0 if i == 0 else 60.0))
-		_water(stage, water, shots[i], i + 2)
+		_water(stage, plain if i == 4 else water, shots[i], i + 2)
 	for i in 8:
 		await RenderingServer.frame_post_draw
 	await create_timer(.5).timeout
 	await RenderingServer.frame_post_draw
 	var sheet := Image.create(SIZE.x, SIZE.y, false, Image.FORMAT_RGBA8)
-	var at := [Vector2i.ZERO, Vector2i(0, SIZE.y / 2), Vector2i(SIZE.x / 2, SIZE.y / 2)]
+	var at := [Vector2i.ZERO, Vector2i(0, row), Vector2i(SIZE.x / 2, row), Vector2i(0, row * 2), Vector2i(SIZE.x / 2, row * 2)]
 	for i in shots.size():
 		var shot := shots[i].get_texture().get_image()
 		shot.convert(Image.FORMAT_RGBA8)
@@ -137,6 +151,24 @@ func _run() -> void:
 	var error := sheet.save_png(out)
 	print("PLACE_PREVIEW %s cover=%d pieces=%d %s" % [id, cover, pieces, error_string(error)])
 	quit(0 if error == OK and cover > 0 and pieces > 0 else 1)
+
+
+## The close shallow cut: along each bank view in turn (the two from a boat
+## first), the first water 0.12 to 0.6 m deep in the place's ground, seen
+## from 3 m farther out and 1.5 m above the water or the ground. Returns
+## [eye, target, the bed's height there], or [] when no view crosses any.
+func _shallow(place, views: Array) -> Array:
+	for v: Array in [views[1], views[2], views[0]]:
+		var from := Vector2(v[0].x, v[0].z)
+		var dir := (Vector2(v[1].x, v[1].z) - from).normalized()
+		for k in 320:
+			var p := from + dir * (k * .25)
+			var bed := float(place.height(p.x, p.y))
+			if bed > -.6 and bed < -.12:
+				var back := p - dir * 3.0
+				var eye := Vector3(back.x, maxf(float(place.height(back.x, back.y)), 0.0) + 1.5, back.y)
+				return [eye, Vector3(p.x, bed, p.y) + Vector3(dir.x, 0.0, dir.y) * .8, bed]
+	return []
 
 
 ## Sky and an evening sun raised a little so the bank is lit.
