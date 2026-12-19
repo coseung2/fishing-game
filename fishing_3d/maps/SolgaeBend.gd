@@ -69,11 +69,8 @@ func ambience()->Dictionary:
 
 func _ready():
 	_seed_construction(147070311)
-	noise.seed=4707
-	noise.frequency=.05
 	set_wind(Vector2(-.6,.8),.35)
-	ground(160,1.0,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'),.27,.55,
-		[preload('res://nature/rocky_terrain_02Diffuse.webp'),preload('res://nature/rocky_terrain_02nor_gl.webp'),.35,1.4])
+	terrain()
 	landing()
 	banks()
 	weather({
@@ -91,6 +88,13 @@ func _ready():
 	ridges(Vector3(0,0,-14),150,-PI*.95,-PI*.05,26,'4a5a42',.55,120,3.0)
 	ridges(Vector3(0,0,-14),190,-PI*.8,-PI*.2,40,'5d6b5a',.5,120,9.0)
 	life()
+
+## The bend's ground: leaf litter on the banks, rocky pebbles at the water.
+func terrain():
+	noise.seed=4707
+	noise.frequency=.05
+	ground(160,1.0,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'),.27,.55,
+		[preload('res://nature/rocky_terrain_02Diffuse.webp'),preload('res://nature/rocky_terrain_02nor_gl.webp'),.35,1.4])
 
 func _plank(pos:Vector3,size:Vector3,mat,collide:=false)->MeshInstance3D:
 	var geo:=BoxMesh.new()
@@ -191,9 +195,9 @@ func banks():
 		var b:=Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(h,.47*h,.82*h))
 		stones.append(Transform3D(b,Vector3(x,land_height(Vector2(x,z))+.02,z)))
 	boulders(stones,Color('8a8478'))
-	for i in 6:
-		var a:=-1.1+i*.45
-		var at:=Vector3(sin(a)*30.0,0,-14.0+cos(a)*36.0)
+	for i in MOSS_SETS:
+		var m:=_moss_set(i)
+		var at:=Vector3(m.x,0,m.y)
 		scenery('rock_moss_set_0%d'%(1+i%2),Vector3(at.x,land_height(Vector2(at.x,at.z))-.1,at.z),local.randf_range(2.2,3.6),local.randf()*TAU,110)
 	var margin:=[]
 	for i in 1800:
@@ -222,7 +226,12 @@ func banks():
 		# denser colonies and keeps the scene inside its instance budget.
 		if scanned and i%2!=0: continue
 		scenery(plants[i%plants.size()],Vector3(x,land_height(Vector2(x,z))-.06,z),pspan,prot,55)
-	if scanned: _banks_extra()
+	if scanned:
+		_banks_extra()
+		# Real reed clumps, sedge and ferns among the colonies, mossy boulders
+		# at the waterline, deadwood and solid pines and oaks on the bank
+		# (maps/photoreal/solgae_bend.json).
+		waterside_kit()
 
 ## Photoreal tier waterside planting, banded by shore distance and depth as
 ## WeedsJS does: shallow-water sedge, waterline reeds, then bank grass and
@@ -278,6 +287,31 @@ func _banks_extra():
 	for k in spots.size():
 		var s=spots[k]
 		scenery(plants[k%plants.size()],Vector3(s[0],s[1]-.08,s[2]),s[4],s[3],72.0)
+
+## Where the moss rock sets stand round the pool (banks()); the kit's
+## boulders keep clear of them.
+const MOSS_SETS:=6
+func _moss_set(i:int)->Vector2:
+	var a:=-1.1+i*.45
+	return Vector2(sin(a)*30.0,-14.0+cos(a)*36.0)
+
+## The nature kit round the pool: at an angle round the bend, out from its
+## edge by the distance wanted, following the bend as shore_at() does.
+func kit_spot(rng:RandomNumberGenerator,_band:String,d_from:float,d_to:float)->Vector2:
+	var a:=rng.randf()*TAU
+	var k:=1.0+rng.randf_range(d_from-.5,d_to+.5)/26.0
+	var z:=-14.0+39.0*k*cos(a)
+	return Vector2(5.8*sin((z-25.0)*.05)+31.5*k*sin(a),z)
+## Not on the gangway and platform, the dry approach and its sign, or off
+## the ground that is built (160 m square).
+func kit_clear(x:float,z:float,margin:float)->bool:
+	if absf(x)>75.0-margin or absf(z)>75.0-margin: return false
+	if z>12.0-margin and absf(x)<5.5+margin: return false
+	return Vector2(x+1.5,z-28.7).length()>2.8+margin
+func kit_rock_ok(at:Vector3,tall:float)->bool:
+	for i in MOSS_SETS:
+		if _moss_set(i).distance_to(Vector2(at.x,at.z))<3.5+tall*.6: return false
+	return true
 
 ## One blade in a clump: root planted on the ground, leaning its own way.
 func _blade(list:Array,x:float,y:float,z:float,rng:RandomNumberGenerator,root_y:float,h0:float,h1:float,sc:float,spread:=.34)->void:

@@ -9,6 +9,15 @@ extends 'res://maps/MapBase.gd'
 const CENTER:=Vector3(0,0,-74)
 const WALK:=1.0
 const FUJI:=Vector3(-40,0,-372)
+## The shrine island: its centre (x, z), the radius of its ground, and how
+## far round it no line is cast and the nature kit keeps off.
+const ISLAND:=Vector2(34,-18)
+const ISLAND_R:=7.5
+const ISLAND_CLEAR:=9.0
+## Room round the torii in the shallows.
+const TORII_CLEAR:=3.0
+## Half the width of the built ground (ground(220, 1.1)).
+const GROUND_HALF:=121.0
 
 func lake_radius(a:float)->float:
 	return 1.0+.06*sin(a*3.0+1.1)+.04*sin(a*5.0+.2)
@@ -18,11 +27,11 @@ func shore(x,z):
 	var v=Vector2((x-CENTER.x)/100.0,(z-CENTER.z)/84.0)
 	return (v.length()-lake_radius(v.angle()))*84.0
 func _on_island(x,z)->bool:
-	return Vector2(x-34,z+18).length()<7.5
+	return Vector2(x,z).distance_to(ISLAND)<ISLAND_R
 func height(x,z):
 	var v=Vector2((x-CENTER.x)/100.0,(z-CENTER.z)/84.0)
 	var s=(v.length()-lake_radius(v.angle()))*84.0
-	var isl=7.5-Vector2(x-34,z+18).length()
+	var isl=ISLAND_R-Vector2(x,z).distance_to(ISLAND)
 	if isl>0: return minf(isl*.3,1.4)-.2
 	if s<0: return -(.4+minf(-s,40)*.14)+noise.get_noise_2d(x*.3,z*.3)*.2
 	# A level promenade along the south shore, rising woods behind it.
@@ -52,9 +61,9 @@ func spawn()->Dictionary:
 func reset_point()->Dictionary:
 	return spawn()
 func cast_blocked(target:Vector3)->bool:
-	if Vector2(target.x-34,target.z+18).length()<9: return true
+	if Vector2(target.x,target.z).distance_to(ISLAND)<ISLAND_CLEAR: return true
 	if absf(target.x-30)<3 and target.z>-12: return true
-	if Vector2(target.x-TORII.x,target.z-TORII.z).length()<3: return true
+	if Vector2(target.x-TORII.x,target.z-TORII.z).length()<TORII_CLEAR: return true
 	if absf(target.x+24)<3 and target.z>-1: return true
 	return false
 func ambience()->Dictionary:
@@ -244,7 +253,7 @@ func shrine_island():
 	var rocks=[]
 	for i in 26:
 		var a=_build_randf()*TAU
-		rocks.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,.7,1.1)*_build_randf_range(.6,1.4)),Vector3(34+cos(a)*7.4,_build_randf_range(-.4,.3),-18+sin(a)*7.4)))
+		rocks.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,.7,1.1)*_build_randf_range(.6,1.4)),Vector3(ISLAND.x+cos(a)*7.4,_build_randf_range(-.4,.3),ISLAND.y+sin(a)*7.4)))
 	boulders(rocks,Color('8b857a'))
 	var shrine=Vector3(36,height(36,-21),-21)
 	slab(Transform3D(Basis(),shrine+Vector3(0,.3,0)),Vector3(3.2,.6,2.8),stone(Color('aaa496'),false))
@@ -403,11 +412,11 @@ func kit_spot(rng:RandomNumberGenerator,_band:String,d_from:float,d_to:float)->V
 	var p=edge+edge.normalized()*rng.randf_range(d_from*1.2-1.0,d_to*1.2+1.0)
 	return Vector2(CENTER.x+p.x,CENTER.z+p.y)
 ## Not on the promenade or the jetty, the island, the bridge or round the
-## torii, and only on the ground that is built.
+## torii, and only on the ground that is built, a margin in from its edge.
 func kit_clear(x:float,z:float,margin:float)->bool:
-	if z>-12.0-margin or absf(x)>112.0 or z<-112.0: return false
-	if Vector2(x-34,z+18).length()<9.0+margin: return false
-	return Vector2(x-TORII.x,z-TORII.z).length()>3.0+margin
+	if z>-12.0-margin or absf(x)>GROUND_HALF-5.0-margin or z<-GROUND_HALF+5.0+margin: return false
+	if Vector2(x,z).distance_to(ISLAND)<ISLAND_CLEAR+margin: return false
+	return Vector2(x-TORII.x,z-TORII.z).length()>TORII_CLEAR+margin
 
 func life():
 	flock(Vector3(10,22,-40),40,2,2.2,Color('4a3c30'),Color('2a221c'),1.8)
