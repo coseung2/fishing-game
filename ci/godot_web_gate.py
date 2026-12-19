@@ -208,19 +208,24 @@ def swell_twins(project):
         raise SystemExit(f"SWELL_* constants differ: shader {sorted(shader)} vs script {sorted(script)}")
     # The formulas must use every constant on both sides, so a number written
     # back into one of them as a literal fails here too.
-    for label, text, start, stop in (
-            (SWELL_SHADER, (project / SWELL_SHADER).read_text(encoding="utf-8"), r"(?m)^float h\(", r"\Z"),
-            (SWELL_SCRIPT, (project / SWELL_SCRIPT).read_text(encoding="utf-8"),
-             r"(?m)^func swell_at\(", r"(?m)^static func _s_fract\(")):
-        begin = re.search(start, text)
+    # Each formula runs from a line that starts with `start` up to one that
+    # starts with `stop`, or to the end of the file. A name left only in a
+    # comment does not count as used; each file strips its own language's
+    # comments, since `//` divides in GDScript and `#` starts a GLSL directive.
+    for label, start, stop, comment in (
+            (SWELL_SHADER, "float h(", None, r"//[^\n]*|/\*.*?\*/"),
+            (SWELL_SCRIPT, "func swell_at(", "static func _s_fract(", r"#[^\n]*")):
+        text = (project / label).read_text(encoding="utf-8")
+        begin = re.search(rf"(?m)^{re.escape(start)}", text)
         if not begin:
-            raise SystemExit(f"{label}: swell formula marker {start!r} not found")
+            raise SystemExit(f'{label}: start marker "{start}" not found')
         body = text[begin.start():]
-        end = re.search(stop, body)
-        if not end:
-            raise SystemExit(f"{label}: swell formula marker {stop!r} not found")
-        # A name left only in a comment does not count as used.
-        body = re.sub(r"//[^\n]*|#[^\n]*", "", body[:end.start()])
+        if stop:
+            end = re.search(rf"(?m)^{re.escape(stop)}", body)
+            if not end:
+                raise SystemExit(f'{label}: end marker "{stop}" not found')
+            body = body[:end.start()]
+        body = re.sub(comment, "", body, flags=re.S)
         unused = [name for name in sorted(shader) if not re.search(rf"\b{name}\b", body)]
         if unused:
             raise SystemExit(f"{label}: the swell formulas do not use {unused}")

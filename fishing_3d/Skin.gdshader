@@ -18,6 +18,9 @@ uniform float blotch=0.;
 uniform float depth_of_mark=0.; // How far markings fade or darken from place to place.
 uniform float freckle=0.;
 varying float flank;
+// Brightness weights, the same as tools/fish/build_fish.py uses for the
+// grey image that relief_tex is built from.
+const vec3 LUMA=vec3(.3,.59,.11);
 uniform float bar_opacity=1.;
 uniform float mark_gain=1.;
 uniform float spot_opacity=1.;
@@ -58,6 +61,7 @@ void fragment(){
 	if(shift>0.)skin_uv+=free*shift*vec2(.085,.11)*vec2(noise(at)-.5,noise(at+19.7)-.5);
 	vec4 c=texture(skin_tex,skin_uv);
 	if(c.a<.4)discard;
+	float photo_tone=dot(c.rgb,LUMA); // Before any marking or colour change.
 	if(depth_of_mark>0. || mark_gain!=1.){
 		// Compare with the skin colour around each marking, then weaken or
 		// deepen the marking itself. The eye, jaw and gill cover stay put.
@@ -67,7 +71,7 @@ void fragment(){
 		strength*=mix(1.,mark_gain,free);
 		c.rgb=around*pow(max(c.rgb,vec3(.004))/around,vec3(strength));
 	}
-	float tone=dot(c.rgb,vec3(.3,.59,.11));
+	float tone=dot(c.rgb,LUMA);
 	c.rgb=max(vec3(0.),mix(vec3(tone),c.rgb,saturation));
 	c.rgb=pow(c.rgb/.22,vec3(contrast))*.22*light*tint;
 	if(blotch>0.){
@@ -100,9 +104,12 @@ void fragment(){
 	// One scale against its neighbours: how much lighter or darker it is
 	// than the skin around it in the photo, as a ratio so dark and silver
 	// fish spread alike. It sets each scale's own gloss and sheen.
-	vec3 luma=vec3(.3,.59,.11);
-	float around_tone=max(dot(textureLod(skin_tex,skin_uv,4.).rgb,luma),.02);
-	float own_plate=clamp(.5+.5*(dot(texture(skin_tex,skin_uv).rgb,luma)/around_tone-1.),0.,1.);
+	// Fins, eyes, head and midlines have no scales to tell apart.
+	float own_plate=.5;
+	if(lift>0.){
+		float around_tone=max(dot(textureLod(skin_tex,skin_uv,4.).rgb,LUMA),.02);
+		own_plate=clamp(.5+.5*(photo_tone/around_tone-1.),0.,1.);
+	}
 #endif
 	NORMAL_MAP=relief_n;
 	NORMAL_MAP_DEPTH=relief;
