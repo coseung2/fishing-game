@@ -64,5 +64,6 @@ void fragment() {
 	rough = mix(rough, 0.18, wet);
 	bumped = normalize(mix(bumped, n, wet * 0.6));
 	ROUGHNESS = rough;
-	NORMAL = normalize((MODELVIEW_MATRIX * vec4(bumped, 0.0)).xyz);
+	// MODELVIEW_MATRIX is a vertex-stage built-in; build it here.
+	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(bumped, 0.0)).xyz);
 }
