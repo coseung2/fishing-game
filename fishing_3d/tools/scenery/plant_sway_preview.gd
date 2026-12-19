@@ -12,8 +12,11 @@ const SIZE := Vector2i(1998, 999)
 const COLUMNS := 3
 ## A pixel counts as moved when a channel changed by this much.
 const CHANGED := .08
-## The fewest moved pixels a plant must show in its cell.
-const LEAST := 150
+## The fewest moved pixels a plant must show, as a share of its cell: 150 of
+## the 666x333 cells nine plants had. Each camera fits its plant to the cell,
+## so a plant covers, and moves, pixels in proportion to the cell's area, and
+## the bar has to shrink with the cells as plants are added.
+const LEAST_SHARE := 150.0 / (666 * 333)
 
 var _maps: Array[Node3D] = []
 
@@ -54,6 +57,7 @@ func _run() -> void:
 	await RenderingServer.frame_post_draw
 	var second := _shots(views)
 	var sheet := Image.create(SIZE.x, SIZE.y, false, Image.FORMAT_RGBA8)
+	var least := ceili(LEAST_SHARE * cell.x * cell.y)
 	for k in ids.size():
 		var moved := 0
 		var a: Image = first[k]
@@ -67,8 +71,8 @@ func _run() -> void:
 					a.set_pixel(x, y, p.lerp(Color(1, .1, .1), .6))
 		sheet.blit_rect(a, Rect2i(Vector2i.ZERO, cell), Vector2i(k % COLUMNS * cell.x, k / COLUMNS * cell.y))
 		print("PLANT_SWAY %s moved=%dpx" % [ids[k], moved])
-		if moved < LEAST:
-			printerr("PLANT_SWAY %s barely moved (%d px, at least %d)" % [ids[k], moved, LEAST])
+		if moved < least:
+			printerr("PLANT_SWAY %s barely moved (%d px, at least %d)" % [ids[k], moved, least])
 			bad += 1
 	var error := sheet.save_png(args[0])
 	# MapBase makes its sun, reflection viewport and mirror camera up front and

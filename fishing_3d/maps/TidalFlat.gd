@@ -109,16 +109,12 @@ func _ready():
 	noise.seed=5210
 	noise.frequency=.05
 	set_wind(Vector2(.7,.7),.45)
-	var land=ground(200,1.2,preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.22,.45,
+	ground(200,1.2,preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.22,.45,
 		[preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.3,1.1])
-	if scanned and land!=null:
-		# Photoreal tier: the scans' roughness is swapped for a mirror-wet
-		# band on the low mud, so the channel edge and rills shine at sunset.
-		var gm:ShaderMaterial=land.material_override
-		if gm!=null:
-			gm.set_shader_parameter('wet_level',.047)
-			gm.set_shader_parameter('wet_edge',.022)
-			gm.set_shader_parameter('wet_gloss',.34)
+	# Photoreal tier: the mirror-wet band on the low mud that makes the
+	# channel edge and rills shine at sunset comes from the "shore" in
+	# maps/photoreal/tidal_flat.json (MapBase._shore_ground, from ground()
+	# and weather()), with the water's edge lapping up the mud.
 	mud_skin()
 	banks()
 	sluice()

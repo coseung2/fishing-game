@@ -19,6 +19,7 @@ extends SceneTree
 ## SHORE_SWASH <count> places OK.
 const MapCatalog := preload('res://maps/MapCatalog.gd')
 const ShoreLap := preload('res://tools/scenery/ShoreLap.gd')
+const SURF := 'res://maps/Surf.gdshader'
 const CELL := Vector2i(800, 400)
 ## Shallow water near a bank to start the search from, and how many such
 ## points (at least SPACING apart, nearest the place's middle first) to try.
@@ -164,6 +165,17 @@ func _shore_set(world) -> bool:
 		if not checks[name]:
 			printerr("shore_swash_preview: ", world.place_id, " misses its shore's ", name)
 			ok = false
+	# A surf strip on the sand (maps/Surf.gdshader, the estuary's beach) runs up
+	# with the sea swell on the place's clock, as the water's edge does.
+	for mesh: MeshInstance3D in world.find_children("*", "MeshInstance3D", true, false):
+		var surf := mesh.material_override as ShaderMaterial
+		if surf == null or surf.shader == null or surf.shader.resource_path != SURF:
+			continue
+		if not is_equal_approx(float(surf.get_shader_parameter('on_swell')), 1.0) or not world._swell_mats.has(surf):
+			printerr("shore_swash_preview: ", world.place_id, "'s surf does not follow the swell")
+			ok = false
+		else:
+			print("SHORE_SURF %s on the swell" % world.place_id)
 	return ok
 
 
