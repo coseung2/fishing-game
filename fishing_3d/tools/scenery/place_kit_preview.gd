@@ -5,8 +5,8 @@ extends SceneTree
 ## (MapBase.waterside_kit: reeds, cover, boulders, deadwood and trees, by the
 ## "kit" rows in maps/photoreal/<place id>.json), not the whole place, so it
 ## draws in seconds even on a software renderer, under a plain sky and sun
-## over flat water. Top: the view from where the angler stands. Bottom: two
-## stretches of bank seen from a boat. The place defaults to 산빛 저수지.
+## over flat water. Top: a long reach of bank seen from the water. Bottom:
+## two stretches of bank seen from a boat. The place defaults to 산빛 저수지.
 ## Needs a window, so on a shared PC run it through tools/hidden.ps1. Prints
 ## PLACE_PREVIEW <place id> cover=<instances> pieces=<nodes> OK.
 const SIZE := Vector2i(2000, 1000)
@@ -21,10 +21,18 @@ const PLACES := {
 			[Vector3(16.0, 1.6, -12.0), Vector3(34.0, 2.6, -26.0)],
 		],
 	},
+	'solgae_bend': {
+		'script': 'res://maps/SolgaeBend.gd', 'seed': 147070311, 'wind': [Vector2(-.6, .8), .35],
+		'views': [
+			[Vector3(0.0, 2.4, 20.0), Vector3(-6.0, 2.0, -50.0)],
+			[Vector3(-8.0, 1.6, -6.0), Vector3(-34.0, 2.6, -10.0)],
+			[Vector3(10.0, 1.6, -20.0), Vector3(34.0, 2.6, -30.0)],
+		],
+	},
 	'fuji_lake': {
 		'script': 'res://maps/FujiLake.gd', 'seed': 3776, 'wind': [Vector2(.4, .9), .3],
 		'views': [
-			[Vector3(-3.0, 2.6, 11.0), Vector3(40.0, 2.0, -40.0)],
+			[Vector3(-30.0, 2.8, -30.0), Vector3(-100.0, 4.0, -112.0)],
 			[Vector3(-60.0, 1.6, -70.0), Vector3(-96.0, 3.0, -80.0)],
 			[Vector3(66.0, 1.6, -56.0), Vector3(100.0, 3.0, -48.0)],
 		],
