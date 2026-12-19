@@ -135,8 +135,14 @@ def verify_inventory(project, env, pck):
         raise SystemExit("Incomplete PCK inventory or payload verification")
     if any(row["path"].startswith("res://tools/") for row in entries):
         raise SystemExit("QA tools leaked into the Web release PCK")
+    # The desktop photoreal tier (its shaders, scripts and scans) stays out of
+    # the web build, which loads it only through ResourceLoader.exists guards.
+    leaked = [row["path"] for row in entries
+              if row["path"].startswith(("res://maps/photoreal/", "res://assets/photoreal/"))]
+    if leaked:
+        raise SystemExit(f"Photoreal files leaked into the Web release PCK: {leaked[:5]}")
     missing = sum(not row["target_in_pack"] for row in report["remaps"])
-    print(f"PCK: {match[1]} tests, {len(entries)} verified payloads, no tools, "
+    print(f"PCK: {match[1]} tests, {len(entries)} verified payloads, no tools, no photoreal, "
           f"{missing} absent remap targets, {len(report['remap_metadata_unparsed'])} unparsed remaps")
 
 

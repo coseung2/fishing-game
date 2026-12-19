@@ -54,6 +54,8 @@ func setup(lake):
 		drop.hide()
 		drops.append([drop,Vector3.ZERO,0.])
 func spray(pos,amount,force):
+	# Photoreal: lit droplets, spray and foam in place of the plain drops.
+	if game.w.splash_burst(pos,force,amount/42.0): return
 	for i in amount:
 		var drop=drops[i]
 		drop[0].position=pos+Vector3(randf_range(-.14,.14),0,randf_range(-.08,.08))*force
