@@ -433,6 +433,11 @@ def verify(work, shaders=False, look=None):
                             rf"(?m)^PLACE_PREVIEW_SWASH {place} at=\S+ rise=\d+\.\dcm travel=\d+\.\dcm$",
                             rf"(?m)^PLACE_PREVIEW_HOLD {place} pieces=[1-9]\d* least=[345] out=0 seen=\d+/[1-9]\d*/[1-9]\d*$",
                             rf"(?m)^PLACE_PREVIEW {place} cover=[1-9]\d* pieces=[1-9]\d* OK$"])
+            # The water probe (tools/scenery/water_ab_probe.gd) draws a whole
+            # place five times a frame, which takes the software renderer
+            # longer than this step has; it is for a graphics card. Here it
+            # is only parsed, so a broken script fails the gate.
+            run("--check-only", "--script", "tools/scenery/water_ab_probe.gd", limit=120)
             # And the places whose look gives their shore a swash and wet rim
             # without a kit, each built whole as the game builds it: checked
             # and measured, not drawn (drawing whole places on the software
