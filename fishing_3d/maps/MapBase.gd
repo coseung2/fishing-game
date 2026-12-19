@@ -1939,13 +1939,19 @@ func kit_tree_ok(_at:Vector2)->bool:
 ## A kit piece's feet, in the place's space: of the vertices in its lowest
 ## band (the bottom 12% of its height, 10 cm at least, on its nearest level of
 ## detail), the lowest in each quarter round the band's middle and the one
-## nearest that middle. Read once per mesh (_kit_bottoms keeps each mesh's
-## lowest 30%, which holds that band however a log tilts). The kit sheet
-## (tools/scenery/place_kit_preview.gd) checks the kit stands on these.
+## nearest that middle, each counted once (two picks of the same vertex, or of
+## vertices within a centimetre, are one foot); and where that leaves fewer
+## than three, the band's two ends (the vertex farthest from its middle and
+## the one farthest from that). An upright piece is read from its mesh's
+## lowest 30%, kept once per mesh; a tilted one (a log laid along a slope)
+## from all its vertices, since a tilt can lift what was its bottom out of
+## that 30%. The kit sheet (tools/scenery/place_kit_preview.gd) checks the kit
+## stands on these.
 func kit_feet(node:Node3D)->PackedVector3Array:
 	var points:=PackedVector3Array()
 	var low:=INF
 	var high:=-INF
+	var tilted:=not is_zero_approx(node.rotation.x) or not is_zero_approx(node.rotation.z)
 	for mesh:MeshInstance3D in node.find_children('*','MeshInstance3D',true,false):
 		if mesh.mesh==null or mesh.visibility_range_begin>0.0: continue
 		var inner:=Transform3D()
@@ -1953,7 +1959,7 @@ func kit_feet(node:Node3D)->PackedVector3Array:
 		while up!=node:
 			if up is Node3D: inner=(up as Node3D).transform*inner
 			up=up.get_parent()
-		if not _kit_bottoms.has(mesh.mesh):
+		if not _kit_verts.has(mesh.mesh):
 			var all:=PackedVector3Array()
 			for surface in mesh.mesh.get_surface_count():
 				all.append_array(mesh.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX])
@@ -1966,12 +1972,13 @@ func kit_feet(node:Node3D)->PackedVector3Array:
 			var keep:=PackedVector3Array()
 			for v in all:
 				if (inner*v).y<=lo+(hi-lo)*.3: keep.append(v)
+			_kit_verts[mesh.mesh]=all
 			_kit_bottoms[mesh.mesh]=keep
 		var xf:=node.transform*inner
 		var box:AABB=xf*mesh.get_aabb()
 		low=minf(low,box.position.y)
 		high=maxf(high,box.end.y)
-		for v in _kit_bottoms[mesh.mesh]: points.append(xf*v)
+		for v in (_kit_verts if tilted else _kit_bottoms)[mesh.mesh]: points.append(xf*v)
 	var feet:=PackedVector3Array()
 	if points.is_empty(): return feet
 	var floor_y:=INF
@@ -1991,9 +1998,26 @@ func kit_feet(node:Node3D)->PackedVector3Array:
 		if v.y<best[quarter].y: best[quarter]=v
 		if Vector2(v.x-mid.x,v.z-mid.y).length()<Vector2(best[4].x-mid.x,best[4].z-mid.y).length(): best[4]=v
 	for foot in best:
-		if foot.y!=INF: feet.append(foot)
+		if foot.y!=INF: feet=_add_foot(feet,foot)
+	if feet.size()<3:
+		var far:Vector3=ring[0]
+		for v in ring:
+			if Vector2(v.x-mid.x,v.z-mid.y).length()>Vector2(far.x-mid.x,far.z-mid.y).length(): far=v
+		var other:Vector3=far
+		for v in ring:
+			if Vector2(v.x-far.x,v.z-far.z).length()>Vector2(other.x-far.x,other.z-far.z).length(): other=v
+		feet=_add_foot(feet,far)
+		feet=_add_foot(feet,other)
 	return feet
-## Each kit mesh's lowest vertices, for kit_feet().
+## The feet with one more, unless one already stands within a centimetre of
+## it.
+func _add_foot(feet:PackedVector3Array,at:Vector3)->PackedVector3Array:
+	for foot in feet:
+		if foot.distance_to(at)<.01: return feet
+	feet.append(at)
+	return feet
+## Each kit mesh's vertices, and its lowest 30% of them, for kit_feet().
+var _kit_verts:={}
 var _kit_bottoms:={}
 ## Lets a kit piece down until three of its feet (kit_feet) stand within 5 cm
 ## of the drawn ground or under it, so nothing of the kit floats where the
