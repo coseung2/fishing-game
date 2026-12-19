@@ -84,11 +84,8 @@ func ambience()->Dictionary:
 
 func _ready():
 	_seed_construction(31337)
-	noise.seed=9003
-	noise.frequency=.05
 	set_wind(Vector2(-.6,.8),.75)
-	ground(230,1.3,preload('res://nature/rocky_terrain_02Diffuse.webp'),preload('res://nature/rocky_terrain_02nor_gl.webp'),.16,.5,
-		[preload('res://assets/materials/bicolour_gravel_diff.webp'),preload('res://assets/materials/bicolour_gravel_nor.webp'),.45,1.6])
+	terrain()
 	breakwater()
 	tetrapods()
 	lighthouse(Vector3(0,DECK,HEAD_Z),Color('c8352d'))
@@ -111,6 +108,88 @@ func _ready():
 	ridges(Vector3(0,0,0),330,PI*.55,PI*1.45,70,'5d7064',.6,140,3.0)
 	ridges(Vector3(0,0,0),250,PI*.62,PI*1.3,38,'4f6355',.5,120,9.0)
 	life()
+	waterside_kit()
+
+## The ground, on its own so the kit sheet (tools/scenery/place_kit_preview.gd)
+## can lay it as the game does.
+func terrain():
+	noise.seed=9003
+	noise.frequency=.05
+	ground(230,1.3,preload('res://nature/rocky_terrain_02Diffuse.webp'),preload('res://nature/rocky_terrain_02nor_gl.webp'),.16,.5,
+		[preload('res://assets/materials/bicolour_gravel_diff.webp'),preload('res://assets/materials/bicolour_gravel_nor.webp'),.45,1.6])
+
+## Photoreal waterside kit (MapBase.waterside_kit, tools/scenery/README.md
+## section 1): only low grass, in one or two clumps on each 10 m of two
+## stretches: the west beach's dry sand bank above the surf (x -52 to -12,
+## where the surf strip ends at z 40.55) and the stream's earth banks east
+## of the village (z 38 to 58, both sides). None on the surf, the concrete or
+## the tetrapods; no trees, rocks or deadwood.
+const DUNE_FROM:=-52.0
+const DUNE_TO:=-12.0
+## The surf strip on the sand (beach()) reaches z 40.55; the dune's clumps
+## start a metre above it.
+const SURF_TOP:=41.6
+## How deep (in shore distance) a dune clump is: from DUNE_LOW, or from a
+## metre above the surf where that is higher, to DUNE_BAND more.
+const DUNE_LOW:=4.8
+const DUNE_BAND:=2.0
+const BANK_FROM:=38.0
+const BANK_TO:=58.0
+## A bank clump's shore distance from the stream (its own reeds stand -0.3
+## to 1.8 m from it; beach() leaves them out in the clumps).
+const BANK_D:=Vector2(.4,1.8)
+const STREAM_X:=54.0
+const KIT_STEP:=10.0
+func _dune_low(x:float)->float:
+	return maxf(DUNE_LOW,SURF_TOP-zs(x))
+func _stream_edge(z:float)->float:
+	return 5.5+1.5*sin(z*.05)
+func kit_spot(rng:RandomNumberGenerator,_band:String,_d_from:float,_d_to:float)->Vector2:
+	var c:=Vector3(DUNE_TO,1.0,0.0)
+	if not _clumps().is_empty():
+		c=_kit_clumps[rng.randi()%_kit_clumps.size()]
+	var along:=c.x+rng.randf_range(-c.y,c.y)
+	if c.z==0.0:
+		var low:=_dune_low(along)
+		return Vector2(along,zs(along)+rng.randf_range(low,low+DUNE_BAND))
+	var d:=rng.randf_range(BANK_D.x,BANK_D.y)
+	return Vector2(STREAM_X+c.z*(_stream_edge(along)+d),along)
+## The clumps (middle along the stretch, half its length, stretch: 0 the
+## dune, its middle an x; -1 and 1 the stream's west and east banks, its
+## middle a z): one clump of 1.4 to 1.8 m or two of 0.9 to 1 m in every 10 m.
+## Fixed by the kit's seed, so the sheet and the game lay the same ones.
+var _kit_clumps:=PackedVector3Array()
+func _clumps()->PackedVector3Array:
+	if not _kit_clumps.is_empty() or not look.get('kit') is Dictionary: return _kit_clumps
+	var r=RandomNumberGenerator.new()
+	r.seed=int(look.kit.get('seed',1))+1
+	for stretch:Vector3 in [Vector3(0.0,DUNE_FROM,DUNE_TO),Vector3(-1.0,BANK_FROM,BANK_TO),Vector3(1.0,BANK_FROM,BANK_TO)]:
+		var top:=stretch.z
+		while top>stretch.y+.5:
+			var n:=1 if r.randf()<.5 else 2
+			var share:=KIT_STEP/n
+			for i in n:
+				var half:=r.randf_range(.7,.9) if n==1 else r.randf_range(.45,.5)
+				var mid:=top-share*(i+.5)
+				var slack:=maxf(share*.5-half-.3,0.0)
+				_kit_clumps.append(Vector3(mid+r.randf_range(-slack,slack),half,stretch.x))
+			top-=KIT_STEP
+	return _kit_clumps
+## True inside one of the clumps (with a little room round it): the dune
+## grass and the stream's reeds leave their own out there.
+func _in_clump(x:float,z:float)->bool:
+	if not scanned: return false
+	for c in _clumps():
+		if c.z==0.0:
+			if absf(x-c.x)<c.y+.5 and z-zs(x)<_dune_low(x)+DUNE_BAND+.5: return true
+		elif signf(x-STREAM_X)==c.z and absf(z-c.x)<c.y+.5 and absf(x-STREAM_X)<_stream_edge(z)+BANK_D.y+.5:
+			return true
+	return false
+## Only on the two stretches: the dune above the surf, the stream's banks.
+func kit_clear(x:float,z:float,_margin:float)->bool:
+	if on_breakwater(x,z): return false
+	if x>=DUNE_FROM and x<=DUNE_TO: return z>=SURF_TOP
+	return z>=BANK_FROM and z<=BANK_TO and absf(x-STREAM_X)<12.0
 
 func breakwater():
 	var concrete=surface('concrete_wall_004',.35,Color('d5d2ca'))
@@ -361,7 +440,10 @@ func beach():
 		var x=_build_randf_range(-115,-8)
 		var bank=_build_randf_range(5,14)
 		var z=zs(x)+bank
-		grass.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.6).scaled(Vector3.ONE*_build_randf_range(.25,.6)),Vector3(x,height(x,z)+.1,z)))
+		var tuft=Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.6).scaled(Vector3.ONE*_build_randf_range(.25,.6)),Vector3(x,height(x,z)+.1,z))
+		# Photoreal tier: none in the kit's dune clumps (after every roll, so
+		# the rest stand where they did).
+		if not _in_clump(x,z): grass.append(tuft)
 	reeds(grass,'8d9455','cfc98a',.02,1.3)
 	for i in 10:
 		var x=_build_randf_range(-100,-14)
@@ -372,7 +454,9 @@ func beach():
 		var z=_build_randf_range(36,110)
 		var side=-1.0 if i%2 else 1.0
 		var x=54+side*(5.5+1.5*sin(z*.05)+_build_randf_range(-.3,1.8))
-		mouth.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.4).scaled(Vector3.ONE*_build_randf_range(.6,1.4)),Vector3(x,height(x,z)+.4,z)))
+		var reed=Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.4).scaled(Vector3.ONE*_build_randf_range(.6,1.4)),Vector3(x,height(x,z)+.4,z))
+		# Photoreal tier: the kit's bank clumps take the reeds' place.
+		if not _in_clump(x,z): mouth.append(reed)
 	reeds(mouth,'7b8a4a','c2bd7c')
 
 func life():

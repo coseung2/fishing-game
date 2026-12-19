@@ -1,11 +1,13 @@
 extends SceneTree
-## The swash at the places without a waterside kit, on Forward+.
+## The swash at every place whose shore laps, each built whole, on Forward+.
 ## godot --rendering-method forward_plus --audio-driver Dummy --path . --script tools/scenery/shore_swash_preview.gd [++ <output.png>]
-## Every place whose maps/photoreal/<place id>.json has a "shore" (the swash
-## and wet rim that a kit gives the kit places; tools/scenery/README.md
-## section 1) is built whole, as the game builds it (MapCatalog.create), one
-## after another. For each, checks that the ground and the water got the
-## shore's swash at the water node's height and the ground its wet rim, then
+## Every place whose maps/photoreal/<place id>.json gives its shore a swash
+## and wet rim (a "kit", or a "shore" at a place without one;
+## tools/scenery/README.md section 1) is built whole, as the game builds it
+## (MapCatalog.create), one after another; the kit sheet
+## (place_kit_preview.gd) lays only a kit place's ground and kit. For each,
+## checks that the ground and the water got the shore's swash at the water
+## node's height and the ground its wet rim, then
 ## finds the bank near the place's middle where the water's edge travels
 ## furthest (ShoreLap, on the drawn ground). Given a PNG, it also draws that
 ## bank close, as at the kit places: one row per place, on the left at the
@@ -41,7 +43,7 @@ func _run() -> void:
 	var draw := args.size() == 1
 	var ids := _shore_places()
 	if ids.is_empty():
-		printerr("shore_swash_preview: no place has a \"shore\" in maps/photoreal")
+		printerr("shore_swash_preview: no place has a \"kit\" or a \"shore\" in maps/photoreal")
 		quit(1)
 		return
 	root.size = CELL
@@ -64,14 +66,14 @@ func _run() -> void:
 	quit(0 if bad == 0 and error == OK else 1)
 
 
-## The ids of the places whose look has a "shore", sorted.
+## The ids of the places whose look has a "kit" or a "shore", sorted.
 func _shore_places() -> Array[String]:
 	var out: Array[String] = []
 	for file in DirAccess.get_files_at('res://maps/photoreal'):
 		if not file.ends_with('.json'):
 			continue
 		var parsed = JSON.parse_string(FileAccess.get_file_as_string('res://maps/photoreal/' + file))
-		if parsed is Dictionary and parsed.get('shore') is Dictionary:
+		if parsed is Dictionary and (parsed.get('kit') is Dictionary or parsed.get('shore') is Dictionary):
 			out.append(file.get_basename())
 	out.sort()
 	return out
@@ -132,9 +134,11 @@ func _place(id: String, shots: Array[Image], draw: bool) -> bool:
 ## Whether the ground and the water carry the place's shore as
 ## MapBase._shore_ground() and weather() set it: the swash at the water
 ## node's height on both, on the place's clock, and the wet rim above it
-## with every wet_* number the shore gives (none left to a map's own).
+## with every wet_* number the shore gives (none left to a map's own). The
+## numbers are the kit's, or the "shore"'s at a place without a kit
+## (MapBase._shore_spec).
 func _shore_set(world) -> bool:
-	var spec: Dictionary = world.look.get('shore', {})
+	var spec: Dictionary = world._shore_spec()
 	var ok := true
 	if not world.scanned:
 		printerr("shore_swash_preview: not the photoreal tier; run it with --rendering-method forward_plus")
