@@ -198,6 +198,32 @@ CONSTRUCTOR = re.compile(r"\b(?:vec|Vector)[234]\s*\(")
 NUMBER = re.compile(r"-?(?:\d+\.\d*|\.\d+|\d+)(?:[eE]-?\d+)?")
 
 
+SHADER_COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
+# A GDScript string is matched first so a `#` inside it is not taken for a
+# comment; the callback keeps strings and drops comments.
+SCRIPT_TOKEN = re.compile(r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|#[^\n]*""")
+
+
+def strip_comments(text, script):
+    """Code without comments: GLSL `//` and `/* */`, or GDScript `#`."""
+    if script:
+        return SCRIPT_TOKEN.sub(lambda m: "" if m.group().startswith("#") else m.group(), text)
+    return SHADER_COMMENT.sub("", text)
+
+
+def comment_self_test():
+    """The stripping itself, so a change to it cannot quietly pass or fail
+    the swell check."""
+    shader = strip_comments("#define A 1\nx = SWELL_A; // SWELL_B\ny /* SWELL_C\n */ = 2;", script=False)
+    script = strip_comments('a = b // c + SWELL_A # SWELL_B\ns = "#SWELL_C" + \'#\' # x', script=True)
+    expect = (("#define A 1" in shader and "SWELL_A" in shader
+               and "SWELL_B" not in shader and "SWELL_C" not in shader),
+              ("b // c + SWELL_A" in script and '"#SWELL_C"' in script and "'#'" in script
+               and "SWELL_B" not in script and "# x" not in script))
+    if not all(expect):
+        raise SystemExit(f"comment stripping broke: shader {shader!r}, script {script!r}")
+
+
 def swell_twins(project):
     """The swell's SWELL_* constants are the same in the shader and in GDScript."""
     shader = dict(re.findall(r"(?m)^const\s+(?:float|vec[234])\s+(SWELL_\w+)\s*=\s*([^;]+);",
@@ -212,9 +238,10 @@ def swell_twins(project):
     # starts with `stop`, or to the end of the file. A name left only in a
     # comment does not count as used; each file strips its own language's
     # comments, since `//` divides in GDScript and `#` starts a GLSL directive.
-    for label, start, stop, comment in (
-            (SWELL_SHADER, "float h(", None, r"//[^\n]*|/\*.*?\*/"),
-            (SWELL_SCRIPT, "func swell_at(", "static func _s_fract(", r"#[^\n]*")):
+    comment_self_test()
+    for label, start, stop, gdscript in (
+            (SWELL_SHADER, "float h(", None, False),
+            (SWELL_SCRIPT, "func swell_at(", "static func _s_fract(", True)):
         text = (project / label).read_text(encoding="utf-8")
         begin = re.search(rf"(?m)^{re.escape(start)}", text)
         if not begin:
@@ -225,7 +252,7 @@ def swell_twins(project):
             if not end:
                 raise SystemExit(f'{label}: end marker "{stop}" not found')
             body = body[:end.start()]
-        body = re.sub(comment, "", body, flags=re.S)
+        body = strip_comments(body, gdscript)
         unused = [name for name in sorted(shader) if not re.search(rf"\b{name}\b", body)]
         if unused:
             raise SystemExit(f"{label}: the swell formulas do not use {unused}")
