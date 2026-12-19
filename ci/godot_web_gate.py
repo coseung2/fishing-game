@@ -425,10 +425,12 @@ def verify(work, shaders=False, look=None):
                             rf"(?m)^PLACE_PREVIEW_SWASH {place} at=\S+ rise=\d+\.\dcm travel=\d+\.\dcm$",
                             rf"(?m)^PLACE_PREVIEW {place} cover=[1-9]\d* pieces=[1-9]\d* OK$"])
             # And the places whose look gives their shore a swash and wet rim
-            # without a kit, each built whole as the game builds it.
+            # without a kit, each built whole as the game builds it: checked
+            # and measured, not drawn (drawing whole places on the software
+            # renderer takes minutes each; pass a PNG to draw them locally).
             run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
-                "--script", "tools/scenery/shore_swash_preview.gd", "++", str(look / "shore_swash_forward_plus.png"),
-                display=True, limit=600,
+                "--script", "tools/scenery/shore_swash_preview.gd",
+                display=True, limit=300,
                 marker=[*(rf"(?m)^SHORE_SWASH {place} at=\S+ rise=\d+\.\dcm travel=\d+\.\dcm$" for place in SHORE_PLACES),
                         rf"(?m)^SHORE_SWASH {len(SHORE_PLACES)} places OK$"])
         run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",
