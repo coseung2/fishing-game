@@ -12,6 +12,7 @@ __pycache__/
 
 # Generated verification/playtest reports
 reports/
+ci-look/
 godot_fishing_aquarium/reports/
 
 # RunPod and raw generation outputs

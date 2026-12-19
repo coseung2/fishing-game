@@ -48,5 +48,5 @@ jobs:
         with:
           name: fish-look
           path: ci-look/*.png
-          if-no-files-found: ignore
+          if-no-files-found: warn
           retention-days: 14
