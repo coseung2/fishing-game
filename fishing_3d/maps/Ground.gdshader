@@ -22,13 +22,19 @@ uniform sampler2D alt_arm:filter_linear_mipmap,repeat_enable;
 // and glossy, so tidal flats and shorelines get a wet rim that follows the
 // terrain instead of a painted band (0 keeps the surface unchanged).
 uniform float wet_level=0.;
-uniform float wet_gloss=.14;
+uniform float wet_gloss=.36;
 uniform float wet_edge=.10;
 // Waterside places (MapBase.waterside_kit): the wet rim's top wanders by up
 // to this many metres along the shore, and the ground darkens more the
 // closer it lies to the water, with a fresher line where the last lap
 // reached (0 keeps the flat rim the tidal flat uses).
 uniform float wet_breakup=0.;
+// Photoreal tier only: the water's height, for its mirror. The mirror camera
+// looks up from under the water, and from there the bed between it and the
+// surface would hide what the water reflects (near a shore all of it), so
+// that camera leaves out the ground below this height, as a clip plane at
+// the surface would. The default keeps all of it.
+uniform float mirror_level=-10000.;
 varying vec3 wp;
 float wet_hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float wet_noise(vec2 p){
@@ -39,6 +45,9 @@ float wet_noise(vec2 p){
 }
 void vertex(){wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
 void fragment(){
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	if(CAMERA_POSITION_WORLD.y<mirror_level&&wp.y<mirror_level)discard;
+#endif
 	vec2 a=wp.xz*main_scale;
 	vec2 b=wp.xz*alt_scale;
 	// Break the edge between the two up a little with the textures themselves.

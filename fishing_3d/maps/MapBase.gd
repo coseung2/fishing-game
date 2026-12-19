@@ -513,6 +513,10 @@ func weather(o:Dictionary):
 	if o.get('swell',0.0)>0.0: _swell_mats.append(m)
 	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam','wave_strength']:
 		if o.has(k): m.set_shader_parameter(k,_shader_value(o[k]))
+	# Sunlight netted on the shallow bed, where the place's waterside kit asks.
+	if real and look.get('kit') is Dictionary:
+		m.set_shader_parameter('caustics',float(look.kit.get('caustics',0.0)))
+		m.set_shader_parameter('sunlight',sun.light_energy)
 	water=draw_mesh(self,g,o.get('water_at',Vector3.ZERO),m)
 	water.layers=2
 	water.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1654,13 +1658,16 @@ func waterside_kit()->void:
 	# laps, darker toward the water, its top wandering along the shore so
 	# the reeds and boulders stand in wet ground rather than on dry litter.
 	var rim:float=float(spec.get('wet_rim',0.0))
+	# The mirror looks up from under the water; keep the bed out of its way.
+	if _land and _land.material_override is ShaderMaterial:
+		(_land.material_override as ShaderMaterial).set_shader_parameter('mirror_level',water)
 	if rim>0.0 and _land and _land.material_override is ShaderMaterial:
 		var gm:ShaderMaterial=_land.material_override
 		gm.set_shader_parameter('wet_level',water+rim)
 		gm.set_shader_parameter('wet_breakup',float(spec.get('wet_breakup',rim*.6)))
 		# Damp, not polished: at the shallow angles of a bank seen from the
 		# water a lower roughness mirrors the sky and the rim reads silver.
-		gm.set_shader_parameter('wet_gloss',float(spec.get('wet_gloss',.36)))
+		if spec.has('wet_gloss'): gm.set_shader_parameter('wet_gloss',float(spec.wet_gloss))
 	# Cover: [piece, shore distance from, to, how many, scale from, to].
 	for row in spec.get('cover',[]):
 		var m:Array=kit.mesh(row[0])

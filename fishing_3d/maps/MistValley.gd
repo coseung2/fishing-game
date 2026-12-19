@@ -447,9 +447,12 @@ func woods():
 ## or down the valley, on either bank, about the distance wanted from the
 ## water (the banks' ragged edge moves it a little either way).
 func kit_spot(rng:RandomNumberGenerator,band:String,d_from:float,d_to:float)->Vector2:
-	# From the line kit_clear keeps clear below the falls (its margin is 4 m
-	# for trees, about 1 m for the rest), so no draw is spent above it.
-	var z:=rng.randf_range(FALL_Z+9.0+(4.0 if band=='wood' else 1.0),95.0)
+	# From the line kit_clear keeps clear below the falls at the smallest
+	# margin each band uses (1 m for cover, 1.5 m for deadwood). The wood
+	# band's trees want 4 m, so a tree drawn in the first 2.5 m is refused
+	# there and drawn again; starting at 4 m would take those 2.5 m from the
+	# logs and stumps.
+	var z:=rng.randf_range(FALL_Z+9.0+(1.5 if band=='wood' else 1.0),95.0)
 	var side:=-1.0 if rng.randf()<.5 else 1.0
 	return Vector2(cx(z)+side*(hw(z)+rng.randf_range(d_from,d_to)),z)
 ## Not on the angler's rock, the pavilion's terrace, by the footbridge or

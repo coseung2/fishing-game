@@ -9,11 +9,21 @@ extends SceneTree
 ## place's own colours, with a mirror for each view, so the sheet shows what
 ## the water reflects, the bed through the shallows, the foam where the water
 ## thins and the ground's wet rim above it. Top: a long reach of bank seen
-## from the water. Bottom: two stretches of bank seen from a boat. The place
-## defaults to 산빛 저수지.
+## from the water. Middle: two stretches of bank seen from a boat. Bottom:
+## the same patch of shallow water by the bank, close up, with the place's
+## caustics on the left and with none on the right, so the light net on the
+## bed can be told from the waves. The place defaults to 산빛 저수지.
 ## Needs a window, so on a shared PC run it through tools/hidden.ps1. Prints
+## PLACE_PREVIEW_SHALLOW <place id> at=<x>,<z> depth=<m> light=<scene light>
+## lit=<share of pixels> peak=<levels> (what the bottom cut's water takes for
+## the scene's light, as WaterReal works it out from the mirror, then the share
+## of its pixels the caustics lift by 4 levels of 255 or more and the most
+## they lift one; it fails under 6) and then
 ## PLACE_PREVIEW <place id> cover=<instances> pieces=<nodes> OK.
-const SIZE := Vector2i(2000, 1000)
+const SIZE := Vector2i(2000, 1500)
+## The sun the sheet is lit by (see _light).
+const SUN_ROTATION := Vector3(-32, -62, 0)
+const SUN_ENERGY := 1.1
 const WATER := 'res://maps/photoreal/WaterReal.gdshader'
 ## The water's keys MapBase.weather() passes to it, which `air` may override.
 const WATER_KEYS := ['deep', 'shallow', 'reflect_far', 'reflect_near', 'flow', 'swell', 'murk', 'clarity', 'shore_fade', 'shore_foam', 'wave_strength']
@@ -90,10 +100,23 @@ func _run() -> void:
 		for key: String in WATER_KEYS:
 			if air.has(key):
 				water[key] = place._shader_value(air[key])
+	if place.look.get('kit') is Dictionary:
+		water['caustics'] = float(place.look.kit.get('caustics', 0.0))
+		water['sunlight'] = SUN_ENERGY
+	if not place.scanned:
+		push_warning("place_kit_preview: not the photoreal tier, so the place's air and kit are missing; run it with --rendering-method forward_plus")
 	place._seed_construction(setup['seed'])
 	place.set_wind(setup['wind'][0], setup['wind'][1])
 	place.terrain()
 	var ground: int = place.get_child_count()
+	var views: Array = setup['views'].duplicate()
+	var close := _shallow(place, views)
+	if close.is_empty():
+		printerr("place_kit_preview: no water 0.12 to 0.6 m deep along the bank views of ", id)
+		quit(1)
+		return
+	views.append([close[0], close[1]])
+	views.append([close[0], close[1]])
 	place.waterside_kit()
 	var cover := 0
 	var pieces := 0
@@ -115,24 +138,80 @@ func _run() -> void:
 	place.free()
 	_light(stage)
 	var shots: Array[SubViewport] = []
-	var views: Array = setup['views']
+	var row := SIZE.y / 3
+	var plain := water.duplicate()
+	plain['caustics'] = 0.0
+	var mirrors: Array[SubViewport] = []
 	for i in views.size():
-		var size := Vector2i(SIZE.x, SIZE.y / 2) if i == 0 else Vector2i(SIZE.x / 2, SIZE.y / 2)
+		var size := Vector2i(SIZE.x, row) if i == 0 else Vector2i(SIZE.x / 2, row)
 		shots.append(_view(size, views[i][0], views[i][1], 50.0 if i == 0 else 60.0))
-		_water(stage, water, shots[i], i + 2)
+		mirrors.append(_water(stage, plain if i == 4 else water, shots[i], i + 2))
 	for i in 8:
 		await RenderingServer.frame_post_draw
 	await create_timer(.5).timeout
 	await RenderingServer.frame_post_draw
 	var sheet := Image.create(SIZE.x, SIZE.y, false, Image.FORMAT_RGBA8)
-	var at := [Vector2i.ZERO, Vector2i(0, SIZE.y / 2), Vector2i(SIZE.x / 2, SIZE.y / 2)]
+	var at := [Vector2i.ZERO, Vector2i(0, row), Vector2i(SIZE.x / 2, row), Vector2i(0, row * 2), Vector2i(SIZE.x / 2, row * 2)]
 	for i in shots.size():
 		var shot := shots[i].get_texture().get_image()
 		shot.convert(Image.FORMAT_RGBA8)
 		sheet.blit_rect(shot, Rect2i(Vector2i.ZERO, shots[i].size), at[i])
 	var error := sheet.save_png(out)
+	var peak := _caustic_check(id, close, mirrors[3], shots[3], shots[4])
 	print("PLACE_PREVIEW %s cover=%d pieces=%d %s" % [id, cover, pieces, error_string(error)])
-	quit(0 if error == OK and cover > 0 and pieces > 0 else 1)
+	quit(0 if error == OK and cover > 0 and pieces > 0 and peak >= 6 else 1)
+
+
+## The close shallow cut: along each view in turn, the one that looks most
+## nearly away from the sun first (so the bank ahead and the bed are lit, as
+## caustics need), the first water 0.12 to 0.6 m deep in the place's ground,
+## seen from 3 m farther out and 1.5 m above the water or the ground. Returns
+## [eye, target, the bed's height there], or [] when no view crosses any.
+func _shallow(place, views: Array) -> Array:
+	var light := Basis.from_euler(SUN_ROTATION * PI / 180.0) * Vector3.FORWARD
+	var away := Vector2(light.x, light.z).normalized()
+	var order := views.duplicate()
+	order.sort_custom(func(a: Array, b: Array) -> bool:
+		return Vector2(a[1].x - a[0].x, a[1].z - a[0].z).normalized().dot(away) > Vector2(b[1].x - b[0].x, b[1].z - b[0].z).normalized().dot(away))
+	for v: Array in order:
+		var from := Vector2(v[0].x, v[0].z)
+		var dir := (Vector2(v[1].x, v[1].z) - from).normalized()
+		for k in 320:
+			var p := from + dir * (k * .25)
+			var bed := float(place.height(p.x, p.y))
+			if bed > -.6 and bed < -.12:
+				var back := p - dir * 3.0
+				var eye := Vector3(back.x, maxf(float(place.height(back.x, back.y)), 0.0) + 1.5, back.y)
+				return [eye, Vector3(p.x, bed, p.y) + Vector3(dir.x, 0.0, dir.y) * .8, bed]
+	return []
+
+
+## Prints PLACE_PREVIEW_SHALLOW for the bottom row and returns the most the
+## caustics lift a pixel there, in levels of 255.
+func _caustic_check(id: String, close: Array, mirror: SubViewport, on: SubViewport, off: SubViewport) -> int:
+	# scene_light as WaterReal.gdshader takes it from the mirror's average.
+	var image := mirror.get_texture().get_image()
+	var avg := Color(0, 0, 0)
+	for uv: Vector2 in [Vector2(.25, .3), Vector2(.75, .3), Vector2(.25, .7), Vector2(.75, .7)]:
+		avg += image.get_pixelv(Vector2i(uv * Vector2(image.get_size() - Vector2i.ONE))) * .25
+	var lin := avg.srgb_to_linear()
+	var light := clampf((lin.r * .2126 + lin.g * .7152 + lin.b * .0722) * 1.6 + .05, .05, 1.2)
+	var a := on.get_texture().get_image()
+	var b := off.get_texture().get_image()
+	var lit := 0
+	var peak := 0
+	for y in a.get_height():
+		for x in a.get_width():
+			var d := a.get_pixel(x, y) - b.get_pixel(x, y)
+			var up := roundi(maxf(d.r, maxf(d.g, d.b)) * 255.0)
+			peak = maxi(peak, up)
+			if up >= 4:
+				lit += 1
+	var share := float(lit) / float(a.get_width() * a.get_height())
+	print("PLACE_PREVIEW_SHALLOW %s at=%.1f,%.1f depth=%.2f light=%.2f lit=%.3f peak=%d" % [id, close[1].x, close[1].z, -close[2], light, share, peak])
+	if peak < 6:
+		printerr("place_kit_preview: the caustics hardly show in the bottom row of ", id)
+	return peak
 
 
 ## Sky and an evening sun raised a little so the bank is lit.
@@ -147,9 +226,9 @@ func _light(stage: Node3D) -> void:
 	world.environment = env
 	stage.add_child(world)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-32, -62, 0)
+	sun.rotation_degrees = SUN_ROTATION
 	sun.light_color = Color("ffe4cc")
-	sun.light_energy = 1.1
+	sun.light_energy = SUN_ENERGY
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 80.0
 	stage.add_child(sun)
@@ -158,8 +237,8 @@ func _light(stage: Node3D) -> void:
 ## Still water at y 0 for one view: its own plane on its own render layer,
 ## seen only by that view's camera, with a mirror camera under the water
 ## rendering that view's reflection the way MapBase.reflect_lake does for the
-## game's camera.
-func _water(stage: Node3D, settings: Dictionary, view: SubViewport, layer: int) -> void:
+## game's camera. Returns the mirror's viewport.
+func _water(stage: Node3D, settings: Dictionary, view: SubViewport, layer: int) -> SubViewport:
 	var camera: Camera3D = view.get_child(0)
 	var image := SubViewport.new()
 	image.size = view.size / 2
@@ -188,6 +267,7 @@ func _water(stage: Node3D, settings: Dictionary, view: SubViewport, layer: int) 
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	stage.add_child(water)
 	camera.cull_mask = 1 | water.layers
+	return image
 
 
 func _view(size: Vector2i, eye: Vector3, target: Vector3, fov: float) -> SubViewport:
