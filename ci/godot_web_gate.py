@@ -430,7 +430,7 @@ def verify(work, shaders=False, look=None):
                     str(look / f"{sheet}_forward_plus.png"), display=True, limit=420,
                     marker=[rf"(?m)^PLACE_PREVIEW_SHALLOW {place} at=\S+ depth=0\.\d+ light=\d\.\d+ lit=\d\.\d+ peak=\d+$",
                             rf"(?m)^PLACE_PREVIEW_SWASH {place} at=\S+ rise=\d+\.\dcm travel=\d+\.\dcm$",
-                            rf"(?m)^PLACE_PREVIEW_HOLD {place} pieces=[1-9]\d* least=[345] in_water=0$",
+                            rf"(?m)^PLACE_PREVIEW_HOLD {place} pieces=[1-9]\d* least=[345] stands=[1-9] in_water=0$",
                             rf"(?m)^PLACE_PREVIEW {place} cover=[1-9]\d* pieces=[1-9]\d* OK$"])
             # And the places whose look gives their shore a swash and wet rim
             # without a kit, each built whole as the game builds it: checked

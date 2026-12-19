@@ -26,10 +26,11 @@ extends SceneTree
 ## travel=<cm>cm (how far the water's level and its edge along that line move
 ## between the last row's two moments, by MapBase.swash_at and the place's
 ## ground; it fails when the edge moves less than 2 cm) and
-## PLACE_PREVIEW_HOLD <place id> pieces=<nodes> least=<points> in_water=<n>
-## (_hold_check: the fewest of 5 points any boulder, log, stump or tree stands
-## on, and how much of the kit stands in the water before spawn A or B; it
-## fails under 3 points or with any in the water) and
+## PLACE_PREVIEW_HOLD <place id> pieces=<nodes> least=<points> stands=<n>
+## in_water=<n> (_hold_check: the fewest of 5 points any boulder, log, stump
+## or tree stands on, how many places the angler stands were looked from, and
+## how much of the kit stands in the water before them; it fails under 3
+## points or with any in the water) and
 ## PLACE_PREVIEW <place id> cover=<instances> pieces=<nodes> OK.
 const SIZE := Vector2i(2000, 2000)
 ## The water's edge on the drawn ground (the last row's bank and how far
@@ -76,6 +77,9 @@ const PLACES := {
 	'amazon_blackwater': {
 		'script': 'res://maps/AmazonBlackwater.gd', 'seed': 6015, 'wind': [Vector2(-1.0, .2), .22],
 		'water': {'deep': Vector3(.022, .011, .005), 'shallow': Vector3(.09, .05, .02), 'reflect_far': Vector3(.97, .96, .92), 'reflect_near': Vector3(.8, .78, .72), 'murk': .2, 'clarity': .28, 'flow': Vector2(-.05, 0)},
+		# Where the angler comes down to the water either side of the dock,
+		# past the low clumps nearest it, facing the river.
+		'sides': [[Vector3(-16.0, .6, 19.1), 0.0], [Vector3(16.0, .6, 25.3), 0.0]],
 		'views': [
 			[Vector3(0.6, 2.4, 12.0), Vector3(0.0, 2.0, -80.0)],
 			[Vector3(-8.0, 1.6, 14.0), Vector3(-30.0, 1.4, 24.0)],
@@ -161,7 +165,7 @@ func _run() -> void:
 	views.append([close[0], close[1]])
 	views.append([close[0], close[1]])
 	place.waterside_kit()
-	var holds := _hold_check(id, place, ground)
+	var holds := _hold_check(id, place, ground, setup.get('sides', []))
 	# The swash pair (the last row): of sixteen lines from the close cut's
 	# target, starting with its own line carried on, the one whose bank lets
 	# the edge travel furthest, seen close at the top of a lap and
@@ -248,9 +252,11 @@ func _run() -> void:
 ## tree touches the ground at 3 or more of 5 points under it (the middle of its
 ## footprint and four points 70% of the way to its corners, where the ground
 ## reaches within 8 cm of its lowest point), and nothing of the kit, cover
-## included, stands in the water 2 to 30 m out from spawn A (spawn()) or B
-## (reset_point()) within 20 degrees either side of where the angler faces.
-func _hold_check(id: String, place, ground: int) -> bool:
+## included, stands in the water 2 to 30 m out from where the angler stands
+## within 20 degrees either side of where they face: spawn A (spawn()), B
+## (reset_point(), where it is not the same spot) and the place's approach
+## sides (its PLACES "sides", [position, yaw] each).
+func _hold_check(id: String, place, ground: int, sides: Array) -> bool:
 	var least := 5
 	var count := 0
 	var spots: Array[Vector3] = []
@@ -287,8 +293,14 @@ func _hold_check(id: String, place, ground: int) -> bool:
 				touch += 1
 		least = mini(least, touch)
 		count += 1
+	var stands: Array[Dictionary] = [place.spawn()]
+	var back: Dictionary = place.reset_point()
+	if not (back.position as Vector3).is_equal_approx(stands[0].position):
+		stands.append(back)
+	for side: Array in sides:
+		stands.append({'position': side[0], 'yaw': side[1]})
 	var in_water := 0
-	for stand: Dictionary in [place.spawn(), place.reset_point()]:
+	for stand: Dictionary in stands:
 		var eye: Vector3 = stand.position
 		var ahead := Vector2(-sin(float(stand.yaw)), -cos(float(stand.yaw)))
 		for at: Vector3 in spots:
@@ -297,11 +309,11 @@ func _hold_check(id: String, place, ground: int) -> bool:
 				continue
 			if absf(ahead.angle_to(to)) <= deg_to_rad(20.0):
 				in_water += 1
-	print("PLACE_PREVIEW_HOLD %s pieces=%d least=%d in_water=%d" % [id, count, least, in_water])
+	print("PLACE_PREVIEW_HOLD %s pieces=%d least=%d stands=%d in_water=%d" % [id, count, least, stands.size(), in_water])
 	if least < 3:
 		printerr("place_kit_preview: a kit piece stands on fewer than 3 points of the ground at ", id)
 	if in_water > 0:
-		printerr("place_kit_preview: the kit stands in the water in front of a spawn at ", id)
+		printerr("place_kit_preview: the kit stands in the water in front of where the angler stands at ", id)
 	return least >= 3 and in_water == 0
 
 

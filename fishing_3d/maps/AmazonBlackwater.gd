@@ -156,13 +156,14 @@ func kit_clear(x:float,z:float,margin:float)->bool:
 	if Vector2(x,z-HOUSE_Z).length()<9.0+margin: return false
 	if Vector2(x+46,z-4).length()<16.0+margin: return false
 	return Vector2(x+24,z-44).length()>7.0+margin
-## Boulders keep off the drowned trees, and out of the water the angler casts
-## over in front of the dock.
-func kit_rock_ok(at:Vector3,tall:float)->bool:
-	if at.z>0.0 and absf(at.x)<16.0: return false
-	for t in _trunks:
-		if Vector2(at.x-t.x,at.z-t.z).length()<2.5+tall*.6: return false
-	return true
+## Boulders keep out of the water the angler casts over in front of the
+## dock. They need no check against the drowned trees: those stand 2 to 12 m
+## out from the bank (forest()) and the kit's boulders within 0.4 m of it
+## (amazon_blackwater.json), more than a metre apart however the bank bends,
+## so the kit sheet, which builds only the ground, lays them where the game
+## does.
+func kit_rock_ok(at:Vector3,_tall:float)->bool:
+	return not (at.z>0.0 and absf(at.x)<16.0)
 
 func dock():
 	var plank=material(PLANKS[0])
