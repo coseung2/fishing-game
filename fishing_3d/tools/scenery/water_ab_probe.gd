@@ -36,7 +36,7 @@ extends SceneTree
 ##   WATER_AB <place id> clock=<s> time=<s> wall=<s> shallow=<A>/<A2>/<C0>/<C1>
 ##   water=<A>/<A2>/<C0>/<C1> dry=<A>/<A2>/<C0>/<C1>
 ##   gap=<A>/<A2>/<C0>/<C1> aa=<mean>/<max> lift=<level> lit=<share>
-##   [<roi>=<A>/<A2>/<C0>/<C1> <roi>_gap=<A>/<A2>/<C0>/<C1> ...]
+##   [roi_<name>=<A>/<A2>/<C0>/<C1> roi_<name>_gap=<A>/<A2>/<C0>/<C1> ...]
 ## The regions are fixed once from the eye on a grid of pixels 8 apart:
 ## water where the ray meets the water's plane before the place's ground and
 ## the water changes the pixel (A against N; a pier or a reed in front keeps
@@ -316,7 +316,7 @@ func _run() -> void:
 				var m := _box(shots[v], rects[k])
 				box.append(m)
 				box_gap.append(m - dry[v])
-			extra += " %s=%s %s_gap=%s" % [names[k], _four(box), names[k], _four(box_gap)]
+			extra += " roi_%s=%s roi_%s_gap=%s" % [names[k], _four(box), names[k], _four(box_gap)]
 		print("WATER_AB %s clock=%.3f time=%.3f wall=%.2f shallow=%s water=%s dry=%s gap=%s aa=%.2f/%d lift=%.2f lit=%.3f%s" % [
 			id, clock, time, Time.get_ticks_msec() / 1000.0, _four(shallow), _four(wet), _four(dry), _four(gap),
 			aa.x, roundi(aa.y), lift.x, lift.y, extra])
