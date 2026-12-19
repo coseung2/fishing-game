@@ -63,7 +63,7 @@ vec3 lin(vec3 c) {
 	return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045)));
 }
 
-#include "res://maps/photoreal/Swell.gdshaderinc"
+#include "res://maps/Swell.gdshaderinc"
 
 // Crossing wind-wave trains (the same bearings and lengths as
 // Water.gdshader's), as a height gradient in metres per metre. Each train
