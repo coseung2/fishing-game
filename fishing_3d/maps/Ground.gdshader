@@ -35,6 +35,17 @@ uniform float wet_breakup=0.;
 // that camera leaves out the ground below this height, as a clip plane at
 // the surface would. The default keeps all of it.
 uniform float mirror_level=-10000.;
+// Photoreal tier only: the swash (maps/Swash.gdshaderinc), as the water's
+// edge creeps up the bank and slides back, between `swash` metres below the
+// water's rest height `swash_rest` and that height. Where it has just slid
+// back from, the ground keeps a glossy film that dulls in a few seconds, so
+// the wet line moves with the water (0 off).
+uniform float swash=0.;
+uniform float swash_rest=0.;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+#include "res://maps/Swell.gdshaderinc"
+#include "res://maps/Swash.gdshaderinc"
+#endif
 varying vec3 wp;
 float wet_hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float wet_noise(vec2 p){
@@ -84,4 +95,16 @@ void fragment(){
 		ALBEDO*=mix(1.,.8,wet)*(1.-.18*soak)*(1.-.12*line);
 		ROUGHNESS=mix(ROUGHNESS,wet_gloss,max(wet,line*.6));
 	}
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	if(swash>0.){
+		// Between where the water is now and the top of its last lap, the
+		// ground is still running wet: darker, nearly a mirror, then dull.
+		vec2 last=swash_last(wp.xz,swell_time);
+		float now=swash_rest+swash*swash_height(wp.xz,swell_time);
+		float top=swash_rest+swash*last.x;
+		float film=(1.-smoothstep(top-.003,top+.003,wp.y))*smoothstep(now-.002,now+.004,wp.y)*exp(-last.y/SWASH_DRY);
+		ALBEDO*=1.-.16*film;
+		ROUGHNESS=mix(ROUGHNESS,.07,film);
+	}
+#endif
 }

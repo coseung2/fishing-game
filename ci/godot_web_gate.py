@@ -248,14 +248,34 @@ def comment_self_test():
         raise SystemExit(f"comment stripping broke: shader {shader!r}, script {script!r}")
 
 
+# The swash lives twice the same way: maps/Swash.gdshaderinc draws it (the
+# photoreal water's edge and the ground's wet film), MapBase.swash_at gives
+# its height to scripts (the kit preview picks its two moments by it). Its
+# SWASH_DRY only shades the film, so GDScript has no copy of it.
+SWASH_SHADER = "maps/Swash.gdshaderinc"
+SWASH_SKIP = {"SWASH_DRY"}
+
+
 def swell_twins(project):
     """The swell's SWELL_* constants are the same in the shader and in GDScript."""
-    shader = dict(re.findall(r"(?m)^const\s+(?:float|vec[234])\s+(SWELL_\w+)\s*=\s*([^;]+);",
-                             (project / SWELL_SHADER).read_text(encoding="utf-8")))
-    script = dict(re.findall(r"(?m)^const\s+(SWELL_\w+)\s*:?=\s*([^#\n]+)",
+    twins(project, "SWELL", SWELL_SHADER, 8, ("float h(", None), ("func swell_at(", "static func _s_fract("))
+
+
+def swash_twins(project):
+    """The swash's SWASH_* constants are the same in the shader and in GDScript."""
+    twins(project, "SWASH", SWASH_SHADER, 2, ("vec2 swash_lap(", None), ("func swash_at(", "func blade_clump("), SWASH_SKIP)
+
+
+def twins(project, prefix, shader_path, least, shader_span, script_span, skip=frozenset()):
+    """A set of PREFIX_* constants is the same in a shader include and in
+    MapBase, and both sides' formulas use every one of them."""
+    shader = dict(re.findall(rf"(?m)^const\s+(?:float|vec[234])\s+({prefix}_\w+)\s*=\s*([^;]+);",
+                             (project / shader_path).read_text(encoding="utf-8")))
+    shader = {k: v for k, v in shader.items() if k not in skip}
+    script = dict(re.findall(rf"(?m)^const\s+({prefix}_\w+)\s*:?=\s*([^#\n]+)",
                              (project / SWELL_SCRIPT).read_text(encoding="utf-8")))
-    if len(shader) < 8 or shader.keys() != script.keys():
-        raise SystemExit(f"SWELL_* constants differ: shader {sorted(shader)} vs script {sorted(script)}")
+    if len(shader) < least or shader.keys() != script.keys():
+        raise SystemExit(f"{prefix}_* constants differ: shader {sorted(shader)} vs script {sorted(script)}")
     # The formulas must use every constant on both sides, so a number written
     # back into one of them as a literal fails here too.
     # Each formula runs from a line that starts with `start` up to one that
@@ -263,9 +283,9 @@ def swell_twins(project):
     # comment does not count as used; each file strips its own language's
     # comments, since `//` divides in GDScript and `#` starts a GLSL directive.
     comment_self_test()
-    for label, start, stop, gdscript in (
-            (SWELL_SHADER, "float h(", None, False),
-            (SWELL_SCRIPT, "func swell_at(", "static func _s_fract(", True)):
+    for label, (start, stop), gdscript in (
+            (shader_path, shader_span, False),
+            (SWELL_SCRIPT, script_span, True)):
         text = (project / label).read_text(encoding="utf-8")
         begin = re.search(rf"(?m)^{re.escape(start)}", text)
         if not begin:
@@ -279,13 +299,13 @@ def swell_twins(project):
         body = (strip_gdscript_comments if gdscript else strip_shader_comments)(body)
         unused = [name for name in sorted(shader) if not re.search(rf"\b{name}\b", body)]
         if unused:
-            raise SystemExit(f"{label}: the swell formulas do not use {unused}")
+            raise SystemExit(f"{label}: the {prefix.lower()} formulas do not use {unused}")
     for name in sorted(shader):
         a = [float(v) for v in NUMBER.findall(CONSTRUCTOR.sub("", shader[name]))]
         b = [float(v) for v in NUMBER.findall(CONSTRUCTOR.sub("", script[name]))]
         if len(a) != len(b) or any(abs(x - y) > 1e-9 for x, y in zip(a, b)):
-            raise SystemExit(f"{name} differs: {SWELL_SHADER} {a} vs {SWELL_SCRIPT} {b}")
-    print(f"SWELL_TWINS {len(shader)} constants match")
+            raise SystemExit(f"{name} differs: {shader_path} {a} vs {SWELL_SCRIPT} {b}")
+    print(f"{prefix}_TWINS {len(shader)} constants match")
 
 
 # Folders tools/ShaderCheck.gd leaves out (besides hidden ones); keep in step.
@@ -401,8 +421,9 @@ def verify(work, shaders=False, look=None):
             for place, sheet in LOOK_PLACES:
                 run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
                     "--script", "tools/scenery/place_kit_preview.gd", "++", place,
-                    str(look / f"{sheet}_forward_plus.png"), display=True, limit=300,
+                    str(look / f"{sheet}_forward_plus.png"), display=True, limit=420,
                     marker=[rf"(?m)^PLACE_PREVIEW_SHALLOW {place} at=\S+ depth=0\.\d+ light=\d\.\d+ lit=\d\.\d+ peak=\d+$",
+                            rf"(?m)^PLACE_PREVIEW_SWASH {place} at=\S+ rise=\d+\.\dcm travel=\d+\.\dcm$",
                             rf"(?m)^PLACE_PREVIEW {place} cover=[1-9]\d* pieces=[1-9]\d* OK$"])
         run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",
             "--script", "tools/ShaderCheck.gd", display=True, limit=300,
@@ -445,8 +466,10 @@ def main():
     with tempfile.TemporaryDirectory(prefix="fishing-gate-") as tmp:
         work = Path(tmp)
         copy_project(work)
-        # Seconds, before the engine download: the swell's two copies agree.
+        # Seconds, before the engine download: the swell's and the swash's two
+        # copies agree.
         swell_twins(work / "fishing_3d")
+        swash_twins(work / "fishing_3d")
         install(work, args.archives)
         verify(work, args.shaders, args.look.resolve() if args.look else None)
 

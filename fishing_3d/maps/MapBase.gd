@@ -535,6 +535,12 @@ func weather(o:Dictionary):
 		# set once here: a sun that changed strength later would leave the
 		# caustics where they were.
 		m.set_shader_parameter('sunlight',sun.light_energy)
+		# The edge creeping up the bank and back (maps/Swash.gdshaderinc), on
+		# the place's clock like the swell, so it laps with the ground's film.
+		var lap:=float(look.kit.get('swash',0.0))
+		if lap>0.0:
+			m.set_shader_parameter('swash',lap)
+			if not _swell_mats.has(m): _swell_mats.append(m)
 	water=draw_mesh(self,g,o.get('water_at',Vector3.ZERO),m)
 	_clip_mirror()
 	water.layers=2
@@ -1075,6 +1081,28 @@ static func _s_noise(x:float,y:float)->float:
 	fy=fy*fy*(3.0-2.0*fy)
 	return lerpf(lerpf(_s_hash(ix,iy),_s_hash(ix+1.0,iy),fx),
 		lerpf(_s_hash(ix,iy+1.0),_s_hash(ix+1.0,iy+1.0),fx),fy)
+## The swash's numbers, the same SWASH_* constants as maps/Swash.gdshaderinc
+## (ci/godot_web_gate.py checks the two match): change both together.
+const SWASH_WAVE:=Vector4(5.0,.09,1.3,.35)
+const SWASH_SET:=Vector2(.45,.23)
+## How far the water's edge rises and falls at this place, in metres (the
+## "swash" in its kit; 0 still). waterside_kit() sets it.
+var swash:=0.0
+## The water's height above its rest level at a point of the shore, in
+## metres, as WaterReal.gdshader and Ground.gdshader draw the swash: from
+## `swash` below rest up to rest at the top of the longest lap. The same noise as the shader's
+## (_s_noise is its n()), so it matches the drawn edge while the clock is
+## young; after hours the float32 shader and this float64 copy may round a
+## lap's noise differently.
+func swash_at(x:float,z:float,t:=-1.0)->float:
+	if swash<=0.0: return 0.0
+	if t<0: t=_clock
+	var phase:=t/SWASH_WAVE.x+SWASH_WAVE.z*_s_noise(x*SWASH_WAVE.y,z*SWASH_WAVE.y)
+	var lap:=floorf(phase)
+	var f:=phase-lap
+	var reach:=1.0-SWASH_SET.x*_s_noise(x*SWASH_SET.y+lap*1.7,z*SWASH_SET.y+lap*.9)
+	var shape:=smoothstep(0.0,SWASH_WAVE.w,f) if f<SWASH_WAVE.w else 1.0-smoothstep(SWASH_WAVE.w,1.0,f)
+	return swash*(reach*shape-1.0)
 
 ## Photoreal tier helper: one clump of reed blades, each leaning and sized its
 ## own way, rooted at root_y (used by waterside planting in scanned branches).
@@ -1731,6 +1759,16 @@ func waterside_kit()->void:
 		# Damp, not polished: at the shallow angles of a bank seen from the
 		# water a lower roughness mirrors the sky and the rim reads silver.
 		if spec.has('wet_gloss'): gm.set_shader_parameter('wet_gloss',float(spec.wet_gloss))
+	# The swash (maps/Swash.gdshaderinc): the ground's wet film follows the
+	# water's edge up the bank and back, on the place's clock (swell_time,
+	# which shaded() may have handed it already); the water gets it in
+	# weather().
+	swash=float(spec.get('swash',0.0))
+	if swash>0.0 and _land and _land.material_override is ShaderMaterial:
+		var sm:ShaderMaterial=_land.material_override
+		sm.set_shader_parameter('swash',swash)
+		sm.set_shader_parameter('swash_rest',water)
+		if not _swell_mats.has(sm): _swell_mats.append(sm)
 	# Cover: [piece, shore distance from, to, how many, scale from, to].
 	for row in spec.get('cover',[]):
 		var m:Array=kit.mesh(row[0])
@@ -1805,11 +1843,15 @@ func kit_spot(rng:RandomNumberGenerator,_band:String,_d_from:float,_d_to:float)-
 ## reflects, so the ground leaves out what lies below the water for it
 ## (Ground.gdshader mirror_level). At the kit places and where the look sets
 ## "mirror_clip"; called once both the ground and the water exist, whichever
-## comes last.
+## comes last. The clip is the plane the mirror turns over, y 0
+## (reflect_lake puts the mirror camera at the eye's height below it), not
+## the water node's own height. cypress_bayou has no "mirror_clip" though its
+## ground and depths are like the others': it was left out on the owner's word
+## that that place stays as it is.
 func _clip_mirror()->void:
 	if not scanned or not look.get('mirror_clip',look.get('kit') is Dictionary): return
 	if _land==null or not water is Node3D or not _land.material_override is ShaderMaterial: return
-	(_land.material_override as ShaderMaterial).set_shader_parameter('mirror_level',(water as Node3D).position.y)
+	(_land.material_override as ShaderMaterial).set_shader_parameter('mirror_level',0.0)
 ## A point on the shore between two shore distances for a boulder, or
 ## Vector3.INF when none turned up.
 func kit_shore(rng:RandomNumberGenerator,d_from:float,d_to:float)->Vector3:
