@@ -157,6 +157,10 @@ func _run() -> void:
 		for key: String in WATER_KEYS:
 			if air.has(key):
 				water[key] = place._shader_value(air[key])
+	# A kit of cover alone (the tidal flat's salt-marsh tufts, no rocks or
+	# wood) has no pieces to count. Read here: the place is freed before the end.
+	var kit: Dictionary = place.look.get('kit', {}) if place.look.get('kit') is Dictionary else {}
+	var wants := int((kit.get('rocks', {}) as Dictionary).get('count', 0)) > 0 or not (kit.get('wood', []) as Array).is_empty()
 	if place.look.get('kit') is Dictionary:
 		water['caustics'] = float(place.look.kit.get('caustics', 0.0))
 		water['sunlight'] = SUN_ENERGY
@@ -261,10 +265,6 @@ func _run() -> void:
 	if not moves:
 		printerr("place_kit_preview: the water's edge hardly moves in the last row of ", id)
 	print("PLACE_PREVIEW %s cover=%d pieces=%d %s" % [id, cover, pieces, error_string(error)])
-	# A kit of cover alone (the tidal flat's salt-marsh tufts, no rocks or
-	# wood) has no pieces to count.
-	var kit: Dictionary = place.look.get('kit', {})
-	var wants := int((kit.get('rocks', {}) as Dictionary).get('count', 0)) > 0 or not (kit.get('wood', []) as Array).is_empty()
 	quit(0 if error == OK and cover > 0 and (pieces > 0 or not wants) and shows and moves and holds else 1)
 
 
