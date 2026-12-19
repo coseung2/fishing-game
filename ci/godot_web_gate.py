@@ -439,13 +439,18 @@ def verify(work, shaders=False, look=None):
             # at 1920x1080 on a graphics card for the moments to look at.
             run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan", "--fixed-fps", "60",
                 "--script", "tools/scenery/water_ab_probe.gd", "++", "sanbit_reservoir",
-                str(look / "sanbit_water_ab_forward_plus.png"), "size=320x184", "frames=3",
+                str(look / "sanbit_water_ab_forward_plus.png"), "size=320x184", "spans=0.05-0.085",
+                "roi=band:0.25,0.55,0.75,0.85",
                 display=True, limit=420,
-                marker=[r"(?m)^WATER_AB sanbit_reservoir regions shallow=\d+ water=[1-9]\d* dry=[1-9]\d*$",
+                marker=[r"(?m)^WATER_AB sanbit_reservoir start clock=\d+\.\d{3} time=\d+\.\d{3} wall=\d+\.\d\d$",
+                        r"(?m)^WATER_AB sanbit_reservoir regions shallow=\d+ water=[1-9]\d* dry=[1-9]\d*$",
+                        r"(?m)^WATER_AB sanbit_reservoir roi band box=80,101,240,156 water=\d\.\d\d$",
                         r"(?m)^WATER_AB sanbit_reservoir clock=\d+\.\d{3} time=\d+\.\d{3} wall=\d+\.\d\d "
                         r"shallow=(\d+\.\d/){3}\d+\.\d water=(\d+\.\d/){3}\d+\.\d dry=(\d+\.\d/){3}\d+\.\d "
-                        r"gap=(-?\d+\.\d/){3}-?\d+\.\d aa=\d+\.\d\d/\d+ lift=\d+\.\d\d lit=\d\.\d{3}$",
-                        r"(?m)^WATER_AB sanbit_reservoir 3 lines OK$"])
+                        r"gap=(-?\d+\.\d/){3}-?\d+\.\d aa=\d+\.\d\d/\d+ lift=\d+\.\d\d lit=\d\.\d{3} "
+                        r"band=(\d+\.\d/){3}\d+\.\d band_gap=(-?\d+\.\d/){3}-?\d+\.\d$",
+                        r"(?m)^WATER_AB sanbit_reservoir span clock 0\.050-0\.085 first=\d\.\d{3} last=\d\.\d{3} step=\d\.\d{4} frames=[2-9] OK$",
+                        r"(?m)^WATER_AB sanbit_reservoir [2-9] lines OK$"])
             # And the places whose look gives their shore a swash and wet rim
             # without a kit, each built whole as the game builds it: checked
             # and measured, not drawn (drawing whole places on the software
