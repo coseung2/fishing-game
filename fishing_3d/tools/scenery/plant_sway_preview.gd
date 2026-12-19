@@ -15,6 +15,8 @@ const CHANGED := .08
 ## The fewest moved pixels a plant must show in its cell.
 const LEAST := 150
 
+var _maps: Array[Node3D] = []
+
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -66,6 +68,12 @@ func _run() -> void:
 			printerr("PLANT_SWAY %s barely moved (%d px, at least %d)" % [ids[k], moved, LEAST])
 			bad += 1
 	var error := sheet.save_png(args[0])
+	# MapBase makes its sun, reflection viewport and mirror camera up front and
+	# only parents them when a whole place is built, so free them here.
+	for map in _maps:
+		for own: Node in [map.mirror, map.reflection, map.sun]:
+			if own.get_parent() == null:
+				own.free()
 	if bad == 0 and error == OK:
 		print("PLANT_SWAY %d plants OK" % ids.size())
 	quit(0 if bad == 0 and error == OK else 1)
@@ -106,6 +114,7 @@ func _cell(size: Vector2i, id: String) -> Array:
 	view.add_child(sun)
 	var map: Node3D = MapBase.new()
 	view.add_child(map)
+	_maps.append(map)
 	map.set_wind(Vector2(1, .25), 1.0)
 	var pivot: Node3D = map.scenery(id, Vector3.ZERO, 1.4)
 	pivot.position = Vector3.ZERO
