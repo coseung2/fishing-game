@@ -4,17 +4,27 @@ extends SceneTree
 ## Builds only the place's photoreal ground and its kit layer
 ## (MapBase.waterside_kit: reeds, cover, boulders, deadwood and trees, by the
 ## "kit" rows in maps/photoreal/<place id>.json), not the whole place, so it
-## draws in seconds even on a software renderer, under a plain sky and sun
-## over flat water. Top: a long reach of bank seen from the water. Bottom:
-## two stretches of bank seen from a boat. The place defaults to 산빛 저수지.
+## draws in seconds even on a software renderer, under a plain sky and sun.
+## The water is the photoreal water (maps/photoreal/WaterReal.gdshader) in the
+## place's own colours, with a mirror for each view, so the sheet shows what
+## the water reflects, the bed through the shallows, the foam where the water
+## thins and the ground's wet rim above it. Top: a long reach of bank seen
+## from the water. Bottom: two stretches of bank seen from a boat. The place
+## defaults to 산빛 저수지.
 ## Needs a window, so on a shared PC run it through tools/hidden.ps1. Prints
 ## PLACE_PREVIEW <place id> cover=<instances> pieces=<nodes> OK.
 const SIZE := Vector2i(2000, 1000)
-## Each place: its script, construction seed, wind and [eye, target] for the
-## three views, in the place's metres.
+const WATER := 'res://maps/photoreal/WaterReal.gdshader'
+## The water's keys MapBase.weather() passes to it, which `air` may override.
+const WATER_KEYS := ['deep', 'shallow', 'reflect_far', 'reflect_near', 'flow', 'swell', 'murk', 'clarity', 'shore_fade', 'shore_foam', 'wave_strength']
+## Each place: its script, construction seed, wind, its water's settings as
+## the place passes them to MapBase.weather() (colours, murk, foam; the
+## place's photoreal `air` is laid over them at run time) and [eye, target]
+## for the three views, in the place's metres.
 const PLACES := {
 	'sanbit_reservoir': {
 		'script': 'res://Reservoir.gd', 'seed': 45678, 'wind': [Vector2(.72, .68), .4],
+		'water': {'deep': Vector3(.028, .08, .085), 'shallow': Vector3(.055, .105, .09), 'reflect_far': Vector3(.66, .70, .72), 'reflect_near': Vector3(.38, .43, .45), 'murk': .9, 'clarity': .8, 'shore_fade': 1.1, 'shore_foam': .22},
 		'views': [
 			[Vector3(0.0, 2.4, 24.0), Vector3(0.0, 2.0, -40.0)],
 			[Vector3(-18.0, 1.6, -8.0), Vector3(-38.0, 2.6, -18.0)],
@@ -23,6 +33,7 @@ const PLACES := {
 	},
 	'solgae_bend': {
 		'script': 'res://maps/SolgaeBend.gd', 'seed': 147070311, 'wind': [Vector2(-.6, .8), .35],
+		'water': {'deep': Vector3(.06, .12, .09), 'shallow': Vector3(.11, .17, .12), 'reflect_far': Vector3(.84, .86, .80), 'reflect_near': Vector3(.74, .80, .72), 'murk': 1.1},
 		'views': [
 			[Vector3(0.0, 2.4, 20.0), Vector3(-6.0, 2.0, -50.0)],
 			[Vector3(-8.0, 1.6, -6.0), Vector3(-34.0, 2.6, -10.0)],
@@ -31,6 +42,7 @@ const PLACES := {
 	},
 	'mist_valley': {
 		'script': 'res://maps/MistValley.gd', 'seed': 70421, 'wind': [Vector2(.25, 1.0), .5],
+		'water': {'deep': Vector3(.04, .12, .10), 'shallow': Vector3(.07, .17, .13), 'reflect_far': Vector3(.78, .88, .86), 'reflect_near': Vector3(.82, .92, .88), 'flow': Vector2(0, .25), 'murk': 1.4},
 		'views': [
 			[Vector3(14.2, 2.6, -4.0), Vector3(4.0, 2.0, 45.0)],
 			[Vector3(4.8, 1.6, 10.0), Vector3(-14.0, 2.6, 16.0)],
@@ -39,6 +51,7 @@ const PLACES := {
 	},
 	'fuji_lake': {
 		'script': 'res://maps/FujiLake.gd', 'seed': 3776, 'wind': [Vector2(.4, .9), .3],
+		'water': {'deep': Vector3(.05, .15, .24), 'shallow': Vector3(.1, .22, .24), 'reflect_far': Vector3(.85, .92, 1.0), 'reflect_near': Vector3(.7, .8, .88), 'murk': .5},
 		'views': [
 			[Vector3(-30.0, 2.8, -30.0), Vector3(-105.0, 4.0, -70.0)],
 			[Vector3(-60.0, 1.6, -70.0), Vector3(-96.0, 3.0, -80.0)],
@@ -69,6 +82,14 @@ func _run() -> void:
 	# Outside the tree _enter_tree() never runs, so read the place's look
 	# (its ground scans and tints and its kit rows) the way the game does.
 	place._enter_tree()
+	# The water as the game draws it here: the place's own settings, then the
+	# photoreal tier's `air` over them, as MapBase.weather() merges it.
+	var water: Dictionary = setup['water'].duplicate()
+	var air = place.look.get('air', {})
+	if air is Dictionary:
+		for key: String in WATER_KEYS:
+			if air.has(key):
+				water[key] = place._shader_value(air[key])
 	place._seed_construction(setup['seed'])
 	place.set_wind(setup['wind'][0], setup['wind'][1])
 	place.terrain()
@@ -98,6 +119,7 @@ func _run() -> void:
 	for i in views.size():
 		var size := Vector2i(SIZE.x, SIZE.y / 2) if i == 0 else Vector2i(SIZE.x / 2, SIZE.y / 2)
 		shots.append(_view(size, views[i][0], views[i][1], 50.0 if i == 0 else 60.0))
+		_water(stage, water, shots[i], i + 2)
 	for i in 8:
 		await RenderingServer.frame_post_draw
 	await create_timer(.5).timeout
@@ -113,8 +135,7 @@ func _run() -> void:
 	quit(0 if error == OK and cover > 0 and pieces > 0 else 1)
 
 
-## Sky, an evening sun raised a little so the bank is lit, and still water
-## at y 0.
+## Sky and an evening sun raised a little so the bank is lit.
 func _light(stage: Node3D) -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
@@ -132,17 +153,41 @@ func _light(stage: Node3D) -> void:
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 80.0
 	stage.add_child(sun)
+
+
+## Still water at y 0 for one view: its own plane on its own render layer,
+## seen only by that view's camera, with a mirror camera under the water
+## rendering that view's reflection the way MapBase.reflect_lake does for the
+## game's camera.
+func _water(stage: Node3D, settings: Dictionary, view: SubViewport, layer: int) -> void:
+	var camera: Camera3D = view.get_child(0)
+	var image := SubViewport.new()
+	image.size = view.size / 2
+	image.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(image)
+	var mirror := Camera3D.new()
+	mirror.fov = camera.fov
+	mirror.far = camera.far
+	mirror.cull_mask = 1
+	image.add_child(mirror)
+	var direction := (-camera.global_basis.z).bounce(Vector3.UP)
+	var point := camera.global_position * Vector3(1, -1, 1)
+	mirror.look_at_from_position(point, point + direction, Vector3.UP)
+	mirror.current = true
+	var mat := ShaderMaterial.new()
+	mat.shader = load(WATER)
+	for key: String in settings:
+		mat.set_shader_parameter(key, settings[key])
+	mat.set_shader_parameter('surface', image.get_texture())
 	var water := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(320, 320)
 	water.mesh = plane
-	var wet := StandardMaterial3D.new()
-	wet.albedo_color = Color(0.06, 0.1, 0.09)
-	wet.roughness = 0.04
-	wet.metallic_specular = 0.7
-	water.material_override = wet
+	water.material_override = mat
+	water.layers = 1 << (layer - 1)
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	stage.add_child(water)
+	camera.cull_mask = 1 | water.layers
 
 
 func _view(size: Vector2i, eye: Vector3, target: Vector3, fov: float) -> SubViewport:

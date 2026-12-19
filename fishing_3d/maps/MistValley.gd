@@ -9,6 +9,9 @@ var pebbles=[]
 ## The big bank rocks riverbed() sets, as (x, size, z); the kit's boulders
 ## keep clear of them.
 var _bank_rocks:=[]
+## Photoreal tier: where woods() planted its billboard trees, by 2 m cell, so
+## the kit's real trees keep their trunks clear of them.
+var _crown_cells:={}
 ## Half the width of the built ground (ground(200, 1.0)).
 const GROUND_HALF:=100.0
 ## The angler's rock, the pavilion terrace and the footbridge's line.
@@ -401,6 +404,10 @@ func woods():
 		var h=_build_randf_range(6,15)
 		var tr=Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*h),Vector3(x,y-.4,z))
 		poses.append(tr)
+		if scanned:
+			var cell:=Vector2i(floori(x/2.0),floori(z/2.0))
+			if not _crown_cells.has(cell): _crown_cells[cell]=[]
+			_crown_cells[cell].append(Vector2(x,z))
 		if Vector2(x-14,z+6).length()<34 and d<22: solid(Vector3(x,y+2,z),Vector3(.34,5,.34))
 	crowns(poses,Vector3(.66,.80,.74))
 	for i in 90:
@@ -439,20 +446,30 @@ func woods():
 ## The nature kit along the stream below the falls: a point a little way up
 ## or down the valley, on either bank, about the distance wanted from the
 ## water (the banks' ragged edge moves it a little either way).
-func kit_spot(rng:RandomNumberGenerator,_band:String,d_from:float,d_to:float)->Vector2:
-	var z:=rng.randf_range(FALL_Z+9.0,95.0)
+func kit_spot(rng:RandomNumberGenerator,band:String,d_from:float,d_to:float)->Vector2:
+	# From the line kit_clear keeps clear below the falls (its margin is 4 m
+	# for trees, about 1 m for the rest), so no draw is spent above it.
+	var z:=rng.randf_range(FALL_Z+9.0+(4.0 if band=='wood' else 1.0),95.0)
 	var side:=-1.0 if rng.randf()<.5 else 1.0
 	return Vector2(cx(z)+side*(hw(z)+rng.randf_range(d_from,d_to)),z)
 ## Not on the angler's rock, the pavilion's terrace, by the footbridge or
 ## at the foot of the falls, and only on the ground that is built.
 func kit_clear(x:float,z:float,margin:float)->bool:
 	if absf(x)>GROUND_HALF-5.0-margin or absf(z)>GROUND_HALF-5.0-margin: return false
-	if z<FALL_Z+9.0+margin or absf(z-BRIDGE_Z)<3.4+margin: return false
+	if z<FALL_Z+9.0+margin: return false
+	if absf(z-BRIDGE_Z)<3.4+margin and absf(x-cx(BRIDGE_Z))<hw(BRIDGE_Z)+6.0+margin: return false
 	var at:=Vector2(x,z)
 	return at.distance_to(ANGLER_ROCK)>4.8+margin and at.distance_to(TERRACE)>8.0+margin
 func kit_rock_ok(at:Vector3,tall:float)->bool:
 	for r in _bank_rocks:
 		if Vector2(r.x-at.x,r.z-at.z).length()<r.y*.8+tall*.6+1.0: return false
+	return true
+func kit_tree_ok(at:Vector2)->bool:
+	var cell:=Vector2i(floori(at.x/2.0),floori(at.y/2.0))
+	for dx in range(-1,2):
+		for dz in range(-1,2):
+			for c in _crown_cells.get(cell+Vector2i(dx,dz),[]):
+				if at.distance_to(c)<1.5: return false
 	return true
 
 func mist():

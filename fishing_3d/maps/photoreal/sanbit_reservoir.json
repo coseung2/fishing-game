@@ -250,6 +250,7 @@
   },
   "kit": {
     "seed": 20261219,
+    "wet_rim": 0.22,
     "cover": [
       [
         "reeds",

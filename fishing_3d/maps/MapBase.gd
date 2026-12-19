@@ -19,6 +19,8 @@ var mats={}
 var trees=[]
 var sun=DirectionalLight3D.new()
 var water
+## The last ground built by ground(), for the waterside wet rim.
+var _land:MeshInstance3D
 var reflection=SubViewport.new()
 var mirror=Camera3D.new()
 ## The angler may not walk further than this from the origin.
@@ -415,6 +417,7 @@ func ground(cells:int,step:float,diffuse:Texture2D,normal:Texture2D,uv:=.25,ao_s
 		mat.set_shader_parameter('tint_gain',arms[3])
 	var land=draw_mesh(self,st.commit(),Vector3.ZERO,mat)
 	land.create_trimesh_collision()
+	_land=land
 	return land
 func ground_color(_x,_z)->Color:
 	return Color('8d8a74')
@@ -1647,6 +1650,17 @@ func waterside_kit()->void:
 	var rng=RandomNumberGenerator.new()
 	rng.seed=int(spec.get('seed',1))
 	var water:float=float(spec.get('water',0.0))
+	# The ground's wet rim (Ground.gdshader): soaked up to where the water
+	# laps, darker toward the water, its top wandering along the shore so
+	# the reeds and boulders stand in wet ground rather than on dry litter.
+	var rim:float=float(spec.get('wet_rim',0.0))
+	if rim>0.0 and _land and _land.material_override is ShaderMaterial:
+		var gm:ShaderMaterial=_land.material_override
+		gm.set_shader_parameter('wet_level',water+rim)
+		gm.set_shader_parameter('wet_breakup',float(spec.get('wet_breakup',rim*.6)))
+		# Damp, not polished: at the shallow angles of a bank seen from the
+		# water a lower roughness mirrors the sky and the rim reads silver.
+		gm.set_shader_parameter('wet_gloss',float(spec.get('wet_gloss',.36)))
 	# Cover: [piece, shore distance from, to, how many, scale from, to].
 	for row in spec.get('cover',[]):
 		var m:Array=kit.mesh(row[0])
@@ -1695,6 +1709,7 @@ func waterside_kit()->void:
 			var at:Vector2=kit_spot(rng,'wood',row[2],row[3])
 			var d=shore(at.x,at.y)
 			if d<row[2] or d>row[3] or not kit_clear(at.x,at.y,4.0 if row[6] else 1.5) or kit_path(at.x,at.y): continue
+			if row[6] and not kit_tree_ok(at): continue
 			var tall=rng.randf_range(row[4],row[5])
 			if not row[6]: tall*=kit.height_of(row[0])
 			var node=kit.piece(row[0],tall)
@@ -1731,6 +1746,10 @@ func kit_path(_x:float,_z:float)->bool:
 	return false
 ## False where a kit boulder would crowd one the place already set.
 func kit_rock_ok(_at:Vector3,_tall:float)->bool:
+	return true
+## False where a kit tree's trunk would stand inside one the place already
+## planted (its billboard woods).
+func kit_tree_ok(_at:Vector2)->bool:
 	return true
 
 ## A log lies along the bank: both ends on the ground, tilted between them,
