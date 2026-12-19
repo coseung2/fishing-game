@@ -149,14 +149,15 @@ def verify_inventory(project, env, pck):
           f"{included} shader includes present")
 
 
-INCLUDE = re.compile(r"""(?m)^\s*#include\s+(["'])([^"']+)\1""")
+# Godot's shader preprocessor takes only double quotes.
+INCLUDE = re.compile(r'(?m)^\s*#include\s+"([^"]+)"')
 
 
 def include_target(path, target):
     """The res:// path an #include names: as written when absolute, else
-    beside the including file, as Godot resolves it."""
+    beside the including file, folded like Godot's simplify_path()."""
     if target.startswith("res://"):
-        return target
+        return "res://" + posixpath.normpath(target.removeprefix("res://"))
     folder = posixpath.dirname(path.removeprefix("res://"))
     return "res://" + posixpath.normpath(posixpath.join(folder, target))
 
@@ -174,7 +175,7 @@ def verify_shader_includes(project, entries):
         source = project / path.removeprefix("res://")
         if not source.is_file():
             continue
-        for _, written in INCLUDE.findall(source.read_text(errors="replace")):
+        for written in INCLUDE.findall(source.read_text(errors="replace")):
             target = include_target(path, written)
             checked += 1
             if target not in present:
@@ -211,8 +212,15 @@ def swell_twins(project):
             (SWELL_SHADER, (project / SWELL_SHADER).read_text(encoding="utf-8"), r"(?m)^float h\(", r"\Z"),
             (SWELL_SCRIPT, (project / SWELL_SCRIPT).read_text(encoding="utf-8"),
              r"(?m)^func swell_at\(", r"(?m)^static func _s_fract\(")):
-        body = text[re.search(start, text).start():]
-        body = body[:re.search(stop, body).start()]
+        begin = re.search(start, text)
+        if not begin:
+            raise SystemExit(f"{label}: swell formula marker {start!r} not found")
+        body = text[begin.start():]
+        end = re.search(stop, body)
+        if not end:
+            raise SystemExit(f"{label}: swell formula marker {stop!r} not found")
+        # A name left only in a comment does not count as used.
+        body = re.sub(r"//[^\n]*|#[^\n]*", "", body[:end.start()])
         unused = [name for name in sorted(shader) if not re.search(rf"\b{name}\b", body)]
         if unused:
             raise SystemExit(f"{label}: the swell formulas do not use {unused}")
