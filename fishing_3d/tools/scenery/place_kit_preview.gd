@@ -129,6 +129,7 @@ func _run() -> void:
 		(place._land.material_override as ShaderMaterial).set_shader_parameter('mirror_level', 0.0)
 	var ground: int = place.get_child_count()
 	var views: Array = setup['views'].duplicate()
+	_lap_time('ground')
 	var close := _shallow(place, views)
 	if close.is_empty():
 		printerr("place_kit_preview: no water 0.12 to 0.6 m deep along the bank views of ", id)
@@ -164,6 +165,7 @@ func _run() -> void:
 			own.free()
 	place.free()
 	_light(stage)
+	_lap_time('kit')
 	var shots: Array[SubViewport] = []
 	var row := SIZE.y / 4
 	var plain := water.duplicate()
@@ -177,6 +179,9 @@ func _run() -> void:
 	# water has slid back: the place's clock (swell_time) on the ground and on
 	# each view's water, as MapBase sets it every frame in the game.
 	_clock(land, lap.high)
+	# Each phase draws only the cuts it keeps: software rendering in CI takes
+	# minutes over all seven views and their mirrors.
+	_draw_only(shots, mirrors, range(shots.size() - 1))
 	for i in 8:
 		await RenderingServer.frame_post_draw
 	await create_timer(.5).timeout
@@ -184,12 +189,15 @@ func _run() -> void:
 	var images: Array[Image] = []
 	for i in shots.size() - 1:
 		images.append(shots[i].get_texture().get_image())
+	_lap_time('high')
 	_clock(land, lap.back)
+	_draw_only(shots, mirrors, [shots.size() - 1])
 	for i in 4:
 		await RenderingServer.frame_post_draw
 	await create_timer(.3).timeout
 	await RenderingServer.frame_post_draw
 	images.append(shots[-1].get_texture().get_image())
+	_lap_time('back')
 	var sheet := Image.create(SIZE.x, SIZE.y, false, Image.FORMAT_RGBA8)
 	var at := [Vector2i.ZERO, Vector2i(0, row), Vector2i(SIZE.x / 2, row), Vector2i(0, row * 2), Vector2i(SIZE.x / 2, row * 2), Vector2i(0, row * 3), Vector2i(SIZE.x / 2, row * 3)]
 	for i in images.size():
@@ -248,6 +256,20 @@ func _edge(place, from: Vector2, dir: Vector2, level: float) -> float:
 			return (k - 1) * .025 + .025 * clampf((level - last) / maxf(y - last, .000001), 0.0, 1.0)
 		last = y
 	return -1.0
+
+
+## Draw the views at these indices and their mirrors, and stop the rest
+## (their last frame stays in their textures).
+func _draw_only(shots: Array[SubViewport], mirrors: Array[SubViewport], keep: Array) -> void:
+	for i in shots.size():
+		var mode := SubViewport.UPDATE_ALWAYS if keep.has(i) else SubViewport.UPDATE_DISABLED
+		shots[i].render_target_update_mode = mode
+		mirrors[i].render_target_update_mode = mode
+
+
+## How long each step took, so a run that grows slow shows where.
+func _lap_time(step: String) -> void:
+	print("PLACE_PREVIEW_TIME %s %d ms" % [step, Time.get_ticks_msec()])
 
 
 ## The place's clock (swell_time) on the ground and every view's water.

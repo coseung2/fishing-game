@@ -417,7 +417,7 @@ def verify(work, shaders=False, look=None):
             for place, sheet in LOOK_PLACES:
                 run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
                     "--script", "tools/scenery/place_kit_preview.gd", "++", place,
-                    str(look / f"{sheet}_forward_plus.png"), display=True, limit=300,
+                    str(look / f"{sheet}_forward_plus.png"), display=True, limit=420,
                     marker=[rf"(?m)^PLACE_PREVIEW_SHALLOW {place} at=\S+ depth=0\.\d+ light=\d\.\d+ lit=\d\.\d+ peak=\d+$",
                             rf"(?m)^PLACE_PREVIEW_SWASH {place} at=\S+ rise=\d+\.\dcm travel=\d+\.\dcm$",
                             rf"(?m)^PLACE_PREVIEW {place} cover=[1-9]\d* pieces=[1-9]\d* OK$"])
