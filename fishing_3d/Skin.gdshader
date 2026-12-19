@@ -31,6 +31,10 @@ uniform float iridescence=.5;
 uniform float fin=0.; // 1 on the fins: thin, so light from behind shows through.
 uniform float fin_glow=.6; // How much light gets through the fin membrane.
 uniform float clearcoat=.45; // The body's wet coat.
+// Highlights drawn out along the scale rows, head to tail, and how much the
+// gloss changes from one scale to the next.
+uniform float scale_anisotropy=.35;
+uniform float scale_gloss_spread=.3;
 uniform float eye=0.; // 1 on the eyes: a hard wet glint.
 // Integer arithmetic: a float hash can round differently in neighbouring cells
 // on some GPUs and draw a hard edge between them.
@@ -118,6 +122,13 @@ void fragment(){
 	float sheen=iridescence*body*rim*free*pow(1.-facing,1.3)*(.6+.4*own_plate);
 	EMISSION+=rainbow*sheen*.22*gloss*light;
 	// Mucus: a clear wet layer over body and eye, none on the dry-looking fins.
+	// Scale rows run head to tail (UV.x), so the sun's highlight stretches
+	// along the fish, and each scale is a touch glossier or duller than its
+	// neighbours, so the flank glitters as it turns.
+	float on_scales=body*free;
+	ANISOTROPY=scale_anisotropy*on_scales;
+	ANISOTROPY_FLOW=vec2(1.,0.);
+	ROUGHNESS=clamp(roughness*(1.+scale_gloss_spread*on_scales*(hash(scale_home+23.)*2.-1.)),.04,1.);
 	CLEARCOAT=mix(clearcoat,1.,eye)*(1.-fin);
 	CLEARCOAT_ROUGHNESS=mix(.12,.03,eye);
 	if(eye>0.)ROUGHNESS=mix(roughness,.06,eye);
