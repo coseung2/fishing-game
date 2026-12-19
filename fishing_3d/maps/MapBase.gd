@@ -32,6 +32,20 @@ var place_id:='sanbit_reservoir'
 var scanned:=Fidelity.photoreal()
 ## The photoreal tier's water, swapped in for Water.gdshader when scanned.
 const REAL_WATER:='res://maps/photoreal/WaterReal.gdshader'
+## Photoreal tier: the Poly Haven plants that scenery() sets down, and how
+## stiff each one is (the nature kit's cover is 1.2, its trees 5), so they
+## bend in the place's wind as the kit's own cover does. Each one wears
+## NatureFoliage.gdshader, built from the material it was downloaded with.
+## The web keeps them still. root_cluster_01 is deadwood and never moves.
+const SWAYING:={'fern_02':1.2,'grass_medium_01':1.0,'grass_medium_02':1.0,'nettle_plant':1.2,
+	'weed_plant_02':1.0,'shrub_01':1.6,'shrub_02':2.6,'shrub_03':1.6,'shrub_04':1.6,
+	'dandelion_01':1.0}
+const FOLIAGE:='res://maps/photoreal/NatureFoliage.gdshader'
+## Places whose downloaded plants stay as they are (left untouched on request).
+const STILL_PLANTS:=['cypress_bayou']
+## The kit's leaf backlight (NatureKit.LEAF_BACKLIGHT): every swaying plant is leaves, so all its faces get it.
+const LEAF_GLOW:=Color(0.2,0.24,0.1)
+var _sway_mats:={}
 ## The photoreal look of this place, from maps/photoreal/<place_id>.json
 ## (written by tools/scenery/produce.py): ground and rock scans, the baked
 ## tree set and light/fog keys merged into weather(). Empty on the web.
@@ -848,6 +862,7 @@ func scenery(id,pos:Vector3,span:float,angle:=0.0,far:=95.0):
 		first=false
 		mesh.visibility_range_end=far
 		mesh.visibility_range_end_margin=4
+		if scanned and SWAYING.has(id) and not (place_id in STILL_PLANTS): _sway(mesh,id)
 	if first:
 		push_error('Empty scenery: '+id)
 		return pivot
@@ -865,6 +880,52 @@ func scenery(id,pos:Vector3,span:float,angle:=0.0,far:=95.0):
 	pivot.rotation.y=angle
 	pivot.position=pos
 	return pivot
+## A scenery() plant's downloaded materials as NatureFoliage, once per model
+## and surface, and windy() so set_wind() moves them. The mesh is left as it
+## is (other copies of the model share it); each copy wears the same
+## materials as overrides. Its base is y 0 in its own space, as the Poly
+## Haven plants are made, and piece_height is its top there.
+func _sway(mesh:MeshInstance3D,id:String)->void:
+	if mesh.mesh==null or not ResourceLoader.exists(FOLIAGE): return
+	var top:=maxf(mesh.get_aabb().end.y,.05)
+	for s in mesh.mesh.get_surface_count():
+		var key:='%s:%d'%[id,s]
+		if not _sway_mats.has(key):
+			_sway_mats[key]=null
+			var m:=mesh.get_active_material(s) as BaseMaterial3D
+			if m==null: continue
+			var f:=ShaderMaterial.new()
+			f.shader=load(FOLIAGE)
+			if m.albedo_texture!=null: f.set_shader_parameter('colour',m.albedo_texture)
+			f.set_shader_parameter('tint',m.albedo_color)
+			if m.normal_enabled and m.normal_texture!=null:
+				f.set_shader_parameter('relief',m.normal_texture)
+				f.set_shader_parameter('relief_strength',m.normal_scale)
+			else: f.set_shader_parameter('relief_strength',0.0)
+			f.set_shader_parameter('roughness',m.roughness)
+			var orm:=m as ORMMaterial3D
+			if orm!=null and orm.orm_texture!=null:
+				f.set_shader_parameter('roughness_map',orm.orm_texture)
+				f.set_shader_parameter('roughness_channel',Vector4(0,1,0,0))
+			elif m.roughness_texture!=null:
+				f.set_shader_parameter('roughness_map',m.roughness_texture)
+				f.set_shader_parameter('roughness_channel',_channel(m.roughness_texture_channel))
+			var cut:=m.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED
+			f.set_shader_parameter('cutoff',(m.alpha_scissor_threshold if m.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR else .5) if cut else 0.0)
+			f.set_shader_parameter('backlight',LEAF_GLOW)
+			f.set_shader_parameter('piece_height',top)
+			f.set_shader_parameter('stiffness',SWAYING[id])
+			f.set_shader_parameter('flutter',.02)
+			_sway_mats[key]=windy(f)
+		if _sway_mats[key]!=null: mesh.set_surface_override_material(s,_sway_mats[key])
+## A BaseMaterial3D texture channel as the weights NatureFoliage reads it by.
+static func _channel(c:int)->Vector4:
+	match c:
+		BaseMaterial3D.TEXTURE_CHANNEL_RED: return Vector4(1,0,0,0)
+		BaseMaterial3D.TEXTURE_CHANNEL_GREEN: return Vector4(0,1,0,0)
+		BaseMaterial3D.TEXTURE_CHANNEL_BLUE: return Vector4(0,0,1,0)
+		BaseMaterial3D.TEXTURE_CHANNEL_ALPHA: return Vector4(0,0,0,1)
+	return Vector4(1,1,1,0)/3.0
 ## One of the procedural fishing props in assets/Props.gd.
 func prop(id,pos:Vector3,angle:=0.0):
 	for item in Props.catalog():
