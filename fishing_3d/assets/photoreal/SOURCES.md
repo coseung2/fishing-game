@@ -141,3 +141,14 @@ python -I tools/scenery/produce.py cypress_bayou --rebake
 
 - `fuji_dem.bin`·`fuji_dem.json`: 후지산 정상 중심 28 km 사각 영역의 고도(지점당 uint16, 0.1 m, 기준 700 m). AWS Open Data Terrain Tiles(Terrarium, z12 ≈ 30 m; SRTM·GMTED2010·ETOPO1·각국 DEM, 출처 표기 조건)에서 `python -I tools/scenery/dem_bake.py fuji`로 구움. 타일 캐시는 `~/Sanbit-originals/dem`.
 - `sky_kloofendal_38d_partly_cloudy_puresky.hdr`: Poly Haven 2K HDR(CC0), 해 고도 37.9°, 파노라마 방위 35.95°. `maps/photoreal/fuji_lake.json`의 `hdri_yaw` 122°로 돌려 해가 장소의 해 방향(22°)에 오게 함.
+
+## 자연물 키트 (`nature/`)
+
+나무·풀·수초·고사리·통나무·그루터기·바위 GLB와 바위 텍스처 두 장(`rock_detail.webp`·`rock_normal.webp`), 목록 `kit.json`. `tools/scenery/nature/bake.mjs`가 `@threenative/procedural-environment` 0.1.28(MIT, 안의 Arbor·forest-kit·Outcrop 생성기도 João Paulo Furtado의 MIT)로 굽는다. 같은 버전·프리셋·시드면 같은 바이트가 나오므로 스크립트의 목록이 원본이다.
+
+```powershell
+cd tools/scenery/nature; npm ci --ignore-scripts; npm run bake
+```
+
+- 껍질·잎 스캔(GLB 안에 WebP로 들어 있음): Poly Haven `japanese_cedar_bark`, `jolcham_oak_bark_01`, `bark_brown_02`, `grass_medium_02`, `fern_02`, ambientCG `LeafSet016`, 모두 CC0. 소나무 잎과 껍질은 Arbor가 그린 것이다.
+- 바위 색·이끼는 정점 색, 화강암 결과 요철은 Outcrop이 만든 텍스처다(스캔 아님).

@@ -61,13 +61,19 @@ python -I tools/scenery/produce.py <장소 id>
 - 스캔은 장소당 3~4종, 나무 세트는 꼭 필요할 때만 새로 만든다. 나무 모델은 1천만 삼각형을 넘으면 굽기가 느리다.
 - 커밋하는 파일은 명세 JSON, 새 스캔·아틀라스(`assets/photoreal`)와 그 `.import`, `SOURCES.md`, `Credits.txt`, 그리고 고친 맵 코드다. `review/`는 추적하지 않는다.
 
-## 4. 보조 베이크 소스 후보 (미도입)
+## 4. 자연물 키트 (`nature/`)
 
-Poly Haven에 없는 변형이 많이 필요할 때 참고할 MIT 오픈소스. 도입 전 라이선스와 산출물 크기를 확인한다.
+진짜 3D 나무·풀·수초·고사리·통나무·바위를 GLB로 굽는다. 임포스터 아틀라스와 달리 어느 쪽에서 봐도 입체이고 그림자를 드리운다.
 
-- `@threenative/procedural-environment`: `bakeRock`, `bakeVegetation`으로 바위·해안 절벽·갈대/수초 변형 생성
-- WeedsJS: 기존 GLB에 이끼 덮기
-- `dgreenheck/ez-tree`: 수종별 LOD 나무 GLB
+```powershell
+cd tools/scenery/nature; npm ci --ignore-scripts; npm run bake
+```
+
+- 도구: `@threenative/procedural-environment` 0.1.28(MIT, 굽기 전용 개발 의존성, 게임에 실리지 않음). 목록은 `bake.mjs`의 `VEGETATION`·`ROCKS`이고, 같은 버전·프리셋·시드면 같은 바이트가 나온다. 조각을 늘릴 때는 GLB를 고치지 말고 목록에 줄을 더해 다시 굽는다.
+- 산출물: `assets/photoreal/nature/<id>.glb`(LFS), 바위 텍스처 두 장, 조각별 크기·삼각형 수를 적은 `kit.json`. 먼 LOD는 Godot 가져오기가 만든다.
+- 게임에서: `NatureKit.piece('pine', 14.0)`이 높이 14 m 소나무를 밑동이 y 0에 오게 돌려준다. 바위는 `NatureRock.gdshader`를 입고, `NatureKit.wet(node, 수면 높이)`로 물에 잠긴 부분이 젖는다.
+- 검수: CI의 `look` 아티팩트에 `nature_forward_plus.png`(위: 나무, 아래: 풀·통나무·바위, 왼쪽 회색 기둥이 1.75 m)가 있다. 로컬에서는 `godot --rendering-method forward_plus --path . --script tools/scenery/nature_preview.gd ++ review/nature.png`.
+- 아직 안 쓴 후보: WeedsJS(기존 GLB에 이끼 덮기), `dgreenheck/ez-tree`(수종별 LOD 나무).
 
 ## 5. 웹 게이트
 

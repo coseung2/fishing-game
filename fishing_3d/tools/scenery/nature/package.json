@@ -1,0 +1,12 @@
+{
+  "name": "sanbit-nature-bake",
+  "private": true,
+  "type": "module",
+  "description": "Bakes the photoreal tier's trees, cover, debris and rocks to GLB (bake time only, never shipped).",
+  "scripts": {
+    "bake": "node bake.mjs"
+  },
+  "devDependencies": {
+    "@threenative/procedural-environment": "0.1.28"
+  }
+}

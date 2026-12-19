@@ -225,7 +225,15 @@ SCRIPT_SAMPLE = "\n".join((
     'u = """\n# SWELL_F\n""" + \'\'\'\n# SWELL_G\n\'\'\' # z',
     'v = """a\\""" # SWELL_H\n""" + \'\'\'a\\\'\'\' # SWELL_I\n\'\'\' # w',
 ))
-SCRIPT_KEPT = re.sub(r" # [xyzw]$| # SWELL_B$", " ", SCRIPT_SAMPLE, flags=re.M)
+# The sample with its five comments gone and every string kept, written out
+# so the expectation does not share a pattern with the code under test.
+SCRIPT_KEPT = "\n".join((
+    'a = b // c + SWELL_A ',
+    's = "#SWELL_C" + \'#\' ',
+    't = "#a\\"SWELL_D" + \'#a\\\'SWELL_E\' ',
+    'u = """\n# SWELL_F\n""" + \'\'\'\n# SWELL_G\n\'\'\' ',
+    'v = """a\\""" # SWELL_H\n""" + \'\'\'a\\\'\'\' # SWELL_I\n\'\'\' ',
+))
 
 
 def comment_self_test():
@@ -308,9 +316,10 @@ def shader_files(project):
     return total, forward_only
 
 
-# Contact sheets (tools/fish/preview.gd) of a few fish on the software GPU,
-# so a change to how fish are drawn can be looked at, not only compiled:
-# a scaled carp, a bass, a silver needlefish and a mackerel.
+# Contact sheets on the software GPU, so a change to how fish and nature are
+# drawn can be looked at, not only compiled: tools/fish/preview.gd for a
+# scaled carp, a bass, a silver needlefish and a mackerel, and
+# tools/scenery/nature_preview.gd for the nature kit.
 LOOK_FISH = (1, 12, 65, 131)
 # The virtual screen for every Godot run; it fits tools/fish/preview.gd's
 # 2000x1000 contact sheet, so grow it with the sheet.
@@ -341,7 +350,7 @@ def verify(work, shaders=False, look=None):
             if isinstance(partial, bytes):
                 partial = partial.decode(errors="replace")
             for line in re.sub(r"\x1b\[[\d;]*m", "", partial).splitlines()[-30:]:
-                print("  " + line.replace("::", ": :"))
+                print("  " + line.replace("::", ": :"), flush=True)
             raise SystemExit(f"Godot gate failed (no exit after {limit} s)") from None
         log = re.sub(r"\x1b\[[\d;]*m", "", result.stdout)
         errors = [line for line in log.splitlines() if "ERROR:" in line]
@@ -349,7 +358,7 @@ def verify(work, shaders=False, look=None):
         missing = [m for m in markers if not re.search(m, log)]
         if result.returncode or errors or missing:
             for line in (errors[:25] + log.splitlines()[-30:]):
-                print("  " + line.replace("::", ": :"))
+                print("  " + line.replace("::", ": :"), flush=True)
             raise SystemExit(f"Godot gate failed (exit {result.returncode}, missing {missing!r})")
         for m in markers:
             print(re.search(m, log).group())
@@ -376,6 +385,10 @@ def verify(work, shaders=False, look=None):
                     "--script", "tools/fish/preview.gd", "++", str(fish),
                     str(look / f"fish_{fish}_{method}.png"), display=True, limit=300,
                     marker=r"(?m)^PREVIEW .+ OK$")
+            # The nature kit (assets/photoreal/nature) is Forward+ only.
+            run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+                "--script", "tools/scenery/nature_preview.gd", "++", str(look / "nature_forward_plus.png"),
+                display=True, limit=300, marker=r"(?m)^NATURE_PREVIEW \d+ pieces OK$")
         run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",
             "--script", "tools/ShaderCheck.gd", display=True, limit=300,
             marker=rf"(?m)^SHADER_CHECK gl_compatibility drawn={total - forward_only} "
@@ -408,7 +421,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archives", type=Path, help="Reuse the two pinned release archives offline")
     parser.add_argument("--look", type=Path, metavar="DIR",
-                        help="With --shaders, also save fish contact sheets as PNG files in DIR")
+                        help="With --shaders, also save the fish and nature contact sheets as PNG files in DIR")
     parser.add_argument("--shaders", action="store_true",
                         help="Also compile every shader on Forward+ and Compatibility (needs xvfb-run and Mesa)")
     args = parser.parse_args()

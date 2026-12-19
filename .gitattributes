@@ -19,3 +19,4 @@ fishing_3d/assets/photoreal/*_dem.bin filter=lfs diff=lfs merge=lfs -text
 *.json text eol=lf
 *.md text eol=lf
 *.py text eol=lf
+fishing_3d/assets/photoreal/nature/*.glb filter=lfs diff=lfs merge=lfs -text
