@@ -2,7 +2,8 @@ shader_type spatial;
 // renderer: forward_plus
 // Photoreal tier: the nature kit's trees and ground cover (bark and leaf
 // scans baked by tools/scenery/nature), swaying in the place's shared wind.
-// NatureKit.gd turns each baked glTF material into one of these:
+// NatureKit.gd turns each baked glTF material into one of these, and
+// MapBase.scenery() each downloaded plant's (MapBase.SWAYING):
 //   - colour: the scan, tinted by the piece's vertex colours as the glTF
 //     says it should be, its alpha cut at `cutoff` (0 for bark);
 //   - normal: the scan's relief, imported as a two-channel normal map (the
@@ -19,6 +20,11 @@ uniform sampler2D colour : source_color, hint_default_white, filter_linear_mipma
 uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float relief_strength = 1.0;
 uniform float roughness : hint_range(0.0, 1.0) = 0.85;
+// The Poly Haven plants that MapBase.scenery() sways bring their own tint
+// and roughness map (read by roughness_channel); the kit leaves both white.
+uniform vec4 tint : source_color = vec4(1.0);
+uniform sampler2D roughness_map : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec4 roughness_channel = vec4(0.0, 1.0, 0.0, 0.0);
 uniform float cutoff : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 backlight : source_color = vec3(0.0);
 // The piece's baked height in metres, so the bend runs from its base (y 0)
@@ -44,8 +50,8 @@ void vertex() {
 
 void fragment() {
 	vec4 c = texture(colour, UV);
-	ALBEDO = c.rgb * COLOR.rgb;
-	ROUGHNESS = roughness;
+	ALBEDO = c.rgb * COLOR.rgb * tint.rgb;
+	ROUGHNESS = roughness * dot(texture(roughness_map, UV), roughness_channel);
 	NORMAL_MAP = texture(relief, UV).rgb;
 	NORMAL_MAP_DEPTH = relief_strength;
 	BACKLIGHT = backlight;
