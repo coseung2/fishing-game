@@ -48,6 +48,8 @@ func _mount_model(path: String, look := {}, own := {}) -> void:
 		_player.get_animation(cycle).loop_mode = Animation.LOOP_LINEAR
 	var parts := {"Body": _skin(path, "body", 1., .62), "Eyes": _skin(path, "fins", 0., .3),
 		"Fins": _skin(path, "fins", 0., .12, .75)}
+	parts.Fins.set_shader_parameter("fin", 1.) # Light passes through on Forward+.
+	parts.Eyes.set_shader_parameter("eye", 1.)
 	for part: MeshInstance3D in _skeleton.find_children("*", "MeshInstance3D", true, false):
 		var skin: ShaderMaterial = parts[String(part.name)]
 		part.material_override = skin
