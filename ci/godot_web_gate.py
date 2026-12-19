@@ -292,7 +292,13 @@ def shader_files(project):
     return total, forward_only
 
 
-def verify(work, shaders=False):
+# Contact sheets (tools/fish/preview.gd) of a few fish on the software GPU,
+# so a change to how fish are drawn can be looked at, not only compiled:
+# a scaled carp, a bass, a silver needlefish and a mackerel.
+LOOK_FISH = (1, 12, 65, 131)
+
+
+def verify(work, shaders=False, look=None):
     project = work / "fishing_3d"
     trials, inventory = select_checks(project)
     env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"),
@@ -303,7 +309,7 @@ def verify(work, shaders=False):
         # The trials run headless; the shader check needs a real renderer, so
         # it runs on a virtual display (software Vulkan and OpenGL from Mesa).
         engine = [work / ENGINE] if not display else [
-            "xvfb-run", "-a", "-s", "-screen 0 1280x720x24", work / ENGINE]
+            "xvfb-run", "-a", "-s", "-screen 0 2048x1152x24", work / ENGINE]
         result = subprocess.run(
             [*engine, *([] if display else ["--headless"]), "--audio-driver", "Dummy", *args],
             cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -333,6 +339,15 @@ def verify(work, shaders=False):
         run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
             "--script", "tools/ShaderCheck.gd", display=True, limit=300,
             marker=rf"(?m)^SHADER_CHECK forward_plus drawn={total} skipped=0 files={total}$")
+        if look:
+            look.mkdir(parents=True, exist_ok=True)
+            sheets = [(fish, "forward_plus", "vulkan") for fish in LOOK_FISH]
+            sheets.append((LOOK_FISH[0], "gl_compatibility", "opengl3"))
+            for fish, method, driver in sheets:
+                run("--rendering-method", method, "--rendering-driver", driver,
+                    "--script", "tools/fish/preview.gd", "++", str(fish),
+                    str(look / f"fish_{fish}_{method}.png"), display=True, limit=300,
+                    marker=r"(?m)^PREVIEW .+ OK$")
         run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",
             "--script", "tools/ShaderCheck.gd", display=True, limit=300,
             marker=rf"(?m)^SHADER_CHECK gl_compatibility drawn={total - forward_only} "
@@ -364,6 +379,8 @@ def verify(work, shaders=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archives", type=Path, help="Reuse the two pinned release archives offline")
+    parser.add_argument("--look", type=Path, metavar="DIR",
+                        help="With --shaders, also save fish contact sheets as PNG files in DIR")
     parser.add_argument("--shaders", action="store_true",
                         help="Also compile every shader on Forward+ and Compatibility (needs xvfb-run and Mesa)")
     args = parser.parse_args()
@@ -373,7 +390,7 @@ def main():
         # Seconds, before the engine download: the swell's two copies agree.
         swell_twins(work / "fishing_3d")
         install(work, args.archives)
-        verify(work, args.shaders)
+        verify(work, args.shaders, args.look.resolve() if args.look else None)
 
 
 if __name__ == "__main__":
