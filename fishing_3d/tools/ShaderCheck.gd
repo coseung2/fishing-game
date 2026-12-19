@@ -14,6 +14,7 @@ extends SceneTree
 ## SHADER_CHECK <method> drawn=<n> skipped=<n> files=<n>
 
 const FRAMES := 12
+const SPLASH := "res://maps/photoreal/Splash.gd"
 const SKIP_DIRS := [".godot", ".git", "addons", "export", "build"]
 
 
@@ -79,6 +80,12 @@ func _initialize() -> void:
 			drawn += 1
 		else:
 			skipped += 1
+	# Photoreal effect nodes whose particle and foam shaders are built in
+	# code: run one splash so they compile and draw too.
+	if method == "forward_plus" and ResourceLoader.exists(SPLASH):
+		var splash = load(SPLASH).new()
+		root3d.add_child(splash)
+		splash.burst(Vector3(0, 0, 2), 1.0)
 	# Seven quads to a row, centred, with the camera far enough back to see
 	# every row: a quad off screen is never rasterised, so it would count as
 	# drawn without its fragment shader ever running.

@@ -1179,6 +1179,7 @@ func _rise(dt:float):
 		if y<-.15 and u>.1:
 			_ring_at(p,1.2)
 			_splash_at(p,-16.0)
+			splash_burst(p,.6,.6)
 			_jumper.visible=false
 			_jump={}
 	_next_rise-=dt
@@ -1265,6 +1266,19 @@ func _sound(dt:float):
 			if audible:
 				item.player.pitch_scale=motion_rng.randf_range(.94,1.06)
 				item.player.play()
+## The photoreal tier's splash (maps/photoreal/Splash.gd): droplets, fine
+## spray and a spreading foam patch where something breaks the surface.
+## force 1 is a fish falling back; share thins it for small splashes.
+## Returns false off that tier, where callers keep their own splash.
+const SPLASH:='res://maps/photoreal/Splash.gd'
+var _splash_fx # maps/photoreal/Splash.gd, built on first use.
+func splash_burst(at:Vector3,force:=1.0,share:=1.0)->bool:
+	if not scanned or not ResourceLoader.exists(SPLASH): return false
+	if _splash_fx==null:
+		_splash_fx=load(SPLASH).new()
+		add_child(_splash_fx)
+	_splash_fx.burst(at,force,share)
+	return true
 func _splash_at(p:Vector3,loud:float):
 	if not audible: return
 	if _splash==null:
