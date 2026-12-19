@@ -35,7 +35,7 @@ func _run() -> void:
 	place._seed_construction(45678)
 	place.set_wind(Vector2(.72, .68), .4)
 	place.terrain()
-	var ground := place.get_child_count()
+	var ground: int = place.get_child_count()
 	place._scan_kit()
 	var cover := 0
 	var pieces := 0
