@@ -1656,6 +1656,9 @@ func waterside_kit()->void:
 	# laps, darker toward the water, its top wandering along the shore so
 	# the reeds and boulders stand in wet ground rather than on dry litter.
 	var rim:float=float(spec.get('wet_rim',0.0))
+	# The mirror looks up from under the water; keep the bed out of its way.
+	if _land and _land.material_override is ShaderMaterial:
+		(_land.material_override as ShaderMaterial).set_shader_parameter('mirror_level',water)
 	if rim>0.0 and _land and _land.material_override is ShaderMaterial:
 		var gm:ShaderMaterial=_land.material_override
 		gm.set_shader_parameter('wet_level',water+rim)
