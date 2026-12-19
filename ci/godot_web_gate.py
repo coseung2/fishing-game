@@ -344,7 +344,7 @@ def shader_files(project):
 # LOOK_PLACES (MapBase.waterside_kit).
 LOOK_FISH = (1, 12, 65, 131)
 LOOK_PLACES = (("sanbit_reservoir", "sanbit_kit"), ("fuji_lake", "fuji_kit"), ("solgae_bend", "solgae_kit"),
-               ("mist_valley", "mist_kit"))
+               ("mist_valley", "mist_kit"), ("amazon_blackwater", "amazon_kit"))
 # The virtual screen for every Godot run; it fits tools/fish/preview.gd's
 # 2000x1000 contact sheet, so grow it with the sheet.
 SCREEN = "2048x1152x24"
@@ -430,6 +430,7 @@ def verify(work, shaders=False, look=None):
                     str(look / f"{sheet}_forward_plus.png"), display=True, limit=420,
                     marker=[rf"(?m)^PLACE_PREVIEW_SHALLOW {place} at=\S+ depth=0\.\d+ light=\d\.\d+ lit=\d\.\d+ peak=\d+$",
                             rf"(?m)^PLACE_PREVIEW_SWASH {place} at=\S+ rise=\d+\.\dcm travel=\d+\.\dcm$",
+                            rf"(?m)^PLACE_PREVIEW_HOLD {place} pieces=[1-9]\d* least=[345] in_water=0$",
                             rf"(?m)^PLACE_PREVIEW {place} cover=[1-9]\d* pieces=[1-9]\d* OK$"])
             # And the places whose look gives their shore a swash and wet rim
             # without a kit, each built whole as the game builds it: checked

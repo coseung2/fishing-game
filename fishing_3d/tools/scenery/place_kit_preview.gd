@@ -26,6 +26,10 @@ extends SceneTree
 ## travel=<cm>cm (how far the water's level and its edge along that line move
 ## between the last row's two moments, by MapBase.swash_at and the place's
 ## ground; it fails when the edge moves less than 2 cm) and
+## PLACE_PREVIEW_HOLD <place id> pieces=<nodes> least=<points> in_water=<n>
+## (_hold_check: the fewest of 5 points any boulder, log, stump or tree stands
+## on, and how much of the kit stands in the water before spawn A or B; it
+## fails under 3 points or with any in the water) and
 ## PLACE_PREVIEW <place id> cover=<instances> pieces=<nodes> OK.
 const SIZE := Vector2i(2000, 2000)
 ## The water's edge on the drawn ground (the last row's bank and how far
@@ -67,6 +71,15 @@ const PLACES := {
 			[Vector3(14.2, 2.6, -4.0), Vector3(4.0, 2.0, 45.0)],
 			[Vector3(4.8, 1.6, 10.0), Vector3(-14.0, 2.6, 16.0)],
 			[Vector3(6.4, 1.6, 55.0), Vector3(24.0, 2.6, 62.0)],
+		],
+	},
+	'amazon_blackwater': {
+		'script': 'res://maps/AmazonBlackwater.gd', 'seed': 6015, 'wind': [Vector2(-1.0, .2), .22],
+		'water': {'deep': Vector3(.022, .011, .005), 'shallow': Vector3(.09, .05, .02), 'reflect_far': Vector3(.97, .96, .92), 'reflect_near': Vector3(.8, .78, .72), 'murk': .2, 'clarity': .28, 'flow': Vector2(-.05, 0)},
+		'views': [
+			[Vector3(0.6, 2.4, 12.0), Vector3(0.0, 2.0, -80.0)],
+			[Vector3(-8.0, 1.6, 14.0), Vector3(-30.0, 1.4, 24.0)],
+			[Vector3(8.0, 1.6, 14.0), Vector3(30.0, 1.4, 25.0)],
 		],
 	},
 	'fuji_lake': {
@@ -148,6 +161,7 @@ func _run() -> void:
 	views.append([close[0], close[1]])
 	views.append([close[0], close[1]])
 	place.waterside_kit()
+	var holds := _hold_check(id, place, ground)
 	# The swash pair (the last row): of sixteen lines from the close cut's
 	# target, starting with its own line carried on, the one whose bank lets
 	# the edge travel furthest, seen close at the top of a lap and
@@ -226,7 +240,69 @@ func _run() -> void:
 	if not moves:
 		printerr("place_kit_preview: the water's edge hardly moves in the last row of ", id)
 	print("PLACE_PREVIEW %s cover=%d pieces=%d %s" % [id, cover, pieces, error_string(error)])
-	quit(0 if error == OK and cover > 0 and pieces > 0 and shows and moves else 1)
+	quit(0 if error == OK and cover > 0 and pieces > 0 and shows and moves and holds else 1)
+
+
+## Prints PLACE_PREVIEW_HOLD and returns whether the kit stands on its ground
+## and keeps off the water the angler fishes: every boulder, log, stump and
+## tree touches the ground at 3 or more of 5 points under it (the middle of its
+## footprint and four points 70% of the way to its corners, where the ground
+## reaches within 8 cm of its lowest point), and nothing of the kit, cover
+## included, stands in the water 2 to 30 m out from spawn A (spawn()) or B
+## (reset_point()) within 20 degrees either side of where the angler faces.
+func _hold_check(id: String, place, ground: int) -> bool:
+	var least := 5
+	var count := 0
+	var spots: Array[Vector3] = []
+	var k := 0
+	for child: Node in place.get_children():
+		k += 1
+		if k <= ground or child is StaticBody3D or not child is Node3D:
+			continue
+		if child is MultiMeshInstance3D:
+			var mm := (child as MultiMeshInstance3D).multimesh
+			for i in mm.instance_count:
+				spots.append((child as Node3D).transform * mm.get_instance_transform(i).origin)
+			continue
+		var box := AABB()
+		var first := true
+		for mesh: MeshInstance3D in child.find_children('*', 'MeshInstance3D', true, false):
+			var xf := Transform3D()
+			var node: Node = mesh
+			while node != place:
+				if node is Node3D:
+					xf = (node as Node3D).transform * xf
+				node = node.get_parent()
+			var part: AABB = xf * mesh.get_aabb()
+			box = part if first else box.merge(part)
+			first = false
+		if first:
+			continue
+		spots.append((child as Node3D).position)
+		var mid := box.get_center()
+		var half := box.size * .5 * .7
+		var touch := 0
+		for off: Vector2 in [Vector2.ZERO, Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			if float(place.height(mid.x + off.x * half.x, mid.z + off.y * half.z)) >= box.position.y - .08:
+				touch += 1
+		least = mini(least, touch)
+		count += 1
+	var in_water := 0
+	for stand: Dictionary in [place.spawn(), place.reset_point()]:
+		var eye: Vector3 = stand.position
+		var ahead := Vector2(-sin(float(stand.yaw)), -cos(float(stand.yaw)))
+		for at: Vector3 in spots:
+			var to := Vector2(at.x - eye.x, at.z - eye.z)
+			if to.length() < 2.0 or to.length() > 30.0 or float(place.height(at.x, at.z)) >= 0.0:
+				continue
+			if absf(ahead.angle_to(to)) <= deg_to_rad(20.0):
+				in_water += 1
+	print("PLACE_PREVIEW_HOLD %s pieces=%d least=%d in_water=%d" % [id, count, least, in_water])
+	if least < 3:
+		printerr("place_kit_preview: a kit piece stands on fewer than 3 points of the ground at ", id)
+	if in_water > 0:
+		printerr("place_kit_preview: the kit stands in the water in front of a spawn at ", id)
+	return least >= 3 and in_water == 0
 
 
 ## Draw the views at these indices and their mirrors, and stop the rest
