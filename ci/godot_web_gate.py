@@ -398,7 +398,8 @@ def verify(work, shaders=False, look=None):
                 run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
                     "--script", "tools/scenery/place_kit_preview.gd", "++", place,
                     str(look / f"{sheet}_forward_plus.png"), display=True, limit=300,
-                    marker=rf"(?m)^PLACE_PREVIEW {place} cover=[1-9]\d* pieces=[1-9]\d* OK$")
+                    marker=[rf"(?m)^PLACE_PREVIEW_SHALLOW {place} at=\S+ depth=0\.\d+ light=\d\.\d+ lit=\d\.\d+ peak=\d+$",
+                            rf"(?m)^PLACE_PREVIEW {place} cover=[1-9]\d* pieces=[1-9]\d* OK$"])
         run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",
             "--script", "tools/ShaderCheck.gd", display=True, limit=300,
             marker=rf"(?m)^SHADER_CHECK gl_compatibility drawn={total - forward_only} "

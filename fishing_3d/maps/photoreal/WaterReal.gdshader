@@ -60,8 +60,8 @@ uniform float roughness = 0.06;
 // Sunlight focused by the ripples into a moving net of bright lines on the
 // bed under shallow water (0 off). It shows on the bed seen through the
 // surface, fades in over the first few centimetres and out over a few metres
-// of depth and with murk, softens with distance and dims with the scene's
-// light, so the shallows read as shallow.
+// of depth and with murk, softens with distance and goes out at dusk, so the
+// shallows read as shallow.
 uniform float caustics = 0.0;
 
 // The colours above are authored for Compatibility's sRGB output.
@@ -223,16 +223,20 @@ void fragment() {
 	// Caustics on the bed: where the bent ray meets it, in world space, two
 	// nets at different scales drifting with the flow, brightest a hand's
 	// depth down and fading over the first few metres or in murky water, and
-	// gone where a pixel covers a cell or more (the far water).
+	// gone where a pixel covers a cell or more (the far water). They follow
+	// daylight, not the scene's brightness: a clear day's sky averages only a
+	// third or so of full scale in the mirror, so `day` is 1 from there up
+	// and falls to 0 by dusk.
 	if (caustics > 0.0) {
 		vec3 bed_w = (INV_VIEW_MATRIX * vec4(bed_r.xyz, 1.0)).xyz;
 		float below = wp.y - bed_w.y;
 		float reach = smoothstep(0.02, 0.12, below) * exp(-below * 0.5 * max(murk, 0.2) / max(clarity, 0.08));
 		float fine = 1.0 - smoothstep(0.1, 0.3, px);
-		if (reach * fine > 0.003) {
+		float day = smoothstep(0.06, 0.22, scene_light);
+		if (reach * fine * day > 0.003) {
 			vec2 q = bed_w.xz - flow * TIME * 0.6;
 			float net = caustic_net(q * 1.15, TIME * 0.9, px * 1.15 * 1.5) * (0.55 + 0.45 * caustic_net(q * 2.3 + vec2(4.1, 1.7), TIME * 1.3, px * 2.3 * 1.5));
-			behind *= 1.0 + caustics * net * reach * fine * scene_light * 2.0;
+			behind *= 1.0 + caustics * net * reach * fine * day * 3.0;
 		}
 	}
 
