@@ -237,7 +237,7 @@ func _run() -> void:
 		shot.convert(Image.FORMAT_RGBA8)
 		sheet.blit_rect(shot, Rect2i(Vector2i.ZERO, shots[i].size), at[i])
 	var error := sheet.save_png(out)
-	var shows := _caustic_check(id, close, mirrors[3], images[3], images[4], float(place.look.kit.get('caustics', 0.0)) > 0.0)
+	var shows := _caustic_check(id, close, mirrors[3], images[3], images[4], float(water.get('caustics', 0.0)) > 0.0)
 	print("PLACE_PREVIEW_SWASH %s at=%.1f,%.1f rise=%.1fcm travel=%.1fcm" % [id, lap.at.x, lap.at.y, lap.rise * 100.0, lap.travel * 100.0])
 	var moves: bool = lap.travel >= .02
 	if not moves:
