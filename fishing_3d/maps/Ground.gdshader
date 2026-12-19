@@ -24,7 +24,19 @@ uniform sampler2D alt_arm:filter_linear_mipmap,repeat_enable;
 uniform float wet_level=0.;
 uniform float wet_gloss=.14;
 uniform float wet_edge=.10;
+// Waterside places (MapBase.waterside_kit): the wet rim's top wanders by up
+// to this many metres along the shore, and the ground darkens more the
+// closer it lies to the water, with a fresher line where the last lap
+// reached (0 keeps the flat rim the tidal flat uses).
+uniform float wet_breakup=0.;
 varying vec3 wp;
+float wet_hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float wet_noise(vec2 p){
+	vec2 i=floor(p);
+	vec2 f=fract(p);
+	f=f*f*(3.-2.*f);
+	return mix(mix(wet_hash(i),wet_hash(i+vec2(1.,0.)),f.x),mix(wet_hash(i+vec2(0.,1.)),wet_hash(i+vec2(1.,1.)),f.x),f.y);
+}
 void vertex(){wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
 void fragment(){
 	vec2 a=wp.xz*main_scale;
@@ -51,8 +63,16 @@ void fragment(){
 		ROUGHNESS=arm.g;
 	}
 	if(wet_level>0.){
-		float wet=1.-smoothstep(wet_level,wet_level+wet_edge,wp.y);
-		ALBEDO*=mix(1.,.8,wet);
-		ROUGHNESS=mix(ROUGHNESS,wet_gloss,wet);
+		float top=wet_level;
+		float soak=0.;
+		float line=0.;
+		if(wet_breakup>0.){
+			top+=wet_breakup*((wet_noise(wp.xz*.45)-.5)+(wet_noise(wp.xz*2.3)-.5)*.5);
+			soak=1.-smoothstep(top-wet_breakup*2.,top,wp.y);
+			line=1.-smoothstep(0.,wet_edge*.5,abs(wp.y-top-wet_edge*.25));
+		}
+		float wet=1.-smoothstep(top,top+wet_edge,wp.y);
+		ALBEDO*=mix(1.,.8,wet)*(1.-.18*soak)*(1.-.12*line);
+		ROUGHNESS=mix(ROUGHNESS,wet_gloss,max(wet,line*.6));
 	}
 }

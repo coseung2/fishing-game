@@ -35,7 +35,7 @@
 ### 물가 자연물 키트 (`kit`)
 
 ```json
-"kit": {"seed": 37760,
+"kit": {"seed": 37760, "wet_rim": 0.22,
         "cover": [["reeds", -0.9, 0.5, 210, 0.55, 0.95], ["fern", 6.5, 14.0, 120, 0.8, 1.3]],
         "rocks": {"count": 10, "pieces": ["boulder_wet", "slab_moss"], "d": [-0.6, 0.8], "tall": [0.8, 1.7]},
         "wood": [["log", 6, 6.0, 16.0, 0.8, 1.1, false], ["pine", 14, 6.0, 20.0, 8, 13, true]],
@@ -46,6 +46,7 @@
 - `cover`: `[조각, 거리 시작, 끝, 개수, 크기 최소, 최대]`. MultiMesh로 깔린다. `cover_range`(기본 140 m)를 넘으면 그리지 않는다.
 - `rocks`: 물가에 반쯤 잠긴 바위. `tall`은 높이(m) 범위이고, 물에 잠긴 부분은 젖는다(`water`, 기본 0).
 - `wood`: `[조각, 개수, 거리 시작, 끝, 크기 최소, 최대, 나무인가]`. 나무는 크기가 높이(m)이고 줄기에 충돌체가 붙는다. 통나무는 양 끝 지면에 맞춰 기울고, 그루터기는 밑동 둘레의 가장 낮은 곳에 앉는다.
+- `wet_rim`: 수면 위로 젖은 땅이 올라오는 높이(m). 지면(`Ground.gdshader`)이 그 높이까지 어둡고 윤기 있게 젖고, 물에 가까울수록 더 짙어지며, 마지막 물결이 닿은 자리에 조금 더 짙은 선이 남는다. 젖은 띠의 윗선은 물가를 따라 `wet_breakup`(m, 기본 `wet_rim`의 0.6배)만큼 오르내린다. 없거나 0이면 지면을 그대로 둔다.
 - 물가가 어디인지는 맵이 정한다. `kit_spot(rng, 띠, 시작, 끝)`이 물가에서 그만큼 떨어진 (x, z)를, `kit_shore`가 바위 자리를, `kit_clear(x, z, 여유)`가 잔교·건물·길을 피할지, `kit_path`가 산책로인지, `kit_rock_ok`가 원래 있던 큰 바위와 겹치는지 답한다. 산빛 저수지(`Reservoir.gd`), 후지 호숫가(`maps/FujiLake.gd`), 솔개 물굽이(`maps/SolgaeBend.gd`), 물안개 계곡(`maps/MistValley.gd`)이 예다.
 
 ## 2. 찾기와 제작
@@ -90,7 +91,7 @@ cd tools/scenery/nature; npm ci --ignore-scripts; npm run bake
 - 게임에서: `NatureKit.piece('pine', 14.0)`이 높이 14 m 소나무를 밑동이 y 0에 오게 돌려준다. 바위는 `NatureRock.gdshader`를 입고, `NatureKit.wet(node, 수면 높이)`로 물에 잠긴 부분이 젖는다.
 - 바람: 나무와 피복은 `maps/photoreal/NatureFoliage.gdshader`를 입는다. 조각 밑동(y 0)은 그대로 두고 꼭대기로 갈수록 장소의 공용 바람(`maps/Wind.gdshaderinc`)으로 휘고, 잎은 따로 떤다. 나무는 갈대보다 뻣뻣하고 통나무·그루터기는 움직이지 않는다. 맵은 배치한 뒤 `NatureKit.foliage_materials()`를 `windy()`에 넘긴다. GLB의 `_WIND`·`_ROCK`·`_COVER`·`_WET` 정점 속성은 쓰지 않는다. 휘는 양은 조각 안의 높이로 정한다.
 - 배치: 많이 깔리는 피복은 `NatureKit.mesh(id)`로 메시와 조각 안 위치를 받아 MultiMesh로 깔고, 나무·바위·통나무는 `NatureKit.piece(id, 높이)`로 하나씩 둔다(나무마다 LOD가 따로 걸린다). 물가 배치는 1절의 `kit` 표와 `MapBase.waterside_kit()`이 맡는다. 지금은 산빛 저수지, 후지 호숫가, 솔개 물굽이, 물안개 계곡에 깔린다.
-- 검수: CI의 `look` 아티팩트에 `nature_forward_plus.png`(위: 나무, 아래: 풀·통나무·바위, 왼쪽 회색 기둥이 1.75 m)가 있다. 로컬에서는 `godot --rendering-method forward_plus --path . --script tools/scenery/nature_preview.gd ++ review/nature.png`. 같은 아티팩트의 `sanbit_kit_forward_plus.png`는 산빛 저수지의 실사 지면과 키트 층만 지어 그린 것이다(위: 잔교에서 본 맞은편 물가, 아래: 배에서 본 물가 두 곳, 맑은 하늘과 잔잔한 물). `fuji_kit_forward_plus.png`는 후지 호숫가를 같은 방식으로 그린 것이다(위: 호수 가운데서 본 서북쪽 물가, 아래: 서쪽과 동쪽 물가). `solgae_kit_forward_plus.png`는 솔개 물굽이다(위: 낚시 자리에서 본 물굽이, 아래: 서쪽과 동쪽 둑). `mist_kit_forward_plus.png`는 물안개 계곡이다(위: 낚시 바위에서 본 하류, 아래: 왼쪽과 오른쪽 둑). 로컬에서는 `godot --rendering-method forward_plus --path . --script tools/scenery/place_kit_preview.gd ++ <장소 id> review/<장소>_kit.png`. 새 장소를 더하면 이 스크립트의 `PLACES`와 `ci/godot_web_gate.py`의 `LOOK_PLACES`에 한 줄씩 넣는다.
+- 검수: CI의 `look` 아티팩트에 `nature_forward_plus.png`(위: 나무, 아래: 풀·통나무·바위, 왼쪽 회색 기둥이 1.75 m)가 있다. 로컬에서는 `godot --rendering-method forward_plus --path . --script tools/scenery/nature_preview.gd ++ review/nature.png`. 같은 아티팩트의 `sanbit_kit_forward_plus.png`는 산빛 저수지의 실사 지면과 키트 층만 지어 그린 것이다(위: 잔교에서 본 맞은편 물가, 아래: 배에서 본 물가 두 곳, 맑은 하늘 아래 장소 색을 입힌 실사 수면). 수면은 컷마다 거울 카메라를 따로 두어 실제 게임처럼 반사·얕은 바닥 비침·물가 거품·젖은 띠가 보이므로, 반사 대상이 무엇인지 알아볼 수 있는지와 갈대·바위 밑동이 물속 바닥에 닿아 보이는지를 이 시트로 판정한다. `fuji_kit_forward_plus.png`는 후지 호숫가를 같은 방식으로 그린 것이다(위: 호수 가운데서 본 서북쪽 물가, 아래: 서쪽과 동쪽 물가). `solgae_kit_forward_plus.png`는 솔개 물굽이다(위: 낚시 자리에서 본 물굽이, 아래: 서쪽과 동쪽 둑). `mist_kit_forward_plus.png`는 물안개 계곡이다(위: 낚시 바위에서 본 하류, 아래: 왼쪽과 오른쪽 둑). 로컬에서는 `godot --rendering-method forward_plus --path . --script tools/scenery/place_kit_preview.gd ++ <장소 id> review/<장소>_kit.png`. 새 장소를 더하면 이 스크립트의 `PLACES`와 `ci/godot_web_gate.py`의 `LOOK_PLACES`에 한 줄씩 넣는다.
 - 아직 안 쓴 후보: WeedsJS(기존 GLB에 이끼 덮기), `dgreenheck/ez-tree`(수종별 LOD 나무).
 
 ## 5. 웹 게이트

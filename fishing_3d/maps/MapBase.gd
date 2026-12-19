@@ -19,6 +19,8 @@ var mats={}
 var trees=[]
 var sun=DirectionalLight3D.new()
 var water
+## The last ground built by ground(), for the waterside wet rim.
+var _land:MeshInstance3D
 var reflection=SubViewport.new()
 var mirror=Camera3D.new()
 ## The angler may not walk further than this from the origin.
@@ -415,6 +417,7 @@ func ground(cells:int,step:float,diffuse:Texture2D,normal:Texture2D,uv:=.25,ao_s
 		mat.set_shader_parameter('tint_gain',arms[3])
 	var land=draw_mesh(self,st.commit(),Vector3.ZERO,mat)
 	land.create_trimesh_collision()
+	_land=land
 	return land
 func ground_color(_x,_z)->Color:
 	return Color('8d8a74')
@@ -1647,6 +1650,14 @@ func waterside_kit()->void:
 	var rng=RandomNumberGenerator.new()
 	rng.seed=int(spec.get('seed',1))
 	var water:float=float(spec.get('water',0.0))
+	# The ground's wet rim (Ground.gdshader): soaked up to where the water
+	# laps, darker toward the water, its top wandering along the shore so
+	# the reeds and boulders stand in wet ground rather than on dry litter.
+	var rim:float=float(spec.get('wet_rim',0.0))
+	if rim>0.0 and _land and _land.material_override is ShaderMaterial:
+		var gm:ShaderMaterial=_land.material_override
+		gm.set_shader_parameter('wet_level',water+rim)
+		gm.set_shader_parameter('wet_breakup',float(spec.get('wet_breakup',rim*.6)))
 	# Cover: [piece, shore distance from, to, how many, scale from, to].
 	for row in spec.get('cover',[]):
 		var m:Array=kit.mesh(row[0])

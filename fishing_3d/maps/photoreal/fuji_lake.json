@@ -89,6 +89,7 @@
   "ridge_autumn": 0.5,
   "kit": {
     "seed": 37760,
+    "wet_rim": 0.22,
     "cover": [
       [
         "reeds",
