@@ -64,11 +64,8 @@ const TORII:=Vector3(27,0,-25)
 
 func _ready():
 	_seed_construction(3776)
-	noise.seed=2236
-	noise.frequency=.05
 	set_wind(Vector2(.4,.9),.3)
-	ground(220,1.1,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'),.25,.55,
-		[preload('res://assets/materials/bicolour_gravel_diff.webp'),preload('res://assets/materials/bicolour_gravel_nor.webp'),.5,1.7])
+	terrain()
 	embankment()
 	shrine_island()
 	jetty()
@@ -91,6 +88,13 @@ func _ready():
 	ridges(CENTER,210,PI*.25,PI*.95,52,'3f533b',.6,140,7.0)
 	ridges(Vector3(0,0,-60),230,-PI*.3,PI*.3,20,'34472f',.5,120,13.0)
 	life()
+
+## The lake's ground: leaf litter in the woods, gravel on the promenade.
+func terrain():
+	noise.seed=2236
+	noise.frequency=.05
+	ground(220,1.1,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'),.25,.55,
+		[preload('res://assets/materials/bicolour_gravel_diff.webp'),preload('res://assets/materials/bicolour_gravel_nor.webp'),.5,1.7])
 
 ## The mountain: a concave cone, snow on its upper third in streaks down its
 ## gullies, darker volcanic rock below. Vertex colours carry the shading.
@@ -371,6 +375,9 @@ func woods():
 		gn.visibility_range_end_margin=6.0
 		reeds(fringe,'586736','7f7a48',.026,1.5)
 		reeds(susuki,'877a52','c9c1a8',.02,1.0)
+		# Real reeds, sedge and boulders round the wild shores, black pines
+		# and a few tall cedars on the bank (maps/photoreal/fuji_lake.json).
+		waterside_kit()
 	else:
 		var grass=[]
 		for i in 1800:
@@ -386,6 +393,21 @@ func woods():
 			if p.z>-12 or _on_island(p.x,p.z): continue
 			susuki.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.35).scaled(Vector3.ONE*_build_randf_range(.8,1.5)),Vector3(p.x,height(p.x,p.z)+.5,p.z)))
 		reeds(susuki,'9a8a5a','e6dcc0',.02,1.0)
+
+## The nature kit goes round the wild shores: at an angle round the lake,
+## out from its edge by about the distance wanted (a little further, since
+## the shore distance grows more slowly at the lake's long ends).
+func kit_spot(rng:RandomNumberGenerator,_band:String,d_from:float,d_to:float)->Vector2:
+	var a=rng.randf()*TAU
+	var edge=Vector2(cos(a)*100.0,sin(a)*84.0)*lake_radius(a)
+	var p=edge+edge.normalized()*rng.randf_range(d_from*1.2-1.0,d_to*1.2+1.0)
+	return Vector2(CENTER.x+p.x,CENTER.z+p.y)
+## Not on the promenade or the jetty, the island, the bridge or round the
+## torii, and only on the ground that is built.
+func kit_clear(x:float,z:float,margin:float)->bool:
+	if z>-12.0-margin or absf(x)>112.0 or z<-112.0: return false
+	if Vector2(x-34,z+18).length()<9.0+margin: return false
+	return Vector2(x-TORII.x,z-TORII.z).length()>3.0+margin
 
 func life():
 	flock(Vector3(10,22,-40),40,2,2.2,Color('4a3c30'),Color('2a221c'),1.8)

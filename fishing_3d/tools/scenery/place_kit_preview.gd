@@ -1,21 +1,35 @@
 extends SceneTree
-## The nature kit where 산빛 저수지 places it, on Forward+.
-## godot --rendering-method forward_plus --audio-driver Dummy --path . --script tools/scenery/place_kit_preview.gd ++ <output.png>
-## Builds only the reservoir's photoreal ground and its kit layer
-## (Reservoir._scan_kit: reeds, cover, boulders, deadwood and trees), not the
-## whole place, so it draws in seconds even on a software renderer, under a
-## plain sky and sun over flat water. Top: the view from the pier across the
-## water. Bottom: two stretches of bank seen from a boat. Needs a window, so
-## on a shared PC run it through tools/hidden.ps1. Prints
-## PLACE_PREVIEW sanbit_reservoir cover=<instances> pieces=<nodes> OK.
+## The nature kit where a place sets it, on Forward+.
+## godot --rendering-method forward_plus --audio-driver Dummy --path . --script tools/scenery/place_kit_preview.gd ++ [<place id>] <output.png>
+## Builds only the place's photoreal ground and its kit layer
+## (MapBase.waterside_kit: reeds, cover, boulders, deadwood and trees, by the
+## "kit" rows in maps/photoreal/<place id>.json), not the whole place, so it
+## draws in seconds even on a software renderer, under a plain sky and sun
+## over flat water. Top: the view from where the angler stands. Bottom: two
+## stretches of bank seen from a boat. The place defaults to 산빛 저수지.
+## Needs a window, so on a shared PC run it through tools/hidden.ps1. Prints
+## PLACE_PREVIEW <place id> cover=<instances> pieces=<nodes> OK.
 const SIZE := Vector2i(2000, 1000)
-const PLACE := "res://Reservoir.gd"
-## [eye, target] for each view, in the reservoir's metres.
-const VIEWS := [
-	[Vector3(0.0, 2.4, 24.0), Vector3(0.0, 2.0, -40.0)],
-	[Vector3(-18.0, 1.6, -8.0), Vector3(-38.0, 2.6, -18.0)],
-	[Vector3(16.0, 1.6, -12.0), Vector3(34.0, 2.6, -26.0)],
-]
+## Each place: its script, construction seed, wind and [eye, target] for the
+## three views, in the place's metres.
+const PLACES := {
+	'sanbit_reservoir': {
+		'script': 'res://Reservoir.gd', 'seed': 45678, 'wind': [Vector2(.72, .68), .4],
+		'views': [
+			[Vector3(0.0, 2.4, 24.0), Vector3(0.0, 2.0, -40.0)],
+			[Vector3(-18.0, 1.6, -8.0), Vector3(-38.0, 2.6, -18.0)],
+			[Vector3(16.0, 1.6, -12.0), Vector3(34.0, 2.6, -26.0)],
+		],
+	},
+	'fuji_lake': {
+		'script': 'res://maps/FujiLake.gd', 'seed': 3776, 'wind': [Vector2(.4, .9), .3],
+		'views': [
+			[Vector3(-3.0, 2.6, 11.0), Vector3(40.0, 2.0, -40.0)],
+			[Vector3(-60.0, 1.6, -70.0), Vector3(-96.0, 3.0, -80.0)],
+			[Vector3(66.0, 1.6, -56.0), Vector3(100.0, 3.0, -48.0)],
+		],
+	},
+}
 
 
 func _initialize() -> void:
@@ -24,22 +38,26 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 1:
-		printerr("Pass an output PNG.")
+	if args.size() < 1 or args.size() > 2 or (args.size() == 2 and not PLACES.has(args[0])):
+		printerr("Pass [place id] and an output PNG; places: ", PLACES.keys())
 		quit(2)
 		return
+	var id: String = args[0] if args.size() == 2 else 'sanbit_reservoir'
+	var out: String = args[-1]
+	var setup: Dictionary = PLACES[id]
 	root.size = SIZE
 	var stage := Node3D.new()
 	root.add_child(stage)
-	var place = load(PLACE).new()
+	var place = load(setup['script']).new()
+	place.place_id = id
 	# Outside the tree _enter_tree() never runs, so read the place's look
-	# (its ground scans and tints) the way the game does.
+	# (its ground scans and tints and its kit rows) the way the game does.
 	place._enter_tree()
-	place._seed_construction(45678)
-	place.set_wind(Vector2(.72, .68), .4)
+	place._seed_construction(setup['seed'])
+	place.set_wind(setup['wind'][0], setup['wind'][1])
 	place.terrain()
 	var ground: int = place.get_child_count()
-	place._scan_kit()
+	place.waterside_kit()
 	var cover := 0
 	var pieces := 0
 	var k := 0
@@ -60,9 +78,10 @@ func _run() -> void:
 	place.free()
 	_light(stage)
 	var shots: Array[SubViewport] = []
-	for i in VIEWS.size():
+	var views: Array = setup['views']
+	for i in views.size():
 		var size := Vector2i(SIZE.x, SIZE.y / 2) if i == 0 else Vector2i(SIZE.x / 2, SIZE.y / 2)
-		shots.append(_view(size, VIEWS[i][0], VIEWS[i][1], 50.0 if i == 0 else 60.0))
+		shots.append(_view(size, views[i][0], views[i][1], 50.0 if i == 0 else 60.0))
 	for i in 8:
 		await RenderingServer.frame_post_draw
 	await create_timer(.5).timeout
@@ -73,13 +92,13 @@ func _run() -> void:
 		var shot := shots[i].get_texture().get_image()
 		shot.convert(Image.FORMAT_RGBA8)
 		sheet.blit_rect(shot, Rect2i(Vector2i.ZERO, shots[i].size), at[i])
-	var error := sheet.save_png(args[0])
-	print("PLACE_PREVIEW sanbit_reservoir cover=%d pieces=%d %s" % [cover, pieces, error_string(error)])
+	var error := sheet.save_png(out)
+	print("PLACE_PREVIEW %s cover=%d pieces=%d %s" % [id, cover, pieces, error_string(error)])
 	quit(0 if error == OK and cover > 0 and pieces > 0 else 1)
 
 
-## Sky, the reservoir's evening sun raised a little so the bank is lit, and
-## still water at y 0.
+## Sky, an evening sun raised a little so the bank is lit, and still water
+## at y 0.
 func _light(stage: Node3D) -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
@@ -99,7 +118,7 @@ func _light(stage: Node3D) -> void:
 	stage.add_child(sun)
 	var water := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(240, 240)
+	plane.size = Vector2(320, 320)
 	water.mesh = plane
 	var wet := StandardMaterial3D.new()
 	wet.albedo_color = Color(0.06, 0.1, 0.09)
