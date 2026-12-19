@@ -57,6 +57,11 @@ uniform float refraction = 0.035;
 // How far the ripples bend the mirror image, in screen units.
 uniform float mirror_wobble = 0.028;
 uniform float roughness = 0.06;
+// Sunlight focused by the ripples into a moving net of bright lines on the
+// bed under shallow water (0 off). It shows on the bed seen through the
+// surface, fades in over the first few centimetres and out with depth and
+// murk, and dims with the scene's light, so the shallows read as shallow.
+uniform float caustics = 0.0;
 
 // The colours above are authored for Compatibility's sRGB output.
 vec3 lin(vec3 c) {
@@ -64,6 +69,33 @@ vec3 lin(vec3 c) {
 }
 
 #include "res://maps/Swell.gdshaderinc"
+
+// The caustic net: the edges of a drifting Voronoi pattern (where the two
+// nearest cell points are equally near), sharpened into thin bright lines.
+vec2 caustic_hash(vec2 p) {
+	p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+	return fract(sin(p) * 43758.5453);
+}
+float caustic_net(vec2 p, float t) {
+	vec2 cell = floor(p);
+	vec2 f = fract(p);
+	float d1 = 8.0;
+	float d2 = 8.0;
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			vec2 g = vec2(float(x), float(y));
+			vec2 o = 0.5 + 0.42 * sin(t + 6.2831 * caustic_hash(cell + g));
+			float d = length(g + o - f);
+			if (d < d1) {
+				d2 = d1;
+				d1 = d;
+			} else if (d < d2) {
+				d2 = d;
+			}
+		}
+	}
+	return 1.0 - smoothstep(0.0, 0.16, d2 - d1);
+}
 
 // Crossing wind-wave trains (the same bearings and lengths as
 // Water.gdshader's), as a height gradient in metres per metre. Each train
@@ -177,6 +209,27 @@ void fragment() {
 	}
 	vec3 behind = textureLod(screen_tex, uv_r, 0.0).rgb;
 
+	// How bright the scene is (the mirror's average), for the foam and the
+	// caustics, so neither glows at night.
+	vec3 sky_avg = (texture(surface, vec2(0.25, 0.3)).rgb + texture(surface, vec2(0.75, 0.3)).rgb
+		+ texture(surface, vec2(0.25, 0.7)).rgb + texture(surface, vec2(0.75, 0.7)).rgb) * 0.25;
+	float scene_light = clamp(dot(lin(sky_avg), vec3(0.2126, 0.7152, 0.0722)) * 1.6 + 0.05, 0.05, 1.2);
+
+	// Caustics on the bed: where the bent ray meets it, in world space, two
+	// nets at different scales drifting with the flow, brightest a hand's
+	// depth down and gone by about two metres or in murky water.
+	if (caustics > 0.0) {
+		vec3 bed_w = (INV_VIEW_MATRIX * vec4(bed_r.xyz, 1.0)).xyz;
+		float below = wp.y - bed_w.y;
+		float reach = smoothstep(0.02, 0.15, below) * exp(-below * 1.1 * max(murk, 0.2) / max(clarity, 0.08));
+		if (reach > 0.003) {
+			vec2 q = bed_w.xz - flow * TIME * 0.6;
+			float net = caustic_net(q * 1.15, TIME * 0.9) * (0.55 + 0.45 * caustic_net(q * 2.3 + vec2(4.1, 1.7), TIME * 1.3));
+			float fine = 1.0 - smoothstep(0.02, 0.06, px);
+			behind *= 1.0 + caustics * net * reach * fine * scene_light * 1.6;
+		}
+	}
+
 	// Beer-Lambert along the path through the water, toward the water's own
 	// colour: shallow tint near the top, deep tint as the light runs out.
 	vec3 sigma = absorb * mix(3.0, 1.0, clamp(murk, 0.0, 1.0)) / max(clarity, 0.08);
@@ -196,15 +249,11 @@ void fragment() {
 	vec3 color = mix(under, refl, fresnel * edge);
 
 	// Foam laps where the water thins to nothing, breaking up with noise,
-	// and a darker wet line just inside it. Lit by how bright the scene is
-	// (the mirror's average), so it never glows at night.
+	// and a darker wet line just inside it, lit by the scene's light.
 	float lap = 0.55 + 0.45 * sin(TIME * 1.4 + dot(wp.xz, vec2(0.7, 0.45)) + 3.0 * n(drift * 0.6));
 	float breakup = smoothstep(0.35, 0.75, n(drift * 2.6 + vec2(TIME * 0.3, 0.0)) * 0.7 + n(drift * 7.1 - TIME * 0.2) * 0.3);
 	float band = 1.0 - smoothstep(0.01, 0.12 + 0.1 * lap, thick);
 	float foam = band * breakup * lap * shore_foam * 2.0;
-	vec3 sky_avg = (texture(surface, vec2(0.25, 0.3)).rgb + texture(surface, vec2(0.75, 0.3)).rgb
-		+ texture(surface, vec2(0.25, 0.7)).rgb + texture(surface, vec2(0.75, 0.7)).rgb) * 0.25;
-	float scene_light = clamp(dot(lin(sky_avg), vec3(0.2126, 0.7152, 0.0722)) * 1.6 + 0.05, 0.05, 1.2);
 	color = mix(color, vec3(0.82, 0.84, 0.82) * scene_light, clamp(foam, 0.0, 0.85));
 	float wet = (1.0 - smoothstep(0.0, shore_fade * 0.25, thick)) * (1.0 - band);
 	color *= 1.0 - 0.12 * wet;
