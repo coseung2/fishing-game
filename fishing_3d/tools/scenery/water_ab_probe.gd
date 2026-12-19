@@ -146,6 +146,10 @@ func _run() -> void:
 		spans.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
 	elif options.has('from') and options.has('to'):
 		spans.append(Vector2(float(options['from']), float(options['to'])))
+		if spans[0].x > spans[0].y:
+			printerr("water_ab_probe: from= is after to=")
+			quit(2)
+			return
 	else:
 		printerr("water_ab_probe: give spans=<from>-<to>,... or from=<s> to=<s>")
 		quit(2)
@@ -280,7 +284,13 @@ func _run() -> void:
 	var shown_start := false
 	var good := true
 	var span := -1
-	var drawing := not skip
+	# With skip=1 the views (and the place's mirror) wait until a little
+	# before a span; a span that starts at once is drawn from the first frame.
+	var drawing := not skip or spans[0].x - AHEAD - edge <= 0.0
+	if not drawing:
+		world.reflection.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	for view in views:
+		view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if drawing else SubViewport.UPDATE_DISABLED
 	while frame < most:
 		world.reflect_lake(eyes[0])
 		await RenderingServer.frame_post_draw
@@ -310,6 +320,7 @@ func _run() -> void:
 			drawing = near
 			for view in views:
 				view.render_target_update_mode = mode
+			world.reflection.render_target_update_mode = mode
 		var inside := -1
 		for k in range(span + 1, spans.size()):
 			if now >= spans[k].x - edge and now <= spans[k].y + edge:
@@ -318,8 +329,9 @@ func _run() -> void:
 		if inside < 0:
 			continue
 		if not was_on:
-			# A span begun before the views were drawing (one at 0, say): its
-			# first frames are not looked at, and the span reports SHORT.
+			# A span begun before the views were drawing (one that starts
+			# within AHEAD of a later clock, say): its first frames are not
+			# looked at, and the span reports SHORT.
 			continue
 		var mark: Dictionary = seen[inside]
 		var shots: Array[Image] = []
