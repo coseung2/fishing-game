@@ -201,25 +201,32 @@ NUMBER = re.compile(r"-?(?:\d+\.\d*|\.\d+|\d+)(?:[eE]-?\d+)?")
 SHADER_COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 # A GDScript string is matched first so a `#` inside it is not taken for a
 # comment; the callback keeps strings and drops comments.
-SCRIPT_TOKEN = re.compile(r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|#[^\n]*""")
+SCRIPT_TOKEN = re.compile(r'''"""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\'|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|#[^\n]*''')
 
 
-def strip_comments(text, script):
-    """Code without comments: GLSL `//` and `/* */`, or GDScript `#`."""
-    if script:
-        return SCRIPT_TOKEN.sub(lambda m: "" if m.group().startswith("#") else m.group(), text)
+def strip_shader_comments(text):
+    """Shader code without its `//` and `/* */` comments."""
     return SHADER_COMMENT.sub("", text)
+
+
+def strip_gdscript_comments(text):
+    """GDScript without its `#` comments; strings, triple-quoted ones too, stay."""
+    return SCRIPT_TOKEN.sub(lambda m: "" if m.group().startswith("#") else m.group(), text)
 
 
 def comment_self_test():
     """The stripping itself, so a change to it cannot quietly pass or fail
     the swell check."""
-    shader = strip_comments("#define A 1\nx = SWELL_A; // SWELL_B\ny /* SWELL_C\n */ = 2;", script=False)
-    script = strip_comments('a = b // c + SWELL_A # SWELL_B\ns = "#SWELL_C" + \'#\' # x', script=True)
+    shader = strip_shader_comments("#define A 1\nx = SWELL_A; // SWELL_B\ny /* SWELL_C\n */ = 2;")
+    script = strip_gdscript_comments(
+        'a = b // c + SWELL_A # SWELL_B\ns = "#SWELL_C" + \'#\' # x\n'
+        't = "q\\"#SWELL_D" # y\nu = """\n# SWELL_E\n""" + \'\'\'\n# SWELL_F\n\'\'\' # z')
     expect = (("#define A 1" in shader and "SWELL_A" in shader
                and "SWELL_B" not in shader and "SWELL_C" not in shader),
               ("b // c + SWELL_A" in script and '"#SWELL_C"' in script and "'#'" in script
-               and "SWELL_B" not in script and "# x" not in script))
+               and '"q\\"#SWELL_D"' in script and "# SWELL_E" in script and "# SWELL_F" in script
+               and "SWELL_B" not in script and "# x" not in script and "# y" not in script
+               and "# z" not in script))
     if not all(expect):
         raise SystemExit(f"comment stripping broke: shader {shader!r}, script {script!r}")
 
@@ -252,7 +259,7 @@ def swell_twins(project):
             if not end:
                 raise SystemExit(f'{label}: end marker "{stop}" not found')
             body = body[:end.start()]
-        body = strip_comments(body, gdscript)
+        body = (strip_gdscript_comments if gdscript else strip_shader_comments)(body)
         unused = [name for name in sorted(shader) if not re.search(rf"\b{name}\b", body)]
         if unused:
             raise SystemExit(f"{label}: the swell formulas do not use {unused}")
@@ -296,6 +303,9 @@ def shader_files(project):
 # so a change to how fish are drawn can be looked at, not only compiled:
 # a scaled carp, a bass, a silver needlefish and a mackerel.
 LOOK_FISH = (1, 12, 65, 131)
+# The virtual screen for every Godot run; it fits tools/fish/preview.gd's
+# 2000x1000 contact sheet, so grow it with the sheet.
+SCREEN = "2048x1152x24"
 
 
 def verify(work, shaders=False, look=None):
@@ -309,7 +319,7 @@ def verify(work, shaders=False, look=None):
         # The trials run headless; the shader check needs a real renderer, so
         # it runs on a virtual display (software Vulkan and OpenGL from Mesa).
         engine = [work / ENGINE] if not display else [
-            "xvfb-run", "-a", "-s", "-screen 0 2048x1152x24", work / ENGINE]
+            "xvfb-run", "-a", "-s", f"-screen 0 {SCREEN}", work / ENGINE]
         result = subprocess.run(
             [*engine, *([] if display else ["--headless"]), "--audio-driver", "Dummy", *args],
             cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -384,6 +394,8 @@ def main():
     parser.add_argument("--shaders", action="store_true",
                         help="Also compile every shader on Forward+ and Compatibility (needs xvfb-run and Mesa)")
     args = parser.parse_args()
+    if args.look and not args.shaders:
+        parser.error("--look needs --shaders")
     with tempfile.TemporaryDirectory(prefix="fishing-gate-") as tmp:
         work = Path(tmp)
         copy_project(work)
