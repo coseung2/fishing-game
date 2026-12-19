@@ -26,11 +26,12 @@ extends SceneTree
 ## travel=<cm>cm (how far the water's level and its edge along that line move
 ## between the last row's two moments, by MapBase.swash_at and the place's
 ## ground; it fails when the edge moves less than 2 cm) and
-## PLACE_PREVIEW_HOLD <place id> pieces=<nodes> least=<points> stands=<n>
-## in_water=<n> (_hold_check: the fewest of 5 points any boulder, log, stump
-## or tree stands on, how many places the angler stands were looked from, and
-## how much of the kit stands in the water before them; it fails under 3
-## points or with any in the water) and
+## PLACE_PREVIEW_HOLD <place id> pieces=<nodes> least=<points> out=<n>
+## seen=<a>/<left>/<right> (_hold_check: the fewest points of the drawn ground
+## any boulder, log, stump or tree stands on, how much of the kit stands more
+## than 1 m out in the water, and how much of it spawn A and the left and right
+## bank cuts look at; it fails under 3 points, with any out in the water, or
+## when the left or right cut sees none) and
 ## PLACE_PREVIEW <place id> cover=<instances> pieces=<nodes> OK.
 const SIZE := Vector2i(2000, 2000)
 ## The water's edge on the drawn ground (the last row's bank and how far
@@ -77,9 +78,6 @@ const PLACES := {
 	'amazon_blackwater': {
 		'script': 'res://maps/AmazonBlackwater.gd', 'seed': 6015, 'wind': [Vector2(-1.0, .2), .22],
 		'water': {'deep': Vector3(.022, .011, .005), 'shallow': Vector3(.09, .05, .02), 'reflect_far': Vector3(.97, .96, .92), 'reflect_near': Vector3(.8, .78, .72), 'murk': .2, 'clarity': .28, 'flow': Vector2(-.05, 0)},
-		# Where the angler comes down to the water either side of the dock,
-		# past the low clumps nearest it, facing the river.
-		'sides': [[Vector3(-16.0, .6, 19.1), 0.0], [Vector3(16.0, .6, 25.3), 0.0]],
 		'views': [
 			[Vector3(0.6, 2.4, 12.0), Vector3(0.0, 2.0, -80.0)],
 			[Vector3(-8.0, 1.6, 14.0), Vector3(-30.0, 1.4, 24.0)],
@@ -165,7 +163,7 @@ func _run() -> void:
 	views.append([close[0], close[1]])
 	views.append([close[0], close[1]])
 	place.waterside_kit()
-	var holds := _hold_check(id, place, ground, setup.get('sides', []))
+	var holds := _hold_check(id, place, ground, setup['views'])
 	# The swash pair (the last row): of sixteen lines from the close cut's
 	# target, starting with its own line carried on, the one whose bank lets
 	# the edge travel furthest, seen close at the top of a lap and
@@ -248,15 +246,19 @@ func _run() -> void:
 
 
 ## Prints PLACE_PREVIEW_HOLD and returns whether the kit stands on its ground
-## and keeps off the water the angler fishes: every boulder, log, stump and
-## tree touches the ground at 3 or more of 5 points under it (the middle of its
-## footprint and four points 70% of the way to its corners, where the ground
-## reaches within 8 cm of its lowest point), and nothing of the kit, cover
-## included, stands in the water 2 to 30 m out from where the angler stands
-## within 20 degrees either side of where they face: spawn A (spawn()), B
-## (reset_point(), where it is not the same spot) and the place's approach
-## sides (its PLACES "sides", [position, yaw] each).
-func _hold_check(id: String, place, ground: int, sides: Array) -> bool:
+## and keeps the water open. Grounding is measured on the ground mesh the
+## shaders draw (ShoreLap.ground_y, the triangles of MapBase._land, under the
+## water too), at each boulder's, log's, stump's and tree's own bottom: the
+## lowest of its vertices in each quarter round the middle of its lowest band
+## (the bottom 12% of its height, 10 cm at least), and the vertex of that
+## band nearest its middle. A point touches where the drawn ground reaches
+## within 8 cm of it (or buries it); every piece must touch at 3 or more. Open water: nothing of the kit, cover included, may stand more than
+## 1 m out from the waterline (shore() under -1). Each viewpoint, spawn A
+## (spawn()) and the sheet's left and right bank cuts (views 2 and 3, the
+## angler coming down to either side), counts the kit 2 to 40 m along its
+## line of sight within 25 degrees either side; the left and right ones must
+## each see some, so the open-water rule is checked where the kit is.
+func _hold_check(id: String, place, ground: int, views: Array) -> bool:
 	var least := 5
 	var count := 0
 	var spots: Array[Vector3] = []
@@ -270,51 +272,74 @@ func _hold_check(id: String, place, ground: int, sides: Array) -> bool:
 			for i in mm.instance_count:
 				spots.append((child as Node3D).transform * mm.get_instance_transform(i).origin)
 			continue
-		var box := AABB()
-		var first := true
+		var points := PackedVector3Array()
 		for mesh: MeshInstance3D in child.find_children('*', 'MeshInstance3D', true, false):
+			# The nearest level of detail only: the farther ones are the same
+			# piece, coarser.
+			if mesh.mesh == null or mesh.visibility_range_begin > 0.0:
+				continue
 			var xf := Transform3D()
 			var node: Node = mesh
 			while node != place:
 				if node is Node3D:
 					xf = (node as Node3D).transform * xf
 				node = node.get_parent()
-			var part: AABB = xf * mesh.get_aabb()
-			box = part if first else box.merge(part)
-			first = false
-		if first:
+			for surface in mesh.mesh.get_surface_count():
+				for v: Vector3 in mesh.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+					points.append(xf * v)
+		if points.is_empty():
 			continue
 		spots.append((child as Node3D).position)
-		var mid := box.get_center()
-		var half := box.size * .5 * .7
+		var low := INF
+		var high := -INF
+		for v in points:
+			low = minf(low, v.y)
+			high = maxf(high, v.y)
+		var band := maxf(.1, (high - low) * .12)
+		var mid := Vector2.ZERO
+		var ring := PackedVector3Array()
+		for v in points:
+			if v.y <= low + band:
+				ring.append(v)
+				mid += Vector2(v.x, v.z)
+		mid /= ring.size()
+		var feet: Array[Vector3] = [Vector3(0, INF, 0), Vector3(0, INF, 0), Vector3(0, INF, 0), Vector3(0, INF, 0), ring[0]]
+		for v in ring:
+			var quarter := (1 if v.x >= mid.x else 0) + (2 if v.z >= mid.y else 0)
+			if v.y < feet[quarter].y:
+				feet[quarter] = v
+			if Vector2(v.x - mid.x, v.z - mid.y).length() < Vector2(feet[4].x - mid.x, feet[4].z - mid.y).length():
+				feet[4] = v
 		var touch := 0
-		for off: Vector2 in [Vector2.ZERO, Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-			if float(place.height(mid.x + off.x * half.x, mid.z + off.y * half.z)) >= box.position.y - .08:
+		for foot in feet:
+			if foot.y != INF and _shore.ground_y(place, Vector2(foot.x, foot.z)) >= foot.y - .08:
 				touch += 1
 		least = mini(least, touch)
 		count += 1
-	var stands: Array[Dictionary] = [place.spawn()]
-	var back: Dictionary = place.reset_point()
-	if not (back.position as Vector3).is_equal_approx(stands[0].position):
-		stands.append(back)
-	for side: Array in sides:
-		stands.append({'position': side[0], 'yaw': side[1]})
-	var in_water := 0
-	for stand: Dictionary in stands:
-		var eye: Vector3 = stand.position
-		var ahead := Vector2(-sin(float(stand.yaw)), -cos(float(stand.yaw)))
-		for at: Vector3 in spots:
-			var to := Vector2(at.x - eye.x, at.z - eye.z)
-			if to.length() < 2.0 or to.length() > 30.0 or float(place.height(at.x, at.z)) >= 0.0:
-				continue
-			if absf(ahead.angle_to(to)) <= deg_to_rad(20.0):
-				in_water += 1
-	print("PLACE_PREVIEW_HOLD %s pieces=%d least=%d stands=%d in_water=%d" % [id, count, least, stands.size(), in_water])
+	var out := 0
+	for at in spots:
+		if float(place.shore(at.x, at.z)) < -1.0:
+			out += 1
+	var lines: Array = [[place.spawn().position, place.spawn().position + Basis(Vector3.UP, float(place.spawn().yaw)) * Vector3.FORWARD]]
+	lines.append_array(views.slice(1, 3))
+	var seen: Array[int] = []
+	for line: Array in lines:
+		var eye := Vector2(line[0].x, line[0].z)
+		var ahead := (Vector2(line[1].x, line[1].z) - eye).normalized()
+		var n := 0
+		for at in spots:
+			var to := Vector2(at.x, at.z) - eye
+			if to.length() >= 2.0 and to.length() <= 40.0 and absf(ahead.angle_to(to)) <= deg_to_rad(25.0):
+				n += 1
+		seen.append(n)
+	print("PLACE_PREVIEW_HOLD %s pieces=%d least=%d out=%d seen=%d/%d/%d" % [id, count, least, out, seen[0], seen[1], seen[2]])
 	if least < 3:
-		printerr("place_kit_preview: a kit piece stands on fewer than 3 points of the ground at ", id)
-	if in_water > 0:
-		printerr("place_kit_preview: the kit stands in the water in front of where the angler stands at ", id)
-	return least >= 3 and in_water == 0
+		printerr("place_kit_preview: a kit piece stands on fewer than 3 points of the drawn ground at ", id)
+	if out > 0:
+		printerr("place_kit_preview: the kit stands more than 1 m out in the water at ", id)
+	if seen[1] == 0 or seen[2] == 0:
+		printerr("place_kit_preview: the left or right bank cut sees none of the kit at ", id)
+	return least >= 3 and out == 0 and seen[1] > 0 and seen[2] > 0
 
 
 ## Draw the views at these indices and their mirrors, and stop the rest
