@@ -311,7 +311,7 @@ func _banks_extra():
 const MOSS_SETS:=6
 func _moss_set(i:int)->Vector2:
 	var a:=-1.1+i*.45
-	if scanned: return pool_point(a,.6)
+	if scanned: return pool_point(a,1.2)
 	return Vector2(sin(a)*30.0,-14.0+cos(a)*36.0)
 
 ## The nature kit round the pool: at an angle round the bend, out from its

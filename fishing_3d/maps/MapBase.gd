@@ -1706,6 +1706,7 @@ func waterside_kit()->void:
 			var at:Vector2=kit_spot(rng,'wood',row[2],row[3])
 			var d=shore(at.x,at.y)
 			if d<row[2] or d>row[3] or not kit_clear(at.x,at.y,4.0 if row[6] else 1.5) or kit_path(at.x,at.y): continue
+			if row[6] and not kit_tree_ok(at): continue
 			var tall=rng.randf_range(row[4],row[5])
 			if not row[6]: tall*=kit.height_of(row[0])
 			var node=kit.piece(row[0],tall)
@@ -1742,6 +1743,10 @@ func kit_path(_x:float,_z:float)->bool:
 	return false
 ## False where a kit boulder would crowd one the place already set.
 func kit_rock_ok(_at:Vector3,_tall:float)->bool:
+	return true
+## False where a kit tree's trunk would stand inside one the place already
+## planted (its billboard woods).
+func kit_tree_ok(_at:Vector2)->bool:
 	return true
 
 ## A log lies along the bank: both ends on the ground, tilted between them,
