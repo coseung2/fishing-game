@@ -951,6 +951,8 @@ func wind_gust(at:Vector3,t:=-1.0)->float:
 	return clampf(_w_noise(s)*.62+_w_noise(s*2.3+7.0)*.28+_w_noise(s*5.3+3.0)*.1,0.0,1.0)
 ## Materials that run on the place's clock (swell_time): the water when its
 ## swell moves, and the shore foam (shaded() adds any shader that has one).
+## Built once with the place; anything that rebuilds or resets it must
+## clear() this too, or dead materials keep getting the clock every frame.
 var _swell_mats:Array[ShaderMaterial]=[]
 ## The clock the swell runs on: swell_at's default, and the water's
 ## swell_time, so things that ride the waves can match the drawn surface.
@@ -967,7 +969,7 @@ func swell_at(x:float,z:float,t:=-1.0)->float:
 	return k*(sin(x*.11+z*.19-t*.9)*.5
 		+sin(-x*.23+z*.07-t*1.3)*.3
 		+sin(x*.05-z*.29-t*1.7+2.0*_s_noise(x*.031,z*.031))*.2)*m
-## h() in Water.gdshader and Swell.gdshaderinc.
+## h() in maps/Swell.gdshaderinc.
 static func _s_hash(x:float,y:float)->float:
 	var a:=_s_fract(x*.1031)
 	var b:=_s_fract(y*.1031)
@@ -979,7 +981,7 @@ static func _s_hash(x:float,y:float)->float:
 	return _s_fract((a+b)*c)
 static func _s_fract(v:float)->float:
 	return v-floorf(v)
-## n() in Water.gdshader and Swell.gdshaderinc: smooth value noise.
+## n() in maps/Swell.gdshaderinc: smooth value noise.
 static func _s_noise(x:float,y:float)->float:
 	var ix:=floorf(x)
 	var iy:=floorf(y)

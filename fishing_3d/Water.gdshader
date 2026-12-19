@@ -13,10 +13,6 @@ uniform vec3 reflect_near = vec3(0.86, 0.93, 0.94);
 // Current in metres per second (rivers) and swell height in metres (sea).
 uniform vec2 flow = vec2(0.0);
 uniform float swell = 0.0;
-// The swell runs on the place's own clock, set each frame by MapBase, so the
-// bobber, the floats and the ripples (MapBase.swell_at) ride the drawn waves.
-// TIME starts with the engine and stops while the window is minimised.
-uniform float swell_time = 0.0;
 // How much of the bed shows through close water: 0 tea-dark, 1 the default.
 uniform float murk = 1.0;
 // How much of the bed shows through at all: 1 for clear lakes, low for
@@ -41,22 +37,9 @@ vec3 lin(vec3 c) {
 }
 #endif
 
-float h(vec2 p) {
-	vec3 q = fract(p.xyx * 0.1031);
-	q += dot(q, q.yzx + 33.33);
-	// Back under 1 before the last product: it stays small, so the GPU's
-	// float32 and MapBase's float64 copy (_s_hash) round it the same way.
-	q = fract(q);
-	return fract((q.x + q.y) * q.z);
-}
-
-float n(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x),
-		mix(h(i + vec2(0.0, 1.0)), h(i + 1.0), f.x), f.y);
-}
+// h(), n(), swell_time and the swell itself (swell_shape), shared with the
+// shore foam and the photoreal water so they all ride the same waves.
+#include "res://maps/Swell.gdshaderinc"
 
 // A sum of wave trains in different directions and lengths, each bent by
 // noise. One train alone draws straight parallel crests (the old look: the
@@ -91,10 +74,7 @@ void vertex() {
 	if (swell > 0.0) {
 		// Three swells from different bearings, their height varying across
 		// the sea, so the rolls never line up into a regular corrugation.
-		float m = 0.65 + 0.7 * n(wp.xz * 0.013 + vec2(swell_time * 0.02, 0.0));
-		float s = (sin(dot(wp.xz, vec2(0.11, 0.19)) - swell_time * 0.9) * 0.5
-			+ sin(dot(wp.xz, vec2(-0.23, 0.07)) - swell_time * 1.3) * 0.3
-			+ sin(dot(wp.xz, vec2(0.05, -0.29)) - swell_time * 1.7 + 2.0 * n(wp.xz * 0.031)) * 0.2) * m;
+		float s = swell_shape(wp.xz, swell_time);
 		VERTEX.y += swell * s;
 		wp.y += swell * s;
 	}

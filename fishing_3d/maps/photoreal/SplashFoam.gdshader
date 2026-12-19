@@ -12,7 +12,7 @@ uniform float age = 0.0; // 0 at the splash, 1 when it is gone.
 uniform float seed = 0.0;
 uniform float swell = 0.0; // The place's swell, as WaterReal's.
 
-#include "res://maps/photoreal/Swell.gdshaderinc"
+#include "res://maps/Swell.gdshaderinc"
 
 void vertex() {
 	if (swell > 0.0) {
