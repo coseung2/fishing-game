@@ -958,6 +958,16 @@ var _swell_mats:Array[ShaderMaterial]=[]
 ## swell_time, so things that ride the waves can match the drawn surface.
 func swell_clock()->float:
 	return _clock
+## The swell's numbers, the same SWELL_* constants as maps/Swell.gdshaderinc
+## (ci/godot_web_gate.py checks the two match): change both together.
+const SWELL_DIR_A:=Vector2(.11,.19)
+const SWELL_DIR_B:=Vector2(-.23,.07)
+const SWELL_DIR_C:=Vector2(.05,-.29)
+const SWELL_SPEED:=Vector3(.9,1.3,1.7)
+const SWELL_WEIGHT:=Vector3(.5,.3,.2)
+const SWELL_MIX:=Vector4(.65,.7,.013,.02)
+const SWELL_BEND:=Vector2(2.0,.031)
+const SWELL_HASH:=Vector2(.1031,33.33)
 ## Height of the sea swell at a point, as Water.gdshader and WaterReal draw it:
 ## the same three swells and the same noise (h, n), so whatever rides the
 ## waves sits on the surface as it is drawn.
@@ -965,16 +975,17 @@ func swell_at(x:float,z:float,t:=-1.0)->float:
 	var k:=swell
 	if k<=0.0: return 0.0
 	if t<0: t=_clock
-	var m:=.65+.7*_s_noise(x*.013+t*.02,z*.013)
-	return k*(sin(x*.11+z*.19-t*.9)*.5
-		+sin(-x*.23+z*.07-t*1.3)*.3
-		+sin(x*.05-z*.29-t*1.7+2.0*_s_noise(x*.031,z*.031))*.2)*m
+	var m:=SWELL_MIX.x+SWELL_MIX.y*_s_noise(x*SWELL_MIX.z+t*SWELL_MIX.w,z*SWELL_MIX.z)
+	return k*(sin(x*SWELL_DIR_A.x+z*SWELL_DIR_A.y-t*SWELL_SPEED.x)*SWELL_WEIGHT.x
+		+sin(x*SWELL_DIR_B.x+z*SWELL_DIR_B.y-t*SWELL_SPEED.y)*SWELL_WEIGHT.y
+		+sin(x*SWELL_DIR_C.x+z*SWELL_DIR_C.y-t*SWELL_SPEED.z+SWELL_BEND.x*_s_noise(x*SWELL_BEND.y,z*SWELL_BEND.y))*SWELL_WEIGHT.z)*m
 ## h() in maps/Swell.gdshaderinc.
 static func _s_hash(x:float,y:float)->float:
-	var a:=_s_fract(x*.1031)
-	var b:=_s_fract(y*.1031)
+	var a:=_s_fract(x*SWELL_HASH.x)
+	var b:=_s_fract(y*SWELL_HASH.x)
 	var c:=a
-	var d:=a*(b+33.33)+b*(c+33.33)+c*(a+33.33)
+	var o:=SWELL_HASH.y
+	var d:=a*(b+o)+b*(c+o)+c*(a+o)
 	a=_s_fract(a+d)
 	b=_s_fract(b+d)
 	c=_s_fract(c+d)
