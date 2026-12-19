@@ -83,6 +83,11 @@ const PLACES := {
 
 ## Every view's water material, for _clock().
 var _waters: Array[ShaderMaterial] = []
+## The drawn ground's triangles, by the 1 m cell each one touches, so the
+## swash is measured on the mesh the shaders draw on (the cells of a place's
+## ground smooth a step in its height() into a slope).
+var _tris := {}
+var _tri_points := PackedVector3Array()
 
 
 func _initialize() -> void:
@@ -129,6 +134,7 @@ func _run() -> void:
 		(place._land.material_override as ShaderMaterial).set_shader_parameter('mirror_level', 0.0)
 	var ground: int = place.get_child_count()
 	var views: Array = setup['views'].duplicate()
+	_index_ground(place._land)
 	_lap_time('ground')
 	var close := _shallow(place, views)
 	if close.is_empty():
@@ -256,17 +262,67 @@ func _swash_along(place, from: Vector2, dir: Vector2) -> Dictionary:
 		'rise': top - low, 'travel': d_top - d_low if d_top >= 0.0 and d_low >= 0.0 else -1.0}
 
 
-## How far along a line from a point in the water the ground first rises to
-## a height, in metres, or -1 when it does not within 20 m.
+## How far along a line from a point in the water the drawn ground first
+## rises to a height, in metres, or -1 when it does not within 20 m.
 func _edge(place, from: Vector2, dir: Vector2, level: float) -> float:
-	var last := float(place.height(from.x, from.y))
+	var last := _ground_y(place, from)
 	for k in range(1, 801):
 		var q := from + dir * (k * .025)
-		var y := float(place.height(q.x, q.y))
+		var y := _ground_y(place, q)
 		if y >= level:
 			return (k - 1) * .025 + .025 * clampf((level - last) / maxf(y - last, .000001), 0.0, 1.0)
 		last = y
 	return -1.0
+
+
+## Index the drawn ground's triangles by cell (place._land, the mesh that
+## MapBase.ground() or scan_ground() built).
+func _index_ground(land: MeshInstance3D) -> void:
+	if land == null or land.mesh == null:
+		return
+	for surface in land.mesh.get_surface_count():
+		var arrays := land.mesh.surface_get_arrays(surface)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		if order.is_empty():
+			order.resize(points.size())
+			for i in points.size():
+				order[i] = i
+		for t in range(0, order.size() - 2, 3):
+			var first := _tri_points.size()
+			var lo := Vector2(INF, INF)
+			var hi := Vector2(-INF, -INF)
+			for c in 3:
+				var p: Vector3 = land.transform * points[order[t + c]]
+				_tri_points.append(p)
+				lo = lo.min(Vector2(p.x, p.z))
+				hi = hi.max(Vector2(p.x, p.z))
+			for cx in range(floori(lo.x), floori(hi.x) + 1):
+				for cz in range(floori(lo.y), floori(hi.y) + 1):
+					var key := Vector2i(cx, cz)
+					if not _tris.has(key):
+						_tris[key] = []
+					(_tris[key] as Array).append(first)
+
+
+## The drawn ground's height at a point; height() where no triangle covers it.
+func _ground_y(place, q: Vector2) -> float:
+	var cell: Array = _tris.get(Vector2i(floori(q.x), floori(q.y)), [])
+	for first: int in cell:
+		var a := _tri_points[first]
+		var b := _tri_points[first + 1]
+		var c := _tri_points[first + 2]
+		var v0 := Vector2(b.x - a.x, b.z - a.z)
+		var v1 := Vector2(c.x - a.x, c.z - a.z)
+		var v2 := Vector2(q.x - a.x, q.y - a.z)
+		var det := v0.x * v1.y - v1.x * v0.y
+		if absf(det) < .000001:
+			continue
+		var u := (v2.x * v1.y - v1.x * v2.y) / det
+		var w := (v0.x * v2.y - v2.x * v0.y) / det
+		if u >= -.0001 and w >= -.0001 and u + w <= 1.0001:
+			return a.y + u * (b.y - a.y) + w * (c.y - a.y)
+	return float(place.height(q.x, q.y))
 
 
 ## Draw the views at these indices and their mirrors, and stop the rest
