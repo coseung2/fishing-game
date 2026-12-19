@@ -1818,6 +1818,9 @@ func waterside_kit()->void:
 			if rock==null: break
 			rock.rotation.y=rng.randf()*TAU
 			rock.position=Vector3(at.x,drawn_height(at.x,at.z)-.12*tall,at.z)
+			if not kit_settle(rock):
+				rock.free()
+				continue
 			add_child(rock)
 			kit.wet(rock,water,.3)
 			for mesh in rock.find_children('*','MeshInstance3D',true,false): mesh.visibility_range_end=160.0
@@ -1841,6 +1844,9 @@ func waterside_kit()->void:
 			node.position=Vector3(at.x,drawn_height(at.x,at.y)-.25,at.y)
 			if row[0]=='log': _lay_log(node,float(kit.kit().pieces.log.max[0]))
 			elif row[0]=='stump': _seat_stump(node,float(kit.kit().pieces.stump.max[0]))
+			if not kit_settle(node):
+				node.free()
+				continue
 			add_child(node)
 			for mesh in node.find_children('*','MeshInstance3D',true,false):
 				mesh.visibility_range_end=260.0 if row[6] else 120.0
@@ -1928,6 +1934,88 @@ func kit_rock_ok(_at:Vector3,_tall:float)->bool:
 ## False where a kit tree's trunk would stand inside one the place already
 ## planted (its billboard woods).
 func kit_tree_ok(_at:Vector2)->bool:
+	return true
+
+## A kit piece's feet, in the place's space: of the vertices in its lowest
+## band (the bottom 12% of its height, 10 cm at least, on its nearest level of
+## detail), the lowest in each quarter round the band's middle and the one
+## nearest that middle. Read once per mesh (_kit_bottoms keeps each mesh's
+## lowest 30%, which holds that band however a log tilts). The kit sheet
+## (tools/scenery/place_kit_preview.gd) checks the kit stands on these.
+func kit_feet(node:Node3D)->PackedVector3Array:
+	var points:=PackedVector3Array()
+	var low:=INF
+	var high:=-INF
+	for mesh:MeshInstance3D in node.find_children('*','MeshInstance3D',true,false):
+		if mesh.mesh==null or mesh.visibility_range_begin>0.0: continue
+		var inner:=Transform3D()
+		var up:Node=mesh
+		while up!=node:
+			if up is Node3D: inner=(up as Node3D).transform*inner
+			up=up.get_parent()
+		if not _kit_bottoms.has(mesh.mesh):
+			var all:=PackedVector3Array()
+			for surface in mesh.mesh.get_surface_count():
+				all.append_array(mesh.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX])
+			var lo:=INF
+			var hi:=-INF
+			for v in all:
+				var q:Vector3=inner*v
+				lo=minf(lo,q.y)
+				hi=maxf(hi,q.y)
+			var keep:=PackedVector3Array()
+			for v in all:
+				if (inner*v).y<=lo+(hi-lo)*.3: keep.append(v)
+			_kit_bottoms[mesh.mesh]=keep
+		var xf:=node.transform*inner
+		var box:AABB=xf*mesh.get_aabb()
+		low=minf(low,box.position.y)
+		high=maxf(high,box.end.y)
+		for v in _kit_bottoms[mesh.mesh]: points.append(xf*v)
+	var feet:=PackedVector3Array()
+	if points.is_empty(): return feet
+	var floor_y:=INF
+	for v in points: floor_y=minf(floor_y,v.y)
+	var band:=maxf(.1,(high-low)*.12)
+	var mid:=Vector2.ZERO
+	var ring:=PackedVector3Array()
+	for v in points:
+		if v.y<=floor_y+band:
+			ring.append(v)
+			mid+=Vector2(v.x,v.z)
+	mid/=ring.size()
+	var none:=Vector3(0,INF,0)
+	var best:=[none,none,none,none,ring[0]]
+	for v in ring:
+		var quarter:=(1 if v.x>=mid.x else 0)+(2 if v.z>=mid.y else 0)
+		if v.y<best[quarter].y: best[quarter]=v
+		if Vector2(v.x-mid.x,v.z-mid.y).length()<Vector2(best[4].x-mid.x,best[4].z-mid.y).length(): best[4]=v
+	for foot in best:
+		if foot.y!=INF: feet.append(foot)
+	return feet
+## Each kit mesh's lowest vertices, for kit_feet().
+var _kit_bottoms:={}
+## Lets a kit piece down until three of its feet (kit_feet) stand within 5 cm
+## of the drawn ground or under it, so nothing of the kit floats where the
+## ground falls away under it (a boulder on a steep bank, a log over a dip).
+## False when that would sink it by more than 40% of its height: the spot is
+## too uneven for it, and the kit tries another.
+func kit_settle(node:Node3D)->bool:
+	var feet:=kit_feet(node)
+	if feet.is_empty(): return true
+	var gaps:=PackedFloat32Array()
+	var low:=INF
+	var high:=-INF
+	for foot in feet:
+		gaps.append(foot.y-drawn_height(foot.x,foot.z))
+		low=minf(low,foot.y)
+	gaps.sort()
+	var sink:float=gaps[mini(3,gaps.size())-1]-.05
+	if sink<=0.0: return true
+	for mesh:MeshInstance3D in node.find_children('*','MeshInstance3D',true,false):
+		high=maxf(high,(node.transform*mesh.get_aabb()).end.y)
+	if sink>(high-low)*.4: return false
+	node.position.y-=sink
 	return true
 
 ## A log lies along the bank: both ends on the ground, tilted between them,

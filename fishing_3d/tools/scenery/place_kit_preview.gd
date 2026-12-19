@@ -248,10 +248,10 @@ func _run() -> void:
 ## Prints PLACE_PREVIEW_HOLD and returns whether the kit stands on its ground
 ## and keeps the water open. Grounding is measured on the ground mesh the
 ## shaders draw (ShoreLap.ground_y, the triangles of MapBase._land, under the
-## water too), at each boulder's, log's, stump's and tree's own bottom: the
-## lowest of its vertices in each quarter round the middle of its lowest band
-## (the bottom 12% of its height, 10 cm at least), and the vertex of that
-## band nearest its middle. A point touches where the drawn ground reaches
+## water too), at each boulder's, log's, stump's and tree's own feet
+## (MapBase.kit_feet: the lowest of its vertices in each quarter round the
+## middle of its lowest band, the bottom 12% of its height and 10 cm at least,
+## and the vertex of that band nearest its middle). A point touches where the drawn ground reaches
 ## within 8 cm of it (or buries it); every piece must touch at 3 or more. Open water: nothing of the kit, cover included, may stand more than
 ## 1 m out from the waterline (shore() under -1). Each viewpoint, spawn A
 ## (spawn()) and the sheet's left and right bank cuts (views 2 and 3, the
@@ -272,49 +272,13 @@ func _hold_check(id: String, place, ground: int, views: Array) -> bool:
 			for i in mm.instance_count:
 				spots.append((child as Node3D).transform * mm.get_instance_transform(i).origin)
 			continue
-		var points := PackedVector3Array()
-		for mesh: MeshInstance3D in child.find_children('*', 'MeshInstance3D', true, false):
-			# The nearest level of detail only: the farther ones are the same
-			# piece, coarser.
-			if mesh.mesh == null or mesh.visibility_range_begin > 0.0:
-				continue
-			var xf := Transform3D()
-			var node: Node = mesh
-			while node != place:
-				if node is Node3D:
-					xf = (node as Node3D).transform * xf
-				node = node.get_parent()
-			for surface in mesh.mesh.get_surface_count():
-				for v: Vector3 in mesh.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
-					points.append(xf * v)
-		if points.is_empty():
+		var feet: PackedVector3Array = place.kit_feet(child)
+		if feet.is_empty():
 			continue
 		spots.append((child as Node3D).position)
-		var low := INF
-		var high := -INF
-		for v in points:
-			low = minf(low, v.y)
-			high = maxf(high, v.y)
-		var band := maxf(.1, (high - low) * .12)
-		var mid := Vector2.ZERO
-		var ring := PackedVector3Array()
-		for v in points:
-			if v.y <= low + band:
-				ring.append(v)
-				mid += Vector2(v.x, v.z)
-		mid /= ring.size()
-		var feet: Array[Vector3] = [Vector3(0, INF, 0), Vector3(0, INF, 0), Vector3(0, INF, 0), Vector3(0, INF, 0), ring[0]]
-		for v in ring:
-			var quarter := (1 if v.x >= mid.x else 0) + (2 if v.z >= mid.y else 0)
-			if v.y < feet[quarter].y:
-				feet[quarter] = v
-			if Vector2(v.x - mid.x, v.z - mid.y).length() < Vector2(feet[4].x - mid.x, feet[4].z - mid.y).length():
-				feet[4] = v
 		var touch := 0
 		var gaps := PackedStringArray()
 		for foot in feet:
-			if foot.y == INF:
-				continue
 			var gap: float = foot.y - _shore.ground_y(place, Vector2(foot.x, foot.z))
 			gaps.append("%.2f" % gap)
 			if gap <= .08:
