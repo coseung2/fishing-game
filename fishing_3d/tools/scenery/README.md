@@ -32,6 +32,22 @@
 - `paint`: 맵 코드의 `paint('<hex>')`·`material('<hex>')`·`box(..., '<hex>')`가 쓰는 단색을 스캔 재질로 바꾼다. 키는 코드에 적힌 6자리 hex 그대로다. `detail_only: true`는 원래 색은 두고 스캔의 요철·거칠기·AO만 입힌다(도장 철판, 겔코트). `tint`는 0이면 스캔 색 그대로, 1이면 hex 색을 곱한다. `rough`·`metal`로 값을 고정할 수 있다. 맵 코드에서 `rg -o "(paint|material|box)\('[0-9a-f]{6}'" maps/<맵>.gd`로 쓰이는 색을 찾는다.
 - `surface`: `surface('<에셋 id>')`가 쓰는 1K 재질(`assets/materials`)을 같은 배율·색조의 2K 스캔으로 바꾼다.
 
+### 물가 자연물 키트 (`kit`)
+
+```json
+"kit": {"seed": 37760,
+        "cover": [["reeds", -0.9, 0.5, 210, 0.55, 0.95], ["fern", 6.5, 14.0, 120, 0.8, 1.3]],
+        "rocks": {"count": 10, "pieces": ["boulder_wet", "slab_moss"], "d": [-0.6, 0.8], "tall": [0.8, 1.7]},
+        "wood": [["log", 6, 6.0, 16.0, 0.8, 1.1, false], ["pine", 14, 6.0, 20.0, 8, 13, true]],
+        "cover_range": 150}
+```
+
+- 맵이 `waterside_kit()`(`MapBase`)를 부르면 이 표대로 4절의 키트 조각을 물가에 깐다. 거리는 모두 물가에서 뭍 쪽으로 잰 m이고 음수는 물 쪽이다.
+- `cover`: `[조각, 거리 시작, 끝, 개수, 크기 최소, 최대]`. MultiMesh로 깔린다. `cover_range`(기본 140 m)를 넘으면 그리지 않는다.
+- `rocks`: 물가에 반쯤 잠긴 바위. `tall`은 높이(m) 범위이고, 물에 잠긴 부분은 젖는다(`water`, 기본 0).
+- `wood`: `[조각, 개수, 거리 시작, 끝, 크기 최소, 최대, 나무인가]`. 나무는 크기가 높이(m)이고 줄기에 충돌체가 붙는다. 통나무는 양 끝 지면에 맞춰 기울고, 그루터기는 밑동 둘레의 가장 낮은 곳에 앉는다.
+- 물가가 어디인지는 맵이 정한다. `kit_spot(rng, 띠, 시작, 끝)`이 물가에서 그만큼 떨어진 (x, z)를, `kit_shore`가 바위 자리를, `kit_clear(x, z, 여유)`가 잔교·건물·길을 피할지, `kit_path`가 산책로인지, `kit_rock_ok`가 원래 있던 큰 바위와 겹치는지 답한다. 산빛 저수지(`Reservoir.gd`)와 후지 호숫가(`maps/FujiLake.gd`)가 예다.
+
 ## 2. 찾기와 제작
 
 ```powershell
@@ -73,8 +89,8 @@ cd tools/scenery/nature; npm ci --ignore-scripts; npm run bake
 - 산출물: `assets/photoreal/nature/<id>.glb`(LFS), 껍질·잎 텍스처(`<처음 쓰는 조각>_<bark|leaf>_<color|normal>.webp`, 여러 조각이 같은 텍스처면 한 장을 같이 쓴다), 바위 텍스처 두 장, 조각별 크기·삼각형 수를 적은 `kit.json`, 그리고 이 모두의 `.import`. 생성기는 텍스처를 GLB 안에 넣지만 베이크가 꺼내서 GLB가 uri로 가리키게 하므로, Godot은 GLB 옆에 추출본을 만들지 않고 커밋된 텍스처를 쓴다. `.import`는 밉맵과 VRAM 압축을 켜고 노멀맵은 2채널(RGTC)로 가져온다(셰이더가 z를 다시 계산한다). uid는 경로에서 나오므로 다시 구워도 같은 파일이 나온다. 먼 LOD는 Godot 가져오기가 만든다.
 - 게임에서: `NatureKit.piece('pine', 14.0)`이 높이 14 m 소나무를 밑동이 y 0에 오게 돌려준다. 바위는 `NatureRock.gdshader`를 입고, `NatureKit.wet(node, 수면 높이)`로 물에 잠긴 부분이 젖는다.
 - 바람: 나무와 피복은 `maps/photoreal/NatureFoliage.gdshader`를 입는다. 조각 밑동(y 0)은 그대로 두고 꼭대기로 갈수록 장소의 공용 바람(`maps/Wind.gdshaderinc`)으로 휘고, 잎은 따로 떤다. 나무는 갈대보다 뻣뻣하고 통나무·그루터기는 움직이지 않는다. 맵은 배치한 뒤 `NatureKit.foliage_materials()`를 `windy()`에 넘긴다. GLB의 `_WIND`·`_ROCK`·`_COVER`·`_WET` 정점 속성은 쓰지 않는다. 휘는 양은 조각 안의 높이로 정한다.
-- 배치: 많이 깔리는 피복은 `NatureKit.mesh(id)`로 메시와 조각 안 위치를 받아 MultiMesh로 깔고, 나무·바위·통나무는 `NatureKit.piece(id, 높이)`로 하나씩 둔다(나무마다 LOD가 따로 걸린다). 산빛 저수지(`Reservoir._scan_kit`)가 첫 장소다.
-- 검수: CI의 `look` 아티팩트에 `nature_forward_plus.png`(위: 나무, 아래: 풀·통나무·바위, 왼쪽 회색 기둥이 1.75 m)가 있다. 로컬에서는 `godot --rendering-method forward_plus --path . --script tools/scenery/nature_preview.gd ++ review/nature.png`. 같은 아티팩트의 `sanbit_kit_forward_plus.png`는 산빛 저수지의 실사 지면과 키트 층만 지어 그린 것이다(위: 잔교에서 본 맞은편 물가, 아래: 배에서 본 물가 두 곳, 맑은 하늘과 잔잔한 물). 로컬에서는 `godot --rendering-method forward_plus --path . --script tools/scenery/place_kit_preview.gd ++ review/sanbit_kit.png`.
+- 배치: 많이 깔리는 피복은 `NatureKit.mesh(id)`로 메시와 조각 안 위치를 받아 MultiMesh로 깔고, 나무·바위·통나무는 `NatureKit.piece(id, 높이)`로 하나씩 둔다(나무마다 LOD가 따로 걸린다). 물가 배치는 1절의 `kit` 표와 `MapBase.waterside_kit()`이 맡는다. 지금은 산빛 저수지와 후지 호숫가에 깔린다.
+- 검수: CI의 `look` 아티팩트에 `nature_forward_plus.png`(위: 나무, 아래: 풀·통나무·바위, 왼쪽 회색 기둥이 1.75 m)가 있다. 로컬에서는 `godot --rendering-method forward_plus --path . --script tools/scenery/nature_preview.gd ++ review/nature.png`. 같은 아티팩트의 `sanbit_kit_forward_plus.png`는 산빛 저수지의 실사 지면과 키트 층만 지어 그린 것이다(위: 잔교에서 본 맞은편 물가, 아래: 배에서 본 물가 두 곳, 맑은 하늘과 잔잔한 물). `fuji_kit_forward_plus.png`는 후지 호숫가를 같은 방식으로 그린 것이다(위: 잔교 쪽에서 본 호수, 아래: 서쪽과 동쪽 물가). 로컬에서는 `godot --rendering-method forward_plus --path . --script tools/scenery/place_kit_preview.gd ++ <장소 id> review/<장소>_kit.png`. 새 장소를 더하면 이 스크립트의 `PLACES`와 `ci/godot_web_gate.py`의 `LOOK_PLACES`에 한 줄씩 넣는다.
 - 아직 안 쓴 후보: WeedsJS(기존 GLB에 이끼 덮기), `dgreenheck/ez-tree`(수종별 LOD 나무).
 
 ## 5. 웹 게이트

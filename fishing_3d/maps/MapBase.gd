@@ -1630,3 +1630,137 @@ func shaded(path:String,params:={})->ShaderMaterial:
 			m.set_shader_parameter('swell_time',_clock)
 			_swell_mats.append(m)
 	return m
+
+# --- Nature kit by the water (photoreal tier) ------------------------------
+
+## Sets the baked nature kit (maps/photoreal/NatureKit.gd) along this place's
+## water, by the "kit" rows in its look (tools/scenery/README.md §1): reeds
+## and cover as MultiMeshes in bands of shore distance, boulders half in the
+## water, deadwood and solid trees on the bank, all swaying in the place's
+## wind. Photoreal tier only; it draws from its own random stream, so nothing
+## else in the place moves. A place shapes it with the kit_ hooks below.
+func waterside_kit()->void:
+	if not scanned or not look.get('kit') is Dictionary: return
+	var spec:Dictionary=look.kit
+	var kit=load('res://maps/photoreal/NatureKit.gd')
+	if kit==null or not kit.has('reeds'): return
+	var rng=RandomNumberGenerator.new()
+	rng.seed=int(spec.get('seed',1))
+	var water:float=float(spec.get('water',0.0))
+	# Cover: [piece, shore distance from, to, how many, scale from, to].
+	for row in spec.get('cover',[]):
+		var m:Array=kit.mesh(row[0])
+		if m.is_empty(): continue
+		var poses=[]
+		var tries=0
+		while poses.size()<row[3] and tries<row[3]*40:
+			tries+=1
+			var at:Vector2=kit_spot(rng,'cover',row[1],row[2])
+			var d=shore(at.x,at.y)
+			if d<row[1] or d>row[2] or not kit_clear(at.x,at.y,1.0) or kit_path(at.x,at.y): continue
+			var s=rng.randf_range(row[4],row[5])
+			var b=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*s)
+			poses.append(Transform3D(b,Vector3(at.x,height(at.x,at.y)-.06,at.y))*m[1])
+		var node=batch(m[0],poses,null)
+		node.visibility_range_end=float(spec.get('cover_range',140.0))
+		node.visibility_range_end_margin=10.0
+		if row[0]=='grass': node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Boulders half in the water, wet to the splash line, each sunk by an
+	# eighth of its height.
+	var rocks:Dictionary=spec.get('rocks',{})
+	var stones:Array=rocks.get('pieces',['boulder_moss','boulder_wet','slab_moss'])
+	var band:Array=rocks.get('d',[-.7,.9])
+	var size:Array=rocks.get('tall',[.9,1.9])
+	for i in int(rocks.get('count',0)):
+		for t in 30:
+			var at:Vector3=kit_shore(rng,band[0],band[1])
+			if not at.is_finite() or not kit_clear(at.x,at.z,2.0): continue
+			var tall=rng.randf_range(size[0],size[1])
+			if not kit_rock_ok(at,tall): continue
+			var rock=kit.piece(stones[i%stones.size()],tall)
+			if rock==null: break
+			rock.rotation.y=rng.randf()*TAU
+			rock.position=Vector3(at.x,height(at.x,at.z)-.12*tall,at.z)
+			add_child(rock)
+			kit.wet(rock,water,.3)
+			for mesh in rock.find_children('*','MeshInstance3D',true,false): mesh.visibility_range_end=160.0
+			break
+	# Deadwood and trees: [piece, how many, shore distance from, to, size from,
+	# to, tree]. Trees by height in metres, deadwood by a factor of its size.
+	for row in spec.get('wood',[]):
+		var placed=0
+		var tries=0
+		while placed<row[1] and tries<row[1]*60:
+			tries+=1
+			var at:Vector2=kit_spot(rng,'wood',row[2],row[3])
+			var d=shore(at.x,at.y)
+			if d<row[2] or d>row[3] or not kit_clear(at.x,at.y,4.0 if row[6] else 1.5) or kit_path(at.x,at.y): continue
+			var tall=rng.randf_range(row[4],row[5])
+			if not row[6]: tall*=kit.height_of(row[0])
+			var node=kit.piece(row[0],tall)
+			if node==null: break
+			node.rotation.y=rng.randf()*TAU
+			node.position=Vector3(at.x,height(at.x,at.y)-.25,at.y)
+			if row[0]=='log': _lay_log(node,float(kit.kit().pieces.log.max[0]))
+			elif row[0]=='stump': _seat_stump(node,float(kit.kit().pieces.stump.max[0]))
+			add_child(node)
+			for mesh in node.find_children('*','MeshInstance3D',true,false):
+				mesh.visibility_range_end=260.0 if row[6] else 120.0
+			if row[6]: solid(node.position+Vector3.UP*2,Vector3(.5,5,.5))
+			placed+=1
+	for mat in kit.foliage_materials(): windy(mat)
+
+## A candidate spot (x, z) for the kit: band is 'cover' (the water's edge) or
+## 'wood' (the bank), d_from..d_to the shore distances it wants. Anywhere on
+## the ground by default; a place aims it at its own shore.
+func kit_spot(rng:RandomNumberGenerator,_band:String,_d_from:float,_d_to:float)->Vector2:
+	return Vector2(rng.randf_range(-110,110),rng.randf_range(-110,110))
+## A point on the shore between two shore distances for a boulder, or
+## Vector3.INF when none turned up.
+func kit_shore(rng:RandomNumberGenerator,d_from:float,d_to:float)->Vector3:
+	for k in 60:
+		var at:=kit_spot(rng,'cover',d_from,d_to)
+		var d=shore(at.x,at.y)
+		if d>=d_from and d<=d_to: return Vector3(at.x,0,at.y)
+	return Vector3.INF
+## False where the kit must leave room (piers, buildings, casting lanes).
+func kit_clear(_x:float,_z:float,_margin:float)->bool:
+	return true
+## True on a footpath the kit keeps off.
+func kit_path(_x:float,_z:float)->bool:
+	return false
+## False where a kit boulder would crowd one the place already set.
+func kit_rock_ok(_at:Vector3,_tall:float)->bool:
+	return true
+
+## A log lies along the bank: both ends on the ground, tilted between them,
+## and let down where the ground dips under its middle (by up to most of its
+## radius, so it never floats). half is its baked half length along x. The
+## ends are measured again once it is tilted, so a steep bank does not leave
+## the upper end standing off the ground.
+func _lay_log(node:Node3D,half:float)->void:
+	var x:=node.position.x
+	var z:=node.position.z
+	var reach:=half*node.scale.x
+	var along:=Basis(Vector3.UP,node.rotation.y)*Vector3.RIGHT
+	var a:=0.0
+	var b:=0.0
+	var span:=reach
+	for pass_ in 2:
+		a=height(x-along.x*span,z-along.z*span)
+		b=height(x+along.x*span,z+along.z*span)
+		node.rotation.z=atan2(b-a,2.0*span)
+		span=reach*cos(node.rotation.z)
+	var drop:=0.0
+	for t in [-.5,0.0,.5]:
+		drop=maxf(drop,lerpf(a,b,(t+1.0)*.5)-height(x+along.x*t*span,z+along.z*t*span))
+	node.position.y=(a+b)*.5-minf(drop,.25*node.scale.y)-.05*node.scale.y
+
+## A stump sits on the lowest ground under its rim. radius is its baked one.
+func _seat_stump(node:Node3D,radius:float)->void:
+	var x:=node.position.x
+	var z:=node.position.z
+	var r:=radius*node.scale.x
+	var low:float=height(x,z)
+	for k in 6: low=minf(low,height(x+cos(k*TAU/6.0)*r,z+sin(k*TAU/6.0)*r))
+	node.position.y=low-.04*node.scale.y
