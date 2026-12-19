@@ -1,7 +1,7 @@
 extends SceneTree
 ## Same-frame A/A and caustics check of the photoreal water, in the game's own
 ## light and from a given eye, on Forward+.
-## godot --rendering-method forward_plus --audio-driver Dummy --fixed-fps 60 --path . --script tools/scenery/water_ab_probe.gd ++ <place id> <output.png> [eye=<x>,<y>,<z>] [yaw=<deg>] [pitch=<deg>] [fov=<deg>] [size=<w>x<h>] [on=clock|time] [spans=<from>-<to>,...] [from=<s>] [to=<s>] [roi=<name>:<x0>,<y0>,<x1>,<y1> ...] [every=<frames>] [sheet=<frames>] [frames=<n>] [caustics=<strength>]
+## godot --rendering-method forward_plus --audio-driver Dummy --fixed-fps 60 --path . --script tools/scenery/water_ab_probe.gd ++ <place id> <output.png> [eye=<x>,<y>,<z>] [yaw=<deg>] [pitch=<deg>] [fov=<deg>] [size=<w>x<h>] [on=clock|time] [spans=<from>-<to>,...] [from=<s>] [to=<s>] [roi=<name>:<x0>,<y0>,<x1>,<y1> ...] [sheet=<frames>] [frames=<n>] [caustics=<strength>]
 ## Builds the place whole, as the game builds it (MapCatalog.create, with its
 ## weather, sun, sky and the photoreal tier's air), and lets it run as in the
 ## game. The eye is the one given (the camera's world position in metres, its
@@ -32,8 +32,7 @@ extends SceneTree
 ## long it takes to draw and read back, so no moment is skipped. on= picks
 ## the clock that the spans count on (clock unless given). spans= lists the
 ## stretches to look at, both ends included (from= and to= give one, 0 to
-## 20 s unless given); every frame in them is looked at, and every `every`
-## frames (1 unless given) it prints
+## 20 s unless given); every frame in them is looked at and printed, as
 ##   WATER_AB <place id> clock=<s> time=<s> wall=<s> shallow=<A>/<A2>/<C0>/<C1>
 ##   water=<A>/<A2>/<C0>/<C1> dry=<A>/<A2>/<C0>/<C1>
 ##   gap=<A>/<A2>/<C0>/<C1> aa=<mean>/<max> lift=<level> lit=<share>
@@ -54,18 +53,23 @@ extends SceneTree
 ## first frame drew no different from N, say), so roi= also takes fixed
 ## boxes, given as shares of the view (0 to 1, left, top, right, bottom),
 ## each measured whole every frame (every 4th pixel) and against dry.
-## The PNG has one row every `sheet` frames (6 unless given): A, A2, C0, C1
-## and N, then the region map (light blue shallow, blue water, sand dry, red
-## the boxes); with more than one span, one PNG per span, numbered.
+## The PNG has one row every `sheet` frames (every frame unless given): A,
+## A2, C0, C1 and N, then the region map (light blue shallow, blue water,
+## sand dry, red the boxes), at most ROWS to a file; with more than one span
+## or file, they are numbered <output>_<span>_<part>.png, and each file
+## saved prints WATER_AB <place id> png <file> span=<n> rows=<n>
+## clock=<first>-<last> time=<first>-<last>, the moments of its first and
+## last rows (top to bottom, one line each, in frame order).
 ## Prints once WATER_AB <place id> start clock=<s> time=<s> wall=<s>
 ## (time less clock is the same all through, so a moment on one is found on
 ## the other), WATER_AB <place id> regions shallow=<n> water=<n> dry=<n>, and
 ## WATER_AB <place id> roi <name> box=<x0>,<y0>,<x1>,<y1> water=<share> per
 ## box (the share of its grid pixels the regions call water). After each
 ## span WATER_AB <place id> span <on> <from>-<to> first=<s> last=<s>
-## step=<largest s between frames> frames=<n> OK, or SHORT when the frames
-## seen do not reach both ends or skip more than two frames' time (then it
-## fails), and it ends with WATER_AB <place id> <lines> lines OK.
+## step=<largest s between printed lines> frames=<lines printed> OK, or
+## SHORT when the printed lines do not reach both ends or skip more than two
+## frames' time (then it fails), and it ends with
+## WATER_AB <place id> <lines> lines OK.
 const MapCatalog := preload('res://maps/MapCatalog.gd')
 ## The angler's eye (Walker.gd): height above the spawn, downward tilt, view.
 const EYE_HEIGHT := 1.59
@@ -83,7 +87,9 @@ const NONE := 0
 const WATER := 1
 const SHALLOW_WATER := 2
 const DRY := 3
-const KNOWN := ['eye', 'yaw', 'pitch', 'fov', 'size', 'on', 'spans', 'from', 'to', 'roi', 'every', 'sheet', 'frames', 'caustics']
+const KNOWN := ['eye', 'yaw', 'pitch', 'fov', 'size', 'on', 'spans', 'from', 'to', 'roi', 'sheet', 'frames', 'caustics']
+## Rows to one PNG (a 1080p view's cells are 180 high; 16384 is the most).
+const ROWS := 80
 ## How far apart the box samples are, in pixels.
 const BOX_STEP := 4
 
@@ -105,7 +111,7 @@ func _run() -> void:
 		else:
 			args.append(arg)
 	if args.size() != 2 or not _valid(options) or not _valid_boxes(boxes):
-		printerr("Pass <place id> <output.png> and optionally eye=<x>,<y>,<z> yaw=<deg> pitch=<deg> fov=<deg> size=<w>x<h> on=clock|time spans=<from>-<to>,... from=<s> to=<s> roi=<name>:<x0>,<y0>,<x1>,<y1> every=<frames> sheet=<frames> frames=<n> caustics=<strength>")
+		printerr("Pass <place id> <output.png> and optionally eye=<x>,<y>,<z> yaw=<deg> pitch=<deg> fov=<deg> size=<w>x<h> on=clock|time spans=<from>-<to>,... from=<s> to=<s> roi=<name>:<x0>,<y0>,<x1>,<y1> sheet=<frames> frames=<n> caustics=<strength>")
 		quit(2)
 		return
 	var id: String = args[0]
@@ -118,8 +124,7 @@ func _run() -> void:
 		spans.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
 	else:
 		spans.append(Vector2(float(options.get('from', '0')), float(options.get('to', '20'))))
-	var every := int(options.get('every', '1'))
-	var sheet_every := int(options.get('sheet', '6'))
+	var sheet_every := int(options.get('sheet', '1'))
 	var most := int(options.get('frames', '100000'))
 	var strength := float(options.get('caustics', '0.8'))
 	var wh := str(options.get('size', '1920x1080')).split('x')
@@ -222,6 +227,7 @@ func _run() -> void:
 		rects.append(Rect2i(a, b - a))
 
 	var cell := Vector2i(size.x / 6, size.y / 6)
+	# Per span, the PNG files' rows and the moments they show.
 	var sheets: Array = []
 	for k in spans.size():
 		sheets.append([])
@@ -259,14 +265,6 @@ func _run() -> void:
 		if inside < 0:
 			continue
 		var mark: Dictionary = seen[inside]
-		if mark.frames > 0:
-			mark.step = maxf(mark.step, now - mark.last)
-		else:
-			mark.first = now
-		mark.last = now
-		mark.frames += 1
-		if (mark.frames - 1) % every != 0:
-			continue
 		var shots: Array[Image] = []
 		for view in views:
 			var shot := view.get_texture().get_image()
@@ -323,9 +321,21 @@ func _run() -> void:
 			id, clock, time, Time.get_ticks_msec() / 1000.0, _four(shallow), _four(wet), _four(dry), _four(gap),
 			aa.x, roundi(aa.y), lift.x, lift.y, extra])
 		lines += 1
-		var rows: Array = sheets[inside]
-		if int(mark.frames - 1) / every % sheet_every != 0 or (rows.size() + 1) * cell.y > 16384:
+		# The span is counted by the lines printed, not the frames drawn.
+		if mark.frames > 0:
+			mark.step = maxf(mark.step, now - mark.last)
+		else:
+			mark.first = now
+		mark.last = now
+		mark.frames += 1
+		if int(mark.frames - 1) % sheet_every != 0:
 			continue
+		var parts: Array = sheets[inside]
+		if parts.is_empty() or parts[-1].rows.size() >= ROWS:
+			parts.append({'rows': [], 'clock': [], 'time': []})
+		var part: Dictionary = parts[-1]
+		part.clock.append(clock)
+		part.time.append(time)
 		var row := Image.create(cell.x * 6, cell.y, false, Image.FORMAT_RGBA8)
 		for k in shots.size():
 			shots[k].resize(cell.x, cell.y, Image.INTERPOLATE_BILINEAR)
@@ -333,23 +343,29 @@ func _run() -> void:
 		var map := shown.duplicate() as Image
 		map.resize(cell.x, cell.y, Image.INTERPOLATE_NEAREST)
 		row.blit_rect(map, Rect2i(Vector2i.ZERO, cell), Vector2i(cell.x * 5, 0))
-		rows.append(row)
+		part.rows.append(row)
 	# Spans the frames never got past (the cap, or the last one).
 	while span + 1 < spans.size():
 		span += 1
 		good = _close(id, 'time' if by_time else 'clock', spans[span], seen[span]) and good
 	for k in spans.size():
-		var rows: Array = sheets[k]
-		if rows.is_empty():
-			continue
-		var sheet := Image.create(cell.x * 6, cell.y * rows.size(), false, Image.FORMAT_RGBA8)
-		for r in rows.size():
-			sheet.blit_rect(rows[r], Rect2i(Vector2i.ZERO, rows[r].get_size()), Vector2i(0, cell.y * r))
-		var path := out if spans.size() == 1 else "%s_%d.%s" % [out.get_basename(), k + 1, out.get_extension()]
-		var error := sheet.save_png(path)
-		if error != OK:
-			printerr("water_ab_probe: could not save ", path, ": ", error_string(error))
-			good = false
+		var parts: Array = sheets[k]
+		for n in parts.size():
+			var part: Dictionary = parts[n]
+			var rows: Array = part.rows
+			var sheet := Image.create(cell.x * 6, cell.y * rows.size(), false, Image.FORMAT_RGBA8)
+			for r in rows.size():
+				sheet.blit_rect(rows[r], Rect2i(Vector2i.ZERO, rows[r].get_size()), Vector2i(0, cell.y * r))
+			var path := out
+			if spans.size() > 1 or parts.size() > 1:
+				path = "%s_%d_%d.%s" % [out.get_basename(), k + 1, n + 1, out.get_extension()]
+			var error := sheet.save_png(path)
+			if error != OK:
+				printerr("water_ab_probe: could not save ", path, ": ", error_string(error))
+				good = false
+				continue
+			print("WATER_AB %s png %s span=%d rows=%d clock=%.3f-%.3f time=%.3f-%.3f" % [id, path.get_file(), k + 1, rows.size(),
+				part.clock[0], part.clock[-1], part.time[0], part.time[-1]])
 	if not good or lines == 0:
 		printerr("water_ab_probe: not every span was looked at whole")
 		quit(1)
@@ -440,7 +456,7 @@ func _valid(options: Dictionary) -> bool:
 						return false
 			'roi':
 				pass
-			'every', 'sheet', 'frames':
+			'sheet', 'frames':
 				if not value.is_valid_int() or int(value) < 1:
 					return false
 			_:

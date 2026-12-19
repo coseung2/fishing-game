@@ -450,6 +450,8 @@ def verify(work, shaders=False, look=None):
                         r"gap=(-?\d+\.\d/){3}-?\d+\.\d aa=\d+\.\d\d/\d+ lift=\d+\.\d\d lit=\d\.\d{3} "
                         r"band=(\d+\.\d/){3}\d+\.\d band_gap=(-?\d+\.\d/){3}-?\d+\.\d$",
                         r"(?m)^WATER_AB sanbit_reservoir span clock 0\.050-0\.085 first=\d\.\d{3} last=\d\.\d{3} step=\d\.\d{4} frames=[2-9] OK$",
+                        r"(?m)^WATER_AB sanbit_reservoir png sanbit_water_ab_forward_plus\.png span=1 rows=[2-9] "
+                        r"clock=\d\.\d{3}-\d\.\d{3} time=\d+\.\d{3}-\d+\.\d{3}$",
                         r"(?m)^WATER_AB sanbit_reservoir [2-9] lines OK$"])
             # And the places whose look gives their shore a swash and wet rim
             # without a kit, each built whole as the game builds it: checked
