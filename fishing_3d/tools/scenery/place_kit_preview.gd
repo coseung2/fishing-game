@@ -21,6 +21,9 @@ extends SceneTree
 ## they lift one; it fails under 6) and then
 ## PLACE_PREVIEW <place id> cover=<instances> pieces=<nodes> OK.
 const SIZE := Vector2i(2000, 1500)
+## The sun the sheet is lit by (see _light).
+const SUN_ROTATION := Vector3(-32, -62, 0)
+const SUN_ENERGY := 1.1
 const WATER := 'res://maps/photoreal/WaterReal.gdshader'
 ## The water's keys MapBase.weather() passes to it, which `air` may override.
 const WATER_KEYS := ['deep', 'shallow', 'reflect_far', 'reflect_near', 'flow', 'swell', 'murk', 'clarity', 'shore_fade', 'shore_foam', 'wave_strength']
@@ -99,6 +102,7 @@ func _run() -> void:
 				water[key] = place._shader_value(air[key])
 	if place.look.get('kit') is Dictionary:
 		water['caustics'] = float(place.look.kit.get('caustics', 0.0))
+		water['sunlight'] = SUN_ENERGY
 	if not place.scanned:
 		push_warning("place_kit_preview: not the photoreal tier, so the place's air and kit are missing; run it with --rendering-method forward_plus")
 	place._seed_construction(setup['seed'])
@@ -158,12 +162,18 @@ func _run() -> void:
 	quit(0 if error == OK and cover > 0 and pieces > 0 and peak >= 6 else 1)
 
 
-## The close shallow cut: along each bank view in turn (the two from a boat
-## first), the first water 0.12 to 0.6 m deep in the place's ground, seen
-## from 3 m farther out and 1.5 m above the water or the ground. Returns
+## The close shallow cut: along each view in turn, the one that looks most
+## nearly away from the sun first (so the bank ahead and the bed are lit, as
+## caustics need), the first water 0.12 to 0.6 m deep in the place's ground,
+## seen from 3 m farther out and 1.5 m above the water or the ground. Returns
 ## [eye, target, the bed's height there], or [] when no view crosses any.
 func _shallow(place, views: Array) -> Array:
-	for v: Array in [views[1], views[2], views[0]]:
+	var light := Basis.from_euler(SUN_ROTATION * PI / 180.0) * Vector3.FORWARD
+	var away := Vector2(light.x, light.z).normalized()
+	var order := views.duplicate()
+	order.sort_custom(func(a: Array, b: Array) -> bool:
+		return Vector2(a[1].x - a[0].x, a[1].z - a[0].z).normalized().dot(away) > Vector2(b[1].x - b[0].x, b[1].z - b[0].z).normalized().dot(away))
+	for v: Array in order:
 		var from := Vector2(v[0].x, v[0].z)
 		var dir := (Vector2(v[1].x, v[1].z) - from).normalized()
 		for k in 320:
@@ -216,9 +226,9 @@ func _light(stage: Node3D) -> void:
 	world.environment = env
 	stage.add_child(world)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-32, -62, 0)
+	sun.rotation_degrees = SUN_ROTATION
 	sun.light_color = Color("ffe4cc")
-	sun.light_energy = 1.1
+	sun.light_energy = SUN_ENERGY
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 80.0
 	stage.add_child(sun)

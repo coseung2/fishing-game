@@ -60,9 +60,12 @@ uniform float roughness = 0.06;
 // Sunlight focused by the ripples into a moving net of bright lines on the
 // bed under shallow water (0 off). It shows on the bed seen through the
 // surface, fades in over the first few centimetres and out over a few metres
-// of depth and with murk, softens with distance and goes out at dusk, so the
+// of depth and with murk, softens with distance and follows the sun, so the
 // shallows read as shallow.
 uniform float caustics = 0.0;
+// The sun's strength (its light energy; MapBase.weather() passes it), which
+// the caustics follow: none without a sun.
+uniform float sunlight = 1.0;
 
 // The colours above are authored for Compatibility's sRGB output.
 vec3 lin(vec3 c) {
@@ -214,8 +217,8 @@ void fragment() {
 	}
 	vec3 behind = textureLod(screen_tex, uv_r, 0.0).rgb;
 
-	// How bright the scene is (the mirror's average), for the foam and the
-	// caustics, so neither glows at night.
+	// How bright the scene is (the mirror's average), for the foam, so it
+	// does not glow at night.
 	vec3 sky_avg = (texture(surface, vec2(0.25, 0.3)).rgb + texture(surface, vec2(0.75, 0.3)).rgb
 		+ texture(surface, vec2(0.25, 0.7)).rgb + texture(surface, vec2(0.75, 0.7)).rgb) * 0.25;
 	float scene_light = clamp(dot(lin(sky_avg), vec3(0.2126, 0.7152, 0.0722)) * 1.6 + 0.05, 0.05, 1.2);
@@ -223,20 +226,20 @@ void fragment() {
 	// Caustics on the bed: where the bent ray meets it, in world space, two
 	// nets at different scales drifting with the flow, brightest a hand's
 	// depth down and fading over the first few metres or in murky water, and
-	// gone where a pixel covers a cell or more (the far water). They follow
-	// daylight, not the scene's brightness: a clear day's sky averages only a
-	// third or so of full scale in the mirror, so `day` is 1 from there up
-	// and falls to 0 by dusk.
+	// gone where a pixel covers a cell or more (the far water). They scale
+	// the lit bed, so they are weak where it lies in shade, and follow the
+	// sun's strength rather than the mirror's brightness, which a shaded
+	// bank filling the mirror drags down on a sunny day.
 	if (caustics > 0.0) {
 		vec3 bed_w = (INV_VIEW_MATRIX * vec4(bed_r.xyz, 1.0)).xyz;
 		float below = wp.y - bed_w.y;
 		float reach = smoothstep(0.02, 0.12, below) * exp(-below * 0.5 * max(murk, 0.2) / max(clarity, 0.08));
 		float fine = 1.0 - smoothstep(0.1, 0.3, px);
-		float day = smoothstep(0.06, 0.22, scene_light);
-		if (reach * fine * day > 0.003) {
+		float sun = clamp(sunlight, 0.0, 1.5);
+		if (reach * fine * sun > 0.003) {
 			vec2 q = bed_w.xz - flow * TIME * 0.6;
 			float net = caustic_net(q * 1.15, TIME * 0.9, px * 1.15 * 1.5) * (0.55 + 0.45 * caustic_net(q * 2.3 + vec2(4.1, 1.7), TIME * 1.3, px * 2.3 * 1.5));
-			behind *= 1.0 + caustics * net * reach * fine * day * 3.0;
+			behind *= 1.0 + caustics * net * reach * fine * sun * 3.0;
 		}
 	}
 

@@ -514,7 +514,9 @@ func weather(o:Dictionary):
 	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam','wave_strength']:
 		if o.has(k): m.set_shader_parameter(k,_shader_value(o[k]))
 	# Sunlight netted on the shallow bed, where the place's waterside kit asks.
-	if real and look.get('kit') is Dictionary: m.set_shader_parameter('caustics',float(look.kit.get('caustics',0.0)))
+	if real and look.get('kit') is Dictionary:
+		m.set_shader_parameter('caustics',float(look.kit.get('caustics',0.0)))
+		m.set_shader_parameter('sunlight',sun.light_energy)
 	water=draw_mesh(self,g,o.get('water_at',Vector3.ZERO),m)
 	water.layers=2
 	water.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
