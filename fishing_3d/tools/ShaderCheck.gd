@@ -49,7 +49,7 @@ func _initialize() -> void:
 
 	var drawn := 0
 	var skipped := 0
-	var slot := 0
+	var quads: Array[MeshInstance3D] = []
 	for path in files:
 		var code := FileAccess.get_file_as_string(path)
 		if code.substr(0, 400).contains("// renderer: forward_plus") and method != "forward_plus":
@@ -74,12 +74,20 @@ func _initialize() -> void:
 			mesh.subdivide_depth = 4
 			quad.mesh = mesh
 			quad.material_override = material
-			quad.position = Vector3(-3.0 + float(slot % 7), 2.0 - floorf(slot / 7.0), 0.0)
-			slot += 1
+			quads.append(quad)
 			root3d.add_child(quad)
 			drawn += 1
 		else:
 			skipped += 1
+	# Seven quads to a row, centred, with the camera far enough back to see
+	# every row: a quad off screen is never rasterised, so it would count as
+	# drawn without its fragment shader ever running.
+	var rows := ceili(quads.size() / 7.0)
+	for slot in quads.size():
+		quads[slot].position = Vector3(-3.0 + float(slot % 7), (rows - 1) * .5 - floorf(slot / 7.0), 0.0)
+	var half_height := tan(deg_to_rad(camera.fov * .5))
+	camera.position.z = maxf(6.0, (rows * .5 + .6) / half_height)
+	floor_mesh.position.y = -rows * .5 - 1.0
 	_report = "SHADER_CHECK %s drawn=%d skipped=%d files=%d" % [method, drawn, skipped, files.size()]
 	_sky = env.sky
 

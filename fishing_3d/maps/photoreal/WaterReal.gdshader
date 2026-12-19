@@ -168,6 +168,10 @@ void fragment() {
 
 	vec3 nw = normalize(vec3(-grad.x, 1.0, -grad.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
+	// The ripples' tilt alone, in view space, for bending what is seen
+	// through and in the water: the flat surface's own normal would only
+	// shift the whole picture, and a world axis would turn with the camera.
+	vec2 tilt = (VIEW_MATRIX * vec4(nw - vec3(0.0, 1.0, 0.0), 0.0)).xy;
 
 	// How much of the light comes off the surface rather than out of the water.
 	float cos_i = clamp(dot(nw, -view_dir), 0.0, 1.0);
@@ -182,7 +186,7 @@ void fragment() {
 	// Refraction: bend by the surface tilt, less where the water is thin,
 	// and keep the straight sample where the bent one lands in front of the
 	// water (a rock or the hull above the surface).
-	vec2 bend = NORMAL.xy * refraction * clamp(thick * 0.8, 0.0, 1.0) / (1.0 + eye_distance * 0.02);
+	vec2 bend = vec2(tilt.x, -tilt.y) * refraction * clamp(thick * 0.8, 0.0, 1.0) / (1.0 + eye_distance * 0.02);
 	vec2 uv_r = clamp(SCREEN_UV + bend, vec2(0.001), vec2(0.999));
 	float bed_rz = texture(bed_depth, uv_r).r;
 	vec4 bed_r = INV_PROJECTION_MATRIX * vec4(uv_r * 2.0 - 1.0, bed_rz, 1.0);
@@ -204,7 +208,7 @@ void fragment() {
 
 	// The mirror image, bent by the ripples; the near water keeps its own
 	// reflection tint, as Water.gdshader's colours were tuned.
-	vec2 uv_m = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + nw.xz * mirror_wobble / (1.0 + eye_distance * 0.015);
+	vec2 uv_m = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + tilt * mirror_wobble / (1.0 + eye_distance * 0.015);
 	vec3 refl = lin(texture(surface, clamp(uv_m, vec2(0.002), vec2(0.998))).rgb);
 	float near_water = 1.0 - smoothstep(6.0, 24.0, eye_distance);
 	refl *= mix(reflect_far, reflect_near, near_water);

@@ -243,7 +243,7 @@ func shrine_island():
 		rocks.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,.7,1.1)*_build_randf_range(.6,1.4)),Vector3(34+cos(a)*7.4,_build_randf_range(-.4,.3),-18+sin(a)*7.4)))
 	boulders(rocks,Color('8b857a'))
 	var shrine=Vector3(36,height(36,-21),-21)
-	slab(Transform3D(Basis(),shrine+Vector3(0,.3,0)),Vector3(3.2,.6,2.8),stone(Color('aaa496')))
+	slab(Transform3D(Basis(),shrine+Vector3(0,.3,0)),Vector3(3.2,.6,2.8),stone(Color('aaa496'),false))
 	slab(Transform3D(Basis(),shrine+Vector3(0,1.6,0)),Vector3(2.2,2.0,1.8),material(PLANKS[9]))
 	var roof=surface('rusty_metal_03',.6,Color('5f9a86'))
 	for side in [-1.0,1.0]:
