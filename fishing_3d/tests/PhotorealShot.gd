@@ -64,8 +64,13 @@ func run() -> void:
 		for v in VIEWS.get(id, auto_views(map)):
 			cam.position = v[1]
 			cam.rotation_degrees = v[2]
-			# Let fog, SSIL and the mirror settle.
-			for i in 40: await process_frame
+			# Let fog, SSIL and the mirror settle. The water's mirror camera
+			# follows this one as Lake.gd moves it after the angler's eye
+			# each frame; left alone it would stay where the place put it and
+			# the water would reflect the wrong part of the scene.
+			for i in 40:
+				map.reflect_lake(cam)
+				await process_frame
 			await RenderingServer.frame_post_draw
 			var path: String = out.path_join('%s_%s_%s.png' % [id, v[0], tier])
 			root.get_texture().get_image().save_png(path)
