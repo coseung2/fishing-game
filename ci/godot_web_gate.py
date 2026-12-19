@@ -348,6 +348,12 @@ LOOK_PLACES = (("sanbit_reservoir", "sanbit_kit"), ("fuji_lake", "fuji_kit"), ("
 # The virtual screen for every Godot run; it fits tools/fish/preview.gd's
 # 2000x1000 contact sheet, so grow it with the sheet.
 SCREEN = "2048x1152x24"
+# The places whose maps/photoreal look has a "shore" (a swash and wet rim
+# without a kit), checked by tools/scenery/shore_swash_preview.gd. Found the
+# way that script finds them, so a new shore place needs no list here.
+SHORE_PLACES = tuple(sorted(
+    path.stem for path in (Path(__file__).resolve().parent.parent / "fishing_3d/maps/photoreal").glob("*.json")
+    if isinstance(json.loads(path.read_text(encoding="utf-8")).get("shore"), dict)))
 
 
 def verify(work, shaders=False, look=None):
@@ -425,6 +431,15 @@ def verify(work, shaders=False, look=None):
                     marker=[rf"(?m)^PLACE_PREVIEW_SHALLOW {place} at=\S+ depth=0\.\d+ light=\d\.\d+ lit=\d\.\d+ peak=\d+$",
                             rf"(?m)^PLACE_PREVIEW_SWASH {place} at=\S+ rise=\d+\.\dcm travel=\d+\.\dcm$",
                             rf"(?m)^PLACE_PREVIEW {place} cover=[1-9]\d* pieces=[1-9]\d* OK$"])
+            # And the places whose look gives their shore a swash and wet rim
+            # without a kit, each built whole as the game builds it: checked
+            # and measured, not drawn (drawing whole places on the software
+            # renderer takes minutes each; pass a PNG to draw them locally).
+            run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+                "--script", "tools/scenery/shore_swash_preview.gd",
+                display=True, limit=300,
+                marker=[*(rf"(?m)^SHORE_SWASH {place} at=\S+ rise=\d+\.\dcm travel=\d+\.\dcm$" for place in SHORE_PLACES),
+                        rf"(?m)^SHORE_SWASH {len(SHORE_PLACES)} places OK$"])
         run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",
             "--script", "tools/ShaderCheck.gd", display=True, limit=300,
             marker=rf"(?m)^SHADER_CHECK gl_compatibility drawn={total - forward_only} "

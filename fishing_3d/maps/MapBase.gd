@@ -38,7 +38,8 @@ const REAL_WATER:='res://maps/photoreal/WaterReal.gdshader'
 ## NatureFoliage.gdshader, built from the material it was downloaded with.
 ## The web keeps them still. root_cluster_01 is deadwood and never moves.
 const SWAYING:={'fern_02':1.2,'grass_medium_01':1.0,'grass_medium_02':1.0,'nettle_plant':1.2,
-	'weed_plant_02':1.0,'shrub_01':1.6,'shrub_02':2.6,'shrub_03':1.6,'shrub_04':1.6}
+	'weed_plant_02':1.0,'shrub_01':1.6,'shrub_02':2.6,'shrub_03':1.6,'shrub_04':1.6,
+	'dandelion_01':1.0}
 const FOLIAGE:='res://maps/photoreal/NatureFoliage.gdshader'
 ## Places whose downloaded plants stay as they are (left untouched on request).
 const STILL_PLANTS:=['cypress_bayou']
@@ -432,6 +433,7 @@ func ground(cells:int,step:float,diffuse:Texture2D,normal:Texture2D,uv:=.25,ao_s
 	land.create_trimesh_collision()
 	_land=land
 	_clip_mirror()
+	_shore_ground()
 	return land
 func ground_color(_x,_z)->Color:
 	return Color('8d8a74')
@@ -535,14 +537,16 @@ func weather(o:Dictionary):
 		# set once here: a sun that changed strength later would leave the
 		# caustics where they were.
 		m.set_shader_parameter('sunlight',sun.light_energy)
-		# The edge creeping up the bank and back (maps/Swash.gdshaderinc), on
-		# the place's clock like the swell, so it laps with the ground's film.
-		var lap:=float(look.kit.get('swash',0.0))
-		if lap>0.0:
-			m.set_shader_parameter('swash',lap)
-			if not _swell_mats.has(m): _swell_mats.append(m)
+	# The edge creeping up the bank and back (maps/Swash.gdshaderinc), on
+	# the place's clock like the swell, so it laps with the ground's film:
+	# the kit's swash, or the look's "shore" at a place without a kit.
+	var lap:=float(_shore_spec().get('swash',0.0)) if real else 0.0
+	if lap>0.0:
+		m.set_shader_parameter('swash',lap)
+		if not _swell_mats.has(m): _swell_mats.append(m)
 	water=draw_mesh(self,g,o.get('water_at',Vector3.ZERO),m)
 	_clip_mirror()
+	_shore_ground()
 	water.layers=2
 	water.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(reflection)
@@ -1086,7 +1090,7 @@ static func _s_noise(x:float,y:float)->float:
 const SWASH_WAVE:=Vector4(5.0,.09,1.3,.35)
 const SWASH_SET:=Vector2(.45,.23)
 ## How far the water's edge rises and falls at this place, in metres (the
-## "swash" in its kit; 0 still). waterside_kit() sets it.
+## "swash" in its kit; 0 still). _shore_ground() sets it.
 var swash:=0.0
 ## The water's height above its rest level at a point of the shore, in
 ## metres, as WaterReal.gdshader and Ground.gdshader draw the swash: from
@@ -1748,27 +1752,9 @@ func waterside_kit()->void:
 	var rng=RandomNumberGenerator.new()
 	rng.seed=int(spec.get('seed',1))
 	var water:float=float(spec.get('water',0.0))
-	# The ground's wet rim (Ground.gdshader): soaked up to where the water
-	# laps, darker toward the water, its top wandering along the shore so
-	# the reeds and boulders stand in wet ground rather than on dry litter.
-	var rim:float=float(spec.get('wet_rim',0.0))
-	if rim>0.0 and _land and _land.material_override is ShaderMaterial:
-		var gm:ShaderMaterial=_land.material_override
-		gm.set_shader_parameter('wet_level',water+rim)
-		gm.set_shader_parameter('wet_breakup',float(spec.get('wet_breakup',rim*.6)))
-		# Damp, not polished: at the shallow angles of a bank seen from the
-		# water a lower roughness mirrors the sky and the rim reads silver.
-		if spec.has('wet_gloss'): gm.set_shader_parameter('wet_gloss',float(spec.wet_gloss))
-	# The swash (maps/Swash.gdshaderinc): the ground's wet film follows the
-	# water's edge up the bank and back, on the place's clock (swell_time,
-	# which shaded() may have handed it already); the water gets it in
-	# weather().
-	swash=float(spec.get('swash',0.0))
-	if swash>0.0 and _land and _land.material_override is ShaderMaterial:
-		var sm:ShaderMaterial=_land.material_override
-		sm.set_shader_parameter('swash',swash)
-		sm.set_shader_parameter('swash_rest',water)
-		if not _swell_mats.has(sm): _swell_mats.append(sm)
+	# The ground's wet rim and swash film (_shore_ground, which ground() and
+	# weather() call too, whichever of them comes last).
+	_shore_ground()
 	# Cover: [piece, shore distance from, to, how many, scale from, to].
 	for row in spec.get('cover',[]):
 		var m:Array=kit.mesh(row[0])
@@ -1838,6 +1824,47 @@ func waterside_kit()->void:
 ## the ground by default; a place aims it at its own shore.
 func kit_spot(rng:RandomNumberGenerator,_band:String,_d_from:float,_d_to:float)->Vector2:
 	return Vector2(rng.randf_range(-110,110),rng.randf_range(-110,110))
+## The waterside numbers the ground and the water share: the kit's, or at a
+## place without a kit its look's "shore" (swash, wet_rim, wet_breakup,
+## wet_gloss; tools/scenery/README.md section 1). Empty when it has neither.
+func _shore_spec()->Dictionary:
+	var kit=look.get('kit')
+	if kit is Dictionary: return kit
+	var spec=look.get('shore')
+	return spec if spec is Dictionary else {}
+## Photoreal tier: the ground's wet rim and swash film at the water's rest
+## height. Called by ground(), weather() and waterside_kit(); the rest height
+## is the water node's once weather() has made it (the kit's "water" until
+## then, as in the kit sheets, which skip weather()), so the film and the
+## water's edge meet wherever a place sets its water.
+func _shore_ground()->void:
+	if not scanned or _land==null or not _land.material_override is ShaderMaterial: return
+	var spec:=_shore_spec()
+	if spec.is_empty(): return
+	var gm:ShaderMaterial=_land.material_override
+	var rest:float=(water as Node3D).position.y if water is Node3D else float(spec.get('water',0.0))
+	# The wet rim (Ground.gdshader): soaked up to where the water laps,
+	# darker toward the water, its top wandering along the shore so the reeds
+	# and boulders stand in wet ground rather than on dry litter.
+	var rim:=float(spec.get('wet_rim',0.0))
+	if rim>0.0:
+		gm.set_shader_parameter('wet_level',rest+rim)
+		gm.set_shader_parameter('wet_breakup',float(spec.get('wet_breakup',rim*.6)))
+		# Damp, not polished: at the shallow angles of a bank seen from the
+		# water a lower roughness mirrors the sky and the rim reads silver.
+		if spec.has('wet_gloss'): gm.set_shader_parameter('wet_gloss',float(spec.wet_gloss))
+		# A place whose wet band is a flat line rather than a wandering one
+		# (the tidal flat: wet_breakup 0) can set its width too.
+		if spec.has('wet_edge'): gm.set_shader_parameter('wet_edge',float(spec.wet_edge))
+	# The swash (maps/Swash.gdshaderinc): the ground's wet film follows the
+	# water's edge up the bank and back, on the place's clock (swell_time,
+	# which shaded() may have handed it already); the water gets it in
+	# weather().
+	swash=float(spec.get('swash',0.0))
+	if swash>0.0:
+		gm.set_shader_parameter('swash',swash)
+		gm.set_shader_parameter('swash_rest',rest)
+		if not _swell_mats.has(gm): _swell_mats.append(gm)
 ## Photoreal tier: the water's mirror camera looks up from under the water,
 ## where the bed between it and the surface would hide what the water
 ## reflects, so the ground leaves out what lies below the water for it

@@ -158,10 +158,16 @@ func _stays_still(place: String) -> bool:
 	var pivot: Node3D = map.scenery("fern_02", Vector3.ZERO, 1.4)
 	var still := true
 	for mesh: MeshInstance3D in pivot.find_children("*", "MeshInstance3D", true, false):
+		var mats: Array = [mesh.material_override]
 		for s in mesh.mesh.get_surface_count():
-			if mesh.get_surface_override_material(s) != null:
-				printerr("PLANT_SWAY %s plants should stay still" % place)
+			mats.append(mesh.get_surface_override_material(s))
+		for mat in mats:
+			# No override at all, and above all no swaying foliage shader.
+			if mat != null:
+				var swaying: bool = mat is ShaderMaterial and mat.shader != null and mat.shader.resource_path == MapBase.FOLIAGE
+				printerr("PLANT_SWAY %s plants should stay still%s" % [place, " (they got the swaying foliage shader)" if swaying else ""])
 				still = false
+				break
 	for own: Node in [map.mirror, map.reflection, map.sun]:
 		if own.get_parent() == null:
 			own.free()
