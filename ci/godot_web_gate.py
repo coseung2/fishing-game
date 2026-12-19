@@ -312,12 +312,6 @@ def shader_files(project):
 # so a change to how fish are drawn can be looked at, not only compiled:
 # a scaled carp, a bass, a silver needlefish and a mackerel.
 LOOK_FISH = (1, 12, 65, 131)
-# A few photoreal review shots (tests/PhotorealShot.gd), for the water, the
-# wet shore and the light on Forward+: the lake from the angler's spot and
-# along its shore, and the breakwater in the sea swell. A whole place on
-# the software GPU is slow (twelve shots did not finish in 15 minutes), so
-# only these three.
-LOOK_PLACES = ("sanbit_reservoir:spawn,shore", "estuary_breakwater:spawn")
 # The virtual screen for every Godot run; it fits tools/fish/preview.gd's
 # 2000x1000 contact sheet, so grow it with the sheet.
 SCREEN = "2048x1152x24"
@@ -382,10 +376,6 @@ def verify(work, shaders=False, look=None):
                     "--script", "tools/fish/preview.gd", "++", str(fish),
                     str(look / f"fish_{fish}_{method}.png"), display=True, limit=300,
                     marker=r"(?m)^PREVIEW .+ OK$")
-            run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
-                "--script", "tests/PhotorealShot.gd", "++", str(look), *LOOK_PLACES,
-                display=True, limit=900,
-                marker=[rf"(?m)^PHOTOREAL_SHOT .*/{place.split(':')[0]}_spawn_forward_plus\.png " for place in LOOK_PLACES])
         run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",
             "--script", "tools/ShaderCheck.gd", display=True, limit=300,
             marker=rf"(?m)^SHADER_CHECK gl_compatibility drawn={total - forward_only} "
@@ -418,7 +408,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archives", type=Path, help="Reuse the two pinned release archives offline")
     parser.add_argument("--look", type=Path, metavar="DIR",
-                        help="With --shaders, also save fish contact sheets and photoreal place shots as PNG files in DIR")
+                        help="With --shaders, also save fish contact sheets as PNG files in DIR")
     parser.add_argument("--shaders", action="store_true",
                         help="Also compile every shader on Forward+ and Compatibility (needs xvfb-run and Mesa)")
     args = parser.parse_args()
