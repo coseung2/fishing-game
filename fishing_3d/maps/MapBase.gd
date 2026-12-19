@@ -1658,6 +1658,9 @@ func waterside_kit()->void:
 		var gm:ShaderMaterial=_land.material_override
 		gm.set_shader_parameter('wet_level',water+rim)
 		gm.set_shader_parameter('wet_breakup',float(spec.get('wet_breakup',rim*.6)))
+		# Damp, not polished: at the shallow angles of a bank seen from the
+		# water a lower roughness mirrors the sky and the rim reads silver.
+		gm.set_shader_parameter('wet_gloss',float(spec.get('wet_gloss',.36)))
 	# Cover: [piece, shore distance from, to, how many, scale from, to].
 	for row in spec.get('cover',[]):
 		var m:Array=kit.mesh(row[0])

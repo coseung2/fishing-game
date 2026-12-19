@@ -15,8 +15,11 @@ extends SceneTree
 ## PLACE_PREVIEW <place id> cover=<instances> pieces=<nodes> OK.
 const SIZE := Vector2i(2000, 1000)
 const WATER := 'res://maps/photoreal/WaterReal.gdshader'
+## The water's keys MapBase.weather() passes to it, which `air` may override.
+const WATER_KEYS := ['deep', 'shallow', 'reflect_far', 'reflect_near', 'flow', 'swell', 'murk', 'clarity', 'shore_fade', 'shore_foam', 'wave_strength']
 ## Each place: its script, construction seed, wind, its water's settings as
-## the place passes them to MapBase (colours, murk, foam) and [eye, target]
+## the place passes them to MapBase.weather() (colours, murk, foam; the
+## place's photoreal `air` is laid over them at run time) and [eye, target]
 ## for the three views, in the place's metres.
 const PLACES := {
 	'sanbit_reservoir': {
@@ -79,6 +82,14 @@ func _run() -> void:
 	# Outside the tree _enter_tree() never runs, so read the place's look
 	# (its ground scans and tints and its kit rows) the way the game does.
 	place._enter_tree()
+	# The water as the game draws it here: the place's own settings, then the
+	# photoreal tier's `air` over them, as MapBase.weather() merges it.
+	var water: Dictionary = setup['water'].duplicate()
+	var air = place.look.get('air', {})
+	if air is Dictionary:
+		for key: String in WATER_KEYS:
+			if air.has(key):
+				water[key] = place._shader_value(air[key])
 	place._seed_construction(setup['seed'])
 	place.set_wind(setup['wind'][0], setup['wind'][1])
 	place.terrain()
@@ -108,7 +119,7 @@ func _run() -> void:
 	for i in views.size():
 		var size := Vector2i(SIZE.x, SIZE.y / 2) if i == 0 else Vector2i(SIZE.x / 2, SIZE.y / 2)
 		shots.append(_view(size, views[i][0], views[i][1], 50.0 if i == 0 else 60.0))
-		_water(stage, setup['water'], shots[i], i + 2)
+		_water(stage, water, shots[i], i + 2)
 	for i in 8:
 		await RenderingServer.frame_post_draw
 	await create_timer(.5).timeout
