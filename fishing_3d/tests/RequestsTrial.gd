@@ -128,6 +128,9 @@ func _run() -> void:
 	# Rain helps the carp more than the fuji and bend fish around it, so the
 	# bayou overtakes the bend; fog never comes to the Casimbu riffle, so a
 	# fog request leaves it out.
+	# Close: rain puts Cypress at 0.0724 just over Solgae at 0.0704 (without
+	# weather Solgae leads, 0.0577 to 0.0571). Only that swap shows the weather
+	# path is read, so a small change to either place's carp weight may flip it.
 	var rain_hint := Requests.hint(catalog, {"species": "mid_latitude_carp", "field": "weather", "value": "rain"})
 	_check(rain_hint == "후지 호숫가, 사이프러스 호수" and Requests.hint(catalog, {"species": "mid_latitude_carp"}) == "후지 호숫가, 솔개 물굽이", "a weather request ranks places under its own weather: %s" % rain_hint)
 	var fog_hint := Requests.hint(catalog, {"species": "mid_latitude_catfish", "field": "weather", "value": "fog"})
