@@ -505,6 +505,8 @@ func weather(o:Dictionary):
 	# ripples (transparent, depth_draw_never) must draw after it even when
 	# their centre lies further from the camera than the water's.
 	if real: m.render_priority=-1
+	# Its swell runs on this place's clock (Swell.gdshaderinc), set each frame.
+	_swell_mat=m if real and o.get('swell',0.0)>0.0 else null
 	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam','wave_strength']:
 		if o.has(k): m.set_shader_parameter(k,_shader_value(o[k]))
 	water=draw_mesh(self,g,o.get('water_at',Vector3.ZERO),m)
@@ -946,6 +948,11 @@ func wind_gust(at:Vector3,t:=-1.0)->float:
 	if t<0: t=_clock
 	var s=t*.32-Vector2(at.x,at.z).dot(wind_dir)*.04
 	return clampf(_w_noise(s)*.62+_w_noise(s*2.3+7.0)*.28+_w_noise(s*5.3+3.0)*.1,0.0,1.0)
+var _swell_mat:ShaderMaterial # The photoreal water, when its swell moves.
+## The clock the swell runs on: swell_at's default, and the photoreal water's
+## swell_time, so things that ride the waves can match the drawn surface.
+func swell_clock()->float:
+	return _clock
 ## Height of the sea swell at a point, as Water.gdshader draws it.
 func swell_at(x:float,z:float,t:=-1.0)->float:
 	var k:=swell
@@ -982,6 +989,7 @@ func float_on_water(node:Node3D,amount:=1.0):
 	_floating.append({'node':node,'pos':node.position,'rot':node.rotation,'k':amount,'seed':motion_rng.randf()*1000.0,'len':2.0})
 func _process(dt):
 	_clock+=dt
+	if _swell_mat: _swell_mat.set_shader_parameter('swell_time',_clock)
 	var t=_clock
 	for f in _floating:
 		var n:Node3D=f.node

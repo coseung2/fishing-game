@@ -18,7 +18,7 @@ void vertex() {
 	if (swell > 0.0) {
 		vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 		// The quad is scaled uniformly, so a world lift is VERTEX.y / scale.
-		VERTEX.y += swell * swell_shape(wp.xz, TIME) / length(MODEL_MATRIX[1].xyz);
+		VERTEX.y += swell * swell_shape(wp.xz, swell_time) / length(MODEL_MATRIX[1].xyz);
 	}
 }
 

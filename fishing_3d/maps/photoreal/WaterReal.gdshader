@@ -112,7 +112,7 @@ vec2 fine_gradient(vec2 x, float t, float px) {
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	if (swell > 0.0) {
-		float s = swell * swell_shape(wp.xz, TIME);
+		float s = swell * swell_shape(wp.xz, swell_time);
 		VERTEX.y += s;
 		wp.y += s;
 	}
@@ -133,8 +133,8 @@ void fragment() {
 	if (swell > 0.0) {
 		float e = 0.6;
 		grad += swell * vec2(
-			swell_shape(wp.xz + vec2(e, 0.0), TIME) - swell_shape(wp.xz - vec2(e, 0.0), TIME),
-			swell_shape(wp.xz + vec2(0.0, e), TIME) - swell_shape(wp.xz - vec2(0.0, e), TIME)) / (2.0 * e);
+			swell_shape(wp.xz + vec2(e, 0.0), swell_time) - swell_shape(wp.xz - vec2(e, 0.0), swell_time),
+			swell_shape(wp.xz + vec2(0.0, e), swell_time) - swell_shape(wp.xz - vec2(0.0, e), swell_time)) / (2.0 * e);
 	}
 	// The bobber's ring (Lake sets `ring`: centre x, z and its age), with the
 	// same spread and lifetime as Water.gdshader's.

@@ -79,6 +79,7 @@ func burst(at: Vector3, force := 1.0, share := 1.0, foam := true) -> void:
 	var look := patch.material_override as ShaderMaterial
 	look.set_shader_parameter("age", 0.0)
 	look.set_shader_parameter("swell", _swell())
+	look.set_shader_parameter("swell_time", _swell_clock())
 	patch.visible = true
 	_ages[i] = 0.0
 
@@ -90,24 +91,28 @@ func _process(delta: float) -> void:
 		_ages[i] += delta
 		var look := _foams[i].material_override as ShaderMaterial
 		look.set_shader_parameter("age", _ages[i] / FOAM_LIFE)
+		look.set_shader_parameter("swell_time", _swell_clock())
 		if _ages[i] >= FOAM_LIFE:
 			_foams[i].visible = false
 
 
 ## Height of the water at x, z: the sea swell where the place has one, else 0.
-## Read on the engine clock the shaders' TIME runs on (seconds since start,
-## wrapping as the project's time rollover sets), not the place's own clock,
-## so the drops start where the water is drawn now.
+## swell_at runs on the place's clock, which the photoreal water's swell
+## follows too (MapBase sets its swell_time), so the drops start on the
+## surface as it is drawn now.
 func _water_y(x: float, z: float) -> float:
 	var map = get_parent()
 	if map != null and map.has_method("swell_at"):
-		return map.swell_at(x, z, _shader_time())
+		return map.swell_at(x, z)
 	return 0.0
 
 
-static func _shader_time() -> float:
-	var rollover := float(ProjectSettings.get_setting("rendering/limits/time/time_rollover_secs", 3600.0))
-	return fmod(Time.get_ticks_msec() / 1000.0, maxf(rollover, 1.0))
+## The place's swell clock (0 where there is none), for the foam's swell_time.
+func _swell_clock() -> float:
+	var map = get_parent()
+	if map != null and map.has_method("swell_clock"):
+		return map.swell_clock()
+	return 0.0
 
 
 ## The place's swell, for the foam to ride (0 on still water).
