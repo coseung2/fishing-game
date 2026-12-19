@@ -106,15 +106,12 @@ func ambience()->Dictionary:
 
 func _ready():
 	_seed_construction(52101)
-	noise.seed=5210
-	noise.frequency=.05
 	set_wind(Vector2(.7,.7),.45)
-	ground(200,1.2,preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.22,.45,
-		[preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.3,1.1])
+	terrain()
 	# Photoreal tier: the mirror-wet band on the low mud that makes the
-	# channel edge and rills shine at sunset comes from the "shore" in
-	# maps/photoreal/tidal_flat.json (MapBase._shore_ground, from ground()
-	# and weather()), with the water's edge lapping up the mud.
+	# channel edge and rills shine at sunset comes from the "kit" in
+	# maps/photoreal/tidal_flat.json (MapBase._shore_ground, from ground(),
+	# weather() and waterside_kit()), with the water's edge lapping up the mud.
 	mud_skin()
 	banks()
 	sluice()
@@ -145,6 +142,67 @@ func _ready():
 		ridges(Vector3(0,0,0),300,-PI*.82,-PI*.18,16,'5a5a60',.45,140,4.0)
 		ridges(Vector3(0,0,0),230,PI*.12,PI*.88,30,'52604a',.55,120,7.0)
 	life()
+	waterside_kit()
+
+## The ground, on its own so the kit sheet (tools/scenery/place_kit_preview.gd)
+## can lay it as the game does.
+func terrain():
+	noise.seed=5210
+	noise.frequency=.05
+	ground(200,1.2,preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.22,.45,
+		[preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.3,1.1])
+
+## Photoreal waterside kit (MapBase.waterside_kit, tools/scenery/README.md
+## section 1): only low salt-marsh tufts, in one or two clumps on each 10 m of
+## the creek's upper banks below the sluice (z -24 to 16, both sides), so at
+## least 80% of the bank's mud lies bare; no trees, rocks or deadwood.
+const KIT_FROM:=-24.0
+const KIT_TO:=16.0
+const KIT_STEP:=10.0
+const KIT_ROOM:=4.5
+func kit_spot(rng:RandomNumberGenerator,_band:String,d_from:float,d_to:float)->Vector2:
+	var d:=rng.randf_range(d_from,d_to)
+	var c:=Vector3(KIT_TO,1.0,1.0)
+	if not _clumps().is_empty():
+		c=_kit_clumps[rng.randi()%_kit_clumps.size()]
+	var z:=c.x+rng.randf_range(-c.y,c.y)
+	return Vector2(cx(z)+c.z*(half_width(z)+d),z)
+## The clumps (z of the middle, half its length along the bank, side): on
+## each side, one clump of 1.4 to 1.8 m or two of 0.9 to 1 m in every 10 m, so
+## the clumps take at most 2 m of each 10 m. Fixed by the kit's seed, so the
+## sheet and the game lay the same ones.
+var _kit_clumps:=PackedVector3Array()
+func _clumps()->PackedVector3Array:
+	if not _kit_clumps.is_empty() or not look.get('kit') is Dictionary: return _kit_clumps
+	var r=RandomNumberGenerator.new()
+	r.seed=int(look.kit.get('seed',1))+1
+	for side in [-1.0,1.0]:
+		var top:=KIT_TO
+		while top>KIT_FROM+.5:
+			var n:=1 if r.randf()<.5 else 2
+			var share:=KIT_STEP/n
+			for i in n:
+				var half:=r.randf_range(.7,.9) if n==1 else r.randf_range(.45,.5)
+				var mid:=top-share*(i+.5)
+				var slack:=maxf(share*.5-half-.3,0.0)
+				_kit_clumps.append(Vector3(mid+r.randf_range(-slack,slack),half,side))
+			top-=KIT_STEP
+	return _kit_clumps
+## True inside one of the clumps (with a little room round it): the marsh
+## reeds and shell beds leave their own out there.
+func _in_clump(x:float,z:float)->bool:
+	if not scanned or creek(x,z)>3.2: return false
+	var side:=signf(x-cx(z))
+	for c in _clumps():
+		if c.z==side and absf(z-c.x)<c.y+.5: return true
+	return false
+## Only on the stretch, KIT_ROOM or more from where the angler stands, and
+## off the sluice apron.
+func kit_clear(x:float,z:float,margin:float)->bool:
+	if z<KIT_FROM or z>KIT_TO: return false
+	var stand:Dictionary=spawn()
+	if Vector2(x-stand.position.x,z-stand.position.z).length()<KIT_ROOM+margin: return false
+	return not (absf(x)<3.6+margin and z>FRONT-.5-margin)
 
 ## The sluice: a concrete apron over the creek head, its gate housing in the
 ## dike, and a painted rail along the apron's sides.
@@ -322,6 +380,9 @@ func _marsh_scanned():
 		var want:=smoothstep(2.0,7.0,d)*(1.0-smoothstep(.16,.24,hgt))*(.35+.65*smoothstep(0.0,14.0,z))
 		if local.randf()>want: continue
 		count+=1
+		# The waterside kit's clumps stand where these would (_in_clump):
+		# the tuft is still rolled, so the rest stay where they were.
+		var drop:=_in_clump(x,z)
 		var blades:=local.randi_range(4,8)
 		var tall:=local.randf_range(.75,1.55)
 		for k in blades:
@@ -332,7 +393,9 @@ func _marsh_scanned():
 			var basis:=Basis(Vector3.UP,local.randf()*TAU)*Basis(tilt,local.randf_range(.02,.2))
 			basis=basis.scaled(Vector3(local.randf_range(.8,1.25),bh,local.randf_range(.8,1.25)))
 			var pos:=Vector3(bx,height(bx,bz)+bh*.5-.03,bz)
-			if local.randf()<.55: reeds_dark.append(Transform3D(basis,pos))
+			var dark:=local.randf()<.55
+			if drop: continue
+			if dark: reeds_dark.append(Transform3D(basis,pos))
 			else: reeds_olive.append(Transform3D(basis,pos))
 	reeds(reeds_dark,'3d472a','7e7754',.022,.8)
 	reeds(reeds_olive,'514e30','958a60',.02,.75)
@@ -447,7 +510,10 @@ func shell_beds():
 			var pz:=z+local.randfn(0.0,1.4)
 			if creek(px,pz)<.2: continue
 			var r:=local.randf_range(.05,.13)
-			poses.append(Transform3D(Basis(Vector3(local.randf(),1,local.randf()).normalized(),local.randf()*TAU).scaled(Vector3(r*1.5,r*.5,r)),Vector3(px,height(px,pz)+r*.15,pz)))
+			var t:=Transform3D(Basis(Vector3(local.randf(),1,local.randf()).normalized(),local.randf()*TAU).scaled(Vector3(r*1.5,r*.5,r)),Vector3(px,height(px,pz)+r*.15,pz))
+			# The waterside kit's clumps stand where these would (_in_clump);
+			# drawn after the rolls, so the rest stay where they were.
+			if not _in_clump(px,pz): poses.append(t)
 	batch(shell,poses,paint('b9b4a8',.6))
 
 ## A wooden walkway on posts runs from the dike out across the east flat,
