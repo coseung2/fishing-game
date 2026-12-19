@@ -1,6 +1,6 @@
 extends SceneTree
 ## The nature kit where a place sets it, on Forward+.
-## godot --rendering-method forward_plus --audio-driver Dummy --path . --script tools/scenery/place_kit_preview.gd ++ [<place id>] <output.png>
+## godot --rendering-method forward_plus --audio-driver Dummy --path . --script tools/scenery/place_kit_preview.gd ++ [<place id>] <output.png> [at=<from>:<to>:<step>] [caustics=<strength>]
 ## Builds only the place's photoreal ground and its kit layer
 ## (MapBase.waterside_kit: reeds, cover, boulders, deadwood and trees, by the
 ## "kit" rows in maps/photoreal/<place id>.json), not the whole place, so it
@@ -27,10 +27,27 @@ extends SceneTree
 ## between the last row's two moments, by MapBase.swash_at and the place's
 ## ground; it fails when the edge moves less than 2 cm) and
 ## PLACE_PREVIEW <place id> cover=<instances> pieces=<nodes> OK.
+##
+## With at=, it draws instead the close shallow cut alone at each moment of
+## the place's clock from <from> to <to> seconds, <step> apart: a row per
+## moment, with the place's caustics on the left and none on the right, in
+## the same frame (the photoreal water runs all its motion on that clock), so
+## water that goes dark or flat at some moment can be told apart: dark on
+## both sides is the water or its light, dark on the left alone the caustics.
+## caustics= sets their strength for this run in place of the place's.
+## Prints PLACE_PREVIEW_FRAME <place id> t=<s> lap=<laps> on=<level>
+## off=<level> lit=<share> per row (the swash's laps at the cut's target, a
+## mark to line rows up with other sheets and the game; the mean brightness
+## of each side in levels of 255; the share of pixels the caustics lift by 4
+## levels or more) and PLACE_PREVIEW_FRAMES <place id> <rows> OK.
 const SIZE := Vector2i(2000, 2000)
 ## The water's edge on the drawn ground (the last row's bank and how far
 ## the edge moves there).
 const ShoreLap := preload('res://tools/scenery/ShoreLap.gd')
+## The swash's numbers (SWASH_WAVE, _s_noise), for a sweep's lap marks.
+const MapBase := preload('res://maps/MapBase.gd')
+## The close cut's size in sweep mode (at=), each side of a row.
+const FRAME := Vector2i(640, 320)
 ## The sun the sheet is lit by (see _light).
 const SUN_ROTATION := Vector3(-32, -62, 0)
 const SUN_ENERGY := 1.1
@@ -99,9 +116,18 @@ func _initialize() -> void:
 func _run() -> void:
 	_start_ms = Time.get_ticks_msec()
 	_last = _start_ms
-	var args := OS.get_cmdline_user_args()
-	if args.size() < 1 or args.size() > 2 or (args.size() == 2 and not PLACES.has(args[0])):
-		printerr("Pass [place id] and an output PNG; places: ", PLACES.keys())
+	var args: Array[String] = []
+	var options := {}
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with('at=') or arg.begins_with('caustics='):
+			options[arg.get_slice('=', 0)] = arg.get_slice('=', 1)
+		else:
+			args.append(arg)
+	var times := _times(str(options.get('at', '')))
+	if args.size() < 1 or args.size() > 2 or (args.size() == 2 and not PLACES.has(args[0])) \
+			or (options.has('at') and times.is_empty()) \
+			or (options.has('caustics') and not str(options.caustics).is_valid_float()):
+		printerr("Pass [place id], an output PNG, and optionally at=<from>:<to>:<step> and caustics=<strength>; places: ", PLACES.keys())
 		quit(2)
 		return
 	var id: String = args[0] if args.size() == 2 else 'sanbit_reservoir'
@@ -127,6 +153,8 @@ func _run() -> void:
 		water['caustics'] = float(place.look.kit.get('caustics', 0.0))
 		water['sunlight'] = SUN_ENERGY
 		water['swash'] = float(place.look.kit.get('swash', 0.0))
+	if options.has('caustics'):
+		water['caustics'] = float(options.caustics)
 	if not place.scanned:
 		push_warning("place_kit_preview: not the photoreal tier, so the place's air and kit are missing; run it with --rendering-method forward_plus")
 	place._seed_construction(setup['seed'])
@@ -147,6 +175,12 @@ func _run() -> void:
 		return
 	views.append([close[0], close[1]])
 	views.append([close[0], close[1]])
+	# The swash's laps at the close cut's target for each moment of a sweep,
+	# as MapBase.swash_at reckons them, while the place is still here.
+	var laps: Array[float] = []
+	for t in times:
+		var wave: Vector4 = MapBase.SWASH_WAVE
+		laps.append(t / wave.x + wave.z * MapBase._s_noise(close[1].x * wave.y, close[1].z * wave.y))
 	place.waterside_kit()
 	# The swash pair (the last row): of sixteen lines from the close cut's
 	# target, starting with its own line carried on, the one whose bank lets
@@ -188,8 +222,13 @@ func _run() -> void:
 	var mirrors: Array[SubViewport] = []
 	for i in views.size():
 		var size := Vector2i(SIZE.x, row) if i == 0 else Vector2i(SIZE.x / 2, row)
+		if not times.is_empty():
+			size = FRAME
 		shots.append(_view(size, views[i][0], views[i][1], 50.0 if i == 0 else 60.0))
 		mirrors.append(_water(stage, plain if i == 4 else water, shots[i], i + 2))
+	if not times.is_empty():
+		await _sweep(id, land, shots, mirrors, times, laps, out)
+		return
 	# Every cut at the top of the swash's lap, then the last one again once the
 	# water has slid back: the place's clock (swell_time) on the ground and on
 	# each view's water, as MapBase sets it every frame in the game.
@@ -236,6 +275,72 @@ func _draw_only(shots: Array[SubViewport], mirrors: Array[SubViewport], keep: Ar
 		var mode := SubViewport.UPDATE_ALWAYS if keep.has(i) else SubViewport.UPDATE_DISABLED
 		shots[i].render_target_update_mode = mode
 		mirrors[i].render_target_update_mode = mode
+
+
+## The moments a sweep draws, from "<from>:<to>:<step>" in seconds (at most
+## 60 of them), or none when the text is empty or not such a range.
+func _times(text: String) -> Array[float]:
+	var out: Array[float] = []
+	var parts := text.split(':')
+	if parts.size() != 3 or not (parts[0].is_valid_float() and parts[1].is_valid_float() and parts[2].is_valid_float()):
+		return out
+	var from := float(parts[0])
+	var to := float(parts[1])
+	var step := float(parts[2])
+	if step <= 0.0 or to < from or from < 0.0:
+		return out
+	var count := floori((to - from) / step + 1e-4) + 1
+	if count > 60:
+		return out
+	for k in count:
+		out.append(from + step * k)
+	return out
+
+
+## Sweep mode (at=): the close cut with its caustics (view 3) and without
+## (view 4) at each moment, drawn in the same frame, into one row each.
+## Prints PLACE_PREVIEW_FRAME per row and PLACE_PREVIEW_FRAMES at the end,
+## and quits.
+func _sweep(id: String, land: ShaderMaterial, shots: Array[SubViewport], mirrors: Array[SubViewport],
+		times: Array[float], laps: Array[float], out: String) -> void:
+	_draw_only(shots, mirrors, [3, 4])
+	var sheet := Image.create(FRAME.x * 2, FRAME.y * times.size(), false, Image.FORMAT_RGBA8)
+	for k in times.size():
+		_clock(land, times[k])
+		for i in 4:
+			await RenderingServer.frame_post_draw
+		var on := shots[3].get_texture().get_image()
+		var off := shots[4].get_texture().get_image()
+		on.convert(Image.FORMAT_RGBA8)
+		off.convert(Image.FORMAT_RGBA8)
+		var lit := 0
+		for y in on.get_height():
+			for x in on.get_width():
+				var d := on.get_pixel(x, y) - off.get_pixel(x, y)
+				if roundi(maxf(d.r, maxf(d.g, d.b)) * 255.0) >= 4:
+					lit += 1
+		print("PLACE_PREVIEW_FRAME %s t=%.2f lap=%.2f on=%.1f off=%.1f lit=%.3f" % [id, times[k], laps[k],
+			_level(on), _level(off), float(lit) / float(on.get_width() * on.get_height())])
+		sheet.blit_rect(on, Rect2i(Vector2i.ZERO, FRAME), Vector2i(0, FRAME.y * k))
+		sheet.blit_rect(off, Rect2i(Vector2i.ZERO, FRAME), Vector2i(FRAME.x, FRAME.y * k))
+	var error := sheet.save_png(out)
+	_lap_time('sweep')
+	if error == OK:
+		print("PLACE_PREVIEW_FRAMES %s %d OK" % [id, times.size()])
+	else:
+		printerr("place_kit_preview: could not save ", out, ": ", error_string(error))
+	quit(0 if error == OK else 1)
+
+
+## An image's mean brightness (Rec. 709 weights on its stored values), in
+## levels of 255.
+func _level(image: Image) -> float:
+	var sum := 0.0
+	for y in image.get_height():
+		for x in image.get_width():
+			var c := image.get_pixel(x, y)
+			sum += c.r * .2126 + c.g * .7152 + c.b * .0722
+	return sum * 255.0 / float(image.get_width() * image.get_height())
 
 
 ## How long each step took, so a run that grows slow shows where.

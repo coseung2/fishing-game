@@ -356,6 +356,11 @@ SHORE_PLACES = tuple(sorted(
     if isinstance(json.loads(path.read_text(encoding="utf-8")).get("shore"), dict)))
 
 
+# Sweeps of tools/scenery/place_kit_preview.gd (at=<from>:<to>:<step>): place,
+# sheet, moments, how many rows that makes.
+SWEEPS = (("sanbit_reservoir", "sanbit_sweep", "9.6:10.2:0.2", 4), ("fuji_lake", "fuji_sweep", "7.6:9.0:0.2", 8))
+
+
 def verify(work, shaders=False, look=None):
     project = work / "fishing_3d"
     trials, inventory = select_checks(project)
@@ -431,6 +436,17 @@ def verify(work, shaders=False, look=None):
                     marker=[rf"(?m)^PLACE_PREVIEW_SHALLOW {place} at=\S+ depth=0\.\d+ light=\d\.\d+ lit=\d\.\d+ peak=\d+$",
                             rf"(?m)^PLACE_PREVIEW_SWASH {place} at=\S+ rise=\d+\.\dcm travel=\d+\.\dcm$",
                             rf"(?m)^PLACE_PREVIEW {place} cover=[1-9]\d* pieces=[1-9]\d* OK$"])
+            # The close shallow cut at the moments where the water was seen
+            # to go dark or flat (sanbit_reservoir at 9.8 to 10 s, fuji_lake
+            # at 7.8 to 8.8 s on the place's clock), with and without the
+            # caustics in the same frame, so the cause shows in the numbers
+            # (PLACE_PREVIEW_FRAME).
+            for place, sheet, at, rows in SWEEPS:
+                run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+                    "--script", "tools/scenery/place_kit_preview.gd", "++", place,
+                    str(look / f"{sheet}_forward_plus.png"), f"at={at}", display=True, limit=300,
+                    marker=[rf"(?m)^PLACE_PREVIEW_FRAME {place} t=\d+\.\d\d lap=\d+\.\d\d on=\d+\.\d off=\d+\.\d lit=\d\.\d{{3}}$",
+                            rf"(?m)^PLACE_PREVIEW_FRAMES {place} {rows} OK$"])
             # And the places whose look gives their shore a swash and wet rim
             # without a kit, each built whole as the game builds it: checked
             # and measured, not drawn (drawing whole places on the software
