@@ -34,7 +34,7 @@ uniform float porosity = 0.7;
 // How much algae film grows in the soaked part.
 uniform float algae = 0.35;
 // The scan's relief, as Fidelity.scan_material's normal_scale.
-uniform float relief = 1.2;
+uniform float normal_depth = 1.2;
 // How strongly the lapping water moves the wet line.
 uniform float lap = 0.05;
 
@@ -80,9 +80,9 @@ vec3 tri_normal(vec3 p, vec3 n, vec3 w) {
 	vec3 tx = texture(normal_scan, p.zy).rgb * 2.0 - 1.0;
 	vec3 ty = texture(normal_scan, p.xz).rgb * 2.0 - 1.0;
 	vec3 tz = texture(normal_scan, p.xy).rgb * 2.0 - 1.0;
-	tx = vec3(tx.xy * relief + n.zy, abs(tx.z) * n.x);
-	ty = vec3(ty.xy * relief + n.xz, abs(ty.z) * n.y);
-	tz = vec3(tz.xy * relief + n.xy, abs(tz.z) * n.z);
+	tx = vec3(tx.xy * normal_depth + n.zy, abs(tx.z) * n.x);
+	ty = vec3(ty.xy * normal_depth + n.xz, abs(ty.z) * n.y);
+	tz = vec3(tz.xy * normal_depth + n.xy, abs(tz.z) * n.z);
 	return normalize(tx.zyx * w.x + ty.xzy * w.y + tz.xyz * w.z);
 }
 
