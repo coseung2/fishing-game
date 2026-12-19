@@ -505,8 +505,9 @@ func weather(o:Dictionary):
 	# ripples (transparent, depth_draw_never) must draw after it even when
 	# their centre lies further from the camera than the water's.
 	if real: m.render_priority=-1
-	# Its swell runs on this place's clock (Swell.gdshaderinc), set each frame.
-	_swell_mat=m if real and o.get('swell',0.0)>0.0 else null
+	# Its swell runs on this place's clock (swell_time), set each frame, on
+	# both tiers.
+	_swell_mat=m if o.get('swell',0.0)>0.0 else null
 	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam','wave_strength']:
 		if o.has(k): m.set_shader_parameter(k,_shader_value(o[k]))
 	water=draw_mesh(self,g,o.get('water_at',Vector3.ZERO),m)
@@ -948,17 +949,44 @@ func wind_gust(at:Vector3,t:=-1.0)->float:
 	if t<0: t=_clock
 	var s=t*.32-Vector2(at.x,at.z).dot(wind_dir)*.04
 	return clampf(_w_noise(s)*.62+_w_noise(s*2.3+7.0)*.28+_w_noise(s*5.3+3.0)*.1,0.0,1.0)
-var _swell_mat:ShaderMaterial # The photoreal water, when its swell moves.
-## The clock the swell runs on: swell_at's default, and the photoreal water's
+var _swell_mat:ShaderMaterial # The water, when its swell moves.
+## The clock the swell runs on: swell_at's default, and the water's
 ## swell_time, so things that ride the waves can match the drawn surface.
 func swell_clock()->float:
 	return _clock
-## Height of the sea swell at a point, as Water.gdshader draws it.
+## Height of the sea swell at a point, as Water.gdshader and WaterReal draw it:
+## the same three swells and the same noise (h, n), so whatever rides the
+## waves sits on the surface as it is drawn.
 func swell_at(x:float,z:float,t:=-1.0)->float:
 	var k:=swell
 	if k<=0.0: return 0.0
 	if t<0: t=_clock
-	return k*(sin(x*.11+z*.19-t*.9)*.6+sin(-x*.23+z*.07-t*1.3)*.4)
+	var m:=.65+.7*_s_noise(x*.013+t*.02,z*.013)
+	return k*(sin(x*.11+z*.19-t*.9)*.5
+		+sin(-x*.23+z*.07-t*1.3)*.3
+		+sin(x*.05-z*.29-t*1.7+2.0*_s_noise(x*.031,z*.031))*.2)*m
+## h() in Water.gdshader and Swell.gdshaderinc.
+static func _s_hash(x:float,y:float)->float:
+	var a:=_s_fract(x*.1031)
+	var b:=_s_fract(y*.1031)
+	var c:=a
+	var d:=a*(b+33.33)+b*(c+33.33)+c*(a+33.33)
+	a+=d
+	b+=d
+	c+=d
+	return _s_fract((a+b)*c)
+static func _s_fract(v:float)->float:
+	return v-floorf(v)
+## n() in Water.gdshader and Swell.gdshaderinc: smooth value noise.
+static func _s_noise(x:float,y:float)->float:
+	var ix:=floorf(x)
+	var iy:=floorf(y)
+	var fx:=x-ix
+	var fy:=y-iy
+	fx=fx*fx*(3.0-2.0*fx)
+	fy=fy*fy*(3.0-2.0*fy)
+	return lerpf(lerpf(_s_hash(ix,iy),_s_hash(ix+1.0,iy),fx),
+		lerpf(_s_hash(ix,iy+1.0),_s_hash(ix+1.0,iy+1.0),fx),fy)
 
 ## Photoreal tier helper: one clump of reed blades, each leaning and sized its
 ## own way, rooted at root_y (used by waterside planting in scanned branches).

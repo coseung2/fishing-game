@@ -85,13 +85,14 @@ func burst(at: Vector3, force := 1.0, share := 1.0, foam := true) -> void:
 
 
 func _process(delta: float) -> void:
+	var clock := _swell_clock()
 	for i in POOL:
 		if _ages[i] >= FOAM_LIFE:
 			continue
 		_ages[i] += delta
 		var look := _foams[i].material_override as ShaderMaterial
 		look.set_shader_parameter("age", _ages[i] / FOAM_LIFE)
-		look.set_shader_parameter("swell_time", _swell_clock())
+		look.set_shader_parameter("swell_time", clock)
 		if _ages[i] >= FOAM_LIFE:
 			_foams[i].visible = false
 

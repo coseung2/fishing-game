@@ -13,6 +13,10 @@ uniform vec3 reflect_near = vec3(0.86, 0.93, 0.94);
 // Current in metres per second (rivers) and swell height in metres (sea).
 uniform vec2 flow = vec2(0.0);
 uniform float swell = 0.0;
+// The swell runs on the place's own clock, set each frame by MapBase, so the
+// bobber, the floats and the ripples (MapBase.swell_at) ride the drawn waves.
+// TIME starts with the engine and stops while the window is minimised.
+uniform float swell_time = 0.0;
 // How much of the bed shows through close water: 0 tea-dark, 1 the default.
 uniform float murk = 1.0;
 // How much of the bed shows through at all: 1 for clear lakes, low for
@@ -84,10 +88,10 @@ void vertex() {
 	if (swell > 0.0) {
 		// Three swells from different bearings, their height varying across
 		// the sea, so the rolls never line up into a regular corrugation.
-		float m = 0.65 + 0.7 * n(wp.xz * 0.013 + vec2(TIME * 0.02, 0.0));
-		float s = (sin(dot(wp.xz, vec2(0.11, 0.19)) - TIME * 0.9) * 0.5
-			+ sin(dot(wp.xz, vec2(-0.23, 0.07)) - TIME * 1.3) * 0.3
-			+ sin(dot(wp.xz, vec2(0.05, -0.29)) - TIME * 1.7 + 2.0 * n(wp.xz * 0.031)) * 0.2) * m;
+		float m = 0.65 + 0.7 * n(wp.xz * 0.013 + vec2(swell_time * 0.02, 0.0));
+		float s = (sin(dot(wp.xz, vec2(0.11, 0.19)) - swell_time * 0.9) * 0.5
+			+ sin(dot(wp.xz, vec2(-0.23, 0.07)) - swell_time * 1.3) * 0.3
+			+ sin(dot(wp.xz, vec2(0.05, -0.29)) - swell_time * 1.7 + 2.0 * n(wp.xz * 0.031)) * 0.2) * m;
 		VERTEX.y += swell * s;
 		wp.y += swell * s;
 	}

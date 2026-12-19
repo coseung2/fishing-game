@@ -14,6 +14,7 @@ extends SceneTree
 ## SHADER_CHECK <method> drawn=<n> skipped=<n> files=<n>
 
 const FRAMES := 12
+const SWELL := 0.2
 const SPLASH := "res://maps/photoreal/Splash.gd"
 const SKIP_DIRS := [".godot", ".git", "addons", "export", "build"]
 
@@ -62,6 +63,11 @@ func _initialize() -> void:
 			continue
 		var material := ShaderMaterial.new()
 		material.shader = shader
+		# Water and foam lift their vertices only where the sea has a swell,
+		# so give them one: otherwise that branch compiles but never runs.
+		for u in shader.get_shader_uniform_list():
+			if u.name == "swell":
+				material.set_shader_parameter("swell", SWELL)
 		var mode := shader.get_mode()
 		if mode == Shader.MODE_SKY:
 			# Each sky shader takes the sky for a couple of frames below.
