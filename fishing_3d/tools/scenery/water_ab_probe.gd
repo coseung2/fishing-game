@@ -1,7 +1,7 @@
 extends SceneTree
 ## Same-frame A/A and caustics check of the photoreal water, in the game's own
 ## light and from a given eye, on Forward+.
-## godot --rendering-method forward_plus --audio-driver Dummy --fixed-fps 60 --path . --script tools/scenery/water_ab_probe.gd ++ <place id> <output.png> [eye=<x>,<y>,<z>] [yaw=<deg>] [pitch=<deg>] [fov=<deg>] [size=<w>x<h>] [on=clock|time] [spans=<from>-<to>,...] [from=<s>] [to=<s>] [roi=<name>:<x0>,<y0>,<x1>,<y1> ...] [sheet=<frames>] [keep=<folder>] [frames=<n>] [caustics=<strength>]
+## godot --rendering-method forward_plus --audio-driver Dummy --fixed-fps 60 --path . --script tools/scenery/water_ab_probe.gd ++ <place id> <output.png> [eye=<x>,<y>,<z>] [yaw=<deg>] [pitch=<deg>] [fov=<deg>] [size=<w>x<h>] [on=clock|time] (spans=<from>-<to>,... | from=<s> to=<s>) [roi=<name>:<x0>,<y0>,<x1>,<y1> ...] [sheet=<frames>] [keep=<folder>] [frames=<n>] [caustics=<strength>]
 ## Builds the place whole, as the game builds it (MapCatalog.create, with its
 ## weather, sun, sky and the photoreal tier's air), and lets it run as in the
 ## game. The eye is the one given (the camera's world position in metres, its
@@ -20,9 +20,11 @@ extends SceneTree
 ##   C0: the same water with the caustics off;
 ##   C1: the same water with the caustics at `caustics` (0.8 unless given);
 ##   N: no water at all, so the pixels the water covers can be told.
-## Nothing of the game is changed: the copies are drawn on render layers 11
-## to 13, which nothing else in the game uses and the mirror (layer 1) does
-## not see.
+## The place's water itself moves to render layer 14 and the copies are on
+## 11 to 13, layers nothing else in the game uses and the mirror (layer 1)
+## does not see, so each view leaves out the others' water and nothing else:
+## what the game keeps on layer 2 (fish, the float, the line, splashes) is in
+## all five views, as in the game.
 ##
 ## Three clocks are kept apart. clock is the place's own (MapBase._clock, the
 ## swell_time the swell and the swash run on); time is the renderer's TIME,
@@ -31,8 +33,11 @@ extends SceneTree
 ## --fixed-fps every frame steps clock and time by the same 1/fps however
 ## long it takes to draw and read back, so no moment is skipped. on= picks
 ## the clock that the spans count on (clock unless given). spans= lists the
-## stretches to look at, both ends included (from= and to= give one, 0 to
-## 20 s unless given); every frame in them is looked at and printed, as
+## stretches to look at, both ends included (from= and to= give one; one or
+## the other must be given). Outside the spans the views are not drawn (the
+## place runs on, so its clocks move as in the game, and the views start
+## drawing AHEAD seconds before each span); every frame in them is looked at
+## and printed, as
 ##   WATER_AB <place id> clock=<s> time=<s> wall=<s> shallow=<A>/<A2>/<C0>/<C1>
 ##   water=<A>/<A2>/<C0>/<C1> dry=<A>/<A2>/<C0>/<C1>
 ##   gap=<A>/<A2>/<C0>/<C1> aa=<mean>/<max> lift=<level> lit=<share>
@@ -43,8 +48,10 @@ extends SceneTree
 ## it out), shallow the part of that with the bed less than 0.6 m down, dry
 ## where the ray meets the ground above the water within 80 m. Each figure is
 ## the region's mean brightness in levels of 255 (Rec. 709 weights), and gap
-## is water less dry, so a dip of the whole picture (the light) leaves gap
-## where it was and a dip of the water alone moves it. aa is the mean and the
+## is water less the dry baseline: the box named dry when roi= gives one,
+## else the dry region (it fails when it has neither). When the light of the
+## whole picture changes, gap changes little (it shrinks or grows in step,
+## both sides dimming together); when the water alone goes dark, gap moves. aa is the mean and the
 ## largest difference of any grid pixel between A and A2; lift is how much
 ## brighter C1 is than C0 over the shallow region and lit the share of its
 ## pixels lifted by 4 levels or more. If the water goes dark in A and in C0
@@ -52,20 +59,24 @@ extends SceneTree
 ## The regions found from the eye can miss a patch that goes dark (one the
 ## first frame drew no different from N, say), so roi= also takes fixed
 ## boxes, given as shares of the view (0 to 1, left, top, right, bottom),
-## each measured whole every frame (every 4th pixel) and against dry.
-## The PNG has one row every `sheet` frames (every frame unless given): A,
-## A2, C0, C1 and N, then the region map (light blue shallow, blue water,
+## each measured whole every frame (every 4th pixel) and against the same
+## dry baseline.
+## Without keep=, the PNG has one row every `sheet` frames (every frame
+## unless given): A, A2, C0, C1 and N, then the region map (light blue shallow, blue water,
 ## sand dry, red the boxes), at most ROWS to a file; with more than one span
 ## or file, they are numbered <output>_<span>_<part>.png, and each file
 ## saved prints WATER_AB <place id> png <file> span=<n> rows=<n>
 ## clock=<first>-<last> time=<first>-<last>, the moments of its first and
-## last rows (top to bottom, one line each, in frame order). keep= also
-## saves every line's five views whole, at the size drawn, in that folder:
-## <place id>_s<span>_<line>_clock<s>_time<s>_<A|A2|C0|C1|N>.png, and prints
-## WATER_AB <place id> keep <folder> files=<n> at the end.
+## last rows (top to bottom, one line each, in frame order). keep= saves
+## every line's views whole instead, at the size drawn, in that folder (A2
+## left out, since aa already measures it):
+## <place id>_s<span>_<line>_clock<s>_time<s>_<A|C0|C1|N>.png, and prints
+## WATER_AB <place id> keep <folder> files=<n> at the end; the shrunk PNG is
+## then not made.
 ## Prints once WATER_AB <place id> start clock=<s> time=<s> wall=<s>
 ## (time less clock is the same all through, so a moment on one is found on
-## the other), WATER_AB <place id> regions shallow=<n> water=<n> dry=<n>, and
+## the other), WATER_AB <place id> regions shallow=<n> water=<n> dry=<n>
+## base=<roi_dry|dry> (the dry baseline), and
 ## WATER_AB <place id> roi <name> box=<x0>,<y0>,<x1>,<y1> water=<share> per
 ## box (the share of its grid pixels the regions call water). After each
 ## span WATER_AB <place id> span <on> <from>-<to> first=<s> last=<s>
@@ -78,8 +89,13 @@ const MapCatalog := preload('res://maps/MapCatalog.gd')
 const EYE_HEIGHT := 1.59
 const EYE_PITCH := -.11
 const EYE_FOV := 68.0
-## The copies' render layers (A2, C0, C1); the place's water is on layer 2.
+## The copies' render layers (A2, C0, C1), and the one the place's own water
+## moves to (it is on layer 2 in the game, with the fish, the float and the
+## splashes, which every view keeps).
 const LAYERS := [11, 12, 13]
+const OWN := 14
+## How long before a span the views start drawing again.
+const AHEAD := .1
 ## Pixels between the grid's samples, how deep the shallow region reaches,
 ## and how far a ray looks for water or ground.
 const GRID := 8
@@ -127,8 +143,12 @@ func _run() -> void:
 		for part: String in str(options['spans']).split(','):
 			spans.append(Vector2(float(part.get_slice('-', 0)), float(part.get_slice('-', 1))))
 		spans.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
+	elif options.has('from') and options.has('to'):
+		spans.append(Vector2(float(options['from']), float(options['to'])))
 	else:
-		spans.append(Vector2(float(options.get('from', '0')), float(options.get('to', '20'))))
+		printerr("water_ab_probe: give spans=<from>-<to>,... or from=<s> to=<s>")
+		quit(2)
+		return
 	var sheet_every := int(options.get('sheet', '1'))
 	var keep := str(options.get('keep', ''))
 	if not keep.is_empty() and DirAccess.make_dir_recursive_absolute(keep) != OK:
@@ -175,6 +195,9 @@ func _run() -> void:
 		copy.global_transform = water.global_transform
 		if world._swell_mats.has(mat):
 			world._swell_mats.append(m)
+	# The place's own water on a layer of its own, so the copies' views can
+	# leave it out and still keep layer 2.
+	water.layers = 1 << (OWN - 1)
 
 	# The eye, once per view, in views that share the game's world.
 	var spawn: Dictionary = world.spawn()
@@ -198,7 +221,7 @@ func _run() -> void:
 	for k in masks.size():
 		var view := SubViewport.new()
 		view.size = size
-		view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		view.msaa_3d = root.msaa_3d
 		view.screen_space_aa = root.screen_space_aa
 		view.use_taa = root.use_taa
@@ -237,6 +260,8 @@ func _run() -> void:
 		names.append(box.get_slice(':', 0))
 		rects.append(Rect2i(a, b - a))
 
+	# The dry baseline: the box named dry, when roi= gives one.
+	var base := names.find('dry')
 	var cell := Vector2i(size.x / 6, size.y / 6)
 	# Per span, the PNG files' rows and the moments they show.
 	var sheets: Array = []
@@ -252,6 +277,7 @@ func _run() -> void:
 	var shown_start := false
 	var good := true
 	var span := -1
+	var drawing := false
 	while frame < most:
 		world.reflect_lake(eyes[0])
 		await RenderingServer.frame_post_draw
@@ -268,12 +294,28 @@ func _run() -> void:
 			good = _close(id, 'time' if by_time else 'clock', spans[span], seen[span]) and good
 		if span + 1 >= spans.size():
 			break
+		# Draw the views only from a little before a span to its end; the
+		# frame just read was drawn only if they were on before it.
+		var near := false
+		for k in range(span + 1, spans.size()):
+			if now >= spans[k].x - AHEAD - edge and now <= spans[k].y + edge:
+				near = true
+				break
+		var mode: SubViewport.UpdateMode = SubViewport.UPDATE_ALWAYS if near else SubViewport.UPDATE_DISABLED
+		var was_on := drawing
+		drawing = near
+		for view in views:
+			view.render_target_update_mode = mode
 		var inside := -1
 		for k in range(span + 1, spans.size()):
 			if now >= spans[k].x - edge and now <= spans[k].y + edge:
 				inside = k
 				break
 		if inside < 0:
+			continue
+		if not was_on:
+			# A span begun before the views were drawing (one at 0, say): its
+			# first frames are not looked at, and the span reports SHORT.
 			continue
 		var mark: Dictionary = seen[inside]
 		var shots: Array[Image] = []
@@ -292,7 +334,12 @@ func _run() -> void:
 					grid[j] = NONE
 				shown.set_pixel(j % cols, j / cols, paint[grid[j]])
 				counts[grid[j]] += 1
-			print("WATER_AB %s regions shallow=%d water=%d dry=%d" % [id, counts[SHALLOW_WATER], counts[WATER] + counts[SHALLOW_WATER], counts[DRY]])
+			print("WATER_AB %s regions shallow=%d water=%d dry=%d base=%s" % [id, counts[SHALLOW_WATER], counts[WATER] + counts[SHALLOW_WATER], counts[DRY],
+				'roi_dry' if base >= 0 else 'dry'])
+			if base < 0 and counts[DRY] == 0:
+				printerr("water_ab_probe: no dry ground in view for the gap's baseline; give roi=dry:<x0>,<y0>,<x1>,<y1>")
+				quit(1)
+				return
 			for k in rects.size():
 				var r := rects[k]
 				var wet_cells := 0
@@ -311,12 +358,14 @@ func _run() -> void:
 		var wet := PackedFloat32Array()
 		var dry := PackedFloat32Array()
 		var gap := PackedFloat32Array()
+		var floor_of := PackedFloat32Array()
 		for k in 4:
 			var means := _means(shots[k], grid, cols)
 			shallow.append(means.x)
 			wet.append(means.y)
 			dry.append(means.z)
-			gap.append(means.y - means.z)
+			floor_of.append(_box(shots[k], rects[base]) if base >= 0 else means.z)
+			gap.append(means.y - floor_of[k])
 		var aa := _diff(shots[0], shots[1], size)
 		var lift := _lift(shots[3], shots[2], grid, cols)
 		var extra := ""
@@ -326,7 +375,7 @@ func _run() -> void:
 			for v in 4:
 				var m := _box(shots[v], rects[k])
 				box.append(m)
-				box_gap.append(m - dry[v])
+				box_gap.append(m - floor_of[v])
 			extra += " roi_%s=%s roi_%s_gap=%s" % [names[k], _four(box), names[k], _four(box_gap)]
 		print("WATER_AB %s clock=%.3f time=%.3f wall=%.2f shallow=%s water=%s dry=%s gap=%s aa=%.2f/%d lift=%.2f lit=%.3f%s" % [
 			id, clock, time, Time.get_ticks_msec() / 1000.0, _four(shallow), _four(wet), _four(dry), _four(gap),
@@ -342,6 +391,8 @@ func _run() -> void:
 		# The views whole, as drawn, before the sheet shrinks them.
 		if not keep.is_empty():
 			for k in shots.size():
+				if VIEWS[k] == 'A2':
+					continue
 				var name := "%s_s%d_%04d_clock%.3f_time%.3f_%s.png" % [id, inside + 1, mark.frames, clock, time, VIEWS[k]]
 				var error := shots[k].save_png(keep.path_join(name))
 				if error != OK:
@@ -349,7 +400,7 @@ func _run() -> void:
 					good = false
 				else:
 					kept += 1
-		if int(mark.frames - 1) % sheet_every != 0:
+		if not keep.is_empty() or int(mark.frames - 1) % sheet_every != 0:
 			continue
 		var parts: Array = sheets[inside]
 		if parts.is_empty() or parts[-1].rows.size() >= ROWS:
