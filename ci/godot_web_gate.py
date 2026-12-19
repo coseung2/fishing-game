@@ -393,6 +393,10 @@ def verify(work, shaders=False, look=None):
             run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
                 "--script", "tools/scenery/nature_preview.gd", "++", str(look / "nature_forward_plus.png"),
                 display=True, limit=300, marker=r"(?m)^NATURE_PREVIEW \d+ pieces OK$")
+            # The downloaded plants that scenery() bends in the wind (MapBase.SWAYING).
+            run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+                "--script", "tools/scenery/plant_sway_preview.gd", "++", str(look / "plant_sway_forward_plus.png"),
+                display=True, limit=300, marker=r"(?m)^PLANT_SWAY [1-9]\d* plants OK$")
             # And where each place sets it (its ground and kit layer only).
             for place, sheet in LOOK_PLACES:
                 run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
