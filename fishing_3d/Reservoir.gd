@@ -278,6 +278,85 @@ func _forest_scan():
 	_scan_trees()
 	_scan_rocks()
 	_scan_reeds()
+	_scan_kit()
+
+## Photoreal tier: the nature kit (maps/photoreal/NatureKit.gd) on the bank.
+## Real reed and cattail clumps stand in the shallows along the waterline,
+## tussocks and ferns cover the bank behind them, a few big mossy boulders sit
+## half in the water, logs and stumps lie at the forest edge, and solid pines
+## and oaks stand in front of the billboard forest, all swaying in the
+## evening breeze. The pier, its casting lane, the lodge and the ring path
+## stay clear. It has its own random stream, so nothing else here moves.
+func _scan_kit():
+	var kit=load('res://maps/photoreal/NatureKit.gd')
+	if kit==null or not kit.has('reeds'): return
+	var rng=RandomNumberGenerator.new()
+	rng.seed=20261219
+	var clear=func(x:float,z:float,margin:float)->bool:
+		return not ((absf(x)<3.8+margin and z>20.0-margin) or (absf(x-4)<10.5+margin and absf(z-42)<5.2+margin))
+	var path=func(x:float,z:float)->bool:
+		return absf(shore(x,z)-5.0+sin(x*.3)*.8)<1.6
+	# Cover as MultiMeshes: [piece, shore distance from, to, how many, scale from, to].
+	for row in [['reeds',-.9,.5,170,.55,.95],['reeds_b',-.7,.7,150,.55,.9],
+			['tussock',.8,3.6,190,.7,1.15],['fern',6.5,13.0,130,.8,1.3],['grass',1.2,3.4,160,.9,1.4]]:
+		var m:Array=kit.mesh(row[0])
+		if m.is_empty(): continue
+		var poses=[]
+		var tries=0
+		while poses.size()<row[3] and tries<row[3]*40:
+			tries+=1
+			var a=rng.randf()*TAU
+			var r=rng.randf_range(28.0,58.0)
+			var x=sin(a)*r
+			var z=cos(a)*r
+			var d=shore(x,z)
+			if d<row[1] or d>row[2] or not clear.call(x,z,1.0) or path.call(x,z): continue
+			var s=rng.randf_range(row[4],row[5])
+			var b=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*s)
+			poses.append(Transform3D(b,Vector3(x,height(x,z)-.06,z))*m[1])
+		var node=batch(m[0],poses,null)
+		node.visibility_range_end=140.0
+		node.visibility_range_end_margin=10.0
+		if row[0]=='grass': node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Boulders half in the water, wet to the splash line.
+	var stones=['boulder_moss','boulder_wet','slab_moss']
+	for i in 14:
+		for t in 30:
+			var at=_shore_point(rng.randf()*TAU,rng.randf_range(-.7,.9))
+			if not clear.call(at.x,at.z,2.0): continue
+			var rock=kit.piece(stones[i%3],rng.randf_range(.9,1.9))
+			rock.rotation.y=rng.randf()*TAU
+			rock.position=Vector3(at.x,height(at.x,at.z)-.18*rock.scale.y,at.z)
+			add_child(rock)
+			kit.wet(rock,0.0,.3)
+			for mesh in rock.find_children('*','MeshInstance3D',true,false): mesh.visibility_range_end=160.0
+			break
+	# Deadwood at the forest edge, and real trees in front of the billboards:
+	# [piece, how many, shore distance from, to, size from, to, tree].
+	for row in [['log',10,6.5,16.0,.8,1.1,false],['stump',8,6.5,16.0,1.0,1.6,false],
+			['pine',16,7.0,20.0,9.0,14.0,true],['oak',7,13.0,26.0,10.0,14.0,true]]:
+		var placed=0
+		var tries=0
+		while placed<row[1] and tries<row[1]*60:
+			tries+=1
+			var a=rng.randf()*TAU
+			var r=rng.randf_range(36.0,66.0)
+			var x=sin(a)*r
+			var z=cos(a)*r
+			var d=shore(x,z)
+			if d<row[2] or d>row[3] or not clear.call(x,z,4.0 if row[6] else 1.5) or path.call(x,z): continue
+			# Trees by height in metres, deadwood by a factor of its own size.
+			var tall=rng.randf_range(row[4],row[5])
+			if not row[6]: tall*=kit.height_of(row[0])
+			var node=kit.piece(row[0],tall)
+			node.rotation.y=rng.randf()*TAU
+			node.position=Vector3(x,height(x,z)-(.25 if row[6] else .06),z)
+			add_child(node)
+			for mesh in node.find_children('*','MeshInstance3D',true,false):
+				mesh.visibility_range_end=260.0 if row[6] else 120.0
+			if row[6]: solid(node.position+Vector3.UP*2,Vector3(.5,5,.5))
+			placed+=1
+	for mat in kit.foliage_materials(): windy(mat)
 
 func _scan_trees():
 	var groups=[[],[],[],[]]

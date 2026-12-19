@@ -319,7 +319,8 @@ def shader_files(project):
 # Contact sheets on the software GPU, so a change to how fish and nature are
 # drawn can be looked at, not only compiled: tools/fish/preview.gd for a
 # scaled carp, a bass, a silver needlefish and a mackerel, and
-# tools/scenery/nature_preview.gd for the nature kit.
+# tools/scenery/nature_preview.gd for the nature kit, and
+# tools/scenery/place_kit_preview.gd for the kit placed at 산빛 저수지.
 LOOK_FISH = (1, 12, 65, 131)
 # The virtual screen for every Godot run; it fits tools/fish/preview.gd's
 # 2000x1000 contact sheet, so grow it with the sheet.
@@ -389,6 +390,10 @@ def verify(work, shaders=False, look=None):
             run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
                 "--script", "tools/scenery/nature_preview.gd", "++", str(look / "nature_forward_plus.png"),
                 display=True, limit=300, marker=r"(?m)^NATURE_PREVIEW \d+ pieces OK$")
+            # And where 산빛 저수지 places it (its ground and kit layer only).
+            run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+                "--script", "tools/scenery/place_kit_preview.gd", "++", str(look / "sanbit_kit_forward_plus.png"),
+                display=True, limit=300, marker=r"(?m)^PLACE_PREVIEW sanbit_reservoir cover=[1-9]\d* pieces=[1-9]\d* OK$")
         run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",
             "--script", "tools/ShaderCheck.gd", display=True, limit=300,
             marker=rf"(?m)^SHADER_CHECK gl_compatibility drawn={total - forward_only} "
@@ -421,7 +426,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archives", type=Path, help="Reuse the two pinned release archives offline")
     parser.add_argument("--look", type=Path, metavar="DIR",
-                        help="With --shaders, also save the fish and nature contact sheets as PNG files in DIR")
+                        help="With --shaders, also save the fish, nature kit and placed kit sheets as PNG files in DIR")
     parser.add_argument("--shaders", action="store_true",
                         help="Also compile every shader on Forward+ and Compatibility (needs xvfb-run and Mesa)")
     args = parser.parse_args()
