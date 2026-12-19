@@ -1,5 +1,6 @@
 {
   "place": "tidal_flat",
+  "mirror_clip": true,
   "ground": {
     "main": "brown_mud_03",
     "alt": "brown_mud_02",

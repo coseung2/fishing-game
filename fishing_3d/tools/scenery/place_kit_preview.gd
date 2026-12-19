@@ -18,7 +18,8 @@ extends SceneTree
 ## lit=<share of pixels> peak=<levels> (what the bottom cut's water takes for
 ## the scene's light, as WaterReal works it out from the mirror, then the share
 ## of its pixels the caustics lift by 4 levels of 255 or more and the most
-## they lift one; it fails under 6) and then
+## they lift one; it fails when that share is under 2% or the most under 6)
+## and then
 ## PLACE_PREVIEW <place id> cover=<instances> pieces=<nodes> OK.
 const SIZE := Vector2i(2000, 1500)
 ## The sun the sheet is lit by (see _light).
@@ -108,6 +109,10 @@ func _run() -> void:
 	place._seed_construction(setup['seed'])
 	place.set_wind(setup['wind'][0], setup['wind'][1])
 	place.terrain()
+	# The game sets the mirror's clip once the water exists (MapBase.weather,
+	# which this sheet skips); the sheet's water lies at y 0.
+	if place._land and place._land.material_override is ShaderMaterial:
+		(place._land.material_override as ShaderMaterial).set_shader_parameter('mirror_level', 0.0)
 	var ground: int = place.get_child_count()
 	var views: Array = setup['views'].duplicate()
 	var close := _shallow(place, views)
@@ -157,9 +162,9 @@ func _run() -> void:
 		shot.convert(Image.FORMAT_RGBA8)
 		sheet.blit_rect(shot, Rect2i(Vector2i.ZERO, shots[i].size), at[i])
 	var error := sheet.save_png(out)
-	var peak := _caustic_check(id, close, mirrors[3], shots[3], shots[4])
+	var shows := _caustic_check(id, close, mirrors[3], shots[3], shots[4])
 	print("PLACE_PREVIEW %s cover=%d pieces=%d %s" % [id, cover, pieces, error_string(error)])
-	quit(0 if error == OK and cover > 0 and pieces > 0 and peak >= 6 else 1)
+	quit(0 if error == OK and cover > 0 and pieces > 0 and shows else 1)
 
 
 ## The close shallow cut: along each view in turn, the one that looks most
@@ -186,9 +191,10 @@ func _shallow(place, views: Array) -> Array:
 	return []
 
 
-## Prints PLACE_PREVIEW_SHALLOW for the bottom row and returns the most the
-## caustics lift a pixel there, in levels of 255.
-func _caustic_check(id: String, close: Array, mirror: SubViewport, on: SubViewport, off: SubViewport) -> int:
+## Prints PLACE_PREVIEW_SHALLOW for the bottom row and returns whether the
+## caustics show there: at least 2% of its pixels lifted by 4 levels of 255
+## or more, and one by 6 or more.
+func _caustic_check(id: String, close: Array, mirror: SubViewport, on: SubViewport, off: SubViewport) -> bool:
 	# scene_light as WaterReal.gdshader takes it from the mirror's average.
 	var image := mirror.get_texture().get_image()
 	var avg := Color(0, 0, 0)
@@ -209,9 +215,10 @@ func _caustic_check(id: String, close: Array, mirror: SubViewport, on: SubViewpo
 				lit += 1
 	var share := float(lit) / float(a.get_width() * a.get_height())
 	print("PLACE_PREVIEW_SHALLOW %s at=%.1f,%.1f depth=%.2f light=%.2f lit=%.3f peak=%d" % [id, close[1].x, close[1].z, -close[2], light, share, peak])
-	if peak < 6:
+	if share < .02 or peak < 6:
 		printerr("place_kit_preview: the caustics hardly show in the bottom row of ", id)
-	return peak
+		return false
+	return true
 
 
 ## Sky and an evening sun raised a little so the bank is lit.

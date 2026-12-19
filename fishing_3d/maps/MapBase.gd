@@ -418,6 +418,7 @@ func ground(cells:int,step:float,diffuse:Texture2D,normal:Texture2D,uv:=.25,ao_s
 	var land=draw_mesh(self,st.commit(),Vector3.ZERO,mat)
 	land.create_trimesh_collision()
 	_land=land
+	_clip_mirror()
 	return land
 func ground_color(_x,_z)->Color:
 	return Color('8d8a74')
@@ -516,8 +517,13 @@ func weather(o:Dictionary):
 	# Sunlight netted on the shallow bed, where the place's waterside kit asks.
 	if real and look.get('kit') is Dictionary:
 		m.set_shader_parameter('caustics',float(look.kit.get('caustics',0.0)))
+		# The place's sun_energy, before _photoreal_air() below raises the
+		# light itself by 1.45 (the preview passes its own sun the same way),
+		# set once here: a sun that changed strength later would leave the
+		# caustics where they were.
 		m.set_shader_parameter('sunlight',sun.light_energy)
 	water=draw_mesh(self,g,o.get('water_at',Vector3.ZERO),m)
+	_clip_mirror()
 	water.layers=2
 	water.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(reflection)
@@ -1658,9 +1664,6 @@ func waterside_kit()->void:
 	# laps, darker toward the water, its top wandering along the shore so
 	# the reeds and boulders stand in wet ground rather than on dry litter.
 	var rim:float=float(spec.get('wet_rim',0.0))
-	# The mirror looks up from under the water; keep the bed out of its way.
-	if _land and _land.material_override is ShaderMaterial:
-		(_land.material_override as ShaderMaterial).set_shader_parameter('mirror_level',water)
 	if rim>0.0 and _land and _land.material_override is ShaderMaterial:
 		var gm:ShaderMaterial=_land.material_override
 		gm.set_shader_parameter('wet_level',water+rim)
@@ -1737,6 +1740,16 @@ func waterside_kit()->void:
 ## the ground by default; a place aims it at its own shore.
 func kit_spot(rng:RandomNumberGenerator,_band:String,_d_from:float,_d_to:float)->Vector2:
 	return Vector2(rng.randf_range(-110,110),rng.randf_range(-110,110))
+## Photoreal tier: the water's mirror camera looks up from under the water,
+## where the bed between it and the surface would hide what the water
+## reflects, so the ground leaves out what lies below the water for it
+## (Ground.gdshader mirror_level). At the kit places and where the look sets
+## "mirror_clip"; called once both the ground and the water exist, whichever
+## comes last.
+func _clip_mirror()->void:
+	if not scanned or not look.get('mirror_clip',look.get('kit') is Dictionary): return
+	if _land==null or not water is Node3D or not _land.material_override is ShaderMaterial: return
+	(_land.material_override as ShaderMaterial).set_shader_parameter('mirror_level',(water as Node3D).position.y)
 ## A point on the shore between two shore distances for a boulder, or
 ## Vector3.INF when none turned up.
 func kit_shore(rng:RandomNumberGenerator,d_from:float,d_to:float)->Vector3:
