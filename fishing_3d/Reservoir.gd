@@ -287,6 +287,10 @@ func _forest_scan():
 ## and oaks stand in front of the billboard forest, all swaying in the
 ## evening breeze. The pier, its casting lane, the lodge and the ring path
 ## stay clear. It has its own random stream, so nothing else here moves.
+## Where _scan_rocks sets its mossy landmark boulders, as angles round the
+## shore; the kit's boulders keep clear of them.
+const LANDMARK_ROCKS:=[.62,1.15,1.72,2.25,2.85,-.7,-1.25,-1.9,-2.5,-3.05,.95,-2.15]
+
 func _scan_kit():
 	var kit=load('res://maps/photoreal/NatureKit.gd')
 	if kit==null or not kit.has('reeds'): return
@@ -320,13 +324,21 @@ func _scan_kit():
 		if row[0]=='grass': node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Boulders half in the water, wet to the splash line.
 	var stones=['boulder_moss','boulder_wet','slab_moss']
+	var landmarks=[]
+	for a in LANDMARK_ROCKS: landmarks.append(_shore_point(a,.05))
 	for i in 14:
 		for t in 30:
 			var at=_shore_point(rng.randf()*TAU,rng.randf_range(-.7,.9))
 			if not clear.call(at.x,at.z,2.0): continue
-			var rock=kit.piece(stones[i%3],rng.randf_range(.9,1.9))
+			var tall=rng.randf_range(.9,1.9)
+			var near=false
+			for mark in landmarks: near=near or Vector2(mark.x-at.x,mark.z-at.z).length()<2.5+tall*.6
+			if near: continue
+			var rock=kit.piece(stones[i%3],tall)
+			if rock==null: break
 			rock.rotation.y=rng.randf()*TAU
-			rock.position=Vector3(at.x,height(at.x,at.z)-.18*rock.scale.y,at.z)
+			# Sunk by an eighth of its height, whatever its shape.
+			rock.position=Vector3(at.x,height(at.x,at.z)-.12*tall,at.z)
 			add_child(rock)
 			kit.wet(rock,0.0,.3)
 			for mesh in rock.find_children('*','MeshInstance3D',true,false): mesh.visibility_range_end=160.0
@@ -349,14 +361,38 @@ func _scan_kit():
 			var tall=rng.randf_range(row[4],row[5])
 			if not row[6]: tall*=kit.height_of(row[0])
 			var node=kit.piece(row[0],tall)
+			if node==null: break
 			node.rotation.y=rng.randf()*TAU
-			node.position=Vector3(x,height(x,z)-(.25 if row[6] else .06),z)
+			node.position=Vector3(x,height(x,z)-.25,z)
+			if row[0]=='log': _lay_log(node,x,z,float(kit.kit().pieces.log.max[0]))
+			elif row[0]=='stump': _seat_stump(node,x,z,float(kit.kit().pieces.stump.max[0]))
 			add_child(node)
 			for mesh in node.find_children('*','MeshInstance3D',true,false):
 				mesh.visibility_range_end=260.0 if row[6] else 120.0
 			if row[6]: solid(node.position+Vector3.UP*2,Vector3(.5,5,.5))
 			placed+=1
 	for mat in kit.foliage_materials(): windy(mat)
+
+## A log lies along the bank: both ends on the ground, tilted between them,
+## and let down where the ground dips under its middle (by up to most of its
+## radius, so it never floats). half is its baked half length along x.
+func _lay_log(node:Node3D,x:float,z:float,half:float)->void:
+	var reach=half*node.scale.x
+	var along=Basis(Vector3.UP,node.rotation.y)*Vector3.RIGHT
+	var ground=func(t:float)->float: return height(x+along.x*t*reach,z+along.z*t*reach)
+	var a=ground.call(-1.0)
+	var b=ground.call(1.0)
+	var drop=0.0
+	for t in [-.5,0.0,.5]: drop=maxf(drop,lerpf(a,b,(t+1.0)*.5)-ground.call(t))
+	node.rotation.z=atan2(b-a,2.0*reach)
+	node.position.y=(a+b)*.5-minf(drop,.25*node.scale.y)-.05*node.scale.y
+
+## A stump sits on the lowest ground under its rim. radius is its baked one.
+func _seat_stump(node:Node3D,x:float,z:float,radius:float)->void:
+	var r=radius*node.scale.x
+	var low=height(x,z)
+	for k in 6: low=minf(low,height(x+cos(k*TAU/6.0)*r,z+sin(k*TAU/6.0)*r))
+	node.position.y=low-.04*node.scale.y
 
 func _scan_trees():
 	var groups=[[],[],[],[]]
@@ -429,7 +465,7 @@ func _scan_rocks():
 		if not groups[k].is_empty(): batch(shapes[k],seated(groups[k],.16),m)
 	# A few mossy boulders sitting on the bank as landmarks.
 	var models=['rock_moss_set_01','rock_moss_set_02','boulder_01']
-	for a in [.62,1.15,1.72,2.25,2.85,-.7,-1.25,-1.9,-2.5,-3.05,.95,-2.15]:
+	for a in LANDMARK_ROCKS:
 		var at=_shore_point(a,_build_randf_range(-.25,.35))
 		if (at.z>20 and absf(at.x)<5) or (absf(at.x-4)<11 and absf(at.z-42)<6): continue
 		scenery(models[(int(absf(a)*10.0))%3],Vector3(at.x,height(at.x,at.z),at.z),_build_randf_range(1.1,2.4),_build_randf()*TAU,85)

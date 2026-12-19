@@ -32,6 +32,9 @@ func _run() -> void:
 	var stage := Node3D.new()
 	root.add_child(stage)
 	var place = load(PLACE).new()
+	# Outside the tree _enter_tree() never runs, so read the place's look
+	# (its ground scans and tints) the way the game does.
+	place._enter_tree()
 	place._seed_construction(45678)
 	place.set_wind(Vector2(.72, .68), .4)
 	place.terrain()
