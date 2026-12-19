@@ -312,10 +312,12 @@ def shader_files(project):
 # so a change to how fish are drawn can be looked at, not only compiled:
 # a scaled carp, a bass, a silver needlefish and a mackerel.
 LOOK_FISH = (1, 12, 65, 131)
-# The photoreal review shots (tests/PhotorealShot.gd: four views each) of a
-# few places, for the water, the wet shore and the light on Forward+: a
-# still lake, a clear river riffle and a breakwater in the sea swell.
-LOOK_PLACES = ("sanbit_reservoir", "casimbu_riffle", "estuary_breakwater")
+# A few photoreal review shots (tests/PhotorealShot.gd), for the water, the
+# wet shore and the light on Forward+: the lake from the angler's spot and
+# along its shore, and the breakwater in the sea swell. A whole place on
+# the software GPU is slow (twelve shots did not finish in 15 minutes), so
+# only these three.
+LOOK_PLACES = ("sanbit_reservoir:spawn,shore", "estuary_breakwater:spawn")
 # The virtual screen for every Godot run; it fits tools/fish/preview.gd's
 # 2000x1000 contact sheet, so grow it with the sheet.
 SCREEN = "2048x1152x24"
@@ -333,11 +335,20 @@ def verify(work, shaders=False, look=None):
         # it runs on a virtual display (software Vulkan and OpenGL from Mesa).
         engine = [work / ENGINE] if not display else [
             "xvfb-run", "-a", "-s", f"-screen 0 {SCREEN}", work / ENGINE]
-        result = subprocess.run(
-            [*engine, *([] if display else ["--headless"]), "--audio-driver", "Dummy", *args],
-            cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, errors="replace", timeout=limit,
-        )
+        try:
+            result = subprocess.run(
+                [*engine, *([] if display else ["--headless"]), "--audio-driver", "Dummy", *args],
+                cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, errors="replace", timeout=limit,
+            )
+        except subprocess.TimeoutExpired as late:
+            # What it printed before the limit, to see how far it got.
+            partial = late.stdout or b""
+            if isinstance(partial, bytes):
+                partial = partial.decode(errors="replace")
+            for line in re.sub(r"\x1b\[[\d;]*m", "", partial).splitlines()[-30:]:
+                print("  " + line.replace("::", ": :"))
+            raise SystemExit(f"Godot gate failed (no exit after {limit} s)") from None
         log = re.sub(r"\x1b\[[\d;]*m", "", result.stdout)
         errors = [line for line in log.splitlines() if "ERROR:" in line]
         markers = [marker] if isinstance(marker, str) else marker or []
@@ -374,7 +385,7 @@ def verify(work, shaders=False, look=None):
             run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
                 "--script", "tests/PhotorealShot.gd", "++", str(look), *LOOK_PLACES,
                 display=True, limit=900,
-                marker=[rf"(?m)^PHOTOREAL_SHOT .*/{place}_spawn_forward_plus\.png$" for place in LOOK_PLACES])
+                marker=[rf"(?m)^PHOTOREAL_SHOT .*/{place.split(':')[0]}_spawn_forward_plus\.png " for place in LOOK_PLACES])
         run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",
             "--script", "tools/ShaderCheck.gd", display=True, limit=300,
             marker=rf"(?m)^SHADER_CHECK gl_compatibility drawn={total - forward_only} "

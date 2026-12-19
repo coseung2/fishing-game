@@ -1,6 +1,7 @@
 extends SceneTree
 ## Screen check for the photoreal pilot, needs real graphics output:
 ## godot --path fishing_3d --rendering-method forward_plus --audio-driver Dummy --script res://tests/PhotorealShot.gd ++ <out dir> [map id ...]
+## A map id may name some of its views, as sanbit_reservoir:spawn,shore.
 ## Run it again with --rendering-method gl_compatibility for the web look.
 ## Builds each map on its own (jeju_rocks and mist_valley by default) and
 ## saves 1920x1080 PNGs named <map>_<view>_<renderer>.png. Maps without set
@@ -49,7 +50,10 @@ func run() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	var tier := RenderingServer.get_current_rendering_method()
 	root.size = Vector2i(1920, 1080)
-	for id in ids:
+	for wanted in ids:
+		var id: String = wanted.get_slice(':', 0)
+		var only: PackedStringArray = wanted.get_slice(':', 1).split(',', false) if ':' in wanted else PackedStringArray()
+		var started := Time.get_ticks_msec()
 		var map = preload('res://maps/MapCatalog.gd').create(id)
 		root.add_child(map)
 		var cam := Camera3D.new()
@@ -61,7 +65,10 @@ func run() -> void:
 		cam.far = 420.0 if view_far == null else maxf(420.0, float(view_far))
 		root.add_child(cam)
 		cam.current = true
+		print('PHOTOREAL_BUILT %s %d ms' % [id, Time.get_ticks_msec() - started])
 		for v in VIEWS.get(id, auto_views(map)):
+			if not only.is_empty() and not (v[0] in only): continue
+			started = Time.get_ticks_msec()
 			cam.position = v[1]
 			cam.rotation_degrees = v[2]
 			# Let fog, SSIL and the mirror settle. The water's mirror camera
@@ -74,7 +81,7 @@ func run() -> void:
 			await RenderingServer.frame_post_draw
 			var path: String = out.path_join('%s_%s_%s.png' % [id, v[0], tier])
 			root.get_texture().get_image().save_png(path)
-			print('PHOTOREAL_SHOT ', path)
+			print('PHOTOREAL_SHOT %s %d ms' % [path, Time.get_ticks_msec() - started])
 		cam.queue_free()
 		map.queue_free()
 		await process_frame
