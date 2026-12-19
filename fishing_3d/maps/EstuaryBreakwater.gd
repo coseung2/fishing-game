@@ -109,6 +109,7 @@ func _ready():
 	ridges(Vector3(0,0,0),250,PI*.62,PI*1.3,38,'4f6355',.5,120,9.0)
 	life()
 	waterside_kit()
+	_lay_beach_grass()
 
 ## The ground, on its own so the kit sheet (tools/scenery/place_kit_preview.gd)
 ## can lay it as the game does.
@@ -146,8 +147,10 @@ func _stream_edge(z:float)->float:
 	return 5.5+1.5*sin(z*.05)
 func kit_spot(rng:RandomNumberGenerator,_band:String,_d_from:float,_d_to:float)->Vector2:
 	var c:=Vector3(DUNE_TO,1.0,0.0)
+	_kit_last=-1
 	if not _clumps().is_empty():
-		c=_kit_clumps[rng.randi()%_kit_clumps.size()]
+		_kit_last=rng.randi()%_kit_clumps.size()
+		c=_kit_clumps[_kit_last]
 	var along:=c.x+rng.randf_range(-c.y,c.y)
 	if c.z==0.0:
 		var low:=_dune_low(along)
@@ -175,11 +178,22 @@ func _clumps()->PackedVector3Array:
 				_kit_clumps.append(Vector3(mid+r.randf_range(-slack,slack),half,stretch.x))
 			top-=KIT_STEP
 	return _kit_clumps
-## True inside one of the clumps (with a little room round it): the dune
-## grass and the stream's reeds leave their own out there.
+## Which clumps the kit's grass actually went into: kit_spot notes the clump
+## it picked, kit_keep (called only for a tuft that is placed) marks it.
+var _kit_last:=-1
+var _kit_filled:={}
+func kit_keep(_piece:String,_at:Vector2,_scale:float)->bool:
+	if _kit_last>=0: _kit_filled[_kit_last]=true
+	return true
+## True inside one of the clumps the kit filled (with a little room round
+## it): the dune grass and the stream's reeds leave their own out there.
+## Clumps that got no tuft keep the old grass.
 func _in_clump(x:float,z:float)->bool:
 	if not scanned: return false
-	for c in _clumps():
+	var clumps:=_clumps()
+	for i in clumps.size():
+		if not _kit_filled.has(i): continue
+		var c:=clumps[i]
 		if c.z==0.0:
 			if absf(x-c.x)<c.y+.5 and z-zs(x)<_dune_low(x)+DUNE_BAND+.5: return true
 		elif signf(x-STREAM_X)==c.z and absf(z-c.x)<c.y+.5 and absf(x-STREAM_X)<_stream_edge(z)+BANK_D.y+.5:
@@ -440,11 +454,8 @@ func beach():
 		var x=_build_randf_range(-115,-8)
 		var bank=_build_randf_range(5,14)
 		var z=zs(x)+bank
-		var tuft=Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.6).scaled(Vector3.ONE*_build_randf_range(.25,.6)),Vector3(x,height(x,z)+.1,z))
-		# Photoreal tier: none in the kit's dune clumps (after every roll, so
-		# the rest stand where they did).
-		if not _in_clump(x,z): grass.append(tuft)
-	reeds(grass,'8d9455','cfc98a',.02,1.3)
+		grass.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.6).scaled(Vector3.ONE*_build_randf_range(.25,.6)),Vector3(x,height(x,z)+.1,z)))
+	_beach_grass(grass,['8d9455','cfc98a',.02,1.3])
 	for i in 10:
 		var x=_build_randf_range(-100,-14)
 		scenery(['coast_rocks_01','rock_07','rock_09'][i%3],Vector3(x,-.2,zs(x)-_build_randf_range(1,6)),_build_randf_range(1.5,3.5),_build_randf()*TAU,140)
@@ -454,10 +465,27 @@ func beach():
 		var z=_build_randf_range(36,110)
 		var side=-1.0 if i%2 else 1.0
 		var x=54+side*(5.5+1.5*sin(z*.05)+_build_randf_range(-.3,1.8))
-		var reed=Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.4).scaled(Vector3.ONE*_build_randf_range(.6,1.4)),Vector3(x,height(x,z)+.4,z))
-		# Photoreal tier: the kit's bank clumps take the reeds' place.
-		if not _in_clump(x,z): mouth.append(reed)
-	reeds(mouth,'7b8a4a','c2bd7c')
+		mouth.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.4).scaled(Vector3.ONE*_build_randf_range(.6,1.4)),Vector3(x,height(x,z)+.4,z)))
+	_beach_grass(mouth,['7b8a4a','c2bd7c',.026,1.0])
+
+## The dune grass and the stream's reeds. The web tier lays them at once, as
+## before. The photoreal tier waits for the kit (_lay_beach_grass, after
+## waterside_kit) and leaves out the ones in the clumps the kit filled, so
+## its grass takes their place there and nowhere else; every roll is made
+## either way, so the rest stand where they did.
+var _beach_late:=[]
+func _beach_grass(poses:Array,look_args:Array):
+	if not scanned:
+		reeds(poses,look_args[0],look_args[1],look_args[2],look_args[3])
+		return
+	_beach_late.append([poses,look_args])
+func _lay_beach_grass():
+	for g in _beach_late:
+		var keep=[]
+		for t:Transform3D in g[0]:
+			if not _in_clump(t.origin.x,t.origin.z): keep.append(t)
+		reeds(keep,g[1][0],g[1][1],g[1][2],g[1][3])
+	_beach_late.clear()
 
 func life():
 	flock(Vector3(10,13,-14),26,7,1.25,Color('f3f3f0'),Color('26272a'),5.0)
