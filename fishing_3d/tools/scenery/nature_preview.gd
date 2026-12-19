@@ -124,7 +124,9 @@ func _stage(size: Vector2i, ids: Array, gap: float, frame_height: float, fov: fl
 	camera.fov = fov
 	var aspect := float(size.x) / size.y
 	var fit_height := frame_height / (2.0 * tan(deg_to_rad(fov) * .5))
-	var fit_width := (width + gap) / (2.0 * tan(deg_to_rad(fov) * .5) * aspect)
+	# Room for a gap at each end: the last piece is turned, and a long slab
+	# reaches further than its spacing.
+	var fit_width := (width + 3.0 * gap) / (2.0 * tan(deg_to_rad(fov) * .5) * aspect)
 	var distance := maxf(fit_height, fit_width)
 	camera.position = Vector3(0, frame_height * .5, distance)
 	camera.rotation_degrees.x = -4.0

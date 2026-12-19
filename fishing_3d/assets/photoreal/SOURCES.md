@@ -150,5 +150,5 @@ python -I tools/scenery/produce.py cypress_bayou --rebake
 cd tools/scenery/nature; npm ci --ignore-scripts; npm run bake
 ```
 
-- 껍질·잎 스캔(GLB 안에 WebP로 들어 있음): Poly Haven `japanese_cedar_bark`, `jolcham_oak_bark_01`, `bark_brown_02`, `grass_medium_02`, `fern_02`, ambientCG `LeafSet016`, 모두 CC0. 소나무 잎과 껍질은 Arbor가 그린 것이다.
+- 껍질·잎 스캔(`*_bark_*.webp`·`*_leaf_*.webp`, 베이크가 GLB에서 꺼낸 것): Poly Haven `japanese_cedar_bark`, `jolcham_oak_bark_01`, `bark_brown_02`, `grass_medium_02`, `fern_02`, ambientCG `LeafSet016`, 모두 CC0. 소나무 잎과 껍질은 Arbor가 그린 것이다.
 - 바위 색·이끼는 정점 색, 화강암 결과 요철은 Outcrop이 만든 텍스처다(스캔 아님).

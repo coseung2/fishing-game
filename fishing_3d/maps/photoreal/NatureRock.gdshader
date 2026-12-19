@@ -9,6 +9,7 @@ shader_type spatial;
 //     0.5, so it is read as data and doubled, and roughness in alpha;
 //   - normal (rock_normal.webp): tangent-space relief, blended across the
 //     three projections with whiteout so the seams between them do not show.
+//     It is imported as a two-channel normal map, so z is rebuilt here.
 // NatureKit.gd builds the material. The web never loads it.
 
 uniform sampler2D detail : hint_default_white, filter_linear_mipmap, repeat_enable;
@@ -22,6 +23,12 @@ uniform float grain : hint_range(0.0, 1.0) = 0.85;
 // world space and how high the splash line reaches above it (NatureKit.wet).
 instance uniform float water_level = -1000.0;
 instance uniform float wet_reach = 0.25;
+
+// A tangent-space normal from a two-channel (RGTC) normal map.
+vec3 unpack_relief(vec2 uv) {
+	vec2 xy = texture(relief, uv).xy * 2.0 - 1.0;
+	return vec3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy))));
+}
 
 varying vec3 local_pos;
 varying vec3 local_normal;
@@ -47,9 +54,9 @@ void fragment() {
 	ALBEDO = COLOR.rgb * mix(vec3(1.0), d.rgb * 2.0, grain);
 	float rough = mix(0.94, d.a, grain);
 
-	vec3 tx = texture(relief, p.zy).xyz * 2.0 - 1.0;
-	vec3 ty = texture(relief, p.xz).xyz * 2.0 - 1.0;
-	vec3 tz = texture(relief, p.xy).xyz * 2.0 - 1.0;
+	vec3 tx = unpack_relief(p.zy);
+	vec3 ty = unpack_relief(p.xz);
+	vec3 tz = unpack_relief(p.xy);
 	tx.xy *= relief_strength;
 	ty.xy *= relief_strength;
 	tz.xy *= relief_strength;

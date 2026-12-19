@@ -70,7 +70,7 @@ cd tools/scenery/nature; npm ci --ignore-scripts; npm run bake
 ```
 
 - 도구: `@threenative/procedural-environment` 0.1.28(MIT, 굽기 전용 개발 의존성, 게임에 실리지 않음). 목록은 `bake.mjs`의 `VEGETATION`·`ROCKS`이고, 같은 버전·프리셋·시드면 같은 바이트가 나온다. 조각을 늘릴 때는 GLB를 고치지 말고 목록에 줄을 더해 다시 굽는다.
-- 산출물: `assets/photoreal/nature/<id>.glb`(LFS), 바위 텍스처 두 장, 조각별 크기·삼각형 수를 적은 `kit.json`. 먼 LOD는 Godot 가져오기가 만든다.
+- 산출물: `assets/photoreal/nature/<id>.glb`(LFS), 껍질·잎 텍스처(`<처음 쓰는 조각>_<bark|leaf>_<color|normal>.webp`, 여러 조각이 같은 텍스처면 한 장을 같이 쓴다), 바위 텍스처 두 장, 조각별 크기·삼각형 수를 적은 `kit.json`, 그리고 이 모두의 `.import`. 생성기는 텍스처를 GLB 안에 넣지만 베이크가 꺼내서 GLB가 uri로 가리키게 하므로, Godot은 GLB 옆에 추출본을 만들지 않고 커밋된 텍스처를 쓴다. `.import`는 밉맵과 VRAM 압축을 켜고 노멀맵은 2채널(RGTC)로 가져온다(셰이더가 z를 다시 계산한다). uid는 경로에서 나오므로 다시 구워도 같은 파일이 나온다. 먼 LOD는 Godot 가져오기가 만든다.
 - 게임에서: `NatureKit.piece('pine', 14.0)`이 높이 14 m 소나무를 밑동이 y 0에 오게 돌려준다. 바위는 `NatureRock.gdshader`를 입고, `NatureKit.wet(node, 수면 높이)`로 물에 잠긴 부분이 젖는다.
 - 검수: CI의 `look` 아티팩트에 `nature_forward_plus.png`(위: 나무, 아래: 풀·통나무·바위, 왼쪽 회색 기둥이 1.75 m)가 있다. 로컬에서는 `godot --rendering-method forward_plus --path . --script tools/scenery/nature_preview.gd ++ review/nature.png`.
 - 아직 안 쓴 후보: WeedsJS(기존 GLB에 이끼 덮기), `dgreenheck/ez-tree`(수종별 LOD 나무).
