@@ -21,7 +21,8 @@ extends SceneTree
 ## lit=<share of pixels> peak=<levels> (what the bottom cut's water takes for
 ## the scene's light, as WaterReal works it out from the mirror, then the share
 ## of its pixels the caustics lift by 4 levels of 255 or more and the most
-## they lift one; it fails when that share is under 2% or the most under 6)
+## they lift one; when the place's kit has caustics, it fails when that
+## share is under 2% or the most under 6)
 ## and then PLACE_PREVIEW_SWASH <place id> at=<x>,<z> rise=<cm>cm
 ## travel=<cm>cm (how far the water's level and its edge along that line move
 ## between the last row's two moments, by MapBase.swash_at and the place's
@@ -236,7 +237,7 @@ func _run() -> void:
 		shot.convert(Image.FORMAT_RGBA8)
 		sheet.blit_rect(shot, Rect2i(Vector2i.ZERO, shots[i].size), at[i])
 	var error := sheet.save_png(out)
-	var shows := _caustic_check(id, close, mirrors[3], images[3], images[4])
+	var shows := _caustic_check(id, close, mirrors[3], images[3], images[4], float(place.look.kit.get('caustics', 0.0)) > 0.0)
 	print("PLACE_PREVIEW_SWASH %s at=%.1f,%.1f rise=%.1fcm travel=%.1fcm" % [id, lap.at.x, lap.at.y, lap.rise * 100.0, lap.travel * 100.0])
 	var moves: bool = lap.travel >= .02
 	if not moves:
@@ -366,8 +367,9 @@ func _shallow(place, views: Array) -> Array:
 
 ## Prints PLACE_PREVIEW_SHALLOW for the bottom row and returns whether the
 ## caustics show there: at least 2% of its pixels lifted by 4 levels of 255
-## or more, and one by 6 or more.
-func _caustic_check(id: String, close: Array, mirror: SubViewport, a: Image, b: Image) -> bool:
+## or more, and one by 6 or more. A place whose kit leaves the caustics off
+## (no `caustics`, or 0) only has the line printed.
+func _caustic_check(id: String, close: Array, mirror: SubViewport, a: Image, b: Image, on: bool) -> bool:
 	# scene_light as WaterReal.gdshader takes it from the mirror's average.
 	var image := mirror.get_texture().get_image()
 	var avg := Color(0, 0, 0)
@@ -386,7 +388,7 @@ func _caustic_check(id: String, close: Array, mirror: SubViewport, a: Image, b: 
 				lit += 1
 	var share := float(lit) / float(a.get_width() * a.get_height())
 	print("PLACE_PREVIEW_SHALLOW %s at=%.1f,%.1f depth=%.2f light=%.2f lit=%.3f peak=%d" % [id, close[1].x, close[1].z, -close[2], light, share, peak])
-	if share < .02 or peak < 6:
+	if on and (share < .02 or peak < 6):
 		printerr("place_kit_preview: the caustics hardly show in the bottom row of ", id)
 		return false
 	return true
