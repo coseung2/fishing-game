@@ -1,6 +1,7 @@
 {
   "place": "amazon_blackwater",
   "mirror_clip": true,
+  "shore": {"swash": 0.015, "wet_rim": 0.25},
   "ground": {"main": "forest_leaves_03", "alt": "sandy_gravel", "uv": 0.28, "alt_uv": 0.36, "saturation": 0.38, "gain": 1.0, "alt_gain": 1.45},
   "trees": {"set": "tropics", "models": ["island_tree_01", "island_tree_02", "searsia_lucida", "jacaranda_tree"]},
   "air": {"vfog": 0.0004, "haze": 0.28, "fill": 0.34, "exposure": 0.87, "contrast": 1.12,

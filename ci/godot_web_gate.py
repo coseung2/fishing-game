@@ -348,6 +348,9 @@ LOOK_PLACES = (("sanbit_reservoir", "sanbit_kit"), ("fuji_lake", "fuji_kit"), ("
 # The virtual screen for every Godot run; it fits tools/fish/preview.gd's
 # 2000x1000 contact sheet, so grow it with the sheet.
 SCREEN = "2048x1152x24"
+# The places whose maps/photoreal look has a "shore" (a swash and wet rim
+# without a kit), checked and drawn by tools/scenery/shore_swash_preview.gd.
+SHORE_PLACES = ("amazon_blackwater", "casimbu_riffle", "estuary_breakwater", "tidal_flat")
 
 
 def verify(work, shaders=False, look=None):
@@ -421,6 +424,13 @@ def verify(work, shaders=False, look=None):
                     marker=[rf"(?m)^PLACE_PREVIEW_SHALLOW {place} at=\S+ depth=0\.\d+ light=\d\.\d+ lit=\d\.\d+ peak=\d+$",
                             rf"(?m)^PLACE_PREVIEW_SWASH {place} at=\S+ rise=\d+\.\dcm travel=\d+\.\dcm$",
                             rf"(?m)^PLACE_PREVIEW {place} cover=[1-9]\d* pieces=[1-9]\d* OK$"])
+            # And the places whose look gives their shore a swash and wet rim
+            # without a kit, each built whole as the game builds it.
+            run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+                "--script", "tools/scenery/shore_swash_preview.gd", "++", str(look / "shore_swash_forward_plus.png"),
+                display=True, limit=600,
+                marker=[*(rf"(?m)^SHORE_SWASH {place} at=\S+ rise=\d+\.\dcm travel=\d+\.\dcm$" for place in SHORE_PLACES),
+                        rf"(?m)^SHORE_SWASH {len(SHORE_PLACES)} places OK$"])
         run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",
             "--script", "tools/ShaderCheck.gd", display=True, limit=300,
             marker=rf"(?m)^SHADER_CHECK gl_compatibility drawn={total - forward_only} "
