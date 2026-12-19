@@ -12,27 +12,7 @@ uniform float age = 0.0; // 0 at the splash, 1 when it is gone.
 uniform float seed = 0.0;
 uniform float swell = 0.0; // The place's swell, as WaterReal's.
 
-// WaterReal's swell, copied so the foam sits on the same surface.
-float wh(vec2 p) {
-	vec3 q = fract(p.xyx * 0.1031);
-	q += dot(q, q.yzx + 33.33);
-	return fract((q.x + q.y) * q.z);
-}
-
-float wn(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(wh(i), wh(i + vec2(1.0, 0.0)), f.x),
-		mix(wh(i + vec2(0.0, 1.0)), wh(i + 1.0), f.x), f.y);
-}
-
-float swell_shape(vec2 p, float t) {
-	float m = 0.65 + 0.7 * wn(p * 0.013 + vec2(t * 0.02, 0.0));
-	return (sin(dot(p, vec2(0.11, 0.19)) - t * 0.9) * 0.5
-		+ sin(dot(p, vec2(-0.23, 0.07)) - t * 1.3) * 0.3
-		+ sin(dot(p, vec2(0.05, -0.29)) - t * 1.7 + 2.0 * wn(p * 0.031)) * 0.2) * m;
-}
+#include "res://maps/photoreal/Swell.gdshaderinc"
 
 void vertex() {
 	if (swell > 0.0) {
