@@ -12,6 +12,9 @@ uniform float swell_time = 0.0;
 float h(vec2 p) {
 	vec3 q = fract(p.xyx * 0.1031);
 	q += dot(q, q.yzx + 33.33);
+	// Back under 1 before the last product: it stays small, so the GPU's
+	// float32 and MapBase's float64 copy (_s_hash) round it the same way.
+	q = fract(q);
 	return fract((q.x + q.y) * q.z);
 }
 

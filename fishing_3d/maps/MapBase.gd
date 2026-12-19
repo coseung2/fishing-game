@@ -507,7 +507,7 @@ func weather(o:Dictionary):
 	if real: m.render_priority=-1
 	# Its swell runs on this place's clock (swell_time), set each frame, on
 	# both tiers.
-	_swell_mat=m if o.get('swell',0.0)>0.0 else null
+	if o.get('swell',0.0)>0.0: _swell_mats.append(m)
 	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam','wave_strength']:
 		if o.has(k): m.set_shader_parameter(k,_shader_value(o[k]))
 	water=draw_mesh(self,g,o.get('water_at',Vector3.ZERO),m)
@@ -949,7 +949,9 @@ func wind_gust(at:Vector3,t:=-1.0)->float:
 	if t<0: t=_clock
 	var s=t*.32-Vector2(at.x,at.z).dot(wind_dir)*.04
 	return clampf(_w_noise(s)*.62+_w_noise(s*2.3+7.0)*.28+_w_noise(s*5.3+3.0)*.1,0.0,1.0)
-var _swell_mat:ShaderMaterial # The water, when its swell moves.
+## Materials that run on the place's clock (swell_time): the water when its
+## swell moves, and the shore foam (shaded() adds any shader that has one).
+var _swell_mats:Array[ShaderMaterial]=[]
 ## The clock the swell runs on: swell_at's default, and the water's
 ## swell_time, so things that ride the waves can match the drawn surface.
 func swell_clock()->float:
@@ -971,9 +973,9 @@ static func _s_hash(x:float,y:float)->float:
 	var b:=_s_fract(y*.1031)
 	var c:=a
 	var d:=a*(b+33.33)+b*(c+33.33)+c*(a+33.33)
-	a+=d
-	b+=d
-	c+=d
+	a=_s_fract(a+d)
+	b=_s_fract(b+d)
+	c=_s_fract(c+d)
 	return _s_fract((a+b)*c)
 static func _s_fract(v:float)->float:
 	return v-floorf(v)
@@ -1017,7 +1019,7 @@ func float_on_water(node:Node3D,amount:=1.0):
 	_floating.append({'node':node,'pos':node.position,'rot':node.rotation,'k':amount,'seed':motion_rng.randf()*1000.0,'len':2.0})
 func _process(dt):
 	_clock+=dt
-	if _swell_mat: _swell_mat.set_shader_parameter('swell_time',_clock)
+	for m in _swell_mats: m.set_shader_parameter('swell_time',_clock)
 	var t=_clock
 	for f in _floating:
 		var n:Node3D=f.node
@@ -1610,4 +1612,8 @@ func shaded(path:String,params:={})->ShaderMaterial:
 	var m=ShaderMaterial.new()
 	m.shader=load(path)
 	for k in params: m.set_shader_parameter(k,params[k])
+	for u in (m.shader.get_shader_uniform_list() if m.shader else []):
+		if u.name=='swell_time':
+			m.set_shader_parameter('swell_time',_clock)
+			_swell_mats.append(m)
 	return m
