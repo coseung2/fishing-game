@@ -1,0 +1,54 @@
+shader_type spatial;
+// renderer: forward_plus
+// Photoreal tier: the nature kit's trees and ground cover (bark and leaf
+// scans baked by tools/scenery/nature), swaying in the place's shared wind.
+// NatureKit.gd turns each baked glTF material into one of these:
+//   - colour: the scan, tinted by the piece's vertex colours as the glTF
+//     says it should be, its alpha cut at `cutoff` (0 for bark);
+//   - normal: the scan's relief, imported as a two-channel normal map (the
+//     renderer rebuilds z);
+//   - leaves are drawn on both sides and lit through from behind.
+// The sway bends the whole piece from its base: nothing moves at the root
+// and the top moves most, by the same gusts as the reeds and crowns
+// (Wind.gdshaderinc); leaves also flutter on their own. A tree is stiffer
+// than a reed. The web never loads it.
+render_mode cull_disabled;
+#include "res://maps/Wind.gdshaderinc"
+
+uniform sampler2D colour : source_color, hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float relief_strength = 1.0;
+uniform float roughness : hint_range(0.0, 1.0) = 0.85;
+uniform float cutoff : hint_range(0.0, 1.0) = 0.0;
+uniform vec3 backlight : source_color = vec3(0.0);
+// The piece's baked height in metres, so the bend runs from its base (y 0)
+// to its top whatever it is scaled to.
+uniform float piece_height = 1.0;
+uniform float stiffness = 1.0;
+// How far a leaf flutters on its own, in metres at full gust.
+uniform float flutter = 0.0;
+
+void vertex() {
+	float along = clamp(VERTEX.y / max(piece_height, 0.01), 0.0, 1.0);
+	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	float tall = piece_height * length(MODEL_MATRIX[1].xyz);
+	vec2 push = wind_push(root, TIME, stiffness) * along * along * tall * 0.22;
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float g = wind_gust(root, TIME);
+	float leaf = sin(TIME * (5.0 + 3.0 * g) + dot(wp, vec3(2.3, 1.7, 2.9))) * flutter * gust * (0.3 + g) * along;
+	// Bending also lowers the top a little, so the piece keeps its length.
+	vec2 dir = normalize(wind_dir);
+	vec3 moved = vec3(push.x + dir.x * leaf * 0.5, leaf - dot(push, push) * 0.6, push.y + dir.y * leaf * 0.5);
+	VERTEX += inverse(mat3(MODEL_MATRIX)) * moved;
+}
+
+void fragment() {
+	vec4 c = texture(colour, UV);
+	ALBEDO = c.rgb * COLOR.rgb;
+	ROUGHNESS = roughness;
+	NORMAL_MAP = texture(relief, UV).rgb;
+	NORMAL_MAP_DEPTH = relief_strength;
+	BACKLIGHT = backlight;
+	ALPHA = c.a;
+	ALPHA_SCISSOR_THRESHOLD = cutoff;
+}

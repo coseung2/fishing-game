@@ -2,17 +2,23 @@ extends RefCounted
 ## Photoreal tier: the nature kit, real trees, ground cover, deadwood and
 ## rocks baked to GLB by tools/scenery/nature (assets/photoreal/nature, which
 ## the web exports leave out, as they leave out this file).
-##   var pine := NatureKit.piece('pine', 14.0)   # a 14 m pine, base at y 0
+##   var pine := NatureKit.piece('pine', 14.0)   # 14 m from root tips to crown
+## The origin is where the trunk meets the ground; a tree's roots and a
+## rock's foot reach a little below y 0 (kit.json min), so set them on the
+## ground and they bed in.
 ## kit.json lists every piece with its size; tools/scenery/nature_preview.gd
 ## draws them all on one sheet.
-##   - trees and cover keep the materials they were baked with (bark and leaf
-##     scans, leaves alpha-cut and lit through from behind);
+##   - trees and cover wear NatureFoliage.gdshader, built from the materials
+##     they were baked with (bark and leaf scans, leaves alpha-cut and lit
+##     through from behind), and bend in the place's wind: pass
+##     foliage_materials() to MapBase.windy();
 ##   - rocks wear NatureRock.gdshader: their baked colour and moss under
 ##     Outcrop's generated granite texture, darkened and glossy where they
 ##     stand in water (wet()).
 
 const DIR := 'res://assets/photoreal/nature/'
 const ROCK_SHADER := 'res://maps/photoreal/NatureRock.gdshader'
+const FOLIAGE_SHADER := 'res://maps/photoreal/NatureFoliage.gdshader'
 ## Light that comes through a leaf held against the sun: warm green, a fifth
 ## of the light behind it.
 const LEAF_BACKLIGHT := Color(0.2, 0.24, 0.1)
@@ -20,6 +26,10 @@ const LEAF_BACKLIGHT := Color(0.2, 0.24, 0.1)
 static var _kit := {}
 static var _rock_material: ShaderMaterial
 static var _dressed := {}
+static var _foliage: Array[ShaderMaterial] = []
+## How each kind bends: stiffness (a reed is 1; deadwood never moves) and
+## how far its leaves flutter on their own at full gust, in metres.
+const SWAY := {'tree': [5.0, 0.05], 'cover': [1.2, 0.02], 'debris': [1000.0, 0.0]}
 
 
 ## kit.json: {pieces: {id: {kind, triangles, min, max, ...}}, rock: {...}}.
@@ -62,7 +72,7 @@ static func piece(id: String, height := 0.0) -> Node3D:
 		if rock:
 			mesh.material_override = rock_material()
 		else:
-			_dress(mesh.mesh)
+			_dress(mesh.mesh, id)
 	var baked := height_of(id)
 	if height > 0.0 and baked > 0.0:
 		node.scale = Vector3.ONE * height / baked
@@ -89,19 +99,62 @@ static func rock_material() -> ShaderMaterial:
 	return _rock_material
 
 
-## The baked materials, once per mesh: vertex colours tint the scans (as the
-## glTF says they should), leaves are lit through from behind.
-static func _dress(mesh: Mesh) -> void:
+## The piece's mesh with its materials dressed, for a MultiMesh of many
+## copies, and where it sits in the piece (its node's transform). Null when
+## the piece is missing.
+static func mesh(id: String) -> Array:
+	var node := piece(id)
+	if node == null:
+		return []
+	var found := node.find_children('*', 'MeshInstance3D', true, false)
+	var out := []
+	if not found.is_empty():
+		var first: MeshInstance3D = found[0]
+		out = [first.mesh, _to_piece(node, first)]
+	node.free()
+	return out
+
+
+static func _to_piece(top: Node3D, child: Node3D) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var n: Node = child
+	while n != null and n != top:
+		if n is Node3D:
+			xf = (n as Node3D).transform * xf
+		n = n.get_parent()
+	return xf
+
+
+## Every material made for trees and cover so far, for MapBase.windy().
+static func foliage_materials() -> Array[ShaderMaterial]:
+	return _foliage
+
+
+## The baked materials, once per mesh, as NatureFoliage.gdshader: vertex
+## colours tint the scans (as the glTF says they should), leaves are cut out
+## and lit through from behind, and the piece bends as its kind does.
+static func _dress(mesh: Mesh, id: String) -> void:
 	if mesh == null or _dressed.has(mesh):
 		return
 	_dressed[mesh] = true
+	var sway: Array = SWAY.get(kit().pieces[id].kind, SWAY.cover)
 	for s in mesh.get_surface_count():
 		var m := mesh.surface_get_material(s) as StandardMaterial3D
 		if m == null:
 			continue
-		if mesh is ArrayMesh and (mesh as ArrayMesh).surface_get_format(s) & Mesh.ARRAY_FORMAT_COLOR:
-			m.vertex_color_use_as_albedo = true
-		if m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
-			m.backlight_enabled = true
-			m.backlight = LEAF_BACKLIGHT
-			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var leaf := m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		var f := ShaderMaterial.new()
+		f.shader = load(FOLIAGE_SHADER)
+		if m.albedo_texture != null:
+			f.set_shader_parameter('colour', m.albedo_texture)
+		if m.normal_enabled and m.normal_texture != null:
+			f.set_shader_parameter('relief', m.normal_texture)
+			f.set_shader_parameter('relief_strength', m.normal_scale)
+		f.set_shader_parameter('roughness', m.roughness)
+		f.set_shader_parameter('cutoff', m.alpha_scissor_threshold if leaf else 0.0)
+		f.set_shader_parameter('backlight', LEAF_BACKLIGHT if leaf else Color.BLACK)
+		f.set_shader_parameter('piece_height', maxf(height_of(id), 0.1))
+		f.set_shader_parameter('stiffness', sway[0])
+		f.set_shader_parameter('flutter', sway[1] if leaf else 0.0)
+		mesh.surface_set_material(s, f)
+		_foliage.append(f)
