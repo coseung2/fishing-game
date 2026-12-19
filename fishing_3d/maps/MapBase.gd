@@ -365,6 +365,33 @@ func glow(hex,energy:=1.0):
 ## gorge floors darken without any runtime cost.
 ## alt: [albedo, normal, uv scale, gain] of a second ground texture, shown
 ## where ground_color's alpha is 0 (sand, gravel); main where it is 1.
+## The last ground()'s mesh cell and half its width, for drawn_height().
+var _ground_step:=0.0
+var _ground_half:=0.0
+## The ground's height as ground() draws it: on the triangle of its mesh over
+## (x, z), whose corners are height() at the mesh's vertices, so between them
+## it can lie a few centimetres off height() where the ground curves, and well
+## off it across a step in height() (a steep shore), which the mesh draws as a
+## slope across one cell. The nature kit stands on this (waterside_kit), so
+## nothing of it floats over the drawn ground or sinks into it. height() where
+## no ground() has been made.
+func drawn_height(x:float,z:float)->float:
+	if _ground_step<=0.0: return height(x,z)
+	var fx:=(x+_ground_half)/_ground_step
+	var fz:=(z+_ground_half)/_ground_step
+	var u:=fx-floorf(fx)
+	var w:=fz-floorf(fz)
+	var x0:=floorf(fx)*_ground_step-_ground_half
+	var z0:=floorf(fz)*_ground_step-_ground_half
+	var h00:=float(height(x0,z0))
+	var h11:=float(height(x0+_ground_step,z0+_ground_step))
+	# ground() splits each cell along the diagonal from its first corner to
+	# its last.
+	if u>=w:
+		var h10:=float(height(x0+_ground_step,z0))
+		return h00+u*(h10-h00)+w*(h11-h10)
+	var h01:=float(height(x0,z0+_ground_step))
+	return h00+w*(h01-h00)+u*(h11-h01)
 func ground(cells:int,step:float,diffuse:Texture2D,normal:Texture2D,uv:=.25,ao_strength:=.55,alt:=[]):
 	# Photoreal tier with a ground in the place's look: its scans replace the
 	# web textures (main where ground_color's alpha is 1, alt where 0).
@@ -382,6 +409,8 @@ func ground(cells:int,step:float,diffuse:Texture2D,normal:Texture2D,uv:=.25,ao_s
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var half=cells*.5*step
+	_ground_step=step
+	_ground_half=half
 	var row=cells+1
 	var hs=PackedFloat32Array()
 	hs.resize(row*row)
@@ -1768,7 +1797,7 @@ func waterside_kit()->void:
 			if d<row[1] or d>row[2] or not kit_clear(at.x,at.y,1.0) or kit_path(at.x,at.y): continue
 			var s=rng.randf_range(row[4],row[5])
 			var b=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*s)
-			poses.append(Transform3D(b,Vector3(at.x,height(at.x,at.y)-.06,at.y))*m[1])
+			poses.append(Transform3D(b,Vector3(at.x,drawn_height(at.x,at.y)-.06,at.y))*m[1])
 		var node=batch(m[0],poses,null)
 		node.visibility_range_end=float(spec.get('cover_range',140.0))
 		node.visibility_range_end_margin=10.0
@@ -1788,7 +1817,10 @@ func waterside_kit()->void:
 			var rock=kit.piece(stones[i%stones.size()],tall)
 			if rock==null: break
 			rock.rotation.y=rng.randf()*TAU
-			rock.position=Vector3(at.x,height(at.x,at.z)-.12*tall,at.z)
+			rock.position=Vector3(at.x,drawn_height(at.x,at.z)-.12*tall,at.z)
+			if not kit_settle(rock):
+				rock.free()
+				continue
 			add_child(rock)
 			kit.wet(rock,water,.3)
 			for mesh in rock.find_children('*','MeshInstance3D',true,false): mesh.visibility_range_end=160.0
@@ -1809,9 +1841,12 @@ func waterside_kit()->void:
 			var node=kit.piece(row[0],tall)
 			if node==null: break
 			node.rotation.y=rng.randf()*TAU
-			node.position=Vector3(at.x,height(at.x,at.y)-.25,at.y)
+			node.position=Vector3(at.x,drawn_height(at.x,at.y)-.25,at.y)
 			if row[0]=='log': _lay_log(node,float(kit.kit().pieces.log.max[0]))
 			elif row[0]=='stump': _seat_stump(node,float(kit.kit().pieces.stump.max[0]))
+			if not kit_settle(node):
+				node.free()
+				continue
 			add_child(node)
 			for mesh in node.find_children('*','MeshInstance3D',true,false):
 				mesh.visibility_range_end=260.0 if row[6] else 120.0
@@ -1901,6 +1936,112 @@ func kit_rock_ok(_at:Vector3,_tall:float)->bool:
 func kit_tree_ok(_at:Vector2)->bool:
 	return true
 
+## A kit piece's feet, in the place's space: of the vertices in its lowest
+## band (the bottom 12% of its height, 10 cm at least, on its nearest level of
+## detail), the lowest in each quarter round the band's middle and the one
+## nearest that middle, each counted once (two picks of the same vertex, or of
+## vertices within a centimetre, are one foot); and where that leaves fewer
+## than three, the band's two ends (the vertex farthest from its middle and
+## the one farthest from that). An upright piece is read from its mesh's
+## lowest 30%, kept once per mesh; a tilted one (a log laid along a slope)
+## from all its vertices, since a tilt can lift what was its bottom out of
+## that 30%. The kit sheet (tools/scenery/place_kit_preview.gd) checks the kit
+## stands on these.
+func kit_feet(node:Node3D)->PackedVector3Array:
+	var points:=PackedVector3Array()
+	var low:=INF
+	var high:=-INF
+	var tilted:=not is_zero_approx(node.rotation.x) or not is_zero_approx(node.rotation.z)
+	for mesh:MeshInstance3D in node.find_children('*','MeshInstance3D',true,false):
+		if mesh.mesh==null or mesh.visibility_range_begin>0.0: continue
+		var inner:=Transform3D()
+		var up:Node=mesh
+		while up!=node:
+			if up is Node3D: inner=(up as Node3D).transform*inner
+			up=up.get_parent()
+		if not _kit_verts.has(mesh.mesh):
+			var all:=PackedVector3Array()
+			for surface in mesh.mesh.get_surface_count():
+				all.append_array(mesh.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX])
+			var lo:=INF
+			var hi:=-INF
+			for v in all:
+				var q:Vector3=inner*v
+				lo=minf(lo,q.y)
+				hi=maxf(hi,q.y)
+			var keep:=PackedVector3Array()
+			for v in all:
+				if (inner*v).y<=lo+(hi-lo)*.3: keep.append(v)
+			_kit_verts[mesh.mesh]=all
+			_kit_bottoms[mesh.mesh]=keep
+		var xf:=node.transform*inner
+		var box:AABB=xf*mesh.get_aabb()
+		low=minf(low,box.position.y)
+		high=maxf(high,box.end.y)
+		for v in (_kit_verts if tilted else _kit_bottoms)[mesh.mesh]: points.append(xf*v)
+	var feet:=PackedVector3Array()
+	if points.is_empty(): return feet
+	var floor_y:=INF
+	for v in points: floor_y=minf(floor_y,v.y)
+	var band:=maxf(.1,(high-low)*.12)
+	var mid:=Vector2.ZERO
+	var ring:=PackedVector3Array()
+	for v in points:
+		if v.y<=floor_y+band:
+			ring.append(v)
+			mid+=Vector2(v.x,v.z)
+	mid/=ring.size()
+	var none:=Vector3(0,INF,0)
+	var best:=[none,none,none,none,ring[0]]
+	for v in ring:
+		var quarter:=(1 if v.x>=mid.x else 0)+(2 if v.z>=mid.y else 0)
+		if v.y<best[quarter].y: best[quarter]=v
+		if Vector2(v.x-mid.x,v.z-mid.y).length()<Vector2(best[4].x-mid.x,best[4].z-mid.y).length(): best[4]=v
+	for foot in best:
+		if foot.y!=INF: feet=_add_foot(feet,foot)
+	if feet.size()<3:
+		var far:Vector3=ring[0]
+		for v in ring:
+			if Vector2(v.x-mid.x,v.z-mid.y).length()>Vector2(far.x-mid.x,far.z-mid.y).length(): far=v
+		var other:Vector3=far
+		for v in ring:
+			if Vector2(v.x-far.x,v.z-far.z).length()>Vector2(other.x-far.x,other.z-far.z).length(): other=v
+		feet=_add_foot(feet,far)
+		feet=_add_foot(feet,other)
+	return feet
+## The feet with one more, unless one already stands within a centimetre of
+## it.
+func _add_foot(feet:PackedVector3Array,at:Vector3)->PackedVector3Array:
+	for foot in feet:
+		if foot.distance_to(at)<.01: return feet
+	feet.append(at)
+	return feet
+## Each kit mesh's vertices, and its lowest 30% of them, for kit_feet().
+var _kit_verts:={}
+var _kit_bottoms:={}
+## Lets a kit piece down until three of its feet (kit_feet) stand within 5 cm
+## of the drawn ground or under it, so nothing of the kit floats where the
+## ground falls away under it (a boulder on a steep bank, a log over a dip).
+## False when that would sink it by more than 40% of its height: the spot is
+## too uneven for it, and the kit tries another.
+func kit_settle(node:Node3D)->bool:
+	var feet:=kit_feet(node)
+	if feet.is_empty(): return true
+	var gaps:=PackedFloat32Array()
+	var low:=INF
+	var high:=-INF
+	for foot in feet:
+		gaps.append(foot.y-drawn_height(foot.x,foot.z))
+		low=minf(low,foot.y)
+	gaps.sort()
+	var sink:float=gaps[mini(3,gaps.size())-1]-.05
+	if sink<=0.0: return true
+	for mesh:MeshInstance3D in node.find_children('*','MeshInstance3D',true,false):
+		high=maxf(high,(node.transform*mesh.get_aabb()).end.y)
+	if sink>(high-low)*.4: return false
+	node.position.y-=sink
+	return true
+
 ## A log lies along the bank: both ends on the ground, tilted between them,
 ## and let down where the ground dips under its middle (by up to most of its
 ## radius, so it never floats). half is its baked half length along x. The
@@ -1915,13 +2056,13 @@ func _lay_log(node:Node3D,half:float)->void:
 	var b:=0.0
 	var span:=reach
 	for pass_ in 2:
-		a=height(x-along.x*span,z-along.z*span)
-		b=height(x+along.x*span,z+along.z*span)
+		a=drawn_height(x-along.x*span,z-along.z*span)
+		b=drawn_height(x+along.x*span,z+along.z*span)
 		node.rotation.z=atan2(b-a,2.0*span)
 		span=reach*cos(node.rotation.z)
 	var drop:=0.0
 	for t in [-.5,0.0,.5]:
-		drop=maxf(drop,lerpf(a,b,(t+1.0)*.5)-height(x+along.x*t*span,z+along.z*t*span))
+		drop=maxf(drop,lerpf(a,b,(t+1.0)*.5)-drawn_height(x+along.x*t*span,z+along.z*t*span))
 	node.position.y=(a+b)*.5-minf(drop,.25*node.scale.y)-.05*node.scale.y
 
 ## A stump sits on the lowest ground under its rim. radius is its baked one.
@@ -1929,6 +2070,6 @@ func _seat_stump(node:Node3D,radius:float)->void:
 	var x:=node.position.x
 	var z:=node.position.z
 	var r:=radius*node.scale.x
-	var low:float=height(x,z)
-	for k in 6: low=minf(low,height(x+cos(k*TAU/6.0)*r,z+sin(k*TAU/6.0)*r))
+	var low:float=drawn_height(x,z)
+	for k in 6: low=minf(low,drawn_height(x+cos(k*TAU/6.0)*r,z+sin(k*TAU/6.0)*r))
 	node.position.y=low-.04*node.scale.y

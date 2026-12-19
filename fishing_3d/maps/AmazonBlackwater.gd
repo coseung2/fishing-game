@@ -77,11 +77,8 @@ var _trunks:PackedVector3Array=PackedVector3Array()
 
 func _ready():
 	_seed_construction(6015)
-	noise.seed=811
-	noise.frequency=.05
 	set_wind(Vector2(-1,.2),.22)
-	ground(230,1.15,preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.22,.6,
-		[preload('res://assets/materials/bicolour_gravel_diff.webp'),preload('res://assets/materials/bicolour_gravel_nor.webp'),.55,1.75])
+	terrain()
 	weather({
 		'horizon':Vector3(.86,.89,.87),'zenith':Vector3(.27,.48,.78),
 		'cloud_light':Vector3(1,1,.98),'cloud_dark':Vector3(.66,.7,.76),'cover':Vector2(.46,.74),
@@ -101,6 +98,72 @@ func _ready():
 	ridges(Vector3(0,0,-20),236,-PI*.62,PI*.62,15,'3e5a33',.18,160,2.0)
 	ridges(Vector3(0,0,-20),300,-PI*.5,PI*.5,22,'48603f',.2,160,8.0)
 	life()
+	# Photoreal tier: the nature kit along both banks (maps/photoreal/
+	# amazon_blackwater.json "kit"); nothing on the web.
+	waterside_kit()
+
+## The ground (the river's banks, bed and sand), apart from the rest so the
+## kit sheet (tools/scenery/place_kit_preview.gd) can build it alone.
+func terrain():
+	noise.seed=811
+	noise.frequency=.05
+	ground(230,1.15,preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.22,.6,
+		[preload('res://assets/materials/bicolour_gravel_diff.webp'),preload('res://assets/materials/bicolour_gravel_nor.webp'),.55,1.75])
+
+## The nature kit on the two banks, held to low clumps (Dots' bar for this
+## place): one or two in the first half of every 10 m of bank, so each 10 m
+## keeps 5 m of open white sand along the water, and none within 8 m either
+## side of the dock on the near bank and only one in the 10 m past that, so
+## the dock, the canoe and the water's reflection stay in sight. Cover gathers
+## round those clumps, out from the near (south) or the far bank by the
+## distance its row wants; deadwood lies anywhere on the forest's foot.
+func kit_spot(rng:RandomNumberGenerator,band:String,d_from:float,d_to:float)->Vector2:
+	var d:=rng.randf_range(d_from,d_to)
+	var x:float
+	var near:bool
+	if band=='cover' and not _clumps().is_empty():
+		var c:Vector3=_kit_clumps[rng.randi()%_kit_clumps.size()]
+		x=c.x+rng.randf_range(-c.z,c.z)
+		near=c.y>0.0
+	else:
+		x=rng.randf_range(-110.0,110.0)
+		near=rng.randf()<.6
+	return Vector2(x,zb(x)+d) if near else Vector2(x,zf(x)-d)
+## The kit's clumps: x along the river, 1 on the near bank or -1 on the far,
+## and half their width. Seeded from the kit's own seed, so the kit sheet and
+## the game lay the same ones.
+var _kit_clumps:=PackedVector3Array()
+func _clumps()->PackedVector3Array:
+	if not _kit_clumps.is_empty() or not look.get('kit') is Dictionary: return _kit_clumps
+	var r=RandomNumberGenerator.new()
+	r.seed=int(look.kit.get('seed',1))+1
+	for side in [1.0,-1.0]:
+		for i in 22:
+			var x0:=-110.0+i*10.0
+			var flank:bool=side>0.0 and x0<18.0 and x0+10.0>-18.0
+			var n:=1 if flank or r.randf()<.6 else 2
+			for _k in n:
+				var x:=x0+r.randf_range(1.4,3.6)
+				if side>0.0 and absf(x)<8.0: continue
+				_kit_clumps.append(Vector3(x,side,r.randf_range(.8,1.2)))
+	return _kit_clumps
+## Not on the dock and its walkway, round the stilt house, the moored
+## riverboat or the kapok, or off the ground that is built, a margin in from
+## its edge.
+func kit_clear(x:float,z:float,margin:float)->bool:
+	if absf(x)>110.0-margin or absf(z)>110.0-margin: return false
+	if absf(x)<4.6+margin and z>DOCK_Z-5.6-margin and z<HOUSE_Z+6.0+margin: return false
+	if Vector2(x,z-HOUSE_Z).length()<9.0+margin: return false
+	if Vector2(x+46,z-4).length()<16.0+margin: return false
+	return Vector2(x+24,z-44).length()>7.0+margin
+## Boulders keep out of the water the angler casts over in front of the
+## dock. They need no check against the drowned trees: those stand 2 to 12 m
+## out from the bank (forest()) and the kit's boulders within 0.4 m of it
+## (amazon_blackwater.json), more than a metre apart however the bank bends,
+## so the kit sheet, which builds only the ground, lays them where the game
+## does.
+func kit_rock_ok(at:Vector3,_tall:float)->bool:
+	return not (at.z>0.0 and absf(at.x)<16.0)
 
 func dock():
 	var plank=material(PLANKS[0])

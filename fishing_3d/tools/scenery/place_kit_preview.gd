@@ -21,11 +21,18 @@ extends SceneTree
 ## lit=<share of pixels> peak=<levels> (what the bottom cut's water takes for
 ## the scene's light, as WaterReal works it out from the mirror, then the share
 ## of its pixels the caustics lift by 4 levels of 255 or more and the most
-## they lift one; it fails when that share is under 2% or the most under 6)
+## they lift one; when the place's kit has caustics, it fails when that
+## share is under 2% or the most under 6)
 ## and then PLACE_PREVIEW_SWASH <place id> at=<x>,<z> rise=<cm>cm
 ## travel=<cm>cm (how far the water's level and its edge along that line move
 ## between the last row's two moments, by MapBase.swash_at and the place's
 ## ground; it fails when the edge moves less than 2 cm) and
+## PLACE_PREVIEW_HOLD <place id> pieces=<nodes> least=<points> out=<n>
+## seen=<a>/<left>/<right> (_hold_check: the fewest points of the drawn ground
+## any boulder, log, stump or tree stands on, how much of the kit stands more
+## than 1 m out in the water, and how much of it spawn A and the left and right
+## bank cuts look at; it fails under 3 points, with any out in the water, or
+## when the left or right cut sees none) and
 ## PLACE_PREVIEW <place id> cover=<instances> pieces=<nodes> OK.
 const SIZE := Vector2i(2000, 2000)
 ## The water's edge on the drawn ground (the last row's bank and how far
@@ -67,6 +74,15 @@ const PLACES := {
 			[Vector3(14.2, 2.6, -4.0), Vector3(4.0, 2.0, 45.0)],
 			[Vector3(4.8, 1.6, 10.0), Vector3(-14.0, 2.6, 16.0)],
 			[Vector3(6.4, 1.6, 55.0), Vector3(24.0, 2.6, 62.0)],
+		],
+	},
+	'amazon_blackwater': {
+		'script': 'res://maps/AmazonBlackwater.gd', 'seed': 6015, 'wind': [Vector2(-1.0, .2), .22],
+		'water': {'deep': Vector3(.022, .011, .005), 'shallow': Vector3(.09, .05, .02), 'reflect_far': Vector3(.97, .96, .92), 'reflect_near': Vector3(.8, .78, .72), 'murk': .2, 'clarity': .28, 'flow': Vector2(-.05, 0)},
+		'views': [
+			[Vector3(0.6, 2.4, 12.0), Vector3(0.0, 2.0, -80.0)],
+			[Vector3(-8.0, 1.6, 14.0), Vector3(-30.0, 1.4, 24.0)],
+			[Vector3(8.0, 1.6, 14.0), Vector3(30.0, 1.4, 25.0)],
 		],
 	},
 	'fuji_lake': {
@@ -148,6 +164,7 @@ func _run() -> void:
 	views.append([close[0], close[1]])
 	views.append([close[0], close[1]])
 	place.waterside_kit()
+	var holds := _hold_check(id, place, ground, setup['views'])
 	# The swash pair (the last row): of sixteen lines from the close cut's
 	# target, starting with its own line carried on, the one whose bank lets
 	# the edge travel furthest, seen close at the top of a lap and
@@ -220,13 +237,83 @@ func _run() -> void:
 		shot.convert(Image.FORMAT_RGBA8)
 		sheet.blit_rect(shot, Rect2i(Vector2i.ZERO, shots[i].size), at[i])
 	var error := sheet.save_png(out)
-	var shows := _caustic_check(id, close, mirrors[3], images[3], images[4])
+	var shows := _caustic_check(id, close, mirrors[3], images[3], images[4], float(water.get('caustics', 0.0)) > 0.0)
 	print("PLACE_PREVIEW_SWASH %s at=%.1f,%.1f rise=%.1fcm travel=%.1fcm" % [id, lap.at.x, lap.at.y, lap.rise * 100.0, lap.travel * 100.0])
 	var moves: bool = lap.travel >= .02
 	if not moves:
 		printerr("place_kit_preview: the water's edge hardly moves in the last row of ", id)
 	print("PLACE_PREVIEW %s cover=%d pieces=%d %s" % [id, cover, pieces, error_string(error)])
-	quit(0 if error == OK and cover > 0 and pieces > 0 and shows and moves else 1)
+	quit(0 if error == OK and cover > 0 and pieces > 0 and shows and moves and holds else 1)
+
+
+## Prints PLACE_PREVIEW_HOLD and returns whether the kit stands on its ground
+## and keeps the water open. Grounding is measured on the ground mesh the
+## shaders draw (ShoreLap.ground_y, the triangles of MapBase._land, under the
+## water too), at each boulder's, log's, stump's and tree's own feet
+## (MapBase.kit_feet: the lowest of its vertices in each quarter round the
+## middle of its lowest band, the bottom 12% of its height and 10 cm at least,
+## and the vertex of that band nearest its middle). A point touches where the drawn ground reaches
+## within 8 cm of it (or buries it); every piece must touch at 3 or more. Open water: nothing of the kit, cover included, may stand more than
+## 1 m out from the waterline (shore() under -1). Each viewpoint, spawn A
+## (spawn()) and the sheet's left and right bank cuts (views 2 and 3, the
+## angler coming down to either side), counts the kit 2 to 40 m along its
+## line of sight within 25 degrees either side; the left and right ones must
+## each see some, so the open-water rule is checked where the kit is.
+func _hold_check(id: String, place, ground: int, views: Array) -> bool:
+	var least := 5
+	var count := 0
+	var spots: Array[Vector3] = []
+	var k := 0
+	for child: Node in place.get_children():
+		k += 1
+		if k <= ground or child is StaticBody3D or not child is Node3D:
+			continue
+		if child is MultiMeshInstance3D:
+			var mm := (child as MultiMeshInstance3D).multimesh
+			for i in mm.instance_count:
+				spots.append((child as Node3D).transform * mm.get_instance_transform(i).origin)
+			continue
+		var feet: PackedVector3Array = place.kit_feet(child)
+		if feet.is_empty():
+			continue
+		spots.append((child as Node3D).position)
+		var touch := 0
+		var gaps := PackedStringArray()
+		for foot in feet:
+			var gap: float = foot.y - _shore.ground_y(place, Vector2(foot.x, foot.z))
+			gaps.append("%.2f" % gap)
+			if gap <= .08:
+				touch += 1
+		least = mini(least, touch)
+		if touch < 3:
+			# Which piece, where, and how far each of its points stands over the
+			# drawn ground (m; negative is buried).
+			print("PLACE_PREVIEW_AFLOAT %s %s at=%.1f,%.1f gaps=%s" % [id, child.name, (child as Node3D).position.x, (child as Node3D).position.z, ",".join(gaps)])
+		count += 1
+	var out := 0
+	for at in spots:
+		if float(place.shore(at.x, at.z)) < -1.0:
+			out += 1
+	var lines: Array = [[place.spawn().position, place.spawn().position + Basis(Vector3.UP, float(place.spawn().yaw)) * Vector3.FORWARD]]
+	lines.append_array(views.slice(1, 3))
+	var seen: Array[int] = []
+	for line: Array in lines:
+		var eye := Vector2(line[0].x, line[0].z)
+		var ahead := (Vector2(line[1].x, line[1].z) - eye).normalized()
+		var n := 0
+		for at in spots:
+			var to := Vector2(at.x, at.z) - eye
+			if to.length() >= 2.0 and to.length() <= 40.0 and absf(ahead.angle_to(to)) <= deg_to_rad(25.0):
+				n += 1
+		seen.append(n)
+	print("PLACE_PREVIEW_HOLD %s pieces=%d least=%d out=%d seen=%d/%d/%d" % [id, count, least, out, seen[0], seen[1], seen[2]])
+	if least < 3:
+		printerr("place_kit_preview: a kit piece stands on fewer than 3 points of the drawn ground at ", id)
+	if out > 0:
+		printerr("place_kit_preview: the kit stands more than 1 m out in the water at ", id)
+	if seen[1] == 0 or seen[2] == 0:
+		printerr("place_kit_preview: the left or right bank cut sees none of the kit at ", id)
+	return least >= 3 and out == 0 and seen[1] > 0 and seen[2] > 0
 
 
 ## Draw the views at these indices and their mirrors, and stop the rest
@@ -280,8 +367,9 @@ func _shallow(place, views: Array) -> Array:
 
 ## Prints PLACE_PREVIEW_SHALLOW for the bottom row and returns whether the
 ## caustics show there: at least 2% of its pixels lifted by 4 levels of 255
-## or more, and one by 6 or more.
-func _caustic_check(id: String, close: Array, mirror: SubViewport, a: Image, b: Image) -> bool:
+## or more, and one by 6 or more. A place whose kit leaves the caustics off
+## (no `caustics`, or 0) only has the line printed.
+func _caustic_check(id: String, close: Array, mirror: SubViewport, a: Image, b: Image, on: bool) -> bool:
 	# scene_light as WaterReal.gdshader takes it from the mirror's average.
 	var image := mirror.get_texture().get_image()
 	var avg := Color(0, 0, 0)
@@ -300,7 +388,7 @@ func _caustic_check(id: String, close: Array, mirror: SubViewport, a: Image, b: 
 				lit += 1
 	var share := float(lit) / float(a.get_width() * a.get_height())
 	print("PLACE_PREVIEW_SHALLOW %s at=%.1f,%.1f depth=%.2f light=%.2f lit=%.3f peak=%d" % [id, close[1].x, close[1].z, -close[2], light, share, peak])
-	if share < .02 or peak < 6:
+	if on and (share < .02 or peak < 6):
 		printerr("place_kit_preview: the caustics hardly show in the bottom row of ", id)
 		return false
 	return true
