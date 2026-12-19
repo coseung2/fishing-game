@@ -68,7 +68,7 @@ func _mount_model(path: String, look := {}, own := {}) -> void:
 			skin.set_shader_parameter("mark_gain", look.get("mark_gain", 1.))
 			skin.set_shader_parameter("spot_opacity", look.get("spot_opacity", 1.))
 			# Forward+ sheen, scale relief and wet coat, where a species needs its own.
-			for setting in ["iridescence", "scale_relief", "scale_rows", "clearcoat", "scale_anisotropy", "scale_gloss_spread"]:
+			for setting in ["iridescence", "scale_relief", "clearcoat", "scale_anisotropy", "scale_gloss_spread"]:
 				if look.has(setting):
 					skin.set_shader_parameter(setting, look[setting])
 			for setting in ["pattern", "shift", "blotch", "freckle", "depth_of_mark"]:
