@@ -151,6 +151,9 @@ func _cell(size: Vector2i, id: String) -> Array:
 func _stays_still(place: String) -> bool:
 	var map: Node3D = MapBase.new()
 	map.place_id = place
+	# In the tree, as in the plant cells: scenery() reads the pivot's global
+	# transform.
+	root.add_child(map)
 	map.set_wind(Vector2(1, .25), 1.0)
 	var pivot: Node3D = map.scenery("fern_02", Vector3.ZERO, 1.4)
 	var still := true
@@ -162,6 +165,7 @@ func _stays_still(place: String) -> bool:
 	for own: Node in [map.mirror, map.reflection, map.sun]:
 		if own.get_parent() == null:
 			own.free()
+	root.remove_child(map)
 	map.free()
 	if still:
 		print("PLANT_SWAY %s stays still" % place)
