@@ -2,6 +2,12 @@
 // the water with it) and SplashFoam.gdshader (whose foam rides it), so a
 // change to the waves moves both. Also defines h() and n(), the value noise
 // WaterReal uses elsewhere. Splash.gd's GDScript stand-in is MapBase.swell_at.
+//
+// The swell runs on swell_time, not TIME: MapBase sets it every frame to the
+// place's own clock, the one swell_at, the bobber and the floating things
+// read, so the drawn waves and everything riding them share one phase
+// (TIME starts with the engine and stops while the window is minimised).
+uniform float swell_time = 0.0;
 
 float h(vec2 p) {
 	vec3 q = fract(p.xyx * 0.1031);
