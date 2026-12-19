@@ -344,7 +344,8 @@ def shader_files(project):
 # LOOK_PLACES (MapBase.waterside_kit).
 LOOK_FISH = (1, 12, 65, 131)
 LOOK_PLACES = (("sanbit_reservoir", "sanbit_kit"), ("fuji_lake", "fuji_kit"), ("solgae_bend", "solgae_kit"),
-               ("mist_valley", "mist_kit"), ("amazon_blackwater", "amazon_kit"))
+               ("mist_valley", "mist_kit"), ("amazon_blackwater", "amazon_kit"),
+               ("casimbu_riffle", "casimbu_kit"))
 # The virtual screen for every Godot run; it fits tools/fish/preview.gd's
 # 2000x1000 contact sheet, so grow it with the sheet.
 SCREEN = "2048x1152x24"

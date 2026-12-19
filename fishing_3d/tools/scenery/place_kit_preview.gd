@@ -85,6 +85,15 @@ const PLACES := {
 			[Vector3(8.0, 1.6, 14.0), Vector3(30.0, 1.4, 25.0)],
 		],
 	},
+	'casimbu_riffle': {
+		'script': 'res://maps/CasimbuRiffle.gd', 'seed': 52817, 'wind': [Vector2(-.3, 1.0), .35],
+		'water': {'deep': Vector3(.02, .1, .115), 'shallow': Vector3(.07, .21, .2), 'reflect_far': Vector3(.9, .94, .92), 'reflect_near': Vector3(.78, .86, .82), 'murk': 1.2, 'clarity': 1.9, 'flow': Vector2(0, .3)},
+		'views': [
+			[Vector3(4.0, 2.4, 0.0), Vector3(26.0, 2.0, 14.0)],
+			[Vector3(13.0, 1.6, 1.0), Vector3(21.0, 1.4, 13.0)],
+			[Vector3(14.0, 1.6, 22.0), Vector3(21.0, 1.4, 8.0)],
+		],
+	},
 	'fuji_lake': {
 		'script': 'res://maps/FujiLake.gd', 'seed': 3776, 'wind': [Vector2(.4, .9), .3],
 		'water': {'deep': Vector3(.05, .15, .24), 'shallow': Vector3(.1, .22, .24), 'reflect_far': Vector3(.85, .92, 1.0), 'reflect_near': Vector3(.7, .8, .88), 'murk': .5},

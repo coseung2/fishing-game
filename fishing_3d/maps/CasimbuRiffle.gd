@@ -99,12 +99,9 @@ func ambience()->Dictionary:
 
 func _ready():
 	_seed_construction(52817)
-	noise.seed=4471
-	noise.frequency=.05
 	# The dry-season trade wind blows down the river in the afternoon.
 	set_wind(Vector2(-.3,1.0),.35)
-	ground(220,1.0,preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.22,.6,
-		[preload('res://assets/materials/bicolour_gravel_diff.webp'),preload('res://assets/materials/bicolour_gravel_nor.webp'),.5,1.9])
+	terrain()
 	weather({
 		'horizon':Vector3(.84,.88,.9),'zenith':Vector3(.22,.47,.8),
 		'cloud_light':Vector3(1,1,.99),'cloud_dark':Vector3(.7,.74,.8),'cover':Vector2(.52,.78),
@@ -127,6 +124,68 @@ func _ready():
 	ridges(Vector3(0,0,0),240,-PI,PI,24,'47613c',.3,180,3.0)
 	ridges(Vector3(0,0,0),310,-PI,PI,38,'5c7457',.4,180,11.0)
 	life()
+	waterside_kit()
+
+## The ground alone, so the kit sheet (tools/scenery/place_kit_preview.gd)
+## can build it without the rest of the place.
+func terrain():
+	noise.seed=4471
+	noise.frequency=.05
+	ground(220,1.0,preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.22,.6,
+		[preload('res://assets/materials/bicolour_gravel_diff.webp'),preload('res://assets/materials/bicolour_gravel_nor.webp'),.5,1.9])
+
+## The nature kit on one stretch only (Dots' bar for this place): the low
+## east bank just downstream of the angler's shelf, KIT_FROM to KIT_TO
+## along the river (10 m), in two or three low clumps with open bank
+## between them. Its near end stays KIT_ROOM from where the angler stands,
+## so the shelf and the water the angler casts over stay as they are; the
+## rest of the river keeps its own grass and shrubs. forest() leaves its
+## edge and bank tufts out of each clump, so the two never stand in each
+## other.
+const KIT_FROM:=5.5
+const KIT_TO:=15.5
+const KIT_ROOM:=4.5
+func kit_spot(rng:RandomNumberGenerator,_band:String,d_from:float,d_to:float)->Vector2:
+	var d:=rng.randf_range(d_from,d_to)
+	var z:=rng.randf_range(KIT_FROM,KIT_TO)
+	if not _clumps().is_empty():
+		var c:Vector2=_kit_clumps[rng.randi()%_kit_clumps.size()]
+		z=c.x+rng.randf_range(-c.y,c.y)
+	return Vector2(cx(z)+hw(z)+d,z)
+## The kit's clumps: where each stands along the river and half its length.
+## Two or three, one to each equal share of the stretch, so open bank lies
+## between them. Seeded from the kit's own seed, so the kit sheet and the
+## game lay the same ones.
+var _kit_clumps:=PackedVector2Array()
+func _clumps()->PackedVector2Array:
+	if not _kit_clumps.is_empty() or not look.get('kit') is Dictionary: return _kit_clumps
+	var r=RandomNumberGenerator.new()
+	r.seed=int(look.kit.get('seed',1))+1
+	var n:=2 if r.randf()<.5 else 3
+	var share:=(KIT_TO-KIT_FROM)/n
+	for i in n:
+		var half:=r.randf_range(.8,1.1)
+		var mid:=KIT_FROM+share*(i+.5)
+		var slack:=maxf(share*.5-half-.5,0.0)
+		_kit_clumps.append(Vector2(mid+r.randf_range(-slack,slack),half))
+	return _kit_clumps
+## True inside one of the clumps (with a little room round it): forest()
+## leaves its own tufts out there.
+func _in_clump(x:float,z:float)->bool:
+	if not scanned or x<cx(z) or shore(x,z)>3.0: return false
+	for c in _clumps():
+		if absf(z-c.x)<c.y+.6: return true
+	return false
+## Only on the stretch, KIT_ROOM or more from where the angler stands, and
+## off the moored canoe and its post (shelf() puts them; on today's bank the
+## kit's spots lie more than 5 m from both, so that check is a guard for a
+## bank that moves, not one that turns any spot away).
+func kit_clear(x:float,z:float,margin:float)->bool:
+	if z<KIT_FROM or z>KIT_TO: return false
+	var stand:Dictionary=spawn()
+	if Vector2(x-stand.position.x,z-stand.position.z).length()<KIT_ROOM+margin: return false
+	if Vector2(x-13.2,z-9.0).length()<3.2+margin: return false
+	return Vector2(x-15.0,z-7.6).length()>.5+margin
 
 ## The ledge: black rock right across the river, four chutes, and the
 ## shallow run above it on its own raised water.
@@ -405,6 +464,9 @@ func forest():
 				bank.append(Transform3D((Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.45)).scaled(Vector3.ONE*_build_randf_range(.4,.85)),p))
 			else:
 				meadow.append(Transform3D((Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.45)).scaled(Vector3.ONE*_build_randf_range(.5,.95)),p))
+		# The waterside kit's clumps stand where these would (_in_clump).
+		edge=edge.filter(func(t): return not _in_clump(t.origin.x,t.origin.z))
+		bank=bank.filter(func(t): return not _in_clump(t.origin.x,t.origin.z))
 		reeds(edge,'4f5b2f','777245',.028,1.5)
 		var bn=reeds(bank,'4f5a30','7d7748',.03,1.4)
 		bn.visibility_range_end=70.0
