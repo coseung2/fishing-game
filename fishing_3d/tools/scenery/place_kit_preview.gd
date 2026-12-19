@@ -51,10 +51,9 @@ func _run() -> void:
 		k += 1
 	# MapBase makes its sun, reflection viewport and mirror camera up front and
 	# only parents them when the whole place is built, so free them here too.
-	for prop: Dictionary in place.get_property_list():
-		var value = place.get(prop.name)
-		if is_instance_valid(value) and value is Node and value != place and value.get_parent() == null:
-			value.free()
+	for own: Node in [place.mirror, place.reflection, place.sun]:
+		if own.get_parent() == null:
+			own.free()
 	place.free()
 	_light(stage)
 	var shots: Array[SubViewport] = []
