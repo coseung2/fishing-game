@@ -130,7 +130,8 @@ func _place(id: String, shots: Array[Image], draw: bool) -> bool:
 
 ## Whether the ground and the water carry the place's shore as
 ## MapBase._shore_ground() and weather() set it: the swash at the water
-## node's height on both, on the place's clock, and the wet rim above it.
+## node's height on both, on the place's clock, and the wet rim above it
+## with every wet_* number the shore gives (none left to a map's own).
 func _shore_set(world) -> bool:
 	var spec: Dictionary = world.look.get('shore', {})
 	var ok := true
@@ -150,6 +151,12 @@ func _shore_set(world) -> bool:
 		'ground swash_rest': is_equal_approx(float(ground.get_shader_parameter('swash_rest')), rest),
 		'water swash': is_equal_approx(float(water.get_shader_parameter('swash')), swash),
 		'wet rim': rim <= 0.0 or is_equal_approx(float(ground.get_shader_parameter('wet_level')), rest + rim),
+		'wet breakup': rim <= 0.0 or is_equal_approx(float(ground.get_shader_parameter('wet_breakup')),
+			float(spec.get('wet_breakup', rim * .6))),
+		'wet edge': not spec.has('wet_edge') or is_equal_approx(float(ground.get_shader_parameter('wet_edge')),
+			float(spec.wet_edge)),
+		'wet gloss': not spec.has('wet_gloss') or is_equal_approx(float(ground.get_shader_parameter('wet_gloss')),
+			float(spec.wet_gloss)),
 		'clock': world._swell_mats.has(ground) and world._swell_mats.has(water),
 		'swash > 0': swash > 0.0,
 	}

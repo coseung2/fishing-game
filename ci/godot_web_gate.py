@@ -349,8 +349,11 @@ LOOK_PLACES = (("sanbit_reservoir", "sanbit_kit"), ("fuji_lake", "fuji_kit"), ("
 # 2000x1000 contact sheet, so grow it with the sheet.
 SCREEN = "2048x1152x24"
 # The places whose maps/photoreal look has a "shore" (a swash and wet rim
-# without a kit), checked and drawn by tools/scenery/shore_swash_preview.gd.
-SHORE_PLACES = ("amazon_blackwater", "casimbu_riffle", "estuary_breakwater", "tidal_flat")
+# without a kit), checked by tools/scenery/shore_swash_preview.gd. Found the
+# way that script finds them, so a new shore place needs no list here.
+SHORE_PLACES = tuple(sorted(
+    path.stem for path in (Path(__file__).resolve().parent.parent / "fishing_3d/maps/photoreal").glob("*.json")
+    if isinstance(json.loads(path.read_text(encoding="utf-8")).get("shore"), dict)))
 
 
 def verify(work, shaders=False, look=None):

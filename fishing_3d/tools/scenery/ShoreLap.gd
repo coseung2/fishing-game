@@ -90,13 +90,21 @@ func best(place, from: Vector2, ahead: Vector2) -> Dictionary:
 	return out
 
 
-## Along one line: where it first meets ground at the water's rest level (y 0,
-## as every place sets its water), seen from 2.5 m back and 1.2 m up; the top
+## The height the place's water rests at: its water node's, as
+## MapBase._shore_ground() takes it for swash_rest and the wet rim.
+func rest_level(place) -> float:
+	var w = place.get('water')
+	return (w as Node3D).position.y if w is Node3D else 0.0
+
+
+## Along one line: where it first meets ground at the water's rest level
+## (rest_level), seen from 2.5 m back and 1.2 m up; the top
 ## of the first lap there (MapBase.swash_at) and BACK of the way through its
 ## slide back; how far the level falls between the two and how far the edge
 ## moves along the line. Empty when no bank turns up within 20 m.
 func along(place, from: Vector2, dir: Vector2) -> Dictionary:
-	var rest := edge(place, from, dir, 0.0)
+	var level := rest_level(place)
+	var rest := edge(place, from, dir, level)
 	if rest < 0.0:
 		return {}
 	var p := from + dir * rest
@@ -110,9 +118,9 @@ func along(place, from: Vector2, dir: Vector2) -> Dictionary:
 	var wave: Vector4 = place.SWASH_WAVE
 	var back := high + BACK * (1.0 - wave.w) * wave.x
 	var low: float = place.swash_at(p.x, p.y, back)
-	var d_top := edge(place, from, dir, top)
-	var d_low := edge(place, from, dir, low)
+	var d_top := edge(place, from, dir, level + top)
+	var d_low := edge(place, from, dir, level + low)
 	var out := p - dir * 2.5
-	var eye := Vector3(out.x, maxf(float(place.height(out.x, out.y)), 0.0) + 1.2, out.y)
-	return {'eye': eye, 'target': Vector3(p.x, 0.0, p.y), 'high': high, 'back': back, 'at': p,
+	var eye := Vector3(out.x, maxf(float(place.height(out.x, out.y)), level) + 1.2, out.y)
+	return {'eye': eye, 'target': Vector3(p.x, level, p.y), 'high': high, 'back': back, 'at': p,
 		'rise': top - low, 'travel': d_top - d_low if d_top >= 0.0 and d_low >= 0.0 else -1.0}

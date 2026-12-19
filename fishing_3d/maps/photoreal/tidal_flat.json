@@ -1,7 +1,7 @@
 {
   "place": "tidal_flat",
   "mirror_clip": true,
-  "shore": {"swash": 0.02, "wet_rim": 0.12},
+  "shore": {"swash": 0.02, "wet_rim": 0.047, "wet_breakup": 0, "wet_edge": 0.022, "wet_gloss": 0.34},
   "ground": {
     "main": "brown_mud_03",
     "alt": "brown_mud_02",
