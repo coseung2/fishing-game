@@ -1,7 +1,7 @@
 extends SceneTree
 ## Same-frame A/A and caustics check of the photoreal water, in the game's own
 ## light and from a given eye, on Forward+.
-## godot --rendering-method forward_plus --audio-driver Dummy --fixed-fps 60 --path . --script tools/scenery/water_ab_probe.gd ++ <place id> <output.png> [eye=<x>,<y>,<z>] [yaw=<deg>] [pitch=<deg>] [fov=<deg>] [size=<w>x<h>] [on=clock|time] (spans=<from>-<to>,... | from=<s> to=<s>) [roi=<name>:<x0>,<y0>,<x1>,<y1> ...] [sheet=<frames>] [keep=<folder>] [frames=<n>] [caustics=<strength>]
+## godot --rendering-method forward_plus --audio-driver Dummy --fixed-fps 60 --path . --script tools/scenery/water_ab_probe.gd ++ <place id> <output.png> [eye=<x>,<y>,<z>] [yaw=<deg>] [pitch=<deg>] [fov=<deg>] [size=<w>x<h>] [on=clock|time] (spans=<from>-<to>,... | from=<s> to=<s>) [roi=<name>:<x0>,<y0>,<x1>,<y1> ...] [sheet=<frames>] [keep=<folder>] [keep_views=4|5] [skip=0|1] [frames=<n>] [caustics=<strength>]
 ## Builds the place whole, as the game builds it (MapCatalog.create, with its
 ## weather, sun, sky and the photoreal tier's air), and lets it run as in the
 ## game. The eye is the one given (the camera's world position in metres, its
@@ -34,10 +34,11 @@ extends SceneTree
 ## long it takes to draw and read back, so no moment is skipped. on= picks
 ## the clock that the spans count on (clock unless given). spans= lists the
 ## stretches to look at, both ends included (from= and to= give one; one or
-## the other must be given). Outside the spans the views are not drawn (the
-## place runs on, so its clocks move as in the game, and the views start
-## drawing AHEAD seconds before each span); every frame in them is looked at
-## and printed, as
+## the other must be given). The views are drawn every frame unless skip=1,
+## which stops them outside the spans (the place runs on, so its clocks move
+## as in the game, and the views start drawing AHEAD seconds before each
+## span) for a shorter run. Every frame in the spans is looked at and
+## printed, as
 ##   WATER_AB <place id> clock=<s> time=<s> wall=<s> shallow=<A>/<A2>/<C0>/<C1>
 ##   water=<A>/<A2>/<C0>/<C1> dry=<A>/<A2>/<C0>/<C1>
 ##   gap=<A>/<A2>/<C0>/<C1> aa=<mean>/<max> lift=<level> lit=<share>
@@ -69,8 +70,8 @@ extends SceneTree
 ## clock=<first>-<last> time=<first>-<last>, the moments of its first and
 ## last rows (top to bottom, one line each, in frame order). keep= saves
 ## every line's views whole instead, at the size drawn, in that folder (A2
-## left out, since aa already measures it):
-## <place id>_s<span>_<line>_clock<s>_time<s>_<A|C0|C1|N>.png, and prints
+## left out, since aa already measures it, unless keep_views=5):
+## <place id>_s<span>_<line>_clock<s>_time<s>_<A|A2|C0|C1|N>.png, and prints
 ## WATER_AB <place id> keep <folder> files=<n> at the end; the shrunk PNG is
 ## then not made.
 ## Prints once WATER_AB <place id> start clock=<s> time=<s> wall=<s>
@@ -106,7 +107,7 @@ const NONE := 0
 const WATER := 1
 const SHALLOW_WATER := 2
 const DRY := 3
-const KNOWN := ['eye', 'yaw', 'pitch', 'fov', 'size', 'on', 'spans', 'from', 'to', 'roi', 'sheet', 'keep', 'frames', 'caustics']
+const KNOWN := ['eye', 'yaw', 'pitch', 'fov', 'size', 'on', 'spans', 'from', 'to', 'roi', 'sheet', 'keep', 'keep_views', 'skip', 'frames', 'caustics']
 ## Rows to one PNG (a 1080p view's cells are 180 high; 16384 is the most).
 const ROWS := 80
 ## The views' names, in the order they are drawn.
@@ -132,7 +133,7 @@ func _run() -> void:
 		else:
 			args.append(arg)
 	if args.size() != 2 or not _valid(options) or not _valid_boxes(boxes):
-		printerr("Pass <place id> <output.png> and optionally eye=<x>,<y>,<z> yaw=<deg> pitch=<deg> fov=<deg> size=<w>x<h> on=clock|time spans=<from>-<to>,... from=<s> to=<s> roi=<name>:<x0>,<y0>,<x1>,<y1> sheet=<frames> keep=<folder> frames=<n> caustics=<strength>")
+		printerr("Pass <place id> <output.png> and optionally eye=<x>,<y>,<z> yaw=<deg> pitch=<deg> fov=<deg> size=<w>x<h> on=clock|time spans=<from>-<to>,... from=<s> to=<s> roi=<name>:<x0>,<y0>,<x1>,<y1> sheet=<frames> keep=<folder> keep_views=4|5 skip=0|1 frames=<n> caustics=<strength>")
 		quit(2)
 		return
 	var id: String = args[0]
@@ -156,6 +157,8 @@ func _run() -> void:
 		quit(1)
 		return
 	var kept := 0
+	var keep_a2 := str(options.get('keep_views', '4')) == '5'
+	var skip := str(options.get('skip', '0')) == '1'
 	var most := int(options.get('frames', '100000'))
 	var strength := float(options.get('caustics', '0.8'))
 	var wh := str(options.get('size', '1920x1080')).split('x')
@@ -221,7 +224,7 @@ func _run() -> void:
 	for k in masks.size():
 		var view := SubViewport.new()
 		view.size = size
-		view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		view.render_target_update_mode = SubViewport.UPDATE_DISABLED if skip else SubViewport.UPDATE_ALWAYS
 		view.msaa_3d = root.msaa_3d
 		view.screen_space_aa = root.screen_space_aa
 		view.use_taa = root.use_taa
@@ -277,7 +280,7 @@ func _run() -> void:
 	var shown_start := false
 	var good := true
 	var span := -1
-	var drawing := false
+	var drawing := not skip
 	while frame < most:
 		world.reflect_lake(eyes[0])
 		await RenderingServer.frame_post_draw
@@ -296,16 +299,17 @@ func _run() -> void:
 			break
 		# Draw the views only from a little before a span to its end; the
 		# frame just read was drawn only if they were on before it.
-		var near := false
+		var near := not skip
 		for k in range(span + 1, spans.size()):
 			if now >= spans[k].x - AHEAD - edge and now <= spans[k].y + edge:
 				near = true
 				break
-		var mode: SubViewport.UpdateMode = SubViewport.UPDATE_ALWAYS if near else SubViewport.UPDATE_DISABLED
 		var was_on := drawing
-		drawing = near
-		for view in views:
-			view.render_target_update_mode = mode
+		if skip:
+			var mode: SubViewport.UpdateMode = SubViewport.UPDATE_ALWAYS if near else SubViewport.UPDATE_DISABLED
+			drawing = near
+			for view in views:
+				view.render_target_update_mode = mode
 		var inside := -1
 		for k in range(span + 1, spans.size()):
 			if now >= spans[k].x - edge and now <= spans[k].y + edge:
@@ -391,7 +395,7 @@ func _run() -> void:
 		# The views whole, as drawn, before the sheet shrinks them.
 		if not keep.is_empty():
 			for k in shots.size():
-				if VIEWS[k] == 'A2':
+				if VIEWS[k] == 'A2' and not keep_a2:
 					continue
 				var name := "%s_s%d_%04d_clock%.3f_time%.3f_%s.png" % [id, inside + 1, mark.frames, clock, time, VIEWS[k]]
 				var error := shots[k].save_png(keep.path_join(name))
@@ -530,6 +534,12 @@ func _valid(options: Dictionary) -> bool:
 						return false
 			'roi':
 				pass
+			'keep_views':
+				if not value in ['4', '5']:
+					return false
+			'skip':
+				if not value in ['0', '1']:
+					return false
 			'keep':
 				if value.is_empty():
 					return false
