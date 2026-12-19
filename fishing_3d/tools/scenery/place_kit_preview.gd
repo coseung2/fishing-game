@@ -94,6 +94,15 @@ const PLACES := {
 			[Vector3(14.0, 1.6, 22.0), Vector3(21.0, 1.4, 8.0)],
 		],
 	},
+	'tidal_flat': {
+		'script': 'res://maps/TidalFlat.gd', 'seed': 52101, 'wind': [Vector2(.7, .7), .45],
+		'water': {'deep': Vector3(.04, .05, .05), 'shallow': Vector3(.08, .08, .075), 'reflect_far': Vector3(.86, .66, .48), 'reflect_near': Vector3(.3, .3, .31), 'murk': .6, 'clarity': .15},
+		'views': [
+			[Vector3(-6.0, 2.4, -20.0), Vector3(6.0, 1.2, 12.0)],
+			[Vector3(2.0, 1.6, 10.0), Vector3(-9.0, 1.0, -6.0)],
+			[Vector3(-4.0, 1.6, 6.0), Vector3(5.0, 1.0, -14.0)],
+		],
+	},
 	'fuji_lake': {
 		'script': 'res://maps/FujiLake.gd', 'seed': 3776, 'wind': [Vector2(.4, .9), .3],
 		'water': {'deep': Vector3(.05, .15, .24), 'shallow': Vector3(.1, .22, .24), 'reflect_far': Vector3(.85, .92, 1.0), 'reflect_near': Vector3(.7, .8, .88), 'murk': .5},
@@ -148,6 +157,10 @@ func _run() -> void:
 		for key: String in WATER_KEYS:
 			if air.has(key):
 				water[key] = place._shader_value(air[key])
+	# A kit of cover alone (the tidal flat's salt-marsh tufts, no rocks or
+	# wood) has no pieces to count. Read here: the place is freed before the end.
+	var kit: Dictionary = place.look.get('kit', {}) if place.look.get('kit') is Dictionary else {}
+	var wants := int((kit.get('rocks', {}) as Dictionary).get('count', 0)) > 0 or not (kit.get('wood', []) as Array).is_empty()
 	if place.look.get('kit') is Dictionary:
 		water['caustics'] = float(place.look.kit.get('caustics', 0.0))
 		water['sunlight'] = SUN_ENERGY
@@ -252,7 +265,7 @@ func _run() -> void:
 	if not moves:
 		printerr("place_kit_preview: the water's edge hardly moves in the last row of ", id)
 	print("PLACE_PREVIEW %s cover=%d pieces=%d %s" % [id, cover, pieces, error_string(error)])
-	quit(0 if error == OK and cover > 0 and pieces > 0 and shows and moves and holds else 1)
+	quit(0 if error == OK and cover > 0 and (pieces > 0 or not wants) and shows and moves and holds else 1)
 
 
 ## Prints PLACE_PREVIEW_HOLD and returns whether the kit stands on its ground

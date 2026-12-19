@@ -345,7 +345,10 @@ def shader_files(project):
 LOOK_FISH = (1, 12, 65, 131)
 LOOK_PLACES = (("sanbit_reservoir", "sanbit_kit"), ("fuji_lake", "fuji_kit"), ("solgae_bend", "solgae_kit"),
                ("mist_valley", "mist_kit"), ("amazon_blackwater", "amazon_kit"),
-               ("casimbu_riffle", "casimbu_kit"))
+               ("casimbu_riffle", "casimbu_kit"), ("tidal_flat", "tidal_kit"))
+# Of LOOK_PLACES, those whose kit is cover alone (no rocks or wood), so the
+# sheet must count no pieces there (pieces=0).
+COVER_ONLY = ("tidal_flat",)
 # The virtual screen for every Godot run; it fits tools/fish/preview.gd's
 # 2000x1000 contact sheet, so grow it with the sheet.
 SCREEN = "2048x1152x24"
@@ -426,13 +429,14 @@ def verify(work, shaders=False, look=None):
                 display=True, limit=300, marker=r"(?m)^PLANT_SWAY [1-9]\d* plants OK$")
             # And where each place sets it (its ground and kit layer only).
             for place, sheet in LOOK_PLACES:
+                some = "0" if place in COVER_ONLY else r"[1-9]\d*"
                 run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
                     "--script", "tools/scenery/place_kit_preview.gd", "++", place,
                     str(look / f"{sheet}_forward_plus.png"), display=True, limit=420,
                     marker=[rf"(?m)^PLACE_PREVIEW_SHALLOW {place} at=\S+ depth=0\.\d+ light=\d\.\d+ lit=\d\.\d+ peak=\d+$",
                             rf"(?m)^PLACE_PREVIEW_SWASH {place} at=\S+ rise=\d+\.\dcm travel=\d+\.\dcm$",
-                            rf"(?m)^PLACE_PREVIEW_HOLD {place} pieces=[1-9]\d* least=[345] out=0 seen=\d+/[1-9]\d*/[1-9]\d*$",
-                            rf"(?m)^PLACE_PREVIEW {place} cover=[1-9]\d* pieces=[1-9]\d* OK$"])
+                            rf"(?m)^PLACE_PREVIEW_HOLD {place} pieces={some} least=[345] out=0 seen=\d+/[1-9]\d*/[1-9]\d*$",
+                            rf"(?m)^PLACE_PREVIEW {place} cover=[1-9]\d* pieces={some} OK$"])
             # The water probe (tools/scenery/water_ab_probe.gd) draws a whole
             # place five times a frame, which takes the software renderer
             # longer than this step has; it is for a graphics card. Here it

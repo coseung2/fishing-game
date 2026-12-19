@@ -1789,14 +1789,19 @@ func waterside_kit()->void:
 		var m:Array=kit.mesh(row[0])
 		if m.is_empty(): continue
 		var poses=[]
+		var placed=0
 		var tries=0
-		while poses.size()<row[3] and tries<row[3]*40:
+		while placed<row[3] and tries<row[3]*40:
 			tries+=1
 			var at:Vector2=kit_spot(rng,'cover',row[1],row[2])
 			var d=shore(at.x,at.y)
 			if d<row[1] or d>row[2] or not kit_clear(at.x,at.y,1.0) or kit_path(at.x,at.y): continue
 			var s=rng.randf_range(row[4],row[5])
 			var b=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*s)
+			# One the place thins out (kit_keep) still counts, so the rolls and
+			# every other piece stay where they were.
+			placed+=1
+			if not kit_keep(row[0],at,s): continue
 			poses.append(Transform3D(b,Vector3(at.x,drawn_height(at.x,at.y)-.06,at.y))*m[1])
 		var node=batch(m[0],poses,null)
 		node.visibility_range_end=float(spec.get('cover_range',140.0))
@@ -1928,6 +1933,11 @@ func kit_clear(_x:float,_z:float,_margin:float)->bool:
 ## True on a footpath the kit keeps off.
 func kit_path(_x:float,_z:float)->bool:
 	return false
+## False for a cover piece the place leaves out once it has been placed and
+## rolled (a stretch already as full as the place wants it), so the pieces
+## after it keep their spots.
+func kit_keep(_piece:String,_at:Vector2,_scale:float)->bool:
+	return true
 ## False where a kit boulder would crowd one the place already set.
 func kit_rock_ok(_at:Vector3,_tall:float)->bool:
 	return true

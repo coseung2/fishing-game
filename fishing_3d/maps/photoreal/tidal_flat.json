@@ -1,7 +1,19 @@
 {
   "place": "tidal_flat",
   "mirror_clip": true,
-  "shore": {"swash": 0.02, "wet_rim": 0.047, "wet_breakup": 0, "wet_edge": 0.022, "wet_gloss": 0.34},
+  "kit": {
+    "seed": 5210111,
+    "swash": 0.02,
+    "wet_rim": 0.047,
+    "wet_breakup": 0,
+    "wet_edge": 0.022,
+    "wet_gloss": 0.34,
+    "cover": [
+      ["tussock", -0.1, 1.6, 26, 0.4, 0.62],
+      ["grass", 0.4, 2.4, 20, 0.55, 0.85]
+    ],
+    "cover_range": 90
+  },
   "ground": {
     "main": "brown_mud_03",
     "alt": "brown_mud_02",
