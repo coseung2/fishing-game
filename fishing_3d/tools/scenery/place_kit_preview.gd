@@ -214,15 +214,26 @@ func _run() -> void:
 	quit(0 if error == OK and cover > 0 and pieces > 0 and shows and moves else 1)
 
 
-## The swash pair (the last row): where the close cut's line, carried on
-## toward the bank, first meets ground at the water's rest level, seen from
-## 2.5 m back and 1.2 m up; the top of the first lap there in the first two
+## The swash pair (the last row): of sixteen lines from the close cut's
+## target, starting with its own line carried on, the one whose bank lets the
+## edge travel furthest (a wall or a steep rock barely shows the lap), where
+## it first meets ground at the water's rest level, seen from 2.5 m back and
+## 1.2 m up; the top of the first lap there in the first two
 ## (MapBase.swash_at) and SWASH_BACK of the way through its slide back; how far
 ## the level falls between the two and how far the edge moves along the line.
-## Empty when no bank turns up within 20 m.
+## Empty when no bank turns up within 20 m on any of them.
 func _swash(place, close: Array) -> Dictionary:
 	var from := Vector2(close[1].x, close[1].z)
-	var dir := (from - Vector2(close[0].x, close[0].z)).normalized()
+	var ahead := (from - Vector2(close[0].x, close[0].z)).normalized()
+	var best := {}
+	for turn in 16:
+		var lap := _swash_along(place, from, ahead.rotated(TAU * turn / 16.0))
+		if not lap.is_empty() and (best.is_empty() or lap.travel > best.travel):
+			best = lap
+	return best
+
+
+func _swash_along(place, from: Vector2, dir: Vector2) -> Dictionary:
 	var rest := _edge(place, from, dir, 0.0)
 	if rest < 0.0:
 		return {}
