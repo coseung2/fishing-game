@@ -347,7 +347,7 @@ LOOK_PLACES = (("sanbit_reservoir", "sanbit_kit"), ("fuji_lake", "fuji_kit"), ("
                ("mist_valley", "mist_kit"), ("amazon_blackwater", "amazon_kit"),
                ("casimbu_riffle", "casimbu_kit"), ("tidal_flat", "tidal_kit"))
 # Of LOOK_PLACES, those whose kit is cover alone (no rocks or wood), so the
-# sheet counts no pieces there.
+# sheet must count no pieces there (pieces=0).
 COVER_ONLY = ("tidal_flat",)
 # The virtual screen for every Godot run; it fits tools/fish/preview.gd's
 # 2000x1000 contact sheet, so grow it with the sheet.
@@ -429,7 +429,7 @@ def verify(work, shaders=False, look=None):
                 display=True, limit=300, marker=r"(?m)^PLANT_SWAY [1-9]\d* plants OK$")
             # And where each place sets it (its ground and kit layer only).
             for place, sheet in LOOK_PLACES:
-                some = r"\d+" if place in COVER_ONLY else r"[1-9]\d*"
+                some = "0" if place in COVER_ONLY else r"[1-9]\d*"
                 run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
                     "--script", "tools/scenery/place_kit_preview.gd", "++", place,
                     str(look / f"{sheet}_forward_plus.png"), display=True, limit=420,

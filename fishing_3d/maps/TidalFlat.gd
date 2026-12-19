@@ -196,6 +196,23 @@ func _in_clump(x:float,z:float)->bool:
 	for c in _clumps():
 		if c.z==side and absf(z-c.x)<c.y+.5: return true
 	return false
+## Each 10 m of bank (one side) keeps at least KIT_BARE of its mud bare: the
+## tufts' footprints (their width and depth in kit.json, as ellipses, by
+## scale) may cover at most the rest of 10 m by KIT_BAND, the tussock row's
+## width (-0.1 to 1.6 m from the water). Past that a tuft is left out; the
+## ones in the other stretches stay where they are.
+const KIT_BAND:=1.7
+const KIT_BARE:=.8
+var _kit_used:={}
+func kit_keep(piece:String,at:Vector2,scale:float)->bool:
+	var p:Dictionary=load('res://maps/photoreal/NatureKit.gd').kit().get('pieces',{}).get(piece,{})
+	if p.is_empty(): return true
+	var area:=PI*.25*(float(p.max[0])-float(p.min[0]))*(float(p.max[2])-float(p.min[2]))*scale*scale
+	var cell:=Vector2i(int(signf(at.x-cx(at.y))),floori((KIT_TO-at.y)/KIT_STEP))
+	var used:float=_kit_used.get(cell,0.0)
+	if used+area>KIT_STEP*KIT_BAND*(1.0-KIT_BARE): return false
+	_kit_used[cell]=used+area
+	return true
 ## Only on the stretch, KIT_ROOM or more from where the angler stands, and
 ## off the sluice apron.
 func kit_clear(x:float,z:float,margin:float)->bool:
