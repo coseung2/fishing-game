@@ -1,7 +1,7 @@
 extends SceneTree
 ## Same-frame A/A and caustics check of the photoreal water, in the game's own
 ## light and from a given eye, on Forward+.
-## godot --rendering-method forward_plus --audio-driver Dummy --fixed-fps 60 --path . --script tools/scenery/water_ab_probe.gd ++ <place id> <output.png> [eye=<x>,<y>,<z>] [yaw=<deg>] [pitch=<deg>] [fov=<deg>] [size=<w>x<h>] [on=clock|time] [spans=<from>-<to>,...] [from=<s>] [to=<s>] [roi=<name>:<x0>,<y0>,<x1>,<y1> ...] [sheet=<frames>] [frames=<n>] [caustics=<strength>]
+## godot --rendering-method forward_plus --audio-driver Dummy --fixed-fps 60 --path . --script tools/scenery/water_ab_probe.gd ++ <place id> <output.png> [eye=<x>,<y>,<z>] [yaw=<deg>] [pitch=<deg>] [fov=<deg>] [size=<w>x<h>] [on=clock|time] [spans=<from>-<to>,...] [from=<s>] [to=<s>] [roi=<name>:<x0>,<y0>,<x1>,<y1> ...] [sheet=<frames>] [keep=<folder>] [frames=<n>] [caustics=<strength>]
 ## Builds the place whole, as the game builds it (MapCatalog.create, with its
 ## weather, sun, sky and the photoreal tier's air), and lets it run as in the
 ## game. The eye is the one given (the camera's world position in metres, its
@@ -59,7 +59,10 @@ extends SceneTree
 ## or file, they are numbered <output>_<span>_<part>.png, and each file
 ## saved prints WATER_AB <place id> png <file> span=<n> rows=<n>
 ## clock=<first>-<last> time=<first>-<last>, the moments of its first and
-## last rows (top to bottom, one line each, in frame order).
+## last rows (top to bottom, one line each, in frame order). keep= also
+## saves every line's five views whole, at the size drawn, in that folder:
+## <place id>_s<span>_<line>_clock<s>_time<s>_<A|A2|C0|C1|N>.png, and prints
+## WATER_AB <place id> keep <folder> files=<n> at the end.
 ## Prints once WATER_AB <place id> start clock=<s> time=<s> wall=<s>
 ## (time less clock is the same all through, so a moment on one is found on
 ## the other), WATER_AB <place id> regions shallow=<n> water=<n> dry=<n>, and
@@ -87,9 +90,11 @@ const NONE := 0
 const WATER := 1
 const SHALLOW_WATER := 2
 const DRY := 3
-const KNOWN := ['eye', 'yaw', 'pitch', 'fov', 'size', 'on', 'spans', 'from', 'to', 'roi', 'sheet', 'frames', 'caustics']
+const KNOWN := ['eye', 'yaw', 'pitch', 'fov', 'size', 'on', 'spans', 'from', 'to', 'roi', 'sheet', 'keep', 'frames', 'caustics']
 ## Rows to one PNG (a 1080p view's cells are 180 high; 16384 is the most).
 const ROWS := 80
+## The views' names, in the order they are drawn.
+const VIEWS := ['A', 'A2', 'C0', 'C1', 'N']
 ## How far apart the box samples are, in pixels.
 const BOX_STEP := 4
 
@@ -111,7 +116,7 @@ func _run() -> void:
 		else:
 			args.append(arg)
 	if args.size() != 2 or not _valid(options) or not _valid_boxes(boxes):
-		printerr("Pass <place id> <output.png> and optionally eye=<x>,<y>,<z> yaw=<deg> pitch=<deg> fov=<deg> size=<w>x<h> on=clock|time spans=<from>-<to>,... from=<s> to=<s> roi=<name>:<x0>,<y0>,<x1>,<y1> sheet=<frames> frames=<n> caustics=<strength>")
+		printerr("Pass <place id> <output.png> and optionally eye=<x>,<y>,<z> yaw=<deg> pitch=<deg> fov=<deg> size=<w>x<h> on=clock|time spans=<from>-<to>,... from=<s> to=<s> roi=<name>:<x0>,<y0>,<x1>,<y1> sheet=<frames> keep=<folder> frames=<n> caustics=<strength>")
 		quit(2)
 		return
 	var id: String = args[0]
@@ -125,6 +130,12 @@ func _run() -> void:
 	else:
 		spans.append(Vector2(float(options.get('from', '0')), float(options.get('to', '20'))))
 	var sheet_every := int(options.get('sheet', '1'))
+	var keep := str(options.get('keep', ''))
+	if not keep.is_empty() and DirAccess.make_dir_recursive_absolute(keep) != OK:
+		printerr("water_ab_probe: could not make ", keep)
+		quit(1)
+		return
+	var kept := 0
 	var most := int(options.get('frames', '100000'))
 	var strength := float(options.get('caustics', '0.8'))
 	var wh := str(options.get('size', '1920x1080')).split('x')
@@ -328,6 +339,16 @@ func _run() -> void:
 			mark.first = now
 		mark.last = now
 		mark.frames += 1
+		# The views whole, as drawn, before the sheet shrinks them.
+		if not keep.is_empty():
+			for k in shots.size():
+				var name := "%s_s%d_%04d_clock%.3f_time%.3f_%s.png" % [id, inside + 1, mark.frames, clock, time, VIEWS[k]]
+				var error := shots[k].save_png(keep.path_join(name))
+				if error != OK:
+					printerr("water_ab_probe: could not save ", name, ": ", error_string(error))
+					good = false
+				else:
+					kept += 1
 		if int(mark.frames - 1) % sheet_every != 0:
 			continue
 		var parts: Array = sheets[inside]
@@ -370,6 +391,8 @@ func _run() -> void:
 		printerr("water_ab_probe: not every span was looked at whole")
 		quit(1)
 		return
+	if not keep.is_empty():
+		print("WATER_AB %s keep %s files=%d" % [id, keep.get_file(), kept])
 	print("WATER_AB %s %d lines OK" % [id, lines])
 	quit(0)
 
@@ -456,6 +479,9 @@ func _valid(options: Dictionary) -> bool:
 						return false
 			'roi':
 				pass
+			'keep':
+				if value.is_empty():
+					return false
 			'sheet', 'frames':
 				if not value.is_valid_int() or int(value) < 1:
 					return false
