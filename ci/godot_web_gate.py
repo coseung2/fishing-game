@@ -142,8 +142,64 @@ def verify_inventory(project, env, pck):
     if leaked:
         raise SystemExit(f"Photoreal files leaked into the Web release PCK: {leaked[:5]}")
     missing = sum(not row["target_in_pack"] for row in report["remaps"])
+    included = verify_shader_includes(project, entries)
     print(f"PCK: {match[1]} tests, {len(entries)} verified payloads, no tools, no photoreal, "
-          f"{missing} absent remap targets, {len(report['remap_metadata_unparsed'])} unparsed remaps")
+          f"{missing} absent remap targets, {len(report['remap_metadata_unparsed'])} unparsed remaps, "
+          f"{included} shader includes present")
+
+
+INCLUDE = re.compile(r'(?m)^\s*#include\s+"(res://[^"]+)"')
+
+
+def verify_shader_includes(project, entries):
+    """Every file a shader in the Web PCK includes is in the PCK too: a missing
+    include breaks only that shader, only on the web, at run time."""
+    present = {row["path"] for row in entries}
+    present |= {alias for row in entries for alias in row.get("source_aliases", [])}
+    checked, lost = 0, []
+    pending = sorted(p for p in present if p.endswith((".gdshader", ".gdshaderinc")))
+    seen = set(pending)
+    while pending:
+        path = pending.pop()
+        source = project / path.removeprefix("res://")
+        if not source.is_file():
+            continue
+        for target in INCLUDE.findall(source.read_text(errors="replace")):
+            checked += 1
+            if target not in present:
+                lost.append(f"{path} -> {target}")
+            elif target not in seen:
+                seen.add(target)
+                pending.append(target)
+    if lost:
+        raise SystemExit(f"Shader includes missing from the Web release PCK: {lost[:5]}")
+    if not checked:
+        raise SystemExit("No shader includes found in the Web release PCK (expected maps/Swell.gdshaderinc)")
+    return checked
+
+
+# The sea swell lives twice: maps/Swell.gdshaderinc draws it, MapBase.swell_at
+# puts the bobber and the floats on it. Both build it from SWELL_* constants.
+SWELL_SHADER = "maps/Swell.gdshaderinc"
+SWELL_SCRIPT = "maps/MapBase.gd"
+CONSTRUCTOR = re.compile(r"\b(?:vec|Vector)[234]\s*\(")
+NUMBER = re.compile(r"-?(?:\d+\.\d*|\.\d+|\d+)(?:[eE]-?\d+)?")
+
+
+def swell_twins(project):
+    """The swell's SWELL_* constants are the same in the shader and in GDScript."""
+    shader = dict(re.findall(r"(?m)^const\s+(?:float|vec[234])\s+(SWELL_\w+)\s*=\s*([^;]+);",
+                             (project / SWELL_SHADER).read_text(encoding="utf-8")))
+    script = dict(re.findall(r"(?m)^const\s+(SWELL_\w+)\s*:?=\s*([^#\n]+)",
+                             (project / SWELL_SCRIPT).read_text(encoding="utf-8")))
+    if len(shader) < 8 or shader.keys() != script.keys():
+        raise SystemExit(f"SWELL_* constants differ: shader {sorted(shader)} vs script {sorted(script)}")
+    for name in sorted(shader):
+        a = [float(v) for v in NUMBER.findall(CONSTRUCTOR.sub("", shader[name]))]
+        b = [float(v) for v in NUMBER.findall(CONSTRUCTOR.sub("", script[name]))]
+        if len(a) != len(b) or any(abs(x - y) > 1e-9 for x, y in zip(a, b)):
+            raise SystemExit(f"{name} differs: {SWELL_SHADER} {a} vs {SWELL_SCRIPT} {b}")
+    print(f"SWELL_TWINS {len(shader)} constants match")
 
 
 # Folders tools/ShaderCheck.gd leaves out (besides hidden ones); keep in step.
@@ -177,6 +233,7 @@ def shader_files(project):
 def verify(work, shaders=False):
     project = work / "fishing_3d"
     trials, inventory = select_checks(project)
+    swell_twins(project)
     env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"),
            "PATH": os.defpath, "LANG": "C.UTF-8"}
 
