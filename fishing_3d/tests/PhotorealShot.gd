@@ -66,7 +66,13 @@ func run() -> void:
 		root.add_child(cam)
 		cam.current = true
 		print('PHOTOREAL_BUILT %s %d ms' % [id, Time.get_ticks_msec() - started])
-		for v in VIEWS.get(id, auto_views(map)):
+		var views: Array = VIEWS.get(id, auto_views(map))
+		var names := PackedStringArray()
+		for v in views: names.append(v[0])
+		for asked in only:
+			if not asked in names:
+				print('PHOTOREAL_SHOT %s has no view %s (it has %s)' % [id, asked, ', '.join(names)])
+		for v in views:
 			if not only.is_empty() and not (v[0] in only): continue
 			started = Time.get_ticks_msec()
 			cam.position = v[1]
