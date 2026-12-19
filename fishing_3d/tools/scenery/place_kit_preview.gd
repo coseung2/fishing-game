@@ -311,10 +311,19 @@ func _hold_check(id: String, place, ground: int, views: Array) -> bool:
 			if Vector2(v.x - mid.x, v.z - mid.y).length() < Vector2(feet[4].x - mid.x, feet[4].z - mid.y).length():
 				feet[4] = v
 		var touch := 0
+		var gaps := PackedStringArray()
 		for foot in feet:
-			if foot.y != INF and _shore.ground_y(place, Vector2(foot.x, foot.z)) >= foot.y - .08:
+			if foot.y == INF:
+				continue
+			var gap: float = foot.y - _shore.ground_y(place, Vector2(foot.x, foot.z))
+			gaps.append("%.2f" % gap)
+			if gap <= .08:
 				touch += 1
 		least = mini(least, touch)
+		if touch < 3:
+			# Which piece, where, and how far each of its points stands over the
+			# drawn ground (m; negative is buried).
+			print("PLACE_PREVIEW_AFLOAT %s %s at=%.1f,%.1f gaps=%s" % [id, child.name, (child as Node3D).position.x, (child as Node3D).position.z, ",".join(gaps)])
 		count += 1
 	var out := 0
 	for at in spots:

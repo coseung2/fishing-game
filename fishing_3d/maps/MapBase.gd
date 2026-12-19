@@ -365,6 +365,33 @@ func glow(hex,energy:=1.0):
 ## gorge floors darken without any runtime cost.
 ## alt: [albedo, normal, uv scale, gain] of a second ground texture, shown
 ## where ground_color's alpha is 0 (sand, gravel); main where it is 1.
+## The last ground()'s mesh cell and half its width, for drawn_height().
+var _ground_step:=0.0
+var _ground_half:=0.0
+## The ground's height as ground() draws it: on the triangle of its mesh over
+## (x, z), whose corners are height() at the mesh's vertices, so between them
+## it can lie a few centimetres off height() where the ground curves, and well
+## off it across a step in height() (a steep shore), which the mesh draws as a
+## slope across one cell. The nature kit stands on this (waterside_kit), so
+## nothing of it floats over the drawn ground or sinks into it. height() where
+## no ground() has been made.
+func drawn_height(x:float,z:float)->float:
+	if _ground_step<=0.0: return height(x,z)
+	var fx:=(x+_ground_half)/_ground_step
+	var fz:=(z+_ground_half)/_ground_step
+	var u:=fx-floorf(fx)
+	var w:=fz-floorf(fz)
+	var x0:=floorf(fx)*_ground_step-_ground_half
+	var z0:=floorf(fz)*_ground_step-_ground_half
+	var h00:=float(height(x0,z0))
+	var h11:=float(height(x0+_ground_step,z0+_ground_step))
+	# ground() splits each cell along the diagonal from its first corner to
+	# its last.
+	if u>=w:
+		var h10:=float(height(x0+_ground_step,z0))
+		return h00+u*(h10-h00)+w*(h11-h10)
+	var h01:=float(height(x0,z0+_ground_step))
+	return h00+w*(h01-h00)+u*(h11-h01)
 func ground(cells:int,step:float,diffuse:Texture2D,normal:Texture2D,uv:=.25,ao_strength:=.55,alt:=[]):
 	# Photoreal tier with a ground in the place's look: its scans replace the
 	# web textures (main where ground_color's alpha is 1, alt where 0).
@@ -382,6 +409,8 @@ func ground(cells:int,step:float,diffuse:Texture2D,normal:Texture2D,uv:=.25,ao_s
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var half=cells*.5*step
+	_ground_step=step
+	_ground_half=half
 	var row=cells+1
 	var hs=PackedFloat32Array()
 	hs.resize(row*row)
@@ -1768,7 +1797,7 @@ func waterside_kit()->void:
 			if d<row[1] or d>row[2] or not kit_clear(at.x,at.y,1.0) or kit_path(at.x,at.y): continue
 			var s=rng.randf_range(row[4],row[5])
 			var b=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*s)
-			poses.append(Transform3D(b,Vector3(at.x,height(at.x,at.y)-.06,at.y))*m[1])
+			poses.append(Transform3D(b,Vector3(at.x,drawn_height(at.x,at.y)-.06,at.y))*m[1])
 		var node=batch(m[0],poses,null)
 		node.visibility_range_end=float(spec.get('cover_range',140.0))
 		node.visibility_range_end_margin=10.0
@@ -1788,7 +1817,7 @@ func waterside_kit()->void:
 			var rock=kit.piece(stones[i%stones.size()],tall)
 			if rock==null: break
 			rock.rotation.y=rng.randf()*TAU
-			rock.position=Vector3(at.x,height(at.x,at.z)-.12*tall,at.z)
+			rock.position=Vector3(at.x,drawn_height(at.x,at.z)-.12*tall,at.z)
 			add_child(rock)
 			kit.wet(rock,water,.3)
 			for mesh in rock.find_children('*','MeshInstance3D',true,false): mesh.visibility_range_end=160.0
@@ -1809,7 +1838,7 @@ func waterside_kit()->void:
 			var node=kit.piece(row[0],tall)
 			if node==null: break
 			node.rotation.y=rng.randf()*TAU
-			node.position=Vector3(at.x,height(at.x,at.y)-.25,at.y)
+			node.position=Vector3(at.x,drawn_height(at.x,at.y)-.25,at.y)
 			if row[0]=='log': _lay_log(node,float(kit.kit().pieces.log.max[0]))
 			elif row[0]=='stump': _seat_stump(node,float(kit.kit().pieces.stump.max[0]))
 			add_child(node)
@@ -1915,13 +1944,13 @@ func _lay_log(node:Node3D,half:float)->void:
 	var b:=0.0
 	var span:=reach
 	for pass_ in 2:
-		a=height(x-along.x*span,z-along.z*span)
-		b=height(x+along.x*span,z+along.z*span)
+		a=drawn_height(x-along.x*span,z-along.z*span)
+		b=drawn_height(x+along.x*span,z+along.z*span)
 		node.rotation.z=atan2(b-a,2.0*span)
 		span=reach*cos(node.rotation.z)
 	var drop:=0.0
 	for t in [-.5,0.0,.5]:
-		drop=maxf(drop,lerpf(a,b,(t+1.0)*.5)-height(x+along.x*t*span,z+along.z*t*span))
+		drop=maxf(drop,lerpf(a,b,(t+1.0)*.5)-drawn_height(x+along.x*t*span,z+along.z*t*span))
 	node.position.y=(a+b)*.5-minf(drop,.25*node.scale.y)-.05*node.scale.y
 
 ## A stump sits on the lowest ground under its rim. radius is its baked one.
@@ -1929,6 +1958,6 @@ func _seat_stump(node:Node3D,radius:float)->void:
 	var x:=node.position.x
 	var z:=node.position.z
 	var r:=radius*node.scale.x
-	var low:float=height(x,z)
-	for k in 6: low=minf(low,height(x+cos(k*TAU/6.0)*r,z+sin(k*TAU/6.0)*r))
+	var low:float=drawn_height(x,z)
+	for k in 6: low=minf(low,drawn_height(x+cos(k*TAU/6.0)*r,z+sin(k*TAU/6.0)*r))
 	node.position.y=low-.04*node.scale.y
