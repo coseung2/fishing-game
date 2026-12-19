@@ -40,6 +40,10 @@ const REAL_WATER:='res://maps/photoreal/WaterReal.gdshader'
 const SWAYING:={'fern_02':1.2,'grass_medium_01':1.0,'grass_medium_02':1.0,'nettle_plant':1.2,
 	'weed_plant_02':1.0,'shrub_01':1.6,'shrub_02':2.6,'shrub_03':1.6,'shrub_04':1.6}
 const FOLIAGE:='res://maps/photoreal/NatureFoliage.gdshader'
+## Places whose downloaded plants stay as they are (left untouched on request).
+const STILL_PLANTS:=['cypress_bayou']
+## The kit's leaf backlight (NatureKit.LEAF_BACKLIGHT): every swaying plant is leaves, so all its faces get it.
+const LEAF_GLOW:=Color(0.2,0.24,0.1)
 var _sway_mats:={}
 ## The photoreal look of this place, from maps/photoreal/<place_id>.json
 ## (written by tools/scenery/produce.py): ground and rock scans, the baked
@@ -848,7 +852,7 @@ func scenery(id,pos:Vector3,span:float,angle:=0.0,far:=95.0):
 		first=false
 		mesh.visibility_range_end=far
 		mesh.visibility_range_end_margin=4
-		if scanned and SWAYING.has(id): _sway(mesh,id)
+		if scanned and SWAYING.has(id) and not (place_id in STILL_PLANTS): _sway(mesh,id)
 	if first:
 		push_error('Empty scenery: '+id)
 		return pivot
@@ -887,6 +891,7 @@ func _sway(mesh:MeshInstance3D,id:String)->void:
 			if m.normal_enabled and m.normal_texture!=null:
 				f.set_shader_parameter('relief',m.normal_texture)
 				f.set_shader_parameter('relief_strength',m.normal_scale)
+			else: f.set_shader_parameter('relief_strength',0.0)
 			f.set_shader_parameter('roughness',m.roughness)
 			var orm:=m as ORMMaterial3D
 			if orm!=null and orm.orm_texture!=null:
@@ -897,6 +902,7 @@ func _sway(mesh:MeshInstance3D,id:String)->void:
 				f.set_shader_parameter('roughness_channel',_channel(m.roughness_texture_channel))
 			var cut:=m.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED
 			f.set_shader_parameter('cutoff',(m.alpha_scissor_threshold if m.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR else .5) if cut else 0.0)
+			f.set_shader_parameter('backlight',LEAF_GLOW)
 			f.set_shader_parameter('piece_height',top)
 			f.set_shader_parameter('stiffness',SWAYING[id])
 			f.set_shader_parameter('flutter',.02)

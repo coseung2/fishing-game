@@ -44,6 +44,9 @@ func _run() -> void:
 		views.append(made[0])
 		if not made[1]:
 			bad += 1
+	for place in MapBase.STILL_PLANTS:
+		if not _stays_still(place):
+			bad += 1
 	for i in 8:
 		await RenderingServer.frame_post_draw
 	var first := _shots(views)
@@ -142,3 +145,24 @@ func _cell(size: Vector2i, id: String) -> Array:
 	view.add_child(camera)
 	camera.current = true
 	return [view, dressed]
+
+
+## A place kept as it was: the same plant set down there keeps its own material.
+func _stays_still(place: String) -> bool:
+	var map: Node3D = MapBase.new()
+	map.place_id = place
+	map.set_wind(Vector2(1, .25), 1.0)
+	var pivot: Node3D = map.scenery("fern_02", Vector3.ZERO, 1.4)
+	var still := true
+	for mesh: MeshInstance3D in pivot.find_children("*", "MeshInstance3D", true, false):
+		for s in mesh.mesh.get_surface_count():
+			if mesh.get_surface_override_material(s) != null:
+				printerr("PLANT_SWAY %s plants should stay still" % place)
+				still = false
+	for own: Node in [map.mirror, map.reflection, map.sun]:
+		if own.get_parent() == null:
+			own.free()
+	map.free()
+	if still:
+		print("PLANT_SWAY %s stays still" % place)
+	return still
