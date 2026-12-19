@@ -24,15 +24,6 @@ shader_type spatial;
 //     the mirror already holds the sky).
 // The uniforms keep Water.gdshader's names, so the places' look dictionaries
 // and Lake's ring keep working unchanged.
-//
-// Everything that moves (the wave trains and ripples, their drift with the
-// flow, the caustics, the foam's lapping) runs on swell_time, the place's own
-// clock, which MapBase sets every frame on this material whatever the place,
-// as it does for the swell and the swash. So one number gives the whole
-// frame: a sheet that sets swell_time draws the same water every run, the
-// caustics can be turned off and on at the same moment, and the foam laps in
-// one phase with the swash and the ground's wet film. The engine's own clock,
-// which starts with the engine rather than the place, is not read here.
 
 render_mode blend_mix, depth_draw_always, cull_back, specular_schlick_ggx, ambient_light_disabled;
 
@@ -139,7 +130,7 @@ vec2 wind_gradient(vec2 x, float t, float px) {
 		float a = WAVE_ANGLE[i];
 		vec2 d = vec2(WIND.x * cos(a) - WIND.y * sin(a), WIND.x * sin(a) + WIND.y * cos(a));
 		float k = WAVE_K[i];
-		float ph = k * dot(x, d) - swell_time * 2.16 * sqrt(k / 15.5) + 1.45 * l + float(i) * 1.7;
+		float ph = k * dot(x, d) - TIME * 2.16 * sqrt(k / 15.5) + 1.45 * l + float(i) * 1.7;
 		float res = 1.0 - smoothstep(0.3, 0.9, k * px);
 		float spread = 0.55 + 0.9 * n(x * 0.21 + vec2(float(i) * 5.3, t * 0.13));
 		grad += d * (cos(ph) * WAVE_A[i] * k * res * spread);
@@ -183,8 +174,8 @@ void fragment() {
 	vec3 view_dir = from_eye / max(eye_distance, 0.0001);
 	// Metres of water surface under one pixel, for fading detail out.
 	float px = max(length(fwidth(wp.xz)), 0.0005);
-	vec2 drift = wp.xz - flow * swell_time;
-	float t = swell_time * 0.36;
+	vec2 drift = wp.xz - flow * TIME;
+	float t = TIME * 0.36;
 
 	vec2 grad = wind_gradient(drift, t, px) * wave_strength + fine_gradient(drift, t, px) * wave_strength;
 	if (swell > 0.0) {
@@ -272,8 +263,8 @@ void fragment() {
 		float fine = 1.0 - smoothstep(0.1, 0.3, px);
 		float sun = clamp(sunlight, 0.0, 1.5);
 		if (reach * fine * sun > 0.003) {
-			vec2 q = bed_w.xz - flow * swell_time * 0.6;
-			float net = caustic_net(q * 1.15, swell_time * 0.9, px * 1.15 * 1.5) * (0.55 + 0.45 * caustic_net(q * 2.3 + vec2(4.1, 1.7), swell_time * 1.3, px * 2.3 * 1.5));
+			vec2 q = bed_w.xz - flow * TIME * 0.6;
+			float net = caustic_net(q * 1.15, TIME * 0.9, px * 1.15 * 1.5) * (0.55 + 0.45 * caustic_net(q * 2.3 + vec2(4.1, 1.7), TIME * 1.3, px * 2.3 * 1.5));
 			behind *= 1.0 + caustics * net * reach * fine * sun * 3.0;
 		}
 	}
@@ -300,8 +291,8 @@ void fragment() {
 	// and a darker wet line just inside it, lit by the scene's light. With
 	// the swash it rides the moving edge, wider and thicker as the water
 	// runs up and thinning as it slides back.
-	float lap = 0.55 + 0.45 * sin(swell_time * 1.4 + dot(wp.xz, vec2(0.7, 0.45)) + 3.0 * n(drift * 0.6));
-	float breakup = smoothstep(0.35, 0.75, n(drift * 2.6 + vec2(swell_time * 0.3, 0.0)) * 0.7 + n(drift * 7.1 - swell_time * 0.2) * 0.3);
+	float lap = 0.55 + 0.45 * sin(TIME * 1.4 + dot(wp.xz, vec2(0.7, 0.45)) + 3.0 * n(drift * 0.6));
+	float breakup = smoothstep(0.35, 0.75, n(drift * 2.6 + vec2(TIME * 0.3, 0.0)) * 0.7 + n(drift * 7.1 - TIME * 0.2) * 0.3);
 	float band = 1.0 - smoothstep(0.01, 0.12 + 0.1 * lap + 0.08 * rising, thick);
 	float foam = band * breakup * lap * shore_foam * 2.0 * (swash > 0.0 ? 0.75 + 0.6 * rising : 1.0);
 	color = mix(color, vec3(0.82, 0.84, 0.82) * scene_light, clamp(foam, 0.0, 0.85));

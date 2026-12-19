@@ -525,9 +525,8 @@ func weather(o:Dictionary):
 	# their centre lies further from the camera than the water's.
 	if real: m.render_priority=-1
 	# Its swell runs on this place's clock (swell_time), set each frame, on
-	# both tiers; the photoreal water runs all its motion on that clock
-	# (ripples, caustics, foam), so it takes it at every place.
-	if real or o.get('swell',0.0)>0.0: _swell_mats.append(m)
+	# both tiers.
+	if o.get('swell',0.0)>0.0: _swell_mats.append(m)
 	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam','wave_strength']:
 		if o.has(k): m.set_shader_parameter(k,_shader_value(o[k]))
 	# Sunlight netted on the shallow bed, where the place's waterside kit asks.
@@ -1033,9 +1032,8 @@ func wind_gust(at:Vector3,t:=-1.0)->float:
 	if t<0: t=_clock
 	var s=t*.32-Vector2(at.x,at.z).dot(wind_dir)*.04
 	return clampf(_w_noise(s)*.62+_w_noise(s*2.3+7.0)*.28+_w_noise(s*5.3+3.0)*.1,0.0,1.0)
-## Materials that run on the place's clock (swell_time): the photoreal water
-## at every place and the web water when its swell moves, and the shore foam
-## (shaded() adds any shader that has one).
+## Materials that run on the place's clock (swell_time): the water when its
+## swell moves, and the shore foam (shaded() adds any shader that has one).
 ## Built once with the place; anything that rebuilds or resets it must
 ## clear() this too, or dead materials keep getting the clock every frame.
 var _swell_mats:Array[ShaderMaterial]=[]
