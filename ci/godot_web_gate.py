@@ -431,18 +431,20 @@ def verify(work, shaders=False, look=None):
                     marker=[rf"(?m)^PLACE_PREVIEW_SHALLOW {place} at=\S+ depth=0\.\d+ light=\d\.\d+ lit=\d\.\d+ peak=\d+$",
                             rf"(?m)^PLACE_PREVIEW_SWASH {place} at=\S+ rise=\d+\.\dcm travel=\d+\.\dcm$",
                             rf"(?m)^PLACE_PREVIEW {place} cover=[1-9]\d* pieces=[1-9]\d* OK$"])
-            # The photoreal water seen from the angler's eye in the game's own
-            # light, four ways in the same frame: as the game draws it, an
-            # identical copy (A/A), and with the caustics off and at 0.8
+            # The photoreal water seen from one eye in the game's own light,
+            # five ways in the same frame: as the game draws it, an identical
+            # copy (A/A), with the caustics off and at 0.8, and with no water
             # (tools/scenery/water_ab_probe.gd). Small and few frames here, as
             # the whole place draws slowly on the software renderer; run it
-            # on a graphics card for the moments to look at.
-            run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+            # at 1920x1080 on a graphics card for the moments to look at.
+            run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan", "--fixed-fps", "60",
                 "--script", "tools/scenery/water_ab_probe.gd", "++", "sanbit_reservoir",
-                str(look / "sanbit_water_ab_forward_plus.png"), "size=320x180", "frames=3",
+                str(look / "sanbit_water_ab_forward_plus.png"), "size=320x184", "frames=3",
                 display=True, limit=420,
-                marker=[r"(?m)^WATER_AB sanbit_reservoir clock=\d+\.\d\d engine=\d+\.\d\d a=\d+\.\d a2=\d+\.\d "
-                        r"c0=\d+\.\d c1=\d+\.\d aa=\d+\.\d\d/\d+ lift=\d+\.\d\d lit=\d\.\d{3}$",
+                marker=[r"(?m)^WATER_AB sanbit_reservoir regions shallow=\d+ water=[1-9]\d* dry=[1-9]\d*$",
+                        r"(?m)^WATER_AB sanbit_reservoir clock=\d+\.\d{3} time=\d+\.\d{3} wall=\d+\.\d\d "
+                        r"shallow=(\d+\.\d/){3}\d+\.\d water=(\d+\.\d/){3}\d+\.\d dry=(\d+\.\d/){3}\d+\.\d "
+                        r"gap=(-?\d+\.\d/){3}-?\d+\.\d aa=\d+\.\d\d/\d+ lift=\d+\.\d\d lit=\d\.\d{3}$",
                         r"(?m)^WATER_AB sanbit_reservoir 3 lines OK$"])
             # And the places whose look gives their shore a swash and wet rim
             # without a kit, each built whole as the game builds it: checked
