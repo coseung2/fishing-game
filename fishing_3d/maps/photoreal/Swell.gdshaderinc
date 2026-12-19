@@ -1,7 +1,7 @@
 // Photoreal tier: the sea swell, shared by WaterReal.gdshader (which lifts
 // the water with it) and SplashFoam.gdshader (whose foam rides it), so a
 // change to the waves moves both. Also defines h() and n(), the value noise
-// WaterReal uses elsewhere. Splash.gd's GDScript stand-in is MapBase.swell_at.
+// WaterReal uses elsewhere. MapBase.swell_at is the same swell in GDScript.
 //
 // The swell runs on swell_time, not TIME: MapBase sets it every frame to the
 // place's own clock, the one swell_at, the bobber and the floating things
@@ -23,8 +23,8 @@ float n(vec2 p) {
 		mix(h(i + vec2(0.0, 1.0)), h(i + 1.0), f.x), f.y);
 }
 
-// The sea swell, the same formula as Water.gdshader's vertex() (MapBase's
-// swell_at is its simpler stand-in for the bobber), in units of `swell`.
+// The sea swell, the same formula as Water.gdshader's vertex() and MapBase's
+// swell_at (which the bobber and the floats ride), in units of `swell`.
 float swell_shape(vec2 p, float t) {
 	float m = 0.65 + 0.7 * n(p * 0.013 + vec2(t * 0.02, 0.0));
 	return (sin(dot(p, vec2(0.11, 0.19)) - t * 0.9) * 0.5
