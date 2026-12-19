@@ -10,7 +10,7 @@ extends Node3D
 ## MapBase.splash_burst() builds one per place and calls burst(). On places
 ## with a sea swell the drops start on the moving surface (MapBase.swell_at,
 ## close to the water) and the foam rides it exactly (SplashFoam.gdshader
-## lifts it as WaterReal.gdshader lifts the water). The web
+## and WaterReal.gdshader share Swell.gdshaderinc). The web
 ## never loads this (maps/photoreal is left out of the web exports).
 
 const POOL := 8 # A thrashing fish throws several small splashes a second.
@@ -95,11 +95,19 @@ func _process(delta: float) -> void:
 
 
 ## Height of the water at x, z: the sea swell where the place has one, else 0.
+## Read on the engine clock the shaders' TIME runs on (seconds since start,
+## wrapping as the project's time rollover sets), not the place's own clock,
+## so the drops start where the water is drawn now.
 func _water_y(x: float, z: float) -> float:
 	var map = get_parent()
 	if map != null and map.has_method("swell_at"):
-		return map.swell_at(x, z)
+		return map.swell_at(x, z, _shader_time())
 	return 0.0
+
+
+static func _shader_time() -> float:
+	var rollover := float(ProjectSettings.get_setting("rendering/limits/time/time_rollover_secs", 3600.0))
+	return fmod(Time.get_ticks_msec() / 1000.0, maxf(rollover, 1.0))
 
 
 ## The place's swell, for the foam to ride (0 on still water).
