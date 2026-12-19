@@ -12,16 +12,25 @@ extends SceneTree
 ## from the water. Middle: two stretches of bank seen from a boat. Bottom:
 ## the same patch of shallow water by the bank, close up, with the place's
 ## caustics on the left and with none on the right, so the light net on the
-## bed can be told from the waves. The place defaults to 산빛 저수지.
+## bed can be told from the waves. Last row: the swash, where that cut's line
+## meets the bank, seen close: on the left at the top of a lap, on the right
+## as the water slides back, with the ground's wet film above it. The place
+## defaults to 산빛 저수지.
 ## Needs a window, so on a shared PC run it through tools/hidden.ps1. Prints
 ## PLACE_PREVIEW_SHALLOW <place id> at=<x>,<z> depth=<m> light=<scene light>
 ## lit=<share of pixels> peak=<levels> (what the bottom cut's water takes for
 ## the scene's light, as WaterReal works it out from the mirror, then the share
 ## of its pixels the caustics lift by 4 levels of 255 or more and the most
 ## they lift one; it fails when that share is under 2% or the most under 6)
-## and then
+## and then PLACE_PREVIEW_SWASH <place id> at=<x>,<z> rise=<cm>cm
+## travel=<cm>cm (how far the water's level and its edge along that line move
+## between the last row's two moments, by MapBase.swash_at and the place's
+## ground; it fails when the edge moves less than 2 cm) and
 ## PLACE_PREVIEW <place id> cover=<instances> pieces=<nodes> OK.
-const SIZE := Vector2i(2000, 1500)
+const SIZE := Vector2i(2000, 2000)
+## The last row's right cut: this far into the water's slide back from the
+## top of a lap (0 the top, 1 the lap's end).
+const SWASH_BACK := .7
 ## The sun the sheet is lit by (see _light).
 const SUN_ROTATION := Vector3(-32, -62, 0)
 const SUN_ENERGY := 1.1
@@ -72,6 +81,10 @@ const PLACES := {
 }
 
 
+## Every view's water material, for _clock().
+var _waters: Array[ShaderMaterial] = []
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -104,6 +117,7 @@ func _run() -> void:
 	if place.look.get('kit') is Dictionary:
 		water['caustics'] = float(place.look.kit.get('caustics', 0.0))
 		water['sunlight'] = SUN_ENERGY
+		water['swash'] = float(place.look.kit.get('swash', 0.0))
 	if not place.scanned:
 		push_warning("place_kit_preview: not the photoreal tier, so the place's air and kit are missing; run it with --rendering-method forward_plus")
 	place._seed_construction(setup['seed'])
@@ -123,6 +137,14 @@ func _run() -> void:
 	views.append([close[0], close[1]])
 	views.append([close[0], close[1]])
 	place.waterside_kit()
+	var lap := _swash(place, close)
+	if lap.is_empty():
+		printerr("place_kit_preview: no bank within 20 m past the close cut of ", id)
+		quit(1)
+		return
+	views.append([lap.eye, lap.target])
+	views.append([lap.eye, lap.target])
+	var land: ShaderMaterial = place._land.material_override if place._land and place._land.material_override is ShaderMaterial else null
 	var cover := 0
 	var pieces := 0
 	var k := 0
@@ -143,7 +165,7 @@ func _run() -> void:
 	place.free()
 	_light(stage)
 	var shots: Array[SubViewport] = []
-	var row := SIZE.y / 3
+	var row := SIZE.y / 4
 	var plain := water.duplicate()
 	plain['caustics'] = 0.0
 	var mirrors: Array[SubViewport] = []
@@ -151,20 +173,89 @@ func _run() -> void:
 		var size := Vector2i(SIZE.x, row) if i == 0 else Vector2i(SIZE.x / 2, row)
 		shots.append(_view(size, views[i][0], views[i][1], 50.0 if i == 0 else 60.0))
 		mirrors.append(_water(stage, plain if i == 4 else water, shots[i], i + 2))
+	# Every cut at the top of the swash's lap, then the last one again once the
+	# water has slid back: the place's clock (swell_time) on the ground and on
+	# each view's water, as MapBase sets it every frame in the game.
+	_clock(land, lap.high)
 	for i in 8:
 		await RenderingServer.frame_post_draw
 	await create_timer(.5).timeout
 	await RenderingServer.frame_post_draw
+	var images: Array[Image] = []
+	for i in shots.size() - 1:
+		images.append(shots[i].get_texture().get_image())
+	_clock(land, lap.back)
+	for i in 4:
+		await RenderingServer.frame_post_draw
+	await create_timer(.3).timeout
+	await RenderingServer.frame_post_draw
+	images.append(shots[-1].get_texture().get_image())
 	var sheet := Image.create(SIZE.x, SIZE.y, false, Image.FORMAT_RGBA8)
-	var at := [Vector2i.ZERO, Vector2i(0, row), Vector2i(SIZE.x / 2, row), Vector2i(0, row * 2), Vector2i(SIZE.x / 2, row * 2)]
-	for i in shots.size():
-		var shot := shots[i].get_texture().get_image()
+	var at := [Vector2i.ZERO, Vector2i(0, row), Vector2i(SIZE.x / 2, row), Vector2i(0, row * 2), Vector2i(SIZE.x / 2, row * 2), Vector2i(0, row * 3), Vector2i(SIZE.x / 2, row * 3)]
+	for i in images.size():
+		var shot := images[i]
 		shot.convert(Image.FORMAT_RGBA8)
 		sheet.blit_rect(shot, Rect2i(Vector2i.ZERO, shots[i].size), at[i])
 	var error := sheet.save_png(out)
-	var shows := _caustic_check(id, close, mirrors[3], shots[3], shots[4])
+	var shows := _caustic_check(id, close, mirrors[3], images[3], images[4])
+	print("PLACE_PREVIEW_SWASH %s at=%.1f,%.1f rise=%.1fcm travel=%.1fcm" % [id, lap.at.x, lap.at.y, lap.rise * 100.0, lap.travel * 100.0])
+	var moves: bool = lap.travel >= .02
+	if not moves:
+		printerr("place_kit_preview: the water's edge hardly moves in the last row of ", id)
 	print("PLACE_PREVIEW %s cover=%d pieces=%d %s" % [id, cover, pieces, error_string(error)])
-	quit(0 if error == OK and cover > 0 and pieces > 0 and shows else 1)
+	quit(0 if error == OK and cover > 0 and pieces > 0 and shows and moves else 1)
+
+
+## The swash pair (the last row): where the close cut's line, carried on
+## toward the bank, first meets ground at the water's rest level, seen from
+## 2.5 m back and 1.2 m up; the top of the first lap there in the first two
+## (MapBase.swash_at) and SWASH_BACK of the way through its slide back; how far
+## the level falls between the two and how far the edge moves along the line.
+## Empty when no bank turns up within 20 m.
+func _swash(place, close: Array) -> Dictionary:
+	var from := Vector2(close[1].x, close[1].z)
+	var dir := (from - Vector2(close[0].x, close[0].z)).normalized()
+	var rest := _edge(place, from, dir, 0.0)
+	if rest < 0.0:
+		return {}
+	var p := from + dir * rest
+	var high := 0.0
+	var top := -INF
+	for k in 200:
+		var h: float = place.swash_at(p.x, p.y, k * .05)
+		if h > top:
+			top = h
+			high = k * .05
+	var wave: Vector4 = place.SWASH_WAVE
+	var back := high + SWASH_BACK * (1.0 - wave.w) * wave.x
+	var low: float = place.swash_at(p.x, p.y, back)
+	var d_top := _edge(place, from, dir, top)
+	var d_low := _edge(place, from, dir, low)
+	var out := p - dir * 2.5
+	var eye := Vector3(out.x, maxf(float(place.height(out.x, out.y)), 0.0) + 1.2, out.y)
+	return {'eye': eye, 'target': Vector3(p.x, 0.0, p.y), 'high': high, 'back': back, 'at': p,
+		'rise': top - low, 'travel': d_top - d_low if d_top >= 0.0 and d_low >= 0.0 else -1.0}
+
+
+## How far along a line from a point in the water the ground first rises to
+## a height, in metres, or -1 when it does not within 20 m.
+func _edge(place, from: Vector2, dir: Vector2, level: float) -> float:
+	var last := float(place.height(from.x, from.y))
+	for k in range(1, 801):
+		var q := from + dir * (k * .025)
+		var y := float(place.height(q.x, q.y))
+		if y >= level:
+			return (k - 1) * .025 + .025 * clampf((level - last) / maxf(y - last, .000001), 0.0, 1.0)
+		last = y
+	return -1.0
+
+
+## The place's clock (swell_time) on the ground and every view's water.
+func _clock(land: ShaderMaterial, t: float) -> void:
+	if land:
+		land.set_shader_parameter('swell_time', t)
+	for mat: ShaderMaterial in _waters:
+		mat.set_shader_parameter('swell_time', t)
 
 
 ## The close shallow cut: along each view in turn, the one that looks most
@@ -194,7 +285,7 @@ func _shallow(place, views: Array) -> Array:
 ## Prints PLACE_PREVIEW_SHALLOW for the bottom row and returns whether the
 ## caustics show there: at least 2% of its pixels lifted by 4 levels of 255
 ## or more, and one by 6 or more.
-func _caustic_check(id: String, close: Array, mirror: SubViewport, on: SubViewport, off: SubViewport) -> bool:
+func _caustic_check(id: String, close: Array, mirror: SubViewport, a: Image, b: Image) -> bool:
 	# scene_light as WaterReal.gdshader takes it from the mirror's average.
 	var image := mirror.get_texture().get_image()
 	var avg := Color(0, 0, 0)
@@ -202,8 +293,6 @@ func _caustic_check(id: String, close: Array, mirror: SubViewport, on: SubViewpo
 		avg += image.get_pixelv(Vector2i(uv * Vector2(image.get_size() - Vector2i.ONE))) * .25
 	var lin := avg.srgb_to_linear()
 	var light := clampf((lin.r * .2126 + lin.g * .7152 + lin.b * .0722) * 1.6 + .05, .05, 1.2)
-	var a := on.get_texture().get_image()
-	var b := off.get_texture().get_image()
 	var lit := 0
 	var peak := 0
 	for y in a.get_height():
@@ -262,6 +351,7 @@ func _water(stage: Node3D, settings: Dictionary, view: SubViewport, layer: int) 
 	mirror.current = true
 	var mat := ShaderMaterial.new()
 	mat.shader = load(WATER)
+	_waters.append(mat)
 	for key: String in settings:
 		mat.set_shader_parameter(key, settings[key])
 	mat.set_shader_parameter('surface', image.get_texture())

@@ -41,6 +41,7 @@
     "seed": 552107,
     "wet_rim": 0.35,
     "caustics": 0.8,
+    "swash": 0.02,
     "cover": [["reeds", -0.8, 0.5, 70, 0.5, 0.85], ["reeds_b", -0.6, 0.7, 50, 0.5, 0.8], ["tussock", 0.8, 4.0, 160, 0.7, 1.1],
               ["fern", 4.0, 14.0, 160, 0.8, 1.35], ["grass", 1.4, 4.0, 100, 0.9, 1.4]],
     "rocks": {"count": 12, "pieces": ["boulder_moss", "boulder_wet", "slab_moss"], "d": [-0.8, 1.0], "tall": [0.8, 1.8]},
