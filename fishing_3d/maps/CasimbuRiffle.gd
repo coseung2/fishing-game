@@ -177,7 +177,9 @@ func _in_clump(x:float,z:float)->bool:
 		if absf(z-c.x)<c.y+.6: return true
 	return false
 ## Only on the stretch, KIT_ROOM or more from where the angler stands, and
-## off the moored canoe and its post.
+## off the moored canoe and its post (shelf() puts them; on today's bank the
+## kit's spots lie more than 5 m from both, so that check is a guard for a
+## bank that moves, not one that turns any spot away).
 func kit_clear(x:float,z:float,margin:float)->bool:
 	if z<KIT_FROM or z>KIT_TO: return false
 	var stand:Dictionary=spawn()
