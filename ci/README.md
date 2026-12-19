@@ -15,7 +15,8 @@ python3 -I ci/godot_web_gate.py
 1. 현재 커밋의 게임 파일만 임시 폴더에 복사한다. LFS 포인터마다 크기와 SHA-256을 실제 내용과 대조한다. 대체 에셋이나 과거 `.godot` 캐시를 쓰지 않는다.
 2. Godot 표준판 `4.6.1.stable.official.14d19694e`로 임포트하고 기본 장면을 기동한다. 임시 사용자 폴더를 써서 기존 세이브와 분리한다.
 3. `fishing_3d/tests`에서 `## CI: <정규식>` 줄이 있는 테스트를 모두 실행한다. 각 종료 코드, 그 정규식에 맞는 성공 문구, 엔진 오류(`ERROR:` 포함)를 함께 검사한다.
-4. 실제 Web 릴리스 프리셋으로 내보내고 단일 스레드 설정과 HTML, JS, PCK, WASM 산출물을 검사한다. PCK 점검 도구가 포함되면 전용 단위 테스트와 익스포트한 `index.pck` 전체 페이로드 MD5를 검사하고 `res://tools/`가 하나라도 들어 있으면 실패한다. 누락·미해석 리맵 수는 진단 정보로만 기록한다. 임시 폴더는 종료 시 지운다. 배포 및 외부 업로드 없음.
+4. `--shaders`를 붙이면(CI는 붙인다) 가상 화면(`xvfb-run`)과 Mesa 소프트웨어 렌더러(lavapipe, llvmpipe)로 `fishing_3d/tools/ShaderCheck.gd`를 Forward+와 Compatibility에서 한 번씩 돌린다. 프로젝트의 `.gdshader`를 모두 컴파일해 그려 보고, 첫 줄 근처에 `// renderer: forward_plus`가 있는 파일은 Forward+에서만 그린다. 헤드리스 시험은 셰이더를 컴파일하지 않으므로 셰이더 오류는 이 단계에서만 잡힌다. 로컬에서는 `xvfb`, `xauth`, `mesa-vulkan-drivers`, `libvulkan1`, `libgl1-mesa-dri`가 필요하다.
+5. 실제 Web 릴리스 프리셋으로 내보내고 단일 스레드 설정과 HTML, JS, PCK, WASM 산출물을 검사한다. PCK 점검 도구가 포함되면 전용 단위 테스트와 익스포트한 `index.pck` 전체 페이로드 MD5를 검사하고 `res://tools/`가 하나라도 들어 있으면 실패한다. 누락·미해석 리맵 수는 진단 정보로만 기록한다. 임시 폴더는 종료 시 지운다. 배포 및 외부 업로드 없음.
 
 ## 테스트를 검사에 넣는 방법
 

@@ -1,0 +1,235 @@
+shader_type spatial;
+// renderer: forward_plus
+// Photoreal tier water (Forward+ only). MapBase swaps this in for
+// res://Water.gdshader when the place is scanned; the web exports exclude
+// maps/photoreal/*, so the Compatibility look never changes.
+//
+// What it draws, per pixel:
+//   - a wind-roughened surface whose normal comes from crossing wave trains,
+//     fine noise, the sea swell and the bobber's ring, faded out before they
+//     alias at a distance;
+//   - Fresnel (Schlick, water F0 0.02) between what lies under the water and
+//     the planar mirror image (the `surface` viewport), so straight down is
+//     clear and the far water is a mirror;
+//   - refraction of the scene behind the surface, bent by the normal and
+//     clamped where the bent ray would land on something in front of it;
+//   - depth absorption (Beer-Lambert per channel along the view ray through
+//     the water) toward the place's own water colour, so shallows show the
+//     bed and deep water takes the deep tint;
+//   - lapping foam and a wet line where the water thins to nothing at the
+//     shore, lit by the scene's own brightness;
+//   - the sun's glint from the lit specular (ambient and sky radiance off, as
+//     the mirror already holds the sky).
+// The uniforms keep Water.gdshader's names, so the places' look dictionaries
+// and Lake's ring keep working unchanged.
+
+render_mode blend_mix, depth_draw_always, cull_back, specular_schlick_ggx, ambient_light_disabled;
+
+const vec2 WIND = vec2(0.92848, 0.37139);
+const float WATER_F0 = 0.02;
+
+varying vec3 wp;
+
+uniform sampler2D surface : filter_linear, repeat_disable;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear, repeat_disable;
+uniform sampler2D bed_depth : hint_depth_texture, filter_nearest;
+uniform vec3 ring = vec3(0.0, 0.0, 10.0);
+uniform vec3 deep = vec3(0.055, 0.135, 0.135);
+uniform vec3 shallow = vec3(0.047, 0.122, 0.131);
+uniform vec3 reflect_far = vec3(0.83, 0.91, 0.92);
+uniform vec3 reflect_near = vec3(0.86, 0.93, 0.94);
+uniform vec2 flow = vec2(0.0);
+uniform float swell = 0.0;
+// 0 tea-dark, 1 the default: how far light gets through near the surface.
+uniform float murk = 1.0;
+// 1 for clear lakes, low for blackwater and silty rivers.
+uniform float clarity = 1.0;
+// Metres of water over which the shore turns from wet line to water body.
+uniform float shore_fade = 1.4;
+uniform float shore_foam = 0.35;
+// Scales the wind chop (places set calmer values in their spec air).
+uniform float wave_strength = 1.0;
+// Light lost per metre of clear water, red first (pure water absorbs red
+// fastest). Divided by clarity and darkened by murk below.
+uniform vec3 absorb = vec3(0.42, 0.075, 0.06);
+// How far the refraction bends the scene behind the water, in screen units.
+uniform float refraction = 0.035;
+// How far the ripples bend the mirror image, in screen units.
+uniform float mirror_wobble = 0.028;
+uniform float roughness = 0.06;
+
+// The colours above are authored for Compatibility's sRGB output.
+vec3 lin(vec3 c) {
+	return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045)));
+}
+
+float h(vec2 p) {
+	vec3 q = fract(p.xyx * 0.1031);
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+}
+
+float n(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x),
+		mix(h(i + vec2(0.0, 1.0)), h(i + 1.0), f.x), f.y);
+}
+
+// The sea swell, the same formula as Water.gdshader's vertex() (MapBase's
+// swell_at is its simpler stand-in for the bobber), in units of `swell`.
+float swell_shape(vec2 p, float t) {
+	float m = 0.65 + 0.7 * n(p * 0.013 + vec2(t * 0.02, 0.0));
+	return (sin(dot(p, vec2(0.11, 0.19)) - t * 0.9) * 0.5
+		+ sin(dot(p, vec2(-0.23, 0.07)) - t * 1.3) * 0.3
+		+ sin(dot(p, vec2(0.05, -0.29)) - t * 1.7 + 2.0 * n(p * 0.031)) * 0.2) * m;
+}
+
+// Crossing wind-wave trains (the same bearings and lengths as
+// Water.gdshader's), as a height gradient in metres per metre. Each train
+// fades out before its crests get finer than a pixel (`px`: metres per
+// pixel here), and swells and fades across the water so crests come in
+// patches.
+const float WAVE_ANGLE[5] = float[](-0.95, -0.42, 0.0, 0.47, 1.02);
+const float WAVE_K[5] = float[](8.3, 11.9, 15.5, 19.7, 25.1);
+const float WAVE_A[5] = float[](0.0062, 0.0055, 0.0046, 0.0029, 0.0017);
+vec2 wind_gradient(vec2 x, float t, float px) {
+	vec2 warp = vec2(n(x * 0.43 + vec2(t * 0.21, 3.1)), n(x * 0.43 + vec2(7.7, -t * 0.17))) - 0.5;
+	x += warp * 1.1;
+	float l = n(x * 0.15 + vec2(t * 0.76, -t)) - 0.5;
+	vec2 grad = vec2(0.0);
+	for (int i = 0; i < 5; i++) {
+		float a = WAVE_ANGLE[i];
+		vec2 d = vec2(WIND.x * cos(a) - WIND.y * sin(a), WIND.x * sin(a) + WIND.y * cos(a));
+		float k = WAVE_K[i];
+		float ph = k * dot(x, d) - TIME * 2.16 * sqrt(k / 15.5) + 1.45 * l + float(i) * 1.7;
+		float res = 1.0 - smoothstep(0.3, 0.9, k * px);
+		float spread = 0.55 + 0.9 * n(x * 0.21 + vec2(float(i) * 5.3, t * 0.13));
+		grad += d * (cos(ph) * WAVE_A[i] * k * res * spread);
+	}
+	return grad;
+}
+
+// Fine capillary ripples: value noise slopes by central differences, two
+// octaves drifting with the wind, faded with distance like the trains.
+vec2 fine_gradient(vec2 x, float t, float px) {
+	vec2 g = vec2(0.0);
+	float s = 3.1;
+	float amp = 0.006;
+	for (int o = 0; o < 2; o++) {
+		vec2 p = x * s + WIND * t * (1.2 + float(o));
+		float e = 0.35;
+		float dx = n(p + vec2(e, 0.0)) - n(p - vec2(e, 0.0));
+		float dz = n(p + vec2(0.0, e)) - n(p - vec2(0.0, e));
+		float res = 1.0 - smoothstep(0.08, 0.3, s * px);
+		g += vec2(dx, dz) / (2.0 * e) * s * amp * res;
+		s *= 2.3;
+		amp *= 0.55;
+	}
+	return g;
+}
+
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	if (swell > 0.0) {
+		float s = swell * swell_shape(wp.xz, TIME);
+		VERTEX.y += s;
+		wp.y += s;
+	}
+}
+
+void fragment() {
+	vec3 deep_c = lin(deep);
+	vec3 shallow_c = lin(shallow);
+	vec3 from_eye = wp - CAMERA_POSITION_WORLD;
+	float eye_distance = length(from_eye);
+	vec3 view_dir = from_eye / max(eye_distance, 0.0001);
+	// Metres of water surface under one pixel, for fading detail out.
+	float px = max(length(fwidth(wp.xz)), 0.0005);
+	vec2 drift = wp.xz - flow * TIME;
+	float t = TIME * 0.36;
+
+	vec2 grad = wind_gradient(drift, t, px) * wave_strength + fine_gradient(drift, t, px) * wave_strength;
+	if (swell > 0.0) {
+		float e = 0.6;
+		grad += swell * vec2(
+			swell_shape(wp.xz + vec2(e, 0.0), TIME) - swell_shape(wp.xz - vec2(e, 0.0), TIME),
+			swell_shape(wp.xz + vec2(0.0, e), TIME) - swell_shape(wp.xz - vec2(0.0, e), TIME)) / (2.0 * e);
+	}
+	// The bobber's ring (Lake sets `ring`: centre x, z and its age), with the
+	// same spread and lifetime as Water.gdshader's.
+	vec2 to_ring = wp.xz - ring.xy;
+	float ring_r = length(to_ring);
+	float dist = ring_r - ring.z * 1.23;
+	float ring_fade = 1.0 - smoothstep(0.0, 3.0, ring.z);
+	float ring_slope = (cos(dist * 21.0) * 21.0 - 3.0 * sign(dist) * sin(dist * 21.0)) * exp(-abs(dist) * 3.0) * 0.0035 * ring_fade;
+	grad += to_ring / max(ring_r, 0.001) * ring_slope;
+
+	vec3 nw = normalize(vec3(-grad.x, 1.0, -grad.y));
+	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
+
+	// How much of the light comes off the surface rather than out of the water.
+	float cos_i = clamp(dot(nw, -view_dir), 0.0, 1.0);
+	float fresnel = WATER_F0 + (1.0 - WATER_F0) * pow(1.0 - cos_i, 5.0);
+
+	// Water thickness along the view ray, from the depth of what lies behind.
+	float bed_z = texture(bed_depth, SCREEN_UV).r;
+	vec4 bed = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, bed_z, 1.0);
+	bed.xyz /= bed.w;
+	float thick = max(length(bed.xyz) - length(VERTEX), 0.0);
+
+	// Refraction: bend by the surface tilt, less where the water is thin,
+	// and keep the straight sample where the bent one lands in front of the
+	// water (a rock or the hull above the surface).
+	vec2 bend = NORMAL.xy * refraction * clamp(thick * 0.8, 0.0, 1.0) / (1.0 + eye_distance * 0.02);
+	vec2 uv_r = clamp(SCREEN_UV + bend, vec2(0.001), vec2(0.999));
+	float bed_rz = texture(bed_depth, uv_r).r;
+	vec4 bed_r = INV_PROJECTION_MATRIX * vec4(uv_r * 2.0 - 1.0, bed_rz, 1.0);
+	bed_r.xyz /= bed_r.w;
+	float thick_r = length(bed_r.xyz) - length(VERTEX);
+	if (thick_r <= 0.0) {
+		uv_r = SCREEN_UV;
+		thick_r = thick;
+	}
+	vec3 behind = textureLod(screen_tex, uv_r, 0.0).rgb;
+
+	// Beer-Lambert along the path through the water, toward the water's own
+	// colour: shallow tint near the top, deep tint as the light runs out.
+	vec3 sigma = absorb * mix(3.0, 1.0, clamp(murk, 0.0, 1.0)) / max(clarity, 0.08);
+	vec3 trans = exp(-sigma * thick_r);
+	float body_t = 1.0 - exp(-thick_r * 0.35 / max(clarity, 0.08));
+	vec3 water_c = mix(shallow_c, deep_c, body_t);
+	vec3 under = behind * trans + water_c * (1.0 - trans);
+
+	// The mirror image, bent by the ripples; the near water keeps its own
+	// reflection tint, as Water.gdshader's colours were tuned.
+	vec2 uv_m = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + nw.xz * mirror_wobble / (1.0 + eye_distance * 0.015);
+	vec3 refl = lin(texture(surface, clamp(uv_m, vec2(0.002), vec2(0.998))).rgb);
+	float near_water = 1.0 - smoothstep(6.0, 24.0, eye_distance);
+	refl *= mix(reflect_far, reflect_near, near_water);
+	// No mirror right at the waterline, where the plane meets the ground.
+	float edge = smoothstep(0.0, 0.06, thick);
+	vec3 color = mix(under, refl, fresnel * edge);
+
+	// Foam laps where the water thins to nothing, breaking up with noise,
+	// and a darker wet line just inside it. Lit by how bright the scene is
+	// (the mirror's average), so it never glows at night.
+	float lap = 0.55 + 0.45 * sin(TIME * 1.4 + dot(wp.xz, vec2(0.7, 0.45)) + 3.0 * n(drift * 0.6));
+	float breakup = smoothstep(0.35, 0.75, n(drift * 2.6 + vec2(TIME * 0.3, 0.0)) * 0.7 + n(drift * 7.1 - TIME * 0.2) * 0.3);
+	float band = 1.0 - smoothstep(0.01, 0.12 + 0.1 * lap, thick);
+	float foam = band * breakup * lap * shore_foam * 2.0;
+	vec3 sky_avg = (texture(surface, vec2(0.25, 0.3)).rgb + texture(surface, vec2(0.75, 0.3)).rgb
+		+ texture(surface, vec2(0.25, 0.7)).rgb + texture(surface, vec2(0.75, 0.7)).rgb) * 0.25;
+	float scene_light = clamp(dot(lin(sky_avg), vec3(0.2126, 0.7152, 0.0722)) * 1.6 + 0.05, 0.05, 1.2);
+	color = mix(color, vec3(0.82, 0.84, 0.82) * scene_light, clamp(foam, 0.0, 0.85));
+	float wet = (1.0 - smoothstep(0.0, shore_fade * 0.25, thick)) * (1.0 - band);
+	color *= 1.0 - 0.12 * wet;
+
+	ALBEDO = vec3(0.0);
+	EMISSION = color;
+	METALLIC = 0.0;
+	SPECULAR = 0.5 * (1.0 - clamp(foam, 0.0, 1.0)) * edge;
+	ROUGHNESS = roughness + 0.25 * clamp(foam, 0.0, 1.0);
+	ALPHA = 1.0;
+}

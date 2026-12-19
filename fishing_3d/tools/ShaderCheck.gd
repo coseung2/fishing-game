@@ -1,0 +1,118 @@
+extends SceneTree
+## Compiles every .gdshader in the project on a real renderer and draws it,
+## so a shader that breaks shows up as an ERROR line before anyone opens the
+## game. The headless trials never compile shaders (their renderer is a dummy).
+##
+## godot --path fishing_3d --audio-driver Dummy --rendering-method forward_plus --script res://tools/ShaderCheck.gd
+## godot --path fishing_3d --audio-driver Dummy --rendering-method gl_compatibility --script res://tools/ShaderCheck.gd
+##
+## CI runs both under a virtual display with software rendering (Mesa
+## lavapipe and llvmpipe). A shader whose first lines say
+## "// renderer: forward_plus" is drawn only on Forward+, as the game only
+## loads it there. Sky shaders take the sky in turn; spatial shaders each cover a
+## quad in front of the camera. Prints one line:
+## SHADER_CHECK <method> drawn=<n> skipped=<n> files=<n>
+
+const FRAMES := 12
+const SKIP_DIRS := [".godot", ".git", "addons", "export", "build"]
+
+
+func _initialize() -> void:
+	var method := RenderingServer.get_current_rendering_method()
+	var files: Array[String] = []
+	_collect("res://", files)
+	files.sort()
+	var root3d := Node3D.new()
+	root.add_child(root3d)
+	var camera := Camera3D.new()
+	camera.position = Vector3(0, 0, 6)
+	camera.current = true
+	root3d.add_child(camera)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-40, 30, 0)
+	sun.shadow_enabled = true
+	root3d.add_child(sun)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = Sky.new()
+	env.sky.sky_material = ProceduralSkyMaterial.new()
+	var world := WorldEnvironment.new()
+	world.environment = env
+	root3d.add_child(world)
+	# A floor under the quads, so depth and screen reads see something.
+	var floor_mesh := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(40, 40)
+	floor_mesh.mesh = plane
+	floor_mesh.position = Vector3(0, -3, 0)
+	root3d.add_child(floor_mesh)
+
+	var drawn := 0
+	var skipped := 0
+	var slot := 0
+	for path in files:
+		var code := FileAccess.get_file_as_string(path)
+		if code.substr(0, 400).contains("// renderer: forward_plus") and method != "forward_plus":
+			skipped += 1
+			continue
+		var shader := load(path) as Shader
+		if shader == null:
+			push_error("SHADER_CHECK could not load %s" % path)
+			continue
+		var material := ShaderMaterial.new()
+		material.shader = shader
+		var mode := shader.get_mode()
+		if mode == Shader.MODE_SKY:
+			# Each sky shader takes the sky for a couple of frames below.
+			_skies.append(material)
+			drawn += 1
+		elif mode == Shader.MODE_SPATIAL:
+			var quad := MeshInstance3D.new()
+			var mesh := QuadMesh.new()
+			mesh.size = Vector2(0.9, 0.9)
+			mesh.subdivide_width = 4
+			mesh.subdivide_depth = 4
+			quad.mesh = mesh
+			quad.material_override = material
+			quad.position = Vector3(-3.0 + float(slot % 7), 2.0 - floorf(slot / 7.0), 0.0)
+			slot += 1
+			root3d.add_child(quad)
+			drawn += 1
+		else:
+			skipped += 1
+	_report = "SHADER_CHECK %s drawn=%d skipped=%d files=%d" % [method, drawn, skipped, files.size()]
+	_sky = env.sky
+
+
+var _skies: Array[ShaderMaterial] = []
+var _sky: Sky
+var _report := ""
+var _frame := 0
+
+
+func _process(_delta: float) -> bool:
+	_frame += 1
+	# Show each sky shader for a couple of frames so it compiles too.
+	var index := int(_frame / 2.0) - 1
+	if index >= 0 and index < _skies.size():
+		_sky.sky_material = _skies[index]
+	if _frame >= FRAMES + 2 * _skies.size():
+		print(_report)
+		quit(0)
+	return false
+
+
+func _collect(dir_path: String, out: Array[String]) -> void:
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var entry := dir.get_next()
+	while not entry.is_empty():
+		if dir.current_is_dir():
+			if not entry.begins_with(".") and not (entry in SKIP_DIRS):
+				_collect(dir_path.path_join(entry), out)
+		elif entry.get_extension() == "gdshader":
+			out.append(dir_path.path_join(entry))
+		entry = dir.get_next()
+	dir.list_dir_end()
