@@ -1,6 +1,7 @@
 extends Node3D
 ## Plain drops pooled for spray() off the photoreal tier.
 const DROPS:=42
+const TugSurfaceCue:=preload("res://scripts/fishing/TugSurfaceCue.gd")
 var game
 var specimen
 var net=Node3D.new()
@@ -13,6 +14,7 @@ var drops=[]
 var destination=Vector3.ZERO
 var netted=false
 var real_size=.5
+var _tug_surface:TugSurfaceCue
 func setup(lake):
 	game=lake
 	add_child(net)
@@ -81,12 +83,13 @@ func create_fish():
 	specimen.motion(14,.16)
 	jumping=false
 func clear_fish():
+	if _tug_surface!=null: _tug_surface.clear()
 	if is_instance_valid(specimen): specimen.queue_free()
 	specimen=null
 	net.hide()
 	game.gear.line.hide()
 	game.gear.bob.hide()
-func follow():
+func follow(dt:float):
 	var f=game.f
 	if f.phase!='fight':
 		if specimen!=null: clear_fish()
@@ -113,7 +116,17 @@ func follow():
 	f.hook=specimen.to_global(Vector3(.47,0,0))
 	f.span_m=game.gear.tip.global_position.distance_to(f.hook)
 	game.gear.connect_line(f.hook)
+	if f.tug_mode and f.tug!=null:
+		if _tug_surface==null:
+			_tug_surface=TugSurfaceCue.new()
+			add_child(_tug_surface)
+		var away:=Vector3(-sin(f.cast_yaw),0,-cos(f.cast_yaw))
+		var real_at:Vector3=away*f.tug.fy+away.cross(Vector3.UP)*f.tug.fx
+		_tug_surface.step(dt,f.tug.mode,f.tug.fz,f.tug.reach(),real_at,f.hook,game.w)
+	elif _tug_surface!=null:
+		_tug_surface.clear()
 func lift():
+	if _tug_surface!=null: _tug_surface.clear()
 	if not specimen: create_fish();specimen.position=game.f.bob
 	elapsed=0
 	origin=specimen.global_position

@@ -2158,7 +2158,7 @@ func _physics_process(dt):
 		wind.volume_db=lerpf(wind.volume_db,_ambience.wind+bias.wind+7*land-room+w.gust_db(p.position),dt*2)
 		audio.volume_db=lerpf(audio.volume_db,_ambience.birds+bias.birds+6*land-room,dt*2)
 	gear.update_gear(f)
-	landing.follow()
+	landing.follow(dt)
 	expire-=dt
 	_tick_conditions(dt)
 	_next_later_notice()
