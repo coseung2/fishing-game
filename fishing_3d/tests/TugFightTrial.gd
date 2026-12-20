@@ -1,6 +1,7 @@
 extends SceneTree
 ## CI: (?m)^TUG_FIGHT_TRIAL: [1-9]\d* checks, 0 failures$
 ## CI: (?m)^TUG_GAME overload=(line_break|hook_pulled) landed=0 hud=restored$
+## CI: (?m)^TUG_STANCE_MATRIX: 5 actual input runs, same 52cm carp/seed=2$
 ## The tug fight experiment (Angling.tug_mode, scripts/fishing/TugFight.gd).
 ## First the pure model on fixed seeds, a small fish (붕어 24 cm) and a big
 ## one (잉어 52 cm), each under the four policies of tools/fight/TugPolicy.gd:
@@ -17,6 +18,7 @@ const TugPolicy := preload("res://tools/fight/TugPolicy.gd")
 const DT := 1.0 / 60.0
 const SEEDS := [1, 2, 3, 4, 5, 6, 7, 8]
 const SHOWN_SEED := 2
+const MATCHED_LOOK := 331002
 const LEFT := MOUSE_BUTTON_LEFT
 const RIGHT := MOUSE_BUTTON_RIGHT
 
@@ -99,6 +101,19 @@ func model_checks() -> void:
 				check(outcomes.has("spool_out"), "big C1 empties the spool at least once")
 	check(seen.has("landed") and seen.has("line_break") and seen.has("hook_pulled")
 		and seen.has("slack_off") and seen.has("spool_out"), "every ending is told apart: %s" % [seen.keys()])
+
+	# Near landing, the feet, not a swept rod, define the landing circle.
+	for sample in [[Vector2.ZERO, 0.0, false], [Vector2(0.0, 0.5), 0.0, true],
+			[Vector2(0.0, -0.5), 0.0, false], [Vector2.ZERO, 3.0, false]]:
+		var close := TugFight.new()
+		close.setup(2, sizes.big[0], sizes.big[1], sizes.big[2], sizes.big[3], 102.0, 12.0)
+		close.fx = 2.0
+		close.fy = 2.1
+		close.stamina = 0.18
+		close.line = close._path()
+		close.side = sample[1]
+		close.step(DT, false, false, 0, sample[1], false, sample[0])
+		check((close.result == "landed") == sample[2], "landing circle anchored to accepted feet: %s" % [sample])
 
 	# The same seed and inputs give the same fight.
 	var again_a := fight("A", sizes.big, 3)
@@ -294,6 +309,113 @@ func _play(kind: String, index: int, cm: float, fight_seed: int) -> TugFight:
 	return f
 
 
+## Repeat the same natural species draw, cast, tackle, fish size and steering
+## through Lake's actual input pipeline. No teleport, synthetic movement
+## vector, mouse turn, or direct adjustment of model positions in this test.
+func _stance_checks() -> void:
+	var rows := {}
+	var reference: Array = []
+	var first_body := Vector2.ZERO
+	for binding in [["idle", KEY_NONE], ["W", KEY_W], ["S", KEY_S], ["A", KEY_A], ["D", KEY_D]]:
+		var label: String = binding[0]
+		var key: Key = binding[1]
+		if not (await _to_bite(331)):
+			return
+		lake.f.tug_length_cm = 52.0
+		lake.f.tug_seed = SHOWN_SEED
+		check(lake.f.index == 1, label + ": unforced seeded carp draw")
+		# Drag-mode hooks on tap release, locked mode on press. Dispatch both
+		# before the next physics frame, then freeze the new fish's look.
+		_button(LEFT, true)
+		_button(LEFT, false)
+		check(lake.f.phase == "fight" and lake.landing.specimen == null,
+			label + ": actual tap created the tug before the first specimen frame")
+		# Individual.new_seed() uses entropy separately from the fight RNG.
+		lake.f.appearance_seed = MATCHED_LOOK
+		await _ticks(39)
+		var f: TugFight = lake.f.tug
+		if f == null or lake.f.phase != "fight":
+			check(false, label + ": baited cast and strike")
+			return
+		var origin: Vector3 = lake.p.global_position
+		var yaw: float = lake.p.rotation.y
+		var pitch: float = lake.p.eye.rotation.x
+		var cast: Vector3 = lake.f.target - lake.f.start
+		var away := Vector3(cast.x, 0.0, cast.z).normalized()
+		var right := away.cross(Vector3.UP)
+		var setup_values: Array = [lake.f.index, lake.f.hooked_cm, lake.f.tug_seed, f._s, f.line_limit, f.drag_step,
+			f.time, f.fx, f.fy, f.fz, f.line, f.tension, f.stamina, yaw, pitch, cast.x, cast.z, lake.f.appearance_seed]
+		var body_start := Vector2(origin.x, origin.z)
+		if reference.is_empty():
+			reference = setup_values
+			first_body = body_start
+		else:
+			check(reference == setup_values, label + ": identical initial physics, individual, tackle, cast and aim")
+			# No body teleport for the comparison. The ordinary R + W route on the dock
+			# can resolve a contact 0.031 mm differently on subsequent real walks.
+			check(body_start.distance_to(first_body) < 0.0001, "%s: walk start within 0.1 mm (%.6f m)" %
+				[label, body_start.distance_to(first_body)])
+		check(lake.p.is_on_floor() and not lake.f.bail_open and not lake.f.held and not lake.f.pulling
+			and is_equal_approx(f.line_limit, 3.06) and f.drag_step == TugFight.DRAG_DEFAULT,
+			label + ": grounded, standard tackle, bail closed, hands off")
+		if key != KEY_NONE:
+			_key(key, true)
+		await _ticks(16)
+		if key != KEY_NONE:
+			_key(key, false)
+		var body: Vector3 = lake.p.global_position
+		var offset := body - origin
+		var body_delta := Vector2(offset.dot(right), offset.dot(away))
+		var absolute: Vector3 = body - lake.f.start
+		var expected := Vector2(absolute.dot(right), absolute.dot(away))
+		check(f.stance.distance_to(expected) < 0.001 and lake.p.rotation.y == yaw and lake.p.eye.rotation.x == pitch,
+			label + ": model uses the resolved body and an unchanged camera")
+		var relative := Vector2(f.fx - expected.x, f.fy - expected.y)
+		var view: Vector3 = lake.f.bob - body
+		var seen := Vector2(view.dot(right), view.dot(away))
+		check(absf(f.reach() - relative.length()) < 0.001 and seen.normalized().dot(relative.normalized()) > 0.99999,
+			label + ": physically measured landing reach and on-screen direction")
+		var mesh: Node3D = lake.landing.specimen
+		var swim: Vector3 = right * sin(f.heading) + away * cos(f.heading)
+		var nose := mesh.global_basis.x
+		nose.y = 0.0
+		var mesh_offset: Vector3 = mesh.global_position - lake.f.bob
+		check(Vector2(mesh_offset.x, mesh_offset.z).length() < 0.001 and swim.dot(nose.normalized()) > 0.999
+			and mesh.to_global(Vector3(0.47, 0, 0)).distance_to(lake.f.hook) < 0.001,
+			label + ": visible fish faces the true swim heading, line attached at its moving lip")
+		check(lake.f.phase == "fight" and absf(f.time - (float(setup_values[6]) + 16.0 * DT)) < 0.0001,
+			label + ": same number of real physics ticks")
+		rows[label] = {"delta": body_delta, "T": f.tension, "path": f._path(), "reach": f.reach(),
+			"steer": f.heading, "bearing": atan2(relative.x, relative.y), "paid": f.line}
+		print("TUG_STANCE key=%s body=(%.4f,%.4f)m T=%.5fkgf path=%.4fm paid=%.4fm reach=%.4fm bearing=%.5frad heading=%.5frad" %
+			[label, body_delta.x, body_delta.y, f.tension, f._path(), f.line, f.reach(),
+			atan2(relative.x, relative.y), f.heading])
+		# A closed spool below its drag need not pay line even when the path grows.
+		# Open the actual bail for the same 20 ticks and compare how much pays out.
+		_tap(KEY_V)
+		await _ticks(20)
+		rows[label]["payout"] = f.line - float(rows[label].paid)
+		check(lake.f.bail_open and f.slip > 0.0 and rows[label].payout > 0.0,
+			label + ": actual free spool pays line under load")
+		print("TUG_STANCE_SPOOL key=%s paid=%.4fm payout=%.4fm (20 ticks open bail)" %
+			[label, f.line, rows[label].payout])
+		_tap(KEY_V)
+		_tap(KEY_Q)
+		await _ticks(2)
+		check(lake.f.phase == "idle", label + ": recall before next matched cast")
+	check(rows.idle.delta.length() < 0.002 and rows.W.delta.y > 0.20 and rows.S.delta.y < -0.20
+		and rows.A.delta.x < -0.20 and rows.D.delta.x > 0.20, "all four real walk inputs move in their named axes")
+	check(rows.W.T + 0.025 < rows.idle.T and rows.S.T > rows.idle.T + 0.025
+		and rows.W.path < rows.idle.path and rows.idle.path < rows.S.path
+		and rows.W.reach < rows.idle.reach and rows.idle.reach < rows.S.reach,
+		"toward/away change path, landing distance and load in opposite directions")
+	check(rows.A.bearing > rows.idle.bearing + 0.008 and rows.D.bearing < rows.idle.bearing - 0.008
+		and absf(rows.A.steer - rows.D.steer) > 0.00005, "side steps change real bearing and steer the fish")
+	check(rows.W.payout + 0.10 < rows.idle.payout and rows.S.payout > rows.idle.payout + 0.10,
+		"when the spool is freed, approach pays out less line and retreat pays more")
+	print("TUG_STANCE_MATRIX: 5 actual input runs, same 52cm carp/seed=2")
+
+
 func game_checks(path: String) -> Array:
 	lake = LAKE.instantiate()
 	lake.save_path = path.path_join("scratch.json")
@@ -305,6 +427,7 @@ func game_checks(path: String) -> Array:
 	_button(LEFT, false)
 	await _ticks(2)
 	check(lake.screen == "play" and lake.f.phase == "idle", "enter play")
+	await _stance_checks()
 	var told := ""
 	var overload := ""
 	if await _to_bite(309):

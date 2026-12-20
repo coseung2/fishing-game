@@ -97,12 +97,18 @@ func follow():
 	var point=f.bob
 	var leap=0.
 	if f.catalog[f.index].get("leaps",false): leap=maxf(0,sin((a-.32)*3.4))*maxf(0,cos((a-.82)*1.7))
-	point.y=-.065-far_ratio*.34-f.tech.dive*.73+leap*.94+.052*sin(a*9)
+	var facing:float=f.cast_yaw+.6*sin(a*3)
+	if f.tug_mode and f.tug!=null:
+		# Body and lip follow the same tug that steers/pulls the line (+X is the fish nose).
+		facing=f.cast_yaw+PI*.5-f.tug.heading
+		point.y=-f.tug.fz+leap*.94+.025*sin(a*9)
+	else:
+		point.y=-.065-far_ratio*.34-f.tech.dive*.73+leap*.94+.052*sin(a*9)
 	if (point.y>0)!=jumping:
 		jumping=point.y>0
 		ripple(Vector3(point.x,0,point.z))
 	specimen.position=point
-	specimen.rotation=Vector3(.15*sin(a*6),f.cast_yaw+.6*sin(a*3),leap*cos((a-.32)*3.4)+.1*sin(a*4))
+	specimen.rotation=Vector3(.15*sin(a*6),facing,leap*cos((a-.32)*3.4)+.1*sin(a*4))
 	game.gear.bob.hide()
 	f.hook=specimen.to_global(Vector3(.47,0,0))
 	f.span_m=game.gear.tip.global_position.distance_to(f.hook)

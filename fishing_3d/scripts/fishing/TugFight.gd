@@ -35,6 +35,8 @@ var depth_max := 3.0
 var drag_step := DRAG_DEFAULT
 var heat := 0.0
 var rod := 0.3
+## Accepted foot position (right, forward), in fixed cast-space metres.
+var stance := Vector2.ZERO
 var side := 0.0
 var fx := 0.0
 var fy := 0.0
@@ -77,6 +79,7 @@ func setup(seed_value: int, weight_kg: float, speed: float, difficulty: float, k
 	drag_step = drag
 	heat = 0.0
 	rod = 0.3
+	stance = Vector2.ZERO
 	side = 0.0
 	fx = 0.0
 	fy = maxf(4.0, cast_m)
@@ -144,8 +147,9 @@ func _tip_height() -> float:
 
 func _distance() -> float:
 	var dx := fx - side
+	var dy := fy - stance.y
 	var dz := fz + _tip_height()
-	return sqrt(dx * dx + fy * fy + dz * dz)
+	return sqrt(dx * dx + dy * dy + dz * dz)
 
 
 func _path() -> float:
@@ -158,10 +162,11 @@ func _stiffness() -> float:
 	return 1.0 / (1.0 / of_line + 1.0 / of_rod)
 
 
-## Horizontal metres from the rod tip to the fish.
+## Landing is measured from the angler, not the virtually swept rod.
 func reach() -> float:
-	var dx := fx - side
-	return sqrt(dx * dx + fy * fy)
+	var dx := fx - stance.x
+	var dy := fy - stance.y
+	return sqrt(dx * dx + dy * dy)
 
 
 func _next_mode() -> void:
@@ -195,7 +200,7 @@ func _next_mode() -> void:
 	var quick := 0.6 if pattern == "erratic" or pattern == "pattern_shift" else 1.0
 	if mode == "run":
 		mode_left = (3.0 + 6.0 * b) * (0.5 + s) * quick
-		aim = atan2(fx, fy) + (c - 0.5) * 1.8
+		aim = atan2(fx - stance.x, fy - stance.y) + (c - 0.5) * 1.8
 	elif mode == "turn":
 		mode_left = (1.5 + 2.5 * b) * quick
 		aim = heading + (1.0 if c > 0.5 else -1.0) * (1.2 + 1.2 * b)
@@ -204,7 +209,7 @@ func _next_mode() -> void:
 		aim = heading
 	else:
 		mode_left = (2.0 + 3.0 * b) * quick
-		aim = atan2(fx, fy) + (c - 0.5) * 1.2
+		aim = atan2(fx - stance.x, fy - stance.y) + (c - 0.5) * 1.2
 
 
 func _effort() -> float:
@@ -217,15 +222,17 @@ func _effort() -> float:
 
 
 ## One physics step. reel: left button held. lift: right button held.
-## drag_delta: wheel notches. to_side: metres the pull comes from, right of
-## the cast line (where the angler stands plus where the rod points).
+## drag_delta: wheel notches. sweep: rod steering relative to the feet.
+## feet: actual collision-resolved walk displacement (right, forward).
 ## free_spool: the bail is open, so the spool gives line at almost no load.
-func step(dt: float, reel: bool, lift: bool, drag_delta: int, to_side: float, free_spool: bool = false) -> void:
+func step(dt: float, reel: bool, lift: bool, drag_delta: int, sweep: float, free_spool: bool = false,
+		feet: Vector2 = Vector2.ZERO) -> void:
 	if not result.is_empty():
 		return
 	time += dt
 	drag_step = clampi(drag_step + drag_delta, 0, DRAG_STEPS)
-	side = move_toward(side, clampf(to_side, -6.0, 6.0), 6.0 * dt)
+	side = feet.x + move_toward(side - stance.x, clampf(sweep, -6.0, 6.0), 6.0 * dt)
+	stance = feet
 	var goal := 1.0 if lift else (0.55 if reel else 0.12)
 	rod = move_toward(rod, goal, (1.6 if goal > rod else 2.2) * dt)
 
@@ -236,7 +243,7 @@ func step(dt: float, reel: bool, lift: bool, drag_delta: int, to_side: float, fr
 	# The pull of the line at the fish, from the fish toward the rod tip.
 	var dist := maxf(_distance(), 0.05)
 	var ux := (side - fx) / dist
-	var uy := -fy / dist
+	var uy := (stance.y - fy) / dist
 	var uz := -(fz + _tip_height()) / dist
 	# Heading: the fish steers toward its aim; a tight line turns its head
 	# toward the rod, more so when it pulls from the side.

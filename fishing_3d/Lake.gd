@@ -29,6 +29,8 @@ var ring_time=10.0
 var ring_at=Vector3.ZERO
 var audio=AudioStreamPlayer.new()
 var hud=preload("res://Hud.gd").new()
+## Title bar, start button, place cards' frame, play corner buttons, bait chip.
+var chrome=preload('res://ui/Chrome.gd').new()
 var ui=CanvasLayer.new()
 const FishingPointer=preload('res://scripts/input/FishingPointer.gd')
 var pointer=FishingPointer.new()
@@ -244,6 +246,7 @@ func _ready():
 	add_child(ui)
 	ui.add_child(shade)
 	ui.add_child(hud)
+	ui.add_child(chrome)
 	hud.game=self
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.color=Color('09161b30')
@@ -258,7 +261,9 @@ func _ready():
 	lesson.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	var lesson_box:=StyleBoxFlat.new()
 	lesson_box.bg_color=Color('07181dcc')
-	lesson_box.set_corner_radius_all(12)
+	lesson_box.set_corner_radius_all(22)
+	lesson_box.border_color=Color('d6891766')
+	lesson_box.set_border_width_all(1)
 	lesson_box.content_margin_left=18
 	lesson_box.content_margin_right=18
 	lesson.add_theme_stylebox_override('normal',lesson_box)
@@ -338,6 +343,7 @@ func _ready():
 		f.set_cast_resolver(_resolve_accepted_cast)
 	ui.add_child(picker)
 	picker.setup(self)
+	chrome.setup(self)
 	menu('intro')
 	if journal!=null and not journal.notice.is_empty(): status.text=journal.notice
 	elif collection!=null and not collection.notice.is_empty(): status.text=collection.notice
@@ -348,7 +354,7 @@ func _stop_unconfirmed_web_boot() -> void:
 	set_physics_process(false)
 	set_process_input(false)
 	# No canonical journal, decorations, wallet, or child-game startup.
-	for pending_node: Node in [w,p,f,gear,wind,shore_audio,splash,audio,hud,pointer_relock,shade,landing,card,tank_cam,tank,aquarium_nav,aquarium_decor,station_shop,picker]:
+	for pending_node: Node in [w,p,f,gear,wind,shore_audio,splash,audio,hud,chrome,pointer_relock,shade,landing,card,tank_cam,tank,aquarium_nav,aquarium_decor,station_shop,picker]:
 		pending_node.free()
 	add_child(ui)
 	var blocked: Label = label(24,.06,.65,900,64)
@@ -811,6 +817,7 @@ func menu(next, capture_click=false):
 	status.text='물빛 산책     /     '+place_title()
 	title.anchor_top=.49
 	title.offset_top=0
+	title.add_theme_font_size_override('font_size',66)
 	hint.anchor_top=.66
 	hint.offset_top=0
 	match screen:
@@ -822,6 +829,8 @@ func menu(next, capture_click=false):
 		'intro','pause':
 			title.text=place_title() if next=='intro' else ('낚시터 이동' if _from_sign else '잠시 쉬어 가기')
 			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 베일 버튼으로 열기 → 좌클릭을 눌렀다 떼서 던지기 → 착수 후 닫기\n입질: 좌클릭으로 챔질·감기 / 끌기·터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질·당기기\nB 지렁이/새우     N 작은 물고기 미끼     Z 채비 바꾸기     I 가방     J 도감     O 조과 일지\nT 수족관     F 조명     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
+			# The controls live in Settings; the title shows the first move only.
+			hint.hide()
 		'tank':
 			title.text='나의 수족관'
 			title.anchor_top=.085
@@ -843,6 +852,31 @@ func menu(next, capture_click=false):
 	picker.visible=screen in ['intro','pause']
 	picker.refresh()
 	_points_refresh_intro()
+	refresh_front()
+
+## Lays out the title or pause screen around the place cards: a big title on
+## the left on the title screen, a small one at the top while cards show.
+func refresh_front() -> void:
+	if screen in ['intro','pause'] and not (is_instance_valid(_points_intro) and _points_intro.visible):
+		var high: bool=screen=='pause' or chrome.travel_open
+		title.anchor_top=.075 if high else .30
+		title.add_theme_font_size_override('font_size',44 if high else 66)
+	chrome.refresh()
+
+## Shows or hides the place cards after the bar's travel button.
+func refresh_picker() -> void:
+	refresh_front()
+	picker.refresh()
+
+## Leaves the title or pause screen for the water, at the chosen place.
+func start_from_title(capture_click:=false) -> void:
+	if _travel_to!='': travel(_travel_to)
+	menu('play',capture_click)
+
+## The catch log, or why it is not kept (O, or the corner button).
+func open_log() -> void:
+	if f.catch_log==null: notify(LOG_UNAVAILABLE)
+	else: menu('log')
 
 func _setup_log_panel() -> void:
 	log_panel.name='CatchLogPanel'
@@ -1118,6 +1152,7 @@ func _reset_hand():
 	_right_down=false
 	p.zoom=false
 	p.stop_actions()
+	chrome.reset_contacts()
 	f.release_actions()
 	if f.phase=='charge': f.cancel()
 
@@ -1147,7 +1182,7 @@ func _layout_bail() -> void:
 		bail_control.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 		bail_control.offset_left=-16-clampf(110/ratio,174,370)
 		bail_control.offset_right=-16
-		bail_control.offset_top=maxf(100,space.y*.12+42)
+		bail_control.offset_top=maxf(120,space.y*.12+62)
 		bail_control.offset_bottom=bail_control.offset_top+clampf(48/ratio,76,180)
 		bail_control.add_theme_font_size_override('font_size',roundi(clampf(14/ratio,18,46)))
 	else:
@@ -1233,8 +1268,8 @@ func _setup_pointer_relock() -> void:
 	pointer_relock.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	pointer_relock.offset_left=-216
 	pointer_relock.offset_right=-36
-	pointer_relock.offset_top=46
-	pointer_relock.offset_bottom=90
+	pointer_relock.offset_top=68
+	pointer_relock.offset_bottom=112
 	pointer_relock.text='마우스 고정 (L)'
 	pointer_relock.tooltip_text='마우스 시점 고정 시도. 키보드 L도 사용할 수 있어요.'
 	pointer_relock.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
@@ -1934,6 +1969,9 @@ func _input(e):
 			return
 		if _route_pointer_relock(e):
 			return
+		if chrome.route_play(e):
+			get_viewport().set_input_as_handled()
+			return
 		if _sign_prompt_tapped(e):
 			_open_travel_picker()
 			get_viewport().set_input_as_handled()
@@ -1956,11 +1994,12 @@ func _input(e):
 			return
 		if screen!='play':
 			if e.keycode in [KEY_ENTER,KEY_KP_ENTER]:
-				if _travel_to!='': travel(_travel_to)
-				menu('play')
+				start_from_title()
 			elif screen in ['intro','pause'] and e.keycode in [KEY_LEFT,KEY_RIGHT]:
+				_show_place_cards()
 				choose_place(1 if e.keycode==KEY_RIGHT else -1)
 			elif screen in ['intro','pause'] and e.keycode in [KEY_UP,KEY_DOWN]:
+				_show_place_cards()
 				choose_outing(1 if e.keycode==KEY_DOWN else -1)
 			elif screen=='log' and e.keycode in [KEY_LEFT,KEY_RIGHT,KEY_PAGEUP,KEY_PAGEDOWN]:
 				_turn_log_page(1 if e.keycode in [KEY_RIGHT,KEY_PAGEDOWN] else -1)
@@ -2000,9 +2039,7 @@ func _input(e):
 				f.cancel('채비 회수')
 			KEY_I: menu('bag')
 			KEY_J: menu('book')
-			KEY_O:
-				if f.catch_log==null: notify(LOG_UNAVAILABLE)
-				else: menu('log')
+			KEY_O: open_log()
 			KEY_T: menu('tank')
 			KEY_R:
 				_reset_hand()
@@ -2017,11 +2054,11 @@ func _input(e):
 				if _near_travel_sign(): _open_travel_picker()
 	if e is InputEventMouseButton:
 		if screen!='play':
-			# The place picker's own buttons take their clicks.
-			if picker.visible and picker.get_global_rect().has_point(e.position): return
+			# The place picker's own buttons and side cards take their clicks.
+			if picker.visible and picker.takes_click(e.position): return
+			if chrome.takes_click(e.position): return
 			if e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
-				if _travel_to!='': travel(_travel_to)
-				menu('play',e.device!=InputEvent.DEVICE_ID_EMULATION)
+				start_from_title(e.device!=InputEvent.DEVICE_ID_EMULATION)
 			return # The entry down/up isn't a fishing gesture.
 		# Include queued captured motion when releasing the cast between frames.
 		_turn_view(pointer.web_motion(get_viewport().get_visible_rect().size))
@@ -2271,6 +2308,12 @@ func _apply_beds() -> void:
 
 ## Step the destination on the title or pause screen. The place is built a
 ## moment later, so quick presses only build the one they stop on.
+## Arrow keys on the title screen bring the place cards up first.
+func _show_place_cards() -> void:
+	if screen=='intro' and not chrome.travel_open:
+		chrome.open_travel()
+		refresh_front()
+
 func choose_place(step: int) -> void:
 	var ids:=MapCatalog.ids()
 	var from:=ids.find(_travel_to if _travel_to!='' else map_id)

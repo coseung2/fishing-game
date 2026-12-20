@@ -525,19 +525,20 @@ func _begin_tug() -> void:
 ## One step of a tug fight: the buttons, the wheel and where the angler
 ## stands and points the rod go in; the fish, the line and the rod come out.
 func _tug_tick(dt:float,player) -> void:
-	var right:Vector3=(target-start).cross(Vector3.UP).normalized()
 	var away:Vector3=Vector3(target.x-start.x,0.0,target.z-start.z).normalized()
-	var line:Vector3=hook-player.position
-	line.y=0.0
+	var right:=away.cross(Vector3.UP)
+	# Walker has already resolved the actual step against terrain, colliders and the cast leash.
+	var moved:Vector3=player.global_position-start
+	var feet:=Vector2(moved.dot(right),moved.dot(away))
+	var line:Vector3=right*(tug.fx-feet.x)+away*(tug.fy-feet.y)
 	# The rod points where the angler looks; looking past the fish to one side
 	# pulls from the other.
-	var aim:float=clampf(player.basis.x.dot(line.normalized())*3.0,-1.0,1.0) if line.length()>.01 else 0.0
-	var lateral:float=(player.position-start).dot(right)
+	var aim:float=clampf(player.global_basis.x.dot(line.normalized())*3.0,-1.0,1.0) if line.length()>.01 else 0.0
 	var lift:bool=pulling or (not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SPACE))
 	var reel:bool=held and not bail_open
 	var notches:=_tug_wheel
 	_tug_wheel=0
-	tug.step(dt,reel,lift,notches,lateral-aim*TugFight.ROD_SWEEP,bail_open)
+	tug.step(dt,reel,lift,notches,-aim*TugFight.ROD_SWEEP,bail_open,feet)
 	tug_drag=tug.drag_step
 	var share:float=tug.tension/maxf(tug.limit(),.01)
 	state.distance=tug.line
@@ -551,11 +552,11 @@ func _tug_tick(dt:float,player) -> void:
 	tech.brake=tug.slip>.05
 	tech.dive=clampf(tug.fz/tug.depth_max,0.0,1.0)
 	# Far runs are drawn closer in, so the fish stays on the water in view.
-	var out:float=tug.fy
+	var out:float=tug.fy-feet.y
 	var near:=maxf(_tug_cast_m,4.0)
-	var shown:=out if out<=near else minf(near+.35*(out-near),near*1.6)
-	var squeeze:=shown/maxf(out,.5)
-	bob=Vector3(start.x,0.0,start.z)+away*shown+right*tug.fx*squeeze
+	var squeeze:=1.0 if out<=near else minf(near+.35*(out-near),near*1.6)/out
+	# Perspective-only compression: preserve the bearing from the live stance.
+	bob=player.global_position+(away*out+right*(tug.fx-feet.x))*squeeze
 	bob.y=.02-.17*tech.dive
 	hook=bob
 	if tug.result.is_empty():

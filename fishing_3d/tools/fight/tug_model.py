@@ -21,7 +21,7 @@ LIFT_REACH = 2.2      # m of line a fully raised rod takes back
 SPOOL = 100.0         # m of line on the spool
 SLACK_LIMIT = 4.0     # s of a loose line before the hook falls out
 SLACK_TAUT = 0.02     # kgf: below this the line is loose
-LAND_REACH = 2.8      # m from the rod tip at which a beaten fish is netted
+LAND_REACH = 2.8      # horizontal m from actual feet to net a beaten fish
 LAND_STAMINA = 0.22
 MODES = ("run", "turn", "rest", "dive")
 
@@ -78,6 +78,7 @@ class TugFight:
         self.drag_step = drag_step
         self.heat = 0.0
         self.rod = 0.3
+        self.stance = (0.0, 0.0)
         self.side = 0.0
         self.fx = 0.0
         self.fy = max(4.0, cast_m)
@@ -120,7 +121,7 @@ class TugFight:
         return 1.2 + 1.5 * self.rod
 
     def _distance(self):
-        dx, dy, dz = self.fx - self.side, self.fy, self.fz + self._tip_height()
+        dx, dy, dz = self.fx - self.side, self.fy - self.stance[1], self.fz + self._tip_height()
         return math.sqrt(dx * dx + dy * dy + dz * dz)
 
     def _path(self):
@@ -132,9 +133,9 @@ class TugFight:
         return 1.0 / (1.0 / line + 1.0 / rod)
 
     def reach(self):
-        """Horizontal metres from the rod tip to the fish."""
-        dx = self.fx - self.side
-        return math.sqrt(dx * dx + self.fy * self.fy)
+        """Landing distance from the feet; rod steering is not body movement."""
+        dx, dy = self.fx - self.stance[0], self.fy - self.stance[1]
+        return math.sqrt(dx * dx + dy * dy)
 
     # --- the fish's mind -------------------------------------------------
     def _next_mode(self):
@@ -164,7 +165,7 @@ class TugFight:
         quick = 0.6 if self.pattern in ("erratic", "pattern_shift") else 1.0
         if mode == "run":
             self.mode_left = (3.0 + 6.0 * b) * (0.5 + s) * quick
-            self.aim = math.atan2(self.fx, self.fy) + (c - 0.5) * 1.8
+            self.aim = math.atan2(self.fx - self.stance[0], self.fy - self.stance[1]) + (c - 0.5) * 1.8
         elif mode == "turn":
             self.mode_left = (1.5 + 2.5 * b) * quick
             self.aim = self.heading + (1.0 if c > 0.5 else -1.0) * (1.2 + 1.2 * b)
@@ -173,23 +174,24 @@ class TugFight:
             self.aim = self.heading
         else:
             self.mode_left = (2.0 + 3.0 * b) * quick
-            self.aim = math.atan2(self.fx, self.fy) + (c - 0.5) * 1.2
+            self.aim = math.atan2(self.fx - self.stance[0], self.fy - self.stance[1]) + (c - 0.5) * 1.2
 
     def _effort(self):
         share = {"run": 1.0, "turn": 0.7, "rest": 0.12, "dive": 0.85}[self.mode]
         return share * (0.25 + 0.75 * self.stamina)
 
     # --- one step --------------------------------------------------------
-    def step(self, dt, reel, lift, drag_delta, side, free_spool=False):
+    def step(self, dt, reel, lift, drag_delta, sweep, free_spool=False, feet=(0.0, 0.0)):
         """reel: left button held. lift: right button held. drag_delta: wheel
-        notches. side: metres the pull comes from, right of the cast line
-        (where the angler stands plus where the rod points). free_spool: the
+        notches. sweep: rod steering relative to feet. feet: accepted walking
+        displacement (right, forward) in fixed cast axes. free_spool: the
         bail is open, so the spool gives line at almost no load."""
         if self.result:
             return
         self.time += dt
         self.drag_step = int(clamp(self.drag_step + drag_delta, 0, DRAG_STEPS))
-        self.side = move_toward(self.side, clamp(side, -6.0, 6.0), 6.0 * dt)
+        self.side = feet[0] + move_toward(self.side - self.stance[0], clamp(sweep, -6.0, 6.0), 6.0 * dt)
+        self.stance = feet
         goal = 1.0 if lift else (0.55 if reel else 0.12)
         self.rod = move_toward(self.rod, goal, (1.6 if goal > self.rod else 2.2) * dt)
 
@@ -200,7 +202,7 @@ class TugFight:
         # The pull of the line at the fish, from the fish toward the rod tip.
         dist = max(self._distance(), 0.05)
         ux = (self.side - self.fx) / dist
-        uy = -self.fy / dist
+        uy = (self.stance[1] - self.fy) / dist
         uz = -(self.fz + self._tip_height()) / dist
         # Heading: the fish steers toward its aim; a tight line turns its head
         # toward the rod, more so when it pulls from the side.
