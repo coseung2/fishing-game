@@ -136,6 +136,9 @@ func cast_blocked(target:Vector3)->bool:
 	if yeo(target.x,target.z)>-1.4: return true
 	for r in _sea_rocks:
 		if Vector2(target.x-r.x,target.z-r.z).length()<r.y: return true
+	# Photoreal tier: the sea cliff and the stacks, where they stand in the
+	# water (the open water round them stays open).
+	if _coast_kit and _kit_blocks(target): return true
 	return false
 func ambience()->Dictionary:
 	return {'birds':-25.0,'wind':-15.0,'shore':-7.0,
@@ -149,6 +152,13 @@ var _basalt:={}
 ## Photoreal tier: whether the coast kit's cliff and stacks stand here (the
 ## kit is on disk), so the loose rocks leave their ground to them.
 var _coast_kit:=false
+## Photoreal tier, for cast_blocked: where the water's surface cuts the coast
+## kit (_kit_section). The cliff: how far behind its face line (local z) the
+## rock meets the water, in 0.5 m steps along its 20 m run from local x -10
+## (0 where it stands on land there). Each stack: [middle, its reach from the
+## middle in 24 directions].
+var _cliff_face:=PackedFloat32Array()
+var _stack_rims:=[]
 
 func _basalt_ready()->bool:
 	return scanned and not _basalt.is_empty()
@@ -351,6 +361,16 @@ func coast_kit():
 		cliff.append(part)
 	_kit_seat(cliff)
 	for part in cliff: _kit_add(kit,part,400.0)
+	_cliff_face.resize(40)
+	_cliff_face.fill(INF)
+	var back:=Basis(Vector3.UP,-CLIFF.y)
+	for part in cliff:
+		for p in _kit_section(part,0.0):
+			var l:=back*Vector3(p.x-CLIFF.x,0,p.y-CLIFF.z)
+			var bin:=floori((l.x+10.0)/.5)
+			if bin>=0 and bin<40: _cliff_face[bin]=minf(_cliff_face[bin],l.z)
+	for bin in 40:
+		if _cliff_face[bin]==INF: _cliff_face[bin]=0.0
 	solid_at(Transform3D(turn,face+turn*Vector3(0,cliff[0].position.y+3.5,CLIFF_DEEP*.5)),Vector3(20,7,CLIFF_DEEP))
 	for i in STACKS.size():
 		var at:Vector3=STACKS[i]
@@ -360,7 +380,18 @@ func coast_kit():
 		stack.position=Vector3(at.x,0,at.z)
 		_kit_seat([stack])
 		_kit_add(kit,stack,400.0)
-		_sea_rocks.append(Vector3(at.x,2.4*at.y/7.4,at.z))
+		var rim:=PackedFloat32Array()
+		rim.resize(24)
+		rim.fill(0.0)
+		for p in _kit_section(stack,0.0):
+			var to:=p-Vector2(at.x,at.z)
+			var bin:=posmod(floori((to.angle()+PI)/TAU*24.0),24)
+			rim[bin]=maxf(rim[bin],to.length())
+		# A direction no edge of the section crossed takes its neighbours'.
+		var filled:=rim.duplicate()
+		for bin in 24:
+			if rim[bin]==0.0: filled[bin]=maxf(rim[posmod(bin-1,24)],rim[(bin+1)%24])
+		_stack_rims.append([Vector2(at.x,at.z),filled])
 		solid(Vector3(at.x,stack.position.y+at.y*.5,at.z),Vector3(3.4*at.y/7.4,at.y,3.0*at.y/7.4))
 
 ## Lets the pieces down together until every foot of each stands at least 5 cm
@@ -377,6 +408,43 @@ func _kit_add(kit,piece:Node3D,far:float)->void:
 	piece.add_to_group(&'coast_kit')
 	kit.wet(piece,0.0,.25)
 	for mesh:MeshInstance3D in piece.find_children('*','MeshInstance3D',true,false): mesh.visibility_range_end=far
+
+## Where the water's surface (y level) cuts a piece: the points, (x, z) in
+## the place's space, where the edges of its triangles cross it.
+func _kit_section(piece:Node3D,level:float)->PackedVector2Array:
+	var out:=PackedVector2Array()
+	for mesh:MeshInstance3D in piece.find_children('*','MeshInstance3D',true,false):
+		var xf:=mesh.global_transform
+		for surface in mesh.mesh.get_surface_count():
+			var arrays:=mesh.mesh.surface_get_arrays(surface)
+			var points:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+			var order:=PackedInt32Array()
+			if arrays[Mesh.ARRAY_INDEX]!=null: order=arrays[Mesh.ARRAY_INDEX]
+			var count:=order.size() if not order.is_empty() else points.size()
+			for t in range(0,count-2,3):
+				var corner:Array[Vector3]=[]
+				for e in 3: corner.append(xf*points[order[t+e] if not order.is_empty() else t+e])
+				for e in 3:
+					var a:=corner[e]
+					var b:=corner[(e+1)%3]
+					if (a.y-level)*(b.y-level)<0.0:
+						var q:=a.lerp(b,(level-a.y)/(b.y-a.y))
+						out.append(Vector2(q.x,q.z))
+	return out
+
+## Whether a cast landing at target would land on the cliff or a stack: behind
+## the line where the cliff meets the water, or inside a stack's outline at
+## the water's surface.
+func _kit_blocks(target:Vector3)->bool:
+	if not _cliff_face.is_empty():
+		var l:=Basis(Vector3.UP,-CLIFF.y)*Vector3(target.x-CLIFF.x,0,target.z-CLIFF.z)
+		var bin:=floori((l.x+10.0)/.5)
+		if bin>=0 and bin<40 and l.z>_cliff_face[bin] and l.z<CLIFF_DEEP+.5: return true
+	for r in _stack_rims:
+		var to:Vector2=Vector2(target.x,target.z)-r[0]
+		var rim:PackedFloat32Array=r[1]
+		if to.length()<rim[posmod(floori((to.angle()+PI)/TAU*24.0),24)]: return true
+	return false
 
 ## Whether the coast kit stands within reach metres of (x, z): the cliff from
 ## its face to CLIFF_DEEP inland, or a stack.

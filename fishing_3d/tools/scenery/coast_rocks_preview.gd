@@ -8,7 +8,12 @@ extends SceneTree
 ## node's height with a splash line above it, and that it reaches from under
 ## the water to above it, so the water's own lapping edge foams round it; and
 ## that nothing is planted in the wave band (Blade or NatureFoliage plants
-## where the shore distance is between -3 and 3 m). Given a PNG, it also
+## where the shore distance is between -3 and 3 m); and that a cast is refused
+## on the rock but not on the open water round it (JejuRocks._kit_blocks, fitted
+## to where the water's surface cuts each piece): Dots' pair, a landing on the
+## cliff (CAST_REFUSED) refused and open water off it (CAST_OPEN) allowed, and
+## along every 0.5 m of the cliff's water line and each stack's outline, a
+## point inside refused and one 75 cm out left open by the kit. Given a PNG, it also
 ## draws each piece from the sea and the spawn view, one cell each, which
 ## takes minutes on a software renderer; without one it draws nothing (3D
 ## off), as the web gate runs it. Needs a window, so on a shared PC run it
@@ -16,12 +21,18 @@ extends SceneTree
 ## COAST_ROCKS_PIECE <name> at=<x>,<z> touch=<n>/<feet> gaps=<m,...>,
 ## COAST_ROCKS jeju_rocks pieces=<n> least=<n> wet=<n> cross=<n> planted=<n>
 ## (it fails under 3 feet touching, with any piece dry, out of the water or
-## clear of it, or with any plant in the wave band) and COAST_ROCKS OK.
+## clear of it, or with any plant in the wave band),
+## COAST_ROCKS_CAST jeju_rocks target=<refused|open> control=<refused|open> inside=<n>/<n> open=<n>/<n>
+## (it fails unless the target is refused, the control open and every point as
+## it should be) and COAST_ROCKS OK.
 const MapCatalog := preload('res://maps/MapCatalog.gd')
 const ShoreLap := preload('res://tools/scenery/ShoreLap.gd')
 const PLACE := 'jeju_rocks'
 const CELL := Vector2i(800, 450)
 const PLANTS := ['res://maps/Blade.gdshader', 'res://maps/photoreal/NatureFoliage.gdshader']
+## Dots' pair on #209: a landing on the cliff, and open water off it.
+const CAST_REFUSED := Vector3(53.695, 0, -4.354)
+const CAST_OPEN := Vector3(36, 0, -12)
 
 
 func _initialize() -> void:
@@ -105,6 +116,8 @@ func _run() -> void:
 	if planted > 0:
 		printerr("coast_rocks_preview: plants stand in the wave band")
 		ok = false
+	if world.scanned and not pieces.is_empty() and not _cast(world):
+		ok = false
 	if ok and draw:
 		ok = await _draw(world, pieces, args[0])
 	root.remove_child(world)
@@ -113,6 +126,51 @@ func _run() -> void:
 	if ok:
 		print("COAST_ROCKS OK")
 	quit(0 if ok else 1)
+
+
+## Whether casts are refused on the kit's rock and not on the water round it.
+func _cast(world) -> bool:
+	var target: bool = world.cast_blocked(CAST_REFUSED)
+	var control: bool = world.cast_blocked(CAST_OPEN)
+	var inside := 0
+	var inside_of := 0
+	var open := 0
+	var open_of := 0
+	var cliff: Vector3 = world.get_script().get_script_constant_map()['CLIFF']
+	var turn := Basis(Vector3.UP, cliff.y)
+	var face := Vector3(cliff.x, 0, cliff.z)
+	var line: PackedFloat32Array = world._cliff_face
+	for bin in line.size():
+		if line[bin] == 0.0:
+			continue  # the cliff stands on land there
+		var x := -10.0 + bin * .5 + .25
+		inside_of += 1
+		open_of += 1
+		if world.cast_blocked(face + turn * Vector3(x, 0, line[bin] + .25)):
+			inside += 1
+		if not world._kit_blocks(face + turn * Vector3(x, 0, line[bin] - .75)):
+			open += 1
+	for r: Array in world._stack_rims:
+		var rim: PackedFloat32Array = r[1]
+		for bin in rim.size():
+			if rim[bin] <= 0.0:
+				continue
+			var way := Vector2.from_angle((bin + .5) / rim.size() * TAU - PI)
+			var mid: Vector2 = r[0]
+			var near := mid + way * rim[bin] * .6
+			var far := mid + way * (rim[bin] + .75)
+			inside_of += 1
+			open_of += 1
+			if world.cast_blocked(Vector3(near.x, 0, near.y)):
+				inside += 1
+			if not world._kit_blocks(Vector3(far.x, 0, far.y)):
+				open += 1
+	print("COAST_ROCKS_CAST %s target=%s control=%s inside=%d/%d open=%d/%d" % [PLACE,
+		"refused" if target else "open", "refused" if control else "open", inside, inside_of, open, open_of])
+	var ok := target and not control and inside == inside_of and open == open_of and inside_of > 0
+	if not ok:
+		printerr("coast_rocks_preview: a cast lands on the coast kit's rock, or open water round it is refused")
+	return ok
 
 
 ## One cell per piece, seen from the sea 28 m off it, and the spawn view.
