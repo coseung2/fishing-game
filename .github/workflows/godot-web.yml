@@ -57,7 +57,11 @@ jobs:
   fight-video:
     if: (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && (github.head_ref == 'exp/tug-fight' || github.ref_name == 'exp/tug-fight')
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [small_A, big_A, big_B, big_C1, big_C2]
     steps:
       - name: Check out the event revision with project LFS assets
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -74,14 +78,14 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends xvfb xauth libgl1-mesa-dri libgl1 libegl1 libglx-mesa0 ffmpeg
-      - name: Film the small fish (A) and one big fish on one seed (A, B, C1, C2)
-        timeout-minutes: 75
-        run: python3 -I ci/godot_web_gate.py --fight-video ci-fight
+      - name: Film one tug fight case (small fish A; big fish A, B, C1, C2 on one seed)
+        timeout-minutes: 45
+        run: python3 -I ci/godot_web_gate.py --fight-video ci-fight --fight-case "${{ matrix.case }}"
       - name: Keep the films and their input logs for review
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: fight
+          name: fight-${{ matrix.case }}
           path: |
             ci-fight/*.mp4
             ci-fight/*.avi

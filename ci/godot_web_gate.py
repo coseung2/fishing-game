@@ -509,7 +509,10 @@ FIGHT_SIZE, FIGHT_FPS = "960x540", "20"
 FIGHT_RESULT = r"(landed|line_break|hook_pulled|slack_off|spool_out)"
 
 
-def fight_videos(work, out):
+def fight_videos(work, out, only=()):
+    cases = [(case, limit) for case, limit in FIGHT_CASES if not only or case in only]
+    if not cases:
+        raise SystemExit(f"No fight case among {only}")
     project = work / "fishing_3d"
     env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"),
            "PATH": os.defpath, "LANG": "C.UTF-8"}
@@ -518,7 +521,7 @@ def fight_videos(work, out):
     run("--import", limit=600)
     out.mkdir(parents=True, exist_ok=True)
     encoder = shutil.which("ffmpeg")
-    for case, limit in FIGHT_CASES:
+    for case, limit in cases:
         film = out / f"fight_{case}.avi"
         log = run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",
                   "--resolution", FIGHT_SIZE, "--write-movie", str(film), "--fixed-fps", FIGHT_FPS,
@@ -535,7 +538,7 @@ def fight_videos(work, out):
             film.unlink()
             film = mp4
         print(f"{film.name} {film.stat().st_size:,} bytes")
-    print("FIGHT_VIDEOS", len(FIGHT_CASES), "films" + ("" if encoder else " (AVI, no ffmpeg)"))
+    print("FIGHT_VIDEOS", len(cases), "films" + ("" if encoder else " (AVI, no ffmpeg)"))
 
 
 def main():
@@ -547,6 +550,8 @@ def main():
                         help="Also compile every shader on Forward+ and Compatibility (needs xvfb-run and Mesa)")
     parser.add_argument("--fight-video", type=Path, metavar="DIR",
                         help="Only film the tug fight cases into DIR (needs xvfb-run and Mesa; ffmpeg makes MP4)")
+    parser.add_argument("--fight-case", action="append", default=[], choices=[c for c, _ in FIGHT_CASES],
+                        help="With --fight-video, film only this case (repeatable)")
     args = parser.parse_args()
     if args.look and not args.shaders:
         parser.error("--look needs --shaders")
@@ -555,7 +560,7 @@ def main():
         copy_project(work)
         if args.fight_video:
             install(work, args.archives, templates=False)
-            fight_videos(work, args.fight_video.resolve())
+            fight_videos(work, args.fight_video.resolve(), tuple(args.fight_case))
             return
         # Seconds, before the engine download: the swell's and the swash's two
         # copies agree.
