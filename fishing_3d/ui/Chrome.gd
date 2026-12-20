@@ -519,6 +519,9 @@ func route_play(e:InputEvent) -> bool:
 	else:
 		return false
 	if e.is_canceled():
+		# Only a contact this chrome owns ends here; a cancel of the fishing
+		# hand or the pointer goes on to the game's own reset.
+		if not _contacts.has(channel): return false
 		_contacts.erase(channel)
 		if _contacts.is_empty(): _armed=''
 		return true
