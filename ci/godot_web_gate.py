@@ -461,29 +461,25 @@ def verify(work, shaders=False, look=None):
                         *([r"(?m)^SHORE_SURF estuary_breakwater on the swell$"]
                           if "estuary_breakwater" in SHORE_PLACES else []),
                         rf"(?m)^SHORE_SWASH {len(SHORE_PLACES)} places OK$"])
-            # Jeju's coast kit (sea cliff and stacks), the place built whole:
-            # every piece on 3 or more points of the drawn ground, wet to the
-            # water's height and standing through it, nothing planted in the
-            # wave band, and a cast refused on its rock (Dots' target on the
-            # cliff) but not on the open water round it (the control).
-            # Checked, not drawn, as above.
+            # Independent Jeju masses, not a cliff slab. Their entire underwater
+            # footprints must be disjoint while dry sections join. All shape and
+            # cast controls are checked against the visible triangles.
             run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
                 "--script", "tools/scenery/coast_rocks_preview.gd",
                 display=True, limit=300,
-                marker=[r"(?m)^COAST_ROCKS jeju_rocks pieces=4 least=[345] wet=4 cross=4 planted=0$",
-                        r"(?m)^COAST_ROCKS_ENDS jeju_rocks pieces=13 least=[345] wet=13 west=7 east=6$",
+                marker=[r"(?m)^COAST_ROCKS jeju_rocks pieces=20 least=[345] wet=20 cross=6 planted=0$",
+                        r"(?m)^COAST_ROCKS_LAYOUT jeju_rocks masses=8 ends=10 depth=\S+ widest=\S+ dry_joins=\d+ wet_pairs=\d+ wet_overlap=0 gap=\S+ control=true$",
+                        r"(?m)^COAST_ROCKS_RIMS jeju_rocks closed=(\d+)/\1$",
                         r"(?m)^COAST_ROCKS_WEST jeju_rocks inside=refused control=open rock=yes water=yes$",
                         r"(?m)^COAST_ROCKS_CAST jeju_rocks target=refused control=open inside=(\d+)/\1 open=(\d+)/\2$",
-                        r"(?m)^COAST_ROCKS_WALK jeju_rocks hulls=7 blocked=7/7 clear=56/56$",
-                        r"(?m)^COAST_ROCKS_CUT jeju_rocks ends=2 steps=6/6 water=2/2 kept=2/2$",
-                        r"(?m)^COAST_ROCKS_CLIFF_WALK jeju_rocks blocked=(\d+)/\1 clear=\1/\1$",
+                        r"(?m)^COAST_ROCKS_WALK jeju_rocks hulls=14 blocked=112/112 clear=112/112 rays=112/112$",
                         r"(?m)^COAST_ROCKS_FALLBACK jeju_rocks drop=jeju_shard_b kit=0 ends=0 left=0 laid=(\d+)/\1$",
                         r"(?m)^COAST_ROCKS OK$"])
             # Physical W through the dry west approach, plus matched rays against
             # the visible west shoulder (not its former enclosing convex hull).
             run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
                 "--script", "tools/scenery/jeju_end0_walk.gd", display=True, limit=300,
-                marker=[r"(?m)^JEJU_END0_MATERIAL pieces=17 local=true$",
+                marker=[r"(?m)^JEJU_END0_MATERIAL pieces=20 local=true$",
                         r"(?m)^JEJU_END0_CAPSULE samples=150 axis=\d+\.\d+ radius=0\.320 clear=true$",
                         r"(?m)^JEJU_END0 jeju_rocks rays=5/5 empty=3 solid=2 W=true dry=true$"])
         run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",

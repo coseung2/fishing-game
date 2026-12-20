@@ -236,36 +236,6 @@
         1.8
       ]
     },
-    "jeju_cliff_0": {
-      "kind": "rock",
-      "from": "bakeRock cliff coastal seed 7 module 0 detail 0.1",
-      "triangles": 3418,
-      "min": [
-        -5,
-        -0.7,
-        -2
-      ],
-      "max": [
-        5,
-        7.45,
-        2.38
-      ]
-    },
-    "jeju_cliff_1": {
-      "kind": "rock",
-      "from": "bakeRock cliff coastal seed 7 module 1 detail 0.1",
-      "triangles": 3418,
-      "min": [
-        -5,
-        -0.7,
-        -2
-      ],
-      "max": [
-        5,
-        7.29,
-        2.42
-      ]
-    },
     "jeju_shoulder_a": {
       "kind": "rock",
       "from": "bakeRock stack coastal seed 3 detail 0.1 size 4.4x5.6x4.2",

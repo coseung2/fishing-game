@@ -87,19 +87,18 @@ func _run() -> void:
 	var coast_mat:ShaderMaterial
 	var pieces := 0
 	var material_ok := stock.shader.resource_path=='res://maps/photoreal/NatureRock.gdshader'
-	for group in [&'coast_kit', &'coast_kit_ends']:
-		for piece:Node3D in get_nodes_in_group(group):
-			pieces += 1
-			for mesh:MeshInstance3D in piece.find_children('*','MeshInstance3D',true,false):
-				var mat:=mesh.material_override as ShaderMaterial
-				if mat==null or mat==stock or mat.shader==null:
-					material_ok=false
-					continue
-				if coast_mat==null: coast_mat=mat
-				material_ok=material_ok and mat==coast_mat and mat.shader.resource_path=='res://maps/photoreal/JejuBasalt.gdshader'
-				for key in ['detail','relief']:
-					var tex=mat.get_shader_parameter(key)
-					material_ok=material_ok and tex is Texture2D and tex==stock.get_shader_parameter(key)
+	for piece:Node3D in get_nodes_in_group(&'coast_kit'):
+		pieces += 1
+		for mesh:MeshInstance3D in piece.find_children('*','MeshInstance3D',true,false):
+			var mat:=mesh.material_override as ShaderMaterial
+			if mat==null or mat==stock or mat.shader==null:
+				material_ok=false
+				continue
+			if coast_mat==null: coast_mat=mat
+			material_ok=material_ok and mat==coast_mat and mat.resource_path=='res://maps/photoreal/JejuBasaltPbr.tres' and mat.shader.resource_path=='res://maps/RockTriplanar.gdshader'
+			for key in ['rock_albedo','rock_normal','rock_aor']:
+				var tex:=mat.get_shader_parameter(key) as Texture2D
+				material_ok=material_ok and tex!=null and tex.resource_path.begins_with('res://assets/photoreal/jeju/')
 	print('JEJU_END0_MATERIAL pieces=%d local=%s' % [pieces,str(material_ok)])
 	var faces := PackedVector3Array()
 	for mesh:MeshInstance3D in end.find_children('*','MeshInstance3D',true,false):
@@ -200,7 +199,7 @@ func _run() -> void:
 	var no_clip:=min_axis>=capsule.radius-CAPSULE_TOL
 	var met_visible:=min_axis<=capsule.radius+.02
 	print('JEJU_END0_CAPSULE samples=%d axis=%.4f radius=%.3f clear=%s' % [samples,min_axis,capsule.radius,str(no_clip)])
-	var ok:=no_clip and met_visible and material_ok and pieces==17 and aligned==5 and clear==3 and contact==2 and advanced and dry and pressed and saw_contact and destination_y<-.65
+	var ok:=no_clip and met_visible and material_ok and pieces==20 and aligned==5 and clear==3 and contact==2 and advanced and dry and pressed and saw_contact and destination_y<-.65
 	print('JEJU_END0_WALK east=%.3f nearest=%.3f final=%s terrain=%.3f shoulder=%s' % [turn.x-start.x,closest,str(route_end),destination_y,str(saw_contact)])
 	print('JEJU_END0 %s rays=%d/5 empty=%d solid=%d W=%s dry=%s' % [PLACE,aligned,clear,contact,str(advanced and pressed),str(dry)])
 	quit(0 if ok else 1)

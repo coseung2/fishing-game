@@ -34,10 +34,9 @@ const VEGETATION = [
   { id: "oak", preset: "oak", seed: 1 },
   { id: "cedar", preset: "redcedar", seed: 1 },
 ];
-// Jeju's coast (the photoreal tier of JejuRocks.gd): dark basalt on the
-// shared granite scans, so it adds no texture. Two sea stacks, two modules
-// of one cliff (same seed, module 0 and 1 at 10 m) that join without a seam,
-// and the shoulders and fragments that step its ends down to the ground.
+// Jeju's coast reuses freestanding stacks, shoulder shapes and chips.
+// JejuRocks assembles them with different depths, tilts and scales. Do not
+// bake a longitudinal cliff carrier; each volume has its own water section.
 const JEJU = {
   biome: "coastal",
   detail: 0.1,
@@ -50,10 +49,7 @@ const ROCKS = [
   { id: "slab_moss", form: "slab", biome: "forest", seed: 3 },
   { id: "jeju_stack_a", form: "stack", seed: 1, ...JEJU },
   { id: "jeju_stack_b", form: "stack", seed: 2, ...JEJU },
-  { id: "jeju_cliff_0", form: "cliff", seed: 7, module: 0, offset: [0, 0, 0], ...JEJU },
-  { id: "jeju_cliff_1", form: "cliff", seed: 7, module: 1, offset: [10, 0, 0], ...JEJU },
-  // The cliff's two ends, which the generator leaves as cut faces: a stepped
-  // shoulder of basalt and a lower one, and loose fragments round their feet.
+  // High and low shoulders and loose chips for the interlocked coast.
   { id: "jeju_shoulder_a", form: "stack", seed: 3, size: [4.4, 5.6, 4.2], ...JEJU },
   { id: "jeju_shoulder_b", form: "stack", seed: 4, size: [3.8, 3.2, 3.6], ...JEJU },
   { id: "jeju_shard_a", form: "boulder", seed: 5, size: [1.2, 0.8, 1.0], ...JEJU, detail: 0 },

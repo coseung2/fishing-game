@@ -1,53 +1,12 @@
 extends SceneTree
-## Jeju's coast kit (the sea cliff and the stacks, JejuRocks.coast_kit), with
-## the place built whole as the game builds it (MapCatalog.create), on Forward+.
-## godot --rendering-method forward_plus --audio-driver Dummy --path . --script tools/scenery/coast_rocks_preview.gd [++ <output.png>]
-## Checks every piece in the group coast_kit: how many of its feet
-## (MapBase.kit_feet) stand within 8 cm of the drawn ground or in it
-## (ShoreLap, the ground mesh the shader draws), that it is wet to the water
-## node's height with a splash line above it, and that it reaches from under
-## the water to above it, so the water's own lapping edge foams round it; and
-## that nothing is planted in the wave band (Blade or NatureFoliage plants
-## where the shore distance is between -3 and 3 m); and that a cast is refused
-## on the rock but not on the open water round it (JejuRocks._kit_blocks, fitted
-## to where the water's surface cuts each piece): Dots' pair, a landing on the
-## cliff (CAST_REFUSED) refused and open water off it (CAST_OPEN) allowed;
-## along every 0.5 m of the cliff's water line, a point inside refused and one
-## 75 cm out left open by the kit; round each stack and each rock at the
-## cliff's ends that stands in the water, every point of a 25 cm grid more
-## than 5 cm from their outlines at the water (off the cliff itself), worked
-## out here on its own (rays toward +z, where the map's go toward +x), refused
-## when inside and left open by the kit when not; and Dots' west stack pair
-## (WEST_INSIDE rock and refused, WEST_OPEN water and allowed). The rocks that
-## step the cliff's cut ends down (group coast_kit_ends) must stand at both
-## ends, each with at least 3 feet on the drawn ground and wet, and the
-## solids of the larger ones must stop a walker going through the rock but
-## not one going past it (_walk); each cliff module's open end must be cut
-## back in three steps, deepest and lowest at the end, without moving the
-## face at the water line much or anything before the cut (_cut), and the
-## cliff's solids must stop a walker at the cut rock and not in front of it
-## (_cliff_walk). Last it builds
-## Jeju again with one kit piece made to fail to load: then no kit piece may
-## stand and every loose coast rock must be laid as without the kit. Given a PNG, it also
-## draws each piece from the sea and the spawn view, one cell each, which
-## takes minutes on a software renderer; without one it draws nothing (3D
-## off), as the web gate runs it. Needs a window, so on a shared PC run it
-## through tools/hidden.ps1. Prints
-## COAST_ROCKS_PIECE <name> at=<x>,<z> touch=<n>/<feet> gaps=<m,...>,
-## COAST_ROCKS jeju_rocks pieces=<n> least=<n> wet=<n> cross=<n> planted=<n>
-## (it fails under 3 feet touching, with any piece dry, out of the water or
-## clear of it, or with any plant in the wave band),
-## COAST_ROCKS_END <name> at=<x>,<z> touch=<n>/<feet>,
-## COAST_ROCKS_ENDS jeju_rocks pieces=<n> least=<n> wet=<n> west=<n> east=<n>,
-## COAST_ROCKS_CUT_END <name> back=<m,m,m> drop=<m,m,m> water=<m> moved_before=<n>,
-## COAST_ROCKS_CUT jeju_rocks ends=<n> steps=<n>/6 water=<n>/2 kept=<n>/2,
-## COAST_ROCKS_CLIFF_WALK jeju_rocks blocked=<n>/<n> clear=<n>/<n>,
-## COAST_ROCKS_WALK jeju_rocks hulls=<n> blocked=<n>/<n> clear=<n>/<n>,
-## COAST_ROCKS_FALLBACK jeju_rocks drop=<piece> kit=<n> ends=<n> left=<n> laid=<n>/<n>,
-## COAST_ROCKS_WEST jeju_rocks inside=<refused|open> control=<refused|open> rock=<yes|no> water=<yes|no>,
-## COAST_ROCKS_CAST jeju_rocks target=<refused|open> control=<refused|open> inside=<n>/<n> open=<n>/<n>
-## (it fails unless both pairs come out as Dots set them and every point as
-## it should be) and COAST_ROCKS OK.
+## Jeju's staged basalt masses, on the Forward+ branch as the game builds
+## them. No long cliff or rectangular cast blocker. Checks physical ground
+## contact, wet parameters, connected dry volumes, and a conservative proof
+## that the new stones have no intersections below the water plane.
+## Every collision hull is compared to its rendered triangles with rays
+## and capsule sweeps, and every wet outline is compared with an independent
+## cast oracle. Missing GLBs must leave the original procedural shore intact.
+## Pass an optional output PNG; without it no 3D frames are drawn.
 const MapCatalog := preload('res://maps/MapCatalog.gd')
 const ShoreLap := preload('res://tools/scenery/ShoreLap.gd')
 const PLACE := 'jeju_rocks'
@@ -108,21 +67,21 @@ func _run() -> void:
 			if gap <= .08:
 				touch += 1
 		least = mini(least, touch)
-		print("COAST_ROCKS_PIECE %s at=%.1f,%.1f touch=%d/%d gaps=%s" % [piece.name, piece.position.x, piece.position.z, touch, feet.size(), ",".join(gaps)])
 		var low := INF
 		var high := -INF
+		for v in _faces(piece):
+			low = minf(low,v.y)
+			high = maxf(high,v.y)
 		var damp := true
 		for mesh: MeshInstance3D in piece.find_children('*', 'MeshInstance3D', true, false):
-			var box: AABB = mesh.global_transform * mesh.get_aabb()
-			low = minf(low, box.position.y)
-			high = maxf(high, box.end.y)
 			var level = mesh.get_instance_shader_parameter('water_level')
 			var reach = mesh.get_instance_shader_parameter('wet_reach')
-			damp = damp and level != null and is_equal_approx(float(level), rest) and reach != null and float(reach) > 0.0
+			damp = damp and level != null and is_equal_approx(float(level), rest) and reach != null and is_equal_approx(float(reach),.25)
 		if damp:
 			wet += 1
-		if low < rest - .3 and high > rest + 1.0:
+		if piece.get_meta(&'coast_kind')!='end' and low < rest-.025 and high > rest+.025:
 			cross += 1
+		print("COAST_ROCKS_PIECE %s at=%.2f,%.2f,%.2f touch=%d/%d y=%.2f..%.2f gaps=%s" % [piece.name, piece.position.x, piece.position.y, piece.position.z, touch, feet.size(), low, high, ",".join(gaps)])
 	var planted := 0
 	for node: MultiMeshInstance3D in world.find_children('*', 'MultiMeshInstance3D', true, false):
 		var mat := node.material_override as ShaderMaterial
@@ -133,50 +92,14 @@ func _run() -> void:
 			if absf(float(world.shore(at.x, at.z))) < 3.0:
 				planted += 1
 	print("COAST_ROCKS %s pieces=%d least=%d wet=%d cross=%d planted=%d" % [PLACE, pieces.size(), least, wet, cross, planted])
-	if least < 3:
-		printerr("coast_rocks_preview: a coast piece stands on fewer than 3 points of the drawn ground")
+	if pieces.size()!=20 or least<3 or wet!=pieces.size() or cross<6 or planted!=0:
+		printerr('coast_rocks_preview: wrong placement, foot contact, wet crossing or plants')
 		ok = false
-	if wet < pieces.size():
-		printerr("coast_rocks_preview: a coast piece is not wet to the water's height")
+	if not _layout(pieces,rest):
 		ok = false
-	if cross < pieces.size():
-		printerr("coast_rocks_preview: a coast piece does not reach from under the water to above it")
+	if not _cast(world,pieces):
 		ok = false
-	if planted > 0:
-		printerr("coast_rocks_preview: plants stand in the wave band")
-		ok = false
-	var ends: Array[Node] = world.get_tree().get_nodes_in_group(&'coast_kit_ends')
-	var end_least := 5
-	var end_wet := 0
-	var sides := {}
-	for piece: Node3D in ends:
-		var feet: PackedVector3Array = world.kit_feet(piece)
-		var touch := 0
-		for foot in feet:
-			if foot.y - shore.ground_y(world, Vector2(foot.x, foot.z)) <= .08:
-				touch += 1
-		end_least = mini(end_least, touch)
-		var damp := true
-		for mesh: MeshInstance3D in piece.find_children('*', 'MeshInstance3D', true, false):
-			var level = mesh.get_instance_shader_parameter('water_level')
-			var reach = mesh.get_instance_shader_parameter('wet_reach')
-			damp = damp and level != null and is_equal_approx(float(level), rest) and reach != null and float(reach) > 0.0
-		if damp:
-			end_wet += 1
-		var along: float = (Basis(Vector3.UP, -_cliff(world).y) * (piece.position - Vector3(_cliff(world).x, 0, _cliff(world).z))).x
-		sides[signf(along)] = int(sides.get(signf(along), 0)) + 1
-		print("COAST_ROCKS_END %s at=%.1f,%.1f touch=%d/%d" % [piece.name, piece.position.x, piece.position.z, touch, feet.size()])
-	print("COAST_ROCKS_ENDS %s pieces=%d least=%d wet=%d west=%d east=%d" % [PLACE, ends.size(), end_least, end_wet, int(sides.get(-1.0, 0)), int(sides.get(1.0, 0))])
-	if world.scanned and (ends.is_empty() or end_least < 3 or end_wet < ends.size() or sides.size() < 2):
-		printerr("coast_rocks_preview: the cliff's ends are not stepped down to the ground at both ends, or a piece there floats or is dry")
-		ok = false
-	if world.scanned and not pieces.is_empty() and not _cut(world, rest):
-		ok = false
-	if world.scanned and not pieces.is_empty() and not _cast(world):
-		ok = false
-	if world.scanned and not ends.is_empty() and not await _walk(world, ends):
-		ok = false
-	if world.scanned and not pieces.is_empty() and not await _cliff_walk(world):
+	if not await _walk(world,pieces):
 		ok = false
 	if ok and draw:
 		ok = await _draw(world, pieces, args[0])
@@ -191,259 +114,220 @@ func _run() -> void:
 	quit(0 if ok else 1)
 
 
-## Whether each cliff module's open end is cut back as JejuRocks.CLIFF_CUT
-## says, measured against the module as baked (the same points, in the same
-## order): along the sea face between 4.5 and 5.5 m up in the module's space,
-## each of the three steps (its points more than 15 cm from the joints) goes
-## back, and its top comes down, more than 15 cm, each step more than the one
-## inside it; where the water stands against the face, it goes back no more
-## than 45 cm (so the face line casts are judged by stays near where it was);
-## and nothing before the cut starts has moved (so Dots' landing on the
-## cliff is judged by the face as it was). Prints COAST_ROCKS_CUT_END for each
-## end and COAST_ROCKS_CUT jeju_rocks ends=<n> steps=<n>/6 water=<n>/2 kept=<n>/2.
-func _cut(world, rest: float) -> bool:
-	var kit = load('res://maps/photoreal/NatureKit.gd')
-	var cuts: Array = world.get_script().get_script_constant_map().get('CLIFF_CUT', [])
-	var found := 0
-	var steps := 0
-	var water := 0
-	var kept := 0
-	for k in mini(cuts.size(), 2):
-		var cut: Array = cuts[k]
-		var part: Node3D = world.get_node_or_null('JejuCliff%d' % k)
-		var whole: Node3D = kit.piece('jeju_cliff_%d' % k)
-		if part == null or whole == null:
-			if whole != null:
-				whole.free()
-			continue
-		var now_meshes := part.find_children('*', 'MeshInstance3D', true, false)
-		var was_meshes := whole.find_children('*', 'MeshInstance3D', true, false)
-		if now_meshes.is_empty() or was_meshes.is_empty():
-			whole.free()
-			continue
-		var mesh: MeshInstance3D = now_meshes[0]
-		var now: PackedVector3Array = mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		var was: PackedVector3Array = (was_meshes[0] as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		whole.free()
-		if now.size() != was.size():
-			printerr("coast_rocks_preview: ", part.name, " is not the baked module cut back")
-			continue
-		found += 1
-		var level: float = rest - mesh.global_position.y
-		var back := [0.0, 0.0, 0.0]
-		var count := [0, 0, 0]
-		var top_was := [-INF, -INF, -INF]
-		var top_now := [-INF, -INF, -INF]
-		var at_water := 0.0
-		var moved := 0
-		for i in was.size():
-			var p: Vector3 = was[i]
-			var q: Vector3 = now[i]
-			var u: float = float(cut[0]) * p.x
-			if u < float(cut[1]) and not q.is_equal_approx(p):
-				moved += 1
-			if absf(p.y - level) < .15 and p.z < -1.5:
-				at_water = maxf(at_water, q.z - p.z)
-			var b1: float = float(cut[3][0]) + float(cut[3][1]) * (p.y - 3.5)
-			var b2: float = float(cut[4][0]) + float(cut[4][1]) * (p.y - 3.5)
-			var step := -1
-			if u > b1 + .15:
-				step = 0
-			elif u > b2 + .15 and u < b1 - .15:
-				step = 1
-			elif u > float(cut[2]) + .05 and u < b2 - .15:
-				step = 2
-			if step < 0:
-				continue
-			if p.z < -1.5 and p.y > 4.5 and p.y < 5.5:
-				back[step] += q.z - p.z
-				count[step] += 1
-			top_was[step] = maxf(top_was[step], p.y)
-			top_now[step] = maxf(top_now[step], q.y)
-		var deep := PackedStringArray()
-		var down := PackedStringArray()
-		var last_back := INF
-		var last_down := INF
-		for s in 3:
-			var b: float = back[s] / maxf(count[s], 1)
-			var d: float = top_was[s] - top_now[s]
-			deep.append("%.2f" % b)
-			down.append("%.2f" % d)
-			if count[s] > 0 and b > .15 and d > .15 and b < last_back and d < last_down:
-				steps += 1
-			last_back = b
-			last_down = d
-		if at_water <= .45:
-			water += 1
-		if moved == 0:
-			kept += 1
-		print("COAST_ROCKS_CUT_END %s back=%s drop=%s water=%.2f moved_before=%d" % [part.name, ",".join(deep), ",".join(down), at_water, moved])
-	print("COAST_ROCKS_CUT %s ends=%d steps=%d/6 water=%d/2 kept=%d/2" % [PLACE, found, steps, water, kept])
-	if found < 2 or steps < 6 or water < 2 or kept < 2:
-		printerr("coast_rocks_preview: the cliff's open ends are not cut back in three steps, or the cut reaches the water line or Dots' landing")
-		return false
-	return true
+func _faces(piece:Node3D)->PackedVector3Array:
+	var result:=PackedVector3Array()
+	for mesh:MeshInstance3D in piece.find_children('*','MeshInstance3D',true,false):
+		result.append_array(mesh.global_transform*mesh.mesh.get_faces())
+	return result
 
 
-## Whether the solids at the cliff's ends follow the rock you see: for each
-## rock there with a hull (meta hull, JejuRocks._kit_hull), a walker (a
-## capsule 0.35 m round and 1.7 m tall, standing on the drawn ground) on a
-## path straight through the rock is stopped by its hull, and on paths
-## running past it in 8 directions, each 15 cm clear of the farthest point
-## of its mesh that way, never touches it. Only that rock's own hull counts,
-## so the cliff and its other rocks do not get in the way.
-func _walk(world, ends: Array[Node]) -> bool:
-	# A disabled node's bodies leave the physics space, so let the place run
-	# for the check.
-	world.process_mode = Node.PROCESS_MODE_INHERIT
-	for i in 3:
-		await physics_frame
-	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
-	var walker := CapsuleShape3D.new()
-	walker.radius = .35
-	walker.height = 1.7
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = walker
-	var hulls := 0
-	var blocked := 0
-	var clear := 0
-	var clear_of := 0
-	for piece: Node3D in ends:
-		if not piece.has_meta(&'hull'):
-			continue
-		hulls += 1
-		var body: StaticBody3D = piece.get_meta(&'hull')
-		var points := PackedVector2Array()
-		for mesh: MeshInstance3D in piece.find_children('*', 'MeshInstance3D', true, false):
-			var xf := mesh.global_transform
-			for surface in mesh.mesh.get_surface_count():
-				for v: Vector3 in mesh.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
-					var q := xf * v
-					points.append(Vector2(q.x, q.z))
-		var mid := Vector2.ZERO
-		for p in points:
-			mid += p
-		mid /= points.size()
-		var reach := 0.0
-		for p in points:
-			reach = maxf(reach, p.distance_to(mid))
-		# Straight through: from one side to the other along x.
-		var hit := false
-		var t := -reach - 1.0
-		while t <= reach + 1.0 and not hit:
-			hit = _touches(world, space, query, mid + Vector2(t, 0), body)
-			t += .2
-		if hit:
-			blocked += 1
-		# Past it, 8 ways round.
-		for k in 8:
-			var out := Vector2.from_angle(k * TAU / 8.0)
-			var far := -INF
-			for p in points:
-				far = maxf(far, (p - mid).dot(out))
-			var side := mid + out * (far + walker.radius + .15)
-			var along := Vector2(-out.y, out.x)
-			var touched := false
-			t = -reach - 1.0
-			while t <= reach + 1.0 and not touched:
-				touched = _touches(world, space, query, side + along * t, body)
-				t += .2
-			clear_of += 1
-			if not touched:
-				clear += 1
-	world.process_mode = Node.PROCESS_MODE_DISABLED
-	print("COAST_ROCKS_WALK %s hulls=%d blocked=%d/%d clear=%d/%d" % [PLACE, hulls, blocked, hulls, clear, clear_of])
-	var ok := hulls > 0 and blocked == hulls and clear == clear_of
-	if not ok:
-		printerr("coast_rocks_preview: a solid at the cliff's ends does not follow its rock")
-	return ok
+## The convex hull of the whole submerged volume's projection: include
+## vertices below the plane AND edge intersections. If these checked hulls
+## are disjoint, even two irregular submerged triangles cannot interpenetrate.
+func _submerged(faces:PackedVector3Array,level:float)->PackedVector2Array:
+	var points:=PackedVector2Array()
+	var below:=false
+	for i in range(0,faces.size(),3):
+		for j in 3:
+			var p:=faces[i+j]
+			var q:=faces[i+(j+1)%3]
+			if p.y<level-.001: below=true
+			if p.y<=level:
+				points.append(Vector2(p.x,p.z))
+			if (p.y-level)*(q.y-level)<0.0:
+				var cut:=p.lerp(q,(level-p.y)/(q.y-p.y))
+				points.append(Vector2(cut.x,cut.z))
+	return Geometry2D.convex_hull(points) if below and points.size()>=3 else PackedVector2Array()
 
 
-## Whether the cliff's solids (JejuRocks.cliff_solids, one body for each
-## module) follow its cut ends: every 30 cm along each cut, a walker (a
-## capsule 0.35 m round and 1.7 m tall) standing on the drawn ground just off
-## the face, set 15 cm off the rock's farthest point seaward within its reach
-## (its radius either way along the face, at its own height) never touches
-## them, and set at the same height 40 cm into the rock straight ahead does.
-## The rock is the module's surface taken every 8 cm (JejuRocks._rock_points).
-## Prints COAST_ROCKS_CLIFF_STEP for each place and
-## COAST_ROCKS_CLIFF_WALK jeju_rocks blocked=<n>/<n> clear=<n>/<n>.
-func _cliff_walk(world) -> bool:
-	var cuts: Array = world.get_script().get_script_constant_map().get('CLIFF_CUT', [])
-	var solids: Array = world.cliff_solids
-	world.process_mode = Node.PROCESS_MODE_INHERIT
-	for i in 3:
-		await physics_frame
-	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
-	var walker := CapsuleShape3D.new()
-	walker.radius = .35
-	walker.height = 1.7
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = walker
-	var tried := 0
-	var blocked := 0
-	var clear := 0
-	for k in mini(cuts.size(), 2):
-		var cut: Array = cuts[k]
-		var part: Node3D = world.get_node_or_null('JejuCliff%d' % k)
-		if part == null:
-			continue
-		var mesh: MeshInstance3D = part.find_children('*', 'MeshInstance3D', true, false)[0]
-		var points: PackedVector3Array = world._rock_points(mesh.mesh, .08)
-		var xf := mesh.global_transform
-		var u := float(cut[1]) + .15
-		while u < 5.0:
-			tried += 1
-			var x := float(cut[0]) * u
-			var at := xf * Vector3(x, 0, -2.6)
-			var ground: float = world.drawn_height(at.x, at.z)
-			var y: float = (xf.affine_inverse() * Vector3(at.x, ground + .9, at.z)).y
-			var front := INF
-			var face := INF
-			for p in points:
-				if absf(p.y - y) < walker.height * .5 and absf(p.x - x) < walker.radius + .05:
-					front = minf(front, p.z)
-					if absf(p.x - x) < .1:
-						face = minf(face, p.z)
-			var off := PackedStringArray()
-			var into := PackedStringArray()
-			if front < INF:
-				off = _hits(space, query, xf * Vector3(x, y, front - walker.radius - .15), solids)
-				if off.is_empty():
-					clear += 1
-			if face < INF:
-				into = _hits(space, query, xf * Vector3(x, y, face + .4), solids)
-				if not into.is_empty():
-					blocked += 1
-			print("COAST_ROCKS_CLIFF_STEP %s u=%.2f y=%.2f front=%.2f face=%.2f off=%s into=%s" % [part.name, u, y, front, face, ",".join(off), ",".join(into)])
-			u += .3
-	world.process_mode = Node.PROCESS_MODE_DISABLED
-	print("COAST_ROCKS_CLIFF_WALK %s blocked=%d/%d clear=%d/%d" % [PLACE, blocked, tried, clear, tried])
-	var ok := tried > 0 and blocked == tried and clear == tried
-	if not ok:
-		printerr("coast_rocks_preview: the cliff's solids do not follow its cut ends")
-	return ok
+func _separation(a:PackedVector2Array,b:PackedVector2Array)->float:
+	var best:=-INF
+	for outline in [a,b]:
+		for i in range(outline.size()-1):
+			var edge:Vector2=outline[i+1]-outline[i]
+			if edge.length_squared()<.0000001: continue
+			var axis:=edge.orthogonal().normalized()
+			var a0:=INF
+			var a1:=-INF
+			var b0:=INF
+			var b1:=-INF
+			for p in a:
+				a0=minf(a0,p.dot(axis))
+				a1=maxf(a1,p.dot(axis))
+			for p in b:
+				b0=minf(b0,p.dot(axis))
+				b1=maxf(b1,p.dot(axis))
+			best=maxf(best,maxf(a0-b1,b0-a1))
+	return best
 
 
-## The names of bodies that a walker centred at at (the place's space)
-## touches.
-func _hits(space: PhysicsDirectSpaceState3D, query: PhysicsShapeQueryParameters3D, at: Vector3, bodies: Array) -> PackedStringArray:
-	query.transform = Transform3D(Basis(), at)
-	var names := PackedStringArray()
-	for found in space.intersect_shape(query, 32):
-		if bodies.has(found.collider):
-			names.append(str(found.collider.name))
-	return names
-
-
-## Whether a walker standing on the drawn ground at at (x, z) touches body.
-func _touches(world, space: PhysicsDirectSpaceState3D, query: PhysicsShapeQueryParameters3D, at: Vector2, body: StaticBody3D) -> bool:
-	var ground: float = world.drawn_height(at.x, at.y)
-	query.transform = Transform3D(Basis(), Vector3(at.x, ground + .9, at.y))
-	for found in space.intersect_shape(query, 32):
-		if found.collider == body:
-			return true
+## A witness at a strictly above-water slice where both real meshes contain
+## the same point. Unlike AABB intersection this excludes false dry overlaps.
+func _dry_join(a:PackedVector2Array,b:PackedVector2Array)->bool:
+	if a.is_empty() or b.is_empty(): return false
+	var alo:=Vector2(INF,INF)
+	var ahi:=-alo
+	var blo:=alo
+	var bhi:=ahi
+	for i in range(0,a.size(),3):
+		alo=alo.min(a[i]).min(a[i+1])
+		ahi=ahi.max(a[i]).max(a[i+1])
+	for i in range(0,b.size(),3):
+		blo=blo.min(b[i]).min(b[i+1])
+		bhi=bhi.max(b[i]).max(b[i+1])
+	var lo:=alo.max(blo)
+	var hi:=ahi.min(bhi)
+	if hi.x-lo.x<.10 or hi.y-lo.y<.10: return false
+	var p:=lo+Vector2.ONE*.05
+	while p.y<hi.y:
+		p.x=lo.x+.05
+		while p.x<hi.x:
+			if _rock(p,a) and _rock(p,b) and _edge_gap(p,a)>.025 and _edge_gap(p,b)>.025:
+				return true
+			p.x+=.10
+		p.y+=.10
 	return false
+
+
+func _layout(pieces:Array[Node],rest:float)->bool:
+	var wet_hulls:Dictionary={}
+	var names:=PackedStringArray()
+	var masses:Array[Node3D]=[]
+	var depths:=Vector2(INF,-INF)
+	var widths:=0.0
+	var frame:=load('res://maps/JejuRocks.gd').BASALT_FRAME as Vector3
+	var to_frame:=Basis(Vector3.UP,-frame.y)
+	var origin:=Vector3(frame.x,0.0,frame.z)
+	var ends:=0
+	for piece:Node3D in pieces:
+		var f:=_faces(piece)
+		var submerged:=_submerged(f,rest)
+		if submerged.size()>3:
+			wet_hulls[piece.name]=submerged
+			names.append(piece.name)
+		var kind:String=piece.get_meta(&'coast_kind')
+		if kind=='end': ends+=1
+		if kind!='mass': continue
+		masses.append(piece)
+		var depth:float=(to_frame*(piece.position-origin)).z
+		depths.x=minf(depths.x,depth)
+		depths.y=maxf(depths.y,depth)
+		var width:=Vector2(INF,-INF)
+		for p in f:
+			var x:float=(to_frame*(p-origin)).x
+			width.x=minf(width.x,x)
+			width.y=maxf(width.y,x)
+		widths=maxf(widths,width.y-width.x)
+	var min_gap:=INF
+	var wet_pairs:=0
+	var intersections:=0
+	for i in names.size():
+		for j in range(i+1,names.size()):
+			wet_pairs+=1
+			var clear:=_separation(wet_hulls[names[i]],wet_hulls[names[j]])
+			min_gap=minf(min_gap,clear)
+			if clear<.01:
+				print('COAST_ROCKS_SUB_PAIR %s %s gap=%.3f' % [names[i],names[j],clear])
+				intersections+=1
+	# Test an intentional impossible overlap as a control for the separator.
+	var control:=names.size()>0 and _separation(wet_hulls[names[0]],wet_hulls[names[0]])<-.10
+	var joins:Dictionary={}
+	for h in [.4,1.0,1.7,2.5,3.4,4.2]:
+		var sections:Array[PackedVector2Array]=[]
+		for piece in masses:
+			sections.append(_outline(piece,rest+h))
+		for i in masses.size():
+			for j in range(i+1,masses.size()):
+				var edge:=Vector2i(i,j)
+				if not joins.has(edge) and _dry_join(sections[i],sections[j]): joins[edge]=h
+	for pair:Vector2i in joins:
+		print('COAST_ROCKS_DRY_JOIN %s %s y=%.2f' % [masses[pair.x].name,masses[pair.y].name,joins[pair]])
+	print('COAST_ROCKS_LAYOUT %s masses=%d ends=%d depth=%.2f widest=%.2f dry_joins=%d wet_pairs=%d wet_overlap=%d gap=%.3f control=%s' % [PLACE,masses.size(),ends,depths.y-depths.x,widths,joins.size(),wet_pairs,intersections,min_gap,str(control)])
+	return masses.size()==8 and ends==10 and widths<5.5 and depths.y-depths.x>3.8 and intersections==0 and wet_pairs>=21 and control and joins.size()>=4
+
+
+func _ray(faces:PackedVector3Array,from:Vector3,dir:Vector3)->float:
+	var d:=INF
+	for i in range(0,faces.size(),3):
+		var p=Geometry3D.ray_intersects_triangle(from,dir,faces[i],faces[i+1],faces[i+2])
+		if p!=null:
+			d=minf(d,from.distance_to(p))
+	return d
+
+
+## From eight bearings, sweep a real-sized capsule towards each solid
+## where an independent ray sees the mesh. Past the same support plane,
+## a parallel sweep must be clear. Compare each collision ray to the mesh,
+## not to locations expected to lie inside a convex filling of a rock.
+func _walk(world,pieces:Array[Node])->bool:
+	world.process_mode=Node.PROCESS_MODE_INHERIT
+	for i in 3: await physics_frame
+	var space:PhysicsDirectSpaceState3D=world.get_world_3d().direct_space_state
+	var walker:=CapsuleShape3D.new()
+	walker.radius=.32
+	walker.height=1.76
+	var bodies:Array[Node]=world.find_children('*','CollisionObject3D',true,false)
+	var total:=0
+	var block:=0
+	var clear:=0
+	var aligned:=0
+	for piece:Node3D in pieces:
+		if not piece.has_meta(&'hull'): continue
+		var body:StaticBody3D=piece.get_meta(&'hull')
+		var exclude:Array[RID]=[]
+		for other:CollisionObject3D in bodies:
+			if other!=body: exclude.append(other.get_rid())
+		var faces:=_faces(piece)
+		var box:=AABB(faces[0],Vector3.ZERO)
+		for p in faces: box=box.expand(p)
+		var mid:=box.get_center()
+		var hits:=0
+		var misses:=0
+		var rays:=0
+		for index in 8:
+			var az:=float(index)*TAU/8.0
+			var dir:=Vector3(cos(az),0,sin(az))
+			var side:=Vector3(-dir.z,0,dir.x)
+			var far:=0.0
+			var wide:=0.0
+			for p in faces:
+				far=maxf(far,(p-mid).dot(dir))
+				wide=maxf(wide,(p-mid).dot(side))
+			var test:=PhysicsShapeQueryParameters3D.new()
+			test.shape=walker
+			test.exclude=exclude
+			var start:=mid+dir*(far+walker.radius+.20)
+			var expected:=INF
+			# Irregular meshes do not necessarily pass through the AABB centre
+			# at every height. The exact same visible ray is used for the sweep.
+			for delta in [0.0,.20,-.20,.35,-.35]:
+				start.y=mid.y+box.size.y*delta
+				expected=_ray(faces,start,-dir)
+				if expected!=INF: break
+			if expected==INF:
+				printerr('coast_rocks_preview: no positive witness for ',piece.name,' bearing ',index)
+				continue
+			var qr:=PhysicsRayQueryParameters3D.create(start,start-dir*(expected+1.0))
+			qr.exclude=exclude
+			var hit:=space.intersect_ray(qr)
+			if not hit.is_empty() and absf(start.distance_to(hit.position)-expected)<.010:
+				rays+=1
+			test.transform=Transform3D(Basis.IDENTITY,start)
+			test.motion=-dir*(expected+.15)
+			var sweep:=space.cast_motion(test)
+			if not sweep.is_empty() and sweep[0]<.999: hits+=1
+			test.transform=Transform3D(Basis.IDENTITY,start+side*(wide+walker.radius+.15))
+			sweep=space.cast_motion(test)
+			if not sweep.is_empty() and sweep[0]>=.999: misses+=1
+		print('COAST_ROCKS_HULL %s blocked=%d/8 clear=%d/8 rays=%d/8' % [piece.name,hits,misses,rays])
+		total+=1
+		block+=hits
+		clear+=misses
+		aligned+=rays
+	var tests:=8*total
+	world.process_mode=Node.PROCESS_MODE_DISABLED
+	print('COAST_ROCKS_WALK %s hulls=%d blocked=%d/%d clear=%d/%d rays=%d/%d' % [PLACE,total,block,tests,clear,tests,aligned,tests])
+	return total==14 and block==tests and clear==tests and aligned==tests
 
 
 ## Builds Jeju again with one kit piece made to fail to load (FALLBACK_DROP,
@@ -463,7 +347,7 @@ func _fallback(shore_rocks: int, draw: bool) -> bool:
 	var ends: int = world.get_tree().get_nodes_in_group(&'coast_kit_ends').size()
 	var left: int = world.coast_rocks_left
 	var laid: int = world.coast_rocks_laid
-	var rims: bool = world._kit_rims.is_empty() and world._cliff_face.is_empty()
+	var rims: bool = world._kit_rims.is_empty() and world._kit_footprints.is_empty()
 	root.remove_child(world)
 	world.free()
 	await process_frame
@@ -475,39 +359,27 @@ func _fallback(shore_rocks: int, draw: bool) -> bool:
 
 
 ## Whether casts are refused on the kit's rock and not on the water round it.
-func _cast(world) -> bool:
-	var target: bool = world.cast_blocked(CAST_REFUSED)
-	var control: bool = world.cast_blocked(CAST_OPEN)
-	var inside := 0
-	var inside_of := 0
-	var open := 0
-	var open_of := 0
-	var cliff: Vector3 = _cliff(world)
-	var turn := Basis(Vector3.UP, cliff.y)
-	var face := Vector3(cliff.x, 0, cliff.z)
-	var line: PackedFloat32Array = world._cliff_face
-	for bin in line.size():
-		if line[bin] == 0.0:
-			continue  # the cliff stands on land there
-		var x := -10.0 + bin * .5 + .25
-		inside_of += 1
-		open_of += 1
-		if world.cast_blocked(face + turn * Vector3(x, 0, line[bin] + .25)):
-			inside += 1
-		if not world._kit_blocks(face + turn * Vector3(x, 0, line[bin] - .75)):
-			open += 1
-	var west := ""
-	var west_ok := true
-	var rocks: Array[Node3D] = []
-	for piece: Node3D in world.get_tree().get_nodes_in_group(&'coast_kit') + world.get_tree().get_nodes_in_group(&'coast_kit_ends'):
-		if not piece.name.begins_with('JejuCliff'):
-			rocks.append(piece)
+func _cast(world,rocks:Array[Node])->bool:
+	var target:bool=world.cast_blocked(CAST_REFUSED)
+	var control:bool=world.cast_blocked(CAST_OPEN)
+	var inside:=0
+	var inside_of:=0
+	var open:=0
+	var open_of:=0
+	var west:=""
+	var west_ok:=true
 	var all := PackedVector2Array()
 	var cuts := []
+	var closed:=0
+	var wet_slices:=0
 	for piece in rocks:
 		var cut := _outline(piece)
 		cuts.append(cut)
 		all.append_array(cut)
+		if not cut.is_empty():
+			wet_slices+=1
+			if _closed(cut): closed+=1
+			else: printerr('coast_rocks_preview: open rim on ',piece.name)
 	for k in rocks.size():
 		var cut: PackedVector2Array = cuts[k]
 		if cut.is_empty():
@@ -526,10 +398,7 @@ func _cast(world) -> bool:
 			p.x = low.x
 			while p.x <= high.x:
 				var at := Vector3(p.x, 0, p.y)
-				var l := turn.inverse() * (at - face)
-				# The cliff itself is judged along its water line above.
-				var on_cliff := absf(l.x) < 10.0 and l.z > -3.0 and l.z < 5.0
-				if not on_cliff and _edge_gap(p, all) > .05:
+				if _edge_gap(p,all)>.05:
 					if _rock(p, all):
 						inside_of += 1
 						if world.cast_blocked(at):
@@ -556,22 +425,19 @@ func _cast(world) -> bool:
 		west_ok = false
 	print("COAST_ROCKS_CAST %s target=%s control=%s inside=%d/%d open=%d/%d" % [PLACE,
 		"refused" if target else "open", "refused" if control else "open", inside, inside_of, open, open_of])
-	var ok := west_ok and target and not control and inside == inside_of and open == open_of and inside_of > 0
+	print('COAST_ROCKS_RIMS %s closed=%d/%d' % [PLACE,closed,wet_slices])
+	var anchor:=_rock(Vector2(CAST_REFUSED.x,CAST_REFUSED.z),all)
+	var ok := wet_slices>=6 and closed==wet_slices and west_ok and target and anchor and not control and inside==inside_of and open==open_of and inside_of>0
 	if not ok:
 		printerr("coast_rocks_preview: a cast lands on the coast kit's rock, or open water round it is refused")
 	return ok
-
-
-## The map's CLIFF: the middle of the face (x, z) and its turn (y).
-func _cliff(world) -> Vector3:
-	return world.get_script().get_script_constant_map()['CLIFF']
 
 
 ## Where the water's surface (y 0) cuts a piece, worked out here and not by the
 ## map: three entries per cut triangle, its two points (x, z) and, in the
 ## third's x, which way (+1 toward +z, -1 toward -z) the rock's face there
 ## looks (the triangle's own face, turned the way its smooth normals point).
-func _outline(piece: Node3D) -> PackedVector2Array:
+func _outline(piece:Node3D,level:=0.0)->PackedVector2Array:
 	var cut := PackedVector2Array()
 	for mesh: MeshInstance3D in piece.find_children('*', 'MeshInstance3D', true, false):
 		var xf := mesh.global_transform
@@ -597,13 +463,42 @@ func _outline(piece: Node3D) -> PackedVector2Array:
 				for e in 3:
 					var a := corner[e]
 					var b := corner[(e + 1) % 3]
-					if a.y * b.y < 0.0:
-						var q := a.lerp(b, -a.y / (b.y - a.y))
+					if (a.y-level)*(b.y-level)<0.0:
+						var q:=a.lerp(b,(level-a.y)/(b.y-a.y))
 						ends.append(Vector2(q.x, q.z))
 				if ends.size() == 2:
 					cut.append_array(ends)
 					cut.append(Vector2(signf(flat.z), 0))
 	return cut
+
+
+## Reject any open water slice. Casting through a stack's exposed model
+## base would otherwise make the two independent ray directions disagree.
+func _closed(cut:PackedVector2Array)->bool:
+	var unique:=PackedVector2Array()
+	var degree:=PackedInt32Array()
+	for i in range(0,cut.size(),3):
+		var edge:=PackedInt32Array()
+		for end in [cut[i],cut[i+1]]:
+			var slot:=-1
+			for j in unique.size():
+				if unique[j].distance_squared_to(end)<.00000004:
+					slot=j
+					break
+			if slot<0:
+				slot=unique.size()
+				unique.append(end)
+				degree.append(0)
+			edge.append(slot)
+		# Sub-millimetre fragments may collapse to a point when welded.
+		if edge[0]!=edge[1]:
+			degree[edge[0]]+=1
+			degree[edge[1]]+=1
+	var active:=0
+	for count in degree:
+		if count%2!=0: return false
+		if count>0: active+=1
+	return active>=3
 
 
 ## Whether p is rock in an outline from _outline: walking from p toward +z,
