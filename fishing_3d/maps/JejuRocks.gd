@@ -20,6 +20,17 @@ const YEO:=[Vector3(-16,0,-34),Vector3(13,0,-40),Vector3(-31,0,-15),Vector3(27,0
 const LIGHT:=Vector3(-58,0,-4)
 ## Photoreal tier: how far loose rocks settle into the ground (part of height).
 const SEAT:=.06
+## Photoreal tier: the coast kit (tools/scenery/nature, jeju_*). A run of sea
+## cliff on the east shore: the middle of its face (x, z) and how far it is
+## turned (yaw, radians), along a line laid through the waterline from x 38
+## to 56 and set 0.6 m out into the sea, so its foot stands in the swell. It
+## is two modules of one baked cliff, 10 m each, that join without a seam.
+const CLIFF:=Vector3(46.7,PI/6.0,-1.47)
+## How deep the cliff reaches inland from its face, in metres.
+const CLIFF_DEEP:=4.4
+## Two sea stacks standing 4 to 5 m off the shore, one off the cliff's end:
+## x, height (m), z.
+const STACKS:=[Vector3(-38,8.5,-7.2),Vector3(61,9.0,-7.5)]
 
 func _init():
 	super()
@@ -135,6 +146,9 @@ var _sea_rocks:=PackedVector3Array()
 var _shapes:=[]
 ## Photoreal tier: baked basalt boulder and wall-stone meshes with PBR maps.
 var _basalt:={}
+## Photoreal tier: whether the coast kit's cliff and stacks stand here (the
+## kit is on disk), so the loose rocks leave their ground to them.
+var _coast_kit:=false
 
 func _basalt_ready()->bool:
 	return scanned and not _basalt.is_empty()
@@ -148,6 +162,9 @@ func _ready():
 		if scanned: _shapes.append(RockKit.rock(640+s,(.30+.04*s)*.9,.15+.06*(s%3),4,true))
 		else: _shapes.append(RockKit.rock(640+s,.30+.04*s,.15+.06*(s%3)))
 	if scanned: _basalt=RockKit.basalt_rocks()
+	if scanned:
+		var kit=load('res://maps/photoreal/NatureKit.gd')
+		_coast_kit=kit!=null and kit.has('jeju_cliff_0') and kit.has('jeju_cliff_1') and kit.has('jeju_stack_a') and kit.has('jeju_stack_b')
 	# Alpha 1 is the grassy fields inland; alpha 0 the basalt and the sea bed.
 	# Photoreal tier: scanned grass inland and the same basalt scan as the
 	# rocks and the shelf, so the shelf melts into the shore around it.
@@ -157,6 +174,7 @@ func _ready():
 	shelf_rocks()
 	coast_rocks()
 	yeo_rocks()
+	coast_kit()
 	surf()
 	stone_walls()
 	fields()
@@ -261,6 +279,10 @@ func coast_rocks():
 		var z:=zline(x)+local.randf_range(-1.8,1.4)
 		var s:=local.randf_range(1.2,3.6)
 		var y:float=minf(height(x,z),.8)-s*.25+local.randf_range(-.3,.2)
+		if _coast_kit and _kit_covers(x,z,s*.6):
+			# The cliff or a stack stands here: take the rolls the rock would.
+			local.randi(); local.randf(); local.randf()
+			continue
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.3,s*(.6+local.randf()*.5),s)),Vector3(x,y,z)))
 		if coast(x,z)<-.3: _sea_rocks.append(Vector3(x,s*.85,z))
 		elif s>1.6: solid(Vector3(x,y+s*.35,z),Vector3(s,s*.7,s*.9))
@@ -273,6 +295,9 @@ func coast_rocks():
 		if absf(px)<4.0 and pz<POINT_Z+12.0: continue
 		if local.randf()>1.0-smoothstep(4.0,22.0,d)*.8: continue
 		var s:=local.randf_range(.4,1.5)*(1.0-smoothstep(10.0,22.0,d)*.5)
+		if _coast_kit and _kit_covers(px,pz,s*.6):
+			local.randi(); local.randf()
+			continue
 		var py:float=height(px,pz)
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.2,s*.85,s)),Vector3(px,py-s*.15,pz)))
 		if s>1.0: solid(Vector3(px,py+s*.2,pz),Vector3(s,s*.5,s*.9))
@@ -304,6 +329,63 @@ func yeo_rocks():
 		for k in 6: batch(rocks[k],seated(poses[k],.0),mats['boulder_%d'%k])
 	else:
 		for k in 6: batch(_shapes[k],seated(poses[k],.0),m)
+
+## Photoreal tier: the sea cliff and the stacks (CLIFF, STACKS), dark basalt
+## on the kit's shared scans. Each is let down until every one of its feet
+## (MapBase.kit_feet) is in the drawn ground, the cliff's two modules
+## together so they stay joined, and wet to the splash line; the water's own
+## lapping edge foams where they meet it. Nothing is planted near them.
+func coast_kit():
+	if not _coast_kit: return
+	var kit=load('res://maps/photoreal/NatureKit.gd')
+	var turn:=Basis(Vector3.UP,CLIFF.y)
+	var face:=Vector3(CLIFF.x,0,CLIFF.z)
+	var cliff:Array[Node3D]=[]
+	for k in 2:
+		var part:Node3D=kit.piece('jeju_cliff_%d'%k)
+		part.name='JejuCliff%d'%k
+		part.basis=turn
+		# Module 1 was baked 10 m along from module 0; the face is the
+		# piece's -z side, 2 m from its middle.
+		part.position=face+turn*Vector3(-5.0+10.0*k,0,2.0)
+		cliff.append(part)
+	_kit_seat(cliff)
+	for part in cliff: _kit_add(kit,part,400.0)
+	solid_at(Transform3D(turn,face+turn*Vector3(0,cliff[0].position.y+3.5,CLIFF_DEEP*.5)),Vector3(20,7,CLIFF_DEEP))
+	for i in STACKS.size():
+		var at:Vector3=STACKS[i]
+		var stack:Node3D=kit.piece('jeju_stack_a' if i==0 else 'jeju_stack_b',at.y)
+		stack.name='JejuStack%d'%i
+		stack.rotation.y=1.3+i*2.1
+		stack.position=Vector3(at.x,0,at.z)
+		_kit_seat([stack])
+		_kit_add(kit,stack,400.0)
+		_sea_rocks.append(Vector3(at.x,2.4*at.y/7.4,at.z))
+		solid(Vector3(at.x,stack.position.y+at.y*.5,at.z),Vector3(3.4*at.y/7.4,at.y,3.0*at.y/7.4))
+
+## Lets the pieces down together until every foot of each stands at least 5 cm
+## in the drawn ground, so none floats over the falling sea bed.
+func _kit_seat(pieces:Array)->void:
+	var sink:=0.0
+	for piece:Node3D in pieces:
+		for foot in kit_feet(piece):
+			sink=maxf(sink,foot.y-drawn_height(foot.x,foot.z)+.05)
+	for piece:Node3D in pieces: piece.position.y-=sink
+
+func _kit_add(kit,piece:Node3D,far:float)->void:
+	add_child(piece)
+	piece.add_to_group(&'coast_kit')
+	kit.wet(piece,0.0,.25)
+	for mesh:MeshInstance3D in piece.find_children('*','MeshInstance3D',true,false): mesh.visibility_range_end=far
+
+## Whether the coast kit stands within reach metres of (x, z): the cliff from
+## its face to CLIFF_DEEP inland, or a stack.
+func _kit_covers(x:float,z:float,reach:float)->bool:
+	var local:=Basis(Vector3.UP,-CLIFF.y)*Vector3(x-CLIFF.x,0,z-CLIFF.z)
+	if absf(local.x)<10.0+reach and local.z>-reach and local.z<CLIFF_DEEP+reach: return true
+	for at:Vector3 in STACKS:
+		if Vector2(x-at.x,z-at.z).length()<2.6*at.y/7.4+reach: return true
+	return false
 
 ## White water: foam rings round each yeo and round the rocks standing in the
 ## sea, and a band of surf along the whole waterline, all pulsing with the

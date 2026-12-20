@@ -456,6 +456,15 @@ def verify(work, shaders=False, look=None):
                         *([r"(?m)^SHORE_SURF estuary_breakwater on the swell$"]
                           if "estuary_breakwater" in SHORE_PLACES else []),
                         rf"(?m)^SHORE_SWASH {len(SHORE_PLACES)} places OK$"])
+            # Jeju's coast kit (sea cliff and stacks), the place built whole:
+            # every piece on 3 or more points of the drawn ground, wet to the
+            # water's height and standing through it, nothing planted in the
+            # wave band. Checked, not drawn, as above.
+            run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+                "--script", "tools/scenery/coast_rocks_preview.gd",
+                display=True, limit=300,
+                marker=[r"(?m)^COAST_ROCKS jeju_rocks pieces=4 least=[345] wet=4 cross=4 planted=0$",
+                        r"(?m)^COAST_ROCKS OK$"])
         run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",
             "--script", "tools/ShaderCheck.gd", display=True, limit=300,
             marker=rf"(?m)^SHADER_CHECK gl_compatibility drawn={total - forward_only} "
