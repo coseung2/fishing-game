@@ -258,13 +258,13 @@ func _play(kind: String, index: int, cm: float, fight_seed: int) -> TugFight:
 	check(lake.f._tug_gauge != null and lake.f._tug_gauge.panel.visible, "tug gauge shown")
 	var drag_before: int = f.drag_step
 	for _i in 3:
-		_wheel(true)
-	await _ticks(1)
-	check(f.drag_step == drag_before + 3, "wheel up tightens the drag by notches")
-	for _i in 3:
 		_wheel(false)
 	await _ticks(1)
-	check(f.drag_step == drag_before, "wheel down loosens it again")
+	check(f.drag_step == drag_before - 3, "wheel down loosens the drag by notches (%d to %d)" % [drag_before, f.drag_step])
+	for _i in 3:
+		_wheel(true)
+	await _ticks(1)
+	check(f.drag_step == drag_before, "wheel up tightens it again")
 	var policy := TugPolicy.new(kind)
 	var reel := false
 	var lift := false
