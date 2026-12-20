@@ -99,10 +99,11 @@ static func rounded(parent,pos,size,r,mat,rot=Vector3.ZERO,steps=6):
 			norms[i]=out.normalized()
 	arrays[Mesh.ARRAY_VERTEX]=verts
 	arrays[Mesh.ARRAY_NORMAL]=norms
-	arrays[Mesh.ARRAY_TANGENT]=null
-	var g=ArrayMesh.new()
-	g.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-	return part(parent,g,pos,mat,rot)
+	# Rebuild tangents for the moved normals, so normal-mapped paint holds.
+	var st=SurfaceTool.new()
+	st.create_from_arrays(arrays)
+	st.generate_tangents()
+	return part(parent,st.commit(),pos,mat,rot)
 
 ## A round bar swept along points (handles, wire bails), radius r.
 static func bar(parent,points,r,mat,sides=10):
@@ -125,7 +126,8 @@ static func bar(parent,points,r,mat,sides=10):
 	for i in rings.size()-1:
 		for s in sides:
 			var n=(s+1)%sides
-			for q in [rings[i][s],rings[i+1][s],rings[i+1][n],rings[i][s],rings[i+1][n],rings[i][n]]: st.add_vertex(q)
+			# Clockwise seen from outside, Godot's front face (as in lathe()).
+			for q in [rings[i][s],rings[i+1][n],rings[i+1][s],rings[i][s],rings[i][n],rings[i+1][n]]: st.add_vertex(q)
 	st.generate_normals()
 	return part(parent,st.commit(),Vector3.ZERO,mat)
 
@@ -289,13 +291,13 @@ static func ice_box():
 	var grip=finish('8a6a45',.9)
 	rounded(n,Vector3(0,.15,0),Vector3(.58,.3,.36),.035,body)
 	rounded(n,Vector3(0,.332,0),Vector3(.6,.065,.38),.028,lid)
-	rounded(n,Vector3(0,.302,0),Vector3(.585,.012,.365),.005,finish('7f9fae',.6))
+	rounded(n,Vector3(0,.302,0),Vector3(.585,.012,.365),.005,lid)
 	for x in [-.3,.3]: rounded(n,Vector3(x,.34,0),Vector3(.02,.05,.05),.008,lid)
 	# The handle folded down over the lid, as it is carried flat.
 	var fold=[]
 	for p in arc(Vector3.ZERO,Vector3.RIGHT,.31,18): fold.append(Vector3(p.x,.355+p.y*.16,0))
 	bar(n,fold,.012,grip)
-	tube(n,Vector3(.2,.04,.183),.02,.016,.016,finish('3c4346',.5),Vector3(PI/2,0,0))
+	tube(n,Vector3(.2,.04,.183),.02,.016,.016,finish('2b2d2e',.5,.5),Vector3(PI/2,0,0))
 	return n
 
 ## Moulded basin with a rolled lip and a ribbed foot.
