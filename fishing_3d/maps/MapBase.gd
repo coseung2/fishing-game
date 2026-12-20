@@ -1430,6 +1430,10 @@ func fish_rises(spots:PackedVector3Array,every:=8.0,jumps:=.35,tint:=Color('5d64
 	skin.roughness=.35
 	_jumper=draw_mesh(self,body,Vector3(0,-50,0),skin)
 	_jumper.visible=false
+	if scanned and OS.has_feature('pc') and ResourceLoader.exists(SPLASH):
+		var visual=load(SPLASH).make_rise_fish()
+		visual.weights=species_weights()
+		_jumper.add_child(visual)
 	_next_rise=motion_rng.randf_range(2.0,every)
 ## Water spots from a scan of the map: deep enough, open and castable.
 func scan_rise_spots(half:float,step:=3.0,min_depth:=-.5)->PackedVector3Array:
