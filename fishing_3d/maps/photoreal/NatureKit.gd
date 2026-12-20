@@ -200,6 +200,16 @@ class ForestNearLod:
 	const MAX_TREES := 8
 	const ATLAS_SLOT_END := 0.25
 	const CROWN_SHADER := 'res://CrownLit.gdshader'
+	# Existing #190 Scots pine. The root and the same main-stem ring at y=12 m
+	# were measured from indexed bark sections, not from the foliage envelope.
+	const PINE_ROOT := Vector3(-0.002725, 0.0, 0.001169)
+	const PINE_UPPER_STEM := Vector3(0.852820, 12.0, 0.320960)
+	const PINE_SOURCE_MIN := Vector3(-5.276690, -0.915555, -5.797026)
+	const PINE_SOURCE_MAX := Vector3(7.305906, 18.090128, 7.566414)
+	# From all bark and foliage vertices after aligning that stem about its root.
+	const PINE_ALIGNED_TOP := 18.088177
+	const PINE_ALIGNED_WIDTH := 13.662011 # longest XZ support span, not radius from root
+	const SHEET_WIDTH := 0.57
 
 	var _far: MultiMeshInstance3D
 	var _near: MultiMeshInstance3D
@@ -256,14 +266,17 @@ class ForestNearLod:
 			return false
 		var asset_xf: Transform3D = piece[1]
 		var bounds := asset_xf * solid_mesh.get_aabb()
-		var crown_radius := maxf(maxf(absf(bounds.position.x), absf(bounds.end.x)),
-			maxf(absf(bounds.position.z), absf(bounds.end.z)))
-		if bounds.end.y <= 0.0 or crown_radius <= 0.0: return false
-		# Height and fan envelope are those of the old crown: y=[0,1],
-		# horizontal radius=.285. Anchor the existing trunk; don't recentre the mesh.
-		var horizontal_scale := 0.285 / crown_radius
+		# A materially different kit piece needs its own fit; keep the sheets instead.
+		if bounds.position.distance_to(PINE_SOURCE_MIN) > .02 or bounds.end.distance_to(PINE_SOURCE_MAX) > .02:
+			return false
+		# One rigid correction about the actual root puts it at the original tree
+		# anchor. Preserve the branch shape; no separate crown translation or shear.
+		var stem := (PINE_UPPER_STEM - PINE_ROOT).normalized()
+		var upright := Basis(Quaternion(stem, Vector3.UP))
+		var align := Transform3D(upright, -(upright * PINE_ROOT))
+		var horizontal_scale := SHEET_WIDTH / PINE_ALIGNED_WIDTH
 		var fit := Transform3D(Basis.from_scale(Vector3(horizontal_scale,
-			1.0 / bounds.end.y, horizontal_scale)), Vector3.ZERO) * asset_xf
+			1.0 / PINE_ALIGNED_TOP, horizontal_scale)), Vector3.ZERO) * align * asset_xf
 		var eligible: Array[Vector2] = []
 		for i in old.instance_count:
 			var pose := old.get_instance_transform(i)
