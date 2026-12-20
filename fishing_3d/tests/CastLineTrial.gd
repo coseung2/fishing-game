@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: (?m)^Cast line: 36 checks, 0 failures$
+## CI: (?m)^Cast line: 38 checks, 0 failures$
 ## Opt-in exact Lake trial. --headless --audio-driver Dummy --script tests/CastLineTrial.gd
 ## Use throwaway HOME/XDG paths; no engine settings, user records or force-selected fish.
 const LAKE := preload("res://Lake.tscn")
@@ -214,6 +214,7 @@ func exercise_roller() -> void:
 		attached = attached and gear._last_exit.is_equal_approx(reel.line_exit())
 	check(attached and not initial.is_equal_approx(reel.line_exit()), "roller tracks winding at constant bend")
 	check(is_equal_approx(reel.turns, 1.25), "one second of winding advances crank")
+	check(is_equal_approx(reel.spool.position.z, -.006), "spool reaches forward limit at half cycle")
 	var stopped: Vector3 = reel.line_exit()
 	state.bail_open = true
 	gear.update_gear(state, DT)
@@ -223,6 +224,7 @@ func exercise_roller() -> void:
 	state.state.tension = 80.0
 	gear.update_gear(state, DT)
 	check(stopped.is_equal_approx(reel.line_exit()), "bending alone cannot turn the roller")
+	check(is_equal_approx(reel.spool.position.z, -.006), "release holds the spool at the last stroke")
 
 
 func run() -> void:
@@ -253,7 +255,7 @@ func run() -> void:
 	check(lake.records.is_empty() and not FileAccess.file_exists(lake.save_path), "no journal written by the trial")
 	lake.free()
 	check(DirAccess.remove_absolute(folder) == OK, "empty isolated profile removed")
-	if checks != 36:
+	if checks != 38:
 		failures += 1
 		printerr("CAST_LINE_FAIL: incomplete exercise")
 	print("Cast line: %d checks, %d failures" % [checks, failures])

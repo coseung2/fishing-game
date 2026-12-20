@@ -26,12 +26,15 @@ const ROLLER := Vector3(-46,-76,-309)
 func line_exit() -> Vector3:
 	return rotor.transform * (ROLLER*.001 - rotor.position + Vector3(0,0,-.003))
 var pivot := Vector3.ZERO
+var spool: MeshInstance3D
 var turns := 0.0
 
 func wind(dt: float) -> void:
 	turns = fposmod(turns + dt * 1.25, 5.0)
 	crank.rotation.x = turns * TAU
 	rotor.rotation.z = -turns * TAU * 5.2
+	# One out-and-back stroke per 2.5 crank turns; no discontinuity at wrap.
+	spool.position.z = -.003 * (1.0 - cos(turns * TAU / 2.5))
 
 func _begin(origin: Vector3):
 	pivot = origin
@@ -57,8 +60,13 @@ func build():
 	_spool(GRAPHITE,-205,25,29,26)
 	_spool(ALLOY,-230,4,27,30)
 	_spool(GRAPHITE,-234,22,30,43)
-	_spool(BRASS,-256,3,43,42)
-	_spool(ALLOY,-259,5,42,37)
+	_spool(ALLOY,-255,10,29,29)
+	# Port-side crank clears the housing and the player's grip.
+	_shaft(ALLOY,Vector3(25,-76,-211),Vector3(-43,-76,-211),12,10)
+	_finish('Body')
+	_begin(Vector3.ZERO)
+	_spool(BRASS,-256,3,40,39)
+	_spool(ALLOY,-259,5,39,37)
 	_spool(BRAID,-264,35,35,34)
 	for i in 17:
 		var radius := 35.4 - i*.056
@@ -69,9 +77,7 @@ func build():
 	_spool(ALLOY,-303,3,37,28)
 	_spool(GRAPHITE,-306,7,21,16)
 	_spool(BRASS,-313,2,10,9)
-	# Port-side crank clears the housing and the player's grip.
-	_shaft(ALLOY,Vector3(25,-76,-211),Vector3(-43,-76,-211),12,10)
-	_finish('Body')
+	spool = _finish('Spool')
 	_begin(Vector3(0,-.076,-.211))
 	_shaft(BRASS,Vector3(-43,-76,-211),Vector3(-48,-76,-211),11,11)
 	_shaft(GRAPHITE,Vector3(-46,-76,-211),Vector3(-60,-118,-174),7,4)
@@ -93,14 +99,15 @@ func build():
 	_begin(Vector3(0,-.076,-.281))
 	# Bail pivots sit outside the line pack, with the wire sweeping over its nose.
 	for side in [-1,1]:
-		_shaft(GRAPHITE,Vector3(side*35,-76,-253),Vector3(side*45,-76,-281),8,6)
+		_shaft(GRAPHITE,Vector3(side*39,-76,-250),Vector3(side*48,-76,-257),5,4)
+		_shaft(GRAPHITE,Vector3(side*48,-76,-257),Vector3(side*46,-76,-281),4,5)
 		_shaft(BRASS,Vector3(side*43,-76,-281),Vector3(side*49,-76,-281),5,5)
 	_shaft(GRAPHITE, Vector3(-46,-76,-281), ROLLER, 5, 3)
 	_shaft(ALLOY, ROLLER + Vector3.LEFT*4, ROLLER + Vector3.RIGHT*4, 3, 3)
 	var last := Vector3(46,-76,-281)
 	for i in range(1,21):
 		var t := i*PI/20
-		var point := Vector3(46*cos(t),-76-34*sin(t),-281-41*sin(t)-28*pow(t/PI,4))
+		var point := Vector3(46*cos(t),-76-34*sin(t),-281-47*sin(t)-28*pow(t/PI,4))
 		_shaft(ALLOY,last,point,1.35,1.35,8)
 		last = point
 	rotor = _finish('Rotor')
@@ -113,7 +120,12 @@ func _finish(label: String) -> MeshInstance3D:
 		mat.albedo_color = Color(FINISHES[i][0])
 		mat.metallic = FINISHES[i][1]
 		mat.roughness = FINISHES[i][2]
-		batches[i].set_material(mat)
+		if i == BRAID and preload('res://maps/Fidelity.gd').photoreal():
+			var braid := ShaderMaterial.new()
+			braid.shader = load('res://maps/photoreal/ReelBraid.gdshader')
+			batches[i].set_material(braid)
+		else:
+			batches[i].set_material(mat)
 		batches[i].commit(mesh)
 	used.clear()
 	batches.clear()
