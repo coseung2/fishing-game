@@ -234,8 +234,18 @@ func visit(a, place: Dictionary) -> void:
 	check(weights.is_empty() or int(weights[species]) > 0, id + ' biting species belongs here')
 	f.click(true, a.p, a.w)
 	f.hooked_cm = 12
+	# Follow the gauge; after the first lesson a rare fish adds pressure and
+	# forcing the reel can break the weakest tackle part.
+	var easing := 0
 	for j in 2400:
 		if a.screen != 'play': break
+		if f.phase == 'fight':
+			if easing > 0:
+				easing -= 1
+				if easing == 0: f.click(true, a.p, a.w)
+			elif f.state.tension > 84.0:
+				f.click(false, a.p, a.w)
+				easing = 30
 		a._physics_process(1.0 / 60.0)
 	a.landing._process(2.1)
 	check(a.screen == 'result', id + ' fish landed')
