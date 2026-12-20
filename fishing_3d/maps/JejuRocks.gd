@@ -20,6 +20,8 @@ const YEO:=[Vector3(-16,0,-34),Vector3(13,0,-40),Vector3(-31,0,-15),Vector3(27,0
 const LIGHT:=Vector3(-58,0,-4)
 ## Photoreal tier: how far loose rocks settle into the ground (part of height).
 const SEAT:=.06
+const JEJU_SWELL:=.2
+const MIRROR_DRY_MARGIN:=.03
 
 func _init():
 	super()
@@ -172,7 +174,7 @@ func _ready():
 		'sun_angle':Vector3(-38,-160,0),'sun_color':Color('fff2dc'),'sun_energy':1.3,
 		'deep':Vector3(.0,.09,.24),'shallow':Vector3(.02,.34,.36),
 		'reflect_far':Vector3(.7,.84,.95),'reflect_near':Vector3(.55,.72,.86),
-		'swell':.2,'murk':.35,'clarity':.85,'water_size':1200.0,
+		'swell':JEJU_SWELL,'murk':.35,'clarity':.85,'water_size':1200.0,
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.08,'white':6.0,'bloom':.16,
 		'mirror_far':2600.0,'vfog':0.0,'shore_fade':1.0,'shore_foam':.7,
 	}
@@ -237,7 +239,7 @@ func shelf_rocks():
 		# Photoreal tier: baked porous basalt boulders instead of procedural blobs.
 		var rocks:Array=_basalt.meshes
 		var mats:Dictionary=_basalt.mats
-		for k in 6: batch(rocks[k],seated(poses[k],SEAT),mats['boulder_%d'%k])
+		for k in 6: _basalt_boulder_batch('Shelf%d'%k,rocks[k],seated(poses[k],SEAT),mats['boulder_%d'%k])
 	else:
 		for k in 6: batch(_shapes[k],seated(poses[k],SEAT),m)
 	# The shelf's own surface: pitted lava with the salt band and lichen.
@@ -280,9 +282,51 @@ func coast_rocks():
 	if _basalt_ready():
 		var rocks:Array=_basalt.meshes
 		var mats:Dictionary=_basalt.mats
-		for k in 6: batch(rocks[k],seated(poses[k],SEAT),mats['boulder_%d'%k])
+		for k in 6: _basalt_boulder_batch('Shore%d'%k,rocks[k],seated(poses[k],SEAT),mats['boulder_%d'%k])
 	else:
 		for k in 6: batch(_shapes[k],seated(poses[k],SEAT),m)
+
+## The mirror camera is below its fixed y=0 plane. A completely buried
+## boulder can occlude it even in open water. Fail closed on tilted water
+## planes and subtract the greatest possible swell (and swash, if enabled).
+## Jeju's tide stages affect fishing, not the water plane's elevation.
+func _basalt_mirror_floor()->float:
+	var air:Dictionary=look.get('air',{})
+	var rest=air.get('water_at',Vector3.ZERO)
+	var up:float=global_basis.y.y
+	if not rest is Vector3 or up<=0.0 or not is_zero_approx(global_basis.x.y) or not is_zero_approx(global_basis.z.y):
+		return -INF
+	# Swell.gdshaderinc: the absolute weighted sum is at most 1, and
+	# noise is in [0,1]. The vertex stage moves the plane; WaterReal's
+	# fragment swash can expose up to a further `swash` metres at the edge.
+	var wave:=maxf(float(air.get('swell',JEJU_SWELL)),0.0)*(SWELL_MIX.x+SWELL_MIX.y)*(SWELL_WEIGHT.x+SWELL_WEIGHT.y+SWELL_WEIGHT.z)
+	var swash_max:=maxf(float(_shore_spec().get('swash',0.0)),0.0)
+	var rest_y:float=(global_transform*rest).y
+	return minf(0.0,rest_y-maxf(up,1.0)*wave-swash_max)-MIRROR_DRY_MARGIN
+
+## Only the baked basalt scatter calls this. A world-transformed mesh box
+## bounds every static vertex including imported LODs, not merely the pivot.
+## Keep a stone in the mirror unless its entire box clears the lowest water.
+## The exact meshes, materials and transforms still go to the main camera.
+func _basalt_boulder_batch(label:String,geo:Mesh,poses:Array,mat:Material)->void:
+	if poses.is_empty(): return
+	var reflected:=[]
+	var main_only:=[]
+	var local_box:=geo.get_aabb()
+	var world_from_map:=global_transform
+	var floor:=_basalt_mirror_floor()
+	for xf:Transform3D in poses:
+		if ((world_from_map*xf)*local_box).end.y<floor: main_only.append(xf)
+		else: reflected.append(xf)
+	if not reflected.is_empty():
+		var node:MultiMeshInstance3D=batch(geo,reflected,mat)
+		node.name='JejuBasalt%sMirrored'%label
+	if not main_only.is_empty():
+		var buried:MultiMeshInstance3D=batch(geo,main_only,mat)
+		buried.name='JejuBasalt%sMainOnly'%label
+		# The existing water layer is visible to the player, not to the
+		# planar mirror's layer-1 camera. The bed, casts and solids stay put.
+		buried.layers=2
 
 ## Each yeo: a stack of big black rocks standing out of the swell.
 func yeo_rocks():
@@ -301,7 +345,7 @@ func yeo_rocks():
 	if _basalt_ready():
 		var rocks:Array=_basalt.meshes
 		var mats:Dictionary=_basalt.mats
-		for k in 6: batch(rocks[k],seated(poses[k],.0),mats['boulder_%d'%k])
+		for k in 6: _basalt_boulder_batch('Yeo%d'%k,rocks[k],seated(poses[k],.0),mats['boulder_%d'%k])
 	else:
 		for k in 6: batch(_shapes[k],seated(poses[k],.0),m)
 
