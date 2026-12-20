@@ -196,6 +196,8 @@ var _coast_kit:=false
 ## old shore is taken away (_coast_load): 'cliff' (two modules), 'stacks'
 ## (two) and 'ends' (one for each row of CLIFF_ENDS).
 var _coast_nodes:={}
+## Shared only by this Jeju build's 17 kit pieces, never by another place.
+var _coast_material:ShaderMaterial
 ## For coast_rocks_preview: a kit piece to treat as failing to load, to check
 ## that the old shore then stands exactly as it was.
 var coast_kit_drop:=''
@@ -405,7 +407,6 @@ func yeo_rocks():
 ## lapping edge foams where they meet it. Nothing is planted near them.
 func coast_kit():
 	if not _coast_kit: return
-	var kit=load('res://maps/photoreal/NatureKit.gd')
 	var turn:=Basis(Vector3.UP,CLIFF.y)
 	var face:=Vector3(CLIFF.x,0,CLIFF.z)
 	var cliff:Array[Node3D]=[]
@@ -419,7 +420,7 @@ func coast_kit():
 		part.position=face+turn*Vector3(-5.0+10.0*k,0,2.0)
 		cliff.append(part)
 	_kit_seat(cliff)
-	for part in cliff: _kit_add(kit,part,400.0)
+	for part in cliff: _kit_add(part,400.0)
 	_cliff_face.resize(40)
 	_cliff_face.fill(INF)
 	var back:=Basis(Vector3.UP,-CLIFF.y)
@@ -433,7 +434,7 @@ func coast_kit():
 	# Solid along the rock you see, cut ends and all (_cliff_solid).
 	cliff_solids=[]
 	for part in cliff: cliff_solids.append(_cliff_solid(part))
-	cliff_ends(kit,turn,face)
+	cliff_ends(turn,face)
 	for i in STACKS.size():
 		var at:Vector3=STACKS[i]
 		var stack:Node3D=_coast_nodes.stacks[i]
@@ -441,7 +442,7 @@ func coast_kit():
 		stack.rotation.y=1.3+i*2.1
 		stack.position=Vector3(at.x,0,at.z)
 		_kit_seat([stack])
-		_kit_add(kit,stack,400.0)
+		_kit_add(stack,400.0)
 		_kit_rims.append(_kit_section(stack,0.0))
 		solid(Vector3(at.x,stack.position.y+at.y*.5,at.z),Vector3(3.4*at.y/7.4,at.y,3.0*at.y/7.4))
 
@@ -564,9 +565,26 @@ static func _cut_at(p:Vector3,cut:Array)->Vector3:
 	if y>CUT_PIVOT: y=CUT_PIVOT+(y-CUT_PIVOT)*(1.0-at.y/(CUT_TOP-CUT_PIVOT))
 	return Vector3(p.x,y,z)
 
-## A solid that follows a piece's visible rock: the convex hull of its mesh,
-## turned and placed as the piece stands (in the place's own space), so a
-## walker is stopped by the rock and nowhere off it.
+## The west 5 m shoulder has an undercut on the reachable dry side: a convex
+## hull bridges air at torso height. Bake its rendered triangles into one
+## static, unscaled body; the other six simpler solids keep their cheap hulls.
+func _shoulder_surface(piece:Node3D)->StaticBody3D:
+	var body:=StaticBody3D.new()
+	body.name=piece.name+'Hull'
+	body.position=piece.position
+	add_child(body)
+	var to_body:=body.global_transform.affine_inverse()
+	var faces:=PackedVector3Array()
+	for mesh:MeshInstance3D in piece.find_children('*','MeshInstance3D',true,false):
+		faces.append_array((to_body*mesh.global_transform)*mesh.mesh.get_faces())
+	var shape:=ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	var col:=CollisionShape3D.new()
+	col.shape=shape
+	body.add_child(col)
+	return body
+
+## An inexpensive solid for the other, convex end rocks.
 func _kit_hull(piece:Node3D)->StaticBody3D:
 	var points:=PackedVector3Array()
 	for mesh:MeshInstance3D in piece.find_children('*','MeshInstance3D',true,false):
@@ -591,6 +609,15 @@ func _kit_hull(piece:Node3D)->StaticBody3D:
 func _coast_load()->bool:
 	var kit=load('res://maps/photoreal/NatureKit.gd')
 	if kit==null: return false
+	# This path is intentionally loaded here, not preloaded: Compatibility/Web
+	# neither builds the coast kit nor exports the photoreal shader.
+	var shader:=load('res://maps/photoreal/JejuBasalt.gdshader') as Shader
+	if shader==null: return false
+	var stock:ShaderMaterial=kit.rock_material()
+	_coast_material=ShaderMaterial.new()
+	_coast_material.shader=shader
+	for key in ['detail','relief','repeat']:
+		_coast_material.set_shader_parameter(key,stock.get_shader_parameter(key))
 	var cliff:=[]
 	var stacks:=[]
 	var ends:=[]
@@ -622,7 +649,7 @@ func _coast_load()->bool:
 ## down on its own until all its feet are in the drawn ground, wet to the
 ## water, those END_SOLID or taller solid along their own shape (_kit_hull),
 ## and any that the water reaches added to the outlines casts are judged by.
-func cliff_ends(kit,turn:Basis,face:Vector3)->void:
+func cliff_ends(turn:Basis,face:Vector3)->void:
 	for i in CLIFF_ENDS.size():
 		var row:Array=CLIFF_ENDS[i]
 		var piece:Node3D=_coast_nodes.ends[i]
@@ -630,10 +657,11 @@ func cliff_ends(kit,turn:Basis,face:Vector3)->void:
 		piece.basis=turn*Basis(Vector3.UP,row[4])*Basis().scaled(piece.scale)
 		piece.position=face+turn*Vector3(row[1],0,row[2])
 		_kit_seat([piece])
-		_kit_add(kit,piece,300.0,&'coast_kit_ends')
+		_kit_add(piece,300.0,&'coast_kit_ends')
 		var rim:=_kit_section(piece,0.0)
 		if not rim[1].is_empty(): _kit_rims.append(rim)
-		if float(row[3])>=END_SOLID: piece.set_meta(&'hull',_kit_hull(piece))
+		if float(row[3])>=END_SOLID:
+			piece.set_meta(&'hull',_shoulder_surface(piece) if i==0 else _kit_hull(piece))
 
 ## Lets the pieces down together until every foot of each stands at least 5 cm
 ## in the drawn ground, so none floats over the falling sea bed.
@@ -644,11 +672,14 @@ func _kit_seat(pieces:Array)->void:
 			sink=maxf(sink,foot.y-drawn_height(foot.x,foot.z)+.05)
 	for piece:Node3D in pieces: piece.position.y-=sink
 
-func _kit_add(kit,piece:Node3D,far:float,group:=&'coast_kit')->void:
+func _kit_add(piece:Node3D,far:float,group:=&'coast_kit')->void:
 	add_child(piece)
 	piece.add_to_group(group)
-	kit.wet(piece,0.0,.25)
-	for mesh:MeshInstance3D in piece.find_children('*','MeshInstance3D',true,false): mesh.visibility_range_end=far
+	for mesh:MeshInstance3D in piece.find_children('*','MeshInstance3D',true,false):
+		mesh.material_override=_coast_material
+		mesh.set_instance_shader_parameter('water_level',0.0)
+		mesh.set_instance_shader_parameter('wet_reach',.25)
+		mesh.visibility_range_end=far
 
 ## Where the water's surface (y level) cuts a piece: its outline there, as
 ## [edges, sides]. edges holds two points, (x, z) in the place's space, for

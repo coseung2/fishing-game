@@ -421,6 +421,11 @@ def verify(work, shaders=False, look=None):
                     "--script", "tools/fish/preview.gd", "++", str(fish),
                     str(look / f"fish_{fish}_{method}.png"), display=True, limit=300,
                     marker=r"(?m)^PREVIEW .+ OK$")
+            # The UI as the web build draws it (Compatibility), in a 960x720
+            # window: title, place cards, play at rest and a bite.
+            run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",
+                "--script", "tools/ui/ui_preview.gd", "++", str(look), "gl_compatibility",
+                display=True, limit=420, marker=r"(?m)^UI_PREVIEW 8 screens OK$")
             # The nature kit (assets/photoreal/nature) is Forward+ only.
             run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
                 "--script", "tools/scenery/nature_preview.gd", "++", str(look / "nature_forward_plus.png"),
@@ -474,6 +479,13 @@ def verify(work, shaders=False, look=None):
                         r"(?m)^COAST_ROCKS_CLIFF_WALK jeju_rocks blocked=(\d+)/\1 clear=\1/\1$",
                         r"(?m)^COAST_ROCKS_FALLBACK jeju_rocks drop=jeju_shard_b kit=0 ends=0 left=0 laid=(\d+)/\1$",
                         r"(?m)^COAST_ROCKS OK$"])
+            # Physical W through the dry west approach, plus matched rays against
+            # the visible west shoulder (not its former enclosing convex hull).
+            run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+                "--script", "tools/scenery/jeju_end0_walk.gd", display=True, limit=300,
+                marker=[r"(?m)^JEJU_END0_MATERIAL pieces=17 local=true$",
+                        r"(?m)^JEJU_END0_CAPSULE samples=150 axis=\d+\.\d+ radius=0\.320 clear=true$",
+                        r"(?m)^JEJU_END0 jeju_rocks rays=5/5 empty=3 solid=2 W=true dry=true$"])
         run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",
             "--script", "tools/ShaderCheck.gd", display=True, limit=300,
             marker=rf"(?m)^SHADER_CHECK gl_compatibility drawn={total - forward_only} "
