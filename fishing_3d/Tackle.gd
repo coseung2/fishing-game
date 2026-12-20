@@ -3,6 +3,7 @@ var reel := preload('res://assets/SpinningReel.gd').new()
 var pieces=[]
 var rod=Node3D.new()
 var bob=Node3D.new()
+var float_finish: ShaderMaterial
 var tip: Marker3D = Marker3D.new()
 var line=MeshInstance3D.new()
 var straight_line:=CylinderMesh.new()
@@ -27,13 +28,6 @@ const CAST_LINE_SECTIONS:=6
 const CAST_LINE_SIDES:=5
 var _last_exit := Vector3.INF
 const THREAD_RADIUS := .00065
-func sphere(parent,p,size,hex):
-	var g=SphereMesh.new()
-	g.radial_segments=16
-	g.rings=8
-	var o=world.draw_mesh(parent,g,p,world.material(hex))
-	o.scale=size
-	return o
 # The blank runs along local Y. Both stays terminate inside the winding.
 func _guide_frame(radius: float) -> ArrayMesh:
 	var frame := SurfaceTool.new()
@@ -108,8 +102,9 @@ func setup(w,cam):
 	rod.visibility_changed.connect(_drop_hidden_charge)
 	add_child(bob)
 	bob.hide()
-	sphere(bob,Vector3.ZERO,Vector3(.105,.21,.105),'ed321c')
-	sphere(bob,Vector3.UP*.12,Vector3(.06,.23,.06),'ffcf80')
+	var float_body := preload('res://assets/StrikeFloat.gd').build()
+	bob.add_child(float_body)
+	float_finish = float_body.material_override
 	straight_line.radial_segments=CAST_LINE_SIDES
 	straight_line.rings=0
 	line.mesh=straight_line
@@ -295,6 +290,11 @@ func update_gear(f, dt := 0.0):
 	line.visible=bob.visible
 	if bob.visible:
 		bob.position=f.bob
+		var surface: float = world.swell_at(f.bob.x, f.bob.z)
+		# Only the render anchor rides the swell; bite timing stays in Angling.
+		if f.phase == 'flight': surface *= smoothstep(.88, 1.0, travel)
+		bob.position.y += surface
+		float_finish.set_shader_parameter('water_height', surface)
 		if f.phase=='flight': _connect_cast_line(bob.position,cast_heading,travel,f.power)
 		else: connect_line(bob.position)
 	elif line.mesh==cast_line:

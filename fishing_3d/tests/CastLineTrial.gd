@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: (?m)^Cast line: 42 checks, 0 failures$
+## CI: (?m)^Cast line: 44 checks, 0 failures$
 ## Opt-in exact Lake trial. --headless --audio-driver Dummy --script tests/CastLineTrial.gd
 ## Use throwaway HOME/XDG paths; no engine settings, user records or force-selected fish.
 const LAKE := preload("res://Lake.tscn")
@@ -262,10 +262,19 @@ func run() -> void:
 	await exercise_cancels()
 	exercise_endpoint_edges()
 	exercise_roller()
+	var old_swell: float = lake.w.swell
+	lake.w.swell = .4
+	var sample := Vector3(8.0, -.09, 13.0)
+	var wave: float = lake.w.swell_at(sample.x, sample.z)
+	var bite := {'phase':'bite', 'timer':0.0, 'bob':sample, 'bail_open':false}
+	lake.gear.update_gear(bite)
+	check(bite.bob == sample and is_equal_approx(lake.gear.bob.position.y, sample.y + wave), "visual swell preserves bite depth")
+	check(is_equal_approx(lake.gear.float_finish.get_shader_parameter('water_height'), wave), "float waterline shares the swell clock")
+	lake.w.swell = old_swell
 	check(lake.records.is_empty() and not FileAccess.file_exists(lake.save_path), "no journal written by the trial")
 	lake.free()
 	check(DirAccess.remove_absolute(folder) == OK, "empty isolated profile removed")
-	if checks != 42:
+	if checks != 44:
 		failures += 1
 		printerr("CAST_LINE_FAIL: incomplete exercise")
 	print("Cast line: %d checks, %d failures" % [checks, failures])
