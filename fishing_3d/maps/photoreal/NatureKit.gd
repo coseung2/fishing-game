@@ -103,6 +103,11 @@ static func rock_material() -> ShaderMaterial:
 ## copies, and where it sits in the piece (its node's transform). Null when
 ## the piece is missing.
 static func mesh(id: String) -> Array:
+	# Reeds and sedge are modelled in code as real leaves and stems
+	# (Wetland.gd), in place of the baked blade cards.
+	var wetland = load('res://maps/photoreal/Wetland.gd')
+	if wetland != null and wetland.has(id):
+		return wetland.mesh(id)
 	var node := piece(id)
 	if node == null:
 		return []
