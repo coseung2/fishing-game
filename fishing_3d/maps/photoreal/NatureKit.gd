@@ -46,7 +46,15 @@ static func ids() -> Array:
 
 
 static func has(id: String) -> bool:
+	if _wetland() != null and _wetland().has(id):
+		return true
 	return kit().get('pieces', {}).has(id) and ResourceLoader.exists(DIR + id + '.glb')
+
+
+## Reeds and sedge modelled in code as real leaves and stems (Wetland.gd),
+## which stand in for the baked blade-card pieces of the same ids.
+static func _wetland():
+	return load('res://maps/photoreal/Wetland.gd')
 
 
 ## The piece's baked height in metres (0 when unknown).
@@ -62,6 +70,12 @@ static func height_of(id: String) -> float:
 static func piece(id: String, height := 0.0) -> Node3D:
 	if not has(id):
 		return null
+	if _wetland() != null and _wetland().has(id):
+		var plant: Node3D = _wetland().piece(id)
+		var tall: float = (plant as MeshInstance3D).mesh.get_aabb().end.y
+		if height > 0.0 and tall > 0.0:
+			plant.scale = Vector3.ONE * height / tall
+		return plant
 	var scene := load(DIR + id + '.glb') as PackedScene
 	if scene == null:
 		return null
@@ -103,11 +117,8 @@ static func rock_material() -> ShaderMaterial:
 ## copies, and where it sits in the piece (its node's transform). Null when
 ## the piece is missing.
 static func mesh(id: String) -> Array:
-	# Reeds and sedge are modelled in code as real leaves and stems
-	# (Wetland.gd), in place of the baked blade cards.
-	var wetland = load('res://maps/photoreal/Wetland.gd')
-	if wetland != null and wetland.has(id):
-		return wetland.mesh(id)
+	if _wetland() != null and _wetland().has(id):
+		return _wetland().mesh(id)
 	var node := piece(id)
 	if node == null:
 		return []

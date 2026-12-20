@@ -1150,8 +1150,9 @@ func blade_clump(list:Array,x:float,y:float,z:float,rng:RandomNumberGenerator,ro
 ## Wind-bent reeds and grass (Blade.gdshader) in place of stiff blades.
 func reeds(poses:Array,hex:='908147',tip:='c4b673',width:=.026,stiffness:=1.0):
 	var blade
-	# Photoreal tier: a modelled, arching, folded leaf (maps/photoreal).
-	if scanned: blade=load('res://maps/photoreal/Wetland.gd').blade(width)
+	# Photoreal tier: a modelled tuft of arching, folded leaves (maps/photoreal).
+	var wetland=load('res://maps/photoreal/Wetland.gd') if scanned else null
+	if wetland!=null: blade=wetland.blade(width)
 	else:
 		blade=CylinderMesh.new()
 		blade.radial_segments=3

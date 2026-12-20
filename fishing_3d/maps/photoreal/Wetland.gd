@@ -19,8 +19,6 @@ extends RefCounted
 const NatureKit := preload('res://maps/photoreal/NatureKit.gd')
 const SHADER := 'res://maps/photoreal/NatureFoliage.gdshader'
 const IDS := ['reeds', 'reeds_b', 'tussock', 'grass']
-## Tallest point of each piece in metres, for the wind's bend (piece_height).
-const TALL := {'reeds': 2.4, 'reeds_b': 2.4, 'tussock': 1.0, 'grass': 0.6}
 
 static var _meshes := {}
 
@@ -42,7 +40,9 @@ static func mesh(id: String) -> Array:
 			'tussock': _tussock(st, 7)
 			'grass': _meadow(st, 3)
 		var m := st.commit()
-		m.surface_set_material(0, _material(id))
+		# The wind bends by height over the piece's own top (as NatureKit's
+		# pieces use their baked height), so measure it from the mesh.
+		m.surface_set_material(0, _material(maxf(m.get_aabb().end.y, 0.1)))
 		_meshes[id] = m
 	return [_meshes[id], Transform3D.IDENTITY]
 
@@ -100,7 +100,17 @@ static func _tuft_leaf(st: SurfaceTool, width: float, yaw: float, length: float,
 		prev = ring
 
 
-static func _material(id: String) -> ShaderMaterial:
+## A piece as its own node, for NatureKit.piece() (the nature preview sheet).
+static func piece(id: String) -> Node3D:
+	var m := mesh(id)
+	if m.is_empty():
+		return null
+	var node := MeshInstance3D.new()
+	node.mesh = m[0]
+	return node
+
+
+static func _material(tall: float) -> ShaderMaterial:
 	var f := ShaderMaterial.new()
 	f.shader = load(SHADER)
 	f.set_shader_parameter('roughness', 0.72)
@@ -109,7 +119,7 @@ static func _material(id: String) -> ShaderMaterial:
 	f.set_shader_parameter('tint', Color(0.46, 0.56, 0.38))
 	f.set_shader_parameter('cutoff', 0.0)
 	f.set_shader_parameter('backlight', NatureKit.LEAF_BACKLIGHT)
-	f.set_shader_parameter('piece_height', TALL[id])
+	f.set_shader_parameter('piece_height', tall)
 	f.set_shader_parameter('stiffness', NatureKit.SWAY.cover[0])
 	f.set_shader_parameter('flutter', NatureKit.SWAY.cover[1])
 	# MapBase.windy() bends every foliage material NatureKit has made.
