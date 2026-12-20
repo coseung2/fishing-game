@@ -255,17 +255,25 @@ func fuji_check(ok: bool, description: String) -> bool:
 		printerr('FUJI_ELIGIBILITY_FAIL: ', description)
 	return ok
 
-func _picker_eligibility_line(game, ids: Array) -> String:
-	var names := PackedStringArray()
+func _picker_eligibility_line(game, ids: Array, shown_ids: Array = []) -> String:
+	if ids.is_empty():
+		return '낚이는 물고기 없음'
 	var history: Array = game.catch_view()
 	var discovered := 0
 	for id in ids:
-		names.append(String(game.f.catalog[id].name))
 		for record in history:
 			if int(record.id) == id:
 				discovered += 1
 				break
-	return '낚이는 물고기 %d / %d 발견   ·   %s' % [discovered, ids.size(), '  ·  '.join(names)]
+	var examples: Array = ids if shown_ids.is_empty() else shown_ids
+	var names := PackedStringArray()
+	for id in examples:
+		names.append(String(game.f.catalog[id].name))
+	var detail := ' · '.join(names)
+	var remaining := ids.size() - examples.size()
+	if remaining > 0:
+		detail += ' 외 %d종' % remaining
+	return '낚이는 물고기   ·   발견 %d / %d종\n%s' % [discovered, ids.size(), detail]
 
 func _ordinary_fuji_eligibility(game) -> void:
 	var catalog: Array = game.f.catalog
@@ -310,7 +318,7 @@ func _protected_fuji_eligibility() -> void:
 	fuji_check(game.f.species_weights == [1,1,1,1,1,1,1,1,1], 'protected Sanbit Angling uses precisely nine legacy weights')
 	fuji_check(_rows(game.f._species_pool(ShopCatalog.WORM)) == legacy, 'protected Sanbit can draw exactly rows 0-8')
 	fuji_check(game.picker.chosen() == MapCatalog.DEFAULT
-		and game.picker.fish.text == _picker_eligibility_line(game, legacy), 'protected Sanbit picker lists exactly nine')
+		and game.picker.fish.text == _picker_eligibility_line(game, legacy, [0,1,2,3]), 'protected Sanbit picker lists exactly nine')
 	game.choose_place(MapCatalog.index_of(FUJI_PLACE))
 	fuji_check(game.map_id == MapCatalog.DEFAULT and game.picker.chosen() == FUJI_PLACE
 		and game.picker.fish.text == _picker_eligibility_line(game, FUJI_LEGACY_ROWS),
