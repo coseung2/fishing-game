@@ -21,9 +21,8 @@ var _throw_phase := ''
 const ROD_HOME := Vector3(.29, -.33, -.39)
 const CAST_LINE_SECTIONS:=6
 const CAST_LINE_SIDES:=5
-# Spool's front lip, in the same metre-space as the rod and its eyelets.
-const THREAD_START := Vector3(0.0, -.041, -.303)
-const THREAD_RADIUS := .00125
+var _last_exit := Vector3.INF
+const THREAD_RADIUS := .00065
 func sphere(parent,p,size,hex):
 	var g=SphereMesh.new()
 	g.radial_segments=16
@@ -31,6 +30,29 @@ func sphere(parent,p,size,hex):
 	var o=world.draw_mesh(parent,g,p,world.material(hex))
 	o.scale=size
 	return o
+# The blank runs along local Y. Both stays terminate inside the winding.
+func _guide_frame(radius: float) -> ArrayMesh:
+	var frame := SurfaceTool.new()
+	frame.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var hoop := TorusMesh.new()
+	hoop.rings = 24
+	hoop.ring_segments = 8
+	hoop.outer_radius = radius
+	hoop.inner_radius = radius - .0022
+	frame.append_from(hoop, 0, Transform3D.IDENTITY)
+	for side in [-1.0, 1.0]:
+		var foot := Vector3(0, -.008, radius+.004)
+		var joint := Vector3(side*.6, 0, .8) * (radius-.0011)
+		var stay := CylinderMesh.new()
+		stay.radial_segments = 8
+		stay.rings = 0
+		stay.bottom_radius = .0014
+		stay.top_radius = .00085
+		stay.height = foot.distance_to(joint)
+		var axis := Basis(Quaternion(Vector3.UP, (joint-foot).normalized()))
+		frame.append_from(stay, 0, Transform3D(axis, (foot+joint)*.5))
+	return frame.commit()
+
 func setup(w,cam):
 	world=w
 	cam.add_child(rod)
@@ -50,15 +72,17 @@ func setup(w,cam):
 			wrap.top_radius = g.bottom_radius + .0004
 			wrap.bottom_radius = wrap.top_radius
 			w.draw_mesh(o,wrap,Vector3.ZERO,w.material('a37a45')).layers = 2
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color('889196')
+	steel.metallic = .83
+	steel.roughness = .23
 	for i in [2,4,6,8,10,11]:
-		var guide=TorusMesh.new()
-		guide.rings=12
-		guide.ring_segments=5
-		guide.outer_radius=.021-i*.001
-		guide.inner_radius=guide.outer_radius-.002
-		var ring=w.draw_mesh(rod,guide,Vector3(0,-guide.outer_radius-.007,-.18*i),w.material('857c65'))
-		ring.rotation.x=PI/2
-		ring.reparent(pieces[i])
+		var radius := .021 - float(i)*.001
+		var blank := .016 - float(i)*.001
+		var eye := Vector3(0,0,-blank-radius-.004)
+		var ring: MeshInstance3D = w.draw_mesh(pieces[i], _guide_frame(radius), eye, steel)
+		ring.layers = 2
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_guide_eyes.append(ring)
 	reel.name = 'SpinningReel'
 	rod.add_child(reel)
@@ -263,13 +287,22 @@ func update_gear(f, dt := 0.0):
 # unchanged. Camera movement and the whole-rod swing inherit the parent
 # transform, so straight charge/rest frames never rebuild these vertices.
 func _update_guide_thread(bend: float) -> void:
-	if bend == _last_thread_bend: return
+	var exit := reel.line_exit()
+	if bend == _last_thread_bend and exit == _last_exit: return
+	_last_exit = exit
 	_last_thread_bend = bend
-	var knots := PackedVector3Array([THREAD_START])
+	var knots := PackedVector3Array([exit])
 	for eye in _guide_eyes:
 		var guide_segment := eye.get_parent() as Node3D
 		knots.append(guide_segment.transform * eye.position)
 	knots.append(tip.position)
+	# Tension pulls the line onto the inside rim, not a kink in empty air.
+	var first := _guide_eyes[0]
+	var frame: Transform3D = first.get_parent().transform * first.transform
+	var local_exit := frame.affine_inverse() * exit
+	var next := frame.affine_inverse() * knots[2]
+	var crossing := local_exit.lerp(next, local_exit.y / (local_exit.y - next.y))
+	knots[1] = frame * crossing.limit_length(.019 - .0022 - THREAD_RADIUS)
 	var positions := PackedVector3Array()
 	var normals := PackedVector3Array()
 	for i in knots.size():

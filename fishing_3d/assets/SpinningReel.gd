@@ -21,6 +21,10 @@ func _spool(finish: int, z: float, length_mm: float, r: float, end: float):
 
 var crank: MeshInstance3D
 var rotor: MeshInstance3D
+const ROLLER := Vector3(-46,-76,-309)
+
+func line_exit() -> Vector3:
+	return rotor.transform * (ROLLER*.001 - rotor.position + Vector3(0,0,-.003))
 var pivot := Vector3.ZERO
 var turns := 0.0
 
@@ -91,10 +95,12 @@ func build():
 	for side in [-1,1]:
 		_shaft(GRAPHITE,Vector3(side*35,-76,-253),Vector3(side*45,-76,-281),8,6)
 		_shaft(BRASS,Vector3(side*43,-76,-281),Vector3(side*49,-76,-281),5,5)
+	_shaft(GRAPHITE, Vector3(-46,-76,-281), ROLLER, 5, 3)
+	_shaft(ALLOY, ROLLER + Vector3.LEFT*4, ROLLER + Vector3.RIGHT*4, 3, 3)
 	var last := Vector3(46,-76,-281)
 	for i in range(1,21):
 		var t := i*PI/20
-		var point := Vector3(46*cos(t),-76-34*sin(t),-281-41*sin(t))
+		var point := Vector3(46*cos(t),-76-34*sin(t),-281-41*sin(t)-28*pow(t/PI,4))
 		_shaft(ALLOY,last,point,1.35,1.35,8)
 		last = point
 	rotor = _finish('Rotor')
