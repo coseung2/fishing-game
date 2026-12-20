@@ -456,6 +456,21 @@ def verify(work, shaders=False, look=None):
                         *([r"(?m)^SHORE_SURF estuary_breakwater on the swell$"]
                           if "estuary_breakwater" in SHORE_PLACES else []),
                         rf"(?m)^SHORE_SWASH {len(SHORE_PLACES)} places OK$"])
+            # One stretch of the hills across the lake below Mt Fuji drawn twice
+            # from the same cameras: as the game draws it (A) and as a dense
+            # heightfield meshed with three levels of detail (B,
+            # maps/photoreal/RidgeField.gd, desktop opt-in; the web package
+            # leaves both files out). The whole place is drawn, so it takes a
+            # few minutes on the software renderer.
+            run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan", "--fixed-fps", "60",
+                "--script", "tools/scenery/ridge_ab_preview.gd", "++", str(look),
+                display=True, limit=900,
+                marker=[r"(?m)^RIDGE_AB_A cols=361 rows=16 tris=10800$",
+                        r"(?m)^RIDGE_AB_B grid=769x97 chunks=12 lod0=\d+ lod1=\d+ lod2=\d+ build=\d+ms$",
+                        *(rf"(?m)^RIDGE_AB_VIEW {view} fov=\d+ lod0=\d+ lod1=\d+ lod2=\d+ changed=\d+\.\d\d%$"
+                          for view in ("spawn", "zoom", "near")),
+                        *(rf"(?m)^RIDGE_AB_TIME {view} \d+ ms$" for view in ("spawn", "zoom", "near")),
+                        r"(?m)^RIDGE_AB 3 views OK$"])
         run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",
             "--script", "tools/ShaderCheck.gd", display=True, limit=300,
             marker=rf"(?m)^SHADER_CHECK gl_compatibility drawn={total - forward_only} "
