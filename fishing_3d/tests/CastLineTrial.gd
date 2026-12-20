@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: (?m)^Cast line: 41 checks, 0 failures$
+## CI: (?m)^Cast line: 42 checks, 0 failures$
 ## Opt-in exact Lake trial. --headless --audio-driver Dummy --script tests/CastLineTrial.gd
 ## Use throwaway HOME/XDG paths; no engine settings, user records or force-selected fish.
 const LAKE := preload("res://Lake.tscn")
@@ -209,9 +209,15 @@ func exercise_roller() -> void:
 		'tech':{'winding':true,'grip':0.0,'side':0.0,'lift':0.0,'brake':false}, 'state':{'tension':42.0}}
 	var initial: Vector3 = reel.line_exit()
 	var attached := true
+	var in_guides: bool = gear._guide_eyes.size() == 6
 	for i in 60:
 		gear.update_gear(state, DT)
 		attached = attached and gear._last_exit.is_equal_approx(reel.line_exit())
+		for j in gear._guide_eyes.size():
+			var eye: MeshInstance3D = gear._guide_eyes[j]
+			var contact := eye.to_local(gear.rod.to_global(gear._thread_path[j+1]))
+			in_guides = in_guides and absf(contact.y) < .00001 and contact.length() <= gear._guide_limits[j]+.00001
+	check(in_guides, "winding stays inside all six guide bores")
 	check(attached and not initial.is_equal_approx(reel.line_exit()), "roller tracks winding at constant bend")
 	check(is_equal_approx(reel.turns, 1.25), "one second of winding advances crank")
 	check(is_equal_approx(reel.spool.position.z, -.006), "spool reaches forward limit at half cycle")
@@ -259,7 +265,7 @@ func run() -> void:
 	check(lake.records.is_empty() and not FileAccess.file_exists(lake.save_path), "no journal written by the trial")
 	lake.free()
 	check(DirAccess.remove_absolute(folder) == OK, "empty isolated profile removed")
-	if checks != 41:
+	if checks != 42:
 		failures += 1
 		printerr("CAST_LINE_FAIL: incomplete exercise")
 	print("Cast line: %d checks, %d failures" % [checks, failures])

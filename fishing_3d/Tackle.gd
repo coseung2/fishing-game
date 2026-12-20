@@ -10,6 +10,10 @@ var cast_line:=ImmediateMesh.new()
 var _guide_thread := ImmediateMesh.new()
 var _guide_eyes: Array[MeshInstance3D] = []
 var _last_thread_bend := INF
+var _guide_frames: Array[Transform3D] = []
+var _guide_limits := PackedFloat32Array()
+var _thread_path := PackedVector3Array()
+const GUIDE_WIDTH := .0022
 var world
 var casting_hand: MeshInstance3D
 var _throw_source: WeakRef
@@ -38,7 +42,7 @@ func _guide_frame(radius: float) -> ArrayMesh:
 	hoop.rings = 24
 	hoop.ring_segments = 8
 	hoop.outer_radius = radius
-	hoop.inner_radius = radius - .0022
+	hoop.inner_radius = radius - GUIDE_WIDTH
 	frame.append_from(hoop, 0, Transform3D.IDENTITY)
 	for side in [-1.0, 1.0]:
 		var foot := Vector3(0, -.008, radius+.004)
@@ -94,6 +98,7 @@ func setup(w,cam):
 		ring.layers = 2
 		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_guide_eyes.append(ring)
+		_guide_limits.append(radius - GUIDE_WIDTH - THREAD_RADIUS)
 	reel.name = 'SpinningReel'
 	rod.add_child(reel)
 	reel.build()
@@ -301,19 +306,29 @@ func _update_guide_thread(bend: float) -> void:
 	var exit := reel.line_exit()
 	if bend == _last_thread_bend and exit == _last_exit: return
 	_last_exit = exit
-	_last_thread_bend = bend
-	var knots := PackedVector3Array([exit])
-	for eye in _guide_eyes:
-		var guide_segment := eye.get_parent() as Node3D
-		knots.append(guide_segment.transform * eye.position)
-	knots.append(tip.position)
-	# Tension pulls the line onto the inside rim, not a kink in empty air.
-	var first := _guide_eyes[0]
-	var frame: Transform3D = first.get_parent().transform * first.transform
-	var local_exit := frame.affine_inverse() * exit
-	var next := frame.affine_inverse() * knots[2]
-	var crossing := local_exit.lerp(next, local_exit.y / (local_exit.y - next.y))
-	knots[1] = frame * crossing.limit_length(.019 - .0022 - THREAD_RADIUS)
+	if bend != _last_thread_bend:
+		_last_thread_bend = bend
+		_guide_frames.clear()
+		for eye in _guide_eyes:
+			var segment := eye.get_parent() as Node3D
+			_guide_frames.append(segment.transform * eye.transform)
+		_thread_path.resize(_guide_frames.size() + 2)
+	_thread_path[0] = exit
+	_thread_path[-1] = tip.position
+	for i in _guide_frames.size():
+		_thread_path[i+1] = _guide_frames[i].origin
+	# Project adjacent spans onto each eye plane, then clamp to its clear bore.
+	# A return sweep lets the tip bend affect earlier contacts as well.
+	for direction in [1, -1]:
+		for j in _guide_frames.size():
+			var i: int = j if direction == 1 else _guide_frames.size()-1-j
+			var frame := _guide_frames[i]
+			var a := frame.inverse() * _thread_path[i]
+			var b := frame.inverse() * _thread_path[i+2]
+			var cross_point := a.lerp(b, clampf(a.y / (a.y - b.y), 0.0, 1.0)) if not is_equal_approx(a.y, b.y) else Vector3.ZERO
+			cross_point.y = 0.0
+			_thread_path[i+1] = frame * cross_point.limit_length(_guide_limits[i])
+	var knots := _thread_path
 	var positions := PackedVector3Array()
 	var normals := PackedVector3Array()
 	for i in knots.size():
