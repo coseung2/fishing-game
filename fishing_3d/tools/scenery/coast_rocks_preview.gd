@@ -20,7 +20,9 @@ extends SceneTree
 ## when inside and left open by the kit when not; and Dots' west stack pair
 ## (WEST_INSIDE rock and refused, WEST_OPEN water and allowed). The rocks that
 ## step the cliff's cut ends down (group coast_kit_ends) must stand at both
-## ends, each with at least 3 feet on the drawn ground and wet. Given a PNG, it also
+## ends, each with at least 3 feet on the drawn ground and wet. Last it builds
+## Jeju again with one kit piece made to fail to load: then no kit piece may
+## stand and every loose coast rock must be laid as without the kit. Given a PNG, it also
 ## draws each piece from the sea and the spawn view, one cell each, which
 ## takes minutes on a software renderer; without one it draws nothing (3D
 ## off), as the web gate runs it. Needs a window, so on a shared PC run it
@@ -31,6 +33,7 @@ extends SceneTree
 ## clear of it, or with any plant in the wave band),
 ## COAST_ROCKS_END <name> at=<x>,<z> touch=<n>/<feet>,
 ## COAST_ROCKS_ENDS jeju_rocks pieces=<n> least=<n> wet=<n> west=<n> east=<n>,
+## COAST_ROCKS_FALLBACK jeju_rocks drop=<piece> kit=<n> ends=<n> left=<n> laid=<n>/<n>,
 ## COAST_ROCKS_WEST jeju_rocks inside=<refused|open> control=<refused|open> rock=<yes|no> water=<yes|no>,
 ## COAST_ROCKS_CAST jeju_rocks target=<refused|open> control=<refused|open> inside=<n>/<n> open=<n>/<n>
 ## (it fails unless both pairs come out as Dots set them and every point as
@@ -47,6 +50,8 @@ const CAST_OPEN := Vector3(36, 0, -12)
 ## water in a notch just off it.
 const WEST_INSIDE := Vector3(-39.229, 0, -5.974)
 const WEST_OPEN := Vector3(-39.338, 0, -6.422)
+## The kit piece the fallback build treats as failing to load.
+const FALLBACK_DROP := 'jeju_shard_b'
 
 
 func _initialize() -> void:
@@ -159,12 +164,43 @@ func _run() -> void:
 		ok = false
 	if ok and draw:
 		ok = await _draw(world, pieces, args[0])
+	var shore_rocks: int = world.coast_rocks_laid + world.coast_rocks_left
 	root.remove_child(world)
 	world.free()
 	await process_frame
+	if ok and not await _fallback(shore_rocks, draw):
+		ok = false
 	if ok:
 		print("COAST_ROCKS OK")
 	quit(0 if ok else 1)
+
+
+## Builds Jeju again with one kit piece made to fail to load (FALLBACK_DROP,
+## one of the cliff's end rocks, after others have loaded): no kit piece may
+## stand, and every loose coast rock the kit would have taken away must be
+## laid as before (shore_rocks, all of them from the first build).
+func _fallback(shore_rocks: int, draw: bool) -> bool:
+	var world = MapCatalog.create(PLACE)
+	world.coast_kit_drop = FALLBACK_DROP
+	root.add_child(world)
+	if not draw:
+		for view: SubViewport in world.find_children("*", "SubViewport", true, false):
+			view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	await process_frame
+	world.process_mode = Node.PROCESS_MODE_DISABLED
+	var kit: int = world.get_tree().get_nodes_in_group(&'coast_kit').size()
+	var ends: int = world.get_tree().get_nodes_in_group(&'coast_kit_ends').size()
+	var left: int = world.coast_rocks_left
+	var laid: int = world.coast_rocks_laid
+	var rims: bool = world._kit_rims.is_empty() and world._cliff_face.is_empty()
+	root.remove_child(world)
+	world.free()
+	await process_frame
+	print("COAST_ROCKS_FALLBACK %s drop=%s kit=%d ends=%d left=%d laid=%d/%d" % [PLACE, FALLBACK_DROP, kit, ends, left, laid, shore_rocks])
+	var ok := kit == 0 and ends == 0 and left == 0 and laid == shore_rocks and rims
+	if not ok:
+		printerr("coast_rocks_preview: with a kit piece failing to load, the old shore is not left as it was")
+	return ok
 
 
 ## Whether casts are refused on the kit's rock and not on the water round it.

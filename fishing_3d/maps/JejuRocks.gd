@@ -166,6 +166,17 @@ var _basalt:={}
 ## Photoreal tier: whether the coast kit's cliff and stacks stand here (the
 ## kit is on disk), so the loose rocks leave their ground to them.
 var _coast_kit:=false
+## Photoreal tier: every piece of the coast kit, loaded before anything of the
+## old shore is taken away (_coast_load): 'cliff' (two modules), 'stacks'
+## (two) and 'ends' (one for each row of CLIFF_ENDS).
+var _coast_nodes:={}
+## For coast_rocks_preview: a kit piece to treat as failing to load, to check
+## that the old shore then stands exactly as it was.
+var coast_kit_drop:=''
+## For coast_rocks_preview: how many loose coast rocks coast_rocks laid, and
+## how many it left out for the kit.
+var coast_rocks_laid:=0
+var coast_rocks_left:=0
 ## Photoreal tier, for cast_blocked: where the water's surface cuts the coast
 ## kit (_kit_section). The cliff: how far behind its face line (local z) the
 ## rock meets the water, in 0.5 m steps along its 20 m run from local x -10
@@ -188,8 +199,7 @@ func _ready():
 		else: _shapes.append(RockKit.rock(640+s,.30+.04*s,.15+.06*(s%3)))
 	if scanned: _basalt=RockKit.basalt_rocks()
 	if scanned:
-		var kit=load('res://maps/photoreal/NatureKit.gd')
-		_coast_kit=kit!=null and kit.has('jeju_cliff_0') and kit.has('jeju_cliff_1') and kit.has('jeju_stack_a') and kit.has('jeju_stack_b')
+		_coast_kit=_coast_load()
 	# Alpha 1 is the grassy fields inland; alpha 0 the basalt and the sea bed.
 	# Photoreal tier: scanned grass inland and the same basalt scan as the
 	# rocks and the shelf, so the shelf melts into the shore around it.
@@ -307,7 +317,9 @@ func coast_rocks():
 		if _coast_kit and _kit_covers(x,z,s*.6):
 			# The cliff or a stack stands here: take the rolls the rock would.
 			local.randi(); local.randf(); local.randf()
+			coast_rocks_left+=1
 			continue
+		coast_rocks_laid+=1
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.3,s*(.6+local.randf()*.5),s)),Vector3(x,y,z)))
 		if coast(x,z)<-.3: _sea_rocks.append(Vector3(x,s*.85,z))
 		elif s>1.6: solid(Vector3(x,y+s*.35,z),Vector3(s,s*.7,s*.9))
@@ -322,7 +334,9 @@ func coast_rocks():
 		var s:=local.randf_range(.4,1.5)*(1.0-smoothstep(10.0,22.0,d)*.5)
 		if _coast_kit and _kit_covers(px,pz,s*.6):
 			local.randi(); local.randf()
+			coast_rocks_left+=1
 			continue
+		coast_rocks_laid+=1
 		var py:float=height(px,pz)
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.2,s*.85,s)),Vector3(px,py-s*.15,pz)))
 		if s>1.0: solid(Vector3(px,py+s*.2,pz),Vector3(s,s*.5,s*.9))
@@ -367,7 +381,7 @@ func coast_kit():
 	var face:=Vector3(CLIFF.x,0,CLIFF.z)
 	var cliff:Array[Node3D]=[]
 	for k in 2:
-		var part:Node3D=kit.piece('jeju_cliff_%d'%k)
+		var part:Node3D=_coast_nodes.cliff[k]
 		part.name='JejuCliff%d'%k
 		part.basis=turn
 		# Module 1 was baked 10 m along from module 0; the face is the
@@ -390,7 +404,7 @@ func coast_kit():
 	cliff_ends(kit,turn,face)
 	for i in STACKS.size():
 		var at:Vector3=STACKS[i]
-		var stack:Node3D=kit.piece('jeju_stack_a' if i==0 else 'jeju_stack_b',at.y)
+		var stack:Node3D=_coast_nodes.stacks[i]
 		stack.name='JejuStack%d'%i
 		stack.rotation.y=1.3+i*2.1
 		stack.position=Vector3(at.x,0,at.z)
@@ -399,6 +413,41 @@ func coast_kit():
 		_kit_rims.append(_kit_section(stack,0.0))
 		solid(Vector3(at.x,stack.position.y+at.y*.5,at.z),Vector3(3.4*at.y/7.4,at.y,3.0*at.y/7.4))
 
+## Loads every piece of the coast kit (the cliff, the stacks and the rocks at
+## the cliff's ends) and checks each has a mesh, before the old shore gives
+## any of its ground up to them. Any piece missing: frees what loaded and
+## answers false, so coast_rocks lays the old shore exactly as before and
+## coast_kit adds nothing.
+func _coast_load()->bool:
+	var kit=load('res://maps/photoreal/NatureKit.gd')
+	if kit==null: return false
+	var cliff:=[]
+	var stacks:=[]
+	var ends:=[]
+	var made:=[]
+	var whole:=true
+	var want:=[]
+	for k in 2: want.append([cliff,'jeju_cliff_%d'%k,0.0])
+	for i in STACKS.size(): want.append([stacks,'jeju_stack_a' if i==0 else 'jeju_stack_b',STACKS[i].y])
+	for row in CLIFF_ENDS: want.append([ends,row[0],row[3]])
+	for w in want:
+		var piece:Node3D=null
+		if w[1]!=coast_kit_drop and kit.has(w[1]): piece=kit.piece(w[1],w[2])
+		var meshes:Array=[]
+		if piece!=null: meshes=piece.find_children('*','MeshInstance3D',true,false)
+		var drawn:=not meshes.is_empty()
+		for mesh:MeshInstance3D in meshes: drawn=drawn and mesh.mesh!=null and mesh.mesh.get_surface_count()>0
+		if piece!=null: made.append(piece)
+		if not drawn:
+			whole=false
+			break
+		w[0].append(piece)
+	if not whole:
+		for piece:Node3D in made: piece.free()
+		return false
+	_coast_nodes={'cliff':cliff,'stacks':stacks,'ends':ends}
+	return true
+
 ## Steps the cliff's cut ends down to the ground (CLIFF_ENDS): each piece let
 ## down on its own until all its feet are in the drawn ground, wet to the
 ## water, the shoulders solid, and any that the water reaches added to the
@@ -406,7 +455,7 @@ func coast_kit():
 func cliff_ends(kit,turn:Basis,face:Vector3)->void:
 	for i in CLIFF_ENDS.size():
 		var row:Array=CLIFF_ENDS[i]
-		var piece:Node3D=kit.piece(row[0],row[3])
+		var piece:Node3D=_coast_nodes.ends[i]
 		piece.name='JejuEnd%d'%i
 		piece.basis=turn*Basis(Vector3.UP,row[4])*Basis().scaled(piece.scale)
 		piece.position=face+turn*Vector3(row[1],0,row[2])
