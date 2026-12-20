@@ -1,6 +1,6 @@
 extends SceneTree
 ## A/B of the hills across the lake below Mt Fuji at 후지 호숫가, on Forward+.
-## godot --rendering-method forward_plus --rendering-driver vulkan --audio-driver Dummy --fixed-fps 60 --path . --script tools/scenery/ridge_ab_preview.gd ++ <output folder>
+## godot --rendering-method forward_plus --rendering-driver vulkan --audio-driver Dummy --fixed-fps 60 --path . --script tools/ridge_ab/ridge_ab_preview.gd ++ <output folder>
 ## Builds the place whole, as the game builds it (MapCatalog.create, with its
 ## weather, sun, sky, water mirror and the photoreal tier's air), then draws
 ## the same cameras twice:
@@ -8,7 +8,7 @@ extends SceneTree
 ##      FujiLake._ready()'s third ridges() call (MapBase._ridges_lit: a strip
 ##      120x3 columns by 16 rows round (0, 0, -60), 230 m out, from -54 to
 ##      +54 degrees, 20 m high);
-##   B: that one strip hidden and maps/photoreal/RidgeField.gd standing in
+##   B: that one strip hidden and tools/ridge_ab/RidgeField.gd standing in
 ##      its place: the same arc, foot and skyline as a dense heightfield
 ##      with gullies, meshed in pieces with three levels of detail, painted
 ##      with the strip's own material.
@@ -27,10 +27,11 @@ extends SceneTree
 ## RIDGE_AB_VIEW <camera> fov=<deg> lod0=<pieces> lod1=<pieces> lod2=<pieces>
 ## changed=<share of pixels that differ by more than 6 levels of 255>% (it
 ## fails when nothing changed) and RIDGE_AB <n> views OK.
-## Desktop opt-in: the game never builds B; on the web nothing here is in
-## the package (tools/ and maps/photoreal/ are left out of it).
+## Desktop opt-in: the game never builds B, and this folder's .gdignore keeps
+## both files out of the editor's file system, so no export (web or
+## desktop) carries them or a UID for them: the web package is unchanged.
 const MapCatalog := preload('res://maps/MapCatalog.gd')
-const RidgeField := preload('res://maps/photoreal/RidgeField.gd')
+const RidgeField := preload('res://tools/ridge_ab/RidgeField.gd')
 const PLACE := 'fuji_lake'
 const SIZE := Vector2i(1280, 720)
 ## The stretch, as FujiLake._ready() asks ridges() for it.

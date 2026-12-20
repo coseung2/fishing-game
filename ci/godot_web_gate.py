@@ -149,6 +149,42 @@ def verify_inventory(project, env, pck):
           f"{included} shader includes present")
 
 
+# The Fuji ridge A/B experiment (tools/ridge_ab/ridge_ab_preview.gd and the
+# heightfield it builds), kept behind a .gdignore so no export carries it.
+RIDGE_AB = "tools/ridge_ab"
+
+
+def compare_web(project, env, pck, base, inventory):
+    """Fail unless the Web PCK with the ridge A/B folder is the same size as
+    the one without it; print any packed file whose size differs."""
+    def report(path):
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", "tools/pck_inventory.py", path, "--json", "--top", "250000"],
+            cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, errors="replace", timeout=120,
+        )
+        if result.returncode:
+            raise SystemExit(f"PCK inventory failed (exit {result.returncode})")
+        data = json.loads(result.stdout)
+        return data, {row["path"]: row["bytes"] for row in data["largest_files"]}
+
+    changed, same = [], "unchecked"
+    if inventory:
+        (with_ab, rows_ab), (without, rows) = report(pck), report(base)
+        changed = sorted(path for path in rows_ab.keys() | rows.keys() if rows_ab.get(path) != rows.get(path))
+        for path in changed[:20]:
+            print(f"WEB_PCK_ENTRY {path} without={rows.get(path)} with={rows_ab.get(path)}")
+        for key, value in with_ab["accounting"].items():
+            if value != without["accounting"][key]:
+                print(f"WEB_PCK_ACCOUNTING {key} without={without['accounting'][key]} with={value}")
+        same = "yes" if with_ab["sha256"] == without["sha256"] else "no"
+    size_ab, size = pck.stat().st_size, base.stat().st_size
+    print(f"WEB_PCK_RIDGE_AB with={size_ab} without={size} delta={size_ab - size} "
+          f"changed_files={len(changed)} identical={same}")
+    if size_ab != size or changed:
+        raise SystemExit("The ridge A/B files changed the Web package")
+
+
 # Godot's shader preprocessor takes only double quotes.
 INCLUDE = re.compile(r'(?m)^\s*#include\s+"([^"]+)"')
 
@@ -459,11 +495,10 @@ def verify(work, shaders=False, look=None):
             # One stretch of the hills across the lake below Mt Fuji drawn twice
             # from the same cameras: as the game draws it (A) and as a dense
             # heightfield meshed with three levels of detail (B,
-            # maps/photoreal/RidgeField.gd, desktop opt-in; the web package
-            # leaves both files out). The whole place is drawn, so it takes a
-            # few minutes on the software renderer.
+            # tools/ridge_ab/RidgeField.gd, desktop opt-in). The whole place is
+            # drawn, so it takes several minutes on the software renderer.
             run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan", "--fixed-fps", "60",
-                "--script", "tools/scenery/ridge_ab_preview.gd", "++", str(look),
+                "--script", f"{RIDGE_AB}/ridge_ab_preview.gd", "++", str(look),
                 display=True, limit=900,
                 marker=[r"(?m)^RIDGE_AB_A cols=361 rows=16 tris=10800$",
                         r"(?m)^RIDGE_AB_B grid=769x97 chunks=12 lod0=\d+ lod1=\d+ lod2=\d+ build=\d+ms$",
@@ -496,6 +531,15 @@ def verify(work, shaders=False, look=None):
         raise SystemExit("Expected a single-threaded Web export")
     if inventory:
         verify_inventory(project, env, web / "index.pck")
+    # This experiment branch's claim: the Fuji ridge A/B files (RIDGE_AB, a
+    # folder with a .gdignore) leave the Web package byte for byte as it was.
+    # Export it again without them, after a fresh import, and compare.
+    shutil.move(project / RIDGE_AB, work / "ridge_ab_aside")
+    run("--import", limit=600)
+    base = work / "web_base"
+    base.mkdir()
+    run("--export-release", "Web", base / "index.html", limit=420)
+    compare_web(project, env, web / "index.pck", base / "index.pck", inventory)
     print("Web export passed; nothing deployed or uploaded.")
 
 

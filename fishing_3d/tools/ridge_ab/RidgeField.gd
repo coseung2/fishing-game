@@ -1,6 +1,8 @@
 extends RefCounted
-## Photoreal tier experiment, desktop only and opt-in (no map builds it yet;
-## tools/scenery/ridge_ab_preview.gd does, for an A/B look): one stretch of
+## Photoreal tier experiment, desktop only and opt-in (no map builds it;
+## tools/ridge_ab/ridge_ab_preview.gd does, for an A/B look). This folder has
+## a .gdignore, so the editor never scans it: no UID, no import, and no
+## export (web or desktop) carries these files. One stretch of
 ## MapBase.ridges() rebuilt as a dense heightfield turned into meshes with
 ## three levels of detail, instead of _ridges_lit()'s single 16-row strip.
 ##
