@@ -13,6 +13,7 @@
   "rock": "mossy_rock",
   "trees": {
     "set": "impostor",
+    "near_pines": {"center": [-13.0, 46.0], "radius": 14.0},
     "models": [
       "pine_sapling_medium",
       "island_tree_02",

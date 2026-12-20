@@ -76,7 +76,34 @@ static func piece(id: String, height := 0.0) -> Node3D:
 	var baked := height_of(id)
 	if height > 0.0 and baked > 0.0:
 		node.scale = Vector3.ONE * height / baked
+	# Only the existing, planted kit pine can start the optional forest pilot.
+	# Mesh-only uses and discarded placements never enter a map. Defer until
+	# waterside_kit has finished seating every piece and registering its wind.
+	if id == 'pine' and height > 0.0:
+		node.ready.connect(_try_near_forest.bind(node), CONNECT_ONE_SHOT | CONNECT_DEFERRED)
 	return node
+
+
+static func _try_near_forest(anchor: Node3D) -> void:
+	if not is_instance_valid(anchor) or not anchor.is_inside_tree(): return
+	if OS.has_feature('web') or RenderingServer.get_current_rendering_method() != 'forward_plus':
+		return
+	var map := anchor.get_parent() as Node3D
+	if map == null or map.get_script() == null or map.get_script().resource_path != 'res://Reservoir.gd':
+		return
+	if map.has_meta(&'near_forest_attempted'): return
+	var look: Dictionary = map.get('look')
+	var trees: Dictionary = look.get('trees', {})
+	var model_order: Array = trees.get('models', [])
+	if trees.get('set') != 'impostor' or model_order.is_empty() or model_order[0] != 'pine_sapling_medium':
+		return
+	var pilot: Dictionary = trees.get('near_pines', {})
+	if pilot.is_empty() or pilot.get('center', []).size() != 2: return
+	map.set_meta(&'near_forest_attempted', true)
+	var center := Vector2(float(pilot.center[0]), float(pilot.center[1]))
+	var pilot_lod := ForestNearLod.new()
+	if not pilot_lod.install(map, mesh('pine'), center, float(pilot.get('radius', 0.0))):
+		pilot_lod.free()
 
 
 ## Wet the rocks in a piece where they stand below water_y (world space),
@@ -158,3 +185,186 @@ static func _dress(mesh: Mesh, id: String) -> void:
 		f.set_shader_parameter('flutter', sway[1] if leaf else 0.0)
 		mesh.surface_set_material(s, f)
 		_foliage.append(f)
+
+
+# Nested here so the Web pack cannot pick up an extra project UID.
+class ForestNearLod:
+	extends Node3D
+	## A bounded Sanbit Forward+ pilot. One existing atlas slot (pine) is replaced
+	## close up; even its far crown keeps the identical authored transform and material.
+	## Only the main viewport's camera drives the choice, so the lake's mirror and
+	## the shadow passes see the same representation. No physics, RNG or new assets.
+	const ENTER_SQ := 17.0 * 17.0
+	const LEAVE_SQ := 22.0 * 22.0
+	const REFRESH_SECONDS := 0.16
+	const MAX_TREES := 8
+	const ATLAS_SLOT_END := 0.25
+	const CROWN_SHADER := 'res://CrownLit.gdshader'
+
+	var _far: MultiMeshInstance3D
+	var _near: MultiMeshInstance3D
+	var _poses: Array[Transform3D] = []
+	var _solid_poses: Array[Transform3D] = []
+	var _active := PackedByteArray()
+	var _until_refresh := 0.0
+
+
+	## Find the original one-kind pine batch, via its lit crown shader and the
+	## first UV quarter of the baked atlas and the authored pilot footprint. The
+	## far rim also has a pine batch, but it cannot intersect this footprint.
+	## If the format ever changes, leave the
+	## original forest intact rather than guessing a mapping or adding duplicates.
+	static func _pine_batch(map: Node3D, center: Vector2, radius: float) -> MultiMeshInstance3D:
+		var found: MultiMeshInstance3D
+		for n in map.get_children():
+			var batch := n as MultiMeshInstance3D
+			if batch == null or batch.multimesh == null: continue
+			var m := batch.material_override as ShaderMaterial
+			var mesh := batch.multimesh.mesh as ArrayMesh
+			if m == null or m.shader == null or m.shader.resource_path != CROWN_SHADER: continue
+			if mesh == null or mesh.get_surface_count() != 1 or mesh.surface_get_array_len(0) != 18: continue
+			var uv: PackedVector2Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+			if uv.size() != 18: continue
+			var first_slot := true
+			for texel in uv:
+				if texel.x <= 0.0 or texel.x >= ATLAS_SLOT_END: first_slot = false
+			if not first_slot: continue
+			var in_footprint := false
+			for i in batch.multimesh.instance_count:
+				var at := batch.multimesh.get_instance_transform(i).origin
+				if center.distance_squared_to(Vector2(at.x, at.z)) <= radius * radius:
+					in_footprint = true
+					break
+			if not in_footprint: continue
+			if found != null: return null
+			found = batch
+		return found
+
+
+	func install(map: Node3D, piece: Array, center: Vector2, radius: float) -> bool:
+		if piece.size() != 2 or radius <= 0.0: return false
+		var solid_mesh := piece[0] as ArrayMesh
+		if solid_mesh == null or solid_mesh.get_surface_count() < 2: return false
+		var original := _pine_batch(map, center, radius)
+		if original == null: return false
+		var old := original.multimesh
+		# crowns() uses plain 3-D transforms and all instances visible. Refuse
+		# richer per-instance data rather than accidentally dropping it.
+		if old.transform_format != MultiMesh.TRANSFORM_3D or old.use_colors or old.use_custom_data:
+			return false
+		if old.visible_instance_count >= 0 and old.visible_instance_count != old.instance_count:
+			return false
+		var asset_xf: Transform3D = piece[1]
+		var bounds := asset_xf * solid_mesh.get_aabb()
+		var crown_radius := maxf(maxf(absf(bounds.position.x), absf(bounds.end.x)),
+			maxf(absf(bounds.position.z), absf(bounds.end.z)))
+		if bounds.end.y <= 0.0 or crown_radius <= 0.0: return false
+		# Height and fan envelope are those of the old crown: y=[0,1],
+		# horizontal radius=.285. Anchor the existing trunk; don't recentre the mesh.
+		var horizontal_scale := 0.285 / crown_radius
+		var fit := Transform3D(Basis.from_scale(Vector3(horizontal_scale,
+			1.0 / bounds.end.y, horizontal_scale)), Vector3.ZERO) * asset_xf
+		var eligible: Array[Vector2] = []
+		for i in old.instance_count:
+			var pose := old.get_instance_transform(i)
+			var p := pose.origin
+			var d := center.distance_squared_to(Vector2(p.x, p.z))
+			var clearance := pose.basis.y.length() * .285 + .35
+			if d <= radius * radius and map.call('kit_clear', p.x, p.z, clearance) and not map.call('kit_path', p.x, p.z):
+				eligible.append(Vector2(d, i))
+		eligible.sort_custom(func(a: Vector2, b: Vector2) -> bool:
+			return a.x < b.x or (a.x == b.x and a.y < b.y))
+		var count := mini(eligible.size(), MAX_TREES)
+		if count == 0: return false
+		var selected := {}
+		for i in count: selected[int(eligible[i].y)] = true
+
+		name = 'SanbitNearPines'
+		var rest: Array[Transform3D] = []
+		for i in old.instance_count:
+			var pose := old.get_instance_transform(i)
+			if selected.has(i):
+				_poses.append(pose)
+				_solid_poses.append(pose * fit)
+			else:
+				rest.append(pose)
+		transform = original.transform
+		_active.resize(count)
+		_far = _instance('OriginalCrowns', original, old.mesh, _poses)
+		_near = _instance('SolidPines', original, solid_mesh, _solid_poses)
+		_near.material_override = null
+		_near.extra_cull_margin = maxf(original.extra_cull_margin, 0.5)
+		_near.multimesh.visible_instance_count = 0
+		original.multimesh = _mesh_rows(old.mesh, rest)
+		map.add_child(self)
+		_refresh()
+		return true
+
+
+	static func _mesh_rows(mesh: Mesh, poses: Array[Transform3D], stable_bounds := false) -> MultiMesh:
+		var out := MultiMesh.new()
+		out.transform_format = MultiMesh.TRANSFORM_3D
+		out.mesh = mesh
+		out.instance_count = poses.size()
+		var bounds := AABB()
+		for i in poses.size():
+			out.set_instance_transform(i, poses[i])
+			if stable_bounds:
+				var box := poses[i] * mesh.get_aabb()
+				bounds = box if i == 0 else bounds.merge(box)
+		if stable_bounds: out.custom_aabb = bounds
+		return out
+
+
+	func _instance(label: String, source: MultiMeshInstance3D, mesh: Mesh,
+			poses: Array[Transform3D]) -> MultiMeshInstance3D:
+		var node := MultiMeshInstance3D.new()
+		node.name = label
+		node.multimesh = _mesh_rows(mesh, poses, true)
+		node.layers = source.layers
+		node.cast_shadow = source.cast_shadow
+		node.gi_mode = source.gi_mode
+		node.ignore_occlusion_culling = source.ignore_occlusion_culling
+		node.extra_cull_margin = source.extra_cull_margin
+		node.material_override = source.material_override
+		add_child(node)
+		return node
+
+
+	func _process(dt: float) -> void:
+		_until_refresh -= dt
+		if _until_refresh > 0.0: return
+		_until_refresh = REFRESH_SECONDS
+		_refresh()
+
+
+	func _refresh() -> void:
+		var eye := get_viewport().get_camera_3d()
+		if eye != null: _choose(to_local(eye.global_position))
+
+
+	func _choose(eye: Vector3) -> void:
+		# Compare in XZ so eye bob and the reservoir's slope can't churn the LOD.
+		var changed := false
+		var at := Vector2(eye.x, eye.z)
+		for i in _poses.size():
+			var p := _poses[i].origin
+			var d := at.distance_squared_to(Vector2(p.x, p.z))
+			var next := int(d <= ENTER_SQ if _active[i] == 0 else d < LEAVE_SQ)
+			if next == _active[i]: continue
+			_active[i] = next
+			changed = true
+		if not changed: return
+		# Only two tightly bounded instance buffers, and no writes when membership
+		# stays put. Each tree appears in exactly one prefix in the same frame.
+		var far_count := 0
+		var near_count := 0
+		for i in _poses.size():
+			if _active[i] == 1:
+				_near.multimesh.set_instance_transform(near_count, _solid_poses[i])
+				near_count += 1
+			else:
+				_far.multimesh.set_instance_transform(far_count, _poses[i])
+				far_count += 1
+		_near.multimesh.visible_instance_count = near_count
+		_far.multimesh.visible_instance_count = far_count
