@@ -289,6 +289,8 @@ class ForestNearLod:
 			return a.x < b.x or (a.x == b.x and a.y < b.y))
 		var count := mini(eligible.size(), MAX_TREES)
 		if count == 0: return false
+		var tuned_mesh := _tuned_pine(map, solid_mesh)
+		if tuned_mesh == null: return false
 		var selected := {}
 		for i in count: selected[int(eligible[i].y)] = true
 
@@ -304,7 +306,7 @@ class ForestNearLod:
 		transform = original.transform
 		_active.resize(count)
 		_far = _instance('OriginalCrowns', original, old.mesh, _poses)
-		_near = _instance('SolidPines', original, solid_mesh, _solid_poses)
+		_near = _instance('SolidPines', original, tuned_mesh, _solid_poses)
 		_near.material_override = null
 		_near.extra_cull_margin = maxf(original.extra_cull_margin, 0.5)
 		_near.multimesh.visible_instance_count = 0
@@ -312,6 +314,43 @@ class ForestNearLod:
 		map.add_child(self)
 		_refresh()
 		return true
+
+
+	## Only the eight pilot meshes get this foliage finish. MultiMesh has no
+	## per-surface override, so fork one mesh/material; the bark, atlas and kit
+	## mesh stay as they were. Keep leaf cutouts, wind, roughness and normals.
+	static func _tuned_pine(map: Node3D, mesh: ArrayMesh) -> ArrayMesh:
+		var leaf_index := -1
+		var leaf: ShaderMaterial
+		for i in mesh.get_surface_count():
+			var surface := mesh.surface_get_material(i) as ShaderMaterial
+			if surface == null or surface.shader == null or surface.shader.resource_path != FOLIAGE_SHADER:
+				return null
+			if float(surface.get_shader_parameter('cutoff')) <= 0.0: continue
+			if leaf_index >= 0: return null
+			leaf_index = i
+			leaf = surface
+		if leaf == null: return null
+		# The default kit finish produces bright grazing glints here. Override
+		# that one quantity in a private shader, not in the shared wind shader.
+		# If this source changes, leave the original atlas batch intact.
+		const RELIEF_LINE := 'NORMAL_MAP_DEPTH = relief_strength;'
+		var source := leaf.shader.code
+		if source.count(RELIEF_LINE) != 1: return null
+		var shader := Shader.new()
+		shader.code = source.replace(RELIEF_LINE, RELIEF_LINE + '\n\tSPECULAR = 0.050;')
+		var material := leaf.duplicate(false) as ShaderMaterial
+		material.shader = shader
+		for parameter in leaf.shader.get_shader_uniform_list():
+			var key: String = parameter.name
+			var value = leaf.get_shader_parameter(key)
+			if value != null: material.set_shader_parameter(key, value)
+		material.set_shader_parameter('tint', Color(0.96, 0.76, 0.85, 1.0))
+		var private_mesh := mesh.duplicate(false) as ArrayMesh
+		if private_mesh == null: return null
+		private_mesh.surface_set_material(leaf_index, material)
+		map.call('windy', material)
+		return private_mesh
 
 
 	static func _mesh_rows(mesh: Mesh, poses: Array[Transform3D], stable_bounds := false) -> MultiMesh:
