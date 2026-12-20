@@ -1,4 +1,5 @@
 shader_type fog;
+// renderer: forward_plus
 // Photoreal tier only: drifting mist as real volume (FogVolume) in place of
 // the web tier's flat Mist.gdshader sheets. Density follows a drifting 3D
 // noise, thins toward the volume's edges and its top, and the sun lights it
