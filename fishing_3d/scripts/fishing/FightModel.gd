@@ -27,6 +27,7 @@ func update_fight_state(state: Dictionary, input: Dictionary, data: Dictionary, 
 
 	var rod_control := (1.0 + float(rod_tier) * 0.085) * float(data.get("line_control", DEFAULT_LINE_CONTROL))
 	var max_tension: float = min(132.0, float(data.get("line_strength", DEFAULT_LINE_STRENGTH)) + float(rod_tier) * 2.2)
+	max_tension = minf(max_tension, float(next.get('break_limit', max_tension)))
 	var fish_pull := _fish_pattern_pull(fish, time) * 0.16
 	var fish_side_val := float(next.get("fish_side", 0.0))
 	var direction_match: float = 1.0 - clampf(abs(rod_aim - fish_side_val), 0.0, 1.5) / 1.5
@@ -69,6 +70,10 @@ func update_fight_state(state: Dictionary, input: Dictionary, data: Dictionary, 
 	next["direction_match"] = direction_match
 	next["depth_match"] = depth_match
 
+	if next.get('long_fight', false):
+		# The fish wins line back while fresh; progress remains visible on the HUD.
+		next.distance = maxf(next.distance, float(next.get('endurance_floor', 0.0)))
+
 	# ── Phase 8b: Vector state (additive, no regression) ──
 	next = _ensure_vector_state(next, data)
 	next = _update_vector_positions(next)
@@ -78,6 +83,7 @@ func update_fight_state(state: Dictionary, input: Dictionary, data: Dictionary, 
 	next["result"] = ""
 	if tension >= max_tension:
 		next["result"] = "line_break"
+		if next.has('weakest'): next['broken_part'] = next.weakest
 	elif float(next["slack"]) > 4.0:
 		next["result"] = "slack_lost"
 	elif float(next["distance"]) <= 0.0:

@@ -25,6 +25,9 @@ var matched=0.0
 # erode the tension assist; releasing the reel or matching lets it recover.
 var pressure:=0
 var strain:=0.0
+var endurance:=0.0
+var remaining:=0.0
+var starting_distance:=0.0
 func begin(species,perfect):
 	rng.seed=randi()
 	heading=1 if rng.randf()>.5 else -1
@@ -119,6 +122,15 @@ func resolve_pull(dt,state,held,assisted,steer,raise_rod,slip,line_delta=0.0):
 			lost+=pressure*1.8
 			load+=pressure*6.0
 	if reel: reserve-=dt*(7 if assisted else 3) / (1.0+pressure*.18)
+	if endurance>0:
+		if starting_distance==0: starting_distance=state.distance
+		var work:=0.0
+		if state.tension>=24 and state.tension<=95:
+			if correct: work=1.4
+			elif reel: work=1.0 if recovery else 0.45
+		remaining=maxf(0.0,remaining-work*dt)
+		reserve=100.0*remaining/endurance
+		state.endurance_floor=starting_distance*0.8*remaining/endurance
 	reserve=maxf(0,reserve)
 	if reserve<=0: move='rest'; recovery=true
 	offset=move_toward(offset,heading*2.8*force if move=='side' else 0.0,dt*2.4)

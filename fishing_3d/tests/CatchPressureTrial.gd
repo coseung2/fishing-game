@@ -35,5 +35,13 @@ func _run():
 	if state.tension<95 or state.distance<50: quit(4); return
 	for i in 75: tech.resolve_pull(1.0/60,state,false,true,0,false,true)
 	if tech.strain>0.01 or state.tension>78: quit(5); return
+	const Pressure=preload('res://scripts/fishing/CatchPressure.gd')
+	for row in [['float',102,'line'],['float',108,'hook'],['float_shallow',108,'leader'],['bottom',108,'rod'],['lure',102,'hook']]:
+		var limits=Pressure.ratings(row[0],row[1])
+		var part=Pressure.weakest(limits)
+		if part!=row[2]: quit(6); return
+		var snap={'fish':rod.catalog[0],'distance':20.0,'tension':124.0,'weakest':part,'break_limit':limits[part]}
+		var result=rod.model.update_fight_state(snap,{'time':0.0},{'rod_tier':2,'line_strength':row[1]},1.0/60)
+		if result.get('broken_part')!=part or result.result!='line_break': quit(7); return
 	print('CATCH_PRESSURE_OK')
 	quit()
