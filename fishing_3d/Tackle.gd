@@ -252,6 +252,7 @@ func _sample_throw(f, travel: float) -> void:
 	_throw_clock = time
 
 func update_gear(f, dt := 0.0):
+	reel.set_bail(f.bail_open, dt)
 	if dt > 0 and f.phase == 'fight' and f.tech.winding and not f.bail_open:
 		reel.wind(dt)
 	var bend=0.0

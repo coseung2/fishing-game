@@ -21,10 +21,29 @@ func _spool(finish: int, z: float, length_mm: float, r: float, end: float):
 
 var crank: MeshInstance3D
 var rotor: MeshInstance3D
+var bail: MeshInstance3D
+var bail_progress := 0.0
 const ROLLER := Vector3(-46,-76,-309)
 
+func set_bail(open: bool, dt: float) -> void:
+	var goal := 1.0 if open else 0.0
+	if bail_progress == goal: return
+	bail_progress = move_toward(bail_progress, goal, dt / .15) if dt > 0 else goal
+	bail.rotation.x = -1.48 * smoothstep(0.0, 1.0, bail_progress)
+
 func line_exit() -> Vector3:
-	return rotor.transform * (ROLLER*.001 - rotor.position + Vector3(0,0,-.003))
+	var roller := rotor.transform * (bail.transform * (ROLLER*.001 - rotor.position + Vector3(0,0,-.003)))
+	# With the wire flipped away, line peels from the spool lip instead.
+	var lip := spool.position + Vector3(0,-.038,-.303)
+	# A straight blend cuts through the spool when the roller is underneath it.
+	var weight := smoothstep(0.0, .55, bail_progress)
+	if weight == 0.0: return roller
+	if weight == 1.0: return lip
+	var radial := Vector2(roller.x, roller.y + .076)
+	var angle := lerp_angle(radial.angle(), PI * .5, weight)
+	var xy := Vector2.from_angle(angle) * lerpf(radial.length(), .038, weight)
+	return Vector3(xy.x, xy.y - .076, lerpf(roller.z, lip.z, weight))
+
 var pivot := Vector3.ZERO
 var spool: MeshInstance3D
 var turns := 0.0
@@ -102,6 +121,8 @@ func build():
 		_shaft(GRAPHITE,Vector3(side*39,-76,-250),Vector3(side*48,-76,-257),5,4)
 		_shaft(GRAPHITE,Vector3(side*48,-76,-257),Vector3(side*46,-76,-281),4,5)
 		_shaft(BRASS,Vector3(side*43,-76,-281),Vector3(side*49,-76,-281),5,5)
+	rotor = _finish('Rotor')
+	_begin(rotor.position)
 	_shaft(GRAPHITE, Vector3(-46,-76,-281), ROLLER, 5, 3)
 	_shaft(ALLOY, ROLLER + Vector3.LEFT*4, ROLLER + Vector3.RIGHT*4, 3, 3)
 	var last := Vector3(46,-76,-281)
@@ -110,7 +131,9 @@ func build():
 		var point := Vector3(46*cos(t),-76-34*sin(t),-281-47*sin(t)-28*pow(t/PI,4))
 		_shaft(ALLOY,last,point,1.35,1.35,8)
 		last = point
-	rotor = _finish('Rotor')
+	bail = _finish('Bail')
+	bail.reparent(rotor, false)
+	bail.position = Vector3.ZERO
 
 func _finish(label: String) -> MeshInstance3D:
 	var mesh := ArrayMesh.new()
