@@ -1808,6 +1808,10 @@ func waterside_kit()->void:
 			placed+=1
 			if not kit_keep(row[0],at,s): continue
 			poses.append(Transform3D(b,Vector3(at.x,drawn_height(at.x,at.y)-.06,at.y))*m[1])
+		var wetland=kit._wetland()
+		if wetland!=null and wetland.has(row[0]):
+			wetland.batch_cover(self,row[0],poses,float(spec.get('cover_range',140.0)))
+			continue
 		var node=batch(m[0],poses,null)
 		node.visibility_range_end=float(spec.get('cover_range',140.0))
 		node.visibility_range_end_margin=10.0

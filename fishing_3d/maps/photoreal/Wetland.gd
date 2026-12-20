@@ -28,23 +28,52 @@ static func has(id: String) -> bool:
 
 
 ## [mesh, placement] like NatureKit.mesh(); the mesh's base is at y 0.
-static func mesh(id: String) -> Array:
+static func mesh(id: String, middle := false) -> Array:
 	if not has(id):
 		return []
-	if not _meshes.has(id):
+	var key := id + (':mid' if middle else '')
+	if not _meshes.has(key):
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		match id:
-			'reeds': _reed_clump(st, 4, true, false)
-			'reeds_b': _reed_clump(st, 11, false, true)
-			'tussock': _tussock(st, 7)
-			'grass': _meadow(st, 3)
+			'reeds': _reed_clump(st, 4, true, false, middle)
+			'reeds_b': _reed_clump(st, 11, false, true, middle)
+			'tussock': _tussock(st, 7, middle)
+			'grass': _meadow(st, 3, middle)
 		var m := st.commit()
 		# The wind bends by height over the piece's own top (as NatureKit's
 		# pieces use their baked height), so measure it from the mesh.
 		m.surface_set_material(0, _material(maxf(m.get_aabb().end.y, 0.1)))
-		_meshes[id] = m
-	return [_meshes[id], Transform3D.IDENTITY]
+		_meshes[key] = m
+	return [_meshes[key], Transform3D.IDENTITY]
+
+
+## Keep every leaf and seed head on the same random stream. Reduce only
+## longitudinal subdivisions and tube sides. Cull whole cells outside the
+## shader overlap, allowing for the distance from batch centre to each root.
+static func batch_cover(place, id: String, poses: Array, limit: float) -> void:
+	var cells := {}
+	for pose in poses:
+		var cell := Vector2i(floori(pose.origin.x / 20.0), floori(pose.origin.z / 20.0))
+		if not cells.has(cell):
+			cells[cell] = []
+		cells[cell].append(pose)
+	var split := minf(36.0, limit * 0.5)
+	for group in cells.values():
+		for middle in [false, true]:
+			var node: MultiMeshInstance3D = place.batch(mesh(id, middle)[0], group, null)
+			if id == 'grass':
+				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var centre := node.multimesh.get_aabb().get_center()
+			var pad := 1.0
+			for pose in group:
+				pad = maxf(pad, centre.distance_to(pose.origin) + 1.0)
+			# Zero hysteresis. The shader owns the complementary 8 m dither.
+			if middle:
+				node.set_meta('wetland_middle', true)
+				node.visibility_range_begin = maxf(0.0, split - 4.0 - pad)
+			node.visibility_range_end = (limit if middle else split + 4.0) + pad
+			node.set_instance_shader_parameter('cover_lod', Vector3(split, limit, 1.0 if middle else -1.0))
 
 
 ## One leaf for MapBase.reeds() in the photoreal tier, in place of its
@@ -168,16 +197,16 @@ static func _grass_clump(st: SurfaceTool, rng: RandomNumberGenerator, o: Diction
 		})
 
 
-static func _reed_clump(st: SurfaceTool, seed_value: int, cattails: bool, plumes: bool) -> void:
+static func _reed_clump(st: SurfaceTool, seed_value: int, cattails: bool, plumes: bool, middle: bool) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	_grass_clump(st, rng, {'blades': 12, 'radius': 0.11, 'height': [1.2, 2.3], 'width': [0.014, 0.024],
 		'lean': [0.03, 0.28], 'curve': [2.0, 3.4], 'droop': [0.0, 0.16], 'outward': 0.6, 'pal': REED,
-		'twist': 1.1, 'up_bias': 0.3, 'dry_tips': 0.55, 'bright': [0.6, 1.15], 'segs': 6})
+		'twist': 1.1, 'up_bias': 0.3, 'dry_tips': 0.55, 'bright': [0.6, 1.15], 'segs': 3 if middle else 6})
 	# Old leaves gone to straw, bent over at the foot of the clump.
 	_grass_clump(st, rng, {'blades': 4, 'radius': 0.12, 'height': [0.5, 1.2], 'width': [0.014, 0.024],
 		'lean': [0.8, 1.4], 'curve': [1.4, 2.0], 'droop': [0.3, 0.55], 'outward': 1.0, 'pal': STRAW,
-		'twist': 0.7, 'up_bias': 0.4, 'dry_tips': 0.2, 'bright': [0.72, 1.18], 'segs': 4})
+		'twist': 0.7, 'up_bias': 0.4, 'dry_tips': 0.2, 'bright': [0.72, 1.18], 'segs': 2 if middle else 4})
 	var stem := _lin('6b8a35')
 	if cattails:
 		var brown := _lin('4a2f1b')
@@ -187,12 +216,12 @@ static func _reed_clump(st: SurfaceTool, seed_value: int, cattails: bool, plumes
 			var h := _range(rng, 1.4, 2.0)
 			var foot := Vector3(cos(a) * r, 0, sin(a) * r)
 			var top := foot + Vector3(_range(rng, -0.08, 0.08), h, _range(rng, -0.08, 0.08))
-			_tube(st, [[foot, 0.006, stem], [foot.lerp(top, 0.5), 0.005, stem], [top, 0.004, stem]], 6)
+			_tube(st, [[foot, 0.006, stem], [foot.lerp(top, 0.5), 0.005, stem], [top, 0.004, stem]], 3 if middle else 6)
 			# The brown head: swells over 3 cm, runs 11 cm, closes at the top,
 			# then a thin spike carries on above it.
 			_tube(st, [[top, 0.004, brown], [top + Vector3(0, 0.025, 0), 0.015, brown],
 				[top + Vector3(0, 0.17, 0), 0.016, brown], [top + Vector3(0, 0.2, 0), 0.004, brown],
-				[top + Vector3(0, 0.34, 0), 0.0015, stem]], 8)
+				[top + Vector3(0, 0.34, 0), 0.0015, stem]], 3 if middle else 8)
 	if plumes:
 		# Common reed panicles: tan to purplish brown, nodding.
 		var cream := _lin('7a6a4e')
@@ -203,7 +232,7 @@ static func _reed_clump(st: SurfaceTool, seed_value: int, cattails: bool, plumes
 			var h := _range(rng, 1.7, 2.3)
 			var foot := Vector3(cos(a) * r, 0, sin(a) * r)
 			var top := foot + Vector3(_range(rng, -0.12, 0.12) * h, h, _range(rng, -0.12, 0.12) * h)
-			_tube(st, [[foot, 0.006, stem], [foot.lerp(top, 0.5) + Vector3(0.02, 0, 0), 0.005, stem], [top, 0.004, cream]], 6)
+			_tube(st, [[foot, 0.006, stem], [foot.lerp(top, 0.5) + Vector3(0.02, 0, 0), 0.005, stem], [top, 0.004, cream]], 3 if middle else 6)
 			# A nodding panicle: a dozen thin branches from the last 25 cm of
 			# the stem, each arching out and hanging over to one side.
 			var lean := Vector3(cos(a), 0, sin(a))
@@ -216,24 +245,24 @@ static func _reed_clump(st: SurfaceTool, seed_value: int, cattails: bool, plumes
 				var w := _range(rng, 0.005, 0.009)
 				var mid_pt := base + out * length * 0.5 + Vector3(0, length * 0.25, 0)
 				var end_pt := base + out * length - Vector3(0, length * 0.2, 0)
-				_tube(st, [[base, 0.0015, cream], [mid_pt, w, cream2], [end_pt, 0.001, cream2]], 5)
+				_tube(st, [[base, 0.0015, cream], [mid_pt, w, cream2], [end_pt, 0.001, cream2]], 3 if middle else 5)
 
 
-static func _tussock(st: SurfaceTool, seed_value: int) -> void:
+static func _tussock(st: SurfaceTool, seed_value: int, middle: bool) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	_grass_clump(st, rng, {'blades': 64, 'radius': 0.16, 'height': [0.45, 0.95], 'width': [0.008, 0.014],
 		'lean': [0.45, 1.2], 'curve': [1.7, 2.4], 'droop': [0.12, 0.4], 'outward': 0.95, 'pal': SEDGE,
-		'twist': 0.7, 'up_bias': 0.5, 'dry_tips': 0.2, 'bright': [0.72, 1.18], 'segs': 4})
+		'twist': 0.7, 'up_bias': 0.5, 'dry_tips': 0.2, 'bright': [0.72, 1.18], 'segs': 2 if middle else 4})
 
 
 ## A meadow grass tuft: forest-kit grassClump's defaults, doubled in blades.
-static func _meadow(st: SurfaceTool, seed_value: int) -> void:
+static func _meadow(st: SurfaceTool, seed_value: int, middle: bool) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	_grass_clump(st, rng, {'blades': 22, 'radius': 0.12, 'height': [0.25, 0.55], 'width': [0.012, 0.02],
 		'lean': [0.15, 0.6], 'curve': [1.6, 2.6], 'droop': [0.0, 0.12], 'outward': 0.7, 'pal': MEADOW,
-		'twist': 0.7, 'up_bias': 0.5, 'dry_tips': 0.2, 'bright': [0.72, 1.18], 'segs': 3})
+		'twist': 0.7, 'up_bias': 0.5, 'dry_tips': 0.2, 'bright': [0.72, 1.18], 'segs': 2 if middle else 3})
 
 
 # --- Parts ---
