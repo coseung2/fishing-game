@@ -48,6 +48,25 @@ const CLIFF_ENDS:=[
 	['jeju_shard_a',12.0,3.4,2.2,.3],['jeju_shard_a',11.4,4.6,.9,2.7],
 	['jeju_shard_b',10.2,5.2,.7,4.4],['jeju_shard_b',9.6,5.6,.55,1.6],
 ]
+## Photoreal tier: how the last stretch of each cliff module's sea face is cut
+## back toward its open end (_cliff_cut), in the module's own space (x along
+## the face, -z the sea, y up from its base): [end (-1 the west end, +1 the
+## east), where the cut starts and where it is whole (distance from the
+## module's middle along x), the outer joint and the inner joint (where it
+## stands at 3.5 m up and how far it leans for each metre above), then the
+## three steps from the open end inward, each [how far its face goes back,
+## how far below its ledge, the ledge's height, how much lower its top]. The
+## steps differ in depth, ledge and top, and the two ends differ from each
+## other, so neither the end's upright edge nor the face's level bands run on
+## unbroken. The east cut stays clear of Dots' landing on the cliff.
+const CLIFF_CUT:=[
+	[-1.0,1.6,2.2,[4.25,.15],[3.2,-.1],[[1.4,.3,3.3,2.4],[.7,.15,2.8,1.0],[.3,0.0,4.0,.35]]],
+	[1.0,2.9,3.1,[4.55,-.06],[3.95,-.08],[[1.7,.35,3.2,2.9],[.9,.1,3.7,1.4],[.35,0.0,2.9,.5]]],
+]
+## Above this height (m, module space) a step's top is let down; the module's
+## top stands at CUT_TOP.
+const CUT_PIVOT:=3.8
+const CUT_TOP:=7.45
 
 func _init():
 	super()
@@ -386,6 +405,7 @@ func coast_kit():
 	for k in 2:
 		var part:Node3D=_coast_nodes.cliff[k]
 		part.name='JejuCliff%d'%k
+		_cliff_cut(part,CLIFF_CUT[k])
 		part.basis=turn
 		# Module 1 was baked 10 m along from module 0; the face is the
 		# piece's -z side, 2 m from its middle.
@@ -415,6 +435,69 @@ func coast_kit():
 		_kit_add(kit,stack,400.0)
 		_kit_rims.append(_kit_section(stack,0.0))
 		solid(Vector3(at.x,stack.position.y+at.y*.5,at.z),Vector3(3.4*at.y/7.4,at.y,3.0*at.y/7.4))
+
+## Cuts back the open end of a cliff module (CLIFF_CUT): its mesh is copied
+## and every point moved as _cut_at says, its normals turned with the
+## surface round it, so the copy is drawn and judged (the face line at the
+## water, kit_feet) as the cut rock; the loaded piece itself is left as it is.
+func _cliff_cut(part:Node3D,cut:Array)->void:
+	for mesh:MeshInstance3D in part.find_children('*','MeshInstance3D',true,false):
+		var source:=mesh.mesh as ArrayMesh
+		if source==null: continue
+		var made:=ArrayMesh.new()
+		for surface in source.get_surface_count():
+			var arrays:=source.surface_get_arrays(surface)
+			var points:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+			var normals:=PackedVector3Array()
+			if arrays[Mesh.ARRAY_NORMAL]!=null: normals=arrays[Mesh.ARRAY_NORMAL]
+			for i in points.size():
+				var p:=points[i]
+				var q:=_cut_at(p,cut)
+				if q.is_equal_approx(p): continue
+				if i<normals.size():
+					var h:=.02
+					var turned:=Basis((_cut_at(p+Vector3(h,0,0),cut)-_cut_at(p-Vector3(h,0,0),cut))/(2.0*h),
+						(_cut_at(p+Vector3(0,h,0),cut)-_cut_at(p-Vector3(0,h,0),cut))/(2.0*h),
+						(_cut_at(p+Vector3(0,0,h),cut)-_cut_at(p-Vector3(0,0,h),cut))/(2.0*h))
+					normals[i]=(turned.inverse().transposed()*normals[i]).normalized()
+				points[i]=q
+			arrays[Mesh.ARRAY_VERTEX]=points
+			if not normals.is_empty(): arrays[Mesh.ARRAY_NORMAL]=normals
+			var format:=source.surface_get_format(surface)
+			var flags:=0
+			for shift in [Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT,Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT,Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT,Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT]:
+				flags|=format&(Mesh.ARRAY_FORMAT_CUSTOM_MASK<<shift)
+			made.add_surface_from_arrays(source.surface_get_primitive_type(surface),arrays,[],{},flags)
+			made.surface_set_material(made.get_surface_count()-1,source.surface_get_material(surface))
+		if made.get_surface_count()==source.get_surface_count(): mesh.mesh=made
+
+## Where a point of a cliff module (its own space) goes when its open end is
+## cut back (CLIFF_CUT): the sea face goes back by its step's depth (less
+## below the step's ledge), fading out inland, and above CUT_PIVOT the step's
+## top is let down. Joints between steps take 24 cm, so each step stands off
+## the next; the cut fades in over its first metres along the face.
+static func _cut_at(p:Vector3,cut:Array)->Vector3:
+	var u:float=float(cut[0])*p.x
+	var outer:Array=cut[3]
+	var inner:Array=cut[4]
+	var b1:=float(outer[0])+float(outer[1])*(p.y-3.5)
+	var b2:=float(inner[0])+float(inner[1])*(p.y-3.5)
+	var t1:=smoothstep(b1-.12,b1+.12,u)
+	var t2:=smoothstep(b2-.12,b2+.12,u)
+	var on:=smoothstep(float(cut[1]),float(cut[2]),u)
+	if on<=0.0: return p
+	var steps:Array=cut[5]
+	var cuts:=[]
+	for step:Array in steps:
+		cuts.append(Vector2(lerpf(float(step[1]),float(step[0]),smoothstep(float(step[2])-.4,float(step[2])+.4,p.y)),float(step[3])))
+	var near:Vector2=cuts[0]
+	var middle:Vector2=cuts[1]
+	var far:Vector2=cuts[2]
+	var at:Vector2=far.lerp(middle,t2).lerp(near,t1)*on
+	var z:=p.z+at.x*(1.0-smoothstep(-2.4,1.2,p.z))
+	var y:=p.y
+	if y>CUT_PIVOT: y=CUT_PIVOT+(y-CUT_PIVOT)*(1.0-at.y/(CUT_TOP-CUT_PIVOT))
+	return Vector3(p.x,y,z)
 
 ## A solid that follows a piece's visible rock: the convex hull of its mesh,
 ## turned and placed as the piece stands (in the place's own space), so a

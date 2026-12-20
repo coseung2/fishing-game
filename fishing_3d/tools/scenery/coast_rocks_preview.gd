@@ -22,7 +22,9 @@ extends SceneTree
 ## step the cliff's cut ends down (group coast_kit_ends) must stand at both
 ## ends, each with at least 3 feet on the drawn ground and wet, and the
 ## solids of the larger ones must stop a walker going through the rock but
-## not one going past it (_walk). Last it builds
+## not one going past it (_walk); each cliff module's open end must be cut
+## back in three steps, deepest and lowest at the end, without moving the
+## face at the water line much or anything before the cut (_cut). Last it builds
 ## Jeju again with one kit piece made to fail to load: then no kit piece may
 ## stand and every loose coast rock must be laid as without the kit. Given a PNG, it also
 ## draws each piece from the sea and the spawn view, one cell each, which
@@ -35,6 +37,8 @@ extends SceneTree
 ## clear of it, or with any plant in the wave band),
 ## COAST_ROCKS_END <name> at=<x>,<z> touch=<n>/<feet>,
 ## COAST_ROCKS_ENDS jeju_rocks pieces=<n> least=<n> wet=<n> west=<n> east=<n>,
+## COAST_ROCKS_CUT_END <name> back=<m,m,m> drop=<m,m,m> water=<m> moved_before=<n>,
+## COAST_ROCKS_CUT jeju_rocks ends=<n> steps=<n>/6 water=<n>/2 kept=<n>/2,
 ## COAST_ROCKS_WALK jeju_rocks hulls=<n> blocked=<n>/<n> clear=<n>/<n>,
 ## COAST_ROCKS_FALLBACK jeju_rocks drop=<piece> kit=<n> ends=<n> left=<n> laid=<n>/<n>,
 ## COAST_ROCKS_WEST jeju_rocks inside=<refused|open> control=<refused|open> rock=<yes|no> water=<yes|no>,
@@ -163,6 +167,8 @@ func _run() -> void:
 	if world.scanned and (ends.is_empty() or end_least < 3 or end_wet < ends.size() or sides.size() < 2):
 		printerr("coast_rocks_preview: the cliff's ends are not stepped down to the ground at both ends, or a piece there floats or is dry")
 		ok = false
+	if world.scanned and not pieces.is_empty() and not _cut(world, rest):
+		ok = false
 	if world.scanned and not pieces.is_empty() and not _cast(world):
 		ok = false
 	if world.scanned and not ends.is_empty() and not await _walk(world, ends):
@@ -178,6 +184,100 @@ func _run() -> void:
 	if ok:
 		print("COAST_ROCKS OK")
 	quit(0 if ok else 1)
+
+
+## Whether each cliff module's open end is cut back as JejuRocks.CLIFF_CUT
+## says, measured against the module as baked (the same points, in the same
+## order): along the sea face between 4.5 and 5.5 m up in the module's space,
+## each of the three steps (its points more than 15 cm from the joints) goes
+## back, and its top comes down, more than 15 cm, each step more than the one
+## inside it; where the water stands against the face, it goes back no more
+## than 45 cm (so the face line casts are judged by stays near where it was);
+## and nothing before the cut starts has moved (so Dots' landing on the
+## cliff is judged by the face as it was). Prints COAST_ROCKS_CUT_END for each
+## end and COAST_ROCKS_CUT jeju_rocks ends=<n> steps=<n>/6 water=<n>/2 kept=<n>/2.
+func _cut(world, rest: float) -> bool:
+	var kit = load('res://maps/photoreal/NatureKit.gd')
+	var cuts: Array = world.get_script().get_script_constant_map().get('CLIFF_CUT', [])
+	var found := 0
+	var steps := 0
+	var water := 0
+	var kept := 0
+	for k in mini(cuts.size(), 2):
+		var cut: Array = cuts[k]
+		var part: Node3D = world.get_node_or_null('JejuCliff%d' % k)
+		var whole: Node3D = kit.piece('jeju_cliff_%d' % k)
+		if part == null or whole == null:
+			if whole != null:
+				whole.free()
+			continue
+		var now_meshes := part.find_children('*', 'MeshInstance3D', true, false)
+		var was_meshes := whole.find_children('*', 'MeshInstance3D', true, false)
+		if now_meshes.is_empty() or was_meshes.is_empty():
+			whole.free()
+			continue
+		var mesh: MeshInstance3D = now_meshes[0]
+		var now: PackedVector3Array = mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var was: PackedVector3Array = (was_meshes[0] as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		whole.free()
+		if now.size() != was.size():
+			printerr("coast_rocks_preview: ", part.name, " is not the baked module cut back")
+			continue
+		found += 1
+		var level: float = rest - mesh.global_position.y
+		var back := [0.0, 0.0, 0.0]
+		var count := [0, 0, 0]
+		var top_was := [-INF, -INF, -INF]
+		var top_now := [-INF, -INF, -INF]
+		var at_water := 0.0
+		var moved := 0
+		for i in was.size():
+			var p: Vector3 = was[i]
+			var q: Vector3 = now[i]
+			var u: float = float(cut[0]) * p.x
+			if u < float(cut[1]) and not q.is_equal_approx(p):
+				moved += 1
+			if absf(p.y - level) < .15 and p.z < -1.5:
+				at_water = maxf(at_water, q.z - p.z)
+			var b1: float = float(cut[3][0]) + float(cut[3][1]) * (p.y - 3.5)
+			var b2: float = float(cut[4][0]) + float(cut[4][1]) * (p.y - 3.5)
+			var step := -1
+			if u > b1 + .15:
+				step = 0
+			elif u > b2 + .15 and u < b1 - .15:
+				step = 1
+			elif u > float(cut[2]) + .05 and u < b2 - .15:
+				step = 2
+			if step < 0:
+				continue
+			if p.z < -1.5 and p.y > 4.5 and p.y < 5.5:
+				back[step] += q.z - p.z
+				count[step] += 1
+			top_was[step] = maxf(top_was[step], p.y)
+			top_now[step] = maxf(top_now[step], q.y)
+		var deep := PackedStringArray()
+		var down := PackedStringArray()
+		var last_back := INF
+		var last_down := INF
+		for s in 3:
+			var b: float = back[s] / maxf(count[s], 1)
+			var d: float = top_was[s] - top_now[s]
+			deep.append("%.2f" % b)
+			down.append("%.2f" % d)
+			if count[s] > 0 and b > .15 and d > .15 and b < last_back and d < last_down:
+				steps += 1
+			last_back = b
+			last_down = d
+		if at_water <= .45:
+			water += 1
+		if moved == 0:
+			kept += 1
+		print("COAST_ROCKS_CUT_END %s back=%s drop=%s water=%.2f moved_before=%d" % [part.name, ",".join(deep), ",".join(down), at_water, moved])
+	print("COAST_ROCKS_CUT %s ends=%d steps=%d/6 water=%d/2 kept=%d/2" % [PLACE, found, steps, water, kept])
+	if found < 2 or steps < 6 or water < 2 or kept < 2:
+		printerr("coast_rocks_preview: the cliff's open ends are not cut back in three steps, or the cut reaches the water line or Dots' landing")
+		return false
+	return true
 
 
 ## Whether the solids at the cliff's ends follow the rock you see: for each

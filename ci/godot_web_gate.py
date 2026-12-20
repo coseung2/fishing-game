@@ -470,6 +470,7 @@ def verify(work, shaders=False, look=None):
                         r"(?m)^COAST_ROCKS_WEST jeju_rocks inside=refused control=open rock=yes water=yes$",
                         r"(?m)^COAST_ROCKS_CAST jeju_rocks target=refused control=open inside=(\d+)/\1 open=(\d+)/\2$",
                         r"(?m)^COAST_ROCKS_WALK jeju_rocks hulls=7 blocked=7/7 clear=56/56$",
+                        r"(?m)^COAST_ROCKS_CUT jeju_rocks ends=2 steps=6/6 water=2/2 kept=2/2$",
                         r"(?m)^COAST_ROCKS_FALLBACK jeju_rocks drop=jeju_shard_b kit=0 ends=0 left=0 laid=(\d+)/\1$",
                         r"(?m)^COAST_ROCKS OK$"])
         run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",
