@@ -1,4 +1,5 @@
 extends Node3D
+var reel := preload('res://assets/SpinningReel.gd').new()
 var pieces=[]
 var rod=Node3D.new()
 var bob=Node3D.new()
@@ -39,9 +40,16 @@ func setup(w,cam):
 		g.height=.182
 		g.bottom_radius=.016-i*.001
 		g.top_radius=g.bottom_radius-.001
-		var o=w.draw_mesh(rod,g,Vector3(0,0,-.18*i),w.material('cd8842' if i%4==0 else '262533'))
+		var o=w.draw_mesh(rod,g,Vector3(0,0,-.18*i),w.material('252f34'))
 		o.rotation.x=-PI/2
 		pieces.append(o)
+		if i in [2,4,6,8,10,11]:
+			var wrap := CylinderMesh.new()
+			wrap.height = .022
+			wrap.radial_segments = 16
+			wrap.top_radius = g.bottom_radius + .0004
+			wrap.bottom_radius = wrap.top_radius
+			w.draw_mesh(o,wrap,Vector3.ZERO,w.material('a37a45')).layers = 2
 	for i in [2,4,6,8,10,11]:
 		var guide=TorusMesh.new()
 		guide.rings=12
@@ -52,18 +60,9 @@ func setup(w,cam):
 		ring.rotation.x=PI/2
 		ring.reparent(pieces[i])
 		_guide_eyes.append(ring)
-	var reel=CylinderMesh.new()
-	reel.top_radius=.047
-	reel.bottom_radius=.048
-	reel.height=.092
-	w.draw_mesh(rod,reel,Vector3(0,-.076,-.25),w.material('3f4242')).rotation.x=PI/2
-	for dz in [-.30,-.21]:
-		var lip=CylinderMesh.new()
-		lip.top_radius=.054
-		lip.bottom_radius=.054
-		lip.height=.009
-		w.draw_mesh(rod,lip,Vector3(0,-.076,dz),w.material('b9a264')).rotation.x=PI/2
-	sphere(rod,Vector3(0,-.04,-.23),Vector3(.018,.08,.018),'342e27')
+	reel.name = 'SpinningReel'
+	rod.add_child(reel)
+	reel.build()
 	tip.position.z=-2.08
 	rod.add_child(tip)
 	casting_hand = _build_casting_hand(w)
@@ -132,8 +131,8 @@ func _build_casting_hand(w) -> MeshInstance3D:
 	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var jacket := Color('536863')
 	var cuff := Color('373f3b')
-	var leather := Color('a67d5c')
-	var fingers := Color('b28b65')
+	var leather := Color('3d423c')
+	var fingers := Color('51584d')
 	_grip_loft(builder, [Vector3(.081,-.042,.055), Vector3(.114,-.070,.086),
 		Vector3(.164,-.117,.130), Vector3(.218,-.175,.197)],
 		[Vector2(.033,.029), Vector2(.040,.035), Vector2(.043,.039), Vector2(.051,.045)],
@@ -153,12 +152,14 @@ func _build_casting_hand(w) -> MeshInstance3D:
 		var reach := 1.0 - .07 * float(finger)
 		_grip_loft(builder, [Vector3(.037,.010,z), Vector3(.020,.027,z-.004),
 			Vector3(-.003,.029,z-.004), Vector3(-.020*reach,.016,z),
-			Vector3(-.022*reach,-.006,z+.003)],
+			Vector3(-.023*reach,-.005,z+.003), Vector3(-.016*reach,-.016,z+.004),
+			Vector3(-.012*reach,-.018,z+.004)],
 			[Vector2(r,r), Vector2(r,r*.91), Vector2(r*.93,r*.85),
-				Vector2(r*.78,r*.77), Vector2(r*.50,r*.60)], Vector3.FORWARD, fingers, 8)
+				Vector2(r*.78,r*.77), Vector2(r*.76,r*.74), Vector2(r*.60,r*.61),
+				Vector2(r*.23,r*.24)], Vector3.FORWARD, fingers, 12)
 	_grip_loft(builder, [Vector3(.040,-.020,-.021), Vector3(.025,-.034,-.042),
-		Vector3(.008,-.028,-.054), Vector3(-.008,-.021,-.056)],
-		[Vector2(.015,.014), Vector2(.013,.012), Vector2(.011,.010), Vector2(.007,.006)],
+		Vector3(.008,-.028,-.054), Vector3(-.005,-.023,-.056), Vector3(-.009,-.021,-.056)],
+		[Vector2(.015,.014), Vector2(.013,.012), Vector2(.011,.010), Vector2(.007,.006),Vector2(.002,.002)],
 		Vector3.FORWARD, leather, 10)
 	builder.index()
 	var finish := StandardMaterial3D.new()
@@ -212,7 +213,9 @@ func _sample_throw(f, travel: float) -> void:
 	_throw_phase = phase
 	_throw_clock = time
 
-func update_gear(f):
+func update_gear(f, dt := 0.0):
+	if dt > 0 and f.phase == 'fight' and f.tech.winding and not f.bail_open:
+		reel.wind(dt)
 	var bend=0.0
 	var cast_heading:=Vector3.ZERO
 	var travel:=0.0
