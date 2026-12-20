@@ -65,8 +65,10 @@ const CLIFF_CUT:=[
 ]
 ## Above this height (m, module space) a step's top is let down; the module's
 ## top stands at CUT_TOP.
-## The cells (along the face, up) the cut ends are made solid in, in metres.
+## The cells (along the face, up) the cliff is made solid in, and how close
+## the points it is made solid from are taken (_rock_points), in metres.
 const CUT_CELL:=Vector2(.3,.6)
+const ROCK_STEP:=.12
 const CUT_PIVOT:=3.8
 const CUT_TOP:=7.45
 
@@ -208,8 +210,8 @@ var coast_rocks_left:=0
 ## ends that the water reaches: its outline there, as _kit_section gives it
 ## ([edges, sides]).
 var _cliff_face:=PackedFloat32Array()
-## Photoreal tier: the cliff's solids, the box over its whole middle and one
-## body for each cut end (coast_kit), for coast_rocks_preview.
+## Photoreal tier: the cliff's solids, one body for each module
+## (coast_kit, _cliff_solid), for coast_rocks_preview.
 var cliff_solids:Array=[]
 var _kit_rims:=[]
 
@@ -428,12 +430,9 @@ func coast_kit():
 			if bin>=0 and bin<40: _cliff_face[bin]=minf(_cliff_face[bin],l.z)
 	for bin in 40:
 		if _cliff_face[bin]==INF: _cliff_face[bin]=0.0
-	# A box over the stretch the cut leaves whole; the cut ends get solids
-	# that follow the cut rock (_cliff_cut_solid).
-	var west:=-5.0-float(CLIFF_CUT[0][1])
-	var east:=5.0+float(CLIFF_CUT[1][1])
-	cliff_solids=[solid_at(Transform3D(turn,face+turn*Vector3((west+east)*.5,cliff[0].position.y+3.5,CLIFF_DEEP*.5)),Vector3(east-west,7,CLIFF_DEEP))]
-	for k in 2: cliff_solids.append(_cliff_cut_solid(cliff[k],CLIFF_CUT[k]))
+	# Solid along the rock you see, cut ends and all (_cliff_solid).
+	cliff_solids=[]
+	for part in cliff: cliff_solids.append(_cliff_solid(part))
 	cliff_ends(kit,turn,face)
 	for i in STACKS.size():
 		var at:Vector3=STACKS[i]
@@ -481,45 +480,61 @@ func _cliff_cut(part:Node3D,cut:Array)->void:
 			made.surface_set_material(made.get_surface_count()-1,source.surface_get_material(surface))
 		if made.get_surface_count()==source.get_surface_count(): mesh.mesh=made
 
-## A cliff module's cut end made solid along the rock you see: its points
-## from where the cut starts to the open end, in cells CUT_CELL wide along
-## the face and high, each cell solid over the convex hull of its points
-## (the sea face, the top and the back as cut), cells overlapping by 5 cm so
-## a walker cannot slip between them. Steps and ledges stop a walker where
-## the rock is, not where the face stood before the cut.
-func _cliff_cut_solid(part:Node3D,cut:Array)->StaticBody3D:
+## A cliff module made solid along the rock you see, its cut ends included:
+## points taken over its surface every ROCK_STEP (_rock_points), sorted into
+## cells CUT_CELL wide along the face and high, each cell solid over the
+## convex hull of its points (the sea face, the top and the back there),
+## cells overlapping by 5 cm so a walker cannot slip between them. Steps,
+## ledges and the foot's slope stop a walker where the rock is.
+func _cliff_solid(part:Node3D)->StaticBody3D:
 	var body:=StaticBody3D.new()
-	body.name=part.name+'Cut'
-	var start:=float(cut[1])
+	body.name=part.name+'Solid'
 	var cells:={}
 	for mesh:MeshInstance3D in part.find_children('*','MeshInstance3D',true,false):
 		var xf:=mesh.global_transform
-		for surface in mesh.mesh.get_surface_count():
-			for v:Vector3 in mesh.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
-				var u:=float(cut[0])*v.x-start
-				if u< -.05: continue
-				for a in range(maxi(floori((u-.05)/CUT_CELL.x),0),floori((u+.05)/CUT_CELL.x)+1):
-					for b in range(floori((v.y-.05)/CUT_CELL.y),floori((v.y+.05)/CUT_CELL.y)+1):
-						var key:=Vector2i(a,b)
-						if not cells.has(key): cells[key]=[PackedVector3Array(),AABB(v,Vector3.ZERO)]
-						var cell:Array=cells[key]
-						var points:PackedVector3Array=cell[0]
-						points.append(xf*v)
-						cell[0]=points
-						var bound:AABB=cell[1]
-						cell[1]=bound.expand(v)
+		for v:Vector3 in _rock_points(mesh.mesh,ROCK_STEP):
+			for a in range(floori((v.x-.05)/CUT_CELL.x),floori((v.x+.05)/CUT_CELL.x)+1):
+				for b in range(floori((v.y-.05)/CUT_CELL.y),floori((v.y+.05)/CUT_CELL.y)+1):
+					var key:=Vector2i(a,b)
+					if not cells.has(key): cells[key]=[[],AABB(v,Vector3.ZERO)]
+					var cell:Array=cells[key]
+					var points:Array=cell[0]
+					points.append(xf*v)
+					var bound:AABB=cell[1]
+					cell[1]=bound.expand(v)
 	for key in cells:
 		var cell:Array=cells[key]
 		var bound:AABB=cell[1]
 		var size:=bound.size
 		if size.x<.02 or size.y<.02 or size.z<.02: continue
 		var shape:=ConvexPolygonShape3D.new()
-		shape.points=cell[0]
+		shape.points=PackedVector3Array(cell[0])
 		var c:=CollisionShape3D.new()
 		c.shape=shape
 		body.add_child(c)
 	add_child(body)
 	return body
+
+## Points over a mesh's triangles (in its own space), no two along an edge
+## more than step apart, so a strip narrower than its triangles still holds
+## points of every face crossing it.
+static func _rock_points(mesh:Mesh,step:float)->PackedVector3Array:
+	var out:=PackedVector3Array()
+	for surface in mesh.get_surface_count():
+		var arrays:=mesh.surface_get_arrays(surface)
+		var verts:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+		var order:=PackedInt32Array()
+		if arrays[Mesh.ARRAY_INDEX]!=null: order=arrays[Mesh.ARRAY_INDEX]
+		var count:int=order.size() if not order.is_empty() else verts.size()
+		for t in range(0,count-2,3):
+			var a:Vector3=verts[order[t] if not order.is_empty() else t]
+			var b:Vector3=verts[order[t+1] if not order.is_empty() else t+1]
+			var c:Vector3=verts[order[t+2] if not order.is_empty() else t+2]
+			var n:=maxi(ceili(maxf(a.distance_to(b),maxf(b.distance_to(c),c.distance_to(a)))/step),1)
+			for i in n+1:
+				for j in n+1-i:
+					out.append(a+(b-a)*(float(i)/n)+(c-a)*(float(j)/n))
+	return out
 
 ## Where a point of a cliff module (its own space) goes when its open end is
 ## cut back (CLIFF_CUT): the sea face goes back by its step's depth (less

@@ -359,12 +359,15 @@ func _walk(world, ends: Array[Node]) -> bool:
 	return ok
 
 
-## Whether the cliff's solids (JejuRocks.cliff_solids: the box over its
-## middle and the cut ends' cells) follow its cut ends: every 30 cm along
-## each cut, a walker standing on the drawn ground 15 cm off the rock's
-## farthest point seaward within its reach (its radius either way along the
-## face, its height up) never touches them, and one standing 30 cm into the
-## rock does. Prints COAST_ROCKS_CLIFF_WALK jeju_rocks blocked=<n>/<n> clear=<n>/<n>.
+## Whether the cliff's solids (JejuRocks.cliff_solids, one body for each
+## module) follow its cut ends: every 30 cm along each cut, a walker (a
+## capsule 0.35 m round and 1.7 m tall) standing on the drawn ground just off
+## the face, set 15 cm off the rock's farthest point seaward within its reach
+## (its radius either way along the face, at its own height) never touches
+## them, and set at the same height 40 cm into the rock straight ahead does.
+## The rock is the module's surface taken every 8 cm (JejuRocks._rock_points).
+## Prints COAST_ROCKS_CLIFF_STEP for each place and
+## COAST_ROCKS_CLIFF_WALK jeju_rocks blocked=<n>/<n> clear=<n>/<n>.
 func _cliff_walk(world) -> bool:
 	var cuts: Array = world.get_script().get_script_constant_map().get('CLIFF_CUT', [])
 	var solids: Array = world.cliff_solids
@@ -386,21 +389,33 @@ func _cliff_walk(world) -> bool:
 		if part == null:
 			continue
 		var mesh: MeshInstance3D = part.find_children('*', 'MeshInstance3D', true, false)[0]
-		var points: PackedVector3Array = mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var points: PackedVector3Array = world._rock_points(mesh.mesh, .08)
 		var xf := mesh.global_transform
 		var u := float(cut[1]) + .15
 		while u < 5.0:
 			tried += 1
 			var x := float(cut[0]) * u
-			# Clear: off the farthest rock within the walker's reach.
-			var front := _cliff_front(world, points, xf, x, -2.6, walker)
-			if front < INF and not _touches_any(world, space, query, xf * Vector3(x, 0, front - walker.radius - .15), solids):
-				clear += 1
-			# Blocked: 30 cm into the rock straight ahead.
-			var face := _cliff_front(world, points, xf, x, -2.6, null)
-			if face < INF and _touches_any(world, space, query, xf * Vector3(x, 0, face + .3), solids):
-				blocked += 1
-			print("COAST_ROCKS_CLIFF_STEP %s u=%.2f front=%.2f face=%.2f" % [part.name, u, front, face])
+			var at := xf * Vector3(x, 0, -2.6)
+			var ground: float = world.drawn_height(at.x, at.z)
+			var y: float = (xf.affine_inverse() * Vector3(at.x, ground + .9, at.z)).y
+			var front := INF
+			var face := INF
+			for p in points:
+				if absf(p.y - y) < walker.height * .5 and absf(p.x - x) < walker.radius + .05:
+					front = minf(front, p.z)
+					if absf(p.x - x) < .1:
+						face = minf(face, p.z)
+			var off := PackedStringArray()
+			var into := PackedStringArray()
+			if front < INF:
+				off = _hits(space, query, xf * Vector3(x, y, front - walker.radius - .15), solids)
+				if off.is_empty():
+					clear += 1
+			if face < INF:
+				into = _hits(space, query, xf * Vector3(x, y, face + .4), solids)
+				if not into.is_empty():
+					blocked += 1
+			print("COAST_ROCKS_CLIFF_STEP %s u=%.2f y=%.2f front=%.2f face=%.2f off=%s into=%s" % [part.name, u, y, front, face, ",".join(off), ",".join(into)])
 			u += .3
 	world.process_mode = Node.PROCESS_MODE_DISABLED
 	print("COAST_ROCKS_CLIFF_WALK %s blocked=%d/%d clear=%d/%d" % [PLACE, blocked, tried, clear, tried])
@@ -410,34 +425,15 @@ func _cliff_walk(world) -> bool:
 	return ok
 
 
-## How far seaward (least z in the module's own space) the cliff's rock comes
-## at x along its face, for a walker standing on the drawn ground just off it
-## (from z, seaward of the face): within the walker's radius along the face
-## and its height up, or along the line itself without a walker.
-func _cliff_front(world, points: PackedVector3Array, xf: Transform3D, x: float, z: float, walker: CapsuleShape3D) -> float:
-	var at := xf * Vector3(x, 0, z)
-	var ground: float = world.drawn_height(at.x, at.z)
-	var low: float = (xf.affine_inverse() * Vector3(at.x, ground, at.z)).y
-	var reach := .1
-	var high := low + 1.8
-	if walker != null:
-		reach = walker.radius + .05
-	var front := INF
-	for p in points:
-		if absf(p.x - x) < reach and p.y > low and p.y < high:
-			front = minf(front, p.z)
-	return front
-
-
-## Whether a walker standing on the drawn ground at at (its x, z) touches any
-## of bodies.
-func _touches_any(world, space: PhysicsDirectSpaceState3D, query: PhysicsShapeQueryParameters3D, at: Vector3, bodies: Array) -> bool:
-	var ground: float = world.drawn_height(at.x, at.z)
-	query.transform = Transform3D(Basis(), Vector3(at.x, ground + .9, at.z))
+## The names of bodies that a walker centred at at (the place's space)
+## touches.
+func _hits(space: PhysicsDirectSpaceState3D, query: PhysicsShapeQueryParameters3D, at: Vector3, bodies: Array) -> PackedStringArray:
+	query.transform = Transform3D(Basis(), at)
+	var names := PackedStringArray()
 	for found in space.intersect_shape(query, 32):
 		if bodies.has(found.collider):
-			return true
-	return false
+			names.append(str(found.collider.name))
+	return names
 
 
 ## Whether a walker standing on the drawn ground at at (x, z) touches body.
