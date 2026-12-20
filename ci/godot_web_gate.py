@@ -112,6 +112,12 @@ def select_checks(project):
     return trials, tool.exists()
 
 
+def verify_web_scenery(project, env, pck):
+    # Inspect the already-exported pack, not another build or a path string.
+    subprocess.run([sys.executable, "-I", "-B", "tools/scenery/check_web_pck.py", pck],
+                   cwd=project, env=env, check=True, timeout=120)
+
+
 def verify_inventory(project, env, pck):
     def python(*args):
         result = subprocess.run(
@@ -505,6 +511,7 @@ def verify(work, shaders=False, look=None):
         print(artifact.name, artifact.stat().st_size, "bytes")
     if "const GODOT_THREADS_ENABLED = false;" not in (web / "index.html").read_text():
         raise SystemExit("Expected a single-threaded Web export")
+    verify_web_scenery(project, env, web / "index.pck")
     if inventory:
         verify_inventory(project, env, web / "index.pck")
     print("Web export passed; nothing deployed or uploaded.")
