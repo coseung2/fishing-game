@@ -168,6 +168,10 @@ func _build_casting_hand(w) -> MeshInstance3D:
 	finish.roughness = .91
 	var hand: MeshInstance3D = w.draw_mesh(rod, builder.commit(), Vector3(0, 0, -.136), finish)
 	hand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if preload('res://maps/Fidelity.gd').photoreal():
+		var fabric := ShaderMaterial.new()
+		fabric.shader = load('res://maps/photoreal/GripFabric.gdshader')
+		hand.material_override = fabric
 	hand.name = 'CastingHand'
 	return hand
 
