@@ -512,7 +512,8 @@ func _begin_tug() -> void:
 	if tug_length_cm>0.0:
 		hooked_cm=tug_length_cm
 	var row: Dictionary=catalog[index]
-	var grams:=float(row.get('grams_per_cm3',0.0))*hooked_cm*hooked_cm*hooked_cm
+	var cm:float=hooked_cm
+	var grams:float=float(row.get('grams_per_cm3',0.0))*cm*cm*cm
 	tug=TugFight.new()
 	tug.setup(tug_seed if tug_seed>=0 else randi(),grams*.001,float(row.get('speed',1.0)),float(row.get('difficulty',24.0)),
 		str(row.get('pattern','steady')),float(_cast_loadout['line_strength']),maxf(_tug_cast_m,4.0),
@@ -525,12 +526,12 @@ func _begin_tug() -> void:
 ## stands and points the rod go in; the fish, the line and the rod come out.
 func _tug_tick(dt:float,player) -> void:
 	var right:Vector3=(target-start).cross(Vector3.UP).normalized()
-	var away:=Vector3(target.x-start.x,0.0,target.z-start.z).normalized()
+	var away:Vector3=Vector3(target.x-start.x,0.0,target.z-start.z).normalized()
 	var line:Vector3=hook-player.position
 	line.y=0.0
 	# The rod points where the angler looks; looking past the fish to one side
 	# pulls from the other.
-	var aim:=clampf(player.basis.x.dot(line.normalized())*3.0,-1.0,1.0) if line.length()>.01 else 0.0
+	var aim:float=clampf(player.basis.x.dot(line.normalized())*3.0,-1.0,1.0) if line.length()>.01 else 0.0
 	var lateral:float=(player.position-start).dot(right)
 	var lift:bool=pulling or (not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SPACE))
 	var reel:bool=held and not bail_open
