@@ -152,3 +152,5 @@ cd tools/scenery/nature; npm ci --ignore-scripts; npm run bake
 
 - 껍질·잎 스캔(`*_bark_*.webp`·`*_leaf_*.webp`, 베이크가 GLB에서 꺼낸 것): Poly Haven `japanese_cedar_bark`, `jolcham_oak_bark_01`, `bark_brown_02`, `grass_medium_02`, `fern_02`, ambientCG `LeafSet016`, 모두 CC0. 소나무 잎과 껍질은 Arbor가 그린 것이다.
 - 바위 색·이끼는 정점 색, 화강암 결과 요철은 Outcrop이 만든 텍스처다(스캔 아님).
+
+제주 해안 절벽 #209의 별도 **사진 기반 현무암 3장 × 2티어**는 [제주 PBR 원천·빌드 절차](../../../docs/JEJU_BASALT_PBR.md)를 참조한다. 위 기존 공용 자연물·곁바위 베이크와는 다른 재질이다.
