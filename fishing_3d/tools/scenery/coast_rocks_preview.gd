@@ -20,7 +20,9 @@ extends SceneTree
 ## when inside and left open by the kit when not; and Dots' west stack pair
 ## (WEST_INSIDE rock and refused, WEST_OPEN water and allowed). The rocks that
 ## step the cliff's cut ends down (group coast_kit_ends) must stand at both
-## ends, each with at least 3 feet on the drawn ground and wet. Last it builds
+## ends, each with at least 3 feet on the drawn ground and wet, and the
+## solids of the larger ones must stop a walker going through the rock but
+## not one going past it (_walk). Last it builds
 ## Jeju again with one kit piece made to fail to load: then no kit piece may
 ## stand and every loose coast rock must be laid as without the kit. Given a PNG, it also
 ## draws each piece from the sea and the spawn view, one cell each, which
@@ -33,6 +35,7 @@ extends SceneTree
 ## clear of it, or with any plant in the wave band),
 ## COAST_ROCKS_END <name> at=<x>,<z> touch=<n>/<feet>,
 ## COAST_ROCKS_ENDS jeju_rocks pieces=<n> least=<n> wet=<n> west=<n> east=<n>,
+## COAST_ROCKS_WALK jeju_rocks hulls=<n> blocked=<n>/<n> clear=<n>/<n>,
 ## COAST_ROCKS_FALLBACK jeju_rocks drop=<piece> kit=<n> ends=<n> left=<n> laid=<n>/<n>,
 ## COAST_ROCKS_WEST jeju_rocks inside=<refused|open> control=<refused|open> rock=<yes|no> water=<yes|no>,
 ## COAST_ROCKS_CAST jeju_rocks target=<refused|open> control=<refused|open> inside=<n>/<n> open=<n>/<n>
@@ -162,6 +165,8 @@ func _run() -> void:
 		ok = false
 	if world.scanned and not pieces.is_empty() and not _cast(world):
 		ok = false
+	if world.scanned and not ends.is_empty() and not await _walk(world, ends):
+		ok = false
 	if ok and draw:
 		ok = await _draw(world, pieces, args[0])
 	var shore_rocks: int = world.coast_rocks_laid + world.coast_rocks_left
@@ -173,6 +178,90 @@ func _run() -> void:
 	if ok:
 		print("COAST_ROCKS OK")
 	quit(0 if ok else 1)
+
+
+## Whether the solids at the cliff's ends follow the rock you see: for each
+## rock there with a hull (meta hull, JejuRocks._kit_hull), a walker (a
+## capsule 0.35 m round and 1.7 m tall, standing on the drawn ground) on a
+## path straight through the rock is stopped by its hull, and on paths
+## running past it in 8 directions, each 15 cm clear of the farthest point
+## of its mesh that way, never touches it. Only that rock's own hull counts,
+## so the cliff and its other rocks do not get in the way.
+func _walk(world, ends: Array[Node]) -> bool:
+	# A disabled node's bodies leave the physics space, so let the place run
+	# for the check.
+	world.process_mode = Node.PROCESS_MODE_INHERIT
+	for i in 3:
+		await physics_frame
+	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+	var walker := CapsuleShape3D.new()
+	walker.radius = .35
+	walker.height = 1.7
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = walker
+	var hulls := 0
+	var blocked := 0
+	var clear := 0
+	var clear_of := 0
+	for piece: Node3D in ends:
+		if not piece.has_meta(&'hull'):
+			continue
+		hulls += 1
+		var body: StaticBody3D = piece.get_meta(&'hull')
+		var points := PackedVector2Array()
+		for mesh: MeshInstance3D in piece.find_children('*', 'MeshInstance3D', true, false):
+			var xf := mesh.global_transform
+			for surface in mesh.mesh.get_surface_count():
+				for v: Vector3 in mesh.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+					var q := xf * v
+					points.append(Vector2(q.x, q.z))
+		var mid := Vector2.ZERO
+		for p in points:
+			mid += p
+		mid /= points.size()
+		var reach := 0.0
+		for p in points:
+			reach = maxf(reach, p.distance_to(mid))
+		# Straight through: from one side to the other along x.
+		var hit := false
+		var t := -reach - 1.0
+		while t <= reach + 1.0 and not hit:
+			hit = _touches(world, space, query, mid + Vector2(t, 0), body)
+			t += .2
+		if hit:
+			blocked += 1
+		# Past it, 8 ways round.
+		for k in 8:
+			var out := Vector2.from_angle(k * TAU / 8.0)
+			var far := -INF
+			for p in points:
+				far = maxf(far, (p - mid).dot(out))
+			var side := mid + out * (far + walker.radius + .15)
+			var along := Vector2(-out.y, out.x)
+			var touched := false
+			t = -reach - 1.0
+			while t <= reach + 1.0 and not touched:
+				touched = _touches(world, space, query, side + along * t, body)
+				t += .2
+			clear_of += 1
+			if not touched:
+				clear += 1
+	world.process_mode = Node.PROCESS_MODE_DISABLED
+	print("COAST_ROCKS_WALK %s hulls=%d blocked=%d/%d clear=%d/%d" % [PLACE, hulls, blocked, hulls, clear, clear_of])
+	var ok := hulls > 0 and blocked == hulls and clear == clear_of
+	if not ok:
+		printerr("coast_rocks_preview: a solid at the cliff's ends does not follow its rock")
+	return ok
+
+
+## Whether a walker standing on the drawn ground at at (x, z) touches body.
+func _touches(world, space: PhysicsDirectSpaceState3D, query: PhysicsShapeQueryParameters3D, at: Vector2, body: StaticBody3D) -> bool:
+	var ground: float = world.drawn_height(at.x, at.y)
+	query.transform = Transform3D(Basis(), Vector3(at.x, ground + .9, at.y))
+	for found in space.intersect_shape(query, 32):
+		if found.collider == body:
+			return true
+	return false
 
 
 ## Builds Jeju again with one kit piece made to fail to load (FALLBACK_DROP,

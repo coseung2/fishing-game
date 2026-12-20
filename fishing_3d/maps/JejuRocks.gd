@@ -37,6 +37,9 @@ const STACKS:=[Vector3(-38,8.5,-7.2),Vector3(61,9.0,-7.5)]
 ## each end and a lower one beyond it, set differently at each end (the west
 ## one on the rising shore, its low step jutting seaward; the east one going
 ## down into the sea), and loose fragments round their feet.
+## Rocks at the cliff's ends at least this tall (m) get a solid hull; the
+## smaller fragments are stepped over, as the loose shore rocks are.
+const END_SOLID:=.9
 const CLIFF_ENDS:=[
 	['jeju_shoulder_a',-11.0,2.4,5.0,.4],['jeju_shoulder_b',-13.4,1.0,2.8,-.7],
 	['jeju_shard_a',-12.3,-.5,.9,1.1],['jeju_shard_b',-14.6,.4,.6,2.3],['jeju_shard_a',-15.2,2.6,.7,4.0],
@@ -413,6 +416,25 @@ func coast_kit():
 		_kit_rims.append(_kit_section(stack,0.0))
 		solid(Vector3(at.x,stack.position.y+at.y*.5,at.z),Vector3(3.4*at.y/7.4,at.y,3.0*at.y/7.4))
 
+## A solid that follows a piece's visible rock: the convex hull of its mesh,
+## turned and placed as the piece stands (in the place's own space), so a
+## walker is stopped by the rock and nowhere off it.
+func _kit_hull(piece:Node3D)->StaticBody3D:
+	var points:=PackedVector3Array()
+	for mesh:MeshInstance3D in piece.find_children('*','MeshInstance3D',true,false):
+		var hull:=mesh.mesh.create_convex_shape(true,false)
+		var xf:=mesh.global_transform
+		for v:Vector3 in hull.points: points.append(xf*v)
+	var shape:=ConvexPolygonShape3D.new()
+	shape.points=points
+	var c:=CollisionShape3D.new()
+	c.shape=shape
+	var b:=StaticBody3D.new()
+	b.name=piece.name+'Hull'
+	b.add_child(c)
+	add_child(b)
+	return b
+
 ## Loads every piece of the coast kit (the cliff, the stacks and the rocks at
 ## the cliff's ends) and checks each has a mesh, before the old shore gives
 ## any of its ground up to them. Any piece missing: frees what loaded and
@@ -450,8 +472,8 @@ func _coast_load()->bool:
 
 ## Steps the cliff's cut ends down to the ground (CLIFF_ENDS): each piece let
 ## down on its own until all its feet are in the drawn ground, wet to the
-## water, the shoulders solid, and any that the water reaches added to the
-## outlines casts are judged by.
+## water, those END_SOLID or taller solid along their own shape (_kit_hull),
+## and any that the water reaches added to the outlines casts are judged by.
 func cliff_ends(kit,turn:Basis,face:Vector3)->void:
 	for i in CLIFF_ENDS.size():
 		var row:Array=CLIFF_ENDS[i]
@@ -463,14 +485,7 @@ func cliff_ends(kit,turn:Basis,face:Vector3)->void:
 		_kit_add(kit,piece,300.0,&'coast_kit_ends')
 		var rim:=_kit_section(piece,0.0)
 		if not rim[1].is_empty(): _kit_rims.append(rim)
-		if String(row[0]).begins_with('jeju_shoulder'):
-			var box:=AABB()
-			var first:=true
-			for mesh:MeshInstance3D in piece.find_children('*','MeshInstance3D',true,false):
-				var part:=mesh.global_transform*mesh.get_aabb()
-				box=part if first else box.merge(part)
-				first=false
-			solid(box.get_center(),box.size*Vector3(.7,1,.7))
+		if float(row[3])>=END_SOLID: piece.set_meta(&'hull',_kit_hull(piece))
 
 ## Lets the pieces down together until every foot of each stands at least 5 cm
 ## in the drawn ground, so none floats over the falling sea bed.
