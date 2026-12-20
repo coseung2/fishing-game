@@ -11,9 +11,13 @@ extends SceneTree
 ## where the shore distance is between -3 and 3 m); and that a cast is refused
 ## on the rock but not on the open water round it (JejuRocks._kit_blocks, fitted
 ## to where the water's surface cuts each piece): Dots' pair, a landing on the
-## cliff (CAST_REFUSED) refused and open water off it (CAST_OPEN) allowed, and
-## along every 0.5 m of the cliff's water line and each stack's outline, a
-## point inside refused and one 75 cm out left open by the kit. Given a PNG, it also
+## cliff (CAST_REFUSED) refused and open water off it (CAST_OPEN) allowed;
+## along every 0.5 m of the cliff's water line, a point inside refused and one
+## 75 cm out left open by the kit; round each stack, every point of a 25 cm
+## grid more than 5 cm from its outline at the water, worked out here on its
+## own (rays toward +z, where the map's go toward +x), refused when inside and
+## left open by the kit when not; and Dots' west stack pair (WEST_INSIDE rock
+## and refused, WEST_OPEN water and allowed). Given a PNG, it also
 ## draws each piece from the sea and the spawn view, one cell each, which
 ## takes minutes on a software renderer; without one it draws nothing (3D
 ## off), as the web gate runs it. Needs a window, so on a shared PC run it
@@ -22,8 +26,9 @@ extends SceneTree
 ## COAST_ROCKS jeju_rocks pieces=<n> least=<n> wet=<n> cross=<n> planted=<n>
 ## (it fails under 3 feet touching, with any piece dry, out of the water or
 ## clear of it, or with any plant in the wave band),
+## COAST_ROCKS_WEST jeju_rocks inside=<refused|open> control=<refused|open> rock=<yes|no> water=<yes|no>,
 ## COAST_ROCKS_CAST jeju_rocks target=<refused|open> control=<refused|open> inside=<n>/<n> open=<n>/<n>
-## (it fails unless the target is refused, the control open and every point as
+## (it fails unless both pairs come out as Dots set them and every point as
 ## it should be) and COAST_ROCKS OK.
 const MapCatalog := preload('res://maps/MapCatalog.gd')
 const ShoreLap := preload('res://tools/scenery/ShoreLap.gd')
@@ -33,6 +38,10 @@ const PLANTS := ['res://maps/Blade.gdshader', 'res://maps/photoreal/NatureFoliag
 ## Dots' pair on #209: a landing on the cliff, and open water off it.
 const CAST_REFUSED := Vector3(53.695, 0, -4.354)
 const CAST_OPEN := Vector3(36, 0, -12)
+## Dots' pair on the west stack: inside its outline at the water, and open
+## water in a notch just off it.
+const WEST_INSIDE := Vector3(-39.229, 0, -5.974)
+const WEST_OPEN := Vector3(-39.338, 0, -6.422)
 
 
 func _initialize() -> void:
@@ -150,27 +159,116 @@ func _cast(world) -> bool:
 			inside += 1
 		if not world._kit_blocks(face + turn * Vector3(x, 0, line[bin] - .75)):
 			open += 1
-	for r: Array in world._stack_rims:
-		var rim: PackedFloat32Array = r[1]
-		for bin in rim.size():
-			if rim[bin] <= 0.0:
-				continue
-			var way := Vector2.from_angle((bin + .5) / rim.size() * TAU - PI)
-			var mid: Vector2 = r[0]
-			var near := mid + way * rim[bin] * .6
-			var far := mid + way * (rim[bin] + .75)
-			inside_of += 1
-			open_of += 1
-			if world.cast_blocked(Vector3(near.x, 0, near.y)):
-				inside += 1
-			if not world._kit_blocks(Vector3(far.x, 0, far.y)):
-				open += 1
+	var west := ""
+	var west_ok := true
+	for stack: Node3D in world.get_tree().get_nodes_in_group(&'coast_kit'):
+		if not stack.name.begins_with('JejuStack'):
+			continue
+		var cut := _outline(stack)
+		var low := Vector2(INF, INF)
+		var high := Vector2(-INF, -INF)
+		for i in range(0, cut.size(), 3):
+			for e in 2:
+				var q: Vector2 = cut[i + e]
+				low = Vector2(minf(low.x, q.x), minf(low.y, q.y))
+				high = Vector2(maxf(high.x, q.x), maxf(high.y, q.y))
+		low -= Vector2.ONE
+		high += Vector2.ONE
+		var p := low
+		while p.y <= high.y:
+			p.x = low.x
+			while p.x <= high.x:
+				if _edge_gap(p, cut) > .05:
+					var at := Vector3(p.x, 0, p.y)
+					if _rock(p, cut):
+						inside_of += 1
+						if world.cast_blocked(at):
+							inside += 1
+					else:
+						open_of += 1
+						if not world._kit_blocks(at):
+							open += 1
+				p.x += .25
+			p.y += .25
+		if stack.name == 'JejuStack0':
+			var rock := _rock(Vector2(WEST_INSIDE.x, WEST_INSIDE.z), cut)
+			var water := not _rock(Vector2(WEST_OPEN.x, WEST_OPEN.z), cut)
+			var refused: bool = world.cast_blocked(WEST_INSIDE)
+			var allowed: bool = not world.cast_blocked(WEST_OPEN)
+			west = "inside=%s control=%s rock=%s water=%s" % ["refused" if refused else "open",
+				"open" if allowed else "refused", "yes" if rock else "no", "yes" if water else "no"]
+			if not (rock and water and refused and allowed):
+				printerr("coast_rocks_preview: Dots' west stack pair is wrong: ", west)
+				west_ok = false
+	print("COAST_ROCKS_WEST %s %s" % [PLACE, west])
+	if west.is_empty():
+		printerr("coast_rocks_preview: no west stack (JejuStack0)")
+		west_ok = false
 	print("COAST_ROCKS_CAST %s target=%s control=%s inside=%d/%d open=%d/%d" % [PLACE,
 		"refused" if target else "open", "refused" if control else "open", inside, inside_of, open, open_of])
-	var ok := target and not control and inside == inside_of and open == open_of and inside_of > 0
+	var ok := west_ok and target and not control and inside == inside_of and open == open_of and inside_of > 0
 	if not ok:
 		printerr("coast_rocks_preview: a cast lands on the coast kit's rock, or open water round it is refused")
 	return ok
+
+
+## Where the water's surface (y 0) cuts a piece, worked out here and not by the
+## map: three entries per cut triangle, its two points (x, z) and, in the
+## third's x, which way (+1 toward +z, -1 toward -z) the rock's face there
+## looks (the triangle's own face, turned the way its smooth normals point).
+func _outline(piece: Node3D) -> PackedVector2Array:
+	var cut := PackedVector2Array()
+	for mesh: MeshInstance3D in piece.find_children('*', 'MeshInstance3D', true, false):
+		var xf := mesh.global_transform
+		for surface in mesh.mesh.get_surface_count():
+			var arrays := mesh.mesh.surface_get_arrays(surface)
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+			var order := PackedInt32Array()
+			if arrays[Mesh.ARRAY_INDEX] != null:
+				order = arrays[Mesh.ARRAY_INDEX]
+			var count := order.size() if not order.is_empty() else points.size()
+			for t in range(0, count - 2, 3):
+				var corner: Array[Vector3] = []
+				var smooth := Vector3.ZERO
+				for e in 3:
+					var v: int = order[t + e] if not order.is_empty() else t + e
+					corner.append(xf * points[v])
+					smooth += xf.basis * normals[v]
+				var flat := (corner[1] - corner[0]).cross(corner[2] - corner[0])
+				if flat.dot(smooth) < 0.0:
+					flat = -flat
+				var ends := PackedVector2Array()
+				for e in 3:
+					var a := corner[e]
+					var b := corner[(e + 1) % 3]
+					if a.y * b.y < 0.0:
+						var q := a.lerp(b, -a.y / (b.y - a.y))
+						ends.append(Vector2(q.x, q.z))
+				if ends.size() == 2:
+					cut.append_array(ends)
+					cut.append(Vector2(signf(flat.z), 0))
+	return cut
+
+
+## Whether p is rock in an outline from _outline: walking from p toward +z,
+## each edge crossed on the way out of the rock counts +1 and on the way in -1.
+func _rock(p: Vector2, cut: PackedVector2Array) -> bool:
+	var turns := 0.0
+	for i in range(0, cut.size(), 3):
+		var a := cut[i]
+		var b := cut[i + 1]
+		if (a.x - p.x) * (b.x - p.x) < 0.0 and a.y + (p.x - a.x) / (b.x - a.x) * (b.y - a.y) > p.y:
+			turns += cut[i + 2].x
+	return turns > 0.0
+
+
+## How far p is from the nearest edge of an outline from _outline.
+func _edge_gap(p: Vector2, cut: PackedVector2Array) -> float:
+	var gap := INF
+	for i in range(0, cut.size(), 3):
+		gap = minf(gap, p.distance_to(Geometry2D.get_closest_point_to_segment(p, cut[i], cut[i + 1])))
+	return gap
 
 
 ## One cell per piece, seen from the sea 28 m off it, and the spawn view.
