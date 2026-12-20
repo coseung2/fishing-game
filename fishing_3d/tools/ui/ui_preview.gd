@@ -80,7 +80,7 @@ func _run() -> void:
 		var after: String = lake.f.phase
 		var fight: Dictionary = lake.hud.drawn.duplicate()
 		if _shoot(out, "fight_%s" % stage, method): saved += 1
-		var teach := stage == "lesson"
+		var teach: bool = stage == "lesson"
 		var ok: bool = before == "bite" and after == "fight" \
 			and bite.get("lesson", false) == teach and fight.get("lesson", false) == teach \
 			and bite.get("cards", false) == teach and bite.get("ring_mouse", false) == teach \
