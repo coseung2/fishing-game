@@ -2141,10 +2141,13 @@ func _physics_process(dt):
 	if (last=='flight' and f.phase=='wait') or (last=='wait' and f.phase=='bite') or (last=='fight' and f.phase=='idle'):
 		ring_at=f.bob
 		ring_time=0.0
+		var contact := Vector3(f.bob.x, w.swell_at(f.bob.x, f.bob.z), f.bob.z)
+		if w.scanned:
+			w.water.material_override.set_shader_parameter('bite_ring', last == 'wait')
 		# Photoreal: a little water thrown up where the float lands or is taken.
-		if last!='fight': w.splash_burst(ring_at,.28 if last=='flight' else .18,.3)
+		if last!='fight': w.splash_burst(contact,.28 if last=='flight' else .18,.3)
 		if audible:
-			splash.position=ring_at
+			splash.position=contact
 			splash.volume_db=-15 if last=='wait' else -6
 			splash.pitch_scale=randf_range(1.05,1.3)
 			splash.play()
