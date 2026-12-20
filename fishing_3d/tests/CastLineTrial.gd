@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: (?m)^Cast line: 32 checks, 0 failures$
+## CI: (?m)^Cast line: 36 checks, 0 failures$
 ## Opt-in exact Lake trial. --headless --audio-driver Dummy --script tests/CastLineTrial.gd
 ## Use throwaway HOME/XDG paths; no engine settings, user records or force-selected fish.
 const LAKE := preload("res://Lake.tscn")
@@ -202,6 +202,29 @@ func exercise_endpoint_edges() -> void:
 	gear.update_gear(lake.f)
 	check(not line.visible and line.mesh is CylinderMesh, "idle update removes the direct edge probe")
 
+func exercise_roller() -> void:
+	var gear = lake.gear
+	var reel = gear.reel
+	var state := {'phase':'fight', 'timer':0.0, 'bob':Vector3.ZERO, 'bail_open':false,
+		'tech':{'winding':true,'grip':0.0,'side':0.0,'lift':0.0,'brake':false}, 'state':{'tension':42.0}}
+	var initial: Vector3 = reel.line_exit()
+	var attached := true
+	for i in 60:
+		gear.update_gear(state, DT)
+		attached = attached and gear._last_exit.is_equal_approx(reel.line_exit())
+	check(attached and not initial.is_equal_approx(reel.line_exit()), "roller tracks winding at constant bend")
+	check(is_equal_approx(reel.turns, 1.25), "one second of winding advances crank")
+	var stopped: Vector3 = reel.line_exit()
+	state.bail_open = true
+	gear.update_gear(state, DT)
+	check(stopped.is_equal_approx(reel.line_exit()), "open bail suppresses winding")
+	state.bail_open = false
+	state.tech.winding = false
+	state.state.tension = 80.0
+	gear.update_gear(state, DT)
+	check(stopped.is_equal_approx(reel.line_exit()), "bending alone cannot turn the roller")
+
+
 func run() -> void:
 	if DisplayServer.get_name() != "headless":
 		printerr("Run CastLineTrial with --headless --audio-driver Dummy.")
@@ -226,10 +249,11 @@ func run() -> void:
 	await exercise_cast(81, 48123, "full cast")
 	await exercise_cancels()
 	exercise_endpoint_edges()
+	exercise_roller()
 	check(lake.records.is_empty() and not FileAccess.file_exists(lake.save_path), "no journal written by the trial")
 	lake.free()
 	check(DirAccess.remove_absolute(folder) == OK, "empty isolated profile removed")
-	if checks != 32:
+	if checks != 36:
 		failures += 1
 		printerr("CAST_LINE_FAIL: incomplete exercise")
 	print("Cast line: %d checks, %d failures" % [checks, failures])

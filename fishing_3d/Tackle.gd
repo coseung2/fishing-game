@@ -57,12 +57,22 @@ func setup(w,cam):
 	world=w
 	cam.add_child(rod)
 	rod.position=ROD_HOME
+	var blank_finish: Material = w.material('252f34')
+	var wrap_finish: Material = w.material('a37a45')
+	if preload('res://maps/Fidelity.gd').photoreal():
+		var carbon := ShaderMaterial.new()
+		carbon.shader = load('res://maps/photoreal/RodFinish.gdshader')
+		var binding := ShaderMaterial.new()
+		binding.shader = carbon.shader
+		binding.set_shader_parameter('binding', true)
+		blank_finish = carbon
+		wrap_finish = binding
 	for i in 12:
 		var g=CylinderMesh.new()
 		g.height=.182
 		g.bottom_radius=.016-i*.001
 		g.top_radius=g.bottom_radius-.001
-		var o=w.draw_mesh(rod,g,Vector3(0,0,-.18*i),w.material('252f34'))
+		var o=w.draw_mesh(rod,g,Vector3(0,0,-.18*i),blank_finish)
 		o.rotation.x=-PI/2
 		pieces.append(o)
 		if i in [2,4,6,8,10,11]:
@@ -71,7 +81,7 @@ func setup(w,cam):
 			wrap.radial_segments = 16
 			wrap.top_radius = g.bottom_radius + .0004
 			wrap.bottom_radius = wrap.top_radius
-			w.draw_mesh(o,wrap,Vector3.ZERO,w.material('a37a45')).layers = 2
+			w.draw_mesh(o,wrap,Vector3.ZERO,wrap_finish).layers = 2
 	var steel := StandardMaterial3D.new()
 	steel.albedo_color = Color('889196')
 	steel.metallic = .83
