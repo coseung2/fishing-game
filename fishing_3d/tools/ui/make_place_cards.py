@@ -12,7 +12,9 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 W, H = 800, 480
-OUT_W, OUT_H = 400, 240
+OUT_W, OUT_H = 400, 200
+CROP_TOP = 50  # 2:1 window of the painted 5:3 scene
+CORNER = 16
 
 
 def hexf(h):
@@ -155,7 +157,12 @@ class Card:
         arr = np.asarray(im, np.float32) / 255 + np.asarray(bright, np.float32) / 255 * .35
         arr += self.rng.normal(0, .012, (H, W, 1))
         out = Image.fromarray((np.clip(arr, 0, 1) * 255).astype(np.uint8))
-        return out.resize((OUT_W, OUT_H), Image.LANCZOS)
+        out = out.crop((0, CROP_TOP, W, CROP_TOP + W // 2)).resize((OUT_W, OUT_H), Image.LANCZOS).convert('RGBA')
+        # rounded corners in the alpha, so a plain TextureRect shows a soft card
+        big = Image.new('L', (OUT_W * 4, OUT_H * 4), 0)
+        ImageDraw.Draw(big).rounded_rectangle((0, 0, OUT_W * 4 - 1, OUT_H * 4 - 1), CORNER * 4, fill=255)
+        out.putalpha(big.resize((OUT_W, OUT_H), Image.LANCZOS))
+        return out
 
 
 def trees(c, ys, x0, x1, step, h0, h1, color, kind='round', seed=0):
