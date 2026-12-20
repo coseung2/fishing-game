@@ -425,7 +425,7 @@ def verify(work, shaders=False, look=None):
             # window: title, place cards, play at rest and a bite.
             run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",
                 "--script", "tools/ui/ui_preview.gd", "++", str(look), "gl_compatibility",
-                display=True, limit=420, marker=r"(?m)^UI_PREVIEW 4 screens OK$")
+                display=True, limit=420, marker=r"(?m)^UI_PREVIEW 8 screens OK$")
             # The nature kit (assets/photoreal/nature) is Forward+ only.
             run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
                 "--script", "tools/scenery/nature_preview.gd", "++", str(look / "nature_forward_plus.png"),

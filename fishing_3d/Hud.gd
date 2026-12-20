@@ -142,6 +142,8 @@ func arrow(c,d):
 	var tip=c+d*16
 	line(c-d*16,tip,WHITE,4)
 	for s in [-1,1]: line(tip,tip-d*12+d.orthogonal()*10*s,WHITE,4)
+## What the last frame drew of the bite and fight teaching, for the UI preview's input check.
+var drawn:={}
 func _draw():
 	if not game: return
 	var f=game.f
@@ -150,6 +152,7 @@ func _draw():
 	var phase=f.phase
 	var t=Time.get_ticks_msec()*.001
 	var lesson: bool=phase in ['bite','fight'] and game.needs_lesson()
+	drawn={'phase':phase,'lesson':lesson,'cards':false,'ring_mouse':false,'words':false}
 	if phase=='idle':
 		var offered: bool=game._can_open_shop()
 		if game.expire>0:
@@ -186,7 +189,10 @@ func _draw():
 		var q=marker-Vector2(0,60)
 		draw_circle(q,29,DARK)
 		arc(q,34,v,RED if v<.32 else SUN,7)
-		mouse(q,WHITE,true)
+		# The mouse inside the ring is part of the first lesson's teaching.
+		if lesson:
+			mouse(q,WHITE,true)
+			drawn["ring_mouse"]=true
 		draw_arc(q,41+sin(t*11)*5,0,TAU,70,WHITE,2,true)
 		# Words only while the first lesson runs; after it the ring says enough.
 		if lesson:
@@ -195,8 +201,9 @@ func _draw():
 			var cue=Vector2(clampf(q.x,width*.5+8,size.x-width*.5-8),q.y+58)
 			draw_style_box(box,Rect2(cue-Vector2(width*.5,17),Vector2(width,34)))
 			text(cue,wording,19)
+			drawn["words"]=true
 		var pulse: float=.5+.5*sin(t*9)
-		action_cards(bottom,pulse>.5,pulse>.5,'챔질','챔질',lesson)
+		if lesson: action_cards(bottom,pulse>.5,pulse>.5,'챔질','챔질',true)
 	if phase!='fight': return
 	var tech=f.tech
 	var tension=clampf(f.state.tension/106.4,0,1)
@@ -213,13 +220,17 @@ func _draw():
 	if not f.beginner and tension>.82: key='놓기';dir=Vector2.DOWN
 	draw_circle(q,31,DARK)
 	if key=='':
-		mouse(q,SEA if tech.winding else WHITE)
+		if lesson:
+			mouse(q,SEA if tech.winding else WHITE)
+			drawn["ring_mouse"]=true
 		arc(q,33,tech.stored/7. if tech.stored>0 else 1.,SEA,4)
 	else:
 		arc(q,34,tech.window/2.75,SUN,5)
-		if dir==Vector2.UP: mouse(q,SEA if f.pulling else WHITE,true)
-		elif lesson: text(q,key,15 if key.length()>2 else 18)
-		else: mouse(q,WHITE)
+		# After the first lesson the ring and its arrow carry the move alone.
+		if lesson:
+			if dir==Vector2.UP: mouse(q,SEA if f.pulling else WHITE,true)
+			else: text(q,key,15 if key.length()>2 else 18)
+			drawn["ring_mouse"]=true
 		var at=q+dir*61
 		draw_circle(at,22,DARK)
 		arrow(at,dir)
@@ -248,7 +259,7 @@ func _draw():
 	var dial=o+Vector2(32,62)
 	arc(dial,16,tension,color,5)
 	line(dial,dial+Vector2.UP.rotated(TAU*tension)*12,WHITE,2.5)
-	action_cards(bottom,tech.winding,f.pulling,'감기','당기기',lesson)
+	if lesson: action_cards(bottom,tech.winding,f.pulling,'감기','당기기',true)
 
 ## A card for each mouse button on either side of the line gauge, lit while
 ## that button does something. Words only during the first lesson.
@@ -265,3 +276,4 @@ func action_cards(bottom:Vector2, left_on:bool, right_on:bool, left_word:String,
 		var at:=r.position+Vector2((side-pic)*.5,10.0 if words else (side-pic)*.5)
 		if art!=null: draw_texture_rect(art,Rect2(at,Vector2(pic,pic)),false,Color(1,1,1,1 if spot[2] else .62))
 		if words: text(r.position+Vector2(side*.5,side-15),spot[3],16)
+	drawn["cards"]=true
