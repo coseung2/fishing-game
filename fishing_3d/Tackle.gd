@@ -124,10 +124,23 @@ func setup(w,cam):
 
 # One untextured mesh for the sleeve, glove and wrapped fingers. They never
 # parent the guides or physical tip. Cross-sections authored in metres.
-func _grip_loft(builder: SurfaceTool, centres: Array, radii: Array, width_axis: Vector3, tint: Color, sides: int) -> void:
+func _grip_loft(builder: SurfaceTool, centres: Array, radii: Array, width_axis: Vector3, tint: Color, sides: int, digit := false) -> void:
+	if digit:
+		var spine := []
+		var sizes := []
+		for k in centres.size()-1:
+			for step in 3:
+				var t := float(step)/3.0
+				spine.append(centres[k].cubic_interpolate(centres[k+1], centres[maxi(0,k-1)], centres[mini(k+2,centres.size()-1)], t))
+				sizes.append(radii[k].lerp(radii[k+1], t))
+		spine.append(centres.back())
+		sizes.append(radii.back())
+		centres = spine
+		radii = sizes
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colours := PackedColorArray()
+	var panels := PackedVector2Array()
 	for i in centres.size():
 		var centre: Vector3 = centres[i]
 		var tangent: Vector3 = (centres[mini(i + 1, centres.size() - 1)] - centres[maxi(i - 1, 0)]).normalized()
@@ -138,7 +151,13 @@ func _grip_loft(builder: SurfaceTool, centres: Array, radii: Array, width_axis: 
 			var a := TAU * j / sides
 			var u := cos(a)
 			var v := sin(a)
-			points.append(centre + across * u * radius.x + other * v * radius.y)
+			var depth := float(i) / (centres.size()-1)
+			var fullness := 1.0
+			if digit:
+				var groove := minf(absf(depth-.333), absf(depth-.667))
+				fullness += .07 * absf(2*u*v) - .095 * exp(-groove*groove*720.0)
+			panels.append(Vector2(depth, u) if digit else Vector2(-1,0))
+			points.append(centre + (across * u * radius.x + other * v * radius.y)*fullness)
 			normals.append((across * u / radius.x + other * v / radius.y).normalized())
 			colours.append(tint.lerp(Color.BLACK, .065 * (1.0 - u)))
 	for i in centres.size() - 1:
@@ -147,6 +166,7 @@ func _grip_loft(builder: SurfaceTool, centres: Array, radii: Array, width_axis: 
 			var b := i * sides + (j + 1) % sides
 			for v in [a, b + sides, b, a, a + sides, b + sides]:
 				builder.set_normal(normals[v])
+				builder.set_uv(panels[v])
 				builder.set_color(colours[v])
 				builder.add_vertex(points[v])
 	for cap in [0, centres.size() - 1]:
@@ -154,6 +174,7 @@ func _grip_loft(builder: SurfaceTool, centres: Array, radii: Array, width_axis: 
 		for j in sides:
 			var a := int(cap) * sides + j
 			var b := int(cap) * sides + (j + 1) % sides
+			builder.set_uv(panels[a])
 			builder.set_normal(cap_normal)
 			builder.set_color(tint)
 			builder.add_vertex(centres[cap])
@@ -179,22 +200,25 @@ func _build_casting_hand(w) -> MeshInstance3D:
 		Vector3(.033,-.008,-.023), Vector3(.025,.001,-.054)],
 		[Vector2(.024,.021), Vector2(.027,.025), Vector2(.031,.025), Vector2(.014,.017)],
 		Vector3.RIGHT, leather, 12)
-	# Knuckle loops vary in length and diameter; fingertips end on the far grip face.
+	# Palm on the right of the blank. The index leads, little finger trails.
 	for finger in 4:
-		var z := -.061 + .024 * finger
-		var r := .010 - .0007 * absf(float(finger) - 1.0)
-		var reach := 1.0 - .07 * float(finger)
-		_grip_loft(builder, [Vector3(.037,.010,z), Vector3(.020,.027,z-.004),
-			Vector3(-.003,.029,z-.004), Vector3(-.020*reach,.016,z),
-			Vector3(-.023*reach,-.005,z+.003), Vector3(-.016*reach,-.016,z+.004),
-			Vector3(-.012*reach,-.018,z+.004)],
-			[Vector2(r,r), Vector2(r,r*.91), Vector2(r*.93,r*.85),
-				Vector2(r*.78,r*.77), Vector2(r*.76,r*.74), Vector2(r*.60,r*.61),
-				Vector2(r*.23,r*.24)], Vector3.FORWARD, fingers, 12)
-	_grip_loft(builder, [Vector3(.040,-.020,-.021), Vector3(.025,-.034,-.042),
-		Vector3(.008,-.028,-.054), Vector3(-.005,-.023,-.056), Vector3(-.009,-.021,-.056)],
-		[Vector2(.015,.014), Vector2(.013,.012), Vector2(.011,.010), Vector2(.007,.006),Vector2(.002,.002)],
-		Vector3.FORWARD, leather, 10)
+		var z: float = [-.039,-.018,.002,.021][finger]
+		var r: float = [.0107,.0114,.0107,.0092][finger]
+		var lead: float = [.029,.027,.025,.023][finger]
+		var reach: float = [1.0,1.05,.97,.86][finger]
+		_grip_loft(builder, [Vector3(.033,-.009,z+.012), Vector3(.019,-.023,z+.004),
+			Vector3(-.003,-.028,z-lead*.2), Vector3(-.021,-.018,z-lead*.5),
+			Vector3(-.026,.002,z-lead*.78), Vector3(-.020,.015*reach,z-lead*.95),
+			Vector3(-.013,.018*reach,z-lead)],
+			[Vector2(r,r), Vector2(r,r*.91), Vector2(r*.96,r*.9),
+				Vector2(r*.91,r*.86), Vector2(r*.96,r*.85), Vector2(r*.87,r*.75),
+				Vector2(r*.23,r*.24)], Vector3.FORWARD, fingers, 20, true)
+	# Opposed thumb runs forward along the top, rather than under the grip.
+	_grip_loft(builder, [Vector3(.051,-.009,.020), Vector3(.035,.013,.005),
+		Vector3(.017,.026,-.015), Vector3(.003,.029,-.043), Vector3(-.002,.026,-.063),
+		Vector3(-.004,.024,-.073), Vector3(-.004,.022,-.076)],
+		[Vector2(.023,.018),Vector2(.022,.016),Vector2(.018,.014),Vector2(.014,.012),
+		Vector2(.012,.010),Vector2(.008,.007),Vector2(.003,.003)],Vector3.RIGHT,leather,20,true)
 	builder.index()
 	var finish := StandardMaterial3D.new()
 	finish.vertex_color_use_as_albedo = true

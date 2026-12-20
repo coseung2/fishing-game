@@ -265,9 +265,9 @@ func _run_gesture() -> void:
 	check(lake.screen == "play" and lake.f.phase == "idle", "entry click is not a cast")
 	hand = lake.gear.rod.get_node_or_null("CastingHand") as MeshInstance3D
 	var mesh: ArrayMesh = hand.mesh as ArrayMesh if is_instance_valid(hand) else null
-	check(is_instance_valid(mesh) and mesh.get_surface_count() == 1 and mesh.surface_get_array_index_len(0) == 1036 * 3
+	check(is_instance_valid(mesh) and mesh.get_surface_count() == 1 and mesh.surface_get_array_index_len(0) == 4064 * 3
 		and hand.layers == 2 and hand.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
-		"one 1036-triangle hand and sleeve on the stock first-person layer")
+		"one 4064-triangle hand and sleeve on the stock first-person layer")
 	if failures == 0:
 		lake.f.toggle_bail() # Open: only an open bail can load and throw.
 		await _both(true)

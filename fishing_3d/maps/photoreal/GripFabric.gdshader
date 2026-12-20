@@ -21,6 +21,32 @@ void fragment() {
     float grain = mix(weave.x * weave.y, rib, cuff);
     ALBEDO = pow(COLOR.rgb, vec3(2.2)) * (1.0 + 0.14 * grain - 0.32 * seam) + vec3(0.105,0.083,0.051) * stitch;
     ROUGHNESS = clamp(0.75 + sleeve * 0.13 + grain * 0.08, 0.55, 0.98);
+    if (UV.x >= 0.0) {
+        float t = UV.x;
+        float side = abs(UV.y);
+        float joint = min(abs(t-0.333),abs(t-0.667));
+        float seam_dist = min(joint-0.018-side*side*0.038, (0.73-side)*0.15);
+        float aa = clamp(fwidth(seam_dist),0.002,0.035);
+        float pad = smoothstep(-aa,aa,seam_dist);
+        float suede = smoothstep(0.63,0.67,t);
+        float piping = 1.0 - smoothstep(0.01,0.04+fwidth(side),abs(side-0.72));
+        float phase = side > .5 ? t*285.0 : UV.y*30.0;
+        float stitches = (1.0-smoothstep(.001,.003+aa,abs(seam_dist-.009))) * smoothstep(-0.3,0.18,cos(phase));
+        stitches *= 1.0 - smoothstep(.007,.024,aa);
+        float folds = smoothstep(0.0,0.045,joint);
+        float tooth = sin(uv.x*9.0+cos(uv.y*2.0)) * cos(uv.y*8.0) * visibility.x * visibility.y;
+        vec3 backing = vec3(.054,.061,.039) * (1.0+.18*grain);
+        vec3 face = mix(vec3(.033,.038,.046),vec3(.017,.019,.022),suede);
+        float occlusion = 1.0 - 0.58*smoothstep(.61,1.0,side);
+        vec2 fabric = vec2(t*104.0, UV.y*12.0);
+        vec2 mask = 1.0-smoothstep(vec2(.2),vec2(.5),fwidth(fabric));
+        vec2 warp = cos(TAU*fabric)*mask;
+        float fibre = 0.17*warp.x+0.14*warp.y+tooth*.13;
+        ALBEDO = mix(backing,face,pad) * (0.50+0.50*folds) * (1.0+fibre) * occlusion;
+        ALBEDO *= 1.0-0.38*exp(-abs(seam_dist)*270.0);
+        ALBEDO += vec3(.078,.071,.057)*stitches*pad + vec3(.022)*piping;
+        ROUGHNESS = mix(.87,.58,pad) + .15*suede;
+    }
     RIM = 0.09 + sleeve * 0.08;
     RIM_TINT = 0.75;
 }
