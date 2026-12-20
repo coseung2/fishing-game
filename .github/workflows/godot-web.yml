@@ -50,3 +50,41 @@ jobs:
           path: ci-look/*.png
           if-no-files-found: warn
           retention-days: 14
+
+  # The tug fight experiment filmed in the real lake (Movie Maker on the
+  # software renderer). Its own job, beside the gate, so the films never
+  # stretch the gate's time; it only runs on the experiment's branch.
+  fight-video:
+    if: (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && (github.head_ref == 'exp/tug-fight' || github.ref_name == 'exp/tug-fight')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out the event revision with project LFS assets
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 10
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: true
+          sparse-checkout: |
+            fishing_3d
+            ci
+      - name: Install a virtual display, software OpenGL and ffmpeg
+        timeout-minutes: 8
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends xvfb xauth libgl1-mesa-dri libgl1 libegl1 libglx-mesa0 ffmpeg
+      - name: Film the small fish (A) and one big fish on one seed (A, B, C1, C2)
+        timeout-minutes: 75
+        run: python3 -I ci/godot_web_gate.py --fight-video ci-fight
+      - name: Keep the films and their input logs for review
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fight
+          path: |
+            ci-fight/*.mp4
+            ci-fight/*.avi
+            ci-fight/*.log
+          if-no-files-found: warn
+          retention-days: 14

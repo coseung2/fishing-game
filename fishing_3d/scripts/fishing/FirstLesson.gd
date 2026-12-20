@@ -7,6 +7,13 @@ extends RefCounted
 
 const STEPS := 5
 const PREFIX := "처음 낚시 %d/%d  ·  "
+## The tug fight experiment (Angling.tug_mode) teaches its own controls in
+## steps 4 and 5; everything else stays the same.
+static var _tug := false
+
+
+static func set_tug(on: bool) -> void:
+	_tug = on
 
 ## The step a lesson line belongs to, 1 to STEPS, or 0 for no line.
 static func step(phase: String, bail_open: bool) -> int:
@@ -40,12 +47,17 @@ static func line(phase: String, bail_open: bool, touch: bool) -> String:
 		3:
 			said = "찌가 물에 닿으면 %s 베일을 닫아요" % bail
 		4:
-			if phase == "bite":
+			if phase == "bite" and _tug:
+				said = "찌가 들어갔어요. %s 눌러 챔질해요" % press
+			elif phase == "bite":
 				said = "찌가 들어갔어요. 바로 %s 눌러 챔질해요" % press
 			else:
 				said = "찌가 쑥 들어갈 때까지 기다려요"
 		5:
-			said = "%s 누르고 있으면 감아요. 그래프가 빨간 선에 닿으면 손을 떼요" % press
+			if _tug:
+				said = "왼쪽 버튼: 감고 대 세우기 · 오른쪽 버튼: 대 들어 끌기 · 휠: 드랙 · 장력이 흰 선에 닿기 전에 손을 떼요"
+			else:
+				said = "%s 누르고 있으면 감아요. 그래프가 빨간 선에 닿으면 손을 떼요" % press
 		_:
 			return ""
 	return PREFIX % [at, STEPS] + said
