@@ -124,8 +124,8 @@ func setup(w,cam):
 
 # One untextured mesh for the sleeve, glove and wrapped fingers. They never
 # parent the guides or physical tip. Cross-sections authored in metres.
-func _grip_loft(builder: SurfaceTool, centres: Array, radii: Array, width_axis: Vector3, tint: Color, sides: int, digit := false) -> void:
-	if digit:
+func _grip_loft(builder: SurfaceTool, centres: Array, radii: Array, width_axis: Vector3, tint: Color, sides: int, digit := false, palm := false) -> void:
+	if digit or palm:
 		var spine := []
 		var sizes := []
 		for k in centres.size()-1:
@@ -156,7 +156,7 @@ func _grip_loft(builder: SurfaceTool, centres: Array, radii: Array, width_axis: 
 			if digit:
 				var groove := minf(absf(depth-.333), absf(depth-.667))
 				fullness += .07 * absf(2*u*v) - .095 * exp(-groove*groove*720.0)
-			panels.append(Vector2(depth, u) if digit else Vector2(-1,0))
+			panels.append(Vector2(depth, u) if digit else Vector2(depth-2.0, v) if palm else Vector2(-.5,0))
 			points.append(centre + (across * u * radius.x + other * v * radius.y)*fullness)
 			normals.append((across * u / radius.x + other * v / radius.y).normalized())
 			colours.append(tint.lerp(Color.BLACK, .065 * (1.0 - u)))
@@ -196,10 +196,13 @@ func _build_casting_hand(w) -> MeshInstance3D:
 		Vector3(.094,-.052,.068)],
 		[Vector2(.026,.023), Vector2(.034,.027), Vector2(.036,.030)],
 		Vector3.RIGHT, cuff, 12)
-	_grip_loft(builder, [Vector3(.075,-.038,.048), Vector3(.051,-.019,.020),
-		Vector3(.033,-.008,-.023), Vector3(.025,.001,-.054)],
-		[Vector2(.024,.021), Vector2(.027,.025), Vector2(.031,.025), Vector2(.014,.017)],
-		Vector3.RIGHT, leather, 12)
+	# Taper the knuckle pad into the thumb saddle rather than ending in a flat cap.
+	_grip_loft(builder, [Vector3(.078,-.039,.052), Vector3(.061,-.022,.034),
+		Vector3(.046,-.006,.014), Vector3(.039,.000,-.008), Vector3(.035,.001,-.029),
+		Vector3(.031,-.001,-.042), Vector3(.028,-.003,-.048)],
+		[Vector2(.024,.022),Vector2(.029,.028),Vector2(.029,.031), Vector2(.024,.030),
+		Vector2(.019,.026),Vector2(.015,.019),Vector2(.008,.009)],
+		Vector3.RIGHT, leather, 24, false, true)
 	# Palm on the right of the blank. The index leads, little finger trails.
 	for finger in 4:
 		var z: float = [-.039,-.018,.002,.021][finger]
@@ -214,10 +217,10 @@ func _build_casting_hand(w) -> MeshInstance3D:
 				Vector2(r*.91,r*.86), Vector2(r*.96,r*.85), Vector2(r*.87,r*.75),
 				Vector2(r*.23,r*.24)], Vector3.FORWARD, fingers, 20, true)
 	# Opposed thumb runs forward along the top, rather than under the grip.
-	_grip_loft(builder, [Vector3(.051,-.009,.020), Vector3(.035,.013,.005),
+	_grip_loft(builder, [Vector3(.048,-.008,.017), Vector3(.036,.012,.002),
 		Vector3(.017,.026,-.015), Vector3(.003,.029,-.043), Vector3(-.002,.026,-.063),
 		Vector3(-.004,.024,-.073), Vector3(-.004,.022,-.076)],
-		[Vector2(.023,.018),Vector2(.022,.016),Vector2(.018,.014),Vector2(.014,.012),
+		[Vector2(.012,.010),Vector2(.020,.016),Vector2(.018,.014),Vector2(.014,.012),
 		Vector2(.012,.010),Vector2(.008,.007),Vector2(.003,.003)],Vector3.RIGHT,leather,20,true)
 	builder.index()
 	var finish := StandardMaterial3D.new()

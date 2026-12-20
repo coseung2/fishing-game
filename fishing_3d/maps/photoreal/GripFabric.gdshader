@@ -21,6 +21,17 @@ void fragment() {
     float grain = mix(weave.x * weave.y, rib, cuff);
     ALBEDO = pow(COLOR.rgb, vec3(2.2)) * (1.0 + 0.14 * grain - 0.32 * seam) + vec3(0.105,0.083,0.051) * stitch;
     ROUGHNESS = clamp(0.75 + sleeve * 0.13 + grain * 0.08, 0.55, 0.98);
+    if (UV.x <= -1.0) {
+        float lengthwise = UV.x + 2.0;
+        float curve = UV.y + .28*sin(4.2*lengthwise);
+        float edge = abs(curve) - .46;
+        float panel = smoothstep(-.03,.03,edge);
+        float border = 1.0-smoothstep(.012,.045+fwidth(edge),abs(edge));
+        float seam_thread = (1.0-smoothstep(.006,.028+fwidth(edge),abs(edge+.075))) * smoothstep(-.28,.3,cos(lengthwise*205.0));
+        ALBEDO = mix(vec3(.034,.039,.045),vec3(.073,.083,.052),panel)*(1.0+.18*grain-.48*border);
+        ALBEDO += vec3(.083,.077,.064)*seam_thread;
+        ROUGHNESS = .71+.1*grain;
+    }
     if (UV.x >= 0.0) {
         float t = UV.x;
         float side = abs(UV.y);
