@@ -31,6 +31,20 @@ const CLIFF_DEEP:=4.4
 ## Two sea stacks standing 4 to 5 m off the shore, one off the cliff's end:
 ## x, height (m), z.
 const STACKS:=[Vector3(-38,8.5,-7.2),Vector3(61,9.0,-7.5)]
+## Photoreal tier: what steps the cliff's two cut ends down to the ground,
+## in the cliff's own frame (x along the face from its middle, z inland from
+## the face line): [piece, x, z, height, turn]. A tall shoulder overlapping
+## each end and a lower one beyond it, set differently at each end (the west
+## one on the rising shore, its low step jutting seaward; the east one going
+## down into the sea), and loose fragments round their feet.
+const CLIFF_ENDS:=[
+	['jeju_shoulder_a',-11.0,2.4,5.0,.4],['jeju_shoulder_b',-13.4,1.0,2.8,-.7],
+	['jeju_shard_a',-12.3,-.5,.9,1.1],['jeju_shard_b',-14.6,.4,.6,2.3],['jeju_shard_a',-15.2,2.6,.7,4.0],
+	['jeju_shard_b',-12.6,5.2,.5,.6],['jeju_shard_a',-14.2,4.0,.45,5.2],
+	['jeju_shoulder_a',11.0,2.4,5.8,-.6],['jeju_shoulder_b',12.8,.2,4.0,1.0],
+	['jeju_shard_a',12.0,3.4,2.2,.3],['jeju_shard_a',11.4,4.6,.9,2.7],
+	['jeju_shard_b',10.2,5.2,.7,4.4],['jeju_shard_b',9.6,5.6,.55,1.6],
+]
 
 func _init():
 	super()
@@ -155,10 +169,11 @@ var _coast_kit:=false
 ## Photoreal tier, for cast_blocked: where the water's surface cuts the coast
 ## kit (_kit_section). The cliff: how far behind its face line (local z) the
 ## rock meets the water, in 0.5 m steps along its 20 m run from local x -10
-## (0 where it stands on land there). Each stack: its outline there, as
-## _kit_section gives it ([edges, sides]).
+## (0 where it stands on land there). Each stack and each rock at the cliff's
+## ends that the water reaches: its outline there, as _kit_section gives it
+## ([edges, sides]).
 var _cliff_face:=PackedFloat32Array()
-var _stack_rims:=[]
+var _kit_rims:=[]
 
 func _basalt_ready()->bool:
 	return scanned and not _basalt.is_empty()
@@ -372,6 +387,7 @@ func coast_kit():
 	for bin in 40:
 		if _cliff_face[bin]==INF: _cliff_face[bin]=0.0
 	solid_at(Transform3D(turn,face+turn*Vector3(0,cliff[0].position.y+3.5,CLIFF_DEEP*.5)),Vector3(20,7,CLIFF_DEEP))
+	cliff_ends(kit,turn,face)
 	for i in STACKS.size():
 		var at:Vector3=STACKS[i]
 		var stack:Node3D=kit.piece('jeju_stack_a' if i==0 else 'jeju_stack_b',at.y)
@@ -380,8 +396,32 @@ func coast_kit():
 		stack.position=Vector3(at.x,0,at.z)
 		_kit_seat([stack])
 		_kit_add(kit,stack,400.0)
-		_stack_rims.append(_kit_section(stack,0.0))
+		_kit_rims.append(_kit_section(stack,0.0))
 		solid(Vector3(at.x,stack.position.y+at.y*.5,at.z),Vector3(3.4*at.y/7.4,at.y,3.0*at.y/7.4))
+
+## Steps the cliff's cut ends down to the ground (CLIFF_ENDS): each piece let
+## down on its own until all its feet are in the drawn ground, wet to the
+## water, the shoulders solid, and any that the water reaches added to the
+## outlines casts are judged by.
+func cliff_ends(kit,turn:Basis,face:Vector3)->void:
+	for i in CLIFF_ENDS.size():
+		var row:Array=CLIFF_ENDS[i]
+		var piece:Node3D=kit.piece(row[0],row[3])
+		piece.name='JejuEnd%d'%i
+		piece.basis=turn*Basis(Vector3.UP,row[4])*Basis().scaled(piece.scale)
+		piece.position=face+turn*Vector3(row[1],0,row[2])
+		_kit_seat([piece])
+		_kit_add(kit,piece,300.0,&'coast_kit_ends')
+		var rim:=_kit_section(piece,0.0)
+		if not rim[1].is_empty(): _kit_rims.append(rim)
+		if String(row[0]).begins_with('jeju_shoulder'):
+			var box:=AABB()
+			var first:=true
+			for mesh:MeshInstance3D in piece.find_children('*','MeshInstance3D',true,false):
+				var part:=mesh.global_transform*mesh.get_aabb()
+				box=part if first else box.merge(part)
+				first=false
+			solid(box.get_center(),box.size*Vector3(.7,1,.7))
 
 ## Lets the pieces down together until every foot of each stands at least 5 cm
 ## in the drawn ground, so none floats over the falling sea bed.
@@ -392,9 +432,9 @@ func _kit_seat(pieces:Array)->void:
 			sink=maxf(sink,foot.y-drawn_height(foot.x,foot.z)+.05)
 	for piece:Node3D in pieces: piece.position.y-=sink
 
-func _kit_add(kit,piece:Node3D,far:float)->void:
+func _kit_add(kit,piece:Node3D,far:float,group:=&'coast_kit')->void:
 	add_child(piece)
-	piece.add_to_group(&'coast_kit')
+	piece.add_to_group(group)
 	kit.wet(piece,0.0,.25)
 	for mesh:MeshInstance3D in piece.find_children('*','MeshInstance3D',true,false): mesh.visibility_range_end=far
 
@@ -460,15 +500,16 @@ func _kit_blocks(target:Vector3)->bool:
 		var l:=Basis(Vector3.UP,-CLIFF.y)*Vector3(target.x-CLIFF.x,0,target.z-CLIFF.z)
 		var bin:=floori((l.x+10.0)/.5)
 		if bin>=0 and bin<40 and l.z>_cliff_face[bin] and l.z<CLIFF_DEEP+.5: return true
-	for outline in _stack_rims:
+	for outline in _kit_rims:
 		if _kit_inside(Vector2(target.x,target.z),outline): return true
 	return false
 
-## Whether the coast kit stands within reach metres of (x, z): the cliff from
-## its face to CLIFF_DEEP inland, or a stack.
+## Whether the coast kit stands within reach metres of (x, z): the cliff with
+## the rocks at its ends (16 m each way from its middle, from 1.5 m seaward of
+## the face to 6.2 m inland), or a stack.
 func _kit_covers(x:float,z:float,reach:float)->bool:
 	var local:=Basis(Vector3.UP,-CLIFF.y)*Vector3(x-CLIFF.x,0,z-CLIFF.z)
-	if absf(local.x)<10.0+reach and local.z>-reach and local.z<CLIFF_DEEP+reach: return true
+	if absf(local.x)<16.0+reach and local.z>-1.5-reach and local.z<6.2+reach: return true
 	for at:Vector3 in STACKS:
 		if Vector2(x-at.x,z-at.z).length()<2.6*at.y/7.4+reach: return true
 	return false

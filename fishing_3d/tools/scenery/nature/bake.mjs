@@ -35,8 +35,9 @@ const VEGETATION = [
   { id: "cedar", preset: "redcedar", seed: 1 },
 ];
 // Jeju's coast (the photoreal tier of JejuRocks.gd): dark basalt on the
-// shared granite scans, so it adds no texture. Two sea stacks and two modules
-// of one cliff (same seed, module 0 and 1 at 10 m) that join without a seam.
+// shared granite scans, so it adds no texture. Two sea stacks, two modules
+// of one cliff (same seed, module 0 and 1 at 10 m) that join without a seam,
+// and the shoulders and fragments that step its ends down to the ground.
 const JEJU = {
   biome: "coastal",
   detail: 0.1,
@@ -51,6 +52,12 @@ const ROCKS = [
   { id: "jeju_stack_b", form: "stack", seed: 2, ...JEJU },
   { id: "jeju_cliff_0", form: "cliff", seed: 7, module: 0, offset: [0, 0, 0], ...JEJU },
   { id: "jeju_cliff_1", form: "cliff", seed: 7, module: 1, offset: [10, 0, 0], ...JEJU },
+  // The cliff's two ends, which the generator leaves as cut faces: a stepped
+  // shoulder of basalt and a lower one, and loose fragments round their feet.
+  { id: "jeju_shoulder_a", form: "stack", seed: 3, size: [4.4, 5.6, 4.2], ...JEJU },
+  { id: "jeju_shoulder_b", form: "stack", seed: 4, size: [3.8, 3.2, 3.6], ...JEJU },
+  { id: "jeju_shard_a", form: "boulder", seed: 5, size: [1.2, 0.8, 1.0], ...JEJU, detail: 0 },
+  { id: "jeju_shard_b", form: "slab", seed: 6, size: [1.4, 0.55, 1.1], ...JEJU, detail: 0 },
 ];
 // Mesh density of a rock's level 0 (0 is about 1 500 triangles, 1 about 70 000).
 // A row may give its own (the wiki's baseline for new rocks is 0.1).
@@ -65,7 +72,7 @@ function record(row, bake) {
   kit.pieces[row.id] = {
     kind: row.form ? "rock" : row.kind,
     from: row.form
-      ? `bakeRock ${row.form} ${row.biome} seed ${row.seed}${row.module !== undefined ? ` module ${row.module}` : ""}${row.detail !== undefined ? ` detail ${row.detail}` : ""}`
+      ? `bakeRock ${row.form} ${row.biome} seed ${row.seed}${row.module !== undefined ? ` module ${row.module}` : ""}${row.detail !== undefined ? ` detail ${row.detail}` : ""}${row.size ? ` size ${row.size.join("x")}` : ""}`
       : `bakeVegetation ${row.preset} seed ${row.seed}`,
     triangles: bake.triangles,
     min: bake.bounds.min.map((v) => Math.round(v * 100) / 100),

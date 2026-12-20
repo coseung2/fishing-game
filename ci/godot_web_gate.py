@@ -466,6 +466,7 @@ def verify(work, shaders=False, look=None):
                 "--script", "tools/scenery/coast_rocks_preview.gd",
                 display=True, limit=300,
                 marker=[r"(?m)^COAST_ROCKS jeju_rocks pieces=4 least=[345] wet=4 cross=4 planted=0$",
+                        r"(?m)^COAST_ROCKS_ENDS jeju_rocks pieces=13 least=[345] wet=13 west=7 east=6$",
                         r"(?m)^COAST_ROCKS_WEST jeju_rocks inside=refused control=open rock=yes water=yes$",
                         r"(?m)^COAST_ROCKS_CAST jeju_rocks target=refused control=open inside=(\d+)/\1 open=(\d+)/\2$",
                         r"(?m)^COAST_ROCKS OK$"])

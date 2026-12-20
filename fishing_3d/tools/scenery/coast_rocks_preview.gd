@@ -13,11 +13,14 @@ extends SceneTree
 ## to where the water's surface cuts each piece): Dots' pair, a landing on the
 ## cliff (CAST_REFUSED) refused and open water off it (CAST_OPEN) allowed;
 ## along every 0.5 m of the cliff's water line, a point inside refused and one
-## 75 cm out left open by the kit; round each stack, every point of a 25 cm
-## grid more than 5 cm from its outline at the water, worked out here on its
-## own (rays toward +z, where the map's go toward +x), refused when inside and
-## left open by the kit when not; and Dots' west stack pair (WEST_INSIDE rock
-## and refused, WEST_OPEN water and allowed). Given a PNG, it also
+## 75 cm out left open by the kit; round each stack and each rock at the
+## cliff's ends that stands in the water, every point of a 25 cm grid more
+## than 5 cm from their outlines at the water (off the cliff itself), worked
+## out here on its own (rays toward +z, where the map's go toward +x), refused
+## when inside and left open by the kit when not; and Dots' west stack pair
+## (WEST_INSIDE rock and refused, WEST_OPEN water and allowed). The rocks that
+## step the cliff's cut ends down (group coast_kit_ends) must stand at both
+## ends, each with at least 3 feet on the drawn ground and wet. Given a PNG, it also
 ## draws each piece from the sea and the spawn view, one cell each, which
 ## takes minutes on a software renderer; without one it draws nothing (3D
 ## off), as the web gate runs it. Needs a window, so on a shared PC run it
@@ -26,6 +29,8 @@ extends SceneTree
 ## COAST_ROCKS jeju_rocks pieces=<n> least=<n> wet=<n> cross=<n> planted=<n>
 ## (it fails under 3 feet touching, with any piece dry, out of the water or
 ## clear of it, or with any plant in the wave band),
+## COAST_ROCKS_END <name> at=<x>,<z> touch=<n>/<feet>,
+## COAST_ROCKS_ENDS jeju_rocks pieces=<n> least=<n> wet=<n> west=<n> east=<n>,
 ## COAST_ROCKS_WEST jeju_rocks inside=<refused|open> control=<refused|open> rock=<yes|no> water=<yes|no>,
 ## COAST_ROCKS_CAST jeju_rocks target=<refused|open> control=<refused|open> inside=<n>/<n> open=<n>/<n>
 ## (it fails unless both pairs come out as Dots set them and every point as
@@ -125,6 +130,31 @@ func _run() -> void:
 	if planted > 0:
 		printerr("coast_rocks_preview: plants stand in the wave band")
 		ok = false
+	var ends: Array[Node] = world.get_tree().get_nodes_in_group(&'coast_kit_ends')
+	var end_least := 5
+	var end_wet := 0
+	var sides := {}
+	for piece: Node3D in ends:
+		var feet: PackedVector3Array = world.kit_feet(piece)
+		var touch := 0
+		for foot in feet:
+			if foot.y - shore.ground_y(world, Vector2(foot.x, foot.z)) <= .08:
+				touch += 1
+		end_least = mini(end_least, touch)
+		var damp := true
+		for mesh: MeshInstance3D in piece.find_children('*', 'MeshInstance3D', true, false):
+			var level = mesh.get_instance_shader_parameter('water_level')
+			var reach = mesh.get_instance_shader_parameter('wet_reach')
+			damp = damp and level != null and is_equal_approx(float(level), rest) and reach != null and float(reach) > 0.0
+		if damp:
+			end_wet += 1
+		var along: float = (Basis(Vector3.UP, -_cliff(world).y) * (piece.position - Vector3(_cliff(world).x, 0, _cliff(world).z))).x
+		sides[signf(along)] = int(sides.get(signf(along), 0)) + 1
+		print("COAST_ROCKS_END %s at=%.1f,%.1f touch=%d/%d" % [piece.name, piece.position.x, piece.position.z, touch, feet.size()])
+	print("COAST_ROCKS_ENDS %s pieces=%d least=%d wet=%d west=%d east=%d" % [PLACE, ends.size(), end_least, end_wet, int(sides.get(-1.0, 0)), int(sides.get(1.0, 0))])
+	if world.scanned and (ends.is_empty() or end_least < 3 or end_wet < ends.size() or sides.size() < 2):
+		printerr("coast_rocks_preview: the cliff's ends are not stepped down to the ground at both ends, or a piece there floats or is dry")
+		ok = false
 	if world.scanned and not pieces.is_empty() and not _cast(world):
 		ok = false
 	if ok and draw:
@@ -145,7 +175,7 @@ func _cast(world) -> bool:
 	var inside_of := 0
 	var open := 0
 	var open_of := 0
-	var cliff: Vector3 = world.get_script().get_script_constant_map()['CLIFF']
+	var cliff: Vector3 = _cliff(world)
 	var turn := Basis(Vector3.UP, cliff.y)
 	var face := Vector3(cliff.x, 0, cliff.z)
 	var line: PackedFloat32Array = world._cliff_face
@@ -161,10 +191,20 @@ func _cast(world) -> bool:
 			open += 1
 	var west := ""
 	var west_ok := true
-	for stack: Node3D in world.get_tree().get_nodes_in_group(&'coast_kit'):
-		if not stack.name.begins_with('JejuStack'):
-			continue
-		var cut := _outline(stack)
+	var rocks: Array[Node3D] = []
+	for piece: Node3D in world.get_tree().get_nodes_in_group(&'coast_kit') + world.get_tree().get_nodes_in_group(&'coast_kit_ends'):
+		if not piece.name.begins_with('JejuCliff'):
+			rocks.append(piece)
+	var all := PackedVector2Array()
+	var cuts := []
+	for piece in rocks:
+		var cut := _outline(piece)
+		cuts.append(cut)
+		all.append_array(cut)
+	for k in rocks.size():
+		var cut: PackedVector2Array = cuts[k]
+		if cut.is_empty():
+			continue  # the water does not reach it
 		var low := Vector2(INF, INF)
 		var high := Vector2(-INF, -INF)
 		for i in range(0, cut.size(), 3):
@@ -178,9 +218,12 @@ func _cast(world) -> bool:
 		while p.y <= high.y:
 			p.x = low.x
 			while p.x <= high.x:
-				if _edge_gap(p, cut) > .05:
-					var at := Vector3(p.x, 0, p.y)
-					if _rock(p, cut):
+				var at := Vector3(p.x, 0, p.y)
+				var l := turn.inverse() * (at - face)
+				# The cliff itself is judged along its water line above.
+				var on_cliff := absf(l.x) < 10.0 and l.z > -3.0 and l.z < 5.0
+				if not on_cliff and _edge_gap(p, all) > .05:
+					if _rock(p, all):
 						inside_of += 1
 						if world.cast_blocked(at):
 							inside += 1
@@ -190,7 +233,7 @@ func _cast(world) -> bool:
 							open += 1
 				p.x += .25
 			p.y += .25
-		if stack.name == 'JejuStack0':
+		if rocks[k].name == 'JejuStack0':
 			var rock := _rock(Vector2(WEST_INSIDE.x, WEST_INSIDE.z), cut)
 			var water := not _rock(Vector2(WEST_OPEN.x, WEST_OPEN.z), cut)
 			var refused: bool = world.cast_blocked(WEST_INSIDE)
@@ -210,6 +253,11 @@ func _cast(world) -> bool:
 	if not ok:
 		printerr("coast_rocks_preview: a cast lands on the coast kit's rock, or open water round it is refused")
 	return ok
+
+
+## The map's CLIFF: the middle of the face (x, z) and its turn (y).
+func _cliff(world) -> Vector3:
+	return world.get_script().get_script_constant_map()['CLIFF']
 
 
 ## Where the water's surface (y 0) cuts a piece, worked out here and not by the
