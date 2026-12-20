@@ -345,19 +345,21 @@ def shader_files(project):
 LOOK_FISH = (1, 12, 65, 131)
 LOOK_PLACES = (("sanbit_reservoir", "sanbit_kit"), ("fuji_lake", "fuji_kit"), ("solgae_bend", "solgae_kit"),
                ("mist_valley", "mist_kit"), ("amazon_blackwater", "amazon_kit"),
-               ("casimbu_riffle", "casimbu_kit"), ("tidal_flat", "tidal_kit"))
+               ("casimbu_riffle", "casimbu_kit"), ("tidal_flat", "tidal_kit"),
+               ("estuary_breakwater", "estuary_kit"))
 # Of LOOK_PLACES, those whose kit is cover alone (no rocks or wood), so the
 # sheet must count no pieces there (pieces=0).
-COVER_ONLY = ("tidal_flat",)
+COVER_ONLY = ("tidal_flat", "estuary_breakwater")
 # The virtual screen for every Godot run; it fits tools/fish/preview.gd's
 # 2000x1000 contact sheet, so grow it with the sheet.
 SCREEN = "2048x1152x24"
-# The places whose maps/photoreal look has a "shore" (a swash and wet rim
-# without a kit), checked by tools/scenery/shore_swash_preview.gd. Found the
-# way that script finds them, so a new shore place needs no list here.
+# The places whose maps/photoreal look gives their shore a swash and wet rim
+# (a "kit", or a "shore" without one), checked built whole by
+# tools/scenery/shore_swash_preview.gd. Found the way that script finds them,
+# so a new place needs no list here.
 SHORE_PLACES = tuple(sorted(
     path.stem for path in (Path(__file__).resolve().parent.parent / "fishing_3d/maps/photoreal").glob("*.json")
-    if isinstance(json.loads(path.read_text(encoding="utf-8")).get("shore"), dict)))
+    if any(isinstance(json.loads(path.read_text(encoding="utf-8")).get(key), dict) for key in ("kit", "shore"))))
 
 
 def verify(work, shaders=False, look=None):
@@ -442,14 +444,14 @@ def verify(work, shaders=False, look=None):
             # longer than this step has; it is for a graphics card. Here it
             # is only parsed, so a broken script fails the gate.
             run("--check-only", "--script", "tools/scenery/water_ab_probe.gd", limit=120)
-            # And the places whose look gives their shore a swash and wet rim
-            # without a kit, each built whole as the game builds it: checked
+            # And every place whose look gives its shore a swash and wet rim
+            # (a kit or a "shore"), each built whole as the game builds it: checked
             # and measured, not drawn (drawing whole places on the software
             # renderer takes minutes each; pass a PNG to draw them locally).
             # The estuary's beach surf also runs up with the sea swell there.
             run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
                 "--script", "tools/scenery/shore_swash_preview.gd",
-                display=True, limit=300,
+                display=True, limit=420,
                 marker=[*(rf"(?m)^SHORE_SWASH {place} at=\S+ rise=\d+\.\dcm travel=\d+\.\dcm$" for place in SHORE_PLACES),
                         *([r"(?m)^SHORE_SURF estuary_breakwater on the swell$"]
                           if "estuary_breakwater" in SHORE_PLACES else []),

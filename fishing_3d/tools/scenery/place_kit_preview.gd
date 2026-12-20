@@ -103,6 +103,15 @@ const PLACES := {
 			[Vector3(-4.0, 1.6, 6.0), Vector3(5.0, 1.0, -14.0)],
 		],
 	},
+	'estuary_breakwater': {
+		'script': 'res://maps/EstuaryBreakwater.gd', 'seed': 31337, 'wind': [Vector2(-.6, .8), .75],
+		'water': {'deep': Vector3(.02, .13, .22), 'shallow': Vector3(.05, .27, .32), 'reflect_far': Vector3(.72, .84, .95), 'reflect_near': Vector3(.62, .78, .88), 'swell': .13, 'murk': .85},
+		'views': [
+			[Vector3(-2.0, 2.4, 24.0), Vector3(-52.0, 1.6, 42.0)],
+			[Vector3(-14.0, 1.6, 30.0), Vector3(-44.0, 1.4, 44.0)],
+			[Vector3(54.0, 1.6, 26.0), Vector3(54.0, 1.6, 60.0)],
+		],
+	},
 	'fuji_lake': {
 		'script': 'res://maps/FujiLake.gd', 'seed': 3776, 'wind': [Vector2(.4, .9), .3],
 		'water': {'deep': Vector3(.05, .15, .24), 'shallow': Vector3(.1, .22, .24), 'reflect_far': Vector3(.85, .92, 1.0), 'reflect_near': Vector3(.7, .8, .88), 'murk': .5},
