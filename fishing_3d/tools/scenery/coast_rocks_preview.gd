@@ -24,7 +24,9 @@ extends SceneTree
 ## solids of the larger ones must stop a walker going through the rock but
 ## not one going past it (_walk); each cliff module's open end must be cut
 ## back in three steps, deepest and lowest at the end, without moving the
-## face at the water line much or anything before the cut (_cut). Last it builds
+## face at the water line much or anything before the cut (_cut), and the
+## cliff's solids must stop a walker at the cut rock and not in front of it
+## (_cliff_walk). Last it builds
 ## Jeju again with one kit piece made to fail to load: then no kit piece may
 ## stand and every loose coast rock must be laid as without the kit. Given a PNG, it also
 ## draws each piece from the sea and the spawn view, one cell each, which
@@ -39,6 +41,7 @@ extends SceneTree
 ## COAST_ROCKS_ENDS jeju_rocks pieces=<n> least=<n> wet=<n> west=<n> east=<n>,
 ## COAST_ROCKS_CUT_END <name> back=<m,m,m> drop=<m,m,m> water=<m> moved_before=<n>,
 ## COAST_ROCKS_CUT jeju_rocks ends=<n> steps=<n>/6 water=<n>/2 kept=<n>/2,
+## COAST_ROCKS_CLIFF_WALK jeju_rocks blocked=<n>/<n> clear=<n>/<n>,
 ## COAST_ROCKS_WALK jeju_rocks hulls=<n> blocked=<n>/<n> clear=<n>/<n>,
 ## COAST_ROCKS_FALLBACK jeju_rocks drop=<piece> kit=<n> ends=<n> left=<n> laid=<n>/<n>,
 ## COAST_ROCKS_WEST jeju_rocks inside=<refused|open> control=<refused|open> rock=<yes|no> water=<yes|no>,
@@ -172,6 +175,8 @@ func _run() -> void:
 	if world.scanned and not pieces.is_empty() and not _cast(world):
 		ok = false
 	if world.scanned and not ends.is_empty() and not await _walk(world, ends):
+		ok = false
+	if world.scanned and not pieces.is_empty() and not await _cliff_walk(world):
 		ok = false
 	if ok and draw:
 		ok = await _draw(world, pieces, args[0])
@@ -352,6 +357,87 @@ func _walk(world, ends: Array[Node]) -> bool:
 	if not ok:
 		printerr("coast_rocks_preview: a solid at the cliff's ends does not follow its rock")
 	return ok
+
+
+## Whether the cliff's solids (JejuRocks.cliff_solids: the box over its
+## middle and the cut ends' cells) follow its cut ends: every 30 cm along
+## each cut, a walker standing on the drawn ground 15 cm off the rock's
+## farthest point seaward within its reach (its radius either way along the
+## face, its height up) never touches them, and one standing 30 cm into the
+## rock does. Prints COAST_ROCKS_CLIFF_WALK jeju_rocks blocked=<n>/<n> clear=<n>/<n>.
+func _cliff_walk(world) -> bool:
+	var cuts: Array = world.get_script().get_script_constant_map().get('CLIFF_CUT', [])
+	var solids: Array = world.cliff_solids
+	world.process_mode = Node.PROCESS_MODE_INHERIT
+	for i in 3:
+		await physics_frame
+	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+	var walker := CapsuleShape3D.new()
+	walker.radius = .35
+	walker.height = 1.7
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = walker
+	var tried := 0
+	var blocked := 0
+	var clear := 0
+	for k in mini(cuts.size(), 2):
+		var cut: Array = cuts[k]
+		var part: Node3D = world.get_node_or_null('JejuCliff%d' % k)
+		if part == null:
+			continue
+		var mesh: MeshInstance3D = part.find_children('*', 'MeshInstance3D', true, false)[0]
+		var points: PackedVector3Array = mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var xf := mesh.global_transform
+		var u := float(cut[1]) + .15
+		while u < 5.0:
+			tried += 1
+			var x := float(cut[0]) * u
+			# Clear: off the farthest rock within the walker's reach.
+			var front := _cliff_front(world, points, xf, x, -2.6, walker)
+			if front < INF and not _touches_any(world, space, query, xf * Vector3(x, 0, front - walker.radius - .15), solids):
+				clear += 1
+			# Blocked: 30 cm into the rock straight ahead.
+			var face := _cliff_front(world, points, xf, x, -2.6, null)
+			if face < INF and _touches_any(world, space, query, xf * Vector3(x, 0, face + .3), solids):
+				blocked += 1
+			print("COAST_ROCKS_CLIFF_STEP %s u=%.2f front=%.2f face=%.2f" % [part.name, u, front, face])
+			u += .3
+	world.process_mode = Node.PROCESS_MODE_DISABLED
+	print("COAST_ROCKS_CLIFF_WALK %s blocked=%d/%d clear=%d/%d" % [PLACE, blocked, tried, clear, tried])
+	var ok := tried > 0 and blocked == tried and clear == tried
+	if not ok:
+		printerr("coast_rocks_preview: the cliff's solids do not follow its cut ends")
+	return ok
+
+
+## How far seaward (least z in the module's own space) the cliff's rock comes
+## at x along its face, for a walker standing on the drawn ground just off it
+## (from z, seaward of the face): within the walker's radius along the face
+## and its height up, or along the line itself without a walker.
+func _cliff_front(world, points: PackedVector3Array, xf: Transform3D, x: float, z: float, walker: CapsuleShape3D) -> float:
+	var at := xf * Vector3(x, 0, z)
+	var ground: float = world.drawn_height(at.x, at.z)
+	var low: float = (xf.affine_inverse() * Vector3(at.x, ground, at.z)).y
+	var reach := .1
+	var high := low + 1.8
+	if walker != null:
+		reach = walker.radius + .05
+	var front := INF
+	for p in points:
+		if absf(p.x - x) < reach and p.y > low and p.y < high:
+			front = minf(front, p.z)
+	return front
+
+
+## Whether a walker standing on the drawn ground at at (its x, z) touches any
+## of bodies.
+func _touches_any(world, space: PhysicsDirectSpaceState3D, query: PhysicsShapeQueryParameters3D, at: Vector3, bodies: Array) -> bool:
+	var ground: float = world.drawn_height(at.x, at.z)
+	query.transform = Transform3D(Basis(), Vector3(at.x, ground + .9, at.z))
+	for found in space.intersect_shape(query, 32):
+		if bodies.has(found.collider):
+			return true
+	return false
 
 
 ## Whether a walker standing on the drawn ground at at (x, z) touches body.
