@@ -112,8 +112,10 @@ static func plant(world, groups: Array) -> void:
 		var leaves := _foliage(world,10.0,Color.WHITE,'oak_leaf_color.webp' if kind%2==1 else 'pine_leaf_color.webp')
 		var canopy := _branches(kind)
 		var tiles := {}
+		# Dense shoreline boughs cost up to 56k triangles each. Keep their
+		# culling bounds local for both the eye and shadow cascades.
 		for pose: Transform3D in poses:
-			var tile := Vector2i(floori(pose.origin.x/18.0),floori(pose.origin.z/18.0))
+			var tile := Vector2i(floori(pose.origin.x/6.0),floori(pose.origin.z/6.0))
 			if not tiles.has(tile): tiles[tile] = []
 			tiles[tile].append(pose)
 		for tile in tiles:
@@ -162,12 +164,14 @@ static func ridge(world, poses: Array, tint: Vector3, kinds: Array) -> void:
 	var mats := []
 	for k in 4: mats.append(_foliage(world,1.0,tone,'oak_leaf_color.webp' if k%2==1 else 'pine_leaf_color.webp'))
 	var batches := {}
+	# Keep the original 48 m silhouette selection independent of culling.
+	var span := 16.0 if world.look.get('place','') == 'sanbit_reservoir' else 48.0
 	for i in poses.size():
 		var tr: Transform3D = poses[i]
 		var cell := Vector2i(floori(tr.origin.x/48.0),floori(tr.origin.z/48.0))
 		# Choose a stable silhouette per cell without multiplying draw calls.
 		var variant := posmod(cell.x*7 + cell.y*11, 3)
-		var key := Vector3i(cell.x, int(kinds[i%kinds.size()])%4 + variant*4, cell.y)
+		var key := Vector3i(floori(tr.origin.x/span), int(kinds[i%kinds.size()])%4 + variant*4, floori(tr.origin.z/span))
 		if not batches.has(key): batches[key] = []
 		var width := .84+.30*absf(sin(tr.origin.x*13.7+tr.origin.z*5.9))
 		batches[key].append(tr.scaled_local(Vector3(width,1.0,width)))
