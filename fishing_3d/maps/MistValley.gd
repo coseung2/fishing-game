@@ -142,8 +142,14 @@ func falls():
 	churn.size=Vector2(w+3,7)
 	var c=draw_mesh(self,churn,Vector3(x,.03,FALL_Z+5),shaded('res://maps/Stream.gdshader',{'speed':.6,'foam':.9,'opacity':.75,'stretch':Vector2(4,3)}))
 	c.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Spray rising from the plunge.
-	for i in 3:
+	# Spray rising from the plunge. Photoreal tier: a lit volume of spray
+	# instead of flat veils.
+	if scanned:
+		# Kept off the water surface (a volume through it darkens and blotches
+		# the transparent water below the falls).
+		load('res://maps/photoreal/MistVolumes.gd').add(self, Vector3(x, 4.3, FALL_Z + 3.5), Vector3(w + 3.0, 6.0, 6.0),
+			{'density': .55, 'scale': .35, 'drift': Vector3(.03, .45, .05), 'tint': Color('eef4f2'), 'pool': .55, 'edge': .55, 'glow': .8}, true)
+	for i in (0 if scanned else 3):
 		var veil=QuadMesh.new()
 		veil.size=Vector2(w+4,6)
 		var o=draw_mesh(self,veil,Vector3(x,2.4+i*.8,FALL_Z+3+i*1.4),shaded('res://maps/Mist.gdshader',{'density':.5,'scale':.22,'drift':Vector2(.02,-.3),'tint':Color('eef4f2')}))
@@ -481,6 +487,9 @@ func kit_tree_ok(at:Vector2)->bool:
 	return true
 
 func mist():
+	if scanned:
+		_photoreal_mist()
+		return
 	for i in 7:
 		var z=-22+i*12
 		var sheet=PlaneMesh.new()
@@ -497,6 +506,23 @@ func mist():
 		shaft.size=Vector2(6,22)
 		var o=draw_mesh(self,shaft,Vector3(24+i*3,8,-30+i*9),shaded('res://maps/Shaft.gdshader',{'strength':.09}))
 		o.rotation=Vector3(0,.9,.55)
+
+## Photoreal tier: the same low river mist and slope banks as volumes that
+## drift and take the morning sun, with no flat sheets or light cards. The
+## light shafts now come from the sun through the scene's volumetric fog.
+func _photoreal_mist():
+	var volumes = load('res://maps/photoreal/MistVolumes.gd')
+	for i in 7:
+		var z=-22+i*12
+		# A layer hovering about a metre over the water: mist down on the
+		# surface whitens the transparent water next to the bank, a hard
+		# line along the shore.
+		volumes.add(self, Vector3(cx(z), 2.2, z), Vector3(maxf(hw(z)*2.0+6.0, 14.0), 2.6, 22),
+			{'density': .14, 'scale': .07, 'drift': Vector3(.05, 0, .09), 'pool': .85, 'glow': .55, 'edge': .45})
+	for i in 5:
+		var z=-70+i*35
+		volumes.add(self, Vector3(cx(z), 15+i%2*5, z), Vector3(150, 10, 40),
+			{'density': .06, 'scale': .025, 'drift': Vector3(.03, 0, .015), 'tint': Color('dfe5e3'), 'pool': .3, 'edge': .45, 'glow': .6})
 
 ## Things that move on their own: leaves off the slopes, dust in the light,
 ## a pair of grey herons working the river and trout rising in the pools.

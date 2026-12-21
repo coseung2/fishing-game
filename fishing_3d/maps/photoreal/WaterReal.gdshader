@@ -35,6 +35,7 @@ varying vec3 wp;
 uniform sampler2D surface : filter_linear, repeat_disable;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear, repeat_disable;
 uniform sampler2D bed_depth : hint_depth_texture, filter_nearest;
+uniform bool bite_ring = false;
 uniform vec3 ring = vec3(0.0, 0.0, 10.0);
 uniform vec3 deep = vec3(0.055, 0.135, 0.135);
 uniform vec3 shallow = vec3(0.047, 0.122, 0.131);
@@ -185,11 +186,12 @@ void fragment() {
 			swell_shape(wp.xz + vec2(0.0, e), swell_time) - swell_shape(wp.xz - vec2(0.0, e), swell_time)) / (2.0 * e);
 	}
 	// The bobber's ring (Lake sets `ring`: centre x, z and its age), with the
-	// same spread and lifetime as Water.gdshader's.
+	// shorter, weaker disturbance when a fish takes the float.
 	vec2 to_ring = wp.xz - ring.xy;
 	float ring_r = length(to_ring);
-	float dist = ring_r - ring.z * 1.23;
-	float ring_fade = 1.0 - smoothstep(0.0, 3.0, ring.z);
+	float dist = ring_r - ring.z * (bite_ring ? 0.74 : 1.23);
+	float ring_fade = 1.0 - smoothstep(0.0, bite_ring ? 1.25 : 3.0, ring.z);
+	if (bite_ring) ring_fade *= 0.56;
 	float ring_slope = (cos(dist * 21.0) * 21.0 - 3.0 * sign(dist) * sin(dist * 21.0)) * exp(-abs(dist) * 3.0) * 0.0035 * ring_fade;
 	grad += to_ring / max(ring_r, 0.001) * ring_slope;
 

@@ -1180,12 +1180,17 @@ func blade_clump(list:Array,x:float,y:float,z:float,rng:RandomNumberGenerator,ro
 
 ## Wind-bent reeds and grass (Blade.gdshader) in place of stiff blades.
 func reeds(poses:Array,hex:='908147',tip:='c4b673',width:=.026,stiffness:=1.0):
-	var blade=CylinderMesh.new()
-	blade.radial_segments=3
-	blade.rings=2
-	blade.top_radius=0
-	blade.bottom_radius=width
-	blade.height=1
+	var blade
+	# Photoreal tier: a modelled tuft of arching, folded leaves (maps/photoreal).
+	var wetland=load('res://maps/photoreal/Wetland.gd') if scanned else null
+	if wetland!=null: blade=wetland.blade(width)
+	else:
+		blade=CylinderMesh.new()
+		blade.radial_segments=3
+		blade.rings=2
+		blade.top_radius=0
+		blade.bottom_radius=width
+		blade.height=1
 	var node=batch(blade,poses,windy(shaded('res://maps/Blade.gdshader',{'color':Color(hex),'tip_color':Color(tip),'stiffness':stiffness})))
 	node.extra_cull_margin=1.0
 	return node
@@ -1834,6 +1839,10 @@ func waterside_kit()->void:
 			placed+=1
 			if not kit_keep(row[0],at,s): continue
 			poses.append(Transform3D(b,Vector3(at.x,drawn_height(at.x,at.y)-.06,at.y))*m[1])
+		var wetland=kit._wetland()
+		if wetland!=null and wetland.has(row[0]):
+			wetland.batch_cover(self,row[0],poses,float(spec.get('cover_range',140.0)))
+			continue
 		var node=batch(m[0],poses,null)
 		node.visibility_range_end=float(spec.get('cover_range',140.0))
 		node.visibility_range_end_margin=10.0

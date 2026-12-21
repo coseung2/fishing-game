@@ -217,7 +217,9 @@ func _run() -> void:
 		stage.add_child(child)
 		if k >= ground:
 			if child is MultiMeshInstance3D:
-				cover += (child as MultiMeshInstance3D).multimesh.instance_count
+				# Count each placement once across the two geometry levels.
+				if not child.has_meta("wetland_middle"):
+					cover += (child as MultiMeshInstance3D).multimesh.instance_count
 			elif child is Node3D and not child is StaticBody3D:
 				pieces += 1
 		k += 1
