@@ -87,6 +87,10 @@ func ambience()->Dictionary:
 	return {'birds':-19.0,'wind':-21.0,'shore':-12.0,'shore_stream':'res://maps/audio/lapping.ogg'}
 
 func _ready():
+	# Photoreal tier: the gangway and sign already take their wood and trim
+	# scans from the place's look.paint; binding the place lets the shared
+	# props use its paint keys and the prop scans for their flat metal too.
+	Props.bind_place(self)
 	_seed_construction(147070311)
 	set_wind(Vector2(-.6,.8),.35)
 	terrain()
@@ -107,6 +111,7 @@ func _ready():
 	ridges(Vector3(0,0,-14),150,-PI*.95,-PI*.05,26,'4a5a42',.55,120,3.0)
 	ridges(Vector3(0,0,-14),190,-PI*.8,-PI*.2,40,'5d6b5a',.5,120,9.0)
 	life()
+	Props.release()
 
 ## The bend's ground: leaf litter on the banks, rocky pebbles at the water.
 func terrain():

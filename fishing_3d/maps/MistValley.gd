@@ -73,6 +73,10 @@ func ambience()->Dictionary:
 	return {'birds':-21.0,'wind':-23.0,'shore':-9.0,'shore_stream':'res://maps/audio/riffle.ogg'}
 
 func _ready():
+	# Photoreal tier: the footbridge and pavilion already take their wood
+	# scans from the place's look.paint; binding the place lets the shared
+	# props use its paint keys and the prop scans for their flat metal too.
+	Props.bind_place(self)
 	_seed_construction(70421)
 	# Morning air drains down the valley; gusts roll through every few seconds.
 	set_wind(Vector2(.25,1.0),.5)
@@ -88,7 +92,7 @@ func _ready():
 		'cloud_light':Vector3(.9,.91,.89),'cloud_dark':Vector3(.6,.66,.7),'cover':Vector2(.2,.62),
 		'ambient':Color('c8d6d6'),'ambient_energy':.8,
 		'fog':.0105,'fog_color':Color('b3c2c0'),'sun_scatter':.12,
-		'sun_angle':Vector3(-24,58,0),'sun_color':Color('ffe7c4'),'sun_energy':1.1,
+		'sun_angle':Vector3(-26,58,0),'sun_color':Color('ffe7c4'),'sun_energy':1.1,
 		'deep':Vector3(.04,.12,.10),'shallow':Vector3(.07,.17,.13),
 		'reflect_far':Vector3(.78,.88,.86),'reflect_near':Vector3(.82,.92,.88),
 		'flow':Vector2(0,.25),'murk':1.4,'water_size':200.0,
@@ -106,6 +110,7 @@ func _ready():
 	weather(air)
 	mist()
 	life()
+	Props.release()
 
 ## The valley's ground. Photoreal tier: lichen-grey granite, a leafy forest
 ## floor and real river pebbles on the bars and the bed.

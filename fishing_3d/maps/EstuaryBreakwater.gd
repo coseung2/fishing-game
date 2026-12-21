@@ -83,6 +83,10 @@ func ambience()->Dictionary:
 		'birds_stream':'res://maps/audio/gulls.ogg','shore_stream':'res://maps/audio/lapping.ogg'}
 
 func _ready():
+	# Photoreal tier: the place's look.paint/surface already cover the quay,
+	# shed and boats; binding the place lets the shared props use its paint
+	# keys and the prop scans for the flat metal they add.
+	Props.bind_place(self)
 	_seed_construction(31337)
 	set_wind(Vector2(-.6,.8),.75)
 	terrain()
@@ -110,6 +114,7 @@ func _ready():
 	life()
 	waterside_kit()
 	_lay_beach_grass()
+	Props.release()
 
 ## The ground, on its own so the kit sheet (tools/scenery/place_kit_preview.gd)
 ## can lay it as the game does.

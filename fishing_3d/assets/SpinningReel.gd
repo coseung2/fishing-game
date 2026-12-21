@@ -2,6 +2,18 @@ extends Node3D
 ## Rod-local dimensions in millimetres. Bake rigid fittings once, one surface per finish.
 enum { GRAPHITE, ALLOY, BRASS, BRAID, RUBBER }
 const FINISHES = [ ['26323c', .48, .32], ['b4c0c4', .86, .24], ['c69a54', .78, .29], ['91a584', .04, .63], ['191f23', .02, .76] ]
+const REEL_FINISH := 'res://maps/photoreal/ReelFinish.gdshader'
+const REEL_BRAID := 'res://maps/photoreal/ReelBraid.gdshader'
+## Turning axle of each part in part-local millimetres: body and spool turn
+## about the spool axis, the crank about its crank axle, rotor and bail about
+## the rotor axis (both pivots are at local zero).
+const TURNING_AXES := {
+	'Body': [Vector3(0, -76, 0), Vector3(0, 0, 1)],
+	'Spool': [Vector3(0, -76, 0), Vector3(0, 0, 1)],
+	'Crank': [Vector3.ZERO, Vector3(1, 0, 0)],
+	'Rotor': [Vector3.ZERO, Vector3(0, 0, 1)],
+	'Bail': [Vector3.ZERO, Vector3(0, 0, 1)],
+}
 var used := {}
 var batches: Array[SurfaceTool] = []
 
@@ -135,18 +147,37 @@ func build():
 	bail.reparent(rotor, false)
 	bail.position = Vector3.ZERO
 
+## The reel's metal and graphite share one satin shader on Forward+; the
+## braid keeps its own, and the web keeps the plain materials.
+func _reel_finish(finish: int, label: String) -> ShaderMaterial:
+	var shader := load(REEL_FINISH) as Shader
+	if shader == null: return null
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter('base_color', Color(FINISHES[finish][0]))
+	mat.set_shader_parameter('metallic', FINISHES[finish][1])
+	mat.set_shader_parameter('roughness', FINISHES[finish][2])
+	var axles: Array = TURNING_AXES.get(label, [Vector3.ZERO, Vector3(0, 0, 1)])
+	mat.set_shader_parameter('axis_point', axles[0])
+	mat.set_shader_parameter('axis_dir', axles[1])
+	return mat
+
 func _finish(label: String) -> MeshInstance3D:
 	var mesh := ArrayMesh.new()
+	var photoreal: bool = preload('res://maps/Fidelity.gd').photoreal()
 	for i in batches.size():
 		if not used.has(i): continue
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = Color(FINISHES[i][0])
 		mat.metallic = FINISHES[i][1]
 		mat.roughness = FINISHES[i][2]
-		if i == BRAID and preload('res://maps/Fidelity.gd').photoreal():
+		if photoreal and i == BRAID:
 			var braid := ShaderMaterial.new()
-			braid.shader = load('res://maps/photoreal/ReelBraid.gdshader')
+			braid.shader = load(REEL_BRAID)
 			batches[i].set_material(braid)
+		elif photoreal and i in [GRAPHITE, ALLOY, BRASS]:
+			var turned := _reel_finish(i, label)
+			batches[i].set_material(turned if turned != null else mat)
 		else:
 			batches[i].set_material(mat)
 		batches[i].commit(mesh)
