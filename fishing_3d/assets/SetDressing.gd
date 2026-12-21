@@ -59,8 +59,8 @@ func place(scene):
 	model('wooden_lantern_01',6.3,.66,44.2,.46)
 	model('wooden_picnic_table',-4,world.height(-4,41),41,2.15,.25)
 	world.solid(Vector3(-4,world.height(-4,41)+.42,41),Vector3(1.8,.85,1.3))
-	prop('sign_info',-1.85,.56,39.8,PI+.24)
-	prop('guardrail',7,world.height(7,47),47)
+	var board=prop('sign_info',-1.85,.56 if not world.scanned else .42,39.8,PI+.24)
+	var rail=prop('guardrail',7,world.height(7,47)-(.0 if not world.scanned else .06),47)
 	# Counterweight gate and its inlet on the opposite shore.
 	var gate_z=-37.0
 	var gate=prop('dam_gate',0,-.36,gate_z)
@@ -100,5 +100,12 @@ func place(scene):
 		else:
 			model(id,pos.x,world.height(pos.x,pos.y)-.11,pos.y,local.randf_range(.55,1.3),a)
 	HeroApproach.place(world)
+	if world.scanned and world.get('_soil')!=null:
+		# What stands in the soil wears it.
+		var steel=preload('res://maps/Fidelity.gd').scan_material('rusty_metal_02',.8,Color('9a9c98'))
+		for part in rail.find_children('*','MeshInstance3D',true,false):
+			if steel!=null: part.material_override=steel
+		for thing in [rail,board,gate]: world._soil.stain(thing)
+		for wall in world.footed: world._soil.stain(wall)
 	preload("res://assets/StationEquipment.gd").new().place(world)
 	Props.release()

@@ -26,6 +26,13 @@ for scan in ['grass_medium_02', 'fern_02', 'shrub_01', 'shrub_02', 'shrub_03', '
             k = np.asarray(Image.fromarray((w[..., 0]*255).astype(np.uint8)).filter(ImageFilter.BoxBlur(r)), np.float32)/255.
             new = (~have) & (k > .02); out[new] = (f[new]/k[new][:, None]).clip(0, 255); have |= new
         im = Image.merge('RGBA', (*Image.fromarray(out.astype(np.uint8)).split(), a))
+    if scan == 'shrub_01':
+        # The scan's sheet has offcuts lying against the leaves: keep each leaf's own outline.
+        a = np.asarray(im).copy(); h, w = a.shape[:2]; keep = np.zeros((h, w), bool)
+        for u0, v0, u1, v1 in [(.05, .075, .21, .30), (.015, .585, .25, .90), (.21, .41, .47, .78), (.445, .02, .683, .355), (.717, .395, .922, .71)]:
+            y, x = np.mgrid[int(v0*h):int(v1*h), int(u0*w):int(u1*w)]; t = (y/h-v0)/(v1-v0); s = np.abs((x/w-u0)/(u1-u0)*2-1)
+            wide = np.minimum(np.minimum(1.0, 1.75*np.power(t, .8)+.05), np.maximum((.93-t)*3.6, .07)); keep[y, x] = s < wide
+        a[..., 3] = np.where(keep, a[..., 3], 0); im = Image.fromarray(a)
     if scan == 'shrub_01':  # its yellowed leaves lie dead on the ground: dry them out
         px = np.asarray(im, np.float32).copy(); lum = px[..., :3]@np.array([.3, .59, .11], np.float32)
         px[..., :3] = (px[..., :3]*.42+lum[..., None]*np.array([.62, .42, .25], np.float32)*.95)*.82

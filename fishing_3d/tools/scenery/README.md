@@ -117,4 +117,12 @@ cd tools/scenery/nature; npm ci --ignore-scripts; npm run bake
 
 바닥(`maps/photoreal/GroundPatch.gd`): 지형 메시는 1 m 간격이라 스캔 속 돌과 뿌리가 그림으로만 보인다. 그래서 눈 주위에 촘촘한 메시(10 m 폭 2 cm, 42 m 폭 12.5 cm)를 겹치고, 스캔의 실측 높이로 실제로 밀어 올린다. 지형 메시보다 아래로는 내려가지 않으므로 충돌과 `drawn_height()` 배치는 그대로다. 낱돌(`GroundStone`)과 낙엽(`GroundLeaf`)도 같은 높이 함수를 읽어 그 표면에 놓인다. 다른 장소에서는 `lay()`에 두 스캔의 `_height.webp`와 높이(m)를 주면 된다.
 
+땅에 서는 것(`GroundPatch.foot()`): 건물, 기둥, 나무, 바위의 자리를 접지 지도에 찍으면 그 둘레로 흙이 쌓이고(최대 16 cm) 그늘이 진다. `stain()`은 벽과 기둥 밑동에 흙탕물 얼룩과 이끼를 덧그린다. 건물을 새로 놓을 때는 `foot()`과 `stain()`을 부르고, 밑동에 기초석과 잡초(`Reservoir.gd`의 `_plant_feet`, `_scatter_stones`)를 함께 둔다. 지형에 상자만 올려 두지 않는다.
+
+잡초와 이끼(`weeds/`): WeedsJS(MIT)로 잎까지 모델링한 GLB를 굽는다. 버전은 `package.json`에 커밋으로 고정했다.
+
+```powershell
+cd tools/scenery/weeds; npm ci --ignore-scripts; npm run bake
+```
+
 `Ground.gdshader`의 `steep`·`lift`·`near_patch`와 `WaterReal.gdshader`의 `lake`는 기본값 0이고, 켠 장소에만 적용된다(지금은 산빛 저수지뿐). 스캔 텍스처의 비등방 필터는 모든 장소에 적용된다.

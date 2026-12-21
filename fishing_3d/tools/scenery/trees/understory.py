@@ -107,7 +107,7 @@ for n in range(4):
     for level in (0, 1):
         V, F, U = [], [], []
         for (u0, v0, u1, v1), r, a, yaw, s, tx, ty, curl in lay[:130 if level == 0 else 60]:
-            s *= 1 if level == 0 else 1.45; cols = 2 if level == 0 else 1; rows = 2 if level == 0 else 1
+            s *= 1 if level == 0 else 1.45; cols = 3 if level == 0 else 1; rows = 3 if level == 0 else 1
             M = Matrix.Translation((math.cos(a)*r, math.sin(a)*r, .012+s*.22))@Matrix.Rotation(yaw, 4, 'Z')@Matrix.Rotation(tx, 4, 'X')@Matrix.Rotation(ty, 4, 'Y'); b = len(V)
             for j in range(rows+1):
                 for i in range(cols+1):
@@ -121,7 +121,7 @@ for n in range(4):
         o = bpy.data.objects.new('m', me); bpy.context.collection.objects.link(o); finish(o, '%d_l%d' % (n, level), 'blade'); done.append(o)
         c = me.color_attributes['Color']
         # One number to a leaf, for its colour.
-        per = 9 if level == 0 else 4; at = range(len(me.vertices)) if c.domain == 'POINT' else [l.vertex_index for l in me.loops]
+        per = 16 if level == 0 else 4; at = range(len(me.vertices)) if c.domain == 'POINT' else [l.vertex_index for l in me.loops]
         for i, d in zip(at, c.data): d.color = (1, 0, (i//per*37 % 128+.5)/128, 1)
 bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, 'litter.glb'), export_format='GLB', export_yup=True, export_materials='EXPORT', export_vertex_color='ACTIVE', export_animations=False)
 print('PIECE litter', [tris(o.data) for o in done], flush=True)

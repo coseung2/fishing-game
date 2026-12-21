@@ -14,6 +14,15 @@ const PIECES := {
 	'herb': {'scan': 'shrub_03', 'wind': [2.0, .4], 'tint': ['ffffff', 'e0d090'], 'gain': .9},
 	'dock': {'scan': 'weed_plant_02', 'wind': [2.5, .2], 'tint': ['ffffff', 'e0d8a0'], 'gain': 1.0},
 	'litter': {'scan': 'shrub_01', 'hug': true},
+	# tools/scenery/weeds; like the litter, GroundPatch.dress() gives them the ground.
+	'weed_plantain': {'weed': 0.0},
+	'weed_clover': {'weed': 0.0},
+	'weed_dandelion': {'weed': 0.0},
+	'weed_sorrel': {'weed': 0.0},
+	'weed_nettle': {'weed': 0.0},
+	'weed_sedge': {'weed': 0.0},
+	'weed_stems': {'weed': 0.0},
+	'weed_moss': {'weed': 1.0},
 	'stump_a': {'scan': 'tree_stump_01'},
 	'stump_b': {'scan': 'tree_stump_02'},
 	'roots': {'scan': 'root_cluster_01'},
@@ -39,6 +48,11 @@ static func _texture(scan: String, kind: String) -> Texture2D:
 
 static func _material(id: String, tall: float) -> Material:
 	var p: Dictionary = PIECES[id]
+	if p.has('weed'):
+		var w := ShaderMaterial.new()
+		w.shader = load('res://maps/photoreal/Weed.gdshader')
+		w.set_shader_parameter('creeping', p.weed)
+		return w
 	if p.has('hug'):
 		# Lies on the ground's relief: GroundPatch.dress() has to give it one.
 		var g := ShaderMaterial.new()
@@ -92,7 +106,7 @@ static func forms(world, id: String) -> Array:
 			out.append(pair)
 		scene.free()
 		_made[id] = [out, mat]
-	if PIECES[id].has('wind'): world.windy(_made[id][1])
+	if PIECES[id].has('wind') or PIECES[id].has('weed'): world.windy(_made[id][1])
 	return _made[id][0]
 
 

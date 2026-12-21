@@ -1,9 +1,9 @@
 {
   "place": "sanbit_reservoir",
   "ground": {
-    "main": "forest_leaves_02",
+    "main": "forest_leaves_03",
     "alt": "forest_ground_04",
-    "uv": 0.3,
+    "uv": 0.43,
     "alt_uv": 0.32,
     "saturation": 0.6,
     "gain": 0.95,

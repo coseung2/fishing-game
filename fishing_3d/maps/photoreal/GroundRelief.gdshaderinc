@@ -10,6 +10,11 @@ uniform sampler2D main_height : filter_linear_mipmap, repeat_enable;
 uniform sampler2D alt_height : filter_linear_mipmap, repeat_enable;
 uniform float main_scale = 0.25;
 uniform float alt_scale = 0.3;
+// What stands in the ground (GroundPatch.foot): r how far soil is heaped
+// against it (1 is HEAP metres), g how much sky it takes from the ground.
+uniform sampler2D ground_feet : filter_linear, repeat_disable, hint_default_black;
+uniform float feet_width = 128.0;
+const float HEAP = 0.16;
 // Where the player's eye is. CAMERA_POSITION_WORLD is the light in a shadow
 // pass, and shadows have to fall from the lifted ground too.
 uniform vec3 ground_eye = vec3(0.0);
@@ -49,5 +54,6 @@ float ground_lift(vec2 p, float lod) {
 	vec2 at = ground_uv(p);
 	float stone = textureLod(alt_height, p * alt_scale, lod).r;
 	float w = ground_mix(textureLod(ground_tint, at, 0.0).a, stone);
-	return mix(stone * lift.y, textureLod(main_height, p * main_scale, lod).r * lift.x, w) * textureLod(ground_shape, at, 0.0).g * far;
+	float heap = textureLod(ground_feet, p / feet_width + 0.5, 0.0).r;
+	return heap * HEAP * far * (0.7 + 0.6 * stone) + mix(stone * lift.y, textureLod(main_height, p * main_scale, lod).r * lift.x, w) * textureLod(ground_shape, at, 0.0).g * far;
 }

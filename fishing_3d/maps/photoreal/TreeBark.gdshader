@@ -45,6 +45,10 @@ void fragment() {
 		bark = mix(bark, plate, old);
 		bump = mix(bump, texture(plate_relief, a).rgb * w.x + texture(plate_relief, b).rgb * w.y, old);
 	}
+	// The foot stands in damp soil: darker, mossy, and in its own shade.
+	float foot = 1.0 - smoothstep(0.1, 0.75 + 0.35 * sin(side.x * 5.0 + grown.x * 9.0), grown.y);
+	bark = mix(bark, bark * vec3(0.52, 0.6, 0.34), foot * 0.75);
+	bark *= mix(0.35, 1.0, smoothstep(0.2, 0.5, grown.y));
 	ALBEDO = bark * mix(0.45, 1.0, COLOR.r);
 	NORMAL_MAP = bump;
 	NORMAL_MAP_DEPTH = mix(1.2, 1.9, old);

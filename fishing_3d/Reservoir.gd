@@ -85,14 +85,14 @@ var _soil=null
 ## Photoreal tier: scanned forest floor and stony bank, chosen per vertex by
 ## ground_color's alpha (1 forest floor, 0 pebbles), with the baked height AO.
 func _terrain_scan()->bool:
-	var land=scan_ground(240,1.0,'forest_leaves_02','forest_ground_04',.3,.32,.55)
+	var land=scan_ground(240,1.0,'forest_leaves_03','forest_ground_04',.43,.32,.55)
 	if land==null: return false
 	var soil:ShaderMaterial=land.material_override
 	soil.set_shader_parameter('steep',1.0)
 	var patch=load('res://maps/photoreal/GroundPatch.gd')
-	if patch.ready_for('forest_leaves_02','forest_ground_04'):
+	if patch.ready_for('forest_leaves_03','forest_ground_04'):
 		# Lower under the lodge's floor and the pier's boards.
-		_soil=patch.lay(self,land,1.0,120.0,'forest_leaves_02','forest_ground_04',Vector2(.11,.085),
+		_soil=patch.lay(self,land,1.0,120.0,'forest_leaves_03','forest_ground_04',Vector2(.075,.085),
 			[[Rect2(4,38.4,8.4,7.2),.2],[Rect2(-1.8,20,3.6,20),.3]])
 	for child in land.get_children():
 		if child is StaticBody3D: child.set_meta(&"footstep_surface",&"soil")
@@ -108,9 +108,9 @@ func ground_color(x,z)->Color:
 	var mottle=.86+.16*n
 	# Forest floor: leaf litter with mossier patches, darkening up the slope
 	# into the shaded wooded rim.
-	var forest=Color(.66,.82,.58)*mottle
+	var forest=Color(.98,.86,.62)*mottle
 	var moss=smoothstep(.15,.85,noise.get_noise_2d(x*.7+50.0,z*.7+8.0))
-	forest=forest.lerp(Color(.55,.68,.52),moss*.44)
+	forest=forest.lerp(Color(.72,.80,.46),moss*.5)
 	var up=smoothstep(20.0,34.0,d+wob*3.0)
 	forest=forest.lerp(Color(.21,.27,.24),up*.95)
 	# Trodden ring path round the basin (d ~ 5 m).
@@ -227,6 +227,10 @@ func _laid_rope()->ArrayMesh:
 func _wood_box(finish: Material, pos: Vector3, size: Vector3, colour: String, collision := false, surface: StringName = &"") -> void:
 	var piece = box(pos,size,colour,collision,surface)
 	if finish != null: piece.material_override = finish
+	# Whatever reaches down to the soil gets muddy at the foot (SetDressing).
+	if scanned and pos.y-size.y*.5<.75 and (absf(pos.x-8.0)>3.2 or absf(pos.z-42.0)>2.8): footed.append(piece)
+
+var footed:=[]
 
 func lodge():
 	var glass := ShaderMaterial.new()
@@ -400,9 +404,9 @@ func _scan_cover(cover)->void:
 	var stand:=FastNoiseLite.new()
 	stand.seed=77
 	stand.frequency=.085
-	var sets:={'bank':[],'grass':[],'meadow':[],'fern':[],'shrub':[],'herb':[],'dock':[],'branch':[],'litter':[]}
+	var sets:={'weed_plantain':[],'weed_clover':[],'weed_dandelion':[],'weed_sorrel':[],'weed_nettle':[],'weed_sedge':[],'weed_stems':[],'weed_moss':[],'bank':[],'grass':[],'meadow':[],'fern':[],'shrub':[],'herb':[],'dock':[],'branch':[],'litter':[]}
 	var put:=func(list:String,x:float,z:float,s:float,sink:=.03)->void:
-		var h:=drawn_height(x,z)
+		var h:float=drawn_height(x,z)+(_soil.heaped(x,z) if _soil!=null else 0.0)
 		var up:=Vector3(drawn_height(x-.5,z)-drawn_height(x+.5,z),1.6,drawn_height(x,z-.5)-drawn_height(x,z+.5)).normalized()
 		var b:=Basis(Quaternion(Vector3.UP,up))*Basis(Vector3.UP,rng.randf()*TAU)
 		sets[list].append(Transform3D(b.scaled_local(Vector3.ONE*s),Vector3(x,h-sink,z)))
@@ -415,13 +419,28 @@ func _scan_cover(cover)->void:
 			var roll:=rng.randf()
 			var size:=rng.randf()
 			var d:float=shore(x,z)
-			if d<.35 or d>34.0 or not kit_clear(x,z,.3): continue
+			if d<.35 or d>34.0: continue
+			if not kit_clear(x,z,.3):
+				# The yard round the lodge: no beds of plants, but the same
+				# leaves and twigs blow over it as everywhere.
+				if absf(x)<2.0 or _lodge_gap(x,z)<.15: continue
+				if rng.randf()<.42: put.call('litter',x,z,lerpf(.7,1.15,rng.randf()),.0)
+				if rng.randf()<.34 and not (x<4.5 and absf(z-42.0)<1.7): put.call(_weed(rng) if rng.randf()<.35 else ['weed_plantain','weed_clover','weed_dandelion'][rng.randi()%3],x,z,rng.randf_range(.7,1.2),.0)
+				if rng.randf()<.16: put.call('branch',x,z,rng.randf_range(.12,.36),-.045)
+				if rng.randf()<.10 and _lodge_gap(x,z)>.8 and not (x<4.5 and absf(z-42.0)<2.2): put.call('grass',x,z,rng.randf_range(.35,.7))
+				continue
 			var trail:float=absf(d-5.0+sin(x*.3)*.8)
 			if d>.9 and rng.randf()<(.34 if trail<1.6 else .62)-smoothstep(16.0,30.0,d)*.4: put.call('litter',x,z,lerpf(.8,1.25,rng.randf()),.0)
 			# Twigs shed by the trees over them.
 			if d>1.6 and rng.randf()<(.10 if trail<1.4 else .34): put.call('branch',x+rng.randf_range(-.4,.4),z,rng.randf_range(.12,.42),-.045)
 			if trail<1.0+size*.5: continue
 			var lush:=stand.get_noise_2d(x,z)
+			# Low weeds between the grasses, in drifts of their own kind, and
+			# moss where the wood keeps the ground damp.
+			var kin:=stand.get_noise_2d(x*1.7+300.0,z*1.7)
+			if rng.randf()<.30-smoothstep(10.0,24.0,d)*.18:
+				put.call('weed_clover' if kin>.18 else ('weed_plantain' if kin>-.08 else ('weed_dandelion' if kin>-.26 else 'weed_sorrel')),x+rng.randf_range(-.3,.3),z,rng.randf_range(.75,1.3),.0)
+			if rng.randf()<.07+smoothstep(4.0,14.0,d)*.12: put.call('weed_moss',x+rng.randf_range(-.4,.4),z+rng.randf_range(-.4,.4),rng.randf_range(.6,1.6),.0)
 			if d<8.0:
 				if roll<.74+lush*.3: put.call('bank',x,z,lerpf(.62,1.12,size))
 				elif roll<.80 and d>1.2: put.call('meadow',x,z,lerpf(.6,1.0,size))
@@ -435,6 +454,7 @@ func _scan_cover(cover)->void:
 				elif roll<.62: put.call('herb',x,z,lerpf(.6,1.1,size))
 				if rng.randf()<lerpf(.05,.016,shade)+maxf(lush,0.0)*.05: put.call('shrub',x,z,lerpf(.65,1.15,size),.08)
 				elif rng.randf()<.02: put.call('branch',x,z,lerpf(.7,1.4,size),-.02)
+	if _soil!=null: _plant_feet(rng,put)
 	cover.spread(self,'grass',sets.bank,17.0,115.0)
 	cover.spread(self,'grass',sets.grass,15.0,105.0)
 	cover.spread(self,'meadow',sets.meadow,17.0,90.0)
@@ -446,6 +466,10 @@ func _scan_cover(cover)->void:
 	cover.spread(self,'litter',sets.litter,9.0,30.0,true)
 	if _soil!=null:
 		_soil.dress(cover.skin(self,'litter'))
+		for id:String in sets:
+			if id.begins_with('weed'):
+				_soil.dress(cover.skin(self,id))
+				cover.spread(self,id,sets[id],7.0,26.0 if id!='weed_moss' else 20.0,id!='weed_moss')
 		_scatter_stones(rng,stand)
 	# Deadwood at the forest edge.
 	var wood:={'stump_a':[],'stump_b':[],'roots':[]}
@@ -464,6 +488,8 @@ func _scan_cover(cover)->void:
 	var stones:={'moss_a':[],'moss_b':[],'grey_a':[],'grey_b':[]}
 	var bed:=func(id:String,x:float,z:float,s:float,drop:float)->void:
 		var b:=Basis(Vector3.UP,rng.randf()*TAU)*Basis(Vector3.RIGHT,rng.randf_range(-.18,.18))
+		# Soil and shade close round it (its scan is about 1.3 times s across).
+		if _soil!=null and s>.2: _soil.foot(Vector2(x,z),Vector2.ZERO,0.0,s*.62,.16+s*.22,.7,.8)
 		stones[id].append(Transform3D(b.scaled_local(Vector3.ONE*s),Vector3(x,drawn_height(x,z)-drop*s,z)))
 	for a in LANDMARK_ROCKS+[.3,2.0,-1.55,-2.8,1.42,-.45]:
 		var at:=_shore_point(a,rng.randf_range(-.6,.5))
@@ -485,6 +511,64 @@ func _scan_cover(cover)->void:
 		if kit_clear(at.x,at.z,.2): bed.call(['grey_b','moss_b','grey_a'][i%3],at.x,at.z,rng.randf_range(.12,.2)+pow(rng.randf(),2.4)*.2,.2)
 	for id in stones: cover.spread(self,id,stones[id],9.0,60.0)
 
+## The lodge's outer walls in plan: from, to, and outward. The doorway in the
+## west wall is left open.
+func _lodge_walls()->Array:
+	return [[Vector2(4.5,39.0),Vector2(11.5,39.0),Vector2(0,-1)],[Vector2(4.5,45.0),Vector2(11.5,45.0),Vector2(0,1)],
+		[Vector2(11.5,39.0),Vector2(11.5,45.0),Vector2(1,0)],[Vector2(4.5,39.0),Vector2(4.5,40.9),Vector2(-1,0)],[Vector2(4.5,43.1),Vector2(4.5,45.0),Vector2(-1,0)]]
+
+## Metres from the lodge's walls, below zero inside them.
+func _lodge_gap(x:float,z:float)->float:
+	var q:=Vector2(absf(x-8.0)-3.5,absf(z-42.0)-3.0)
+	return Vector2(maxf(q.x,0.0),maxf(q.y,0.0)).length()+minf(maxf(q.x,q.y),0.0)
+
+## What stands in the ground here, before anything is laid round it: the soil
+## map (GroundPatch.foot) for the lodge, posts and trunks near the paths.
+var _posts:=[Vector2(7.0-2.0,47.0),Vector2(7,47),Vector2(9,47)]
+func _set_feet()->void:
+	_soil.foot(Vector2(8.07,42),Vector2(3.5,3.0),0.0,.0,.6,.8,1.0)
+	for p in _posts: _soil.foot(p,Vector2.ZERO,0.0,.05,.34,.8,.9)
+	for x in [-.62,.62]:
+		var at:=Vector2(-1.85,39.8)+Vector2(x,0).rotated(-(PI+.24))
+		_posts.append(at)
+		_soil.foot(at,Vector2(.055,.055),0.0,.02,.36,.8,.95)
+	for x in [-1.38,1.38]:
+		for z in [38.3]: _soil.foot(Vector2(x,z),Vector2.ZERO,0.0,.1,.3,.6,.9)
+
+## Grass, weeds and blown leaves gather where a foot or a mower does not reach:
+## along the walls and round posts, trunks and boulders.
+func _plant_feet(rng:RandomNumberGenerator,put:Callable)->void:
+	for side in _lodge_walls():
+		var along:Vector2=side[1]-side[0]
+		for i in int(along.length()*5.0):
+			var p:Vector2=side[0]+along*rng.randf()+side[2]*(.36+absf(rng.randfn(0.0,.18)))
+			var pick:=rng.randf()
+			if shore(p.x,p.y)<1.2 or (p.x<4.5 and absf(p.y-42.0)<1.6): continue
+			put.call('grass' if pick<.30 else ('meadow' if pick<.38 else _weed(rng)),p.x,p.y,rng.randf_range(.4,.85) if pick<.38 else rng.randf_range(.75,1.25))
+			if rng.randf()<.55:
+				var m:Vector2=p+side[2]*rng.randf_range(-.16,.1)
+				put.call('weed_moss',m.x,m.y,rng.randf_range(.5,1.1),.0)
+		for i in int(along.length()*1.6):
+			var p:Vector2=side[0]+along*rng.randf()+side[2]*rng.randf_range(.3,.75)
+			put.call('litter',p.x,p.y,rng.randf_range(.45,.8),.0)
+	for p in _posts:
+		for i in 4:
+			var q:Vector2=p+Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(.1,.3)
+			put.call('grass' if i<1 else _weed(rng),q.x,q.y,rng.randf_range(.6,1.0))
+	for t in _trunks:
+		if rng.randf()<.25: continue
+		for i in rng.randi_range(2,4):
+			var q:Vector2=t+Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(.24,.55)
+			put.call(['grass','fern',_weed(rng),'weed_moss'][rng.randi()%4],q.x,q.y,rng.randf_range(.45,.95))
+		put.call('litter',t.x+rng.randf_range(-.3,.3),t.y+rng.randf_range(-.3,.3),rng.randf_range(.6,.9),.0)
+
+## The weeds that come up against a wall or a post.
+func _weed(rng:RandomNumberGenerator)->String:
+	return ['weed_plantain','weed_nettle','weed_sorrel','weed_dandelion','weed_sedge','weed_stems','weed_clover','weed_nettle'][rng.randi()%8]
+
+## Trunks near enough to walk up to, in plan.
+var _trunks:Array[Vector2]=[]
+
 ## Loose stones, each its own: thick along the waterline, where the lake has
 ## washed the soil out from between them, thinning up the bank, with small
 ## ones trodden into the path.
@@ -503,9 +587,23 @@ func _scatter_stones(rng:RandomNumberGenerator,stand:FastNoiseLite)->void:
 				var trail:=absf(d-5.0+sin(x*.3)*.8)
 				var bank:=smoothstep(-3.6,-.4,d)*(1.0-smoothstep(.9,2.3,d))
 				var chance:=maxf(maxf(bank,.10*(1.0-smoothstep(.9,1.6,trail))),.012)
-				if rng.randf()>chance or (absf(x-8.0)<4.0 and absf(z-42.0)<3.5): continue
+				if rng.randf()>chance or _lodge_gap(x,z)<.12: continue
 				var size:=minf(.036*pow(maxf(rng.randf(),.002),-.5),lerpf(.12,.32,bank))
 				spots.append([x,z,size,rocks[rng.randi()%rocks.size()].darkened(rng.randf()*.25),rng.randf_range(.08,.4)+.14*smoothstep(1.0,2.0,d)])
+	# The lodge's footing: fieldstones set shoulder to shoulder under the
+	# walls, chinked with small ones, and one broad stone to step in over.
+	for side in _lodge_walls():
+		var along:Vector2=side[1]-side[0]
+		var n:=int(along.length()/.235)
+		for i in n:
+			var p:Vector2=side[0]+along*((i+rng.randf_range(.3,.7))/n)+side[2]*rng.randf_range(-.02,.07)
+			spots.append([p.x,p.y,rng.randf_range(.27,.44),rocks[rng.randi()%rocks.size()].darkened(rng.randf()*.2),rng.randf_range(.30,.5)])
+			for k in 3:
+				var q:Vector2=side[0]+along*rng.randf()+side[2]*(.12+absf(rng.randfn(0.0,.16)))
+				spots.append([q.x,q.y,rng.randf_range(.05,.15),rocks[rng.randi()%rocks.size()].darkened(rng.randf()*.25),rng.randf_range(.2,.5)])
+	spots.append([3.98,42.02,1.0,Color('8a857b'),.66])
+	spots.append([3.3,41.5,.6,Color('7d776c'),.76])
+	spots.append([2.75,42.35,.66,Color('8b8375'),.76])
 	_soil.stones(self,spots,rng)
 
 ## Photoreal tier: the nature kit on the bank, by the "kit" rows in
@@ -627,6 +725,16 @@ func _plant_scans(trees,groups:Array)->void:
 			if id=='broad_b': tall=minf(tall,6.8)
 			var wide:=lerpf(.9,1.18,fposmod(own*7.31,1.0))
 			poses[id].append(Transform3D(Basis(t.basis.get_rotation_quaternion()).scaled(Vector3(wide,1,wide)*tall),t.origin+Vector3.UP*.22))
+	if _soil!=null:
+		for id in poses:
+			for t:Transform3D in poses[id]:
+				var d:float=shore(t.origin.x,t.origin.z)
+				if d>22.0: continue
+				var at:=Vector2(t.origin.x,t.origin.z)
+				var girth:=clampf(t.basis.y.length()*.017,.08,.3)
+				_soil.foot(at,Vector2.ZERO,0.0,girth,.3+girth*1.6,.75,.95)
+				if d<14.0: _trunks.append(at)
+		_set_feet()
 	trees.plant(self,poses,{'broad_a':.78,'broad_b':.7,'fir_b':.42})
 	var hills=load('res://maps/photoreal/ScanHills.gd')
 	if hills.ready('sanbit_hills'): hills.build(self,'sanbit_hills',120.0,0.0,640.0)

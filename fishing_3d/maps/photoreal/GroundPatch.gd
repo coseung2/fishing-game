@@ -15,6 +15,9 @@ const COBBLES := DIR + 'understory/cobbles.glb'
 const RINGS := [[10.0, 480, 2.3], [42.0, 336, 5.2]]
 const SNAP := .125
 const TILE := 6.0
+## The map of what stands in the ground: its width in metres and in texels.
+const FEET_WIDTH := 128.0
+const FEET := 1024
 ## Where a stone's three meshes take over from each other.
 const RANGES := [[0.0, 7.0], [7.0, 17.0], [17.0, 46.0]]
 
@@ -25,6 +28,10 @@ var _step := 1.0
 var _half := 0.0
 var _params := {}
 var _dressed: Array[ShaderMaterial] = []
+var _stain: ShaderMaterial
+var _feet := Image.create_empty(FEET, FEET, false, Image.FORMAT_RG8)
+var _feet_tex := ImageTexture.create_from_image(_feet)
+var _feet_new := false
 
 
 ## land: MapBase.ground()'s mesh. relief: metres of lift of the main and the
@@ -69,6 +76,7 @@ func _setup(land: MeshInstance3D, step: float, half: float, main_id: String, alt
 	_params = {
 		'ground_shape': ImageTexture.create_from_image(Image.create_from_data(_row, _row, false, Image.FORMAT_RGBAF, shape.to_byte_array())),
 		'ground_tint': ImageTexture.create_from_image(Image.create_from_data(_row, _row, false, Image.FORMAT_RGBA8, tint)),
+		'ground_feet': _feet_tex, 'feet_width': FEET_WIDTH,
 		'ground_half': half, 'ground_step': step, 'lift': relief,
 		'main_height': load(DIR + main_id + '_height.webp'), 'alt_height': load(DIR + alt_id + '_height.webp'),
 	}
@@ -96,7 +104,52 @@ func dress(m: ShaderMaterial) -> void:
 	_dressed.append(m)
 
 
+## Marks something standing in the ground: soil heaps against its outline and
+## the ground there loses the sky. half: half its size in plan (a point for a
+## post or a trunk), round: how far the outline is rounded off, reach: metres
+## the heap and the shade run out from it.
+func foot(at: Vector2, half: Vector2, turn := 0.0, round_ := 0.0, reach := .4, heap := 1.0, shade := 1.0) -> void:
+	var k := FEET / FEET_WIDTH
+	var r := half.length() + round_ + reach
+	var lo := Vector2i(((at - Vector2.ONE * r) * k).floor()) + Vector2i.ONE * (FEET / 2)
+	var hi := Vector2i(((at + Vector2.ONE * r) * k).ceil()) + Vector2i.ONE * (FEET / 2)
+	for j in range(maxi(lo.y, 0), mini(hi.y, FEET - 1) + 1):
+		for i in range(maxi(lo.x, 0), mini(hi.x, FEET - 1) + 1):
+			var p := ((Vector2(i, j) + Vector2(.5, .5)) / k - Vector2.ONE * FEET_WIDTH * .5 - at).rotated(turn)
+			var q := p.abs() - half
+			var d := Vector2(maxf(q.x, 0), maxf(q.y, 0)).length() - round_
+			# Under a building the soil stays where it is.
+			if q.x < 0.0 and q.y < 0.0 and half.length() > .5: continue
+			var t := clampf(1.0 - maxf(d, 0.0) / reach, 0.0, 1.0)
+			if t <= 0.0: continue
+			var was := _feet.get_pixel(i, j)
+			_feet.set_pixel(i, j, Color(maxf(was.r, t * t * heap), maxf(was.g, t * shade), 0))
+	_feet_new = true
+
+
+## How far soil is heaped at a spot, for what is placed there by its height.
+func heaped(x: float, z: float) -> float:
+	var k := FEET / FEET_WIDTH
+	var i := int((x + FEET_WIDTH * .5) * k)
+	var j := int((z + FEET_WIDTH * .5) * k)
+	return _feet.get_pixel(i, j).r * .15 if i >= 0 and j >= 0 and i < FEET and j < FEET else 0.0
+
+
+## Mud and damp up the foot of everything drawn under a node.
+func stain(node: Node) -> void:
+	if _stain == null:
+		_stain = ShaderMaterial.new()
+		_stain.shader = load('res://maps/photoreal/GroundStain.gdshader')
+		dress(_stain)
+	var parts: Array = node.find_children('*', 'GeometryInstance3D', true, false)
+	if node is GeometryInstance3D: parts.append(node)
+	for part in parts: part.material_overlay = _stain
+
+
 func _process(_dt: float) -> void:
+	if _feet_new:
+		_feet_new = false
+		_feet_tex.update(_feet)
 	var cam := get_viewport().get_camera_3d()
 	if cam == null: return
 	var at := cam.global_position
@@ -122,6 +175,7 @@ func level(x: float, z: float) -> float:
 
 
 ## Beds loose stones. spots: [x, z, length in metres, colour, how deep 0..1].
+## Call it once with them all.
 func stones(world, spots: Array, rng: RandomNumberGenerator) -> void:
 	var scene: Node = load(COBBLES).instantiate()
 	var wear := []

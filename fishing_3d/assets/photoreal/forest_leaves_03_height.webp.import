@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://coqj7whpeaob2"
-path.s3tc="res://.godot/imported/forest_leaves_02_height.webp-a7e9180e2f1f8929a46b9a49d448d8c7.s3tc.ctex"
-path.etc2="res://.godot/imported/forest_leaves_02_height.webp-a7e9180e2f1f8929a46b9a49d448d8c7.etc2.ctex"
+uid="uid://pxktl85445dk"
+path.s3tc="res://.godot/imported/forest_leaves_03_height.webp-ffbc9bde8072badd80362995707b8f59.s3tc.ctex"
+path.etc2="res://.godot/imported/forest_leaves_03_height.webp-ffbc9bde8072badd80362995707b8f59.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/photoreal/forest_leaves_02_height.webp"
-dest_files=["res://.godot/imported/forest_leaves_02_height.webp-a7e9180e2f1f8929a46b9a49d448d8c7.s3tc.ctex", "res://.godot/imported/forest_leaves_02_height.webp-a7e9180e2f1f8929a46b9a49d448d8c7.etc2.ctex"]
+source_file="res://assets/photoreal/forest_leaves_03_height.webp"
+dest_files=["res://.godot/imported/forest_leaves_03_height.webp-ffbc9bde8072badd80362995707b8f59.s3tc.ctex", "res://.godot/imported/forest_leaves_03_height.webp-ffbc9bde8072badd80362995707b8f59.etc2.ctex"]
 
 [params]
 

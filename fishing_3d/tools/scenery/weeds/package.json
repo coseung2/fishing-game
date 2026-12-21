@@ -1,0 +1,13 @@
+{
+  "name": "sanbit-weeds-bake",
+  "private": true,
+  "type": "module",
+  "description": "Bakes the weeds and moss that grow round the foot of things to GLB (bake time only, never shipped).",
+  "scripts": {
+    "bake": "node bake.mjs"
+  },
+  "devDependencies": {
+    "three": "0.187.0",
+    "weedsjs": "https://codeload.github.com/maxliebscher/WeedsJS/tar.gz/57807cb2974ddbe8e5281c88e56713352e596be2"
+  }
+}

@@ -221,3 +221,6 @@ https://polyhaven.com/a/namaqualand_boulder_06
 https://polyhaven.com/a/rock_moss_set_01
 https://polyhaven.com/a/rock_moss_set_02
 Sanbit Reservoir hills: simulated erosion, made for this project (tools/scenery/hills_bake.py)
+https://polyhaven.com/a/forest_leaves_03 (forest floor, CC0 1.0)
+Weeds and moss (assets/photoreal/understory/weed_*.glb): baked with WeedsJS 0.24.1, MIT, Copyright (c) 2026 maxliebscher
+https://github.com/maxliebscher/WeedsJS
