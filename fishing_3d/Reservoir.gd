@@ -1,6 +1,6 @@
 extends 'res://maps/MapBase.gd'
 ## 산빛 저수지: the original map. Its terrain, pier, lodge and forest are unchanged.
-## Weather is local to this Reservoir, with fixed Compatibility shaders.
+## Weather is local to this Reservoir, drawn with its fixed plain-tier shaders.
 ## Fog affects the visible background, not the sky's radiance cubemap.
 enum WeatherField {
 	FOG, FOG_COLOR, FOG_SKY_AFFECT, AMBIENT, AMBIENT_ENERGY, SUN, SUN_ENERGY
@@ -544,7 +544,7 @@ func _sanbit_weather_owns_visuals() -> bool:
 		and _weather_water.shader==_weather_water_shader and _weather_water_shader!=null
 
 func _weather_capture_origin() -> bool:
-	if not _sanbit_weather_owns_visuals() or RenderingServer.get_current_rendering_method()!="gl_compatibility":
+	if not _sanbit_weather_owns_visuals() or Fidelity.photoreal():
 		return false
 	# Read the actual component values, including setter rounding, on accepted
 	# retargets only. Never read/write or force default sky/water overrides.
@@ -598,7 +598,7 @@ func _weather_start_curve(selected: int) -> bool:
 ## Ordinary K always blends. The explicitly requested Shift+K is an exact reset.
 func cycle_sanbit_weather(reset: bool) -> String:
 	if _weather_aquarium or not _sanbit_weather_owns_visuals() \
-			or RenderingServer.get_current_rendering_method()!="gl_compatibility":
+			or Fidelity.photoreal():
 		return ""
 	if reset:
 		_weather_disarm_play_epoch()

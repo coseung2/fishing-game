@@ -1,10 +1,10 @@
-"""Verify a Linux x86-64 checkout of fishing_3d. Requires Python 3.11+, Git LFS and curl."""
+"""Verify a Linux x86-64 checkout of fishing_3d for the Windows desktop release.
+Requires Python 3.11+, Git LFS and curl."""
 
 import argparse
 import hashlib
 import json
 import os
-import posixpath
 from pathlib import Path
 import re
 import shutil
@@ -27,6 +27,7 @@ PINS = {
 # several. A new test therefore never edits this file. Deleting gated tests
 # cannot pass unnoticed: fewer than MIN_TRIALS fails the gate.
 MIN_TRIALS = 20
+PRESET = "Windows Photoreal"
 # Seed, then reopen in a second process. This trial only accepts its own empty profile.
 DECOR_NOTICE = "tests/AquariumDecorReadOnlyTrial.gd"
 
@@ -90,7 +91,7 @@ def install(work, archives):
             if name == TEMPLATES:
                 target = work / "data/godot/export_templates/4.6.1.stable"
                 target.mkdir(parents=True, exist_ok=True)
-                for filename in ("web_nothreads_release.zip", "web_nothreads_debug.zip"):
+                for filename in ("windows_release_x86_64.exe", "windows_debug_x86_64.exe"):
                     (target / filename).write_bytes(package.read(f"templates/{filename}"))
             else:
                 (work / ENGINE).write_bytes(package.read(ENGINE))
@@ -98,7 +99,7 @@ def install(work, archives):
 
 
 def select_checks(project):
-    """Every test that declares its proof, and the PCK check when its tool is present."""
+    """Every test that declares its proof."""
     trials = {}
     for suite in sorted((project / "tests").glob("*.gd")):
         proof = re.findall(r"(?m)^## CI: (.+?)\s*$", suite.read_text(encoding="utf-8"))
@@ -106,88 +107,7 @@ def select_checks(project):
             trials[suite.stem] = proof
     if len(trials) < MIN_TRIALS:
         raise SystemExit(f"Only {len(trials)} gated tests, expected at least {MIN_TRIALS}")
-    tool, test = project / "tools/pck_inventory.py", project / "tools/test_pck_inventory.py"
-    if tool.exists() != test.exists():
-        raise SystemExit("PCK inventory tool and its test must land together")
-    return trials, tool.exists()
-
-
-def verify_inventory(project, env, pck):
-    def python(*args):
-        result = subprocess.run(
-            [sys.executable, "-I", "-B", *args], cwd=project, env=env,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=120,
-        )
-        if result.returncode:
-            for line in result.stdout.splitlines()[-30:]:
-                print("  " + line.replace("::", ": :"))
-            raise SystemExit(f"PCK check failed (exit {result.returncode})")
-        return result.stdout
-
-    tests = python("-m", "unittest", "discover", "-s", "tools", "-p", "test_pck_inventory.py")
-    match = re.search(r"Ran ([1-9]\d*) tests?\b", tests)
-    if not match:
-        raise SystemExit("No inventory tests ran")
-    # Request all entries, not merely the largest 20. A partial report fails closed.
-    report = json.loads(python("tools/pck_inventory.py", pck, "--json", "--verify-payloads", "--top", "250000"))
-    entries = report["largest_files"]
-    if (not report["payload_md5_verified"] or not entries or len(entries) != report["files"]
-            or report["pack_bytes"] != pck.stat().st_size):
-        raise SystemExit("Incomplete PCK inventory or payload verification")
-    if any(row["path"].startswith("res://tools/") for row in entries):
-        raise SystemExit("QA tools leaked into the Web release PCK")
-    # The desktop photoreal tier (its shaders, scripts and scans) stays out of
-    # the web build, which loads it only through ResourceLoader.exists guards.
-    leaked = [row["path"] for row in entries
-              if row["path"].startswith(("res://maps/photoreal/", "res://assets/photoreal/"))]
-    if leaked:
-        raise SystemExit(f"Photoreal files leaked into the Web release PCK: {leaked[:5]}")
-    missing = sum(not row["target_in_pack"] for row in report["remaps"])
-    included = verify_shader_includes(project, entries)
-    print(f"PCK: {match[1]} tests, {len(entries)} verified payloads, no tools, no photoreal, "
-          f"{missing} absent remap targets, {len(report['remap_metadata_unparsed'])} unparsed remaps, "
-          f"{included} shader includes present")
-
-
-# Godot's shader preprocessor takes only double quotes.
-INCLUDE = re.compile(r'(?m)^\s*#include\s+"([^"]+)"')
-
-
-def include_target(path, target):
-    """The res:// path an #include names: as written when absolute, else
-    beside the including file, folded like Godot's simplify_path()."""
-    if target.startswith("res://"):
-        return "res://" + posixpath.normpath(target.removeprefix("res://"))
-    folder = posixpath.dirname(path.removeprefix("res://"))
-    return "res://" + posixpath.normpath(posixpath.join(folder, target))
-
-
-def verify_shader_includes(project, entries):
-    """Every file a shader in the Web PCK includes is in the PCK too: a missing
-    include breaks only that shader, only on the web, at run time."""
-    present = {row["path"] for row in entries}
-    present |= {alias for row in entries for alias in row.get("source_aliases", [])}
-    checked, lost = 0, []
-    pending = sorted(p for p in present if p.endswith((".gdshader", ".gdshaderinc")))
-    seen = set(pending)
-    while pending:
-        path = pending.pop()
-        source = project / path.removeprefix("res://")
-        if not source.is_file():
-            continue
-        for written in INCLUDE.findall(source.read_text(errors="replace")):
-            target = include_target(path, written)
-            checked += 1
-            if target not in present:
-                lost.append(f"{path} -> {target}")
-            elif target not in seen:
-                seen.add(target)
-                pending.append(target)
-    if lost:
-        raise SystemExit(f"Shader includes missing from the Web release PCK: {lost[:5]}")
-    if not checked:
-        raise SystemExit("No shader includes found in the Web release PCK (expected maps/Swell.gdshaderinc)")
-    return checked
+    return trials
 
 
 # The sea swell lives twice: maps/Swell.gdshaderinc draws it, MapBase.swell_at
@@ -313,27 +233,19 @@ SHADER_SKIP_DIRS = {"addons", "export", "build"}
 
 
 def shader_files(project):
-    """Count the .gdshader files tools/ShaderCheck.gd collects, and those
-    marked Forward+-only, so the gate knows what each tier must draw. Prints
-    the list, so a count that doesn't match shows which file is the cause."""
-    total = forward_only = 0
+    """Count the .gdshader files tools/ShaderCheck.gd collects, so the gate
+    knows how many Forward+ must draw. Prints the list, so a count that
+    doesn't match shows which file is the cause."""
     names = []
     for folder, dirs, files in os.walk(project):
         dirs[:] = [d for d in dirs if not d.startswith(".") and d not in SHADER_SKIP_DIRS]
-        for name in files:
-            if name.endswith(".gdshader"):
-                total += 1
-                path = Path(folder) / name
-                head = path.read_text(errors="replace")[:400]
-                forward = "// renderer: forward_plus" in head
-                forward_only += forward
-                names.append(f"{path.relative_to(project)}{' (forward_plus)' if forward else ''}")
-    if total == 0:
+        names += [str((Path(folder) / name).relative_to(project)) for name in files if name.endswith(".gdshader")]
+    if not names:
         raise SystemExit("No shaders found for the shader check")
-    print(f"SHADER_FILES total={total} forward_only={forward_only}")
+    print(f"SHADER_FILES total={len(names)}")
     for name in sorted(names):
         print(f"  {name}")
-    return total, forward_only
+    return len(names)
 
 
 # Contact sheets on the software GPU, so a change to how fish and nature are
@@ -364,7 +276,7 @@ SHORE_PLACES = tuple(sorted(
 
 def verify(work, shaders=False, look=None):
     project = work / "fishing_3d"
-    trials, inventory = select_checks(project)
+    trials = select_checks(project)
     env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"),
            "PATH": os.defpath, "LANG": "C.UTF-8"}
 
@@ -405,26 +317,21 @@ def verify(work, shaders=False, look=None):
     for name, marker in trials.items():
         run("--script", f"tests/{name}.gd", marker=marker)
     if shaders:
-        # Every shader compiled and drawn on both tiers: Forward+ (desktop
-        # photoreal) and Compatibility (web), which skips exactly the files
-        # marked Forward+-only and draws every other one.
-        total, forward_only = shader_files(project)
+        # Every shader compiled and drawn on Forward+, the game's renderer.
+        total = shader_files(project)
         run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
             "--script", "tools/ShaderCheck.gd", display=True, limit=300,
             marker=rf"(?m)^SHADER_CHECK forward_plus drawn={total} skipped=0 files={total}$")
         if look:
             look.mkdir(parents=True, exist_ok=True)
-            sheets = [(fish, "forward_plus", "vulkan") for fish in LOOK_FISH]
-            sheets.append((LOOK_FISH[0], "gl_compatibility", "opengl3"))
-            for fish, method, driver in sheets:
-                run("--rendering-method", method, "--rendering-driver", driver,
+            for fish in LOOK_FISH:
+                run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
                     "--script", "tools/fish/preview.gd", "++", str(fish),
-                    str(look / f"fish_{fish}_{method}.png"), display=True, limit=300,
+                    str(look / f"fish_{fish}_forward_plus.png"), display=True, limit=300,
                     marker=r"(?m)^PREVIEW .+ OK$")
-            # The UI as the web build draws it (Compatibility), in a 960x720
-            # window: title, place cards, play at rest and a bite.
-            run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",
-                "--script", "tools/ui/ui_preview.gd", "++", str(look), "gl_compatibility",
+            # The UI in a 960x720 window: title, place cards, play at rest and a bite.
+            run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+                "--script", "tools/ui/ui_preview.gd", "++", str(look), "forward_plus",
                 display=True, limit=420, marker=r"(?m)^UI_PREVIEW 8 screens OK$")
             # The nature kit (assets/photoreal/nature) is Forward+ only.
             run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
@@ -461,10 +368,6 @@ def verify(work, shaders=False, look=None):
                         *([r"(?m)^SHORE_SURF estuary_breakwater on the swell$"]
                           if "estuary_breakwater" in SHORE_PLACES else []),
                         rf"(?m)^SHORE_SWASH {len(SHORE_PLACES)} places OK$"])
-        run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",
-            "--script", "tools/ShaderCheck.gd", display=True, limit=300,
-            marker=rf"(?m)^SHADER_CHECK gl_compatibility drawn={total - forward_only} "
-                   rf"skipped={forward_only} files={total}$")
     if not (project / DECOR_NOTICE).is_file():
         raise SystemExit(f"Missing aquarium backup notice test: {DECOR_NOTICE}")
     notice_home = work / "aquarium-read-only-qa-gate"
@@ -473,20 +376,18 @@ def verify(work, shaders=False, look=None):
             marker=rf"(?m)^AQUARIUM_DECOR_BACKUP_NOTICE {phase} pid=\d+ checks={checks} failures=0 ",
             env={**env, "XDG_DATA_HOME": str(notice_home)})
 
-    web = work / "web"
-    web.mkdir()
-    run("--export-release", "Web", web / "index.html", limit=420)
-    for ext, magic in (("html", b""), ("js", b""), ("pck", b"GDPC"), ("wasm", b"\0asm")):
-        artifact = web / f"index.{ext}"
+
+    # The release preset, as players get it: an .exe with its .pck beside it.
+    desktop = work / "windows"
+    desktop.mkdir()
+    run("--export-release", PRESET, desktop / "EveningAngler.exe", limit=600)
+    for name, magic in (("EveningAngler.exe", b"MZ"), ("EveningAngler.pck", b"GDPC")):
+        artifact = desktop / name
         with artifact.open("rb") as stream:
             if not artifact.stat().st_size or stream.read(len(magic)) != magic:
-                raise SystemExit(f"Missing or invalid Web output: {artifact.name}")
-        print(artifact.name, artifact.stat().st_size, "bytes")
-    if "const GODOT_THREADS_ENABLED = false;" not in (web / "index.html").read_text():
-        raise SystemExit("Expected a single-threaded Web export")
-    if inventory:
-        verify_inventory(project, env, web / "index.pck")
-    print("Web export passed; nothing deployed or uploaded.")
+                raise SystemExit(f"Missing or invalid Windows output: {name}")
+        print(name, artifact.stat().st_size, "bytes")
+    print("Windows export passed; nothing deployed or uploaded.")
 
 
 def main():
@@ -495,7 +396,7 @@ def main():
     parser.add_argument("--look", type=Path, metavar="DIR",
                         help="With --shaders, also save the fish, nature kit and placed kit sheets as PNG files in DIR")
     parser.add_argument("--shaders", action="store_true",
-                        help="Also compile every shader on Forward+ and Compatibility (needs xvfb-run and Mesa)")
+                        help="Also compile every shader on Forward+ and draw the look sheets (needs xvfb-run and Mesa)")
     args = parser.parse_args()
     if args.look and not args.shaders:
         parser.error("--look needs --shaders")

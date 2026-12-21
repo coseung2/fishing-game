@@ -24,7 +24,7 @@ Godot에서 `fishing_3d/project.godot`을 가져온 뒤 F5. 전체 이력이나 
 
 이하는 `fishing_3d`에서 `godot`을 PATH에 등록한 뒤 실행한다. 먼저 `godot --headless --import`, 이후 `godot --headless --audio-driver Dummy --script tests/Smoke.gd`를 실행한다. 같은 방식으로 `TechniqueTrial.gd`는 난이도 비교, `CatchTrial.gd`는 방생·보관·수족관 복원을 검사한다. `GalleryShot.gd`는 실제 그래픽 출력이 필요하다. `Shot.gd`는 연출 확인용이며 실제 전체 플레이 성공을 증명하지 않는다.
 
-배포 빌드는 `Windows Photoreal` 프리셋 하나다. 빈 출력 폴더(저장소 안이면 `builds/exports/<커밋>/`)에 내보낸다. 예: `godot --headless --export-release "Windows Photoreal" ../builds/exports/<커밋>/Sanbit.exe`. 웹 프리셋(Web, Web Protected, Web Protected Points)과 웹 내보내기 절차는 폐기했고, 제거 전까지 CI에만 남아 있다.
+배포 빌드는 `Windows Photoreal` 프리셋 하나다. 빈 출력 폴더(저장소 안이면 `builds/exports/<커밋>/`)에 내보낸다. 예: `godot --headless --export-release "Windows Photoreal" ../builds/exports/<커밋>/Sanbit.exe`. 웹 프리셋과 웹 내보내기는 2026-12-21에 폐기해 지웠다.
 
 ### 데스크톱 실사화 티어
 

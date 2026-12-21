@@ -2,13 +2,13 @@
 // on both tiers (Water.gdshader, photoreal/WaterReal.gdshader), the shore
 // foam (Foam.gdshader) and the splash foam (photoreal/SplashFoam.gdshader),
 // so a change to the waves moves them all. It lives in maps/, not
-// maps/photoreal/, because the web exports need it too. Also defines h() and
+// maps/photoreal/, because the plain-tier water uses it too. Also defines h() and
 // n(), the value noise the water uses elsewhere. A shader that includes it
 // must leave the names h, n, swell_time, swell_shape and SWELL_* free.
 //
 // MapBase.swell_at (with _s_hash and _s_noise) is the same swell in
-// GDScript, built from the same SWELL_* constants. The web gate
-// (ci/godot_web_gate.py) fails if the two sets of constants differ, so change
+// GDScript, built from the same SWELL_* constants. The CI gate
+// (ci/godot_gate.py) fails if the two sets of constants differ, so change
 // a number on both sides together.
 //
 // The swell runs on swell_time, not TIME: MapBase sets it every frame to the

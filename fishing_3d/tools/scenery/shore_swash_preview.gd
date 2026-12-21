@@ -12,7 +12,7 @@ extends SceneTree
 ## furthest (ShoreLap, on the drawn ground). Given a PNG, it also draws that
 ## bank close, as at the kit places: one row per place, on the left at the
 ## top of a lap, on the right as the water slides back, with the ground's wet
-## film above it. Without one it draws nothing (3D off), as the web gate runs
+## film above it. Without one it draws nothing (3D off), as the CI gate runs
 ## it: whole places take minutes each to draw on a software renderer.
 ## Needs a window, so on a shared PC run it through tools/hidden.ps1. Prints
 ## SHORE_SWASH <place id> at=<x>,<z> rise=<cm>cm travel=<cm>cm per place

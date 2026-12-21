@@ -1,6 +1,6 @@
 # 에셋 관리와 복원
 
-실행용 GLB 57종, 수제 소품 16종, PBR 재질 11세트는 프로젝트에 있다. `assets/catalog.json`에서 web_bytes 없는 6종은 참고용이다. `tools/originals.json`은 Poly Haven CC0의 1k glTF 원본 63종, 376파일(2,161,635,979바이트)의 크기와 SHA-256이다. 다른 텍스처·오디오·웹 빌드를 포함하는 전체 디스크 백업은 아니다.
+실행용 GLB 57종, 수제 소품 16종, PBR 재질 11세트는 프로젝트에 있다. `assets/catalog.json`에서 web_bytes 없는 6종은 참고용이다. `tools/originals.json`은 Poly Haven CC0의 1k glTF 원본 63종, 376파일(2,161,635,979바이트)의 크기와 SHA-256이다. 다른 텍스처·오디오·빌드를 포함하는 전체 디스크 백업은 아니다.
 
 ## 복원
 

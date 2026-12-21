@@ -15,11 +15,11 @@
 
 ## 플랫폼: Windows 데스크톱 하나
 
-출시 대상은 Windows 데스크톱 하나다. `Windows Photoreal` 내보내기 프리셋과 Forward+ 렌더러를 기준으로 만든다. 웹 버전은 2026-12-21에 폐기했다. Web 내보내기, Compatibility 렌더러 화면, 웹 상점·지갑·보호 포트·저장 세션, WASM·PCK 도구가 모두 여기에 해당한다.
+출시 대상은 Windows 데스크톱 하나다. 프로젝트 기본 렌더러는 Forward+이고, 배포는 `Windows Photoreal` 내보내기 프리셋 하나다. 웹 버전은 2026-12-21에 폐기하고 코드·프리셋·도구·CI에서 걷어 냈다.
 
-- 새 작업에서 웹을 고려하지 않는다. 웹 대체 경로, Compatibility 비교 화면, 웹 내보내기 확인, 웹 전용 기능을 만들지 않는다. 문서나 코드에 "웹 우선"·"브라우저"·"Compatibility 유지"라고 적혀 있으면 폐기된 내용으로 본다.
-- 저장소에 남은 웹 코드·프리셋·테스트·문서·CI 단계는 제거 대상 레거시다. 제거는 별도 작업에서 한꺼번에 한다. 다른 작업 중에 지우거나 고치지 않는다.
-- 제거가 끝나기 전까지 CI(`.github/workflows/godot-web.yml`)는 웹 내보내기와 Compatibility 셰이더 검사를 계속 돌린다. 새 셰이더는 첫 줄에 `// renderer: forward_plus`를 넣어 Compatibility 검사에서 빠지게 한다. CI의 웹 단계가 실패해도 웹 기능을 새로 만들어 맞추지 않는다. 실패 원인만 적어 사용자에게 알린다.
+- 웹·Compatibility 대체 경로, 브라우저 전용 처리, 웹 내보내기를 다시 만들지 않는다. 문서나 주석에 남은 "웹"·"web tier"·"Compatibility"는 Forward+가 아닌 실행(헤드리스 시험)의 평범한 모습을 가리킨다.
+- `maps/Fidelity.gd`의 `photoreal()`은 Forward+이고 헤드리스가 아닐 때 참이다. 헤드리스 시험은 평범한 모습으로 돈다.
+- CI(`.github/workflows/godot-desktop.yml`, `ci/godot_gate.py`)는 자산 검증, 헤드리스 시험, Forward+ 셰이더 검사, `Windows Photoreal` 내보내기를 돌린다.
 
 ## 만들기 전에 확인: 쓰지 않는 방식
 
@@ -97,5 +97,5 @@
 ### 품질과 검수
 - 근접 사물은 실제 크기로 만들고 땅·손·장비와 닿는 면을 먼저 확인한다. 상자·원통 조합, 단색 재질, 평면 나무 같은 임시 방식은 쓰지 않는다(위 "만들기 전에 확인" 표).
 - 새 에셋은 Forward+로 변경 전후 같은 시점을 찍어 비교한다(`tests/PhotorealShot.gd`를 `--rendering-method forward_plus`로, `tools/hidden.ps1`로 실행). 장소 화면에 들어가는 에셋은 위 "화면 품질 작업 절차"의 리뷰까지 거친다. 수치 테스트 통과만으로 시각 품질을 승인하지 않는다.
-- 셰이더를 더하면 `tools/ShaderCheck.gd`를 Forward+로 돌린다. 새 셰이더 첫 줄에는 `// renderer: forward_plus`를 넣는다. 장소 에셋은 지도 목록 시험과 장소 시험, 어종은 `FISH_GUIDE.md`의 검수를 통과해야 한다.
+- 셰이더를 더하면 `tools/ShaderCheck.gd`를 Forward+로 돌린다. 장소 에셋은 지도 목록 시험과 장소 시험, 어종은 `FISH_GUIDE.md`의 검수를 통과해야 한다.
 - 카탈로그(`catalog.json`)의 행 순서는 저장 ID다. 새 행은 맨 끝에만 더하고 기존 행을 옮기거나 지우지 않는다.

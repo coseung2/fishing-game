@@ -145,12 +145,6 @@ func exercise(folder: String) -> void:
 	check(lake.screen == "log" and lake.hint.text.contains("1 / 4 쪽"), "the log gains the mandarin's page")
 	tap(KEY_ENTER)
 
-	# A stopped window keeps no log and says so.
-	lake.menu("play")
-	lake._on_web_profile_suspended([])
-	check(lake.f.catch_log == null, "a suspended window stops writing the log")
-	tap(KEY_O)
-	check(lake.screen == "play" and lake.message.text == "이 창에서는 조과 일지를 열 수 없어요.", "O then says the log is not here")
 	lake.free()
 	lake = null
 
