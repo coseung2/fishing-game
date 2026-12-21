@@ -29,7 +29,7 @@ func _init() -> void:
 ## how many catches in all.
 func show_list(book: CatchLog, catalog: Array) -> void:
 	var kinds := book.species().size()
-	var title := TITLE if kinds == 0 else "%s · %d종 · 총 %d마리" % [TITLE, kinds, book.count()]
+	var title := TITLE if kinds == 0 else "%s: %d종, 총 %d마리" % [TITLE, kinds, book.count()]
 	_fill(title, View.summary(book, catalog))
 
 
@@ -40,13 +40,13 @@ func show_fish(book: CatchLog, catalog: Array, species_id: String, fish_name: St
 	if not known.is_empty():
 		lines.append("알아낸 조건")
 		lines.append_array(known)
-	_fill("%s · %s" % [TITLE, fish_name], lines)
+	_fill("%s: %s" % [TITLE, fish_name], lines)
 
 
 ## The requests, done ones marked, titled under the log with how many are done.
 func show_requests(book: CatchLog, catalog: Array) -> void:
 	var done := Requests.done_ids(book, catalog).size()
-	_fill("%s · %s · %d/%d 완료" % [TITLE, REQUESTS_TITLE, done, Requests.LIST.size()], Requests.lines(book, catalog))
+	_fill("%s: %s %d/%d 완료" % [TITLE, REQUESTS_TITLE, done, Requests.LIST.size()], Requests.lines(book, catalog))
 
 
 ## What the page shows now, title first.

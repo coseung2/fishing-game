@@ -74,7 +74,7 @@ static func line(catalog: Array, place_weights: Variant, rig_id: String, traits:
 		var names := PackedStringArray()
 		for i in rows:
 			names.append(str(catalog[i].get("name", "")))
-		var listed := "·".join(names)
+		var listed := ", ".join(names)
 		var verb := "많이 물어요" if rig_id == Rigs.DEFAULT else "잘 물어요"
 		return "여기선 %s%s %s" % [listed, subject_particle(listed), verb]
 	if rig_id == Rigs.DEFAULT:

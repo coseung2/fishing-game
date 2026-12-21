@@ -577,10 +577,10 @@ func _refresh() -> void:
 	var starter_on: bool = effective["line"] == Catalog.STARTER_LINE
 	_balance.text = "%d점" % credits if ready else "확인할 수 없음"
 	_summary.text = "모은 포인트 %d점 / 사용 %d점" % [int(info["earned"]), int(info["spent"])] if ready else "물고기를 보관하거나 수족관에 넣으면 게임 포인트를 모을 수 있어요."
-	_details["worm"].text = "무료 · 무제한"
-	_details["shrimp"].text = "보유 %d/%d개 · 한 팩 %d개" % [shrimp,Catalog.SHRIMP_STOCK_LIMIT,Catalog.SHRIMP_PER_PACK] if ready else "보유 수량을 확인할 수 없어요."
-	_details["starter"].text = "무료 · 줄 강도 %d" % Catalog.STARTER_STRENGTH
-	_details["line"].text = "보유 중 · 줄 강도 %d" % Catalog.REINFORCED_STRENGTH if line_owned else "줄 강도 %d → %d" % [Catalog.STARTER_STRENGTH,Catalog.REINFORCED_STRENGTH]
+	_details["worm"].text = "무료, 제한 없음"
+	_details["shrimp"].text = "보유 %d/%d개 (한 팩 %d개)" % [shrimp,Catalog.SHRIMP_STOCK_LIMIT,Catalog.SHRIMP_PER_PACK] if ready else "보유 수량을 확인할 수 없어요."
+	_details["starter"].text = "무료 (줄 강도 %d)" % Catalog.STARTER_STRENGTH
+	_details["line"].text = "보유 중 (줄 강도 %d)" % Catalog.REINFORCED_STRENGTH if line_owned else "줄 강도 %d → %d" % [Catalog.STARTER_STRENGTH,Catalog.REINFORCED_STRENGTH]
 	_button_state(_worm_equip,"장착 중" if worm_on else "장착",shopping and not worm_on)
 	_button_state(_starter_equip,"장착 중" if starter_on else "장착",shopping and not starter_on)
 	_button_state(_shrimp_equip,"장착" if worm_on else "장착 중",shopping and worm_on and shrimp>0)
@@ -594,8 +594,8 @@ func _refresh() -> void:
 		var free_minnow := _legacy_bait_display == LEGACY_MINNOW
 		var bait_name := "작은 물고기 미끼" if free_minnow else ("지렁이 미끼" if free_worm else "새우 미끼")
 		var inactive := "미사용" if free_minnow else "B로 변경"
-		_summary.text = "무료 %s · 기본 낚싯줄" % bait_name
-		_details["shrimp"].text = "낚시터에서 B 또는 N으로 이전 미끼 복귀" if free_minnow else "기존 무료 미끼 · 낚시터에서 B로 전환"
+		_summary.text = "무료 %s (기본 낚싯줄)" % bait_name
+		_details["shrimp"].text = "낚시터에서 B 또는 N으로 이전 미끼 복귀" if free_minnow else "기존 무료 미끼 (낚시터에서 B로 전환)"
 		_button_state(_worm_equip,"사용 중" if free_worm else inactive,false)
 		_button_state(_shrimp_equip,inactive if free_worm or free_minnow else "사용 중",false)
 		_button_state(_shrimp_buy,"구입 불가",false)

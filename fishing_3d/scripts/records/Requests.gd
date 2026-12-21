@@ -109,13 +109,13 @@ static func lines(book: CatchLog, catalog: Array) -> PackedStringArray:
 	for request in LIST:
 		var line := title(catalog, request)
 		if done(book, catalog, request):
-			line = "%s · %s" % [DONE_WORD, line]
+			line = "%s: %s" % [DONE_WORD, line]
 		elif request.has("kinds"):
-			line += " · %d/%d종" % [mini(book.species().size(), int(request.kinds)), int(request.kinds)]
+			line += " (%d/%d종)" % [mini(book.species().size(), int(request.kinds)), int(request.kinds)]
 		else:
 			var where := hint(catalog, request)
 			if not where.is_empty():
-				line += " · " + where
+				line += " (%s)" % where
 		out.append(line)
 	return out
 
@@ -165,7 +165,7 @@ static func hint(catalog: Array, request: Dictionary) -> String:
 				if Tides.stage_at(by_title[place_title].id, float(GameClock.OUTING_STARTS[period])) == tide:
 					outings.append(GameClock.WORDS[period])
 			if not outings.is_empty():
-				said += " %s 출조" % "·".join(outings)
+				said += " %s 출조" % ", ".join(outings)
 		named.append(said)
 	return ", ".join(named)
 
@@ -193,4 +193,4 @@ static func news(before: PackedStringArray, book: CatchLog, catalog: Array) -> S
 	for id in done_ids(book, catalog):
 		if not (id in before):
 			titles.append(title(catalog, find(id)))
-	return "" if titles.is_empty() else "%s · %s" % [NEWS, ", ".join(titles)]
+	return "" if titles.is_empty() else "%s: %s" % [NEWS, ", ".join(titles)]

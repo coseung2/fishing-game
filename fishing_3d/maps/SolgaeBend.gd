@@ -182,7 +182,7 @@ func landing():
 	caption.modulate=Color('fff1cd')
 	caption.outline_modulate=Color('243632')
 	caption.outline_size=6
-	caption.text='솔개 물굽이\n낚시 자리 ↓'
+	caption.text='솔개 강굽이\n낚시 자리 ↓'
 	# Faces the trail; 8 cm off the board so the glyphs never z-fight.
 	caption.position=Vector3(0,0,.08)
 	board.add_child(caption)

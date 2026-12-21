@@ -260,7 +260,7 @@ static func sign_info():
 		tube(n,Vector3(x,1.88,.02),.03,.011,.011,iron,Vector3(PI/2,0,0))
 	box(n,Vector3(0,1.9,.052),Vector3(1.76,.07,.2),wood)
 	lettering(n,Vector3(0,1.6,.03),'산빛 저수지',54,'1d2a26')
-	lettering(n,Vector3(0,1.24,.03),'수심 위험 · 수영 금지\n배수구 근처 낚시 금지',28,'3a3a34')
+	lettering(n,Vector3(0,1.24,.03),'수심 위험, 수영 금지\n배수구 근처 낚시 금지',28,'3a3a34')
 	return n
 
 static func sign_warning():
@@ -513,12 +513,12 @@ static func drain_pipe():
 static func catalog():
 	return [
 		{'id':'sign_info','name':'저수지 안내판','zone':'진입로','make':sign_info},
-		{'id':'sign_warning','name':'물가 주의판','zone':'댐·수문','make':sign_warning},
-		{'id':'dam_gate','name':'콘크리트 수문','zone':'댐·수문','make':dam_gate},
-		{'id':'railing','name':'녹슨 철 난간','zone':'댐·수문','make':railing},
+		{'id':'sign_warning','name':'물가 주의판','zone':'댐 수문','make':sign_warning},
+		{'id':'dam_gate','name':'콘크리트 수문','zone':'댐 수문','make':dam_gate},
+		{'id':'railing','name':'녹슨 철 난간','zone':'댐 수문','make':railing},
 		{'id':'guardrail','name':'도로 가드레일','zone':'진입로','make':guardrail},
-		{'id':'concrete_steps','name':'콘크리트 계단','zone':'댐·수문','make':concrete_steps},
-		{'id':'drain_pipe','name':'배수관과 머리벽','zone':'댐·수문','make':drain_pipe},
+		{'id':'concrete_steps','name':'콘크리트 계단','zone':'댐 수문','make':concrete_steps},
+		{'id':'drain_pipe','name':'배수관과 머리벽','zone':'댐 수문','make':drain_pipe},
 		{'id':'keep_net','name':'살림망','zone':'낚시터','make':keep_net},
 		{'id':'rod_pod','name':'낚싯대 받침대','zone':'낚시터','make':rod_pod},
 		{'id':'fold_chair','name':'접이식 낚시의자','zone':'낚시터','make':fold_chair},

@@ -461,7 +461,7 @@ func _counter(path: String, refused: bool) -> bool:
 		return _need(lake._protected_tackle_requested and lake._shop_owner.is_valid()
 			and lake.f.bait == 0 and not lake.f.minnow_equipped and shop._legacy_bait_display.is_empty()
 			and not shop._summary.text.begins_with("무료 "), "refused launcher must not display ordinary B/N")
-	if not _need(lake.f.bait == 1 and shop._summary.text == "무료 새우 미끼 · 기본 낚싯줄"
+	if not _need(lake.f.bait == 1 and shop._summary.text == "무료 새우 미끼 (기본 낚싯줄)"
 			and shop._shrimp_buy.text == "구입 불가" and shop._shrimp_equip.text == "사용 중"
 			and shop._worm_equip.text == "B로 변경", "existing free B display, not a purchase"):
 		return false
@@ -481,7 +481,7 @@ func _counter(path: String, refused: bool) -> bool:
 	_tap(KEY_E)
 	_tap(KEY_B) # Shop owns the keyboard, not Angling.
 	if not _need(lake.screen == "shop" and lake.f.minnow_equipped and lake.f.bait == 1
-			and shop._summary.text == "무료 작은 물고기 미끼 · 기본 낚싯줄"
+			and shop._summary.text == "무료 작은 물고기 미끼 (기본 낚싯줄)"
 			and shop._worm_equip.text == "미사용" and shop._shrimp_equip.text == "미사용"
 			and shop._shrimp_buy.disabled and shop._shrimp_buy.text == "구입 불가"
 			and shop._line_buy.disabled and lake._shop_wallet == null,

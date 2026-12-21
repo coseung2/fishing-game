@@ -163,13 +163,17 @@ func book_lines() -> Array[String]:
 	return out
 
 func expected_book_row(i: int, count: int, longest: float) -> String:
+	var hint_line: String = BookHints.line(lake.f.catalog, i, lake.catchable_species_weights)
 	if count == 0:
-		var hint_line: String = BookHints.line(lake.f.catalog, i, lake.catchable_species_weights)
 		return "%02d     미발견" % (i + 1) + (BookHints.SEP + hint_line if not hint_line.is_empty() else "")
 	var species: Dictionary = lake.f.catalog[i]
-	return "%02d     %s    ·    %s ~ %s m    /    최고 %.1f cm  %s" % [
-		i + 1, species.name, str(species.depth_min), str(species.depth_max),
-		longest, SizeClass.NAMES[SizeClass.of(i, longest)]]
+	var notice: String = species.get("conservation", {}).get("notice", "")
+	var detail: String = ("수심 %s~%s m" % [str(species.depth_min), str(species.depth_max)]) if notice.is_empty() else ("현실: " + notice)
+	var row := "%02d     %s    %s    최고 %.1f cm %s" % [
+		i + 1, species.name, detail, longest, SizeClass.NAMES[SizeClass.of(i, longest)]]
+	if not hint_line.is_empty():
+		row += "    " + hint_line
+	return row
 
 func expected_bag_row(i: int, count: int, longest: float) -> String:
 	return "%s     %d마리     최대 %.1f cm" % [lake.f.catalog[i].name, count, longest]
@@ -188,7 +192,7 @@ func expected_book_status(rows: Array) -> String:
 		discovered[int(rec.id)] = true
 		if SizeClass.of(int(rec.id), float(rec.cm)) == SizeClass.TROPHY:
 			trophies += 1
-	return "산빛 저수지     /     %d종 중 %d종 발견     /     트로피 %d마리" % [
+	return "산빛 저수지   /   %d종 중 %d종 발견   /   트로피 %d마리   /   수온 약 14°C   맑음" % [
 		lake.f.catalog.size(), discovered.size(), trophies]
 
 func stats_for(rows: Array, book: bool) -> Dictionary:
@@ -262,7 +266,7 @@ func test_nine_species() -> void:
 	enter_play()
 	tap(KEY_J)
 	check(lake.screen == "book" and lake.title.text == "어류 도감", "J opens notebook")
-	check(lake.status.text == "산빛 저수지     /     9종 중 3종 발견     /     트로피 0마리", "nine-species totals preserved")
+	check(lake.status.text == "산빛 저수지   /   9종 중 3종 발견   /   트로피 0마리   /   수온 약 14°C   맑음", "nine-species totals preserved")
 	check(book_row_ids() == [1, 2, 3, 4, 5, 6, 7, 8, 9], "nine-species IDs on one page")
 	check(lake.hint.text.count("미발견") == 6, "nine-species undiscovered count")
 	check(lake.hint.text.contains("최고 47.3 cm") and lake.hint.text.contains("송어/연어") and not lake.hint.text.contains("중위도 메기"), "nine-species full text preserved")
@@ -300,7 +304,7 @@ func test_twenty_species() -> void:
 	check(lake.status.text == expected_book_status(rows) and lake.status.text.contains("20종 중 7종 발견"), "twenty-species totals and trophy span pages")
 	check_page_chrome(true, 0, 3)
 	check_page_lines(20, rows, true, 0, 3, 9)
-	check(lake.hint.text.contains("최고 75.0 cm  트로피") and lake.hint.text.contains("최고 45.5 cm  대물") and not lake.hint.text.contains(expected_book_row(9, 1, 33.3)), "first page contains only existing nine rows")
+	check(lake.hint.text.contains("최고 75.0 cm 트로피") and lake.hint.text.contains("최고 45.5 cm 대물") and not lake.hint.text.contains(expected_book_row(9, 1, 33.3)), "first page contains only existing nine rows")
 
 	tap(KEY_RIGHT)
 	check_page_chrome(true, 1, 3)

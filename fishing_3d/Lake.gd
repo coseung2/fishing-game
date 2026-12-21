@@ -97,7 +97,7 @@ var _tackle_clips:={}
 var clock=GameClock.new()
 var weather=Weathers.new()
 const PERIOD_NEWS := {
-	'dawn':'새벽이에요. 포식어와 붕어·잉어가 깨어나요',
+	'dawn':'새벽이에요. 포식어와 붕어, 잉어가 깨어나요',
 	'day':'해가 떴어요. 입질이 평소대로 돌아와요',
 	'dusk':'저녁이에요. 입질이 살아나는 시간이에요',
 	'night':'밤이 됐어요. 메기와 장어가 움직여요',
@@ -226,7 +226,7 @@ func _ready():
 	pointer.setup()
 	dot=label(27,.5,.5,35,40)
 	dot.position-=Vector2(5,21)
-	dot.text='·'
+	dot.text='•'
 	message=label(25,.5,.84,1040,64)
 	message.position.x-=520
 	message.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -410,8 +410,8 @@ func _complete_catch(target, rec: Dictionary, replayed: bool) -> void:
 	var notice: String = ({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[rec.place]
 	if rec.has('receipt_id'):
 		var credit := _credit_committed_catch(rec)
-		if credit>0: notice+=' · 포인트 +%d점' % credit
-		elif credit<0: notice+=' · 포인트 저장은 아직 확인하지 못했어요.'
+		if credit>0: notice+='  포인트 +%d점' % credit
+		elif credit<0: notice+='  포인트 저장은 아직 확인하지 못했어요.'
 	_finish_catch(rec.place,notice)
 
 ## The fish on the card is kept now, in either collection, so it reaches the
@@ -510,8 +510,8 @@ func conditions_text() -> String:
 		period_id=str(f.bite_conditions.get('time',period_id))
 		weather_id=str(f.bite_conditions.get('weather',weather_id))
 		tide_id=str(f.bite_conditions.get('tide',tide_id))
-	var said: String='%s · %s · %s' % [clock.text(),GameClock.WORDS.get(period_id,GameClock.WORDS[clock.period()]),Weathers.word(weather_id)]
-	return said if Tides.word(tide_id).is_empty() else '%s · %s' % [said,Tides.word(tide_id)]
+	var said: String='%s  %s  %s' % [clock.text(),GameClock.WORDS.get(period_id,GameClock.WORDS[clock.period()]),Weathers.word(weather_id)]
+	return said if Tides.word(tide_id).is_empty() else '%s  %s' % [said,Tides.word(tide_id)]
 ## Steps the outing's part of the day on the title or pause screen and sets
 ## the clock to that period's outing hour. News of a period that the step
 ## skipped past is dropped, since the picker already says where the day is.
@@ -598,6 +598,7 @@ func menu(next, capture_click=false):
 	title.add_theme_font_size_override('font_size',66)
 	hint.anchor_top=.66
 	hint.offset_top=0
+	hint.add_theme_font_size_override('font_size',21)
 	match screen:
 		'lift','release','result','shop':
 			title.hide()
@@ -606,7 +607,7 @@ func menu(next, capture_click=false):
 			status.hide()
 		'intro','pause':
 			title.text=place_title() if next=='intro' else ('낚시터 이동' if _from_sign else '잠시 쉬어 가기')
-			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 베일 버튼으로 열기 → 좌클릭을 눌렀다 떼서 던지기 → 착수 후 닫기\n입질: 좌클릭으로 챔질·감기 / 끌기·터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질·당기기\nB 지렁이/새우     N 작은 물고기 미끼     Z 채비 바꾸기     I 가방     J 도감     O 조과 일지\nT 수족관     F 조명     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
+			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 베일 버튼으로 열기 → 좌클릭을 눌렀다 떼서 던지기 → 착수 후 닫기\n입질: 좌클릭으로 챔질하고 감기 / 끌기와 터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질하고 당기기\nB 지렁이/새우     N 작은 물고기 미끼     Z 채비 바꾸기     I 가방     J 도감     O 조과 일지\nT 수족관     F 조명     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
 			# The controls live in Settings; the title shows the first move only.
 			hint.hide()
 		'tank':
@@ -614,8 +615,8 @@ func menu(next, capture_click=false):
 			title.anchor_top=.085
 			hint.anchor_top=.84
 			var uncertain: bool=_aquarium_order!=null and _aquarium_view().uncertain
-			hint.text=('전시 중인 물고기 %d마리   ·   Esc로 돌아가기' if uncertain else
-				'최근 입수한 물고기 %d마리   ·   Esc로 돌아가기') % (tank.get_child_count()-3)
+			hint.text=('전시 중인 물고기 %d마리    Esc로 돌아가기' if uncertain else
+				'최근 입수한 물고기 %d마리    Esc로 돌아가기') % (tank.get_child_count()-3)
 			if uncertain: hint.text+='\n이전 기록의 전체 입수 순서는 알 수 없어요.'
 		'bag','book':
 			title.anchor_top=.14
@@ -707,7 +708,7 @@ func _render_log() -> void:
 		var id: String = str(fish[_log_page-LOG_FIXED_PAGES])
 		var row := CatchLog.catalog_row(f.catalog,id)
 		log_panel.show_fish(book,f.catalog,id,id if row<0 else str(f.catalog[row].name))
-	hint.text='%d / %d 쪽   ·   좌우 방향키·PageUp/PageDown 쪽 넘기기   ·   클릭해서 돌아가기' % [_log_page+1,pages]
+	hint.text='%d / %d 쪽   좌우 방향키나 PageUp/PageDown으로 쪽 넘기기   클릭해서 돌아가기' % [_log_page+1,pages]
 	if not book.notice.is_empty():
 		hint.text=book.notice+'\n'+hint.text
 	log_panel.reset_size()
@@ -731,6 +732,7 @@ func _render_library() -> void:
 	var start := _library_page*LIBRARY_PAGE_SIZE
 	var end := mini(start+LIBRARY_PAGE_SIZE,f.catalog.size())
 	var view := catch_view()
+	hint.add_theme_font_size_override('font_size',18 if is_book else 21)
 	title.text='어류 도감' if is_book else '보관함    %d마리' % view.filter(func(r): return r.get('place','tank')=='bag').size()
 	var discovered:=0
 	var trophies:=0
@@ -747,22 +749,24 @@ func _render_library() -> void:
 			if count>0: discovered+=1
 			if i>=start and i<end:
 				rows+='%02d     '%(i+1)
+				var hint_line:=BookHints.line(f.catalog,i,catchable_species_weights)
 				if count:
 					var species: Dictionary=f.catalog[i]
 					var notice: String=species.get('conservation',{}).get('notice','')
-					var detail: String=str(species.depth_min)+' ~ '+str(species.depth_max)+' m' if notice.is_empty() else '현실: '+notice
-					rows+=species.name+'    ·    '+detail+'    /    최고 %.1f cm  %s'%[longest,SizeClass.NAMES[SizeClass.of(i,longest)]]+'\n'
+					var detail: String=('수심 %s~%s m' % [str(species.depth_min),str(species.depth_max)]) if notice.is_empty() else ('현실: '+notice)
+					rows+=species.name+'    '+detail+'    최고 %.1f cm %s'%[longest,SizeClass.NAMES[SizeClass.of(i,longest)]]
+					if not hint_line.is_empty(): rows+='    '+hint_line
+					rows+='\n'
 				else:
 					# Where a missing fish bites and when it bites best.
-					var hint_line:=BookHints.line(f.catalog,i,catchable_species_weights)
 					rows+='미발견'+(BookHints.SEP+hint_line if not hint_line.is_empty() else '')+'\n'
 		elif i>=start and i<end:
 			rows+='%s     %d마리     최대 %.1f cm\n'%[f.catalog[i].name,count,longest]
 	hint.text=rows
 	if is_book:
-		status.text='%s     /     %d종 중 %d종 발견     /     트로피 %d마리' % [place_title(),f.catalog.size(),discovered,trophies]
+		status.text='%s   /   %d종 중 %d종 발견   /   트로피 %d마리   /   수온 약 %d°C   %s' % [place_title(),f.catalog.size(),discovered,trophies,roundi(Weathers.water_temp(map_id)),Weathers.word(weather.current)]
 	if pages>1:
-		hint.text+='\n%d / %d 페이지   ·   좌우 방향키·PageUp/PageDown 페이지 이동   ·   클릭해서 돌아가기' % [_library_page+1,pages]
+		hint.text+='\n%d / %d 페이지   좌우 방향키나 PageUp/PageDown으로 페이지 이동   클릭해서 돌아가기' % [_library_page+1,pages]
 	else:
 		hint.text+='\n클릭해서 돌아가기'
 	_refresh_page_controls(pages)
@@ -979,13 +983,13 @@ func _refresh_bail() -> void:
 	if not bail_control.visible: return
 	var caption: String
 	if f.phase=='flight':
-		caption='줄 풀림\n착수 뒤 닫기' if _bail_compact else '베일 열림 · 줄 풀림\n착수 후 V 또는 터치로 닫기'
+		caption='줄 풀림\n착수 뒤 닫기' if _bail_compact else '베일 열림\n줄 풀림\n착수 후 V 또는 터치로 닫기'
 	elif f.phase=='charge':
-		caption='떼면 투척\nV로 취소' if _bail_compact else '베일 열림 · 떼서 던지기\nV로 취소'
+		caption='떼면 투척\nV로 취소' if _bail_compact else '베일 열림\n떼서 던지기\nV로 취소'
 	elif f.bail_open:
-		caption='베일 열림\nV · 닫기' if _bail_compact else '베일 열림 · 줄 풀림\nV 또는 터치로 닫기'
+		caption='베일 열림\nV로 닫기' if _bail_compact else '베일 열림\n줄 풀림\nV 또는 터치로 닫기'
 	else:
-		caption='베일 닫힘\nV · 열기' if _bail_compact else '베일 닫힘 · 감기 준비\nV 또는 터치로 열기'
+		caption='베일 닫힘\nV로 열기' if _bail_compact else '베일 닫힘\n감기 준비\nV 또는 터치로 열기'
 	if bail_control.text!=caption:
 		bail_control.text=caption
 		bail_control.accessibility_name=caption
@@ -1246,7 +1250,7 @@ func _show_current_tackle() -> void:
 		loadout=_shop_wallet.snapshot().effective_loadout
 	var bait: String = '새우 미끼' if loadout.bait==ShopCatalog.SHRIMP else '지렁이 미끼'
 	var line: String = '강화 낚싯줄' if loadout.line==ShopCatalog.REINFORCED_LINE else '기본 낚싯줄'
-	notify('%s · %s / %s' % [bait,line,hint_text])
+	notify('%s  %s. %s' % [bait,line,hint_text])
 
 func _can_open_shop() -> bool:
 	if screen!='play' or f.phase!='idle' or f.held or pointer.down or _aquarium_walk_guard:
@@ -1337,7 +1341,7 @@ func _try_sanbit_weather(key: InputEventKey) -> bool:
 	var label_text := sanbit.cycle_sanbit_weather(key.shift_pressed)
 	if label_text.is_empty():
 		return false
-	notify('날씨: %s  ·  Shift+K 맑음' % label_text)
+	notify('날씨: %s  Shift+K 맑음' % label_text)
 	return true
 
 func _input(e):

@@ -23,7 +23,7 @@ const FIELDS := ["place", "spot", "rig", "bait", "time", "weather", "tide"]
 const FIELD_WORDS := {"place": "장소", "spot": "자리", "rig": "채비", "bait": "미끼", "time": "시간", "weather": "날씨", "tide": "물때"}
 const WORD_CHARS := "abcdefghijklmnopqrstuvwxyz0123456789_"
 const OTHER_SAVES := ["reservoir_demo_v1.json", "aquarium_decor_v1.json"]
-const SAVE_FAILED := "기록 · 조과 일지를 저장하지 못했어요. 이번 물고기는 도감에 그대로 남아요."
+const SAVE_FAILED := "기록: 조과 일지를 저장하지 못했어요. 이번 물고기는 도감에 그대로 남아요."
 
 var notice := ""
 var load_error: Error = OK
@@ -270,19 +270,28 @@ static func news(result: Dictionary, fish_name: String, cm: float) -> String:
 		return SAVE_FAILED
 	var told := "%.1fcm" % cm
 	if result.get("first", false):
-		return "기록 · %s 첫 조과 %s" % [fish_name, told]
+		return "기록: %s 첫 조과 %s" % [fish_name, told]
 	if result.get("best", false):
-		return "기록 · %s 개인 최고 %s (이전 %.1fcm)" % [fish_name, told, float(result.get("previous_cm", 0.0))]
+		return "기록: %s 개인 최고 %s (이전 %.1fcm)" % [fish_name, told, float(result.get("previous_cm", 0.0))]
 	if result.get("place_best", false):
-		return "기록 · 여기서 잡은 %s 중 가장 커요 %s" % [fish_name, told]
+		return "기록: 여기서 잡은 %s 중 가장 커요 %s" % [fish_name, told]
 	var fields: Array = result.get("learned", [])
 	if not fields.is_empty():
 		var words := PackedStringArray()
 		for field in fields:
 			words.append(FIELD_WORDS.get(field, field))
-		var listed := "·".join(words)
-		return "기록 · %s%s 무는 %s%s 새로 알았어요" % [fish_name, _subject(fish_name), listed, _object(listed)]
+		var listed := _list_words(words)
+		return "기록: %s%s 무는 %s%s 새로 알았어요" % [fish_name, _subject(fish_name), listed, _object(listed)]
 	return ""
+
+
+## "자리와 채비" for two, "장소, 자리, 채비" for more, natural Korean listing.
+static func _list_words(words: PackedStringArray) -> String:
+	if words.size() <= 1:
+		return "" if words.is_empty() else words[0]
+	if words.size() == 2:
+		return "%s%s %s" % [words[0], "과" if _final_consonant(words[0]) else "와", words[1]]
+	return ", ".join(words)
 
 
 static func _final_consonant(word: String) -> bool:
