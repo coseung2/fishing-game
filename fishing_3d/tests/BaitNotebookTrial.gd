@@ -151,7 +151,7 @@ func check_bait() -> void:
 func book(discovered: int) -> void:
 	tap(KEY_J)
 	check(lake.screen == "book" and lake.f.phase == "idle" and lake.status.visible and lake.title.text == "어류 도감", "J opens notebook from idle")
-	check(lake.status.text == "산빛 저수지     /     %d종 중 %d종 발견     /     트로피 0마리" % [species_count, discovered], "unique species: %d" % discovered)
+	check(lake.status.text == "산빛 저수지   /   %d종 중 %d종 발견   /   트로피 0마리   /   수온 약 14°C   맑음" % [species_count, discovered], "unique species: %d" % discovered)
 	check(species_count > 0 and lake.hint.text.count("미발견") == page_missing_rows(), "undiscovered rows")
 	tap(KEY_B)
 	check(lake.screen == "book" and lake.f.bait == 0, "book ignores B")
@@ -210,7 +210,7 @@ func exercise(path: String) -> void:
 	check(lake.records.size() == 4 and lake.tank.get_child_count() == 5, "reload from disk")
 	enter()
 	tap(KEY_J)
-	check(lake.screen == "book" and lake.status.text == "산빛 저수지     /     %d종 중 3종 발견     /     트로피 0마리" % species_count, "reload discovery")
+	check(lake.screen == "book" and lake.status.text == "산빛 저수지   /   %d종 중 3종 발견   /   트로피 0마리   /   수온 약 14°C   맑음" % species_count, "reload discovery")
 	check(lake.hint.text.contains("최고 47.3 cm") and lake.hint.text.contains("송어/연어") and not lake.hint.text.contains("메기"), "longest, released and absent species")
 	enter()
 	tap(KEY_I)
@@ -269,7 +269,7 @@ func exercise_new_species(path: String) -> void:
 	var digest := FileAccess.get_sha256(path) + FileAccess.get_sha256(path.get_basename() + ".collection-v2.json")
 	enter()
 	tap(KEY_J)
-	check(lake.screen == "book" and lake.status.text == "산빛 저수지     /     %d종 중 %d종 발견     /     트로피 0마리" % [species_count, discovered], "new species reload discovery")
+	check(lake.screen == "book" and lake.status.text == "산빛 저수지   /   %d종 중 %d종 발견   /   트로피 0마리   /   수온 약 14°C   맑음" % [species_count, discovered], "new species reload discovery")
 	var size := page_size()
 	for id in range(GOLDEN_COUNT, species_count):
 		var target_page := id / size if size > 0 else 0

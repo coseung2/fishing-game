@@ -230,12 +230,12 @@ func run() -> void:
 	check(text("StationNotice")=="이 실행 환경에서는 상점 저장이 지원되지 않아요. 기본 장비로는 계속 낚시할 수 있어요.",
 		"Unowned export implied ordinary activation")
 	shop.set_legacy_bait_display(Catalog.SHRIMP)
-	check(shop.get("_summary").text=="무료 새우 미끼 · 기본 낚싯줄" and hit("EquipShrimp").text=="사용 중"
+	check(shop.get("_summary").text=="무료 새우 미끼 (기본 낚싯줄)" and hit("EquipShrimp").text=="사용 중"
 		and hit("EquipWorm").text=="B로 변경" and hit("BuyShrimp").disabled and hit("BuyShrimp").text=="구입 불가",
 		"Legacy shrimp display implied the wrong bait or a paid stock/purchase")
 	check(shop.get("_details")["shrimp"].text.contains("기존 무료 미끼"), "Legacy display had no clear B guidance")
 	shop.set_legacy_bait_display(Shop.LEGACY_MINNOW)
-	check(shop.get("_summary").text=="무료 작은 물고기 미끼 · 기본 낚싯줄"
+	check(shop.get("_summary").text=="무료 작은 물고기 미끼 (기본 낚싯줄)"
 		and hit("EquipWorm").text=="미사용" and hit("EquipWorm").disabled
 		and hit("EquipShrimp").text=="미사용" and hit("EquipShrimp").disabled,
 		"Legacy minnow display marked a different bait active")
@@ -243,7 +243,7 @@ func run() -> void:
 		and hit("BuyShrimp").disabled and hit("BuyReinforced").disabled,
 		"Legacy minnow gave false key guidance or enabled purchases")
 	shop.set_legacy_bait_display(Catalog.WORM)
-	check(shop.get("_summary").text=="무료 지렁이 미끼 · 기본 낚싯줄" and hit("EquipWorm").text=="사용 중",
+	check(shop.get("_summary").text=="무료 지렁이 미끼 (기본 낚싯줄)" and hit("EquipWorm").text=="사용 중",
 		"Legacy worm display disagreed with its equipped state")
 	shop.set_access_reason("blocked")
 	check(text("StationNotice").contains("기록을 지우지 말고") and not text("StationNotice").contains("지원되지"),

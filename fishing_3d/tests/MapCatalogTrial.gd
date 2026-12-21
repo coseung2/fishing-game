@@ -265,11 +265,11 @@ func _picker_eligibility_line(game, ids: Array, shown_ids: Array = []) -> String
 	var names := PackedStringArray()
 	for id in examples:
 		names.append(String(game.f.catalog[id].name))
-	var detail := ' · '.join(names)
+	var detail := ', '.join(names)
 	var remaining := ids.size() - examples.size()
 	if remaining > 0:
 		detail += ' 외 %d종' % remaining
-	return '낚이는 물고기   ·   발견 %d / %d종\n%s' % [discovered, ids.size(), detail]
+	return '낚이는 물고기   발견 %d / %d종\n%s' % [discovered, ids.size(), detail]
 
 func _ordinary_fuji_eligibility(game) -> void:
 	var catalog: Array = game.f.catalog

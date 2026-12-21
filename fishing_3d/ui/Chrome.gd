@@ -595,7 +595,7 @@ func _process(_dt:float) -> void:
 		if chip.visible:
 			var now:=_bait_now()
 			var rig:String=str(Rigs.info(game.f.rig).get('title',''))
-			var said:String=now[1] if now[0]=='lure' or rig=='' else '%s  ·  %s' % [now[1],rig]
+			var said:String=now[1] if now[0]=='lure' or rig=='' else '%s  %s' % [now[1],rig]
 			if said!=_chip_said:
 				_chip_said=said
 				_chip_text.text=said
@@ -669,7 +669,7 @@ func refresh() -> void:
 	start_button.visible=hero
 	_first_step.visible=hero
 	if hero:
-		_subtitle.text='물빛 산책   ·   '+str(MapCatalog.find(game.map_id).get('region',''))
+		_subtitle.text='물빛 산책   '+str(MapCatalog.find(game.map_id).get('region',''))
 	bar.visible=front
 	settings.visible=front and settings_open
 	if settings.visible:

@@ -130,13 +130,13 @@ func lake_checks(folder: String) -> void:
 	await process_frame
 	var f = lake.f
 	check(not f.bite_conditions.has("tide") and lake.tide_here() == "", "the reservoir has no tide: %s" % str(f.bite_conditions))
-	check(lake.conditions_text().split(" · ").size() == 3, "the reservoir's HUD line names no tide: %s" % lake.conditions_text())
+	check(lake.conditions_text().split("  ").size() == 3, "the reservoir's HUD line names no tide: %s" % lake.conditions_text())
 	var goby_id: String = Tides.GROUPS.flat.species[0]
 	check(f._bite_traits.has(goby_id) and f._bite_traits[goby_id].has("tide"), "the rod knows how the tide moves %s" % goby_id)
 
 	check(lake.travel("tidal_flat"), "the lake travels to the creek")
 	check(f.bite_conditions.get("tide") == "ebb" and lake.tide_here() == "ebb", "at nine the creek is on the ebb: %s" % str(f.bite_conditions))
-	check(lake.conditions_text().ends_with(" · 날물") and lake.conditions_text().split(" · ").size() == 4, "the HUD line names the tide: %s" % lake.conditions_text())
+	check(lake.conditions_text().ends_with("  날물") and lake.conditions_text().split("  ").size() == 4, "the HUD line names the tide: %s" % lake.conditions_text())
 	var goby_row := -1
 	for row in f.catalog.size():
 		if str(f.catalog[row].get("species_id", "")) == goby_id:
@@ -146,7 +146,7 @@ func lake_checks(folder: String) -> void:
 	lake.clock.set_minute(719.0)
 	lake._later_notices.clear()
 	lake._tick_conditions(10.0)
-	check(f.bite_conditions.tide == "low" and lake.conditions_text().ends_with(" · 간조"), "low water reaches the rod: %s" % lake.conditions_text())
+	check(f.bite_conditions.tide == "low" and lake.conditions_text().ends_with("  간조"), "low water reaches the rod: %s" % lake.conditions_text())
 	check(lake._later_notices.has(Tides.NEWS.low), "low water is announced: %s" % str(lake._later_notices))
 	lake._later_notices.clear()
 	lake._tick_conditions(10.0)
@@ -156,10 +156,10 @@ func lake_checks(folder: String) -> void:
 	f.phase = "wait"
 	lake._tick_conditions(10.0)
 	check(f.bite_conditions.tide == "low" and lake.tide_here() == "flood", "a cast keeps the tide it was thrown in")
-	check(lake.conditions_text().ends_with(" · 간조"), "the HUD line follows the cast's tide: %s" % lake.conditions_text())
+	check(lake.conditions_text().ends_with("  간조"), "the HUD line follows the cast's tide: %s" % lake.conditions_text())
 	f.phase = "idle"
 	lake._tick_conditions(0.01)
-	check(f.bite_conditions.tide == "flood" and lake.conditions_text().ends_with(" · 들물"), "the rod at rest takes the flood: %s" % lake.conditions_text())
+	check(f.bite_conditions.tide == "flood" and lake.conditions_text().ends_with("  들물"), "the rod at rest takes the flood: %s" % lake.conditions_text())
 
 	lake._later_notices.clear()
 	lake._later_notices.append(Tides.NEWS.high)
@@ -176,7 +176,7 @@ func lake_checks(folder: String) -> void:
 	check(lake.hud.conditions_label.accessibility_name == "시각과 날씨와 물때", "the HUD line's name says it holds the tide")
 	lake.screen = "pause"
 	lake.picker.refresh()
-	check(lake.picker.hour.text.contains("  ·  %s  ·  " % Tides.word(lake.tide_here())) and lake.picker.hour.text.contains("위아래 키"), "the outing picker names the tide at a sea place: %s" % lake.picker.hour.text)
+	check(lake.picker.hour.text.contains("  %s  " % Tides.word(lake.tide_here())) and lake.picker.hour.text.contains("위아래 키"), "the outing picker names the tide at a sea place: %s" % lake.picker.hour.text)
 
 	lake.notify("다른 소식")
 	lake._drop_notices([Tides.NEWS.ebb])
@@ -191,10 +191,10 @@ func lake_checks(folder: String) -> void:
 	check(f.bite_conditions.get("tide") == Tides.stage_at("open_sea", lake.clock.minute), "the boat's own tide reaches the rod")
 
 	check(lake.travel("sanbit_reservoir"), "the lake travels home")
-	check(not f.bite_conditions.has("tide") and lake.conditions_text().split(" · ").size() == 3, "home again the tide is gone: %s" % str(f.bite_conditions))
+	check(not f.bite_conditions.has("tide") and lake.conditions_text().split("  ").size() == 3, "home again the tide is gone: %s" % str(f.bite_conditions))
 	lake.picker.refresh()
 	var home_line: String = lake.picker.hour.text
-	check(Tides.WORDS.values().all(func(said): return not home_line.contains(said)) and home_line.split("  ·  ").size() == 2, "the picker names no tide at the reservoir: %s" % home_line)
+	check(Tides.WORDS.values().all(func(said): return not home_line.contains(said)) and home_line.ends_with("  위아래 키로 변경"), "the picker names no tide at the reservoir: %s" % home_line)
 	# The widest line the picker can show: every minute of the day with its
 	# own part of the day, then the widest tide and the longer way of saying
 	# how to change the hour (while a line is out).
@@ -211,7 +211,7 @@ func lake_checks(folder: String) -> void:
 		if width.call(stage_word) > width.call(tide_word):
 			tide_word = stage_word
 	var how := "위아래 키로 변경" if width.call("위아래 키로 변경") > width.call("채비 거둔 뒤 변경") else "채비 거둔 뒤 변경"
-	worst += "  ·  %s  ·  %s" % [tide_word, how]
+	worst += "  %s  %s" % [tide_word, how]
 	var worst_width: float = width.call(worst)
 	check(worst_width <= 376.0, "the longest picker line with a tide fits between the arrows: %s, %s px" % [worst, str(worst_width)])
 	lake.free()

@@ -6,7 +6,7 @@ extends RefCounted
 ## Mouse players read "왼쪽 버튼", touch players read "화면".
 
 const STEPS := 5
-const PREFIX := "처음 낚시 %d/%d  ·  "
+const PREFIX := "처음 낚시 %d/%d  "
 
 ## The step a lesson line belongs to, 1 to STEPS, or 0 for no line.
 static func step(phase: String, bail_open: bool) -> int:

@@ -9,13 +9,16 @@ const FONT=preload('res://Gowun.ttf')
 const MapCatalog=preload('res://maps/MapCatalog.gd')
 const GameClock=preload('res://scripts/fishing/GameClock.gd')
 const Tides=preload('res://scripts/fishing/Tides.gd')
+const Weathers=preload('res://scripts/fishing/Weathers.gd')
 const CARD_WIDTH := 540.0
 const CARD_SIDE_PAD := 16.0
-const SPECIES_FONT_SIZE := 18
+const SPECIES_FONT_SIZE := 17
 const SPECIES_EXAMPLES := 5
 var game
 var place_name:=Label.new()
 var region:=Label.new()
+var about:=Label.new()
+var climate:=Label.new()
 var fish:=Label.new()
 var back:=Button.new()
 var next:=Button.new()
@@ -130,15 +133,15 @@ func setup(owner_game) -> void:
 	var chosen_style:=_glass(20,.78,Color('d68917'),3)
 	chosen_style.content_margin_left=CARD_SIDE_PAD
 	chosen_style.content_margin_right=CARD_SIDE_PAD
-	chosen_style.content_margin_top=12
-	chosen_style.content_margin_bottom=14
+	chosen_style.content_margin_top=10
+	chosen_style.content_margin_bottom=10
 	main.add_theme_stylebox_override('panel',chosen_style)
 	main.custom_minimum_size=Vector2(CARD_WIDTH,0)
 	main.size_flags_vertical=Control.SIZE_SHRINK_END
 	var info:=VBoxContainer.new()
 	info.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	info.alignment=BoxContainer.ALIGNMENT_CENTER
-	info.add_theme_constant_override('separation',4)
+	info.add_theme_constant_override('separation',3)
 	main.add_child(info)
 	row.add_child(back)
 	row.add_child(prev_card)
@@ -147,10 +150,10 @@ func setup(owner_game) -> void:
 	row.add_child(next)
 	_thumb.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	_thumb.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_thumb.custom_minimum_size=Vector2(340,170)
+	_thumb.custom_minimum_size=Vector2(300,140)
 	_thumb.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	info.add_child(_thumb)
-	for l in [place_name,region,fish]:
+	for l in [place_name,region,about,climate,fish]:
 		l.add_theme_font_override('font',FONT)
 		l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -186,10 +189,16 @@ func setup(owner_game) -> void:
 	hour_row.add_child(earlier)
 	hour_row.add_child(hour)
 	hour_row.add_child(later)
-	place_name.add_theme_font_size_override('font_size',27)
+	place_name.add_theme_font_size_override('font_size',26)
 	place_name.add_theme_color_override('font_color',Color('fff4dd'))
-	region.add_theme_font_size_override('font_size',17)
+	region.add_theme_font_size_override('font_size',16)
 	region.add_theme_color_override('font_color',Color('ffd38c'))
+	about.add_theme_font_size_override('font_size',15)
+	about.add_theme_color_override('font_color',Color('e5eee9'))
+	about.max_lines_visible=2
+	climate.add_theme_font_size_override('font_size',14)
+	climate.add_theme_color_override('font_color',Color('9fd8cf'))
+	climate.max_lines_visible=2
 	fish.add_theme_font_size_override('font_size',SPECIES_FONT_SIZE)
 	fish.add_theme_color_override('font_color',Color('dce9e5'))
 	go.name='FishHere'
@@ -247,7 +256,12 @@ func refresh() -> void:
 	_next_thumb.texture=card_art(after)
 	_prev_name.text=str(MapCatalog.find(before).get('title',''))
 	_next_name.text=str(MapCatalog.find(after).get('title',''))
-	region.text=place.region+('     ·     불러오는 중' if id!=game.map_id else '')+'     ·     좌우 방향키로 이동'
+	region.text=place.region+('   불러오는 중' if id!=game.map_id else '')+'   좌우 방향키로 이동'
+	about.text=str(place.get('about',''))
+	var weather_now: String=''
+	if id==game.map_id and game.get('weather')!=null:
+		weather_now='현재 날씨 %s  ' % Weathers.word(game.weather.current)
+	climate.text=weather_now+Weathers.climate_text(id)
 	fish.text=_species_line(id)
 	var angler=game.get('f')
 	var resting: bool=angler==null or angler.phase=='idle'
@@ -263,8 +277,8 @@ func _hour_line(resting: bool) -> String:
 	if clock==null: return ''
 	var now:='시간대 %s  %s' % [GameClock.WORDS[clock.period()],clock.text()]
 	var tide:=Tides.word(Tides.stage_at(chosen(),clock.minute))
-	if not tide.is_empty(): now+='  ·  '+tide
-	return now+('  ·  위아래 키로 변경' if resting else '  ·  채비 거둔 뒤 변경')
+	if not tide.is_empty(): now+='  '+tide
+	return now+('  위아래 키로 변경' if resting else '  채비 거둔 뒤 변경')
 
 ## Count all catchable rows; show only complete examples that fit the card.
 func _species_line(id:String) -> String:
@@ -282,7 +296,7 @@ func _species_line(id:String) -> String:
 		if not names.has(fish_name): names.append(fish_name)
 
 	if total==0: return '낚이는 물고기 없음'
-	var count:='낚이는 물고기   ·   발견 %d / %d종' % [caught,total]
+	var count:='낚이는 물고기   발견 %d / %d종' % [caught,total]
 	var examples:=PackedStringArray()
 	var details:=''
 	# Budget from the card minimum, not the Label's size before its first layout.
@@ -290,7 +304,7 @@ func _species_line(id:String) -> String:
 	for fish_name in names:
 		examples.append(fish_name)
 		var more:=total-examples.size()
-		var line:=' · '.join(examples)
+		var line:=', '.join(examples)
 		if more>0: line+=' 외 %d종' % more
 		if FONT.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,SPECIES_FONT_SIZE).x>available:
 			examples.remove_at(examples.size()-1)

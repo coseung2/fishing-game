@@ -168,7 +168,7 @@ func _run() -> void:
 	actor._bite_bait("worm")
 	actor._tell_landing()
 	var root_rule: Dictionary = Styles.STYLES.cypress_bayou.rules[0]
-	_check(notices.size() == 2 and notices[1] == "%s · %s" % [root_rule.title, root_rule.hint], "a cast fished the place's way says so")
+	_check(notices.size() == 2 and notices[1] == "%s. %s" % [root_rule.title, root_rule.hint], "a cast fished the place's way says so")
 	actor._tell_landing()
 	_check(notices.size() == 2, "the same way in the same water is not repeated")
 	actor.rig = "float_shallow"
@@ -176,17 +176,17 @@ func _run() -> void:
 	actor.spot_conditions = {"spot": "edge"}
 	actor._tell_landing()
 	var edge_rule: Dictionary = Styles.STYLES.cypress_bayou.rules[1]
-	_check(notices.size() == 3 and notices[2] == "%s · %s" % [edge_rule.title, edge_rule.hint], "each of a place's ways is told")
+	_check(notices.size() == 3 and notices[2] == "%s. %s" % [edge_rule.title, edge_rule.hint], "each of a place's ways is told")
 	actor.rig = "float_deep"
 	actor._bite_bait("worm")
 	actor._spot_place = "fuji_lake"
 	actor.spot_conditions = {"spot": "deep"}
 	actor._tell_landing()
 	var fuji_rule: Dictionary = Styles.STYLES.fuji_lake.rules[0]
-	_check(notices.size() == 4 and notices[3] == "%s · %s" % [fuji_rule.title, fuji_rule.hint], "fishing a new place its way at once needs no tip")
+	_check(notices.size() == 4 and notices[3] == "%s. %s" % [fuji_rule.title, fuji_rule.hint], "fishing a new place its way at once needs no tip")
 	actor.spot_conditions = {}
 	actor._tell_landing()
-	_check(notices.size() == 5 and notices[4] == "%s · %s" % [Styles.STYLES.fuji_lake.title, Styles.STYLES.fuji_lake.tip],
+	_check(notices.size() == 5 and notices[4] == "%s. %s" % [Styles.STYLES.fuji_lake.title, Styles.STYLES.fuji_lake.tip],
 		"the first landing there not fished its way gets the tip")
 	actor._tell_landing()
 	_check(notices.size() == 5, "open water after that says nothing")
@@ -194,7 +194,7 @@ func _run() -> void:
 	actor._bite_bait("worm")
 	actor._spot_place = "mist_valley"
 	actor._tell_landing()
-	_check(notices.size() == 6 and notices[5] == "%s · %s" % [Styles.STYLES.mist_valley.title, Styles.STYLES.mist_valley.tip],
+	_check(notices.size() == 6 and notices[5] == "%s. %s" % [Styles.STYLES.mist_valley.title, Styles.STYLES.mist_valley.tip],
 		"open water at a new place still gets the tip")
 	actor._spot_place = "cypress_bayou"
 	actor.spot_conditions = {"spot": "dropoff"}
@@ -219,7 +219,7 @@ func _run() -> void:
 	actor._spot_place = "sanbit_reservoir"
 	actor.spot_conditions = {"spot": "deep"}
 	actor._tell_landing()
-	_check(notices.size() == 10 and notices[9] == "%s · %s" % [Spots.SPOTS.deep.title, Spots.SPOTS.deep.hint], "a place without a way tells only the water")
+	_check(notices.size() == 10 and notices[9] == "%s. %s" % [Spots.SPOTS.deep.title, Spots.SPOTS.deep.hint], "a place without a way tells only the water")
 
 	actor.free()
 	print("STYLES_TRIAL: %d checks, %d failures" % [checks, failures])

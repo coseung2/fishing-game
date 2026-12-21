@@ -98,6 +98,25 @@ func weather_checks() -> void:
 	check(not Weathers.possible("casimbu_riffle", Weathers.FOG) and Weathers.possible("mist_valley", Weathers.FOG), "a place can rule a weather out")
 	check(Weathers.table("nowhere") == Weathers.FALLBACK, "an unknown place uses the fallback odds")
 	check(Weathers.word("rain") == "비" and Weathers.word("hail") == "hail", "weather words")
+	var climates := {}
+	for place in MapCatalog.PLACES:
+		var id := str(place.id)
+		var odds := Weathers.table(id)
+		climates[str(odds)] = true
+		var temp := Weathers.water_temp(id)
+		check(temp > 0.0 and temp < 40.0, "%s has a plausible water temperature: %.1f" % [id, temp])
+		var mix := Weathers.odds_text(id)
+		var sum := 0
+		for part in mix.split("  "):
+			var bits := part.split(" ")
+			check(bits.size() == 2 and bits[1].ends_with("%") and not part.contains("·"), "%s names a share: %s" % [id, part])
+			if bits.size() == 2 and bits[1].ends_with("%"):
+				sum += int(bits[1].trim_suffix("%"))
+		check(sum == 100, "%s climate shares add up to 100: %s" % [id, mix])
+		var line := Weathers.climate_text(id)
+		check(line.begins_with("수온 약 ") and line.contains("%") and not line.contains("·"), "%s climate line: %s" % [id, line])
+	check(climates.size() == MapCatalog.PLACES.size(), "each place has its own climate: %d of %d" % [climates.size(), MapCatalog.PLACES.size()])
+	check(Weathers.odds_text("nowhere").contains("맑음") and is_equal_approx(Weathers.water_temp("nowhere"), 15.0), "an unknown place has fallback climate text")
 
 	var stream := RandomNumberGenerator.new()
 	stream.seed = 11
@@ -196,13 +215,13 @@ func lake_checks(folder: String) -> void:
 	await process_frame
 	var f = lake.f
 	check(f.bite_conditions == {"time": "day", "weather": "clear"}, "the rod starts with the day and clear weather: %s" % str(f.bite_conditions))
-	check(lake.conditions_text() == "오전 9:00 · 낮 · 맑음", "the HUD line: %s" % lake.conditions_text())
+	check(lake.conditions_text() == "오전 9:00  낮  맑음", "the HUD line: %s" % lake.conditions_text())
 	check(f._species_pool("worm") == BiteModel.pool(BiteModel.odds(f.catalog, f.species_weights, "worm")), "the first cast draws exactly as before")
 
 	lake.clock.set_minute(1049.0)
 	lake._later_notices.clear()
 	lake._tick_conditions(10.0)
-	check(f.bite_conditions.time == "dusk" and lake.conditions_text().begins_with("오후 5:31 · 저녁"), "evening reaches the rod: %s" % lake.conditions_text())
+	check(f.bite_conditions.time == "dusk" and lake.conditions_text().begins_with("오후 5:31  저녁"), "evening reaches the rod: %s" % lake.conditions_text())
 	check(lake._later_notices.has(LAKE_SCRIPT.PERIOD_NEWS[GameClock.DUSK]), "the evening is announced")
 
 	lake.clock.set_minute(1169.0)
@@ -291,14 +310,14 @@ func lake_checks(folder: String) -> void:
 	lake.clock.start_outing(GameClock.NIGHT)
 	var other_weather := Weathers.RAIN if cast_weather != Weathers.RAIN else Weathers.OVERCAST
 	lake.weather.current = other_weather
-	check(lake.conditions_text() == "%s · 저녁 · %s" % [lake.clock.text(), Weathers.word(cast_weather)], "the HUD line follows the cast: %s" % lake.conditions_text())
+	check(lake.conditions_text() == "%s  저녁  %s" % [lake.clock.text(), Weathers.word(cast_weather)], "the HUD line follows the cast: %s" % lake.conditions_text())
 	lake.screen = "play"
 	lake.hud._process(0.016)
 	check(lake.hud.conditions_label.text == lake.conditions_text() and lake.hud.conditions_label.text.contains("저녁"), "the HUD shows the cast's hour: %s" % lake.hud.conditions_label.text)
 	f.phase = "idle"
 	lake._sync_bite_conditions()
 	lake.hud._process(0.016)
-	check(lake.hud.conditions_label.text == "%s · 밤 · %s" % [lake.clock.text(), Weathers.word(other_weather)], "at rest the HUD and the rod take the hour again: %s" % lake.hud.conditions_label.text)
+	check(lake.hud.conditions_label.text == "%s  밤  %s" % [lake.clock.text(), Weathers.word(other_weather)], "at rest the HUD and the rod take the hour again: %s" % lake.hud.conditions_label.text)
 	check(f.bite_conditions.time == "night" and f.bite_conditions.weather == other_weather, "the rod at rest takes the night and the new weather")
 	lake.screen = "pause"
 	lake.free()

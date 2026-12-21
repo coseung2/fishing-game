@@ -18,7 +18,7 @@ const GameClock=preload('res://scripts/fishing/GameClock.gd')
 const SHOWN_PLACES := 2
 ## A part of the day counts as a good time from this factor up.
 const GOOD := 1.3
-const SEP := '  ·  '
+const SEP := '    '
 
 
 ## Titles of the places where the row can bite. weights_for turns a place's
@@ -119,17 +119,18 @@ static func _time_table(species_id: String) -> Dictionary:
 	return Feeding.GROUPS[group].get('time', {})
 
 
-## "후지 호숫가·솔개 물굽이 외 1곳  ·  새벽·저녁에 잘 물어요", or '' when
-## the species bites nowhere this game can go.
+## "장소 후지산 호숫가, 솔개 강굽이 외 1곳  시간 새벽, 저녁",
+## or '' when the species bites nowhere this game can go. best_times and
+## feeds_strongly still expose whether the time is a strong lift.
 static func line(catalog: Array, row: int, weights_for: Callable = Callable()) -> String:
 	var places := places_for(catalog, row, weights_for)
 	if places.is_empty():
 		return ''
-	var said := '·'.join(places.slice(0, SHOWN_PLACES))
+	var said := '장소 ' + ', '.join(places.slice(0, SHOWN_PLACES))
 	if places.size() > SHOWN_PLACES:
 		said += ' 외 %d곳' % (places.size() - SHOWN_PLACES)
 	var species_id := str(catalog[row].get('species_id', ''))
 	var times := best_times(species_id)
 	if not times.is_empty():
-		said += SEP + ('%s에 잘 물어요' if feeds_strongly(species_id) else '%s에 가장 잘 물어요') % '·'.join(times)
+		said += '  시간 ' + ', '.join(times)
 	return said
