@@ -1,5 +1,7 @@
 # Godot Web 검증
 
+> 출시 대상은 Windows 데스크톱(Forward+) 하나이며 웹 버전은 폐기했다. 아래의 Web 내보내기·Compatibility 단계는 제거 예정 레거시다. 새 작업은 이 단계를 맞추려고 웹 기능을 만들지 않는다.
+
 `fishing_3d`의 **현재 커밋**만 검사한다. 작업 폴더의 미커밋 변경은 검사하지 않으며, `.gitattributes` 또는 `fishing_3d/` 추적 파일에 변경이 있으면 중단한다. 깨끗한 Linux x86-64 체크아웃에서 실행한다. Python 3.11 이상, Git, Git LFS, curl 필요.
 
 ```sh
