@@ -19,7 +19,10 @@ func model(id,x,y,z,span,angle=0.0):
 		var box=mesh.global_transform*mesh.get_aabb()
 		bounds=box if first else bounds.merge(box)
 		first=false
-		mesh.visibility_range_end=55 if span<1.1 else 95
+		mesh.visibility_range_end=10 if span<1.1 else 24
+		mesh.layers=2
+		mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mesh.lod_bias=.24
 		mesh.visibility_range_end_margin=4
 	if first:
 		push_error('Empty scenery: '+id)
@@ -32,6 +35,8 @@ func place(scene):
 	world=scene
 	for item in Props.catalog(): makers[item.id]=item.make
 	# Keep the centre of the deck free for casting and walking.
+	for item in [Vector3(.94,.98,25.3),Vector3(1.02,.79,26.18),Vector3(-.98,.77,25.45),Vector3(-1.04,.8,26.1),Vector3(.92,.72,36.1),Vector3(-.95,.85,35)]:
+		world.solid(item,Vector3(.56,(item.y-.575)*2,.56))
 	prop('fold_chair',.94,.58,25.3,-.28)
 	prop('ice_box',1.02,.58,26.18)
 	prop('rod_pod',.77,.58,23.58)
@@ -62,6 +67,7 @@ func place(scene):
 		var x=-6.0+i*2
 		prop('railing',x,world.height(x,-40),-40)
 		prop('buoy',x+2,0,-31.5)
+	if world.site>=9: return
 	for i in 7: prop('lily_pads',-4-i*1.3,.012,30+sin(i*2.4)*1.52)
 	var local=RandomNumberGenerator.new()
 	local.seed=3251

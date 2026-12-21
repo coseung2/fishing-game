@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cl4fw212ijp5v"
+uid="uid://3h7b4fa0171p"
 path="res://.godot/imported/plastic_crate_01_plastic_crate_01_nor_gl.jpg-60910444574686f4922b701c6015fbd8.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "12958aa6752caa8c1078fd0b0d6d7175"
 }
 
 [deps]
@@ -26,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

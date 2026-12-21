@@ -76,3 +76,7 @@ https://polyhaven.com/a/wooden_ladder
 https://polyhaven.com/a/wooden_lantern_01
 https://polyhaven.com/a/wooden_picnic_table
 https://polyhaven.com/a/wooden_stool_01
+
+World Fish GLB — codepawl, fish-kit method by @nachat_dayo. CC0 1.0. Geometry simplified and repacked. https://huggingface.co/datasets/codepawl/world-fish-glb
+Specimens — ffish.asia / floraZia.com, CC0 1.0. Reduced vertex-colour studies from AllenAI Objaverse. https://sketchfab.com/ffishAsia-and-floraZia · https://huggingface.co/datasets/allenai/objaverse
+https://creativecommons.org/publicdomain/zero/1.0/

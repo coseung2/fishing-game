@@ -33,8 +33,8 @@ func _draw():
 	var x=size.x*.5
 	for i in 80:
 		var alpha=.76*pow(1.-i/80.,1.45)
-		draw_rect(Rect2(0,i*2.5,size.x,2.7),Color(.02,.07,.09,alpha))
-		draw_rect(Rect2(0,size.y-(i+1)*3.5,size.x,3.7),Color(.02,.07,.09,alpha))
+		draw_rect(Rect2(0,i*2.5,size.x,2.5),Color(.02,.07,.09,alpha))
+		draw_rect(Rect2(0,size.y-(i+1)*3.5,size.x,3.5),Color(.02,.07,.09,alpha))
 	var fish=game.f.catalog[int(r.id)]
 	var rarity={'common':'일반','uncommon':'고급','rare':'희귀'}.get(fish.rarity,'일반')
 	label_at(x,52,rarity+('     /     개인 최고 길이' if active_record else ''),21,GOLD)

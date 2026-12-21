@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://drlbwlqh3ellv"
+uid="uid://d302t4jyw143i"
 path="res://.godot/imported/modular_wooden_pier_modular_wooden_pier_poles_diff.jpg-ea04cdf84e69df22feaddeee8edfbe24.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "283816102b5f57dbe4f4c43e697b0a32"
 }
 
 [deps]
@@ -26,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

@@ -22,11 +22,14 @@ func trial():
 			for frame in 1800:
 				var keys=[]
 				if mode==1 and frame%12==0:
+					f.release_rod()
 					match f.tech.move:
 						'run': keys=[KEY_SHIFT]
 						'dive': keys=[KEY_SPACE]
-						'side': keys=[KEY_A if f.tech.heading>0 else KEY_D]
-					for k in [KEY_SHIFT,KEY_A,KEY_D,KEY_SPACE]:
+						'side':
+							f.rod_button(true,lake.p,lake.w)
+							f.sweep_by(-100*f.tech.heading)
+					for k in [KEY_SHIFT,KEY_SPACE]:
 						var e=InputEventKey.new()
 						e.physical_keycode=k
 						e.pressed=k in keys

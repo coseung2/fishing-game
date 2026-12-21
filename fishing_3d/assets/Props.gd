@@ -187,7 +187,7 @@ static func tackle_box():
 
 static func ice_box():
 	var n=Node3D.new()
-	box(n,Vector3(0,.15,0),Vector3(.58,.3,.36),finish('eef1ec',.72))
+	box(n,Vector3(0,.15,0),Vector3(.58,.3,.36),finish('b3b9ad',.78))
 	box(n,Vector3(0,.33,0),Vector3(.6,.06,.38),finish('a9cfe0',.6))
 	for x in [-.24,.24]: tube(n,Vector3(x,.39,0),.03,.012,.012,finish('8a6a45',.9))
 	tube(n,Vector3(0,.42,0),.5,.012,.012,finish('8a6a45',.9),Vector3(0,0,PI/2))
@@ -212,7 +212,8 @@ static func bucket():
 static func fold_chair():
 	var n=Node3D.new()
 	var steel=finish('2b2d2e',.4,.6)
-	var cloth=finish('1f3557',.92)
+	var cloth=ShaderMaterial.new()
+	cloth.shader=preload('res://CanvasSeat.gdshader')
 	for x in [-.2,.2]:
 		for z in [-.18,.18]: tube(n,Vector3(x,.23,z),.46,.012,.012,steel)
 		tube(n,Vector3(x,.53,0),.2,.012,.012,steel)

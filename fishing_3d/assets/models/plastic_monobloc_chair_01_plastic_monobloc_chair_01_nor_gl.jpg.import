@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dm6gy0qtukh5r"
+uid="uid://b5l6ej2y6l5x"
 path="res://.godot/imported/plastic_monobloc_chair_01_plastic_monobloc_chair_01_nor_gl.jpg-979f0e567f1d73326dbdee408f53ce60.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "520a296fad9a409d52767a8fa03593df"
 }
 
 [deps]
@@ -26,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

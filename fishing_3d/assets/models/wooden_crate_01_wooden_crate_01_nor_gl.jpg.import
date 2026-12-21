@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://5n0xvguwp4ko"
+uid="uid://chmufqum4jyvm"
 path="res://.godot/imported/wooden_crate_01_wooden_crate_01_nor_gl.jpg-7b4219864e5c9a6cb3473a829e8e3a0b.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "eb92973d386bdee0de494ad790221d3c"
 }
 
 [deps]
@@ -26,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

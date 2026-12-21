@@ -54,6 +54,21 @@ func _draw():
 	var bottom=Vector2(c.x,size.y-70)
 	var phase=f.phase
 	var t=Time.get_ticks_msec()*.001
+	if phase in ['idle','wait','charge','flight']:
+		var target=f.survey if f.survey>=0 else f.focus
+		var label='수역 조사 완료' if target<0 else ('조사  ' if f.survey>=0 else '목표  ')+f.catalog[target].name.left(16)
+		var bait='B   '+f.bait_names[f.bait]
+		if target>=0:
+			var wanted=f.catalog[target].baits
+			for i in f.baits.size():
+				if f.baits[i] in wanted:
+					bait+='   /   추천 '+f.bait_names[i]
+					break
+		var center=Vector2(158,61)
+		draw_style_box(box,Rect2(18,18,280,86))
+		text(center-Vector2(0,22),game.Waters.MAPS[game.w.site][0]+'    ·    %d / %d'%[f.caught_count(),f.base_count],16)
+		text(center,label,19)
+		text(center+Vector2(0,23),bait,15)
 	if phase=='idle':
 		if game.expire>0:
 			var msg=game.message.text
@@ -90,7 +105,7 @@ func _draw():
 		var q=marker-Vector2(0,60)
 		draw_circle(q,29,DARK)
 		arc(q,34,v,RED if v<.32 else SUN,7)
-		mouse(q,WHITE)
+		text(q,'우클릭',16)
 		draw_arc(q,41+sin(t*11)*5,0,TAU,70,WHITE,2,true)
 	if phase!='fight': return
 	var tech=f.tech
@@ -101,10 +116,10 @@ func _draw():
 	var dir=Vector2.ZERO
 	match tech.move:
 		'side':
-			key='A' if tech.heading>0 else 'D'
+			key='우클릭'
 			dir=Vector2(-tech.heading,0)
 		'run': key='Shift';dir=Vector2.DOWN
-		'dive': key='Space';dir=Vector2.UP
+		'dive': key='우클릭';dir=Vector2.UP
 	if not f.beginner and tension>.82: key='Shift';dir=Vector2.DOWN
 	draw_circle(q,31,DARK)
 	if key=='':
@@ -127,7 +142,8 @@ func _draw():
 	fish(o+Vector2(32,23),WHITE)
 	for i in 24:
 		draw_rect(Rect2(o+Vector2(62+i*12,18),Vector2(10,10)),SEA if i<tech.reserve*.24 else FAINT)
-	text(o+Vector2(399,22),'%.1f m'%(f.state.distance*f.target.distance_to(f.start)/f.initial),20)
+	text(o+Vector2(399,22),'%.1f m'%(game.p.position.distance_to(f.bob)),20)
+	text(o+Vector2(406,63),'드랙 %d'%f.drag_level,15)
 	var origin=o+Vector2(62,80)
 	for i in 3: line(origin-Vector2(0,20*i),origin+Vector2(360,-20*i),FAINT,1)
 	for i in 9: line(origin+Vector2(i*45,-40),origin+Vector2(i*45,0),FAINT,1)

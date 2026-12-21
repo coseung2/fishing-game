@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://db2wgt5nt3p4y"
+uid="uid://dalok7l0gpur8"
 path="res://.godot/imported/wooden_ladder_wooden_ladder_nor_gl.jpg-c69b3f4bfeed9b3c15f639938ff44ae2.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "ba0e18b9fd23119e0f45f0373d167d99"
 }
 
 [deps]
@@ -26,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

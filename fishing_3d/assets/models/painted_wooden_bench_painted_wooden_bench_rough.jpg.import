@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b73t77pd7otfk"
+uid="uid://dmqffmteat8qt"
 path="res://.godot/imported/painted_wooden_bench_painted_wooden_bench_rough.jpg-a9819dc2c09b32b489139589ee772cbe.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "c6b23c186750d0e69437e73ec1db374c"
 }
 
 [deps]
@@ -26,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

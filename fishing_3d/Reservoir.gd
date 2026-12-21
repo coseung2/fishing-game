@@ -1,7 +1,10 @@
 extends Node3D
+const Waters=preload('res://Waters.gd')
+var site=0
 var noise = FastNoiseLite.new()
 var mats = {}
 var trees = []
+var reed_mat=ShaderMaterial.new()
 var sun = DirectionalLight3D.new()
 var water
 func material(hex):
@@ -9,6 +12,9 @@ func material(hex):
 		var m = StandardMaterial3D.new()
 		m.albedo_color = Color(hex)
 		m.roughness = .83
+		if hex in ['b9a264','3f4242','857c65','d8aa57']:
+			m.metallic=.68
+			m.roughness=.32
 		if hex == 'ffcf80':
 			m.emission_enabled = true
 			m.emission = Color('ffb04c')
@@ -19,7 +25,8 @@ func material(hex):
 			m.normal_texture = preload('res://nature/weathered_planksnor_gl.webp')
 			m.uv1_triplanar=true
 			m.uv1_world_triplanar=true
-			m.uv1_scale=Vector3(.23,.34,.41)
+			m.uv1_scale=Vector3(.61,.74,.67)
+			m.roughness_texture=preload('res://assets/materials/distressed_painted_planks_rough.webp')
 			m.albedo_color = Color('cdbaa5').lerp(Color.WHITE,randf()*.52)
 		mats[hex] = m
 	return mats[hex]
@@ -44,44 +51,53 @@ func box(pos,size,hex,collide=false):
 	if collide: solid(pos,size)
 	return draw_mesh(self,g,pos,material(hex))
 func shore(x,z):
-	return Vector2(x,z).length()-37+noise.get_noise_2d(x,z)*minf(9,absf(x)*.83)
+	var width=Waters.MAPS[site][2]
+	var curve=sin(z*.12+site)*minf(8,absf(x)*.45) if width<.6 else 0.0
+	return Vector2((x+curve)/width,z).length()-37+noise.get_noise_2d(x,z)*minf(9,absf(x)*.83)
 func height(x,z):
 	var d = shore(x,z)
 	var h = minf(d*.24,1.25)+maxf(0,d-8)*(.13+.15*noise.get_noise_2d(x*.43,z*.43))+maxf(0,d-29)*(.21+.18*sin(x*.06)+noise.get_noise_2d(x*.32,z*.32)*.33)
 	h += smoothstep(4,21,d)*noise.get_noise_2d(x*2,z*2)*1.8
 	return lerpf(h,.57,1-smoothstep(0,4,maxf(absf(x-4)-8,absf(z-42)-4)))
 func terrain():
-	noise.seed = 1287
+	noise.seed = 1287+site*73
 	noise.frequency = .061
 	var st = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for j in range(241):
-		for i in range(241):
-			var x = i-120
-			var z = j-120
+	for j in range(121):
+		for i in range(121):
+			var x = i*2-120
+			var z = j*2-120
 			var d = shore(x,z)
 			var c = Color('607148').lerp(Color('a48b68'),1-smoothstep(.9,2.2,absf(d-5+sin(x*.3))))
-			if d<2: c=Color('9d8465')
+			if d<2:
+				c=Color('55493b').lerp(Color('9d8465'),smoothstep(-.2,1.55,d))
 			if d>23: c=Color('414e4f')
+			if site>=9: c=Color('a2bed0') if d<20 else Color('72889a')
+			elif site>=5 and d<4: c=Color('e5bb79')
 			var ao = .68+.23*noise.get_noise_2d(x*6,z*6)+randf()*.14
 			if absf(x-8)<4.6 and absf(z-42)<4: ao*=.5
-			st.set_color(c.lerp(Color.WHITE,.55)*ao)
+			var wet=1.0-smoothstep(.04,.38,height(x,z))
+			st.set_color(c.lerp(Color.WHITE,.55-.28*wet)*ao)
 			st.add_vertex(Vector3(x,height(x,z),z))
 			if i>0 and j>0:
-				var t = j*241+i
-				for v in [t-242,t-241,t,t-242,t,t-1]: st.add_index(v)
+				var t = j*121+i
+				for v in [t-122,t-121,t,t-122,t,t-1]: st.add_index(v)
 	st.generate_normals()
 	var mat = StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.albedo_texture=preload('res://nature/forest_floorDiffuse.webp')
+	if site>=9: mat.albedo_color=Color(1.38,1.56,1.82)
 	mat.normal_enabled=true
 	mat.normal_texture=preload('res://nature/forest_floornor_gl.webp')
 	mat.uv1_triplanar=true
 	mat.uv1_world_triplanar=true
 	mat.uv1_scale=Vector3.ONE*.25
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# The mirror is below the shoreline. Never reflect the underside of the terrain.
+	mat.cull_mode = BaseMaterial3D.CULL_BACK
 	var land = draw_mesh(self,st.commit(),Vector3.ZERO,mat)
 	land.create_trimesh_collision()
+	land.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 func pier():
 	solid(Vector3(0,.33,31),Vector3(3,.49,16))
 	for j in range(64):
@@ -150,13 +166,14 @@ func batch(geo,poses,mat):
 	for i in poses.size(): mm.set_instance_transform(i,poses[i])
 	var node=MultiMeshInstance3D.new()
 	node.multimesh=mm
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.material_override=mat
 	add_child(node)
 func forest():
 	var near=[]
 	var far=[]
 	var reeds=[]
-	for i in range(3650):
+	for i in range(3650 if site<5 else (1400 if site<9 else 0)):
 		var x=randf_range(-107,107)
 		var z=randf_range(-107,107)
 		var d=shore(x,z)
@@ -227,15 +244,37 @@ func forest():
 	blade.top_radius=0
 	blade.bottom_radius=.026
 	blade.height=1
-	batch(blade,reeds,material('908147'))
+	reed_mat.shader=preload('res://Reeds.gdshader')
+	batch(blade,reeds,reed_mat)
 func _ready():
-	seed(45678)
+	seed(45678+site*514)
 	terrain()
 	pier()
 	lodge()
 	forest()
 	atmosphere()
+	Waters.extras(self)
 	preload("res://assets/SetDressing.gd").new().place(self)
+	combine_props()
+
+func combine_props():
+	# Merge static primitives by material; leave collision and animated nodes intact.
+	var groups={}
+	for obj in find_children('*','MeshInstance3D',true,false):
+		if not obj.mesh is PrimitiveMesh or not obj.material_override is StandardMaterial3D: continue
+		var key=obj.material_override
+		if not groups.has(key): groups[key]=[]
+		groups[key].append(obj)
+	for mat in groups:
+		if groups[mat].size()<2: continue
+		var st=SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for obj in groups[mat]:
+			st.append_from(obj.mesh,0,global_transform.affine_inverse()*obj.global_transform)
+			obj.queue_free()
+		var merged=draw_mesh(self,st.commit(),Vector3.ZERO,mat)
+		if merged.get_aabb().size.length()<3: merged.layers=2
+
 
 func atmosphere():
 	var env=Environment.new()
@@ -250,21 +289,30 @@ func atmosphere():
 	env.ambient_light_color=Color('c3d2dc')
 	env.ambient_light_energy=.73
 	env.fog_enabled=true
-	env.fog_density=.0056
+	env.fog_density=.0044 if site<9 else .0065
 	env.fog_light_color=Color('97abb4')
 	env.fog_sun_scatter=0
+	env.tonemap_mode=Environment.TONE_MAPPER_AGX
+	if site==4:
+		env.ambient_light_energy=.24
+		env.fog_light_color=Color('344666')
+		env.background_energy_multiplier=.17
+	elif site>=9: env.fog_light_color=Color('b9d5df')
 	add_child(world)
 	sun.rotation_degrees=Vector3(-32,72,0)
 	sun.light_color=Color('ffe3ba')
-	sun.light_energy=1.04
+	sun.light_energy=.21 if site==4 else 1.04
+	if site==4 or site>=9: sun.light_color=Color('bbd7ff')
 	sun.light_angular_distance=.25
 	sun.shadow_enabled=true
-	sun.directional_shadow_max_distance=48
+	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance=32
 	add_child(sun)
 	var g=PlaneMesh.new()
 	g.size=Vector2(110,110)
 	var m=ShaderMaterial.new()
 	m.shader=load('res://Water.gdshader')
+	m.set_shader_parameter('basin',Color(Waters.MAPS[site][3]))
 	water=draw_mesh(self,g,Vector3.ZERO,m)
 
 	water.layers=2

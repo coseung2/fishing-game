@@ -62,8 +62,7 @@ func spray(pos,amount,force):
 		drop[1]=Vector3(randf_range(-1,1),randf_range(.4,2.7),randf_range(-1,1))*force
 		drop[2]=.65
 func ripple(pos):
-	game.ring_at=pos
-	game.ring_time=0
+	game.fx.impact(pos,1.05)
 	spray(pos,42,1.1)
 	if game.audible:
 		game.splash.position=pos

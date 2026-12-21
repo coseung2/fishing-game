@@ -1,6 +1,7 @@
 extends Node3D
 var pieces=[]
 var rod=Node3D.new()
+var crank=Node3D.new()
 var bob=Node3D.new()
 var tip=Marker3D.new()
 var line=MeshInstance3D.new()
@@ -45,6 +46,13 @@ func setup(w,cam):
 		lip.height=.009
 		w.draw_mesh(rod,lip,Vector3(0,-.076,dz),w.material('b9a264')).rotation.x=PI/2
 	sphere(rod,Vector3(0,-.04,-.23),Vector3(.018,.08,.018),'342e27')
+	rod.add_child(crank)
+	crank.position=Vector3(-.051,-.076,-.25)
+	var arm=BoxMesh.new()
+	arm.size=Vector3(.012,.074,.012)
+	w.draw_mesh(crank,arm,Vector3(0,-.037,0),w.material('b9a264')).layers=2
+	sphere(crank,Vector3(-.025,-.074,0),Vector3(.065,.022,.023),'302c27').layers=2
+	sphere(crank,Vector3(.007,0,0),Vector3(.024,.022,.022),'d8aa57').layers=2
 	tip.position.z=-2.08
 	rod.add_child(tip)
 	add_child(bob)
@@ -61,6 +69,7 @@ func setup(w,cam):
 		if child is MeshInstance3D: child.layers=2
 	line.layers=2
 func update_gear(f):
+	if f.winding: crank.rotate_x(-8.*get_physics_process_delta_time())
 	rod.rotation.x=.18+(.91*f.power if f.phase=='charge' else 0.0)+(.24 if f.phase=='fight' and f.held else 0.0)
 	rod.rotation.y=.096
 	var bend=0.0
@@ -90,4 +99,5 @@ func fish(parent,i,_color):
 	var o=preload('res://Specimen.gd').new()
 	parent.add_child(o)
 	o.setup(i)
+	o.set_detail(world.sun.shadow_enabled)
 	return o

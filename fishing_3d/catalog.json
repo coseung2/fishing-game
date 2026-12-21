@@ -34,7 +34,11 @@
     "asset_key": "fish_mid_latitude_minnow_swim",
     "turn_asset_key": "fish_mid_latitude_minnow_turn",
     "fight_asset_key": "fish_mid_latitude_minnow_fight",
-    "asset_status": "local_runtime_sprite_set_generated"
+    "asset_status": "ffish_cc0",
+    "length_cm": 9,
+    "mass_factor": 0.009,
+    "form": 0,
+    "scan": "68c19a6aa4224866a4f4674fbbf03eba"
   },
   {
     "species_id": "mid_latitude_carp",
@@ -71,7 +75,13 @@
     "asset_key": "fish_mid_latitude_carp_swim",
     "turn_asset_key": "fish_mid_latitude_carp_turn",
     "fight_asset_key": "fish_mid_latitude_carp_fight",
-    "asset_status": "local_runtime_sprite_set_generated"
+    "asset_status": "world_fish_cc0",
+    "length_cm": 52,
+    "mass_factor": 0.017,
+    "form": 1,
+    "pack": "cyprinus_carpio",
+    "scientific": "Cyprinus carpio",
+    "max_cm": 120.0
   },
   {
     "species_id": "mid_latitude_catfish",
@@ -108,7 +118,11 @@
     "asset_key": "fish_mid_latitude_catfish_swim",
     "turn_asset_key": "fish_mid_latitude_catfish_turn",
     "fight_asset_key": "fish_mid_latitude_catfish_fight",
-    "asset_status": "local_runtime_sprite_set_generated"
+    "asset_status": "ffish_cc0",
+    "length_cm": 58,
+    "mass_factor": 0.008,
+    "form": 2,
+    "scan": "c7b7b06dcd864db6843f8d2b3bee3f8a"
   },
   {
     "species_id": "mid_latitude_bass",
@@ -145,7 +159,13 @@
     "asset_key": "fish_mid_latitude_bass_swim",
     "turn_asset_key": "fish_mid_latitude_bass_turn",
     "fight_asset_key": "fish_mid_latitude_bass_fight",
-    "asset_status": "local_runtime_sprite_set_generated"
+    "asset_status": "world_fish_cc0",
+    "length_cm": 34,
+    "mass_factor": 0.012,
+    "form": 3,
+    "pack": "dicentrarchus_labrax",
+    "scientific": "Dicentrarchus labrax",
+    "max_cm": 103.0
   },
   {
     "species_id": "mid_latitude_trout_or_salmon",
@@ -182,6 +202,3050 @@
     "asset_key": "fish_mid_latitude_trout_or_salmon_swim",
     "turn_asset_key": "fish_mid_latitude_trout_or_salmon_turn",
     "fight_asset_key": "fish_mid_latitude_trout_or_salmon_fight",
-    "asset_status": "local_runtime_sprite_set_generated"
+    "asset_status": "world_fish_cc0",
+    "length_cm": 40,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "oncorhynchus_mykiss",
+    "scientific": "Oncorhynchus mykiss",
+    "max_cm": 122.0
+  },
+  {
+    "species_id": "equatorial_piranha",
+    "name": "피라냐",
+    "region_key": "equatorial",
+    "habitats": [
+      "jungle_river",
+      "mangrove_channel",
+      "coral_lagoon",
+      "tropical_breakwater"
+    ],
+    "baits": [
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "uncommon",
+    "value": 38,
+    "appeal": 6,
+    "color": "#c84f3f",
+    "speed": 1.35,
+    "difficulty": 46,
+    "pattern": "erratic",
+    "depth_min": 0.4,
+    "depth_max": 4.0,
+    "body_group": "minnow_like",
+    "genes": {
+      "body_color": "#c84f3f",
+      "pattern": "spots",
+      "tail_type": "round",
+      "fin_type": "short",
+      "shine": "none"
+    },
+    "asset_key": "fish_equatorial_piranha_swim",
+    "turn_asset_key": "fish_equatorial_piranha_turn",
+    "fight_asset_key": "fish_equatorial_piranha_fight",
+    "asset_status": "world_fish_cc0",
+    "length_cm": 23,
+    "mass_factor": 0.021,
+    "form": 1,
+    "pack": "pygocentrus_nattereri",
+    "scientific": "Pygocentrus nattereri",
+    "max_cm": 50.0
+  },
+  {
+    "species_id": "equatorial_arowana",
+    "name": "아로와나",
+    "region_key": "equatorial",
+    "habitats": [
+      "jungle_river",
+      "mangrove_channel",
+      "coral_lagoon",
+      "tropical_breakwater"
+    ],
+    "baits": [
+      "lure",
+      "worm"
+    ],
+    "rarity": "rare",
+    "value": 76,
+    "appeal": 12,
+    "color": "#d9b35f",
+    "speed": 1.05,
+    "difficulty": 62,
+    "pattern": "surface_hookset",
+    "depth_min": 2.3,
+    "depth_max": 5.9,
+    "body_group": "carp_like",
+    "genes": {
+      "body_color": "#d9b35f",
+      "pattern": "gradient",
+      "tail_type": "fan",
+      "fin_type": "short",
+      "shine": "silver"
+    },
+    "asset_key": "fish_equatorial_arowana_swim",
+    "turn_asset_key": "fish_equatorial_arowana_turn",
+    "fight_asset_key": "fish_equatorial_arowana_fight",
+    "asset_status": "world_fish_cc0",
+    "length_cm": 59,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "scleropages_formosus",
+    "scientific": "Scleropages formosus",
+    "max_cm": 90.0
+  },
+  {
+    "species_id": "equatorial_tropical_catfish",
+    "name": "열대 메기",
+    "region_key": "equatorial",
+    "habitats": [
+      "jungle_river",
+      "mangrove_channel",
+      "coral_lagoon",
+      "tropical_breakwater"
+    ],
+    "baits": [
+      "minnow",
+      "shrimp"
+    ],
+    "rarity": "rare",
+    "value": 68,
+    "appeal": 11,
+    "color": "#4b6c4f",
+    "speed": 0.62,
+    "difficulty": 58,
+    "pattern": "dive",
+    "depth_min": 4.2,
+    "depth_max": 7.8,
+    "body_group": "catfish_like",
+    "genes": {
+      "body_color": "#4b6c4f",
+      "pattern": "gradient",
+      "tail_type": "round",
+      "fin_type": "long",
+      "shine": "silver"
+    },
+    "asset_key": "fish_equatorial_tropical_catfish_swim",
+    "turn_asset_key": "fish_equatorial_tropical_catfish_turn",
+    "fight_asset_key": "fish_equatorial_tropical_catfish_fight",
+    "asset_status": "world_fish_cc0",
+    "length_cm": 73,
+    "mass_factor": 0.009,
+    "form": 2,
+    "pack": "pangasianodon_gigas",
+    "scientific": "Pangasianodon gigas",
+    "max_cm": 300.0
+  },
+  {
+    "species_id": "equatorial_barracuda",
+    "name": "바라쿠다",
+    "region_key": "equatorial",
+    "habitats": [
+      "jungle_river",
+      "mangrove_channel",
+      "coral_lagoon",
+      "tropical_breakwater"
+    ],
+    "baits": [
+      "lure",
+      "minnow"
+    ],
+    "rarity": "rare",
+    "value": 88,
+    "appeal": 14,
+    "color": "#8fb6bd",
+    "speed": 1.55,
+    "difficulty": 74,
+    "pattern": "dash",
+    "depth_min": 6.11,
+    "depth_max": 9.7,
+    "body_group": "minnow_like",
+    "genes": {
+      "body_color": "#8fb6bd",
+      "pattern": "stripes",
+      "tail_type": "fork",
+      "fin_type": "short",
+      "shine": "silver"
+    },
+    "asset_key": "fish_equatorial_barracuda_swim",
+    "turn_asset_key": "fish_equatorial_barracuda_turn",
+    "fight_asset_key": "fish_equatorial_barracuda_fight",
+    "asset_status": "world_fish_cc0",
+    "length_cm": 85,
+    "mass_factor": 0.006,
+    "form": 0,
+    "pack": "sphyraena_barracuda",
+    "scientific": "Sphyraena barracuda",
+    "max_cm": 200.0
+  },
+  {
+    "species_id": "equatorial_reef_rarefish",
+    "name": "블루탱",
+    "region_key": "equatorial",
+    "habitats": [
+      "jungle_river",
+      "mangrove_channel",
+      "coral_lagoon",
+      "tropical_breakwater"
+    ],
+    "baits": [
+      "shrimp",
+      "lure"
+    ],
+    "rarity": "legend",
+    "value": 160,
+    "appeal": 26,
+    "color": "#f06da8",
+    "speed": 1.1,
+    "difficulty": 86,
+    "pattern": "erratic",
+    "depth_min": 8.01,
+    "depth_max": 11.61,
+    "body_group": "carp_like",
+    "genes": {
+      "body_color": "#f06da8",
+      "pattern": "spots",
+      "tail_type": "round",
+      "fin_type": "veil",
+      "shine": "rainbow"
+    },
+    "asset_key": "fish_equatorial_reef_rarefish_swim",
+    "turn_asset_key": "fish_equatorial_reef_rarefish_turn",
+    "fight_asset_key": "fish_equatorial_reef_rarefish_fight",
+    "asset_status": "world_fish_cc0",
+    "length_cm": 19,
+    "mass_factor": 0.018,
+    "form": 3,
+    "pack": "paracanthurus_hepatus",
+    "scientific": "Paracanthurus hepatus",
+    "max_cm": 31.0
+  },
+  {
+    "species_id": "polar_smelt",
+    "name": "빙어",
+    "region_key": "polar",
+    "habitats": [
+      "ice_lake",
+      "glacier_coast",
+      "snow_river",
+      "polar_harbor",
+      "deep_cold_sea"
+    ],
+    "baits": [
+      "worm"
+    ],
+    "rarity": "common",
+    "value": 10,
+    "appeal": 2,
+    "color": "#dce9ed",
+    "speed": 0.95,
+    "difficulty": 22,
+    "pattern": "small_bite",
+    "depth_min": 1.0,
+    "depth_max": 6.89,
+    "body_group": "minnow_like",
+    "genes": {
+      "body_color": "#dce9ed",
+      "pattern": "spots",
+      "tail_type": "round",
+      "fin_type": "short",
+      "shine": "none"
+    },
+    "asset_key": "fish_polar_smelt_swim",
+    "turn_asset_key": "fish_polar_smelt_turn",
+    "fight_asset_key": "fish_polar_smelt_fight",
+    "asset_status": "ffish_cc0",
+    "length_cm": 13,
+    "mass_factor": 0.008,
+    "form": 0,
+    "scan": "1e5430e9353a4f38915c18c9eebdb40b"
+  },
+  {
+    "species_id": "polar_cold_trout",
+    "name": "한랭 송어",
+    "region_key": "polar",
+    "habitats": [
+      "ice_lake",
+      "glacier_coast",
+      "snow_river",
+      "polar_harbor",
+      "deep_cold_sea"
+    ],
+    "baits": [
+      "lure",
+      "worm"
+    ],
+    "rarity": "uncommon",
+    "value": 45,
+    "appeal": 7,
+    "color": "#8eb3c4",
+    "speed": 1.12,
+    "difficulty": 50,
+    "pattern": "stamina",
+    "depth_min": 4.12,
+    "depth_max": 10.01,
+    "body_group": "minnow_like",
+    "genes": {
+      "body_color": "#8eb3c4",
+      "pattern": "stripes",
+      "tail_type": "round",
+      "fin_type": "short",
+      "shine": "none"
+    },
+    "asset_key": "fish_polar_cold_trout_swim",
+    "turn_asset_key": "fish_polar_cold_trout_turn",
+    "fight_asset_key": "fish_polar_cold_trout_fight",
+    "asset_status": "world_fish_cc0",
+    "length_cm": 46,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "salvelinus_alpinus",
+    "scientific": "Salvelinus alpinus",
+    "max_cm": 107.0
+  },
+  {
+    "species_id": "polar_cod",
+    "name": "대구",
+    "region_key": "polar",
+    "habitats": [
+      "ice_lake",
+      "glacier_coast",
+      "snow_river",
+      "polar_harbor",
+      "deep_cold_sea"
+    ],
+    "baits": [
+      "minnow",
+      "shrimp"
+    ],
+    "rarity": "rare",
+    "value": 84,
+    "appeal": 12,
+    "color": "#b8b3a4",
+    "speed": 0.78,
+    "difficulty": 66,
+    "pattern": "dive",
+    "depth_min": 7.23,
+    "depth_max": 13.12,
+    "body_group": "catfish_like",
+    "genes": {
+      "body_color": "#b8b3a4",
+      "pattern": "gradient",
+      "tail_type": "round",
+      "fin_type": "long",
+      "shine": "silver"
+    },
+    "asset_key": "fish_polar_cod_swim",
+    "turn_asset_key": "fish_polar_cod_turn",
+    "fight_asset_key": "fish_polar_cod_fight",
+    "asset_status": "world_fish_cc0",
+    "length_cm": 64,
+    "mass_factor": 0.01,
+    "form": 3,
+    "pack": "gadus_morhua",
+    "scientific": "Gadus morhua",
+    "max_cm": 200.0
+  },
+  {
+    "species_id": "polar_halibut",
+    "name": "넙치",
+    "region_key": "polar",
+    "habitats": [
+      "ice_lake",
+      "glacier_coast",
+      "snow_river",
+      "polar_harbor",
+      "deep_cold_sea"
+    ],
+    "baits": [
+      "minnow",
+      "shrimp"
+    ],
+    "rarity": "rare",
+    "value": 96,
+    "appeal": 14,
+    "color": "#8f8b7b",
+    "speed": 0.62,
+    "difficulty": 74,
+    "pattern": "slack_bait",
+    "depth_min": 10.35,
+    "depth_max": 16.24,
+    "body_group": "catfish_like",
+    "genes": {
+      "body_color": "#8f8b7b",
+      "pattern": "gradient",
+      "tail_type": "round",
+      "fin_type": "long",
+      "shine": "silver"
+    },
+    "asset_key": "fish_polar_halibut_swim",
+    "turn_asset_key": "fish_polar_halibut_turn",
+    "fight_asset_key": "fish_polar_halibut_fight",
+    "asset_status": "world_fish_cc0",
+    "length_cm": 39,
+    "mass_factor": 0.014,
+    "form": 1,
+    "pack": "hippoglossus_hippoglossus",
+    "scientific": "Hippoglossus hippoglossus",
+    "max_cm": 470.0
+  },
+  {
+    "species_id": "polar_polar_rare_largefish",
+    "name": "그린란드상어",
+    "region_key": "polar",
+    "habitats": [
+      "ice_lake",
+      "glacier_coast",
+      "snow_river",
+      "polar_harbor",
+      "deep_cold_sea"
+    ],
+    "baits": [
+      "minnow",
+      "lure"
+    ],
+    "rarity": "legend",
+    "value": 180,
+    "appeal": 28,
+    "color": "#d6f3ff",
+    "speed": 1.0,
+    "difficulty": 92,
+    "pattern": "long_fight",
+    "depth_min": 13.46,
+    "depth_max": 19.35,
+    "body_group": "carp_like",
+    "genes": {
+      "body_color": "#d6f3ff",
+      "pattern": "gradient",
+      "tail_type": "fork",
+      "fin_type": "veil",
+      "shine": "rainbow"
+    },
+    "asset_key": "fish_polar_polar_rare_largefish_swim",
+    "turn_asset_key": "fish_polar_polar_rare_largefish_turn",
+    "fight_asset_key": "fish_polar_polar_rare_largefish_fight",
+    "asset_status": "world_fish_cc0",
+    "length_cm": 106,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "somniosus_microcephalus",
+    "scientific": "Somniosus microcephalus",
+    "max_cm": 427.0
+  },
+  {
+    "species_id": "abyssobrotula_galatheae",
+    "name": "갈라테아첨치",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 3110,
+    "depth_max": 7965,
+    "difficulty": 21,
+    "speed": 1.0,
+    "pattern": "steady",
+    "rarity": "rare",
+    "length_cm": 11.22,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "abyssobrotula_galatheae",
+    "scientific": "Abyssobrotula galatheae",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 16.5
+  },
+  {
+    "species_id": "alepisaurus_ferox",
+    "name": "긴코창꼬치",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 0,
+    "depth_max": 1830,
+    "difficulty": 43,
+    "speed": 1.12,
+    "pattern": "dive",
+    "rarity": "rare",
+    "length_cm": 146.2,
+    "mass_factor": 0.009999999999999998,
+    "form": 4,
+    "pack": "alepisaurus_ferox",
+    "scientific": "Alepisaurus ferox",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 215.0
+  },
+  {
+    "species_id": "amia_calva",
+    "name": "보우핀",
+    "sites": [
+      4
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 10,
+    "difficulty": 34,
+    "speed": 1.24,
+    "pattern": "dash",
+    "rarity": "uncommon",
+    "length_cm": 74.12,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "amia_calva",
+    "scientific": "Amia calva",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 109.0
+  },
+  {
+    "species_id": "anabas_testudineus",
+    "name": "등목어",
+    "sites": [
+      5
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 10,
+    "difficulty": 23,
+    "speed": 1.3599999999999999,
+    "pattern": "pattern_shift",
+    "rarity": "common",
+    "length_cm": 17.0,
+    "mass_factor": 0.012,
+    "form": 4,
+    "pack": "anabas_testudineus",
+    "scientific": "Anabas testudineus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 25.0
+  },
+  {
+    "species_id": "anarhichas_lupus",
+    "name": "대서양늑대고기",
+    "sites": [
+      3
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 1,
+    "depth_max": 600,
+    "difficulty": 38,
+    "speed": 1.48,
+    "pattern": "steady",
+    "rarity": "uncommon",
+    "length_cm": 102.0,
+    "mass_factor": 0.013,
+    "form": 4,
+    "pack": "anarhichas_lupus",
+    "scientific": "Anarhichas lupus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 150.0
+  },
+  {
+    "species_id": "anoplogaster_cornuta",
+    "name": "팽투스",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 2,
+    "depth_max": 4992,
+    "difficulty": 21,
+    "speed": 1.6,
+    "pattern": "dive",
+    "rarity": "rare",
+    "length_cm": 12.24,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "anoplogaster_cornuta",
+    "scientific": "Anoplogaster cornuta",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 18.0
+  },
+  {
+    "species_id": "argyropelecus_aculeatus",
+    "name": "손도끼고기",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 100,
+    "depth_max": 2056,
+    "difficulty": 19,
+    "speed": 1.72,
+    "pattern": "dash",
+    "rarity": "rare",
+    "length_cm": 5.64,
+    "mass_factor": 0.009999999999999998,
+    "form": 4,
+    "pack": "argyropelecus_aculeatus",
+    "scientific": "Argyropelecus aculeatus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 8.300000190734863
+  },
+  {
+    "species_id": "arothron_hispidus",
+    "name": "흰점복",
+    "sites": [
+      7
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 1,
+    "depth_max": 50,
+    "difficulty": 27,
+    "speed": 1.0,
+    "pattern": "pattern_shift",
+    "rarity": "common",
+    "length_cm": 34.0,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "arothron_hispidus",
+    "scientific": "Arothron hispidus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 50.0
+  },
+  {
+    "species_id": "balistoides_conspicillum",
+    "name": "광대쥐치",
+    "sites": [
+      7
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 1,
+    "depth_max": 75,
+    "difficulty": 27,
+    "speed": 1.12,
+    "pattern": "steady",
+    "rarity": "common",
+    "length_cm": 34.0,
+    "mass_factor": 0.012,
+    "form": 4,
+    "pack": "balistoides_conspicillum",
+    "scientific": "Balistoides conspicillum",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 50.0
+  },
+  {
+    "species_id": "bathypterois_grallator",
+    "name": "삼발이고기",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 878,
+    "depth_max": 4720,
+    "difficulty": 26,
+    "speed": 1.24,
+    "pattern": "dive",
+    "rarity": "rare",
+    "length_cm": 29.51,
+    "mass_factor": 0.013,
+    "form": 4,
+    "pack": "bathypterois_grallator",
+    "scientific": "Bathypterois grallator",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 43.400001525878906
+  },
+  {
+    "species_id": "beryx_decadactylus",
+    "name": "금눈돔",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 110,
+    "depth_max": 1300,
+    "difficulty": 34,
+    "speed": 1.3599999999999999,
+    "pattern": "dash",
+    "rarity": "rare",
+    "length_cm": 68.0,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "beryx_decadactylus",
+    "scientific": "Beryx decadactylus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 100.0
+  },
+  {
+    "species_id": "betta_splendens",
+    "name": "베타",
+    "sites": [
+      5
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 10,
+    "difficulty": 18,
+    "speed": 1.48,
+    "pattern": "pattern_shift",
+    "rarity": "common",
+    "length_cm": 4.42,
+    "mass_factor": 0.009999999999999998,
+    "form": 4,
+    "pack": "betta_splendens",
+    "scientific": "Betta splendens",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 6.5
+  },
+  {
+    "species_id": "boreogadus_saida",
+    "name": "북극대구",
+    "sites": [
+      10
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 1383,
+    "difficulty": 26,
+    "speed": 1.6,
+    "pattern": "steady",
+    "rarity": "common",
+    "length_cm": 27.2,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "boreogadus_saida",
+    "scientific": "Boreogadus saida",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 40.0
+  },
+  {
+    "species_id": "caranx_ignobilis",
+    "name": "무명갈전갱이",
+    "sites": [
+      8
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 10,
+    "depth_max": 188,
+    "difficulty": 40,
+    "speed": 1.72,
+    "pattern": "dive",
+    "rarity": "uncommon",
+    "length_cm": 115.6,
+    "mass_factor": 0.012,
+    "form": 4,
+    "pack": "caranx_ignobilis",
+    "scientific": "Caranx ignobilis",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 170.0
+  },
+  {
+    "species_id": "carassius_auratus",
+    "name": "금붕어",
+    "sites": [
+      4
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 20,
+    "difficulty": 27,
+    "speed": 1.0,
+    "pattern": "dash",
+    "rarity": "common",
+    "length_cm": 32.64,
+    "mass_factor": 0.013,
+    "form": 4,
+    "pack": "carassius_auratus",
+    "scientific": "Carassius auratus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 48.0
+  },
+  {
+    "species_id": "carcharodon_carcharias",
+    "name": "백상아리",
+    "sites": [
+      10
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 1280,
+    "difficulty": 55,
+    "speed": 1.12,
+    "pattern": "pattern_shift",
+    "rarity": "rare",
+    "length_cm": 180,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "carcharodon_carcharias",
+    "scientific": "Carcharodon carcharias",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 640.0
+  },
+  {
+    "species_id": "chaenocephalus_aceratus",
+    "name": "검은지느러미빙어",
+    "sites": [
+      10
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 5,
+    "depth_max": 770,
+    "difficulty": 30,
+    "speed": 1.24,
+    "pattern": "steady",
+    "rarity": "uncommon",
+    "length_cm": 48.96,
+    "mass_factor": 0.009999999999999998,
+    "form": 4,
+    "pack": "chaenocephalus_aceratus",
+    "scientific": "Chaenocephalus aceratus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 72.0
+  },
+  {
+    "species_id": "chaetodon_auriga",
+    "name": "실나비고기",
+    "sites": [
+      7
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 60,
+    "difficulty": 23,
+    "speed": 1.3599999999999999,
+    "pattern": "dive",
+    "rarity": "common",
+    "length_cm": 17.0,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "chaetodon_auriga",
+    "scientific": "Chaetodon auriga",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 25.0
+  },
+  {
+    "species_id": "channa_argus",
+    "name": "가물치",
+    "sites": [
+      0
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 10,
+    "difficulty": 34,
+    "speed": 1.48,
+    "pattern": "dash",
+    "rarity": "uncommon",
+    "length_cm": 68.0,
+    "mass_factor": 0.012,
+    "form": 4,
+    "pack": "channa_argus",
+    "scientific": "Channa argus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 100.0
+  },
+  {
+    "species_id": "chauliodus_sloani",
+    "name": "바이퍼피시",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 200,
+    "depth_max": 4700,
+    "difficulty": 25,
+    "speed": 1.6,
+    "pattern": "pattern_shift",
+    "rarity": "rare",
+    "length_cm": 23.8,
+    "mass_factor": 0.013,
+    "form": 4,
+    "pack": "chauliodus_sloani",
+    "scientific": "Chauliodus sloani",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 35.0
+  },
+  {
+    "species_id": "cheilinus_undulatus",
+    "name": "나폴레옹피시",
+    "sites": [
+      7
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 100,
+    "difficulty": 44,
+    "speed": 1.72,
+    "pattern": "steady",
+    "rarity": "rare",
+    "length_cm": 155.72,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "cheilinus_undulatus",
+    "scientific": "Cheilinus undulatus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 229.0
+  },
+  {
+    "species_id": "chimaera_monstrosa",
+    "name": "토끼고기",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 40,
+    "depth_max": 1400,
+    "difficulty": 38,
+    "speed": 1.0,
+    "pattern": "dive",
+    "rarity": "rare",
+    "length_cm": 102.0,
+    "mass_factor": 0.009999999999999998,
+    "form": 4,
+    "pack": "chimaera_monstrosa",
+    "scientific": "Chimaera monstrosa",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 150.0
+  },
+  {
+    "species_id": "chlamydoselachus_anguineus",
+    "name": "주름상어",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 0,
+    "depth_max": 1570,
+    "difficulty": 42,
+    "speed": 1.12,
+    "pattern": "dash",
+    "rarity": "rare",
+    "length_cm": 136.0,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "chlamydoselachus_anguineus",
+    "scientific": "Chlamydoselachus anguineus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 200.0
+  },
+  {
+    "species_id": "clupea_harengus",
+    "name": "대서양청어",
+    "sites": [
+      10
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 364,
+    "difficulty": 27,
+    "speed": 1.24,
+    "pattern": "pattern_shift",
+    "rarity": "common",
+    "length_cm": 30.6,
+    "mass_factor": 0.012,
+    "form": 4,
+    "pack": "clupea_harengus",
+    "scientific": "Clupea harengus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 45.0
+  },
+  {
+    "species_id": "coryphaena_hippurus",
+    "name": "만새기",
+    "sites": [
+      3
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 85,
+    "difficulty": 43,
+    "speed": 1.3599999999999999,
+    "pattern": "steady",
+    "rarity": "rare",
+    "length_cm": 142.8,
+    "mass_factor": 0.013,
+    "form": 4,
+    "pack": "coryphaena_hippurus",
+    "scientific": "Coryphaena hippurus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 210.0
+  },
+  {
+    "species_id": "coryphaenoides_armatus",
+    "name": "심해꼬리민태",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 282,
+    "depth_max": 5180,
+    "difficulty": 34,
+    "speed": 1.48,
+    "pattern": "dive",
+    "rarity": "rare",
+    "length_cm": 69.36,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "coryphaenoides_armatus",
+    "scientific": "Coryphaenoides armatus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 102.0
+  },
+  {
+    "species_id": "danio_rerio",
+    "name": "제브라다니오",
+    "sites": [
+      5
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 10,
+    "difficulty": 17,
+    "speed": 1.72,
+    "pattern": "pattern_shift",
+    "rarity": "common",
+    "length_cm": 2.58,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "danio_rerio",
+    "scientific": "Danio rerio",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 3.799999952316284
+  },
+  {
+    "species_id": "diodon_holocanthus",
+    "name": "가시복",
+    "sites": [
+      7
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 2,
+    "depth_max": 200,
+    "difficulty": 27,
+    "speed": 1.12,
+    "pattern": "dive",
+    "rarity": "common",
+    "length_cm": 34.0,
+    "mass_factor": 0.013,
+    "form": 4,
+    "pack": "diodon_holocanthus",
+    "scientific": "Diodon holocanthus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 50.0
+  },
+  {
+    "species_id": "dissostichus_eleginoides",
+    "name": "파타고니아이빨고기",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 2144,
+    "difficulty": 43,
+    "speed": 1.24,
+    "pattern": "dash",
+    "rarity": "rare",
+    "length_cm": 146.2,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "dissostichus_eleginoides",
+    "scientific": "Dissostichus eleginoides",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 215.0
+  },
+  {
+    "species_id": "epinephelus_lanceolatus",
+    "name": "대왕바리",
+    "sites": [
+      7
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 1,
+    "depth_max": 200,
+    "difficulty": 47,
+    "speed": 1.3599999999999999,
+    "pattern": "pattern_shift",
+    "rarity": "rare",
+    "length_cm": 180,
+    "mass_factor": 0.009999999999999998,
+    "form": 4,
+    "pack": "epinephelus_lanceolatus",
+    "scientific": "Epinephelus lanceolatus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 270.0
+  },
+  {
+    "species_id": "esox_lucius",
+    "name": "강꼬치고기",
+    "sites": [
+      4
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 30,
+    "difficulty": 37,
+    "speed": 1.48,
+    "pattern": "steady",
+    "rarity": "uncommon",
+    "length_cm": 93.16,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "esox_lucius",
+    "scientific": "Esox lucius",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 137.0
+  },
+  {
+    "species_id": "exocoetus_volitans",
+    "name": "날치",
+    "sites": [
+      8
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 20,
+    "difficulty": 24,
+    "speed": 1.6,
+    "pattern": "dive",
+    "rarity": "common",
+    "length_cm": 20.4,
+    "mass_factor": 0.012,
+    "form": 4,
+    "pack": "exocoetus_volitans",
+    "scientific": "Exocoetus volitans",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 30.0
+  },
+  {
+    "species_id": "galeocerdo_cuvier",
+    "name": "뱀상어",
+    "sites": [
+      10
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 800,
+    "difficulty": 55,
+    "speed": 1.0,
+    "pattern": "pattern_shift",
+    "rarity": "rare",
+    "length_cm": 180,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "galeocerdo_cuvier",
+    "scientific": "Galeocerdo cuvier",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 750.0
+  },
+  {
+    "species_id": "gnathonemus_petersii",
+    "name": "코끼리코고기",
+    "sites": [
+      5
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 10,
+    "difficulty": 25,
+    "speed": 1.12,
+    "pattern": "steady",
+    "rarity": "common",
+    "length_cm": 23.8,
+    "mass_factor": 0.009999999999999998,
+    "form": 4,
+    "pack": "gnathonemus_petersii",
+    "scientific": "Gnathonemus petersii",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 35.0
+  },
+  {
+    "species_id": "heterodontus_portusjacksoni",
+    "name": "포트잭슨상어",
+    "sites": [
+      8
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 0,
+    "depth_max": 275,
+    "difficulty": 39,
+    "speed": 1.24,
+    "pattern": "dive",
+    "rarity": "uncommon",
+    "length_cm": 112.2,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "heterodontus_portusjacksoni",
+    "scientific": "Heterodontus portusjacksoni",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 165.0
+  },
+  {
+    "species_id": "himantolophus_groenlandicus",
+    "name": "초롱아귀",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 1830,
+    "difficulty": 17,
+    "speed": 1.3599999999999999,
+    "pattern": "dash",
+    "rarity": "rare",
+    "length_cm": 2.72,
+    "mass_factor": 0.012,
+    "form": 4,
+    "pack": "himantolophus_groenlandicus",
+    "scientific": "Himantolophus groenlandicus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 4.0
+  },
+  {
+    "species_id": "hippocampus_kuda",
+    "name": "점해마",
+    "sites": [
+      7
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 68,
+    "difficulty": 24,
+    "speed": 1.48,
+    "pattern": "pattern_shift",
+    "rarity": "common",
+    "length_cm": 20.4,
+    "mass_factor": 0.013,
+    "form": 4,
+    "pack": "hippocampus_kuda",
+    "scientific": "Hippocampus kuda",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 30.0
+  },
+  {
+    "species_id": "hoplostethus_atlanticus",
+    "name": "오렌지러피",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 180,
+    "depth_max": 1809,
+    "difficulty": 31,
+    "speed": 1.72,
+    "pattern": "dive",
+    "rarity": "rare",
+    "length_cm": 51.0,
+    "mass_factor": 0.009999999999999998,
+    "form": 4,
+    "pack": "hoplostethus_atlanticus",
+    "scientific": "Hoplostethus atlanticus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 75.0
+  },
+  {
+    "species_id": "hucho_hucho",
+    "name": "다뉴브연어",
+    "sites": [
+      1
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 10,
+    "difficulty": 38,
+    "speed": 1.0,
+    "pattern": "dash",
+    "rarity": "uncommon",
+    "length_cm": 102.0,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "hucho_hucho",
+    "scientific": "Hucho hucho",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 150.0
+  },
+  {
+    "species_id": "huso_huso",
+    "name": "벨루가철갑상어",
+    "sites": [
+      2
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 70,
+    "depth_max": 180,
+    "difficulty": 55,
+    "speed": 1.12,
+    "pattern": "pattern_shift",
+    "rarity": "rare",
+    "length_cm": 180,
+    "mass_factor": 0.012,
+    "form": 4,
+    "pack": "huso_huso",
+    "scientific": "Huso huso",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 800.0
+  },
+  {
+    "species_id": "ipnops_murrayi",
+    "name": "그리드아이",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 1789,
+    "depth_max": 3477,
+    "difficulty": 20,
+    "speed": 1.24,
+    "pattern": "steady",
+    "rarity": "rare",
+    "length_cm": 8.98,
+    "mass_factor": 0.013,
+    "form": 4,
+    "pack": "ipnops_murrayi",
+    "scientific": "Ipnops murrayi",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 13.199999809265137
+  },
+  {
+    "species_id": "istiophorus_platypterus",
+    "name": "돛새치",
+    "sites": [
+      8
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 200,
+    "difficulty": 52,
+    "speed": 1.3599999999999999,
+    "pattern": "dive",
+    "rarity": "rare",
+    "length_cm": 180,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "istiophorus_platypterus",
+    "scientific": "Istiophorus platypterus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 348.0
+  },
+  {
+    "species_id": "katsuwonus_pelamis",
+    "name": "가다랑어",
+    "sites": [
+      12
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 0,
+    "depth_max": 260,
+    "difficulty": 35,
+    "speed": 1.48,
+    "pattern": "dash",
+    "rarity": "uncommon",
+    "length_cm": 74.8,
+    "mass_factor": 0.009999999999999998,
+    "form": 4,
+    "pack": "katsuwonus_pelamis",
+    "scientific": "Katsuwonus pelamis",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 110.0
+  },
+  {
+    "species_id": "lampris_guttatus",
+    "name": "붉평치",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 10,
+    "difficulty": 34,
+    "speed": 1.6,
+    "pattern": "pattern_shift",
+    "rarity": "rare",
+    "length_cm": 68.34,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "lampris_guttatus",
+    "scientific": "Lampris guttatus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 100.5
+  },
+  {
+    "species_id": "lates_niloticus",
+    "name": "나일농어",
+    "sites": [
+      5
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 10,
+    "depth_max": 60,
+    "difficulty": 42,
+    "speed": 1.72,
+    "pattern": "steady",
+    "rarity": "rare",
+    "length_cm": 136.0,
+    "mass_factor": 0.012,
+    "form": 4,
+    "pack": "lates_niloticus",
+    "scientific": "Lates niloticus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 200.0
+  },
+  {
+    "species_id": "latimeria_chalumnae",
+    "name": "실러캔스",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 150,
+    "depth_max": 700,
+    "difficulty": 40,
+    "speed": 1.0,
+    "pattern": "dive",
+    "rarity": "rare",
+    "length_cm": 114.24,
+    "mass_factor": 0.013,
+    "form": 4,
+    "pack": "latimeria_chalumnae",
+    "scientific": "Latimeria chalumnae",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 168.0
+  },
+  {
+    "species_id": "lepisosteus_osseus",
+    "name": "긴코가아",
+    "sites": [
+      4
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 10,
+    "difficulty": 42,
+    "speed": 1.12,
+    "pattern": "dash",
+    "rarity": "rare",
+    "length_cm": 136.0,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "lepisosteus_osseus",
+    "scientific": "Lepisosteus osseus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 200.0
+  },
+  {
+    "species_id": "lepomis_macrochirus",
+    "name": "블루길",
+    "sites": [
+      0
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 10,
+    "difficulty": 26,
+    "speed": 1.24,
+    "pattern": "pattern_shift",
+    "rarity": "common",
+    "length_cm": 27.88,
+    "mass_factor": 0.009999999999999998,
+    "form": 4,
+    "pack": "lepomis_macrochirus",
+    "scientific": "Lepomis macrochirus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 41.0
+  },
+  {
+    "species_id": "lophius_piscatorius",
+    "name": "아귀",
+    "sites": [
+      3
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 20,
+    "depth_max": 1000,
+    "difficulty": 42,
+    "speed": 1.3599999999999999,
+    "pattern": "steady",
+    "rarity": "rare",
+    "length_cm": 136.0,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "lophius_piscatorius",
+    "scientific": "Lophius piscatorius",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 200.0
+  },
+  {
+    "species_id": "lutjanus_kasmira",
+    "name": "청줄퉁돔",
+    "sites": [
+      7
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 3,
+    "depth_max": 265,
+    "difficulty": 26,
+    "speed": 1.48,
+    "pattern": "dive",
+    "rarity": "common",
+    "length_cm": 27.2,
+    "mass_factor": 0.012,
+    "form": 4,
+    "pack": "lutjanus_kasmira",
+    "scientific": "Lutjanus kasmira",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 40.0
+  },
+  {
+    "species_id": "maccullochella_peelii",
+    "name": "머리대구",
+    "sites": [
+      0
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 5,
+    "difficulty": 41,
+    "speed": 1.6,
+    "pattern": "dash",
+    "rarity": "uncommon",
+    "length_cm": 122.4,
+    "mass_factor": 0.013,
+    "form": 4,
+    "pack": "maccullochella_peelii",
+    "scientific": "Maccullochella peelii",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 180.0
+  },
+  {
+    "species_id": "macropinna_microstoma",
+    "name": "통안어",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 16,
+    "depth_max": 1267,
+    "difficulty": 21,
+    "speed": 1.72,
+    "pattern": "pattern_shift",
+    "rarity": "rare",
+    "length_cm": 10.2,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "macropinna_microstoma",
+    "scientific": "Macropinna microstoma",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 15.0
+  },
+  {
+    "species_id": "makaira_nigricans",
+    "name": "청새치",
+    "sites": [
+      3
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 1000,
+    "difficulty": 55,
+    "speed": 1.0,
+    "pattern": "steady",
+    "rarity": "rare",
+    "length_cm": 180,
+    "mass_factor": 0.009999999999999998,
+    "form": 4,
+    "pack": "makaira_nigricans",
+    "scientific": "Makaira nigricans",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 500.0
+  },
+  {
+    "species_id": "malacosteus_niger",
+    "name": "신호등고기",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 500,
+    "depth_max": 3886,
+    "difficulty": 23,
+    "speed": 1.12,
+    "pattern": "dive",
+    "rarity": "rare",
+    "length_cm": 17.41,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "malacosteus_niger",
+    "scientific": "Malacosteus niger",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 25.600000381469727
+  },
+  {
+    "species_id": "maylandia_zebra",
+    "name": "제브라시클리드",
+    "sites": [
+      5
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 6,
+    "depth_max": 28,
+    "difficulty": 20,
+    "speed": 1.24,
+    "pattern": "dash",
+    "rarity": "common",
+    "length_cm": 7.68,
+    "mass_factor": 0.012,
+    "form": 4,
+    "pack": "maylandia_zebra",
+    "scientific": "Maylandia zebra",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 11.300000190734863
+  },
+  {
+    "species_id": "melanotaenia_boesemani",
+    "name": "보에세마니무지개어",
+    "sites": [
+      5
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 10,
+    "difficulty": 19,
+    "speed": 1.3599999999999999,
+    "pattern": "pattern_shift",
+    "rarity": "common",
+    "length_cm": 6.12,
+    "mass_factor": 0.013,
+    "form": 4,
+    "pack": "melanotaenia_boesemani",
+    "scientific": "Melanotaenia boesemani",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 9.0
+  },
+  {
+    "species_id": "micropterus_salmoides",
+    "name": "큰입배스",
+    "sites": [
+      0
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 6,
+    "difficulty": 33,
+    "speed": 1.48,
+    "pattern": "steady",
+    "rarity": "uncommon",
+    "length_cm": 65.96,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "micropterus_salmoides",
+    "scientific": "Micropterus salmoides",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 97.0
+  },
+  {
+    "species_id": "mitsukurina_owstoni",
+    "name": "마귀상어",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 30,
+    "depth_max": 1300,
+    "difficulty": 55,
+    "speed": 1.6,
+    "pattern": "dive",
+    "rarity": "rare",
+    "length_cm": 180,
+    "mass_factor": 0.009999999999999998,
+    "form": 4,
+    "pack": "mitsukurina_owstoni",
+    "scientific": "Mitsukurina owstoni",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 617.0
+  },
+  {
+    "species_id": "mobula_birostris",
+    "name": "대왕쥐가오리",
+    "sites": [
+      12
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 1000,
+    "difficulty": 55,
+    "speed": 1.72,
+    "pattern": "dash",
+    "rarity": "rare",
+    "length_cm": 180,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "mobula_birostris",
+    "scientific": "Mobula birostris",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 910.0
+  },
+  {
+    "species_id": "mola_mola",
+    "name": "개복치",
+    "sites": [
+      10
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 30,
+    "depth_max": 1515,
+    "difficulty": 51,
+    "speed": 1.0,
+    "pattern": "pattern_shift",
+    "rarity": "rare",
+    "length_cm": 180,
+    "mass_factor": 0.012,
+    "form": 4,
+    "pack": "mola_mola",
+    "scientific": "Mola mola",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 333.0
+  },
+  {
+    "species_id": "mustelus_mustelus",
+    "name": "민무늬까치상어",
+    "sites": [
+      3
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 5,
+    "depth_max": 624,
+    "difficulty": 42,
+    "speed": 1.12,
+    "pattern": "steady",
+    "rarity": "rare",
+    "length_cm": 136.0,
+    "mass_factor": 0.013,
+    "form": 4,
+    "pack": "mustelus_mustelus",
+    "scientific": "Mustelus mustelus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 200.0
+  },
+  {
+    "species_id": "myctophum_punctatum",
+    "name": "점샛비늘치",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 1000,
+    "difficulty": 19,
+    "speed": 1.24,
+    "pattern": "dive",
+    "rarity": "rare",
+    "length_cm": 7.48,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "myctophum_punctatum",
+    "scientific": "Myctophum punctatum",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 11.0
+  },
+  {
+    "species_id": "neoceratodus_forsteri",
+    "name": "호주폐어",
+    "sites": [
+      5
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 10,
+    "difficulty": 40,
+    "speed": 1.3599999999999999,
+    "pattern": "dash",
+    "rarity": "uncommon",
+    "length_cm": 115.6,
+    "mass_factor": 0.009999999999999998,
+    "form": 4,
+    "pack": "neoceratodus_forsteri",
+    "scientific": "Neoceratodus forsteri",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 170.0
+  },
+  {
+    "species_id": "odonus_niger",
+    "name": "붉은이빨쥐치",
+    "sites": [
+      7
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 5,
+    "depth_max": 110,
+    "difficulty": 27,
+    "speed": 1.48,
+    "pattern": "pattern_shift",
+    "rarity": "common",
+    "length_cm": 34.0,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "odonus_niger",
+    "scientific": "Odonus niger",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 50.0
+  },
+  {
+    "species_id": "oncorhynchus_nerka",
+    "name": "홍연어",
+    "sites": [
+      11
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 250,
+    "difficulty": 32,
+    "speed": 1.72,
+    "pattern": "dive",
+    "rarity": "uncommon",
+    "length_cm": 57.12,
+    "mass_factor": 0.013,
+    "form": 4,
+    "pack": "oncorhynchus_nerka",
+    "scientific": "Oncorhynchus nerka",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 84.0
+  },
+  {
+    "species_id": "opisthoproctus_soleatus",
+    "name": "배럴아이",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 300,
+    "depth_max": 800,
+    "difficulty": 19,
+    "speed": 1.0,
+    "pattern": "dash",
+    "rarity": "rare",
+    "length_cm": 7.14,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "opisthoproctus_soleatus",
+    "scientific": "Opisthoproctus soleatus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 10.5
+  },
+  {
+    "species_id": "oreochromis_niloticus",
+    "name": "나일틸라피아",
+    "sites": [
+      5
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 20,
+    "difficulty": 29,
+    "speed": 1.12,
+    "pattern": "pattern_shift",
+    "rarity": "common",
+    "length_cm": 40.8,
+    "mass_factor": 0.009999999999999998,
+    "form": 4,
+    "pack": "oreochromis_niloticus",
+    "scientific": "Oreochromis niloticus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 60.0
+  },
+  {
+    "species_id": "osphronemus_goramy",
+    "name": "자이언트구라미",
+    "sites": [
+      5
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 10,
+    "depth_max": 10,
+    "difficulty": 30,
+    "speed": 1.24,
+    "pattern": "steady",
+    "rarity": "uncommon",
+    "length_cm": 47.6,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "osphronemus_goramy",
+    "scientific": "Osphronemus goramy",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 70.0
+  },
+  {
+    "species_id": "ostracion_cubicum",
+    "name": "노란거북복",
+    "sites": [
+      7
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 1,
+    "depth_max": 280,
+    "difficulty": 27,
+    "speed": 1.3599999999999999,
+    "pattern": "dive",
+    "rarity": "common",
+    "length_cm": 30.6,
+    "mass_factor": 0.012,
+    "form": 4,
+    "pack": "ostracion_cubicum",
+    "scientific": "Ostracion cubicum",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 45.0
+  },
+  {
+    "species_id": "pagothenia_borchgrevinki",
+    "name": "남극암치",
+    "sites": [
+      10
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 550,
+    "difficulty": 24,
+    "speed": 1.48,
+    "pattern": "dash",
+    "rarity": "common",
+    "length_cm": 19.04,
+    "mass_factor": 0.013,
+    "form": 4,
+    "pack": "pagothenia_borchgrevinki",
+    "scientific": "Pagothenia borchgrevinki",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 28.0
+  },
+  {
+    "species_id": "pagrus_major",
+    "name": "참돔",
+    "sites": [
+      10
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 10,
+    "depth_max": 200,
+    "difficulty": 34,
+    "speed": 1.6,
+    "pattern": "pattern_shift",
+    "rarity": "uncommon",
+    "length_cm": 68.0,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "pagrus_major",
+    "scientific": "Pagrus major",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 100.0
+  },
+  {
+    "species_id": "paracheirodon_innesi",
+    "name": "네온테트라",
+    "sites": [
+      5
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 10,
+    "difficulty": 16,
+    "speed": 1.12,
+    "pattern": "dash",
+    "rarity": "common",
+    "length_cm": 1.51,
+    "mass_factor": 0.012,
+    "form": 4,
+    "pack": "paracheirodon_innesi",
+    "scientific": "Paracheirodon innesi",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 2.2200000286102295
+  },
+  {
+    "species_id": "perca_fluviatilis",
+    "name": "유럽퍼치",
+    "sites": [
+      2
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 1,
+    "depth_max": 30,
+    "difficulty": 29,
+    "speed": 1.24,
+    "pattern": "pattern_shift",
+    "rarity": "common",
+    "length_cm": 40.8,
+    "mass_factor": 0.013,
+    "form": 4,
+    "pack": "perca_fluviatilis",
+    "scientific": "Perca fluviatilis",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 60.0
+  },
+  {
+    "species_id": "platax_teira",
+    "name": "제비활치",
+    "sites": [
+      7
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 3,
+    "depth_max": 25,
+    "difficulty": 30,
+    "speed": 1.3599999999999999,
+    "pattern": "steady",
+    "rarity": "uncommon",
+    "length_cm": 47.6,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "platax_teira",
+    "scientific": "Platax teira",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 70.0
+  },
+  {
+    "species_id": "poecilia_reticulata",
+    "name": "구피",
+    "sites": [
+      5
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 10,
+    "difficulty": 17,
+    "speed": 1.48,
+    "pattern": "dive",
+    "rarity": "common",
+    "length_cm": 3.4,
+    "mass_factor": 0.009999999999999998,
+    "form": 4,
+    "pack": "poecilia_reticulata",
+    "scientific": "Poecilia reticulata",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 5.0
+  },
+  {
+    "species_id": "polyodon_spathula",
+    "name": "미시시피주걱철갑상어",
+    "sites": [
+      2
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 2,
+    "depth_max": 10,
+    "difficulty": 44,
+    "speed": 1.6,
+    "pattern": "dash",
+    "rarity": "rare",
+    "length_cm": 150.28,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "polyodon_spathula",
+    "scientific": "Polyodon spathula",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 221.0
+  },
+  {
+    "species_id": "polypterus_senegalus",
+    "name": "세네갈비처",
+    "sites": [
+      5
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 10,
+    "difficulty": 30,
+    "speed": 1.72,
+    "pattern": "pattern_shift",
+    "rarity": "uncommon",
+    "length_cm": 47.6,
+    "mass_factor": 0.012,
+    "form": 4,
+    "pack": "polypterus_senegalus",
+    "scientific": "Polypterus senegalus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 70.0
+  },
+  {
+    "species_id": "pomacanthus_imperator",
+    "name": "황제엔젤피시",
+    "sites": [
+      7
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 1,
+    "depth_max": 100,
+    "difficulty": 26,
+    "speed": 1.0,
+    "pattern": "steady",
+    "rarity": "common",
+    "length_cm": 27.2,
+    "mass_factor": 0.013,
+    "form": 4,
+    "pack": "pomacanthus_imperator",
+    "scientific": "Pomacanthus imperator",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 40.0
+  },
+  {
+    "species_id": "prionace_glauca",
+    "name": "청새리상어",
+    "sites": [
+      8
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 0,
+    "depth_max": 1082,
+    "difficulty": 55,
+    "speed": 1.12,
+    "pattern": "dive",
+    "rarity": "rare",
+    "length_cm": 180,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "prionace_glauca",
+    "scientific": "Prionace glauca",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 400.0
+  },
+  {
+    "species_id": "protopterus_annectens",
+    "name": "서아프리카폐어",
+    "sites": [
+      5
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 10,
+    "difficulty": 34,
+    "speed": 1.24,
+    "pattern": "dash",
+    "rarity": "uncommon",
+    "length_cm": 68.0,
+    "mass_factor": 0.009999999999999998,
+    "form": 4,
+    "pack": "protopterus_annectens",
+    "scientific": "Protopterus annectens",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 100.0
+  },
+  {
+    "species_id": "psychrolutes_marcidus",
+    "name": "블롭피시",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 600,
+    "depth_max": 1200,
+    "difficulty": 24,
+    "speed": 1.3599999999999999,
+    "pattern": "pattern_shift",
+    "rarity": "rare",
+    "length_cm": 20.4,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "psychrolutes_marcidus",
+    "scientific": "Psychrolutes marcidus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 30.0
+  },
+  {
+    "species_id": "pterois_volitans",
+    "name": "쏠배감펭",
+    "sites": [
+      7
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 2,
+    "depth_max": 55,
+    "difficulty": 27,
+    "speed": 1.48,
+    "pattern": "steady",
+    "rarity": "common",
+    "length_cm": 31.08,
+    "mass_factor": 0.012,
+    "form": 4,
+    "pack": "pterois_volitans",
+    "scientific": "Pterois volitans",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 45.70000076293945
+  },
+  {
+    "species_id": "pterophyllum_scalare",
+    "name": "담수엔젤피시",
+    "sites": [
+      5
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 10,
+    "difficulty": 19,
+    "speed": 1.6,
+    "pattern": "dive",
+    "rarity": "common",
+    "length_cm": 7.14,
+    "mass_factor": 0.013,
+    "form": 4,
+    "pack": "pterophyllum_scalare",
+    "scientific": "Pterophyllum scalare",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 10.5
+  },
+  {
+    "species_id": "pygoplites_diacanthus",
+    "name": "리갈엔젤피시",
+    "sites": [
+      7
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 0,
+    "depth_max": 110,
+    "difficulty": 23,
+    "speed": 1.0,
+    "pattern": "pattern_shift",
+    "rarity": "common",
+    "length_cm": 17.0,
+    "mass_factor": 0.009999999999999998,
+    "form": 4,
+    "pack": "pygoplites_diacanthus",
+    "scientific": "Pygoplites diacanthus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 25.0
+  },
+  {
+    "species_id": "rachycentron_canadum",
+    "name": "날새기",
+    "sites": [
+      3
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 1200,
+    "difficulty": 42,
+    "speed": 1.12,
+    "pattern": "steady",
+    "rarity": "rare",
+    "length_cm": 136.0,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "rachycentron_canadum",
+    "scientific": "Rachycentron canadum",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 200.0
+  },
+  {
+    "species_id": "raja_clavata",
+    "name": "가시가오리",
+    "sites": [
+      6
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 5,
+    "depth_max": 1020,
+    "difficulty": 34,
+    "speed": 1.24,
+    "pattern": "dive",
+    "rarity": "uncommon",
+    "length_cm": 71.4,
+    "mass_factor": 0.012,
+    "form": 4,
+    "pack": "raja_clavata",
+    "scientific": "Raja clavata",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 105.0
+  },
+  {
+    "species_id": "regalecus_glesne",
+    "name": "산갈치",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 20,
+    "depth_max": 1000,
+    "difficulty": 55,
+    "speed": 1.3599999999999999,
+    "pattern": "dash",
+    "rarity": "rare",
+    "length_cm": 180,
+    "mass_factor": 0.013,
+    "form": 4,
+    "pack": "regalecus_glesne",
+    "scientific": "Regalecus glesne",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 800.0
+  },
+  {
+    "species_id": "rhincodon_typus",
+    "name": "고래상어",
+    "sites": [
+      10
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 1928,
+    "difficulty": 55,
+    "speed": 1.48,
+    "pattern": "pattern_shift",
+    "rarity": "rare",
+    "length_cm": 180,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "rhincodon_typus",
+    "scientific": "Rhincodon typus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 1700.0
+  },
+  {
+    "species_id": "rutilus_rutilus",
+    "name": "로치",
+    "sites": [
+      0
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 15,
+    "depth_max": 10,
+    "difficulty": 27,
+    "speed": 1.6,
+    "pattern": "steady",
+    "rarity": "common",
+    "length_cm": 34.14,
+    "mass_factor": 0.009999999999999998,
+    "form": 4,
+    "pack": "rutilus_rutilus",
+    "scientific": "Rutilus rutilus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 50.20000076293945
+  },
+  {
+    "species_id": "salmo_salar",
+    "name": "대서양연어",
+    "sites": [
+      11
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 0,
+    "depth_max": 210,
+    "difficulty": 38,
+    "speed": 1.72,
+    "pattern": "dive",
+    "rarity": "uncommon",
+    "length_cm": 102.0,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "salmo_salar",
+    "scientific": "Salmo salar",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 150.0
+  },
+  {
+    "species_id": "salmo_trutta",
+    "name": "갈색송어",
+    "sites": [
+      1
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 28,
+    "difficulty": 37,
+    "speed": 1.0,
+    "pattern": "dash",
+    "rarity": "uncommon",
+    "length_cm": 95.2,
+    "mass_factor": 0.012,
+    "form": 4,
+    "pack": "salmo_trutta",
+    "scientific": "Salmo trutta",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 140.0
+  },
+  {
+    "species_id": "sardina_pilchardus",
+    "name": "유럽정어리",
+    "sites": [
+      3
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 10,
+    "depth_max": 100,
+    "difficulty": 24,
+    "speed": 1.24,
+    "pattern": "steady",
+    "rarity": "common",
+    "length_cm": 18.7,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "sardina_pilchardus",
+    "scientific": "Sardina pilchardus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 27.5
+  },
+  {
+    "species_id": "scomber_scombrus",
+    "name": "대서양고등어",
+    "sites": [
+      12
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 1000,
+    "difficulty": 29,
+    "speed": 1.48,
+    "pattern": "dash",
+    "rarity": "common",
+    "length_cm": 40.8,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "scomber_scombrus",
+    "scientific": "Scomber scombrus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 60.0
+  },
+  {
+    "species_id": "scophthalmus_maximus",
+    "name": "터봇",
+    "sites": [
+      10
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 20,
+    "depth_max": 70,
+    "difficulty": 34,
+    "speed": 1.6,
+    "pattern": "pattern_shift",
+    "rarity": "uncommon",
+    "length_cm": 68.0,
+    "mass_factor": 0.012,
+    "form": 4,
+    "pack": "scophthalmus_maximus",
+    "scientific": "Scophthalmus maximus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 100.0
+  },
+  {
+    "species_id": "sebastes_norvegicus",
+    "name": "황금볼락",
+    "sites": [
+      3
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 100,
+    "depth_max": 1000,
+    "difficulty": 34,
+    "speed": 1.72,
+    "pattern": "steady",
+    "rarity": "uncommon",
+    "length_cm": 68.0,
+    "mass_factor": 0.013,
+    "form": 4,
+    "pack": "sebastes_norvegicus",
+    "scientific": "Sebastes norvegicus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 100.0
+  },
+  {
+    "species_id": "silurus_glanis",
+    "name": "유럽메기",
+    "sites": [
+      0
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 30,
+    "difficulty": 47,
+    "speed": 1.0,
+    "pattern": "dive",
+    "rarity": "rare",
+    "length_cm": 180,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "silurus_glanis",
+    "scientific": "Silurus glanis",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 273.0
+  },
+  {
+    "species_id": "sparus_aurata",
+    "name": "금빛도미",
+    "sites": [
+      10
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 1,
+    "depth_max": 150,
+    "difficulty": 30,
+    "speed": 1.24,
+    "pattern": "pattern_shift",
+    "rarity": "uncommon",
+    "length_cm": 47.6,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "sparus_aurata",
+    "scientific": "Sparus aurata",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 70.0
+  },
+  {
+    "species_id": "sphyrna_mokarran",
+    "name": "큰귀상어",
+    "sites": [
+      8
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 1,
+    "depth_max": 300,
+    "difficulty": 55,
+    "speed": 1.48,
+    "pattern": "dive",
+    "rarity": "rare",
+    "length_cm": 180,
+    "mass_factor": 0.013,
+    "form": 4,
+    "pack": "sphyrna_mokarran",
+    "scientific": "Sphyrna mokarran",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 610.0
+  },
+  {
+    "species_id": "stomias_boa",
+    "name": "보아드래곤피시",
+    "sites": [
+      13
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 200,
+    "depth_max": 2173,
+    "difficulty": 24,
+    "speed": 1.6,
+    "pattern": "dash",
+    "rarity": "rare",
+    "length_cm": 21.9,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "stomias_boa",
+    "scientific": "Stomias boa",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 32.20000076293945
+  },
+  {
+    "species_id": "symphysodon_aequifasciatus",
+    "name": "블루디스커스",
+    "sites": [
+      5
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 10,
+    "difficulty": 20,
+    "speed": 1.72,
+    "pattern": "pattern_shift",
+    "rarity": "common",
+    "length_cm": 9.32,
+    "mass_factor": 0.009999999999999998,
+    "form": 4,
+    "pack": "symphysodon_aequifasciatus",
+    "scientific": "Symphysodon aequifasciatus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 13.699999809265137
+  },
+  {
+    "species_id": "synchiropus_splendidus",
+    "name": "만다린피시",
+    "sites": [
+      7
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 1,
+    "depth_max": 18,
+    "difficulty": 18,
+    "speed": 1.0,
+    "pattern": "steady",
+    "rarity": "common",
+    "length_cm": 4.76,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "synchiropus_splendidus",
+    "scientific": "Synchiropus splendidus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 7.0
+  },
+  {
+    "species_id": "takifugu_rubripes",
+    "name": "자주복",
+    "sites": [
+      8
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 10,
+    "difficulty": 31,
+    "speed": 1.12,
+    "pattern": "dive",
+    "rarity": "uncommon",
+    "length_cm": 54.4,
+    "mass_factor": 0.012,
+    "form": 4,
+    "pack": "takifugu_rubripes",
+    "scientific": "Takifugu rubripes",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 80.0
+  },
+  {
+    "species_id": "thunnus_albacares",
+    "name": "황다랑어",
+    "sites": [
+      12
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 1,
+    "depth_max": 1602,
+    "difficulty": 45,
+    "speed": 1.24,
+    "pattern": "dash",
+    "rarity": "rare",
+    "length_cm": 162.52,
+    "mass_factor": 0.013,
+    "form": 4,
+    "pack": "thunnus_albacares",
+    "scientific": "Thunnus albacares",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 239.0
+  },
+  {
+    "species_id": "thymallus_thymallus",
+    "name": "그레일링",
+    "sites": [
+      1
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 15,
+    "depth_max": 10,
+    "difficulty": 29,
+    "speed": 1.3599999999999999,
+    "pattern": "pattern_shift",
+    "rarity": "common",
+    "length_cm": 40.8,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "thymallus_thymallus",
+    "scientific": "Thymallus thymallus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 60.0
+  },
+  {
+    "species_id": "torpedo_marmorata",
+    "name": "대리석전기가오리",
+    "sites": [
+      3
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 2,
+    "depth_max": 370,
+    "difficulty": 34,
+    "speed": 1.48,
+    "pattern": "steady",
+    "rarity": "uncommon",
+    "length_cm": 68.0,
+    "mass_factor": 0.009999999999999998,
+    "form": 4,
+    "pack": "torpedo_marmorata",
+    "scientific": "Torpedo marmorata",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 100.0
+  },
+  {
+    "species_id": "toxotes_jaculatrix",
+    "name": "물총고기",
+    "sites": [
+      6
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 0,
+    "depth_max": 10,
+    "difficulty": 24,
+    "speed": 1.6,
+    "pattern": "dive",
+    "rarity": "common",
+    "length_cm": 20.4,
+    "mass_factor": 0.011,
+    "form": 4,
+    "pack": "toxotes_jaculatrix",
+    "scientific": "Toxotes jaculatrix",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 30.0
+  },
+  {
+    "species_id": "xiphias_gladius",
+    "name": "황새치",
+    "sites": [
+      12
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "shrimp"
+    ],
+    "depth_min": 0,
+    "depth_max": 2878,
+    "difficulty": 55,
+    "speed": 1.72,
+    "pattern": "dash",
+    "rarity": "rare",
+    "length_cm": 180,
+    "mass_factor": 0.012,
+    "form": 4,
+    "pack": "xiphias_gladius",
+    "scientific": "Xiphias gladius",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 455.0
+  },
+  {
+    "species_id": "zanclus_cornutus",
+    "name": "깃대돔",
+    "sites": [
+      7
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "lure"
+    ],
+    "depth_min": 0,
+    "depth_max": 182,
+    "difficulty": 23,
+    "speed": 1.0,
+    "pattern": "pattern_shift",
+    "rarity": "common",
+    "length_cm": 15.64,
+    "mass_factor": 0.013,
+    "form": 4,
+    "pack": "zanclus_cornutus",
+    "scientific": "Zanclus cornutus",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 23.0
+  },
+  {
+    "species_id": "zebrasoma_flavescens",
+    "name": "옐로탱",
+    "sites": [
+      7
+    ],
+    "color": "#86b6b1",
+    "baits": [
+      "worm"
+    ],
+    "depth_min": 2,
+    "depth_max": 46,
+    "difficulty": 22,
+    "speed": 1.12,
+    "pattern": "steady",
+    "rarity": "common",
+    "length_cm": 13.6,
+    "mass_factor": 0.009,
+    "form": 4,
+    "pack": "zebrasoma_flavescens",
+    "scientific": "Zebrasoma flavescens",
+    "asset_status": "world_fish_cc0",
+    "max_cm": 20.0
   }
 ]

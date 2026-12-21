@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bdc8tw4c1wn6h"
+uid="uid://dgp0714e4d3pl"
 path="res://.godot/imported/rock_09_rock_09_rough.jpg-893160d1a30412612c06044d3446e37a.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "7cb0e078c40dfed2002ec599dbae5b18"
 }
 
 [deps]
@@ -26,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
