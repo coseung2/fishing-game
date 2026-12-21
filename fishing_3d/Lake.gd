@@ -89,6 +89,8 @@ const TackleSounds=preload('res://scripts/audio/TackleSounds.gd')
 var tackle_audio=AudioStreamPlayer.new()
 var spool_audio=AudioStreamPlayer.new()
 var spool=TackleSounds.new()
+var drive_audio:=AudioStreamPlayer.new()
+var _next_tooth:=0.0
 ## The last rod or line sound: TackleSounds.STRIKE, SNAP, REEL, DRAG or nothing.
 var tackle_news:=StringName()
 var _tackle_clips:={}
@@ -190,7 +192,9 @@ func _ready():
 	add_child(splash)
 	tackle_audio.volume_db=-8
 	add_child(tackle_audio)
-	spool_audio.volume_db=-14
+	drive_audio.volume_db=-11
+	add_child(drive_audio)
+	spool_audio.volume_db=-8
 	add_child(spool_audio)
 	add_child(audio)
 	chime.volume_db=-9
@@ -975,7 +979,8 @@ func _layout_bail() -> void:
 	_refresh_bail()
 
 func _refresh_bail() -> void:
-	bail_control.visible=screen=='play'
+	# Keep the clickable control in drag/touch mode; V still works while locked.
+	bail_control.visible=screen=='play' and not (pointer.mode=='locked' and not _pointer_touch and not f.bail_open and f.phase in ['wait','bite','fight'])
 	if not bail_control.visible: return
 	var caption: String
 	if f.phase=='flight':
@@ -1529,6 +1534,7 @@ func _physics_process(dt):
 			splash.pitch_scale=randf_range(1.05,1.3)
 			splash.play()
 	_tackle_sounds(last)
+	_drive_sound(dt)
 	w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
 	if audible:
 		var land=smoothstep(-1.0,8.0,w.shore(p.position.x,p.position.z))
@@ -1583,6 +1589,19 @@ func _tackle_sounds(last:String) -> void:
 		kind=spool.feed(float(f.state.get('distance',0.0)))
 	_play_tackle(kind)
 
+# The crank keeps turning even when a fish takes as much line as we wind.
+func _drive_sound(dt:float) -> void:
+	if not audible or f.phase!='fight' or not f.tech.winding or f.bail_open:
+		_next_tooth=0.0
+		if drive_audio.playing: drive_audio.stop()
+		return
+	_next_tooth-=dt
+	if _next_tooth>0.0: return
+	_next_tooth+=.1 # eight pulses per turn at 1.25 turns/s
+	drive_audio.stream=tackle_clip(TackleSounds.DRIVE)
+	drive_audio.pitch_scale=lerpf(1.12,.89,clampf(f.state.tension/100.0,0,1))
+	drive_audio.play()
+
 func _play_tackle(kind:StringName) -> void:
 	if kind==StringName(): return
 	tackle_news=kind
@@ -1609,6 +1628,8 @@ func set_audio(enabled):
 		chime.stop()
 		tackle_audio.stop()
 		spool_audio.stop()
+		drive_audio.stop()
+		_next_tooth=0.0
 	w.set_audible(enabled)
 
 # --- Places -------------------------------------------------------------------

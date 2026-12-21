@@ -6,7 +6,7 @@ extends SceneTree
 ## prints UI_PREVIEW 8 screens OK. Uses a throwaway save folder, never the real save.
 ## Then the input check: a bite during the first lesson and one after it, each struck
 ## by a real left click sent through Input, with what the HUD drew before and after
-## (UI_INPUT lines). After the lesson only the ring and the gauge may be drawn.
+## (UI_INPUT lines). The gauge appears only during a fight.
 const WINDOW := Vector2i(960, 720)
 const SCREENS := ["intro", "travel", "play", "bite"]
 
@@ -83,13 +83,13 @@ func _run() -> void:
 		var teach: bool = stage == "lesson"
 		var ok: bool = before == "bite" and after == "fight" \
 			and bite.get("lesson", false) == teach and fight.get("lesson", false) == teach \
-			and bite.get("cards", false) == teach and bite.get("ring_mouse", false) == teach \
+			and bite.get("cards", false) == teach and not bite.get("gauge", true) \
 			and bite.get("words", false) == teach \
-			and fight.get("cards", false) == teach and fight.get("ring_mouse", false) == teach
-		print("UI_INPUT %s bite: lesson=%d cards=%d ring_mouse=%d words=%d | left click at %s: %s->%s | fight: lesson=%d cards=%d ring_mouse=%d | %s" % [
-			stage, int(bite.get("lesson", false)), int(bite.get("cards", false)), int(bite.get("ring_mouse", false)), int(bite.get("words", false)),
+			and fight.get("cards", false) == teach and fight.get("gauge", false)
+		print("UI_INPUT %s bite: lesson=%d cards=%d gauge=%d words=%d | left click at %s: %s->%s | fight: lesson=%d cards=%d gauge=%d | %s" % [
+			stage, int(bite.get("lesson", false)), int(bite.get("cards", false)), int(bite.get("gauge", false)), int(bite.get("words", false)),
 			centre, before, after,
-			int(fight.get("lesson", false)), int(fight.get("cards", false)), int(fight.get("ring_mouse", false)),
+			int(fight.get("lesson", false)), int(fight.get("cards", false)), int(fight.get("gauge", false)),
 			"OK" if ok else "FAILED"])
 		if ok: proved += 1
 		lake.f.cancel()

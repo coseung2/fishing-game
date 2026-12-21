@@ -13,6 +13,7 @@ const PcmClip := preload("res://scripts/audio/PcmClip.gd")
 const STRIKE := &"strike"
 const SNAP := &"snap"
 const REEL := &"reel"
+const DRIVE := &"drive"
 const DRAG := &"drag"
 ## Metres of line per ratchet click while winding, and per drag click while
 ## a fish takes line.
@@ -22,6 +23,7 @@ const DRAG_STEP := 0.2
 const SHAPE := {
 	STRIKE: [0.6, 0.24],
 	SNAP: [0.72, 0.42],
+	DRIVE: [0.28, 0.105],
 	REEL: [0.32, 0.035],
 	DRAG: [0.4, 0.028],
 }
@@ -91,6 +93,11 @@ static func clip(kind: StringName) -> AudioStreamWAV:
 				# A sharp crack, then the freed line ringing down in pitch.
 				var hz := lerpf(1400.0, 650.0, u)
 				wave = noise * exp(-t * 900.0) + exp(-t * 11.0) * (sin(TAU * hz * t) + 0.3 * sin(TAU * hz * 2.01 * t))
+			DRIVE:
+				# Gear teeth passing under load, softer than a drag pawl.
+				low = lerpf(low, noise, .24)
+				var tooth := .55 + .45 * cos(TAU * 12.0 * u)
+				wave = sin(PI * u) * (low * tooth + .13 * sin(TAU * 457.0 * t) + .06 * sin(TAU * 914.0 * t))
 			REEL:
 				low = lerpf(low, noise, 0.5)
 				wave = exp(-t * 260.0) * ((noise - low) + 0.6 * sin(TAU * 3200.0 * t))

@@ -278,6 +278,30 @@ func _sample_throw(f, travel: float) -> void:
 	_throw_phase = phase
 	_throw_clock = time
 
+# Render-only damped tip response. Keep the original segment lengths and
+# guide contacts; a short surge loads the blank before the hand recovers.
+var _flex := 0.0
+var _flex_velocity := 0.0
+var _last_distance := NAN
+
+func _loaded_bend(state: Dictionary, dt: float) -> float:
+	var distance := float(state.get('distance', 0.0))
+	var run := 0.0 if is_nan(_last_distance) or dt <= 0 else clampf((distance - _last_distance) / (dt * 3.0), 0.0, 1.0)
+	_last_distance = distance
+	var load_ratio := clampf(float(state.tension) / 100.0, 0.0, 1.0)
+	var target := 1.12 * pow(load_ratio, .78) + .23 * run * smoothstep(.04, .35, load_ratio)
+	if dt <= 0.0:
+		_flex = target
+		_flex_velocity = 0.0
+	# Small bounded substeps also keep a long render hitch stable.
+	var remaining := minf(dt, .1)
+	while remaining > 0.0:
+		var h := minf(remaining, 1.0 / 120.0)
+		_flex_velocity += (400.0 * (target - _flex) - 23.0 * _flex_velocity) * h
+		_flex += _flex_velocity * h
+		remaining -= h
+	return clampf(_flex, 0.0, 1.32)
+
 func update_gear(f, dt := 0.0):
 	reel.set_bail(f.bail_open, dt)
 	if dt > 0 and f.phase == 'fight' and f.tech.winding and not f.bail_open:
@@ -302,7 +326,13 @@ func update_gear(f, dt := 0.0):
 		pitch+=.24*f.tech.grip
 		yaw-=f.tech.side*.48
 		pitch+=f.tech.lift*.52-(.21 if f.tech.brake else 0.)
-		bend=clampf(f.state.tension/106.,0,1)*.66
+		bend=_loaded_bend(f.state, dt)
+		pitch+=.12*bend
+		yaw-=.09*bend*float(f.state.get('fish_side',0.0))
+	else:
+		_flex=0.0
+		_flex_velocity=0.0
+		_last_distance=NAN
 	rod.rotation = Vector3(pitch, yaw, .17*back-.24*follow)
 	var cursor=Vector3(0,0,.09)
 	for i in pieces.size():

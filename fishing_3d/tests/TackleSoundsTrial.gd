@@ -167,8 +167,17 @@ func lake_checks(folder: String) -> void:
 	lake.f.index = 3
 	lake.f.click(true, lake.p, lake.w)
 	check(lake.tackle_audio.playing, "with sound on the strike plays")
+	lake.f.tech.winding = true
+	lake.f.bail_open = false
+	lake._drive_sound(1.0/60.0)
+	check(lake.drive_audio.playing, "crank sounds even at constant line length")
+	lake.f.bail_open = true
+	lake._drive_sound(1.0/60.0)
+	check(not lake.drive_audio.playing, "open bail stops crank sound")
+	lake.f.bail_open = false
+	lake._drive_sound(1.0/60.0)
 	lake.set_audio(false)
-	check(not lake.tackle_audio.playing and not lake.spool_audio.playing, "turning sound off stops the rod and reel")
+	check(not lake.drive_audio.playing and not lake.tackle_audio.playing and not lake.spool_audio.playing, "turning sound off stops the rod and reel")
 	lake.f.phase = "idle"
 	# Let the audio thread let go of the stopped clips, as MapCatalogTrial does.
 	for i in 30:

@@ -4,9 +4,14 @@ extends RefCounted
 const FishSpeciesScript := preload("res://scripts/data/FishSpecies.gd")
 
 const DEFAULT_LINE_STRENGTH := 104.0
+const SLACK_THRESHOLD := 8.0
 const DEFAULT_LINE_CONTROL := 1.0
 const DEFAULT_MIN_FLOAT_DEPTH := 0.5
 const DEFAULT_MAX_FLOAT_DEPTH := 8.0
+
+
+static func break_limit(data: Dictionary) -> float:
+	return minf(132.0, float(data.get("line_strength", DEFAULT_LINE_STRENGTH)) + int(data.get("rod_tier", 1)) * 2.2)
 
 
 func update_fight_state(state: Dictionary, input: Dictionary, data: Dictionary, delta: float) -> Dictionary:
@@ -26,7 +31,7 @@ func update_fight_state(state: Dictionary, input: Dictionary, data: Dictionary, 
 		next = _apply_strike(next, data, rod_tier)
 
 	var rod_control := (1.0 + float(rod_tier) * 0.085) * float(data.get("line_control", DEFAULT_LINE_CONTROL))
-	var max_tension: float = min(132.0, float(data.get("line_strength", DEFAULT_LINE_STRENGTH)) + float(rod_tier) * 2.2)
+	var max_tension: float = break_limit(data)
 	var fish_pull := _fish_pattern_pull(fish, time) * 0.16
 	var fish_side_val := float(next.get("fish_side", 0.0))
 	var direction_match: float = 1.0 - clampf(abs(rod_aim - fish_side_val), 0.0, 1.5) / 1.5
@@ -61,7 +66,7 @@ func update_fight_state(state: Dictionary, input: Dictionary, data: Dictionary, 
 		next["fish_depth"] = move_toward(float(next.get("fish_depth", 0.5)), 0.35, delta * (0.22 + max(0.0, rod_pitch) * 0.45 + depth_match * 0.3))
 
 	next["distance"] = clampf(float(next.get("distance", 120.0)), 0.0, 260.0)
-	if tension < 8.0 and not is_reeling:
+	if tension < SLACK_THRESHOLD and not is_reeling:
 		next["slack"] = float(next.get("slack", 0.0)) + delta
 	else:
 		next["slack"] = max(0.0, float(next.get("slack", 0.0)) - delta * 2.6)

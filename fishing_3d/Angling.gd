@@ -254,6 +254,9 @@ const RISE_NEWS:={'title':'물고기가 솟은 자리 근처예요','hint':'수�
 
 # Terrain-to-water estimate for the HUD, not rig depth or a fight input.
 var cast_depth_m:=0.0
+func line_limit() -> float:
+	return FightModel.break_limit(_fight_data())
+
 func _fight_data() -> Dictionary:
 	var data:={'rod_tier':2,'line_strength':float(_cast_loadout['line_strength']),'line_control':1.0}
 	data.merge(Rigs.info(_cast_rig).fight,true)
