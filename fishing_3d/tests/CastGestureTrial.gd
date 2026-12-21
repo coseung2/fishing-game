@@ -119,8 +119,10 @@ func _fight_after_full_cast() -> void:
 			unchanged = false
 			break
 		var pitch: float = .18 + .24 * f.tech.grip + .52 * f.tech.lift - (.21 if f.tech.brake else 0.0)
-		var basis_pose := Basis.from_euler(Vector3(pitch, .096 - .48 * f.tech.side, 0))
-		var bend := clampf(f.state.tension / 106.0, 0, 1) * .66
+		# Reconstruct the tip from the spring state, independently of the rendered pieces.
+		var bend := clampf(gear._flex, 0.0, 1.32)
+		var yaw: float = .096 - .48 * f.tech.side - .09 * bend * float(f.state.get("fish_side", 0.0))
+		var basis_pose := Basis.from_euler(Vector3(pitch + .12 * bend, yaw, 0))
 		var cursor := Vector3(0,0,.09)
 		for j in 12:
 			var a := -bend * pow(j/11.0,1.85)
@@ -131,7 +133,7 @@ func _fight_after_full_cast() -> void:
 			and gear.tip.global_position.distance_to(expected) < TOL
 		if is_instance_valid(fish):
 			unchanged = unchanged and straight_joins(gear.line, expected, fish.to_global(Vector3(.47,0,0)))
-	check(unchanged, "unchanged solver tip, physical line joins and cast rests during a real fight")
+	check(unchanged, "loaded spring tip, physical line joins and cast rests during a real fight")
 	key(KEY_Q)
 	mouse(false)
 	await tick()

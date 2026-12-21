@@ -32,7 +32,8 @@ func tap(code: Key) -> void:
 
 func muted() -> bool:
 	return not lake.audible and not lake.audio.playing and not lake.wind.playing \
-		and not lake.shore_audio.playing and not lake.splash.playing
+		and not lake.shore_audio.playing and not lake.splash.playing \
+		and not lake.tackle_audio.playing and not lake.spool_audio.playing and not lake.drive_audio.playing
 
 func ambience_on() -> bool:
 	return lake.audible and lake.audio.playing and lake.wind.playing and lake.shore_audio.playing

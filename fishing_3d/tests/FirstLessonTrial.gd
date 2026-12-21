@@ -54,7 +54,7 @@ func line_checks() -> void:
 	check(FirstLesson.line("bite", false, false).contains("왼쪽 버튼") and FirstLesson.line("bite", false, true).contains("화면"),
 		"the strike names the left button or the screen")
 	check(FirstLesson.line("bite", false, false) != FirstLesson.line("wait", false, false), "the bite has its own line")
-	check(FirstLesson.line("fight", false, false).contains("빨간 선"), "the fight says when to let go")
+	check(FirstLesson.line("fight", false, false).contains("파단 위험"), "the fight says when to let go")
 	for phase in ["", "lift", "result"]:
 		check(FirstLesson.step(phase, false) == 0 and FirstLesson.line(phase, false, false) == "", "no line for '%s'" % phase)
 

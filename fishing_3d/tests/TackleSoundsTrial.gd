@@ -46,7 +46,7 @@ func clip_checks() -> void:
 	check(hush.resource_name == "hush" and hush.data.size() == 6 and hush.data.decode_s16(2) == 0, "a silent clip stays silent and does not divide by zero")
 	var loud := PcmClip.make(&"loud", PackedFloat32Array([0.0, -4.0, 2.0]), 0.5, TackleSounds.RATE)
 	check(loud.data.decode_s16(2) == -16384 and loud.data.decode_s16(4) == 8192 and loud.mix_rate == TackleSounds.RATE and loud.format == AudioStreamWAV.FORMAT_16_BITS, "the loudest sample is scaled to the peak asked for")
-	for kind in [TackleSounds.STRIKE, TackleSounds.SNAP, TackleSounds.REEL, TackleSounds.DRAG]:
+	for kind in [TackleSounds.STRIKE, TackleSounds.SNAP, TackleSounds.REEL, TackleSounds.DRAG, TackleSounds.DRIVE]:
 		var clip := TackleSounds.clip(kind)
 		check(clip != null and clip.format == AudioStreamWAV.FORMAT_16_BITS and clip.mix_rate == TackleSounds.RATE
 			and not clip.stereo and clip.loop_mode == AudioStreamWAV.LOOP_DISABLED, "%s is a mono one-shot" % kind)
