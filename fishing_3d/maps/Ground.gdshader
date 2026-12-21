@@ -3,12 +3,19 @@ render_mode cull_disabled;
 // Terrain with two ground textures, chosen per vertex: vertex alpha 1 shows
 // the main texture, alpha 0 the second (sand, gravel, paving). Both are
 // projected in world space and tinted by the baked vertex colour and AO.
-uniform sampler2D main_albedo:source_color,filter_linear_mipmap,repeat_enable;
-uniform sampler2D main_normal:hint_normal,filter_linear_mipmap,repeat_enable;
-uniform sampler2D alt_albedo:source_color,filter_linear_mipmap,repeat_enable;
-uniform sampler2D alt_normal:hint_normal,filter_linear_mipmap,repeat_enable;
+uniform sampler2D main_albedo:source_color,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D main_normal:hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D alt_albedo:source_color,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D alt_normal:hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+#include "res://maps/photoreal/GroundRelief.gdshaderinc"
+// 1 on the fine mesh round the eye (maps/photoreal/GroundPatch.gd), which the
+// scans' relief raises out of the terrain.
+instance uniform float near_patch=0.;
+#else
 uniform float main_scale=.25;
 uniform float alt_scale=.3;
+#endif
 uniform float alt_gain=1.8;
 // Photoreal tier only: packed AO (R) and roughness (G) of each scan.
 uniform bool use_arm=false;
@@ -16,8 +23,8 @@ uniform bool use_arm=false;
 // and a brightness gain, so a scan keeps its own colour.
 uniform float tint_saturation=1.;
 uniform float tint_gain=1.;
-uniform sampler2D main_arm:filter_linear_mipmap,repeat_enable;
-uniform sampler2D alt_arm:filter_linear_mipmap,repeat_enable;
+uniform sampler2D main_arm:filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D alt_arm:filter_linear_mipmap_anisotropic,repeat_enable;
 // Photoreal tier only: ground below wet_level metres is water-soaked, darker
 // and glossy, so tidal flats and shorelines get a wet rim that follows the
 // terrain instead of a painted band (0 keeps the surface unchanged).
@@ -49,17 +56,11 @@ uniform float swash_rest=0.;
 // Photoreal tier only: 1 lays the scans on steep banks from the side, where
 // the plan projection drags them out into streaks (0 keeps the plan alone).
 uniform float steep=0.;
-// Photoreal tier only: the scans' own height (metres, 0 off). Near the eye
-// stones stand out of the ground and hide what lies behind them, hollows
-// darken, and litter drifts into the gaps between stones first.
-uniform float relief=0.;
-uniform sampler2D main_height:hint_default_white,filter_linear_mipmap,repeat_enable;
-uniform sampler2D alt_height:hint_default_white,filter_linear_mipmap,repeat_enable;
 varying vec3 wp;
 varying vec3 wn;
-vec4 ground_scan(sampler2D scan,float scale,vec3 w,vec3 at){
-	vec4 c=texture(scan,at.xz*scale);
-	if(steep>0.&&w.y<.995)c=c*w.y+texture(scan,at.zy*scale)*w.x+texture(scan,at.xy*scale)*w.z;
+vec4 ground_scan(sampler2D scan,float scale,vec3 w){
+	vec4 c=texture(scan,wp.xz*scale);
+	if(steep>0.&&w.y<.995)c=c*w.y+texture(scan,wp.zy*scale)*w.x+texture(scan,wp.xy*scale)*w.z;
 	return c;
 }
 float wet_hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -69,45 +70,33 @@ float wet_noise(vec2 p){
 	f=f*f*(3.-2.*f);
 	return mix(mix(wet_hash(i),wet_hash(i+vec2(1.,0.)),f.x),mix(wet_hash(i+vec2(0.,1.)),wet_hash(i+vec2(1.,1.)),f.x),f.y);
 }
-void vertex(){wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;wn=(MODEL_MATRIX*vec4(NORMAL,0.)).xyz;}
+void vertex(){
+	wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	if(near_patch>0.){
+		vec4 shape=textureLod(ground_shape,ground_uv(wp.xz),0.);
+		// Never under the terrain mesh, so that one needs no hole here.
+		wp.y=ground_base(wp.xz)+.004+ground_lift(wp.xz,CAMERA_POSITION_WORLD,near_patch);
+		// The wide ring ducks under the fine one in its middle.
+		vec2 off=abs(wp.xz-MODEL_MATRIX[3].xz);
+		if(near_patch>4.&&max(off.x,off.y)<4.8)wp.y-=.12;
+		VERTEX.y=wp.y-MODEL_MATRIX[3].y;
+		NORMAL=normalize(vec3(shape.b,1.,shape.a));
+		COLOR=textureLod(ground_tint,ground_uv(wp.xz),0.);
+	}
+	if(lift.x+lift.y>0.){
+		TANGENT=normalize(vec3(1.,-NORMAL.x/max(NORMAL.y,.1),0.));
+		BINORMAL=normalize(vec3(0.,NORMAL.z/max(NORMAL.y,.1),-1.));
+	}
+#endif
+	wn=(MODEL_MATRIX*vec4(NORMAL,0.)).xyz;
+}
 void fragment(){
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	if(CAMERA_POSITION_WORLD.y<mirror_level&&wp.y<mirror_level)discard;
 #endif
-	vec3 at=wp;
-#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
-	if(relief>0.){
-		vec3 eye=CAMERA_POSITION_WORLD-wp;
-		float reach=1.-smoothstep(8.,15.,length(eye));
-		if(reach>0.&&eye.y>0.){
-			eye=normalize(eye);
-			vec3 up=normalize(wn);
-			float rise=max(dot(eye,up),.42);
-			vec2 slide=(eye-up*rise).xz/rise*relief*reach;
-			float mainly=smoothstep(.3,.7,COLOR.a);
-			float lod=log2(max(length(fwidth(wp.xz))*main_scale*1024.,1.));
-			float ray=1.;
-			float was=1.;
-			float before=0.;
-			for(int i=0;i<18;i++){
-				vec2 q=wp.xz-slide*(1.-ray);
-				float h=mix(textureLod(alt_height,q*alt_scale,lod).r,textureLod(main_height,q*main_scale,lod).r,mainly);
-				if(h>=ray){
-					float over=h-ray;
-					float under=was-before;
-					ray+=(1./18.)*over/max(over+under,.0001);
-					break;
-				}
-				before=h;
-				was=ray;
-				ray-=1./18.;
-			}
-			at.xz-=slide*(1.-ray);
-		}
-	}
-#endif
-	vec2 a=at.xz*main_scale;
-	vec2 b=at.xz*alt_scale;
+	vec2 a=wp.xz*main_scale;
+	vec2 b=wp.xz*alt_scale;
 	vec3 side=pow(abs(normalize(wn)),vec3(5.));
 	side/=side.x+side.y+side.z;
 	// Break the edge between the two up a little with the textures themselves.
@@ -115,14 +104,14 @@ void fragment(){
 	float w=smoothstep(.3,.7,edge);
 	float hollow=1.;
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
-	if(relief>0.){
+	if(lift.x+lift.y>0.){
 		float stone=texture(alt_height,b).r;
-		w=smoothstep(.36,.6,COLOR.a+(.52-stone)*.62*(1.-abs(COLOR.a*2.-1.)*.55));
-		hollow=mix(.42,1.08,smoothstep(.05,.62,mix(stone,texture(main_height,a).r,w)));
+		w=ground_mix(COLOR.a,stone);
+		hollow=mix(.5,1.1,smoothstep(.08,.6,mix(stone,texture(main_height,a).r,w)));
 	}
 #endif
-	vec3 m=ground_scan(main_albedo,main_scale,side,at).rgb;
-	vec3 s=ground_scan(alt_albedo,alt_scale,side,at).rgb*alt_gain;
+	vec3 m=ground_scan(main_albedo,main_scale,side).rgb;
+	vec3 s=ground_scan(alt_albedo,alt_scale,side).rgb*alt_gain;
 	vec3 tint=COLOR.rgb;
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	// Vertex colours are authored as sRGB; Compatibility uses them as they
@@ -131,10 +120,10 @@ void fragment(){
 	tint=mix(vec3(dot(tint,vec3(.2126,.7152,.0722))),tint,tint_saturation)*tint_gain;
 #endif
 	ALBEDO=mix(s,m,w)*tint*hollow;
-	NORMAL_MAP=mix(ground_scan(alt_normal,alt_scale,side,at).rgb,ground_scan(main_normal,main_scale,side,at).rgb,w);
+	NORMAL_MAP=mix(ground_scan(alt_normal,alt_scale,side).rgb,ground_scan(main_normal,main_scale,side).rgb,w);
 	ROUGHNESS=mix(.93,.97,w);
 	if(use_arm){
-		vec3 arm=mix(ground_scan(alt_arm,alt_scale,side,at).rgb,ground_scan(main_arm,main_scale,side,at).rgb,w);
+		vec3 arm=mix(ground_scan(alt_arm,alt_scale,side).rgb,ground_scan(main_arm,main_scale,side).rgb,w);
 		AO=arm.r;
 		AO_LIGHT_AFFECT=.35;
 		ROUGHNESS=arm.g;

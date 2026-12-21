@@ -79,17 +79,21 @@ func terrain():
 	for child in land.get_children():
 		if child is StaticBody3D: child.set_meta(&"footstep_surface",&"soil")
 
-## Photoreal tier: scanned forest floor and pebble bank, chosen per vertex by
+## The fine ground round the player (GroundPatch.gd), null off that tier.
+var _soil=null
+
+## Photoreal tier: scanned forest floor and stony bank, chosen per vertex by
 ## ground_color's alpha (1 forest floor, 0 pebbles), with the baked height AO.
 func _terrain_scan()->bool:
-	var land=scan_ground(240,1.0,'forest_leaves_02','dry_river_pebbles',.3,.82,.55)
+	var land=scan_ground(240,1.0,'forest_leaves_02','forest_ground_04',.3,.32,.55)
 	if land==null: return false
 	var soil:ShaderMaterial=land.material_override
 	soil.set_shader_parameter('steep',1.0)
-	if ResourceLoader.exists('res://assets/photoreal/forest_leaves_02_height.webp'):
-		soil.set_shader_parameter('relief',.075)
-		soil.set_shader_parameter('main_height',load('res://assets/photoreal/forest_leaves_02_height.webp'))
-		soil.set_shader_parameter('alt_height',load('res://assets/photoreal/dry_river_pebbles_height.webp'))
+	var patch=load('res://maps/photoreal/GroundPatch.gd')
+	if patch.ready_for('forest_leaves_02','forest_ground_04'):
+		# Lower under the lodge's floor and the pier's boards.
+		_soil=patch.lay(self,land,1.0,120.0,'forest_leaves_02','forest_ground_04',Vector2(.11,.085),
+			[[Rect2(4,38.4,8.4,7.2),.2],[Rect2(-1.8,20,3.6,20),.3]])
 	for child in land.get_children():
 		if child is StaticBody3D: child.set_meta(&"footstep_surface",&"soil")
 	return true
@@ -202,18 +206,18 @@ func pier():
 func _laid_rope()->ArrayMesh:
 	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var steps:=150
+	var steps:=78
 	var at:=func(strand:int,k:int,n:int)->Array:
 		var t:=float(k)/steps
 		var turn:=t*3.0/.115*TAU+strand*TAU/3.0
 		var slack:=Vector3(0,.69-.27*sin(t*PI)+.006*sin(t*41.0),3.0*t)
 		var core:=slack+Vector3(cos(turn),sin(turn),0)*.0118
-		var a:=n*TAU/6.0
+		var a:=n*TAU/5.0
 		var out:=Vector3(cos(a),sin(a),0)
 		return [core+out*.0122,out]
 	for strand in 3:
 		for k in steps:
-			for n in 6:
+			for n in 5:
 				for c in [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]:
 					var v:Array=at.call(strand,k+c[0],n+c[1])
 					st.set_normal(v[1])
@@ -396,7 +400,7 @@ func _scan_cover(cover)->void:
 	var stand:=FastNoiseLite.new()
 	stand.seed=77
 	stand.frequency=.085
-	var sets:={'bank':[],'grass':[],'meadow':[],'fern':[],'shrub':[],'herb':[],'dock':[],'branch':[],'litter':[],'pebbles':[]}
+	var sets:={'bank':[],'grass':[],'meadow':[],'fern':[],'shrub':[],'herb':[],'dock':[],'branch':[],'litter':[]}
 	var put:=func(list:String,x:float,z:float,s:float,sink:=.03)->void:
 		var h:=drawn_height(x,z)
 		var up:=Vector3(drawn_height(x-.5,z)-drawn_height(x+.5,z),1.6,drawn_height(x,z-.5)-drawn_height(x,z+.5)).normalized()
@@ -414,7 +418,6 @@ func _scan_cover(cover)->void:
 			if d<.35 or d>34.0 or not kit_clear(x,z,.3): continue
 			var trail:float=absf(d-5.0+sin(x*.3)*.8)
 			if d>.9 and rng.randf()<(.34 if trail<1.6 else .62)-smoothstep(16.0,30.0,d)*.4: put.call('litter',x,z,lerpf(.8,1.25,rng.randf()),.0)
-			if (d<3.0 or trail<1.9) and rng.randf()<.8: put.call('pebbles',x+rng.randf_range(-.4,.4),z,lerpf(.7,1.6,rng.randf()),.0)
 			if trail<1.0+size*.5: continue
 			var lush:=stand.get_noise_2d(x,z)
 			if d<8.0:
@@ -439,7 +442,9 @@ func _scan_cover(cover)->void:
 	cover.spread(self,'shrub',sets.shrub,20.0,130.0,true)
 	cover.spread(self,'branch',sets.branch,14.0,42.0)
 	cover.spread(self,'litter',sets.litter,9.0,30.0)
-	cover.spread(self,'pebbles',sets.pebbles,8.0,34.0)
+	if _soil!=null:
+		_soil.dress(cover.skin(self,'litter'))
+		_scatter_stones(rng,stand)
 	# Deadwood at the forest edge.
 	var wood:={'stump_a':[],'stump_b':[],'roots':[]}
 	var ids:=['stump_a','stump_b','roots','stump_b','stump_a']
@@ -473,10 +478,33 @@ func _scan_cover(cover)->void:
 	for id in stones: cover.spread(self,id,stones[id],30.0,170.0,true,.45)
 	# Loose stones washed along the waterline.
 	stones={'moss_a':[],'moss_b':[],'grey_a':[],'grey_b':[]}
-	for i in 1500:
+	for i in 260:
 		var at:=_shore_point(rng.randf()*TAU,rng.randf_range(-1.3,3.4))
-		if kit_clear(at.x,at.z,.2): bed.call(['grey_b','moss_b','grey_a'][i%3],at.x,at.z,rng.randf_range(.07,.12)+pow(rng.randf(),2.4)*.26,.2)
+		if kit_clear(at.x,at.z,.2): bed.call(['grey_b','moss_b','grey_a'][i%3],at.x,at.z,rng.randf_range(.12,.2)+pow(rng.randf(),2.4)*.2,.2)
 	for id in stones: cover.spread(self,id,stones[id],9.0,60.0)
+
+## Loose stones, each its own: thick along the waterline, where the lake has
+## washed the soil out from between them, thinning up the bank, with small
+## ones trodden into the path.
+func _scatter_stones(rng:RandomNumberGenerator,stand:FastNoiseLite)->void:
+	var rocks:=[Color('86827a'),Color('736f69'),Color('958c7c'),Color('645e55'),Color('857460'),Color('a39a88'),Color('524e49'),Color('8a765f'),Color('6f665c'),Color('b0a896')]
+	var spots:=[]
+	for j in range(-56,56):
+		for i in range(-56,56):
+			var d0:float=shore(i+.5,j+.5)
+			if d0<-4.5 or d0>13.0: continue
+			var patchy:=clampf(1.0+stand.get_noise_2d(i*3.1+40.0,j*3.1)*2.2,.35,1.9)
+			for k in int(130.0*patchy):
+				var x:=i+rng.randf()
+				var z:=j+rng.randf()
+				var d:=d0 if d0>8.0 or d0<-3.0 else float(shore(x,z))
+				var trail:=absf(d-5.0+sin(x*.3)*.8)
+				var bank:=smoothstep(-3.6,-.4,d)*(1.0-smoothstep(.9,2.3,d))
+				var chance:=maxf(maxf(bank,.10*(1.0-smoothstep(.9,1.6,trail))),.012)
+				if rng.randf()>chance or (absf(x-8.0)<4.0 and absf(z-42.0)<3.5): continue
+				var size:=minf(.036*pow(maxf(rng.randf(),.002),-.5),lerpf(.12,.32,bank))
+				spots.append([x,z,size,rocks[rng.randi()%rocks.size()].darkened(rng.randf()*.25),rng.randf_range(.02,.3)+.16*smoothstep(1.0,2.0,d)])
+	_soil.stones(self,spots,rng)
 
 ## Photoreal tier: the nature kit on the bank, by the "kit" rows in
 ## maps/photoreal/sanbit_reservoir.json (MapBase.waterside_kit). Real reed and
@@ -696,8 +724,9 @@ func reflect_lake(cam):
 	var point:Vector3=cam.global_position*Vector3(1,-1,1)
 	mirror.look_at_from_position(point,point+(-cam.global_basis.z).bounce(Vector3.UP),Vector3.UP)
 
-## Photoreal tier: an autumn evening over the reservoir, low warm sun from the
-## west, long shade, clear air and still green water.
+## Photoreal tier: a clear autumn morning over the reservoir. The place's own
+## values are the "air" rows of maps/photoreal/sanbit_reservoir.json, which win
+## over the ones given here.
 func _atmosphere_scan():
 	var env:Environment=weather({
 		'horizon':Vector3(.92,.55,.28),'zenith':Vector3(.08,.15,.36),

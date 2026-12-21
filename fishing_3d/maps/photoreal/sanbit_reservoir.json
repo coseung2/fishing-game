@@ -2,12 +2,12 @@
   "place": "sanbit_reservoir",
   "ground": {
     "main": "forest_leaves_02",
-    "alt": "dry_river_pebbles",
+    "alt": "forest_ground_04",
     "uv": 0.3,
-    "alt_uv": 0.42,
+    "alt_uv": 0.32,
     "saturation": 0.6,
     "gain": 0.95,
-    "alt_gain": 0.85
+    "alt_gain": 1.15
   },
   "stone": "mossy_rock",
   "rock": "mossy_rock",

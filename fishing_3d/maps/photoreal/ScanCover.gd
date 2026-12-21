@@ -13,7 +13,7 @@ const PIECES := {
 	'shrub': {'scan': 'shrub_02', 'wind': [2.6, .3], 'tint': ['ffffff', 'e8e0a8'], 'gain': 1.1},
 	'herb': {'scan': 'shrub_03', 'wind': [2.0, .4], 'tint': ['ffffff', 'e0d090'], 'gain': .9},
 	'dock': {'scan': 'weed_plant_02', 'wind': [2.5, .2], 'tint': ['ffffff', 'e0d8a0'], 'gain': 1.0},
-	'litter': {'scan': 'shrub_01', 'wind': [40.0, .0], 'tint': ['c89a5c', '8e5c34'], 'gain': .8},
+	'litter': {'scan': 'shrub_01', 'hug': true},
 	'stump_a': {'scan': 'tree_stump_01'},
 	'stump_b': {'scan': 'tree_stump_02'},
 	'roots': {'scan': 'root_cluster_01'},
@@ -22,7 +22,6 @@ const PIECES := {
 	'moss_b': {'scan': 'rock_moss_set_02', 'glb': 'rock_moss_set_02', 'stone': true, 'tint': 'c8c8c0', 'saturation': .85},
 	'grey_a': {'scan': 'namaqualand_boulder_04', 'glb': 'namaqualand_boulder_04', 'stone': true, 'tint': '9a9c98', 'saturation': .3},
 	'grey_b': {'scan': 'namaqualand_boulder_06', 'glb': 'namaqualand_boulder_06', 'stone': true, 'tint': '9a9c98', 'saturation': .3},
-	'pebbles': {'scan': 'namaqualand_boulder_06', 'glb': 'pebbles', 'stone': true, 'tint': 'a8a49a', 'saturation': .35},
 }
 const TILE := 16.0
 
@@ -40,6 +39,13 @@ static func _texture(scan: String, kind: String) -> Texture2D:
 
 static func _material(id: String, tall: float) -> Material:
 	var p: Dictionary = PIECES[id]
+	if p.has('hug'):
+		# Lies on the ground's relief: GroundPatch.dress() has to give it one.
+		var g := ShaderMaterial.new()
+		g.shader = load('res://maps/photoreal/GroundLeaf.gdshader')
+		g.set_shader_parameter('colour', _texture(p.scan, 'color'))
+		g.set_shader_parameter('relief', _texture(p.scan, 'normal'))
+		return g
 	if p.has('wind') or p.has('stone'):
 		var m := ShaderMaterial.new()
 		m.shader = load('res://maps/photoreal/ScanStone.gdshader' if p.has('stone') else 'res://maps/photoreal/TreeScan.gdshader')
@@ -90,12 +96,19 @@ static func forms(world, id: String) -> Array:
 	return _made[id][0]
 
 
+## The material every form of the piece wears.
+static func skin(world, id: String) -> Material:
+	forms(world, id)
+	return _made[id][1]
+
+
 ## poses: transforms; near and far: metres where the light mesh takes over and
 ## where the piece ends; shade: whether it casts a shadow (from the light mesh);
 ## hard: pieces standing at least this many metres high stop the player (0 none).
 static func spread(world, id: String, poses: Array, near: float, far: float, shade := false, hard := 0.0) -> void:
 	if poses.is_empty(): return
 	var kinds := forms(world, id)
+	if kinds.is_empty(): return
 	var cells := {}
 	for i in poses.size():
 		var t: Transform3D = poses[i]

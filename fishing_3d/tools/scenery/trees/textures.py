@@ -32,7 +32,7 @@ for scan in ['grass_medium_02', 'fern_02', 'shrub_01', 'shrub_02', 'shrub_03', '
         im = Image.fromarray(px.clip(0, 255).astype(np.uint8), im.mode)
     im.save(f'{UNDER}/{scan}_color.webp', quality=92, exact=True)
     Image.open(base+'_nor_gl_1k.jpg').convert('RGB').save(f'{UNDER}/{scan}_normal.webp', quality=92)
-for scan in ['rock_moss_set_01', 'rock_moss_set_02', 'namaqualand_boulder_04', 'namaqualand_boulder_06']:
+for scan in ['rock_moss_set_01', 'rock_moss_set_02', 'namaqualand_boulder_04', 'namaqualand_boulder_06', 'namaqualand_stones_01', 'namaqualand_rocks_01']:
     base = f'{SRC}/rocks/{scan}/textures/{scan}'
     for a, b in (('diff', 'color'), ('nor_gl', 'normal'), ('arm', 'arm')):
         if os.path.exists(f'{base}_{a}_2k.jpg'): Image.open(f'{base}_{a}_2k.jpg').convert('RGB').save(f'{UNDER}/{scan}_{b}.webp', quality=90)

@@ -25,6 +25,8 @@ const TILE := 20.0
 const FAR_TILE := 72.0
 ## Past this far from the place's middle, hill trees take the lightest mesh.
 const HILL := 235.0
+## And past this far the water's mirror leaves them out.
+const MIRRORED := 330.0
 
 static var _meshes := {}
 static var _heights := {}
@@ -168,4 +170,6 @@ static func plant_far(world, poses: Dictionary, turning := {}) -> void:
 			var at := Vector3((c.x + .5) * FAR_TILE, cells[c][0].origin.y, (c.y + .5) * FAR_TILE)
 			var close := Vector2(at.x, at.z).length() < HILL
 			var node := _batch(world, set_[2 if close else 3], cells[c], at, 1.0 / height(id), 'ScanTreeFar_%s_%d_%d' % [id, c.x, c.y])
+			# The lake never mirrors the farthest hills' trees over the near ones.
+			if Vector2(at.x, at.z).length() > MIRRORED: node.layers = EYE_LAYER
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
