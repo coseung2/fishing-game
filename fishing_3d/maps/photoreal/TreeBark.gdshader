@@ -7,8 +7,18 @@ shader_type spatial;
 uniform sampler2D colour : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float piece_height = 10.0;
+// An old trunk's plated bark over a young scan's smooth one (0 leaves it),
+// laid from the sides at `plate_scale` repeats a metre, on the trunk alone.
+uniform float plated = 0.0;
+uniform float plate_scale = 0.62;
+uniform sampler2D plate_colour : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D plate_relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+varying vec3 grown;
+varying vec3 side;
 
 void vertex() {
+	grown = VERTEX * length(MODEL_MATRIX[1].xyz);
+	side = NORMAL;
 	vec3 root = MODEL_MATRIX[3].xyz;
 	float along = clamp(VERTEX.y / piece_height, 0.0, 1.0);
 	float tall = piece_height * length(MODEL_MATRIX[1].xyz);
@@ -21,9 +31,23 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = texture(colour, UV).rgb * mix(0.45, 1.0, COLOR.r);
-	NORMAL_MAP = texture(relief, UV).rgb;
-	NORMAL_MAP_DEPTH = 1.2;
+	vec3 bark = texture(colour, UV).rgb;
+	vec3 bump = texture(relief, UV).rgb;
+	float old = plated * (1.0 - smoothstep(0.05, 0.13, COLOR.g));
+	if (old > 0.0) {
+		vec2 w = pow(abs(side.xz) + 0.001, vec2(4.0));
+		w /= w.x + w.y;
+		vec2 a = grown.zy * plate_scale;
+		vec2 b = grown.xy * plate_scale + 0.37;
+		vec3 plate = texture(plate_colour, a).rgb * w.x + texture(plate_colour, b).rgb * w.y;
+		// Plates grey and deepen toward the foot, and flake off orange above.
+		plate = mix(plate * vec3(0.82, 0.8, 0.8), plate * vec3(1.16, 0.92, 0.72), smoothstep(2.0, 7.0, grown.y));
+		bark = mix(bark, plate, old);
+		bump = mix(bump, texture(plate_relief, a).rgb * w.x + texture(plate_relief, b).rgb * w.y, old);
+	}
+	ALBEDO = bark * mix(0.45, 1.0, COLOR.r);
+	NORMAL_MAP = bump;
+	NORMAL_MAP_DEPTH = mix(1.2, 1.9, old);
 	ROUGHNESS = 0.92;
 	SPECULAR = 0.2;
 	AO = COLOR.r;

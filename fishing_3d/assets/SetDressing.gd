@@ -44,7 +44,11 @@ func place(scene):
 	model('metal_toolbox',-.98,.58,25.45,.44,.29)
 	model('wooden_bucket_01',-1.04,.58,26.1,.55)
 	model('wicker_basket_01',.92,.58,36.1,.48)
-	prop('keep_net',2.35,-.79,25.7)
+	var net=prop('keep_net',2.35,-.79,25.7)
+	if world.scanned:
+		# Most of it hangs under water, where the lake's mirror camera would
+		# pick it up as poles standing in the reflection.
+		for part in net.find_children('*','VisualInstance3D',true,false): part.layers=4
 	model('lifebuoy',-1.06,.59,29.6,.65)
 	model('fishermans_hat',1.04,1.02,26.16,.31,.9)
 	model('wooden_crate_01',-.95,.58,35,.55)
@@ -59,7 +63,17 @@ func place(scene):
 	prop('guardrail',7,world.height(7,47),47)
 	# Counterweight gate and its inlet on the opposite shore.
 	var gate_z=-37.0
-	prop('dam_gate',0,-.36,gate_z)
+	var gate=prop('dam_gate',0,-.36,gate_z)
+	if world.scanned:
+		# Decades of weather: streaked concrete, dark and green where the lake
+		# stands on it, and a sluice of old painted steel.
+		var fid=preload('res://maps/Fidelity.gd')
+		var wall=fid.wet_scan_material('concrete_wall_006',.42,Color('8f8c80'),-.36,.7,.75,.6)
+		var leaf=fid.scan_material('green_metal_rust',.5,Color('6f7468'))
+		var parts=gate.find_children('*','MeshInstance3D',true,false)
+		for i in parts.size():
+			if i<3 and wall!=null: parts[i].material_override=wall
+			elif i<8 and leaf!=null: parts[i].material_override=leaf
 	world.solid(Vector3(0,1.6,gate_z),Vector3(3.4,4,1.4))
 	prop('drain_pipe',3,-.08,gate_z)
 	prop('concrete_steps',0,0,gate_z+.15)

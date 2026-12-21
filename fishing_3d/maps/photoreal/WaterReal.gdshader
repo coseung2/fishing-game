@@ -166,7 +166,7 @@ vec3 lake_gradient(vec2 x, float px) {
 	vec2 along = normalize(WIND);
 	mat2 turn = mat2(vec2(along.x, -along.y), vec2(along.y, along.x));
 	float gusts = n(x * 0.052 + vec2(TIME * 0.021, 5.0)) * 0.7 + n(x * vec2(0.13, 0.17) - TIME * 0.034) * 0.3;
-	float ruffle = mix(0.14, 1.0, smoothstep(0.38, 0.72, gusts));
+	float ruffle = mix(0.2, 1.0, smoothstep(0.4, 0.62, gusts));
 	vec2 g = vec2(0.0);
 	float s = 1.3;
 	float amp = 0.0135;
@@ -175,7 +175,7 @@ vec3 lake_gradient(vec2 x, float px) {
 		p += (n(p * 0.37 + float(o)) - 0.5) * 1.6;
 		float e = 0.3;
 		vec2 d = vec2(n(p + vec2(e, 0.0)) - n(p - vec2(e, 0.0)), n(p + vec2(0.0, e)) - n(p - vec2(0.0, e))) / (2.0 * e);
-		g += (d * vec2(s, s * 0.52)) * turn * amp * (1.0 - smoothstep(0.06, 0.26, s * px)) * (o < 2 ? 0.55 + 0.45 * ruffle : ruffle);
+		g += (d * vec2(s, s * 0.52)) * turn * amp * (1.0 - smoothstep(0.12, 0.7, s * px)) * (o < 2 ? 0.55 + 0.45 * ruffle : ruffle);
 		s *= 2.07;
 		amp *= 0.47;
 	}
@@ -317,7 +317,7 @@ void fragment() {
 	vec3 refl = lin(texture(surface, clamp(uv_m, vec2(0.002), vec2(0.998))).rgb);
 	if (lake > 0.0) {
 		// Ripples too fine to draw still pull a reflection out downward.
-		float pull = (0.0012 + 0.0062 * ruffled) * smoothstep(4.0, 40.0, eye_distance);
+		float pull = 0.0055 * ruffled * ruffled * smoothstep(6.0, 45.0, eye_distance);
 		for (int i = 1; i <= 6; i++) {
 			// Away from the far bank only: above it the mirror holds no picture.
 			refl += lin(texture(surface, clamp(uv_m - vec2(0.0, pull * float(i)), vec2(0.002), vec2(0.998))).rgb);

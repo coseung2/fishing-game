@@ -82,7 +82,7 @@ void fragment(){
 		if(reach>0.&&eye.y>0.){
 			eye=normalize(eye);
 			vec3 up=normalize(wn);
-			float rise=max(dot(eye,up),.18);
+			float rise=max(dot(eye,up),.42);
 			vec2 slide=(eye-up*rise).xz/rise*relief*reach;
 			float mainly=smoothstep(.3,.7,COLOR.a);
 			float lod=log2(max(length(fwidth(wp.xz))*main_scale*1024.,1.));

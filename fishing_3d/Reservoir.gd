@@ -276,6 +276,12 @@ func lodge():
 				_wood_box(timber,p+Vector3(.72*k,0,side*.03),Vector3(.06,1.34,.06),'352b28')
 				_wood_box(timber,p+Vector3(0,k*.65,side*.03),Vector3(1.45,.06,.06),'352b28')
 	_wood_box(siding,Vector3(11.4,2,42),Vector3(.2,2.9,6),'6b4836',true)
+	if scanned:
+		# The doorway: jambs, a head with boarding over it, and a worn sill.
+		for side in [-1,1]: _wood_box(timber,Vector3(4.58,1.68,42+side*.95),Vector3(.3,2.1,.14),'352b28')
+		_wood_box(timber,Vector3(4.58,2.78,42),Vector3(.32,.16,2.16),'352b28')
+		_wood_box(siding,Vector3(4.6,3.16,42),Vector3(.2,.62,2.0),'72422a')
+		_wood_box(timber,Vector3(4.52,.6,42),Vector3(.36,.14,1.96),'352b28')
 	_wood_box(timber,Vector3(8,3.53,42),Vector3(7,.23,6),'49352d',true)
 	for j in range(9):
 		_wood_box(siding,Vector3(8,3.69+j*.16,42),Vector3(6.8-j*.75,.17,6),'72422a')
@@ -408,7 +414,7 @@ func _scan_cover(cover)->void:
 			if d<.35 or d>34.0 or not kit_clear(x,z,.3): continue
 			var trail:float=absf(d-5.0+sin(x*.3)*.8)
 			if d>.9 and rng.randf()<(.34 if trail<1.6 else .62)-smoothstep(16.0,30.0,d)*.4: put.call('litter',x,z,lerpf(.8,1.25,rng.randf()),.0)
-			if (d<3.0 or trail<1.9) and rng.randf()<.5: put.call('pebbles',x+rng.randf_range(-.4,.4),z,lerpf(.5,1.15,rng.randf()),.01)
+			if (d<3.0 or trail<1.9) and rng.randf()<.8: put.call('pebbles',x+rng.randf_range(-.4,.4),z,lerpf(.7,1.6,rng.randf()),.0)
 			if trail<1.0+size*.5: continue
 			var lush:=stand.get_noise_2d(x,z)
 			if d<8.0:
@@ -467,9 +473,9 @@ func _scan_cover(cover)->void:
 	for id in stones: cover.spread(self,id,stones[id],30.0,170.0,true)
 	# Loose stones washed along the waterline.
 	stones={'moss_a':[],'moss_b':[],'grey_a':[],'grey_b':[]}
-	for i in 420:
-		var at:=_shore_point(rng.randf()*TAU,rng.randf_range(-1.3,1.9))
-		if kit_clear(at.x,at.z,.2): bed.call(['grey_b','moss_b','grey_a'][i%3],at.x,at.z,rng.randf_range(.07,.1)+pow(rng.randf(),3.0)*.22,.2)
+	for i in 1500:
+		var at:=_shore_point(rng.randf()*TAU,rng.randf_range(-1.3,3.4))
+		if kit_clear(at.x,at.z,.2): bed.call(['grey_b','moss_b','grey_a'][i%3],at.x,at.z,rng.randf_range(.07,.12)+pow(rng.randf(),2.4)*.26,.2)
 	for id in stones: cover.spread(self,id,stones[id],9.0,60.0)
 
 ## Photoreal tier: the nature kit on the bank, by the "kit" rows in
@@ -716,7 +722,7 @@ func _atmosphere_scan():
 	# A wooded valley's water is steeped in leaves: it takes the blue as well as
 	# the red, and shows olive over its shallows instead of a pool's turquoise.
 	water.material_override.set_shader_parameter('absorb',Vector3(.36,.23,.33))
-	water.material_override.set_shader_parameter('lake',1.0)
+	water.material_override.set_shader_parameter('lake',4.6)
 	# Wooded ridges beyond the basin's own rim, fading into the evening air.
 	if view_far>0.0: return
 	ridges(Vector3.ZERO,250.0,-PI*.92,PI*.92,84.0,'3a4744',.75,160,3.0)
