@@ -14,6 +14,50 @@
 - 화면 확인은 사용자의 포커스와 마우스를 가져가지 않게 `tools/hidden.ps1`로 실행한다.
 - 변경 후 관련 테스트와 실제 웹 내보내기를 확인한다. itch.io 공개와 Steam 출시는 별도 승인이 필요하다.
 
+## 에셋 제작 규칙
+
+분야별 절차는 상세 문서를 따른다. 이 절은 모든 에셋에 공통인 기준이다.
+
+| 분야 | 상세 문서 |
+|---|---|
+| 어종(모델·텍스처·카탈로그) | [FISH_GUIDE.md](FISH_GUIDE.md), [tools/fish/README.md](tools/fish/README.md) |
+| 장소 실사화(스캔·나무·자연물 키트) | [tools/scenery/README.md](tools/scenery/README.md), [assets/photoreal/SOURCES.md](assets/photoreal/SOURCES.md) |
+| 원본 복원·웹 변환 | [ASSET_PIPELINE.md](ASSET_PIPELINE.md) |
+| 미술·음향 방향 | [ART_DIRECTION.md](ART_DIRECTION.md) |
+
+### 출처와 라이선스
+- 재사용 조건이 분명한 것만 쓴다(CC0 우선, CC BY는 표기). 출처를 모르는 이미지·모델, 실존 브랜드 로고와 상표는 쓰지 않는다.
+- 들인 즉시 `Credits.txt`에 출처 주소와 라이선스를 적는다. 스캔·원본은 파일명, 바이트, SHA-256을 `SOURCES.md` 또는 `tools/originals.json`에 남긴다.
+- 생성 이미지·음향은 도구, 모델, 날짜, 프롬프트를 기록한다. 직접 합성한 음향은 생성 스크립트를 커밋한다(예: 루트 `tools/synth_map_audio.py`).
+
+### 원본과 저장소
+- 원본(고해상도 JPG·EXR, 원본 GLB·FBX, 스캔 묶음)은 저장소 밖 `~/Sanbit-originals/<분야>/`에 둔다. 저장소에는 게임이 실제로 불러오는 변환본만 추적한다.
+- 다시 만들 수 있는 것은 결과만 커밋하지 않는다. 절차 메시·생성기·변환 스크립트를 `tools/<분야>/`에 함께 커밋하고, 무작위 요소는 시드를 고정한다. 저장소 루트에 별도 도구 폴더를 새로 만들지 않는다.
+- 새 바이너리 형식(`.bin`, `.sbpine`, 새 모델·오디오 확장자 등)은 커밋 전에 `.gitattributes`의 LFS 대상에 먼저 등록한다. 기존 비LFS `.glb`는 그대로 두되, 큰 새 모델은 LFS 경로(`assets/photoreal/nature/` 등)에 둔다.
+- 검수 시트·미리보기(`tools/*/review/`)와 캡처는 추적하지 않는다. 남길 화면은 루트 규칙대로 `builds/captures/`에 둔다.
+
+### 배치 위치
+| 경로 | 내용 |
+|---|---|
+| `assets/models/`, `assets/materials/` | 웹·데스크톱 공통 GLB와 PBR 재질 |
+| `assets/*.gd`, `assets/*.gdshader` | 낚시 장비·소품 절차 메시와 전용 셰이더 |
+| `assets/photoreal/` | Forward+ 전용 2K 스캔·키트. 웹 프리셋에서 제외 |
+| `maps/photoreal/` | 실사 티어 셰이더·키트 스크립트·장소 명세 JSON |
+| `catch/`, `tools/fish/` | 어종 텍스처·모델과 제작 도구 |
+| `maps/audio/`, `nature/` | 장소 음향과 공용 자연 텍스처·음향 |
+
+### 예산
+- 웹 공통 모델: 약 5,200 삼각형, 색 텍스처 최대 512px, 나머지 256px(gltfpack `-si -sa -noq`).
+- 실사 스캔: 2K WebP, 장소당 스캔 3~4종. Godot 임포트에서 밉맵과 VRAM 압축을 켠다.
+- 어종: GLB와 WebP 3장 합계 1MB 목표, 1.5MB 상한(넘으면 `--size-exception-reason`).
+- 데스크톱 전용 고비용 표현은 `maps/Fidelity.gd` 분기 안에만 두고, 웹(Compatibility) 대체 경로를 함께 만든다.
+
+### 품질과 검수
+- 근접 사물은 실제 크기로 만들고 땅·손·장비와 닿는 면을 먼저 확인한다. 상자·원통 조합, 단색 재질, 평면 나무 같은 임시 방식은 쓰지 않는다(이 문서의 "레거시 금지 규칙").
+- 새 에셋은 Forward+와 Compatibility 두 렌더러로 같은 시점을 찍어 비교한다(`tests/PhotorealShot.gd`, `tools/hidden.ps1`). 수치 테스트 통과만으로 시각 품질을 승인하지 않는다.
+- 셰이더를 더하면 `tools/ShaderCheck.gd`를 두 렌더러로 돌린다. 장소 에셋은 지도 목록 시험과 장소 시험, 어종은 `FISH_GUIDE.md`의 검수를 통과해야 한다.
+- 카탈로그(`catalog.json`)의 행 순서는 저장 ID다. 새 행은 맨 끝에만 더하고 기존 행을 옮기거나 지우지 않는다.
+
 ## 레거시 금지 규칙 (2026-12-21)
 
 아래 방식은 "임시 땜빵"으로 판정되어 금지한다. Forward+ 데스크톱 실사화와 공통 사물에서 새로 들어오면 리뷰에서 막는다. 수치 테스트 통과만으로 시각 품질을 승인하지 않는다.
