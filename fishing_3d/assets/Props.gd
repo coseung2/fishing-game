@@ -371,7 +371,7 @@ static func rod_pod():
 	for x in [-.4,.4]:
 		for sign_dir in [-1,1]:
 			tube(n,Vector3(x,.22,sign_dir*.11),.5,.009,.009,steel,Vector3(sign_dir*.48,0,0))
-				tube(n,Vector3(x,.43,sign_dir*.22),.05,.014,.014,rubber)
+			tube(n,Vector3(x,.43,sign_dir*.22),.05,.014,.014,rubber)
 			ring(n,Vector3(x,.455,sign_dir*.226),.040,.033,rubber)
 	return n
 
