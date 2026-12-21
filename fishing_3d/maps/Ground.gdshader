@@ -46,7 +46,16 @@ uniform float swash_rest=0.;
 #include "res://maps/Swell.gdshaderinc"
 #include "res://maps/Swash.gdshaderinc"
 #endif
+// Photoreal tier only: 1 lays the scans on steep banks from the side, where
+// the plan projection drags them out into streaks (0 keeps the plan alone).
+uniform float steep=0.;
 varying vec3 wp;
+varying vec3 wn;
+vec4 ground_scan(sampler2D scan,float scale,vec3 w){
+	vec4 c=texture(scan,wp.xz*scale);
+	if(steep>0.&&w.y<.995)c=c*w.y+texture(scan,wp.zy*scale)*w.x+texture(scan,wp.xy*scale)*w.z;
+	return c;
+}
 float wet_hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float wet_noise(vec2 p){
 	vec2 i=floor(p);
@@ -54,18 +63,20 @@ float wet_noise(vec2 p){
 	f=f*f*(3.-2.*f);
 	return mix(mix(wet_hash(i),wet_hash(i+vec2(1.,0.)),f.x),mix(wet_hash(i+vec2(0.,1.)),wet_hash(i+vec2(1.,1.)),f.x),f.y);
 }
-void vertex(){wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
+void vertex(){wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;wn=(MODEL_MATRIX*vec4(NORMAL,0.)).xyz;}
 void fragment(){
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	if(CAMERA_POSITION_WORLD.y<mirror_level&&wp.y<mirror_level)discard;
 #endif
 	vec2 a=wp.xz*main_scale;
 	vec2 b=wp.xz*alt_scale;
+	vec3 side=pow(abs(normalize(wn)),vec3(5.));
+	side/=side.x+side.y+side.z;
 	// Break the edge between the two up a little with the textures themselves.
 	float edge=COLOR.a+(texture(alt_albedo,b*.37).r-.5)*.35;
 	float w=smoothstep(.3,.7,edge);
-	vec3 m=texture(main_albedo,a).rgb;
-	vec3 s=texture(alt_albedo,b).rgb*alt_gain;
+	vec3 m=ground_scan(main_albedo,main_scale,side).rgb;
+	vec3 s=ground_scan(alt_albedo,alt_scale,side).rgb*alt_gain;
 	vec3 tint=COLOR.rgb;
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	// Vertex colours are authored as sRGB; Compatibility uses them as they
@@ -74,10 +85,10 @@ void fragment(){
 	tint=mix(vec3(dot(tint,vec3(.2126,.7152,.0722))),tint,tint_saturation)*tint_gain;
 #endif
 	ALBEDO=mix(s,m,w)*tint;
-	NORMAL_MAP=mix(texture(alt_normal,b).rgb,texture(main_normal,a).rgb,w);
+	NORMAL_MAP=mix(ground_scan(alt_normal,alt_scale,side).rgb,ground_scan(main_normal,main_scale,side).rgb,w);
 	ROUGHNESS=mix(.93,.97,w);
 	if(use_arm){
-		vec3 arm=mix(texture(alt_arm,b).rgb,texture(main_arm,a).rgb,w);
+		vec3 arm=mix(ground_scan(alt_arm,alt_scale,side).rgb,ground_scan(main_arm,main_scale,side).rgb,w);
 		AO=arm.r;
 		AO_LIGHT_AFFECT=.35;
 		ROUGHNESS=arm.g;

@@ -1,0 +1,37 @@
+"""Packs the bark and understory textures the game loads.
+
+    python textures.py <originals> <assets/photoreal/trees> <assets/photoreal/understory>
+"""
+import os, sys
+import numpy as np
+from PIL import Image, ImageFilter
+
+SRC, TREES, UNDER = sys.argv[1:4]
+for name, scan, tex in [('bark_pine', 'pine_sapling_medium', 'pine_sapling_medium_bark'), ('bark_fir', 'fir_tree_01', 'fir_tree_01_bark'),
+                        ('trunk_fir_a', 'fir_tree_01', 'fir_tree_01_trunk_a'), ('trunk_fir_b', 'fir_tree_01', 'fir_tree_01_trunk_b'),
+                        ('bark_broad_a', 'tree_small_02', 'tree_small_02'), ('twig_broad_a', 'tree_small_02', 'tree_small_02_branch'),
+                        ('bark_broad_b', 'island_tree_01', 'island_tree_01')]:
+    for a, b in (('diff', 'color'), ('nor_gl', 'normal')):
+        path = f'{SRC}/trees/{scan}/textures/{tex}_{a}_1k.jpg'
+        Image.open(path).convert('RGB').save(f'{TREES}/{name}_{b}.webp', quality=90)
+os.makedirs(UNDER, exist_ok=True)
+for scan in ['grass_medium_02', 'fern_02', 'shrub_02', 'shrub_03', 'weed_plant_02', 'tree_stump_01', 'tree_stump_02', 'root_cluster_01', 'dry_branches_medium_01']:
+    base = f'{SRC}/plants/{scan}/textures/{scan}'; im = Image.open(base+'_diff_1k.jpg').convert('RGB')
+    cut = next((base+'_alpha_1k.'+e for e in ('png', 'jpg') if os.path.exists(base+'_alpha_1k.'+e)), None)
+    if cut:
+        a = Image.open(cut).convert('L').resize(im.size); rgb = np.asarray(im, np.float32); w = (np.asarray(a, np.float32)/255.)[..., None]
+        w = np.where(w > .9, w, 0); out = rgb.copy(); have = w[..., 0] > 0; fill = rgb*w
+        for r in (2, 4, 8, 16, 32):  # leaf colour runs out under the cut edge
+            f = np.asarray(Image.fromarray(fill.clip(0, 255).astype(np.uint8)).filter(ImageFilter.BoxBlur(r)), np.float32)
+            k = np.asarray(Image.fromarray((w[..., 0]*255).astype(np.uint8)).filter(ImageFilter.BoxBlur(r)), np.float32)/255.
+            new = (~have) & (k > .02); out[new] = (f[new]/k[new][:, None]).clip(0, 255); have |= new
+        im = Image.merge('RGBA', (*Image.fromarray(out.astype(np.uint8)).split(), a))
+    im.save(f'{UNDER}/{scan}_color.webp', quality=92, exact=True)
+    Image.open(base+'_nor_gl_1k.jpg').convert('RGB').save(f'{UNDER}/{scan}_normal.webp', quality=92)
+for scan in ['rock_moss_set_01', 'rock_moss_set_02', 'namaqualand_boulder_04', 'namaqualand_boulder_06']:
+    base = f'{SRC}/rocks/{scan}/textures/{scan}'
+    for a, b in (('diff', 'color'), ('nor_gl', 'normal'), ('arm', 'arm')):
+        if os.path.exists(f'{base}_{a}_2k.jpg'): Image.open(f'{base}_{a}_2k.jpg').convert('RGB').save(f'{UNDER}/{scan}_{b}.webp', quality=90)
+    if os.path.exists(f'{base}_rough_2k.jpg'):
+        r = Image.open(f'{base}_rough_2k.jpg').convert('L')
+        Image.merge('RGB', (Image.new('L', r.size, 255), r, Image.new('L', r.size, 0))).save(f'{UNDER}/{scan}_arm.webp', quality=88)

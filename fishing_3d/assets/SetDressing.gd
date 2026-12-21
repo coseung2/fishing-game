@@ -38,7 +38,7 @@ func place(scene):
 	for item in Props.catalog(): makers[item.id]=item.make
 	# Keep the centre of the deck free for casting and walking.
 	# Scanned library furniture: blocky primitive props read as toy bricks.
-	model('plastic_monobloc_chair_01',.94,.58,25.3,.86,-.28)
+	model('plastic_monobloc_chair_01',.9,.58,31.6,.86,-.28)
 	model('plastic_crate_01',1.02,.58,26.18,.96,.06)
 	prop('rod_pod',.77,.58,23.58)
 	model('metal_toolbox',-.98,.58,25.45,.44,.29)
