@@ -1617,6 +1617,7 @@ func place_title() -> String:
 	return MapCatalog.find(map_id).get('title','산빛 저수지')
 
 func _stand(at: Dictionary) -> void:
+	p.clear_walk_recovery()
 	p.position=at.position
 	p.rotation.y=at.yaw
 	p.eye.rotation.x=at.get('pitch',-.11)
