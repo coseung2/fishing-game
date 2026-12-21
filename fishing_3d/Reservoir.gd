@@ -430,7 +430,9 @@ func _scan_cover(cover)->void:
 				if rng.randf()<.10 and _lodge_gap(x,z)>.8 and not (x<4.5 and absf(z-42.0)<2.2): put.call('grass',x,z,rng.randf_range(.35,.7))
 				continue
 			var trail:float=absf(d-5.0+sin(x*.3)*.8)
-			if d>.9 and rng.randf()<(.34 if trail<1.6 else .62)-smoothstep(16.0,30.0,d)*.4: put.call('litter',x,z,lerpf(.8,1.25,rng.randf()),.0)
+			if d>.9 and rng.randf()<(.34 if trail<1.4 else 1.0)-smoothstep(14.0,30.0,d)*.7:
+				put.call('litter',x,z,lerpf(.8,1.2,rng.randf()),.0)
+				if trail>1.8 and rng.randf()<.6: put.call('litter',x+rng.randf_range(-.5,.5),z+rng.randf_range(-.5,.5),lerpf(.6,1.0,rng.randf()),.0)
 			# Twigs shed by the trees over them.
 			if d>1.6 and rng.randf()<(.10 if trail<1.4 else .34): put.call('branch',x+rng.randf_range(-.4,.4),z,rng.randf_range(.12,.42),-.045)
 			if trail<1.0+size*.5: continue
@@ -527,6 +529,8 @@ func _lodge_gap(x:float,z:float)->float:
 var _posts:=[Vector2(7.0-2.0,47.0),Vector2(7,47),Vector2(9,47)]
 func _set_feet()->void:
 	_soil.foot(Vector2(8.07,42),Vector2(3.5,3.0),0.0,.0,.6,.8,1.0)
+	# The doorstep's own bank of trodden soil.
+	_soil.foot(Vector2(4.42,42),Vector2(.1,1.02),0.0,.0,.55,.62,.7)
 	for p in _posts: _soil.foot(p,Vector2.ZERO,0.0,.05,.34,.8,.9)
 	for x in [-.62,.62]:
 		var at:=Vector2(-1.85,39.8)+Vector2(x,0).rotated(-(PI+.24))

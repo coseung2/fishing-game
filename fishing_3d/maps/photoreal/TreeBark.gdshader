@@ -10,6 +10,8 @@ uniform float piece_height = 10.0;
 // An old trunk's plated bark over a young scan's smooth one (0 leaves it),
 // laid from the sides at `plate_scale` repeats a metre, on the trunk alone.
 uniform float plated = 0.0;
+// How far the butt swells into its roots (0: as scanned).
+uniform float flare = 0.0;
 uniform float plate_scale = 0.62;
 uniform sampler2D plate_colour : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D plate_relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -17,6 +19,17 @@ varying vec3 grown;
 varying vec3 side;
 
 void vertex() {
+	if (flare > 0.0) {
+		// Saplings were scanned; a grown tree widens into its roots, in ridges
+		// that run out and down into the soil on every side but not evenly.
+		float tall_m = length(MODEL_MATRIX[1].xyz);
+		float up = max(VERTEX.y * tall_m - 0.3, 0.0);
+		float turn = atan(VERTEX.z, VERTEX.x);
+		float own = fract(sin(dot(MODEL_MATRIX[3].xz, vec2(12.9898, 78.233))) * 43758.5453) * 6.283;
+		float ridge = pow(0.5 + 0.5 * sin(turn * 4.0 + own + 0.8 * sin(turn * 2.0 + own * 1.7)), 2.0);
+		float trunk = 1.0 - smoothstep(0.05, 0.12, COLOR.g);
+		VERTEX.xz *= 1.0 + flare * trunk * (exp(-up / 0.42) * 0.35 + exp(-up / 0.15) * (0.25 + 1.5 * ridge));
+	}
 	grown = VERTEX * length(MODEL_MATRIX[1].xyz);
 	side = NORMAL;
 	vec3 root = MODEL_MATRIX[3].xyz;

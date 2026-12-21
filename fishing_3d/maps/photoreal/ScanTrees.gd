@@ -62,6 +62,7 @@ static func meshes(world, id: String, turning := 0.0) -> Array:
 				var m: ShaderMaterial
 				if part.begins_with('bark'):
 					m = _bark(spec.bark[clampi(int(part.trim_prefix('bark')), 0, spec.bark.size() - 1)])
+					m.set_shader_parameter('flare', 1.0 if level == 0 else 0.7)
 					if id.begins_with('pine') or id.begins_with('fir'):
 						m.set_shader_parameter('plated', 0.92)
 						m.set_shader_parameter('plate_colour', load('res://assets/photoreal/knotted_pine_bark_diff.webp'))
