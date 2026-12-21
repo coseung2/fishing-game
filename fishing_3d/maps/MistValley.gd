@@ -9,7 +9,7 @@ var pebbles=[]
 ## The big bank rocks riverbed() sets, as (x, size, z); the kit's boulders
 ## keep clear of them.
 var _bank_rocks:=[]
-## Photoreal tier: where woods() planted its billboard trees, by 2 m cell, so
+## Photoreal tier: where woods() planted its solid trees, by 2 m cell, so
 ## the kit's real trees keep their trunks clear of them.
 var _crown_cells:={}
 ## Half the width of the built ground (ground(200, 1.0)).
@@ -362,59 +362,55 @@ func _riffle_ribbon(z:float,off:float,wscale:float,half:float,salt:float):
 	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	o.extra_cull_margin=.5
 
-## Photoreal tier waterside planting, banded by shore distance and depth as
-## WeedsJS does: shallow-water sedge, waterline reeds, then bank grass and
-## ferns on the slope. Each band clumps round noise colonies; the angler's
-## rock, the bridge landing and the falls' foot stay clear.
+## Moist ravine: short sedge at the lip, taller colonies mostly on the
+## west bank below the cascade, ferns behind. Keep sightline from the angler's
+## rock up the valley and the dry bridge/terrace approach explicitly open.
 func _undergrowth():
-	var rng=RandomNumberGenerator.new()
+	var wetland=load('res://maps/photoreal/Wetland.gd')
+	if wetland==null: return
+	var rng:=RandomNumberGenerator.new()
 	rng.seed=907311
-	var wet=[]
-	var edge_dark=[]
-	var edge_gold=[]
-	var bank=[]
-	var bank_tall=[]
-	var spots=[]
-	for i in 2600:
-		var z=rng.randf_range(-34,98)
-		var side=-1.0 if i%2==0 else 1.0
-		var off=rng.randf_range(-3.5,7.0)
-		var x=cx(z)+side*(hw(z)+off)
-		var rot=rng.randf()*TAU
-		var sc=rng.randf_range(.75,1.25)
-		var pick=rng.randf()
-		var count=rng.randi_range(4,10)
-		var tall=rng.randf_range(.8,1.55)
-		var gh=rng.randf_range(.4,.85)
-		var d=shore(x,z)
-		if Vector2(x-14.4,z+6.4).length()<4.8: continue
-		if absf(z-24)<3.4 and d<9.0: continue
-		if z>FALL_Z+2.0 and z<FALL_Z+9.0 and absf(x-cx(FALL_Z))<hw(FALL_Z)+2.5: continue
-		if d<-2.4 or d>14.0: continue
-		var y=height(x,z)
-		var colony=noise.get_noise_2d(x*.42+3.0,z*.42-11.0)+.35*noise.get_noise_2d(x*1.3-5.0,z*1.3+2.0)
-		if d<-0.35:
-			if colony<.14 or pick<.45: continue
-			blade_clump(wet,x,y,z,rng,maxf(y,-.5),.36,.66,sc,.42,count)
-		elif d<1.35:
-			if colony<-.06: continue
-			var target=edge_dark if pick<.55 else edge_gold
-			blade_clump(target,x,y,z,rng,y-.04,tall*.8,tall,sc,.45,count+2)
-		elif d<7.2:
-			if colony<-.1 or pick<.45: continue
-			var target2=bank if pick<.72 else bank_tall
-			blade_clump(target2,x,y,z,rng,y-.03,gh*.8,gh,sc*.9,.5,count+3)
-		elif spots.size()<80 and d<24.0 and colony>.1 and pick>.45:
-			spots.append([x,y,z,rot,rng.randf_range(.55,1.35)])
-	reeds(wet,'394b31','667650',.035)
-	reeds(edge_dark,'425437','798357',.04,1.05)
-	reeds(edge_gold,'58633a','8f8958',.04,1.1)
-	reeds(bank,'4d6036','85895a',.034,1.2)
-	reeds(bank_tall,'56643c','8d875c',.034,1.15)
-	var plants=['fern_02','grass_medium_01','grass_medium_02','shrub_02','shrub_03','nettle_plant','weed_plant_02']
-	for k in spots.size():
-		var s=spots[k]
-		scenery(plants[k%plants.size()],Vector3(s[0],s[1]-.08,s[2]),s[4],s[3],72.0)
+	var low:=[]
+	var tall:=[]
+	var ferns:=[]
+	var occupied:=[]
+	for colony in 12:
+		var centre_z:float=[-20.0,-15.0,-8.0,0.0,5.0,12.0,16.0,33.0,39.0,44.0,53.0,65.0][colony]
+		var side:=-1.0 if colony%3!=2 else 1.0
+		for i in 13:
+			var z:=centre_z+rng.randf_range(-2.6,2.6)
+			var d:=rng.randf_range(.35,1.65) if i<8 else rng.randf_range(2.8,5.8)
+			var x:=cx(z)+side*(hw(z)+d)
+			var yaw:=rng.randf()*TAU
+			var sc:=rng.randf_range(.56,.96)
+			var at:=Vector2(x,z)
+			var edge:=float(shore(x,z))
+			if edge<.18 or edge>6.4 or not kit_clear(x,z,1.2): continue
+			# On the player's side keep the reach to the rock and the broad
+			# bankside walk clear, including the fern's full spread.
+			if side>0.0 and z>-13.0 and z<9.0: continue
+			var root:=drawn_height(x,z)
+			var lip:=minf(minf(drawn_height(x-.24,z),drawn_height(x+.24,z)),minf(drawn_height(x,z-.24),drawn_height(x,z+.24)))
+			if root<.04 or root-lip>.20: continue
+			var clear:=true
+			for other:Vector2 in occupied:
+				if other.distance_squared_to(at)<.78*.78:
+					clear=false
+					break
+			if not clear: continue
+			occupied.append(at)
+			var origin:=Vector3(x,root-.045,z)
+			var pose:=Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*sc),origin)
+			if i>=8:
+				if ferns.size()<20: ferns.append([origin,yaw,sc])
+			elif side<0.0 and i%4==0:
+				tall.append(pose.scaled_local(Vector3(.82,.94,.82)))
+			else:
+				low.append(pose.scaled_local(Vector3(.91,.74,.91)))
+	wetland.batch_cover(self,'tussock',low,70.0)
+	wetland.batch_cover(self,'reeds',tall,82.0)
+	for f in ferns:
+		scenery('fern_02',f[0],f[2],f[1],64.0)
 
 func woods():
 	var poses=[]
@@ -460,8 +456,7 @@ func woods():
 			var colony=noise.get_noise_2d(x*.28+13,z*.28-7)+.35*sin(z*.63+x*.41)
 			if colony<-.05: continue
 		reeds.append(pose)
-	if scanned: reeds(reeds,'516239','888455',.035)
-	else: reeds(reeds,'7f8a4a','bcb97c')
+	if not scanned: reeds(reeds,'7f8a4a','bcb97c')
 	if scanned:
 		_undergrowth()
 		# Real reed and sedge clumps along the stream below the falls, ferns

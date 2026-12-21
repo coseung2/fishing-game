@@ -236,8 +236,7 @@ func banks():
 			var colony:=noise.get_noise_2d(x*.31+21,z*.31-9)+.35*sin(z*.57+x*.33)
 			if colony<-.02: continue
 		margin.append(pose)
-	if scanned: reeds(margin,'56663a','97925c',.03)
-	else: reeds(margin,'7d8748','c2b878')
+	if not scanned: reeds(margin,'7d8748','c2b878')
 	var plants:=['fern_02','grass_medium_01','grass_medium_02','shrub_02','weed_plant_02']
 	for i in 60:
 		var x:=local.randf_range(-40.0,40.0)
@@ -257,58 +256,55 @@ func banks():
 		# (maps/photoreal/solgae_bend.json).
 		waterside_kit()
 
-## Photoreal tier waterside planting, banded by shore distance and depth as
-## WeedsJS does: shallow-water sedge, waterline reeds, then bank grass and
-## ferns up the slope. Each band clumps round noise colonies; the gangway,
-## the trail sign and the angler's pool stay clear.
+## Quiet bend: gravel gaps between alternating broken meadow and sedge
+## scallops. The landing is deliberately not fringed: leave the central
+## cast outlook, gangway, dry return path and buoy approaches readable.
 func _banks_extra():
+	var wetland=load('res://maps/photoreal/Wetland.gd')
+	if wetland==null: return
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=147070313
-	var wet=[]
-	var edge_dark=[]
-	var edge_gold=[]
-	var bank=[]
-	var bank_tall=[]
-	var spots=[]
-	for i in 2600:
-		var x:=rng.randf_range(-54.0,54.0)
-		var z:=rng.randf_range(-56.0,42.0)
-		var rot:=rng.randf()*TAU
-		var sc:=rng.randf_range(.75,1.25)
-		var n:=int(rng.randf_range(4,9))
-		var pick:=rng.randf()
-		var tall:=rng.randf_range(.8,1.55)
-		var gh:=rng.randf_range(.4,.85)
-		var d:=shore_at(Vector2(x,z))
-		if d<-2.6 or d>16.0: continue
-		if not kit_clear(x,z,0.0): continue
-		var y:=land_height(Vector2(x,z))
-		var colony:=noise.get_noise_2d(x*.4-8,z*.4+4)+.35*noise.get_noise_2d(x*1.2+2,z*1.2-6)
-		if d<-.4:
-			if colony<.16 or pick<.35: continue
-			for j in n:
-				_blade(wet,x,y,z,rng,maxf(y,-.55),.45,.75,sc,.5)
-		elif d<1.4:
-			if colony<-.05: continue
-			var target=edge_dark if pick<.55 else edge_gold
-			for j in n+2:
-				_blade(target,x,y,z,rng,y-.05,tall*.8,tall,sc,.42)
-		elif d<8.5:
-			if colony<-.12 or pick<.38: continue
-			var target2=bank if pick<.72 else bank_tall
-			for j in n+4:
-				_blade(target2,x,y,z,rng,y-.03,gh*.8,gh,sc*.9,.55)
-		elif spots.size()<55 and d<22.0 and colony>.12 and pick>.5:
-			spots.append([x,y,z,rot,rng.randf_range(.55,1.35)])
-	reeds(wet,'3b4f32','6e7d54',.032)
-	reeds(edge_dark,'4a5935','7f8856',.036,1.05)
-	reeds(edge_gold,'5e6839','9a905a',.036,1.1)
-	reeds(bank,'55663a','8d8f5b',.03,1.2)
-	reeds(bank_tall,'5d683c','8f885a',.03,1.15)
-	var plants:=['fern_02','grass_medium_01','grass_medium_02','shrub_02','weed_plant_02']
-	for k in spots.size():
-		var s=spots[k]
-		scenery(plants[k%plants.size()],Vector3(s[0],s[1]-.08,s[2]),s[4],s[3],72.0)
+	var sedge:=[]
+	var meadow:=[]
+	var seed_heads:=[]
+	var occupied:=[]
+	for a0:float in [-1.76,-1.41,-1.16,-.78,-.45,.48,.81,1.16,1.47,1.86]:
+		for i in 12:
+			var a:=a0+rng.randf_range(-.060,.060)
+			var d:=rng.randf_range(.9,2.4) if i<7 else rng.randf_range(2.8,5.3)
+			var at:=pool_point(a,d)
+			var yaw:=rng.randf()*TAU
+			var sc:=rng.randf_range(.58,.92)
+			if not kit_clear(at.x,at.y,1.7): continue
+			# At the nearest banks keep all roots outside the deck and
+			# direct approach; no tall silhouettes overlap this opening.
+			if at.y>13.0 and absf(at.x)<11.5: continue
+			var by_rock:=false
+			for k in MOSS_SETS:
+				if _moss_set(k).distance_squared_to(at)<2.1*2.1:
+					by_rock=true
+					break
+			if by_rock: continue
+			var root:=drawn_height(at.x,at.y)
+			var lip:=minf(minf(drawn_height(at.x-.23,at.y),drawn_height(at.x+.23,at.y)),minf(drawn_height(at.x,at.y-.23),drawn_height(at.x,at.y+.23)))
+			if root<.09 or root-lip>.19: continue
+			var clear:=true
+			for other:Vector2 in occupied:
+				if other.distance_squared_to(at)<.92*.92:
+					clear=false
+					break
+			if not clear: continue
+			occupied.append(at)
+			var pose:=Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*sc),Vector3(at.x,root-.04,at.y))
+			if i<7:
+				sedge.append(pose.scaled_local(Vector3(1.04,.69,1.04)))
+			elif i!=11 or absf(a0)<.65:
+				meadow.append(pose)
+			else:
+				seed_heads.append(pose.scaled_local(Vector3(.91,.84,.91)))
+	wetland.batch_cover(self,'tussock',sedge,68.0)
+	wetland.batch_cover(self,'grass',meadow,56.0)
+	wetland.batch_cover(self,'reeds_b',seed_heads,76.0)
 
 ## Where the moss rock sets stand round the pool (banks()). Photoreal tier:
 ## on the bank 1.2 m from the water, where they can be seen; the web keeps
@@ -336,14 +332,6 @@ func kit_rock_ok(at:Vector3,tall:float)->bool:
 	for i in MOSS_SETS:
 		if _moss_set(i).distance_to(Vector2(at.x,at.z))<3.5+tall*.6: return false
 	return true
-
-## One blade in a clump: root planted on the ground, leaning its own way.
-func _blade(list:Array,x:float,y:float,z:float,rng:RandomNumberGenerator,root_y:float,h0:float,h1:float,sc:float,spread:=.34)->void:
-	var a:=rng.randf()*TAU
-	var r:=rng.randf_range(0.0,spread)
-	var h:=rng.randf_range(h0,h1)*sc
-	var b:=Basis(Vector3.UP,a)*Basis(Vector3.RIGHT,rng.randf_range(-.3,.3))
-	list.append(Transform3D(b.scaled(Vector3(sc,h,sc)),Vector3(x+cos(a)*r,root_y+h*.5,z+sin(a)*r)))
 
 ## Things that move on their own: leaves off the bank trees, a pair of kites
 ## circling the bend (the place's name), dragonflies over the margins and

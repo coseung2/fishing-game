@@ -457,8 +457,9 @@ func forest():
 		crowns_at.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.2,1.0,1.2)*h),Vector3(x,y-.4,z)))
 		if _build_randf()<.05: tall.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.4,1,1.4)*_build_randf_range(22,27)),Vector3(x,y-.4,z)))
 		if d<26 and Vector2(x-SHELF.x,z-SHELF.z).length()<34: solid(Vector3(x,y+2,z),Vector3(.4,5,.4))
-	crowns(crowns_at,Vector3(.6,.78,.5),[0,1,3],'5a4535')
-	crowns(tall,Vector3(.66,.8,.54),[0,3],'6a5644')
+	# The high gallery canopy is broadleaf; babaçu have their own lower tier.
+	crowns(crowns_at,Vector3(.59,.75,.46) if scanned else Vector3(.6,.78,.5),[1,3] if scanned else [0,1,3],'5a4535')
+	crowns(tall,Vector3(.65,.78,.49) if scanned else Vector3(.66,.8,.54),[1,3] if scanned else [0,3],'6a5644')
 	palms()
 	if scanned:
 		# Photoreal tier: WeedsJS bands by shore distance from the river:
@@ -477,21 +478,36 @@ func forest():
 			if d<-.5 or d>9.0: continue
 			if Vector2(x-SHELF.x,z-SHELF.z).length()<6.5: continue
 			if side<0 and _beach(x,z)>.25 and absf(z-CAMP_Z)<7.0: continue
-			var p=Vector3(x,height(x,z)+.08,z)
-			if d<1.2:
-				edge.append(Transform3D((Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.4)).scaled(Vector3.ONE*_build_randf_range(.25,.5)),p))
-			elif d<5.5:
-				bank.append(Transform3D((Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.45)).scaled(Vector3.ONE*_build_randf_range(.4,.85)),p))
-			else:
-				meadow.append(Transform3D((Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.45)).scaled(Vector3.ONE*_build_randf_range(.5,.95)),p))
+			var yaw:float=_build_randf()*TAU
+			var pitch:float=_build_randf()*(.4 if d<1.2 else .45)
+			var size_m:float=_build_randf_range(.25,.5) if d<1.2 else (_build_randf_range(.4,.85) if d<5.5 else _build_randf_range(.5,.95))
+			# Consume the old RNG rolls before filtering so scenery/life aren't
+			# reseeded. Sun-baked shelves have gaps; tufts collect in pockets
+			# behind the edge instead of a continuous planted ribbon.
+			var patch:float=noise.get_noise_2d(z*2.8+19.0,d*5.7+side*27.0)
+			patch+=.34*sin(z*.83+side*1.31)+.18*sin(z*1.93+d*.7)
+			if patch<(-.24 if d<1.2 else (-.10 if d<5.5 else .03)): continue
+			var base_y:=drawn_height(x,z)
+			if base_y<-.18 or (_beach(x,z)>.53 and d<2.2 and patch<.27): continue
+			var basis:=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch)
+			basis=basis.scaled(Vector3.ONE*size_m)
+			# The Wetland blade is centred in Y; seat its own base at the bed.
+			var p:=Vector3(x,base_y-.045,z)-basis*Vector3.DOWN*.5
+			var pose:=Transform3D(basis,p)
+			if d<1.2: edge.append(pose)
+			elif d<5.5: bank.append(pose)
+			else: meadow.append(pose)
 		# The waterside kit's clumps stand where these would (_in_clump).
 		edge=edge.filter(func(t): return not _in_clump(t.origin.x,t.origin.z))
 		bank=bank.filter(func(t): return not _in_clump(t.origin.x,t.origin.z))
-		reeds(edge,'4f5b2f','777245',.028,1.5)
-		var bn=reeds(bank,'4f5a30','7d7748',.03,1.4)
+		var en=reeds(edge,'52613a','8b874f',.028,1.6)
+		en.name='PedralMoistTufts'
+		var bn=reeds(bank,'625c36','a59a61',.03,1.45)
+		bn.name='PedralDryBankGrass'
 		bn.visibility_range_end=70.0
 		bn.visibility_range_end_margin=8.0
-		var mn=reeds(meadow,'555f34','827a4a',.03,1.3)
+		var mn=reeds(meadow,'59623a','918858',.03,1.4)
+		mn.name='PedralGalleryFringe'
 		mn.visibility_range_end=55.0
 		mn.visibility_range_end_margin=6.0
 		var plants=['fern_02','shrub_01','shrub_03','grass_medium_01','weed_plant_02','root_cluster_01']
@@ -504,7 +520,13 @@ func forest():
 			if side<0 and _beach(x,z)>.3: continue
 			if Vector2(x-SHELF.x,z-SHELF.z).length()<4.5: continue
 			if side<0 and absf(z-CAMP_Z)<7.0: continue
-			scenery(plants[i%plants.size()],Vector3(x,height(x,z)-.08,z),local.randf_range(.7,1.6),local.randf()*TAU,60)
+			var patch_scale:=local.randf_range(.7,1.6)
+			var turn:=local.randf()*TAU
+			var pocket:float=noise.get_noise_2d(z*2.8+19.0,shore(x,z)*5.7+side*27.0)+.34*sin(z*.83+side*1.31)
+			if pocket<-.12: continue
+			var asset:String=plants[i%plants.size()]
+			if pocket>.18 and i%4==0: asset='fern_02'
+			scenery(asset,Vector3(x,drawn_height(x,z)-.065,z),patch_scale,turn,60)
 	else:
 		# Bank plants and grass where the forest meets the rock.
 		var plants=['fern_02','shrub_01','shrub_03','grass_medium_01','weed_plant_02','root_cluster_01']
