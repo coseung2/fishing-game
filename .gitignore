@@ -51,3 +51,9 @@ venv/
 
 # Worktrees
 .worktrees/
+
+# Claude Code worktrees
+.claude/worktrees/
+
+# GPU driver logs created in the working directory
+NVIDIA Corporation/
