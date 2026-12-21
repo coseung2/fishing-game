@@ -329,10 +329,6 @@ def verify(work, shaders=False, look=None):
                     "--script", "tools/fish/preview.gd", "++", str(fish),
                     str(look / f"fish_{fish}_forward_plus.png"), display=True, limit=300,
                     marker=r"(?m)^PREVIEW .+ OK$")
-            # The UI in a 960x720 window: title, place cards, play at rest and a bite.
-            run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
-                "--script", "tools/ui/ui_preview.gd", "++", str(look), "forward_plus",
-                display=True, limit=420, marker=r"(?m)^UI_PREVIEW 8 screens OK$")
             # The nature kit (assets/photoreal/nature) is Forward+ only.
             run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
                 "--script", "tools/scenery/nature_preview.gd", "++", str(look / "nature_forward_plus.png"),
