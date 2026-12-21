@@ -4,15 +4,22 @@
 
 먼저 [인수인계](DEVELOPMENT_HANDOFF.md)를 읽는다. 이 폴더가 독립 Godot 프로젝트다. 기존 2D판과 서버는 `archive/2d-final` 브랜치에 보존한다.
 
-- 브라우저 우선. Compatibility / Web 단일 스레드를 유지하고 고사양 전용 효과는 대체 경로를 둔다.
-- 데스크톱 실사화 티어는 `maps/Fidelity.gd`로만 분기한다. 게임 로직·씬은 하나로 두고, 렌더러(`Windows Photoreal` 프리셋의 Forward+)·환경·`assets/photoreal` 2K 스캔만 갈라진다. 웹 프리셋은 `assets/photoreal/*`을 내보내지 않는다.
+- 게임 로직·씬은 하나다. 실사 환경 설정(SSAO·SSIL·SSR·볼류메트릭 안개·그림자)과 스캔 재질은 `maps/Fidelity.gd`와 `assets/photoreal`에 모은다. 새 효과는 Forward+를 전제로 만든다.
 - 기본 음소거를 유지한다. 자동 테스트는 `--audio-driver Dummy`를 사용한다.
 - 마우스 이동 자체로 시점을 바꾼다. 플레이 중 안내 문단 대신 그래픽과 짧은 키 표시를 사용한다.
 - 세이브 형식과 과거 수족관 기록을 보존한다. 테스트는 실제 세이브를 덮어쓰지 않는다.
-- 대형 원본은 저장소 밖에 둔다. 출처와 라이선스를 기록하고 웹용 파일만 추적한다. Git LFS가 실제 파일을 내려받았는지 확인한다.
+- 대형 원본은 저장소 밖에 둔다. 출처와 라이선스를 기록하고 게임이 실제로 불러오는 변환본만 추적한다. Git LFS가 실제 파일을 내려받았는지 확인한다.
 - 어종을 추가하거나 바꿀 때는 [어종 제작 기본 틀](FISH_GUIDE.md)을 따른다. 이미지 생성이 되는 환경인지 먼저 확인한다.
 - 화면 확인은 사용자의 포커스와 마우스를 가져가지 않게 `tools/hidden.ps1`로 실행한다.
-- 변경 후 관련 테스트와 실제 웹 내보내기를 확인한다. itch.io 공개와 Steam 출시는 별도 승인이 필요하다.
+- 변경 후 관련 테스트와 Forward+ 실행 화면을 확인한다. Steam 등 외부 출시는 별도 승인이 필요하다.
+
+## 플랫폼: Windows 데스크톱 하나
+
+출시 대상은 Windows 데스크톱 하나다. `Windows Photoreal` 내보내기 프리셋과 Forward+ 렌더러를 기준으로 만든다. 웹 버전은 2026-12-21에 폐기했다. Web 내보내기, Compatibility 렌더러 화면, 웹 상점·지갑·보호 포트·저장 세션, WASM·PCK 도구가 모두 여기에 해당한다.
+
+- 새 작업에서 웹을 고려하지 않는다. 웹 대체 경로, Compatibility 비교 화면, 웹 내보내기 확인, 웹 전용 기능을 만들지 않는다. 문서나 코드에 "웹 우선"·"브라우저"·"Compatibility 유지"라고 적혀 있으면 폐기된 내용으로 본다.
+- 저장소에 남은 웹 코드·프리셋·테스트·문서·CI 단계는 제거 대상 레거시다. 제거는 별도 작업에서 한꺼번에 한다. 다른 작업 중에 지우거나 고치지 않는다.
+- 제거가 끝나기 전까지 CI(`.github/workflows/godot-web.yml`)는 웹 내보내기와 Compatibility 셰이더 검사를 계속 돌린다. 새 셰이더는 첫 줄에 `// renderer: forward_plus`를 넣어 Compatibility 검사에서 빠지게 한다. CI의 웹 단계가 실패해도 웹 기능을 새로 만들어 맞추지 않는다. 실패 원인만 적어 사용자에게 알린다.
 
 ## 만들기 전에 확인: 쓰지 않는 방식
 
@@ -39,7 +46,7 @@
 |---|---|
 | 어종(모델·텍스처·카탈로그) | [FISH_GUIDE.md](FISH_GUIDE.md), [tools/fish/README.md](tools/fish/README.md) |
 | 장소 실사화(스캔·나무·자연물 키트) | [tools/scenery/README.md](tools/scenery/README.md), [assets/photoreal/SOURCES.md](assets/photoreal/SOURCES.md) |
-| 원본 복원·웹 변환 | [ASSET_PIPELINE.md](ASSET_PIPELINE.md) |
+| 원본 복원·변환 | [ASSET_PIPELINE.md](ASSET_PIPELINE.md) |
 | 미술·음향 방향 | [ART_DIRECTION.md](ART_DIRECTION.md) |
 
 ### 출처와 라이선스
@@ -56,21 +63,21 @@
 ### 배치 위치
 | 경로 | 내용 |
 |---|---|
-| `assets/models/`, `assets/materials/` | 웹·데스크톱 공통 GLB와 PBR 재질 |
+| `assets/models/`, `assets/materials/` | 공용 GLB와 PBR 재질 |
 | `assets/*.gd`, `assets/*.gdshader` | 낚시 장비·소품 절차 메시와 전용 셰이더 |
-| `assets/photoreal/` | Forward+ 전용 2K 스캔·키트. 웹 프리셋에서 제외 |
+| `assets/photoreal/` | 2K 스캔·자연물 키트 등 고해상도 실사 에셋 |
 | `maps/photoreal/` | 실사 티어 셰이더·키트 스크립트·장소 명세 JSON |
 | `catch/`, `tools/fish/` | 어종 텍스처·모델과 제작 도구 |
 | `maps/audio/`, `nature/` | 장소 음향과 공용 자연 텍스처·음향 |
 
 ### 예산
-- 웹 공통 모델: 약 5,200 삼각형, 색 텍스처 최대 512px, 나머지 256px(gltfpack `-si -sa -noq`).
+- 공용 모델(`assets/models`): 기존 것은 약 5,200 삼각형, 색 텍스처 512px·나머지 256px로 가공돼 있다(gltfpack `-si -sa -noq`). 가까이서 보는 사물은 이 기준에 묶이지 말고 `assets/photoreal`에 고해상도로 둔다.
 - 실사 스캔: 2K WebP, 장소당 스캔 3~4종. Godot 임포트에서 밉맵과 VRAM 압축을 켠다.
 - 어종: GLB와 WebP 3장 합계 1MB 목표, 1.5MB 상한(넘으면 `--size-exception-reason`).
-- 데스크톱 전용 고비용 표현은 `maps/Fidelity.gd` 분기 안에만 두고, 웹(Compatibility) 대체 경로를 함께 만든다.
+- 성능은 Windows에서 Forward+로 실행해 프레임 시간(1080p 기준)으로 확인한다. 웹 대체 경로는 만들지 않는다.
 
 ### 품질과 검수
 - 근접 사물은 실제 크기로 만들고 땅·손·장비와 닿는 면을 먼저 확인한다. 상자·원통 조합, 단색 재질, 평면 나무 같은 임시 방식은 쓰지 않는다(위 "만들기 전에 확인" 표).
-- 새 에셋은 Forward+와 Compatibility 두 렌더러로 같은 시점을 찍어 비교한다(`tests/PhotorealShot.gd`, `tools/hidden.ps1`). 수치 테스트 통과만으로 시각 품질을 승인하지 않는다.
-- 셰이더를 더하면 `tools/ShaderCheck.gd`를 두 렌더러로 돌린다. 장소 에셋은 지도 목록 시험과 장소 시험, 어종은 `FISH_GUIDE.md`의 검수를 통과해야 한다.
+- 새 에셋은 Forward+로 변경 전후 같은 시점을 찍어 비교한다(`tests/PhotorealShot.gd`를 `--rendering-method forward_plus`로, `tools/hidden.ps1`로 실행). 수치 테스트 통과만으로 시각 품질을 승인하지 않는다.
+- 셰이더를 더하면 `tools/ShaderCheck.gd`를 Forward+로 돌린다. 새 셰이더 첫 줄에는 `// renderer: forward_plus`를 넣는다. 장소 에셋은 지도 목록 시험과 장소 시험, 어종은 `FISH_GUIDE.md`의 검수를 통과해야 한다.
 - 카탈로그(`catalog.json`)의 행 순서는 저장 ID다. 새 행은 맨 끝에만 더하고 기존 행을 옮기거나 지우지 않는다.

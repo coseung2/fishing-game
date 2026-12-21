@@ -1,5 +1,7 @@
 # Protected Points V3: private source review
 
+> **폐기된 웹 버전 문서.** 출시 대상은 Windows 데스크톱(Forward+) 하나이며 웹 버전은 2026-12-21에 폐기했다. 이 문서는 웹 코드 제거 작업 전까지만 참고용으로 남긴다. 새 작업에 쓰지 않는다.
+
 Points are fictional game credits, not money. This branch is for source review. It does not activate Points on ordinary Web or native builds, package or host a game, or establish that the real browser flow passes.
 
 ## Reproduce the native/script checks
