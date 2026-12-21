@@ -412,8 +412,9 @@ func forest():
 	crowns(drowned,Vector3(.6,.76,.44),[0,2],'5a4535')
 	palms()
 	kapok(Vector3(-24,0,44))
-	# Light reaching down through the canopy behind the house.
-	for i in 6:
+	# Light reaching down through the canopy behind the house. Photoreal
+	# tier: the sun through the volumetric fog draws real shafts instead.
+	for i in (0 if scanned else 6):
 		var shaft=QuadMesh.new()
 		shaft.size=Vector2(5,26)
 		var o=draw_mesh(self,shaft,Vector3(-16+i*7,10,46+i%2*6),shaded('res://maps/Shaft.gdshader',{'strength':.07,'tint':Color('fff3cf')}))
