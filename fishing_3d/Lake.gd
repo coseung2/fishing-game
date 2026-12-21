@@ -2141,10 +2141,13 @@ func _physics_process(dt):
 	if (last=='flight' and f.phase=='wait') or (last=='wait' and f.phase=='bite') or (last=='fight' and f.phase=='idle'):
 		ring_at=f.bob
 		ring_time=0.0
+		var contact := Vector3(f.bob.x, w.swell_at(f.bob.x, f.bob.z), f.bob.z)
+		if w.scanned:
+			w.water.material_override.set_shader_parameter('bite_ring', last == 'wait')
 		# Photoreal: a little water thrown up where the float lands or is taken.
-		if last!='fight': w.splash_burst(ring_at,.28 if last=='flight' else .18,.3)
+		if last!='fight': w.splash_burst(contact,.28 if last=='flight' else .18,.3)
 		if audible:
-			splash.position=ring_at
+			splash.position=contact
 			splash.volume_db=-15 if last=='wait' else -6
 			splash.pitch_scale=randf_range(1.05,1.3)
 			splash.play()
@@ -2157,7 +2160,7 @@ func _physics_process(dt):
 		shore_audio.volume_db=lerpf(shore_audio.volume_db,_ambience.shore+bias.shore-16*land-room,dt*2)
 		wind.volume_db=lerpf(wind.volume_db,_ambience.wind+bias.wind+7*land-room+w.gust_db(p.position),dt*2)
 		audio.volume_db=lerpf(audio.volume_db,_ambience.birds+bias.birds+6*land-room,dt*2)
-	gear.update_gear(f)
+	gear.update_gear(f, dt)
 	landing.follow()
 	expire-=dt
 	_tick_conditions(dt)
