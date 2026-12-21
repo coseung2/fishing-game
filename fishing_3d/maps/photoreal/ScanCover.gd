@@ -91,8 +91,9 @@ static func forms(world, id: String) -> Array:
 
 
 ## poses: transforms; near and far: metres where the light mesh takes over and
-## where the piece ends; shade: whether it casts a shadow (from the light mesh).
-static func spread(world, id: String, poses: Array, near: float, far: float, shade := false) -> void:
+## where the piece ends; shade: whether it casts a shadow (from the light mesh);
+## hard: pieces standing at least this many metres high stop the player (0 none).
+static func spread(world, id: String, poses: Array, near: float, far: float, shade := false, hard := 0.0) -> void:
 	if poses.is_empty(): return
 	var kinds := forms(world, id)
 	var cells := {}
@@ -101,6 +102,11 @@ static func spread(world, id: String, poses: Array, near: float, far: float, sha
 		var c := Vector3i(floori(t.origin.x / TILE), i % kinds.size(), floori(t.origin.z / TILE))
 		if not cells.has(c): cells[c] = []
 		cells[c].append(t)
+		if hard > 0.0:
+			var box: AABB = kinds[c.y][1].get_aabb()
+			var size := box.size * t.basis.get_scale()
+			if size.y >= hard:
+				world.solid_at(Transform3D(t.basis.orthonormalized(), t * box.get_center()), size * Vector3(.74, .9, .74))
 	for c: Vector3i in cells:
 		var at := Vector3((c.x + .5) * TILE, cells[c][0].origin.y, (c.z + .5) * TILE)
 		for level in (3 if shade else 2):

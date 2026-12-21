@@ -451,7 +451,7 @@ func _scan_cover(cover)->void:
 			var s:=rng.randf_range(.75,1.2)
 			wood[id].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*s),Vector3(at.x,drawn_height(at.x,at.z)-.12*s,at.z)))
 			break
-	for id in wood: cover.spread(self,id,wood[id],24.0,120.0,true)
+	for id in wood: cover.spread(self,id,wood[id],24.0,120.0,true,.3)
 	# Boulders in groups, a big one with smaller ones round its foot, most of
 	# them half in the water.
 	var stones:={'moss_a':[],'moss_b':[],'grey_a':[],'grey_b':[]}
@@ -470,7 +470,7 @@ func _scan_cover(cover)->void:
 	for i in 34:
 		var at:=_shore_point(rng.randf()*TAU,rng.randf_range(8.0,26.0))
 		if kit_clear(at.x,at.z,2.0) and not kit_path(at.x,at.z): bed.call(['moss_a','moss_b','grey_b'][i%3],at.x,at.z,rng.randf_range(.35,.8),.3)
-	for id in stones: cover.spread(self,id,stones[id],30.0,170.0,true)
+	for id in stones: cover.spread(self,id,stones[id],30.0,170.0,true,.45)
 	# Loose stones washed along the waterline.
 	stones={'moss_a':[],'moss_b':[],'grey_a':[],'grey_b':[]}
 	for i in 1500:

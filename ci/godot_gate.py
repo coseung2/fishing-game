@@ -261,7 +261,7 @@ LOOK_PLACES = (("sanbit_reservoir", "sanbit_kit"), ("fuji_lake", "fuji_kit"), ("
                ("estuary_breakwater", "estuary_kit"))
 # Of LOOK_PLACES, those whose kit is cover alone (no rocks or wood), so the
 # sheet must count no pieces there (pieces=0).
-COVER_ONLY = ("tidal_flat", "estuary_breakwater")
+COVER_ONLY = ("sanbit_reservoir", "tidal_flat", "estuary_breakwater")
 # The virtual screen for every Godot run; it fits tools/fish/preview.gd's
 # 2000x1000 contact sheet, so grow it with the sheet.
 SCREEN = "2048x1152x24"
