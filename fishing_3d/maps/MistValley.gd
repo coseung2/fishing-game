@@ -197,12 +197,18 @@ func footbridge():
 		box(Vector3(x0+.13+i*.26,deck_y,z),Vector3(.24,.08,1.6),PLANKS[i%4])
 	solid(Vector3(mid,deck_y-.06,z),Vector3(span,.2,1.6))
 	for side in [-1,1]:
-		var ground_x=x0-2.6 if side<0 else x1+2.6
-		var edge_x=x0 if side<0 else x1
-		var gy=height(ground_x,z)
-		var run=Vector3(edge_x-ground_x,deck_y-gy,0)
-		var b=Basis(Vector3.FORWARD,atan2(run.y,absf(run.x))*(-side))
-		slab(Transform3D(b,Vector3((edge_x+ground_x)*.5,(deck_y+gy)*.5-.04,z)),Vector3(run.length()+.3,.1,1.6),plank)
+		var ground_x: float=x0-2.6 if side<0 else x1+2.6
+		var edge_x: float=x0 if side<0 else x1
+		var bank_top:=Vector3(ground_x,drawn_height(ground_x,z),z)
+		var bridge_top:=Vector3(edge_x,deck_y+.04,z)
+		var run:=bridge_top-bank_top
+		# Keep the plank top on the actual terrain at one end and the
+		# deck collision at the other. Rotating around FORWARD (-Z) had
+		# put both ramps uphill in the wrong direction.
+		var east:=run.normalized()*float(-side)
+		var up:=Vector3.BACK.cross(east)
+		var b:=Basis(east,up,Vector3.BACK)
+		slab(Transform3D(b,(bank_top+bridge_top)*.5-up*.05),Vector3(run.length()+.30,.10,1.6),plank)
 	# Posts, rails and the stringers under the deck.
 	for k in int(span/2.2)+1:
 		var px=x0+k*span/int(span/2.2)
@@ -221,6 +227,15 @@ func pavilion():
 	var granite=stone(Color('b2ada2'))
 	slab(Transform3D(Basis(),c+Vector3(0,.35,0)),Vector3(5,.7,5),granite)
 	for i in 3: slab(Transform3D(Basis(),Vector3(c.x-2.6-i*.34,c.y+.58-i*.23,c.z)),Vector3(.36,.24,1.8),granite)
+	# Round the stair collision over the nose of each tread so normal
+	# walking climbs it; the granite treads and landing are unchanged.
+	var foot_x: float=c.x-3.96
+	var stair_foot:=Vector3(foot_x,drawn_height(foot_x,c.z)-.015,c.z)
+	var stair_top:=Vector3(c.x-2.85,c.y+.70,c.z)
+	var run:=stair_top-stair_foot
+	var east:=run.normalized()
+	var up:=Vector3.BACK.cross(east)
+	solid_at(Transform3D(Basis(east,up,Vector3.BACK),(stair_foot+stair_top)*.5-up*.06),Vector3(run.length(),.12,1.76))
 	var floor_y=c.y+.76
 	for i in 16: box(Vector3(c.x-2+i*.25,floor_y,c.z),Vector3(.24,.07,4),PLANKS[i%4])
 	var red=paint('8a3324',.6)

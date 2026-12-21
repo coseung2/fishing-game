@@ -4,10 +4,19 @@ var lamp := SpotLight3D.new()
 var stride := 0.0
 var zoom := false
 const CAST_RADIUS := 1.2
+const WALK_WATER_LIMIT := -.04
+const SUBMERGED_STALL_TIME := .15
 var wait_for_keys := false
 @onready var footsteps := preload("res://scripts/audio/SurfaceFootsteps.gd").new()
 ## Set by the current place; the angler stays within this many metres of its centre.
 var bound := 71.0
+## The last point with ground beneath the capsule centre, not just a lip.
+var _walk_anchor := Vector3.INF
+var _water_blocked_for := 0.0
+
+func clear_walk_recovery() -> void:
+	_walk_anchor = Vector3.INF
+	_water_blocked_for = 0.0
 
 func _controls_down() -> bool:
 	for key in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_SPACE, KEY_SHIFT]:
@@ -15,15 +24,16 @@ func _controls_down() -> bool:
 	return false
 
 func stop_actions() -> void:
+	_water_blocked_for = 0.0
 	if is_instance_valid(footsteps): footsteps.hush()
 	wait_for_keys = _controls_down()
 	zoom = false
 	velocity.x = 0.0
 	velocity.z = 0.0
 
-func _supported() -> bool:
+func _supported_at(at: Vector3) -> bool:
 	# A capsule can slide partway past a pier edge; check below its center, too.
-	var query := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP*.16, global_position - Vector3.UP*.2)
+	var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP*.16, at - Vector3.UP*.2)
 	query.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	return not hit.is_empty() and hit.position.y >= 0.0 and hit.normal.y >= cos(floor_max_angle)
@@ -56,6 +66,8 @@ func step(dt, can_walk, stance = null):
 	if wait_for_keys and not _controls_down(): wait_for_keys = false
 	var planted := stance is Vector3
 	var grounded := is_on_floor()
+	if can_walk and not planted and grounded and Vector2(position.x,position.z).length()<=bound and _supported_at(global_position):
+		_walk_anchor = global_position
 	var dir = Vector3.ZERO
 	if not wait_for_keys and (can_walk or (planted and grounded)):
 		dir = basis * Vector3(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),0,float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))).normalized()
@@ -65,13 +77,32 @@ func step(dt, can_walk, stance = null):
 	velocity.x = move_toward(velocity.x,dir.x*speed,dt*28)
 	velocity.z = move_toward(velocity.z,dir.z*speed,dt*28)
 	velocity.y -= dt*14
-	var old = position
+	var old: Vector3 = position
 	move_and_slide()
-	var unsafe := Vector2(position.x,position.z).length()>bound or position.y < -.04
+	var below_limit := position.y < WALK_WATER_LIMIT
+	# A few submerged ledges still report a floor. Recover only if the
+	# player keeps trying to move at the cutoff and every attempt is rejected.
+	var can_recover: bool = can_walk and not planted
+	var near_cutoff := old.y < WALK_WATER_LIMIT+.015
+	if can_recover and below_limit and grounded and near_cutoff and dir.length_squared()>.5:
+		_water_blocked_for += dt
+	else:
+		_water_blocked_for = 0.0
+	var unsafe := Vector2(position.x,position.z).length()>bound or below_limit
 	if planted and (position.x!=old.x or position.z!=old.z):
 		var offset := Vector2(position.x-stance.x,position.z-stance.z)
-		unsafe = unsafe or offset.length_squared()>CAST_RADIUS*CAST_RADIUS or not _supported()
+		unsafe = unsafe or offset.length_squared()>CAST_RADIUS*CAST_RADIUS or not _supported_at(global_position)
 	if unsafe:
+		# An airborne fall can leave `old` floating just above the water guard.
+		# Returning there every frame strands the angler without floor or jump.
+		var stuck := not grounded or _water_blocked_for >= SUBMERGED_STALL_TIME
+		if below_limit and can_recover and stuck and _walk_anchor.is_finite() and _supported_at(_walk_anchor):
+			global_position = _walk_anchor
+			velocity = Vector3.ZERO
+			reset_physics_interpolation()
+			apply_floor_snap()
+			stop_actions()
+			return
 		position = old
 		velocity = Vector3.ZERO
 		if planted: apply_floor_snap()
