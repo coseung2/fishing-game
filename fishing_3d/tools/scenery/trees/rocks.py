@@ -36,3 +36,31 @@ for scan, least in {'rock_moss_set_01': .5, 'rock_moss_set_02': .5, 'namaqualand
         if o not in done: bpy.data.objects.remove(o)
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, scan+'.glb'), export_format='GLB', export_yup=True, export_materials='NONE', export_animations=False)
     print('ROCK', scan, len(stones), stat, flush=True)
+
+# Pebbles: patches of real stones, small enough to lie by the thousand.
+import math, random
+from mathutils import Matrix
+bpy.ops.wm.read_factory_settings(use_empty=True); rnd = random.Random(5)
+bpy.ops.import_scene.gltf(filepath=glob.glob(os.path.join(SRC, 'namaqualand_boulder_06', '*.gltf'))[0])
+o = next(o for o in bpy.data.objects if o.type == 'MESH'); vs = [v.co.copy() for v in o.data.vertices]
+mid = sum(vs, Vector())/len(vs); big = max(o.dimensions); o.data.transform(Matrix.Scale(1/big, 4)@Matrix.Translation(-mid)); done = []
+def cut(want):
+    p = o.copy(); p.data = o.data.copy(); bpy.context.collection.objects.link(p); m = p.modifiers.new('d', 'DECIMATE'); m.ratio = want/len(p.data.polygons)
+    bpy.ops.object.select_all(action='DESELECT'); p.select_set(True); bpy.context.view_layer.objects.active = p; bpy.ops.object.modifier_apply(modifier='d'); return p
+forms = [cut(150), cut(28)]
+for n in range(4):
+    lay = [(math.sqrt(rnd.random())*.62, rnd.random()*math.tau, .045+rnd.random()**2.6*.17, [rnd.random()*math.tau for _ in range(3)], rnd.uniform(.42, .8)) for _ in range(30)]
+    for level in (0, 1):
+        made = []
+        for r, a, s, e, flat in lay:
+            q = forms[level].copy(); q.data = q.data.copy(); bpy.context.collection.objects.link(q)
+            q.data.transform(Matrix.Translation((math.cos(a)*r, math.sin(a)*r, s*flat*.16))@Matrix.Rotation(e[2], 4, 'Z')@Matrix.Diagonal((s, s, s*flat, 1))@Matrix.Rotation(e[0], 4, 'X')@Matrix.Rotation(e[1], 4, 'Y'))
+            made.append(q)
+        bpy.ops.object.select_all(action='DESELECT')
+        for q in made: q.select_set(True)
+        bpy.context.view_layer.objects.active = made[0]; bpy.ops.object.join(); q = made[0]
+        q.name = q.data.name = '%d_l%d' % (n, level); q.data.shade_smooth(); q.data.materials.clear(); done.append(q)
+for q in list(bpy.data.objects):
+    if q not in done: bpy.data.objects.remove(q)
+bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, 'pebbles.glb'), export_format='GLB', export_yup=True, export_materials='NONE', export_animations=False)
+print('ROCK pebbles', [len(q.data.polygons) for q in done], flush=True)

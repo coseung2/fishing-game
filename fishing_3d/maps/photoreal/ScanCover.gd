@@ -13,6 +13,7 @@ const PIECES := {
 	'shrub': {'scan': 'shrub_02', 'wind': [2.6, .3], 'tint': ['ffffff', 'e8e0a8'], 'gain': 1.1},
 	'herb': {'scan': 'shrub_03', 'wind': [2.0, .4], 'tint': ['ffffff', 'e0d090'], 'gain': .9},
 	'dock': {'scan': 'weed_plant_02', 'wind': [2.5, .2], 'tint': ['ffffff', 'e0d8a0'], 'gain': 1.0},
+	'litter': {'scan': 'shrub_01', 'wind': [40.0, .0], 'tint': ['c89a5c', '8e5c34'], 'gain': .8},
 	'stump_a': {'scan': 'tree_stump_01'},
 	'stump_b': {'scan': 'tree_stump_02'},
 	'roots': {'scan': 'root_cluster_01'},
@@ -21,6 +22,7 @@ const PIECES := {
 	'moss_b': {'scan': 'rock_moss_set_02', 'glb': 'rock_moss_set_02', 'stone': true, 'tint': 'c8c8c0', 'saturation': .85},
 	'grey_a': {'scan': 'namaqualand_boulder_04', 'glb': 'namaqualand_boulder_04', 'stone': true, 'tint': '9a9c98', 'saturation': .3},
 	'grey_b': {'scan': 'namaqualand_boulder_06', 'glb': 'namaqualand_boulder_06', 'stone': true, 'tint': '9a9c98', 'saturation': .3},
+	'pebbles': {'scan': 'namaqualand_boulder_06', 'glb': 'pebbles', 'stone': true, 'tint': 'a8a49a', 'saturation': .35},
 }
 const TILE := 16.0
 

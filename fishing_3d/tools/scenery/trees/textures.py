@@ -15,7 +15,7 @@ for name, scan, tex in [('bark_pine', 'pine_sapling_medium', 'pine_sapling_mediu
         path = f'{SRC}/trees/{scan}/textures/{tex}_{a}_1k.jpg'
         Image.open(path).convert('RGB').save(f'{TREES}/{name}_{b}.webp', quality=90)
 os.makedirs(UNDER, exist_ok=True)
-for scan in ['grass_medium_02', 'fern_02', 'shrub_02', 'shrub_03', 'weed_plant_02', 'tree_stump_01', 'tree_stump_02', 'root_cluster_01', 'dry_branches_medium_01']:
+for scan in ['grass_medium_02', 'fern_02', 'shrub_01', 'shrub_02', 'shrub_03', 'weed_plant_02', 'tree_stump_01', 'tree_stump_02', 'root_cluster_01', 'dry_branches_medium_01']:
     base = f'{SRC}/plants/{scan}/textures/{scan}'; im = Image.open(base+'_diff_1k.jpg').convert('RGB')
     cut = next((base+'_alpha_1k.'+e for e in ('png', 'jpg') if os.path.exists(base+'_alpha_1k.'+e)), None)
     if cut:
@@ -26,6 +26,10 @@ for scan in ['grass_medium_02', 'fern_02', 'shrub_02', 'shrub_03', 'weed_plant_0
             k = np.asarray(Image.fromarray((w[..., 0]*255).astype(np.uint8)).filter(ImageFilter.BoxBlur(r)), np.float32)/255.
             new = (~have) & (k > .02); out[new] = (f[new]/k[new][:, None]).clip(0, 255); have |= new
         im = Image.merge('RGBA', (*Image.fromarray(out.astype(np.uint8)).split(), a))
+    if scan == 'shrub_01':  # its yellowed leaves lie dead on the ground: dry them out
+        px = np.asarray(im, np.float32).copy(); lum = px[..., :3]@np.array([.3, .59, .11], np.float32)
+        px[..., :3] = (px[..., :3]*.42+lum[..., None]*np.array([.62, .42, .25], np.float32)*.95)*.82
+        im = Image.fromarray(px.clip(0, 255).astype(np.uint8), im.mode)
     im.save(f'{UNDER}/{scan}_color.webp', quality=92, exact=True)
     Image.open(base+'_nor_gl_1k.jpg').convert('RGB').save(f'{UNDER}/{scan}_normal.webp', quality=92)
 for scan in ['rock_moss_set_01', 'rock_moss_set_02', 'namaqualand_boulder_04', 'namaqualand_boulder_06']:

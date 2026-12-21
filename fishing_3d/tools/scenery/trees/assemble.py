@@ -2,8 +2,8 @@
 
     blender -b --python assemble.py -- <work dir from scan_trees.py> <assets out dir>
 
-Simplifies each scan's own bark for three distances, joins it to the twig
-sprays and writes one GLB per tree with the meshes l0, l1 and l2.
+Simplifies each scan's own bark for four distances, joins it to the twig
+sprays and writes one GLB per tree with the meshes l0 to l3.
 """
 import bpy, glob, os, sys
 import numpy as np
@@ -11,9 +11,9 @@ import numpy as np
 WORK, OUT = sys.argv[sys.argv.index('--')+1:][:2]
 # triangles of bark, and the smallest loose branch kept (metres), per distance
 # (the far conifers keep the trunk alone: a bough cut to three triangles is a sail)
-BARK = [(5200, 0.0), (420, .6), (90, .6)]
+BARK = [(13000, 0.0), (420, .6), (90, .6), (24, .6)]
 # Broadleaves fork low, and a fork simplified too far closes into a tent.
-BROAD = [(7000, 0.0), (1700, .5), (420, 1.0)]
+BROAD = [(11000, 0.0), (1700, .5), (420, 1.0), (60, 1.6)]
 
 
 def bark(d, level, height, broad):
@@ -45,7 +45,7 @@ def bark(d, level, height, broad):
         r = np.clip(np.hypot(a[:, 0], a[:, 1])/4, 0, 1); up = np.clip(a[:, 2]/height, 0, 1)
         if level:
             # The far meshes wear the bark strip at the foot of their atlas.
-            rows = {1: 7, 2: 6}[level]; l = o.data.uv_layers.active.data; vi = np.empty(len(o.data.loops), np.int32); o.data.loops.foreach_get('vertex_index', vi)
+            rows = {1: 7, 2: 6, 3: 4}[level]; l = o.data.uv_layers.active.data; vi = np.empty(len(o.data.loops), np.int32); o.data.loops.foreach_get('vertex_index', vi)
             ang = np.arctan2(a[:, 1], a[:, 0])/np.pi; v = .06+.88*np.abs(ang); u = a[:, 2]/height*.96+.02
             l.foreach_set('uv', np.column_stack([u, (1-v)/rows]).astype(np.float32)[vi].ravel())
             o.data.materials.clear(); o.data.materials.append(bpy.data.materials.get('leaf') or bpy.data.materials.new('leaf'))
@@ -73,7 +73,7 @@ for path in sorted(glob.glob(os.path.join(WORK, '*.npz'))):
     id = os.path.basename(path)[:-4]; d = np.load(path)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     height = float(d['l0_P'][:, 1].max()); done = []; stat = []
-    for level in range(3):
+    for level in range(4):
         parts = bark(d, level, height, id.startswith('broad'))+[leaves(d, level)]
         bpy.ops.object.select_all(action='DESELECT')
         for o in parts: o.select_set(True)

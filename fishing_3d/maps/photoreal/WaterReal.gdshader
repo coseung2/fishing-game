@@ -158,6 +158,30 @@ vec2 fine_gradient(vec2 x, float t, float px) {
 	return g;
 }
 
+// A sheltered lake (0 keeps the wind trains above): no marching crests but
+// short, broken ripples, ruffled where a breath of wind touches down and
+// glassy between. x, y: slope; z: how ruffled it is here.
+uniform float lake = 0.0;
+vec3 lake_gradient(vec2 x, float px) {
+	vec2 along = normalize(WIND);
+	mat2 turn = mat2(vec2(along.x, -along.y), vec2(along.y, along.x));
+	float gusts = n(x * 0.052 + vec2(TIME * 0.021, 5.0)) * 0.7 + n(x * vec2(0.13, 0.17) - TIME * 0.034) * 0.3;
+	float ruffle = mix(0.14, 1.0, smoothstep(0.38, 0.72, gusts));
+	vec2 g = vec2(0.0);
+	float s = 1.3;
+	float amp = 0.0135;
+	for (int o = 0; o < 5; o++) {
+		vec2 p = turn * x * vec2(s, s * 0.52) + vec2(-TIME * (0.42 + 0.21 * float(o)), float(o) * 17.3 + TIME * 0.05);
+		p += (n(p * 0.37 + float(o)) - 0.5) * 1.6;
+		float e = 0.3;
+		vec2 d = vec2(n(p + vec2(e, 0.0)) - n(p - vec2(e, 0.0)), n(p + vec2(0.0, e)) - n(p - vec2(0.0, e))) / (2.0 * e);
+		g += (d * vec2(s, s * 0.52)) * turn * amp * (1.0 - smoothstep(0.06, 0.26, s * px)) * (o < 2 ? 0.55 + 0.45 * ruffle : ruffle);
+		s *= 2.07;
+		amp *= 0.47;
+	}
+	return vec3(g, ruffle);
+}
+
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	if (swell > 0.0) {
@@ -178,7 +202,15 @@ void fragment() {
 	vec2 drift = wp.xz - flow * TIME;
 	float t = TIME * 0.36;
 
-	vec2 grad = wind_gradient(drift, t, px) * wave_strength + fine_gradient(drift, t, px) * wave_strength;
+	vec2 grad;
+	float ruffled = 0.0;
+	if (lake > 0.0) {
+		vec3 calm = lake_gradient(drift, px);
+		grad = calm.xy * lake;
+		ruffled = calm.z;
+	} else {
+		grad = wind_gradient(drift, t, px) * wave_strength + fine_gradient(drift, t, px) * wave_strength;
+	}
 	if (swell > 0.0) {
 		float e = 0.6;
 		grad += swell * vec2(
@@ -283,6 +315,15 @@ void fragment() {
 	// reflection tint, as Water.gdshader's colours were tuned.
 	vec2 uv_m = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + tilt * mirror_wobble / (1.0 + eye_distance * 0.015);
 	vec3 refl = lin(texture(surface, clamp(uv_m, vec2(0.002), vec2(0.998))).rgb);
+	if (lake > 0.0) {
+		// Ripples too fine to draw still pull a reflection out downward.
+		float pull = (0.0012 + 0.0062 * ruffled) * smoothstep(4.0, 40.0, eye_distance);
+		for (int i = 1; i <= 6; i++) {
+			// Away from the far bank only: above it the mirror holds no picture.
+			refl += lin(texture(surface, clamp(uv_m - vec2(0.0, pull * float(i)), vec2(0.002), vec2(0.998))).rgb);
+		}
+		refl /= 7.0;
+	}
 	float near_water = 1.0 - smoothstep(6.0, 24.0, eye_distance);
 	refl *= mix(reflect_far, reflect_near, near_water);
 	// No mirror right at the waterline, where the plane meets the ground.

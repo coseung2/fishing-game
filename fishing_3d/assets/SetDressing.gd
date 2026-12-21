@@ -39,15 +39,15 @@ func place(scene):
 	# Keep the centre of the deck free for casting and walking.
 	# Scanned library furniture: blocky primitive props read as toy bricks.
 	model('plastic_monobloc_chair_01',.9,.58,31.6,.86,-.28)
-	model('plastic_crate_01',1.02,.58,26.18,.96,.06)
+	model('wooden_crate_01',1.02,.58,26.18,.72,.06)
 	prop('rod_pod',.77,.58,23.58)
 	model('metal_toolbox',-.98,.58,25.45,.44,.29)
 	model('wooden_bucket_01',-1.04,.58,26.1,.55)
 	model('wicker_basket_01',.92,.58,36.1,.48)
 	prop('keep_net',2.35,-.79,25.7)
 	model('lifebuoy',-1.06,.59,29.6,.65)
-	model('fishermans_hat',1.08,1.20,26.14,.31,.9)
-	model('plastic_crate_01',-.95,.58,35,.55)
+	model('fishermans_hat',1.04,1.02,26.16,.31,.9)
+	model('wooden_crate_01',-.95,.58,35,.55)
 	model('metal_toolbox',10.3,.66,44.1,.51)
 	model('wooden_stool_01',7.8,.66,43.6,.55)
 	model('rubber_boots',5.5,.66,40.3,.42)

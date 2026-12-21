@@ -1,7 +1,7 @@
 extends RefCounted
 ## Photoscanned trees for the photoreal tier: Poly Haven scans simplified by
 ## tools/scenery/trees, each with its scanned trunk, its own branches and
-## sprays photographed from its real needles or leaves. Three meshes per tree
+## sprays photographed from its real needles or leaves. Four meshes per tree
 ## take over from each other with distance; the farthest is still a solid
 ## tree, never a camera-facing sheet.
 
@@ -12,7 +12,7 @@ const KINDS := {
 	'pine_a': {'bark': ['bark_pine', 'bark_pine'], 'tint': ['dcecb8', 'b8d098'], 'gain': 1.75},
 	'pine_b': {'bark': ['bark_pine', 'bark_pine'], 'tint': ['e6f4c0', 'c4d8a0'], 'gain': 1.75},
 	'fir_a': {'bark': ['bark_fir', 'trunk_fir_a', 'bark_fir'], 'tint': ['b4c4a4', '94b094'], 'gain': 1.0},
-	'fir_b': {'bark': ['bark_fir', 'trunk_fir_b', 'bark_fir'], 'tint': ['c0cba0', '9cb48c'], 'gain': 1.0},
+	'fir_b': {'bark': ['bark_fir', 'trunk_fir_b', 'bark_fir'], 'tint': ['c0cba0', '9cb48c'], 'gain': 1.0, 'turned': ['c89a34', 'a8782a']},
 	'broad_a': {'bark': ['twig_broad_a', 'bark_broad_a'], 'tint': ['f4f0c8', 'c8dca4'], 'gain': 1.15},
 	'broad_b': {'bark': ['bark_broad_b'], 'tint': ['fff0b0', 'd0dc90'], 'gain': 1.15},
 }
@@ -23,6 +23,8 @@ const MIDDLE := 92.0
 const SHADE := 86.0
 const TILE := 20.0
 const FAR_TILE := 72.0
+## Past this far from the place's middle, hill trees take the lightest mesh.
+const HILL := 235.0
 
 static var _meshes := {}
 static var _heights := {}
@@ -41,14 +43,14 @@ static func _bark(id: String) -> ShaderMaterial:
 	return m
 
 
-## The three meshes of a tree in this world's wind, dressed.
+## The four meshes of a tree in this world's wind, dressed.
 static func meshes(world, id: String, turning := 0.0) -> Array:
 	var key := '%s|%.2f' % [id, turning]
 	var out: Array = _meshes.get(key, [])
 	if out.is_empty():
 		var scene: Node = load(DIR + id + '.glb').instantiate()
 		var spec: Dictionary = KINDS[id]
-		for level in 3:
+		for level in 4:
 			var mesh: ArrayMesh = (scene.find_child('l%d' % level, true, false) as MeshInstance3D).mesh.duplicate()
 			var tall := mesh.get_aabb().end.y
 			if level == 0: _heights[id] = tall
@@ -67,6 +69,9 @@ static func meshes(world, id: String, turning := 0.0) -> Array:
 					m.set_shader_parameter('tint_b', Color(spec.tint[1]))
 					m.set_shader_parameter('gain', spec.gain)
 					m.set_shader_parameter('turning', turning)
+					if spec.has('turned'):
+						m.set_shader_parameter('turned_a', Color(spec.turned[0]))
+						m.set_shader_parameter('turned_b', Color(spec.turned[1]))
 				m.set_shader_parameter('piece_height', _heights[id])
 				mesh.surface_set_material(s, m)
 			out.append(mesh)
@@ -157,5 +162,6 @@ static func plant_far(world, poses: Dictionary, turning := {}) -> void:
 		var cells := _tiles(poses[id], FAR_TILE)
 		for c: Vector2i in cells:
 			var at := Vector3((c.x + .5) * FAR_TILE, cells[c][0].origin.y, (c.y + .5) * FAR_TILE)
-			var node := _batch(world, set_[2], cells[c], at, 1.0 / height(id), 'ScanTreeFar_%s_%d_%d' % [id, c.x, c.y])
+			var close := Vector2(at.x, at.z).length() < HILL
+			var node := _batch(world, set_[2 if close else 3], cells[c], at, 1.0 / height(id), 'ScanTreeFar_%s_%d_%d' % [id, c.x, c.y])
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

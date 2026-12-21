@@ -84,7 +84,12 @@ func terrain():
 func _terrain_scan()->bool:
 	var land=scan_ground(240,1.0,'forest_leaves_02','dry_river_pebbles',.3,.82,.55)
 	if land==null: return false
-	land.material_override.set_shader_parameter('steep',1.0)
+	var soil:ShaderMaterial=land.material_override
+	soil.set_shader_parameter('steep',1.0)
+	if ResourceLoader.exists('res://assets/photoreal/forest_leaves_02_height.webp'):
+		soil.set_shader_parameter('relief',.075)
+		soil.set_shader_parameter('main_height',load('res://assets/photoreal/forest_leaves_02_height.webp'))
+		soil.set_shader_parameter('alt_height',load('res://assets/photoreal/dry_river_pebbles_height.webp'))
 	for child in land.get_children():
 		if child is StaticBody3D: child.set_meta(&"footstep_surface",&"soil")
 	return true
@@ -154,6 +159,11 @@ func pier():
 		iron.roughness = .57
 		batch(head,bolts,iron).visibility_range_end = 16.0
 	var mossy=[]
+	var rope:Mesh=null
+	var hemp:Material=Fidelity.scan_material('jolcham_oak_bark_01',2.6,Color('c9b48c')) if scanned else null
+	if hemp==null: hemp=material('6b5034')
+	var iron_band:Material=Fidelity.scan_material('rust_coarse_01',2.2,Color('6b625a')) if scanned else null
+	if iron_band==null: iron_band=material('373632')
 	for side in [-1,1]:
 		box(Vector3(side*1.27,.29,31),Vector3(.16,.25,16),'432e27')
 		for j in range(6):
@@ -172,21 +182,12 @@ func pier():
 				band.top_radius=.091
 				band.bottom_radius=.091
 				band.radial_segments=12
-				draw_mesh(self,band,p+Vector3.UP*dy,material('373632'))
+				draw_mesh(self,band,p+Vector3.UP*dy,iron_band)
 			if scanned: mossy.append(Transform3D(Basis(),p+Vector3(0,-.42,0)))
 			if j<5:
 				solid(p+Vector3(0,.63,1.5),Vector3(.075,.11,3))
-				var rope=ImmediateMesh.new()
-				rope.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-				for k in 14:
-					for n in 5:
-						for pt in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]:
-							var t=(k+pt.x)/14.
-							var angle=(n+pt.y)*TAU/5.
-							rope.surface_set_normal(Vector3(cos(angle),sin(angle),0))
-							rope.surface_add_vertex(Vector3(.018*cos(angle),.69-.27*sin(t*PI)+.018*sin(angle),3*t))
-				rope.surface_end()
-				draw_mesh(self,rope,p,material('6b5034'))
+				if rope==null: rope=_laid_rope()
+				draw_mesh(self,rope,p,hemp)
 	if scanned and not mossy.is_empty():
 		# Wet algae and moss round the piles at the waterline.
 		var ring=CylinderMesh.new()
@@ -196,6 +197,29 @@ func pier():
 		ring.radial_segments=12
 		ring.rings=1
 		batch(ring,mossy,Fidelity.scan_material('mossy_rock',2.2,Color('46543c')))
+
+## A rope laid of three strands, hung slack between two piles 3 m apart.
+func _laid_rope()->ArrayMesh:
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var steps:=150
+	var at:=func(strand:int,k:int,n:int)->Array:
+		var t:=float(k)/steps
+		var turn:=t*3.0/.115*TAU+strand*TAU/3.0
+		var slack:=Vector3(0,.69-.27*sin(t*PI)+.006*sin(t*41.0),3.0*t)
+		var core:=slack+Vector3(cos(turn),sin(turn),0)*.0118
+		var a:=n*TAU/6.0
+		var out:=Vector3(cos(a),sin(a),0)
+		return [core+out*.0122,out]
+	for strand in 3:
+		for k in steps:
+			for n in 6:
+				for c in [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]:
+					var v:Array=at.call(strand,k+c[0],n+c[1])
+					st.set_normal(v[1])
+					st.add_vertex(v[0])
+	return st.commit()
+
 func _wood_box(finish: Material, pos: Vector3, size: Vector3, colour: String, collision := false, surface: StringName = &"") -> void:
 	var piece = box(pos,size,colour,collision,surface)
 	if finish != null: piece.material_override = finish
@@ -223,6 +247,16 @@ func lodge():
 		_wood_box(siding,Vector3(8,2,42+side*2.94),Vector3(7,2.9,.15),'855139',true)
 		_wood_box(siding,Vector3(4.6,2,42+side*1.99),Vector3(.2,2.9,1.98),'72422a',true)
 		var slope = box(Vector3(8+side*1.97,4.13,42),Vector3(4.46,.19,7.4),'2a383c')
+		if timber!=null:
+			# Barge boards and an eaves board close the roof's cut edges.
+			for edge in [[Vector3(0,-.02,3.72),Vector3(4.56,.27,.05)],[Vector3(0,-.02,-3.72),Vector3(4.56,.27,.05)],[Vector3(side*2.25,-.02,0),Vector3(.05,.27,7.5)]]:
+				var board:=MeshInstance3D.new()
+				var plank:=BoxMesh.new()
+				plank.size=edge[1]
+				board.mesh=plank
+				board.position=edge[0]
+				board.material_override=timber
+				slope.add_child(board)
 		slope.rotation.z = -side*.42
 		if roof != null: slope.material_override = roof
 		for j in range(3):
@@ -356,7 +390,7 @@ func _scan_cover(cover)->void:
 	var stand:=FastNoiseLite.new()
 	stand.seed=77
 	stand.frequency=.085
-	var sets:={'bank':[],'grass':[],'meadow':[],'fern':[],'shrub':[],'herb':[],'dock':[],'branch':[]}
+	var sets:={'bank':[],'grass':[],'meadow':[],'fern':[],'shrub':[],'herb':[],'dock':[],'branch':[],'litter':[],'pebbles':[]}
 	var put:=func(list:String,x:float,z:float,s:float,sink:=.03)->void:
 		var h:=drawn_height(x,z)
 		var up:=Vector3(drawn_height(x-.5,z)-drawn_height(x+.5,z),1.6,drawn_height(x,z-.5)-drawn_height(x,z+.5)).normalized()
@@ -371,8 +405,10 @@ func _scan_cover(cover)->void:
 			var roll:=rng.randf()
 			var size:=rng.randf()
 			var d:float=shore(x,z)
-			if d<.55 or d>34.0 or not kit_clear(x,z,.3): continue
+			if d<.35 or d>34.0 or not kit_clear(x,z,.3): continue
 			var trail:float=absf(d-5.0+sin(x*.3)*.8)
+			if d>.9 and rng.randf()<(.34 if trail<1.6 else .62)-smoothstep(16.0,30.0,d)*.4: put.call('litter',x,z,lerpf(.8,1.25,rng.randf()),.0)
+			if (d<3.0 or trail<1.9) and rng.randf()<.5: put.call('pebbles',x+rng.randf_range(-.4,.4),z,lerpf(.5,1.15,rng.randf()),.01)
 			if trail<1.0+size*.5: continue
 			var lush:=stand.get_noise_2d(x,z)
 			if d<8.0:
@@ -396,6 +432,8 @@ func _scan_cover(cover)->void:
 	cover.spread(self,'dock',sets.dock,12.0,34.0)
 	cover.spread(self,'shrub',sets.shrub,20.0,130.0,true)
 	cover.spread(self,'branch',sets.branch,14.0,42.0)
+	cover.spread(self,'litter',sets.litter,9.0,30.0)
+	cover.spread(self,'pebbles',sets.pebbles,8.0,34.0)
 	# Deadwood at the forest edge.
 	var wood:={'stump_a':[],'stump_b':[],'roots':[]}
 	var ids:=['stump_a','stump_b','roots','stump_b','stump_a']
@@ -427,6 +465,12 @@ func _scan_cover(cover)->void:
 		var at:=_shore_point(rng.randf()*TAU,rng.randf_range(8.0,26.0))
 		if kit_clear(at.x,at.z,2.0) and not kit_path(at.x,at.z): bed.call(['moss_a','moss_b','grey_b'][i%3],at.x,at.z,rng.randf_range(.35,.8),.3)
 	for id in stones: cover.spread(self,id,stones[id],30.0,170.0,true)
+	# Loose stones washed along the waterline.
+	stones={'moss_a':[],'moss_b':[],'grey_a':[],'grey_b':[]}
+	for i in 420:
+		var at:=_shore_point(rng.randf()*TAU,rng.randf_range(-1.3,1.9))
+		if kit_clear(at.x,at.z,.2): bed.call(['grey_b','moss_b','grey_a'][i%3],at.x,at.z,rng.randf_range(.07,.1)+pow(rng.randf(),3.0)*.22,.2)
+	for id in stones: cover.spread(self,id,stones[id],9.0,60.0)
 
 ## Photoreal tier: the nature kit on the bank, by the "kit" rows in
 ## maps/photoreal/sanbit_reservoir.json (MapBase.waterside_kit). Real reed and
@@ -525,20 +569,35 @@ func _scan_trees():
 func _plant_scans(trees,groups:Array)->void:
 	var poses={'pine_a':[],'pine_b':[],'fir_a':[],'fir_b':[],'broad_a':[],'broad_b':[]}
 	var ids=[['pine_a','pine_b'],['broad_a','broad_a'],['fir_a','fir_b'],['broad_b','broad_a']]
+	var stand:=FastNoiseLite.new()
+	stand.seed=404
+	stand.frequency=.05
 	for k in 4:
 		for i in groups[k].size():
 			var t:Transform3D=groups[k][i]
 			var h:float=t.basis.y.length()
 			var own:=fposmod(sin(t.origin.x*12.9898+t.origin.z*78.233)*43758.5453,1.0)
 			var id:String=ids[k][int(own*2.0)]
-			var tall:float=h*(.82 if k==1 or k==3 else 1.32)+(0.6 if k==1 or k==3 else 1.6)
+			# Stands of tall old trees, middling wood and gaps grown up in
+			# saplings, so the far shore is a skyline and not a hedge.
+			var age:=stand.get_noise_2d(t.origin.x,t.origin.z)+(own-.5)*.5
+			var grown:=lerpf(.62,1.62,smoothstep(-.42,.5,age))
+			if age<-.24: grown=lerpf(.2,.42,fposmod(own*5.77,1.0))
+			# The bank's own birch and maple, among its pines.
+			if k!=1 and k!=3 and stand.get_noise_2d(t.origin.x*2.2+90.0,t.origin.z*2.2)>.2: id='broad_a' if own<.6 else 'broad_b'
+			var leafy:=id.begins_with('broad')
+			var tall:float=(h*(.82 if leafy else 1.2)+(1.0 if leafy else 1.6))*grown
+			# The low forked scan is an old tree already at seven metres.
+			if id=='broad_b': tall=minf(tall,6.8)
 			var wide:=lerpf(.9,1.18,fposmod(own*7.31,1.0))
 			poses[id].append(Transform3D(Basis(t.basis.get_rotation_quaternion()).scaled(Vector3(wide,1,wide)*tall),t.origin+Vector3.UP*.22))
-	trees.plant(self,poses,{'broad_a':.7,'broad_b':.6})
+	trees.plant(self,poses,{'broad_a':.78,'broad_b':.7,'fir_b':.42})
 	var hills=load('res://maps/photoreal/ScanHills.gd')
 	if hills.ready('sanbit_hills'): hills.build(self,'sanbit_hills',120.0,0.0,640.0)
 
 func _scan_rocks():
+	# Scanned boulders and stones stand in for these (_scan_cover).
+	if ResourceLoader.exists('res://assets/photoreal/understory/rock_moss_set_01.glb'): return
 	var shapes=[]
 	for k in 3: shapes.append(RockKitScan.rock(900+k,.24,.16,3,true))
 	var groups=[[],[],[]]
@@ -556,7 +615,6 @@ func _scan_rocks():
 	var m=stone(Color('8a8378'))
 	for k in 3:
 		if not groups[k].is_empty(): batch(shapes[k],seated(groups[k],.16),m)
-	if ResourceLoader.exists('res://assets/photoreal/understory/rock_moss_set_01.glb'): return
 	# A few mossy boulders sitting on the bank as landmarks.
 	var models=['rock_moss_set_01','rock_moss_set_02','boulder_01']
 	for a in LANDMARK_ROCKS:
@@ -653,6 +711,12 @@ func _atmosphere_scan():
 	# The lake has its own mirror; the renderer's half-size screen reflections
 	# only laid coarse blocks over it.
 	env.ssr_enabled=false
+	# Leaves are cut out per pixel, which SMAA smooths; two samples serve the rest.
+	get_viewport().msaa_3d=Viewport.MSAA_2X
+	# A wooded valley's water is steeped in leaves: it takes the blue as well as
+	# the red, and shows olive over its shallows instead of a pool's turquoise.
+	water.material_override.set_shader_parameter('absorb',Vector3(.36,.23,.33))
+	water.material_override.set_shader_parameter('lake',1.0)
 	# Wooded ridges beyond the basin's own rim, fading into the evening air.
 	if view_far>0.0: return
 	ridges(Vector3.ZERO,250.0,-PI*.92,PI*.92,84.0,'3a4744',.75,160,3.0)

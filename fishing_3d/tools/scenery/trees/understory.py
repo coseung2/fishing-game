@@ -98,3 +98,28 @@ for id, (scan, use, scale, l0, l1, patch, kind) in PIECES.items():
     size = max(max(o.dimensions) for o in done)
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, id+'.glb'), export_format='GLB', export_yup=True, export_materials='EXPORT', export_vertex_color='ACTIVE', export_animations=False)
     print('PIECE', id, stat, 'size %.2f' % size, 'height %.2f' % max(o.dimensions.z for o in done), flush=True)
+
+# Fallen leaves: shrub_01's yellowed leaves, curled, in patches.
+LEAVES = [(.035, .07, .21, .30), (.012, .585, .25, .90), (.035, .07, .21, .30), (.41, .39, .565, .72)]  # u0, v0, u1, v1 from the top
+bpy.ops.wm.read_factory_settings(use_empty=True); rnd = random.Random(9); done = []
+for n in range(4):
+    lay = [(rnd.choice(LEAVES), math.sqrt(rnd.random())*.8, rnd.random()*math.tau, rnd.random()*math.tau, rnd.uniform(.018, .046), rnd.uniform(-.5, .5), rnd.uniform(-.45, .45), rnd.uniform(.1, .5)) for _ in range(90)]
+    for level in (0, 1):
+        V, F, U = [], [], []
+        for (u0, v0, u1, v1), r, a, yaw, s, tx, ty, curl in lay[:90 if level == 0 else 40]:
+            s *= 1 if level == 0 else 1.45; cols = 2 if level == 0 else 1; rows = 2 if level == 0 else 1
+            M = Matrix.Translation((math.cos(a)*r, math.sin(a)*r, .012+s*.22))@Matrix.Rotation(yaw, 4, 'Z')@Matrix.Rotation(tx, 4, 'X')@Matrix.Rotation(ty, 4, 'Y'); b = len(V)
+            for j in range(rows+1):
+                for i in range(cols+1):
+                    x, y = i/cols*2-1, j/rows*2-1
+                    V.append(tuple(M@Vector((x*s*.72, y*s, (x*x+y*y*.6)*s*curl)))); U.append((u0+(u1-u0)*i/cols, 1-(v0+(v1-v0)*(1-j/rows))))
+            for j in range(rows):
+                for i in range(cols):
+                    k = b+j*(cols+1)+i; F.append((k, k+1, k+cols+2, k+cols+1))
+        me = bpy.data.meshes.new('m'); me.from_pydata(V, [], F); uv = me.uv_layers.new(name='UVMap')
+        for l in me.loops: uv.data[l.index].uv = U[l.vertex_index]
+        o = bpy.data.objects.new('m', me); bpy.context.collection.objects.link(o); finish(o, '%d_l%d' % (n, level), 'blade'); done.append(o)
+        c = me.color_attributes['Color']
+        for d in c.data: d.color = (1, 0, d.color[2], 1)
+bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, 'litter.glb'), export_format='GLB', export_yup=True, export_materials='EXPORT', export_vertex_color='ACTIVE', export_animations=False)
+print('PIECE litter', [tris(o.data) for o in done], flush=True)

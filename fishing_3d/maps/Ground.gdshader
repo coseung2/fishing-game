@@ -49,11 +49,17 @@ uniform float swash_rest=0.;
 // Photoreal tier only: 1 lays the scans on steep banks from the side, where
 // the plan projection drags them out into streaks (0 keeps the plan alone).
 uniform float steep=0.;
+// Photoreal tier only: the scans' own height (metres, 0 off). Near the eye
+// stones stand out of the ground and hide what lies behind them, hollows
+// darken, and litter drifts into the gaps between stones first.
+uniform float relief=0.;
+uniform sampler2D main_height:hint_default_white,filter_linear_mipmap,repeat_enable;
+uniform sampler2D alt_height:hint_default_white,filter_linear_mipmap,repeat_enable;
 varying vec3 wp;
 varying vec3 wn;
-vec4 ground_scan(sampler2D scan,float scale,vec3 w){
-	vec4 c=texture(scan,wp.xz*scale);
-	if(steep>0.&&w.y<.995)c=c*w.y+texture(scan,wp.zy*scale)*w.x+texture(scan,wp.xy*scale)*w.z;
+vec4 ground_scan(sampler2D scan,float scale,vec3 w,vec3 at){
+	vec4 c=texture(scan,at.xz*scale);
+	if(steep>0.&&w.y<.995)c=c*w.y+texture(scan,at.zy*scale)*w.x+texture(scan,at.xy*scale)*w.z;
 	return c;
 }
 float wet_hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -68,15 +74,55 @@ void fragment(){
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	if(CAMERA_POSITION_WORLD.y<mirror_level&&wp.y<mirror_level)discard;
 #endif
-	vec2 a=wp.xz*main_scale;
-	vec2 b=wp.xz*alt_scale;
+	vec3 at=wp;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	if(relief>0.){
+		vec3 eye=CAMERA_POSITION_WORLD-wp;
+		float reach=1.-smoothstep(8.,15.,length(eye));
+		if(reach>0.&&eye.y>0.){
+			eye=normalize(eye);
+			vec3 up=normalize(wn);
+			float rise=max(dot(eye,up),.18);
+			vec2 slide=(eye-up*rise).xz/rise*relief*reach;
+			float mainly=smoothstep(.3,.7,COLOR.a);
+			float lod=log2(max(length(fwidth(wp.xz))*main_scale*1024.,1.));
+			float ray=1.;
+			float was=1.;
+			float before=0.;
+			for(int i=0;i<18;i++){
+				vec2 q=wp.xz-slide*(1.-ray);
+				float h=mix(textureLod(alt_height,q*alt_scale,lod).r,textureLod(main_height,q*main_scale,lod).r,mainly);
+				if(h>=ray){
+					float over=h-ray;
+					float under=was-before;
+					ray+=(1./18.)*over/max(over+under,.0001);
+					break;
+				}
+				before=h;
+				was=ray;
+				ray-=1./18.;
+			}
+			at.xz-=slide*(1.-ray);
+		}
+	}
+#endif
+	vec2 a=at.xz*main_scale;
+	vec2 b=at.xz*alt_scale;
 	vec3 side=pow(abs(normalize(wn)),vec3(5.));
 	side/=side.x+side.y+side.z;
 	// Break the edge between the two up a little with the textures themselves.
 	float edge=COLOR.a+(texture(alt_albedo,b*.37).r-.5)*.35;
 	float w=smoothstep(.3,.7,edge);
-	vec3 m=ground_scan(main_albedo,main_scale,side).rgb;
-	vec3 s=ground_scan(alt_albedo,alt_scale,side).rgb*alt_gain;
+	float hollow=1.;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	if(relief>0.){
+		float stone=texture(alt_height,b).r;
+		w=smoothstep(.36,.6,COLOR.a+(.52-stone)*.62*(1.-abs(COLOR.a*2.-1.)*.55));
+		hollow=mix(.42,1.08,smoothstep(.05,.62,mix(stone,texture(main_height,a).r,w)));
+	}
+#endif
+	vec3 m=ground_scan(main_albedo,main_scale,side,at).rgb;
+	vec3 s=ground_scan(alt_albedo,alt_scale,side,at).rgb*alt_gain;
 	vec3 tint=COLOR.rgb;
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	// Vertex colours are authored as sRGB; Compatibility uses them as they
@@ -84,11 +130,11 @@ void fragment(){
 	tint=mix(pow((tint+.055)/1.055,vec3(2.4)),tint/12.92,lessThan(tint,vec3(.04045)));
 	tint=mix(vec3(dot(tint,vec3(.2126,.7152,.0722))),tint,tint_saturation)*tint_gain;
 #endif
-	ALBEDO=mix(s,m,w)*tint;
-	NORMAL_MAP=mix(ground_scan(alt_normal,alt_scale,side).rgb,ground_scan(main_normal,main_scale,side).rgb,w);
+	ALBEDO=mix(s,m,w)*tint*hollow;
+	NORMAL_MAP=mix(ground_scan(alt_normal,alt_scale,side,at).rgb,ground_scan(main_normal,main_scale,side,at).rgb,w);
 	ROUGHNESS=mix(.93,.97,w);
 	if(use_arm){
-		vec3 arm=mix(ground_scan(alt_arm,alt_scale,side).rgb,ground_scan(main_arm,main_scale,side).rgb,w);
+		vec3 arm=mix(ground_scan(alt_arm,alt_scale,side,at).rgb,ground_scan(main_arm,main_scale,side,at).rgb,w);
 		AO=arm.r;
 		AO_LIGHT_AFFECT=.35;
 		ROUGHNESS=arm.g;

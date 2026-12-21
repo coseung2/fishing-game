@@ -329,7 +329,9 @@ for id, (scan, idx, keys, kind) in TREES.items():
     main = next((p for p in bark if 'trunk' in p['mat']), bark[0]); bt = (tex(main['img']), tex(main['img'].replace('_diff_', '_nor_gl_'))*2-1)
     c1 = Cards(crown, reach); clustered(id+'_l1', fol, 520 if kind == 'conifer' else 420, 24, 256, c1, 1, rng, bark=bt)
     c2 = Cards(crown, reach); clustered(id+'_l2', fol, 120 if kind == 'conifer' else 100, 20, 256, c2, 1, rng, .15, 1.06, bark=bt)
-    for l, c in enumerate((c0, c1, c2)):
+    # The hills' tree, for hundreds of metres off.
+    c3 = Cards(crown, reach); clustered(id+'_l3', fol, 34, 12, 128, c3, 1, rng, .2, 1.1, bark=bt)
+    for l, c in enumerate((c0, c1, c2, c3)):
         for k, v in c.arrays().items(): save['l%d_%s' % (l, k)] = v
     save['bark_names'] = np.array([p['mat'] for p in bark])
     for i, p in enumerate(bark):
@@ -338,4 +340,4 @@ for id, (scan, idx, keys, kind) in TREES.items():
         save['b%d_U' % i] = p['U'] if p['U'] is not None else np.zeros((len(p['P']), 2), np.float32)
     save['bark_images'] = np.array([p['img'] or '' for p in bark])
     np.savez(os.path.join(OUT, id+'.npz'), **save)
-    print(id, 'height %.1f' % base[:, 1].max(), 'foliage tris', [len(c.I) for c in (c0, c1, c2)], 'bark tris', [(p['mat'], len(p['I'])) for p in bark], flush=True)
+    print(id, 'height %.1f' % base[:, 1].max(), 'foliage tris', [len(c.I) for c in (c0, c1, c2, c3)], 'bark tris', [(p['mat'], len(p['I'])) for p in bark], flush=True)
