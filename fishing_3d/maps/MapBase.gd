@@ -789,7 +789,7 @@ func _photoreal_air(env:Environment,o:Dictionary):
 	sun.directional_shadow_split_3=.43
 	sun.directional_shadow_blend_splits=true
 	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
-	RenderingServer.directional_shadow_atlas_set_size(8192,true)
+	RenderingServer.directional_shadow_atlas_set_size(4096,true)
 	reflection.size=Vector2i(1280,720)
 	var view:=get_viewport()
 	if view:
