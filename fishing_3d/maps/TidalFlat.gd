@@ -134,7 +134,7 @@ func _ready():
 		'cloud_light':Vector3(1.0,.78,.58),'cloud_dark':Vector3(.56,.46,.52),'cover':Vector2(.28,.64),
 		'ambient':Color('d4bfa6'),'ambient_energy':.74,
 		'fog':.0045,'fog_sky':.5,'fog_color':Color('d0b394'),'sun_scatter':.3,
-		'sun_angle':Vector3(-10,168,0),'sun_color':Color('ffb877'),'sun_energy':1.15,
+		'sun_angle':Vector3(-26,168,0),'sun_color':Color('ffb877'),'sun_energy':1.15,
 		'deep':Vector3(.04,.05,.05),'shallow':Vector3(.08,.08,.075),
 		'reflect_far':Vector3(.86,.66,.48),'reflect_near':Vector3(.3,.3,.31),
 		'murk':.6,'clarity':.15,'water_size':600.0,

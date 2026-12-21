@@ -46,7 +46,7 @@ func place(scene):
 	model('wicker_basket_01',.92,.58,36.1,.48)
 	prop('keep_net',2.35,-.79,25.7)
 	model('lifebuoy',-1.06,.59,29.6,.65)
-	model('fishermans_hat',1.08,1.12,26.14,.31,.9)
+	model('fishermans_hat',1.08,1.20,26.14,.31,.9)
 	model('plastic_crate_01',-.95,.58,35,.55)
 	model('metal_toolbox',10.3,.66,44.1,.51)
 	model('wooden_stool_01',7.8,.66,43.6,.55)

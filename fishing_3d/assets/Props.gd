@@ -250,7 +250,7 @@ static func sign_info():
 	# Three board planks with joints and staggered battens on the back.
 	for k in 3:
 		var x=-.52+k*.52
-		var plank=box(n,Vector3(x,1.38,.0+k*.004),Vector3(.505,.98,.045),wood)
+		var plank=box(n,Vector3(x,1.38,0),Vector3(.505,.98,.045),wood)
 		plank.rotation.z=(k-1)*.006
 		box(n,Vector3(x,1.38,.024),Vector3(.45,.86,.008),paint)
 	for y in [1.06,1.7]:

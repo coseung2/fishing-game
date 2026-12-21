@@ -1,3 +1,4 @@
+// renderer: forward_plus
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_back;
 // Forward+ lodge pane: see the dim room and lamp behind, with sky sheen.

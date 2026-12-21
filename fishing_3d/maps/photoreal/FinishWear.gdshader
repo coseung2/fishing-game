@@ -1,3 +1,4 @@
+// renderer: forward_plus
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 // Forward+ tier finish for flat-coloured scenery and props: a pigment with
