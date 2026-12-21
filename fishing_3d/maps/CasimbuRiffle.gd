@@ -16,6 +16,15 @@ const LEDGE:=.9
 const SHELF:=Vector3(17.6,.3,-.4)
 const TURTLE_ROCK:=Vector3(11.0,0,-16.0)
 const CAMP_Z:=6.0
+## Photoreal tier: 2K scans for the camp's and canoes' repeated flat wood
+## colours (merged into look.paint in _ready; the look has no paint keys and
+## the web tier keeps its flat colours).
+const PAINTS={
+	'432e27':{'scan':'old_wood_floor','scale':.5,'tint':.22,'rough':.9},
+	'4c3528':{'scan':'old_wood_floor','scale':.5,'tint':.24,'rough':.9},
+	'51362a':{'scan':'old_wood_floor','scale':.5,'tint':.26,'rough':.9},
+	'704d3b':{'scan':'weathered_brown_planks','scale':.45,'tint':.28,'rough':.86},
+}
 
 func _init():
 	super()
@@ -98,6 +107,7 @@ func ambience()->Dictionary:
 		'birds_stream':'res://maps/audio/jungle.ogg','shore_stream':'res://maps/audio/riffle.ogg'}
 
 func _ready():
+	Props.bind_place(self,PAINTS)
 	_seed_construction(52817)
 	# The dry-season trade wind blows down the river in the afternoon.
 	set_wind(Vector2(-.3,1.0),.35)
@@ -125,6 +135,7 @@ func _ready():
 	ridges(Vector3(0,0,0),310,-PI,PI,38,'5c7457',.4,180,11.0)
 	life()
 	waterside_kit()
+	Props.release()
 
 ## The ground alone, so the kit sheet (tools/scenery/place_kit_preview.gd)
 ## can build it without the rest of the place.
@@ -547,7 +558,10 @@ func palms():
 			fronds.append(Transform3D(b.scaled(Vector3.ONE*size),crown))
 		placed+=1
 	batch(trunk,trunks,paint('7a6c5a',.9))
-	batch(frond,fronds,frond_m)
+	if scanned:
+		load('res://maps/photoreal/BankTrunks.gd').palm(self,fronds,1.9,5.4,34,Color('2f5a1e'),Color('86a03c'))
+	else:
+		batch(frond,fronds,frond_m)
 
 ## Castanheira: a Brazil nut tree, straight and bare for most of its height,
 ## its crown spread out above the rest of the forest.

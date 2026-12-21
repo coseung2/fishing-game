@@ -65,6 +65,10 @@ func ambience()->Dictionary:
 var _trunks:PackedVector3Array=PackedVector3Array()
 
 func _ready():
+	# Photoreal tier: the pier, boathouse and bait shop already take their
+	# wood and metal scans from the place's look.paint/surface; binding the
+	# place lets the shared props use its paint keys and Prop scans too.
+	Props.bind_place(self)
 	_seed_construction(1849)
 	noise.seed=4417
 	noise.frequency=.05
@@ -100,6 +104,7 @@ func _ready():
 	weather(air)
 	ridges(CENTER,250,-PI,PI,14,'4f5a36',.4,160,5.0)
 	life()
+	Props.release()
 
 func pier():
 	var plank=material(PLANKS[2])

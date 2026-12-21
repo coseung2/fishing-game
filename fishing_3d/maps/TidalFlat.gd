@@ -18,6 +18,13 @@ const APRON_TOP:=1.1
 const DIKE_TOP:=3.2
 
 const RockKit=preload('res://maps/RockKit.gd')
+## Photoreal tier: the two PLANK wood colours the beached rowboat uses that
+## the place's look.paint does not name yet (merged into look.paint in
+## _ready; the look's own keys and the web tier are untouched).
+const PAINTS={
+	'704d3b':{'scan':'weathered_brown_planks','scale':.45,'tint':.28,'rough':.86},
+	'936447':{'scan':'weathered_brown_planks','scale':.45,'tint':.3,'rough':.86},
+}
 
 func _init():
 	super()
@@ -105,6 +112,7 @@ func ambience()->Dictionary:
 		'birds_stream':'res://maps/audio/gulls.ogg','shore_stream':'res://maps/audio/lapping.ogg'}
 
 func _ready():
+	Props.bind_place(self,PAINTS)
 	_seed_construction(52101)
 	set_wind(Vector2(.7,.7),.45)
 	terrain()
@@ -143,6 +151,7 @@ func _ready():
 		ridges(Vector3(0,0,0),230,PI*.12,PI*.88,30,'52604a',.55,120,7.0)
 	life()
 	waterside_kit()
+	Props.release()
 
 ## The ground, on its own so the kit sheet (tools/scenery/place_kit_preview.gd)
 ## can lay it as the game does.

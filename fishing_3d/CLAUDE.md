@@ -11,3 +11,16 @@
 - 어종을 추가하거나 바꿀 때는 [어종 제작 기본 틀](FISH_GUIDE.md)을 따른다. 이미지 생성이 되는 환경인지 먼저 확인한다.
 - 화면 확인은 사용자의 포커스와 마우스를 가져가지 않게 `tools/hidden.ps1`로 실행한다.
 - 변경 후 관련 테스트와 실제 웹 내보내기를 확인한다. itch.io 공개와 Steam 출시는 별도 승인이 필요하다.
+
+## 레거시 금지 규칙 (2026-12-21)
+
+아래 방식은 "임시 땜빵"으로 판정되어 금지한다. Forward+ 데스크톱 실사화와 공통 사물에서 새로 들어오면 리뷰에서 막는다. 수치 테스트 통과만으로 시각 품질을 승인하지 않는다.
+
+- 근접 사물·가구(의자·양동이·바구니·태클박스·아이스박스·화분·상자류)를 `BoxMesh`/`CylinderMesh` 단순 조합으로 만들지 않는다. 스캔 GLB(`assets/models/*.glb`) 또는 둥근 단면·베벨 절차 메시를 쓴다.
+- Forward+ 티어에서 노멀·AO·거칠기 변화·텍스처가 없는 단색 `StandardMaterial3D`(기본 roughness .83)를 남기지 않는다. `Fidelity.scan_material`, 맵 `look.paint`/`surface` 스펙, `maps/photoreal/FinishWear.gdshader` 같은 전용 마감 셰이더를 쓴다.
+- 창유리를 발광 있는 불투명 판이나 벽면 상자로 대신하지 않는다. 투명·굴절·프레넬 반사(`maps/photoreal/LodgeGlass.gdshader`)를 쓰고, 실내 뒤판은 유리 두께 밖에 둔다.
+- 나무를 교차 평면 이미지(빌보드·임포스터)로 새로 만들지 않는다. 입체 줄기·가지·잎(`maps/photoreal/BankTrunks.gd`, `SolidCrown.gdshader`)을 쓴다. 기존 평면 잔존분은 전환 대상이다.
+- Forward+에서 태양 고도가 너무 낮거나 그림자 거리가 멀어 바닥 접촉 그림자가 사라지는 구성을 두지 않는다. 태양 고도는 약 26° 이상, `directional_shadow_max_distance`는 72m 근처로 두고, 소품 그림자를 실제 화면으로 확인한다.
+- 낚싯대·릴·찌를 단순 원통·구·판 조합과 단색 재질로 두지 않는다. `SpinningReel.gd`·`Tackle.gd`의 부품 메시와 전용 셰이더(`RodFinish`, `ReelBraid`, `ReelFinish`, `StrikeFloat`)를 쓴다.
+- 실제 플레이 카메라 Forward+ 캡처 없이 "실사 도달"을 보고하지 않는다. 변경 전후 같은 시점의 비교 화면을 남긴다.
+- 기존 2D판·서버(`archive/2d-final`), 폐기된 웹 우선 전제, `ocx-*` 도구 등 이전 세대 경로를 새 데스크톱 작업에 다시 끌어오지 않는다.

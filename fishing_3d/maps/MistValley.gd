@@ -73,6 +73,10 @@ func ambience()->Dictionary:
 	return {'birds':-21.0,'wind':-23.0,'shore':-9.0,'shore_stream':'res://maps/audio/riffle.ogg'}
 
 func _ready():
+	# Photoreal tier: the footbridge and pavilion already take their wood
+	# scans from the place's look.paint; binding the place lets the shared
+	# props use its paint keys and the prop scans for their flat metal too.
+	Props.bind_place(self)
 	_seed_construction(70421)
 	# Morning air drains down the valley; gusts roll through every few seconds.
 	set_wind(Vector2(.25,1.0),.5)
@@ -106,6 +110,7 @@ func _ready():
 	weather(air)
 	mist()
 	life()
+	Props.release()
 
 ## The valley's ground. Photoreal tier: lichen-grey granite, a leafy forest
 ## floor and real river pebbles on the bars and the bed.

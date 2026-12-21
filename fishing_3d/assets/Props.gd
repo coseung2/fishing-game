@@ -6,6 +6,69 @@ static var materials={}
 ## Photoreal tier only: the world whose look's "paint"/"surface" scans replace
 ## the flat finishes while its props are built (null on the web).
 static var world=null
+const Fidelity=preload('res://maps/Fidelity.gd')
+## Photoreal tier: the shared 2K scans for flat wood and metal the common
+## props are made of (see finish). Used where the place's look.paint does not
+## already name the hex; keys match MapBase._look_paint's spec keys. Kept here
+## so every place shares the same material for the same finish (materials).
+const SCANS={
+	'6b5236':{'scan':'weathered_brown_planks','scale':.55,'tint':.2,'rough':.85},
+	'efe8d2':{'scan':'wood_peeling_paint_weathered','scale':.7,'detail_only':true,'rough':.75},
+	'8a6a45':{'scan':'weathered_brown_planks','scale':1.0,'tint':.26,'rough':.8},
+	'9aa3a6':{'scan':'rust_coarse_01','scale':1.6,'detail_only':true,'rough':.45,'metal':.6},
+	'f2c21b':{'scan':'rust_coarse_01','scale':1.5,'detail_only':true,'rough':.45,'metal':0.0},
+	'1c1c1a':{'scan':'rust_coarse_01','scale':1.2,'detail_only':true,'rough':.5,'metal':0.0},
+	'3d3128':{'scan':'rust_coarse_01','scale':.8,'detail_only':true,'rough':.62,'metal':.2},
+	'2f4a3c':{'scan':'rust_coarse_01','scale':1.4,'detail_only':true,'rough':.5,'metal':.5},
+	'5f4a3b':{'scan':'rust_coarse_01','scale':1.1,'tint':.42,'rough':.85,'metal':.25},
+	'b9c0c2':{'scan':'rust_coarse_01','scale':1.2,'detail_only':true,'rough':.45,'metal':.75},
+	'3c4a44':{'scan':'rust_coarse_01','scale':1.8,'detail_only':true,'rough':.5,'metal':.4},
+	'2b2d2e':{'scan':'rust_coarse_01','scale':1.5,'detail_only':true,'rough':.42,'metal':.65},
+	'a7a497':{'scan':'rust_coarse_01','scale':1.4,'detail_only':true,'rough':.5,'metal':.5},
+	'8f9497':{'scan':'rust_coarse_01','scale':1.6,'detail_only':true,'rough':.4,'metal':.65},
+}
+
+## Photoreal tier: bind world for the props this place builds, and merge the
+## place's own scan specs (wood/metal/concrete its look.paint lacks) into
+## look.paint. A key the look already names is kept; the web tier keeps its
+## flat materials because look is empty and scanned is false there.
+static func bind_place(place, specs:Dictionary={}):
+	world=null
+	if place==null or not place.scanned: return
+	if place.look.get('paint') is Dictionary:
+		for hex in specs:
+			if not place.look.paint.has(hex): place.look.paint[hex]=specs[hex]
+	elif not specs.is_empty():
+		place.look['paint']=specs.duplicate()
+	world=place
+
+static func release():
+	world=null
+
+## A shared scan material for a flat wood or metal finish, or null.
+static func _scan(hex:String,rough:float,metal:float)->StandardMaterial3D:
+	var spec=SCANS.get(hex)
+	if spec==null: return null
+	var key='scan:'+hex
+	if not materials.has(key):
+		var m:=Fidelity.scan_material(spec.scan,spec.get('scale',.6),Color.WHITE)
+		if m==null: return null
+		var base:=Color(hex)
+		if spec.get('detail_only',false):
+			m.albedo_texture=null
+			m.albedo_color=base
+		else:
+			m.albedo_color=Color.WHITE.lerp(base,spec.get('tint',.5))
+		if spec.has('rough'):
+			m.roughness_texture=null
+			m.roughness=spec.rough
+		elif spec.get('detail_only',false):
+			m.roughness_texture=null
+			m.roughness=rough
+		if spec.has('metal'): m.metallic=spec.metal
+		elif metal>0.0: m.metallic=metal
+		materials[key]=m
+	return materials[key]
 
 static func surface(id):
 	if world!=null: return world.surface(id,.5,Color.WHITE)
@@ -22,7 +85,12 @@ static func surface(id):
 	return cache[id]
 
 static func finish(hex,rough=.6,metal=0.0):
-	if world!=null: return world.paint(hex,rough,metal)
+	if world!=null:
+		var named=world.look.get('paint')
+		if named is Dictionary and named.has(hex): return world.paint(hex,rough,metal)
+		var scanned=_scan(hex,rough,metal)
+		if scanned!=null: return scanned
+		return world.paint(hex,rough,metal)
 	var key='%s%.2f%.2f'%[hex,rough,metal]
 	if not materials.has(key):
 		var m=StandardMaterial3D.new()
@@ -91,12 +159,23 @@ static func lettering(parent,pos,lines,px,hex,metres=1.4):
 static func sign_info():
 	var n=Node3D.new()
 	var wood=finish('6b5236',.85)
-	for x in [-.62,.62]: box(n,Vector3(x,.95,0),Vector3(.1,1.9,.1),wood)
-	box(n,Vector3(0,1.38,0),Vector3(1.62,.98,.05),wood)
-	box(n,Vector3(0,1.38,.032),Vector3(1.5,.86,.012),finish('efe8d2',.75))
-	box(n,Vector3(0,1.9,.07),Vector3(1.76,.08,.2),wood)
-	lettering(n,Vector3(0,1.6,.042),'산빛 저수지',54,'1d2a26')
-	lettering(n,Vector3(0,1.24,.042),'수심 위험 · 수영 금지\n배수구 근처 낚시 금지',28,'3a3a34')
+	var paint=finish('efe8d2',.75)
+	var iron=finish('3d3128',.6,.45)
+	for x in [-.62,.62]: box(n,Vector3(x,.95,0),Vector3(.11,1.9,.11),wood)
+	# Three board planks with joints and staggered battens on the back.
+	for k in 3:
+		var x=-.52+k*.52
+		var plank=box(n,Vector3(x,1.38,.0+k*.004),Vector3(.505,.98,.045),wood)
+		plank.rotation.z=(k-1)*.006
+		box(n,Vector3(x,1.38,.024),Vector3(.45,.86,.008),paint)
+	for y in [1.06,1.7]:
+		box(n,Vector3(0,y,-.036),Vector3(1.58,.07,.03),wood)
+		for x in [-.52,0,.52]: tube(n,Vector3(x,y,-.058),.024,.012,.012,iron,Vector3(PI/2,0,0))
+	for x in [-.4,.4]:
+		tube(n,Vector3(x,1.88,.02),.03,.011,.011,iron,Vector3(PI/2,0,0))
+	box(n,Vector3(0,1.9,.052),Vector3(1.76,.07,.2),wood)
+	lettering(n,Vector3(0,1.6,.03),'산빛 저수지',54,'1d2a26')
+	lettering(n,Vector3(0,1.24,.03),'수심 위험 · 수영 금지\n배수구 근처 낚시 금지',28,'3a3a34')
 	return n
 
 static func sign_warning():
@@ -133,12 +212,44 @@ static func railing():
 	for y in [1.05,.55]: tube(n,Vector3(0,y,0),2,.024,.024,steel,Vector3(0,0,PI/2))
 	return n
 
+## Corrugated W-beam rolled from one steel strip, not flat bars.
+static func _w_beam(parent,mat):
+	var profile=[Vector2(.008,.54),Vector2(.052,.578),Vector2(.052,.628),Vector2(.012,.65),
+		Vector2(.012,.70),Vector2(.052,.722),Vector2(.052,.772),Vector2(.008,.81)]
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side in [1.0,-1.0]:
+		for i in profile.size()-1:
+			var a:Vector2=profile[i]
+			var b:Vector2=profile[i+1]
+			var n2:Vector2=Vector2(b.y-a.y,a.x-b.x).normalized()*side
+			var off=0.0 if side>0 else -.012
+			var normal=Vector3(0,n2.y,n2.x*side)
+			var pts=[Vector3(-2.0,a.y,a.x+off),Vector3(2.0,a.y,a.x+off),Vector3(2.0,b.y,b.x+off),Vector3(-2.0,b.y,b.x+off)]
+			for idx in ([0,1,2,2,3,0] if side>0 else [0,2,1,0,3,2]):
+				st.set_normal(normal); st.add_vertex(pts[idx])
+	# Top and bottom lip closes the fold.
+	for y_side in [[profile[0],-.02],[profile[profile.size()-1],.02]]:
+		var p0:Vector2=y_side[0]
+		for idx in [0,1,2,2,3,0]:
+			st.set_normal(Vector3(0,y_side[1],0)); st.add_vertex([Vector3(-2,p0.y,p0.x),Vector3(2,p0.y,p0.x),Vector3(2,p0.y,p0.x-.012),Vector3(-2,p0.y,p0.x-.012)][idx])
+	st.index()
+	var mesh=st.commit()
+	var node=MeshInstance3D.new()
+	node.mesh=mesh
+	node.material_override=mat
+	parent.add_child(node)
+	return node
+
 static func guardrail():
 	var n=Node3D.new()
 	var steel=finish('b9c0c2',.35,.8)
-	for x in [-2,0,2]: box(n,Vector3(x,.36,0),Vector3(.1,.72,.08),steel)
-	box(n,Vector3(0,.68,0),Vector3(4,.3,.035),steel)
-	for y in [.78,.58]: box(n,Vector3(0,y,.035),Vector3(4,.07,.07),steel)
+	for x in [-2,0,2]:
+		tube(n,Vector3(x,.4,0),.8,.042,.048,steel)
+		tube(n,Vector3(x,.8,0),.028,.05,.042,steel)
+	_w_beam(n,steel)
+	for x in [-2,0,2]:
+		for y in [.60,.74]: tube(n,Vector3(x,y,.02),.03,.018,.018,steel,Vector3(PI/2,0,0))
 	return n
 
 static func keep_net():
@@ -175,7 +286,8 @@ static func rod_pod():
 	for x in [-.4,.4]:
 		for sign_dir in [-1,1]:
 			tube(n,Vector3(x,.22,sign_dir*.11),.5,.009,.009,steel,Vector3(sign_dir*.48,0,0))
-			tube(n,Vector3(x,.43,sign_dir*.22),.05,.014,.014,rubber)
+				tube(n,Vector3(x,.43,sign_dir*.22),.05,.014,.014,rubber)
+			ring(n,Vector3(x,.455,sign_dir*.226),.040,.033,rubber)
 	return n
 
 static func tackle_box():

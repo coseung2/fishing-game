@@ -50,6 +50,10 @@ func ambience()->Dictionary:
 		'birds_stream':'res://maps/audio/gulls.ogg','shore_stream':'res://maps/audio/lapping.ogg'}
 
 func _ready():
+	# Photoreal tier: the boat, its deck gear and the other boats already take
+	# their scans from the place's look.surface/paint; binding the place keeps
+	# the shared props on the same routing.
+	Props.bind_place(self)
 	_seed_construction(70211)
 	noise.seed=7021
 	noise.frequency=.05
@@ -78,6 +82,7 @@ func _ready():
 	ridges(Vector3.ZERO,640,-PI*.4,-PI*.05,22,'66787a',.5,120,6.0)
 	ridges(Vector3.ZERO,580,PI*.3,PI*.6,28,'5e7068',.6,120,11.0)
 	life()
+	Props.release()
 
 ## The charter boat: the shared Korean fishing boat at a larger scale, with a
 ## walkable deck, bulwarks all round and a cabin the angler cannot walk into.

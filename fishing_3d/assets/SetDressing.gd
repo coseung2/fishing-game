@@ -32,19 +32,21 @@ func model(id,x,y,z,span,angle=0.0):
 func place(scene):
 	world=scene
 	# Photoreal tier: the props' painted metal, wood and fabrics take the
-	# place's scanned paint/surface materials (see Maps/photoreal spec).
-	Props.world=scene if scene.scanned else null
+	# place's scanned paint/surface materials (see Maps/photoreal spec), with
+	# the shared prop scans for any flat wood/metal key the look leaves out.
+	Props.bind_place(scene)
 	for item in Props.catalog(): makers[item.id]=item.make
 	# Keep the centre of the deck free for casting and walking.
-	prop('fold_chair',.94,.58,25.3,-.28)
-	prop('ice_box',1.02,.58,26.18)
+	# Scanned library furniture: blocky primitive props read as toy bricks.
+	model('plastic_monobloc_chair_01',.94,.58,25.3,.86,-.28)
+	model('plastic_crate_01',1.02,.58,26.18,.96,.06)
 	prop('rod_pod',.77,.58,23.58)
-	prop('tackle_box',-.98,.58,25.45,.29)
-	prop('bucket',-1.04,.58,26.1)
-	prop('basin',.92,.58,36.1)
+	model('metal_toolbox',-.98,.58,25.45,.44,.29)
+	model('wooden_bucket_01',-1.04,.58,26.1,.55)
+	model('wicker_basket_01',.92,.58,36.1,.48)
 	prop('keep_net',2.35,-.79,25.7)
 	model('lifebuoy',-1.06,.59,29.6,.65)
-	model('fishermans_hat',1.03,.944,26.18,.31)
+	model('fishermans_hat',1.08,1.12,26.14,.31,.9)
 	model('plastic_crate_01',-.95,.58,35,.55)
 	model('metal_toolbox',10.3,.66,44.1,.51)
 	model('wooden_stool_01',7.8,.66,43.6,.55)
@@ -85,4 +87,4 @@ func place(scene):
 			model(id,pos.x,world.height(pos.x,pos.y)-.11,pos.y,local.randf_range(.55,1.3),a)
 	HeroApproach.place(world)
 	preload("res://assets/StationEquipment.gd").new().place(world)
-	Props.world=null
+	Props.release()
