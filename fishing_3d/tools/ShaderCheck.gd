@@ -4,12 +4,9 @@ extends SceneTree
 ## game. The headless trials never compile shaders (their renderer is a dummy).
 ##
 ## godot --path fishing_3d --audio-driver Dummy --rendering-method forward_plus --script res://tools/ShaderCheck.gd
-## godot --path fishing_3d --audio-driver Dummy --rendering-method gl_compatibility --script res://tools/ShaderCheck.gd
 ##
-## CI runs both under a virtual display with software rendering (Mesa
-## lavapipe and llvmpipe). A shader whose first lines say
-## "// renderer: forward_plus" is drawn only on Forward+, as the game only
-## loads it there. Sky shaders take the sky in turn; spatial shaders each cover a
+## CI runs it under a virtual display with software rendering (Mesa
+## lavapipe). Sky shaders take the sky in turn; spatial shaders each cover a
 ## quad in front of the camera; fog shaders (Forward+ only, volumetric fog)
 ## each fill a FogVolume in front of the camera. Prints one line:
 ## SHADER_CHECK <method> drawn=<n> skipped=<n> files=<n>

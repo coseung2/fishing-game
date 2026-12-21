@@ -8,14 +8,14 @@
 - 다른 에이전트나 서브에이전트에게 일을 맡길 때는 프롬프트에 "시작 전에 `AGENTS.md`와 `fishing_3d/AGENTS.md`를 읽고 따를 것"을 넣는다. 위임받은 쪽이 이 파일을 자동으로 읽는다고 가정하지 않는다.
 - 화면 품질·에셋 제작(조명, 지형, 물, 식생, 소품, 셰이더)은 추론강도 high 이상으로 맡긴다. 저강도 설정이나 단순 작업용 모델에 맡기지 않는다. 구현한 에이전트와 화면을 판정하는 리뷰 에이전트는 서로 달라야 한다.
 - 이 파일들과 상세 문서가 서로 다르면 이 파일들이 우선한다. 상세 문서를 고칠 때 함께 맞춘다.
-- 출시 대상은 Windows 데스크톱(Forward+) 하나다. 웹 버전은 폐기했다(자세한 내용은 `fishing_3d/AGENTS.md`의 "플랫폼").
+- 출시 대상은 Windows 데스크톱(Forward+) 하나다(자세한 내용은 `fishing_3d/AGENTS.md`의 "플랫폼").
 
 ## 구조
 
 | 경로 | 용도 |
 |---|---|
 | `fishing_3d/` | 게임(독립 Godot 프로젝트). 규칙은 `fishing_3d/AGENTS.md` |
-| `ci/`, `.github/` | CI (`ci/godot_web_gate.py`). 웹 단계는 제거 예정 레거시 |
+| `ci/`, `.github/` | CI (`ci/godot_gate.py`, `.github/workflows/godot-desktop.yml`) |
 | `docs/`, `comfyui_workflows/`, `tools/` | 기획·생성 워크플로·저장소 공용 스크립트 |
 | `.claude/worktrees/<슬러그>/` | 작업용 워크트리 (Git 무시) |
 | `builds/` | 로컬 산출물 (Git 무시) |

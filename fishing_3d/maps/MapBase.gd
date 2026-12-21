@@ -1102,7 +1102,7 @@ var _swell_mats:Array[ShaderMaterial]=[]
 func swell_clock()->float:
 	return _clock
 ## The swell's numbers, the same SWELL_* constants as maps/Swell.gdshaderinc
-## (ci/godot_web_gate.py checks the two match): change both together.
+## (ci/godot_gate.py checks the two match): change both together.
 const SWELL_DIR_A:=Vector2(.11,.19)
 const SWELL_DIR_B:=Vector2(-.23,.07)
 const SWELL_DIR_C:=Vector2(.05,-.29)
@@ -1146,7 +1146,7 @@ static func _s_noise(x:float,y:float)->float:
 	return lerpf(lerpf(_s_hash(ix,iy),_s_hash(ix+1.0,iy),fx),
 		lerpf(_s_hash(ix,iy+1.0),_s_hash(ix+1.0,iy+1.0),fx),fy)
 ## The swash's numbers, the same SWASH_* constants as maps/Swash.gdshaderinc
-## (ci/godot_web_gate.py checks the two match): change both together.
+## (ci/godot_gate.py checks the two match): change both together.
 const SWASH_WAVE:=Vector4(5.0,.09,1.3,.35)
 const SWASH_SET:=Vector2(.45,.23)
 ## How far the water's edge rises and falls at this place, in metres (the

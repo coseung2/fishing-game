@@ -2,7 +2,6 @@ extends SceneTree
 ## Screen check for the photoreal pilot, needs real graphics output:
 ## godot --path fishing_3d --rendering-method forward_plus --audio-driver Dummy --script res://tests/PhotorealShot.gd ++ <out dir> [map id ...]
 ## A map id may name some of its views, as sanbit_reservoir:spawn,shore.
-## Run it again with --rendering-method gl_compatibility for the web look.
 ## Builds each map on its own (jeju_rocks and mist_valley by default) and
 ## saves 1920x1080 PNGs named <map>_<view>_<renderer>.png. Maps without set
 ## views below are framed from the angler's eye: ahead, 60 degrees either

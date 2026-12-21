@@ -658,14 +658,13 @@ func _place_lesson(phase:String) -> void:
 func refresh() -> void:
 	if game==null: return
 	var screen:String=game.screen
-	var points_title: bool=is_instance_valid(game._points_intro) and game._points_intro.visible
-	var front: bool=screen in ['intro','pause'] and not points_title
+	var front: bool=screen in ['intro','pause']
 	if screen!='intro': travel_open=false
 	if not front: settings_open=false
 	var cards: bool=screen=='pause' or travel_open
 	_left_shade.visible=front
 	_bottom_shade.visible=front
-	var hero: bool=screen=='intro' and not cards and not settings_open and not points_title
+	var hero: bool=screen=='intro' and not cards and not settings_open
 	_subtitle.visible=hero
 	start_button.visible=hero
 	_first_step.visible=hero

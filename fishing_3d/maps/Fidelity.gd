@@ -1,10 +1,9 @@
 extends RefCounted
-## Render tier, chosen by the renderer the game started with. The web build
-## stays on Compatibility and looks exactly as before. A desktop build on
-## Forward+ (the "Windows Photoreal" export preset, or running with
-## --rendering-method forward_plus) is the photoreal tier: screen-space
-## occlusion, bounce light and reflections, volumetric fog, soft shadows and
-## 2K scanned surfaces from assets/photoreal, which the web presets exclude.
+## Render tier, chosen by the renderer the game started with. The game is
+## built for Forward+ (the project default and the "Windows Photoreal" export
+## preset): screen-space occlusion, bounce light and reflections, volumetric
+## fog, soft shadows and 2K scanned surfaces from assets/photoreal. Headless
+## runs (the trials) have no Forward+ renderer and build the plain look.
 ## Game logic and scenes are shared; only looks branch on this.
 
 const DIR:='res://assets/photoreal/'
@@ -14,12 +13,13 @@ const WET_STONE:='res://maps/photoreal/WetStone.gdshader'
 static var rock_scan:=''
 
 static func photoreal()->bool:
-	if OS.has_feature('web'): return false
-	return RenderingServer.get_current_rendering_method()=='forward_plus'
+	# Headless still reports forward_plus, but it draws nothing: keep the
+	# trials on the plain look they check.
+	return RenderingServer.get_current_rendering_method()=='forward_plus' and DisplayServer.get_name()!='headless'
 
 ## A Poly Haven scan as {albedo, normal, arm}; arm packs ambient occlusion
 ## (R), roughness (G) and metal (B). Empty off the photoreal tier or when
-## the files are missing, so callers keep their web textures.
+## the files are missing, so callers keep their plain textures.
 static func scan(id:String)->Dictionary:
 	if not photoreal(): return {}
 	var p:=DIR+id

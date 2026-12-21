@@ -1,4 +1,4 @@
-name: Godot web gate
+name: Godot desktop gate
 
 on:
   pull_request:
@@ -7,15 +7,15 @@ on:
       - 'fishing_3d/**'
       - '.gitattributes'
       - '.lfsconfig'
-      - 'ci/godot_web_gate.py'
-      - '.github/workflows/godot-web.yml'
+      - 'ci/godot_gate.py'
+      - '.github/workflows/godot-desktop.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: godot-web-${{ github.event.pull_request.number || github.ref }}
+  group: godot-desktop-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -39,9 +39,9 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends xvfb xauth mesa-vulkan-drivers libvulkan1 libgl1-mesa-dri libgl1 libegl1 libglx-mesa0
-      - name: Verify assets, run the lake and trials, compile shaders, export single-threaded Web
+      - name: Verify assets, run the lake and trials, compile Forward+ shaders, export Windows
         timeout-minutes: 30
-        run: python3 -I ci/godot_web_gate.py --shaders --look ci-look
+        run: python3 -I ci/godot_gate.py --shaders --look ci-look
       - name: Keep the fish, nature kit and placed kit sheets for review
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
