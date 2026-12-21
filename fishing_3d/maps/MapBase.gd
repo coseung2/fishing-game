@@ -1812,6 +1812,21 @@ func waterside_kit()->void:
 		node.visibility_range_end=float(spec.get('cover_range',140.0))
 		node.visibility_range_end_margin=10.0
 		if row[0]=='grass': node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# A lighter 3D level for the middle distance, dithered across from the
+		# near one, without shadows of its own.
+		var mid:Array=kit.mesh_mid(row[0])
+		if not mid.is_empty():
+			var near_end:=float(spec.get('cover_near',32.0))
+			node.visibility_range_end=near_end
+			node.visibility_range_end_margin=4.0
+			node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			var far=batch(mid[0],poses,null)
+			far.visibility_range_begin=near_end
+			far.visibility_range_begin_margin=4.0
+			far.visibility_range_end=float(spec.get('cover_range',140.0))
+			far.visibility_range_end_margin=10.0
+			far.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			far.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Boulders half in the water, wet to the splash line, each sunk by an
 	# eighth of its height.
 	var rocks:Dictionary=spec.get('rocks',{})

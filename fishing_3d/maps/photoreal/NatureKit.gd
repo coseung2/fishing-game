@@ -131,6 +131,15 @@ static func mesh(id: String) -> Array:
 	return out
 
 
+## The middle-distance level of a cover piece: the same plant in 3D with
+## fewer, wider leaves, laid over the same poses beyond the near range.
+## Empty when the piece has none (the baked GLBs).
+static func mesh_mid(id: String) -> Array:
+	if _wetland() != null and _wetland().has(id):
+		return _wetland().mesh(id, 1)
+	return []
+
+
 static func _to_piece(top: Node3D, child: Node3D) -> Transform3D:
 	var xf := Transform3D.IDENTITY
 	var n: Node = child
