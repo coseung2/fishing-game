@@ -76,7 +76,7 @@ void vertex(){
 	if(near_patch>0.){
 		vec4 shape=textureLod(ground_shape,ground_uv(wp.xz),0.);
 		// Never under the terrain mesh, so that one needs no hole here.
-		wp.y=ground_base(wp.xz)+.004+ground_lift(wp.xz,CAMERA_POSITION_WORLD,near_patch);
+		wp.y=ground_base(wp.xz)+.004+ground_lift(wp.xz,near_patch);
 		// The wide ring ducks under the fine one in its middle.
 		vec2 off=abs(wp.xz-MODEL_MATRIX[3].xz);
 		if(near_patch>4.&&max(off.x,off.y)<4.8)wp.y-=.12;

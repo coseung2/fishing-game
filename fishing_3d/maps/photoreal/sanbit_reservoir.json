@@ -235,7 +235,7 @@
   "air": {
     "vfog": 0.0004,
     "fog": 0.0021,
-    "haze": 0.5,
+    "haze": 0.24,
     "fog_sky": 0.0,
     "fill": 1.0,
     "exposure": 1.28,

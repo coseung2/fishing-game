@@ -18,7 +18,7 @@ void vertex() {
 	float size = length(MODEL_MATRIX[0].xyz);
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	// A small stone rides the bumps, a large one lies across them.
-	float up = ground_lift(root.xz, CAMERA_POSITION_WORLD, clamp(log2(size * 340.0), 0.0, 8.0));
+	float up = ground_lift(root.xz, clamp(log2(size * 340.0), 0.0, 8.0));
 	above = at.y - ground_base(at.xz);
 	at.y += up;
 	wp = at;

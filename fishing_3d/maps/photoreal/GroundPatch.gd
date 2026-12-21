@@ -24,6 +24,7 @@ var _row := 0
 var _step := 1.0
 var _half := 0.0
 var _params := {}
+var _dressed: Array[ShaderMaterial] = []
 
 
 ## land: MapBase.ground()'s mesh. relief: metres of lift of the main and the
@@ -92,6 +93,7 @@ func _setup(land: MeshInstance3D, step: float, half: float, main_id: String, alt
 ## Gives a material that includes GroundRelief.gdshaderinc this ground.
 func dress(m: ShaderMaterial) -> void:
 	for key in _params: m.set_shader_parameter(key, _params[key])
+	_dressed.append(m)
 
 
 func _process(_dt: float) -> void:
@@ -99,6 +101,7 @@ func _process(_dt: float) -> void:
 	if cam == null: return
 	var at := cam.global_position
 	position = Vector3(snappedf(at.x, SNAP), 0, snappedf(at.z, SNAP))
+	for m in _dressed: m.set_shader_parameter('ground_eye', at)
 
 
 func _cell(x: float, z: float) -> int:

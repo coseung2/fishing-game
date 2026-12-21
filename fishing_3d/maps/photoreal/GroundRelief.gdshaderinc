@@ -10,6 +10,9 @@ uniform sampler2D main_height : filter_linear_mipmap, repeat_enable;
 uniform sampler2D alt_height : filter_linear_mipmap, repeat_enable;
 uniform float main_scale = 0.25;
 uniform float alt_scale = 0.3;
+// Where the player's eye is. CAMERA_POSITION_WORLD is the light in a shadow
+// pass, and shadows have to fall from the lifted ground too.
+uniform vec3 ground_eye = vec3(0.0);
 // Metres from the lowest to the highest point of the main and the alt scan.
 uniform vec2 lift = vec2(0.0);
 const float LIFT_NEAR = 13.0;
@@ -40,8 +43,8 @@ float ground_mix(float mask, float stone) {
 	return smoothstep(0.36, 0.6, mask + (0.52 - stone) * 0.62 * (1.0 - abs(mask * 2.0 - 1.0) * 0.55));
 }
 
-float ground_lift(vec2 p, vec3 eye, float lod) {
-	float far = 1.0 - smoothstep(LIFT_NEAR, LIFT_FAR, distance(p, eye.xz));
+float ground_lift(vec2 p, float lod) {
+	float far = 1.0 - smoothstep(LIFT_NEAR, LIFT_FAR, distance(p, ground_eye.xz));
 	if (far <= 0.0 || lift.x + lift.y <= 0.0) return 0.0;
 	vec2 at = ground_uv(p);
 	float stone = textureLod(alt_height, p * alt_scale, lod).r;

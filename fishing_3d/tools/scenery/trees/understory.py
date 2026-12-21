@@ -100,13 +100,13 @@ for id, (scan, use, scale, l0, l1, patch, kind) in PIECES.items():
     print('PIECE', id, stat, 'size %.2f' % size, 'height %.2f' % max(o.dimensions.z for o in done), flush=True)
 
 # Fallen leaves: shrub_01's yellowed leaves, curled, in patches.
-LEAVES = [(.035, .07, .21, .30), (.012, .585, .25, .90), (.035, .07, .21, .30), (.41, .39, .565, .72)]  # u0, v0, u1, v1 from the top
+LEAVES = [(.05, .075, .21, .30), (.015, .585, .25, .90), (.21, .41, .47, .78), (.445, .02, .683, .355), (.717, .395, .922, .71)]  # u0, v0, u1, v1 from the top
 bpy.ops.wm.read_factory_settings(use_empty=True); rnd = random.Random(9); done = []
 for n in range(4):
-    lay = [(rnd.choice(LEAVES), math.sqrt(rnd.random())*.8, rnd.random()*math.tau, rnd.random()*math.tau, rnd.uniform(.018, .046), rnd.uniform(-.5, .5), rnd.uniform(-.45, .45), rnd.uniform(.1, .5)) for _ in range(90)]
+    lay = [(rnd.choice(LEAVES), math.sqrt(rnd.random())*.8, rnd.random()*math.tau, rnd.random()*math.tau, rnd.uniform(.02, .046), rnd.uniform(-.45, .45), rnd.uniform(-.4, .4), rnd.uniform(.2, 1.0)) for _ in range(130)]
     for level in (0, 1):
         V, F, U = [], [], []
-        for (u0, v0, u1, v1), r, a, yaw, s, tx, ty, curl in lay[:90 if level == 0 else 40]:
+        for (u0, v0, u1, v1), r, a, yaw, s, tx, ty, curl in lay[:130 if level == 0 else 60]:
             s *= 1 if level == 0 else 1.45; cols = 2 if level == 0 else 1; rows = 2 if level == 0 else 1
             M = Matrix.Translation((math.cos(a)*r, math.sin(a)*r, .012+s*.22))@Matrix.Rotation(yaw, 4, 'Z')@Matrix.Rotation(tx, 4, 'X')@Matrix.Rotation(ty, 4, 'Y'); b = len(V)
             for j in range(rows+1):
@@ -120,6 +120,8 @@ for n in range(4):
         for l in me.loops: uv.data[l.index].uv = U[l.vertex_index]
         o = bpy.data.objects.new('m', me); bpy.context.collection.objects.link(o); finish(o, '%d_l%d' % (n, level), 'blade'); done.append(o)
         c = me.color_attributes['Color']
-        for d in c.data: d.color = (1, 0, d.color[2], 1)
+        # One number to a leaf, for its colour.
+        per = 9 if level == 0 else 4; at = range(len(me.vertices)) if c.domain == 'POINT' else [l.vertex_index for l in me.loops]
+        for i, d in zip(at, c.data): d.color = (1, 0, (i//per*37 % 128+.5)/128, 1)
 bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, 'litter.glb'), export_format='GLB', export_yup=True, export_materials='EXPORT', export_vertex_color='ACTIVE', export_animations=False)
 print('PIECE litter', [tris(o.data) for o in done], flush=True)

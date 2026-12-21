@@ -158,8 +158,8 @@ cd tools/scenery/nature; npm ci --ignore-scripts; npm run bake
 Poly Haven CC0 모델을 원거리까지 입체로 쓰도록 가공한 것이다. 원본은 `~/Sanbit-originals/trees`·`plants`·`rocks`에 두고 여기에는 게임이 불러오는 GLB와 WebP만 추적한다(Git LFS). 무작위 요소는 시드를 고정했다.
 
 - `trees/*.glb`: 나무 6그루, 거리별 메시 4단계(`l0`~`l3`). 원본의 잔가지 인스턴스를 찾아 가지·잎 덩이를 색·알파·노멀·깊이 음영 아틀라스로 찍고, 그 덩이를 원래 자리의 입체 카드로 다시 세운다. 줄기는 원본 메시를 줄인 것이다.
-- `understory/*.glb`: 풀, 고사리, 관목, 그루터기, 뿌리, 마른 가지, 낙엽(`litter`, `shrub_01`의 잎), 바위, 조약돌(`pebbles`, `namaqualand_boulder_06`을 줄여 흩은 것).
-- `dry_river_pebbles_height.webp`·`forest_leaves_02_height.webp`: 같은 재질의 Poly Haven 1K Displacement를 0.5~99.5% 구간으로 펼친 것. 바닥 입체감(`Ground.gdshader`의 `relief`)에 쓴다.
+- `understory/*.glb`: 풀, 고사리, 관목, 그루터기, 뿌리, 마른 가지, 낙엽(`litter`, `shrub_01`의 잎), 바위, 낱돌(`cobbles`: `namaqualand_stones_01`·`namaqualand_rocks_01`의 돌 9개를 물에 닳은 모양으로 다듬어 3단계로 줄인 것).
+- `forest_ground_04_*.webp`: 물가와 산책로의 흙(Poly Haven CC0, 2K). `forest_ground_04_height.webp`·`forest_leaves_02_height.webp`는 각 재질의 1K Displacement를 펼친 것으로, 바닥 메시를 실제로 밀어 올리는 높이(`GroundRelief.gdshaderinc`)로 쓴다.
 - `sanbit_hills_dem.bin`·`.json`: 산줄기 고도. 실측이 아니라 `tools/scenery/hills_bake.py`가 만든 침식 모의 결과다(768², 4 m 칸, 빗방울 90만 개).
 
 만드는 방법은 `tools/scenery/README.md` 5절.
@@ -287,3 +287,17 @@ Poly Haven CC0 모델을 원거리까지 입체로 쓰도록 가공한 것이다
 | rocks/rock_moss_set_02/textures/rock_moss_set_02_nor_gl_2k.jpg | 1000512 | 5d2d7095a4ad459b40d3da2c5d9083e0735484a7df6033ac696e4379fb2e86f3 |
 | rocks/rock_moss_set_02/textures/rock_moss_set_02_rough_2k.jpg | 501755 | 89a178fc23de0c3df2f316a869bcd74a3c17bc646405a3ba66e4c6c51230a9e6 |
 | hdri/kloofendal_38d_4k.hdr | 20462635 | 257fa01e23f33197156c4d69234a89111b143f747c8f1a356846256b747d150e |
+| rocks/namaqualand_stones_01/namaqualand_stones_01.bin | 1599304 | 435e06e2dbe6f9d1a7eceffb2f95abd24f330714bcc9cc7502519ac592881e77 |
+| rocks/namaqualand_stones_01/namaqualand_stones_01_2k.gltf | 8681 | 74bd016ee7d3ba395ba620be16fe460e655e66d2c9bc5972d87bc99ccc6f4e47 |
+| rocks/namaqualand_stones_01/textures/namaqualand_stones_01_arm_2k.jpg | 2462431 | 26f1fe7d179d52e1f0f35dbf0a2bf9aad6ae6b2f9fbdb08403912cfac7e9f1d0 |
+| rocks/namaqualand_stones_01/textures/namaqualand_stones_01_diff_2k.jpg | 2667129 | 4eda0d22b0e6595e13697a03ae19c75ec965028c16e1468e36ac4994ec9a4471 |
+| rocks/namaqualand_stones_01/textures/namaqualand_stones_01_nor_gl_2k.jpg | 3967288 | 6fcc17f19174bee3ab01ce80b7dea9d978ec7f8f655ee45410a94ec412420827 |
+| rocks/namaqualand_rocks_01/namaqualand_rocks_01.bin | 1952600 | 3369a32902e3c59ac92475f5ed08a64b3a993322e0f8649ddda462bdbe4a0cab |
+| rocks/namaqualand_rocks_01/namaqualand_rocks_01_2k.gltf | 7463 | cdf07b35d823f9cf2f2e46e9289b08544c5a412b9acfcc188eb0b69c9c4bdf7b |
+| rocks/namaqualand_rocks_01/textures/namaqualand_rocks_01_arm_2k.jpg | 2860975 | 7ebc77e723e942e78b26b8074fd5de0a4c23906ed81069153691bb6fc92aadf7 |
+| rocks/namaqualand_rocks_01/textures/namaqualand_rocks_01_diff_2k.jpg | 2950488 | 50114fb148b0b739820f2edcba327845b64c3141402da7dff62e79495bf72c13 |
+| rocks/namaqualand_rocks_01/textures/namaqualand_rocks_01_nor_gl_2k.jpg | 4337716 | 1db000c7121b50d3d9faf152e01908e5a3b3b45570214e754320c5076a716fd4 |
+| photoreal/forest_ground_04_arm_2k.jpg | 3418726 | a6086cb5611fabcc3dd4c9ac74bcf6cf8ed5d07e136ebe51255a5a3bea9e42c6 |
+| photoreal/forest_ground_04_diff_2k.jpg | 4529321 | 24b8aaf4c8547305d80b0e029ec365219ab1b90748d4ca5651bdc9e75bfde5e6 |
+| photoreal/forest_ground_04_disp_1k.png | 1548354 | d96e043c2b97120897b53414be520fd6a1ac6dcbb29b06f90ac4acff9c1e85df |
+| photoreal/forest_ground_04_nor_gl_2k.jpg | 5288849 | b37ac799ed410976541e0011c246fca254e74eaa3f096ae7a7d74178db5a6d9b |

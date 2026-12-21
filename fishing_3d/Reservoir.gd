@@ -418,6 +418,8 @@ func _scan_cover(cover)->void:
 			if d<.35 or d>34.0 or not kit_clear(x,z,.3): continue
 			var trail:float=absf(d-5.0+sin(x*.3)*.8)
 			if d>.9 and rng.randf()<(.34 if trail<1.6 else .62)-smoothstep(16.0,30.0,d)*.4: put.call('litter',x,z,lerpf(.8,1.25,rng.randf()),.0)
+			# Twigs shed by the trees over them.
+			if d>1.6 and rng.randf()<(.10 if trail<1.4 else .34): put.call('branch',x+rng.randf_range(-.4,.4),z,rng.randf_range(.12,.42),-.045)
 			if trail<1.0+size*.5: continue
 			var lush:=stand.get_noise_2d(x,z)
 			if d<8.0:
@@ -441,7 +443,7 @@ func _scan_cover(cover)->void:
 	cover.spread(self,'dock',sets.dock,12.0,34.0)
 	cover.spread(self,'shrub',sets.shrub,20.0,130.0,true)
 	cover.spread(self,'branch',sets.branch,14.0,42.0)
-	cover.spread(self,'litter',sets.litter,9.0,30.0)
+	cover.spread(self,'litter',sets.litter,9.0,30.0,true)
 	if _soil!=null:
 		_soil.dress(cover.skin(self,'litter'))
 		_scatter_stones(rng,stand)
@@ -503,7 +505,7 @@ func _scatter_stones(rng:RandomNumberGenerator,stand:FastNoiseLite)->void:
 				var chance:=maxf(maxf(bank,.10*(1.0-smoothstep(.9,1.6,trail))),.012)
 				if rng.randf()>chance or (absf(x-8.0)<4.0 and absf(z-42.0)<3.5): continue
 				var size:=minf(.036*pow(maxf(rng.randf(),.002),-.5),lerpf(.12,.32,bank))
-				spots.append([x,z,size,rocks[rng.randi()%rocks.size()].darkened(rng.randf()*.25),rng.randf_range(.02,.3)+.16*smoothstep(1.0,2.0,d)])
+				spots.append([x,z,size,rocks[rng.randi()%rocks.size()].darkened(rng.randf()*.25),rng.randf_range(.08,.4)+.14*smoothstep(1.0,2.0,d)])
 	_soil.stones(self,spots,rng)
 
 ## Photoreal tier: the nature kit on the bank, by the "kit" rows in

@@ -113,4 +113,8 @@ cd tools/scenery/nature; npm ci --ignore-scripts; npm run bake
 
 게임에서는 `maps/photoreal/ScanTrees.gd`(나무), `ScanCover.gd`(하층 식생·바위), `ScanHills.gd`(산줄기)가 깐다. 나무는 27 m와 92 m에서 가벼운 메시로 바뀌고, 그림자와 수면 반사에는 따로 가벼운 메시를 쓴다. 다른 장소로 넓힐 때는 이 세 파일을 그대로 부른다.
 
-`Ground.gdshader`의 `steep`·`relief`와 `WaterReal.gdshader`의 `lake`는 기본값 0이고, 켠 장소에만 적용된다(지금은 산빛 저수지뿐).
+나무의 잎은 스캔에서 찍은 가지·잎 덩이를 원래 자리의 입체 카드로 세운 것이고, 줄기와 큰 가지는 입체 메시다. 나무 한 그루를 교차 평면 두세 장으로 대신하는 방식(금지)이 아니다.
+
+바닥(`maps/photoreal/GroundPatch.gd`): 지형 메시는 1 m 간격이라 스캔 속 돌과 뿌리가 그림으로만 보인다. 그래서 눈 주위에 촘촘한 메시(10 m 폭 2 cm, 42 m 폭 12.5 cm)를 겹치고, 스캔의 실측 높이로 실제로 밀어 올린다. 지형 메시보다 아래로는 내려가지 않으므로 충돌과 `drawn_height()` 배치는 그대로다. 낱돌(`GroundStone`)과 낙엽(`GroundLeaf`)도 같은 높이 함수를 읽어 그 표면에 놓인다. 다른 장소에서는 `lay()`에 두 스캔의 `_height.webp`와 높이(m)를 주면 된다.
+
+`Ground.gdshader`의 `steep`·`lift`·`near_patch`와 `WaterReal.gdshader`의 `lake`는 기본값 0이고, 켠 장소에만 적용된다(지금은 산빛 저수지뿐). 스캔 텍스처의 비등방 필터는 모든 장소에 적용된다.
