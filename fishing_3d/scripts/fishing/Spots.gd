@@ -26,6 +26,9 @@ const SPOTS := {
 	"riffle": {"title": "여울", "hint": "얕고 빠른 물에 피라미가 모여요"},
 	"boulder": {"title": "바위 뒤", "hint": "물살을 피한 물고기가 바위 뒤에 숨어요"},
 	"undercut": {"title": "파인 둑 밑", "hint": "뿌리 그늘에 큰 물고기가 숨어요"},
+	"hollow": {"title": "물속 웅덩이", "hint": "바닥이 깊어 큰 물고기가 모여요"},
+	"weedline": {"title": "수초 앞", "hint": "수초 그늘에서 물고기가 나와요"},
+	"sunken": {"title": "가라앉은 나무", "hint": "물속 나무 곁에 물고기가 숨어요"},
 	"open": {"title": "탁 트인 물", "hint": ""},
 }
 
@@ -43,9 +46,12 @@ const PROBE_M := 2.5
 
 ## How much each spot suits a species, by the column it feeds at (Rigs.FEEDS).
 const BY_COLUMN := {
-	"surface": {"shallows": 1.5, "edge": 1.2, "dropoff": 0.8, "deep": 0.6, "riffle": 1.8, "boulder": 1.0, "undercut": 0.8},
-	"mid": {"shallows": 1.0, "edge": 1.4, "dropoff": 1.3, "deep": 1.0, "riffle": 1.0, "boulder": 1.7, "undercut": 1.5},
-	"bottom": {"shallows": 0.7, "edge": 1.0, "dropoff": 1.5, "deep": 1.5, "riffle": 0.8, "boulder": 1.4, "undercut": 1.4},
+	"surface": {"shallows": 1.5, "edge": 1.2, "dropoff": 0.8, "deep": 0.6, "riffle": 1.8, "boulder": 1.0, "undercut": 0.8,
+		"hollow": 0.6, "weedline": 1.2, "sunken": 0.8},
+	"mid": {"shallows": 1.0, "edge": 1.4, "dropoff": 1.3, "deep": 1.0, "riffle": 1.0, "boulder": 1.7, "undercut": 1.5,
+		"hollow": 0.9, "weedline": 1.4, "sunken": 1.8},
+	"bottom": {"shallows": 0.7, "edge": 1.0, "dropoff": 1.5, "deep": 1.5, "riffle": 0.8, "boulder": 1.4, "undercut": 1.4,
+		"hollow": 1.8, "weedline": 1.4, "sunken": 1.4},
 }
 
 ## A cast landing this close to a rise, this soon after it, counts as near.

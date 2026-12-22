@@ -100,12 +100,13 @@ func _units() -> void:
 	var xs: Array = []
 	for spot in six.spots: xs.append((spot[0] as Vector2).x)
 	_check(not xs.has(0.0) and xs.has(10.0) and xs.has(60.0), "the weakest spot is dropped, not the strongest")
-	# Strongest spot alone sets the gather.
+	# Every spot counts: a weak spot close by still gathers when a strong one is far.
 	var two := Groundbait.new()
 	two.feed(Vector3(0, 0, 0))
 	for i in 5: two.feed(Vector3(20, 0, 0))
-	_check(is_equal_approx(two.gathered(Vector3(0, 0, 0)), 0.0), "a weak spot far from the strongest gathers nothing")
+	_check(is_equal_approx(two.gathered(Vector3(0, 0, 0)), .22), "a weak spot close by gathers even with a strong one far away")
 	_check(is_equal_approx(two.gathered(Vector3(20, 0, 0)), 1.0), "the strongest spot gathers fully")
+	_check(is_equal_approx(two.gathered(Vector3(1, 0, 0)), .22), "the weak spot fades within 2 m at full strength")
 	six.clear()
 	_check(six.spots.is_empty() and six.gathered(Vector3.ZERO) == 0.0, "clear empties the ground")
 	_check("gathered" in Camp.OF_THE_ROD, "a laid rod keeps its gathered value")
@@ -140,8 +141,9 @@ func _cast_wait() -> void:
 	var actor = load("res://Angling.gd").new()
 	root.add_child(actor)
 	actor.species_weights = []
+	actor.bite_conditions = {"time": "day"}
 
-	# Sanbit bottom rig: 9-20 s before chumming, 3.6-8 s when full.
+	# Sanbit bottom rig: 9-20 s before chumming and by day (x1.3), 3.6-8 s when full.
 	actor.set_rig("bottom")
 	var bottom_low := INF
 	var bottom_high := -INF
@@ -151,16 +153,16 @@ func _cast_wait() -> void:
 		var wait: float = -actor.timer
 		_check(actor.phase == "wait" and actor.gathered == 0.0, "bottom landing at Sanbit reads no gather yet")
 		_check(is_equal_approx(float(actor.ground.strongest()[1]), .22), "a bait landing feeds the spot .22")
-		_check(_in_range(wait, 9.0, 20.0), "bottom wait with no gather is 9-20 s: %.3f" % wait)
+		_check(_in_range(wait, 9.0 * 1.3, 20.0 * 1.3), "bottom wait with no gather by day is 11.7-26 s: %.3f" % wait)
 		bottom_low = minf(bottom_low, wait)
 		bottom_high = maxf(bottom_high, wait)
 	_check(bottom_high - bottom_low > 5.0, "bottom wait uses the whole range")
 	actor.ground.clear()
 	seed(4000)
-	var want_bottom := -randf_range(9.0, 20.0)
+	var want_bottom := -randf_range(9.0, 20.0) * 1.3
 	seed(4000)
 	_cast(actor, angler, world, 4000)
-	_check(is_equal_approx(actor.timer, want_bottom), "bottom wait is one draw of randf_range(9, 20)")
+	_check(is_equal_approx(actor.timer, want_bottom), "bottom wait is one draw of randf_range(9, 20) by day")
 	for i in 24:
 		actor.cancel()
 		actor.bail_open = true
@@ -172,9 +174,9 @@ func _cast_wait() -> void:
 		actor.tick(actor.FLIGHT_S, angler, null, world)
 		var wait: float = -actor.timer
 		_check(actor.phase == "wait" and is_equal_approx(actor.gathered, 1.0), "full gather is read before feeding")
-		_check(_in_range(wait, 3.6, 8.0), "bottom wait with full gather is 3.6-8 s: %.3f" % wait)
+		_check(_in_range(wait, 3.6 * 1.3, 8.0 * 1.3), "bottom wait with full gather by day is 4.68-10.4 s: %.3f" % wait)
 	seed(4100)
-	var want_full := -randf_range(9.0, 20.0) * .4
+	var want_full := -randf_range(9.0, 20.0) * .4 * 1.3
 	seed(4100)
 	actor.cancel()
 	actor.bail_open = true
@@ -183,8 +185,18 @@ func _cast_wait() -> void:
 	actor.click(false, angler, world)
 	for n in 5: actor.ground.feed(actor.target)
 	actor.tick(actor.FLIGHT_S, angler, null, world)
-	_check(is_equal_approx(actor.timer, want_full), "full gather scales the same single draw by .4")
+	_check(is_equal_approx(actor.timer, want_full), "full gather scales the same single draw by .4 and day by 1.3")
 	_check(is_equal_approx(float(actor.ground.strongest()[1]), 1.0), "feeding the same spot after landing keeps it capped")
+	# Other hours scale the bottom wait by their own factor.
+	for hour in ["dawn", "dusk", "night"]:
+		var factor: float = {"dawn": 1.0, "dusk": .9, "night": .7}[hour]
+		actor.bite_conditions["time"] = hour
+		for i in 8:
+			actor.ground.clear()
+			_cast(actor, angler, world, 4200 + i)
+			var wait: float = -actor.timer
+			_check(_in_range(wait, 9.0 * factor, 20.0 * factor), "bottom wait at %s is %.1f-%.1f s: %.3f" % [hour, 9.0 * factor, 20.0 * factor, wait])
+	actor.bite_conditions["time"] = "day"
 
 	# Sanbit float rig: unchanged with no gather, shorter with gather.
 	actor.cancel()
@@ -231,10 +243,11 @@ func _cast_wait() -> void:
 	_cast(actor, angler, world, 8002)
 	_check(actor.ground.spots.is_empty(), "a lure on empty water feeds nothing")
 
-	# Another place: no feed, no gather, the old wait.
+	# Another place: no feed, no gather, the old wait at any hour.
 	actor.cancel()
 	actor.set_rig("bottom")
 	world.set("place_id", "mist_valley")
+	actor.bite_conditions["time"] = "night"
 	for i in 8:
 		actor.ground.clear()
 		_cast(actor, angler, world, 9000 + i)

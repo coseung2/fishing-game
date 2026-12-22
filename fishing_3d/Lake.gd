@@ -1704,17 +1704,19 @@ func _wants_to_walk() -> bool:
 		if Input.is_physical_key_pressed(key): return true
 	return false
 
-## Chummed water shows itself: a small splash and ring near the strongest
-## spot every 6-14 s while it holds at least half strength. Its own dice, so
-## the bite stream never moves, and last_rise is never touched.
+## Chummed water shows itself: a small splash and ring near one of the spots
+## holding at least half strength, every 6-14 s. Its own dice, so the bite
+## stream never moves, and last_rise is never touched.
 func _tend_ground_cue(dt: float) -> void:
 	if map_id not in Groundbait.PLACES: return
 	_ground_cue -= dt
 	if _ground_cue > 0.0: return
-	var best: Array = f.ground.strongest()
-	if best.is_empty() or float(best[1]) < .5: return
+	var strong: Array = []
+	for spot in f.ground.spots:
+		if float(spot[1]) >= .5: strong.append(spot)
+	if strong.is_empty(): return
 	_ground_cue = _ground_rng.randf_range(6.0, 14.0)
-	var p: Vector2 = best[0]
+	var p: Vector2 = strong[_ground_rng.randi() % strong.size()][0]
 	var angle := _ground_rng.randf() * TAU
 	var reach := sqrt(_ground_rng.randf()) * 1.5
 	var at := Vector3(p.x + cos(angle) * reach, w.swell_at(p.x, p.y), p.y + sin(angle) * reach)

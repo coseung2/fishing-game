@@ -59,14 +59,17 @@ func landed(at: Vector3) -> void:
 		spots[i][1] = minf(1.0, float(spots[i][1]) + LAND_ADD)
 
 
-## How strongly the chum pulls fish to `at`: the strongest spot's strength,
-## full within NEAR_GATHER_M and fading smoothly to none at FAR_GATHER_M.
+## How strongly the chum pulls fish to `at`: for every spot its strength
+## times the falloff (full within NEAR_GATHER_M, smoothly none at
+## FAR_GATHER_M), taking the largest. A weak spot close by still counts when
+## the strongest one is far away.
 func gathered(at: Vector3) -> float:
-	var best := strongest()
-	if best.is_empty():
-		return 0.0
-	var d := (best[0] as Vector2).distance_to(Vector2(at.x, at.z))
-	return float(best[1]) * (1.0 - smoothstep(NEAR_GATHER_M, FAR_GATHER_M, d))
+	var best := 0.0
+	var p := Vector2(at.x, at.z)
+	for spot in spots:
+		var d := (spot[0] as Vector2).distance_to(p)
+		best = maxf(best, float(spot[1]) * (1.0 - smoothstep(NEAR_GATHER_M, FAR_GATHER_M, d)))
+	return best
 
 
 ## The strongest spot as [Vector2, strength], or [] when there is none.

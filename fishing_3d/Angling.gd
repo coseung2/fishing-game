@@ -250,7 +250,7 @@ func _tell_landing() -> void:
 	var swapped:=_cast_rig!=rig
 	var id: String=spot_conditions.get('spot',Spots.OPEN)
 	var column: String='' if id=='shallows' else str(Rigs.info(_cast_rig).column)
-	var way:=Styles.fit(_spot_place,column,id)
+	var way:=Styles.fit(_spot_place,column,id,str(bite_conditions.get('time','day')))
 	var key:='%s/%s' % [_spot_place,id]
 	if not way.is_empty():
 		key+='/'+str(way.title)
@@ -430,6 +430,9 @@ func click(pressed,player,world):
 		spin=null
 		if player!=null: _last_eye=player.eye.global_transform
 		hooked_cm=SizeClass.length_for(index,randf())
+		# Landing the way Sanbit or Solgae is fished draws the size twice.
+		if _size_reward():
+			hooked_cm=maxf(hooked_cm,SizeClass.length_for(index,randf()))
 		appearance_seed=preload("res://scripts/data/Individual.gd").new_seed()
 		tech=preload('res://Technique.gd').new()
 		tech.begin(catalog[index],timer<=.8)
@@ -469,8 +472,8 @@ func _work_lure(dt:float,player,world)->bool:
 		drawn=_draw_species(_cast_bait,_cast_rig)
 		if drawn>=0 and 'lure' in catalog[drawn].baits: break
 		drawn=-1
-	# It has looked, and may not care for how the lure is worked.
-	if drawn<0 or randf()>=Spinning.LureMoves.likes(catalog[drawn].species_id,spin.move): return false
+	# It has looked, and may not care for how the lure is worked or the hour.
+	if drawn<0 or randf()>=Spinning.LureMoves.likes(catalog[drawn].species_id,spin.move)*Feeding.lure_hour(catalog[drawn].species_id,str(bite_conditions.get('time',''))): return false
 	index=drawn
 	target=Vector3(bob.x,0,bob.z)
 	if world.has_method('disturb'): world.disturb(bob.x,bob.z,.35)
@@ -484,13 +487,23 @@ func _measure_line(dt:float,eye:Transform3D,tip:Vector3):
 	_last_eye=eye
 
 ## Seconds until the next bite. Sanbit's bottom rig rests longer on its
-## stand, and chummed water shortens the wait there.
+## stand, by the hour it was thrown, and chummed water shortens the wait.
+const BOTTOM_WAIT_TIME := {'day': 1.3, 'dawn': 1.0, 'dusk': .9, 'night': .7}
 func _wait_for_bite() -> float:
 	if _spot_place in Groundbait.PLACES:
 		if _cast_rig=='bottom':
-			return randf_range(9.0,20.0)*(1.0-.6*gathered)
+			var hour := str(bite_conditions.get('time','day'))
+			return randf_range(9.0,20.0)*(1.0-.6*gathered)*float(BOTTOM_WAIT_TIME.get(hour,1.0))
 		return randf_range(2.6,5.5)*(1.0-.35*gathered)
 	return randf_range(2.6,5.5)
+
+## Places where landing a cast the place's way draws the fish's size twice.
+const SIZE_REWARD_PLACES := ['sanbit_reservoir','solgae_bend']
+func _size_reward() -> bool:
+	if _spot_place not in SIZE_REWARD_PLACES: return false
+	var id: String=spot_conditions.get('spot',Spots.OPEN)
+	var column: String='' if id=='shallows' else str(Rigs.info(_cast_rig).column)
+	return not Styles.fit(_spot_place,column,id,str(bite_conditions.get('time','day'))).is_empty()
 
 func tick(dt,player,tip=null,world=null):
 	timer+=dt
