@@ -3,6 +3,7 @@ var reel := preload('res://assets/SpinningReel.gd').new()
 var pieces=[]
 var rod=Node3D.new()
 var bob=Node3D.new()
+var _lying:=0.0
 var float_finish: ShaderMaterial
 var _float: MeshInstance3D
 var lure := preload('res://assets/SpinnerLure.gd').new()
@@ -313,7 +314,9 @@ func update_gear(f, dt := 0.0):
 	if bob.visible:
 		# Until it is let go the float swings at the end of the line.
 		var held: bool=f.phase=='flight' and f.timer<=Cast.RELEASE_S
-		bob.position=tip.global_position if held else f.bob
+		# Out in the world, whatever this rod hangs from: a stand on the bank is
+		# turned and leans, and its float must not go with it.
+		var out: Vector3=tip.global_position if held else f.bob
 		var surface: float = world.swell_at(f.bob.x, f.bob.z)
 		# Only the render anchor rides the swell; bite timing stays in Angling.
 		if f.phase == 'flight': surface *= smoothstep(.88, 1.0, travel)
@@ -322,13 +325,15 @@ func update_gear(f, dt := 0.0):
 		_float.visible = not spun
 		lure.visible = spun and f.phase != 'fight'
 		if spun: lure.swim(spin.heading if spin != null else (f.target - f.start), spin.turned if spin != null else f.timer * 30.0, spin.life if spin != null else .3)
-		bob.position.y += surface
+		out.y += surface
+		bob.global_position = out
 		float_finish.set_shader_parameter('water_height', surface)
 		# Lifted from below, it has no weight under it and lies over.
 		var lying: float = 1.25 * smoothstep(.05, .5, f.timer) if _dropping(f) else 0.0
-		bob.rotation.x = move_toward(bob.rotation.x, lying, dt * 5.0) if dt > 0.0 else lying
-		if f.phase=='flight': _connect_cast_line(bob.position,cast_heading,travel,f.power)
-		else: connect_hanging_line(bob.position,surface)
+		_lying = move_toward(_lying, lying, dt * 5.0) if dt > 0.0 else lying
+		bob.global_rotation = Vector3(_lying, 0, 0)
+		if f.phase=='flight': _connect_cast_line(out,cast_heading,travel,f.power)
+		else: connect_hanging_line(out,surface)
 	elif line.mesh==cast_line:
 		line.mesh=straight_line
 # Only the tiny line on the rod; the existing free span/physical tip are
@@ -510,8 +515,7 @@ func connect_line(end):
 	if line.mesh!=straight_line: line.mesh=straight_line
 	line.show()
 	var delta=tip.global_position-end
-	line.position=end+delta*.5
-	line.basis=Basis(Quaternion(Vector3.UP,delta.normalized())).scaled_local(Vector3(.003,delta.length()*.5,.003))
+	line.global_transform=Transform3D(Basis(Quaternion(Vector3.UP,delta.normalized())).scaled_local(Vector3(.003,delta.length()*.5,.003)),end+delta*.5)
 func fish(parent,i,cm:=0.0,appearance_seed:=0):
 	var o=preload('res://Specimen.gd').new()
 	parent.add_child(o)

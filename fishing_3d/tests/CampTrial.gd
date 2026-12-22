@@ -95,6 +95,18 @@ func run() -> void:
 	for a in 3:
 		var stand: Node3D = camp.stands[a]
 		check(stand.is_visible_in_tree() and stand.get_meta("gear").bob.visible, "rod %d has its float out" % (a + 1))
+		# The stand is turned and leans with the bank; the float is out where
+		# the cast fell all the same, upright, and the line runs to it.
+		var gear = stand.get_meta("gear")
+		var fell: Vector3 = camp.casts[a].bob
+		var floats: Vector3 = gear.bob.global_position
+		check(Vector2(floats.x - fell.x, floats.z - fell.z).length() < .01 and absf(floats.y - fell.y) < .4, "rod %d's float lies where it was cast: %s, not %s" % [a + 1, floats, fell])
+		check(gear.bob.global_basis.x.is_equal_approx(Vector3.RIGHT), "rod %d's float stands upright" % (a + 1))
+		var ends := [INF, INF]
+		for v in gear.line.mesh.get_faces():
+			var at: Vector3 = gear.line.to_global(v)
+			ends = [minf(ends[0], at.distance_to(gear.tip.global_position)), minf(ends[1], at.distance_to(floats))]
+		check(gear.line.visible and ends[0] < .05 and ends[1] < .05, "rod %d's line runs from its tip to its float: %.2f %.2f" % [a + 1, ends[0], ends[1]])
 		check(stand.global_position.y > .06, "stand %d is on dry ground" % (a + 1))
 		for b in a: check(stand.global_position.distance_to(camp.stands[b].global_position) >= camp.APART, "stands %d and %d are apart" % [a + 1, b + 1])
 

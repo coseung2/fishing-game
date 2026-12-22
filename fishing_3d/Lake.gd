@@ -735,8 +735,11 @@ func _builds_ahead() -> bool:
 ## Each frame: starts on the chosen place, and moves there once it is built.
 func _tend_travel() -> void:
 	if _ahead!=null:
-		if _ahead_work.is_alive(): return
-		_ahead_work.wait_to_finish()
+		if _ahead_work!=null:
+			if _ahead_work.is_alive(): return
+			# Waited for once: a thread that has been joined cannot be again.
+			_ahead_work.wait_to_finish()
+			_ahead_work=null
 		if _ahead_id!=_travel_to: # Another card was turned up meanwhile.
 			_ahead.free()
 			_ahead=null
@@ -753,7 +756,8 @@ func _tend_travel() -> void:
 		if there: menu('play',_start_click)
 
 func _drop_ahead() -> void:
-	if _ahead_work!=null and _ahead_work.is_started(): _ahead_work.wait_to_finish()
+	if _ahead_work!=null: _ahead_work.wait_to_finish()
+	_ahead_work=null
 	if _ahead!=null: _ahead.free()
 	_ahead=null
 
@@ -1914,7 +1918,7 @@ func travel(id: String) -> bool:
 	remove_child(old)
 	old.free()
 	# The factory installs a private construction stream before _ready.
-	w=_ahead if _ahead!=null and _ahead_id==id and not _ahead_work.is_started() else MapCatalog.create(id)
+	w=_ahead if _ahead!=null and _ahead_id==id and _ahead_work==null else MapCatalog.create(id)
 	_ahead=null if w==_ahead else _ahead
 	map_id=id
 	add_child(w)
