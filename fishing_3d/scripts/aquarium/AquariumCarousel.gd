@@ -747,7 +747,7 @@ func _build_ui() -> void:
 	_bottom.add_child(_toast)
 	_plate = PanelContainer.new()
 	_plate.name = &"AquariumPlate"
-	_plate.add_theme_stylebox_override(&"panel", Kit.roomy("paper", Vector2(30, 10)))
+	_plate.add_theme_stylebox_override(&"panel", Kit.roomy("slip", Vector2(30, 10)))
 	_plate.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_plate.custom_minimum_size.x = 420
 	_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
