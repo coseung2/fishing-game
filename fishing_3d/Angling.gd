@@ -94,7 +94,9 @@ func save_wear() -> void:
 		var parts:PackedFloat64Array=equipment.rows[wear_slot].duplicate()
 		parts[2]=1.0 if state.get('broken_part','')=='leader' else clampf((float(state.leader_new)-float(state.leader))/LEADER_UNITS,parts[2],.99)
 		equipment.record(wear_slot,parts)
-	else: return
+	else:
+		wear_slot=-1
+		return
 	if not equipment.flush(): notice.emit('채비 내구도 저장 실패 · 파일 확인 필요')
 	wear_slot=-1
 
