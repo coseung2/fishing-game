@@ -7,6 +7,7 @@ import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import { createTree, rules } from 'treegen/src/index.js'
 import { standaloneGroup } from 'treegen/editor/export.js'
 import { setLeafOpacity } from 'treegen/src/leaf-opacity.js'
+import { isPatchMesh } from 'treegen/src/plants/catalog.js'
 
 const say = (text) => fetch('/progress', { method: 'POST', body: text })
 
@@ -36,7 +37,11 @@ function counts(group) {
 async function one(job) {
   // The species' own leaf opacity before this export forces the cutout.
   const native = rules({ species: job.species })
-  const tree = createTree({ species: job.species, seed: job.seed, branchCards: job.card, leafOpacity: 1 })
+  const input = { species: job.species, seed: job.seed, branchCards: job.card, leafOpacity: 1 }
+  // Grasses and flowers are crossed picture planes at 'balanced' detail and a
+  // real 3D patch mesh at 'closeup'; plants.json asks for closeup there.
+  if (job.detail) input.detail = job.detail
+  const tree = createTree(input)
   try {
     if (tree.recipe.species !== job.species)
       throw Error(`TreeGen has no "${job.species}" (it fell back to ${tree.recipe.species})`)
@@ -52,6 +57,8 @@ async function one(job) {
       detail: tree.recipe.detail ?? null,
       asset: tree.recipe.asset ?? 'tree',
       native_leaf_opacity: native.leafOpacity ?? null,
+      // Whole plant drawn as a few crossed textured planes (a billboard).
+      billboard: Boolean(tree.recipe.planes) && !tree.recipe.asset && !isPatchMesh(tree.recipe),
       generated_triangles: tree.stats.triangles,
     }
     if (job.card !== 'off' && built !== job.card) {

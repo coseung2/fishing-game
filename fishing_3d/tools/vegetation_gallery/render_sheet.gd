@@ -283,7 +283,7 @@ func _set_label(row: Dictionary, check: Dictionary, real: Vector3) -> void:
 	_lines[1].text = "TreeGen: %s (%s)" % [row["species"], row["botanical"]]
 	_lines[2].text = "장소: %s" % " · ".join(PackedStringArray(places))
 	_lines[3].text = "삼각형 %s · 카드 %s · seed %s" % [_thousands(triangles), _card(row), _number(row["seed"])]
-	_lines[4].text = "높이 %.2f m · 잎 %s" % [real.y, check["leaf"]]
+	_lines[4].text = "높이 %.2f m · 잎 %s · %s" % [real.y, check["leaf"], row["detail"]]
 
 
 func _card(row: Dictionary) -> String:
@@ -376,7 +376,7 @@ func _write_manifest(out_dir: String, meta: Dictionary, rows: Array) -> void:
 	json.store_string(JSON.stringify(document, "  "))
 	json.close()
 	var columns := ["id", "ko", "en", "species", "botanical", "places_ko", "treegen_version", "treegen_commit",
-		"preset", "seed", "card_mode", "triangles", "vertices", "materials", "leaf_alpha_gltf", "leaf_alpha_godot",
+		"preset", "detail", "seed", "card_mode", "triangles", "vertices", "materials", "leaf_alpha_gltf", "leaf_alpha_godot",
 		"godot_triangles", "height_m", "glb_bytes", "glb_sha256", "file", "note"]
 	var csv := FileAccess.open(out_dir.path_join("manifest.csv"), FileAccess.WRITE)
 	csv.store_line(",".join(PackedStringArray(columns)))

@@ -19,7 +19,7 @@ TreeGen(ProcThreeTree)으로 후지·산빛·제주·갯벌·하구에 어울릴
 
 | 파일 | 하는 일 |
 |---|---|
-| `plants.json` | 후보 목록: id, 한국어·영어 이름, TreeGen 종(preset), 학명, 장소, 카드 방식, seed, 대체 이유 |
+| `plants.json` | 후보 목록: id, 한국어·영어 이름, TreeGen 종(preset), 학명, 장소, 카드 방식, seed, detail, 대체 이유 |
 | `page.js` | 헤드리스 Chrome 안에서 TreeGen으로 식물을 키우고 `standaloneGroup` + three `GLTFExporter`로 GLB를 만든다. 잎은 TreeGen의 cutout 내보내기(`setLeafOpacity(…, 1)`)로 alpha test(glTF `alphaMode: MASK`) |
 | `generate.mjs` | `page.js`를 TreeGen의 esbuild로 묶고 Chrome을 띄워 GLB를 받는다. 커밋·종 확인, glTF 재질 alphaMode 검사(BLEND면 실패) |
 | `render_sheet.gd` | 게임 밖 임시 Godot 프로젝트에서 Godot이 임포트한 GLB를 Forward+로 한 칸씩 찍어 비교 시트와 manifest를 쓴다. 임포트된 재질이 알파 블렌드면 실패 |
@@ -34,6 +34,8 @@ TreeGen(ProcThreeTree)으로 후지·산빛·제주·갯벌·하구에 어울릴
 3. 아티팩트
    - `vegetation-gallery-sheet`: `vegetation_sheet.png`, `manifest.json`, `manifest.csv`, `treegen_meta.json`
    - `vegetation-gallery-glb`: 후보별 GLB(`<id>_<off|single>.glb`)와 manifest
+
+풀·꽃(갈대·억새·띠·용담·꿩의비름류)은 TreeGen 기본 detail(`balanced`)에서 교차 평면 그림 몇 장(삼각형 6개)으로 나온다. 게임 규칙상 쓰지 않는 방식이라 `plants.json`에서 `"detail": "closeup"`으로 입체 패치 메시를 뽑는다. `generate.mjs`는 교차 평면으로 나온 후보가 있으면 실패한다.
 
 로그 표식: 식물마다 `VEG_GLB …`, `VEG_PLANT …` 한 줄, 끝에 `VEG_GENERATE <n> GLBs OK`, `VEG_GALLERY <n> plants OK`. 카드 Single이 그 종에 적용되지 않으면 `VEG_SKIP` 줄을 남기고 그 칸을 뺀다.
 

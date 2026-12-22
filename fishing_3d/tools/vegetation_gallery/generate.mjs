@@ -35,7 +35,7 @@ console.log(`TREEGEN ${version} ${commit} three ${threeVersion}`)
 const jobs = []
 for (const plant of spec.plants)
   for (const card of plant.cards)
-    jobs.push({ file: `${plant.id}_${card}`, id: plant.id, species: plant.species, seed: plant.seed, card })
+    jobs.push({ file: `${plant.id}_${card}`, id: plant.id, species: plant.species, seed: plant.seed, card, detail: plant.detail ?? null })
 
 const { build } = createRequire(join(treegen, 'package.json'))('esbuild')
 const bundle = (
@@ -153,6 +153,8 @@ for (const job of jobs) {
     console.log(`VEG_SKIP ${job.file} ${meta.skipped}`)
     continue
   }
+  // fishing_3d/AGENTS.md: no crossed-plane picture plants in the game.
+  if (meta.billboard) throw Error(`${job.file} came out as crossed picture planes (${meta.triangles} triangles); give it "detail": "closeup" in plants.json`)
   const data = glbs.get(job.file)
   if (!data) throw Error('No GLB for ' + job.file)
   const gltf = gltfJson(data)
@@ -184,6 +186,7 @@ for (const job of jobs) {
     three_version: threeVersion,
     preset: plant.species,
     detail: meta.detail,
+    billboard: meta.billboard,
     asset: meta.asset,
     seed: meta.seed,
     card_mode: meta.card_mode,
