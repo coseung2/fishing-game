@@ -23,6 +23,8 @@ var _guide_frames: Array[Transform3D] = []
 var _guide_limits := PackedFloat32Array()
 var _thread_path := PackedVector3Array()
 const Rod := preload('res://assets/FishingRod.gd')
+## The first length of the blank that casts a shadow.
+const CASTS := 3
 var world
 const Hands := preload('res://assets/AnglerHands.gd')
 const Cast := preload('res://Angling.gd')
@@ -89,8 +91,9 @@ func setup(w,cam,bare:=false):
 		_guide_limits.append(Rod.bore(i)-THREAD_RADIUS)
 	for part in rod.find_children('*','GeometryInstance3D',true,false):
 		part.layers=2
-		# In the hand its shadow breaks into specks on the fingers just below.
-		part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# In the hand the shadow breaks into specks on the fingers just below, so
+		# only the blank ahead of them casts one.
+		part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if pieces.find(part)>=CASTS else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	reel.name = 'SpinningReel'
 	rod.add_child(reel)
 	reel.build()

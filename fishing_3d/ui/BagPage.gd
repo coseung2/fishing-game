@@ -173,11 +173,14 @@ func _show_picked() -> void:
 	if grams > 0.0: _sheet.add_row("무게", "%.2f kg" % (grams * .001) if grams >= 1000.0 else "%d g" % int(grams))
 	_sheet.add_row("크기", SizeClass.NAMES[SizeClass.of(id, cm)], Kit.GOLD if SizeClass.of(id, cm) == SizeClass.TROPHY else Kit.CREAM)
 	_sheet.add_row("희귀도", RARITY.get(str(species.get("rarity", "common")), "일반"))
-	var best := 0.0
+	# The log's best counts the fish let go as well, as its own page does.
+	var name_id := str(species.get("species_id", ""))
+	var best := cm
 	for other: Dictionary in game.catch_view():
 		if int(other.id) == id: best = maxf(best, float(other.cm))
-	_sheet.add_row("내 기록", "%.1f cm%s" % [best, "   이 물고기" if is_equal_approx(best, cm) else ""])
-	var met: String = FishFacts._met(str(species.get("species_id", "")), cm, game.f.catch_log)
+	if game.f.catch_log != null: best = maxf(best, float(game.f.catch_log.best(name_id).get("cm", 0.0)))
+	_sheet.add_row("최고 길이", "이 물고기가 가장 길어요" if best - cm < .05 else "%.1f cm" % best)
+	var met: String = FishFacts._met(name_id, cm, game.f.catch_log)
 	if not met.is_empty(): _sheet.add_row("잡은 곳", met)
 
 

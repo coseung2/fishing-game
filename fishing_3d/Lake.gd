@@ -666,7 +666,7 @@ func menu(next, capture_click=false):
 	_refresh_bail()
 	_refresh_lesson()
 	status.visible=not play
-	status.text='물빛 산책     /     '+place_title()
+	status.text=home_line()
 	title.anchor_top=.49
 	title.offset_top=0
 	title.anchor_left=.066
@@ -1774,6 +1774,10 @@ func set_audio(enabled):
 	w.set_audible(enabled)
 
 # --- Places -------------------------------------------------------------------
+
+## The status line when there is nothing to tell: the game and the place.
+func home_line()->String:
+	return 'Evening Angler     /     '+place_title()
 
 func place_title() -> String:
 	return MapCatalog.find(map_id).get('title','산빛 저수지')

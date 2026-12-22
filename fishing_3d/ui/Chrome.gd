@@ -595,7 +595,7 @@ func _process(_dt:float) -> void:
 	var status:Label=game.status
 	if status!=null and game.screen in ['intro','pause']:
 		# A notice (a save warning, a lost mouse) still shows, under the pill.
-		var shown: bool=front and status.text!='물빛 산책     /     '+game.place_title()
+		var shown: bool=front and status.text!=game.home_line()
 		if status.visible!=shown: status.visible=shown
 		_place_status(status,.13 if front else .055)
 	elif status!=null:
