@@ -5,8 +5,8 @@ extends SceneTree
 ## not at the journal, to exercise the real card, failed save, disposition and reload.
 
 const LAKE := preload("res://Lake.tscn")
-const SHRIMP := "새우 미끼: 지렁이보다 메기와 가물치가 나올 비중이 높아요"
-const WORM := "지렁이 미끼: 새우보다 쉬리와 송사리가 나올 비중이 높아요"
+const SHRIMP := "새우 미끼: 지렁이보다 큰 물고기를 노려요"
+const WORM := "지렁이 미끼: 무엇이든 무난하게 물어요"
 const GOLDEN_COUNT := 9
 const GOLDEN_CHECKS := 64
 const GOLDEN_AFFINITIES := [[2, 2, 1, 1, 1, 2, 2, 1, 2], [2, 2, 2, 1, 1, 2, 1, 2, 2]]

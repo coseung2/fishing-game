@@ -15,20 +15,20 @@ const EVERYWHERE := 2
 const LIVE := "minnow"
 const WORDS := {"worm": "지렁이", "shrimp": "새우", "paste": "떡밥", "maggot": "구더기", "corn": "옥수수",
 	"minnow": "작은 물고기", "lure": "루어"}
-const HINTS := {"worm": "무엇이든 무난하게 물어요", "shrimp": "메기와 가물치가 좋아해요",
+const HINTS := {"worm": "무엇이든 무난하게 물어요", "shrimp": "지렁이보다 큰 물고기를 노려요",
 	"paste": "붕어와 잉어, 납자루가 좋아하고 물고기를 모아요", "maggot": "빙어와 몰개처럼 작은 물고기가 좋아해요",
-	"corn": "잉어와 초어가 좋아해요. 입질은 더뎌요", "minnow": "농어와 송어/연어, 쏘가리를 노려요"}
+	"corn": "잉어와 초어가 좋아해요. 입질은 더뎌요", "minnow": "메기와 쏘가리 같은 육식어를 노려요"}
 ## Said when B or N puts one on.
-const TOLD := {"worm": "지렁이 미끼: 새우보다 쉬리와 송사리가 나올 비중이 높아요",
-	"shrimp": "새우 미끼: 지렁이보다 메기와 가물치가 나올 비중이 높아요",
-	"paste": "떡밥 미끼: 붕어와 잉어, 납자루가 나올 비중이 높고 물고기가 모여요",
-	"maggot": "구더기 미끼: 빙어와 몰개 같은 작은 물고기가 나올 비중이 높아요",
-	"corn": "옥수수 미끼: 잉어와 초어가 나올 비중이 높고 입질은 더뎌요",
-	"minnow": "작은 물고기 미끼: 새우보다 농어와 송어/연어 비중이 높아요"}
+const TOLD := {"worm": "지렁이 미끼: 무엇이든 무난하게 물어요",
+	"shrimp": "새우 미끼: 지렁이보다 큰 물고기를 노려요",
+	"paste": "떡밥 미끼: 붕어와 잉어, 납자루가 좋아하고 물고기를 모아요",
+	"maggot": "구더기 미끼: 빙어와 몰개처럼 작은 물고기가 좋아해요",
+	"corn": "옥수수 미끼: 잉어와 초어가 좋아해요. 입질은 더뎌요",
+	"minnow": "작은 물고기 미끼: 메기와 쏘가리 같은 육식어를 노려요"}
 ## How much each landing feeds the water against a worm (Groundbait).
 const CHUM := {"paste": 1.8, "corn": 1.3}
 
-const SELDOM := .02
+const SELDOM := .005
 ## From this share on, a bait counts as one the kind likes (the fish book).
 const LIKED := .5
 ## worm, shrimp, paste, maggot, corn, small live fish. By how each is usually
@@ -36,18 +36,18 @@ const LIKED := .5
 const TASTE := {
 	"mid_latitude_minnow": [.3, .05, .5, 1, 0, 0],
 	"mid_latitude_carp": [.4, .1, 1, .1, 1, 0],
-	"mid_latitude_catfish": [.35, .8, 0, 0, 0, 1],
+	"mid_latitude_catfish": [.8, .7, 0, 0, 0, 1],
 	"mid_latitude_bass": [.1, .5, 0, 0, 0, 1],
 	"mid_latitude_trout_or_salmon": [.3, .35, 0, .15, .1, 1],
-	"crucian_carp": [.7, .5, 1, .2, .35, 0],
+	"crucian_carp": [.7, .6, 1, .2, .6, 0],
 	"shiri": [1, .05, 0, 1, 0, 0],
-	"northern_snakehead": [.15, .6, 0, 0, 0, 1],
+	"northern_snakehead": [.3, .3, 0, 0, 0, 1],
 	"bluegill": [1, .8, .2, .8, .05, .1],
 	"salchi": [.4, .1, .8, 1, 0, 0],
 	"bingeo": [.3, .05, .05, 1, 0, 0],
 	"julmolgae": [.5, .05, .4, 1, 0, 0],
 	"largemouth_bass": [.35, .6, 0, 0, 0, 1],
-	"mandarin_fish": [.1, .3, 0, 0, 0, 1],
+	"mandarin_fish": [.1, .6, 0, 0, 0, 1],
 	"predatory_carp": [.3, .3, .2, .1, 0, 1],
 	"nuchi": [1, .1, .8, .5, .2, 0],
 	"chammolgai": [.5, .05, .5, 1, 0, 0],
@@ -95,10 +95,11 @@ static func bite_traits(catalog: Array) -> Dictionary:
 	return out
 
 
-## The baits a kind likes, in the book's order.
-static func liked(row: Dictionary) -> Array:
+## The baits a kind likes, in the book's order; told: whether the water at hand
+## has the reservoir's baits.
+static func liked(row: Dictionary, told := true) -> Array:
 	var id := str(row.get("species_id", ""))
 	var own: Array = row.get("baits", [])
-	if not TASTE.has(id): return own
+	if not told or not TASTE.has(id): return own
 	var out: Array = (ORDER + [LIVE]).filter(func(bait: String) -> bool: return share(id, bait) >= LIKED)
 	return out + (["lure"] if "lure" in own else [])

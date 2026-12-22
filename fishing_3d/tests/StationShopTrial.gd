@@ -239,7 +239,7 @@ func run() -> void:
 		and hit("EquipWorm").text=="미사용" and hit("EquipWorm").disabled
 		and hit("EquipShrimp").text=="미사용" and hit("EquipShrimp").disabled,
 		"Legacy minnow display marked a different bait active")
-	check(shop.get("_details")["shrimp"].text=="낚시터에서 B 또는 N으로 이전 미끼 복귀"
+	check(shop.get("_details")["shrimp"].text=="낚시터에서 B를 눌러 지렁이나 새우로 바꿔요"
 		and hit("BuyShrimp").disabled and hit("BuyReinforced").disabled,
 		"Legacy minnow gave false key guidance or enabled purchases")
 	shop.set_legacy_bait_display(Catalog.WORM)

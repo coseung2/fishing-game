@@ -103,7 +103,7 @@ func run() -> void:
 	# The giants on worms and the first hook: once in a long while.
 	var rare: float = by.worm["mid_latitude_catfish"] + by.worm["northern_snakehead"]
 	print("BAITS catfish and snakehead on worm and first hook: one bite in %d" % roundi(1.0 / rare))
-	check(rare > .0004 and rare < .003, "the giants take a worm on the first hook once in a long while: %.4f" % rare)
+	check(rare > .0004 and rare < .005, "the giants take a worm on the first hook once in a long while: %.4f" % rare)
 
 	# B turns them over, N puts on the live fish, and the tackle page has them all.
 	g.menu("play")
@@ -129,6 +129,16 @@ func run() -> void:
 	check(seen == ["maggot", "corn", "minnow", "worm", "shrimp", "paste"], "the tackle page turns them over: %s" % [seen])
 	g.menu("play")
 
+	# At the shallow edge, past every station, a bait is still told apart.
+	f.hook_size = f.Hooks.DEFAULT
+	f.spot_conditions = {}
+	var edge := func(bait: String) -> float:
+		var odds: Array = f._species_odds(bait, "bottom", true)
+		var all := 0.0
+		for w in odds: all += w
+		return odds[f.catalog.find_custom(func(r): return r.species_id == "bingeo")] / all
+	check(edge.call("corn") < edge.call("maggot") * .1, "no smelt on corn at the edge: %.4f to %.4f" % [edge.call("corn"), edge.call("maggot")])
+
 	# Meal feeds the water most.
 	f.ground.clear()
 	f.ground.feed(Vector3.ZERO, Baits.CHUM.paste)
@@ -142,9 +152,7 @@ func run() -> void:
 	f.schools.forget(f._bite_traits)
 	check(f.bait_count() == 2 and f.chosen_bait() == "worm", "corn stays at the reservoir: " + f.chosen_bait())
 	f.next_bait()
-	check(f.chosen_bait() == "worm" and f.bait == 0, "B starts over there")
-	f.next_bait()
-	check(f.chosen_bait() == "shrimp", "with shrimp next")
+	check(f.chosen_bait() == "shrimp", "B goes on from the worm there")
 	f.spot_conditions = {}
 	f.hook_size = f.Hooks.DEFAULT
 	check(f._species_odds("worm", "float", true) == f._species_odds("worm", "float", false), "and the draw there is as it was")
