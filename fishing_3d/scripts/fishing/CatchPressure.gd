@@ -17,7 +17,8 @@ func _on_notice(_text: String) -> void:
 	if part == '': return
 	lake.f.state.erase('broken_part')
 	var names := {'line':'원줄', 'leader':'목줄', 'hook':'바늘', 'rod':'낚싯대'}
-	if part == 'leader' and lake.f.state.get('fray', 0.0) > 0.0:
+	# Only a fish past the hook's leader is too much for this hook.
+	if part == 'leader' and lake.f.state.get('scars', false):
 		lake.notify.call_deferred(lake.f.FRAYED)
 		return
 	lake.notify.call_deferred('%s 파손 · 장력이 높아지면 감기를 멈추세요' % names[part])

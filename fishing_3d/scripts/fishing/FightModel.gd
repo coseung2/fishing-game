@@ -8,6 +8,12 @@ const SLACK_THRESHOLD := 8.0
 const DEFAULT_LINE_CONTROL := 1.0
 const DEFAULT_MIN_FLOAT_DEPTH := 0.5
 const DEFAULT_MAX_FLOAT_DEPTH := 8.0
+## How long a line or leader holds past its limit, and a rod (s); past
+## SNAPS times the limit it goes at once. The same as native/fishing_core's
+## damage.rs, so the one gauge means the same in every fight.
+const LINE_HOLDS := 1.5
+const ROD_HOLDS := 0.25
+const SNAPS := 1.25
 
 
 ## The tension at which this tackle gives.
@@ -88,7 +94,8 @@ func update_fight_state(state: Dictionary, input: Dictionary, data: Dictionary, 
 
 	# ── Result ──
 	next["result"] = ""
-	if tension >= max_tension:
+	next["over"] = float(next.get("over", 0.0)) + delta if tension >= max_tension else 0.0
+	if tension >= max_tension * SNAPS or next.over >= (ROD_HOLDS if next.get("weakest", "") == "rod" else LINE_HOLDS):
 		next["result"] = "line_break"
 		if next.has('weakest'): next['broken_part'] = next.weakest
 	elif float(next["slack"]) > 4.0:
