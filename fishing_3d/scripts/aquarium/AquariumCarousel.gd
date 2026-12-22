@@ -909,7 +909,7 @@ func _build_ui() -> void:
 	_header.add_child(head)
 	_ui.add_child(_header)
 
-	_leave = _button("돌아가기 (Esc)", func() -> void: exit_requested.emit(), 208)
+	_leave = _button("닫기  Esc", func() -> void: exit_requested.emit(), 208)
 	_leave.name = &"AquariumLeave"
 	_ui.add_child(_leave)
 	_leave.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)

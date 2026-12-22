@@ -2,9 +2,7 @@ extends Control
 const Kit=preload('res://ui/Kit.gd')
 const SizeClass=preload('res://scripts/data/SizeClass.gd')
 const FONT=preload('res://Gowun.ttf')
-const GOLD=Color('ffdc94')
-const ICE=Color('ddf5ed')
-const INK=Color('0c1b20eb')
+const BOLD=preload('res://ui/BoldFont.tres')
 var game
 var dragging=false
 var hover=-1
@@ -42,59 +40,65 @@ func save_failed(text):
 	note=text
 	can_release_unrecorded=true
 	queue_redraw()
-func label_at(x,y,s,px,col):
-	var width=FONT.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+func label_at(x,y,s,px,col,font:Font=FONT):
+	var width=font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
 	var at=Vector2(x-width*.5,y)
-	draw_string_outline(FONT,at,s,HORIZONTAL_ALIGNMENT_LEFT,-1,px,4,Color('09161b77'))
-	draw_string(FONT,at,s,HORIZONTAL_ALIGNMENT_LEFT,-1,px,col)
-func rect(i): return Rect2(size.x*.5-353+i*179,size.y-96,169,56)
-func unrecorded_rect(): return Rect2(size.x*.5-119,size.y-37,238,29)
-func confirmation_rect(i): return Rect2(size.x*.5-212+i*218,size.y-96,206,56)
-func option(bounds, text, active, color, px=22):
-	var style:=Kit.skin('leather' if active else 'wood',Color(1.15,1.12,1.05) if active else Color.WHITE)
-	draw_style_box(style,bounds)
+	draw_string(font,at+Vector2(0,1),s,HORIZONTAL_ALIGNMENT_LEFT,-1,px,Kit.SHADOW)
+	draw_string(font,at,s,HORIZONTAL_ALIGNMENT_LEFT,-1,px,col)
+func rect(i): return Rect2(size.x*.5-374+i*190,size.y-104,178,62)
+func unrecorded_rect(): return Rect2(size.x*.5-119,size.y-36,238,29)
+func confirmation_rect(i): return Rect2(size.x*.5-232+i*240,size.y-104,224,62)
+## A button: its word, and its key under it in the accent.
+func option(bounds, text, key, active, extra:=''):
+	# On a dark ground of its own: whatever lies behind, the words stay clear.
+	draw_rect(bounds,Color(Kit.DARK,.82))
+	draw_style_box(Kit.skin('leather' if active else 'wood',Color(1.2,1.2,1.2) if active else Color.WHITE),bounds)
 	var pos=bounds.get_center()
-	label_at(pos.x,pos.y+px*.36,text,px,color)
+	label_at(pos.x,pos.y-3,text+extra,19,Kit.CREAM)
+	label_at(pos.x,pos.y+20,'[ %s ]'%key,14,Kit.GOLD)
+## A figure on a pane of its own: the value large, what it is under it.
+func tile(i, count, value, called, bright:=false):
+	var wide:=164.0
+	var box:=Rect2(size.x*.5-(count*wide+(count-1)*14)*.5+i*(wide+14),size.y-216,wide,82)
+	draw_style_box(Kit.skin('tin'),box)
+	if bright: draw_rect(Rect2(box.position+Vector2(0,box.size.y-2),Vector2(wide,2)),Kit.GOLD)
+	var middle=box.get_center().x
+	label_at(middle,box.position.y+38,value,23,Kit.CREAM,BOLD)
+	label_at(middle,box.position.y+64,called,15,Kit.GOLD if bright else Kit.CREAM_SOFT)
 func _draw():
 	if not visible or not game or game.pending.is_empty(): return
 	var r=game.pending
 	var x=size.x*.5
-	for i in 80:
-		var alpha=.76*pow(1.-i/80.,1.45)
-		draw_rect(Rect2(0,i*3,size.x,3),Color(.02,.07,.09,alpha))
-		draw_rect(Rect2(0,size.y-(i+1)*4,size.x,4),Color(.02,.07,.09,alpha))
 	var fish=game.f.catalog[int(r.id)]
 	var rarity={'common':'일반','uncommon':'고급','rare':'희귀'}.get(fish.rarity,'일반')
 	var grade=SizeClass.of(int(r.id),r.cm)
-	label_at(x,52,rarity+'     /     '+SizeClass.NAMES[grade]+headline(),21,GOLD)
-	if grade==SizeClass.TROPHY: draw_trophy(Vector2(x+FONT.get_string_size(fish.name,HORIZONTAL_ALIGNMENT_LEFT,-1,45).x*.5+118,96))
-	label_at(x,111,fish.name,45,Color.WHITE)
+	label_at(x,82,fish.name,44,Color.WHITE,BOLD)
 	var weight='%.2f kg'%(r.grams/1000.) if r.grams>=1000 else '%d g'%r.grams
-	label_at(x,size.y-174,'%.1f cm      /      '%r.cm+weight,34,Color.WHITE)
+	label_at(x,120,'%s  /  %.1f cm'%[weight,r.cm],22,Kit.CREAM)
+	var news:=headline()
+	var figures:=[[SizeClass.NAMES[grade],'크기',grade==SizeClass.TROPHY],[rarity,'희귀도',fish.rarity=='rare']]
+	if news!='': figures.append([news,'새 기록',true])
+	for i in figures.size(): tile(i,figures.size(),figures[i][0],figures[i][1],figures[i][2])
 	if confirming_unrecorded:
 		var warning := '새 기록 없이 방생해요. 이전 선택의 저장 여부는 확인이 필요해요.' if previous_save_uncertain else '지금 방생하면 이 물고기는 기록이나 수족관에 남지 않아요.'
-		label_at(x,size.y-127,warning,19,GOLD)
-		option(confirmation_rect(0),'Esc   취소',hover==0,ICE)
-		option(confirmation_rect(1),'Y   기록 없이 방생',hover==1,GOLD)
+		label_at(x,size.y-114,warning,16,Kit.INK_WARM)
+		option(confirmation_rect(0),'취소','Esc',hover==0)
+		option(confirmation_rect(1),'기록 없이 방생','Y',hover==1)
 		return
-	label_at(x,size.y-127,'드래그  회전      휠  확대      더블클릭  원위치' if note=='' else note,19,ICE)
-	var choices := ['1   보관','2   방생','3   수족관','P   사진 저장']
-	if _shop_rewards.x>0: choices[0]+=' +%d점'%_shop_rewards.x
-	if _shop_rewards.y>0: choices[2]+=' +%d점'%_shop_rewards.y
+	if note!='': label_at(x,size.y-114,note,16,Kit.INK_WARM)
+	var gains:=[_shop_rewards.x,0,_shop_rewards.y,0]
 	for i in 4:
-		option(rect(i),choices[i],hover==i,GOLD if i==2 else ICE)
+		option(rect(i),['보관하기','풀어주기','수족관에 넣기','사진 찍기'][i],['1','2','3','P'][i],hover==i,'  +%d점'%gains[i] if gains[i]>0 else '')
 	if can_release_unrecorded:
-		option(unrecorded_rect(),'X   기록 없이 방생',hover==4,ICE,16)
-## The news on the card's top line: a first catch of the species says so (it is
+		draw_style_box(Kit.skin('leather' if hover==4 else 'wood'),unrecorded_rect())
+		label_at(x,size.y-16,'기록 없이 방생  [ X ]',14,Kit.CREAM)
+	else: label_at(x,size.y-16,'드래그 회전   휠 확대   더블클릭 원위치',14,Kit.CREAM_SOFT)
+## The news on the card: a first catch of the species says so (it is
 ## trivially the longest too), a known species says when it beats its best.
 func headline() -> String:
-	if first_species: return '     /     처음 잡은 어종'
-	if active_record: return '     /     개인 최고 길이'
+	if first_species: return '처음 잡은 어종'
+	if active_record: return '개인 최고 길이'
 	return ''
-func draw_trophy(at):
-	draw_style_box(Kit.skin('plank'),Rect2(at-Vector2(118,24),Vector2(236,48)))
-	for side in [-1,1]: draw_texture_rect(Kit.icon('coin'),Rect2(at+Vector2(side*66-17,-17),Vector2(34,34)),false)
-	label_at(at.x,at.y+8,'트로피',23,GOLD)
 func _set_confirmation(active):
 	confirming_unrecorded=active
 	dragging=false

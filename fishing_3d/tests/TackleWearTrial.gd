@@ -47,7 +47,7 @@ func run():
 	var page=lake.tackle_bench
 	check(lake.screen=='gear' and page.visible and not lake.hud.visible,'U opens the page')
 	check(page._cells.size()==8 and page._tabs.size()==3,'a cell for each piece and a tab for each rod')
-	check(page._cells[2].left.text=='교체 필요' and page._cells[0].left.text=='낚싯대  40%' and page._cells[1].left.text=='릴 기어  75%','each cell says its most worn part')
+	check(page.figures(page.CELLS[2]).back()[1]=='교체 필요' and page.figures(page.CELLS[0])[2][1]=='40%' and page.figures(page.CELLS[1])[1][1]=='75%' and is_equal_approx(page._cells[1].least,.75),'each row gives its parts, its line the most worn')
 	page.pick(2)
 	key(KEY_P)
 	check(store.rows[0][1]==1,'broken line cannot be repaired')
@@ -84,7 +84,7 @@ func run():
 	check(lake.f.alarm==alarm,'and back')
 	page.take(1)
 	check(lake.camp.hand==1 and lake.screen=='gear','another rod is taken up on the page')
-	check(store.rows[1][0]==0.0 and page._cells[0].left.text=='100%','with its own parts')
+	check(store.rows[1][0]==0.0 and page._cells[0].least==1.0,'with its own parts')
 	page.take(0)
 	key(KEY_ESCAPE)
 	check(lake.screen=='play' and not page.visible,'Esc goes back to the water')

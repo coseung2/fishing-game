@@ -8,6 +8,8 @@ const Props := preload('res://assets/Props.gd')
 const PITCH := .27
 const HEIGHT := .56
 const FORK_AT := -.62
+## Half the blank's thickness there.
+const BLANK := .0062
 const CUP_AT := .02
 
 
@@ -22,7 +24,7 @@ static func build() -> Node3D:
 	var bright = Props.finish('9aa0a2', .3, .8)
 	var rubber = Props.finish('1d1f1f', .82)
 	var ends := []
-	for hold in [[FORK_AT, .0125], [CUP_AT, .021]]:
+	for hold in [[FORK_AT, BLANK], [CUP_AT, .021]]:
 		var on: Vector3 = seat() * Vector3(0, 0, hold[0])
 		on.y -= hold[1] + .008
 		ends.append(on)
@@ -54,8 +56,16 @@ static func build() -> Node3D:
 static func bell() -> Node3D:
 	var n := Node3D.new()
 	n.name = 'TipBell'
-	var brass = Props.finish('b98a3c', .28, .9)
-	Props.lathe(n, Vector3(0, -.034, 0), [Vector2(.0135, 0), Vector2(.0128, .003), Vector2(.0098, .012), Vector2(.0085, .019), Vector2(.0045, .024), Vector2(0, .025)], brass, 20)
-	Props.lathe(n, Vector3(0, -.040, 0), [Vector2(0, 0), Vector2(.0034, .002), Vector2(.0034, .005), Vector2(.0012, .008), Vector2(.0012, .020)], brass, 12)
-	Props.bar(n, [Vector3(0, -.010, 0), Vector3(0, -.003, 0), Vector3(.003, .002, 0), Vector3(0, .005, 0), Vector3(-.003, .002, 0), Vector3(0, -.002, 0)], .0009, brass, 8)
+	var brass = load('res://assets/TackleFinish.gd').of('gold')
+	# Spun out of one sheet: a full shoulder, a waist, a rolled lip, hollow inside.
+	Props.lathe(n, Vector3(0, -.034, 0), [Vector2(.0126, .0012), Vector2(.0133, .0003), Vector2(.0138, .0002), Vector2(.0139, .0010), Vector2(.0132, .0020), Vector2(.0122, .0040), Vector2(.0112, .0066),
+		Vector2(.0104, .0096), Vector2(.0098, .0128), Vector2(.0092, .0158), Vector2(.0083, .0186), Vector2(.0068, .0210), Vector2(.0048, .0227), Vector2(.0024, .0236), Vector2(0, .0238)], brass, 56)
+	Props.lathe(n, Vector3(0, -.034, 0), [Vector2(0, .0215), Vector2(.0060, .0192), Vector2(.0086, .0150), Vector2(.0100, .0090), Vector2(.0116, .0040), Vector2(.0126, .0012)], brass, 56)
+	var steel = load('res://assets/TackleFinish.gd').of('steel')
+	Props.lathe(n, Vector3(0, -.0385, 0), [Vector2(0, 0), Vector2(.0017, .0003), Vector2(.0029, .0014), Vector2(.0032, .0030), Vector2(.0027, .0046), Vector2(.0012, .0056), Vector2(.0007, .0070), Vector2(.0007, .0240)], steel, 28)
+	var eye := []
+	for i in 25: eye.append(Vector3(sin(TAU * i / 24.0) * .0026, -.0076 - cos(TAU * i / 24.0) * .0026, 0))
+	Props.bar(n, eye, .0006, steel, 10)
+	# The clip that bites on the rod.
+	Props.bar(n, [Vector3(0, -.0052, .0004), Vector3(.0006, -.0030, .0016), Vector3(.0010, -.0008, .0026), Vector3(.0004, .0016, .0030), Vector3(-.0006, .0030, .0018), Vector3(-.0004, .0032, -.0008), Vector3(.0004, .0018, -.0022), Vector3(.0010, -.0002, -.0020)], .0006, steel, 10)
 	return n

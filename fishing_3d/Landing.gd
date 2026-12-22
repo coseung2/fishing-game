@@ -84,7 +84,35 @@ func create_fish():
 	specimen.motion(14,.16)
 	specimen.feel(&'fight')
 	jumping=false
+## While a catch is looked at the water behind it goes dark and out of focus.
+var _veil: MeshInstance3D
+func _stand_out(on: bool):
+	if _veil==null:
+		if not on: return
+		_veil=MeshInstance3D.new()
+		var sheet:=QuadMesh.new()
+		sheet.size=Vector2(16,10)
+		_veil.mesh=sheet
+		var dark:=StandardMaterial3D.new()
+		dark.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		dark.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		dark.albedo_color=Color(.025,.034,.038,.90)
+		dark.render_priority=60
+		_veil.material_override=dark
+		_veil.layers=2
+		_veil.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		game.p.eye.add_child(_veil)
+	_veil.visible=on
+	if on:
+		var lens:=CameraAttributesPractical.new()
+		lens.dof_blur_far_enabled=true
+		lens.dof_blur_far_distance=1.7
+		lens.dof_blur_far_transition=.8
+		lens.dof_blur_amount=.12
+		game.p.eye.attributes=lens
+	else: game.p.eye.attributes=null
 func clear_fish():
+	_stand_out(false)
 	if _tug_surface!=null: _tug_surface.clear()
 	if is_instance_valid(specimen): specimen.queue_free()
 	specimen=null
@@ -149,6 +177,7 @@ func settle():
 	game.gear.rod.hide()
 	specimen.reparent(game.p.eye)
 	specimen.motion(4,.038)
+	_stand_out(true)
 	game.present()
 	inspect()
 func inspect():
@@ -156,6 +185,8 @@ func inspect():
 	specimen.rotation=Vector3(angle.y,angle.x,.02*sin(elapsed*3))
 	var aspect=get_viewport().get_visible_rect().size.aspect()
 	specimen.scale=Vector3.ONE*minf(1.36,aspect*.78)*zoom*(.71+real_size*.4)
+	# Always just behind it, however large it is drawn.
+	if _veil!=null: _veil.position.z=-1.5*maxf(1.0,zoom)
 func _process(dt):
 	elapsed+=dt
 	for drop in drops:
@@ -183,6 +214,7 @@ func _process(dt):
 			clear_fish()
 			game.menu('play')
 func release_fish():
+	_stand_out(false)
 	specimen.reparent(self)
 	specimen.motion(11,.16)
 	specimen.feel(&'calm')

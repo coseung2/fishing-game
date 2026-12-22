@@ -3,6 +3,8 @@ config_version=5
 config/name="Evening Angler"
 run/main_scene="res://Boot.tscn"
 config/features=PackedStringArray("4.6", "Forward Plus")
+boot_splash/bg_color=Color(0.047, 0.063, 0.071, 1)
+boot_splash/show_image=false
 [display]
 window/size/viewport_width=1280
 window/size/viewport_height=720

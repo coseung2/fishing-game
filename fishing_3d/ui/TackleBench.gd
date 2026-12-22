@@ -1,49 +1,44 @@
-extends Control
-## The tackle page (U). On the left the rod in the hand, whole, on the
-## workbench (RodStage); on the right a cell for each piece of tackle, and
-## under them what is picked: how worn it is, what mends or replaces it, and
-## the choices it has. Rods 1 to 3 are taken up here as on the water.
-signal closed
+extends "res://ui/Page.gd"
+## The tackle page (U). On the left the rod in the hand, or the piece that is
+## picked (RodStage); on the right the rod's own line and under it a row for
+## each piece on it: its picture, name and figures, how much of it is left,
+## and what changes it. Rods 1 to 3 are taken up here as on the water.
 
-const Kit := preload("res://ui/Kit.gd")
 const Stage := preload("res://ui/RodStage.gd")
+const Pictures := preload("res://ui/TacklePictures.gd")
 const Rigs := preload("res://scripts/fishing/Rigs.gd")
 const Hooks := preload("res://scripts/fishing/Hooks.gd")
 const TackleWear := preload("res://scripts/fishing/TackleWear.gd")
 const BiteAlarm := preload("res://assets/BiteAlarm.gd")
-const COLUMNS := 2
-## Lighter than the kit's soft cream, for small words on dark hide.
-const SOFT := Color("e6dac4")
-const WORN := Color("f0a060")
-const GONE := Color("ff6a4d")
-## The cells: id, name, icon and the wearing parts in it (TackleWear.PARTS).
+## The rows: id, name and the wearing parts in it (TackleWear.PARTS).
 const CELLS := [
-	[&"rod", "낚싯대", "rod", [0, 6]],
-	[&"reel", "릴", "spinning", [4, 5]],
-	[&"line", "원줄", "line", [1]],
-	[&"leader", "목줄", "leader", [2]],
-	[&"hook", "바늘", "hook", [3]],
-	[&"rig", "찌 채비", "float", []],
-	[&"bait", "미끼", "worm", []],
-	[&"alarm", "입질 알림", "bell", []],
+	[&"rod", "낚싯대", [0, 6]],
+	[&"reel", "릴", [4, 5]],
+	[&"line", "원줄", [1]],
+	[&"leader", "목줄", [2]],
+	[&"hook", "바늘", [3]],
+	[&"rig", "찌 채비", []],
+	[&"bait", "미끼", []],
+	[&"alarm", "입질 알림", []],
 ]
+const CHOICES := [&"hook", &"rig", &"bait", &"alarm"]
 const BAITS := [["worm", "지렁이", "무엇이든 무난하게 물어요"], ["shrimp", "새우", "메기와 가물치가 좋아해요"],
 	["minnow", "작은 물고기", "농어와 송어/연어, 쏘가리를 노려요"]]
 const ALARMS := {BiteAlarm.NONE: "초릿대만 보고 입질을 읽어요", BiteAlarm.BELL: "내려놓은 낚싯대 끝에서 울려요",
 	BiteAlarm.ALARM: "줄이 움직이면 소리와 불빛으로 알려요", BiteAlarm.WIRELESS: "멀리 걸어가도 수신기가 울려요"}
 
 var game
-## The picked cell, or -1 for the whole rod.
+## The picked row, or -1 for the whole rod.
 var picked := -1
 var stage := Stage.new()
+var pictures := Pictures.new()
 var _tabs := []
 var _cells := []
-var _detail := VBoxContainer.new()
-var _name := Label.new()
-var _about := Label.new()
-var _said := Label.new()
-var _worn := false
-var _weakest := ""
+var _kind: Label
+var _name: Label
+var _about: Label
+var _said: Label
+var _renew: Button
 
 
 func _init() -> void:
@@ -53,21 +48,26 @@ func _init() -> void:
 
 func setup(owner_game) -> void:
 	game = owner_game
+	frame("장비")
+	add_child(pictures)
+	pictures.ready_for.connect(func(key: String) -> void:
+		for cell: Dictionary in _cells:
+			if cell.key == key: cell.icon.texture = pictures.picture(key))
 	_build()
 
 
 func open() -> void:
 	picked = -1
-	_said.text = ""
+	_say("")
 	show()
 	if DisplayServer.get_name() != "headless":
 		stage.wake(game.f.catalog)
-		stage.look(&"all", true)
+		stage.look(&"all")
 	refresh()
 
 
 func close() -> void:
-	if visible and stage != null: stage.sleep()
+	if visible: stage.sleep()
 	hide()
 
 
@@ -78,7 +78,7 @@ func _ashore() -> bool:
 
 func pick(i: int) -> void:
 	picked = -1 if i == picked else clampi(i, -1, CELLS.size() - 1)
-	_said.text = ""
+	_say("")
 	stage.look(&"all" if picked < 0 else CELLS[picked][0])
 	refresh()
 
@@ -90,14 +90,12 @@ func handle_input(event: InputEvent) -> bool:
 		return false
 	var code: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
 	match code:
-		KEY_LEFT, KEY_A: _move(-1)
-		KEY_RIGHT, KEY_D: _move(1)
-		KEY_UP, KEY_W: _move(-COLUMNS)
-		KEY_DOWN, KEY_S: _move(COLUMNS)
-		KEY_BRACKETLEFT, KEY_Q: turn(-1)
-		KEY_BRACKETRIGHT, KEY_E: turn(1)
-		KEY_P: _serve_worst(false)
-		KEY_Y: _serve_worst(true)
+		KEY_UP, KEY_W: _move(-1)
+		KEY_DOWN, KEY_S: _move(1)
+		KEY_LEFT, KEY_A: turn(-1)
+		KEY_RIGHT, KEY_D: turn(1)
+		KEY_P: service(picked, false)
+		KEY_Y: service(picked, true)
 		KEY_1, KEY_2, KEY_3:
 			if not event.echo: take(code - KEY_1)
 		KEY_M:
@@ -125,22 +123,19 @@ func take(slot: int) -> void:
 	refresh()
 
 
-func service(part: int, replace: bool) -> void:
-	if not _ashore(): return
-	_say(game.f.equipment.service(game.camp.hand, part, replace))
+## Mends or renews every part of a row.
+func service(row: int, replace: bool) -> void:
+	if row < 0 or not _ashore(): return
+	var said := ""
+	var wear = game.f.equipment
+	for part: int in CELLS[row][2]:
+		if _left(part) < 1.0 and (replace or wear.mends(game.camp.hand, part)):
+			said = wear.service(game.camp.hand, part, replace)
+	_say(said)
 	refresh()
 
 
-## P and Y work on the most worn part of the picked cell.
-func _serve_worst(replace: bool) -> void:
-	if picked < 0 or CELLS[picked][3].is_empty(): return
-	var worst: int = CELLS[picked][3][0]
-	for part: int in CELLS[picked][3]:
-		if _left(part) < _left(worst): worst = part
-	service(worst, replace)
-
-
-## The next choice of the picked cell: hook size, rig, bait or alarm.
+## The next choice of the picked row: hook size, rig, bait or alarm.
 func turn(step: int) -> void:
 	if picked < 0 or not _ashore(): return
 	var f = game.f
@@ -179,19 +174,41 @@ func _left(part: int) -> float:
 	return game.f.equipment.left(game.camp.hand, part)
 
 
-## What a cell says under its name.
+## What a row's piece is called.
 func spec(id: StringName) -> String:
 	var f = game.f
 	match id:
-		&"rod": return "경질 2.1 m"
-		&"reel": return "소형 스피닝"
-		&"line": return "강화 원줄" if float(f._cast_loadout.line_strength) > 102.0 else "기본 원줄"
-		&"leader": return "루어 직결" if f.rig == "lure" else "%.1f kgf까지" % Hooks.LEADER[f.hook_size]
-		&"hook": return "루어 바늘" if f.rig == "lure" else "%d호" % f.hook_size
+		&"rod": return "%d번 낚싯대" % (maxi(game.camp.hand, 0) + 1)
+		&"reel": return "소형 스피닝 릴"
+		&"line": return "강화 원줄" if _strong() else "기본 원줄"
+		&"leader": return "루어 직결" if f.rig == "lure" else "%d호 바늘 목줄" % f.hook_size
+		&"hook": return "루어 바늘" if f.rig == "lure" else "%d호 바늘" % f.hook_size
 		&"rig": return str(Rigs.info(f.rig).title)
 		&"bait": return "루어" if f.rig == "lure" else BAITS[_bait_at()][1]
 		&"alarm": return BiteAlarm.TITLES[f.alarm]
 	return ""
+
+
+func _strong() -> bool:
+	return float(game.f._cast_loadout.line_strength) > 102.0
+
+
+## Its figures, as [name, value, colour] in order.
+func figures(row: Array) -> Array:
+	var f = game.f
+	var out := []
+	match row[0]:
+		&"rod": out = [["길이", "2.1 m"], ["세기", "경질"]]
+		&"reel": out = [["최대 드래그", "6.1 kgf"]]
+		&"line": out = [["강도", "%.1f kgf" % (float(f._cast_loadout.line_strength) * .03)]]
+		&"leader":
+			if f.rig != "lure": out = [["강도", "%.1f kgf" % Hooks.LEADER[f.hook_size]]]
+	for part: int in row[2]:
+		var left := _left(part)
+		var called: String = "내구도" if row[2].size() == 1 else TackleWear.PARTS[part]
+		out.append([called, _percent(left), Kit.CREAM if left >= .6 else Kit.worn(left)])
+	if row[0] in [&"rig", &"bait", &"alarm"]: out = [["", _hint(row[0])]]
+	return out
 
 
 func _hint(id: StringName) -> String:
@@ -210,290 +227,188 @@ func _hint(id: StringName) -> String:
 	return ""
 
 
-func refresh() -> void:
-	if game == null or not visible: return
-	var f = game.f
-	var hand: int = game.camp.hand
-	stage.show_rig(f.rig, f.hook_size, f.alarm, f.equipment.rows[maxi(hand, 0)], BAITS[_bait_at()][0])
-	for i in _tabs.size():
-		Kit.dress(_tabs[i], "leather" if i == hand else "wood", Vector2(14, 6))
-		_tabs[i].text = "%d번 낚싯대" % (i + 1) + (" · 드리움" if game.camp.laid(i) else "")
-	var worn := false
-	var lowest := 1.0
-	_weakest = "모든 부품이 새것이에요"
-	for i in CELLS.size():
-		var cell: Dictionary = _cells[i]
-		var row: Array = CELLS[i]
-		cell.mark.visible = i == picked
-		cell.spec.text = spec(row[0])
-		var least := 1.0
-		var weak := -1
-		for part: int in row[3]:
-			if weak < 0 or _left(part) < least: weak = part
-			least = _left(weak)
-		worn = worn or least < 1.0
-		cell.bar.visible = not row[3].is_empty()
-		_fill(cell.bar, least)
-		cell.left.text = "" if weak < 0 else (TackleWear.PARTS[weak] + "  " if row[3].size() > 1 and least < 1.0 else "") + _percent(least)
-		if least < lowest:
-			lowest = least
-			_weakest = "가장 닳은 부품: %s, 내구도 %s" % [TackleWear.PARTS[weak], _percent(least)] if least > 0.0 else "새것으로 바꿔야 던질 수 있어요: %s" % TackleWear.PARTS[weak]
-		# On the picked cell's warm leather the worn orange would drown.
-		cell.left.add_theme_color_override(&"font_color", Kit.CREAM if i == picked else _shade(least))
-		match row[0]:
-			&"bait": cell.icon.texture = Kit.icon("lure" if f.rig == "lure" else BAITS[_bait_at()][0])
-			&"rig": cell.icon.texture = Kit.icon("lure" if f.rig == "lure" else "float")
-			&"alarm":
-				cell.icon.texture = Kit.icon("bell" if f.alarm == BiteAlarm.NONE else f.alarm)
-				cell.icon.modulate.a = .35 if f.alarm == BiteAlarm.NONE else 1.0
-			&"line": cell.icon.texture = Kit.icon("line_strong" if float(f._cast_loadout.line_strength) > 102.0 else "line")
-		cell.button.accessibility_name = "%s %s %s" % [row[1], cell.spec.text, cell.left.text]
-	_worn = worn
-	_show_detail()
-
-
 static func _percent(left: float) -> String:
 	return "교체 필요" if left <= 0.0 else "%d%%" % maxi(1, floori(left * 100.0 + .0001))
 
 
-static func _shade(left: float) -> Color:
-	return GONE if left <= .25 else WORN if left < .6 else SOFT
-
-
-func _fill(bar: Control, left: float) -> void:
-	var full: TextureRect = bar.get_child(1)
-	full.anchor_right = clampf(left, 0.0, 1.0)
-	full.modulate = Color("f0dcae") if left >= .6 else _shade(left)
-
-
-func _show_detail() -> void:
-	for old in _detail.get_children():
-		_detail.remove_child(old)
-		old.queue_free()
-	if picked < 0:
-		_name.text = "%d번 낚싯대" % (game.camp.hand + 1)
-		_about.text = _weakest if _ashore() else "줄이 물에 있어 지금은 볼 수만 있어요"
-		var renew := _button("닳은 부품 모두 교체", func() -> void:
-			_say(game.f.equipment.renew(game.camp.hand))
-			refresh())
-		renew.disabled = not _worn or not _ashore()
-		renew.size_flags_horizontal = SIZE_SHRINK_BEGIN
-		_detail.add_child(renew)
-		return
-	var row: Array = CELLS[picked]
-	_name.text = row[1]
-	_about.text = _hint(row[0]) if _ashore() else "줄이 물에 있어 지금은 볼 수만 있어요"
-	if row[0] in [&"hook", &"rig", &"bait", &"alarm"]:
-		var fixed: bool = not _ashore() or (row[0] == &"hook" and game.f.rig == "lure") or (row[0] == &"bait" and not _bait_is_free())
-		var choice := HBoxContainer.new()
-		choice.add_theme_constant_override(&"separation", 10)
-		var back := _button("◀", turn.bind(-1), Vector2(14, 5))
-		var on := _button("▶", turn.bind(1), Vector2(14, 5))
-		var now := _text(spec(row[0]), 20)
-		now.add_theme_font_override(&"font", Kit.BOLD)
-		now.custom_minimum_size.x = 190
-		now.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		now.size_flags_vertical = SIZE_SHRINK_CENTER
-		back.disabled = fixed
-		on.disabled = fixed
-		for part: Control in [back, now, on]: choice.add_child(part)
-		_detail.add_child(choice)
-	for part: int in row[3]:
-		var one := HBoxContainer.new()
-		one.add_theme_constant_override(&"separation", 10)
-		var called := _text(TackleWear.PARTS[part], 16)
-		called.custom_minimum_size.x = 96
-		one.add_child(called)
-		var bar := _bar()
-		bar.size_flags_horizontal = SIZE_EXPAND_FILL
-		bar.size_flags_vertical = SIZE_SHRINK_CENTER
-		_fill(bar, _left(part))
-		one.add_child(bar)
-		var said := _text(("내구도 " if _left(part) > 0.0 else "") + _percent(_left(part)), 16, _shade(_left(part)))
-		said.custom_minimum_size.x = 104
-		said.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		one.add_child(said)
-		if part not in [1, 2, 3]:
-			var mend := _button("수리", service.bind(part, false), Vector2(12, 4))
-			mend.disabled = not _ashore() or not game.f.equipment.mends(game.camp.hand, part)
-			one.add_child(mend)
-		var fresh := _button("교체", service.bind(part, true), Vector2(12, 4))
-		fresh.disabled = not _ashore() or _left(part) >= 1.0
-		one.add_child(fresh)
-		_detail.add_child(one)
+func refresh() -> void:
+	if game == null or not visible: return
+	var f = game.f
+	var hand: int = game.camp.hand
+	var state := {"rig": f.rig, "hook": f.hook_size, "alarm": f.alarm, "worn": snappedf(f.equipment.rows[maxi(hand, 0)][2], .05), "bait": BAITS[_bait_at()][0], "strong": _strong()}
+	stage.show_rig(state)
+	for i in _tabs.size():
+		Kit.dress(_tabs[i], "leather" if i == hand else "wood", Vector2(12, 5))
+		_tabs[i].text = "%d번" % (i + 1) + (" · 드리움" if game.camp.laid(i) else "")
+	var all := 1.0
+	for i in CELLS.size():
+		var cell: Dictionary = _cells[i]
+		var row: Array = CELLS[i]
+		var least := 1.0
+		for part: int in row[2]: least = minf(least, _left(part))
+		all = minf(all, least)
+		var skin := Kit.roomy("leather" if i == picked else "hide", Vector2(14, 6))
+		if i == picked: skin.set_border_width_all(0)
+		cell.pane.add_theme_stylebox_override(&"panel", skin)
+		cell.title.text = spec(row[0])
+		for old in cell.figures.get_children():
+			cell.figures.remove_child(old)
+			old.queue_free()
+		for figure: Array in figures(row):
+			if figure[0] != "": cell.figures.add_child(say(figure[0], 14, Kit.CREAM_SOFT))
+			cell.figures.add_child(say(figure[1], 14, figure[2] if figure.size() > 2 else Kit.CREAM_SOFT if figure[0] == "" else Kit.CREAM))
+			var gap := Control.new()
+			gap.custom_minimum_size.x = 8
+			cell.figures.add_child(gap)
+		cell.least = least
+		Kit.level(cell.bar, least)
+		cell.bar.modulate.a = 1.0 if not row[2].is_empty() else 0.0
+		# Its own model, pictured on its own.
+		cell.key = Pictures.key_of(row[0], state)
+		cell.icon.texture = pictures.picture(cell.key)
+		cell.icon.modulate.a = .3 if row[0] == &"alarm" and f.alarm == BiteAlarm.NONE else 1.0
+		pictures.want(row[0], state, stage._fish)
+		var may: bool = _ashore()
+		cell.mend.visible = may and row[2].any(func(part: int) -> bool: return f.equipment.mends(hand, part))
+		cell.fresh.visible = may and least < 1.0
+		var fixed: bool = not may or (row[0] == &"hook" and f.rig == "lure") or (row[0] == &"bait" and not _bait_is_free())
+		for arrow: Button in cell.arrows: arrow.visible = row[0] in CHOICES and not fixed
+		cell.button.accessibility_name = "%s %s %s" % [row[1], cell.title.text, " ".join(PackedStringArray(figures(row).map(func(one: Array) -> String: return "%s %s" % [one[0], one[1]])))]
+	_renew.visible = _ashore() and all < 1.0
+	note.text = "" if _ashore() else "줄이 물에 있어 지금은 볼 수만 있어요"
+	_kind.text = CELLS[maxi(picked, 0)][1]
+	_name.text = spec(CELLS[maxi(picked, 0)][0])
+	_about.text = "" if picked < 0 or CELLS[picked][0] in [&"rig", &"bait", &"alarm"] else _hint(CELLS[picked][0])
 
 
 # --- Building -------------------------------------------------------------------
 
-func _text(words: String, size: int, color := Kit.CREAM) -> Label:
-	var label := Kit.words(Label.new(), size, color)
-	label.text = words
-	return label
-
-
-func _button(words: String, action: Callable, room := Vector2(14, 6)) -> Button:
-	var b := Button.new()
-	b.text = words
-	b.focus_mode = FOCUS_NONE
-	b.add_theme_font_size_override(&"font_size", 16)
-	Kit.dress(b, "wood", room)
-	b.pressed.connect(action)
-	return b
-
-
-## How much is left: a strip of paper that shortens over its dark place.
-func _bar() -> Control:
-	var bar := Control.new()
-	bar.custom_minimum_size = Vector2(60, 7)
-	bar.mouse_filter = MOUSE_FILTER_IGNORE
-	for tone: Color in [Color("1a110bcc"), Color("f0dcae")]:
-		var strip := TextureRect.new()
-		var grain := AtlasTexture.new()
-		grain.atlas = load("res://ui/kit/slip.webp")
-		grain.region = Rect2(grain.atlas.get_size() * Vector2(.2, .35), grain.atlas.get_size() * Vector2(.6, .3))
-		strip.texture = grain
-		strip.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		strip.stretch_mode = TextureRect.STRETCH_SCALE
-		strip.modulate = tone
-		strip.mouse_filter = MOUSE_FILTER_IGNORE
-		bar.add_child(strip)
-		strip.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	return bar
-
-
-func _cell(i: int) -> Button:
+func _row(i: int) -> Control:
 	var row: Array = CELLS[i]
-	var cell := Button.new()
-	cell.focus_mode = FOCUS_NONE
-	cell.custom_minimum_size = Vector2(0, 84)
-	cell.size_flags_horizontal = SIZE_EXPAND_FILL
-	cell.size_flags_vertical = SIZE_EXPAND_FILL
-	for state: StringName in [&"normal", &"disabled", &"focus"]: cell.add_theme_stylebox_override(state, Kit.faint())
-	cell.add_theme_stylebox_override(&"hover", Kit.skin("leather", Color(1.16, 1.12, 1.06, .5)))
-	for state: StringName in [&"pressed", &"hover_pressed"]: cell.add_theme_stylebox_override(state, Kit.skin("leather", Color(.8, .8, .8, .6)))
-	cell.pressed.connect(pick.bind(i))
-	var mark := Panel.new()
-	mark.add_theme_stylebox_override(&"panel", Kit.skin("leather"))
-	mark.mouse_filter = MOUSE_FILTER_IGNORE
-	cell.add_child(mark)
-	mark.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var body := HBoxContainer.new()
-	body.mouse_filter = MOUSE_FILTER_IGNORE
-	body.add_theme_constant_override(&"separation", 12)
-	cell.add_child(body)
-	body.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 12)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override(&"separation", 3)
+	column.size_flags_vertical = SIZE_EXPAND_FILL
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override(&"separation", 5)
+	line.size_flags_vertical = SIZE_EXPAND_FILL
+	column.add_child(line)
+	var box := PanelContainer.new()
+	box.add_theme_stylebox_override(&"panel", Kit.roomy("hide", Vector2(4, 3), Color(1.22, 1.22, 1.22)))
+	box.custom_minimum_size = Vector2(62, 56)
+	line.add_child(box)
 	var icon := TextureRect.new()
-	icon.texture = Kit.icon(row[2])
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	icon.custom_minimum_size = Vector2(58, 0)
 	icon.mouse_filter = MOUSE_FILTER_IGNORE
-	body.add_child(icon)
+	box.add_child(icon)
+	var pane := PanelContainer.new()
+	pane.size_flags_horizontal = SIZE_EXPAND_FILL
+	line.add_child(pane)
+	# The whole row takes the click; the words and buttons lie on it.
+	var press := Button.new()
+	press.focus_mode = FOCUS_NONE
+	for state: StringName in [&"normal", &"pressed", &"hover_pressed", &"disabled", &"focus"]: press.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	press.add_theme_stylebox_override(&"hover", Kit.skin("slip"))
+	press.pressed.connect(pick.bind(i))
+	pane.add_child(press)
+	var inside := HBoxContainer.new()
+	inside.mouse_filter = MOUSE_FILTER_IGNORE
+	inside.add_theme_constant_override(&"separation", 8)
+	pane.add_child(inside)
 	var words := VBoxContainer.new()
 	words.mouse_filter = MOUSE_FILTER_IGNORE
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
 	words.size_flags_horizontal = SIZE_EXPAND_FILL
-	words.add_theme_constant_override(&"separation", 2)
-	body.add_child(words)
-	var head := HBoxContainer.new()
-	head.mouse_filter = MOUSE_FILTER_IGNORE
-	words.add_child(head)
-	var called := _text(row[1], 18)
-	called.add_theme_font_override(&"font", Kit.BOLD)
-	called.size_flags_horizontal = SIZE_EXPAND_FILL
-	head.add_child(called)
-	var left := _text("", 15, SOFT)
-	left.size_flags_vertical = SIZE_SHRINK_CENTER
-	head.add_child(left)
-	var spec_ := _text("", 16, SOFT)
-	words.add_child(spec_)
-	var bar := _bar()
-	words.add_child(bar)
-	_cells.append({"button": cell, "mark": mark, "icon": icon, "spec": spec_, "left": left, "bar": bar})
-	return cell
+	words.add_theme_constant_override(&"separation", 1)
+	inside.add_child(words)
+	var title := say("", 18, Kit.CREAM, true)
+	words.add_child(title)
+	var figures_ := HBoxContainer.new()
+	figures_.mouse_filter = MOUSE_FILTER_IGNORE
+	figures_.add_theme_constant_override(&"separation", 5)
+	words.add_child(figures_)
+	var mend := button("수리", service.bind(i, false), Vector2(12, 4))
+	var fresh := button("교체", service.bind(i, true), Vector2(12, 4))
+	var arrows := []
+	for step: int in [-1, 1]:
+		arrows.append(button("◀" if step < 0 else "▶", func() -> void:
+			if picked != i: pick(i)
+			turn(step), Vector2(12, 4)))
+	for one: Button in [mend, fresh] + arrows:
+		one.size_flags_vertical = SIZE_SHRINK_CENTER
+		inside.add_child(one)
+	var bar := Kit.bar()
+	column.add_child(bar)
+	_cells.append({"button": press, "pane": pane, "icon": icon, "key": "", "title": title, "figures": figures_, "bar": bar, "least": 1.0, "mend": mend, "fresh": fresh, "arrows": arrows})
+	return column
 
 
 func _build() -> void:
-	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	mouse_filter = MOUSE_FILTER_STOP
-	var look := Theme.new()
-	look.default_font = Kit.FONT
-	theme = look
-	# The left half is the bench itself, edge to edge.
-	var dark := ColorRect.new()
-	dark.color = Color("0b0907")
-	dark.mouse_filter = MOUSE_FILTER_IGNORE
-	add_child(dark)
-	dark.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	add_child(stage)
-	stage.anchor_right = .5
-	stage.anchor_bottom = 1.0
-	stage.gui_input.connect(func(_e: InputEvent) -> void: pass)
-	var side := PanelContainer.new()
-	side.name = &"Side"
-	side.add_theme_stylebox_override(&"panel", Kit.roomy("board", Vector2(56, 40)))
-	add_child(side)
-	side.anchor_left = .5
-	side.anchor_right = 1.0
-	side.anchor_bottom = 1.0
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", 10)
-	side.add_child(column)
-	var head := HBoxContainer.new()
-	column.add_child(head)
-	var heading := _text("장비", 32)
-	heading.add_theme_font_override(&"font", Kit.BOLD)
-	heading.size_flags_horizontal = SIZE_EXPAND_FILL
-	head.add_child(heading)
-	var back := _button("돌아가기 (Esc)", closed.emit)
-	back.name = &"Back"
-	back.size_flags_vertical = SIZE_SHRINK_CENTER
-	head.add_child(back)
-	var grid := GridContainer.new()
-	grid.name = &"Cells"
-	grid.columns = COLUMNS
-	grid.size_flags_vertical = SIZE_EXPAND_FILL
-	grid.add_theme_constant_override(&"h_separation", 10)
-	grid.add_theme_constant_override(&"v_separation", 10)
-	column.add_child(grid)
-	for i in CELLS.size(): grid.add_child(_cell(i))
-	var sheet := PanelContainer.new()
-	sheet.add_theme_stylebox_override(&"panel", Kit.roomy("hide", Vector2(32, 22)))
-	sheet.custom_minimum_size.y = 186
-	column.add_child(sheet)
-	var words := VBoxContainer.new()
-	words.add_theme_constant_override(&"separation", 6)
-	sheet.add_child(words)
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override(&"separation", 12)
-	words.add_child(top)
-	Kit.words(_name, 22, Kit.GOLD)
-	_name.add_theme_font_override(&"font", Kit.BOLD)
-	top.add_child(_name)
-	Kit.words(_said, 15, Kit.CREAM)
+	var halves := HBoxContainer.new()
+	halves.add_theme_constant_override(&"separation", 28)
+	body.add_child(halves)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = SIZE_EXPAND_FILL
+	left.size_flags_stretch_ratio = .80
+	left.add_theme_constant_override(&"separation", 12)
+	halves.add_child(left)
+	var pane := Panel.new()
+	pane.add_theme_stylebox_override(&"panel", Kit.skin("hide"))
+	pane.size_flags_vertical = SIZE_EXPAND_FILL
+	pane.clip_contents = true
+	left.add_child(pane)
+	# A soft pool of light behind the piece, so that dark tackle stands out.
+	var pool := GradientTexture2D.new()
+	pool.fill = GradientTexture2D.FILL_RADIAL
+	pool.fill_from = Vector2(.5, .42)
+	pool.fill_to = Vector2(1.02, .80)
+	pool.gradient = Gradient.new()
+	pool.gradient.set_color(0, Color(.62, .70, .72, .34))
+	pool.gradient.set_color(1, Color(.62, .70, .72, 0))
+	var glow := TextureRect.new()
+	glow.texture = pool
+	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glow.mouse_filter = MOUSE_FILTER_IGNORE
+	pane.add_child(glow)
+	glow.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	pane.add_child(stage)
+	stage.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var foot := VBoxContainer.new()
+	foot.mouse_filter = MOUSE_FILTER_IGNORE
+	foot.add_theme_constant_override(&"separation", 0)
+	foot.alignment = BoxContainer.ALIGNMENT_END
+	pane.add_child(foot)
+	foot.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 20)
+	_kind = say("", 15, Kit.CREAM_SOFT)
+	_name = say("", 26, Kit.CREAM, true)
+	_about = say("", 15, Kit.CREAM_SOFT)
+	_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for one: Label in [_kind, _name, _about]: foot.add_child(one)
+	var under := HBoxContainer.new()
+	under.name = &"Rods"
+	under.add_theme_constant_override(&"separation", 10)
+	under.custom_minimum_size.y = 36
+	left.add_child(under)
+	for i in TackleWear.SLOTS:
+		var tab := button("", take.bind(i))
+		tab.custom_minimum_size.x = 64
+		_tabs.append(tab)
+		under.add_child(tab)
+	_said = say("", 15, Kit.GOLD)
 	_said.size_flags_horizontal = SIZE_EXPAND_FILL
 	_said.size_flags_vertical = SIZE_SHRINK_CENTER
 	_said.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	top.add_child(_said)
-	Kit.words(_about, 17, SOFT)
-	_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	words.add_child(_about)
-	_detail.add_theme_constant_override(&"separation", 8)
-	words.add_child(_detail)
-	var foot := HBoxContainer.new()
-	foot.name = &"Rods"
-	foot.add_theme_constant_override(&"separation", 10)
-	add_child(foot)
-	foot.anchor_right = .5
-	foot.anchor_top = 1.0
-	foot.anchor_bottom = 1.0
-	foot.offset_left = 26
-	foot.offset_right = -26
-	foot.offset_top = -62
-	foot.offset_bottom = -20
-	for i in TackleWear.SLOTS:
-		var tab := _button("", take.bind(i))
-		tab.size_flags_horizontal = SIZE_EXPAND_FILL
-		_tabs.append(tab)
-		foot.add_child(tab)
+	_said.clip_text = true
+	under.add_child(_said)
+	_renew = button("모두 교체", func() -> void:
+		_say(game.f.equipment.renew(game.camp.hand))
+		refresh())
+	under.add_child(_renew)
+	halves.add_child(Kit.rule(true))
+	var list := VBoxContainer.new()
+	list.name = &"Cells"
+	list.size_flags_horizontal = SIZE_EXPAND_FILL
+	list.add_theme_constant_override(&"separation", 8)
+	halves.add_child(list)
+	for i in CELLS.size(): list.add_child(_row(i))

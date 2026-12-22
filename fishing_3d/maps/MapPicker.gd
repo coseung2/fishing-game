@@ -120,7 +120,7 @@ func setup(owner_game) -> void:
 	var info:=VBoxContainer.new()
 	info.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	info.alignment=BoxContainer.ALIGNMENT_CENTER
-	info.add_theme_constant_override('separation',3)
+	info.add_theme_constant_override('separation',5)
 	main.add_child(info)
 	row.add_child(back)
 	row.add_child(prev_card)
@@ -128,15 +128,15 @@ func setup(owner_game) -> void:
 	row.add_child(next_card)
 	row.add_child(next)
 	_thumb.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-	_thumb.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_thumb.custom_minimum_size=Vector2(300,140)
+	_thumb.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_thumb.custom_minimum_size=Vector2(300,150)
 	_thumb.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	info.add_child(_thumb)
 	for l in [place_name,region,about,climate,fish]:
 		l.add_theme_font_override('font',FONT)
-		l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		info.add_child(l)
+	place_name.add_theme_font_override('font',Kit.BOLD)
 	# Only split between the count and examples, never inside an example.
 	fish.autowrap_mode=TextServer.AUTOWRAP_OFF
 	fish.max_lines_visible=2
@@ -166,12 +166,12 @@ func setup(owner_game) -> void:
 	place_name.add_theme_font_size_override('font_size',26)
 	place_name.add_theme_color_override('font_color',Kit.INK)
 	region.add_theme_font_size_override('font_size',16)
-	region.add_theme_color_override('font_color',Kit.INK_WARM)
+	region.add_theme_color_override('font_color',Kit.GOLD)
 	about.add_theme_font_size_override('font_size',15)
 	about.add_theme_color_override('font_color',Kit.INK_SOFT)
 	about.max_lines_visible=2
 	climate.add_theme_font_size_override('font_size',14)
-	climate.add_theme_color_override('font_color',Color('3f6a66'))
+	climate.add_theme_color_override('font_color',Kit.INK_SOFT)
 	climate.max_lines_visible=2
 	fish.add_theme_font_size_override('font_size',SPECIES_FONT_SIZE)
 	fish.add_theme_color_override('font_color',Kit.INK_SOFT)
@@ -181,7 +181,7 @@ func setup(owner_game) -> void:
 	go.custom_minimum_size=Vector2(0,52)
 	go.add_theme_font_override('font',FONT)
 	go.add_theme_font_size_override('font_size',22)
-	go.add_theme_color_override('font_color',Color('fffaf0'))
+	go.add_theme_color_override('font_color',Kit.CREAM)
 	go.add_theme_color_override('font_hover_color',Color('ffffff'))
 	Kit.dress(go,'leather')
 	go.tooltip_text='클릭 또는 Enter'
@@ -223,7 +223,7 @@ func refresh() -> void:
 	_prev_name.text=str(MapCatalog.find(before).get('title',''))
 	_next_name.text=str(MapCatalog.find(after).get('title',''))
 	var here: bool=id==game.map_id
-	region.text=place.region+('   지금 있는 곳' if here else '   가는 중' if game._start_when_ready else '')+'   좌우 방향키로 둘러보기'
+	region.text=place.region+('   지금 있는 곳' if here else '   가는 중' if game._start_when_ready else '')
 	go.text='이곳에서 낚시하기' if here else '이곳으로 이동하기'
 	about.text=str(place.get('about',''))
 	var weather_now: String=''
@@ -246,7 +246,7 @@ func _hour_line(resting: bool) -> String:
 	var now:='시간대 %s  %s' % [GameClock.WORDS[clock.period()],clock.text()]
 	var tide:=Tides.word(Tides.stage_at(chosen(),clock.minute))
 	if not tide.is_empty(): now+='  '+tide
-	return now+('  위아래 키로 변경' if resting else '  채비 거둔 뒤 변경')
+	return now+('  [ ↑ ↓ ]' if resting else '  채비 거둔 뒤 변경')
 
 ## Count all catchable rows; show only complete examples that fit the card.
 func _species_line(id:String) -> String:

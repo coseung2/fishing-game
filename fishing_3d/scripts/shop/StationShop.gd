@@ -13,10 +13,10 @@ const LEGACY_MINNOW := "minnow"
 const Wallet := preload("res://scripts/shop/ShopWallet.gd")
 const FONT := preload("res://Gowun.ttf")
 const Kit := preload("res://ui/Kit.gd")
-const CREAM := Color("fff0d5")
-const MUTED := Color("b8c6be")
-const GOLD := Color("e8ba77")
-const ALERT := Color("ffcd98")
+const CREAM := Kit.CREAM
+const MUTED := Kit.CREAM_SOFT
+const GOLD := Kit.GOLD
+const ALERT := Kit.INK_WARM
 const RETRY_GUARD_MS := 300
 const PROMPT_DRAG_RADIUS_SQ := 64.0 # Eight logical viewport pixels.
 ## The lodge's page: its tabs, in order. The goods are this script's own; the
@@ -198,7 +198,7 @@ func show_tab(tab: StringName) -> void:
 	for id in _tab_buttons:
 		var button: Button = _tab_buttons[id]
 		Kit.dress(button, "leather" if id == tab else "wood")
-		button.add_theme_color_override(&"font_color", CREAM if id == tab else Color("cdbfa9"))
+		button.add_theme_color_override(&"font_color", CREAM if id == tab else MUTED)
 	for row in _desk_rows.get_children():
 		_desk_rows.remove_child(row)
 		row.queue_free()
@@ -213,20 +213,27 @@ func _desk_row(row: Dictionary) -> Control:
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_PASS
 	var done: bool = row.get("done", false)
-	panel.add_theme_stylebox_override(&"panel", Kit.roomy("slip", Vector2(8, 0), Color("dfe3c4") if done else Color.WHITE))
+	panel.add_theme_stylebox_override(&"panel", Kit.roomy("slip", Vector2(8, 0), Color(1.12, 1.12, 1.12) if done else Color.WHITE))
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override(&"separation", 14)
 	_inset(panel, 10).add_child(line)
 	var title := _label(str(row.get("title", "")), 20, Kit.INK)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.size_flags_stretch_ratio = 1.15
+	title.size_flags_stretch_ratio = .62
 	line.add_child(title)
-	var text := _label(str(row.get("text", "")), 18, Color("4c6b2f") if done else Kit.INK_SOFT)
+	var text := _label(_whole(str(row.get("text", ""))), 18, Kit.GOLD if done else Kit.INK_SOFT)
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	line.add_child(text)
 	return panel
+
+
+## Lines may break between words only, not inside a Korean one.
+static func _whole(words: String) -> String:
+	var kept := PackedStringArray()
+	for word in words.split(" "): kept.append("\u2060".join(word.split("")))
+	return " ".join(kept)
 
 
 func _turn_tab(step: int) -> void:
@@ -807,7 +814,7 @@ func _build(canvas: CanvasLayer) -> void:
 	_subheading = _label("낚시용품 / 실제 결제 없음",17,GOLD)
 	heading.add_child(_heading)
 	heading.add_child(_subheading)
-	_back = _button(&"StationReturn","돌아가기")
+	_back = _button(&"StationReturn","닫기  Esc")
 	_back.pressed.connect(_request_exit)
 	_back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(_back)

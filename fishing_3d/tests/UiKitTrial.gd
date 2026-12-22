@@ -1,8 +1,8 @@
 extends SceneTree
 ## CI: UI_KIT_TRIAL [1-9]\d* checks, 0 failures
-## Every screen is built from the one set of real materials (ui/Kit.gd): the
-## sheets and pictures load, no script draws a box of its own, and the hand
-## torch switches both its lights.
+## Every screen is built from the one look (ui/Kit.gd): the panes and pictures
+## load, no other script makes a box of its own, and the hand torch switches
+## both its lights.
 const Kit := preload("res://ui/Kit.gd")
 const Torch := preload("res://assets/Torch.gd")
 const ICONS := ["aquarium", "bag", "book", "cloud", "coin", "float", "fog", "line", "line_strong", "log", "lure", "minnow", "moon",
@@ -24,18 +24,16 @@ func _check(ok: bool, what: String) -> void:
 
 func _run() -> void:
 	for sheet: String in Kit.SHEETS:
-		var s: StyleBoxTexture = Kit.skin(sheet)
-		_check(s.texture != null, sheet + " has its picture")
-		if s.texture == null: continue
-		var span: float = s.texture_margin_left + s.texture_margin_right
-		_check(span < s.texture.get_width() and s.texture_margin_top + s.texture_margin_bottom < s.texture.get_height(), sheet + " keeps a middle to stretch")
-		_check(is_equal_approx(s.expand_margin_left, Kit.SHEETS[sheet].pad), sheet + "'s shadow falls outside its box")
+		var s: StyleBoxFlat = Kit.skin(sheet)
+		_check(s.bg_color.a > 0.0 and s.bg_color.a < 1.0, sheet + " lets the game show through")
+		_check(s.content_margin_left == Kit.SHEETS[sheet].room.x and s.content_margin_top == Kit.SHEETS[sheet].room.y, sheet + " keeps its room")
+		_check(Kit.skin(sheet, Color(1.25, 1.25, 1.25)).bg_color.a >= s.bg_color.a, sheet + " lifts under the pointer")
 	for id: String in ICONS:
 		_check(Kit.icon(id) != null and Kit.icon(id).get_width() >= 128, "a picture for " + id)
 	var b := Button.new()
 	Kit.dress(b, "leather")
 	for state: StringName in [&"normal", &"hover", &"pressed", &"disabled", &"focus"]:
-		_check(b.get_theme_stylebox(state) is StyleBoxTexture, "a button's %s look is leather" % state)
+		_check(b.get_theme_stylebox(state) is StyleBoxFlat, "a button has a %s look" % state)
 	b.free()
 	_no_drawn_boxes("res://")
 	var rod = load("res://Angling.gd").new()
@@ -60,7 +58,7 @@ func _run() -> void:
 
 func _no_drawn_boxes(folder: String) -> void:
 	for file in DirAccess.get_files_at(folder):
-		if file.ends_with(".gd"):
+		if file.ends_with(".gd") and folder.path_join(file) != "res://ui/Kit.gd":
 			_check(not FileAccess.get_file_as_string(folder.path_join(file)).contains("StyleBoxFlat"), folder.path_join(file) + " draws no box of its own")
 	for sub in DirAccess.get_directories_at(folder):
 		if sub.begins_with(".") or sub in ["tests", "tools"]: continue

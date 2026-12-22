@@ -10,6 +10,9 @@ void fragment() {
     vec3 paint = OUTPUT_IS_SRGB ? COLOR.rgb : pow(COLOR.rgb, vec3(2.2));
     float dry = smoothstep(0.0, 0.016, height_above_water);
     ALBEDO = paint * mix(0.72, 1.0, dry);
-    ROUGHNESS = mix(0.14, 0.35, dry);
-    EMISSION = paint * smoothstep(0.72, 0.98, COLOR.r) * 0.32;
+    ROUGHNESS = mix(0.14, 0.42, dry);
+    // Lacquered: the light runs down it in one clean line.
+    CLEARCOAT = 1.0;
+    CLEARCOAT_ROUGHNESS = 0.05;
+    EMISSION = paint * smoothstep(0.72, 0.98, COLOR.r) * 0.20;
 }

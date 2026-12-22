@@ -131,7 +131,7 @@ static func row(line: Array, size: int, side: float) -> HBoxContainer:
 		word.text = key
 		word.add_theme_font_override(&"font", Kit.FONT)
 		word.add_theme_font_size_override(&"font_size", size - 2)
-		word.add_theme_color_override(&"font_color", Color("07181d"))
+		word.add_theme_color_override(&"font_color", Kit.CREAM)
 		cap.add_child(word)
 		made.add_child(cap)
 	made.add_child(said)

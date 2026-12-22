@@ -17,12 +17,12 @@ var line=MeshInstance3D.new()
 var straight_line:=CylinderMesh.new()
 var cast_line:=ImmediateMesh.new()
 var _guide_thread := ImmediateMesh.new()
-var _guide_eyes: Array[MeshInstance3D] = []
+var _guide_eyes: Array[Node3D] = []
 var _last_thread_bend := INF
 var _guide_frames: Array[Transform3D] = []
 var _guide_limits := PackedFloat32Array()
 var _thread_path := PackedVector3Array()
-const GUIDE_WIDTH := .0022
+const Rod := preload('res://assets/FishingRod.gd')
 var world
 const Hands := preload('res://assets/AnglerHands.gd')
 const Cast := preload('res://Angling.gd')
@@ -53,29 +53,6 @@ const CAST_LINE_SECTIONS:=6
 const CAST_LINE_SIDES:=5
 var _last_exit := Vector3.INF
 const THREAD_RADIUS := .00065
-# The blank runs along local Y. Both stays terminate inside the winding.
-func _guide_frame(radius: float) -> ArrayMesh:
-	var frame := SurfaceTool.new()
-	frame.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var hoop := TorusMesh.new()
-	hoop.rings = 24
-	hoop.ring_segments = 8
-	hoop.outer_radius = radius
-	hoop.inner_radius = radius - GUIDE_WIDTH
-	frame.append_from(hoop, 0, Transform3D.IDENTITY)
-	for side in [-1.0, 1.0]:
-		var foot := Vector3(0, -.008, radius+.004)
-		var joint := Vector3(side*.6, 0, .8) * (radius-.0011)
-		var stay := CylinderMesh.new()
-		stay.radial_segments = 8
-		stay.rings = 0
-		stay.bottom_radius = .0014
-		stay.top_radius = .00085
-		stay.height = foot.distance_to(joint)
-		var axis := Basis(Quaternion(Vector3.UP, (joint-foot).normalized()))
-		frame.append_from(stay, 0, Transform3D(axis, (foot+joint)*.5))
-	return frame.commit()
-
 ## The tackle tells the fishing: a waiting line hangs slack to the water, a
 ## fish at the bait knocks the tip and draws the line up, a hooked one bends
 ## the rod as hard as it pulls, and a line about to part shivers.
@@ -98,46 +75,21 @@ func setup(w,cam,bare:=false):
 	world=w
 	cam.add_child(rod)
 	rod.position=ROD_HOME
-	var blank_finish: Material = w.material('252f34')
-	var wrap_finish: Material = w.material('a37a45')
-	if preload('res://maps/Fidelity.gd').photoreal():
-		var carbon := ShaderMaterial.new()
-		carbon.shader = load('res://maps/photoreal/RodFinish.gdshader')
-		var binding := ShaderMaterial.new()
-		binding.shader = carbon.shader
-		binding.set_shader_parameter('binding', true)
-		blank_finish = carbon
-		wrap_finish = binding
-	for i in 12:
-		var g=CylinderMesh.new()
-		g.height=.182
-		g.bottom_radius=.016-i*.001
-		g.top_radius=g.bottom_radius-.001
-		var o=w.draw_mesh(rod,g,Vector3(0,0,-.18*i),blank_finish)
+	rod.add_child(Rod.handle())
+	for i in Rod.LENGTHS:
+		var o:=Rod.blank(i)
+		rod.add_child(o)
+		o.position=Vector3(0,0,-Rod.LENGTH*i)
 		o.rotation.x=-PI/2
 		pieces.append(o)
-		# The grip ends a forearm's width behind the reel, clear of the sleeve.
-		if i==0: o.hide()
-		if i in [2,4,6,8,10,11]:
-			var wrap := CylinderMesh.new()
-			wrap.height = .022
-			wrap.radial_segments = 16
-			wrap.top_radius = g.bottom_radius + .0004
-			wrap.bottom_radius = wrap.top_radius
-			w.draw_mesh(o,wrap,Vector3.ZERO,wrap_finish).layers = 2
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color('889196')
-	steel.metallic = .83
-	steel.roughness = .23
-	for i in [2,4,6,8,10,11]:
-		var radius := .021 - float(i)*.001
-		var blank := .016 - float(i)*.001
-		var eye := Vector3(0,0,-blank-radius-.004)
-		var ring: MeshInstance3D = w.draw_mesh(pieces[i], _guide_frame(radius), eye, steel)
-		ring.layers = 2
-		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_guide_eyes.append(ring)
-		_guide_limits.append(radius - GUIDE_WIDTH - THREAD_RADIUS)
+		# The handle stands where the first two would be.
+		if i<2: o.hide()
+		if not Rod.GUIDES.has(i): continue
+		_guide_eyes.append(Rod.fit(o,i))
+		_guide_limits.append(Rod.bore(i)-THREAD_RADIUS)
+	for part in rod.find_children('*','GeometryInstance3D',true,false):
+		part.layers=2
+		if part.get_parent() in _guide_eyes: part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	reel.name = 'SpinningReel'
 	rod.add_child(reel)
 	reel.build()
@@ -160,7 +112,7 @@ func setup(w,cam,bare:=false):
 	# For the dark: one on the rod's last hand's breadth, one on the float.
 	_tip_light = Chemlight.build(true)
 	pieces[11].add_child(_tip_light)
-	_tip_light.position = Vector3(0, .066, .0072)
+	_tip_light.position = Vector3(0, .058, .0034)
 	_float_light = Chemlight.build(false)
 	float_body.add_child(_float_light)
 	_float_light.position = Vector3(0, FLOAT_TOP, 0)

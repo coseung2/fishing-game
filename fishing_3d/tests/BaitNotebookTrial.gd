@@ -47,7 +47,7 @@ func mouse(down: bool) -> void:
 	root.push_input(event, true)
 
 func enter() -> void:
-	if lake.screen == "book":
+	if lake.screen in ["book", "bag"]:
 		tap(KEY_ENTER)
 	else:
 		mouse(true)
@@ -217,8 +217,8 @@ func exercise(path: String) -> void:
 	check(lake.fish_book.page_text().contains("최고 47.3 cm") and lake.fish_book.page_text().contains("송어/연어") and not lake.fish_book.page_text().contains("메기"), "longest, released and absent species")
 	enter()
 	tap(KEY_I)
-	check(lake.screen == "bag" and lake.title.text == "보관함    1마리" and lake.status.text == "물빛 산책     /     산빛 저수지", "I remains bag-only")
-	check(lake.hint.text.contains("잉어     1마리     최대 39.2 cm") and not lake.hint.text.contains("47.3 cm"), "bag maximum excludes stocked catch")
+	check(lake.screen == "bag" and lake.bag_page.note.text == "보관한 물고기 1마리", "I remains bag-only")
+	check(lake.bag_page.page_text().contains("잉어     39.2 cm") and not lake.bag_page.page_text().contains("47.3 cm"), "the bag leaves out the stocked catch")
 	check(FileAccess.get_sha256(path) == digest, "viewing leaves the save untouched")
 	if species_count > GOLDEN_COUNT:
 		await exercise_new_species(path)

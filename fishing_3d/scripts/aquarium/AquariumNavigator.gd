@@ -396,7 +396,7 @@ func _theme_button(text: String, size: int, minimum: Vector2) -> Button:
 	button.custom_minimum_size = minimum
 	button.add_theme_font_override(&"font", UI_FONT)
 	button.add_theme_font_size_override(&"font_size", size)
-	button.add_theme_color_override(&"font_color", Color("fff4dd"))
+	button.add_theme_color_override(&"font_color", Kit.CREAM)
 	for state in [&"normal", &"hover", &"pressed", &"focus"]:
 		var skin := Kit.focus("wood") if state == &"focus" else Kit.skin("wood", Color.WHITE if state == &"normal" else Color(1.22,1.20,1.14))
 		button.add_theme_stylebox_override(state, skin)
@@ -428,7 +428,7 @@ func _build_controls(canvas: CanvasLayer) -> void:
 	_guide.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_guide.add_theme_font_override(&"font", UI_FONT)
 	_guide.add_theme_font_size_override(&"font_size", 17)
-	_guide.add_theme_color_override(&"font_color", Color("eee8d7"))
+	_guide.add_theme_color_override(&"font_color", Kit.CREAM)
 	upper.add_child(_guide)
 	_pad = GridContainer.new()
 	_pad.name = &"AquariumTouchMovement"

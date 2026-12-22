@@ -14,8 +14,8 @@ const KeyGuide=preload('res://ui/KeyGuide.gd')
 const TEAL=Color('34b39a')
 const AMBER=Color('d68917')
 const DARK=Color('07181d')
-const CREAM=Color('fff4dd')
-const GOLD=Color('ffd38c')
+const CREAM=Kit.CREAM
+const GOLD=Kit.GOLD
 const LESSON_WIDTH := 1040.0
 const LESSON_BAIL_GAP := 16.0
 
@@ -72,7 +72,7 @@ static func keycap(word:String, size:=15) -> PanelContainer:
 	l.text=word
 	l.add_theme_font_override('font',FONT)
 	l.add_theme_font_size_override('font_size',size)
-	l.add_theme_color_override('font_color',DARK)
+	l.add_theme_color_override('font_color',CREAM)
 	l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	cap.add_child(l)
 	return cap
@@ -191,15 +191,18 @@ func _bar_button(id:String, word:String, key:String, action:Callable) -> Button:
 	b.add_theme_constant_override('h_separation',10)
 	b.focus_mode=Control.FOCUS_NONE
 	b.flat=false
-	b.custom_minimum_size=Vector2(176,58)
+	b.custom_minimum_size=Vector2(120,58)
 	b.add_theme_font_override('font',FONT)
 	b.add_theme_font_size_override('font_size',20)
 	b.add_theme_color_override('font_color',CREAM)
 	b.add_theme_color_override('font_hover_color',Color('ffffff'))
 	b.add_theme_color_override('font_pressed_color',GOLD)
-	Kit.dress(b,'wood',Vector2(10,4))
-	b.add_theme_stylebox_override('normal',StyleBoxEmpty.new())
-	for state in ['pressed','hover_pressed']: b.add_theme_stylebox_override(state,Kit.roomy('leather',Vector2(10,4)))
+	# As wide as its picture and words, so each picture stands by its own.
+	Kit.dress(b,'wood',Vector2(20,4))
+	var bare:=StyleBoxEmpty.new()
+	for side in [SIDE_LEFT,SIDE_RIGHT]: bare.set_content_margin(side,20)
+	b.add_theme_stylebox_override('normal',bare)
+	for state in ['pressed','hover_pressed']: b.add_theme_stylebox_override(state,Kit.roomy('leather',Vector2(20,4)))
 	b.add_theme_stylebox_override('focus',StyleBoxEmpty.new())
 	b.tooltip_text=word+('  ('+key+')' if key!='' else '')
 	b.pressed.connect(action)
@@ -213,8 +216,8 @@ func _build_bar() -> void:
 	bar.anchor_right=.5
 	bar.anchor_top=1
 	bar.anchor_bottom=1
-	bar.offset_left=-430
-	bar.offset_right=430
+	bar.offset_left=-380
+	bar.offset_right=380
 	bar.offset_top=-96
 	bar.offset_bottom=-22
 	bar.grow_horizontal=Control.GROW_DIRECTION_BOTH
@@ -222,7 +225,7 @@ func _build_bar() -> void:
 	bar.add_theme_stylebox_override('panel',s)
 	var row:=HBoxContainer.new()
 	row.alignment=BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override('separation',8)
+	row.add_theme_constant_override('separation',14)
 	bar.add_child(row)
 	row.add_child(_bar_button('travel','낚시터 이동','',toggle_travel))
 	row.add_child(_bar_button('aquarium','수족관','T',func(): _go('tank')))
@@ -311,12 +314,11 @@ func _corner_button(id:String, key:String, tip:String) -> Control:
 	pic.offset_bottom=19
 	holder.add_child(pic)
 	var cap:=keycap(key,11)
-	cap.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	cap.offset_left=-14
-	cap.offset_top=-12
-	cap.offset_right=8 if key.length()>1 else 4
-	cap.offset_bottom=6
-	cap.grow_horizontal=Control.GROW_DIRECTION_BEGIN
+	# Under its button, clear of the picture.
+	cap.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	cap.offset_top=4
+	cap.offset_bottom=22
+	cap.grow_horizontal=Control.GROW_DIRECTION_BOTH
 	holder.add_child(cap)
 	_corner_buttons[id]=holder
 	if id=='sound_on': _sound_icon=pic

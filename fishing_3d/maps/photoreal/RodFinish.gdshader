@@ -1,25 +1,34 @@
 shader_type spatial;
+// A rod's blank and the bindings on it, both under a coat of clear lacquer:
+// the colour lies deep and the light runs over the top as one sharp line.
+// UV.x goes round, VERTEX.y along (each length in its own frame).
 uniform bool binding = false;
+uniform bool along_z = false;
+uniform vec3 deep : source_color = vec3(0.050, 0.120, 0.140);
+uniform vec3 thread : source_color = vec3(0.21, 0.040, 0.032);
 varying float axial_mm;
-void vertex() { axial_mm = VERTEX.y * 1000.0; }
+varying float turn_at;
+void vertex() {
+    axial_mm = (along_z ? VERTEX.z : VERTEX.y) * 1000.0;
+    turn_at = along_z ? atan(VERTEX.x, VERTEX.y) / TAU : atan(VERTEX.x, VERTEX.z) / TAU;
+}
 void fragment() {
-    // The circumference closes on 24 full repeats. Filter before the weave aliases.
-    float turn = UV.x * 24.0;
-    float span = axial_mm / 4.5;
-    float fade = 1.0 - smoothstep(0.15, 0.48, fwidth(turn) + fwidth(span));
-    float weave = sin(TAU*(turn+span)) * sin(TAU*(turn-span)) * fade;
     float width = fwidth(axial_mm);
     if (binding) {
-        float thread = cos(TAU*axial_mm/0.78) * (1.0-smoothstep(0.1,0.38,width));
-        float edge = abs(abs(axial_mm)-8.6);
-        float trim = 1.0-smoothstep(0.32,0.48+width,edge);
-        trim *= 1.0-smoothstep(0.6,2.5,width);
-        ALBEDO = mix(vec3(0.050,0.022,0.016)*(1.0+0.19*thread),vec3(0.51,0.27,0.085),trim);
-        METALLIC = trim*0.77;
-        ROUGHNESS = 0.31-0.04*thread;
+        float yarn = cos(TAU * axial_mm / 0.42) * (1.0 - smoothstep(0.1, 0.38, width));
+        ALBEDO = thread * (0.86 + 0.24 * yarn);
+        ROUGHNESS = 0.55;
     } else {
-        ALBEDO = vec3(0.018,0.026,0.032)*(1.0+0.37*weave);
-        ROUGHNESS = 0.32+0.055*weave;
-        METALLIC = 0.23;
+        // Carbon cloth under the lacquer, felt more than seen.
+        float round_ = turn_at * 14.0;
+        float span = axial_mm / 3.4;
+        float fade = 1.0 - smoothstep(0.12, 0.42, width / 3.4 + fwidth(UV.x) * 14.0);
+        float weave = step(0.0, sin(TAU * (round_ + span)) * sin(TAU * (round_ - span)));
+        ALBEDO = deep * mix(1.0, 0.66 + 0.68 * weave, fade);
+        METALLIC = 0.55;
+        ROUGHNESS = 0.42 - 0.10 * weave * fade;
     }
+    CLEARCOAT = 1.0;
+    CLEARCOAT_ROUGHNESS = 0.035;
+    SPECULAR = 0.55;
 }

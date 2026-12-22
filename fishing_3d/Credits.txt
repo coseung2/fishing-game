@@ -254,6 +254,8 @@ Screen materials and icons (ui/kit, ui/art/icon_*): generated 2026-12-22 with MO
 https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT
 Place cards (ui/art/place_*): photographs of this game's own places, tools/ui/make_place_cards.py
 
+Reel and rod handle (assets/photoreal/tackle/reel.glb, rod_handle.glb): modelled for this game from scratch in Blender 5.2, tools/tackle/make_reel_rod.py; no outside model, texture or maker's mark
+
 Reel lock and unlock (assets/audio/reel_lock.ogg, reel_unlock.ogg): metalLatch and metalClick from 50 RPG sound effects, Kenney, CC0 1.0
 https://opengameart.org/content/50-rpg-sound-effects  (RPGsounds_Kenney.zip, SHA-256 3ae398ad63e293f9c450bda22d5d81c3af69c74df66fc1400f33c012c0bbc231)
 

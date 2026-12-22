@@ -65,13 +65,6 @@ var _bail_contacts: Dictionary[Vector3i,bool] = {}
 var _closed_tap:=false
 var _bail_compact:=false
 var _bail_key: Control
-var page_prev := Button.new()
-var page_next := Button.new()
-var page_info: Label
-var _library_page := 0
-var _page_touch_index := -1
-var _page_emulated_down := false
-const LIBRARY_PAGE_SIZE := 9
 var _pointer_help_until := 0
 var _pointer_touch := false
 var _tap_to_strike=false
@@ -84,7 +77,6 @@ var dot
 var message
 var shade=ColorRect.new()
 ## The board the bag's and the book's pages are written on.
-var page_sheet:=Panel.new()
 var expire=0.0
 var warmup=preload('res://scripts/Warmup.gd').new()
 var landing=preload('res://Landing.gd').new()
@@ -171,6 +163,7 @@ var station_shop=StationShop.new()
 var fish_portraits=preload('res://ui/FishPortraits.gd').new()
 var fish_book=preload('res://ui/FishBook.gd').new()
 var tackle_bench=preload('res://ui/TackleBench.gd').new()
+var bag_page=preload('res://ui/BagPage.gd').new()
 ## Where the book was opened from, and the aquarium fish it was opened on.
 var _book_from := 'play'
 var _book_fish := ''
@@ -200,8 +193,8 @@ func label(size,x,y,wide,high):
 	l.size=Vector2(wide,high)
 	l.add_theme_font_override('font',preload('res://Gowun.ttf'))
 	l.add_theme_font_size_override('font_size',size)
-	l.add_theme_color_override('font_color',Color('fff4dd'))
-	l.add_theme_color_override('font_shadow_color',Color('151827cb'))
+	l.add_theme_color_override('font_color',Kit.CREAM)
+	l.add_theme_color_override('font_shadow_color',Kit.SHADOW)
 	l.add_theme_constant_override('shadow_offset_y',2)
 	l.add_theme_constant_override('shadow_outline_size',4)
 	l.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -252,15 +245,6 @@ func _ready():
 	add_child(chime)
 	add_child(ui)
 	ui.add_child(shade)
-	ui.add_child(page_sheet)
-	page_sheet.name='PageSheet'
-	page_sheet.anchor_left=.016
-	page_sheet.anchor_right=.735
-	page_sheet.anchor_top=.10
-	page_sheet.anchor_bottom=.985
-	page_sheet.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	page_sheet.add_theme_stylebox_override('panel',Kit.skin('board'))
-	page_sheet.hide()
 	ui.add_child(hud)
 	ui.add_child(chrome)
 	hud.game=self
@@ -271,6 +255,7 @@ func _ready():
 	hint=label(21,.07,.66,1070,100)
 	status=label(20,.045,.055,1170,45)
 	pointer_help=label(18,.045,.12,1170,36)
+	pointer_help.add_theme_stylebox_override('normal',Kit.roomy('tin',Vector2(14,6)))
 	lesson=label(20,.5,.17,1040,40)
 	lesson.position.x-=520
 	lesson.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -288,13 +273,18 @@ func _ready():
 	message=label(25,.5,.84,1040,64)
 	message.position.x-=520
 	message.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	message.modulate=Color('ffd38c')
-	sign_prompt=label(23,.5,.76,640,40)
+	sign_prompt=label(19,.5,.76,640,34)
 	sign_prompt.position.x-=320
 	sign_prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	sign_prompt.text='E  다른 낚시터로 가기'
+	sign_prompt.text='[ E ]  다른 낚시터로 가기'
+	# A plate behind the words, only as wide as they are.
+	var plate:=Panel.new()
+	plate.name='Plate'
+	plate.show_behind_parent=true
+	plate.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	plate.add_theme_stylebox_override('panel',Kit.skin('tin'))
+	sign_prompt.add_child(plate)
 	sign_prompt.hide()
-	_setup_page_controls()
 	card.game=self
 	ui.add_child(card)
 	_setup_log_panel()
@@ -333,6 +323,9 @@ func _ready():
 	fish_book.setup(self,fish_portraits)
 	fish_book.closed.connect(_leave_book)
 	fish_book.tank_requested.connect(_visit_tank)
+	ui.add_child(bag_page)
+	bag_page.setup(self,fish_portraits)
+	bag_page.closed.connect(func(): start_from_title(true))
 	ui.add_child(tackle_bench)
 	tackle_bench.setup(self)
 	tackle_bench.closed.connect(func(): start_from_title(true))
@@ -641,10 +634,6 @@ func menu(next, capture_click=false):
 	if next!=screen: _forget_choice()
 	if next!='pause': _keys_from_play=false
 	screen=next
-	_page_touch_index=-1
-	_page_emulated_down=false
-	if next=='bag':
-		_library_page=0
 	if next=='log':
 		_log_page=0
 	if was_visit and not is_visit:
@@ -669,7 +658,6 @@ func menu(next, capture_click=false):
 	show_rod()
 	dot.visible=play
 	shade.visible=not play and not is_visit
-	page_sheet.visible=next=='bag'
 	title.visible=not play
 	hint.visible=not play
 	message.hide()
@@ -715,20 +703,16 @@ func menu(next, capture_click=false):
 			status.hide()
 			tackle_bench.open()
 		'bag':
-			# Inside the board's frame, the page buttons on their own line below.
-			title.anchor_left=.085
-			title.anchor_top=.17
-			title.add_theme_font_size_override('font_size',40)
-			hint.anchor_left=.085
-			hint.anchor_top=.265
-			hint.add_theme_font_size_override('font_size',20)
-			_render_library()
+			title.hide()
+			hint.hide()
+			status.hide()
+			bag_page.open()
 		'log':
 			title.hide()
-			hint.anchor_top=.86
+			hint.hide()
+			status.hide()
 			_render_log()
-	if next!='bag':
-		_refresh_page_controls(1)
+	if next!='bag': bag_page.close()
 	if next!='book': fish_book.close()
 	if next!='gear': tackle_bench.close()
 	chrome.travel_open=screen=='pause' and _from_sign
@@ -741,7 +725,7 @@ func refresh_front() -> void:
 	if screen in ['intro','pause']:
 		var high: bool=chrome.travel_open
 		if screen=='pause': title.text='낚시터 이동' if high else '잠시 쉬어 가기'
-		title.anchor_top=.075 if high else .30
+		title.anchor_top=.105 if high else .30
 		title.add_theme_font_size_override('font_size',44 if high else 66)
 	chrome.refresh()
 
@@ -801,19 +785,8 @@ func open_log() -> void:
 
 func _setup_log_panel() -> void:
 	log_panel.name='CatchLogPanel'
-	var theme := Theme.new()
-	theme.default_font=preload('res://Gowun.ttf')
-	theme.default_font_size=20
-	log_panel.theme=theme
-	var box: StyleBox = Kit.skin('board')
-	log_panel.add_theme_stylebox_override('panel',box)
-	log_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	ui.add_child(log_panel)
-	log_panel.anchor_left=.5
-	log_panel.anchor_right=.5
-	log_panel.anchor_top=.10
-	log_panel.anchor_bottom=.10
-	log_panel.grow_horizontal=Control.GROW_DIRECTION_BOTH
+	log_panel.closed.connect(func(): start_from_title(true))
 	log_panel.hide()
 
 ## Fish with a record, in catalog order; fish the catalog lacks come last.
@@ -849,9 +822,7 @@ func _render_log() -> void:
 	hint.text='%d / %d 쪽   좌우 방향키나 PageUp/PageDown으로 쪽 넘기기   클릭해서 돌아가기' % [_log_page+1,pages]
 	if not book.notice.is_empty():
 		hint.text=book.notice+'\n'+hint.text
-	log_panel.reset_size()
-	# Wrapped lines only know their height once they have a width.
-	log_panel.reset_size.call_deferred()
+	log_panel.say_foot(hint.text)
 
 func _turn_log_page(delta: int) -> void:
 	if screen!='log' or f.catch_log==null:
@@ -861,31 +832,6 @@ func _turn_log_page(delta: int) -> void:
 	if target!=_log_page:
 		_log_page=target
 		_render_log()
-
-func _library_pages() -> int:
-	return maxi(1,ceili(float(f.catalog.size())/float(LIBRARY_PAGE_SIZE)))
-
-func _render_library() -> void:
-	var pages := _library_pages()
-	_library_page=clampi(_library_page,0,pages-1)
-	var start := _library_page*LIBRARY_PAGE_SIZE
-	var kept := catch_view().filter(func(r): return r.get('place','tank')=='bag')
-	title.text='보관함    %d마리' % kept.size()
-	var rows:=''
-	for i in range(start,mini(start+LIBRARY_PAGE_SIZE,f.catalog.size())):
-		var count=0
-		var longest=0.0
-		for rec in kept:
-			if int(rec.id)==i:
-				count+=1
-				longest=maxf(longest,rec.cm)
-		rows+='%s     %d마리     최대 %.1f cm\n'%[f.catalog[i].name,count,longest]
-	hint.text=rows
-	if pages>1:
-		hint.text+='\n%d / %d 페이지   좌우 방향키로 넘기기   클릭해서 돌아가기' % [_library_page+1,pages]
-	else:
-		hint.text+='\n클릭해서 돌아가기'
-	_refresh_page_controls(pages)
 
 ## The rod in the hand on the workbench, whole, with a cell for each part.
 func open_gear() -> void:
@@ -914,136 +860,6 @@ func _visit_tank(row: int) -> void:
 	menu('tank')
 	aquarium.visit(row)
 
-func _turn_library_page(delta: int) -> bool:
-	if screen!='bag':
-		return false
-	var pages := _library_pages()
-	if pages<=1:
-		return false
-	var target := clampi(_library_page+delta,0,pages-1)
-	if target==_library_page:
-		return false
-	_library_page=target
-	_render_library()
-	return true
-
-func _setup_page_controls() -> void:
-	page_prev.name='PagePrev'
-	page_next.name='PageNext'
-	_style_library_button(page_prev,'이전 페이지',-250,-70)
-	_style_library_button(page_next,'다음 페이지',70,250)
-	page_info=label(20,.5,1.0,120,44)
-	page_info.name='PageInfo'
-	page_info.anchor_left=.3755
-	page_info.anchor_right=.3755
-	page_info.anchor_top=1.0
-	page_info.anchor_bottom=1.0
-	page_info.offset_left=-60
-	page_info.offset_right=60
-	page_info.offset_top=-140
-	page_info.offset_bottom=-92
-	page_info.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	page_info.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-	page_info.add_theme_color_override('font_color',Color('ffdc94'))
-	page_info.hide()
-	page_prev.hide()
-	page_next.hide()
-
-func _style_library_button(button: Button, text: String, left: float, right: float) -> void:
-	ui.add_child(button)
-	button.anchor_left=.3755 # The middle of the board.
-	button.anchor_right=.3755
-	button.anchor_top=1.0
-	button.anchor_bottom=1.0
-	button.offset_left=left
-	button.offset_right=right
-	button.offset_top=-140
-	button.offset_bottom=-92
-	button.text=text
-	button.focus_mode=Control.FOCUS_NONE
-	button.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
-	button.add_theme_font_override('font',preload('res://Gowun.ttf'))
-	button.add_theme_font_size_override('font_size',19)
-	Kit.dress(button)
-
-func _refresh_page_controls(pages: int) -> void:
-	var shown: bool = screen=='bag' and pages>1
-	if is_instance_valid(page_prev): page_prev.visible=shown
-	if is_instance_valid(page_next): page_next.visible=shown
-	if is_instance_valid(page_info): page_info.visible=shown
-	if not shown:
-		return
-	page_prev.disabled=_library_page<=0
-	page_next.disabled=_library_page>=pages-1
-	page_info.text='%d / %d' % [_library_page+1,pages]
-
-func _page_zone_at(position: Vector2) -> int:
-	if screen!='bag' or _library_pages()<=1:
-		return 0
-	if page_prev.visible and page_prev.get_global_rect().has_point(position):
-		return -1
-	if page_next.visible and page_next.get_global_rect().has_point(position):
-		return 1
-	return 0
-
-func _route_library_pages(e: InputEvent) -> bool:
-	if screen!='bag':
-		return false
-	var pages := _library_pages()
-	if pages<=1:
-		_page_touch_index=-1
-		_page_emulated_down=false
-		return false
-	if e is InputEventKey:
-		if not e.pressed or e.echo or e.ctrl_pressed or e.alt_pressed or e.meta_pressed:
-			return false
-		var code: int = e.keycode
-		var physical: int = e.physical_keycode
-		if code in [KEY_LEFT,KEY_PAGEUP] or physical in [KEY_LEFT,KEY_PAGEUP,KEY_A]:
-			_turn_library_page(-1)
-			get_viewport().set_input_as_handled()
-			return true
-		if code in [KEY_RIGHT,KEY_PAGEDOWN] or physical in [KEY_RIGHT,KEY_PAGEDOWN,KEY_D]:
-			_turn_library_page(1)
-			get_viewport().set_input_as_handled()
-			return true
-		return false
-	if e is InputEventScreenTouch:
-		if e.pressed:
-			var zone := _page_zone_at(e.position)
-			if zone!=0:
-				_page_touch_index=e.index
-				if not _page_emulated_down:
-					_turn_library_page(zone)
-				get_viewport().set_input_as_handled()
-				return true
-			return false
-		if e.index==_page_touch_index:
-			_page_touch_index=-1
-			get_viewport().set_input_as_handled()
-			return true
-		return false
-	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
-		var zone := _page_zone_at(e.position)
-		if e.device==InputEvent.DEVICE_ID_EMULATION:
-			if zone!=0 or _page_touch_index>=0 or _page_emulated_down:
-				if e.pressed:
-					if not _page_emulated_down and _page_touch_index<0 and zone!=0:
-						_turn_library_page(zone)
-					_page_emulated_down=true
-				else:
-					_page_emulated_down=false
-				get_viewport().set_input_as_handled()
-				return true
-			return false
-		if zone!=0:
-			if e.pressed:
-				_turn_library_page(zone)
-			get_viewport().set_input_as_handled()
-			return true
-		return false
-	return false
 ## The rod is in sight only on the play screen, in a hand that holds one.
 func show_rod() -> void:
 	gear.rod.visible=screen=='play' and camp.hand>=0
@@ -1183,6 +999,7 @@ func _begin_play_pointer(capture_click: bool) -> void:
 
 func _show_pointer_help(capture_unavailable: bool = false) -> void:
 	_pointer_help_until=Time.get_ticks_msec()+4500
+	pointer_help.reset_size.call_deferred()
 	if pointer.mode=='pending':
 		pointer_help.text='마우스를 고정하는 중…'
 	elif capture_unavailable:
@@ -1554,7 +1371,8 @@ func _input(e):
 	if screen=='gear':
 		if tackle_bench.handle_input(e): get_viewport().set_input_as_handled()
 		return
-	if screen=='bag' and _route_library_pages(e):
+	if screen=='bag':
+		if bag_page.handle_input(e): get_viewport().set_input_as_handled()
 		return
 	if e is InputEventScreenTouch and e.pressed:
 		_pointer_touch=true
@@ -1694,9 +1512,6 @@ func _input(e):
 
 func _notification(what):
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
-		if screen=='bag':
-			_page_touch_index=-1
-			_page_emulated_down=false
 		if screen=='play': menu('pause')
 		elif screen in ['tank','shop']:
 			_clear_aquarium_focus()
@@ -1844,7 +1659,11 @@ func _process(_dt):
 		station_shop.set_offered(_can_open_shop())
 	_refresh_lesson()
 	sign_prompt.visible=_near_travel_sign()
-	if sign_prompt.visible: sign_prompt.text='여기를 눌러 다른 낚시터로 가기' if _pointer_touch else 'E  다른 낚시터로 가기'
+	if sign_prompt.visible:
+		sign_prompt.text='여기를 눌러 다른 낚시터로 가기' if _pointer_touch else '[ E ]  다른 낚시터로 가기'
+		var plate: Control=sign_prompt.get_node('Plate')
+		plate.size=Vector2(sign_prompt.get_minimum_size().x+36.0,sign_prompt.size.y+8.0)
+		plate.position=(sign_prompt.size-plate.size)*.5
 	if screen!='play':
 		ring_time+=_dt
 		w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))

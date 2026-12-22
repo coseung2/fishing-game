@@ -9,8 +9,9 @@ const HookRig := preload("res://assets/HookRig.gd")
 const MINNOW := .046
 
 
-## A round body through points whose thickness changes along it.
-static func _body(parent: Node3D, points: Array, thick: Callable, skin: Material, sides := 14) -> void:
+## A round body through points whose thickness changes along it. flat: how
+## thick it is across (Y) for its width; tint: its colour along the length.
+static func _body(parent: Node3D, points: Array, thick: Callable, skin: Material, sides := 14, flat := 1.0, tint := Callable()) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(0)
@@ -23,11 +24,12 @@ static func _body(parent: Node3D, points: Array, thick: Callable, skin: Material
 		var ring := []
 		for j in sides:
 			var a := TAU * j / sides
-			ring.append(points[i] + (side * cos(a) + up * sin(a)) * r)
+			ring.append(points[i] + (side * cos(a) + up * sin(a) * flat) * r)
 		rings.append(ring)
 	for i in rings.size() - 1:
 		for j in sides:
 			for c in [[0, 0], [0, 1], [1, 0], [1, 0], [0, 1], [1, 1]]:
+				if tint.is_valid(): st.set_color(tint.call((i + c[0]) / float(rings.size() - 1)))
 				st.add_vertex(rings[i + c[0]][(j + c[1]) % sides])
 	st.index()
 	st.generate_normals()
@@ -101,7 +103,14 @@ static func build(kind: String, size: int, fish: Callable) -> Node3D:
 			var mid: Vector3 = small.basis * bounds.get_center()
 			small.position = Vector3(gape * .5, bounds.size[bounds.size.min_axis_index()] * .5 * full, long + gape * .5) - mid
 		"shrimp":
-			var shell := _skin("6e5a48", .34, .6)
+			# Glassy shell with the flesh showing through.
+			var shell := _skin("ffffff", .26, .9)
+			shell.vertex_color_use_as_albedo = true
+			shell.normal_scale = .35
+			shell.backlight_enabled = true
+			shell.backlight = Color("6b4a35")
+			var fine := _skin("7a5b45", .30, .6)
+			fine.normal_enabled = false
 			var back := []
 			for i in 13:
 				var a := -.55 + 2.5 * i / 12.0
@@ -110,14 +119,21 @@ static func build(kind: String, size: int, fish: Callable) -> Node3D:
 			var through: Vector3 = Vector3(gape * .5, .0035, long + gape * .5) - _smooth(back, .0007)[-6]
 			var spine := _smooth(back.map(func(at: Vector3) -> Vector3: return at + through), .0007)
 			var heart := Vector3(gape * .5 - .001, .0035, long + .0045) + through
+			# The head's one shield, then six rings, each lapping over the next.
+			var ring := func(u: float) -> float: return fposmod((u - .36) / .64 * 6.0, 1.0)
 			_body(made, spine, func(u: float) -> float:
-				# Head thick, tail thin, a ridge at each of the rings.
-				return lerpf(.0036, .0013, pow(u, 1.2)) * (1.0 + .10 * absf(sin(u * PI * 7.0))) * smoothstep(-.10, .12, u), shell)
+				var bulk := lerpf(.0036, .0012, pow(clampf((u - .15) / .85, 0.0, 1.0), 1.15))
+				if u < .36: return bulk * sqrt(clampf(u / .20, .012, 1.0)) * (1.05 if u > .32 else 1.0)
+				return bulk * lerpf(.90, 1.09, smoothstep(0.0, .85, ring.call(u))) , shell, 26, .82, func(u: float) -> Color:
+				var base := Color("8d7a62").lerp(Color("a0703f"), smoothstep(.75, 1.0, u))
+				var edge: float = smoothstep(.70, .95, ring.call(u)) if u >= .36 else smoothstep(.30, .36, u) * .8
+				return base.lerp(Color("4a3527"), edge * .75).srgb_to_linear())
 			var end: Vector3 = spine[-1]
 			var out: Vector3 = (end - spine[-4]).normalized()
-			for k in [-1, 0, 1]:
-				var way := out.rotated(Vector3.UP, k * .45)
-				_body(made, [end, end + way * .0022, end + way * .0045, end + way * .0056], func(u: float) -> float: return .0004 + .0009 * sin(PI * clampf(u, .05, .97)), shell, 8)
+			for k in [-2, -1, 0, 1, 2]:
+				var way := out.rotated(Vector3.UP, k * .30)
+				var far := .0062 if k != 0 else .0050
+				_body(made, _smooth([end - out * .0008, end + way * far * .4, end + way * far * .8, end + way * far], .0003), func(u: float) -> float: return .0002 + .0011 * sin(PI * clampf(u, .03, .985)), shell, 12, .22, func(u: float) -> Color: return Color("a0703f").lerp(Color("5a2d1c"), u).srgb_to_linear())
 			var head: Vector3 = spine[0]
 			var ahead: Vector3 = (head - spine[4]).normalized()
 			var black: Material = Props.finish("120e0c", .15, 0.0)
@@ -128,14 +144,25 @@ static func build(kind: String, size: int, fish: Callable) -> Node3D:
 				ball.height = .0014
 				eye.mesh = ball
 				eye.material_override = black
-				eye.position = head + Vector3(0, .0016 * k + .0008, 0)
+				eye.position = spine[4] + Vector3(0, .0017 * k, 0) + (spine[4] - heart).normalized() * .0011
 				made.add_child(eye)
 				var bent := ahead.rotated(Vector3.UP, k * .5)
-				Props.bar(made, _smooth([head, head + bent * .008 + Vector3(0, .002, 0), head + bent.rotated(Vector3.UP, k * .7) * .020 - Vector3(0, .002, 0)]), .00013, shell, 5)
-			for k in 5:
-				var at: Vector3 = spine[int(spine.size() * (.24 + .11 * k))]
-				var inward := (heart - at).normalized()
-				Props.bar(made, [at, at + inward * .0038 - Vector3(0, .0014, 0), at + inward * .0050 - Vector3(0, .0030, 0)], .00022, shell, 5)
+				Props.bar(made, _smooth([head, head + bent * .008 + Vector3(0, .002, 0), head + bent.rotated(Vector3.UP, k * .7) * .020 - Vector3(0, .002, 0)]), .00009, fine, 6)
+			# The spike over the eyes, five pairs of legs, and the swimming feet.
+			var brow := (head - heart).normalized()
+			_body(made, [spine[5] + brow * .0016, head + ahead * .0012 + brow * .0012, head + ahead * .0042 + brow * .0016], func(u: float) -> float: return lerpf(.00055, .00005, u), fine, 8)
+			for side in [-1.0, 1.0]:
+				for k in 5:
+					var at: Vector3 = spine[int(spine.size() * (.13 + .045 * k))]
+					var inward := (heart - at).normalized()
+					var lean := inward.rotated(Vector3.UP, .55 - k * .22)
+					at += inward * .0022 + Vector3(0, side * .0012, 0)
+					Props.bar(made, _smooth([at, at + lean * .0026 + Vector3(0, side * .0016, 0), at + lean * .0050 + Vector3(0, side * .0010, 0), at + lean * .0068 + ahead * .0010], .0004), .00016, fine, 7)
+				for k in 5:
+					var at: Vector3 = spine[int(spine.size() * (.42 + .105 * k))]
+					var inward := (heart - at).normalized()
+					at += inward * (.0024 - .0003 * k) + Vector3(0, side * .0006, 0)
+					_body(made, [at, at + inward * .0010, at + inward * .0021 + Vector3(0, side * .0004, 0), at + inward * .0028], func(u: float) -> float: return .0002 + .0005 * sin(PI * clampf(u, .05, .97)), fine, 8, .5)
 		_:
 			var meat := _skin("6b2f29", .46, .35)
 			meat.normal_scale = 1.6

@@ -1,6 +1,6 @@
 extends Control
 const FONT=preload('res://Gowun.ttf')
-const SEA=Color('34b39a')
+const SEA=Color('74d3b4')
 const SUN=Color('d68917')
 const RED=Color('ea4a35')
 const DARK=Color('07181de3')
@@ -50,10 +50,10 @@ func _ready():
 	conditions_label.add_theme_font_override('font',FONT)
 	conditions_label.add_theme_font_size_override('font_size',18)
 	conditions_label.add_theme_color_override('font_color',WHITE)
-	# An enamel plate: the place on top, the hour and weather under it.
+	# The place on top, the hour and weather under it.
 	var pill:=Kit.skin('tin')
 	pill.content_margin_left=62
-	pill.content_margin_bottom=9
+	pill.content_margin_bottom=6
 	conditions_label.add_theme_stylebox_override('normal',pill)
 	conditions_label.accessibility_name='시각과 날씨와 물때'
 	conditions_label.hide()
@@ -66,9 +66,9 @@ func _ready():
 	place_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	place_label.add_theme_font_override('font',FONT)
 	place_label.add_theme_font_size_override('font_size',15)
-	place_label.add_theme_color_override('font_color',Color('ffd38c'))
+	place_label.add_theme_color_override('font_color',Kit.GOLD)
 	conditions_label.add_child(place_label)
-	place_label.position=Vector2(58,7)
+	place_label.position=Vector2(62,4)
 	place_label.size=Vector2(320,20)
 	weather_icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	weather_icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE

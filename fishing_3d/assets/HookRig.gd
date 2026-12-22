@@ -15,29 +15,28 @@ static func build(size: int) -> Node3D:
 	var long: float = shape[0] * .001
 	var gape: float = shape[1] * .001
 	var wire: float = shape[2] * .0005
-	var steel = Props.finish("5d6469", .24, .92)
+	var steel = load("res://assets/TackleFinish.gd").of("steel")
 	var bend := gape * .5
 	var path := [Vector3(0, 0, .0004), Vector3(0, 0, long * .5), Vector3(0, 0, long)]
-	for i in range(1, 15):
-		var a := PI * i / 14.0
+	for i in range(1, 49):
+		var a := PI * i / 48.0
 		# Round at the back, drawn in a little towards the point.
 		path.append(Vector3(bend - cos(a) * bend, 0, long + sin(a) * bend * 1.12))
-	path.append(Vector3(gape * .985, 0, long - gape * .28))
-	Props.bar(made, path, wire, steel, 12)
-	# The point, ground long, and the barb raised inside it.
-	Props.bar(made, [path[-1], Vector3(gape * .955, 0, long - gape * .46)], wire * .80, steel, 12)
-	Props.bar(made, [Vector3(gape * .955, 0, long - gape * .46), Vector3(gape * .93, 0, long - gape * .62)], wire * .52, steel, 12)
-	Props.bar(made, [Vector3(gape * .93, 0, long - gape * .62), Vector3(gape * .915, 0, long - gape * .74)], wire * .22, steel, 10)
-	Props.bar(made, [Vector3(gape * .965, 0, long - gape * .52), Vector3(gape * .86, 0, long - gape * .30)], wire * .34, steel, 8)
+	Props.bar(made, path, wire, steel, 14)
+	# The point, ground to nothing, and the barb cut up out of its inside.
+	var from: Vector3 = path[-1]
+	_spike(made, [from, from + Vector3(-gape * .02, 0, -gape * .30), from + Vector3(-gape * .055, 0, -gape * .78)], wire, .34, steel)
+	var root := from + Vector3(-gape * .035, 0, -gape * .50)
+	_spike(made, [root + Vector3(wire * .2, 0, -wire * .6), root + Vector3(-gape * .055, 0, gape * .09), root + Vector3(-gape * .125, 0, gape * .24)], wire * .62, .0, steel)
 	# The spade end, beaten flat, and the leader whipped below it.
 	var spade := MeshInstance3D.new()
 	var flat := SphereMesh.new()
-	flat.radius = wire * 2.1
-	flat.height = wire * 4.2
+	flat.radius = wire * 1.75
+	flat.height = wire * 3.5
 	flat.radial_segments = 20
 	flat.rings = 10
 	spade.mesh = flat
-	spade.scale = Vector3(1, .34, 1)
+	spade.scale = Vector3(1, .32, 1.7)
 	spade.position.z = wire * 1.2
 	spade.material_override = steel
 	made.add_child(spade)
@@ -51,3 +50,34 @@ static func build(size: int) -> Node3D:
 	made.set_meta("line", line)
 	made.set_meta("long", long)
 	return made
+
+
+## A round spike through points, full thickness for the first part of its
+## length and then drawn out to a point.
+static func _spike(parent: Node3D, points: Array, thick: float, whole: float, skin: Material) -> void:
+	var curve := Curve3D.new()
+	curve.bake_interval = .00012
+	for at: Vector3 in points: curve.add_point(at)
+	var line := curve.get_baked_points()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	var rings := []
+	for i in line.size():
+		var u := i / float(line.size() - 1)
+		var along := (line[mini(i + 1, line.size() - 1)] - line[maxi(i - 1, 0)]).normalized()
+		var side := along.cross(Vector3.UP).normalized()
+		var up := side.cross(along)
+		var r := thick * maxf(.03, sqrt(clampf((1.0 - u) / (1.0 - whole), 0.0, 1.0)))
+		var ring := []
+		for j in 14: ring.append(line[i] + (side * cos(TAU * j / 14.0) + up * sin(TAU * j / 14.0)) * r)
+		rings.append(ring)
+	for i in rings.size() - 1:
+		for j in 14:
+			for c in [[0, 0], [1, 1], [1, 0], [0, 0], [0, 1], [1, 1]]: st.add_vertex(rings[i + c[0]][(j + c[1]) % 14])
+	st.index()
+	st.generate_normals()
+	var one := MeshInstance3D.new()
+	one.mesh = st.commit()
+	one.material_override = skin
+	parent.add_child(one)

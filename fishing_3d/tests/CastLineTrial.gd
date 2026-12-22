@@ -304,7 +304,7 @@ func exercise_roller() -> void:
 		attached = attached and gear._last_exit.is_equal_approx(reel.line_exit())
 		on_knob = on_knob and gear.hands.left.visible and _pinch_gap(gear.hands) < .030
 		for j in gear._guide_eyes.size():
-			var eye: MeshInstance3D = gear._guide_eyes[j]
+			var eye: Node3D = gear._guide_eyes[j]
 			var contact := eye.to_local(gear.rod.to_global(gear._thread_path[j+1]))
 			in_guides = in_guides and absf(contact.y) < .00001 and contact.length() <= gear._guide_limits[j]+.00001
 	check(in_guides, "winding stays inside all six guide bores")

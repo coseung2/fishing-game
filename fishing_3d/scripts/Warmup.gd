@@ -11,7 +11,7 @@ extends Node
 
 const Fidelity := preload("res://maps/Fidelity.gd")
 const Catalog := preload("res://scripts/data/SanbitCatchProfile.gd")
-const SHEETS := ["res://ui/kit/", "res://ui/art/"]
+const SHEETS := ["res://ui/art/"]
 ## Metres under the lowest bed a place has, ahead of the eye.
 const BELOW := 14.0
 const FRAMES := 6

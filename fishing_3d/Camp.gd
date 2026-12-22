@@ -174,7 +174,7 @@ func _kit(slot: int) -> Node3D:
 	gear.tip.add_child(bell)
 	var alarm := BiteAlarm.build(slot)
 	stand.add_child(alarm)
-	alarm.position = RodStand.seat() * Vector3(0, -.0125, RodStand.FORK_AT)
+	alarm.position = RodStand.seat() * Vector3(0, -RodStand.BLANK, RodStand.FORK_AT)
 	var bell_sound := AudioStreamPlayer3D.new()
 	bell_sound.unit_size = 2.6
 	bell_sound.max_distance = 16.0

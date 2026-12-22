@@ -1,0 +1,69 @@
+extends Node
+## Small pictures of single pieces of tackle for the list: each drawn once
+## from its own model (TackleItems) and kept.
+signal ready_for(key: String)
+
+const Items := preload("res://assets/TackleItems.gd")
+const SIZE := Vector2i(176, 176)
+
+var _made := {}
+var _queue: Array = []
+var _view: SubViewport
+var _eye: Camera3D
+
+
+static func key_of(id: StringName, state: Dictionary) -> String:
+	match id:
+		&"rig": return "rig:lure" if state.rig == "lure" else "rig:float"
+		&"bait": return "bait:%s" % ("lure" if state.rig == "lure" else state.bait)
+		&"alarm": return "alarm:%s" % state.alarm
+		&"line": return "line:%s" % state.strong
+	return String(id)
+
+
+func picture(key: String) -> Texture2D:
+	return _made.get(key)
+
+
+func want(id: StringName, state: Dictionary, fish: Callable) -> void:
+	var key := key_of(id, state)
+	if _made.has(key) or DisplayServer.get_name() == "headless" or _queue.any(func(job: Array) -> bool: return job[0] == key): return
+	_queue.append([key, id, state.duplicate(), fish])
+	if _queue.size() == 1: _work()
+
+
+func _work() -> void:
+	if _view == null:
+		_view = SubViewport.new()
+		_view.size = SIZE * 2
+		_view.own_world_3d = true
+		_view.transparent_bg = true
+		_view.msaa_3d = Viewport.MSAA_8X
+		_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(_view)
+		Items.studio(_view)
+		_eye = Camera3D.new()
+		_view.add_child(_eye)
+		_eye.projection = Camera3D.PROJECTION_ORTHOGONAL
+		_eye.current = true
+		# The mirrored sky takes a few frames to be ready.
+		for i in 10: await get_tree().process_frame
+	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	while not _queue.is_empty():
+		var job: Array = _queue[0]
+		var item := Items.build(job[1], job[2], job[3])
+		_view.add_child(item)
+		# A thing as thin as a rod or a hook would be a hair at this size.
+		if job[1] == &"rod": item.get_child(0).scale = Vector3(3.0, 3.0, 1)
+		Items.frame(_eye, item, job[1], float(SIZE.x) / SIZE.y, Vector2(.94, .90))
+		for i in 2: await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		if not is_inside_tree(): return
+		var shot := _view.get_texture().get_image()
+		shot.resize(SIZE.x, SIZE.y, Image.INTERPOLATE_LANCZOS)
+		shot.generate_mipmaps()
+		_made[job[0]] = ImageTexture.create_from_image(shot)
+		item.queue_free()
+		_queue.pop_front()
+		ready_for.emit(job[0])
+	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
