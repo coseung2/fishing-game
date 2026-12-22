@@ -37,6 +37,9 @@ uniform float clearcoat=.45; // The body's wet coat.
 // gloss changes from one scale to the next.
 uniform float scale_anisotropy=.35;
 uniform float scale_gloss_spread=.3;
+// Among others in a tank: 1 in the light, being looked at; -1 in the shade
+// beside the one that is; 0 neither.
+uniform float regard=0.;
 uniform float eye=0.; // 1 on the eyes: a hard wet glint.
 // Integer arithmetic: a float hash can round differently in neighbouring cells
 // on some GPUs and draw a hard edge between them.
@@ -141,4 +144,15 @@ void fragment(){
 	// Fins are a membrane between rays: the sun behind them lights them up.
 	BACKLIGHT=c.rgb*fin_glow*fin;
 #endif
+	if(regard!=0.){
+		// Lit from above and in front, or left dim and a little grey.
+		float lit=max(regard,0.),shade=max(-regard,0.);
+		float up=.5+.5*dot(n,normalize((VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz));
+		vec3 dim=mix(ALBEDO,vec3(dot(ALBEDO,LUMA)),.35*shade);
+		ALBEDO=dim*(1.-.55*shade);
+		EMISSION=mix(EMISSION,vec3(dot(EMISSION,LUMA)),.35*shade)*(1.-.62*shade)*(1.+.22*lit)+c.rgb*vec3(1.,.88,.66)*lit*.34*up;
+		// A warm edge all round it, and through the thin fins.
+		float brim=pow(1.-clamp(dot(n,VIEW),0.,1.),1.8);
+		EMISSION+=vec3(1.,.70,.32)*lit*(brim*(1.-fin)*.95+c.rgb*fin*.55);
+	}
 }

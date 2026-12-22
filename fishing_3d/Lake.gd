@@ -709,8 +709,8 @@ func _setup_log_panel() -> void:
 	ui.add_child(log_panel)
 	log_panel.anchor_left=.5
 	log_panel.anchor_right=.5
-	log_panel.anchor_top=.12
-	log_panel.anchor_bottom=.12
+	log_panel.anchor_top=.10
+	log_panel.anchor_bottom=.10
 	log_panel.grow_horizontal=Control.GROW_DIRECTION_BOTH
 	log_panel.hide()
 

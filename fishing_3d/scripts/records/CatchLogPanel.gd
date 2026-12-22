@@ -15,7 +15,7 @@ var _lines := VBoxContainer.new()
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(520, 0)
+	custom_minimum_size = Vector2(680, 0)
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override(&"separation", 8)
 	_title.add_theme_font_size_override(&"font_size", 24)

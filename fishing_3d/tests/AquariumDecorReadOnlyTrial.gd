@@ -203,10 +203,15 @@ func _exercise_read_only() -> void:
 	_mouse(toggle.get_global_rect().get_center())
 	await process_frame
 	_ok(decor.is_editing() and message.text == REASON, "ordinary click still opens the actual decoration panel")
+	# The press on the passive notice went through to the tank behind it, so the
+	# view is close up: Esc closes the panel, steps back to the row, and leaves.
 	_tap(KEY_ESCAPE)
+	_ok(lake.aquarium.mode == &"close" and not decor.is_editing(), "first Esc closes the decoration panel only")
+	_tap(KEY_ESCAPE)
+	_ok(lake.aquarium.mode == &"row" and lake.screen == "tank", "second Esc steps back to the row of tanks")
 	_tap(KEY_ESCAPE)
 	_ok(lake.screen == "pause" and root.get_camera_3d() == lake.p.eye
-		and (notice == null or not notice.is_visible_in_tree()), "second Esc restores ordinary lake camera; no notice leaks")
+		and (notice == null or not notice.is_visible_in_tree()), "third Esc restores ordinary lake camera; no notice leaks")
 	lake.menu("tank")
 	await process_frame
 	_ok(not decor.is_editing() and notice != null and notice.is_visible_in_tree()

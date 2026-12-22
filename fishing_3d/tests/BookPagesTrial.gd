@@ -278,7 +278,7 @@ func test_nine_species() -> void:
 	tap(KEY_RIGHT)
 	check(lake.fish_book.picked == 1 and lake.fish_book._name.text == "중위도 잉어" and lake.fish_book._record.text.contains("47.3 cm     2마리"), "right key picks the next fish")
 	tap(KEY_RIGHT)
-	check(lake.fish_book.picked == 2 and lake.fish_book._name.text == "미발견" and lake.fish_book._table.get_child_count() == 6
+	check(lake.fish_book.picked == 2 and lake.fish_book._name.text == "미발견" and lake.fish_book._table.get_child_count() == 14
 		and lake.fish_book._places.get_child_count() > 0, "a fish not met keeps its name but not its fishing notes")
 	tap(KEY_DOWN)
 	check(lake.fish_book.picked == 7, "down picks the one below")
@@ -427,6 +427,30 @@ func test_every_page() -> void:
 	enter_play()
 	tap(KEY_J)
 	var shown = lake.fish_book
+	root.size = Vector2i(1280, 720)
+	await process_frame
+	await process_frame
+	# The five filter buttons and the first row of cells share the same columns.
+	var filters: Array = []
+	for id: StringName in [&"all", &"here", &"met", &"unmet", &"tank"]:
+		filters.append(shown._filters.get(id))
+	check(filters.all(func(b): return b != null), "five filters including the aquarium")
+	var row: Array = shown._grid.get_children().slice(0, 5)
+	check(filters.size() == 5 and row.size() == 5, "five columns of filters and cells")
+	var lined := true
+	for i in 5:
+		var a: Rect2 = filters[i].get_global_rect()
+		var b: Rect2 = row[i].get_global_rect()
+		lined = lined and absf(a.position.x - b.position.x) <= 1.0 and absf(a.end.x - b.end.x) <= 1.0
+	check(lined, "filter buttons and first-row cells share left and right edges")
+	var back: Button = shown.find_child("Back", true, false)
+	var last: Rect2 = row[4].get_global_rect()
+	check(absf(back.size.x - last.size.x) <= 1.0 and absf(back.get_global_rect().end.x - last.end.x) <= 1.0,
+		"the back button is the fifth column's width and right edge")
+	click(shown._filters[&"tank"])
+	check(shown.filter == &"tank" and shown._rows == Array(range(0, catalog.size(), 9), TYPE_INT, &"", null),
+		"the aquarium filter keeps only fish kept in a tank")
+	shown.show_filter(&"all")
 	var tallest := 0.0
 	var clipped := ""
 	for i in catalog.size():

@@ -17,6 +17,9 @@ const Portraits := preload("res://ui/FishPortraits.gd")
 const Facts := preload("res://scripts/aquarium/AquariumFishFacts.gd")
 const FishCard := preload("res://scripts/aquarium/AquariumFishCard.gd")
 
+const NAME_LINE := 26
+const PLATE_BUTTON := 112.0
+const ROW_GAP := 8
 const ROW := &"row"
 const CLOSE := &"close"
 const EDIT := &"edit"
@@ -757,7 +760,7 @@ func _open_panel(kind: StringName, title: String) -> VBoxContainer:
 	mode = kind
 	_panel = PanelContainer.new()
 	_panel.name = &"AquariumPanel"
-	_panel.add_theme_stylebox_override(&"panel", Kit.roomy("board", Vector2(40, 30)))
+	_panel.add_theme_stylebox_override(&"panel", Kit.skin("board"))
 	# Beside the tank in a wide window, under it in a tall one.
 	var wide := room.wide()
 	_panel_holder.anchor_left = 0.56 if wide else 0.0
@@ -767,7 +770,9 @@ func _open_panel(kind: StringName, title: String) -> VBoxContainer:
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override(&"separation", 10)
 	_panel.add_child(body)
-	body.add_child(_line(title, 24, Kit.CREAM))
+	var heading := _line(title, NAME_LINE, Kit.CREAM, HORIZONTAL_ALIGNMENT_LEFT)
+	heading.add_theme_font_override(&"font", Kit.BOLD)
+	body.add_child(heading)
 	_refresh_ui()
 	return body
 
@@ -793,7 +798,7 @@ func open_rename() -> void:
 	field.custom_minimum_size = Vector2(360, 52)
 	field.context_menu_enabled = false
 	field.add_theme_font_override(&"font", Kit.FONT)
-	field.add_theme_font_size_override(&"font_size", 24)
+	field.add_theme_font_size_override(&"font_size", 17)
 	field.add_theme_stylebox_override(&"normal", Kit.roomy("slip", Vector2(24, 10)))
 	field.add_theme_stylebox_override(&"focus", StyleBoxEmpty.new())
 	field.add_theme_color_override(&"font_selected_color", Kit.INK)
@@ -815,7 +820,7 @@ func open_remove() -> void:
 	if mode != ROW or not _sidecar.can_remove(_shown, _current_id):
 		return
 	var body := _open_panel(REMOVE, "%s를 치울까요?" % Tanks.label_of(_shown, _index))
-	body.add_child(_line("물고기 기록은 그대로 남아요.", 20, Kit.CREAM))
+	body.add_child(_line("물고기 기록은 그대로 남아요.", 17, Kit.CREAM, HORIZONTAL_ALIGNMENT_LEFT))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override(&"separation", 8)
 	row.add_child(_button("치우기", remove_tank, 176))
@@ -825,15 +830,11 @@ func open_remove() -> void:
 
 # --- Screen furniture ---------------------------------------------------------
 
-func _line(text: String, size: int, color: Color) -> Label:
+func _line(text: String, size: int, color: Color, align := HORIZONTAL_ALIGNMENT_CENTER) -> Label:
 	var label := Label.new()
 	label.text = text
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override(&"font_size", size)
-	label.add_theme_color_override(&"font_color", color)
-	label.add_theme_color_override(&"font_shadow_color", Color("151827cb"))
-	label.add_theme_constant_override(&"shadow_offset_y", 2)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.horizontal_alignment = align
+	Kit.words(label, size, color)
 	return label
 
 
@@ -841,7 +842,7 @@ func _button(text: String, action: Callable, width := 0.0, sheet := "wood") -> B
 	var button := Button.new()
 	button.text = text
 	button.custom_minimum_size = Vector2(width, 50)
-	button.add_theme_font_size_override(&"font_size", 20)
+	button.add_theme_font_size_override(&"font_size", 17)
 	Kit.dress(button, sheet)
 	if action.is_valid():
 		button.pressed.connect(action)
@@ -863,7 +864,7 @@ func _build_ui() -> void:
 	_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var theme := Theme.new()
 	theme.default_font = Kit.FONT
-	theme.default_font_size = 20
+	theme.default_font_size = 17
 	_ui.theme = theme
 
 	_header = PanelContainer.new()
@@ -878,7 +879,9 @@ func _build_ui() -> void:
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	picture.custom_minimum_size = Vector2(44, 44)
 	head.add_child(picture)
-	head.add_child(_line("나의 수족관", 30, Kit.CREAM))
+	var name_plate := _line("나의 수족관", 32, Kit.CREAM)
+	name_plate.add_theme_font_override(&"font", Kit.BOLD)
+	head.add_child(name_plate)
 	_header.add_child(head)
 	_ui.add_child(_header)
 
@@ -900,13 +903,13 @@ func _build_ui() -> void:
 	for arrow: Button in [_previous, _next]:
 		arrow.custom_minimum_size = Vector2(76, 76)
 		arrow.size = Vector2(76, 76)
-		arrow.add_theme_font_size_override(&"font_size", 34)
+		arrow.add_theme_font_size_override(&"font_size", 30) # A sign, not a word.
 		arrow.focus_mode = Control.FOCUS_ALL
 		_ui.add_child(arrow)
 
 	_bottom = VBoxContainer.new()
 	_bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_bottom.add_theme_constant_override(&"separation", 8)
+	_bottom.add_theme_constant_override(&"separation", ROW_GAP)
 	_bottom.alignment = BoxContainer.ALIGNMENT_END
 	_ui.add_child(_bottom)
 	_bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -915,7 +918,7 @@ func _build_ui() -> void:
 	_bottom.offset_right = -20.0
 	_bottom.offset_bottom = -14.0
 
-	_toast = _line("", 20, Kit.GOLD)
+	_toast = _line("", 17, Kit.GOLD)
 	_toast.name = &"AquariumToast"
 	_toast.hide()
 	_bottom.add_child(_toast)
@@ -930,34 +933,34 @@ func _build_ui() -> void:
 	_tray.name = &"AquariumTray"
 	_tray.alignment = FlowContainer.ALIGNMENT_CENTER
 	_tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tray.add_theme_constant_override(&"h_separation", 8)
-	_tray.add_theme_constant_override(&"v_separation", 8)
+	_tray.add_theme_constant_override(&"h_separation", ROW_GAP)
+	_tray.add_theme_constant_override(&"v_separation", ROW_GAP)
 	_tray.hide()
 	_bottom.add_child(_tray)
 	_plate = PanelContainer.new()
 	_plate.name = &"AquariumPlate"
-	_plate.add_theme_stylebox_override(&"panel", StyleBoxEmpty.new()) # Straight on the cabinet.
+	_plate.add_theme_stylebox_override(&"panel", Kit.skin("plank"))
 	_plate.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_plate.custom_minimum_size.x = 480
 	_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var lines := VBoxContainer.new()
 	lines.add_theme_constant_override(&"separation", 0)
-	_name_line = _line("", 30, Kit.CREAM)
-	_count_line = _line("", 20, Kit.CREAM_SOFT)
+	_name_line = _line("", NAME_LINE, Kit.CREAM)
+	_name_line.add_theme_font_override(&"font", Kit.BOLD)
+	_count_line = _line("", 14, Kit.CREAM_SOFT)
 	lines.add_child(_name_line)
 	lines.add_child(_count_line)
 	var plate_row := HBoxContainer.new()
 	plate_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	plate_row.add_theme_constant_override(&"separation", 14)
+	plate_row.add_theme_constant_override(&"separation", ROW_GAP)
 	var balance := Control.new() # Keeps the name in the middle of the plate.
-	balance.custom_minimum_size.x = 96
+	balance.custom_minimum_size.x = PLATE_BUTTON
 	balance.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plate_row.add_child(balance)
 	lines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	plate_row.add_child(lines)
-	_rename_button = _button("이름 바꾸기", open_rename, 96, "leather")
-	_rename_button.custom_minimum_size.y = 40
-	_rename_button.add_theme_font_size_override(&"font_size", 15)
+	_rename_button = _button("이름 바꾸기", open_rename, PLATE_BUTTON, "leather")
+	_rename_button.custom_minimum_size.y = 38
 	_rename_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	plate_row.add_child(_rename_button)
 	_plate.add_child(plate_row)
@@ -966,14 +969,15 @@ func _build_ui() -> void:
 	_tools = HFlowContainer.new()
 	_tools.alignment = FlowContainer.ALIGNMENT_CENTER
 	_tools.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tools.add_theme_constant_override(&"h_separation", 8)
-	_tools.add_theme_constant_override(&"v_separation", 6)
+	_tools.add_theme_constant_override(&"h_separation", ROW_GAP)
+	_tools.add_theme_constant_override(&"v_separation", ROW_GAP)
 	_bottom.add_child(_tools)
 	_closer = _button("가까이 보기", look_closer, 158)
 	_tools.add_child(_closer)
 	_decorate = _decor.dock_toggle(_tools)
 	_decorate.custom_minimum_size = Vector2(158, 50)
 	_decorate.size_flags_horizontal = Control.SIZE_FILL
+	_decorate.add_theme_font_size_override(&"font_size", 17)
 	Kit.dress(_decorate)
 	_move_button = _button("물고기 살펴보기", open_fish, 178)
 	_tools.add_child(_move_button)

@@ -73,6 +73,8 @@ def scaled(x, size):
 
 # White paper from the generator, warmed to the big sheet's cream.
 WARM = {'slip': (1.0, .955, .85)}
+# Brown wood: the green screen's cast lingers on the cut edges as olive.
+BROWN = {'wood', 'plank', 'board'}
 
 
 def tone(x, light, colour, contrast):
@@ -87,6 +89,9 @@ def panel(name):
     w, h, pad, light, colour, contrast = PANELS[name]
     x = tone(scaled(cut(FROM / f'p_{name}.png'), (w, h)), light, colour, contrast)
     x[..., :3] *= WARM.get(name, 1.0)
+    if name in BROWN:
+        x[..., 1] = np.minimum(x[..., 1], x[..., 0] * .70)
+        x[..., 2] = np.maximum(x[..., 2], x[..., 0] * .38)
     out = np.zeros((h + pad * 2, w + pad * 2, 4), np.float32)
     lid = np.zeros(out.shape[:2], np.float32)
     drop = max(1, pad // 4)

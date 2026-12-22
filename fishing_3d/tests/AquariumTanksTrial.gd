@@ -247,6 +247,11 @@ func _screen() -> void:
 	aquarium.settle()
 	check(aquarium.mode == &"fish" and aquarium._picked == picked and aquarium._card.visible and aquarium._tray.get_child_count() == 10,
 		"a tap on a fish opens its card and the row of its tank")
+	for i in 12: aquarium.room._animate(0.1)
+	var lit: Node3D = aquarium.room.fish_node(picked)
+	check(lit.position.z > 0.7 and lit.get_meta(&"light", 0.0) == 1.0, "The chosen fish comes forward into the light")
+	check(aquarium._keys().all(func(key: String) -> bool: return key == picked or aquarium.room.fish_node(key).get_meta(&"light", 0.0) == -1.0),
+		"The others fall back into the shade")
 	_key(KEY_RIGHT)
 	check(aquarium._picked != picked and aquarium._card.visible, "the arrows step through the fish")
 	await process_frame

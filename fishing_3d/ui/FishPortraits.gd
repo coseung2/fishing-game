@@ -3,7 +3,9 @@ extends Node
 ## size class and markings, drawn once each off screen and kept as a texture.
 signal ready_for(key: String)
 
-const SIZE := Vector2i(512, 256)
+## Drawn at twice the size it is kept at, so fins cut out per pixel come out
+## with soft edges.
+const SIZE := Vector2i(1024, 512)
 const MOST := 96
 const AHEAD := 4
 const Catalog := preload("res://scripts/data/SanbitCatchProfile.gd")
@@ -67,6 +69,9 @@ func _work() -> void:
 		fish.free()
 		kept.clear()
 		if image != null and not image.is_empty():
+			image = _cropped(image)
+			image.fix_alpha_edges()
+			image.resize(maxi(1, image.get_width() / 2), maxi(1, image.get_height() / 2), Image.INTERPOLATE_BILINEAR)
 			if _made.size() >= MOST:
 				_made.erase(_made.keys()[0])
 			image.generate_mipmaps()
@@ -74,6 +79,16 @@ func _work() -> void:
 		_queue.pop_front()
 		ready_for.emit(job[0])
 	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+
+## Only the fish, with 4% of its size kept as breathing room.
+static func _cropped(image: Image) -> Image:
+	var used := image.get_used_rect()
+	if used.size.x <= 0 or used.size.y <= 0:
+		return image
+	var pad := Vector2i(roundi(used.size.x * .04), roundi(used.size.y * .04))
+	var box := used.grow_individual(pad.x, pad.y, pad.x, pad.y).intersection(Rect2i(Vector2i.ZERO, image.get_size()))
+	return image.get_region(box)
 
 
 ## Start reading what Specimen will load for this fish, off the main thread.

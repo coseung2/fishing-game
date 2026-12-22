@@ -91,6 +91,7 @@ var _line_equip: Button
 var _details: Dictionary = {}
 var _item_cards: Dictionary[String, Control] = {}
 var _card_titles: Array[Label] = []
+var _card_pictures: Array[TextureRect] = []
 var _buttons: Array[Button] = []
 
 
@@ -741,6 +742,7 @@ func _card(id: String, title: String, primary: Button, secondary: Button = null)
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	picture.custom_minimum_size = Vector2(58,58)
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card_pictures.append(picture)
 	row.add_child(picture)
 	var description := VBoxContainer.new()
 	description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -787,7 +789,7 @@ func _build(canvas: CanvasLayer) -> void:
 	_backdrop.hide()
 
 	_panel = PanelContainer.new()
-	_panel.add_theme_stylebox_override(&"panel",Kit.roomy("board",Vector2(34,28)))
+	_panel.add_theme_stylebox_override(&"panel",Kit.skin("board"))
 	_backdrop.add_child(_panel)
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	var base := VBoxContainer.new()
@@ -926,18 +928,24 @@ func _layout() -> void:
 	var physical := get_window().size
 	var scale_hint := clampf(minf(float(physical.x)/maxf(1.0,space.x),float(physical.y)/maxf(1.0,space.y)),.22,1.0)
 	var font_boost := clampf(.62/scale_hint,1.0,2.25) if _touch_layout else 1.0
+	var max_width := clampf(572.0/scale_hint,842.0,1270.0) if _touch_layout else 980.0
+	var max_height := clampf(340.0/scale_hint,590.0,1200.0) if _touch_layout else 660.0
+	var panel_width := minf(max_width, maxf(262.0, space.x - 26.0))
+	var panel_height := minf(max_height, maxf(264.0, space.y - 24.0))
 	# Raw short clients need a smaller fixed ledger/header so the scrollable
 	# catalogue retains room without driving the panel outside the viewport.
 	var compact := space.y < 460.0
+	var narrow := panel_width < 520.0
+	var small := compact or narrow
 	for side in [&"margin_top",&"margin_right",&"margin_bottom",&"margin_left"]:
-		_main_inset.add_theme_constant_override(side,10 if compact else 18)
-	_body.add_theme_constant_override(&"separation",6 if compact else 10)
-	_heading.add_theme_font_size_override(&"font_size",roundi((25 if compact else 34)*font_boost))
-	_subheading.add_theme_font_size_override(&"font_size",roundi((14 if compact else 17)*font_boost))
-	_wallet_caption.add_theme_font_size_override(&"font_size",roundi((16 if compact else 20)*font_boost))
-	_balance.add_theme_font_size_override(&"font_size",roundi((22 if compact else 28)*font_boost))
-	_summary.add_theme_font_size_override(&"font_size",roundi((14 if compact else 17)*font_boost))
-	_status.add_theme_font_size_override(&"font_size",roundi((15 if compact else 19)*font_boost))
+		_main_inset.add_theme_constant_override(side,10 if small else 18)
+	_body.add_theme_constant_override(&"separation",6 if small else 10)
+	_heading.add_theme_font_size_override(&"font_size",roundi((25 if small else 34)*font_boost))
+	_subheading.add_theme_font_size_override(&"font_size",roundi((14 if small else 17)*font_boost))
+	_wallet_caption.add_theme_font_size_override(&"font_size",roundi((16 if small else 20)*font_boost))
+	_balance.add_theme_font_size_override(&"font_size",roundi((22 if small else 28)*font_boost))
+	_summary.add_theme_font_size_override(&"font_size",roundi((14 if small else 17)*font_boost))
+	_status.add_theme_font_size_override(&"font_size",roundi((15 if small else 19)*font_boost))
 	_confirm_details.add_theme_font_size_override(&"font_size",roundi(23*font_boost))
 	_confirm_note.add_theme_font_size_override(&"font_size",roundi(18*font_boost))
 	for card in _card_titles:
@@ -949,20 +957,25 @@ func _layout() -> void:
 	for button in _buttons:
 		button.custom_minimum_size = Vector2(target_width,target_height)
 		button.add_theme_font_size_override(&"font_size",roundi(21*font_boost))
+	if narrow:
+		_back.custom_minimum_size.x = 100.0
+		_back.add_theme_font_size_override(&"font_size",17)
 	if not _touch_layout:
 		_back.custom_minimum_size.y = 42.0 if compact else 51.0
 	else:
 		_prompt.offset_bottom = -65.0
 		_prompt.offset_top = -65.0 - target_height
-	var max_width := clampf(572.0/scale_hint,842.0,1270.0) if _touch_layout else 980.0
-	var max_height := clampf(340.0/scale_hint,590.0,1200.0) if _touch_layout else 660.0
-	var panel_width := minf(max_width, maxf(262.0, space.x - 26.0))
-	var panel_height := minf(max_height, maxf(264.0, space.y - 24.0))
 	_panel.offset_left = -panel_width*.5
 	_panel.offset_right = panel_width*.5
 	_panel.offset_top = -panel_height*.5
 	_panel.offset_bottom = panel_height*.5
 	_cards.columns = 2 if panel_width>=700.0 and (not _touch_layout or panel_width*scale_hint>=490.0) else 1
+	# The board's room leaves a narrow window little width: drop the card
+	# pictures and let the wallet caption wrap so the panel stays on screen.
+	for picture in _card_pictures:
+		picture.visible = not narrow
+	_wallet_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if narrow else TextServer.AUTOWRAP_OFF
+	_balance.clip_text = narrow
 	var dialog_max_width := clampf(360.0/scale_hint,466.0,1240.0) if _touch_layout else 466.0
 	var dialog_max_height := clampf(206.0/scale_hint,282.0,745.0) if _touch_layout else 282.0
 	var dialog_width := minf(dialog_max_width, maxf(280.0, space.x - 18.0))

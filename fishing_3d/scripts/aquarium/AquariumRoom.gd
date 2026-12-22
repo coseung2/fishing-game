@@ -24,6 +24,8 @@ const WIDEST := 6.4
 const FLIGHT := 0.55
 ## Fish follow the three fixed children of the showcase node.
 const FIXED := 3
+## Where the fish being looked at swims: just behind the front glass.
+const FRONT := 0.80
 
 signal arrived(view: StringName)
 
@@ -53,7 +55,8 @@ var _active := false
 var _flying := 1.0
 var _from := Transform3D.IDENTITY
 var _from_fov := CLOSE_FOV
-var _marker: Label3D
+## fish key -> how far it has come forward into the light, 0 to 1.
+var _near := {}
 var _marked := ""
 var _clock := 0.0
 
@@ -105,21 +108,6 @@ func _build() -> void:
 	sun.light_energy = 1.15
 	sun.light_cull_mask = Presentation.MASK
 	add_child(sun)
-	_marker = Label3D.new()
-	_marker.text = "▼"
-	_marker.font = preload("res://Gowun.ttf")
-	_marker.font_size = 90
-	_marker.pixel_size = 0.0032
-	_marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_marker.no_depth_test = true
-	_marker.render_priority = 4
-	_marker.outline_render_priority = 3
-	_marker.outline_size = 18
-	_marker.modulate = Color("fff4dd")
-	_marker.outline_modulate = Color("1d120a")
-	_marker.layers = Presentation.MASK
-	_marker.hide()
-	add_child(_marker)
 	_layout_between()
 
 
@@ -357,6 +345,7 @@ func _stock(indices: Array) -> void:
 			if is_instance_valid(_fish[key]):
 				_fish[key].free()
 			_fish.erase(key)
+			_near.erase(key)
 	for index: int in indices:
 		var holder: Node3D = _showcase if index == _current else _shells[index].get_node("Fish")
 		var base := FIXED if index == _current else 0
@@ -387,9 +376,7 @@ func fish_node(key: String) -> Node3D:
 
 func mark(key: String) -> void:
 	_marked = key
-	if _marker != null:
-		_marker.visible = _fish.has(key)
-		_animate(0.0)
+	_animate(0.0)
 
 
 func shell(index: int) -> Node3D:
@@ -416,7 +403,8 @@ func _process(delta: float) -> void:
 	_animate(step)
 
 
-func _animate(_step: float) -> void:
+func _animate(step: float) -> void:
+	var chosen := _fish.has(_marked)
 	var now := Time.get_ticks_msec() * 0.00055
 	for key: String in _fish:
 		var fish: Node3D = _fish[key]
@@ -431,15 +419,23 @@ func _animate(_step: float) -> void:
 			0.40 * cos(a) + 0.16 * sin(i * 4.1))
 		if index == _current:
 			at.x += (index - _scroll) * spacing
+		var near: float = move_toward(_near.get(key, 0.0), 1.0 if key == _marked else 0.0, step * 2.2)
+		_near[key] = near
+		# The one looked at swims up to the glass, clear of the others, and
+		# keeps to the middle with its side to us.
+		var forward := smoothstep(0.0, 1.0, near)
+		at.z = lerpf(at.z, FRONT, forward)
+		at.x -= reach * sin(a) * 0.55 * forward
+		at.y = lerpf(at.y, 0.30 * sin(a * 0.48 + i) + 0.05, forward)
 		fish.position = at
-		fish.rotation.y = atan2(0.40 * sin(a), reach * cos(a))
-	if _marker != null and _marker.visible:
-		var marked: Node3D = _fish.get(_marked)
-		if marked == null:
-			_marker.hide()
-		else:
-			_marker.position = marked.global_position - global_position \
-				+ Vector3(0, 0.22 + marked.scale.x * 0.16 + sin(_clock * 4.0) * 0.02, 0)
+		var light := near if key == _marked or near > 0.0 else (-1.0 if chosen and index == _current else 0.0)
+		var was: float = fish.get_meta(&"light", 0.0)
+		if light < was and near <= 0.0 or light > was and was < 0.0:
+			light = move_toward(was, light, step * 2.6) # Shade comes and goes gently.
+		if light != was and fish.has_method(&"regard"):
+			fish.set_meta(&"light", light)
+			fish.regard(light)
+		fish.rotation.y = atan2(lerpf(0.40, 0.07, forward) * sin(a), reach * cos(a))
 
 
 ## Call after AquariumDecor changes tank, so its ornaments sit in place.

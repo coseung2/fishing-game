@@ -7,7 +7,7 @@ signal closed
 signal tank_requested(row: int)
 
 const Kit := preload("res://ui/Kit.gd")
-const SizeScale := preload("res://ui/SizeScale.gd")
+const Sheet := preload("res://ui/FishSheet.gd")
 const Portraits := preload("res://ui/FishPortraits.gd")
 const BookHints := preload("res://scripts/records/BookHints.gd")
 const SizeClass := preload("res://scripts/data/SizeClass.gd")
@@ -18,10 +18,12 @@ const CatchLogView := preload("res://scripts/records/CatchLogView.gd")
 
 const COLUMNS := 5
 const PAGE := 15
-const FILTERS := [[&"all", "전체"], [&"here", "이 낚시터"], [&"met", "만난 물고기"], [&"unmet", "아직 못 만난"]]
+const FILTERS := [[&"all", "전체"], [&"here", "이 낚시터"], [&"met", "만난 물고기"], [&"unmet", "아직 못 만난"], [&"tank", "수족관"]]
 const UNMET := "미발견"
 const WEATHER_ICONS := {"clear": "sun", "overcast": "overcast", "rain": "rain", "fog": "fog"}
 const THUMBS := 3
+const CARD_HEIGHT := 138
+const ROW_HEIGHT := 38
 
 ## The game (Lake): catalog, catches, place, hour and weather.
 var game
@@ -39,20 +41,23 @@ var _progress := Label.new()
 var _filters := {}
 var _grid := GridContainer.new()
 var _empty := Label.new()
+var _left := VBoxContainer.new()
+var _back: Button
 var _previous: Button
 var _next: Button
 var _page_text := Label.new()
-var _name := Label.new()
-var _number := Label.new()
-var _picture := TextureRect.new()
-var _record := Label.new()
-var _scale := SizeScale.new()
-var _now := Label.new()
-var _places := HBoxContainer.new()
-var _more := Label.new()
-var _table := GridContainer.new()
-var _depth := Label.new()
-var _notice := Label.new()
+var _sheet: Sheet
+var _name: Label
+var _number: Label
+var _picture: TextureRect
+var _record: Label
+var _scale
+var _now: Label
+var _places: HBoxContainer
+var _more: Label
+var _table: GridContainer
+var _depth: Label
+var _notice: Label
 var _visit: Button
 
 
@@ -167,11 +172,12 @@ func _sift() -> void:
 			&"here": keep = lives_here(i)
 			&"met": keep = _counts.has(i)
 			&"unmet": keep = not _counts.has(i)
+			&"tank": keep = _in_tank.has(i)
 		if keep:
 			_rows.append(i)
 	for id: StringName in _filters:
 		var button: Button = _filters[id]
-		Kit.dress(button, "leather" if id == filter else "wood", Vector2(16, 5))
+		Kit.dress(button, "leather" if id == filter else "wood", Vector2(12, 6))
 
 
 func lives_here(row: int) -> bool:
@@ -247,7 +253,8 @@ func _fill_grid() -> void:
 		_grid.add_child(_card(_rows[i]))
 	_empty.visible = _rows.is_empty()
 	_empty.text = "아직 만난 물고기가 없어요.\n물가로 나가 첫 물고기를 만나 보세요." if filter == &"met" else \
-		"모든 물고기를 만났어요!" if filter == &"unmet" else ""
+		"모든 물고기를 만났어요!" if filter == &"unmet" else \
+		"수족관에 사는 물고기가 없어요." if filter == &"tank" else ""
 	_page_text.text = "%d / %d" % [page + 1, pages()]
 	_previous.disabled = page <= 0
 	_next.disabled = page >= pages() - 1
@@ -258,14 +265,14 @@ func _card(row: int) -> Button:
 	var card := Button.new()
 	card.set_meta(&"row", row)
 	card.focus_mode = Control.FOCUS_NONE
-	card.custom_minimum_size = Vector2(140, 146)
+	card.custom_minimum_size = Vector2(0, CARD_HEIGHT)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.accessibility_name = row_text(row)
 	for state: StringName in [&"normal", &"disabled", &"focus"]:
-		card.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	card.add_theme_stylebox_override(&"hover", Kit.skin("wood", Color(1.1, 1.05, 1.0, 0.45)))
-	card.add_theme_stylebox_override(&"pressed", Kit.skin("wood", Color(0.8, 0.8, 0.8, 0.6)))
-	card.add_theme_stylebox_override(&"hover_pressed", Kit.skin("wood", Color(0.8, 0.8, 0.8, 0.6)))
+		card.add_theme_stylebox_override(state, Kit.faint())
+	card.add_theme_stylebox_override(&"hover", Kit.skin("leather", Color(1.16, 1.12, 1.06, 0.5)))
+	card.add_theme_stylebox_override(&"pressed", Kit.skin("leather", Color(0.8, 0.8, 0.8, 0.6)))
+	card.add_theme_stylebox_override(&"hover_pressed", Kit.skin("leather", Color(0.8, 0.8, 0.8, 0.6)))
 	card.pressed.connect(_pick.bind(row))
 	var mark := Panel.new()
 	mark.name = &"Mark"
@@ -275,22 +282,29 @@ func _card(row: int) -> Button:
 	mark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var body := VBoxContainer.new()
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.alignment = BoxContainer.ALIGNMENT_CENTER
 	body.add_theme_constant_override(&"separation", 0)
 	card.add_child(body)
-	body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
 	var picture := TextureRect.new()
 	picture.name = &"Picture"
 	_frame(picture, met)
-	picture.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	picture.custom_minimum_size.y = 76
+	picture.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	picture.texture = portraits.picture(_key_of(row))
 	body.add_child(picture)
 	_light(picture)
 	portraits.want(_key_of(row), _model_of(row))
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 2
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(gap)
 	var called := _ink(Label.new(), 17, Kit.CREAM if met else Kit.CREAM_SOFT)
+	called.add_theme_font_override(&"font", Kit.BOLD)
 	called.text = str(game.f.catalog[row].name) if met else UNMET
 	called.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(called)
-	var under := _ink(Label.new(), 14, Kit.CREAM_SOFT if met else Color("a4967f"))
+	var under := _ink(Label.new(), 14, Kit.CREAM_SOFT)
 	var cm := float(_best[row].cm) if met else 0.0
 	if met:
 		under.text = "%.1f cm  %s" % [cm, SizeClass.NAMES[SizeClass.of(row, cm)]]
@@ -298,8 +312,6 @@ func _card(row: int) -> Button:
 		var places := BookHints.places_for(game.f.catalog, row, game.catchable_species_weights)
 		under.text = "No. %d" % (row + 1) if places.is_empty() else places[0]
 	under.clip_text = true
-	if met and SizeClass.of(row, cm) == SizeClass.TROPHY:
-		under.add_theme_color_override(&"font_color", Kit.GOLD)
 	under.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(under)
 	return card
@@ -342,21 +354,11 @@ func _fill_page(row: int) -> void:
 	_frame(_picture, met)
 	_picture.texture = portraits.picture(_key_of(row))
 	var cm := float(_best[row].cm) if met else 0.0
-	_record.text = "내 기록  %.1f cm     %d마리" % [cm, int(_counts[row])] if met else "아직 만나지 못했어요"
+	_sheet.clear_rows()
+	_record = _sheet.add_row("기록", "내 기록  %.1f cm     %d마리" % [cm, int(_counts[row])] if met else "아직 만나지 못했어요")
 	_scale.show_length(row, cm)
-	_now.text = _now_line(row, id)
-
-	for child: Node in _places.get_children():
-		child.free()
-	var places := BookHints.ranked_places(catalog, row, game.catchable_species_weights)
-	for place: Dictionary in places.slice(0, THUMBS):
-		_places.add_child(_place(place, 106.0 if places.size() >= THUMBS else 150.0))
-	_more.text = "" if places.size() <= THUMBS else "이 밖에 " + ", ".join(PackedStringArray(
-		places.slice(THUMBS).map(func(place: Dictionary) -> String: return str(place.title))))
-	_more.visible = not _more.text.is_empty()
-
-	for child: Node in _table.get_children():
-		child.free()
+	_now = _sheet.add_row("지금", _now_line(row, id), Kit.GOLD)
+	_places_row(catalog, row)
 	var baits: Array = species.get("baits", [])
 	_line("미끼", ["worm", "shrimp", "minnow", "lure"].map(func(bait: String) -> Array:
 		return [CatchLogView.BAIT_WORDS[bait], bait, bait in baits]))
@@ -367,12 +369,32 @@ func _fill_page(row: int) -> void:
 	_line("날씨", Weathers.IDS.map(func(sky: String) -> Array:
 		return [Weathers.WORDS[sky], WEATHER_ICONS[sky], Weathers.WORDS[sky] in skies]))
 	var rig := BookHints.rig_for(id)
-	_depth.text = "수심 %.1f~%.1f m" % [float(species.depth_min), float(species.depth_max)]
+	var rig_text := "%.1f~%.1f m" % [float(species.depth_min), float(species.depth_max)]
 	if not rig.is_empty():
-		_depth.text += "     %s     %s" % [rig.layer, rig.title]
-	_notice.text = _notice_of(row) if met else ""
-	_notice.visible = not _notice.text.is_empty()
+		rig_text += " · %s · %s" % [rig.layer, rig.title]
+	_depth = _sheet.add_row("채비", rig_text)
+	var notice := _notice_of(row) if met else ""
+	_notice = _sheet.add_row("보호종", notice, Kit.GOLD) if not notice.is_empty() else null
 	_visit.visible = _in_tank.has(row)
+
+
+func _places_row(catalog: Array, row: int) -> void:
+	var places := BookHints.ranked_places(catalog, row, game.catchable_species_weights)
+	_places = HBoxContainer.new()
+	_places.add_theme_constant_override(&"separation", 8)
+	var wide := 150.0 if places.size() <= 1 else 120.0 if places.size() == 2 else 80.0
+	for place: Dictionary in places.slice(0, THUMBS):
+		_places.add_child(_place(place, wide))
+	_more = _ink(Label.new(), 14, Kit.CREAM_SOFT)
+	_more.text = "" if places.size() <= THUMBS else "이 밖에 " + ", ".join(PackedStringArray(
+		places.slice(THUMBS).map(func(place: Dictionary) -> String: return str(place.title))))
+	_more.visible = not _more.text.is_empty()
+	_more.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override(&"separation", 2)
+	box.add_child(_places)
+	box.add_child(_more)
+	_sheet.add_control_row("사는 곳", box, true)
 
 
 func _now_line(row: int, id: String) -> String:
@@ -393,12 +415,11 @@ func _place(place: Dictionary, wide: float) -> Control:
 	view.texture = load("res://ui/art/place_%s.webp" % place.id)
 	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	view.custom_minimum_size = Vector2(wide, 60)
+	view.custom_minimum_size = Vector2(wide, 56)
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(view)
-	var title := _ink(Label.new(), 14, Kit.GOLD if here else Kit.CREAM)
+	var title := _ink(Label.new(), 14, Kit.CREAM if here else Kit.CREAM_SOFT)
 	title.text = str(place.title)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.clip_text = true
 	box.add_child(title)
 	return box
@@ -406,40 +427,38 @@ func _place(place: Dictionary, wide: float) -> Control:
 
 ## A heading and four cells, each [word, icon, liked].
 func _line(heading: String, cells: Array) -> void:
-	_table.add_child(_text(heading, 16, Kit.CREAM_SOFT))
 	if not cells.any(func(cell: Array) -> bool: return cell[2]):
-		var any := _text("가리지 않아요", 16, Kit.CREAM)
-		any.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		any.custom_minimum_size.y = 38
+		var any := _text("가리지 않아요", 17, Kit.CREAM)
+		any.custom_minimum_size.y = ROW_HEIGHT
 		any.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_table.add_child(any)
+		_sheet.add_control_row(heading, any)
 		return
 	var row := HBoxContainer.new()
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override(&"separation", 4)
+	row.custom_minimum_size.y = ROW_HEIGHT
 	for cell: Array in cells:
 		var liked: bool = cell[2]
 		var box := PanelContainer.new()
 		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		box.custom_minimum_size = Vector2(66, 38)
+		box.custom_minimum_size.y = ROW_HEIGHT
 		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		box.add_theme_stylebox_override(&"panel", Kit.roomy("leather", Vector2(4, 2)) if liked else StyleBoxEmpty.new())
+		box.add_theme_stylebox_override(&"panel", Kit.roomy("leather", Vector2(2, 2)) if liked else Kit.faint("leather", Vector2(2, 2)))
 		var inside := HBoxContainer.new()
 		inside.alignment = BoxContainer.ALIGNMENT_CENTER
-		inside.add_theme_constant_override(&"separation", 3)
+		inside.add_theme_constant_override(&"separation", 2)
 		inside.modulate.a = 1.0 if liked else 0.42
 		if not str(cell[1]).is_empty():
 			var icon := TextureRect.new()
 			icon.texture = Kit.icon(cell[1])
 			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			icon.custom_minimum_size = Vector2(22, 22)
+			icon.custom_minimum_size = Vector2(18, 18)
 			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			inside.add_child(icon)
-		inside.add_child(_text(cell[0], 15, Kit.CREAM if liked else Kit.CREAM_SOFT))
+		inside.add_child(_text(cell[0], 14, Kit.CREAM if liked else Kit.CREAM_SOFT))
 		box.add_child(inside)
 		row.add_child(box)
-	_table.add_child(row)
+	_sheet.add_control_row(heading, row)
 
 
 # --- Furniture ------------------------------------------------------------------
@@ -454,14 +473,20 @@ static func _text(words: String, font_size: int, color: Color) -> Label:
 	return label
 
 
-func _button(words: String, action: Callable, sheet := "wood", room := Vector2(16, 6)) -> Button:
+func _button(words: String, action: Callable, sheet := "wood", room := Vector2(8, 6)) -> Button:
 	var button := Button.new()
 	button.text = words
 	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override(&"font_size", 18)
+	button.custom_minimum_size.y = ROW_HEIGHT
+	button.add_theme_font_size_override(&"font_size", 17)
 	Kit.dress(button, sheet, room)
 	button.pressed.connect(action)
 	return button
+
+
+func _fit_columns() -> void:
+	# The back button is as wide as the fifth column.
+	_back.custom_minimum_size.x = maxf(0.0, (_left.size.x - 8.0 * (COLUMNS - 1)) / COLUMNS)
 
 
 func _build() -> void:
@@ -480,108 +505,92 @@ func _build() -> void:
 	add_child(middle)
 	middle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var board := PanelContainer.new()
-	board.add_theme_stylebox_override(&"panel", Kit.roomy("board", Vector2(44, 36)))
+	board.add_theme_stylebox_override(&"panel", Kit.skin("board"))
 	board.custom_minimum_size = Vector2(1232, 684)
 	middle.add_child(board)
 	var spread := HBoxContainer.new()
 	spread.add_theme_constant_override(&"separation", 18)
 	board.add_child(spread)
 
-	var left := VBoxContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.add_theme_constant_override(&"separation", 8)
-	spread.add_child(left)
+	_left = VBoxContainer.new()
+	_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_left.add_theme_constant_override(&"separation", 8)
+	_left.resized.connect(_fit_columns)
+	spread.add_child(_left)
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override(&"separation", 16)
-	head.add_child(_text("어류 도감", 34, Kit.CREAM))
-	_ink(_progress, 18, Kit.GOLD)
+	head.add_theme_constant_override(&"separation", 8)
+	var heading := _text("어류 도감", 32, Kit.CREAM)
+	heading.add_theme_font_override(&"font", Kit.BOLD)
+	heading.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(heading)
+	_ink(_progress, 14, Kit.CREAM_SOFT)
 	_progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_progress.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_progress.size_flags_vertical = Control.SIZE_FILL
 	head.add_child(_progress)
-	var back := _button("돌아가기 (Esc)", closed.emit)
-	back.name = &"Back"
-	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(back)
-	left.add_child(head)
-	var sieve := HBoxContainer.new()
-	sieve.add_theme_constant_override(&"separation", 8)
+	_back = _button("돌아가기 (Esc)", closed.emit, "wood", Vector2(4, 6))
+	_back.name = &"Back"
+	_back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(_back)
+	_left.add_child(head)
+	var sieve := GridContainer.new()
+	sieve.columns = COLUMNS
+	sieve.add_theme_constant_override(&"h_separation", 8)
+	sieve.add_theme_constant_override(&"v_separation", 8)
 	for item: Array in FILTERS:
-		var button := _button(item[1], show_filter.bind(item[0]), "wood", Vector2(16, 5))
+		var button := _button(item[1], show_filter.bind(item[0]), "wood", Vector2(12, 6))
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_filters[item[0]] = button
 		sieve.add_child(button)
-	left.add_child(sieve)
+	_left.add_child(sieve)
 	_grid.columns = COLUMNS
-	_grid.custom_minimum_size.y = 146 * 3 + 16
+	_grid.custom_minimum_size.y = CARD_HEIGHT * 3 + 16
+	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_grid.add_theme_constant_override(&"h_separation", 8)
 	_grid.add_theme_constant_override(&"v_separation", 8)
-	_ink(_empty, 22, Kit.CREAM)
+	_ink(_empty, 17, Kit.CREAM)
 	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var wall := MarginContainer.new()
 	wall.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	wall.add_child(_grid)
 	wall.add_child(_empty)
-	left.add_child(wall)
-	var foot := HBoxContainer.new()
-	foot.alignment = BoxContainer.ALIGNMENT_CENTER
-	foot.add_theme_constant_override(&"separation", 18)
-	_previous = _button("이전 쪽", turn.bind(-1))
-	_next = _button("다음 쪽", turn.bind(1))
-	_ink(_page_text, 19, Kit.GOLD)
-	_page_text.custom_minimum_size.x = 90
+	_left.add_child(wall)
+	var foot := GridContainer.new()
+	foot.columns = COLUMNS
+	foot.add_theme_constant_override(&"h_separation", 8)
+	foot.add_theme_constant_override(&"v_separation", 8)
+	_previous = _button("이전 쪽", turn.bind(-1), "wood", Vector2(8, 6))
+	_next = _button("다음 쪽", turn.bind(1), "wood", Vector2(8, 6))
+	_ink(_page_text, 17, Kit.CREAM)
 	_page_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	for part: Control in [_previous, _page_text, _next]:
-		foot.add_child(part)
-	left.add_child(foot)
+	_page_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	for slot: int in COLUMNS:
+		if slot == 1:
+			_previous.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			foot.add_child(_previous)
+		elif slot == 2:
+			_page_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			foot.add_child(_page_text)
+		elif slot == 3:
+			_next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			foot.add_child(_next)
+		else:
+			var gap := Control.new()
+			gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			foot.add_child(gap)
+	_left.add_child(foot)
 
-	var mat := PanelContainer.new()
-	mat.name = &"Page"
-	mat.custom_minimum_size.x = 388
-	mat.add_theme_stylebox_override(&"panel", Kit.roomy("hide", Vector2(22, 16)))
-	spread.add_child(mat)
-	var sheet := VBoxContainer.new()
-	sheet.add_theme_constant_override(&"separation", 5)
-	mat.add_child(sheet)
-	var top := HBoxContainer.new()
-	_ink(_name, 27, Kit.CREAM)
-	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(_name)
-	_ink(_number, 16, Kit.CREAM_SOFT)
-	top.add_child(_number)
-	_visit = _button("수족관에서 보기", func() -> void: tank_requested.emit(picked), "leather", Vector2(12, 4))
-	_visit.custom_minimum_size.y = 40
-	_visit.add_theme_font_size_override(&"font_size", 16)
-	sheet.add_child(top)
-	_picture.custom_minimum_size.y = 112
-	_picture.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sheet.add_child(_picture)
-	_light(_picture)
-	_ink(_record, 18, Kit.CREAM)
-	_record.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sheet.add_child(_record)
-	sheet.add_child(_scale)
-	_ink(_now, 18, Kit.GOLD)
-	_now.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sheet.add_child(_now)
-	_places.alignment = BoxContainer.ALIGNMENT_CENTER
-	_places.add_theme_constant_override(&"separation", 6)
-	sheet.add_child(_places)
-	_ink(_more, 14, Kit.CREAM_SOFT)
-	_more.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sheet.add_child(_more)
-	_table.columns = 2
-	_table.add_theme_constant_override(&"h_separation", 10)
-	_table.add_theme_constant_override(&"v_separation", 1)
-	sheet.add_child(_table)
-	_ink(_depth, 16, Kit.CREAM)
-	_depth.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sheet.add_child(_depth)
-	_ink(_notice, 15, Kit.GOLD)
-	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sheet.add_child(_notice)
-	_visit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	sheet.add_child(_visit)
+	_sheet = Sheet.new()
+	_sheet.name = &"Page"
+	_sheet.custom_minimum_size.x = 412
+	spread.add_child(_sheet)
+	_name = _sheet.title
+	_number = _sheet.note
+	_picture = _sheet.picture
+	_scale = _sheet.size_scale
+	_table = _sheet.rows
+	_visit = _sheet.add_action("수족관에서 보기", func() -> void: tank_requested.emit(picked))
+	_visit.visible = false
