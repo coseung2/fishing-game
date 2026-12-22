@@ -335,12 +335,6 @@ def verify(work, shaders=False, look=None):
     run("--quit-after", "5")  # configured main scene, not a test wrapper
     for name, marker in trials.items():
         run("--script", f"tests/{name}.gd", marker=marker)
-    # Geometry is not drawn: the trial compares real CPU submission, not the
-    # headless renderer's MultiMesh transform readback.
-    run("--rendering-method", "forward_plus",
-        "--script", "tools/scenery/jeju_basalt_mirror_trial.gd",
-        marker=r"(?m)^JEJU_BASALT_MIRROR jeju_rocks main_only=[1-9]\d* mirrored=[1-9]\d* total=[1-9]\d* "
-               r"kept_near=[1-9]\d* floor=-0\.300 max_buried=-\d+\.\d+ same=true isolated=true witness=true$")
     if shaders:
         # Every shader compiled and drawn on Forward+, the game's renderer.
         plain.write_text("[rendering]\ntextures/default_filters/anisotropic_filtering_level=0\n", encoding="utf-8")
@@ -411,6 +405,12 @@ def verify(work, shaders=False, look=None):
                 marker=[r"(?m)^JEJU_END0_MATERIAL pieces=20 local=true$",
                         r"(?m)^JEJU_END0_CAPSULE samples=150 axis=\d+\.\d+ radius=0\.320 clear=true$",
                         r"(?m)^JEJU_END0 jeju_rocks rays=5/5 empty=3 solid=2 W=true dry=true$"])
+            # Sunken Jeju basalt stays out of the water's mirror. The place has its
+            # scanned rocks only on a real display, so this is not a headless trial.
+            run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+                "--script", "tools/scenery/jeju_basalt_mirror_trial.gd", display=True, limit=300,
+                marker=r"(?m)^JEJU_BASALT_MIRROR jeju_rocks main_only=[1-9]\d* mirrored=[1-9]\d* total=[1-9]\d* "
+                       r"kept_near=[1-9]\d* floor=-0\.300 max_buried=-\d+\.\d+ same=true isolated=true witness=true$")
     if not (project / DECOR_NOTICE).is_file():
         raise SystemExit(f"Missing aquarium backup notice test: {DECOR_NOTICE}")
     notice_home = work / "aquarium-read-only-qa-gate"
