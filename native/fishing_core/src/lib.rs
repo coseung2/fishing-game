@@ -116,7 +116,8 @@ pub struct Input {
     pub lift: bool,
     pub wind: bool,
     pub wheel: i16,
-    pub release: bool,
+    /// Requested crank rate relative to the normal speed.
+    pub wind_scale: f64,
     pub bail_open: bool,
 }
 impl Default for Input {
@@ -128,7 +129,7 @@ impl Default for Input {
             lift: false,
             wind: false,
             wheel: 0,
-            release: false,
+            wind_scale: 1.0,
             bail_open: false,
         }
     }
@@ -228,7 +229,8 @@ impl Fight {
         if input.tick != self.tick {
             return Err(Error::WrongTick);
         }
-        if !input.hand.is_finite()
+        if !(0.5..=2.7).contains(&input.wind_scale)
+            || !input.hand.is_finite()
             || input.hand.distance(self.rod.points[0]) > 1.
             || !(-PI..=PI).contains(&input.yaw)
             || !water.current.is_finite()

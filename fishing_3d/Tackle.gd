@@ -280,8 +280,9 @@ func _swing(f) -> float:
 
 func update_gear(f, dt := 0.0):
 	reel.set_bail(f.bail_open, dt)
+	var crank_dt:float=dt*float(f.get('wind_scale') if f.get('wind_scale')!=null else 1.0)
 	if dt > 0 and f.phase == 'fight' and f.tech.winding and not f.bail_open:
-		reel.wind(dt)
+		reel.wind(crank_dt)
 	var bend=0.0
 	var cast_heading:=Vector3.ZERO
 	var travel:=0.0
@@ -303,7 +304,7 @@ func update_gear(f, dt := 0.0):
 			rod.rotation.x += spin.drawn * .62
 			pull_ += spin.drawn * .30 + spin.tapped() * .38
 			nod = lerpf(nod, pull_, 1.0 - exp(-dt * (40.0 if spin.knocked < .4 else 16.0))) if dt > 0.0 else pull_
-			if dt > 0.0 and spin.winding: reel.wind(dt)
+			if dt > 0.0 and spin.winding: reel.wind(crank_dt)
 		elif spin != null and f.phase == 'bite':
 			# It has it: the tip is hauled down and the crank all but stops.
 			rod.rotation.x += spin.drawn * .62

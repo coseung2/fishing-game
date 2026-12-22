@@ -16,7 +16,7 @@ extends RefCounted
 ## Angling owns the cast and the bite; this keeps the lure between them.
 
 const WIND := 1.15       # m/s over the water while the reel turns
-const FAST := 2.1        # and turned as fast as it goes
+const FAST := WIND * 1.8        # and turned as fast as it goes
 const FALL := .42        # m/s down while it rests
 const CLIMB := .38       # m/s up while it is wound
 const SHALLOWEST := .16  # m under the surface, wound steadily
@@ -104,7 +104,7 @@ func tapped() -> float:
 
 ## One step. feet: where the angler stands. fast: the crank turned hard.
 ## Returns the chance of a take in it, before the lie and the fish are counted.
-func step(dt: float, reel: bool, feet: Vector3, world: Object, fast := false) -> float:
+func step(dt: float, reel: bool, feet: Vector3, world: Object, fast := false, speed_scale := 1.0) -> float:
 	var before := at
 	var way := (feet - at) * Vector3(1, 0, 1)
 	var left := way.length()
@@ -122,7 +122,7 @@ func step(dt: float, reel: bool, feet: Vector3, world: Object, fast := false) ->
 	if reel: _moving += dt
 	else: _resting += dt
 	if reel and _moving > 1.5 and _since > SEEN * .6: move = 'burn' if fast else 'steady'
-	var go := (FAST if fast else WIND) * dt if reel else 0.0
+	var go := (FAST if fast else WIND) * speed_scale * dt if reel else 0.0
 	# The rod takes the lure along, up off the bottom if that is where it lay.
 	var swept := 0.0
 	if _owed > 0.0 or (_pulling and _pulled < REACH):
@@ -142,7 +142,7 @@ func step(dt: float, reel: bool, feet: Vector3, world: Object, fast := false) ->
 	_spark = maxf(0.0, _spark - dt * .55)
 	var dead := not reel and swept <= 0.0 and at.y <= lowest + .02 and _resting > 1.4 and _since > 1.4
 	life = move_toward(life, 0.0 if dead else clampf((.40 if reel else .28) + _spark * .60, 0.0, 1.0), dt * 3.0)
-	turned += dt * ((40.0 if fast else 26.0) if reel else (30.0 if swept > 0.0 else 9.0 * float(not dead)))
+	turned += dt * (26.0 * speed_scale * (1.8 if fast else 1.0) if reel else (30.0 if swept > 0.0 else 9.0 * float(not dead)))
 	# The blade throbs as it turns: the line is never quite still.
 	var drag := (.135 if fast else .075) + .010 * sin(turned * 1.3) if reel else .012
 	load = move_toward(load, drag + (.15 if swept > 0.0 else 0.0), dt * 1.6)

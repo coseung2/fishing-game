@@ -242,3 +242,26 @@ fn capacity_limits_payout_and_high_load_can_break() {
         Some(Outcome::HookPulled | Outcome::LineBreak | Outcome::RodBreak)
     ));
 }
+#[test]
+fn faster_crank_still_lifts_and_never_opens_drag() {
+    let run = |wind_scale, wind| {
+        let mut fight = Fight::new(Config::default(), 42).unwrap();
+        fight
+            .step(
+                Input {
+                    wind_scale,
+                    wind,
+                    lift: true,
+                    ..Input::default()
+                },
+                Water::default(),
+            )
+            .unwrap()
+    };
+    let slow = run(0.5, true);
+    let fast = run(1.8, true);
+    assert!(fast.incoming_mps > slow.incoming_mps);
+    assert!(fast.tension_n > slow.tension_n);
+    assert_eq!(fast.drag, slow.drag);
+    assert_eq!(run(2.7, false), run(1.0, false));
+}

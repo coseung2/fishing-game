@@ -12,14 +12,11 @@ impl Reel {
         let wound = c.capacity - self.length;
         let r = (0.022_f64.powi(2) + c.diameter.powi(2) * wound / (4. * 0.018 * 0.8)).sqrt();
         let hot = ((self.heat - 0.55) / 0.45).clamp(0., 1.);
-        let brake = G
-            * (0.1 + 0.3 * self.drag as f64)
-            * 0.025
-            * (1. + 0.6 * hot * hot * (3. - 2. * hot))
-            * if input.release { 0.15 } else { 1. };
-        let wind = if input.wind && !input.bail_open && !input.release {
+        let brake =
+            G * (0.1 + 0.3 * self.drag as f64) * 0.025 * (1. + 0.6 * hot * hot * (3. - 2. * hot));
+        let wind = if input.wind && !input.bail_open {
             let stall = 0.85 * c.handle_torque / (5.2 * r);
-            H * 5.2 * r * 7.854 * (1. - tension / stall).max(0.)
+            H * 5.2 * r * 7.854 * input.wind_scale * (1. - tension / stall).max(0.)
         } else {
             0.
         };

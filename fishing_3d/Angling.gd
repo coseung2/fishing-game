@@ -28,6 +28,19 @@ const OPEN_BAIL_HINT='릴이 잠겨 있어요. V 키나 릴 버튼으로 풀고 
 # Keep B's last ordinary selection while the separate N option is equipped.
 var minnow_equipped:=false
 var pulling:=false
+# Session setting, independent of drag and shared by lure and fight controls.
+var wind_percent:=100
+var wind_scale:=1.0
+var speed_until_ms:=0
+
+func adjust_wind(direction:int) -> void:
+	wind_percent=clampi(wind_percent+direction*10,50,150)
+	speed_until_ms=Time.get_ticks_msec()+1300
+
+func _wind_rate(player) -> float:
+	var fast:bool=held and not bail_open and not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SHIFT)
+	return wind_percent*.01*(1.8 if fast else 1.0)
+
 var stance:=Vector3.ZERO
 var cast_yaw:=0.0
 var span_m:=0.0
@@ -379,6 +392,7 @@ func _fight_data() -> Dictionary:
 	return data
 
 func release_actions():
+	wind_scale=1.0
 	_tug_wheel=0
 	held=false
 	pulling=false
@@ -559,7 +573,7 @@ func _lure_target(from:Vector3,dir:Vector3,world)->Vector3:
 ## The lure's part of a step in the water: true once a fish has it.
 func _work_lure(dt:float,player,world)->bool:
 	var fast: bool=not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SHIFT)
-	var chance: float=spin.step(dt,held and not bail_open,player.position,world,fast)
+	var chance: float=spin.step(dt,held and not bail_open,player.position,world,fast,wind_percent*.01)
 	bob=spin.at
 	if spin.home:
 		cancel()
@@ -616,6 +630,7 @@ func _size_reward() -> bool:
 	return not Styles.fit(_spot_place,column,id,str(bite_conditions.get('time','day'))).is_empty()
 
 func tick(dt,player,tip=null,world=null):
+	wind_scale=_wind_rate(player) if phase=='fight' or (phase=='wait' and spin!=null) else 1.0
 	timer+=dt
 	match phase:
 		'charge': power=minf(timer/1.35,power_limit())
@@ -679,10 +694,10 @@ func tick(dt,player,tip=null,world=null):
 			var aim=clampf(player.basis.x.dot(line.normalized())*3.0,-1.0,1.0)
 			var steer=clampf(-player.basis.z.dot(right)*3.0+(player.position-start).dot(right),-1.0,1.0)
 			var lift=pulling or (not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SPACE))
-			var yield_line=bail_open or (not lift and ((not held and tech.move=='run') or (not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SHIFT))))
+			var yield_line=bail_open or (not held and not lift and tech.move=='run')
 			var reel=tech.resolve_pull(dt,state,held and not bail_open,beginner,steer,lift,yield_line,line_delta)
 			var pitch=clampf(player.eye.rotation.x+tech.lift*.85,-1,1)
-			state=model.update_fight_state(state,{'time':timer,'reeling':reel,'rod_aim':aim,'rod_pitch':pitch},_fight_data(),dt)
+			state=model.update_fight_state(state,{'time':timer,'reeling':reel,'wind_scale':wind_scale,'rod_aim':aim,'rod_pitch':pitch},_fight_data(),dt)
 			# Spool progress is along the fixed cast, never a drag from the player.
 			bob=start.lerp(target,clampf(state.distance/initial,.12,1.25))+right*(float(state.fish_side)*.7+tech.offset)
 			bob.y=.02-.17*tech.dive
@@ -741,14 +756,13 @@ func _tug_tick(dt:float,player) -> void:
 	if tug is RustTug:
 		var facing:Vector3=-player.global_basis.z
 		var yaw:=atan2(facing.dot(right),facing.dot(away))
-		var release:bool=not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SHIFT)
-		if not tug.advance_native(dt,reel,lift,notches,yaw,bail_open,feet,release):
+		if not tug.advance_native(dt,reel,lift,notches,yaw,bail_open,feet,wind_scale):
 			cancel('채비 동작이 중단됐어요')
 			return
 		state['rod_curve']=tug.curve
 		state['drag_clicks']=tug.clicks
 	else:
-		tug.step(dt,reel,lift,notches,-aim*TugFight.ROD_SWEEP,bail_open,feet)
+		tug.step(dt,reel,lift,notches,-aim*TugFight.ROD_SWEEP,bail_open,feet,wind_scale)
 	tug_drag=tug.drag_step
 	var share:float=tug.tension/maxf(tug.limit(),.01)
 	state.distance=tug.line

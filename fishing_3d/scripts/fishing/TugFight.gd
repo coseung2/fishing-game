@@ -226,7 +226,7 @@ func _effort() -> float:
 ## feet: actual collision-resolved walk displacement (right, forward).
 ## free_spool: the bail is open, so the spool gives line at almost no load.
 func step(dt: float, reel: bool, lift: bool, drag_delta: int, sweep: float, free_spool: bool = false,
-		feet: Vector2 = Vector2.ZERO) -> void:
+		feet: Vector2 = Vector2.ZERO, wind_scale := 1.0) -> void:
 	if not result.is_empty():
 		return
 	time += dt
@@ -281,7 +281,7 @@ func step(dt: float, reel: bool, lift: bool, drag_delta: int, sweep: float, free
 	pull = k * maxf(0.0, path - line)
 	reel_rate = 0.0
 	if reel and not free_spool:
-		reel_rate = REEL_SPEED * clampf((held - pull) / (0.3 * held + 0.05), 0.0, 1.0)
+		reel_rate = REEL_SPEED * wind_scale * clampf((held - pull) / (0.3 * held + 0.05), 0.0, 1.0)
 		line = maxf(0.5, line - reel_rate * dt)
 	tension = k * maxf(0.0, path - line)
 	peak = maxf(peak, tension)

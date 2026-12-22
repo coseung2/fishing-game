@@ -19,8 +19,8 @@ func begin_native(species:String, seed_value:int, feet:Vector2) -> bool:
 	line=at.distance_to(Vector3(0,1.4,0)+Vector3(0,sin(.18),-cos(.18))*2.16)
 	return true
 
-func advance_native(dt:float, wind:bool, lift:bool, notches:int, yaw:float, opened:bool, feet:Vector2, release:bool) -> bool:
-	var frame:Dictionary=core.advance(feet-_origin,yaw,wind,lift,notches,opened,release)
+func advance_native(dt:float, wind:bool, lift:bool, notches:int, yaw:float, opened:bool, feet:Vector2, wind_scale:float) -> bool:
+	var frame:Dictionary=core.advance(feet-_origin,yaw,wind,lift,notches,opened,wind_scale)
 	if frame.is_empty(): return false
 	var pos:Vector3=frame.fish
 	var motion:=Vector2(pos.x+_origin.x-fx,pos.y+_origin.y-fy)

@@ -72,7 +72,7 @@ impl RustFishingFight {
         lift: bool,
         wheel: i64,
         bail_open: bool,
-        release: bool,
+        wind_scale: f64,
     ) -> VarDictionary {
         let mut result = VarDictionary::new();
         let Some(f) = self.fight.as_mut() else {
@@ -86,7 +86,7 @@ impl RustFishingFight {
             lift,
             wheel: wheel.clamp(-20, 20) as i16,
             bail_open,
-            release,
+            wind_scale,
         };
         let Ok(frame) = f.step(
             input,
