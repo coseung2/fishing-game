@@ -1,5 +1,16 @@
 {
   "place": "sanbit_reservoir",
+  "dress": {
+    "wood": {
+      "slope": [-95, -105, 95, 12],
+      "turning": {
+        "broad_a": 0.6,
+        "broad_b": 0.55,
+        "fir_b": 0.3
+      }
+    },
+    "hills": ["sanbit_hills", 120.0, 0.0, 640.0]
+  },
   "ground": {
     "main": "forest_leaves_03",
     "alt": "forest_ground_04",

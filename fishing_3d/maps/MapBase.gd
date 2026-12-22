@@ -69,6 +69,7 @@ func make()->void:
 	_learn_look()
 	if scanned: bake=preload('res://maps/Baked.gd').for_place(place_id,(get_script() as Script).resource_path)
 	build()
+	if leaf_shade!=null: leaf_shade.set_shader_parameter('to_sun',Basis.from_euler(sun.rotation).z)
 func build()->void: pass
 
 ## A part worked out the same way every time, read from the place's baked file
@@ -449,6 +450,9 @@ var _ground_half:=0.0
 ## nothing of it floats over the drawn ground or sinks into it. height() where
 ## no ground() has been made.
 func drawn_height(x:float,z:float)->float:
+	# Read from the laid mesh's own heights where there is one: thousands of
+	# plants ask, and working each out afresh takes seconds.
+	if _soil!=null and absf(x)<_ground_half-1.0 and absf(z)<_ground_half-1.0: return _soil.level(x,z)
 	if _ground_step<=0.0: return height(x,z)
 	var fx:=(x+_ground_half)/_ground_step
 	var fz:=(z+_ground_half)/_ground_step
@@ -2067,6 +2071,65 @@ func kit_rock_ok(_at:Vector3,_tall:float)->bool:
 ## planted (its billboard woods).
 func kit_tree_ok(_at:Vector2)->bool:
 	return true
+
+# What maps/photoreal/ScanDress.gd asks a place it dresses. All in plan, in
+# metres; the answers here are those of a place with no path and no buildings.
+
+## The place's dresser, and the fine ground it laid (GroundPatch.gd); null off
+## the photoreal tier and where a place does without.
+var dress=null
+var _soil=null
+## The shade under the fallen leaves; WeatherLook turns it with the sun.
+var leaf_shade:ShaderMaterial
+
+## Metres from the middle of the trodden path, either way, where shore() is d.
+func trail(_x:float,_z:float,_d:float)->float:
+	return INF
+## Metres from the nearest building's walls, below zero inside them.
+func yard(_x:float,_z:float)->float:
+	return INF
+## True before a door and `wide` metres to either side, which feet keep bare.
+func doorway(_x:float,_z:float,_wide:float)->bool:
+	return false
+## True on boards and paving, where nothing grows and no leaf is laid.
+func paved(_x:float,_z:float)->bool:
+	return false
+## The buildings' outer walls where they meet the ground: [from, to, outward].
+func walls()->Array:
+	return []
+## Tells _soil of what stands in it (GroundPatch.foot) and adds posts that
+## grass should gather round to dress.posts.
+func feet()->void: pass
+## True for the wood over the water, whose front rank stays low.
+func across(_x:float,_z:float)->bool:
+	return false
+## True where bushes would shut off the water from whoever fishes.
+func keeps_view(_x:float,_z:float,_d:float)->bool:
+	return false
+## True on the fishing side, where no bush leans out over the water.
+func near_stance(_x:float,_z:float)->bool:
+	return false
+## Angles round the water where boulders lie in groups.
+func landmarks()->Array:
+	return []
+## Stones laid by hand, [x, z, size, colour, how deep], and where none may lie.
+func set_stones()->Array:
+	return []
+func stone_ok(_x:float,_z:float,_size:float)->bool:
+	return true
+## The first point out from the water's middle at an angle where shore()
+## reaches `target`.
+func round_shore(a:float,target:float)->Vector3:
+	var from:Vector2=dress.middle
+	var way:=Vector2(sin(a),cos(a))
+	var out:=1.0
+	while out<_ground_half and shore(from.x+way.x*out,from.y+way.y*out)<target: out+=1.0
+	var lo:=out-1.0
+	for k in 12:
+		var mid:=(lo+out)*.5
+		if shore(from.x+way.x*mid,from.y+way.y*mid)<target: lo=mid
+		else: out=mid
+	return Vector3(from.x+way.x*out,0,from.y+way.y*out)
 
 ## A kit piece's feet, in the place's space: of the vertices in its lowest
 ## band (the bottom 12% of its height, 10 cm at least, on its nearest level of

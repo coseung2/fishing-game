@@ -12,7 +12,7 @@ const DIR := 'res://maps/baked/'
 ## The state of the sources each file was made from. Kept apart, so a file only
 ## changes when what is in it does.
 const KEYS := DIR + 'keys.json'
-const SHARED := ['res://maps/MapBase.gd', 'res://maps/photoreal/GroundPatch.gd', 'res://maps/photoreal/ScanHills.gd',
+const SHARED := ['res://maps/MapBase.gd', 'res://maps/photoreal/GroundPatch.gd', 'res://maps/photoreal/ScanDress.gd', 'res://maps/photoreal/ScanHills.gd',
 	'res://maps/photoreal/ScanTrees.gd']
 
 ## Set by the tool: parts are kept for writing instead of read.

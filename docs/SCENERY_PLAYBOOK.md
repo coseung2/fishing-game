@@ -65,10 +65,37 @@ numpy는 numba 때문에 2.2대를 쓴다. 원본은 저장소 밖 `~/Sanbit-ori
 
 | 구분 | 내용 |
 |---|---|
-| **그대로** | `maps/photoreal/`의 `ScanTrees`·`ScanCover`·`ScanHills`·`GroundPatch`·`WeatherLook`과 셰이더, `maps/Baked.gd`, `trees/`의 나무 6그루, `understory/`의 풀·고사리·관목·그루터기·낙엽·바위·조약돌, `weed_*`, `forest_ground_04`·`forest_leaves_03` 흙, `tools/scenery/look/` |
-| **값만 새로** | 장소 JSON(`air`, `ground`, `paint`, `kit`), 물든 비율과 `season`, 나무·식생을 까는 밀도와 띠, 시점 JSON |
+| **그대로** | `maps/photoreal/ScanDress.gd`(아래 "맵 제작 틀"), `maps/photoreal/`의 `ScanTrees`·`ScanCover`·`ScanHills`·`GroundPatch`·`WeatherLook`과 셰이더, `maps/Baked.gd`, `trees/`의 나무 6그루, `understory/`의 풀·고사리·관목·그루터기·낙엽·바위·조약돌, `weed_*`, `forest_ground_04`·`forest_leaves_03` 흙, `tools/scenery/look/` |
+| **값만 새로** | 장소 JSON(`dress`, `air`, `ground`, `paint`, `kit`), 물든 비율과 `season`, 나무·식생을 까는 밀도와 띠, 시점 JSON |
 | **맵마다 새로** | 레퍼런스, 지형 높이와 `ground_color()`, 발자국(`foot`) 목록, 산줄기 DEM, 그 맵의 건물과 구조물, 물의 흐름, 소리 |
-| **확인하고 쓸 것** | `maps/LakeLife.gd`는 고인 물을 전제로 한다. 흐르는 물이면 물고기 길과 소금쟁이 자리를 다시 잡는다. `Reservoir.gd`의 `_scan_cover`·`_plant_scans`·`_set_feet`은 산빛 전용이다. 복사하지 말고 구조만 참고한다 |
+| **확인하고 쓸 것** | `maps/LakeLife.gd`는 고인 물을 전제로 한다. 흐르는 물이면 물고기 길과 소금쟁이 자리를 다시 잡는다. |
+
+### 맵 제작 틀: `ScanDress.gd`
+
+산빛의 숲, 하층 식생, 낙엽, 돌, 접지를 까는 코드를 어느 장소나 쓰도록 옮긴 것이다. 산빛도 이 틀로 깔린다. 장소가 할 일은 세 가지다.
+
+1. **`build()`에서 부른다.** 지형을 만들기 전에 `dress=preload('res://maps/photoreal/ScanDress.gd').new(self)`.
+   - 지형: `dress.lay(칸 수, 'forest_leaves_03', 'forest_ground_04', .43, .32)`. `ground_color()`는 `dress.colour(x,z)`를 돌려준다.
+   - 배치: `dress.wood(나무 자리)` → `waterside_kit()` → `dress.cover()` → `dress.turn(물풀이 마른 정도)`.
+   - 나무 자리는 종류 4개(소나무, 활엽수, 전나무, 갈라진 활엽수)별 `Transform3D` 목록이고 y 배율이 키(m)다. 충돌용 줄기는 장소가 같은 자리에 세운다.
+2. **물음에 답한다.** `MapBase.gd`의 `kit_tree_ok()` 아래에 모여 있고, 답하지 않으면 길도 건물도 없는 곳으로 본다.
+
+   | 물음 | 답하는 것 |
+   |---|---|
+   | `trail` `kit_path` | 길 가운데서 떨어진 거리, 길 위인가 |
+   | `kit_clear` `paved` | 비워 둘 곳, 널빤지처럼 아무것도 놓지 않을 곳 |
+   | `yard` `doorway` `walls` | 건물 벽까지 거리, 문 앞, 벽 줄(기초석과 잡초가 붙는다) |
+   | `feet` | 기둥·건물 자리를 `_soil.foot()`과 `dress.posts`에 알린다 |
+   | `across` `keeps_view` `near_stance` | 물 건너 숲, 시야를 비울 곳, 낚시하는 쪽 |
+   | `landmarks` `set_stones` `stone_ok` | 큰 바위 자리(물 가운데서 본 각도), 손으로 놓는 돌, 돌을 두지 않을 곳 |
+
+3. **장소 JSON에 `dress`를 적는다.** `middle`(물 가운데), `span`(까는 폭, 지형보다 넓으면 안 된다), `wood.turning`(단풍 비율), `wood.slope`(물 건너 비탈), `hills`. 항목 설명은 `ScanDress.gd` 머리말에 있다.
+
+틀을 고쳤으면 산빛이 그대로인지 확인한다. 배치·재질·흙 자국을 한 줄씩 적어 앞뒤를 `diff`로 비교한다.
+
+```powershell
+pwsh tools/hidden.ps1 60 sig.log <godot> --path . --audio-driver Dummy --rendering-method forward_plus --script res://tools/scenery/look/signature.gd ++ <출력.txt> sanbit_reservoir
+```
 
 공용 셰이더에 새 값을 더할 때는 기본값이 지금 모습과 같게 한다(`Ground.gdshader`의 `sheen` 0.5처럼). 다른 10개 장소가 함께 쓴다.
 
@@ -127,6 +154,7 @@ python tools/scenery/look/compare.py tone <사진> 0,.1,1,.42 <캡처> 0,.1,1,.4
 바다와 아마존 계열은 자산을 처음부터 다시 모아야 하므로 뒤로 둔다.
 
 **솔개에서 주의할 것**
+- 새 틀을 끼운 시험본이 `trial/solgae-scan-dress` 브랜치에 있다. 빛, 물색, 잔교는 손대지 않았고 정면 프레임 시간이 8.8 ms에서 35 ms로 늘었다. 출발점으로만 쓴다. 레퍼런스 확정과 심사는 거치지 않았다.
 - 지금 나무는 임포스터(`crowns()`)다. `ScanTrees`로 바꾸면 충돌용 줄기 위치도 함께 맞춘다.
 - 강은 한 방향으로 흐른다. 물결, 떠내려가는 낙엽, 거품의 방향을 하나로 맞춘다.
 - 계절을 먼저 정한다. 산빛은 10월 하순이다. 같은 계절이면 자산을 그대로 쓰고, 여름이면 `season`과 `turning`을 0으로 두고 낙엽을 걷어 낸다.
