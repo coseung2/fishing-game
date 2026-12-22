@@ -17,6 +17,9 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fin_tone import lift
+
 spec_path, photo, out = [Path(p).resolve() for p in sys.argv[sys.argv.index("--") + 1:]]
 spec = json.loads(spec_path.read_text(encoding="utf-8"))
 name = spec["name"]
@@ -197,6 +200,10 @@ normal = np.dstack([-gx * 6, gy * 6, np.ones_like(gx)])
 normal /= np.linalg.norm(normal, axis=2, keepdims=True)
 
 # The eyes borrow a corner of the fin sheet, at their own place in the photo.
+# A fin that was wet and black in the photograph (fin_tone.py).
+for fin in spec["fins"].values():
+    if "tone" in fin:
+        fin_rgb = lift(fin_rgb, blur(inside(fin["polygon"], xx, yy).astype(np.float32), 1), fin["tone"])
 ex, ey = spec["eye"]["at"]
 disc = np.hypot(xx - ex, yy - ey) < spec["eye"]["radius"] + 6
 alpha[disc], fin_rgb[disc] = 1, rgb[disc]
