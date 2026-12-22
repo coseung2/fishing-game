@@ -281,8 +281,12 @@ func tension_bar(tension:float, limit:float, t:float, words:bool, only_lure:=fal
 	line(from-Vector2(2,0),from+along+Vector2(2,0),Color(DARK,.72),12)
 	line(from+along*DANGER,from+along,Color(RED,.42),8)
 	line(from,from+along*pull,(Color(WHITE,.62) if only_lure else SUN if pull<slack else WHITE).lerp(RED,danger),8)
-	line(from+along+Vector2(0,-11),from+along+Vector2(0,11),RED,3)
-	var at:=from+along*pull
+	# Past the limit the needle leaves the bar, as far as where it snaps at
+	# once, and the end mark flashes: this is the while there is to ease off.
+	var past:=clampf(tension/maxf(limit,1.0),0,FightModel.SNAPS)
+	if past>=1.0: line(from+along,from+along*FightModel.SNAPS,Color(RED,.35),8)
+	line(from+along+Vector2(0,-11),from+along+Vector2(0,11),RED.lerp(WHITE,.5+.5*sin(t*28.0)) if past>=1.0 else RED,3)
+	var at:=from+along*past
 	if pull>DANGER: at.x+=sin(t*80.0)*1.4
 	line(at-Vector2(0,14),at+Vector2(0,14),Color(DARK,.72),7)
 	line(at-Vector2(0,12),at+Vector2(0,12),WHITE,3.5)

@@ -197,7 +197,7 @@ func figures(row: Array) -> Array:
 		&"reel": out = [["최대 드래그", "6.1 kgf"]]
 		&"line": out = [["강도", "%.1f kgf" % (float(f._cast_loadout.line_strength) * .03)]]
 		&"leader":
-			if f.rig != "lure": out = [["거뜬한 무게", "%s kg" % Hooks.made_for(f.hook_size)]]
+			if f.rig != "lure": out = [["거뜬한 무게", "%s" % Hooks.made_for(f.hook_size)]]
 	for part: int in row[2]:
 		var left := _left(part)
 		var called: String = "내구도" if row[2].size() == 1 else TackleWear.PARTS[part]
