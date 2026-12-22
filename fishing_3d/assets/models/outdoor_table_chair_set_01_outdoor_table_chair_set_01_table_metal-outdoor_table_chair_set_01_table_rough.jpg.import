@@ -2,10 +2,13 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dmt5m2iolaaoe"
+uid="uid://3qyr0qw0litn"
 path="res://.godot/imported/outdoor_table_chair_set_01_outdoor_table_chair_set_01_table_metal-outdoor_table_chair_set_01_table_rough.jpg-5103b1839d866fde743e1178cc63402f.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "52d97edd0c66ce9a9b55841f1b245734"
 }
 
 [deps]
@@ -23,7 +26,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

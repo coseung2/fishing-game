@@ -2,10 +2,13 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bksi882jxvxin"
+uid="uid://45ktxpmrars1"
 path="res://.godot/imported/weed_plant_02_weed_plant_02_rough.jpg-432d92eadddc12088f629edb24ed09f5.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "23667ff0d1e56ebf8e346e1d171c9932"
 }
 
 [deps]
@@ -23,7 +26,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

@@ -2,10 +2,13 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://3p5il518k2ns"
+uid="uid://u36ax8bw3b5l"
 path="res://.godot/imported/wooden_broom_wooden_broom_nor_gl.jpg-b53b709de623cc2161a4667af6820377.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "0be35e2c0190bf0bb39411fe9c4929d5"
 }
 
 [deps]
@@ -23,7 +26,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
