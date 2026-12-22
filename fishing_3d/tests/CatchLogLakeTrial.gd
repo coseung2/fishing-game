@@ -126,7 +126,7 @@ func exercise(folder: String) -> void:
 	tap(KEY_O)
 	check(lake.screen == "log" and lake.hint.text.contains("1 / 3 쪽"), "reopening starts at the list")
 	tap(KEY_ESCAPE)
-	check(lake.screen == "pause" and not lake.log_panel.visible, "Esc pauses from the log")
+	check(lake.screen == "play" and not lake.log_panel.visible, "Esc goes back to the water from the log")
 
 	# A fish from the newer collection (catalog row 9 on) reaches the log too.
 	var mandarin := row_of("mandarin_fish")

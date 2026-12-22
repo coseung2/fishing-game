@@ -21,6 +21,10 @@ var _ahead_work:Thread
 ## Start fishing as soon as it is ready: the player has already asked to.
 var _start_when_ready:=false
 var _start_click:=false
+## Where the shop or the aquarium was entered from, to go back to.
+var _visit_from:='play'
+## F1 opened the key list over the water; closing it goes straight back.
+var _keys_from_play:=false
 ## The picker was opened from the sign by the dock, not by Esc.
 var _from_sign:=false
 var sign_prompt
@@ -38,6 +42,10 @@ var catch_news:=StringName()
 ## Bells made once per kind, so a result card never builds one while it opens.
 var _chime_clips:={}
 var audible=false
+## The sound went quiet because the window lost the focus, not by the player.
+var _hushed:=false
+const Preferences:=preload('res://scripts/save/Preferences.gd')
+var prefs:=Preferences.new()
 var ring_time=10.0
 var ring_at=Vector3.ZERO
 var audio=AudioStreamPlayer.new()
@@ -337,6 +345,8 @@ func _ready():
 	ui.add_child(picker)
 	picker.setup(self)
 	chrome.setup(self)
+	prefs=Preferences.new(Preferences.path_for(save_path))
+	if prefs.sound: set_audio(true)
 	menu('intro')
 	if journal!=null and not journal.notice.is_empty(): status.text=journal.notice
 	elif collection!=null and not collection.notice.is_empty(): status.text=collection.notice
@@ -616,6 +626,10 @@ func menu(next, capture_click=false):
 			if weather_tank_boundary:
 				sanbit.set_sanbit_weather_aquarium(next=='tank')
 	if next=='book' and screen!='book': _book_from=screen
+	if is_visit and not was_visit: _visit_from=_book_from if screen=='book' else screen
+	# A place only looked at on the cards is not gone to.
+	if next!=screen: _forget_choice()
+	if next!='pause': _keys_from_play=false
 	screen=next
 	_page_touch_index=-1
 	_page_emulated_down=false
@@ -630,7 +644,6 @@ func menu(next, capture_click=false):
 		p.velocity.x=0.0
 		p.velocity.z=0.0
 	if next!='pause': _from_sign=false
-	elif not _from_sign: set_audio(false)
 	var play=screen=='play'
 	_reset_hand()
 	if play:
@@ -671,7 +684,7 @@ func menu(next, capture_click=false):
 			shade.hide()
 			status.hide()
 		'intro','pause':
-			title.text=place_title() if next=='intro' else ('낚시터 이동' if _from_sign else '잠시 쉬어 가기')
+			title.text=place_title() if next=='intro' else '잠시 쉬어 가기'
 			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 릴 버튼으로 릴 풀기 → 좌클릭을 눌렀다 떼서 던지기(Shift+좌클릭: 130%까지 파워 투척) → 착수 후 릴 잠그기\n입질: 좌클릭으로 챔질하고 감기 / 끌기와 터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질하고 당기기\nB 지렁이/새우     N 작은 물고기 미끼     Z 채비 바꾸기     X 방울·경보기 바꾸기     I 가방     J 도감     O 조과 일지\n1·2·3 낚싯대 꺼내기·내려놓기     4 의자     5 손전등     T 수족관     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
 			# The controls live in Settings; the title shows the first move only.
 			hint.hide()
@@ -702,7 +715,7 @@ func menu(next, capture_click=false):
 	if next!='bag':
 		_refresh_page_controls(1)
 	if next!='book': fish_book.close()
-	picker.visible=screen in ['intro','pause']
+	chrome.travel_open=screen=='pause' and _from_sign
 	picker.refresh()
 	refresh_front()
 
@@ -710,7 +723,8 @@ func menu(next, capture_click=false):
 ## the left on the title screen, a small one at the top while cards show.
 func refresh_front() -> void:
 	if screen in ['intro','pause']:
-		var high: bool=screen=='pause' or chrome.travel_open
+		var high: bool=chrome.travel_open
+		if screen=='pause': title.text='낚시터 이동' if high else '잠시 쉬어 가기'
 		title.anchor_top=.075 if high else .30
 		title.add_theme_font_size_override('font_size',44 if high else 66)
 	chrome.refresh()
@@ -747,16 +761,16 @@ func _tend_travel() -> void:
 			_ahead.free()
 			_ahead=null
 	if _travel_to=='' or screen not in ['intro','pause'] or Time.get_ticks_msec()<_travel_at: return
+	# Resting on a card only builds it ahead; Enter or its button goes there.
 	if _ahead==null and _builds_ahead() and _travel_to!=map_id:
 		_ahead_id=_travel_to
 		_ahead=MapCatalog.create(_ahead_id)
 		_ahead_work=Thread.new()
 		_ahead_work.start(_ahead.make)
 		return
-	var there:=travel(_travel_to)
-	if _start_when_ready:
-		_start_when_ready=false
-		if there: menu('play',_start_click)
+	if not _start_when_ready: return
+	_start_when_ready=false
+	if travel(_travel_to): menu('play',_start_click)
 
 func _drop_ahead() -> void:
 	if _ahead_work!=null: _ahead_work.wait_to_finish()
@@ -1201,10 +1215,13 @@ func _turn_view(delta: Vector2):
 func _leave_aquarium() -> void:
 	if screen!='tank':
 		return
-	# Aquarium controls may never enter the fishing pointer/cast lifecycle.
-	# The following, separate pause-screen click or Enter resumes the lake.
-	menu('pause')
-	status.text='수족관에서 나왔어요. 클릭 또는 Enter로 낚시를 이어가세요.'
+	_leave_visit()
+
+## Back to where the shop or the aquarium was entered from: the water, or the
+## menu it was picked on. The key or click that leaves is not a fishing one.
+func _leave_visit() -> void:
+	if _visit_from in ['intro','pause']: menu(_visit_from)
+	else: menu('play',true)
 
 ## Only a trusted application/profile launcher can supply this capability
 ## before the scene starts. Stock exports intentionally have no owner.
@@ -1425,8 +1442,7 @@ func _go_from_station(target: StringName) -> void:
 func _leave_shop() -> void:
 	if screen!='shop':
 		return
-	menu('pause')
-	status.text='관리소에서 나왔어요. 클릭 또는 Enter로 낚시를 이어가세요.'
+	_leave_visit()
 
 func _aquarium_movement_held() -> bool:
 	for key in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN,KEY_SPACE,KEY_C]:
@@ -1522,12 +1538,15 @@ func _input(e):
 	elif e is InputEventMouseMotion and e.device!=InputEvent.DEVICE_ID_EMULATION:
 		_pointer_touch=false
 	if screen in ['lift','release','result']:
-		if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_M: set_audio(not audible)
+		if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_M: toggle_sound()
 		if screen=='result': card.handle(e)
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode==KEY_ESCAPE:
-			menu('pause')
+			_step_back()
+			return
+		if e.keycode==KEY_F1 and screen in ['play','intro','pause']:
+			_toggle_keys()
 			return
 		if screen!='play':
 			if e.keycode in [KEY_ENTER,KEY_KP_ENTER]:
@@ -1543,7 +1562,7 @@ func _input(e):
 			return
 		match e.physical_keycode:
 			KEY_M:
-				set_audio(not audible)
+				toggle_sound()
 			KEY_F: press_slot(4)
 			KEY_X: camp.refit()
 			KEY_H:
@@ -1592,8 +1611,9 @@ func _input(e):
 				if _near_travel_sign(): _open_travel_picker()
 	if e is InputEventMouseButton:
 		if screen!='play':
-			# The place picker's own buttons and side cards take their clicks.
-			if picker.visible and picker.takes_click(e.position): return
+			# The place picker's own buttons and side cards take their clicks, and
+			# with the cards up only the chosen one starts there.
+			if picker.visible and not picker.starts_at(e.position): return
 			if chrome.takes_click(e.position): return
 			if e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
 				start_from_title(e.device!=InputEvent.DEVICE_ID_EMULATION)
@@ -1632,7 +1652,8 @@ func _input(e):
 				return
 			# Right button: strike a bite, then hold to lift the rod in a fight.
 			_right_down=e.pressed
-			p.zoom=e.pressed and f.phase=='idle'
+			# Held while the float is out, it is looked at closer.
+			p.zoom=e.pressed and (f.phase=='idle' or (f.phase=='wait' and f.spin==null))
 			f.pull(e.pressed,p,w)
 	if e is InputEventMouseMotion and screen=='play':
 		var delta=pointer.motion(e.device,e.position,e.relative)
@@ -1649,7 +1670,11 @@ func _notification(what):
 		if screen=='play': menu('pause')
 		elif screen in ['tank','shop']:
 			_clear_aquarium_focus()
-		if audible: set_audio(false)
+		if audible:
+			set_audio(false)
+			_hushed=true
+	elif what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_WM_WINDOW_FOCUS_IN] and _hushed:
+		set_audio(true)
 
 func _exit_tree():
 	_drop_ahead()
@@ -1683,7 +1708,7 @@ func _physics_process(dt):
 		if w.scanned:
 			w.water.material_override.set_shader_parameter('bite_ring', last == 'wait')
 		# Photoreal: a little water thrown up where the float lands or is taken.
-		if last!='fight': w.splash_burst(contact,.28 if last=='flight' else .18,.3)
+		if last!='fight': _throw_water(contact,last)
 		if audible:
 			splash.position=contact
 			splash.volume_db=-15 if last=='wait' else -6
@@ -1691,6 +1716,7 @@ func _physics_process(dt):
 			splash.play()
 	_tackle_sounds(last)
 	_tend_ground_cue(dt)
+	_tend_schools(dt)
 	w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
 	w.hear(clock.period(),weather.current,gear.tip.global_position if f.phase in ['idle','wait'] and not f.held else Vector3.INF)
 	if audible:
@@ -1700,6 +1726,7 @@ func _physics_process(dt):
 		shore_audio.volume_db=lerpf(shore_audio.volume_db,_ambience.shore+bias.shore-16*land-room,dt*2)
 		wind.volume_db=lerpf(wind.volume_db,_ambience.wind+bias.wind+7*land-room+w.gust_db(p.position),dt*2)
 		audio.volume_db=lerpf(audio.volume_db,_ambience.birds+bias.birds+6*land-room,dt*2)
+	if f.phase=='fight': p.zoom=false
 	gear.light_up(chemlight())
 	gear.update_gear(f, dt)
 	camp.tick(dt)
@@ -1729,6 +1756,36 @@ func _tend_ground_cue(dt: float) -> void:
 	var reach := sqrt(_ground_rng.randf()) * 1.5
 	var at := Vector3(p.x + cos(angle) * reach, w.swell_at(p.x, p.y), p.y + sin(angle) * reach)
 	w.splash_burst(at, .12, .15)
+
+## A school shows itself now and then: top feeders dimple the surface, those
+## below send up a string of small rings. Only within sight, and never more
+## than where it is.
+var _school_cue := 5.0
+var _bubbles: Array = []
+func _tend_schools(dt: float) -> void:
+	if not f.Schools.enabled(map_id): return
+	while not _bubbles.is_empty() and _bubbles[0][0] <= 0.0:
+		var up: Vector2 = _bubbles.pop_front()[1]
+		w.splash_burst(Vector3(up.x, w.swell_at(up.x, up.y), up.y), .035, .05)
+	for bubble in _bubbles: bubble[0] -= dt
+	_school_cue -= dt
+	if _school_cue > 0.0: return
+	_school_cue = _ground_rng.randf_range(3.0, 8.0)
+	var near: Array = []
+	for i in f.schools.stations.size():
+		if (f.schools.stations[i][0] as Vector2).distance_to(Vector2(p.position.x, p.position.z)) < 34.0: near.append(i)
+	if near.is_empty(): return
+	var i: int = near[_ground_rng.randi() % near.size()]
+	var at: Vector2 = f.schools.stations[i][0] + Vector2.from_angle(_ground_rng.randf() * TAU) * _ground_rng.randf_range(0.0, 2.2)
+	if w.height(at.x, at.y) > -.2: return
+	match f.schools.shows(i, clock.period()):
+		'surface':
+			w.splash_burst(Vector3(at.x, w.swell_at(at.x, at.y), at.y), .10, .12)
+		'bottom':
+			for n in _ground_rng.randi_range(4, 9):
+				_bubbles.append([_ground_rng.randf_range(.12, .4) * (n + 1), at + Vector2.from_angle(_ground_rng.randf() * TAU) * .16])
+			_bubbles.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+		_: w.splash_burst(Vector3(at.x, w.swell_at(at.x, at.y), at.y), .06, .08)
 
 ## The five things at hand: three rods, the stool and the torch.
 func press_slot(slot:int) -> void:
@@ -1766,6 +1823,12 @@ func _on_struck(distance:float) -> void:
 	spool.begin(distance)
 	_play_tackle(TackleSounds.STRIKE)
 
+## The splash is as hard as the float came down, or as the fish took it.
+func _throw_water(at: Vector3, last: String) -> void:
+	var force: float=.16+.16*clampf(f.power,0.0,1.2) if last=='flight' else .18
+	if last=='wait' and f.story!=null: force=f.story.splash()
+	if force>0.0: w.splash_burst(at,force,.3)
+
 ## The rod's and reel's sounds for a physics step whose line was in `last`
 ## before Angling ticked: a snap on a broken line, and during the fight a
 ## ratchet click as line comes in or a drag click as it goes.
@@ -1778,7 +1841,12 @@ func _tackle_sounds(last:String) -> void:
 	elif last=='flight' and f.phase=='wait' and f.spin!=null: spool.begin(p.position.distance_to(f.bob))
 	elif last=='wait' and f.spin!=null: kind=spool.feed(p.position.distance_to(f.bob)) if f.spin.winding else StringName()
 	if f.felt!=StringName():
-		kind=TackleSounds.TAP if f.felt==&'tap' else TackleSounds.TAKE
+		if f.felt==&'cast': _line_out()
+		elif f.felt==&'knock':
+			# The float being tried: a ring goes out from it, and nothing is heard.
+			ring_at=f.bob
+			ring_time=0.0
+		else: kind=TackleSounds.TAP if f.felt==&'tap' else TackleSounds.TAKE
 		f.felt=StringName()
 	_play_tackle(kind)
 
@@ -1787,9 +1855,23 @@ func _play_tackle(kind:StringName) -> void:
 	tackle_news=kind
 	var player:AudioStreamPlayer=spool_audio if kind in [TackleSounds.REEL,TackleSounds.DRAG] else tackle_audio
 	player.stream=tackle_clip(kind)
+	if player==spool_audio: player.volume_db=-14
 	if audible:
 		player.pitch_scale=randf_range(.93,1.07)
 		player.play()
+
+## The line running off the spool, from the float's letting go to the water:
+## the end of one long run, so it always dies away as the float comes down.
+func _line_out() -> void:
+	tackle_news=TackleSounds.RUN
+	spool_audio.stream=tackle_clip(TackleSounds.RUN)
+	if not audible: return
+	spool_audio.pitch_scale=1.0
+	spool_audio.volume_db=lerpf(-17.0,-7.0,clampf(f.power,0.0,1.0))
+	spool_audio.play(maxf(0.0,TackleSounds.SHAPE[TackleSounds.RUN][1]-f.air_s()))
+	tackle_audio.stream=tackle_clip(TackleSounds.STRIKE)
+	tackle_audio.pitch_scale=lerpf(1.25,.86,clampf(f.power,0.0,1.0))
+	tackle_audio.play()
 
 ## A rod or reel sound, made the first time it is asked for.
 func tackle_clip(kind: StringName) -> AudioStreamWAV:
@@ -1797,8 +1879,15 @@ func tackle_clip(kind: StringName) -> AudioStreamWAV:
 		_tackle_clips[kind]=TackleSounds.clip(kind)
 	return _tackle_clips[kind]
 
+## The player's own choice, kept for the next visit too.
+func toggle_sound() -> void:
+	set_audio(not audible)
+	prefs.sound=audible
+	prefs.store()
+
 func set_audio(enabled):
 	audible=enabled
+	_hushed=false
 	if is_instance_valid(p.footsteps): p.footsteps.set_enabled(enabled)
 	for layer in [audio,wind,shore_audio]:
 		if enabled: layer.play(randf_range(1.0,minf(12.0,layer.stream.get_length()*.8)))
@@ -1836,6 +1925,26 @@ func _open_travel_picker() -> void:
 	_from_sign=true
 	menu('pause')
 
+## Esc: one step back. A panel over the menu closes first; the menu, the bag
+## and the log go back to the water, and the water opens the menu.
+func _step_back() -> void:
+	if screen=='play': menu('pause')
+	elif screen in ['intro','pause'] and chrome.settings_open and not _keys_from_play: chrome.toggle_settings()
+	elif screen in ['intro','pause'] and chrome.travel_open and not _from_sign: chrome.toggle_travel()
+	elif screen!='intro': menu('play',true)
+
+func _toggle_keys() -> void:
+	if screen=='play':
+		menu('pause')
+		_keys_from_play=true
+		chrome.toggle_settings()
+	elif _keys_from_play: menu('play',true)
+	else: chrome.toggle_settings()
+
+func _forget_choice() -> void:
+	_travel_to=''
+	_start_when_ready=false
+
 ## A tap (or a free-cursor click) on the sign's words opens the picker too,
 ## so touch screens without an E key get the same way in. Its release then
 ## lands on the pause screen, where a release does nothing. A real mouse
@@ -1864,6 +1973,8 @@ func _arrive() -> void:
 	p.wade=w.wade
 	f.species_weights=_species_weights_here()
 	weather.arrive(map_id)
+	if f.Schools.enabled(map_id):
+		f.schools.settle(w,f.catalog,f.species_weights,int(Time.get_unix_time_from_system()/86400.0))
 	# News of the tide belongs to the water it was heard at.
 	_drop_notices(Tides.NEWS.values())
 	_sync_bite_conditions()
@@ -1892,7 +2003,7 @@ func _apply_beds() -> void:
 ## moment later, so quick presses only build the one they stop on.
 ## Arrow keys on the title screen bring the place cards up first.
 func _show_place_cards() -> void:
-	if screen=='intro' and not chrome.travel_open:
+	if not chrome.travel_open:
 		chrome.open_travel()
 		refresh_front()
 

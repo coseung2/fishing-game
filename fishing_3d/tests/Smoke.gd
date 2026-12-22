@@ -20,7 +20,7 @@ func check():
 		f.tick(run/35.0,lake.p)
 		f.click(false,lake.p,lake.w)
 		if f.phase!="flight": quit(2);return
-		for j in 450:
+		for j in 1800:
 			f.tick(.016,lake.p)
 			if f.phase=="bite": break
 		f.index=i

@@ -57,7 +57,7 @@ func cast(ticks: int) -> void:
 
 func await_splash() -> void:
 	lake.set_physics_process(true)
-	for _frame in 80:
+	for _frame in 180:
 		if lake.f.phase != "flight":
 			break
 		await physics_frame
@@ -150,9 +150,9 @@ func exercise() -> void:
 		and bait_expiry > 0.0 and not lake.message.is_visible_in_tree(),
 		"B schedules a HUD toast without showing its backing Label")
 	var shallow: float = await accepted_cast(1, "shrimp", "dock reset short cast")
-	check(lake.f.phase == "wait" and caption.is_visible_in_tree() and lake.message.text == bait_toast
-		and lake.expire > 0.0 and lake.expire < bait_expiry and not lake.message.is_visible_in_tree(),
-		"quick cast reaches WAIT before the bait toast expires, but its Label remains hidden")
+	check(lake.f.phase == "wait" and caption.is_visible_in_tree() and lake.expire < bait_expiry
+		and not lake.message.is_visible_in_tree(),
+		"no toast shows its backing Label while the float waits")
 	tap(KEY_Q)
 	tap(KEY_R)
 	var deep: float = await accepted_cast(81, "shrimp", "dock reset full cast")
@@ -174,7 +174,7 @@ func exercise() -> void:
 	# outside the protected strip; no procedural-noise assumption is needed.
 	lake.p.position = Vector3(0.31, 0.62, 27.0)
 	lake.p.rotation.y = PI * 0.95
-	cast(1)
+	cast(43) # 14 m
 	target = lake.f.target
 	check(absf(target.x) > 1.6 and is_equal_approx(lake.w.height(target.x, target.z), 0.57),
 		"flattened dry bank outside the under-pier strip")

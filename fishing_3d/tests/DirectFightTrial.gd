@@ -23,6 +23,7 @@ var fault := ""
 func _still_water() -> void:
 	lake.f._bite_traits = {}
 	lake.f.ground.clear()
+	lake.f.schools.stations.clear()
 
 
 func _need(ok: bool, label: String) -> bool:
@@ -141,14 +142,14 @@ func _cast(roll: int, after_shop := false) -> bool:
 	_still_water()
 	seed(roll)
 	_button(LEFT, true)
-	await _ticks(18)
-	if not _need(lake.f.phase == "charge" and is_equal_approx(lake.f.timer, 0.30), "18 real charge ticks"):
+	await _ticks(52)
+	if not _need(lake.f.phase == "charge" and is_equal_approx(lake.f.timer, 52.0 / 60.0), "52 real charge ticks"):
 		return false
 	_button(LEFT, false)
-	if not _need(lake.f.phase == "flight" and absf(lake.f.target.z - 7.0367) < 0.07,
+	if not _need(lake.f.phase == "flight" and absf(lake.f.target.z - 6.885) < 0.07,
 			"unchanged legal cast outside pier"):
 		return false
-	if not (await _until("play", "wait", 66)):
+	if not (await _until("play", "wait", 126)):
 		return false
 	if after_shop:
 		# Same seed and nine-species catalog: worm draws 4, shrimp 8, minnow 7.
@@ -164,7 +165,7 @@ func _hook(roll: int) -> bool:
 	if not (await _cast(roll)):
 		return false
 	_tap(KEY_V) # Close after splash. The same physical left strike can now reel.
-	if not (await _until("play", "bite", 305)):
+	if not (await _until("play", "bite", 1000)):
 		return false
 	await _ticks(6)
 	_button(LEFT, true)
@@ -304,13 +305,13 @@ func _resume(panel: String) -> bool:
 	if not _need(lake.screen == panel and lake.f.timer == frozen, "late releases stay paused"):
 		return false
 	if panel == "tank":
-		# The aquarium leaves to the pause screen; a separate click resumes.
+		# The aquarium leaves straight for the water, with nothing pressed.
 		_tap(KEY_ESCAPE)
-		await _ticks(1)
-		if not _need(lake.screen == "pause" and lake.f.timer == frozen, "aquarium exits to pause"):
+		if not _need(lake.screen == "play" and lake.f.timer == frozen, "aquarium exits to the water"):
 			return false
-	_button(LEFT, true)
-	_button(LEFT, false)
+	else:
+		_button(LEFT, true)
+		_button(LEFT, false)
 	await _ticks(4)
 	_key(KEY_S, false, true)
 	await _ticks(1)
@@ -330,12 +331,12 @@ func _hands(after_shop := false) -> bool:
 	await _ticks(5)
 	_key(KEY_D, false, true)
 	_tap(KEY_V)
-	if not _need(lake.f.phase == "wait" and not lake.p.zoom and side.x > 0.75 and side.x < 1.06
+	if not _need(lake.f.phase == "wait" and lake.p.zoom and side.x > 0.75 and side.x < 1.06
 			and _xz(side).distance_to(_xz(lake.p.position)) < 0.005 and lake.p.is_on_floor()
 			and _xz(lake.f.bob).distance_to(_xz(target)) < 0.001, "wait footwork stopped by actual rail"):
 		return false
 	_button(LEFT, true)
-	if not (await _until("play", "bite", 130)):
+	if not (await _until("play", "bite", 1000)):
 		return false
 	var before := _xz(lake.p.position)
 	_key(KEY_W, true, true)
@@ -345,8 +346,8 @@ func _hands(after_shop := false) -> bool:
 	_button(RIGHT, false)
 	if not _need(lake.f.phase == "bite" and not lake.f.held and not lake.f.pulling
 			and _xz(lake.p.position).distance_to(before) > 0.07
-			and _xz(lake.f.bob).distance_to(_xz(target)) < 0.001,
-			"bite footwork with an anchored float, no pre-held strike"):
+			and _xz(lake.f.bob).distance_to(_xz(target)) < 1.5,
+			"bite footwork leaves the float to the fish, no pre-held strike"):
 		return false
 	var at_bite := _xz(lake.p.position)
 	_button(RIGHT, true)
@@ -480,9 +481,8 @@ func _counter(path: String, refused: bool) -> bool:
 	var here := _xz(lake.p.position)
 	_key(KEY_S, true, true)
 	_tap(KEY_ESCAPE)
-	if not _need(lake.screen == "pause", "shop exits to neutral pause"):
+	if not _need(lake.screen == "play", "shop exits to the water"):
 		return false
-	_tap(KEY_ENTER)
 	await _ticks(6)
 	_key(KEY_S, false, true)
 	await _ticks(2)

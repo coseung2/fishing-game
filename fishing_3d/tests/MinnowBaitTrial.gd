@@ -115,6 +115,8 @@ func pool_for(kind: String) -> Array:
 
 func casts(kind: String, base: int) -> void:
 	tap(KEY_R)
+	# The bait's own say, without whose water the cast lands in (SchoolsTrial).
+	lake.f.schools.stations.clear()
 	var table: Array = []
 	var rows := {}
 	var slots: Array = []
@@ -140,7 +142,7 @@ func casts(kind: String, base: int) -> void:
 		if i == 0:
 			fence("flight", base, special)
 			lake.set_physics_process(true)
-			for frame in 80:
+			for frame in 180:
 				if lake.f.phase != "flight":
 					break
 				await physics_frame

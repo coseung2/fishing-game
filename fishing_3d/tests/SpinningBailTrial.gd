@@ -20,6 +20,7 @@ var mask := 0
 func _still_water() -> void:
 	lake.f._bite_traits = {}
 	lake.f.ground.clear()
+	lake.f.schools.stations.clear()
 
 
 func _check(ok: bool, label: String) -> void:
@@ -183,7 +184,7 @@ func _cast() -> bool:
 	_still_water()
 	seed(309)
 	_mouse(LEFT, true)
-	await _ticks(18)
+	await _ticks(52)
 	_mouse(LEFT, false)
 	_check(lake.f.phase == "flight" and lake.f.bail_open and lake.f.target.z < 22.7,
 			"open normal cast to legal water")
@@ -191,12 +192,12 @@ func _cast() -> bool:
 	casts += 1
 	_tap(KEY_V)
 	_check(lake.f.bail_open, "no in-flight interruption")
-	if not (await _until("wait", 66)): return false
+	if not (await _until("wait", 150)): return false
 	_check(lake.f.bail_open and lake.ring_at.is_equal_approx(lake.f.target)
 			and lake.f.index == 4 and absf(lake.f.timer + 3.329294) < 0.001,
 			"unchanged launch, splash and seeded fish")
 	_mouse(LEFT, true)
-	if not (await _until("bite", 350)): return false
+	if not (await _until("bite", 1000)): return false
 	_mouse(LEFT, false)
 	_check(lake.f.phase == "bite" and not lake.f.held and "릴" in lake.bite_pointer_hint(),
 			"pre-held wait never winds or strikes")
@@ -259,20 +260,20 @@ func _touch_loop() -> bool:
 	_still_water()
 	seed(309)
 	_pair(CENTER, true)
-	await _ticks(18)
+	await _ticks(52)
 	_check(f.phase == "charge" and lake.pointer.uses_drag and lake.pointer.down
-			and is_equal_approx(f.timer, 0.3), "stationary touch holds uninterrupted charge")
+			and is_equal_approx(f.timer, 52.0 / 60.0), "stationary touch holds uninterrupted charge")
 	_pair(CENTER, false)
 	if f.phase != "flight": return false
 	casts += 1
-	if not (await _until("wait", 66)): return false
+	if not (await _until("wait", 150)): return false
 	_check(f.bail_open and f.index == 4 and absf(f.timer + 3.329294) < 0.001
 			and lake.ring_at.is_equal_approx(f.target), "touch splash preserves seeded draw")
 	_pair(at, true)
 	_pair(at, false)
 	_check(not f.bail_open and not f.held and not lake.pointer.down and f.phase == "wait",
 			"touch closes once after splash without cast or wind")
-	if not (await _until("bite", 350)): return false
+	if not (await _until("bite", 1000)): return false
 	_pair(CENTER, true)
 	_check(f.phase == "bite" and not f.held and lake.bite_pointer_hint() == "지금 떼서 챔질",
 			"touch down is pending strike")

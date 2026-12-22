@@ -247,12 +247,16 @@ def uv(px, py):
     return ((px - x0) / (x1 - x0), 1 - (py - y0) / (y1 - y0))
 
 
-def make(tag, verts, coords, faces):
+def make(tag, verts, coords, faces, flesh=None):
     mesh = bpy.data.meshes.new(tag)
     mesh.from_pydata(verts, [], faces)
     layer = mesh.uv_layers.new(name="UVMap")
     for loop in mesh.loops:
         layer.data[loop.index].uv = coords[loop.vertex_index]
+    if flesh:  # A second set marks what is not skin: Skin.gdshader paints it.
+        layer = mesh.uv_layers.new(name="Flesh")
+        for loop in mesh.loops:
+            layer.data[loop.index].uv = (flesh.get(loop.vertex_index, 0.0), 0.0)
     mesh.polygons.foreach_set("use_smooth", [True] * len(faces))
     obj = bpy.data.objects.new(tag, mesh)
     scene.collection.objects.link(obj)
@@ -262,25 +266,193 @@ def make(tag, verts, coords, faces):
 HALF = 26  # steps from back to belly on one side
 stations = [x_at(u) for u in np.linspace(0, 1, 110)]
 verts, coords, faces = [], [], []
-for i, px in enumerate(stations):
-    arc, _, _ = around(px)
+# A fish whose spec says "jaw" has its mouth cut open along the line its lips
+# meet in, from the corner to the snout. Towards the corner the rings lean over
+# until one of their steps lies on that line, so the cut is a clean edge.
+jaw = spec.get("jaw")
+corner_x, corner_y = spec["mouth"][0]
+# The painted lips may run past the chin at the very tip; "cut" says where to split it.
+lips_at = lambda px: float(np.interp(px, *np.array((jaw or {}).get("cut", spec["mouth"]), float).T))
+SPLIT, CUT = None, None  # the step on the line, the first ring cut through
+if jaw:
+    arc, ring_y, _ = around(corner_x)
+    SPLIT = int(round(HALF * np.interp(corner_y, ring_y, arc) / arc[-1]))
+    CUT = next(i for i, px in enumerate(stations) if px >= corner_x)
+
+
+def step_at(px, step, arc, ring_y):
+    """How far round the ring a step stands, 0 at the back and 1 at the belly."""
+    even = step / HALF
+    if not jaw or px <= corner_x - 130:
+        return even
+    lean = min(1.0, (px - corner_x + 130) / 130)
+    lean = lean * lean * (3 - 2 * lean)
+    line = float(np.clip(np.interp(lips_at(max(px, corner_x)), ring_y, arc) / arc[-1], .06, .94))
+    fitted = line * step / SPLIT if step <= SPLIT else line + (1 - line) * (step - SPLIT) / (HALF - SPLIT)
+    return even + (fitted - even) * lean
+
+
+def skin_at(px, step):
+    """Photo height, sideways reach and texture row of one step of the ring at px."""
+    arc, ring_y, _ = around(px)
+    v = step_at(px, step, arc, ring_y)
+    py, reach = section(np.array([px]), np.array([np.interp(v * arc[-1], arc, ANGLES)]))
+    return float(py[0]), float(reach[0]), v
+
+
+# The gill cover is cut free along its own rear edge. The rings around it lean
+# until one of them, GILL, lies on that edge from step TOP to step LOW.
+GILL, TOP, LOW, lean_px = None, 0, 0, [0.0] * (HALF + 1)
+if jaw:
+    edge = np.array(jaw["edge"], float)
+    middle_px = (edge[:, 0].min() + edge[:, 0].max()) / 2
+    GILL = min(range(len(stations)), key=lambda n: abs(stations[n] - middle_px))
+    on_edge = {}
+    for step in range(1, HALF):
+        px = stations[GILL]
+        for _ in range(12):
+            py = skin_at(px, step)[0]
+            px = (px + float(np.interp(py, edge[:, 1], edge[:, 0]))) / 2
+        if edge[0, 1] <= py <= edge[-1, 1]:
+            on_edge[step] = px
+    TOP, LOW = min(on_edge), max(on_edge)
+    for step in range(HALF + 1):
+        near = min(max(step, TOP), LOW)
+        away = min(1.0, abs(step - near) / 6)
+        lean_px[step] = (on_edge[near] - stations[GILL]) * (1 - away * away * (3 - 2 * away))
+    LEAN = 2.2 * max(abs(d) for d in lean_px)
+    HINGE = jaw["hinge"]
+smooth01 = lambda f: min(1.0, max(0.0, f)) ** 2 * (3 - 2 * min(1.0, max(0.0, f)))
+flap = lambda step: max(0.0, math.sin(math.pi * (step - TOP) / (LOW - TOP))) ** .6 if jaw and TOP < step < LOW else 0.0
+
+
+def leaned(ring, step):
+    if not jaw:
+        return stations[ring]
+    return stations[ring] + lean_px[step] * (1 - smooth01(abs(stations[ring] - stations[GILL]) / LEAN))
+
+
+def raised(px, step):
+    """The cover stands a little proud of the shoulder behind it."""
+    return 7 * flap(step) * (1 - smooth01((px - leaned(GILL, step)) / 80))
+
+
+def opens(px, step):
+    """How much of the cover's swing a point of it takes, from the hinge back."""
+    rear = leaned(GILL, step)
+    return flap(step) * smooth01((max(HINGE, rear + 60) - px) / (max(HINGE, rear + 60) - rear))
+
+
+cover = {}  # vertex -> its share of the gill bone
+for i in range(len(stations)):
     # One closed ring: down the near flank, up the far one. Back and belly
     # vertices are shared, so there is no seam to open between the sides.
+    rows = []
+    for step in range(HALF + 1):
+        px = leaned(i, step)
+        py, reach, v = skin_at(px, step)
+        rows.append((px, py, reach, v))
     for k in range(2 * HALF):
         side, step = (1, k) if k <= HALF else (-1, 2 * HALF - k)
-        v = step / HALF
-        angle = np.interp(v * arc[-1], arc, ANGLES)
-        py, reach = section(np.array([px]), np.array([angle]))
-        verts.append(place(px, float(py[0]), 0.0 if step in (0, HALF) else side * float(reach[0])))
-        coords.append((i / (len(stations) - 1), 1 - v))
+        px, py, reach, v = rows[step]
+        if jaw and i > GILL and flap(step) > 0:
+            reach += raised(px, step)
+            cover[len(verts)] = opens(px, step)
+        verts.append(place(px, py, 0.0 if step in (0, HALF) else side * reach))
+        coords.append((float(np.interp(px, fine, along)), 1 - v))
 RING = 2 * HALF
+chin = {}  # vertex on the lips -> its twin on the lower one
+if jaw:
+    for i in range(CUT + 1, len(stations)):
+        for k in (SPLIT, RING - SPLIT):
+            chin[i * RING + k] = len(verts)
+            verts.append(verts[i * RING + k].copy())
+            coords.append(coords[i * RING + k])
+flesh = {}  # vertex -> 1 in the gills, .5 in the mouth
+lid = {}  # vertex on the gill edge -> its twin on the cover
+if jaw:
+    for side in (1, -1):
+        slot = lambda step: step if side > 0 else RING - step
+        for step in range(TOP, LOW + 1):
+            px = leaned(GILL, step)
+            py, reach, v = skin_at(px, step)
+            at_edge = GILL * RING + slot(step)
+            lid[at_edge] = len(verts)
+            cover[len(verts)] = opens(px, step)
+            verts.append(place(px, py, side * (reach + raised(px, step))))
+            coords.append(coords[at_edge])
+        # Two sheets from the edge forward: the gills on the body, and the
+        # lining of the cover. They meet at the back of the slit.
+        IN = 5
+        sheets = []
+        for lining in (False, True):
+            grid_ = []
+            for step in range(TOP, LOW + 1):
+                for n in range(IN + 1):
+                    px = leaned(GILL, step) + n * 13
+                    py, reach, _ = skin_at(px, step)
+                    room = flap(step) * min(1.0, reach / 60)
+                    if n == IN or (lining and n > 0):
+                        lateral = reach + raised(px, step) - 6 * room
+                    elif lining:
+                        lateral = reach + raised(px, step)
+                    else:
+                        lateral = reach - 30 * room * math.sin(math.pi * .5 * min(1.0, n / 2)) * (1 if n else 0)
+                    grid_.append(len(verts))
+                    share = opens(px, step)
+                    cover[len(verts)] = share if lining or n == IN else share * smooth01((n - 2) / (IN - 2)) * .6
+                    flesh[len(verts)] = 1.0
+                    verts.append(place(px, py, side * lateral))
+                    coords.append((n / IN, (step - TOP) / (LOW - TOP)))
+            sheets.append(grid_)
+        for grid_ in sheets:
+            for row in range(LOW - TOP):
+                for n in range(IN):
+                    a = row * (IN + 1) + n
+                    faces.append((grid_[a], grid_[a + 1], grid_[a + IN + 2], grid_[a + IN + 1]))
 for i in range(len(stations) - 1):
     for k in range(RING):
         a, b = i * RING + k, i * RING + (k + 1) % RING
-        faces.append((a, a + RING, b + RING, b))
+        quad = (a, a + RING, b + RING, b)
+        if jaw and SPLIT <= k < RING - SPLIT:
+            quad = tuple(chin.get(v, v) for v in quad)
+        if jaw and i == GILL:
+            quad = tuple(lid.get(v, v) for v in quad)
+        faces.append(quad)
 faces.append(tuple(range(RING)))
-faces.append(tuple(reversed(range((len(stations) - 1) * RING, len(stations) * RING))))
-body_obj = make("Body", verts, coords, faces)
+last = (len(stations) - 1) * RING
+if not jaw:
+    faces.append(tuple(reversed(range(last, last + RING))))
+# The inside of the mouth: a roof under the upper lip and a floor over the
+# lower one, meeting at the corner.
+roof, floor = [], []
+if jaw:
+    ACROSS = 8
+    for sheet, way in ((roof, 1), (floor, -1)):
+        base = len(verts)
+        for i in range(CUT, len(stations)):
+            left, right = verts[i * RING + SPLIT], verts[i * RING + RING - SPLIT]
+            px = stations[i]
+            deep = min(1.0, (px - stations[CUT]) / 60)
+            tall = (lips_at(px) - float(at("top", px))) if way > 0 else (float(at("bottom", px)) - lips_at(px))
+            for m in range(ACROSS + 1):
+                f = m / ACROSS
+                spot = left.lerp(right, f)
+                spot.z += way * .55 * deep * min(tall, 70) / LENGTH * math.sin(math.pi * f)
+                sheet.append(len(verts))
+                flesh[len(verts)] = .5
+                verts.append(spot)
+                coords.append((1 - (px - stations[CUT]) / (stations[-1] - stations[CUT]), f))
+        wide = ACROSS + 1
+        for i in range(len(stations) - CUT - 1):
+            for m in range(ACROSS):
+                a = base + i * wide + m
+                faces.append((a, a + 1, a + wide + 1, a + wide))
+    # The snout's end is two rims, each following its own sheet across.
+    over, under = roof[-ACROSS:-1], floor[-ACROSS:-1]
+    faces.append(tuple(reversed([last + k for k in range(SPLIT + 1)] + over + [last + k for k in range(RING - SPLIT, RING)])))
+    faces.append(tuple(reversed([chin.get(last + k, last + k) for k in range(SPLIT, RING - SPLIT + 1)] + under[::-1])))
+body_obj = make("Body", verts, coords, faces, flesh)
 
 
 def surface(px, py):
@@ -310,6 +482,7 @@ for side in (1, -1):
 eye_obj = make("Eyes", verts, coords, faces)
 
 fin_groups = {}
+barbels = {}
 verts, coords, faces = [], [], []
 for tag, fin in spec["fins"].items():
     poly = np.array(fin["polygon"], float)
@@ -355,7 +528,12 @@ for number, strand in enumerate(spec.get("strands", [])):  # Barbels: tapered tu
             for k in range(6):
                 a, b = base + j * 6 + k, base + j * 6 + (k + 1) % 6
                 faces.append((a, b, b + 6, a + 6))
-        fin_groups[f"strand{number}_{side}"] = (range(base, len(verts)), "head")
+        tag = f"strand{number}_{side}"
+        fin_groups[tag] = (range(base, len(verts)), "head")
+        if jaw:  # A barbel hangs from the lip it grows on and bends in two places.
+            root = "jaw" if line[0][1] > lips_at(line[0][0]) else "head"
+            middle = [sum((verts[base + j * 6 + k] for k in range(6)), Vector()) / 6 for j in (0, steps // 2, steps)]
+            barbels[f"barbel{number}_{'L' if side > 0 else 'R'}"] = (root, middle, base, steps)
 fins_obj = make("Fins", verts, coords, faces)
 
 for obj in (body_obj, eye_obj):
@@ -402,6 +580,15 @@ if pec:
 for tag, side in (("eye_L", 1), ("eye_R", -1)):
     root = place(*eye["at"], side * surface(*eye["at"]))
     bone(tag, root, root + Vector((.03, 0, 0)), "head")
+if jaw:
+    hinge = place(corner_x, corner_y)
+    bone("jaw", hinge, Vector((.5, 0, hinge.z)), "head")
+    for tag, side in (("gill_L", 1), ("gill_R", -1)):
+        root = place(HINGE, eye["at"][1], side * surface(HINGE, eye["at"][1]))
+        bone(tag, root, root + Vector((-.06, 0, 0)), "head")
+    for tag, (root, middle, _, _) in barbels.items():
+        bone(tag + "_a", middle[0], middle[1], root)
+        bone(tag + "_b", middle[1], middle[2], tag + "_a")
 bpy.ops.object.mode_set(mode="OBJECT")
 
 
@@ -423,12 +610,52 @@ owner = {}
 for tag, (indices, kind) in fin_groups.items():
     if kind in ("pectoral", "head"):
         owner.update(dict.fromkeys(indices, tag if kind == "pectoral" else "head"))
+soft = lambda f: min(1.0, max(0.0, f)) ** 2 * (3 - 2 * min(1.0, max(0.0, f)))
+below = set(chin.values()) | set(floor)
+above = set(chin) | set(roof)
+
+
+def face_weights(vertex):
+    """The share of the jaw and the gill covers in one point of the head."""
+    px = vertex.co.x * LENGTH + MID_X
+    py = MID_Y - vertex.co.z * LENGTH
+    if vertex.index in cover:
+        w = cover[vertex.index]
+        return [("gill_L" if vertex.co.y > 0 else "gill_R", w)] if w > .01 else []
+    if vertex.index in above:
+        return []
+    if vertex.index in below:
+        return [("jaw", 1.0)]
+    ring, step = divmod(vertex.index, RING)
+    if CUT < ring < len(stations):  # Past the corner the cut itself says whose a point is.
+        return [("jaw", soft((px - corner_x + 90) / 130))] if SPLIT < step < RING - SPLIT else []
+    under = py - (lips_at(px) if px > corner_x else corner_y + (corner_x - px) * .25)
+    if under > 0:
+        w = soft((px - corner_x + 90) / 130) * (1.0 if px > corner_x else soft(under / 40))
+        if w > 0:
+            return [("jaw", w)]
+    return []
+
+
+hung = {}
+for tag, (_, _, base, steps) in barbels.items():
+    for j in range(steps + 1):
+        bent = soft((j / steps - .35) / .3)
+        for k in range(6):
+            hung[base + j * 6 + k] = [(tag + "_a", 1 - bent), (tag + "_b", bent)]
 for obj in (body_obj, eye_obj, fins_obj):
     for vertex in obj.data.vertices:
         fixed = owner.get(vertex.index) if obj is fins_obj else None
         if obj is eye_obj:
             fixed = "eye_L" if vertex.co.y > 0 else "eye_R"
-        for group, w in ([(fixed, 1.0)] if fixed else spine_weights(vertex.co.x)):
+        shares = [(fixed, 1.0)] if fixed else spine_weights(vertex.co.x)
+        if obj is fins_obj and vertex.index in hung:
+            shares = [share for share in hung[vertex.index] if share[1] > 0]
+        elif obj is body_obj and jaw:
+            taken = face_weights(vertex)
+            rest = 1 - sum(w for _, w in taken)
+            shares = [(group, w * rest) for group, w in shares if w * rest > 0] + taken
+        for group, w in shares:
             (obj.vertex_groups.get(group) or obj.vertex_groups.new(name=group)).add([vertex.index], w, "REPLACE")
     obj.parent = rig
     obj.modifiers.new("Armature", "ARMATURE").object = rig
@@ -463,7 +690,7 @@ def action(tag, frames, sway, paddle):
             if f"pectoral_{label}" in rig.pose.bones:
                 turn(rig.pose.bones[f"pectoral_{label}"], side * paddle * (math.sin(phase * 2 + .8) - 1) * .5)
         for pose in rig.pose.bones:
-            if pose.name not in ("lip", "eye_L", "eye_R"):
+            if not pose.name.startswith(("lip", "eye", "jaw", "gill", "barbel")):  # Those are the game's to move.
                 pose.keyframe_insert("rotation_quaternion", frame=frame)
     track = rig.animation_data.nla_tracks.new()
     track.name = tag

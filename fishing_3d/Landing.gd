@@ -78,9 +78,11 @@ func ripple(pos):
 func create_fish():
 	var f=game.f
 	specimen=game.gear.fish(self,f.index,f.hooked_cm,f.appearance_seed)
+	specimen.in_open_air()
 	real_size=f.hooked_cm*.01
 	specimen.scale=Vector3.ONE*real_size
 	specimen.motion(14,.16)
+	specimen.feel(&'fight')
 	jumping=false
 func clear_fish():
 	if _tug_surface!=null: _tug_surface.clear()
@@ -128,6 +130,7 @@ func follow(dt:float):
 func lift():
 	if _tug_surface!=null: _tug_surface.clear()
 	if not specimen: create_fish();specimen.position=game.f.bob
+	specimen.feel(&'held')
 	elapsed=0
 	origin=specimen.global_position
 	netted=real_size>=.45
@@ -182,6 +185,7 @@ func _process(dt):
 func release_fish():
 	specimen.reparent(self)
 	specimen.motion(11,.16)
+	specimen.feel(&'calm')
 	specimen.scale=Vector3.ONE*real_size
 	origin=specimen.position
 	destination=game.f.target.lerp(game.p.position,.65)

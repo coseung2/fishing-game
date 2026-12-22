@@ -40,6 +40,9 @@ uniform float scale_gloss_spread=.3;
 // Among others in a tank: 1 in the light, being looked at; -1 in the shade
 // beside the one that is; 0 neither.
 uniform float regard=0.;
+// 1 where the sun and the sky light it (the fight and the catch in the hand).
+// The rest, the lamp-lit tanks and the book's plates, give it a light of its own.
+uniform float open_air=0.;
 uniform float eye=0.; // 1 on the eyes: a hard wet glint.
 // Integer arithmetic: a float hash can round differently in neighbouring cells
 // on some GPUs and draw a hard edge between them.
@@ -144,6 +147,17 @@ void fragment(){
 	// Fins are a membrane between rays: the sun behind them lights them up.
 	BACKLIGHT=c.rgb*fin_glow*fin;
 #endif
+	if(open_air>0.){
+		// Out here its own light is one light too many: it shone like a lamp.
+		// The skins are lit photographs, too pale for a second sun.
+		ALBEDO=mix(ALBEDO,pow(c.rgb,vec3(1.22))*.50,open_air);
+		EMISSION*=1.-.95*open_air;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		CLEARCOAT*=1.-.72*open_air*(1.-eye);
+		BACKLIGHT*=1.-.55*open_air;
+#endif
+		SPECULAR*=1.-.62*open_air*(1.-eye);
+	}
 	if(regard!=0.){
 		// Lit from above and in front, or left dim and a little grey.
 		float lit=max(regard,0.),shade=max(-regard,0.);
@@ -154,5 +168,23 @@ void fragment(){
 		// A warm edge all round it, and through the thin fins.
 		float brim=pow(1.-clamp(dot(n,VIEW),0.,1.),1.8);
 		EMISSION+=vec3(1.,.70,.32)*lit*(brim*(1.-fin)*.95+c.rgb*fin*.55);
+	}
+	// Inside the fish (tools/fish/build_fish.py marks it in UV2): 1 the red
+	// combs of the gills, .5 the mouth. UV.x runs from its edge into the dark.
+	if(UV2.x>.25){
+		float gill=step(.75,UV2.x);
+		// Fine combs across, on arches that follow the slit one behind another.
+		float comb=.72+.28*sin(UV.y*520.+sin(UV.x*9.)*1.5+noise(UV*vec2(7.,40.))*3.);
+		float arch=.45+.55*pow(abs(sin(UV.x*9.4+.5)),.7);
+		vec3 inner=mix(vec3(.30,.135,.11),mix(vec3(.17,.008,.010),vec3(.40,.030,.026),noise(UV*vec2(5.,30.)))*comb*arch,gill);
+		inner*=mix(1.,.08,smoothstep(mix(.05,.12,gill),.95,UV.x));
+		ALBEDO=inner;
+		EMISSION=inner*.35*(1.-open_air);
+		NORMAL_MAP_DEPTH=0.;
+		ANISOTROPY=0.;
+		BACKLIGHT=vec3(0.);
+		ROUGHNESS=.42;
+		SPECULAR=.35;
+		CLEARCOAT=.25*(1.-UV.x);
 	}
 }

@@ -37,6 +37,7 @@ var _next_name:=Label.new()
 var _thumb:=TextureRect.new()
 ## Starts fishing at the chosen place, like Enter or a click on the scene.
 var go:=Button.new()
+var _chosen_card:PanelContainer
 
 static func card_art(id:String) -> Texture2D:
 	var path:='res://ui/art/place_%s.webp' % id
@@ -111,6 +112,7 @@ func setup(owner_game) -> void:
 	# The chosen place: picture, name, region, fish and hour, on one sheet.
 	var main:=PanelContainer.new()
 	main.name='ChosenPlace'
+	_chosen_card=main
 	var chosen_style:=Kit.roomy('paper',Vector2(CARD_SIDE_PAD,14))
 	main.add_theme_stylebox_override('panel',chosen_style)
 	main.custom_minimum_size=Vector2(CARD_WIDTH,0)
@@ -190,12 +192,16 @@ func setup(owner_game) -> void:
 	refresh()
 
 ## The parts that take a click themselves: the arrows and the side cards.
-## A click anywhere else, the chosen card included, starts fishing there.
 func takes_click(at:Vector2) -> bool:
 	if not is_visible_in_tree(): return false
 	for part: Control in [back,next,earlier,later,prev_card,next_card]:
 		if part.is_visible_in_tree() and part.get_global_rect().has_point(at): return true
 	return false
+
+## A click that starts fishing at the chosen place: on its own card, clear of
+## the arrows for the hour.
+func starts_at(at:Vector2) -> bool:
+	return not takes_click(at) and _chosen_card.get_global_rect().has_point(at)
 
 ## The place that Enter or a click will start at, which may still be building.
 func chosen() -> String:
@@ -216,7 +222,9 @@ func refresh() -> void:
 	_next_thumb.texture=card_art(after)
 	_prev_name.text=str(MapCatalog.find(before).get('title',''))
 	_next_name.text=str(MapCatalog.find(after).get('title',''))
-	region.text=place.region+('   불러오는 중' if id!=game.map_id else '')+'   좌우 방향키로 이동'
+	var here: bool=id==game.map_id
+	region.text=place.region+('   지금 있는 곳' if here else '   가는 중' if game._start_when_ready else '')+'   좌우 방향키로 둘러보기'
+	go.text='이곳에서 낚시하기' if here else '이곳으로 이동하기'
 	about.text=str(place.get('about',''))
 	var weather_now: String=''
 	if id==game.map_id and game.get('weather')!=null:

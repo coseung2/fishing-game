@@ -237,18 +237,19 @@ func _to_bite(roll: int) -> bool:
 	# The draw alone, without the hour's and the place's say in it.
 	lake.f._bite_traits = {}
 	lake.f.ground.clear()
+	lake.f.schools.stations.clear()
 	seed(roll)
 	_button(LEFT, true)
-	await _ticks(18)
+	await _ticks(52) # 17 m
 	_button(LEFT, false)
 	if lake.f.phase != "flight":
 		check(false, "cast from the dock head (phase %s)" % lake.f.phase)
 		return false
-	if not (await _until_phase("wait", 60)):
+	if not (await _until_phase("wait", 180)):
 		check(false, "float lands")
 		return false
 	_tap(KEY_V)
-	if not (await _until_phase("bite", 420)):
+	if not (await _until_phase("bite", 1200)):
 		check(false, "bite comes")
 		return false
 	return true

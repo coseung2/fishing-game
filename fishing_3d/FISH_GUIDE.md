@@ -113,6 +113,22 @@ blender -b --factory-startup -P tools/fish/grid.py -- C:\refs\fish.png C:\refs\g
 blender -b --factory-startup -P tools/fish/build_fish.py -- tools/fish/이름.json C:\refs\fish.png C:\refs\out
 ```
 
+### 입과 아가미 (선택)
+
+측정값에 `jaw`를 넣으면 입이 벌어지고 아가미뚜껑이 열리는 모델이 된다. 2026-12-22에 메기와 붕어로 시작했고, 없는 어종은 예전 그대로다.
+
+```json
+"jaw": {"hinge": 1620, "edge": [[1455, 168], [1452, 186], [1500, 282], [1558, 322]], "cut": [[1822, 541], [1868, 500]]}
+```
+
+- `edge`: 사진에서 아가미뚜껑 뒤쪽 가장자리를 위에서 아래로 짚은 점. y가 계속 커져야 한다. 이 선을 따라 몸이 갈라지고, 뚜껑이 살짝 들리며, 안에 붉은 아가미방이 생긴다.
+- `hinge`: 뚜껑이 매달린 앞쪽 x. 눈과 `edge` 사이에 둔다.
+- `cut`: 입을 가를 선. 보통은 `mouth`를 그대로 쓰므로 생략한다. `mouth`가 주둥이 끝에서 턱 밖으로 나가는 어종만 끝점을 몸 안으로 옮겨 적는다.
+- `strands`가 있으면 수염마다 관절 둘이 생긴다. 입선 아래에서 시작하는 수염은 턱에 붙는다.
+- 텍스처는 바뀌지 않는다. GLB만 바꾸면 된다. 움직임은 `scripts/fishing/FishFace.gd`, 안쪽 색은 `Skin.gdshader`의 UV2 부분이 맡는다.
+- 넣은 뒤 `tests/FishFaceTrial.gd`의 `JAWED`에 어종을 더하고, 입과 아가미를 벌린 화면을 뒤쪽 비스듬한 각도에서 확인한다.
+
+
 GLB와 webp를 `catch/models/`로 옮기고 `godot --headless --import`를 실행한다. 생긴 webp의 `.import`에서 `mipmaps/generate=true`로 바꾸고 다시 가져온다. 밉맵이 없으면 무늬 진하기 효과가 제대로 나오지 않는다.
 
 **5) 목록에 추가.** `catalog.json` 맨 끝에 행을 더한다.

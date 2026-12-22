@@ -95,17 +95,25 @@ func exercise(path: String) -> void:
 	# The way players actually travel: the picker on the pause screen.
 	var ids := MapCatalog.ids()
 	a.menu('pause')
+	check(not a.picker.visible, 'the menu opens without the place cards')
+	a.chrome.toggle_travel()
 	a.choose_place(1)
 	check(a._travel_to == ids[1] and a.map_id == MapCatalog.DEFAULT, 'picker step waits before building')
-	check(a.picker.place_name.text.begins_with(MapCatalog.find(ids[1]).title) and a.picker.region.text.contains('불러오는 중'), 'picker shows the next place loading')
-	check(await wait_for_build(a), 'picker build finished in time')
-	check(a.map_id == ids[1] and a.screen == 'pause' and a.picker.visible, 'picker step builds the place behind the pause screen')
-	check(not a.picker.region.text.contains('불러오는 중'), 'picker stops saying loading once built')
+	check(a.picker.place_name.text.begins_with(MapCatalog.find(ids[1]).title) and a.picker.go.text == '이곳으로 이동하기', 'picker offers to go to the next place')
+	for i in 40: await process_frame
+	await create_timer(.5).timeout
+	check(a.map_id == MapCatalog.DEFAULT and a.w.place_id == MapCatalog.DEFAULT, 'looking at a card for a while moves nobody')
+	a.chrome.toggle_travel()
+	check(a._travel_to == '' and a.picker.chosen() == MapCatalog.DEFAULT and a.map_id == MapCatalog.DEFAULT, 'closing the cards forgets the place looked at')
+	a.chrome.toggle_travel()
+	check(a.picker.region.text.contains('지금 있는 곳'), 'the cards open again on the place one is at')
+	a.choose_place(1)
 	a.choose_place(-1)
 	a.choose_place(-1)
 	check(a._travel_to == ids[ids.size() - 1], 'picker wraps around backwards')
-	check(await wait_for_build(a), 'picker build after quick presses finished in time')
-	check(a.map_id == ids[ids.size() - 1], 'quick presses build only the place they stop on')
+	a.start_from_title()
+	check(a.map_id == ids[ids.size() - 1] and a.screen == 'play', 'and Enter goes to the one they stopped on')
+	a._open_travel_picker()
 	# A place built ahead on its own thread, done before the picker may move:
 	# the thread is waited for once, and what it built is kept for the trip.
 	a._travel_to = ids[1]
@@ -132,16 +140,6 @@ func exercise(path: String) -> void:
 	for i in 30: await process_frame
 	a.queue_free()
 	await process_frame
-
-## The picker builds a moment after the last press, by the wall clock.
-## False if nothing was built within five seconds.
-func wait_for_build(a) -> bool:
-	var until: int = a._travel_at + 60
-	var give_up: int = Time.get_ticks_msec() + 5000
-	while Time.get_ticks_msec() < give_up:
-		if Time.get_ticks_msec() > until and a._travel_to == '': return true
-		await process_frame
-	return false
 
 func visit(a, place: Dictionary) -> void:
 	var id: String = place.id
@@ -233,7 +231,7 @@ func visit(a, place: Dictionary) -> void:
 	f.tick(.7, a.p)
 	f.click(false, a.p, a.w)
 	check(f.phase == 'flight', id + ' cast from spawn reaches open water')
-	for step in 900:
+	for step in 1500:
 		if f.phase not in ['flight', 'wait']: break
 		if f.phase == 'wait' and f.bail_open: f.toggle_bail() # Close after splash to reel.
 		f.tick(.016, a.p)

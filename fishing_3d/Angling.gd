@@ -144,6 +144,9 @@ var _cast_bait:=''
 var _cast_spotted:=false
 const Feeding=preload('res://scripts/fishing/Feeding.gd')
 const Tides=preload('res://scripts/fishing/Tides.gd')
+## Who keeps which water here (Lake lays them out on arrival).
+const Schools:=preload('res://scripts/fishing/Schools.gd')
+var schools:=Schools.new()
 var _bite_traits:=Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(Rigs.bite_traits(),Spots.bite_traits()),Styles.bite_traits()),Feeding.bite_traits()),Tides.bite_traits())
 ## What the water is like where this cast lands (Spots), read when the cast
 ## is thrown. Empty at places without spots and in open water.
@@ -444,12 +447,49 @@ func pull(pressed:bool,player,world):
 
 ## A cast from the button's release to the splash. The rod swings forward
 ## first with the float at its tip; the float leaves it at RELEASE_S.
-const FLIGHT_S := 1.0
+## A cast flies as long as its distance asks; none takes longer than FLIGHT_S.
+const FLIGHT_S := 2.8
 const RELEASE_S := .27
+const GRAVITY := 9.8
+## Where a cast drops, by power: a touch of the button only swings the float
+## out in front, a full one is FAR_M, and a power cast goes past it.
+const NEAR_M := 3.0
+const FAR_M := 26.0
+const PAST_M := 12.0
 var cast_from:=Vector3.ZERO
 
+static func reach_of(at_power: float) -> float:
+	return NEAR_M+(FAR_M-NEAR_M)*pow(clampf(at_power,0.0,1.0),1.15)+PAST_M*maxf(0.0,at_power-1.0)
+
+## Seconds from the float leaving the tip to the water.
+func air_s() -> float:
+	return minf(.62+.055*Vector2(target.x-start.x,target.z-start.z).length(),FLIGHT_S-RELEASE_S)
+
 func flown() -> float:
-	return clampf((timer-RELEASE_S)/(FLIGHT_S-RELEASE_S),0,1)
+	return clampf((timer-RELEASE_S)/air_s(),0,1)
+
+## The float's place that far through its flight: the air slows it, so most of
+## the line goes out at first, and it falls as anything thrown does.
+func aloft(part: float) -> Vector3:
+	var along:=(1.0-exp(-.8*part))/(1.0-exp(-.8))
+	var at:=start.lerp(target,along)
+	at.y=lerpf(start.y,target.y,part)+GRAVITY*air_s()*air_s()*.5*part*(1.0-part)
+	return at
+
+## The nearest water a cast of this reach can be let down on. One that would
+## fall short, on the bank, is carried to the water's edge and no further than
+## an ordinary cast.
+const SHORT_M := 14.0
+func _open_water(from: Vector3, dir: Vector3, far: float, world) -> Vector3:
+	var reach:=far
+	while reach<=maxf(far,SHORT_M):
+		var at:=from+dir*reach
+		at.y=0
+		if world.height(at.x,at.z)<=-.12 and not world.cast_blocked(at): return at
+		reach+=.5
+	var wide:=from+dir*far
+	wide.y=0
+	return wide
 
 func click(pressed,player,world):
 	if pressed and phase=='idle' and not bail_open:
@@ -473,7 +513,7 @@ func click(pressed,player,world):
 			return
 		start=player.eye.global_position
 		var dir=-player.global_basis.z
-		target=start+dir*(14+power*12)
+		target=_open_water(start,dir,reach_of(power),world)
 		var lure_far:=casts_lure()
 		if lure_far: target=_lure_target(start,dir,world)
 		target.y=0
@@ -486,7 +526,7 @@ func click(pressed,player,world):
 			return
 		# The shop has only now said whose bait it is: a lure after all, or not.
 		if casts_lure()!=lure_far:
-			var again:Vector3=_lure_target(start,dir,world) if casts_lure() else start+dir*(14+power*12)
+			var again:Vector3=_lure_target(start,dir,world) if casts_lure() else _open_water(start,dir,reach_of(power),world)
 			again.y=0
 			var bed: float=world.height(again.x,again.z)
 			if bed<=-.12 and not world.cast_blocked(again):
@@ -495,6 +535,8 @@ func click(pressed,player,world):
 		cast_depth_m=-bed_height
 		_tug_cast_m=Vector2(target.x-start.x,target.z-start.z).length()
 		spot_conditions=Spots.conditions(world,target,Time.get_ticks_msec())
+		if Schools.enabled(str(world.get('place_id'))) and schools.tell(_bite_traits,target.x,target.z,str(bite_conditions.get('time','day'))):
+			spot_conditions['school']='here'
 		_cast_spotted=Spots.enabled(world)
 		_spot_place=str(world.get('place_id'))
 		stance=player.position
@@ -502,6 +544,13 @@ func click(pressed,player,world):
 		phase='flight'
 		timer=0
 		bob=start
+	elif pressed and phase=='wait' and story!=null and timer<0 and story.trying(told()):
+		# Too soon: the bait is pulled from its lips. It comes back, warier.
+		_startled+=1
+		_tell_bite(_startled)
+		timer=-(3.0+fposmod(_startled*1.7,3.0))
+		held=false
+		struck.emit(target.distance_to(start))
 	elif pressed and phase=='bite':
 		var nominal_cm := SanbitCatchProfile.nominal_cm_for(index)
 		if nominal_cm<=0 or not catalog is Array or index>=catalog.size() or not catalog[index] is Dictionary or catalog[index].is_empty():
@@ -583,6 +632,34 @@ func _measure_line(dt:float,eye:Transform3D,tip:Vector3):
 ## Seconds until the next bite. Sanbit's bottom rig rests longer on its
 ## stand, by the hour it was thrown, and chummed water shortens the wait.
 const BOTTOM_WAIT_TIME := {'day': 1.3, 'dawn': 1.0, 'dusk': .9, 'night': .7}
+## The way the fish now at the hook takes a float (FloatBite), null for a lure.
+const FloatBite:=preload('res://scripts/fishing/FloatBite.gd')
+var story=null
+var _startled:=0
+## Seconds of the story still to be added to the wait.
+var coming:=0.0
+
+## The story's clock: below zero until the take.
+func told() -> float:
+	return timer-coming if phase=='wait' and timer<0 else timer
+
+func _tell_bite(again: int) -> void:
+	_startled=again
+	var row: Dictionary=catalog[index] if catalog is Array and index>=0 and index<catalog.size() and catalog[index] is Dictionary else {}
+	story=FloatBite.of(str(row.get('species_id','')),SanbitCatchProfile.nominal_cm_for(index),target,again)
+	coming=story.lead
+
+## The float on the water, and what the fish does to it.
+func _ride(_world) -> void:
+	var idle: float=.03+sin(timer*3)*.033
+	if story==null:
+		bob.y=idle if phase=='wait' else -.09+sin(timer*17)*.09
+		return
+	var by: Vector3=story.moved(told())
+	var across: Vector3=(target-start).cross(Vector3.UP).normalized()
+	bob=Vector3(target.x,0,target.z)+across*by.x
+	bob.y=(idle if timer<0 else lerpf(idle,.03,smoothstep(0.0,.3,timer)))+by.y
+
 func _wait_for_bite() -> float:
 	if _spot_place in Groundbait.PLACES:
 		if _cast_rig=='bottom':
@@ -606,8 +683,9 @@ func tick(dt,player,tip=null,world=null):
 		'flight':
 			if timer<=RELEASE_S and tip!=null: start=tip
 			var t=flown()
-			bob=start.lerp(target,t)+Vector3.UP*3.5*sin(t*PI)
-			if timer>=FLIGHT_S:
+			bob=aloft(t)
+			if timer>=RELEASE_S and timer-dt<RELEASE_S: felt=&'cast'
+			if t>=1.0:
 				phase='wait'
 				# A working shop decides bait; otherwise B and N choose it for free.
 				var bait_name: String=_cast_loadout['bait'] if _managed_cast and not _free_bait else ('minnow' if minnow_equipped else baits[bait])
@@ -626,10 +704,12 @@ func tick(dt,player,tip=null,world=null):
 					return
 				index=drawn
 				spin=null
+				story=null
 				if _cast_rig=='lure' and world!=null:
 					spin=Spinning.new()
 					spin.drop(target)
 					bob=spin.at
+				else: _tell_bite(0)
 		'wait' when spin!=null:
 			if _work_lure(dt,player,world):
 				phase='bite'
@@ -637,10 +717,18 @@ func tick(dt,player,tip=null,world=null):
 				drops=false
 				felt=&'take'
 		'wait':
-			bob.y=.03+sin(timer*3)*.033
+			# The fish's time at the bait comes on top of the quiet wait.
+			if timer<0 and coming>0.0:
+				var held_back:=minf(coming,dt)
+				coming-=held_back
+				timer-=held_back
+			_ride(world)
+			if story!=null and timer<0:
+				var knock: float=story.begins(told()-dt,told())
+				if knock>0.0: felt=&'knock'
 			if timer>=0:
 				phase='bite'
-				drops=LaidCast.drops_back(target,index,1)
+				drops=story!=null and story.style==FloatBite.LIFT
 
 		'bite' when spin!=null:
 			# It pulls down and away; a line being wound sets the hook itself.
@@ -648,7 +736,7 @@ func tick(dt,player,tip=null,world=null):
 			if held and not bail_open and timer>TAKE_S: click(true,player,world)
 			elif timer>(3.0 if beginner else 1.6): cancel('입질을 놓쳤습니다')
 		'bite':
-			bob.y=LaidCast.lifted(timer) if drops else -.09+sin(timer*17)*.09
+			_ride(world)
 			if timer>(6.0 if beginner or tug_mode else 2.4): cancel('입질을 놓쳤습니다')
 		'fight':
 			if tug!=null:

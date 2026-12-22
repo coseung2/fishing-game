@@ -223,7 +223,8 @@ func casts(map, manifest: Dictionary) -> void:
 		fishing.click(false, walker, map)
 		var target: Vector3 = fishing.target
 		var depth := -float(map.height(target.x, target.z))
-		check(fishing.phase == 'flight' and depth >= float(manifest.cast.shallowest) - .05 and not map.cast_blocked(target),
+		# A mere touch drops the float at the edge, short of the casting water.
+		check(fishing.phase == 'flight' and depth >= (.12 if charge == 0.0 else float(manifest.cast.shallowest) - .05) and not map.cast_blocked(target),
 			'cast after %.1f s charge lands %.1f m out in %.2f m of water' % [charge, Vector2(target.x - walker.position.x, target.z - walker.position.z).length(), depth])
 		fishing.tick(fishing.FLIGHT_S + .05, walker)
 		check(fishing.phase == 'wait', 'the float splashed down and waits for a bite (%s)' % fishing.phase)

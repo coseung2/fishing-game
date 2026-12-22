@@ -10,6 +10,16 @@ const HOLDS := 12.0
 const AGAIN := Vector2(5.0, 11.0)
 ## When it first tries the bait, before it takes it (s).
 const TAPS := [-2.1, -1.7, -.6]
+## The taps before each bite are its own: one to five of them, unevenly.
+static func taps_of(at: Vector3, fish: int, bites: int) -> Array:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash([snappedf(at.x, .001), snappedf(at.z, .001), fish, bites])
+	var taps := []
+	var before := -dice.randf_range(.4, 1.6)
+	for i in dice.randi_range(1, 5):
+		taps.append(before)
+		before -= dice.randf_range(.28, 1.3)
+	return taps
 
 var phase := "idle"
 var timer := 0.0
@@ -46,7 +56,7 @@ func out() -> bool:
 ## How hard the fish pulls at the rod now, 0 to 1: a tap or two as it tries the
 ## bait, then a run every so often once it has it. The rod's nod, its bell and
 ## its alarm all come from this and from nothing else.
-func tug() -> float: return tug_at(phase, timer, drops)
+func tug() -> float: return tug_at(phase, timer, drops, taps_of(target, int(kept.get("index", 0)), _bites))
 
 
 ## Whether this fish swims in and up with the bait instead of away: then the
@@ -57,13 +67,13 @@ static func drops_back(at: Vector3, fish: int, bites: int) -> bool:
 
 
 ## The same for a cast in the hand, whose clock Angling keeps.
-static func tug_at(at_phase: String, at: float, dropping := false) -> float:
+static func tug_at(at_phase: String, at: float, dropping := false, taps: Array = TAPS) -> float:
 	if at_phase == "bite":
 		var t := fmod(at, 1.7)
 		if dropping: return .42 * smoothstep(0.0, .04, t) * (1.0 - smoothstep(.10, .26, t))
 		return smoothstep(0.0, .10, t) * (1.0 - smoothstep(.55, 1.0, t)) * (.72 + .28 * sin(at * 26.0))
 	if at_phase == "wait":
-		for tap: float in TAPS:
+		for tap: float in taps:
 			var since := at - tap
 			if since > 0.0 and since < .22: return .34 * sin(PI * since / .22)
 	return 0.0

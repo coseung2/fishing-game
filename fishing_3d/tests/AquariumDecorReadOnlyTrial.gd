@@ -210,7 +210,7 @@ func _exercise_read_only() -> void:
 	_tap(KEY_ESCAPE)
 	_ok(lake.aquarium.mode == &"row" and lake.screen == "tank", "second Esc steps back to the row of tanks")
 	_tap(KEY_ESCAPE)
-	_ok(lake.screen == "pause" and root.get_camera_3d() == lake.p.eye
+	_ok(lake.screen == "play" and root.get_camera_3d() == lake.p.eye
 		and (notice == null or not notice.is_visible_in_tree()), "third Esc restores ordinary lake camera; no notice leaks")
 	lake.menu("tank")
 	await process_frame

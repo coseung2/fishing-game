@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Audio toggle: 39 checks, 0 failures
+## CI: Audio toggle: 43 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/AudioToggleTrial.gd
 ## Checks key routing and playback state, not speaker output.
@@ -129,17 +129,28 @@ func run() -> void:
 	tap(KEY_M)
 	check(ambience_on(), "a fresh M still enables ambience after returning to play")
 	tap(KEY_ESCAPE)
-	check(lake.screen == "pause" and muted(), "Esc pauses and mutes")
-	check(enter_via_mouse() and lake.screen == "play" and muted(), "click resumes muted without casting")
-	tap(KEY_M)
-	check(ambience_on(), "ambience starts before the focus-loss check")
+	check(lake.screen == "pause" and ambience_on() and not lake.picker.visible, "Esc opens the menu, not the place cards, and the sound goes on")
+	tap(KEY_ESCAPE)
+	check(lake.screen == "play" and ambience_on(), "a second Esc goes back to the water")
+	tap(KEY_ESCAPE)
+	check(enter_via_mouse() and lake.screen == "play" and ambience_on(), "click resumes without casting, still heard")
+	for visit in ["tank", "shop"]:
+		lake.menu(visit)
+		if visit == "tank": lake._leave_aquarium()
+		else: lake._leave_shop()
+		check(lake.screen == "play" and ambience_on(), "the sound lasts through a visit to the " + visit)
 	lake.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
 	check(lake.screen == "pause" and muted(), "the app-focus-loss handler pauses and mutes")
+	lake.notification(NOTIFICATION_APPLICATION_FOCUS_IN)
+	check(ambience_on(), "and the sound comes back with the window")
+	var kept = lake.Preferences.new(lake.Preferences.path_for(lake.save_path))
+	check(kept.sound, "the choice is there for the next visit")
 
 	check(lake.records.is_empty() and lake.tank.get_child_count() == initial_tank_children, "audio actions create no catch record or tank resident")
 	var directory := DirAccess.open(folder)
-	check(directory != null and directory.get_files().is_empty() and directory.get_directories().is_empty(),
-		"no journal, backup or temp file was created")
+	check(directory != null and directory.get_files() == PackedStringArray(["settings.cfg"]) and directory.get_directories().is_empty(),
+		"nothing but the settings was written")
+	directory.remove("settings.cfg")
 	directory = null
 
 	# Drain playback stops before freeing the scene so Dummy shuts down cleanly.

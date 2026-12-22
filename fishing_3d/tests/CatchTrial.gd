@@ -23,7 +23,7 @@ func exercise(path):
 		f.click(true,a.p,a.w)
 		f.tick(.7,a.p)
 		f.click(false,a.p,a.w)
-		for step in 600:
+		for step in 1800:
 			if f.phase not in ['flight','wait']: break
 			f.tick(.016,a.p)
 		if f.phase!='bite': return 7

@@ -35,10 +35,10 @@ func cast(yaw: float) -> bool:
 	g.p.rotation.y = yaw
 	g.f.bail_open = true
 	g.f.click(true, g.p, g.w)
-	g.f.power = .4
+	g.f.power = .72 # 19 m out
 	g.f.click(false, g.p, g.w)
 	if g.f.phase != "flight": return false
-	g.f.timer = .98
+	g.f.timer = g.f.FLIGHT_S - .02
 	await steps(3)
 	if g.f.phase != "wait": return false
 	g.f.timer = -60.0

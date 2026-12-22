@@ -125,21 +125,22 @@ func _to_bite() -> bool:
 		# The draw alone, without the hour's and the place's say in it.
 		lake.f._bite_traits = {}
 		lake.f.ground.clear()
+		lake.f.schools.stations.clear()
 		seed(309)
 		_button(LEFT, true)
-		await _ticks(18)
+		await _ticks(52)
 		_button(LEFT, false)
 		if lake.f.phase == "flight":
 			break
 		_tap(KEY_V)
 		await _ticks(2)
-	if not (await _until_phase("wait", 60)):
+	if not (await _until_phase("wait", 180)):
 		return false
 	_tap(KEY_V)
 	await _ticks(20)
 	if lake.f.phase == "wait":
 		lake.f.timer = minf(lake.f.timer, -0.8)
-	return await _until_phase("bite", 420)
+	return await _until_phase("bite", 1200)
 
 
 func _say(f: TugFight, said: String) -> void:

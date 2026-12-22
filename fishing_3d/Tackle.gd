@@ -250,9 +250,15 @@ func _swing(f) -> float:
 		else: _hold(from, turned)
 		# On the way up the tip lags towards the water, and is still at the top.
 		return lag if f.phase == 'charge' else 0.0
-	var might: float = .45 + .55 * f.power
+	var might: float = .22 + .78 * minf(f.power, 1.15)
 	var time: float = f.timer
-	var release := Vector3(RELEASE_PITCH, .098, -.07)
+	# A short cast is a flick from where the rod is held; only a hard one
+	# brings the whole arm over.
+	var whole := smoothstep(-.12, .62, f.power)
+	var let_go := _drawn_hand(0.0).lerp(HAND_LET_GO, whole)
+	var out := _drawn_hand(0.0).lerp(HAND_OUT, whole)
+	var out_turn := HOME_TURN.lerp(OUT_TURN, whole)
+	var release := HOME_TURN.lerp(Vector3(RELEASE_PITCH, .098, -.07), whole)
 	if time <= Cast.RELEASE_S:
 		# Shoulder, elbow, then wrist: the hand comes over the shoulder first and
 		# the rod turns late, its tip left behind so the whole blank loads.
@@ -260,7 +266,7 @@ func _swing(f) -> float:
 		var arm := lerpf(u, smoothstep(0.0, 1.0, u), .55)
 		var wrist := lerpf(u * u, smoothstep(.12, 1.0, u), .45)
 		var over := from.lerp(HAND_UP + Vector3(-.02, .03, .10), .85 * back)
-		_hold(from.lerp(over, arm).lerp(over.lerp(HAND_LET_GO, arm), arm), turned.lerp(release, wrist))
+		_hold(from.lerp(over, arm).lerp(over.lerp(let_go, arm), arm), turned.lerp(release, wrist))
 		_arm_back = back * (1.0 - smoothstep(.1, .9, u))
 		_arm_out = .7 * smoothstep(.2, 1.0, u)
 		return lag * (1.0 - smoothstep(0.0, .3, u)) - 1.12 * might * smoothstep(0.0, .62, u) * (1.0 - .42 * smoothstep(.72, 1.0, u))
@@ -274,7 +280,7 @@ func _swing(f) -> float:
 	if home >= 1.0:
 		rod.position = ROD_HOME
 		rod.rotation = HOME_TURN
-	else: _hold(HAND_LET_GO.lerp(HAND_OUT, through).lerp(_drawn_hand(0.0), home), release.lerp(OUT_TURN, through).lerp(HOME_TURN, home))
+	else: _hold(let_go.lerp(out, through).lerp(_drawn_hand(0.0), home), release.lerp(out_turn, through).lerp(HOME_TURN, home))
 	var ring := (-.65 * cos(26.0 * after) + 1.05 * sin(26.0 * after)) * exp(-after / .13)
 	return ring * might * (1.0 - smoothstep(.40, .68, after))
 
@@ -293,7 +299,7 @@ func update_gear(f, dt := 0.0):
 		_arm_back=0.0
 		_arm_out=0.0
 		var dropping:=_dropping(f)
-		var tug:=LaidCast.tug_at(f.phase,f.timer,dropping)
+		var tug: float=_pull(f)
 		if dt>0.0: nod=lerpf(nod,(-.02 if dropping else AT_REST)+tug*.34,1.0-exp(-dt*28.0))
 		var spin = f.get('spin')
 		if spin != null and f.phase == 'wait':
@@ -356,6 +362,8 @@ func update_gear(f, dt := 0.0):
 		float_finish.set_shader_parameter('water_height', surface)
 		# Lifted from below, it has no weight under it and lies over.
 		var lying: float = 1.25 * smoothstep(.05, .5, f.timer) if _dropping(f) else 0.0
+		var told = f.get('story')
+		if told != null and f is Node and f.phase in ['wait', 'bite']: lying = 1.25 * smoothstep(1.0, 1.7, f.timer) if _dropping(f) else told.moved(f.told()).z
 		_lying = move_toward(_lying, lying, dt * 5.0) if dt > 0.0 else lying
 		bob.global_rotation = Vector3(_lying, 0, 0)
 		if f.phase=='flight': _connect_cast_line(out,cast_heading,travel,f.power)
@@ -470,6 +478,13 @@ func _no_further(bend: float, end: Vector3) -> float:
 	var way: Vector3 = rod.global_basis.inverse() * (end - tip.global_position)
 	return minf(bend, maxf(0.0, atan2(-way.y, -way.z)) + .10)
 
+## How hard what is at the bait pulls: the fish's own story in the hand, the
+## stand's clock for a rod that lies there.
+static func _pull(f) -> float:
+	if f is LaidCast: return f.tug()
+	var story = f.get('story') if f is Node else null
+	return story.tug(f.told()) if story != null else LaidCast.tug_at(f.phase, f.timer, _dropping(f))
+
 ## How the line hangs now, from what pulls at it.
 func _draw_up(f, dt: float) -> void:
 	var loose := 1.0
@@ -482,7 +497,7 @@ func _draw_up(f, dt: float) -> void:
 	elif f.phase in ['wait', 'bite']:
 		# A fish going away draws it tight; one coming in lets it all fall.
 		if _dropping(f): loose = 1.5
-		else: loose = (.30 if f.phase == 'bite' else .62) * (1.0 - smoothstep(.0, .45, LaidCast.tug_at(f.phase, f.timer)))
+		else: loose = (.30 if f.phase == 'bite' else .62) * (1.0 - smoothstep(.0, .45, _pull(f)))
 	elif f.phase == 'flight': loose = 0.0
 	# Drawn up at once, let down slowly.
 	slack = move_toward(slack, loose, dt * (9.0 if loose < slack else 1.6)) if dt > 0.0 else loose

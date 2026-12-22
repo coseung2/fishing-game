@@ -10,6 +10,7 @@ const FONT=preload('res://Gowun.ttf')
 const Kit=preload('res://ui/Kit.gd')
 const MapCatalog=preload('res://maps/MapCatalog.gd')
 const Rigs=preload('res://scripts/fishing/Rigs.gd')
+const KeyGuide=preload('res://ui/KeyGuide.gd')
 const TEAL=Color('34b39a')
 const AMBER=Color('d68917')
 const DARK=Color('07181d')
@@ -19,7 +20,7 @@ const LESSON_WIDTH := 1040.0
 const LESSON_BAIL_GAP := 16.0
 
 var game
-## The place cards are open on the title screen (the pause screen always shows them).
+## The place cards are open over the title or the menu.
 var travel_open:=false
 var settings_open:=false
 
@@ -32,7 +33,8 @@ var bar:=PanelContainer.new()
 var _bar_buttons:={}
 var settings:=PanelContainer.new()
 var _sound_button:=Button.new()
-var _controls:Label
+var _guide_button:=Button.new()
+var guide:=KeyGuide.new()
 var corner:=HBoxContainer.new()
 var _corner_buttons:={}
 var _sound_icon:TextureRect
@@ -97,6 +99,8 @@ func setup(owner_game) -> void:
 	_build_chip()
 	_build_hotbar()
 	_build_pill()
+	add_child(guide)
+	guide.setup(game)
 	refresh()
 
 func _shade(rect:TextureRect, from:Vector2, to:Vector2, alpha:float) -> void:
@@ -234,8 +238,8 @@ func _build_settings() -> void:
 	settings.anchor_right=.5
 	settings.anchor_top=1
 	settings.anchor_bottom=1
-	settings.offset_left=-520
-	settings.offset_right=520
+	settings.offset_left=-590
+	settings.offset_right=590
 	settings.offset_bottom=-114
 	settings.offset_top=-430
 	settings.grow_vertical=Control.GROW_DIRECTION_BEGIN
@@ -259,9 +263,19 @@ func _build_settings() -> void:
 	_sound_button.custom_minimum_size=Vector2(190,48)
 	Kit.dress(_sound_button)
 	_sound_button.pressed.connect(func():
-		game.set_audio(not game.audible)
+		game.toggle_sound()
 		refresh())
 	head.add_child(_sound_button)
+	_guide_button.focus_mode=Control.FOCUS_NONE
+	_guide_button.add_theme_font_override('font',FONT)
+	_guide_button.add_theme_font_size_override('font_size',19)
+	_guide_button.custom_minimum_size=Vector2(210,48)
+	Kit.dress(_guide_button)
+	_guide_button.pressed.connect(func():
+		game.prefs.key_guide=not game.prefs.key_guide
+		game.prefs.store()
+		refresh())
+	head.add_child(_guide_button)
 	var close:=Button.new()
 	close.text='닫기'
 	close.focus_mode=Control.FOCUS_NONE
@@ -269,15 +283,14 @@ func _build_settings() -> void:
 	close.add_theme_font_size_override('font_size',19)
 	close.custom_minimum_size=Vector2(90,48)
 	Kit.dress(close)
-	close.pressed.connect(toggle_settings)
+	close.pressed.connect(func():
+		if game._keys_from_play: game.menu('play',true)
+		else: toggle_settings())
 	head.add_child(close)
 	var sub:=caption(18,GOLD)
-	sub.text='조작 방법'
+	sub.text='전체 키'
 	stack.add_child(sub)
-	_controls=caption(17,Color('e7ecdf'))
-	_controls.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	_controls.add_theme_constant_override('line_spacing',6)
-	stack.add_child(_controls)
+	stack.add_child(KeyGuide.sheet())
 	settings.hide()
 
 func _corner_button(id:String, key:String, tip:String) -> Control:
@@ -461,13 +474,14 @@ func _go(next:String) -> void:
 
 func toggle_travel() -> void:
 	settings_open=false
-	if game.screen=='intro':
-		travel_open=not travel_open
-		game.refresh_picker()
+	travel_open=not travel_open
+	# Closed without going: the cards open again on the place one is at.
+	if not travel_open: game._forget_choice()
+	game.refresh_picker()
 	refresh()
 
 func open_travel() -> void:
-	if game.screen=='intro' and not travel_open:
+	if not travel_open:
 		travel_open=true
 		settings_open=false
 		refresh()
@@ -479,7 +493,8 @@ func toggle_settings() -> void:
 ## A title or pause click that the bar or the settings panel takes, so it
 ## does not also start fishing.
 func takes_click(at:Vector2) -> bool:
-	for area: Control in [bar,settings]:
+	if settings.is_visible_in_tree(): return true
+	for area: Control in [bar]:
 		if area.is_visible_in_tree() and area.get_global_rect().has_point(at): return true
 	return false
 
@@ -549,7 +564,7 @@ func _act(id:String) -> void:
 		'book': game.menu('book')
 		'log': game.open_log()
 		'sound_on':
-			game.set_audio(not game.audible)
+			game.toggle_sound()
 			refresh()
 		'pause': game.menu('pause')
 
@@ -604,6 +619,7 @@ func _process(_dt:float) -> void:
 				_chip_icon.texture=icon(now[0])
 				chip.accessibility_name='지금 미끼와 채비: '+said
 		_place_lesson(phase)
+	guide.follow(game.screen=='play' and game.prefs.key_guide and game.pointer.mode!='pending' and not (game.f.phase=='fight' and game.f.tug!=null))
 	if _sound_icon!=null:
 		var want:=icon('sound_on' if game.audible else 'sound_off')
 		if _sound_icon.texture!=want: _sound_icon.texture=want
@@ -661,16 +677,18 @@ func refresh() -> void:
 	if game==null: return
 	var screen:String=game.screen
 	var front: bool=screen in ['intro','pause']
-	if screen!='intro': travel_open=false
-	if not front: settings_open=false
-	var cards: bool=screen=='pause' or travel_open
+	if not front:
+		travel_open=false
+		settings_open=false
+	var cards: bool=travel_open
 	_left_shade.visible=front
 	_bottom_shade.visible=front
-	var hero: bool=screen=='intro' and not cards and not settings_open
+	var hero: bool=front and not cards and not settings_open
 	_subtitle.visible=hero
 	start_button.visible=hero
-	_first_step.visible=hero
+	_first_step.visible=hero and screen=='intro'
 	if hero:
+		start_button.text='낚시 시작' if screen=='intro' else '계속하기'
 		_subtitle.text='물빛 산책   '+str(MapCatalog.find(game.map_id).get('region',''))
 	bar.visible=front
 	settings.visible=front and settings_open
@@ -678,7 +696,7 @@ func refresh() -> void:
 	if settings.visible:
 		_sound_button.text='소리 켜짐' if game.audible else '소리 꺼짐'
 		_sound_button.icon=icon('sound_on' if game.audible else 'sound_off')
-		_controls.text=game.hint.text
+		_guide_button.text='키 안내 켜짐' if game.prefs.key_guide else '키 안내 꺼짐'
 	(_bar_buttons['travel'] as Button).set_pressed_no_signal(cards)
 	(_bar_buttons['settings'] as Button).set_pressed_no_signal(settings_open)
 	var play: bool=screen=='play'

@@ -78,6 +78,7 @@ func fresh(path: String) -> void:
 	lake.set_physics_process(false)
 	lake.set_process(false)
 	lake.landing.set_process(false)
+	lake.f.schools.stations.clear() # Every kind anywhere: SchoolsTrial has the rest.
 	check(lake.screen=="intro" and root.get_camera_3d()==lake.p.eye,"Ordinary intro/camera changed")
 
 func aim() -> void:
@@ -96,10 +97,10 @@ func to_bite(rng_seed: int) -> int:
 	seed(rng_seed)
 	mouse_at(true)
 	if not check(lake.f.phase=="charge","Ordinary mouse no longer charges"): return -1
-	for i in 16: tick()
+	for i in 51: tick() # 16 m
 	mouse_at(false)
 	if not check(lake.f.phase=="flight","Ordinary mouse no longer casts"): return -1
-	for i in 460:
+	for i in 1500:
 		tick()
 		if lake.f.phase=="wait" and lake.f.bail_open:
 			key(KEY_V)
@@ -262,8 +263,7 @@ func browse_and_edit() -> Array:
 	key(KEY_ESCAPE)
 	check(lake.screen=="tank" and lake.aquarium.mode==&"row","Escape from the close view did not return to the tanks")
 	key(KEY_ESCAPE)
-	check(lake.screen=="pause" and root.get_camera_3d()==lake.p.eye and lake.pointer.mode=="idle"
-		and Input.mouse_mode==Input.MOUSE_MODE_VISIBLE and lake.f.phase=="idle","Aquarium exit must not re-lock or cast")
+	check(lake.screen=="play" and root.get_camera_3d()==lake.p.eye and lake.f.phase=="idle" and not lake.pointer.down,"Aquarium exit goes back to the water without casting")
 	key(KEY_ENTER)
 	check(lake.screen=="play" and lake.f.phase=="idle" and not lake.pointer.down,"Separate deliberate Enter didn't resume cleanly")
 	return final

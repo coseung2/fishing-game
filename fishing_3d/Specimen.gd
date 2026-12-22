@@ -6,6 +6,7 @@ extends MeshInstance3D
 const Catalog := preload("res://scripts/data/SanbitCatchProfile.gd")
 const SizeClass := preload("res://scripts/data/SizeClass.gd")
 const Individual := preload("res://scripts/data/Individual.gd")
+const Face := preload("res://scripts/fishing/FishFace.gd")
 const FISH_LAYER := 2 # Keep out of the lake mirror (layer 1).
 const HOOK := Vector3(.47, 0, 0) # Landing ties the line here.
 
@@ -15,6 +16,7 @@ var _model: Node3D
 var _player: AnimationPlayer
 var _skeleton: Skeleton3D
 var _lip := -1
+var face: Face # Null for a model without a jaw.
 
 
 func setup(i: int, cm := 0.0, appearance_seed := 0) -> void:
@@ -35,11 +37,27 @@ func regard(amount: float) -> void:
 		(part.material_override as ShaderMaterial).set_shader_parameter("regard", amount)
 
 
+## Out of the tank, under the sun: it gives no light of its own.
+func in_open_air() -> void:
+	if _skeleton == null: return
+	for part: MeshInstance3D in _skeleton.find_children("*", "MeshInstance3D", true, false):
+		(part.material_override as ShaderMaterial).set_shader_parameter("open_air", 1.)
+
+
 func motion(speed: float, strength: float) -> void:
 	var cycle := &"Hover" if strength <= .05 else &"Swim"
 	if _player.current_animation != cycle:
 		_player.play(cycle, .12)
 	_player.speed_scale = speed * _player.get_animation(cycle).length / TAU # speed: radians per second.
+
+
+## calm in the water, in a fight, or held up in the air.
+func feel(temper: StringName) -> void:
+	if face != null: face.feel(temper)
+
+
+func _process(dt: float) -> void:
+	face.live(dt)
 
 
 func _mount_model(path: String, look := {}, own := {}) -> void:
@@ -87,6 +105,9 @@ func _mount_model(path: String, look := {}, own := {}) -> void:
 		_skeleton.set_bone_pose_scale(_skeleton.find_bone(side), Vector3.ONE * float(look.get("eye", 1.)) * float(own.get("eye", 1.)))
 	if not own.is_empty():
 		_build(own)
+	# Stagger the breaths of a school too, without consuming gameplay RNG.
+	face = Face.of(_skeleton, float(get_instance_id() % 983) / 983.)
+	set_process(face != null)
 	_player.mixer_applied.connect(_pin_lip)
 	add_child(_model)
 	motion(5., .085)
@@ -131,6 +152,7 @@ func _skin(path: String, part: String, relief: float, gloss: float, roughness :=
 
 
 func _pin_lip() -> void:
+	if face != null: face.lay()
 	# The swimming head sways; keep the mouth where the line is tied.
 	var lip := _skeleton.get_bone_global_pose(_lip).origin
 	_model.position = HOOK - _model.basis * (_skeleton.transform * lip)
