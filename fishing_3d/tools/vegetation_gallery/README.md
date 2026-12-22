@@ -37,6 +37,8 @@ TreeGen(ProcThreeTree)으로 후지·산빛·제주·갯벌·하구에 어울릴
 
 풀·꽃(갈대·억새·띠·용담·꿩의비름류)은 TreeGen 기본 detail(`balanced`)에서 교차 평면 그림 몇 장(삼각형 6개)으로 나온다. 게임 규칙상 쓰지 않는 방식이라 `plants.json`에서 `"detail": "closeup"`으로 입체 패치 메시를 뽑는다. `generate.mjs`는 교차 평면으로 나온 후보가 있으면 실패한다.
 
+그림을 보지 않고도 빈 칸을 잡도록, `render_sheet.gd`는 같은 장면을 식물 없이 한 번 더 찍어 바뀐 화소 비율(`cell_cover`)을 manifest에 적고 0.5% 미만이면 실패한다. 수련처럼 납작한 식물은 이 값이 작다(약 4%).
+
 로그 표식: 식물마다 `VEG_GLB …`, `VEG_PLANT …` 한 줄, 끝에 `VEG_GENERATE <n> GLBs OK`, `VEG_GALLERY <n> plants OK`. 카드 Single이 그 종에 적용되지 않으면 `VEG_SKIP` 줄을 남기고 그 칸을 뺀다.
 
 ## 촬영 조건 (모든 칸 같음)
