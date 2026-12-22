@@ -28,7 +28,7 @@ const TOLD := {"worm": "지렁이 미끼: 새우보다 쉬리와 송사리가 �
 ## How much each landing feeds the water against a worm (Groundbait).
 const CHUM := {"paste": 1.8, "corn": 1.3}
 
-const SELDOM := .02
+const SELDOM := .005
 ## From this share on, a bait counts as one the kind likes (the fish book).
 const LIKED := .5
 ## worm, shrimp, paste, maggot, corn, small live fish. By how each is usually
@@ -36,12 +36,12 @@ const LIKED := .5
 const TASTE := {
 	"mid_latitude_minnow": [.3, .05, .5, 1, 0, 0],
 	"mid_latitude_carp": [.4, .1, 1, .1, 1, 0],
-	"mid_latitude_catfish": [.35, .8, 0, 0, 0, 1],
+	"mid_latitude_catfish": [.6, .8, 0, 0, 0, 1],
 	"mid_latitude_bass": [.1, .5, 0, 0, 0, 1],
 	"mid_latitude_trout_or_salmon": [.3, .35, 0, .15, .1, 1],
 	"crucian_carp": [.7, .5, 1, .2, .35, 0],
 	"shiri": [1, .05, 0, 1, 0, 0],
-	"northern_snakehead": [.15, .6, 0, 0, 0, 1],
+	"northern_snakehead": [.3, .6, 0, 0, 0, 1],
 	"bluegill": [1, .8, .2, .8, .05, .1],
 	"salchi": [.4, .1, .8, 1, 0, 0],
 	"bingeo": [.3, .05, .05, 1, 0, 0],

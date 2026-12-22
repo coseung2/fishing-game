@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Schools: 10 checks, 0 failures
+## CI: Schools: 14 checks, 0 failures
 ## The reservoir's schools: the same water at the same hour gives the same few
 ## kinds, another bank or hour gives others, and no kind is shut out.
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/SchoolsTrial.gd
@@ -57,11 +57,29 @@ func run() -> void:
 	var lives := 0
 	for w in f.species_weights: lives += int(float(w) > 0.0)
 	check(schools.stations.size() >= lives, "%d stations for %d kinds" % [schools.stations.size(), lives])
-	var somewhere := {}
-	for period: String in PERIODS:
-		for pair: Array in schools.kept(period):
-			if pair[0] >= 0: somewhere[pair[0]] = true
-	check(somewhere.size() == lives, "every kind keeps some water in a day: %d of %d" % [somewhere.size(), lives])
+	# Who is about: some of them each day, all of them before long.
+	var met := {}
+	var fewest := 99
+	var fullest := 0
+	var sum := 0
+	var days_to_all := 0
+	for day in range(100, 130):
+		schools.turn(day)
+		var somewhere := {}
+		for period: String in PERIODS:
+			for pair: Array in schools.kept(period):
+				if pair[0] >= 0:
+					somewhere[pair[0]] = true
+					check(schools.about(pair[0], period), "only kinds about at this hour keep water") if not schools.about(pair[0], period) else null
+		fewest = mini(fewest, somewhere.size())
+		fullest = maxi(fullest, somewhere.size())
+		sum += somewhere.size()
+		for row: int in somewhere: met[row] = true
+		if days_to_all == 0 and met.size() == lives: days_to_all = day - 99
+	print("SCHOOLS %d to %d kinds a day, %.1f on average; all %d within %d days" % [fewest, fullest, sum / 30.0, lives, days_to_all])
+	check(fewest >= 11 and fullest <= 24 and sum / 30.0 > 15.0 and sum / 30.0 < 19.0, "about half of them each day")
+	check(days_to_all > 1 and days_to_all <= 10, "and every kind in its turn: %d days" % days_to_all)
+	schools.turn(100)
 	# Ten casts at one place and hour.
 	var total := 0
 	var worst := 0
@@ -90,9 +108,13 @@ func run() -> void:
 	check(schools.kept("day") == today, "one day has one lay-out")
 	schools.settle(g.w, f.catalog, f.species_weights, 101)
 	var same := 0
-	for i in today.size(): same += int(today[i][0] == schools.kept("day")[i][0])
-	print("SCHOOLS the next day keeps %d of %d" % [same, today.size()])
-	check(same > today.size() * .25 and same < today.size(), "the next day is alike but not the same: %d of %d" % [same, today.size()])
+	var could := 0
+	for i in today.size():
+		if today[i][0] < 0 or not schools.about(today[i][0]): continue
+		could += 1
+		same += int(today[i][0] == schools.kept("day")[i][0])
+	print("SCHOOLS the next day keeps %d of the %d whose fish are still about" % [same, could])
+	check(same > could * .3 and same < today.size(), "a kind comes back to much the same water: %d of %d" % [same, could])
 	# A real cast reads it, and the shares end with the reservoir.
 	g.menu("play")
 	g._stand(g.w.spawn())
@@ -102,7 +124,17 @@ func run() -> void:
 	f.click(false, g.p, g.w)
 	check(f.phase == "flight" and f.spot_conditions.get("school") == "here", "a cast is told whose water it lands in")
 	f.cancel()
+	# The outing's own midnight brings other fish; the keeper has seen them.
+	var before: int = schools.day
+	g.clock.set_minute(1439.95)
+	g._tick_conditions(1.0)
+	check(schools.day != before and schools.day == g._day_out() and g.clock.minute < 1.0, "midnight turns the day")
+	schools.turn(100)
+	while schools.today(["uncommon"]).is_empty(): schools.turn(schools.day + 1)
+	var told: Array = g._station_page(&"today").filter(func(row: Dictionary) -> bool: return row.title == "오늘 관리인이 본 물고기")
+	check(told.size() == 1 and str(f.catalog[schools.today(["uncommon"])[0]].name) in told[0].text, "the keeper tells of them")
 	check(g.travel("fuji_lake"), "travel away")
+	check(schools.about(0) and schools.about(0, "night"), "and no roster elsewhere")
 	f.bail_open = true
 	f.click(true, g.p, g.w)
 	f.power = .6

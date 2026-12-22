@@ -29,20 +29,23 @@ func shares(bait: String, rig: String, hook: int) -> Dictionary:
 	var out := {}
 	var fits := 0.0
 	var casts := 0
-	for station: Array in f.schools.stations:
-		for period: String in PERIODS:
-			f.bite_conditions = {"time": period, "weather": "clear"}
-			f.spot_conditions = f.Spots.conditions(g.w, Vector3(station[0].x, 0, station[0].y), 1 << 30)
-			if f.schools.tell(f._bite_traits, station[0].x, station[0].y, period): f.spot_conditions["school"] = "here"
-			var odds: Array = f._species_odds(bait, rig, true)
-			var all := 0.0
-			for w in odds: all += w
-			fits += f._suits(odds, bait, rig)
-			casts += 1
-			for i in odds.size():
-				if odds[i] > 0.0:
-					var id: String = f.catalog[i].species_id
-					out[id] = out.get(id, 0.0) + odds[i] / all
+	# Over some days: not every kind is about on each.
+	for day in range(100, 105):
+		f.schools.turn(day)
+		for station: Array in f.schools.stations:
+			for period: String in PERIODS:
+				f.bite_conditions = {"time": period, "weather": "clear"}
+				f.spot_conditions = f.Spots.conditions(g.w, Vector3(station[0].x, 0, station[0].y), 1 << 30)
+				if f.schools.tell(f._bite_traits, station[0].x, station[0].y, period): f.spot_conditions["school"] = "here"
+				var odds: Array = f._species_odds(bait, rig, true)
+				var all := 0.0
+				for w in odds: all += w
+				fits += f._suits(odds, bait, rig)
+				casts += 1
+				for i in odds.size():
+					if odds[i] > 0.0:
+						var id: String = f.catalog[i].species_id
+						out[id] = out.get(id, 0.0) + odds[i] / all
 	for id: String in out: out[id] /= casts
 	out["wait"] = 1.0 + f.HOOK_WAIT * (1.0 - fits / casts)
 	return out
@@ -96,7 +99,7 @@ func run() -> void:
 		var sum := 0.0
 		for id: String in ["mid_latitude_catfish", "northern_snakehead", "mandarin_fish", "largemouth_bass", "predatory_carp", "mid_latitude_bass", "mid_latitude_trout_or_salmon"]: sum += out[id]
 		return sum
-	check(hunts.call(same.minnow) > hunts.call(same.worm) * 1.5 and hunts.call(same.minnow) > .75, "a live fish is for hunters: %.2f to %.2f" % [hunts.call(same.minnow), hunts.call(same.worm)])
+	check(hunts.call(same.minnow) > hunts.call(same.worm) * 1.5 and hunts.call(same.minnow) > .6, "a live fish is for hunters: %.2f to %.2f" % [hunts.call(same.minnow), hunts.call(same.worm)])
 	check(same.minnow["mid_latitude_carp"] < .1, "and not for carp: %.3f" % same.minnow["mid_latitude_carp"])
 	check(by.maggot["bingeo"] > by.worm["bingeo"] * 2.0, "maggots are for the small ones")
 

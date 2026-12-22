@@ -29,20 +29,23 @@ func shares(size: int) -> Dictionary:
 	var out := {}
 	var fits := 0.0
 	var casts := 0
-	for station: Array in f.schools.stations:
-		for period: String in PERIODS:
-			f.bite_conditions = {"time": period, "weather": "clear"}
-			f.spot_conditions = f.Spots.conditions(g.w, Vector3(station[0].x, 0, station[0].y), 1 << 30)
-			if f.schools.tell(f._bite_traits, station[0].x, station[0].y, period): f.spot_conditions["school"] = "here"
-			var odds: Array = f._species_odds("worm", "float", true)
-			var all := 0.0
-			for w in odds: all += w
-			fits += f._suits(odds, "worm", "float")
-			casts += 1
-			for i in odds.size():
-				if odds[i] > 0.0:
-					var id: String = f.catalog[i].species_id
-					out[id] = out.get(id, 0.0) + odds[i] / all
+	# Over some days: not every kind is about on each.
+	for day in range(100, 105):
+		f.schools.turn(day)
+		for station: Array in f.schools.stations:
+			for period: String in PERIODS:
+				f.bite_conditions = {"time": period, "weather": "clear"}
+				f.spot_conditions = f.Spots.conditions(g.w, Vector3(station[0].x, 0, station[0].y), 1 << 30)
+				if f.schools.tell(f._bite_traits, station[0].x, station[0].y, period): f.spot_conditions["school"] = "here"
+				var odds: Array = f._species_odds("worm", "float", true)
+				var all := 0.0
+				for w in odds: all += w
+				fits += f._suits(odds, "worm", "float")
+				casts += 1
+				for i in odds.size():
+					if odds[i] > 0.0:
+						var id: String = f.catalog[i].species_id
+						out[id] = out.get(id, 0.0) + odds[i] / all
 	for id: String in out: out[id] /= casts
 	out["wait"] = 1.0 + f.HOOK_WAIT * (1.0 - fits / casts)
 	return out

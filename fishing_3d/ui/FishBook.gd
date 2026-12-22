@@ -400,6 +400,10 @@ func _places_row(catalog: Array, row: int) -> void:
 func _now_line(row: int, id: String) -> String:
 	if not lives_here(row):
 		return "지금 있는 %s에는 살지 않아요" % game.place_title()
+	if not game.f.schools.about(row):
+		return "여기 살지만 오늘은 보이지 않아요"
+	if not game.f.schools.about(row, game.clock.period()):
+		return "새벽과 저녁에만 나타나요"
 	var lift := BookHints.lift(id, game.clock.period(), game.weather.current)
 	if lift < 0.0:
 		return "여기서 언제든 만날 수 있어요"

@@ -281,7 +281,10 @@ func odds_now(bait_name:String)->Array:
 	_cast_rig=was
 	var conditions:=bite_conditions.duplicate()
 	conditions.merge(_taste_condition(bite,not schools.stations.is_empty()))
-	return BiteModel.odds(catalog,species_weights,bite,conditions,_bite_traits)
+	var odds:=BiteModel.odds(catalog,species_weights,bite,conditions,_bite_traits)
+	for i in odds.size():
+		if odds[i]>0.0 and not schools.about(i,str(bite_conditions.get('time',''))): odds[i]*=Schools.AWAY
+	return odds
 func _species_pool(bait_name: String, rig_id: String='') -> Array:
 	return BiteModel.pool(_species_odds(bait_name,rig_id,true))
 

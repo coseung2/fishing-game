@@ -516,6 +516,12 @@ func _next_later_notice() -> void:
 	# The HUD shows a line only while the rod is idle; a new cast holds the rest.
 	if expire<=0 and f.phase=='idle' and not _later_notices.is_empty():
 		notify(_later_notices.pop_front())
+## Midnights of the outing's own clock so far.
+var _midnights:=0
+## The day the schools go by: the player's own, which turns at their midnight,
+## and within it each day of the outing's clock.
+func _day_out() -> int:
+	return int(Time.get_unix_time_from_datetime_dict(Time.get_date_dict_from_system())/86400.0)*64+_midnights
 ## The torch key has been told once this session.
 var _torch_told:=false
 ## Runs the outing's clock and weather by one play frame. A new period or
@@ -523,7 +529,12 @@ var _torch_told:=false
 func _tick_conditions(dt: float) -> void:
 	var before: String=clock.period()
 	var tide_before: String=tide_here()
+	var minute_before: float=clock.minute
 	var passed: float=clock.advance(dt)
+	if clock.minute<minute_before:
+		# Midnight: other fish are about.
+		_midnights+=1
+		if f.Schools.enabled(map_id): f.schools.turn(_day_out())
 	var changed: bool=weather.advance(passed)
 	var now: String=clock.period()
 	var tide_now: String=tide_here()
@@ -1239,6 +1250,13 @@ func _station_page(tab: StringName) -> Array:
 			rows.append({'title':'지금','text':conditions_text()})
 			var heard: PackedStringArray=w.heard(clock.period(),weather.current)
 			if not heard.is_empty(): rows.append({'title':'물가에서 들리는 소리','text':', '.join(heard)})
+			if f.Schools.enabled(map_id):
+				var seen:=PackedStringArray()
+				for row in f.schools.today(['uncommon']): seen.append(str(f.catalog[row].name))
+				if not seen.is_empty(): rows.append({'title':'오늘 관리인이 본 물고기','text':', '.join(seen)})
+				seen.clear()
+				for row in f.schools.today(['rare']): seen.append(str(f.catalog[row].name))
+				if not seen.is_empty(): rows.append({'title':'새벽과 저녁에 봤다는 물고기','text':', '.join(seen)})
 			var bait: String=f.chosen_bait()
 			var odds: Array=f.odds_now(bait)
 			var total := 0.0
@@ -1845,9 +1863,7 @@ func _arrive() -> void:
 	weather.arrive(map_id)
 	f.schools.forget(f._bite_traits)
 	if f.Schools.enabled(map_id):
-		# The day turns at the player's own midnight.
-		f.schools.settle(w,f.catalog,f.species_weights,
-			int(Time.get_unix_time_from_datetime_dict(Time.get_date_dict_from_system())/86400.0))
+		f.schools.settle(w,f.catalog,f.species_weights,_day_out())
 	# News of the tide belongs to the water it was heard at.
 	_drop_notices(Tides.NEWS.values())
 	_sync_bite_conditions()
