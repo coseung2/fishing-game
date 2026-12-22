@@ -136,14 +136,22 @@ func _draw():
 			else: mouse(bottom,SEA)
 		return
 	if phase=='charge':
-		var start=c+Vector2(-165,98)
-		line(start,start+Vector2(330,0),DARK,16)
-		line(start,start+Vector2(330*f.power,0),SEA,10)
-		for i in 11: line(start+Vector2(33*i,-8),start+Vector2(33*i,-13),WHITE,2)
-		var handle=start+Vector2(330*f.power,0)
-		draw_circle(handle,7,WHITE)
-		draw_style_box(box,Rect2(handle-Vector2(44,58),Vector2(88,36)))
-		text(handle-Vector2(0,41),'%.1f m'%(14+12*f.power))
+		# A ring round the aim point fills clockwise; full, it turns gold and
+		# thickens. The distance is written under it.
+		var full: bool=f.power>=1.0
+		var ring:=46.0
+		draw_arc(c,ring,0,TAU,96,Color(DARK,.62),15,true)
+		draw_arc(c,ring,0,TAU,96,Color(WHITE,.16),9,true)
+		if f.power>0:
+			var end: float=-PI*.5+TAU*f.power
+			var tone:=SUN if full else WHITE
+			draw_arc(c,ring,-PI*.5,end,96,tone,11 if full else 9,true)
+			if not full:
+				for a in [-PI*.5,end]: draw_circle(c+Vector2.from_angle(a)*ring,4.5,tone,true,-1,true)
+		var far:='%.1f m'%(14+12*f.power)
+		var wide:=FONT.get_string_size(far,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x
+		draw_string_outline(FONT,c+Vector2(-wide*.5,ring+32),far,HORIZONTAL_ALIGNMENT_LEFT,-1,20,6,DARK)
+		draw_string(FONT,c+Vector2(-wide*.5,ring+32),far,HORIZONTAL_ALIGNMENT_LEFT,-1,20,WHITE)
 		return
 	if phase=='fight': tension_bar(f.state.tension,f.line_limit(),t,lesson)
 	if not teach: return
