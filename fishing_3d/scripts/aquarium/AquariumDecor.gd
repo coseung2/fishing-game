@@ -1,6 +1,7 @@
 extends Node3D
 ## Attach only below the tank's existing backdrop; the camera/light/fish list
-## stays untouched. Lake routes this before the optional browse camera.
+## stays untouched. The tank carousel routes this before the browse camera and
+## points it at the current tank's decor file.
 
 signal editing_changed(on: bool)
 
@@ -40,7 +41,7 @@ var _ornaments := {}
 var _sketch: MeshInstance3D
 var _guide: MeshInstance3D
 var _mark: MeshInstance3D
-var _underwater: ShaderMaterial
+var _surfaces := {}
 var _green: StandardMaterial3D
 var _red: StandardMaterial3D
 var _ui: Control
@@ -63,9 +64,9 @@ func configure(camera: Camera3D, path: String = DEFAULT_PATH, ground: Callable =
 	# The backdrop itself is at (0,0,-2); match the floor mesh's tank-local frame.
 	position = -(get_parent() as Node3D).position
 	name = &"AquariumDecor"
-	_underwater = Meshes.material()
 	for kind: String in Journal.KINDS:
 		_v_shape[kind] = Meshes.build(kind)
+		_surfaces[kind] = Meshes.material(kind)
 	_green = _tint(Color("#7cf3d3a2"))
 	_red = _tint(Color("#fd8580b4"))
 	_sketch = _mesh(&"PlacementPreview", _v_shape[_kind], _green)
@@ -90,6 +91,38 @@ func set_active(active: bool) -> void:
 		clear_input()
 	_ui.visible = active
 	_update_browse_notice()
+
+
+## Show and edit another tank's file. Nothing is written by switching.
+func set_journal_path(path: String) -> void:
+	if path == _path:
+		return
+	_set_editing(false)
+	_path = path
+	_journal = null
+	_loaded_once = false
+	_visible_rows = []
+	for id: Variant in _ornaments.keys():
+		_ornaments[id].free()
+	_ornaments.clear()
+	if _active: # Otherwise set_active reads the new file.
+		_refresh_storage()
+		_update_browse_notice()
+
+
+func ornaments() -> Array:
+	return _ornaments.values()
+
+
+## Move the decorate button into another bar (the carousel's).
+func dock_toggle(parent: Control) -> Button:
+	_toggle.get_parent().remove_child(_toggle)
+	parent.add_child(_toggle)
+	return _toggle
+
+
+func toggle_editing() -> void:
+	_set_editing(not _editing)
 
 
 func _refresh_storage() -> void:
@@ -382,9 +415,10 @@ func _sync_visible() -> void:
 		var id: int = item.id
 		keep[id] = true
 		if not _ornaments.has(id):
-			_ornaments[id] = _mesh(StringName("Ornament_%d" % id),_v_shape[item.kind],_underwater)
+			_ornaments[id] = _mesh(StringName("Ornament_%d" % id),_v_shape[item.kind],_surfaces[item.kind])
 		var prop: MeshInstance3D = _ornaments[id]
 		prop.mesh = _v_shape[item.kind]
+		prop.material_override = _surfaces[item.kind]
 		prop.position = _place_origin(Vector2i(item.x,item.z))
 		prop.rotation.y = float(item.turn)*PI*.5
 	for id: Variant in _ornaments.keys():
@@ -424,7 +458,7 @@ func _update_preview() -> void:
 	_header.text = "%s   %d / %d" % [title,_visible_rows.size(),Journal.MAX_ITEMS]
 	_place_button.text = ("빼기 확정" if _tool == Tool.REMOVE else ("선택" if _tool in [Tool.PICK_MOVE,Tool.PICK_REMOVE] else "배치 확정"))+"  [Enter]"
 	_place_button.disabled = not invalid.is_empty()
-	var prompt := "바닥을 가리키거나 화살표로 자리를 고르세요."
+	var prompt := "바닥이나 화살표로 자리를 고르세요."
 	if _tool in [Tool.PICK_MOVE,Tool.PICK_REMOVE]:
 		prompt = "바꿀 장식이 있는 칸을 선택해 주세요."
 	elif _tool == Tool.REMOVE:
@@ -472,6 +506,7 @@ func _tint(color: Color) -> StandardMaterial3D:
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.render_priority = 1 # Drawn after the tank's water.
 	return material
 
 

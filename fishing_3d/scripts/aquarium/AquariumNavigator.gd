@@ -90,6 +90,20 @@ func set_opened(opened: bool) -> void:
 	set_process(opened)
 
 
+## The view that R restores and that movement is bounded around. The tank
+## room uses a higher, tilted one while decorating.
+func set_home(view: Transform3D, fov: float) -> void:
+	_home = view
+	_home_fov = fov
+	_position = view.origin
+	_yaw = 0.0
+	_pitch = 0.0
+	_changed = false
+	if _opened and is_instance_valid(_camera):
+		_camera.transform = view
+		_camera.fov = fov
+
+
 func set_editing(editing: bool) -> void:
 	if not _opened or editing == _editing:
 		return
@@ -404,9 +418,9 @@ func _build_controls(canvas: CanvasLayer) -> void:
 	upper.offset_right = -27.0
 	upper.offset_top = 19.0
 	upper.add_theme_constant_override(&"separation", 6)
-	_return = _theme_button("돌아가기 (Esc)", 24, Vector2(228.0, 51.0))
+	_return = _theme_button("수조 목록 (Esc)", 24, Vector2(228.0, 51.0))
 	_return.name = &"AquariumReturn"
-	_return.tooltip_text = "저수지 화면으로 돌아가요."
+	_return.tooltip_text = "수조 목록으로 돌아가요."
 	_return.pressed.connect(_leave)
 	upper.add_child(_return)
 	_guide = Label.new()
@@ -472,8 +486,8 @@ func _refresh_guide() -> void:
 		return
 	_pad.visible = _touch_active and not _editing
 	if _editing:
-		_guide.text = "WASD 이동 / 오른쪽 끌어서 시점"
+		_guide.text = "WASD 이동  오른쪽 끌어 둘러보기"
 	elif _pad.visible:
-		_guide.text = "화살표로 이동 / 끌어서 시점"
+		_guide.text = "끌어서 둘러보기"
 	else:
-		_guide.text = "WASD 이동 / 끌어서 시점\nPgUp/PgDn 높이 / R 기본 시점"
+		_guide.text = "WASD  끌어서 둘러보기  R 처음"

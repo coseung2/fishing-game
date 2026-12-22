@@ -129,6 +129,11 @@ const AquariumPresentation=preload("res://assets/AquariumPresentation.gd")
 const AquariumNavigator=preload("res://scripts/aquarium/AquariumNavigator.gd")
 const AquariumDecor=preload("res://scripts/aquarium/AquariumDecor.gd")
 const AquariumResidentOrder=preload("res://scripts/aquarium/AquariumResidentOrder.gd")
+const AquariumCarousel=preload("res://scripts/aquarium/AquariumCarousel.gd")
+const AquariumTanks=preload("res://scripts/aquarium/AquariumTanks.gd")
+## The row of tanks on the aquarium screen; `tank` holds the camera, the room
+## wall, a light and the fish of the tank on screen.
+var aquarium=AquariumCarousel.new()
 var _aquarium_order: AquariumResidentOrder
 var aquarium_nav=AquariumNavigator.new()
 var aquarium_decor=AquariumDecor.new()
@@ -266,23 +271,20 @@ func _ready():
 	tank.add_child(tank_cam)
 	tank_cam.position.z=3.6
 	tank_cam.fov=48
-	var bg=BoxMesh.new()
-	bg.size=Vector3(20,12,.12)
-	var backdrop=w.draw_mesh(tank,bg,Vector3(0,0,-2),w.material('154559'))
-	AquariumPresentation.install(backdrop,p.eye)
-	var glow=OmniLight3D.new()
-	glow.position=Vector3(0,1,1)
-	glow.light_color=Color('88edff')
-	glow.light_energy=4
-	tank.add_child(glow)
+	var backdrop=MeshInstance3D.new()
+	backdrop.position=Vector3(0,0,-2)
+	tank.add_child(backdrop)
+	tank.add_child(OmniLight3D.new())
+	p.eye.set_cull_mask_value(AquariumPresentation.AQUARIUM_LAYER,false)
 	# Keep the three direct stage children and all resident indices stable.
 	add_child(aquarium_nav)
 	aquarium_nav.setup(tank_cam,ui)
-	aquarium_nav.exit_requested.connect(_leave_aquarium)
 	backdrop.add_child(aquarium_decor)
 	aquarium_decor.configure(tank_cam,aquarium_save_path,Callable(AquariumPresentation,"_sand_y"),ui)
-	aquarium_decor.editing_changed.connect(aquarium_nav.set_editing)
-	_sync_tank_from_journal()
+	add_child(aquarium)
+	aquarium.setup(tank,tank_cam,backdrop,aquarium_decor,aquarium_nav,ui,f.catalog,gear,func(): return w,
+		func(): return [records,ext_records,_aquarium_view().fish],AquariumTanks.path_for(save_path),aquarium_save_path)
+	aquarium.exit_requested.connect(_leave_aquarium)
 	add_child(station_shop)
 	station_shop.setup(ui,null)
 	station_shop.open_requested.connect(_open_shop)
@@ -315,14 +317,15 @@ func _aquarium_catch_committed(source: String, in_tank: bool, adopted: bool) -> 
 	if _aquarium_order!=null:
 		_aquarium_order.committed(_aquarium_order_revision(),source if in_tank else "",adopted)
 
-func _sync_tank_from_journal():
-	# The camera, backdrop and light are always the first three nodes.
-	for i in range(tank.get_child_count()-1,2,-1): tank.get_child(i).free()
-	for rec in _aquarium_view().fish: stock(rec)
+## Re-read the tanks from the journals; `fresh` is a fish just put in, whose
+## tank comes to the front.
+func _sync_tank_from_journal(fresh=null):
+	aquarium.sync(fresh)
+## Adds a fish to the tank on screen without a record (trials).
 func stock(rec):
 	if tank.get_child_count()>=3+AquariumResidentOrder.LIMIT: tank.get_child(3).free()
 	var o=gear.fish(tank,int(rec.id),float(rec.cm),int(rec.get('appearance_seed',0)))
-	o.scale=Vector3.ONE*clampf(float(rec.cm)/50,.51,1.26)
+	aquarium.dress(o,float(rec.cm))
 func landed(i,cm):
 	if SanbitCatchProfile.grams_per_cm3_for(i)<=0.0 or not (cm is float or cm is int) or not is_finite(cm) or cm<=0.0:
 		return
@@ -419,9 +422,8 @@ func _complete_catch(target, rec: Dictionary, replayed: bool) -> void:
 		journal=target
 		records=journal.records
 	_aquarium_catch_committed(AquariumResidentOrder.LEGACY,rec.place=='tank' and not replayed,adopted)
-	if adopted: _sync_tank_from_journal()
-	elif rec.place=='tank' and not replayed:
-		stock(rec)
+	if adopted or (rec.place=='tank' and not replayed):
+		_sync_tank_from_journal(records.back() if rec.place=='tank' else null)
 	_log_kept_catch()
 	var notice: String = ({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[rec.place]
 	if rec.has('receipt_id'):
@@ -598,8 +600,7 @@ func menu(next, capture_click=false):
 		_refresh_pointer_ui()
 	tank_cam.current=next=='tank'
 	if next!='tank': p.eye.current=true
-	aquarium_nav.set_opened(next=='tank')
-	aquarium_decor.set_active(next=='tank')
+	aquarium.set_active(next=='tank')
 	if next!='play': station_shop.set_offered(false)
 	station_shop.set_opened(next=='shop')
 	gear.rod.visible=play
@@ -633,13 +634,10 @@ func menu(next, capture_click=false):
 			# The controls live in Settings; the title shows the first move only.
 			hint.hide()
 		'tank':
-			title.text='나의 수족관'
-			title.anchor_top=.085
-			hint.anchor_top=.84
-			var uncertain: bool=_aquarium_order!=null and _aquarium_view().uncertain
-			hint.text=('전시 중인 물고기 %d마리    Esc로 돌아가기' if uncertain else
-				'최근 입수한 물고기 %d마리    Esc로 돌아가기') % (tank.get_child_count()-3)
-			if uncertain: hint.text+='\n이전 기록의 전체 입수 순서는 알 수 없어요.'
+			# The aquarium screen draws its own name plates.
+			title.hide()
+			hint.hide()
+			status.hide()
 		'bag','book':
 			title.anchor_top=.14
 			hint.anchor_top=.32
@@ -1348,18 +1346,11 @@ func _clear_aquarium_focus() -> void:
 		armed.disabled=disabled
 	aquarium_nav.clear_input()
 	aquarium_decor.clear_input()
+	aquarium.clear_input()
 
 func _route_aquarium_input(e: InputEvent) -> void:
-	# An already-owned gesture gets its move/up even across another control.
-	if aquarium_nav.owns_pointer(e):
-		aquarium_nav.handle_input(e)
-	elif aquarium_decor.owns_pointer(e):
-		aquarium_decor.route_input(e)
-	elif aquarium_nav.wants_gui(e) or aquarium_decor.wants_gui(e):
-		return # Godot's real Controls receive their own gesture, not the world.
-	elif not aquarium_decor.route_input(e) and not aquarium_nav.handle_input(e):
-		return
-	get_viewport().set_input_as_handled()
+	if aquarium.route_input(e):
+		get_viewport().set_input_as_handled()
 
 func _sanbit_weather_world() -> SanbitReservoir:
 	if map_id!=MapCatalog.DEFAULT or not is_instance_valid(w) or w.get_script()!=SanbitReservoir:
@@ -1609,12 +1600,6 @@ func _process(_dt):
 		ring_time+=_dt
 		w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
 	w.reflect_lake(p.eye)
-	if screen=='tank':
-		for i in range(3,tank.get_child_count()):
-			var obj=tank.get_child(i)
-			var a=Time.get_ticks_msec()*.00055+i*1.68
-			obj.position=Vector3(1.84*sin(a),.79*sin(a*.48+i),.44*cos(a))
-			obj.rotation.y=atan2(.44*sin(a),1.84*cos(a))
 
 ## The strike's swish. Angling.click() sets the hook from _input, so a
 ## physics step never sees the bite turn into a fight; the signal rings it.
@@ -1830,7 +1815,6 @@ func _decide_extended(place: String) -> void:
 	collection=store
 	ext_records=collection.view()
 	_aquarium_catch_committed(AquariumResidentOrder.EXTENDED,place=='tank',adopted)
-	if adopted: _sync_tank_from_journal()
-	elif place=='tank': stock(ext_records[-1])
+	if adopted or place=='tank': _sync_tank_from_journal(ext_records.back() if place=='tank' else null)
 	_log_kept_catch()
 	_finish_catch(place,({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[place])
