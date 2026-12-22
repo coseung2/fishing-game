@@ -486,8 +486,10 @@ func _scan_cover(cover)->void:
 	cover.spread(self,'dock',sets.dock,12.0,34.0)
 	cover.spread(self,'shrub',sets.shrub,20.0,130.0,true)
 	cover.spread(self,'branch',sets.branch,14.0,42.0)
-	cover.spread(self,'litter',sets.litter,9.0,30.0,true)
+	# Leaves and weeds take their height from the relief ground's own map;
+	# without it they would hang in the air, so they are left out.
 	if _soil!=null:
+		cover.spread(self,'litter',sets.litter,9.0,30.0,true)
 		_soil.dress(cover.skin(self,'litter'))
 		for id:String in sets:
 			if id.begins_with('weed'):

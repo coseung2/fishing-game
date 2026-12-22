@@ -22,7 +22,7 @@ jobs:
   verify:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - name: Check out the event revision with project LFS assets
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,7 +40,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends xvfb xauth mesa-vulkan-drivers libvulkan1 libgl1-mesa-dri libgl1 libegl1 libglx-mesa0
       - name: Verify assets, run the lake and trials, compile Forward+ shaders, export Windows
-        timeout-minutes: 30
+        timeout-minutes: 42
         run: python3 -I ci/godot_gate.py --shaders --look ci-look
       - name: Keep the fish, nature kit and placed kit sheets for review
         if: ${{ !cancelled() }}

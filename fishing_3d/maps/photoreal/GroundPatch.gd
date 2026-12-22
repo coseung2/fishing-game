@@ -132,7 +132,7 @@ func heaped(x: float, z: float) -> float:
 	var k := FEET / FEET_WIDTH
 	var i := int((x + FEET_WIDTH * .5) * k)
 	var j := int((z + FEET_WIDTH * .5) * k)
-	return _feet.get_pixel(i, j).r * .15 if i >= 0 and j >= 0 and i < FEET and j < FEET else 0.0
+	return _feet.get_pixel(i, j).r * .16 if i >= 0 and j >= 0 and i < FEET and j < FEET else 0.0
 
 
 ## Mud and damp up the foot of everything drawn under a node.

@@ -311,6 +311,10 @@ def verify(work, shaders=False, look=None):
         for m in markers:
             print(re.search(m, log).group())
 
+    # The software renderer samples every texture on the processor, and
+    # anisotropic filtering takes up to four times as many samples there. The
+    # sheets do not need it; the exported game keeps its own setting.
+    plain = project / "override.cfg"
     run("--version", marker=r"4\.6\.1\.stable\.official\.14d19694e")
     run("--import", limit=600)
     run("--quit-after", "5")  # configured main scene, not a test wrapper
@@ -318,6 +322,7 @@ def verify(work, shaders=False, look=None):
         run("--script", f"tests/{name}.gd", marker=marker)
     if shaders:
         # Every shader compiled and drawn on Forward+, the game's renderer.
+        plain.write_text("[rendering]\ntextures/default_filters/anisotropic_filtering_level=0\n", encoding="utf-8")
         total = shader_files(project)
         run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
             "--script", "tools/ShaderCheck.gd", display=True, limit=300,
@@ -374,6 +379,7 @@ def verify(work, shaders=False, look=None):
 
 
     # The release preset, as players get it: an .exe with its .pck beside it.
+    plain.unlink(missing_ok=True)
     desktop = work / "windows"
     desktop.mkdir()
     run("--export-release", PRESET, desktop / "EveningAngler.exe", limit=600)

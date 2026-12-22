@@ -318,29 +318,29 @@ func _clear_way(path: PackedVector3Array, deep: float) -> PackedVector3Array:
 
 func _shoal(meshes: Array, path: PackedVector3Array, count: int, long: float, half: float, pace: float, big := false) -> void:
 	var nodes := []
-	for mesh in meshes:
-		var node := _many(mesh, count, 4.0)
-		if not nodes.is_empty(): node.multimesh = nodes[0].multimesh.duplicate()
-		if not nodes.is_empty(): node.multimesh.mesh = mesh
-		if nodes.is_empty():
-			for i in count:
-				# Denser toward the middle, longer than it is wide.
-				var a := rng.randf() * TAU
-				var r := half * pow(rng.randf(), .62)
-				var s := long * rng.randf_range(.72, 1.25)
-				var slot := Vector3(cos(a) * r * 1.7, rng.randf_range(-.07, .05), sin(a) * r)
-				if big: slot = Vector3(-.7 * i, -.05 * i, .35 * i)
-				node.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * s), slot))
-				node.multimesh.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), .05 + .05 * rng.randf() if not big else .10, rng.randf() if not big else 0.0))
-		nodes.append(node)
+	for mesh in meshes: nodes.append(_many(mesh, count, 4.0))
+	for i in count:
+		# Denser toward the middle, longer than it is wide; the near and the
+		# far shape swim in the same places.
+		var a := rng.randf() * TAU
+		var r := half * pow(rng.randf(), .62)
+		var s := long * rng.randf_range(.72, 1.25)
+		var slot := Vector3(cos(a) * r * 1.7, rng.randf_range(-.07, .05), sin(a) * r)
+		if big: slot = Vector3(-.7 * i, -.05 * i, .35 * i)
+		var place := Transform3D(Basis.from_scale(Vector3.ONE * s), slot)
+		var own := Color(rng.randf(), rng.randf(), .05 + .05 * rng.randf() if not big else .10, rng.randf() if not big else 0.0)
+		for node in nodes:
+			node.multimesh.set_instance_transform(i, place)
+			node.multimesh.set_instance_custom_data(i, own)
 	# Their shadows slide over the bed below them: nothing says hanging in
 	# water more plainly.
 	nodes[0].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	nodes[0].visibility_range_end = 7.0 if not big else 9.0
-	nodes[1].visibility_range_begin = 7.0 if not big else 9.0
-	nodes[1].visibility_range_end = 26.0 if not big else 34.0
-	_shoals.append({'nodes': nodes, 'path': path, 's': rng.randf() * path.size(), 'pace': pace, 'speed': pace, 'yaw': rng.randf() * TAU,
-		'beat': rng.randf() * 9.0, 'fear': 0.0, 'dart': Vector3.ZERO, 'push': Vector3.ZERO, 'curve': 0.0, 'big': big, 'seed': rng.randf() * 100.0, 'at': path[0]})
+	nodes[-1].visibility_range_begin = 7.0 if not big else 9.0
+	nodes[-1].visibility_range_end = 26.0 if not big else 34.0
+	var from := rng.randi() % path.size()
+	_shoals.append({'nodes': nodes, 'path': path, 's': float(from), 'pace': pace, 'speed': pace, 'yaw': rng.randf() * TAU,
+		'beat': rng.randf() * 9.0, 'fear': 0.0, 'dart': Vector3.ZERO, 'push': Vector3.ZERO, 'curve': 0.0, 'big': big, 'seed': rng.randf() * 100.0, 'at': path[from]})
 
 
 ## Something broke the surface at p: fry close by bolt away from it.
@@ -564,6 +564,7 @@ func _set_leaves() -> void:
 ## lake, and silt and tiny drifting life that give the light something to
 ## fall on between the surface and the bed.
 func _set_deep() -> void:
+	if world.get('_soil') == null: return # Weeds are rooted in the relief ground.
 	var cover = load('res://maps/photoreal/ScanCover.gd')
 	var beds := {'weed_ribbon': [], 'weed_bushy': []}
 	for patch in 46:
@@ -579,7 +580,7 @@ func _set_deep() -> void:
 			var size := minf(rng.randf_range(.6, 1.15), (-bed + .12) / (1.1 if kind == 'weed_ribbon' else .5))
 			beds[kind].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled((Vector3(.72, 1.4, .72) if kind == 'weed_ribbon' else Vector3.ONE) * size), Vector3(p.x, bed - .03, p.z)))
 	for kind in beds:
-		if world.get('_soil') != null: world._soil.dress(cover.skin(world, kind))
+		world._soil.dress(cover.skin(world, kind))
 		var had: Array = world.get_children()
 		cover.spread(world, kind, beds[kind], 8.0, 24.0)
 		for node in world.get_children():

@@ -7,8 +7,8 @@ extends RefCounted
 ## one the bite draw uses, so weather never shifts which fish bites.
 ##
 ## This is the weather for bites only. The sky, fog and light of each place are
-## drawn elsewhere (MapBase, and the 산빛 저수지's own looks) and do not follow
-## it yet. Nothing here is saved.
+## drawn elsewhere: photoreal 산빛 저수지 follows it (WeatherLook.gd), the other
+## places do not yet. Nothing here is saved.
 
 const CLEAR := "clear"
 const OVERCAST := "overcast"

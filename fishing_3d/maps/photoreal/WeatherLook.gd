@@ -34,6 +34,8 @@ var env: Environment
 var now := {}
 var goal := {}
 var _sky: ShaderMaterial
+var _photo: PanoramaSkyMaterial
+var _clear := state('day', 'clear')
 var _base := {}
 var _rain: MultiMeshInstance3D
 var _rain_mat: ShaderMaterial
@@ -49,6 +51,7 @@ func setup(place, environment: Environment) -> void:
 	var was := env.sky.sky_material as PanoramaSkyMaterial
 	_base = {'sun': world.sun.light_energy, 'warm': world.sun.light_color, 'turn': world.sun.rotation_degrees, 'fog': env.fog_density,
 		'air': env.fog_light_color, 'haze_sky': env.fog_sky_affect, 'exposure': env.tonemap_exposure, 'energy': was.energy_multiplier if was != null else 1.0}
+	_photo = was
 	if was != null:
 		_sky = ShaderMaterial.new()
 		_sky.shader = load('res://maps/photoreal/WeatherSky.gdshader')
@@ -146,6 +149,9 @@ func _apply(sky: bool) -> void:
 	if not sky or _sky == null: return
 	_sky_wait = .25
 	# Clear day keeps the photograph's own material, untouched.
+	if now == _clear:
+		if env.sky.sky_material != _photo: env.sky.sky_material = _photo
+		return
 	_sky.set_shader_parameter('energy', _base.energy * now.sky)
 	_sky.set_shader_parameter('tint', Vector3(now.tint.r, now.tint.g, now.tint.b))
 	_sky.set_shader_parameter('deck', now.deck)
