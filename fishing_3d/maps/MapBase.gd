@@ -1430,7 +1430,7 @@ func fish_rises(spots:PackedVector3Array,every:=8.0,jumps:=.35,tint:=Color('5d64
 	skin.roughness=.35
 	_jumper=draw_mesh(self,body,Vector3(0,-50,0),skin)
 	_jumper.visible=false
-	if scanned and OS.has_feature('pc') and ResourceLoader.exists(SPLASH):
+	if scanned and ResourceLoader.exists(SPLASH):
 		var visual=load(SPLASH).make_rise_fish()
 		visual.weights=species_weights()
 		_jumper.add_child(visual)

@@ -224,33 +224,33 @@ func _mist_pass() -> QuadMesh:
 	quad.material = look
 	return quad
 
-## Desktop surface-break effects can also skin the ambient jumper without
-## constructing a Splash particle pool or altering the map's motion driver.
+## The fish seen leaping far off: a skin for MapBase's jumper, whose motion
+## stays its own. Builds none of the particles above.
 static func make_rise_fish() -> Node3D:
 	return RiseFish.new()
 
 
 class RiseFish extends Node3D:
-	## The ambient leap already has a timed, rotated sphere in MapBase. On the
-	## desktop tier, leave it as a transform/visibility driver and show a single
-	## pooled catalog specimen instead. The species here is scenery, not a draw.
+	## MapBase already times and turns a plain leaping body. It stays as the
+	## driver, unseen, and one catalog specimen is shown in its place. Which
+	## species it is is scenery, not a draw.
 
 	const Catalog := preload("res://scripts/data/SanbitCatchProfile.gd")
 	const Specimen := preload("res://Specimen.gd")
+	## The driver's bodies are 22 to 50 cm long: nothing smaller is stretched to
+	## that, and nothing is shown longer than its kind grows.
+	const SMALLEST_CM := 22
 	const NOSE_TO_TRAVEL := Basis(Vector3.UP, PI * 0.5) # Model +X to driver's -Z.
 
 	var weights: Array = []
 	var _driver: MeshInstance3D
 	var _fish: Specimen
 	var _tried := false
+	var _longest := 1.0
 
 
 	func _ready() -> void:
 		set_process(false)
-		if not OS.has_feature("pc") or OS.has_feature("web") \
-				or RenderingServer.get_current_rendering_method() != "forward_plus":
-			queue_free()
-			return
 		_driver = get_parent() as MeshInstance3D
 		if _driver == null:
 			queue_free()
@@ -289,13 +289,16 @@ class RiseFish extends Node3D:
 
 
 	func _make_specimen() -> void:
-		# Highest listed weight, stable catalog-order tiebreak. No draw or RNG;
+		# Among those that leap and are large enough, the highest listed weight,
+		# the earlier row first where they tie; where the place has none that
+		# leaps, any large enough. No draw or RNG;
 		# missing/incomplete imported models keep the old silhouette.
 		var pick := -1
 		var rank := 0
 		for i in Catalog.species_count():
 			var weight := 1 if weights.is_empty() else (int(weights[i]) if i < weights.size() else 0)
-			if weight <= rank:
+			if weight > 0 and Catalog.leaps(i): weight += 1000
+			if weight <= rank or Catalog.nominal_cm_for(i) < SMALLEST_CM:
 				continue
 			var stem := Catalog.model_for(i)
 			if stem.is_empty():
@@ -320,6 +323,7 @@ class RiseFish extends Node3D:
 			part.layers = _driver.layers
 			part.cast_shadow = _driver.cast_shadow
 		_fish = fish
+		_longest = Catalog.nominal_cm_for(pick) * .01
 		_driver.layers = 0 # Hide the sphere, not its transform or visibility.
 
 
@@ -327,4 +331,4 @@ class RiseFish extends Node3D:
 		var span := _driver.basis.get_scale().abs()
 		# Undo the old ellipsoid width/height; keep its existing nose-tail length.
 		# The basis rotation is local, so the shared trajectory still steers +X.
-		_fish.basis = NOSE_TO_TRAVEL * Basis.from_scale(Vector3(1.0, span.z / span.y, span.z / span.x))
+		_fish.basis = NOSE_TO_TRAVEL * Basis.from_scale(Vector3(1.0, span.z / span.y, span.z / span.x) * minf(1.0, _longest / span.z))

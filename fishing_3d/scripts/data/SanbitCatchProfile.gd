@@ -29,6 +29,11 @@ static func young_model_for(id: int) -> String:
 	return _rows[id].get("young_model", "") if id >= 0 and id < _rows.size() else ""
 
 
+## Whether it is a kind that throws itself out of the water.
+static func leaps(id: int) -> bool:
+	return bool(_rows[id].get("leaps", false)) if id >= 0 and id < _rows.size() else false
+
+
 ## How strongly individuals of this species differ from each other.
 static func vary_for(id: int) -> Dictionary:
 	return _rows[id].get("vary", {}) if id >= 0 and id < _rows.size() else {}
