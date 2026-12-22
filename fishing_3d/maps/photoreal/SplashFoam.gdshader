@@ -12,9 +12,11 @@ uniform float age = 0.0; // 0 at the splash, 1 when it is gone.
 uniform float seed = 0.0;
 uniform float swell = 0.0; // The place's swell, as WaterReal's.
 
+varying flat float metres; // the quad's size
 #include "res://maps/Swell.gdshaderinc"
 
 void vertex() {
+	metres = length(MODEL_MATRIX[0].xyz);
 	if (swell > 0.0) {
 		vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 		// The quad is scaled uniformly, so a world lift is VERTEX.y / scale.
@@ -37,17 +39,20 @@ float vn(vec2 p) {
 
 void fragment() {
 	vec2 p = UV - 0.5;
-	float r = length(p) * 2.0; // 0 centre, 1 the quad's edge.
+	float r = length(p) * 2.0 + 0.30 * (vn(p * 5.0 + seed) - 0.5); // 0 centre, 1 the quad's edge.
 	// The disc spreads quickly, then slows; its middle clears first.
 	float front = 0.35 + 0.6 * (1.0 - pow(1.0 - age, 2.2));
 	float ring = smoothstep(front - 0.42, front - 0.08, r) * (1.0 - smoothstep(front - 0.05, front, r));
 	float fill = (1.0 - smoothstep(0.0, front * 0.8, r)) * (1.0 - smoothstep(0.0, 0.35, age));
 	// Breaking into patches as it ages.
-	float patches = vn(p * 14.0 + seed) * 0.6 + vn(p * 31.0 - seed) * 0.4;
-	float keep = smoothstep(0.2 + 0.55 * age, 0.45 + 0.5 * age, patches);
-	float foam = max(ring, fill) * keep * (1.0 - smoothstep(0.55, 1.0, age));
+	vec2 q = p * metres; // Bubbles are one size, whatever threw them up.
+	float patches = vn(q * 7.0 + seed) * 0.4 + vn(q * 19.0 - seed) * 0.35 + vn(q * 43.0 + 3.0 * seed) * 0.25;
+	float keep = smoothstep(0.44 + 0.34 * age, 0.66 + 0.30 * age, patches);
+	// Bubbles, with the water showing between them.
+	keep *= mix(0.35, 1.0, smoothstep(0.35, 0.65, vn(q * 95.0 + seed) * 0.5 + vn(q * 210.0 - seed) * 0.5));
+	float foam = max(ring * 0.55, fill) * keep * (1.0 - smoothstep(0.55, 1.0, age));
 	ALBEDO = vec3(0.86, 0.89, 0.88);
 	ROUGHNESS = 0.7;
 	SPECULAR = 0.3;
-	ALPHA = foam * 0.85;
+	ALPHA = foam * 0.7;
 }
