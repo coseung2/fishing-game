@@ -26,6 +26,9 @@ const FIT_WIDTH := 3.2
 const SUN_ELEVATION := 35.0
 ## Light from the front left: it travels to the right and away from the camera.
 const SUN_YAW := -45.0
+## A cell must differ from the same shot without its plant in at least this
+## share of pixels, so an empty or black cell cannot pass unseen.
+const LEAST_COVER := 0.005
 
 var _font: FontFile
 var _view: SubViewport
@@ -100,6 +103,15 @@ func _run() -> void:
 		shot.convert(Image.FORMAT_RGBA8)
 		var label := _label_view.get_texture().get_image()
 		label.convert(Image.FORMAT_RGBA8)
+		plant.visible = false
+		for i in 3:
+			await RenderingServer.frame_post_draw
+		var empty := _view.get_texture().get_image()
+		empty.convert(Image.FORMAT_RGBA8)
+		var cover := _changed_share(shot, empty)
+		if cover < LEAST_COVER:
+			printerr("VEG_FAIL %s is barely visible in its cell (%.4f of pixels)" % [file, cover])
+			bad += 1
 		var at := Vector2i(GAP + (k % COLUMNS) * (SHOT.x + GAP), HEADER_H + GAP + (k / COLUMNS) * (SHOT.y + LABEL_H + GAP))
 		sheet.blit_rect(shot, Rect2i(Vector2i.ZERO, SHOT), at)
 		sheet.blit_rect(label, Rect2i(Vector2i.ZERO, label.get_size()), at + Vector2i(0, SHOT.y))
@@ -110,6 +122,7 @@ func _run() -> void:
 		entry["godot_material_modes"] = check["modes"]
 		entry["leaf_alpha_godot"] = check["leaf"]
 		entry["height_m"] = snappedf(real.y, 0.01)
+		entry["cell_cover"] = snappedf(cover, 0.0001)
 		entry["sheet_cell"] = [k % COLUMNS, k / COLUMNS]
 		manifest.append(entry)
 		var triangles := int(row["triangles"])
@@ -117,8 +130,8 @@ func _run() -> void:
 		if godot_triangles != triangles:
 			print("VEG_NOTE %s Godot counts %d triangles, TreeGen %d" % [file, godot_triangles, triangles])
 		var places: Array = row["places_ko"]
-		print("VEG_PLANT %s %s tris=%d card=%s seed=%s leaf_gltf=%s leaf_godot=%s height=%.2fm places=%s" % [
-			file, row["ko"], triangles, _card(row), _number(row["seed"]), row["leaf_alpha_gltf"], check["leaf"], real.y,
+		print("VEG_PLANT %s %s tris=%d card=%s seed=%s leaf_gltf=%s leaf_godot=%s height=%.2fm cover=%.3f places=%s" % [
+			file, row["ko"], triangles, _card(row), _number(row["seed"]), row["leaf_alpha_gltf"], check["leaf"], real.y, cover,
 			"·".join(PackedStringArray(places))])
 		plant.queue_free()
 		await process_frame
@@ -242,6 +255,18 @@ func _grab(view: SubViewport) -> Image:
 	image.convert(Image.FORMAT_RGBA8)
 	view.queue_free()
 	return image
+
+
+## Share of pixels where any channel changed by more than 0.08.
+func _changed_share(a: Image, b: Image) -> float:
+	var changed := 0
+	for y in a.get_height():
+		for x in a.get_width():
+			var p := a.get_pixel(x, y)
+			var q := b.get_pixel(x, y)
+			if maxf(maxf(absf(p.r - q.r), absf(p.g - q.g)), absf(p.b - q.b)) > 0.08:
+				changed += 1
+	return float(changed) / (a.get_width() * a.get_height())
 
 
 ## The plant's box in its own space, before scaling.
@@ -377,7 +402,7 @@ func _write_manifest(out_dir: String, meta: Dictionary, rows: Array) -> void:
 	json.close()
 	var columns := ["id", "ko", "en", "species", "botanical", "places_ko", "treegen_version", "treegen_commit",
 		"preset", "detail", "seed", "card_mode", "triangles", "vertices", "materials", "leaf_alpha_gltf", "leaf_alpha_godot",
-		"godot_triangles", "height_m", "glb_bytes", "glb_sha256", "file", "note"]
+		"godot_triangles", "height_m", "cell_cover", "glb_bytes", "glb_sha256", "file", "note"]
 	var csv := FileAccess.open(out_dir.path_join("manifest.csv"), FileAccess.WRITE)
 	csv.store_line(",".join(PackedStringArray(columns)))
 	for entry: Dictionary in rows:
