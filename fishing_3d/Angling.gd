@@ -88,6 +88,12 @@ const BiteModel=preload('res://scripts/fishing/BiteModel.gd')
 const Rigs=preload('res://scripts/fishing/Rigs.gd')
 ## The rig on the line. Z cycles it while idle; it is free and never saved.
 var rig:=Rigs.DEFAULT
+## What tells of a bite once this rod lies on its stand (BiteAlarm). X changes
+## it on the rod in the hand; free and never saved, like the rig.
+var alarm:='bell'
+## This bite comes toward the angler and lets the line fall (LaidCast).
+var drops:=false
+const LaidCast:=preload('res://scripts/fishing/LaidCast.gd')
 const Spots=preload('res://scripts/fishing/Spots.gd')
 const Styles=preload('res://scripts/fishing/Styles.gd')
 const RigGuide=preload('res://scripts/fishing/RigGuide.gd')
@@ -206,7 +212,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if key.physical_keycode!=KEY_Z or key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
 		return
 	var host:=get_parent()
-	if host==null or host.get('screen')!='play' or phase!='idle':
+	if host==null or host.get('screen')!='play' or phase!='idle' or (host.get('camp')!=null and host.camp.hand<0):
 		return
 	if cycle_rig():
 		get_viewport().set_input_as_handled()
@@ -444,9 +450,10 @@ func tick(dt,player,tip=null):
 			bob.y=.03+sin(timer*3)*.033
 			if timer>=0:
 				phase='bite'
+				drops=LaidCast.drops_back(target,index,1)
 
 		'bite':
-			bob.y=-.09+sin(timer*17)*.09
+			bob.y=LaidCast.lifted(timer) if drops else -.09+sin(timer*17)*.09
 			if timer>(6.0 if beginner else 2.4): cancel('입질을 놓쳤습니다')
 		'fight':
 			var eye:Transform3D=player.eye.global_transform

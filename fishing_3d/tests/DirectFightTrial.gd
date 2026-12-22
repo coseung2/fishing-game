@@ -75,17 +75,21 @@ func _xz(v: Vector3) -> Vector2:
 func _connected() -> bool:
 	var line: MeshInstance3D = lake.gear.line
 	var fish: Node3D = lake.landing.specimen
-	var cylinder := line.mesh as CylinderMesh
-	if not _need(is_instance_valid(fish) and is_instance_valid(cylinder)
+	var drawn := line.mesh as ImmediateMesh
+	if not _need(is_instance_valid(fish) and drawn != null and drawn.get_surface_count() == 1
 			and line.visible and fish.visible, "missing live fish or line"):
 		return false
-	var half := line.global_basis.y * cylinder.height * 0.5
+	# However it hangs, the line begins at the tip and ends in the fish's mouth.
 	var tip: Vector3 = lake.gear.tip.global_position
 	var lip := fish.to_global(Vector3(0.47, 0, 0))
 	joins += 1
-	return _need((line.global_position + half).distance_to(tip) < 0.0001
-		and (line.global_position - half).distance_to(lip) < 0.0001
-		and absf(lake.f.span_m - tip.distance_to(lip)) < 0.0001,
+	var near_tip := INF
+	var near_mouth := INF
+	for vertex: Vector3 in drawn.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		var at := line.to_global(vertex)
+		near_tip = minf(near_tip, at.distance_to(tip))
+		near_mouth = minf(near_mouth, at.distance_to(lip))
+	return _need(near_tip < .03 and near_mouth < .03 and absf(lake.f.span_m - tip.distance_to(lip)) < 0.0001,
 		"physical tip / mouth / span mismatch")
 
 

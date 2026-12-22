@@ -97,7 +97,7 @@ func _both(short: bool) -> void:
 	check(stroke and settled and forward_link and all_ok and frames_in_air == 59,
 		"quick forward drive, continuous stock arc, linked tip and rest before splash")
 	check(f.phase == "wait" and f.bob.is_equal_approx(target) and lake.ring_at.is_equal_approx(target)
-		and lake.ring_time == 0.0 and _at_rest() and straight_joins(line_node, gear.tip.global_position, target),
+		and lake.ring_time == 0.0 and _at_rest() and hangs(line_node, gear.tip.global_position, target),
 		"same real splash and neutral waiting rod")
 	if short:
 		key(KEY_Q)
@@ -120,20 +120,16 @@ func _fight_after_full_cast() -> void:
 		if f.phase != "fight":
 			unchanged = false
 			break
-		var pitch: float = .18 + .24 * f.tech.grip + .52 * f.tech.lift - (.21 if f.tech.brake else 0.0)
-		var basis_pose := Basis.from_euler(Vector3(pitch, .096 - .48 * f.tech.side, 0))
-		var bend := clampf(f.state.tension / 106.0, 0, 1) * .66
-		var cursor := Vector3(0,0,.09)
-		for j in 12:
-			var a := -bend * pow(j/11.0,1.85)
-			cursor += Vector3(0,sin(a),-cos(a)) * .18
-		var expected: Vector3 = lake.p.eye.to_global(REST + basis_pose * cursor)
+		# The rod leans back as hard as the fish pulls, and bends down to it.
+		var pull: float = pow(clampf(f.state.tension / f.line_limit(), 0, 1), .8)
+		var pitch: float = .18 + .34 * pull + .24 * f.tech.grip + .52 * f.tech.lift - (.21 if f.tech.brake else 0.0)
 		var fish: Node3D = lake.landing.specimen
 		unchanged = unchanged and is_instance_valid(fish) and rod_node.position.is_equal_approx(REST) \
-			and gear.tip.global_position.distance_to(expected) < TOL
+			and absf(rod_node.rotation.x - pitch) < TOL and absf(rod_node.rotation.y - (.096 - .48 * f.tech.side)) < TOL \
+			and gear.tip.position.y < -.02 and gear.tip.position.y > -1.2
 		if is_instance_valid(fish):
-			unchanged = unchanged and straight_joins(gear.line, expected, fish.to_global(Vector3(.47,0,0)))
-	check(unchanged, "unchanged solver tip, physical line joins and cast rests during a real fight")
+			unchanged = unchanged and joined(gear.line, gear.tip.global_position, fish.to_global(Vector3(.47,0,0)))
+	check(unchanged, "the rod leans and bends with the pull, its line joined to the fish, during a real fight")
 	key(KEY_Q)
 	mouse(false)
 	await tick()

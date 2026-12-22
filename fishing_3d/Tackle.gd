@@ -68,7 +68,25 @@ func _guide_frame(radius: float) -> ArrayMesh:
 		frame.append_from(stay, 0, Transform3D(axis, (foot+joint)*.5))
 	return frame.commit()
 
-func setup(w,cam):
+## The tackle tells the fishing: a waiting line hangs slack to the water, a
+## fish at the bait knocks the tip and draws the line up, a hooked one bends
+## the rod as hard as it pulls, and a line about to part shivers.
+const LaidCast := preload('res://scripts/fishing/LaidCast.gd')
+const FightModel := preload('res://scripts/fishing/FightModel.gd')
+## The bow a resting line puts in the tip; a dropping bite takes it out.
+const AT_REST := .085
+## How far the tip is drawn down by what is at the bait.
+var nod := 0.0
+## 0 drawn tight, 1 hanging loose; and how near the line is to parting.
+var slack := 1.0
+var strain := 0.0
+var _shiver := 0.0
+## The slack line's lowest hang, by its length and at most (m).
+const HANG := Vector2(.085, 1.5)
+const LINE_SECTIONS := 14
+
+## `bare`: a rod with nobody holding it (Camp).
+func setup(w,cam,bare:=false):
 	world=w
 	cam.add_child(rod)
 	rod.position=ROD_HOME
@@ -117,10 +135,11 @@ func setup(w,cam):
 	reel.build()
 	tip.position.z=-2.08
 	rod.add_child(tip)
-	hands = Hands.new()
-	hands.name = 'Hands'
-	rod.add_child(hands)
-	hands.setup(rod, reel)
+	if not bare:
+		hands = Hands.new()
+		hands.name = 'Hands'
+		rod.add_child(hands)
+		hands.setup(rod, reel)
 	rod.visibility_changed.connect(_drop_hidden_charge)
 	add_child(bob)
 	bob.hide()
@@ -248,16 +267,24 @@ func update_gear(f, dt := 0.0):
 		rod.rotation=HOME_TURN
 		_arm_back=0.0
 		_arm_out=0.0
+		var dropping:=_dropping(f)
+		var tug:=LaidCast.tug_at(f.phase,f.timer,dropping)
+		if dt>0.0: nod=lerpf(nod,(-.02 if dropping else AT_REST)+tug*.34,1.0-exp(-dt*28.0))
+		bend=_no_further(nod,f.bob)
 	if f.phase=='flight':
 		cast_heading=((f.target-f.start)*Vector3(1,0,1)).normalized()
 		travel=f.flown()
 		var take_up:=smoothstep(.46,.96,travel)
 		bend+=.18*4.0*take_up*(1.0-take_up)
 	elif f.phase=='fight':
-		rod.rotation=Vector3(HOME_TURN.x+.24*f.tech.grip+f.tech.lift*.52-(.21 if f.tech.brake else 0.),HOME_TURN.y-f.tech.side*.48,0)
-		bend=clampf(f.state.tension/106.,0,1)*.66
+		var load_:=pow(clampf(f.state.tension/_limit(f),0,1),.8)
+		# Leaning back against the fish, as far as it pulls.
+		rod.rotation=Vector3(HOME_TURN.x+.34*load_+.24*f.tech.grip+f.tech.lift*.52-(.21 if f.tech.brake else 0.),HOME_TURN.y-f.tech.side*.48,0)
+		# A rod gives most at first; near the line's limit it is bent right over.
+		bend=load_*1.05*(1.0+.06*sin(f.timer*9.0)*(1.0 if f.tech.get('move')=='run' else .3))
+		bend=_no_further(bend,f.bob)
 	_on_crank=move_toward(_on_crank,0.0 if f.phase in ['charge','flight'] else 1.0,dt*(5.0 if f.phase=='charge' else 2.6))
-	hands.pose(_arm_back,_arm_out,_on_crank,reel.turns)
+	if hands!=null: hands.pose(_arm_back,_arm_out,_on_crank,reel.turns)
 	var cursor=Vector3(0,0,.09)
 	for i in pieces.size():
 		var angle=-bend*pow(i/11.,1.85)
@@ -267,6 +294,7 @@ func update_gear(f, dt := 0.0):
 		cursor+=segment
 	tip.position=cursor
 	_update_guide_thread(bend)
+	_draw_up(f,dt)
 	bob.visible=f.phase in ['fight','wait','bite','flight']
 	line.visible=bob.visible
 	if bob.visible:
@@ -278,8 +306,11 @@ func update_gear(f, dt := 0.0):
 		if f.phase == 'flight': surface *= smoothstep(.88, 1.0, travel)
 		bob.position.y += surface
 		float_finish.set_shader_parameter('water_height', surface)
+		# Lifted from below, it has no weight under it and lies over.
+		var lying: float = 1.25 * smoothstep(.05, .5, f.timer) if _dropping(f) else 0.0
+		bob.rotation.x = move_toward(bob.rotation.x, lying, dt * 5.0) if dt > 0.0 else lying
 		if f.phase=='flight': _connect_cast_line(bob.position,cast_heading,travel,f.power)
-		else: connect_line(bob.position)
+		else: connect_hanging_line(bob.position,surface)
 	elif line.mesh==cast_line:
 		line.mesh=straight_line
 # Only the tiny line on the rod; the existing free span/physical tip are
@@ -380,6 +411,82 @@ func _connect_cast_line(end: Vector3, heading: Vector3, travel: float, power: fl
 		line.transform=Transform3D.IDENTITY
 		line.mesh=cast_line
 	line.show()
+## What the line holds; a bare dictionary standing in for Angling has none.
+static func _limit(f) -> float: return f.line_limit() if f is Object else 106.0
+
+static func _dropping(f) -> bool: return f.phase == 'bite' and f.get('drops') == true
+
+## A tip bends toward the line and never past it.
+func _no_further(bend: float, end: Vector3) -> float:
+	var way: Vector3 = rod.global_basis.inverse() * (end - tip.global_position)
+	return minf(bend, maxf(0.0, atan2(-way.y, -way.z)) + .10)
+
+## How the line hangs now, from what pulls at it.
+func _draw_up(f, dt: float) -> void:
+	var loose := 1.0
+	strain = 0.0
+	if f.phase == 'fight':
+		var limit: float = _limit(f)
+		loose = 1.0 - smoothstep(FightModel.SLACK_THRESHOLD * .6, FightModel.SLACK_THRESHOLD * 1.9, f.state.tension)
+		strain = smoothstep(.80, 1.0, f.state.tension / limit)
+	elif f.phase in ['wait', 'bite']:
+		# A fish going away draws it tight; one coming in lets it all fall.
+		if _dropping(f): loose = 1.5
+		else: loose = (.30 if f.phase == 'bite' else .62) * (1.0 - smoothstep(.0, .45, LaidCast.tug_at(f.phase, f.timer)))
+	elif f.phase == 'flight': loose = 0.0
+	# Drawn up at once, let down slowly.
+	slack = move_toward(slack, loose, dt * (9.0 if loose < slack else 1.6)) if dt > 0.0 else loose
+	_shiver += dt
+
+## The line from tip to float as it hangs: its slack bellies down, and what
+## would hang under the water lies along it.
+func connect_hanging_line(end: Vector3, surface: float) -> void:
+	var start := tip.global_position
+	var chord := end - start
+	if chord.length() < .3 or chord.cross(Vector3.UP).length() < .05:
+		connect_line(end)
+		return
+	var hang := slack * minf(HANG.x * chord.length(), HANG.y)
+	var side := chord.cross(Vector3.UP).normalized()
+	var local := global_transform.affine_inverse()
+	var turn := global_basis.transposed()
+	var centres := PackedVector3Array()
+	for i in LINE_SECTIONS + 1:
+		var u := float(i) / LINE_SECTIONS
+		var at := start + chord * u + Vector3.DOWN * (4.0 * hang * u * (1.0 - u))
+		# (The end itself may be under water, in a fish's mouth.)
+		if i < LINE_SECTIONS and at.y < surface + .006: at.y = maxf(at.y, minf(surface + .006, (start + chord * u).y))
+		if strain > 0.0: at += side * (.010 * strain * sin(PI * u) * sin(_shiver * 95.0 + u * 5.0))
+		centres.append(at)
+	# Never finer than a thread one can follow by eye out to the float.
+	var eye := get_viewport().get_camera_3d()
+	var thick := PackedFloat32Array()
+	for at in centres: thick.append(.0015 if eye == null else maxf(.0015, eye.global_position.distance_to(at) * .00040))
+	var positions := PackedVector3Array()
+	var normals := PackedVector3Array()
+	for i in LINE_SECTIONS + 1:
+		var tangent := (centres[mini(i + 1, LINE_SECTIONS)] - centres[maxi(i - 1, 0)]).normalized()
+		var across := tangent.cross(side)
+		for j in CAST_LINE_SIDES:
+			var a := TAU * j / CAST_LINE_SIDES
+			var normal := side * cos(a) + across * sin(a)
+			positions.append(local * (centres[i] + normal * thick[i]))
+			normals.append(turn * normal)
+	cast_line.clear_surfaces()
+	cast_line.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in LINE_SECTIONS:
+		for j in CAST_LINE_SIDES:
+			var a := i * CAST_LINE_SIDES + j
+			var b := i * CAST_LINE_SIDES + (j + 1) % CAST_LINE_SIDES
+			for v in [a, b + CAST_LINE_SIDES, b, a, a + CAST_LINE_SIDES, b + CAST_LINE_SIDES]:
+				cast_line.surface_set_normal(normals[v])
+				cast_line.surface_add_vertex(positions[v])
+	cast_line.surface_end()
+	if line.mesh != cast_line:
+		line.transform = Transform3D.IDENTITY
+		line.mesh = cast_line
+	line.show()
+
 func connect_line(end):
 	if line.mesh!=straight_line: line.mesh=straight_line
 	line.show()

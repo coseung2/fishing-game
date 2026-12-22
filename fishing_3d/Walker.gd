@@ -8,6 +8,8 @@ const CAST_RADIUS := 1.2
 const WALK_WATER_LIMIT := -.04
 const SUBMERGED_STALL_TIME := .15
 var wait_for_keys := false
+## On the camp stool: the eye is low and the feet stay put.
+var seated := false
 @onready var footsteps := preload("res://scripts/audio/SurfaceFootsteps.gd").new()
 ## Set by the current place; the angler stays within this many metres of its centre.
 var bound := 71.0
@@ -60,7 +62,8 @@ func look(delta: Vector2):
 	eye.rotation.x = clampf(eye.rotation.x-delta.y*k,-1.43,1.43)
 func step(dt, can_walk, stance = null):
 	if wait_for_keys and not _controls_down(): wait_for_keys = false
-	var planted := stance is Vector3
+	if seated: can_walk = false
+	var planted := stance is Vector3 and not seated
 	var grounded := is_on_floor()
 	if can_walk and not planted and grounded and Vector2(position.x,position.z).length()<=bound and _supported_at(global_position):
 		_walk_anchor = global_position
@@ -104,5 +107,5 @@ func step(dt, can_walk, stance = null):
 		if planted: apply_floor_snap()
 	if footsteps.enabled: footsteps.travel(self, old, dir, grounded, dt)
 	if is_on_floor(): stride += position.distance_to(old)*2.7
-	eye.position.y = lerpf(eye.position.y,(1.12 if Input.is_key_pressed(KEY_C) else 1.59)+sin(stride)*.026,dt*11)
+	eye.position.y = lerpf(eye.position.y,(1.14 if seated else (1.12 if Input.is_key_pressed(KEY_C) else 1.59))+sin(stride)*.026,dt*11)
 	eye.fov = lerpf(eye.fov,39 if zoom else 68,dt*10)

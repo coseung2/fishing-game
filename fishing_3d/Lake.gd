@@ -24,6 +24,8 @@ var sign_prompt
 var p=preload('res://Walker.gd').new()
 var f=preload('res://Angling.gd').new()
 var gear=preload('res://Tackle.gd').new()
+## The rods laid on stands and the stool (Camp.gd).
+var camp=preload('res://Camp.gd').new()
 var wind=AudioStreamPlayer.new()
 var shore_audio=AudioStreamPlayer.new()
 var splash=AudioStreamPlayer3D.new()
@@ -196,6 +198,8 @@ func _ready():
 	add_child(f)
 	add_child(gear)
 	gear.setup(w,p.eye)
+	add_child(camp)
+	camp.setup(self)
 	add_child(landing)
 	landing.setup(self)
 	add_child(warmup)
@@ -629,7 +633,7 @@ func menu(next, capture_click=false):
 	aquarium.set_active(next=='tank')
 	if next!='play': station_shop.set_offered(false)
 	station_shop.set_opened(next=='shop')
-	gear.rod.visible=play
+	show_rod()
 	dot.visible=play
 	shade.visible=not play and not is_visit
 	page_sheet.visible=next=='bag'
@@ -658,7 +662,7 @@ func menu(next, capture_click=false):
 			status.hide()
 		'intro','pause':
 			title.text=place_title() if next=='intro' else ('낚시터 이동' if _from_sign else '잠시 쉬어 가기')
-			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 릴 버튼으로 릴 풀기 → 좌클릭을 눌렀다 떼서 던지기(Shift+좌클릭: 130%까지 파워 투척) → 착수 후 릴 잠그기\n입질: 좌클릭으로 챔질하고 감기 / 끌기와 터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질하고 당기기\nB 지렁이/새우     N 작은 물고기 미끼     Z 채비 바꾸기     I 가방     J 도감     O 조과 일지\nT 수족관     F 손전등     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
+			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 릴 버튼으로 릴 풀기 → 좌클릭을 눌렀다 떼서 던지기(Shift+좌클릭: 130%까지 파워 투척) → 착수 후 릴 잠그기\n입질: 좌클릭으로 챔질하고 감기 / 끌기와 터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질하고 당기기\nB 지렁이/새우     N 작은 물고기 미끼     Z 채비 바꾸기     X 방울·경보기 바꾸기     I 가방     J 도감     O 조과 일지\n1·2·3 낚싯대 꺼내기·내려놓기     4 의자     5 손전등     T 수족관     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
 			# The controls live in Settings; the title shows the first move only.
 			hint.hide()
 		'tank':
@@ -991,6 +995,15 @@ func _route_library_pages(e: InputEvent) -> bool:
 			return true
 		return false
 	return false
+## The rod is in sight only on the play screen, in a hand that holds one.
+func show_rod() -> void:
+	gear.rod.visible=screen=='play' and camp.hand>=0
+	_refresh_bail()
+
+func _bare_handed() -> bool:
+	if camp.hand>=0: return false
+	return true
+
 func _reset_hand():
 	pointer.reset_gesture()
 	_bail_contacts.clear()
@@ -1047,7 +1060,7 @@ func _layout_bail() -> void:
 ## calls the part the bail.) The key is shown only by the first lesson.
 const REEL_UNLOCKED:=.5
 func _refresh_bail() -> void:
-	bail_control.visible=screen=='play'
+	bail_control.visible=screen=='play' and camp.hand>=0
 	_bail_key.visible=bail_control.visible and not _pointer_touch and needs_lesson()
 	if not bail_control.visible: return
 	bail_control.modulate.a=REEL_UNLOCKED if f.bail_open else 1.0
@@ -1058,7 +1071,7 @@ func _refresh_bail() -> void:
 	if bail_control.accessibility_name!=said: bail_control.accessibility_name=said
 
 func _toggle_bail() -> void:
-	if screen!='play' or pointer.mode not in ['drag','locked'] or f.phase=='flight': return
+	if screen!='play' or pointer.mode not in ['drag','locked'] or f.phase=='flight' or camp.hand<0: return
 	# Keep the left contact owned until up; no pre-held tap/strike/wind
 	# can carry over. A right-hand lift or a view drag can continue.
 	_tap_to_strike=false
@@ -1513,14 +1526,16 @@ func _input(e):
 		match e.physical_keycode:
 			KEY_M:
 				set_audio(not audible)
-			KEY_F:
-				p.torch.toggle()
-				if audible: _play_tackle(TackleSounds.SWITCH)
+			KEY_F: press_slot(4)
+			KEY_X: camp.refit()
 			KEY_H:
 				if f.phase=='idle':
 					f.beginner=not f.beginner
 					notify('자동 장력 보조' if f.beginner else '수동 장력 조절')
+			KEY_1,KEY_2,KEY_3,KEY_4,KEY_5:
+				if not (e.ctrl_pressed or e.alt_pressed or e.meta_pressed): press_slot(e.physical_keycode-KEY_1)
 			KEY_B,KEY_N:
+				if _bare_handed(): return
 				if f.phase=='idle' and (_shop_ready() or _protected_tackle_requested or _shop_owner.is_valid()):
 					_show_current_tackle()
 				elif f.phase=='idle':
@@ -1539,7 +1554,8 @@ func _input(e):
 						notify('지렁이 미끼: 새우보다 쉬리와 송사리가 나올 비중이 높아요')
 			KEY_Q:
 				_reset_hand()
-				f.cancel('채비 회수')
+				if camp.hand<0: camp.gather()
+				else: f.cancel('채비 회수')
 			KEY_I: menu('bag')
 			KEY_J: menu('book')
 			KEY_O: open_log()
@@ -1547,6 +1563,7 @@ func _input(e):
 			KEY_R:
 				_reset_hand()
 				f.cancel()
+				camp.stand_up()
 				_stand(w.reset_point())
 			KEY_G: w.sun.shadow_enabled=not w.sun.shadow_enabled
 			KEY_K:
@@ -1574,12 +1591,16 @@ func _input(e):
 					# A closed-bail look drag is not a rejected cast. Wait for a tap.
 					_closed_tap=pointer.uses_drag and f.phase=='idle' and not f.bail_open
 					if f.phase=='idle': f.power_cast=e.shift_pressed
-					if not _tap_to_strike and not _closed_tap: f.click(true,p,w)
+					if camp.hand<0:
+						_closed_tap=false
+						_bare_handed()
+					elif not _tap_to_strike and not _closed_tap: f.click(true,p,w)
 			else:
 				var released=pointer.release(e.device,e.position)
 				match released:
 					FishingPointer.Release.FISH:
-						if _closed_tap and f.phase=='idle' and not f.bail_open: notify(f.OPEN_BAIL_HINT)
+						if camp.hand<0: pass
+						elif _closed_tap and f.phase=='idle' and not f.bail_open: notify(f.OPEN_BAIL_HINT)
 						if _tap_to_strike and f.phase=='bite': f.click(true,p,w)
 						f.click(false,p,w)
 					FishingPointer.Release.DRAG:
@@ -1620,6 +1641,7 @@ func _physics_process(dt):
 	if screen!='play' or not _poll_pointer(): return
 	if _aquarium_walk_guard and not _aquarium_movement_held():
 		_aquarium_walk_guard=false
+	if camp.seated() and f.phase not in ['charge','flight','fight'] and not p.wait_for_keys and _wants_to_walk(): camp.stand_up()
 	if not _aquarium_walk_guard:
 		# Once the line is out, step within reach of where the cast was made.
 		p.step(dt,f.phase=='idle',f.stance if f.phase in ['wait','bite','fight'] else null)
@@ -1658,10 +1680,29 @@ func _physics_process(dt):
 		wind.volume_db=lerpf(wind.volume_db,_ambience.wind+bias.wind+7*land-room+w.gust_db(p.position),dt*2)
 		audio.volume_db=lerpf(audio.volume_db,_ambience.birds+bias.birds+6*land-room,dt*2)
 	gear.update_gear(f, dt)
+	camp.tick(dt)
 	landing.follow()
 	expire-=dt
 	_tick_conditions(dt)
 	_next_later_notice()
+func _wants_to_walk() -> bool:
+	for key in [KEY_W,KEY_A,KEY_S,KEY_D]:
+		if Input.is_physical_key_pressed(key): return true
+	return false
+
+## The five things at hand: three rods, the stool and the torch.
+func press_slot(slot:int) -> void:
+	if screen!='play' or pointer.mode not in ['drag','locked']: return
+	if slot<camp.SLOTS:
+		_reset_hand()
+		camp.press(slot)
+	elif slot==camp.SLOTS: camp.sit()
+	else:
+		p.torch.toggle()
+		_play_tackle(TackleSounds.SWITCH)
+
+func play_tackle(kind:StringName) -> void: _play_tackle(kind)
+
 func _process(_dt):
 	_tend_travel()
 	if screen in ['intro','shop','pause'] and (_shop_recovery_due or not _shop_recovery.is_empty()) and Time.get_ticks_msec()>=_shop_next_replay_msec:
@@ -1824,6 +1865,8 @@ func travel(id: String) -> bool:
 	if id==map_id: return true
 	_reset_hand()
 	f.cancel()
+	camp.gather()
+	camp.stand_up()
 	var shadows: bool=w.sun.shadow_enabled
 	# The old place goes before a new one is built here; one built ahead is
 	# ready to step into.

@@ -106,7 +106,7 @@ func follow():
 	game.gear.bob.hide()
 	f.hook=specimen.to_global(Vector3(.47,0,0))
 	f.span_m=game.gear.tip.global_position.distance_to(f.hook)
-	game.gear.connect_line(f.hook)
+	game.gear.connect_hanging_line(f.hook,game.w.swell_at(f.hook.x,f.hook.z))
 func lift():
 	if not specimen: create_fish();specimen.position=game.f.bob
 	elapsed=0

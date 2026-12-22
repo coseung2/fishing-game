@@ -95,6 +95,7 @@ func setup(owner_game) -> void:
 	_build_settings()
 	_build_corner()
 	_build_chip()
+	_build_hotbar()
 	_build_pill()
 	refresh()
 
@@ -325,6 +326,66 @@ func _build_corner() -> void:
 	corner.add_child(_corner_button('pause','Esc','일시 정지 (Esc)'))
 	corner.hide()
 
+## The five things at hand, low on the left: rods 1 to 3, the stool, the torch.
+## It never tells of a bite: that is for the bell, the alarm and the eye.
+var hotbar:=HBoxContainer.new()
+const HOT:=[['rod','1','1번 낚싯대'],['rod','2','2번 낚싯대'],['rod','3','3번 낚싯대'],['stool','4','의자에 앉기'],['torch','5','손전등']]
+var _hot_slots:=[]
+var _hot_said:=[]
+
+func _build_hotbar() -> void:
+	add_child(hotbar)
+	hotbar.name='Hotbar'
+	hotbar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	hotbar.offset_left=36
+	hotbar.offset_right=36+5*58+4*10
+	hotbar.offset_top=-96
+	hotbar.offset_bottom=-38
+	hotbar.add_theme_constant_override('separation',10)
+	hotbar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	for i in HOT.size():
+		var holder:=Control.new()
+		holder.custom_minimum_size=Vector2(58,58)
+		holder.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		var disc:=Panel.new()
+		disc.add_theme_stylebox_override('panel',Kit.skin('disc'))
+		disc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		disc.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		holder.add_child(disc)
+		var pic:=picture(HOT[i][0],44)
+		pic.position=Vector2(7,7)
+		pic.size=Vector2(44,44)
+		holder.add_child(pic)
+		var cap:=keycap(HOT[i][1],12)
+		cap.position=Vector2(40,40)
+		holder.add_child(cap)
+		hotbar.add_child(holder)
+		_hot_slots.append({'holder':holder,'disc':disc,'pic':pic})
+		_hot_said.append('')
+	hotbar.hide()
+
+## What a slot shows: '' put away or out of reach, 'on' in use, 'laid' fishing
+## on its stand.
+func hot_state(slot:int) -> String:
+	if slot<game.camp.SLOTS:
+		return {'hand':'on','laid':'laid','far':'','away':''}[game.camp.standing(slot)]
+	if slot==game.camp.SLOTS: return 'on' if game.camp.seated() else ''
+	return 'on' if game.p.torch.on else ''
+
+func _show_hotbar() -> void:
+	for i in _hot_slots.size():
+		var now:=hot_state(i)
+		var parts:Dictionary=_hot_slots[i]
+		if now!=_hot_said[i]:
+			_hot_said[i]=now
+			parts.pic.modulate=Color(1,1,1,.55 if now=='' else 1.0)
+			parts.disc.modulate=Color(1.9,1.55,1.05) if now=='on' else Color.WHITE
+			parts.holder.accessibility_name='%s %s' % [HOT[i][2],{'':'','on':'사용 중','laid':'내려놓음'}[now]]
+
+## The bell or alarm on this rod, at the chip's end.
+var _chip_alarm:TextureRect
+var _chip_tell:=''
+
 func _build_chip() -> void:
 	add_child(chip)
 	chip.name='TackleChip'
@@ -348,6 +409,8 @@ func _build_chip() -> void:
 	_chip_text.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	_chip_text.clip_text=true
 	row.add_child(_chip_text)
+	_chip_alarm=picture('bell',34)
+	row.add_child(_chip_alarm)
 	chip.accessibility_name='지금 미끼와 채비'
 	chip.hide()
 
@@ -424,6 +487,8 @@ func takes_click(at:Vector2) -> bool:
 
 func _corner_at(at:Vector2) -> String:
 	if not corner.is_visible_in_tree(): return ''
+	for i in _hot_slots.size():
+		if _hot_slots[i].holder.get_global_rect().grow(4).has_point(at): return 'hot_%d' % i
 	for id in _corner_buttons:
 		var holder:Control=_corner_buttons[id]
 		if holder.get_global_rect().grow(4).has_point(at): return id
@@ -476,6 +541,9 @@ func reset_contacts() -> void:
 	_armed=''
 
 func _act(id:String) -> void:
+	if id.begins_with('hot_'):
+		game.press_slot(int(id.trim_prefix('hot_')))
+		return
 	match id:
 		'bag': game.menu('bag')
 		'book': game.menu('book')
@@ -518,11 +586,18 @@ func _process(_dt:float) -> void:
 		var calm:bool=phase in ['idle','wait','charge','flight']
 		corner.visible=true
 		corner.modulate.a=1.0 if phase in ['idle','wait'] else .45
-		chip.visible=calm
+		chip.visible=calm and game.camp.hand>=0
+		hotbar.visible=true
+		_show_hotbar()
 		if chip.visible:
 			var now:=_bait_now()
 			var rig:String=str(Rigs.info(game.f.rig).get('title',''))
 			var said:String=now[1] if now[0]=='lure' or rig=='' else '%s  %s' % [now[1],rig]
+			var tell:String=game.f.alarm
+			if tell!=_chip_tell:
+				_chip_tell=tell
+				_chip_alarm.visible=tell!='none'
+				if tell!='none': _chip_alarm.texture=icon(tell)
 			if said!=_chip_said:
 				_chip_said=said
 				_chip_text.text=said
@@ -609,6 +684,7 @@ func refresh() -> void:
 	var play: bool=screen=='play'
 	corner.visible=play
 	chip.visible=play and chip.visible
+	hotbar.visible=play
 	if not play:
 		chip.hide()
 		reset_contacts()

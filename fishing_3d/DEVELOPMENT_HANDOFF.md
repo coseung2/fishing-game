@@ -38,6 +38,12 @@ Godot에서 `fishing_3d/project.godot`을 가져온 뒤 F5. 전체 이력이나 
 
 굽지 않고 실행하면 개발 중에는 그 자리에서 계산하므로 화면은 맞고 조금 느릴 뿐이다. 내보낸 게임은 파일을 그대로 믿으므로 `BakedPlacesTrial.gd`가 오래된 파일을 걸러 낸다.
 
+### 낚싯대 세 대, 의자, 입질 장비
+
+`Camp.gd`가 맡는다. 1·2·3은 낚싯대, 4는 의자, 5는 손전등이다. 손에 든 낚싯대의 번호를 누르면 줄이 나가 있을 때는 거치대에 내려놓고, 아니면 집어넣는다. 손에 든 줄은 지금처럼 `Angling`이, 내려놓은 줄은 `scripts/fishing/LaidCast.gd`가 돌린다. 옮길 값은 `Camp.OF_THE_ROD`에 있으니 `Angling`에 낚싯대마다 달라야 하는 값을 더하면 여기에도 적는다. 저장하지 않는다.
+
+입질은 문구로 알리지 않는다. 당기는 세기(`LaidCast.tug_at`) 하나에서 초릿대 끄덕임, 줄의 팽팽함, 방울, 경보기가 모두 나온다. 끄는 입질은 줄을 당기고, 떠오르는 입질(`drops_back`, 약 셋에 하나)은 줄을 늘어뜨린다. X 키로 바꾸는 장비는 `assets/BiteAlarm.gd`에 있고 지금은 무료다. 상점에서 사는 방식은 나중에 정한다.
+
 ### 데스크톱 실사화 티어
 
 `Windows Photoreal` 프리셋은 `photoreal` 기능 태그로 Forward+를 켠다. 렌더러가 Forward+이면 `maps/Fidelity.gd`가 SSAO·SSIL·SSR·볼류메트릭 안개·부드러운 그림자와 `assets/photoreal`의 Poly Haven 2K 스캔을 켠다. 지금은 `jeju_rocks`와 `mist_valley`가 스캔을 쓰는 파일럿 맵이다. 화면 비교는 `godot --path fishing_3d --rendering-method forward_plus --audio-driver Dummy --resolution 1920x1080 --script res://tests/PhotorealShot.gd ++ <출력 폴더>`이고, 실행은 `tools/hidden.ps1`로 한다. 스캔 원본과 해시는 `assets/photoreal/SOURCES.md`.

@@ -42,6 +42,34 @@ func tick() -> void:
 	await physics_frame
 	lake._physics_process(DT)
 
+## Whether a drawn line begins at the tip and ends at `bob`.
+func joined(line: MeshInstance3D, tip: Vector3, bob: Vector3) -> bool:
+	if not line.visible or not line.mesh is ImmediateMesh or line.mesh.get_surface_count() != 1: return false
+	var near_tip := INF
+	var near_bob := INF
+	for vertex: Vector3 in line.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		near_tip = minf(near_tip, line.to_global(vertex).distance_to(tip))
+		near_bob = minf(near_bob, line.to_global(vertex).distance_to(bob))
+	return near_tip < .03 and near_bob < .03
+
+
+## A line just landed: tied to the tip and the float, beginning to hang below
+## the straight way between them and never under the water.
+func hangs(line: MeshInstance3D, tip: Vector3, bob: Vector3) -> bool:
+	if not line.visible or not line.mesh is ImmediateMesh or line.mesh.get_surface_count() != 1: return false
+	var near_tip := INF
+	var near_bob := INF
+	var below := 0.0
+	for vertex: Vector3 in line.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		var at := line.to_global(vertex)
+		near_tip = minf(near_tip, at.distance_to(tip))
+		near_bob = minf(near_bob, at.distance_to(bob))
+		var along := clampf((at - tip).dot(bob - tip) / (bob - tip).length_squared(), 0.0, 1.0)
+		below = maxf(below, tip.lerp(bob, along).y - at.y)
+		if at.y < minf(bob.y, 0.0) - .02: return false
+	return near_tip < .03 and near_bob < .03 and below > 0.0
+
+
 func straight_joins(line: MeshInstance3D, tip: Vector3, bob: Vector3) -> bool:
 	return line.visible and line.mesh is CylinderMesh and line.to_global(Vector3.UP).distance_to(tip) < TOL \
 		and line.to_global(Vector3.DOWN).distance_to(bob) < TOL
@@ -159,8 +187,8 @@ func exercise_cast(charge_ticks: int, rng_seed: int, label: String) -> void:
 	check(max_pitch_step < 0.26 and rod_loaded, label + ": bounded follow-through and a real rod bend")
 	check(f.phase == "wait" and f.bob.is_equal_approx(end) and lake.ring_at.is_equal_approx(end) and lake.ring_time == 0.0,
 		label + ": unchanged actual splash position")
-	check(is_equal_approx(gear.rod.rotation.x, 0.18) and absf(gear.tip.position.y) < TOL
-		and straight_joins(line, gear.tip.global_position, end), label + ": waiting uses the exact legacy straight line")
+	check(is_equal_approx(gear.rod.rotation.x, 0.18) and gear.tip.position.y < .02 and gear.tip.position.y > -.2
+		and hangs(line, gear.tip.global_position, end), label + ": waiting line begins to hang from the tip to the float")
 	check(is_equal_approx(f.timer, -expected_wait) and f.index == expected_index and randf() == expected_next,
 		label + ": waiting time, species and next RNG draw unchanged")
 	key(KEY_Q)
