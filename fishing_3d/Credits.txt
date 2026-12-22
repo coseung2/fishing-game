@@ -251,3 +251,8 @@ Place cards (ui/art/place_*): photographs of this game's own places, tools/ui/ma
 
 Reel lock and unlock (assets/audio/reel_lock.ogg, reel_unlock.ogg): metalLatch and metalClick from 50 RPG sound effects, Kenney, CC0 1.0
 https://opengameart.org/content/50-rpg-sound-effects  (RPGsounds_Kenney.zip, SHA-256 3ae398ad63e293f9c450bda22d5d81c3af69c74df66fc1400f33c012c0bbc231)
+
+Hands and gloves (assets/photoreal/hands/glove_*): Hand Models for the Godot XR Tools, DigitalN8m4r3 aka Miodrag Sejic, CC0 1.0
+https://github.com/GodotVR/godot-xr-tools
+Sleeve cloth (assets/photoreal/hands/sleeve_*): Rough Linen, Poly Haven, CC0 1.0
+https://polyhaven.com/a/rough_linen

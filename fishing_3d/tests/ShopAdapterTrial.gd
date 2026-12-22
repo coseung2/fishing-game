@@ -388,7 +388,7 @@ func _casts() -> void:
 	_angler.set_cast_resolver(Callable())
 	_angler.bait = 0
 	seed(chosen)
-	_angler.tick(.65, player)
+	_angler.tick(_angler.FLIGHT_S, player)
 	_check(_angler.phase == "wait" and _angler.index == force_shrimp, "mid-flight wallet/adapter changes cannot change the snapshotted bait pool")
 	_angler.toggle_bail()
 	_angler.tick(6, player)
@@ -404,7 +404,7 @@ func _casts() -> void:
 	# Slip B in flight to demonstrate exact legacy late-selection behavior.
 	_angler.bait = 1
 	seed(chosen)
-	_angler.tick(.65, player)
+	_angler.tick(_angler.FLIGHT_S, player)
 	_check(_angler.index == force_shrimp and _resolver_calls == 1, "no adapter retains historical B/late bait behavior")
 	_angler.toggle_bail()
 	_angler.tick(6, player)

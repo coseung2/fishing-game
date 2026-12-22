@@ -181,7 +181,7 @@ func _cast() -> bool:
 	casts += 1
 	_tap(KEY_V)
 	_check(lake.f.bail_open, "no in-flight interruption")
-	if not (await _until("wait", 45)): return false
+	if not (await _until("wait", 66)): return false
 	_check(lake.f.bail_open and lake.ring_at.is_equal_approx(lake.f.target)
 			and lake.f.index == 4 and absf(lake.f.timer + 3.329294) < 0.001,
 			"unchanged launch, splash and seeded fish")
@@ -254,7 +254,7 @@ func _touch_loop() -> bool:
 	_pair(CENTER, false)
 	if f.phase != "flight": return false
 	casts += 1
-	if not (await _until("wait", 45)): return false
+	if not (await _until("wait", 66)): return false
 	_check(f.bail_open and f.index == 4 and absf(f.timer + 3.329294) < 0.001
 			and lake.ring_at.is_equal_approx(f.target), "touch splash preserves seeded draw")
 	_pair(at, true)

@@ -136,7 +136,7 @@ func _cast(roll: int, after_shop := false) -> bool:
 	if not _need(lake.f.phase == "flight" and absf(lake.f.target.z - 7.0367) < 0.07,
 			"unchanged legal cast outside pier"):
 		return false
-	if not (await _until("play", "wait", 45)):
+	if not (await _until("play", "wait", 66)):
 		return false
 	if after_shop:
 		# Same seed and nine-species catalog: worm draws 4, shrimp 8, minnow 7.

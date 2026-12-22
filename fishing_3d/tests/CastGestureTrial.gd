@@ -1,8 +1,9 @@
 extends "res://tests/CastLineTrial.gd"
 ## CI: (?m)^Cast gesture: short and full arcs, steady release, abort and focus, linked hand and tip, no writes$
 ## Production Lake and 60 Hz with native injected input. Not OS/GPU/latency evidence.
-const REST := Vector3(.29, -.33, -.39)
-var hand: MeshInstance3D
+const REST := Vector3(.275, -.295, -.42)
+const BACK_Z := -.45 # Drawn back, the hand is no farther out than this; a throw is.
+var hand: Node3D
 
 
 func _initialize() -> void:
@@ -37,8 +38,8 @@ func _both(short: bool) -> void:
 		check(f.phase == "charge" and f.timer == held_clock and rod_node.transform.is_equal_approx(charged),
 			"a duplicate held down cannot reset or release the stroke")
 	check(f.phase == "charge" and not line_node.visible and not gear.bob.visible
-		and charged.origin.z > REST.z and charged.origin.y < REST.y
-		and rod_node.rotation.x > (.185 if short else 1.08),
+		and charged.origin.z < REST.z and charged.origin.y > REST.y
+		and rod_node.rotation.x > (.185 if short else 1.95),
 		"hold draws hand and rod back without casting")
 	mouse(false)
 	gear.update_gear(f) # Real accepted input, sampled once at exactly t=0.
@@ -58,23 +59,25 @@ func _both(short: bool) -> void:
 	var frames_in_air := 0
 	var previous_pose := charged
 	var previous_pitch := rod_node.rotation.x
-	for i in 44:
+	for i in 70:
 		await tick()
 		if f.phase != "flight": break
 		frames_in_air += 1
-		var travel := clampf(f.timer / .64, 0, 1)
+		var travel: float = f.flown()
+		var held: bool = f.timer <= f.RELEASE_S
+		if held: start = f.start
 		var tip_pos: Vector3 = gear.tip.global_position
 		var float_pos: Vector3 = f.bob
 		all_ok = all_ok and float_pos.is_equal_approx(start.lerp(target, travel) + Vector3.UP*3.5*sin(PI*travel)) \
-			and absf(rod_node.rotation.x - previous_pitch) < .14 \
+			and absf(rod_node.rotation.x - previous_pitch) < .24 \
 			and previous_pose.origin.distance_to(rod_node.position) < .031 \
 			and hand.get_parent() == rod_node and hand.transform.is_equal_approx(hand_bind)
 		previous_pose = rod_node.transform
 		previous_pitch = rod_node.rotation.x
-		if travel >= .31 and travel <= .39:
-			stroke = stroke or (rod_node.position.z <= REST.z - .053 and rod_node.position.y >= REST.y + .054
-				and rod_node.rotation.x < .08 and hand.to_global(local_grip).distance_to(charged_grip) > (.055 if short else .17))
-		if travel >= .90:
+		if travel >= .12 and travel <= .30:
+			stroke = stroke or (rod_node.position.z <= REST.z - .15 and rod_node.position.y >= REST.y + .05
+				and rod_node.rotation.x < .08 and hand.to_global(local_grip).distance_to(charged_grip) > .10)
+		if travel >= .94:
 			settled = settled or _at_rest()
 		if line_node.visible:
 			var joins := mesh_bow(line_node, tip_pos, float_pos, heading) >= 0.0 if line_node.mesh is ImmediateMesh \
@@ -92,7 +95,7 @@ func _both(short: bool) -> void:
 			key(KEY_ENTER)
 			check(lake.screen == "play" and f.timer == timer and rod_node.transform.is_equal_approx(paused),
 				"resume preserves the stroke instead of kicking it again")
-	check(stroke and settled and forward_link and all_ok and frames_in_air == 38,
+	check(stroke and settled and forward_link and all_ok and frames_in_air == 59,
 		"quick forward drive, continuous stock arc, linked tip and rest before splash")
 	check(f.phase == "wait" and f.bob.is_equal_approx(target) and lake.ring_at.is_equal_approx(target)
 		and lake.ring_time == 0.0 and _at_rest() and straight_joins(line_node, gear.tip.global_position, target),
@@ -171,7 +174,7 @@ func _abort_while_visible(which: String) -> void:
 	for _i in 20:
 		await tick()
 		retracts = retracts and lake.f.phase == "idle" and rod_node.rotation.x <= previous + .001 \
-			and previous - rod_node.rotation.x < .14 and rod_node.position.z >= REST.z - TOL \
+			and previous - rod_node.rotation.x < .14 and rod_node.position.z >= BACK_Z - TOL \
 			and not gear.bob.visible and not gear.line.visible and lake.ring_at.is_equal_approx(ring)
 		previous = rod_node.rotation.x
 	check(retracts and _at_rest(), which + ": returned without forward motion, line or splash")
@@ -208,7 +211,7 @@ func _drag_abort() -> void:
 	var retracted := true
 	for _i in 20:
 		await tick()
-		retracted = retracted and lake.f.phase == "idle" and lake.gear.rod.position.z >= REST.z - TOL
+		retracted = retracted and lake.f.phase == "idle" and lake.gear.rod.position.z >= BACK_Z - TOL
 	check(retracted and _at_rest() and not lake.gear.bob.visible and not lake.gear.line.visible
 		and lake.ring_at.is_equal_approx(ring), "late drag-up cannot throw or splash")
 
@@ -263,11 +266,12 @@ func _run_gesture() -> void:
 	mouse(true)
 	mouse(false)
 	check(lake.screen == "play" and lake.f.phase == "idle", "entry click is not a cast")
-	hand = lake.gear.rod.get_node_or_null("CastingHand") as MeshInstance3D
-	var mesh: ArrayMesh = hand.mesh as ArrayMesh if is_instance_valid(hand) else null
-	check(is_instance_valid(mesh) and mesh.get_surface_count() == 1 and mesh.surface_get_array_index_len(0) == 4880 * 3
-		and hand.layers == 2 and hand.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
-		"one 4880-triangle hand and sleeve on the stock first-person layer")
+	hand = lake.gear.rod.get_node_or_null("CastingHand") as Node3D
+	var parts := hand.find_children('*', 'MeshInstance3D', true, false) if is_instance_valid(hand) else []
+	var first_person := parts.size() == 2
+	for part: MeshInstance3D in parts:
+		first_person = first_person and part.layers == 2 and part.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	check(first_person, "a glove and its sleeve on the first-person layer")
 	if failures == 0:
 		lake.f.toggle_bail() # Open: only an open bail can load and throw.
 		await _both(true)
