@@ -8,6 +8,7 @@
       960,
       "One rectangular notice board from an old fishing lodge: dark walnut-stained cedar planks laid horizontally inside a raised, rounded, worn wooden frame, no metal parts, no brackets, no screws, the middle completely empty and even in tone."
     ],
+    "hide": [1088, 1344, "One large portrait-format desk mat of very dark espresso brown oiled leather with softly rounded corners, a slim raised rolled edge of slightly lighter worn leather and one fine line of small tan stitching just inside the edge, fine grain, the middle completely empty and even in tone."],
     "plank": [
       1536,
       384,
@@ -90,7 +91,7 @@
     "worm": 12,
     "paper": 14,
     "board": 21,
-    "reel": 11
+    "reel": 11, "hide": 14
   },
   "glyphs": {
     "reel": "A single flat pure white pictogram icon of a spinning fishing reel seen exactly from the side: reel foot on top, round body, wide line spool at the left with a thin wire bail arm arched over it, crank handle with a knob on the right. Bold simple solid white shapes with thin black gaps between the parts, thick strokes, like a video game HUD symbol. Centered with a margin on a plain pure black background. No grey, no shading, no text."

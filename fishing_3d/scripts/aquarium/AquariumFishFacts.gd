@@ -9,18 +9,19 @@ const Feeding := preload("res://scripts/fishing/Feeding.gd")
 const GameClock := preload("res://scripts/fishing/GameClock.gd")
 const Weathers := preload("res://scripts/fishing/Weathers.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
+const CatchLogView := preload("res://scripts/records/CatchLogView.gd")
 const BookHints := preload("res://scripts/records/BookHints.gd")
 
 
-## {"name","size","place_in_range","length","weight","build","mood","reason",
-## "friends","likes","met","notice"}; empty strings for what is not known.
+## {"id","cm","name","size","length","weight","build","mood","reason","friends",
+## "baits","likes","met","notice"}; empty strings for what is not known.
 static func of(rec: Dictionary, catalog: Array, mates: Array, period: String, catch_log) -> Dictionary:
 	var id := int(rec.id)
 	var row: Dictionary = catalog[id] if id >= 0 and id < catalog.size() else {}
 	var species := str(row.get("species_id", ""))
 	var cm := float(rec.cm)
 	var out := {"name": str(row.get("name", "물고기")), "size": SizeClass.NAMES[SizeClass.of(id, cm)],
-		"share": share(id, cm), "length": "%.1f cm" % cm, "weight": "", "build": "",
+		"id": id, "cm": cm, "length": "%.1f cm" % cm, "weight": "", "build": "",
 		"likes": "", "met": "", "notice": str((row.get("conservation", {}) as Dictionary).get("notice", ""))}
 	var grams := int(rec.get("grams", 0))
 	if grams <= 0:
@@ -49,23 +50,11 @@ static func of(rec: Dictionary, catalog: Array, mates: Array, period: String, ca
 			alike += 1
 	out.friends = "같은 종 %d마리와 함께" % (alike - 1) if alike > 1 else \
 		"다른 물고기 %d마리와 함께" % (mates.size() - 1) if mates.size() > 1 else "혼자 지내요"
-	var best: Array = BookHints.best_times(species) if not species.is_empty() else []
-	out.likes = ", ".join(PackedStringArray(best))
+	out.likes = ", ".join(PackedStringArray(BookHints.best_times(species) + BookHints.best_weathers(species)))
+	out.baits = ", ".join(PackedStringArray((row.get("baits", []) as Array).map(
+		func(bait: String) -> String: return CatchLogView.BAIT_WORDS.get(bait, bait))))
 	out.met = _met(species, cm, catch_log)
 	return out
-
-
-## Where this length stands between a young fish and the longest there is, 0..1.
-static func share(id: int, cm: float) -> float:
-	var usual := Profile.nominal_cm_for(id)
-	if usual <= 0:
-		return 0.5
-	var ratio := cm / float(usual)
-	var steps := [0.5, SizeClass.FROM[1], SizeClass.FROM[2], SizeClass.FROM[3], 1.70]
-	for i in 4:
-		if ratio < steps[i + 1]:
-			return clampf((i + (ratio - steps[i]) / (steps[i + 1] - steps[i])) / 4.0, 0.0, 1.0)
-	return 1.0
 
 
 static func _met(species: String, cm: float, catch_log) -> String:

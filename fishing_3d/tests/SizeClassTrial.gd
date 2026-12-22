@@ -67,7 +67,7 @@ func _run() -> void:
 	_check(lake.records.size() == 1 and lake.tank.get_child(3).size_class == Size.TROPHY, "trophy keeps its look in the aquarium")
 	_check(lake.records[0].keys().size() == 4, "journal format unchanged")
 	lake.menu("book")
-	_check(lake.status.text.contains("트로피 1마리") and lake.status.text.contains("수온 약 14°C   맑음") and "36.0 cm 트로피" in lake.hint.text, "notebook counts the trophy")
+	_check(lake.fish_book.summary().contains("트로피 1마리") and "36.0 cm 트로피" in lake.fish_book.page_text(), "notebook counts the trophy")
 	lake.free()
 	for suffix in ["", ".bak", ".tmp"]:
 		if FileAccess.file_exists(path + suffix):

@@ -71,7 +71,6 @@ var pending={}
 const CatchJournal=preload('res://scripts/save/CatchJournal.gd')
 const CatchLog=preload('res://scripts/records/CatchLog.gd')
 const CatchLogPanel=preload('res://scripts/records/CatchLogPanel.gd')
-const BookHints=preload('res://scripts/records/BookHints.gd')
 const Requests=preload('res://scripts/records/Requests.gd')
 const FirstLesson=preload('res://scripts/fishing/FirstLesson.gd')
 const LOG_UNAVAILABLE := '이 창에서는 조과 일지를 열 수 없어요.'
@@ -144,6 +143,11 @@ const ShopWallet=preload("res://scripts/shop/ShopWallet.gd")
 const ShopCatalog=preload("res://scripts/shop/ShopCatalog.gd")
 const ShopWalletAdmission=preload("res://scripts/shop/ShopWalletAdmission.gd")
 var station_shop=StationShop.new()
+var fish_portraits=preload('res://ui/FishPortraits.gd').new()
+var fish_book=preload('res://ui/FishBook.gd').new()
+## Where the book was opened from, and the aquarium fish it was opened on.
+var _book_from := 'play'
+var _book_fish := ''
 # Set only by configure_shop_profile: a requested protected profile never
 # falls back to the free bait choice.
 var _protected_tackle_requested := false
@@ -281,11 +285,19 @@ func _ready():
 	aquarium_nav.setup(tank_cam,ui)
 	backdrop.add_child(aquarium_decor)
 	aquarium_decor.configure(tank_cam,aquarium_save_path,Callable(AquariumPresentation,"_sand_y"),ui)
+	add_child(fish_portraits)
+	fish_portraits.setup(func(parent,rec): return gear.fish(parent,int(rec.id),float(rec.cm),int(rec.get('appearance_seed',0))))
 	add_child(aquarium)
+	aquarium.portraits=fish_portraits
 	aquarium.setup(tank,tank_cam,backdrop,aquarium_decor,aquarium_nav,ui,f.catalog,gear,func(): return w,
 		func(): return [records,ext_records,_aquarium_view().fish],AquariumTanks.path_for(save_path),aquarium_save_path)
 	aquarium.exit_requested.connect(_leave_aquarium)
 	aquarium.about=func(): return {'period':clock.period(),'log':f.catch_log}
+	aquarium.book_requested.connect(_open_book_from_tank)
+	ui.add_child(fish_book)
+	fish_book.setup(self,fish_portraits)
+	fish_book.closed.connect(_leave_book)
+	fish_book.tank_requested.connect(_visit_tank)
 	add_child(station_shop)
 	station_shop.setup(ui,null)
 	station_shop.open_requested.connect(_open_shop)
@@ -577,10 +589,11 @@ func menu(next, capture_click=false):
 				sanbit.pause_sanbit_weather()
 			if weather_tank_boundary:
 				sanbit.set_sanbit_weather_aquarium(next=='tank')
+	if next=='book' and screen!='book': _book_from=screen
 	screen=next
 	_page_touch_index=-1
 	_page_emulated_down=false
-	if next in ['bag','book']:
+	if next=='bag':
 		_library_page=0
 	if next=='log':
 		_log_page=0
@@ -607,7 +620,7 @@ func menu(next, capture_click=false):
 	gear.rod.visible=play
 	dot.visible=play
 	shade.visible=not play and not is_visit
-	page_sheet.visible=next in ['bag','book']
+	page_sheet.visible=next=='bag'
 	title.visible=not play
 	hint.visible=not play
 	message.hide()
@@ -639,7 +652,13 @@ func menu(next, capture_click=false):
 			title.hide()
 			hint.hide()
 			status.hide()
-		'bag','book':
+		'book':
+			# The book draws its own page.
+			title.hide()
+			hint.hide()
+			status.hide()
+			fish_book.open()
+		'bag':
 			title.anchor_top=.14
 			hint.anchor_top=.32
 			_render_library()
@@ -647,8 +666,9 @@ func menu(next, capture_click=false):
 			title.hide()
 			hint.anchor_top=.86
 			_render_log()
-	if next not in ['bag','book']:
+	if next!='bag':
 		_refresh_page_controls(1)
+	if next!='book': fish_book.close()
 	picker.visible=screen in ['intro','pause']
 	picker.refresh()
 	refresh_front()
@@ -744,53 +764,51 @@ func _library_pages() -> int:
 	return maxi(1,ceili(float(f.catalog.size())/float(LIBRARY_PAGE_SIZE)))
 
 func _render_library() -> void:
-	var is_book: bool = screen=='book'
 	var pages := _library_pages()
 	_library_page=clampi(_library_page,0,pages-1)
 	var start := _library_page*LIBRARY_PAGE_SIZE
-	var end := mini(start+LIBRARY_PAGE_SIZE,f.catalog.size())
-	var view := catch_view()
-	hint.add_theme_font_size_override('font_size',18 if is_book else 21)
-	title.text='어류 도감' if is_book else '보관함    %d마리' % view.filter(func(r): return r.get('place','tank')=='bag').size()
-	var discovered:=0
-	var trophies:=0
+	var kept := catch_view().filter(func(r): return r.get('place','tank')=='bag')
+	title.text='보관함    %d마리' % kept.size()
 	var rows:=''
-	for i in f.catalog.size():
+	for i in range(start,mini(start+LIBRARY_PAGE_SIZE,f.catalog.size())):
 		var count=0
 		var longest=0.0
-		for rec in view:
-			if int(rec.id)==i and (is_book or rec.get('place','tank')=='bag'):
+		for rec in kept:
+			if int(rec.id)==i:
 				count+=1
 				longest=maxf(longest,rec.cm)
-				if SizeClass.of(i,rec.cm)==SizeClass.TROPHY: trophies+=1
-		if is_book:
-			if count>0: discovered+=1
-			if i>=start and i<end:
-				rows+='%02d     '%(i+1)
-				var hint_line:=BookHints.line(f.catalog,i,catchable_species_weights)
-				if count:
-					var species: Dictionary=f.catalog[i]
-					var notice: String=species.get('conservation',{}).get('notice','')
-					var detail: String=('수심 %s~%s m' % [str(species.depth_min),str(species.depth_max)]) if notice.is_empty() else ('현실: '+notice)
-					rows+=species.name+'    '+detail+'    최고 %.1f cm %s'%[longest,SizeClass.NAMES[SizeClass.of(i,longest)]]
-					if not hint_line.is_empty(): rows+='    '+hint_line
-					rows+='\n'
-				else:
-					# Where a missing fish bites and when it bites best.
-					rows+='미발견'+(BookHints.SEP+hint_line if not hint_line.is_empty() else '')+'\n'
-		elif i>=start and i<end:
-			rows+='%s     %d마리     최대 %.1f cm\n'%[f.catalog[i].name,count,longest]
+		rows+='%s     %d마리     최대 %.1f cm\n'%[f.catalog[i].name,count,longest]
 	hint.text=rows
-	if is_book:
-		status.text='%s   /   %d종 중 %d종 발견   /   트로피 %d마리   /   수온 약 %d°C   %s' % [place_title(),f.catalog.size(),discovered,trophies,roundi(Weathers.water_temp(map_id)),Weathers.word(weather.current)]
 	if pages>1:
 		hint.text+='\n%d / %d 페이지   좌우 방향키나 PageUp/PageDown으로 페이지 이동   클릭해서 돌아가기' % [_library_page+1,pages]
 	else:
 		hint.text+='\n클릭해서 돌아가기'
 	_refresh_page_controls(pages)
 
+## Back to where the book was opened: the lake, the menu, or the same fish.
+func _leave_book() -> void:
+	if screen!='book': return
+	match _book_from:
+		'tank':
+			menu('tank')
+			aquarium.open_fish_of(_book_fish)
+		'shop','pause','intro','bag': menu(_book_from)
+		_: start_from_title(true)
+	_book_fish=''
+
+func _open_book_from_tank(row: int, key: String) -> void:
+	if screen!='tank': return
+	menu('book')
+	_book_fish=key
+	fish_book.open(row)
+
+func _visit_tank(row: int) -> void:
+	if screen!='book': return
+	menu('tank')
+	aquarium.visit(row)
+
 func _turn_library_page(delta: int) -> bool:
-	if screen not in ['bag','book']:
+	if screen!='bag':
 		return false
 	var pages := _library_pages()
 	if pages<=1:
@@ -843,7 +861,7 @@ func _style_library_button(button: Button, text: String, left: float, right: flo
 	Kit.dress(button)
 
 func _refresh_page_controls(pages: int) -> void:
-	var shown: bool = screen in ['bag','book'] and pages>1
+	var shown: bool = screen=='bag' and pages>1
 	if is_instance_valid(page_prev): page_prev.visible=shown
 	if is_instance_valid(page_next): page_next.visible=shown
 	if is_instance_valid(page_info): page_info.visible=shown
@@ -854,7 +872,7 @@ func _refresh_page_controls(pages: int) -> void:
 	page_info.text='%d / %d' % [_library_page+1,pages]
 
 func _page_zone_at(position: Vector2) -> int:
-	if screen not in ['bag','book'] or _library_pages()<=1:
+	if screen!='bag' or _library_pages()<=1:
 		return 0
 	if page_prev.visible and page_prev.get_global_rect().has_point(position):
 		return -1
@@ -863,7 +881,7 @@ func _page_zone_at(position: Vector2) -> int:
 	return 0
 
 func _route_library_pages(e: InputEvent) -> bool:
-	if screen not in ['bag','book']:
+	if screen!='bag':
 		return false
 	var pages := _library_pages()
 	if pages<=1:
@@ -1406,7 +1424,11 @@ func _input(e):
 			_open_travel_picker()
 			get_viewport().set_input_as_handled()
 			return
-	if screen in ['bag','book'] and _route_library_pages(e):
+	if screen=='book':
+		if fish_book.handle_input(e):
+			get_viewport().set_input_as_handled()
+		return # The pointer goes to the book's own buttons.
+	if screen=='bag' and _route_library_pages(e):
 		return
 	if e is InputEventScreenTouch and e.pressed:
 		_pointer_touch=true
@@ -1528,7 +1550,7 @@ func _input(e):
 
 func _notification(what):
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
-		if screen in ['bag','book']:
+		if screen=='bag':
 			_page_touch_index=-1
 			_page_emulated_down=false
 		if screen=='play': menu('pause')

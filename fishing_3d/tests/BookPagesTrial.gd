@@ -7,6 +7,7 @@ extends SceneTree
 const LAKE := preload("res://Lake.tscn")
 const SizeClass := preload("res://scripts/data/SizeClass.gd")
 const BookHints := preload("res://scripts/records/BookHints.gd")
+const BOOK_PAGE := 15
 var lake: Node
 var checks := 0
 var failures := 0
@@ -148,19 +149,16 @@ func rows_50() -> Array:
 
 ## ---- text helpers --------------------------------------------------------
 
-func book_row_ids() -> Array[int]:
-	var ids: Array[int] = []
-	for line in lake.hint.text.split("\n"):
-		if line.length() >= 7 and line[0] >= "0" and line[0] <= "9" and line[1] >= "0" and line[1] <= "9" and line.substr(2, 5) == "     ":
-			ids.append(int(line.substr(0, 2)))
-	return ids
-
 func book_lines() -> Array[String]:
 	var out: Array[String] = []
-	for line in lake.hint.text.split("\n"):
-		if line.length() >= 7 and line[0] >= "0" and line[0] <= "9" and line[1] >= "0" and line[1] <= "9" and line.substr(2, 5) == "     ":
-			out.append(line)
+	out.assign(Array(lake.fish_book.page_text().split("\n")))
 	return out
+
+func book_row_ids() -> Array[int]:
+	var ids: Array[int] = []
+	for line in book_lines():
+		ids.append(int(line.substr(0, 2)))
+	return ids
 
 func expected_book_row(i: int, count: int, longest: float) -> String:
 	var hint_line: String = BookHints.line(lake.f.catalog, i, lake.catchable_species_weights)
@@ -192,8 +190,7 @@ func expected_book_status(rows: Array) -> String:
 		discovered[int(rec.id)] = true
 		if SizeClass.of(int(rec.id), float(rec.cm)) == SizeClass.TROPHY:
 			trophies += 1
-	return "산빛 저수지   /   %d종 중 %d종 발견   /   트로피 %d마리   /   수온 약 14°C   맑음" % [
-		lake.f.catalog.size(), discovered.size(), trophies]
+	return "%d종 중 %d종 발견     트로피 %d마리" % [lake.f.catalog.size(), discovered.size(), trophies]
 
 func stats_for(rows: Array, book: bool) -> Dictionary:
 	var counts := {}
@@ -225,17 +222,23 @@ func check_page_lines(species: int, rows: Array, book: bool, page: int, pages: i
 	if book:
 		var actual: Array[String] = book_lines()
 		check(actual == expected, "book page %d has the exact rows %d..%d for %d species" % [page + 1, start + 1, end, species])
-		check(lake.hint.text.count("미발견") == undiscovered, "book page %d undiscovered count" % (page + 1))
+		check(lake.fish_book.page_text().count("미발견") == undiscovered, "book page %d undiscovered count" % (page + 1))
 	else:
 		check(bag_lines() == expected, "bag page %d has the exact rows %d..%d for %d species" % [page + 1, start + 1, end, species])
 
 func check_page_chrome(book: bool, page: int, pages: int) -> void:
-	var header := "어류 도감" if book else "보관함    %d마리" % lake.catch_view().filter(func(r): return r.get("place", "tank") == "bag").size()
-	check(lake.title.text == header, ("book" if book else "bag") + " header on page %d" % (page + 1))
 	if book:
-		check(lake.status.text == expected_book_status(lake.catch_view()), "book totals on page %d" % (page + 1))
-	else:
-		check(lake.status.text == "물빛 산책     /     산빛 저수지", "bag status on page %d" % (page + 1))
+		var shown = lake.fish_book
+		check(shown.visible and not lake.title.visible and not lake.hint.visible and not lake.page_sheet.visible, "the book draws its own page")
+		check(shown.summary() == expected_book_status(lake.catch_view()), "book totals on page %d" % (page + 1))
+		check(shown.page == page and shown.pages() == pages and shown._page_text.text == "%d / %d" % [page + 1, pages], "book page %d of %d" % [page + 1, pages])
+		check(shown._previous.disabled == (page == 0) and shown._next.disabled == (page == pages - 1), "book button boundary state")
+		check(shown.picked / BOOK_PAGE == page, "the picked fish is on the page")
+		check(not lake.page_prev.visible and not lake.page_next.visible, "the bag's buttons stay away")
+		return
+	var header := "보관함    %d마리" % lake.catch_view().filter(func(r): return r.get("place", "tank") == "bag").size()
+	check(not lake.fish_book.visible and lake.title.text == header, "bag header on page %d" % (page + 1))
+	check(lake.status.text == "물빛 산책     /     산빛 저수지", "bag status on page %d" % (page + 1))
 	if pages > 1:
 		check(lake.hint.text.contains("%d / %d 페이지" % [page + 1, pages]), "page indicator in hint")
 		check(lake.hint.text.contains("클릭해서 돌아가기"), "return hint remains on page %d" % (page + 1))
@@ -265,19 +268,28 @@ func test_nine_species() -> void:
 	check(lake.f.catalog.size() == 9 and lake.catch_view().size() == 4, "nine-species fixture")
 	enter_play()
 	tap(KEY_J)
-	check(lake.screen == "book" and lake.title.text == "어류 도감", "J opens notebook")
-	check(lake.status.text == "산빛 저수지   /   9종 중 3종 발견   /   트로피 0마리   /   수온 약 14°C   맑음", "nine-species totals preserved")
+	check(lake.screen == "book", "J opens the book")
+	check(lake.fish_book.summary() == "9종 중 3종 발견     트로피 0마리", "nine-species totals")
 	check(book_row_ids() == [1, 2, 3, 4, 5, 6, 7, 8, 9], "nine-species IDs on one page")
-	check(lake.hint.text.count("미발견") == 6, "nine-species undiscovered count")
-	check(lake.hint.text.contains("최고 47.3 cm") and lake.hint.text.contains("송어/연어") and not lake.hint.text.contains("중위도 메기"), "nine-species full text preserved")
+	var said: String = lake.fish_book.page_text()
+	check(said.count("미발견") == 6 and said.contains("최고 47.3 cm") and said.contains("송어/연어") and not said.contains("중위도 메기"), "met fish by name and record, the others unnamed")
 	check_page_chrome(true, 0, 1)
-	check_page_lines(9, rows, true, 0, 1, 9)
+	check_page_lines(9, rows, true, 0, 1, BOOK_PAGE)
 	tap(KEY_RIGHT)
-	check(lake.screen == "book" and lake.hint.text.contains("최고 47.3 cm"), "single page ignores right key")
+	check(lake.fish_book.picked == 1 and lake.fish_book._name.text == "중위도 잉어" and lake.fish_book._record.text.contains("47.3 cm     2마리"), "right key picks the next fish")
+	tap(KEY_RIGHT)
+	check(lake.fish_book.picked == 2 and lake.fish_book._name.text == "미발견" and lake.fish_book._table.get_child_count() == 6
+		and lake.fish_book._places.get_child_count() > 0, "a fish not met keeps its name but not its fishing notes")
+	tap(KEY_DOWN)
+	check(lake.fish_book.picked == 7, "down picks the one below")
+	tap(KEY_DOWN)
+	check(lake.fish_book.picked == 7, "and stops on the last row")
 	tap(KEY_I)
 	check(lake.screen == "book", "book ignores I")
 	tap_mouse_center()
-	check(lake.screen == "play", "mouse click returns from notebook")
+	check(lake.screen == "book", "a click on the page does not close it")
+	tap(KEY_J)
+	check(lake.screen == "play", "J closes the book again")
 	tap(KEY_I)
 	check(lake.screen == "bag" and lake.title.text == "보관함    2마리" and lake.status.text == "물빛 산책     /     산빛 저수지", "I opens bag only")
 	check(lake.hint.text.contains("중위도 잉어     1마리     최대 39.2 cm") and not lake.hint.text.contains("47.3 cm"), "bag count excludes caught-and-released fish")
@@ -300,81 +312,43 @@ func test_twenty_species() -> void:
 	check(lake.f.catalog.size() == 20 and lake.catch_view().size() == 8, "twenty-species fixture")
 	enter_play()
 	tap(KEY_J)
-	check(lake.screen == "book" and lake.title.text == "어류 도감", "J opens 20-species notebook")
-	check(lake.status.text == expected_book_status(rows) and lake.status.text.contains("20종 중 7종 발견"), "twenty-species totals and trophy span pages")
-	check_page_chrome(true, 0, 3)
-	check_page_lines(20, rows, true, 0, 3, 9)
-	check(lake.hint.text.contains("최고 75.0 cm 트로피") and lake.hint.text.contains("최고 45.5 cm 대물") and not lake.hint.text.contains(expected_book_row(9, 1, 33.3)), "first page contains only existing nine rows")
-
-	tap(KEY_RIGHT)
-	check_page_chrome(true, 1, 3)
-	check_page_lines(20, rows, true, 1, 3, 9)
-	check(lake.hint.text.contains(expected_book_row(9, 1, 33.3)) and not lake.hint.text.contains(expected_book_row(19, 1, 55.5)), "right key turns to second page")
-	tap(KEY_D)
-	check_page_chrome(true, 2, 3)
-	check_page_lines(20, rows, true, 2, 3, 9)
-	check(lake.hint.text.contains(expected_book_row(19, 1, 55.5)) and book_row_ids() == [19, 20], "D key turns to last page")
-	tap(KEY_RIGHT)
-	check_page_chrome(true, 2, 3)
-	check(lake.page_info.text == "3 / 3", "right key clamps at last page")
-	tap(KEY_PAGEDOWN)
-	check_page_chrome(true, 2, 3)
-	check(lake.page_info.text == "3 / 3", "PageDown clamps at last page")
-	tap(KEY_LEFT)
-	check_page_chrome(true, 1, 3)
-	check(lake.page_info.text == "2 / 3", "left key returns to page two")
-	tap(KEY_A)
-	check_page_chrome(true, 0, 3)
-	check(lake.page_info.text == "1 / 3", "A key returns to first page")
+	check(lake.fish_book.summary() == expected_book_status(rows) and lake.fish_book.summary().contains("20종 중 7종 발견"), "twenty-species totals and trophy span pages")
+	check_page_chrome(true, 0, 2)
+	check_page_lines(20, rows, true, 0, 2, BOOK_PAGE)
 	tap(KEY_PAGEUP)
-	check_page_chrome(true, 0, 3)
-	check(lake.page_info.text == "1 / 3", "PageUp clamps at first page")
-	tap(KEY_RIGHT, true)
-	check_page_chrome(true, 0, 3)
-	check(lake.page_info.text == "1 / 3", "Ctrl+Right does not page")
-
-	var next_center: Vector2 = lake.page_next.get_global_rect().get_center()
-	var prev_center: Vector2 = lake.page_prev.get_global_rect().get_center()
-	var outside: Vector2 = Vector2(root.get_visible_rect().size) * 0.5
-	mouse(next_center)
-	check(lake.screen == "book", "mouse next click does not exit")
-	check_page_chrome(true, 1, 3)
-	check(lake.page_info.text == "2 / 3", "mouse next click turns page")
-	mouse(prev_center)
-	check_page_chrome(true, 0, 3)
-	check(lake.page_info.text == "1 / 3", "mouse previous click returns")
-	mouse(prev_center)
-	check(lake.screen == "book" and lake.page_info.text == "1 / 3", "disabled previous click stays on first page")
-	mouse(next_center)
-	check(lake.screen == "book" and lake.page_info.text == "2 / 3", "next click still pages after boundary click")
-
-	touch(7, next_center, true)
-	check(lake.screen == "book" and lake.page_info.text == "3 / 3", "raw touch next click pages")
-	emulated(next_center, true)
-	emulated(next_center, false)
-	touch(7, next_center, false)
-	check(lake.screen == "book" and lake.page_info.text == "3 / 3", "duplicate emulated touch does not double page")
+	check_page_chrome(true, 0, 2)
+	tap(KEY_PAGEDOWN)
+	check_page_chrome(true, 1, 2)
+	check_page_lines(20, rows, true, 1, 2, BOOK_PAGE)
+	tap(KEY_PAGEDOWN)
+	check_page_chrome(true, 1, 2)
 	tap(KEY_LEFT)
-	tap(KEY_LEFT)
-	emulated(next_center, true)
-	touch(3, next_center, true)
-	touch(3, next_center, false)
-	emulated(next_center, false)
-	check(lake.screen == "book" and lake.page_info.text == "2 / 3", "touch and emulated press before touch page once")
-	tap(KEY_LEFT)
-	touch(4, prev_center, true)
-	emulated(prev_center, true)
-	emulated(prev_center, false)
-	touch(4, prev_center, false)
-	check(lake.screen == "book" and lake.page_info.text == "1 / 3", "touch on disabled previous stays on first page")
-
-	mouse(outside)
-	check(lake.screen == "play", "mouse outside page controls returns to play")
-
+	check_page_chrome(true, 0, 2)
+	check(lake.fish_book.picked == 14, "left from the first fish goes to the last of the page before")
+	tap(KEY_D)
+	check(lake.fish_book.picked == 15 and lake.fish_book.page == 1, "D goes on to the next page")
+	tap(KEY_PAGEUP, true)
+	check(lake.fish_book.page == 1, "Ctrl+PageUp does not page")
+	await process_frame
+	await process_frame
+	click(lake.fish_book._previous)
+	check_page_chrome(true, 0, 2)
+	click(lake.fish_book._next)
+	check_page_chrome(true, 1, 2)
+	click(lake.fish_book._filters[&"met"])
+	check(book_row_ids() == [1, 2, 3, 5, 10, 11, 20] and lake.fish_book.pages() == 1, "only the fish met")
+	click(lake.fish_book._filters[&"unmet"])
+	check(book_row_ids().size() == 13 and not lake.fish_book._visit.visible, "only the fish not met")
+	click(lake.fish_book._filters[&"here"])
+	check(book_row_ids().all(func(id): return lake.fish_book.lives_here(id - 1)), "only the fish of this water")
+	click(lake.fish_book.find_child("Back", true, false))
+	check(lake.screen == "play", "the button closes the book")
 	tap(KEY_J)
-	check(lake.screen == "book" and lake.page_info.text == "1 / 3", "reopening resets page to first")
+	check(lake.fish_book.page == 0 and lake.fish_book.picked == 0 and lake.fish_book.filter == &"all", "reopening starts from the first page")
 	tap(KEY_ENTER)
-	check(lake.screen == "play", "Enter returns from notebook")
+	check(lake.screen == "play", "Enter closes the book")
+	var next_center: Vector2 = lake.page_next.get_global_rect().get_center()
+	var outside: Vector2 = Vector2(root.get_visible_rect().size) * 0.5
 	tap(KEY_I)
 	check(lake.screen == "bag" and lake.title.text == "보관함    6마리", "I opens twenty-species bag")
 	check_page_chrome(false, 0, 3)
@@ -409,27 +383,14 @@ func test_fifty_species() -> void:
 	check(lake.f.catalog.size() == 50 and lake.catch_view().size() == 11, "fifty-species fixture")
 	enter_play()
 	tap(KEY_J)
-	check(lake.screen == "book" and lake.title.text == "어류 도감", "J opens 50-species notebook")
-	check(lake.status.text == expected_book_status(rows) and lake.status.text.contains("50종 중 10종 발견"), "fifty-species totals and trophy")
-	check_page_chrome(true, 0, 6)
-	check(lake.hint.text.contains("1 / 6 페이지"), "fifty-species first page indicator")
+	check(lake.fish_book.summary().contains("50종 중 10종 발견"), "fifty-species totals and trophy")
 	var seen_ids: Array[int] = []
-	for page in 6:
-		check_page_chrome(true, page, 6)
-		check_page_lines(50, rows, true, page, 6, 9)
+	for page in 4:
+		check_page_chrome(true, page, 4)
+		check_page_lines(50, rows, true, page, 4, BOOK_PAGE)
 		seen_ids.append_array(book_row_ids())
-		check(book_row_ids().size() == (9 if page < 5 else 5), "fifty-species row count per page")
-		tap(KEY_RIGHT)
-	var ids_ordered: bool = seen_ids.size() == 50
-	for i in 50:
-		if ids_ordered and seen_ids[i] != i + 1:
-			ids_ordered = false
-	check(ids_ordered, "all fifty IDs appear once across six pages")
-	check_page_chrome(true, 5, 6)
-	tap(KEY_RIGHT)
-	check_page_chrome(true, 5, 6)
-	check(lake.page_info.text == "6 / 6", "fifty-species last page clamps")
-	check(lake.hint.text.contains("미발견") and lake.hint.text.count("미발견") == 4, "fifty-species last page undiscovered count")
+		tap(KEY_PAGEDOWN)
+	check(seen_ids == Array(range(1, 51), TYPE_INT, &"", null), "all fifty IDs appear once across four pages")
 	tap(KEY_ENTER)
 	check(lake.screen == "play", "Enter returns from 50-species notebook")
 	tap(KEY_I)
@@ -455,6 +416,47 @@ func test_fifty_species() -> void:
 	lake.free()
 	lake = null
 
+## Every fish's page, met and not, fits the board and the board the screen.
+func test_every_page() -> void:
+	var catalog: Array = JSON.parse_string(FileAccess.get_file_as_string("res://catalog.json"))
+	var rows: Array = []
+	for i in catalog.size():
+		rows.append({"id": i, "cm": float(catalog[i].nominal_cm), "place": "tank" if i % 9 == 0 else "bag"})
+	var path := open_fixture(rows)
+	await mount(path)
+	enter_play()
+	tap(KEY_J)
+	var shown = lake.fish_book
+	var tallest := 0.0
+	var clipped := ""
+	for i in catalog.size():
+		shown._pick(i)
+		await process_frame
+		var board: Rect2 = shown.find_child("Page", true, false).get_parent().get_parent().get_global_rect()
+		tallest = maxf(tallest, board.size.y)
+		if shown._name.get_minimum_size().x > shown._name.size.x + 0.5:
+			clipped = str(catalog[i].name)
+	check(tallest <= 720.0, "the tallest page fits the screen: %.0f" % tallest)
+	check(clipped.is_empty(), "every name fits its page: " + clipped)
+	# To the aquarium and back to the same page.
+	shown._pick(9)
+	check(shown._visit.visible, "a fish in the aquarium can be visited")
+	shown._visit.pressed.emit()
+	check(lake.screen == "tank" and lake.aquarium.mode == &"fish" and int(lake.aquarium._entry(lake.aquarium._picked).rec.id) == 9, "its card opens in its tank")
+	var key: String = lake.aquarium._picked
+	lake.aquarium._card.book_requested.emit()
+	check(lake.screen == "book" and shown.picked == 9 and shown.page == 0, "the card opens the book on that fish")
+	tap(KEY_ESCAPE)
+	check(lake.screen == "tank" and lake.aquarium._picked == key and lake.aquarium._card.visible, "and the book closes on the same fish")
+	lake.free()
+	lake = null
+
+
+func click(button: Button) -> void:
+	var at := button.get_global_rect().get_center()
+	root.push_input(mouse_event(true, at), true)
+	root.push_input(mouse_event(false, at), true)
+
 func run() -> void:
 	if DisplayServer.get_name() != "headless":
 		quit(2)
@@ -462,6 +464,7 @@ func run() -> void:
 	await test_nine_species()
 	await test_twenty_species()
 	await test_fifty_species()
+	await test_every_page()
 	for item in cleanup_dirs:
 		if FileAccess.file_exists(item):
 			check(DirAccess.remove_absolute(item) == OK, "remove trial file")

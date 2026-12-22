@@ -11,6 +11,8 @@ const GOLD := Color('ffd38c')
 const INK := Color('3a2a1c')
 const INK_SOFT := Color('6b5540')
 const INK_WARM := Color('8a4b1c')
+## Quieter words lying straight on wood or a dark wall.
+const CREAM_SOFT := Color('c9bca6')
 ## By sheet: the shadow round it in the picture, the part of each side that
 ## must not stretch, and the room its edge needs before the contents.
 const SHEETS := {
@@ -18,6 +20,7 @@ const SHEETS := {
 	'plank': {'pad': 12, 'cut': Vector2(76, 22), 'room': Vector2(60, 8)},
 	'paper': {'pad': 10, 'cut': Vector2(34, 34), 'room': Vector2(26, 22)},
 	'slip': {'pad': 6, 'cut': Vector2(18, 14), 'room': Vector2(16, 8)},
+	'hide': {'pad': 18, 'cut': Vector2(44, 44), 'room': Vector2(24, 20)},
 	'leather': {'pad': 8, 'cut': Vector2(20, 18), 'room': Vector2(18, 8)},
 	'wood': {'pad': 8, 'cut': Vector2(18, 16), 'room': Vector2(16, 7)},
 	'tin': {'pad': 8, 'cut': Vector2(26, 22), 'room': Vector2(20, 6)},
@@ -74,3 +77,36 @@ static func focus(sheet: String) -> StyleBoxTexture:
 
 static func icon(id: String) -> Texture2D:
 	return load('res://ui/art/icon_%s.png' % id)
+
+
+## A label lying straight on wood or a dark wall, with a shadow to lift it.
+static func words(label: Label, size: int, color := CREAM) -> Label:
+	label.add_theme_font_size_override(&'font_size', size)
+	label.add_theme_color_override(&'font_color', color)
+	label.add_theme_color_override(&'font_shadow_color', Color('0b0805d0'))
+	label.add_theme_constant_override(&'shadow_offset_x', 0)
+	label.add_theme_constant_override(&'shadow_offset_y', 2)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label
+
+
+## A pool of lamp light to stand a fish's picture in, so a dark one shows too.
+static func glow(strength := .34) -> TextureRect:
+	var light := Gradient.new()
+	light.set_color(0, Color(1.0, .88, .66, strength))
+	light.set_color(1, Color(1.0, .80, .52, 0.0))
+	light.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	var pool := GradientTexture2D.new()
+	pool.gradient = light
+	pool.fill = GradientTexture2D.FILL_RADIAL
+	pool.fill_from = Vector2(.5, .5)
+	pool.fill_to = Vector2(1.0, .5)
+	pool.width = 256
+	pool.height = 128
+	var rect := TextureRect.new()
+	rect.texture = pool
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_SCALE
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rect.show_behind_parent = true
+	return rect

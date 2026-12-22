@@ -4,6 +4,8 @@ extends Node
 ## examining camera), E decorates the tank on screen, Esc goes back a step.
 
 signal exit_requested
+## The card's "도감 보기": this fish's catalog row and its key.
+signal book_requested(row: int, key: String)
 
 const Kit := preload("res://ui/Kit.gd")
 const Tanks := preload("res://scripts/aquarium/AquariumTanks.gd")
@@ -11,7 +13,7 @@ const Room := preload("res://scripts/aquarium/AquariumRoom.gd")
 const Presentation := preload("res://assets/AquariumPresentation.gd")
 const DecorJournal := preload("res://scripts/aquarium/AquariumDecorJournal.gd")
 const Meshes := preload("res://assets/AquariumMeshes.gd")
-const Portraits := preload("res://scripts/aquarium/AquariumPortraits.gd")
+const Portraits := preload("res://ui/FishPortraits.gd")
 const Facts := preload("res://scripts/aquarium/AquariumFishFacts.gd")
 const FishCard := preload("res://scripts/aquarium/AquariumFishCard.gd")
 
@@ -77,10 +79,11 @@ var _card: FishCard
 var _tray: HFlowContainer
 var _undo: Button
 var _undo_move := []
-var _portraits := Portraits.new()
 var _close_press := Vector2.INF
 ## () -> {"period": hour of the day, "log": the catch log}, for a fish's card.
 var about := Callable()
+## Shared with the fish book; set before setup.
+var portraits: Portraits
 
 
 func setup(showcase: Node3D, camera: Camera3D, backdrop: MeshInstance3D, decor: Node3D,
@@ -105,9 +108,7 @@ func setup(showcase: Node3D, camera: Camera3D, backdrop: MeshInstance3D, decor: 
 	_nav.exit_requested.connect(_back)
 	_decor.editing_changed.connect(_editing_changed)
 	_build_ui()
-	add_child(_portraits)
-	_portraits.setup(_gear.fish_of if _gear.has_method(&"fish_of") else _portrait_fish)
-	_portraits.ready_for.connect(_portrait_ready)
+	portraits.ready_for.connect(_portrait_ready)
 	sync()
 
 
@@ -645,6 +646,27 @@ func _entry(key: String) -> Dictionary:
 	return {}
 
 
+## Show this fish's card again, when the player comes back from the book.
+func open_fish_of(key: String) -> void:
+	for i: int in _shown.tanks.size():
+		if _shown.tanks[i].fish.any(func(entry: Dictionary) -> bool: return entry.key == key):
+			_show(i, false)
+			_open_fish(key)
+			return
+
+
+## Go to the longest fish of this catalog row and open its card.
+func visit(row: int) -> void:
+	var best := ""
+	var longest := -1.0
+	for tank: Dictionary in _shown.tanks:
+		for entry: Dictionary in tank.fish:
+			if int(entry.rec.id) == row and float(entry.rec.cm) > longest:
+				longest = float(entry.rec.cm)
+				best = entry.key
+	open_fish_of(best)
+
+
 func open_fish() -> void:
 	_open_fish(_first_key())
 
@@ -673,8 +695,8 @@ func _pick(key: String) -> void:
 	room.mark(key)
 	var now: Dictionary = about.call() if about.is_valid() else {}
 	var mates: Array = _shown.tanks[_index].fish.map(func(other: Dictionary) -> Dictionary: return other.rec)
-	_portraits.want(key, entry.rec)
-	_card.show_fish(Facts.of(entry.rec, _catalog, mates, str(now.get("period", "day")), now.get("log")), _portraits.picture(key))
+	portraits.want(key, entry.rec)
+	_card.show_fish(Facts.of(entry.rec, _catalog, mates, str(now.get("period", "day")), now.get("log")), portraits.picture(key))
 	_card.show_places(_shown, _index, _sidecar.load_error == OK)
 	_fill_tray()
 	_refresh_ui()
@@ -704,24 +726,21 @@ func _fill_tray() -> void:
 			button.expand_icon = true
 			button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			button.pressed.connect(_pick.bind(entry.key))
-			_portraits.want(entry.key, entry.rec)
+			portraits.want(entry.key, entry.rec)
 			_tray.add_child(button)
 	for button: Button in _tray.get_children():
 		var key: String = button.get_meta(&"key")
-		button.icon = _portraits.picture(key)
-		Kit.dress(button, "slip" if key == _picked else "leather", Vector2(6, 6))
-
-
-func _portrait_fish(parent: Node, rec: Dictionary) -> Node3D:
-	return _gear.fish(parent, int(rec.id), float(rec.cm), int(rec.get("appearance_seed", 0)))
+		button.icon = portraits.picture(key)
+		Kit.dress(button, "leather" if key == _picked else "wood", Vector2(6, 6))
+		button.modulate = Color.WHITE if key == _picked else Color(0.82, 0.80, 0.78)
 
 
 func _portrait_ready(key: String) -> void:
 	for button: Button in _tray.get_children():
 		if button.get_meta(&"key") == key:
-			button.icon = _portraits.picture(key)
+			button.icon = portraits.picture(key)
 	if key == _picked:
-		_card.picture.texture = _portraits.picture(key)
+		_card.picture.texture = portraits.picture(key)
 
 
 func _fish_label(rec: Dictionary) -> String:
@@ -917,19 +936,31 @@ func _build_ui() -> void:
 	_bottom.add_child(_tray)
 	_plate = PanelContainer.new()
 	_plate.name = &"AquariumPlate"
-	_plate.add_theme_stylebox_override(&"panel", Kit.roomy("slip", Vector2(30, 10)))
+	_plate.add_theme_stylebox_override(&"panel", StyleBoxEmpty.new()) # Straight on the cabinet.
 	_plate.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_plate.custom_minimum_size.x = 420
+	_plate.custom_minimum_size.x = 480
 	_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var lines := VBoxContainer.new()
 	lines.add_theme_constant_override(&"separation", 0)
-	_name_line = _line("", 30, Kit.INK)
-	_count_line = _line("", 20, Kit.INK_SOFT)
-	for line: Label in [_name_line, _count_line]:
-		line.add_theme_color_override(&"font_shadow_color", Color.TRANSPARENT)
+	_name_line = _line("", 30, Kit.CREAM)
+	_count_line = _line("", 20, Kit.CREAM_SOFT)
 	lines.add_child(_name_line)
 	lines.add_child(_count_line)
-	_plate.add_child(lines)
+	var plate_row := HBoxContainer.new()
+	plate_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate_row.add_theme_constant_override(&"separation", 14)
+	var balance := Control.new() # Keeps the name in the middle of the plate.
+	balance.custom_minimum_size.x = 96
+	balance.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate_row.add_child(balance)
+	lines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	plate_row.add_child(lines)
+	_rename_button = _button("이름 바꾸기", open_rename, 96, "leather")
+	_rename_button.custom_minimum_size.y = 40
+	_rename_button.add_theme_font_size_override(&"font_size", 15)
+	_rename_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	plate_row.add_child(_rename_button)
+	_plate.add_child(plate_row)
 	_bottom.add_child(_plate)
 
 	_tools = HFlowContainer.new()
@@ -946,8 +977,6 @@ func _build_ui() -> void:
 	Kit.dress(_decorate)
 	_move_button = _button("물고기 살펴보기", open_fish, 178)
 	_tools.add_child(_move_button)
-	_rename_button = _button("이름 바꾸기", open_rename, 158)
-	_tools.add_child(_rename_button)
 	_add_button = _button("새 수조 들이기", add_tank, 170)
 	_tools.add_child(_add_button)
 	_remove_button = _button("수조 치우기", open_remove, 158)
@@ -955,6 +984,7 @@ func _build_ui() -> void:
 
 	_card = FishCard.new()
 	_card.closed.connect(_unpick)
+	_card.book_requested.connect(func() -> void: book_requested.emit(int(_entry(_picked).rec.id), _picked))
 	_card.move_to.connect(func(tank_id: int) -> void: move_fish(_picked, tank_id))
 	_card.hide()
 	_ui.add_child(_card)

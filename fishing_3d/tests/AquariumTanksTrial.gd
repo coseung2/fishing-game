@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: (?m)^AQUARIUM_TANKS_TRIAL: 65 checks, 0 failures$
+## CI: (?m)^AQUARIUM_TANKS_TRIAL: 66 checks, 0 failures$
 ## The row of tanks: which fish lives where, what is written, and moving
 ## through them with keys, wheel, drag and buttons. Real Lake, throwaway saves.
 const Tanks := preload("res://scripts/aquarium/AquariumTanks.gd")
@@ -139,7 +139,9 @@ func _facts() -> void:
 	check(known.met == "산빛 저수지  새벽  비", "where it was met: " + known.met)
 	known = Facts.of(fish, catalog, [fish], "day", null)
 	check(known.mood == "편안해요" and known.friends == "혼자 지내요" and known.met.is_empty(), "alone, by day, with no log")
-	check(Facts.share(id, 1.0) == 0.0 and Facts.share(id, 999.0) == 1.0, "the size scale has ends")
+	const Scale := preload("res://ui/SizeScale.gd")
+	check(Scale.share(id, 1.0) == 0.0 and Scale.share(id, 999.0) == 1.0, "the size scale has ends")
+	check(known.baits.contains("지렁이") and known.likes == "새벽, 저녁, 흐림, 비", "what it likes: %s / %s" % [known.baits, known.likes])
 
 
 func _key(code: Key) -> void:

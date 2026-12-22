@@ -78,7 +78,7 @@ func _run() -> void:
 	# Synthetic notice on the test catalog only; no live species is relabelled.
 	lake.f.catalog[4].conservation = {"notice": "보호 안내 시험"}
 	lake.menu("book")
-	_check(not lake.hint.text.contains("보호 안내 시험"), "undiscovered species stay hidden")
+	_check(not lake.fish_book.page_text().contains("보호 안내 시험"), "undiscovered species stay hidden")
 	lake.menu("play")
 	lake.f.index = 4
 	lake.f.appearance_seed = Individual.new_seed()
@@ -93,7 +93,7 @@ func _run() -> void:
 	_check(lake.pending.grams == caught_grams, "card weight follows build")
 	lake.decide("tank")
 	lake.menu("book")
-	_check(lake.hint.text.contains("현실: 보호 안내 시험"), "discovered species show real-world status")
+	_check(lake.fish_book.page_text().contains("현실: 보호 안내 시험"), "discovered species show real-world status")
 	_check(_look(lake.tank.get_child(3)) == caught, "the aquarium shows the fish that was caught")
 	lake.free()
 	lake = load("res://Lake.tscn").instantiate()

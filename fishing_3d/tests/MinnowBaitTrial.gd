@@ -43,6 +43,9 @@ func mouse(down: bool) -> void:
 	root.push_input(event, true)
 
 func enter() -> void:
+	if lake.screen == "book":
+		tap(KEY_ENTER)
+		return
 	mouse(true)
 	mouse(false)
 

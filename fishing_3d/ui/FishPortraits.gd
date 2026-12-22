@@ -1,10 +1,13 @@
 extends Node
-## Side portraits of single fish for the aquarium's cards: the fish's own model,
+## Side portraits of single fish for the book and the aquarium: the fish's own model,
 ## size class and markings, drawn once each off screen and kept as a texture.
 signal ready_for(key: String)
 
 const SIZE := Vector2i(512, 256)
-const MOST := 80
+const MOST := 96
+const AHEAD := 4
+const Catalog := preload("res://scripts/data/SanbitCatchProfile.gd")
+const SizeClass := preload("res://scripts/data/SizeClass.gd")
 
 var _spawn: Callable
 var _made := {}
@@ -21,12 +24,19 @@ func picture(key: String) -> Texture2D:
 	return _made.get(key)
 
 
+## Forget what is still waiting, when the page it was for has been turned.
+func drop_pending() -> void:
+	# What is already being read is finished, so no request is left hanging.
+	while _queue.size() > 1 and _queue.back()[2].is_empty():
+		_queue.pop_back()
+
+
 func want(key: String, rec: Dictionary) -> void:
 	if _made.has(key) or _queue.any(func(job: Array) -> bool: return job[0] == key):
 		return
 	if DisplayServer.get_name() == "headless":
 		return
-	_queue.append([key, rec])
+	_queue.append([key, rec, []]) # The files being read come last.
 	if _queue.size() == 1:
 		_work()
 
@@ -35,7 +45,16 @@ func _work() -> void:
 	if _view == null:
 		_build()
 	while not _queue.is_empty():
+		for next: Array in _queue.slice(0, AHEAD):
+			if next[2].is_empty():
+				next[2] = _read_ahead(next[1])
 		var job: Array = _queue[0]
+		# Reading a model takes a while: let it finish behind the screen.
+		while job[2].any(func(path: String) -> bool: return ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS):
+			await get_tree().process_frame
+			if not is_inside_tree():
+				return
+		var kept: Array = job[2].map(func(path: String) -> Resource: return ResourceLoader.load_threaded_get(path))
 		var fish: Node3D = _spawn.call(_stage, job[1])
 		fish.scale = Vector3.ONE
 		fish.rotation.y = 0.16
@@ -46,6 +65,7 @@ func _work() -> void:
 			return
 		var image := _view.get_texture().get_image()
 		fish.free()
+		kept.clear()
 		if image != null and not image.is_empty():
 			if _made.size() >= MOST:
 				_made.erase(_made.keys()[0])
@@ -54,6 +74,20 @@ func _work() -> void:
 		_queue.pop_front()
 		ready_for.emit(job[0])
 	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+
+## Start reading what Specimen will load for this fish, off the main thread.
+static func _read_ahead(rec: Dictionary) -> Array:
+	var id := int(rec.id)
+	var model := Catalog.model_for(id)
+	if SizeClass.of(id, float(rec.cm)) == SizeClass.YOUNG and Catalog.young_model_for(id) != "":
+		model = Catalog.young_model_for(id)
+	var paths := []
+	for tail: String in [".glb", "_body.webp", "_normal.webp", "_fins.webp"]:
+		var path := "res://catch/models/" + model + tail
+		if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
+			paths.append(path)
+	return paths
 
 
 func _build() -> void:
