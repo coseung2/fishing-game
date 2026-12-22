@@ -79,9 +79,9 @@ func _form(x: int, z: int) -> Vector2:
 			# Low before the faces that stand there (BankFace), high behind them.
 			var cliff := _near(here, CLIFF, Vector2(8, 0), 17.0)
 			var cut := _near(here, UNDERCUT, Vector2(-7, 0), 14.0)
-			h = lerpf(h, minf(h, -.12), maxf(smoothstep(.25, .6, cliff) * (1.0 - smoothstep(1.4, 2.6, d)), smoothstep(.25, .6, cut) * (1.0 - smoothstep(.9, 1.6, d))))
+			h = lerpf(h, minf(h, -.12), maxf(smoothstep(.25, .6, cliff) * (1.0 - smoothstep(1.4, 2.6, d)), smoothstep(.08, .35, cut) * (1.0 - smoothstep(1.4, 2.2, d))))
 			h += smoothstep(1.9, 5.2, d) * 9.6 * cliff
-			h += smoothstep(1.0, 2.3, d) * 1.1 * cut
+			h += smoothstep(1.6, 3.0, d) * 1.1 * cut
 		# The valley's sides.
 		var out := pow(pow(absf(x), 3.2) + pow(absf(z) * .96, 3.2), .3125) + noise.get_noise_2d(x * .5, z * .5) * 9.0
 		h += maxf(0.0, d - 18.0) * .16 + smoothstep(8.0, 30.0, d) * maxf(0.0, out - 60.0) * .42
@@ -141,7 +141,7 @@ func _edge(bend: Vector2, reach: float) -> Array:
 
 func _faces() -> void:
 	var BankFace := load('res://maps/photoreal/BankFace.gd')
-	for row in [['cliff', 'rock', CLIFF, 17.0, 4.6, 31], ['undercut', 'soil', UNDERCUT, 13.0, 1.5, 77]]:
+	for row in [['cliff', 'rock', CLIFF, 17.0, 4.6, 31], ['undercut', 'soil', UNDERCUT, 13.5, 2.6, 77]]:
 		var foot := _edge(row[2], row[3])
 		var high := PackedFloat32Array()
 		for i in foot.size():

@@ -37,6 +37,9 @@ vec3 bump(sampler2D t, vec3 p, vec3 w, vec3 nrm, float depth) {
 	return normalize(nrm + (vec3(0.0, x.y, x.x) * w.x + vec3(y.x, 0.0, y.y) * w.y + vec3(z.x, z.y, 0.0) * w.z) * depth);
 }
 void fragment() {
+	// The mirror looks up from under the water (it lacks the eye's own layer,
+	// ScanTrees.EYE_LAYER): what stands below the surface is not in it.
+	if ((CAMERA_VISIBLE_LAYERS & 4u) == 0u && wp.y < water_y - 0.02) discard;
 	vec3 nrm = normalize(wn);
 	vec3 w = pow(abs(nrm), vec3(5.0));
 	w /= w.x + w.y + w.z;

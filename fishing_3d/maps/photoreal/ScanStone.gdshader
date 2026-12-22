@@ -14,6 +14,9 @@ uniform float soak = 0.22;
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
+	// The mirror looks up from under the water (it lacks the eye's own layer,
+	// ScanTrees.EYE_LAYER): what stands below the surface is not in it.
+	if ((CAMERA_VISIBLE_LAYERS & 4u) == 0u && wp.y < water_y - 0.02) discard;
 	vec3 c = texture(colour, UV).rgb;
 	vec3 a = texture(arm, UV).rgb;
 	c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, saturation) * tint;

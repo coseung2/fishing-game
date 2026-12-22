@@ -448,14 +448,14 @@ void fragment() {
 			float ph = fract(ph0 + 0.5 * float(i));
 			vec2 q = wp.xz - run * (ph - 0.5) * 2.4 + 13.7 * float(i);
 			vec2 lie = vec2(dot(q, dir) * 2.3, dot(q, vec2(-dir.y, dir.x)) * 4.6);
-			white += (n(lie) * 0.36 + n(lie * 2.3 + 5.0) * 0.28 + n(q * 13.0) * 0.20 + n(q * 27.0) * 0.16) * (1.0 - abs(2.0 * ph - 1.0));
+			white += (n(lie) * 0.30 + n(lie * 2.3 + 5.0) * 0.22 + n(q * 15.0) * 0.24 + n(q * 37.0) * 0.24) * (1.0 - abs(2.0 * ph - 1.0));
 		}
 		float rough_here = smoothstep(0.62, 1.25, quick) * (0.55 + 0.45 * n(wp.xz * 0.55 + 3.0)) * smoothstep(0.02, 0.10, thick) * 0.7;
 		rough_here = max(rough_here, torn_up);
-		float broken = smoothstep(0.71 - 0.50 * rough_here, 0.88 - 0.40 * rough_here, white) * min(rough_here * 1.5, 1.0);
+		float broken = smoothstep(0.72 - 0.47 * rough_here, 0.80 - 0.40 * rough_here, white) * min(rough_here * 1.5, 1.0);
 		// Lit by the open sky over the stream, not by the wood in the mirror.
 		float lit = max(scene_light, 0.62 * clamp(sunlight, 0.0, 1.0));
-		color = mix(color, vec3(0.80, 0.84, 0.84) * lit, clamp(broken, 0.0, 0.86));
+		color = mix(color, vec3(0.80, 0.84, 0.84) * lit, clamp(broken * (0.62 + 0.5 * n(wp.xz * 61.0 - run * TIME * 20.0)), 0.0, 0.9));
 		foam = max(foam, broken);
 	}
 	float wet = (1.0 - smoothstep(0.0, shore_fade * 0.25, thick)) * (1.0 - band);
