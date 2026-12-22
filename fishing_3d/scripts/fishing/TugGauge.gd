@@ -17,6 +17,9 @@ const TALL := 108.0
 
 ## The Angling node whose fight this shows.
 var angling: Node = null
+## Where the last frame put each limit's mark on the load bar, for tests:
+## "line" and "hook" to [x of the mark, or -1 past the bar's end; the word].
+var marks := {}
 var panel := Control.new()
 var box := StyleBoxFlat.new()
 
@@ -67,8 +70,9 @@ func _paint() -> void:
 	var o := Vector2((space.x - WIDE) * 0.5, space.y - TALL - 18.0)
 	panel.draw_style_box(box, Rect2(o, Vector2(WIDE, TALL)))
 
-	# Load: the bar runs to a quarter past the weakest link, which is the
-	# white mark; the amber notch is where the drag gives.
+	# Load: the bar runs to a quarter past the weakest link; the white marks
+	# are the line's and the hook's limits, each named; the amber notch is
+	# where the drag gives.
 	var limit := maxf(f.limit(), 0.01)
 	var top := limit * 1.25
 	var share := f.tension / limit
@@ -77,12 +81,7 @@ func _paint() -> void:
 	var span := WIDE - 70 - 140
 	_text(o + Vector2(18, 31), "장력", 16)
 	_bar(bar, span, 18.0, f.tension / top, load_color)
-	var mark := bar.x + span * limit / top
-	panel.draw_line(Vector2(mark, bar.y - 7), Vector2(mark, bar.y + 25), WHITE, 3.0, true)
-	if f.weakest() == "hook":
-		panel.draw_arc(Vector2(mark + 0.5, bar.y - 11), 4.5, 0.0, PI, 10, WHITE, 2.0, true)
-	else:
-		panel.draw_circle(Vector2(mark, bar.y - 11), 3.5, WHITE)
+	_limit_marks(f, bar, span, top)
 	var notch := bar.x + span * clampf(f.drag_now() / top, 0.0, 1.0)
 	panel.draw_colored_polygon(PackedVector2Array([Vector2(notch, bar.y + 19), Vector2(notch - 7, bar.y + 29),
 		Vector2(notch + 7, bar.y + 29)]), SUN)
@@ -117,3 +116,32 @@ func _paint() -> void:
 	_text(dial + Vector2(-width * 0.5, 24), said, 13, Color(WHITE, 0.8))
 	var heat := clampf(f.heat, 0.0, 1.0)
 	_bar(o + Vector2(WIDE - 100, TALL - 16), 76.0, 6.0, heat, SUN.lerp(RED, smoothstep(0.5, 0.9, heat)))
+
+
+## The two white limit marks on the load bar, the line's and the hook's, each
+## named in a word. The nearer one (the weakest link) is the full mark, named
+## on its left; the other is thinner and named on its right, or only named at
+## the bar's end when it lies past it.
+func _limit_marks(f: TugFight, bar: Vector2, span: float, top: float) -> void:
+	marks = {}
+	var near := f.weakest()
+	for link in ["line", "hook"]:
+		var word := "줄" if link == "line" else "바늘"
+		var at: float = f.line_limit if link == "line" else f.hook_limit
+		var width := FONT.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		if link == near:
+			var x := bar.x + span * at / top
+			panel.draw_line(Vector2(x, bar.y - 7), Vector2(x, bar.y + 25), WHITE, 3.0, true)
+			_text(Vector2(x - 4.0 - width, bar.y - 12), word, 13)
+			marks[link] = [x, word]
+		elif at <= top:
+			var x := bar.x + span * at / top
+			panel.draw_line(Vector2(x, bar.y - 4), Vector2(x, bar.y + 22), Color(WHITE, 0.7), 1.5, true)
+			_text(Vector2(x + 4.0, bar.y - 12), word, 13, Color(WHITE, 0.7))
+			marks[link] = [x, word]
+		else:
+			var end := bar.x + span
+			panel.draw_colored_polygon(PackedVector2Array([Vector2(end + 3, bar.y + 3), Vector2(end + 9, bar.y + 9),
+				Vector2(end + 3, bar.y + 15)]), Color(WHITE, 0.7))
+			_text(Vector2(end + 4.0, bar.y - 12), word, 13, Color(WHITE, 0.7))
+			marks[link] = [-1.0, word]
