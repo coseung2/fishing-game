@@ -34,6 +34,8 @@ var tech = null
 ## Everything Angling keeps of the cast, by its own names.
 var kept := {}
 var _bites := 0
+var _taps: Array = TAPS
+var _tapped_for := []
 
 
 static func of(kept_values: Dictionary) -> RefCounted:
@@ -56,7 +58,12 @@ func out() -> bool:
 ## How hard the fish pulls at the rod now, 0 to 1: a tap or two as it tries the
 ## bait, then a run every so often once it has it. The rod's nod, its bell and
 ## its alarm all come from this and from nothing else.
-func tug() -> float: return tug_at(phase, timer, drops, taps_of(target, int(kept.get("index", 0)), _bites))
+func tug() -> float:
+	var about := [target, int(kept.get("index", 0)), _bites]
+	if about != _tapped_for: # Asked every frame, by the rod and by its bell.
+		_tapped_for = about
+		_taps = taps_of(about[0], about[1], about[2])
+	return tug_at(phase, timer, drops, _taps)
 
 
 ## Whether this fish swims in and up with the bait instead of away: then the

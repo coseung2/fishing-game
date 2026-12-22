@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Map catalog: 383 checks, 0 failures
+## CI: Map catalog: 384 checks, 0 failures
 ## CI: Fuji eligibility: 4 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/MapCatalogTrial.gd
@@ -113,6 +113,7 @@ func exercise(path: String) -> void:
 	check(a._travel_to == ids[ids.size() - 1], 'picker wraps around backwards')
 	a.start_from_title()
 	check(a.map_id == ids[ids.size() - 1] and a.screen == 'play', 'and Enter goes to the one they stopped on')
+	check(not a.picker.visible, 'the cards do not stay over the water')
 	a._open_travel_picker()
 	# A place built ahead on its own thread, done before the picker may move:
 	# the thread is waited for once, and what it built is kept for the trip.
@@ -172,7 +173,7 @@ func visit(a, place: Dictionary) -> void:
 		_ordinary_fuji_eligibility(a)
 	check(a.audible, id + ' the sign keeps the sound on')
 	a.menu('play')
-	check(not a._from_sign, id + ' leaving the picker forgets the sign')
+	check(not a._from_sign and not a.picker.visible, id + ' leaving the picker forgets the sign and puts the cards away')
 	# A touch screen taps the prompt instead.
 	a._pointer_touch = true
 	await process_frame

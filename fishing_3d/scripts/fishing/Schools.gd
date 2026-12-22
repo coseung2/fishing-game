@@ -49,6 +49,14 @@ static func enabled(place: String) -> bool:
 	return place in PLACES
 
 
+## Leaves a place: no stations, and nothing of them among the bite tables.
+func forget(traits: Dictionary) -> void:
+	stations.clear()
+	_rows.clear()
+	_kept.clear()
+	for id: String in traits: (traits[id] as Dictionary).erase("school")
+
+
 ## Lays out the stations of a place. `weights` names the rows that live there.
 func settle(world: Object, catalog: Array, weights: Array, on_day: int, half := 44.0) -> void:
 	stations.clear()
@@ -66,6 +74,9 @@ func settle(world: Object, catalog: Array, weights: Array, on_day: int, half := 
 			var depth := -float(world.call("height", at.x, at.y))
 			if depth < SHALLOWEST: continue
 			stations.append([at, Spots.classify(world, Vector3(at.x, 0, at.y)), depth])
+	# All of the day now, while the place is being made ready: worked out at the
+	# first cast it would be felt as a hitch.
+	for period: String in GameClock.PERIODS: kept(period)
 
 
 func _of(row: int, key: String, other: Variant) -> Variant:
@@ -101,6 +112,12 @@ func _lay_out(period: String) -> Array:
 		var ra: int = turn.get(_of(a, "rarity", "common"), 2)
 		var rb: int = turn.get(_of(b, "rarity", "common"), 2)
 		return ra < rb if ra != rb else a < b)
+	# How each kind likes each station at this hour, asked for many times below.
+	var liking := {}
+	for row: int in _rows:
+		var row_likes := PackedFloat32Array()
+		for station: Array in stations: row_likes.append(_suits(row, station, period))
+		liking[row] = row_likes
 	var free := stations.size()
 	var going := 0
 	while free > 0 and going < 9:
@@ -113,7 +130,7 @@ func _lay_out(period: String) -> Array:
 			var how := -1.0
 			for s in stations.size():
 				if keepers[s] >= 0: continue
-				var suits := _suits(row, stations[s], period)
+				var suits: float = liking[row][s]
 				if suits > how:
 					how = suits
 					best = s
@@ -126,7 +143,7 @@ func _lay_out(period: String) -> Array:
 		var how := -1.0
 		for row: int in _rows:
 			if row == keepers[s]: continue
-			var suits := _suits(row, stations[s], period) * _awake(row, period)
+			var suits: float = liking[row][s] * _awake(row, period)
 			if suits > how:
 				how = suits
 				with = row

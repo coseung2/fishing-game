@@ -626,7 +626,10 @@ func menu(next, capture_click=false):
 			if weather_tank_boundary:
 				sanbit.set_sanbit_weather_aquarium(next=='tank')
 	if next=='book' and screen!='book': _book_from=screen
-	if is_visit and not was_visit: _visit_from=_book_from if screen=='book' else screen
+	if is_visit and not was_visit:
+		# The book opened in a tank goes back to that same visit.
+		var from: String=_book_from if screen=='book' else screen
+		if from not in ['tank','shop']: _visit_from=from
 	# A place only looked at on the cards is not gone to.
 	if next!=screen: _forget_choice()
 	if next!='pause': _keys_from_play=false
@@ -1973,8 +1976,11 @@ func _arrive() -> void:
 	p.wade=w.wade
 	f.species_weights=_species_weights_here()
 	weather.arrive(map_id)
+	f.schools.forget(f._bite_traits)
 	if f.Schools.enabled(map_id):
-		f.schools.settle(w,f.catalog,f.species_weights,int(Time.get_unix_time_from_system()/86400.0))
+		# The day turns at the player's own midnight.
+		f.schools.settle(w,f.catalog,f.species_weights,
+			int(Time.get_unix_time_from_datetime_dict(Time.get_date_dict_from_system())/86400.0))
 	# News of the tide belongs to the water it was heard at.
 	_drop_notices(Tides.NEWS.values())
 	_sync_bite_conditions()

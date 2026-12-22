@@ -146,7 +146,7 @@ func exercise() -> void:
 	check(lake.f.bait == 1 and hidden(), "changing bait never displays stale depth")
 	var bait_toast: String = lake.message.text
 	var bait_expiry: float = lake.expire
-	check(lake.hud.is_visible_in_tree() and not bait_toast.is_empty() and bait_toast != previous_toast
+	check(lake.hud.is_visible_in_tree() and "새우" in bait_toast and bait_toast != previous_toast
 		and bait_expiry > 0.0 and not lake.message.is_visible_in_tree(),
 		"B schedules a HUD toast without showing its backing Label")
 	var shallow: float = await accepted_cast(1, "shrimp", "dock reset short cast")

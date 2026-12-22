@@ -119,8 +119,7 @@ func _route() -> void:
 	_check(lake.screen == "shop" and not player.playing and lake.audible, "visit cuts steps only")
 	_key(KEY_W, false)
 	_tap(KEY_ESCAPE)
-	_tap(KEY_ENTER)
-	_tap(KEY_M)
+	_check(lake.screen == "play" and lake.audible, "the shop lets out onto the water, sound still on")
 	await _reset()
 	await _hold(KEY_S, 156)
 	_check(walker.position.z > 43.0 and absf(walker.position.x) < 0.1
@@ -202,8 +201,9 @@ func _run() -> void:
 	if fault.is_empty():
 		await _cadence()
 	lake.set_audio(false)
-	_check(lake.records.is_empty() and lake.f.phase == "idle" and folder.get_files().is_empty()
-		and folder.get_directories().is_empty(), "no cast or write")
+	_check(lake.records.is_empty() and lake.f.phase == "idle" and Array(folder.get_files()) == ["settings.cfg"]
+		and folder.get_directories().is_empty(), "no cast or write but the sound switch")
+	folder.remove("settings.cfg")
 	await create_timer(0.55).timeout
 	lake.free()
 	# A frog may be mid-call: the mixer lets go of its sound a few frames later.

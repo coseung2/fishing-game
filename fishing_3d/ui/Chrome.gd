@@ -706,5 +706,6 @@ func refresh() -> void:
 	if not play:
 		chip.hide()
 		reset_contacts()
-	if game.picker!=null and front:
-		game.picker.visible=cards and not settings_open
+	# On the water too: the cards one set off from must not stay over it.
+	if game.picker!=null:
+		game.picker.visible=front and cards and not settings_open

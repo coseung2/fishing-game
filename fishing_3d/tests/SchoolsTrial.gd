@@ -59,7 +59,8 @@ func run() -> void:
 	check(schools.stations.size() >= lives, "%d stations for %d kinds" % [schools.stations.size(), lives])
 	var somewhere := {}
 	for period: String in PERIODS:
-		for pair: Array in schools.kept(period): somewhere[pair[0]] = true
+		for pair: Array in schools.kept(period):
+			if pair[0] >= 0: somewhere[pair[0]] = true
 	check(somewhere.size() == lives, "every kind keeps some water in a day: %d of %d" % [somewhere.size(), lives])
 	# Ten casts at one place and hour.
 	var total := 0

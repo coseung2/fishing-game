@@ -54,10 +54,11 @@ static func style_of(species_id: String, cm: float, roll: float) -> StringName:
 	return [LIFT, DRAG, SNATCH][int(roll * 2.999)]
 
 
-## `again` counts the times this fish has come back to the same cast.
-static func of(species_id: String, cm: float, at: Vector3, again := 0) -> RefCounted:
+## `again` counts the times this fish has come back to the same cast, `turn`
+## the casts before it: the same water does not tell the same story twice.
+static func of(species_id: String, cm: float, at: Vector3, again := 0, turn := 0) -> RefCounted:
 	var dice := RandomNumberGenerator.new()
-	dice.seed = hash([species_id, snappedf(at.x, .001), snappedf(at.z, .001), again])
+	dice.seed = hash([species_id, snappedf(at.x, .001), snappedf(at.z, .001), again, turn])
 	var story = new()
 	story.style = style_of(species_id, cm, dice.randf())
 	story._aside = 1.0 if dice.randf() < .5 else -1.0

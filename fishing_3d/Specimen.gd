@@ -57,7 +57,7 @@ func feel(temper: StringName) -> void:
 
 
 func _process(dt: float) -> void:
-	face.live(dt)
+	if face != null: face.live(dt)
 
 
 func _mount_model(path: String, look := {}, own := {}) -> void:

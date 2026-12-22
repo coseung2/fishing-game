@@ -437,6 +437,9 @@ func cancel(msg=''):
 	cast_depth_m=0.0
 	spot_conditions={}
 	gathered=0.0
+	story=null
+	coming=0.0
+	_startled=0
 	if msg!='': notice.emit(msg)
 func pull(pressed:bool,player,world):
 	if phase=='wait' and spin!=null: spin.pull(pressed)
@@ -542,6 +545,7 @@ func click(pressed,player,world):
 		stance=player.position
 		cast_from=start
 		phase='flight'
+		casts_made+=1
 		timer=0
 		bob=start
 	elif pressed and phase=='wait' and story!=null and timer<0 and story.trying(told()):
@@ -638,6 +642,8 @@ var story=null
 var _startled:=0
 ## Seconds of the story still to be added to the wait.
 var coming:=0.0
+## Casts made since the game began: tells one story in the same water from the next.
+var casts_made:=0
 
 ## The story's clock: below zero until the take.
 func told() -> float:
@@ -646,7 +652,7 @@ func told() -> float:
 func _tell_bite(again: int) -> void:
 	_startled=again
 	var row: Dictionary=catalog[index] if catalog is Array and index>=0 and index<catalog.size() and catalog[index] is Dictionary else {}
-	story=FloatBite.of(str(row.get('species_id','')),SanbitCatchProfile.nominal_cm_for(index),target,again)
+	story=FloatBite.of(str(row.get('species_id','')),SanbitCatchProfile.nominal_cm_for(index),target,again,casts_made)
 	coming=story.lead
 
 ## The float on the water, and what the fish does to it.
