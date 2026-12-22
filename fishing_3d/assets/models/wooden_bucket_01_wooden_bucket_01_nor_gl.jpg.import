@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bqua1cj4psxre"
+uid="uid://cxxenlsieeqdn"
 path="res://.godot/imported/wooden_bucket_01_wooden_bucket_01_nor_gl.jpg-83559e65fa0bf4c96c2034330ad89524.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "e1640f1604c2f97ed34d9c0bbcb36fa6"
 }
 
 [deps]
@@ -26,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

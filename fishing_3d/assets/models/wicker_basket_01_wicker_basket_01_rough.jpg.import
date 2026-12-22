@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dx55ge0vlir3s"
+uid="uid://7xg73ijdbumn"
 path="res://.godot/imported/wicker_basket_01_wicker_basket_01_rough.jpg-3c02f83f9aafe938a9126d908de92a3d.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "d037e6c62ab10e7720dd741a953d4fe1"
 }
 
 [deps]
@@ -26,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dstavxeeel5ig"
+uid="uid://2mvn3exrn21s"
 path="res://.godot/imported/modular_electric_cables_modular_electric_cables_metal-modular_electric_cables_boxes_rough.jpg-c932bec2ddeb25670497ae1cf818a2e9.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "167e7d42962b5313312e16ea9fae5a28"
 }
 
 [deps]
@@ -26,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

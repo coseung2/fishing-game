@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://brxqfet6mnihc"
+uid="uid://p0cmu1fftrh6"
 path="res://.godot/imported/metal_trash_can_metal_trash_can_rust_nor_gl.jpg-e7d8a8e66d8e6742046ab6217856dd8b.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "572333f6d8e537709ac553c339d6a4eb"
 }
 
 [deps]
@@ -26,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

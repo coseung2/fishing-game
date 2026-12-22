@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dytrx58hqxsdx"
+uid="uid://bv2kx8g5lml5e"
 path="res://.godot/imported/dandelion_01_dandelion_01_rough.jpg-3e5859e6fc2796055230f8db95202015.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "456c85c993d448d83adad18f58e7dbd6"
 }
 
 [deps]
@@ -26,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
