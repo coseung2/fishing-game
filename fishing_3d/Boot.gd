@@ -104,8 +104,8 @@ func _show_cover() -> void:
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.anchor_top = .40
 	# The same two names as on the title screen that follows.
-	var called := _word("산빛 저수지", 60, Kit.CREAM)
-	called.offset_top = -224
+	var called := _word("산빛 저수지", 66, Kit.CREAM)
+	called.offset_top = -233
 	called.offset_bottom = -148
 	var game_name := _word("Evening Angler", 22, Kit.GOLD)
 	game_name.offset_top = -148
