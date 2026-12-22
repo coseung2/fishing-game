@@ -63,7 +63,7 @@ func _run() -> void:
 		quit(4)
 		return
 	var golden_rows: Array = actor.catalog.slice(0,GOLDEN_COUNT)
-	var golden_ok: bool = actor.baits==["worm","shrimp"] and golden_rows.map(func(row):return row.species_id)==NAMES \
+	var golden_ok: bool = actor.baits==["worm","shrimp","paste","maggot","corn"] and golden_rows.map(func(row):return row.species_id)==NAMES \
 		and _bait_pool(golden_rows,"worm")==OLD_CHOICES[0] and _bait_pool(golden_rows,"shrimp")==OLD_CHOICES[1]
 	if species_count==GOLDEN_COUNT:
 		golden_ok=golden_ok and actor._species_pool("worm")==OLD_CHOICES[0] and actor._species_pool("shrimp")==OLD_CHOICES[1]

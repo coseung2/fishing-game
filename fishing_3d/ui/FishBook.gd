@@ -13,6 +13,7 @@ const Profile := preload("res://scripts/data/SanbitCatchProfile.gd")
 const GameClock := preload("res://scripts/fishing/GameClock.gd")
 const Weathers := preload("res://scripts/fishing/Weathers.gd")
 const CatchLogView := preload("res://scripts/records/CatchLogView.gd")
+const Baits := preload("res://scripts/fishing/Baits.gd")
 
 const COLUMNS := 5
 const PAGE := 15
@@ -358,8 +359,8 @@ func _fill_page(row: int) -> void:
 	_scale.show_length(row, cm)
 	_now = _sheet.add_row("지금", _now_line(row, id), Kit.GOLD)
 	_places_row(catalog, row)
-	var baits: Array = species.get("baits", [])
-	_line("미끼", ["worm", "shrimp", "minnow", "lure"].map(func(bait: String) -> Array:
+	var baits: Array = Baits.liked(species)
+	_line("미끼", ["worm", "shrimp", "paste", "maggot", "corn", "minnow", "lure"].map(func(bait: String) -> Array:
 		return [CatchLogView.BAIT_WORDS[bait], bait, bait in baits]))
 	var times := BookHints.best_times(id)
 	_line("시간", GameClock.PERIODS.map(func(period: String) -> Array:

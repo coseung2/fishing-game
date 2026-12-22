@@ -1196,11 +1196,11 @@ func _show_current_tackle() -> void:
 	var loadout := ShopCatalog.free_loadout()
 	var hint_text := '관리소에서 장비 변경' if _shop_ready_or_new() else '이 창에서는 무료 장비를 써요'
 	if not _protected_tackle_requested:
-		loadout=ShopCatalog.loadout(f.baits[f.bait],ShopCatalog.STARTER_LINE)
+		loadout=ShopCatalog.loadout(f.chosen_bait(),ShopCatalog.STARTER_LINE)
 		hint_text='B로 무료 미끼 변경'
 	elif _shop_ready():
 		loadout=_shop_wallet.snapshot().effective_loadout
-	var bait: String = '새우 미끼' if loadout.bait==ShopCatalog.SHRIMP else '지렁이 미끼'
+	var bait: String = f.Baits.WORDS[loadout.bait]+' 미끼'
 	var line: String = '강화 낚싯줄' if loadout.line==ShopCatalog.REINFORCED_LINE else '기본 낚싯줄'
 	notify('%s  %s. %s' % [bait,line,hint_text])
 
@@ -1226,7 +1226,7 @@ func _open_shop() -> void:
 			if was_blocked and _shop_can_write: _schedule_shop_recovery()
 		var display_bait := ""
 		if _uses_ordinary_bait():
-			display_bait=StationShop.LEGACY_MINNOW if f.minnow_equipped else f.baits[f.bait]
+			display_bait=f.chosen_bait()
 		station_shop.set_legacy_bait_display(display_bait)
 		menu('shop')
 
@@ -1239,7 +1239,7 @@ func _station_page(tab: StringName) -> Array:
 			rows.append({'title':'지금','text':conditions_text()})
 			var heard: PackedStringArray=w.heard(clock.period(),weather.current)
 			if not heard.is_empty(): rows.append({'title':'물가에서 들리는 소리','text':', '.join(heard)})
-			var bait: String='minnow' if f.minnow_equipped else str(f.baits[f.bait])
+			var bait: String=f.chosen_bait()
 			var odds: Array=f.odds_now(bait)
 			var total := 0.0
 			var ranked: Array = []
@@ -1427,16 +1427,9 @@ func _input(e):
 					if e.physical_keycode==KEY_N:
 						if e.ctrl_pressed or e.alt_pressed or e.meta_pressed: return
 						f.minnow_equipped=not f.minnow_equipped
-					elif f.minnow_equipped:
-						f.minnow_equipped=false
 					else:
-						f.bait=1-f.bait
-					if f.minnow_equipped:
-						notify('작은 물고기 미끼: 새우보다 농어와 송어/연어 비중이 높아요')
-					elif f.bait==1:
-						notify('새우 미끼: 지렁이보다 메기와 가물치가 나올 비중이 높아요')
-					else:
-						notify('지렁이 미끼: 새우보다 쉬리와 송사리가 나올 비중이 높아요')
+						f.next_bait()
+					notify(f.Baits.TOLD[f.chosen_bait()])
 			KEY_Q:
 				_reset_hand()
 				if camp.hand<0: camp.gather()

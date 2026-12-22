@@ -48,7 +48,7 @@ var hook:=Vector3.ZERO
 var line_delta:=0.0
 var _last_eye:=Transform3D.IDENTITY
 var bait=0
-var baits=['worm','shrimp']
+var baits=Baits.ORDER
 const ShopCatalog=preload('res://scripts/shop/ShopCatalog.gd')
 var _cast_resolver: Callable
 var _managed_cast:=false
@@ -169,6 +169,7 @@ var species_weights:=[]
 var bite_conditions:={}
 const BiteModel=preload('res://scripts/fishing/BiteModel.gd')
 const Rigs=preload('res://scripts/fishing/Rigs.gd')
+const Baits:=preload('res://scripts/fishing/Baits.gd')
 ## The rig on the line. Z cycles it while idle; it is free and never saved.
 var rig:=Rigs.DEFAULT
 ## What tells of a bite once this rod lies on its stand (BiteAlarm). X changes
@@ -228,6 +229,7 @@ var _cast_rig:=Rigs.DEFAULT
 const Hooks:=preload('res://scripts/fishing/Hooks.gd')
 var hook_size:=Hooks.DEFAULT
 var _hooks_of:=0
+var _tastes_of:=-1
 ## How much of what lives where this cast landed takes this hook, 0 to 1.
 var suits_hook:=1.0
 
@@ -240,6 +242,28 @@ func _hook_condition(rig_id:String)->Dictionary:
 		_hooks_of=catalog.size()
 		_bite_traits=Spots.merge_traits(_bite_traits,Hooks.bite_traits(catalog))
 	return {'hook':str(hook_size)}
+
+## Who cares for this bait (Baits), where the water has its schools.
+func _taste_condition(bait_name:String,here:bool)->Dictionary:
+	if not here or not catalog is Array or Baits._at(bait_name)<0: return {}
+	if _tastes_of!=catalog.size():
+		_tastes_of=catalog.size()
+		_bite_traits=Spots.merge_traits(_bite_traits,Baits.bite_traits(catalog))
+	return {'taste':bait_name}
+
+## The baits to be had at this place, by their place in `baits`.
+func bait_count()->int:
+	return Baits.EVERYWHERE if schools.stations.is_empty() else baits.size()
+
+## The bait B and N have chosen. One that this water does not have is a worm.
+func chosen_bait()->String:
+	if minnow_equipped: return Baits.LIVE
+	return str(baits[bait]) if bait>=0 and bait<bait_count() else str(baits[0])
+
+## B: the next bait, or back from the live fish to the one before it.
+func next_bait()->void:
+	if minnow_equipped: minnow_equipped=false
+	else: bait=(bait+1)%bait_count() if bait<bait_count() else 0
 
 ## Another hook and the leader that goes with it, with nothing in the water.
 func set_hook(size:int)->bool:
@@ -255,7 +279,9 @@ func odds_now(bait_name:String)->Array:
 	var was:=_cast_rig
 	var bite:=_bite_bait(bait_name)
 	_cast_rig=was
-	return BiteModel.odds(catalog,species_weights,bite,bite_conditions,_bite_traits)
+	var conditions:=bite_conditions.duplicate()
+	conditions.merge(_taste_condition(bite,not schools.stations.is_empty()))
+	return BiteModel.odds(catalog,species_weights,bite,conditions,_bite_traits)
 func _species_pool(bait_name: String, rig_id: String='') -> Array:
 	return BiteModel.pool(_species_odds(bait_name,rig_id,true))
 
@@ -273,8 +299,23 @@ func _species_odds(bait_name: String, rig_id: String, hooked: bool) -> Array:
 	var style:=Styles.condition(_spot_place,conditions)
 	if not style.is_empty():
 		conditions['style']=style
-	if hooked: conditions.merge(_hook_condition(rig_id),true)
+	if hooked:
+		conditions.merge(_hook_condition(rig_id),true)
+		conditions.merge(_taste_condition(bait_name,rig_id!='lure' and spot_conditions.get('school','')=='here'),true)
 	return BiteModel.odds(catalog,species_weights,bait_name,conditions,_bite_traits)
+
+## How well hook and bait suit the fish about, 0 to 1: their odds against the
+## odds were every one of them to take both gladly.
+func _suits(odds:Array,bait_name:String,rig_id:String)->float:
+	# A told taste stands in for the double share of a row's own baits.
+	var judged:=rig_id!='lure' and not _taste_condition(bait_name,spot_conditions.get('school','')=='here').is_empty()
+	var free:=_species_odds('' if judged else bait_name,rig_id,false)
+	var all:=0.0
+	var fits:=0.0
+	for i in odds.size():
+		all+=float(free[i])
+		fits+=float(odds[i])
+	return clampf(fits/all,0.0,1.0) if all>0.0 else 1.0
 
 ## One species for this cast, or -1 when nothing at this place takes this
 ## bait and rig. Conditions only shift odds, so with none left the draw falls
@@ -286,15 +327,11 @@ func _draw_species(bait_name: String, rig_id: String='') -> int:
 	if not _hook_condition(rig_id).is_empty():
 		# Drawn by the weights themselves: a pool of whole shares would lift the
 		# one bite in a thousand far above its odds.
-		var free:=_species_odds(bait_name,rig_id,false)
 		var odds:=_species_odds(bait_name,rig_id,true)
-		var all:=0.0
 		var fits:=0.0
-		for i in odds.size():
-			all+=float(free[i])
-			fits+=float(odds[i])
+		for weight in odds: fits+=float(weight)
 		if fits>0.0:
-			suits_hook=clampf(fits/all,0.0,1.0)
+			suits_hook=_suits(odds,bait_name,rig_id)
 			var at:=randf()*fits
 			for i in odds.size():
 				at-=float(odds[i])
@@ -346,9 +383,7 @@ func casts_lure() -> bool:
 func _guide_bait() -> String:
 	if _managed_cast and not _free_bait:
 		return str(_cast_loadout.get('bait',''))
-	if minnow_equipped:
-		return 'minnow'
-	return str(baits[bait]) if bait>=0 and bait<baits.size() else ''
+	return chosen_bait()
 
 func cycle_rig() -> bool:
 	return set_rig(Rigs.next(rig))
@@ -809,14 +844,14 @@ func tick(dt,player,tip=null,world=null):
 			if t>=1.0:
 				phase='wait'
 				# A working shop decides bait; otherwise B and N choose it for free.
-				var bait_name: String=_cast_loadout['bait'] if _managed_cast and not _free_bait else ('minnow' if minnow_equipped else baits[bait])
+				var bait_name: String=_cast_loadout['bait'] if _managed_cast and not _free_bait else chosen_bait()
 				var bite_bait:=_bite_bait(bait_name)
 				_cast_bait=bite_bait
 				# Chummed water: read what this cast gathered, then feed the spot.
 				gathered=0.0
 				if _spot_place in Groundbait.PLACES and _cast_rig!='lure':
 					gathered=ground.gathered(target)
-					ground.feed(target)
+					ground.feed(target,float(Baits.CHUM.get(bite_bait,1.0)))
 				timer=-_wait_for_bite()
 				_tell_landing()
 				var drawn:=_draw_species(bite_bait,_cast_rig)

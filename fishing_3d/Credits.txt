@@ -251,6 +251,7 @@ Public domain (PDSounds, on Wikimedia Commons): Gentle breeze and birds singing 
 Reeds in the wind (maps/audio/reeds.ogg): synthesised here, tools/synth_map_audio.py
 
 Screen icons (ui/art/icon_*): generated 2026-12-22 with MOSS-Image-SFT and its 4-step turbo LoRA v2.0 (Apache 2.0, OpenMOSS-Team), prompts and seeds in tools/ui/kit_prompts.json, cut out by tools/ui/make_ui_kit.py
+Bait icons (ui/art/icon_paste, icon_maggot, icon_corn): drawn from the game's own models by tools/ui/BaitIcons.gd
 https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT
 Place cards (ui/art/place_*): photographs of this game's own places, tools/ui/make_place_cards.py
 

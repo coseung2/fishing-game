@@ -96,10 +96,10 @@ func check_bait() -> void:
 		for species in lake.f.catalog:
 			row.append(2 if bait in species.baits else 1)
 		tickets.append(row)
-	var golden_ok: bool = tickets.size() == 2 \
+	var golden_ok: bool = tickets.size() == lake.f.baits.size() \
 		and tickets[0].slice(0, GOLDEN_COUNT) == GOLDEN_AFFINITIES[0] \
 		and tickets[1].slice(0, GOLDEN_COUNT) == GOLDEN_AFFINITIES[1]
-	var new_ok: bool = tickets.size() == 2 and tickets[0].size() == species_count and tickets[1].size() == species_count
+	var new_ok: bool = tickets.size() == lake.f.baits.size() and tickets[0].size() == species_count and tickets[1].size() == species_count
 	var seen_ids := {}
 	for i in range(mini(GOLDEN_COUNT, species_count)):
 		seen_ids[lake.f.catalog[i].species_id] = true
@@ -131,7 +131,7 @@ func check_bait() -> void:
 			unique[bait] = true
 		if not new_ok or tickets[0][i] != (2 if "worm" in baits else 1) or tickets[1][i] != (2 if "shrimp" in baits else 1):
 			new_ok = false
-	check(lake.f.baits == ["worm", "shrimp"] and golden_ok and new_ok, "catalog bait affinities")
+	check(lake.f.baits == ["worm", "shrimp", "paste", "maggot", "corn"] and golden_ok and new_ok, "catalog bait affinities")
 	tap(KEY_B)
 	check(lake.screen == "intro" and lake.f.bait == 0, "intro does not switch bait")
 	enter()
@@ -147,7 +147,8 @@ func check_bait() -> void:
 	check(lake.f.phase == "charge" and lake.f.bait == 1 and lake.expire == 1.0, "charge ignores B")
 	tap(KEY_Q)
 	mouse(false)
-	tap(KEY_B)
+	# Past the reservoir's own three (BaitsTrial) and round to the worm.
+	for i in 4: tap(KEY_B)
 	check(lake.f.phase == "idle" and lake.f.bait == 0 and lake.message.text == WORM and lake.expire > 0, "worm feedback")
 	check(lake.records.is_empty() and not FileAccess.file_exists(lake.save_path), "bait creates no record")
 

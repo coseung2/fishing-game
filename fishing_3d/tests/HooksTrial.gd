@@ -35,12 +35,9 @@ func shares(size: int) -> Dictionary:
 			f.spot_conditions = f.Spots.conditions(g.w, Vector3(station[0].x, 0, station[0].y), 1 << 30)
 			if f.schools.tell(f._bite_traits, station[0].x, station[0].y, period): f.spot_conditions["school"] = "here"
 			var odds: Array = f._species_odds("worm", "float", true)
-			var free: Array = f._species_odds("worm", "float", false)
 			var all := 0.0
-			var whole := 0.0
 			for w in odds: all += w
-			for w in free: whole += w
-			fits += all / whole
+			fits += f._suits(odds, "worm", "float")
 			casts += 1
 			for i in odds.size():
 				if odds[i] > 0.0:
@@ -104,7 +101,8 @@ func run() -> void:
 	check(rare > .0004 and rare < .003, "the giants take the first hook once in a long while: %.4f" % rare)
 	check(by[12][big[0]] > by[5][big[0]] * 50.0, "and a hook of their size often: %.3f" % by[12][big[0]])
 	check(by[3]["huinjul"] > by[5]["huinjul"] * 5.0, "the smallest hook is for the smallest mouths")
-	check(by[5]["crucian_carp"] > by[12]["crucian_carp"], "a crucian carp likes the first hook over the largest")
+	var crucian: Dictionary = f.catalog[f.catalog.find_custom(func(r): return r.species_id == "crucian_carp")]
+	check(Hooks.share(crucian, 5) > Hooks.share(crucian, 12) * 3.0, "a crucian carp likes the first hook over the largest")
 	check(by[12]["mid_latitude_carp"] > by[5]["mid_latitude_carp"] * 3.0, "a carp the other way round")
 	check(by[12].wait > by[5].wait, "the largest hook waits longer: x%.2f to x%.2f" % [by[12].wait, by[5].wait])
 

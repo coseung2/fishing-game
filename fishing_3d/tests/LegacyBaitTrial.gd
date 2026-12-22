@@ -110,8 +110,8 @@ func run_case(mode: String) -> void:
 	var expected := 1 if ordinary else 0
 	check(lake.f.bait==expected and ("새우 미끼" in lake.message.text)==ordinary,"wrong idle B/active bait label "+mode)
 	if ordinary:
-		key(KEY_B)
-		check(lake.f.bait==0 and "지렁이 미끼" in lake.message.text,"second deliberate B must restore free worm")
+		for i in 4: key(KEY_B)
+		check(lake.f.bait==0 and "지렁이 미끼" in lake.message.text,"deliberate B must come round to the free worm")
 		key(KEY_B)
 	key(KEY_B,true)
 	check(lake.f.bait==expected,"held B changed bait "+mode)

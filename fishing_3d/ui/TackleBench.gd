@@ -22,8 +22,7 @@ const CELLS := [
 	[&"alarm", "입질 알림", []],
 ]
 const CHOICES := [&"hook", &"rig", &"bait", &"alarm"]
-const BAITS := [["worm", "지렁이", "무엇이든 무난하게 물어요"], ["shrimp", "새우", "메기와 가물치가 좋아해요"],
-	["minnow", "작은 물고기", "농어와 송어/연어, 쏘가리를 노려요"]]
+const Baits := preload("res://scripts/fishing/Baits.gd")
 const ALARMS := {BiteAlarm.NONE: "초릿대만 보고 입질을 읽어요", BiteAlarm.BELL: "내려놓은 낚싯대 끝에서 울려요",
 	BiteAlarm.ALARM: "줄이 움직이면 소리와 불빛으로 알려요", BiteAlarm.WIRELESS: "멀리 걸어가도 수신기가 울려요"}
 
@@ -145,20 +144,16 @@ func turn(step: int) -> void:
 		&"rig": f.rig = Rigs.ORDER[posmod(Rigs.ORDER.find(f.rig) + step, Rigs.ORDER.size())]
 		&"bait":
 			if _bait_is_free():
-				var to := posmod(_bait_at() + step, BAITS.size())
-				f.minnow_equipped = to == 2
-				if to < 2: f.bait = maxi(0, f.baits.find(BAITS[to][0]))
+				# The live fish comes after the last of the others.
+				var last: int = f.bait_count()
+				var to := posmod((last if f.minnow_equipped else f.baits.find(f.chosen_bait())) + step, last + 1)
+				f.minnow_equipped = to == last
+				if to < last: f.bait = to
 		&"alarm":
 			for i in (1 if step > 0 else BiteAlarm.TITLES.size() - 1): f.alarm = BiteAlarm.next(f.alarm)
 		_: return
 	_say("")
 	refresh()
-
-
-func _bait_at() -> int:
-	var f = game.f
-	if f.minnow_equipped: return 2
-	return 1 if f.bait >= 0 and f.bait < f.baits.size() and str(f.baits[f.bait]) == "shrimp" else 0
 
 
 ## A working shop hands out the bait (Lake's B and N).
@@ -184,7 +179,7 @@ func spec(id: StringName) -> String:
 		&"leader": return "루어 직결" if f.rig == "lure" else "%d호 바늘 목줄" % f.hook_size
 		&"hook": return "루어 바늘" if f.rig == "lure" else "%d호 바늘" % f.hook_size
 		&"rig": return str(Rigs.info(f.rig).title)
-		&"bait": return "루어" if f.rig == "lure" else BAITS[_bait_at()][1]
+		&"bait": return "루어" if f.rig == "lure" else Baits.WORDS[f.chosen_bait()]
 		&"alarm": return BiteAlarm.TITLES[f.alarm]
 	return ""
 
@@ -222,7 +217,7 @@ func _hint(id: StringName) -> String:
 		&"rig": return str(Rigs.info(f.rig).hint)
 		&"bait":
 			if f.rig == "lure": return "루어에는 미끼를 달지 않아요"
-			return BAITS[_bait_at()][2] if _bait_is_free() else "관리소에서 고른 미끼를 써요"
+			return Baits.HINTS[f.chosen_bait()] if _bait_is_free() else "관리소에서 고른 미끼를 써요"
 		&"alarm": return ALARMS[f.alarm]
 	return ""
 
@@ -235,7 +230,7 @@ func refresh() -> void:
 	if game == null or not visible: return
 	var f = game.f
 	var hand: int = game.camp.hand
-	var state := {"rig": f.rig, "hook": f.hook_size, "alarm": f.alarm, "worn": snappedf(f.equipment.rows[maxi(hand, 0)][2], .05), "bait": BAITS[_bait_at()][0], "strong": _strong()}
+	var state := {"rig": f.rig, "hook": f.hook_size, "alarm": f.alarm, "worn": snappedf(f.equipment.rows[maxi(hand, 0)][2], .05), "bait": f.chosen_bait(), "strong": _strong()}
 	stage.show_rig(state)
 	for i in _tabs.size():
 		Kit.dress(_tabs[i], "leather" if i == hand else "wood", Vector2(12, 5))

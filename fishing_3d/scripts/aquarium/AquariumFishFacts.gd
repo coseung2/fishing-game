@@ -10,6 +10,7 @@ const GameClock := preload("res://scripts/fishing/GameClock.gd")
 const Weathers := preload("res://scripts/fishing/Weathers.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
 const CatchLogView := preload("res://scripts/records/CatchLogView.gd")
+const Baits := preload("res://scripts/fishing/Baits.gd")
 const BookHints := preload("res://scripts/records/BookHints.gd")
 
 
@@ -51,7 +52,7 @@ static func of(rec: Dictionary, catalog: Array, mates: Array, period: String, ca
 	out.friends = "같은 종 %d마리와 함께" % (alike - 1) if alike > 1 else \
 		"다른 물고기 %d마리와 함께" % (mates.size() - 1) if mates.size() > 1 else "혼자 지내요"
 	out.likes = ", ".join(PackedStringArray(BookHints.best_times(species) + BookHints.best_weathers(species)))
-	out.baits = ", ".join(PackedStringArray((row.get("baits", []) as Array).map(
+	out.baits = ", ".join(PackedStringArray(Baits.liked(row).map(
 		func(bait: String) -> String: return CatchLogView.BAIT_WORDS.get(bait, bait))))
 	out.met = _met(species, cm, catch_log)
 	return out

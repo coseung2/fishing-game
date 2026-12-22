@@ -577,9 +577,8 @@ func _act(id:String) -> void:
 func _bait_now() -> Array:
 	var f=game.f
 	if f.rig=='lure': return ['lure','루어']
-	if f.minnow_equipped: return ['minnow','작은 물고기']
-	var id:String=str(f.baits[f.bait]) if f.bait>=0 and f.bait<f.baits.size() else 'worm'
-	return [id if id in ['worm','shrimp'] else 'worm','새우' if id=='shrimp' else '지렁이']
+	var id:String=f.chosen_bait()
+	return [id,f.Baits.WORDS[id]]
 
 func _process(_dt:float) -> void:
 	if game==null or not is_instance_valid(game): return

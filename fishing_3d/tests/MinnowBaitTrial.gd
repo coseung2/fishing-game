@@ -98,8 +98,8 @@ func switch_checks() -> void:
 	tap(KEY_N)
 	tap(KEY_N)
 	check(equipped(1, false) and lake.message.text.begins_with("새우 미끼:"), "N restores shrimp")
-	tap(KEY_B)
-	check(equipped(0, false) and randi() == untouched, "legacy cycle resumes; no RNG drawn by switching")
+	for i in 4: tap(KEY_B)
+	check(equipped(0, false) and randi() == untouched, "the cycle resumes; no RNG drawn by switching")
 
 ## The game's own draw for this cast: place weights, the bait, the spot it
 ## landed in and the rig on the line (Angling._species_pool's conditions).
@@ -215,7 +215,7 @@ func run() -> void:
 	lake.set_physics_process(false)
 	lake.landing.set_process(false)
 	await process_frame
-	check(lake.records.size() == 1 and lake.f.baits == ["worm", "shrimp"], "legacy fixture")
+	check(lake.records.size() == 1 and lake.f.baits == ["worm", "shrimp", "paste", "maggot", "corn"], "legacy fixture")
 	switch_checks()
 	tap(KEY_V)
 	await casts("worm", 0)

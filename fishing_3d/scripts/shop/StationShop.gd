@@ -10,6 +10,7 @@ signal go_requested(target: StringName)
 const Catalog := preload("res://scripts/shop/ShopCatalog.gd")
 # Display-only legacy selection, never a wallet SKU or loadout.
 const LEGACY_MINNOW := "minnow"
+const Baits := preload("res://scripts/fishing/Baits.gd")
 const Wallet := preload("res://scripts/shop/ShopWallet.gd")
 const FONT := preload("res://Gowun.ttf")
 const Kit := preload("res://ui/Kit.gd")
@@ -140,7 +141,7 @@ func set_access_reason(reason: String) -> void:
 ## Read-only display of the ordinary game's B/N selection. Never
 ## feeds the wallet, purchase quantities, or protected tackle.
 func set_legacy_bait_display(bait: String) -> void:
-	var next := bait if Catalog.valid_bait(bait) or bait == LEGACY_MINNOW else ""
+	var next := bait if Baits.HINTS.has(bait) else ""
 	if next == _legacy_bait_display:
 		return
 	_legacy_bait_display = next
@@ -674,8 +675,9 @@ func _refresh() -> void:
 	_button_state(_line_equip,"장착" if starter_on else "장착 중",shopping and line_owned and starter_on)
 	if legacy:
 		var free_worm := _legacy_bait_display == Catalog.WORM
-		var free_minnow := _legacy_bait_display == LEGACY_MINNOW
-		var bait_name := "작은 물고기 미끼" if free_minnow else ("지렁이 미끼" if free_worm else "새우 미끼")
+		# Neither of the two on these shelves.
+		var free_minnow := not Catalog.valid_bait(_legacy_bait_display)
+		var bait_name: String = Baits.WORDS[_legacy_bait_display] + " 미끼"
 		var inactive := "미사용" if free_minnow else "B로 변경"
 		_summary.text = "무료 %s (기본 낚싯줄)" % bait_name
 		_details["shrimp"].text = "낚시터에서 B 또는 N으로 이전 미끼 복귀" if free_minnow else "기존 무료 미끼 (낚시터에서 B로 전환)"
