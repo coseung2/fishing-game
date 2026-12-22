@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Map catalog: 381 checks, 0 failures
+## CI: Map catalog: 383 checks, 0 failures
 ## CI: Fuji eligibility: 4 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/MapCatalogTrial.gd
@@ -106,6 +106,21 @@ func exercise(path: String) -> void:
 	check(a._travel_to == ids[ids.size() - 1], 'picker wraps around backwards')
 	check(await wait_for_build(a), 'picker build after quick presses finished in time')
 	check(a.map_id == ids[ids.size() - 1], 'quick presses build only the place they stop on')
+	# A place built ahead on its own thread, done before the picker may move:
+	# the thread is waited for once, and what it built is kept for the trip.
+	a._travel_to = ids[1]
+	a._travel_at = Time.get_ticks_msec() + 600000
+	a._ahead = Node3D.new()
+	a._ahead_id = ids[1]
+	a._ahead_work = Thread.new()
+	a._ahead_work.start(func(): OS.delay_msec(5))
+	while a._ahead_work != null and a._ahead_work.is_alive(): OS.delay_msec(2)
+	for i in 3: a._tend_travel()
+	check(a._ahead_work == null and a._ahead != null and a.map_id == ids[ids.size() - 1], 'a finished build is joined once and waits for its trip')
+	a._travel_to = ''
+	a._tend_travel()
+	check(a._ahead == null, 'a build no longer wanted is let go')
+	a._drop_ahead()
 	a.choose_place(1)
 	var enter := InputEventKey.new()
 	enter.keycode = KEY_ENTER
