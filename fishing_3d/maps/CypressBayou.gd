@@ -64,7 +64,7 @@ func ambience()->Dictionary:
 
 var _trunks:PackedVector3Array=PackedVector3Array()
 
-func _ready():
+func build():
 	# Photoreal tier: the pier, boathouse and bait shop already take their
 	# wood and metal scans from the place's look.paint/surface; binding the
 	# place lets the shared props use its paint keys and Prop scans too.

@@ -363,9 +363,26 @@ void fragment() {
 			refl += lin(texture(surface, clamp(uv_m - vec2(0.0, pull * float(i)), vec2(0.002), vec2(0.998))).rgb);
 		}
 		refl /= 7.0;
+		// Where a breath of air lies on it the lake gives up the picture and
+		// shows the open sky above, in torn patches that drift.
+		vec2 lane = vec2(dot(wp.xz, WIND), dot(wp.xz, vec2(-WIND.y, WIND.x)));
+		lane += 9.0 * (vec2(n(lane * 0.07 + 5.0), n(lane * 0.07 + 31.0)) - 0.5);
+		float air = n(lane * 0.085 + vec2(TIME * 0.012, 3.0)) * 0.5 + n(lane * vec2(0.24, 0.31) - TIME * 0.019) * 0.5;
+		air = smoothstep(0.44, 0.80, air + 0.34 * (n(lane * vec2(0.9, 1.5) + TIME * 0.17) - 0.5) + 0.22 * (n(lane * vec2(3.0, 5.0) - TIME * 0.4) - 0.5));
+		air *= smoothstep(2.0, 9.0, eye_distance) * (1.0 - 0.55 * smoothstep(38.0, 70.0, eye_distance));
+		vec3 open_sky = vec3(0.0);
+		for (int i = 0; i < 6; i++) {
+			// Wide apart and always near the picture's sky edge: no trunk shows through.
+			open_sky += lin(texture(surface, clamp(vec2(0.1 + 0.16 * float(i) + (uv_m.x - 0.5) * 0.12, 0.10 + 0.03 * float(i)), vec2(0.002), vec2(0.998))).rgb);
+		}
+		refl = mix(refl, open_sky / 6.0, air * 0.60);
 	}
 	float near_water = 1.0 - smoothstep(6.0, 24.0, eye_distance);
 	refl *= mix(reflect_far, reflect_near, near_water);
+	// Close by and shallow, the eye goes to the stones and not to the picture.
+	if (lake > 0.0) {
+		refl *= mix(1.0, mix(0.42, 1.0, smoothstep(0.25, 1.9, thick_r)), 1.0 - smoothstep(7.0, 20.0, eye_distance));
+	}
 	// No mirror right at the waterline, where the plane meets the ground.
 	float edge = smoothstep(0.0, 0.06, thick);
 	vec3 color = mix(under, refl, fresnel * edge);

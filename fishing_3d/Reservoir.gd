@@ -698,6 +698,13 @@ var _trunks:Array[Vector2]=[]
 ## washed the soil out from between them, thinning up the bank, with small
 ## ones trodden into the path.
 func _scatter_stones(rng:RandomNumberGenerator,stand:FastNoiseLite)->void:
+	var laid:Dictionary=keep('stones',func()->Dictionary:
+		var rows:Array=_soil.bed_stones(_stone_spots(rng,stand),rng)
+		return {'rows':rows,'rng':rng.state})
+	rng.state=laid.rng # Whatever is placed next goes on from there.
+	_soil.stones(self,laid.rows)
+
+func _stone_spots(rng:RandomNumberGenerator,stand:FastNoiseLite)->Array:
 	var rocks:=[Color('86827a'),Color('736f69'),Color('958c7c'),Color('645e55'),Color('857460'),Color('a39a88'),Color('524e49'),Color('8a765f'),Color('6f665c'),Color('b0a896')]
 	var spots:=[]
 	for j in range(-56,56):
@@ -732,8 +739,7 @@ func _scatter_stones(rng:RandomNumberGenerator,stand:FastNoiseLite)->void:
 	spots.append([3.3,41.5,.6,Color('7d776c'),.76])
 	spots.append([2.75,42.35,.66,Color('8b8375'),.76])
 	# None come up through the pier's planks, which lie almost on the yard.
-	spots=spots.filter(func(s:Array)->bool: return absf(s[0])>1.62+s[2]*.6 or s[1]>39.02+s[2]*.6 or s[1]<22.9)
-	_soil.stones(self,spots,rng)
+	return spots.filter(func(s:Array)->bool: return absf(s[0])>1.62+s[2]*.6 or s[1]>39.02+s[2]*.6 or s[1]<22.9)
 
 ## Photoreal tier: the nature kit on the bank, by the "kit" rows in
 ## maps/photoreal/sanbit_reservoir.json (MapBase.waterside_kit). Real reed and
@@ -844,7 +850,9 @@ func _plant_scans(trees,groups:Array)->void:
 			# Stands of tall old trees, middling wood and gaps grown up in
 			# saplings, so the far shore is a skyline and not a hedge.
 			var age:=stand.get_noise_2d(t.origin.x,t.origin.z)+(own-.5)*.5
-			var grown:=lerpf(.62,1.62,smoothstep(-.42,.5,age))
+			var grown:=lerpf(.58,1.62,smoothstep(-.42,.5,age))
+			# Here and there an old one stands clear over all the rest.
+			if fposmod(own*31.7,1.0)>.93 and not id.begins_with('broad'): grown*=1.32
 			if age<-.24: grown=lerpf(.2,.42,fposmod(own*5.77,1.0))
 			# The bank's own birch and maple, among its pines.
 			if k!=1 and k!=3 and stand.get_noise_2d(t.origin.x*2.2+90.0,t.origin.z*2.2)>.2: id='broad_a' if own<.6 else 'broad_b'
@@ -854,6 +862,25 @@ func _plant_scans(trees,groups:Array)->void:
 			if id=='broad_b': tall=minf(tall,6.8)
 			var wide:=lerpf(.9,1.18,fposmod(own*7.31,1.0))
 			poses[id].append(Transform3D(Basis(t.basis.get_rotation_quaternion()).scaled(Vector3(wide,1,wide)*tall),t.origin+Vector3.UP*.22))
+	# Young growth along the water: broadleaf bushes and small firs in clumps,
+	# with open bank between them.
+	var young:=RandomNumberGenerator.new()
+	young.seed=7719
+	for i in 2600:
+		var x:=young.randf_range(-62,62)
+		var z:=young.randf_range(-62,62)
+		var d:float=shore(x,z)
+		var roll:=young.randf()
+		var spun:=young.randf()*TAU
+		var pick:=young.randf()
+		if d<1.3 or d>13.0 or kit_path(x,z) or not kit_clear(x,z,3.0): continue
+		# The stretch by the pier keeps its view of the lake.
+		if z>26.0 and absf(x)<17.0 and d<5.0: continue
+		if stand.get_noise_2d(x*2.6-40.0,z*2.6)<.06+(.16 if d<3.5 else 0.0): continue
+		var tall:=lerpf(.9,3.1,roll*roll)*(1.0 if d>3.5 else .7)
+		var id:='broad_a' if pick<.62 else ('broad_b' if pick<.72 else ('fir_b' if pick<.88 else 'pine_b'))
+		var broad:=lerpf(1.15,1.9,fposmod(pick*7.0,1.0)) if id.begins_with('broad') else 1.1
+		poses[id].append(Transform3D(Basis(Vector3.UP,spun).scaled(Vector3(broad,1,broad)*tall),Vector3(x,height(x,z)-.05,z)))
 	if _soil!=null:
 		for id in poses:
 			for t:Transform3D in poses[id]:
@@ -980,13 +1007,13 @@ func _atmosphere_scan():
 	})
 	# A whole forest casts these shadows: half the map's side draws in a third
 	# of the time, and leaf shade is soft anyway.
-	RenderingServer.directional_shadow_atlas_set_size(4096,true)
+	_shadow_atlas=4096
 	reflection.msaa_3d=Viewport.MSAA_2X
 	# The lake has its own mirror; the renderer's half-size screen reflections
 	# only laid coarse blocks over it.
 	env.ssr_enabled=false
 	# Leaves are cut out per pixel, which SMAA smooths; two samples serve the rest.
-	get_viewport().msaa_3d=Viewport.MSAA_2X
+	_view_msaa=Viewport.MSAA_2X
 	# A wooded valley's water is steeped in leaves: it takes the blue as well as
 	# the red, and shows olive over its shallows instead of a pool's turquoise.
 	water.material_override.set_shader_parameter('absorb',Vector3(.30,.265,.50))
@@ -1000,7 +1027,7 @@ func _atmosphere_scan():
 	ridges(Vector3.ZERO,250.0,-PI*.92,PI*.92,84.0,'3a4744',.75,160,3.0)
 	ridges(Vector3.ZERO,430.0,-PI*.9,PI*.9,158.0,'48586a',.6,160,9.0)
 
-func _ready():
+func build():
 	_seed_construction(45678)
 	if scanned:
 		# A light evening breeze moves the crowns and the reeds on the desktop tier.

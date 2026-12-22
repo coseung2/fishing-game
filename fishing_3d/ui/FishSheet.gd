@@ -101,7 +101,8 @@ func add_control_row(item: String, control: Control, tall := false) -> Control:
 
 func clear_rows() -> void:
 	for child: Node in rows.get_children():
-		child.free()
+		rows.remove_child(child)
+		child.queue_free()
 
 
 ## A block under the lines, for the buttons that act on the fish.
@@ -113,5 +114,6 @@ func add_foot(control: Control) -> Control:
 
 func clear_foot() -> void:
 	for child: Node in foot.get_children():
-		child.free()
+		foot.remove_child(child)
+		child.queue_free()
 	foot.hide()

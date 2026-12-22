@@ -51,6 +51,60 @@ var _sway_mats:={}
 ## tree set and light/fog keys merged into weather(). Empty on the web.
 var look:={}
 func _enter_tree():
+	_learn_look()
+
+## Set once the place has been built.
+var _made:=false
+## How the place wants the view drawn, kept until it is the one being seen.
+var _view_msaa:=-1
+var _shadow_atlas:=0
+
+## Builds the place. It may run on another thread while the place is still
+## outside the scene, so nothing under build() asks for the viewport or for
+## global transforms; entering the scene builds it there and then if nobody
+## has.
+func make()->void:
+	if _made: return
+	_made=true
+	_learn_look()
+	if scanned: bake=preload('res://maps/Baked.gd').for_place(place_id,(get_script() as Script).resource_path)
+	build()
+func build()->void: pass
+
+## A part worked out the same way every time, read from the place's baked file
+## when there is one (maps/Baked.gd). `make` must draw on no random stream that
+## anything after it uses, or hand its state back with the part.
+var bake
+func keep(part:String,make:Callable)->Variant:
+	return bake.keep(part,make) if bake!=null else make.call()
+
+func _ready():
+	make()
+	if _shadow_atlas>0:
+		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
+		RenderingServer.directional_shadow_atlas_set_size(_shadow_atlas,true)
+	var view:=get_viewport()
+	if _view_msaa>=0 and view:
+		view.msaa_3d=_view_msaa as Viewport.MSAA
+		view.screen_space_aa=Viewport.SCREEN_SPACE_AA_SMAA
+
+## A new flock holds whatever was in memory until it is first moved: nothing
+## is drawn of it before that.
+static func unseen(mm:MultiMesh)->void:
+	var buffer:=PackedFloat32Array()
+	buffer.resize(mm.instance_count*(12+(4 if mm.use_colors else 0)+(4 if mm.use_custom_data else 0)))
+	mm.buffer=buffer
+
+## Where a node stands in `top`'s space, in the scene or out of it.
+static func within(node:Node3D,top:Node)->Transform3D:
+	var at:=Transform3D.IDENTITY
+	var n:Node=node
+	while n!=null and n!=top:
+		if n is Node3D: at=(n as Node3D).transform*at
+		n=n.get_parent()
+	return at
+
+func _learn_look():
 	if not scanned or not look.is_empty(): return
 	var path:='res://maps/photoreal/%s.json'%place_id
 	if FileAccess.file_exists(path):
@@ -425,11 +479,43 @@ func ground(cells:int,step:float,diffuse:Texture2D,normal:Texture2D,uv:=.25,ao_s
 			uv=g.get('uv',uv)
 			alt=[b.albedo,b.normal,g.get('alt_uv',.3),g.get('alt_gain',1.0)]
 			arms=[a.arm,b.arm,g.get('saturation',1.0),g.get('gain',1.0)]
+	_ground_step=step
+	_ground_half=cells*.5*step
+	var shape:Array=keep('ground',_ground_shape.bind(cells,step,ao_strength))
+	var mat=StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo=true
+	mat.vertex_color_is_srgb=true
+	mat.albedo_texture=diffuse
+	mat.normal_enabled=true
+	mat.normal_texture=normal
+	mat.uv1_triplanar=true
+	mat.uv1_world_triplanar=true
+	mat.uv1_scale=Vector3.ONE*uv
+	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	if alt.size()>=2:
+		mat=shaded('res://maps/Ground.gdshader',{'main_albedo':diffuse,'main_normal':normal,'main_scale':uv,
+			'alt_albedo':alt[0],'alt_normal':alt[1],'alt_scale':alt[2] if alt.size()>2 else .3,'alt_gain':alt[3] if alt.size()>3 else 1.8})
+	if arms.size()==4:
+		mat.set_shader_parameter('main_arm',arms[0])
+		mat.set_shader_parameter('alt_arm',arms[1])
+		mat.set_shader_parameter('use_arm',true)
+		mat.set_shader_parameter('tint_saturation',arms[2])
+		mat.set_shader_parameter('tint_gain',arms[3])
+	var mesh:=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,shape)
+	var land=draw_mesh(self,mesh,Vector3.ZERO,mat)
+	land.create_trimesh_collision()
+	_land=land
+	_clip_mirror()
+	_shore_ground()
+	return land
+
+## The ground's mesh: its height, smooth normals, and ground_color with the
+## shade of the slopes round it.
+func _ground_shape(cells:int,step:float,ao_strength:float)->Array:
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var half=cells*.5*step
-	_ground_step=step
-	_ground_half=half
 	var row=cells+1
 	var hs=PackedFloat32Array()
 	hs.resize(row*row)
@@ -462,31 +548,7 @@ func ground(cells:int,step:float,diffuse:Texture2D,normal:Texture2D,uv:=.25,ao_s
 			if i>0 and j>0:
 				var t=j*row+i
 				for v in [t-row-1,t-row,t,t-row-1,t,t-1]: st.add_index(v)
-	var mat=StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo=true
-	mat.vertex_color_is_srgb=true
-	mat.albedo_texture=diffuse
-	mat.normal_enabled=true
-	mat.normal_texture=normal
-	mat.uv1_triplanar=true
-	mat.uv1_world_triplanar=true
-	mat.uv1_scale=Vector3.ONE*uv
-	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-	if alt.size()>=2:
-		mat=shaded('res://maps/Ground.gdshader',{'main_albedo':diffuse,'main_normal':normal,'main_scale':uv,
-			'alt_albedo':alt[0],'alt_normal':alt[1],'alt_scale':alt[2] if alt.size()>2 else .3,'alt_gain':alt[3] if alt.size()>3 else 1.8})
-	if arms.size()==4:
-		mat.set_shader_parameter('main_arm',arms[0])
-		mat.set_shader_parameter('alt_arm',arms[1])
-		mat.set_shader_parameter('use_arm',true)
-		mat.set_shader_parameter('tint_saturation',arms[2])
-		mat.set_shader_parameter('tint_gain',arms[3])
-	var land=draw_mesh(self,st.commit(),Vector3.ZERO,mat)
-	land.create_trimesh_collision()
-	_land=land
-	_clip_mirror()
-	_shore_ground()
-	return land
+	return st.commit().surface_get_arrays(0)
 func ground_color(_x,_z)->Color:
 	return Color('8d8a74')
 
@@ -795,13 +857,9 @@ func _photoreal_air(env:Environment,o:Dictionary):
 	sun.directional_shadow_split_2=.17
 	sun.directional_shadow_split_3=.43
 	sun.directional_shadow_blend_splits=true
-	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
-	RenderingServer.directional_shadow_atlas_set_size(8192,true)
+	_shadow_atlas=8192
 	reflection.size=Vector2i(1280,720)
-	var view:=get_viewport()
-	if view:
-		view.msaa_3d=Viewport.MSAA_4X
-		view.screen_space_aa=Viewport.SCREEN_SPACE_AA_SMAA
+	_view_msaa=Viewport.MSAA_4X
 
 ## On the photoreal tier, the ground from two scans: main where ground_color's
 ## alpha is 1, alt where it is 0, with their roughness and occlusion. Returns
@@ -924,7 +982,7 @@ func scenery(id,pos:Vector3,span:float,angle:=0.0,far:=95.0):
 	var bounds=AABB()
 	var first=true
 	for mesh in model_root.find_children('*','MeshInstance3D',true,false):
-		var b=mesh.global_transform*mesh.get_aabb()
+		var b=within(mesh,self)*mesh.get_aabb()
 		bounds=b if first else bounds.merge(b)
 		first=false
 		mesh.visibility_range_end=far
@@ -1255,6 +1313,7 @@ func flock(center:Vector3,radius:float,count:int,size:=1.0,color:=Color('ececea'
 	mm.use_custom_data=true
 	mm.mesh=st.commit()
 	mm.instance_count=count
+	unseen(mm)
 	var node=MultiMeshInstance3D.new()
 	node.multimesh=mm
 	node.material_override=shaded('res://maps/Gull.gdshader',{'color':color,'tips':tips,'beat_rate':beat_rate})
@@ -1768,8 +1827,8 @@ func boat(kind:String,trim:='2f5f9e')->Node3D:
 				bulb.height=.26
 				draw_mesh(root,bulb,Vector3(x,4.25,.3),glow('fff3d6',.6))
 			# Fishing flags (pungeogi) streaming from the mast.
-			flag(Vector3(0,5.7,.3),0.0,Vector2(1.1,.7),Color('d8262c'),Color('f2d23a'),4.0).reparent(root)
-			flag(Vector3(0,4.9,.3),PI,Vector2(.9,.55),Color('1f5bb5'),Color('2f9e5a'),2.0).reparent(root)
+			flag(Vector3(0,5.7,.3),0.0,Vector2(1.1,.7),Color('d8262c'),Color('f2d23a'),4.0).reparent(root,false)
+			flag(Vector3(0,4.9,.3),PI,Vector2(.9,.55),Color('1f5bb5'),Color('2f9e5a'),2.0).reparent(root,false)
 			for z in [-1.8,-.4,3.2]:
 				var tyre=TorusMesh.new()
 				tyre.inner_radius=.18

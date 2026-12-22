@@ -1,21 +1,24 @@
 shader_type spatial;
 // renderer: forward_plus
 // Fallen leaves (understory.py's litter): every leaf lies on the ground's own
-// relief under it, and each has dried to its own colour.
+// relief under it, and each has dried to its own colour. Vertex colour: r how
+// open to the sky that point of the leaf is, b the leaf's own number.
 render_mode cull_disabled;
 global uniform float rain_wet; // 0 dry, 1 soaked: WeatherLook.gd
 #include "res://maps/photoreal/GroundRelief.gdshaderinc"
 uniform sampler2D colour : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 varying flat vec2 own;
+varying float open;
 
 float rand(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 
 void vertex() {
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float size = length(MODEL_MATRIX[1].xyz);
-	at.y = ground_base(at.xz) + 0.006 + ground_lift(at.xz, 3.0) + VERTEX.y * size * 0.75;
+	at.y = ground_base(at.xz) + 0.006 + ground_lift(at.xz, 3.0) + VERTEX.y * size;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(at, 1.0)).xyz;
+	open = COLOR.r;
 	own = vec2(COLOR.b, rand(floor(MODEL_MATRIX[3].xz * 9.0)));
 }
 
@@ -29,11 +32,21 @@ void fragment() {
 	vec3 dry = mix(vec3(0.20, 0.115, 0.06), vec3(0.40, 0.27, 0.15), fract(pick * 7.7));
 	dry = mix(dry, vec3(0.62, 0.40, 0.12), step(0.86, pick));
 	dry = mix(dry, vec3(0.47, 0.13, 0.06), step(0.96, pick));
-	ALBEDO = dry * (light * 1.5 + 0.16);
-	BACKLIGHT = ALBEDO * 0.35;
+	// Some have bleached, some lie wet and dark; undersides are paler.
+	dry *= mix(0.62, 1.35, fract(pick * 13.3));
+	if (!FRONT_FACING) dry = mix(dry, vec3(dot(dry, vec3(0.34))), 0.3) * 1.25;
+	// Its rim stands in the light, and its hollows in its own and its
+	// neighbours' shade.
+	float shade = mix(0.52, 1.0, smoothstep(0.25, 0.75, open));
+	ALBEDO = dry * (light * 1.7 + 0.12) * shade;
+	BACKLIGHT = ALBEDO * 0.5;
+	AO = shade;
+	AO_LIGHT_AFFECT = 0.15;
 	ROUGHNESS = 0.8;
 	SPECULAR = 0.25;
 	NORMAL_MAP = texture(relief, UV).rgb;
+	// Thin: a curl turned from the sky still takes some of its light.
+	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.45));
 	ALBEDO *= mix(1.0, 0.66, rain_wet);
 	ROUGHNESS = mix(ROUGHNESS, 0.35, rain_wet);
 }

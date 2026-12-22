@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: (?m)^AQUARIUM_TANKS_TRIAL: 68 checks, 0 failures$
+## CI: (?m)^AQUARIUM_TANKS_TRIAL: 70 checks, 0 failures$
 ## The row of tanks: which fish lives where, what is written, and moving
 ## through them with keys, wheel, drag and buttons. Real Lake, throwaway saves.
 const Tanks := preload("res://scripts/aquarium/AquariumTanks.gd")
@@ -163,6 +163,19 @@ func _button(which: MouseButton, down: bool, at: Vector2) -> void:
 	root.push_input(e, true)
 
 
+## Clicks the button under `box` whose words begin with `words`.
+func _press(box: Node, words: String) -> void:
+	for button: Button in box.find_children("*", "Button", true, false):
+		if button.is_visible_in_tree() and button.text.begins_with(words):
+			var at := button.get_global_rect().get_center()
+			_button(MOUSE_BUTTON_LEFT, true, at)
+			await process_frame
+			_button(MOUSE_BUTTON_LEFT, false, at)
+			await process_frame
+			return
+	check(false, "a button that says " + words)
+
+
 func _drag(from: Vector2, to: Vector2) -> void:
 	_button(MOUSE_BUTTON_LEFT, true, from)
 	for i in 6:
@@ -294,6 +307,22 @@ func _screen() -> void:
 	check(aquarium.mode == &"name", "the name panel")
 	_key(KEY_ESCAPE)
 	check(aquarium.mode == &"row" and lake.screen == "tank", "Esc closes only the panel")
+	# The panel's and the card's own buttons, really pressed: each takes itself
+	# off the screen while its press is still being told.
+	aquarium.open_rename()
+	await process_frame
+	await process_frame
+	await _press(aquarium._panel, "취소")
+	check(aquarium.mode == &"row" and aquarium._panel == null, "its own button closes the panel")
+	aquarium.open_fish()
+	await process_frame
+	await process_frame
+	var moving: String = aquarium._picked
+	await _press(aquarium._card, "3번 수조")
+	check(aquarium.shown().tanks[2].fish.any(func(e): return e.key == moving) and aquarium._picked != moving, "the card's own button moves the fish")
+	aquarium.undo_move()
+	_key(KEY_ESCAPE)
+	aquarium.settle()
 	aquarium.rename_tank("물풀 방")
 	check(aquarium._name_line.text == "물풀 방", "the plate shows the new name")
 	aquarium.add_tank()

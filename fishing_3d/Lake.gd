@@ -10,6 +10,14 @@ var _ambience:={}
 var _travel_audio_rng := RandomNumberGenerator.new()
 var _travel_to:=''
 var _travel_at:=0
+## The next place, building on its own thread while this one is still shown
+## (Forward+; elsewhere travel() builds it on the spot).
+var _ahead=null
+var _ahead_id:=''
+var _ahead_work:Thread
+## Start fishing as soon as it is ready: the player has already asked to.
+var _start_when_ready:=false
+var _start_click:=false
 ## The picker was opened from the sign by the dock, not by Esc.
 var _from_sign:=false
 var sign_prompt
@@ -700,8 +708,43 @@ func refresh_picker() -> void:
 
 ## Leaves the title or pause screen for the water, at the chosen place.
 func start_from_title(capture_click:=false) -> void:
-	if _travel_to!='': travel(_travel_to)
+	if _travel_to!='':
+		if _builds_ahead() and _travel_to!=map_id:
+			_start_when_ready=true
+			_start_click=capture_click
+			_travel_at=0
+			status.text='%s로 가는 중' % MapCatalog.find(_travel_to).title
+			return
+		travel(_travel_to)
 	menu('play',capture_click)
+
+func _builds_ahead() -> bool:
+	return preload('res://maps/Fidelity.gd').photoreal()
+
+## Each frame: starts on the chosen place, and moves there once it is built.
+func _tend_travel() -> void:
+	if _ahead!=null:
+		if _ahead_work.is_alive(): return
+		_ahead_work.wait_to_finish()
+		if _ahead_id!=_travel_to: # Another card was turned up meanwhile.
+			_ahead.free()
+			_ahead=null
+	if _travel_to=='' or screen not in ['intro','pause'] or Time.get_ticks_msec()<_travel_at: return
+	if _ahead==null and _builds_ahead() and _travel_to!=map_id:
+		_ahead_id=_travel_to
+		_ahead=MapCatalog.create(_ahead_id)
+		_ahead_work=Thread.new()
+		_ahead_work.start(_ahead.make)
+		return
+	var there:=travel(_travel_to)
+	if _start_when_ready:
+		_start_when_ready=false
+		if there: menu('play',_start_click)
+
+func _drop_ahead() -> void:
+	if _ahead_work!=null and _ahead_work.is_started(): _ahead_work.wait_to_finish()
+	if _ahead!=null: _ahead.free()
+	_ahead=null
 
 ## The catch log, or why it is not kept (O, or the corner button).
 func open_log() -> void:
@@ -1570,6 +1613,7 @@ func _notification(what):
 		if audible: set_audio(false)
 
 func _exit_tree():
+	_drop_ahead()
 	pointer.stop()
 
 func _physics_process(dt):
@@ -1619,8 +1663,7 @@ func _physics_process(dt):
 	_tick_conditions(dt)
 	_next_later_notice()
 func _process(_dt):
-	if _travel_to!='' and screen in ['intro','pause'] and Time.get_ticks_msec()>=_travel_at:
-		travel(_travel_to)
+	_tend_travel()
 	if screen in ['intro','shop','pause'] and (_shop_recovery_due or not _shop_recovery.is_empty()) and Time.get_ticks_msec()>=_shop_next_replay_msec:
 		_shop_next_replay_msec=Time.get_ticks_msec()+120
 		_step_shop_recovery()
@@ -1782,8 +1825,8 @@ func travel(id: String) -> bool:
 	_reset_hand()
 	f.cancel()
 	var shadows: bool=w.sun.shadow_enabled
-	# Free the old place before building the new one, so a single-threaded
-	# web build never holds two worlds at once.
+	# The old place goes before a new one is built here; one built ahead is
+	# ready to step into.
 	var retired_sanbit := _sanbit_weather_world()
 	if retired_sanbit!=null:
 		retired_sanbit.retire_sanbit_weather()
@@ -1791,7 +1834,8 @@ func travel(id: String) -> bool:
 	remove_child(old)
 	old.free()
 	# The factory installs a private construction stream before _ready.
-	w=MapCatalog.create(id)
+	w=_ahead if _ahead!=null and _ahead_id==id and not _ahead_work.is_started() else MapCatalog.create(id)
+	_ahead=null if w==_ahead else _ahead
 	map_id=id
 	add_child(w)
 	move_child(w,0)

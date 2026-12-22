@@ -65,20 +65,51 @@ func _work() -> void:
 		await RenderingServer.frame_post_draw
 		if not is_inside_tree():
 			return
-		var image := _view.get_texture().get_image()
-		fish.free()
+		var raw: PackedByteArray = await _taken()
+		fish.queue_free()
 		kept.clear()
-		if image != null and not image.is_empty():
-			image = _cropped(image)
-			image.fix_alpha_edges()
-			image.resize(maxi(1, image.get_width() / 2), maxi(1, image.get_height() / 2), Image.INTERPOLATE_BILINEAR)
+		if not is_inside_tree():
+			return
+		var finished: Array = []
+		var trim := WorkerThreadPool.add_task(func() -> void: finished.append(_trimmed(raw)))
+		while not WorkerThreadPool.is_task_completed(trim):
+			await get_tree().process_frame
+		WorkerThreadPool.wait_for_task_completion(trim)
+		if not is_inside_tree():
+			return
+		if finished[0] != null:
 			if _made.size() >= MOST:
 				_made.erase(_made.keys()[0])
-			image.generate_mipmaps()
-			_made[job[0]] = ImageTexture.create_from_image(image)
+			_made[job[0]] = ImageTexture.create_from_image(finished[0])
 		_queue.pop_front()
 		ready_for.emit(job[0])
 	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+
+## The view as it was last drawn. The graphics card hands it over a few frames
+## later, when it gets to it; waiting on the spot would hold the whole game up.
+func _taken() -> PackedByteArray:
+	var got: Array[PackedByteArray] = []
+	var drawn := RenderingServer.texture_get_rd_texture(_view.get_texture().get_rid())
+	var device := RenderingServer.get_rendering_device()
+	if device == null or device.texture_get_data_async(drawn, 0, func(data: PackedByteArray) -> void: got.append(data)) != OK:
+		return PackedByteArray()
+	while got.is_empty():
+		await get_tree().process_frame
+		if not is_inside_tree():
+			break
+	return got[0] if not got.is_empty() else PackedByteArray()
+
+
+## Cut out, halved and given its smaller sizes; runs off the main thread.
+static func _trimmed(raw: PackedByteArray) -> Image:
+	if raw.size() != SIZE.x * SIZE.y * 4:
+		return null
+	var image := _cropped(Image.create_from_data(SIZE.x, SIZE.y, false, Image.FORMAT_RGBA8, raw))
+	image.fix_alpha_edges()
+	image.resize(maxi(1, image.get_width() / 2), maxi(1, image.get_height() / 2), Image.INTERPOLATE_BILINEAR)
+	image.generate_mipmaps()
+	return image
 
 
 ## Only the fish, with 4% of its size kept as breathing room.

@@ -93,7 +93,7 @@ func ambience()->Dictionary:
 
 var _trunks:PackedVector3Array=PackedVector3Array()
 
-func _ready():
+func build():
 	Props.bind_place(self,PAINTS)
 	_seed_construction(6015)
 	set_wind(Vector2(-1,.2),.22)

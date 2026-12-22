@@ -82,7 +82,7 @@ func ambience()->Dictionary:
 	return {'birds':-26.0,'wind':-17.0,'shore':-8.0,
 		'birds_stream':'res://maps/audio/gulls.ogg','shore_stream':'res://maps/audio/lapping.ogg'}
 
-func _ready():
+func build():
 	# Photoreal tier: the place's look.paint/surface already cover the quay,
 	# shed and boats; binding the place lets the shared props use its paint
 	# keys and the prop scans for the flat metal they add.

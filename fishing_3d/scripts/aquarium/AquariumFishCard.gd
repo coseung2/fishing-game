@@ -68,7 +68,8 @@ func show_fish(known: Dictionary, texture: Texture2D) -> void:
 ## `shown` is the layout; the fish's own tank is left out.
 func show_places(shown: Dictionary, here: int, editable: bool) -> void:
 	for child: Node in places.get_children():
-		child.free()
+		places.remove_child(child) # Perhaps the very button being pressed.
+		child.queue_free()
 	for i: int in shown.tanks.size():
 		if i == here:
 			continue

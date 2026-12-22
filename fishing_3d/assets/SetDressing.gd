@@ -17,7 +17,7 @@ func model(id,x,y,z,span,angle=0.0):
 	var bounds=AABB()
 	var first=true
 	for mesh in model_root.find_children('*','MeshInstance3D',true,false):
-		var box=mesh.global_transform*mesh.get_aabb()
+		var box=preload('res://maps/MapBase.gd').within(mesh,world)*mesh.get_aabb()
 		bounds=box if first else bounds.merge(box)
 		first=false
 		mesh.visibility_range_end=55 if span<1.1 else 95

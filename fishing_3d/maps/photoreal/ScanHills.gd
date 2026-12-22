@@ -12,6 +12,31 @@ static func ready(name: String) -> bool:
 ## edge: half the side of the place's own square ground, whose height(x, z)
 ## the hills meet along its border.
 static func build(world, name: String, edge: float, sink := 0.0, trees_to := 470.0, seed_value := 7) -> void:
+	var shaped: Dictionary = world.keep('hills', _shape.bind(world, name, edge, sink, trees_to, seed_value))
+	var mat := ShaderMaterial.new()
+	mat.shader = load('res://maps/photoreal/ForestHill.gdshader')
+	mat.set_shader_parameter('litter', Fidelity.scan('forest_leaves_02').albedo)
+	mat.set_shader_parameter('trees_end', trees_to)
+	for piece in shaped.pieces:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = piece[2]
+		arrays[Mesh.ARRAY_NORMAL] = piece[3]
+		arrays[Mesh.ARRAY_INDEX] = piece[4]
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var land := MeshInstance3D.new()
+		land.mesh = mesh
+		land.material_override = mat
+		land.name = 'ScanHill_%d_%d' % [piece[0], piece[1]]
+		land.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(land)
+	world.view_far = maxf(world.view_far, shaped.reach)
+	load('res://maps/photoreal/ScanTrees.gd').plant_far(world, shaped.trees, {'broad_a': .7, 'broad_b': .6})
+
+
+## The hills' ground in pieces and the trees on them (maps/Baked.gd keeps it).
+static func _shape(world, name: String, edge: float, sink: float, trees_to: float, seed_value: int) -> Dictionary:
 	var meta: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Fidelity.DIR + name + '_dem.json'))
 	var raw := FileAccess.get_file_as_bytes(Fidelity.DIR + name + '_dem.bin')
 	var n := int(meta.grid)
@@ -41,10 +66,7 @@ static func build(world, name: String, edge: float, sink := 0.0, trees_to := 470
 			var dx := (hs[j * n + mini(i + 1, n - 1)] - hs[j * n + maxi(i - 1, 0)]) / (2.0 * cell)
 			var dz := (hs[mini(j + 1, n - 1) * n + i] - hs[maxi(j - 1, 0) * n + i]) / (2.0 * cell)
 			nrm[k] = Vector3(-dx, 1, -dz).normalized()
-	var mat := ShaderMaterial.new()
-	mat.shader = load('res://maps/photoreal/ForestHill.gdshader')
-	mat.set_shader_parameter('litter', Fidelity.scan('forest_leaves_02').albedo)
-	mat.set_shader_parameter('trees_end', trees_to)
+	var pieces := []
 	# In pieces, so the hills behind the eye are not drawn.
 	var chunk := 96
 	for cj in range(0, n - 1, chunk):
@@ -65,24 +87,11 @@ static func build(world, name: String, edge: float, sink := 0.0, trees_to := 470
 					var a := j * w + i
 					idx.append_array([a, a + 1, a + w, a + 1, a + w + 1, a + w])
 			if idx.is_empty(): continue
-			var arrays := []
-			arrays.resize(Mesh.ARRAY_MAX)
-			arrays[Mesh.ARRAY_VERTEX] = p
-			arrays[Mesh.ARRAY_NORMAL] = q
-			arrays[Mesh.ARRAY_INDEX] = idx
-			var mesh := ArrayMesh.new()
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-			var land := MeshInstance3D.new()
-			land.mesh = mesh
-			land.material_override = mat
-			land.name = 'ScanHill_%d_%d' % [ci / chunk, cj / chunk]
-			land.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			world.add_child(land)
-	world.view_far = maxf(world.view_far, mid * cell * 1.45)
-	_wood(world, hs, n, cell, edge, trees_to, seed_value)
+			pieces.append([ci / chunk, cj / chunk, p, q, idx])
+	return {'pieces': pieces, 'reach': mid * cell * 1.45, 'trees': _wood(hs, n, cell, edge, trees_to, seed_value)}
 
 
-static func _wood(world, hs: PackedFloat32Array, n: int, cell: float, edge: float, reach: float, seed_value: int) -> void:
+static func _wood(hs: PackedFloat32Array, n: int, cell: float, edge: float, reach: float, seed_value: int) -> Array:
 	var trees = load('res://maps/photoreal/ScanTrees.gd')
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
@@ -112,4 +121,4 @@ static func _wood(world, hs: PackedFloat32Array, n: int, cell: float, edge: floa
 		var id := 'broad_a' if leafy > .2 else ('broad_b' if leafy > .1 else ('fir_a' if leafy < -.22 else ('fir_b' if leafy < -.12 else ('pine_a' if rng.randf() < .6 else 'pine_b'))))
 		var tall := rng.randf_range(8.0, 12.5) if id.begins_with('broad') else rng.randf_range(10.0, 19.0)
 		poses[id].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(rng.randf_range(.9, 1.2), 1, rng.randf_range(.9, 1.2)) * tall), Vector3(x, h - .4, z)))
-	trees.plant_far(world, poses, {'broad_a': .7, 'broad_b': .6})
+	return trees.far_rows(poses)

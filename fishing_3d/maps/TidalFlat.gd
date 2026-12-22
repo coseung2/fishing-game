@@ -111,7 +111,7 @@ func ambience()->Dictionary:
 	return {'birds':-22.0,'wind':-20.0,'shore':-14.0,
 		'birds_stream':'res://maps/audio/gulls.ogg','shore_stream':'res://maps/audio/lapping.ogg'}
 
-func _ready():
+func build():
 	Props.bind_place(self,PAINTS)
 	_seed_construction(52101)
 	set_wind(Vector2(.7,.7),.45)

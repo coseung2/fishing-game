@@ -450,6 +450,15 @@ func test_every_page() -> void:
 	click(shown._filters[&"tank"])
 	check(shown.filter == &"tank" and shown._rows == Array(range(0, catalog.size(), 9), TYPE_INT, &"", null),
 		"the aquarium filter keeps only fish kept in a tank")
+	# With nothing to show, the last filter's fish go and a line says why.
+	var kept: Dictionary = shown._in_tank.duplicate()
+	shown._in_tank.clear()
+	click(shown._filters[&"all"])
+	check(shown._grid.get_child_count() == 15, "all fish again")
+	click(shown._filters[&"tank"])
+	check(shown._rows.is_empty() and shown._grid.get_child_count() == 0 and shown._empty.visible
+		and not shown._empty.text.is_empty() and shown._page_text.text == "1 / 1" and shown._next.disabled, "an empty filter clears the page")
+	shown._in_tank = kept
 	shown.show_filter(&"all")
 	var tallest := 0.0
 	var clipped := ""

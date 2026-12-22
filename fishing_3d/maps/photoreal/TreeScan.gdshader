@@ -34,6 +34,9 @@ uniform float pruned = 0.0;
 uniform float gaps = 0.0;
 varying float sky;
 varying flat vec2 own;
+// 1 for trees that stand in a wood.
+uniform float wooded = 0.0;
+varying float rise;
 varying float lift;
 varying vec3 sky_up;
 
@@ -53,6 +56,7 @@ void vertex() {
 	sky_up = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 	float along = clamp(VERTEX.y / piece_height, 0.0, 1.0);
 	float tall = piece_height * length(MODEL_MATRIX[1].xyz);
+	rise = along;
 	vec2 push = wind_sway(root, tall, TIME, stiffness) * along * along * tall * bend;
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float g = wind_gust(root, TIME);
@@ -95,6 +99,9 @@ void fragment() {
 		base = mix(base, autumn, turn * 0.85);
 	}
 	base *= 0.84 + 0.32 * COLOR.b;
+	// No two trees are the same green, and a wood is dark under its lit tops.
+	base *= mix(0.68, 1.26, fract(own.x * 7.31 + own.y * 3.7));
+	base *= mix(1.0, mix(0.52, 1.08, smoothstep(0.05, 0.75, rise)), wooded);
 	BACKLIGHT = base * vec3(1.05, 1.1, 0.45) * green * mix(0.45, 1.0, open);
 	ROUGHNESS = 0.74;
 	SPECULAR = 0.2;

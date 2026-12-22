@@ -77,6 +77,7 @@ static func meshes(world, id: String, turning := 0.0) -> Array:
 					m.set_shader_parameter('tint_b', Color(spec.tint[1]))
 					m.set_shader_parameter('gain', spec.gain)
 					m.set_shader_parameter('turning', turning)
+					m.set_shader_parameter('wooded', 1.0)
 					m.set_shader_parameter('pruned', spec.get('pruned', 0.0))
 					if spec.has('turned'):
 						m.set_shader_parameter('turned_a', Color(spec.turned[0]))
@@ -175,16 +176,41 @@ static func plant(world, poses: Dictionary, turning := {}) -> void:
 			below.material_override = _mirrored(world, set_[2])
 
 
-## Trees no one walks among: the far mesh alone, in wide tiles.
-static func plant_far(world, poses: Dictionary, turning := {}) -> void:
+## Trees no one walks among, by wide tile: [id, tile, middle, count, MultiMesh
+## buffer]. poses as in plant().
+static func far_rows(poses: Dictionary) -> Array:
+	var rows := []
 	for id: String in poses:
-		if poses[id].is_empty(): continue
-		var set_: Array = meshes(world, id, turning.get(id, 0.0))
+		var unit := 1.0 / height(id)
 		var cells := _tiles(poses[id], FAR_TILE)
 		for c: Vector2i in cells:
 			var at := Vector3((c.x + .5) * FAR_TILE, cells[c][0].origin.y, (c.y + .5) * FAR_TILE)
-			var close := Vector2(at.x, at.z).length() < HILL
-			var node := _batch(world, set_[2 if close else 3], cells[c], at, 1.0 / height(id), 'ScanTreeFar_%s_%d_%d' % [id, c.x, c.y])
-			# The lake never mirrors the farthest hills' trees over the near ones.
-			if Vector2(at.x, at.z).length() > MIRRORED: node.layers = EYE_LAYER
-			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var buffer := PackedFloat32Array()
+			for t: Transform3D in cells[c]:
+				var b := t.basis * unit
+				var o := t.origin - at
+				buffer.append_array([b.x.x, b.y.x, b.z.x, o.x, b.x.y, b.y.y, b.z.y, o.y, b.x.z, b.y.z, b.z.z, o.z])
+			rows.append([id, c, at, cells[c].size(), buffer])
+	return rows
+
+
+## Draws far_rows(): the far mesh alone.
+static func plant_far(world, rows: Array, turning := {}) -> void:
+	for row in rows:
+		var id: String = row[0]
+		var at: Vector3 = row[2]
+		var set_: Array = meshes(world, id, turning.get(id, 0.0))
+		var away := Vector2(at.x, at.z).length()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = set_[2 if away < HILL else 3]
+		mm.instance_count = row[3]
+		mm.buffer = row[4]
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = mm
+		node.position = at
+		node.name = 'ScanTreeFar_%s_%d_%d' % [id, row[1].x, row[1].y]
+		# The lake never mirrors the farthest hills' trees over the near ones.
+		if away > MIRRORED: node.layers = EYE_LAYER
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(node)

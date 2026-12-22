@@ -249,6 +249,7 @@ func _many(mesh: Mesh, count: int, reach: float, layers := 2) -> MultiMeshInstan
 	mm.use_custom_data = true
 	mm.mesh = mesh
 	mm.instance_count = count
+	world.unseen(mm)
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = mm
 	node.layers = layers # Out of the lake's mirror (layer 1) unless asked.

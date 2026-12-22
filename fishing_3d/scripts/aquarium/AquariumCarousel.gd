@@ -195,6 +195,25 @@ func go(step: int) -> void:
 
 # --- Screen -------------------------------------------------------------------
 
+## Builds the room and draws it for a few frames while something covers the
+## screen, so the first visit opens at once. The caller puts its camera back.
+func rehearse() -> void:
+	if _active:
+		return
+	Presentation.shut_out_daylight(_world.call())
+	room.set_active(true)
+	_show(_index, false)
+	room.look(ROW, true)
+	_ui.visible = true
+	_camera.current = true
+	for i in 4:
+		await get_tree().process_frame
+	if not _active:
+		_camera.current = false
+		_ui.visible = false
+		room.set_active(false)
+
+
 func set_active(active: bool) -> void:
 	if active == _active:
 		if active:
@@ -719,7 +738,8 @@ func _fill_tray() -> void:
 	var keys := _keys()
 	if _tray.get_children().map(func(b: Node) -> String: return b.get_meta(&"key")) != keys:
 		for child: Node in _tray.get_children():
-			child.free()
+			_tray.remove_child(child)
+			child.queue_free()
 		for entry: Dictionary in _shown.tanks[_index].fish:
 			var button := Button.new()
 			button.set_meta(&"key", entry.key)
@@ -779,7 +799,9 @@ func _open_panel(kind: StringName, title: String) -> VBoxContainer:
 
 func _close_panel() -> void:
 	if is_instance_valid(_panel):
-		_panel.free()
+		# The button that asked for this may still be sending its signal.
+		_panel_holder.remove_child(_panel)
+		_panel.queue_free()
 	_panel = null
 	room.make_way(false)
 	if mode in [NAME, REMOVE]:
@@ -853,7 +875,9 @@ func _button(text: String, action: Callable, width := 0.0, sheet := "wood") -> B
 ## A pointer press should not leave the next Enter pressing the same button.
 func _release_after_point(event: InputEvent, button: Button) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		button.release_focus.call_deferred()
+		(func() -> void:
+			# Its press may have taken it off the screen.
+			if is_instance_valid(button) and button.is_inside_tree(): button.release_focus()).call_deferred()
 
 
 func _build_ui() -> void:

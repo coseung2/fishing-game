@@ -108,7 +108,7 @@ cd tools/scenery/nature; npm ci --ignore-scripts; npm run bake
 
 1. `scan_trees.py`: 잔가지 인스턴스를 되찾아 아틀라스와 카드 배열(`.npz`)을 만든다.
 2. `assemble.py`(Blender): 줄기를 거리별로 줄이고 카드를 합쳐 나무 GLB를 낸다.
-3. `understory.py`·`rocks.py`(Blender), `textures.py`: 하층 식생·낙엽·바위·조약돌과 그 텍스처.
+3. `understory.py`·`litter.py`·`rocks.py`(Blender), `textures.py`: 하층 식생·낙엽·바위·조약돌과 그 텍스처.
 4. `../hills_bake.py`: 침식 산줄기.
 
 게임에서는 `maps/photoreal/ScanTrees.gd`(나무), `ScanCover.gd`(하층 식생·바위), `ScanHills.gd`(산줄기)가 깐다. 나무는 27 m와 92 m에서 가벼운 메시로 바뀌고, 그림자와 수면 반사에는 따로 가벼운 메시를 쓴다. 다른 장소로 넓힐 때는 이 세 파일을 그대로 부른다.

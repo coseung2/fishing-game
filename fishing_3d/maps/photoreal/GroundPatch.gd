@@ -174,9 +174,8 @@ func level(x: float, z: float) -> float:
 	return a + w * (_heights[i + _row] - a) + u * (d - _heights[i + _row])
 
 
-## Beds loose stones. spots: [x, z, length in metres, colour, how deep 0..1].
-## Call it once with them all.
-func stones(world, spots: Array, rng: RandomNumberGenerator) -> void:
+## The loose stones' scanned forms, [near, middle, far] each.
+func _cobbles() -> Array:
 	var scene: Node = load(COBBLES).instantiate()
 	var wear := []
 	for id in ['namaqualand_stones_01', 'namaqualand_rocks_01']:
@@ -198,6 +197,14 @@ func stones(world, spots: Array, rng: RandomNumberGenerator) -> void:
 		if set_.size() < 3: break
 		kinds.append(set_)
 	scene.free()
+	return kinds
+
+
+## Where loose stones lie, by tile: [form, middle, count, MultiMesh buffer].
+## spots: [x, z, length in metres, colour, how deep 0..1].
+func bed_stones(spots: Array, rng: RandomNumberGenerator) -> Array:
+	var kinds := _cobbles()
+	var rows := []
 	var tiles := {}
 	for s in spots:
 		var c := Vector3i(floori(s[0] / TILE), 0, floori(s[1] / TILE))
@@ -211,22 +218,32 @@ func stones(world, spots: Array, rng: RandomNumberGenerator) -> void:
 		var list: Array = tiles[c]
 		var middle := Vector3((c.x + .5) * TILE, 0, (c.z + .5) * TILE)
 		middle.y = level(middle.x, middle.z)
-		var poses: Array[Transform3D] = []
+		var buffer := PackedFloat32Array()
 		for s in list:
 			var up := (_normals[_cell(s[0], s[1])] + Vector3(rng.randfn(0, .13), 0, rng.randfn(0, .13))).normalized()
 			var flat := rng.randf_range(.72, 1.15)
 			var b := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, rng.randf() * TAU)
 			b = b.scaled_local(Vector3(1, flat, rng.randf_range(.78, 1.1)) * float(s[2]))
-			poses.append(Transform3D(b, Vector3(s[0], level(s[0], s[1]) + s[2] * thick * flat * (.5 - s[4]), s[1]) - middle))
+			var o := Vector3(s[0], level(s[0], s[1]) + s[2] * thick * flat * (.5 - s[4]), s[1]) - middle
+			var dye: Color = s[3]
+			buffer.append_array([b.x.x, b.y.x, b.z.x, o.x, b.x.y, b.y.y, b.z.y, o.y, b.x.z, b.y.z, b.z.z, o.z, dye.r, dye.g, dye.b, dye.a])
+		rows.append([c.y, middle, list.size(), buffer])
+	return rows
+
+
+## Draws loose stones that bed_stones() has laid. Call it once with them all.
+func stones(world, rows: Array) -> void:
+	var kinds := _cobbles()
+	for row in rows:
+		var set_: Array = kinds[row[0]]
+		var middle: Vector3 = row[1]
 		for l in 4:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_colors = true
 			mm.mesh = set_[mini(l, 2)] if l < 3 else set_[1]
-			mm.instance_count = poses.size()
-			for i in poses.size():
-				mm.set_instance_transform(i, poses[i])
-				mm.set_instance_color(i, list[i][3])
+			mm.instance_count = row[2]
+			mm.buffer = row[3]
 			var node := MultiMeshInstance3D.new()
 			node.multimesh = mm
 			node.position = middle
