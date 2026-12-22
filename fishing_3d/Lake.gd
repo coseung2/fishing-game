@@ -1703,7 +1703,7 @@ func _physics_process(dt):
 	gear.light_up(chemlight())
 	gear.update_gear(f, dt)
 	camp.tick(dt)
-	landing.follow()
+	landing.follow(dt)
 	expire-=dt
 	_tick_conditions(dt)
 	_next_later_notice()

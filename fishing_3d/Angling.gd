@@ -47,6 +47,37 @@ const POWER_CAST := 1.3
 var power_cast:=false
 func power_limit() -> float: return POWER_CAST if power_cast else 1.0
 var initial=0.0
+const TugFight=preload('res://scripts/fishing/TugFight.gd')
+const TugGauge=preload('res://scripts/fishing/TugGauge.gd')
+const FirstLesson=preload('res://scripts/fishing/FirstLesson.gd')
+## Opt-in experiment: a continuous tug of war instead of the timed fight.
+## Off by default; on with the user argument --tug-fight (after "--" or
+## "++" on the command line) or when a tool or test sets it. While it is on,
+## a bite is struck the same way whenever it is pressed, the left button
+## reels and raises the rod, the right button lifts the rod, the wheel sets
+## the drag, and only the bottom gauge (TugGauge) is drawn during the fight.
+var tug_mode:=false:
+	set(on):
+		tug_mode=on
+		FirstLesson.set_tug(on)
+## The fight now on in tug mode (TugFight), or null.
+var tug=null
+## Seed of the next tug fight; -1 draws one.
+var tug_seed:=-1
+## Length of the next hooked fish in tug mode, for preview tools; 0 rolls it.
+var tug_length_cm:=0.0
+## The drag the reel is set to, kept from fight to fight.
+var tug_drag:=TugFight.DRAG_DEFAULT
+var _tug_wheel:=0
+var _tug_gauge:Node=null
+## Metres the cast went out, where the fight starts.
+var _tug_cast_m:=0.0
+const TUG_LOST:={'line_break':'줄이 끊어졌어요','hook_pulled':'바늘이 빠졌어요',
+	'slack_off':'줄이 느슨해져 놓쳤어요','spool_out':'스풀 줄이 다 풀렸어요'}
+
+func _ready() -> void:
+	if OS.get_cmdline_user_args().has('--tug-fight'):
+		tug_mode=true
 ## Optional wallet adapter. Legacy callers still pick bait the old way and
 ## use the starter line. Only accepted launches may ask the wallet to spend.
 func set_cast_resolver(resolver: Callable) -> void:
@@ -233,6 +264,24 @@ func _unhandled_input(e: InputEvent) -> void:
 	if cycle_rig():
 		get_viewport().set_input_as_handled()
 
+## The wheel sets the drag while a tug fight is on: up tightens, down
+## loosens. Taken before the GUI, so a button under the cursor cannot eat it.
+func _input(e: InputEvent) -> void:
+	_tug_wheel_input(e)
+
+func _tug_wheel_input(e: InputEvent) -> bool:
+	var wheel:=e as InputEventMouseButton
+	if wheel==null or not wheel.pressed or tug==null or phase!='fight':
+		return false
+	if wheel.button_index!=MOUSE_BUTTON_WHEEL_UP and wheel.button_index!=MOUSE_BUTTON_WHEEL_DOWN:
+		return false
+	var host:=get_parent()
+	if host==null or host.get('screen')!='play':
+		return false
+	_tug_wheel+=1 if wheel.button_index==MOUSE_BUTTON_WHEEL_UP else -1
+	get_viewport().set_input_as_handled()
+	return true
+
 ## The bite bait for this cast, and the rig it is fished on. A lure rig
 ## replaces a free bait choice; a bait the shop handed out stays, so a paid
 ## bait is never spent unused, and that cast is fished on the plain float.
@@ -376,6 +425,7 @@ func cancel(msg=''):
 	phase='idle'
 	spin=null
 	release_actions()
+	_tug_hud()
 	cast_depth_m=0.0
 	spot_conditions={}
 	gathered=0.0
@@ -429,6 +479,7 @@ func click(pressed,player,world):
 			cancel()
 			return
 		cast_depth_m=-bed_height
+		_tug_cast_m=Vector2(target.x-start.x,target.z-start.z).length()
 		spot_conditions=Spots.conditions(world,target,Time.get_ticks_msec())
 		_cast_spotted=Spots.enabled(world)
 		_spot_place=str(world.get('place_id'))
@@ -453,9 +504,14 @@ func click(pressed,player,world):
 			hooked_cm=maxf(hooked_cm,SizeClass.length_for(index,randf()))
 		appearance_seed=preload("res://scripts/data/Individual.gd").new_seed()
 		tech=preload('res://Technique.gd').new()
-		tech.begin(catalog[index],timer<=.8)
-		initial=(26+power*22) if beginner else (36+power*36)
-		state={'fish':catalog[index],'distance':initial,'slack':0.0,'tension':37.0,'stamina':100.0,'fish_depth':.8,'bait_depth':.65}
+		tug=null
+		if tug_mode:
+			# No strike window: the hook is set the same whenever it is pressed.
+			_begin_tug()
+		else:
+			tech.begin(catalog[index],timer<=.8)
+			initial=(26+power*22) if beginner else (36+power*36)
+			state={'fish':catalog[index],'distance':initial,'slack':0.0,'tension':37.0,'stamina':100.0,'fish_depth':.8,'bait_depth':.65}
 		timer=0
 		struck.emit(initial)
 ## Where a lure comes down: a light throw drops it close by, and it is checked
@@ -579,8 +635,12 @@ func tick(dt,player,tip=null,world=null):
 			elif timer>(3.0 if beginner else 1.6): cancel('입질을 놓쳤습니다')
 		'bite':
 			bob.y=LaidCast.lifted(timer) if drops else -.09+sin(timer*17)*.09
-			if timer>(6.0 if beginner else 2.4): cancel('입질을 놓쳤습니다')
+			if timer>(6.0 if beginner or tug_mode else 2.4): cancel('입질을 놓쳤습니다')
 		'fight':
+			if tug!=null:
+				_tug_tick(dt,player)
+				_tug_hud()
+				return
 			var eye:Transform3D=player.eye.global_transform
 			_measure_line(dt,eye,tip if tip!=null else eye.origin)
 			var right:Vector3=(target-start).cross(Vector3.UP).normalized()
@@ -606,3 +666,77 @@ func tick(dt,player,tip=null,world=null):
 					landed.emit(index,hooked_cm)
 				'line_break': cancel('줄이 끊어졌습니다. 장력이 높아지면 버튼을 놓으세요')
 				'slack_lost': cancel('줄이 느슨해져 놓쳤습니다')
+	_tug_hud()
+
+## A tug fight starts where the float was taken, with the cast's line out.
+func _begin_tug() -> void:
+	if tug_length_cm>0.0:
+		hooked_cm=tug_length_cm
+	var row: Dictionary=catalog[index]
+	var cm:float=hooked_cm
+	var grams:float=float(row.get('grams_per_cm3',0.0))*cm*cm*cm
+	tug=TugFight.new()
+	tug.setup(tug_seed if tug_seed>=0 else randi(),grams*.001,float(row.get('speed',1.0)),float(row.get('difficulty',24.0)),
+		str(row.get('pattern','steady')),float(_cast_loadout['line_strength']),maxf(_tug_cast_m,4.0),
+		cast_depth_m if cast_depth_m>0.0 else 3.0,tug_drag)
+	_tug_wheel=0
+	initial=tug.line
+	state={'fish':row,'distance':tug.line,'slack':0.0,'tension':0.0,'stamina':100.0,'result':''}
+
+## One step of a tug fight: the buttons, the wheel and where the angler
+## stands and points the rod go in; the fish, the line and the rod come out.
+func _tug_tick(dt:float,player) -> void:
+	var away:Vector3=Vector3(target.x-start.x,0.0,target.z-start.z).normalized()
+	var right:=away.cross(Vector3.UP)
+	# Walker has already resolved the actual step against terrain, colliders and the cast leash.
+	var moved:Vector3=player.global_position-start
+	var feet:=Vector2(moved.dot(right),moved.dot(away))
+	var line:Vector3=right*(tug.fx-feet.x)+away*(tug.fy-feet.y)
+	# The rod points where the angler looks; looking past the fish to one side
+	# pulls from the other.
+	var aim:float=clampf(player.global_basis.x.dot(line.normalized())*3.0,-1.0,1.0) if line.length()>.01 else 0.0
+	var lift:bool=pulling or (not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SPACE))
+	var reel:bool=held and not bail_open
+	var notches:=_tug_wheel
+	_tug_wheel=0
+	tug.step(dt,reel,lift,notches,-aim*TugFight.ROD_SWEEP,bail_open,feet)
+	tug_drag=tug.drag_step
+	var share:float=tug.tension/maxf(tug.limit(),.01)
+	state.distance=tug.line
+	state.tension=share*92.0
+	state.stamina=tug.stamina*100.0
+	state.slack=tug.slack_time
+	tech.winding=reel and tug.reel_rate>.05
+	tech.grip=move_toward(tech.grip,1.0 if reel else 0.0,dt*7.5)
+	tech.lift=tug.rod
+	tech.side=0.0
+	tech.brake=tug.slip>.05
+	tech.dive=clampf(tug.fz/tug.depth_max,0.0,1.0)
+	# Far runs are drawn closer in, so the fish stays on the water in view.
+	var out:float=tug.fy-feet.y
+	var near:=maxf(_tug_cast_m,4.0)
+	var squeeze:=1.0 if out<=near else minf(near+.35*(out-near),near*1.6)/out
+	# Perspective-only compression: preserve the bearing from the live stance.
+	bob=player.global_position+(away*out+right*(tug.fx-feet.x))*squeeze
+	bob.y=.02-.17*tech.dive
+	hook=bob
+	if tug.result.is_empty():
+		return
+	state.result='caught' if tug.result=='landed' else tug.result
+	if tug.result=='landed':
+		var entry:=_catch_entry(index,hooked_cm)
+		cancel()
+		_landed_entry=entry
+		landed.emit(index,hooked_cm)
+	else:
+		cancel(TUG_LOST.get(tug.result,''))
+
+## In tug mode the bottom gauge (TugGauge) draws the fight; the HUD leaves
+## out its ring, arrow, check and cards at the bite and in the fight, and the
+## conditions pill in the fight (Hud.gd). The gauge is made at the first fight.
+func _tug_hud() -> void:
+	if tug==null or _tug_gauge!=null:
+		return
+	_tug_gauge=TugGauge.new()
+	_tug_gauge.angling=self
+	add_child(_tug_gauge)
