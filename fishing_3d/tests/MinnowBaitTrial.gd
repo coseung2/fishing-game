@@ -5,6 +5,9 @@ extends SceneTree
 ## Each bait's first cast uses the Lake physics loop; the remaining flights advance in one tick.
 
 const LAKE := preload("res://Lake.tscn")
+const BiteModel := preload("res://scripts/fishing/BiteModel.gd")
+const Rigs := preload("res://scripts/fishing/Rigs.gd")
+const Styles := preload("res://scripts/fishing/Styles.gd")
 const DT := 1.0 / 60.0
 const ROW := '[{"id":1,"cm":39.2,"grams":900,"place":"bag"}]\n'
 var lake: Node
@@ -43,6 +46,9 @@ func mouse(down: bool) -> void:
 	root.push_input(event, true)
 
 func enter() -> void:
+	if lake.screen == "book":
+		tap(KEY_ENTER)
+		return
 	mouse(true)
 	mouse(false)
 
@@ -95,39 +101,31 @@ func switch_checks() -> void:
 	tap(KEY_B)
 	check(equipped(0, false) and randi() == untouched, "legacy cycle resumes; no RNG drawn by switching")
 
-## The game's own draw: every species once, twice when it likes the bait.
-## Read from the catalog so a new species needs no edit here.
-func tickets(kind: String) -> Array:
-	var table := []
-	# Rows the place leaves out (other places' fish) never bite here.
-	var place: Array = lake.f.species_weights
-	for i in lake.f.catalog.size():
-		var share: int = 1 if place.is_empty() else (int(place[i]) if i < place.size() else 0)
-		for n in share:
-			table.append(i)
-		if kind in lake.f.catalog[i].baits:
-			for n in share:
-				table.append(i)
-	return table
+## The game's own draw for this cast: place weights, the bait, the spot it
+## landed in and the rig on the line (Angling._species_pool's conditions).
+func pool_for(kind: String) -> Array:
+	var f = lake.f
+	var conditions: Dictionary = f.bite_conditions.duplicate()
+	conditions.merge(f.spot_conditions, true)
+	conditions.merge(Rigs.conditions(f.rig), true)
+	if conditions.get("spot", "") == "shallows": conditions.erase("column")
+	var style := Styles.condition(str(lake.w.get("place_id")), conditions)
+	if not style.is_empty(): conditions["style"] = style
+	return BiteModel.pool(BiteModel.odds(f.catalog, f.species_weights, kind, conditions, f._bite_traits))
 
 func casts(kind: String, base: int) -> void:
 	tap(KEY_R)
-	var table: Array = tickets(kind)
-	var slots: Array = range(table.size())
+	var table: Array = []
+	var rows := {}
+	var slots: Array = []
 	var seen := {}
 	var special := kind == "minnow"
 	check(equipped(base, special) and not lake.audible, kind + ": selected before charge")
-	# 128 checked casts, then unchecked-count casts until every ticket slot has
-	# been witnessed: a larger catalog needs more draws to cover its table.
+	# 128 checked casts, then unchecked-count casts until every species that
+	# can bite here has been witnessed: a larger catalog needs more draws.
 	var extra_ok := true
 	var i := 0
 	while i < 128 or (seen.size() < slots.size() and i < 4000):
-		# Draw from indices of the same length to witness even repeated ticket slots.
-		seed(143001 + i)
-		var delay := randf_range(2.6, 5.5)
-		var slot: int = slots.pick_random()
-		var following := randi()
-		seen[slot] = true
 		seed(143001 + i)
 		mouse(true)
 		if i == 0:
@@ -135,6 +133,10 @@ func casts(kind: String, base: int) -> void:
 		lake.f.tick(36.0 * DT, lake.p)
 		mouse(false)
 		var accepted: bool = lake.f.phase == "flight"
+		if i == 0:
+			table = pool_for(kind)
+			for row in table: rows[row] = true
+			slots = rows.keys()
 		if i == 0:
 			fence("flight", base, special)
 			lake.set_physics_process(true)
@@ -145,9 +147,16 @@ func casts(kind: String, base: int) -> void:
 			lake.set_physics_process(false)
 			check(lake.ring_time == 0.0 and lake.ring_at.is_equal_approx(lake.f.target), kind + ": splash")
 		else:
-			lake.f.tick(0.64, lake.p)
-		var drawn: bool = accepted and lake.f.phase == "wait" and lake.f.index == table[slot] \
-			and lake.f.timer == -delay and randi() == following
+			lake.f.tick(lake.f.FLIGHT_S, lake.p)
+		# Chummed water grows with each landing here, so the wait shrinks.
+		var after_landing := randi()
+		seed(143001 + i)
+		var delay: float = randf_range(2.6, 5.5) * (1.0 - .35 * lake.f.gathered)
+		var picked: int = table.pick_random()
+		var following := randi()
+		seen[picked] = true
+		var drawn: bool = accepted and lake.f.phase == "wait" and lake.f.index == picked \
+			and lake.f.timer == -delay and after_landing == following
 		if i < 128:
 			check(drawn, "%s: ticket/RNG %d" % [kind, i])
 		else:
@@ -158,7 +167,7 @@ func casts(kind: String, base: int) -> void:
 			fence("bite", base, special)
 			mouse(true)
 			fence("fight", base, special)
-			check(lake.f.state.get("fish") == lake.f.catalog[table[slot]], kind + ": actual hook")
+			check(lake.f.state.get("fish") == lake.f.catalog[picked], kind + ": actual hook")
 			mouse(false)
 		tap(KEY_Q)
 		i += 1

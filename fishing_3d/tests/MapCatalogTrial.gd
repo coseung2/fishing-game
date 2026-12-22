@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Map catalog: 381 checks, 0 failures
+## CI: Map catalog: 383 checks, 0 failures
 ## CI: Fuji eligibility: 4 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/MapCatalogTrial.gd
@@ -76,7 +76,7 @@ func exercise(path: String) -> void:
 	check(a.travel('mist_valley'), 'travel to the valley')
 	check(_rows(a.f._species_pool(ShopCatalog.WORM)) == [6] + range(74, 88) + [133, 134, 139, 140], 'valley draws exactly shiri, rows 74-87 and its four protected fish')
 	check(a.travel('solgae_bend'), 'travel to the bend')
-	check(_rows(a.f._species_pool(ShopCatalog.WORM)) == [1, 2, 5, 13, 14, 15, 20, 26, 29, 31] + range(88, 100) + [132, 135, 136, 137, 138], 'bend draws exactly its ten reservoir rows, rows 88-99 and its five protected fish')
+	check(_rows(a.f._species_pool(ShopCatalog.WORM)) == [1, 2, 5, 13, 14, 15, 20, 26, 29, 31, 80] + range(88, 100) + [132, 135, 136, 137, 138], 'bend draws exactly its ten reservoir rows, the aucha perch, rows 88-99 and its five protected fish')
 	check(a.travel('tidal_flat'), 'travel to the tidal creek')
 	check(_rows(a.f._species_pool(ShopCatalog.WORM)) == [3, 63, 65] + range(100, 116), 'creek draws exactly sea bass, sea bream, halfbeak and rows 100-115')
 	check(a.travel('open_sea'), 'travel to the boat')
@@ -106,6 +106,21 @@ func exercise(path: String) -> void:
 	check(a._travel_to == ids[ids.size() - 1], 'picker wraps around backwards')
 	check(await wait_for_build(a), 'picker build after quick presses finished in time')
 	check(a.map_id == ids[ids.size() - 1], 'quick presses build only the place they stop on')
+	# A place built ahead on its own thread, done before the picker may move:
+	# the thread is waited for once, and what it built is kept for the trip.
+	a._travel_to = ids[1]
+	a._travel_at = Time.get_ticks_msec() + 600000
+	a._ahead = Node3D.new()
+	a._ahead_id = ids[1]
+	a._ahead_work = Thread.new()
+	a._ahead_work.start(func(): OS.delay_msec(5))
+	while a._ahead_work != null and a._ahead_work.is_alive(): OS.delay_msec(2)
+	for i in 3: a._tend_travel()
+	check(a._ahead_work == null and a._ahead != null and a.map_id == ids[ids.size() - 1], 'a finished build is joined once and waits for its trip')
+	a._travel_to = ''
+	a._tend_travel()
+	check(a._ahead == null, 'a build no longer wanted is let go')
+	a._drop_ahead()
 	a.choose_place(1)
 	var enter := InputEventKey.new()
 	enter.keycode = KEY_ENTER
@@ -230,8 +245,18 @@ func visit(a, place: Dictionary) -> void:
 	check(weights.is_empty() or int(weights[species]) > 0, id + ' biting species belongs here')
 	f.click(true, a.p, a.w)
 	f.hooked_cm = 12
+	# Follow the gauge; after the first lesson a rare fish adds pressure and
+	# forcing the reel can break the weakest tackle part.
+	var easing := 0
 	for j in 2400:
 		if a.screen != 'play': break
+		if f.phase == 'fight':
+			if easing > 0:
+				easing -= 1
+				if easing == 0: f.click(true, a.p, a.w)
+			elif f.state.tension > 84.0:
+				f.click(false, a.p, a.w)
+				easing = 30
 		a._physics_process(1.0 / 60.0)
 	a.landing._process(2.1)
 	check(a.screen == 'result', id + ' fish landed')

@@ -33,7 +33,7 @@ const float WATER_F0 = 0.02;
 varying vec3 wp;
 
 uniform sampler2D surface : filter_linear, repeat_disable;
-uniform sampler2D screen_tex : hint_screen_texture, filter_linear, repeat_disable;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap, repeat_disable;
 uniform sampler2D bed_depth : hint_depth_texture, filter_nearest;
 uniform bool bite_ring = false;
 uniform vec3 ring = vec3(0.0, 0.0, 10.0);
@@ -42,6 +42,16 @@ uniform vec3 shallow = vec3(0.047, 0.122, 0.131);
 uniform vec3 reflect_far = vec3(0.83, 0.91, 0.92);
 uniform vec3 reflect_near = vec3(0.86, 0.93, 0.94);
 uniform vec2 flow = vec2(0.0);
+// A stream (0 off): run_map holds which way the water goes at each point, in
+// metres a second (maps/StreamCourse.gd), over run_width metres round the
+// origin. Ripples ride with it, quick water stands up rough and breaks white.
+uniform float running = 0.0;
+// The last fish to rise: centre x, z, seconds since, strength (MapBase).
+uniform vec4 risen = vec4(0.0);
+uniform sampler2D run_map : filter_linear, repeat_disable;
+uniform float run_width = 209.0;
+// Where stones break the stream, over the same square: 1 white, 0 whole.
+uniform sampler2D break_map : hint_default_black, filter_linear, repeat_disable;
 uniform float swell = 0.0;
 // 0 tea-dark, 1 the default: how far light gets through near the surface.
 uniform float murk = 1.0;
@@ -158,6 +168,57 @@ vec2 fine_gradient(vec2 x, float t, float px) {
 	return g;
 }
 
+// A sheltered lake (0 keeps the wind trains above): no marching crests but
+// short, broken ripples, ruffled where a breath of wind touches down and
+// glassy between. x, y: slope; z: how ruffled it is here.
+uniform float lake = 0.0;
+// How soft things grow with every metre of water in front of them (0 off):
+// silt scatters their light, so what lies deep has no hard edge.
+uniform float silt = 0.0;
+// Rain on the lake: 0 none, 1 steady.
+uniform float rain = 0.0;
+// How bright the hour is, for the light the water itself gives back.
+uniform float daylight = 1.0;
+vec3 lake_gradient(vec2 x, float px) {
+	vec2 along = normalize(WIND);
+	mat2 turn = mat2(vec2(along.x, -along.y), vec2(along.y, along.x));
+	float gusts = n(x * 0.052 + vec2(TIME * 0.021, 5.0)) * 0.7 + n(x * vec2(0.13, 0.17) - TIME * 0.034) * 0.3;
+	float ruffle = mix(0.2, 1.0, smoothstep(0.4, 0.62, gusts));
+	vec2 g = vec2(0.0);
+	float s = 1.3;
+	float amp = 0.0135;
+	for (int o = 0; o < 5; o++) {
+		vec2 p = turn * x * vec2(s, s * 0.52) + vec2(-TIME * (0.42 + 0.21 * float(o)), float(o) * 17.3 + TIME * 0.05);
+		p += (n(p * 0.37 + float(o)) - 0.5) * 1.6;
+		float e = 0.3;
+		vec2 d = vec2(n(p + vec2(e, 0.0)) - n(p - vec2(e, 0.0)), n(p + vec2(0.0, e)) - n(p - vec2(0.0, e))) / (2.0 * e);
+		g += (d * vec2(s, s * 0.52)) * turn * amp * (1.0 - smoothstep(0.12, 0.7, s * px)) * (o < 2 ? 0.55 + 0.45 * ruffle : ruffle);
+		s *= 2.07;
+		amp *= 0.47;
+	}
+	return vec3(g, ruffle);
+}
+
+// Drops landing: in every cell one after another, each a ring that opens and
+// dies. Returns the slope of the surface.
+vec2 rain_gradient(vec2 x, float px) {
+	vec2 g = vec2(0.0);
+	for (int o = 0; o < 3; o++) {
+		vec2 q = x * (3.1 + 1.3 * float(o)) + float(o) * 13.7;
+		vec2 cell = floor(q);
+		float late = n(cell * 7.3 + 1.7) * 9.0 + TIME * 1.35;
+		float turn = floor(late);
+		vec2 seat = caustic_hash(cell + turn * 3.1);
+		vec2 to = fract(q) - 0.25 - 0.5 * seat;
+		float d = length(to);
+		float age = fract(late);
+		float w = (d - age * 0.42) * 38.0;
+		float on = step(caustic_hash(cell + turn * 5.7).x, rain);
+		g += to / max(d, 0.001) * cos(w) * exp(-w * w * 0.10) * (1.0 - age) * (1.0 - age) * 0.34 * on;
+	}
+	return g * (1.0 - smoothstep(0.010, 0.05, px));
+}
+
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	if (swell > 0.0) {
@@ -168,8 +229,8 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 deep_c = lin(deep);
-	vec3 shallow_c = lin(shallow);
+	vec3 deep_c = lin(deep) * daylight;
+	vec3 shallow_c = lin(shallow) * daylight;
 	vec3 from_eye = wp - CAMERA_POSITION_WORLD;
 	float eye_distance = length(from_eye);
 	vec3 view_dir = from_eye / max(eye_distance, 0.0001);
@@ -178,7 +239,38 @@ void fragment() {
 	vec2 drift = wp.xz - flow * TIME;
 	float t = TIME * 0.36;
 
-	vec2 grad = wind_gradient(drift, t, px) * wave_strength + fine_gradient(drift, t, px) * wave_strength;
+	vec2 grad;
+	float ruffled = 0.0;
+	if (lake > 0.0) {
+		vec3 calm = lake_gradient(drift, px);
+		grad = calm.xy * lake;
+		ruffled = calm.z;
+	} else {
+		grad = wind_gradient(drift, t, px) * wave_strength + fine_gradient(drift, t, px) * wave_strength;
+	}
+	vec2 run = vec2(0.0);
+	float quick = 0.0;
+	float torn_up = 0.0;
+	if (running > 0.0) {
+		run = textureLod(run_map, wp.xz / run_width + 0.5, 0.0).rg * running;
+		quick = length(run);
+		torn_up = texture(break_map, wp.xz / run_width + 0.5).r * running;
+		// Two pictures of the ripples, each carried along for a while and
+		// faded out before it is stretched, one always covering the other.
+		float beat = TIME * 0.42 + n(wp.xz * 0.23) * 0.7;
+		vec2 ga = vec2(0.0);
+		for (int i = 0; i < 2; i++) {
+			float ph = fract(beat + 0.5 * float(i));
+			vec2 q = wp.xz - run * (ph - 0.5) * 2.4 + 13.7 * float(i);
+			ga += (wind_gradient(q, t, px) * 0.6 + fine_gradient(q, t, px)) * (1.0 - abs(2.0 * ph - 1.0));
+		}
+		grad = ga * wave_strength * (0.30 + 2.6 * quick * quick + 4.0 * torn_up);
+		// Standing humps over a shallow bed: they stay while the water goes by.
+		vec2 dir = run / max(quick, 0.02);
+		vec2 lie = vec2(dot(wp.xz, dir), dot(wp.xz, vec2(-dir.y, dir.x)));
+		float hump = cos(lie.x * 5.2 + 4.0 * n(wp.xz * 0.9) + 0.5 * sin(TIME * 2.6 + lie.y * 3.0));
+		grad += dir * hump * 0.16 * smoothstep(0.55, 1.2, quick) * n(wp.xz * 1.3 + 8.0) * (1.0 - smoothstep(0.05, 0.3, px));
+	}
 	if (swell > 0.0) {
 		float e = 0.6;
 		grad += swell * vec2(
@@ -195,6 +287,16 @@ void fragment() {
 	float ring_slope = (cos(dist * 21.0) * 21.0 - 3.0 * sign(dist) * sin(dist * 21.0)) * exp(-abs(dist) * 3.0) * 0.0035 * ring_fade;
 	grad += to_ring / max(ring_r, 0.001) * ring_slope;
 
+	// Where a fish has just risen: a wider, softer set of the same.
+	if (risen.w > 0.0) {
+		vec2 to_rise = wp.xz - risen.xy;
+		float r = length(to_rise);
+		float off = r - risen.z * 0.62;
+		float left = (1.0 - smoothstep(0.4, 4.0, risen.z)) * risen.w;
+		grad += to_rise / max(r, 0.001) * (cos(off * 11.0) * 11.0 - 2.0 * sign(off) * sin(off * 11.0)) * exp(-abs(off) * 2.0) * 0.0085 * left * smoothstep(0.0, 0.35, r) * (1.0 - smoothstep(0.05, 0.22, px));
+	}
+
+	if (rain > 0.0) grad += rain_gradient(wp.xz, px) + (rain * 0.10) * vec2(n(wp.xz * 9.0 + TIME * 7.0) - 0.5, n(wp.zx * 9.0 - TIME * 7.0) - 0.5);
 	vec3 nw = normalize(vec3(-grad.x, 1.0, -grad.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 	// The ripples' tilt alone, in view space, for bending what is seen
@@ -232,7 +334,13 @@ void fragment() {
 	// Refraction: bend by the surface tilt, less where the water is thin,
 	// and keep the straight sample where the bent one lands in front of the
 	// water (a rock or the hull above the surface).
-	vec2 bend = vec2(tilt.x, -tilt.y) * refraction * clamp(thick * 0.8, 0.0, 1.0) / (1.0 + eye_distance * 0.02);
+	vec2 lens = vec2(0.0);
+	if (lake > 0.0) {
+		// The slow heave of still water: what lies in it swims a little.
+		vec2 q = wp.xz * 2.1 + vec2(TIME * 0.31, -TIME * 0.23);
+		lens = (vec2(n(q), n(q + 17.3)) - 0.5) * 0.045;
+	}
+	vec2 bend = (vec2(tilt.x, -tilt.y) + lens) * refraction * clamp(thick * 0.8, 0.0, 1.0) / (1.0 + eye_distance * 0.02);
 	vec2 uv_r = clamp(SCREEN_UV + bend, vec2(0.001), vec2(0.999));
 	float bed_rz = texture(bed_depth, uv_r).r;
 	vec4 bed_r = INV_PROJECTION_MATRIX * vec4(uv_r * 2.0 - 1.0, bed_rz, 1.0);
@@ -243,7 +351,7 @@ void fragment() {
 		bed_r = bed;
 		thick_r = thick;
 	}
-	vec3 behind = textureLod(screen_tex, uv_r, 0.0).rgb;
+	vec3 behind = textureLod(screen_tex, uv_r, min(silt * thick_r, 3.0)).rgb;
 
 	// How bright the scene is (the mirror's average), for the foam, so it
 	// does not glow at night.
@@ -265,7 +373,7 @@ void fragment() {
 		float fine = 1.0 - smoothstep(0.1, 0.3, px);
 		float sun = clamp(sunlight, 0.0, 1.5);
 		if (reach * fine * sun > 0.003) {
-			vec2 q = bed_w.xz - flow * TIME * 0.6;
+			vec2 q = bed_w.xz - flow * TIME * 0.6 + run * sin(TIME * 0.9) * 0.4;
 			float net = caustic_net(q * 1.15, TIME * 0.9, px * 1.15 * 1.5) * (0.55 + 0.45 * caustic_net(q * 2.3 + vec2(4.1, 1.7), TIME * 1.3, px * 2.3 * 1.5));
 			behind *= 1.0 + caustics * net * reach * fine * sun * 3.0;
 		}
@@ -283,8 +391,59 @@ void fragment() {
 	// reflection tint, as Water.gdshader's colours were tuned.
 	vec2 uv_m = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + tilt * mirror_wobble / (1.0 + eye_distance * 0.015);
 	vec3 refl = lin(texture(surface, clamp(uv_m, vec2(0.002), vec2(0.998))).rgb);
+	if (lake > 0.0) {
+		// Ripples too fine to draw still pull a reflection out downward.
+		float pull = 0.0085 * mix(0.18, 1.0, ruffled * ruffled) * mix(0.35 * running, 1.0, smoothstep(5.0, 40.0, eye_distance)) * mix(1.0, 0.14, clamp(running, 0.0, 1.0));
+		// Far off, ripples lie across the view in thin rows, each throwing the
+		// picture its own way: outlines fray unevenly, and calm lanes stay clear.
+		vec2 row = vec2(dot(wp.xz, normalize(vec2(-view_dir.z, view_dir.x) + 1e-5)) * 0.35, dot(wp.xz, normalize(view_dir.xz + 1e-5)) * 1.6);
+		// (On a stream the turned rows would show as slanting strokes.)
+		if (running > 0.0) row = wp.xz * 1.15;
+		float fray = (n(row + vec2(TIME * 0.12, TIME * 0.35)) - 0.5) + 0.6 * (n(row * 2.3 - TIME * 0.28) - 0.5);
+		uv_m += vec2(0.006, 0.013) * fray * mix(0.3, 1.0, ruffled) * smoothstep(8.0, 34.0, eye_distance);
+		refl = lin(texture(surface, clamp(uv_m, vec2(0.002), vec2(0.998))).rgb);
+		for (int i = 1; i <= 6; i++) {
+			// Away from the far bank only: above it the mirror holds no picture.
+			refl += lin(texture(surface, clamp(uv_m - vec2(0.0, pull * float(i)), vec2(0.002), vec2(0.998))).rgb);
+		}
+		refl /= 7.0;
+		// Short wavelets, here and there: each throws its own sliver of the
+		// picture from higher or lower, so outlines come apart in flecks.
+		vec2 fleck = wp.xz * vec2(1.7, 1.7) + vec2(TIME * 0.21, -TIME * 0.16);
+		float throw_far = 0.050;
+		if (running > 0.0) {
+			// Shorter on a stream: seen low across the water they lie as thin
+			// level slivers, and the picture is not drawn down in streaks.
+			fleck = wp.xz * 4.7 - run * TIME * 1.2 + vec2(TIME * 0.31, -TIME * 0.24);
+			throw_far = 0.034 * (1.0 - smoothstep(0.06, 0.25, px));
+		}
+		float torn = n(fleck) + 0.6 * n(fleck * 2.9 + 7.0) - 0.8;
+		float where = smoothstep(0.38 - 0.22 * running, 0.62 - 0.12 * running, n(wp.xz * 0.16 + TIME * 0.02)) * smoothstep(3.0, 10.0, eye_distance);
+		vec3 thrown = lin(texture(surface, clamp(uv_m + vec2(0.010, throw_far) * torn / (1.0 + eye_distance * 0.012), vec2(0.002), vec2(0.998))).rgb);
+		refl = mix(refl, thrown, where * 0.85);
+		// Where a breath of air lies on it the lake gives up the picture and
+		// shows the open sky above, in torn patches that drift.
+		vec2 lane = vec2(dot(wp.xz, WIND), dot(wp.xz, vec2(-WIND.y, WIND.x)));
+		lane += 9.0 * (vec2(n(lane * 0.07 + 5.0), n(lane * 0.07 + 31.0)) - 0.5);
+		float air = n(lane * 0.085 + vec2(TIME * 0.012, 3.0)) * 0.5 + n(lane * vec2(0.24, 0.31) - TIME * 0.019) * 0.5;
+		air = smoothstep(0.44, 0.80, air + 0.34 * (n(lane * vec2(0.9, 1.5) + TIME * 0.17) - 0.5) + 0.22 * (n(lane * vec2(3.0, 5.0) - TIME * 0.4) - 0.5));
+		air *= smoothstep(2.0, 9.0, eye_distance) * (1.0 - 0.55 * smoothstep(38.0, 70.0, eye_distance));
+		vec3 open_sky = vec3(0.0);
+		for (int i = 0; i < 6; i++) {
+			// Wide apart and always near the picture's sky edge: no trunk shows through.
+			open_sky += lin(texture(surface, clamp(vec2(0.1 + 0.16 * float(i) + (uv_m.x - 0.5) * 0.12, 0.10 + 0.03 * float(i)), vec2(0.002), vec2(0.998))).rgb);
+		}
+		refl = mix(refl, open_sky / 6.0, air * 0.20);
+		// The mirror's picture has been through the film curve once already,
+		// which deepened its colours; water gives them back a little paler.
+		refl = mix(vec3(dot(refl, vec3(0.2126, 0.7152, 0.0722))), refl, 0.80);
+	}
 	float near_water = 1.0 - smoothstep(6.0, 24.0, eye_distance);
 	refl *= mix(reflect_far, reflect_near, near_water);
+	// Close by and shallow, the eye goes to the stones and not to the picture.
+	if (lake > 0.0) {
+		refl *= mix(1.0, mix(0.42, 1.0, smoothstep(0.25, 1.9, thick_r)), 1.0 - smoothstep(7.0, 20.0, eye_distance));
+	}
 	// No mirror right at the waterline, where the plane meets the ground.
 	float edge = smoothstep(0.0, 0.06, thick);
 	vec3 color = mix(under, refl, fresnel * edge);
@@ -296,15 +455,47 @@ void fragment() {
 	float lap = 0.55 + 0.45 * sin(TIME * 1.4 + dot(wp.xz, vec2(0.7, 0.45)) + 3.0 * n(drift * 0.6));
 	float breakup = smoothstep(0.35, 0.75, n(drift * 2.6 + vec2(TIME * 0.3, 0.0)) * 0.7 + n(drift * 7.1 - TIME * 0.2) * 0.3);
 	float band = 1.0 - smoothstep(0.01, 0.12 + 0.1 * lap + 0.08 * rising, thick);
+	if (lake > 0.0) breakup *= smoothstep(0.52, 0.8, n(wp.xz * 1.3 + 40.0));
 	float foam = band * breakup * lap * shore_foam * 2.0 * (swash > 0.0 ? 0.75 + 0.6 * rising : 1.0);
 	color = mix(color, vec3(0.82, 0.84, 0.82) * scene_light, clamp(foam, 0.0, 0.85));
+	if (running > 0.0) {
+		// White water: torn streaks lying along the current where it is quick
+		// and thin, and a few flecks carried on down.
+		float ph0 = fract(TIME * 0.42 + n(wp.xz * 0.23) * 0.7);
+		vec2 dir = run / max(quick, 0.02);
+		float white = 0.0;
+		for (int i = 0; i < 2; i++) {
+			float ph = fract(ph0 + 0.5 * float(i));
+			vec2 q = wp.xz - run * (ph - 0.5) * 2.4 + 13.7 * float(i);
+			// Drawn out along the current by looking up and down it; turning the
+			// pattern itself would fan it out wherever the water bends.
+			float drawn_out = 0.0;
+			for (int j = -1; j <= 1; j++) {
+				vec2 at = q + dir * 0.13 * float(j);
+				drawn_out += n(at * 4.3) * 0.17 + n(at * 10.7 + 5.0) * 0.163;
+			}
+			white += (drawn_out * 0.62 + (n(q * 19.0) * 0.5 + n(q * 41.0) * 0.5) * 0.38) * (1.0 - abs(2.0 * ph - 1.0));
+		}
+		float rough_here = smoothstep(0.62, 1.25, quick) * (0.55 + 0.45 * n(wp.xz * 0.55 + 3.0)) * smoothstep(0.02, 0.10, thick) * 0.5;
+		rough_here = max(rough_here, torn_up);
+		float broken = smoothstep(0.68 - 0.52 * rough_here, 0.86 - 0.40 * rough_here, white) * min(rough_here * 1.5, 1.0);
+		// A net of bubbles, thin at its edges, with the bed showing between.
+		vec2 spun = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * (wp.xz - run * (fract(ph0) - 0.5) * 2.4);
+		float bubbles = smoothstep(0.30, 0.72, 0.55 * n(spun * 47.0) + 0.45 * n(spun.yx * 88.0 + 9.0));
+		bubbles = mix(bubbles, 0.6, smoothstep(0.004, 0.02, px));
+		// Lit by the open sky over the stream, not by the wood in the mirror.
+		float lit = max(scene_light, 0.62 * clamp(sunlight, 0.0, 1.0));
+		color = mix(color, vec3(0.80, 0.84, 0.84) * lit, clamp(broken * mix(0.36, 1.0, bubbles), 0.0, 0.85));
+		foam = max(foam, broken);
+	}
 	float wet = (1.0 - smoothstep(0.0, shore_fade * 0.25, thick)) * (1.0 - band);
 	color *= 1.0 - 0.12 * wet;
 
 	ALBEDO = vec3(0.0);
 	EMISSION = color;
 	METALLIC = 0.0;
-	SPECULAR = 0.5 * (1.0 - clamp(foam, 0.0, 1.0)) * edge;
+	// Moving water breaks the sun up instead of holding it in one spot.
+	SPECULAR = mix(0.5, 0.012, clamp(running, 0.0, 1.0)) * (1.0 - clamp(foam, 0.0, 1.0)) * edge;
 	ROUGHNESS = roughness + 0.25 * clamp(foam, 0.0, 1.0);
 	ALPHA = 1.0;
 }

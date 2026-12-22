@@ -104,6 +104,12 @@ func run() -> void:
 	var gamseongdom := row_of(catalog, "gamseongdom")
 	check(BookHints.line(catalog, gamseongdom) == "장소 솔바람항 방파제, 제주 검은여 갯바위 외 1곳  시간 새벽, 저녁", "the longest hint: %s" % BookHints.line(catalog, gamseongdom))
 
+	check(BookHints.best_weathers("crucian_carp") == ["흐림", "비"] and BookHints.best_weathers("shiri") == ["맑음"] and BookHints.best_weathers("not_a_fish").is_empty(),
+		"the weathers it likes, by the same rule as the hours")
+	check(is_equal_approx(BookHints.lift("crucian_carp", "dawn", "rain"), 2.1) and BookHints.lift("not_a_fish", "dawn", "rain") < 0.0, "how good this moment is")
+	check(catalog.all(func(row): return not BookHints.rig_for(str(row.species_id)).is_empty()) and BookHints.rig_for("crucian_carp") == {"layer": "바닥", "title": "바닥 채비"},
+		"every fish has its depth and the rig that reaches it")
+
 	var everywhere := true
 	var counted := true
 	var ordered := true

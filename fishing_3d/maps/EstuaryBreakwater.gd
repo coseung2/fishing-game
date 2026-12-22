@@ -82,7 +82,7 @@ func ambience()->Dictionary:
 	return {'birds':-26.0,'wind':-17.0,'shore':-8.0,
 		'birds_stream':'res://maps/audio/gulls.ogg','shore_stream':'res://maps/audio/lapping.ogg'}
 
-func _ready():
+func build():
 	# Photoreal tier: the place's look.paint/surface already cover the quay,
 	# shed and boats; binding the place lets the shared props use its paint
 	# keys and the prop scans for the flat metal they add.
@@ -481,24 +481,59 @@ func beach():
 		mouth.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.4).scaled(Vector3.ONE*_build_randf_range(.6,1.4)),Vector3(x,height(x,z)+.4,z)))
 	_beach_grass(mouth,['7b8a4a','c2bd7c',.026,1.0])
 
-## The dune grass and the stream's reeds. The web tier lays them at once, as
-## before. The photoreal tier waits for the kit (_lay_beach_grass, after
-## waterside_kit) and leaves out the ones in the clumps the kit filled, so
-## its grass takes their place there and nowhere else; every roll is made
-## either way, so the rest stand where they did.
-var _beach_late:=[]
+## Roll the original grass transforms in beach() so other construction
+## (rocks, boats, wildlife) retains exactly the same random sequence.
+## The Forward+ plant pass reuses the closed reeds and folded leaf clusters.
 func _beach_grass(poses:Array,look_args:Array):
 	if not scanned:
 		reeds(poses,look_args[0],look_args[1],look_args[2],look_args[3])
-		return
-	_beach_late.append([poses,look_args])
+
 func _lay_beach_grass():
-	for g in _beach_late:
-		var keep=[]
-		for t:Transform3D in g[0]:
-			if not _in_clump(t.origin.x,t.origin.z): keep.append(t)
-		reeds(keep,g[1][0],g[1][1],g[1][2],g[1][3])
-	_beach_late.clear()
+	if not scanned: return
+	var wetland=load('res://maps/photoreal/Wetland.gd')
+	var local:=RandomNumberGenerator.new()
+	local.seed=3133743
+	var meadow:Array=[]
+	var tussocks:Array=[]
+	var reedbeds:Array=[]
+	# Wind-streaked dry dune mouths on the seaward edge of the pine belt.
+	# No cover is added to the surf strip or quay transition.
+	for i in 32:
+		var cx:=local.randf_range(-112.0,-15.0)
+		var dune:=local.randf_range(6.3,12.4)
+		for k in local.randi_range(5,10):
+			var x:=cx+local.randf_range(-2.4,2.4)
+			var d:=dune+local.randf_range(-.6,.6)
+			var z:=zs(x)+d
+			if x>=-12.0 or z<SURF_TOP+.4 or d<5.8 or _in_clump(x,z): continue
+			if on_breakwater(x,z) or drawn_height(x,z)<.45: continue
+			var b:=Basis(Vector3.UP,local.randf()*TAU)
+			if k%3==0:
+				tussocks.append(Transform3D(b.scaled(Vector3.ONE*local.randf_range(.47,.76)),Vector3(x,drawn_height(x,z)-.04,z)))
+			else:
+				meadow.append(Transform3D(b.scaled(Vector3.ONE*local.randf_range(.45,.78)),Vector3(x,drawn_height(x,z)-.04,z)))
+	# Low bank clumps stay close, taller reeds only inland of the harbour
+	# apron; leave the river itself as a continuous empty casting channel.
+	for side in [-1.0,1.0]:
+		for i in 18:
+			var centre:=lerpf(43.0,107.0,(float(i)+local.randf()*.8)/18.0)
+			for k in local.randi_range(3,7):
+				var z:=centre+local.randf_range(-1.15,1.15)
+				var d:=local.randf_range(.72,2.5)
+				var x:float=STREAM_X+side*(_stream_edge(z)+d)
+				if on_breakwater(x,z) or _in_clump(x,z) or shore(x,z)<.70: continue
+				var y:=drawn_height(x,z)
+				if y<.65: continue
+				var f:=local.randf_range(.48,.80)
+				var xf:=Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3.ONE*f),Vector3(x,y-.035,z))
+				if z>58.0 and d<1.75 and k%3==0:
+					reedbeds.append(xf)
+				else:
+					tussocks.append(xf)
+	wetland.batch_cover(self,'grass',meadow,112.0)
+	wetland.batch_cover(self,'tussock',tussocks,112.0)
+	wetland.batch_cover(self,'reeds_b',reedbeds,106.0)
+	for mat in load('res://maps/photoreal/NatureKit.gd').foliage_materials(): windy(mat)
 
 func life():
 	flock(Vector3(10,13,-14),26,7,1.25,Color('f3f3f0'),Color('26272a'),5.0)

@@ -34,9 +34,9 @@ func _run() -> void:
 	walker = lake.p
 	_check_art()
 	var route := [Vector2(3.6, 42.0), Vector2(0.0, 38.8), Vector2(0.0, 35.9),
-			Vector2(0.0, 38.8), Vector2(3.6, 42.0), Vector2(6.4, 42.0)]
+			Vector2(0.0, 38.8), Vector2(3.6, 42.0)]
 	for pass_index in 5:
-		walker.position = Vector3(6.4, 0.72, 42)
+		walker.position = Vector3(3.9, 0.72, 42)
 		walker.velocity = Vector3.ZERO
 		for j in 18:
 			await physics_frame

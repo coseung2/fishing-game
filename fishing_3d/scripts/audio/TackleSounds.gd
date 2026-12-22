@@ -5,6 +5,11 @@ extends RefCounted
 ## - SNAP: the twang of a line that breaks.
 ## - REEL: the reel's ratchet, one click for each REEL_STEP of line wound in.
 ## - DRAG: the drag's buzz, one click for each DRAG_STEP of line a fish takes.
+## - SWITCH: the hand torch's button, and a rod or stool set down.
+## - BELL: one shake of the brass bell on the tip of a rod left on its stand.
+## - BEEP: one note of an electric bite alarm.
+## - TAP: a fish's knock on a lure, come up the line and the rod to the hand.
+## - TAKE: the same when it has it, and its weight comes on.
 ## A spool counter (begin/feed) turns the fight's line length into those
 ## clicks, so the ratchet speeds up with the winding and the drag with the run.
 
@@ -14,6 +19,11 @@ const STRIKE := &"strike"
 const SNAP := &"snap"
 const REEL := &"reel"
 const DRAG := &"drag"
+const SWITCH := &"switch"
+const BELL := &"bell"
+const BEEP := &"beep"
+const TAP := &"tap"
+const TAKE := &"take"
 ## Metres of line per ratchet click while winding, and per drag click while
 ## a fish takes line.
 const REEL_STEP := 0.35
@@ -24,6 +34,11 @@ const SHAPE := {
 	SNAP: [0.72, 0.42],
 	REEL: [0.32, 0.035],
 	DRAG: [0.4, 0.028],
+	SWITCH: [0.3, 0.07],
+	BELL: [0.42, 0.7],
+	BEEP: [0.3, 0.085],
+	TAP: [0.34, 0.24],
+	TAKE: [0.6, 0.30],
 }
 
 var _last := NAN
@@ -97,6 +112,31 @@ static func clip(kind: StringName) -> AudioStreamWAV:
 			DRAG:
 				low = lerpf(low, noise, 0.5)
 				wave = exp(-t * 320.0) * ((noise - low) + 0.5 * sin(TAU * 4600.0 * t))
+			SWITCH:
+				# The button going down, then its spring catching.
+				low = lerpf(low, noise, 0.4)
+				var after := maxf(0.0, t - 0.034)
+				wave = (low + 0.7 * sin(TAU * 2100.0 * t)) * exp(-t * 420.0)
+				if after > 0.0: wave += 0.7 * (low + 0.6 * sin(TAU * 2900.0 * t)) * exp(-after * 520.0)
+			BELL:
+				# The clapper strikes twice, each a small bell's uneven partials.
+				for shake: float in [0.0, 0.075]:
+					var since := t - shake
+					if since <= 0.0: continue
+					wave += exp(-since * 9.0) * (sin(TAU * 2790.0 * since) + 0.55 * sin(TAU * 4410.0 * since) * exp(-since * 6.0) + 0.3 * sin(TAU * 7130.0 * since) * exp(-since * 18.0)) * (1.0 if shake == 0.0 else 0.7)
+			TAP:
+				# Two light knocks on the cork, the second softer.
+				low = lerpf(low, noise, 0.22)
+				for tap: float in [0.0, 0.15]:
+					var past := t - tap
+					if past <= 0.0: continue
+					wave += (sin(TAU * 310.0 * past) * exp(-past * 70.0) + 0.5 * sin(TAU * 720.0 * past) * exp(-past * 120.0) + 0.8 * low * exp(-past * 160.0)) * (1.0 if tap == 0.0 else 0.65)
+			TAKE:
+				# A thud through the blank, its spring creaking under the weight.
+				low = lerpf(low, noise, 0.16)
+				wave = sin(TAU * lerpf(150.0, 105.0, u) * t) * exp(-t * 20.0) + 0.55 * sin(TAU * 330.0 * t) * exp(-t * 46.0) + 0.9 * low * exp(-t * 75.0) + 0.10 * sin(TAU * (520.0 + 60.0 * sin(TAU * 21.0 * t)) * t) * sin(PI * u)
+			BEEP:
+				wave = (sin(TAU * 1720.0 * t) + 0.22 * sin(TAU * 5160.0 * t)) * minf(1.0, t * 400.0) * minf(1.0, (0.085 - t) * 200.0)
 		var edge := minf(1.0, t * 2000.0) * minf(1.0, (frames - i - 1) / 60.0)
 		samples[i] = wave * edge
 	return PcmClip.make(kind, samples, peak, RATE)

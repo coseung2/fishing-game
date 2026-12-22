@@ -64,7 +64,7 @@ func ambience()->Dictionary:
 
 var _trunks:PackedVector3Array=PackedVector3Array()
 
-func _ready():
+func build():
 	# Photoreal tier: the pier, boathouse and bait shop already take their
 	# wood and metal scans from the place's look.paint/surface; binding the
 	# place lets the shared props use its paint keys and Prop scans too.
@@ -295,26 +295,41 @@ func cypresses():
 		for m in _build_randi_range(8,13):
 			var ang=_build_randf()*TAU
 			var rr=_build_randf_range(.6,3.4)*s
-			moss_at.append(Transform3D(Basis(Vector3.UP,ang).scaled(Vector3(_build_randf_range(1.1,2.0),_build_randf_range(2.4,4.6),1)),Vector3(p.x+cos(ang)*rr,top-_build_randf_range(2,6)*s,p.z+sin(ang)*rr)))
+			var strand_size:=Vector3(_build_randf_range(1.1,2.0),_build_randf_range(2.4,4.6),1)
+			var strand_top:float=top-_build_randf_range(2,6)*s
+			if scanned:
+				rr*=.48 # Hang from the inner boughs, not in a detached outer ring.
+				strand_top=minf(strand_top,y+9.4*s)
+			moss_at.append(Transform3D(Basis(Vector3.UP,ang).scaled(strand_size),Vector3(p.x+cos(ang)*rr,strand_top,p.z+sin(ang)*rr)))
 		for k in _build_randi_range(3,7):
 			var ang=_build_randf()*TAU
 			var rr=_build_randf_range(1.4,3.4)*s
-			knees.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1,_build_randf_range(.5,1.4),1)),Vector3(p.x+cos(ang)*rr,-.25,p.z+sin(ang)*rr)))
+			var knee_at:=Vector3(p.x+cos(ang)*rr,-.25,p.z+sin(ang)*rr)
+			var knee_turn:float=_build_randf()*TAU
+			var knee_scale:float=_build_randf_range(.5,1.4)
+			if scanned:
+				# Light catches these only where the actual lake bed is shallow.
+				knee_at.y=drawn_height(knee_at.x,knee_at.z)-.1
+				if knee_at.y<-.87 or knee_at.y>.22: continue
+				if absf(knee_at.x)<6 and knee_at.z>-36 and knee_at.z<7: continue
+			knees.append(Transform3D(Basis(Vector3.UP,knee_turn).scaled(Vector3(1,knee_scale,1)),knee_at))
 		count+=1
 	# The baked pine and fir fill their whole atlas cell, like old cypress.
 	if scanned: crowns(full,Vector3(.66,.78,.56),[0,2],'4c3c2e')
 	else: crowns(crowns_at,Vector3(.74,.78,.5),[0,2,3],'4c3c2e')
-	var strand=QuadMesh.new()
-	strand.size=Vector2(1,1)
-	strand.center_offset=Vector3(0,-.5,0)
-	batch(strand,moss_at,windy(shaded('res://maps/Moss.gdshader',{'color':Color('7a8372') if scanned else Color('a3a890'),'clump':1.0 if scanned else 0.0})))
-	var knee=CylinderMesh.new()
-	knee.top_radius=.03
-	knee.bottom_radius=.17
-	knee.height=.7
-	knee.radial_segments=6
-	knee.rings=0
-	batch(knee,knees,bark)
+	_bayou_moss(moss_at)
+	if scanned:
+		# Actual taper and uneven collar over the rooted base, no flat knees.
+		var knee_form:Mesh=lathe([Vector2(.24,-.13),Vector2(.27,-.015),Vector2(.19,.15),Vector2(.12,.37),Vector2(.095,.56),Vector2(.04,.72),Vector2(.008,.74)],10,bark,false)
+		batch(knee_form,knees,bark).name='RootedCypressKnees'
+	else:
+		var knee=CylinderMesh.new()
+		knee.top_radius=.03
+		knee.bottom_radius=.17
+		knee.height=.7
+		knee.radial_segments=6
+		knee.rings=0
+		batch(knee,knees,bark)
 
 func shoreline():
 	# Live oaks and pines inland, with moss in the oaks.
@@ -335,10 +350,7 @@ func shoreline():
 	# Photoreal tier: round-crowned oaks only among the baked trees.
 	if scanned: crowns(oaks,Vector3(.68,.78,.56),[1,3])
 	else: crowns(oaks,Vector3(.66,.72,.5),[0,1,3])
-	var strand=QuadMesh.new()
-	strand.size=Vector2(1,1)
-	strand.center_offset=Vector3(0,-.5,0)
-	batch(strand,moss_at,windy(shaded('res://maps/Moss.gdshader',{'color':Color('7a8372') if scanned else Color('a3a890'),'clump':1.0 if scanned else 0.0})))
+	_bayou_moss(moss_at)
 	# Cattails and sedge along the waterline, lily pads in the shallows.
 	var reeds_at=[]
 	var heads=[]
@@ -376,6 +388,70 @@ func shoreline():
 		var r=radius_at(a)-_build_randf_range(1,6)
 		var p=CENTER+Vector3(cos(a)*r,0,sin(a)*r)
 		scenery(['dead_tree_trunk','dead_tree_trunk_02'][i%2],Vector3(p.x,-.35,p.z),_build_randf_range(4,7),_build_randf()*TAU,120)
+
+## Thin, branching bromeliad curtains made of closed, tapered cords. Sparse
+## at the lower ends, visible from the side and batched per 32 m reach.
+func _bayou_moss(poses:Array)->void:
+	if not scanned:
+		var strand:=QuadMesh.new()
+		strand.size=Vector2.ONE
+		strand.center_offset=Vector3(0,-.5,0)
+		batch(strand,poses,windy(shaded('res://maps/Moss.gdshader',{'color':Color('a3a890'),'clump':0.0})))
+		return
+	if poses.is_empty(): return
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for strand in 5:
+		var a:=float(strand)*2.39996
+		var spread:=Vector3(cos(a),0,sin(a))
+		var length_m:=.50+.11*float(strand)
+		var p0:=spread*(.018+.009*float(strand))
+		for step in range(1,6):
+			var t:=float(step)/5.0
+			var p1:=spread*(.035+t*.095)+Vector3(.044*sin(7.0*t+a)*t,-length_m*t,.037*cos(t*8.0+a)*t)
+			var wide:=.015*(1.0-t*.81)
+			_moss_cord(st,p0,p1,wide,Color('536050').lerp(Color('a3aa87'),t*.62+float(strand%3)*.08))
+			if step>1 and step<5 and (step+strand)%2==0:
+				_moss_cord(st,p1,p1+spread*(.047+.038*t)+Vector3.DOWN*.11,wide*.62,Color('78826a'))
+			p0=p1
+	st.index()
+	var mesh:=st.commit()
+	var mat:ShaderMaterial=windy(shaded('res://maps/photoreal/SolidCrown.gdshader',{
+		'tree_height':-1.0,'leaf_scan':load('res://assets/photoreal/nature/oak_leaf_color.webp'),'leaf_scale':3.2,'leaf_amount':.48,
+	}))
+	var tiles:={}
+	for pose:Transform3D in poses:
+		var at:=pose.origin
+		var tile:=Vector2i(floori(at.x/32.0),floori(at.z/32.0))
+		if not tiles.has(tile): tiles[tile]=[]
+		tiles[tile].append(pose)
+	for tile:Vector2i in tiles:
+		var node:=batch(mesh,tiles[tile],mat) as MultiMeshInstance3D
+		node.name='BayouMoss_%d_%d'%[tile.x,tile.y]
+		node.visibility_range_end=105.0
+		node.visibility_range_end_margin=8.0
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _moss_cord(st:SurfaceTool,a:Vector3,b:Vector3,r:float,tint:Color)->void:
+	var axis:=(b-a).normalized()
+	var side:=axis.cross(Vector3.RIGHT).normalized()
+	var front:=axis.cross(side)
+	for i in 3:
+		var t:=float(i)*TAU/3.0
+		var u:=cos(t)*side+sin(t)*front
+		var v:=cos(t+TAU/3.0)*side+sin(t+TAU/3.0)*front
+		for corner:int in [0,2,1,1,2,3]:
+			var n:=u if corner%2==0 else v
+			st.set_color(tint)
+			st.set_normal(n)
+			st.add_vertex((a+n*r) if corner<2 else (b+n*r*.73))
+	st.set_color(tint)
+	for end_cap in 2:
+		st.set_normal(axis if end_cap==1 else -axis)
+		for j in ([0,2,1] if end_cap==1 else [0,1,2]):
+			var t:=float(j)*TAU/3.0
+			var n:=cos(t)*side+sin(t)*front
+			st.add_vertex((a+n*r) if end_cap==0 else (b+n*r*.73))
 
 ## Photoreal tier lakeside planting, banded by shore distance and depth as
 ## WeedsJS does: sawgrass standing in shallow water, a cattail and sedge belt

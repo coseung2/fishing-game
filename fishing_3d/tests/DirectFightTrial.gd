@@ -18,6 +18,13 @@ var casts := 0
 var fault := ""
 
 
+## These replays pin one fish and one wait. What the water, the hour and the
+## bait thrown in before do to a draw has its own trials.
+func _still_water() -> void:
+	lake.f._bite_traits = {}
+	lake.f.ground.clear()
+
+
 func _need(ok: bool, label: String) -> bool:
 	if not ok and fault.is_empty():
 		fault = label
@@ -75,17 +82,21 @@ func _xz(v: Vector3) -> Vector2:
 func _connected() -> bool:
 	var line: MeshInstance3D = lake.gear.line
 	var fish: Node3D = lake.landing.specimen
-	var cylinder := line.mesh as CylinderMesh
-	if not _need(is_instance_valid(fish) and is_instance_valid(cylinder)
+	var drawn := line.mesh as ImmediateMesh
+	if not _need(is_instance_valid(fish) and drawn != null and drawn.get_surface_count() == 1
 			and line.visible and fish.visible, "missing live fish or line"):
 		return false
-	var half := line.global_basis.y * cylinder.height * 0.5
+	# However it hangs, the line begins at the tip and ends in the fish's mouth.
 	var tip: Vector3 = lake.gear.tip.global_position
 	var lip := fish.to_global(Vector3(0.47, 0, 0))
 	joins += 1
-	return _need((line.global_position + half).distance_to(tip) < 0.0001
-		and (line.global_position - half).distance_to(lip) < 0.0001
-		and absf(lake.f.span_m - tip.distance_to(lip)) < 0.0001,
+	var near_tip := INF
+	var near_mouth := INF
+	for vertex: Vector3 in drawn.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		var at := line.to_global(vertex)
+		near_tip = minf(near_tip, at.distance_to(tip))
+		near_mouth = minf(near_mouth, at.distance_to(lip))
+	return _need(near_tip < .03 and near_mouth < .03 and absf(lake.f.span_m - tip.distance_to(lip)) < 0.0001,
 		"physical tip / mouth / span mismatch")
 
 
@@ -127,6 +138,7 @@ func _cast(roll: int, after_shop := false) -> bool:
 			"ordinary W walk to dry dock head"):
 		return false
 	_tap(KEY_V)
+	_still_water()
 	seed(roll)
 	_button(LEFT, true)
 	await _ticks(18)
@@ -136,7 +148,7 @@ func _cast(roll: int, after_shop := false) -> bool:
 	if not _need(lake.f.phase == "flight" and absf(lake.f.target.z - 7.0367) < 0.07,
 			"unchanged legal cast outside pier"):
 		return false
-	if not (await _until("play", "wait", 45)):
+	if not (await _until("play", "wait", 66)):
 		return false
 	if after_shop:
 		# Same seed and nine-species catalog: worm draws 4, shrimp 8, minnow 7.
@@ -446,7 +458,7 @@ func _counter(path: String, refused: bool) -> bool:
 	for _i in 3:
 		_turn(PI / (6.0 * 0.0024))
 	await _ticks(2)
-	if not _need(lake._can_open_shop() and lake.p.is_on_floor(), "walk through west door and face counter"):
+	if not _need(lake._can_open_shop() and lake.p.is_on_floor(), "walk up to the shut door and face it"):
 		return false
 	var shop: Node = lake.station_shop
 	_tap(KEY_B)

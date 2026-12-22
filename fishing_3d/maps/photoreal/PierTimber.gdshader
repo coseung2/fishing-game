@@ -1,4 +1,5 @@
 shader_type spatial;
+global uniform float rain_wet; // 0 dry, 1 soaked: WeatherLook.gd
 // renderer: forward_plus
 uniform sampler2D wood : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -33,4 +34,6 @@ void fragment() {
     NORMAL_MAP_DEPTH = .88;
     ROUGHNESS = clamp(orm.g-.11*traffic,.38,.96);
     AO = orm.r;
+	ALBEDO *= mix(1.0, 0.58, rain_wet);
+	ROUGHNESS = mix(ROUGHNESS, 0.34, rain_wet);
 }

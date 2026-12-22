@@ -198,7 +198,7 @@ var coast_rocks_left:=0
 func _basalt_ready()->bool:
 	return scanned and not _basalt.is_empty()
 
-func _ready():
+func build():
 	Props.bind_place(self,PAINTS)
 	_seed_construction(64091)
 	noise.seed=6409
@@ -635,6 +635,9 @@ func stone_walls():
 ## Grass and low shrubs in the fields, silver grass along the walls, and a
 ## few windbent trees further up.
 func fields():
+	if scanned:
+		_fields_scanned()
+		return
 	var local:=RandomNumberGenerator.new()
 	local.seed=64095
 	var grass=[]
@@ -663,6 +666,63 @@ func fields():
 		var h:=local.randf_range(5.0,9.0)
 		trees.append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3.ONE*h),Vector3(x,height(x,z)-.3,z)))
 	crowns(trees,Vector3(.6,.72,.62),[0,1],'3f3328')
+
+## Ground cover follows the lee of the batdam, not the basalt shelf or
+## the wall footprint. Give each gate a clear approach on both sides.
+func _fields_scanned():
+	var wetland=load('res://maps/photoreal/Wetland.gd')
+	var local:=RandomNumberGenerator.new()
+	local.seed=64195
+	var field_grass:Array=[]
+	var silver:Array=[]
+	for wall in 5:
+		for i in 30:
+			var centre:=lerpf(-72.0,72.0,(float(i)+local.randf()*.8)/30.0)
+			var lee:=local.randf_range(1.7,4.0)
+			for k in local.randi_range(3,6):
+				var x:=centre+local.randf_range(-1.6,1.6)
+				var z:=28.0+wall*9.0+4.0*sin(x*.05+wall)+2.0*sin(x*.13+wall*2.0)+lee+local.randf_range(-.38,.38)
+				if not _field_root(x,z,1.45): continue
+				var y:=drawn_height(x,z)
+				if k==0 and lee<2.8:
+					var scale:=local.randf_range(.48,.70)
+					var b:=Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(scale,scale*.96,scale))
+					silver.append(Transform3D(b,Vector3(x,y-.05,z)))
+				else:
+					var b:=Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3.ONE*local.randf_range(.56,.92))
+					field_grass.append(Transform3D(b,Vector3(x,y-.045,z)))
+	wetland.batch_cover(self,'grass',field_grass,114.0)
+	wetland.batch_cover(self,'reeds_b',silver,96.0)
+	var shrubs:=['shrub_01','shrub_02','shrub_03','shrub_04']
+	for i in 54:
+		var x:=local.randf_range(-68.0,68.0)
+		var z:=local.randf_range(29.0,71.0)
+		if not _field_root(x,z,2.4): continue
+		var p:=Vector3(x,drawn_height(x,z)-.04,z)
+		scenery(shrubs[i%shrubs.size()],p,local.randf_range(.68,1.28),local.randf()*TAU,84)
+	var trees:Array=[]
+	for i in 38:
+		var x:=local.randf_range(-75.0,75.0)
+		var z:=local.randf_range(53.0,91.0)
+		if not _field_root(x,z,3.9): continue
+		var h:=local.randf_range(4.6,7.7)
+		# Slight lean inland; a broken windbreak rather than even orchard rows.
+		var b:=Basis(Vector3.RIGHT,local.randf_range(.05,.15))*Basis(Vector3.UP,local.randf()*TAU)
+		trees.append(Transform3D(b.scaled(Vector3(h*.84,h,h)),Vector3(x,drawn_height(x,z)-.16,z)))
+	crowns(trees,Vector3(.6,.72,.62),[0,1],'3f3328')
+	for mat in load('res://maps/photoreal/NatureKit.gd').foliage_materials(): windy(mat)
+
+func _field_root(x:float,z:float,wall_clearance:float)->bool:
+	if coast(x,z)<25.0 or shelf(x,z)>.02 or drawn_height(x,z)<2.0: return false
+	if absf(x)<6.0: return false
+	for wall in 5:
+		var wz:=28.0+wall*9.0+4.0*sin(x*.05+wall)+2.0*sin(x*.13+wall*2.0)
+		var d:=absf(z-wz)
+		var along:=fposmod(x+wall*17.0,30.0)
+		if d<wall_clearance or (d<6.6 and (along<4.8 or along>28.2)): return false
+	var slope:=Vector2(drawn_height(x+.75,z)-drawn_height(x-.75,z),
+		drawn_height(x,z+.75)-drawn_height(x,z-.75)).length()/1.5
+	return slope<.43
 
 ## The next point west carries a small white harbour light.
 func light():

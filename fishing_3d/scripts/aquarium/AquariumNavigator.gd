@@ -2,6 +2,7 @@ extends Node
 ## A bounded examination camera. Owns no player, catch, exhibit, or pointer-lock state.
 signal exit_requested
 
+const Kit := preload("res://ui/Kit.gd")
 const VIEW_SPEED := 1.02
 const TURN_SPEED := 0.77
 const DRAG_LIMIT_SQUARED := 64.0
@@ -87,6 +88,20 @@ func set_opened(opened: bool) -> void:
 	_overlay.visible = opened
 	_refresh_guide()
 	set_process(opened)
+
+
+## The view that R restores and that movement is bounded around. The tank
+## room uses a higher, tilted one while decorating.
+func set_home(view: Transform3D, fov: float) -> void:
+	_home = view
+	_home_fov = fov
+	_position = view.origin
+	_yaw = 0.0
+	_pitch = 0.0
+	_changed = false
+	if _opened and is_instance_valid(_camera):
+		_camera.transform = view
+		_camera.fov = fov
 
 
 func set_editing(editing: bool) -> void:
@@ -383,14 +398,7 @@ func _theme_button(text: String, size: int, minimum: Vector2) -> Button:
 	button.add_theme_font_size_override(&"font_size", size)
 	button.add_theme_color_override(&"font_color", Color("fff4dd"))
 	for state in [&"normal", &"hover", &"pressed", &"focus"]:
-		var skin := StyleBoxFlat.new()
-		skin.bg_color = Color("13252cda") if state == &"normal" else Color("24515ada")
-		skin.border_color = Color("6c9998b0") if state == &"normal" else Color("aad7c6")
-		skin.set_border_width_all(1)
-		skin.set_corner_radius_all(8)
-		if state == &"focus":
-			skin.draw_center = false
-			skin.set_border_width_all(2)
+		var skin := Kit.focus("wood") if state == &"focus" else Kit.skin("wood", Color.WHITE if state == &"normal" else Color(1.22,1.20,1.14))
 		button.add_theme_stylebox_override(state, skin)
 	_buttons.append(button)
 	return button
@@ -410,9 +418,9 @@ func _build_controls(canvas: CanvasLayer) -> void:
 	upper.offset_right = -27.0
 	upper.offset_top = 19.0
 	upper.add_theme_constant_override(&"separation", 6)
-	_return = _theme_button("돌아가기 (Esc)", 24, Vector2(228.0, 51.0))
+	_return = _theme_button("수조 목록 (Esc)", 24, Vector2(228.0, 51.0))
 	_return.name = &"AquariumReturn"
-	_return.tooltip_text = "저수지 화면으로 돌아가요."
+	_return.tooltip_text = "수조 목록으로 돌아가요."
 	_return.pressed.connect(_leave)
 	upper.add_child(_return)
 	_guide = Label.new()
@@ -478,8 +486,8 @@ func _refresh_guide() -> void:
 		return
 	_pad.visible = _touch_active and not _editing
 	if _editing:
-		_guide.text = "WASD 이동 / 오른쪽 끌어서 시점"
+		_guide.text = "WASD 이동  오른쪽 끌어 둘러보기"
 	elif _pad.visible:
-		_guide.text = "화살표로 이동 / 끌어서 시점"
+		_guide.text = "끌어서 둘러보기"
 	else:
-		_guide.text = "WASD 이동 / 끌어서 시점\nPgUp/PgDn 높이 / R 기본 시점"
+		_guide.text = "WASD  끌어서 둘러보기  R 처음"

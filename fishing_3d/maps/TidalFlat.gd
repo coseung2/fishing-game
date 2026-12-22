@@ -111,7 +111,7 @@ func ambience()->Dictionary:
 	return {'birds':-22.0,'wind':-20.0,'shore':-14.0,
 		'birds_stream':'res://maps/audio/gulls.ogg','shore_stream':'res://maps/audio/lapping.ogg'}
 
-func _ready():
+func build():
 	Props.bind_place(self,PAINTS)
 	_seed_construction(52101)
 	set_wind(Vector2(.7,.7),.45)
@@ -352,94 +352,84 @@ func marsh():
 		grass.append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3.ONE*local.randf_range(.5,1.0)),Vector3(x,height(x,z)+.2,z)))
 	reeds(grass,'8a8a4e','c9bf82')
 
-## Photoreal marsh: seepweed in low succulent clumps along the high marsh, and
-## reeds, rushes and grass tufts banded by distance from the water and height
-## (WeedsJS: waterline -> marsh reeds -> drier grass), keeping the casting lane
-## below the apron clear.
+## Upper salt marsh only. The exposed flat and the view down the channel
+## stay open; short red cover and a few upright reed clusters mark the dike.
 func _marsh_scanned():
+	var wetland=load('res://maps/photoreal/Wetland.gd')
 	var local:=RandomNumberGenerator.new()
 	local.seed=52102
-	var clump:=SphereMesh.new()
-	clump.radial_segments=8
-	clump.rings=4
-	clump.radius=.5
-	clump.height=.62
-	var reds=[[],[],[]]
-	var patches:=0
-	var guard:=0
-	while patches<230 and guard<4000:
-		guard+=1
-		var cxp:=local.randf_range(-68.0,68.0)
-		var czp:=local.randf_range(-10.0,22.0)
-		if shore_at(cxp,czp)<4.5 or (absf(cxp)<5.0 and czp>12.0): continue
-		if local.randf()>smoothstep(-4.0,12.0,czp)*.75+.1: continue
-		patches+=1
-		var spread:=local.randf_range(.7,2.6)
-		var count:=local.randi_range(22,52)
-		for k in count:
-			var x:=cxp+local.randfn(0.0,spread*.5)
-			var z:=czp+local.randfn(0.0,spread*.5)
-			if shore_at(x,z)<3.2 or (absf(x)<4.2 and z<26.0): continue
-			var hgt:float=height(x,z)
-			if hgt<.075: continue
-			var r:=local.randf_range(.07,.20)*(1.0-smoothstep(.12,.24,hgt)*.35)
-			var bs:=Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(r*1.35,r*local.randf_range(.45,.8),r*local.randf_range(.9,1.3)))
-			var pick:=local.randi()%10
-			reds[0 if pick<5 else (1 if pick<8 else 2)].append(Transform3D(bs,Vector3(x,hgt+r*.12,z)))
-	batch(clump,reds[0],paint('5a2622',.85))
-	batch(clump,reds[1],paint('76362b',.85))
-	batch(clump,reds[2],paint('5d4b3c',.9))
-	# Reeds clumped on the wet marsh near the dike and the creek's upper bank.
-	var reeds_dark=[]
-	var reeds_olive=[]
-	var count:=0
-	var tries:=0
-	while count<280 and tries<9000:
-		tries+=1
-		var x:=local.randf_range(-66.0,66.0)
-		var z:=local.randf_range(-6.0,23.5)
-		var d:=shore_at(x,z)
-		if d<1.6: continue
-		if absf(x)<4.8 and z<27.0: continue
-		var hgt:float=height(x,z)
-		if hgt<.075 or hgt>.25: continue
-		var want:=smoothstep(2.0,7.0,d)*(1.0-smoothstep(.16,.24,hgt))*(.35+.65*smoothstep(0.0,14.0,z))
-		if local.randf()>want: continue
-		count+=1
-		# The waterside kit's clumps stand where these would (_in_clump):
-		# the tuft is still rolled, so the rest stay where they were.
-		var drop:=_in_clump(x,z)
-		var blades:=local.randi_range(4,8)
-		var tall:=local.randf_range(.75,1.55)
-		for k in blades:
-			var bx:=x+local.randf_range(-.22,.22)
-			var bz:=z+local.randf_range(-.22,.22)
-			var bh:=tall*local.randf_range(.6,1.1)
-			var tilt:=Vector3(local.randf_range(-1,1),0,local.randf_range(-1,1)).normalized()
-			var basis:=Basis(Vector3.UP,local.randf()*TAU)*Basis(tilt,local.randf_range(.02,.2))
-			basis=basis.scaled(Vector3(local.randf_range(.8,1.25),bh,local.randf_range(.8,1.25)))
-			var pos:=Vector3(bx,height(bx,bz)+bh*.5-.03,bz)
-			var dark:=local.randf()<.55
-			if drop: continue
-			if dark: reeds_dark.append(Transform3D(basis,pos))
-			else: reeds_olive.append(Transform3D(basis,pos))
-	reeds(reeds_dark,'3d472a','7e7754',.022,.8)
-	reeds(reeds_olive,'514e30','958a60',.02,.75)
-	# Dry grass tufts higher on the flat.
-	var grass=[]
-	for i in 750:
-		var x:=local.randf_range(-70.0,70.0)
-		var z:=local.randf_range(-2.0,24.0)
-		if shore_at(x,z)<6.0 or (absf(x)<4.8 and z<27.0): continue
-		if height(x,z)<.12: continue
-		for k in local.randi_range(3,7):
-			var bx:=x+local.randf_range(-.18,.18)
-			var bz:=z+local.randf_range(-.18,.18)
-			var bh:=local.randf_range(.28,.62)
-			var tilt:=Vector3(local.randf_range(-1,1),0,local.randf_range(-1,1)).normalized()
-			var basis:=Basis(Vector3.UP,local.randf()*TAU)*Basis(tilt,local.randf_range(.05,.32)).scaled(Vector3(1,bh,1))
-			grass.append(Transform3D(basis,Vector3(bx,height(bx,bz)+bh*.5-.02,bz)))
-	reeds(grass,'6d6840','b3a577',.024,.9)
+	var red:Array=[]
+	var dry:Array=[]
+	var sedge:Array=[]
+	var plumes:Array=[]
+	# Interrupted ribbons along the dike, with gaps at the sluice and
+	# boardwalk. Each oval spreads along the bank, not across the ebb channel.
+	for side in [-1.0,1.0]:
+		for i in 25:
+			var centre:=Vector2(side*local.randf_range(13.0,66.0),local.randf_range(7.0,21.5))
+			var reach:=local.randf_range(1.0,2.8)
+			for k in local.randi_range(6,12):
+				var x:=centre.x+local.randf_range(-reach,reach)
+				var z:=centre.y+local.randf_range(-reach*.28,reach*.28)
+				if not _marsh_root(x,z,5.0,.085): continue
+				var b:=Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(
+					local.randf_range(.42,.78),local.randf_range(.25,.45),local.randf_range(.46,.80)))
+				red.append(Transform3D(b,Vector3(x,drawn_height(x,z)-.025,z)))
+		for i in 16:
+			var centre:=Vector2(side*local.randf_range(14.0,65.0),local.randf_range(3.5,21.0))
+			for k in local.randi_range(4,8):
+				var x:=centre.x+local.randf_range(-1.2,1.2)
+				var z:=centre.y+local.randf_range(-.85,.85)
+				if not _marsh_root(x,z,3.5,.08): continue
+				var y:=drawn_height(x,z)
+				# Rushes in the wetter bands, open shorter cover on the higher mud.
+				var d:=shore_at(x,z)
+				var b:=Basis(Vector3.UP,local.randf()*TAU)
+				if y<.15 and d<11.5:
+					if k%5==0:
+						plumes.append(Transform3D(b.scaled(Vector3(.52,local.randf_range(.38,.62),.52)),Vector3(x,y-.035,z)))
+					else:
+						sedge.append(Transform3D(b.scaled(Vector3.ONE*local.randf_range(.48,.79)),Vector3(x,y-.035,z)))
+				else:
+					dry.append(Transform3D(b.scaled(Vector3.ONE*local.randf_range(.42,.76)),Vector3(x,y-.035,z)))
+	# One shore-facing cluster for each 5-6 m of this higher reach,
+	# behind the kit's low-mud band; keep individual clumps broken.
+	for side in [-1.0,1.0]:
+		for i in 6:
+			var centre:=lerpf(-14.0,13.5,(float(i)+local.randf()*.65)/6.0)
+			for k in local.randi_range(5,8):
+				var z:=centre+local.randf_range(-.75,.75)
+				var d:=local.randf_range(4.15,6.35)
+				var x:float=cx(z)+side*(half_width(z)+d)
+				if not _marsh_root(x,z,4.0,.065): continue
+				var y:=drawn_height(x,z)
+				var b:=Basis(Vector3.UP,local.randf()*TAU)
+				if k==0:
+					plumes.append(Transform3D(b.scaled(Vector3(.46,.40,.46)),Vector3(x,y-.027,z)))
+				else:
+					sedge.append(Transform3D(b.scaled(Vector3.ONE*local.randf_range(.43,.66)),Vector3(x,y-.027,z)))
+	var first_red:=get_child_count()
+	wetland.batch_cover(self,'grass',red,88.0)
+	# Local material overrides only: never turn the common meadow mesh red
+	# in another habitat or flatten the near/middle LOD shader.
+	var red_materials:={}
+	for i in range(first_red,get_child_count()):
+		var node:=get_child(i) as MultiMeshInstance3D
+		var mesh:Mesh=node.multimesh.mesh
+		if not red_materials.has(mesh):
+			var m:=mesh.surface_get_material(0).duplicate() as ShaderMaterial
+			m.set_shader_parameter('tint',Color('df573a'))
+			m.set_shader_parameter('backlight',Color(.18,.04,.015))
+			red_materials[mesh]=windy(m)
+		node.material_override=red_materials[mesh]
+	wetland.batch_cover(self,'grass',dry,95.0)
+	wetland.batch_cover(self,'tussock',sedge,95.0)
+	wetland.batch_cover(self,'reeds_b',plumes,90.0)
+
+func _marsh_root(x:float,z:float,min_distance:float,min_height:float)->bool:
+	if z>22.0 or shore_at(x,z)<min_distance or drawn_height(x,z)<min_height: return false
+	if absf(x-24.0-z*.12)<2.6: return false # east boardwalk plus its shoulders
+	return not _in_clump(x,z)
 
 ## A small fishing boat resting on its keel on the west flat, heeled over,
 ## waiting for the tide.

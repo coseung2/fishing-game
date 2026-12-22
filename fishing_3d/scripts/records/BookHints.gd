@@ -14,6 +14,8 @@ const MapCatalog=preload('res://maps/MapCatalog.gd')
 const BiteModel=preload('res://scripts/fishing/BiteModel.gd')
 const Feeding=preload('res://scripts/fishing/Feeding.gd')
 const GameClock=preload('res://scripts/fishing/GameClock.gd')
+const Weathers=preload('res://scripts/fishing/Weathers.gd')
+const Rigs=preload('res://scripts/fishing/Rigs.gd')
 ## Place names shown before the rest are counted.
 const SHOWN_PLACES := 2
 ## A part of the day counts as a good time from this factor up.
@@ -32,8 +34,19 @@ static func places_for(catalog: Array, row: int, weights_for: Callable = Callabl
 ## or species ids (Dictionary), like what weights_for hands back.
 static func rank_places(places: Array, catalog: Array, row: int, weights_for: Callable = Callable()) -> Array[String]:
 	var found: Array[String] = []
+	for place in _ranked(places, catalog, row, weights_for):
+		found.append(str(place.title))
+	return found
+
+
+## The same places as MapCatalog's own rows, for a page that shows more than names.
+static func ranked_places(catalog: Array, row: int, weights_for: Callable = Callable()) -> Array:
+	return _ranked(MapCatalog.PLACES, catalog, row, weights_for)
+
+
+static func _ranked(places: Array, catalog: Array, row: int, weights_for: Callable) -> Array:
 	if row < 0 or row >= catalog.size():
-		return found
+		return []
 	var ranked := []
 	for place in places:
 		# Any list may come in: skip what is not a place or has no name to show.
@@ -49,11 +62,9 @@ static func rank_places(places: Array, catalog: Array, row: int, weights_for: Ca
 		var weights: Variant = weights_for.call(table) if weights_for.is_valid() else table
 		var share := chance_at(weights, catalog[row], row, catalog)
 		if share > 0.0:
-			ranked.append([share, ranked.size(), str(title)])
+			ranked.append([share, ranked.size(), place])
 	ranked.sort_custom(func(a, b): return a[0] > b[0] or (a[0] == b[0] and a[1] < b[1]))
-	for entry in ranked:
-		found.append(str(entry[2]))
-	return found
+	return ranked.map(func(entry): return entry[2])
 
 
 ## The part of a place's draw that goes to the row: its weight over the sum of
@@ -87,18 +98,45 @@ static func chance_at(place_weights: Variant, catalog_row: Dictionary, row: int,
 ## factor is GOOD or more, or else those with the highest factor.
 ## Empty for a species Feeding doesn't know, which bites alike all day.
 static func best_times(species_id: String) -> Array[String]:
-	var times: Array[String] = []
-	var table := _time_table(species_id)
+	return _best(_time_table(species_id), GameClock.PERIODS, GameClock.WORDS)
+
+
+## The weathers it feeds best in, by the same rule.
+static func best_weathers(species_id: String) -> Array[String]:
+	return _best(_table_of(species_id, 'weather'), Weathers.IDS, Weathers.WORDS)
+
+
+static func _best(table: Dictionary, ids: Array, words: Dictionary) -> Array[String]:
+	var found: Array[String] = []
 	if table.is_empty():
-		return times
+		return found
 	var top := 0.0
-	for period_id in GameClock.PERIODS:
-		top = maxf(top, float(table.get(period_id, 1.0)))
-	for period_id in GameClock.PERIODS:
-		var factor := float(table.get(period_id, 1.0))
+	for id in ids:
+		top = maxf(top, float(table.get(id, 1.0)))
+	for id in ids:
+		var factor := float(table.get(id, 1.0))
 		if factor >= GOOD or (top < GOOD and is_equal_approx(factor, top)):
-			times.append(str(GameClock.WORDS[period_id]))
-	return times
+			found.append(str(words[id]))
+	return found
+
+
+## How much this hour and weather raise the species' odds (1 is usual), or -1
+## for one that bites alike all day.
+static func lift(species_id: String, period: String, sky: String) -> float:
+	var times := _time_table(species_id)
+	if times.is_empty():
+		return -1.0
+	return float(times.get(period, 1.0)) * float(_table_of(species_id, 'weather').get(sky, 1.0))
+
+
+## {layer, title}: where in the water it feeds and the rig that puts a bait
+## there, or {} for a species Rigs doesn't know.
+static func rig_for(species_id: String) -> Dictionary:
+	var column: String = Rigs.FEEDS.get(species_id, '')
+	for id in Rigs.ORDER:
+		if not column.is_empty() and Rigs.info(id).column == column and str(Rigs.info(id).bait).is_empty():
+			return {'layer': {'surface': '물 위쪽', 'mid': '물 가운데', 'bottom': '바닥'}[column], 'title': str(Rigs.info(id).title)}
+	return {}
 
 
 ## True when some part of the day lifts the species' odds to GOOD or more;
@@ -113,10 +151,14 @@ static func feeds_strongly(species_id: String) -> bool:
 
 ## The species' time factors from Feeding, or {} for a fish it doesn't know.
 static func _time_table(species_id: String) -> Dictionary:
+	return _table_of(species_id, 'time')
+
+
+static func _table_of(species_id: String, kind: String) -> Dictionary:
 	var group := Feeding.group_of(species_id)
 	if group.is_empty():
 		return {}
-	return Feeding.GROUPS[group].get('time', {})
+	return Feeding.GROUPS[group].get(kind, {})
 
 
 ## "장소 후지산 호숫가, 솔개 강굽이 외 1곳  시간 새벽, 저녁",

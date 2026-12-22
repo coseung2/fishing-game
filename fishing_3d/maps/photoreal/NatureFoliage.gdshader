@@ -33,6 +33,9 @@ uniform float piece_height = 1.0;
 uniform float stiffness = 1.0;
 // How far a leaf flutters on its own, in metres at full gust.
 uniform float flutter = 0.0;
+// How far a plant's green has gone to straw with the year (set per node, as
+// other places share the material).
+instance uniform float season : hint_range(0.0, 1.0) = 0.0;
 
 // Split, cover limit, layer (-1 near, +1 middle, 0 ordinary foliage).
 instance uniform vec3 cover_lod = vec3(0.0);
@@ -48,10 +51,10 @@ void vertex() {
 		coverage = cover_lod.z < 0.0 ? 1.0 - mid : mid * (1.0 - smoothstep(cover_lod.y - 10.0, cover_lod.y, d));
 	}
 	float tall = piece_height * length(MODEL_MATRIX[1].xyz);
-	vec2 push = wind_push(root, TIME, stiffness) * along * along * tall * 0.22;
+	vec2 push = wind_sway(root, tall, TIME, stiffness) * along * along * tall * 0.22;
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float g = wind_gust(root, TIME);
-	float leaf = sin(TIME * (5.0 + 3.0 * g) + dot(wp, vec3(2.3, 1.7, 2.9))) * flutter * gust * (0.3 + g) * along;
+	float leaf = sin(TIME * (5.0 + 3.0 * wind_own(root.xz).z) + dot(wp, vec3(2.3, 1.7, 2.9))) * flutter * gust * (0.3 + g) * along;
 	// Bending also lowers the top a little, so the piece keeps its length.
 	vec2 dir = normalize(wind_dir);
 	vec3 moved = vec3(push.x + dir.x * leaf * 0.5, leaf - dot(push, push) * 0.6, push.y + dir.y * leaf * 0.5);
@@ -67,7 +70,12 @@ void fragment() {
 		}
 	}
 	vec4 c = texture(colour, UV);
-	ALBEDO = c.rgb * COLOR.rgb * tint.rgb;
+	vec3 leaf = c.rgb * COLOR.rgb * tint.rgb;
+	if (season > 0.0) {
+		float grey = dot(leaf, vec3(0.3, 0.59, 0.11));
+		leaf = mix(leaf, grey * vec3(1.42, 1.12, 0.42), season * smoothstep(-0.01, 0.03, leaf.g - leaf.r));
+	}
+	ALBEDO = leaf;
 	ROUGHNESS = roughness * dot(texture(roughness_map, UV), roughness_channel);
 	NORMAL_MAP = texture(relief, UV).rgb;
 	NORMAL_MAP_DEPTH = relief_strength;

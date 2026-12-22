@@ -369,8 +369,22 @@ def wind_chime():
     write('rigging', x, rms=-28)
 
 
+# --- A Korean reservoir ------------------------------------------------------
+# Its animals, rain and boards are recordings: tools/field_recordings.py.
+
+def reeds():
+    """Dry reeds rubbing as the breeze goes through them: a loop."""
+    n = SR * 24
+    x = np.zeros(n)
+    for lo, hi, a in [(1800, 5200, 1), (4200, 11000, .7)]:
+        grain = np.clip(shaped(n, 0, 3, 24), 0, None) ** 1.6
+        x += band(rng.standard_normal(n), lo, hi) * grain * a
+    x *= .35 + .65 * np.clip(.5 + wobble(n, .6, 5), 0, 1)
+    write('reeds', x, rms=-28)
+
+
 MAKE = dict(waterfall=waterfall, riffle=riffle, surf=surf, lapping=lapping, gulls=gulls, bayou=bayou,
-            jungle=jungle, uguisu=uguisu, bell=bell, engine=engine, rigging=wind_chime)
+            jungle=jungle, uguisu=uguisu, bell=bell, engine=engine, rigging=wind_chime, reeds=reeds)
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)

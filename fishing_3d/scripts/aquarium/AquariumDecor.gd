@@ -1,9 +1,11 @@
 extends Node3D
 ## Attach only below the tank's existing backdrop; the camera/light/fish list
-## stays untouched. Lake routes this before the optional browse camera.
+## stays untouched. The tank carousel routes this before the browse camera and
+## points it at the current tank's decor file.
 
 signal editing_changed(on: bool)
 
+const Kit := preload("res://ui/Kit.gd")
 const Journal := preload("res://scripts/aquarium/AquariumDecorJournal.gd")
 const Meshes := preload("res://assets/AquariumDecorMeshes.gd")
 const Presentation := preload("res://assets/AquariumPresentation.gd")
@@ -39,7 +41,7 @@ var _ornaments := {}
 var _sketch: MeshInstance3D
 var _guide: MeshInstance3D
 var _mark: MeshInstance3D
-var _underwater: ShaderMaterial
+var _surfaces := {}
 var _green: StandardMaterial3D
 var _red: StandardMaterial3D
 var _ui: Control
@@ -62,9 +64,9 @@ func configure(camera: Camera3D, path: String = DEFAULT_PATH, ground: Callable =
 	# The backdrop itself is at (0,0,-2); match the floor mesh's tank-local frame.
 	position = -(get_parent() as Node3D).position
 	name = &"AquariumDecor"
-	_underwater = Meshes.material()
 	for kind: String in Journal.KINDS:
 		_v_shape[kind] = Meshes.build(kind)
+		_surfaces[kind] = Meshes.material(kind)
 	_green = _tint(Color("#7cf3d3a2"))
 	_red = _tint(Color("#fd8580b4"))
 	_sketch = _mesh(&"PlacementPreview", _v_shape[_kind], _green)
@@ -89,6 +91,38 @@ func set_active(active: bool) -> void:
 		clear_input()
 	_ui.visible = active
 	_update_browse_notice()
+
+
+## Show and edit another tank's file. Nothing is written by switching.
+func set_journal_path(path: String) -> void:
+	if path == _path:
+		return
+	_set_editing(false)
+	_path = path
+	_journal = null
+	_loaded_once = false
+	_visible_rows = []
+	for id: Variant in _ornaments.keys():
+		_ornaments[id].free()
+	_ornaments.clear()
+	if _active: # Otherwise set_active reads the new file.
+		_refresh_storage()
+		_update_browse_notice()
+
+
+func ornaments() -> Array:
+	return _ornaments.values()
+
+
+## Move the decorate button into another bar (the carousel's).
+func dock_toggle(parent: Control) -> Button:
+	_toggle.get_parent().remove_child(_toggle)
+	parent.add_child(_toggle)
+	return _toggle
+
+
+func toggle_editing() -> void:
+	_set_editing(not _editing)
 
 
 func _refresh_storage() -> void:
@@ -381,9 +415,10 @@ func _sync_visible() -> void:
 		var id: int = item.id
 		keep[id] = true
 		if not _ornaments.has(id):
-			_ornaments[id] = _mesh(StringName("Ornament_%d" % id),_v_shape[item.kind],_underwater)
+			_ornaments[id] = _mesh(StringName("Ornament_%d" % id),_v_shape[item.kind],_surfaces[item.kind])
 		var prop: MeshInstance3D = _ornaments[id]
 		prop.mesh = _v_shape[item.kind]
+		prop.material_override = _surfaces[item.kind]
 		prop.position = _place_origin(Vector2i(item.x,item.z))
 		prop.rotation.y = float(item.turn)*PI*.5
 	for id: Variant in _ornaments.keys():
@@ -423,7 +458,7 @@ func _update_preview() -> void:
 	_header.text = "%s   %d / %d" % [title,_visible_rows.size(),Journal.MAX_ITEMS]
 	_place_button.text = ("빼기 확정" if _tool == Tool.REMOVE else ("선택" if _tool in [Tool.PICK_MOVE,Tool.PICK_REMOVE] else "배치 확정"))+"  [Enter]"
 	_place_button.disabled = not invalid.is_empty()
-	var prompt := "바닥을 가리키거나 화살표로 자리를 고르세요."
+	var prompt := "바닥이나 화살표로 자리를 고르세요."
 	if _tool in [Tool.PICK_MOVE,Tool.PICK_REMOVE]:
 		prompt = "바꿀 장식이 있는 칸을 선택해 주세요."
 	elif _tool == Tool.REMOVE:
@@ -471,20 +506,8 @@ func _tint(color: Color) -> StandardMaterial3D:
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.render_priority = 1 # Drawn after the tank's water.
 	return material
-
-
-func _style(fill: Color, line: Color, radius: int = 9) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = fill
-	box.border_color = line
-	box.set_border_width_all(1)
-	box.set_corner_radius_all(radius)
-	box.content_margin_left = 10
-	box.content_margin_right = 10
-	box.content_margin_top = 6
-	box.content_margin_bottom = 6
-	return box
 
 
 func _button(parent: Control, text: String, action: Callable, width: float = 0) -> Button:
@@ -527,18 +550,18 @@ func _build_ui(existing: CanvasLayer) -> void:
 	theme.default_font_size = 20
 	theme.set_color(&"font_color",&"Button",Color("#e1f6ee"))
 	theme.set_color(&"font_disabled_color",&"Button",Color("#8ba7a3"))
-	theme.set_stylebox(&"normal",&"Button",_style(Color("#224249"),Color("#4e777b")))
-	theme.set_stylebox(&"hover",&"Button",_style(Color("#2e575f"),Color("#a2e4ce")))
-	theme.set_stylebox(&"pressed",&"Button",_style(Color("#33665b"),Color("#c3f1c6")))
-	theme.set_stylebox(&"focus",&"Button",_style(Color(0,0,0,0),Color("#ffe3a2")))
-	theme.set_stylebox(&"disabled",&"Button",_style(Color("#23363b"),Color("#4a585c")))
+	theme.set_stylebox(&"normal",&"Button",Kit.roomy("wood",Vector2(12,7),Color.WHITE))
+	theme.set_stylebox(&"hover",&"Button",Kit.roomy("wood",Vector2(12,7),Color(1.22,1.20,1.14)))
+	theme.set_stylebox(&"pressed",&"Button",Kit.roomy("wood",Vector2(12,7),Color(.72,.70,.68)))
+	theme.set_stylebox(&"focus",&"Button",Kit.focus("wood"))
+	theme.set_stylebox(&"disabled",&"Button",Kit.roomy("wood",Vector2(12,7),Color(.62,.62,.64,.62)))
 	_ui.theme = theme
 	_toggle = _button(_ui,"꾸미기  [E]",_toggle_editing,166)
 	_toggle.position = Vector2(20,148)
 	_panel = PanelContainer.new()
 	_panel.position = Vector2(20,202)
 	_panel.custom_minimum_size.x = 360
-	_panel.add_theme_stylebox_override(&"panel",_style(Color("#122932ed"),Color("#709991"),12))
+	_panel.add_theme_stylebox_override(&"panel",Kit.skin("hide"))
 	_ui.add_child(_panel)
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override(&"separation",7)
@@ -575,7 +598,7 @@ func _build_ui(existing: CanvasLayer) -> void:
 	_browse_notice.position = _panel.position
 	_browse_notice.custom_minimum_size.x = _panel.custom_minimum_size.x
 	_browse_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_browse_notice.add_theme_stylebox_override(&"panel",_style(Color("#122932ed"),Color("#709991"),12))
+	_browse_notice.add_theme_stylebox_override(&"panel",Kit.roomy("leather",Vector2(16,8)))
 	var notice := Label.new()
 	notice.text = Journal.CORRUPT_BACKUP_NOTICE
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

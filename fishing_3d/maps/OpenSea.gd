@@ -49,7 +49,7 @@ func ambience()->Dictionary:
 	return {'birds':-24.0,'wind':-16.0,'shore':-13.0,
 		'birds_stream':'res://maps/audio/gulls.ogg','shore_stream':'res://maps/audio/lapping.ogg'}
 
-func _ready():
+func build():
 	# Photoreal tier: the boat, its deck gear and the other boats already take
 	# their scans from the place's look.surface/paint; binding the place keeps
 	# the shared props on the same routing.

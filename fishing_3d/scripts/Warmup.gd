@@ -1,0 +1,100 @@
+extends Node
+## Gets ready, out of sight, what play would otherwise stop to prepare the
+## first time it is needed: the splash a float throws up, the fish on the
+## line, the card a catch is shown on. Forward+ only; headless trials have
+## nothing to draw and skip it.
+##
+## On arrival a splash and a fish are drawn for a few frames under the ground
+## in front of the eye, so their pipelines exist before the first cast. While
+## the float waits, the fish that has been drawn for it loads in the
+## background.
+
+const Fidelity := preload("res://maps/Fidelity.gd")
+const Catalog := preload("res://scripts/data/SanbitCatchProfile.gd")
+const SHEETS := ["res://ui/kit/", "res://ui/art/"]
+## Metres under the lowest bed a place has, ahead of the eye.
+const BELOW := 14.0
+const FRAMES := 6
+const KEPT := 3 # Fish whose textures stay loaded.
+
+var game
+var _held: Array[Resource] = [] # The interface's pictures stay in memory.
+var _asked: PackedStringArray = []
+var _fish: Array = [] # Of [index, loaded resources], newest last.
+var _asked_for := -1
+var _specimen: Node3D
+var _left := 0
+
+
+func setup(lake) -> void:
+	name = "Warmup"
+	game = lake
+	set_process(Fidelity.photoreal())
+	if not Fidelity.photoreal(): return
+	for folder in SHEETS:
+		for file in ResourceLoader.list_directory(folder):
+			if file.get_extension() in ["webp", "png"]: _ask(folder + file)
+
+
+## A place has just been built round the player.
+func arrive() -> void:
+	if not Fidelity.photoreal(): return
+	_clear()
+	var eye: Camera3D = game.p.eye
+	var ahead := -eye.global_basis.z
+	ahead.y = 0.0
+	var at: Vector3 = eye.global_position + ahead.normalized() * 30.0
+	at.y = -BELOW
+	game.w.warm_splash(at)
+	_specimen = game.gear.fish(self, 0, 30.0)
+	_specimen.position = at
+	_left = FRAMES
+
+
+func _process(_dt: float) -> void:
+	if _left > 0:
+		_left -= 1
+		if _left == 0: _clear()
+	if not _asked.is_empty(): _collect()
+	var line = game.f
+	if line.phase in ["wait", "bite"] and line.index != _asked_for: _expect(line.index)
+
+
+func _clear() -> void:
+	if is_instance_valid(_specimen): _specimen.queue_free()
+	_specimen = null
+
+
+func _expect(index: int) -> void:
+	_asked_for = index
+	for known in _fish:
+		if known[0] == index: return
+	var paths: Array[String] = []
+	for model: String in [Catalog.model_for(index), Catalog.young_model_for(index)]:
+		if model == "": continue
+		for part: String in [".glb", "_body.webp", "_fins.webp", "_normal.webp"]:
+			var path := "res://catch/models/" + model + part
+			if ResourceLoader.exists(path): paths.append(path)
+	_fish.append([index, paths, []])
+	if _fish.size() > KEPT: _fish.pop_front()
+	for path: String in paths: _ask(path)
+
+
+func _ask(path: String) -> void:
+	if path in _asked: return
+	if ResourceLoader.load_threaded_request(path) == OK: _asked.append(path)
+
+
+## Takes in what has finished loading, one at a time.
+func _collect() -> void:
+	for path in _asked:
+		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS: continue
+		var got := ResourceLoader.load_threaded_get(path)
+		_asked.remove_at(_asked.find(path))
+		if got == null: return
+		for known in _fish:
+			if path in known[1]:
+				known[2].append(got)
+				return
+		if not path.begins_with("res://catch/"): _held.append(got)
+		return

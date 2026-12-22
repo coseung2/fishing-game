@@ -15,6 +15,13 @@ var casts := 0
 var mask := 0
 
 
+## These replays pin one fish and one wait. What the water, the hour and the
+## bait thrown in before do to a draw has its own trials.
+func _still_water() -> void:
+	lake.f._bite_traits = {}
+	lake.f.ground.clear()
+
+
 func _check(ok: bool, label: String) -> void:
 	checks += 1
 	if not ok:
@@ -85,39 +92,39 @@ func _guard() -> void:
 	var f = lake.f
 	var button: Button = lake.bail_control
 	_tap(KEY_V)
-	_check(not f.bail_open and not button.visible and "베일" in lake.hint.text, "closed at intro")
+	_check(not f.bail_open and not button.visible and "릴" in lake.hint.text, "closed at intro")
 	_tap(KEY_ENTER)
-	_check(lake.screen == "play" and button.is_visible_in_tree() and "닫힘" in button.text
+	_check(lake.screen == "play" and button.is_visible_in_tree() and "잠김" in button.accessibility_name and button.modulate.a == 1.0
 			and button.focus_mode == Control.FOCUS_NONE, "live closed control without focus")
 	_key(KEY_V, true, false, true)
 	_key(KEY_V, false)
 	_key(KEY_V, true, true)
 	_key(KEY_V, false)
 	_check(not f.bail_open, "modified and repeated V do not toggle")
+	_still_water()
 	seed(92146)
 	var next := randi()
+	_still_water()
 	seed(92146)
 	var target: Vector3 = f.target
 	_mouse(LEFT, true)
-	_check(f.phase == "idle" and not f.held and "베일" in lake.message.text, "closed never charges")
+	_check(f.phase == "idle" and not f.held and "릴" in lake.message.text, "closed never charges")
 	_key(KEY_V, true)
 	_key(KEY_V, true)
 	_key(KEY_V, true, true)
 	_key(KEY_V, false)
 	_mouse(LEFT, false)
-	_check(f.bail_open and "열림" in button.text and f.phase == "idle" and not f.held
+	_check(f.bail_open and "풀림" in button.accessibility_name and button.modulate.a < 0.6 and f.phase == "idle" and not f.held
 			and f.target == target and randi() == next, "one opening; no cast or RNG from held left")
 	_mouse(LEFT, true)
 	await _ticks(4)
 	var was_compact: bool = lake._bail_compact
 	lake._bail_compact = false
 	lake._refresh_bail()
-	var wide_ok: bool = button.text.ends_with("\nV로 취소") and not button.text.contains("터치") \
-		and button.accessibility_name == button.text
+	var wide_ok: bool = button.text == "" and button.accessibility_name.begins_with("릴 풀림")
 	lake._bail_compact = true
 	lake._refresh_bail()
-	var compact_ok: bool = button.text.ends_with("\nV로 취소") and not button.text.contains("터치") \
-		and button.accessibility_name == button.text
+	var compact_ok: bool = button.text == "" and button.accessibility_name.begins_with("릴 풀림")
 	lake._bail_compact = was_compact
 	lake._refresh_bail()
 	_check(f.phase == "charge" and f.power > 0.0 and wide_ok and compact_ok,
@@ -173,6 +180,7 @@ func _guard() -> void:
 func _cast() -> bool:
 	_tap(KEY_R)
 	await _ticks(20)
+	_still_water()
 	seed(309)
 	_mouse(LEFT, true)
 	await _ticks(18)
@@ -183,14 +191,14 @@ func _cast() -> bool:
 	casts += 1
 	_tap(KEY_V)
 	_check(lake.f.bail_open, "no in-flight interruption")
-	if not (await _until("wait", 45)): return false
+	if not (await _until("wait", 66)): return false
 	_check(lake.f.bail_open and lake.ring_at.is_equal_approx(lake.f.target)
 			and lake.f.index == 4 and absf(lake.f.timer + 3.329294) < 0.001,
 			"unchanged launch, splash and seeded fish")
 	_mouse(LEFT, true)
 	if not (await _until("bite", 350)): return false
 	_mouse(LEFT, false)
-	_check(lake.f.phase == "bite" and not lake.f.held and "베일" in lake.bite_pointer_hint(),
+	_check(lake.f.phase == "bite" and not lake.f.held and "릴" in lake.bite_pointer_hint(),
 			"pre-held wait never winds or strikes")
 	return true
 
@@ -242,12 +250,13 @@ func _touch_loop() -> bool:
 	var at: Vector2 = lake.bail_control.get_global_rect().get_center()
 	_pair(CENTER, true)
 	_pair(CENTER, false)
-	_check(f.phase == "idle" and not f.held and not f.bail_open and "베일" in lake.message.text,
+	_check(f.phase == "idle" and not f.held and not f.bail_open and "릴" in lake.message.text,
 			"closed touch tap cannot cast")
 	_pair(at, true)
 	_pair(at, false)
 	_check(f.bail_open and not lake.pointer.down and not f.held and f.phase == "idle",
 			"touch pair opens once with world released")
+	_still_water()
 	seed(309)
 	_pair(CENTER, true)
 	await _ticks(18)
@@ -256,7 +265,7 @@ func _touch_loop() -> bool:
 	_pair(CENTER, false)
 	if f.phase != "flight": return false
 	casts += 1
-	if not (await _until("wait", 45)): return false
+	if not (await _until("wait", 66)): return false
 	_check(f.bail_open and f.index == 4 and absf(f.timer + 3.329294) < 0.001
 			and lake.ring_at.is_equal_approx(f.target), "touch splash preserves seeded draw")
 	_pair(at, true)

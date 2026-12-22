@@ -74,8 +74,10 @@ def copy_project(work):
     print(f"Verified {count} hydrated LFS files ({total:,} bytes)")
 
 
-def install(work, archives):
+def install(work, archives, templates=True):
     for name, expected in PINS.items():
+        if name == TEMPLATES and not templates:
+            continue
         archive = (archives or work) / name
         if not archives:
             print(f"Fetching {name}", flush=True)
@@ -261,7 +263,7 @@ LOOK_PLACES = (("sanbit_reservoir", "sanbit_kit"), ("fuji_lake", "fuji_kit"), ("
                ("estuary_breakwater", "estuary_kit"))
 # Of LOOK_PLACES, those whose kit is cover alone (no rocks or wood), so the
 # sheet must count no pieces there (pieces=0).
-COVER_ONLY = ("tidal_flat", "estuary_breakwater")
+COVER_ONLY = ("sanbit_reservoir", "tidal_flat", "estuary_breakwater")
 # The virtual screen for every Godot run; it fits tools/fish/preview.gd's
 # 2000x1000 contact sheet, so grow it with the sheet.
 SCREEN = "2048x1152x24"
@@ -274,13 +276,14 @@ SHORE_PLACES = tuple(sorted(
     if any(isinstance(json.loads(path.read_text(encoding="utf-8")).get(key), dict) for key in ("kit", "shore"))))
 
 
-def verify(work, shaders=False, look=None):
+def runner(work, default_env):
+    """A function that runs Godot from the project folder and fails the gate
+    on a nonzero exit, any "ERROR:" line or a missing marker; it returns the
+    log without colour codes."""
     project = work / "fishing_3d"
-    trials = select_checks(project)
-    env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"),
-           "PATH": os.defpath, "LANG": "C.UTF-8"}
 
-    def run(*args, marker=None, limit=180, env=env, display=False):
+    def run(*args, marker=None, limit=180, env=None, display=False):
+        env = default_env if env is None else env
         print("Godot", *args, flush=True)
         # The trials run headless; the shader check needs a real renderer, so
         # it runs on a virtual display (software Vulkan and OpenGL from Mesa).
@@ -310,7 +313,23 @@ def verify(work, shaders=False, look=None):
             raise SystemExit(f"Godot gate failed (exit {result.returncode}, missing {missing!r})")
         for m in markers:
             print(re.search(m, log).group())
+        return log
 
+    return run
+
+
+def verify(work, shaders=False, look=None):
+    project = work / "fishing_3d"
+    trials = select_checks(project)
+    env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"),
+           "PATH": os.defpath, "LANG": "C.UTF-8"}
+
+    run = runner(work, env)
+
+    # The software renderer samples every texture on the processor, and
+    # anisotropic filtering takes up to four times as many samples there. The
+    # sheets do not need it; the exported game keeps its own setting.
+    plain = project / "override.cfg"
     run("--version", marker=r"4\.6\.1\.stable\.official\.14d19694e")
     run("--import", limit=600)
     run("--quit-after", "5")  # configured main scene, not a test wrapper
@@ -318,6 +337,7 @@ def verify(work, shaders=False, look=None):
         run("--script", f"tests/{name}.gd", marker=marker)
     if shaders:
         # Every shader compiled and drawn on Forward+, the game's renderer.
+        plain.write_text("[rendering]\ntextures/default_filters/anisotropic_filtering_level=0\n", encoding="utf-8")
         total = shader_files(project)
         run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
             "--script", "tools/ShaderCheck.gd", display=True, limit=300,
@@ -388,13 +408,14 @@ def verify(work, shaders=False, look=None):
     if not (project / DECOR_NOTICE).is_file():
         raise SystemExit(f"Missing aquarium backup notice test: {DECOR_NOTICE}")
     notice_home = work / "aquarium-read-only-qa-gate"
-    for phase, checks in (("seed", 56), ("reopen", 52)):
+    for phase, checks in (("seed", 58), ("reopen", 54)):
         run("--script", DECOR_NOTICE, "--", phase, notice_home / "godot/app_userdata/Evening Angler",
             marker=rf"(?m)^AQUARIUM_DECOR_BACKUP_NOTICE {phase} pid=\d+ checks={checks} failures=0 ",
             env={**env, "XDG_DATA_HOME": str(notice_home)})
 
 
     # The release preset, as players get it: an .exe with its .pck beside it.
+    plain.unlink(missing_ok=True)
     desktop = work / "windows"
     desktop.mkdir()
     run("--export-release", PRESET, desktop / "EveningAngler.exe", limit=600)
@@ -407,6 +428,50 @@ def verify(work, shaders=False, look=None):
     print("Windows export passed; nothing deployed or uploaded.")
 
 
+# The tug fight experiment (Angling.tug_mode) filmed in the real lake with
+# Godot's Movie Maker, one case per film (tools/fight/fight_video.gd): the
+# small fish under sensible play, then one big fish on one seed under sensible
+# play (A), over-reeling (B), the drag backed off with no input (C1) and no
+# input at all (C2). Each film keeps its input log beside it. The second
+# number is each film's limit in seconds.
+# Keep in step with the workflow matrix (.github/workflows/godot-desktop.yml, fight-video).
+FIGHT_CASES = (("small_A", 900), ("big_A", 2400), ("big_B", 900), ("big_C1", 1500), ("big_C2", 1500))
+FIGHT_SIZE, FIGHT_FPS = "960x540", "20"
+FIGHT_RESULT = r"(landed|line_break|hook_pulled|slack_off|spool_out)"
+
+
+def fight_videos(work, out, only=()):
+    cases = [(case, limit) for case, limit in FIGHT_CASES if not only or case in only]
+    if not cases:
+        raise SystemExit(f"No fight case among {only}")
+    project = work / "fishing_3d"
+    env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"),
+           "PATH": os.defpath, "LANG": "C.UTF-8"}
+    run = runner(work, env)
+    run("--version", marker=r"4\.6\.1\.stable\.official\.14d19694e")
+    run("--import", limit=600)
+    out.mkdir(parents=True, exist_ok=True)
+    encoder = shutil.which("ffmpeg")
+    for case, limit in cases:
+        film = out / f"fight_{case}.avi"
+        log = run("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3",
+                  "--resolution", FIGHT_SIZE, "--write-movie", str(film), "--fixed-fps", FIGHT_FPS,
+                  "--script", "tools/fight/fight_video.gd", "++", case, display=True, limit=limit,
+                  marker=rf"(?m)^FIGHT_VIDEO {case} result={FIGHT_RESULT} t=\d+\.\ds .+$")
+        (out / f"fight_{case}.log").write_text(log, encoding="utf-8")
+        if not film.is_file() or film.stat().st_size < 4096:
+            raise SystemExit(f"Movie Maker wrote no film for {case}")
+        if encoder:
+            mp4 = film.with_suffix(".mp4")
+            subprocess.run([encoder, "-y", "-loglevel", "error", "-i", film, "-c:v", "libx264", "-preset", "veryfast",
+                            "-crf", "30", "-pix_fmt", "yuv420p", "-movflags", "+faststart", mp4],
+                           check=True, timeout=600)
+            film.unlink()
+            film = mp4
+        print(f"{film.name} {film.stat().st_size:,} bytes")
+    print("FIGHT_VIDEOS", len(cases), "films" + ("" if encoder else " (AVI, no ffmpeg)"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archives", type=Path, help="Reuse the two pinned release archives offline")
@@ -414,12 +479,22 @@ def main():
                         help="With --shaders, also save the fish, nature kit and placed kit sheets as PNG files in DIR")
     parser.add_argument("--shaders", action="store_true",
                         help="Also compile every shader on Forward+ and draw the look sheets (needs xvfb-run and Mesa)")
+    parser.add_argument("--fight-video", type=Path, metavar="DIR",
+                        help="Only film the tug fight cases into DIR (needs xvfb-run and Mesa; ffmpeg makes MP4)")
+    parser.add_argument("--fight-case", action="append", default=[], choices=[c for c, _ in FIGHT_CASES],
+                        help="With --fight-video, film only this case (repeatable)")
     args = parser.parse_args()
     if args.look and not args.shaders:
         parser.error("--look needs --shaders")
+    if args.fight_case and not args.fight_video:
+        parser.error("--fight-case needs --fight-video")
     with tempfile.TemporaryDirectory(prefix="fishing-gate-") as tmp:
         work = Path(tmp)
         copy_project(work)
+        if args.fight_video:
+            install(work, args.archives, templates=False)
+            fight_videos(work, args.fight_video.resolve(), tuple(args.fight_case))
+            return
         # Seconds, before the engine download: the swell's and the swash's two
         # copies agree.
         swell_twins(work / "fishing_3d")

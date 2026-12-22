@@ -4,9 +4,15 @@ extends RefCounted
 const FishSpeciesScript := preload("res://scripts/data/FishSpecies.gd")
 
 const DEFAULT_LINE_STRENGTH := 104.0
+const SLACK_THRESHOLD := 8.0
 const DEFAULT_LINE_CONTROL := 1.0
 const DEFAULT_MIN_FLOAT_DEPTH := 0.5
 const DEFAULT_MAX_FLOAT_DEPTH := 8.0
+
+
+## The tension at which this tackle gives.
+static func break_limit(data: Dictionary) -> float:
+	return minf(132.0, float(data.get("line_strength", DEFAULT_LINE_STRENGTH)) + int(data.get("rod_tier", 1)) * 2.2)
 
 
 func update_fight_state(state: Dictionary, input: Dictionary, data: Dictionary, delta: float) -> Dictionary:
@@ -27,6 +33,7 @@ func update_fight_state(state: Dictionary, input: Dictionary, data: Dictionary, 
 
 	var rod_control := (1.0 + float(rod_tier) * 0.085) * float(data.get("line_control", DEFAULT_LINE_CONTROL))
 	var max_tension: float = min(132.0, float(data.get("line_strength", DEFAULT_LINE_STRENGTH)) + float(rod_tier) * 2.2)
+	max_tension = minf(max_tension, float(next.get('break_limit', max_tension)))
 	var fish_pull := _fish_pattern_pull(fish, time) * 0.16
 	var fish_side_val := float(next.get("fish_side", 0.0))
 	var direction_match: float = 1.0 - clampf(abs(rod_aim - fish_side_val), 0.0, 1.5) / 1.5
@@ -61,13 +68,17 @@ func update_fight_state(state: Dictionary, input: Dictionary, data: Dictionary, 
 		next["fish_depth"] = move_toward(float(next.get("fish_depth", 0.5)), 0.35, delta * (0.22 + max(0.0, rod_pitch) * 0.45 + depth_match * 0.3))
 
 	next["distance"] = clampf(float(next.get("distance", 120.0)), 0.0, 260.0)
-	if tension < 8.0 and not is_reeling:
+	if tension < SLACK_THRESHOLD and not is_reeling:
 		next["slack"] = float(next.get("slack", 0.0)) + delta
 	else:
 		next["slack"] = max(0.0, float(next.get("slack", 0.0)) - delta * 2.6)
 
 	next["direction_match"] = direction_match
 	next["depth_match"] = depth_match
+
+	if next.get('long_fight', false):
+		# The fish wins line back while fresh; progress remains visible on the HUD.
+		next.distance = maxf(next.distance, float(next.get('endurance_floor', 0.0)))
 
 	# ── Phase 8b: Vector state (additive, no regression) ──
 	next = _ensure_vector_state(next, data)
@@ -78,6 +89,7 @@ func update_fight_state(state: Dictionary, input: Dictionary, data: Dictionary, 
 	next["result"] = ""
 	if tension >= max_tension:
 		next["result"] = "line_break"
+		if next.has('weakest'): next['broken_part'] = next.weakest
 	elif float(next["slack"]) > 4.0:
 		next["result"] = "slack_lost"
 	elif float(next["distance"]) <= 0.0:

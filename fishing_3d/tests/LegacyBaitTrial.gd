@@ -131,7 +131,7 @@ func run_case(mode: String) -> void:
 	randf_range(2.6,5.5)
 	var want_id: int = lake.f._species_pool("shrimp" if ordinary else "worm").pick_random()
 	seed(1)
-	lake.f.tick(.65,lake.p)
+	lake.f.tick(lake.f.FLIGHT_S,lake.p)
 	var strength := Catalog.REINFORCED_STRENGTH if mode=="line_only" else Catalog.STARTER_STRENGTH
 	check(lake.f.phase=="wait" and lake.f.index==want_id and lake.f.get("_managed_cast") != ordinary,
 		"legacy/managed path produced the wrong seeded species "+mode)
@@ -142,7 +142,7 @@ func run_case(mode: String) -> void:
 
 	if ordinary:
 		lake.f.cancel()
-		lake.p.position=Vector3(7.42,.66,42.0)
+		lake.p.position=Vector3(3.5,.66,42.0)
 		lake.p.rotation.y=-PI*.5
 		lake.p.eye.rotation.x=-.10
 		for _step in 20:

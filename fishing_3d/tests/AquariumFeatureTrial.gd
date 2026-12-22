@@ -115,7 +115,15 @@ func take_catch(rng_seed: int, expected: int) -> Dictionary:
 		mouse_at(false)
 		mouse_at(true)
 	if not check(lake.f.phase=="fight","Actual hook failed"): return {}
+	# Use the visible tension signal instead of forcing every fish through a run.
+	var easing := 0
 	for i in 2700:
+		if easing > 0:
+			easing -= 1
+			if easing == 0: mouse_at(true)
+		elif lake.f.state.tension > 84.0:
+			mouse_at(false)
+			easing = 30
 		tick()
 		if lake.screen!="play" or lake.f.phase!="fight": break
 	if not check(lake.screen=="lift","No landed actual fish"): return {}
@@ -166,8 +174,12 @@ func residents(rows: Array) -> void:
 func browse_and_edit() -> Array:
 	key(KEY_T)
 	check(lake.screen=="tank" and root.get_camera_3d()==lake.tank_cam and lake.pointer.mode=="idle","T did not acquire only the aquarium camera")
+	check(lake.aquarium.mode==&"row" and lake.tank_cam.position.z>6.0,"T did not open on the row of tanks")
+	# Enter looks closer; the examining camera then starts from the old showcase.
+	key(KEY_ENTER)
+	lake.aquarium.settle()
 	var home: Transform3D=lake.tank_cam.transform
-	check(home==Transform3D(Basis.IDENTITY,Vector3(0,0,3.6)) and is_equal_approx(lake.tank_cam.fov,48.),"Original showcase on entry")
+	check(home==Transform3D(Basis.IDENTITY,Vector3(0,0,3.6)) and is_equal_approx(lake.tank_cam.fov,48.),"Original showcase in the close view")
 	key(KEY_W)
 	lake.aquarium_nav._process(.15)
 	check(lake.tank_cam.position.z<3.59,"W did not move the tank camera")
@@ -199,6 +211,7 @@ func browse_and_edit() -> Array:
 
 	key(KEY_R)
 	key(KEY_E)
+	lake.aquarium.settle()
 	check(lake.aquarium_decor.is_editing(),"E did not open editing")
 	var pre_click:Transform3D=lake.tank_cam.transform
 	mouse_at(true,Vector2(650,656))
@@ -246,6 +259,8 @@ func browse_and_edit() -> Array:
 	check(FileAccess.file_exists(decor_path),"No real separate decorator journal")
 	key(KEY_ESCAPE)
 	check(lake.screen=="tank","Single Escape skipped the edit close")
+	key(KEY_ESCAPE)
+	check(lake.screen=="tank" and lake.aquarium.mode==&"row","Escape from the close view did not return to the tanks")
 	key(KEY_ESCAPE)
 	check(lake.screen=="pause" and root.get_camera_3d()==lake.p.eye and lake.pointer.mode=="idle"
 		and Input.mouse_mode==Input.MOUSE_MODE_VISIBLE and lake.f.phase=="idle","Aquarium exit must not re-lock or cast")
@@ -373,7 +388,7 @@ func run() -> void:
 	check(same_catches(lake.catch_view(),rows) and FileAccess.get_sha256(catch_path)==catch_sha
 		and FileAccess.get_sha256(Store.path_for(catch_path))==extended_sha,"Corrupt decor affected prior catches")
 	var last_size: int = mini(10, rows.size())
-	_expected_checks = 69 + 6 * last_size + 9 * rows.size() + 2 * probe_calls + extra
+	_expected_checks = 71 + 6 * last_size + 9 * rows.size() + 2 * probe_calls + extra
 	print("AQUARIUM_FEATURE_STATE ",JSON.stringify({"actual_catches":rows.size(),"retained_residents":last_size,
 		"last_catch":rows.back(),"exact_layout":decorated,"catch_sha256":catch_sha,"layout_sha256":decor_sha,
 		"invalid_preserved_sha256":invalid_sha,"synthetic_godot_events":true}))

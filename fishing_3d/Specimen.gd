@@ -28,6 +28,13 @@ func setup(i: int, cm := 0.0, appearance_seed := 0) -> void:
 	_mount_model("res://catch/models/" + model, look, Individual.of(i, cm, Catalog.vary_for(i), appearance_seed) if cm > 0. else {})
 
 
+## How the light falls on it among others: 1 looked at, -1 left in the shade.
+func regard(amount: float) -> void:
+	if _skeleton == null: return
+	for part: MeshInstance3D in _skeleton.find_children("*", "MeshInstance3D", true, false):
+		(part.material_override as ShaderMaterial).set_shader_parameter("regard", amount)
+
+
 func motion(speed: float, strength: float) -> void:
 	var cycle := &"Hover" if strength <= .05 else &"Swim"
 	if _player.current_animation != cycle:

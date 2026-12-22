@@ -25,6 +25,8 @@ var reflection=SubViewport.new()
 var mirror=Camera3D.new()
 ## The angler may not walk further than this from the origin.
 var walk_radius:=71.0
+## How deep the angler may wade, in metres.
+var wade:=.04
 ## Set by MapCatalog.create; the reservoir is also built directly by Lake.
 var place_id:='sanbit_reservoir'
 ## True on the desktop Forward+ tier (see maps/Fidelity.gd). Maps read it to
@@ -51,6 +53,61 @@ var _sway_mats:={}
 ## tree set and light/fog keys merged into weather(). Empty on the web.
 var look:={}
 func _enter_tree():
+	_learn_look()
+
+## Set once the place has been built.
+var _made:=false
+## How the place wants the view drawn, kept until it is the one being seen.
+var _view_msaa:=-1
+var _shadow_atlas:=0
+
+## Builds the place. It may run on another thread while the place is still
+## outside the scene, so nothing under build() asks for the viewport or for
+## global transforms; entering the scene builds it there and then if nobody
+## has.
+func make()->void:
+	if _made: return
+	_made=true
+	_learn_look()
+	if scanned: bake=preload('res://maps/Baked.gd').for_place(place_id,(get_script() as Script).resource_path)
+	build()
+	if leaf_shade!=null: leaf_shade.set_shader_parameter('to_sun',Basis.from_euler(sun.rotation).z)
+func build()->void: pass
+
+## A part worked out the same way every time, read from the place's baked file
+## when there is one (maps/Baked.gd). `make` must draw on no random stream that
+## anything after it uses, or hand its state back with the part.
+var bake
+func keep(part:String,make:Callable)->Variant:
+	return bake.keep(part,make) if bake!=null else make.call()
+
+func _ready():
+	make()
+	if _shadow_atlas>0:
+		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
+		RenderingServer.directional_shadow_atlas_set_size(_shadow_atlas,true)
+	var view:=get_viewport()
+	if _view_msaa>=0 and view:
+		view.msaa_3d=_view_msaa as Viewport.MSAA
+		view.screen_space_aa=Viewport.SCREEN_SPACE_AA_SMAA
+
+## A new flock holds whatever was in memory until it is first moved: nothing
+## is drawn of it before that.
+static func unseen(mm:MultiMesh)->void:
+	var buffer:=PackedFloat32Array()
+	buffer.resize(mm.instance_count*(12+(4 if mm.use_colors else 0)+(4 if mm.use_custom_data else 0)))
+	mm.buffer=buffer
+
+## Where a node stands in `top`'s space, in the scene or out of it.
+static func within(node:Node3D,top:Node)->Transform3D:
+	var at:=Transform3D.IDENTITY
+	var n:Node=node
+	while n!=null and n!=top:
+		if n is Node3D: at=(n as Node3D).transform*at
+		n=n.get_parent()
+	return at
+
+func _learn_look():
 	if not scanned or not look.is_empty(): return
 	var path:='res://maps/photoreal/%s.json'%place_id
 	if FileAccess.file_exists(path):
@@ -395,6 +452,9 @@ var _ground_half:=0.0
 ## nothing of it floats over the drawn ground or sinks into it. height() where
 ## no ground() has been made.
 func drawn_height(x:float,z:float)->float:
+	# Read from the laid mesh's own heights where there is one: thousands of
+	# plants ask, and working each out afresh takes seconds.
+	if _soil!=null and absf(x)<_ground_half-1.0 and absf(z)<_ground_half-1.0: return _soil.level(x,z)
 	if _ground_step<=0.0: return height(x,z)
 	var fx:=(x+_ground_half)/_ground_step
 	var fz:=(z+_ground_half)/_ground_step
@@ -425,11 +485,43 @@ func ground(cells:int,step:float,diffuse:Texture2D,normal:Texture2D,uv:=.25,ao_s
 			uv=g.get('uv',uv)
 			alt=[b.albedo,b.normal,g.get('alt_uv',.3),g.get('alt_gain',1.0)]
 			arms=[a.arm,b.arm,g.get('saturation',1.0),g.get('gain',1.0)]
+	_ground_step=step
+	_ground_half=cells*.5*step
+	var shape:Array=keep('ground',_ground_shape.bind(cells,step,ao_strength))
+	var mat=StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo=true
+	mat.vertex_color_is_srgb=true
+	mat.albedo_texture=diffuse
+	mat.normal_enabled=true
+	mat.normal_texture=normal
+	mat.uv1_triplanar=true
+	mat.uv1_world_triplanar=true
+	mat.uv1_scale=Vector3.ONE*uv
+	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	if alt.size()>=2:
+		mat=shaded('res://maps/Ground.gdshader',{'main_albedo':diffuse,'main_normal':normal,'main_scale':uv,
+			'alt_albedo':alt[0],'alt_normal':alt[1],'alt_scale':alt[2] if alt.size()>2 else .3,'alt_gain':alt[3] if alt.size()>3 else 1.8})
+	if arms.size()==4:
+		mat.set_shader_parameter('main_arm',arms[0])
+		mat.set_shader_parameter('alt_arm',arms[1])
+		mat.set_shader_parameter('use_arm',true)
+		mat.set_shader_parameter('tint_saturation',arms[2])
+		mat.set_shader_parameter('tint_gain',arms[3])
+	var mesh:=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,shape)
+	var land=draw_mesh(self,mesh,Vector3.ZERO,mat)
+	land.create_trimesh_collision()
+	_land=land
+	_clip_mirror()
+	_shore_ground()
+	return land
+
+## The ground's mesh: its height, smooth normals, and ground_color with the
+## shade of the slopes round it.
+func _ground_shape(cells:int,step:float,ao_strength:float)->Array:
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var half=cells*.5*step
-	_ground_step=step
-	_ground_half=half
 	var row=cells+1
 	var hs=PackedFloat32Array()
 	hs.resize(row*row)
@@ -462,31 +554,7 @@ func ground(cells:int,step:float,diffuse:Texture2D,normal:Texture2D,uv:=.25,ao_s
 			if i>0 and j>0:
 				var t=j*row+i
 				for v in [t-row-1,t-row,t,t-row-1,t,t-1]: st.add_index(v)
-	var mat=StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo=true
-	mat.vertex_color_is_srgb=true
-	mat.albedo_texture=diffuse
-	mat.normal_enabled=true
-	mat.normal_texture=normal
-	mat.uv1_triplanar=true
-	mat.uv1_world_triplanar=true
-	mat.uv1_scale=Vector3.ONE*uv
-	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-	if alt.size()>=2:
-		mat=shaded('res://maps/Ground.gdshader',{'main_albedo':diffuse,'main_normal':normal,'main_scale':uv,
-			'alt_albedo':alt[0],'alt_normal':alt[1],'alt_scale':alt[2] if alt.size()>2 else .3,'alt_gain':alt[3] if alt.size()>3 else 1.8})
-	if arms.size()==4:
-		mat.set_shader_parameter('main_arm',arms[0])
-		mat.set_shader_parameter('alt_arm',arms[1])
-		mat.set_shader_parameter('use_arm',true)
-		mat.set_shader_parameter('tint_saturation',arms[2])
-		mat.set_shader_parameter('tint_gain',arms[3])
-	var land=draw_mesh(self,st.commit(),Vector3.ZERO,mat)
-	land.create_trimesh_collision()
-	_land=land
-	_clip_mirror()
-	_shore_ground()
-	return land
+	return st.commit().surface_get_arrays(0)
 func ground_color(_x,_z)->Color:
 	return Color('8d8a74')
 
@@ -771,6 +839,13 @@ func _photoreal_air(env:Environment,o:Dictionary):
 		env.sky_rotation=Vector3(0,deg_to_rad(o.get('hdri_yaw',0.0)),0)
 		env.ambient_light_source=Environment.AMBIENT_SOURCE_SKY
 		env.ambient_light_sky_contribution=1.0
+		# Light that has come off leaves and litter, which no sky holds: a
+		# share of the ambient in the wood's own colour, for shade that is
+		# dim and warm and not black.
+		if o.has('bounce'):
+			env.ambient_light_sky_contribution=1.0-float(o.get('bounce_share',.3))
+			env.ambient_light_color=Color(str(o.bounce))
+			env.ambient_light_energy=o.get('bounce_energy',1.0)
 		env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
 		if o.has('hdri_sun'):
 			sun.rotation_degrees=Vector3(-float(o.hdri_sun[0]),float(o.hdri_sun[1]),0)
@@ -788,13 +863,9 @@ func _photoreal_air(env:Environment,o:Dictionary):
 	sun.directional_shadow_split_2=.17
 	sun.directional_shadow_split_3=.43
 	sun.directional_shadow_blend_splits=true
-	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
-	RenderingServer.directional_shadow_atlas_set_size(8192,true)
+	_shadow_atlas=8192
 	reflection.size=Vector2i(1280,720)
-	var view:=get_viewport()
-	if view:
-		view.msaa_3d=Viewport.MSAA_4X
-		view.screen_space_aa=Viewport.SCREEN_SPACE_AA_SMAA
+	_view_msaa=Viewport.MSAA_4X
 
 ## On the photoreal tier, the ground from two scans: main where ground_color's
 ## alpha is 1, alt where it is 0, with their roughness and occlusion. Returns
@@ -917,7 +988,7 @@ func scenery(id,pos:Vector3,span:float,angle:=0.0,far:=95.0):
 	var bounds=AABB()
 	var first=true
 	for mesh in model_root.find_children('*','MeshInstance3D',true,false):
-		var b=mesh.global_transform*mesh.get_aabb()
+		var b=within(mesh,self)*mesh.get_aabb()
 		bounds=b if first else bounds.merge(b)
 		first=false
 		mesh.visibility_range_end=far
@@ -1248,6 +1319,7 @@ func flock(center:Vector3,radius:float,count:int,size:=1.0,color:=Color('ececea'
 	mm.use_custom_data=true
 	mm.mesh=st.commit()
 	mm.instance_count=count
+	unseen(mm)
 	var node=MultiMeshInstance3D.new()
 	node.multimesh=mm
 	node.material_override=shaded('res://maps/Gull.gdshader',{'color':color,'tips':tips,'beat_rate':beat_rate})
@@ -1358,6 +1430,10 @@ func fish_rises(spots:PackedVector3Array,every:=8.0,jumps:=.35,tint:=Color('5d64
 	skin.roughness=.35
 	_jumper=draw_mesh(self,body,Vector3(0,-50,0),skin)
 	_jumper.visible=false
+	if scanned and ResourceLoader.exists(SPLASH):
+		var visual=load(SPLASH).make_rise_fish()
+		visual.weights=species_weights()
+		_jumper.add_child(visual)
 	_next_rise=motion_rng.randf_range(2.0,every)
 ## Water spots from a scan of the map: deep enough, open and castable.
 func scan_rise_spots(half:float,step:=3.0,min_depth:=-.5)->PackedVector3Array:
@@ -1371,7 +1447,13 @@ func scan_rise_spots(half:float,step:=3.0,min_depth:=-.5)->PackedVector3Array:
 			z+=step
 		x+=step
 	return out
+## The water of the photoreal tier heaves under the ring itself: centre x, z,
+## its age, and how strong it is (0 none).
+var _risen:=Vector4(0,0,9,0)
 func _ring_at(p:Vector3,scale:=1.0):
+	if scanned and water!=null and water.material_override is ShaderMaterial and water.material_override.shader.resource_path.ends_with('WaterReal.gdshader'):
+		_risen=Vector4(p.x,p.z,0.0,scale)
+		return
 	for o in _rings:
 		var m:ShaderMaterial=o.material_override
 		if float(m.get_shader_parameter('age'))>3.2:
@@ -1382,6 +1464,10 @@ func _ring_at(p:Vector3,scale:=1.0):
 			return
 func _rise(dt:float):
 	if rise_spots.is_empty(): return
+	if _risen.w>0.0:
+		_risen.z+=dt
+		if _risen.z>4.0: _risen.w=0.0
+		water.material_override.set_shader_parameter('risen',_risen)
 	for o in _rings:
 		if o.visible:
 			var m:ShaderMaterial=o.material_override
@@ -1479,6 +1565,11 @@ func set_audible(on:bool):
 func gust_db(at:Vector3)->float:
 	if gust<=0.0: return 0.0
 	return (wind_gust(at)-.45)*gust*16.0
+## The game's hour and weather, and the rod's tip while it is still (else
+## INF). Lake passes them on every played frame; a place with animals listens.
+func hear(_period:String,_weather:String,_rod_tip:=Vector3.INF)->void: pass
+## What can be heard here now, by name, for the lodge's page.
+func heard(_period:String,_weather:String)->PackedStringArray: return PackedStringArray()
 func _sound(dt:float):
 	for item in _timed:
 		item.next-=dt
@@ -1493,7 +1584,18 @@ func _sound(dt:float):
 ## Returns false off that tier, where callers keep their own splash.
 const SPLASH:='res://maps/photoreal/Splash.gd'
 var _splash_fx # maps/photoreal/Splash.gd, built on first use.
+## Something broke the surface at a point (LakeLife's fry bolt from it).
+signal splashed(at:Vector3,force:float)
+## Draws one splash at `at`, somewhere out of sight, so the first real one does
+## not stop the game while its pipelines are made (scripts/Warmup.gd).
+func warm_splash(at:Vector3)->void:
+	if not scanned or not ResourceLoader.exists(SPLASH): return
+	if _splash_fx==null:
+		_splash_fx=load(SPLASH).new()
+		add_child(_splash_fx)
+	_splash_fx.warm(at)
 func splash_burst(at:Vector3,force:=1.0,share:=1.0,foam:=true)->bool:
+	splashed.emit(at,force)
 	if not scanned or not ResourceLoader.exists(SPLASH): return false
 	if _splash_fx==null:
 		_splash_fx=load(SPLASH).new()
@@ -1745,8 +1847,8 @@ func boat(kind:String,trim:='2f5f9e')->Node3D:
 				bulb.height=.26
 				draw_mesh(root,bulb,Vector3(x,4.25,.3),glow('fff3d6',.6))
 			# Fishing flags (pungeogi) streaming from the mast.
-			flag(Vector3(0,5.7,.3),0.0,Vector2(1.1,.7),Color('d8262c'),Color('f2d23a'),4.0).reparent(root)
-			flag(Vector3(0,4.9,.3),PI,Vector2(.9,.55),Color('1f5bb5'),Color('2f9e5a'),2.0).reparent(root)
+			flag(Vector3(0,5.7,.3),0.0,Vector2(1.1,.7),Color('d8262c'),Color('f2d23a'),4.0).reparent(root,false)
+			flag(Vector3(0,4.9,.3),PI,Vector2(.9,.55),Color('1f5bb5'),Color('2f9e5a'),2.0).reparent(root,false)
 			for z in [-1.8,-.4,3.2]:
 				var tyre=TorusMesh.new()
 				tyre.inner_radius=.18
@@ -1985,6 +2087,78 @@ func kit_rock_ok(_at:Vector3,_tall:float)->bool:
 ## planted (its billboard woods).
 func kit_tree_ok(_at:Vector2)->bool:
 	return true
+
+# What maps/photoreal/ScanDress.gd asks a place it dresses. All in plan, in
+# metres; the answers here are those of a place with no path and no buildings.
+
+## The place's dresser, and the fine ground it laid (GroundPatch.gd); null off
+## the photoreal tier and where a place does without.
+var dress=null
+var _soil=null
+## The shade under the fallen leaves; WeatherLook turns it with the sun.
+var leaf_shade:ShaderMaterial
+
+## Metres from the middle of the trodden path, either way, where shore() is d.
+func trail(_x:float,_z:float,_d:float)->float:
+	return INF
+## Metres from the nearest building's walls, below zero inside them.
+func yard(_x:float,_z:float)->float:
+	return INF
+## True before a door and `wide` metres to either side, which feet keep bare.
+func doorway(_x:float,_z:float,_wide:float)->bool:
+	return false
+## How much deeper a tree stands than the ground at its middle: a trunk on a
+## steep slope has its lower side in the soil too.
+func sunk_foot(_x:float,_z:float)->float:
+	return 0.0
+## 0 to 1: a bar of open gravel, bare of soil and nearly of plants.
+func open_gravel(_x:float,_z:float)->float:
+	return 0.0
+## True on boards and paving, where nothing grows and no leaf is laid.
+func paved(_x:float,_z:float)->bool:
+	return false
+## The buildings' outer walls where they meet the ground: [from, to, outward].
+func walls()->Array:
+	return []
+## Tells _soil of what stands in it (GroundPatch.foot) and adds posts that
+## grass should gather round to dress.posts.
+func feet()->void: pass
+## True for the wood over the water, whose front rank stays low.
+func across(_x:float,_z:float)->bool:
+	return false
+## True where bushes would shut off the water from whoever fishes.
+func keeps_view(_x:float,_z:float,_d:float)->bool:
+	return false
+## True on the fishing side, where no bush leans out over the water.
+func near_stance(_x:float,_z:float)->bool:
+	return false
+## Angles round the water where boulders lie in groups.
+func landmarks()->Array:
+	return []
+## Boulders set by hand, [id, x, z, size, how deep].
+func set_boulders()->Array:
+	return []
+## Which way the nearest water lies, for bushes leaning out over it.
+func toward_water(x:float,z:float)->Vector3:
+	return Vector3(dress.middle.x-x,0,dress.middle.y-z).normalized()
+## Stones laid by hand, [x, z, size, colour, how deep], and where none may lie.
+func set_stones()->Array:
+	return []
+func stone_ok(_x:float,_z:float,_size:float)->bool:
+	return true
+## The first point out from the water's middle at an angle where shore()
+## reaches `target`.
+func round_shore(a:float,target:float)->Vector3:
+	var from:Vector2=dress.middle
+	var way:=Vector2(sin(a),cos(a))
+	var out:=1.0
+	while out<_ground_half and shore(from.x+way.x*out,from.y+way.y*out)<target: out+=1.0
+	var lo:=out-1.0
+	for k in 12:
+		var mid:=(lo+out)*.5
+		if shore(from.x+way.x*mid,from.y+way.y*mid)<target: lo=mid
+		else: out=mid
+	return Vector3(from.x+way.x*out,0,from.y+way.y*out)
 
 ## A kit piece's feet, in the place's space: of the vertices in its lowest
 ## band (the bottom 12% of its height, 10 cm at least, on its nearest level of

@@ -4,18 +4,35 @@ extends Node
 signal open_requested
 signal exit_requested
 signal loadout_changed(snapshot: Dictionary)
+## A page's button asks for another screen: book, log, tank or travel.
+signal go_requested(target: StringName)
 
 const Catalog := preload("res://scripts/shop/ShopCatalog.gd")
 # Display-only legacy selection, never a wallet SKU or loadout.
 const LEGACY_MINNOW := "minnow"
 const Wallet := preload("res://scripts/shop/ShopWallet.gd")
 const FONT := preload("res://Gowun.ttf")
+const Kit := preload("res://ui/Kit.gd")
 const CREAM := Color("fff0d5")
 const MUTED := Color("b8c6be")
 const GOLD := Color("e8ba77")
 const ALERT := Color("ffcd98")
 const RETRY_GUARD_MS := 300
 const PROMPT_DRAG_RADIUS_SQ := 64.0 # Eight logical viewport pixels.
+## The lodge's page: its tabs, in order. The goods are this script's own; the
+## rest are rows the game hands over (desk_source). Without a source (the
+## shop's own trials) there is only the shop, as before.
+const TABS := [[&"today", "오늘의 저수지"], [&"goods", "낚시용품"], [&"requests", "의뢰"], [&"records", "나의 기록"]]
+const LINKS := [[&"book", "어류 도감"], [&"log", "조과 일지"], [&"tank", "수족관"], [&"travel", "낚시터 이동"]]
+## Callable(tab) -> Array of {title, text, done}.
+var desk_source := Callable()
+var _tab := &"goods"
+var _tabs: HBoxContainer
+var _tab_buttons: Dictionary = {}
+var _desk: ScrollContainer
+var _desk_rows: VBoxContainer
+var _links: HBoxContainer
+var _goods: Array[Control] = []
 var _wallet: Wallet
 var _permitted := false
 var _access_reason := ""
@@ -74,6 +91,7 @@ var _line_equip: Button
 var _details: Dictionary = {}
 var _item_cards: Dictionary[String, Control] = {}
 var _card_titles: Array[Label] = []
+var _card_pictures: Array[TextureRect] = []
 var _buttons: Array[Button] = []
 
 
@@ -161,7 +179,61 @@ func set_opened(opened: bool) -> void:
 	_prompt.visible = _offered and not _opened
 	_refresh()
 	if _opened:
+		show_tab(TABS[0][0] if desk_source.is_valid() else &"goods")
 		_back.grab_focus()
+
+
+## Turns the page. A purchase waiting for its answer holds the page open.
+func show_tab(tab: StringName) -> void:
+	if not _sku.is_empty() or _busy:
+		return
+	_tab = tab
+	_tabs.visible = desk_source.is_valid()
+	var goods := tab == &"goods"
+	for part in _goods:
+		part.visible = goods
+	_desk.visible = not goods
+	_links.visible = tab == &"records"
+	_subheading.text = "낚시용품 / 실제 결제 없음" if goods else "저수지지기의 책상"
+	for id in _tab_buttons:
+		var button: Button = _tab_buttons[id]
+		Kit.dress(button, "leather" if id == tab else "wood")
+		button.add_theme_color_override(&"font_color", CREAM if id == tab else Color("cdbfa9"))
+	for row in _desk_rows.get_children():
+		_desk_rows.remove_child(row)
+		row.queue_free()
+	if goods or not desk_source.is_valid():
+		return
+	for row in desk_source.call(tab):
+		_desk_rows.add_child(_desk_row(row))
+	_desk.scroll_vertical = 0
+
+
+func _desk_row(row: Dictionary) -> Control:
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_PASS
+	var done: bool = row.get("done", false)
+	panel.add_theme_stylebox_override(&"panel", Kit.roomy("slip", Vector2(8, 0), Color("dfe3c4") if done else Color.WHITE))
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override(&"separation", 14)
+	_inset(panel, 10).add_child(line)
+	var title := _label(str(row.get("title", "")), 20, Kit.INK)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.size_flags_stretch_ratio = 1.15
+	line.add_child(title)
+	var text := _label(str(row.get("text", "")), 18, Color("4c6b2f") if done else Kit.INK_SOFT)
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	line.add_child(text)
+	return panel
+
+
+func _turn_tab(step: int) -> void:
+	var at := 0
+	for i in TABS.size():
+		if TABS[i][0] == _tab: at = i
+	show_tab(TABS[posmod(at + step, TABS.size())][0])
 
 
 func clear_input() -> void:
@@ -348,6 +420,10 @@ func handle_input(event: InputEvent) -> bool:
 				_cancel_confirmation()
 			else:
 				_request_exit()
+		return true
+	if desk_source.is_valid() and _sku.is_empty() and event.keycode in [KEY_PAGEUP, KEY_PAGEDOWN, KEY_Q, KEY_E]:
+		if event.pressed and not event.echo:
+			_turn_tab(1 if event.keycode in [KEY_PAGEDOWN, KEY_E] else -1)
 		return true
 	# ui_accept normally goes to the focused Control, never repeated keydown.
 	if event.echo and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
@@ -617,15 +693,6 @@ func _button_state(button: Button, label: String, enabled: bool) -> void:
 	button.disabled = not enabled
 
 
-func _theme(fill: Color, stroke: Color, radius: int) -> StyleBoxFlat:
-	var skin := StyleBoxFlat.new()
-	skin.bg_color = fill
-	skin.border_color = stroke
-	skin.set_border_width_all(1)
-	skin.set_corner_radius_all(radius)
-	return skin
-
-
 func _button(name_: StringName, label: String, primary := false) -> Button:
 	var control := Button.new()
 	control.name = name_
@@ -634,16 +701,7 @@ func _button(name_: StringName, label: String, primary := false) -> Button:
 	control.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	control.add_theme_font_override(&"font",FONT)
 	control.add_theme_font_size_override(&"font_size",21)
-	control.add_theme_color_override(&"font_color",CREAM)
-	control.add_theme_color_override(&"font_disabled_color",Color("a4afa4"))
-	control.add_theme_stylebox_override(&"normal",_theme(Color("4a3728") if primary else Color("243934"),Color("b08860") if primary else Color("617e71"),7))
-	control.add_theme_stylebox_override(&"hover",_theme(Color("4f614c"),GOLD,7))
-	control.add_theme_stylebox_override(&"pressed",_theme(Color("2b433b"),GOLD,7))
-	control.add_theme_stylebox_override(&"disabled",_theme(Color("24302d"),Color("414d48"),7))
-	var focus := _theme(Color.TRANSPARENT,Color("ffd595"),7)
-	focus.set_border_width_all(2)
-	focus.draw_center = false
-	control.add_theme_stylebox_override(&"focus",focus)
+	Kit.dress(control, "leather" if primary else "wood")
 	_buttons.append(control)
 	return control
 
@@ -671,21 +729,29 @@ func _inset(panel: PanelContainer, pixels: int) -> MarginContainer:
 func _card(id: String, title: String, primary: Button, secondary: Button = null) -> void:
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.add_theme_stylebox_override(&"panel",_theme(Color("202f2a"),Color("495f53"),10))
+	panel.add_theme_stylebox_override(&"panel",Kit.roomy("paper",Vector2(6,2)))
 	_cards.add_child(panel)
 	_item_cards[id] = panel
 	var inset := _inset(panel,12)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override(&"separation",10)
 	inset.add_child(row)
+	var picture := TextureRect.new()
+	picture.texture = Kit.icon({"worm": "worm", "shrimp": "shrimp", "starter": "line", "line": "line_strong"}.get(id, "float"))
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.custom_minimum_size = Vector2(58,58)
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card_pictures.append(picture)
+	row.add_child(picture)
 	var description := VBoxContainer.new()
 	description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	description.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(description)
-	var card_title := _label(title,25,CREAM)
+	var card_title := _label(title,25,Kit.INK)
 	_card_titles.append(card_title)
 	description.add_child(card_title)
-	var detail := _label("",19,MUTED)
+	var detail := _label("",19,Kit.INK_SOFT)
 	description.add_child(detail)
 	_details[id] = detail
 	var actions := VBoxContainer.new()
@@ -703,7 +769,7 @@ func _build(canvas: CanvasLayer) -> void:
 	canvas.add_child(_root)
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	_prompt = _button(&"StationCounterPrompt","관리소 낚시용품 (E)",true)
+	_prompt = _button(&"StationCounterPrompt","관리소 들어가기 (E)",true)
 	_prompt.button_mask = 0 # Pointer input is owned by wants_prompt_gui().
 	_prompt.visible = false
 	_prompt.pressed.connect(_request_open)
@@ -723,7 +789,7 @@ func _build(canvas: CanvasLayer) -> void:
 	_backdrop.hide()
 
 	_panel = PanelContainer.new()
-	_panel.add_theme_stylebox_override(&"panel",_theme(Color("182721"),Color("876748"),15))
+	_panel.add_theme_stylebox_override(&"panel",Kit.skin("board"))
 	_backdrop.add_child(_panel)
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	var base := VBoxContainer.new()
@@ -745,6 +811,37 @@ func _build(canvas: CanvasLayer) -> void:
 	_back.pressed.connect(_request_exit)
 	_back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(_back)
+
+	_tabs = HBoxContainer.new()
+	_tabs.name = &"StationTabs"
+	_tabs.add_theme_constant_override(&"separation",7)
+	_tabs.visible = false
+	base.add_child(_tabs)
+	for tab in TABS:
+		var turn := _button(StringName("Tab_"+tab[0]),tab[1])
+		turn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		turn.pressed.connect(show_tab.bind(tab[0]))
+		_tabs.add_child(turn)
+		_tab_buttons[tab[0]] = turn
+	_desk = ScrollContainer.new()
+	_desk.name = &"StationDesk"
+	_desk.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_desk.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_desk.visible = false
+	base.add_child(_desk)
+	_desk_rows = VBoxContainer.new()
+	_desk_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_desk_rows.add_theme_constant_override(&"separation",7)
+	_desk.add_child(_desk_rows)
+	_links = HBoxContainer.new()
+	_links.add_theme_constant_override(&"separation",7)
+	_links.visible = false
+	base.add_child(_links)
+	for link in LINKS:
+		var go := _button(StringName("Go_"+link[0]),link[1],true)
+		go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		go.pressed.connect(func() -> void: go_requested.emit(link[0]))
+		_links.add_child(go)
 
 	var credits := VBoxContainer.new()
 	credits.add_theme_constant_override(&"separation",2)
@@ -790,6 +887,7 @@ func _build(canvas: CanvasLayer) -> void:
 	_status = _label("",19,MUTED)
 	_status.name = &"StationNotice"
 	base.add_child(_status)
+	_goods = [credits,scroll,_status]
 
 	_confirm_layer = ColorRect.new()
 	_confirm_layer.color = Color("0d1712da")
@@ -798,15 +896,15 @@ func _build(canvas: CanvasLayer) -> void:
 	_confirm_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_confirm_layer.hide()
 	_confirm_panel = PanelContainer.new()
-	_confirm_panel.add_theme_stylebox_override(&"panel",_theme(Color("27352a"),Color("b3895d"),14))
+	_confirm_panel.add_theme_stylebox_override(&"panel",Kit.roomy("paper",Vector2(14,10)))
 	_confirm_layer.add_child(_confirm_panel)
 	_confirm_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	var confirm_content := VBoxContainer.new()
 	confirm_content.add_theme_constant_override(&"separation",12)
 	_inset(_confirm_panel,18).add_child(confirm_content)
-	_confirm_details = _label("",23,CREAM)
+	_confirm_details = _label("",23,Kit.INK)
 	confirm_content.add_child(_confirm_details)
-	_confirm_note = _label("",18,GOLD)
+	_confirm_note = _label("",18,Kit.INK_WARM)
 	confirm_content.add_child(_confirm_note)
 	var choices := HBoxContainer.new()
 	choices.add_theme_constant_override(&"separation",10)
@@ -830,18 +928,24 @@ func _layout() -> void:
 	var physical := get_window().size
 	var scale_hint := clampf(minf(float(physical.x)/maxf(1.0,space.x),float(physical.y)/maxf(1.0,space.y)),.22,1.0)
 	var font_boost := clampf(.62/scale_hint,1.0,2.25) if _touch_layout else 1.0
+	var max_width := clampf(572.0/scale_hint,842.0,1270.0) if _touch_layout else 980.0
+	var max_height := clampf(340.0/scale_hint,590.0,1200.0) if _touch_layout else 660.0
+	var panel_width := minf(max_width, maxf(262.0, space.x - 26.0))
+	var panel_height := minf(max_height, maxf(264.0, space.y - 24.0))
 	# Raw short clients need a smaller fixed ledger/header so the scrollable
 	# catalogue retains room without driving the panel outside the viewport.
 	var compact := space.y < 460.0
+	var narrow := panel_width < 520.0
+	var small := compact or narrow
 	for side in [&"margin_top",&"margin_right",&"margin_bottom",&"margin_left"]:
-		_main_inset.add_theme_constant_override(side,10 if compact else 18)
-	_body.add_theme_constant_override(&"separation",6 if compact else 10)
-	_heading.add_theme_font_size_override(&"font_size",roundi((25 if compact else 34)*font_boost))
-	_subheading.add_theme_font_size_override(&"font_size",roundi((14 if compact else 17)*font_boost))
-	_wallet_caption.add_theme_font_size_override(&"font_size",roundi((16 if compact else 20)*font_boost))
-	_balance.add_theme_font_size_override(&"font_size",roundi((22 if compact else 28)*font_boost))
-	_summary.add_theme_font_size_override(&"font_size",roundi((14 if compact else 17)*font_boost))
-	_status.add_theme_font_size_override(&"font_size",roundi((15 if compact else 19)*font_boost))
+		_main_inset.add_theme_constant_override(side,10 if small else 18)
+	_body.add_theme_constant_override(&"separation",6 if small else 10)
+	_heading.add_theme_font_size_override(&"font_size",roundi((25 if small else 34)*font_boost))
+	_subheading.add_theme_font_size_override(&"font_size",roundi((14 if small else 17)*font_boost))
+	_wallet_caption.add_theme_font_size_override(&"font_size",roundi((16 if small else 20)*font_boost))
+	_balance.add_theme_font_size_override(&"font_size",roundi((22 if small else 28)*font_boost))
+	_summary.add_theme_font_size_override(&"font_size",roundi((14 if small else 17)*font_boost))
+	_status.add_theme_font_size_override(&"font_size",roundi((15 if small else 19)*font_boost))
 	_confirm_details.add_theme_font_size_override(&"font_size",roundi(23*font_boost))
 	_confirm_note.add_theme_font_size_override(&"font_size",roundi(18*font_boost))
 	for card in _card_titles:
@@ -853,20 +957,25 @@ func _layout() -> void:
 	for button in _buttons:
 		button.custom_minimum_size = Vector2(target_width,target_height)
 		button.add_theme_font_size_override(&"font_size",roundi(21*font_boost))
+	if narrow:
+		_back.custom_minimum_size.x = 100.0
+		_back.add_theme_font_size_override(&"font_size",17)
 	if not _touch_layout:
 		_back.custom_minimum_size.y = 42.0 if compact else 51.0
 	else:
 		_prompt.offset_bottom = -65.0
 		_prompt.offset_top = -65.0 - target_height
-	var max_width := clampf(572.0/scale_hint,842.0,1270.0) if _touch_layout else 842.0
-	var max_height := clampf(340.0/scale_hint,590.0,1200.0) if _touch_layout else 590.0
-	var panel_width := minf(max_width, maxf(262.0, space.x - 26.0))
-	var panel_height := minf(max_height, maxf(264.0, space.y - 24.0))
 	_panel.offset_left = -panel_width*.5
 	_panel.offset_right = panel_width*.5
 	_panel.offset_top = -panel_height*.5
 	_panel.offset_bottom = panel_height*.5
 	_cards.columns = 2 if panel_width>=700.0 and (not _touch_layout or panel_width*scale_hint>=490.0) else 1
+	# The board's room leaves a narrow window little width: drop the card
+	# pictures and let the wallet caption wrap so the panel stays on screen.
+	for picture in _card_pictures:
+		picture.visible = not narrow
+	_wallet_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if narrow else TextServer.AUTOWRAP_OFF
+	_balance.clip_text = narrow
 	var dialog_max_width := clampf(360.0/scale_hint,466.0,1240.0) if _touch_layout else 466.0
 	var dialog_max_height := clampf(206.0/scale_hint,282.0,745.0) if _touch_layout else 282.0
 	var dialog_width := minf(dialog_max_width, maxf(280.0, space.x - 18.0))

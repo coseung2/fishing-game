@@ -1,8 +1,11 @@
 extends SceneTree
-## CI: (?m)^Cast line: 44 checks, 0 failures$
+## CI: (?m)^Cast line: 51 checks, 0 failures$
 ## Opt-in exact Lake trial. --headless --audio-driver Dummy --script tests/CastLineTrial.gd
 ## Use throwaway HOME/XDG paths; no engine settings, user records or force-selected fish.
 const LAKE := preload("res://Lake.tscn")
+const BiteModel := preload("res://scripts/fishing/BiteModel.gd")
+const Rigs := preload("res://scripts/fishing/Rigs.gd")
+const Styles := preload("res://scripts/fishing/Styles.gd")
 const DT := 1.0 / 60.0
 const TOL := 0.0003
 const SECTIONS := 6
@@ -42,6 +45,34 @@ func tick() -> void:
 	await physics_frame
 	lake._physics_process(DT)
 
+## Whether a drawn line begins at the tip and ends at `bob`.
+func joined(line: MeshInstance3D, tip: Vector3, bob: Vector3) -> bool:
+	if not line.visible or not line.mesh is ImmediateMesh or line.mesh.get_surface_count() != 1: return false
+	var near_tip := INF
+	var near_bob := INF
+	for vertex: Vector3 in line.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		near_tip = minf(near_tip, line.to_global(vertex).distance_to(tip))
+		near_bob = minf(near_bob, line.to_global(vertex).distance_to(bob))
+	return near_tip < .03 and near_bob < .03
+
+
+## A line just landed: tied to the tip and the float, beginning to hang below
+## the straight way between them and never under the water.
+func hangs(line: MeshInstance3D, tip: Vector3, bob: Vector3) -> bool:
+	if not line.visible or not line.mesh is ImmediateMesh or line.mesh.get_surface_count() != 1: return false
+	var near_tip := INF
+	var near_bob := INF
+	var below := 0.0
+	for vertex: Vector3 in line.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		var at := line.to_global(vertex)
+		near_tip = minf(near_tip, at.distance_to(tip))
+		near_bob = minf(near_bob, at.distance_to(bob))
+		var along := clampf((at - tip).dot(bob - tip) / (bob - tip).length_squared(), 0.0, 1.0)
+		below = maxf(below, tip.lerp(bob, along).y - at.y)
+		if at.y < minf(bob.y, 0.0) - .02: return false
+	return near_tip < .03 and near_bob < .03 and below > 0.0
+
+
 func straight_joins(line: MeshInstance3D, tip: Vector3, bob: Vector3) -> bool:
 	return line.visible and line.mesh is CylinderMesh and line.to_global(Vector3.UP).distance_to(tip) < TOL \
 		and line.to_global(Vector3.DOWN).distance_to(bob) < TOL
@@ -78,26 +109,25 @@ func mesh_bow(line: MeshInstance3D, tip: Vector3, bob: Vector3, heading: Vector3
 		most_bow = maxf(most_bow, bow)
 	return most_bow
 
+## The pool this cast draws from: place weights, the bait, the spot it landed
+## in and the rig on the line (Angling._species_pool's own conditions).
+func pool_for(bait: String) -> Array:
+	var f = lake.f
+	var conditions: Dictionary = f.bite_conditions.duplicate()
+	conditions.merge(f.spot_conditions, true)
+	conditions.merge(Rigs.conditions(f.rig), true)
+	if conditions.get("spot", "") == "shallows": conditions.erase("column")
+	var style := Styles.condition(str(lake.w.get("place_id")), conditions)
+	if not style.is_empty(): conditions["style"] = style
+	return BiteModel.pool(BiteModel.odds(f.catalog, f.species_weights, bait, conditions, f._bite_traits))
+
+
 func exercise_cast(charge_ticks: int, rng_seed: int, label: String) -> void:
 	key(KEY_R) # Stock safe dock reset, no arbitrary player/bob pose or fish selector.
 	await tick()
 	var f = lake.f
 	var gear = lake.gear
 	var line: MeshInstance3D = gear.line
-	var weights: Array[int] = []
-	# Rows the place leaves out (other places' fish) never bite here.
-	var place: Array = f.species_weights
-	for i in f.catalog.size():
-		var share: int = 1 if place.is_empty() else (int(place[i]) if i < place.size() else 0)
-		for n in share:
-			weights.append(i)
-		if f.baits[f.bait] in f.catalog[i].baits:
-			for n in share:
-				weights.append(i)
-	seed(rng_seed)
-	var expected_wait := randf_range(2.6, 5.5)
-	var expected_index: int = weights.pick_random()
-	var expected_next := randf()
 	seed(rng_seed)
 	mouse(true)
 	for i in charge_ticks:
@@ -111,10 +141,17 @@ func exercise_cast(charge_ticks: int, rng_seed: int, label: String) -> void:
 	var start: Vector3 = f.start
 	var end: Vector3 = f.target
 	var heading := ((end - start) * Vector3(1, 0, 1)).normalized()
-	check(f.phase == "flight" and gear.bob.position.is_equal_approx(start)
+	# The dock cast reads its spot now, so the draw follows the pool it landed in.
+	var pool: Array = pool_for(f.baits[f.bait])
+	seed(rng_seed)
+	var expected_wait := randf_range(2.6, 5.5)
+	var expected_index: int = pool.pick_random()
+	var expected_next := randf()
+	seed(rng_seed)
+	check(f.phase == "flight" and gear.bob.position.distance_to(gear.tip.global_position) < TOL
 		and is_equal_approx(gear.rod.rotation.x, pre_pitch) and gear.tip.global_position.distance_to(pre_tip) < TOL,
 		label + ": release remains anchored to the charged rod")
-	check((start - pre_tip).dot(heading) < 0.0 and not line.visible, label + ": no backward line near the eye")
+	check(not line.visible, label + ": no line before the float leaves the tip")
 	var previous_pitch: float = gear.rod.rotation.x
 	var max_pitch_step := 0.0
 	var bows_ok := true
@@ -124,18 +161,25 @@ func exercise_cast(charge_ticks: int, rng_seed: int, label: String) -> void:
 	var near_taut := false
 	var rod_loaded := false
 	var flight_ticks := 0
-	for i in 44:
+	var whipped := 0.0
+	var pitch_let_go := 9.0
+	for i in 70:
 		await tick()
 		max_pitch_step = maxf(max_pitch_step, absf(gear.rod.rotation.x - previous_pitch))
 		previous_pitch = gear.rod.rotation.x
 		if f.phase != "flight":
 			break
 		flight_ticks += 1
-		var u := minf(f.timer / 0.64, 1.0)
+		var u: float = f.flown()
+		var held: bool = f.timer <= f.RELEASE_S
+		if held: start = f.start
 		var float_pos: Vector3 = f.bob
 		var tip_pos: Vector3 = gear.tip.global_position
 		trajectory_ok = trajectory_ok and float_pos.is_equal_approx(start.lerp(end, u) + Vector3.UP * 3.5 * sin(PI * u)) \
-			and gear.bob.position.is_equal_approx(float_pos)
+			and gear.bob.position.distance_to(tip_pos if held else float_pos) < TOL
+		if held:
+			whipped = minf(whipped, gear.tip.position.y * -1.0)
+			pitch_let_go = gear.rod.rotation.x
 		if line.visible:
 			forward_ok = forward_ok and (float_pos - tip_pos).dot(heading) > 0.0
 			if line.mesh is ImmediateMesh:
@@ -145,13 +189,15 @@ func exercise_cast(charge_ticks: int, rng_seed: int, label: String) -> void:
 			elif u >= 0.96:
 				near_taut = near_taut or straight_joins(line, tip_pos, float_pos)
 		rod_loaded = rod_loaded or gear.tip.position.y < -0.05
-	check(trajectory_ok and flight_ticks == 38, label + ": stock float arc on every flight tick")
+	check(trajectory_ok and flight_ticks == 59, label + ": stock float arc on every flight tick")
 	check(forward_ok and bows_ok and peak_bow > 0.15 and near_taut, label + ": attached forward line bows then straightens")
-	check(max_pitch_step < 0.14 and rod_loaded, label + ": bounded follow-through and a real rod bend")
+	check(whipped < -.25 and pitch_let_go < 1.0 and (charge_ticks < 60 or pre_pitch > 2.3),
+		label + ": the rod goes back over the shoulder and bows as it is driven forward")
+	check(max_pitch_step < 0.26 and rod_loaded, label + ": bounded follow-through and a real rod bend")
 	check(f.phase == "wait" and f.bob.is_equal_approx(end) and lake.ring_at.is_equal_approx(end) and lake.ring_time == 0.0,
 		label + ": unchanged actual splash position")
-	check(is_equal_approx(gear.rod.rotation.x, 0.18) and absf(gear.tip.position.y) < TOL
-		and straight_joins(line, gear.tip.global_position, end), label + ": waiting uses the exact legacy straight line")
+	check(is_equal_approx(gear.rod.rotation.x, 0.18) and gear.tip.position.y < .02 and gear.tip.position.y > -.2
+		and hangs(line, gear.tip.global_position, end), label + ": waiting line begins to hang from the tip to the float")
 	check(is_equal_approx(f.timer, -expected_wait) and f.index == expected_index and randf() == expected_next,
 		label + ": waiting time, species and next RNG draw unchanged")
 	key(KEY_Q)
@@ -169,7 +215,7 @@ func exercise_cancels() -> void:
 	mouse(true)
 	await tick()
 	mouse(false)
-	for i in 15:
+	for i in 24:
 		await tick()
 	check(lake.f.phase == "flight" and lake.gear.line.visible and lake.gear.line.mesh is ImmediateMesh,
 		"negative starts with an actual paid-out curve")
@@ -179,10 +225,29 @@ func exercise_cancels() -> void:
 	await tick()
 	check(lake.f.phase == "idle" and not lake.gear.line.visible and not lake.gear.bob.visible
 		and lake.gear.line.mesh is CylinderMesh, "mid-flight cancel hides and restores straight mesh next update")
-	for i in 44:
+	for i in 66:
 		await tick()
 	check(lake.f.phase == "idle" and not lake.gear.line.visible and lake.ring_at == previous_ring and lake.ring_time > 0.65,
 		"late mouse release cannot resurrect flight or splash")
+
+## Shift with the press winds up to 130%; without it a hold stops at 100%.
+func exercise_power() -> void:
+	for strong in [false, true]:
+		key(KEY_R)
+		await tick()
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = true
+		e.shift_pressed = strong
+		root.push_input(e, true)
+		for i in 140: await tick()
+		var most := 1.3 if strong else 1.0
+		check(lake.f.phase == "charge" and is_equal_approx(lake.f.power, most), "a held cast stops at %d%%" % roundi(most * 100))
+		mouse(false)
+		var thrown: Vector3 = (lake.f.target - lake.f.cast_from) * Vector3(1, 0, 1)
+		check(lake.f.phase == "flight" and is_equal_approx(thrown.length(), 14.0 + 12.0 * most), "and flies as far as it says")
+		key(KEY_Q)
+		await tick()
 
 func exercise_endpoint_edges() -> void:
 	# Direct visual-helper inputs only for exact degenerate points, not a seeded cast.
@@ -202,23 +267,33 @@ func exercise_endpoint_edges() -> void:
 	gear.update_gear(lake.f)
 	check(not line.visible and line.mesh is CylinderMesh, "idle update removes the direct edge probe")
 
+## Metres between the knob's middle and the line from thumb tip to index tip.
+func _pinch_gap(hands) -> float:
+	var knob: Vector3 = hands.left.transform.affine_inverse() * hands.knob()
+	var near := Geometry3D.get_closest_point_to_segment(knob, hands.left._tip('Thumb'), hands.left._tip('Index'))
+	return near.distance_to(knob)
+
 func exercise_roller() -> void:
 	var gear = lake.gear
 	var reel = gear.reel
 	var state := {'phase':'fight', 'timer':0.0, 'bob':Vector3.ZERO, 'bail_open':false,
 		'tech':{'winding':true,'grip':0.0,'side':0.0,'lift':0.0,'brake':false}, 'state':{'tension':42.0}}
 	var initial: Vector3 = reel.line_exit()
+	gear._on_crank = 1.0
 	var attached := true
+	var on_knob := true
 	var in_guides: bool = gear._guide_eyes.size() == 6
 	for i in 60:
 		gear.update_gear(state, DT)
 		attached = attached and gear._last_exit.is_equal_approx(reel.line_exit())
+		on_knob = on_knob and gear.hands.left.visible and _pinch_gap(gear.hands) < .030
 		for j in gear._guide_eyes.size():
 			var eye: MeshInstance3D = gear._guide_eyes[j]
 			var contact := eye.to_local(gear.rod.to_global(gear._thread_path[j+1]))
 			in_guides = in_guides and absf(contact.y) < .00001 and contact.length() <= gear._guide_limits[j]+.00001
 	check(in_guides, "winding stays inside all six guide bores")
 	check(attached and not initial.is_equal_approx(reel.line_exit()), "roller tracks winding at constant bend")
+	check(on_knob, "the left hand carries the knob all the way round")
 	check(is_equal_approx(reel.turns, 1.25), "one second of winding advances crank")
 	check(is_equal_approx(reel.spool.position.z, -.006), "spool reaches forward limit at half cycle")
 	var stopped: Vector3 = reel.line_exit()
@@ -260,6 +335,7 @@ func run() -> void:
 	await exercise_cast(1, 92146, "short cast")
 	await exercise_cast(81, 48123, "full cast")
 	await exercise_cancels()
+	await exercise_power()
 	exercise_endpoint_edges()
 	exercise_roller()
 	var old_swell: float = lake.w.swell
@@ -274,7 +350,7 @@ func run() -> void:
 	check(lake.records.is_empty() and not FileAccess.file_exists(lake.save_path), "no journal written by the trial")
 	lake.free()
 	check(DirAccess.remove_absolute(folder) == OK, "empty isolated profile removed")
-	if checks != 44:
+	if checks != 51:
 		failures += 1
 		printerr("CAST_LINE_FAIL: incomplete exercise")
 	print("Cast line: %d checks, %d failures" % [checks, failures])

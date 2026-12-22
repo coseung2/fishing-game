@@ -85,7 +85,7 @@ func ambience()->Dictionary:
 
 const TORII:=Vector3(27,0,-25)
 
-func _ready():
+func build():
 	Props.bind_place(self,PAINTS)
 	_seed_construction(3776)
 	set_wind(Vector2(.4,.9),.3)
@@ -344,6 +344,8 @@ func jetty():
 func woods():
 	var pines=[]
 	var maples=[]
+	var autumn_red=[]
+	var autumn_gold=[]
 	var leaves_at=[]
 	for i in 2600:
 		var x=_build_randf_range(-110,110)
@@ -357,11 +359,24 @@ func woods():
 	# Specimen trees along the promenade.
 	for lx in [-44.0,-31.0,-16.0,-6.0,12.0,24.0]:
 		var tr=Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*_build_randf_range(6,8)),Vector3(lx,WALK-.2,_shore_z(lx)+7))
-		if int(lx)%2==0: maples.append(tr)
-		else: pines.append(tr)
-		if int(lx)%2==0: leaves_at.append(tr.origin)
-	crowns(pines,Vector3(.5,.62,.5),[1,2],'3d2e25')
-	crowns(maples,Vector3(1.25,.55,.3),[0,3],'4a3328')
+		if int(lx)%2!=0:
+			pines.append(tr)
+		else:
+			leaves_at.append(tr.origin)
+			if scanned:
+				# Broadleaf scans on the two banks, rather than recoloured pine
+				# sprays on close specimens. Keep the authored promenade roots.
+				var specimen:Transform3D=tr
+				specimen.origin.y=drawn_height(lx,tr.origin.z)-.05
+				if lx<0.0: autumn_red.append(specimen)
+				else: autumn_gold.append(specimen)
+			else:
+				maples.append(tr)
+	crowns(pines,Vector3(.5,.62,.5),[0,2] if scanned else [1,2],'3d2e25')
+	crowns(maples,Vector3(1.15,.57,.32) if scanned else Vector3(1.25,.55,.3),[1,3] if scanned else [0,3],'4a3328')
+	if scanned:
+		crowns(autumn_red,Vector3(1.42,.43,.24),[1],'4a3328')
+		crowns(autumn_gold,Vector3(1.20,.70,.30),[3],'4a3328')
 	for p in leaves_at:
 		drift('leaves',p+Vector3(0,.3,0),Vector3(3,.6,3),26,{'color_a':Color('c4361c'),'color_b':Color('e0862a'),'fall_height':5.5,'fall_speed':.5,'size':.05})
 	if scanned:
@@ -398,10 +413,10 @@ func woods():
 		var gn=reeds(meadow,'5d6a3a','8a8550',.022,1.4)
 		gn.visibility_range_end=50.0
 		gn.visibility_range_end_margin=6.0
-		reeds(fringe,'586736','7f7a48',.026,1.5)
-		reeds(susuki,'877a52','c9c1a8',.02,1.0)
-		# Real reeds, sedge and boulders round the wild shores, black pines
-		# and a few tall cedars on the bank (maps/photoreal/fuji_lake.json).
+		# Swap the smooth wild-shore stripe for distinct seed-head islands.
+		# Preserve the construction rolls above, and let the existing kit
+		# supply the sparse fringe outside of these islands.
+		_wild_shore_colonies(fringe, susuki)
 		waterside_kit()
 	else:
 		var grass=[]
@@ -418,6 +433,35 @@ func woods():
 			if p.z>-12 or _on_island(p.x,p.z): continue
 			susuki.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.35).scaled(Vector3.ONE*_build_randf_range(.8,1.5)),Vector3(p.x,height(p.x,p.z)+.5,p.z)))
 		reeds(susuki,'9a8a5a','e6dcc0',.02,1.0)
+
+## Small susuki islands land just behind shallows, away from both
+## the scenic promenade and the shrines/boat approaches. Wetland supplies
+## textured, arching leaves and real seed heads, with its usual mid LOD.
+func _wild_shore_colonies(fringe:Array,susuki:Array)->void:
+	var wetland=load('res://maps/photoreal/Wetland.gd')
+	if wetland==null: return
+	var batch_defs:=[['tussock', fringe, 0.0, 2.2, .39, 36],['reeds_b', susuki, .35, 3.5, .31, 26]]
+	for item in batch_defs:
+		var poses:=[]
+		for src:Transform3D in item[1]:
+			var at:=Vector2(src.origin.x,src.origin.z)
+			var d:=float(shore(at.x,at.y))
+			if d<float(item[2]) or d>float(item[3]) or not kit_clear(at.x,at.y,2.4): continue
+			var patch:=sin(at.x*.20+at.y*.12)*cos(at.y*.27-at.x*.09)
+			if patch<float(item[4]): continue
+			var root:=drawn_height(at.x,at.y)
+			if root<-.025: continue
+			var usable:=true
+			for previous:Transform3D in poses:
+				if Vector2(previous.origin.x,previous.origin.z).distance_squared_to(at)<.95:
+					usable=false
+					break
+			if not usable: continue
+			var yaw:=atan2(src.basis.z.x,src.basis.z.z)
+			var scale:=clampf(src.basis.x.length(),.53,.85)
+			poses.append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*scale),Vector3(at.x,root-.04,at.y)))
+			if poses.size()>=int(item[5]): break
+		wetland.batch_cover(self,item[0],poses,76.0)
 
 ## The nature kit goes round the wild shores: at an angle round the lake,
 ## out from its edge by about the distance wanted (a little further, since
