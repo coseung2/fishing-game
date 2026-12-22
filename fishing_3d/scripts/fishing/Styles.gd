@@ -1,14 +1,13 @@
 extends RefCounted
-## How each place is fished. Every place outside Sanbit has a way of fishing
-## that suits its water: a rig (by the column it reaches) cast into a kind of
-## spot (Spots) makes the fish that live there bite more readily. Casting the
-## place's way is told once per kind of water, and the first landing at a new
-## place gives a short tip on how the place is fished.
+## How each place is fished. Every place has a way of fishing that suits its
+## water: a rig (by the column it reaches) cast into a kind of spot (Spots)
+## makes the fish that live there bite more readily. Casting the place's way
+## is told once per kind of water, and the first landing at a new place gives
+## a short tip on how the place is fished.
 ##
 ## A rule only raises the odds of fish the place already has, and only in a
-## named kind of spot, so open water, shallows and Sanbit keep the draw that
-## rigs and spots give them. New maps and their species bring their own
-## rules here.
+## named kind of spot, so open water and shallows keep the draw that rigs and
+## spots give them. New maps and their species bring their own rules here.
 
 const Spots = preload("res://scripts/fishing/Spots.gd")
 
@@ -136,6 +135,22 @@ const STYLES := {
 			{"columns": ["mid"], "spots": ["edge", "dropoff"],
 				"species": {"mid_latitude_catfish": 1.6},
 				"title": "바위턱 앞 골을 찌가 흘러요", "hint": "메기가 기다리는 자리예요"},
+		],
+	},
+	"sanbit_reservoir": {
+		"title": "저수지 바닥낚시",
+		"tip": "바닥 채비를 같은 자리에 거듭 던져 물고기를 모으고, 낚싯대를 내려놓고 방울 소리를 기다려 보세요",
+		"rules": [
+			{"columns": ["bottom"], "spots": ["dropoff", "deep"],
+				"species": {"mid_latitude_carp": 1.8, "crucian_carp": 1.8, "mid_latitude_catfish": 2.2,
+					"dongjagae": 1.8, "nuchi": 1.5},
+				"title": "깊어지는 골 바닥에 채비가 닿았어요", "hint": "잉어와 붕어, 메기가 잘 물어요"},
+			{"columns": ["bottom"], "spots": ["edge"],
+				"species": {"crucian_carp": 1.6, "misgurnus_mizolepis": 1.5, "misgurnus_anguillicaudatus": 1.5},
+				"title": "물가 가장자리 바닥에 채비가 닿았어요", "hint": "붕어와 미꾸라지, 미꾸리가 잘 물어요"},
+			{"columns": ["mid"], "spots": ["edge", "dropoff"],
+				"species": {"largemouth_bass": 1.6},
+				"title": "물가 가장자리 중층을 노려요", "hint": "큰입배스가 잘 물어요"},
 		],
 	},
 }

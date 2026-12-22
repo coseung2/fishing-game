@@ -1,9 +1,9 @@
 extends SceneTree
 ## CI: (?m)^STYLES_TRIAL: [1-9]\d* checks, 0 failures$
-## Places outside Sanbit are fished their own way: the right rig in the
-## right kind of water makes that place's fish bite more readily, open water,
-## shallows and Sanbit keep the draw they had, and the angler hears how a
-## place is fished on the first landing there and when a cast fits its way.
+## Places are fished their own way: the right rig in the right kind of water
+## makes that place's fish bite more readily, open water and shallows keep the
+## draw they had, and the angler hears how a place is fished on the first
+## landing there and when a cast fits its way.
 ## No scene, map, weather node, shop wallet or save file is opened.
 const BiteModel := preload("res://scripts/fishing/BiteModel.gd")
 const Rigs := preload("res://scripts/fishing/Rigs.gd")
@@ -61,7 +61,7 @@ func _run() -> void:
 	_check(styled_places == spot_places, "ways of fishing are exactly the places that read spots")
 	for id in styled_places:
 		_check(MapCatalog.index_of(id) >= 0, "%s is a real place" % id)
-	_check(not Styles.has_style("sanbit_reservoir"), "Sanbit keeps its plain draw")
+	_check(Styles.has_style("sanbit_reservoir"), "Sanbit has its way of fishing")
 
 	# The rules name real fish of their own place, real rigs and named water.
 	for place in Styles.STYLES:
@@ -85,7 +85,7 @@ func _run() -> void:
 				_check(float(rule.species[species_id]) > 1.0, "%s rule raises %s" % [place, species_id])
 
 	# The condition BiteModel reads.
-	_check(Styles.condition("sanbit_reservoir", {"spot": "deep", "column": "bottom"}) == "", "no condition at Sanbit")
+	_check(Styles.condition("sanbit_reservoir", {"spot": "deep", "column": "bottom"}) == "sanbit_reservoir|bottom|deep", "Sanbit's way names place, column and spot")
 	_check(Styles.condition("cypress_bayou", {"column": "bottom"}) == "", "no condition without a spot")
 	_check(Styles.condition("cypress_bayou", {"spot": "deep", "column": "bottom"}) == "cypress_bayou|bottom|deep", "place, column and spot together")
 	_check(Styles.condition("cypress_bayou", {"spot": "deep"}) == "cypress_bayou||deep", "the plain float has no column")
@@ -143,11 +143,12 @@ func _run() -> void:
 		_check(off_styled == actor._species_pool("worm"), "%s: %s there is fished as anywhere" % [place, off_rig])
 	actor.set_rig(Rigs.DEFAULT)
 
-	# Sanbit draws exactly as before.
+	# Open water at Sanbit draws as anywhere; a plain float in deep water is
+	# told its water and, the first time, the place's tip.
 	actor.species_weights = []
 	actor._spot_place = "sanbit_reservoir"
 	actor.spot_conditions = {}
-	_check(actor._species_pool("worm") == BiteModel.pool(BiteModel.odds(catalog, [], "worm")), "Sanbit keeps the original draw")
+	_check(actor._species_pool("worm") == BiteModel.pool(BiteModel.odds(catalog, [], "worm")), "open water at Sanbit keeps the plain draw")
 	actor.set_rig("bottom")
 	_check(actor._species_pool("worm") == BiteModel.pool(BiteModel.odds(catalog, [], "worm", Rigs.conditions("bottom"), merged)), "Sanbit rigs count as before")
 	actor.set_rig(Rigs.DEFAULT)
@@ -219,7 +220,8 @@ func _run() -> void:
 	actor._spot_place = "sanbit_reservoir"
 	actor.spot_conditions = {"spot": "deep"}
 	actor._tell_landing()
-	_check(notices.size() == 10 and notices[9] == "%s. %s" % [Spots.SPOTS.deep.title, Spots.SPOTS.deep.hint], "a place without a way tells only the water")
+	_check(notices.size() == 10 and notices[9] == "%s. %s" % [Spots.SPOTS.deep.title, Styles.STYLES.sanbit_reservoir.tip],
+		"a place whose way is not fished tells its water and tip")
 
 	actor.free()
 	print("STYLES_TRIAL: %d checks, %d failures" % [checks, failures])

@@ -8,6 +8,9 @@ var map_id:=MapCatalog.DEFAULT
 var picker=MapPicker.new()
 var _ambience:={}
 var _travel_audio_rng := RandomNumberGenerator.new()
+## Chummed-water cue: its own dice and clock, apart from the bite stream.
+var _ground_rng := RandomNumberGenerator.new()
+var _ground_cue := 6.0
 var _travel_to:=''
 var _travel_at:=0
 ## The next place, building on its own thread while this one is still shown
@@ -92,6 +95,8 @@ var _log_page := 0
 ## Angling's lines that come while a catch is on screen; they follow the
 ## card's own closing line instead of being covered by it.
 var _later_notices: Array[String] = []
+const Spinning=preload('res://scripts/fishing/Spinning.gd')
+const Groundbait=preload('res://scripts/fishing/Groundbait.gd')
 const GameClock=preload('res://scripts/fishing/GameClock.gd')
 const Weathers=preload('res://scripts/fishing/Weathers.gd')
 const Tides=preload('res://scripts/fishing/Tides.gd')
@@ -192,6 +197,7 @@ func label(size,x,y,wide,high):
 	l.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	return l
 func _ready():
+	_ground_rng.randomize()
 	add_child(w)
 	add_child(p)
 	_arrive()
@@ -1651,6 +1657,7 @@ func _physics_process(dt):
 		# Once the line is out, step within reach of where the cast was made.
 		p.step(dt,f.phase=='idle',f.stance if f.phase in ['wait','bite','fight'] else null)
 	var last=f.phase
+	f.ground.tick(dt)
 	f.tick(dt,p,gear.tip.global_position,w)
 	if w.has_method('tread'): w.tread(p.position,Vector2(p.velocity.x,p.velocity.z).length(),dt)
 	if screen!='play': return
@@ -1676,6 +1683,7 @@ func _physics_process(dt):
 			splash.pitch_scale=randf_range(1.05,1.3)
 			splash.play()
 	_tackle_sounds(last)
+	_tend_ground_cue(dt)
 	w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
 	w.hear(clock.period(),weather.current,gear.tip.global_position if f.phase in ['idle','wait'] and not f.held else Vector3.INF)
 	if audible:
@@ -1695,6 +1703,22 @@ func _wants_to_walk() -> bool:
 	for key in [KEY_W,KEY_A,KEY_S,KEY_D]:
 		if Input.is_physical_key_pressed(key): return true
 	return false
+
+## Chummed water shows itself: a small splash and ring near the strongest
+## spot every 6-14 s while it holds at least half strength. Its own dice, so
+## the bite stream never moves, and last_rise is never touched.
+func _tend_ground_cue(dt: float) -> void:
+	if map_id not in Groundbait.PLACES: return
+	_ground_cue -= dt
+	if _ground_cue > 0.0: return
+	var best: Array = f.ground.strongest()
+	if best.is_empty() or float(best[1]) < .5: return
+	_ground_cue = _ground_rng.randf_range(6.0, 14.0)
+	var p: Vector2 = best[0]
+	var angle := _ground_rng.randf() * TAU
+	var reach := sqrt(_ground_rng.randf()) * 1.5
+	var at := Vector3(p.x + cos(angle) * reach, w.swell_at(p.x, p.y), p.y + sin(angle) * reach)
+	w.splash_burst(at, .12, .15)
 
 ## The five things at hand: three rods, the stool and the torch.
 func press_slot(slot:int) -> void:
@@ -1835,6 +1859,8 @@ func _arrive() -> void:
 	w.set_audible(audible)
 	ring_at=Vector3.ZERO
 	ring_time=10.0
+	f.ground.clear()
+	_ground_cue=_ground_rng.randf_range(6.0,14.0)
 
 ## Each place may bring its own looping beds for the three ambience layers.
 ## No place swaps the wind bed yet: all keep the shared recording, which the

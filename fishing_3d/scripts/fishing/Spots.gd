@@ -3,22 +3,19 @@ extends RefCounted
 ## bank and casting at a shallow margin, a steep drop or open deep water now
 ## changes which species come, and a cast close to a fish that just rose
 ## draws surface and mid-water feeders. BiteModel weighs the result like any
-## other condition, through bite_traits().
+## other condition, through bite_traits(). Every place, Sanbit included,
+## reads the water it lands in.
 ##
 ## A spot is read from the map contract alone (height and shore at the
 ## landing point), so no map script needs spot data. The "open" spot adds no
 ## condition, so open water bites exactly as before.
-##
-## Sanbit keeps its original odds for now: its seeded trials pin the exact
-## species drawn at the dock landing. It joins PLACES together with updated
-## trials.
 
 const Rigs = preload("res://scripts/fishing/Rigs.gd")
 
 ## Places whose bites follow the spot.
 const PLACES := ["mist_valley", "solgae_bend", "estuary_breakwater", "cypress_bayou",
 	"fuji_lake", "amazon_blackwater", "casimbu_riffle", "tidal_flat",
-	"open_sea", "jeju_rocks"]
+	"open_sea", "jeju_rocks", "sanbit_reservoir"]
 
 const OPEN := "open"
 const SPOTS := {
