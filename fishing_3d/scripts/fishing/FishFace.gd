@@ -19,6 +19,7 @@ const SETTLE := 5.0
 var temper := &"calm"
 var _skeleton: Skeleton3D
 var _jaw := {}
+var _wide := 1.0 # A small mouth parts; only a big one gapes.
 var _gills: Array[Dictionary] = []
 var _barbels: Array[Dictionary] = []
 var _spine: Array[Dictionary] = []
@@ -42,6 +43,8 @@ func _take(skeleton: Skeleton3D, phase: float) -> void:
 	_age = phase * 7.0
 	_now = TEMPERS[temper].duplicate()
 	_jaw = _bone("jaw", Vector3.FORWARD)
+	var hinge := skeleton.get_bone_global_rest(skeleton.find_bone("jaw")).origin
+	_wide = clampf((.5 - hinge.x) / .08, .5, 1.0)
 	_gills = [_bone("gill_L", Vector3.DOWN), _bone("gill_R", Vector3.UP)]
 	for i in 7:
 		_spine.append(_bone("spine%d" % i, Vector3.UP))
@@ -100,7 +103,7 @@ func live(dt: float) -> void:
 func lay() -> void:
 	var taken := breath()
 	var thrown := fit() * float(_now.fit)
-	_swing(_jaw, gape() + thrown * .45)
+	_swing(_jaw, (gape() + thrown * .45) * _wide)
 	for cover in _gills:
 		_swing(cover, float(_now.gill) * taken.y + thrown * .35)
 	for hung in _barbels:

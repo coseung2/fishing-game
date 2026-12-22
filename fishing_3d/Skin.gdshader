@@ -153,8 +153,9 @@ void fragment(){
 		ALBEDO=mix(ALBEDO,pow(c.rgb,vec3(1.22))*.50,open_air);
 		EMISSION*=1.-.95*open_air;
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
-		// A thin wet film: small crisp glints, never a white sheet over the scales.
-		CLEARCOAT*=1.-.80*open_air*(1.-eye);
+		// The coat knows nothing of the scales under it: the sun lay across them
+		// as one white bar. The wet shows in the skin's own glints instead.
+		CLEARCOAT*=1.-open_air*(1.-eye);
 		ROUGHNESS=mix(ROUGHNESS,max(ROUGHNESS,.52),open_air*(1.-eye));
 		BACKLIGHT*=1.-.55*open_air;
 #endif
@@ -176,12 +177,13 @@ void fragment(){
 	if(UV2.x>.25){
 		float gill=step(.75,UV2.x);
 		// Fine combs across, on arches that follow the slit one behind another.
-		float comb=.72+.28*sin(UV.y*520.+sin(UV.x*9.)*1.5+noise(UV*vec2(7.,40.))*3.);
+		float stray=noise(UV*vec2(4.,26.)+7.)*9.+noise(UV*vec2(11.,90.))*4.;
+		float comb=.80+.20*sin(UV.y*430.+stray)*noise(UV*vec2(6.,34.)+3.);
 		float arch=.45+.55*pow(abs(sin(UV.x*9.4+.5)),.7);
 		vec3 inner=mix(vec3(.21,.088,.072),mix(vec3(.12,.006,.008),vec3(.29,.024,.022),noise(UV*vec2(5.,30.)))*comb*arch,gill);
 		// Shade gathers in it: at both ends of the slit, under the rim, and deep in.
 		float ends=smoothstep(.10,.62,UV.y)*smoothstep(0.,.35,1.-UV.y);
-		float deep=smoothstep(mix(.05,.35,gill),1.,UV.x);
+		float deep=smoothstep(mix(-.05,.28,gill),mix(.72,.9,gill),UV.x+(noise(UV*vec2(3.,9.))-.5)*.25);
 		inner*=mix(1.,.05,deep)*mix(1.,ends*(.25+.75*smoothstep(0.,.35,UV.x)),gill);
 		ALBEDO=inner;
 		EMISSION=inner*.35*(1.-open_air);

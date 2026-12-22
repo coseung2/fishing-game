@@ -66,7 +66,7 @@ func _run() -> void:
 		var fight := _widest(fish, &"fight")
 		var held := _widest(fish, &"held")
 		_check(randi() == expected, species + " draws no random number")
-		_check(calm.jaw > .06 and calm.jaw < .16, species + " breathes quietly in the water")
+		_check(calm.jaw > .04 and calm.jaw < .16, species + " breathes quietly in the water")
 		_check(calm.gill_L > .06 and calm.gill_L < .16, species + " opens its gill covers a little")
 		_check(fight.jaw > calm.jaw, species + " fights with its mouth open")
 		_check(held.jaw > calm.jaw * 2.0 and held.gill_L > calm.gill_L * 1.4, species + " gasps in the air")
