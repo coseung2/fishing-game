@@ -126,10 +126,17 @@ const limit = setTimeout(() => finish('FAIL Timed out after 30 minutes'), 30 * 6
 const result = await finished
 clearTimeout(limit)
 chrome.removeAllListeners('close')
+const closed = new Promise((r) => (chrome.exitCode !== null ? r() : chrome.once('close', r)))
 chrome.kill()
+await Promise.race([closed, new Promise((r) => setTimeout(r, 10000))])
 server.close()
 server.closeAllConnections()
-rmSync(profile, { recursive: true, force: true })
+// Chrome's helpers may still be writing the throwaway profile; leaving it is harmless.
+try {
+  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
+} catch (e) {
+  console.log('  (Chrome profile left in ' + profile + ': ' + e.code + ')')
+}
 if (!result.startsWith('PASS')) {
   console.error(stderr)
   throw Error(result)
