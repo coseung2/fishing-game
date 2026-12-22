@@ -1,20 +1,22 @@
 extends RefCounted
-## How each place is fished. Every place outside Sanbit has a way of fishing
-## that suits its water: a rig (by the column it reaches) cast into a kind of
-## spot (Spots) makes the fish that live there bite more readily. Casting the
-## place's way is told once per kind of water, and the first landing at a new
-## place gives a short tip on how the place is fished.
+## How each place is fished. Every place has a way of fishing that suits its
+## water: a rig (by the column it reaches) cast into a kind of spot (Spots)
+## makes the fish that live there bite more readily. A rule may name the
+## hours it holds in (`times`); without it the rule holds all day. Casting
+## the place's way is told once per kind of water, and the first landing at a
+## new place gives a short tip on how the place is fished.
 ##
 ## A rule only raises the odds of fish the place already has, and only in a
-## named kind of spot, so open water, shallows and Sanbit keep the draw that
-## rigs and spots give them. New maps and their species bring their own
-## rules here.
+## named kind of spot, so open water and shallows keep the draw that rigs and
+## spots give them. New maps and their species bring their own rules here.
 
 const Spots = preload("res://scripts/fishing/Spots.gd")
+## The four parts of the day, in the order a rule's `times` may name them.
+const PERIODS := ["dawn", "day", "dusk", "night"]
 
 ## place_id -> {
 ##   title: the way of fishing, tip: how to do it, told on the first landing,
-##   rules: [{columns, spots, species: {species_id: factor},
+##   rules: [{columns, spots, species: {species_id: factor}, times?,
 ##            title, hint: told when a cast lands this way}]
 ## }
 const STYLES := {
@@ -31,13 +33,13 @@ const STYLES := {
 		"title": "굽이 따라 루어낚시",
 		"tip": "여울을 건너 굽이마다 들러 보세요. 바위 뒤와 파인 둑 밑으로 루어를 감아 지나면 꺽지와 쏘가리가 덮쳐요",
 		"rules": [
-			{"columns": ["mid"], "spots": ["boulder"],
+			{"columns": ["mid"], "spots": ["boulder"], "times": ["day", "dawn", "dusk"],
 				"species": {"kkeokji": 2.6, "mandarin_fish": 1.6, "eolrukdongsari": 1.5},
 				"title": "바위 뒤를 지나요", "hint": "꺽지가 숨어 있는 자리예요"},
-			{"columns": ["mid"], "spots": ["undercut", "deep"],
+			{"columns": ["mid"], "spots": ["undercut", "deep"], "times": ["day", "dawn", "dusk"],
 				"species": {"mandarin_fish": 2.6, "predatory_carp": 1.8},
 				"title": "그늘진 깊은 물을 지나요", "hint": "쏘가리가 노리는 자리예요"},
-			{"columns": ["mid"], "spots": ["riffle"],
+			{"columns": ["mid"], "spots": ["riffle"], "times": ["day", "dawn", "dusk"],
 				"species": {"pale_chub": 3.0},
 				"title": "여울을 가로질러요", "hint": "피라미가 떼로 쫓아와요"},
 			{"columns": ["bottom"], "spots": ["dropoff", "deep", "undercut"],
@@ -138,6 +140,27 @@ const STYLES := {
 				"title": "바위턱 앞 골을 찌가 흘러요", "hint": "메기가 기다리는 자리예요"},
 		],
 	},
+	"sanbit_reservoir": {
+		"title": "저수지 바닥낚시",
+		"tip": "밤에는 바닥 채비를 같은 자리에 거듭 던져 물고기를 모으고, 낮에는 중층 루어로 배스를 노려 보세요",
+		"rules": [
+			{"columns": ["bottom"], "spots": ["hollow", "dropoff", "deep"], "times": ["night"],
+				"species": {"crucian_carp": 2.4, "mid_latitude_carp": 2.2, "mid_latitude_catfish": 2.4, "dongjagae": 2.0},
+				"title": "밤 깊은 바닥에 채비가 닿았어요", "hint": "붕어와 잉어, 메기가 잘 물어요"},
+			{"columns": ["bottom"], "spots": ["hollow", "dropoff", "deep"], "times": ["dawn", "dusk"],
+				"species": {"mid_latitude_carp": 1.8, "crucian_carp": 1.8, "nuchi": 1.6, "mid_latitude_catfish": 1.6},
+				"title": "새벽·저녁 깊은 바닥에 채비가 닿았어요", "hint": "잉어와 붕어, 누치가 잘 물어요"},
+			{"columns": ["bottom"], "spots": ["hollow", "dropoff", "deep"], "times": ["day"],
+				"species": {"mid_latitude_carp": 1.3, "nuchi": 1.4},
+				"title": "낮 깊은 바닥에 채비가 닿았어요", "hint": "잉어와 누치가 잘 물어요"},
+			{"columns": ["bottom"], "spots": ["weedline", "edge"], "times": ["dawn", "dusk", "night"],
+				"species": {"crucian_carp": 2.2, "misgurnus_mizolepis": 1.4, "misgurnus_anguillicaudatus": 1.4},
+				"title": "수초 앞과 물가 가장자리 바닥에 채비가 닿았어요", "hint": "붕어와 미꾸라지, 미꾸리가 잘 물어요"},
+			{"columns": ["mid"], "spots": ["sunken", "weedline", "edge"], "times": ["day", "dawn", "dusk"],
+				"species": {"largemouth_bass": 2.4},
+				"title": "가라앉은 나무와 수초 앞 중층을 노려요", "hint": "큰입배스가 잘 물어요"},
+		],
+	},
 }
 
 
@@ -145,37 +168,40 @@ static func has_style(place: String) -> bool:
 	return STYLES.has(place)
 
 
-## The "style" condition for BiteModel: place, column and spot together, or
-## "" where the place has no style or the line is not in a named spot.
+## The "style" condition for BiteModel: place, column, spot and time together
+## (a missing time counts as day), or "" where the place has no style or the
+## line is not in a named spot.
 static func condition(place: String, conditions: Dictionary) -> String:
 	if not has_style(place) or not conditions.has("spot"):
 		return ""
-	return "%s|%s|%s" % [place, str(conditions.get("column", "")), str(conditions.spot)]
+	return "%s|%s|%s|%s" % [place, str(conditions.get("column", "")), str(conditions.spot), str(conditions.get("time", "day"))]
 
 
 ## species_id -> {"style": {condition: factor}} for BiteModel. Rules that
-## meet at the same condition multiply.
+## meet at the same condition multiply; a rule without `times` fills all four.
 static func bite_traits() -> Dictionary:
 	var out := {}
 	for place in STYLES:
 		for rule in STYLES[place].rules:
+			var times: Array = rule.get("times", PERIODS)
 			for species_id in rule.species:
 				var own: Dictionary = out.get(species_id, {})
 				var table: Dictionary = own.get("style", {})
 				for column in rule.columns:
 					for spot in rule.spots:
-						var key := "%s|%s|%s" % [place, column, spot]
-						table[key] = float(table.get(key, 1.0)) * float(rule.species[species_id])
+						for time in times:
+							var key := "%s|%s|%s|%s" % [place, column, spot, time]
+							table[key] = float(table.get(key, 1.0)) * float(rule.species[species_id])
 				own["style"] = table
 				out[species_id] = own
 	return out
 
 
-## The rule a cast fits, or {} when it is not fished the place's way.
-static func fit(place: String, column: String, spot: String) -> Dictionary:
+## The rule a cast fits, or {} when it is not fished the place's way then.
+static func fit(place: String, column: String, spot: String, time: String = "day") -> Dictionary:
 	if not has_style(place):
 		return {}
 	for rule in STYLES[place].rules:
-		if column in rule.columns and spot in rule.spots:
+		if column in rule.columns and spot in rule.spots and (not rule.has("times") or time in rule.times):
 			return rule
 	return {}

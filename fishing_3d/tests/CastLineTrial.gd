@@ -3,6 +3,9 @@ extends SceneTree
 ## Opt-in exact Lake trial. --headless --audio-driver Dummy --script tests/CastLineTrial.gd
 ## Use throwaway HOME/XDG paths; no engine settings, user records or force-selected fish.
 const LAKE := preload("res://Lake.tscn")
+const BiteModel := preload("res://scripts/fishing/BiteModel.gd")
+const Rigs := preload("res://scripts/fishing/Rigs.gd")
+const Styles := preload("res://scripts/fishing/Styles.gd")
 const DT := 1.0 / 60.0
 const TOL := 0.0003
 const SECTIONS := 6
@@ -106,26 +109,25 @@ func mesh_bow(line: MeshInstance3D, tip: Vector3, bob: Vector3, heading: Vector3
 		most_bow = maxf(most_bow, bow)
 	return most_bow
 
+## The pool this cast draws from: place weights, the bait, the spot it landed
+## in and the rig on the line (Angling._species_pool's own conditions).
+func pool_for(bait: String) -> Array:
+	var f = lake.f
+	var conditions: Dictionary = f.bite_conditions.duplicate()
+	conditions.merge(f.spot_conditions, true)
+	conditions.merge(Rigs.conditions(f.rig), true)
+	if conditions.get("spot", "") == "shallows": conditions.erase("column")
+	var style := Styles.condition(str(lake.w.get("place_id")), conditions)
+	if not style.is_empty(): conditions["style"] = style
+	return BiteModel.pool(BiteModel.odds(f.catalog, f.species_weights, bait, conditions, f._bite_traits))
+
+
 func exercise_cast(charge_ticks: int, rng_seed: int, label: String) -> void:
 	key(KEY_R) # Stock safe dock reset, no arbitrary player/bob pose or fish selector.
 	await tick()
 	var f = lake.f
 	var gear = lake.gear
 	var line: MeshInstance3D = gear.line
-	var weights: Array[int] = []
-	# Rows the place leaves out (other places' fish) never bite here.
-	var place: Array = f.species_weights
-	for i in f.catalog.size():
-		var share: int = 1 if place.is_empty() else (int(place[i]) if i < place.size() else 0)
-		for n in share:
-			weights.append(i)
-		if f.baits[f.bait] in f.catalog[i].baits:
-			for n in share:
-				weights.append(i)
-	seed(rng_seed)
-	var expected_wait := randf_range(2.6, 5.5)
-	var expected_index: int = weights.pick_random()
-	var expected_next := randf()
 	seed(rng_seed)
 	mouse(true)
 	for i in charge_ticks:
@@ -139,6 +141,13 @@ func exercise_cast(charge_ticks: int, rng_seed: int, label: String) -> void:
 	var start: Vector3 = f.start
 	var end: Vector3 = f.target
 	var heading := ((end - start) * Vector3(1, 0, 1)).normalized()
+	# The dock cast reads its spot now, so the draw follows the pool it landed in.
+	var pool: Array = pool_for(f.baits[f.bait])
+	seed(rng_seed)
+	var expected_wait := randf_range(2.6, 5.5)
+	var expected_index: int = pool.pick_random()
+	var expected_next := randf()
+	seed(rng_seed)
 	check(f.phase == "flight" and gear.bob.position.distance_to(gear.tip.global_position) < TOL
 		and is_equal_approx(gear.rod.rotation.x, pre_pitch) and gear.tip.global_position.distance_to(pre_tip) < TOL,
 		label + ": release remains anchored to the charged rod")

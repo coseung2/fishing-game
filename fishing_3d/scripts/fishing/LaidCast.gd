@@ -89,7 +89,8 @@ func tick(dt: float) -> bool:
 			bob.y = lifted(timer) if drops else -.09 + sin(timer * 17.0) * .09
 			if timer > HOLDS:
 				phase = "wait"
-				timer = -randf_range(AGAIN.x, AGAIN.y)
+				# Chummed water brings the fish back sooner; no kept value is none.
+				timer = -randf_range(AGAIN.x, AGAIN.y) * (1.0 - .5 * float(kept.get("gathered", 0.0)))
 	return false
 
 

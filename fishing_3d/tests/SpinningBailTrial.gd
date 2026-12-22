@@ -15,6 +15,13 @@ var casts := 0
 var mask := 0
 
 
+## These replays pin one fish and one wait. What the water, the hour and the
+## bait thrown in before do to a draw has its own trials.
+func _still_water() -> void:
+	lake.f._bite_traits = {}
+	lake.f.ground.clear()
+
+
 func _check(ok: bool, label: String) -> void:
 	checks += 1
 	if not ok:
@@ -94,8 +101,10 @@ func _guard() -> void:
 	_key(KEY_V, true, true)
 	_key(KEY_V, false)
 	_check(not f.bail_open, "modified and repeated V do not toggle")
+	_still_water()
 	seed(92146)
 	var next := randi()
+	_still_water()
 	seed(92146)
 	var target: Vector3 = f.target
 	_mouse(LEFT, true)
@@ -171,6 +180,7 @@ func _guard() -> void:
 func _cast() -> bool:
 	_tap(KEY_R)
 	await _ticks(20)
+	_still_water()
 	seed(309)
 	_mouse(LEFT, true)
 	await _ticks(18)
@@ -246,6 +256,7 @@ func _touch_loop() -> bool:
 	_pair(at, false)
 	_check(f.bail_open and not lake.pointer.down and not f.held and f.phase == "idle",
 			"touch pair opens once with world released")
+	_still_water()
 	seed(309)
 	_pair(CENTER, true)
 	await _ticks(18)

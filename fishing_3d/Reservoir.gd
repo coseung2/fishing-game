@@ -35,6 +35,30 @@ var _weather_sky_material: ShaderMaterial
 var _weather_water: ShaderMaterial
 var _weather_water_shader: Shader
 
+## Named spots in the reservoir: [x, z, radius m, kind]. The kinds are named
+## in Spots.SPOTS; the map only says where they are.
+const POINTS := [
+	[12.0, 8.0, 3.0, "hollow"],
+	[-4.0, 14.0, 3.0, "hollow"],
+	[8.0, 30.0, 2.8, "weedline"],
+	[-28.0, 24.0, 2.8, "weedline"],
+	[32.0, -6.0, 2.8, "weedline"],
+	[-12.0, 24.0, 3.2, "sunken"],
+	[24.0, 6.0, 3.2, "sunken"],
+]
+
+## The named spot at a water point: the nearest point's kind while it lies
+## within its radius, else "".
+func spot_at(x: float, z: float) -> String:
+	var best := ''
+	var near := INF
+	for point in POINTS:
+		var d := Vector2(point[0] - x, point[1] - z).length()
+		if d < near:
+			near = d
+			best = str(point[3]) if d <= float(point[2]) else ''
+	return best
+
 func shore(x,z):
 	return Vector2(x,z).length()-37+noise.get_noise_2d(x,z)*minf(9,absf(x)*.83)
 ## The noise's broad swells alone: its fine octaves stood the wood's floor up
@@ -629,6 +653,11 @@ func build():
 	forest()
 	atmosphere()
 	preload("res://assets/SetDressing.gd").new().place(self)
+	if scanned:
+		# What marks the sunken points from the bank: boughs out of the water.
+		var Sunken := preload('res://maps/photoreal/SunkenTree.gd')
+		Sunken.lay(self,'broad_b',Vector2(-12,24),Vector2(-18.5,31.5),9.5,.6)
+		Sunken.lay(self,'broad_b',Vector2(24,6),Vector2(32.5,9.5),9.0,2.6)
 	# Late October in the shallows.
 	if scanned: dress.turn(.62)
 	life=preload('res://maps/LakeLife.gd').new()
