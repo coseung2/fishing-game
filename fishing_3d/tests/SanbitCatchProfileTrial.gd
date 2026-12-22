@@ -148,7 +148,7 @@ func _selection(actor) -> void:
 			actor.phase="flight"
 			actor.start=Vector3(0,2.3,36)
 			actor.target=Vector3(0,0,18)
-			actor.timer=.635
+			actor.timer=actor.FLIGHT_S-.005
 			actor.tick(.01,null)
 			var actual_after := randi()
 			_expect(actor.phase=="wait" and actor.index==expected_id and _bits(actor.timer)==_bits(expected_pause)
@@ -267,7 +267,7 @@ func _new_species_selection(actor) -> void:
 			actor.phase="flight"
 			actor.start=Vector3(0,2.3,36)
 			actor.target=Vector3(0,0,18)
-			actor.timer=.635
+			actor.timer=actor.FLIGHT_S-.005
 			actor.tick(.01,null)
 			var actual_after := randi()
 			_expect(actor.phase=="wait" and actor.index==i and expected_id==i

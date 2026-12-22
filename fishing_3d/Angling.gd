@@ -40,6 +40,10 @@ var _managed_cast:=false
 var _free_bait:=false
 var _cast_loadout:=ShopCatalog.free_loadout()
 var power=0.0
+## Held with Shift, a cast winds up past the full swing: 1.0 is 100%.
+const POWER_CAST := 1.3
+var power_cast:=false
+func power_limit() -> float: return POWER_CAST if power_cast else 1.0
 var initial=0.0
 ## Optional wallet adapter. Legacy callers still pick bait the old way and
 ## use the starter line. Only accepted launches may ask the wallet to spend.
@@ -281,7 +285,7 @@ func release_actions():
 	line_delta=0.0
 
 func toggle_bail() -> void:
-	# The accepted .64 s flight already owns the spool until splash.
+	# The accepted flight already owns the spool until splash.
 	if phase=='flight': return
 	bail_open=not bail_open
 	held=false
@@ -346,6 +350,15 @@ func pull(pressed:bool,player,world):
 		held=false
 	pulling=pressed and phase=='fight'
 
+## A cast from the button's release to the splash. The rod swings forward
+## first with the float at its tip; the float leaves it at RELEASE_S.
+const FLIGHT_S := 1.0
+const RELEASE_S := .27
+var cast_from:=Vector3.ZERO
+
+func flown() -> float:
+	return clampf((timer-RELEASE_S)/(FLIGHT_S-RELEASE_S),0,1)
+
 func click(pressed,player,world):
 	if pressed and phase=='idle' and not bail_open:
 		held=false
@@ -378,6 +391,7 @@ func click(pressed,player,world):
 		_cast_spotted=Spots.enabled(world)
 		_spot_place=str(world.get('place_id'))
 		stance=player.position
+		cast_from=start
 		phase='flight'
 		timer=0
 		bob=start
@@ -387,7 +401,7 @@ func click(pressed,player,world):
 			cancel()
 			return
 		phase='fight'
-		cast_yaw=atan2(start.x-target.x,start.z-target.z)
+		cast_yaw=atan2(cast_from.x-target.x,cast_from.z-target.z)
 		hook=target
 		if player!=null: _last_eye=player.eye.global_transform
 		hooked_cm=SizeClass.length_for(index,randf())
@@ -408,11 +422,12 @@ func _measure_line(dt:float,eye:Transform3D,tip:Vector3):
 func tick(dt,player,tip=null):
 	timer+=dt
 	match phase:
-		'charge': power=minf(timer/1.35,1)
+		'charge': power=minf(timer/1.35,power_limit())
 		'flight':
-			var t=minf(timer/.64,1)
+			if timer<=RELEASE_S and tip!=null: start=tip
+			var t=flown()
 			bob=start.lerp(target,t)+Vector3.UP*3.5*sin(t*PI)
-			if t>=1:
+			if timer>=FLIGHT_S:
 				phase='wait'
 				timer=-randf_range(2.6,5.5)
 				# A working shop decides bait; otherwise B and N choose it for free.

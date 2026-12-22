@@ -136,21 +136,38 @@ func _draw():
 			else: mouse(bottom,SEA)
 		return
 	if phase=='charge':
-		var start=c+Vector2(-165,98)
-		line(start,start+Vector2(330,0),DARK,16)
-		line(start,start+Vector2(330*f.power,0),SEA,10)
-		for i in 11: line(start+Vector2(33*i,-8),start+Vector2(33*i,-13),WHITE,2)
-		var handle=start+Vector2(330*f.power,0)
-		draw_circle(handle,7,WHITE)
-		draw_style_box(box,Rect2(handle-Vector2(44,58),Vector2(88,36)))
-		text(handle-Vector2(0,41),'%.1f m'%(14+12*f.power))
+		# A ring at the foot of the screen fills clockwise, the percent inside
+		# it. A power cast (Shift) has room to 130%, past a notch at 100.
+		var limit: float=f.power_limit()
+		var at:=Vector2(c.x,size.y-84)
+		var ring:=50.0
+		var top:=-PI*.5
+		var usual:=top+TAU/limit
+		var end: float=top+TAU*f.power/limit
+		draw_circle(at,ring,Color(DARK,.38),true,-1,true)
+		draw_arc(at,ring,0,TAU,96,Color(DARK,.66),16,true)
+		draw_arc(at,ring,0,TAU,96,Color(WHITE,.17),10,true)
+		if limit>1.0: draw_arc(at,ring,usual,top+TAU,48,Color(RED,.40),10,true)
+		var full: bool=f.power>=limit
+		if f.power>0:
+			var tone:=SUN if full and limit<=1.0 else WHITE
+			draw_arc(at,ring,top,minf(end,usual),96,tone,10,true)
+			if f.power>1.0: draw_arc(at,ring,usual,end,48,RED,10,true)
+			if not full:
+				draw_circle(at+Vector2.from_angle(top)*ring,5,tone,true,-1,true)
+				draw_circle(at+Vector2.from_angle(end)*ring,5,RED if f.power>1.0 else tone,true,-1,true)
+		if limit>1.0:
+			var way:=Vector2.from_angle(usual)
+			line(at+way*(ring-10),at+way*(ring+10),WHITE,2.5)
+		text(at-Vector2(0,5),'%d%%'%roundi(f.power*100),24)
+		text(at+Vector2(0,18),'%.1f m'%(14+12*f.power),14)
 		return
 	if phase=='fight': tension_bar(f.state.tension,f.line_limit(),t,lesson)
 	if not teach: return
 	var marker=c
 	var cam=game.p.eye
 	if not cam.is_position_behind(f.bob): marker=cam.unproject_position(f.bob).clamp(Vector2(82,104),size-Vector2(82,190))
-	if phase=='flight': arc(marker,15,f.timer/.64,WHITE,3)
+	if phase=='flight': arc(marker,15,f.flown(),WHITE,3)
 	if phase=='wait':
 		for i in 2:
 			var v=fmod(t*.72+i*.5,1.)

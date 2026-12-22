@@ -218,7 +218,7 @@ func _run() -> void:
 	actor.click(false, angler, world)
 	_check(actor.phase == "flight" and actor.spot_conditions == {"spot": "deep"} and actor._spot_place == "mist_valley",
 		"a cast into deep water reads the spot when thrown")
-	actor.tick(0.7, angler)
+	actor.tick(actor.FLIGHT_S, angler)
 	_check(actor.phase == "wait" and float(MapCatalog.find("mist_valley").species[actor.index]) > 0.0,
 		"the fish drawn on landing lives at the place")
 	_check(notices.size() == 1 and String(notices[0]).begins_with(Spots.SPOTS.deep.title), "the landing says where the line is")
