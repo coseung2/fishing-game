@@ -31,8 +31,16 @@ func exercise(path):
 		f.toggle_bail()
 		f.click(true,a.p,a.w)
 		f.hooked_cm=[8,59,64,32,42][i]
+		# Follow the gauge; forcing a large fish can now break the rig.
+		var easing := 0
 		for j in 2400:
-			if a.screen!='play': break
+			if a.screen!='play' or f.phase!='fight': break
+			if easing>0:
+				easing-=1
+				if easing==0: f.click(true,a.p,a.w)
+			elif f.state.tension>84.0:
+				f.click(false,a.p,a.w)
+				easing=30
 			a._physics_process(1./60.)
 		if a.screen!='lift' or a.landing.netted!=(i in [1,2]): return 1
 		a.landing._process(2.1)

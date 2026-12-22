@@ -1,0 +1,12 @@
+[package]
+name = "terrain_rs"
+version = "0.1.0"
+edition = "2021"
+description = "Offline terrain generator for the Rust terrain trial map (std only, fixed seed)"
+publish = false
+
+[dependencies]
+
+[profile.release]
+# Same results every build: no fast-math, one codegen unit.
+codegen-units = 1

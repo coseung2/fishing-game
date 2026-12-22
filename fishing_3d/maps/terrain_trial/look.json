@@ -1,0 +1,21 @@
+{
+  "place": "terrain_trial",
+  "note": "Photoreal look of the Rust terrain trial: the reservoir's ground and rock scans, the shared wet rim and swash. No reference-photo pass yet.",
+  "ground": {
+    "main": "forest_leaves_02",
+    "alt": "dry_river_pebbles",
+    "uv": 0.3,
+    "alt_uv": 0.42,
+    "saturation": 0.5,
+    "gain": 1.0,
+    "alt_gain": 0.85
+  },
+  "stone": "mossy_rock",
+  "rock": "mossy_rock",
+  "shore": {
+    "water": 0.0,
+    "wet_rim": 0.22,
+    "swash": 0.03
+  },
+  "mirror_clip": true
+}
