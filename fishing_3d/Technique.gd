@@ -21,6 +21,13 @@ var step=0
 var rng=RandomNumberGenerator.new()
 var heading=1
 var matched=0.0
+# Big or rare: 1, trophy: 2, stacked up to 3. Only sustained mistakes
+# erode the tension assist; releasing the reel or matching lets it recover.
+var pressure:=0
+var strain:=0.0
+var endurance:=0.0
+var remaining:=0.0
+var starting_distance:=0.0
 func begin(species,perfect):
 	rng.seed=randi()
 	heading=1 if rng.randf()>.5 else -1
@@ -108,7 +115,22 @@ func resolve_pull(dt,state,held,assisted,steer,raise_rod,slip,line_delta=0.0):
 	if slip and move!='run':
 		lost+=4
 		load-=24
-	if reel: reserve-=dt*(7 if assisted else 3)
+	if pressure>0:
+		var forcing: bool = reel and not correct and not recovery and reserve>0
+		strain=clampf(strain+dt*(1.0 if forcing else -2.0),0.0,2.7)
+		if forcing:
+			lost+=pressure*1.8
+			load+=pressure*6.0
+	if reel: reserve-=dt*(7 if assisted else 3) / (1.0+pressure*.18)
+	if endurance>0:
+		if starting_distance==0: starting_distance=state.distance
+		var work:=0.0
+		if state.tension>=24 and state.tension<=95:
+			if correct: work=1.4
+			elif reel: work=1.0 if recovery else 0.45
+		remaining=maxf(0.0,remaining-work*dt)
+		reserve=100.0*remaining/endurance
+		state.endurance_floor=starting_distance*0.8*remaining/endurance
 	reserve=maxf(0,reserve)
 	if reserve<=0: move='rest'; recovery=true
 	offset=move_toward(offset,heading*2.8*force if move=='side' else 0.0,dt*2.4)
@@ -117,5 +139,7 @@ func resolve_pull(dt,state,held,assisted,steer,raise_rod,slip,line_delta=0.0):
 	# Apply displacement once, not per second or repeatedly while held.
 	var stroke=15.0*(lift-old_lift)+12.0*line_delta
 	state.tension=clampf(state.tension+stroke+(load-(0 if reel else 15))*dt,0,125)
-	if assisted and (held or correct or raise_rod): state.tension=clampf(state.tension,24,78)
+	if assisted and (held or correct or raise_rod):
+		var ceiling:=78.0+maxf(0.0,strain-.65)*(12.0+pressure*4.0)
+		state.tension=clampf(state.tension,24,ceiling)
 	return reel

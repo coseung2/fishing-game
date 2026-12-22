@@ -115,7 +115,15 @@ func take_catch(rng_seed: int, expected: int) -> Dictionary:
 		mouse_at(false)
 		mouse_at(true)
 	if not check(lake.f.phase=="fight","Actual hook failed"): return {}
+	# Use the visible tension signal instead of forcing every fish through a run.
+	var easing := 0
 	for i in 2700:
+		if easing > 0:
+			easing -= 1
+			if easing == 0: mouse_at(true)
+		elif lake.f.state.tension > 84.0:
+			mouse_at(false)
+			easing = 30
 		tick()
 		if lake.screen!="play" or lake.f.phase!="fight": break
 	if not check(lake.screen=="lift","No landed actual fish"): return {}
