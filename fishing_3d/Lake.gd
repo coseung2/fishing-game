@@ -819,7 +819,7 @@ func _render_log() -> void:
 		var id: String = str(fish[_log_page-LOG_FIXED_PAGES])
 		var row := CatchLog.catalog_row(f.catalog,id)
 		log_panel.show_fish(book,f.catalog,id,id if row<0 else str(f.catalog[row].name))
-	hint.text='%d / %d 쪽   좌우 방향키나 PageUp/PageDown으로 쪽 넘기기   클릭해서 돌아가기' % [_log_page+1,pages]
+	hint.text='%d / %d 쪽   좌우 방향키나 PageUp/PageDown으로 쪽 넘기기   Esc나 Enter로 닫기' % [_log_page+1,pages]
 	if not book.notice.is_empty():
 		hint.text=book.notice+'\n'+hint.text
 	log_panel.say_foot(hint.text)
@@ -1459,6 +1459,7 @@ func _input(e):
 				if _near_travel_sign(): _open_travel_picker()
 	if e is InputEventMouseButton:
 		if screen!='play':
+			if screen=='log': return # Its own close button takes the click, as on the other pages.
 			# The place picker's own buttons and side cards take their clicks, and
 			# with the cards up only the chosen one starts there.
 			if picker.visible and not picker.starts_at(e.position): return
