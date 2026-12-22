@@ -2,10 +2,13 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c27ol8qnbb0rs"
+uid="uid://bg2fk47nlgd2l"
 path="res://.godot/imported/pine_roots_pine_roots_b_nor_gl.jpg-f5bed0ff5e0555798086ec8909941384.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "1976765ea02ebf3898cfe512651d4bbf"
 }
 
 [deps]
@@ -23,7 +26,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

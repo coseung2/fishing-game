@@ -2,10 +2,13 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ldipcx348ant"
+uid="uid://e2242ctapg7g"
 path="res://.godot/imported/boulder_01_boulder_01_rough.jpg-fe25480fb4de7be46370cef621d1e9d6.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "8eae682080ccf01a9e356735c09d49c8"
 }
 
 [deps]
@@ -23,7 +26,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
