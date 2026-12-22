@@ -206,6 +206,7 @@ func _ready():
 	gear.setup(w,p.eye)
 	add_child(camp)
 	camp.setup(self)
+	f.equipment.load_for(save_path)
 	add_child(landing)
 	landing.setup(self)
 	add_child(warmup)
@@ -672,7 +673,7 @@ func menu(next, capture_click=false):
 			status.hide()
 		'intro','pause':
 			title.text=place_title() if next=='intro' else ('낚시터 이동' if _from_sign else '잠시 쉬어 가기')
-			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 릴 버튼으로 릴 풀기 → 좌클릭을 눌렀다 떼서 던지기(Shift+좌클릭: 130%까지 파워 투척) → 착수 후 릴 잠그기\n입질: 좌클릭으로 챔질하고 감기 / 끌기와 터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 당기기 · Shift+감기: 고속 · [ ]: 감기 속도\nB 지렁이/새우     N 작은 물고기 미끼     Z 채비 바꾸기     X 방울·경보기 바꾸기     I 가방     J 도감     O 조과 일지\n1·2·3 낚싯대 꺼내기·내려놓기     4 의자     5 손전등     T 수족관     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
+			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 릴 버튼으로 릴 풀기 → 좌클릭을 눌렀다 떼서 던지기(Shift+좌클릭: 130%까지 파워 투척) → 착수 후 릴 잠그기\n입질: 좌클릭으로 챔질하고 감기 / 끌기와 터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 당기기 · Shift+감기: 고속 · [ ]: 감기 속도\nB 지렁이/새우     N 작은 물고기 미끼     Z 채비 바꾸기     X 방울·경보기   U 채비 정비     I 가방     J 도감     O 조과 일지\n1·2·3 낚싯대 꺼내기·내려놓기     4 의자     5 손전등     T 수족관     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
 			# The controls live in Settings; the title shows the first move only.
 			hint.hide()
 		'tank':
@@ -1549,12 +1550,19 @@ func _input(e):
 			KEY_BRACKETLEFT,KEY_BRACKETRIGHT:
 				if not (e.ctrl_pressed or e.alt_pressed or e.meta_pressed):
 					f.adjust_wind(1 if e.physical_keycode==KEY_BRACKETRIGHT else -1)
+			KEY_U,KEY_P,KEY_Y:
+				if f.phase!='idle' or camp.hand<0 or e.ctrl_pressed or e.alt_pressed or e.meta_pressed: return
+				if e.physical_keycode==KEY_U:
+					f.equipment.inspect_slot(camp.hand)
+				elif f.equipment.showing(camp.hand):
+					notify(f.equipment.service(camp.hand,e.physical_keycode==KEY_Y))
 			KEY_X: camp.refit()
 			KEY_H:
 				if f.phase=='idle':
 					f.beginner=not f.beginner
 					notify('자동 장력 보조' if f.beginner else '수동 장력 조절')
 			KEY_1,KEY_2,KEY_3,KEY_4,KEY_5:
+				f.equipment.until_ms=0
 				if not (e.ctrl_pressed or e.alt_pressed or e.meta_pressed): press_slot(e.physical_keycode-KEY_1)
 			KEY_B,KEY_N:
 				if _bare_handed(): return
@@ -1656,6 +1664,9 @@ func _notification(what):
 		if audible: set_audio(false)
 
 func _exit_tree():
+	if is_instance_valid(f):
+		f.save_wear()
+		f.equipment.flush()
 	_drop_ahead()
 	pointer.stop()
 
@@ -1775,7 +1786,7 @@ func _on_struck(distance:float) -> void:
 ## ratchet click as line comes in or a drag click as it goes.
 func _tackle_sounds(last:String) -> void:
 	var kind:=StringName()
-	if last=='fight' and f.phase=='idle' and f.state.get('result')=='line_break':
+	if last=='fight' and f.phase=='idle' and f.state.get('result') in ['line_break','leader_break','rod_break']:
 		kind=TackleSounds.SNAP
 	elif last=='fight' and f.phase=='fight':
 		kind=spool.feed(float(f.state.get('distance',0.0)))

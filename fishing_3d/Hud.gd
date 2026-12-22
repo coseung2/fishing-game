@@ -9,6 +9,7 @@ var game
 const Kit=preload('res://ui/Kit.gd')
 var box:=Kit.skin('tin')
 var depth_label:=Label.new()
+var wear_label:=Label.new()
 ## The outing's hour, part of the day and weather, in the top left corner, where
 ## the play screen shows nothing else.
 var conditions_label:=Label.new()
@@ -27,6 +28,17 @@ var card_lit:=Kit.skin('leather',Color(1.25,1.2,1.1))
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_IGNORE
+	wear_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	wear_label.add_theme_font_override('font',FONT)
+	wear_label.add_theme_font_size_override('font_size',18)
+	wear_label.add_theme_color_override('font_color',WHITE)
+	wear_label.add_theme_stylebox_override('normal',Kit.skin('tin'))
+	wear_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	wear_label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	wear_label.position=Vector2(24,182)
+	wear_label.size=Vector2(290,320)
+	wear_label.hide()
+	add_child(wear_label)
 	depth_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	depth_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	depth_label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
@@ -76,6 +88,8 @@ func _ready():
 	weather_icon.position=Vector2(10,9)
 	weather_icon.size=Vector2(40,40)
 func _process(_dt):
+	wear_label.visible=visible and game!=null and game.screen=='play' and game.f.phase=='idle' and game.f.equipment.showing(game.camp.hand)
+	if wear_label.visible: wear_label.text=game.f.equipment.description(game.camp.hand)
 	# Expose the estimate only during the wait after splash.
 	var show_depth:=false
 	if visible and game and game.f.phase=='wait' and game.f.spin==null:

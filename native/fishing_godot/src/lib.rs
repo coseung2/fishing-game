@@ -29,6 +29,7 @@ impl RustFishingFight {
         start: Vector3,
         depth: f64,
         drag: i64,
+        wear: PackedFloat64Array,
     ) -> bool {
         use fishing_core::Species::*;
         self.fight = None;
@@ -44,7 +45,14 @@ impl RustFishingFight {
         if !depth.is_finite() || depth < 0.1 {
             return false;
         }
+        let Ok(values) = wear.as_slice().try_into() else {
+            return false;
+        };
+        let Some(parts) = fishing_core::Wear::from_values(values) else {
+            return false;
+        };
         let c = Config {
+            parts,
             species,
             fish_mass: mass,
             thrust_n: force_kgf * G,
@@ -108,7 +116,9 @@ impl RustFishingFight {
         };
         let outcome = match frame.outcome {
             None => "",
+            Some(Outcome::LineBreak) if frame.parts.leader >= 1. => "leader_break",
             Some(Outcome::LineBreak) => "line_break",
+            Some(Outcome::EquipmentWorn) => "equipment_worn",
             Some(Outcome::HookPulled) => "hook_pulled",
             Some(Outcome::RodBreak) => "rod_break",
             Some(Outcome::Slack) => "slack_off",
@@ -120,6 +130,10 @@ impl RustFishingFight {
         );
         result.set("mode", mode);
         result.set("result", outcome);
+        result.set(
+            "wear",
+            &PackedFloat64Array::from(frame.parts.values().as_slice()),
+        );
         result.set("line", frame.length);
         result.set("tension", frame.tension_n / G);
         result.set("ratio", frame.peak_ratio);

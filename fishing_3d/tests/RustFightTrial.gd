@@ -83,6 +83,15 @@ func run():
 			check(f.state.get('result')=='caught','landing '+id)
 		f.cancel()
 	check(lake.screen=='lift' and lake.pending.get('id',-1)==f.index,'actual landing and pending record')
+	var restored=load('res://scripts/fishing/TackleWear.gd').new()
+	restored.load_for(lake.save_path)
+	print('WEAR ',restored.rows[0],' live ',f.equipment.rows[0])
+	var max_error:=0.0
+	for slot in restored.rows.size():
+		for part in restored.PARTS.size():
+			max_error=maxf(max_error,absf(restored.rows[slot][part]-f.equipment.rows[slot][part]))
+	print('WEAR_ROUNDTRIP ',max_error)
+	check(max_error<1e-12 and restored.rows[0][1]>0 and restored.rows[0][3]>.03,'actual wear persists after catch and escape')
 	check(captures==3,'one landing signal per fight')
 	lake.queue_free()
 	await process_frame

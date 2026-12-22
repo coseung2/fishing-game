@@ -3,6 +3,7 @@ extends 'res://scripts/fishing/TugFight.gd'
 ## The inherited solver is never stepped. Coordinates here are (right, away, depth).
 const SUPPORTED := ['crucian_carp','mid_latitude_carp','largemouth_bass']
 var core
+var wear:=PackedFloat64Array()
 var curve:=PackedVector3Array()
 var ratio:=0.0
 var clicks:=0
@@ -14,7 +15,7 @@ func begin_native(species:String, seed_value:int, feet:Vector2) -> bool:
 	_origin=feet
 	stance=feet
 	var at:=Vector3(-feet.x,-fz,feet.y-fy)
-	if core==null or not core.begin(species,seed_value,weight,force,Vector2(line_limit,hook_limit),at,depth_max,drag_step):
+	if core==null or not core.begin(species,seed_value,weight,force,Vector2(line_limit,hook_limit),at,depth_max,drag_step,wear):
 		return false
 	line=at.distance_to(Vector3(0,1.4,0)+Vector3(0,sin(.18),-cos(.18))*2.16)
 	return true
@@ -44,5 +45,6 @@ func advance_native(dt:float, wind:bool, lift:bool, notches:int, yaw:float, open
 	mode=frame.mode
 	result=frame.result
 	curve=frame.rod
+	wear=frame.wear
 	time+=dt
 	return true

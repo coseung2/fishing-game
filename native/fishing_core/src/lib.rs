@@ -1,6 +1,8 @@
 //! Fixed-step, engine-independent fishing simulation. SI units, Y up, -Z forward.
 #![forbid(unsafe_code)]
 mod damage;
+mod wear;
+pub use wear::Wear;
 mod fish;
 mod line;
 mod reel;
@@ -28,6 +30,7 @@ pub enum Outcome {
     RodBreak,
     Slack,
     Landed,
+    EquipmentWorn,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -54,6 +57,7 @@ pub struct Config {
     pub line_limit_n: f64,
     pub knot: f64,
     pub wear: f64,
+    pub parts: Wear,
     pub hook_limit_n: f64,
 }
 impl Default for Config {
@@ -74,6 +78,7 @@ impl Default for Config {
             line_limit_n: 42.,
             knot: 0.9,
             wear: 0.,
+            parts: Wear::default(),
             hook_limit_n: 36.,
         }
     }
@@ -99,6 +104,7 @@ impl Config {
         ]
         .into_iter()
         .all(|x| (1e-6..=1e6).contains(&x))
+            && self.parts.values().iter().all(|x| (0.0..1.0).contains(x))
             && self.start.is_finite()
             && (0.00005..=0.003).contains(&self.diameter)
             && (0.0..=500.).contains(&self.thrust_n)
@@ -169,6 +175,7 @@ pub struct Frame {
     pub slack_s: f64,
     pub outcome: Option<Outcome>,
     pub event_id: u64,
+    pub parts: Wear,
 }
 #[derive(Clone)]
 pub struct Fight {
@@ -188,7 +195,11 @@ impl Fight {
         if !config.valid() {
             return Err(Error::InvalidConfig);
         }
-        let rod = rod::Rod::new(Input::default().hand, Axis::new(0., 0.18), config.rod_scale);
+        let rod = rod::Rod::new(
+            Input::default().hand,
+            Axis::new(0., 0.18),
+            config.rod_scale * (1. - 0.35 * config.parts.rod),
+        );
         let length = config.start.distance(rod.tip());
         if !(0.25..=config.capacity).contains(&length) {
             return Err(Error::InvalidConfig);
@@ -255,7 +266,7 @@ impl Fight {
         Ok(frame)
     }
     fn advance(&mut self, input: Input, water: Water) -> Frame {
-        let c = self.config;
+        let mut c = self.config;
         let pos = self.line.x[LINKS];
         let hand = self.rod.points[0];
         self.reel.drag = (i32::from(self.reel.drag) + i32::from(input.wheel)).clamp(0, 20) as u8;
@@ -272,6 +283,7 @@ impl Fight {
         let mut outgoing = 0.;
         let mut outcome = None;
         for sub in 0..SUBSTEPS {
+            c.parts = self.config.parts;
             let (a, b) = self.reel.advance(&c, &input, self.line.loads[0]);
             incoming += a;
             outgoing += b;
@@ -297,11 +309,26 @@ impl Fight {
             let moment = self.rod.finish(old);
             let hook = self.line.loads[LINKS - 1];
             let max = self.line.loads.into_iter().fold(0., f64::max);
+            let [main_limit, leader_limit, hook_limit] = c.parts.limits(&c);
+            let main = max / main_limit;
+            let leader = hook / leader_limit;
             let ratios = [
-                max / c.effective_line_n(),
-                hook / c.hook_limit_n,
-                moment / c.rod_limit_nm,
+                main.max(leader),
+                hook / hook_limit,
+                moment / (c.rod_limit_nm * (1. - c.parts.rod)),
             ];
+            let contact = if self.line.x[LINKS].y <= water.bottom + 0.04 {
+                self.line.v[LINKS].length().min(12.) * H
+            } else {
+                0.
+            };
+            self.config.parts.accumulate(
+                [main, leader, ratios[1], ratios[2]],
+                [a, if input.bail_open { 0. } else { b }],
+                self.reel.heat,
+                input.wind_scale,
+                contact,
+            );
             peak = ratios.into_iter().fold(peak, f64::max);
             let fish = self.line.x[LINKS];
             let excess = self.reel.length - fish.distance(self.rod.tip());
@@ -311,6 +338,10 @@ impl Fight {
                 excess,
                 fish.distance(grip) <= 2.8 && self.fish.stamina <= 0.22,
             );
+            self.config.parts.finish(outcome, leader > main);
+            if outcome.is_none() && self.config.parts.values().contains(&1.) {
+                outcome = Some(Outcome::EquipmentWorn);
+            }
             if outcome.is_some() {
                 self.finished = true;
                 break;
@@ -360,6 +391,7 @@ impl Fight {
             slack_s: self.damage.slack,
             outcome,
             event_id: self.event_id,
+            parts: self.config.parts,
         }
     }
 }

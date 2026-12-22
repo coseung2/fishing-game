@@ -77,6 +77,19 @@ var tug_mode:=false:
 var tug=null
 const RustTug=preload('res://scripts/fishing/RustTug.gd')
 var rust_enabled:=false
+var equipment:=preload('res://scripts/fishing/TackleWear.gd').new()
+var wear_slot:=-1
+
+func hand_slot() -> int:
+	var host:=get_parent()
+	return host.camp.hand if host!=null and host.get('camp')!=null else 0
+
+func save_wear() -> void:
+	if wear_slot<0 or not tug is RustTug: return
+	equipment.record(wear_slot,tug.wear)
+	if not equipment.flush(): notice.emit('채비 내구도 저장 실패 · 파일 확인 필요')
+	wear_slot=-1
+
 
 func native_fight() -> bool:
 	return phase=='fight' and tug is RustTug
@@ -96,7 +109,7 @@ var _tug_wheel:=0
 var _tug_gauge:Node=null
 ## Metres the cast went out, where the fight starts.
 var _tug_cast_m:=0.0
-const TUG_LOST:={'rod_break':'낚싯대가 부러졌어요','line_break':'줄이 끊어졌어요','hook_pulled':'바늘이 빠졌어요',
+const TUG_LOST:={'leader_break':'목줄이 끊어졌어요 · U 정비','equipment_worn':'채비 수명이 끝났어요 · U 정비','rod_break':'낚싯대가 부러졌어요','line_break':'줄이 끊어졌어요','hook_pulled':'바늘이 빠졌어요',
 	'slack_off':'줄이 느슨해져 놓쳤어요','spool_out':'스풀 줄이 다 풀렸어요'}
 
 func _ready() -> void:
@@ -455,6 +468,7 @@ func _log_catch(entry:Dictionary) -> void:
 		notice.emit(finished)
 
 func cancel(msg=''):
+	save_wear()
 	phase='idle'
 	spin=null
 	release_actions()
@@ -480,6 +494,11 @@ func flown() -> float:
 	return clampf((timer-RELEASE_S)/(FLIGHT_S-RELEASE_S),0,1)
 
 func click(pressed,player,world):
+	if pressed and phase=='idle' and not equipment.broken(hand_slot()).is_empty():
+		var failed:=equipment.broken(hand_slot())
+		notice.emit(failed+' 교체 필요 · U 정비')
+		return
+	if pressed and phase=='idle': equipment.until_ms=0
 	if pressed and phase=='idle' and not bail_open:
 		held=false
 		notice.emit(OPEN_BAIL_HINT)
@@ -729,7 +748,15 @@ func _begin_tug(native_player=null) -> void:
 		var away:=Vector3(target.x-start.x,0,target.z-start.z).normalized()
 		var offset:Vector3=native_player.global_position-start
 		var feet:=Vector2(offset.dot(away.cross(Vector3.UP)),offset.dot(away))
+		wear_slot=hand_slot()
+		if wear_slot<0 or not equipment.broken(wear_slot).is_empty():
+			wear_slot=-1
+			tug=null
+			cancel('채비를 확인하세요 · U 정비')
+			return
+		tug.wear=equipment.rows[wear_slot]
 		if not tug.begin_native(row.species_id,fight_seed,feet):
+			wear_slot=-1
 			tug=null
 			cancel('채비를 초기화하지 못했어요')
 			return
