@@ -45,7 +45,7 @@ static func line(phase: String, bail_open: bool, touch: bool) -> String:
 			else:
 				said = "찌가 쑥 들어갈 때까지 기다려요"
 		5:
-			said = "%s 누르고 있으면 감아요. 그래프가 빨간 선에 닿으면 손을 떼요" % press
+			said = "%s 누르고 있으면 감아요. 왼쪽 줄이 붉어지면 손을 떼요" % press
 		_:
 			return ""
 	return PREFIX % [at, STEPS] + said

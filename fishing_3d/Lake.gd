@@ -965,7 +965,8 @@ func _layout_bail() -> void:
 	_refresh_bail()
 
 func _refresh_bail() -> void:
-	bail_control.visible=screen=='play'
+	# With the mouse locked V is the bail, so a waiting line needs no panel.
+	bail_control.visible=screen=='play' and not (pointer.mode=='locked' and not _pointer_touch and not f.bail_open and not needs_lesson() and f.phase in ['wait','bite','fight'])
 	if not bail_control.visible: return
 	var caption: String
 	if f.phase=='flight':
