@@ -57,6 +57,9 @@ uniform float swash_rest=0.;
 // Photoreal tier only: 1 lays the scans on steep banks from the side, where
 // the plan projection drags them out into streaks (0 keeps the plan alone).
 uniform float steep=0.;
+// How much dry ground shines. The engine's own .5 veils a slope that faces a
+// low sun in grey violet; damp and rain bring it back.
+uniform float sheen:hint_range(0.,1.)=.5;
 varying vec3 wp;
 varying vec3 wn;
 vec4 ground_scan(sampler2D scan,float scale,vec3 w){
@@ -125,6 +128,7 @@ void fragment(){
 	ALBEDO=mix(s,m,w)*tint*hollow;
 	NORMAL_MAP=mix(ground_scan(alt_normal,alt_scale,side).rgb,ground_scan(main_normal,main_scale,side).rgb,w);
 	ROUGHNESS=mix(.93,.97,w);
+	SPECULAR=sheen;
 	if(use_arm){
 		vec3 arm=mix(ground_scan(alt_arm,alt_scale,side).rgb,ground_scan(main_arm,main_scale,side).rgb,w);
 		AO=arm.r;
@@ -143,6 +147,7 @@ void fragment(){
 		float wet=1.-smoothstep(top,top+wet_edge,wp.y);
 		ALBEDO*=mix(1.,.8,wet)*(1.-.18*soak)*(1.-.12*line);
 		ROUGHNESS=mix(ROUGHNESS,wet_gloss,max(wet,line*.6));
+		SPECULAR=mix(SPECULAR,mix(SPECULAR,.5,.4),max(wet,line*.6));
 	}
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	if(swash>0.){
@@ -154,11 +159,13 @@ void fragment(){
 		float film=(1.-smoothstep(top-.003,top+.003,wp.y))*smoothstep(now-.002,now+.004,wp.y)*exp(-last.y/SWASH_DRY);
 		ALBEDO*=1.-.16*film;
 		ROUGHNESS=mix(ROUGHNESS,.07,film);
+		SPECULAR=mix(SPECULAR,.5,film);
 	}
 #endif
 	if(rain_wet>0.){
 		// Rain darkens the soil and stands in its hollows.
 		ALBEDO*=mix(1.,.62,rain_wet);
+		SPECULAR=mix(SPECULAR,.5,rain_wet);
 		ROUGHNESS=mix(ROUGHNESS,mix(.55,.22,smoothstep(.6,.2,hollow)),rain_wet);
 	}
 }

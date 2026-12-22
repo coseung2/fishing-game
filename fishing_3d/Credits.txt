@@ -202,6 +202,10 @@ https://polyhaven.com/a/bark_brown_02
 https://polyhaven.com/a/grass_medium_02
 https://polyhaven.com/a/fern_02
 https://ambientcg.com/a/LeafSet016
+Sanbit Reservoir fallen leaves, CC0 1.0: ambientCG LeafSet008, LeafSet012, LeafSet028
+https://ambientcg.com/a/LeafSet008
+https://ambientcg.com/a/LeafSet012
+https://ambientcg.com/a/LeafSet028
 Sanbit Reservoir trees, undergrowth, deadwood and rocks (photoreal tier), CC0 1.0: Poly Haven
 grass_medium_02 and fern_02 (above) and
 https://polyhaven.com/a/fir_tree_01

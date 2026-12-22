@@ -363,6 +363,13 @@ void fragment() {
 			refl += lin(texture(surface, clamp(uv_m - vec2(0.0, pull * float(i)), vec2(0.002), vec2(0.998))).rgb);
 		}
 		refl /= 7.0;
+		// Short wavelets, here and there: each throws its own sliver of the
+		// picture from higher or lower, so outlines come apart in flecks.
+		vec2 fleck = wp.xz * vec2(1.7, 1.7) + vec2(TIME * 0.21, -TIME * 0.16);
+		float torn = n(fleck) + 0.6 * n(fleck * 2.9 + 7.0) - 0.8;
+		float where = smoothstep(0.38, 0.62, n(wp.xz * 0.16 + TIME * 0.02)) * smoothstep(3.0, 10.0, eye_distance);
+		vec3 thrown = lin(texture(surface, clamp(uv_m + vec2(0.010, 0.050) * torn / (1.0 + eye_distance * 0.012), vec2(0.002), vec2(0.998))).rgb);
+		refl = mix(refl, thrown, where * 0.85);
 		// Where a breath of air lies on it the lake gives up the picture and
 		// shows the open sky above, in torn patches that drift.
 		vec2 lane = vec2(dot(wp.xz, WIND), dot(wp.xz, vec2(-WIND.y, WIND.x)));
@@ -375,7 +382,10 @@ void fragment() {
 			// Wide apart and always near the picture's sky edge: no trunk shows through.
 			open_sky += lin(texture(surface, clamp(vec2(0.1 + 0.16 * float(i) + (uv_m.x - 0.5) * 0.12, 0.10 + 0.03 * float(i)), vec2(0.002), vec2(0.998))).rgb);
 		}
-		refl = mix(refl, open_sky / 6.0, air * 0.60);
+		refl = mix(refl, open_sky / 6.0, air * 0.20);
+		// The mirror's picture has been through the film curve once already,
+		// which deepened its colours; water gives them back a little paler.
+		refl = mix(vec3(dot(refl, vec3(0.2126, 0.7152, 0.0722))), refl, 0.80);
 	}
 	float near_water = 1.0 - smoothstep(6.0, 24.0, eye_distance);
 	refl *= mix(reflect_far, reflect_near, near_water);

@@ -62,11 +62,12 @@ void fragment() {
 	// Late in the year: duller, and every few plants yellowing.
 	c = mix(vec3(grey), c, 0.82);
 	c = mix(c, grey * vec3(1.75, 1.25, 0.42), smoothstep(0.62, 1.0, age) * 0.6 * (1.0 - creeping));
+	c = mix(c, grey * vec3(1.30, 1.16, 0.44), 0.62 * creeping);
 	float fine = rand(floor(wp.xz * 900.0) + floor(wp.y * 700.0));
 	ALBEDO = c * (0.62 + 0.22 * fine) * mix(0.9, 0.7, creeping);
 	BACKLIGHT = c * COLOR.a * 0.55;
 	ROUGHNESS = mix(0.62, 0.95, creeping);
-	SPECULAR = 0.25;
+	SPECULAR = mix(0.08, 0.25, rain_wet);
 	if (sunk > 0.0) {
 		// Ribbon leaves of the shallows, silted below and green at the light.
 		float clear = exp(-deep * 1.15);

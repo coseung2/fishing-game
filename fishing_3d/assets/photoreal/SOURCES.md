@@ -161,7 +161,8 @@ cd tools/scenery/nature; npm ci --ignore-scripts; npm run bake
 Poly Haven CC0 모델을 원거리까지 입체로 쓰도록 가공한 것이다. 원본은 `~/Sanbit-originals/trees`·`plants`·`rocks`에 두고 여기에는 게임이 불러오는 GLB와 WebP만 추적한다(Git LFS). 무작위 요소는 시드를 고정했다.
 
 - `trees/*.glb`: 나무 6그루, 거리별 메시 4단계(`l0`~`l3`). 원본의 잔가지 인스턴스를 찾아 가지·잎 덩이를 색·알파·노멀·깊이 음영 아틀라스로 찍고, 그 덩이를 원래 자리의 입체 카드로 다시 세운다. 줄기는 원본 메시를 줄인 것이다.
-- `understory/*.glb`: 풀, 고사리, 관목, 그루터기, 뿌리, 마른 가지, 낙엽(`litter`, `shrub_01`의 잎), 바위, 낱돌(`cobbles`: `namaqualand_stones_01`·`namaqualand_rocks_01`의 돌 9개를 물에 닳은 모양으로 다듬어 3단계로 줄인 것).
+- `understory/*.glb`: 풀, 고사리, 관목, 그루터기, 뿌리, 마른 가지, 낙엽(`litter`, 아래 `fallen_*`의 잎), 바위, 낱돌(`cobbles`: `namaqualand_stones_01`·`namaqualand_rocks_01`의 돌 9개를 물에 닳은 모양으로 다듬어 3단계로 줄인 것).
+- `understory/fallen_color.webp`·`fallen_normal.webp`: 단풍잎·참나무잎·작은 톱니잎 18장(ambientCG `LeafSet028`·`LeafSet012`·`LeafSet008`, CC0, 1K-JPG). `tools/scenery/trees/fallen_leaves.py`가 한 장씩 오려 세운다.
 - `forest_ground_04_*.webp`: 물가와 산책로의 흙(Poly Haven CC0, 2K). `forest_ground_04_height.webp`·`forest_leaves_03_height.webp`는 각 재질의 1K Displacement를 펼친 것으로, 바닥 메시를 실제로 밀어 올리는 높이(`GroundRelief.gdshaderinc`)로 쓴다.
 - `life/*.glb`: 치어, 잉어, 잠자리, 소금쟁이, 낙엽, 관리소 문. `tools/scenery/life/creatures.py`(Blender 5.2)로 만든다. 물고기는 `catch/models`의 이 프로젝트 모델을 줄인 것이고 나머지는 직접 모델링했다.
 - `weed_*.glb`: 벽·기둥·나무 밑의 잡초와 이끼. `tools/scenery/weeds`가 WeedsJS 0.24.1(MIT, 커밋 `57807cb`)로 굽는다. 텍스처 없이 정점 색만 쓴다.
@@ -170,7 +171,10 @@ Poly Haven CC0 모델을 원거리까지 입체로 쓰도록 가공한 것이다
 만드는 방법은 `tools/scenery/README.md` 5절.
 
 | 원본 파일 (`~/Sanbit-originals/`) | 바이트 | SHA-256 |
-|---|---|---|
+|---|---:|---|
+| leaves/LeafSet008_1K-JPG.zip | 4893069 | 6c90329003335c4c697a642edd0337596d3b9e8a5841f3c1710b124cb340b9ea |
+| leaves/LeafSet012_1K-JPG.zip | 3436131 | e82c5c3c015c080d78cddbc64b7f2a0f3430d6774281130f8c91b4bc120f90a4 |
+| leaves/LeafSet028_1K-JPG.zip | 3182701 | e51d466f7a52b4f4ff3e964f6b03175fc3c1c89a3bd5b413eeefd6c1b20ca247 |
 | trees/fir_tree_01/fir_tree_01.bin | 478462204 | ba2ef15a1061a84c73b0a74643e88c118f801ce1664ca7a25a6a79bcc2c63790 |
 | trees/fir_tree_01/fir_tree_01_1k.gltf | 30279 | 72e49eefb4ed4db6a8ca5e17fb10980f8463dd300d94589ac774cde95ade7709 |
 | trees/fir_tree_01/textures/fir_tree_01_bark_arm_1k.jpg | 789264 | 95d4e9e62cd309fbc38a175e2306379c76c062425b09c0fb72c5b7356a719123 |

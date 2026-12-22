@@ -47,6 +47,8 @@ func height(x,z):
 	var d = shore(x,z)
 	var h = minf(d*.24,1.25)+maxf(0,d-8)*(.13+.15*noise.get_noise_2d(x*.43,z*.43))+maxf(0,d-29)*(.21+.18*sin(x*.06)+noise.get_noise_2d(x*.32,z*.32)*.33)
 	h += smoothstep(4,21,d)*_swell.get_noise_2d(x*2,z*2)*1.15
+	# Across the water the wood climbs a hillside, crown over crown.
+	if scanned: h += maxf(0.0,d-11.0)*.34*(1.0-smoothstep(-8.0,34.0,z))*(1.0-.45*smoothstep(38.0,80.0,d))
 	return lerpf(h,.57,1-smoothstep(0,4,maxf(absf(x-4)-8,absf(z-42)-4)))
 ## The same drawn ground, read from the laid mesh's own heights: thousands of
 ## plants ask, and working each out afresh took seconds.
@@ -99,7 +101,8 @@ func _terrain_scan()->bool:
 	var land=scan_ground(240,1.0,'forest_leaves_03','forest_ground_04',.43,.32,.55)
 	if land==null: return false
 	var soil:ShaderMaterial=land.material_override
-	soil.set_shader_parameter('steep',1.0)
+	soil.set_shader_parameter('steep',.25)
+	soil.set_shader_parameter('sheen',.12)
 	var patch=load('res://maps/photoreal/GroundPatch.gd')
 	if patch.ready_for('forest_leaves_03','forest_ground_04'):
 		# Lower under the lodge's floor and the pier's boards.
@@ -123,7 +126,9 @@ func ground_color(x,z)->Color:
 	var moss=smoothstep(.15,.85,noise.get_noise_2d(x*.7+50.0,z*.7+8.0))
 	forest=forest.lerp(Color(.72,.80,.46),moss*.5)
 	var up=smoothstep(20.0,34.0,d+wob*3.0)
-	forest=forest.lerp(Color(.21,.27,.24),up*.95)
+	forest=forest.lerp(Color(.55,.43,.27)*mottle,up*.95)
+	# Under the wood on the far slopes hardly any sun reaches the ground.
+	forest=forest.lerp(Color(.21,.20,.11)*mottle,smoothstep(25.0,38.0,d+wob*4.0)*.95)
 	# Trodden ring path round the basin (d ~ 5 m).
 	var path=1.0-smoothstep(.7,1.9,absf(d-5.0+sin(x*.3)*.8+wob*.7))
 	# Litter creeps over its sides in tongues and lies about on it.
@@ -136,18 +141,23 @@ func ground_color(x,z)->Color:
 	var dry=Color(.84,.80,.72)*mottle
 	var damp=1.0-smoothstep(.6,2.2,d)
 	var wet=1.0-smoothstep(-.15,.42,d)
-	var k=lerpf(1.0,.86,damp)*lerpf(1.0,.72,wet)
-	if d<0.0: k*=lerpf(.44,.72,smoothstep(-5.0,0.0,d))
+	var k=lerpf(1.25,1.18,damp)*lerpf(1.0,.80,wet)
+	# Darkens only with depth: one vertex to the metre, a steep bank would
+	# carry the bed's colour up out of the water.
+	if d<0.0: k*=lerpf(.34,1.0,smoothstep(-5.0,-.4,d))
 	var pebble=dry*k
 	# The bed: brown silt between the stones, and leaves that have sunk and
 	# lie in the hollows, the more the deeper.
-	var under=smoothstep(.05,-.9,d)
-	pebble=pebble.lerp(Color(.56,.47,.32)*mottle*k,under*.75)
+	var under=smoothstep(-.4,-1.8,d)
+	pebble=pebble.lerp(Color(.62,.54,.40)*mottle*k,under*.75)
 	var sunk=under*smoothstep(-.12,.30,noise.get_noise_2d(x*1.9+70.0,z*1.9-31.0)+.10)
 	pebble=pebble.lerp(Color(.62,.45,.24)*mottle*k,sunk)
+	# Late October: the leaves have only begun to come down, and lie in drifts
+	# with bare soil between them.
+	var laid=lerpf(.38,1.0,smoothstep(-.32,.30,noise.get_noise_2d(x*3.1-20.0,z*3.1+64.0)+.10*n))
 	var tint=forest.lerp(pebble,clampf(bank,0.0,1.0))
 	tint=tint.lerp(trail,path*(1.0-clampf(bank,0.0,1.0)))
-	return Color(tint.r,tint.g,tint.b,clampf(maxf(1.0-maxf(bank,path),sunk*.9),0.0,1.0))
+	return Color(tint.r,tint.g,tint.b,clampf(maxf((1.0-maxf(bank,path))*laid,sunk*.9),0.0,1.0))
 
 func _pier_surface() -> Material:
 	var scan := Fidelity.scan('weathered_brown_planks')
@@ -549,9 +559,10 @@ func _scan_cover(cover)->void:
 				if rng.randf()<.10 and _lodge_gap(x,z)>.8 and not (x<4.5 and absf(z-42.0)<2.2): put.call('grass',x,z,rng.randf_range(.35,.7))
 				continue
 			var trail:float=absf(d-5.0+sin(x*.3)*.8)
-			if d>.9 and rng.randf()<(.34 if trail<1.4 else 1.0)-smoothstep(14.0,30.0,d)*.7:
+			# Feet and wind keep the trail's middle nearly clear; its sides gather.
+			if d>.9 and rng.randf()<(.16 if trail<1.0 else (.6 if trail<1.5 else 1.0))-smoothstep(14.0,30.0,d)*.7:
 				put.call('litter',x,z,lerpf(.8,1.2,rng.randf()),.0)
-				if trail>1.8 and rng.randf()<.6: put.call('litter',x+rng.randf_range(-.5,.5),z+rng.randf_range(-.5,.5),lerpf(.6,1.0,rng.randf()),.0)
+				if trail>1.8 and rng.randf()<.45: put.call('litter',x+rng.randf_range(-.5,.5),z+rng.randf_range(-.5,.5),lerpf(.6,1.0,rng.randf()),.0)
 			# Twigs shed by the trees over them.
 			if d>1.6 and rng.randf()<(.10 if trail<1.4 else .34): put.call('branch',x+rng.randf_range(-.4,.4),z,rng.randf_range(.12,.42),-.045)
 			if trail<1.0+size*.5: continue
@@ -589,6 +600,8 @@ func _scan_cover(cover)->void:
 	if _soil!=null:
 		cover.spread(self,'litter',sets.litter,9.0,30.0,true)
 		_soil.dress(cover.skin(self,'litter'))
+		leaf_shade=cover.skin(self,'litter').next_pass
+		_soil.dress(leaf_shade)
 		for id:String in sets:
 			if id.begins_with('weed'):
 				_soil.dress(cover.skin(self,id))
@@ -686,6 +699,9 @@ func _plant_feet(rng:RandomNumberGenerator,put:Callable)->void:
 			var q:Vector2=t+Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(.24,.55)
 			put.call(['grass','fern',_weed(rng),'weed_moss'][rng.randi()%4],q.x,q.y,rng.randf_range(.45,.95))
 		put.call('litter',t.x+rng.randf_range(-.3,.3),t.y+rng.randf_range(-.3,.3),rng.randf_range(.6,.9),.0)
+
+## The shade under the fallen leaves; WeatherLook turns it with the sun.
+var leaf_shade:ShaderMaterial
 
 ## The weeds that come up against a wall or a post.
 func _weed(rng:RandomNumberGenerator)->String:
@@ -855,9 +871,13 @@ func _plant_scans(trees,groups:Array)->void:
 			if fposmod(own*31.7,1.0)>.93 and not id.begins_with('broad'): grown*=1.32
 			if age<-.24: grown=lerpf(.2,.42,fposmod(own*5.77,1.0))
 			# The bank's own birch and maple, among its pines.
-			if k!=1 and k!=3 and stand.get_noise_2d(t.origin.x*2.2+90.0,t.origin.z*2.2)>.2: id='broad_a' if own<.6 else 'broad_b'
+			if k!=1 and k!=3 and stand.get_noise_2d(t.origin.x*2.2+90.0,t.origin.z*2.2)>-.02: id='broad_a' if own<.7 else 'broad_b'
+			# No pine hangs its needles in the face of whoever walks the path.
+			if id.begins_with('pine') and shore(t.origin.x,t.origin.z)<9.5: id='broad_a'
 			var leafy:=id.begins_with('broad')
 			var tall:float=(h*(.82 if leafy else 1.2)+(1.0 if leafy else 1.6))*grown
+			# The front rank is young: the slope behind shows over it.
+			if t.origin.z<20.0: tall*=lerpf(.62,1.0,smoothstep(9.0,26.0,shore(t.origin.x,t.origin.z)))
 			# The low forked scan is an old tree already at seven metres.
 			if id=='broad_b': tall=minf(tall,6.8)
 			var wide:=lerpf(.9,1.18,fposmod(own*7.31,1.0))
@@ -876,11 +896,46 @@ func _plant_scans(trees,groups:Array)->void:
 		if d<1.3 or d>13.0 or kit_path(x,z) or not kit_clear(x,z,3.0): continue
 		# The stretch by the pier keeps its view of the lake.
 		if z>26.0 and absf(x)<17.0 and d<5.0: continue
-		if stand.get_noise_2d(x*2.6-40.0,z*2.6)<.06+(.16 if d<3.5 else 0.0): continue
+		# Close along the inner side of the path, thinner toward the water.
+		var beside:=d>6.8 and d<9.6
+		if stand.get_noise_2d(x*2.6-40.0,z*2.6)<(-.16 if beside else .06+(.16 if d<3.5 else 0.0)): continue
 		var tall:=lerpf(.9,3.1,roll*roll)*(1.0 if d>3.5 else .7)
-		var id:='broad_a' if pick<.62 else ('broad_b' if pick<.72 else ('fir_b' if pick<.88 else 'pine_b'))
+		var id:='broad_a' if pick<.62 or beside else ('broad_b' if pick<.72 or d<7.0 else ('fir_b' if pick<.88 else 'pine_b'))
 		var broad:=lerpf(1.15,1.9,fposmod(pick*7.0,1.0)) if id.begins_with('broad') else 1.1
 		poses[id].append(Transform3D(Basis(Vector3.UP,spun).scaled(Vector3(broad,1,broad)*tall),Vector3(x,height(x,z)-.05,z)))
+	# Round the far water bushes lean out over it, so the bank is leaves down
+	# to the waterline, with gaps to stand and cast from.
+	for i in 5200:
+		var x:=young.randf_range(-62,62)
+		var z:=young.randf_range(-62,62)
+		var d:float=shore(x,z)
+		var roll:=young.randf()
+		var spun:=young.randf()*TAU
+		var pick:=young.randf()
+		if (z>14.0 and absf(x)<24.0) or not kit_clear(x,z,4.0): continue
+		var wet:=d>.25 and d<2.6
+		if not wet and (d<6.9 or d>13.0): continue
+		if stand.get_noise_2d(x*2.1+200.0,z*2.1)<(-.24 if wet else -.36): continue
+		if young.randf()>(.85 if wet else .55): continue
+		var tall:=lerpf(1.1,2.7,roll) if wet else lerpf(1.3,4.2,roll*roll)
+		var id:='broad_a' if pick<.8 else ('broad_b' if pick<.92 or wet else 'fir_b')
+		var broad:=lerpf(1.3,2.0,fposmod(pick*7.0,1.0)) if id!='fir_b' else 1.1
+		# Toward the light over the water.
+		var out:=Vector3(-x,0,-z).normalized()
+		var lean:=Basis(out.cross(Vector3.UP).normalized(),-.28 if wet else -.06)
+		poses[id].append(Transform3D(lean*Basis(Vector3.UP,spun).scaled(Vector3(broad,1,broad)*tall),Vector3(x,height(x,z)-.12,z)))
+	# Saplings and brush all up the far slope, over what was bare ground.
+	for i in 5200:
+		var x:=young.randf_range(-95,95)
+		var z:=young.randf_range(-105,12)
+		var roll:=young.randf()
+		var spun:=young.randf()*TAU
+		var pick:=young.randf()
+		var d:float=shore(x,z)
+		if d<11.0 or d>46.0 or roll>.30: continue
+		var id:='broad_a' if pick<.66 else ('broad_b' if pick<.80 else 'fir_b')
+		var wide:=lerpf(1.2,1.9,fposmod(pick*9.0,1.0)) if id!='fir_b' else 1.15
+		poses[id].append(Transform3D(Basis(Vector3.UP,spun).scaled(Vector3(wide,1,wide)*lerpf(1.6,4.6,roll*3.3)),Vector3(x,height(x,z)-.15,z)))
 	if _soil!=null:
 		for id in poses:
 			for t:Transform3D in poses[id]:
@@ -891,7 +946,7 @@ func _plant_scans(trees,groups:Array)->void:
 				_soil.foot(at,Vector2.ZERO,0.0,girth,.3+girth*1.6,.75,.95)
 				if d<14.0: _trunks.append(at)
 		_set_feet()
-	trees.plant(self,poses,{'broad_a':.78,'broad_b':.7,'fir_b':.42})
+	trees.plant(self,poses,{'broad_a':.60,'broad_b':.55,'fir_b':.30})
 	var hills=load('res://maps/photoreal/ScanHills.gd')
 	if hills.ready('sanbit_hills'): hills.build(self,'sanbit_hills',120.0,0.0,640.0)
 
@@ -1038,11 +1093,21 @@ func build():
 	forest()
 	atmosphere()
 	preload("res://assets/SetDressing.gd").new().place(self)
+	if scanned: _turn_waterside()
 	life=preload('res://maps/LakeLife.gd').new()
 	life.setup(self)
 	if scanned and env_node()!=null:
 		skies=preload('res://maps/photoreal/WeatherLook.gd').new()
 		skies.setup(self,env_node().environment)
+
+## Late October in the shallows: reeds, sedge and lily pads going to straw.
+func _turn_waterside()->void:
+	for node:GeometryInstance3D in find_children('*','GeometryInstance3D',true,false):
+		var mesh:Mesh=node.multimesh.mesh if node is MultiMeshInstance3D and node.multimesh!=null else (node.mesh if node is MeshInstance3D else null)
+		if mesh==null or mesh.get_surface_count()==0: continue
+		var worn:Material=node.material_override
+		if worn==null: worn=node.get_active_material(0) if node is MeshInstance3D else mesh.surface_get_material(0)
+		if worn is ShaderMaterial and worn.shader!=null and worn.shader.resource_path==FOLIAGE: node.set_instance_shader_parameter('season',.62)
 
 ## Fry, darters, frogs, crickets and the rest (maps/LakeLife.gd).
 var life

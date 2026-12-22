@@ -9,11 +9,11 @@ const DIR := 'res://assets/photoreal/understory/'
 const PIECES := {
 	'grass': {'scan': 'grass_medium_02', 'wind': [1.1, .5], 'tint': ['e6e6b4', 'c0cc88'], 'gain': .92},
 	'meadow': {'scan': 'grass_medium_02', 'wind': [1.0, .6], 'tint': ['f0dca8', 'd2cc8c'], 'gain': 1.0},
-	'fern': {'scan': 'fern_02', 'wind': [2.2, .4], 'tint': ['ffffff', 'e6d890'], 'gain': 1.0},
-	'shrub': {'scan': 'shrub_02', 'wind': [2.6, .3], 'tint': ['ffffff', 'e8e0a8'], 'gain': 1.1},
+	'fern': {'scan': 'fern_02', 'wind': [2.2, .4], 'tint': ['ffffff', 'e8cc80'], 'gain': 1.0},
+	'shrub': {'scan': 'shrub_02', 'wind': [2.6, .3], 'tint': ['fff0c0', 'e8c070'], 'gain': 1.1, 'season': .6},
 	'herb': {'scan': 'shrub_03', 'wind': [2.0, .4], 'tint': ['ffffff', 'e0d090'], 'gain': .9},
 	'dock': {'scan': 'weed_plant_02', 'wind': [2.5, .2], 'tint': ['ffffff', 'e0d8a0'], 'gain': 1.0},
-	'litter': {'scan': 'shrub_01', 'hug': true},
+	'litter': {'scan': 'fallen', 'hug': true},
 	# tools/scenery/weeds; like the litter, GroundPatch.dress() gives them the ground.
 	'weed_plantain': {'weed': 0.0},
 	'weed_clover': {'weed': 0.0},
@@ -63,6 +63,10 @@ static func _material(id: String, tall: float) -> Material:
 		g.shader = load('res://maps/photoreal/GroundLeaf.gdshader')
 		g.set_shader_parameter('colour', _texture(p.scan, 'color'))
 		g.set_shader_parameter('relief', _texture(p.scan, 'normal'))
+		var under := ShaderMaterial.new()
+		under.shader = load('res://maps/photoreal/LeafShade.gdshader')
+		under.set_shader_parameter('colour', _texture(p.scan, 'color'))
+		g.next_pass = under
 		return g
 	if p.has('wind') or p.has('stone'):
 		var m := ShaderMaterial.new()
@@ -78,6 +82,7 @@ static func _material(id: String, tall: float) -> Material:
 			m.set_shader_parameter('tint_b', Color(p.tint[1]))
 			m.set_shader_parameter('gain', p.gain)
 			m.set_shader_parameter('piece_height', tall)
+			m.set_shader_parameter('season', float(p.get('season', .45)))
 			m.set_shader_parameter('stiffness', p.wind[0])
 			m.set_shader_parameter('bend', p.wind[1])
 		return m

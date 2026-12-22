@@ -107,15 +107,15 @@ cd tools/scenery/nature; npm ci --ignore-scripts; npm run bake
 `tools/scenery/trees/`가 Poly Haven 원본에서 `assets/photoreal/trees/`와 `understory/`를 만든다. Python 쪽은 `numpy`, `numba`, `opencv-python`, `scipy`, `scikit-learn`, `pillow`가 필요하다(numba 때문에 numpy는 2.2). Blender는 5.2.
 
 1. `scan_trees.py`: 잔가지 인스턴스를 되찾아 아틀라스와 카드 배열(`.npz`)을 만든다.
-2. `assemble.py`(Blender): 줄기를 거리별로 줄이고 카드를 합쳐 나무 GLB를 낸다.
-3. `understory.py`·`litter.py`·`rocks.py`(Blender), `textures.py`: 하층 식생·낙엽·바위·조약돌과 그 텍스처.
+2. `assemble.py`(Blender): 줄기를 거리별로 줄이고 카드를 합쳐 나무 GLB를 낸다. 이어서 `tents.py <나무.glb>`로 가지가 갈라지는 곳에 생긴 넓은 삼각형을 접는다.
+3. `fallen_leaves.py`(낙엽 아틀라스), `understory.py`·`litter.py`·`rocks.py`(Blender), `textures.py`: 하층 식생·낙엽·바위·조약돌과 그 텍스처.
 4. `../hills_bake.py`: 침식 산줄기.
 
 게임에서는 `maps/photoreal/ScanTrees.gd`(나무), `ScanCover.gd`(하층 식생·바위), `ScanHills.gd`(산줄기)가 깐다. 나무는 27 m와 92 m에서 가벼운 메시로 바뀌고, 그림자와 수면 반사에는 따로 가벼운 메시를 쓴다. 다른 장소로 넓힐 때는 이 세 파일을 그대로 부른다.
 
 나무의 잎은 스캔에서 찍은 가지·잎 덩이를 원래 자리의 입체 카드로 세운 것이고, 줄기와 큰 가지는 입체 메시다. 나무 한 그루를 교차 평면 두세 장으로 대신하는 방식(금지)이 아니다.
 
-바닥(`maps/photoreal/GroundPatch.gd`): 지형 메시는 1 m 간격이라 스캔 속 돌과 뿌리가 그림으로만 보인다. 그래서 눈 주위에 촘촘한 메시(10 m 폭 2 cm, 42 m 폭 12.5 cm)를 겹치고, 스캔의 실측 높이로 실제로 밀어 올린다. 지형 메시보다 아래로는 내려가지 않으므로 충돌과 `drawn_height()` 배치는 그대로다. 낱돌(`GroundStone`)과 낙엽(`GroundLeaf`)도 같은 높이 함수를 읽어 그 표면에 놓인다. 다른 장소에서는 `lay()`에 두 스캔의 `_height.webp`와 높이(m)를 주면 된다.
+바닥(`maps/photoreal/GroundPatch.gd`): 지형 메시는 1 m 간격이라 스캔 속 돌과 뿌리가 그림으로만 보인다. 그래서 눈 주위에 촘촘한 메시(10 m 폭 2 cm, 42 m 폭 12.5 cm)를 겹치고, 스캔의 실측 높이로 실제로 밀어 올린다. 지형 메시보다 아래로는 내려가지 않으므로 충돌과 `drawn_height()` 배치는 그대로다. 낱돌(`GroundStone`)과 낙엽(`GroundLeaf`)도 같은 높이 함수를 읽어 그 표면에 놓인다. 낙엽 밑의 그림자는 `LeafShade`가 잎을 땅에 눕혀 해 반대쪽으로 밀어 그린다(그림자 지도로는 이만큼 작은 틈이 안 나온다). 다른 장소에서는 `lay()`에 두 스캔의 `_height.webp`와 높이(m)를 주면 된다.
 
 땅에 서는 것(`GroundPatch.foot()`): 건물, 기둥, 나무, 바위의 자리를 접지 지도에 찍으면 그 둘레로 흙이 쌓이고(최대 16 cm) 그늘이 진다. `stain()`은 벽과 기둥 밑동에 흙탕물 얼룩과 이끼를 덧그린다. 건물을 새로 놓을 때는 `foot()`과 `stain()`을 부르고, 밑동에 기초석과 잡초(`Reservoir.gd`의 `_plant_feet`, `_scatter_stones`)를 함께 둔다. 지형에 상자만 올려 두지 않는다.
 

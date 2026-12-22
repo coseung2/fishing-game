@@ -13,7 +13,8 @@ WORK, OUT = sys.argv[sys.argv.index('--')+1:][:2]
 # (the far conifers keep the trunk alone: a bough cut to three triangles is a sail)
 BARK = [(13000, 0.0), (420, .6), (90, .6), (24, .6)]
 # Broadleaves fork low, and a fork simplified too far closes into a tent.
-BROAD = [(11000, 0.0), (1700, .5), (420, 1.0), (60, 1.6)]
+# Their twigs hang at eye level by the path, so the near mesh keeps them round.
+BROAD = [(36000, 0.0), (1700, .5), (420, 1.0), (60, 1.6)]
 
 
 def bark(d, level, height, broad):

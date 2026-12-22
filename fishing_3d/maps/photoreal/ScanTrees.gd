@@ -12,7 +12,7 @@ const KINDS := {
 	'pine_a': {'bark': ['bark_pine', 'bark_pine'], 'tint': ['dcecb8', 'b8d098'], 'gain': 1.75, 'pruned': 2.7},
 	'pine_b': {'bark': ['bark_pine', 'bark_pine'], 'tint': ['e6f4c0', 'c4d8a0'], 'gain': 1.75, 'pruned': 2.7},
 	'fir_a': {'bark': ['bark_fir', 'trunk_fir_a', 'bark_fir'], 'tint': ['b4c4a4', '94b094'], 'gain': 1.0, 'pruned': 1.6},
-	'fir_b': {'bark': ['bark_fir', 'trunk_fir_b', 'bark_fir'], 'tint': ['c0cba0', '9cb48c'], 'gain': 1.0, 'pruned': 1.6, 'turned': ['c89a34', 'a8782a']},
+	'fir_b': {'bark': ['bark_fir', 'trunk_fir_b', 'bark_fir'], 'tint': ['c0cba0', '9cb48c'], 'gain': 1.0, 'pruned': 1.6, 'turned': ['c89a34', 'a8782a', 'd0a83c']},
 	'broad_a': {'bark': ['twig_broad_a', 'bark_broad_a'], 'tint': ['f4f0c8', 'c8dca4'], 'gain': 1.15, 'pruned': 1.5},
 	'broad_b': {'bark': ['bark_broad_b'], 'tint': ['fff0b0', 'd0dc90'], 'gain': 1.15, 'pruned': 1.5},
 }
@@ -78,10 +78,12 @@ static func meshes(world, id: String, turning := 0.0) -> Array:
 					m.set_shader_parameter('gain', spec.gain)
 					m.set_shader_parameter('turning', turning)
 					m.set_shader_parameter('wooded', 1.0)
+					m.set_shader_parameter('season', .62 if id.begins_with('broad') else .42)
 					m.set_shader_parameter('pruned', spec.get('pruned', 0.0))
 					if spec.has('turned'):
 						m.set_shader_parameter('turned_a', Color(spec.turned[0]))
 						m.set_shader_parameter('turned_b', Color(spec.turned[1]))
+						m.set_shader_parameter('turned_c', Color(spec.turned[2]))
 				m.set_shader_parameter('piece_height', _heights[id])
 				mesh.surface_set_material(s, m)
 			out.append(mesh)

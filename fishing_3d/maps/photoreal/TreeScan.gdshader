@@ -22,6 +22,9 @@ uniform vec3 tint_b : source_color = vec3(1.0);
 uniform float turning = 0.0;
 uniform vec3 turned_a : source_color = vec3(0.75, 0.42, 0.08);
 uniform vec3 turned_b : source_color = vec3(0.62, 0.2, 0.05);
+uniform vec3 turned_c : source_color = vec3(0.84, 0.62, 0.14);
+// Late October: how far the green itself has gone to olive and straw.
+uniform float season = 0.0;
 uniform float gain = 1.0;
 // 1: drawn for the water's mirror camera alone, which looks up from below it.
 uniform bool mirror_only = false;
@@ -37,6 +40,7 @@ varying flat vec2 own;
 // 1 for trees that stand in a wood.
 uniform float wooded = 0.0;
 varying float rise;
+varying flat float hollow;
 varying float lift;
 varying vec3 sky_up;
 
@@ -57,6 +61,7 @@ void vertex() {
 	float along = clamp(VERTEX.y / piece_height, 0.0, 1.0);
 	float tall = piece_height * length(MODEL_MATRIX[1].xyz);
 	rise = along;
+	hollow = smoothstep(0.30, 0.62, patchy(root.xz * 0.045 + 9.0) * 0.7 + patchy(root.xz * 0.11) * 0.3);
 	vec2 push = wind_sway(root, tall, TIME, stiffness) * along * along * tall * bend;
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float g = wind_gust(root, TIME);
@@ -93,18 +98,25 @@ void fragment() {
 	}
 	float green = smoothstep(-0.012, 0.02, base.g - max(base.b, base.r * 0.9));
 	base *= mix(vec3(1.0), mix(tint_a, tint_b, own.x) * gain, green);
+	base = mix(base, dot(base, vec3(0.3, 0.59, 0.11)) * vec3(1.22, 1.04, 0.36), season * green);
 	if (turning > 0.0) {
-		float turn = smoothstep(1.0 - turning, 1.0 - turning * 0.5, own.y + (COLOR.b - 0.5) * 0.25) * green;
-		vec3 autumn = mix(turned_a, turned_b, own.x * own.x) * (dot(base, vec3(0.3, 0.59, 0.11)) * 4.2 + 0.02);
+		// The top and the outside of a crown turn first.
+		float turn = smoothstep(1.0 - turning, 1.0 - turning * 0.35, own.y + (COLOR.b - 0.5) * 0.4 + (rise - 0.5) * 0.25) * green;
+		float hue = fract(own.x * 3.1 + own.y) + (COLOR.b - 0.5) * 0.25;
+		vec3 autumn = mix(mix(turned_c, turned_a, smoothstep(0.30, 0.65, hue)), turned_b, smoothstep(0.76, 1.02, hue)) * (dot(base, vec3(0.3, 0.59, 0.11)) * 4.2 + 0.02);
 		base = mix(base, autumn, turn * 0.85);
 	}
 	base *= 0.84 + 0.32 * COLOR.b;
 	// No two trees are the same green, and a wood is dark under its lit tops.
 	base *= mix(0.68, 1.26, fract(own.x * 7.31 + own.y * 3.7));
-	base *= mix(1.0, mix(0.52, 1.08, smoothstep(0.05, 0.75, rise)), wooded);
+	base *= mix(1.0, mix(0.52, 1.08, smoothstep(0.05, 0.75, rise)) * mix(0.50, 1.16, hollow), wooded);
+	// The palest leaves would burn out to pink and mint in the sun.
+	base = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.90);
+	base /= 1.0 + 1.2 * max(dot(base, vec3(0.3, 0.59, 0.11)) - 0.13, 0.0);
 	BACKLIGHT = base * vec3(1.05, 1.1, 0.45) * green * mix(0.45, 1.0, open);
 	ROUGHNESS = 0.74;
-	SPECULAR = 0.2;
+	// At a low sun even a little sheen veils whole crowns in pink and mint.
+	SPECULAR = 0.12 * rain_wet;
 	NORMAL_MAP_DEPTH = 0.6;
 	// Godot turns the normal of a back face; the crown's stays as it is.
 	if (!FRONT_FACING) NORMAL = -NORMAL;

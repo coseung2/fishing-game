@@ -138,6 +138,9 @@ func _apply(sky: bool) -> void:
 	env.tonemap_exposure = _base.exposure * now.exposure
 	env.ambient_light_energy = _base.bounce * now.sky * lerpf(.55, 1.0, minf(1.0, now.sun))
 	world.set_wind(world.wind_dir, now.wind)
+	if world.get('leaf_shade') != null:
+		world.leaf_shade.set_shader_parameter('to_sun', Basis.from_euler(sun.rotation).z)
+		world.leaf_shade.set_shader_parameter('sunlit', clampf(now.sun, 0.0, 1.0))
 	RenderingServer.global_shader_parameter_set('rain_wet', now.wet)
 	var water: ShaderMaterial = world.water.material_override
 	water.set_shader_parameter('rain', now.rain)

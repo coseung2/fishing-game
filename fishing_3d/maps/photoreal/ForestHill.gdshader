@@ -50,5 +50,5 @@ void fragment() {
 	vec3 n = normalize(wn + vec3(c.z, 0.0, c.w) * 0.7 * far * fine);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ROUGHNESS = 0.95;
-	SPECULAR = 0.12;
+	SPECULAR = 0.0;
 }

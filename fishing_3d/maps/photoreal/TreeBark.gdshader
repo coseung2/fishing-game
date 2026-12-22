@@ -65,7 +65,7 @@ void fragment() {
 	NORMAL_MAP = bump;
 	NORMAL_MAP_DEPTH = mix(1.2, 1.9, old);
 	ROUGHNESS = 0.92;
-	SPECULAR = 0.2;
+	SPECULAR = 0.06;
 	AO = COLOR.r;
 	AO_LIGHT_AFFECT = 0.2;
 	ALBEDO *= mix(1.0, 0.66, rain_wet);
