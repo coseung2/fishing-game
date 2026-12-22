@@ -21,6 +21,8 @@ extends RefCounted
 ##   soil ffffff                  the bare soil's own colour over the scan's
 ##   gravel_tint ffffff           the same for the pebble bank and its bars
 ##   stony false                  the second scan is pebbles, for banks and bars alone
+##   flat 1                       how much the fallen leaves still curl
+##   shade 1                      how dark the ground is under the wood on the slopes
 ##   leaves 1                     how much of the wood's leaf is down: 1 late October
 ##   gravel 130                   tries at a loose stone per square metre of waterline
 ##   wood {seed 404, young 7719, reach 62, slope [x0, z0, x1, z1], turning {id: share}}
@@ -93,9 +95,9 @@ func colour(x: float, z: float) -> Color:
 	forest = forest.lerp(Color(.72, .80, .46), moss * .5)
 	if rows.has('soil'): forest *= Color(rows.soil)
 	var up := smoothstep(20.0, 34.0, d + wob * 3.0)
-	forest = forest.lerp(Color(.55, .43, .27) * mottle, up * .95)
+	forest = forest.lerp(Color(.55, .43, .27) * mottle, up * .95 * float(rows.get('shade', 1.0)))
 	# Under the wood on the far slopes hardly any sun reaches the ground.
-	forest = forest.lerp(Color(.21, .20, .11) * mottle, smoothstep(25.0, 38.0, d + wob * 4.0) * .95)
+	forest = forest.lerp(Color(.21, .20, .11) * mottle, smoothstep(25.0, 38.0, d + wob * 4.0) * .95 * float(rows.get('shade', 1.0)))
 	var path := 1.0 - smoothstep(.7, 1.9, absf(float(place.trail(x, z, d)) + wob * .7))
 	# Litter creeps over its sides in tongues and lies about on it.
 	var strewn := noise.get_noise_2d(x * 5.3 + 11.0, z * 5.3 - 47.0) * .75 + noise.get_noise_2d(x * 11.0 - 7.0, z * 11.0 + 5.0) * .45
@@ -164,7 +166,7 @@ func wood(groups: Array) -> void:
 			# The low forked scan is an old tree already at seven metres.
 			if id == 'broad_b': tall = minf(tall, 6.8)
 			var wide := lerpf(.9, 1.18, fposmod(own * 7.31, 1.0))
-			poses[id].append(Transform3D(Basis(t.basis.get_rotation_quaternion()).scaled(Vector3(wide, 1, wide) * tall), t.origin + Vector3.UP * .22))
+			poses[id].append(Transform3D(Basis(t.basis.get_rotation_quaternion()).scaled(Vector3(wide, 1, wide) * tall), t.origin + Vector3.UP * (.22 - place.sunk_foot(t.origin.x, t.origin.z))))
 	_grow(poses, stand, own_rows)
 	if soil != null:
 		for id in poses:
@@ -203,7 +205,7 @@ func _grow(poses: Dictionary, stand: FastNoiseLite, own_rows: Dictionary) -> voi
 		var tall := lerpf(.9, 3.1, roll * roll) * (1.0 if d > 3.5 else .7)
 		var id := 'broad_a' if pick < .62 or beside else ('broad_b' if pick < .72 or d < 7.0 else ('fir_b' if pick < .88 else 'pine_b'))
 		var broad := lerpf(1.15, 1.9, fposmod(pick * 7.0, 1.0)) if id.begins_with('broad') else 1.1
-		poses[id].append(Transform3D(Basis(Vector3.UP, spun).scaled(Vector3(broad, 1, broad) * tall), Vector3(x, place.height(x, z) - .05, z)))
+		poses[id].append(Transform3D(Basis(Vector3.UP, spun).scaled(Vector3(broad, 1, broad) * tall), Vector3(x, place.height(x, z) - .05 - place.sunk_foot(x, z), z)))
 	# Round the far water they lean out over it, so the bank is leaves down to
 	# the waterline, with gaps to stand and cast from.
 	for i in 5200:
@@ -224,7 +226,7 @@ func _grow(poses: Dictionary, stand: FastNoiseLite, own_rows: Dictionary) -> voi
 		# Toward the light over the water.
 		var out: Vector3 = place.toward_water(x, z)
 		var lean := Basis(out.cross(Vector3.UP).normalized(), -.28 if wet else -.06)
-		poses[id].append(Transform3D(lean * Basis(Vector3.UP, spun).scaled(Vector3(broad, 1, broad) * tall), Vector3(x, place.height(x, z) - .12, z)))
+		poses[id].append(Transform3D(lean * Basis(Vector3.UP, spun).scaled(Vector3(broad, 1, broad) * tall), Vector3(x, place.height(x, z) - .12 - place.sunk_foot(x, z), z)))
 	# Saplings and brush all up the far slope, over what was bare ground.
 	var slope: Array = own_rows.get('slope', [])
 	if slope.is_empty(): return
@@ -238,7 +240,7 @@ func _grow(poses: Dictionary, stand: FastNoiseLite, own_rows: Dictionary) -> voi
 		if d < 11.0 or d > 46.0 or roll > .30: continue
 		var id := 'broad_a' if pick < .66 else ('broad_b' if pick < .80 else 'fir_b')
 		var wide := lerpf(1.2, 1.9, fposmod(pick * 9.0, 1.0)) if id != 'fir_b' else 1.15
-		poses[id].append(Transform3D(Basis(Vector3.UP, spun).scaled(Vector3(wide, 1, wide) * lerpf(1.6, 4.6, roll * 3.3)), Vector3(x, place.height(x, z) - .15, z)))
+		poses[id].append(Transform3D(Basis(Vector3.UP, spun).scaled(Vector3(wide, 1, wide) * lerpf(1.6, 4.6, roll * 3.3)), Vector3(x, place.height(x, z) - .15 - place.sunk_foot(x, z), z)))
 
 
 # --- What grows and lies under it ----------------------------------------------
@@ -279,6 +281,7 @@ func cover() -> void:
 	# without it they would hang in the air, so they are left out.
 	var down := float(rows.get('leaves', 1.0))
 	if down < 1.0: _sets.litter = range(int(_sets.litter.size() * down)).map(func(i: int) -> Transform3D: return _sets.litter[int(i / down)])
+	if rows.has('flat'): _sets.litter = _sets.litter.map(func(t: Transform3D) -> Transform3D: return t.scaled_local(Vector3(1, float(rows.flat), 1)))
 	if soil != null:
 		_spread('litter', _sets.litter, 9.0, 30.0, true)
 		soil.dress(Cover.skin(place, 'litter'))

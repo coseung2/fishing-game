@@ -1443,7 +1443,13 @@ func scan_rise_spots(half:float,step:=3.0,min_depth:=-.5)->PackedVector3Array:
 			z+=step
 		x+=step
 	return out
+## The water of the photoreal tier heaves under the ring itself: centre x, z,
+## its age, and how strong it is (0 none).
+var _risen:=Vector4(0,0,9,0)
 func _ring_at(p:Vector3,scale:=1.0):
+	if scanned and water!=null and water.material_override is ShaderMaterial and water.material_override.shader.resource_path.ends_with('WaterReal.gdshader'):
+		_risen=Vector4(p.x,p.z,0.0,scale)
+		return
 	for o in _rings:
 		var m:ShaderMaterial=o.material_override
 		if float(m.get_shader_parameter('age'))>3.2:
@@ -1454,6 +1460,10 @@ func _ring_at(p:Vector3,scale:=1.0):
 			return
 func _rise(dt:float):
 	if rise_spots.is_empty(): return
+	if _risen.w>0.0:
+		_risen.z+=dt
+		if _risen.z>4.0: _risen.w=0.0
+		water.material_override.set_shader_parameter('risen',_risen)
 	for o in _rings:
 		if o.visible:
 			var m:ShaderMaterial=o.material_override
@@ -2093,6 +2103,10 @@ func yard(_x:float,_z:float)->float:
 ## True before a door and `wide` metres to either side, which feet keep bare.
 func doorway(_x:float,_z:float,_wide:float)->bool:
 	return false
+## How much deeper a tree stands than the ground at its middle: a trunk on a
+## steep slope has its lower side in the soil too.
+func sunk_foot(_x:float,_z:float)->float:
+	return 0.0
 ## 0 to 1: a bar of open gravel, bare of soil and nearly of plants.
 func open_gravel(_x:float,_z:float)->float:
 	return 0.0

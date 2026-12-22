@@ -79,12 +79,13 @@ func _form(x: int, z: int) -> Vector2:
 			# Low before the faces that stand there (BankFace), high behind them.
 			var cliff := _near(here, CLIFF, Vector2(8, 0), 17.0)
 			var cut := _near(here, UNDERCUT, Vector2(-7, 0), 14.0)
-			h = lerpf(h, minf(h, -.12), maxf(smoothstep(.25, .6, cliff) * (1.0 - smoothstep(1.4, 2.6, d)), smoothstep(.08, .35, cut) * (1.0 - smoothstep(1.4, 2.2, d))))
+			h = lerpf(h, minf(h, -.55), maxf(smoothstep(.25, .6, cliff) * (1.0 - smoothstep(1.4, 2.6, d)), smoothstep(.08, .35, cut) * (1.0 - smoothstep(1.4, 2.2, d))))
 			h += smoothstep(1.9, 5.2, d) * 9.6 * cliff
-			h += smoothstep(1.6, 3.0, d) * 1.1 * cut
+			# Slumped low here, standing high there.
+			h += smoothstep(1.6, 3.0, d) * (1.1 + clampf(noise.get_noise_2d(x * 2.1 + 300.0, z * 2.1) * 2.4, -.85, .7)) * cut
 		# The valley's sides.
 		var out := pow(pow(absf(x), 3.2) + pow(absf(z) * .96, 3.2), .3125) + noise.get_noise_2d(x * .5, z * .5) * 9.0
-		h += maxf(0.0, d - 18.0) * .16 + smoothstep(8.0, 30.0, d) * maxf(0.0, out - 60.0) * .42
+		h += maxf(0.0, d - 18.0) * .16 + smoothstep(8.0, 30.0, d) * maxf(0.0, out - 60.0) * .25
 	# The spring pool and its lip.
 	var still := here.distance_to(SPRING) - SPRING_R + rough * 1.1
 	var lip := Geometry2D.get_closest_point_to_segment(here, SPRING, Vector2(-30, 33))
@@ -148,15 +149,37 @@ func _faces() -> void:
 			# Up to the ground behind, and running out at both ends.
 			var p: Vector2 = foot[i][0] + foot[i][1] * (6.0 if row[1] == 'rock' else 3.0)
 			var end := smoothstep(0.0, .22, i / float(foot.size())) * (1.0 - smoothstep(.78, 1.0, i / float(foot.size())))
-			high.append(maxf(.25, (float(height(p.x, p.y)) + .1) * lerpf(.35, 1.0, end)))
+			var up := float(height(p.x, p.y)) + .1
+			high.append(maxf(.25, up * lerpf(.35, 1.0, end)))
 		var face: MeshInstance3D = BankFace.build(self, row[0], row[1], foot, high, row[4], row[5])
 		var rocks := {}
 		if row[1] == 'rock':
 			cliff_face = face
 			rocks = BankFace.crag(foot, high, row[5])
 			for id: String in rocks: load('res://maps/photoreal/ScanCover.gd').spread(self, id, rocks[id], 60.0, 190.0, true, .5)
-		else: BankFace.roots(self, row[0], foot, high, 150, 8)
+		else:
+			BankFace.roots(self, row[0], foot, high, 120, 8)
+			_slump(foot, high)
 		if dress != null: _grow(BankFace.ledges(face, .13) if row[1] == 'soil' else BankFace.crag_ledges(self, rocks, .055), row[1], row[5])
+
+## What has come down off the hollow bank and lies at its foot: stones washed
+## out of the soil, broken branches and torn-out root clumps.
+func _slump(foot: Array, high: PackedFloat32Array) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 505
+	var by := {'grey_b': [], 'moss_b': [], 'moss_a': [], 'branch': [], 'roots': []}
+	for i in 120:
+		# In heaps under the low places, thin between them.
+		var k := rng.randi_range(2, foot.size() - 3)
+		if rng.randf() > .25 + maxf(0.0, 1.7 - high[k]) * .9: continue
+		var at: Vector2 = foot[k][0] - foot[k][1] * rng.randf_range(-.5, .9)
+		var pick := rng.randf()
+		var id := 'grey_b' if pick < .4 else ('moss_b' if pick < .74 else ('moss_a' if pick < .82 else ('branch' if pick < .95 else 'roots')))
+		var size := rng.randf_range(.18, .5) if id != 'branch' and id != 'roots' else rng.randf_range(.6, 1.0)
+		var y := maxf(float(height(at.x, at.y)), -.42) + rng.randf_range(-.1, .12)
+		by[id].append(Transform3D(Basis(Vector3(rng.randfn(), .3, rng.randfn()).normalized(), rng.randfn(0.0, .5)) * Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * size), Vector3(at.x, y, at.y)))
+	for id: String in by:
+		if not by[id].is_empty() and dress != null: load('res://maps/photoreal/ScanCover.gd').spread(self, id, by[id], 26.0, 120.0, true)
 
 ## What roots on a face: tufts, ferns and low shrubs wherever a ledge or the
 ## lip holds a little soil.
@@ -242,7 +265,7 @@ func hear(period: String, weather_id: String, _rod_tip := Vector3.INF) -> void:
 
 func terrain():
 	if scanned and dress == null: dress = preload('res://maps/photoreal/ScanDress.gd').new(self)
-	if dress != null and dress.lay(200, 'forest_ground_04', 'dry_river_pebbles', .32, .62, Vector2(.032, .055)): return
+	if dress != null and dress.lay(200, 'forest_leaves_03', 'dry_river_pebbles', .43, .62, Vector2(.075, .055)): return
 	ground(200, 1.0, preload('res://nature/forest_floorDiffuse.webp'), preload('res://nature/forest_floornor_gl.webp'), .27, .55,
 		[preload('res://nature/rocky_terrain_02Diffuse.webp'), preload('res://nature/rocky_terrain_02nor_gl.webp'), .35, 1.4])
 
@@ -282,17 +305,42 @@ func _breaks() -> Image:
 ## The water's own ways: a map of where it runs and how fast, for the shader.
 func _run_water() -> void:
 	var row: int = StreamCourse.ROW
+	const FINE := 3
 	var map := Image.create_empty(row, row, false, Image.FORMAT_RGF)
 	for j in row:
 		for i in row:
 			var v: Vector2 = course.current(i - StreamCourse.HALF, j - StreamCourse.HALF)
 			map.set_pixel(i, j, Color(v.x, v.y, 0))
+	# It parts round every stone and lies slack behind it.
+	map.resize(row * FINE, row * FINE, Image.INTERPOLATE_BILINEAR)
+	for s: Array in stones_in + riffle_stones:
+		var u: Vector2 = course.current(s[0], s[1])
+		if u.length() < .05: continue
+		var r: float = maxf(s[2] * .95, .3)
+		var way := u.normalized()
+		var reach := int(r * 4.0 * FINE) + 1
+		var from := Vector2((s[0] + StreamCourse.HALF + .5) * FINE - .5, (s[1] + StreamCourse.HALF + .5) * FINE - .5)
+		for j in range(-reach, reach + 1):
+			for i in range(-reach, reach + 1):
+				var q := Vector2i(roundi(from.x) + i, roundi(from.y) + j)
+				if q.x < 0 or q.y < 0 or q.x >= row * FINE or q.y >= row * FINE: continue
+				var off := (Vector2(q) - from) / (FINE * r)
+				var far := maxf(off.length(), 1.0)
+				var n := off.normalized()
+				var c := map.get_pixelv(q)
+				var v := Vector2(c.r, c.g)
+				v += (v - n * 2.0 * v.dot(n)) / (far * far)
+				var a := off.dot(way)
+				if a > 0.0: v *= 1.0 - .75 * exp(-pow(off.dot(way.orthogonal()), 2.0) / .8) * exp(-a / 2.4)
+				map.set_pixelv(q, Color(v.x, v.y, 0))
 	var m: ShaderMaterial = water.material_override
+	# Its pools throw the wood back in torn slivers, as the lake's water does.
+	m.set_shader_parameter('lake', 1.2)
 	m.set_shader_parameter('run_map', ImageTexture.create_from_image(map))
 	m.set_shader_parameter('run_width', float(row))
 	m.set_shader_parameter('running', 1.0)
 	# Clear mountain water over brown stone: green only where it is deep.
-	m.set_shader_parameter('absorb', Vector3(.27, .165, .27))
+	m.set_shader_parameter('absorb', Vector3(.25, .185, .33))
 	m.set_shader_parameter('break_map', ImageTexture.create_from_image(_breaks()))
 
 
@@ -380,6 +428,9 @@ func paved(x: float, z: float) -> bool:
 func on_bar(x: float, z: float) -> bool:
 	var q: Array = course.at(roundi(x), roundi(z))
 	return q[4] < .3 and shore(x, z) < 9.0
+func sunk_foot(x: float, z: float) -> float:
+	var steep := Vector2(height(x + 1.0, z) - height(x - 1.0, z), height(x, z + 1.0) - height(x, z - 1.0)).length() * .5
+	return minf(maxf(steep - .15, 0.0) * .55, .8)
 func open_gravel(x: float, z: float) -> float:
 	var outer: float = course.outer(x, z)
 	if outer > .42: return 0.0
@@ -466,7 +517,7 @@ func _tree_spots() -> Array:
 		var d: float = shore(x, z)
 		if d < 2.4 or course.path(x, z) < 2.0 or on_bar(x, z) or not kit_clear(x, z, 1.5): continue
 		# Glades on the necks, close wood up the sides.
-		if noise.get_noise_2d(x * .9 + 80.0, z * .9) < lerpf(.08, -.6, smoothstep(9.0, 26.0, d)): continue
+		if noise.get_noise_2d(x * .9 + 80.0, z * .9) < lerpf(.08, -.6, smoothstep(8.0, 17.0, d)): continue
 		var kind := 0 if pick < .2 else (2 if pick < .4 else (1 if pick < .78 else 3))
 		var at := Vector3(x, height(x, z) - .35, z)
 		groups[kind].append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * h), at))

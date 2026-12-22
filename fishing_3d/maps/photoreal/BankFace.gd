@@ -174,20 +174,26 @@ static func crag(foot: Array, high: PackedFloat32Array, seed_value: int) -> Dict
 			var tall: float = high[int(share * (high.size() - 1))]
 			var room := tall - y
 			most = maxf(most, room)
-			u += rng.randf_range(1.7, 3.1)
+			u += rng.randf_range(2.0, 4.2)
 			if room < .5: continue
 			var here := _at(foot, share)
 			var way: Vector2 = here[1]
 			# Longest along the face, tilted with the dip, a flat side out.
-			var size := minf(rng.randf_range(1.35, 2.5), .55 + room * .42)
-			var yaw := atan2(way.x, way.y) + PI * .5 + rng.randfn(0.0, .22) + (PI if rng.randf() < .5 else 0.0)
-			var turn := Basis(Vector3(way.x, 0, way.y), .34 + rng.randfn(0.0, .13)) * Basis(Vector3(-way.y, 0, way.x), rng.randfn(-.12, .16)) * Basis(Vector3.UP, yaw)
-			var back := .75 + maxf(y, 0.0) * .27 + rng.randfn(0.0, .32) + size * .35
+			var size := minf(rng.randf_range(2.0, 3.5), .6 + room * .5)
+			var yaw := atan2(way.x, way.y) + PI * .5 + rng.randfn(0.0, .09) + (PI if rng.randf() < .5 else 0.0)
+			var turn := Basis(Vector3(way.x, 0, way.y), .30 + rng.randfn(0.0, .05)) * Basis(Vector3(-way.y, 0, way.x), rng.randfn(-.10, .06)) * Basis(Vector3.UP, yaw)
+			var back := .75 + maxf(y, 0.0) * .27 + rng.randfn(0.0, .22) + size * .52
 			var at: Vector2 = here[0] + way * back
-			var id := 'moss_a' if rng.randf() < .95 else 'grey_a'
-			by[id].append(Transform3D(turn.scaled_local(Vector3(1.0, rng.randf_range(1.0, 1.45), rng.randf_range(1.0, 1.25)) * size), Vector3(at.x, y + rng.randfn(0.0, .25), at.y)))
+			var id := 'moss_a'
+			by[id].append(Transform3D(turn.scaled_local(Vector3(1.0, rng.randf_range(.8, 1.15), rng.randf_range(1.15, 1.6)) * size), Vector3(at.x, y + rng.randfn(0.0, .25), at.y)))
 		if most < .5: break
-		y += rng.randf_range(1.25, 1.8)
+		y += rng.randf_range(1.0, 1.7)
+	# Blocks let go by it, lying at its foot.
+	for i in 14:
+		var here := _at(foot, rng.randf_range(.12, .9))
+		var at: Vector2 = here[0] - here[1] * rng.randf_range(-.3, 1.5)
+		var spun := Basis(Vector3(rng.randfn(), .5, rng.randfn()).normalized(), rng.randfn(0.0, .5)) * Basis(Vector3.UP, rng.randf() * TAU)
+		by['moss_a' if i % 3 else 'grey_a'].append(Transform3D(spun.scaled_local(Vector3.ONE * rng.randf_range(.4, .95)), Vector3(at.x, rng.randf_range(-1.1, -.35), at.y)))
 	return by
 
 
@@ -233,19 +239,12 @@ static func roots(world, name: String, foot: Array, high: PackedFloat32Array, co
 		var here := _at(foot, u)
 		var way: Vector2 = here[1]
 		var side := Vector2(-way.y, way.x)
-		var at: Vector2 = here[0] + way * rng.randf_range(-.12, .3)
+		var at: Vector2 = here[0] + way * rng.randf_range(.05, .4)
 		var tall := high[int(u * (high.size() - 1))]
-		var p := Vector3(at.x, tall * rng.randf_range(.72, .97), at.y)
-		var thick := rng.randf_range(.014, .035) if rng.randf() < .66 else rng.randf_range(.045, .11)
-		var go := Vector3(-way.x * .6 + side.x * rng.randf_range(-.8, .8), rng.randf_range(-.4, .2), -way.y * .6 + side.y * rng.randf_range(-.8, .8)).normalized()
-		var length := rng.randf_range(.7, 1.5) + thick * 16.0
-		var steps := int(length / .09)
-		var line := [p]
-		for s in steps:
-			go = (go + Vector3(rng.randfn(0, .2) - way.x * .03, -.13 + rng.randfn(0, .15), rng.randfn(0, .2) - way.y * .03)).normalized()
-			p += go * .09
-			line.append(p)
-		_tube(st, line, thick)
+		var p := Vector3(at.x, tall * rng.randf_range(.66, .95), at.y)
+		var thick := rng.randf_range(.012, .028) if rng.randf() < .7 else rng.randf_range(.04, .10)
+		var go := Vector3(-way.x * .7 + side.x * rng.randf_range(-.8, .8), rng.randf_range(-.4, .2), -way.y * .7 + side.y * rng.randf_range(-.8, .8)).normalized()
+		_root(st, rng, p, go, way, thick, rng.randf_range(.6, 1.3) + thick * 15.0, 2 if thick > .035 else 1)
 	var node := MeshInstance3D.new()
 	node.name = 'BankRoots_' + name
 	node.mesh = st.commit()
@@ -264,6 +263,20 @@ static func roots(world, name: String, foot: Array, high: PackedFloat32Array, co
 	node.material_override = bark
 	world.add_child(node)
 	return node
+
+
+## One root and those that leave it, each thinner than the last.
+static func _root(st: SurfaceTool, rng: RandomNumberGenerator, p: Vector3, go: Vector3, way: Vector2, thick: float, length: float, forks: int) -> void:
+	var line := [p]
+	var steps := maxi(4, int(length / .08))
+	for s in steps:
+		go = (go + Vector3(rng.randfn(0, .2) - way.x * .02, -.13 + rng.randfn(0, .15), rng.randfn(0, .2) - way.y * .02)).normalized()
+		p += go * .08
+		line.append(p)
+		if forks > 0 and s > 1 and rng.randf() < .16:
+			var off := (go + Vector3(rng.randfn(0, .7), rng.randfn(-.1, .4), rng.randfn(0, .7))).normalized()
+			_root(st, rng, p, off, way, thick * lerpf(.62, .3, s / float(steps)), length * rng.randf_range(.3, .6), forks - 1)
+	_tube(st, line, thick)
 
 
 static func _tube(st: SurfaceTool, line: Array, thick: float) -> void:

@@ -46,6 +46,8 @@ uniform vec2 flow = vec2(0.0);
 // metres a second (maps/StreamCourse.gd), over run_width metres round the
 // origin. Ripples ride with it, quick water stands up rough and breaks white.
 uniform float running = 0.0;
+// The last fish to rise: centre x, z, seconds since, strength (MapBase).
+uniform vec4 risen = vec4(0.0);
 uniform sampler2D run_map : filter_linear, repeat_disable;
 uniform float run_width = 209.0;
 // Where stones break the stream, over the same square: 1 white, 0 whole.
@@ -285,6 +287,15 @@ void fragment() {
 	float ring_slope = (cos(dist * 21.0) * 21.0 - 3.0 * sign(dist) * sin(dist * 21.0)) * exp(-abs(dist) * 3.0) * 0.0035 * ring_fade;
 	grad += to_ring / max(ring_r, 0.001) * ring_slope;
 
+	// Where a fish has just risen: a wider, softer set of the same.
+	if (risen.w > 0.0) {
+		vec2 to_rise = wp.xz - risen.xy;
+		float r = length(to_rise);
+		float off = r - risen.z * 0.62;
+		float left = (1.0 - smoothstep(0.4, 4.0, risen.z)) * risen.w;
+		grad += to_rise / max(r, 0.001) * (cos(off * 17.0) * 17.0 - 2.2 * sign(off) * sin(off * 17.0)) * exp(-abs(off) * 2.2) * 0.0075 * left;
+	}
+
 	if (rain > 0.0) grad += rain_gradient(wp.xz, px) + (rain * 0.10) * vec2(n(wp.xz * 9.0 + TIME * 7.0) - 0.5, n(wp.zx * 9.0 - TIME * 7.0) - 0.5);
 	vec3 nw = normalize(vec3(-grad.x, 1.0, -grad.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
@@ -382,7 +393,7 @@ void fragment() {
 	vec3 refl = lin(texture(surface, clamp(uv_m, vec2(0.002), vec2(0.998))).rgb);
 	if (lake > 0.0) {
 		// Ripples too fine to draw still pull a reflection out downward.
-		float pull = 0.0085 * mix(0.18, 1.0, ruffled * ruffled) * smoothstep(5.0, 40.0, eye_distance);
+		float pull = 0.0085 * mix(0.18, 1.0, ruffled * ruffled) * mix(0.35 * running, 1.0, smoothstep(5.0, 40.0, eye_distance));
 		// Far off, ripples lie across the view in thin rows, each throwing the
 		// picture its own way: outlines fray unevenly, and calm lanes stay clear.
 		vec2 row = vec2(dot(wp.xz, normalize(vec2(-view_dir.z, view_dir.x) + 1e-5)) * 0.35, dot(wp.xz, normalize(view_dir.xz + 1e-5)) * 1.6);
@@ -447,12 +458,18 @@ void fragment() {
 		for (int i = 0; i < 2; i++) {
 			float ph = fract(ph0 + 0.5 * float(i));
 			vec2 q = wp.xz - run * (ph - 0.5) * 2.4 + 13.7 * float(i);
-			vec2 lie = vec2(dot(q, dir) * 2.3, dot(q, vec2(-dir.y, dir.x)) * 4.6);
-			white += (n(lie) * 0.30 + n(lie * 2.3 + 5.0) * 0.22 + n(q * 15.0) * 0.24 + n(q * 37.0) * 0.24) * (1.0 - abs(2.0 * ph - 1.0));
+			// Drawn out along the current by looking up and down it; turning the
+			// pattern itself would fan it out wherever the water bends.
+			float drawn_out = 0.0;
+			for (int j = -1; j <= 1; j++) {
+				vec2 at = q + dir * 0.13 * float(j);
+				drawn_out += n(at * 4.3) * 0.17 + n(at * 10.7 + 5.0) * 0.163;
+			}
+			white += (drawn_out * 0.62 + (n(q * 19.0) * 0.5 + n(q * 41.0) * 0.5) * 0.38) * (1.0 - abs(2.0 * ph - 1.0));
 		}
-		float rough_here = smoothstep(0.62, 1.25, quick) * (0.55 + 0.45 * n(wp.xz * 0.55 + 3.0)) * smoothstep(0.02, 0.10, thick) * 0.7;
+		float rough_here = smoothstep(0.62, 1.25, quick) * (0.55 + 0.45 * n(wp.xz * 0.55 + 3.0)) * smoothstep(0.02, 0.10, thick) * 0.5;
 		rough_here = max(rough_here, torn_up);
-		float broken = smoothstep(0.72 - 0.47 * rough_here, 0.80 - 0.40 * rough_here, white) * min(rough_here * 1.5, 1.0);
+		float broken = smoothstep(0.71 - 0.52 * rough_here, 0.79 - 0.44 * rough_here, white) * min(rough_here * 1.5, 1.0);
 		// Lit by the open sky over the stream, not by the wood in the mirror.
 		float lit = max(scene_light, 0.62 * clamp(sunlight, 0.0, 1.0));
 		color = mix(color, vec3(0.80, 0.84, 0.84) * lit, clamp(broken * (0.62 + 0.5 * n(wp.xz * 61.0 - run * TIME * 20.0)), 0.0, 0.9));
