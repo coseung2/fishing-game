@@ -122,6 +122,9 @@ func _to_bite() -> bool:
 			_key(KEY_W, false)
 			await _ticks(18)
 		_tap(KEY_V)
+		# The draw alone, without the hour's and the place's say in it.
+		lake.f._bite_traits = {}
+		lake.f.ground.clear()
 		seed(309)
 		_button(LEFT, true)
 		await _ticks(18)

@@ -9,7 +9,6 @@ const TugFight := preload("res://scripts/fishing/TugFight.gd")
 const SEA := Color("34b39a")
 const SUN := Color("d68917")
 const RED := Color("ee6281")
-const GLASS := Color("07181dd6")
 const WHITE := Color("f5f6ed")
 const FAINT := Color("ffffff2e")
 const WIDE := 600.0
@@ -21,14 +20,10 @@ var angling: Node = null
 ## "line" and "hook" to [x of the mark, or -1 past the bar's end; the word].
 var marks := {}
 var panel := Control.new()
-var box := StyleBoxFlat.new()
+var box := preload("res://ui/Kit.gd").skin('tin')
 
 
 func _ready() -> void:
-	box.bg_color = GLASS
-	box.set_corner_radius_all(16)
-	box.border_color = Color("ffffff24")
-	box.set_border_width_all(1)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.visible = false
 	add_child(panel)

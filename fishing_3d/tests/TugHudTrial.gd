@@ -13,9 +13,8 @@ extends SceneTree
 ##          lesson too; the fight shows the bottom gauge with its two named
 ##          limit marks (줄, 바늘), and no conditions pill; the lesson line
 ##          gives the keys only during the lesson.
-##   plain  as before the tug fight existed: the ring at the bite and in the
-##          fight, the cards, mouse and words only during the lesson, the
-##          pill stays, and no tug gauge.
+##   plain  as before the tug fight existed: the ring, cards, mouse and words
+##          only during the lesson, the pill stays, and no tug gauge.
 ## Saves go to a temporary folder that the test removes.
 
 const LAKE := preload("res://Lake.tscn")
@@ -116,7 +115,7 @@ func _stage(tug: bool, teach: bool) -> bool:
 			check(fight_line.contains("휠") and fight_line.length() <= 64,
 				label + ": the lesson line gives the keys, shortly (%d letters)" % fight_line.length())
 	else:
-		check(bool(bite.get("ring", false)) and bool(fight.get("ring", false)), label + ": the ring at the bite and in the fight")
+		check(bool(bite.get("ring", not teach)) == teach and bool(fight.get("ring", not teach)) == teach, label + ": the ring only in the lesson")
 		for key in ["ring_mouse", "words", "cards"]:
 			check(bool(bite.get(key, not teach)) == teach, "%s: %s at the bite only in the lesson" % [label, key])
 		for key in ["ring_mouse", "cards"]:
