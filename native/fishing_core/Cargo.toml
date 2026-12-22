@@ -1,0 +1,7 @@
+[package]
+name = "fishing_core"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+glam = { version = "0.30", default-features = false, features = ["std"] }

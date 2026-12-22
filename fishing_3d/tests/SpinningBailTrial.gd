@@ -231,7 +231,7 @@ func _fight() -> bool:
 	_tap(KEY_V)
 	_mouse(LEFT, true)
 	await _ticks(3)
-	_check(not f.bail_open and f.pulling and f.held and not f.tech.winding, "closed lift wins")
+	_check(not f.bail_open and f.pulling and f.held and f.tech.winding, "closed lift and crank together")
 	_mouse(RIGHT, false)
 	await _ticks(3)
 	_check(not f.pulling and f.held and f.tech.winding, "closed downstroke reels")

@@ -103,7 +103,7 @@ func follow(dt:float):
 	var leap=0.
 	if f.catalog[f.index].get("leaps",false): leap=maxf(0,sin((a-.32)*3.4))*maxf(0,cos((a-.82)*1.7))
 	var facing:float=f.cast_yaw+.6*sin(a*3)
-	if f.tug_mode and f.tug!=null:
+	if f.tug!=null:
 		# Body and lip follow the same tug that steers/pulls the line (+X is the fish nose).
 		facing=f.cast_yaw+PI*.5-f.tug.heading
 		point.y=-f.tug.fz+leap*.94+.025*sin(a*9)
@@ -118,7 +118,7 @@ func follow(dt:float):
 	f.hook=specimen.to_global(Vector3(.47,0,0))
 	f.span_m=game.gear.tip.global_position.distance_to(f.hook)
 	game.gear.connect_hanging_line(f.hook,game.w.swell_at(f.hook.x,f.hook.z))
-	if f.tug_mode and f.tug!=null:
+	if f.tug!=null:
 		if _tug_surface==null:
 			_tug_surface=TugSurfaceCue.new()
 			add_child(_tug_surface)

@@ -39,7 +39,8 @@ func update_fight_state(state: Dictionary, input: Dictionary, data: Dictionary, 
 	var direction_match: float = 1.0 - clampf(abs(rod_aim - fish_side_val), 0.0, 1.5) / 1.5
 	var depth_match := _rod_depth_match(next, rod_pitch)
 	var burst_pressure := 1.0 if float(next.get("burst_timer", 0.0)) > 0.0 else 0.0
-	var reel_tension_val := (18.0 + float(fish.get("difficulty", 24.0)) * 0.07) if is_reeling else 0.0
+	var speed := clampf(float(input.get("wind_scale", 1.0)), 0.5, 2.7)
+	var reel_tension_val := speed * (18.0 + float(fish.get("difficulty", 24.0)) * 0.07) if is_reeling else 0.0
 	var line_relax := 0.0 if is_reeling else 5.2
 	var mismatch_tension := ((1.0 - direction_match) + (1.0 - depth_match) * 0.65) * (12.0 + float(fish.get("difficulty", 24.0)) * 0.18) * burst_pressure
 	var dive_tension_val: float = max(0.0, float(next.get("fish_depth", 0.5)) - float(next.get("bait_depth", 0.5))) * 1.1
@@ -47,7 +48,7 @@ func update_fight_state(state: Dictionary, input: Dictionary, data: Dictionary, 
 
 	next["tension"] = clampf(float(next.get("tension", 42.0)) + (fish_pull + reel_tension_val + mismatch_tension + dive_tension_val - line_relax - relief) * delta, 0.0, 125.0)
 	var tension := float(next["tension"])
-	var reel_gain := 0.45 + direction_match * 0.58 + depth_match * 0.32
+	var reel_gain := speed * (0.45 + direction_match * 0.58 + depth_match * 0.32)
 
 	if tension > 92.0:
 		next["stamina"] = clampf(float(next.get("stamina", 100.0)) - (9.0 + float(rod_tier) * 0.35) * delta, 0.0, 100.0)

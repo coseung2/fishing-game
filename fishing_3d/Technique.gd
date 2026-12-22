@@ -68,7 +68,7 @@ func resolve_pull(dt,state,held,assisted,steer,raise_rod,slip,line_delta=0.0):
 	force=clampf(reserve/85.0,.0,1.)
 	var correct=false
 	# A pump takes the load first. Keep LMB held to wind on the downstroke.
-	var reel=held and not slip and not raise_rod
+	var reel=held and not slip
 	winding=reel
 	grip=move_toward(grip,1.0 if reel else 0.0,dt*7.5)
 	var load=0.0
@@ -105,7 +105,7 @@ func resolve_pull(dt,state,held,assisted,steer,raise_rod,slip,line_delta=0.0):
 			recovery=true
 	else: matched=maxf(0,matched-dt*2)
 	# Raising under load stores line only during a dive or a lull. Lower and reel to collect it.
-	if raise_rod and not slip and move in ['dive','rest'] and state.tension>16:
+	if raise_rod and not reel and not slip and move in ['dive','rest'] and state.tension>16:
 		stored=minf(7,stored+dt*10*lift)
 	elif reel and stored>0:
 		gain=minf(stored/dt,19)

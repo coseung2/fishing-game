@@ -92,6 +92,7 @@ func aim() -> void:
 
 func to_bite(rng_seed: int) -> int:
 	aim()
+	lake.f.hook_size=5
 	key(KEY_V)
 	key(KEY_V,false)
 	seed(rng_seed)
@@ -111,6 +112,7 @@ func to_bite(rng_seed: int) -> int:
 
 func take_catch(rng_seed: int, expected: int) -> Dictionary:
 	if not check(to_bite(rng_seed)==expected,"Expected actual species"): return {}
+	lake.f.hook_size=12 # Set after the draw: this is about the tank, not a frayed leader.
 	mouse_at(true)
 	if lake.f.phase=="bite":
 		mouse_at(false)

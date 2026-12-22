@@ -199,6 +199,8 @@ func run() -> void:
 	lake.set_physics_process(false)
 	lake.landing.set_process(false)
 	await process_frame
+	# Schools and the hook lean the draw and the wait (HooksTrial); here the cast alone is measured.
+	lake.f.schools.stations.clear()
 	caption = lake.hud.get("depth_label") as Label
 	var has_caption := caption != null
 	check(has_caption, "stock HUD has depth readout")

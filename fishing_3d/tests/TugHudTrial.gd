@@ -11,7 +11,7 @@ extends SceneTree
 ## pill, the lesson line and the tug gauge (TugGauge):
 ##   tug    no ring, arrow, check or cards at the bite or in the fight, in the
 ##          lesson too; the fight shows the bottom gauge with its two named
-##          limit marks (줄, 바늘), and no conditions pill; the lesson line
+##          limit mark (줄), and no conditions pill; the lesson line
 ##          gives the keys only during the lesson.
 ##   plain  as before the tug fight existed: the ring, cards, mouse and words
 ##          only during the lesson, the pill stays, and no tug gauge.
@@ -108,8 +108,8 @@ func _stage(tug: bool, teach: bool) -> bool:
 		check(not pill, label + ": no conditions pill in the fight")
 		var tug_fight: TugFight = lake.f.tug
 		var near: String = tug_fight.weakest() if tug_fight != null else "?"
-		check(marks.has("line") and marks.has("hook") and str(marks["line"][1]) == "줄" and str(marks["hook"][1]) == "바늘",
-			label + ": the gauge names both limit marks (%s)" % [marks])
+		check(marks.keys() == ["line"] and str(marks["line"][1]) == "줄",
+			label + ": the gauge names where the line gives, and no hook limit (%s)" % [marks])
 		check(marks.has(near) and float(marks[near][0]) > 0.0, label + ": the nearer limit (%s) is marked on the bar" % near)
 		if teach:
 			check(fight_line.contains("휠") and fight_line.length() <= 64,

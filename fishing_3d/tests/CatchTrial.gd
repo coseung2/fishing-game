@@ -17,6 +17,7 @@ func exercise(path):
 	root.add_child(a)
 	await process_frame
 	var f=a.f
+	f.hook_size=12 # The big fish here would fray a lighter leader.
 	for i in 5:
 		a.menu('play')
 		f.toggle_bail()

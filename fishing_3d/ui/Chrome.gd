@@ -607,7 +607,7 @@ func _process(_dt:float) -> void:
 		if chip.visible:
 			var now:=_bait_now()
 			var rig:String=str(Rigs.info(game.f.rig).get('title',''))
-			var said:String=now[1] if now[0]=='lure' or rig=='' else '%s  %s' % [now[1],rig]
+			var said:String=now[1] if now[0]=='lure' or rig=='' else '%s  %s %d호' % [now[1],rig.trim_suffix(' 채비'),game.f.hook_size]
 			var tell:String=game.f.alarm
 			if tell!=_chip_tell:
 				_chip_tell=tell

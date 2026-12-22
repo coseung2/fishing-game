@@ -28,6 +28,19 @@ const OPEN_BAIL_HINT='릴이 잠겨 있어요. V 키나 릴 버튼으로 풀고 
 # Keep B's last ordinary selection while the separate N option is equipped.
 var minnow_equipped:=false
 var pulling:=false
+# Session setting, independent of drag and shared by lure and fight controls.
+var wind_percent:=100
+var wind_scale:=1.0
+var speed_until_ms:=0
+
+func adjust_wind(direction:int) -> void:
+	wind_percent=clampi(wind_percent+direction*10,50,150)
+	speed_until_ms=Time.get_ticks_msec()+1300
+
+func _wind_rate(player) -> float:
+	var fast:bool=held and not bail_open and not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SHIFT)
+	return wind_percent*.01*(1.8 if fast else 1.0)
+
 var stance:=Vector3.ZERO
 var cast_yaw:=0.0
 var span_m:=0.0
@@ -62,6 +75,17 @@ var tug_mode:=false:
 		FirstLesson.set_tug(on)
 ## The fight now on in tug mode (TugFight), or null.
 var tug=null
+const RustTug=preload('res://scripts/fishing/RustTug.gd')
+var rust_enabled:=false
+
+func native_fight() -> bool:
+	return phase=='fight' and tug is RustTug
+
+func _native_target() -> bool:
+	return rust_enabled and not tug_mode and _spot_place=='sanbit_reservoir' \
+		and _cast_rig in ['float','float_shallow','float_deep'] and _tug_cast_m>0.0 \
+		and catalog[index].get('species_id','') in RustTug.SUPPORTED \
+		and Engine.physics_ticks_per_second==60 and ClassDB.can_instantiate(&'RustFishingFight')
 ## Seed of the next tug fight; -1 draws one.
 var tug_seed:=-1
 ## Length of the next hooked fish in tug mode, for preview tools; 0 rolls it.
@@ -72,10 +96,13 @@ var _tug_wheel:=0
 var _tug_gauge:Node=null
 ## Metres the cast went out, where the fight starts.
 var _tug_cast_m:=0.0
-const TUG_LOST:={'line_break':'줄이 끊어졌어요','hook_pulled':'바늘이 빠졌어요',
+const FRAYED:='목줄이 터졌어요. 이 바늘로는 버거운 놈이었어요'
+const TUG_LOST:={'rod_break':'낚싯대가 부러졌어요','line_break':'줄이 끊어졌어요',
 	'slack_off':'줄이 느슨해져 놓쳤어요','spool_out':'스풀 줄이 다 풀렸어요'}
 
 func _ready() -> void:
+	var args:=OS.get_cmdline_user_args()
+	rust_enabled=not args.has('--classic-fight') and (DisplayServer.get_name()!='headless' or args.has('--rust-fight'))
 	if OS.get_cmdline_user_args().has('--tug-fight'):
 		tug_mode=true
 ## Optional wallet adapter. Legacy callers still pick bait the old way and
@@ -174,6 +201,31 @@ var felt:=StringName()
 ## the chosen rig unless a shop bait stood in for its lure, so the bite odds,
 ## the notice and the fight all describe the same tackle.
 var _cast_rig:=Rigs.DEFAULT
+## The hook on this rod (Hooks); free and never saved, like the rig.
+const Hooks:=preload('res://scripts/fishing/Hooks.gd')
+var hook_size:=Hooks.DEFAULT
+var _hooks_of:=0
+## How much of what lives where this cast landed takes this hook, 0 to 1.
+var suits_hook:=1.0
+
+## What the hook adds to the bite conditions. A lure wears its own. A cast that
+## met no school leaves the first hook's bites as they were before hooks.
+func _hook_condition(rig_id:String)->Dictionary:
+	if rig_id=='lure' or not catalog is Array or (hook_size==Hooks.DEFAULT and spot_conditions.get('school','')!='here'):
+		return {}
+	if _hooks_of!=catalog.size():
+		_hooks_of=catalog.size()
+		_bite_traits=Spots.merge_traits(_bite_traits,Hooks.bite_traits(catalog))
+	return {'hook':str(hook_size)}
+
+## U changes the hook while nothing is in the water.
+func set_hook(size:int)->bool:
+	if phase!='idle' or not Hooks.valid(size): return false
+	hook_size=size
+	tug_drag=mini(TugFight.DRAG_DEFAULT,Hooks.safe_drag(size))
+	notice.emit('바늘: %d호. %s' % [size,Hooks.HINTS[size]])
+	return true
+
 ## How readily each catalog row bites here and now on this bait, for telling
 ## the angler; nothing is drawn.
 func odds_now(bait_name:String)->Array:
@@ -183,6 +235,10 @@ func odds_now(bait_name:String)->Array:
 	_cast_rig=was
 	return BiteModel.odds(catalog,species_weights,bite,bite_conditions,_bite_traits)
 func _species_pool(bait_name: String, rig_id: String='') -> Array:
+	return BiteModel.pool(_species_odds(bait_name,rig_id,true))
+
+## The weight of every catalog row for this cast; hooked leaves the hook out.
+func _species_odds(bait_name: String, rig_id: String, hooked: bool) -> Array:
 	if rig_id.is_empty():
 		rig_id=rig
 	var conditions:=bite_conditions.duplicate()
@@ -195,7 +251,8 @@ func _species_pool(bait_name: String, rig_id: String='') -> Array:
 	var style:=Styles.condition(_spot_place,conditions)
 	if not style.is_empty():
 		conditions['style']=style
-	return BiteModel.pool(BiteModel.odds(catalog,species_weights,bait_name,conditions,_bite_traits))
+	if hooked: conditions.merge(_hook_condition(rig_id),true)
+	return BiteModel.odds(catalog,species_weights,bait_name,conditions,_bite_traits)
 
 ## One species for this cast, or -1 when nothing at this place takes this
 ## bait and rig. Conditions only shift odds, so with none left the draw falls
@@ -203,6 +260,23 @@ func _species_pool(bait_name: String, rig_id: String='') -> Array:
 func _draw_species(bait_name: String, rig_id: String='') -> int:
 	if rig_id.is_empty():
 		rig_id=rig
+	suits_hook=1.0
+	if not _hook_condition(rig_id).is_empty():
+		# Drawn by the weights themselves: a pool of whole shares would lift the
+		# one bite in a thousand far above its odds.
+		var free:=_species_odds(bait_name,rig_id,false)
+		var odds:=_species_odds(bait_name,rig_id,true)
+		var all:=0.0
+		var fits:=0.0
+		for i in odds.size():
+			all+=float(free[i])
+			fits+=float(odds[i])
+		if fits>0.0:
+			suits_hook=clampf(fits/all,0.0,1.0)
+			var at:=randf()*fits
+			for i in odds.size():
+				at-=float(odds[i])
+				if at<0.0: return i
 	var choices:=_species_pool(bait_name,rig_id)
 	if choices.is_empty():
 		push_warning('BiteModel: no species for bait %s, rig %s; using place and bait only' % [bait_name,rig_id])
@@ -264,12 +338,12 @@ func _unhandled_input(e: InputEvent) -> void:
 	var key:=e as InputEventKey
 	if key==null or not key.pressed or key.echo:
 		return
-	if key.physical_keycode!=KEY_Z or key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
+	if key.physical_keycode not in [KEY_Z,KEY_U] or key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
 		return
 	var host:=get_parent()
 	if host==null or host.get('screen')!='play' or phase!='idle' or (host.get('camp')!=null and host.camp.hand<0):
 		return
-	if cycle_rig():
+	if set_hook(Hooks.next(hook_size)) if key.physical_keycode==KEY_U else cycle_rig():
 		get_viewport().set_input_as_handled()
 
 ## The wheel sets the drag while a tug fight is on: up tightens, down
@@ -369,6 +443,8 @@ func _fight_data() -> Dictionary:
 	return data
 
 func release_actions():
+	wind_scale=1.0
+	_tug_wheel=0
 	held=false
 	pulling=false
 	tech.winding=false
@@ -572,9 +648,11 @@ func click(pressed,player,world):
 		appearance_seed=preload("res://scripts/data/Individual.gd").new_seed()
 		tech=preload('res://Technique.gd').new()
 		tug=null
-		if tug_mode:
+		var native:=_native_target()
+		if tug_mode or native:
 			# No strike window: the hook is set the same whenever it is pressed.
-			_begin_tug()
+			_begin_tug(player if native else null)
+			if tug==null: return
 		else:
 			tech.begin(catalog[index],timer<=.8)
 			initial=(26+power*22) if beginner else (36+power*36)
@@ -596,7 +674,7 @@ func _lure_target(from:Vector3,dir:Vector3,world)->Vector3:
 ## The lure's part of a step in the water: true once a fish has it.
 func _work_lure(dt:float,player,world)->bool:
 	var fast: bool=not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SHIFT)
-	var chance: float=spin.step(dt,held and not bail_open,player.position,world,fast)
+	var chance: float=spin.step(dt,held and not bail_open,player.position,world,fast,wind_percent*.01)
 	bob=spin.at
 	if spin.home:
 		cancel()
@@ -666,6 +744,8 @@ func _ride(_world) -> void:
 	bob=Vector3(target.x,0,target.z)+across*by.x
 	bob.y=(idle if timer<0 else lerpf(idle,.03,smoothstep(0.0,.3,timer)))+by.y
 
+## A hook that fits few of the fish about waits this much longer at most.
+const HOOK_WAIT:=.8
 func _wait_for_bite() -> float:
 	if _spot_place in Groundbait.PLACES:
 		if _cast_rig=='bottom':
@@ -683,6 +763,7 @@ func _size_reward() -> bool:
 	return not Styles.fit(_spot_place,column,id,str(bite_conditions.get('time','day'))).is_empty()
 
 func tick(dt,player,tip=null,world=null):
+	wind_scale=_wind_rate(player) if phase=='fight' or (phase=='wait' and spin!=null) else 1.0
 	timer+=dt
 	match phase:
 		'charge': power=minf(timer/1.35,power_limit())
@@ -709,6 +790,7 @@ func tick(dt,player,tip=null,world=null):
 					cancel('여기서는 이 채비에 물 물고기가 없어요')
 					return
 				index=drawn
+				timer*=1.0+HOOK_WAIT*(1.0-suits_hook)
 				spin=null
 				story=null
 				if _cast_rig=='lure' and world!=null:
@@ -757,10 +839,11 @@ func tick(dt,player,tip=null,world=null):
 			var aim=clampf(player.basis.x.dot(line.normalized())*3.0,-1.0,1.0)
 			var steer=clampf(-player.basis.z.dot(right)*3.0+(player.position-start).dot(right),-1.0,1.0)
 			var lift=pulling or (not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SPACE))
-			var yield_line=bail_open or (not lift and ((not held and tech.move=='run') or (not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SHIFT))))
+			var yield_line=bail_open or (not held and not lift and tech.move=='run')
 			var reel=tech.resolve_pull(dt,state,held and not bail_open,beginner,steer,lift,yield_line,line_delta)
+			_fray(dt)
 			var pitch=clampf(player.eye.rotation.x+tech.lift*.85,-1,1)
-			state=model.update_fight_state(state,{'time':timer,'reeling':reel,'rod_aim':aim,'rod_pitch':pitch},_fight_data(),dt)
+			state=model.update_fight_state(state,{'time':timer,'reeling':reel,'wind_scale':wind_scale,'rod_aim':aim,'rod_pitch':pitch},_fight_data(),dt)
 			# Spool progress is along the fixed cast, never a drag from the player.
 			bob=start.lerp(target,clampf(state.distance/initial,.12,1.25))+right*(float(state.fish_side)*.7+tech.offset)
 			bob.y=.02-.17*tech.dive
@@ -776,17 +859,44 @@ func tick(dt,player,tip=null,world=null):
 				'slack_lost': cancel('줄이 느슨해져 놓쳤습니다')
 	_tug_hud()
 
+## The leader's strength against the first hook's, where hooks are told apart.
+func _leader_share()->float:
+	return Hooks.LEADER[hook_size]/Hooks.LEADER[Hooks.DEFAULT] if Schools.enabled(_spot_place) else 1.0
+
+## A fish too heavy for its leader wears it as long as the line is worked hard;
+## what is left shows as the end of the tension bar. Set at the strike
+## (CatchPressure); easing off below FRAY_FROM spares it.
+const FRAY_FROM:=45.0
+func _fray(dt:float)->void:
+	var rate:float=state.get('fray',0.0)
+	if rate<=0.0: return
+	state.leader=float(state.leader)-rate*dt*clampf((float(state.tension)-FRAY_FROM)/33.0,0.0,1.0)
+	if state.leader<float(state.break_limit):
+		state.break_limit=state.leader
+		state.weakest='leader'
+
 ## A tug fight starts where the float was taken, with the cast's line out.
-func _begin_tug() -> void:
+func _begin_tug(native_player=null) -> void:
 	if tug_length_cm>0.0:
 		hooked_cm=tug_length_cm
 	var row: Dictionary=catalog[index]
 	var cm:float=hooked_cm
 	var grams:float=float(row.get('grams_per_cm3',0.0))*cm*cm*cm
-	tug=TugFight.new()
-	tug.setup(tug_seed if tug_seed>=0 else randi(),grams*.001,float(row.get('speed',1.0)),float(row.get('difficulty',24.0)),
-		str(row.get('pattern','steady')),float(_cast_loadout['line_strength']),maxf(_tug_cast_m,4.0),
+	tug=RustTug.new() if native_player!=null else TugFight.new()
+	var fight_seed:int=tug_seed if tug_seed>=0 else randi()
+	var leader:float=_leader_share()
+	if native_player!=null: tug_drag=mini(tug_drag,Hooks.safe_drag(hook_size))
+	tug.setup(fight_seed,grams*.001,float(row.get('speed',1.0)),float(row.get('difficulty',24.0)),
+		str(row.get('pattern','steady')),float(_cast_loadout['line_strength'])*leader,maxf(_tug_cast_m,4.0),
 		cast_depth_m if cast_depth_m>0.0 else 3.0,tug_drag)
+	if native_player!=null:
+		var away:=Vector3(target.x-start.x,0,target.z-start.z).normalized()
+		var offset:Vector3=native_player.global_position-start
+		var feet:=Vector2(offset.dot(away.cross(Vector3.UP)),offset.dot(away))
+		if not tug.begin_native(row.species_id,fight_seed,feet,Hooks.fray(hook_size,grams*.001)):
+			tug=null
+			cancel('채비를 초기화하지 못했어요')
+			return
 	_tug_wheel=0
 	initial=tug.line
 	state={'fish':row,'distance':tug.line,'slack':0.0,'tension':0.0,'stamina':100.0,'result':''}
@@ -807,11 +917,20 @@ func _tug_tick(dt:float,player) -> void:
 	var reel:bool=held and not bail_open
 	var notches:=_tug_wheel
 	_tug_wheel=0
-	tug.step(dt,reel,lift,notches,-aim*TugFight.ROD_SWEEP,bail_open,feet)
+	if tug is RustTug:
+		var facing:Vector3=-player.global_basis.z
+		var yaw:=atan2(facing.dot(right),facing.dot(away))
+		if not tug.advance_native(dt,reel,lift,notches,yaw,bail_open,feet,wind_scale):
+			cancel('채비 동작이 중단됐어요')
+			return
+		state['rod_curve']=tug.curve
+		state['drag_clicks']=tug.clicks
+	else:
+		tug.step(dt,reel,lift,notches,-aim*TugFight.ROD_SWEEP,bail_open,feet,wind_scale)
 	tug_drag=tug.drag_step
 	var share:float=tug.tension/maxf(tug.limit(),.01)
 	state.distance=tug.line
-	state.tension=share*92.0
+	state.tension=tug.ratio*line_limit() if tug is RustTug else share*92.0
 	state.stamina=tug.stamina*100.0
 	state.slack=tug.slack_time
 	tech.winding=reel and tug.reel_rate>.05
@@ -837,7 +956,8 @@ func _tug_tick(dt:float,player) -> void:
 		_landed_entry=entry
 		landed.emit(index,hooked_cm)
 	else:
-		cancel(TUG_LOST.get(tug.result,''))
+		var frayed:bool=tug is RustTug and tug.result=='line_break' and tug.line_wear>.05
+		cancel(FRAYED if frayed else TUG_LOST.get(tug.result,''))
 
 ## In tug mode the bottom gauge (TugGauge) draws the fight; the HUD leaves
 ## out its ring, arrow, check and cards at the bite and in the fight, and the

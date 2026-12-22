@@ -688,7 +688,7 @@ func menu(next, capture_click=false):
 			status.hide()
 		'intro','pause':
 			title.text=place_title() if next=='intro' else '잠시 쉬어 가기'
-			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 릴 버튼으로 릴 풀기 → 좌클릭을 눌렀다 떼서 던지기(Shift+좌클릭: 130%까지 파워 투척) → 착수 후 릴 잠그기\n입질: 좌클릭으로 챔질하고 감기 / 끌기와 터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질하고 당기기\nB 지렁이/새우     N 작은 물고기 미끼     Z 채비 바꾸기     X 방울·경보기 바꾸기     I 가방     J 도감     O 조과 일지\n1·2·3 낚싯대 꺼내기·내려놓기     4 의자     5 손전등     T 수족관     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
+			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 릴 버튼으로 릴 풀기 → 좌클릭을 눌렀다 떼서 던지기(Shift+좌클릭: 130%까지 파워 투척) → 착수 후 릴 잠그기\n입질: 좌클릭으로 챔질하고 감기 / 끌기와 터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 당기기 · Shift+감기: 고속 · [ ]: 감기 속도\nB 지렁이/새우     N 작은 물고기 미끼     Z 채비 바꾸기     U 바늘 크기     X 방울·경보기 바꾸기     I 가방     J 도감     O 조과 일지\n1·2·3 낚싯대 꺼내기·내려놓기     4 의자     5 손전등     T 수족관     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
 			# The controls live in Settings; the title shows the first move only.
 			hint.hide()
 		'tank':
@@ -1187,6 +1187,7 @@ func needs_lesson() -> bool:
 ## The first lesson's line for this moment, or '' when there is none.
 func lesson_text() -> String:
 	if screen!='play' or not needs_lesson(): return ''
+	if f.native_fight(): return '좌클릭 감기 · 우클릭 들기 · Shift 고속 · [ ] 속도 · 휠 드래그'
 	return FirstLesson.line(f.phase,f.bail_open,_pointer_touch,f.rig=='lure')
 
 func _refresh_lesson() -> void:
@@ -1567,6 +1568,9 @@ func _input(e):
 			KEY_M:
 				toggle_sound()
 			KEY_F: press_slot(4)
+			KEY_BRACKETLEFT,KEY_BRACKETRIGHT:
+				if not (e.ctrl_pressed or e.alt_pressed or e.meta_pressed):
+					f.adjust_wind(1 if e.physical_keycode==KEY_BRACKETRIGHT else -1)
 			KEY_X: camp.refit()
 			KEY_H:
 				if f.phase=='idle':
@@ -1841,6 +1845,9 @@ func _tackle_sounds(last:String) -> void:
 		kind=TackleSounds.SNAP
 	elif last=='fight' and f.phase=='fight':
 		kind=spool.feed(float(f.state.get('distance',0.0)))
+		if f.state.has('drag_clicks'):
+			if f.state.drag_clicks>0: kind=TackleSounds.DRAG
+			elif kind==TackleSounds.DRAG: kind=StringName()
 	elif last=='flight' and f.phase=='wait' and f.spin!=null: spool.begin(p.position.distance_to(f.bob))
 	elif last=='wait' and f.spin!=null: kind=spool.feed(p.position.distance_to(f.bob)) if f.spin.winding else StringName()
 	if f.felt!=StringName():
@@ -1861,6 +1868,7 @@ func _play_tackle(kind:StringName) -> void:
 	if player==spool_audio: player.volume_db=-14
 	if audible:
 		player.pitch_scale=randf_range(.93,1.07)
+		if kind==TackleSounds.REEL: player.pitch_scale*=sqrt(f.wind_scale)
 		player.play()
 
 ## The line running off the spool, from the float's letting go to the water:

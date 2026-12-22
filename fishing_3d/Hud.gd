@@ -121,6 +121,11 @@ func _draw():
 	var bottom=Vector2(c.x,size.y-70)
 	var phase=f.phase
 	var t=Time.get_ticks_msec()*.001
+	if Time.get_ticks_msec()<f.speed_until_ms:
+		var at:=Vector2(c.x-72,size.y-115)
+		var rate: String='감기 속도  %d%%'%f.wind_percent
+		draw_string_outline(FONT,at,rate,HORIZONTAL_ALIGNMENT_LEFT,-1,20,5,DARK)
+		draw_string(FONT,at,rate,HORIZONTAL_ALIGNMENT_LEFT,-1,20,WHITE)
 	# Everything that says what to do belongs to the first lesson. After it the
 	# water is left alone: the float tells the bite, the fish tells its run,
 	# and only the line's own tightness is shown.

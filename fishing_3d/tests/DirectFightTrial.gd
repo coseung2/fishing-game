@@ -140,6 +140,7 @@ func _cast(roll: int, after_shop := false) -> bool:
 		return false
 	_tap(KEY_V)
 	_still_water()
+	lake.f.hook_size = 5
 	seed(roll)
 	_button(LEFT, true)
 	await _ticks(52)
@@ -167,6 +168,7 @@ func _hook(roll: int) -> bool:
 	_tap(KEY_V) # Close after splash. The same physical left strike can now reel.
 	if not (await _until("play", "bite", 1000)):
 		return false
+	lake.f.hook_size = 12 # After the draw: a leader made for these fish.
 	await _ticks(6)
 	_button(LEFT, true)
 	await _ticks(1)
@@ -338,6 +340,7 @@ func _hands(after_shop := false) -> bool:
 	_button(LEFT, true)
 	if not (await _until("play", "bite", 1000)):
 		return false
+	lake.f.hook_size = 12 # After the draw: a leader made for these fish.
 	var before := _xz(lake.p.position)
 	_key(KEY_W, true, true)
 	await _ticks(8)

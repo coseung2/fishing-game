@@ -29,7 +29,7 @@ class FakeSpin extends RefCounted:
 	var at := Vector3(0, 0, 10)
 	var home := false
 	var move := "steady"
-	func step(_dt, _winding, _at, _world, _fast) -> float:
+	func step(_dt, _winding, _at, _world, _fast, _speed := 1.0) -> float:
 		return 1.0
 	func knock() -> bool: return false
 

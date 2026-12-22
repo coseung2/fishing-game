@@ -26,7 +26,6 @@ const MODES := ["run", "turn", "rest", "dive"]
 var weight := 0.0
 var pattern := ""
 var line_limit := 0.0
-var hook_limit := 0.0
 var force := 0.0
 var top_speed := 0.0
 var water := 0.0
@@ -49,11 +48,10 @@ var mode_left := 0.0
 var line := 0.0
 var tension := 0.0
 var line_wear := 0.0
-var hook_wear := 0.0
 var slack_time := 0.0
 var slip := 0.0
 var reel_rate := 0.0
-## "" while the fish is on, then landed, line_break, hook_pulled,
+## "" while the fish is on, then landed, line_break,
 ## slack_off or spool_out.
 var result := ""
 var time := 0.0
@@ -70,7 +68,6 @@ func setup(seed_value: int, weight_kg: float, speed: float, difficulty: float, k
 	weight = w
 	pattern = kind
 	line_limit = line_strength * 0.03
-	hook_limit = minf(5.0, 1.3 + 0.9 * w)
 	force = 0.15 + 1.1 * pow(w, 0.85) * (0.8 + 0.4 * speed)
 	top_speed = 0.9 + 0.9 * speed + 0.5 * pow(w, 0.3)
 	water = force / top_speed
@@ -92,7 +89,6 @@ func setup(seed_value: int, weight_kg: float, speed: float, difficulty: float, k
 	line = _path() - 0.15
 	tension = 0.0
 	line_wear = 0.0
-	hook_wear = 0.0
 	slack_time = 0.0
 	slip = 0.0
 	reel_rate = 0.0
@@ -128,17 +124,18 @@ func drag_now() -> float:
 	return drag() * (1.0 + 0.6 * smoothstep(0.55, 1.0, heat))
 
 
-## The load the weakest link of the tackle can take.
+## The load the tackle can take. The hook never pulls out: its size says who
+## bites (Hooks), not who gets away.
 func limit() -> float:
-	return minf(line_limit, hook_limit)
+	return line_limit
 
 
 func weakest() -> String:
-	return "line" if line_limit <= hook_limit else "hook"
+	return "line"
 
 
 func overload() -> float:
-	return maxf(line_wear, hook_wear)
+	return line_wear
 
 
 func _tip_height() -> float:
@@ -226,7 +223,7 @@ func _effort() -> float:
 ## feet: actual collision-resolved walk displacement (right, forward).
 ## free_spool: the bail is open, so the spool gives line at almost no load.
 func step(dt: float, reel: bool, lift: bool, drag_delta: int, sweep: float, free_spool: bool = false,
-		feet: Vector2 = Vector2.ZERO) -> void:
+		feet: Vector2 = Vector2.ZERO, wind_scale := 1.0) -> void:
 	if not result.is_empty():
 		return
 	time += dt
@@ -281,7 +278,7 @@ func step(dt: float, reel: bool, lift: bool, drag_delta: int, sweep: float, free
 	pull = k * maxf(0.0, path - line)
 	reel_rate = 0.0
 	if reel and not free_spool:
-		reel_rate = REEL_SPEED * clampf((held - pull) / (0.3 * held + 0.05), 0.0, 1.0)
+		reel_rate = REEL_SPEED * wind_scale * clampf((held - pull) / (0.3 * held + 0.05), 0.0, 1.0)
 		line = maxf(0.5, line - reel_rate * dt)
 	tension = k * maxf(0.0, path - line)
 	peak = maxf(peak, tension)
@@ -295,18 +292,15 @@ func step(dt: float, reel: bool, lift: bool, drag_delta: int, sweep: float, free
 		rest = 0.025 * (1.0 - tension / (0.15 * force)) * (1.0 if mode == "rest" else 0.4)
 	stamina = clampf(stamina + (rest - drain / endurance) * dt, 0.0, 1.0)
 
-	# Each link wears while it is held near or over what it can take.
+	# The line wears while it is held near or over what it can take.
 	line_wear = _wear(line_wear, tension / line_limit, dt)
-	hook_wear = _wear(hook_wear, tension / hook_limit, dt)
 	if tension < SLACK_TAUT:
 		slack_time += dt * (1.0 + 0.5 * clampf(line - path, 0.0, 4.0))
 	else:
 		slack_time = maxf(0.0, slack_time - 2.0 * dt)
 
 	if line_wear >= 1.0 or tension >= 1.3 * line_limit:
-		result = "line_break" if line_limit <= hook_limit or line_wear >= hook_wear else "hook_pulled"
-	elif hook_wear >= 1.0 or tension >= 1.3 * hook_limit:
-		result = "hook_pulled"
+		result = "line_break"
 	elif line >= SPOOL:
 		result = "spool_out"
 	elif slack_time >= SLACK_LIMIT:

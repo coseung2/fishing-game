@@ -1,6 +1,6 @@
 extends SceneTree
 ## CI: (?m)^TUG_FIGHT_TRIAL: [1-9]\d* checks, 0 failures$
-## CI: (?m)^TUG_GAME overload=(line_break|hook_pulled) landed=0 hud=restored$
+## CI: (?m)^TUG_GAME overload=line_break landed=0 hud=restored$
 ## CI: (?m)^TUG_STANCE_MATRIX: 5 actual input runs, same 52cm carp/seed=2$
 ## The tug fight experiment (Angling.tug_mode, scripts/fishing/TugFight.gd).
 ## First the pure model on fixed seeds, a small fish (붕어 24 cm) and a big
@@ -92,14 +92,14 @@ func model_checks() -> void:
 						check(f.result == "landed" and f.time >= lo and f.time <= hi, tag + " (A lands in time)")
 						check(f.peak < f.limit(), tag + " (A stays under the weakest link)")
 					"B":
-						check(f.result in ["line_break", "hook_pulled"] and f.peak >= 0.9 * f.limit(), tag + " (B overloads)")
+						check(f.result == "line_break" and f.peak >= 0.9 * f.limit(), tag + " (B overloads)")
 					_:
 						check(f.result in ["slack_off", "spool_out"], tag + " (neglect loses the fish)")
 			if kind == "C2":
 				check(outcomes.has("slack_off"), name + " C2 loses at least one fish to a loose line")
 			if kind == "C1" and name == "big":
 				check(outcomes.has("spool_out"), "big C1 empties the spool at least once")
-	check(seen.has("landed") and seen.has("line_break") and seen.has("hook_pulled")
+	check(seen.has("landed") and seen.has("line_break")
 		and seen.has("slack_off") and seen.has("spool_out"), "every ending is told apart: %s" % [seen.keys()])
 
 	# Near landing, the feet, not a swept rod, define the landing circle.
@@ -443,7 +443,7 @@ func game_checks(path: String) -> Array:
 		if f != null:
 			overload = f.result
 			told = lake.message.text
-			check(f.result in ["line_break", "hook_pulled"] and lake.f.phase == "idle"
+			check(f.result == "line_break" and lake.f.phase == "idle"
 				and lake.pending.is_empty(), "over-reeling overloads in the lake (%s)" % f.result)
 			check(told == lake.f.TUG_LOST.get(f.result, "?"), "short message for the loss: " + told)
 	await _ticks(2)

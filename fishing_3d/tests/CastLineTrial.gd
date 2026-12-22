@@ -344,6 +344,8 @@ func run() -> void:
 	lake.set_process(false)
 	lake.landing.set_process(false)
 	await process_frame
+	# Schools and the hook lean the draw and the wait (HooksTrial); here the cast alone is measured.
+	lake.f.schools.stations.clear()
 	mouse(true)
 	mouse(false)
 	check(lake.screen == "play" and lake.f.phase == "idle", "stock enter does not cast")
