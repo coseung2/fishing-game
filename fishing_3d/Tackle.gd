@@ -301,8 +301,15 @@ func update_gear(f, dt := 0.0):
 			var pull_: float = (.13 + .012 * sin(spin.turned * 1.3)) if spin.winding else .03
 			# The rod swept up and back with the lure on it.
 			rod.rotation.x += spin.drawn * .62
-			nod = lerpf(nod, pull_ + spin.drawn * .30, 1.0 - exp(-dt * 16.0)) if dt > 0.0 else pull_
+			pull_ += spin.drawn * .30 + spin.tapped() * .38
+			nod = lerpf(nod, pull_, 1.0 - exp(-dt * (40.0 if spin.knocked < .4 else 16.0))) if dt > 0.0 else pull_
 			if dt > 0.0 and spin.winding: reel.wind(dt)
+		elif spin != null and f.phase == 'bite':
+			# It has it: the tip is hauled down and the crank all but stops.
+			rod.rotation.x += spin.drawn * .62
+			var hauled := .56 + .07 * sin(f.timer * 37.0)
+			nod = lerpf(nod, hauled, 1.0 - exp(-dt * 34.0)) if dt > 0.0 else hauled
+			if dt > 0.0 and f.held: reel.wind(dt * .22)
 		bend=_no_further(nod,f.bob)
 	if f.phase=='flight':
 		cast_heading=((f.target-f.start)*Vector3(1,0,1)).normalized()

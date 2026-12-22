@@ -129,7 +129,13 @@ var _last_spot:=''
 var _tipped_places:={}
 ## The lure in the water (Spinning), null for every other rig and until it lands.
 const Spinning=preload('res://scripts/fishing/Spinning.gd')
+## A line being wound sets the hook this long after the take (s): time for it
+## to be felt before the fight begins.
+const TAKE_S:=.45
 var spin=null
+## What has just come up the line to the hand, for Lake to sound: a fish that
+## knocked the lure (&'tap') or took it (&'take').
+var felt:=StringName()
 ## The rig this cast actually fishes with, fixed when the line lands. It is
 ## the chosen rig unless a shop bait stood in for its lure, so the bite odds,
 ## the notice and the fight all describe the same tackle.
@@ -287,6 +293,18 @@ var cast_depth_m:=0.0
 func line_limit() -> float:
 	var limit: float=model.break_limit(_fight_data())
 	return minf(limit,float(state.get('break_limit',limit)))
+
+## How tight the line is now, a fish on it or only a lure (N).
+func line_tension() -> float:
+	if phase=='fight': return float(state.get('tension',0.0))
+	return line_limit()*lure_pull() if spin!=null and phase in ['wait','bite'] else 0.0
+
+## The same for a lure, as a share of what the line holds: its own drag, a
+## fish's knock on it, and the weight that comes on when one has it.
+func lure_pull() -> float:
+	if spin==null: return 0.0
+	if phase=='bite': return lerpf(spin.load,.40+.05*sin(timer*37.0),smoothstep(0.0,.07,timer))
+	return spin.load+.17*spin.tapped()
 
 func _fight_data() -> Dictionary:
 	var data:={'rod_tier':2,'line_strength':float(_cast_loadout['line_strength']),'line_control':1.0}
@@ -473,7 +491,13 @@ func _work_lure(dt:float,player,world)->bool:
 		if drawn>=0 and 'lure' in catalog[drawn].baits: break
 		drawn=-1
 	# It has looked, and may not care for how the lure is worked or the hour.
-	if drawn<0 or randf()>=Spinning.LureMoves.likes(catalog[drawn].species_id,spin.move)*Feeding.lure_hour(catalog[drawn].species_id,str(bite_conditions.get('time',''))): return false
+	if drawn<0: return false
+	var keen: float=Spinning.LureMoves.likes(catalog[drawn].species_id,spin.move)*Feeding.lure_hour(catalog[drawn].species_id,str(bite_conditions.get('time','')))
+	if randf()>=keen:
+		# Only a knock on it: there is a fish here, and this is not how it
+		# wants the lure.
+		if keen>0.0 and spin.knock(): felt=&'tap'
+		return false
 	index=drawn
 	target=Vector3(bob.x,0,bob.z)
 	if world.has_method('disturb'): world.disturb(bob.x,bob.z,.35)
@@ -541,6 +565,7 @@ func tick(dt,player,tip=null,world=null):
 				phase='bite'
 				timer=0.0
 				drops=false
+				felt=&'take'
 		'wait':
 			bob.y=.03+sin(timer*3)*.033
 			if timer>=0:
@@ -550,7 +575,7 @@ func tick(dt,player,tip=null,world=null):
 		'bite' when spin!=null:
 			# It pulls down and away; a line being wound sets the hook itself.
 			bob=spin.at+Vector3(sin(timer*23.0)*.05,-.05-.05*sin(timer*17.0),cos(timer*19.0)*.05)
-			if held and not bail_open and timer>.30: click(true,player,world)
+			if held and not bail_open and timer>TAKE_S: click(true,player,world)
 			elif timer>(3.0 if beginner else 1.6): cancel('입질을 놓쳤습니다')
 		'bite':
 			bob.y=LaidCast.lifted(timer) if drops else -.09+sin(timer*17)*.09

@@ -79,6 +79,40 @@ func run() -> void:
 	w._fresh[0] = [0.0, Time.get_ticks_msec() - 120000]
 	check(absf(w.freshness(0) - .5) < .05, 'and comes back with rest')
 
+	# What comes up the line: the lure's own drag, a knock, and a take, each
+	# plainly more than the last; then a fish on, and only then its mark.
+	throw(a, Vector2(w.lies[2][0], w.lies[2][1]))
+	var lure = f.spin
+	for i in 40: lure.step(DT, false, a.p.position, w)
+	var hung: float = f.lure_pull()
+	for i in 40: lure.step(DT, true, a.p.position, w)
+	var wound: float = f.lure_pull()
+	for i in 40: lure.step(DT, true, a.p.position, w, true)
+	var raced: float = f.lure_pull()
+	check(hung < .03 and wound > hung + .04 and raced > wound + .03, 'a lure pulls more the faster it is wound: %.3f %.3f %.3f' % [hung, wound, raced])
+	for i in 40: lure.step(DT, true, a.p.position, w)
+	check(lure.knock() and not lure.knock(), 'a knock is not followed by another at once')
+	var jump := 0.0
+	for i in 24:
+		lure.step(DT, true, a.p.position, w)
+		jump = maxf(jump, f.lure_pull())
+	check(jump > wound + .10 and f.phase == 'wait', 'a knock makes the line jump and hooks nothing: %.3f' % jump)
+	f.phase = 'bite'
+	f.timer = 0.0
+	f.index = 0
+	for id in f.catalog.size(): if 'lure' in f.catalog[id].baits: f.index = id
+	f.held = true
+	var took := 0.0
+	var felt_for := 0
+	while f.phase == 'bite' and felt_for < 120:
+		took = maxf(took, f.lure_pull())
+		f.tick(DT, a.p, null, w)
+		felt_for += 1
+	check(took > jump + .10, 'a take outweighs a knock: %.3f' % took)
+	check(f.phase == 'fight' and felt_for * DT > .4 and felt_for * DT < .6, 'and is felt before the fight begins (%.2f s)' % (felt_for * DT))
+	f.cancel()
+	check(f.line_tension() == 0.0, 'nothing on the line once it is in')
+
 	# One that only lies there.
 	throw(a, Vector2(w.lies[2][0], w.lies[2][1]))
 	f.spin._spark = 0.0

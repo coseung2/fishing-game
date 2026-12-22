@@ -29,6 +29,7 @@ const EAGER := .42
 const HOME := 2.0
 ## A move is what the fish has just seen for this long (s).
 const SEEN := 2.6
+const BETWEEN_KNOCKS := 2.5
 
 const LureMoves := preload('res://scripts/fishing/LureMoves.gd')
 
@@ -44,6 +45,11 @@ var turned := 0.0
 ## 0 to 1: how far the rod is drawn back in a pull.
 var drawn := 0.0
 var home := false
+## What the line bears of the lure alone, as a share of what it holds: the
+## water's drag on it, more when it is wound fast or swept by the rod.
+var load := 0.0
+## Seconds since a fish last knocked it without taking it.
+var knocked := INF
 var _moving := 0.0
 var _resting := 0.0
 var _spark := 0.0
@@ -80,6 +86,22 @@ func _see(what: String) -> void:
 	_spark = {'twitch': .80, 'stop_go': .85}.get(what, 1.0)
 
 
+## A fish has had a look, given it a knock and let it be. Not again at once.
+func knock() -> bool:
+	if knocked < BETWEEN_KNOCKS: return false
+	knocked = 0.0
+	return true
+
+
+## That knock as the hand feels it, 0 to 1: two quick taps.
+func tapped() -> float:
+	var felt := 0.0
+	for tap: Array in [[0.0, 1.0], [.15, .7]]:
+		var t: float = knocked - float(tap[0])
+		if t > 0.0 and t < .16: felt = maxf(felt, float(tap[1]) * smoothstep(0.0, .025, t) * (1.0 - smoothstep(.05, .16, t)))
+	return felt
+
+
 ## One step. feet: where the angler stands. fast: the crank turned hard.
 ## Returns the chance of a take in it, before the lie and the fish are counted.
 func step(dt: float, reel: bool, feet: Vector3, world: Object, fast := false) -> float:
@@ -89,6 +111,7 @@ func step(dt: float, reel: bool, feet: Vector3, world: Object, fast := false) ->
 	way = way / maxf(left, .001)
 	bed = -float(world.call('height', at.x, at.z))
 	_since += dt
+	knocked += dt
 	if reel != winding:
 		# Starting again after a pause, or stopping: the moment they strike.
 		if (reel and _resting > .35) or (not reel and _moving > .6):
@@ -120,6 +143,9 @@ func step(dt: float, reel: bool, feet: Vector3, world: Object, fast := false) ->
 	var dead := not reel and swept <= 0.0 and at.y <= lowest + .02 and _resting > 1.4 and _since > 1.4
 	life = move_toward(life, 0.0 if dead else clampf((.40 if reel else .28) + _spark * .60, 0.0, 1.0), dt * 3.0)
 	turned += dt * ((40.0 if fast else 26.0) if reel else (30.0 if swept > 0.0 else 9.0 * float(not dead)))
+	# The blade throbs as it turns: the line is never quite still.
+	var drag := (.135 if fast else .075) + .010 * sin(turned * 1.3) if reel else .012
+	load = move_toward(load, drag + (.15 if swept > 0.0 else 0.0), dt * 1.6)
 	var moved := at - before
 	if moved.length() > .0005: heading = heading.lerp(moved.normalized(), 1.0 - exp(-dt * 9.0)).normalized()
 	home = left < HOME or bed < .07

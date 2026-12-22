@@ -31,6 +31,7 @@ class FakeSpin extends RefCounted:
 	var move := "steady"
 	func step(_dt, _winding, _at, _world, _fast) -> float:
 		return 1.0
+	func knock() -> bool: return false
 
 class FakePlayer extends Node3D:
 	var wait_for_keys := true

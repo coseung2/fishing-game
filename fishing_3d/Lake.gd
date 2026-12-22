@@ -1777,6 +1777,9 @@ func _tackle_sounds(last:String) -> void:
 		kind=spool.feed(float(f.state.get('distance',0.0)))
 	elif last=='flight' and f.phase=='wait' and f.spin!=null: spool.begin(p.position.distance_to(f.bob))
 	elif last=='wait' and f.spin!=null: kind=spool.feed(p.position.distance_to(f.bob)) if f.spin.winding else StringName()
+	if f.felt!=StringName():
+		kind=TackleSounds.TAP if f.felt==&'tap' else TackleSounds.TAKE
+		f.felt=StringName()
 	_play_tackle(kind)
 
 func _play_tackle(kind:StringName) -> void:

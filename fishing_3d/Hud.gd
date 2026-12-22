@@ -19,6 +19,8 @@ var weather_icon:=TextureRect.new()
 var _mouse_left:Texture2D=load('res://ui/art/icon_mouse_left.png')
 var _mouse_right:Texture2D=load('res://ui/art/icon_mouse_right.png')
 const FightModel=preload('res://scripts/fishing/FightModel.gd')
+var _fish:Texture2D=load('res://ui/art/icon_minnow.png')
+var _hooked_ms:=-1
 var disc:=Kit.skin('disc')
 var card_box:=Kit.skin('wood')
 var card_lit:=Kit.skin('leather',Color(1.25,1.2,1.1))
@@ -121,7 +123,7 @@ func _draw():
 	# and only the line's own tightness is shown.
 	var teach: bool=game.needs_lesson()
 	var lesson: bool=phase in ['bite','fight'] and teach
-	drawn={'phase':phase,'lesson':lesson,'cards':false,'ring_mouse':false,'words':false,'line':false}
+	drawn={'phase':phase,'lesson':lesson,'cards':false,'ring_mouse':false,'words':false,'line':false,'fish':false}
 	if phase=='idle':
 		var offered: bool=game._can_open_shop()
 		if game.expire>0:
@@ -162,7 +164,14 @@ func _draw():
 		text(at-Vector2(0,5),'%d%%'%roundi(f.power*100),24)
 		text(at+Vector2(0,18),'%.1f m'%(14+12*f.power),14)
 		return
-	if phase=='fight': tension_bar(f.state.tension,f.line_limit(),t,lesson)
+	if phase=='fight':
+		tension_bar(f.state.tension,f.line_limit(),t,lesson)
+		if _hooked_ms<0: _hooked_ms=Time.get_ticks_msec()
+		fish_mark(lesson)
+	else:
+		_hooked_ms=-1
+		# A lure's own drag, so that a knock or a take is seen as a jump in it.
+		if f.spin!=null and phase in ['wait','bite']: tension_bar(f.line_tension(),f.line_limit(),t,false,true)
 	if not teach: return
 	var marker=c
 	var cam=game.p.eye
@@ -172,7 +181,8 @@ func _draw():
 		for i in 2:
 			var v=fmod(t*.72+i*.5,1.)
 			draw_arc(marker,13+28*v,0,TAU,52,Color(WHITE,1-v),2,true)
-	if phase=='bite':
+	# Wound on, a lure sets its own hook: nothing to be told then.
+	if phase=='bite' and not (f.spin!=null and f.held):
 		var v=1-f.timer/(6. if f.beginner else 2.4)
 		var q=marker-Vector2(0,60)
 		draw_style_box(disc,Rect2(q-Vector2(32,32),Vector2(64,64)))
@@ -228,7 +238,7 @@ func _draw():
 ## pointer trembles. Words only for the lesson.
 const BAR_LONG:=440.0
 const DANGER:=.82
-func tension_bar(tension:float, limit:float, t:float, words:bool) -> void:
+func tension_bar(tension:float, limit:float, t:float, words:bool, only_lure:=false) -> void:
 	var from:=Vector2(size.x*.5-BAR_LONG*.5,size.y-52)
 	var along:=Vector2(BAR_LONG,0)
 	var pull:=clampf(tension/maxf(limit,1.0),0,1)
@@ -236,7 +246,7 @@ func tension_bar(tension:float, limit:float, t:float, words:bool) -> void:
 	var slack:=FightModel.SLACK_THRESHOLD/maxf(limit,1.0)
 	line(from-Vector2(2,0),from+along+Vector2(2,0),Color(DARK,.72),12)
 	line(from+along*DANGER,from+along,Color(RED,.42),8)
-	line(from,from+along*pull,(SUN if pull<slack else WHITE).lerp(RED,danger),8)
+	line(from,from+along*pull,(Color(WHITE,.62) if only_lure else SUN if pull<slack else WHITE).lerp(RED,danger),8)
 	line(from+along+Vector2(0,-11),from+along+Vector2(0,11),RED,3)
 	var at:=from+along*pull
 	if pull>DANGER: at.x+=sin(t*80.0)*1.4
@@ -251,11 +261,25 @@ func tension_bar(tension:float, limit:float, t:float, words:bool) -> void:
 			draw_string(FONT,spot,said,HORIZONTAL_ALIGNMENT_LEFT,-1,18,RED if zone[0]>.9 else WHITE)
 	drawn["line"]=true
 
+## A fish on the hook, and nothing of which or how large: a small picture over
+## the bar's left end for as long as it stays on. It comes after the knock and
+## the needle's jump, so a watchful hand knows first.
+func fish_mark(clear_of_words:bool) -> void:
+	var since:=(Time.get_ticks_msec()-_hooked_ms)*.001
+	var grown:=smoothstep(0.0,.16,since)
+	var wide:=48.0*(.6+.4*grown+.12*sin(PI*clampf(since/.32,0,1)))
+	var at:=Vector2(size.x*.5-BAR_LONG*.5+20,size.y-52-(76 if clear_of_words else 44))
+	draw_style_box(disc,Rect2(at-Vector2.ONE*wide*.5,Vector2.ONE*wide))
+	wide*=.80
+	draw_texture_rect(_fish,Rect2(at-Vector2.ONE*wide*.5,Vector2.ONE*wide),false,Color(1,1,1,grown))
+	drawn['fish']=true
+
 ## A card for each mouse button on either side of the bar, lit while that
 ## button does something. Only the first lesson shows them.
 func action_cards(bottom:Vector2, left_on:bool, right_on:bool, left_word:String, right_word:String) -> void:
 	var side:=96.0
-	var o:=bottom-Vector2(0,43)
+	# Above the row of number keys, whose last slot reaches the left card.
+	var o:=bottom-Vector2(0,133)
 	var spots:=[[Rect2(o+Vector2(-BAR_LONG*.5-side-24,0),Vector2(side,side)),_mouse_left,left_on,left_word],
 		[Rect2(o+Vector2(BAR_LONG*.5+24,0),Vector2(side,side)),_mouse_right,right_on,right_word]]
 	for spot in spots:
