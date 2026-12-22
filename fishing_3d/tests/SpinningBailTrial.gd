@@ -87,7 +87,7 @@ func _guard() -> void:
 	_tap(KEY_V)
 	_check(not f.bail_open and not button.visible and "릴" in lake.hint.text, "closed at intro")
 	_tap(KEY_ENTER)
-	_check(lake.screen == "play" and button.is_visible_in_tree() and "잠김" in button.text
+	_check(lake.screen == "play" and button.is_visible_in_tree() and "잠김" in button.accessibility_name and button.modulate.a == 1.0
 			and button.focus_mode == Control.FOCUS_NONE, "live closed control without focus")
 	_key(KEY_V, true, false, true)
 	_key(KEY_V, false)
@@ -105,17 +105,17 @@ func _guard() -> void:
 	_key(KEY_V, true, true)
 	_key(KEY_V, false)
 	_mouse(LEFT, false)
-	_check(f.bail_open and "풀림" in button.text and f.phase == "idle" and not f.held
+	_check(f.bail_open and "풀림" in button.accessibility_name and button.modulate.a < 0.6 and f.phase == "idle" and not f.held
 			and f.target == target and randi() == next, "one opening; no cast or RNG from held left")
 	_mouse(LEFT, true)
 	await _ticks(4)
 	var was_compact: bool = lake._bail_compact
 	lake._bail_compact = false
 	lake._refresh_bail()
-	var wide_ok: bool = button.text == "릴 풀림" and button.accessibility_name.begins_with(button.text)
+	var wide_ok: bool = button.text == "" and button.accessibility_name.begins_with("릴 풀림")
 	lake._bail_compact = true
 	lake._refresh_bail()
-	var compact_ok: bool = button.text == "릴 풀림" and button.accessibility_name.begins_with(button.text)
+	var compact_ok: bool = button.text == "" and button.accessibility_name.begins_with("릴 풀림")
 	lake._bail_compact = was_compact
 	lake._refresh_bail()
 	_check(f.phase == "charge" and f.power > 0.0 and wide_ok and compact_ok,

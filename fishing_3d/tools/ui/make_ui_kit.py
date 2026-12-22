@@ -3,7 +3,7 @@
 The pictures were generated with MOSS-Image-SFT (Apache 2.0) and its 4-step
 turbo LoRA (v2.0) in ComfyUI: 4 steps, cfg 1, euler/simple, prompts and seeds
 in kit_prompts.json. The originals stay in ~/Sanbit-originals/ui (p_*.png
-panels, i_*.png objects). This cuts them from their key colour, takes the
+panels, i_*.png objects, g_*.png white HUD symbols on black). This cuts them from their key colour, takes the
 key's cast off the edges, tones and scales them, and lays a soft shadow under
 the panels: ui/kit/*.webp (nine-slice, margins in ui/Kit.gd) and
 ui/art/icon_*.png.
@@ -116,7 +116,24 @@ def icon(name):
     return path
 
 
+def glyph(name):
+    """A white symbol: the picture's brightness is its shape, on a soft shade."""
+    lit = Image.open(FROM / f'g_{name}.png').convert('L')
+    lit = lit.crop(lit.point(lambda v: 255 if v > 90 else 0).getbbox())
+    k = (ICON - 20) / max(lit.size)
+    lit = lit.resize((round(lit.width * k), round(lit.height * k)), Image.LANCZOS)
+    page = Image.new('L', (ICON, ICON))
+    page.paste(lit, ((ICON - lit.width) // 2, (ICON - lit.height) // 2))
+    a = np.clip(np.asarray(page) / 255 * 1.2 - .1, 0, 1)
+    shade = np.asarray(Image.fromarray((a * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(5))) / 255 * .6
+    alpha = a + shade * (1 - a)
+    rgb = np.repeat((a / np.maximum(alpha, 1e-3))[..., None], 3, -1)
+    path = ROOT / f'ui/art/icon_{name}.png'
+    Image.fromarray((np.dstack([rgb, alpha]) * 255 + .5).astype(np.uint8)).save(path, optimize=True)
+    return path
+
+
 if __name__ == '__main__':
-    for name in sys.argv[1:] or [*PANELS, *SPEC['icons']]:
-        path = panel(name) if name in PANELS else icon(name)
+    for name in sys.argv[1:] or [*PANELS, *SPEC['icons'], *SPEC['glyphs']]:
+        path = panel(name) if name in PANELS else glyph(name) if name in SPEC['glyphs'] else icon(name)
         print(f'{path.name:22s} {path.stat().st_size // 1024} KB')

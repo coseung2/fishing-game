@@ -43,6 +43,7 @@ var bail_control := Button.new()
 var _bail_contacts: Dictionary[Vector3i,bool] = {}
 var _closed_tap:=false
 var _bail_compact:=false
+var _bail_key: Control
 var page_prev := Button.new()
 var page_next := Button.new()
 var page_info: Label
@@ -939,19 +940,12 @@ func _setup_bail() -> void:
 	bail_control.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	bail_control.action_mode=BaseButton.ACTION_MODE_BUTTON_PRESS
 	bail_control.accessibility_live=DisplayServer.LIVE_POLITE
-	bail_control.add_theme_font_override('font',preload('res://Gowun.ttf'))
-	var bail_box: StyleBox = Kit.skin('tin')
-	bail_control.add_theme_stylebox_override('normal',bail_box)
-	bail_control.add_theme_constant_override('icon_max_width',36)
-	bail_control.add_theme_constant_override('h_separation',10)
-	bail_control.alignment=HORIZONTAL_ALIGNMENT_LEFT
-	var cap: Control = chrome.keycap('V',14)
-	bail_control.add_child(cap)
-	cap.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
-	cap.offset_left=-50
-	cap.offset_right=-20
-	cap.offset_top=-14
-	cap.offset_bottom=14
+	bail_control.add_theme_stylebox_override('normal',StyleBoxEmpty.new())
+	bail_control.icon=Kit.icon('reel')
+	bail_control.expand_icon=true
+	bail_control.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	_bail_key=chrome.keycap('V',14)
+	ui.add_child(_bail_key)
 	bail_control.pressed.connect(_toggle_bail)
 	get_viewport().size_changed.connect(_layout_bail)
 	_layout_bail()
@@ -962,7 +956,6 @@ func _layout_bail() -> void:
 	var pixels:=get_window().size
 	var ratio:=clampf(minf(float(pixels.x)/maxf(1.0,space.x),float(pixels.y)/maxf(1.0,space.y)),.25,1.0)
 	_bail_compact=ratio<.75 or space.x<1024
-	bail_control.text=''
 	if _bail_compact:
 		# Below re-lock and camera guidance, above shop, depth and fight HUD.
 		bail_control.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -970,29 +963,28 @@ func _layout_bail() -> void:
 		bail_control.offset_right=-16
 		bail_control.offset_top=maxf(120,space.y*.12+62)
 		bail_control.offset_bottom=bail_control.offset_top+clampf(48/ratio,76,180)
-		bail_control.add_theme_font_size_override('font_size',roundi(clampf(14/ratio,18,46)))
 	else:
 		bail_control.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-		bail_control.offset_left=-236
+		bail_control.offset_left=-108
 		bail_control.offset_right=-36
-		bail_control.offset_top=-152
-		bail_control.offset_bottom=-98
-		bail_control.add_theme_font_size_override('font_size',20)
+		bail_control.offset_top=-160
+		bail_control.offset_bottom=-88
 	_refresh_bail()
 
+## The reel's white symbol, always in sight: solid while it is locked and
+## winds, see-through while it is unlocked and the line runs out. (An angler
+## calls the part the bail.) The key is shown only by the first lesson.
+const REEL_UNLOCKED:=.5
 func _refresh_bail() -> void:
 	bail_control.visible=screen=='play'
+	_bail_key.visible=bail_control.visible and not _pointer_touch and needs_lesson()
 	if not bail_control.visible: return
-	# One plain state and its padlock, always in sight: locked, the reel winds;
-	# unlocked, the line runs out. (An angler calls the part the bail.)
-	var caption:='릴 풀림' if f.bail_open else '릴 잠김'
-	var said:=caption+(', 누르면 잠가요' if f.bail_open else ', 누르면 풀어요')
-	bail_control.icon=Kit.icon('unlock' if f.bail_open else 'lock')
-	bail_control.modulate.a=.6 if f.phase=='flight' else 1.0
-	if bail_control.text!=caption:
-		bail_control.text=caption
-		bail_control.accessibility_name=said
-		bail_control.add_theme_color_override('font_color',Color('92ebd9') if f.bail_open else Color('fff4dd'))
+	bail_control.modulate.a=REEL_UNLOCKED if f.bail_open else 1.0
+	if _bail_key.visible:
+		var under:=bail_control.get_rect()
+		_bail_key.position=Vector2(under.position.x-_bail_key.size.x-4,under.get_center().y-_bail_key.size.y*.5)
+	var said:='릴 풀림, 누르면 잠가요' if f.bail_open else '릴 잠김, 누르면 풀어요'
+	if bail_control.accessibility_name!=said: bail_control.accessibility_name=said
 
 func _toggle_bail() -> void:
 	if screen!='play' or pointer.mode not in ['drag','locked'] or f.phase=='flight': return
