@@ -20,6 +20,17 @@ const YEO:=[Vector3(-16,0,-34),Vector3(13,0,-40),Vector3(-31,0,-15),Vector3(27,0
 const LIGHT:=Vector3(-58,0,-4)
 ## Photoreal tier: how far loose rocks settle into the ground (part of height).
 const SEAT:=.06
+## Photoreal tier: 2K scans for the two boats' repeated flat wood, metal and
+## painted hull colours (merged into look.paint in _ready; the look has no
+## paint keys and the web tier keeps its flat materials).
+const PAINTS={
+	'f1efe8':{'scan':'green_metal_rust','scale':.8,'detail_only':true,'rough':.5,'metal':0.0},
+	'8b8f8c':{'scan':'concrete_floor_02','scale':.9,'tint':1.0},
+	'f4f2ec':{'scan':'green_metal_rust','scale':.7,'detail_only':true,'rough':.5,'metal':0.0},
+	'd9d6cc':{'scan':'green_metal_rust','scale':.8,'detail_only':true,'rough':.5,'metal':.25},
+	'2f5f9e':{'scan':'rusty_metal_02','scale':1.3,'tint':.85,'metal':0.0},
+	'b83a33':{'scan':'rusty_metal_02','scale':1.3,'tint':.85,'metal':0.0},
+}
 
 func _init():
 	super()
@@ -140,6 +151,7 @@ func _basalt_ready()->bool:
 	return scanned and not _basalt.is_empty()
 
 func _ready():
+	Props.bind_place(self,PAINTS)
 	_seed_construction(64091)
 	noise.seed=6409
 	noise.frequency=.05
@@ -200,6 +212,7 @@ func _ready():
 	ridges(Vector3(0,0,90),380,PI*.58,PI*.66,62,cone2,.35,40,27.0)
 	ridges(Vector3(0,0,60),260,PI*.12,PI*.9,24,cone3,.6,140,33.0)
 	life()
+	Props.release()
 
 ## The shelf's broken rim: jagged black rocks round its edges and front, so
 ## the flat floor the angler stands on ends in fractured lava, not a cut.

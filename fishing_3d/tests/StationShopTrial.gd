@@ -23,8 +23,6 @@ var failed := 0
 var opened := 0
 var exited := 0
 var changed := 0
-var web_buys := 0
-var web_equips: Array[String] = []
 var dir := ""
 var stage := SubViewport.new()
 var canvas := CanvasLayer.new()
@@ -177,100 +175,6 @@ func check_paid_gestures(path: String, at: Vector2, order: String) -> void:
 	check(not shop.handle_input(touch(at,9,false)) and changed==1, "Duplicate paid release charged again")
 
 
-func web_buy() -> bool:
-	web_buys += 1
-	return true
-
-
-func web_equip(line: String) -> bool:
-	web_equips.append(line)
-	return true
-
-
-func web_view(phase: String, generation := -1, owned := false, line := Catalog.STARTER_LINE,
-		unknown := false) -> Dictionary:
-	var wallet_readback := {} if generation < 0 else {"status":"ready", "generation":generation,
-		"balance":5 if owned else 29,"earned":29,"spent":24 if owned else 0,"shrimp":0,
-		"owns_reinforced":owned, "desired_bait":Catalog.WORM, "equipped_line":line,
-		"effective_loadout":Catalog.loadout(Catalog.WORM,line)}
-	return {"phase":phase,"can_activate":phase=="activation_required","can_transact":phase=="ready",
-		"wallet":wallet_readback,"cast_loadout":Catalog.loadout(Catalog.WORM,line) if phase=="ready" else Catalog.free_loadout(),
-		"shrimp_available":false,"outcome_unknown":unknown}
-
-
-func check_web_points(path: String) -> void:
-	var guarded_paths := bytes_hash(path)
-	var native_changes := changed
-	check(not shop.configure_points_port(Callable(),web_equip),"invalid ports enabled Points")
-	check(shop.configure_points_port(web_buy,web_equip),"deliberate trusted Points binding was denied")
-	check(not shop.configure_points_port(web_buy,web_equip),"an existing Points controller was replaced")
-	shop.set_wallet(wallet)
-	shop.set_writes_allowed(true)
-	shop.set_opened(true)
-	check(shop.get("_wallet")==null and hit("BuyReinforced").disabled,"Points kept a raw wallet or bypassed admission")
-	shop.set_points_view(web_view("activation_required"))
-	check("비활성" in text("StationNotice") and "이전 기록" in text("StationNotice"),
-		"Unactivated panel suggested points would appear from its menu or from prior catches")
-	var malformed := web_view("ready",6)
-	malformed["shrimp_available"]=true
-	shop.set_points_view(malformed)
-	check(hit("BuyReinforced").disabled and not hit("BuyShrimp").is_visible_in_tree(),
-		"Unexpected paid stock enabled the line-only panel")
-	var current := web_view("ready",6)
-	shop.set_points_view(current)
-	current["wallet"]["balance"]=300
-	check(text("StationBalance")=="29점" and not hit("BuyReinforced").disabled,
-		"Shared caller dictionary could change verified display")
-	hit("BuyShrimp").pressed.emit()
-	check(web_buys==0 and shop.get("_sku")=="","A hidden shrimp signal armed an order")
-	hit("BuyReinforced").pressed.emit()
-	await process_frame
-	await process_frame
-	var at:=hit("ConfirmShopPurchase").get_global_rect().get_center()
-	hit("ConfirmShopPurchase").pressed.emit()
-	check(web_buys==0 and shop.get("_sku")!="","Stock pressed signal bypassed trusted confirmation")
-	check(shop.handle_input(press(at,true)) and shop.handle_input(motion(at+Vector2(100,-60)))
-		and shop.handle_input(motion(at)) and shop.handle_input(press(at,false)) and web_buys==0,
-		"Returning drag charged at the protected web boundary")
-	check(shop.handle_input(press(at,true)) and shop.handle_input(press(at,false)) and web_buys==1,
-		"Complete physical confirmation failed to submit one no-argument purchase")
-	check("확인 중" in text("StationNotice") and "마지막 확인" in text("StationBalance")
-		and hit("BuyReinforced").disabled and not hit("StationReturn").disabled
-		and "기본 낚싯줄" in shop.get("_summary").text,"Pending panel claimed current points or trapped the player")
-	shop.set_points_view(web_view("pending",6))
-	hit("BuyReinforced").pressed.emit()
-	hit("ConfirmShopPurchase").pressed.emit()
-	shop.clear_input()
-	check(web_buys==1 and shop.get("_sku")=="","Focus or a duplicate signal resubmitted a live operation")
-	var leave_count := exited
-	shop.handle_input(key(KEY_ESCAPE))
-	check(exited==leave_count+1 and not shop.get("_opened"),"Pending Escape missed the ordinary neutral return")
-	var good := web_view("ready",7,true,Catalog.REINFORCED_LINE)
-	shop.set_points_view(good,{"kind":"buy_line","id":"bad","generation":7})
-	shop.set_opened(true)
-	check("기본 낚싯줄" in shop.get("_summary").text and web_buys==1,"Mismatched acknowledgement applied or resubmitted a purchase")
-	hit("StationReturn").pressed.emit()
-	shop.set_points_view(good,{"kind":"buy_line","id":"1".repeat(32),"generation":7})
-	check(not shop.get("_opened") and shop.get("_notice")=="","Late callback reopened or stole focus from the lake")
-	shop.set_opened(true)
-	check(text("StationBalance")=="5점" and "강화 낚싯줄" in shop.get("_summary").text,
-		"Durable confirmed line was not displayed on a new explicit visit")
-	hit("EquipStarter").pressed.emit()
-	check(web_equips.is_empty() and shop.get("_sku")!="","Equipment changed without explicit same-control review")
-	await process_frame
-	await process_frame
-	check(shop.handle_input(key(KEY_ENTER)) and shop.handle_input(key(KEY_ENTER,false,false,false))
-		and web_equips==[Catalog.STARTER_LINE],"Fresh explicit keypad control did not issue exactly one starter request")
-	shop.set_points_view(web_view("blocked",7,true,Catalog.REINFORCED_LINE,true),
-		{"kind":"equip_line","id":"2".repeat(32),"generation":7,"line":Catalog.STARTER_LINE})
-	check("결과를 알 수 없어요" in text("StationNotice") and "기본 낚싯줄" in shop.get("_summary").text
-		and "마지막 확인" in text("StationBalance") and hit("BuyReinforced").disabled,
-		"Ambiguous state exposed live line, promised debit/refund or enabled another order")
-	shop.handle_input(key(KEY_ESCAPE))
-	check(not shop.get("_opened") and web_buys==1 and web_equips.size()==1,"Unknown order trapped the shop or retried")
-	check(bytes_hash(path)==guarded_paths and changed==native_changes,"Points panel reached native wallet or loadout signal")
-
-
 func seed_shop(path: String, profile: Wallet) -> bool:
 	var abs:=ProjectSettings.globalize_path(path)
 	check(DirAccess.dir_exists_absolute(abs),"QA seed directory missing")
@@ -326,12 +230,12 @@ func run() -> void:
 	check(text("StationNotice")=="이 실행 환경에서는 상점 저장이 지원되지 않아요. 기본 장비로는 계속 낚시할 수 있어요.",
 		"Unowned export implied ordinary activation")
 	shop.set_legacy_bait_display(Catalog.SHRIMP)
-	check(shop.get("_summary").text=="무료 새우 미끼 · 기본 낚싯줄" and hit("EquipShrimp").text=="사용 중"
+	check(shop.get("_summary").text=="무료 새우 미끼 (기본 낚싯줄)" and hit("EquipShrimp").text=="사용 중"
 		and hit("EquipWorm").text=="B로 변경" and hit("BuyShrimp").disabled and hit("BuyShrimp").text=="구입 불가",
 		"Legacy shrimp display implied the wrong bait or a paid stock/purchase")
 	check(shop.get("_details")["shrimp"].text.contains("기존 무료 미끼"), "Legacy display had no clear B guidance")
 	shop.set_legacy_bait_display(Shop.LEGACY_MINNOW)
-	check(shop.get("_summary").text=="무료 작은 물고기 미끼 · 기본 낚싯줄"
+	check(shop.get("_summary").text=="무료 작은 물고기 미끼 (기본 낚싯줄)"
 		and hit("EquipWorm").text=="미사용" and hit("EquipWorm").disabled
 		and hit("EquipShrimp").text=="미사용" and hit("EquipShrimp").disabled,
 		"Legacy minnow display marked a different bait active")
@@ -339,7 +243,7 @@ func run() -> void:
 		and hit("BuyShrimp").disabled and hit("BuyReinforced").disabled,
 		"Legacy minnow gave false key guidance or enabled purchases")
 	shop.set_legacy_bait_display(Catalog.WORM)
-	check(shop.get("_summary").text=="무료 지렁이 미끼 · 기본 낚싯줄" and hit("EquipWorm").text=="사용 중",
+	check(shop.get("_summary").text=="무료 지렁이 미끼 (기본 낚싯줄)" and hit("EquipWorm").text=="사용 중",
 		"Legacy worm display disagreed with its equipped state")
 	shop.set_access_reason("blocked")
 	check(text("StationNotice").contains("기록을 지우지 말고") and not text("StationNotice").contains("지원되지"),
@@ -447,6 +351,5 @@ func run() -> void:
 	hit("StationReturn").pressed.emit()
 	hit("StationReturn").pressed.emit()
 	check(exited==2,"Two Return activations escaped the closing guard")
-	await check_web_points(path)
 	print("Station shop: %d checks, %d failures" % [total,failed])
 	quit(0 if failed==0 else 1)

@@ -1,0 +1,3 @@
+# Bob v1.0. Crank knob: Z up, mount at zero, radius/height in metres.
+grip = revolve([(0,0),(0.007,0),(0.009,0.002),(0.008,0.006),(0.010,0.012),(0.0115,0.019),(0.0115,0.025),(0.0105,0.029),(0.0085,0.031),(0.007,0.032),(0,0.032)], segs=32) | smooth(angle=55) | mat(color=(0.62,0.45,0.28), metallic=0.0, roughness=0.88)
+cap = revolve([(0,0.032),(0.0065,0.032),(0.0065,0.033),(0.0055,0.034),(0,0.034)], segs=32) | smooth(angle=40) | mat(color=(0.36,0.25,0.10), metallic=0.75, roughness=0.35)

@@ -11,6 +11,24 @@ const DOCK_Z:=15.0
 const HOUSE_Z:=33.0
 const FLOOR_Y:=2.7
 const ISLAND:=Vector3(64,0,-46)
+## Photoreal tier: 2K scans for the dock's, house's and riverboat's repeated
+## flat wood and paint colours (merged into look.paint in _ready; the web tier
+## and any key the look already names are untouched).
+const PAINTS={
+	'855841':{'scan':'weathered_brown_planks','scale':.45,'tint':.32,'rough':.87},
+	'704d3b':{'scan':'weathered_brown_planks','scale':.45,'tint':.28,'rough':.86},
+	'80543b':{'scan':'weathered_brown_planks','scale':.45,'tint':.3,'rough':.86},
+	'432e27':{'scan':'old_wood_floor','scale':.5,'tint':.22,'rough':.9},
+	'51362a':{'scan':'old_wood_floor','scale':.5,'tint':.26,'rough':.9},
+	'4c3528':{'scan':'old_wood_floor','scale':.5,'tint':.24,'rough':.9},
+	'2b2017':{'scan':'old_wood_floor','scale':.8,'detail_only':true,'rough':.85},
+	'f0e8d4':{'scan':'wood_peeling_paint_weathered','scale':.7,'detail_only':true,'rough':.72},
+	'd9a441':{'scan':'wood_peeling_paint_weathered','scale':.55,'tint':.6,'rough':.72},
+	'b8453a':{'scan':'wood_peeling_paint_weathered','scale':.55,'tint':.55,'rough':.72},
+	'f2f0ea':{'scan':'wood_peeling_paint_weathered','scale':.8,'detail_only':true,'rough':.55},
+	'2d5fa8':{'scan':'wood_peeling_paint_weathered','scale':.9,'tint':.5,'rough':.55},
+	'8c8a83':{'scan':'old_wood_floor','scale':.7,'detail_only':true,'rough':.8},
+}
 
 func _init():
 	super()
@@ -76,6 +94,7 @@ func ambience()->Dictionary:
 var _trunks:PackedVector3Array=PackedVector3Array()
 
 func _ready():
+	Props.bind_place(self,PAINTS)
 	_seed_construction(6015)
 	set_wind(Vector2(-1,.2),.22)
 	terrain()
@@ -101,6 +120,7 @@ func _ready():
 	# Photoreal tier: the nature kit along both banks (maps/photoreal/
 	# amazon_blackwater.json "kit"); nothing on the web.
 	waterside_kit()
+	Props.release()
 
 ## The ground (the river's banks, bed and sand), apart from the rest so the
 ## kit sheet (tools/scenery/place_kit_preview.gd) can build it alone.
@@ -412,8 +432,9 @@ func forest():
 	crowns(drowned,Vector3(.6,.76,.44),[0,2],'5a4535')
 	palms()
 	kapok(Vector3(-24,0,44))
-	# Light reaching down through the canopy behind the house.
-	for i in 6:
+	# Light reaching down through the canopy behind the house. Photoreal
+	# tier: the sun through the volumetric fog draws real shafts instead.
+	for i in (0 if scanned else 6):
 		var shaft=QuadMesh.new()
 		shaft.size=Vector2(5,26)
 		var o=draw_mesh(self,shaft,Vector3(-16+i*7,10,46+i%2*6),shaded('res://maps/Shaft.gdshader',{'strength':.07,'tint':Color('fff3cf')}))
@@ -455,7 +476,10 @@ func palms():
 				fronds.append(Transform3D(b.scaled(Vector3.ONE*size),crown))
 		placed+=1
 	batch(trunk,trunks,paint('6f6252',.9))
-	batch(frond,fronds,frond_m)
+	if scanned:
+		load('res://maps/photoreal/BankTrunks.gd').palm(self,fronds,1.6,4.2,30,Color('2e5a1c'),Color('7a9a36'))
+	else:
+		batch(frond,fronds,frond_m)
 
 ## Sumaúma: a kapok standing far above the canopy on great plank buttresses.
 func kapok(at:Vector3):

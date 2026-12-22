@@ -8,7 +8,7 @@ extends SceneTree
 ##   big_C2    the same carp and seed, no input at all
 ## Every button, wheel notch and step is a real input event, and each change
 ## is printed (INPUT lines), with the fight once a second (FIGHT lines) and
-## one closing FIGHT_VIDEO line. Run from fishing_3d (ci/godot_web_gate.py
+## one closing FIGHT_VIDEO line. Run from fishing_3d (ci/godot_gate.py
 ## --fight-video does this on a virtual display):
 ##   godot --audio-driver Dummy --rendering-method gl_compatibility \
 ##     --resolution 960x540 --write-movie out.avi --fixed-fps 20 \

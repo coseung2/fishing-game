@@ -1,6 +1,6 @@
 extends SceneTree
 ## CI: Map catalog: 381 checks, 0 failures
-## CI: Fuji eligibility: 27 checks, 0 failures
+## CI: Fuji eligibility: 4 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/MapCatalogTrial.gd
 ## Every place in maps/MapCatalog.gd: it builds, the angler stands on solid
@@ -16,10 +16,7 @@ var failures := 0
 const FUJI_PLACE := 'fuji_lake'
 const FUJI_BINGEO := 10
 const FUJI_ORDINARY_ROWS := [1,4,5,8,FUJI_BINGEO]
-const FUJI_LEGACY_ROWS := [1,4,5,8]
 const FUJI_ORDINARY_WEIGHTS := [0,2,0,0,3,2,0,0,2,0,1]
-const FUJI_LEGACY_WEIGHTS := [0,2,0,0,3,2,0,0,2]
-const FUJI_ZERO_WEIGHTS := [0,0,0,0,0,0,0,0,0]
 var fuji_checks := 0
 var fuji_failures := 0
 
@@ -43,7 +40,6 @@ func run() -> void:
 		directory.remove(filename)
 	DirAccess.remove_absolute(folder)
 	print('Map catalog: ', checks, ' checks, ', failures, ' failures')
-	await _protected_fuji_eligibility()
 	print('Fuji eligibility: ', fuji_checks, ' checks, ', fuji_failures, ' failures')
 	quit(0 if failures == 0 and fuji_failures == 0 else 1)
 
@@ -255,23 +251,31 @@ func fuji_check(ok: bool, description: String) -> bool:
 		printerr('FUJI_ELIGIBILITY_FAIL: ', description)
 	return ok
 
-func _picker_eligibility_line(game, ids: Array) -> String:
-	var names := PackedStringArray()
+func _picker_eligibility_line(game, ids: Array, shown_ids: Array = []) -> String:
+	if ids.is_empty():
+		return '낚이는 물고기 없음'
 	var history: Array = game.catch_view()
 	var discovered := 0
 	for id in ids:
-		names.append(String(game.f.catalog[id].name))
 		for record in history:
 			if int(record.id) == id:
 				discovered += 1
 				break
-	return '낚이는 물고기 %d / %d 발견   ·   %s' % [discovered, ids.size(), '  ·  '.join(names)]
+	var examples: Array = ids if shown_ids.is_empty() else shown_ids
+	var names := PackedStringArray()
+	for id in examples:
+		names.append(String(game.f.catalog[id].name))
+	var detail := ', '.join(names)
+	var remaining := ids.size() - examples.size()
+	if remaining > 0:
+		detail += ' 외 %d종' % remaining
+	return '낚이는 물고기   발견 %d / %d종\n%s' % [discovered, ids.size(), detail]
 
 func _ordinary_fuji_eligibility(game) -> void:
 	var catalog: Array = game.f.catalog
 	fuji_check(catalog.size() > FUJI_BINGEO and catalog[FUJI_BINGEO].species_id == 'bingeo'
 		and catalog[FUJI_BINGEO].model == 'bingeo' and catalog[FUJI_BINGEO].name == '빙어', 'existing stable Fuji ID 10')
-	fuji_check(not game._points_requested and game.f.species_weights == FUJI_ORDINARY_WEIGHTS,
+	fuji_check(game.f.species_weights == FUJI_ORDINARY_WEIGHTS,
 		'actual ordinary Angling receives the new Fuji row')
 	fuji_check(_rows(game.f._species_pool(ShopCatalog.WORM)) == FUJI_ORDINARY_ROWS,
 		'ordinary Fuji has exactly the existing four species and ID 10')
@@ -282,68 +286,6 @@ func _ordinary_fuji_eligibility(game) -> void:
 func _fuji_test_folder_empty(folder: String) -> bool:
 	var dir := DirAccess.open(folder)
 	return dir != null and dir.get_files().is_empty() and dir.get_directories().is_empty()
-
-func _fuji_protected_no_writer(game) -> bool:
-	return game._points_requested and not game._points_active and not game._game_records_allowed() \
-		and game.journal == null and game.collection == null and game._aquarium_order == null \
-		and game._shop_wallet == null and not game._shop_can_write and game.catch_view().is_empty()
-
-func _protected_fuji_eligibility() -> void:
-	if not fuji_check(not OS.has_feature('web'), 'native Points intent without browser credentials'):
-		return
-	var folder := 'user://test-fuji-eligibility-' + Crypto.new().generate_random_bytes(12).hex_encode()
-	if not fuji_check(DirAccess.make_dir_absolute(folder) == OK and _fuji_test_folder_empty(folder), 'fresh isolated protected profile'):
-		return
-	var game = load('res://Lake.tscn').instantiate()
-	var journal_path := folder.path_join('journal.json')
-	var decor_path := folder.path_join('decor.json')
-	game.save_path = journal_path
-	game.aquarium_save_path = decor_path
-	game._shop_profile_dir = folder
-	game._points_requested = true # Exercise the real native flag only, never an active wallet.
-	root.add_child(game)
-	await process_frame
-	fuji_check(game.screen == 'intro' and game.map_id == MapCatalog.DEFAULT and game.save_path == journal_path
-		and game.aquarium_save_path == decor_path and game._shop_profile_dir == folder, 'real protected-intent title and isolated data paths')
-	fuji_check(_fuji_protected_no_writer(game), 'no active Points, journal, sidecar or wallet on title')
-	var legacy := range(9)
-	fuji_check(game.f.species_weights == [1,1,1,1,1,1,1,1,1], 'protected Sanbit Angling uses precisely nine legacy weights')
-	fuji_check(_rows(game.f._species_pool(ShopCatalog.WORM)) == legacy, 'protected Sanbit can draw exactly rows 0-8')
-	fuji_check(game.picker.chosen() == MapCatalog.DEFAULT
-		and game.picker.fish.text == _picker_eligibility_line(game, legacy), 'protected Sanbit picker lists exactly nine')
-	game.choose_place(MapCatalog.index_of(FUJI_PLACE))
-	fuji_check(game.map_id == MapCatalog.DEFAULT and game.picker.chosen() == FUJI_PLACE
-		and game.picker.fish.text == _picker_eligibility_line(game, FUJI_LEGACY_ROWS),
-		'actual pending Fuji picker omits ID 10 before building the destination')
-	fuji_check(game.travel(FUJI_PLACE) and game.map_id == FUJI_PLACE, 'protected intent enters the actual Fuji scene')
-	fuji_check(game.w.species_weights() == FUJI_ORDINARY_WEIGHTS and game.f.species_weights == FUJI_LEGACY_WEIGHTS,
-		'raw Fuji row still has ID 10 while actual protected assigned weights are legacy-only')
-	fuji_check(_rows(game.f._species_pool(ShopCatalog.WORM)) == FUJI_LEGACY_ROWS,
-		'actual protected Fuji Angling draws precisely its four legacy IDs')
-	fuji_check(game.picker.chosen() == FUJI_PLACE
-		and game.picker.fish.text == _picker_eligibility_line(game, FUJI_LEGACY_ROWS), 'built Fuji picker and Angling agree')
-
-	var empty_label := _picker_eligibility_line(game, [])
-	for id: String in ['amazon_blackwater', 'open_sea', 'jeju_rocks']:
-		var from := MapCatalog.index_of(game.picker.chosen())
-		game.choose_place(MapCatalog.index_of(id) - from)
-		fuji_check(game.picker.chosen() == id and game.picker.fish.text == empty_label,
-			'protected pending venue has actual 0/0 picker label: ' + id)
-		fuji_check(game.catchable_species_weights(MapCatalog.find(id).species) == FUJI_ZERO_WEIGHTS,
-			'protected venue receives explicit zeros, never equal-odds []: ' + id)
-	# Only one of the verified zero-pool previews needs another live world.
-	fuji_check(game.travel('open_sea') and game.map_id == 'open_sea', 'one actual empty protected-pool venue builds')
-	fuji_check(game.f.species_weights == FUJI_ZERO_WEIGHTS and game.f._species_pool(ShopCatalog.WORM).is_empty(),
-		'actual OpenSea Angling gets zeros and has no eligible draw')
-	fuji_check(game.picker.chosen() == 'open_sea' and game.picker.fish.text == empty_label,
-		'actual built OpenSea picker does not turn the zero vector into all species')
-	fuji_check(_fuji_protected_no_writer(game), 'no active Points, receipt history or writer after travel')
-	game.queue_free()
-	await process_frame
-	await process_frame
-	fuji_check(_fuji_test_folder_empty(folder) and DirAccess.remove_absolute(folder) == OK,
-		'no protected journal, decor, wallet, receipts, backup or order file was made')
-
 
 ## The distinct rows in a draw pool, in order.
 func _rows(pool: Array) -> Array:

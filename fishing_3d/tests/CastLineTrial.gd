@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: (?m)^Cast line: 32 checks, 0 failures$
+## CI: (?m)^Cast line: 44 checks, 0 failures$
 ## Opt-in exact Lake trial. --headless --audio-driver Dummy --script tests/CastLineTrial.gd
 ## Use throwaway HOME/XDG paths; no engine settings, user records or force-selected fish.
 const LAKE := preload("res://Lake.tscn")
@@ -202,6 +202,41 @@ func exercise_endpoint_edges() -> void:
 	gear.update_gear(lake.f)
 	check(not line.visible and line.mesh is CylinderMesh, "idle update removes the direct edge probe")
 
+func exercise_roller() -> void:
+	var gear = lake.gear
+	var reel = gear.reel
+	var state := {'phase':'fight', 'timer':0.0, 'bob':Vector3.ZERO, 'bail_open':false,
+		'tech':{'winding':true,'grip':0.0,'side':0.0,'lift':0.0,'brake':false}, 'state':{'tension':42.0}}
+	var initial: Vector3 = reel.line_exit()
+	var attached := true
+	var in_guides: bool = gear._guide_eyes.size() == 6
+	for i in 60:
+		gear.update_gear(state, DT)
+		attached = attached and gear._last_exit.is_equal_approx(reel.line_exit())
+		for j in gear._guide_eyes.size():
+			var eye: MeshInstance3D = gear._guide_eyes[j]
+			var contact := eye.to_local(gear.rod.to_global(gear._thread_path[j+1]))
+			in_guides = in_guides and absf(contact.y) < .00001 and contact.length() <= gear._guide_limits[j]+.00001
+	check(in_guides, "winding stays inside all six guide bores")
+	check(attached and not initial.is_equal_approx(reel.line_exit()), "roller tracks winding at constant bend")
+	check(is_equal_approx(reel.turns, 1.25), "one second of winding advances crank")
+	check(is_equal_approx(reel.spool.position.z, -.006), "spool reaches forward limit at half cycle")
+	var stopped: Vector3 = reel.line_exit()
+	state.bail_open = true
+	gear.update_gear(state, DT)
+	check(is_equal_approx(reel.turns, 1.25), "open bail suppresses winding")
+	check(reel.bail.rotation.x < 0 and reel.bail.rotation.x > -1.48, "wire moves progressively")
+	for i in 10: gear.update_gear(state, DT)
+	check(reel.line_exit().is_equal_approx(Vector3(0,-.038,-.309)), "open line exits at moving lip")
+	state.bail_open = false
+	state.tech.winding = false
+	state.state.tension = 80.0
+	for i in 10: gear.update_gear(state, DT)
+	check(is_zero_approx(reel.bail.rotation.x), "wire closes on the same pivots")
+	check(stopped.is_equal_approx(reel.line_exit()), "bending alone cannot turn the roller")
+	check(is_equal_approx(reel.spool.position.z, -.006), "release holds the spool at the last stroke")
+
+
 func run() -> void:
 	if DisplayServer.get_name() != "headless":
 		printerr("Run CastLineTrial with --headless --audio-driver Dummy.")
@@ -226,10 +261,20 @@ func run() -> void:
 	await exercise_cast(81, 48123, "full cast")
 	await exercise_cancels()
 	exercise_endpoint_edges()
+	exercise_roller()
+	var old_swell: float = lake.w.swell
+	lake.w.swell = .4
+	var sample := Vector3(8.0, -.09, 13.0)
+	var wave: float = lake.w.swell_at(sample.x, sample.z)
+	var bite := {'phase':'bite', 'timer':0.0, 'bob':sample, 'bail_open':false}
+	lake.gear.update_gear(bite)
+	check(bite.bob == sample and is_equal_approx(lake.gear.bob.position.y, sample.y + wave), "visual swell preserves bite depth")
+	check(is_equal_approx(lake.gear.float_finish.get_shader_parameter('water_height'), wave), "float waterline shares the swell clock")
+	lake.w.swell = old_swell
 	check(lake.records.is_empty() and not FileAccess.file_exists(lake.save_path), "no journal written by the trial")
 	lake.free()
 	check(DirAccess.remove_absolute(folder) == OK, "empty isolated profile removed")
-	if checks != 32:
+	if checks != 44:
 		failures += 1
 		printerr("CAST_LINE_FAIL: incomplete exercise")
 	print("Cast line: %d checks, %d failures" % [checks, failures])

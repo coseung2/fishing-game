@@ -18,6 +18,13 @@ const APRON_TOP:=1.1
 const DIKE_TOP:=3.2
 
 const RockKit=preload('res://maps/RockKit.gd')
+## Photoreal tier: the two PLANK wood colours the beached rowboat uses that
+## the place's look.paint does not name yet (merged into look.paint in
+## _ready; the look's own keys and the web tier are untouched).
+const PAINTS={
+	'704d3b':{'scan':'weathered_brown_planks','scale':.45,'tint':.28,'rough':.86},
+	'936447':{'scan':'weathered_brown_planks','scale':.45,'tint':.3,'rough':.86},
+}
 
 func _init():
 	super()
@@ -105,6 +112,7 @@ func ambience()->Dictionary:
 		'birds_stream':'res://maps/audio/gulls.ogg','shore_stream':'res://maps/audio/lapping.ogg'}
 
 func _ready():
+	Props.bind_place(self,PAINTS)
 	_seed_construction(52101)
 	set_wind(Vector2(.7,.7),.45)
 	terrain()
@@ -126,7 +134,7 @@ func _ready():
 		'cloud_light':Vector3(1.0,.78,.58),'cloud_dark':Vector3(.56,.46,.52),'cover':Vector2(.28,.64),
 		'ambient':Color('d4bfa6'),'ambient_energy':.74,
 		'fog':.0045,'fog_sky':.5,'fog_color':Color('d0b394'),'sun_scatter':.3,
-		'sun_angle':Vector3(-10,168,0),'sun_color':Color('ffb877'),'sun_energy':1.15,
+		'sun_angle':Vector3(-26,168,0),'sun_color':Color('ffb877'),'sun_energy':1.15,
 		'deep':Vector3(.04,.05,.05),'shallow':Vector3(.08,.08,.075),
 		'reflect_far':Vector3(.86,.66,.48),'reflect_near':Vector3(.3,.3,.31),
 		'murk':.6,'clarity':.15,'water_size':600.0,
@@ -143,6 +151,7 @@ func _ready():
 		ridges(Vector3(0,0,0),230,PI*.12,PI*.88,30,'52604a',.55,120,7.0)
 	life()
 	waterside_kit()
+	Props.release()
 
 ## The ground, on its own so the kit sheet (tools/scenery/place_kit_preview.gd)
 ## can lay it as the game does.

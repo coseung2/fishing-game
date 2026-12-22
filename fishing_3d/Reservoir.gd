@@ -1,6 +1,6 @@
 extends 'res://maps/MapBase.gd'
 ## 산빛 저수지: the original map. Its terrain, pier, lodge and forest are unchanged.
-## Weather is local to this Reservoir, with fixed Compatibility shaders.
+## Weather is local to this Reservoir, drawn with its fixed plain-tier shaders.
 ## Fog affects the visible background, not the sky's radiance cubemap.
 enum WeatherField {
 	FOG, FOG_COLOR, FOG_SKY_AFFECT, AMBIENT, AMBIENT_ENERGY, SUN, SUN_ENERGY
@@ -82,7 +82,7 @@ func terrain():
 ## Photoreal tier: scanned forest floor and pebble bank, chosen per vertex by
 ## ground_color's alpha (1 forest floor, 0 pebbles), with the baked height AO.
 func _terrain_scan()->bool:
-	var land=scan_ground(240,1.0,'forest_leaves_02','dry_river_pebbles',.3,.34,.55)
+	var land=scan_ground(240,1.0,'forest_leaves_02','dry_river_pebbles',.3,.82,.55)
 	if land==null: return false
 	for child in land.get_children():
 		if child is StaticBody3D: child.set_meta(&"footstep_surface",&"soil")
@@ -111,19 +111,47 @@ func ground_color(x,z)->Color:
 	var bank=1.0-smoothstep(1.1,2.7,d+wob*1.0)
 	var dry=Color(.74,.80,.86)*mottle
 	var damp=1.0-smoothstep(.6,2.2,d)
-	var wet=1.0-smoothstep(-.15,.85,d)
-	var k=lerpf(1.0,.72,damp)*lerpf(1.0,.67,wet)
+	var wet=1.0-smoothstep(-.15,.42,d)
+	var k=lerpf(1.0,.86,damp)*lerpf(1.0,.72,wet)
 	if d<0.0: k*=lerpf(.44,.72,smoothstep(-5.0,0.0,d))
 	var pebble=dry*k
 	var tint=forest.lerp(pebble,clampf(bank,0.0,1.0))
 	tint=tint.lerp(trail,path*(1.0-clampf(bank,0.0,1.0)))
 	return Color(tint.r,tint.g,tint.b,clampf(1.0-maxf(bank,path),0.0,1.0))
 
+func _pier_surface() -> Material:
+	var scan := Fidelity.scan('weathered_brown_planks')
+	if scan.is_empty(): return null
+	var deck := ShaderMaterial.new()
+	deck.shader = load('res://maps/photoreal/PierTimber.gdshader')
+	deck.set_shader_parameter('wood',scan.albedo)
+	deck.set_shader_parameter('relief',scan.normal)
+	deck.set_shader_parameter('arm',scan.arm)
+	return deck
+
 func pier():
+	var deck := _pier_surface() if scanned else null
+	var bolts := []
 	solid(Vector3(0,.33,31),Vector3(3,.49,16),&"wood")
 	for j in range(64):
 		var z = 38.87-j*.25
-		box(Vector3(0,.49,z),Vector3(3,.17,.238),_build_pick(['855841','704d3b','80543b','936447']))
+		var board = box(Vector3(0,.49,z),Vector3(3,.17,.238),_build_pick(['855841','704d3b','80543b','936447']))
+		if deck != null:
+			board.material_override = deck
+			for x in [-1.27,1.27]:
+				for dz in [-.064,.064]: bolts.append(Transform3D(Basis.IDENTITY,Vector3(x,.575,z+dz)))
+	if not bolts.is_empty():
+		var head := CylinderMesh.new()
+		head.height = .003
+		head.top_radius = .009
+		head.bottom_radius = .011
+		head.radial_segments = 8
+		head.rings = 0
+		var iron := StandardMaterial3D.new()
+		iron.albedo_color = Color('554d42')
+		iron.metallic = .68
+		iron.roughness = .57
+		batch(head,bolts,iron).visibility_range_end = 16.0
 	var mossy=[]
 	for side in [-1,1]:
 		box(Vector3(side*1.27,.29,31),Vector3(.16,.25,16),'432e27')
@@ -167,22 +195,56 @@ func pier():
 		ring.radial_segments=12
 		ring.rings=1
 		batch(ring,mossy,Fidelity.scan_material('mossy_rock',2.2,Color('46543c')))
+func _wood_box(finish: Material, pos: Vector3, size: Vector3, colour: String, collision := false, surface: StringName = &"") -> void:
+	var piece = box(pos,size,colour,collision,surface)
+	if finish != null: piece.material_override = finish
+
 func lodge():
-	box(Vector3(8,.56,42),Vector3(7,.18,6),'634838',true,&"wood")
+	var glass := ShaderMaterial.new()
+	glass.shader = preload('res://maps/photoreal/LodgeGlass.gdshader')
+	var room := StandardMaterial3D.new()
+	room.albedo_color = Color('15110e')
+	room.roughness = .92
+	room.emission_enabled = true
+	room.emission = Color('8a5a30')
+	room.emission_energy_multiplier = .055
+	var lamp := StandardMaterial3D.new()
+	lamp.albedo_color = Color('ffb45f')
+	lamp.emission_enabled = true
+	lamp.emission = Color('ffb45f')
+	lamp.emission_energy_multiplier = 1.15
+	var roof := Fidelity.scan_material('grey_roof_01',.38,Color('89979b')) if scanned else null
+	var siding := Fidelity.scan_material('weathered_plank_siding',.33,Color('c6a38b')) if scanned else null
+	var timber := Fidelity.scan_material('dark_wooden_planks',.42) if scanned else null
+	var floorboards := Fidelity.scan_material('old_wood_floor',.32) if scanned else null
+	_wood_box(floorboards,Vector3(8,.56,42),Vector3(7,.18,6),'634838',true,&"wood")
 	for side in [-1,1]:
-		box(Vector3(8,2,42+side*2.94),Vector3(7,2.9,.15),'855139',true)
-		box(Vector3(4.6,2,42+side*1.99),Vector3(.2,2.9,1.98),'72422a',true)
-		box(Vector3(8+side*1.97,4.13,42),Vector3(4.46,.19,7.4),'2a383c').rotation.z = -side*.42
+		_wood_box(siding,Vector3(8,2,42+side*2.94),Vector3(7,2.9,.15),'855139',true)
+		_wood_box(siding,Vector3(4.6,2,42+side*1.99),Vector3(.2,2.9,1.98),'72422a',true)
+		var slope = box(Vector3(8+side*1.97,4.13,42),Vector3(4.46,.19,7.4),'2a383c')
+		slope.rotation.z = -side*.42
+		if roof != null: slope.material_override = roof
 		for j in range(3):
-			var p = Vector3(5.9+j*2.09,2.16,42+side*3.04)
-			box(p,Vector3(1.42,1.31,.04),'ffcf80')
+			var p = Vector3(5.9+j*2.09,2.16,42+side*3.10)
+			var pane = box(p,Vector3(1.42,1.31,.03),'ffcf80')
+			if scanned:
+				pane.material_override = glass
+				# Recessed dark room behind the glass, with one warm lamp fill.
+				box(p+Vector3(0,0,-side*.045),Vector3(1.38,1.27,.004),'15110e').material_override = room
+				box(p+Vector3(.26,-.34,-side*.038),Vector3(.2,.19,.004),'ffb45f').material_override = lamp
+				# Timber reveal closes the gap from wall face to the projecting frame.
+				_wood_box(timber,p+Vector3(0,.71,side*.015),Vector3(1.72,.1,.13),'352b28')
+				_wood_box(timber,p+Vector3(0,-.71,side*.015),Vector3(1.72,.1,.13),'352b28')
+				for k in [-1,1]:
+					_wood_box(timber,p+Vector3(k*.85,0,side*.015),Vector3(.1,1.45,.13),'352b28')
 			for k in [-1,0,1]:
-				box(p+Vector3(.72*k,0,side*.04),Vector3(.075,1.4,.08),'352b28')
-				box(p+Vector3(0,k*.65,side*.04),Vector3(1.51,.075,.08),'352b28')
-	box(Vector3(11.4,2,42),Vector3(.2,2.9,6),'6b4836',true)
-	box(Vector3(8,3.53,42),Vector3(7,.23,6),'49352d',true)
-	for j in range(9): box(Vector3(8,3.69+j*.16,42),Vector3(6.8-j*.75,.17,6),'72422a')
-	box(Vector3(9.6,1.03,42),Vector3(1.5,.85,3.2),'614535',true)
+				_wood_box(timber,p+Vector3(.72*k,0,side*.03),Vector3(.06,1.34,.06),'352b28')
+				_wood_box(timber,p+Vector3(0,k*.65,side*.03),Vector3(1.45,.06,.06),'352b28')
+	_wood_box(siding,Vector3(11.4,2,42),Vector3(.2,2.9,6),'6b4836',true)
+	_wood_box(timber,Vector3(8,3.53,42),Vector3(7,.23,6),'49352d',true)
+	for j in range(9):
+		_wood_box(siding,Vector3(8,3.69+j*.16,42),Vector3(6.8-j*.75,.17,6),'72422a')
+	_wood_box(timber,Vector3(9.6,1.03,42),Vector3(1.5,.85,3.2),'614535',true)
 	box(Vector3(9.6,1.98,42),Vector3(1.36,1.04,3.1),'326773')
 	box(Vector3(9.6,2.54,42),Vector3(1.5,.08,3.25),'ffcf80')
 	var bulb = OmniLight3D.new()
@@ -335,6 +397,8 @@ func _scan_trees():
 		if d<13.0 and (kind==1 or kind==3): kind=2 if pick<.5 else 0
 		groups[kind].append(Transform3D(Basis(Vector3.UP,rot).scaled(Vector3.ONE*h),p))
 		if d<36: solid(p+Vector3.UP*2,Vector3(.34,5,.34))
+	if ResourceLoader.exists('res://maps/photoreal/BankTrunks.gd'):
+		load('res://maps/photoreal/BankTrunks.gd').plant(self, groups)
 	var tints=[Vector3(.72,.84,.80),Vector3(.80,.86,.74),Vector3(.66,.80,.78),Vector3(.80,.86,.72)]
 	for k in 4:
 		if not groups[k].is_empty(): crowns(groups[k],tints[k],[k],'51362a')
@@ -451,9 +515,9 @@ func _atmosphere_scan():
 	weather({
 		'horizon':Vector3(.92,.55,.28),'zenith':Vector3(.08,.15,.36),
 		'cloud_light':Vector3(.92,.74,.54),'cloud_dark':Vector3(.26,.26,.40),'cover':Vector2(.38,.82),
-		'ambient':Color('9fb4cc'),'ambient_energy':.74,
+		'ambient':Color('9fb4cc'),'ambient_energy':.74,'fill':.64,
 		'fog':.0036,'fog_color':Color('b1b7bd'),'sun_scatter':.20,'fog_sky':.05,
-		'sun_angle':Vector3(-12,-62,0),'sun_color':Color('ffe4cc'),'sun_energy':1.10,
+		'sun_angle':Vector3(-26,-62,0),'sun_color':Color('ffe4cc'),'sun_energy':1.10,
 		'deep':Vector3(.028,.08,.085),'shallow':Vector3(.055,.105,.09),
 		'reflect_far':Vector3(.66,.70,.72),'reflect_near':Vector3(.38,.43,.45),
 		'murk':.9,'clarity':.8,'water_size':240.0,'shore_fade':1.1,'shore_foam':.22,
@@ -544,7 +608,7 @@ func _sanbit_weather_owns_visuals() -> bool:
 		and _weather_water.shader==_weather_water_shader and _weather_water_shader!=null
 
 func _weather_capture_origin() -> bool:
-	if not _sanbit_weather_owns_visuals() or RenderingServer.get_current_rendering_method()!="gl_compatibility":
+	if not _sanbit_weather_owns_visuals() or Fidelity.photoreal():
 		return false
 	# Read the actual component values, including setter rounding, on accepted
 	# retargets only. Never read/write or force default sky/water overrides.
@@ -598,7 +662,7 @@ func _weather_start_curve(selected: int) -> bool:
 ## Ordinary K always blends. The explicitly requested Shift+K is an exact reset.
 func cycle_sanbit_weather(reset: bool) -> String:
 	if _weather_aquarium or not _sanbit_weather_owns_visuals() \
-			or RenderingServer.get_current_rendering_method()!="gl_compatibility":
+			or Fidelity.photoreal():
 		return ""
 	if reset:
 		_weather_disarm_play_epoch()

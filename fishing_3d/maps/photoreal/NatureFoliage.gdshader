@@ -34,9 +34,19 @@ uniform float stiffness = 1.0;
 // How far a leaf flutters on its own, in metres at full gust.
 uniform float flutter = 0.0;
 
+// Split, cover limit, layer (-1 near, +1 middle, 0 ordinary foliage).
+instance uniform vec3 cover_lod = vec3(0.0);
+varying flat float coverage;
+
 void vertex() {
 	float along = clamp(VERTEX.y / max(piece_height, 0.01), 0.0, 1.0);
 	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	coverage = 1.0;
+	if (cover_lod.z != 0.0) {
+		float d = distance(root, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
+		float mid = smoothstep(cover_lod.x - 4.0, cover_lod.x + 4.0, d);
+		coverage = cover_lod.z < 0.0 ? 1.0 - mid : mid * (1.0 - smoothstep(cover_lod.y - 10.0, cover_lod.y, d));
+	}
 	float tall = piece_height * length(MODEL_MATRIX[1].xyz);
 	vec2 push = wind_push(root, TIME, stiffness) * along * along * tall * 0.22;
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -49,6 +59,13 @@ void vertex() {
 }
 
 void fragment() {
+	if (coverage < 1.0) {
+		// Interleaved gradient noise, inverted for the second mesh.
+		float noise = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));
+		if (cover_lod.z < 0.0 ? noise >= coverage : noise < 1.0 - coverage) {
+			discard;
+		}
+	}
 	vec4 c = texture(colour, UV);
 	ALBEDO = c.rgb * COLOR.rgb * tint.rgb;
 	ROUGHNESS = roughness * dot(texture(roughness_map, UV), roughness_channel);

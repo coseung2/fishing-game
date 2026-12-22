@@ -15,11 +15,11 @@ const ORDER := ["float", "float_shallow", "float_deep", "bottom", "lure"]
 ## bait: bite bait that replaces the chosen bait ("" keeps it).
 ## fight: extra FightModel data while a fish is on.
 const RIGS := {
-	"float": {"title": "찌 채비 · 기본", "column": "", "bait": "",
+	"float": {"title": "기본 찌 채비", "column": "", "bait": "",
 		"hint": "지금까지와 같은 입질이에요", "fight": {}},
-	"float_shallow": {"title": "찌 채비 · 얕게", "column": "surface", "bait": "",
+	"float_shallow": {"title": "얕은 찌 채비", "column": "surface", "bait": "",
 		"hint": "수면 가까이 노는 물고기가 잘 물어요", "fight": {"float_depth": 0.3, "min_float_depth": 0.2}},
-	"float_deep": {"title": "찌 채비 · 깊게", "column": "mid", "bait": "",
+	"float_deep": {"title": "깊은 찌 채비", "column": "mid", "bait": "",
 		"hint": "중층을 도는 물고기가 잘 물어요", "fight": {"float_depth": 0.85}},
 	"bottom": {"title": "바닥 채비", "column": "bottom", "bait": "",
 		"hint": "바닥에 붙어 사는 물고기가 잘 물어요", "fight": {"float_depth": 8.0}},

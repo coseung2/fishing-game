@@ -22,7 +22,7 @@ var beginner=true
 var held=false
 # The spinning bail is local tackle state, not a drag setting or a save field.
 var bail_open:=false
-const OPEN_BAIL_HINT='베일이 닫혀 있어요 · V 또는 베일 버튼으로 열고 던지세요'
+const OPEN_BAIL_HINT='베일이 닫혀 있어요. V 키나 베일 버튼으로 열고 던지세요'
 # Keep B's last ordinary selection while the separate N option is equipped.
 var minnow_equipped:=false
 var pulling:=false
@@ -188,8 +188,8 @@ func set_rig(id: String) -> bool:
 	var cast_rig:=_guide_rig(id,str(about.bait))
 	var here:=RigGuide.line(catalog,species_weights,cast_rig,_bite_traits,_guide_bait()) if catalog is Array else ''
 	if cast_rig!=id:
-		here=SHOP_BAIT_ON_LURE+('' if here.is_empty() else ' · '+here)
-	notice.emit('Z · %s · %s' % [about.title,about.hint if here.is_empty() else here])
+		here=SHOP_BAIT_ON_LURE+('' if here.is_empty() else '  '+here)
+	notice.emit('채비: %s. %s' % [about.title,about.hint if here.is_empty() else here])
 	return true
 
 ## The rig the next cast will most likely be fished on, as _bite_bait picks it.
@@ -293,11 +293,11 @@ func _tell_landing() -> void:
 		tip=str(Styles.STYLES[_spot_place].tip)
 		_tipped_places[_spot_place]=true
 	if swapped:
-		notice.emit(SHOP_BAIT_ON_LURE+('' if about.is_empty() else ' · '+str(about.title))+('' if tip.is_empty() else ' · '+tip))
+		notice.emit(SHOP_BAIT_ON_LURE+('' if about.is_empty() else '  '+str(about.title))+('' if tip.is_empty() else '  '+tip))
 	elif not about.is_empty():
-		notice.emit('%s · %s' % [about.title,about.hint if tip.is_empty() else tip])
+		notice.emit('%s. %s' % [about.title,about.hint if tip.is_empty() else tip])
 	elif not tip.is_empty():
-		notice.emit('%s · %s' % [Styles.STYLES[_spot_place].title,tip])
+		notice.emit('%s. %s' % [Styles.STYLES[_spot_place].title,tip])
 
 const SHOP_BAIT_ON_LURE:='상점 미끼라 이번에는 루어 대신 기본 찌로 낚아요'
 const RISE_NEWS:={'title':'물고기가 솟은 자리 근처예요','hint':'수면과 중층 물고기가 잘 물어요'}
@@ -503,7 +503,7 @@ func tick(dt,player,tip=null):
 					cancel()
 					_landed_entry=entry
 					landed.emit(index,hooked_cm)
-				'line_break': cancel('줄이 끊어졌습니다 · 장력이 높아지면 버튼을 놓으세요')
+				'line_break': cancel('줄이 끊어졌습니다. 장력이 높아지면 버튼을 놓으세요')
 				'slack_lost': cancel('줄이 느슨해져 놓쳤습니다')
 	_tug_hud()
 

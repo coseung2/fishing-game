@@ -61,7 +61,7 @@ func _run() -> void:
 	_check(book.count() == 1 and is_equal_approx(book.best("carp").cm, 30.0) and book.best("carp").place == "sanbit_reservoir", "the best carp is kept with its place")
 	_check(is_equal_approx(book.best_at("sanbit_reservoir", "carp"), 30.0) and book.best_at("solgae_bend", "carp") == 0.0, "the best carp is kept per place")
 	_check(FileAccess.file_exists(path) and not FileAccess.file_exists(path + ".bak") and not FileAccess.file_exists(path + ".tmp"), "the first write leaves one file and no stage")
-	_check(CatchLog.news(first, "잉어", 30.0) == "기록 · 잉어 첫 조과 30.0cm", "a first catch is told")
+	_check(CatchLog.news(first, "잉어", 30.0) == "기록: 잉어 첫 조과 30.0cm", "a first catch is told")
 
 	# A smaller carp in the same way teaches nothing and is no record.
 	var smaller := book.add({"species": "carp", "cm": 25.0, "place": "sanbit_reservoir", "spot": "drop_off", "rig": "bottom", "bait": "worm"})
@@ -72,16 +72,16 @@ func _run() -> void:
 	# A longer carp on another bait.
 	var longer := book.add({"species": "carp", "cm": 41.5, "place": "sanbit_reservoir", "spot": "drop_off", "rig": "bottom", "bait": "shrimp"})
 	_check(longer.error == OK and longer.best and longer.place_best and is_equal_approx(longer.previous_cm, 30.0) and longer.learned == ["bait"], "a longer carp is a record and teaches its bait")
-	_check(CatchLog.news(longer, "잉어", 41.5) == "기록 · 잉어 개인 최고 41.5cm (이전 30.0cm)", "a record is told with the earlier best")
+	_check(CatchLog.news(longer, "잉어", 41.5) == "기록: 잉어 개인 최고 41.5cm (이전 30.0cm)", "a record is told with the earlier best")
 
 	# A carp at a new place: shorter than the best, the best of that place.
 	var elsewhere := book.add({"species": "carp", "cm": 33.0, "place": "solgae_bend", "spot": "open", "rig": "float", "bait": "worm"})
 	_check(elsewhere.error == OK and not elsewhere.best and elsewhere.place_best and elsewhere.learned == ["place", "spot", "rig"], "a carp at a new place is that place's best")
-	_check(CatchLog.news(elsewhere, "잉어", 33.0) == "기록 · 여기서 잡은 잉어 중 가장 커요 33.0cm", "a place's best is told")
+	_check(CatchLog.news(elsewhere, "잉어", 33.0) == "기록: 여기서 잡은 잉어 중 가장 커요 33.0cm", "a place's best is told")
 	var again := book.add({"species": "carp", "cm": 20.0, "place": "solgae_bend", "spot": "open", "rig": "float", "bait": "minnow"})
-	_check(CatchLog.news(again, "잉어", 20.0) == "기록 · 잉어가 무는 미끼를 새로 알았어요", "a newly learned condition is told")
+	_check(CatchLog.news(again, "잉어", 20.0) == "기록: 잉어가 무는 미끼를 새로 알았어요", "a newly learned condition is told")
 	var two := {"error": OK, "learned": ["spot", "rig"]}
-	_check(CatchLog.news(two, "꺽지", 12.0) == "기록 · 꺽지가 무는 자리·채비를 새로 알았어요", "two learned conditions are told together")
+	_check(CatchLog.news(two, "꺽지", 12.0) == "기록: 꺽지가 무는 자리와 채비를 새로 알았어요", "two learned conditions are told together")
 	_check(CatchLog.news({"error": ERR_BUSY}, "잉어", 20.0) == CatchLog.SAVE_FAILED, "a failed write is told")
 	_check(book.learned("carp") == {"place": ["sanbit_reservoir", "solgae_bend"], "spot": ["drop_off", "open"], "rig": ["bottom", "float"], "bait": ["worm", "shrimp", "minnow"]}, "learned conditions keep the order first seen")
 
@@ -166,8 +166,8 @@ func _run() -> void:
 	var fresh_path := folder.path_join("angler.json")
 	actor.catch_log = CatchLog.new(fresh_path)
 	actor._log_catch(entry)
-	_check(notices.size() == 2 and notices[0] == "기록 · %s 첫 조과 24.0cm" % carp_name, "Angling tells the first crucian carp: %s" % str(notices))
-	_check(notices.size() == 2 and notices[1] == "의뢰 완료 · 붕어 한 마리 낚기", "the request it finished follows the record's line")
+	_check(notices.size() == 2 and notices[0] == "기록: %s 첫 조과 24.0cm" % carp_name, "Angling tells the first crucian carp: %s" % str(notices))
+	_check(notices.size() == 2 and notices[1] == "의뢰 완료: 붕어 한 마리 낚기", "the request it finished follows the record's line")
 	actor._log_catch(entry)
 	_check(notices.size() == 2, "the same catch again is no news")
 	_check(actor.catch_log.count() == 2 and CatchLog.new(fresh_path).count() == 2, "Angling's catches reach the file")

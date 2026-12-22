@@ -354,8 +354,6 @@ func _confirm() -> void:
 		return
 	var action := "놓았어요." if _tool == Tool.PLACE else ("옮겼어요." if _tool == Tool.MOVE else "뺐어요.")
 	_toast = "%s: %s" % [label, action]
-	if OS.has_feature("web") and not OS.is_userfs_persistent():
-		_toast += " 창을 닫으면 사라질 수 있어요."
 	_tool = Tool.PICK_REMOVE if _tool == Tool.REMOVE else (Tool.PICK_MOVE if _tool == Tool.MOVE else Tool.PLACE)
 	_selection = 0
 	_sync_visible()
