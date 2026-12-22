@@ -138,7 +138,7 @@ func resolve_pull(dt,state,held,assisted,steer,raise_rod,slip,line_delta=0.0):
 	state.distance=maxf(.05,state.distance+(lost*force-gain)*dt)
 	# Apply displacement once, not per second or repeatedly while held.
 	var stroke=15.0*(lift-old_lift)+12.0*line_delta
-	state.tension=clampf(state.tension+stroke+(load-(0 if reel else 15))*dt,0,125)
+	state.tension=clampf(state.tension+stroke+(load-(0 if reel else 15))*dt,0,FightModel.TOP_TENSION)
 	if assisted and (held or correct or raise_rod):
 		var ceiling:=78.0+maxf(0.0,strain-.65)*(12.0+pressure*4.0)
 		state.tension=clampf(state.tension,24,ceiling)

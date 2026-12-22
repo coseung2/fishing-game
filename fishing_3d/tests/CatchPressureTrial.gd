@@ -40,8 +40,22 @@ func _run():
 		var limits=Pressure.ratings(row[0],row[1])
 		var part=Pressure.weakest(limits)
 		if part!=row[2]: quit(6); return
-		var snap={'fish':rod.catalog[0],'distance':20.0,'tension':124.0,'weakest':part,'break_limit':limits[part]}
-		var result=rod.model.update_fight_state(snap,{'time':0.0},{'rod_tier':2,'line_strength':row[1]},1.0/60)
-		if result.get('broken_part')!=part or result.result!='line_break': quit(7); return
+		# Past its limit a part holds a while (a rod .25 s, the rest 1.5 s), past 1.25 times it not at all.
+		var data={'rod_tier':2,'line_strength':row[1]}
+		var holds=15 if part=='rod' else 90
+		var result={'fish':rod.catalog[0],'distance':20.0,'weakest':part,'break_limit':limits[part]}
+		var ticks=0
+		while ticks<120 and result.get('result','')=='':
+			result.tension=limits[part]*1.1
+			result=rod.model.update_fight_state(result,{'time':0.0},data,1.0/60)
+			ticks+=1
+		if result.get('broken_part')!=part or result.result!='line_break' or absi(ticks-holds)>1: quit(7); return
+		var snap={'fish':rod.catalog[0],'distance':20.0,'tension':limits[part]*1.35,'weakest':part,'break_limit':limits[part]}
+		if rod.model.update_fight_state(snap,{'time':0.0},data,1.0/60).result!='line_break': quit(8); return
+		snap.tension=limits[part]*1.1
+		snap.over=.2
+		snap=rod.model.update_fight_state(snap,{'time':0.0},data,.01)
+		snap.tension=limits[part]*.5
+		if rod.model.update_fight_state(snap,{'time':0.0},data,1.0/60).over>=.2: quit(9); return
 	print('CATCH_PRESSURE_OK')
 	quit()
