@@ -636,6 +636,8 @@ func menu(next, capture_click=false):
 	status.text='물빛 산책     /     '+place_title()
 	title.anchor_top=.49
 	title.offset_top=0
+	title.anchor_left=.066
+	hint.anchor_left=.07
 	title.add_theme_font_size_override('font_size',66)
 	hint.anchor_top=.66
 	hint.offset_top=0
@@ -663,8 +665,13 @@ func menu(next, capture_click=false):
 			status.hide()
 			fish_book.open()
 		'bag':
-			title.anchor_top=.14
-			hint.anchor_top=.32
+			# Inside the board's frame, the page buttons on their own line below.
+			title.anchor_left=.085
+			title.anchor_top=.17
+			title.add_theme_font_size_override('font_size',40)
+			hint.anchor_left=.085
+			hint.anchor_top=.265
+			hint.add_theme_font_size_override('font_size',20)
 			_render_library()
 		'log':
 			title.hide()
@@ -784,7 +791,7 @@ func _render_library() -> void:
 		rows+='%s     %d마리     최대 %.1f cm\n'%[f.catalog[i].name,count,longest]
 	hint.text=rows
 	if pages>1:
-		hint.text+='\n%d / %d 페이지   좌우 방향키나 PageUp/PageDown으로 페이지 이동   클릭해서 돌아가기' % [_library_page+1,pages]
+		hint.text+='\n%d / %d 페이지   좌우 방향키로 넘기기   클릭해서 돌아가기' % [_library_page+1,pages]
 	else:
 		hint.text+='\n클릭해서 돌아가기'
 	_refresh_page_controls(pages)
@@ -831,8 +838,8 @@ func _setup_page_controls() -> void:
 	_style_library_button(page_next,'다음 페이지',70,250)
 	page_info=label(20,.5,1.0,120,44)
 	page_info.name='PageInfo'
-	page_info.anchor_left=.5
-	page_info.anchor_right=.5
+	page_info.anchor_left=.3755
+	page_info.anchor_right=.3755
 	page_info.anchor_top=1.0
 	page_info.anchor_bottom=1.0
 	page_info.offset_left=-60
@@ -848,8 +855,8 @@ func _setup_page_controls() -> void:
 
 func _style_library_button(button: Button, text: String, left: float, right: float) -> void:
 	ui.add_child(button)
-	button.anchor_left=.5
-	button.anchor_right=.5
+	button.anchor_left=.3755 # The middle of the board.
+	button.anchor_right=.3755
 	button.anchor_top=1.0
 	button.anchor_bottom=1.0
 	button.offset_left=left

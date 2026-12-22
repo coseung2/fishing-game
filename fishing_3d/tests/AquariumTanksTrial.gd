@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: (?m)^AQUARIUM_TANKS_TRIAL: 66 checks, 0 failures$
+## CI: (?m)^AQUARIUM_TANKS_TRIAL: 68 checks, 0 failures$
 ## The row of tanks: which fish lives where, what is written, and moving
 ## through them with keys, wheel, drag and buttons. Real Lake, throwaway saves.
 const Tanks := preload("res://scripts/aquarium/AquariumTanks.gd")

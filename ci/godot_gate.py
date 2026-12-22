@@ -372,7 +372,7 @@ def verify(work, shaders=False, look=None):
     if not (project / DECOR_NOTICE).is_file():
         raise SystemExit(f"Missing aquarium backup notice test: {DECOR_NOTICE}")
     notice_home = work / "aquarium-read-only-qa-gate"
-    for phase, checks in (("seed", 56), ("reopen", 52)):
+    for phase, checks in (("seed", 58), ("reopen", 54)):
         run("--script", DECOR_NOTICE, "--", phase, notice_home / "godot/app_userdata/Evening Angler",
             marker=rf"(?m)^AQUARIUM_DECOR_BACKUP_NOTICE {phase} pid=\d+ checks={checks} failures=0 ",
             env={**env, "XDG_DATA_HOME": str(notice_home)})

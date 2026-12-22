@@ -561,7 +561,7 @@ func _build_ui(existing: CanvasLayer) -> void:
 	_panel = PanelContainer.new()
 	_panel.position = Vector2(20,202)
 	_panel.custom_minimum_size.x = 360
-	_panel.add_theme_stylebox_override(&"panel",Kit.roomy("board",Vector2(30,24)))
+	_panel.add_theme_stylebox_override(&"panel",Kit.skin("hide"))
 	_ui.add_child(_panel)
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override(&"separation",7)
