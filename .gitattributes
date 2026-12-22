@@ -20,3 +20,8 @@ fishing_3d/assets/photoreal/*_dem.bin filter=lfs diff=lfs merge=lfs -text
 *.md text eol=lf
 *.py text eol=lf
 fishing_3d/assets/photoreal/nature/*.glb filter=lfs diff=lfs merge=lfs -text
+fishing_3d/assets/photoreal/trees/*.glb filter=lfs diff=lfs merge=lfs -text
+fishing_3d/assets/photoreal/understory/*.glb filter=lfs diff=lfs merge=lfs -text
+fishing_3d/assets/photoreal/life/*.glb filter=lfs diff=lfs merge=lfs -text
+fishing_3d/assets/photoreal/lodge/*.glb filter=lfs diff=lfs merge=lfs -text
+fishing_3d/maps/baked/*.bin filter=lfs diff=lfs merge=lfs -text

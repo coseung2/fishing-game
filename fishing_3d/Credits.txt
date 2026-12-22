@@ -56,6 +56,9 @@ https://polyhaven.com/a/plastic_monobloc_chair_01
 https://polyhaven.com/a/pot_enamel_01
 https://polyhaven.com/a/rock_07
 https://polyhaven.com/a/rock_09
+https://polyhaven.com/a/namaqualand_stones_01
+https://polyhaven.com/a/namaqualand_rocks_01
+https://polyhaven.com/a/forest_ground_04
 https://polyhaven.com/a/rock_moss_set_01
 https://polyhaven.com/a/rock_moss_set_02
 https://polyhaven.com/a/root_cluster_01
@@ -199,3 +202,64 @@ https://polyhaven.com/a/bark_brown_02
 https://polyhaven.com/a/grass_medium_02
 https://polyhaven.com/a/fern_02
 https://ambientcg.com/a/LeafSet016
+Sanbit Reservoir fallen leaves, CC0 1.0: ambientCG LeafSet008, LeafSet012, LeafSet028
+https://ambientcg.com/a/LeafSet008
+https://ambientcg.com/a/LeafSet012
+https://ambientcg.com/a/LeafSet028
+Sanbit Reservoir trees, undergrowth, deadwood and rocks (photoreal tier), CC0 1.0: Poly Haven
+grass_medium_02 and fern_02 (above) and
+https://polyhaven.com/a/fir_tree_01
+https://polyhaven.com/a/pine_sapling_medium
+https://polyhaven.com/a/tree_small_02
+https://polyhaven.com/a/island_tree_01
+https://polyhaven.com/a/shrub_01
+https://polyhaven.com/a/shrub_02
+https://polyhaven.com/a/shrub_03
+https://polyhaven.com/a/weed_plant_02
+https://polyhaven.com/a/tree_stump_01
+https://polyhaven.com/a/tree_stump_02
+https://polyhaven.com/a/root_cluster_01
+https://polyhaven.com/a/dry_branches_medium_01
+https://polyhaven.com/a/namaqualand_boulder_04
+https://polyhaven.com/a/namaqualand_boulder_06
+https://polyhaven.com/a/rock_moss_set_01
+https://polyhaven.com/a/rock_moss_set_02
+Sanbit Reservoir hills: simulated erosion, made for this project (tools/scenery/hills_bake.py)
+https://polyhaven.com/a/forest_leaves_03 (forest floor, CC0 1.0)
+Weeds and moss (assets/photoreal/understory/weed_*.glb): baked with WeedsJS 0.24.1, MIT, Copyright (c) 2026 maxliebscher
+https://github.com/maxliebscher/WeedsJS
+Fry, carp, darters, skaters, floating leaves and the lodge door (assets/photoreal/life): made here, tools/scenery/life/creatures.py (the fish from this project's own models)
+The keeper's log cabin (assets/photoreal/lodge/lodge.glb): made here, tools/scenery/lodge/make_lodge.py, dressed in the Poly Haven scans listed in this file
+Weather (maps/photoreal/WeatherLook.gd): the single-state idea after AllWeatherJS, MIT, Copyright (c) 2026 maxliebscher; no code of it is used
+https://github.com/maxliebscher/AllWeatherJS
+
+Reservoir recordings (maps/audio/reservoir_*, *_frog*, frog_plop*, woodpecker*, eagle_owl*, tit*, heron*, dock_creak*), cut by tools/field_recordings.py; addresses and SHA-256 are in it
+CC0 1.0, from iNaturalist observations:
+- Velarifictorus micado: https://www.inaturalist.org/observations/184366920  (no rights reserved)
+- Velarifictorus micado: https://www.inaturalist.org/observations/249576718  (no rights reserved)
+- Oecanthus pellucens: https://www.inaturalist.org/observations/135267924  (no rights reserved)
+- Bubo bubo: https://www.inaturalist.org/observations/150227076  (никакие права не защищены)
+- Pelophylax esculentus: https://www.inaturalist.org/observations/288677329  (no rights reserved)
+- Pelophylax esculentus: https://www.inaturalist.org/observations/277620931  (no rights reserved)
+- Hyla arborea: https://www.inaturalist.org/observations/214262083  (no rights reserved)
+- Dendrocopos major: https://www.inaturalist.org/observations/178793915  (no rights reserved)
+- Parus cinereus: https://www.inaturalist.org/observations/262899454  (no rights reserved)
+- Parus cinereus: https://www.inaturalist.org/observations/367885458  (no rights reserved)
+- Ardea cinerea: https://www.inaturalist.org/observations/238128532  (no rights reserved)
+CC0 1.0: Light Rain Distant Thunder July 5th 2016, kvgarlic: https://commons.wikimedia.org/wiki/File:Light_Rain_Distant_Thunder_July_5th_2016.wav
+Public domain (PDSounds, on Wikimedia Commons): Gentle breeze and birds singing (ezwa), Bathtub water splashes (gradha), Creaky wooden swivel chair (chocoholic)
+Reeds in the wind (maps/audio/reeds.ogg): synthesised here, tools/synth_map_audio.py
+
+Screen materials and icons (ui/kit, ui/art/icon_*): generated 2026-12-22 with MOSS-Image-SFT and its 4-step turbo LoRA v2.0 (Apache 2.0, OpenMOSS-Team), prompts and seeds in tools/ui/kit_prompts.json, cut out by tools/ui/make_ui_kit.py
+https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT
+Place cards (ui/art/place_*): photographs of this game's own places, tools/ui/make_place_cards.py
+
+Reel lock and unlock (assets/audio/reel_lock.ogg, reel_unlock.ogg): metalLatch and metalClick from 50 RPG sound effects, Kenney, CC0 1.0
+https://opengameart.org/content/50-rpg-sound-effects  (RPGsounds_Kenney.zip, SHA-256 3ae398ad63e293f9c450bda22d5d81c3af69c74df66fc1400f33c012c0bbc231)
+
+Hands and gloves (assets/photoreal/hands/glove_*): Hand Models for the Godot XR Tools, DigitalN8m4r3 aka Miodrag Sejic, CC0 1.0
+https://github.com/GodotVR/godot-xr-tools
+Sleeve cloth (assets/photoreal/hands/sleeve_*): Denim Fabric; glove wool: Poly Wool Herringbone, Poly Haven, CC0 1.0
+https://polyhaven.com/a/denim_fabric
+https://polyhaven.com/a/poly_wool_herringbone
+https://polyhaven.com/a/rough_wood

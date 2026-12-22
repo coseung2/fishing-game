@@ -85,7 +85,7 @@ func ambience()->Dictionary:
 
 const TORII:=Vector3(27,0,-25)
 
-func _ready():
+func build():
 	Props.bind_place(self,PAINTS)
 	_seed_construction(3776)
 	set_wind(Vector2(.4,.9),.3)

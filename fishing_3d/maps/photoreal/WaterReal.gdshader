@@ -33,7 +33,7 @@ const float WATER_F0 = 0.02;
 varying vec3 wp;
 
 uniform sampler2D surface : filter_linear, repeat_disable;
-uniform sampler2D screen_tex : hint_screen_texture, filter_linear, repeat_disable;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap, repeat_disable;
 uniform sampler2D bed_depth : hint_depth_texture, filter_nearest;
 uniform bool bite_ring = false;
 uniform vec3 ring = vec3(0.0, 0.0, 10.0);
@@ -158,6 +158,57 @@ vec2 fine_gradient(vec2 x, float t, float px) {
 	return g;
 }
 
+// A sheltered lake (0 keeps the wind trains above): no marching crests but
+// short, broken ripples, ruffled where a breath of wind touches down and
+// glassy between. x, y: slope; z: how ruffled it is here.
+uniform float lake = 0.0;
+// How soft things grow with every metre of water in front of them (0 off):
+// silt scatters their light, so what lies deep has no hard edge.
+uniform float silt = 0.0;
+// Rain on the lake: 0 none, 1 steady.
+uniform float rain = 0.0;
+// How bright the hour is, for the light the water itself gives back.
+uniform float daylight = 1.0;
+vec3 lake_gradient(vec2 x, float px) {
+	vec2 along = normalize(WIND);
+	mat2 turn = mat2(vec2(along.x, -along.y), vec2(along.y, along.x));
+	float gusts = n(x * 0.052 + vec2(TIME * 0.021, 5.0)) * 0.7 + n(x * vec2(0.13, 0.17) - TIME * 0.034) * 0.3;
+	float ruffle = mix(0.2, 1.0, smoothstep(0.4, 0.62, gusts));
+	vec2 g = vec2(0.0);
+	float s = 1.3;
+	float amp = 0.0135;
+	for (int o = 0; o < 5; o++) {
+		vec2 p = turn * x * vec2(s, s * 0.52) + vec2(-TIME * (0.42 + 0.21 * float(o)), float(o) * 17.3 + TIME * 0.05);
+		p += (n(p * 0.37 + float(o)) - 0.5) * 1.6;
+		float e = 0.3;
+		vec2 d = vec2(n(p + vec2(e, 0.0)) - n(p - vec2(e, 0.0)), n(p + vec2(0.0, e)) - n(p - vec2(0.0, e))) / (2.0 * e);
+		g += (d * vec2(s, s * 0.52)) * turn * amp * (1.0 - smoothstep(0.12, 0.7, s * px)) * (o < 2 ? 0.55 + 0.45 * ruffle : ruffle);
+		s *= 2.07;
+		amp *= 0.47;
+	}
+	return vec3(g, ruffle);
+}
+
+// Drops landing: in every cell one after another, each a ring that opens and
+// dies. Returns the slope of the surface.
+vec2 rain_gradient(vec2 x, float px) {
+	vec2 g = vec2(0.0);
+	for (int o = 0; o < 3; o++) {
+		vec2 q = x * (3.1 + 1.3 * float(o)) + float(o) * 13.7;
+		vec2 cell = floor(q);
+		float late = n(cell * 7.3 + 1.7) * 9.0 + TIME * 1.35;
+		float turn = floor(late);
+		vec2 seat = caustic_hash(cell + turn * 3.1);
+		vec2 to = fract(q) - 0.25 - 0.5 * seat;
+		float d = length(to);
+		float age = fract(late);
+		float w = (d - age * 0.42) * 38.0;
+		float on = step(caustic_hash(cell + turn * 5.7).x, rain);
+		g += to / max(d, 0.001) * cos(w) * exp(-w * w * 0.10) * (1.0 - age) * (1.0 - age) * 0.34 * on;
+	}
+	return g * (1.0 - smoothstep(0.010, 0.05, px));
+}
+
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	if (swell > 0.0) {
@@ -168,8 +219,8 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 deep_c = lin(deep);
-	vec3 shallow_c = lin(shallow);
+	vec3 deep_c = lin(deep) * daylight;
+	vec3 shallow_c = lin(shallow) * daylight;
 	vec3 from_eye = wp - CAMERA_POSITION_WORLD;
 	float eye_distance = length(from_eye);
 	vec3 view_dir = from_eye / max(eye_distance, 0.0001);
@@ -178,7 +229,15 @@ void fragment() {
 	vec2 drift = wp.xz - flow * TIME;
 	float t = TIME * 0.36;
 
-	vec2 grad = wind_gradient(drift, t, px) * wave_strength + fine_gradient(drift, t, px) * wave_strength;
+	vec2 grad;
+	float ruffled = 0.0;
+	if (lake > 0.0) {
+		vec3 calm = lake_gradient(drift, px);
+		grad = calm.xy * lake;
+		ruffled = calm.z;
+	} else {
+		grad = wind_gradient(drift, t, px) * wave_strength + fine_gradient(drift, t, px) * wave_strength;
+	}
 	if (swell > 0.0) {
 		float e = 0.6;
 		grad += swell * vec2(
@@ -195,6 +254,7 @@ void fragment() {
 	float ring_slope = (cos(dist * 21.0) * 21.0 - 3.0 * sign(dist) * sin(dist * 21.0)) * exp(-abs(dist) * 3.0) * 0.0035 * ring_fade;
 	grad += to_ring / max(ring_r, 0.001) * ring_slope;
 
+	if (rain > 0.0) grad += rain_gradient(wp.xz, px) + (rain * 0.10) * vec2(n(wp.xz * 9.0 + TIME * 7.0) - 0.5, n(wp.zx * 9.0 - TIME * 7.0) - 0.5);
 	vec3 nw = normalize(vec3(-grad.x, 1.0, -grad.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 	// The ripples' tilt alone, in view space, for bending what is seen
@@ -232,7 +292,13 @@ void fragment() {
 	// Refraction: bend by the surface tilt, less where the water is thin,
 	// and keep the straight sample where the bent one lands in front of the
 	// water (a rock or the hull above the surface).
-	vec2 bend = vec2(tilt.x, -tilt.y) * refraction * clamp(thick * 0.8, 0.0, 1.0) / (1.0 + eye_distance * 0.02);
+	vec2 lens = vec2(0.0);
+	if (lake > 0.0) {
+		// The slow heave of still water: what lies in it swims a little.
+		vec2 q = wp.xz * 2.1 + vec2(TIME * 0.31, -TIME * 0.23);
+		lens = (vec2(n(q), n(q + 17.3)) - 0.5) * 0.045;
+	}
+	vec2 bend = (vec2(tilt.x, -tilt.y) + lens) * refraction * clamp(thick * 0.8, 0.0, 1.0) / (1.0 + eye_distance * 0.02);
 	vec2 uv_r = clamp(SCREEN_UV + bend, vec2(0.001), vec2(0.999));
 	float bed_rz = texture(bed_depth, uv_r).r;
 	vec4 bed_r = INV_PROJECTION_MATRIX * vec4(uv_r * 2.0 - 1.0, bed_rz, 1.0);
@@ -243,7 +309,7 @@ void fragment() {
 		bed_r = bed;
 		thick_r = thick;
 	}
-	vec3 behind = textureLod(screen_tex, uv_r, 0.0).rgb;
+	vec3 behind = textureLod(screen_tex, uv_r, min(silt * thick_r, 3.0)).rgb;
 
 	// How bright the scene is (the mirror's average), for the foam, so it
 	// does not glow at night.
@@ -283,8 +349,50 @@ void fragment() {
 	// reflection tint, as Water.gdshader's colours were tuned.
 	vec2 uv_m = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + tilt * mirror_wobble / (1.0 + eye_distance * 0.015);
 	vec3 refl = lin(texture(surface, clamp(uv_m, vec2(0.002), vec2(0.998))).rgb);
+	if (lake > 0.0) {
+		// Ripples too fine to draw still pull a reflection out downward.
+		float pull = 0.0085 * mix(0.18, 1.0, ruffled * ruffled) * smoothstep(5.0, 40.0, eye_distance);
+		// Far off, ripples lie across the view in thin rows, each throwing the
+		// picture its own way: outlines fray unevenly, and calm lanes stay clear.
+		vec2 row = vec2(dot(wp.xz, normalize(vec2(-view_dir.z, view_dir.x) + 1e-5)) * 0.35, dot(wp.xz, normalize(view_dir.xz + 1e-5)) * 1.6);
+		float fray = (n(row + vec2(TIME * 0.12, TIME * 0.35)) - 0.5) + 0.6 * (n(row * 2.3 - TIME * 0.28) - 0.5);
+		uv_m += vec2(0.006, 0.013) * fray * mix(0.3, 1.0, ruffled) * smoothstep(8.0, 34.0, eye_distance);
+		refl = lin(texture(surface, clamp(uv_m, vec2(0.002), vec2(0.998))).rgb);
+		for (int i = 1; i <= 6; i++) {
+			// Away from the far bank only: above it the mirror holds no picture.
+			refl += lin(texture(surface, clamp(uv_m - vec2(0.0, pull * float(i)), vec2(0.002), vec2(0.998))).rgb);
+		}
+		refl /= 7.0;
+		// Short wavelets, here and there: each throws its own sliver of the
+		// picture from higher or lower, so outlines come apart in flecks.
+		vec2 fleck = wp.xz * vec2(1.7, 1.7) + vec2(TIME * 0.21, -TIME * 0.16);
+		float torn = n(fleck) + 0.6 * n(fleck * 2.9 + 7.0) - 0.8;
+		float where = smoothstep(0.38, 0.62, n(wp.xz * 0.16 + TIME * 0.02)) * smoothstep(3.0, 10.0, eye_distance);
+		vec3 thrown = lin(texture(surface, clamp(uv_m + vec2(0.010, 0.050) * torn / (1.0 + eye_distance * 0.012), vec2(0.002), vec2(0.998))).rgb);
+		refl = mix(refl, thrown, where * 0.85);
+		// Where a breath of air lies on it the lake gives up the picture and
+		// shows the open sky above, in torn patches that drift.
+		vec2 lane = vec2(dot(wp.xz, WIND), dot(wp.xz, vec2(-WIND.y, WIND.x)));
+		lane += 9.0 * (vec2(n(lane * 0.07 + 5.0), n(lane * 0.07 + 31.0)) - 0.5);
+		float air = n(lane * 0.085 + vec2(TIME * 0.012, 3.0)) * 0.5 + n(lane * vec2(0.24, 0.31) - TIME * 0.019) * 0.5;
+		air = smoothstep(0.44, 0.80, air + 0.34 * (n(lane * vec2(0.9, 1.5) + TIME * 0.17) - 0.5) + 0.22 * (n(lane * vec2(3.0, 5.0) - TIME * 0.4) - 0.5));
+		air *= smoothstep(2.0, 9.0, eye_distance) * (1.0 - 0.55 * smoothstep(38.0, 70.0, eye_distance));
+		vec3 open_sky = vec3(0.0);
+		for (int i = 0; i < 6; i++) {
+			// Wide apart and always near the picture's sky edge: no trunk shows through.
+			open_sky += lin(texture(surface, clamp(vec2(0.1 + 0.16 * float(i) + (uv_m.x - 0.5) * 0.12, 0.10 + 0.03 * float(i)), vec2(0.002), vec2(0.998))).rgb);
+		}
+		refl = mix(refl, open_sky / 6.0, air * 0.20);
+		// The mirror's picture has been through the film curve once already,
+		// which deepened its colours; water gives them back a little paler.
+		refl = mix(vec3(dot(refl, vec3(0.2126, 0.7152, 0.0722))), refl, 0.80);
+	}
 	float near_water = 1.0 - smoothstep(6.0, 24.0, eye_distance);
 	refl *= mix(reflect_far, reflect_near, near_water);
+	// Close by and shallow, the eye goes to the stones and not to the picture.
+	if (lake > 0.0) {
+		refl *= mix(1.0, mix(0.42, 1.0, smoothstep(0.25, 1.9, thick_r)), 1.0 - smoothstep(7.0, 20.0, eye_distance));
+	}
 	// No mirror right at the waterline, where the plane meets the ground.
 	float edge = smoothstep(0.0, 0.06, thick);
 	vec3 color = mix(under, refl, fresnel * edge);
@@ -296,6 +404,7 @@ void fragment() {
 	float lap = 0.55 + 0.45 * sin(TIME * 1.4 + dot(wp.xz, vec2(0.7, 0.45)) + 3.0 * n(drift * 0.6));
 	float breakup = smoothstep(0.35, 0.75, n(drift * 2.6 + vec2(TIME * 0.3, 0.0)) * 0.7 + n(drift * 7.1 - TIME * 0.2) * 0.3);
 	float band = 1.0 - smoothstep(0.01, 0.12 + 0.1 * lap + 0.08 * rising, thick);
+	if (lake > 0.0) breakup *= smoothstep(0.52, 0.8, n(wp.xz * 1.3 + 40.0));
 	float foam = band * breakup * lap * shore_foam * 2.0 * (swash > 0.0 ? 0.75 + 0.6 * rising : 1.0);
 	color = mix(color, vec3(0.82, 0.84, 0.82) * scene_light, clamp(foam, 0.0, 0.85));
 	float wet = (1.0 - smoothstep(0.0, shore_fade * 0.25, thick)) * (1.0 - band);

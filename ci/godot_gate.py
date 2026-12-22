@@ -261,7 +261,7 @@ LOOK_PLACES = (("sanbit_reservoir", "sanbit_kit"), ("fuji_lake", "fuji_kit"), ("
                ("estuary_breakwater", "estuary_kit"))
 # Of LOOK_PLACES, those whose kit is cover alone (no rocks or wood), so the
 # sheet must count no pieces there (pieces=0).
-COVER_ONLY = ("tidal_flat", "estuary_breakwater")
+COVER_ONLY = ("sanbit_reservoir", "tidal_flat", "estuary_breakwater")
 # The virtual screen for every Godot run; it fits tools/fish/preview.gd's
 # 2000x1000 contact sheet, so grow it with the sheet.
 SCREEN = "2048x1152x24"
@@ -311,6 +311,10 @@ def verify(work, shaders=False, look=None):
         for m in markers:
             print(re.search(m, log).group())
 
+    # The software renderer samples every texture on the processor, and
+    # anisotropic filtering takes up to four times as many samples there. The
+    # sheets do not need it; the exported game keeps its own setting.
+    plain = project / "override.cfg"
     run("--version", marker=r"4\.6\.1\.stable\.official\.14d19694e")
     run("--import", limit=600)
     run("--quit-after", "5")  # configured main scene, not a test wrapper
@@ -318,6 +322,7 @@ def verify(work, shaders=False, look=None):
         run("--script", f"tests/{name}.gd", marker=marker)
     if shaders:
         # Every shader compiled and drawn on Forward+, the game's renderer.
+        plain.write_text("[rendering]\ntextures/default_filters/anisotropic_filtering_level=0\n", encoding="utf-8")
         total = shader_files(project)
         run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
             "--script", "tools/ShaderCheck.gd", display=True, limit=300,
@@ -367,13 +372,14 @@ def verify(work, shaders=False, look=None):
     if not (project / DECOR_NOTICE).is_file():
         raise SystemExit(f"Missing aquarium backup notice test: {DECOR_NOTICE}")
     notice_home = work / "aquarium-read-only-qa-gate"
-    for phase, checks in (("seed", 56), ("reopen", 52)):
+    for phase, checks in (("seed", 58), ("reopen", 54)):
         run("--script", DECOR_NOTICE, "--", phase, notice_home / "godot/app_userdata/Evening Angler",
             marker=rf"(?m)^AQUARIUM_DECOR_BACKUP_NOTICE {phase} pid=\d+ checks={checks} failures=0 ",
             env={**env, "XDG_DATA_HOME": str(notice_home)})
 
 
     # The release preset, as players get it: an .exe with its .pck beside it.
+    plain.unlink(missing_ok=True)
     desktop = work / "windows"
     desktop.mkdir()
     run("--export-release", PRESET, desktop / "EveningAngler.exe", limit=600)

@@ -106,7 +106,7 @@ func ambience()->Dictionary:
 	return {'birds':-17.0,'wind':-27.0,'shore':-9.0,
 		'birds_stream':'res://maps/audio/jungle.ogg','shore_stream':'res://maps/audio/riffle.ogg'}
 
-func _ready():
+func build():
 	Props.bind_place(self,PAINTS)
 	_seed_construction(52817)
 	# The dry-season trade wind blows down the river in the afternoon.
@@ -695,6 +695,7 @@ func shoal():
 	mm.transform_format=MultiMesh.TRANSFORM_3D
 	mm.mesh=st.commit()
 	mm.instance_count=36
+	unseen(mm)
 	_shoal=MultiMeshInstance3D.new()
 	_shoal.multimesh=mm
 	var m=StandardMaterial3D.new()
@@ -741,6 +742,7 @@ func butterflies():
 	mm.transform_format=MultiMesh.TRANSFORM_3D
 	mm.mesh=st.commit()
 	mm.instance_count=22
+	unseen(mm)
 	_flutter=MultiMeshInstance3D.new()
 	_flutter.multimesh=mm
 	var m=StandardMaterial3D.new()

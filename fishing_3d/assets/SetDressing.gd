@@ -17,7 +17,7 @@ func model(id,x,y,z,span,angle=0.0):
 	var bounds=AABB()
 	var first=true
 	for mesh in model_root.find_children('*','MeshInstance3D',true,false):
-		var box=mesh.global_transform*mesh.get_aabb()
+		var box=preload('res://maps/MapBase.gd').within(mesh,world)*mesh.get_aabb()
 		bounds=box if first else bounds.merge(box)
 		first=false
 		mesh.visibility_range_end=55 if span<1.1 else 95
@@ -38,28 +38,43 @@ func place(scene):
 	for item in Props.catalog(): makers[item.id]=item.make
 	# Keep the centre of the deck free for casting and walking.
 	# Scanned library furniture: blocky primitive props read as toy bricks.
-	model('plastic_monobloc_chair_01',.94,.58,25.3,.86,-.28)
-	model('plastic_crate_01',1.02,.58,26.18,.96,.06)
+	model('plastic_monobloc_chair_01',.9,.58,31.6,.86,-.28)
+	model('wooden_crate_01',1.02,.58,26.18,.72,.06)
 	prop('rod_pod',.77,.58,23.58)
 	model('metal_toolbox',-.98,.58,25.45,.44,.29)
 	model('wooden_bucket_01',-1.04,.58,26.1,.55)
 	model('wicker_basket_01',.92,.58,36.1,.48)
-	prop('keep_net',2.35,-.79,25.7)
+	var net=prop('keep_net',2.35,-.79,25.7)
+	if world.scanned:
+		# Most of it hangs under water, where the lake's mirror camera would
+		# pick it up as poles standing in the reflection.
+		for part in net.find_children('*','VisualInstance3D',true,false): part.layers=4
 	model('lifebuoy',-1.06,.59,29.6,.65)
-	model('fishermans_hat',1.08,1.20,26.14,.31,.9)
-	model('plastic_crate_01',-.95,.58,35,.55)
-	model('metal_toolbox',10.3,.66,44.1,.51)
-	model('wooden_stool_01',7.8,.66,43.6,.55)
-	model('rubber_boots',5.5,.66,40.3,.42)
-	model('wooden_crate_01',5.65,.66,44.2,.75)
-	model('wooden_lantern_01',6.3,.66,44.2,.46)
+	model('fishermans_hat',1.04,1.02,26.16,.31,.9)
+	model('wooden_crate_01',-.95,.58,35,.55)
+	# The keeper's things by the shut door.
+	var yard=world.height(4.0,43.6)
+	model('wooden_crate_01',4.05,yard-.02,43.5,.62,.12)
+	model('wooden_lantern_01',4.03,yard+.42,43.5,.36,.4)
+	model('rubber_boots',4.2,yard-.01,40.62,.40,1.9)
+	model('wooden_stool_01',3.95,yard-.02,44.35,.52,.3)
 	model('wooden_picnic_table',-4,world.height(-4,41),41,2.15,.25)
 	world.solid(Vector3(-4,world.height(-4,41)+.42,41),Vector3(1.8,.85,1.3))
-	prop('sign_info',-1.85,.56,39.8,PI+.24)
-	prop('guardrail',7,world.height(7,47),47)
+	var board=prop('sign_info',-1.85,.56 if not world.scanned else .42,39.8,PI+.24)
+	var rail=prop('guardrail',7,world.height(7,47)-(.0 if not world.scanned else .06),47)
 	# Counterweight gate and its inlet on the opposite shore.
 	var gate_z=-37.0
-	prop('dam_gate',0,-.36,gate_z)
+	var gate=prop('dam_gate',0,-.36,gate_z)
+	if world.scanned:
+		# Decades of weather: streaked concrete, dark and green where the lake
+		# stands on it, and a sluice of old painted steel.
+		var fid=preload('res://maps/Fidelity.gd')
+		var wall=fid.wet_scan_material('concrete_wall_006',.42,Color('8f8c80'),-.36,.7,.75,.6)
+		var leaf=fid.scan_material('green_metal_rust',.5,Color('6f7468'))
+		var parts=gate.find_children('*','MeshInstance3D',true,false)
+		for i in parts.size():
+			if i<3 and wall!=null: parts[i].material_override=wall
+			elif i<8 and leaf!=null: parts[i].material_override=leaf
 	world.solid(Vector3(0,1.6,gate_z),Vector3(3.4,4,1.4))
 	prop('drain_pipe',3,-.08,gate_z)
 	prop('concrete_steps',0,0,gate_z+.15)
@@ -86,5 +101,11 @@ func place(scene):
 		else:
 			model(id,pos.x,world.height(pos.x,pos.y)-.11,pos.y,local.randf_range(.55,1.3),a)
 	HeroApproach.place(world)
-	preload("res://assets/StationEquipment.gd").new().place(world)
+	if world.scanned and world.get('_soil')!=null:
+		# What stands in the soil wears it.
+		var steel=preload('res://maps/Fidelity.gd').scan_material('rusty_metal_02',.8,Color('9a9c98'))
+		for part in rail.find_children('*','MeshInstance3D',true,false):
+			if steel!=null: part.material_override=steel
+		for thing in [rail,board,gate]: world._soil.stain(thing)
+		for wall in world.footed: world._soil.stain(wall)
 	Props.release()

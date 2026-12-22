@@ -105,6 +105,9 @@ Poly Haven CC0 2K 원본(JPG)을 저장소 밖 `~/Sanbit-originals/photoreal`에
 | rust_coarse_01_diff_2k.jpg | 3519719 | 5b8801674fa53ff1b6f7853300f50aa7a1b31e69278554803bd957fe9fa7e392 |
 | rust_coarse_01_nor_gl_2k.jpg | 3685688 | 495d3c87da059827ffaf49dae59f967cb3e0b187f4426ab0a47088c3fa83e50b |
 | rust_coarse_01_arm_2k.jpg | 3527204 | 22f10597662e8d5268f79960d23c4a03790a2083f9f05d0680c3535152b26843 |
+| rough_wood_diff_2k.jpg | 2223327 | 0bd2b3195db9b54d55aa0f842801220ec5e1d389f5fc1e670b378bdaca3f8e7b |
+| rough_wood_nor_gl_2k.jpg | 2520021 | b75cb1e989407e442c3255f3e05ea8c40162c0e5dc2efc9ef2515fce61319194 |
+| rough_wood_arm_2k.jpg | 575486 | bd7597ff0d2d6682e6990a0204b67260c001cdffe01acf95e8f8b43881edb4af |
 
 ## 나무 임포스터
 
@@ -140,7 +143,7 @@ python -I tools/scenery/produce.py cypress_bayou --rebake
 ## 후지산 실제 지형과 사진 하늘
 
 - `fuji_dem.bin`·`fuji_dem.json`: 후지산 정상 중심 28 km 사각 영역의 고도(지점당 uint16, 0.1 m, 기준 700 m). AWS Open Data Terrain Tiles(Terrarium, z12 ≈ 30 m; SRTM·GMTED2010·ETOPO1·각국 DEM, 출처 표기 조건)에서 `python -I tools/scenery/dem_bake.py fuji`로 구움. 타일 캐시는 `~/Sanbit-originals/dem`.
-- `sky_kloofendal_38d_partly_cloudy_puresky.hdr`: Poly Haven 2K HDR(CC0), 해 고도 37.9°, 파노라마 방위 35.95°. `maps/photoreal/fuji_lake.json`의 `hdri_yaw` 122°로 돌려 해가 장소의 해 방향(22°)에 오게 함.
+- `sky_kloofendal_38d_partly_cloudy_puresky.hdr`: Poly Haven 4K HDR(CC0, 2026-12-22에 2K에서 교체), 해 고도 37.9°, 파노라마 방위 35.95°. `maps/photoreal/fuji_lake.json`의 `hdri_yaw` 122°로 돌려 해가 장소의 해 방향(22°)에 오게 함. 산빛 저수지도 같은 파일을 쓴다(`hdri_yaw` 86°).
 
 ## 자연물 키트 (`nature/`)
 
@@ -152,3 +155,159 @@ cd tools/scenery/nature; npm ci --ignore-scripts; npm run bake
 
 - 껍질·잎 스캔(`*_bark_*.webp`·`*_leaf_*.webp`, 베이크가 GLB에서 꺼낸 것): Poly Haven `japanese_cedar_bark`, `jolcham_oak_bark_01`, `bark_brown_02`, `grass_medium_02`, `fern_02`, ambientCG `LeafSet016`, 모두 CC0. 소나무 잎과 껍질은 Arbor가 그린 것이다.
 - 바위 색·이끼는 정점 색, 화강암 결과 요철은 Outcrop이 만든 텍스처다(스캔 아님).
+
+## 산빛 포토스캔 나무·하층 식생·바위 (`trees/`, `understory/`)
+
+Poly Haven CC0 모델을 원거리까지 입체로 쓰도록 가공한 것이다. 원본은 `~/Sanbit-originals/trees`·`plants`·`rocks`에 두고 여기에는 게임이 불러오는 GLB와 WebP만 추적한다(Git LFS). 무작위 요소는 시드를 고정했다.
+
+- `trees/*.glb`: 나무 6그루, 거리별 메시 4단계(`l0`~`l3`). 원본의 잔가지 인스턴스를 찾아 가지·잎 덩이를 색·알파·노멀·깊이 음영 아틀라스로 찍고, 그 덩이를 원래 자리의 입체 카드로 다시 세운다. 줄기는 원본 메시를 줄인 것이다.
+- `understory/*.glb`: 풀, 고사리, 관목, 그루터기, 뿌리, 마른 가지, 낙엽(`litter`, 아래 `fallen_*`의 잎), 바위, 낱돌(`cobbles`: `namaqualand_stones_01`·`namaqualand_rocks_01`의 돌 9개를 물에 닳은 모양으로 다듬어 3단계로 줄인 것).
+- `understory/fallen_color.webp`·`fallen_normal.webp`: 단풍잎·참나무잎·작은 톱니잎 18장(ambientCG `LeafSet028`·`LeafSet012`·`LeafSet008`, CC0, 1K-JPG). `tools/scenery/trees/fallen_leaves.py`가 한 장씩 오려 세운다.
+- `forest_ground_04_*.webp`: 물가와 산책로의 흙(Poly Haven CC0, 2K). `forest_ground_04_height.webp`·`forest_leaves_03_height.webp`는 각 재질의 1K Displacement를 펼친 것으로, 바닥 메시를 실제로 밀어 올리는 높이(`GroundRelief.gdshaderinc`)로 쓴다.
+- `life/*.glb`: 치어, 잉어, 잠자리, 소금쟁이, 낙엽, 관리소 문. `tools/scenery/life/creatures.py`(Blender 5.2)로 만든다. 물고기는 `catch/models`의 이 프로젝트 모델을 줄인 것이고 나머지는 직접 모델링했다.
+- `weed_*.glb`: 벽·기둥·나무 밑의 잡초와 이끼. `tools/scenery/weeds`가 WeedsJS 0.24.1(MIT, 커밋 `57807cb`)로 굽는다. 텍스처 없이 정점 색만 쓴다.
+- `sanbit_hills_dem.bin`·`.json`: 산줄기 고도. 실측이 아니라 `tools/scenery/hills_bake.py`가 만든 침식 모의 결과다(768², 4 m 칸, 빗방울 90만 개).
+
+만드는 방법은 `tools/scenery/README.md` 5절.
+
+| 원본 파일 (`~/Sanbit-originals/`) | 바이트 | SHA-256 |
+|---|---:|---|
+| leaves/LeafSet008_1K-JPG.zip | 4893069 | 6c90329003335c4c697a642edd0337596d3b9e8a5841f3c1710b124cb340b9ea |
+| leaves/LeafSet012_1K-JPG.zip | 3436131 | e82c5c3c015c080d78cddbc64b7f2a0f3430d6774281130f8c91b4bc120f90a4 |
+| leaves/LeafSet028_1K-JPG.zip | 3182701 | e51d466f7a52b4f4ff3e964f6b03175fc3c1c89a3bd5b413eeefd6c1b20ca247 |
+| trees/fir_tree_01/fir_tree_01.bin | 478462204 | ba2ef15a1061a84c73b0a74643e88c118f801ce1664ca7a25a6a79bcc2c63790 |
+| trees/fir_tree_01/fir_tree_01_1k.gltf | 30279 | 72e49eefb4ed4db6a8ca5e17fb10980f8463dd300d94589ac774cde95ade7709 |
+| trees/fir_tree_01/textures/fir_tree_01_bark_arm_1k.jpg | 789264 | 95d4e9e62cd309fbc38a175e2306379c76c062425b09c0fb72c5b7356a719123 |
+| trees/fir_tree_01/textures/fir_tree_01_bark_diff_1k.jpg | 776567 | a5d25150ba1bee10008c039f98aa3c73b4477a404d6715c511ca9b5b0f4a9077 |
+| trees/fir_tree_01/textures/fir_tree_01_bark_nor_gl_1k.jpg | 1137533 | 6a570ab53ab2249ecdfa93e7d3b9a8a2cb1a8ad391400e5a64c708914779b2c3 |
+| trees/fir_tree_01/textures/fir_tree_01_trunk_a_arm_1k.jpg | 788967 | 2e439391e98f427207a7fc180eb262f4c1ab3ca0ef570785ea7352826bac342b |
+| trees/fir_tree_01/textures/fir_tree_01_trunk_a_diff_1k.jpg | 789806 | cfb646cbc4b6cb2db410eb4342174ebe7812a4ae03520491e788722cf1867286 |
+| trees/fir_tree_01/textures/fir_tree_01_trunk_a_nor_gl_1k.jpg | 997355 | 9d46c05be22de0dcc4af7e3703fde4c7397644b9faeff4914c0469a6bde99caf |
+| trees/fir_tree_01/textures/fir_tree_01_trunk_b_arm_1k.jpg | 732269 | c9e0571b2067cad25a4553119204874e6a5ea3156043cacbd5171155d856cff4 |
+| trees/fir_tree_01/textures/fir_tree_01_trunk_b_diff_1k.jpg | 687662 | 9d39263a9243a4b6cd669de5e3a504eae32d52f5ab48e471cad5f7e52e052508 |
+| trees/fir_tree_01/textures/fir_tree_01_trunk_b_nor_gl_1k.jpg | 915273 | 5e498ee6fee29437196085620c978346ba6731edad8bfc2a2642868f8bf64efe |
+| trees/fir_tree_01/textures/fir_tree_01_twig_arm_1k.jpg | 407309 | d66c81fc073ee7ea97a76b6da2399769f16944e50ef0e007f09c95619f597c79 |
+| trees/fir_tree_01/textures/fir_tree_01_twig_diff_1k.jpg | 371741 | 8c0833a10e4fd44498d848cf9e659fe250a3813984cbd679f42430eb98c61fb8 |
+| trees/fir_tree_01/textures/fir_tree_01_twig_nor_gl_1k.jpg | 472604 | d470dc39b1d02bbeba06feb0ad818680ef3c24623b4db597270301a5fb8c9369 |
+| trees/pine_sapling_medium/pine_sapling_medium.bin | 263481032 | 0a15a43c8b2ff9abfc495a3bbdbeb39d6c208e14e3095dc75c6375cd699eecc4 |
+| trees/pine_sapling_medium/pine_sapling_medium_1k.gltf | 16365 | b08bc0f19b06b545115945164b0d3a8340c78ba86a0521ea7cfe9c2d50a83f4e |
+| trees/pine_sapling_medium/textures/pine_sapling_medium_bark_arm_1k.jpg | 801278 | 336a4680cd571b6076b67afee2310b290b8900d9d126eb39ec1ae92e95be2ea9 |
+| trees/pine_sapling_medium/textures/pine_sapling_medium_bark_diff_1k.jpg | 725265 | 5c76836b01c3536fa0e24207b67bf4f3315b53ebe2b4ecc6f08dfcf3f8d74929 |
+| trees/pine_sapling_medium/textures/pine_sapling_medium_bark_nor_gl_1k.jpg | 1016849 | 05c46455531781b6cf18cae0648cf627f60ee942adaa8bcbfd1592fc2506a9e0 |
+| trees/pine_sapling_medium/textures/pine_sapling_medium_twig_arm_1k.jpg | 474787 | 47facef9985e8c073184a64d15ea14bd2dc3b3debfb93f3671b6d5ad0dbc163d |
+| trees/pine_sapling_medium/textures/pine_sapling_medium_twig_diff_1k.jpg | 510932 | e649f0f9bc74d1af5f1a45eaf2fe7a29adaaddfab251f746b983da301e4b80e1 |
+| trees/pine_sapling_medium/textures/pine_sapling_medium_twig_nor_gl_1k.jpg | 797935 | 2a02a482a18d20255c800845902d5e0061d2a2d14107d7c4ed0b789414153141 |
+| trees/tree_small_02/tree_small_02.bin | 95102324 | 8da6c3c389ad8748286d1b7488cd827f75ebdad9d8f59ef7dfb0916df5edc634 |
+| trees/tree_small_02/tree_small_02_1k.gltf | 9075 | 3062a709614c05b80fdc1e56583998bc3cb1027b0d52f956c8ecfb882ff8ca6d |
+| trees/tree_small_02/textures/tree_small_02_arm_1k.jpg | 708242 | 891c5a1bb124292984b01558e9f2b0302d27d2fa3ccf9dfc6c34f9ea4ca24e6c |
+| trees/tree_small_02/textures/tree_small_02_branch_arm_1k.jpg | 375732 | 8968b46d76c67da09ebbf4eed04b8123c9e0ddf5b55d123968b35b32aa76d27a |
+| trees/tree_small_02/textures/tree_small_02_branch_diff_1k.jpg | 449977 | a71b768e330c0c6cca097e30314f6b4e842ef724a1370f6aab14b4434eec64cb |
+| trees/tree_small_02/textures/tree_small_02_branch_nor_gl_1k.jpg | 581596 | a2efae9e7fede259601188cd5cb7e561fc502bd87e04d862a9532b2d8e647a62 |
+| trees/tree_small_02/textures/tree_small_02_diff_1k.jpg | 863246 | 4e0093f407b3a1120a36de49a48ebe5a465a9a9b77e361c7a3e66866e115e404 |
+| trees/tree_small_02/textures/tree_small_02_leaves_arm_1k.jpg | 633698 | 71f81374daf5a8f3e6eb2c694264a1769fdb0bea508178e4105618eecea83c3e |
+| trees/tree_small_02/textures/tree_small_02_leaves_diff_1k.jpg | 340003 | 261e7d7a5ac7d2e16ea8823ff8510be8f3f615999724232994039ad2885e5c36 |
+| trees/tree_small_02/textures/tree_small_02_leaves_nor_gl_1k.jpg | 681604 | 8c72e04fb23e16ae1df79c01385a638473d1dd4dede3d51e83d70153c129f09b |
+| trees/tree_small_02/textures/tree_small_02_nor_gl_1k.jpg | 1228646 | 9c83be074c950ea1b94c732c0c0291b53b9ba357f932d378bafe3ca3b4418871 |
+| trees/island_tree_01/island_tree_01.bin | 60709812 | 1faa817b46e24ed6fc90d3ec72188a0dc5ac75e82c89b3dd3c5fdaecf7cc005c |
+| trees/island_tree_01/island_tree_01_1k.gltf | 8576 | 78e905a40670bfabb2760601d4d9a6c17193a50d68e6271c66893eb7bd75906d |
+| trees/island_tree_01/textures/island_tree_01_arm_1k.jpg | 727403 | bf972dff0fbc71f146b4c02103fc3596477a49a9eff46b87b13c89b7b90d18ca |
+| trees/island_tree_01/textures/island_tree_01_branches_arm_1k.jpg | 484806 | 9e3f82263247ce4f619692cea4c4f6fe9936ff465a86623481849062642c7d05 |
+| trees/island_tree_01/textures/island_tree_01_branches_diff_1k.jpg | 528304 | bee5ec22196e9e31ad0c95a5a9b4636571cc0124d5bb27a92f1e307d289cc60d |
+| trees/island_tree_01/textures/island_tree_01_branches_nor_gl_1k.jpg | 819101 | 2d67393ba76a0f49cf965fa0c99d8c16268e71e87b1203d35539bfdb971a514e |
+| trees/island_tree_01/textures/island_tree_01_diff_1k.jpg | 791327 | 51bff9a3a6ed7d89ff4c73f01708b7267ed8d7a82b0cb12343741894f708218f |
+| trees/island_tree_01/textures/island_tree_01_leaves_arm_1k.jpg | 489476 | 90da3a072dbcb052715b1313b9dbc69a4aa8a09a31a4b3868411a2bb51d72037 |
+| trees/island_tree_01/textures/island_tree_01_leaves_diff_1k.jpg | 191886 | f56d762a1507754752abf164cc12acbc1e87ce87fa609ac44b98a1b0037c89d8 |
+| trees/island_tree_01/textures/island_tree_01_leaves_nor_gl_1k.jpg | 379443 | 07ba461c0c95da4e49a42981766bdb6191d4c3c4d815796c082266dcc3cecdb8 |
+| trees/island_tree_01/textures/island_tree_01_nor_gl_1k.jpg | 1207134 | ca22e428e1b1ebac47b2fc67ec355700c8779d6628d2fc6c3ebae9002988f63e |
+| plants/shrub_01/shrub_01.bin | 5239664 | a8646f51386c84b12a6be8324dd0c2357c393c9108aac911847a203cf490b426 |
+| plants/shrub_01/shrub_01_1k.gltf | 2895 | c3bb3340687d46c684b9dab82f5b2f92b7b0fe761842423d3c9e19f59a839393 |
+| plants/shrub_01/textures/shrub_01_alpha_1k.png | 132597 | eb693835205913dfc705a08fb45f3e8d1c338332bd0097e9837773765b421603 |
+| plants/shrub_01/textures/shrub_01_arm_1k.jpg | 386309 | 8faecdc28d8f03ba0ac139be16e617e8bfd0778780ec1d7850812230378b89be |
+| plants/shrub_01/textures/shrub_01_diff_1k.jpg | 502162 | fe60e639d694e1807c0a3ae97dd1d5a7e7b3f84e5fc32d0610b868ce48f36331 |
+| plants/shrub_01/textures/shrub_01_nor_gl_1k.jpg | 746497 | 076870a39a4e21a364cf94566e6dd1852a29045fdf1f23393637235b19d1c2e8 |
+| plants/shrub_02/shrub_02.bin | 758692 | 5c1b79da1cfdbac90599542ccd1f75ba433a3a4d356b1ea03655adb39b0e2c96 |
+| plants/shrub_02/shrub_02_1k.gltf | 8083 | 99de0a70fe88ad414615cc8d8e020617c8512e2abfe08b911b153a6fcc40d93e |
+| plants/shrub_02/textures/shrub_02_alpha_1k.png | 91741 | 5c2c31bac311051db77443e1780078403c2df0a832c40fe6ed7bcd982695cdf0 |
+| plants/shrub_02/textures/shrub_02_arm_1k.jpg | 313715 | 7186bf604d5c02f873aef6de2346cc06b6fa48f47d054edbef36d2c3772c0890 |
+| plants/shrub_02/textures/shrub_02_diff_1k.jpg | 395120 | 9956eff294034d70516d867e9668428a23d782feb3d4c34061dce5e44bacd5a8 |
+| plants/shrub_02/textures/shrub_02_nor_gl_1k.jpg | 490815 | 54c24e433365d5410223b7ebd2b33042b80831f80976e10768114db5ef6911d7 |
+| plants/shrub_03/shrub_03.bin | 238684 | bf4df21e6d2a2bc5f00b4c9142f776171fe7da00cf960001825748067af542b6 |
+| plants/shrub_03/shrub_03_1k.gltf | 7296 | b76d7c14bc027e834e82d3f984c32b5d060e62908aa90ff9420a637ca253a8ea |
+| plants/shrub_03/textures/shrub_03_alpha_1k.png | 79069 | daef00278879a024fd05216aaa1376067a5f25f1b911d08d9bbdc50fda4a0d66 |
+| plants/shrub_03/textures/shrub_03_arm_1k.jpg | 396238 | 3e2b16812a623037138eedace958210c5f3443a827bbe69663045bba5612f815 |
+| plants/shrub_03/textures/shrub_03_diff_1k.jpg | 481841 | 3cadc7aba46d3aabbd7d6d2b1d04aa32e2a7da0bc87c2d38ef3cb1ee42cb03ec |
+| plants/shrub_03/textures/shrub_03_nor_gl_1k.jpg | 504734 | ff856bacfce859b8a7555dd9a3b92fbd36b2e775d486be71df485afb4235d6c9 |
+| plants/grass_medium_02/grass_medium_02.bin | 272048 | aa8493bc1544a89e08bf440c7ba361042bfe6ea48b1fefc7e4af2dfff42fdf4a |
+| plants/grass_medium_02/grass_medium_02_1k.gltf | 8864 | 7037f8d2dfc6aeec0bf72f4eeb96cfa3f6b3a5e6c6f0bc5de537c055b2fd5d04 |
+| plants/grass_medium_02/textures/grass_medium_02_alpha_1k.png | 110617 | 15976877b3dbd22cd496a9549f1eb7d86710846a3631fb87eedbf046519e339f |
+| plants/grass_medium_02/textures/grass_medium_02_arm_1k.jpg | 241181 | f0d57bfd95bff7710526b49d47cf2326ee3796e425639d53b983d1472480b57d |
+| plants/grass_medium_02/textures/grass_medium_02_diff_1k.jpg | 161235 | 91ae99005b449011aceb207a68a937258fd9bfd66ff367d344c50398b1df389c |
+| plants/grass_medium_02/textures/grass_medium_02_nor_gl_1k.jpg | 118146 | 0b464550366ed72a6cad9c357e19ac4c83fc9adc87272771479138129853b300 |
+| plants/weed_plant_02/weed_plant_02.bin | 330884 | 2b77b91a881055365a56156e8a131277187f72b82c1d55806bb5b0a5053e5e9d |
+| plants/weed_plant_02/weed_plant_02_1k.gltf | 9128 | 20fe9aa14ec8160de54d8027422ce6db93bcc6211299509067ee3edbceff218b |
+| plants/weed_plant_02/textures/weed_plant_02_alpha_1k.png | 182453 | ceb47162756cba3d8306ce8aa7097f81786c9cd98785b7da5b191806a88ae44e |
+| plants/weed_plant_02/textures/weed_plant_02_arm_1k.jpg | 571490 | 82dd00b135a605aecf09d46bdaa6e71cdfc221d7b53e20e6f446da6e9e5bf942 |
+| plants/weed_plant_02/textures/weed_plant_02_diff_1k.jpg | 457595 | 6bcbf7f0b8eaf5156b9021f998dd9233ba4b095aa590f3621b94f47550e21eb9 |
+| plants/weed_plant_02/textures/weed_plant_02_nor_gl_1k.jpg | 679362 | 53e277362656eaea87a59bc7c5b551e73d2cdb5b852b21d0ffb84becfc7b941d |
+| plants/tree_stump_01/tree_stump_01.bin | 965380 | b4d9ca70b3c908c4a638fbd6a23ed96c84055bbbf14cf44b89e31ad59fa21e0a |
+| plants/tree_stump_01/tree_stump_01_1k.gltf | 2793 | 9c66ba87d693f35eb404acaa96e0eeff831c295b61a0a903795584cbcc3527c9 |
+| plants/tree_stump_01/textures/tree_stump_01_arm_1k.jpg | 825646 | d845cd6ab45288c546267d059ebe1f8a737e174330fe9375e5f99e753f2f95d8 |
+| plants/tree_stump_01/textures/tree_stump_01_diff_1k.jpg | 907451 | 781ebe420ac4d84f2e44b9e9937a596e3d5d90711d978a1392f8bf3771b5bf31 |
+| plants/tree_stump_01/textures/tree_stump_01_nor_gl_1k.jpg | 1238404 | 425117514b0386bb6df41cb64a61a624d2596472e05777483d4021b3285e3ceb |
+| plants/tree_stump_02/tree_stump_02.bin | 1433880 | db5e85d08beb889f0cc5be3b9bdfbcb1ae6df47e8e242af3c355766422f49d1d |
+| plants/tree_stump_02/tree_stump_02_1k.gltf | 2802 | a79189160d1c7cfd6d875ab4470e4d2ff9cee08d58943be69d6028034a08c7ec |
+| plants/tree_stump_02/textures/tree_stump_02_arm_1k.jpg | 796214 | d009168a1e043b9b980dd23a1699805d8888b8fe9cc79455f809a4e58d18b96b |
+| plants/tree_stump_02/textures/tree_stump_02_diff_1k.jpg | 901605 | 318dbe92494887d137607144ef20bc170cbda1796dad15364ecf40683a79b8a2 |
+| plants/tree_stump_02/textures/tree_stump_02_nor_gl_1k.jpg | 1334839 | 24c07761bbdfd43b5342690b4f8dd7fc0773f9e4b966dd310bb77fa5c5ede77a |
+| plants/root_cluster_01/root_cluster_01.bin | 6464764 | 8f91654c0b72edf978082e8edf97bf3f0cde72027a8a4d8d5e6c1b84231b5f93 |
+| plants/root_cluster_01/root_cluster_01_1k.gltf | 2827 | b9060cfe2c1db4326428a0bf834e8409a99988082c8e5465cb09738d72117463 |
+| plants/root_cluster_01/textures/root_cluster_01_arm_1k.jpg | 875276 | 493dde9d58cd89366af63277148bcdfef50e3df9167ce965742eecd111cbd798 |
+| plants/root_cluster_01/textures/root_cluster_01_diff_1k.jpg | 769880 | 3f4dbb0864982d228d37ee283125b8f8eb442b019fa5469249b332cb7b9d6d62 |
+| plants/root_cluster_01/textures/root_cluster_01_nor_gl_1k.jpg | 1340361 | 4e16ca657a47112137cfbb2985e4473c1f2554631739826985fd61fc49c25e5b |
+| plants/dry_branches_medium_01/dry_branches_medium_01.bin | 465172 | 969da1e8cbb2d8201e7fa0fc0dac5b19ef354b32c3d8c62dd9faa7cb3833d8ca |
+| plants/dry_branches_medium_01/dry_branches_medium_01_1k.gltf | 5844 | 23f328ded9be1e151ccd7994b303c70221551544c4857a71474c1c01a14b8a22 |
+| plants/dry_branches_medium_01/textures/dry_branches_medium_01_arm_1k.jpg | 831180 | 6d1ba6f4763d2815301a15bf62eaf68c345cecafb107e2681d12f26fbc657f5a |
+| plants/dry_branches_medium_01/textures/dry_branches_medium_01_diff_1k.jpg | 778799 | 1fbaf810a9ca29d2faf0a179834e8dce10cf4854bafe13f63af111030b3ec660 |
+| plants/dry_branches_medium_01/textures/dry_branches_medium_01_nor_gl_1k.jpg | 1170647 | 62f5205bfec599000bb7a430e003bbada939bc8d7976a7d3ab7709fd5893413c |
+| plants/fern_02/fern_02.bin | 176176 | fe1abb762bcbbc7ad9e86925c8080437a62add257d9280e9142fdc85c226e64c |
+| plants/fern_02/fern_02_1k.gltf | 6899 | 33974295ee19670af4877705fc7d91f33f42d6302f0d44a625e072271223031f |
+| plants/fern_02/textures/fern_02_alpha_1k.png | 114589 | ea3c64284c7ebdeedf484d2d816eae92825ec526140c3bb83859ddc7a64001f9 |
+| plants/fern_02/textures/fern_02_arm_1k.jpg | 280359 | ebfb5d76ce9cbdaec20bcd22dce9b755f0b1b8650ef29ca13555e3e6961025d7 |
+| plants/fern_02/textures/fern_02_diff_1k.jpg | 315705 | a828a6e7b4c01c826911e2eac4b3afc7457dab7b3b392a31c681ed88b7d50029 |
+| plants/fern_02/textures/fern_02_nor_gl_1k.jpg | 367222 | 45bce132c6e96a0864bc89ab5da51361ab3f4afa83a6669ae499ab5ca811f621 |
+| rocks/namaqualand_boulder_04/namaqualand_boulder_04.bin | 1319676 | 99ba28ddc8da9ba24e1a419e69ed05f14c4b483bf06268a8a77495545985318a |
+| rocks/namaqualand_boulder_04/namaqualand_boulder_04_2k.gltf | 2818 | 199a6ff206a09086a82542238dbdc0e024832d8662c3f5648dd4b6bbf3e3c724 |
+| rocks/namaqualand_boulder_04/textures/namaqualand_boulder_04_arm_2k.jpg | 2312195 | 72e2bb7b3272ff6c7d2eaaccecd9c96b03a900d19b5782c2dfb7c24a484cf890 |
+| rocks/namaqualand_boulder_04/textures/namaqualand_boulder_04_diff_2k.jpg | 3338065 | 26f69446ee57722c402b45d22240a08ffc6b272fe3d3a42aaa733093f3eb6f50 |
+| rocks/namaqualand_boulder_04/textures/namaqualand_boulder_04_nor_gl_2k.jpg | 3152936 | 3621233d2c493167b7897fb339ca935d50a1c2f8b9f700a8c8a7b0cc765ae464 |
+| rocks/namaqualand_boulder_06/namaqualand_boulder_06.bin | 2463356 | c74e1f84fd9b48ba86420263804da0899d4d2d2f470276be801ef450ac5e08f3 |
+| rocks/namaqualand_boulder_06/namaqualand_boulder_06_2k.gltf | 2880 | 405f95c207f1b48b1d3f84a04e9458e62f4d4269ff62f32b1ee870a8b4471dea |
+| rocks/namaqualand_boulder_06/textures/namaqualand_boulder_06_arm_2k.jpg | 2673250 | 0dff7558c398075629cdbe927e7df2af17236e4ad4d626c62dd952617a227e41 |
+| rocks/namaqualand_boulder_06/textures/namaqualand_boulder_06_diff_2k.jpg | 3735726 | f0420241be612a043e2afbecf46e2681743ee6bba58a85d5a32a424a3a849aaa |
+| rocks/namaqualand_boulder_06/textures/namaqualand_boulder_06_nor_gl_2k.jpg | 4366385 | d4a8317d2a081439121f7f1ad37af55714826e70d55a7dc51b4b5444c362a663 |
+| rocks/rock_moss_set_01/rock_moss_set_01.bin | 1466380 | de8360e6175879aaf02c171911069cf5f1852547f9ca7f10e440085dbcc3315e |
+| rocks/rock_moss_set_01/rock_moss_set_01_2k.gltf | 9987 | 794beaf2f4dc0ab155114f286049dc912a8f3287520965ca8bf6bb0d821ae3e2 |
+| rocks/rock_moss_set_01/textures/rock_moss_set_01_diff_2k.jpg | 649415 | bdee6da8baba67bd7e85e414e669cd46aab9afaf755114fb5163f0e68775c3d6 |
+| rocks/rock_moss_set_01/textures/rock_moss_set_01_nor_gl_2k.jpg | 840957 | f11c238a203eebd5e82da3a50468040a78d25fd2e46783c4ad79b1022b144c0d |
+| rocks/rock_moss_set_01/textures/rock_moss_set_01_rough_2k.jpg | 293827 | a05a8bd9f2563cf55b738484b894671df7b2391aa02d66451366c5ad38077cd2 |
+| rocks/rock_moss_set_02/rock_moss_set_02.bin | 1316572 | 2df9d8eaaca4207529b0f613d4886d3962d0b9ffc0cdfd2bc4bf35dbcd391cb5 |
+| rocks/rock_moss_set_02/rock_moss_set_02_2k.gltf | 11608 | d17cf3d4ea94bdc5007b249cdc2f42c8525cf312043a90c6762361ef5c03fd4a |
+| rocks/rock_moss_set_02/textures/rock_moss_set_02_diff_2k.jpg | 750955 | 796cbab6ee2708f443f5a57e9081ac8747c703ab035e9cf3a438147bcde187f0 |
+| rocks/rock_moss_set_02/textures/rock_moss_set_02_nor_gl_2k.jpg | 1000512 | 5d2d7095a4ad459b40d3da2c5d9083e0735484a7df6033ac696e4379fb2e86f3 |
+| rocks/rock_moss_set_02/textures/rock_moss_set_02_rough_2k.jpg | 501755 | 89a178fc23de0c3df2f316a869bcd74a3c17bc646405a3ba66e4c6c51230a9e6 |
+| hdri/kloofendal_38d_4k.hdr | 20462635 | 257fa01e23f33197156c4d69234a89111b143f747c8f1a356846256b747d150e |
+| rocks/namaqualand_stones_01/namaqualand_stones_01.bin | 1599304 | 435e06e2dbe6f9d1a7eceffb2f95abd24f330714bcc9cc7502519ac592881e77 |
+| rocks/namaqualand_stones_01/namaqualand_stones_01_2k.gltf | 8681 | 74bd016ee7d3ba395ba620be16fe460e655e66d2c9bc5972d87bc99ccc6f4e47 |
+| rocks/namaqualand_stones_01/textures/namaqualand_stones_01_arm_2k.jpg | 2462431 | 26f1fe7d179d52e1f0f35dbf0a2bf9aad6ae6b2f9fbdb08403912cfac7e9f1d0 |
+| rocks/namaqualand_stones_01/textures/namaqualand_stones_01_diff_2k.jpg | 2667129 | 4eda0d22b0e6595e13697a03ae19c75ec965028c16e1468e36ac4994ec9a4471 |
+| rocks/namaqualand_stones_01/textures/namaqualand_stones_01_nor_gl_2k.jpg | 3967288 | 6fcc17f19174bee3ab01ce80b7dea9d978ec7f8f655ee45410a94ec412420827 |
+| rocks/namaqualand_rocks_01/namaqualand_rocks_01.bin | 1952600 | 3369a32902e3c59ac92475f5ed08a64b3a993322e0f8649ddda462bdbe4a0cab |
+| rocks/namaqualand_rocks_01/namaqualand_rocks_01_2k.gltf | 7463 | cdf07b35d823f9cf2f2e46e9289b08544c5a412b9acfcc188eb0b69c9c4bdf7b |
+| rocks/namaqualand_rocks_01/textures/namaqualand_rocks_01_arm_2k.jpg | 2860975 | 7ebc77e723e942e78b26b8074fd5de0a4c23906ed81069153691bb6fc92aadf7 |
+| rocks/namaqualand_rocks_01/textures/namaqualand_rocks_01_diff_2k.jpg | 2950488 | 50114fb148b0b739820f2edcba327845b64c3141402da7dff62e79495bf72c13 |
+| rocks/namaqualand_rocks_01/textures/namaqualand_rocks_01_nor_gl_2k.jpg | 4337716 | 1db000c7121b50d3d9faf152e01908e5a3b3b45570214e754320c5076a716fd4 |
+| photoreal/forest_ground_04_arm_2k.jpg | 3418726 | a6086cb5611fabcc3dd4c9ac74bcf6cf8ed5d07e136ebe51255a5a3bea9e42c6 |
+| photoreal/forest_ground_04_diff_2k.jpg | 4529321 | 24b8aaf4c8547305d80b0e029ec365219ab1b90748d4ca5651bdc9e75bfde5e6 |
+| photoreal/forest_ground_04_disp_1k.png | 1548354 | d96e043c2b97120897b53414be520fd6a1ac6dcbb29b06f90ac4acff9c1e85df |
+| photoreal/forest_ground_04_nor_gl_2k.jpg | 5288849 | b37ac799ed410976541e0011c246fca254e74eaa3f096ae7a7d74178db5a6d9b |
+| photoreal/forest_leaves_03_disp_1k.png | 1729426 | 8ac25913e5a0aaf904083d67a4df763d4c60efd0595ee7331d9e6e92db1ea5dd |

@@ -150,7 +150,7 @@ var _basalt:={}
 func _basalt_ready()->bool:
 	return scanned and not _basalt.is_empty()
 
-func _ready():
+func build():
 	Props.bind_place(self,PAINTS)
 	_seed_construction(64091)
 	noise.seed=6409

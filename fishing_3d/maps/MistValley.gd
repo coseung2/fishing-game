@@ -72,7 +72,7 @@ func ambience()->Dictionary:
 	# The lake-lapping bed becomes the river's own babble here.
 	return {'birds':-21.0,'wind':-23.0,'shore':-9.0,'shore_stream':'res://maps/audio/riffle.ogg'}
 
-func _ready():
+func build():
 	# Photoreal tier: the footbridge and pavilion already take their wood
 	# scans from the place's look.paint; binding the place lets the shared
 	# props use its paint keys and the prop scans for their flat metal too.

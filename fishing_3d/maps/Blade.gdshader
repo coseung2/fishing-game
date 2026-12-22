@@ -12,7 +12,7 @@ void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 root = (MODEL_MATRIX * vec4(0.0, -0.5, 0.0, 1.0)).xyz;
 	float tall = max(0.1, wp.y - root.y);
-	vec2 push = wind_push(root, TIME, stiffness) * along * along * tall * 0.22;
+	vec2 push = wind_sway(root, length(MODEL_MATRIX[1].xyz), TIME, stiffness) * along * along * tall * 0.22;
 	// Bending also lowers the tip a little, so a blade keeps its length.
 	vec3 moved = wp + vec3(push.x, -dot(push, push) * 0.6, push.y);
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(moved, 1.0)).xyz;

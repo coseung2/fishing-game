@@ -1,34 +1,22 @@
 extends RefCounted
-## Locally authored, single-surface low-floor decor. No textures, imports, physics
-## shapes, random game state or new lighting. The same meshes drive the previews.
+## Locally authored, single-surface low-floor decor, lit by the tank lamp and
+## grained with rock and bark scans. No physics shapes or random game state.
+## The same meshes drive the previews.
 
-const UNDERWATER := """
-shader_type spatial;
-render_mode unshaded, cull_disabled, fog_disabled;
-varying vec3 pigment;
-varying vec3 local_pos;
-void vertex() {
-	pigment = COLOR.rgb;
-	local_pos = VERTEX;
+const SHADER := preload("res://maps/photoreal/AquariumDecor.gdshader")
+const GRAIN := {
+	"stone": ["res://assets/photoreal/mossy_rock_diff.webp", 2.6, 4.2],
+	"wood": ["res://assets/photoreal/jolcham_oak_bark_01_diff.webp", 2.2, 7.0],
 }
-void fragment() {
-	vec3 p = local_pos;
-	float a = sin(p.x*31.0 + p.z*24.0 + 0.75*sin(p.z*19.0 + TIME*.32));
-	float b = sin(p.z*28.0 - p.x*16.0 + TIME*.51);
-	float vein = 1.0 - smoothstep(0.09, 0.26, abs(a + b*.59));
-	float height = smoothstep(0.0,.29,p.y);
-	vec3 c = pigment * mix(0.75,1.04,height) + vec3(.021,.055,.047)*vein*(.32+.57*height);
-	ALBEDO = OUTPUT_IS_SRGB ? c : mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)),
-		step(vec3(0.04045), c));
-}
-"""
 
 
-static func material() -> ShaderMaterial:
-	var shader := Shader.new()
-	shader.code = UNDERWATER
+static func material(kind: String) -> ShaderMaterial:
 	var result := ShaderMaterial.new()
-	result.shader = shader
+	result.shader = SHADER
+	if GRAIN.has(kind):
+		result.set_shader_parameter(&"grain_map", load(GRAIN[kind][0]))
+		result.set_shader_parameter(&"grain_scale", GRAIN[kind][1])
+		result.set_shader_parameter(&"grain_level", GRAIN[kind][2])
 	return result
 
 
@@ -40,6 +28,7 @@ static func build(kind: String) -> ArrayMesh:
 		"stone": _stones(tool)
 		"wood": _wood(tool)
 		_: return null
+	tool.generate_normals()
 	return tool.commit()
 
 

@@ -1,0 +1,100 @@
+extends RefCounted
+## A cast whose rod lies on its stand: what Angling holds for the rod in the
+## hand, kept aside while the angler does something else. It waits and bites
+## by the same clock. A bite nobody comes for is only a nibble: the fish lets
+## go and the line goes on fishing, so nothing is lost by looking away.
+## Tackle draws it, so it has the names Tackle reads of Angling.
+
+## How long a fish holds on, and how long until it tries again (s).
+const HOLDS := 12.0
+const AGAIN := Vector2(5.0, 11.0)
+## When it first tries the bait, before it takes it (s).
+const TAPS := [-2.1, -1.7, -.6]
+
+var phase := "idle"
+var timer := 0.0
+var target := Vector3.ZERO
+var start := Vector3.ZERO
+var bob := Vector3.ZERO
+var power := 0.0
+var bail_open := false
+var drops := false
+var state := {}
+var tech = null
+## Everything Angling keeps of the cast, by its own names.
+var kept := {}
+var _bites := 0
+
+
+static func of(kept_values: Dictionary) -> RefCounted:
+	var cast = new()
+	cast.kept = kept_values
+	for key in ["phase", "timer", "target", "start", "bob", "power", "bail_open", "drops"]:
+		cast.set(key, kept_values[key])
+	return cast
+
+
+## The float's height as a fish brings the bait up under it.
+static func lifted(at: float) -> float:
+	return .03 + .055 * smoothstep(0.0, .35, at) + sin(at * 5.0) * .012
+
+
+func out() -> bool:
+	return phase in ["wait", "bite"]
+
+
+## How hard the fish pulls at the rod now, 0 to 1: a tap or two as it tries the
+## bait, then a run every so often once it has it. The rod's nod, its bell and
+## its alarm all come from this and from nothing else.
+func tug() -> float: return tug_at(phase, timer, drops)
+
+
+## Whether this fish swims in and up with the bait instead of away: then the
+## line drops slack, the tip springs back and the float lifts and lies over.
+## About one bite in three; settled by the cast, so no dice are thrown.
+static func drops_back(at: Vector3, fish: int, bites: int) -> bool:
+	return fposmod(at.x * 3.137 + at.z * 1.717 + fish * .381 + bites * .618, 1.0) < .34
+
+
+## The same for a cast in the hand, whose clock Angling keeps.
+static func tug_at(at_phase: String, at: float, dropping := false) -> float:
+	if at_phase == "bite":
+		var t := fmod(at, 1.7)
+		if dropping: return .42 * smoothstep(0.0, .04, t) * (1.0 - smoothstep(.10, .26, t))
+		return smoothstep(0.0, .10, t) * (1.0 - smoothstep(.55, 1.0, t)) * (.72 + .28 * sin(at * 26.0))
+	if at_phase == "wait":
+		for tap: float in TAPS:
+			var since := at - tap
+			if since > 0.0 and since < .22: return .34 * sin(PI * since / .22)
+	return 0.0
+
+
+func flown() -> float:
+	return 1.0
+
+
+## True on the step a fish takes the bait.
+func tick(dt: float) -> bool:
+	timer += dt
+	match phase:
+		"wait":
+			bob.y = .03 + sin(timer * 3.0) * .033
+			if timer >= 0.0:
+				phase = "bite"
+				timer = 0.0
+				_bites += 1
+				drops = drops_back(target, int(kept.get("index", 0)), _bites)
+				return true
+		"bite":
+			bob.y = lifted(timer) if drops else -.09 + sin(timer * 17.0) * .09
+			if timer > HOLDS:
+				phase = "wait"
+				timer = -randf_range(AGAIN.x, AGAIN.y)
+	return false
+
+
+## What Angling takes back, with the clock as it stands now.
+func give() -> Dictionary:
+	for key in ["phase", "timer", "bob", "drops"]:
+		kept[key] = get(key)
+	return kept

@@ -214,7 +214,7 @@ godot --headless --audio-driver Dummy --path . --script tests/FishModelTrial.gd
 | `tests/SanbitCatchProfileTrial.gd` | 어종 정보, 무게 계수, 미끼별 선택과 입질 |
 | `tests/BaitNotebookTrial.gd` | 미끼별 비중, 안내 문구와 도감 페이지 |
 | `tests/AquariumFeatureTrial.gd` | 포획·저장·수족관 복원과 최근 10마리 제한 |
-| `tests/BookPagesTrial.gd` | 도감과 보관함의 9종 단위 페이지 전환, 전체 집계 |
+| `tests/BookPagesTrial.gd` | 도감(15종 단위)과 보관함(9종 단위)의 페이지 전환, 추려 보기, 모든 어종의 상세창 크기, 전체 집계 |
 
 ## 5. 아직 정하지 않은 것
 

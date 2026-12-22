@@ -2,14 +2,12 @@ extends Control
 const FONT=preload('res://Gowun.ttf')
 const SEA=Color('34b39a')
 const SUN=Color('d68917')
-const RED=Color('ee6281')
+const RED=Color('ea4a35')
 const DARK=Color('07181de3')
 const WHITE=Color('f5f6ed')
-const FAINT=Color('ffffff47')
 var game
-var history=[]
-var elapsed=0.0
-var box=StyleBoxFlat.new()
+const Kit=preload('res://ui/Kit.gd')
+var box:=Kit.skin('tin')
 var depth_label:=Label.new()
 ## The outing's hour, part of the day and weather, in the top left corner, where
 ## the play screen shows nothing else.
@@ -20,13 +18,13 @@ var weather_icon:=TextureRect.new()
 ## Left and right click cards beside the line gauge, while a fish bites or pulls.
 var _mouse_left:Texture2D=load('res://ui/art/icon_mouse_left.png')
 var _mouse_right:Texture2D=load('res://ui/art/icon_mouse_right.png')
-var card_box:=StyleBoxFlat.new()
-var card_lit:=StyleBoxFlat.new()
+const FightModel=preload('res://scripts/fishing/FightModel.gd')
+var disc:=Kit.skin('disc')
+var card_box:=Kit.skin('wood')
+var card_lit:=Kit.skin('leather',Color(1.25,1.2,1.1))
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_IGNORE
-	box.bg_color=DARK
-	box.set_corner_radius_all(14)
 	depth_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	depth_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	depth_label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
@@ -49,19 +47,10 @@ func _ready():
 	conditions_label.add_theme_font_override('font',FONT)
 	conditions_label.add_theme_font_size_override('font_size',18)
 	conditions_label.add_theme_color_override('font_color',WHITE)
-	# A glass pill: the place on top, the hour and weather under it.
-	var pill:=StyleBoxFlat.new()
-	pill.bg_color=Color('07181db8')
-	pill.border_color=Color(1,1,1,.18)
-	pill.set_border_width_all(1)
-	pill.set_corner_radius_all(18)
-	pill.shadow_color=Color(0,0,0,.28)
-	pill.shadow_size=6
-	pill.shadow_offset=Vector2(0,3)
-	pill.content_margin_left=58
-	pill.content_margin_right=16
-	pill.content_margin_bottom=8
-	pill.anti_aliasing=true
+	# An enamel plate: the place on top, the hour and weather under it.
+	var pill:=Kit.skin('tin')
+	pill.content_margin_left=62
+	pill.content_margin_bottom=9
 	conditions_label.add_theme_stylebox_override('normal',pill)
 	conditions_label.accessibility_name='시각과 날씨와 물때'
 	conditions_label.hide()
@@ -84,15 +73,7 @@ func _ready():
 	conditions_label.add_child(weather_icon)
 	weather_icon.position=Vector2(10,9)
 	weather_icon.size=Vector2(40,40)
-	for card in [card_box,card_lit]:
-		card.bg_color=DARK
-		card.set_corner_radius_all(16)
-		card.anti_aliasing=true
-	card_box.border_color=Color(1,1,1,.16)
-	card_box.set_border_width_all(1)
-	card_lit.border_color=SUN
-	card_lit.set_border_width_all(3)
-func _process(dt):
+func _process(_dt):
 	# Expose the estimate only during the wait after splash.
 	var show_depth:=false
 	if visible and game and game.f.phase=='wait':
@@ -112,13 +93,6 @@ func _process(dt):
 		if weather_icon.texture!=pic: weather_icon.texture=pic
 	if show_conditions!=conditions_label.visible: conditions_label.visible=show_conditions
 	if not visible or not game: return
-	if game.f.phase=='fight':
-		elapsed+=dt
-		if elapsed>=.05:
-			elapsed=fmod(elapsed,.05)
-			history.append(clampf(game.f.state.tension/106.4,0,1))
-			if history.size()>81: history.pop_front()
-	else: history.clear()
 	queue_redraw()
 func text(c,s,px=20):
 	var width=FONT.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
@@ -127,17 +101,8 @@ func arc(c,r,v,color,w=5):
 	draw_arc(c,r,-PI*.5,PI*1.5,80,DARK,w+4,true)
 	if v>0: draw_arc(c,r,-PI*.5,-PI*.5+TAU*minf(1,v),80,color,w,true)
 func line(a,b,col,w=2): draw_line(a,b,col,w,true)
-func fish(c,col):
-	var points=PackedVector2Array()
-	for pt in [Vector2(-7,0),Vector2(0,-7),Vector2(9,-6),Vector2(16,0),Vector2(9,6),Vector2(0,7)]: points.append(c+pt)
-	draw_colored_polygon(PackedVector2Array([c+Vector2(-6,0),c+Vector2(-16,-8),c+Vector2(-16,8)]),col)
-	draw_colored_polygon(points,col)
-	draw_circle(c+Vector2(9,-1),1.8,DARK)
 func mouse(c,col,right=false):
-	draw_rect(Rect2(c-Vector2(9,14),Vector2(18,28)),WHITE,false,2,true)
-	draw_rect(Rect2(c+Vector2(1 if right else -7,-12),Vector2(6,11)),col)
-	line(c+Vector2(0,-13),c,WHITE)
-	line(c+Vector2(-9,0),c+Vector2(9,0),WHITE)
+	draw_texture_rect(_mouse_right if right else _mouse_left,Rect2(c-Vector2(19,19),Vector2(38,38)),false,Color.WHITE if col!=WHITE else Color(.9,.9,.9))
 func arrow(c,d):
 	var tip=c+d*16
 	line(c-d*16,tip,WHITE,4)
@@ -151,8 +116,12 @@ func _draw():
 	var bottom=Vector2(c.x,size.y-70)
 	var phase=f.phase
 	var t=Time.get_ticks_msec()*.001
-	var lesson: bool=phase in ['bite','fight'] and game.needs_lesson()
-	drawn={'phase':phase,'lesson':lesson,'cards':false,'ring_mouse':false,'words':false}
+	# Everything that says what to do belongs to the first lesson. After it the
+	# water is left alone: the float tells the bite, the fish tells its run,
+	# and only the line's own tightness is shown.
+	var teach: bool=game.needs_lesson()
+	var lesson: bool=phase in ['bite','fight'] and teach
+	drawn={'phase':phase,'lesson':lesson,'cards':false,'ring_mouse':false,'words':false,'line':false}
 	if phase=='idle':
 		var offered: bool=game._can_open_shop()
 		if game.expire>0:
@@ -161,25 +130,44 @@ func _draw():
 			var w=FONT.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x+48
 			draw_style_box(box,Rect2(bottom-Vector2(w/2,22),Vector2(w,46)))
 			text(bottom,msg,21)
-		elif not offered:
-			draw_circle(bottom,23,DARK)
+		elif not offered and teach:
+			draw_style_box(disc,Rect2(bottom-Vector2(27,27),Vector2(54,54)))
 			if game.w.shore(game.p.position.x,game.p.position.z)>6: text(bottom,'R')
 			else: mouse(bottom,SEA)
 		return
 	if phase=='charge':
-		var start=c+Vector2(-165,98)
-		line(start,start+Vector2(330,0),DARK,16)
-		line(start,start+Vector2(330*f.power,0),SEA,10)
-		for i in 11: line(start+Vector2(33*i,-8),start+Vector2(33*i,-13),WHITE,2)
-		var handle=start+Vector2(330*f.power,0)
-		draw_circle(handle,7,WHITE)
-		draw_style_box(box,Rect2(handle-Vector2(44,58),Vector2(88,36)))
-		text(handle-Vector2(0,41),'%.1f m'%(14+12*f.power))
+		# A ring at the foot of the screen fills clockwise, the percent inside
+		# it. A power cast (Shift) has room to 130%, past a notch at 100.
+		var limit: float=f.power_limit()
+		var at:=Vector2(c.x,size.y-84)
+		var ring:=50.0
+		var top:=-PI*.5
+		var usual:=top+TAU/limit
+		var end: float=top+TAU*f.power/limit
+		draw_circle(at,ring,Color(DARK,.38),true,-1,true)
+		draw_arc(at,ring,0,TAU,96,Color(DARK,.66),16,true)
+		draw_arc(at,ring,0,TAU,96,Color(WHITE,.17),10,true)
+		if limit>1.0: draw_arc(at,ring,usual,top+TAU,48,Color(RED,.40),10,true)
+		var full: bool=f.power>=limit
+		if f.power>0:
+			var tone:=SUN if full and limit<=1.0 else WHITE
+			draw_arc(at,ring,top,minf(end,usual),96,tone,10,true)
+			if f.power>1.0: draw_arc(at,ring,usual,end,48,RED,10,true)
+			if not full:
+				draw_circle(at+Vector2.from_angle(top)*ring,5,tone,true,-1,true)
+				draw_circle(at+Vector2.from_angle(end)*ring,5,RED if f.power>1.0 else tone,true,-1,true)
+		if limit>1.0:
+			var way:=Vector2.from_angle(usual)
+			line(at+way*(ring-10),at+way*(ring+10),WHITE,2.5)
+		text(at-Vector2(0,5),'%d%%'%roundi(f.power*100),24)
+		text(at+Vector2(0,18),'%.1f m'%(14+12*f.power),14)
 		return
+	if phase=='fight': tension_bar(f.state.tension,f.line_limit(),t,lesson)
+	if not teach: return
 	var marker=c
 	var cam=game.p.eye
 	if not cam.is_position_behind(f.bob): marker=cam.unproject_position(f.bob).clamp(Vector2(82,104),size-Vector2(82,190))
-	if phase=='flight': arc(marker,15,f.timer/.64,WHITE,3)
+	if phase=='flight': arc(marker,15,f.flown(),WHITE,3)
 	if phase=='wait':
 		for i in 2:
 			var v=fmod(t*.72+i*.5,1.)
@@ -187,28 +175,23 @@ func _draw():
 	if phase=='bite':
 		var v=1-f.timer/(6. if f.beginner else 2.4)
 		var q=marker-Vector2(0,60)
-		draw_circle(q,29,DARK)
+		draw_style_box(disc,Rect2(q-Vector2(32,32),Vector2(64,64)))
 		arc(q,34,v,RED if v<.32 else SUN,7)
-		# The mouse inside the ring is part of the first lesson's teaching.
-		if lesson:
-			mouse(q,WHITE,true)
-			drawn["ring_mouse"]=true
+		mouse(q,WHITE,true)
+		drawn["ring_mouse"]=true
 		draw_arc(q,41+sin(t*11)*5,0,TAU,70,WHITE,2,true)
-		# Words only while the first lesson runs; after it the ring says enough.
-		if lesson:
-			var wording: String = game.bite_pointer_hint()
-			var width: float = FONT.get_string_size(wording,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+24
-			var cue=Vector2(clampf(q.x,width*.5+8,size.x-width*.5-8),q.y+58)
-			draw_style_box(box,Rect2(cue-Vector2(width*.5,17),Vector2(width,34)))
-			text(cue,wording,19)
-			drawn["words"]=true
+		var wording: String = game.bite_pointer_hint()
+		var width: float = FONT.get_string_size(wording,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+36
+		var cue=Vector2(clampf(q.x,width*.5+8,size.x-width*.5-8),q.y+58)
+		draw_style_box(box,Rect2(cue-Vector2(width*.5,20),Vector2(width,40)))
+		text(cue,wording,19)
+		drawn["words"]=true
 		var pulse: float=.5+.5*sin(t*9)
-		if lesson: action_cards(bottom,pulse>.5,pulse>.5,'챔질','챔질',true)
+		action_cards(bottom,pulse>.5,pulse>.5,'챔질','챔질')
 	if phase!='fight': return
 	var tech=f.tech
-	var tension=clampf(f.state.tension/106.4,0,1)
-	var color=RED if tension>.82 else (SUN if tension<.16 else SEA)
-	var q=bottom-Vector2(0,112)
+	var tension=clampf(f.state.tension/f.line_limit(),0,1)
+	var q=bottom-Vector2(0,122)
 	var key=''
 	var dir=Vector2.ZERO
 	match tech.move:
@@ -218,21 +201,18 @@ func _draw():
 		'run': key='놓기';dir=Vector2.DOWN
 		'dive': key='당기기';dir=Vector2.UP
 	if not f.beginner and tension>.82: key='놓기';dir=Vector2.DOWN
-	draw_circle(q,31,DARK)
+	draw_style_box(disc,Rect2(q-Vector2(32,32),Vector2(64,64)))
 	if key=='':
-		if lesson:
-			mouse(q,SEA if tech.winding else WHITE)
-			drawn["ring_mouse"]=true
+		mouse(q,SEA if tech.winding else WHITE)
+		drawn["ring_mouse"]=true
 		arc(q,33,tech.stored/7. if tech.stored>0 else 1.,SEA,4)
 	else:
 		arc(q,34,tech.window/2.75,SUN,5)
-		# After the first lesson the ring and its arrow carry the move alone.
-		if lesson:
-			if dir==Vector2.UP: mouse(q,SEA if f.pulling else WHITE,true)
-			else: text(q,key,15 if key.length()>2 else 18)
-			drawn["ring_mouse"]=true
+		if dir==Vector2.UP: mouse(q,SEA if f.pulling else WHITE,true)
+		else: text(q,key,15 if key.length()>2 else 18)
+		drawn["ring_mouse"]=true
 		var at=q+dir*61
-		draw_circle(at,22,DARK)
+		draw_style_box(disc,Rect2(at-Vector2(23,23),Vector2(46,46)))
 		arrow(at,dir)
 		if tech.matched>0: arc(q,40,tech.matched/.48,SEA,4)
 	if tech.flash>.35:
@@ -240,40 +220,48 @@ func _draw():
 		draw_circle(check,14,SEA)
 		line(check+Vector2(-7,0),check+Vector2(-2,5),WHITE,3)
 		line(check+Vector2(-2,5),check+Vector2(8,-6),WHITE,3)
-	var o=bottom-Vector2(225,43)
-	draw_style_box(box,Rect2(o,Vector2(450,96)))
-	fish(o+Vector2(32,23),WHITE)
-	for i in 24:
-		draw_rect(Rect2(o+Vector2(62+i*12,18),Vector2(10,10)),SEA if i<tech.reserve*.24 else FAINT)
-	text(o+Vector2(399,22),'%.1f m'%(f.span_m),20)
-	var origin=o+Vector2(62,80)
-	for i in 3: line(origin-Vector2(0,20*i),origin+Vector2(360,-20*i),FAINT,1)
-	for i in 9: line(origin+Vector2(i*45,-40),origin+Vector2(i*45,0),FAINT,1)
-	line(origin+Vector2(0,-33),origin+Vector2(360,-33),RED,1.5)
-	var last=origin
-	for i in history.size():
-		var a=origin+Vector2((81-history.size()+i)*4.5,-40*history[i])
-		if i>0: line(last,a,WHITE,2.5)
-		last=a
-	if history.size()>0: draw_circle(last,5,color)
-	var dial=o+Vector2(32,62)
-	arc(dial,16,tension,color,5)
-	line(dial,dial+Vector2.UP.rotated(TAU*tension)*12,WHITE,2.5)
-	if lesson: action_cards(bottom,tech.winding,f.pulling,'감기','당기기',true)
+	action_cards(bottom,tech.winding,f.pulling,'감기','당기기')
 
-## A card for each mouse button on either side of the line gauge, lit while
-## that button does something. Words only during the first lesson.
-func action_cards(bottom:Vector2, left_on:bool, right_on:bool, left_word:String, right_word:String, words:bool) -> void:
-	var o:=bottom-Vector2(225,43)
+## How tight the line is: one straight bar across the bottom that fills to the
+## right. Its right end is what the weakest part of the tackle holds; the
+## stretch before it is marked as danger, where the fill reddens and the
+## pointer trembles. Words only for the lesson.
+const BAR_LONG:=440.0
+const DANGER:=.82
+func tension_bar(tension:float, limit:float, t:float, words:bool) -> void:
+	var from:=Vector2(size.x*.5-BAR_LONG*.5,size.y-52)
+	var along:=Vector2(BAR_LONG,0)
+	var pull:=clampf(tension/maxf(limit,1.0),0,1)
+	var danger:=smoothstep(DANGER-.10,DANGER+.06,pull)
+	var slack:=FightModel.SLACK_THRESHOLD/maxf(limit,1.0)
+	line(from-Vector2(2,0),from+along+Vector2(2,0),Color(DARK,.72),12)
+	line(from+along*DANGER,from+along,Color(RED,.42),8)
+	line(from,from+along*pull,(SUN if pull<slack else WHITE).lerp(RED,danger),8)
+	line(from+along+Vector2(0,-11),from+along+Vector2(0,11),RED,3)
+	var at:=from+along*pull
+	if pull>DANGER: at.x+=sin(t*80.0)*1.4
+	line(at-Vector2(0,14),at+Vector2(0,14),Color(DARK,.72),7)
+	line(at-Vector2(0,12),at+Vector2(0,12),WHITE,3.5)
+	if words:
+		for zone in [[.04,'느슨'],[.45,'적당'],[.91,'위험']]:
+			var said:String=zone[1]
+			var wide:=FONT.get_string_size(said,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
+			var spot:Vector2=from+along*zone[0]+Vector2(-wide*.5,-22)
+			draw_string_outline(FONT,spot,said,HORIZONTAL_ALIGNMENT_LEFT,-1,18,5,DARK)
+			draw_string(FONT,spot,said,HORIZONTAL_ALIGNMENT_LEFT,-1,18,RED if zone[0]>.9 else WHITE)
+	drawn["line"]=true
+
+## A card for each mouse button on either side of the bar, lit while that
+## button does something. Only the first lesson shows them.
+func action_cards(bottom:Vector2, left_on:bool, right_on:bool, left_word:String, right_word:String) -> void:
 	var side:=96.0
-	var spots:=[[Rect2(o+Vector2(-12-side,0),Vector2(side,side)),_mouse_left,left_on,left_word],
-		[Rect2(o+Vector2(450+12,0),Vector2(side,side)),_mouse_right,right_on,right_word]]
+	var o:=bottom-Vector2(0,43)
+	var spots:=[[Rect2(o+Vector2(-BAR_LONG*.5-side-24,0),Vector2(side,side)),_mouse_left,left_on,left_word],
+		[Rect2(o+Vector2(BAR_LONG*.5+24,0),Vector2(side,side)),_mouse_right,right_on,right_word]]
 	for spot in spots:
 		var r:Rect2=spot[0]
 		draw_style_box(card_lit if spot[2] else card_box,r)
 		var art:Texture2D=spot[1]
-		var pic:=60.0 if words else 70.0
-		var at:=r.position+Vector2((side-pic)*.5,10.0 if words else (side-pic)*.5)
-		if art!=null: draw_texture_rect(art,Rect2(at,Vector2(pic,pic)),false,Color(1,1,1,1 if spot[2] else .62))
-		if words: text(r.position+Vector2(side*.5,side-15),spot[3],16)
+		if art!=null: draw_texture_rect(art,Rect2(r.position+Vector2((side-60)*.5,10),Vector2(60,60)),false,Color(1,1,1,1 if spot[2] else .62))
+		text(r.position+Vector2(side*.5,side-15),spot[3],16)
 	drawn["cards"]=true

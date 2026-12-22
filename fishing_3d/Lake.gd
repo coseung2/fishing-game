@@ -10,12 +10,22 @@ var _ambience:={}
 var _travel_audio_rng := RandomNumberGenerator.new()
 var _travel_to:=''
 var _travel_at:=0
+## The next place, building on its own thread while this one is still shown
+## (Forward+; elsewhere travel() builds it on the spot).
+var _ahead=null
+var _ahead_id:=''
+var _ahead_work:Thread
+## Start fishing as soon as it is ready: the player has already asked to.
+var _start_when_ready:=false
+var _start_click:=false
 ## The picker was opened from the sign by the dock, not by Esc.
 var _from_sign:=false
 var sign_prompt
 var p=preload('res://Walker.gd').new()
 var f=preload('res://Angling.gd').new()
 var gear=preload('res://Tackle.gd').new()
+## The rods laid on stands and the stool (Camp.gd).
+var camp=preload('res://Camp.gd').new()
 var wind=AudioStreamPlayer.new()
 var shore_audio=AudioStreamPlayer.new()
 var splash=AudioStreamPlayer3D.new()
@@ -43,6 +53,7 @@ var bail_control := Button.new()
 var _bail_contacts: Dictionary[Vector3i,bool] = {}
 var _closed_tap:=false
 var _bail_compact:=false
+var _bail_key: Control
 var page_prev := Button.new()
 var page_next := Button.new()
 var page_info: Label
@@ -61,14 +72,17 @@ var status
 var dot
 var message
 var shade=ColorRect.new()
+## The board the bag's and the book's pages are written on.
+var page_sheet:=Panel.new()
 var expire=0.0
+var warmup=preload('res://scripts/Warmup.gd').new()
 var landing=preload('res://Landing.gd').new()
 var card=preload('res://CatchCard.gd').new()
 var pending={}
 const CatchJournal=preload('res://scripts/save/CatchJournal.gd')
 const CatchLog=preload('res://scripts/records/CatchLog.gd')
 const CatchLogPanel=preload('res://scripts/records/CatchLogPanel.gd')
-const BookHints=preload('res://scripts/records/BookHints.gd')
+const Requests=preload('res://scripts/records/Requests.gd')
 const FirstLesson=preload('res://scripts/fishing/FirstLesson.gd')
 const LOG_UNAVAILABLE := '이 창에서는 조과 일지를 열 수 없어요.'
 ## The catch log pages: the list, the requests, then one page per fish.
@@ -81,6 +95,7 @@ var _later_notices: Array[String] = []
 const GameClock=preload('res://scripts/fishing/GameClock.gd')
 const Weathers=preload('res://scripts/fishing/Weathers.gd')
 const Tides=preload('res://scripts/fishing/Tides.gd')
+const Kit=preload('res://ui/Kit.gd')
 const CatchChime=preload('res://scripts/audio/CatchChime.gd')
 const Soundscape=preload('res://scripts/audio/Soundscape.gd')
 const TackleSounds=preload('res://scripts/audio/TackleSounds.gd')
@@ -89,6 +104,10 @@ const TackleSounds=preload('res://scripts/audio/TackleSounds.gd')
 var tackle_audio=AudioStreamPlayer.new()
 var spool_audio=AudioStreamPlayer.new()
 var spool=TackleSounds.new()
+## The reel's own click as it locks and unlocks (V).
+const LOCK_CLICK=preload('res://assets/audio/reel_lock.ogg')
+const UNLOCK_CLICK=preload('res://assets/audio/reel_unlock.ogg')
+var latch_audio:=AudioStreamPlayer.new()
 ## The last rod or line sound: TackleSounds.STRIKE, SNAP, REEL, DRAG or nothing.
 var tackle_news:=StringName()
 var _tackle_clips:={}
@@ -120,6 +139,11 @@ const AquariumPresentation=preload("res://assets/AquariumPresentation.gd")
 const AquariumNavigator=preload("res://scripts/aquarium/AquariumNavigator.gd")
 const AquariumDecor=preload("res://scripts/aquarium/AquariumDecor.gd")
 const AquariumResidentOrder=preload("res://scripts/aquarium/AquariumResidentOrder.gd")
+const AquariumCarousel=preload("res://scripts/aquarium/AquariumCarousel.gd")
+const AquariumTanks=preload("res://scripts/aquarium/AquariumTanks.gd")
+## The row of tanks on the aquarium screen; `tank` holds the camera, the room
+## wall, a light and the fish of the tank on screen.
+var aquarium=AquariumCarousel.new()
 var _aquarium_order: AquariumResidentOrder
 var aquarium_nav=AquariumNavigator.new()
 var aquarium_decor=AquariumDecor.new()
@@ -130,6 +154,11 @@ const ShopWallet=preload("res://scripts/shop/ShopWallet.gd")
 const ShopCatalog=preload("res://scripts/shop/ShopCatalog.gd")
 const ShopWalletAdmission=preload("res://scripts/shop/ShopWalletAdmission.gd")
 var station_shop=StationShop.new()
+var fish_portraits=preload('res://ui/FishPortraits.gd').new()
+var fish_book=preload('res://ui/FishBook.gd').new()
+## Where the book was opened from, and the aquarium fish it was opened on.
+var _book_from := 'play'
+var _book_fish := ''
 # Set only by configure_shop_profile: a requested protected profile never
 # falls back to the free bait choice.
 var _protected_tackle_requested := false
@@ -169,8 +198,13 @@ func _ready():
 	add_child(f)
 	add_child(gear)
 	gear.setup(w,p.eye)
+	add_child(camp)
+	camp.setup(self)
 	add_child(landing)
 	landing.setup(self)
+	add_child(warmup)
+	warmup.setup(self)
+	warmup.arrive()
 	f.landed.connect(landed)
 	f.notice.connect(_angling_notice)
 	f.struck.connect(_on_struck)
@@ -190,6 +224,8 @@ func _ready():
 	add_child(splash)
 	tackle_audio.volume_db=-8
 	add_child(tackle_audio)
+	latch_audio.volume_db=-5
+	add_child(latch_audio)
 	spool_audio.volume_db=-14
 	add_child(spool_audio)
 	add_child(audio)
@@ -197,6 +233,15 @@ func _ready():
 	add_child(chime)
 	add_child(ui)
 	ui.add_child(shade)
+	ui.add_child(page_sheet)
+	page_sheet.name='PageSheet'
+	page_sheet.anchor_left=.016
+	page_sheet.anchor_right=.735
+	page_sheet.anchor_top=.10
+	page_sheet.anchor_bottom=.985
+	page_sheet.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	page_sheet.add_theme_stylebox_override('panel',Kit.skin('board'))
+	page_sheet.hide()
 	ui.add_child(hud)
 	ui.add_child(chrome)
 	hud.game=self
@@ -211,13 +256,7 @@ func _ready():
 	lesson.position.x-=520
 	lesson.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	lesson.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-	var lesson_box:=StyleBoxFlat.new()
-	lesson_box.bg_color=Color('07181dcc')
-	lesson_box.set_corner_radius_all(22)
-	lesson_box.border_color=Color('d6891766')
-	lesson_box.set_border_width_all(1)
-	lesson_box.content_margin_left=18
-	lesson_box.content_margin_right=18
+	var lesson_box: StyleBox = Kit.skin('tin')
 	lesson.add_theme_stylebox_override('normal',lesson_box)
 	lesson.accessibility_name='처음 낚시 안내'
 	lesson.accessibility_live=DisplayServer.LIVE_POLITE
@@ -252,27 +291,35 @@ func _ready():
 	tank.add_child(tank_cam)
 	tank_cam.position.z=3.6
 	tank_cam.fov=48
-	var bg=BoxMesh.new()
-	bg.size=Vector3(20,12,.12)
-	var backdrop=w.draw_mesh(tank,bg,Vector3(0,0,-2),w.material('154559'))
-	AquariumPresentation.install(backdrop,p.eye)
-	var glow=OmniLight3D.new()
-	glow.position=Vector3(0,1,1)
-	glow.light_color=Color('88edff')
-	glow.light_energy=4
-	tank.add_child(glow)
+	var backdrop=MeshInstance3D.new()
+	backdrop.position=Vector3(0,0,-2)
+	tank.add_child(backdrop)
+	tank.add_child(OmniLight3D.new())
+	p.eye.set_cull_mask_value(AquariumPresentation.AQUARIUM_LAYER,false)
 	# Keep the three direct stage children and all resident indices stable.
 	add_child(aquarium_nav)
 	aquarium_nav.setup(tank_cam,ui)
-	aquarium_nav.exit_requested.connect(_leave_aquarium)
 	backdrop.add_child(aquarium_decor)
 	aquarium_decor.configure(tank_cam,aquarium_save_path,Callable(AquariumPresentation,"_sand_y"),ui)
-	aquarium_decor.editing_changed.connect(aquarium_nav.set_editing)
-	_sync_tank_from_journal()
+	add_child(fish_portraits)
+	fish_portraits.setup(func(parent,rec): return gear.fish(parent,int(rec.id),float(rec.cm),int(rec.get('appearance_seed',0))))
+	add_child(aquarium)
+	aquarium.portraits=fish_portraits
+	aquarium.setup(tank,tank_cam,backdrop,aquarium_decor,aquarium_nav,ui,f.catalog,gear,func(): return w,
+		func(): return [records,ext_records,_aquarium_view().fish],AquariumTanks.path_for(save_path),aquarium_save_path)
+	aquarium.exit_requested.connect(_leave_aquarium)
+	aquarium.about=func(): return {'period':clock.period(),'log':f.catch_log}
+	aquarium.book_requested.connect(_open_book_from_tank)
+	ui.add_child(fish_book)
+	fish_book.setup(self,fish_portraits)
+	fish_book.closed.connect(_leave_book)
+	fish_book.tank_requested.connect(_visit_tank)
 	add_child(station_shop)
 	station_shop.setup(ui,null)
 	station_shop.open_requested.connect(_open_shop)
 	station_shop.exit_requested.connect(_leave_shop)
+	station_shop.go_requested.connect(_go_from_station)
+	station_shop.desk_source=_station_page
 	var proof: Variant = _shop_owner.call() if _shop_owner.is_valid() else false
 	var owner_proven: bool = proof is bool and proof and _same_shop_save_profile()
 	_shop_admission=ShopWalletAdmission.new(_shop_profile_dir,owner_proven)
@@ -299,14 +346,15 @@ func _aquarium_catch_committed(source: String, in_tank: bool, adopted: bool) -> 
 	if _aquarium_order!=null:
 		_aquarium_order.committed(_aquarium_order_revision(),source if in_tank else "",adopted)
 
-func _sync_tank_from_journal():
-	# The camera, backdrop and light are always the first three nodes.
-	for i in range(tank.get_child_count()-1,2,-1): tank.get_child(i).free()
-	for rec in _aquarium_view().fish: stock(rec)
+## Re-read the tanks from the journals; `fresh` is a fish just put in, whose
+## tank comes to the front.
+func _sync_tank_from_journal(fresh=null):
+	aquarium.sync(fresh)
+## Adds a fish to the tank on screen without a record (trials).
 func stock(rec):
 	if tank.get_child_count()>=3+AquariumResidentOrder.LIMIT: tank.get_child(3).free()
 	var o=gear.fish(tank,int(rec.id),float(rec.cm),int(rec.get('appearance_seed',0)))
-	o.scale=Vector3.ONE*clampf(float(rec.cm)/50,.51,1.26)
+	aquarium.dress(o,float(rec.cm))
 func landed(i,cm):
 	if SanbitCatchProfile.grams_per_cm3_for(i)<=0.0 or not (cm is float or cm is int) or not is_finite(cm) or cm<=0.0:
 		return
@@ -403,9 +451,8 @@ func _complete_catch(target, rec: Dictionary, replayed: bool) -> void:
 		journal=target
 		records=journal.records
 	_aquarium_catch_committed(AquariumResidentOrder.LEGACY,rec.place=='tank' and not replayed,adopted)
-	if adopted: _sync_tank_from_journal()
-	elif rec.place=='tank' and not replayed:
-		stock(rec)
+	if adopted or (rec.place=='tank' and not replayed):
+		_sync_tank_from_journal(records.back() if rec.place=='tank' else null)
 	_log_kept_catch()
 	var notice: String = ({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[rec.place]
 	if rec.has('receipt_id'):
@@ -452,6 +499,8 @@ func _next_later_notice() -> void:
 	# The HUD shows a line only while the rod is idle; a new cast holds the rest.
 	if expire<=0 and f.phase=='idle' and not _later_notices.is_empty():
 		notify(_later_notices.pop_front())
+## The torch key has been told once this session.
+var _torch_told:=false
 ## Runs the outing's clock and weather by one play frame. A new period or
 ## weather waits for the rod to rest, like the other later notices.
 func _tick_conditions(dt: float) -> void:
@@ -463,6 +512,9 @@ func _tick_conditions(dt: float) -> void:
 	var tide_now: String=tide_here()
 	if now!=before:
 		_later_notices.append(PERIOD_NEWS[now])
+	if now=='night' and not p.torch.on and not _torch_told:
+		_torch_told=true
+		_later_notices.append('어두우면 F 키로 손전등을 켜요')
 	if tide_now!=tide_before and Tides.NEWS.has(tide_now):
 		_later_notices.append(Tides.NEWS[tide_now])
 	if changed:
@@ -553,10 +605,11 @@ func menu(next, capture_click=false):
 				sanbit.pause_sanbit_weather()
 			if weather_tank_boundary:
 				sanbit.set_sanbit_weather_aquarium(next=='tank')
+	if next=='book' and screen!='book': _book_from=screen
 	screen=next
 	_page_touch_index=-1
 	_page_emulated_down=false
-	if next in ['bag','book']:
+	if next=='bag':
 		_library_page=0
 	if next=='log':
 		_log_page=0
@@ -577,13 +630,13 @@ func menu(next, capture_click=false):
 		_refresh_pointer_ui()
 	tank_cam.current=next=='tank'
 	if next!='tank': p.eye.current=true
-	aquarium_nav.set_opened(next=='tank')
-	aquarium_decor.set_active(next=='tank')
+	aquarium.set_active(next=='tank')
 	if next!='play': station_shop.set_offered(false)
 	station_shop.set_opened(next=='shop')
-	gear.rod.visible=play
+	show_rod()
 	dot.visible=play
 	shade.visible=not play and not is_visit
+	page_sheet.visible=next=='bag'
 	title.visible=not play
 	hint.visible=not play
 	message.hide()
@@ -595,6 +648,8 @@ func menu(next, capture_click=false):
 	status.text='물빛 산책     /     '+place_title()
 	title.anchor_top=.49
 	title.offset_top=0
+	title.anchor_left=.066
+	hint.anchor_left=.07
 	title.add_theme_font_size_override('font_size',66)
 	hint.anchor_top=.66
 	hint.offset_top=0
@@ -607,27 +662,36 @@ func menu(next, capture_click=false):
 			status.hide()
 		'intro','pause':
 			title.text=place_title() if next=='intro' else ('낚시터 이동' if _from_sign else '잠시 쉬어 가기')
-			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 베일 버튼으로 열기 → 좌클릭을 눌렀다 떼서 던지기 → 착수 후 닫기\n입질: 좌클릭으로 챔질하고 감기 / 끌기와 터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질하고 당기기\nB 지렁이/새우     N 작은 물고기 미끼     Z 채비 바꾸기     I 가방     J 도감     O 조과 일지\nT 수족관     F 조명     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
+			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 릴 버튼으로 릴 풀기 → 좌클릭을 눌렀다 떼서 던지기(Shift+좌클릭: 130%까지 파워 투척) → 착수 후 릴 잠그기\n입질: 좌클릭으로 챔질하고 감기 / 끌기와 터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질하고 당기기\nB 지렁이/새우     N 작은 물고기 미끼     Z 채비 바꾸기     X 방울·경보기 바꾸기     I 가방     J 도감     O 조과 일지\n1·2·3 낚싯대 꺼내기·내려놓기     4 의자     5 손전등     T 수족관     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
 			# The controls live in Settings; the title shows the first move only.
 			hint.hide()
 		'tank':
-			title.text='나의 수족관'
-			title.anchor_top=.085
-			hint.anchor_top=.84
-			var uncertain: bool=_aquarium_order!=null and _aquarium_view().uncertain
-			hint.text=('전시 중인 물고기 %d마리    Esc로 돌아가기' if uncertain else
-				'최근 입수한 물고기 %d마리    Esc로 돌아가기') % (tank.get_child_count()-3)
-			if uncertain: hint.text+='\n이전 기록의 전체 입수 순서는 알 수 없어요.'
-		'bag','book':
-			title.anchor_top=.14
-			hint.anchor_top=.32
+			# The aquarium screen draws its own name plates.
+			title.hide()
+			hint.hide()
+			status.hide()
+		'book':
+			# The book draws its own page.
+			title.hide()
+			hint.hide()
+			status.hide()
+			fish_book.open()
+		'bag':
+			# Inside the board's frame, the page buttons on their own line below.
+			title.anchor_left=.085
+			title.anchor_top=.17
+			title.add_theme_font_size_override('font_size',40)
+			hint.anchor_left=.085
+			hint.anchor_top=.265
+			hint.add_theme_font_size_override('font_size',20)
 			_render_library()
 		'log':
 			title.hide()
 			hint.anchor_top=.86
 			_render_log()
-	if next not in ['bag','book']:
+	if next!='bag':
 		_refresh_page_controls(1)
+	if next!='book': fish_book.close()
 	picker.visible=screen in ['intro','pause']
 	picker.refresh()
 	refresh_front()
@@ -648,8 +712,47 @@ func refresh_picker() -> void:
 
 ## Leaves the title or pause screen for the water, at the chosen place.
 func start_from_title(capture_click:=false) -> void:
-	if _travel_to!='': travel(_travel_to)
+	if _travel_to!='':
+		if _builds_ahead() and _travel_to!=map_id:
+			_start_when_ready=true
+			_start_click=capture_click
+			_travel_at=0
+			status.text='%s로 가는 중' % MapCatalog.find(_travel_to).title
+			return
+		travel(_travel_to)
 	menu('play',capture_click)
+
+func _builds_ahead() -> bool:
+	return preload('res://maps/Fidelity.gd').photoreal()
+
+## Each frame: starts on the chosen place, and moves there once it is built.
+func _tend_travel() -> void:
+	if _ahead!=null:
+		if _ahead_work!=null:
+			if _ahead_work.is_alive(): return
+			# Waited for once: a thread that has been joined cannot be again.
+			_ahead_work.wait_to_finish()
+			_ahead_work=null
+		if _ahead_id!=_travel_to: # Another card was turned up meanwhile.
+			_ahead.free()
+			_ahead=null
+	if _travel_to=='' or screen not in ['intro','pause'] or Time.get_ticks_msec()<_travel_at: return
+	if _ahead==null and _builds_ahead() and _travel_to!=map_id:
+		_ahead_id=_travel_to
+		_ahead=MapCatalog.create(_ahead_id)
+		_ahead_work=Thread.new()
+		_ahead_work.start(_ahead.make)
+		return
+	var there:=travel(_travel_to)
+	if _start_when_ready:
+		_start_when_ready=false
+		if there: menu('play',_start_click)
+
+func _drop_ahead() -> void:
+	if _ahead_work!=null: _ahead_work.wait_to_finish()
+	_ahead_work=null
+	if _ahead!=null: _ahead.free()
+	_ahead=null
 
 ## The catch log, or why it is not kept (O, or the corner button).
 func open_log() -> void:
@@ -662,19 +765,14 @@ func _setup_log_panel() -> void:
 	theme.default_font=preload('res://Gowun.ttf')
 	theme.default_font_size=20
 	log_panel.theme=theme
-	var box := StyleBoxFlat.new()
-	box.bg_color=Color('07181de3')
-	box.border_color=Color('bed2c96e')
-	box.set_border_width_all(1)
-	box.set_corner_radius_all(12)
-	box.set_content_margin_all(22)
+	var box: StyleBox = Kit.skin('board')
 	log_panel.add_theme_stylebox_override('panel',box)
 	log_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	ui.add_child(log_panel)
 	log_panel.anchor_left=.5
 	log_panel.anchor_right=.5
-	log_panel.anchor_top=.12
-	log_panel.anchor_bottom=.12
+	log_panel.anchor_top=.10
+	log_panel.anchor_bottom=.10
 	log_panel.grow_horizontal=Control.GROW_DIRECTION_BOTH
 	log_panel.hide()
 
@@ -712,6 +810,8 @@ func _render_log() -> void:
 	if not book.notice.is_empty():
 		hint.text=book.notice+'\n'+hint.text
 	log_panel.reset_size()
+	# Wrapped lines only know their height once they have a width.
+	log_panel.reset_size.call_deferred()
 
 func _turn_log_page(delta: int) -> void:
 	if screen!='log' or f.catch_log==null:
@@ -726,53 +826,51 @@ func _library_pages() -> int:
 	return maxi(1,ceili(float(f.catalog.size())/float(LIBRARY_PAGE_SIZE)))
 
 func _render_library() -> void:
-	var is_book: bool = screen=='book'
 	var pages := _library_pages()
 	_library_page=clampi(_library_page,0,pages-1)
 	var start := _library_page*LIBRARY_PAGE_SIZE
-	var end := mini(start+LIBRARY_PAGE_SIZE,f.catalog.size())
-	var view := catch_view()
-	hint.add_theme_font_size_override('font_size',18 if is_book else 21)
-	title.text='어류 도감' if is_book else '보관함    %d마리' % view.filter(func(r): return r.get('place','tank')=='bag').size()
-	var discovered:=0
-	var trophies:=0
+	var kept := catch_view().filter(func(r): return r.get('place','tank')=='bag')
+	title.text='보관함    %d마리' % kept.size()
 	var rows:=''
-	for i in f.catalog.size():
+	for i in range(start,mini(start+LIBRARY_PAGE_SIZE,f.catalog.size())):
 		var count=0
 		var longest=0.0
-		for rec in view:
-			if int(rec.id)==i and (is_book or rec.get('place','tank')=='bag'):
+		for rec in kept:
+			if int(rec.id)==i:
 				count+=1
 				longest=maxf(longest,rec.cm)
-				if SizeClass.of(i,rec.cm)==SizeClass.TROPHY: trophies+=1
-		if is_book:
-			if count>0: discovered+=1
-			if i>=start and i<end:
-				rows+='%02d     '%(i+1)
-				var hint_line:=BookHints.line(f.catalog,i,catchable_species_weights)
-				if count:
-					var species: Dictionary=f.catalog[i]
-					var notice: String=species.get('conservation',{}).get('notice','')
-					var detail: String=('수심 %s~%s m' % [str(species.depth_min),str(species.depth_max)]) if notice.is_empty() else ('현실: '+notice)
-					rows+=species.name+'    '+detail+'    최고 %.1f cm %s'%[longest,SizeClass.NAMES[SizeClass.of(i,longest)]]
-					if not hint_line.is_empty(): rows+='    '+hint_line
-					rows+='\n'
-				else:
-					# Where a missing fish bites and when it bites best.
-					rows+='미발견'+(BookHints.SEP+hint_line if not hint_line.is_empty() else '')+'\n'
-		elif i>=start and i<end:
-			rows+='%s     %d마리     최대 %.1f cm\n'%[f.catalog[i].name,count,longest]
+		rows+='%s     %d마리     최대 %.1f cm\n'%[f.catalog[i].name,count,longest]
 	hint.text=rows
-	if is_book:
-		status.text='%s   /   %d종 중 %d종 발견   /   트로피 %d마리   /   수온 약 %d°C   %s' % [place_title(),f.catalog.size(),discovered,trophies,roundi(Weathers.water_temp(map_id)),Weathers.word(weather.current)]
 	if pages>1:
-		hint.text+='\n%d / %d 페이지   좌우 방향키나 PageUp/PageDown으로 페이지 이동   클릭해서 돌아가기' % [_library_page+1,pages]
+		hint.text+='\n%d / %d 페이지   좌우 방향키로 넘기기   클릭해서 돌아가기' % [_library_page+1,pages]
 	else:
 		hint.text+='\n클릭해서 돌아가기'
 	_refresh_page_controls(pages)
 
+## Back to where the book was opened: the lake, the menu, or the same fish.
+func _leave_book() -> void:
+	if screen!='book': return
+	match _book_from:
+		'tank':
+			menu('tank')
+			aquarium.open_fish_of(_book_fish)
+		'shop','pause','intro','bag': menu(_book_from)
+		_: start_from_title(true)
+	_book_fish=''
+
+func _open_book_from_tank(row: int, key: String) -> void:
+	if screen!='tank': return
+	menu('book')
+	_book_fish=key
+	fish_book.open(row)
+
+func _visit_tank(row: int) -> void:
+	if screen!='book': return
+	menu('tank')
+	aquarium.visit(row)
+
 func _turn_library_page(delta: int) -> bool:
-	if screen not in ['bag','book']:
+	if screen!='bag':
 		return false
 	var pages := _library_pages()
 	if pages<=1:
@@ -791,14 +889,14 @@ func _setup_page_controls() -> void:
 	_style_library_button(page_next,'다음 페이지',70,250)
 	page_info=label(20,.5,1.0,120,44)
 	page_info.name='PageInfo'
-	page_info.anchor_left=.5
-	page_info.anchor_right=.5
+	page_info.anchor_left=.3755
+	page_info.anchor_right=.3755
 	page_info.anchor_top=1.0
 	page_info.anchor_bottom=1.0
 	page_info.offset_left=-60
 	page_info.offset_right=60
-	page_info.offset_top=-94
-	page_info.offset_bottom=-46
+	page_info.offset_top=-140
+	page_info.offset_bottom=-92
 	page_info.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	page_info.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	page_info.add_theme_color_override('font_color',Color('ffdc94'))
@@ -808,46 +906,24 @@ func _setup_page_controls() -> void:
 
 func _style_library_button(button: Button, text: String, left: float, right: float) -> void:
 	ui.add_child(button)
-	button.anchor_left=.5
-	button.anchor_right=.5
+	button.anchor_left=.3755 # The middle of the board.
+	button.anchor_right=.3755
 	button.anchor_top=1.0
 	button.anchor_bottom=1.0
 	button.offset_left=left
 	button.offset_right=right
-	button.offset_top=-94
-	button.offset_bottom=-46
+	button.offset_top=-140
+	button.offset_bottom=-92
 	button.text=text
 	button.focus_mode=Control.FOCUS_NONE
 	button.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	button.add_theme_font_override('font',preload('res://Gowun.ttf'))
 	button.add_theme_font_size_override('font_size',19)
-	var normal := StyleBoxFlat.new()
-	normal.bg_color=Color('07181de3')
-	normal.border_color=Color('bed2c96e')
-	normal.set_border_width_all(1)
-	normal.set_corner_radius_all(9)
-	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color=Color('23574f')
-	var disabled := normal.duplicate() as StyleBoxFlat
-	disabled.bg_color=Color('0b1c2077')
-	disabled.border_color=Color('7f978d55')
-	var focus := normal.duplicate() as StyleBoxFlat
-	focus.draw_center=false
-	focus.border_color=Color('ffdc94')
-	focus.set_border_width_all(2)
-	button.add_theme_stylebox_override('normal',normal)
-	button.add_theme_stylebox_override('hover',hover)
-	button.add_theme_stylebox_override('pressed',hover)
-	button.add_theme_stylebox_override('disabled',disabled)
-	button.add_theme_stylebox_override('focus',focus)
-	button.add_theme_color_override('font_color',Color('fff4dd'))
-	button.add_theme_color_override('font_hover_color',Color('fff4dd'))
-	button.add_theme_color_override('font_pressed_color',Color('fff4dd'))
-	button.add_theme_color_override('font_disabled_color',Color('8ea29a'))
+	Kit.dress(button)
 
 func _refresh_page_controls(pages: int) -> void:
-	var shown: bool = screen in ['bag','book'] and pages>1
+	var shown: bool = screen=='bag' and pages>1
 	if is_instance_valid(page_prev): page_prev.visible=shown
 	if is_instance_valid(page_next): page_next.visible=shown
 	if is_instance_valid(page_info): page_info.visible=shown
@@ -858,7 +934,7 @@ func _refresh_page_controls(pages: int) -> void:
 	page_info.text='%d / %d' % [_library_page+1,pages]
 
 func _page_zone_at(position: Vector2) -> int:
-	if screen not in ['bag','book'] or _library_pages()<=1:
+	if screen!='bag' or _library_pages()<=1:
 		return 0
 	if page_prev.visible and page_prev.get_global_rect().has_point(position):
 		return -1
@@ -867,7 +943,7 @@ func _page_zone_at(position: Vector2) -> int:
 	return 0
 
 func _route_library_pages(e: InputEvent) -> bool:
-	if screen not in ['bag','book']:
+	if screen!='bag':
 		return false
 	var pages := _library_pages()
 	if pages<=1:
@@ -923,6 +999,15 @@ func _route_library_pages(e: InputEvent) -> bool:
 			return true
 		return false
 	return false
+## The rod is in sight only on the play screen, in a hand that holds one.
+func show_rod() -> void:
+	gear.rod.visible=screen=='play' and camp.hand>=0
+	_refresh_bail()
+
+func _bare_handed() -> bool:
+	if camp.hand>=0: return false
+	return true
+
 func _reset_hand():
 	pointer.reset_gesture()
 	_bail_contacts.clear()
@@ -943,13 +1028,12 @@ func _setup_bail() -> void:
 	bail_control.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	bail_control.action_mode=BaseButton.ACTION_MODE_BUTTON_PRESS
 	bail_control.accessibility_live=DisplayServer.LIVE_POLITE
-	bail_control.add_theme_font_override('font',preload('res://Gowun.ttf'))
-	var bail_box := StyleBoxFlat.new()
-	bail_box.bg_color=Color('07181de3')
-	bail_box.border_color=Color('bed2c96e')
-	bail_box.set_border_width_all(1)
-	bail_box.set_corner_radius_all(9)
-	bail_control.add_theme_stylebox_override('normal',bail_box)
+	bail_control.add_theme_stylebox_override('normal',StyleBoxEmpty.new())
+	bail_control.icon=Kit.icon('reel')
+	bail_control.expand_icon=true
+	bail_control.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	_bail_key=chrome.keycap('V',14)
+	ui.add_child(_bail_key)
 	bail_control.pressed.connect(_toggle_bail)
 	get_viewport().size_changed.connect(_layout_bail)
 	_layout_bail()
@@ -960,7 +1044,6 @@ func _layout_bail() -> void:
 	var pixels:=get_window().size
 	var ratio:=clampf(minf(float(pixels.x)/maxf(1.0,space.x),float(pixels.y)/maxf(1.0,space.y)),.25,1.0)
 	_bail_compact=ratio<.75 or space.x<1024
-	bail_control.text=''
 	if _bail_compact:
 		# Below re-lock and camera guidance, above shop, depth and fight HUD.
 		bail_control.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -968,41 +1051,40 @@ func _layout_bail() -> void:
 		bail_control.offset_right=-16
 		bail_control.offset_top=maxf(120,space.y*.12+62)
 		bail_control.offset_bottom=bail_control.offset_top+clampf(48/ratio,76,180)
-		bail_control.add_theme_font_size_override('font_size',roundi(clampf(14/ratio,18,46)))
 	else:
 		bail_control.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-		bail_control.offset_left=-303
+		bail_control.offset_left=-108
 		bail_control.offset_right=-36
-		bail_control.offset_top=-172
-		bail_control.offset_bottom=-96
-		bail_control.add_theme_font_size_override('font_size',18)
+		bail_control.offset_top=-160
+		bail_control.offset_bottom=-88
 	_refresh_bail()
 
+## The reel's white symbol, always in sight: solid while it is locked and
+## winds, see-through while it is unlocked and the line runs out. (An angler
+## calls the part the bail.) The key is shown only by the first lesson.
+const REEL_UNLOCKED:=.5
 func _refresh_bail() -> void:
-	bail_control.visible=screen=='play'
+	bail_control.visible=screen=='play' and camp.hand>=0
+	_bail_key.visible=bail_control.visible and not _pointer_touch and needs_lesson()
 	if not bail_control.visible: return
-	var caption: String
-	if f.phase=='flight':
-		caption='줄 풀림\n착수 뒤 닫기' if _bail_compact else '베일 열림\n줄 풀림\n착수 후 V 또는 터치로 닫기'
-	elif f.phase=='charge':
-		caption='떼면 투척\nV로 취소' if _bail_compact else '베일 열림\n떼서 던지기\nV로 취소'
-	elif f.bail_open:
-		caption='베일 열림\nV로 닫기' if _bail_compact else '베일 열림\n줄 풀림\nV 또는 터치로 닫기'
-	else:
-		caption='베일 닫힘\nV로 열기' if _bail_compact else '베일 닫힘\n감기 준비\nV 또는 터치로 열기'
-	if bail_control.text!=caption:
-		bail_control.text=caption
-		bail_control.accessibility_name=caption
-		bail_control.add_theme_color_override('font_color',Color('92ebd9') if f.bail_open else Color('fff4dd'))
+	bail_control.modulate.a=REEL_UNLOCKED if f.bail_open else 1.0
+	if _bail_key.visible:
+		var under:=bail_control.get_rect()
+		_bail_key.position=Vector2(under.position.x-_bail_key.size.x-4,under.get_center().y-_bail_key.size.y*.5)
+	var said:='릴 풀림, 누르면 잠가요' if f.bail_open else '릴 잠김, 누르면 풀어요'
+	if bail_control.accessibility_name!=said: bail_control.accessibility_name=said
 
 func _toggle_bail() -> void:
-	if screen!='play' or pointer.mode not in ['drag','locked'] or f.phase=='flight': return
+	if screen!='play' or pointer.mode not in ['drag','locked'] or f.phase=='flight' or camp.hand<0: return
 	# Keep the left contact owned until up; no pre-held tap/strike/wind
 	# can carry over. A right-hand lift or a view drag can continue.
 	_tap_to_strike=false
 	_closed_tap=false
 	f.toggle_bail()
 	_refresh_bail()
+	if audible:
+		latch_audio.stream=UNLOCK_CLICK if f.bail_open else LOCK_CLICK
+		latch_audio.play()
 
 func _route_bail(e: InputEvent) -> bool:
 	var channel: Vector3i
@@ -1057,7 +1139,7 @@ func _show_pointer_help(capture_unavailable: bool = false) -> void:
 	elif capture_unavailable:
 		pointer_help.text='고정되지 않았어요. 끌어서 시점을 바꾸세요.'
 	else:
-		pointer_help.text='끌어서 시점 이동 / 베일을 열고 가만히 눌렀다 떼면 던지기'
+		pointer_help.text='끌어서 시점 이동 / 릴을 풀고 가만히 눌렀다 떼면 던지기'
 	_refresh_pointer_ui()
 
 func _refresh_pointer_ui() -> void:
@@ -1084,7 +1166,7 @@ func _refresh_lesson() -> void:
 func bite_pointer_hint() -> String:
 	if _tap_to_strike and pointer.down and not pointer.dragging:
 		return '지금 떼서 챔질'
-	if f.bail_open: return '챔질 후 베일을 닫고 다시 눌러 감기'
+	if f.bail_open: return '챔질 후 릴을 잠그고 다시 눌러 감기'
 	if pointer.mode!='locked' or _pointer_touch:
 		return '톡 눌러 떼고 다시 눌러 감기'
 	return '지금 눌러 감기'
@@ -1256,13 +1338,14 @@ func _can_open_shop() -> bool:
 	if screen!='play' or f.phase!='idle' or f.held or pointer.down or _aquarium_walk_guard:
 		return false
 	if not w.has_shop(): return false
+	# On the step, before the lodge's shut door and facing it.
 	var at: Vector3 = p.global_position
-	if at.x<6.30 or at.x>8.25 or at.z<41.0 or at.z>43.0 or at.y<.58 or at.y>.86 or not p.is_on_floor():
+	var door: Vector3 = w.DOOR
+	if at.x<door.x-1.9 or at.x>door.x or absf(at.z-door.z)>1.25 or at.y>1.1 or not p.is_on_floor():
 		return false
-	# The reachable west face of the real counter is at x=8.85; require
-	# facing it from the lodge floor, not from the outside/wall/roof.
-	var to_counter: Vector3 = Vector3(8.85,2.12,at.z) - p.eye.global_position
-	return (-p.eye.global_basis.z).dot(to_counter.normalized()) >= .65
+	var to_door: Vector3 = Vector3(door.x+.4,p.eye.global_position.y,door.z)-p.eye.global_position
+	var facing: Vector3 = -p.eye.global_basis.z
+	return Vector2(facing.x,facing.z).normalized().dot(Vector2(to_door.x,to_door.z).normalized()) >= .6
 
 func _open_shop() -> void:
 	# Both the prompt Control and E go through the live world gate.
@@ -1277,11 +1360,59 @@ func _open_shop() -> void:
 		station_shop.set_legacy_bait_display(display_bait)
 		menu('shop')
 
+## What the lodge's page shows beside its goods (StationShop.TABS): rows of
+## {title, text, done}. Everything is read from what the game already knows.
+func _station_page(tab: StringName) -> Array:
+	var rows: Array = []
+	match tab:
+		&"today":
+			rows.append({'title':'지금','text':conditions_text()})
+			var heard: PackedStringArray=w.heard(clock.period(),weather.current)
+			if not heard.is_empty(): rows.append({'title':'물가에서 들리는 소리','text':', '.join(heard)})
+			var bait: String='minnow' if f.minnow_equipped else str(f.baits[f.bait])
+			var odds: Array=f.odds_now(bait)
+			var total := 0.0
+			var ranked: Array = []
+			for i in odds.size():
+				total+=float(odds[i])
+				if odds[i]>0: ranked.append([float(odds[i]),i])
+			ranked.sort_custom(func(a,b): return a[0]>b[0] or (a[0]==b[0] and a[1]<b[1]))
+			for entry in ranked.slice(0,5):
+				var share: float=entry[0]/maxf(total,.001)
+				rows.append({'title':str(f.catalog[entry[1]].name),'text':'지금 가장 잘 물어요' if entry==ranked[0] else ('자주 물어요' if share>=.12 else '가끔 물어요')})
+		&"requests":
+			if f.catch_log==null: rows.append({'title':'의뢰','text':LOG_UNAVAILABLE})
+			else:
+				for request in Requests.LIST:
+					var done: bool=Requests.done(f.catch_log,f.catalog,request)
+					var text := '완료' if done else Requests.hint(f.catalog,request)
+					if request.has('kinds') and not done:
+						text='%d/%d종' % [mini(f.catch_log.species().size(),int(request.kinds)),int(request.kinds)]
+					rows.append({'title':Requests.title(f.catalog,request),'text':text,'done':done})
+		&"records":
+			if f.catch_log==null: rows.append({'title':'조과 일지','text':LOG_UNAVAILABLE})
+			else:
+				rows.append({'title':'지금까지','text':'%d종, 총 %d마리' % [f.catch_log.species().size(),f.catch_log.count()]})
+				for id in _log_fish().slice(0,4):
+					var row := CatchLog.catalog_row(f.catalog,str(id))
+					var best: Dictionary=f.catch_log.best(str(id))
+					if row>=0 and not best.is_empty(): rows.append({'title':str(f.catalog[row].name),'text':'가장 큰 기록 %.1fcm' % float(best.cm)})
+	return rows
+
+## The page's own doors to the screens the keys open.
+func _go_from_station(target: StringName) -> void:
+	if screen!='shop': return
+	match target:
+		&"book": menu('book')
+		&"log": open_log()
+		&"tank": menu('tank')
+		&"travel": _open_travel_picker()
+
 func _leave_shop() -> void:
 	if screen!='shop':
 		return
 	menu('pause')
-	status.text='상점에서 나왔어요. 클릭 또는 Enter로 낚시를 이어가세요.'
+	status.text='관리소에서 나왔어요. 클릭 또는 Enter로 낚시를 이어가세요.'
 
 func _aquarium_movement_held() -> bool:
 	for key in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN,KEY_SPACE,KEY_C]:
@@ -1305,18 +1436,11 @@ func _clear_aquarium_focus() -> void:
 		armed.disabled=disabled
 	aquarium_nav.clear_input()
 	aquarium_decor.clear_input()
+	aquarium.clear_input()
 
 func _route_aquarium_input(e: InputEvent) -> void:
-	# An already-owned gesture gets its move/up even across another control.
-	if aquarium_nav.owns_pointer(e):
-		aquarium_nav.handle_input(e)
-	elif aquarium_decor.owns_pointer(e):
-		aquarium_decor.route_input(e)
-	elif aquarium_nav.wants_gui(e) or aquarium_decor.wants_gui(e):
-		return # Godot's real Controls receive their own gesture, not the world.
-	elif not aquarium_decor.route_input(e) and not aquarium_nav.handle_input(e):
-		return
-	get_viewport().set_input_as_handled()
+	if aquarium.route_input(e):
+		get_viewport().set_input_as_handled()
 
 func _sanbit_weather_world() -> SanbitReservoir:
 	if map_id!=MapCatalog.DEFAULT or not is_instance_valid(w) or w.get_script()!=SanbitReservoir:
@@ -1371,7 +1495,11 @@ func _input(e):
 			_open_travel_picker()
 			get_viewport().set_input_as_handled()
 			return
-	if screen in ['bag','book'] and _route_library_pages(e):
+	if screen=='book':
+		if fish_book.handle_input(e):
+			get_viewport().set_input_as_handled()
+		return # The pointer goes to the book's own buttons.
+	if screen=='bag' and _route_library_pages(e):
 		return
 	if e is InputEventScreenTouch and e.pressed:
 		_pointer_touch=true
@@ -1402,12 +1530,16 @@ func _input(e):
 		match e.physical_keycode:
 			KEY_M:
 				set_audio(not audible)
-			KEY_F: p.lamp.visible=not p.lamp.visible
+			KEY_F: press_slot(4)
+			KEY_X: camp.refit()
 			KEY_H:
 				if f.phase=='idle':
 					f.beginner=not f.beginner
 					notify('자동 장력 보조' if f.beginner else '수동 장력 조절')
+			KEY_1,KEY_2,KEY_3,KEY_4,KEY_5:
+				if not (e.ctrl_pressed or e.alt_pressed or e.meta_pressed): press_slot(e.physical_keycode-KEY_1)
 			KEY_B,KEY_N:
+				if _bare_handed(): return
 				if f.phase=='idle' and (_shop_ready() or _protected_tackle_requested or _shop_owner.is_valid()):
 					_show_current_tackle()
 				elif f.phase=='idle':
@@ -1426,7 +1558,8 @@ func _input(e):
 						notify('지렁이 미끼: 새우보다 쉬리와 송사리가 나올 비중이 높아요')
 			KEY_Q:
 				_reset_hand()
-				f.cancel('채비 회수')
+				if camp.hand<0: camp.gather()
+				else: f.cancel('채비 회수')
 			KEY_I: menu('bag')
 			KEY_J: menu('book')
 			KEY_O: open_log()
@@ -1434,6 +1567,7 @@ func _input(e):
 			KEY_R:
 				_reset_hand()
 				f.cancel()
+				camp.stand_up()
 				_stand(w.reset_point())
 			KEY_G: w.sun.shadow_enabled=not w.sun.shadow_enabled
 			KEY_K:
@@ -1460,12 +1594,17 @@ func _input(e):
 					_tap_to_strike=pointer.uses_drag and f.phase=='bite'
 					# A closed-bail look drag is not a rejected cast. Wait for a tap.
 					_closed_tap=pointer.uses_drag and f.phase=='idle' and not f.bail_open
-					if not _tap_to_strike and not _closed_tap: f.click(true,p,w)
+					if f.phase=='idle': f.power_cast=e.shift_pressed
+					if camp.hand<0:
+						_closed_tap=false
+						_bare_handed()
+					elif not _tap_to_strike and not _closed_tap: f.click(true,p,w)
 			else:
 				var released=pointer.release(e.device,e.position)
 				match released:
 					FishingPointer.Release.FISH:
-						if _closed_tap and f.phase=='idle' and not f.bail_open: notify(f.OPEN_BAIL_HINT)
+						if camp.hand<0: pass
+						elif _closed_tap and f.phase=='idle' and not f.bail_open: notify(f.OPEN_BAIL_HINT)
 						if _tap_to_strike and f.phase=='bite': f.click(true,p,w)
 						f.click(false,p,w)
 					FishingPointer.Release.DRAG:
@@ -1490,7 +1629,7 @@ func _input(e):
 
 func _notification(what):
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
-		if screen in ['bag','book']:
+		if screen=='bag':
 			_page_touch_index=-1
 			_page_emulated_down=false
 		if screen=='play': menu('pause')
@@ -1499,12 +1638,14 @@ func _notification(what):
 		if audible: set_audio(false)
 
 func _exit_tree():
+	_drop_ahead()
 	pointer.stop()
 
 func _physics_process(dt):
 	if screen!='play' or not _poll_pointer(): return
 	if _aquarium_walk_guard and not _aquarium_movement_held():
 		_aquarium_walk_guard=false
+	if camp.seated() and f.phase not in ['charge','flight','fight'] and not p.wait_for_keys and _wants_to_walk(): camp.stand_up()
 	if not _aquarium_walk_guard:
 		# Once the line is out, step within reach of where the cast was made.
 		p.step(dt,f.phase=='idle',f.stance if f.phase in ['wait','bite','fight'] else null)
@@ -1534,6 +1675,7 @@ func _physics_process(dt):
 			splash.play()
 	_tackle_sounds(last)
 	w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
+	w.hear(clock.period(),weather.current,gear.tip.global_position if f.phase in ['idle','wait'] and not f.held else Vector3.INF)
 	if audible:
 		var land=smoothstep(-1.0,8.0,w.shore(p.position.x,p.position.z))
 		var room=10 if w.indoor(p.position) else 0
@@ -1542,13 +1684,31 @@ func _physics_process(dt):
 		wind.volume_db=lerpf(wind.volume_db,_ambience.wind+bias.wind+7*land-room+w.gust_db(p.position),dt*2)
 		audio.volume_db=lerpf(audio.volume_db,_ambience.birds+bias.birds+6*land-room,dt*2)
 	gear.update_gear(f, dt)
+	camp.tick(dt)
 	landing.follow()
 	expire-=dt
 	_tick_conditions(dt)
 	_next_later_notice()
+func _wants_to_walk() -> bool:
+	for key in [KEY_W,KEY_A,KEY_S,KEY_D]:
+		if Input.is_physical_key_pressed(key): return true
+	return false
+
+## The five things at hand: three rods, the stool and the torch.
+func press_slot(slot:int) -> void:
+	if screen!='play' or pointer.mode not in ['drag','locked']: return
+	if slot<camp.SLOTS:
+		_reset_hand()
+		camp.press(slot)
+	elif slot==camp.SLOTS: camp.sit()
+	else:
+		p.torch.toggle()
+		_play_tackle(TackleSounds.SWITCH)
+
+func play_tackle(kind:StringName) -> void: _play_tackle(kind)
+
 func _process(_dt):
-	if _travel_to!='' and screen in ['intro','pause'] and Time.get_ticks_msec()>=_travel_at:
-		travel(_travel_to)
+	_tend_travel()
 	if screen in ['intro','shop','pause'] and (_shop_recovery_due or not _shop_recovery.is_empty()) and Time.get_ticks_msec()>=_shop_next_replay_msec:
 		_shop_next_replay_msec=Time.get_ticks_msec()+120
 		_step_shop_recovery()
@@ -1563,12 +1723,6 @@ func _process(_dt):
 		ring_time+=_dt
 		w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
 	w.reflect_lake(p.eye)
-	if screen=='tank':
-		for i in range(3,tank.get_child_count()):
-			var obj=tank.get_child(i)
-			var a=Time.get_ticks_msec()*.00055+i*1.68
-			obj.position=Vector3(1.84*sin(a),.79*sin(a*.48+i),.44*cos(a))
-			obj.rotation.y=atan2(.44*sin(a),1.84*cos(a))
 
 ## The strike's swish. Angling.click() sets the hook from _input, so a
 ## physics step never sees the bite turn into a fight; the signal rings it.
@@ -1613,6 +1767,7 @@ func set_audio(enabled):
 		chime.stop()
 		tackle_audio.stop()
 		spool_audio.stop()
+		latch_audio.stop()
 	w.set_audible(enabled)
 
 # --- Places -------------------------------------------------------------------
@@ -1714,9 +1869,11 @@ func travel(id: String) -> bool:
 	if id==map_id: return true
 	_reset_hand()
 	f.cancel()
+	camp.gather()
+	camp.stand_up()
 	var shadows: bool=w.sun.shadow_enabled
-	# Free the old place before building the new one, so a single-threaded
-	# web build never holds two worlds at once.
+	# The old place goes before a new one is built here; one built ahead is
+	# ready to step into.
 	var retired_sanbit := _sanbit_weather_world()
 	if retired_sanbit!=null:
 		retired_sanbit.retire_sanbit_weather()
@@ -1724,13 +1881,15 @@ func travel(id: String) -> bool:
 	remove_child(old)
 	old.free()
 	# The factory installs a private construction stream before _ready.
-	w=MapCatalog.create(id)
+	w=_ahead if _ahead!=null and _ahead_id==id and _ahead_work==null else MapCatalog.create(id)
+	_ahead=null if w==_ahead else _ahead
 	map_id=id
 	add_child(w)
 	move_child(w,0)
 	w.sun.shadow_enabled=shadows
 	gear.world=w
 	_arrive()
+	warmup.arrive()
 	if screen in ['intro','pause']: menu(screen)
 	return true
 
@@ -1783,7 +1942,6 @@ func _decide_extended(place: String) -> void:
 	collection=store
 	ext_records=collection.view()
 	_aquarium_catch_committed(AquariumResidentOrder.EXTENDED,place=='tank',adopted)
-	if adopted: _sync_tank_from_journal()
-	elif place=='tank': stock(ext_records[-1])
+	if adopted or place=='tank': _sync_tank_from_journal(ext_records.back() if place=='tank' else null)
 	_log_kept_catch()
 	_finish_catch(place,({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[place])

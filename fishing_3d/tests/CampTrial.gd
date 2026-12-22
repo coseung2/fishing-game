@@ -1,0 +1,195 @@
+extends SceneTree
+## CI: (?m)^Camp: \d+ checks, 0 failures$
+## Three rods on stands, the stool and the number keys (Camp.gd), through the
+## game's own input.
+var checks := 0
+var failures := 0
+var g
+
+
+func _initialize() -> void: run.call_deferred()
+
+
+func check(ok: bool, what: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		push_error("FAIL " + what)
+
+
+func steps(n: int) -> void:
+	for i in n: await physics_frame
+
+
+func key(code: Key) -> void:
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = code
+		e.physical_keycode = code
+		e.pressed = down
+		root.push_input(e, true)
+	await physics_frame
+
+
+func cast(yaw: float) -> bool:
+	g.p.rotation.y = yaw
+	g.f.bail_open = true
+	g.f.click(true, g.p, g.w)
+	g.f.power = .4
+	g.f.click(false, g.p, g.w)
+	if g.f.phase != "flight": return false
+	g.f.timer = .98
+	await steps(3)
+	if g.f.phase != "wait": return false
+	g.f.timer = -60.0
+	return true
+
+
+func run() -> void:
+	g = load("res://Lake.tscn").instantiate()
+	var save := "user://camp-trial-%d" % Time.get_ticks_usec()
+	g.save_path = save + ".json"
+	g.aquarium_save_path = save + "-tank.json"
+	root.add_child(g)
+	await steps(3)
+	g.menu("play")
+	g.pointer.mode = "drag"
+	g.p.position = Vector3(0, g.p.position.y, 24.5)
+	await steps(20)
+	var camp = g.camp
+	check(camp.hand == 0 and g.gear.rod.visible, "starts with rod 1 in the hand")
+
+	# Each rod cast its own way, with its own rig, and laid down.
+	check(await cast(-.35), "rod 1 is cast")
+	var target: Vector3 = g.f.target
+	await key(KEY_1)
+	check(camp.hand == -1 and camp.laid(0) and not g.gear.rod.visible, "its number lays rod 1 down")
+	check(g.f.phase == "idle", "the hands are free")
+	g.f.click(true, g.p, g.w)
+	g.f.cancel()
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = Vector2(root.size) * .5
+	root.push_input(press, true)
+	await physics_frame
+	check(g.f.phase == "idle", "bare hands cast nothing")
+	press = press.duplicate()
+	press.pressed = false
+	root.push_input(press, true)
+	await key(KEY_2)
+	check(camp.hand == 1 and g.gear.rod.visible, "2 takes out the second rod")
+	g.f.set_rig("lure")
+	check(await cast(0.0), "rod 2 is cast while 1 lies out")
+	await key(KEY_3)
+	check(camp.hand == 2 and camp.laid(1), "taking 3 lays 2 down by itself")
+	g.f.set_rig("float")
+	check(await cast(.35), "rod 3 is cast")
+	await key(KEY_3)
+	check(camp.laid_count() == 3 and camp.hand == -1, "three rods lie out")
+	for a in 3:
+		var stand: Node3D = camp.stands[a]
+		check(stand.is_visible_in_tree() and stand.get_meta("gear").bob.visible, "rod %d has its float out" % (a + 1))
+		# The stand is turned and leans with the bank; the float is out where
+		# the cast fell all the same, upright, and the line runs to it.
+		var gear = stand.get_meta("gear")
+		var fell: Vector3 = camp.casts[a].bob
+		var floats: Vector3 = gear.bob.global_position
+		check(Vector2(floats.x - fell.x, floats.z - fell.z).length() < .01 and absf(floats.y - fell.y) < .4, "rod %d's float lies where it was cast: %s, not %s" % [a + 1, floats, fell])
+		check(gear.bob.global_basis.x.is_equal_approx(Vector3.RIGHT), "rod %d's float stands upright" % (a + 1))
+		var ends := [INF, INF]
+		for v in gear.line.mesh.get_faces():
+			var at: Vector3 = gear.line.to_global(v)
+			ends = [minf(ends[0], at.distance_to(gear.tip.global_position)), minf(ends[1], at.distance_to(floats))]
+		check(gear.line.visible and ends[0] < .05 and ends[1] < .05, "rod %d's line runs from its tip to its float: %.2f %.2f" % [a + 1, ends[0], ends[1]])
+		check(stand.global_position.y > .06, "stand %d is on dry ground" % (a + 1))
+		for b in a: check(stand.global_position.distance_to(camp.stands[b].global_position) >= camp.APART, "stands %d and %d are apart" % [a + 1, b + 1])
+
+	# Sitting: the feet stay, the eye comes down, a step gets up again.
+	var stood: Vector3 = g.p.position
+	await key(KEY_4)
+	await steps(50)
+	check(camp.seated() and g.p.eye.position.y < 1.3, "4 sits down")
+	check(g.p.position.distance_to(stood) < .05, "sitting stays in place")
+
+	# A bite nobody comes for costs nothing.
+	camp.casts[1].timer = -.001
+	await steps(2)
+	camp.casts[1].drops = false
+	check(camp.casts[1].phase == "bite" and g.chrome.hot_state(1) == "laid", "rod 2 has a bite, and the hotbar says nothing of it")
+	await steps(12)
+	check(camp.rang == [1, &"bell"] and not g.message.text.contains("입질이 왔"), "its bell rings, without a word: %s %s" % [camp.rang, g.message.text])
+	camp.casts[1].timer = 99.0
+	await steps(2)
+	check(camp.casts[1].phase == "wait" and camp.casts[1].timer < 0.0, "a missed bite goes on fishing")
+	# Each rod tells only as well as what is fitted to it.
+	for fitted in [["none", []], ["alarm", [2, &"beep"]], ["wireless", [2, &"beep"]]]:
+		camp.casts[2].kept.alarm = fitted[0]
+		camp.casts[2].phase = "bite"
+		camp.casts[2].timer = 0.0
+		camp.casts[2].drops = false
+		camp.rang = []
+		await steps(30)
+		check(camp.rang == fitted[1], "%s: %s" % [fitted[0], camp.rang])
+	# A fish going away draws the line tight and the tip down; one coming in
+	# lets the line fall and the tip spring back.
+	var gear = camp.stands[2].get_meta("gear")
+	for coming in [false, true]:
+		camp.casts[2].phase = "bite"
+		camp.casts[2].drops = coming
+		camp.casts[2].timer = .02
+		await steps(26)
+		if coming: check(gear.slack > .6 and gear.nod < .02 and camp.casts[2].bob.y > .05, "the line falls slack: %.2f %.2f" % [gear.slack, gear.nod])
+		else: check(gear.slack < .05 and gear.nod > .25, "the line is drawn tight: %.2f %.2f" % [gear.slack, gear.nod])
+	var kinds := {}
+	for bite in 40: kinds[g.f.LaidCast.drops_back(target, 3, bite)] = true
+	check(kinds.size() == 2, "both ways of biting come")
+	camp.casts[2].drops = false
+	camp.casts[2].phase = "wait"
+	camp.casts[2].timer = -60.0
+	camp.casts[0].timer = -.001
+	await steps(2)
+	await key(KEY_1)
+	check(camp.hand == 0 and g.f.phase == "bite" and g.f.timer < .2, "1 takes up the biting rod in time")
+	check(g.f.target.is_equal_approx(target), "with its own line")
+	var struck: int = g.f.index
+	g.f.click(true, g.p, g.w)
+	check(g.f.phase == "fight" and str(g.f.state.fish.species_id) == str(g.f.catalog[struck].species_id), "and strikes its fish")
+	await key(KEY_2)
+	check(camp.hand == 0 and g.f.phase == "fight" and camp.laid(1), "no swapping in a fight")
+	await steps(5)
+	check(camp.seated() and camp.laid_count() == 2, "seated, with the others still out")
+	g.f.cancel()
+	await key(KEY_4)
+	check(not camp.seated() and not g.p.seated, "4 gets up")
+
+	# Too far to reach, then back; each rod keeps its rig.
+	await key(KEY_1)
+	check(camp.hand == -1 and not camp.laid(0), "a rod with no line out is put away")
+	g.p.position = Vector3(0, g.p.position.y, 33.0)
+	await steps(3)
+	await key(KEY_2)
+	check(camp.hand == -1 and camp.laid(1), "a far rod is not taken up")
+	g.p.position = Vector3(0, g.p.position.y, 24.5)
+	await steps(3)
+	await key(KEY_2)
+	check(camp.hand == 1 and g.f.phase == "wait" and g.f.rig == "lure", "rod 2 comes back with its lure")
+	check(camp.casts[2].kept.rig == "float", "rod 3 keeps its float")
+	await key(KEY_X)
+	check(g.f.alarm == "alarm" and camp.casts[2].kept.alarm == "wireless", "X fits the next one to the rod in the hand alone")
+
+	var lit: bool = g.p.torch.on
+	await key(KEY_5)
+	check(g.p.torch.on != lit, "5 is the torch")
+	await key(KEY_5)
+
+	g.press_slot(3)
+	check(camp.seated(), "sits again")
+	check(g.travel("solgae_bend"), "travels")
+	check(camp.laid_count() == 0 and not camp.seated() and camp.hand == 1 and g.f.phase == "idle", "leaving gathers everything")
+	for path in [g.save_path, g.aquarium_save_path]:
+		if FileAccess.file_exists(path): DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	print("Camp: %d checks, %d failures" % [checks, failures])
+	g.queue_free()
+	await process_frame
+	quit(int(failures > 0))

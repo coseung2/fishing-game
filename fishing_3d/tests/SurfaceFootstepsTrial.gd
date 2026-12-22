@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: (?m)^Footsteps: wood dock/lodge, gravel, soil; walk/run, blocked, jump, reset, menus, M; 0 writes$
+## CI: (?m)^Footsteps: wood dock, gravel, soil; walk/run, blocked, jump, reset, menus, M; 0 writes$
 ## Stock Lake at 60 Hz in the existing disposable CI checkout. Observe the
 ## actual player/PCM, not speaker quality. No forced surfaces or teleports.
 
@@ -93,17 +93,15 @@ func _route() -> void:
 	_check(beats.count("gravel") >= 2 and walker.position.x > 3.0 and walker.position.x < 4.0
 		and absf(walker.position.z - 42.0) < 0.25, "gravel between dock and lodge")
 	beats.clear()
-	await _hold(KEY_D, 80)
-	_check(beats.count("wood") >= 2 and walker.position.x > 6.3 and walker.position.y > 0.6, "lodge plank floor")
 	_key(KEY_D, true)
-	await _ticks(50)
+	await _ticks(70)
 	var stuck := walker.position
 	var count := beats.size()
 	await _ticks(55)
-	_check(stuck.x > 8.3 and stuck.x < 8.85 and walker.position.distance_to(stuck) < 0.01
-		and not player.playing and count == beats.size(), "holding D against the actual counter")
+	_check(stuck.x > 3.9 and stuck.x < 4.5 and walker.position.distance_to(stuck) < 0.01
+		and not player.playing and count == beats.size(), "holding D against the shut door")
 	_key(KEY_D, false)
-	# Step back, face the counter with the actual look input, and open E
+	# Step back, face the door with the actual look input, and open E
 	# mid-footfall. A visiting player should not bring a footstep inside.
 	await _hold(KEY_A, 26)
 	for _i in 3:
@@ -116,7 +114,7 @@ func _route() -> void:
 	await _ticks(2)
 	_key(KEY_W, true)
 	await _ticks(18)
-	_check(lake._can_open_shop() and player.playing, "approach service counter")
+	_check(lake._can_open_shop() and player.playing, "approach the keeper's door")
 	_tap(KEY_E)
 	_check(lake.screen == "shop" and not player.playing and lake.audible, "visit cuts steps only")
 	_key(KEY_W, false)
@@ -208,11 +206,13 @@ func _run() -> void:
 		and folder.get_directories().is_empty(), "no cast or write")
 	await create_timer(0.55).timeout
 	lake.free()
+	# A frog may be mid-call: the mixer lets go of its sound a few frames later.
+	for _i in 12: await process_frame
 	folder = null
 	if DirAccess.remove_absolute(path) != OK or not fault.is_empty():
 		quit(1)
 		return
-	print("Footsteps: wood dock/lodge, gravel, soil; walk/run, blocked, jump, reset, menus, M; 0 writes")
+	print("Footsteps: wood dock, gravel, soil; walk/run, blocked, jump, reset, menus, M; 0 writes")
 	quit(0)
 
 

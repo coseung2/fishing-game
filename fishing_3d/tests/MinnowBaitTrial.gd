@@ -43,6 +43,9 @@ func mouse(down: bool) -> void:
 	root.push_input(event, true)
 
 func enter() -> void:
+	if lake.screen == "book":
+		tap(KEY_ENTER)
+		return
 	mouse(true)
 	mouse(false)
 
@@ -145,7 +148,7 @@ func casts(kind: String, base: int) -> void:
 			lake.set_physics_process(false)
 			check(lake.ring_time == 0.0 and lake.ring_at.is_equal_approx(lake.f.target), kind + ": splash")
 		else:
-			lake.f.tick(0.64, lake.p)
+			lake.f.tick(lake.f.FLIGHT_S, lake.p)
 		var drawn: bool = accepted and lake.f.phase == "wait" and lake.f.index == table[slot] \
 			and lake.f.timer == -delay and randi() == following
 		if i < 128:

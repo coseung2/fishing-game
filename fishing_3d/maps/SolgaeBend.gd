@@ -86,7 +86,7 @@ func cast_blocked(target:Vector3)->bool:
 func ambience()->Dictionary:
 	return {'birds':-19.0,'wind':-21.0,'shore':-12.0,'shore_stream':'res://maps/audio/lapping.ogg'}
 
-func _ready():
+func build():
 	# Photoreal tier: the gangway and sign already take their wood and trim
 	# scans from the place's look.paint; binding the place lets the shared
 	# props use its paint keys and the prop scans for their flat metal too.

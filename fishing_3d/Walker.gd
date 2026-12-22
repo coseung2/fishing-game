@@ -1,12 +1,15 @@
 extends CharacterBody3D
 var eye := Camera3D.new()
-var lamp := SpotLight3D.new()
+const Torch := preload("res://assets/Torch.gd")
+var torch := Torch.new()
 var stride := 0.0
 var zoom := false
 const CAST_RADIUS := 1.2
 const WALK_WATER_LIMIT := -.04
 const SUBMERGED_STALL_TIME := .15
 var wait_for_keys := false
+## On the camp stool: the eye is low and the feet stay put.
+var seated := false
 @onready var footsteps := preload("res://scripts/audio/SurfaceFootsteps.gd").new()
 ## Set by the current place; the angler stays within this many metres of its centre.
 var bound := 71.0
@@ -51,12 +54,7 @@ func _ready():
 	eye.rotation.x = -.11
 	eye.near = .035
 	eye.far = 420
-	eye.add_child(lamp)
-	lamp.light_color = Color('ffdfa2')
-	lamp.light_energy = 5
-	lamp.spot_range = 24
-	lamp.spot_angle = 23
-	lamp.hide()
+	eye.add_child(torch)
 	add_child(footsteps)
 func look(delta: Vector2):
 	var k = .001 if zoom else .0024
@@ -64,7 +62,8 @@ func look(delta: Vector2):
 	eye.rotation.x = clampf(eye.rotation.x-delta.y*k,-1.43,1.43)
 func step(dt, can_walk, stance = null):
 	if wait_for_keys and not _controls_down(): wait_for_keys = false
-	var planted := stance is Vector3
+	if seated: can_walk = false
+	var planted := stance is Vector3 and not seated
 	var grounded := is_on_floor()
 	if can_walk and not planted and grounded and Vector2(position.x,position.z).length()<=bound and _supported_at(global_position):
 		_walk_anchor = global_position
@@ -108,5 +107,5 @@ func step(dt, can_walk, stance = null):
 		if planted: apply_floor_snap()
 	if footsteps.enabled: footsteps.travel(self, old, dir, grounded, dt)
 	if is_on_floor(): stride += position.distance_to(old)*2.7
-	eye.position.y = lerpf(eye.position.y,(1.12 if Input.is_key_pressed(KEY_C) else 1.59)+sin(stride)*.026,dt*11)
+	eye.position.y = lerpf(eye.position.y,(1.14 if seated else (1.12 if Input.is_key_pressed(KEY_C) else 1.59))+sin(stride)*.026,dt*11)
 	eye.fov = lerpf(eye.fov,39 if zoom else 68,dt*10)

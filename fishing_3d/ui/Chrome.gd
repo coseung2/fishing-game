@@ -1,12 +1,13 @@
 extends Control
 ## Screen furniture around the lake: the title screen's start button, the
-## glass bar at the bottom (travel, aquarium, book, settings), the play
+## wooden bar at the bottom (travel, aquarium, book, settings), the play
 ## screen's corner buttons and the bait chip. It only reads the game and calls
 ## the same functions the keys call; it owns no state the save keeps.
 ##
 ## Global fishing input runs before the GUI, so Lake asks takes_click() before
 ## a title click starts play, and routes play clicks through route_play().
 const FONT=preload('res://Gowun.ttf')
+const Kit=preload('res://ui/Kit.gd')
 const MapCatalog=preload('res://maps/MapCatalog.gd')
 const Rigs=preload('res://scripts/fishing/Rigs.gd')
 const TEAL=Color('34b39a')
@@ -46,19 +47,7 @@ var _contacts:={}
 var _armed:=''
 
 static func icon(id:String) -> Texture2D:
-	return load('res://ui/art/icon_%s.png' % id)
-
-static func glass(radius:=18, alpha:=.72, border:=Color(1,1,1,.16)) -> StyleBoxFlat:
-	var s:=StyleBoxFlat.new()
-	s.bg_color=Color(DARK,alpha)
-	s.border_color=border
-	s.set_border_width_all(1)
-	s.set_corner_radius_all(radius)
-	s.shadow_color=Color(0,0,0,.3)
-	s.shadow_size=12
-	s.shadow_offset=Vector2(0,4)
-	s.anti_aliasing=true
-	return s
+	return Kit.icon(id)
 
 static func caption(size:int, color:=CREAM) -> Label:
 	var l:=Label.new()
@@ -73,15 +62,8 @@ static func caption(size:int, color:=CREAM) -> Label:
 
 static func keycap(word:String, size:=15) -> PanelContainer:
 	var cap:=PanelContainer.new()
-	var s:=StyleBoxFlat.new()
-	s.bg_color=Color('f5f1e4')
-	s.border_color=Color('b8ad94')
-	s.border_width_bottom=3
-	s.set_corner_radius_all(6)
-	s.content_margin_left=7
-	s.content_margin_right=7
-	s.content_margin_top=1
-	s.content_margin_bottom=2
+	var s:=Kit.skin('key')
+	s.content_margin_bottom=3
 	cap.add_theme_stylebox_override('panel',s)
 	cap.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var l:=Label.new()
@@ -113,6 +95,7 @@ func setup(owner_game) -> void:
 	_build_settings()
 	_build_corner()
 	_build_chip()
+	_build_hotbar()
 	_build_pill()
 	refresh()
 
@@ -163,7 +146,7 @@ func _build_title() -> void:
 	start_button.text='낚시 시작'
 	start_button.icon=icon('start')
 	start_button.expand_icon=false
-	start_button.add_theme_constant_override('icon_max_width',46)
+	start_button.add_theme_constant_override('icon_max_width',58)
 	start_button.add_theme_constant_override('h_separation',14)
 	start_button.add_theme_font_override('font',FONT)
 	start_button.add_theme_font_size_override('font_size',30)
@@ -172,27 +155,7 @@ func _build_title() -> void:
 	start_button.add_theme_color_override('font_pressed_color',Color('ffffff'))
 	start_button.accessibility_name='낚시 시작 (클릭 또는 Enter)'
 	start_button.tooltip_text='클릭 또는 Enter로 시작'
-	var normal:=StyleBoxFlat.new()
-	normal.bg_color=AMBER
-	normal.set_border_width_all(2)
-	normal.border_width_bottom=5
-	normal.border_color=Color('f2b552')
-	normal.set_corner_radius_all(20)
-	normal.shadow_color=Color(0,0,0,.38)
-	normal.shadow_size=16
-	normal.shadow_offset=Vector2(0,6)
-	normal.content_margin_left=22
-	normal.content_margin_right=26
-	normal.anti_aliasing=true
-	var hover:=normal.duplicate() as StyleBoxFlat
-	hover.bg_color=Color('e59a26')
-	var down:=normal.duplicate() as StyleBoxFlat
-	down.bg_color=Color('b8720f')
-	down.border_width_bottom=2
-	start_button.add_theme_stylebox_override('normal',normal)
-	start_button.add_theme_stylebox_override('hover',hover)
-	start_button.add_theme_stylebox_override('pressed',down)
-	start_button.add_theme_stylebox_override('focus',StyleBoxEmpty.new())
+	Kit.dress(start_button,'leather',Vector2(24,8))
 	# The first thing to do once standing at the water, with key caps, not a paragraph.
 	add_child(_first_step)
 	_first_step.anchor_left=.066
@@ -205,7 +168,7 @@ func _build_title() -> void:
 	_first_step.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	_first_step.add_child(keycap('V'))
 	var open:=caption(19)
-	open.text='베일 열기'
+	open.text='릴 풀기'
 	_first_step.add_child(open)
 	var then:=caption(19,GOLD)
 	then.text='  →  '
@@ -230,21 +193,9 @@ func _bar_button(id:String, word:String, key:String, action:Callable) -> Button:
 	b.add_theme_color_override('font_color',CREAM)
 	b.add_theme_color_override('font_hover_color',Color('ffffff'))
 	b.add_theme_color_override('font_pressed_color',GOLD)
-	var idle:=StyleBoxFlat.new()
-	idle.bg_color=Color(1,1,1,0)
-	idle.set_corner_radius_all(14)
-	idle.content_margin_left=12
-	idle.content_margin_right=14
-	var lit:=idle.duplicate() as StyleBoxFlat
-	lit.bg_color=Color(1,1,1,.09)
-	var held:=idle.duplicate() as StyleBoxFlat
-	held.bg_color=Color(AMBER,.28)
-	held.border_color=Color(AMBER,.9)
-	held.set_border_width_all(1)
-	b.add_theme_stylebox_override('normal',idle)
-	b.add_theme_stylebox_override('hover',lit)
-	b.add_theme_stylebox_override('pressed',held)
-	b.add_theme_stylebox_override('hover_pressed',held)
+	Kit.dress(b,'wood',Vector2(10,4))
+	b.add_theme_stylebox_override('normal',StyleBoxEmpty.new())
+	for state in ['pressed','hover_pressed']: b.add_theme_stylebox_override(state,Kit.roomy('leather',Vector2(10,4)))
 	b.add_theme_stylebox_override('focus',StyleBoxEmpty.new())
 	b.tooltip_text=word+('  ('+key+')' if key!='' else '')
 	b.pressed.connect(action)
@@ -258,16 +209,12 @@ func _build_bar() -> void:
 	bar.anchor_right=.5
 	bar.anchor_top=1
 	bar.anchor_bottom=1
-	bar.offset_left=-400
-	bar.offset_right=400
+	bar.offset_left=-430
+	bar.offset_right=430
 	bar.offset_top=-96
 	bar.offset_bottom=-22
 	bar.grow_horizontal=Control.GROW_DIRECTION_BOTH
-	var s:=glass(24,.62,Color(1,1,1,.2))
-	s.content_margin_left=10
-	s.content_margin_right=10
-	s.content_margin_top=7
-	s.content_margin_bottom=7
+	var s:=Kit.roomy('plank',Vector2(34,8))
 	bar.add_theme_stylebox_override('panel',s)
 	var row:=HBoxContainer.new()
 	row.alignment=BoxContainer.ALIGNMENT_CENTER
@@ -287,13 +234,12 @@ func _build_settings() -> void:
 	settings.anchor_right=.5
 	settings.anchor_top=1
 	settings.anchor_bottom=1
-	settings.offset_left=-470
-	settings.offset_right=470
+	settings.offset_left=-520
+	settings.offset_right=520
 	settings.offset_bottom=-114
 	settings.offset_top=-430
 	settings.grow_vertical=Control.GROW_DIRECTION_BEGIN
-	var s:=glass(22,.86,Color(1,1,1,.2))
-	s.set_content_margin_all(22)
+	var s:=Kit.skin('board')
 	settings.add_theme_stylebox_override('panel',s)
 	var stack:=VBoxContainer.new()
 	stack.add_theme_constant_override('separation',14)
@@ -311,14 +257,7 @@ func _build_settings() -> void:
 	_sound_button.add_theme_constant_override('icon_max_width',30)
 	_sound_button.add_theme_constant_override('h_separation',8)
 	_sound_button.custom_minimum_size=Vector2(190,48)
-	var pill:=glass(14,.5,Color(1,1,1,.22))
-	pill.content_margin_left=12
-	pill.content_margin_right=14
-	pill.shadow_size=0
-	_sound_button.add_theme_stylebox_override('normal',pill)
-	_sound_button.add_theme_stylebox_override('hover',pill)
-	_sound_button.add_theme_stylebox_override('pressed',pill)
-	_sound_button.add_theme_stylebox_override('focus',StyleBoxEmpty.new())
+	Kit.dress(_sound_button)
 	_sound_button.pressed.connect(func():
 		game.set_audio(not game.audible)
 		refresh())
@@ -329,10 +268,7 @@ func _build_settings() -> void:
 	close.add_theme_font_override('font',FONT)
 	close.add_theme_font_size_override('font_size',19)
 	close.custom_minimum_size=Vector2(90,48)
-	close.add_theme_stylebox_override('normal',pill)
-	close.add_theme_stylebox_override('hover',pill)
-	close.add_theme_stylebox_override('pressed',pill)
-	close.add_theme_stylebox_override('focus',StyleBoxEmpty.new())
+	Kit.dress(close)
 	close.pressed.connect(toggle_settings)
 	head.add_child(close)
 	var sub:=caption(18,GOLD)
@@ -346,22 +282,20 @@ func _build_settings() -> void:
 
 func _corner_button(id:String, key:String, tip:String) -> Control:
 	var holder:=Control.new()
-	holder.custom_minimum_size=Vector2(46,46)
+	holder.custom_minimum_size=Vector2(54,54)
 	holder.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	holder.tooltip_text=tip
 	var disc:=Panel.new()
-	var s:=glass(23,.66,Color(1,1,1,.2))
-	s.shadow_size=6
-	disc.add_theme_stylebox_override('panel',s)
+	disc.add_theme_stylebox_override('panel',Kit.skin('disc'))
 	disc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	disc.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	holder.add_child(disc)
 	var pic:=picture(id,32)
 	pic.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	pic.offset_left=-16
-	pic.offset_top=-16
-	pic.offset_right=16
-	pic.offset_bottom=16
+	pic.offset_left=-19
+	pic.offset_top=-19
+	pic.offset_right=19
+	pic.offset_bottom=19
 	holder.add_child(pic)
 	var cap:=keycap(key,11)
 	cap.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -379,10 +313,10 @@ func _build_corner() -> void:
 	add_child(corner)
 	corner.name='PlayCorner'
 	corner.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	corner.offset_left=-36-5*46-4*10
+	corner.offset_left=-36-5*54-4*10
 	corner.offset_right=-36
 	corner.offset_top=16
-	corner.offset_bottom=62
+	corner.offset_bottom=70
 	corner.add_theme_constant_override('separation',10)
 	corner.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	corner.add_child(_corner_button('bag','I','가방 (I)'))
@@ -391,6 +325,66 @@ func _build_corner() -> void:
 	corner.add_child(_corner_button('sound_on','M','소리 켜기/끄기 (M)'))
 	corner.add_child(_corner_button('pause','Esc','일시 정지 (Esc)'))
 	corner.hide()
+
+## The five things at hand, low on the left: rods 1 to 3, the stool, the torch.
+## It never tells of a bite: that is for the bell, the alarm and the eye.
+var hotbar:=HBoxContainer.new()
+const HOT:=[['rod','1','1번 낚싯대'],['rod','2','2번 낚싯대'],['rod','3','3번 낚싯대'],['stool','4','의자에 앉기'],['torch','5','손전등']]
+var _hot_slots:=[]
+var _hot_said:=[]
+
+func _build_hotbar() -> void:
+	add_child(hotbar)
+	hotbar.name='Hotbar'
+	hotbar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	hotbar.offset_left=36
+	hotbar.offset_right=36+5*58+4*10
+	hotbar.offset_top=-96
+	hotbar.offset_bottom=-38
+	hotbar.add_theme_constant_override('separation',10)
+	hotbar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	for i in HOT.size():
+		var holder:=Control.new()
+		holder.custom_minimum_size=Vector2(58,58)
+		holder.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		var disc:=Panel.new()
+		disc.add_theme_stylebox_override('panel',Kit.skin('disc'))
+		disc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		disc.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		holder.add_child(disc)
+		var pic:=picture(HOT[i][0],44)
+		pic.position=Vector2(7,7)
+		pic.size=Vector2(44,44)
+		holder.add_child(pic)
+		var cap:=keycap(HOT[i][1],12)
+		cap.position=Vector2(40,40)
+		holder.add_child(cap)
+		hotbar.add_child(holder)
+		_hot_slots.append({'holder':holder,'disc':disc,'pic':pic})
+		_hot_said.append('')
+	hotbar.hide()
+
+## What a slot shows: '' put away or out of reach, 'on' in use, 'laid' fishing
+## on its stand.
+func hot_state(slot:int) -> String:
+	if slot<game.camp.SLOTS:
+		return {'hand':'on','laid':'laid','far':'','away':''}[game.camp.standing(slot)]
+	if slot==game.camp.SLOTS: return 'on' if game.camp.seated() else ''
+	return 'on' if game.p.torch.on else ''
+
+func _show_hotbar() -> void:
+	for i in _hot_slots.size():
+		var now:=hot_state(i)
+		var parts:Dictionary=_hot_slots[i]
+		if now!=_hot_said[i]:
+			_hot_said[i]=now
+			parts.pic.modulate=Color(1,1,1,.55 if now=='' else 1.0)
+			parts.disc.modulate=Color(1.9,1.55,1.05) if now=='on' else Color.WHITE
+			parts.holder.accessibility_name='%s %s' % [HOT[i][2],{'':'','on':'사용 중','laid':'내려놓음'}[now]]
+
+## The bell or alarm on this rod, at the chip's end.
+var _chip_alarm:TextureRect
+var _chip_tell:=''
 
 func _build_chip() -> void:
 	add_child(chip)
@@ -401,10 +395,7 @@ func _build_chip() -> void:
 	chip.offset_top=-86
 	chip.offset_bottom=-36
 	chip.grow_horizontal=Control.GROW_DIRECTION_BEGIN
-	var s:=glass(25,.66,Color(1,1,1,.18))
-	s.content_margin_left=8
-	s.content_margin_right=16
-	s.shadow_size=6
+	var s:=Kit.roomy('tin',Vector2(16,4))
 	chip.add_theme_stylebox_override('panel',s)
 	chip.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var row:=HBoxContainer.new()
@@ -418,6 +409,8 @@ func _build_chip() -> void:
 	_chip_text.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	_chip_text.clip_text=true
 	row.add_child(_chip_text)
+	_chip_alarm=picture('bell',34)
+	row.add_child(_chip_alarm)
 	chip.accessibility_name='지금 미끼와 채비'
 	chip.hide()
 
@@ -428,10 +421,7 @@ func _build_pill() -> void:
 	pill.offset_left=24
 	pill.offset_top=22
 	pill.offset_bottom=70
-	var s:=glass(24,.6,Color(1,1,1,.18))
-	s.content_margin_left=8
-	s.content_margin_right=18
-	s.shadow_size=6
+	var s:=Kit.roomy('tin',Vector2(16,4))
 	pill.add_theme_stylebox_override('panel',s)
 	pill.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var row:=HBoxContainer.new()
@@ -497,6 +487,8 @@ func takes_click(at:Vector2) -> bool:
 
 func _corner_at(at:Vector2) -> String:
 	if not corner.is_visible_in_tree(): return ''
+	for i in _hot_slots.size():
+		if _hot_slots[i].holder.get_global_rect().grow(4).has_point(at): return 'hot_%d' % i
 	for id in _corner_buttons:
 		var holder:Control=_corner_buttons[id]
 		if holder.get_global_rect().grow(4).has_point(at): return id
@@ -549,6 +541,9 @@ func reset_contacts() -> void:
 	_armed=''
 
 func _act(id:String) -> void:
+	if id.begins_with('hot_'):
+		game.press_slot(int(id.trim_prefix('hot_')))
+		return
 	match id:
 		'bag': game.menu('bag')
 		'book': game.menu('book')
@@ -591,11 +586,18 @@ func _process(_dt:float) -> void:
 		var calm:bool=phase in ['idle','wait','charge','flight']
 		corner.visible=true
 		corner.modulate.a=1.0 if phase in ['idle','wait'] else .45
-		chip.visible=calm
+		chip.visible=calm and game.camp.hand>=0
+		hotbar.visible=true
+		_show_hotbar()
 		if chip.visible:
 			var now:=_bait_now()
 			var rig:String=str(Rigs.info(game.f.rig).get('title',''))
 			var said:String=now[1] if now[0]=='lure' or rig=='' else '%s  %s' % [now[1],rig]
+			var tell:String=game.f.alarm
+			if tell!=_chip_tell:
+				_chip_tell=tell
+				_chip_alarm.visible=tell!='none'
+				if tell!='none': _chip_alarm.texture=icon(tell)
 			if said!=_chip_said:
 				_chip_said=said
 				_chip_text.text=said
@@ -672,6 +674,7 @@ func refresh() -> void:
 		_subtitle.text='물빛 산책   '+str(MapCatalog.find(game.map_id).get('region',''))
 	bar.visible=front
 	settings.visible=front and settings_open
+	if front and game.title!=null: game.title.visible=not settings_open
 	if settings.visible:
 		_sound_button.text='소리 켜짐' if game.audible else '소리 꺼짐'
 		_sound_button.icon=icon('sound_on' if game.audible else 'sound_off')
@@ -681,6 +684,7 @@ func refresh() -> void:
 	var play: bool=screen=='play'
 	corner.visible=play
 	chip.visible=play and chip.visible
+	hotbar.visible=play
 	if not play:
 		chip.hide()
 		reset_contacts()

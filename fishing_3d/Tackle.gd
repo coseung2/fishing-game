@@ -3,6 +3,7 @@ var reel := preload('res://assets/SpinningReel.gd').new()
 var pieces=[]
 var rod=Node3D.new()
 var bob=Node3D.new()
+var _lying:=0.0
 var float_finish: ShaderMaterial
 var tip: Marker3D = Marker3D.new()
 var line=MeshInstance3D.new()
@@ -16,14 +17,31 @@ var _guide_limits := PackedFloat32Array()
 var _thread_path := PackedVector3Array()
 const GUIDE_WIDTH := .0022
 var world
-var casting_hand: MeshInstance3D
+const Hands := preload('res://assets/AnglerHands.gd')
+const Cast := preload('res://Angling.gd')
+var hands: Hands
+var _on_crank := 1.0
 var _throw_source: WeakRef
-# Back load and forward extension, independent of the actual float physics.
-var _throw_pose := Vector2.ZERO
-var _launch_pose := Vector2.ZERO
+# How far the rod is drawn back: 0 at rest, 1 over the shoulder.
+var _throw_pose := 0.0
+var _launch_pose := 0.0
+var _arm_back := 0.0
+var _arm_out := 0.0
 var _throw_clock := 0.0
 var _throw_phase := ''
-const ROD_HOME := Vector3(.29, -.33, -.39)
+const ROD_HOME := Vector3(.275, -.295, -.42)
+const HOME_TURN := Vector3(.18, .096, 0)
+## A cast is drawn by the hand, in the eye's space: up past the face, over the
+## shoulder and back beside the ear, then forward at the arm's full reach.
+const HAND_ON_ROD := Vector3(0, 0, Hands.GRIP_AT)
+const HAND_UP := Vector3(.300, .070, -.52)
+const HAND_BACK := Vector3(.310, .060, .030)
+const BACK_TURN := Vector3(2.38, .02, .12)
+const HAND_LET_GO := Vector3(.265, .035, -.50)
+const HAND_OUT := Vector3(.200, -.135, -.665)
+const OUT_TURN := Vector3(-.06, .10, -.12)
+## The rod's pitch as the float leaves it.
+const RELEASE_PITCH := .80
 const CAST_LINE_SECTIONS:=6
 const CAST_LINE_SIDES:=5
 var _last_exit := Vector3.INF
@@ -51,7 +69,25 @@ func _guide_frame(radius: float) -> ArrayMesh:
 		frame.append_from(stay, 0, Transform3D(axis, (foot+joint)*.5))
 	return frame.commit()
 
-func setup(w,cam):
+## The tackle tells the fishing: a waiting line hangs slack to the water, a
+## fish at the bait knocks the tip and draws the line up, a hooked one bends
+## the rod as hard as it pulls, and a line about to part shivers.
+const LaidCast := preload('res://scripts/fishing/LaidCast.gd')
+const FightModel := preload('res://scripts/fishing/FightModel.gd')
+## The bow a resting line puts in the tip; a dropping bite takes it out.
+const AT_REST := .085
+## How far the tip is drawn down by what is at the bait.
+var nod := 0.0
+## 0 drawn tight, 1 hanging loose; and how near the line is to parting.
+var slack := 1.0
+var strain := 0.0
+var _shiver := 0.0
+## The slack line's lowest hang, by its length and at most (m).
+const HANG := Vector2(.085, 1.5)
+const LINE_SECTIONS := 14
+
+## `bare`: a rod with nobody holding it (Camp).
+func setup(w,cam,bare:=false):
 	world=w
 	cam.add_child(rod)
 	rod.position=ROD_HOME
@@ -73,6 +109,8 @@ func setup(w,cam):
 		var o=w.draw_mesh(rod,g,Vector3(0,0,-.18*i),blank_finish)
 		o.rotation.x=-PI/2
 		pieces.append(o)
+		# The grip ends a forearm's width behind the reel, clear of the sleeve.
+		if i==0: o.hide()
 		if i in [2,4,6,8,10,11]:
 			var wrap := CylinderMesh.new()
 			wrap.height = .022
@@ -98,7 +136,11 @@ func setup(w,cam):
 	reel.build()
 	tip.position.z=-2.08
 	rod.add_child(tip)
-	casting_hand = _build_casting_hand(w)
+	if not bare:
+		hands = Hands.new()
+		hands.name = 'Hands'
+		rod.add_child(hands)
+		hands.setup(rod, reel)
 	rod.visibility_changed.connect(_drop_hidden_charge)
 	add_child(bob)
 	bob.hide()
@@ -122,120 +164,6 @@ func setup(w,cam):
 	thread.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rod.add_child(thread)
 
-# One untextured mesh for the sleeve, glove and wrapped fingers. They never
-# parent the guides or physical tip. Cross-sections authored in metres.
-func _grip_loft(builder: SurfaceTool, centres: Array, radii: Array, width_axis: Vector3, tint: Color, sides: int, digit := false, palm := false) -> void:
-	if digit or palm:
-		var spine := []
-		var sizes := []
-		for k in centres.size()-1:
-			for step in 3:
-				var t := float(step)/3.0
-				spine.append(centres[k].cubic_interpolate(centres[k+1], centres[maxi(0,k-1)], centres[mini(k+2,centres.size()-1)], t))
-				sizes.append(radii[k].lerp(radii[k+1], t))
-		spine.append(centres.back())
-		sizes.append(radii.back())
-		centres = spine
-		radii = sizes
-	var points := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var colours := PackedColorArray()
-	var panels := PackedVector2Array()
-	for i in centres.size():
-		var centre: Vector3 = centres[i]
-		var tangent: Vector3 = (centres[mini(i + 1, centres.size() - 1)] - centres[maxi(i - 1, 0)]).normalized()
-		var across := width_axis.slide(tangent).normalized()
-		var other := tangent.cross(across)
-		var radius: Vector2 = radii[i]
-		for j in sides:
-			var a := TAU * j / sides
-			var u := cos(a)
-			var v := sin(a)
-			var depth := float(i) / (centres.size()-1)
-			var fullness := 1.0
-			if digit:
-				var groove := minf(absf(depth-.333), absf(depth-.667))
-				fullness += .07 * absf(2*u*v) - .095 * exp(-groove*groove*720.0)
-			panels.append(Vector2(depth, u) if digit else Vector2(depth-2.0, v) if palm else Vector2(-.5,0))
-			points.append(centre + (across * u * radius.x + other * v * radius.y)*fullness)
-			normals.append((across * u / radius.x + other * v / radius.y).normalized())
-			colours.append(tint.lerp(Color.BLACK, .065 * (1.0 - u)))
-	for i in centres.size() - 1:
-		for j in sides:
-			var a := i * sides + j
-			var b := i * sides + (j + 1) % sides
-			for v in [a, b + sides, b, a, a + sides, b + sides]:
-				builder.set_normal(normals[v])
-				builder.set_uv(panels[v])
-				builder.set_color(colours[v])
-				builder.add_vertex(points[v])
-	for cap in [0, centres.size() - 1]:
-		var cap_normal: Vector3 = (centres[0] - centres[1] if cap == 0 else centres[cap] - centres[cap - 1]).normalized()
-		for j in sides:
-			var a := int(cap) * sides + j
-			var b := int(cap) * sides + (j + 1) % sides
-			builder.set_uv(panels[a])
-			builder.set_normal(cap_normal)
-			builder.set_color(tint)
-			builder.add_vertex(centres[cap])
-			builder.add_vertex(points[a if cap == 0 else b])
-			builder.add_vertex(points[b if cap == 0 else a])
-
-func _build_casting_hand(w) -> MeshInstance3D:
-	var builder := SurfaceTool.new()
-	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var jacket := Color('536863')
-	var cuff := Color('373f3b')
-	var leather := Color('3d423c')
-	var fingers := Color('51584d')
-	_grip_loft(builder, [Vector3(.081,-.042,.055), Vector3(.114,-.070,.086),
-		Vector3(.164,-.117,.130), Vector3(.218,-.175,.197)],
-		[Vector2(.033,.029), Vector2(.040,.035), Vector2(.043,.039), Vector2(.051,.045)],
-		Vector3.RIGHT, jacket, 12)
-	_grip_loft(builder, [Vector3(.067,-.033,.043), Vector3(.082,-.043,.057),
-		Vector3(.094,-.052,.068)],
-		[Vector2(.026,.023), Vector2(.034,.027), Vector2(.036,.030)],
-		Vector3.RIGHT, cuff, 12)
-	# Taper the knuckle pad into the thumb saddle rather than ending in a flat cap.
-	_grip_loft(builder, [Vector3(.078,-.039,.052), Vector3(.061,-.022,.034),
-		Vector3(.046,-.006,.014), Vector3(.039,.000,-.008), Vector3(.035,.001,-.029),
-		Vector3(.031,-.001,-.042), Vector3(.028,-.003,-.048)],
-		[Vector2(.024,.022),Vector2(.029,.028),Vector2(.029,.031), Vector2(.024,.030),
-		Vector2(.019,.026),Vector2(.015,.019),Vector2(.008,.009)],
-		Vector3.RIGHT, leather, 24, false, true)
-	# Palm on the right of the blank. The index leads, little finger trails.
-	for finger in 4:
-		var z: float = [-.039,-.018,.002,.021][finger]
-		var r: float = [.0107,.0114,.0107,.0092][finger]
-		var lead: float = [.029,.027,.025,.023][finger]
-		var reach: float = [1.0,1.05,.97,.86][finger]
-		_grip_loft(builder, [Vector3(.033,-.009,z+.012), Vector3(.019,-.023,z+.004),
-			Vector3(-.003,-.028,z-lead*.2), Vector3(-.021,-.018,z-lead*.5),
-			Vector3(-.026,.002,z-lead*.78), Vector3(-.020,.015*reach,z-lead*.95),
-			Vector3(-.013,.018*reach,z-lead)],
-			[Vector2(r,r), Vector2(r,r*.91), Vector2(r*.96,r*.9),
-				Vector2(r*.91,r*.86), Vector2(r*.96,r*.85), Vector2(r*.87,r*.75),
-				Vector2(r*.23,r*.24)], Vector3.FORWARD, fingers, 20, true)
-	# Opposed thumb runs forward along the top, rather than under the grip.
-	_grip_loft(builder, [Vector3(.048,-.008,.017), Vector3(.036,.012,.002),
-		Vector3(.017,.026,-.015), Vector3(.003,.029,-.043), Vector3(-.002,.026,-.063),
-		Vector3(-.004,.024,-.073), Vector3(-.004,.022,-.076)],
-		[Vector2(.012,.010),Vector2(.020,.016),Vector2(.018,.014),Vector2(.014,.012),
-		Vector2(.012,.010),Vector2(.008,.007),Vector2(.003,.003)],Vector3.RIGHT,leather,20,true)
-	builder.index()
-	var finish := StandardMaterial3D.new()
-	finish.vertex_color_use_as_albedo = true
-	finish.vertex_color_is_srgb = true
-	finish.roughness = .91
-	var hand: MeshInstance3D = w.draw_mesh(rod, builder.commit(), Vector3(0, 0, -.136), finish)
-	hand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if preload('res://maps/Fidelity.gd').photoreal():
-		var fabric := ShaderMaterial.new()
-		fabric.shader = load('res://maps/photoreal/GripFabric.gdshader')
-		hand.material_override = fabric
-	hand.name = 'CastingHand'
-	return hand
-
 func _drop_hidden_charge() -> void:
 	# Lake cancels a held charge before hiding the rod on pause/focus loss.
 	# Rest the hidden view model now rather than exposing one stale loaded frame
@@ -244,39 +172,87 @@ func _drop_hidden_charge() -> void:
 	var f = _throw_source.get_ref()
 	if f == null or f.phase != 'idle': return
 	_throw_phase = 'idle'
-	_throw_pose = Vector2.ZERO
-	_launch_pose = Vector2.ZERO
+	_throw_pose = 0.0
+	_launch_pose = 0.0
 	rod.position = ROD_HOME
-	rod.rotation = Vector3(.18, .096, 0)
+	rod.rotation = HOME_TURN
 
-func _sample_throw(f, travel: float) -> void:
+func _sample_throw(f) -> void:
 	var phase: String = f.phase
 	var time: float = f.timer
 	# The charge timer resets on a fresh press; an idle abort retains its clock.
 	var previous := 0.0 if phase == 'charge' and _throw_phase != phase else _throw_clock
 	var elapsed := clampf(time - previous, 0.0, .04)
-	const RETURN_SPEED := 5.7
+	const RETURN_SPEED := 3.4
 	match phase:
 		'charge':
-			if _throw_phase != phase:
-				_throw_source = weakref(f)
-			_throw_pose.x = maxf(f.power, move_toward(_throw_pose.x, 0.0, RETURN_SPEED * elapsed))
-			_throw_pose.y = move_toward(_throw_pose.y, 0.0, RETURN_SPEED * elapsed)
+			if _throw_phase != phase: _throw_source = weakref(f)
+			# Quickly up at first, then slowly the last way over the shoulder.
+			_throw_pose = maxf(drawn_back(f.power), move_toward(_throw_pose, 0.0, RETURN_SPEED * elapsed))
 		'flight':
-			if _throw_phase != phase:
-				_launch_pose = Vector2(maxf(f.power, _throw_pose.x), _throw_pose.y)
-			# Start at the exact loaded pose. Drive as the real float departs,
-			# then settle before splash. A true short tap still gets a stroke.
-			_throw_pose.x = _launch_pose.x * (1.0 - smoothstep(0.0, .345, travel))
-			var push := lerpf(_launch_pose.y, .60 + .40 * f.power, smoothstep(.06, .345, travel))
-			_throw_pose.y = push * (1.0 - smoothstep(.37, .87, travel))
+			if _throw_phase != phase: _launch_pose = maxf(drawn_back(f.power), _throw_pose)
+			_throw_pose = _launch_pose
 		'idle':
-			# Rejected release, drag or Q: retract, never drive or start a throw.
-			_throw_pose = _throw_pose.move_toward(Vector2.ZERO, RETURN_SPEED * elapsed)
+			# Rejected release, drag or Q: let down, never drive or start a throw.
+			_throw_pose = move_toward(_throw_pose, 0.0, RETURN_SPEED * elapsed)
 		_:
-			_throw_pose = Vector2.ZERO
+			_throw_pose = 0.0
 	_throw_phase = phase
 	_throw_clock = time
+
+static func drawn_back(power: float) -> float:
+	return 1.0 - pow(1.0 - clampf(power, 0.0, 1.0), 1.5)
+
+func _hold(hand: Vector3, turn: Vector3) -> void:
+	rod.rotation = turn
+	rod.position = hand - rod.basis * HAND_ON_ROD
+
+static func _drawn_hand(back: float) -> Vector3:
+	var home := ROD_HOME + Basis.from_euler(HOME_TURN) * HAND_ON_ROD
+	return home.lerp(HAND_UP, back).lerp(HAND_UP.lerp(HAND_BACK, back), back)
+
+## Place the rod for the cast and return its bend; negative bows the tip back.
+func _swing(f) -> float:
+	var back := _throw_pose
+	var from := _drawn_hand(back)
+	var turned := HOME_TURN.lerp(BACK_TURN, back)
+	var lag: float = 3.0 * f.power * exp(-7.0 * f.power) if f.phase != 'idle' else 0.0
+	_arm_back = back
+	_arm_out = 0.0
+	if f.phase != 'flight':
+		if back == 0.0:
+			rod.position = ROD_HOME
+			rod.rotation = HOME_TURN
+		else: _hold(from, turned)
+		# On the way up the tip lags towards the water, and is still at the top.
+		return lag if f.phase == 'charge' else 0.0
+	var might: float = .45 + .55 * f.power
+	var time: float = f.timer
+	var release := Vector3(RELEASE_PITCH, .098, -.07)
+	if time <= Cast.RELEASE_S:
+		# Shoulder, elbow, then wrist: the hand comes over the shoulder first and
+		# the rod turns late, its tip left behind so the whole blank loads.
+		var u := time / Cast.RELEASE_S
+		var arm := lerpf(u, smoothstep(0.0, 1.0, u), .55)
+		var wrist := lerpf(u * u, smoothstep(.12, 1.0, u), .45)
+		var over := from.lerp(HAND_UP + Vector3(-.02, .03, .10), .85 * back)
+		_hold(from.lerp(over, arm).lerp(over.lerp(HAND_LET_GO, arm), arm), turned.lerp(release, wrist))
+		_arm_back = back * (1.0 - smoothstep(.1, .9, u))
+		_arm_out = .7 * smoothstep(.2, 1.0, u)
+		return lag * (1.0 - smoothstep(0.0, .3, u)) - 1.12 * might * smoothstep(0.0, .62, u) * (1.0 - .42 * smoothstep(.72, 1.0, u))
+	# Released: the arm follows through, the tip springs past straight and rings
+	# out, and everything is home again before the float is down.
+	var after := time - Cast.RELEASE_S
+	var through := 1.0 - pow(1.0 - clampf(after / .17, 0.0, 1.0), 2.0)
+	var home := smoothstep(.20, .66, after)
+	_arm_back = 0.0
+	_arm_out = lerpf(.7, 1.0, through) * (1.0 - home)
+	if home >= 1.0:
+		rod.position = ROD_HOME
+		rod.rotation = HOME_TURN
+	else: _hold(HAND_LET_GO.lerp(HAND_OUT, through).lerp(_drawn_hand(0.0), home), release.lerp(OUT_TURN, through).lerp(HOME_TURN, home))
+	var ring := (-.65 * cos(26.0 * after) + 1.05 * sin(26.0 * after)) * exp(-after / .13)
+	return ring * might * (1.0 - smoothstep(.40, .68, after))
 
 func update_gear(f, dt := 0.0):
 	reel.set_bail(f.bail_open, dt)
@@ -285,25 +261,31 @@ func update_gear(f, dt := 0.0):
 	var bend=0.0
 	var cast_heading:=Vector3.ZERO
 	var travel:=0.0
+	_sample_throw(f)
+	if f.phase in ['idle','charge','flight']: bend=_swing(f)
+	else:
+		rod.position=ROD_HOME
+		rod.rotation=HOME_TURN
+		_arm_back=0.0
+		_arm_out=0.0
+		var dropping:=_dropping(f)
+		var tug:=LaidCast.tug_at(f.phase,f.timer,dropping)
+		if dt>0.0: nod=lerpf(nod,(-.02 if dropping else AT_REST)+tug*.34,1.0-exp(-dt*28.0))
+		bend=_no_further(nod,f.bob)
 	if f.phase=='flight':
-		# Follow the actual float, not a second flight clock or a fight input.
-		var run: Vector3=(f.target-f.start)*Vector3(1,0,1)
-		cast_heading=run.normalized()
-		travel=clampf((f.bob-f.start).dot(cast_heading)/maxf(run.length(),.001),0,1)
+		cast_heading=((f.target-f.start)*Vector3(1,0,1)).normalized()
+		travel=f.flown()
 		var take_up:=smoothstep(.46,.96,travel)
-		bend=.18*4.0*take_up*(1.0-take_up)
-	_sample_throw(f, travel)
-	var back := _throw_pose.x
-	var follow := _throw_pose.y
-	rod.position = ROD_HOME + Vector3(.027*back-.022*follow, -.016*back+.098*follow, .023*back-.093*follow)
-	var pitch := .18 + .91*back - .25*follow
-	var yaw := .096
-	if f.phase=='fight':
-		pitch+=.24*f.tech.grip
-		yaw-=f.tech.side*.48
-		pitch+=f.tech.lift*.52-(.21 if f.tech.brake else 0.)
-		bend=clampf(f.state.tension/106.,0,1)*.66
-	rod.rotation = Vector3(pitch, yaw, .17*back-.24*follow)
+		bend+=.18*4.0*take_up*(1.0-take_up)
+	elif f.phase=='fight':
+		var load_:=pow(clampf(f.state.tension/_limit(f),0,1),.8)
+		# Leaning back against the fish, as far as it pulls.
+		rod.rotation=Vector3(HOME_TURN.x+.34*load_+.24*f.tech.grip+f.tech.lift*.52-(.21 if f.tech.brake else 0.),HOME_TURN.y-f.tech.side*.48,0)
+		# A rod gives most at first; near the line's limit it is bent right over.
+		bend=load_*1.05*(1.0+.06*sin(f.timer*9.0)*(1.0 if f.tech.get('move')=='run' else .3))
+		bend=_no_further(bend,f.bob)
+	_on_crank=move_toward(_on_crank,0.0 if f.phase in ['charge','flight'] else 1.0,dt*(5.0 if f.phase=='charge' else 2.6))
+	if hands!=null: hands.pose(_arm_back,_arm_out,_on_crank,reel.turns)
 	var cursor=Vector3(0,0,.09)
 	for i in pieces.size():
 		var angle=-bend*pow(i/11.,1.85)
@@ -313,17 +295,27 @@ func update_gear(f, dt := 0.0):
 		cursor+=segment
 	tip.position=cursor
 	_update_guide_thread(bend)
+	_draw_up(f,dt)
 	bob.visible=f.phase in ['fight','wait','bite','flight']
 	line.visible=bob.visible
 	if bob.visible:
-		bob.position=f.bob
+		# Until it is let go the float swings at the end of the line.
+		var held: bool=f.phase=='flight' and f.timer<=Cast.RELEASE_S
+		# Out in the world, whatever this rod hangs from: a stand on the bank is
+		# turned and leans, and its float must not go with it.
+		var out: Vector3=tip.global_position if held else f.bob
 		var surface: float = world.swell_at(f.bob.x, f.bob.z)
 		# Only the render anchor rides the swell; bite timing stays in Angling.
 		if f.phase == 'flight': surface *= smoothstep(.88, 1.0, travel)
-		bob.position.y += surface
+		out.y += surface
+		bob.global_position = out
 		float_finish.set_shader_parameter('water_height', surface)
-		if f.phase=='flight': _connect_cast_line(bob.position,cast_heading,travel,f.power)
-		else: connect_line(bob.position)
+		# Lifted from below, it has no weight under it and lies over.
+		var lying: float = 1.25 * smoothstep(.05, .5, f.timer) if _dropping(f) else 0.0
+		_lying = move_toward(_lying, lying, dt * 5.0) if dt > 0.0 else lying
+		bob.global_rotation = Vector3(_lying, 0, 0)
+		if f.phase=='flight': _connect_cast_line(out,cast_heading,travel,f.power)
+		else: connect_hanging_line(out,surface)
 	elif line.mesh==cast_line:
 		line.mesh=straight_line
 # Only the tiny line on the rod; the existing free span/physical tip are
@@ -424,12 +416,87 @@ func _connect_cast_line(end: Vector3, heading: Vector3, travel: float, power: fl
 		line.transform=Transform3D.IDENTITY
 		line.mesh=cast_line
 	line.show()
+## What the line holds; a bare dictionary standing in for Angling has none.
+static func _limit(f) -> float: return f.line_limit() if f is Object else 106.0
+
+static func _dropping(f) -> bool: return f.phase == 'bite' and f.get('drops') == true
+
+## A tip bends toward the line and never past it.
+func _no_further(bend: float, end: Vector3) -> float:
+	var way: Vector3 = rod.global_basis.inverse() * (end - tip.global_position)
+	return minf(bend, maxf(0.0, atan2(-way.y, -way.z)) + .10)
+
+## How the line hangs now, from what pulls at it.
+func _draw_up(f, dt: float) -> void:
+	var loose := 1.0
+	strain = 0.0
+	if f.phase == 'fight':
+		var limit: float = _limit(f)
+		loose = 1.0 - smoothstep(FightModel.SLACK_THRESHOLD * .6, FightModel.SLACK_THRESHOLD * 1.9, f.state.tension)
+		strain = smoothstep(.80, 1.0, f.state.tension / limit)
+	elif f.phase in ['wait', 'bite']:
+		# A fish going away draws it tight; one coming in lets it all fall.
+		if _dropping(f): loose = 1.5
+		else: loose = (.30 if f.phase == 'bite' else .62) * (1.0 - smoothstep(.0, .45, LaidCast.tug_at(f.phase, f.timer)))
+	elif f.phase == 'flight': loose = 0.0
+	# Drawn up at once, let down slowly.
+	slack = move_toward(slack, loose, dt * (9.0 if loose < slack else 1.6)) if dt > 0.0 else loose
+	_shiver += dt
+
+## The line from tip to float as it hangs: its slack bellies down, and what
+## would hang under the water lies along it.
+func connect_hanging_line(end: Vector3, surface: float) -> void:
+	var start := tip.global_position
+	var chord := end - start
+	if chord.length() < .3 or chord.cross(Vector3.UP).length() < .05:
+		connect_line(end)
+		return
+	var hang := slack * minf(HANG.x * chord.length(), HANG.y)
+	var side := chord.cross(Vector3.UP).normalized()
+	var local := global_transform.affine_inverse()
+	var turn := global_basis.transposed()
+	var centres := PackedVector3Array()
+	for i in LINE_SECTIONS + 1:
+		var u := float(i) / LINE_SECTIONS
+		var at := start + chord * u + Vector3.DOWN * (4.0 * hang * u * (1.0 - u))
+		# (The end itself may be under water, in a fish's mouth.)
+		if i < LINE_SECTIONS and at.y < surface + .006: at.y = maxf(at.y, minf(surface + .006, (start + chord * u).y))
+		if strain > 0.0: at += side * (.010 * strain * sin(PI * u) * sin(_shiver * 95.0 + u * 5.0))
+		centres.append(at)
+	# Never finer than a thread one can follow by eye out to the float.
+	var eye := get_viewport().get_camera_3d()
+	var thick := PackedFloat32Array()
+	for at in centres: thick.append(.0015 if eye == null else maxf(.0015, eye.global_position.distance_to(at) * .00040))
+	var positions := PackedVector3Array()
+	var normals := PackedVector3Array()
+	for i in LINE_SECTIONS + 1:
+		var tangent := (centres[mini(i + 1, LINE_SECTIONS)] - centres[maxi(i - 1, 0)]).normalized()
+		var across := tangent.cross(side)
+		for j in CAST_LINE_SIDES:
+			var a := TAU * j / CAST_LINE_SIDES
+			var normal := side * cos(a) + across * sin(a)
+			positions.append(local * (centres[i] + normal * thick[i]))
+			normals.append(turn * normal)
+	cast_line.clear_surfaces()
+	cast_line.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in LINE_SECTIONS:
+		for j in CAST_LINE_SIDES:
+			var a := i * CAST_LINE_SIDES + j
+			var b := i * CAST_LINE_SIDES + (j + 1) % CAST_LINE_SIDES
+			for v in [a, b + CAST_LINE_SIDES, b, a, a + CAST_LINE_SIDES, b + CAST_LINE_SIDES]:
+				cast_line.surface_set_normal(normals[v])
+				cast_line.surface_add_vertex(positions[v])
+	cast_line.surface_end()
+	if line.mesh != cast_line:
+		line.transform = Transform3D.IDENTITY
+		line.mesh = cast_line
+	line.show()
+
 func connect_line(end):
 	if line.mesh!=straight_line: line.mesh=straight_line
 	line.show()
 	var delta=tip.global_position-end
-	line.position=end+delta*.5
-	line.basis=Basis(Quaternion(Vector3.UP,delta.normalized())).scaled_local(Vector3(.003,delta.length()*.5,.003))
+	line.global_transform=Transform3D(Basis(Quaternion(Vector3.UP,delta.normalized())).scaled_local(Vector3(.003,delta.length()*.5,.003)),end+delta*.5)
 func fish(parent,i,cm:=0.0,appearance_seed:=0):
 	var o=preload('res://Specimen.gd').new()
 	parent.add_child(o)

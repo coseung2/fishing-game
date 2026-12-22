@@ -1,4 +1,5 @@
 extends Control
+const Kit=preload('res://ui/Kit.gd')
 const SizeClass=preload('res://scripts/data/SizeClass.gd')
 const FONT=preload('res://Gowun.ttf')
 const GOLD=Color('ffdc94')
@@ -50,11 +51,7 @@ func rect(i): return Rect2(size.x*.5-353+i*179,size.y-96,169,56)
 func unrecorded_rect(): return Rect2(size.x*.5-119,size.y-37,238,29)
 func confirmation_rect(i): return Rect2(size.x*.5-212+i*218,size.y-96,206,56)
 func option(bounds, text, active, color, px=22):
-	var style=StyleBoxFlat.new()
-	style.bg_color=Color('23574f') if active else INK
-	style.border_color=GOLD if active else Color('bed2c96e')
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(12)
+	var style:=Kit.skin('leather' if active else 'wood',Color(1.15,1.12,1.05) if active else Color.WHITE)
 	draw_style_box(style,bounds)
 	var pos=bounds.get_center()
 	label_at(pos.x,pos.y+px*.36,text,px,color)
@@ -64,8 +61,8 @@ func _draw():
 	var x=size.x*.5
 	for i in 80:
 		var alpha=.76*pow(1.-i/80.,1.45)
-		draw_rect(Rect2(0,i*2.5,size.x,2.7),Color(.02,.07,.09,alpha))
-		draw_rect(Rect2(0,size.y-(i+1)*3.5,size.x,3.7),Color(.02,.07,.09,alpha))
+		draw_rect(Rect2(0,i*3,size.x,3),Color(.02,.07,.09,alpha))
+		draw_rect(Rect2(0,size.y-(i+1)*4,size.x,4),Color(.02,.07,.09,alpha))
 	var fish=game.f.catalog[int(r.id)]
 	var rarity={'common':'일반','uncommon':'고급','rare':'희귀'}.get(fish.rarity,'일반')
 	var grade=SizeClass.of(int(r.id),r.cm)
@@ -95,16 +92,8 @@ func headline() -> String:
 	if active_record: return '     /     개인 최고 길이'
 	return ''
 func draw_trophy(at):
-	var plate=StyleBoxFlat.new()
-	plate.bg_color=Color('5a3d0fd9')
-	plate.border_color=GOLD
-	plate.set_border_width_all(2)
-	plate.set_corner_radius_all(20)
-	draw_style_box(plate,Rect2(at-Vector2(92,20),Vector2(184,40)))
-	for side in [-1,1]:
-		var star=PackedVector2Array()
-		for k in 10: star.append(at+Vector2(side*66,0)+Vector2.UP.rotated(TAU*k/10.)*(11. if k%2==0 else 4.6))
-		draw_colored_polygon(star,GOLD)
+	draw_style_box(Kit.skin('plank'),Rect2(at-Vector2(118,24),Vector2(236,48)))
+	for side in [-1,1]: draw_texture_rect(Kit.icon('coin'),Rect2(at+Vector2(side*66-17,-17),Vector2(34,34)),false)
 	label_at(at.x,at.y+8,'트로피',23,GOLD)
 func _set_confirmation(active):
 	confirming_unrecorded=active

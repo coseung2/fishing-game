@@ -37,10 +37,18 @@ var _weather_water_shader: Shader
 
 func shore(x,z):
 	return Vector2(x,z).length()-37+noise.get_noise_2d(x,z)*minf(9,absf(x)*.83)
+## The noise's broad swells alone: its fine octaves stood the wood's floor up
+## in cones.
+var _swell:FastNoiseLite
 func height(x,z):
+	if _swell==null or _swell.seed!=noise.seed or _swell.frequency!=noise.frequency:
+		_swell=noise.duplicate()
+		_swell.fractal_octaves=1
 	var d = shore(x,z)
 	var h = minf(d*.24,1.25)+maxf(0,d-8)*(.13+.15*noise.get_noise_2d(x*.43,z*.43))+maxf(0,d-29)*(.21+.18*sin(x*.06)+noise.get_noise_2d(x*.32,z*.32)*.33)
-	h += smoothstep(4,21,d)*noise.get_noise_2d(x*2,z*2)*1.8
+	h += smoothstep(4,21,d)*_swell.get_noise_2d(x*2,z*2)*1.15
+	# Across the water the wood climbs a hillside, crown over crown.
+	if scanned: h += maxf(0.0,d-11.0)*.34*(1.0-smoothstep(-8.0,34.0,z))*(1.0-.45*smoothstep(38.0,80.0,d))
 	return lerpf(h,.57,1-smoothstep(0,4,maxf(absf(x-4)-8,absf(z-42)-4)))
 func terrain():
 	noise.seed = 1287
@@ -79,45 +87,14 @@ func terrain():
 	for child in land.get_children():
 		if child is StaticBody3D: child.set_meta(&"footstep_surface",&"soil")
 
-## Photoreal tier: scanned forest floor and pebble bank, chosen per vertex by
-## ground_color's alpha (1 forest floor, 0 pebbles), with the baked height AO.
+## Photoreal tier: scanned forest floor and stony bank with the fine relief
+## over them (ScanDress.lay), lower under the lodge's floor and the pier's boards.
 func _terrain_scan()->bool:
-	var land=scan_ground(240,1.0,'forest_leaves_02','dry_river_pebbles',.3,.82,.55)
-	if land==null: return false
-	for child in land.get_children():
-		if child is StaticBody3D: child.set_meta(&"footstep_surface",&"soil")
-	return true
-
-## Photoreal ground tint and main/alt mask: leaf litter under the forest, a
-## pebble bank that darkens wet toward the water, and the trodden ring path.
-## The web terrain authors its own vertex colours in terrain().
+	if dress==null: dress=preload('res://maps/photoreal/ScanDress.gd').new(self)
+	return dress.lay(240,'forest_leaves_03','forest_ground_04',.43,.32,Vector2(.075,.085),
+		[[Rect2(4,38.4,8.4,7.2),.2],[Rect2(-1.8,20,3.6,20),.3]])
 func ground_color(x,z)->Color:
-	var d=shore(x,z)
-	var n=noise.get_noise_2d(x*2.3+17.0,z*2.3-9.0)
-	var wob=noise.get_noise_2d(x*1.1-5.0,z*1.1+23.0)
-	var mottle=.86+.16*n
-	# Forest floor: leaf litter with mossier patches, darkening up the slope
-	# into the shaded wooded rim.
-	var forest=Color(.88,.90,.88)*mottle
-	var moss=smoothstep(.15,.85,noise.get_noise_2d(x*.7+50.0,z*.7+8.0))
-	forest=forest.lerp(Color(.55,.68,.52),moss*.44)
-	var up=smoothstep(20.0,34.0,d+wob*3.0)
-	forest=forest.lerp(Color(.21,.27,.24),up*.95)
-	# Trodden ring path round the basin (d ~ 5 m).
-	var path=1.0-smoothstep(.7,1.9,absf(d-5.0+sin(x*.3)*.8+wob*.7))
-	var trail=Color(.80,.80,.78)*mottle
-	# Pebble bank: dry at the top, damp dark, a saturated wet film at the
-	# waterline and a darker bed below it.
-	var bank=1.0-smoothstep(1.1,2.7,d+wob*1.0)
-	var dry=Color(.74,.80,.86)*mottle
-	var damp=1.0-smoothstep(.6,2.2,d)
-	var wet=1.0-smoothstep(-.15,.42,d)
-	var k=lerpf(1.0,.86,damp)*lerpf(1.0,.72,wet)
-	if d<0.0: k*=lerpf(.44,.72,smoothstep(-5.0,0.0,d))
-	var pebble=dry*k
-	var tint=forest.lerp(pebble,clampf(bank,0.0,1.0))
-	tint=tint.lerp(trail,path*(1.0-clampf(bank,0.0,1.0)))
-	return Color(tint.r,tint.g,tint.b,clampf(1.0-maxf(bank,path),0.0,1.0))
+	return dress.colour(x,z)
 
 func _pier_surface() -> Material:
 	var scan := Fidelity.scan('weathered_brown_planks')
@@ -153,6 +130,11 @@ func pier():
 		iron.roughness = .57
 		batch(head,bolts,iron).visibility_range_end = 16.0
 	var mossy=[]
+	var rope:Mesh=null
+	var hemp:Material=Fidelity.scan_material('jolcham_oak_bark_01',2.6,Color('c9b48c')) if scanned else null
+	if hemp==null: hemp=material('6b5034')
+	var iron_band:Material=Fidelity.scan_material('rust_coarse_01',2.2,Color('6b625a')) if scanned else null
+	if iron_band==null: iron_band=material('373632')
 	for side in [-1,1]:
 		box(Vector3(side*1.27,.29,31),Vector3(.16,.25,16),'432e27')
 		for j in range(6):
@@ -161,7 +143,7 @@ func pier():
 			pole.height=1.76
 			pole.top_radius=.081
 			pole.bottom_radius=.102
-			pole.radial_segments=12
+			pole.radial_segments=24
 			pole.rings=1
 			draw_mesh(self,pole,p,material('51362a'))
 			solid(p,Vector3(.18,1.76,.18))
@@ -171,21 +153,12 @@ func pier():
 				band.top_radius=.091
 				band.bottom_radius=.091
 				band.radial_segments=12
-				draw_mesh(self,band,p+Vector3.UP*dy,material('373632'))
+				draw_mesh(self,band,p+Vector3.UP*dy,iron_band)
 			if scanned: mossy.append(Transform3D(Basis(),p+Vector3(0,-.42,0)))
 			if j<5:
 				solid(p+Vector3(0,.63,1.5),Vector3(.075,.11,3))
-				var rope=ImmediateMesh.new()
-				rope.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-				for k in 14:
-					for n in 5:
-						for pt in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]:
-							var t=(k+pt.x)/14.
-							var angle=(n+pt.y)*TAU/5.
-							rope.surface_set_normal(Vector3(cos(angle),sin(angle),0))
-							rope.surface_add_vertex(Vector3(.018*cos(angle),.69-.27*sin(t*PI)+.018*sin(angle),3*t))
-				rope.surface_end()
-				draw_mesh(self,rope,p,material('6b5034'))
+				if rope==null: rope=_laid_rope()
+				draw_mesh(self,rope,p,hemp)
 	if scanned and not mossy.is_empty():
 		# Wet algae and moss round the piles at the waterline.
 		var ring=CylinderMesh.new()
@@ -195,11 +168,41 @@ func pier():
 		ring.radial_segments=12
 		ring.rings=1
 		batch(ring,mossy,Fidelity.scan_material('mossy_rock',2.2,Color('46543c')))
+
+## A rope laid of three strands, hung slack between two piles 3 m apart.
+func _laid_rope()->ArrayMesh:
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var steps:=78
+	var at:=func(strand:int,k:int,n:int)->Array:
+		var t:=float(k)/steps
+		var turn:=t*3.0/.115*TAU+strand*TAU/3.0
+		var slack:=Vector3(0,.69-.27*sin(t*PI)+.006*sin(t*41.0),3.0*t)
+		var core:=slack+Vector3(cos(turn),sin(turn),0)*.0118
+		var a:=n*TAU/5.0
+		var out:=Vector3(cos(a),sin(a),0)
+		return [core+out*.0122,out]
+	for strand in 3:
+		for k in steps:
+			for n in 5:
+				for c in [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]:
+					var v:Array=at.call(strand,k+c[0],n+c[1])
+					st.set_normal(v[1])
+					st.add_vertex(v[0])
+	return st.commit()
+
 func _wood_box(finish: Material, pos: Vector3, size: Vector3, colour: String, collision := false, surface: StringName = &"") -> void:
 	var piece = box(pos,size,colour,collision,surface)
 	if finish != null: piece.material_override = finish
+	# Whatever reaches down to the soil gets muddy at the foot (SetDressing).
+	if scanned and pos.y-size.y*.5<.75 and (absf(pos.x-8.0)>3.2 or absf(pos.z-42.0)>2.8): footed.append(piece)
+
+var footed:=[]
+
+const LODGE:='res://assets/photoreal/lodge/lodge.glb'
 
 func lodge():
+	if scanned and ResourceLoader.exists(LODGE) and _lodge_cabin(): return
 	var glass := ShaderMaterial.new()
 	glass.shader = preload('res://maps/photoreal/LodgeGlass.gdshader')
 	var room := StandardMaterial3D.new()
@@ -222,6 +225,16 @@ func lodge():
 		_wood_box(siding,Vector3(8,2,42+side*2.94),Vector3(7,2.9,.15),'855139',true)
 		_wood_box(siding,Vector3(4.6,2,42+side*1.99),Vector3(.2,2.9,1.98),'72422a',true)
 		var slope = box(Vector3(8+side*1.97,4.13,42),Vector3(4.46,.19,7.4),'2a383c')
+		if timber!=null:
+			# Barge boards and an eaves board close the roof's cut edges.
+			for edge in [[Vector3(0,-.02,3.72),Vector3(4.56,.27,.05)],[Vector3(0,-.02,-3.72),Vector3(4.56,.27,.05)],[Vector3(side*2.25,-.02,0),Vector3(.05,.27,7.5)]]:
+				var board:=MeshInstance3D.new()
+				var plank:=BoxMesh.new()
+				plank.size=edge[1]
+				board.mesh=plank
+				board.position=edge[0]
+				board.material_override=timber
+				slope.add_child(board)
 		slope.rotation.z = -side*.42
 		if roof != null: slope.material_override = roof
 		for j in range(3):
@@ -241,17 +254,112 @@ func lodge():
 				_wood_box(timber,p+Vector3(.72*k,0,side*.03),Vector3(.06,1.34,.06),'352b28')
 				_wood_box(timber,p+Vector3(0,k*.65,side*.03),Vector3(1.45,.06,.06),'352b28')
 	_wood_box(siding,Vector3(11.4,2,42),Vector3(.2,2.9,6),'6b4836',true)
+	if scanned:
+		# The doorway: jambs, a head with boarding over it, and a worn sill.
+		for side in [-1,1]: _wood_box(timber,Vector3(4.58,1.68,42+side*.95),Vector3(.3,2.1,.14),'352b28')
+		_wood_box(timber,Vector3(4.58,2.78,42),Vector3(.32,.16,2.16),'352b28')
+		_wood_box(siding,Vector3(4.6,3.16,42),Vector3(.2,.62,2.0),'72422a')
+		_wood_box(timber,Vector3(4.52,.6,42),Vector3(.36,.14,1.96),'352b28')
 	_wood_box(timber,Vector3(8,3.53,42),Vector3(7,.23,6),'49352d',true)
 	for j in range(9):
 		_wood_box(siding,Vector3(8,3.69+j*.16,42),Vector3(6.8-j*.75,.17,6),'72422a')
-	_wood_box(timber,Vector3(9.6,1.03,42),Vector3(1.5,.85,3.2),'614535',true)
-	box(Vector3(9.6,1.98,42),Vector3(1.36,1.04,3.1),'326773')
-	box(Vector3(9.6,2.54,42),Vector3(1.5,.08,3.25),'ffcf80')
-	var bulb = OmniLight3D.new()
-	bulb.position = Vector3(7,2.9,42)
-	bulb.light_color = Color('ffbd75')
-	bulb.omni_range = 3.0 if scanned else 6
-	if scanned: bulb.light_energy = .28
+	_lodge_door()
+
+## Photoreal tier: the keeper's log cabin (tools/scenery/lodge/make_lodge.py),
+## on the same walls, floor and roof the plain one collides with.
+func _lodge_cabin()->bool:
+	var wood:=Fidelity.scan_material('rough_wood',.8)
+	if wood==null: return false
+	var node:Node3D=load(LODGE).instantiate()
+	node.name='Lodge'
+	node.position=Vector3(8,.57,42)
+	add_child(node)
+	var glass:=ShaderMaterial.new()
+	glass.shader=preload('res://maps/photoreal/LodgeGlass.gdshader')
+	glass.set_shader_parameter('glass_tint',Color(.60,.61,.57))
+	glass.set_shader_parameter('reflection_tint',Color(.30,.34,.33))
+	var room:=StandardMaterial3D.new()
+	room.albedo_color=Color('2a1c12')
+	room.roughness=.9
+	room.emission_enabled=true
+	room.emission=Color('8a5a30')
+	room.emission_energy_multiplier=.10
+	var lamp:=StandardMaterial3D.new()
+	lamp.albedo_color=Color('ffb45f')
+	lamp.roughness=.9
+	lamp.emission_enabled=true
+	lamp.emission=Color('ffb45f')
+	lamp.emission_energy_multiplier=2.2
+	var cloth:=StandardMaterial3D.new()
+	cloth.albedo_color=Color('cbbda4')
+	cloth.roughness=.9
+	cloth.cull_mode=BaseMaterial3D.CULL_DISABLED
+	cloth.emission_enabled=true
+	cloth.emission=Color('7a5a38')
+	cloth.emission_energy_multiplier=.07
+	cloth.vertex_color_use_as_albedo=true
+	cloth.metallic_specular=.1
+	# A woven cloth that lets the daylight through.
+	cloth.normal_enabled=true
+	cloth.normal_texture=load('res://assets/photoreal/hands/sleeve_nor.webp')
+	cloth.normal_scale=.5
+	cloth.uv1_scale=Vector3.ONE*3.0
+	cloth.backlight_enabled=true
+	cloth.backlight=Color('6b6250')
+	var finish:={'glass':glass,'room':room,'lamp':lamp,'cloth':cloth}
+	for sheet in [['log','rough_wood',1.0,Color('d2b699')],['cut','rough_wood',1.4,Color('ffdcae')],['timber','rough_wood',1.1,Color('b59a80')],
+			['shake','rough_wood',1.0,Color('cfc3b2')],['paint','wood_peeling_paint_weathered',.62,Color('c9e0d2')],
+			['iron','rust_coarse_01',2.0,Color('4c4844')],['bark','knotted_pine_bark',1.2,Color('b9a48c')]]:
+		var m:=Fidelity.scan_material(sheet[1],sheet[2],sheet[3])
+		if m==null: continue
+		# The model's own unwrap follows the grain; its colours carry each
+		# piece's tint and the shade in the joints.
+		m.uv1_triplanar=false
+		m.uv1_world_triplanar=false
+		m.vertex_color_use_as_albedo=true
+		m.metallic_specular=.22 # Dry weathered wood has no gloss to glitter with.
+		finish[sheet[0]]=m
+	for part:MeshInstance3D in node.find_children('*','MeshInstance3D',true,false):
+		for i in part.mesh.get_surface_count():
+			part.set_surface_override_material(i,finish.get(part.mesh.surface_get_material(i).resource_name))
+	solid(Vector3(8,.56,42),Vector3(7,.18,6),&"wood")
+	for side in [-1,1]:
+		solid(Vector3(8,2,42+side*2.94),Vector3(7,2.9,.15))
+		solid(Vector3(4.6,2,42+side*1.99),Vector3(.2,2.9,1.98))
+	solid(Vector3(11.4,2,42),Vector3(.2,2.9,6))
+	solid(Vector3(8,3.53,42),Vector3(7,.23,6))
+	# The firewood by the door.
+	solid(Vector3(4.28,1.13,39.86),Vector3(.44,1.1,1.6))
+	_lodge_door()
+	return true
+
+## The keeper's door stays shut: nobody walks in, E at the step opens the
+## management page (Lake._can_open_shop). The leaves, ironwork and name board
+## are modelled in tools/scenery/life/creatures.py.
+func _lodge_door()->void:
+	solid(Vector3(4.6,1.72,42),Vector3(.2,2.14,2.0))
+	var sheet:={'wood':['wood_peeling_paint_weathered',.62,Color('c9e0d2')],'iron':['rust_coarse_01',2.6,Color('4c4844')],
+		'sign':['wooden_planks',.9,Color('d8bd98')]}
+	var node:Node3D=load('res://assets/photoreal/life/door.glb').instantiate()
+	node.name='LodgeDoor'
+	node.position=Vector3(4.52,.672,42)
+	add_child(node)
+	for part:MeshInstance3D in node.find_children('*','MeshInstance3D',true,false):
+		for i in part.mesh.get_surface_count():
+			var id:String=part.mesh.surface_get_material(i).resource_name
+			var m:Material=Fidelity.scan_material(sheet[id][0],sheet[id][1],sheet[id][2]) if scanned and sheet.has(id) else null
+			if m==null: m=material({'wood':'5f7a70','iron':'3a3632','sign':'7a5f45','letters':'efe3c8'}.get(id,'efe3c8'))
+			elif id in ['wood','sign']:
+				# Each board carries its own piece of the scan, along its grain.
+				m.uv1_triplanar=false
+				m.uv1_world_triplanar=false
+			part.set_surface_override_material(i,m)
+	# A lamp under the eaves by the name board, warm against the shade.
+	var bulb:=OmniLight3D.new()
+	bulb.position=Vector3(3.55,2.95,42)
+	bulb.light_color=Color('ffbd75')
+	bulb.omni_range=3.2
+	bulb.light_energy=.5
 	add_child(bulb)
 func forest():
 	if scanned:
@@ -332,15 +440,63 @@ func forest():
 	blade.bottom_radius=.026
 	blade.height=1
 	batch(blade,reeds,material('908147'))
-## Photoreal tier: baked impostor crowns on the same forested rim, mossy
-## stones along the waterline and layered reeds that follow the bank from
-## the shallows up to the forest edge, leaving the pier and its casting lane
-## clear.
+## Photoreal tier: the wood, the nature kit in the shallows and all that grows
+## and lies under the trees, dressed by maps/photoreal/ScanDress.gd from the
+## answers below.
 func _forest_scan():
-	_scan_trees()
-	_scan_rocks()
-	_scan_reeds()
+	dress.wood(_tree_spots())
 	waterside_kit()
+	dress.cover()
+
+## The lodge's outer walls in plan: from, to, and outward. The step before the
+## door in the west wall is left clear.
+func walls()->Array:
+	return [[Vector2(4.5,39.0),Vector2(11.5,39.0),Vector2(0,-1)],[Vector2(4.5,45.0),Vector2(11.5,45.0),Vector2(0,1)],
+		[Vector2(11.5,39.0),Vector2(11.5,45.0),Vector2(1,0)],[Vector2(4.5,39.0),Vector2(4.5,40.9),Vector2(-1,0)],[Vector2(4.5,43.1),Vector2(4.5,45.0),Vector2(-1,0)]]
+
+## Metres from the lodge's walls, below zero inside them.
+func yard(x:float,z:float)->float:
+	var q:=Vector2(absf(x-8.0)-3.5,absf(z-42.0)-3.0)
+	return Vector2(maxf(q.x,0.0),maxf(q.y,0.0)).length()+minf(maxf(q.x,q.y),0.0)
+
+## The step before the lodge's door, and `wide` metres to either side of it.
+func doorway(x:float,z:float,wide:float)->bool:
+	return x<4.5 and absf(z-42.0)<wide
+## The pier's boards.
+func paved(x:float,_z:float)->bool:
+	return absf(x)<2.0
+## The ring path round the basin (d ~ 5 m).
+func trail(x:float,_z:float,d:float)->float:
+	return d-5.0+sin(x*.3)*.8
+## The far side as the pier sees it.
+func across(_x:float,z:float)->bool:
+	return z<20.0
+## The stretch by the pier keeps its view of the lake.
+func keeps_view(x:float,z:float,d:float)->bool:
+	return z>26.0 and absf(x)<17.0 and d<5.0
+func near_stance(x:float,z:float)->bool:
+	return z>14.0 and absf(x)<24.0
+func landmarks()->Array:
+	return LANDMARK_ROCKS+[.3,2.0,-1.55,-2.8,1.42,-.45]
+## Lodge, doorstep, posts and the pier's first piles, each with its own soil.
+func feet()->void:
+	_soil.foot(Vector2(8.07,42),Vector2(3.5,3.0),0.0,.0,.6,.8,1.0)
+	# The doorstep's own bank of trodden soil.
+	_soil.foot(Vector2(4.42,42),Vector2(.1,1.02),0.0,.0,.55,.62,.7)
+	for x in [7.0-2.0,7.0,9.0]:
+		dress.posts.append(Vector2(x,47))
+		_soil.foot(Vector2(x,47),Vector2.ZERO,0.0,.05,.34,.8,.9)
+	for x in [-.62,.62]:
+		var at:=Vector2(-1.85,39.8)+Vector2(x,0).rotated(-(PI+.24))
+		dress.posts.append(at)
+		_soil.foot(at,Vector2(.055,.055),0.0,.02,.36,.8,.95)
+	for x in [-1.38,1.38]: _soil.foot(Vector2(x,38.3),Vector2.ZERO,0.0,.1,.3,.6,.9)
+## One broad stone to step in over at the lodge's door, and two before it.
+func set_stones()->Array:
+	return [[3.98,42.02,1.0,Color('8a857b'),.66],[3.3,41.5,.6,Color('7d776c'),.76],[2.75,42.35,.66,Color('8b8375'),.76]]
+## None come up through the pier's planks, which lie almost on the yard.
+func stone_ok(x:float,z:float,size:float)->bool:
+	return absf(x)>1.62+size*.6 or z>39.02+size*.6 or z<22.9
 
 ## Photoreal tier: the nature kit on the bank, by the "kit" rows in
 ## maps/photoreal/sanbit_reservoir.json (MapBase.waterside_kit). Real reed and
@@ -350,8 +506,8 @@ func _forest_scan():
 ## stand in front of the billboard forest, all swaying in the evening breeze.
 ## The pier, its casting lane, the lodge and the ring path stay clear.
 
-## Where _scan_rocks sets its mossy landmark boulders, as angles round the
-## shore; the kit's boulders keep clear of them.
+## Where the mossy landmark boulders lie, as angles round the shore; the kit's
+## boulders keep clear of them.
 const LANDMARK_ROCKS:=[.62,1.15,1.72,2.25,2.85,-.7,-1.25,-1.9,-2.5,-3.05,.95,-2.15]
 var _landmarks:=[]
 
@@ -362,21 +518,23 @@ func kit_spot(rng:RandomNumberGenerator,band:String,_d_from:float,_d_to:float)->
 	var r=rng.randf_range(28.0,58.0) if band=='cover' else rng.randf_range(36.0,66.0)
 	return Vector2(sin(a)*r,cos(a)*r)
 func kit_shore(rng:RandomNumberGenerator,d_from:float,d_to:float)->Vector3:
-	return _shore_point(rng.randf()*TAU,rng.randf_range(d_from,d_to))
+	return round_shore(rng.randf()*TAU,rng.randf_range(d_from,d_to))
 ## The pier and its casting lane, and the lodge.
 func kit_clear(x:float,z:float,margin:float)->bool:
 	return not ((absf(x)<3.8+margin and z>20.0-margin) or (absf(x-4)<10.5+margin and absf(z-42)<5.2+margin))
 ## The ring path round the reservoir.
 func kit_path(x:float,z:float)->bool:
-	return absf(shore(x,z)-5.0+sin(x*.3)*.8)<1.6
+	return absf(trail(x,z,shore(x,z)))<1.6
 func kit_rock_ok(at:Vector3,tall:float)->bool:
 	if _landmarks.is_empty():
-		for a in LANDMARK_ROCKS: _landmarks.append(_shore_point(a,.05))
+		for a in LANDMARK_ROCKS: _landmarks.append(round_shore(a,.05))
 	for mark in _landmarks:
 		if Vector2(mark.x-at.x,mark.z-at.z).length()<2.5+tall*.6: return false
 	return true
 
-func _scan_trees():
+## Where the wood's trees stand, by kind (ScanDress.KINDS), each with a solid
+## trunk where the player could reach it.
+func _tree_spots()->Array:
 	var groups=[[],[],[],[]]
 	for i in 5200:
 		var x=_build_randf_range(-120,120)
@@ -397,64 +555,10 @@ func _scan_trees():
 		if d<13.0 and (kind==1 or kind==3): kind=2 if pick<.5 else 0
 		groups[kind].append(Transform3D(Basis(Vector3.UP,rot).scaled(Vector3.ONE*h),p))
 		if d<36: solid(p+Vector3.UP*2,Vector3(.34,5,.34))
-	if ResourceLoader.exists('res://maps/photoreal/BankTrunks.gd'):
-		load('res://maps/photoreal/BankTrunks.gd').plant(self, groups)
-	var tints=[Vector3(.72,.84,.80),Vector3(.80,.86,.74),Vector3(.66,.80,.78),Vector3(.80,.86,.72)]
-	for k in 4:
-		if not groups[k].is_empty(): crowns(groups[k],tints[k],[k],'51362a')
-	# A denser belt along the basin rim and straight along its edge so the
-	# terrain's boundary ridge reads as wooded mountain rather than bare ground.
-	var rim=[[],[],[],[]]
-	for i in 1500:
-		var x=_build_randf_range(-120,120)
-		var z=_build_randf_range(-120,120)
-		if maxf(absf(x),absf(z))<106.0: continue
-		var h=_build_randf_range(6.0,14.0)
-		var pick=_build_randf()
-		var kind=0 if pick<.34 else (2 if pick<.64 else (1 if pick<.84 else 3))
-		rim[kind].append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*h),Vector3(x,height(x,z)-.35,z)))
-	for side in 4:
-		for k in 180:
-			if _build_randf()<.06: continue
-			var t=-120.0+k*1.34+_build_randf_range(-.6,.6)
-			var x=t
-			var z=-119.6
-			if side==1: z=119.6
-			elif side==2: x=-119.6; z=t
-			elif side==3: x=119.6; z=t
-			var pick2=_build_randf()
-			var kind2=0 if pick2<.40 else (2 if pick2<.76 else (1 if pick2<.92 else 3))
-			var h2=_build_randf_range(7.0,14.0)
-			rim[kind2].append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*h2),Vector3(x,height(x,z)-.35,z)))
-	for k in 4:
-		if not rim[k].is_empty(): crowns(rim[k],tints[k],[k],'51362a')
+	return groups
 
-func _scan_rocks():
-	var shapes=[]
-	for k in 3: shapes.append(RockKitScan.rock(900+k,.24,.16,3,true))
-	var groups=[[],[],[]]
-	for i in 560:
-		var a=_build_randf()*TAU
-		var r=_build_randf_range(33.0,45.5)
-		var x=sin(a)*r
-		var z=cos(a)*r
-		var d=shore(x,z)
-		if d<-1.2 or d>3.4: continue
-		if (absf(x)<3.6 and z>20) or (absf(x-4)<10 and absf(z-41)<6): continue
-		var s=.06+pow(_build_randf(),2.2)*.8
-		var p=Vector3(x,height(x,z)+s*.26,z)
-		groups[i%3].append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(s*1.35,s*.62,s)),p))
-	var m=stone(Color('8a8378'))
-	for k in 3:
-		if not groups[k].is_empty(): batch(shapes[k],seated(groups[k],.16),m)
-	# A few mossy boulders sitting on the bank as landmarks.
-	var models=['rock_moss_set_01','rock_moss_set_02','boulder_01']
-	for a in LANDMARK_ROCKS:
-		var at=_shore_point(a,_build_randf_range(-.25,.35))
-		if (at.z>20 and absf(at.x)<5) or (absf(at.x-4)<11 and absf(at.z-42)<6): continue
-		scenery(models[(int(absf(a)*10.0))%3],Vector3(at.x,height(at.x,at.z),at.z),_build_randf_range(1.1,2.4),_build_randf()*TAU,85)
-
-func _shore_point(a:float,target:float)->Vector3:
+## The point at an angle round the lake where shore() reaches `target`.
+func round_shore(a:float,target:float)->Vector3:
 	var lo=24.0
 	var hi=52.0
 	for k in 26:
@@ -464,70 +568,57 @@ func _shore_point(a:float,target:float)->Vector3:
 	var r=(lo+hi)*.5
 	return Vector3(sin(a)*r,0,cos(a)*r)
 
-func _blade(p:Vector3,rot:float,lean:float,s:float)->Transform3D:
-	return Transform3D((Basis(Vector3.UP,rot)*Basis(Vector3.RIGHT,lean)).scaled(Vector3.ONE*s),p+Vector3(0,.5*s,0))
+## The forest's far reflection needs its leaves: at the shared 640 pixels wide
+## it broke into squares, so the photoreal lake mirrors at 1280.
+func reflect_lake(cam):
+	if not scanned:
+		super.reflect_lake(cam)
+		return
+	var view:Vector2=get_viewport().get_visible_rect().size
+	var resolution:=Vector2i(1280,maxi(288,roundi(1280*view.y/view.x)))
+	if reflection.size!=resolution: reflection.size=resolution
+	mirror.fov=cam.fov
+	var point:Vector3=cam.global_position*Vector3(1,-1,1)
+	mirror.look_at_from_position(point,point+(-cam.global_basis.z).bounce(Vector3.UP),Vector3.UP)
 
-func _tuft(list:Array,x:float,z:float,s:float,count:int,spread:=.28)->void:
-	var rot=_build_randf()*TAU
-	var lean=_build_randf()*.4
-	for j in count:
-		var px=x+_build_randf_range(-spread,spread)
-		var pz=z+_build_randf_range(-spread,spread)
-		var p=Vector3(px,height(px,pz)-.12,pz)
-		list.append(_blade(p,rot+_build_randf_range(-.9,.9),lean+_build_randf()*.35,s*_build_randf_range(.72,1.15)))
-
-func _scan_reeds():
-	var lush=[]
-	var gold=[]
-	var sedge=[]
-	var grass=[]
-	for i in 8200:
-		var a=_build_randf()*TAU
-		var r=_build_randf_range(31.5,44.5)
-		var x=sin(a)*r
-		var z=cos(a)*r
-		var d=shore(x,z)
-		if d<-1.8 or d>6.2: continue
-		if (absf(x)<3.8 and z>20) or (absf(x-4)<10.5 and absf(z-42)<5.2): continue
-		if d<-0.35:
-			if _build_randf()>.22: continue
-			_tuft(lush,x,z,_build_randf_range(.65,1.25),2+int(_build_randf()*2.0))
-		elif d<1.15:
-			if _build_randf()<.45: _tuft(gold,x,z,_build_randf_range(.6,1.3),3)
-			else: _tuft(lush,x,z,_build_randf_range(.7,1.55),3+int(_build_randf()*2.0))
-		elif d<2.4:
-			if _build_randf()<.5: _tuft(sedge,x,z,_build_randf_range(.35,.75),3)
-			else: _tuft(grass,x,z,_build_randf_range(.22,.5),3)
-		else:
-			if absf(d-5.0+sin(x*.3)*.8)<1.25: continue
-			if _build_randf()<.4: continue
-			_tuft(grass,x,z,_build_randf_range(.18,.42),2+int(_build_randf()*2.0),.35)
-	for item in [[lush,'3e4a26','6c6d44',.012,1.25,150.0,true],[gold,'665f36','978a5c',.011,1.05,150.0,true],
-			[sedge,'48522c','79804c',.011,1.4,95.0,false],[grass,'3c4a2a','667040',.010,1.6,70.0,false]]:
-		if item[0].is_empty(): continue
-		var node=reeds(item[0],item[1],item[2],item[3],item[4])
-		node.visibility_range_end=item[5]
-		if not item[6]: node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-## Photoreal tier: an autumn evening over the reservoir, low warm sun from the
-## west, long shade, clear air and still green water.
+## Photoreal tier: a clear autumn morning over the reservoir. The place's own
+## values are the "air" rows of maps/photoreal/sanbit_reservoir.json, which win
+## over the ones given here.
 func _atmosphere_scan():
-	weather({
+	var env:Environment=weather({
 		'horizon':Vector3(.92,.55,.28),'zenith':Vector3(.08,.15,.36),
 		'cloud_light':Vector3(.92,.74,.54),'cloud_dark':Vector3(.26,.26,.40),'cover':Vector2(.38,.82),
 		'ambient':Color('9fb4cc'),'ambient_energy':.74,'fill':.64,
-		'fog':.0036,'fog_color':Color('b1b7bd'),'sun_scatter':.20,'fog_sky':.05,
-		'sun_angle':Vector3(-26,-62,0),'sun_color':Color('ffe4cc'),'sun_energy':1.10,
+		'fog':.0036,'fog_color':Color('a9bccb'),'sun_scatter':.20,'fog_sky':.05,
+		'sun_angle':Vector3(-26,-62,0),'sun_color':Color('fff0da'),'sun_energy':1.10,
 		'deep':Vector3(.028,.08,.085),'shallow':Vector3(.055,.105,.09),
 		'reflect_far':Vector3(.66,.70,.72),'reflect_near':Vector3(.38,.43,.45),
 		'murk':.9,'clarity':.8,'water_size':240.0,'shore_fade':1.1,'shore_foam':.22,
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':.98,'white':6.0,'bloom':.16,
 	})
+	# A whole forest casts these shadows: half the map's side draws in a third
+	# of the time, and leaf shade is soft anyway.
+	_shadow_atlas=4096
+	reflection.msaa_3d=Viewport.MSAA_2X
+	# The lake has its own mirror; the renderer's half-size screen reflections
+	# only laid coarse blocks over it.
+	env.ssr_enabled=false
+	# Leaves are cut out per pixel, which SMAA smooths; two samples serve the rest.
+	_view_msaa=Viewport.MSAA_2X
+	# A wooded valley's water is steeped in leaves: it takes the blue as well as
+	# the red, and shows olive over its shallows instead of a pool's turquoise.
+	water.material_override.set_shader_parameter('absorb',Vector3(.30,.265,.50))
+	water.material_override.set_shader_parameter('lake',4.6)
+	# Seen through, not looked at: things below swim with the surface, soften
+	# with every metre, and the depth has a colour of its own instead of black.
+	water.material_override.set_shader_parameter('refraction',.16)
+	water.material_override.set_shader_parameter('silt',1.15)
 	# Wooded ridges beyond the basin's own rim, fading into the evening air.
+	if view_far>0.0: return
 	ridges(Vector3.ZERO,250.0,-PI*.92,PI*.92,84.0,'3a4744',.75,160,3.0)
 	ridges(Vector3.ZERO,430.0,-PI*.9,PI*.9,158.0,'48586a',.6,160,9.0)
 
-func _ready():
+func build():
 	_seed_construction(45678)
 	if scanned:
 		# A light evening breeze moves the crowns and the reeds on the desktop tier.
@@ -538,6 +629,28 @@ func _ready():
 	forest()
 	atmosphere()
 	preload("res://assets/SetDressing.gd").new().place(self)
+	# Late October in the shallows.
+	if scanned: dress.turn(.62)
+	life=preload('res://maps/LakeLife.gd').new()
+	life.setup(self)
+	if scanned and env_node()!=null:
+		skies=preload('res://maps/photoreal/WeatherLook.gd').new()
+		skies.setup(self,env_node().environment)
+
+## Fry, darters, frogs, crickets and the rest (maps/LakeLife.gd).
+var life
+## One weather for sky, light, wind, water, ground and rain (photoreal tier).
+var skies
+func env_node()->WorldEnvironment:
+	for c in get_children():
+		if c is WorldEnvironment: return c
+	return null
+func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
+	life.hear(period,weather_id)
+	life.rod_tip=rod_tip
+	if skies!=null: skies.want(period,weather_id)
+func heard(period:String,weather_id:String)->PackedStringArray:
+	return life.heard(period,weather_id)
 
 func atmosphere():
 	if scanned:
@@ -753,5 +866,5 @@ func cast_blocked(target:Vector3)->bool:
 	return absf(target.x)<1.6 and target.z>22.7
 func has_shop()->bool:
 	return true
-func indoor(at:Vector3)->bool:
-	return abs(at.x-8)<3.5 and abs(at.z-42)<3
+## Where the lodge's shut door is reached from: the middle of its face.
+const DOOR:=Vector3(4.45,1.75,42.0)

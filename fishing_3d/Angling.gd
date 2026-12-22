@@ -22,7 +22,7 @@ var beginner=true
 var held=false
 # The spinning bail is local tackle state, not a drag setting or a save field.
 var bail_open:=false
-const OPEN_BAIL_HINT='베일이 닫혀 있어요. V 키나 베일 버튼으로 열고 던지세요'
+const OPEN_BAIL_HINT='릴이 잠겨 있어요. V 키나 릴 버튼으로 풀고 던지세요'
 # Keep B's last ordinary selection while the separate N option is equipped.
 var minnow_equipped:=false
 var pulling:=false
@@ -40,6 +40,10 @@ var _managed_cast:=false
 var _free_bait:=false
 var _cast_loadout:=ShopCatalog.free_loadout()
 var power=0.0
+## Held with Shift, a cast winds up past the full swing: 1.0 is 100%.
+const POWER_CAST := 1.3
+var power_cast:=false
+func power_limit() -> float: return POWER_CAST if power_cast else 1.0
 var initial=0.0
 ## Optional wallet adapter. Legacy callers still pick bait the old way and
 ## use the starter line. Only accepted launches may ask the wallet to spend.
@@ -84,6 +88,12 @@ const BiteModel=preload('res://scripts/fishing/BiteModel.gd')
 const Rigs=preload('res://scripts/fishing/Rigs.gd')
 ## The rig on the line. Z cycles it while idle; it is free and never saved.
 var rig:=Rigs.DEFAULT
+## What tells of a bite once this rod lies on its stand (BiteAlarm). X changes
+## it on the rod in the hand; free and never saved, like the rig.
+var alarm:='bell'
+## This bite comes toward the angler and lets the line fall (LaidCast).
+var drops:=false
+const LaidCast:=preload('res://scripts/fishing/LaidCast.gd')
 const Spots=preload('res://scripts/fishing/Spots.gd')
 const Styles=preload('res://scripts/fishing/Styles.gd')
 const RigGuide=preload('res://scripts/fishing/RigGuide.gd')
@@ -114,6 +124,14 @@ var _tipped_places:={}
 ## the chosen rig unless a shop bait stood in for its lure, so the bite odds,
 ## the notice and the fight all describe the same tackle.
 var _cast_rig:=Rigs.DEFAULT
+## How readily each catalog row bites here and now on this bait, for telling
+## the angler; nothing is drawn.
+func odds_now(bait_name:String)->Array:
+	# _bite_bait() settles the cast's rig; asking must not change it.
+	var was:=_cast_rig
+	var bite:=_bite_bait(bait_name)
+	_cast_rig=was
+	return BiteModel.odds(catalog,species_weights,bite,bite_conditions,_bite_traits)
 func _species_pool(bait_name: String, rig_id: String='') -> Array:
 	if rig_id.is_empty():
 		rig_id=rig
@@ -194,7 +212,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if key.physical_keycode!=KEY_Z or key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
 		return
 	var host:=get_parent()
-	if host==null or host.get('screen')!='play' or phase!='idle':
+	if host==null or host.get('screen')!='play' or phase!='idle' or (host.get('camp')!=null and host.camp.hand<0):
 		return
 	if cycle_rig():
 		get_viewport().set_input_as_handled()
@@ -254,6 +272,12 @@ const RISE_NEWS:={'title':'물고기가 솟은 자리 근처예요','hint':'수�
 
 # Terrain-to-water estimate for the HUD, not rig depth or a fight input.
 var cast_depth_m:=0.0
+## The tension that ends the fight, for the HUD: the line's, or the weakest
+## part's where the fight names one ('break_limit').
+func line_limit() -> float:
+	var limit: float=model.break_limit(_fight_data())
+	return minf(limit,float(state.get('break_limit',limit)))
+
 func _fight_data() -> Dictionary:
 	var data:={'rod_tier':2,'line_strength':float(_cast_loadout['line_strength']),'line_control':1.0}
 	data.merge(Rigs.info(_cast_rig).fight,true)
@@ -267,14 +291,14 @@ func release_actions():
 	line_delta=0.0
 
 func toggle_bail() -> void:
-	# The accepted .64 s flight already owns the spool until splash.
+	# The accepted flight already owns the spool until splash.
 	if phase=='flight': return
 	bail_open=not bail_open
 	held=false
 	tech.winding=false
 	tech.grip=0.0
 	if phase=='charge':
-		cancel('베일을 닫아 투척을 취소했어요')
+		cancel('릴을 잠가 투척을 취소했어요')
 
 ## What the catch log keeps of this catch: the fish, its name and length, and
 ## where and how it was caught. The spot is kept only where the place reads
@@ -332,6 +356,15 @@ func pull(pressed:bool,player,world):
 		held=false
 	pulling=pressed and phase=='fight'
 
+## A cast from the button's release to the splash. The rod swings forward
+## first with the float at its tip; the float leaves it at RELEASE_S.
+const FLIGHT_S := 1.0
+const RELEASE_S := .27
+var cast_from:=Vector3.ZERO
+
+func flown() -> float:
+	return clampf((timer-RELEASE_S)/(FLIGHT_S-RELEASE_S),0,1)
+
 func click(pressed,player,world):
 	if pressed and phase=='idle' and not bail_open:
 		held=false
@@ -364,6 +397,7 @@ func click(pressed,player,world):
 		_cast_spotted=Spots.enabled(world)
 		_spot_place=str(world.get('place_id'))
 		stance=player.position
+		cast_from=start
 		phase='flight'
 		timer=0
 		bob=start
@@ -373,7 +407,7 @@ func click(pressed,player,world):
 			cancel()
 			return
 		phase='fight'
-		cast_yaw=atan2(start.x-target.x,start.z-target.z)
+		cast_yaw=atan2(cast_from.x-target.x,cast_from.z-target.z)
 		hook=target
 		if player!=null: _last_eye=player.eye.global_transform
 		hooked_cm=SizeClass.length_for(index,randf())
@@ -394,11 +428,12 @@ func _measure_line(dt:float,eye:Transform3D,tip:Vector3):
 func tick(dt,player,tip=null):
 	timer+=dt
 	match phase:
-		'charge': power=minf(timer/1.35,1)
+		'charge': power=minf(timer/1.35,power_limit())
 		'flight':
-			var t=minf(timer/.64,1)
+			if timer<=RELEASE_S and tip!=null: start=tip
+			var t=flown()
 			bob=start.lerp(target,t)+Vector3.UP*3.5*sin(t*PI)
-			if t>=1:
+			if timer>=FLIGHT_S:
 				phase='wait'
 				timer=-randf_range(2.6,5.5)
 				# A working shop decides bait; otherwise B and N choose it for free.
@@ -415,9 +450,10 @@ func tick(dt,player,tip=null):
 			bob.y=.03+sin(timer*3)*.033
 			if timer>=0:
 				phase='bite'
+				drops=LaidCast.drops_back(target,index,1)
 
 		'bite':
-			bob.y=-.09+sin(timer*17)*.09
+			bob.y=LaidCast.lifted(timer) if drops else -.09+sin(timer*17)*.09
 			if timer>(6.0 if beginner else 2.4): cancel('입질을 놓쳤습니다')
 		'fight':
 			var eye:Transform3D=player.eye.global_transform
