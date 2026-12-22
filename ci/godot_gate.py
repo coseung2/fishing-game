@@ -335,6 +335,12 @@ def verify(work, shaders=False, look=None):
     run("--quit-after", "5")  # configured main scene, not a test wrapper
     for name, marker in trials.items():
         run("--script", f"tests/{name}.gd", marker=marker)
+    # Geometry is not drawn: the trial compares real CPU submission, not the
+    # headless renderer's MultiMesh transform readback.
+    run("--rendering-method", "forward_plus",
+        "--script", "tools/scenery/jeju_basalt_mirror_trial.gd",
+        marker=r"(?m)^JEJU_BASALT_MIRROR jeju_rocks main_only=[1-9]\d* mirrored=[1-9]\d* total=[1-9]\d* "
+               r"kept_near=[1-9]\d* floor=-0\.300 max_buried=-\d+\.\d+ same=true isolated=true witness=true$")
     if shaders:
         # Every shader compiled and drawn on Forward+, the game's renderer.
         plain.write_text("[rendering]\ntextures/default_filters/anisotropic_filtering_level=0\n", encoding="utf-8")
