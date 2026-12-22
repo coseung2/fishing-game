@@ -346,6 +346,11 @@ func test_twenty_species() -> void:
 	check(FileAccess.get_sha256(path) == digest, "paging twenty-species journal leaves it untouched")
 	await process_frame
 	await process_frame
+	var bag = lake.bag_page
+	click(bag._grid.get_child(2))
+	check(bag.picked == 2 and bag._sheet.title.text == lake.f.catalog[int(bag._kept[2].id)].name, "a click on a card shows that fish large")
+	tap(KEY_LEFT)
+	check(bag.picked == 1 and bag._sheet.note.text == "2 / %d" % bag._kept.size(), "the arrows step through the fish")
 	click(lake.bag_page.find_child("Back", true, false))
 	check(lake.screen == "play", "the button closes the bag")
 	lake.free()
@@ -448,7 +453,7 @@ func test_every_page() -> void:
 	lake = null
 
 
-func click(button: Button) -> void:
+func click(button: Control) -> void:
 	var at := button.get_global_rect().get_center()
 	root.push_input(mouse_event(true, at), true)
 	root.push_input(mouse_event(false, at), true)

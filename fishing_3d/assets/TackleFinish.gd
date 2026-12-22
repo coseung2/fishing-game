@@ -28,7 +28,8 @@ static func of(id: String) -> Material:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = Color(look[0])
 		m.metallic = look[1]
-		m.metallic_specular = .55
+		# Dull rubber must not go grey in the sun.
+		m.metallic_specular = .18 if id == "rubber" else .55
 		m.roughness = look[2]
 		if look[3] > 0.0:
 			m.clearcoat_enabled = true

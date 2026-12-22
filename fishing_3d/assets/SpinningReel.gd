@@ -51,6 +51,8 @@ func build() -> void:
 		add_child(part)
 		part.transform = at
 		part.layers = 2
+		# Its own shadow falls on it in specks at arm's length.
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	made.free()
 	spool = get_node('Spool')
 	rotor = get_node('Rotor')

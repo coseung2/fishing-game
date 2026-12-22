@@ -103,10 +103,13 @@ func _show_cover() -> void:
 	_cover.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.anchor_top = .40
-	var called := _word("Evening Angler", 60, Kit.CREAM)
-	called.add_theme_font_override("font", Kit.BOLD)
-	called.offset_top = -196
-	called.offset_bottom = -116
+	# The same two names as on the title screen that follows.
+	var called := _word("산빛 저수지", 60, Kit.CREAM)
+	called.offset_top = -224
+	called.offset_bottom = -148
+	var game_name := _word("Evening Angler", 22, Kit.GOLD)
+	game_name.offset_top = -148
+	game_name.offset_bottom = -116
 	_doing = _word("낚시 도구를 챙기는 중", 19, Kit.CREAM_SOFT)
 	_doing.offset_top = -100
 	_doing.offset_bottom = -72

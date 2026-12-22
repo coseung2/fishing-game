@@ -175,6 +175,28 @@ def panel(name, body, within, material, proud):
     return ob
 
 
+def lettering(words, at, size, body):
+    """Figures laid on the left flank of the stem, reading along the rod."""
+    c = bpy.data.curves.new("words", "FONT")
+    c.body = words; c.size = size; c.extrude = 6.0; c.align_x = "CENTER"; c.align_y = "CENTER"; c.space_character = 1.1
+    ob = bpy.data.objects.new("words", c); bpy.context.collection.objects.link(ob)
+    out = []
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    for x in (-1, 1):
+        cut = bpy.data.objects.new("cut", me.copy()); bpy.context.collection.objects.link(cut)
+        # Upright figures: along the rod, their tops to the seat.
+        way = G((0, 0, -x)) - G((0, 0, 0)); up = G((0, 1, 0)) - G((0, 0, 0)); face = G((x, 0, 0)) - G((0, 0, 0))
+        turn = Matrix((way, up, face)).transposed().to_4x4()
+        cut.data.transform(Matrix.Translation(G((x * 5, at[1], at[2]))) @ turn)
+        bm = bmesh.new(); bm.from_mesh(cut.data)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.to_mesh(cut.data); bm.free()
+        out.append(panel("figures", body, cut, "gold", .3))
+    bpy.data.objects.remove(ob, do_unlink=True)
+    return out
+
+
 def block(low, high):
     a, b = G(low), G(high)
     bpy.ops.mesh.primitive_cube_add(size=1, location=(a + b) / 2)
@@ -212,35 +234,45 @@ def export(objects, name):
 def reel():
     foot = sweep("foot", [(0, -17.2, -180, 2.6, .9), (0, -17.6, -196, 5.6, 1.7), (0, -18.2, -226, 7.2, 2.6), (0, -17.6, -258, 5.6, 1.7), (0, -17.2, -273, 2.6, .9)], "body", power=3.0)
     stem = sweep("stem", [(0, -17, -230, 5.0, 13), (0, -25, -229, 4.0, 9.6), (0, -36, -224, 3.9, 8.8), (0, -48, -216, 5.0, 10), (0, -62, -208, 9, 14)], "body", power=2.4)
-    case = sweep("case", [(0, -75, -163, 9.5, 11.5), (0, -75.5, -172, 15.5, 18), (0, -76, -188, 20.5, 23.5), (0, -76, -208, 23.5, 25.5), (0, -76, -226, 25.5, 26), (0, -76, -236, 26.5, 26.5)], "body", power=2.5)
+    case = sweep("case", [(0, -75, -169.5, 11.5, 13), (0, -75.5, -176, 16.5, 19), (0, -76, -188, 20.5, 23.5), (0, -76, -208, 23.5, 25.5), (0, -76, -226, 25.5, 26), (0, -76, -236, 26.5, 26.5)], "body", power=2.5)
     boss = lathe("boss", [(0, -31), (13.5, -31), (15.5, -20), (15.5, 20), (13.5, 26), (0, 26)], "body", at=(0, AXIS_Y, -211), along="x", bevel=2.0)
     body = fuse("BodyCast", [foot, stem, case, boss], "body")
     trims = [
         lathe("front", [(20, -233.5), (28.6, -233.5), (28.6, -237.5), (20, -237.5)], "gold", bevel=.8),
-        lathe("rear", [(0, -156.6), (6.4, -157.0), (9.4, -159.4), (10.2, -163.2), (10.2, -166), (4, -166)], "metal", bevel=1.0, knurl=(18, -165.5, -158.5, .05)),
-        lathe("rear2", [(4, -166), (11.6, -166), (11.6, -168.4), (4, -168.4)], "gold", bevel=.5),
+        lathe("rear", [(0, -154.6), (3.4, -154.8), (4.2, -156.2), (8.6, -157.0), (11.4, -159.6), (12.0, -163.4), (12.0, -166.4), (4, -166.4)], "titan", bevel=.8, sides=144, knurl=(24, -165.8, -159.8, .07)),
+        lathe("rear3", [(0, -154.0), (2.4, -154.1), (2.9, -155.4), (0, -155.4)], "gold", bevel=.3),
+        lathe("rear2", [(4, -166.4), (13.2, -166.4), (13.2, -168.8), (4, -168.8)], "gold", bevel=.5),
+        # The anti-reverse lever under the tail.
+        sweep("lever", [(0, -90, -171, 2.2, 2.4), (0, -98, -166, 2.0, 1.6), (0, -101.5, -160, 3.4, 1.5), (0, -102, -156, 3.2, 1.3)], "rubber", power=2.6, sides=24),
         lathe("plate", [(0, 28.4), (8.4, 28.4), (11.2, 27.4), (12.0, 25.2), (12.0, 22), (0, 22)], "metal", at=(0, AXIS_Y, -211), along="x", bevel=.8),
         lathe("plate2", [(0, 29.4), (3.4, 29.4), (3.4, 27), (0, 27)], "gold", at=(0, AXIS_Y, -211), along="x", bevel=.5),
         lathe("collar", [(4, -42.6), (10.6, -42.6), (12.4, -38), (12.4, -29), (4, -29)], "metal", at=(0, AXIS_Y, -211), along="x", bevel=1.2),
         lathe("collar2", [(4, -34.4), (12.9, -34.4), (12.9, -32.2), (4, -32.2)], "gold", at=(0, AXIS_Y, -211), along="x", bevel=.3),
     ]
-    screws = 0
     # A cover on each flank, let in along its own edge, and the line where
     # the two halves of the casing meet.
     for x in (-1, 1):
-        edge = [(x * 3, -76, -169, 7, 5), (x * 3, -76, -180, 12.5, 5), (x * 3, -76, -200, 16.5, 5), (x * 3, -76, -222, 18.5, 5), (x * 3, -76, -230.5, 17.5, 5)]
+        edge = [(x * 3, -76, -167.5, 8.5, 5), (x * 3, -75.6, -178, 16, 5), (x * 3, -75, -198, 21.5, 5), (x * 3, -75, -220, 23, 5), (x * 3, -75.6, -230.5, 21.5, 5)]
         for grow, name, high in ((1.1, "rubber", .25), (0, "titan", .95)):
             solid = sweep("plate_cut", [(x * 24, p[1], p[2], p[3] + grow, 21) for p in edge], "body", side=(0, 1, 0), power=3.4, dome=False)
             trims.append(panel("cover", body, solid, name, high))
+        # Three slanted flutes milled into the back of each cover.
+        for i in range(3):
+            z = -175.5 - i * 4.6
+            cut = sweep("flute", [(x * 24, -87 + i * .8, z + 2.6, .75, 21), (x * 24, -66 - i * .8, z - 2.6, .75, 21)], "body", side=(0, 0, 1), power=2.2, sides=16, n=4, dome=False)
+            trims.append(panel("flute", body, cut, "rubber", 1.12))
     trims.append(panel("seam", body, block((-.45, -110, -260), (.45, -20, -150)), "rubber", .22))
-    for y, z in ((-66.5, -181), (-88, -183), (-90.5, -226), (-61.5, -226)):
+    cover = [t for t in trims if t.name.startswith("cover") and t.data.materials[0].name == "titan"][-1]
+    for y, z in ((-64, -189), (-87, -189), (-89, -222), (-62.5, -222)):
         trims.append(lathe("screw", [(0, 1.2), (2.2, 1.2), (2.4, .4), (2.4, -2), (0, -2)], "steel", at=(0, 0, 0), along="x", sides=24, bevel=.3))
         s = trims[-1]
-        # Set on the casing's own flank.
-        hit, at, normal, _ = trims[-3 - screws].ray_cast(G((60, y, z)), G((-1, 0, 0)))
-        screws += 1
+        # Set on the cover's own face.
+        hit, at, normal, _ = cover.ray_cast(G((60, y, z)), G((-1, 0, 0)))
         rot = Vector((1, 0, 0)).rotation_difference(normal).to_matrix().to_4x4() if hit else Matrix()
+        assert hit, ('no cover under the screw', y, z)
         s.data.transform(Matrix.Translation(at if hit else G((20, y, z))) @ rot)
+    # Its size, on both flanks of the stem.
+    trims += lettering("3000", (0, -38.5, -223), 5.4, body)
     b = part("Body", (0, 0, 0), [body] + trims)
 
     s = [
@@ -293,6 +325,8 @@ def handle():
     o = (0, 0, 0)
     parts = [
         lathe("butt", [(0, -63.4), (10, -63.8), (15.4, -66.4), (16.6, -71), (16.6, -77), (12, -77)], "rubber", at=o, bevel=1.4),
+        lathe("medal", [(0, -62.9), (7.6, -62.9), (8.2, -63.3), (8.2, -65), (0, -65)], "titan", at=o, bevel=.25),
+        lathe("medal2", [(8.2, -65), (8.2, -63.0), (9.4, -63.0), (9.4, -65)], "gold", at=o, bevel=.2),
         lathe("buttring", [(12, -77), (16.2, -77), (16.2, -79.6), (12, -79.6)], "gold", at=o, bevel=.4),
         lathe("grip", [(10, -79.6), (15.6, -79.8), (16.0, -92), (15.0, -112), (13.9, -134), (14.4, -154), (16.0, -168), (16.2, -174.6), (10, -174.6)], "cork", at=o, bevel=1.2),
         lathe("gripring", [(10, -174.6), (16.5, -174.6), (16.5, -177.4), (10, -177.4)], "gold", at=o, bevel=.5),

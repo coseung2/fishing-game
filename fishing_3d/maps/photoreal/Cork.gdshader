@@ -21,8 +21,8 @@ void fragment() {
     float grain = vn(p * vec3(0.75, 0.75, 0.42));
     float speck = vn(p * vec3(1.9, 1.9, 1.3));
     float pit = smoothstep(0.70, 0.86, vn(p * vec3(0.62, 0.62, 0.95) + 9.0)) * (0.35 + 0.65 * fine);
-    float seam = (1.0 - smoothstep(0.0, 0.035 + px / 12.7, abs(fract(ring + 0.5) - 0.5))) * 0.62;
-    vec3 tone = mix(vec3(0.34, 0.195, 0.095), vec3(0.56, 0.36, 0.19), smoothstep(0.2, 0.8, cloud) * 0.65 + grain * 0.35);
+    float seam = (0.45 + 0.55 * vn(at_mm * 0.35)) * (1.0 - smoothstep(0.0, 0.035 + px / 12.7, abs(fract(ring + 0.5) - 0.5))) * 0.62;
+    vec3 tone = mix(vec3(0.27, 0.150, 0.070), vec3(0.43, 0.27, 0.140), smoothstep(0.2, 0.8, cloud) * 0.65 + grain * 0.35);
     tone *= 0.90 + 0.20 * speck * fine;
     tone = mix(tone, vec3(0.135, 0.066, 0.030), clamp(pit * 0.85 + seam, 0.0, 0.92));
     ALBEDO = tone;

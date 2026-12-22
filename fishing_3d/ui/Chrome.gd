@@ -693,7 +693,7 @@ func refresh() -> void:
 	_first_step.visible=hero and screen=='intro'
 	if hero:
 		start_button.text='낚시 시작' if screen=='intro' else '계속하기'
-		_subtitle.text='물빛 산책   '+str(MapCatalog.find(game.map_id).get('region',''))
+		_subtitle.text='Evening Angler   '+str(MapCatalog.find(game.map_id).get('region',''))
 	bar.visible=front
 	settings.visible=front and settings_open
 	if front and game.title!=null: game.title.visible=not settings_open

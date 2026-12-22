@@ -1,6 +1,6 @@
 # 손과 소매
 
-손 모델과 장갑 텍스처는 Godot XR Tools의 손 모델(DigitalN8m4r3, Miodrag Sejic), 소매는 Poly Haven의 Denim Fabric, 장갑의 모직 결은 Poly Haven의 Poly Wool Herringbone이다. 모두 CC0 1.0. 원본은 저장소 밖 `~/Sanbit-originals/hands`에 두고, `tools/tackle/make_hands.py`가 이 폴더의 파일을 만든다. 장갑의 위장 무늬는 모직으로, 살색은 덜 붉게 바꿨다. 소매는 청바지의 바랜 자국과 솔기를 살린 채 갈색으로 물들이고 소맷단 바느질을 더했다.
+손 모델과 장갑 텍스처는 Godot XR Tools의 손 모델(DigitalN8m4r3, Miodrag Sejic), 소매는 Poly Haven의 Denim Fabric, 장갑의 모직 결은 Poly Haven의 Poly Wool Herringbone이다. 모두 CC0 1.0. 원본은 저장소 밖 `~/Sanbit-originals/hands`에 두고, `tools/tackle/make_hands.py`가 이 폴더의 파일을 만든다. 장갑의 위장 무늬는 모직으로, 살색은 덜 붉게 바꾸고 잔주름과 모공을 더했다(2K). `glove_skin.webp`는 살인 곳만 흰 마스크로, 빛이 스미는 정도에 쓴다. 소매는 청바지의 바랜 자국과 솔기를 살린 채 갈색으로 물들이고 소맷단 바느질을 더했다.
 
 | 원본 파일 | 바이트 | SHA-256 | 주소 |
 |---|---|---|---|

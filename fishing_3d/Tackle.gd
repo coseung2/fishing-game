@@ -89,7 +89,8 @@ func setup(w,cam,bare:=false):
 		_guide_limits.append(Rod.bore(i)-THREAD_RADIUS)
 	for part in rod.find_children('*','GeometryInstance3D',true,false):
 		part.layers=2
-		if part.get_parent() in _guide_eyes: part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# In the hand its shadow breaks into specks on the fingers just below.
+		part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	reel.name = 'SpinningReel'
 	rod.add_child(reel)
 	reel.build()

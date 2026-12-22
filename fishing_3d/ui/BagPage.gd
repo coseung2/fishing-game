@@ -1,17 +1,23 @@
 extends "res://ui/Page.gd"
 ## The bag (I): every fish kept in it, the newest first, each with its own
-## portrait, length and weight.
+## portrait, length and weight, and the picked one large beside them.
 
 const SizeClass := preload("res://scripts/data/SizeClass.gd")
-const COLUMNS := 5
-const PAGE := 15
+const Sheet := preload("res://ui/FishSheet.gd")
+const FishFacts := preload("res://scripts/aquarium/AquariumFishFacts.gd")
+const COLUMNS := 4
+const PAGE := 12
+const RARITY := {"common": "일반", "uncommon": "고급", "rare": "희귀"}
 
 var game
 var portraits
 var page := 0
+## Which of the kept fish is shown large.
+var picked := 0
 var _kept: Array = []
 var _grid := GridContainer.new()
 var _empty: Label
+var _sheet: Sheet
 var _previous: Button
 var _next: Button
 var _page_text: Label
@@ -25,7 +31,15 @@ func setup(owner_game, pictures) -> void:
 	frame("가방")
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 16)
-	body.add_child(column)
+	var spread := HBoxContainer.new()
+	spread.add_theme_constant_override(&"separation", 24)
+	body.add_child(spread)
+	column.size_flags_horizontal = SIZE_EXPAND_FILL
+	spread.add_child(column)
+	_sheet = Sheet.new()
+	_sheet.name = &"Page"
+	_sheet.custom_minimum_size.x = 404
+	spread.add_child(_sheet)
 	_grid.columns = COLUMNS
 	_grid.size_flags_vertical = SIZE_EXPAND_FILL
 	_grid.add_theme_constant_override(&"h_separation", 14)
@@ -52,6 +66,7 @@ func open() -> void:
 	_kept = game.catch_view().filter(func(rec: Dictionary) -> bool: return rec.get("place", "tank") == "bag" and int(rec.id) < game.f.catalog.size())
 	_kept.reverse()
 	page = 0
+	picked = 0
 	note.text = "보관한 물고기 %d마리" % _kept.size()
 	show()
 	_fill()
@@ -70,7 +85,19 @@ func turn(step: int) -> void:
 	var to := clampi(page + step, 0, pages() - 1)
 	if to == page: return
 	page = to
+	picked = page * PAGE
 	_fill()
+
+
+## Shows one of the kept fish, on its own page of the bag.
+func pick(at: int) -> void:
+	at = clampi(at, 0, maxi(0, _kept.size() - 1))
+	if at == picked: return
+	picked = at
+	if picked / PAGE != page:
+		page = picked / PAGE
+		_fill()
+	else: _show_picked()
 
 
 ## Keys and the wheel; the pointer goes to the buttons. True when used up.
@@ -82,8 +109,12 @@ func handle_input(event: InputEvent) -> bool:
 			or event.ctrl_pressed or event.alt_pressed or event.meta_pressed:
 		return false
 	match event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode:
-		KEY_LEFT, KEY_A, KEY_PAGEUP: turn(-1)
-		KEY_RIGHT, KEY_D, KEY_PAGEDOWN: turn(1)
+		KEY_LEFT, KEY_A: pick(picked - 1)
+		KEY_RIGHT, KEY_D: pick(picked + 1)
+		KEY_UP, KEY_W: if picked >= COLUMNS: pick(picked - COLUMNS)
+		KEY_DOWN, KEY_S: if picked + COLUMNS < _kept.size(): pick(picked + COLUMNS)
+		KEY_PAGEUP: turn(-1)
+		KEY_PAGEDOWN: turn(1)
 		KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_I:
 			if not event.echo: closed.emit()
 		_: return false
@@ -92,7 +123,7 @@ func handle_input(event: InputEvent) -> bool:
 
 ## The page as lines, one per fish, as a screen reader hears its cards.
 func page_text() -> String:
-	return "\n".join(PackedStringArray(_grid.get_children().map(func(card: Control) -> String: return card.accessibility_name)))
+	return "\n".join(PackedStringArray(_grid.get_children().filter(func(card: Control) -> bool: return card.has_meta(&"key")).map(func(card: Control) -> String: return card.accessibility_name)))
 
 
 static func _key_of(rec: Dictionary) -> String:
@@ -105,7 +136,7 @@ func _fill() -> void:
 		_grid.remove_child(old)
 		old.queue_free()
 	var shown := _kept.slice(page * PAGE, (page + 1) * PAGE)
-	for rec: Dictionary in shown: _grid.add_child(_card(rec))
+	for i in shown.size(): _grid.add_child(_card(shown[i], page * PAGE + i))
 	# A short page keeps its cards the size of a full one's.
 	for i in PAGE - shown.size() if not shown.is_empty() else 0:
 		var gap := Control.new()
@@ -118,9 +149,39 @@ func _fill() -> void:
 	_previous.disabled = page <= 0
 	_next.disabled = page >= pages() - 1
 	for one: Control in [_previous, _page_text, _next]: one.visible = pages() > 1
+	_sheet.visible = not shown.is_empty()
+	_show_picked()
 
 
-func _card(rec: Dictionary) -> Control:
+## The picked fish, large, with what is known of it.
+func _show_picked() -> void:
+	if _kept.is_empty(): return
+	for card in _grid.get_children():
+		if card.has_meta(&"at"):
+			card.add_theme_stylebox_override(&"panel", Kit.roomy("leather" if card.get_meta(&"at") == picked else "hide", Vector2(12, 10)))
+	var rec: Dictionary = _kept[picked]
+	var id := int(rec.id)
+	var cm := float(rec.cm)
+	var species: Dictionary = game.f.catalog[id]
+	_sheet.title.text = str(species.name)
+	_sheet.note.text = "%d / %d" % [picked + 1, _kept.size()]
+	_sheet.picture.texture = portraits.picture(_key_of(rec))
+	_sheet.size_scale.show_length(id, cm)
+	_sheet.clear_rows()
+	_sheet.add_row("길이", "%.1f cm" % cm)
+	var grams := float(rec.get("grams", 0))
+	if grams > 0.0: _sheet.add_row("무게", "%.2f kg" % (grams * .001) if grams >= 1000.0 else "%d g" % int(grams))
+	_sheet.add_row("크기", SizeClass.NAMES[SizeClass.of(id, cm)], Kit.GOLD if SizeClass.of(id, cm) == SizeClass.TROPHY else Kit.CREAM)
+	_sheet.add_row("희귀도", RARITY.get(str(species.get("rarity", "common")), "일반"))
+	var best := 0.0
+	for other: Dictionary in game.catch_view():
+		if int(other.id) == id: best = maxf(best, float(other.cm))
+	_sheet.add_row("내 기록", "%.1f cm%s" % [best, "   이 물고기" if is_equal_approx(best, cm) else ""])
+	var met: String = FishFacts._met(str(species.get("species_id", "")), cm, game.f.catch_log)
+	if not met.is_empty(): _sheet.add_row("잡은 곳", met)
+
+
+func _card(rec: Dictionary, at: int) -> Control:
 	var id := int(rec.id)
 	var cm := float(rec.cm)
 	var card := PanelContainer.new()
@@ -138,6 +199,9 @@ func _card(rec: Dictionary) -> Control:
 	picture.size_flags_vertical = SIZE_EXPAND_FILL
 	picture.mouse_filter = MOUSE_FILTER_IGNORE
 	card.set_meta(&"key", _key_of(rec))
+	card.set_meta(&"at", at)
+	card.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT: pick(at))
 	picture.texture = portraits.picture(_key_of(rec))
 	portraits.want(_key_of(rec), rec)
 	column.add_child(picture)
@@ -162,3 +226,4 @@ func _portrait_ready(key: String) -> void:
 	for card in _grid.get_children():
 		if card.get_meta(&"key", "") == key:
 			(card.find_child("Picture", true, false) as TextureRect).texture = portraits.picture(key)
+	if not _kept.is_empty() and _key_of(_kept[picked]) == key: _sheet.picture.texture = portraits.picture(key)

@@ -15,7 +15,7 @@ const SHOULDER_OUT := Vector3(.150, -.215, -.13)
 const SHOULDER_LEFT := Vector3(-.200, -.270, -.05)
 ## Which way each elbow points: beside the ribs at rest, up and ahead when the
 ## hand is behind the shoulder.
-const ELBOW_DOWN := Vector3(.55, -1.0, .15)
+const ELBOW_DOWN := Vector3(1.05, -1.0, .15)
 const ELBOW_AHEAD := Vector3(-.12, -.30, -1.0)
 ## Where the left hand waits, out of the way of a cast.
 const LEFT_AWAY := Vector3(-.17, -.62, -.30)
