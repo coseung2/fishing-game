@@ -34,6 +34,16 @@ func tap(code: Key) -> void:
 		root.push_input(event, true)
 
 
+func click(at: Vector2) -> void:
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = at
+		event.global_position = at
+		event.pressed = down
+		root.push_input(event, true)
+
+
 func mount(path: String, folder: String) -> void:
 	lake = LAKE.instantiate()
 	lake.save_path = path
@@ -109,6 +119,11 @@ func exercise(folder: String) -> void:
 	check(lake.screen == "log" and lake.log_panel.visible and not lake.title.visible, "O opens the log")
 	check(lake.log_panel.shown()[0] == "조과 일지: 1종, 총 1마리", "the list page first: %s" % lake.log_panel.shown()[0])
 	check(lake.hint.text.contains("1 / 3 쪽"), "three pages: list, requests, one fish")
+	# The page says how to leave it, and only what it says works.
+	check(lake.log_panel._foot.text.contains("Esc나 Enter로 닫기") and not lake.log_panel._foot.text.contains("클릭"),
+		"the foot names the keys that close the log: %s" % lake.log_panel._foot.text)
+	click(Vector2(20, root.get_visible_rect().size.y - 20.0))
+	check(lake.screen == "log" and lake.log_panel.visible, "a click on the empty edge leaves the log open")
 	tap(KEY_LEFT)
 	check(lake.log_panel.shown()[0] == "조과 일지: 1종, 총 1마리", "left on the first page stays")
 	tap(KEY_RIGHT)
@@ -127,6 +142,10 @@ func exercise(folder: String) -> void:
 	check(lake.screen == "log" and lake.hint.text.contains("1 / 3 쪽"), "reopening starts at the list")
 	tap(KEY_ESCAPE)
 	check(lake.screen == "play" and not lake.log_panel.visible, "Esc goes back to the water from the log")
+	tap(KEY_O)
+	await process_frame
+	click(lake.log_panel._back.get_global_rect().get_center())
+	check(lake.screen == "play" and not lake.log_panel.visible, "the close button goes back to the water too")
 
 	# A fish from the newer collection (catalog row 9 on) reaches the log too.
 	var mandarin := row_of("mandarin_fish")
