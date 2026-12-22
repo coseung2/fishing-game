@@ -1170,6 +1170,7 @@ func needs_lesson() -> bool:
 ## The first lesson's line for this moment, or '' when there is none.
 func lesson_text() -> String:
 	if screen!='play' or not needs_lesson(): return ''
+	if f.native_fight(): return '왼쪽 버튼 감기 · 휠 아래로 드래그 완화 · 왼쪽 장력계 확인'
 	return FirstLesson.line(f.phase,f.bail_open,_pointer_touch,f.rig=='lure')
 
 func _refresh_lesson() -> void:
@@ -1775,6 +1776,9 @@ func _tackle_sounds(last:String) -> void:
 		kind=TackleSounds.SNAP
 	elif last=='fight' and f.phase=='fight':
 		kind=spool.feed(float(f.state.get('distance',0.0)))
+		if f.state.has('drag_clicks'):
+			if f.state.drag_clicks>0: kind=TackleSounds.DRAG
+			elif kind==TackleSounds.DRAG: kind=StringName()
 	elif last=='flight' and f.phase=='wait' and f.spin!=null: spool.begin(p.position.distance_to(f.bob))
 	elif last=='wait' and f.spin!=null: kind=spool.feed(p.position.distance_to(f.bob)) if f.spin.winding else StringName()
 	if f.felt!=StringName():

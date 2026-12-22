@@ -62,6 +62,17 @@ var tug_mode:=false:
 		FirstLesson.set_tug(on)
 ## The fight now on in tug mode (TugFight), or null.
 var tug=null
+const RustTug=preload('res://scripts/fishing/RustTug.gd')
+var rust_enabled:=false
+
+func native_fight() -> bool:
+	return phase=='fight' and tug is RustTug
+
+func _native_target() -> bool:
+	return rust_enabled and not tug_mode and _spot_place=='sanbit_reservoir' \
+		and _cast_rig in ['float','float_shallow','float_deep'] and _tug_cast_m>0.0 \
+		and catalog[index].get('species_id','') in RustTug.SUPPORTED \
+		and Engine.physics_ticks_per_second==60 and ClassDB.can_instantiate(&'RustFishingFight')
 ## Seed of the next tug fight; -1 draws one.
 var tug_seed:=-1
 ## Length of the next hooked fish in tug mode, for preview tools; 0 rolls it.
@@ -72,10 +83,12 @@ var _tug_wheel:=0
 var _tug_gauge:Node=null
 ## Metres the cast went out, where the fight starts.
 var _tug_cast_m:=0.0
-const TUG_LOST:={'line_break':'줄이 끊어졌어요','hook_pulled':'바늘이 빠졌어요',
+const TUG_LOST:={'rod_break':'낚싯대가 부러졌어요','line_break':'줄이 끊어졌어요','hook_pulled':'바늘이 빠졌어요',
 	'slack_off':'줄이 느슨해져 놓쳤어요','spool_out':'스풀 줄이 다 풀렸어요'}
 
 func _ready() -> void:
+	var args:=OS.get_cmdline_user_args()
+	rust_enabled=not args.has('--classic-fight') and (DisplayServer.get_name()!='headless' or args.has('--rust-fight'))
 	if OS.get_cmdline_user_args().has('--tug-fight'):
 		tug_mode=true
 ## Optional wallet adapter. Legacy callers still pick bait the old way and
@@ -366,6 +379,7 @@ func _fight_data() -> Dictionary:
 	return data
 
 func release_actions():
+	_tug_wheel=0
 	held=false
 	pulling=false
 	tech.winding=false
@@ -519,9 +533,11 @@ func click(pressed,player,world):
 		appearance_seed=preload("res://scripts/data/Individual.gd").new_seed()
 		tech=preload('res://Technique.gd').new()
 		tug=null
-		if tug_mode:
+		var native:=_native_target()
+		if tug_mode or native:
 			# No strike window: the hook is set the same whenever it is pressed.
-			_begin_tug()
+			_begin_tug(player if native else null)
+			if tug==null: return
 		else:
 			tech.begin(catalog[index],timer<=.8)
 			initial=(26+power*22) if beginner else (36+power*36)
@@ -683,16 +699,25 @@ func tick(dt,player,tip=null,world=null):
 	_tug_hud()
 
 ## A tug fight starts where the float was taken, with the cast's line out.
-func _begin_tug() -> void:
+func _begin_tug(native_player=null) -> void:
 	if tug_length_cm>0.0:
 		hooked_cm=tug_length_cm
 	var row: Dictionary=catalog[index]
 	var cm:float=hooked_cm
 	var grams:float=float(row.get('grams_per_cm3',0.0))*cm*cm*cm
-	tug=TugFight.new()
-	tug.setup(tug_seed if tug_seed>=0 else randi(),grams*.001,float(row.get('speed',1.0)),float(row.get('difficulty',24.0)),
+	tug=RustTug.new() if native_player!=null else TugFight.new()
+	var fight_seed:int=tug_seed if tug_seed>=0 else randi()
+	tug.setup(fight_seed,grams*.001,float(row.get('speed',1.0)),float(row.get('difficulty',24.0)),
 		str(row.get('pattern','steady')),float(_cast_loadout['line_strength']),maxf(_tug_cast_m,4.0),
 		cast_depth_m if cast_depth_m>0.0 else 3.0,tug_drag)
+	if native_player!=null:
+		var away:=Vector3(target.x-start.x,0,target.z-start.z).normalized()
+		var offset:Vector3=native_player.global_position-start
+		var feet:=Vector2(offset.dot(away.cross(Vector3.UP)),offset.dot(away))
+		if not tug.begin_native(row.species_id,fight_seed,feet):
+			tug=null
+			cancel('채비를 초기화하지 못했어요')
+			return
 	_tug_wheel=0
 	initial=tug.line
 	state={'fish':row,'distance':tug.line,'slack':0.0,'tension':0.0,'stamina':100.0,'result':''}
@@ -713,11 +738,21 @@ func _tug_tick(dt:float,player) -> void:
 	var reel:bool=held and not bail_open
 	var notches:=_tug_wheel
 	_tug_wheel=0
-	tug.step(dt,reel,lift,notches,-aim*TugFight.ROD_SWEEP,bail_open,feet)
+	if tug is RustTug:
+		var facing:Vector3=-player.global_basis.z
+		var yaw:=atan2(facing.dot(right),facing.dot(away))
+		var release:bool=not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SHIFT)
+		if not tug.advance_native(dt,reel,lift,notches,yaw,bail_open,feet,release):
+			cancel('채비 동작이 중단됐어요')
+			return
+		state['rod_curve']=tug.curve
+		state['drag_clicks']=tug.clicks
+	else:
+		tug.step(dt,reel,lift,notches,-aim*TugFight.ROD_SWEEP,bail_open,feet)
 	tug_drag=tug.drag_step
 	var share:float=tug.tension/maxf(tug.limit(),.01)
 	state.distance=tug.line
-	state.tension=share*92.0
+	state.tension=tug.ratio*line_limit() if tug is RustTug else share*92.0
 	state.stamina=tug.stamina*100.0
 	state.slack=tug.slack_time
 	tech.winding=reel and tug.reel_rate>.05

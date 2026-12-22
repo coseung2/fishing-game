@@ -17,7 +17,7 @@ func _on_notice(_text: String) -> void:
 func _on_strike(_distance: float) -> void:
 	var lake = get_parent()
 	var rod = lake.f
-	if rod.get('tug_mode') == true or rod.tech == null:
+	if rod.get('tug') != null or rod.tech == null:
 		return
 	# Snapshot the actual cast, not a later selection. Units are the existing tension scale.
 	var limits := ratings(rod._cast_rig, float(rod._cast_loadout.line_strength))

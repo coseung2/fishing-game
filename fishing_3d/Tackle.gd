@@ -326,8 +326,17 @@ func update_gear(f, dt := 0.0):
 	_on_crank=move_toward(_on_crank,0.0 if f.phase in ['charge','flight'] else 1.0,dt*(5.0 if f.phase=='charge' else 2.6))
 	if hands!=null: hands.pose(_arm_back,_arm_out,_on_crank,reel.turns)
 	var cursor=Vector3(0,0,.09)
+	# Map the native blank's pitch changes onto the twelve visible sections.
+	# Keep the hand and the bail attached to the existing first-person rig.
+	var curve:PackedVector3Array=f.state.get('rod_curve',PackedVector3Array()) if f.phase=='fight' else PackedVector3Array()
+	var root_pitch:=0.0
+	if curve.size()==17:
+		root_pitch=_native_pitch(curve,0)
+		rod.rotation=Vector3(HOME_TURN.x+root_pitch-.18+.24*f.tech.grip,HOME_TURN.y,0)
+		_last_thread_bend=INF
 	for i in pieces.size():
 		var angle=-bend*pow(i/11.,1.85)
+		if curve.size()==17: angle=_native_pitch(curve,roundi(i*15.0/11.0))-root_pitch
 		var segment=Vector3(0,sin(angle),-cos(angle))*.18
 		pieces[i].position=cursor+segment*.5
 		pieces[i].rotation.x=-PI/2+angle
@@ -365,6 +374,10 @@ func update_gear(f, dt := 0.0):
 # Only the tiny line on the rod; the existing free span/physical tip are
 # unchanged. Camera movement and the whole-rod swing inherit the parent
 # transform, so straight charge/rest frames never rebuild these vertices.
+static func _native_pitch(points:PackedVector3Array,i:int)->float:
+	var v:=points[i+1]-points[i]
+	return atan2(v.y,Vector2(v.x,v.z).length())
+
 func _update_guide_thread(bend: float) -> void:
 	var exit := reel.line_exit()
 	if bend == _last_thread_bend and exit == _last_exit: return
