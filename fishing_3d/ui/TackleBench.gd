@@ -186,7 +186,7 @@ func spec(id: StringName) -> String:
 		&"rod": return "경질 2.1 m"
 		&"reel": return "소형 스피닝"
 		&"line": return "강화 원줄" if float(f._cast_loadout.line_strength) > 102.0 else "기본 원줄"
-		&"leader": return "루어 직결" if f.rig == "lure" else "%s kg까지 거뜬" % Hooks.made_for(f.hook_size)
+		&"leader": return "루어 직결" if f.rig == "lure" else "%s까지 거뜬" % Hooks.made_for(f.hook_size)
 		&"hook": return "루어 바늘" if f.rig == "lure" else "%d호" % f.hook_size
 		&"rig": return str(Rigs.info(f.rig).title)
 		&"bait": return "루어" if f.rig == "lure" else BAITS[_bait_at()][1]
