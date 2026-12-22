@@ -84,6 +84,15 @@ func burst(at: Vector3, force := 1.0, share := 1.0, foam := true) -> void:
 	_ages[i] = 0.0
 
 
+## The same parts drawn once at `at`, wherever that is.
+func warm(at: Vector3) -> void:
+	burst(at, 1.0, 1.0, false)
+	var patch := _foams[POOL - 1]
+	patch.position = at
+	patch.visible = true
+	_ages[POOL - 1] = FOAM_LIFE - .2
+
+
 func _process(delta: float) -> void:
 	var clock := _swell_clock()
 	for i in POOL:

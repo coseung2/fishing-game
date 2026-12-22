@@ -37,11 +37,22 @@ var _weather_water_shader: Shader
 
 func shore(x,z):
 	return Vector2(x,z).length()-37+noise.get_noise_2d(x,z)*minf(9,absf(x)*.83)
+## The noise's broad swells alone: its fine octaves stood the wood's floor up
+## in cones.
+var _swell:FastNoiseLite
 func height(x,z):
+	if _swell==null or _swell.seed!=noise.seed or _swell.frequency!=noise.frequency:
+		_swell=noise.duplicate()
+		_swell.fractal_octaves=1
 	var d = shore(x,z)
 	var h = minf(d*.24,1.25)+maxf(0,d-8)*(.13+.15*noise.get_noise_2d(x*.43,z*.43))+maxf(0,d-29)*(.21+.18*sin(x*.06)+noise.get_noise_2d(x*.32,z*.32)*.33)
-	h += smoothstep(4,21,d)*noise.get_noise_2d(x*2,z*2)*1.8
+	h += smoothstep(4,21,d)*_swell.get_noise_2d(x*2,z*2)*1.15
 	return lerpf(h,.57,1-smoothstep(0,4,maxf(absf(x-4)-8,absf(z-42)-4)))
+## The same drawn ground, read from the laid mesh's own heights: thousands of
+## plants ask, and working each out afresh took seconds.
+func drawn_height(x:float,z:float)->float:
+	if _soil!=null and absf(x)<119.0 and absf(z)<119.0: return _soil.level(x,z)
+	return super.drawn_height(x,z)
 func terrain():
 	noise.seed = 1287
 	noise.frequency = .061
@@ -115,19 +126,28 @@ func ground_color(x,z)->Color:
 	forest=forest.lerp(Color(.21,.27,.24),up*.95)
 	# Trodden ring path round the basin (d ~ 5 m).
 	var path=1.0-smoothstep(.7,1.9,absf(d-5.0+sin(x*.3)*.8+wob*.7))
+	# Litter creeps over its sides in tongues and lies about on it.
+	var strewn=noise.get_noise_2d(x*5.3+11.0,z*5.3-47.0)*.75+noise.get_noise_2d(x*11.0-7.0,z*11.0+5.0)*.45
+	path=clampf(path*(.86+strewn*.9)-(1.0-path)*maxf(-strewn,0.0)*.8,0.0,1.0)
 	var trail=Color(.80,.80,.78)*mottle
 	# Pebble bank: dry at the top, damp dark, a saturated wet film at the
 	# waterline and a darker bed below it.
 	var bank=1.0-smoothstep(1.1,2.7,d+wob*1.0)
-	var dry=Color(.74,.80,.86)*mottle
+	var dry=Color(.84,.80,.72)*mottle
 	var damp=1.0-smoothstep(.6,2.2,d)
 	var wet=1.0-smoothstep(-.15,.42,d)
 	var k=lerpf(1.0,.86,damp)*lerpf(1.0,.72,wet)
 	if d<0.0: k*=lerpf(.44,.72,smoothstep(-5.0,0.0,d))
 	var pebble=dry*k
+	# The bed: brown silt between the stones, and leaves that have sunk and
+	# lie in the hollows, the more the deeper.
+	var under=smoothstep(.05,-.9,d)
+	pebble=pebble.lerp(Color(.56,.47,.32)*mottle*k,under*.75)
+	var sunk=under*smoothstep(-.12,.30,noise.get_noise_2d(x*1.9+70.0,z*1.9-31.0)+.10)
+	pebble=pebble.lerp(Color(.62,.45,.24)*mottle*k,sunk)
 	var tint=forest.lerp(pebble,clampf(bank,0.0,1.0))
 	tint=tint.lerp(trail,path*(1.0-clampf(bank,0.0,1.0)))
-	return Color(tint.r,tint.g,tint.b,clampf(1.0-maxf(bank,path),0.0,1.0))
+	return Color(tint.r,tint.g,tint.b,clampf(maxf(1.0-maxf(bank,path),sunk*.9),0.0,1.0))
 
 func _pier_surface() -> Material:
 	var scan := Fidelity.scan('weathered_brown_planks')
@@ -232,7 +252,10 @@ func _wood_box(finish: Material, pos: Vector3, size: Vector3, colour: String, co
 
 var footed:=[]
 
+const LODGE:='res://assets/photoreal/lodge/lodge.glb'
+
 func lodge():
+	if scanned and ResourceLoader.exists(LODGE) and _lodge_cabin(): return
 	var glass := ShaderMaterial.new()
 	glass.shader = preload('res://maps/photoreal/LodgeGlass.gdshader')
 	var room := StandardMaterial3D.new()
@@ -294,6 +317,74 @@ func lodge():
 	for j in range(9):
 		_wood_box(siding,Vector3(8,3.69+j*.16,42),Vector3(6.8-j*.75,.17,6),'72422a')
 	_lodge_door()
+
+## Photoreal tier: the keeper's log cabin (tools/scenery/lodge/make_lodge.py),
+## on the same walls, floor and roof the plain one collides with.
+func _lodge_cabin()->bool:
+	var wood:=Fidelity.scan_material('rough_wood',.8)
+	if wood==null: return false
+	var node:Node3D=load(LODGE).instantiate()
+	node.name='Lodge'
+	node.position=Vector3(8,.57,42)
+	add_child(node)
+	var glass:=ShaderMaterial.new()
+	glass.shader=preload('res://maps/photoreal/LodgeGlass.gdshader')
+	glass.set_shader_parameter('glass_tint',Color(.60,.61,.57))
+	glass.set_shader_parameter('reflection_tint',Color(.30,.34,.33))
+	var room:=StandardMaterial3D.new()
+	room.albedo_color=Color('2a1c12')
+	room.roughness=.9
+	room.emission_enabled=true
+	room.emission=Color('8a5a30')
+	room.emission_energy_multiplier=.10
+	var lamp:=StandardMaterial3D.new()
+	lamp.albedo_color=Color('ffb45f')
+	lamp.roughness=.9
+	lamp.emission_enabled=true
+	lamp.emission=Color('ffb45f')
+	lamp.emission_energy_multiplier=2.2
+	var cloth:=StandardMaterial3D.new()
+	cloth.albedo_color=Color('cbbda4')
+	cloth.roughness=.9
+	cloth.cull_mode=BaseMaterial3D.CULL_DISABLED
+	cloth.emission_enabled=true
+	cloth.emission=Color('7a5a38')
+	cloth.emission_energy_multiplier=.07
+	cloth.vertex_color_use_as_albedo=true
+	cloth.metallic_specular=.1
+	# A woven cloth that lets the daylight through.
+	cloth.normal_enabled=true
+	cloth.normal_texture=load('res://assets/photoreal/hands/sleeve_nor.webp')
+	cloth.normal_scale=.5
+	cloth.uv1_scale=Vector3.ONE*3.0
+	cloth.backlight_enabled=true
+	cloth.backlight=Color('6b6250')
+	var finish:={'glass':glass,'room':room,'lamp':lamp,'cloth':cloth}
+	for sheet in [['log','rough_wood',1.0,Color('d2b699')],['cut','rough_wood',1.4,Color('ffdcae')],['timber','rough_wood',1.1,Color('b59a80')],
+			['shake','rough_wood',1.0,Color('cfc3b2')],['paint','wood_peeling_paint_weathered',.62,Color('c9e0d2')],
+			['iron','rust_coarse_01',2.0,Color('4c4844')],['bark','knotted_pine_bark',1.2,Color('b9a48c')]]:
+		var m:=Fidelity.scan_material(sheet[1],sheet[2],sheet[3])
+		if m==null: continue
+		# The model's own unwrap follows the grain; its colours carry each
+		# piece's tint and the shade in the joints.
+		m.uv1_triplanar=false
+		m.uv1_world_triplanar=false
+		m.vertex_color_use_as_albedo=true
+		m.metallic_specular=.22 # Dry weathered wood has no gloss to glitter with.
+		finish[sheet[0]]=m
+	for part:MeshInstance3D in node.find_children('*','MeshInstance3D',true,false):
+		for i in part.mesh.get_surface_count():
+			part.set_surface_override_material(i,finish.get(part.mesh.surface_get_material(i).resource_name))
+	solid(Vector3(8,.56,42),Vector3(7,.18,6),&"wood")
+	for side in [-1,1]:
+		solid(Vector3(8,2,42+side*2.94),Vector3(7,2.9,.15))
+		solid(Vector3(4.6,2,42+side*1.99),Vector3(.2,2.9,1.98))
+	solid(Vector3(11.4,2,42),Vector3(.2,2.9,6))
+	solid(Vector3(8,3.53,42),Vector3(7,.23,6))
+	# The firewood by the door.
+	solid(Vector3(4.28,1.13,39.86),Vector3(.44,1.1,1.6))
+	_lodge_door()
+	return true
 
 ## The keeper's door stays shut: nobody walks in, E at the step opens the
 ## management page (Lake._can_open_shop). The leaves, ironwork and name board
@@ -440,6 +531,13 @@ func _scan_cover(cover)->void:
 			var roll:=rng.randf()
 			var size:=rng.randf()
 			var d:float=shore(x,z)
+			# The waterline: leaves the ripples have carried in, and sedge
+			# leaning out over them from the last of the soil.
+			if d>-.35 and d<.75 and kit_clear(x,z,.3):
+				if rng.randf()<.62: put.call('litter',x,z,rng.randf_range(.45,.85),-.012 if d>0.0 else .0)
+				if d>-.1 and stand.get_noise_2d(x*1.3+55.0,z*1.3)>-.08 and rng.randf()<.42:
+					for k in rng.randi_range(2,4): put.call('weed_sedge',x+rng.randfn(0.0,.16),z+rng.randfn(0.0,.16),rng.randf_range(1.2,2.1),.02)
+				if d>.05 and rng.randf()<.22: put.call('weed_moss',x,z,rng.randf_range(.7,1.5),.0)
 			if d<.35 or d>34.0: continue
 			if not kit_clear(x,z,.3):
 				# The yard round the lodge: no beds of plants, but the same
@@ -607,14 +705,16 @@ func _scatter_stones(rng:RandomNumberGenerator,stand:FastNoiseLite)->void:
 			var d0:float=shore(i+.5,j+.5)
 			if d0<-4.5 or d0>13.0: continue
 			var patchy:=clampf(1.0+stand.get_noise_2d(i*3.1+40.0,j*3.1)*2.2,.35,1.9)
-			for k in int(130.0*patchy):
+			# Only as many tries as the likeliest spot in this square needs.
+			var most:=1.0 if d0<3.9 else (.11 if d0<8.9 else .013)
+			for k in int(ceilf(130.0*patchy*most)):
 				var x:=i+rng.randf()
 				var z:=j+rng.randf()
 				var d:=d0 if d0>8.0 or d0<-3.0 else float(shore(x,z))
 				var trail:=absf(d-5.0+sin(x*.3)*.8)
 				var bank:=smoothstep(-3.6,-.4,d)*(1.0-smoothstep(.9,2.3,d))
 				var chance:=maxf(maxf(bank,.10*(1.0-smoothstep(.9,1.6,trail))),.012)
-				if rng.randf()>chance or _lodge_gap(x,z)<.12: continue
+				if rng.randf()*most>chance or _lodge_gap(x,z)<.12: continue
 				var size:=minf(.036*pow(maxf(rng.randf(),.002),-.5),lerpf(.12,.32,bank))
 				spots.append([x,z,size,rocks[rng.randi()%rocks.size()].darkened(rng.randf()*.25),rng.randf_range(.08,.4)+.14*smoothstep(1.0,2.0,d)])
 	# The lodge's footing: fieldstones set shoulder to shoulder under the
@@ -889,7 +989,7 @@ func _atmosphere_scan():
 	get_viewport().msaa_3d=Viewport.MSAA_2X
 	# A wooded valley's water is steeped in leaves: it takes the blue as well as
 	# the red, and shows olive over its shallows instead of a pool's turquoise.
-	water.material_override.set_shader_parameter('absorb',Vector3(.36,.23,.33))
+	water.material_override.set_shader_parameter('absorb',Vector3(.30,.265,.50))
 	water.material_override.set_shader_parameter('lake',4.6)
 	# Seen through, not looked at: things below swim with the surface, soften
 	# with every metre, and the depth has a colour of its own instead of black.

@@ -351,7 +351,13 @@ void fragment() {
 	vec3 refl = lin(texture(surface, clamp(uv_m, vec2(0.002), vec2(0.998))).rgb);
 	if (lake > 0.0) {
 		// Ripples too fine to draw still pull a reflection out downward.
-		float pull = 0.0055 * ruffled * ruffled * smoothstep(6.0, 45.0, eye_distance);
+		float pull = 0.0085 * mix(0.18, 1.0, ruffled * ruffled) * smoothstep(5.0, 40.0, eye_distance);
+		// Far off, ripples lie across the view in thin rows, each throwing the
+		// picture its own way: outlines fray unevenly, and calm lanes stay clear.
+		vec2 row = vec2(dot(wp.xz, normalize(vec2(-view_dir.z, view_dir.x) + 1e-5)) * 0.35, dot(wp.xz, normalize(view_dir.xz + 1e-5)) * 1.6);
+		float fray = (n(row + vec2(TIME * 0.12, TIME * 0.35)) - 0.5) + 0.6 * (n(row * 2.3 - TIME * 0.28) - 0.5);
+		uv_m += vec2(0.006, 0.013) * fray * mix(0.3, 1.0, ruffled) * smoothstep(8.0, 34.0, eye_distance);
+		refl = lin(texture(surface, clamp(uv_m, vec2(0.002), vec2(0.998))).rgb);
 		for (int i = 1; i <= 6; i++) {
 			// Away from the far bank only: above it the mirror holds no picture.
 			refl += lin(texture(surface, clamp(uv_m - vec2(0.0, pull * float(i)), vec2(0.002), vec2(0.998))).rgb);
@@ -371,6 +377,7 @@ void fragment() {
 	float lap = 0.55 + 0.45 * sin(TIME * 1.4 + dot(wp.xz, vec2(0.7, 0.45)) + 3.0 * n(drift * 0.6));
 	float breakup = smoothstep(0.35, 0.75, n(drift * 2.6 + vec2(TIME * 0.3, 0.0)) * 0.7 + n(drift * 7.1 - TIME * 0.2) * 0.3);
 	float band = 1.0 - smoothstep(0.01, 0.12 + 0.1 * lap + 0.08 * rising, thick);
+	if (lake > 0.0) breakup *= smoothstep(0.52, 0.8, n(wp.xz * 1.3 + 40.0));
 	float foam = band * breakup * lap * shore_foam * 2.0 * (swash > 0.0 ? 0.75 + 0.6 * rising : 1.0);
 	color = mix(color, vec3(0.82, 0.84, 0.82) * scene_light, clamp(foam, 0.0, 0.85));
 	float wet = (1.0 - smoothstep(0.0, shore_fade * 0.25, thick)) * (1.0 - band);

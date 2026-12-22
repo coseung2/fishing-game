@@ -25,13 +25,32 @@ uniform vec3 turned_b : source_color = vec3(0.62, 0.2, 0.05);
 uniform float gain = 1.0;
 // 1: drawn for the water's mirror camera alone, which looks up from below it.
 uniform bool mirror_only = false;
+// Tall trees in a stand drop their lowest boughs for want of light: metres of
+// bare trunk under the crown (0 leaves the scan as it is).
+uniform float pruned = 0.0;
+// For the trees that only cast shade: how much of the canopy stands open. The
+// gaps run along the light, through every crown in the way, so whole patches
+// of sun reach the floor (0: none).
+uniform float gaps = 0.0;
+varying float sky;
 varying flat vec2 own;
+varying float lift;
+varying vec3 sky_up;
 
 float rand(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+
+float patchy(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(rand(i), rand(i + vec2(1.0, 0.0)), f.x), mix(rand(i + vec2(0.0, 1.0)), rand(i + 1.0), f.x), f.y);
+}
 
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
 	own = vec2(rand(floor(root.xz * 7.0)), rand(floor(root.zx * 5.0) + 3.7));
+	lift = VERTEX.y * length(MODEL_MATRIX[1].xyz) - pruned * smoothstep(4.0, 8.0, piece_height * length(MODEL_MATRIX[1].xyz)) * (0.7 + 0.6 * own.y);
+	sky_up = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 	float along = clamp(VERTEX.y / piece_height, 0.0, 1.0);
 	float tall = piece_height * length(MODEL_MATRIX[1].xyz);
 	vec2 push = wind_sway(root, tall, TIME, stiffness) * along * along * tall * bend;
@@ -42,6 +61,12 @@ void vertex() {
 	// Sprays shiver one by one, each at its own rate.
 	float shiver = sin(TIME * (5.0 + 5.0 * fract(COLOR.b * 7.31)) + phase * 5.0) * 0.013 * gust * (0.25 + 1.2 * g) * COLOR.g;
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * vec3(push.x + shiver, bough + shiver - dot(push, push) * 0.4, push.y);
+	if (gaps > 0.0) {
+		// In the shadow pass the camera is the sun.
+		vec3 to_sun = normalize(INV_VIEW_MATRIX[2].xyz);
+		vec2 lit_at = at.xz - to_sun.xz * (at.y / max(to_sun.y, 0.2));
+		sky = patchy(lit_at * 0.33) * 0.6 + patchy(lit_at * 1.1 + 31.0) * 0.4;
+	}
 	if (mirror_only && CAMERA_POSITION_WORLD.y > 0.0) VERTEX = vec3(0.0);
 }
 
@@ -56,7 +81,12 @@ void fragment() {
 	vec2 dy = dFdy(UV * size);
 	float mip = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))) - 0.8);
 	ALPHA = c.a * (1.0 + mip * 0.2);
+	if (pruned > 0.0) ALPHA *= smoothstep(-0.5, 0.35, lift + (COLOR.b - 0.5) * 1.6);
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
+	if (gaps > 0.0) {
+		// Trunks still draw their lines across the light.
+		ALPHA *= max(1.0 - smoothstep(1.0 - gaps - 0.03, 1.0 - gaps + 0.03, sky), 1.0 - smoothstep(0.03, 0.10, COLOR.g));
+	}
 	float green = smoothstep(-0.012, 0.02, base.g - max(base.b, base.r * 0.9));
 	base *= mix(vec3(1.0), mix(tint_a, tint_b, own.x) * gain, green);
 	if (turning > 0.0) {
@@ -65,14 +95,16 @@ void fragment() {
 		base = mix(base, autumn, turn * 0.85);
 	}
 	base *= 0.84 + 0.32 * COLOR.b;
-	BACKLIGHT = base * vec3(0.9, 0.95, 0.4) * green * open;
+	BACKLIGHT = base * vec3(1.05, 1.1, 0.45) * green * mix(0.45, 1.0, open);
 	ROUGHNESS = 0.74;
 	SPECULAR = 0.2;
 	NORMAL_MAP_DEPTH = 0.6;
 	// Godot turns the normal of a back face; the crown's stays as it is.
 	if (!FRONT_FACING) NORMAL = -NORMAL;
+	// Leaves are thin: one seen from below still glows with the sky above it.
+	NORMAL = normalize(mix(NORMAL, sky_up, 0.55 * smoothstep(0.35, -0.5, dot(NORMAL, sky_up))));
 	NORMAL_MAP = texture(relief, UV).rgb;
-	ALBEDO = base * mix(0.62, 1.0, smoothstep(0.35, 0.95, open));
+	ALBEDO = base * mix(0.74, 1.0, smoothstep(0.35, 0.95, open));
 	AO = open;
 	AO_LIGHT_AFFECT = 0.2;
 	ALBEDO *= mix(1.0, 0.82, rain_wet);
