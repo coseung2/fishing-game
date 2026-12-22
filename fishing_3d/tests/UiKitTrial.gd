@@ -5,8 +5,8 @@ extends SceneTree
 ## torch switches both its lights.
 const Kit := preload("res://ui/Kit.gd")
 const Torch := preload("res://assets/Torch.gd")
-const ICONS := ["aquarium", "bag", "book", "cloud", "coin", "float", "fog", "line", "line_strong", "log", "lure", "minnow", "moon",
-	"mouse_left", "mouse_right", "overcast", "pause", "rain", "settings", "shrimp", "sound_off", "sound_on", "start", "sun", "torch", "travel", "worm"]
+const ICONS := ["aquarium", "bag", "book", "cloud", "coin", "float", "fog", "line", "line_strong", "lock", "log", "lure", "minnow", "moon",
+	"mouse_left", "mouse_right", "overcast", "pause", "rain", "settings", "shrimp", "sound_off", "sound_on", "start", "sun", "torch", "travel", "unlock", "worm"]
 var checks := 0
 var failures := 0
 

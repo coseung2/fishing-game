@@ -30,15 +30,15 @@ static func step(phase: String, bail_open: bool) -> int:
 static func line(phase: String, bail_open: bool, touch: bool) -> String:
 	var at := step(phase, bail_open)
 	var press := "화면을" if touch else "왼쪽 버튼을"
-	var bail := "화면의 베일 버튼으로" if touch else "V 키나 베일 버튼으로"
+	var bail := "화면의 릴 버튼으로" if touch else "V 키로"
 	var said := ""
 	match at:
 		1:
-			said = "%s 베일을 열어요" % bail
+			said = "%s 릴을 풀어요" % bail
 		2:
 			said = "물 쪽을 보고 %s 길게 눌렀다 떼면 던져요" % press
 		3:
-			said = "찌가 물에 닿으면 %s 베일을 닫아요" % bail
+			said = "찌가 물에 닿으면 %s 릴을 잠가요" % bail
 		4:
 			if phase == "bite":
 				said = "찌가 들어갔어요. 바로 %s 눌러 챔질해요" % press

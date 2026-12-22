@@ -93,6 +93,10 @@ const TackleSounds=preload('res://scripts/audio/TackleSounds.gd')
 var tackle_audio=AudioStreamPlayer.new()
 var spool_audio=AudioStreamPlayer.new()
 var spool=TackleSounds.new()
+## The reel's own click as it locks and unlocks (V).
+const LOCK_CLICK=preload('res://assets/audio/reel_lock.ogg')
+const UNLOCK_CLICK=preload('res://assets/audio/reel_unlock.ogg')
+var latch_audio:=AudioStreamPlayer.new()
 ## The last rod or line sound: TackleSounds.STRIKE, SNAP, REEL, DRAG or nothing.
 var tackle_news:=StringName()
 var _tackle_clips:={}
@@ -194,6 +198,8 @@ func _ready():
 	add_child(splash)
 	tackle_audio.volume_db=-8
 	add_child(tackle_audio)
+	latch_audio.volume_db=-5
+	add_child(latch_audio)
 	spool_audio.volume_db=-14
 	add_child(spool_audio)
 	add_child(audio)
@@ -622,7 +628,7 @@ func menu(next, capture_click=false):
 			status.hide()
 		'intro','pause':
 			title.text=place_title() if next=='intro' else ('낚시터 이동' if _from_sign else '잠시 쉬어 가기')
-			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 베일 버튼으로 열기 → 좌클릭을 눌렀다 떼서 던지기 → 착수 후 닫기\n입질: 좌클릭으로 챔질하고 감기 / 끌기와 터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질하고 당기기\nB 지렁이/새우     N 작은 물고기 미끼     Z 채비 바꾸기     I 가방     J 도감     O 조과 일지\nT 수족관     F 손전등     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
+			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 릴 버튼으로 릴 풀기 → 좌클릭을 눌렀다 떼서 던지기 → 착수 후 릴 잠그기\n입질: 좌클릭으로 챔질하고 감기 / 끌기와 터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질하고 당기기\nB 지렁이/새우     N 작은 물고기 미끼     Z 채비 바꾸기     I 가방     J 도감     O 조과 일지\nT 수족관     F 손전등     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
 			# The controls live in Settings; the title shows the first move only.
 			hint.hide()
 		'tank':
@@ -936,6 +942,16 @@ func _setup_bail() -> void:
 	bail_control.add_theme_font_override('font',preload('res://Gowun.ttf'))
 	var bail_box: StyleBox = Kit.skin('tin')
 	bail_control.add_theme_stylebox_override('normal',bail_box)
+	bail_control.add_theme_constant_override('icon_max_width',36)
+	bail_control.add_theme_constant_override('h_separation',10)
+	bail_control.alignment=HORIZONTAL_ALIGNMENT_LEFT
+	var cap: Control = chrome.keycap('V',14)
+	bail_control.add_child(cap)
+	cap.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	cap.offset_left=-50
+	cap.offset_right=-20
+	cap.offset_top=-14
+	cap.offset_bottom=14
 	bail_control.pressed.connect(_toggle_bail)
 	get_viewport().size_changed.connect(_layout_bail)
 	_layout_bail()
@@ -957,29 +973,25 @@ func _layout_bail() -> void:
 		bail_control.add_theme_font_size_override('font_size',roundi(clampf(14/ratio,18,46)))
 	else:
 		bail_control.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-		bail_control.offset_left=-303
+		bail_control.offset_left=-236
 		bail_control.offset_right=-36
-		bail_control.offset_top=-172
-		bail_control.offset_bottom=-96
-		bail_control.add_theme_font_size_override('font_size',18)
+		bail_control.offset_top=-152
+		bail_control.offset_bottom=-98
+		bail_control.add_theme_font_size_override('font_size',20)
 	_refresh_bail()
 
 func _refresh_bail() -> void:
-	# With the mouse locked V is the bail, so a waiting line needs no panel.
-	bail_control.visible=screen=='play' and not (pointer.mode=='locked' and not _pointer_touch and not f.bail_open and not needs_lesson() and f.phase in ['wait','bite','fight'])
+	bail_control.visible=screen=='play'
 	if not bail_control.visible: return
-	var caption: String
-	if f.phase=='flight':
-		caption='줄 풀림\n착수 뒤 닫기' if _bail_compact else '베일 열림\n줄 풀림\n착수 후 V 또는 터치로 닫기'
-	elif f.phase=='charge':
-		caption='떼면 투척\nV로 취소' if _bail_compact else '베일 열림\n떼서 던지기\nV로 취소'
-	elif f.bail_open:
-		caption='베일 열림\nV로 닫기' if _bail_compact else '베일 열림\n줄 풀림\nV 또는 터치로 닫기'
-	else:
-		caption='베일 닫힘\nV로 열기' if _bail_compact else '베일 닫힘\n감기 준비\nV 또는 터치로 열기'
+	# One plain state and its padlock, always in sight: locked, the reel winds;
+	# unlocked, the line runs out. (An angler calls the part the bail.)
+	var caption:='릴 풀림' if f.bail_open else '릴 잠김'
+	var said:=caption+(', 누르면 잠가요' if f.bail_open else ', 누르면 풀어요')
+	bail_control.icon=Kit.icon('unlock' if f.bail_open else 'lock')
+	bail_control.modulate.a=.6 if f.phase=='flight' else 1.0
 	if bail_control.text!=caption:
 		bail_control.text=caption
-		bail_control.accessibility_name=caption
+		bail_control.accessibility_name=said
 		bail_control.add_theme_color_override('font_color',Color('92ebd9') if f.bail_open else Color('fff4dd'))
 
 func _toggle_bail() -> void:
@@ -990,6 +1002,9 @@ func _toggle_bail() -> void:
 	_closed_tap=false
 	f.toggle_bail()
 	_refresh_bail()
+	if audible:
+		latch_audio.stream=UNLOCK_CLICK if f.bail_open else LOCK_CLICK
+		latch_audio.play()
 
 func _route_bail(e: InputEvent) -> bool:
 	var channel: Vector3i
@@ -1044,7 +1059,7 @@ func _show_pointer_help(capture_unavailable: bool = false) -> void:
 	elif capture_unavailable:
 		pointer_help.text='고정되지 않았어요. 끌어서 시점을 바꾸세요.'
 	else:
-		pointer_help.text='끌어서 시점 이동 / 베일을 열고 가만히 눌렀다 떼면 던지기'
+		pointer_help.text='끌어서 시점 이동 / 릴을 풀고 가만히 눌렀다 떼면 던지기'
 	_refresh_pointer_ui()
 
 func _refresh_pointer_ui() -> void:
@@ -1071,7 +1086,7 @@ func _refresh_lesson() -> void:
 func bite_pointer_hint() -> String:
 	if _tap_to_strike and pointer.down and not pointer.dragging:
 		return '지금 떼서 챔질'
-	if f.bail_open: return '챔질 후 베일을 닫고 다시 눌러 감기'
+	if f.bail_open: return '챔질 후 릴을 잠그고 다시 눌러 감기'
 	if pointer.mode!='locked' or _pointer_touch:
 		return '톡 눌러 떼고 다시 눌러 감기'
 	return '지금 눌러 감기'
@@ -1652,6 +1667,7 @@ func set_audio(enabled):
 		chime.stop()
 		tackle_audio.stop()
 		spool_audio.stop()
+		latch_audio.stop()
 	w.set_audible(enabled)
 
 # --- Places -------------------------------------------------------------------

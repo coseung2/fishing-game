@@ -76,7 +76,9 @@
     "line_strong": "a black metal spool wound with thick braided dark green-grey fishing line",
     "coin": "a small stack of three worn old brass tokens with a fish stamped on the top one",
     "mouse_left": "a cream-coloured computer mouse seen from directly above, its left button painted bright amber orange, the right button plain cream",
-    "mouse_right": "a cream-coloured computer mouse seen from directly above, its right button painted bright amber orange, the left button plain cream"
+    "mouse_right": "a cream-coloured computer mouse seen from directly above, its right button painted bright amber orange, the left button plain cream",
+    "lock": "a small old solid brass padlock, firmly locked, its steel shackle pushed fully down into the body, seen straight from the front",
+    "unlock": "a small old solid brass padlock, open and unlocked, its steel shackle raised high and swung out to one side with a wide gap above the body, seen straight from the front"
   },
   "back_magenta": "The background is a perfectly flat, evenly lit, saturated pure magenta screen (#FF00FF) with no shadow on it. No text, no letters, no numbers, no watermark.",
   "magenta": [
@@ -89,6 +91,8 @@
     "sun": 12,
     "worm": 12,
     "paper": 14,
-    "board": 21
+    "board": 21,
+    "lock": 12,
+    "unlock": 12
   }
 }

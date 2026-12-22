@@ -22,7 +22,7 @@ var beginner=true
 var held=false
 # The spinning bail is local tackle state, not a drag setting or a save field.
 var bail_open:=false
-const OPEN_BAIL_HINT='베일이 닫혀 있어요. V 키나 베일 버튼으로 열고 던지세요'
+const OPEN_BAIL_HINT='릴이 잠겨 있어요. V 키나 릴 버튼으로 풀고 던지세요'
 # Keep B's last ordinary selection while the separate N option is equipped.
 var minnow_equipped:=false
 var pulling:=false
@@ -288,7 +288,7 @@ func toggle_bail() -> void:
 	tech.winding=false
 	tech.grip=0.0
 	if phase=='charge':
-		cancel('베일을 닫아 투척을 취소했어요')
+		cancel('릴을 잠가 투척을 취소했어요')
 
 ## What the catch log keeps of this catch: the fish, its name and length, and
 ## where and how it was caught. The spot is kept only where the place reads

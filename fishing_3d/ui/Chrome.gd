@@ -167,7 +167,7 @@ func _build_title() -> void:
 	_first_step.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	_first_step.add_child(keycap('V'))
 	var open:=caption(19)
-	open.text='베일 열기'
+	open.text='릴 풀기'
 	_first_step.add_child(open)
 	var then:=caption(19,GOLD)
 	then.text='  →  '
