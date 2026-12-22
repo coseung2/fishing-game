@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: (?m)^Cast line: 47 checks, 0 failures$
+## CI: (?m)^Cast line: 51 checks, 0 failures$
 ## Opt-in exact Lake trial. --headless --audio-driver Dummy --script tests/CastLineTrial.gd
 ## Use throwaway HOME/XDG paths; no engine settings, user records or force-selected fish.
 const LAKE := preload("res://Lake.tscn")
@@ -193,6 +193,25 @@ func exercise_cancels() -> void:
 	check(lake.f.phase == "idle" and not lake.gear.line.visible and lake.ring_at == previous_ring and lake.ring_time > 0.65,
 		"late mouse release cannot resurrect flight or splash")
 
+## Shift with the press winds up to 130%; without it a hold stops at 100%.
+func exercise_power() -> void:
+	for strong in [false, true]:
+		key(KEY_R)
+		await tick()
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = true
+		e.shift_pressed = strong
+		root.push_input(e, true)
+		for i in 140: await tick()
+		var most := 1.3 if strong else 1.0
+		check(lake.f.phase == "charge" and is_equal_approx(lake.f.power, most), "a held cast stops at %d%%" % roundi(most * 100))
+		mouse(false)
+		var thrown: Vector3 = (lake.f.target - lake.f.cast_from) * Vector3(1, 0, 1)
+		check(lake.f.phase == "flight" and is_equal_approx(thrown.length(), 14.0 + 12.0 * most), "and flies as far as it says")
+		key(KEY_Q)
+		await tick()
+
 func exercise_endpoint_edges() -> void:
 	# Direct visual-helper inputs only for exact degenerate points, not a seeded cast.
 	var gear = lake.gear
@@ -279,6 +298,7 @@ func run() -> void:
 	await exercise_cast(1, 92146, "short cast")
 	await exercise_cast(81, 48123, "full cast")
 	await exercise_cancels()
+	await exercise_power()
 	exercise_endpoint_edges()
 	exercise_roller()
 	var old_swell: float = lake.w.swell
@@ -293,7 +313,7 @@ func run() -> void:
 	check(lake.records.is_empty() and not FileAccess.file_exists(lake.save_path), "no journal written by the trial")
 	lake.free()
 	check(DirAccess.remove_absolute(folder) == OK, "empty isolated profile removed")
-	if checks != 47:
+	if checks != 51:
 		failures += 1
 		printerr("CAST_LINE_FAIL: incomplete exercise")
 	print("Cast line: %d checks, %d failures" % [checks, failures])

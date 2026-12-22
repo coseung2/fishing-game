@@ -40,6 +40,10 @@ var _managed_cast:=false
 var _free_bait:=false
 var _cast_loadout:=ShopCatalog.free_loadout()
 var power=0.0
+## Held with Shift, a cast winds up past the full swing: 1.0 is 100%.
+const POWER_CAST := 1.3
+var power_cast:=false
+func power_limit() -> float: return POWER_CAST if power_cast else 1.0
 var initial=0.0
 ## Optional wallet adapter. Legacy callers still pick bait the old way and
 ## use the starter line. Only accepted launches may ask the wallet to spend.
@@ -418,7 +422,7 @@ func _measure_line(dt:float,eye:Transform3D,tip:Vector3):
 func tick(dt,player,tip=null):
 	timer+=dt
 	match phase:
-		'charge': power=minf(timer/1.35,1)
+		'charge': power=minf(timer/1.35,power_limit())
 		'flight':
 			if timer<=RELEASE_S and tip!=null: start=tip
 			var t=flown()

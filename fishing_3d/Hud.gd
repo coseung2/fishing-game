@@ -136,22 +136,31 @@ func _draw():
 			else: mouse(bottom,SEA)
 		return
 	if phase=='charge':
-		# A ring round the aim point fills clockwise; full, it turns gold and
-		# thickens. The distance is written under it.
-		var full: bool=f.power>=1.0
-		var ring:=46.0
-		draw_arc(c,ring,0,TAU,96,Color(DARK,.62),15,true)
-		draw_arc(c,ring,0,TAU,96,Color(WHITE,.16),9,true)
+		# A ring at the foot of the screen fills clockwise, the percent inside
+		# it. A power cast (Shift) has room to 130%, past a notch at 100.
+		var limit: float=f.power_limit()
+		var at:=Vector2(c.x,size.y-84)
+		var ring:=50.0
+		var top:=-PI*.5
+		var usual:=top+TAU/limit
+		var end: float=top+TAU*f.power/limit
+		draw_circle(at,ring,Color(DARK,.38),true,-1,true)
+		draw_arc(at,ring,0,TAU,96,Color(DARK,.66),16,true)
+		draw_arc(at,ring,0,TAU,96,Color(WHITE,.17),10,true)
+		if limit>1.0: draw_arc(at,ring,usual,top+TAU,48,Color(RED,.40),10,true)
+		var full: bool=f.power>=limit
 		if f.power>0:
-			var end: float=-PI*.5+TAU*f.power
-			var tone:=SUN if full else WHITE
-			draw_arc(c,ring,-PI*.5,end,96,tone,11 if full else 9,true)
+			var tone:=SUN if full and limit<=1.0 else WHITE
+			draw_arc(at,ring,top,minf(end,usual),96,tone,10,true)
+			if f.power>1.0: draw_arc(at,ring,usual,end,48,RED,10,true)
 			if not full:
-				for a in [-PI*.5,end]: draw_circle(c+Vector2.from_angle(a)*ring,4.5,tone,true,-1,true)
-		var far:='%.1f m'%(14+12*f.power)
-		var wide:=FONT.get_string_size(far,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x
-		draw_string_outline(FONT,c+Vector2(-wide*.5,ring+32),far,HORIZONTAL_ALIGNMENT_LEFT,-1,20,6,DARK)
-		draw_string(FONT,c+Vector2(-wide*.5,ring+32),far,HORIZONTAL_ALIGNMENT_LEFT,-1,20,WHITE)
+				draw_circle(at+Vector2.from_angle(top)*ring,5,tone,true,-1,true)
+				draw_circle(at+Vector2.from_angle(end)*ring,5,RED if f.power>1.0 else tone,true,-1,true)
+		if limit>1.0:
+			var way:=Vector2.from_angle(usual)
+			line(at+way*(ring-10),at+way*(ring+10),WHITE,2.5)
+		text(at-Vector2(0,5),'%d%%'%roundi(f.power*100),24)
+		text(at+Vector2(0,18),'%.1f m'%(14+12*f.power),14)
 		return
 	if phase=='fight': tension_bar(f.state.tension,f.line_limit(),t,lesson)
 	if not teach: return
