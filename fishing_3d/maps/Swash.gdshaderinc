@@ -8,7 +8,7 @@
 // SWASH_* free.
 //
 // MapBase.swash_at is the same rise in GDScript, built from the same SWASH_*
-// constants. The web gate (ci/godot_web_gate.py) fails if the two sets of
+// constants. The CI gate (ci/godot_gate.py) fails if the two sets of
 // constants differ, so change a number on both sides together.
 //
 // It runs on swell_time, the place's own clock (MapBase sets it every frame

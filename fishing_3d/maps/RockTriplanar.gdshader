@@ -1,23 +1,17 @@
+// renderer: forward_plus
 shader_type spatial;
 
-// Stationary, world-meter projections shared by both renderers. Only Jeju
+// Stationary, world-meter projections, Forward+ only. Only Jeju
 // instantiates this material. Neither mesh UVs nor baked vertex tint are used.
 uniform sampler2D rock_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_aor : filter_linear_mipmap_anisotropic, repeat_enable; // linear R=AO, G=roughness, B=0
 uniform float grain_metres : hint_range(0.05, 4.0) = 0.54;
 uniform float relief_strength : hint_range(0.0, 1.5) = 0.78;
-#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
 uniform float large_metres : hint_range(0.5, 8.0) = 3.7;
 uniform float large_mix : hint_range(0.0, 0.6) = 0.29;
 instance uniform float water_level = -1000.0;
 instance uniform float wet_reach = 0.25;
-#else
-// Compatibility does not support per-instance shader uniforms. Bind the
-// actual sea level on this place's material (other users default to dry).
-uniform float water_level = -1000.0;
-uniform float wet_reach = 0.25;
-#endif
 
 varying vec3 rock_world_position;
 varying vec3 rock_world_normal;
@@ -56,7 +50,6 @@ void fragment() {
 	vec3 n = normalize(rock_world_normal);
 	vec3 albedo, slope; vec2 aor;
 	project_rock(rock_world_position / grain_metres, n, albedo, aor, slope);
-#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
 	// A second, oblique frame gives metre-scale variation without repeating
 	// the same seam/grain direction. Columns form an orthonormal world basis.
 	mat3 frame = mat3(vec3(2.0,14.0,-5.0)/15.0, vec3(-10.0,5.0,10.0)/15.0, vec3(11.0,2.0,10.0)/15.0);
@@ -65,7 +58,6 @@ void fragment() {
 	albedo = mix(albedo, broad_albedo, large_mix);
 	aor = mix(aor, broad_aor, large_mix);
 	slope = mix(slope, frame*broad_slope, large_mix);
-#endif
 	// A flat normal map returns the original geometric normal exactly. Dry
 	// cliff faces never read a height ramp. Only genuine water contact wets
 	// the pores; the upper limit is the instance's physical splash reach.
@@ -73,9 +65,7 @@ void fragment() {
 	float pore = clamp((1.0 - aor.r)*4.0, 0.0, 1.0);
 	float fringe = max(0.001, wet_reach*mix(0.32, 1.0, pore));
 	float water = 1.0 - smoothstep(0.0, fringe, rock_world_position.y - water_level);
-	// Compatibility lights in sRGB; preserve comparable wet attenuation.
-	float wet_tint = OUTPUT_IS_SRGB ? 0.839 : 0.68;
-	ALBEDO = albedo*mix(1.0, wet_tint, water);
+	ALBEDO = albedo*mix(1.0, 0.68, water);
 	AO = aor.r;
 	AO_LIGHT_AFFECT = 0.22;
 	float dry = clamp(mix(0.80, aor.g, 0.85), 0.52, 1.0);

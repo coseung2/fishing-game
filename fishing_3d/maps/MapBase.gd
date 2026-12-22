@@ -211,9 +211,26 @@ func _look_paint(hex:String,rough:=-1.0,metal:=-1.0):
 	elif metal>0.0: m.metallic=metal
 	return m
 
+## Photoreal tier: plain pigment finishes get world-scale relief, dust and
+## grime so painted scenery and props read as made surfaces, not clay.
+func finish_material(hex, rough := .7, metal := 0.0):
+	var c := Color(hex)
+	var kind := 0
+	if metal >= .45: kind = 2
+	elif rough >= .76 and c.r > c.b * 1.35 and c.g > c.b * 1.10: kind = 1
+	var m := ShaderMaterial.new()
+	m.shader = preload('res://maps/photoreal/FinishWear.gdshader')
+	m.set_shader_parameter('pigment', c)
+	m.set_shader_parameter('finish_roughness', rough)
+	m.set_shader_parameter('finish_metal', metal)
+	m.set_shader_parameter('finish_kind', kind)
+	return m
+
 func material(hex):
 	if not mats.has(hex) and _look_paint(hex)!=null:
 		mats[hex]=_look_paint(hex)
+	if not mats.has(hex) and scanned and hex != 'ffcf80':
+		mats[hex] = finish_material(hex, .83, 0.0)
 	if not mats.has(hex):
 		var m = StandardMaterial3D.new()
 		m.albedo_color = Color(hex)
@@ -341,12 +358,14 @@ func paint(hex,rough:=.7,metal:=0.0):
 		var scanned_paint=_look_paint(hex,rough,metal)
 		if scanned_paint!=null: mats[key]=scanned_paint
 	if not mats.has(key):
-		var m=StandardMaterial3D.new()
-		m.albedo_color=Color(hex)
-		m.roughness=rough
-		m.metallic=metal
-		mats[key]=m
+		mats[key]=finish_material(hex,rough,metal) if scanned else _flat_paint(hex,rough,metal)
 	return mats[key]
+func _flat_paint(hex,rough,metal):
+	var m=StandardMaterial3D.new()
+	m.albedo_color=Color(hex)
+	m.roughness=rough
+	m.metallic=metal
+	return m
 func glow(hex,energy:=1.0):
 	var key='glow:%s:%.2f'%[hex,energy]
 	if not mats.has(key):
@@ -434,11 +453,15 @@ func ground(cells:int,step:float,diffuse:Texture2D,normal:Texture2D,uv:=.25,ao_s
 			var ao=lerpf(1.0,open/dirs.size(),ao_strength)
 			var c:Color=ground_color(x,z)
 			st.set_color(Color(c.r*ao,c.g*ao,c.b*ao,c.a))
+			# Smooth normal from the height field: faceted per-triangle normals
+			# showed as bands across the bank and the trodden trail.
+			var hx=(hs[j*row+mini(i+1,cells)]-hs[j*row+maxi(i-1,0)])/maxf(1.0,float(mini(i+1,cells)-maxi(i-1,0))*step)
+			var hz=(hs[mini(j+1,cells)*row+i]-hs[maxi(j-1,0)*row+i])/maxf(1.0,float(mini(j+1,cells)-maxi(j-1,0))*step)
+			st.set_normal(Vector3(-hx,1.0,-hz).normalized())
 			st.add_vertex(Vector3(x,h0,z))
 			if i>0 and j>0:
 				var t=j*row+i
 				for v in [t-row-1,t-row,t,t-row-1,t,t-1]: st.add_index(v)
-	st.generate_normals()
 	var mat=StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo=true
 	mat.vertex_color_is_srgb=true
@@ -706,10 +729,10 @@ func seated(poses:Array,amount:=.16)->Array:
 ## Keys: vfog (volumetric density, 0 off), vfog_length, haze (scales depth fog).
 func _photoreal_air(env:Environment,o:Dictionary):
 	env.ssao_enabled=true
-	env.ssao_radius=2.0
-	env.ssao_intensity=2.6
+	env.ssao_radius=.68
+	env.ssao_intensity=1.85
 	env.ssao_light_affect=.25
-	env.ssao_power=1.5
+	env.ssao_power=1.25
 	env.ssao_detail=.7
 	env.ssil_enabled=true
 	env.ssil_radius=4.0
@@ -730,7 +753,7 @@ func _photoreal_air(env:Environment,o:Dictionary):
 	# Real daylight: the sky fills far less than the sun lights, so faces
 	# away from the sun fall into shade and shadows read. The web keeps its
 	# brighter, flatter fill.
-	env.ambient_light_energy*=o.get('fill',.42)
+	env.ambient_light_energy*=o.get('fill',.53)
 	sun.light_energy*=1.45
 	# Keep the map's film curve; the screen-space passes already deepen it.
 	env.adjustment_enabled=true
@@ -758,8 +781,13 @@ func _photoreal_air(env:Environment,o:Dictionary):
 	sun.light_angular_distance=.3
 	sun.light_volumetric_fog_energy=1.2
 	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_max_distance=160
-	sun.shadow_blur=1.0
+	sun.directional_shadow_max_distance=72
+	sun.shadow_blur=1.05
+	# Concentrate the first cascade on hands, railings and plank joints.
+	sun.directional_shadow_split_1=.055
+	sun.directional_shadow_split_2=.17
+	sun.directional_shadow_split_3=.43
+	sun.directional_shadow_blend_splits=true
 	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
 	RenderingServer.directional_shadow_atlas_set_size(8192,true)
 	reflection.size=Vector2i(1280,720)
@@ -785,6 +813,9 @@ func scan_ground(cells:int,step:float,main_id:String,alt_id:String,uv:=.25,alt_u
 ## Billboard crowns from nature/trees.webp with thin trunks, as at the reservoir.
 ## kinds limits which of the four painted trees are used.
 func crowns(poses:Array,tint:=Vector3(.76,.86,.89),kinds:=[0,1,2,3],trunk_hex:='51362a'):
+	if scanned and ResourceLoader.exists('res://maps/photoreal/BankTrunks.gd'):
+		load('res://maps/photoreal/BankTrunks.gd').ridge(self,poses,tint,kinds)
+		return
 	var bark=CylinderMesh.new()
 	bark.bottom_radius=.021
 	bark.top_radius=.009
@@ -1071,7 +1102,7 @@ var _swell_mats:Array[ShaderMaterial]=[]
 func swell_clock()->float:
 	return _clock
 ## The swell's numbers, the same SWELL_* constants as maps/Swell.gdshaderinc
-## (ci/godot_web_gate.py checks the two match): change both together.
+## (ci/godot_gate.py checks the two match): change both together.
 const SWELL_DIR_A:=Vector2(.11,.19)
 const SWELL_DIR_B:=Vector2(-.23,.07)
 const SWELL_DIR_C:=Vector2(.05,-.29)
@@ -1115,7 +1146,7 @@ static func _s_noise(x:float,y:float)->float:
 	return lerpf(lerpf(_s_hash(ix,iy),_s_hash(ix+1.0,iy),fx),
 		lerpf(_s_hash(ix,iy+1.0),_s_hash(ix+1.0,iy+1.0),fx),fy)
 ## The swash's numbers, the same SWASH_* constants as maps/Swash.gdshaderinc
-## (ci/godot_web_gate.py checks the two match): change both together.
+## (ci/godot_gate.py checks the two match): change both together.
 const SWASH_WAVE:=Vector4(5.0,.09,1.3,.35)
 const SWASH_SET:=Vector2(.45,.23)
 ## How far the water's edge rises and falls at this place, in metres (the
@@ -1149,12 +1180,17 @@ func blade_clump(list:Array,x:float,y:float,z:float,rng:RandomNumberGenerator,ro
 
 ## Wind-bent reeds and grass (Blade.gdshader) in place of stiff blades.
 func reeds(poses:Array,hex:='908147',tip:='c4b673',width:=.026,stiffness:=1.0):
-	var blade=CylinderMesh.new()
-	blade.radial_segments=3
-	blade.rings=2
-	blade.top_radius=0
-	blade.bottom_radius=width
-	blade.height=1
+	var blade
+	# Photoreal tier: a modelled tuft of arching, folded leaves (maps/photoreal).
+	var wetland=load('res://maps/photoreal/Wetland.gd') if scanned else null
+	if wetland!=null: blade=wetland.blade(width)
+	else:
+		blade=CylinderMesh.new()
+		blade.radial_segments=3
+		blade.rings=2
+		blade.top_radius=0
+		blade.bottom_radius=width
+		blade.height=1
 	var node=batch(blade,poses,windy(shaded('res://maps/Blade.gdshader',{'color':Color(hex),'tip_color':Color(tip),'stiffness':stiffness})))
 	node.extra_cull_margin=1.0
 	return node
@@ -1803,6 +1839,10 @@ func waterside_kit()->void:
 			placed+=1
 			if not kit_keep(row[0],at,s): continue
 			poses.append(Transform3D(b,Vector3(at.x,drawn_height(at.x,at.y)-.06,at.y))*m[1])
+		var wetland=kit._wetland()
+		if wetland!=null and wetland.has(row[0]):
+			wetland.batch_cover(self,row[0],poses,float(spec.get('cover_range',140.0)))
+			continue
 		var node=batch(m[0],poses,null)
 		node.visibility_range_end=float(spec.get('cover_range',140.0))
 		node.visibility_range_end_margin=10.0

@@ -1,7 +1,6 @@
 extends SceneTree
-## CI: (?m)^Pointer UX: 19 checks, 0 failures$
-## Lake-level regression without browser lock assumptions. Browser checks separately
-## prove trusted re-lock, sandbox denial, and real touch events.
+## CI: (?m)^Pointer UX: 17 checks, 0 failures$
+## Lake-level pointer regression for captured and unlocked (drag) play.
 var checks := 0
 var failures := 0
 
@@ -47,28 +46,18 @@ func run() -> void:
 	check(lake.bite_pointer_hint()=='지금 눌러 감기','Locked bite keeps press-and-hold cue')
 	lake.pointer.mode='drag'
 	var center:=Vector2(615,340)
-	# Offer the Web-only button on native, then use the real Tab and world routes.
-	# No intervening frame: hiding the control while held must not be required.
-	lake.pointer_relock.show()
-	var tab:=InputEventKey.new()
-	tab.keycode=KEY_TAB
-	tab.pressed=true
-	lake._input(tab)
-	check(lake.pointer_relock.has_focus(),'Tab explicitly focuses the offered re-lock button')
 	var offset:=Vector2(32,10)
 	lake._input(click(true,center))
 	lake._input(move(center+offset,offset))
+	lake._input(move(center+offset,offset))
 	lake._input(click(false,center+offset))
-	check(not lake.pointer_relock.has_focus() and lake.f.phase=='idle' and not lake.f.held,'A same-frame look drag returns focus without casting')
-	lake._input(tab)
-	check(lake.pointer_relock.has_focus(),'Tab can intentionally choose re-lock again')
+	check(lake.f.phase=='idle' and not lake.f.held,'A same-frame look drag never casts')
 	var zoom:=click(true,center)
 	zoom.button_index=MOUSE_BUTTON_RIGHT
 	lake._input(zoom)
-	check(lake.p.zoom and not lake.pointer_relock.has_focus(),'Zoom returns focus even when the button stays visible')
+	check(lake.p.zoom,'Right button zooms while dragging is unlocked')
 	zoom.pressed=false
 	lake._input(zoom)
-	lake.pointer_relock.hide()
 	bite(lake)
 	check('톡 눌러 떼고' in lake.bite_pointer_hint(),'Unlocked bite explains the two gestures')
 	lake._input(click(true,center))

@@ -1,7 +1,7 @@
 extends SceneTree
 ## The four screens of the UI, drawn by the game itself in a 960x720 window
 ## (a 1280x960 canvas): title, place cards, play at rest and a bite.
-## godot --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy --path . --script tools/ui/ui_preview.gd ++ <out_dir> [method]
+## godot --rendering-method forward_plus --rendering-driver vulkan --audio-driver Dummy --path . --script tools/ui/ui_preview.gd ++ <out_dir> [method]
 ## Needs a window (CI runs it under xvfb). Saves ui_<screen>_<method>.png and
 ## prints UI_PREVIEW 8 screens OK. Uses a throwaway save folder, never the real save.
 ## Then the input check: a bite during the first lesson and one after it, each struck
@@ -27,7 +27,7 @@ func _run() -> void:
 		quit(2)
 		return
 	var out := args[0]
-	var method := args[1] if args.size() > 1 else str(ProjectSettings.get_setting("rendering/renderer/rendering_method", "gl_compatibility"))
+	var method := args[1] if args.size() > 1 else str(ProjectSettings.get_setting("rendering/renderer/rendering_method", "forward_plus"))
 	DirAccess.make_dir_recursive_absolute(out)
 	root.size = WINDOW
 	var folder := "user://ui-preview-%d" % Time.get_ticks_usec()

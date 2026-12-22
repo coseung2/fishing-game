@@ -16,6 +16,15 @@ const LEDGE:=.9
 const SHELF:=Vector3(17.6,.3,-.4)
 const TURTLE_ROCK:=Vector3(11.0,0,-16.0)
 const CAMP_Z:=6.0
+## Photoreal tier: 2K scans for the camp's and canoes' repeated flat wood
+## colours (merged into look.paint in _ready; the look has no paint keys and
+## the web tier keeps its flat colours).
+const PAINTS={
+	'432e27':{'scan':'old_wood_floor','scale':.5,'tint':.22,'rough':.9},
+	'4c3528':{'scan':'old_wood_floor','scale':.5,'tint':.24,'rough':.9},
+	'51362a':{'scan':'old_wood_floor','scale':.5,'tint':.26,'rough':.9},
+	'704d3b':{'scan':'weathered_brown_planks','scale':.45,'tint':.28,'rough':.86},
+}
 
 func _init():
 	super()
@@ -98,6 +107,7 @@ func ambience()->Dictionary:
 		'birds_stream':'res://maps/audio/jungle.ogg','shore_stream':'res://maps/audio/riffle.ogg'}
 
 func _ready():
+	Props.bind_place(self,PAINTS)
 	_seed_construction(52817)
 	# The dry-season trade wind blows down the river in the afternoon.
 	set_wind(Vector2(-.3,1.0),.35)
@@ -125,6 +135,7 @@ func _ready():
 	ridges(Vector3(0,0,0),310,-PI,PI,38,'5c7457',.4,180,11.0)
 	life()
 	waterside_kit()
+	Props.release()
 
 ## The ground alone, so the kit sheet (tools/scenery/place_kit_preview.gd)
 ## can build it without the rest of the place.
@@ -223,6 +234,11 @@ func pedral():
 		churn.size=Vector2(w+2.2,4.5)
 		var ch=draw_mesh(self,churn,Vector3(cxz,.03,FALL_Z+3.6),shaded('res://maps/Stream.gdshader',{'speed':.7,'foam':.9,'opacity':.78,'stretch':Vector2(3,2.5)}))
 		ch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if scanned:
+			# Photoreal tier: lit spray volume, kept off the water surface.
+			load('res://maps/photoreal/MistVolumes.gd').add(self, Vector3(cxz, 1.7, FALL_Z + 2.4), Vector3(w + 2.5, 2.6, 3.2),
+				{'density': .5, 'scale': .4, 'drift': Vector3(.03, .4, .05), 'tint': Color('f2f6f2'), 'pool': .5, 'edge': .6, 'glow': .8}, true)
+			continue
 		var spray=QuadMesh.new()
 		spray.size=Vector2(w+2,2.2)
 		var sp=draw_mesh(self,spray,Vector3(cxz,.9,FALL_Z+2.4),shaded('res://maps/Mist.gdshader',{'density':.42,'scale':.3,'drift':Vector2(.03,-.4),'tint':Color('f2f6f2')}))
@@ -389,7 +405,11 @@ func beach_camp():
 	light.omni_range=4
 	light.position=fire+Vector3(0,.5,0)
 	add_child(light)
-	for i in 3:
+	if scanned:
+		# Photoreal tier: a rising column of smoke as volume, thinning upward.
+		load('res://maps/photoreal/MistVolumes.gd').add(self, fire + Vector3(.6, 3.6, -.6), Vector3(2.2, 6.0, 2.2),
+			{'density': .35, 'scale': .6, 'drift': Vector3(.08, .6, -.04), 'tint': Color('cfcfca'), 'pool': .2, 'edge': .8, 'glow': .2}, true)
+	for i in (0 if scanned else 3):
 		var smoke=QuadMesh.new()
 		smoke.size=Vector2(1.4+i*.8,3)
 		var o=draw_mesh(self,smoke,fire+Vector3(i*.5,1.6+i*2.2,-i*.6),shaded('res://maps/Mist.gdshader',{'density':.3-i*.06,'scale':.5,'drift':Vector2(.05,-.5),'tint':Color('dcdcd6')}))
@@ -506,8 +526,9 @@ func forest():
 			if Vector2(x-SHELF.x,z-SHELF.z).length()<4: continue
 			grass.append(Transform3D((Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.45)).scaled(Vector3.ONE*_build_randf_range(.35,.8)),Vector3(x,height(x,z)+.1,z)))
 		reeds(grass,'6d7a3c','b9b26e',.03,1.4)
-	# Midday light falling through the canopy on the east bank.
-	for i in 5:
+	# Midday light falling through the canopy on the east bank. Photoreal
+	# tier: the sun through the volumetric fog draws real shafts instead.
+	for i in (0 if scanned else 5):
 		var shaft=QuadMesh.new()
 		shaft.size=Vector2(5,20)
 		var o=draw_mesh(self,shaft,Vector3(30+i*2,8,-14+i*8),shaded('res://maps/Shaft.gdshader',{'strength':.07,'tint':Color('fff3cf')}))
@@ -547,7 +568,10 @@ func palms():
 			fronds.append(Transform3D(b.scaled(Vector3.ONE*size),crown))
 		placed+=1
 	batch(trunk,trunks,paint('7a6c5a',.9))
-	batch(frond,fronds,frond_m)
+	if scanned:
+		load('res://maps/photoreal/BankTrunks.gd').palm(self,fronds,1.9,5.4,34,Color('2f5a1e'),Color('86a03c'))
+	else:
+		batch(frond,fronds,frond_m)
 
 ## Castanheira: a Brazil nut tree, straight and bare for most of its height,
 ## its crown spread out above the rest of the forest.

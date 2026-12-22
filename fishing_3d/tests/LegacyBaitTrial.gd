@@ -150,7 +150,7 @@ func run_case(mode: String) -> void:
 			lake.p.step(1.0/60.0,true)
 		key(KEY_E)
 		var ui: Node=lake.station_shop
-		check(lake.screen=="shop" and ui.get("_summary").text=="무료 새우 미끼 · 기본 낚싯줄",
+		check(lake.screen=="shop" and ui.get("_summary").text=="무료 새우 미끼 (기본 낚싯줄)",
 			"actual counter did not show the active ordinary shrimp")
 		check(lake.ui.find_child("BuyShrimp",true,false).disabled and before==fingerprints(profile),
 			"ordinary visit enabled purchases or changed profile files")

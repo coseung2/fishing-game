@@ -83,6 +83,10 @@ func ambience()->Dictionary:
 		'birds_stream':'res://maps/audio/gulls.ogg','shore_stream':'res://maps/audio/lapping.ogg'}
 
 func _ready():
+	# Photoreal tier: the place's look.paint/surface already cover the quay,
+	# shed and boats; binding the place lets the shared props use its paint
+	# keys and the prop scans for the flat metal they add.
+	Props.bind_place(self)
 	_seed_construction(31337)
 	set_wind(Vector2(-.6,.8),.75)
 	terrain()
@@ -110,6 +114,7 @@ func _ready():
 	life()
 	waterside_kit()
 	_lay_beach_grass()
+	Props.release()
 
 ## The ground, on its own so the kit sheet (tools/scenery/place_kit_preview.gd)
 ## can lay it as the game does.
@@ -224,11 +229,16 @@ func breakwater():
 		top.size=Vector3(4.6,.022,length)
 		draw_mesh(self,top,Vector3(.4,DECK+.011,mid),deck)
 	slab(Transform3D(Basis(),Vector3(-2.25,DECK+.55,mid)),Vector3(.9,1.3,length),concrete)
-	# Ramp up from the quay.
-	var ramp_len=8.0
-	var rise=DECK-1.2
-	var tilt=atan(rise/ramp_len)
-	slab(Transform3D(Basis(Vector3.RIGHT,tilt),Vector3(.4,1.2+rise*.5-.1,ROOT_Z+ramp_len*.5+.6)),Vector3(4.6,.2,ramp_len/cos(tilt)),deck)
+	# Fit the walkable top from the quay to the end of the deck. The
+	# old 0.6 m seam let a capsule fall under the deck on its way up.
+	var deck_top:=Vector3(.4,DECK,ROOT_Z)
+	var quay_z:=ROOT_Z+8.6
+	var quay_top:=Vector3(.4,drawn_height(.4,quay_z),quay_z)
+	var run:=quay_top-deck_top
+	var along:=run.normalized()
+	var up:=along.cross(Vector3.RIGHT)
+	var basis:=Basis(Vector3.RIGHT,up,along)
+	slab(Transform3D(basis,(deck_top+quay_top)*.5-up*.1),Vector3(4.6,.2,run.length()+.16),deck)
 	# Bollards, a safety rail on the harbour edge and painted access steps.
 	var post=CylinderMesh.new()
 	post.top_radius=.03

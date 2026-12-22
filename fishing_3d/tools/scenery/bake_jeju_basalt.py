@@ -106,10 +106,9 @@ def synthesize(tiles):
 
 def bake(src, project):
     acc = synthesize(read_tiles(src))
-    for n, out in [(2048,'assets/photoreal/jeju'),(1024,'assets/materials/jeju')]:
-        # Explicit box filter: linear albedo, direction vectors and scalar
-        # channels are averaged separately; normals are renormalized below.
-        tier = acc if n == SIZE else .25*(acc[::2,::2]+acc[1::2,::2]+acc[::2,1::2]+acc[1::2,1::2])
+    # Desktop (Forward+) only: one 2K tier.
+    for n, out in [(2048,'assets/photoreal/jeju')]:
+        tier = acc
         d = project/out; d.mkdir(parents=True, exist_ok=True)
         aor = np.zeros((n,n,3),np.float32); aor[:,:,:2] = tier[:,:,6:8]
         for name, data in [('albedo',srgb(np.clip(tier[:,:,:3],0,1))),

@@ -72,7 +72,7 @@ static func summary(book: CatchLog, catalog: Array) -> PackedStringArray:
 		for field in seen:
 			if _shown(field):
 				known += seen[field].size()
-		out.append("%s · 최고 %.1fcm · 알아낸 조건 %d가지" % [_name(catalog, species_id), float(top.cm), known])
+		out.append("%s (최고 %.1fcm, 알아낸 조건 %d가지)" % [_name(catalog, species_id), float(top.cm), known])
 	if out.is_empty():
 		out.append(EMPTY)
 	return out
@@ -88,7 +88,7 @@ static func records(book: CatchLog, catalog: Array, species_id: String) -> Packe
 		return out
 	var line := "개인 최고 %.1fcm" % float(top.cm)
 	if top.has("place"):
-		line += " · " + word("place", top.place)
+		line += " (%s)" % word("place", top.place)
 	out.append(line)
 	var here := book.places_for(species_id)
 	var places := here.keys()
@@ -101,7 +101,7 @@ static func records(book: CatchLog, catalog: Array, species_id: String) -> Packe
 
 ## The conditions one fish was caught under, one line per kind of condition
 ## the page can name, in the order the log keeps them, as "채비: a, b" so the
-## label stands apart from names that hold " · " themselves.
+## label stands apart from names that hold commas or labels themselves.
 static func learned(book: CatchLog, species_id: String) -> PackedStringArray:
 	var out := PackedStringArray()
 	var seen := book.learned(species_id)

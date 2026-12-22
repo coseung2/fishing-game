@@ -14,6 +14,8 @@ const AMBER=Color('d68917')
 const DARK=Color('07181d')
 const CREAM=Color('fff4dd')
 const GOLD=Color('ffd38c')
+const LESSON_WIDTH := 1040.0
+const LESSON_BAIL_GAP := 16.0
 
 var game
 ## The place cards are open on the title screen (the pause screen always shows them).
@@ -593,7 +595,7 @@ func _process(_dt:float) -> void:
 		if chip.visible:
 			var now:=_bait_now()
 			var rig:String=str(Rigs.info(game.f.rig).get('title',''))
-			var said:String=now[1] if now[0]=='lure' or rig=='' else '%s  ·  %s' % [now[1],rig]
+			var said:String=now[1] if now[0]=='lure' or rig=='' else '%s  %s' % [now[1],rig]
 			if said!=_chip_said:
 				_chip_said=said
 				_chip_text.text=said
@@ -616,12 +618,25 @@ func _place_status(status:Label, top:float) -> void:
 			status.anchor_top=top
 			status.anchor_bottom=top+_status_span
 
-## The first lesson sits low in the middle, where the next move is made; it
-## goes up out of the way while a fish is on or the sign's words show.
+## The first lesson sits low in the middle, where the next move is made.
+## Keep its backing out of the bail button without changing the hit target.
 func _place_lesson(phase:String) -> void:
 	var lesson:Label=game.lesson
 	if lesson==null: return
 	var up: bool=phase in ['bite','fight'] or (game.sign_prompt!=null and game.sign_prompt.visible)
+	var canvas:=get_viewport_rect().size
+	var low_y:=canvas.y-160.0
+	var width:=minf(LESSON_WIDTH,canvas.x-2.0*LESSON_BAIL_GAP)
+	var bail:Control=game.bail_control
+	if not up and lesson.visible and bail.is_visible_in_tree():
+		var bounds:=bail.get_global_rect()
+		var available:=2.0*(bounds.position.x-LESSON_BAIL_GAP-canvas.x*.5)
+		if available<width and low_y<bounds.end.y and low_y+44.0>bounds.position.y:
+			# Include margins and the text outline. If it cannot fit beside the
+			# bail button, keep the original width and vertical placement.
+			var needed:=ceilf(lesson.get_minimum_size().x)+8.0
+			if needed<=available:
+				width=minf(width,needed)
 	var top:=.17 if up else 1.0
 	if not is_equal_approx(lesson.anchor_top,top):
 		if top>lesson.anchor_top:
@@ -632,24 +647,29 @@ func _place_lesson(phase:String) -> void:
 			lesson.anchor_bottom=top
 		lesson.offset_top=0.0 if up else -160.0
 		lesson.offset_bottom=lesson.offset_top+44.0
+	# Both edges follow the centre at a live window resize.
+	if not is_equal_approx(lesson.anchor_right,.5):
+		lesson.anchor_right=.5
+	if not is_equal_approx(lesson.offset_left,-width*.5) or not is_equal_approx(lesson.offset_right,width*.5):
+		lesson.offset_left=-width*.5
+		lesson.offset_right=width*.5
 
 ## Shows what fits the screen the game is on.
 func refresh() -> void:
 	if game==null: return
 	var screen:String=game.screen
-	var points_title: bool=is_instance_valid(game._points_intro) and game._points_intro.visible
-	var front: bool=screen in ['intro','pause'] and not points_title
+	var front: bool=screen in ['intro','pause']
 	if screen!='intro': travel_open=false
 	if not front: settings_open=false
 	var cards: bool=screen=='pause' or travel_open
 	_left_shade.visible=front
 	_bottom_shade.visible=front
-	var hero: bool=screen=='intro' and not cards and not settings_open and not points_title
+	var hero: bool=screen=='intro' and not cards and not settings_open
 	_subtitle.visible=hero
 	start_button.visible=hero
 	_first_step.visible=hero
 	if hero:
-		_subtitle.text='물빛 산책   ·   '+str(MapCatalog.find(game.map_id).get('region',''))
+		_subtitle.text='물빛 산책   '+str(MapCatalog.find(game.map_id).get('region',''))
 	bar.visible=front
 	settings.visible=front and settings_open
 	if settings.visible:

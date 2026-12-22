@@ -1,6 +1,6 @@
 # 실사화 데스크톱 전용 스캔
 
-Poly Haven CC0 2K 원본(JPG)을 저장소 밖 `~/Sanbit-originals/photoreal`에 두고, 이 폴더에는 같은 해상도 WebP만 추적한다. 웹 프리셋 세 개는 `assets/photoreal/*`을 내보내지 않는다. 런타임에서는 `maps/Fidelity.gd`가 Forward+일 때만 불러온다.
+Poly Haven CC0 2K 원본(JPG)을 저장소 밖 `~/Sanbit-originals/photoreal`에 두고, 이 폴더에는 같은 해상도 WebP만 추적한다. 런타임에서는 `maps/Fidelity.gd`가 Forward+일 때만 불러온다.
 
 원본 URL은 `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/<id>/<파일>`이다. `<id>`는 파일 이름에서 `_diff`·`_diffuse`·`_nor_gl`·`_arm` 앞부분이다.
 

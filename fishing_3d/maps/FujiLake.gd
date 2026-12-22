@@ -18,6 +18,20 @@ const ISLAND_CLEAR:=9.0
 const TORII_CLEAR:=3.0
 ## Half the width of the built ground (ground(220, 1.1)).
 const GROUND_HALF:=121.0
+## Photoreal tier: 2K scans for the bridge's, shrine's, jetty's and rowboats'
+## repeated flat wood and vermilion/black paint colours (merged into
+## look.paint in _ready; the web tier keeps its flat materials).
+const PAINTS={
+	'855841':{'scan':'weathered_brown_planks','scale':.45,'tint':.32,'rough':.87},
+	'704d3b':{'scan':'weathered_brown_planks','scale':.45,'tint':.28,'rough':.86},
+	'936447':{'scan':'weathered_brown_planks','scale':.45,'tint':.3,'rough':.86},
+	'432e27':{'scan':'old_wood_floor','scale':.5,'tint':.22,'rough':.9},
+	'6b4836':{'scan':'weathered_brown_planks','scale':.5,'tint':.32,'rough':.86},
+	'c23b22':{'scan':'wood_peeling_paint_weathered','scale':.55,'tint':.55,'rough':.7},
+	'd0401f':{'scan':'wood_peeling_paint_weathered','scale':.55,'tint':.55,'rough':.65},
+	'1d1b1a':{'scan':'old_wood_floor','scale':.5,'detail_only':true,'rough':.6},
+	'1c1b1b':{'scan':'old_wood_floor','scale':.5,'detail_only':true,'rough':.55},
+}
 
 func lake_radius(a:float)->float:
 	return 1.0+.06*sin(a*3.0+1.1)+.04*sin(a*5.0+.2)
@@ -72,6 +86,7 @@ func ambience()->Dictionary:
 const TORII:=Vector3(27,0,-25)
 
 func _ready():
+	Props.bind_place(self,PAINTS)
 	_seed_construction(3776)
 	set_wind(Vector2(.4,.9),.3)
 	terrain()
@@ -97,6 +112,7 @@ func _ready():
 	ridges(CENTER,210,PI*.25,PI*.95,52,'3f533b',.6,140,7.0)
 	ridges(Vector3(0,0,-60),230,-PI*.3,PI*.3,20,'34472f',.5,120,13.0)
 	life()
+	Props.release()
 
 ## The lake's ground: leaf litter in the woods, gravel on the promenade.
 func terrain():

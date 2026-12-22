@@ -2,16 +2,23 @@ extends PanelContainer
 ## Destination picker on the title and pause screens, as cards: the chosen
 ## place in the middle in an amber outline, its neighbours beside it, and a
 ## button to fish there. Under the picture: < place >, its region,
-## the species that bite there and how many of them this save has caught.
+## a few whole species names and how many of the total this save has caught.
 ## Under it, < part of the day > moves the clock to that period's outing
 ## hour, while the rod rests.
 const FONT=preload('res://Gowun.ttf')
 const MapCatalog=preload('res://maps/MapCatalog.gd')
 const GameClock=preload('res://scripts/fishing/GameClock.gd')
 const Tides=preload('res://scripts/fishing/Tides.gd')
+const Weathers=preload('res://scripts/fishing/Weathers.gd')
+const CARD_WIDTH := 540.0
+const CARD_SIDE_PAD := 16.0
+const SPECIES_FONT_SIZE := 17
+const SPECIES_EXAMPLES := 5
 var game
 var place_name:=Label.new()
 var region:=Label.new()
+var about:=Label.new()
+var climate:=Label.new()
 var fish:=Label.new()
 var back:=Button.new()
 var next:=Button.new()
@@ -124,17 +131,17 @@ func setup(owner_game) -> void:
 	var main:=PanelContainer.new()
 	main.name='ChosenPlace'
 	var chosen_style:=_glass(20,.78,Color('d68917'),3)
-	chosen_style.content_margin_left=16
-	chosen_style.content_margin_right=16
-	chosen_style.content_margin_top=12
-	chosen_style.content_margin_bottom=14
+	chosen_style.content_margin_left=CARD_SIDE_PAD
+	chosen_style.content_margin_right=CARD_SIDE_PAD
+	chosen_style.content_margin_top=10
+	chosen_style.content_margin_bottom=10
 	main.add_theme_stylebox_override('panel',chosen_style)
-	main.custom_minimum_size=Vector2(540,0)
+	main.custom_minimum_size=Vector2(CARD_WIDTH,0)
 	main.size_flags_vertical=Control.SIZE_SHRINK_END
 	var info:=VBoxContainer.new()
 	info.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	info.alignment=BoxContainer.ALIGNMENT_CENTER
-	info.add_theme_constant_override('separation',4)
+	info.add_theme_constant_override('separation',3)
 	main.add_child(info)
 	row.add_child(back)
 	row.add_child(prev_card)
@@ -143,14 +150,16 @@ func setup(owner_game) -> void:
 	row.add_child(next)
 	_thumb.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	_thumb.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_thumb.custom_minimum_size=Vector2(340,170)
+	_thumb.custom_minimum_size=Vector2(300,140)
 	_thumb.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	info.add_child(_thumb)
-	for l in [place_name,region,fish]:
+	for l in [place_name,region,about,climate,fish]:
 		l.add_theme_font_override('font',FONT)
 		l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		info.add_child(l)
+	# Only split between the count and examples, never inside an example.
+	fish.autowrap_mode=TextServer.AUTOWRAP_OFF
 	fish.max_lines_visible=2
 	var hour_row:=HBoxContainer.new()
 	hour_row.alignment=BoxContainer.ALIGNMENT_CENTER
@@ -180,12 +189,18 @@ func setup(owner_game) -> void:
 	hour_row.add_child(earlier)
 	hour_row.add_child(hour)
 	hour_row.add_child(later)
-	place_name.add_theme_font_size_override('font_size',27)
+	place_name.add_theme_font_size_override('font_size',26)
 	place_name.add_theme_color_override('font_color',Color('fff4dd'))
-	region.add_theme_font_size_override('font_size',17)
+	region.add_theme_font_size_override('font_size',16)
 	region.add_theme_color_override('font_color',Color('ffd38c'))
-	fish.add_theme_font_size_override('font_size',16)
-	fish.add_theme_color_override('font_color',Color('cfe3e0'))
+	about.add_theme_font_size_override('font_size',15)
+	about.add_theme_color_override('font_color',Color('e5eee9'))
+	about.max_lines_visible=2
+	climate.add_theme_font_size_override('font_size',14)
+	climate.add_theme_color_override('font_color',Color('9fd8cf'))
+	climate.max_lines_visible=2
+	fish.add_theme_font_size_override('font_size',SPECIES_FONT_SIZE)
+	fish.add_theme_color_override('font_color',Color('dce9e5'))
 	go.name='FishHere'
 	go.text='이곳에서 낚시하기'
 	go.focus_mode=Control.FOCUS_NONE
@@ -241,7 +256,12 @@ func refresh() -> void:
 	_next_thumb.texture=card_art(after)
 	_prev_name.text=str(MapCatalog.find(before).get('title',''))
 	_next_name.text=str(MapCatalog.find(after).get('title',''))
-	region.text=place.region+('     ·     불러오는 중' if id!=game.map_id else '')+'     ·     좌우 방향키로 이동'
+	region.text=place.region+('   불러오는 중' if id!=game.map_id else '')+'   좌우 방향키로 이동'
+	about.text=str(place.get('about',''))
+	var weather_now: String=''
+	if id==game.map_id and game.get('weather')!=null:
+		weather_now='현재 날씨 %s  ' % Weathers.word(game.weather.current)
+	climate.text=weather_now+Weathers.climate_text(id)
 	fish.text=_species_line(id)
 	var angler=game.get('f')
 	var resting: bool=angler==null or angler.phase=='idle'
@@ -257,23 +277,38 @@ func _hour_line(resting: bool) -> String:
 	if clock==null: return ''
 	var now:='시간대 %s  %s' % [GameClock.WORDS[clock.period()],clock.text()]
 	var tide:=Tides.word(Tides.stage_at(chosen(),clock.minute))
-	if not tide.is_empty(): now+='  ·  '+tide
-	return now+('  ·  위아래 키로 변경' if resting else '  ·  채비 거둔 뒤 변경')
+	if not tide.is_empty(): now+='  '+tide
+	return now+('  위아래 키로 변경' if resting else '  채비 거둔 뒤 변경')
 
-## Species that bite at the place, marking the ones this save already holds.
+## Count all catchable rows; show only complete examples that fit the card.
 func _species_line(id:String) -> String:
 	var weights:Array=game.catchable_species_weights(MapCatalog.find(id).get('species',[]))
-	var names:=[]
+	var caught_ids:={}
+	for rec in game.catch_view(): caught_ids[int(rec.id)]=true
+	var names:=PackedStringArray()
 	var caught:=0
 	var total:=0
 	for row in game.f.catalog.size():
 		if not weights.is_empty() and (row>=weights.size() or int(weights[row])<=0): continue
 		total+=1
-		var seen:=false
-		for rec in game.catch_view():
-			if int(rec.id)==row:
-				seen=true
-				break
-		if seen: caught+=1
-		names.append(game.f.catalog[row].name)
-	return '낚이는 물고기 %d / %d 발견   ·   %s' % [caught,total,'  ·  '.join(names)]
+		if caught_ids.has(row): caught+=1
+		var fish_name:String=game.f.catalog[row].name
+		if not names.has(fish_name): names.append(fish_name)
+
+	if total==0: return '낚이는 물고기 없음'
+	var count:='낚이는 물고기   발견 %d / %d종' % [caught,total]
+	var examples:=PackedStringArray()
+	var details:=''
+	# Budget from the card minimum, not the Label's size before its first layout.
+	var available:=CARD_WIDTH-2.0*CARD_SIDE_PAD-8.0
+	for fish_name in names:
+		examples.append(fish_name)
+		var more:=total-examples.size()
+		var line:=', '.join(examples)
+		if more>0: line+=' 외 %d종' % more
+		if FONT.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,SPECIES_FONT_SIZE).x>available:
+			examples.remove_at(examples.size()-1)
+			continue
+		details=line
+		if examples.size()==SPECIES_EXAMPLES: break
+	return count if details.is_empty() else count+'\n'+details

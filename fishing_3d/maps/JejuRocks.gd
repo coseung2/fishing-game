@@ -53,7 +53,17 @@ const EAST_CHIPS:=[
 	['jeju_shard_a',Vector3(7.4,1.7,5.23),Vector3(0.0,.63,-.11),Vector3(.82,1.45,1.05)],
 ]
 const DESKTOP_COAST:='res://maps/photoreal/JejuBasaltPbr.tres'
-const WEB_COAST:='res://assets/materials/jeju/JejuBasaltWeb.tres'
+## Photoreal tier: 2K scans for the two boats' repeated flat wood, metal and
+## painted hull colours (merged into look.paint in _ready; the look has no
+## paint keys and the web tier keeps its flat materials).
+const PAINTS={
+	'f1efe8':{'scan':'green_metal_rust','scale':.8,'detail_only':true,'rough':.5,'metal':0.0},
+	'8b8f8c':{'scan':'concrete_floor_02','scale':.9,'tint':1.0},
+	'f4f2ec':{'scan':'green_metal_rust','scale':.7,'detail_only':true,'rough':.5,'metal':0.0},
+	'd9d6cc':{'scan':'green_metal_rust','scale':.8,'detail_only':true,'rough':.5,'metal':.25},
+	'2f5f9e':{'scan':'rusty_metal_02','scale':1.3,'tint':.85,'metal':0.0},
+	'b83a33':{'scan':'rusty_metal_02','scale':1.3,'tint':.85,'metal':0.0},
+}
 
 func _init():
 	super()
@@ -179,7 +189,6 @@ var _coast_kit:=false
 ## yields any ground. Casts use only the rock triangles cut by the water.
 var _coast_nodes:Array[Node3D]=[]
 var _coast_material:ShaderMaterial
-var _web_coast:ShaderMaterial
 var _kit_footprints:Array[PackedVector2Array]=[]
 var _kit_rims:=[]
 var coast_kit_drop:=''
@@ -190,6 +199,7 @@ func _basalt_ready()->bool:
 	return scanned and not _basalt.is_empty()
 
 func _ready():
+	Props.bind_place(self,PAINTS)
 	_seed_construction(64091)
 	noise.seed=6409
 	noise.frequency=.05
@@ -200,8 +210,6 @@ func _ready():
 	if scanned: _basalt=RockKit.basalt_rocks()
 	if scanned:
 		_coast_kit=_coast_load()
-	elif ResourceLoader.exists(WEB_COAST):
-		_web_coast=load(WEB_COAST) as ShaderMaterial
 	# Alpha 1 is the grassy fields inland; alpha 0 the basalt and the sea bed.
 	# Photoreal tier: scanned grass inland and the same basalt scan as the
 	# rocks and the shelf, so the shelf melts into the shore around it.
@@ -255,6 +263,7 @@ func _ready():
 	ridges(Vector3(0,0,90),380,PI*.58,PI*.66,62,cone2,.35,40,27.0)
 	ridges(Vector3(0,0,60),260,PI*.12,PI*.9,24,cone3,.6,140,33.0)
 	life()
+	Props.release()
 
 ## The shelf's broken rim: jagged black rocks round its edges and front, so
 ## the flat floor the angler stands on ends in fractured lava, not a cut.
@@ -287,7 +296,7 @@ func shelf_rocks():
 		var z:=zs(x)-local.randf_range(.8,2.0)
 		var s:=local.randf_range(.8,1.6)
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.4,s*.6,s)),Vector3(x,-.5+local.randf()*.3,z)))
-	var m:Material=_web_coast if _web_coast!=null else RockKit.stone_material(Color('19191b'),.35,1.0,.5,'dark_rock')
+	var m:=RockKit.stone_material(Color('19191b'),.35,1.0,.5,'dark_rock')
 	if _basalt_ready():
 		# Photoreal tier: baked porous basalt boulders instead of procedural blobs.
 		var rocks:Array=_basalt.meshes
@@ -301,7 +310,7 @@ func shelf_rocks():
 	if scanned:
 		draw_mesh(self,RockKit.up_normals(floor_mesh),Vector3.ZERO,RockKit.stone_material(Color('6a645c'),.3,1.0,.55,'dark_rock',.8))
 	else:
-		draw_mesh(self,floor_mesh,Vector3.ZERO,_web_coast if _web_coast!=null else RockKit.stone_material(Color('1e1e21'),.35,1.0,.55,'dark_rock'))
+		draw_mesh(self,floor_mesh,Vector3.ZERO,RockKit.stone_material(Color('1e1e21'),.35,1.0,.55,'dark_rock'))
 
 ## Jagged black rocks crowding the waterline both ways from the point, some
 ## standing out in the water, a second, smaller row up the shore.
@@ -342,7 +351,7 @@ func coast_rocks():
 		var py:float=height(px,pz)
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.2,s*.85,s)),Vector3(px,py-s*.15,pz)))
 		if s>1.0: solid(Vector3(px,py+s*.2,pz),Vector3(s,s*.5,s*.9))
-	var m:Material=_web_coast if _web_coast!=null else RockKit.stone_material(Color('19191b'),.35,1.0,.45,'dark_rock')
+	var m:=RockKit.stone_material(Color('19191b'),.35,1.0,.45,'dark_rock')
 	if _basalt_ready():
 		var rocks:Array=_basalt.meshes
 		var mats:Dictionary=_basalt.mats
@@ -363,7 +372,7 @@ func yeo_rocks():
 			var y:=local.randf_range(-.5,.2)+(.5 if k==0 else 0.0)
 			if scanned: y+=.55
 			poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s,s*(.8+local.randf()*.5),s*.9)),Vector3(r.x+cos(a)*rr,y,r.z+sin(a)*rr)))
-	var m:Material=_web_coast if _web_coast!=null else RockKit.stone_material(Color('151517'),.45,1.0,.0,'dark_rock')
+	var m:=RockKit.stone_material(Color('151517'),.45,1.0,.0,'dark_rock')
 	if _basalt_ready():
 		var rocks:Array=_basalt.meshes
 		var mats:Dictionary=_basalt.mats
@@ -411,7 +420,7 @@ func _rock_surface(piece:Node3D)->StaticBody3D:
 	return body
 
 ## Stage every required mesh before culling any original stone. If an asset
-## is missing, leave the procedural shore unmodified (including Web).
+## is missing, leave the procedural shore unmodified.
 func _coast_load()->bool:
 	var kit=load('res://maps/photoreal/NatureKit.gd')
 	if kit==null or not ResourceLoader.exists(DESKTOP_COAST): return false

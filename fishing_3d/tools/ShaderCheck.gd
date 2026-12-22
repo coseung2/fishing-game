@@ -4,13 +4,11 @@ extends SceneTree
 ## game. The headless trials never compile shaders (their renderer is a dummy).
 ##
 ## godot --path fishing_3d --audio-driver Dummy --rendering-method forward_plus --script res://tools/ShaderCheck.gd
-## godot --path fishing_3d --audio-driver Dummy --rendering-method gl_compatibility --script res://tools/ShaderCheck.gd
 ##
-## CI runs both under a virtual display with software rendering (Mesa
-## lavapipe and llvmpipe). A shader whose first lines say
-## "// renderer: forward_plus" is drawn only on Forward+, as the game only
-## loads it there. Sky shaders take the sky in turn; spatial shaders each cover a
-## quad in front of the camera. Prints one line:
+## CI runs it under a virtual display with software rendering (Mesa
+## lavapipe). Sky shaders take the sky in turn; spatial shaders each cover a
+## quad in front of the camera; fog shaders (Forward+ only, volumetric fog)
+## each fill a FogVolume in front of the camera. Prints one line:
 ## SHADER_CHECK <method> drawn=<n> skipped=<n> files=<n>
 
 const FRAMES := 12
@@ -52,6 +50,7 @@ func _initialize() -> void:
 	var drawn := 0
 	var skipped := 0
 	var quads: Array[MeshInstance3D] = []
+	var fogs: Array[FogVolume] = []
 	for path in files:
 		var code := FileAccess.get_file_as_string(path)
 		if code.substr(0, 400).contains("// renderer: forward_plus") and method != "forward_plus":
@@ -84,6 +83,16 @@ func _initialize() -> void:
 			quads.append(quad)
 			root3d.add_child(quad)
 			drawn += 1
+		elif mode == Shader.MODE_FOG and method == "forward_plus":
+			# Fog shaders run only inside volumetric fog, which only Forward+
+			# has: fill a volume in front of the camera with each one.
+			env.volumetric_fog_enabled = true
+			var volume := FogVolume.new()
+			volume.size = Vector3(2, 2, 2)
+			volume.material = material
+			fogs.append(volume)
+			root3d.add_child(volume)
+			drawn += 1
 		else:
 			skipped += 1
 	# Photoreal effect nodes whose particle and foam shaders are built in
@@ -101,6 +110,9 @@ func _initialize() -> void:
 	var half_height := tan(deg_to_rad(camera.fov * .5))
 	camera.position.z = maxf(6.0, (rows * .5 + .6) / half_height)
 	floor_mesh.position.y = -rows * .5 - 1.0
+	# Fog volumes between the camera and the quads, inside the froxel range.
+	for slot in fogs.size():
+		fogs[slot].position = Vector3(-1.5 + float(slot % 3) * 1.5, 0.0, camera.position.z - 3.0)
 	_report = "SHADER_CHECK %s drawn=%d skipped=%d files=%d" % [method, drawn, skipped, files.size()]
 	_sky = env.sky
 

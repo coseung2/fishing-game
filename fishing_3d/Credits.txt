@@ -189,9 +189,15 @@ https://github.com/tilezen/joerd/blob/master/docs/attribution.md
 Nature kit (trees, cover, deadwood, rocks): baked with @threenative/procedural-environment 0.1.28, MIT
 https://github.com/ThreeNativeHQ/threenative-engine/tree/main/packages/procedural-environment
 Arbor, forest-kit and Outcrop generators by Joao Paulo Furtado, MIT
+Waterside reeds, cattails, reed plumes, sedge and grass tufts (photoreal tier,
+maps/photoreal/Wetland.gd): forest-kit's clump generators (grass.js
+grassClump, reedClump, tussock; addBlade) from @threenative/procedural-environment
+0.1.28, ported to GDScript and modelled as folded leaves and round stems, MIT
 Bark and leaf scans, CC0 1.0: Poly Haven japanese_cedar_bark, jolcham_oak_bark_01, bark_brown_02, grass_medium_02, fern_02; ambientCG LeafSet016
 https://polyhaven.com/a/japanese_cedar_bark
 https://polyhaven.com/a/bark_brown_02
 https://polyhaven.com/a/grass_medium_02
 https://polyhaven.com/a/fern_02
 https://ambientcg.com/a/LeafSet016
+Jeju coast basalt (assets/photoreal/jeju/jeju_basalt_*_2k.webp) re-tiled from Poly Haven volcanic_rock_tiles by Charlotte Baglioni, CC0 (https://polyhaven.com/license); see docs/JEJU_BASALT_PBR.md.
+https://polyhaven.com/a/volcanic_rock_tiles

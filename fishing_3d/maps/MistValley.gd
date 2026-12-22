@@ -73,6 +73,10 @@ func ambience()->Dictionary:
 	return {'birds':-21.0,'wind':-23.0,'shore':-9.0,'shore_stream':'res://maps/audio/riffle.ogg'}
 
 func _ready():
+	# Photoreal tier: the footbridge and pavilion already take their wood
+	# scans from the place's look.paint; binding the place lets the shared
+	# props use its paint keys and the prop scans for their flat metal too.
+	Props.bind_place(self)
 	_seed_construction(70421)
 	# Morning air drains down the valley; gusts roll through every few seconds.
 	set_wind(Vector2(.25,1.0),.5)
@@ -88,7 +92,7 @@ func _ready():
 		'cloud_light':Vector3(.9,.91,.89),'cloud_dark':Vector3(.6,.66,.7),'cover':Vector2(.2,.62),
 		'ambient':Color('c8d6d6'),'ambient_energy':.8,
 		'fog':.0105,'fog_color':Color('b3c2c0'),'sun_scatter':.12,
-		'sun_angle':Vector3(-24,58,0),'sun_color':Color('ffe7c4'),'sun_energy':1.1,
+		'sun_angle':Vector3(-26,58,0),'sun_color':Color('ffe7c4'),'sun_energy':1.1,
 		'deep':Vector3(.04,.12,.10),'shallow':Vector3(.07,.17,.13),
 		'reflect_far':Vector3(.78,.88,.86),'reflect_near':Vector3(.82,.92,.88),
 		'flow':Vector2(0,.25),'murk':1.4,'water_size':200.0,
@@ -106,6 +110,7 @@ func _ready():
 	weather(air)
 	mist()
 	life()
+	Props.release()
 
 ## The valley's ground. Photoreal tier: lichen-grey granite, a leafy forest
 ## floor and real river pebbles on the bars and the bed.
@@ -137,8 +142,14 @@ func falls():
 	churn.size=Vector2(w+3,7)
 	var c=draw_mesh(self,churn,Vector3(x,.03,FALL_Z+5),shaded('res://maps/Stream.gdshader',{'speed':.6,'foam':.9,'opacity':.75,'stretch':Vector2(4,3)}))
 	c.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Spray rising from the plunge.
-	for i in 3:
+	# Spray rising from the plunge. Photoreal tier: a lit volume of spray
+	# instead of flat veils.
+	if scanned:
+		# Kept off the water surface (a volume through it darkens and blotches
+		# the transparent water below the falls).
+		load('res://maps/photoreal/MistVolumes.gd').add(self, Vector3(x, 4.3, FALL_Z + 3.5), Vector3(w + 3.0, 6.0, 6.0),
+			{'density': .55, 'scale': .35, 'drift': Vector3(.03, .45, .05), 'tint': Color('eef4f2'), 'pool': .55, 'edge': .55, 'glow': .8}, true)
+	for i in (0 if scanned else 3):
 		var veil=QuadMesh.new()
 		veil.size=Vector2(w+4,6)
 		var o=draw_mesh(self,veil,Vector3(x,2.4+i*.8,FALL_Z+3+i*1.4),shaded('res://maps/Mist.gdshader',{'density':.5,'scale':.22,'drift':Vector2(.02,-.3),'tint':Color('eef4f2')}))
@@ -186,12 +197,18 @@ func footbridge():
 		box(Vector3(x0+.13+i*.26,deck_y,z),Vector3(.24,.08,1.6),PLANKS[i%4])
 	solid(Vector3(mid,deck_y-.06,z),Vector3(span,.2,1.6))
 	for side in [-1,1]:
-		var ground_x=x0-2.6 if side<0 else x1+2.6
-		var edge_x=x0 if side<0 else x1
-		var gy=height(ground_x,z)
-		var run=Vector3(edge_x-ground_x,deck_y-gy,0)
-		var b=Basis(Vector3.FORWARD,atan2(run.y,absf(run.x))*(-side))
-		slab(Transform3D(b,Vector3((edge_x+ground_x)*.5,(deck_y+gy)*.5-.04,z)),Vector3(run.length()+.3,.1,1.6),plank)
+		var ground_x: float=x0-2.6 if side<0 else x1+2.6
+		var edge_x: float=x0 if side<0 else x1
+		var bank_top:=Vector3(ground_x,drawn_height(ground_x,z),z)
+		var bridge_top:=Vector3(edge_x,deck_y+.04,z)
+		var run:=bridge_top-bank_top
+		# Keep the plank top on the actual terrain at one end and the
+		# deck collision at the other. Rotating around FORWARD (-Z) had
+		# put both ramps uphill in the wrong direction.
+		var east:=run.normalized()*float(-side)
+		var up:=Vector3.BACK.cross(east)
+		var b:=Basis(east,up,Vector3.BACK)
+		slab(Transform3D(b,(bank_top+bridge_top)*.5-up*.05),Vector3(run.length()+.30,.10,1.6),plank)
 	# Posts, rails and the stringers under the deck.
 	for k in int(span/2.2)+1:
 		var px=x0+k*span/int(span/2.2)
@@ -210,6 +227,15 @@ func pavilion():
 	var granite=stone(Color('b2ada2'))
 	slab(Transform3D(Basis(),c+Vector3(0,.35,0)),Vector3(5,.7,5),granite)
 	for i in 3: slab(Transform3D(Basis(),Vector3(c.x-2.6-i*.34,c.y+.58-i*.23,c.z)),Vector3(.36,.24,1.8),granite)
+	# Round the stair collision over the nose of each tread so normal
+	# walking climbs it; the granite treads and landing are unchanged.
+	var foot_x: float=c.x-3.96
+	var stair_foot:=Vector3(foot_x,drawn_height(foot_x,c.z)-.015,c.z)
+	var stair_top:=Vector3(c.x-2.85,c.y+.70,c.z)
+	var run:=stair_top-stair_foot
+	var east:=run.normalized()
+	var up:=Vector3.BACK.cross(east)
+	solid_at(Transform3D(Basis(east,up,Vector3.BACK),(stair_foot+stair_top)*.5-up*.06),Vector3(run.length(),.12,1.76))
 	var floor_y=c.y+.76
 	for i in 16: box(Vector3(c.x-2+i*.25,floor_y,c.z),Vector3(.24,.07,4),PLANKS[i%4])
 	var red=paint('8a3324',.6)
@@ -476,6 +502,9 @@ func kit_tree_ok(at:Vector2)->bool:
 	return true
 
 func mist():
+	if scanned:
+		_photoreal_mist()
+		return
 	for i in 7:
 		var z=-22+i*12
 		var sheet=PlaneMesh.new()
@@ -492,6 +521,23 @@ func mist():
 		shaft.size=Vector2(6,22)
 		var o=draw_mesh(self,shaft,Vector3(24+i*3,8,-30+i*9),shaded('res://maps/Shaft.gdshader',{'strength':.09}))
 		o.rotation=Vector3(0,.9,.55)
+
+## Photoreal tier: the same low river mist and slope banks as volumes that
+## drift and take the morning sun, with no flat sheets or light cards. The
+## light shafts now come from the sun through the scene's volumetric fog.
+func _photoreal_mist():
+	var volumes = load('res://maps/photoreal/MistVolumes.gd')
+	for i in 7:
+		var z=-22+i*12
+		# A layer hovering about a metre over the water: mist down on the
+		# surface whitens the transparent water next to the bank, a hard
+		# line along the shore.
+		volumes.add(self, Vector3(cx(z), 2.2, z), Vector3(maxf(hw(z)*2.0+6.0, 14.0), 2.6, 22),
+			{'density': .14, 'scale': .07, 'drift': Vector3(.05, 0, .09), 'pool': .85, 'glow': .55, 'edge': .45})
+	for i in 5:
+		var z=-70+i*35
+		volumes.add(self, Vector3(cx(z), 15+i%2*5, z), Vector3(150, 10, 40),
+			{'density': .06, 'scale': .025, 'drift': Vector3(.03, 0, .015), 'tint': Color('dfe5e3'), 'pool': .3, 'edge': .45, 'glow': .6})
 
 ## Things that move on their own: leaves off the slopes, dust in the light,
 ## a pair of grey herons working the river and trout rising in the pools.

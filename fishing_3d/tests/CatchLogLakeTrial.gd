@@ -85,8 +85,8 @@ func exercise(folder: String) -> void:
 	lake.decide("bag")
 	check(lake.screen == "play" and book.count() == 1 and FileAccess.file_exists(book._path), "keeping the carp logs it")
 	check(str(lake.message.text).begins_with("보관 완료"), "the card's own line comes first: %s" % lake.message.text)
-	check(lake._later_notices.size() == 2 and lake._later_notices[0] == "기록 · %s 첫 조과 24.0cm" % carp_name
-		and lake._later_notices[1] == "의뢰 완료 · 붕어 한 마리 낚기", "the log's news waits behind it: %s" % str(lake._later_notices))
+	check(lake._later_notices.size() == 2 and lake._later_notices[0] == "기록: %s 첫 조과 24.0cm" % carp_name
+		and lake._later_notices[1] == "의뢰 완료: 붕어 한 마리 낚기", "the log's news waits behind it: %s" % str(lake._later_notices))
 	lake._next_later_notice()
 	check(lake._later_notices.size() == 2, "news waits while the card's line shows")
 	lake.expire = 0.0
@@ -95,10 +95,10 @@ func exercise(folder: String) -> void:
 	check(lake._later_notices.size() == 2, "news waits while a cast is out, since the HUD shows lines only at rest")
 	lake.f.phase = "idle"
 	lake._next_later_notice()
-	check(lake.message.text == "기록 · %s 첫 조과 24.0cm" % carp_name and lake.expire > 0.0, "then the record's line shows")
+	check(lake.message.text == "기록: %s 첫 조과 24.0cm" % carp_name and lake.expire > 0.0, "then the record's line shows")
 	lake.expire = 0.0
 	lake._next_later_notice()
-	check(lake.message.text == "의뢰 완료 · 붕어 한 마리 낚기" and lake._later_notices.is_empty(), "then the request's line")
+	check(lake.message.text == "의뢰 완료: 붕어 한 마리 낚기" and lake._later_notices.is_empty(), "then the request's line")
 
 	# Asking again for the same landed fish changes nothing.
 	lake.f.log_landed(carp, 24.0)
@@ -107,17 +107,17 @@ func exercise(folder: String) -> void:
 	# O opens the log; arrows turn the list, the requests and each fish.
 	tap(KEY_O)
 	check(lake.screen == "log" and lake.log_panel.visible and not lake.title.visible, "O opens the log")
-	check(lake.log_panel.shown()[0] == "조과 일지 · 1종 · 총 1마리", "the list page first: %s" % lake.log_panel.shown()[0])
+	check(lake.log_panel.shown()[0] == "조과 일지: 1종, 총 1마리", "the list page first: %s" % lake.log_panel.shown()[0])
 	check(lake.hint.text.contains("1 / 3 쪽"), "three pages: list, requests, one fish")
 	tap(KEY_LEFT)
-	check(lake.log_panel.shown()[0] == "조과 일지 · 1종 · 총 1마리", "left on the first page stays")
+	check(lake.log_panel.shown()[0] == "조과 일지: 1종, 총 1마리", "left on the first page stays")
 	tap(KEY_RIGHT)
-	check(lake.log_panel.shown()[0] == "조과 일지 · 의뢰 · 1/%d 완료" % Requests.LIST.size() and lake.hint.text.contains("2 / 3 쪽"),
+	check(lake.log_panel.shown()[0] == "조과 일지: 의뢰 1/%d 완료" % Requests.LIST.size() and lake.hint.text.contains("2 / 3 쪽"),
 		"right turns to the requests")
 	check(lake.log_panel.shown().slice(1) == Requests.lines(book, lake.f.catalog), "the requests page lists every request")
 	tap(KEY_PAGEDOWN)
-	check(lake.log_panel.shown()[0] == "조과 일지 · %s" % carp_name and lake.hint.text.contains("3 / 3 쪽"), "then the carp's page")
-	check(lake.log_panel.shown().has("개인 최고 24.0cm · 산빛 저수지") and lake.log_panel.shown().has("알아낸 조건"),
+	check(lake.log_panel.shown()[0] == "조과 일지: %s" % carp_name and lake.hint.text.contains("3 / 3 쪽"), "then the carp's page")
+	check(lake.log_panel.shown().has("개인 최고 24.0cm (산빛 저수지)") and lake.log_panel.shown().has("알아낸 조건"),
 		"the fish page shows its record and what was learned: %s" % str(lake.log_panel.shown()))
 	tap(KEY_RIGHT)
 	check(lake.hint.text.contains("3 / 3 쪽"), "right on the last page stays")
@@ -139,18 +139,12 @@ func exercise(folder: String) -> void:
 	lake.decide("bag")
 	check(lake.screen == "play" and book.count() == 2 and float(book.best("mandarin_fish").get("cm", 0.0)) == 30.0,
 		"keeping the mandarin logs it")
-	check(lake._later_notices.size() == 1 and lake._later_notices[0] == "기록 · 쏘가리 첫 조과 30.0cm",
+	check(lake._later_notices.size() == 1 and lake._later_notices[0] == "기록: 쏘가리 첫 조과 30.0cm",
 		"the mandarin's news waits behind the card's line: %s" % str(lake._later_notices))
 	tap(KEY_O)
 	check(lake.screen == "log" and lake.hint.text.contains("1 / 4 쪽"), "the log gains the mandarin's page")
 	tap(KEY_ENTER)
 
-	# A stopped window keeps no log and says so.
-	lake.menu("play")
-	lake._on_web_profile_suspended([])
-	check(lake.f.catch_log == null, "a suspended window stops writing the log")
-	tap(KEY_O)
-	check(lake.screen == "play" and lake.message.text == "이 창에서는 조과 일지를 열 수 없어요.", "O then says the log is not here")
 	lake.free()
 	lake = null
 

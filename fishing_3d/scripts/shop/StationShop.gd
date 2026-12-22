@@ -16,27 +16,6 @@ const GOLD := Color("e8ba77")
 const ALERT := Color("ffcd98")
 const RETRY_GUARD_MS := 300
 const PROMPT_DRAG_RADIUS_SQ := 64.0 # Eight logical viewport pixels.
-const PAID_DOM_KEYS := {"Enter": KEY_ENTER, "NumpadEnter": KEY_KP_ENTER, "Space": KEY_SPACE}
-const POINTS_PHASES := ["off", "initializing", "activation_required", "ready", "pending", "blocked"]
-const POINTS_BUY := "buy_line"
-const POINTS_EQUIP := "equip_line"
-
-# Points is a separate, explicitly bound presentation path. The world
-# adapter pushes only the trusted controller's last acknowledged projection.
-var _points_bound := false
-var _points_buy: Callable
-var _points_equip: Callable
-var _points_phase := "off"
-var _points_available := false
-var _points_unknown := false
-var _points_wallet: Dictionary = {}
-var _points_draft := ""
-var _points_line := ""
-var _points_draft_generation := -1
-var _points_inflight := ""
-var _points_inflight_line := ""
-var _points_inflight_generation := -1
-
 var _wallet: Wallet
 var _permitted := false
 var _access_reason := ""
@@ -54,8 +33,6 @@ var _notice_is_error := false
 # Key: mouse/touch channel, device, contact index. INF is a canceled capture:
 # it still owns its stream, but returning to the button cannot revive the tap.
 var _prompt_pointers: Dictionary[Vector3i, Vector2] = {}
-var _prompt_web_canvas: JavaScriptObject
-var _prompt_web_cancel: JavaScriptObject
 # Each entry persists to its own release. The bool records whether the
 # press began on the paid button, even after the purchase gesture is canceled.
 var _paid_contacts: Dictionary[Vector3i, bool] = {}
@@ -63,16 +40,10 @@ var _paid_channel := Vector3i.ZERO
 var _paid_order := ""
 var _paid_start := Vector2.ZERO
 var _paid_rect := Rect2()
-var _paid_web_canvas: JavaScriptObject
-var _paid_web_cancel: JavaScriptObject
 # Track actual keyboard edges even before Buy hands focus to Confirm.
-# Godot Web echo information is not enough to distinguish those repeats.
 var _paid_keys_down: Dictionary[Vector2i, bool] = {}
 var _paid_key_channel := Vector2i.ZERO
 var _paid_key_order := ""
-var _paid_web_key_canvas: JavaScriptObject
-var _paid_web_keydown: JavaScriptObject
-var _paid_dom_fresh_keys: Dictionary[int, String] = {}
 
 var _root: Control
 var _prompt: Button
@@ -116,9 +87,7 @@ func _notification(what: int) -> void:
 
 
 func _exit_tree() -> void:
-	_stop_prompt_touch_cancel()
 	_reset_paid_input()
-	_stop_paid_web_keydown()
 	if is_instance_valid(_root):
 		_root.queue_free()
 
@@ -126,7 +95,7 @@ func _exit_tree() -> void:
 func setup(canvas: CanvasLayer, wallet: Wallet) -> void:
 	if is_instance_valid(_root):
 		return
-	_wallet = null if _points_bound else wallet
+	_wallet = wallet
 	_touch_layout = DisplayServer.is_touchscreen_available()
 	_build(canvas)
 	get_viewport().size_changed.connect(_layout)
@@ -134,97 +103,8 @@ func setup(canvas: CanvasLayer, wallet: Wallet) -> void:
 	_refresh()
 
 
-## Bind at most once, while closed. Neither port may be used from an
-## unbound/export-default storefront or from a stock Control signal.
-func configure_points_port(buy: Callable, equip: Callable) -> bool:
-	if _points_bound or _opened or not buy.is_valid() or not equip.is_valid():
-		return false
-	_points_bound = true
-	_points_buy = buy
-	_points_equip = equip
-	_wallet = null
-	_permitted = false
-	_dismiss_confirmation()
-	_refresh()
-	return true
-
-
-func set_points_view(view: Dictionary, confirmation: Dictionary = {}) -> void:
-	if not _points_bound:
-		return
-	var phase: Variant = view.get("phase")
-	var wallet := _points_projection(view.get("wallet"))
-	var allowed: Variant = view.get("can_transact")
-	var unknown: Variant = view.get("outcome_unknown")
-	var expected_line: String = wallet.get("equipped_line", Catalog.STARTER_LINE) if phase == "ready" else Catalog.STARTER_LINE
-	var valid: bool = phase is String and phase in POINTS_PHASES and allowed is bool and unknown is bool \
-		and view.get("shrimp_available") is bool and not view["shrimp_available"] \
-		and view.get("wallet") is Dictionary and (view["wallet"].is_empty() or not wallet.is_empty()) \
-		and view.get("cast_loadout") == Catalog.loadout(Catalog.WORM, expected_line) \
-		and (not allowed or (phase == "ready" and not unknown and not wallet.is_empty())) \
-		and (phase != "ready" or allowed)
-	if valid and not wallet.is_empty() and not _points_wallet.is_empty():
-		valid = wallet.generation > _points_wallet.generation or wallet == _points_wallet
-	if valid and not wallet.is_empty():
-		_points_wallet = wallet
-	_points_phase = phase if valid else "blocked"
-	_points_available = valid and allowed and _points_buy.is_valid() and _points_equip.is_valid()
-	_points_unknown = (valid and unknown) or (_points_phase == "blocked" and not _points_inflight.is_empty())
-	if not _points_draft.is_empty() and (
-			not _points_action_ready(_points_draft, _points_line) or _points_wallet.generation != _points_draft_generation):
-		_dismiss_confirmation()
-	_accept_points_confirmation(confirmation)
-	_refresh()
-
-
-func _points_projection(raw: Variant) -> Dictionary:
-	if not raw is Dictionary or raw.get("status") != "ready":
-		return {}
-	for field in ["generation", "balance", "earned", "spent"]:
-		if not raw.get(field) is int or raw[field] < 0:
-			return {}
-	var owns: Variant = raw.get("owns_reinforced")
-	var line: Variant = raw.get("equipped_line")
-	if not owns is bool or not line is String or not Catalog.valid_line(line) \
-			or not raw.get("shrimp") is int or raw["shrimp"] != 0 or raw.get("desired_bait") != Catalog.WORM \
-			or raw["earned"] - raw["spent"] != raw["balance"] or (not owns and line != Catalog.STARTER_LINE):
-		return {}
-	# Own scalar copies only, never the supplied Dictionary or a Wallet.
-	return {"generation": raw["generation"], "balance": raw["balance"],
-		"owns_reinforced": owns, "equipped_line": line}
-
-
-func _accept_points_confirmation(event: Dictionary) -> void:
-	if _points_inflight.is_empty() or _points_phase != "ready" or not _points_available or _points_unknown \
-			or _points_wallet.is_empty() or event.get("kind") != _points_inflight \
-			or not event.get("generation") is int or event["generation"] != _points_wallet.generation \
-			or event["generation"] <= _points_inflight_generation or not event.get("id") is String \
-			or event["id"].length() != 32:
-		return
-	for c: String in event["id"]:
-		if c not in "0123456789abcdef":
-			return
-	var purchased := _points_inflight == POINTS_BUY
-	if purchased:
-		if not _points_wallet.owns_reinforced or _points_wallet.equipped_line != Catalog.REINFORCED_LINE:
-			return
-	elif event.get("line") != _points_inflight_line or _points_wallet.equipped_line != _points_inflight_line:
-		return
-	_clear_points_inflight()
-	if _opened:
-		_notice = "저장이 확인됐어요. 강화 낚싯줄을 구입하고 장착했어요." if purchased \
-			else "저장이 확인됐어요. 낚싯줄을 바꿨어요."
-		_notice_is_error = false
-
-
-func _clear_points_inflight() -> void:
-	_points_inflight = ""
-	_points_inflight_line = ""
-	_points_inflight_generation = -1
-
-
 func set_wallet(wallet: Wallet) -> void:
-	if _points_bound or _wallet == wallet:
+	if _wallet == wallet:
 		return
 	_dismiss_confirmation()
 	_wallet = wallet
@@ -250,7 +130,7 @@ func set_legacy_bait_display(bait: String) -> void:
 
 
 func set_writes_allowed(allowed: bool) -> void:
-	if _points_bound or allowed == _permitted:
+	if allowed == _permitted:
 		return
 	_permitted = allowed
 	if not allowed:
@@ -264,7 +144,6 @@ func set_offered(offered: bool) -> void:
 	if _offered and not offered:
 		for channel in _prompt_pointers:
 			_prompt_pointers[channel] = Vector2.INF
-		_stop_prompt_touch_cancel()
 	_offered = offered
 	if is_instance_valid(_prompt):
 		_prompt.visible = _offered and not _opened
@@ -287,12 +166,7 @@ func set_opened(opened: bool) -> void:
 
 func clear_input() -> void:
 	_reset_paid_input()
-	if OS.has_feature("web"):
-		# The lost canvas might never see KeyUp. The modal's DOM witness
-		# distinguishes a truly fresh press from a key still repeating.
-		_paid_keys_down.clear()
 	_prompt_pointers.clear()
-	_stop_prompt_touch_cancel()
 	# Disarm Control presses, including an interrupted purchase confirmation.
 	# Keep its action ID; the player can choose to confirm again after refocus.
 	for button in _buttons:
@@ -326,14 +200,11 @@ func _prompt_at(at: Vector2) -> bool:
 
 
 func _prompt_pointer(event: InputEvent, channel: Vector3i, at: Vector2, edge: bool) -> bool:
-	var web_touch := edge and channel.x == 1 and channel.y != InputEvent.DEVICE_ID_EMULATION \
-		and OS.has_feature("web")
 	if edge and event.is_pressed():
 		if _prompt_pointers.has(channel):
 			_prompt_pointers[channel] = Vector2.INF
 		elif _prompt_at(at):
-			var can_tap := not web_touch or _watch_prompt_touch_cancel()
-			_prompt_pointers[channel] = at if can_tap else Vector2.INF
+			_prompt_pointers[channel] = at
 	if not _prompt_pointers.has(channel):
 		return false
 	var start: Vector2 = _prompt_pointers[channel]
@@ -342,8 +213,6 @@ func _prompt_pointer(event: InputEvent, channel: Vector3i, at: Vector2, edge: bo
 	get_viewport().set_input_as_handled()
 	if edge and not event.is_pressed():
 		_prompt_pointers.erase(channel)
-		if web_touch:
-			_stop_prompt_touch_cancel_if_idle()
 		# Godot also dispatches an emulated pointer for the same contact. Own
 		# its events, but only the physical mouse or original touch can open.
 		if still_tap and event.device != InputEvent.DEVICE_ID_EMULATION and _prompt_at(at):
@@ -351,56 +220,6 @@ func _prompt_pointer(event: InputEvent, channel: Vector3i, at: Vector2, edge: bo
 	elif not still_tap:
 		_prompt_pointers[channel] = Vector2.INF
 	return true
-
-
-# Godot 4.6.1 Web sends touchcancel as an ordinary up. Observe the exact
-# canvas in capture phase before Godot's listener, without changing dispatch.
-func _watch_prompt_touch_cancel() -> bool:
-	if _prompt_web_cancel != null:
-		return true
-	var document := JavaScriptBridge.get_interface("document")
-	if document == null:
-		return false
-	_prompt_web_canvas = document.getElementById("canvas")
-	if _prompt_web_canvas == null or String(_prompt_web_canvas.tagName) != "CANVAS":
-		_prompt_web_canvas = null
-		return false
-	_prompt_web_cancel = JavaScriptBridge.create_callback(_cancel_prompt_web_touches)
-	var passive_capture: JavaScriptObject = JavaScriptBridge.create_object("Object")
-	if _prompt_web_cancel == null or passive_capture == null:
-		_stop_prompt_touch_cancel()
-		return false
-	passive_capture.capture = true
-	passive_capture.passive = true
-	_prompt_web_canvas.addEventListener("touchcancel", _prompt_web_cancel, passive_capture)
-	return true
-
-
-func _cancel_prompt_web_touches(args: Array) -> void:
-	if args.is_empty() or not bool(args[0].isTrusted):
-		return
-	var changed: JavaScriptObject = args[0].changedTouches
-	if changed == null:
-		return
-	for i in range(int(changed.length)):
-		var index := int(changed.item(i).identifier)
-		for channel in _prompt_pointers:
-			if channel.x == 1 and channel.y != InputEvent.DEVICE_ID_EMULATION and channel.z == index:
-				_prompt_pointers[channel] = Vector2.INF
-
-
-func _stop_prompt_touch_cancel_if_idle() -> void:
-	for channel in _prompt_pointers:
-		if channel.x == 1 and channel.y != InputEvent.DEVICE_ID_EMULATION:
-			return
-	_stop_prompt_touch_cancel()
-
-
-func _stop_prompt_touch_cancel() -> void:
-	if _prompt_web_canvas != null and _prompt_web_cancel != null:
-		_prompt_web_canvas.removeEventListener("touchcancel", _prompt_web_cancel, true)
-	_prompt_web_canvas = null
-	_prompt_web_cancel = null
 
 
 # Only the final paid button needs these stronger rules. Cancel and other
@@ -436,8 +255,7 @@ func _paid_pointer(event: InputEvent, channel: Vector3i, at: Vector2, edge: bool
 			_paid_order = ""
 			_paid_key_order = ""
 			if owns and not _confirm.disabled and not another_contact and not repeated \
-					and _paid_keys_down.is_empty() and not _action_id.is_empty() \
-					and (not OS.has_feature("web") or _watch_paid_cancel()):
+					and _paid_keys_down.is_empty() and not _action_id.is_empty():
 				_paid_channel = channel
 				_paid_order = _action_id
 				_paid_start = at
@@ -456,8 +274,6 @@ func _paid_pointer(event: InputEvent, channel: Vector3i, at: Vector2, edge: bool
 		_paid_contacts.erase(channel)
 		if matching:
 			_paid_order = ""
-		if not _paid_has_physical_contact():
-			_stop_paid_cancel()
 		if complete:
 			_confirm_purchase()
 	return owned
@@ -473,89 +289,7 @@ func _paid_has_physical_contact() -> bool:
 func _reset_paid_input() -> void:
 	_paid_order = ""
 	_paid_key_order = ""
-	_paid_dom_fresh_keys.clear()
 	_paid_contacts.clear()
-	_stop_paid_cancel()
-
-
-# Godot 4.6.1 Web makes touchcancel indistinguishable from the normal up.
-# Observe both DOM cancellation paths before engine dispatch. Sticky
-# invalidation keeps the raw and emulated releases owned, without stopping DOM input.
-func _find_paid_web_canvas() -> JavaScriptObject:
-	var document := JavaScriptBridge.get_interface("document")
-	if document == null:
-		return null
-	var found: JavaScriptObject = document.getElementById("canvas")
-	return found if found != null and String(found.tagName) == "CANVAS" else null
-
-
-func _watch_paid_cancel() -> bool:
-	if _paid_web_cancel != null:
-		return true
-	_paid_web_canvas = _find_paid_web_canvas()
-	if _paid_web_canvas == null:
-		return false
-	_paid_web_cancel = JavaScriptBridge.create_callback(_cancel_paid_web_press)
-	var passive_capture: JavaScriptObject = JavaScriptBridge.create_object("Object")
-	if _paid_web_cancel == null or passive_capture == null:
-		_stop_paid_cancel()
-		return false
-	passive_capture.capture = true
-	passive_capture.passive = true
-	_paid_web_canvas.addEventListener("pointercancel", _paid_web_cancel, passive_capture)
-	_paid_web_canvas.addEventListener("touchcancel", _paid_web_cancel, passive_capture)
-	return true
-
-
-func _cancel_paid_web_press(_args: Array) -> void:
-	_paid_order = ""
-
-
-func _stop_paid_cancel() -> void:
-	if _paid_web_canvas != null and _paid_web_cancel != null:
-		_paid_web_canvas.removeEventListener("pointercancel", _paid_web_cancel, true)
-		_paid_web_canvas.removeEventListener("touchcancel", _paid_web_cancel, true)
-	_paid_web_canvas = null
-	_paid_web_cancel = null
-
-
-# Capture only trusted *new* DOM keydown on the exact canvas while the modal
-# is visible. No browser handler authorizes a purchase or changes event flow.
-func _start_paid_web_keydown() -> void:
-	if not OS.has_feature("web") or _paid_web_keydown != null:
-		return
-	_paid_web_key_canvas = _find_paid_web_canvas()
-	if _paid_web_key_canvas == null:
-		return
-	_paid_web_keydown = JavaScriptBridge.create_callback(_observe_paid_web_keydown)
-	var passive_capture: JavaScriptObject = JavaScriptBridge.create_object("Object")
-	if _paid_web_keydown == null or passive_capture == null:
-		_stop_paid_web_keydown()
-		return
-	passive_capture.capture = true
-	passive_capture.passive = true
-	_paid_web_key_canvas.addEventListener("keydown", _paid_web_keydown, passive_capture)
-
-
-func _observe_paid_web_keydown(args: Array) -> void:
-	if args.is_empty() or _action_id.is_empty() or not _confirm.has_focus():
-		return
-	var edge := args[0] as JavaScriptObject
-	if edge == null or not bool(edge.isTrusted) or bool(edge.repeat):
-		return
-	var key := int(PAID_DOM_KEYS.get(String(edge.code), KEY_NONE))
-	if key != KEY_NONE:
-		# Web buffers key events until the frame input pass. A repeat that
-		# reaches the canvas before that pass must not clear the first down.
-		_paid_dom_fresh_keys[key] = _action_id
-
-
-func _stop_paid_web_keydown() -> void:
-	if _paid_web_key_canvas != null and _paid_web_keydown != null:
-		_paid_web_key_canvas.removeEventListener("keydown", _paid_web_keydown, true)
-	_paid_web_key_canvas = null
-	_paid_web_keydown = null
-	_paid_dom_fresh_keys.clear()
 
 
 func _route_paid_accept(event: InputEventKey, key: int) -> bool:
@@ -570,14 +304,6 @@ func _route_paid_accept(event: InputEventKey, key: int) -> bool:
 		if not _opened and not _offered:
 			return false
 		var fresh_edge := not event.is_echo() and not was_down
-		if modal and OS.has_feature("web"):
-			# A later real DOM down proves release even if only the previous
-			# (blurred) up was lost. Repeat never earns this one-use witness.
-			if not event.is_echo():
-				fresh_edge = _paid_dom_fresh_keys.get(key, "") == _action_id and not _action_id.is_empty()
-				_paid_dom_fresh_keys.erase(key)
-			else:
-				fresh_edge = false
 		_paid_keys_down[channel] = true
 		if not was_down:
 			_paid_key_order = ""
@@ -588,7 +314,6 @@ func _route_paid_accept(event: InputEventKey, key: int) -> bool:
 			_paid_key_order = _action_id
 			_paid_key_channel = channel
 		return unmodified and (focused or mixed)
-	_paid_dom_fresh_keys.erase(key)
 	_paid_keys_down.erase(channel)
 	if _paid_key_channel == channel:
 		var complete := was_down and focused and unmodified and not event.is_canceled() and not mixed \
@@ -660,10 +385,6 @@ func _new_id() -> String:
 
 
 func _arm(sku: String) -> void:
-	if _points_bound:
-		if sku == Catalog.REINFORCED_LINE:
-			_arm_points(POINTS_BUY, Catalog.REINFORCED_LINE)
-		return
 	if not _opened or _closing or _busy or not _sku.is_empty():
 		return
 	var info := _read_wallet()
@@ -701,22 +422,18 @@ func _show_confirmation(info: Dictionary) -> void:
 	_confirm_details.text = "%s 구입\n%d점 사용 / 남는 포인트 %d점\n%s" % [
 		header, cost, int(info["balance"]) - cost, after]
 	_confirm_layer.show()
-	_start_paid_web_keydown()
 	_refresh()
 
 
 func _confirm_from_button() -> void:
 	# Leave accessibility/other native activation available, but the owning
 	# keyboard and pointer paths never depend on the stock pressed signal.
-	if not _points_bound and not _paid_has_physical_contact() and _paid_keys_down.is_empty():
+	if not _paid_has_physical_contact() and _paid_keys_down.is_empty():
 		_confirm_purchase()
 
 
 func _confirm_purchase() -> void:
 	if not _opened or _closing or _busy or _sku.is_empty() or _action_id.is_empty():
-		return
-	if _points_bound:
-		_submit_points()
 		return
 	if Time.get_ticks_msec() < _retry_at:
 		return
@@ -754,68 +471,6 @@ func _confirm_purchase() -> void:
 	_refresh()
 
 
-func _arm_points(kind: String, line: String) -> void:
-	if not _opened or _closing or not _sku.is_empty() or not _points_action_ready(kind, line):
-		return
-	var draft_id := _new_id()
-	if draft_id.is_empty():
-		_tell("확인 화면을 열지 못했어요. 잠시 후 다시 선택해 주세요.", true)
-		return
-	_points_draft = kind
-	_points_line = line
-	_points_draft_generation = _points_wallet.generation
-	_sku = Catalog.REINFORCED_LINE  # Only a local modal marker; never sent to the port.
-	_action_id = draft_id
-	_notice = ""
-	var purchase := kind == POINTS_BUY
-	_confirm.text = "구입 확정" if purchase else "장착 확정"
-	if purchase:
-		var cost := Catalog.price(Catalog.REINFORCED_LINE)
-		_confirm_details.text = "강화 낚싯줄 구입\n%d점 사용 / 예상 잔액 %d점" % [cost, _points_wallet.balance - cost]
-	else:
-		_confirm_details.text = "%s 장착" % _points_line_label(line)
-	_confirm_note.text = "실제 결제는 없어요. 저장이 확인된 뒤에 적용돼요."
-	_confirm_layer.show()
-	_start_paid_web_keydown()
-	_refresh()
-	_confirm.grab_focus()
-
-
-func _points_action_ready(kind: String, line: String) -> bool:
-	if not _points_available or _points_phase != "ready" or _points_unknown \
-			or not _points_buy.is_valid() or not _points_equip.is_valid() \
-			or not _points_inflight.is_empty() or _points_wallet.is_empty():
-		return false
-	if kind == POINTS_BUY:
-		return line == Catalog.REINFORCED_LINE and not _points_wallet.owns_reinforced \
-			and _points_wallet.balance >= Catalog.price(Catalog.REINFORCED_LINE)
-	return kind == POINTS_EQUIP and Catalog.valid_line(line) and _points_wallet.owns_reinforced \
-		and _points_wallet.equipped_line != line
-
-
-func _submit_points() -> void:
-	var kind := _points_draft
-	var line := _points_line
-	if not _points_action_ready(kind, line) or _points_draft_generation != _points_wallet.generation:
-		_dismiss_confirmation()
-		_refresh()
-		return
-	# Claim before calling out, retire the exact hardened input, and remove
-	# the draft. Acceptance isn't a charge or equip acknowledgement.
-	_points_inflight = kind
-	_points_inflight_line = line
-	_points_inflight_generation = _points_draft_generation
-	_dismiss_confirmation()
-	_refresh()
-	var accepted: Variant = _points_buy.call() if kind == POINTS_BUY else _points_equip.call(line)
-	if not (accepted is bool and accepted) and _points_inflight == kind:
-		_clear_points_inflight()
-		if _opened and _points_phase == "ready":
-			_notice = "요청을 시작하지 못했어요. 현재 포인트와 장비를 확인해 주세요."
-			_notice_is_error = true
-	_refresh()
-
-
 func _equip(bait: String, line: String, require_bait_stock := true) -> void:
 	if not _opened or _closing or _busy or not _sku.is_empty():
 		return
@@ -837,16 +492,11 @@ func _equip(bait: String, line: String, require_bait_stock := true) -> void:
 
 
 func _equip_bait(bait: String) -> void:
-	if _points_bound:
-		return
 	var info := _read_wallet()
 	_equip(bait, str(info.get("equipped_line", Catalog.STARTER_LINE)))
 
 
 func _equip_line(line: String) -> void:
-	if _points_bound:
-		_arm_points(POINTS_EQUIP, line)
-		return
 	var info := _read_wallet()
 	# Preserve a desired shrimp preference when the player is switching line
 	# while current shrimp is empty: the game's effective fallback stays worm.
@@ -864,13 +514,9 @@ func _cancel_confirmation() -> void:
 
 func _dismiss_confirmation() -> void:
 	_reset_paid_input()
-	_stop_paid_web_keydown()
 	_sku = ""
 	_action_id = ""
 	_retry_at = 0
-	_points_draft = ""
-	_points_line = ""
-	_points_draft_generation = -1
 	if is_instance_valid(_confirm_layer):
 		_confirm_layer.hide()
 
@@ -918,9 +564,6 @@ func _action_notice(status: String) -> String:
 func _refresh() -> void:
 	if not is_instance_valid(_balance):
 		return
-	if _points_bound:
-		_refresh_points_presentation()
-		return
 	var info := _read_wallet()
 	var ready: bool = info.get("status", "") == Wallet.READY
 	var writable := _can_write(info)
@@ -934,10 +577,10 @@ func _refresh() -> void:
 	var starter_on: bool = effective["line"] == Catalog.STARTER_LINE
 	_balance.text = "%d점" % credits if ready else "확인할 수 없음"
 	_summary.text = "모은 포인트 %d점 / 사용 %d점" % [int(info["earned"]), int(info["spent"])] if ready else "물고기를 보관하거나 수족관에 넣으면 게임 포인트를 모을 수 있어요."
-	_details["worm"].text = "무료 · 무제한"
-	_details["shrimp"].text = "보유 %d/%d개 · 한 팩 %d개" % [shrimp,Catalog.SHRIMP_STOCK_LIMIT,Catalog.SHRIMP_PER_PACK] if ready else "보유 수량을 확인할 수 없어요."
-	_details["starter"].text = "무료 · 줄 강도 %d" % Catalog.STARTER_STRENGTH
-	_details["line"].text = "보유 중 · 줄 강도 %d" % Catalog.REINFORCED_STRENGTH if line_owned else "줄 강도 %d → %d" % [Catalog.STARTER_STRENGTH,Catalog.REINFORCED_STRENGTH]
+	_details["worm"].text = "무료, 제한 없음"
+	_details["shrimp"].text = "보유 %d/%d개 (한 팩 %d개)" % [shrimp,Catalog.SHRIMP_STOCK_LIMIT,Catalog.SHRIMP_PER_PACK] if ready else "보유 수량을 확인할 수 없어요."
+	_details["starter"].text = "무료 (줄 강도 %d)" % Catalog.STARTER_STRENGTH
+	_details["line"].text = "보유 중 (줄 강도 %d)" % Catalog.REINFORCED_STRENGTH if line_owned else "줄 강도 %d → %d" % [Catalog.STARTER_STRENGTH,Catalog.REINFORCED_STRENGTH]
 	_button_state(_worm_equip,"장착 중" if worm_on else "장착",shopping and not worm_on)
 	_button_state(_starter_equip,"장착 중" if starter_on else "장착",shopping and not starter_on)
 	_button_state(_shrimp_equip,"장착" if worm_on else "장착 중",shopping and worm_on and shrimp>0)
@@ -951,8 +594,8 @@ func _refresh() -> void:
 		var free_minnow := _legacy_bait_display == LEGACY_MINNOW
 		var bait_name := "작은 물고기 미끼" if free_minnow else ("지렁이 미끼" if free_worm else "새우 미끼")
 		var inactive := "미사용" if free_minnow else "B로 변경"
-		_summary.text = "무료 %s · 기본 낚싯줄" % bait_name
-		_details["shrimp"].text = "낚시터에서 B 또는 N으로 이전 미끼 복귀" if free_minnow else "기존 무료 미끼 · 낚시터에서 B로 전환"
+		_summary.text = "무료 %s (기본 낚싯줄)" % bait_name
+		_details["shrimp"].text = "낚시터에서 B 또는 N으로 이전 미끼 복귀" if free_minnow else "기존 무료 미끼 (낚시터에서 B로 전환)"
 		_button_state(_worm_equip,"사용 중" if free_worm else inactive,false)
 		_button_state(_shrimp_equip,inactive if free_worm or free_minnow else "사용 중",false)
 		_button_state(_shrimp_buy,"구입 불가",false)
@@ -967,58 +610,6 @@ func _refresh() -> void:
 	_back.disabled = _busy or not _sku.is_empty()
 	_confirm.disabled = _busy or not writable
 	_cancel.disabled = _busy
-
-
-func _points_line_label(line: String) -> String:
-	return "강화 낚싯줄" if line == Catalog.REINFORCED_LINE else "기본 낚싯줄"
-
-
-func _refresh_points_presentation() -> void:
-	var has_history := not _points_wallet.is_empty()
-	var live := _points_available and _points_phase == "ready" and not _points_unknown \
-		and _points_inflight.is_empty() and has_history
-	var shopping := live and _sku.is_empty()
-	var owns: bool = live and _points_wallet.owns_reinforced
-	var line: String = _points_wallet.equipped_line if live else Catalog.STARTER_LINE
-	var last_balance: int = _points_wallet.get("balance", 0)
-	_subheading.text = "낚싯줄 상점 / 실제 결제 없음"
-	_item_cards["shrimp"].hide()
-	_button_state(_shrimp_buy, "", false)
-	_button_state(_shrimp_equip, "", false)
-	_button_state(_worm_equip, "사용 중", false)
-	_details["worm"].text = "무료 · 무제한"
-	_details["starter"].text = "무료 · 줄 강도 %d" % Catalog.STARTER_STRENGTH
-	_details["line"].text = "보유 중 · 줄 강도 %d" % Catalog.REINFORCED_STRENGTH if owns \
-		else "줄 강도 %d → %d" % [Catalog.STARTER_STRENGTH, Catalog.REINFORCED_STRENGTH]
-	_line_buy.visible = not owns
-	_line_equip.visible = owns
-	_button_state(_starter_equip, "사용 중" if line == Catalog.STARTER_LINE else "장착",
-		shopping and _points_action_ready(POINTS_EQUIP, Catalog.STARTER_LINE))
-	_button_state(_line_buy, "%d점에 구입" % Catalog.price(Catalog.REINFORCED_LINE),
-		shopping and _points_action_ready(POINTS_BUY, Catalog.REINFORCED_LINE))
-	_button_state(_line_equip, "사용 중" if line == Catalog.REINFORCED_LINE else "장착",
-		shopping and _points_action_ready(POINTS_EQUIP, Catalog.REINFORCED_LINE))
-	_balance.text = ("%d점" % last_balance if live else "마지막 확인 %d점" % last_balance) if has_history else "미확인"
-	_summary.text = "현재 장비: %s" % _points_line_label(line)
-	var text := ""
-	if _points_unknown:
-		text = "결과를 알 수 없어요. 다시 구입하지 말고 저장 가능한 창을 다시 열어 확인해 주세요." \
-			if _points_inflight == POINTS_BUY else "저장 결과를 알 수 없어요. 저장 가능한 창을 다시 열어 확인해 주세요."
-	elif _points_phase == "pending" or not _points_inflight.is_empty():
-		text = "확인 중이에요. 상점을 나가도 지금 확인을 취소하지 않아요. 기본 낚싯줄로 계속 낚시할 수 있어요."
-	elif _points_phase == "initializing":
-		text = "저장한 포인트를 확인 중이에요. 기본 낚싯줄로 낚시할 수 있어요."
-	elif _points_phase in ["off", "activation_required"]:
-		text = "포인트가 비활성 상태예요. 시작 화면에서 선택할 수 있고 이전 기록은 포인트로 바뀌지 않아요."
-	elif not live:
-		text = "이 창에서는 포인트를 사용할 수 없어요. 기본 낚싯줄을 써요."
-	else:
-		text = _notice if not _notice.is_empty() else "기록을 남긴 새 물고기부터 포인트를 모을 수 있어요."
-	_status.text = text
-	_status.add_theme_color_override(&"font_color", ALERT if not live or _notice_is_error else MUTED)
-	_back.disabled = not _sku.is_empty()
-	_confirm.disabled = not _points_action_ready(_points_draft, _points_line)
-	_cancel.disabled = false
 
 
 func _button_state(button: Button, label: String, enabled: bool) -> void:
@@ -1227,9 +818,7 @@ func _build(canvas: CanvasLayer) -> void:
 	_confirm = _button(&"ConfirmShopPurchase","구입 확정",true)
 	_confirm.button_mask = 0 # The shop routes deliberate pointer taps above.
 	_confirm.pressed.connect(_confirm_from_button)
-	_confirm.focus_exited.connect(func() -> void:
-		_paid_key_order = ""
-		_paid_dom_fresh_keys.clear())
+	_confirm.focus_exited.connect(func() -> void: _paid_key_order = "")
 	_confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	choices.add_child(_confirm)
 
