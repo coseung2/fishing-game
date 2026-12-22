@@ -12,7 +12,7 @@ fn main() {
         .unwrap();
         let mut samples = Vec::with_capacity(10800);
         let mut tick = 0;
-        let mut ends = [0; 4];
+        let mut ends = [0; 5];
         for i in 0..11400 {
             let input = Input {
                 tick,
@@ -28,13 +28,20 @@ fn main() {
             tick += 1;
             if let Some(result) = frame.outcome {
                 ends[result as usize] += 1;
-                fight.reset(i).unwrap();
+                fight = Fight::new(
+                    Config {
+                        species,
+                        ..Config::default()
+                    },
+                    i,
+                )
+                .unwrap();
                 tick = 0;
             }
         }
         samples.sort_unstable();
         println!(
-            "{species:?}: n={} p95={} ns max={} ns endings [line,rod,slack,land]={ends:?}",
+            "{species:?}: n={} p95={} ns max={} ns endings [line,rod,slack,land,worn]={ends:?}",
             samples.len(),
             samples[10259],
             samples.last().unwrap()

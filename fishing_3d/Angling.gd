@@ -77,6 +77,27 @@ var tug_mode:=false:
 var tug=null
 const RustTug=preload('res://scripts/fishing/RustTug.gd')
 var rust_enabled:=false
+var equipment:=preload('res://scripts/fishing/TackleWear.gd').new()
+var wear_slot:=-1
+
+func hand_slot() -> int:
+	var host:=get_parent()
+	return host.camp.hand if host!=null and host.get('camp')!=null else 0
+
+## The other fights keep the leader's wear too, if the fish was too heavy for it; this many of the HUD's tension
+## units make a whole leader (CatchPressure lays them out at the strike).
+const LEADER_UNITS:=85.0
+func save_wear() -> void:
+	if wear_slot<0: return
+	if tug is RustTug: equipment.record(wear_slot,tug.wear)
+	elif state.get('scars',false) or state.get('broken_part','')=='leader':
+		var parts:PackedFloat64Array=equipment.rows[wear_slot].duplicate()
+		parts[2]=1.0 if state.get('broken_part','')=='leader' else clampf((float(state.leader_new)-float(state.leader))/LEADER_UNITS,parts[2],.99)
+		equipment.record(wear_slot,parts)
+	else: return
+	if not equipment.flush(): notice.emit('채비 내구도 저장 실패 · 파일 확인 필요')
+	wear_slot=-1
+
 
 func native_fight() -> bool:
 	return phase=='fight' and tug is RustTug
@@ -96,8 +117,8 @@ var _tug_wheel:=0
 var _tug_gauge:Node=null
 ## Metres the cast went out, where the fight starts.
 var _tug_cast_m:=0.0
-const FRAYED:='목줄이 터졌어요. 이 바늘로는 버거운 놈이었어요'
-const TUG_LOST:={'rod_break':'낚싯대가 부러졌어요','line_break':'줄이 끊어졌어요',
+const FRAYED:='목줄이 터졌어요. 이 바늘로는 버거운 놈이었어요 · U 장비'
+const TUG_LOST:={'leader_break':'목줄이 끊어졌어요 · U 장비','equipment_worn':'채비 수명이 끝났어요 · U 장비','rod_break':'낚싯대가 부러졌어요 · U 장비','line_break':'원줄이 끊어졌어요 · U 장비',
 	'slack_off':'줄이 느슨해져 놓쳤어요','spool_out':'스풀 줄이 다 풀렸어요'}
 
 func _ready() -> void:
@@ -218,12 +239,11 @@ func _hook_condition(rig_id:String)->Dictionary:
 		_bite_traits=Spots.merge_traits(_bite_traits,Hooks.bite_traits(catalog))
 	return {'hook':str(hook_size)}
 
-## U changes the hook while nothing is in the water.
+## Another hook and the leader that goes with it, with nothing in the water.
 func set_hook(size:int)->bool:
 	if phase!='idle' or not Hooks.valid(size): return false
 	hook_size=size
 	tug_drag=mini(TugFight.DRAG_DEFAULT,Hooks.safe_drag(size))
-	notice.emit('바늘: %d호. %s' % [size,Hooks.HINTS[size]])
 	return true
 
 ## How readily each catalog row bites here and now on this bait, for telling
@@ -338,12 +358,12 @@ func _unhandled_input(e: InputEvent) -> void:
 	var key:=e as InputEventKey
 	if key==null or not key.pressed or key.echo:
 		return
-	if key.physical_keycode not in [KEY_Z,KEY_U] or key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
+	if key.physical_keycode!=KEY_Z or key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
 		return
 	var host:=get_parent()
 	if host==null or host.get('screen')!='play' or phase!='idle' or (host.get('camp')!=null and host.camp.hand<0):
 		return
-	if set_hook(Hooks.next(hook_size)) if key.physical_keycode==KEY_U else cycle_rig():
+	if cycle_rig():
 		get_viewport().set_input_as_handled()
 
 ## The wheel sets the drag while a tug fight is on: up tightens, down
@@ -419,6 +439,13 @@ const RISE_NEWS:={'title':'물고기가 솟은 자리 근처예요','hint':'수�
 
 # Terrain-to-water estimate for the HUD, not rig depth or a fight input.
 var cast_depth_m:=0.0
+## How the tackle stands for the HUD: the pull and what it can still take, both
+## in hundredths of what it holds new, so a fraying leader is seen to give way.
+func strain_view()->Vector2:
+	if tug is RustTug: return Vector2(tug.ratio,1.0)*tug.holds()*100.0
+	var whole:float=maxf(1.0,minf(model.break_limit(_fight_data()),float(state.get('whole',INF))))
+	return Vector2(float(state.tension),line_limit())/whole*100.0
+
 ## The tension that ends the fight, for the HUD: the line's, or the weakest
 ## part's where the fight names one ('break_limit').
 func line_limit() -> float:
@@ -506,6 +533,7 @@ func _log_catch(entry:Dictionary) -> void:
 		notice.emit(finished)
 
 func cancel(msg=''):
+	save_wear()
 	phase='idle'
 	spin=null
 	release_actions()
@@ -571,6 +599,10 @@ func _open_water(from: Vector3, dir: Vector3, far: float, world) -> Vector3:
 	return wide
 
 func click(pressed,player,world):
+	if pressed and phase=='idle' and not equipment.broken(hand_slot()).is_empty():
+		var failed:=equipment.broken(hand_slot())
+		notice.emit(failed+' 교체 필요 · U 장비')
+		return
 	if pressed and phase=='idle' and not bail_open:
 		held=false
 		notice.emit(OPEN_BAIL_HINT)
@@ -870,7 +902,9 @@ const FRAY_FROM:=45.0
 func _fray(dt:float)->void:
 	var rate:float=state.get('fray',0.0)
 	if rate<=0.0: return
-	state.leader=float(state.leader)-rate*dt*clampf((float(state.tension)-FRAY_FROM)/33.0,0.0,1.0)
+	var near:float=float(state.tension)/maxf(float(state.leader),1.0)
+	state.leader=float(state.leader)-rate*dt*clampf((float(state.tension)-FRAY_FROM)/33.0,0.0,1.0)*clampf(4.0*(1.08-near),.25,1.0)
+	# Slower as it nears its end, so the strain is seen before it parts.
 	if state.leader<float(state.break_limit):
 		state.break_limit=state.leader
 		state.weakest='leader'
@@ -893,7 +927,15 @@ func _begin_tug(native_player=null) -> void:
 		var away:=Vector3(target.x-start.x,0,target.z-start.z).normalized()
 		var offset:Vector3=native_player.global_position-start
 		var feet:=Vector2(offset.dot(away.cross(Vector3.UP)),offset.dot(away))
+		wear_slot=hand_slot()
+		if wear_slot<0 or not equipment.broken(wear_slot).is_empty():
+			wear_slot=-1
+			tug=null
+			cancel('채비를 확인하세요 · U 장비')
+			return
+		tug.wear=equipment.rows[wear_slot].duplicate()
 		if not tug.begin_native(row.species_id,fight_seed,feet,Hooks.fray(hook_size,grams*.001)):
+			wear_slot=-1
 			tug=null
 			cancel('채비를 초기화하지 못했어요')
 			return
@@ -956,14 +998,14 @@ func _tug_tick(dt:float,player) -> void:
 		_landed_entry=entry
 		landed.emit(index,hooked_cm)
 	else:
-		var frayed:bool=tug is RustTug and tug.result=='line_break' and tug.line_wear>.05
+		var frayed:bool=tug is RustTug and tug.result=='leader_break' and Hooks.outmatched(hook_size,tug.weight)>0.0
 		cancel(FRAYED if frayed else TUG_LOST.get(tug.result,''))
 
 ## In tug mode the bottom gauge (TugGauge) draws the fight; the HUD leaves
 ## out its ring, arrow, check and cards at the bite and in the fight, and the
 ## conditions pill in the fight (Hud.gd). The gauge is made at the first fight.
 func _tug_hud() -> void:
-	if tug==null or _tug_gauge!=null:
+	if tug==null or tug is RustTug or _tug_gauge!=null:
 		return
 	_tug_gauge=TugGauge.new()
 	_tug_gauge.angling=self

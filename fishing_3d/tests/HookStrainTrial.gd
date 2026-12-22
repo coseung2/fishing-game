@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Hook strain: 10 checks, 0 failures
+## CI: Hook strain: 12 checks, 0 failures
 ## A fish too heavy for the leader its hook is tied on fights and then breaks
 ## off, in the ordinary fight in the real lake (CatchPressure, Angling._fray);
 ## on the right hook it comes in, and easing off gives a light rig a chance.
@@ -34,6 +34,8 @@ func fight(id: String, cm: float, size: int, eased: bool) -> Array:
 		f.cancel()
 		seed(100 + i)
 		f.hook_size = size
+		# Each fight on a new rig: a broken one is not cast again.
+		for row: PackedFloat64Array in f.equipment.rows: row.fill(0.0)
 		f._spot_place = "sanbit_reservoir"
 		f._cast_rig = "float"
 		f.bail_open = false
@@ -89,7 +91,10 @@ func run() -> void:
 		check(right[0] >= RUNS - 2, "%s comes in on a hook made for it" % giant[0])
 		var eased := fight(giant[0], giant[1], 5, true)
 		check(eased[0] > held[0], "%s can be coaxed in on the first hook: %d" % [giant[0], eased[0]])
+	fight("bluegill", 17.0, 12, false)
+	check(lake.f.equipment.rows[lake.camp.hand][2] == 0.0, "a fish it is made for leaves the leader as it was")
 	fight("mid_latitude_catfish", 90.0, 3, false)
+	check(lake.f.equipment.rows[lake.camp.hand][2] == 1.0, "a broken leader has to be changed")
 	await process_frame
 	check(lake.message.text == lake.f.FRAYED, "the loss says the leader went, not the hook: " + lake.message.text)
 	print("Hook strain: %d checks, %d failures" % [checks, failures])

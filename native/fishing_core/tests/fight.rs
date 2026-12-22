@@ -124,6 +124,7 @@ fn wheel_once_open_bail_and_reset() {
     let mut fresh = Fight::new(
         Config {
             drag: 7,
+            parts: frame.parts,
             ..Config::default()
         },
         9,
@@ -190,7 +191,8 @@ fn winding_on_lands_small_fish_at_the_usual_drag() {
                     fish_mass: mass,
                     thrust_n: thrust,
                     strain_n: strain,
-                    line_limit_n: 30.,
+                    line_limit_n: 33.6,
+                    leader_n: 30.,
                     knot: 1.,
                     ..Default::default()
                 },
@@ -302,7 +304,8 @@ fn a_light_leader_frays_under_a_heavy_fish() {
                 fish_mass: 2.39,
                 thrust_n: 25.9,
                 strain_n: 33.8,
-                line_limit_n: 30.,
+                line_limit_n: 33.6,
+                leader_n: 30.,
                 knot: 1.,
                 drag,
                 chafe,
@@ -319,8 +322,8 @@ fn a_light_leader_frays_under_a_heavy_fish() {
                 ..Input::default()
             };
             let frame = f.step(i, Water::default()).unwrap();
-            assert!(frame.wear >= wear, "wear never heals");
-            wear = frame.wear;
+            assert!(frame.parts.leader >= wear, "wear never heals");
+            wear = frame.parts.leader;
             if let Some(end) = frame.outcome {
                 return (end, tick as f64 * DT);
             }
@@ -339,4 +342,94 @@ fn a_light_leader_frays_under_a_heavy_fish() {
         eased += i32::from(run(2, 0.16, seed).0 == Outcome::Landed);
     }
     assert!(lost >= 20 && eased >= 20, "lost {lost}, eased {eased}");
+}
+
+#[test]
+fn same_run_breaks_only_the_worn_component() {
+    let test = |parts| {
+        let mut fight = Fight::new(
+            Config {
+                parts,
+                ..Config::default()
+            },
+            123,
+        )
+        .unwrap();
+        for tick in 0..90 {
+            let frame = fight.step(input(tick), Water::default()).unwrap();
+            if let Some(result) = frame.outcome {
+                return Some((result, frame.parts));
+            }
+        }
+        None
+    };
+    assert!(test(Wear::default()).is_none());
+    for slot in 0..3 {
+        let mut v = [0.; 7];
+        v[slot] = 0.95;
+        let (result, parts) = test(Wear::from_values(v).unwrap()).unwrap();
+        assert_eq!(
+            result,
+            if slot == 0 {
+                Outcome::RodBreak
+            } else {
+                Outcome::LineBreak
+            }
+        );
+        assert_eq!(parts.values()[slot], 1.);
+        assert!(
+            Fight::new(
+                Config {
+                    parts,
+                    ..Default::default()
+                },
+                123
+            )
+            .is_err()
+        );
+    }
+}
+
+#[test]
+fn high_load_and_worn_guide_accelerate_wear() {
+    let run = |guide, wind_scale| {
+        let mut fight = Fight::new(
+            Config {
+                parts: Wear {
+                    guide,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            123,
+        )
+        .unwrap();
+        let mut prior = Wear::default();
+        for tick in 0..60 {
+            let frame = fight
+                .step(
+                    Input {
+                        wind_scale,
+                        ..input(tick)
+                    },
+                    Water::default(),
+                )
+                .unwrap();
+            assert!(
+                frame
+                    .parts
+                    .values()
+                    .into_iter()
+                    .zip(prior.values())
+                    .all(|(a, b)| a >= b)
+            );
+            prior = frame.parts;
+        }
+        prior
+    };
+    let normal = run(0., 1.);
+    assert!(normal.pad > 0. && normal.guide > 0. && normal.gear > 0.);
+    assert!(run(0.8, 1.).line > normal.line);
+    assert!(run(0., 1.8).gear > normal.gear);
+    assert!(Wear::from_values([f64::NAN; 7]).is_none());
 }

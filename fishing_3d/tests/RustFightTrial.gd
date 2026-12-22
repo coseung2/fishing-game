@@ -80,13 +80,23 @@ func run():
 				for i in 8:await RenderingServer.frame_post_draw
 				check(root.get_texture().get_image().save_png(args[1].path_join(id+'.png'))==OK,'capture')
 		check(got_curve,'native rod curve')
-		print('RUST_FIGHT ',id,' hook ',f.hook_size,' ',f.state.get('result'),' ',f.tug.time,' s, leader worn ',snappedf(f.tug.line_wear,.01),', cast ',snappedf(f._tug_cast_m,.1),' m, drag ',f.tug.drag_step,', peak ',snappedf(f.tug.peak,.01),' of ',snappedf(f.tug.line_limit,.01))
+		print('RUST_FIGHT ',id,' hook ',f.hook_size,' ',f.state.get('result'),' ',f.tug.time,' s, leader worn ',snappedf(f.tug.wear[2],.01),', cast ',snappedf(f._tug_cast_m,.1),' m, drag ',f.tug.drag_step,', peak ',snappedf(f.tug.peak,.01),' of ',snappedf(f.tug.line_limit,.01))
 		if id=='mid_latitude_carp' and carp_attempt==1:
-			check(f.state.get('result')=='line_break' and f.tug.time>6.0 and f.tug.line_wear>.05,'a carp breaks the light leader after a fight')
+			check(f.state.get('result')=='leader_break' and f.tug.time>6.0 and f.tug.wear[2]>=1.0,'a carp breaks the light leader after a fight')
 		else:
 			check(f.state.get('result')=='caught','winding on lands '+id+': no hook pulls out')
 		f.cancel()
+		f.equipment.rows[0][2]=0.0 if f.equipment.rows[0][2]>.2 else f.equipment.rows[0][2]
 	check(lake.screen=='lift' and lake.pending.get('id',-1)==f.index,'actual landing and pending record')
+	var restored=load('res://scripts/fishing/TackleWear.gd').new()
+	restored.load_for(lake.save_path)
+	print('WEAR ',restored.rows[0],' live ',f.equipment.rows[0])
+	var max_error:=0.0
+	for slot in restored.rows.size():
+		for part in restored.PARTS.size():
+			max_error=maxf(max_error,absf(restored.rows[slot][part]-f.equipment.rows[slot][part]))
+	print('WEAR_ROUNDTRIP ',max_error)
+	check(max_error<1e-12 and restored.rows[0][1]>0 and restored.rows[0][2]>0,'actual wear persists after catch and escape')
 	check(captures==4,'one landing signal per fight')
 	lake.queue_free()
 	await process_frame

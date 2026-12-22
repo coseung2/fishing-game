@@ -18,6 +18,7 @@ struct RustFishingFight {
 #[godot_api]
 impl RustFishingFight {
     #[allow(clippy::too_many_arguments)]
+    /// limits_kgf: main line, leader, and the load that tires the fish.
     #[func]
     fn begin(
         &mut self,
@@ -25,10 +26,11 @@ impl RustFishingFight {
         seed: i64,
         mass: f64,
         force_kgf: f64,
-        line_and_strain_kgf: Vector2,
+        limits_kgf: Vector3,
         start: Vector3,
         depth: f64,
         drag: i64,
+        wear: PackedFloat64Array,
         chafe: f64,
     ) -> bool {
         use fishing_core::Species::*;
@@ -45,17 +47,25 @@ impl RustFishingFight {
         if !depth.is_finite() || depth < 0.1 {
             return false;
         }
+        let Ok(values) = wear.as_slice().try_into() else {
+            return false;
+        };
+        let Some(parts) = fishing_core::Wear::from_values(values) else {
+            return false;
+        };
         let c = Config {
+            parts,
             species,
             fish_mass: mass,
             thrust_n: force_kgf * G,
             start: Vec3::new(start.x.into(), start.y.into(), start.z.into()),
             drag,
             // The host supplies the already corrected line rating.
-            line_limit_n: f64::from(line_and_strain_kgf.x) * G,
+            line_limit_n: f64::from(limits_kgf.x) * G,
+            leader_n: f64::from(limits_kgf.y) * G,
             knot: 1.,
             chafe,
-            strain_n: f64::from(line_and_strain_kgf.y) * G,
+            strain_n: f64::from(limits_kgf.z) * G,
             ..Config::default()
         };
         self.depth = depth;
@@ -110,7 +120,9 @@ impl RustFishingFight {
         };
         let outcome = match frame.outcome {
             None => "",
+            Some(Outcome::LineBreak) if frame.parts.leader >= 1. => "leader_break",
             Some(Outcome::LineBreak) => "line_break",
+            Some(Outcome::EquipmentWorn) => "equipment_worn",
             Some(Outcome::RodBreak) => "rod_break",
             Some(Outcome::Slack) => "slack_off",
             Some(Outcome::Landed) => "landed",
@@ -121,13 +133,16 @@ impl RustFishingFight {
         );
         result.set("mode", mode);
         result.set("result", outcome);
+        result.set(
+            "wear",
+            &PackedFloat64Array::from(frame.parts.values().as_slice()),
+        );
         result.set("line", frame.length);
         result.set("tension", frame.tension_n / G);
         result.set("ratio", frame.peak_ratio);
         result.set("drag", i64::from(frame.drag));
         result.set("heat", frame.heat);
         result.set("slack", frame.slack_s);
-        result.set("wear", frame.wear);
         result.set("stamina", frame.stamina);
         result.set("incoming", frame.incoming_mps);
         result.set("outgoing", frame.outgoing_mps);

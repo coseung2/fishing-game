@@ -10,6 +10,7 @@ extends RefCounted
 ## - BEEP: one note of an electric bite alarm.
 ## - TAP: a fish's knock on a lure, come up the line and the rod to the hand.
 ## - RUN: line pouring off the open spool after a cast, slower and slower.
+## - CREAK: line and leader singing near what they can take.
 ## - TAKE: the same when it has it, and its weight comes on.
 ## A spool counter (begin/feed) turns the fight's line length into those
 ## clicks, so the ratchet speeds up with the winding and the drag with the run.
@@ -26,6 +27,7 @@ const BEEP := &"beep"
 const TAP := &"tap"
 const TAKE := &"take"
 const RUN := &"run"
+const CREAK := &"creak"
 ## Metres of line per ratchet click while winding, and per drag click while
 ## a fish takes line.
 const REEL_STEP := 0.35
@@ -42,6 +44,7 @@ const SHAPE := {
 	TAP: [0.34, 0.24],
 	TAKE: [0.6, 0.30],
 	RUN: [0.34, 2.53],
+	CREAK: [0.36, 0.34],
 }
 
 var _last := NAN
@@ -144,6 +147,12 @@ static func clip(kind: StringName) -> AudioStreamWAV:
 				var coil := fmod(t * 92.0 - 13.5 * t * t, 1.0)
 				low = lerpf(low, noise, lerpf(0.62, 0.22, u))
 				wave = (low * (0.42 + 0.9 * exp(-coil * 5.0)) + 0.10 * sin(TAU * lerpf(1900.0, 1100.0, u) * t) * exp(-coil * 7.0)) * pow(1.0 - u, 0.75)
+			CREAK:
+				# A strand drawn tight: a thin note climbing, catching as it stretches.
+				var rise := 560.0 * t + 420.0 * t * t
+				var catching := .55 + .45 * signf(sin(TAU * 31.0 * t + 2.0 * sin(TAU * 7.0 * t)))
+				low = lerpf(low, noise, .30)
+				wave = (sin(TAU * rise) + .45 * sin(TAU * rise * 2.02) + .22 * sin(TAU * rise * 3.05) + .5 * low) * catching * pow(sin(PI * u), .7)
 			BEEP:
 				wave = (sin(TAU * 1720.0 * t) + 0.22 * sin(TAU * 5160.0 * t)) * minf(1.0, t * 400.0) * minf(1.0, (0.085 - t) * 200.0)
 		var edge := minf(1.0, t * 2000.0) * minf(1.0, (frames - i - 1) / 60.0)

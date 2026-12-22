@@ -116,6 +116,7 @@ const TackleSounds=preload('res://scripts/audio/TackleSounds.gd')
 ## and the drag, so a click never cuts off a strike.
 var tackle_audio=AudioStreamPlayer.new()
 var spool_audio=AudioStreamPlayer.new()
+var creak_audio=AudioStreamPlayer.new()
 var spool=TackleSounds.new()
 ## The reel's own click as it locks and unlocks (V).
 const LOCK_CLICK=preload('res://assets/audio/reel_lock.ogg')
@@ -169,6 +170,7 @@ const ShopWalletAdmission=preload("res://scripts/shop/ShopWalletAdmission.gd")
 var station_shop=StationShop.new()
 var fish_portraits=preload('res://ui/FishPortraits.gd').new()
 var fish_book=preload('res://ui/FishBook.gd').new()
+var tackle_bench=preload('res://ui/TackleBench.gd').new()
 ## Where the book was opened from, and the aquarium fish it was opened on.
 var _book_from := 'play'
 var _book_fish := ''
@@ -214,6 +216,7 @@ func _ready():
 	gear.setup(w,p.eye)
 	add_child(camp)
 	camp.setup(self)
+	f.equipment.load_for(save_path)
 	add_child(landing)
 	landing.setup(self)
 	add_child(warmup)
@@ -243,6 +246,7 @@ func _ready():
 	add_child(latch_audio)
 	spool_audio.volume_db=-14
 	add_child(spool_audio)
+	add_child(creak_audio)
 	add_child(audio)
 	chime.volume_db=-9
 	add_child(chime)
@@ -329,6 +333,9 @@ func _ready():
 	fish_book.setup(self,fish_portraits)
 	fish_book.closed.connect(_leave_book)
 	fish_book.tank_requested.connect(_visit_tank)
+	ui.add_child(tackle_bench)
+	tackle_bench.setup(self)
+	tackle_bench.closed.connect(func(): start_from_title(true))
 	add_child(station_shop)
 	station_shop.setup(ui,null)
 	station_shop.open_requested.connect(_open_shop)
@@ -688,7 +695,7 @@ func menu(next, capture_click=false):
 			status.hide()
 		'intro','pause':
 			title.text=place_title() if next=='intro' else '잠시 쉬어 가기'
-			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 릴 버튼으로 릴 풀기 → 좌클릭을 눌렀다 떼서 던지기(Shift+좌클릭: 130%까지 파워 투척) → 착수 후 릴 잠그기\n입질: 좌클릭으로 챔질하고 감기 / 끌기와 터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 당기기 · Shift+감기: 고속 · [ ]: 감기 속도\nB 지렁이/새우     N 작은 물고기 미끼     Z 채비 바꾸기     U 바늘 크기     X 방울·경보기 바꾸기     I 가방     J 도감     O 조과 일지\n1·2·3 낚싯대 꺼내기·내려놓기     4 의자     5 손전등     T 수족관     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
+			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 릴 버튼으로 릴 풀기 → 좌클릭을 눌렀다 떼서 던지기(Shift+좌클릭: 130%까지 파워 투척) → 착수 후 릴 잠그기\n입질: 좌클릭으로 챔질하고 감기 / 끌기와 터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 당기기 · Shift+감기: 고속 · [ ]: 감기 속도\nB 지렁이/새우     N 작은 물고기 미끼     Z 채비 바꾸기     U 장비     X 방울·경보기 바꾸기     I 가방     J 도감     O 조과 일지\n1·2·3 낚싯대 꺼내기·내려놓기     4 의자     5 손전등     T 수족관     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
 			# The controls live in Settings; the title shows the first move only.
 			hint.hide()
 		'tank':
@@ -702,6 +709,11 @@ func menu(next, capture_click=false):
 			hint.hide()
 			status.hide()
 			fish_book.open()
+		'gear':
+			title.hide()
+			hint.hide()
+			status.hide()
+			tackle_bench.open()
 		'bag':
 			# Inside the board's frame, the page buttons on their own line below.
 			title.anchor_left=.085
@@ -718,6 +730,7 @@ func menu(next, capture_click=false):
 	if next!='bag':
 		_refresh_page_controls(1)
 	if next!='book': fish_book.close()
+	if next!='gear': tackle_bench.close()
 	chrome.travel_open=screen=='pause' and _from_sign
 	picker.refresh()
 	refresh_front()
@@ -873,6 +886,11 @@ func _render_library() -> void:
 	else:
 		hint.text+='\n클릭해서 돌아가기'
 	_refresh_page_controls(pages)
+
+## The rod in the hand on the workbench, whole, with a cell for each part.
+func open_gear() -> void:
+	if screen!='play' or _bare_handed() or f.phase not in ['idle','wait']: return
+	menu('gear')
 
 ## Back to where the book was opened: the lake, the menu, or the same fish.
 func _leave_book() -> void:
@@ -1533,6 +1551,9 @@ func _input(e):
 		if fish_book.handle_input(e):
 			get_viewport().set_input_as_handled()
 		return # The pointer goes to the book's own buttons.
+	if screen=='gear':
+		if tackle_bench.handle_input(e): get_viewport().set_input_as_handled()
+		return
 	if screen=='bag' and _route_library_pages(e):
 		return
 	if e is InputEventScreenTouch and e.pressed:
@@ -1571,6 +1592,8 @@ func _input(e):
 			KEY_BRACKETLEFT,KEY_BRACKETRIGHT:
 				if not (e.ctrl_pressed or e.alt_pressed or e.meta_pressed):
 					f.adjust_wind(1 if e.physical_keycode==KEY_BRACKETRIGHT else -1)
+			KEY_U:
+				if not (e.ctrl_pressed or e.alt_pressed or e.meta_pressed): open_gear()
 			KEY_X: camp.refit()
 			KEY_H:
 				if f.phase=='idle':
@@ -1684,6 +1707,9 @@ func _notification(what):
 		set_audio(true)
 
 func _exit_tree():
+	if is_instance_valid(f):
+		f.save_wear()
+		f.equipment.flush()
 	_drop_ahead()
 	pointer.stop()
 
@@ -1841,10 +1867,11 @@ func _throw_water(at: Vector3, last: String) -> void:
 ## ratchet click as line comes in or a drag click as it goes.
 func _tackle_sounds(last:String) -> void:
 	var kind:=StringName()
-	if last=='fight' and f.phase=='idle' and f.state.get('result')=='line_break':
+	if last=='fight' and f.phase=='idle' and f.state.get('result') in ['line_break','leader_break','rod_break']:
 		kind=TackleSounds.SNAP
 	elif last=='fight' and f.phase=='fight':
 		kind=spool.feed(float(f.state.get('distance',0.0)))
+		_sing()
 		if f.state.has('drag_clicks'):
 			if f.state.drag_clicks>0: kind=TackleSounds.DRAG
 			elif kind==TackleSounds.DRAG: kind=StringName()
@@ -1870,6 +1897,22 @@ func _play_tackle(kind:StringName) -> void:
 		player.pitch_scale=randf_range(.93,1.07)
 		if kind==TackleSounds.REEL: player.pitch_scale*=sqrt(f.wind_scale)
 		player.play()
+
+## Near what it can take the line sings, oftener and higher the nearer it is.
+var _next_creak:=0.0
+func _sing() -> void:
+	if not f.state.has('tension'): return
+	var view:Vector2=f.strain_view()
+	var near:float=smoothstep(.74,1.0,view.x/maxf(view.y,.01))
+	var now:float=Time.get_ticks_msec()*.001
+	if near<=0.0 or now<_next_creak: return
+	_next_creak=now+lerpf(.62,.20,near)
+	tackle_news=TackleSounds.CREAK
+	creak_audio.stream=tackle_clip(TackleSounds.CREAK)
+	if not audible: return
+	creak_audio.pitch_scale=lerpf(.86,1.5,near)
+	creak_audio.volume_db=lerpf(-22.0,-8.0,near)
+	creak_audio.play()
 
 ## The line running off the spool, from the float's letting go to the water:
 ## the end of one long run, so it always dies away as the float comes down.

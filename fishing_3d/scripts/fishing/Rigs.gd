@@ -16,7 +16,7 @@ const ORDER := ["float", "float_shallow", "float_deep", "bottom", "lure"]
 ## fight: extra FightModel data while a fish is on.
 const RIGS := {
 	"float": {"title": "기본 찌 채비", "column": "", "bait": "",
-		"hint": "지금까지와 같은 입질이에요", "fight": {}},
+		"hint": "어느 물고기에나 무난해요", "fight": {}},
 	"float_shallow": {"title": "얕은 찌 채비", "column": "surface", "bait": "",
 		"hint": "수면 가까이 노는 물고기가 잘 물어요", "fight": {"float_depth": 0.3, "min_float_depth": 0.2}},
 	"float_deep": {"title": "깊은 찌 채비", "column": "mid", "bait": "",

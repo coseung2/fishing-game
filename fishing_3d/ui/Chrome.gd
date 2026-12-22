@@ -326,12 +326,13 @@ func _build_corner() -> void:
 	add_child(corner)
 	corner.name='PlayCorner'
 	corner.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	corner.offset_left=-36-5*54-4*10
+	corner.offset_left=-36-6*54-5*10
 	corner.offset_right=-36
 	corner.offset_top=16
 	corner.offset_bottom=70
 	corner.add_theme_constant_override('separation',10)
 	corner.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	corner.add_child(_corner_button('gear','U','장비 (U)'))
 	corner.add_child(_corner_button('bag','I','가방 (I)'))
 	corner.add_child(_corner_button('book','J','어류 도감 (J)'))
 	corner.add_child(_corner_button('log','O','조과 일지 (O)'))
@@ -560,6 +561,7 @@ func _act(id:String) -> void:
 		game.press_slot(int(id.trim_prefix('hot_')))
 		return
 	match id:
+		'gear': game.open_gear()
 		'bag': game.menu('bag')
 		'book': game.menu('book')
 		'log': game.open_log()
@@ -619,7 +621,7 @@ func _process(_dt:float) -> void:
 				_chip_icon.texture=icon(now[0])
 				chip.accessibility_name='지금 미끼와 채비: '+said
 		_place_lesson(phase)
-	guide.follow(game.screen=='play' and game.prefs.key_guide and game.pointer.mode!='pending' and not (game.f.phase=='fight' and game.f.tug!=null))
+	guide.follow(game.screen=='play' and game.prefs.key_guide and game.pointer.mode!='pending' and not (game.f.phase=='fight' and game.f.tug!=null and not game.f.native_fight()))
 	if _sound_icon!=null:
 		var want:=icon('sound_on' if game.audible else 'sound_off')
 		if _sound_icon.texture!=want: _sound_icon.texture=want

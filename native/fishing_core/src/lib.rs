@@ -1,6 +1,8 @@
 //! Fixed-step, engine-independent fishing simulation. SI units, Y up, -Z forward.
 #![forbid(unsafe_code)]
 mod damage;
+mod wear;
+pub use wear::Wear;
 mod fish;
 mod line;
 mod reel;
@@ -27,6 +29,7 @@ pub enum Outcome {
     RodBreak,
     Slack,
     Landed,
+    EquipmentWorn,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -53,9 +56,12 @@ pub struct Config {
     pub line_limit_n: f64,
     pub knot: f64,
     pub wear: f64,
-    /// Share of the line's strength lost per second at its full load: a leader
-    /// too light for the fish frays while it is worked, by the square of the
-    /// load, so easing off spares it far more than it slows it. 0 keeps it whole.
+    pub parts: Wear,
+    /// What the leader holds new. It is the hook's own and gives before the line.
+    pub leader_n: f64,
+    /// Share of the leader's strength lost per second at its full load: one too
+    /// light for the fish frays while it is worked, by the square of the load,
+    /// so easing off spares it far more than it slows it. 0 keeps it whole.
     pub chafe: f64,
     /// Load that tires this fish at the full rate. The hook itself never fails.
     pub strain_n: f64,
@@ -78,6 +84,8 @@ impl Default for Config {
             line_limit_n: 42.,
             knot: 0.9,
             wear: 0.,
+            parts: Wear::default(),
+            leader_n: 44.,
             chafe: 0.,
             strain_n: 36.,
         }
@@ -100,10 +108,12 @@ impl Config {
             self.handle_torque,
             self.line_limit_n,
             self.strain_n,
+            self.leader_n,
             self.effective_line_n(),
         ]
         .into_iter()
         .all(|x| (1e-6..=1e6).contains(&x))
+            && self.parts.values().iter().all(|x| (0.0..1.0).contains(x))
             && self.start.is_finite()
             && (0.00005..=0.003).contains(&self.diameter)
             && (0.0..=500.).contains(&self.thrust_n)
@@ -173,10 +183,9 @@ pub struct Frame {
     pub stamina: f64,
     pub action: Action,
     pub slack_s: f64,
-    /// Strength the line has lost, 0 to 1.
-    pub wear: f64,
     pub outcome: Option<Outcome>,
     pub event_id: u64,
+    pub parts: Wear,
 }
 #[derive(Clone)]
 pub struct Fight {
@@ -188,7 +197,6 @@ pub struct Fight {
     fish: fish::Fish,
     damage: damage::Damage,
     clicks_m: f64,
-    wear: f64,
     finished: bool,
     event_id: u64,
 }
@@ -197,7 +205,11 @@ impl Fight {
         if !config.valid() {
             return Err(Error::InvalidConfig);
         }
-        let rod = rod::Rod::new(Input::default().hand, Axis::new(0., 0.18), config.rod_scale);
+        let rod = rod::Rod::new(
+            Input::default().hand,
+            Axis::new(0., 0.18),
+            config.rod_scale * (1. - 0.35 * config.parts.rod),
+        );
         let length = config.start.distance(rod.tip());
         if !(0.25..=config.capacity).contains(&length) {
             return Err(Error::InvalidConfig);
@@ -216,7 +228,6 @@ impl Fight {
             fish: fish::Fish::new(seed),
             damage: damage::Damage::default(),
             clicks_m: 0.,
-            wear: config.wear,
             finished: false,
             event_id: 0,
         })
@@ -265,7 +276,7 @@ impl Fight {
         Ok(frame)
     }
     fn advance(&mut self, input: Input, water: Water) -> Frame {
-        let c = self.config;
+        let mut c = self.config;
         let pos = self.line.x[LINKS];
         let hand = self.rod.points[0];
         self.reel.drag = (i32::from(self.reel.drag) + i32::from(input.wheel)).clamp(0, 20) as u8;
@@ -282,6 +293,7 @@ impl Fight {
         let mut outgoing = 0.;
         let mut outcome = None;
         for sub in 0..SUBSTEPS {
+            c.parts = self.config.parts;
             let (a, b) = self.reel.advance(&c, &input, self.line.loads[0]);
             incoming += a;
             outgoing += b;
@@ -307,10 +319,28 @@ impl Fight {
             let moment = self.rod.finish(old);
             let hook = self.line.loads[LINKS - 1];
             let max = self.line.loads.into_iter().fold(0., f64::max);
-            let holds = c.line_limit_n * c.knot * (1. - self.wear);
-            self.wear =
-                (self.wear + H * c.chafe * (max / c.effective_line_n()).min(1.).powi(2)).min(0.98);
-            let ratios = [max / holds, moment / c.rod_limit_nm];
+            let [main_limit, leader_limit] = c.parts.limits(&c);
+            let main = max / main_limit;
+            let leader = hook / leader_limit;
+            let ratios = [
+                main.max(leader),
+                moment / (c.rod_limit_nm * (1. - c.parts.rod)),
+            ];
+            let contact = if self.line.x[LINKS].y <= water.bottom + 0.04 {
+                self.line.v[LINKS].length().min(12.) * H
+            } else {
+                0.
+            };
+            self.config.parts.accumulate(
+                [main, leader, hook / c.strain_n, ratios[1]],
+                [a, if input.bail_open { 0. } else { b }],
+                self.reel.heat,
+                input.wind_scale,
+                contact,
+            );
+            self.config
+                .parts
+                .fray(H * c.chafe, hook / c.leader_n, leader);
             peak = ratios.into_iter().fold(peak, f64::max);
             let fish = self.line.x[LINKS];
             let excess = self.reel.length - fish.distance(self.rod.tip());
@@ -320,6 +350,10 @@ impl Fight {
                 excess,
                 fish.distance(grip) <= 2.8 && self.fish.stamina <= 0.22,
             );
+            self.config.parts.finish(outcome, leader > main);
+            if outcome.is_none() && self.config.parts.values().contains(&1.) {
+                outcome = Some(Outcome::EquipmentWorn);
+            }
             if outcome.is_some() {
                 self.finished = true;
                 break;
@@ -367,9 +401,9 @@ impl Fight {
             stamina: self.fish.stamina,
             action: self.fish.action,
             slack_s: self.damage.slack,
-            wear: self.wear,
             outcome,
             event_id: self.event_id,
+            parts: self.config.parts,
         }
     }
 }

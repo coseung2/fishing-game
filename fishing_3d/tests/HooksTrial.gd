@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Hooks: 14 checks, 0 failures
+## CI: Hooks: 15 checks, 0 failures
 ## The hook's size leans who bites and shuts nobody out (scripts/fishing/Hooks.gd),
 ## measured over the reservoir's own water, hours and schools.
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/HooksTrial.gd
@@ -108,16 +108,20 @@ func run() -> void:
 	check(by[12]["mid_latitude_carp"] > by[5]["mid_latitude_carp"] * 3.0, "a carp the other way round")
 	check(by[12].wait > by[5].wait, "the largest hook waits longer: x%.2f to x%.2f" % [by[12].wait, by[5].wait])
 
-	# In the hand: U turns the sizes over, on land only, each rod its own.
+	# On the tackle page (U) the hook cell turns the sizes over, on land only, each rod its own.
 	f.hook_size = Hooks.DEFAULT
 	g.menu("play")
 	await process_frame
 	press(KEY_U)
-	check(f.hook_size == 7, "U puts on the next hook: %d" % f.hook_size)
+	check(g.screen == "gear" and f.hook_size == Hooks.DEFAULT, "U opens the tackle page and changes nothing: %s" % g.screen)
+	g.tackle_bench.pick(4)
+	g.tackle_bench.turn(1)
+	check(f.hook_size == 7, "the hook cell puts on the next hook: %d" % f.hook_size)
 	f.phase = "wait"
-	press(KEY_U)
+	g.tackle_bench.turn(1)
 	check(f.hook_size == 7, "not while the line is out")
 	f.phase = "idle"
+	g.menu("play")
 	check("hook_size" in g.camp.OF_THE_ROD, "each rod keeps its own hook")
 	f._spot_place = "sanbit_reservoir"
 	f.hook_size = 12

@@ -54,7 +54,7 @@ static func outmatched(size: int, kg: float) -> float:
 
 ## The share of its strength the leader loses in a second at full load.
 static func fray(size: int, kg: float) -> float:
-	return minf(.18, .07 * outmatched(size, kg))
+	return minf(.18, .08 * outmatched(size, kg))
 
 
 ## The tightest drag step (TugFight) that spares the leader to begin with.

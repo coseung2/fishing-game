@@ -20,6 +20,7 @@ var _mouse_left:Texture2D=load('res://ui/art/icon_mouse_left.png')
 var _mouse_right:Texture2D=load('res://ui/art/icon_mouse_right.png')
 const FightModel=preload('res://scripts/fishing/FightModel.gd')
 var _fish:Texture2D=load('res://ui/art/icon_minnow.png')
+var _spool:Texture2D=load('res://ui/art/icon_line.png')
 var _hooked_ms:=-1
 var disc:=Kit.skin('disc')
 var card_box:=Kit.skin('wood')
@@ -85,7 +86,7 @@ func _process(_dt):
 		depth_label.text='찌 아래 수심 약 %.1f m'%game.f.cast_depth_m if show_depth else ''
 		depth_label.visible=show_depth
 	# The tug fight (Angling.tug_mode) shows its bottom gauge alone.
-	var show_conditions:bool=visible and game!=null and game.screen=='play' and not (game.f.phase=='fight' and game.f.tug!=null)
+	var show_conditions:bool=visible and game!=null and game.screen=='play' and not (game.f.phase=='fight' and game.f.tug!=null and not game.f.native_fight())
 	if show_conditions:
 		var said:String=game.conditions_text()
 		if conditions_label.text!=said: conditions_label.text=said
@@ -172,8 +173,10 @@ func _draw():
 		text(at-Vector2(0,5),'%d%%'%roundi(f.power*100),24)
 		text(at+Vector2(0,18),'%.0f m'%f.reach_of(f.power),14)
 		return
-	if phase=='fight' and f.tug==null:
-		tension_bar(f.state.tension,f.line_limit(),t,lesson)
+	if phase=='fight' and (f.tug==null or f.native_fight()):
+		var view:Vector2=f.strain_view()
+		tension_bar(view.x,view.y,t,lesson,false,100.0)
+		if f.tug!=null and f.tug.drag_notice>0.0: text(Vector2(size.x*.5,size.y-88),'드래그 %.1f kgf'%f.tug.drag(),18)
 		if _hooked_ms<0: _hooked_ms=Time.get_ticks_msec()
 		fish_mark(lesson)
 	else:
@@ -257,12 +260,24 @@ func _draw():
 ## pointer trembles. Words only for the lesson.
 const BAR_LONG:=440.0
 const DANGER:=.82
-func tension_bar(tension:float, limit:float, t:float, words:bool, only_lure:=false) -> void:
+## With whole, what the tackle holds new, the bar's end stands where it gives now:
+## a fraying leader draws the red end in towards the needle.
+func tension_bar(tension:float, limit:float, t:float, words:bool, only_lure:=false, whole:=0.0) -> void:
 	var from:=Vector2(size.x*.5-BAR_LONG*.5,size.y-52)
 	var along:=Vector2(BAR_LONG,0)
+	if whole>limit+.5:
+		var kept:=clampf(limit/whole,.04,1.0)
+		line(from-Vector2(2,0),from+along+Vector2(2,0),Color(DARK,.50),12)
+		# What is gone: frayed strands past the end.
+		for i in 9:
+			var u:=lerpf(kept,1.0,(i+.6)/9.0)
+			line(from+along*u+Vector2(-3,3.5),from+along*u+Vector2(3,-3.5),Color(RED,.55*(1.0-.7*(u-kept)/maxf(1.0-kept,.01))),1.6)
+		along*=kept
 	var pull:=clampf(tension/maxf(limit,1.0),0,1)
 	var danger:=smoothstep(DANGER-.10,DANGER+.06,pull)
 	var slack:=FightModel.SLACK_THRESHOLD/maxf(limit,1.0)
+	# What it measures: the line, at the bar's own end.
+	draw_texture_rect(_spool,Rect2(from+Vector2(-40,-16),Vector2(32,32)),false)
 	line(from-Vector2(2,0),from+along+Vector2(2,0),Color(DARK,.72),12)
 	line(from+along*DANGER,from+along,Color(RED,.42),8)
 	line(from,from+along*pull,(Color(WHITE,.62) if only_lure else SUN if pull<slack else WHITE).lerp(RED,danger),8)

@@ -150,6 +150,15 @@ func lake_checks(folder: String) -> void:
 	lake.f.state.distance = 29.9
 	lake._tackle_sounds("fight")
 	check(lake.tackle_news == TackleSounds.DRAG and lake.spool_audio.stream.resource_name == "drag", "a run clicks the drag")
+	# Near its limit the line sings, on a player of its own; well below it does not.
+	var ratchet: AudioStream = lake.spool_audio.stream
+	lake.f.state = {"distance": 29.9, "result": "", "tension": lake.f.line_limit() * 0.5}
+	lake.tackle_news = StringName()
+	lake._sing()
+	check(lake.tackle_news == StringName(), "an easy line is silent")
+	lake.f.state.tension = lake.f.line_limit() * 0.97
+	lake._sing()
+	check(lake.tackle_news == TackleSounds.CREAK and lake.creak_audio.stream.resource_name == "creak" and is_same(lake.spool_audio.stream, ratchet), "a line about to part sings over the reel")
 	lake.f.phase = "idle"
 	lake.f.state.result = "line_break"
 	lake._tackle_sounds("fight")

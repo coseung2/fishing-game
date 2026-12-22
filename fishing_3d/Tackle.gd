@@ -344,11 +344,14 @@ func update_gear(f, dt := 0.0):
 	for i in pieces.size():
 		var angle=-bend*pow(i/11.,1.85)
 		if curve.size()==17: angle=_native_pitch(curve,roundi(i*15.0/11.0))-root_pitch
+		# About to part, the tip shivers with the line.
+		if strain>0.0 and i>5: angle+=strain*.022*(i-5)/6.0*sin(_shiver*88.0+i*.7)
 		var segment=Vector3(0,sin(angle),-cos(angle))*.18
 		pieces[i].position=cursor+segment*.5
 		pieces[i].rotation.x=-PI/2+angle
 		cursor+=segment
 	tip.position=cursor
+	if strain>0.0: _last_thread_bend=INF
 	_update_guide_thread(bend)
 	_draw_up(f,dt)
 	bob.visible=f.phase in ['fight','wait','bite','flight']

@@ -15,6 +15,7 @@ const GROUPS := [
 		[["Space"], "대 세우기"],
 		[["Shift", "icon:mouse_left"], "빨리 감기"],
 		[["[", "]"], "감기 속도"],
+		[["휠"], "드래그 조이기 / 풀기"],
 		[["Q"], "채비 거두기"],
 	]],
 	["채비와 자리", [
@@ -24,7 +25,7 @@ const GROUPS := [
 		[["B"], "지렁이 / 새우"],
 		[["N"], "작은 물고기 미끼"],
 		[["Z"], "채비 바꾸기"],
-		[["U"], "바늘 크기"],
+		[["U"], "장비 살펴보기 / 정비"],
 		[["X"], "방울 / 경보기"],
 		[["H"], "장력 보조 켜기 / 끄기"],
 	]],
@@ -50,12 +51,13 @@ const GROUPS := [
 const ALWAYS := [[["F1"], "전체 키"], [["Esc"], "메뉴"]]
 const MOMENTS := {
 	"empty": [[["1", "2", "3"], "낚싯대 들기"], [["4"], "의자"], [["E"], "관리소, 표지판"]],
-	"locked": [[["V"], "릴 풀기"], [["Z"], "채비"], [["U"], "바늘"], [["B"], "미끼"], [["1", "2", "3"], "낚싯대"]],
+	"locked": [[["V"], "릴 풀기"], [["Z"], "채비"], [["U"], "장비"], [["B"], "미끼"], [["1", "2", "3"], "낚싯대"]],
 	"ready": [[["icon:mouse_left"], "누르고 있다 떼서 던지기"], [["Shift", "icon:mouse_left"], "더 세게"], [["V"], "릴 잠그기"]],
 	"charge": [[["icon:mouse_left"], "떼면 던지기"]],
 	"loose": [[["V"], "릴 잠그기"], [["Q"], "채비 거두기"]],
 	"wait": [[["icon:mouse_left"], "챔질"], [["icon:mouse_right"], "찌 가까이 보기"], [["Q"], "채비 거두기"], [["1", "2", "3"], "내려놓기"]],
 	"lure": [[["icon:mouse_left"], "감기"], [["icon:mouse_right"], "대 당기기"], [["Q"], "채비 거두기"]],
+	"tug": [[["icon:mouse_left"], "감기"], [["icon:mouse_right"], "대 당기기"], [["Shift", "icon:mouse_left"], "빨리 감기"], [["휠"], "드래그 조이기 / 풀기"]],
 	"fight": [[["icon:mouse_left"], "감기"], [["icon:mouse_right"], "대 당기기"], [["Shift", "icon:mouse_left"], "빨리 감기"]],
 }
 
@@ -83,7 +85,7 @@ func moment() -> String:
 	match f.phase:
 		"idle": return "ready" if f.bail_open else "locked"
 		"charge": return "charge"
-		"fight": return "fight"
+		"fight": return "tug" if f.native_fight() else "fight"
 	if f.bail_open: return "loose"
 	return "lure" if f.spin != null else "wait"
 

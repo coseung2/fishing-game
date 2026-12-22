@@ -1,6 +1,6 @@
 extends SceneTree
 ## Photographs the game's own things for the hotbar: ui/art/icon_rod.png and
-## icon_stool.png and the bite bell and alarms, 256 px with a clear background.
+## icon_stool.png, the bite bell and alarms, a hook, a leader and the tackle box, 256 px with a clear background.
 ##
 ##   pwsh tools/hidden.ps1 40 icons.log <godot> --path . --rendering-method forward_plus --script res://tools/ui/object_icons.gd
 const SIZE := 256
@@ -53,6 +53,15 @@ func run() -> void:
 	eye.look_at(middle)
 	eye.rotate_object_local(Vector3.BACK, -.72)
 	await _take(view, 'rod')
+	# Its reel alone, from the side the handle is on.
+	for piece in gear.pieces: piece.hide()
+	for child in gear.rod.get_children():
+		if child != gear.reel: child.hide()
+	eye.size = .205
+	middle = gear.reel.to_global(Vector3(-.012, -.075, -.215))
+	eye.position = middle + Vector3(-1.3, .42, .55)
+	eye.look_at(middle)
+	await _take(view, 'spinning')
 	held.free()
 	gear.free()
 	var stool: Node3D = load('res://Camp.gd')._stool()
@@ -81,12 +90,64 @@ func run() -> void:
 		eye.look_at(Vector3(0, high, 0))
 		await _take(view, kind)
 		alarm.free()
+	# Pale things next, so the lamps go down.
+	for lamp in view.find_children('*', 'DirectionalLight3D', true, false): lamp.light_energy *= .55
+	env.ambient_light_energy = .5
+	# The page's own: a hook on its leader, a hank of leader, the tackle box.
+	var hook: Node3D = load('res://assets/HookRig.gd').build(12)
+	view.add_child(hook)
+	# No sky here for steel to mirror: a paler, duller one stands in.
+	var pale: Material = load('res://assets/Props.gd').finish('c3c9cc', .38, .35)
+	for mesh: MeshInstance3D in hook.find_children('*', 'MeshInstance3D', true, false):
+		if mesh.material_override != hook.get_meta('line'): mesh.material_override = pale
+	load('res://assets/Props.gd').bar(hook, [Vector3(0, 0, .003), Vector3(-.0004, 0, -.004), Vector3(.0010, 0, -.011)], .00060, hook.get_meta('line'), 8)
+	eye.size = .048
+	eye.position = Vector3(.0070, .3, .0125)
+	eye.look_at(Vector3(.0070, 0, .0125), Vector3(-.45, 0, -1))
+	await _take(view, 'hook')
+	hook.free()
+	var hank := Node3D.new()
+	view.add_child(hank)
+	var coil := []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var wide := Vector2(.030, .026)
+	for i in 14 * 40 + 1:
+		var a := TAU * i / 40.0
+		if i % 40 == 0: wide = Vector2(.030, .026) + Vector2(rng.randf_range(-.0045, .0045), rng.randf_range(-.0045, .0045))
+		coil.append(Vector3(cos(a) * wide.x, i * .0000105 + .0008 * sin(a * 3.1), sin(a) * wide.y))
+	var clear: Material = load('res://assets/Props.gd').finish('b9aa82', .35, 0.0)
+	load('res://assets/Props.gd').bar(hank, coil, .00042, clear, 8)
+	var wrap := []
+	for i in 7 * 14 + 1:
+		var a := TAU * i / 14.0
+		wrap.append(Vector3(.030 + cos(a) * .0042, .003 + sin(a) * .0042, -.004 + i * .000085))
+	load('res://assets/Props.gd').bar(hank, wrap, .00055, clear, 8)
+	eye.size = .078
+	eye.position = Vector3(.05, .20, .12)
+	eye.look_at(Vector3(0, .002, 0))
+	await _take(view, 'leader')
+	hank.free()
+	var box: Node3D = load('res://assets/models/metal_toolbox.glb').instantiate()
+	view.add_child(box)
+	var bounds := AABB()
+	for mesh: MeshInstance3D in box.find_children('*', 'MeshInstance3D', true, false):
+		var at := mesh.global_transform * mesh.get_aabb()
+		bounds = at if bounds.size == Vector3.ZERO else bounds.merge(at)
+	eye.size = bounds.size.length() * .92
+	eye.position = bounds.get_center() + Vector3(.8, .75, 1.3)
+	eye.look_at(bounds.get_center())
+	await _take(view, 'gear')
+	box.free()
 	place.free()
 	print('ICONS done')
 	quit(0)
 
 
+## Only the ids named after "++", or all of them.
 func _take(view: SubViewport, id: String) -> void:
+	var only := OS.get_cmdline_user_args()
+	if not only.is_empty() and id not in only: return
 	for i in 12: await process_frame
 	await RenderingServer.frame_post_draw
 	var shot := view.get_texture().get_image()

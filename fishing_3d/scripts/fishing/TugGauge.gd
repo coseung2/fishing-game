@@ -32,7 +32,7 @@ func _ready() -> void:
 
 
 func _showing() -> bool:
-	if angling == null or angling.get("tug") == null or angling.get("phase") != "fight":
+	if angling == null or angling.get("tug") == null or angling.get("phase") != "fight" or angling.native_fight():
 		return false
 	var host := angling.get_parent()
 	return host == null or host.get("screen") == "play"
@@ -57,29 +57,10 @@ func _bar(at: Vector2, width: float, tall: float, share: float, color: Color) ->
 		panel.draw_rect(Rect2(at, Vector2(filled, tall)), color)
 
 
-func _native_load(f) -> void:
-	var base:=Vector2(42,panel.size.y-164)
-	var up:=Vector2.UP
-	panel.draw_line(base-up*3,base+up*175,Color('07181de3'),14)
-	for row in [[0,29,SUN,'느슨'],[31,135,SEA,'적정'],[137,172,RED,'파단 위험']]:
-		panel.draw_line(base+up*row[0],base+up*row[1],row[2],8)
-		var pos:Vector2=base+up*((row[0]+row[1])*.5)+Vector2(18,0)
-		panel.draw_string_outline(FONT,pos+Vector2(0,5),row[3],HORIZONTAL_ALIGNMENT_LEFT,-1,16,4,Color.BLACK)
-		_text(pos,row[3],16)
-	var r:=clampf(f.ratio,0,1)
-	var y:=remap(r,0,.10,0,30) if r<.10 else (remap(r,.10,.75,30,136) if r<.75 else remap(r,.75,1,136,172))
-	var mark:=base+up*y
-	panel.draw_line(mark-Vector2(14,0),mark+Vector2(14,0),Color.BLACK,8)
-	panel.draw_line(mark-Vector2(12,0),mark+Vector2(12,0),WHITE,4)
-	if f.drag_notice>0: _text(base+Vector2(-8,24),'드래그 %.1f kgf'%f.drag(),16)
-
 func _paint() -> void:
 	if not _showing():
 		return
 	var f: TugFight = angling.get("tug")
-	if angling.native_fight():
-		_native_load(f)
-		return
 	var space := panel.size
 	var o := Vector2((space.x - WIDE) * 0.5, space.y - TALL - 18.0)
 	panel.draw_style_box(box, Rect2(o, Vector2(WIDE, TALL)))

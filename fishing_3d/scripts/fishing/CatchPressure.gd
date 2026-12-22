@@ -3,7 +3,7 @@ extends Node
 const Size := preload('res://scripts/data/SizeClass.gd')
 ## HUD tension units the leader loses in a second at full load, for each time
 ## the fish doubles what it is made for.
-const FRAY := 1.45
+const FRAY := 1.75
 ## How much work such a fish takes to tire for each doubling (Technique).
 const STAY := 13.0
 
@@ -51,7 +51,16 @@ func _on_strike(_distance: float) -> void:
 		var kg := float(rod.catalog[rod.index].get('grams_per_cm3', 0.0)) * pow(rod.hooked_cm, 3) * .001
 		var over := minf(3.4, rod.Hooks.outmatched(rod.hook_size, kg))
 		rod.state['fray'] = FRAY * minf(3.4, over + .3 * rod.tech.pressure)
-		rod.state['leader'] = limits.leader
+		rod.state['leader_new'] = limits.leader
+		# Only a fish too heavy for it leaves its mark on the leader afterwards.
+		rod.state['scars'] = over > 0.0
+		rod.wear_slot = rod.hand_slot()
+		var worn: float = rod.equipment.rows[rod.wear_slot][2] if rod.wear_slot >= 0 else 0.0
+		rod.state['leader'] = limits.leader - worn * rod.LEADER_UNITS
+		rod.state['whole'] = limits[part]
+		if rod.state.leader < float(rod.state.break_limit):
+			rod.state['break_limit'] = rod.state.leader
+			rod.state['weakest'] = 'leader'
 		rod.tech.pressure = 0
 		if over > 0.0 and rod.tech.endurance <= 0.0:
 			rod.tech.endurance = STAY * over
