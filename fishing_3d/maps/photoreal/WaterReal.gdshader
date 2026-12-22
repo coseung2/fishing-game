@@ -33,7 +33,7 @@ const float WATER_F0 = 0.02;
 varying vec3 wp;
 
 uniform sampler2D surface : filter_linear, repeat_disable;
-uniform sampler2D screen_tex : hint_screen_texture, filter_linear, repeat_disable;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap, repeat_disable;
 uniform sampler2D bed_depth : hint_depth_texture, filter_nearest;
 uniform bool bite_ring = false;
 uniform vec3 ring = vec3(0.0, 0.0, 10.0);
@@ -162,6 +162,13 @@ vec2 fine_gradient(vec2 x, float t, float px) {
 // short, broken ripples, ruffled where a breath of wind touches down and
 // glassy between. x, y: slope; z: how ruffled it is here.
 uniform float lake = 0.0;
+// How soft things grow with every metre of water in front of them (0 off):
+// silt scatters their light, so what lies deep has no hard edge.
+uniform float silt = 0.0;
+// Rain on the lake: 0 none, 1 steady.
+uniform float rain = 0.0;
+// How bright the hour is, for the light the water itself gives back.
+uniform float daylight = 1.0;
 vec3 lake_gradient(vec2 x, float px) {
 	vec2 along = normalize(WIND);
 	mat2 turn = mat2(vec2(along.x, -along.y), vec2(along.y, along.x));
@@ -182,6 +189,26 @@ vec3 lake_gradient(vec2 x, float px) {
 	return vec3(g, ruffle);
 }
 
+// Drops landing: in every cell one after another, each a ring that opens and
+// dies. Returns the slope of the surface.
+vec2 rain_gradient(vec2 x, float px) {
+	vec2 g = vec2(0.0);
+	for (int o = 0; o < 3; o++) {
+		vec2 q = x * (3.1 + 1.3 * float(o)) + float(o) * 13.7;
+		vec2 cell = floor(q);
+		float late = n(cell * 7.3 + 1.7) * 9.0 + TIME * 1.35;
+		float turn = floor(late);
+		vec2 seat = caustic_hash(cell + turn * 3.1);
+		vec2 to = fract(q) - 0.25 - 0.5 * seat;
+		float d = length(to);
+		float age = fract(late);
+		float w = (d - age * 0.42) * 38.0;
+		float on = step(caustic_hash(cell + turn * 5.7).x, rain);
+		g += to / max(d, 0.001) * cos(w) * exp(-w * w * 0.10) * (1.0 - age) * (1.0 - age) * 0.34 * on;
+	}
+	return g * (1.0 - smoothstep(0.010, 0.05, px));
+}
+
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	if (swell > 0.0) {
@@ -192,8 +219,8 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 deep_c = lin(deep);
-	vec3 shallow_c = lin(shallow);
+	vec3 deep_c = lin(deep) * daylight;
+	vec3 shallow_c = lin(shallow) * daylight;
 	vec3 from_eye = wp - CAMERA_POSITION_WORLD;
 	float eye_distance = length(from_eye);
 	vec3 view_dir = from_eye / max(eye_distance, 0.0001);
@@ -227,6 +254,7 @@ void fragment() {
 	float ring_slope = (cos(dist * 21.0) * 21.0 - 3.0 * sign(dist) * sin(dist * 21.0)) * exp(-abs(dist) * 3.0) * 0.0035 * ring_fade;
 	grad += to_ring / max(ring_r, 0.001) * ring_slope;
 
+	if (rain > 0.0) grad += rain_gradient(wp.xz, px) + (rain * 0.10) * vec2(n(wp.xz * 9.0 + TIME * 7.0) - 0.5, n(wp.zx * 9.0 - TIME * 7.0) - 0.5);
 	vec3 nw = normalize(vec3(-grad.x, 1.0, -grad.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 	// The ripples' tilt alone, in view space, for bending what is seen
@@ -264,7 +292,13 @@ void fragment() {
 	// Refraction: bend by the surface tilt, less where the water is thin,
 	// and keep the straight sample where the bent one lands in front of the
 	// water (a rock or the hull above the surface).
-	vec2 bend = vec2(tilt.x, -tilt.y) * refraction * clamp(thick * 0.8, 0.0, 1.0) / (1.0 + eye_distance * 0.02);
+	vec2 lens = vec2(0.0);
+	if (lake > 0.0) {
+		// The slow heave of still water: what lies in it swims a little.
+		vec2 q = wp.xz * 2.1 + vec2(TIME * 0.31, -TIME * 0.23);
+		lens = (vec2(n(q), n(q + 17.3)) - 0.5) * 0.045;
+	}
+	vec2 bend = (vec2(tilt.x, -tilt.y) + lens) * refraction * clamp(thick * 0.8, 0.0, 1.0) / (1.0 + eye_distance * 0.02);
 	vec2 uv_r = clamp(SCREEN_UV + bend, vec2(0.001), vec2(0.999));
 	float bed_rz = texture(bed_depth, uv_r).r;
 	vec4 bed_r = INV_PROJECTION_MATRIX * vec4(uv_r * 2.0 - 1.0, bed_rz, 1.0);
@@ -275,7 +309,7 @@ void fragment() {
 		bed_r = bed;
 		thick_r = thick;
 	}
-	vec3 behind = textureLod(screen_tex, uv_r, 0.0).rgb;
+	vec3 behind = textureLod(screen_tex, uv_r, min(silt * thick_r, 3.0)).rgb;
 
 	// How bright the scene is (the mirror's average), for the foam, so it
 	// does not glow at night.

@@ -8,6 +8,7 @@ shader_type spatial;
 //     and no spray shows as a flat sheet;
 //   - every tree takes its own shade between the two tints.
 render_mode cull_disabled;
+global uniform float rain_wet; // 0 dry, 1 soaked: WeatherLook.gd
 #include "res://maps/Wind.gdshaderinc"
 uniform sampler2D colour : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -33,12 +34,13 @@ void vertex() {
 	own = vec2(rand(floor(root.xz * 7.0)), rand(floor(root.zx * 5.0) + 3.7));
 	float along = clamp(VERTEX.y / piece_height, 0.0, 1.0);
 	float tall = piece_height * length(MODEL_MATRIX[1].xyz);
-	vec2 push = wind_push(root, TIME, stiffness) * along * along * tall * bend;
+	vec2 push = wind_sway(root, tall, TIME, stiffness) * along * along * tall * bend;
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float g = wind_gust(root, TIME);
 	float phase = dot(at, vec3(0.9, 1.3, 0.7)) + COLOR.b * 6.283;
-	float bough = sin(TIME * (1.3 + g) + phase) * COLOR.g * 0.055 * min(1.0, tall * 0.2) * gust * (0.4 + g);
-	float shiver = sin(TIME * (6.0 + 3.0 * g) + phase * 5.0) * 0.012 * gust * (0.3 + g) * COLOR.g;
+	float bough = wind_bough(at, COLOR.b, root, TIME) * COLOR.g * 0.055 * min(1.0, tall * 0.2);
+	// Sprays shiver one by one, each at its own rate.
+	float shiver = sin(TIME * (5.0 + 5.0 * fract(COLOR.b * 7.31)) + phase * 5.0) * 0.013 * gust * (0.25 + 1.2 * g) * COLOR.g;
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * vec3(push.x + shiver, bough + shiver - dot(push, push) * 0.4, push.y);
 	if (mirror_only && CAMERA_POSITION_WORLD.y > 0.0) VERTEX = vec3(0.0);
 }
@@ -73,4 +75,6 @@ void fragment() {
 	ALBEDO = base * mix(0.62, 1.0, smoothstep(0.35, 0.95, open));
 	AO = open;
 	AO_LIGHT_AFFECT = 0.2;
+	ALBEDO *= mix(1.0, 0.82, rain_wet);
+	ROUGHNESS = mix(ROUGHNESS, 0.42, rain_wet);
 }

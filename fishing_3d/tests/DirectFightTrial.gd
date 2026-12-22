@@ -446,7 +446,7 @@ func _counter(path: String, refused: bool) -> bool:
 	for _i in 3:
 		_turn(PI / (6.0 * 0.0024))
 	await _ticks(2)
-	if not _need(lake._can_open_shop() and lake.p.is_on_floor(), "walk through west door and face counter"):
+	if not _need(lake._can_open_shop() and lake.p.is_on_floor(), "walk up to the shut door and face it"):
 		return false
 	var shop: Node = lake.station_shop
 	_tap(KEY_B)

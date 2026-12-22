@@ -125,4 +125,16 @@ cd tools/scenery/nature; npm ci --ignore-scripts; npm run bake
 cd tools/scenery/weeds; npm ci --ignore-scripts; npm run bake
 ```
 
+생물(`maps/LakeLife.gd`): 치어떼, 잉어, 잠자리, 소금쟁이, 개구리, 낙엽, 수초, 부유물과 저수지 소리를 맡는다. 치어는 찌가 떨어지거나 누가 뛰면 달아나고, 가만히 서 있으면 모여든다. 소리는 게임의 시간대와 날씨를 따른다(`CALLS`, `BEDS`). 낚시 확률과 저장에는 영향이 없다. 모델은 `life/creatures.py`가 만든다.
+
+```powershell
+blender -b --python tools/scenery/life/creatures.py -- .
+```
+
+물속(`WaterReal.gdshader`): `refraction`은 물속 물체가 수면을 따라 일렁이는 정도, `silt`는 깊이 1 m마다 흐려지는 정도다(기본 0). 물속에 넣는 것은 렌더 층 2에 두어 거울 반사에서 빼고, 셰이더에서 깊이에 따라 물빛으로 묻히게 한다(`Shoal`, `Weed`의 `sunk`).
+
+바람(`maps/Wind.gdshaderinc`의 `wind_sway`): 식물마다 자란 자리에서 뽑은 네 값으로 늦게 반응하는 정도, 흔들리는 속도, 휘는 정도, 기우는 방향이 달라진다. 시간에 돌풍 세기를 곱하지 않는다. 곱하면 플레이가 길어질수록 떨림이 빨라진다. `life/sway_check.py`가 이웃 포기의 상관과 30분 뒤의 속도를 검사한다.
+
+날씨(`WeatherLook.gd`): 시간대와 날씨를 상태 하나로 합쳐 하늘, 해, 안개, 바람, 수면, 젖은 땅, 비가 함께 읽는다. 맑은 낮은 장소 명세 그대로다. 비에 젖는 재질은 전역 셰이더 값 `rain_wet`을 읽는다.
+
 `Ground.gdshader`의 `steep`·`lift`·`near_patch`와 `WaterReal.gdshader`의 `lake`는 기본값 0이고, 켠 장소에만 적용된다(지금은 산빛 저수지뿐). 스캔 텍스처의 비등방 필터는 모든 장소에 적용된다.

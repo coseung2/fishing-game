@@ -369,8 +369,271 @@ def wind_chime():
     write('rigging', x, rms=-28)
 
 
+# --- A Korean reservoir ------------------------------------------------------
+# Calls are built the way the animals make them: a pulse train (a wing file's
+# teeth, a frog's glottis, a bill on wood) exciting a few resonances.
+
+def ring(pulses, modes):
+    """Impulses through damped resonances: modes are (Hz, seconds, level)."""
+    out = np.zeros(len(pulses))
+    for f, tau, level in modes:
+        L = int(SR * tau * 7)
+        t = np.arange(L) / SR
+        h = np.sin(2 * np.pi * f * t) * np.exp(-t / tau) * level
+        m = len(pulses) + L
+        out += np.fft.irfft(np.fft.rfft(pulses, m) * np.fft.rfft(h, m), m)[:len(pulses)]
+    return out
+
+
+def outdoors(x, wet=.16, tau=.35, late=.035, dull=2600):
+    """The valley answering: sparse early returns off the far wood, then a
+    short dull wash."""
+    x = np.concatenate([np.zeros(int(SR * .02)), x])
+    L = int(SR * tau * 5)
+    t = np.arange(L) / SR
+    h = band(rng.standard_normal(L), 180, dull) * np.exp(-t / tau) * np.clip((t - late) / .04, 0, 1)
+    h /= np.sqrt(np.sum(h ** 2))
+    n = len(x) + L
+    y = np.fft.irfft(np.fft.rfft(x, n) * np.fft.rfft(h, n), n)
+    dry = np.concatenate([x, np.zeros(L)])
+    y *= wet * np.sqrt(np.sum(x ** 2) / (np.sum(y ** 2) + 1e-12))
+    # The calls are built of one-sided pulses: take their standing offset out.
+    out = band(dry + y, 90, 17000)
+    return out * np.clip((n - np.arange(n)) / (SR * .05), 0, 1)
+
+
+def field_cricket(n, freq, level, gap):
+    """Teleogryllus emma: a bright opening pulse, then a run that quickens and
+    softens, rested between chirps."""
+    out = np.zeros(n)
+    t = rng.uniform(0, 1.5)
+    while t < n / SR:
+        k = rng.integers(11, 18)
+        at = t
+        for i in range(k):
+            d = .030 if i == 0 else .017
+            L = int(SR * d)
+            tt = np.arange(L) / SR
+            f = freq * (1.012 - .02 * tt / d)
+            env = np.sin(np.pi * np.clip(tt / d, 0, 1) ** .7) ** 1.3
+            tone = np.sin(2 * np.pi * f * tt) + .10 * np.sin(4 * np.pi * f * tt)
+            add(out, tone * env * level * (1 if i == 0 else .85 - .45 * i / k) * rng.uniform(.9, 1), at * SR)
+            at += .055 if i == 0 else .036 - .008 * i / k
+        t = at + gap * rng.uniform(.6, 1.6)
+        if rng.random() < .12:
+            t += rng.uniform(2, 5)
+    return out
+
+
+def tree_cricket(n, freq, rate, level):
+    """Oecanthus: a soft unbroken trill that swells and dies away."""
+    out = np.zeros(n)
+    t = rng.uniform(0, 3)
+    L = int(SR * .72 / rate)
+    tone = np.sin(2 * np.pi * freq * np.arange(L) / SR) * np.hanning(L)
+    while t < n / SR:
+        dur = rng.uniform(4, 10)
+        m = int(dur * rate)
+        for i in range(m):
+            u = i / m
+            add(out, tone * level * min(1, u * 6, (1 - u) * 5) * rng.uniform(.88, 1), (t + i / rate) * SR)
+        t += dur + rng.uniform(1.5, 5)
+    return out
+
+
+def bell_cricket(n, freq, level):
+    """Homoeogryllus japonicus, 'riiin, riiin': a shimmering trill in waves."""
+    out = np.zeros(n)
+    t = rng.uniform(0, 4)
+    while t < n / SR:
+        for w in range(rng.integers(4, 8)):
+            L = int(SR * rng.uniform(.62, .8))
+            tt = np.arange(L) / SR
+            am = .55 + .45 * np.sin(2 * np.pi * 31 * tt)
+            add(out, np.sin(2 * np.pi * freq * tt) * am * np.sin(np.pi * np.arange(L) / L) ** 1.4 * level, t * SR)
+            t += L / SR + .06
+        t += rng.uniform(3, 8)
+    return out
+
+
+def bush_cricket(n, level):
+    """Katydids in the grass by day: dry noisy strokes, 'tsk tsk tsirrrr'."""
+    out = np.zeros(n)
+    hiss = band(rng.standard_normal(n), 7000, 13500)
+    hiss /= np.std(hiss)
+    t = rng.uniform(0, 3)
+    gate = np.zeros(n)
+    while t < n / SR:
+        for i in range(rng.integers(2, 5)):
+            L = int(SR * .035)
+            add(gate, np.hanning(L), t * SR)
+            t += .16
+        L = int(SR * rng.uniform(.7, 1.6))
+        tt = np.arange(L) / SR
+        add(gate, (.5 + .5 * np.sin(2 * np.pi * 42 * tt)) ** 2 * np.sin(np.pi * np.arange(L) / L) ** .5, t * SR)
+        t += L / SR + rng.uniform(2.0, 6.5)
+    out = hiss * gate * level
+    return out
+
+
+def reservoir_night():
+    """An autumn night on the bank: field crickets near and far, tree crickets
+    holding the middle, bell crickets now and then, and still air under it."""
+    n = SR * 48
+    st = pan(shaped(n, 1.8, 30, 320) * .004, 0)
+    for k in range(5):
+        far = k > 1
+        c = field_cricket(n, rng.uniform(4050, 4700), .05 if far else .15, rng.uniform(.5, 1.0))
+        st += pan(band(c, 200, 5200) if far else c, rng.uniform(-.85, .85))
+    for k in range(4):
+        st += pan(tree_cricket(n, rng.uniform(2350, 2800), rng.uniform(42, 52), rng.uniform(.025, .06)), rng.uniform(-.9, .9))
+    for k in range(2):
+        st += pan(bell_cricket(n, rng.uniform(4300, 4550), .05), -.6 + 1.2 * k)
+    write('reservoir_night', st, rms=-27)
+
+
+def reservoir_day():
+    """The same bank by day: one or two crickets under cover, katydids in the
+    warm grass and a faint insect haze."""
+    n = SR * 40
+    haze = band(shaped(n, .4, 3500, 9000), 4200, 8000) * (.6 + .4 * wobble(n, 1, 3)) * .0009
+    st = pan(haze, .2) + pan(np.roll(haze, SR * 7), -.4)
+    for k in range(3):
+        st += pan(band(field_cricket(n, rng.uniform(4200, 4800), .05, rng.uniform(1.2, 2.4)), 200, 6000), rng.uniform(-.9, .9))
+    for k in range(3):
+        st += pan(bush_cricket(n, rng.uniform(.006, .014)), rng.uniform(-.9, .9))
+    write('reservoir_day', st, rms=-32)
+
+
+def tree_frog():
+    """Dryophytes japonicus: 'gwaek gwaek gwaek', a hard fast run of notes."""
+    notes = 26
+    n = int(SR * (notes * .142 + .3))
+    x = np.zeros(n)
+    t = .02
+    for i in range(notes):
+        k = 9
+        L = int(SR * .1)
+        p = np.zeros(L)
+        for j in range(k):
+            p[int(j * .0082 * SR * rng.uniform(.98, 1.02))] = (.35 + .65 * np.sin(np.pi * (j + .8) / (k + .6)))
+        note = ring(p, [(1420, .0040, 1.0), (2850, .0026, .75), (560, .005, .18)])
+        add(x, note * min(1, .35 + i / 7) * rng.uniform(.88, 1), t * SR, wrap=False)
+        t += .142 * rng.uniform(.96, 1.04)
+    write('tree_frog', outdoors(x, .2), peak=-4)
+
+
+def pond_frog():
+    """Pelophylax nigromaculatus: a low rolling 'kkureureuk, kkureuk'."""
+    n = int(SR * 2.1)
+    x = np.zeros(n)
+    t = .02
+    for group in (5, 3, 4):
+        for i in range(group):
+            L = int(SR * .12)
+            p = np.zeros(L)
+            rate = rng.uniform(92, 104)
+            for j in range(8):
+                p[int(j / rate * SR)] = np.sin(np.pi * (j + 1) / 9.5)
+            note = ring(p, [(880 + 60 * i, .0052, 1.0), (1850 + 90 * i, .0030, .6), (330, .008, .35)])
+            add(x, note * (.55 + .45 * i / group) * rng.uniform(.9, 1), t * SR, wrap=False)
+            t += .108 * rng.uniform(.95, 1.05)
+        t += rng.uniform(.16, .3)
+    write('pond_frog', outdoors(x, .18), peak=-4)
+
+
+def frog_plop():
+    """A frog off the bank: a slap, the cavity closing, then a few bubbles."""
+    n = int(SR * .9)
+    x = np.zeros(n)
+    slap = band(rng.standard_normal(int(SR * .09)), 500, 5200) * np.exp(-np.arange(int(SR * .09)) / (SR * .013))
+    add(x, slap * .5, .01 * SR, wrap=False)
+    for at, f0, f1, d, a in [(.035, 270, 520, .085, 1.0), (.15, 620, 980, .05, .4), (.21, 760, 1250, .04, .28), (.33, 900, 1350, .035, .16)]:
+        ph = glide(f0, f1, d, 1.6)
+        add(x, np.sin(ph) * np.exp(-np.linspace(0, 4.2, len(ph))) * np.clip(np.arange(len(ph)) / 90, 0, 1) * a, at * SR, wrap=False)
+    wash = band(rng.standard_normal(n), 900, 5000) * np.exp(-np.arange(n) / (SR * .16)) * np.clip(np.arange(n) / (SR * .05), 0, 1)
+    x = band(x + wash * .035, 90, 17000) * np.clip((n - np.arange(n)) / (SR * .08), 0, 1)
+    write('frog_plop', x, peak=-5)
+
+
+def woodpecker():
+    """A spotted woodpecker drumming on a dead limb across the water."""
+    n = int(SR * 1.0)
+    p = np.zeros(n)
+    t = .02
+    for i in range(14):
+        p[int(t * SR)] = (.6 + .4 * np.sin(np.pi * (i + 2) / 13)) * rng.uniform(.9, 1)
+        t += .056 - .0016 * i
+    x = ring(p, [(1180, .0085, 1.0), (760, .012, .7), (2100, .004, .45), (3300, .002, .3)])
+    write('woodpecker', outdoors(x, .55, .45, .05), peak=-5)
+
+
+def eagle_owl():
+    """An eagle owl far off at night: 'bu-eong', low and round."""
+    x = np.zeros(int(SR * 1.6))
+    for at, f0, f1, d, a in [(.05, 335, 318, .20, .55), (.36, 352, 300, .62, 1.0)]:
+        ph = glide(f0, f1, d, 1.3)
+        u = np.linspace(0, 1, len(ph))
+        env = np.clip(u / .16, 0, 1) * (1 - u) ** .7
+        breath = band(rng.standard_normal(len(ph)), 260, 520) * .10
+        add(x, (np.sin(ph) + .16 * np.sin(2 * ph) + .05 * np.sin(3 * ph) + breath) * env * a, at * SR, wrap=False)
+    write('eagle_owl', outdoors(x, .6, .7, .08, 900), peak=-6)
+
+
+def dock_creak():
+    """Planks and piles working against each other as the pier takes a ripple."""
+    n = int(SR * 1.5)
+    p = np.zeros(n)
+    t = .03
+    while t < 1.15:
+        u = t / 1.15
+        p[int(t * SR)] = np.sin(np.pi * u) ** .8 * rng.uniform(.5, 1)
+        t += 1 / (34 + 46 * np.sin(np.pi * u) + rng.uniform(-5, 5))
+    x = ring(p, [(410, .012, 1.0), (690, .009, .8), (1240, .005, .5), (2300, .0025, .2)])
+    write('dock_creak', outdoors(x, .12), peak=-8)
+
+
+def reeds():
+    """Dry reeds rubbing as the breeze goes through them: a loop."""
+    n = SR * 24
+    x = np.zeros(n)
+    for lo, hi, a in [(1800, 5200, 1), (4200, 11000, .7)]:
+        grain = np.clip(shaped(n, 0, 3, 24), 0, None) ** 1.6
+        x += band(rng.standard_normal(n), lo, hi) * grain * a
+    x *= .35 + .65 * np.clip(.5 + wobble(n, .6, 5), 0, 1)
+    write('reeds', x, rms=-28)
+
+
+def reservoir_rain():
+    """Steady rain on open water with drops off the leaves behind: a loop."""
+    n = SR * 30
+    st = np.zeros((n, 2))
+    for k in range(2):
+        hiss = band(shaped(n, .7, 900, 11000), 1100, 9500) * (.86 + .14 * wobble(n, 1, 5)) * .10
+        st[:, k] += hiss + band(shaped(n, 1.2, 200, 1500), 250, 1300) * .05
+    for i in range(2600):
+        # A drop on water: a tiny bubble closing.
+        f = rng.uniform(1400, 5200)
+        L = int(SR * rng.uniform(.006, .018))
+        ph = glide(f, f * rng.uniform(1.05, 1.5), (L + 2) / SR)[:L]
+        s = np.sin(ph) * np.exp(-np.linspace(0, 5, L)) * rng.uniform(.02, .16) ** 1.3
+        p = rng.uniform(-.95, .95)
+        for ch, g in enumerate(pan(np.ones(1), p)[0]):
+            add(st[:, ch], s * g, rng.uniform(0, n))
+    for i in range(220):
+        # Heavy ones from the eaves and leaves.
+        L = int(SR * .05)
+        s = band(rng.standard_normal(L), 300, 2600) * np.exp(-np.arange(L) / (SR * .007)) * rng.uniform(.03, .10)
+        p = rng.uniform(-.8, .8)
+        for ch, g in enumerate(pan(np.ones(1), p)[0]): add(st[:, ch], s * g, rng.uniform(0, n))
+    write('reservoir_rain', st, rms=-24)
+
+
 MAKE = dict(waterfall=waterfall, riffle=riffle, surf=surf, lapping=lapping, gulls=gulls, bayou=bayou,
-            jungle=jungle, uguisu=uguisu, bell=bell, engine=engine, rigging=wind_chime)
+            jungle=jungle, uguisu=uguisu, bell=bell, engine=engine, rigging=wind_chime,
+            reservoir_night=reservoir_night, reservoir_day=reservoir_day, tree_frog=tree_frog, pond_frog=pond_frog,
+            frog_plop=frog_plop, woodpecker=woodpecker, eagle_owl=eagle_owl, dock_creak=dock_creak, reeds=reeds,
+            reservoir_rain=reservoir_rain)
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)

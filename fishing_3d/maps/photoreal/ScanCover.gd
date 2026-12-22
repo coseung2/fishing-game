@@ -23,6 +23,9 @@ const PIECES := {
 	'weed_sedge': {'weed': 0.0},
 	'weed_stems': {'weed': 0.0},
 	'weed_moss': {'weed': 1.0},
+	# Rooted in the lake's bed.
+	'weed_ribbon': {'weed': 2.0},
+	'weed_bushy': {'weed': 2.0},
 	'stump_a': {'scan': 'tree_stump_01'},
 	'stump_b': {'scan': 'tree_stump_02'},
 	'roots': {'scan': 'root_cluster_01'},
@@ -51,7 +54,8 @@ static func _material(id: String, tall: float) -> Material:
 	if p.has('weed'):
 		var w := ShaderMaterial.new()
 		w.shader = load('res://maps/photoreal/Weed.gdshader')
-		w.set_shader_parameter('creeping', p.weed)
+		w.set_shader_parameter('creeping', 1.0 if p.weed == 1.0 else 0.0)
+		w.set_shader_parameter('sunk', 1.0 if p.weed == 2.0 else 0.0)
 		return w
 	if p.has('hug'):
 		# Lies on the ground's relief: GroundPatch.dress() has to give it one.

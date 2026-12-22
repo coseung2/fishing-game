@@ -4,6 +4,8 @@ extends Node
 signal open_requested
 signal exit_requested
 signal loadout_changed(snapshot: Dictionary)
+## A page's button asks for another screen: book, log, tank or travel.
+signal go_requested(target: StringName)
 
 const Catalog := preload("res://scripts/shop/ShopCatalog.gd")
 # Display-only legacy selection, never a wallet SKU or loadout.
@@ -16,6 +18,20 @@ const GOLD := Color("e8ba77")
 const ALERT := Color("ffcd98")
 const RETRY_GUARD_MS := 300
 const PROMPT_DRAG_RADIUS_SQ := 64.0 # Eight logical viewport pixels.
+## The lodge's page: its tabs, in order. The goods are this script's own; the
+## rest are rows the game hands over (desk_source). Without a source (the
+## shop's own trials) there is only the shop, as before.
+const TABS := [[&"today", "오늘의 저수지"], [&"goods", "낚시용품"], [&"requests", "의뢰"], [&"records", "나의 기록"]]
+const LINKS := [[&"book", "어류 도감"], [&"log", "조과 일지"], [&"tank", "수족관"], [&"travel", "낚시터 이동"]]
+## Callable(tab) -> Array of {title, text, done}.
+var desk_source := Callable()
+var _tab := &"goods"
+var _tabs: HBoxContainer
+var _tab_buttons: Dictionary = {}
+var _desk: ScrollContainer
+var _desk_rows: VBoxContainer
+var _links: HBoxContainer
+var _goods: Array[Control] = []
 var _wallet: Wallet
 var _permitted := false
 var _access_reason := ""
@@ -161,7 +177,61 @@ func set_opened(opened: bool) -> void:
 	_prompt.visible = _offered and not _opened
 	_refresh()
 	if _opened:
+		show_tab(TABS[0][0] if desk_source.is_valid() else &"goods")
 		_back.grab_focus()
+
+
+## Turns the page. A purchase waiting for its answer holds the page open.
+func show_tab(tab: StringName) -> void:
+	if not _sku.is_empty() or _busy:
+		return
+	_tab = tab
+	_tabs.visible = desk_source.is_valid()
+	var goods := tab == &"goods"
+	for part in _goods:
+		part.visible = goods
+	_desk.visible = not goods
+	_links.visible = tab == &"records"
+	_subheading.text = "낚시용품 / 실제 결제 없음" if goods else "저수지지기의 책상"
+	for id in _tab_buttons:
+		var button: Button = _tab_buttons[id]
+		button.add_theme_stylebox_override(&"normal", _theme(Color("5a4330") if id == tab else Color("1d2f29"), GOLD if id == tab else Color("3f574d"), 7))
+		button.add_theme_color_override(&"font_color", CREAM if id == tab else MUTED)
+	for row in _desk_rows.get_children():
+		_desk_rows.remove_child(row)
+		row.queue_free()
+	if goods or not desk_source.is_valid():
+		return
+	for row in desk_source.call(tab):
+		_desk_rows.add_child(_desk_row(row))
+	_desk.scroll_vertical = 0
+
+
+func _desk_row(row: Dictionary) -> Control:
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_PASS
+	var done: bool = row.get("done", false)
+	panel.add_theme_stylebox_override(&"panel", _theme(Color("26382f") if done else Color("202f2a"), Color("6d8a5e") if done else Color("3c5147"), 9))
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override(&"separation", 14)
+	_inset(panel, 10).add_child(line)
+	var title := _label(str(row.get("title", "")), 20, CREAM)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.size_flags_stretch_ratio = 1.15
+	line.add_child(title)
+	var text := _label(str(row.get("text", "")), 18, GOLD if done else MUTED)
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	line.add_child(text)
+	return panel
+
+
+func _turn_tab(step: int) -> void:
+	var at := 0
+	for i in TABS.size():
+		if TABS[i][0] == _tab: at = i
+	show_tab(TABS[posmod(at + step, TABS.size())][0])
 
 
 func clear_input() -> void:
@@ -348,6 +418,10 @@ func handle_input(event: InputEvent) -> bool:
 				_cancel_confirmation()
 			else:
 				_request_exit()
+		return true
+	if desk_source.is_valid() and _sku.is_empty() and event.keycode in [KEY_PAGEUP, KEY_PAGEDOWN, KEY_Q, KEY_E]:
+		if event.pressed and not event.echo:
+			_turn_tab(1 if event.keycode in [KEY_PAGEDOWN, KEY_E] else -1)
 		return true
 	# ui_accept normally goes to the focused Control, never repeated keydown.
 	if event.echo and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
@@ -703,7 +777,7 @@ func _build(canvas: CanvasLayer) -> void:
 	canvas.add_child(_root)
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	_prompt = _button(&"StationCounterPrompt","관리소 낚시용품 (E)",true)
+	_prompt = _button(&"StationCounterPrompt","관리소 들어가기 (E)",true)
 	_prompt.button_mask = 0 # Pointer input is owned by wants_prompt_gui().
 	_prompt.visible = false
 	_prompt.pressed.connect(_request_open)
@@ -745,6 +819,37 @@ func _build(canvas: CanvasLayer) -> void:
 	_back.pressed.connect(_request_exit)
 	_back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(_back)
+
+	_tabs = HBoxContainer.new()
+	_tabs.name = &"StationTabs"
+	_tabs.add_theme_constant_override(&"separation",7)
+	_tabs.visible = false
+	base.add_child(_tabs)
+	for tab in TABS:
+		var turn := _button(StringName("Tab_"+tab[0]),tab[1])
+		turn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		turn.pressed.connect(show_tab.bind(tab[0]))
+		_tabs.add_child(turn)
+		_tab_buttons[tab[0]] = turn
+	_desk = ScrollContainer.new()
+	_desk.name = &"StationDesk"
+	_desk.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_desk.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_desk.visible = false
+	base.add_child(_desk)
+	_desk_rows = VBoxContainer.new()
+	_desk_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_desk_rows.add_theme_constant_override(&"separation",7)
+	_desk.add_child(_desk_rows)
+	_links = HBoxContainer.new()
+	_links.add_theme_constant_override(&"separation",7)
+	_links.visible = false
+	base.add_child(_links)
+	for link in LINKS:
+		var go := _button(StringName("Go_"+link[0]),link[1],true)
+		go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		go.pressed.connect(func() -> void: go_requested.emit(link[0]))
+		_links.add_child(go)
 
 	var credits := VBoxContainer.new()
 	credits.add_theme_constant_override(&"separation",2)
@@ -790,6 +895,7 @@ func _build(canvas: CanvasLayer) -> void:
 	_status = _label("",19,MUTED)
 	_status.name = &"StationNotice"
 	base.add_child(_status)
+	_goods = [credits,scroll,_status]
 
 	_confirm_layer = ColorRect.new()
 	_confirm_layer.color = Color("0d1712da")

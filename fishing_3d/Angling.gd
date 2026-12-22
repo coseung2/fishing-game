@@ -114,6 +114,10 @@ var _tipped_places:={}
 ## the chosen rig unless a shop bait stood in for its lure, so the bite odds,
 ## the notice and the fight all describe the same tackle.
 var _cast_rig:=Rigs.DEFAULT
+## How readily each catalog row bites here and now on this bait, for telling
+## the angler; nothing is drawn.
+func odds_now(bait_name:String)->Array:
+	return BiteModel.odds(catalog,species_weights,_bite_bait(bait_name),bite_conditions,_bite_traits)
 func _species_pool(bait_name: String, rig_id: String='') -> Array:
 	if rig_id.is_empty():
 		rig_id=rig

@@ -1,4 +1,5 @@
 shader_type spatial;
+global uniform float rain_wet; // 0 dry, 1 soaked: WeatherLook.gd
 // renderer: forward_plus
 // Photoscanned trees (tools/scenery/trees): the scan's own bark on the near
 // mesh, moving with the sprays of TreeScan.gdshader.
@@ -35,11 +36,9 @@ void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
 	float along = clamp(VERTEX.y / piece_height, 0.0, 1.0);
 	float tall = piece_height * length(MODEL_MATRIX[1].xyz);
-	vec2 push = wind_push(root, TIME, 5.0) * along * along * tall * 0.10;
+	vec2 push = wind_sway(root, tall, TIME, 5.0) * along * along * tall * 0.10;
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float g = wind_gust(root, TIME);
-	float phase = dot(at, vec3(0.9, 1.3, 0.7)) + COLOR.b * 6.283;
-	float bough = sin(TIME * (1.3 + g) + phase) * COLOR.g * 0.055 * gust * (0.4 + g);
+	float bough = wind_bough(at, COLOR.b, root, TIME) * COLOR.g * 0.055 * min(1.0, tall * 0.2);
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * vec3(push.x, bough - dot(push, push) * 0.4, push.y);
 }
 
@@ -69,4 +68,6 @@ void fragment() {
 	SPECULAR = 0.2;
 	AO = COLOR.r;
 	AO_LIGHT_AFFECT = 0.2;
+	ALBEDO *= mix(1.0, 0.66, rain_wet);
+	ROUGHNESS = mix(ROUGHNESS, 0.6, rain_wet);
 }

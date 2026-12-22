@@ -1479,6 +1479,11 @@ func set_audible(on:bool):
 func gust_db(at:Vector3)->float:
 	if gust<=0.0: return 0.0
 	return (wind_gust(at)-.45)*gust*16.0
+## The game's hour and weather, and the rod's tip while it is still (else
+## INF). Lake passes them on every played frame; a place with animals listens.
+func hear(_period:String,_weather:String,_rod_tip:=Vector3.INF)->void: pass
+## What can be heard here now, by name, for the lodge's page.
+func heard(_period:String,_weather:String)->PackedStringArray: return PackedStringArray()
 func _sound(dt:float):
 	for item in _timed:
 		item.next-=dt
@@ -1493,7 +1498,10 @@ func _sound(dt:float):
 ## Returns false off that tier, where callers keep their own splash.
 const SPLASH:='res://maps/photoreal/Splash.gd'
 var _splash_fx # maps/photoreal/Splash.gd, built on first use.
+## Something broke the surface at a point (LakeLife's fry bolt from it).
+signal splashed(at:Vector3,force:float)
 func splash_burst(at:Vector3,force:=1.0,share:=1.0,foam:=true)->bool:
+	splashed.emit(at,force)
 	if not scanned or not ResourceLoader.exists(SPLASH): return false
 	if _splash_fx==null:
 		_splash_fx=load(SPLASH).new()

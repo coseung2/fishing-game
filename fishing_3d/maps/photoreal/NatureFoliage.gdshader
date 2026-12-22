@@ -48,10 +48,10 @@ void vertex() {
 		coverage = cover_lod.z < 0.0 ? 1.0 - mid : mid * (1.0 - smoothstep(cover_lod.y - 10.0, cover_lod.y, d));
 	}
 	float tall = piece_height * length(MODEL_MATRIX[1].xyz);
-	vec2 push = wind_push(root, TIME, stiffness) * along * along * tall * 0.22;
+	vec2 push = wind_sway(root, tall, TIME, stiffness) * along * along * tall * 0.22;
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float g = wind_gust(root, TIME);
-	float leaf = sin(TIME * (5.0 + 3.0 * g) + dot(wp, vec3(2.3, 1.7, 2.9))) * flutter * gust * (0.3 + g) * along;
+	float leaf = sin(TIME * (5.0 + 3.0 * wind_own(root.xz).z) + dot(wp, vec3(2.3, 1.7, 2.9))) * flutter * gust * (0.3 + g) * along;
 	// Bending also lowers the top a little, so the piece keeps its length.
 	vec2 dir = normalize(wind_dir);
 	vec3 moved = vec3(push.x + dir.x * leaf * 0.5, leaf - dot(push, push) * 0.6, push.y + dir.y * leaf * 0.5);

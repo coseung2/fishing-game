@@ -3,6 +3,7 @@ shader_type spatial;
 // Fallen leaves (understory.py's litter): every leaf lies on the ground's own
 // relief under it, and each has dried to its own colour.
 render_mode cull_disabled;
+global uniform float rain_wet; // 0 dry, 1 soaked: WeatherLook.gd
 #include "res://maps/photoreal/GroundRelief.gdshaderinc"
 uniform sampler2D colour : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -33,4 +34,6 @@ void fragment() {
 	ROUGHNESS = 0.8;
 	SPECULAR = 0.25;
 	NORMAL_MAP = texture(relief, UV).rgb;
+	ALBEDO *= mix(1.0, 0.66, rain_wet);
+	ROUGHNESS = mix(ROUGHNESS, 0.35, rain_wet);
 }

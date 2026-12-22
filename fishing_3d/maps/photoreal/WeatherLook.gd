@@ -1,0 +1,161 @@
+extends Node
+## One weather for everything a place shows (photoreal tier). The idea is
+## AllWeatherJS's (MIT, github.com/maxliebscher/AllWeatherJS): a single state,
+## eased from one weather and hour to the next, that the sky, the sun, the
+## air, the wind, the water, the wet ground and the rain all read, so they
+## always agree. No code of it is used.
+##
+## The game's own clock and weather (Lake, through hear) pick the state. Clear
+## day is the place exactly as its spec lights it: every number here is a
+## change from that.
+
+const EASE := 5.0 # Seconds to come two thirds of the way over.
+## By part of the day. sun, sky: strength; warm, tint: colour; glow: the
+## horizon under the low sun; fog: times the clear day's; yaw: degrees the
+## light has come round.
+const HOURS := {
+	'dawn': {'sun': .42, 'warm': Color(1.0, .70, .50), 'sky': .50, 'tint': Color(.96, .84, .86), 'glow': Color(.62, .30, .17), 'fog': 5.0, 'air': Color(.80, .74, .74), 'yaw': 62.0, 'stars': 0.0, 'exposure': 1.0},
+	'day': {'sun': 1.0, 'warm': Color(1, 1, 1), 'sky': 1.0, 'tint': Color(1, 1, 1), 'glow': Color(0, 0, 0), 'fog': 1.0, 'air': Color(1, 1, 1), 'yaw': 0.0, 'stars': 0.0, 'exposure': 1.0},
+	'dusk': {'sun': .52, 'warm': Color(1.0, .68, .46), 'sky': .50, 'tint': Color(.96, .84, .84), 'glow': Color(.62, .27, .11), 'fog': 2.2, 'air': Color(.80, .68, .62), 'yaw': -96.0, 'stars': 0.0, 'exposure': 1.0},
+	'night': {'sun': .17, 'warm': Color(.62, .76, 1.0), 'sky': .125, 'tint': Color(.42, .60, 1.0), 'glow': Color(0, 0, 0), 'fog': 2.2, 'air': Color(.10, .14, .21), 'yaw': 38.0, 'stars': 1.0, 'exposure': 1.6},
+}
+## By weather, on top of the hour. deck: how far low cloud has closed; wind:
+## the gusts' strength; wet, rain: 0..1.
+const SKIES := {
+	'clear': {'sun': 1.0, 'sky': 1.0, 'deck': 0.0, 'fog': 1.0, 'haze_sky': 0.0, 'wind': .40, 'wet': 0.0, 'rain': 0.0, 'glow': 1.0},
+	'overcast': {'sun': .20, 'sky': .92, 'deck': .94, 'fog': 2.6, 'haze_sky': .05, 'wind': .58, 'wet': 0.0, 'rain': 0.0, 'glow': .25},
+	'rain': {'sun': .07, 'sky': .70, 'deck': 1.0, 'fog': 11.0, 'haze_sky': .22, 'wind': .72, 'wet': 1.0, 'rain': 1.0, 'glow': .08},
+	'fog': {'sun': .22, 'sky': .95, 'deck': .90, 'fog': 38.0, 'haze_sky': .86, 'wind': .14, 'wet': .25, 'rain': 0.0, 'glow': .35},
+}
+const DROPS := 1500
+
+var world
+var env: Environment
+var now := {}
+var goal := {}
+var _sky: ShaderMaterial
+var _base := {}
+var _rain: MultiMeshInstance3D
+var _rain_mat: ShaderMaterial
+var _key := ''
+var _sky_wait := 0.0
+
+
+func setup(place, environment: Environment) -> void:
+	name = 'WeatherLook'
+	world = place
+	env = environment
+	world.add_child(self)
+	var was := env.sky.sky_material as PanoramaSkyMaterial
+	_base = {'sun': world.sun.light_energy, 'warm': world.sun.light_color, 'turn': world.sun.rotation_degrees, 'fog': env.fog_density,
+		'air': env.fog_light_color, 'haze_sky': env.fog_sky_affect, 'exposure': env.tonemap_exposure, 'energy': was.energy_multiplier if was != null else 1.0}
+	if was != null:
+		_sky = ShaderMaterial.new()
+		_sky.shader = load('res://maps/photoreal/WeatherSky.gdshader')
+		_sky.set_shader_parameter('pano', was.panorama)
+	_rain = MultiMeshInstance3D.new()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var streak := QuadMesh.new()
+	streak.size = Vector2(2, 1)
+	mm.mesh = streak
+	mm.instance_count = DROPS
+	for i in DROPS: mm.set_instance_transform(i, Transform3D())
+	_rain.multimesh = mm
+	_rain_mat = ShaderMaterial.new()
+	_rain_mat.shader = load('res://maps/photoreal/Rain.gdshader')
+	_rain_mat.render_priority = 2
+	world.windy(_rain_mat)
+	_rain.material_override = _rain_mat
+	_rain.layers = 2
+	_rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_rain.custom_aabb = AABB(Vector3.ONE * -300.0, Vector3.ONE * 600.0)
+	_rain.visible = false
+	world.add_child(_rain)
+	goal = state('day', 'clear')
+	now = goal.duplicate()
+
+
+## The whole state for an hour and a weather.
+static func state(period: String, weather: String) -> Dictionary:
+	var h: Dictionary = HOURS.get(period, HOURS.day)
+	var s: Dictionary = SKIES.get(weather, SKIES.clear)
+	var out := {'sun': h.sun * s.sun, 'sky': h.sky * s.sky, 'warm': h.warm, 'tint': h.tint, 'glow': h.glow * s.glow, 'air': h.air, 'yaw': h.yaw,
+		'exposure': h.exposure, 'stars': h.stars * (1.0 - s.deck), 'fog': maxf(h.fog, 1.0) * s.fog if s.fog < 30.0 else s.fog * (1.0 + .08 * h.fog)}
+	for k in ['deck', 'haze_sky', 'wind', 'wet', 'rain']: out[k] = s[k]
+	return out
+
+
+## The game's hour and weather. The first word is taken at once; later ones
+## come over slowly.
+func want(period: String, weather: String) -> void:
+	var key := period + weather
+	if key == _key: return
+	var first := _key.is_empty()
+	_key = key
+	goal = state(period, weather)
+	if first:
+		now = goal.duplicate()
+		_sky_wait = 0.0
+		_apply(true)
+
+
+func settled() -> bool:
+	for k in goal:
+		if goal[k] is Color:
+			if absf(goal[k].r - now[k].r) + absf(goal[k].g - now[k].g) + absf(goal[k].b - now[k].b) > .004: return false
+		elif absf(goal[k] - now[k]) > .002 * maxf(1.0, absf(goal[k])): return false
+	return true
+
+
+func _process(dt: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam != null and _rain.visible: _rain_mat.set_shader_parameter('eye', cam.global_position)
+	if now == goal: return
+	var k1 := 1.0 - exp(-minf(dt, .1) / EASE)
+	for k in goal:
+		# Ground dries far more slowly than it wets.
+		var pace := k1 * (.22 if k == 'wet' and goal[k] < now[k] else 1.0)
+		now[k] = now[k].lerp(goal[k], pace) if goal[k] is Color else lerpf(now[k], goal[k], pace)
+	if settled(): now = goal.duplicate()
+	_sky_wait -= dt
+	_apply(_sky_wait <= 0.0 or now == goal)
+
+
+## sky: also redraw the sky, whose light on everything has to be gathered
+## again; a few times a second is plenty while it changes.
+func _apply(sky: bool) -> void:
+	var sun: DirectionalLight3D = world.sun
+	sun.light_energy = _base.sun * now.sun
+	sun.light_color = _base.warm * now.warm
+	sun.rotation_degrees = _base.turn + Vector3(0, now.yaw, 0)
+	env.fog_density = _base.fog * now.fog
+	env.fog_light_color = _base.air * now.air * lerpf(1.0, .72, now.rain)
+	env.fog_sky_affect = lerpf(_base.haze_sky, 1.0, now.haze_sky)
+	env.tonemap_exposure = _base.exposure * now.exposure
+	world.set_wind(world.wind_dir, now.wind)
+	RenderingServer.global_shader_parameter_set('rain_wet', now.wet)
+	var water: ShaderMaterial = world.water.material_override
+	water.set_shader_parameter('rain', now.rain)
+	water.set_shader_parameter('sunlight', _base.sun / 1.45 * now.sun)
+	# The lake's own colour is lit like everything else.
+	water.set_shader_parameter('daylight', clampf(.12 * now.sun + .88 * now.sky, .02, 1.0))
+	_rain.visible = now.rain > .02
+	_rain_mat.set_shader_parameter('amount', now.rain)
+	_rain_mat.set_shader_parameter('light', Vector3(.62, .68, .72) * lerpf(.10, 1.0, clampf(now.sky, 0.0, 1.0)))
+	if not sky or _sky == null: return
+	_sky_wait = .25
+	# Clear day keeps the photograph's own material, untouched.
+	_sky.set_shader_parameter('energy', _base.energy * now.sky)
+	_sky.set_shader_parameter('tint', Vector3(now.tint.r, now.tint.g, now.tint.b))
+	_sky.set_shader_parameter('deck', now.deck)
+	_sky.set_shader_parameter('deck_colour', Vector3(.60, .64, .68) * _base.energy * now.sky)
+	_sky.set_shader_parameter('glow', Vector3(now.glow.r, now.glow.g, now.glow.b))
+	var to: Vector3 = sun.global_basis.z
+	_sky.set_shader_parameter('glow_to', Vector3(to.x, .10, to.z).normalized())
+	_sky.set_shader_parameter('stars', now.stars)
+	if env.sky.sky_material != _sky: env.sky.sky_material = _sky
+
+
+func _exit_tree() -> void:
+	RenderingServer.global_shader_parameter_set('rain_wet', 0.0)

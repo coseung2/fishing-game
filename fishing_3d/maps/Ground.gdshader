@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+global uniform float rain_wet; // 0 dry, 1 soaked: WeatherLook.gd
 // Terrain with two ground textures, chosen per vertex: vertex alpha 1 shows
 // the main texture, alpha 0 the second (sand, gravel, paving). Both are
 // projected in world space and tinted by the baked vertex colour and AO.
@@ -155,4 +156,9 @@ void fragment(){
 		ROUGHNESS=mix(ROUGHNESS,.07,film);
 	}
 #endif
+	if(rain_wet>0.){
+		// Rain darkens the soil and stands in its hollows.
+		ALBEDO*=mix(1.,.62,rain_wet);
+		ROUGHNESS=mix(ROUGHNESS,mix(.55,.22,smoothstep(.6,.2,hollow)),rain_wet);
+	}
 }

@@ -1,4 +1,5 @@
 shader_type spatial;
+global uniform float rain_wet; // 0 dry, 1 soaked: WeatherLook.gd
 // renderer: forward_plus
 // Loose stones lying on the ground's real relief (GroundPatch.gd): each one a
 // scanned, water-worn stone in its own rock's colour (the instance colour),
@@ -44,4 +45,6 @@ void fragment() {
 	SPECULAR = 0.4;
 	AO = a.r * mix(1.0, 0.45, foot);
 	AO_LIGHT_AFFECT = 0.35;
+	ALBEDO *= mix(1.0, 0.6, rain_wet);
+	ROUGHNESS = mix(ROUGHNESS, 0.3, rain_wet);
 }

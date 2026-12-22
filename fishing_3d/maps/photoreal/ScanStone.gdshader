@@ -1,4 +1,5 @@
 shader_type spatial;
+global uniform float rain_wet; // 0 dry, 1 soaked: WeatherLook.gd
 // renderer: forward_plus
 // Scanned boulders (tools/scenery/trees/rocks.py): the scan's own colour,
 // relief and roughness, soaked and dark where the stone stands in the water,
@@ -27,4 +28,6 @@ void fragment() {
 	SPECULAR = 0.35;
 	AO = a.r;
 	AO_LIGHT_AFFECT = 0.3;
+	ALBEDO *= mix(1.0, 0.62, rain_wet);
+	ROUGHNESS = mix(ROUGHNESS, 0.36, rain_wet);
 }

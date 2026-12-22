@@ -142,7 +142,7 @@ func run_case(mode: String) -> void:
 
 	if ordinary:
 		lake.f.cancel()
-		lake.p.position=Vector3(7.42,.66,42.0)
+		lake.p.position=Vector3(3.5,.66,42.0)
 		lake.p.rotation.y=-PI*.5
 		lake.p.eye.rotation.x=-.10
 		for _step in 20:

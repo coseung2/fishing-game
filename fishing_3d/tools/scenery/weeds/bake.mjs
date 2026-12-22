@@ -25,6 +25,9 @@ const CLUMPS = {
   nettle: [['nettle', 5, .22, .35, .62, .4, .9]],
   sedge: [['sedge', 2, .09, .55, .95, .5, .95]],
   stems: [['dryStems', 4, .14, .45, .85, .6, 1]],
+  // Under the lake: ribbon leaves (standing in for Vallisneria) and a bushy weed.
+  ribbon: [['turtleGrass', 6, .2, 1.1, 2.1, .6, 1]],
+  bushy: [['coralWeed', 9, .17, 1.3, 2.4, .6, 1]],
 }
 
 function join(parts) {

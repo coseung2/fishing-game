@@ -69,6 +69,7 @@ const CatchJournal=preload('res://scripts/save/CatchJournal.gd')
 const CatchLog=preload('res://scripts/records/CatchLog.gd')
 const CatchLogPanel=preload('res://scripts/records/CatchLogPanel.gd')
 const BookHints=preload('res://scripts/records/BookHints.gd')
+const Requests=preload('res://scripts/records/Requests.gd')
 const FirstLesson=preload('res://scripts/fishing/FirstLesson.gd')
 const LOG_UNAVAILABLE := '이 창에서는 조과 일지를 열 수 없어요.'
 ## The catch log pages: the list, the requests, then one page per fish.
@@ -273,6 +274,8 @@ func _ready():
 	station_shop.setup(ui,null)
 	station_shop.open_requested.connect(_open_shop)
 	station_shop.exit_requested.connect(_leave_shop)
+	station_shop.go_requested.connect(_go_from_station)
+	station_shop.desk_source=_station_page
 	var proof: Variant = _shop_owner.call() if _shop_owner.is_valid() else false
 	var owner_proven: bool = proof is bool and proof and _same_shop_save_profile()
 	_shop_admission=ShopWalletAdmission.new(_shop_profile_dir,owner_proven)
@@ -1256,13 +1259,14 @@ func _can_open_shop() -> bool:
 	if screen!='play' or f.phase!='idle' or f.held or pointer.down or _aquarium_walk_guard:
 		return false
 	if not w.has_shop(): return false
+	# On the step, before the lodge's shut door and facing it.
 	var at: Vector3 = p.global_position
-	if at.x<6.30 or at.x>8.25 or at.z<41.0 or at.z>43.0 or at.y<.58 or at.y>.86 or not p.is_on_floor():
+	var door: Vector3 = w.DOOR
+	if at.x<door.x-1.9 or at.x>door.x or absf(at.z-door.z)>1.25 or at.y>1.1 or not p.is_on_floor():
 		return false
-	# The reachable west face of the real counter is at x=8.85; require
-	# facing it from the lodge floor, not from the outside/wall/roof.
-	var to_counter: Vector3 = Vector3(8.85,2.12,at.z) - p.eye.global_position
-	return (-p.eye.global_basis.z).dot(to_counter.normalized()) >= .65
+	var to_door: Vector3 = Vector3(door.x+.4,p.eye.global_position.y,door.z)-p.eye.global_position
+	var facing: Vector3 = -p.eye.global_basis.z
+	return Vector2(facing.x,facing.z).normalized().dot(Vector2(to_door.x,to_door.z).normalized()) >= .6
 
 func _open_shop() -> void:
 	# Both the prompt Control and E go through the live world gate.
@@ -1277,11 +1281,59 @@ func _open_shop() -> void:
 		station_shop.set_legacy_bait_display(display_bait)
 		menu('shop')
 
+## What the lodge's page shows beside its goods (StationShop.TABS): rows of
+## {title, text, done}. Everything is read from what the game already knows.
+func _station_page(tab: StringName) -> Array:
+	var rows: Array = []
+	match tab:
+		&"today":
+			rows.append({'title':'지금','text':conditions_text()})
+			var heard: PackedStringArray=w.heard(clock.period(),weather.current)
+			if not heard.is_empty(): rows.append({'title':'물가에서 들리는 소리','text':', '.join(heard)})
+			var bait: String='minnow' if f.minnow_equipped else str(f.baits[f.bait])
+			var odds: Array=f.odds_now(bait)
+			var total := 0.0
+			var ranked: Array = []
+			for i in odds.size():
+				total+=float(odds[i])
+				if odds[i]>0: ranked.append([float(odds[i]),i])
+			ranked.sort_custom(func(a,b): return a[0]>b[0] or (a[0]==b[0] and a[1]<b[1]))
+			for entry in ranked.slice(0,5):
+				var share: float=entry[0]/maxf(total,.001)
+				rows.append({'title':str(f.catalog[entry[1]].name),'text':'지금 가장 잘 물어요' if entry==ranked[0] else ('자주 물어요' if share>=.12 else '가끔 물어요')})
+		&"requests":
+			if f.catch_log==null: rows.append({'title':'의뢰','text':LOG_UNAVAILABLE})
+			else:
+				for request in Requests.LIST:
+					var done: bool=Requests.done(f.catch_log,f.catalog,request)
+					var text := '완료' if done else Requests.hint(f.catalog,request)
+					if request.has('kinds') and not done:
+						text='%d/%d종' % [mini(f.catch_log.species().size(),int(request.kinds)),int(request.kinds)]
+					rows.append({'title':Requests.title(f.catalog,request),'text':text,'done':done})
+		&"records":
+			if f.catch_log==null: rows.append({'title':'조과 일지','text':LOG_UNAVAILABLE})
+			else:
+				rows.append({'title':'지금까지','text':'%d종, 총 %d마리' % [f.catch_log.species().size(),f.catch_log.count()]})
+				for id in _log_fish().slice(0,4):
+					var row := CatchLog.catalog_row(f.catalog,str(id))
+					var best: Dictionary=f.catch_log.best(str(id))
+					if row>=0 and not best.is_empty(): rows.append({'title':str(f.catalog[row].name),'text':'가장 큰 기록 %.1fcm' % float(best.cm)})
+	return rows
+
+## The page's own doors to the screens the keys open.
+func _go_from_station(target: StringName) -> void:
+	if screen!='shop': return
+	match target:
+		&"book": menu('book')
+		&"log": open_log()
+		&"tank": menu('tank')
+		&"travel": _open_travel_picker()
+
 func _leave_shop() -> void:
 	if screen!='shop':
 		return
 	menu('pause')
-	status.text='상점에서 나왔어요. 클릭 또는 Enter로 낚시를 이어가세요.'
+	status.text='관리소에서 나왔어요. 클릭 또는 Enter로 낚시를 이어가세요.'
 
 func _aquarium_movement_held() -> bool:
 	for key in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN,KEY_SPACE,KEY_C]:
@@ -1534,6 +1586,7 @@ func _physics_process(dt):
 			splash.play()
 	_tackle_sounds(last)
 	w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
+	w.hear(clock.period(),weather.current,gear.tip.global_position if f.phase in ['idle','wait'] and not f.held else Vector3.INF)
 	if audible:
 		var land=smoothstep(-1.0,8.0,w.shore(p.position.x,p.position.z))
 		var room=10 if w.indoor(p.position) else 0

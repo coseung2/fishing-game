@@ -52,11 +52,12 @@ func place(scene):
 	model('lifebuoy',-1.06,.59,29.6,.65)
 	model('fishermans_hat',1.04,1.02,26.16,.31,.9)
 	model('wooden_crate_01',-.95,.58,35,.55)
-	model('metal_toolbox',10.3,.66,44.1,.51)
-	model('wooden_stool_01',7.8,.66,43.6,.55)
-	model('rubber_boots',5.5,.66,40.3,.42)
-	model('wooden_crate_01',5.65,.66,44.2,.75)
-	model('wooden_lantern_01',6.3,.66,44.2,.46)
+	# The keeper's things by the shut door.
+	var yard=world.height(4.0,43.6)
+	model('wooden_crate_01',4.05,yard-.02,43.5,.62,.12)
+	model('wooden_lantern_01',4.03,yard+.42,43.5,.36,.4)
+	model('rubber_boots',4.2,yard-.01,40.62,.40,1.9)
+	model('wooden_stool_01',3.95,yard-.02,44.35,.52,.3)
 	model('wooden_picnic_table',-4,world.height(-4,41),41,2.15,.25)
 	world.solid(Vector3(-4,world.height(-4,41)+.42,41),Vector3(1.8,.85,1.3))
 	var board=prop('sign_info',-1.85,.56 if not world.scanned else .42,39.8,PI+.24)
@@ -107,5 +108,4 @@ func place(scene):
 			if steel!=null: part.material_override=steel
 		for thing in [rail,board,gate]: world._soil.stain(thing)
 		for wall in world.footed: world._soil.stain(wall)
-	preload("res://assets/StationEquipment.gd").new().place(world)
 	Props.release()

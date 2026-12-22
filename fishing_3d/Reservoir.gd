@@ -176,7 +176,7 @@ func pier():
 			pole.height=1.76
 			pole.top_radius=.081
 			pole.bottom_radius=.102
-			pole.radial_segments=12
+			pole.radial_segments=24
 			pole.rings=1
 			draw_mesh(self,pole,p,material('51362a'))
 			solid(p,Vector3(.18,1.76,.18))
@@ -293,14 +293,35 @@ func lodge():
 	_wood_box(timber,Vector3(8,3.53,42),Vector3(7,.23,6),'49352d',true)
 	for j in range(9):
 		_wood_box(siding,Vector3(8,3.69+j*.16,42),Vector3(6.8-j*.75,.17,6),'72422a')
-	_wood_box(timber,Vector3(9.6,1.03,42),Vector3(1.5,.85,3.2),'614535',true)
-	box(Vector3(9.6,1.98,42),Vector3(1.36,1.04,3.1),'326773')
-	box(Vector3(9.6,2.54,42),Vector3(1.5,.08,3.25),'ffcf80')
-	var bulb = OmniLight3D.new()
-	bulb.position = Vector3(7,2.9,42)
-	bulb.light_color = Color('ffbd75')
-	bulb.omni_range = 3.0 if scanned else 6
-	if scanned: bulb.light_energy = .28
+	_lodge_door()
+
+## The keeper's door stays shut: nobody walks in, E at the step opens the
+## management page (Lake._can_open_shop). The leaves, ironwork and name board
+## are modelled in tools/scenery/life/creatures.py.
+func _lodge_door()->void:
+	solid(Vector3(4.6,1.72,42),Vector3(.2,2.14,2.0))
+	var sheet:={'wood':['wood_peeling_paint_weathered',.62,Color('c9e0d2')],'iron':['rust_coarse_01',2.6,Color('4c4844')],
+		'sign':['wooden_planks',.9,Color('d8bd98')]}
+	var node:Node3D=load('res://assets/photoreal/life/door.glb').instantiate()
+	node.name='LodgeDoor'
+	node.position=Vector3(4.52,.672,42)
+	add_child(node)
+	for part:MeshInstance3D in node.find_children('*','MeshInstance3D',true,false):
+		for i in part.mesh.get_surface_count():
+			var id:String=part.mesh.surface_get_material(i).resource_name
+			var m:Material=Fidelity.scan_material(sheet[id][0],sheet[id][1],sheet[id][2]) if scanned and sheet.has(id) else null
+			if m==null: m=material({'wood':'5f7a70','iron':'3a3632','sign':'7a5f45','letters':'efe3c8'}.get(id,'efe3c8'))
+			elif id in ['wood','sign']:
+				# Each board carries its own piece of the scan, along its grain.
+				m.uv1_triplanar=false
+				m.uv1_world_triplanar=false
+			part.set_surface_override_material(i,m)
+	# A lamp under the eaves by the name board, warm against the shade.
+	var bulb:=OmniLight3D.new()
+	bulb.position=Vector3(3.55,2.95,42)
+	bulb.light_color=Color('ffbd75')
+	bulb.omni_range=3.2
+	bulb.light_energy=.5
 	add_child(bulb)
 func forest():
 	if scanned:
@@ -513,8 +534,8 @@ func _scan_cover(cover)->void:
 		if kit_clear(at.x,at.z,.2): bed.call(['grey_b','moss_b','grey_a'][i%3],at.x,at.z,rng.randf_range(.12,.2)+pow(rng.randf(),2.4)*.2,.2)
 	for id in stones: cover.spread(self,id,stones[id],9.0,60.0)
 
-## The lodge's outer walls in plan: from, to, and outward. The doorway in the
-## west wall is left open.
+## The lodge's outer walls in plan: from, to, and outward. The step before the
+## door in the west wall is left clear.
 func _lodge_walls()->Array:
 	return [[Vector2(4.5,39.0),Vector2(11.5,39.0),Vector2(0,-1)],[Vector2(4.5,45.0),Vector2(11.5,45.0),Vector2(0,1)],
 		[Vector2(11.5,39.0),Vector2(11.5,45.0),Vector2(1,0)],[Vector2(4.5,39.0),Vector2(4.5,40.9),Vector2(-1,0)],[Vector2(4.5,43.1),Vector2(4.5,45.0),Vector2(-1,0)]]
@@ -608,6 +629,8 @@ func _scatter_stones(rng:RandomNumberGenerator,stand:FastNoiseLite)->void:
 	spots.append([3.98,42.02,1.0,Color('8a857b'),.66])
 	spots.append([3.3,41.5,.6,Color('7d776c'),.76])
 	spots.append([2.75,42.35,.66,Color('8b8375'),.76])
+	# None come up through the pier's planks, which lie almost on the yard.
+	spots=spots.filter(func(s:Array)->bool: return absf(s[0])>1.62+s[2]*.6 or s[1]>39.02+s[2]*.6 or s[1]<22.9)
 	_soil.stones(self,spots,rng)
 
 ## Photoreal tier: the nature kit on the bank, by the "kit" rows in
@@ -866,6 +889,10 @@ func _atmosphere_scan():
 	# the red, and shows olive over its shallows instead of a pool's turquoise.
 	water.material_override.set_shader_parameter('absorb',Vector3(.36,.23,.33))
 	water.material_override.set_shader_parameter('lake',4.6)
+	# Seen through, not looked at: things below swim with the surface, soften
+	# with every metre, and the depth has a colour of its own instead of black.
+	water.material_override.set_shader_parameter('refraction',.16)
+	water.material_override.set_shader_parameter('silt',1.15)
 	# Wooded ridges beyond the basin's own rim, fading into the evening air.
 	if view_far>0.0: return
 	ridges(Vector3.ZERO,250.0,-PI*.92,PI*.92,84.0,'3a4744',.75,160,3.0)
@@ -882,6 +909,26 @@ func _ready():
 	forest()
 	atmosphere()
 	preload("res://assets/SetDressing.gd").new().place(self)
+	life=preload('res://maps/LakeLife.gd').new()
+	life.setup(self)
+	if scanned and env_node()!=null:
+		skies=preload('res://maps/photoreal/WeatherLook.gd').new()
+		skies.setup(self,env_node().environment)
+
+## Fry, darters, frogs, crickets and the rest (maps/LakeLife.gd).
+var life
+## One weather for sky, light, wind, water, ground and rain (photoreal tier).
+var skies
+func env_node()->WorldEnvironment:
+	for c in get_children():
+		if c is WorldEnvironment: return c
+	return null
+func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
+	life.hear(period,weather_id)
+	life.rod_tip=rod_tip
+	if skies!=null: skies.want(period,weather_id)
+func heard(period:String,weather_id:String)->PackedStringArray:
+	return life.heard(period,weather_id)
 
 func atmosphere():
 	if scanned:
@@ -1097,5 +1144,5 @@ func cast_blocked(target:Vector3)->bool:
 	return absf(target.x)<1.6 and target.z>22.7
 func has_shop()->bool:
 	return true
-func indoor(at:Vector3)->bool:
-	return abs(at.x-8)<3.5 and abs(at.z-42)<3
+## Where the lodge's shut door is reached from: the middle of its face.
+const DOOR:=Vector3(4.45,1.75,42.0)
