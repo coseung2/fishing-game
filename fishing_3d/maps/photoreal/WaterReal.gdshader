@@ -48,6 +48,8 @@ uniform vec2 flow = vec2(0.0);
 uniform float running = 0.0;
 uniform sampler2D run_map : filter_linear, repeat_disable;
 uniform float run_width = 209.0;
+// Where stones break the stream, over the same square: 1 white, 0 whole.
+uniform sampler2D break_map : hint_default_black, filter_linear, repeat_disable;
 uniform float swell = 0.0;
 // 0 tea-dark, 1 the default: how far light gets through near the surface.
 uniform float murk = 1.0;
@@ -246,9 +248,11 @@ void fragment() {
 	}
 	vec2 run = vec2(0.0);
 	float quick = 0.0;
+	float torn_up = 0.0;
 	if (running > 0.0) {
 		run = textureLod(run_map, wp.xz / run_width + 0.5, 0.0).rg * running;
 		quick = length(run);
+		torn_up = texture(break_map, wp.xz / run_width + 0.5).r * running;
 		// Two pictures of the ripples, each carried along for a while and
 		// faded out before it is stretched, one always covering the other.
 		float beat = TIME * 0.42 + n(wp.xz * 0.23) * 0.7;
@@ -258,7 +262,7 @@ void fragment() {
 			vec2 q = wp.xz - run * (ph - 0.5) * 2.4 + 13.7 * float(i);
 			ga += (wind_gradient(q, t, px) * 0.6 + fine_gradient(q, t, px)) * (1.0 - abs(2.0 * ph - 1.0));
 		}
-		grad = ga * wave_strength * (0.30 + 2.6 * quick * quick);
+		grad = ga * wave_strength * (0.30 + 2.6 * quick * quick + 4.0 * torn_up);
 		// Standing humps over a shallow bed: they stay while the water goes by.
 		vec2 dir = run / max(quick, 0.02);
 		vec2 lie = vec2(dot(wp.xz, dir), dot(wp.xz, vec2(-dir.y, dir.x)));
@@ -443,12 +447,15 @@ void fragment() {
 		for (int i = 0; i < 2; i++) {
 			float ph = fract(ph0 + 0.5 * float(i));
 			vec2 q = wp.xz - run * (ph - 0.5) * 2.4 + 13.7 * float(i);
-			vec2 lie = vec2(dot(q, dir) * 1.1, dot(q, vec2(-dir.y, dir.x)) * 4.2);
-			white += (n(lie) * 0.55 + n(lie * 2.7 + 5.0) * 0.30 + n(q * 9.0) * 0.15) * (1.0 - abs(2.0 * ph - 1.0));
+			vec2 lie = vec2(dot(q, dir) * 2.3, dot(q, vec2(-dir.y, dir.x)) * 4.6);
+			white += (n(lie) * 0.36 + n(lie * 2.3 + 5.0) * 0.28 + n(q * 13.0) * 0.20 + n(q * 27.0) * 0.16) * (1.0 - abs(2.0 * ph - 1.0));
 		}
-		float rough_here = smoothstep(0.62, 1.25, quick) * (0.55 + 0.45 * n(wp.xz * 0.55 + 3.0)) * smoothstep(0.02, 0.10, thick);
-		float broken = smoothstep(0.80 - 0.34 * rough_here, 0.90 - 0.18 * rough_here, white) * rough_here;
-		color = mix(color, vec3(0.80, 0.84, 0.84) * scene_light, clamp(broken, 0.0, 0.8));
+		float rough_here = smoothstep(0.62, 1.25, quick) * (0.55 + 0.45 * n(wp.xz * 0.55 + 3.0)) * smoothstep(0.02, 0.10, thick) * 0.7;
+		rough_here = max(rough_here, torn_up);
+		float broken = smoothstep(0.71 - 0.50 * rough_here, 0.88 - 0.40 * rough_here, white) * min(rough_here * 1.5, 1.0);
+		// Lit by the open sky over the stream, not by the wood in the mirror.
+		float lit = max(scene_light, 0.62 * clamp(sunlight, 0.0, 1.0));
+		color = mix(color, vec3(0.80, 0.84, 0.84) * lit, clamp(broken, 0.0, 0.86));
 		foam = max(foam, broken);
 	}
 	float wet = (1.0 - smoothstep(0.0, shore_fade * 0.25, thick)) * (1.0 - band);

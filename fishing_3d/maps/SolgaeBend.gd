@@ -76,11 +76,15 @@ func _form(x: int, z: int) -> Vector2:
 		h += smoothstep(3.0, 11.0, d) * noise.get_noise_2d(x * 1.5 + 9.0, z * 1.5) * .8
 		# The rock face over the deepest pool, the high bank over the undercut.
 		if outer > .5:
-			h += smoothstep(.2, 5.5, d) * 10.5 * exp(-pow(here.distance_to(CLIFF + Vector2(8, 0)) / 17.0, 4.0))
-			h += smoothstep(.1, 2.2, d) * 1.5 * exp(-pow(here.distance_to(UNDERCUT + Vector2(-7, 0)) / 14.0, 4.0))
+			# Low before the faces that stand there (BankFace), high behind them.
+			var cliff := _near(here, CLIFF, Vector2(8, 0), 17.0)
+			var cut := _near(here, UNDERCUT, Vector2(-7, 0), 14.0)
+			h = lerpf(h, minf(h, -.12), maxf(smoothstep(.25, .6, cliff) * (1.0 - smoothstep(1.4, 2.6, d)), smoothstep(.25, .6, cut) * (1.0 - smoothstep(.9, 1.6, d))))
+			h += smoothstep(1.9, 5.2, d) * 9.6 * cliff
+			h += smoothstep(1.0, 2.3, d) * 1.1 * cut
 		# The valley's sides.
 		var out := pow(pow(absf(x), 3.2) + pow(absf(z) * .96, 3.2), .3125) + noise.get_noise_2d(x * .5, z * .5) * 9.0
-		h += maxf(0.0, d - 18.0) * .16 + smoothstep(5.0, 22.0, d) * maxf(0.0, out - 58.0) * .52
+		h += maxf(0.0, d - 18.0) * .16 + smoothstep(8.0, 30.0, d) * maxf(0.0, out - 60.0) * .42
 	# The spring pool and its lip.
 	var still := here.distance_to(SPRING) - SPRING_R + rough * 1.1
 	var lip := Geometry2D.get_closest_point_to_segment(here, SPRING, Vector2(-30, 33))
@@ -91,6 +95,9 @@ func _form(x: int, z: int) -> Vector2:
 		h = minf(h, low) if still < 0.0 else lerpf(low, h, smoothstep(0.0, 5.0, still)) if h > low else h
 	return Vector2(d, h)
 
+
+static func _near(here: Vector2, bend: Vector2, off: Vector2, reach: float) -> float:
+	return exp(-pow(here.distance_to(bend + off) / reach, 4.0))
 
 func _read(map: PackedFloat32Array, x: float, z: float) -> float:
 	var row: int = StreamCourse.ROW
@@ -106,6 +113,68 @@ func shore(x, z):
 func height(x, z):
 	if course == null: _ready_shape()
 	return _read(_height_map, x, z)
+## The rock over the deepest pool and the hollowed bank under the oaks, from
+## the course: [name, kind, bend, height over the terrain's, seed].
+var cliff_face: MeshInstance3D
+func _edge(bend: Vector2, reach: float) -> Array:
+	var foot := []
+	var from: float = course.along(bend.x, bend.y)
+	var share: float = reach / course.length
+	for i in int(reach * 4.0) + 1:
+		var s := from - share + i / (reach * 4.0) * share * 2.0
+		var side := -signf(course.bends[int(s * (course.line.size() - 1))])
+		var mid: Vector2 = course.point(s)
+		var way: Vector2 = (course.point(s, side) - mid).normalized()
+		var off: float = course.half_width(s) - 2.0
+		while off < course.half_width(s) + 3.0 and shore(mid.x + way.x * off, mid.y + way.y * off) < -.15: off += .1
+		foot.append([mid + way * off, way])
+	# One smooth line, not every nick of the water's edge.
+	var out := []
+	for i in foot.size():
+		var p := Vector2.ZERO
+		var w := Vector2.ZERO
+		for k in range(-5, 6):
+			p += foot[clampi(i + k, 0, foot.size() - 1)][0]
+			w += foot[clampi(i + k, 0, foot.size() - 1)][1]
+		out.append([p / 11.0, w.normalized()])
+	return out
+
+func _faces() -> void:
+	var BankFace := load('res://maps/photoreal/BankFace.gd')
+	for row in [['cliff', 'rock', CLIFF, 17.0, 4.6, 31], ['undercut', 'soil', UNDERCUT, 13.0, 1.5, 77]]:
+		var foot := _edge(row[2], row[3])
+		var high := PackedFloat32Array()
+		for i in foot.size():
+			# Up to the ground behind, and running out at both ends.
+			var p: Vector2 = foot[i][0] + foot[i][1] * (6.0 if row[1] == 'rock' else 3.0)
+			var end := smoothstep(0.0, .22, i / float(foot.size())) * (1.0 - smoothstep(.78, 1.0, i / float(foot.size())))
+			high.append(maxf(.25, (float(height(p.x, p.y)) + .1) * lerpf(.35, 1.0, end)))
+		var face: MeshInstance3D = BankFace.build(self, row[0], row[1], foot, high, row[4], row[5])
+		var rocks := {}
+		if row[1] == 'rock':
+			cliff_face = face
+			rocks = BankFace.crag(foot, high, row[5])
+			for id: String in rocks: load('res://maps/photoreal/ScanCover.gd').spread(self, id, rocks[id], 60.0, 190.0, true, .5)
+		else: BankFace.roots(self, row[0], foot, high, 150, 8)
+		if dress != null: _grow(BankFace.ledges(face, .13) if row[1] == 'soil' else BankFace.crag_ledges(self, rocks, .055), row[1], row[5])
+
+## What roots on a face: tufts, ferns and low shrubs wherever a ledge or the
+## lip holds a little soil.
+func _grow(held_by: Array, kind: String, seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var by := {'grass': [], 'fern': [], 'shrub': []}
+	for held: Array in held_by:
+		var pick := rng.randf()
+		var id := 'grass' if pick < (.42 if kind == 'rock' else .8) else ('fern' if pick < (.7 if kind == 'rock' else .92) else 'shrub')
+		var size := rng.randf_range(.7, 1.25) * (.62 if id == 'shrub' else 1.0)
+		var up: Vector3 = Vector3.UP.lerp(held[1], .35).normalized()
+		var turned := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, rng.randf() * TAU)
+		by[id].append(Transform3D(turned.scaled(Vector3.ONE * size), held[0] - up * .03))
+	var Cover := load('res://maps/photoreal/ScanCover.gd')
+	for id: String in by:
+		if not by[id].is_empty(): Cover.spread(self, id, by[id], 16.0, 70.0, id != 'grass')
+
 func ground_color(x, z) -> Color:
 	if dress != null: return dress.colour(x, z)
 	var d: float = shore(x, z)
@@ -130,7 +199,9 @@ func build():
 	set_wind(Vector2(-.6, .8), .35)
 	terrain()
 	_set_stream_stones()
+	_set_riffle_stones()
 	_set_lies()
+	if scanned: _faces()
 	var spots := _tree_spots()
 	if dress != null:
 		dress.wood(spots)
@@ -150,8 +221,16 @@ func build():
 	})
 	if scanned:
 		_run_water()
+		# As at Sanbit: a whole wood casts these shadows, leaves are cut out
+		# per pixel, and the stream has its own mirror.
+		_shadow_atlas = 4096
+		_view_msaa = Viewport.MSAA_2X
+		reflection.msaa_3d = Viewport.MSAA_2X
 		skies = preload('res://maps/photoreal/WeatherLook.gd').new()
-		for c in get_children(): if c is WorldEnvironment: skies.setup(self, c.environment)
+		for c in get_children():
+			if c is WorldEnvironment:
+				c.environment.ssr_enabled = false
+				skies.setup(self, c.environment)
 	life()
 	Props.release()
 
@@ -163,9 +242,41 @@ func hear(period: String, weather_id: String, _rod_tip := Vector3.INF) -> void:
 
 func terrain():
 	if scanned and dress == null: dress = preload('res://maps/photoreal/ScanDress.gd').new(self)
-	if dress != null and dress.lay(200, 'forest_leaves_03', 'forest_ground_04', .43, .32): return
+	if dress != null and dress.lay(200, 'forest_ground_04', 'dry_river_pebbles', .32, .62, Vector2(.032, .055)): return
 	ground(200, 1.0, preload('res://nature/forest_floorDiffuse.webp'), preload('res://nature/forest_floornor_gl.webp'), .27, .55,
 		[preload('res://nature/rocky_terrain_02Diffuse.webp'), preload('res://nature/rocky_terrain_02nor_gl.webp'), .35, 1.4])
+
+
+## The white water round every stone that breaks the stream: a cushion before
+## it, a line off each shoulder and a torn tail.
+func _breaks() -> Image:
+	const FINE := 5
+	var row: int = StreamCourse.ROW * FINE
+	var map := Image.create_empty(row, row, false, Image.FORMAT_L8)
+	for s: Array in stones_in + riffle_stones:
+		var v: Vector2 = course.current(s[0], s[1])
+		var speed := smoothstep(.18, .95, v.length())
+		# One wholly under only humps the water.
+		speed *= lerpf(.35, 1.0, smoothstep(-.12, .10, s[2] * .85 + float(height(s[0], s[1]))))
+		if speed < .05: continue
+		var way := v.normalized()
+		var r: float = maxf(s[2] * .95, .22)
+		var reach := int(r * 5.5 * FINE)
+		var middle := Vector2i(roundi((s[0] + StreamCourse.HALF + .5) * FINE), roundi((s[1] + StreamCourse.HALF + .5) * FINE))
+		for j in range(-reach, reach + 1):
+			for i in range(-reach, reach + 1):
+				var q := middle + Vector2i(i, j)
+				if q.x < 0 or q.y < 0 or q.x >= row or q.y >= row: continue
+				var off := Vector2(i, j) / (FINE * r)
+				var a := off.dot(way)
+				var b := absf(off.dot(way.orthogonal()))
+				var white := .85 * exp(-pow(a + 1.0, 2.0) / .10 - b * b / .7)
+				if a > -.7:
+					white = maxf(white, .9 * exp(-pow(b - 1.0 - maxf(a, 0.0) * .16, 2.0) / .045) * exp(-maxf(a, 0.0) / 1.9))
+					white = maxf(white, .95 * smoothstep(.6, 1.1, a) * exp(-b * b / .5) * exp(-maxf(a - 1.0, 0.0) / 1.5))
+				white *= speed
+				if white > map.get_pixelv(q).r: map.set_pixelv(q, Color(white, 0, 0))
+	return map
 
 
 ## The water's own ways: a map of where it runs and how fast, for the shader.
@@ -181,7 +292,8 @@ func _run_water() -> void:
 	m.set_shader_parameter('run_width', float(row))
 	m.set_shader_parameter('running', 1.0)
 	# Clear mountain water over brown stone: green only where it is deep.
-	m.set_shader_parameter('absorb', Vector3(.30, .13, .22))
+	m.set_shader_parameter('absorb', Vector3(.27, .165, .27))
+	m.set_shader_parameter('break_map', ImageTexture.create_from_image(_breaks()))
 
 
 # --- Where fish lie ---------------------------------------------------------------
@@ -254,7 +366,16 @@ func kit_path(x: float, z: float) -> bool:
 	return course.path(x, z) < 1.3
 func kit_clear(x: float, z: float, margin: float) -> bool:
 	if maxf(absf(x), absf(z)) > GROUND_HALF - 4.0 - margin: return false
+	if on_face(x, z, margin): return false
 	return Vector2(x - 35.0, z - 60.0).length() > 1.6 + margin
+## Whether a face stands over a point, where nothing grows on the terrain.
+func on_face(x: float, z: float, margin := 0.0) -> bool:
+	var here := Vector2(x, z)
+	if course.outer(x, z) <= .5: return false
+	var d: float = shore(x, z)
+	return (d < 5.4 + margin and _near(here, CLIFF, Vector2(8, 0), 17.0) > .3) or (d < 2.2 + margin and _near(here, UNDERCUT, Vector2(-7, 0), 14.0) > .3)
+func paved(x: float, z: float) -> bool:
+	return on_face(x, z)
 ## Whether a point lies on a bend's bar, which the floods keep open.
 func on_bar(x: float, z: float) -> bool:
 	var q: Array = course.at(roundi(x), roundi(z))
@@ -295,7 +416,7 @@ func kit_spot(rng: RandomNumberGenerator, _band: String, d_from: float, d_to: fl
 func landmarks() -> Array:
 	return [.35, .8, 1.25, 1.7, 2.2, 2.75, 3.5, 3.95, 4.4, 4.9, 5.4, 5.9]
 func set_boulders() -> Array:
-	return stones_in.map(func(s): return ['moss_a' if s[2] > .8 else 'grey_a', s[0], s[1], s[2], .42])
+	return riffle_stones.map(func(s): return [s[3], s[0], s[1], s[2], s[4]]) + stones_in.map(func(s): return ['moss_a' if s[2] > .8 else 'grey_a', s[0], s[1], s[2], .42])
 
 
 ## Great stones in the stream, where the bed steps and round the pools, each
@@ -312,6 +433,22 @@ func _set_stream_stones() -> void:
 			stones_in.append([at.x, at.y, size])
 			var ground_y: float = height(at.x, at.y)
 			solid(Vector3(at.x, ground_y + size * .24, at.y), Vector3(size * 1.0, size * .7, size * 1.0), &'stone')
+
+
+## What the riffles run over: stones thick across the shallows, a few standing
+## clear of the water. [x, z, size, kind (ScanCover), sunk share]
+var riffle_stones := []
+func _set_riffle_stones() -> void:
+	var local := RandomNumberGenerator.new()
+	local.seed = 616
+	for at: Vector2 in RIFFLES:
+		var share: float = course.along(at.x, at.y)
+		var w: float = course.half_width(share)
+		for i in 46:
+			var p: Vector2 = course.point(share + local.randfn(0.0, .011), local.randf_range(-.98, .98) * w)
+			if course.path(p.x, p.y) < .55 or shore(p.x, p.y) > -.25: continue
+			var size := local.randf_range(.24, .42) if local.randf() < .62 else local.randf_range(.45, .8)
+			riffle_stones.append([p.x, p.y, size, ['moss_b', 'grey_b', 'moss_a'][i % 3] if size > .44 else ['moss_b', 'grey_b'][i % 2], .2])
 
 
 ## Where the wood stands, by kind (ScanDress.KINDS), with a solid trunk where

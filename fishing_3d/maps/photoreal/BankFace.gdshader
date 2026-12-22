@@ -1,0 +1,73 @@
+shader_type spatial;
+render_mode cull_disabled;
+global uniform float rain_wet; // 0 dry, 1 soaked: WeatherLook.gd
+// renderer: forward_plus
+// A rock face or an earth bank (BankFace.gd): one scan laid on it from three
+// sides, another (lichen and moss, leaf litter) where it lies flat enough to
+// hold any, water marks down it, and soaked where it stands in the stream.
+// COLOR.r: how open the point lies, 0 deep in a seam.
+uniform sampler2D body_colour : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D body_relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D body_arm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D over_colour : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D over_relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D over_arm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 body_tint : source_color = vec3(1.0);
+uniform float body_gain = 1.0;
+uniform float body_scale = 0.4;
+uniform float over_gain = 1.0;
+uniform float over_scale = 0.4;
+// How much of the face the growth takes, and the dark water marks.
+uniform float grown = 0.5;
+uniform float streaks = 0.7;
+uniform float water_y = 0.0;
+varying vec3 wp;
+varying vec3 wn;
+float h(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.0), f.x), f.y); }
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wn = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+}
+vec3 lay(sampler2D t, vec3 p, vec3 w) { return texture(t, p.zy).rgb * w.x + texture(t, p.xz).rgb * w.y + texture(t, p.xy).rgb * w.z; }
+vec3 bump(sampler2D t, vec3 p, vec3 w, vec3 nrm, float depth) {
+	vec3 x = texture(t, p.zy).rgb * 2.0 - 1.0;
+	vec3 y = texture(t, p.xz).rgb * 2.0 - 1.0;
+	vec3 z = texture(t, p.xy).rgb * 2.0 - 1.0;
+	return normalize(nrm + (vec3(0.0, x.y, x.x) * w.x + vec3(y.x, 0.0, y.y) * w.y + vec3(z.x, z.y, 0.0) * w.z) * depth);
+}
+void fragment() {
+	vec3 nrm = normalize(wn);
+	vec3 w = pow(abs(nrm), vec3(5.0));
+	w /= w.x + w.y + w.z;
+	// Two sizes of the scan together, so that its repeat does not show.
+	vec3 p = vec3(wp.x, -wp.y, wp.z);
+	float patchy = n(wp.xz * 0.31 + wp.y * 0.23);
+	vec3 c = lay(body_colour, p * body_scale, w) * (0.55 + 0.9 * lay(body_colour, p * body_scale * 0.23, w).g / 0.24 * 0.5);
+	c *= body_tint * body_gain * mix(0.78, 1.16, patchy);
+	vec3 a = lay(body_arm, p * body_scale, w);
+	vec3 nn = bump(body_relief, p * body_scale, w, nrm, 1.15);
+	// Growth: on what faces up, and in blotches on the rest.
+	float blot = n(vec2(wp.x + wp.z, wp.y) * 1.3) * 0.6 + n(vec2(wp.x - wp.z, wp.y * 1.4) * 4.1) * 0.4;
+	float g = smoothstep(0.30, 0.75, nn.y * 0.75 + blot * 0.62 - 0.55 + grown * 0.6);
+	g *= smoothstep(water_y + 0.05, water_y + 0.7, wp.y + blot * 0.4);
+	vec3 oc = lay(over_colour, p * over_scale, w) * over_gain;
+	vec3 oa = lay(over_arm, p * over_scale, w);
+	c = mix(c, oc, g);
+	a = mix(a, oa, g);
+	nn = normalize(mix(nn, bump(over_relief, p * over_scale, w, nrm, 1.0), g));
+	// Water marks, running down from the seams.
+	float run = n(vec2((wp.x + wp.z) * 2.3, wp.y * 0.16)) * 0.6 + n(vec2((wp.x + wp.z) * 7.0, wp.y * 0.3 + 5.0)) * 0.4;
+	c *= 1.0 - streaks * 0.62 * smoothstep(0.52, 0.76, run) * (1.0 - g) * (1.0 - abs(nrm.y));
+	float open = COLOR.r;
+	c *= mix(0.34, 1.0, smoothstep(0.1, 0.85, open));
+	float line = water_y + 0.16 + 0.12 * n(vec2(wp.x + wp.z, 3.0) * 2.0);
+	float wet = max(1.0 - smoothstep(line, line + 0.16, wp.y), 0.0);
+	c = mix(c, c * vec3(0.46, 0.52, 0.36), wet);
+	ALBEDO = c * mix(1.0, 0.62, rain_wet);
+	NORMAL = normalize((VIEW_MATRIX * vec4(FRONT_FACING ? nn : -nn, 0.0)).xyz);
+	ROUGHNESS = mix(mix(max(a.g, 0.72), 0.4, wet), 0.38, rain_wet);
+	SPECULAR = mix(0.22, 0.4, wet);
+	AO = a.r * mix(0.45, 1.0, open);
+	AO_LIGHT_AFFECT = 0.45;
+}

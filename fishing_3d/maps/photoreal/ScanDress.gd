@@ -20,6 +20,7 @@ extends RefCounted
 ##   green 0                      how far grass and herbs are green yet rather than straw
 ##   soil ffffff                  the bare soil's own colour over the scan's
 ##   gravel_tint ffffff           the same for the pebble bank and its bars
+##   stony false                  the second scan is pebbles, for banks and bars alone
 ##   leaves 1                     how much of the wood's leaf is down: 1 late October
 ##   gravel 130                   tries at a loose stone per square metre of waterline
 ##   wood {seed 404, young 7719, reach 62, slope [x0, z0, x1, z1], turning {id: share}}
@@ -123,6 +124,9 @@ func colour(x: float, z: float) -> Color:
 	var laid := float(rows.get('leaves', 1.0)) * lerpf(.38, 1.0, smoothstep(-.32, .30, noise.get_noise_2d(x * 3.1 - 20.0, z * 3.1 + 64.0) + .10 * n))
 	var tint := forest.lerp(pebble, clampf(bank, 0.0, 1.0))
 	tint = tint.lerp(trail, path * (1.0 - clampf(bank, 0.0, 1.0)))
+	# Two scans only: where the second is pebbles, the first is the wood's soil
+	# and its paths alike.
+	if rows.get('stony', false): return Color(tint.r, tint.g, tint.b, clampf(1.0 - bank + sunk * .5, 0.0, 1.0))
 	return Color(tint.r, tint.g, tint.b, clampf(maxf((1.0 - maxf(bank, path)) * laid, sunk * .9), 0.0, 1.0))
 
 
@@ -416,7 +420,7 @@ func _stone_spots(stand: FastNoiseLite) -> Array:
 			if d0 < -4.5 or d0 > 13.0: continue
 			var patchy := clampf(1.0 + stand.get_noise_2d(i * 3.1 + 40.0, j * 3.1) * 2.2, .35, 1.9)
 			# Only as many tries as the likeliest spot in this square needs.
-			var bar: float = place.open_gravel(i + .5 + middle.x, j + .5 + middle.y) * .42
+			var bar: float = place.open_gravel(i + .5 + middle.x, j + .5 + middle.y) * .10
 			var most := maxf(1.0 if d0 < 3.9 else (.11 if d0 < 8.9 else .013), bar)
 			for k in int(ceilf(gravel * patchy * most)):
 				var x := i + _rng.randf() + middle.x

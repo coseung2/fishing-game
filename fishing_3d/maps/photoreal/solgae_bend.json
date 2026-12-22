@@ -31,14 +31,15 @@
       "broad_b": 0.12
     },
     "green": 0.7,
-    "soil": "8f9a78",
-    "gravel_tint": "a4b6d2"
+    "soil": "808f9c",
+    "gravel_tint": "b2bccb",
+    "stony": true
   },
   "ground": {
-    "main": "forest_leaves_03",
-    "alt": "forest_ground_04",
+    "main": "forest_ground_04",
+    "alt": "dry_river_pebbles",
     "uv": 0.43,
-    "alt_uv": 0.32,
+    "alt_uv": 0.62,
     "saturation": 0.62,
     "gain": 1.18,
     "alt_gain": 1.15
