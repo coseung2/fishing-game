@@ -8,7 +8,8 @@ extends SceneTree
 ## CI runs it under a virtual display with software rendering (Mesa
 ## lavapipe). Sky shaders take the sky in turn; spatial shaders each cover a
 ## quad in front of the camera; fog shaders (Forward+ only, volumetric fog)
-## each fill a FogVolume in front of the camera. Prints one line:
+## each fill a FogVolume in front of the camera; canvas shaders each cover a
+## tile in the corner of the screen. Prints one line:
 ## SHADER_CHECK <method> drawn=<n> skipped=<n> files=<n>
 
 const FRAMES := 12
@@ -49,6 +50,7 @@ func _initialize() -> void:
 
 	var drawn := 0
 	var skipped := 0
+	var canvas := 0
 	var quads: Array[MeshInstance3D] = []
 	var fogs: Array[FogVolume] = []
 	for path in files:
@@ -92,6 +94,15 @@ func _initialize() -> void:
 			volume.material = material
 			fogs.append(volume)
 			root3d.add_child(volume)
+			drawn += 1
+		elif mode == Shader.MODE_CANVAS_ITEM:
+			# Small, so the quads behind stay in view.
+			var tile := ColorRect.new()
+			tile.size = Vector2(24, 24)
+			tile.position = Vector2(26 * canvas, 0)
+			tile.material = material
+			canvas += 1
+			root.add_child(tile)
 			drawn += 1
 		else:
 			skipped += 1
