@@ -90,7 +90,8 @@ func terrain():
 ## Photoreal tier: scanned forest floor and stony bank with the fine relief
 ## over them (ScanDress.lay), lower under the lodge's floor and the pier's boards.
 func _terrain_scan()->bool:
-	return dress!=null and dress.lay(240,'forest_leaves_03','forest_ground_04',.43,.32,Vector2(.075,.085),
+	if dress==null: dress=preload('res://maps/photoreal/ScanDress.gd').new(self)
+	return dress.lay(240,'forest_leaves_03','forest_ground_04',.43,.32,Vector2(.075,.085),
 		[[Rect2(4,38.4,8.4,7.2),.2],[Rect2(-1.8,20,3.6,20),.3]])
 func ground_color(x,z)->Color:
 	return dress.colour(x,z)
@@ -622,7 +623,6 @@ func build():
 	if scanned:
 		# A light evening breeze moves the crowns and the reeds on the desktop tier.
 		set_wind(Vector2(.72,.68),.4)
-		dress=preload('res://maps/photoreal/ScanDress.gd').new(self)
 	terrain()
 	pier()
 	lodge()
