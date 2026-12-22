@@ -216,7 +216,11 @@ func lake_checks(folder: String) -> void:
 	var f = lake.f
 	check(f.bite_conditions == {"time": "day", "weather": "clear"}, "the rod starts with the day and clear weather: %s" % str(f.bite_conditions))
 	check(lake.conditions_text() == "오전 9:00  낮  맑음", "the HUD line: %s" % lake.conditions_text())
+	# Without the reservoir's schools and its tastes for bait (BaitsTrial).
+	var laid: Array = f.schools.stations
+	f.schools.stations = []
 	check(f._species_pool("worm") == BiteModel.pool(BiteModel.odds(f.catalog, f.species_weights, "worm")), "the first cast draws exactly as before")
+	f.schools.stations = laid
 
 	lake.clock.set_minute(1049.0)
 	lake._later_notices.clear()
