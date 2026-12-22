@@ -5,6 +5,7 @@ extends RefCounted
 ## - SNAP: the twang of a line that breaks.
 ## - REEL: the reel's ratchet, one click for each REEL_STEP of line wound in.
 ## - DRAG: the drag's buzz, one click for each DRAG_STEP of line a fish takes.
+## - SWITCH: the hand torch's button.
 ## A spool counter (begin/feed) turns the fight's line length into those
 ## clicks, so the ratchet speeds up with the winding and the drag with the run.
 
@@ -14,6 +15,7 @@ const STRIKE := &"strike"
 const SNAP := &"snap"
 const REEL := &"reel"
 const DRAG := &"drag"
+const SWITCH := &"switch"
 ## Metres of line per ratchet click while winding, and per drag click while
 ## a fish takes line.
 const REEL_STEP := 0.35
@@ -24,6 +26,7 @@ const SHAPE := {
 	SNAP: [0.72, 0.42],
 	REEL: [0.32, 0.035],
 	DRAG: [0.4, 0.028],
+	SWITCH: [0.3, 0.07],
 }
 
 var _last := NAN
@@ -97,6 +100,12 @@ static func clip(kind: StringName) -> AudioStreamWAV:
 			DRAG:
 				low = lerpf(low, noise, 0.5)
 				wave = exp(-t * 320.0) * ((noise - low) + 0.5 * sin(TAU * 4600.0 * t))
+			SWITCH:
+				# The button going down, then its spring catching.
+				low = lerpf(low, noise, 0.4)
+				var after := maxf(0.0, t - 0.034)
+				wave = (low + 0.7 * sin(TAU * 2100.0 * t)) * exp(-t * 420.0)
+				if after > 0.0: wave += 0.7 * (low + 0.6 * sin(TAU * 2900.0 * t)) * exp(-after * 520.0)
 		var edge := minf(1.0, t * 2000.0) * minf(1.0, (frames - i - 1) / 60.0)
 		samples[i] = wave * edge
 	return PcmClip.make(kind, samples, peak, RATE)

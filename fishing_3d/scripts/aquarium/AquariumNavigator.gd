@@ -2,6 +2,7 @@ extends Node
 ## A bounded examination camera. Owns no player, catch, exhibit, or pointer-lock state.
 signal exit_requested
 
+const Kit := preload("res://ui/Kit.gd")
 const VIEW_SPEED := 1.02
 const TURN_SPEED := 0.77
 const DRAG_LIMIT_SQUARED := 64.0
@@ -383,14 +384,7 @@ func _theme_button(text: String, size: int, minimum: Vector2) -> Button:
 	button.add_theme_font_size_override(&"font_size", size)
 	button.add_theme_color_override(&"font_color", Color("fff4dd"))
 	for state in [&"normal", &"hover", &"pressed", &"focus"]:
-		var skin := StyleBoxFlat.new()
-		skin.bg_color = Color("13252cda") if state == &"normal" else Color("24515ada")
-		skin.border_color = Color("6c9998b0") if state == &"normal" else Color("aad7c6")
-		skin.set_border_width_all(1)
-		skin.set_corner_radius_all(8)
-		if state == &"focus":
-			skin.draw_center = false
-			skin.set_border_width_all(2)
+		var skin := Kit.focus("wood") if state == &"focus" else Kit.skin("wood", Color.WHITE if state == &"normal" else Color(1.22,1.20,1.14))
 		button.add_theme_stylebox_override(state, skin)
 	_buttons.append(button)
 	return button

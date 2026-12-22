@@ -1,11 +1,12 @@
 extends PanelContainer
 ## Destination picker on the title and pause screens, as cards: the chosen
-## place in the middle in an amber outline, its neighbours beside it, and a
+## place in the middle on a sheet of paper, its neighbours beside it, and a
 ## button to fish there. Under the picture: < place >, its region,
 ## a few whole species names and how many of the total this save has caught.
 ## Under it, < part of the day > moves the clock to that period's outing
 ## hour, while the rod rests.
 const FONT=preload('res://Gowun.ttf')
+const Kit=preload('res://ui/Kit.gd')
 const MapCatalog=preload('res://maps/MapCatalog.gd')
 const GameClock=preload('res://scripts/fishing/GameClock.gd')
 const Tides=preload('res://scripts/fishing/Tides.gd')
@@ -41,27 +42,15 @@ static func card_art(id:String) -> Texture2D:
 	var path:='res://ui/art/place_%s.webp' % id
 	return load(path) if ResourceLoader.exists(path) else null
 
-static func _glass(radius:int, alpha:float, border:Color, width:=1) -> StyleBoxFlat:
-	var s:=StyleBoxFlat.new()
-	s.bg_color=Color(Color('07181d'),alpha)
-	s.border_color=border
-	s.set_border_width_all(width)
-	s.set_corner_radius_all(radius)
-	s.shadow_color=Color(0,0,0,.32)
-	s.shadow_size=14
-	s.shadow_offset=Vector2(0,5)
-	s.anti_aliasing=true
-	return s
-
 func _side_card(card:PanelContainer, thumb:TextureRect, title:Label, step:int) -> void:
-	var s:=_glass(16,.55,Color(1,1,1,.16))
-	s.set_content_margin_all(8)
+	# A photograph print, its name written on the white below.
+	var s:=Kit.roomy('slip',Vector2(8,8))
 	card.add_theme_stylebox_override('panel',s)
 	card.custom_minimum_size=Vector2(170,0)
 	card.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 	card.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	card.tooltip_text='이전 낚시터' if step<0 else '다음 낚시터'
-	card.modulate=Color(1,1,1,.82)
+	card.modulate=Color(.86,.86,.86)
 	var stack:=VBoxContainer.new()
 	stack.add_theme_constant_override('separation',6)
 	stack.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -73,7 +62,7 @@ func _side_card(card:PanelContainer, thumb:TextureRect, title:Label, step:int) -
 	stack.add_child(thumb)
 	title.add_theme_font_override('font',FONT)
 	title.add_theme_font_size_override('font_size',17)
-	title.add_theme_color_override('font_color',Color('fff4dd'))
+	title.add_theme_color_override('font_color',Kit.INK)
 	title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	title.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -104,21 +93,13 @@ func setup(owner_game) -> void:
 	row.add_theme_constant_override('separation',12)
 	row.alignment=BoxContainer.ALIGNMENT_CENTER
 	add_child(row)
-	var arrow:=_glass(32,.6,Color(1,1,1,.2))
-	arrow.shadow_size=6
-	var arrow_lit:=arrow.duplicate() as StyleBoxFlat
-	arrow_lit.border_color=Color('d68917')
 	for b in [back,next]:
 		b.add_theme_font_override('font',FONT)
 		b.add_theme_font_size_override('font_size',34)
 		b.custom_minimum_size=Vector2(64,64)
 		b.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 		b.focus_mode=Control.FOCUS_NONE
-		b.add_theme_stylebox_override('normal',arrow)
-		b.add_theme_stylebox_override('hover',arrow_lit)
-		b.add_theme_stylebox_override('pressed',arrow_lit)
-		b.add_theme_stylebox_override('focus',StyleBoxEmpty.new())
-		b.add_theme_color_override('font_color',Color('fff4dd'))
+		Kit.dress(b,'disc')
 	back.text='<'
 	next.text='>'
 	back.tooltip_text='이전 낚시터'
@@ -127,14 +108,10 @@ func setup(owner_game) -> void:
 	next.pressed.connect(func(): game.choose_place(1))
 	_side_card(prev_card,_prev_thumb,_prev_name,-1)
 	_side_card(next_card,_next_thumb,_next_name,1)
-	# The chosen place: picture, name, region, fish and hour, in amber outline.
+	# The chosen place: picture, name, region, fish and hour, on one sheet.
 	var main:=PanelContainer.new()
 	main.name='ChosenPlace'
-	var chosen_style:=_glass(20,.78,Color('d68917'),3)
-	chosen_style.content_margin_left=CARD_SIDE_PAD
-	chosen_style.content_margin_right=CARD_SIDE_PAD
-	chosen_style.content_margin_top=10
-	chosen_style.content_margin_bottom=10
+	var chosen_style:=Kit.roomy('paper',Vector2(CARD_SIDE_PAD,14))
 	main.add_theme_stylebox_override('panel',chosen_style)
 	main.custom_minimum_size=Vector2(CARD_WIDTH,0)
 	main.size_flags_vertical=Control.SIZE_SHRINK_END
@@ -165,17 +142,12 @@ func setup(owner_game) -> void:
 	hour_row.alignment=BoxContainer.ALIGNMENT_CENTER
 	hour_row.add_theme_constant_override('separation',10)
 	info.add_child(hour_row)
-	var small:=_glass(14,.4,Color(1,1,1,.18))
-	small.shadow_size=0
 	for b in [earlier,later]:
 		b.add_theme_font_override('font',FONT)
 		b.add_theme_font_size_override('font_size',18)
 		b.custom_minimum_size=Vector2(44,44)
 		b.focus_mode=Control.FOCUS_NONE
-		b.add_theme_stylebox_override('normal',small)
-		b.add_theme_stylebox_override('hover',small)
-		b.add_theme_stylebox_override('pressed',small)
-		b.add_theme_stylebox_override('focus',StyleBoxEmpty.new())
+		Kit.dress(b,'wood',Vector2(8,4))
 	earlier.text='<'
 	later.text='>'
 	earlier.tooltip_text='이른 시간대'
@@ -184,23 +156,23 @@ func setup(owner_game) -> void:
 	later.pressed.connect(func(): game.choose_outing(1))
 	hour.add_theme_font_override('font',FONT)
 	hour.add_theme_font_size_override('font_size',17)
-	hour.add_theme_color_override('font_color',Color('fff4dd'))
+	hour.add_theme_color_override('font_color',Kit.INK)
 	hour.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	hour_row.add_child(earlier)
 	hour_row.add_child(hour)
 	hour_row.add_child(later)
 	place_name.add_theme_font_size_override('font_size',26)
-	place_name.add_theme_color_override('font_color',Color('fff4dd'))
+	place_name.add_theme_color_override('font_color',Kit.INK)
 	region.add_theme_font_size_override('font_size',16)
-	region.add_theme_color_override('font_color',Color('ffd38c'))
+	region.add_theme_color_override('font_color',Kit.INK_WARM)
 	about.add_theme_font_size_override('font_size',15)
-	about.add_theme_color_override('font_color',Color('e5eee9'))
+	about.add_theme_color_override('font_color',Kit.INK_SOFT)
 	about.max_lines_visible=2
 	climate.add_theme_font_size_override('font_size',14)
-	climate.add_theme_color_override('font_color',Color('9fd8cf'))
+	climate.add_theme_color_override('font_color',Color('3f6a66'))
 	climate.max_lines_visible=2
 	fish.add_theme_font_size_override('font_size',SPECIES_FONT_SIZE)
-	fish.add_theme_color_override('font_color',Color('dce9e5'))
+	fish.add_theme_color_override('font_color',Kit.INK_SOFT)
 	go.name='FishHere'
 	go.text='이곳에서 낚시하기'
 	go.focus_mode=Control.FOCUS_NONE
@@ -209,19 +181,7 @@ func setup(owner_game) -> void:
 	go.add_theme_font_size_override('font_size',22)
 	go.add_theme_color_override('font_color',Color('fffaf0'))
 	go.add_theme_color_override('font_hover_color',Color('ffffff'))
-	var go_style:=StyleBoxFlat.new()
-	go_style.bg_color=Color('d68917')
-	go_style.border_color=Color('f2b552')
-	go_style.set_border_width_all(2)
-	go_style.border_width_bottom=4
-	go_style.set_corner_radius_all(16)
-	go_style.anti_aliasing=true
-	var go_lit:=go_style.duplicate() as StyleBoxFlat
-	go_lit.bg_color=Color('e59a26')
-	go.add_theme_stylebox_override('normal',go_style)
-	go.add_theme_stylebox_override('hover',go_lit)
-	go.add_theme_stylebox_override('pressed',go_lit)
-	go.add_theme_stylebox_override('focus',StyleBoxEmpty.new())
+	Kit.dress(go,'leather')
 	go.tooltip_text='클릭 또는 Enter'
 	# Not a control of its own: a click here, like one on the chosen card or
 	# the scene, is the title screen's start (Lake's global click).

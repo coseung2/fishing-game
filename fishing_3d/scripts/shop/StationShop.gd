@@ -12,6 +12,7 @@ const Catalog := preload("res://scripts/shop/ShopCatalog.gd")
 const LEGACY_MINNOW := "minnow"
 const Wallet := preload("res://scripts/shop/ShopWallet.gd")
 const FONT := preload("res://Gowun.ttf")
+const Kit := preload("res://ui/Kit.gd")
 const CREAM := Color("fff0d5")
 const MUTED := Color("b8c6be")
 const GOLD := Color("e8ba77")
@@ -195,8 +196,8 @@ func show_tab(tab: StringName) -> void:
 	_subheading.text = "낚시용품 / 실제 결제 없음" if goods else "저수지지기의 책상"
 	for id in _tab_buttons:
 		var button: Button = _tab_buttons[id]
-		button.add_theme_stylebox_override(&"normal", _theme(Color("5a4330") if id == tab else Color("1d2f29"), GOLD if id == tab else Color("3f574d"), 7))
-		button.add_theme_color_override(&"font_color", CREAM if id == tab else MUTED)
+		Kit.dress(button, "leather" if id == tab else "wood")
+		button.add_theme_color_override(&"font_color", CREAM if id == tab else Color("cdbfa9"))
 	for row in _desk_rows.get_children():
 		_desk_rows.remove_child(row)
 		row.queue_free()
@@ -211,15 +212,15 @@ func _desk_row(row: Dictionary) -> Control:
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_PASS
 	var done: bool = row.get("done", false)
-	panel.add_theme_stylebox_override(&"panel", _theme(Color("26382f") if done else Color("202f2a"), Color("6d8a5e") if done else Color("3c5147"), 9))
+	panel.add_theme_stylebox_override(&"panel", Kit.roomy("slip", Vector2(8, 0), Color("dfe3c4") if done else Color.WHITE))
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override(&"separation", 14)
 	_inset(panel, 10).add_child(line)
-	var title := _label(str(row.get("title", "")), 20, CREAM)
+	var title := _label(str(row.get("title", "")), 20, Kit.INK)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.size_flags_stretch_ratio = 1.15
 	line.add_child(title)
-	var text := _label(str(row.get("text", "")), 18, GOLD if done else MUTED)
+	var text := _label(str(row.get("text", "")), 18, Color("4c6b2f") if done else Kit.INK_SOFT)
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -691,15 +692,6 @@ func _button_state(button: Button, label: String, enabled: bool) -> void:
 	button.disabled = not enabled
 
 
-func _theme(fill: Color, stroke: Color, radius: int) -> StyleBoxFlat:
-	var skin := StyleBoxFlat.new()
-	skin.bg_color = fill
-	skin.border_color = stroke
-	skin.set_border_width_all(1)
-	skin.set_corner_radius_all(radius)
-	return skin
-
-
 func _button(name_: StringName, label: String, primary := false) -> Button:
 	var control := Button.new()
 	control.name = name_
@@ -708,16 +700,7 @@ func _button(name_: StringName, label: String, primary := false) -> Button:
 	control.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	control.add_theme_font_override(&"font",FONT)
 	control.add_theme_font_size_override(&"font_size",21)
-	control.add_theme_color_override(&"font_color",CREAM)
-	control.add_theme_color_override(&"font_disabled_color",Color("a4afa4"))
-	control.add_theme_stylebox_override(&"normal",_theme(Color("4a3728") if primary else Color("243934"),Color("b08860") if primary else Color("617e71"),7))
-	control.add_theme_stylebox_override(&"hover",_theme(Color("4f614c"),GOLD,7))
-	control.add_theme_stylebox_override(&"pressed",_theme(Color("2b433b"),GOLD,7))
-	control.add_theme_stylebox_override(&"disabled",_theme(Color("24302d"),Color("414d48"),7))
-	var focus := _theme(Color.TRANSPARENT,Color("ffd595"),7)
-	focus.set_border_width_all(2)
-	focus.draw_center = false
-	control.add_theme_stylebox_override(&"focus",focus)
+	Kit.dress(control, "leather" if primary else "wood")
 	_buttons.append(control)
 	return control
 
@@ -745,21 +728,28 @@ func _inset(panel: PanelContainer, pixels: int) -> MarginContainer:
 func _card(id: String, title: String, primary: Button, secondary: Button = null) -> void:
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.add_theme_stylebox_override(&"panel",_theme(Color("202f2a"),Color("495f53"),10))
+	panel.add_theme_stylebox_override(&"panel",Kit.roomy("paper",Vector2(6,2)))
 	_cards.add_child(panel)
 	_item_cards[id] = panel
 	var inset := _inset(panel,12)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override(&"separation",10)
 	inset.add_child(row)
+	var picture := TextureRect.new()
+	picture.texture = Kit.icon({"worm": "worm", "shrimp": "shrimp", "starter": "line", "line": "line_strong"}.get(id, "float"))
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.custom_minimum_size = Vector2(58,58)
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(picture)
 	var description := VBoxContainer.new()
 	description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	description.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(description)
-	var card_title := _label(title,25,CREAM)
+	var card_title := _label(title,25,Kit.INK)
 	_card_titles.append(card_title)
 	description.add_child(card_title)
-	var detail := _label("",19,MUTED)
+	var detail := _label("",19,Kit.INK_SOFT)
 	description.add_child(detail)
 	_details[id] = detail
 	var actions := VBoxContainer.new()
@@ -797,7 +787,7 @@ func _build(canvas: CanvasLayer) -> void:
 	_backdrop.hide()
 
 	_panel = PanelContainer.new()
-	_panel.add_theme_stylebox_override(&"panel",_theme(Color("182721"),Color("876748"),15))
+	_panel.add_theme_stylebox_override(&"panel",Kit.roomy("board",Vector2(34,28)))
 	_backdrop.add_child(_panel)
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	var base := VBoxContainer.new()
@@ -904,15 +894,15 @@ func _build(canvas: CanvasLayer) -> void:
 	_confirm_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_confirm_layer.hide()
 	_confirm_panel = PanelContainer.new()
-	_confirm_panel.add_theme_stylebox_override(&"panel",_theme(Color("27352a"),Color("b3895d"),14))
+	_confirm_panel.add_theme_stylebox_override(&"panel",Kit.roomy("paper",Vector2(14,10)))
 	_confirm_layer.add_child(_confirm_panel)
 	_confirm_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	var confirm_content := VBoxContainer.new()
 	confirm_content.add_theme_constant_override(&"separation",12)
 	_inset(_confirm_panel,18).add_child(confirm_content)
-	_confirm_details = _label("",23,CREAM)
+	_confirm_details = _label("",23,Kit.INK)
 	confirm_content.add_child(_confirm_details)
-	_confirm_note = _label("",18,GOLD)
+	_confirm_note = _label("",18,Kit.INK_WARM)
 	confirm_content.add_child(_confirm_note)
 	var choices := HBoxContainer.new()
 	choices.add_theme_constant_override(&"separation",10)
@@ -964,8 +954,8 @@ func _layout() -> void:
 	else:
 		_prompt.offset_bottom = -65.0
 		_prompt.offset_top = -65.0 - target_height
-	var max_width := clampf(572.0/scale_hint,842.0,1270.0) if _touch_layout else 842.0
-	var max_height := clampf(340.0/scale_hint,590.0,1200.0) if _touch_layout else 590.0
+	var max_width := clampf(572.0/scale_hint,842.0,1270.0) if _touch_layout else 980.0
+	var max_height := clampf(340.0/scale_hint,590.0,1200.0) if _touch_layout else 660.0
 	var panel_width := minf(max_width, maxf(262.0, space.x - 26.0))
 	var panel_height := minf(max_height, maxf(264.0, space.y - 24.0))
 	_panel.offset_left = -panel_width*.5

@@ -61,6 +61,8 @@ var status
 var dot
 var message
 var shade=ColorRect.new()
+## The board the bag's and the book's pages are written on.
+var page_sheet:=Panel.new()
 var expire=0.0
 var landing=preload('res://Landing.gd').new()
 var card=preload('res://CatchCard.gd').new()
@@ -82,6 +84,7 @@ var _later_notices: Array[String] = []
 const GameClock=preload('res://scripts/fishing/GameClock.gd')
 const Weathers=preload('res://scripts/fishing/Weathers.gd')
 const Tides=preload('res://scripts/fishing/Tides.gd')
+const Kit=preload('res://ui/Kit.gd')
 const CatchChime=preload('res://scripts/audio/CatchChime.gd')
 const Soundscape=preload('res://scripts/audio/Soundscape.gd')
 const TackleSounds=preload('res://scripts/audio/TackleSounds.gd')
@@ -198,6 +201,15 @@ func _ready():
 	add_child(chime)
 	add_child(ui)
 	ui.add_child(shade)
+	ui.add_child(page_sheet)
+	page_sheet.name='PageSheet'
+	page_sheet.anchor_left=.016
+	page_sheet.anchor_right=.735
+	page_sheet.anchor_top=.10
+	page_sheet.anchor_bottom=.985
+	page_sheet.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	page_sheet.add_theme_stylebox_override('panel',Kit.skin('board'))
+	page_sheet.hide()
 	ui.add_child(hud)
 	ui.add_child(chrome)
 	hud.game=self
@@ -212,13 +224,7 @@ func _ready():
 	lesson.position.x-=520
 	lesson.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	lesson.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-	var lesson_box:=StyleBoxFlat.new()
-	lesson_box.bg_color=Color('07181dcc')
-	lesson_box.set_corner_radius_all(22)
-	lesson_box.border_color=Color('d6891766')
-	lesson_box.set_border_width_all(1)
-	lesson_box.content_margin_left=18
-	lesson_box.content_margin_right=18
+	var lesson_box: StyleBox = Kit.skin('tin')
 	lesson.add_theme_stylebox_override('normal',lesson_box)
 	lesson.accessibility_name='처음 낚시 안내'
 	lesson.accessibility_live=DisplayServer.LIVE_POLITE
@@ -455,6 +461,8 @@ func _next_later_notice() -> void:
 	# The HUD shows a line only while the rod is idle; a new cast holds the rest.
 	if expire<=0 and f.phase=='idle' and not _later_notices.is_empty():
 		notify(_later_notices.pop_front())
+## The torch key has been told once this session.
+var _torch_told:=false
 ## Runs the outing's clock and weather by one play frame. A new period or
 ## weather waits for the rod to rest, like the other later notices.
 func _tick_conditions(dt: float) -> void:
@@ -466,6 +474,9 @@ func _tick_conditions(dt: float) -> void:
 	var tide_now: String=tide_here()
 	if now!=before:
 		_later_notices.append(PERIOD_NEWS[now])
+	if now=='night' and not p.torch.on and not _torch_told:
+		_torch_told=true
+		_later_notices.append('어두우면 F 키로 손전등을 켜요')
 	if tide_now!=tide_before and Tides.NEWS.has(tide_now):
 		_later_notices.append(Tides.NEWS[tide_now])
 	if changed:
@@ -587,6 +598,7 @@ func menu(next, capture_click=false):
 	gear.rod.visible=play
 	dot.visible=play
 	shade.visible=not play and not is_visit
+	page_sheet.visible=next in ['bag','book']
 	title.visible=not play
 	hint.visible=not play
 	message.hide()
@@ -610,7 +622,7 @@ func menu(next, capture_click=false):
 			status.hide()
 		'intro','pause':
 			title.text=place_title() if next=='intro' else ('낚시터 이동' if _from_sign else '잠시 쉬어 가기')
-			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 베일 버튼으로 열기 → 좌클릭을 눌렀다 떼서 던지기 → 착수 후 닫기\n입질: 좌클릭으로 챔질하고 감기 / 끌기와 터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질하고 당기기\nB 지렁이/새우     N 작은 물고기 미끼     Z 채비 바꾸기     I 가방     J 도감     O 조과 일지\nT 수족관     F 조명     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
+			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 베일 버튼으로 열기 → 좌클릭을 눌렀다 떼서 던지기 → 착수 후 닫기\n입질: 좌클릭으로 챔질하고 감기 / 끌기와 터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 챔질하고 당기기\nB 지렁이/새우     N 작은 물고기 미끼     Z 채비 바꾸기     I 가방     J 도감     O 조과 일지\nT 수족관     F 손전등     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
 			# The controls live in Settings; the title shows the first move only.
 			hint.hide()
 		'tank':
@@ -665,12 +677,7 @@ func _setup_log_panel() -> void:
 	theme.default_font=preload('res://Gowun.ttf')
 	theme.default_font_size=20
 	log_panel.theme=theme
-	var box := StyleBoxFlat.new()
-	box.bg_color=Color('07181de3')
-	box.border_color=Color('bed2c96e')
-	box.set_border_width_all(1)
-	box.set_corner_radius_all(12)
-	box.set_content_margin_all(22)
+	var box: StyleBox = Kit.skin('board')
 	log_panel.add_theme_stylebox_override('panel',box)
 	log_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	ui.add_child(log_panel)
@@ -715,6 +722,8 @@ func _render_log() -> void:
 	if not book.notice.is_empty():
 		hint.text=book.notice+'\n'+hint.text
 	log_panel.reset_size()
+	# Wrapped lines only know their height once they have a width.
+	log_panel.reset_size.call_deferred()
 
 func _turn_log_page(delta: int) -> void:
 	if screen!='log' or f.catch_log==null:
@@ -800,8 +809,8 @@ func _setup_page_controls() -> void:
 	page_info.anchor_bottom=1.0
 	page_info.offset_left=-60
 	page_info.offset_right=60
-	page_info.offset_top=-94
-	page_info.offset_bottom=-46
+	page_info.offset_top=-140
+	page_info.offset_bottom=-92
 	page_info.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	page_info.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	page_info.add_theme_color_override('font_color',Color('ffdc94'))
@@ -817,37 +826,15 @@ func _style_library_button(button: Button, text: String, left: float, right: flo
 	button.anchor_bottom=1.0
 	button.offset_left=left
 	button.offset_right=right
-	button.offset_top=-94
-	button.offset_bottom=-46
+	button.offset_top=-140
+	button.offset_bottom=-92
 	button.text=text
 	button.focus_mode=Control.FOCUS_NONE
 	button.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	button.add_theme_font_override('font',preload('res://Gowun.ttf'))
 	button.add_theme_font_size_override('font_size',19)
-	var normal := StyleBoxFlat.new()
-	normal.bg_color=Color('07181de3')
-	normal.border_color=Color('bed2c96e')
-	normal.set_border_width_all(1)
-	normal.set_corner_radius_all(9)
-	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color=Color('23574f')
-	var disabled := normal.duplicate() as StyleBoxFlat
-	disabled.bg_color=Color('0b1c2077')
-	disabled.border_color=Color('7f978d55')
-	var focus := normal.duplicate() as StyleBoxFlat
-	focus.draw_center=false
-	focus.border_color=Color('ffdc94')
-	focus.set_border_width_all(2)
-	button.add_theme_stylebox_override('normal',normal)
-	button.add_theme_stylebox_override('hover',hover)
-	button.add_theme_stylebox_override('pressed',hover)
-	button.add_theme_stylebox_override('disabled',disabled)
-	button.add_theme_stylebox_override('focus',focus)
-	button.add_theme_color_override('font_color',Color('fff4dd'))
-	button.add_theme_color_override('font_hover_color',Color('fff4dd'))
-	button.add_theme_color_override('font_pressed_color',Color('fff4dd'))
-	button.add_theme_color_override('font_disabled_color',Color('8ea29a'))
+	Kit.dress(button)
 
 func _refresh_page_controls(pages: int) -> void:
 	var shown: bool = screen in ['bag','book'] and pages>1
@@ -947,11 +934,7 @@ func _setup_bail() -> void:
 	bail_control.action_mode=BaseButton.ACTION_MODE_BUTTON_PRESS
 	bail_control.accessibility_live=DisplayServer.LIVE_POLITE
 	bail_control.add_theme_font_override('font',preload('res://Gowun.ttf'))
-	var bail_box := StyleBoxFlat.new()
-	bail_box.bg_color=Color('07181de3')
-	bail_box.border_color=Color('bed2c96e')
-	bail_box.set_border_width_all(1)
-	bail_box.set_corner_radius_all(9)
+	var bail_box: StyleBox = Kit.skin('tin')
 	bail_control.add_theme_stylebox_override('normal',bail_box)
 	bail_control.pressed.connect(_toggle_bail)
 	get_viewport().size_changed.connect(_layout_bail)
@@ -1454,7 +1437,9 @@ func _input(e):
 		match e.physical_keycode:
 			KEY_M:
 				set_audio(not audible)
-			KEY_F: p.lamp.visible=not p.lamp.visible
+			KEY_F:
+				p.torch.toggle()
+				if audible: _play_tackle(TackleSounds.SWITCH)
 			KEY_H:
 				if f.phase=='idle':
 					f.beginner=not f.beginner

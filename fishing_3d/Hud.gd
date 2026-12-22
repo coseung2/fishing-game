@@ -9,7 +9,8 @@ const FAINT=Color('ffffff47')
 var game
 var history=[]
 var elapsed=0.0
-var box=StyleBoxFlat.new()
+const Kit=preload('res://ui/Kit.gd')
+var box:=Kit.skin('tin')
 var depth_label:=Label.new()
 ## The outing's hour, part of the day and weather, in the top left corner, where
 ## the play screen shows nothing else.
@@ -20,13 +21,13 @@ var weather_icon:=TextureRect.new()
 ## Left and right click cards beside the line gauge, while a fish bites or pulls.
 var _mouse_left:Texture2D=load('res://ui/art/icon_mouse_left.png')
 var _mouse_right:Texture2D=load('res://ui/art/icon_mouse_right.png')
-var card_box:=StyleBoxFlat.new()
-var card_lit:=StyleBoxFlat.new()
+var _minnow:Texture2D=load('res://ui/art/icon_minnow.png')
+var disc:=Kit.skin('disc')
+var card_box:=Kit.skin('wood')
+var card_lit:=Kit.skin('leather',Color(1.25,1.2,1.1))
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_IGNORE
-	box.bg_color=DARK
-	box.set_corner_radius_all(14)
 	depth_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	depth_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	depth_label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
@@ -49,19 +50,10 @@ func _ready():
 	conditions_label.add_theme_font_override('font',FONT)
 	conditions_label.add_theme_font_size_override('font_size',18)
 	conditions_label.add_theme_color_override('font_color',WHITE)
-	# A glass pill: the place on top, the hour and weather under it.
-	var pill:=StyleBoxFlat.new()
-	pill.bg_color=Color('07181db8')
-	pill.border_color=Color(1,1,1,.18)
-	pill.set_border_width_all(1)
-	pill.set_corner_radius_all(18)
-	pill.shadow_color=Color(0,0,0,.28)
-	pill.shadow_size=6
-	pill.shadow_offset=Vector2(0,3)
-	pill.content_margin_left=58
-	pill.content_margin_right=16
-	pill.content_margin_bottom=8
-	pill.anti_aliasing=true
+	# An enamel plate: the place on top, the hour and weather under it.
+	var pill:=Kit.skin('tin')
+	pill.content_margin_left=62
+	pill.content_margin_bottom=9
 	conditions_label.add_theme_stylebox_override('normal',pill)
 	conditions_label.accessibility_name='시각과 날씨와 물때'
 	conditions_label.hide()
@@ -84,14 +76,6 @@ func _ready():
 	conditions_label.add_child(weather_icon)
 	weather_icon.position=Vector2(10,9)
 	weather_icon.size=Vector2(40,40)
-	for card in [card_box,card_lit]:
-		card.bg_color=DARK
-		card.set_corner_radius_all(16)
-		card.anti_aliasing=true
-	card_box.border_color=Color(1,1,1,.16)
-	card_box.set_border_width_all(1)
-	card_lit.border_color=SUN
-	card_lit.set_border_width_all(3)
 func _process(dt):
 	# Expose the estimate only during the wait after splash.
 	var show_depth:=false
@@ -128,16 +112,9 @@ func arc(c,r,v,color,w=5):
 	if v>0: draw_arc(c,r,-PI*.5,-PI*.5+TAU*minf(1,v),80,color,w,true)
 func line(a,b,col,w=2): draw_line(a,b,col,w,true)
 func fish(c,col):
-	var points=PackedVector2Array()
-	for pt in [Vector2(-7,0),Vector2(0,-7),Vector2(9,-6),Vector2(16,0),Vector2(9,6),Vector2(0,7)]: points.append(c+pt)
-	draw_colored_polygon(PackedVector2Array([c+Vector2(-6,0),c+Vector2(-16,-8),c+Vector2(-16,8)]),col)
-	draw_colored_polygon(points,col)
-	draw_circle(c+Vector2(9,-1),1.8,DARK)
+	draw_texture_rect(_minnow,Rect2(c-Vector2(24,24),Vector2(48,48)),false,col)
 func mouse(c,col,right=false):
-	draw_rect(Rect2(c-Vector2(9,14),Vector2(18,28)),WHITE,false,2,true)
-	draw_rect(Rect2(c+Vector2(1 if right else -7,-12),Vector2(6,11)),col)
-	line(c+Vector2(0,-13),c,WHITE)
-	line(c+Vector2(-9,0),c+Vector2(9,0),WHITE)
+	draw_texture_rect(_mouse_right if right else _mouse_left,Rect2(c-Vector2(19,19),Vector2(38,38)),false,Color.WHITE if col!=WHITE else Color(.9,.9,.9))
 func arrow(c,d):
 	var tip=c+d*16
 	line(c-d*16,tip,WHITE,4)
@@ -162,7 +139,7 @@ func _draw():
 			draw_style_box(box,Rect2(bottom-Vector2(w/2,22),Vector2(w,46)))
 			text(bottom,msg,21)
 		elif not offered:
-			draw_circle(bottom,23,DARK)
+			draw_style_box(disc,Rect2(bottom-Vector2(27,27),Vector2(54,54)))
 			if game.w.shore(game.p.position.x,game.p.position.z)>6: text(bottom,'R')
 			else: mouse(bottom,SEA)
 		return
@@ -187,7 +164,7 @@ func _draw():
 	if phase=='bite':
 		var v=1-f.timer/(6. if f.beginner else 2.4)
 		var q=marker-Vector2(0,60)
-		draw_circle(q,29,DARK)
+		draw_style_box(disc,Rect2(q-Vector2(32,32),Vector2(64,64)))
 		arc(q,34,v,RED if v<.32 else SUN,7)
 		# The mouse inside the ring is part of the first lesson's teaching.
 		if lesson:
@@ -218,7 +195,7 @@ func _draw():
 		'run': key='놓기';dir=Vector2.DOWN
 		'dive': key='당기기';dir=Vector2.UP
 	if not f.beginner and tension>.82: key='놓기';dir=Vector2.DOWN
-	draw_circle(q,31,DARK)
+	draw_style_box(disc,Rect2(q-Vector2(32,32),Vector2(64,64)))
 	if key=='':
 		if lesson:
 			mouse(q,SEA if tech.winding else WHITE)
@@ -232,7 +209,7 @@ func _draw():
 			else: text(q,key,15 if key.length()>2 else 18)
 			drawn["ring_mouse"]=true
 		var at=q+dir*61
-		draw_circle(at,22,DARK)
+		draw_style_box(disc,Rect2(at-Vector2(23,23),Vector2(46,46)))
 		arrow(at,dir)
 		if tech.matched>0: arc(q,40,tech.matched/.48,SEA,4)
 	if tech.flash>.35:

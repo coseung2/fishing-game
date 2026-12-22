@@ -1,6 +1,7 @@
 extends CharacterBody3D
 var eye := Camera3D.new()
-var lamp := SpotLight3D.new()
+const Torch := preload("res://assets/Torch.gd")
+var torch := Torch.new()
 var stride := 0.0
 var zoom := false
 const CAST_RADIUS := 1.2
@@ -51,12 +52,7 @@ func _ready():
 	eye.rotation.x = -.11
 	eye.near = .035
 	eye.far = 420
-	eye.add_child(lamp)
-	lamp.light_color = Color('ffdfa2')
-	lamp.light_energy = 5
-	lamp.spot_range = 24
-	lamp.spot_angle = 23
-	lamp.hide()
+	eye.add_child(torch)
 	add_child(footsteps)
 func look(delta: Vector2):
 	var k = .001 if zoom else .0024

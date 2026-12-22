@@ -24,12 +24,14 @@ const INSECTS := {'clear': 0.0, 'overcast': -2.0, 'rain': -16.0, 'fog': -4.0}
 ## from, its level, and the mean seconds between calls by part of the day
 ## (0: silent). wet: rain brings it out, so the gap shortens and any hour will do.
 const CALLS := [
-	{'id': 'pond_frog', 'name': '참개구리', 'from': 'reeds', 'db': -9.0, 'gap': {'dawn': 22.0, 'day': 34.0, 'dusk': 12.0, 'night': 9.0}, 'wet': true},
-	{'id': 'tree_frog', 'name': '청개구리', 'from': 'reeds', 'db': -13.0, 'gap': {'dawn': 45.0, 'day': 0.0, 'dusk': 16.0, 'night': 10.0}, 'wet': true},
-	{'id': 'woodpecker', 'name': '딱따구리', 'from': 'wood', 'db': -6.0, 'gap': {'dawn': 32.0, 'day': 48.0, 'dusk': 0.0, 'night': 0.0}, 'wet': false},
-	{'id': 'eagle_owl', 'name': '수리부엉이', 'from': 'wood', 'db': -7.0, 'gap': {'dawn': 0.0, 'day': 0.0, 'dusk': 80.0, 'night': 42.0}, 'wet': false},
-	{'id': 'dock_creak', 'name': '잔교 삐걱이는 소리', 'from': 'pier', 'db': -17.0, 'gap': {'dawn': 26.0, 'day': 26.0, 'dusk': 26.0, 'night': 26.0}, 'wet': true},
-	{'id': 'frog_plop', 'name': '', 'from': 'edge', 'db': -12.0, 'gap': {'dawn': 60.0, 'day': 90.0, 'dusk': 40.0, 'night': 32.0}, 'wet': true},
+	{'id': 'pond_frog', 'name': '참개구리', 'takes': 5, 'from': 'reeds', 'db': -9.0, 'gap': {'dawn': 22.0, 'day': 34.0, 'dusk': 12.0, 'night': 9.0}, 'wet': true},
+	{'id': 'tree_frog', 'name': '청개구리', 'takes': 3, 'from': 'reeds', 'db': -13.0, 'gap': {'dawn': 45.0, 'day': 0.0, 'dusk': 16.0, 'night': 10.0}, 'wet': true},
+	{'id': 'woodpecker', 'name': '딱따구리', 'takes': 4, 'from': 'wood', 'db': -6.0, 'gap': {'dawn': 32.0, 'day': 48.0, 'dusk': 0.0, 'night': 0.0}, 'wet': false},
+	{'id': 'eagle_owl', 'name': '수리부엉이', 'takes': 3, 'from': 'wood', 'db': -7.0, 'gap': {'dawn': 0.0, 'day': 0.0, 'dusk': 80.0, 'night': 42.0}, 'wet': false},
+	{'id': 'tit', 'name': '박새', 'takes': 5, 'from': 'wood', 'db': -9.0, 'gap': {'dawn': 11.0, 'day': 19.0, 'dusk': 40.0, 'night': 0.0}, 'wet': false},
+	{'id': 'heron', 'name': '왜가리', 'takes': 2, 'from': 'reeds', 'db': -12.0, 'gap': {'dawn': 75.0, 'day': 170.0, 'dusk': 90.0, 'night': 0.0}, 'wet': false},
+	{'id': 'dock_creak', 'name': '잔교 삐걱이는 소리', 'takes': 3, 'from': 'pier', 'db': -17.0, 'gap': {'dawn': 26.0, 'day': 26.0, 'dusk': 26.0, 'night': 26.0}, 'wet': true},
+	{'id': 'frog_plop', 'name': '', 'takes': 2, 'from': 'edge', 'db': -12.0, 'gap': {'dawn': 60.0, 'day': 90.0, 'dusk': 40.0, 'night': 32.0}, 'wet': true},
 ]
 const RAIN_GAP := 6.0
 const VOICES := 4
@@ -180,11 +182,18 @@ func _from(kind: String) -> Vector3:
 	return _bank(a, rng.randf_range(12.0, 26.0)) + Vector3.UP * 7.0
 
 
+## One of a call's recordings: id.ogg, id_2.ogg and so on.
+static func take(id: String, pick: int) -> String:
+	for call in CALLS:
+		if call.id == id and pick % int(call.takes) > 0: return '%s_%d' % [id, pick % int(call.takes) + 1]
+	return id
+
+
 func say(id: String, at: Vector3, db: float) -> void:
 	if not world.audible: return
 	for v in _voices:
 		if v.playing: continue
-		v.stream = load(AUDIO + id + '.ogg')
+		v.stream = load(AUDIO + take(id, rng.randi()) + '.ogg')
 		v.position = at
 		v.volume_db = db + rng.randf_range(-3.0, 1.0)
 		v.pitch_scale = rng.randf_range(.94, 1.07)

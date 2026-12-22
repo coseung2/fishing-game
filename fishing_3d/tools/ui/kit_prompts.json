@@ -1,0 +1,94 @@
+{
+  "back": "The background is a perfectly flat, evenly lit, saturated pure green screen (#00FF00) with no shadow on it. No text, no letters, no numbers, no watermark.",
+  "panel_style": "Straight overhead studio photograph, orthographic, edges exactly parallel to the picture frame, soft diffuse daylight from the upper left, sharp fine detail, natural muted colours.",
+  "icon_style": "Studio product photograph of a single object floating in the middle of the frame, whole object visible with a margin all round, soft warm daylight from the upper left, sharp fine detail, slightly worn and used, natural materials.",
+  "panels": {
+    "board": [
+      1344,
+      960,
+      "One rectangular notice board from an old fishing lodge: dark walnut-stained cedar planks laid horizontally inside a raised, rounded, worn wooden frame, no metal parts, no brackets, no screws, the middle completely empty and even in tone."
+    ],
+    "plank": [
+      1536,
+      384,
+      "One long single plank of dark weathered oak, rounded worn ends, a small round brass screw near each end, fine straight grain, empty and even in tone, filling most of the width."
+    ],
+    "paper": [
+      1216,
+      912,
+      "One single loose sheet of thick handmade cream paper without any fold or crease, slightly uneven torn edges, faint fibres, even pale tone, lying flat, completely blank."
+    ],
+    "slip": [
+      1536,
+      320,
+      "One long narrow slip of thick cream paper with slightly worn edges, faint fibres, even pale tone, lying flat, completely blank."
+    ],
+    "leather": [
+      1216,
+      512,
+      "One rectangular patch of warm tan saddle leather with rounded corners and a neat line of cream stitching just inside the edge, fine grain, gently worn, completely blank."
+    ],
+    "wood": [
+      1216,
+      512,
+      "One small rectangular plaque of mid-brown oiled wood with softly rounded bevelled edges, straight horizontal grain, completely blank."
+    ],
+    "tin": [
+      1536,
+      448,
+      "One long rectangular plate of dark blue-green enamelled tin with fully rounded ends and a thin worn metal rim, slightly chipped at the rim, soft satin sheen, completely blank."
+    ],
+    "key": [
+      768,
+      768,
+      "One square ivory-coloured typewriter key cap with softly rounded corners seen from directly above, slightly dished top, thin darker side edges, completely blank."
+    ],
+    "disc": [
+      1024,
+      1024,
+      "One round slice of a tree branch used as a coaster, seen from directly above: a thin ring of dark bark round a smooth oiled dark-brown face with faint growth rings, perfectly circular, completely blank."
+    ]
+  },
+  "icons": {
+    "bag": "a woven willow fishing creel basket with a leather strap and brass buckle",
+    "book": "a thick closed old book bound in deep red-brown leather with an embossed fish on the cover and brass corners",
+    "log": "a small open field notebook with cream pages and a short wooden pencil lying across it",
+    "aquarium": "a small rectangular glass aquarium with brass edges, clear pale blue water, dark green water plants, grey pebbles and one bright orange goldfish",
+    "travel": "a brass pocket compass with its lid open, resting on a folded paper map",
+    "settings": "a worn brass gear wheel from an old fishing reel with a small screwdriver across it",
+    "pause": "an enamel camping mug of steaming coffee, cream coloured with a dark blue rim",
+    "sound_on": "a small polished brass hand bell with a turned wooden handle, tilted as if ringing",
+    "sound_off": "a small brass hand bell with a wooden handle standing upright, its mouth wrapped tightly in a grey wool cloth tied with string",
+    "start": "a short fishing rod butt with a cork grip and a shiny spinning reel, cut short just past the reel, seen from the side at a diagonal",
+    "float": "a classic red and white wooden fishing float with a thin stem",
+    "lure": "a silver and red metal spoon fishing lure with a treble hook",
+    "worm": "one real earthworm, smooth slender pink-brown body gently curved in an S shape, thin and moist, no legs",
+    "shrimp": "one small raw translucent grey-pink freshwater shrimp seen from the side",
+    "minnow": "one small silver minnow fish seen from the side",
+    "sun": "a plain flat hand-carved wooden disc with short pointed wooden rays round it, painted warm yellow all over, blank surface without any face, paint slightly worn",
+    "moon": "a hand-carved wooden token of a crescent moon painted pale ivory, paint slightly worn",
+    "cloud": "a hand-carved wooden token of a plump cloud painted white, paint slightly worn",
+    "overcast": "two overlapping hand-carved wooden tokens of plump clouds, one white and one slate grey, paint slightly worn",
+    "rain": "a hand-carved wooden token of a grey-blue cloud with three small blue wooden raindrops hanging below it on short threads",
+    "fog": "a hand-carved wooden token made of three long soft horizontal wavy bars of mist painted pale grey, paint slightly worn",
+    "torch": "an old metal hand torch flashlight with a ribbed brass body and a glass lens, at a diagonal",
+    "line": "a wooden spool wound with fine pale fishing line",
+    "line_strong": "a black metal spool wound with thick braided dark green-grey fishing line",
+    "coin": "a small stack of three worn old brass tokens with a fish stamped on the top one",
+    "mouse_left": "a cream-coloured computer mouse seen from directly above, its left button painted bright amber orange, the right button plain cream",
+    "mouse_right": "a cream-coloured computer mouse seen from directly above, its right button painted bright amber orange, the left button plain cream"
+  },
+  "back_magenta": "The background is a perfectly flat, evenly lit, saturated pure magenta screen (#FF00FF) with no shadow on it. No text, no letters, no numbers, no watermark.",
+  "magenta": [
+    "aquarium"
+  ],
+  "seeds": {
+    "default": 11,
+    "aquarium": 12,
+    "start": 12,
+    "sun": 12,
+    "worm": 12,
+    "paper": 14,
+    "board": 21
+  }
+}

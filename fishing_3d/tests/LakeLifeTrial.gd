@@ -49,7 +49,7 @@ func _who_sings() -> void:
 	_check("청개구리" in Life.heard("day", "rain") and not ("청개구리" in day), "rain brings the tree frogs out")
 	_check(Life.bed_db("reservoir_night", "night", "rain") < Life.bed_db("reservoir_night", "night", "clear"), "rain hushes the insects")
 	for call in Life.CALLS:
-		_check(ResourceLoader.exists(Life.AUDIO + call.id + ".ogg"), "recorded: " + call.id)
+		for k in int(call.takes): _check(ResourceLoader.exists(Life.AUDIO + Life.take(call.id, k) + ".ogg"), "recorded: " + Life.take(call.id, k))
 		for period in ["dawn", "day", "dusk", "night"]: _check(call.gap.has(period), "%s knows %s" % [call.id, period])
 
 
