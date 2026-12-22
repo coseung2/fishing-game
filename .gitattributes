@@ -10,6 +10,7 @@
 *.mp3 filter=lfs diff=lfs merge=lfs -text
 *.hdr filter=lfs diff=lfs merge=lfs -text
 fishing_3d/assets/photoreal/*_dem.bin filter=lfs diff=lfs merge=lfs -text
+fishing_3d/maps/terrain_trial/data/*.bin filter=lfs diff=lfs merge=lfs -text
 
 # Godot/text assets should diff normally.
 *.gd text eol=lf
