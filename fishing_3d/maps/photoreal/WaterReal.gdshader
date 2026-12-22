@@ -393,10 +393,12 @@ void fragment() {
 	vec3 refl = lin(texture(surface, clamp(uv_m, vec2(0.002), vec2(0.998))).rgb);
 	if (lake > 0.0) {
 		// Ripples too fine to draw still pull a reflection out downward.
-		float pull = 0.0085 * mix(0.18, 1.0, ruffled * ruffled) * mix(0.35 * running, 1.0, smoothstep(5.0, 40.0, eye_distance)) * mix(1.0, 0.38, clamp(running, 0.0, 1.0));
+		float pull = 0.0085 * mix(0.18, 1.0, ruffled * ruffled) * mix(0.35 * running, 1.0, smoothstep(5.0, 40.0, eye_distance)) * mix(1.0, 0.14, clamp(running, 0.0, 1.0));
 		// Far off, ripples lie across the view in thin rows, each throwing the
 		// picture its own way: outlines fray unevenly, and calm lanes stay clear.
 		vec2 row = vec2(dot(wp.xz, normalize(vec2(-view_dir.z, view_dir.x) + 1e-5)) * 0.35, dot(wp.xz, normalize(view_dir.xz + 1e-5)) * 1.6);
+		// (On a stream the turned rows would show as slanting strokes.)
+		if (running > 0.0) row = wp.xz * 1.15;
 		float fray = (n(row + vec2(TIME * 0.12, TIME * 0.35)) - 0.5) + 0.6 * (n(row * 2.3 - TIME * 0.28) - 0.5);
 		uv_m += vec2(0.006, 0.013) * fray * mix(0.3, 1.0, ruffled) * smoothstep(8.0, 34.0, eye_distance);
 		refl = lin(texture(surface, clamp(uv_m, vec2(0.002), vec2(0.998))).rgb);
@@ -408,9 +410,16 @@ void fragment() {
 		// Short wavelets, here and there: each throws its own sliver of the
 		// picture from higher or lower, so outlines come apart in flecks.
 		vec2 fleck = wp.xz * vec2(1.7, 1.7) + vec2(TIME * 0.21, -TIME * 0.16);
+		float throw_far = 0.050;
+		if (running > 0.0) {
+			// Shorter on a stream: seen low across the water they lie as thin
+			// level slivers, and the picture is not drawn down in streaks.
+			fleck = wp.xz * 4.7 - run * TIME * 1.2 + vec2(TIME * 0.31, -TIME * 0.24);
+			throw_far = 0.034 * (1.0 - smoothstep(0.06, 0.25, px));
+		}
 		float torn = n(fleck) + 0.6 * n(fleck * 2.9 + 7.0) - 0.8;
-		float where = smoothstep(0.38, 0.62, n(wp.xz * 0.16 + TIME * 0.02)) * smoothstep(3.0, 10.0, eye_distance);
-		vec3 thrown = lin(texture(surface, clamp(uv_m + vec2(0.010, 0.050) * torn / (1.0 + eye_distance * 0.012), vec2(0.002), vec2(0.998))).rgb);
+		float where = smoothstep(0.38 - 0.22 * running, 0.62 - 0.12 * running, n(wp.xz * 0.16 + TIME * 0.02)) * smoothstep(3.0, 10.0, eye_distance);
+		vec3 thrown = lin(texture(surface, clamp(uv_m + vec2(0.010, throw_far) * torn / (1.0 + eye_distance * 0.012), vec2(0.002), vec2(0.998))).rgb);
 		refl = mix(refl, thrown, where * 0.85);
 		// Where a breath of air lies on it the lake gives up the picture and
 		// shows the open sky above, in torn patches that drift.

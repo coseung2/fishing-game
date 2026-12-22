@@ -15,11 +15,15 @@ uniform sampler2D over_arm : hint_default_white, filter_linear_mipmap_anisotropi
 uniform vec3 body_tint : source_color = vec3(1.0);
 uniform float body_gain = 1.0;
 uniform float body_scale = 0.4;
+uniform float body_mean = 0.24; // the scan's own mean, for evening it out
+uniform float body_mute = 0.0; // how much of its colour is taken from it
+uniform float body_depth = 1.15;
 uniform float over_gain = 1.0;
 uniform float over_scale = 0.4;
 // How much of the face the growth takes, and the dark water marks.
 uniform float grown = 0.5;
 uniform float streaks = 0.7;
+uniform float layers = 0.0; // the bands of soil it was laid down in
 uniform float water_y = 0.0;
 varying vec3 wp;
 varying vec3 wn;
@@ -46,10 +50,15 @@ void fragment() {
 	// Two sizes of the scan together, so that its repeat does not show.
 	vec3 p = vec3(wp.x, -wp.y, wp.z);
 	float patchy = n(wp.xz * 0.31 + wp.y * 0.23);
-	vec3 c = lay(body_colour, p * body_scale, w) * (0.55 + 0.9 * lay(body_colour, p * body_scale * 0.23, w).g / 0.24 * 0.5);
+	vec3 c = lay(body_colour, p * body_scale, w) * (0.55 + 0.9 * lay(body_colour, p * body_scale * 0.23, w).g / body_mean * 0.5);
+	c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), body_mute);
 	c *= body_tint * body_gain * mix(0.78, 1.16, patchy);
+	if (layers > 0.0) {
+		float bed = n(vec2((wp.x + wp.z) * 0.13 + 9.0, wp.y * 5.5 + 1.4 * n(wp.xz * 0.5)));
+		c *= mix(vec3(1.0), mix(vec3(0.62, 0.60, 0.58), vec3(1.34, 1.28, 1.16), smoothstep(0.3, 0.7, bed)), layers);
+	}
 	vec3 a = lay(body_arm, p * body_scale, w);
-	vec3 nn = bump(body_relief, p * body_scale, w, nrm, 1.15);
+	vec3 nn = bump(body_relief, p * body_scale, w, nrm, body_depth);
 	// Growth: on what faces up, and in blotches on the rest.
 	float blot = n(vec2(wp.x + wp.z, wp.y) * 1.3) * 0.6 + n(vec2(wp.x - wp.z, wp.y * 1.4) * 4.1) * 0.4;
 	float g = smoothstep(0.30, 0.75, nn.y * 0.75 + blot * 0.62 - 0.55 + grown * 0.6);

@@ -58,7 +58,7 @@ func _form(x: int, z: int) -> Vector2:
 	var outer: float = q[4]
 	var bend := absf(q[6])
 	var rough := noise.get_noise_2d(x * 2.6, z * 2.6)
-	var d: float = q[0] + rough * .9 + noise.get_noise_2d(x * 6.0 + 40.0, z * 6.0) * .35
+	var d: float = q[0] + rough * 1.55 + noise.get_noise_2d(x * 5.2 + 40.0, z * 5.2) * .85
 	var here := Vector2(x, z)
 	var h: float
 	if d < 0.0:
@@ -158,9 +158,9 @@ func _faces() -> void:
 			rocks = BankFace.crag(foot, high, row[5])
 			for id: String in rocks: load('res://maps/photoreal/ScanCover.gd').spread(self, id, rocks[id], 60.0, 190.0, true, .5)
 		else:
-			BankFace.roots(self, row[0], foot, high, 120, 8)
+			BankFace.roots(self, row[0], foot, high, 170, 8)
 			_slump(foot, high)
-		if dress != null: _grow(BankFace.ledges(face, .13) if row[1] == 'soil' else BankFace.crag_ledges(self, rocks, .055), row[1], row[5])
+		if dress != null: _grow(BankFace.ledges(face, .13 if row[1] == 'soil' else .02), row[1], row[5])
 
 ## What has come down off the hollow bank and lies at its foot: stones washed
 ## out of the soil and broken branches.

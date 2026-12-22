@@ -25,13 +25,13 @@
       0.0,
       480.0
     ],
-    "leaves": 0.55,
+    "leaves": 0.85,
     "far_turning": {
       "broad_a": 0.1,
       "broad_b": 0.12
     },
     "green": 0.7,
-    "soil": "688494",
+    "soil": "5f7c98",
     "gravel_tint": "b2bccb",
     "stony": true,
     "flat": 0.42,
@@ -57,7 +57,7 @@
     "alt": "dry_river_pebbles",
     "uv": 0.43,
     "alt_uv": 0.62,
-    "saturation": 0.5,
+    "saturation": 0.3,
     "gain": 1.18,
     "alt_gain": 1.15
   },

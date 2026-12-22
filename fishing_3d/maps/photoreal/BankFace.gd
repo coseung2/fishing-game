@@ -1,6 +1,6 @@
 extends RefCounted
 ## The steep faces a stream cuts, standing before the terrain where a height
-## field cannot: a crag of scanned rock, and an undercut earth bank with a
+## field cannot: a crag of bedded, jointed rock, and an undercut earth bank with a
 ## hollow at the water and a lip of turf over it.
 ##
 ## A face runs along `foot`, points on the water's edge in order, each with its
@@ -10,7 +10,7 @@ extends RefCounted
 const Fidelity := preload('res://maps/Fidelity.gd')
 
 ## kind -> metres between vertices along and up.
-const GRAIN := {'rock': .3, 'soil': .11}
+const GRAIN := {'rock': .075, 'soil': .11}
 
 
 ## world: the place. foot: [[Vector2 at, Vector2 out], ...] about half a metre
@@ -31,22 +31,27 @@ static func build(world, name: String, kind: String, foot: Array, high: PackedFl
 static func _finish(kind: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load('res://maps/photoreal/BankFace.gdshader')
-	var body := Fidelity.scan('seaside_rock' if kind == 'rock' else 'brown_mud_03')
-	var over := Fidelity.scan('mossy_rock' if kind == 'rock' else 'forest_leaves_03')
+	var body := Fidelity.scan('mossy_rock' if kind == 'rock' else 'brown_mud_03')
+	var over := Fidelity.scan('forest_leaves_03')
 	for part in [['body', body], ['over', over]]:
 		if part[1].is_empty(): continue
 		m.set_shader_parameter(part[0] + '_colour', part[1].albedo)
 		m.set_shader_parameter(part[0] + '_relief', part[1].normal)
 		m.set_shader_parameter(part[0] + '_arm', part[1].arm)
 	if kind == 'rock':
-		m.set_shader_parameter('body_tint', Color('d6cfc2'))
-		m.set_shader_parameter('body_gain', 1.25)
-		m.set_shader_parameter('body_scale', .42)
-		m.set_shader_parameter('over_scale', .36)
-		m.set_shader_parameter('over_gain', .95)
-		m.set_shader_parameter('grown', .46)
+		m.set_shader_parameter('body_tint', Color('e6dfd4'))
+		m.set_shader_parameter('body_gain', .92)
+		m.set_shader_parameter('body_mean', .41)
+		m.set_shader_parameter('body_mute', .62)
+		m.set_shader_parameter('body_depth', 1.7)
+		m.set_shader_parameter('body_scale', .36)
+		m.set_shader_parameter('over_scale', .43)
+		m.set_shader_parameter('over_gain', .9)
+		m.set_shader_parameter('grown', .12)
 	else:
-		m.set_shader_parameter('body_tint', Color('d8bc98'))
+		m.set_shader_parameter('body_tint', Color('d2c4ae'))
+		m.set_shader_parameter('body_mute', .3)
+		m.set_shader_parameter('layers', .5)
 		m.set_shader_parameter('body_gain', 1.75)
 		m.set_shader_parameter('body_scale', .55)
 		m.set_shader_parameter('over_scale', .43)
@@ -96,20 +101,21 @@ static func _shape(kind: String, foot: Array, high: PackedFloat32Array, back: fl
 				y = -1.4 + v * (tall + 1.4)
 				var share := clampf(y / maxf(tall, .1), 0.0, 1.0)
 				if kind == 'rock':
-					# Only what shows between the crag's rocks.
-					d = .55 + share * 2.3 + noise.get_noise_2d(along * .7, y * .9) * .7
+					d = _bedded(along, y, tall, noise, seed_value)
 				else:
 					# The hollow: deepest a hand over the water, the lip hanging out.
 					var deep := .95 * (.55 + .45 * noise.get_noise_1d(along * .55 + 70.0)) + .25
 					deep *= smoothstep(.5, 1.15, tall) * lerpf(.25, 1.0, smoothstep(-.1, .25, noise.get_noise_1d(along * .5 + 90.0)))
 					d = .05 + deep * exp(-pow((y - .18) / (.62 if y > .18 else .8), 2.0)) - share * share * .22
 					# Slumped in bays, with buttresses of firmer soil between.
-					d += noise.get_noise_2d(along * .42, 3.0) * 1.3 * share
+					d += noise.get_noise_2d(along * .42, 3.0) * .8 * share
 					# Here and there it has come down, and a ramp of loose soil
 					# runs out into the water instead of a hollow.
 					var fallen := smoothstep(-.06, .22, noise.get_noise_1d(along * .62 + 210.0)) * smoothstep(.55, 1.0, tall)
 					d = lerpf(d, -1.5 + 1.75 * clampf((y + 1.0) / (tall + 1.0), 0.0, 1.0) + noise.get_noise_2d(along * 2.2, y * 2.0 + 60.0) * .34, fallen)
-					d += noise.get_noise_2d(along * 1.6, y * 2.4) * .26 + noise.get_noise_2d(along * 5.0, y * 5.0 + 40.0) * .09
+					d += noise.get_noise_2d(along * 1.3, y * 2.4) * .13 + noise.get_noise_2d(along * 5.0, y * 5.0 + 40.0) * .07
+					# The layers it was laid down in, some washed out further.
+					d += noise.get_noise_2d(along * .22 + 500.0, y * 7.5) * .17 * (1.0 - fallen)
 			else:
 				# Over the edge and back until the terrain takes over.
 				var b := (j - up + 1) / float(shelf)
@@ -118,18 +124,34 @@ static func _shape(kind: String, foot: Array, high: PackedFloat32Array, back: fl
 				d = lerpf(lip, lip + back, b)
 				y = edge.y + (.10 * sin(b * PI) + noise.get_noise_2d(along * 1.2, b * 3.0 + 9.0) * .14) - smoothstep(.6, 1.0, b) * .55
 			points[j * across + i] = Vector3(at.x + way.x * d, y, at.y + way.y * d)
+	# The rock's steps fall between the grid's points: eased over, or they tear
+	# into teeth along every ledge.
+	if kind == 'rock':
+		for turn in 1:
+			var was := points.duplicate()
+			for j in range(1, up - 1):
+				for i in range(1, across - 1):
+					var c := j * across + i
+					var mean := (was[c - 1] + was[c + 1] + was[c - across] + was[c + across]) * .25
+					points[c] = was[c].lerp(mean, .5)
 	# Smooth normals over the grid, and how hidden each point lies.
 	var normals := PackedVector3Array()
 	normals.resize(points.size())
 	var colours := PackedColorArray()
 	colours.resize(points.size())
+	var facing := 0.0
 	for j in rows:
 		for i in across:
 			var c := j * across + i
 			var dx := points[j * across + mini(i + 1, across - 1)] - points[j * across + maxi(i - 1, 0)]
 			var dy := points[mini(j + 1, rows - 1) * across + i] - points[maxi(j - 1, 0) * across + i]
 			normals[c] = dy.cross(dx).normalized()
-			if normals[c].dot(Vector3(-foot[mini(int(i / float(across) * foot.size()), foot.size() - 1)][1].x, .8, -foot[mini(int(i / float(across) * foot.size()), foot.size() - 1)][1].y)) < 0.0: normals[c] = -normals[c]
+			var way: Vector2 = foot[mini(int(i / float(across) * foot.size()), foot.size() - 1)][1]
+			facing += normals[c].dot(Vector3(-way.x, .8, -way.y))
+	# The grid turns one way throughout: asked point by point, the undersides
+	# of its ledges would come out facing the sky.
+	if facing < 0.0:
+		for c in normals.size(): normals[c] = -normals[c]
 	for j in rows:
 		for i in across:
 			var c := j * across + i
@@ -161,41 +183,77 @@ static func _shape(kind: String, foot: Array, high: PackedFloat32Array, back: fl
 	return arrays
 
 
-## The crag itself: scanned rocks as large as rooms, one against the next up
-## the face, all split and leaning the same way, as one mass would be.
-## Returns their poses by kind (ScanCover).
-static func crag(foot: Array, high: PackedFloat32Array, seed_value: int) -> Dictionary:
+## How far back the rock stands at a point of the face: one mass laid down in
+## beds that dip the same way, each split across by joints into blocks, every
+## block a little forward or back of its neighbours and none quite square.
+static func _bedded(along: float, y: float, tall: float, noise: FastNoiseLite, seed_value: int) -> float:
+	var share := clampf(y / maxf(tall, .1), 0.0, 1.0)
+	# Great buttresses and bays first, then the beds on them.
+	var d := .5 + share * 1.5 + noise.get_noise_2d(along * .16, 11.0) * 2.6 + noise.get_noise_2d(along * .3, y * .22 + 31.0) * .9
+	var level := y + along * .11 + noise.get_noise_2d(along * .35, 51.0) * .5 + 40.0
+	var bed := 0
+	var under := 0.0
+	var thick := 1.0
+	while true:
+		thick = lerpf(.28, 2.7, pow(_chance(bed, 3, seed_value), 1.7))
+		if under + thick > level: break
+		under += thick
+		bed += 1
+	var up := level - under
+	# In places the mass is whole, and its beds barely show.
+	var whole := smoothstep(.02, .3, noise.get_noise_2d(along * .2 + 300.0, y * .3))
+	var cut := lerpf(1.0, .42, whole)
+	# The softer beds are eaten back under the hard ones.
+	d += (pow(_chance(bed, 7, seed_value), 2.2) - .2) * .8 * cut
+	var run := along + (y - under) * (_chance(bed, 13, seed_value) - .5) * .5 + noise.get_noise_2d(y * .8, bed * 3.0 + 80.0) * .5 + _chance(bed, 11, seed_value) * 9.0 + 60.0
+	var block := 0
+	var left := 0.0
+	var wide := 1.0
+	while true:
+		wide = maxf(thick, .7) * lerpf(.6, 4.2, pow(_chance(bed * 131 + block, 17, seed_value), 1.6))
+		if left + wide > run: break
+		left += wide
+		block += 1
+	var over := run - left
+	var own := bed * 131 + block
+	d += (_chance(own, 23, seed_value) - .5) * .8 * cut
+	# Its own face, turned a little out of the wall's.
+	d += (over / wide - .5) * (_chance(own, 29, seed_value) - .5) * .95 * cut + (up / thick - .5) * (_chance(own, 31, seed_value) - .35) * .5 * cut
+	# Broken back along its edges, and the joint itself.
+	var edge := minf(minf(up, thick - up), minf(over, wide - over)) + noise.get_noise_2d(along * 3.1, y * 3.1 + 7.0) * .07
+	d += .24 * cut * pow(1.0 - clampf(edge / .15, 0.0, 1.0), 2.0)
+	# A corner gone here and there.
+	var corner := Vector2(minf(over, wide - over), thick - up).length()
+	if _chance(own, 37, seed_value) < .38: d += .42 * cut * smoothstep(.6, .1, corner)
+	# Struck off in flat chips, each leaning its own way.
+	return d + _chipped(Vector2(along, y * 1.3) / .62, seed_value) * .34 + _chipped(Vector2(along * 1.2, y) / .24, seed_value + 5) * .11 + noise.get_noise_2d(along * 2.6, y * 2.6) * .07
+
+
+static func _chipped(p: Vector2, seed_value: int) -> float:
+	var cell := Vector2i(p.floor())
+	var near := INF
+	var lean := 0.0
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			var q := cell + Vector2i(x, y)
+			var own := q.x * 1619 + q.y * 31337
+			var off := p - Vector2(q) - Vector2(_chance(own, 41, seed_value), _chance(own, 43, seed_value))
+			if off.length_squared() >= near: continue
+			near = off.length_squared()
+			lean = off.dot(Vector2(_chance(own, 47, seed_value) - .5, _chance(own, 53, seed_value) - .5)) + (_chance(own, 59, seed_value) - .5) * .35
+	return lean
+
+
+static func _chance(i: int, salt: int, seed_value: int) -> float:
+	return (hash(i * 7919 + salt * 104729 + seed_value * 1299709) % 100003) / 100003.0
+
+
+## What has come off the crag and lies at its foot: scanned rocks, their poses
+## by kind (ScanCover).
+static func crag(foot: Array, _high: PackedFloat32Array, seed_value: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var by := {'moss_a': [], 'grey_a': []}
-	var long := 0.0
-	for i in range(1, foot.size()): long += foot[i][0].distance_to(foot[i - 1][0])
-	# The mass itself: a few rocks many metres across, run into one another.
-	var u := long * .10
-	while u < long * .92:
-		var share := u / long
-		var tall: float = high[int(share * (high.size() - 1))]
-		var here := _at(foot, share)
-		var way: Vector2 = here[1]
-		for storey in 3:
-			var size := clampf(tall * (.38 if storey == 0 else .30), 1.4, 2.9) * rng.randf_range(.8, 1.15)
-			var y := -1.5 if storey == 0 else tall * (rng.randf_range(.22, .36) if storey == 1 else rng.randf_range(.52, .66))
-			if storey > 0 and tall < 4.0: continue
-			var turn := Basis(Vector3(way.x, 0, way.y), rng.randf_range(-.12, .42)) * Basis(Vector3(-way.y, 0, way.x), rng.randfn(-.10, .10)) * Basis(Vector3.UP, atan2(way.x, way.y) + rng.randf_range(-.9, .9) + (PI if rng.randf() < .5 else 0.0))
-			var at: Vector2 = here[0] + way * (size * .82 + storey * 1.0)
-			by['grey_a' if rng.randf() < .45 else 'moss_a'].append(Transform3D(turn.scaled_local(Vector3(rng.randf_range(1.2, 1.7), rng.randf_range(1.05, 1.45), rng.randf_range(1.0, 1.4)) * size), Vector3(at.x + (-way.y) * rng.randfn(0.0, .7) * float(storey), y, at.y + way.x * rng.randfn(0.0, .7) * float(storey))))
-		u += rng.randf_range(2.4, 4.0)
-	# Split blocks wedged in its joints and along its top.
-	for i in int(long * 1.5):
-		var share := rng.randf_range(.03, .97)
-		var tall: float = high[int(share * (high.size() - 1))]
-		var here := _at(foot, share)
-		var way: Vector2 = here[1]
-		var y := rng.randf_range(-.9, maxf(tall - .9, -.5))
-		var size := rng.randf_range(.55, 1.5) * clampf(tall / 6.0, .45, 1.0)
-		var turn := Basis(Vector3(way.x, 0, way.y), .3 + rng.randfn(0.0, .22)) * Basis(Vector3.UP, rng.randf() * TAU)
-		var at: Vector2 = here[0] + way * (size * .9 + .35 + maxf(y, 0.0) * .34 + absf(rng.randfn(0.0, .3)))
-		by['moss_a'].append(Transform3D(turn.scaled_local(Vector3(1.0, rng.randf_range(.8, 1.4), rng.randf_range(.8, 1.2)) * size), Vector3(at.x, y, at.y)))
 	# Blocks let go by it, lying at its foot.
 	for i in 14:
 		var here := _at(foot, rng.randf_range(.12, .9))
@@ -208,16 +266,6 @@ static func crag(foot: Array, high: PackedFloat32Array, seed_value: int) -> Dict
 ## Places on a face flat enough to hold soil: [point, normal] of a share of them.
 static func ledges(face: MeshInstance3D, share: float, least_y := .6) -> Array:
 	return _flat(face.mesh, Transform3D.IDENTITY, share, least_y, .62)
-
-
-## The same on the crag's rocks. Those inside a neighbour stay hidden in it.
-static func crag_ledges(world, rocks: Dictionary, share: float) -> Array:
-	var out := []
-	var Cover := load('res://maps/photoreal/ScanCover.gd')
-	for id: String in rocks:
-		var kinds: Array = Cover.forms(world, id)
-		for i in rocks[id].size(): out.append_array(_flat(kinds[i % kinds.size()][1], rocks[id][i], share, .5, .86))
-	return out
 
 
 static func _flat(mesh: Mesh, pose: Transform3D, share: float, least_y: float, least_up: float) -> Array:
@@ -250,7 +298,7 @@ static func roots(world, name: String, foot: Array, high: PackedFloat32Array, co
 		var at: Vector2 = here[0] + way * rng.randf_range(.05, .4)
 		var tall := high[int(u * (high.size() - 1))]
 		var p := Vector3(at.x, tall * rng.randf_range(.66, .95), at.y)
-		var thick := rng.randf_range(.012, .028) if rng.randf() < .7 else rng.randf_range(.04, .10)
+		var thick := rng.randf_range(.010, .026) if rng.randf() < .66 else rng.randf_range(.045, .12)
 		var go := Vector3(-way.x * .7 + side.x * rng.randf_range(-.8, .8), rng.randf_range(-.4, .2), -way.y * .7 + side.y * rng.randf_range(-.8, .8)).normalized()
 		_root(st, rng, p, go, way, thick, rng.randf_range(.6, 1.3) + thick * 15.0, 2 if thick > .035 else 1)
 	var node := MeshInstance3D.new()
@@ -262,7 +310,7 @@ static func roots(world, name: String, foot: Array, high: PackedFloat32Array, co
 		bark.albedo_texture = scan.albedo
 		bark.normal_enabled = true
 		bark.normal_texture = scan.normal
-	bark.albedo_color = Color('b8a288')
+	bark.albedo_color = Color('dccbb4')
 	bark.uv1_triplanar = true
 	bark.uv1_world_triplanar = true
 	bark.uv1_scale = Vector3.ONE * 1.6
