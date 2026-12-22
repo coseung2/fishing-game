@@ -96,7 +96,7 @@ func heights(map, manifest: Dictionary) -> void:
 	var worst := 0.0
 	for probe in manifest.probes:
 		worst = maxf(worst, absf(float(map.height(float(probe[0]), float(probe[1]))) - float(probe[2])))
-	check(manifest.probes.size() >= 100 and worst < 1e-5, '%d manifest probes read back within %.1e m' % [manifest.probes.size(), worst])
+	check(manifest.probes.size() >= 100 and worst < 1e-5, '%d manifest probes read back within %.7f m' % [manifest.probes.size(), worst])
 	# Every vertex of the drawn ground, which ground() also makes its
 	# walking collision from, against height.bin.
 	var land: MeshInstance3D = map.get('_land')
@@ -109,7 +109,7 @@ func heights(map, manifest: Dictionary) -> void:
 	for k in mini(built.size(), raw.size()):
 		off = maxf(off, absf(built[k].y - raw[k]))
 		off = maxf(off, absf(built[k].x - (float(manifest.origin) + (k % n) * float(manifest.cell))))
-	check(built.size() == raw.size() and off < 1e-4, 'drawn ground has all %d Rust vertices, worst %.1e m off' % [built.size(), off])
+	check(built.size() == raw.size() and off < 1e-4, 'drawn ground has all %d Rust vertices, worst %.7f m off' % [built.size(), off])
 	# Rays down onto the collision where nothing else stands.
 	var space := walker_space()
 	var cast := 0

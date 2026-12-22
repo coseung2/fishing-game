@@ -14,7 +14,19 @@ const TRIAL_DIR := 'user://terrain_trial/'
 func _init() -> void:
 	# Lake.gd made the reservoir as its first world; it was never added to
 	# the tree, so it is freed here and the trial takes its place.
+	# Nodes it made in its member initializers (sun, the mirror's viewport
+	# and camera) were never parented either, so they go first or they leak.
 	if is_instance_valid(w):
+		var orphans: Array[Node] = []
+		for prop in w.get_property_list():
+			var value: Variant = w.get(prop.name)
+			if value is Node and is_instance_valid(value):
+				var node: Node = value
+				if node != w and node.get_parent() == null and not orphans.has(node):
+					orphans.append(node)
+		for node in orphans:
+			if is_instance_valid(node):
+				node.free()
 		w.free()
 	w = TerrainTrial.new()
 	w.enable_private_construction_rng()
