@@ -52,6 +52,7 @@ func shore(x,z):
 func height(x,z):
 	return land_height(Vector2(x,z))
 func ground_color(x,z)->Color:
+	if dress!=null: return dress.colour(x,z)
 	var q:=Vector2(x,z)
 	var d:=shore_at(q)
 	var c:=Color('66724c').lerp(Color('92836a'),1.0-smoothstep(.55,2.35,absf(x)) if z>20.0 else 0.0)
@@ -93,6 +94,7 @@ func build():
 	Props.bind_place(self)
 	_seed_construction(147070311)
 	set_wind(Vector2(-.6,.8),.35)
+	if scanned and look.has('dress'): dress=preload('res://maps/photoreal/ScanDress.gd').new(self)
 	terrain()
 	landing()
 	banks()
@@ -117,6 +119,7 @@ func build():
 func terrain():
 	noise.seed=4707
 	noise.frequency=.05
+	if dress!=null and dress.lay(160,'forest_leaves_03','forest_ground_04',.43,.32,Vector2(.075,.085),[[Rect2(-2.4,17.0,4.8,14.0),.3]]): return
 	ground(160,1.0,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'),.27,.55,
 		[preload('res://nature/rocky_terrain_02Diffuse.webp'),preload('res://nature/rocky_terrain_02nor_gl.webp'),.35,1.4])
 
@@ -193,9 +196,56 @@ func float_dock_props():
 	prop('bucket',Vector3(-1.6,LANDING_TOP,19.6),.4)
 	prop('keep_net',Vector3(1.75,LANDING_TOP,19.9),-.6)
 
+## Dressed in scans (maps/photoreal/ScanDress.gd) when the place's look has a
+## "dress" row: where the wood stands, and what the bend keeps clear.
+func _tree_spots()->Array:
+	var local:=RandomNumberGenerator.new()
+	local.seed=147070311
+	var groups:=[[],[],[],[]]
+	for i in 2600:
+		var x:=local.randf_range(-78.0,78.0)
+		var z:=local.randf_range(-79.0,78.0)
+		var h:=local.randf_range(5.0,13.5)
+		var turn:=local.randf()*TAU
+		var pick:=local.randf()
+		var d:=shore_at(Vector2(x,z))
+		if d<2.6 or kit_path(x,z) or not kit_clear(x,z,1.0): continue
+		var kind:=0 if pick<.24 else (2 if pick<.46 else (1 if pick<.76 else 3))
+		if d<11.0 and kind%2==1: kind=2 if pick<.5 else 0
+		var at:=Vector3(x,land_height(Vector2(x,z))-.35,z)
+		groups[kind].append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3.ONE*h),at))
+		if d<18.0: solid(at+Vector3.UP*2.0,Vector3(.34,5,.34))
+	return groups
+func trail(x:float,z:float,_d:float)->float:
+	return x if z>26.0 else INF
+func kit_path(x:float,z:float)->bool:
+	return z>26.0 and absf(x)<1.6
+func paved(x:float,z:float)->bool:
+	return absf(x)<2.4 and z>FRONT-.3 and z<31.2
+func across(_x:float,z:float)->bool:
+	return z<-20.0
+func keeps_view(x:float,z:float,d:float)->bool:
+	return z>8.0 and absf(x)<18.0 and d<5.0
+func near_stance(x:float,z:float)->bool:
+	return z>4.0 and absf(x)<24.0
+func landmarks()->Array:
+	return [.62,1.05,1.5,2.05,2.6,3.05,-.7,-1.15,-1.7,-2.2,-2.75]
+func stone_ok(x:float,z:float,size:float)->bool:
+	return absf(x)>1.4+size*.6 or z>31.1+size*.6 or z<FRONT
+func feet()->void:
+	for at in [Vector2(-1.5,28.66),Vector2(-1.01,28.36),Vector2(1.01,28.36)]:
+		dress.posts.append(at)
+		_soil.foot(at,Vector2.ZERO,0.0,.08,.34,.8,.9)
+
 ## Mixed broadleaf woods on the banks, stones along the waterline, reeds in
 ## the margins. All placement draws from a local stream.
 func banks():
+	if dress!=null:
+		dress.wood(_tree_spots())
+		waterside_kit()
+		dress.cover()
+		dress.turn(.62)
+		return
 	var local:=RandomNumberGenerator.new()
 	local.seed=147070311
 	var trees:=[]

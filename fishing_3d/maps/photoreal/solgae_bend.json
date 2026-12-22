@@ -1,5 +1,20 @@
 {
   "place": "solgae_bend",
+  "dress": {
+    "middle": [0, -14],
+    "span": 128,
+    "stones": 58,
+    "wood": {
+      "reach": 58,
+      "slope": [-76, -78, 76, -20],
+      "turning": {
+        "broad_a": 0.6,
+        "broad_b": 0.55,
+        "fir_b": 0.3
+      }
+    },
+    "hills": ["sanbit_hills", 80.0, 0.0, 420.0]
+  },
   "ground": {"main": "forest_leaves_02", "alt": "dry_river_pebbles", "uv": 0.3, "alt_uv": 0.72, "saturation": 0.66, "gain": 1.16, "alt_gain": 1.32},
   "stone": "mossy_rock",
   "rock": "mossy_rock",
