@@ -563,7 +563,7 @@ func _build_ui(existing: CanvasLayer) -> void:
 	_browse_notice.position = _panel.position
 	_browse_notice.custom_minimum_size.x = _panel.custom_minimum_size.x
 	_browse_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_browse_notice.add_theme_stylebox_override(&"panel",Kit.roomy("board",Vector2(30,24)))
+	_browse_notice.add_theme_stylebox_override(&"panel",Kit.roomy("leather",Vector2(16,8)))
 	var notice := Label.new()
 	notice.text = Journal.CORRUPT_BACKUP_NOTICE
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
