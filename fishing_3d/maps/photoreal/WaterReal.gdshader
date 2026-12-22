@@ -293,7 +293,7 @@ void fragment() {
 		float r = length(to_rise);
 		float off = r - risen.z * 0.62;
 		float left = (1.0 - smoothstep(0.4, 4.0, risen.z)) * risen.w;
-		grad += to_rise / max(r, 0.001) * (cos(off * 17.0) * 17.0 - 2.2 * sign(off) * sin(off * 17.0)) * exp(-abs(off) * 2.2) * 0.0075 * left;
+		grad += to_rise / max(r, 0.001) * (cos(off * 11.0) * 11.0 - 2.0 * sign(off) * sin(off * 11.0)) * exp(-abs(off) * 2.0) * 0.0085 * left * smoothstep(0.0, 0.35, r) * (1.0 - smoothstep(0.05, 0.22, px));
 	}
 
 	if (rain > 0.0) grad += rain_gradient(wp.xz, px) + (rain * 0.10) * vec2(n(wp.xz * 9.0 + TIME * 7.0) - 0.5, n(wp.zx * 9.0 - TIME * 7.0) - 0.5);
@@ -393,7 +393,7 @@ void fragment() {
 	vec3 refl = lin(texture(surface, clamp(uv_m, vec2(0.002), vec2(0.998))).rgb);
 	if (lake > 0.0) {
 		// Ripples too fine to draw still pull a reflection out downward.
-		float pull = 0.0085 * mix(0.18, 1.0, ruffled * ruffled) * mix(0.35 * running, 1.0, smoothstep(5.0, 40.0, eye_distance));
+		float pull = 0.0085 * mix(0.18, 1.0, ruffled * ruffled) * mix(0.35 * running, 1.0, smoothstep(5.0, 40.0, eye_distance)) * mix(1.0, 0.38, clamp(running, 0.0, 1.0));
 		// Far off, ripples lie across the view in thin rows, each throwing the
 		// picture its own way: outlines fray unevenly, and calm lanes stay clear.
 		vec2 row = vec2(dot(wp.xz, normalize(vec2(-view_dir.z, view_dir.x) + 1e-5)) * 0.35, dot(wp.xz, normalize(view_dir.xz + 1e-5)) * 1.6);
@@ -469,10 +469,14 @@ void fragment() {
 		}
 		float rough_here = smoothstep(0.62, 1.25, quick) * (0.55 + 0.45 * n(wp.xz * 0.55 + 3.0)) * smoothstep(0.02, 0.10, thick) * 0.5;
 		rough_here = max(rough_here, torn_up);
-		float broken = smoothstep(0.71 - 0.52 * rough_here, 0.79 - 0.44 * rough_here, white) * min(rough_here * 1.5, 1.0);
+		float broken = smoothstep(0.68 - 0.52 * rough_here, 0.86 - 0.40 * rough_here, white) * min(rough_here * 1.5, 1.0);
+		// A net of bubbles, thin at its edges, with the bed showing between.
+		vec2 spun = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * (wp.xz - run * (fract(ph0) - 0.5) * 2.4);
+		float bubbles = smoothstep(0.30, 0.72, 0.55 * n(spun * 47.0) + 0.45 * n(spun.yx * 88.0 + 9.0));
+		bubbles = mix(bubbles, 0.6, smoothstep(0.004, 0.02, px));
 		// Lit by the open sky over the stream, not by the wood in the mirror.
 		float lit = max(scene_light, 0.62 * clamp(sunlight, 0.0, 1.0));
-		color = mix(color, vec3(0.80, 0.84, 0.84) * lit, clamp(broken * (0.62 + 0.5 * n(wp.xz * 61.0 - run * TIME * 20.0)), 0.0, 0.9));
+		color = mix(color, vec3(0.80, 0.84, 0.84) * lit, clamp(broken * mix(0.36, 1.0, bubbles), 0.0, 0.85));
 		foam = max(foam, broken);
 	}
 	float wet = (1.0 - smoothstep(0.0, shore_fade * 0.25, thick)) * (1.0 - band);

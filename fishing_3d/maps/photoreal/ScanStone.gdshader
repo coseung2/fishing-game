@@ -32,7 +32,9 @@ float n3(vec3 p) {
 float joint(vec3 p, vec3 across, float apart, float wide, float own) {
 	float x = dot(p, across) / apart + 0.35 * n3(p * 0.45 + own) + 0.06 * n3(p * 3.1 + own);
 	float near = abs(fract(x) - 0.5) * apart;
-	return (1.0 - smoothstep(wide * 0.3, wide, near)) * smoothstep(0.32, 0.52, n3(p * 0.6 + floor(x) * 7.0 + own));
+	// Now a hairline, now a hand wide, ragged along both lips.
+	float gape = wide * (0.35 + 2.4 * pow(n3(p * 1.3 + own * 3.0), 3.0)) * (0.7 + 0.6 * n3(p * 9.0));
+	return (1.0 - smoothstep(gape * 0.2, gape + 0.03, near)) * smoothstep(0.40, 0.62, n3(p * 0.5 + floor(x) * 7.0 + own));
 }
 void fragment() {
 	// The mirror looks up from under the water (it lacks the eye's own layer,
@@ -50,9 +52,9 @@ void fragment() {
 		c *= mix(1.0, clamp(dot(grain, vec3(0.3, 0.59, 0.11)) * 3.4, 0.55, 1.5), 0.55 * crag);
 		bump = mix(bump, normalize((bump * 2.0 - 1.0) * vec3(0.55, 0.55, 1.0) + (texture(relief, fine_uv).rgb * 2.0 - 1.0) * vec3(0.8, 0.8, 0.0)) * 0.5 + 0.5, crag);
 		// One rock: the same joints run through all its pieces.
-		float split = max(joint(wp, normalize(vec3(0.25, 0.93, 0.28)), 1.7, 0.075, 3.0), joint(wp, normalize(vec3(0.62, 0.12, 0.78)), 2.6, 0.06, 11.0));
-		split = max(split, 0.7 * joint(wp, normalize(vec3(-0.7, 0.45, 0.55)), 3.7, 0.045, 23.0));
-		open = 1.0 - 0.82 * split * crag;
+		float split = max(joint(wp, normalize(vec3(0.25, 0.93, 0.28)), 1.9, 0.034, 3.0), joint(wp, normalize(vec3(0.62, 0.12, 0.78)), 3.1, 0.028, 11.0));
+		split = max(split, 0.6 * joint(wp, normalize(vec3(-0.7, 0.45, 0.55)), 4.6, 0.022, 23.0));
+		open = 1.0 - 0.62 * split * crag;
 		// Black water marks down its face, pale and rusted ground between, and
 		// moss where it holds water.
 		float run = n3(vec3(wp.x * 1.5, wp.y * 0.13, wp.z * 1.5));

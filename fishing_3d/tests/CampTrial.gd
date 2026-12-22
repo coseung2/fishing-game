@@ -110,6 +110,19 @@ func run() -> void:
 		check(stand.global_position.y > .06, "stand %d is on dry ground" % (a + 1))
 		for b in a: check(stand.global_position.distance_to(camp.stands[b].global_position) >= camp.APART, "stands %d and %d are apart" % [a + 1, b + 1])
 
+	# After dark every rod out carries a chemical light on its tip and its
+	# float, the one in the hand too; by day none does.
+	var kept_minute: float = g.clock.minute
+	for hour in ['night', 'day']:
+		g.clock.start_outing(hour)
+		for i in 3: await process_frame
+		var lit: Array = []
+		for gear in [g.gear] + camp.stands.map(func(at): return at.get_meta('gear')):
+			lit.append(gear._tip_light.visible)
+			lit.append(gear._float_light.visible)
+		check(lit.size() == 8 and lit.all(func(on): return on == (hour == 'night')), 'the rods are lit by night only: %s %s' % [hour, lit])
+	g.clock.set_minute(kept_minute)
+
 	# Sitting: the feet stay, the eye comes down, a step gets up again.
 	var stood: Vector3 = g.p.position
 	await key(KEY_4)

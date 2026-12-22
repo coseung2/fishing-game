@@ -251,6 +251,7 @@ func tick(dt: float) -> void:
 		if cast.tick(dt): game.w.splash_burst(Vector3(cast.bob.x, game.w.swell_at(cast.bob.x, cast.bob.z), cast.bob.z), .18, .3)
 		var tug: float = cast.tug()
 		var gear = stands[slot].get_meta('gear')
+		gear.light_up(game.chemlight())
 		gear.update_gear(cast, dt)
 		_tell(slot, tug, dt)
 

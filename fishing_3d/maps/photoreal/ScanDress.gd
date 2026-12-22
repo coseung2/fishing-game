@@ -286,7 +286,7 @@ func cover() -> void:
 	# without it they would hang in the air, so they are left out.
 	var down := float(rows.get('leaves', 1.0))
 	if down < 1.0: _sets.litter = range(int(_sets.litter.size() * down)).map(func(i: int) -> Transform3D: return _sets.litter[int(i / down)])
-	if rows.has('flat'): _sets.litter = _sets.litter.map(func(t: Transform3D) -> Transform3D: return t.scaled_local(Vector3(1, float(rows.flat), 1)))
+	if rows.has('flat'): _sets.litter = _sets.litter.map(func(t: Transform3D) -> Transform3D: return t.scaled_local(Vector3(1, float(rows.flat), 1) * lerpf(.5, 1.12, fposmod(sin(t.origin.x * 41.3 + t.origin.z * 17.9) * 4375.5, 1.0))))
 	if soil != null:
 		_spread('litter', _sets.litter, 9.0, 30.0, true)
 		soil.dress(Cover.skin(place, 'litter'))

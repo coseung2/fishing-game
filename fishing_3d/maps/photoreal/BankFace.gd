@@ -40,7 +40,7 @@ static func _finish(kind: String) -> ShaderMaterial:
 		m.set_shader_parameter(part[0] + '_arm', part[1].arm)
 	if kind == 'rock':
 		m.set_shader_parameter('body_tint', Color('d6cfc2'))
-		m.set_shader_parameter('body_gain', 2.7)
+		m.set_shader_parameter('body_gain', 1.25)
 		m.set_shader_parameter('body_scale', .42)
 		m.set_shader_parameter('over_scale', .36)
 		m.set_shader_parameter('over_gain', .95)
@@ -101,12 +101,13 @@ static func _shape(kind: String, foot: Array, high: PackedFloat32Array, back: fl
 				else:
 					# The hollow: deepest a hand over the water, the lip hanging out.
 					var deep := .95 * (.55 + .45 * noise.get_noise_1d(along * .55 + 70.0)) + .25
+					deep *= smoothstep(.5, 1.15, tall) * lerpf(.25, 1.0, smoothstep(-.1, .25, noise.get_noise_1d(along * .5 + 90.0)))
 					d = .05 + deep * exp(-pow((y - .18) / (.62 if y > .18 else .8), 2.0)) - share * share * .22
 					# Slumped in bays, with buttresses of firmer soil between.
 					d += noise.get_noise_2d(along * .42, 3.0) * 1.3 * share
 					# Here and there it has come down, and a ramp of loose soil
 					# runs out into the water instead of a hollow.
-					var fallen := smoothstep(.06, .3, noise.get_noise_1d(along * .62 + 210.0))
+					var fallen := smoothstep(-.06, .22, noise.get_noise_1d(along * .62 + 210.0)) * smoothstep(.55, 1.0, tall)
 					d = lerpf(d, -1.5 + 1.75 * clampf((y + 1.0) / (tall + 1.0), 0.0, 1.0) + noise.get_noise_2d(along * 2.2, y * 2.0 + 60.0) * .34, fallen)
 					d += noise.get_noise_2d(along * 1.6, y * 2.4) * .26 + noise.get_noise_2d(along * 5.0, y * 5.0 + 40.0) * .09
 			else:

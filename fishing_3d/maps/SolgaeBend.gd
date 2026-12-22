@@ -168,7 +168,7 @@ func _slump(foot: Array, high: PackedFloat32Array) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 505
 	var by := {'grey_b': [], 'moss_b': [], 'branch': []}
-	for i in 120:
+	for i in 260:
 		# In heaps under the low places, thin between them.
 		var k := rng.randi_range(2, foot.size() - 3)
 		if rng.randf() > .25 + maxf(0.0, 1.7 - high[k]) * .9: continue
@@ -430,7 +430,7 @@ func on_bar(x: float, z: float) -> bool:
 	return q[4] < .3 and shore(x, z) < 9.0
 func sunk_foot(x: float, z: float) -> float:
 	var steep := Vector2(height(x + 1.0, z) - height(x - 1.0, z), height(x, z + 1.0) - height(x, z - 1.0)).length() * .5
-	return minf(maxf(steep - .15, 0.0) * .55, .8)
+	return minf(.06 + maxf(steep - .05, 0.0) * 1.1, .9)
 func open_gravel(x: float, z: float) -> float:
 	var outer: float = course.outer(x, z)
 	if outer > .42: return 0.0

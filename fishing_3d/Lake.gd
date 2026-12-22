@@ -527,6 +527,9 @@ func _tick_conditions(dt: float) -> void:
 	if changed:
 		_later_notices.append('날씨가 바뀌었어요: %s' % Weathers.word(weather.current))
 	_sync_bite_conditions()
+## How bright the lights on the rods are by the hour (Chemlight).
+func chemlight() -> float:
+	return {'night':1.0,'dusk':.75,'dawn':.6}.get(clock.period(),0.0)
 ## The tide where the angler stands now, or '' at a freshwater place.
 func tide_here() -> String:
 	return Tides.stage_at(map_id,clock.minute)
@@ -1697,6 +1700,7 @@ func _physics_process(dt):
 		shore_audio.volume_db=lerpf(shore_audio.volume_db,_ambience.shore+bias.shore-16*land-room,dt*2)
 		wind.volume_db=lerpf(wind.volume_db,_ambience.wind+bias.wind+7*land-room+w.gust_db(p.position),dt*2)
 		audio.volume_db=lerpf(audio.volume_db,_ambience.birds+bias.birds+6*land-room,dt*2)
+	gear.light_up(chemlight())
 	gear.update_gear(f, dt)
 	camp.tick(dt)
 	landing.follow()

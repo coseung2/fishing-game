@@ -25,18 +25,18 @@
       0.0,
       480.0
     ],
-    "leaves": 0.75,
+    "leaves": 0.55,
     "far_turning": {
       "broad_a": 0.1,
       "broad_b": 0.12
     },
     "green": 0.7,
-    "soil": "768a8c",
+    "soil": "688494",
     "gravel_tint": "b2bccb",
     "stony": true,
     "flat": 0.42,
     "shade": 0.2,
-    "soaked": 0.62,
+    "soaked": 0.5,
     "under": 0.6,
     "hill_look": {
       "crisp": 0.3,

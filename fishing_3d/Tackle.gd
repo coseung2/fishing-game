@@ -4,6 +4,11 @@ var pieces=[]
 var rod=Node3D.new()
 var bob=Node3D.new()
 var _lying:=0.0
+const Chemlight := preload('res://assets/Chemlight.gd')
+const FLOAT_TOP := 0.203 + .017
+var _tip_light: Node3D
+var _float_light: Node3D
+var _dark := 0.0
 var float_finish: ShaderMaterial
 var _float: MeshInstance3D
 var lure := preload('res://assets/SpinnerLure.gd').new()
@@ -152,6 +157,13 @@ func setup(w,cam,bare:=false):
 	_float = float_body
 	bob.add_child(lure)
 	lure.hide()
+	# For the dark: one on the rod's last hand's breadth, one on the float.
+	_tip_light = Chemlight.build(true)
+	pieces[11].add_child(_tip_light)
+	_tip_light.position = Vector3(0, .066, .0072)
+	_float_light = Chemlight.build(false)
+	float_body.add_child(_float_light)
+	_float_light.position = Vector3(0, FLOAT_TOP, 0)
 	straight_line.radial_segments=CAST_LINE_SIDES
 	straight_line.rings=0
 	line.mesh=straight_line
@@ -168,6 +180,13 @@ func setup(w,cam,bare:=false):
 	thread.layers = 2
 	thread.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rod.add_child(thread)
+
+## How dark it is, 0 by day to 1 at night: the chemical lights go on with it.
+func light_up(dark: float) -> void:
+	if dark == _dark: return
+	_dark = dark
+	_tip_light.shine(dark)
+	_float_light.shine(dark)
 
 func _drop_hidden_charge() -> void:
 	# Lake cancels a held charge before hiding the rod on pause/focus loss.
