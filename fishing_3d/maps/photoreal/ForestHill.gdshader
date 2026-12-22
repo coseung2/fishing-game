@@ -8,6 +8,9 @@ uniform vec3 pine : source_color = vec3(0.13, 0.17, 0.09);
 uniform vec3 broad : source_color = vec3(0.18, 0.21, 0.09);
 uniform vec3 turned : source_color = vec3(0.27, 0.19, 0.08);
 uniform float trees_end = 480.0;
+// How far apart in light and lean the far crowns are, and the ground's tint.
+uniform float crisp = 1.0;
+uniform vec3 ground = vec3(0.36, 0.38, 0.24);
 varying vec3 wp;
 varying vec3 wn;
 
@@ -39,12 +42,13 @@ void fragment() {
 	float patchy = vnoise(wp.xz * 0.013) * 0.65 + vnoise(wp.xz * 0.05 + 9.0) * 0.35;
 	// Past half a kilometre single crowns are finer than a pixel.
 	float fine = 1.0 - smoothstep(500.0, 1300.0, d) * 0.8;
+	fine *= crisp;
 	vec4 c = crown(wp.xz / 5.0);
 	float leafy = smoothstep(0.40, 0.68, patchy - (wp.y - 120.0) * 0.0009 + (vnoise(wp.xz * 0.21) - 0.5) * 0.22);
 	vec3 crowns = mix(pine, mix(broad, turned, smoothstep(0.55, 0.8, vnoise(wp.xz * 0.09 + 31.0))), leafy);
 	crowns *= 0.62 + 0.5 * vnoise(wp.xz * 0.034 + 4.0);
 	crowns *= mix(1.0, (0.78 + 0.42 * c.y) * mix(1.12, 0.4, smoothstep(0.08, 0.6, c.x)), fine);
-	vec3 floor_ = mix(vec3(dot(texture(litter, wp.xz * 0.21).rgb, vec3(0.3, 0.59, 0.11))), texture(litter, wp.xz * 0.21).rgb, 0.3) * vec3(0.36, 0.38, 0.24) * (0.6 + 0.6 * patchy);
+	vec3 floor_ = mix(vec3(dot(texture(litter, wp.xz * 0.21).rgb, vec3(0.3, 0.59, 0.11))), texture(litter, wp.xz * 0.21).rgb, 0.3) * ground * (0.6 + 0.6 * patchy);
 	float far = smoothstep(trees_end - 170.0, trees_end - 20.0, d);
 	ALBEDO = mix(floor_, crowns, far);
 	vec3 n = normalize(wn + vec3(c.z, 0.0, c.w) * 0.7 * far * fine);

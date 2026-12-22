@@ -104,6 +104,10 @@ static func _shape(kind: String, foot: Array, high: PackedFloat32Array, back: fl
 					d = .05 + deep * exp(-pow((y - .18) / (.62 if y > .18 else .8), 2.0)) - share * share * .22
 					# Slumped in bays, with buttresses of firmer soil between.
 					d += noise.get_noise_2d(along * .42, 3.0) * 1.3 * share
+					# Here and there it has come down, and a ramp of loose soil
+					# runs out into the water instead of a hollow.
+					var fallen := smoothstep(.06, .3, noise.get_noise_1d(along * .62 + 210.0))
+					d = lerpf(d, -1.5 + 1.75 * clampf((y + 1.0) / (tall + 1.0), 0.0, 1.0) + noise.get_noise_2d(along * 2.2, y * 2.0 + 60.0) * .34, fallen)
 					d += noise.get_noise_2d(along * 1.6, y * 2.4) * .26 + noise.get_noise_2d(along * 5.0, y * 5.0 + 40.0) * .09
 			else:
 				# Over the edge and back until the terrain takes over.
@@ -165,29 +169,32 @@ static func crag(foot: Array, high: PackedFloat32Array, seed_value: int) -> Dict
 	var by := {'moss_a': [], 'grey_a': []}
 	var long := 0.0
 	for i in range(1, foot.size()): long += foot[i][0].distance_to(foot[i - 1][0])
-	var y := -1.5
-	while true:
-		var u := rng.randf() * 1.2
-		var most := 0.0
-		while u < long:
-			var share := u / long
-			var tall: float = high[int(share * (high.size() - 1))]
-			var room := tall - y
-			most = maxf(most, room)
-			u += rng.randf_range(2.0, 4.2)
-			if room < .5: continue
-			var here := _at(foot, share)
-			var way: Vector2 = here[1]
-			# Longest along the face, tilted with the dip, a flat side out.
-			var size := minf(rng.randf_range(2.0, 3.5), .6 + room * .5)
-			var yaw := atan2(way.x, way.y) + PI * .5 + rng.randfn(0.0, .09) + (PI if rng.randf() < .5 else 0.0)
-			var turn := Basis(Vector3(way.x, 0, way.y), .30 + rng.randfn(0.0, .05)) * Basis(Vector3(-way.y, 0, way.x), rng.randfn(-.10, .06)) * Basis(Vector3.UP, yaw)
-			var back := .75 + maxf(y, 0.0) * .27 + rng.randfn(0.0, .22) + size * .52
-			var at: Vector2 = here[0] + way * back
-			var id := 'moss_a'
-			by[id].append(Transform3D(turn.scaled_local(Vector3(1.0, rng.randf_range(.8, 1.15), rng.randf_range(1.15, 1.6)) * size), Vector3(at.x, y + rng.randfn(0.0, .25), at.y)))
-		if most < .5: break
-		y += rng.randf_range(1.0, 1.7)
+	# The mass itself: a few rocks many metres across, run into one another.
+	var u := long * .10
+	while u < long * .92:
+		var share := u / long
+		var tall: float = high[int(share * (high.size() - 1))]
+		var here := _at(foot, share)
+		var way: Vector2 = here[1]
+		for storey in 3:
+			var size := clampf(tall * (.38 if storey == 0 else .30), 1.4, 2.9) * rng.randf_range(.8, 1.15)
+			var y := -1.5 if storey == 0 else tall * (rng.randf_range(.22, .36) if storey == 1 else rng.randf_range(.52, .66))
+			if storey > 0 and tall < 4.0: continue
+			var turn := Basis(Vector3(way.x, 0, way.y), rng.randf_range(-.12, .42)) * Basis(Vector3(-way.y, 0, way.x), rng.randfn(-.10, .10)) * Basis(Vector3.UP, atan2(way.x, way.y) + rng.randf_range(-.9, .9) + (PI if rng.randf() < .5 else 0.0))
+			var at: Vector2 = here[0] + way * (size * .82 + storey * 1.0)
+			by['grey_a' if rng.randf() < .45 else 'moss_a'].append(Transform3D(turn.scaled_local(Vector3(rng.randf_range(1.2, 1.7), rng.randf_range(1.05, 1.45), rng.randf_range(1.0, 1.4)) * size), Vector3(at.x + (-way.y) * rng.randfn(0.0, .7) * float(storey), y, at.y + way.x * rng.randfn(0.0, .7) * float(storey))))
+		u += rng.randf_range(2.4, 4.0)
+	# Split blocks wedged in its joints and along its top.
+	for i in int(long * 1.5):
+		var share := rng.randf_range(.03, .97)
+		var tall: float = high[int(share * (high.size() - 1))]
+		var here := _at(foot, share)
+		var way: Vector2 = here[1]
+		var y := rng.randf_range(-.9, maxf(tall - .9, -.5))
+		var size := rng.randf_range(.55, 1.5) * clampf(tall / 6.0, .45, 1.0)
+		var turn := Basis(Vector3(way.x, 0, way.y), .3 + rng.randfn(0.0, .22)) * Basis(Vector3.UP, rng.randf() * TAU)
+		var at: Vector2 = here[0] + way * (size * .9 + .35 + maxf(y, 0.0) * .34 + absf(rng.randfn(0.0, .3)))
+		by['moss_a'].append(Transform3D(turn.scaled_local(Vector3(1.0, rng.randf_range(.8, 1.4), rng.randf_range(.8, 1.2)) * size), Vector3(at.x, y, at.y)))
 	# Blocks let go by it, lying at its foot.
 	for i in 14:
 		var here := _at(foot, rng.randf_range(.12, .9))

@@ -23,6 +23,9 @@ extends RefCounted
 ##   stony false                  the second scan is pebbles, for banks and bars alone
 ##   flat 1                       how much the fallen leaves still curl
 ##   shade 1                      how dark the ground is under the wood on the slopes
+##   soaked 1                     how light the ground is where the water has just been
+##   hill_look {uniform: value}   the hills' own (ForestHill.gdshader)
+##   under 0                      young growth between the hills' nearer trees
 ##   leaves 1                     how much of the wood's leaf is down: 1 late October
 ##   gravel 130                   tries at a loose stone per square metre of waterline
 ##   wood {seed 404, young 7719, reach 62, slope [x0, z0, x1, z1], turning {id: share}}
@@ -103,6 +106,7 @@ func colour(x: float, z: float) -> Color:
 	var strewn := noise.get_noise_2d(x * 5.3 + 11.0, z * 5.3 - 47.0) * .75 + noise.get_noise_2d(x * 11.0 - 7.0, z * 11.0 + 5.0) * .45
 	path = clampf(path * (.86 + strewn * .9) - (1.0 - path) * maxf(-strewn, 0.0) * .8, 0.0, 1.0)
 	var trail := Color(.80, .80, .78) * mottle
+	if rows.get('stony', false): trail *= Color(rows.get('soil', 'ffffff'))
 	# Pebble bank: dry at the top, damp dark, a saturated wet film at the
 	# waterline and a darker bed below it.
 	var bank := maxf(1.0 - smoothstep(1.1, 2.7, d + wob * 1.0), place.open_gravel(x, z))
@@ -113,6 +117,7 @@ func colour(x: float, z: float) -> Color:
 	var k := lerpf(1.25, 1.18, damp) * lerpf(1.0, .80, wet)
 	# Darkens only with depth: one vertex to the metre, a steep bank would
 	# carry the bed's colour up out of the water.
+	k *= lerpf(1.0, float(rows.get('soaked', 1.0)), smoothstep(-1.6, -.2, d) * (1.0 - smoothstep(.15, 1.3, d + wob * .8)))
 	if d < 0.0: k *= lerpf(.34, 1.0, smoothstep(-5.0, -.4, d))
 	var pebble := dry * k
 	# The bed: brown silt between the stones, and leaves that have sunk and

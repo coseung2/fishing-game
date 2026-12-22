@@ -163,19 +163,19 @@ func _faces() -> void:
 		if dress != null: _grow(BankFace.ledges(face, .13) if row[1] == 'soil' else BankFace.crag_ledges(self, rocks, .055), row[1], row[5])
 
 ## What has come down off the hollow bank and lies at its foot: stones washed
-## out of the soil, broken branches and torn-out root clumps.
+## out of the soil and broken branches.
 func _slump(foot: Array, high: PackedFloat32Array) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 505
-	var by := {'grey_b': [], 'moss_b': [], 'moss_a': [], 'branch': [], 'roots': []}
+	var by := {'grey_b': [], 'moss_b': [], 'branch': []}
 	for i in 120:
 		# In heaps under the low places, thin between them.
 		var k := rng.randi_range(2, foot.size() - 3)
 		if rng.randf() > .25 + maxf(0.0, 1.7 - high[k]) * .9: continue
 		var at: Vector2 = foot[k][0] - foot[k][1] * rng.randf_range(-.5, .9)
 		var pick := rng.randf()
-		var id := 'grey_b' if pick < .4 else ('moss_b' if pick < .74 else ('moss_a' if pick < .82 else ('branch' if pick < .95 else 'roots')))
-		var size := rng.randf_range(.18, .5) if id != 'branch' and id != 'roots' else rng.randf_range(.6, 1.0)
+		var id := 'grey_b' if pick < .4 else ('moss_b' if pick < .74 else 'branch')
+		var size := rng.randf_range(.18, .5) if id != 'branch' else rng.randf_range(.6, 1.0)
 		var y := maxf(float(height(at.x, at.y)), -.42) + rng.randf_range(-.1, .12)
 		by[id].append(Transform3D(Basis(Vector3(rng.randfn(), .3, rng.randfn()).normalized(), rng.randfn(0.0, .5)) * Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * size), Vector3(at.x, y, at.y)))
 	for id: String in by:
@@ -265,7 +265,7 @@ func hear(period: String, weather_id: String, _rod_tip := Vector3.INF) -> void:
 
 func terrain():
 	if scanned and dress == null: dress = preload('res://maps/photoreal/ScanDress.gd').new(self)
-	if dress != null and dress.lay(200, 'forest_leaves_03', 'dry_river_pebbles', .43, .62, Vector2(.075, .055)): return
+	if dress != null and dress.lay(200, 'forest_leaves_02', 'dry_river_pebbles', .36, .62, Vector2(.07, .055)): return
 	ground(200, 1.0, preload('res://nature/forest_floorDiffuse.webp'), preload('res://nature/forest_floornor_gl.webp'), .27, .55,
 		[preload('res://nature/rocky_terrain_02Diffuse.webp'), preload('res://nature/rocky_terrain_02nor_gl.webp'), .35, 1.4])
 

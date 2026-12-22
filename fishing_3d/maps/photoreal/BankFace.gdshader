@@ -64,13 +64,14 @@ void fragment() {
 	c *= 1.0 - streaks * 0.62 * smoothstep(0.52, 0.76, run) * (1.0 - g) * (1.0 - abs(nrm.y));
 	float open = COLOR.r;
 	c *= mix(0.34, 1.0, smoothstep(0.1, 0.85, open));
-	float line = water_y + 0.16 + 0.12 * n(vec2(wp.x + wp.z, 3.0) * 2.0);
-	float wet = max(1.0 - smoothstep(line, line + 0.16, wp.y), 0.0);
+	// Drawn up unevenly into the soil or the stone.
+	float line = water_y + 0.05 + 0.42 * pow(n(vec2(wp.x + wp.z, 3.0) * 0.9), 2.0) + 0.14 * n(vec2(wp.x - wp.z, wp.y) * 3.1);
+	float wet = max(1.0 - smoothstep(line - 0.04, line + 0.30, wp.y), 0.0);
 	c = mix(c, c * vec3(0.46, 0.52, 0.36), wet);
 	ALBEDO = c * mix(1.0, 0.62, rain_wet);
 	NORMAL = normalize((VIEW_MATRIX * vec4(FRONT_FACING ? nn : -nn, 0.0)).xyz);
-	ROUGHNESS = mix(mix(max(a.g, 0.72), 0.4, wet), 0.38, rain_wet);
-	SPECULAR = mix(0.22, 0.4, wet);
+	ROUGHNESS = mix(mix(max(a.g, 0.72), 0.66, wet), 0.38, rain_wet);
+	SPECULAR = mix(0.22, 0.12, wet);
 	AO = a.r * mix(0.45, 1.0, open);
 	AO_LIGHT_AFFECT = 0.45;
 }

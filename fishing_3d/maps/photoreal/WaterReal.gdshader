@@ -481,7 +481,8 @@ void fragment() {
 	ALBEDO = vec3(0.0);
 	EMISSION = color;
 	METALLIC = 0.0;
-	SPECULAR = 0.5 * (1.0 - clamp(foam, 0.0, 1.0)) * edge;
+	// Moving water breaks the sun up instead of holding it in one spot.
+	SPECULAR = mix(0.5, 0.012, clamp(running, 0.0, 1.0)) * (1.0 - clamp(foam, 0.0, 1.0)) * edge;
 	ROUGHNESS = roughness + 0.25 * clamp(foam, 0.0, 1.0);
 	ALPHA = 1.0;
 }

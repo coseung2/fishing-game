@@ -163,7 +163,7 @@ Poly Haven CC0 모델을 원거리까지 입체로 쓰도록 가공한 것이다
 - `trees/*.glb`: 나무 6그루, 거리별 메시 4단계(`l0`~`l3`). 원본의 잔가지 인스턴스를 찾아 가지·잎 덩이를 색·알파·노멀·깊이 음영 아틀라스로 찍고, 그 덩이를 원래 자리의 입체 카드로 다시 세운다. 줄기는 원본 메시를 줄인 것이다.
 - `understory/*.glb`: 풀, 고사리, 관목, 그루터기, 뿌리, 마른 가지, 낙엽(`litter`, 아래 `fallen_*`의 잎), 바위, 낱돌(`cobbles`: `namaqualand_stones_01`·`namaqualand_rocks_01`의 돌 9개를 물에 닳은 모양으로 다듬어 3단계로 줄인 것).
 - `understory/fallen_color.webp`·`fallen_normal.webp`: 단풍잎·참나무잎·작은 톱니잎 18장(ambientCG `LeafSet028`·`LeafSet012`·`LeafSet008`, CC0, 1K-JPG). `tools/scenery/trees/fallen_leaves.py`가 한 장씩 오려 세운다.
-- `forest_ground_04_*.webp`: 물가와 산책로의 흙(Poly Haven CC0, 2K). `forest_ground_04_height.webp`·`forest_leaves_03_height.webp`는 각 재질의 1K Displacement를 펼친 것으로, 바닥 메시를 실제로 밀어 올리는 높이(`GroundRelief.gdshaderinc`)로 쓴다. `dry_river_pebbles_height.webp`는 Displacement 없이 같은 재질의 노멀 맵을 적분해 만든 것이다(`tools/scenery/height_from_normal.py`).
+- `forest_ground_04_*.webp`: 물가와 산책로의 흙(Poly Haven CC0, 2K). `forest_ground_04_height.webp`·`forest_leaves_03_height.webp`는 각 재질의 1K Displacement를 펼친 것으로, 바닥 메시를 실제로 밀어 올리는 높이(`GroundRelief.gdshaderinc`)로 쓴다. `dry_river_pebbles_height.webp`와 `forest_leaves_02_height.webp`는 Displacement 없이 같은 재질의 노멀 맵을 적분해 만든 것이다(`tools/scenery/height_from_normal.py`).
 - `life/*.glb`: 치어, 잉어, 잠자리, 소금쟁이, 낙엽, 관리소 문. `tools/scenery/life/creatures.py`(Blender 5.2)로 만든다. 물고기는 `catch/models`의 이 프로젝트 모델을 줄인 것이고 나머지는 직접 모델링했다.
 - `weed_*.glb`: 벽·기둥·나무 밑의 잡초와 이끼. `tools/scenery/weeds`가 WeedsJS 0.24.1(MIT, 커밋 `57807cb`)로 굽는다. 텍스처 없이 정점 색만 쓴다.
 - `sanbit_hills_dem.bin`·`.json`: 산줄기 고도. 실측이 아니라 `tools/scenery/hills_bake.py`가 만든 침식 모의 결과다(768², 4 m 칸, 빗방울 90만 개).
