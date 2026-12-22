@@ -77,7 +77,7 @@
     "seed": 4707031,
     "wet_rim": 0.2,
     "caustics": 0.5,
-    "swash": 0.0,
+    "swash": 0.025,
     "cover": [
       [
         "reeds",

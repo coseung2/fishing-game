@@ -128,7 +128,6 @@ func build():
 	walk_radius = 74.0
 	wade = WADE
 	set_wind(Vector2(-.6, .8), .35)
-	if scanned: dress = preload('res://maps/photoreal/ScanDress.gd').new(self)
 	terrain()
 	_set_stream_stones()
 	_set_lies()
@@ -163,6 +162,7 @@ func hear(period: String, weather_id: String, _rod_tip := Vector3.INF) -> void:
 
 
 func terrain():
+	if scanned and dress == null: dress = preload('res://maps/photoreal/ScanDress.gd').new(self)
 	if dress != null and dress.lay(200, 'forest_leaves_03', 'forest_ground_04', .43, .32): return
 	ground(200, 1.0, preload('res://nature/forest_floorDiffuse.webp'), preload('res://nature/forest_floornor_gl.webp'), .27, .55,
 		[preload('res://nature/rocky_terrain_02Diffuse.webp'), preload('res://nature/rocky_terrain_02nor_gl.webp'), .35, 1.4])
