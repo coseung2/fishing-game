@@ -1,12 +1,10 @@
-"""The screens' real materials and objects, cut out for the game.
+"""The screens' objects, cut out for the game.
 
 The pictures were generated with MOSS-Image-SFT (Apache 2.0) and its 4-step
 turbo LoRA (v2.0) in ComfyUI: 4 steps, cfg 1, euler/simple, prompts and seeds
-in kit_prompts.json. The originals stay in ~/Sanbit-originals/ui (p_*.png
-panels, i_*.png objects, g_*.png white HUD symbols on black). This cuts them from their key colour, takes the
-key's cast off the edges, tones and scales them, and lays a soft shadow under
-the panels: ui/kit/*.webp (nine-slice, margins in ui/Kit.gd) and
-ui/art/icon_*.png.
+in kit_prompts.json. The originals stay in ~/Sanbit-originals/ui (i_*.png
+objects, g_*.png white HUD symbols on black). This cuts them from their key
+colour, takes the key's cast off the edges and scales them: ui/art/icon_*.png.
 
     python tools/ui/make_ui_kit.py [name ...]     (numpy, Pillow)
 """
@@ -22,19 +20,6 @@ ROOT = HERE.parent.parent
 FROM = Path.home() / 'Sanbit-originals/ui'
 SPEC = json.loads((HERE / 'kit_prompts.json').read_text(encoding='utf-8'))
 ICON = 192
-# width, height, shadow padding, brightness, saturation, contrast
-PANELS = {
-    'board': (1100, 760, 26, .74, .80, .92),
-    'plank': (900, 92, 12, .72, .80, .95),
-    'paper': (900, 660, 10, .97, .9, 1.0),
-    'slip': (720, 96, 6, .97, .9, 1.0),
-    'hide': (620, 800, 18, 1.18, .95, 1.0),
-    'leather': (300, 84, 8, .60, .66, 1.0),
-    'wood': (300, 76, 8, .62, .74, 1.0),
-    'tin': (420, 48, 8, .62, .62, 1.0),
-    'key': (52, 52, 3, 1.0, 1.0, 1.0),
-    'disc': (120, 120, 6, .8, .8, 1.0),
-}
 
 
 def cut(path, magenta=False):
@@ -85,30 +70,6 @@ def tone(x, light, colour, contrast):
     return x
 
 
-def panel(name):
-    w, h, pad, light, colour, contrast = PANELS[name]
-    x = tone(scaled(cut(FROM / f'p_{name}.png'), (w, h)), light, colour, contrast)
-    x[..., :3] *= WARM.get(name, 1.0)
-    if name in BROWN:
-        x[..., 1] = np.minimum(x[..., 1], x[..., 0] * .70)
-        x[..., 2] = np.maximum(x[..., 2], x[..., 0] * .38)
-    out = np.zeros((h + pad * 2, w + pad * 2, 4), np.float32)
-    lid = np.zeros(out.shape[:2], np.float32)
-    drop = max(1, pad // 4)
-    lid[pad + drop:pad + drop + h, pad:pad + w] = x[..., 3]
-    lid = np.asarray(Image.fromarray((lid * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(pad * .33))) / 255 * .55
-    a = np.zeros_like(lid)
-    a[pad:pad + h, pad:pad + w] = x[..., 3]
-    rgb = np.zeros((*lid.shape, 3), np.float32)
-    rgb[pad:pad + h, pad:pad + w] = x[..., :3]
-    out[..., 3] = a + lid * (1 - a)
-    out[..., :3] = rgb * (a / np.maximum(out[..., 3], 1e-3))[..., None]
-    path = ROOT / f'ui/kit/{name}.webp'
-    path.parent.mkdir(exist_ok=True)
-    Image.fromarray((np.clip(out, 0, 1) * 255 + .5).astype(np.uint8)).save(path, quality=92, method=6, exact=True)
-    return path
-
-
 def icon(name):
     x = cut(FROM / f'i_{name}.png', name in SPEC['magenta'])
     h, w = x.shape[:2]
@@ -140,6 +101,6 @@ def glyph(name):
 
 
 if __name__ == '__main__':
-    for name in sys.argv[1:] or [*PANELS, *SPEC['icons'], *SPEC['glyphs']]:
-        path = panel(name) if name in PANELS else glyph(name) if name in SPEC['glyphs'] else icon(name)
+    for name in sys.argv[1:] or [*SPEC['icons'], *SPEC['glyphs']]:
+        path = glyph(name) if name in SPEC['glyphs'] else icon(name)
         print(f'{path.name:22s} {path.stat().st_size // 1024} KB')

@@ -250,7 +250,7 @@ CC0 1.0: Light Rain Distant Thunder July 5th 2016, kvgarlic: https://commons.wik
 Public domain (PDSounds, on Wikimedia Commons): Gentle breeze and birds singing (ezwa), Bathtub water splashes (gradha), Creaky wooden swivel chair (chocoholic)
 Reeds in the wind (maps/audio/reeds.ogg): synthesised here, tools/synth_map_audio.py
 
-Screen materials and icons (ui/kit, ui/art/icon_*): generated 2026-12-22 with MOSS-Image-SFT and its 4-step turbo LoRA v2.0 (Apache 2.0, OpenMOSS-Team), prompts and seeds in tools/ui/kit_prompts.json, cut out by tools/ui/make_ui_kit.py
+Screen icons (ui/art/icon_*): generated 2026-12-22 with MOSS-Image-SFT and its 4-step turbo LoRA v2.0 (Apache 2.0, OpenMOSS-Team), prompts and seeds in tools/ui/kit_prompts.json, cut out by tools/ui/make_ui_kit.py
 https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT
 Place cards (ui/art/place_*): photographs of this game's own places, tools/ui/make_place_cards.py
 
