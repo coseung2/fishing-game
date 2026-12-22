@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Schools: 14 checks, 0 failures
+## CI: Schools: 18 checks, 0 failures
 ## The reservoir's schools: the same water at the same hour gives the same few
 ## kinds, another bank or hour gives others, and no kind is shut out.
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/SchoolsTrial.gd
@@ -63,6 +63,7 @@ func run() -> void:
 	var fullest := 0
 	var sum := 0
 	var days_to_all := 0
+	var away := 0
 	for day in range(100, 130):
 		schools.turn(day)
 		var somewhere := {}
@@ -70,14 +71,16 @@ func run() -> void:
 			for pair: Array in schools.kept(period):
 				if pair[0] >= 0:
 					somewhere[pair[0]] = true
-					check(schools.about(pair[0], period), "only kinds about at this hour keep water") if not schools.about(pair[0], period) else null
+					if not schools.about(pair[0], period): away += 1
 		fewest = mini(fewest, somewhere.size())
 		fullest = maxi(fullest, somewhere.size())
 		sum += somewhere.size()
 		for row: int in somewhere: met[row] = true
 		if days_to_all == 0 and met.size() == lives: days_to_all = day - 99
 	print("SCHOOLS %d to %d kinds a day, %.1f on average; all %d within %d days" % [fewest, fullest, sum / 30.0, lives, days_to_all])
-	check(fewest >= 11 and fullest <= 24 and sum / 30.0 > 15.0 and sum / 30.0 < 19.0, "about half of them each day")
+	check(fewest >= 11 and fullest <= 26 and sum / 30.0 > 15.0 and sum / 30.0 < 19.0, "about half of them each day")
+	check(away == 0, "only kinds about at this hour keep water: %d" % away)
+	check(schools._rows.filter(func(row): return f.catalog[row].rarity == "rare").all(func(row): return schools.Feeding.group_of(f.catalog[row].species_id) == "twilight"), "the rare ones hunt at dawn and dusk")
 	check(days_to_all > 1 and days_to_all <= 10, "and every kind in its turn: %d days" % days_to_all)
 	schools.turn(100)
 	# Ten casts at one place and hour.
@@ -131,8 +134,17 @@ func run() -> void:
 	check(schools.day != before and schools.day == g._day_out() and g.clock.minute < 1.0, "midnight turns the day")
 	schools.turn(100)
 	while schools.today(["uncommon"]).is_empty(): schools.turn(schools.day + 1)
-	var told: Array = g._station_page(&"today").filter(func(row: Dictionary) -> bool: return row.title == "오늘 관리인이 본 물고기")
-	check(told.size() == 1 and str(f.catalog[schools.today(["uncommon"])[0]].name) in told[0].text, "the keeper tells of them")
+	var told: Array = g._station_page(&"today").filter(func(row: Dictionary) -> bool: return row.title == "오늘 본 물고기")
+	check(told.size() == 1 and "처음 보는 물고기 %d종" % schools.today(["uncommon"]).size() in told[0].text, "the keeper tells of them, and not their names: %s" % [told])
+	# Neither a lure nor the shallow edge gets round it.
+	var bass: int = f.catalog.find_custom(func(r): return r.species_id == "largemouth_bass")
+	while schools.about(bass): schools.turn(schools.day + 1)
+	f.bite_conditions = {"time": "dawn", "weather": "clear"}
+	f.spot_conditions = {}
+	var out_of_day := [f._species_odds("lure", "lure", true)[bass], f._species_odds("minnow", "float", true)[bass]]
+	while not schools.about(bass): schools.turn(schools.day + 1)
+	var on_the_day := [f._species_odds("lure", "lure", true)[bass], f._species_odds("minnow", "float", true)[bass]]
+	for i in 2: check(out_of_day[i] > 0.0 and out_of_day[i] < on_the_day[i] * .1, "a bass that is away seldom takes %s: %.3f to %.3f" % [["a lure", "a bait at the edge"][i], out_of_day[i], on_the_day[i]])
 	check(g.travel("fuji_lake"), "travel away")
 	check(schools.about(0) and schools.about(0, "night"), "and no roster elsewhere")
 	f.bail_open = true

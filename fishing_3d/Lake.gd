@@ -1251,14 +1251,11 @@ func _station_page(tab: StringName) -> Array:
 			var heard: PackedStringArray=w.heard(clock.period(),weather.current)
 			if not heard.is_empty(): rows.append({'title':'물가에서 들리는 소리','text':', '.join(heard)})
 			if f.Schools.enabled(map_id):
-				var seen:=PackedStringArray()
-				for row in f.schools.today(['uncommon']): seen.append(str(f.catalog[row].name))
-				if not seen.is_empty(): rows.append({'title':'오늘 관리인이 본 물고기','text':', '.join(seen)})
-				seen.clear()
-				for row in f.schools.today(['rare']): seen.append(str(f.catalog[row].name))
-				if not seen.is_empty(): rows.append({'title':'새벽과 저녁에 봤다는 물고기','text':', '.join(seen)})
+				rows.append({'title':'오늘 본 물고기','text':_seen_today(['uncommon'])})
+				rows.append({'title':'새벽·저녁에 본 것','text':_seen_today(['rare'])})
 			var bait: String=f.chosen_bait()
 			var odds: Array=f.odds_now(bait)
+			rows.append({'title':'지금 이 미끼로','text':str(f.Baits.WORDS.get(bait,bait))})
 			var total := 0.0
 			var ranked: Array = []
 			for i in odds.size():
@@ -1286,6 +1283,17 @@ func _station_page(tab: StringName) -> Array:
 					var best: Dictionary=f.catch_log.best(str(id))
 					if row>=0 and not best.is_empty(): rows.append({'title':str(f.catalog[row].name),'text':'가장 큰 기록 %.1fcm' % float(best.cm)})
 	return rows
+
+## What the keeper has seen today: by name what the angler has caught before,
+## the rest only as so many fish they do not know yet.
+func _seen_today(rarities: Array) -> String:
+	var said:=PackedStringArray()
+	var strange:=0
+	for row in f.schools.today(rarities):
+		if f.catch_log!=null and not (f.catch_log.best(str(f.catalog[row].species_id)) as Dictionary).is_empty(): said.append(str(f.catalog[row].name))
+		else: strange+=1
+	if strange>0: said.append('처음 보는 물고기 %d종' % strange)
+	return ', '.join(said) if not said.is_empty() else '오늘은 못 봤대요'
 
 ## The page's own doors to the screens the keys open.
 func _go_from_station(target: StringName) -> void:

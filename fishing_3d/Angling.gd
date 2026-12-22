@@ -281,10 +281,14 @@ func odds_now(bait_name:String)->Array:
 	_cast_rig=was
 	var conditions:=bite_conditions.duplicate()
 	conditions.merge(_taste_condition(bite,not schools.stations.is_empty()))
-	var odds:=BiteModel.odds(catalog,species_weights,bite,conditions,_bite_traits)
+	return _thin(BiteModel.odds(catalog,species_weights,bite,conditions,_bite_traits))
+
+## Few bites are left of the kinds that are not about today (Schools).
+func _thin(odds:Array)->Array:
 	for i in odds.size():
 		if odds[i]>0.0 and not schools.about(i,str(bite_conditions.get('time',''))): odds[i]*=Schools.AWAY
 	return odds
+
 func _species_pool(bait_name: String, rig_id: String='') -> Array:
 	return BiteModel.pool(_species_odds(bait_name,rig_id,true))
 
@@ -305,7 +309,7 @@ func _species_odds(bait_name: String, rig_id: String, hooked: bool) -> Array:
 	if hooked:
 		conditions.merge(_hook_condition(rig_id),true)
 		conditions.merge(_taste_condition(bait_name,rig_id!='lure' and not schools.stations.is_empty()),true)
-	return BiteModel.odds(catalog,species_weights,bait_name,conditions,_bite_traits)
+	return _thin(BiteModel.odds(catalog,species_weights,bait_name,conditions,_bite_traits))
 
 ## How well hook and bait suit the fish about, 0 to 1: their odds against the
 ## odds were every one of them to take both gladly.
@@ -769,6 +773,8 @@ func _work_lure(dt:float,player,world)->bool:
 		drawn=-1
 	# It has looked, and may not care for how the lure is worked or the hour.
 	if drawn<0: return false
+	# With no hunter about, one that is elsewhere seldom comes after all.
+	if not schools.about(drawn,str(bite_conditions.get('time',''))) and randf()>=2.0*Schools.AWAY: return false
 	var keen: float=Spinning.LureMoves.likes(catalog[drawn].species_id,spin.move)*Feeding.lure_hour(catalog[drawn].species_id,str(bite_conditions.get('time','')))
 	if randf()>=keen:
 		# Only a knock on it: there is a fish here, and this is not how it

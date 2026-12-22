@@ -34,10 +34,13 @@ const KEEPER := 60.0
 const COMPANION := 13.0
 const NEIGHBOUR := 2.2
 const STRANGER := .10
-## And for a kind that is not about today, or not at this hour.
-const AWAY := .02
+## What is left of the bites of a kind that is not about today, or not at this
+## hour, wherever the line lies and whatever is on it (Angling._thin).
+const AWAY := .05
 ## By rarity: in so many days, on how many it is about.
 const ROUND := {"common": [3, 2], "uncommon": [3, 1], "rare": [5, 1]}
+## A catfish at night is one of the lake's own evenings, so it is about oftener.
+const OFTENER := {"mid_latitude_catfish": [3, 2]}
 ## How many stations a kind may keep at once.
 const SPREAD := {"common": 9, "uncommon": 2, "rare": 1}
 ## A kind this long wants this much water under it.
@@ -84,25 +87,26 @@ func settle(world: Object, catalog: Array, weights: Array, on_day: int, half := 
 			if depth < SHALLOWEST: continue
 			stations.append([at, Spots.classify(world, Vector3(at.x, 0, at.y)), depth])
 	turn(on_day)
+	# All of the day now, while the place is being made ready: worked out at the
+	# first cast it would be felt as a hitch.
+	for period: String in GameClock.PERIODS: kept(period)
 
 
-## Another day over the same water.
+## Another day over the same water. Each part of it is laid out when it is
+## first asked for, so a midnight on the water is not felt.
 func turn(on_day: int) -> void:
 	day = on_day
 	_kept.clear()
 	_about.clear()
 	for row: int in _rows:
 		if _out(row): _about[row] = true
-	# All of the day now, while the place is being made ready: worked out at the
-	# first cast it would be felt as a hitch.
-	for period: String in GameClock.PERIODS: kept(period)
 
 
 ## Whether a kind is about today: on so many days out of each few, which ones
 ## its own name and that stretch of days decide.
 func _out(row: int) -> bool:
-	var often: Array = ROUND.get(_of(row, "rarity", "common"), ROUND.common)
 	var id := str(_of(row, "species_id", ""))
+	var often: Array = OFTENER.get(id, ROUND.get(_of(row, "rarity", "common"), ROUND.common))
 	var stretch := floori(float(day) / often[0])
 	var mine := hash([id, stretch, posmod(day, often[0])])
 	var before := 0
@@ -220,7 +224,7 @@ func shares(x: float, z: float, period: String) -> Dictionary:
 	if here < 0: return {}
 	var laid := kept(period)
 	var out := {}
-	for row: int in _rows: out[row] = STRANGER if about(row, period) else AWAY
+	for row: int in _rows: out[row] = STRANGER
 	for s in stations.size():
 		if s != here and (stations[s][0] as Vector2).distance_to(stations[here][0]) <= NEXT and laid[s][0] >= 0:
 			out[laid[s][0]] = NEIGHBOUR

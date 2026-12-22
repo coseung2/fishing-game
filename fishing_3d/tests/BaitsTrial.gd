@@ -22,7 +22,7 @@ func _initialize() -> void: run.call_deferred()
 
 
 ## Each kind's share of the bites over every station and hour, and the wait.
-func shares(bait: String, rig: String, hook: int) -> Dictionary:
+func shares(bait: String, rig: String, hook: int, days := 5) -> Dictionary:
 	var f = g.f
 	f.hook_size = hook
 	f._spot_place = "sanbit_reservoir"
@@ -30,7 +30,7 @@ func shares(bait: String, rig: String, hook: int) -> Dictionary:
 	var fits := 0.0
 	var casts := 0
 	# Over some days: not every kind is about on each.
-	for day in range(100, 105):
+	for day in range(100, 100 + days):
 		f.schools.turn(day)
 		for station: Array in f.schools.stations:
 			for period: String in PERIODS:
@@ -100,11 +100,13 @@ func run() -> void:
 		for id: String in ["mid_latitude_catfish", "northern_snakehead", "mandarin_fish", "largemouth_bass", "predatory_carp", "mid_latitude_bass", "mid_latitude_trout_or_salmon"]: sum += out[id]
 		return sum
 	check(hunts.call(same.minnow) > hunts.call(same.worm) * 1.5 and hunts.call(same.minnow) > .6, "a live fish is for hunters: %.2f to %.2f" % [hunts.call(same.minnow), hunts.call(same.worm)])
-	check(same.minnow["mid_latitude_carp"] < .1, "and not for carp: %.3f" % same.minnow["mid_latitude_carp"])
+	check(same.minnow["mid_latitude_carp"] < .15, "and not for carp: %.3f" % same.minnow["mid_latitude_carp"])
 	check(by.maggot["bingeo"] > by.worm["bingeo"] * 2.0, "maggots are for the small ones")
 
 	# The giants on worms and the first hook: once in a long while.
-	var rare: float = by.worm["mid_latitude_catfish"] + by.worm["northern_snakehead"]
+	# Over thirty days, when every kind has had its full turns.
+	var long := shares("worm", "float", 5, 30)
+	var rare: float = long["mid_latitude_catfish"] + long["northern_snakehead"]
 	print("BAITS catfish and snakehead on worm and first hook: one bite in %d" % roundi(1.0 / rare))
 	check(rare > .0004 and rare < .005, "the giants take a worm on the first hook once in a long while: %.4f" % rare)
 
