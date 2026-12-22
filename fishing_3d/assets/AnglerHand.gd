@@ -17,12 +17,17 @@ const REACH := [1.50, 1.75, 1.15]
 const THUMB_REACH := [.75, .70, .95]
 const FLESH := [.0098, .0088, .0078]
 const WRIST := Vector3(0, 0, .004)
-const SLEEVE_LONG := .50
+## Wrist to elbow and elbow to shoulder, in metres.
+const FOREARM := .27
+const UPPER_ARM := .29
+const SLEEVE_LONG := .66
 
 var skeleton: Skeleton3D
 var sleeve: MeshInstance3D
 var _side := 'r'
 var _arm: Skeleton3D
+## Last elbow, from the wrist in hand space.
+var elbow := Vector3.ZERO
 
 func setup(side: String) -> Node3D:
 	_side = side
@@ -31,20 +36,22 @@ func setup(side: String) -> Node3D:
 	skeleton = model.find_children('*', 'Skeleton3D', true, false)[0]
 	var glove: MeshInstance3D = model.find_children('*', 'MeshInstance3D', true, false)[0]
 	glove.material_override = _finish('glove', 1.0)
-	# Two bones: the cuff stays with the hand, the rest follows the forearm.
+	# Three bones: the cuff stays with the hand, then forearm and upper arm.
 	_arm = Skeleton3D.new()
 	_arm.add_bone('Cuff')
 	_arm.add_bone('Forearm')
+	_arm.add_bone('UpperArm')
 	_arm.position = WRIST
 	add_child(_arm)
 	sleeve = MeshInstance3D.new()
 	sleeve.name = 'Sleeve'
 	sleeve.mesh = _sleeve_mesh()
-	sleeve.material_override = _finish('sleeve', .9)
+	sleeve.material_override = _finish('sleeve', 1.3)
 	_arm.add_child(sleeve)
 	var bind := Skin.new()
 	bind.add_bind(0, Transform3D.IDENTITY)
 	bind.add_bind(1, Transform3D.IDENTITY)
+	bind.add_bind(2, Transform3D(Basis.IDENTITY, Vector3(0, 0, -FOREARM)))
 	sleeve.skin = bind
 	sleeve.skeleton = NodePath('..')
 	for part: MeshInstance3D in [glove, sleeve]:
@@ -64,12 +71,38 @@ static func _finish(cloth: String, depth: float) -> StandardMaterial3D:
 	m.roughness_texture = arm
 	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 	m.metallic_specular = .35
+	if cloth == 'sleeve':
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+		m.albedo_color = Color(1.12, 1.12, 1.12)
+	# Nap: loose fibres catch the light at the edge.
+	m.rim_enabled = true
+	m.rim = .22
+	m.rim_tint = .8
 	return m
 
-## Bend the sleeve at the wrist so that it runs to the elbow (parent space).
-func reach_from(elbow: Vector3) -> void:
-	var back := (transform.affine_inverse() * elbow - WRIST).normalized()
-	_arm.set_bone_pose_rotation(1, Quaternion(Vector3.BACK, back))
+## Hang the arm between this hand's wrist and the shoulder (parent space). The
+## elbow goes where both bones reach, on the side of `pole`.
+func reach_from(shoulder: Vector3, pole: Vector3) -> void:
+	var into := transform.affine_inverse()
+	var far := into * shoulder - WRIST
+	var bend_to := into.basis * pole
+	var span := maxf(far.length(), .05)
+	# A stretch past the bones' length is taken up by the sleeve, not a gap.
+	var give := maxf(1.0, span / ((FOREARM + UPPER_ARM) * .995))
+	var a := FOREARM * give
+	var b := UPPER_ARM * give
+	var along := far / span
+	var side := (bend_to - along * bend_to.dot(along)).normalized()
+	var run := clampf((a * a - b * b + span * span) / (2.0 * span), -a, a)
+	elbow = along * run + side * sqrt(maxf(a * a - run * run, 0.0))
+	_arm.set_bone_pose_rotation(1, _aim(elbow, side))
+	_arm.set_bone_pose_position(2, elbow)
+	_arm.set_bone_pose_rotation(2, _aim(far - elbow, side))
+
+## +Z along the bone, without the cloth spinning round it as the arm swings.
+static func _aim(way: Vector3, _side: Vector3) -> Quaternion:
+	return Quaternion(Vector3.BACK, way.normalized())
 
 func open() -> void:
 	skeleton.reset_bone_poses()
@@ -128,8 +161,8 @@ func oppose(centre: Vector3, axis: Vector3, radius: float, lean := .25) -> void:
 ## A worn jacket sleeve: a turned-back hem, then cloth that bunches at the
 ## wrist and hangs in broad folds towards the elbow. Runs along +Z.
 func _sleeve_mesh() -> ArrayMesh:
-	const ROUND := 40
-	const LONG := 84
+	const ROUND := 56
+	const LONG := 150
 	var t := SurfaceTool.new()
 	t.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_folds.seed = 7 if _side == 'r' else 19
@@ -139,11 +172,13 @@ func _sleeve_mesh() -> ArrayMesh:
 		var u := float(i) / LONG
 		for j in ROUND + 1:
 			var a := TAU * j / ROUND
-			t.set_uv(Vector2(a / TAU * 2.0, u * 4.0))
+			t.set_uv(Vector2(float(j) / ROUND, u))
 			var p := _cloth(u, a)
+			t.set_color(Color(_shade, _shade * lerpf(1.0, .97, 1.0 - _shade), _shade * lerpf(1.0, .92, 1.0 - _shade)))
 			var bent := smoothstep(.0, .085, p.z)
-			t.set_bones(PackedInt32Array([0, 1, 0, 0]))
-			t.set_weights(PackedFloat32Array([1.0 - bent, bent, 0, 0]))
+			var upper := smoothstep(FOREARM - .055, FOREARM + .055, p.z)
+			t.set_bones(PackedInt32Array([0, 1, 2, 0]))
+			t.set_weights(PackedFloat32Array([1.0 - bent, bent * (1.0 - upper), bent * upper, 0]))
 			t.add_vertex(p)
 	for i in LONG:
 		for j in ROUND:
@@ -154,12 +189,16 @@ func _sleeve_mesh() -> ArrayMesh:
 	return t.commit()
 
 var _folds := FastNoiseLite.new()
+## Set by _cloth: creases keep their dirt and shade, ridges are rubbed pale.
+var _shade := 1.0
 
 func _cloth(u: float, a: float) -> Vector3:
 	# The first rows run from inside the cuff out and round its hem.
-	const HEM := .036
+	const HEM := .0273
 	var z := (u - HEM) * SLEEVE_LONG - .006
 	var wide := lerpf(.0355, .060, smoothstep(0.0, .30, z))
+	# Cloth stands off a bent elbow.
+	wide += .009 * exp(-pow((z - FOREARM) / .06, 2.0))
 	if u < HEM:
 		z = .014 * (1.0 - u / HEM) ** 2.0 - .006
 		wide = lerpf(.029, .0355, sin(u / HEM * PI * .5))
@@ -169,8 +208,14 @@ func _cloth(u: float, a: float) -> Vector3:
 	var at := Vector3(cos(a) * .62, sin(a) * .62, z * 11.0 + .35 * sin(a + 1.0))
 	var ridge := 1.0 - absf(_folds.get_noise_3dv(at * Vector3(1.1, 1.1, 1.5)) * 2.4)
 	var swell := _folds.get_noise_3dv(at * .9 + Vector3(9, 3, 1))
-	wide += loose * (maxf(ridge, -.2) * .0042 + swell * .009)
+	# Finer creases gather where the arm bends, at the wrist and the elbow.
+	var gather := exp(-pow((z - .055) / .035, 2.0)) + exp(-pow((z - FOREARM) / .05, 2.0))
+	var crease := 1.0 - absf(_folds.get_noise_3dv(at * Vector3(1.5, 1.5, 3.4) + Vector3(4, 8, 2)) * 3.2)
+	wide += loose * (maxf(ridge, -.2) * .0042 + swell * .009 + maxf(crease, -.2) * (.0008 + .0022 * gather))
+	var height := maxf(ridge, -.2) * .65 + maxf(crease, -.2) * .35
+	_shade = lerpf(.92, lerpf(.70, 1.0, smoothstep(-.10, .60, height)), loose)
+	if u < HEM: _shade = lerpf(.25, .92, u / HEM)
 	if u > HEM * .8 and z < .020: wide += .0011
 	elif u > HEM and z < .027: wide -= .0008
 	# The arm is a little flat, and cloth hangs under it.
-	return Vector3(cos(a) * wide, sin(a) * wide * .92 - loose * .010 * u * (1.0 - sin(a)), z)
+	return Vector3(cos(a) * wide, sin(a) * wide * .92 - loose * .008 * minf(u * 1.6, 1.0) * (1.0 - sin(a)), z)

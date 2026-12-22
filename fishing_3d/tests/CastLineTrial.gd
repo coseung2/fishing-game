@@ -154,9 +154,9 @@ func exercise_cast(charge_ticks: int, rng_seed: int, label: String) -> void:
 		rod_loaded = rod_loaded or gear.tip.position.y < -0.05
 	check(trajectory_ok and flight_ticks == 59, label + ": stock float arc on every flight tick")
 	check(forward_ok and bows_ok and peak_bow > 0.15 and near_taut, label + ": attached forward line bows then straightens")
-	check(whipped < -.25 and pitch_let_go < 1.0 and (charge_ticks < 60 or pre_pitch > 1.9),
+	check(whipped < -.25 and pitch_let_go < 1.0 and (charge_ticks < 60 or pre_pitch > 2.3),
 		label + ": the rod goes back over the shoulder and bows as it is driven forward")
-	check(max_pitch_step < 0.24 and rod_loaded, label + ": bounded follow-through and a real rod bend")
+	check(max_pitch_step < 0.26 and rod_loaded, label + ": bounded follow-through and a real rod bend")
 	check(f.phase == "wait" and f.bob.is_equal_approx(end) and lake.ring_at.is_equal_approx(end) and lake.ring_time == 0.0,
 		label + ": unchanged actual splash position")
 	check(is_equal_approx(gear.rod.rotation.x, 0.18) and absf(gear.tip.position.y) < TOL

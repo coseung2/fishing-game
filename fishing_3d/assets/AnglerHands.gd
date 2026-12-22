@@ -7,11 +7,16 @@ const GRIP_RADIUS := .0172
 ## Where the grip lies in the right hand, and where on the rod that is.
 const HELD := Vector3(-.0315, .030, -.070)
 const GRIP_AT := -.214
-## The elbows hang beside the ribs, in the eye's space. The right one lifts
-## and swings out as the rod goes back over the shoulder.
-const ELBOW_RIGHT := Vector3(.375, -.43, .04)
-const ELBOW_BACK := Vector3(.47, -.42, -.14)
-const ELBOW_LEFT := Vector3(-.22, -.62, -.12)
+## The shoulders, in the eye's space. The right one turns back with the body
+## as the arm is drawn over it, and forward again behind the throw.
+const SHOULDER_RIGHT := Vector3(.215, -.245, .02)
+const SHOULDER_BACK := Vector3(.225, -.225, .08)
+const SHOULDER_OUT := Vector3(.150, -.215, -.13)
+const SHOULDER_LEFT := Vector3(-.200, -.270, -.05)
+## Which way each elbow points: beside the ribs at rest, up and ahead when the
+## hand is behind the shoulder.
+const ELBOW_DOWN := Vector3(.55, -1.0, .15)
+const ELBOW_AHEAD := Vector3(-.12, -.30, -1.0)
 ## Where the left hand waits, out of the way of a cast.
 const LEFT_AWAY := Vector3(-.17, -.62, -.30)
 var right: Hand
@@ -52,13 +57,15 @@ func knob() -> Vector3:
 	return _reel.transform * (_reel.crank.transform * Vector3(-.088, -.042, .037))
 
 func preview() -> void:
-	pose(0.0, 1.0, 0.0)
+	pose(0.0, 0.0, 1.0, 0.0)
 
-## `back` is how far the rod is drawn over the shoulder, `on_crank` whether
-## the left hand holds the knob (1) or hangs clear of the cast (0).
-func pose(back: float, on_crank: float, turns: float) -> void:
+## `back` is how far the arm is drawn behind the shoulder and `out` how far it
+## is thrown forward; `on_crank` whether the left hand holds the knob (1) or
+## hangs clear of the cast (0).
+func pose(back: float, out: float, on_crank: float, turns: float) -> void:
 	var eye: Transform3D = right.get_parent().transform.affine_inverse()
-	right.reach_from(eye * ELBOW_RIGHT.lerp(ELBOW_BACK, back))
+	right.reach_from(eye * SHOULDER_RIGHT.lerp(SHOULDER_BACK, back).lerp(SHOULDER_OUT, out),
+		eye.basis * ELBOW_DOWN.lerp(ELBOW_AHEAD, smoothstep(.15, .85, back)))
 	# The hand carries the knob round; the wrist gives a little each turn.
 	var a := turns * TAU
 	var wrist := Basis(Vector3.RIGHT, .13 * sin(a)) * Basis(Vector3.UP, .10 * cos(a))
@@ -69,4 +76,4 @@ func pose(back: float, on_crank: float, turns: float) -> void:
 		held = away.interpolate_with(held.orthonormalized(), ease_in)
 	left.transform = held
 	left.visible = on_crank > .02
-	left.reach_from(eye * ELBOW_LEFT)
+	left.reach_from(eye * SHOULDER_LEFT, eye.basis * Vector3(-.75, -1.0, .1))

@@ -254,5 +254,6 @@ https://opengameart.org/content/50-rpg-sound-effects  (RPGsounds_Kenney.zip, SHA
 
 Hands and gloves (assets/photoreal/hands/glove_*): Hand Models for the Godot XR Tools, DigitalN8m4r3 aka Miodrag Sejic, CC0 1.0
 https://github.com/GodotVR/godot-xr-tools
-Sleeve cloth (assets/photoreal/hands/sleeve_*): Rough Linen, Poly Haven, CC0 1.0
-https://polyhaven.com/a/rough_linen
+Sleeve cloth (assets/photoreal/hands/sleeve_*): Denim Fabric; glove wool: Poly Wool Herringbone, Poly Haven, CC0 1.0
+https://polyhaven.com/a/denim_fabric
+https://polyhaven.com/a/poly_wool_herringbone

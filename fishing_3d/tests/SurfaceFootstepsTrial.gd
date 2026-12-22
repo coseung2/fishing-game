@@ -206,6 +206,8 @@ func _run() -> void:
 		and folder.get_directories().is_empty(), "no cast or write")
 	await create_timer(0.55).timeout
 	lake.free()
+	# A frog may be mid-call: the mixer lets go of its sound a few frames later.
+	for _i in 12: await process_frame
 	folder = null
 	if DirAccess.remove_absolute(path) != OK or not fault.is_empty():
 		quit(1)

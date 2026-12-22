@@ -24,18 +24,23 @@ var _throw_source: WeakRef
 # How far the rod is drawn back: 0 at rest, 1 over the shoulder.
 var _throw_pose := 0.0
 var _launch_pose := 0.0
+var _arm_back := 0.0
+var _arm_out := 0.0
 var _throw_clock := 0.0
 var _throw_phase := ''
 const ROD_HOME := Vector3(.275, -.295, -.42)
 const HOME_TURN := Vector3(.18, .096, 0)
-## The two ends of a cast in the eye's space: drawn back with the tip behind
-## the head, and the arm's full reach over the water.
-const ROD_BACK := Vector3(.255, -.215, -.45)
-const BACK_TURN := Vector3(2.02, .05, .10)
-const ROD_OUT := Vector3(.215, -.215, -.60)
+## A cast is drawn by the hand, in the eye's space: up past the face, over the
+## shoulder and back beside the ear, then forward at the arm's full reach.
+const HAND_ON_ROD := Vector3(0, 0, Hands.GRIP_AT)
+const HAND_UP := Vector3(.300, .070, -.52)
+const HAND_BACK := Vector3(.310, .060, .030)
+const BACK_TURN := Vector3(2.38, .02, .12)
+const HAND_LET_GO := Vector3(.265, .035, -.50)
+const HAND_OUT := Vector3(.200, -.135, -.665)
 const OUT_TURN := Vector3(-.06, .10, -.12)
 ## The rod's pitch as the float leaves it.
-const RELEASE_PITCH := .66
+const RELEASE_PITCH := .80
 const CAST_LINE_SECTIONS:=6
 const CAST_LINE_SIDES:=5
 var _last_exit := Vector3.INF
@@ -176,36 +181,56 @@ func _sample_throw(f) -> void:
 	_throw_clock = time
 
 static func drawn_back(power: float) -> float:
-	return 1.0 - pow(1.0 - clampf(power, 0.0, 1.0), 2.4)
+	return 1.0 - pow(1.0 - clampf(power, 0.0, 1.0), 1.5)
+
+func _hold(hand: Vector3, turn: Vector3) -> void:
+	rod.rotation = turn
+	rod.position = hand - rod.basis * HAND_ON_ROD
+
+static func _drawn_hand(back: float) -> Vector3:
+	var home := ROD_HOME + Basis.from_euler(HOME_TURN) * HAND_ON_ROD
+	return home.lerp(HAND_UP, back).lerp(HAND_UP.lerp(HAND_BACK, back), back)
 
 ## Place the rod for the cast and return its bend; negative bows the tip back.
 func _swing(f) -> float:
 	var back := _throw_pose
-	var from := ROD_HOME.lerp(ROD_BACK, back)
+	var from := _drawn_hand(back)
 	var turned := HOME_TURN.lerp(BACK_TURN, back)
 	var lag: float = 3.0 * f.power * exp(-7.0 * f.power) if f.phase != 'idle' else 0.0
+	_arm_back = back
+	_arm_out = 0.0
 	if f.phase != 'flight':
-		rod.position = from
-		rod.rotation = turned
+		if back == 0.0:
+			rod.position = ROD_HOME
+			rod.rotation = HOME_TURN
+		else: _hold(from, turned)
 		# On the way up the tip lags towards the water, and is still at the top.
 		return lag if f.phase == 'charge' else 0.0
 	var might: float = .45 + .55 * f.power
 	var time: float = f.timer
+	var release := Vector3(RELEASE_PITCH, .098, -.07)
 	if time <= Cast.RELEASE_S:
-		# The hand drives; the tip is left behind and loads the whole blank.
+		# Shoulder, elbow, then wrist: the hand comes over the shoulder first and
+		# the rod turns late, its tip left behind so the whole blank loads.
 		var u := time / Cast.RELEASE_S
-		var drive := lerpf(u * u, smoothstep(0.0, 1.0, u), .35)
-		rod.position = from.lerp(ROD_OUT, .62 * drive)
-		rod.rotation = turned.lerp(Vector3(RELEASE_PITCH, lerpf(.096, OUT_TURN.y, .6), OUT_TURN.z * .6), drive)
+		var arm := lerpf(u, smoothstep(0.0, 1.0, u), .55)
+		var wrist := lerpf(u * u, smoothstep(.12, 1.0, u), .45)
+		var over := from.lerp(HAND_UP + Vector3(-.02, .03, .10), .85 * back)
+		_hold(from.lerp(over, arm).lerp(over.lerp(HAND_LET_GO, arm), arm), turned.lerp(release, wrist))
+		_arm_back = back * (1.0 - smoothstep(.1, .9, u))
+		_arm_out = .7 * smoothstep(.2, 1.0, u)
 		return lag * (1.0 - smoothstep(0.0, .3, u)) - 1.12 * might * smoothstep(0.0, .62, u) * (1.0 - .42 * smoothstep(.72, 1.0, u))
 	# Released: the arm follows through, the tip springs past straight and rings
 	# out, and everything is home again before the float is down.
 	var after := time - Cast.RELEASE_S
 	var through := 1.0 - pow(1.0 - clampf(after / .17, 0.0, 1.0), 2.0)
-	var home := smoothstep(.17, .66, after)
-	var release := Vector3(RELEASE_PITCH, lerpf(.096, OUT_TURN.y, .6), OUT_TURN.z * .6)
-	rod.position = from.lerp(ROD_OUT, .62).lerp(ROD_OUT, through).lerp(ROD_HOME, home)
-	rod.rotation = release.lerp(OUT_TURN, through).lerp(HOME_TURN, home)
+	var home := smoothstep(.20, .66, after)
+	_arm_back = 0.0
+	_arm_out = lerpf(.7, 1.0, through) * (1.0 - home)
+	if home >= 1.0:
+		rod.position = ROD_HOME
+		rod.rotation = HOME_TURN
+	else: _hold(HAND_LET_GO.lerp(HAND_OUT, through).lerp(_drawn_hand(0.0), home), release.lerp(OUT_TURN, through).lerp(HOME_TURN, home))
 	var ring := (-.65 * cos(26.0 * after) + 1.05 * sin(26.0 * after)) * exp(-after / .13)
 	return ring * might * (1.0 - smoothstep(.40, .68, after))
 
@@ -221,6 +246,8 @@ func update_gear(f, dt := 0.0):
 	else:
 		rod.position=ROD_HOME
 		rod.rotation=HOME_TURN
+		_arm_back=0.0
+		_arm_out=0.0
 	if f.phase=='flight':
 		cast_heading=((f.target-f.start)*Vector3(1,0,1)).normalized()
 		travel=f.flown()
@@ -230,7 +257,7 @@ func update_gear(f, dt := 0.0):
 		rod.rotation=Vector3(HOME_TURN.x+.24*f.tech.grip+f.tech.lift*.52-(.21 if f.tech.brake else 0.),HOME_TURN.y-f.tech.side*.48,0)
 		bend=clampf(f.state.tension/106.,0,1)*.66
 	_on_crank=move_toward(_on_crank,0.0 if f.phase in ['charge','flight'] else 1.0,dt*(5.0 if f.phase=='charge' else 2.6))
-	hands.pose(_throw_pose if f.phase!='flight' else _throw_pose*(1.0-smoothstep(0.0,Cast.RELEASE_S,f.timer)),_on_crank,reel.turns)
+	hands.pose(_arm_back,_arm_out,_on_crank,reel.turns)
 	var cursor=Vector3(0,0,.09)
 	for i in pieces.size():
 		var angle=-bend*pow(i/11.,1.85)

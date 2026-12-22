@@ -2,7 +2,6 @@ extends "res://tests/CastLineTrial.gd"
 ## CI: (?m)^Cast gesture: short and full arcs, steady release, abort and focus, linked hand and tip, no writes$
 ## Production Lake and 60 Hz with native injected input. Not OS/GPU/latency evidence.
 const REST := Vector3(.275, -.295, -.42)
-const BACK_Z := -.45 # Drawn back, the hand is no farther out than this; a throw is.
 var hand: Node3D
 
 
@@ -38,8 +37,8 @@ func _both(short: bool) -> void:
 		check(f.phase == "charge" and f.timer == held_clock and rod_node.transform.is_equal_approx(charged),
 			"a duplicate held down cannot reset or release the stroke")
 	check(f.phase == "charge" and not line_node.visible and not gear.bob.visible
-		and charged.origin.z < REST.z and charged.origin.y > REST.y
-		and rod_node.rotation.x > (.185 if short else 1.95),
+		and charged.origin.z > REST.z + (0.0 if short else .25) and charged.origin.y > REST.y
+		and rod_node.rotation.x > (.185 if short else 2.30),
 		"hold draws hand and rod back without casting")
 	mouse(false)
 	gear.update_gear(f) # Real accepted input, sampled once at exactly t=0.
@@ -69,14 +68,14 @@ func _both(short: bool) -> void:
 		var tip_pos: Vector3 = gear.tip.global_position
 		var float_pos: Vector3 = f.bob
 		all_ok = all_ok and float_pos.is_equal_approx(start.lerp(target, travel) + Vector3.UP*3.5*sin(PI*travel)) \
-			and absf(rod_node.rotation.x - previous_pitch) < .24 \
-			and previous_pose.origin.distance_to(rod_node.position) < .031 \
+			and absf(rod_node.rotation.x - previous_pitch) < .26 \
+			and previous_pose.origin.distance_to(rod_node.position) < .12 \
 			and hand.get_parent() == rod_node and hand.transform.is_equal_approx(hand_bind)
 		previous_pose = rod_node.transform
 		previous_pitch = rod_node.rotation.x
-		if travel >= .12 and travel <= .30:
-			stroke = stroke or (rod_node.position.z <= REST.z - .15 and rod_node.position.y >= REST.y + .05
-				and rod_node.rotation.x < .08 and hand.to_global(local_grip).distance_to(charged_grip) > .10)
+		if travel >= .15 and travel <= .30:
+			stroke = stroke or (rod_node.position.z <= REST.z - .02 and rod_node.position.y >= REST.y + .12
+				and rod_node.rotation.x < .08 and hand.to_global(local_grip).distance_to(charged_grip) > (.07 if short else .40))
 		if travel >= .94:
 			settled = settled or _at_rest()
 		if line_node.visible:
@@ -174,7 +173,7 @@ func _abort_while_visible(which: String) -> void:
 	for _i in 20:
 		await tick()
 		retracts = retracts and lake.f.phase == "idle" and rod_node.rotation.x <= previous + .001 \
-			and previous - rod_node.rotation.x < .14 and rod_node.position.z >= BACK_Z - TOL \
+			and previous - rod_node.rotation.x < .14 and rod_node.position.z >= REST.z - TOL \
 			and not gear.bob.visible and not gear.line.visible and lake.ring_at.is_equal_approx(ring)
 		previous = rod_node.rotation.x
 	check(retracts and _at_rest(), which + ": returned without forward motion, line or splash")
@@ -211,7 +210,7 @@ func _drag_abort() -> void:
 	var retracted := true
 	for _i in 20:
 		await tick()
-		retracted = retracted and lake.f.phase == "idle" and lake.gear.rod.position.z >= BACK_Z - TOL
+		retracted = retracted and lake.f.phase == "idle" and lake.gear.rod.position.z >= REST.z - TOL
 	check(retracted and _at_rest() and not lake.gear.bob.visible and not lake.gear.line.visible
 		and lake.ring_at.is_equal_approx(ring), "late drag-up cannot throw or splash")
 

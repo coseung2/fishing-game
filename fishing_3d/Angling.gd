@@ -349,7 +349,7 @@ func pull(pressed:bool,player,world):
 ## A cast from the button's release to the splash. The rod swings forward
 ## first with the float at its tip; the float leaves it at RELEASE_S.
 const FLIGHT_S := 1.0
-const RELEASE_S := .24
+const RELEASE_S := .27
 var cast_from:=Vector3.ZERO
 
 func flown() -> float:

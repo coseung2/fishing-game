@@ -2,9 +2,11 @@
 
 Originals in ~/Sanbit-originals/hands (addresses, bytes and SHA-256 in
 assets/photoreal/hands/SOURCES.md): the rigged fingerless-glove hands and
-textures of Godot XR Tools (DigitalN8m4r3, CC0) and Poly Haven's
-rough_linen (CC0). The camouflage is worked out of the glove into plain
-olive and charcoal cloth and the skin is brought down from orange.
+textures of Godot XR Tools (DigitalN8m4r3, CC0), and Poly Haven's worn denim
+and herringbone wool (CC0). The camouflage is worked out of the glove and wool
+laid on in its place, and the skin is brought down from orange. The sleeve is
+a strip of the denim as wide as the arm is round, its own worn patches and
+sewn seam kept, dyed to an old brown work jacket, with a stitched hem.
 
     python tools/tackle/make_hands.py      (numpy, Pillow)
 """
@@ -55,8 +57,52 @@ def skin_and_cloth():
     blots = blurred(np.abs(c - blurred(c, 9)) * 6 * (1 - blurred(skin.repeat(3, -1), 6)), 24).mean(-1, keepdims=True)
     cloth = blurred(np.where(blots > .10, 1.0, 0.0).repeat(3, -1), 2)[..., :1]
     base = np.array([.145, .150, .140]) * (1 - cloth) + np.array([.255, .265, .205]) * cloth
-    out = base * (1 + np.clip(fine, -.1, .1) * 1.2) * (1 - skin) + flesh * skin
+    wool = np.asarray(Image.open(FROM / 'poly_wool_herringbone_diff_1k.jpg').convert('L').resize((1024, 1024))).astype(np.float32)[..., None] / 255
+    out = base * 1.12 * (wool / wool.mean()) ** 1.7 * (1 + np.clip(fine, -.1, .1) * 1.2) * (1 - skin) + flesh * skin
     Image.fromarray((np.clip(out, 0, 1) * 255 + .5).astype(np.uint8)).save(TO / 'glove_diff.webp', quality=92, method=6)
+    lay = np.asarray(Image.open(FROM / 'glove_fingerless_normal.png').convert('RGB')).astype(np.float32) / 127.5 - 1
+    knit = np.asarray(Image.open(FROM / 'poly_wool_herringbone_nor_gl_1k.jpg').convert('RGB').resize((1024, 1024))).astype(np.float32) / 127.5 - 1
+    # The glove is drawn at a low normal scale for its folds, so wool goes in strong.
+    lay[..., :2] = lay[..., :2] * .45 + knit[..., :2] * 1.5 * (1 - skin)
+    lay[..., 2] = np.sqrt(np.clip(1 - (lay[..., :2] ** 2).sum(-1), .05, 1))
+    Image.fromarray(((np.clip(lay, -1, 1) + 1) * 127.5 + .5).astype(np.uint8)).save(TO / 'glove_nor.webp', quality=92, method=6)
+
+
+# The strip of denim (of 1 m) round and along the arm, and where the hem ends.
+STRIP = (.235, .10, .595, .79)
+LONG_M = .678
+HEM_M = (.0350, .0395)
+
+
+def sleeve():
+    def strip(kind, mode='RGB'):
+        x = Image.open(FROM / f'denim_fabric_{kind}_2k.jpg').convert(mode)
+        w, h = x.size
+        x = x.crop([round(a * b) for a, b in zip(STRIP, (w, h, w, h))]).resize((1024, 2048), Image.LANCZOS)
+        return np.asarray(x).astype(np.float32) / 255
+    v = strip('diff', 'L')
+    v = np.clip((v - np.percentile(v, 1)) / (np.percentile(v, 99.5) - np.percentile(v, 1)), 0, 1)[..., None]
+    v = .48 + (v - .5) * .66  # Softer than denim: washed duck, not sackcloth.
+    # Old brown duck: umber where the dye held, pale straw where it wore off.
+    lo, mid, hi = np.array([.105, .080, .058]), np.array([.325, .258, .188]), np.array([.640, .565, .455])
+    c = np.where(v < .5, lo + (mid - lo) * v * 2, mid + (hi - mid) * (v * 2 - 1))
+    n = strip('nor_gl') * 2 - 1
+    y = (np.arange(2048) + .5) / 2048 * LONG_M
+    x = (np.arange(1024) + .5) / 1024
+    for row in HEM_M:  # Two rows of waxed thread, three stitches to the centimetre.
+        d = (y[:, None] - row) / .0007
+        dash = np.clip(3.2 - np.abs(((x * 108) % 1 - .5) * 8), 0, 1)[None]
+        thread = (np.exp(-d ** 2) * dash)[..., None]
+        pull = np.exp(-(d / 3.2) ** 2)[..., None]
+        c = c * (1 - .42 * pull) * (1 - thread) + np.array([.80, .66, .42]) * thread
+        n[..., 1:2] -= pull * np.sign(d)[..., None] * .35
+    edge = np.clip(1 - np.abs(y - .0215) / .004, 0, 1)[:, None, None]
+    c = c * (1 - .5 * edge) + hi * .5 * edge  # The fold of the hem is rubbed pale.
+    save = lambda a, name: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)).save(TO / name, quality=92, method=6)
+    save(c, 'sleeve_diff.webp')
+    n[..., 2] = np.sqrt(np.clip(1 - (n[..., :2] ** 2).sum(-1), .05, 1))
+    save((n + 1) / 2, 'sleeve_nor.webp')
+    save(strip('arm'), 'sleeve_arm.webp')
 
 
 if __name__ == '__main__':
@@ -64,13 +110,8 @@ if __name__ == '__main__':
     glb('L')
     glb('R')
     skin_and_cloth()
-    for a, b in [('glove_fingerless_normal.png', 'glove_nor'), ('glove_fingerless_occlusionRoughnessMetallic.png', 'glove_arm'),
-                 ('rough_linen_diff_1k.jpg', 'sleeve_diff'), ('rough_linen_nor_gl_1k.jpg', 'sleeve_nor'), ('rough_linen_arm_1k.jpg', 'sleeve_arm')]:
-        x = Image.open(FROM / a).convert('RGB')
-        if b == 'sleeve_diff':  # The linen's own weave in the jacket's faded canvas brown.
-            v = np.asarray(x.convert('L')).astype(np.float32)[..., None] / 255
-            x = Image.fromarray((np.clip(v / v.mean() * [.335, .285, .205], 0, 1) * 255 + .5).astype(np.uint8))
-        x.save(TO / f'{b}.webp', quality=92, method=6)
+    sleeve()
+    Image.open(FROM / 'glove_fingerless_occlusionRoughnessMetallic.png').convert('RGB').save(TO / 'glove_arm.webp', quality=92, method=6)
     for p in sorted(TO.glob('*.*')):
         if p.suffix in ('.glb', '.webp'):
             print(p.name, p.stat().st_size // 1024, 'KB')
