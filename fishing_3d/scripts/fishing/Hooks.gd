@@ -47,10 +47,11 @@ const LEADER := {3: 1.5, 5: 3.06, 7: 4.5, 9: 6.5, 12: 9.0}
 const MADE_FOR := {3: .12, 5: .5, 7: 1.3, 9: 3.5, 12: 10.0}
 
 
-## The same weight as it is written on the tackle page (kg). It holds in every
+## The same weight as it is written on the tackle page. It holds in every
 ## fight; LEADER's strength is a limit only in the native one (RustTug).
 static func made_for(size: int) -> String:
-	return String.num(MADE_FOR[size], 2)
+	var kg: float = MADE_FOR[size]
+	return "%d g" % roundi(kg * 1000.0) if kg < 1.0 else "%s kg" % String.num(kg, 1)
 
 
 ## How far a fish outweighs the leader, in doublings; 0 for one it is made for.
