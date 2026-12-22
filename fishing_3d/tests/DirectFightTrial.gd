@@ -367,7 +367,7 @@ func _hands(after_shop := false) -> bool:
 		return false
 	_button(LEFT, true)
 	await _ticks(4)
-	if not _need(lake.f.held and lake.f.pulling and not lake.f.tech.winding, "lift wins chord"):
+	if not _need(lake.f.held and lake.f.pulling and lake.f.tech.winding, "lift and crank together"):
 		return false
 	var raised: float = lake.gear.rod.rotation.x
 	_button(RIGHT, false)
