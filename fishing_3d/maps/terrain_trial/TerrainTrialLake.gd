@@ -19,8 +19,12 @@ func _init() -> void:
 	if is_instance_valid(w):
 		var orphans: Array[Node] = []
 		for prop in w.get_property_list():
+			# Script members only: reading engine properties such as
+			# global_transform off a node outside the tree is an error.
+			if (int(prop.usage) & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
+				continue
 			var value: Variant = w.get(prop.name)
-			if value is Node and is_instance_valid(value):
+			if is_instance_valid(value) and value is Node:
 				var node: Node = value
 				if node != w and node.get_parent() == null and not orphans.has(node):
 					orphans.append(node)
