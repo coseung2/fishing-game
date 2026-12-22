@@ -357,7 +357,8 @@ for i in range(len(stations)):
         px, py, reach, v = rows[step]
         if jaw and i > GILL and flap(step) > 0:
             reach += raised(px, step)
-            cover[len(verts)] = opens(px, step)
+            if opens(px, step) > 0:  # Ahead of the hinge it is the face, and may be the jaw.
+                cover[len(verts)] = opens(px, step)
         verts.append(place(px, py, 0.0 if step in (0, HALF) else side * reach))
         coords.append((float(np.interp(px, fine, along)), 1 - v))
 RING = 2 * HALF
@@ -424,7 +425,8 @@ last = (len(stations) - 1) * RING
 if not jaw:
     faces.append(tuple(reversed(range(last, last + RING))))
 # The inside of the mouth: a roof under the upper lip and a floor over the
-# lower one, meeting at the corner.
+# lower one, meeting at the corner. The floor swells into a tongue, or one
+# would look in at one side of the mouth and out at the other.
 roof, floor = [], []
 if jaw:
     ACROSS = 8
@@ -434,11 +436,11 @@ if jaw:
             left, right = verts[i * RING + SPLIT], verts[i * RING + RING - SPLIT]
             px = stations[i]
             deep = min(1.0, (px - stations[CUT]) / 60)
-            tall = (lips_at(px) - float(at("top", px))) if way > 0 else (float(at("bottom", px)) - lips_at(px))
+            tall = lips_at(px) - float(at("top", px))
             for m in range(ACROSS + 1):
                 f = m / ACROSS
                 spot = left.lerp(right, f)
-                spot.z += way * .55 * deep * min(tall, 70) / LENGTH * math.sin(math.pi * f)
+                spot.z += (.60 if way > 0 else .38) * deep * min(tall, 70) / LENGTH * math.sin(math.pi * f)
                 sheet.append(len(verts))
                 flesh[len(verts)] = .5
                 verts.append(spot)
@@ -448,10 +450,20 @@ if jaw:
             for m in range(ACROSS):
                 a = base + i * wide + m
                 faces.append((a, a + 1, a + wide + 1, a + wide))
-    # The snout's end is two rims, each following its own sheet across.
+    # The snout's end is two rims, each following its own sheet across. They
+    # wear the colour of the mouth, not the dark crease painted on the skin.
     over, under = roof[-ACROSS:-1], floor[-ACROSS:-1]
-    faces.append(tuple(reversed([last + k for k in range(SPLIT + 1)] + over + [last + k for k in range(RING - SPLIT, RING)])))
-    faces.append(tuple(reversed([chin.get(last + k, last + k) for k in range(SPLIT, RING - SPLIT + 1)] + under[::-1])))
+    rims = ([last + k for k in range(SPLIT + 1)] + over + [last + k for k in range(RING - SPLIT, RING)],
+            [chin.get(last + k, last + k) for k in range(SPLIT, RING - SPLIT + 1)] + under[::-1])
+    for rim, group in zip(rims, (roof, floor)):
+        own = []
+        for v in rim:
+            own.append(len(verts))
+            group.append(len(verts))
+            flesh[len(verts)] = .5
+            verts.append(verts[v].copy())
+            coords.append((.12, .5))
+        faces.append(tuple(reversed(own)))
 body_obj = make("Body", verts, coords, faces, flesh)
 
 
@@ -523,7 +535,7 @@ for number, strand in enumerate(spec.get("strands", [])):  # Barbels: tapered tu
             for k in range(6):
                 a = math.tau * k / 6
                 verts.append(place(px + r * math.cos(a), py, side * (lateral + r * math.sin(a))))
-                coords.append(uv(*strand["colour_at"]))
+                coords.append(uv(*(a_ + (b_ - a_) * f for a_, b_ in zip(strand["colour_at"], strand.get("colour_to", strand["colour_at"])))))
         for j in range(steps):
             for k in range(6):
                 a, b = base + j * 6 + k, base + j * 6 + (k + 1) % 6
@@ -659,6 +671,14 @@ for obj in (body_obj, eye_obj, fins_obj):
             (obj.vertex_groups.get(group) or obj.vertex_groups.new(name=group)).add([vertex.index], w, "REPLACE")
     obj.parent = rig
     obj.modifiers.new("Armature", "ARMATURE").object = rig
+
+if jaw:  # A lip left behind when the jaw drops stretches over the open mouth.
+    owns = lambda index, tag: sum(g.weight for g in body_obj.data.vertices[index].groups if body_obj.vertex_groups[g.group].name == tag)
+    for i in range(CUT + 1, len(stations)):
+        for k in range(RING):
+            lower = SPLIT < k < RING - SPLIT
+            assert (owns(i * RING + k, "jaw") > .5) == lower, f"{name}: ring {i} step {k} is on the wrong lip"
+    assert all(owns(index, "jaw") == 1.0 for index in below)
 
 for tag in ("body", "eyes", "fins"):
     material = bpy.data.materials.new(tag)

@@ -153,10 +153,12 @@ void fragment(){
 		ALBEDO=mix(ALBEDO,pow(c.rgb,vec3(1.22))*.50,open_air);
 		EMISSION*=1.-.95*open_air;
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
-		CLEARCOAT*=1.-.72*open_air*(1.-eye);
+		// A thin wet film: small crisp glints, never a white sheet over the scales.
+		CLEARCOAT*=1.-.80*open_air*(1.-eye);
+		ROUGHNESS=mix(ROUGHNESS,max(ROUGHNESS,.52),open_air*(1.-eye));
 		BACKLIGHT*=1.-.55*open_air;
 #endif
-		SPECULAR*=1.-.62*open_air*(1.-eye);
+		SPECULAR*=1.-.78*open_air*(1.-eye);
 	}
 	if(regard!=0.){
 		// Lit from above and in front, or left dim and a little grey.
@@ -176,15 +178,20 @@ void fragment(){
 		// Fine combs across, on arches that follow the slit one behind another.
 		float comb=.72+.28*sin(UV.y*520.+sin(UV.x*9.)*1.5+noise(UV*vec2(7.,40.))*3.);
 		float arch=.45+.55*pow(abs(sin(UV.x*9.4+.5)),.7);
-		vec3 inner=mix(vec3(.30,.135,.11),mix(vec3(.17,.008,.010),vec3(.40,.030,.026),noise(UV*vec2(5.,30.)))*comb*arch,gill);
-		inner*=mix(1.,.08,smoothstep(mix(.05,.12,gill),.95,UV.x));
+		vec3 inner=mix(vec3(.21,.088,.072),mix(vec3(.12,.006,.008),vec3(.29,.024,.022),noise(UV*vec2(5.,30.)))*comb*arch,gill);
+		// Shade gathers in it: at both ends of the slit, under the rim, and deep in.
+		float ends=smoothstep(.10,.62,UV.y)*smoothstep(0.,.35,1.-UV.y);
+		float deep=smoothstep(mix(.05,.35,gill),1.,UV.x);
+		inner*=mix(1.,.05,deep)*mix(1.,ends*(.25+.75*smoothstep(0.,.35,UV.x)),gill);
 		ALBEDO=inner;
 		EMISSION=inner*.35*(1.-open_air);
 		NORMAL_MAP_DEPTH=0.;
 		ANISOTROPY=0.;
 		BACKLIGHT=vec3(0.);
-		ROUGHNESS=.42;
-		SPECULAR=.35;
-		CLEARCOAT=.25*(1.-UV.x);
+		ROUGHNESS=.6;
+		SPECULAR=.12*(1.-deep);
+		CLEARCOAT=0.;
+		AO=1.-.85*deep;
+		AO_LIGHT_AFFECT=.8;
 	}
 }
