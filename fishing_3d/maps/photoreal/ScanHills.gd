@@ -17,6 +17,8 @@ static func build(world, name: String, edge: float, sink := 0.0, trees_to := 470
 	mat.shader = load('res://maps/photoreal/ForestHill.gdshader')
 	mat.set_shader_parameter('litter', Fidelity.scan('forest_leaves_02').albedo)
 	mat.set_shader_parameter('trees_end', trees_to)
+	var own: Dictionary = world.look.get('dress', {}).get('hill_look', {})
+	for key: String in own: mat.set_shader_parameter(key, Vector3(own[key][0], own[key][1], own[key][2]) if own[key] is Array else own[key])
 	for piece in shaped.pieces:
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
@@ -32,7 +34,7 @@ static func build(world, name: String, edge: float, sink := 0.0, trees_to := 470
 		land.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		world.add_child(land)
 	world.view_far = maxf(world.view_far, shaped.reach)
-	load('res://maps/photoreal/ScanTrees.gd').plant_far(world, shaped.trees, {'broad_a': .7, 'broad_b': .6})
+	load('res://maps/photoreal/ScanTrees.gd').plant_far(world, shaped.trees, world.look.get('dress', {}).get('far_turning', {'broad_a': .7, 'broad_b': .6}))
 
 
 ## The hills' ground in pieces and the trees on them (maps/Baked.gd keeps it).
@@ -88,13 +90,15 @@ static func _shape(world, name: String, edge: float, sink: float, trees_to: floa
 					idx.append_array([a, a + 1, a + w, a + 1, a + w + 1, a + w])
 			if idx.is_empty(): continue
 			pieces.append([ci / chunk, cj / chunk, p, q, idx])
-	return {'pieces': pieces, 'reach': mid * cell * 1.45, 'trees': _wood(hs, n, cell, edge, trees_to, seed_value)}
+	return {'pieces': pieces, 'reach': mid * cell * 1.45, 'trees': _wood(hs, n, cell, edge, trees_to, seed_value, float(world.look.get('dress', {}).get('under', 0.0)))}
 
 
-static func _wood(hs: PackedFloat32Array, n: int, cell: float, edge: float, reach: float, seed_value: int) -> Array:
+static func _wood(hs: PackedFloat32Array, n: int, cell: float, edge: float, reach: float, seed_value: int, under: float) -> Array:
 	var trees = load('res://maps/photoreal/ScanTrees.gd')
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
+	var low := RandomNumberGenerator.new()
+	low.seed = seed_value + 60
 	var stand := FastNoiseLite.new()
 	stand.seed = seed_value
 	stand.frequency = .011
@@ -121,4 +125,15 @@ static func _wood(hs: PackedFloat32Array, n: int, cell: float, edge: float, reac
 		var id := 'broad_a' if leafy > .2 else ('broad_b' if leafy > .1 else ('fir_a' if leafy < -.22 else ('fir_b' if leafy < -.12 else ('pine_a' if rng.randf() < .6 else 'pine_b'))))
 		var tall := rng.randf_range(8.0, 12.5) if id.begins_with('broad') else rng.randf_range(10.0, 19.0)
 		poses[id].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(rng.randf_range(.9, 1.2), 1, rng.randf_range(.9, 1.2)) * tall), Vector3(x, h - .4, z)))
+		# Young growth between the nearer trunks, so they stand in a wood.
+		if under > 0.0 and at.length() < 165.0:
+			for k in 2:
+				if low.randf() > under: continue
+				var ox := clampf(low.randfn(0.0, 1.0), -2.0, 2.0) * 1.6
+				var oz := clampf(low.randfn(0.0, 1.0), -2.0, 2.0) * 1.6
+				var wide := low.randf_range(1.3, 2.1)
+				var gi := clampi(int((x + ox) / cell + mid), 0, n - 2)
+				var gj := clampi(int((z + oz) / cell + mid), 0, n - 2)
+				var gh := minf(minf(hs[gj * n + gi], hs[gj * n + gi + 1]), minf(hs[(gj + 1) * n + gi], hs[(gj + 1) * n + gi + 1]))
+				poses['broad_a' if low.randf() < .7 else 'fir_b'].append(Transform3D(Basis(Vector3.UP, low.randf() * TAU).scaled(Vector3(wide, 1, wide) * low.randf_range(1.5, 3.8)), Vector3(x + ox, lerpf(gh, h, .5) - .3, z + oz)))
 	return trees.far_rows(poses)

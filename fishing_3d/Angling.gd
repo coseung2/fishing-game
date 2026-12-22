@@ -4,6 +4,8 @@ signal notice(text:String)
 ## The hook is set: a bite has just become a fight, with this much line out.
 ## Emitted from click(), so it comes from input handling, not a physics tick.
 signal struck(distance:float)
+## The bail fell shut because the crank was turned on a lure.
+signal latched
 const SanbitCatchProfile=preload('res://scripts/data/SanbitCatchProfile.gd')
 const SizeClass=preload('res://scripts/data/SizeClass.gd')
 var model=preload('res://scripts/fishing/FightModel.gd').new()
@@ -96,6 +98,7 @@ var drops:=false
 const LaidCast:=preload('res://scripts/fishing/LaidCast.gd')
 const Spots=preload('res://scripts/fishing/Spots.gd')
 const Styles=preload('res://scripts/fishing/Styles.gd')
+const Groundbait=preload('res://scripts/fishing/Groundbait.gd')
 const RigGuide=preload('res://scripts/fishing/RigGuide.gd')
 const CatchLog=preload('res://scripts/records/CatchLog.gd')
 const Requests=preload('res://scripts/records/Requests.gd')
@@ -114,12 +117,25 @@ var _bite_traits:=Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(Spots
 ## What the water is like where this cast lands (Spots), read when the cast
 ## is thrown. Empty at places without spots and in open water.
 var spot_conditions:={}
+## Chummed water where bait keeps landing (Groundbait), one for the angler.
+var ground=Groundbait.new()
+## What the water gathered for this cast's wait (Groundbait), 0 to 1.
+var gathered:=0.0
 ## The place and kind of water last told, so a new place always says where
 ## the line landed.
 var _spot_place:=''
 var _last_spot:=''
 ## Places whose way of fishing was told, so each gives its tip once.
 var _tipped_places:={}
+## The lure in the water (Spinning), null for every other rig and until it lands.
+const Spinning=preload('res://scripts/fishing/Spinning.gd')
+## A line being wound sets the hook this long after the take (s): time for it
+## to be felt before the fight begins.
+const TAKE_S:=.45
+var spin=null
+## What has just come up the line to the hand, for Lake to sound: a fish that
+## knocked the lure (&'tap') or took it (&'take').
+var felt:=StringName()
 ## The rig this cast actually fishes with, fixed when the line lands. It is
 ## the chosen rig unless a shop bait stood in for its lure, so the bite odds,
 ## the notice and the fight all describe the same tackle.
@@ -240,7 +256,7 @@ func _tell_landing() -> void:
 	var swapped:=_cast_rig!=rig
 	var id: String=spot_conditions.get('spot',Spots.OPEN)
 	var column: String='' if id=='shallows' else str(Rigs.info(_cast_rig).column)
-	var way:=Styles.fit(_spot_place,column,id)
+	var way:=Styles.fit(_spot_place,column,id,str(bite_conditions.get('time','day')))
 	var key:='%s/%s' % [_spot_place,id]
 	if not way.is_empty():
 		key+='/'+str(way.title)
@@ -277,6 +293,18 @@ var cast_depth_m:=0.0
 func line_limit() -> float:
 	var limit: float=model.break_limit(_fight_data())
 	return minf(limit,float(state.get('break_limit',limit)))
+
+## How tight the line is now, a fish on it or only a lure (N).
+func line_tension() -> float:
+	if phase=='fight': return float(state.get('tension',0.0))
+	return line_limit()*lure_pull() if spin!=null and phase in ['wait','bite'] else 0.0
+
+## The same for a lure, as a share of what the line holds: its own drag, a
+## fish's knock on it, and the weight that comes on when one has it.
+func lure_pull() -> float:
+	if spin==null: return 0.0
+	if phase=='bite': return lerpf(spin.load,.40+.05*sin(timer*37.0),smoothstep(0.0,.07,timer))
+	return spin.load+.17*spin.tapped()
 
 func _fight_data() -> Dictionary:
 	var data:={'rod_tier':2,'line_strength':float(_cast_loadout['line_strength']),'line_control':1.0}
@@ -346,11 +374,14 @@ func _log_catch(entry:Dictionary) -> void:
 
 func cancel(msg=''):
 	phase='idle'
+	spin=null
 	release_actions()
 	cast_depth_m=0.0
 	spot_conditions={}
+	gathered=0.0
 	if msg!='': notice.emit(msg)
 func pull(pressed:bool,player,world):
+	if phase=='wait' and spin!=null: spin.pull(pressed)
 	if pressed and phase=='bite':
 		click(true,player,world)
 		held=false
@@ -372,6 +403,10 @@ func click(pressed,player,world):
 		return
 	# An open bail can cast and strike, never wind. Closing requires a fresh
 	# left press: a held strike or pre-toggle crank does not carry across.
+	if pressed and phase=='wait' and spin!=null and bail_open:
+		# Turning the crank throws a spinning reel's bail over.
+		bail_open=false
+		latched.emit()
 	held=pressed and (phase=='idle' or not bail_open)
 	if pressed and phase=='idle':
 		phase='charge'
@@ -384,6 +419,7 @@ func click(pressed,player,world):
 		start=player.eye.global_position
 		var dir=-player.global_basis.z
 		target=start+dir*(14+power*12)
+		if rig=='lure' and not (_managed_cast and not _free_bait): target=_lure_target(start,dir,world)
 		target.y=0
 		var bed_height: float=world.height(target.x,target.z)
 		if bed_height>-.12 or world.shore(player.position.x,player.position.z)>6 or world.cast_blocked(target):
@@ -409,8 +445,12 @@ func click(pressed,player,world):
 		phase='fight'
 		cast_yaw=atan2(cast_from.x-target.x,cast_from.z-target.z)
 		hook=target
+		spin=null
 		if player!=null: _last_eye=player.eye.global_transform
 		hooked_cm=SizeClass.length_for(index,randf())
+		# Landing the way Sanbit or Solgae is fished draws the size twice.
+		if _size_reward():
+			hooked_cm=maxf(hooked_cm,SizeClass.length_for(index,randf()))
 		appearance_seed=preload("res://scripts/data/Individual.gd").new_seed()
 		tech=preload('res://Technique.gd').new()
 		tech.begin(catalog[index],timer<=.8)
@@ -418,6 +458,51 @@ func click(pressed,player,world):
 		state={'fish':catalog[index],'distance':initial,'slack':0.0,'tension':37.0,'stamina':100.0,'fish_depth':.8,'bait_depth':.65}
 		timer=0
 		struck.emit(initial)
+## Where a lure comes down: a light throw drops it close by, and it is checked
+## short of the far bank rather than flung up it.
+func _lure_target(from:Vector3,dir:Vector3,world)->Vector3:
+	var far: float=5.0+power*17.0
+	var at:=from+dir*far
+	var short:=far
+	while short>maxf(3.0,far*.45):
+		at=from+dir*short
+		if world.height(at.x,at.z)<-.12 and not world.cast_blocked(at): return at
+		short-=.4
+	return from+dir*far
+
+## The lure's part of a step in the water: true once a fish has it.
+func _work_lure(dt:float,player,world)->bool:
+	var fast: bool=not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SHIFT)
+	var chance: float=spin.step(dt,held and not bail_open,player.position,world,fast)
+	bob=spin.at
+	if spin.home:
+		cancel()
+		return false
+	if world.has_method('lie_at'):
+		chance*=float(world.lie_at(bob.x,bob.z))
+		# Every pass teaches them a little.
+		world.disturb(bob.x,bob.z,.022*dt)
+	if randf()>=chance: return false
+	spot_conditions=Spots.conditions(world,bob,Time.get_ticks_msec())
+	# Only a fish that hunts comes after a lure; the rest let it go by.
+	var drawn:=-1
+	for look in 40:
+		drawn=_draw_species(_cast_bait,_cast_rig)
+		if drawn>=0 and 'lure' in catalog[drawn].baits: break
+		drawn=-1
+	# It has looked, and may not care for how the lure is worked or the hour.
+	if drawn<0: return false
+	var keen: float=Spinning.LureMoves.likes(catalog[drawn].species_id,spin.move)*Feeding.lure_hour(catalog[drawn].species_id,str(bite_conditions.get('time','')))
+	if randf()>=keen:
+		# Only a knock on it: there is a fish here, and this is not how it
+		# wants the lure.
+		if keen>0.0 and spin.knock(): felt=&'tap'
+		return false
+	index=drawn
+	target=Vector3(bob.x,0,bob.z)
+	if world.has_method('disturb'): world.disturb(bob.x,bob.z,.35)
+	return true
+
 # Compare the same hook and rod shape under two camera transforms. The tip
 # already moves with the walker's accepted step and aim, not key intent.
 func _measure_line(dt:float,eye:Transform3D,tip:Vector3):
@@ -425,7 +510,26 @@ func _measure_line(dt:float,eye:Transform3D,tip:Vector3):
 	line_delta=clampf(tip.distance_to(hook)-old_tip.distance_to(hook),-3.0*dt,3.0*dt)
 	_last_eye=eye
 
-func tick(dt,player,tip=null):
+## Seconds until the next bite. Sanbit's bottom rig rests longer on its
+## stand, by the hour it was thrown, and chummed water shortens the wait.
+const BOTTOM_WAIT_TIME := {'day': 1.3, 'dawn': 1.0, 'dusk': .9, 'night': .7}
+func _wait_for_bite() -> float:
+	if _spot_place in Groundbait.PLACES:
+		if _cast_rig=='bottom':
+			var hour := str(bite_conditions.get('time','day'))
+			return randf_range(9.0,20.0)*(1.0-.6*gathered)*float(BOTTOM_WAIT_TIME.get(hour,1.0))
+		return randf_range(2.6,5.5)*(1.0-.35*gathered)
+	return randf_range(2.6,5.5)
+
+## Places where landing a cast the place's way draws the fish's size twice.
+const SIZE_REWARD_PLACES := ['sanbit_reservoir','solgae_bend']
+func _size_reward() -> bool:
+	if _spot_place not in SIZE_REWARD_PLACES: return false
+	var id: String=spot_conditions.get('spot',Spots.OPEN)
+	var column: String='' if id=='shallows' else str(Rigs.info(_cast_rig).column)
+	return not Styles.fit(_spot_place,column,id,str(bite_conditions.get('time','day'))).is_empty()
+
+func tick(dt,player,tip=null,world=null):
 	timer+=dt
 	match phase:
 		'charge': power=minf(timer/1.35,power_limit())
@@ -435,23 +539,44 @@ func tick(dt,player,tip=null):
 			bob=start.lerp(target,t)+Vector3.UP*3.5*sin(t*PI)
 			if timer>=FLIGHT_S:
 				phase='wait'
-				timer=-randf_range(2.6,5.5)
 				# A working shop decides bait; otherwise B and N choose it for free.
 				var bait_name: String=_cast_loadout['bait'] if _managed_cast and not _free_bait else ('minnow' if minnow_equipped else baits[bait])
 				var bite_bait:=_bite_bait(bait_name)
 				_cast_bait=bite_bait
+				# Chummed water: read what this cast gathered, then feed the spot.
+				gathered=0.0
+				if _spot_place in Groundbait.PLACES and _cast_rig!='lure':
+					gathered=ground.gathered(target)
+					ground.feed(target)
+				timer=-_wait_for_bite()
 				_tell_landing()
 				var drawn:=_draw_species(bite_bait,_cast_rig)
 				if drawn<0:
 					cancel('여기서는 이 채비에 물 물고기가 없어요')
 					return
 				index=drawn
+				spin=null
+				if _cast_rig=='lure' and world!=null:
+					spin=Spinning.new()
+					spin.drop(target)
+					bob=spin.at
+		'wait' when spin!=null:
+			if _work_lure(dt,player,world):
+				phase='bite'
+				timer=0.0
+				drops=false
+				felt=&'take'
 		'wait':
 			bob.y=.03+sin(timer*3)*.033
 			if timer>=0:
 				phase='bite'
 				drops=LaidCast.drops_back(target,index,1)
 
+		'bite' when spin!=null:
+			# It pulls down and away; a line being wound sets the hook itself.
+			bob=spin.at+Vector3(sin(timer*23.0)*.05,-.05-.05*sin(timer*17.0),cos(timer*19.0)*.05)
+			if held and not bail_open and timer>TAKE_S: click(true,player,world)
+			elif timer>(3.0 if beginner else 1.6): cancel('입질을 놓쳤습니다')
 		'bite':
 			bob.y=LaidCast.lifted(timer) if drops else -.09+sin(timer*17)*.09
 			if timer>(6.0 if beginner else 2.4): cancel('입질을 놓쳤습니다')
@@ -474,6 +599,7 @@ func tick(dt,player,tip=null):
 			hook=bob
 			match state.result:
 				'caught':
+					if _spot_place in Groundbait.PLACES: ground.landed(target)
 					var entry:=_catch_entry(index,hooked_cm)
 					cancel()
 					_landed_entry=entry

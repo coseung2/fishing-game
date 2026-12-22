@@ -8,6 +8,9 @@ extends RefCounted
 ## rockfish, and the small day fish slow down out of the light. Clouds and
 ## rain help shy and bottom fish and slow the small ones. No factor is zero,
 ## so time and weather change odds but never which fish a place can give.
+##
+## lure_hour is the separate time factor for a lure take: night fish come to
+## a lure in the dark, and the rest hunt it best at dawn and dusk.
 
 const GROUPS := {
 	## Catfish, bullheads, eels, conger, cutlassfish and the night rockfish.
@@ -63,3 +66,16 @@ static func group_of(species_id: String) -> String:
 		if species_id in GROUPS[group].species:
 			return group
 	return ""
+
+
+## Lure takes by hour: the night group comes in the dark, the rest by day.
+const LURE_NIGHT := {"dawn": 1.0, "day": .8, "dusk": 1.2, "night": 1.3}
+const LURE_REST := {"dawn": 1.3, "day": 1.0, "dusk": 1.3, "night": .45}
+
+
+## How readily a fish takes a lure at `time`; no time or an unknown one is 1.
+static func lure_hour(species_id: String, time: String) -> float:
+	if time == "":
+		return 1.0
+	var table: Dictionary = LURE_NIGHT if species_id in GROUPS.night.species else LURE_REST
+	return float(table.get(time, 1.0))

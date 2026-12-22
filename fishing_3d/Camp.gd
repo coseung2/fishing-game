@@ -23,7 +23,7 @@ const STOOL_HIGH := .44
 ## Everything of a cast that belongs to the rod rather than to the angler.
 const OF_THE_ROD := ['phase', 'timer', 'target', 'start', 'bob', 'index', 'power', 'bail_open', 'stance', 'cast_from',
 	'cast_depth_m', 'spot_conditions', '_spot_place', '_cast_bait', '_cast_spotted', '_cast_rig', '_managed_cast',
-	'_free_bait', '_cast_loadout', 'rig', 'bait', 'minnow_equipped', 'alarm', 'drops']
+	'_free_bait', '_cast_loadout', 'rig', 'bait', 'minnow_equipped', 'alarm', 'drops', 'gathered']
 
 var game
 ## The slot of the rod in the hand, or -1 with empty hands.
@@ -76,6 +76,8 @@ func press(slot: int) -> void:
 	var f = game.f
 	if f.phase in ['charge', 'flight']: return
 	if f.phase == 'fight': return
+	# A lure is worked by hand: it comes in before the rod is put down.
+	if f.spin != null: f.cancel()
 	if slot != hand and laid(slot) and not in_reach(slot): return
 	if hand >= 0:
 		if f.phase in ['wait', 'bite']:
@@ -249,6 +251,7 @@ func tick(dt: float) -> void:
 		if cast.tick(dt): game.w.splash_burst(Vector3(cast.bob.x, game.w.swell_at(cast.bob.x, cast.bob.z), cast.bob.z), .18, .3)
 		var tug: float = cast.tug()
 		var gear = stands[slot].get_meta('gear')
+		gear.light_up(game.chemlight())
 		gear.update_gear(cast, dt)
 		_tell(slot, tug, dt)
 

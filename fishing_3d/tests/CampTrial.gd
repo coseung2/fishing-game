@@ -79,10 +79,15 @@ func run() -> void:
 	root.push_input(press, true)
 	await key(KEY_2)
 	check(camp.hand == 1 and g.gear.rod.visible, "2 takes out the second rod")
-	g.f.set_rig("lure")
+	g.f.set_rig("bottom")
 	check(await cast(0.0), "rod 2 is cast while 1 lies out")
 	await key(KEY_3)
 	check(camp.hand == 2 and camp.laid(1), "taking 3 lays 2 down by itself")
+	g.f.set_rig("lure")
+	check(await cast(.35) and g.f.spin != null, "a lure is thrown")
+	await key(KEY_3)
+	check(not camp.laid(2) and g.f.spin == null, "a lure is wound in, not left on a stand")
+	await key(KEY_3)
 	g.f.set_rig("float")
 	check(await cast(.35), "rod 3 is cast")
 	await key(KEY_3)
@@ -104,6 +109,19 @@ func run() -> void:
 		check(gear.line.visible and ends[0] < .05 and ends[1] < .05, "rod %d's line runs from its tip to its float: %.2f %.2f" % [a + 1, ends[0], ends[1]])
 		check(stand.global_position.y > .06, "stand %d is on dry ground" % (a + 1))
 		for b in a: check(stand.global_position.distance_to(camp.stands[b].global_position) >= camp.APART, "stands %d and %d are apart" % [a + 1, b + 1])
+
+	# After dark every rod out carries a chemical light on its tip and its
+	# float, the one in the hand too; by day none does.
+	var kept_minute: float = g.clock.minute
+	for hour in ['night', 'day']:
+		g.clock.start_outing(hour)
+		for i in 3: await process_frame
+		var lit: Array = []
+		for gear in [g.gear] + camp.stands.map(func(at): return at.get_meta('gear')):
+			lit.append(gear._tip_light.visible)
+			lit.append(gear._float_light.visible)
+		check(lit.size() == 8 and lit.all(func(on): return on == (hour == 'night')), 'the rods are lit by night only: %s %s' % [hour, lit])
+	g.clock.set_minute(kept_minute)
 
 	# Sitting: the feet stay, the eye comes down, a step gets up again.
 	var stood: Vector3 = g.p.position
@@ -173,7 +191,7 @@ func run() -> void:
 	g.p.position = Vector3(0, g.p.position.y, 24.5)
 	await steps(3)
 	await key(KEY_2)
-	check(camp.hand == 1 and g.f.phase == "wait" and g.f.rig == "lure", "rod 2 comes back with its lure")
+	check(camp.hand == 1 and g.f.phase == "wait" and g.f.rig == "bottom", "rod 2 comes back with its own rig")
 	check(camp.casts[2].kept.rig == "float", "rod 3 keeps its float")
 	await key(KEY_X)
 	check(g.f.alarm == "alarm" and camp.casts[2].kept.alarm == "wireless", "X fits the next one to the rod in the hand alone")

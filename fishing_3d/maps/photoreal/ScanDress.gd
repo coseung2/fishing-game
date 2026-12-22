@@ -17,8 +17,20 @@ extends RefCounted
 ##   seed 20261222, stand 77      the cover's two random streams
 ##   middle [0, 0]                the middle of the water, which bushes lean toward
 ##   span 150, stones 56          metres across that are covered; half the width with loose stones
+##   green 0                      how far grass and herbs are green yet rather than straw
+##   soil ffffff                  the bare soil's own colour over the scan's
+##   gravel_tint ffffff           the same for the pebble bank and its bars
+##   stony false                  the second scan is pebbles, for banks and bars alone
+##   flat 1                       how much the fallen leaves still curl
+##   shade 1                      how dark the ground is under the wood on the slopes
+##   soaked 1                     how light the ground is where the water has just been
+##   hill_look {uniform: value}   the hills' own (ForestHill.gdshader)
+##   under 0                      young growth between the hills' nearer trees
+##   leaves 1                     how much of the wood's leaf is down: 1 late October
+##   gravel 130                   tries at a loose stone per square metre of waterline
 ##   wood {seed 404, young 7719, reach 62, slope [x0, z0, x1, z1], turning {id: share}}
 ##   hills [name, edge, sink, trees to]   none
+##   far_turning {id: share}      which of the hills' trees have turned
 
 const GroundPatch := preload('res://maps/photoreal/GroundPatch.gd')
 const Trees := preload('res://maps/photoreal/ScanTrees.gd')
@@ -84,24 +96,28 @@ func colour(x: float, z: float) -> Color:
 	var forest := Color(.98, .86, .62) * mottle
 	var moss := smoothstep(.15, .85, noise.get_noise_2d(x * .7 + 50.0, z * .7 + 8.0))
 	forest = forest.lerp(Color(.72, .80, .46), moss * .5)
+	if rows.has('soil'): forest *= Color(rows.soil)
 	var up := smoothstep(20.0, 34.0, d + wob * 3.0)
-	forest = forest.lerp(Color(.55, .43, .27) * mottle, up * .95)
+	forest = forest.lerp(Color(.55, .43, .27) * mottle, up * .95 * float(rows.get('shade', 1.0)))
 	# Under the wood on the far slopes hardly any sun reaches the ground.
-	forest = forest.lerp(Color(.21, .20, .11) * mottle, smoothstep(25.0, 38.0, d + wob * 4.0) * .95)
+	forest = forest.lerp(Color(.21, .20, .11) * mottle, smoothstep(25.0, 38.0, d + wob * 4.0) * .95 * float(rows.get('shade', 1.0)))
 	var path := 1.0 - smoothstep(.7, 1.9, absf(float(place.trail(x, z, d)) + wob * .7))
 	# Litter creeps over its sides in tongues and lies about on it.
 	var strewn := noise.get_noise_2d(x * 5.3 + 11.0, z * 5.3 - 47.0) * .75 + noise.get_noise_2d(x * 11.0 - 7.0, z * 11.0 + 5.0) * .45
 	path = clampf(path * (.86 + strewn * .9) - (1.0 - path) * maxf(-strewn, 0.0) * .8, 0.0, 1.0)
 	var trail := Color(.80, .80, .78) * mottle
+	if rows.get('stony', false): trail *= Color(rows.get('soil', 'ffffff'))
 	# Pebble bank: dry at the top, damp dark, a saturated wet film at the
 	# waterline and a darker bed below it.
-	var bank := 1.0 - smoothstep(1.1, 2.7, d + wob * 1.0)
+	var bank := maxf(1.0 - smoothstep(1.1, 2.7, d + wob * 1.0), place.open_gravel(x, z))
 	var dry := Color(.84, .80, .72) * mottle
+	if rows.has('gravel_tint'): dry *= Color(rows.gravel_tint)
 	var damp := 1.0 - smoothstep(.6, 2.2, d)
 	var wet := 1.0 - smoothstep(-.15, .42, d)
 	var k := lerpf(1.25, 1.18, damp) * lerpf(1.0, .80, wet)
 	# Darkens only with depth: one vertex to the metre, a steep bank would
 	# carry the bed's colour up out of the water.
+	k *= lerpf(1.0, float(rows.get('soaked', 1.0)), smoothstep(-1.6, -.2, d) * (1.0 - smoothstep(.15, 1.3, d + wob * .8)))
 	if d < 0.0: k *= lerpf(.34, 1.0, smoothstep(-5.0, -.4, d))
 	var pebble := dry * k
 	# The bed: brown silt between the stones, and leaves that have sunk and
@@ -112,9 +128,12 @@ func colour(x: float, z: float) -> Color:
 	pebble = pebble.lerp(Color(.62, .45, .24) * mottle * k, sunk)
 	# Late October: the leaves have only begun to come down, and lie in drifts
 	# with bare soil between them.
-	var laid := lerpf(.38, 1.0, smoothstep(-.32, .30, noise.get_noise_2d(x * 3.1 - 20.0, z * 3.1 + 64.0) + .10 * n))
+	var laid := float(rows.get('leaves', 1.0)) * lerpf(.38, 1.0, smoothstep(-.32, .30, noise.get_noise_2d(x * 3.1 - 20.0, z * 3.1 + 64.0) + .10 * n))
 	var tint := forest.lerp(pebble, clampf(bank, 0.0, 1.0))
 	tint = tint.lerp(trail, path * (1.0 - clampf(bank, 0.0, 1.0)))
+	# Two scans only: where the second is pebbles, the first is the wood's soil
+	# and its paths alike.
+	if rows.get('stony', false): return Color(tint.r, tint.g, tint.b, clampf(1.0 - bank + sunk * .5, 0.0, 1.0))
 	return Color(tint.r, tint.g, tint.b, clampf(maxf((1.0 - maxf(bank, path)) * laid, sunk * .9), 0.0, 1.0))
 
 
@@ -152,7 +171,7 @@ func wood(groups: Array) -> void:
 			# The low forked scan is an old tree already at seven metres.
 			if id == 'broad_b': tall = minf(tall, 6.8)
 			var wide := lerpf(.9, 1.18, fposmod(own * 7.31, 1.0))
-			poses[id].append(Transform3D(Basis(t.basis.get_rotation_quaternion()).scaled(Vector3(wide, 1, wide) * tall), t.origin + Vector3.UP * .22))
+			poses[id].append(Transform3D(Basis(t.basis.get_rotation_quaternion()).scaled(Vector3(wide, 1, wide) * tall), t.origin + Vector3.UP * (.22 - place.sunk_foot(t.origin.x, t.origin.z))))
 	_grow(poses, stand, own_rows)
 	if soil != null:
 		for id in poses:
@@ -191,7 +210,7 @@ func _grow(poses: Dictionary, stand: FastNoiseLite, own_rows: Dictionary) -> voi
 		var tall := lerpf(.9, 3.1, roll * roll) * (1.0 if d > 3.5 else .7)
 		var id := 'broad_a' if pick < .62 or beside else ('broad_b' if pick < .72 or d < 7.0 else ('fir_b' if pick < .88 else 'pine_b'))
 		var broad := lerpf(1.15, 1.9, fposmod(pick * 7.0, 1.0)) if id.begins_with('broad') else 1.1
-		poses[id].append(Transform3D(Basis(Vector3.UP, spun).scaled(Vector3(broad, 1, broad) * tall), Vector3(x, place.height(x, z) - .05, z)))
+		poses[id].append(Transform3D(Basis(Vector3.UP, spun).scaled(Vector3(broad, 1, broad) * tall), Vector3(x, place.height(x, z) - .05 - place.sunk_foot(x, z), z)))
 	# Round the far water they lean out over it, so the bank is leaves down to
 	# the waterline, with gaps to stand and cast from.
 	for i in 5200:
@@ -210,9 +229,9 @@ func _grow(poses: Dictionary, stand: FastNoiseLite, own_rows: Dictionary) -> voi
 		var id := 'broad_a' if pick < .8 else ('broad_b' if pick < .92 or wet else 'fir_b')
 		var broad := lerpf(1.3, 2.0, fposmod(pick * 7.0, 1.0)) if id != 'fir_b' else 1.1
 		# Toward the light over the water.
-		var out := Vector3(middle.x - x, 0, middle.y - z).normalized()
+		var out: Vector3 = place.toward_water(x, z)
 		var lean := Basis(out.cross(Vector3.UP).normalized(), -.28 if wet else -.06)
-		poses[id].append(Transform3D(lean * Basis(Vector3.UP, spun).scaled(Vector3(broad, 1, broad) * tall), Vector3(x, place.height(x, z) - .12, z)))
+		poses[id].append(Transform3D(lean * Basis(Vector3.UP, spun).scaled(Vector3(broad, 1, broad) * tall), Vector3(x, place.height(x, z) - .12 - place.sunk_foot(x, z), z)))
 	# Saplings and brush all up the far slope, over what was bare ground.
 	var slope: Array = own_rows.get('slope', [])
 	if slope.is_empty(): return
@@ -226,7 +245,7 @@ func _grow(poses: Dictionary, stand: FastNoiseLite, own_rows: Dictionary) -> voi
 		if d < 11.0 or d > 46.0 or roll > .30: continue
 		var id := 'broad_a' if pick < .66 else ('broad_b' if pick < .80 else 'fir_b')
 		var wide := lerpf(1.2, 1.9, fposmod(pick * 9.0, 1.0)) if id != 'fir_b' else 1.15
-		poses[id].append(Transform3D(Basis(Vector3.UP, spun).scaled(Vector3(wide, 1, wide) * lerpf(1.6, 4.6, roll * 3.3)), Vector3(x, place.height(x, z) - .15, z)))
+		poses[id].append(Transform3D(Basis(Vector3.UP, spun).scaled(Vector3(wide, 1, wide) * lerpf(1.6, 4.6, roll * 3.3)), Vector3(x, place.height(x, z) - .15 - place.sunk_foot(x, z), z)))
 
 
 # --- What grows and lies under it ----------------------------------------------
@@ -257,6 +276,7 @@ func cover() -> void:
 	stand.frequency = .085
 	for id in ['weed_plantain', 'weed_clover', 'weed_dandelion', 'weed_sorrel', 'weed_nettle', 'weed_sedge', 'weed_stems', 'weed_moss',
 			'bank', 'grass', 'meadow', 'fern', 'shrub', 'herb', 'dock', 'branch', 'litter']: _sets[id] = []
+	_green(float(rows.get('green', 0.0)))
 	_sow(stand)
 	if soil != null: _plant_feet()
 	for row in [['grass', 'bank', 17.0, 115.0], ['grass', 'grass', 15.0, 105.0], ['meadow', 'meadow', 17.0, 90.0], ['fern', 'fern', 20.0, 85.0],
@@ -264,6 +284,9 @@ func cover() -> void:
 		_spread(row[0], _sets[row[1]], row[2], row[3], row.size() > 4)
 	# Leaves and weeds take their height from the relief ground's own map;
 	# without it they would hang in the air, so they are left out.
+	var down := float(rows.get('leaves', 1.0))
+	if down < 1.0: _sets.litter = range(int(_sets.litter.size() * down)).map(func(i: int) -> Transform3D: return _sets.litter[int(i / down)])
+	if rows.has('flat'): _sets.litter = _sets.litter.map(func(t: Transform3D) -> Transform3D: return t.scaled_local(Vector3(1, float(rows.flat), 1) * lerpf(.5, 1.12, fposmod(sin(t.origin.x * 41.3 + t.origin.z * 17.9) * 4375.5, 1.0))))
 	if soil != null:
 		_spread('litter', _sets.litter, 9.0, 30.0, true)
 		soil.dress(Cover.skin(place, 'litter'))
@@ -277,6 +300,17 @@ func cover() -> void:
 	_deadwood()
 	_boulders()
 	_sets.clear()
+
+
+## Sets how green the standing growth is. The skins outlive a place, so one
+## without the row puts them back to what they were.
+func _green(share: float) -> void:
+	for id in ['grass', 'meadow', 'fern', 'shrub', 'herb', 'dock']:
+		var skin: ShaderMaterial = Cover.skin(place, id)
+		var piece: Dictionary = Cover.PIECES[id]
+		skin.set_shader_parameter('season', float(piece.get('season', .45)) * (1.0 - share))
+		skin.set_shader_parameter('tint_a', Color(piece.tint[0]).lerp(Color('b9cf86'), share))
+		skin.set_shader_parameter('tint_b', Color(piece.tint[1]).lerp(Color('8fae62'), share))
 
 
 func _sow(stand: FastNoiseLite) -> void:
@@ -314,6 +348,9 @@ func _sow(stand: FastNoiseLite) -> void:
 			# Twigs shed by the trees over them.
 			if d > 1.6 and _rng.randf() < (.10 if trail < 1.4 else .34): _put('branch', x + _rng.randf_range(-.4, .4), z, _rng.randf_range(.12, .42), -.045)
 			if trail < 1.0 + size * .5: continue
+			# Floods keep a gravel bar nearly bare.
+			var bare: float = place.open_gravel(x, z)
+			if bare > 0.0 and _rng.randf() < bare * .9: continue
 			var lush := stand.get_noise_2d(x, z)
 			# Low weeds between the grasses, in drifts of their own kind, and
 			# moss where the wood keeps the ground damp.
@@ -384,19 +421,21 @@ func _stone(darker := .25) -> Color:
 func _stone_spots(stand: FastNoiseLite) -> Array:
 	var spots := []
 	var half := int(rows.get('stones', 56))
+	var gravel := float(rows.get('gravel', 130.0))
 	for j in range(-half, half):
 		for i in range(-half, half):
 			var d0: float = place.shore(i + .5 + middle.x, j + .5 + middle.y)
 			if d0 < -4.5 or d0 > 13.0: continue
 			var patchy := clampf(1.0 + stand.get_noise_2d(i * 3.1 + 40.0, j * 3.1) * 2.2, .35, 1.9)
 			# Only as many tries as the likeliest spot in this square needs.
-			var most := 1.0 if d0 < 3.9 else (.11 if d0 < 8.9 else .013)
-			for k in int(ceilf(130.0 * patchy * most)):
+			var bar: float = place.open_gravel(i + .5 + middle.x, j + .5 + middle.y) * .10
+			var most := maxf(1.0 if d0 < 3.9 else (.11 if d0 < 8.9 else .013), bar)
+			for k in int(ceilf(gravel * patchy * most)):
 				var x := i + _rng.randf() + middle.x
 				var z := j + _rng.randf() + middle.y
 				var d := d0 if d0 > 8.0 or d0 < -3.0 else float(place.shore(x, z))
 				var trail := absf(float(place.trail(x, z, d)))
-				var bank := smoothstep(-3.6, -.4, d) * (1.0 - smoothstep(.9, 2.3, d))
+				var bank := maxf(smoothstep(-3.6, -.4, d) * (1.0 - smoothstep(.9, 2.3, d)), bar)
 				var chance := maxf(maxf(bank, .10 * (1.0 - smoothstep(.9, 1.6, trail))), .012)
 				if _rng.randf() * most > chance or place.yard(x, z) < .12: continue
 				var size := minf(.036 * pow(maxf(_rng.randf(), .002), -.5), lerpf(.12, .32, bank))
@@ -445,6 +484,7 @@ func _boulders() -> void:
 			var q := at + Vector3(_rng.randfn(0.0, 1.0), 0, _rng.randfn(0.0, 1.0)).normalized() * _rng.randf_range(1.1, 2.6)
 			if not place.kit_clear(q.x, q.z, 1.0): continue
 			_bed(stones, ['moss_b', 'grey_b', 'moss_b'][k % 3], q.x, q.z, _rng.randf_range(.28, .7), .22)
+	for s: Array in place.set_boulders(): _bed(stones, s[0], s[1], s[2], s[3], s[4])
 	for i in 34:
 		var at: Vector3 = place.round_shore(_rng.randf() * TAU, _rng.randf_range(8.0, 26.0))
 		if place.kit_clear(at.x, at.z, 2.0) and not place.kit_path(at.x, at.z): _bed(stones, ['moss_a', 'moss_b', 'grey_b'][i % 3], at.x, at.z, _rng.randf_range(.35, .8), .3)

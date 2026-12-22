@@ -4,6 +4,9 @@ extends SceneTree
 ## Real input dispatch and stock physics through splash; named fixture poses are not a route test.
 
 const LAKE := preload("res://Lake.tscn")
+const BiteModel := preload("res://scripts/fishing/BiteModel.gd")
+const Rigs := preload("res://scripts/fishing/Rigs.gd")
+const Styles := preload("res://scripts/fishing/Styles.gd")
 const DT := 1.0 / 60.0
 const RNG_PROBE := 92146
 var lake: Node
@@ -61,13 +64,28 @@ func await_splash() -> void:
 	lake.set_physics_process(false)
 	lake.hud._process(0.0)
 
-func accepted_cast(ticks: int, table: Array, description: String) -> float:
+## The pool this cast draws from: place weights, the bait, the spot it landed
+## in and the rig on the line (Angling._species_pool's own conditions).
+func expected_pool(kind: String) -> Array:
+	var f = lake.f
+	var conditions: Dictionary = f.bite_conditions.duplicate()
+	conditions.merge(f.spot_conditions, true)
+	conditions.merge(Rigs.conditions(f.rig), true)
+	if conditions.get("spot", "") == "shallows": conditions.erase("column")
+	var style := Styles.condition(str(lake.w.get("place_id")), conditions)
+	if not style.is_empty(): conditions["style"] = style
+	return BiteModel.pool(BiteModel.odds(f.catalog, f.species_weights, kind, conditions, f._bite_traits))
+
+
+func accepted_cast(ticks: int, kind: String, description: String) -> float:
+	cast(ticks)
+	# The dock cast reads its spot now, so the draw follows the pool it landed in.
+	var pool: Array = expected_pool(kind)
 	seed(RNG_PROBE)
 	var expected_wait := randf_range(2.6, 5.5)
-	var expected_index: int = table.pick_random()
+	var expected_index: int = pool.pick_random()
 	var following_draw := randf()
 	seed(RNG_PROBE)
-	cast(ticks)
 	check(lake.f.phase == "flight" and hidden(), description + ": no depth in flight")
 	await await_splash()
 	var target: Vector3 = lake.f.target
@@ -102,9 +120,7 @@ func exercise() -> void:
 	enter()
 	check(lake.screen == "play" and lake.f.phase == "idle" and hidden(), "no cast/depth on entry")
 	tap(KEY_V)
-	var worm := tickets("worm")
-	var shrimp := tickets("shrimp")
-	await accepted_cast(36, worm, "stock intro stance")
+	await accepted_cast(36, "worm", "stock intro stance")
 	var text_before := caption.text
 	tap(KEY_ESCAPE)
 	check(lake.screen == "pause" and hidden(), "pause hides measurement")
@@ -133,13 +149,13 @@ func exercise() -> void:
 	check(lake.hud.is_visible_in_tree() and not bait_toast.is_empty() and bait_toast != previous_toast
 		and bait_expiry > 0.0 and not lake.message.is_visible_in_tree(),
 		"B schedules a HUD toast without showing its backing Label")
-	var shallow: float = await accepted_cast(1, shrimp, "dock reset short cast")
+	var shallow: float = await accepted_cast(1, "shrimp", "dock reset short cast")
 	check(lake.f.phase == "wait" and caption.is_visible_in_tree() and lake.message.text == bait_toast
 		and lake.expire > 0.0 and lake.expire < bait_expiry and not lake.message.is_visible_in_tree(),
 		"quick cast reaches WAIT before the bait toast expires, but its Label remains hidden")
 	tap(KEY_Q)
 	tap(KEY_R)
-	var deep: float = await accepted_cast(81, shrimp, "dock reset full cast")
+	var deep: float = await accepted_cast(81, "shrimp", "dock reset full cast")
 	check(shallow > 3.0 and shallow < 4.0 and deep > 6.0 and deep < 7.0,
 		"the exact centerline bed gives a distinct near/deep estimate")
 	tap(KEY_Q)

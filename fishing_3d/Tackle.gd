@@ -4,7 +4,14 @@ var pieces=[]
 var rod=Node3D.new()
 var bob=Node3D.new()
 var _lying:=0.0
+const Chemlight := preload('res://assets/Chemlight.gd')
+const FLOAT_TOP := 0.203 + .017
+var _tip_light: Node3D
+var _float_light: Node3D
+var _dark := 0.0
 var float_finish: ShaderMaterial
+var _float: MeshInstance3D
+var lure := preload('res://assets/SpinnerLure.gd').new()
 var tip: Marker3D = Marker3D.new()
 var line=MeshInstance3D.new()
 var straight_line:=CylinderMesh.new()
@@ -147,6 +154,16 @@ func setup(w,cam,bare:=false):
 	var float_body := preload('res://assets/StrikeFloat.gd').build()
 	bob.add_child(float_body)
 	float_finish = float_body.material_override
+	_float = float_body
+	bob.add_child(lure)
+	lure.hide()
+	# For the dark: one on the rod's last hand's breadth, one on the float.
+	_tip_light = Chemlight.build(true)
+	pieces[11].add_child(_tip_light)
+	_tip_light.position = Vector3(0, .066, .0072)
+	_float_light = Chemlight.build(false)
+	float_body.add_child(_float_light)
+	_float_light.position = Vector3(0, FLOAT_TOP, 0)
 	straight_line.radial_segments=CAST_LINE_SIDES
 	straight_line.rings=0
 	line.mesh=straight_line
@@ -163,6 +180,13 @@ func setup(w,cam,bare:=false):
 	thread.layers = 2
 	thread.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rod.add_child(thread)
+
+## How dark it is, 0 by day to 1 at night: the chemical lights go on with it.
+func light_up(dark: float) -> void:
+	if dark == _dark: return
+	_dark = dark
+	_tip_light.shine(dark)
+	_float_light.shine(dark)
 
 func _drop_hidden_charge() -> void:
 	# Lake cancels a held charge before hiding the rod on pause/focus loss.
@@ -271,6 +295,21 @@ func update_gear(f, dt := 0.0):
 		var dropping:=_dropping(f)
 		var tug:=LaidCast.tug_at(f.phase,f.timer,dropping)
 		if dt>0.0: nod=lerpf(nod,(-.02 if dropping else AT_REST)+tug*.34,1.0-exp(-dt*28.0))
+		var spin = f.get('spin')
+		if spin != null and f.phase == 'wait':
+			# The water's pull on a lure being wound, its blade's throb, a twitch.
+			var pull_: float = (.13 + .012 * sin(spin.turned * 1.3)) if spin.winding else .03
+			# The rod swept up and back with the lure on it.
+			rod.rotation.x += spin.drawn * .62
+			pull_ += spin.drawn * .30 + spin.tapped() * .38
+			nod = lerpf(nod, pull_, 1.0 - exp(-dt * (40.0 if spin.knocked < .4 else 16.0))) if dt > 0.0 else pull_
+			if dt > 0.0 and spin.winding: reel.wind(dt)
+		elif spin != null and f.phase == 'bite':
+			# It has it: the tip is hauled down and the crank all but stops.
+			rod.rotation.x += spin.drawn * .62
+			var hauled := .56 + .07 * sin(f.timer * 37.0)
+			nod = lerpf(nod, hauled, 1.0 - exp(-dt * 34.0)) if dt > 0.0 else hauled
+			if dt > 0.0 and f.held: reel.wind(dt * .22)
 		bend=_no_further(nod,f.bob)
 	if f.phase=='flight':
 		cast_heading=((f.target-f.start)*Vector3(1,0,1)).normalized()
@@ -307,6 +346,11 @@ func update_gear(f, dt := 0.0):
 		var surface: float = world.swell_at(f.bob.x, f.bob.z)
 		# Only the render anchor rides the swell; bite timing stays in Angling.
 		if f.phase == 'flight': surface *= smoothstep(.88, 1.0, travel)
+		var spin = f.get('spin')
+		var spun: bool = spin != null or (f.phase in ['flight', 'fight'] and f.get('rig') == 'lure')
+		_float.visible = not spun
+		lure.visible = spun and f.phase != 'fight'
+		if spun: lure.swim(spin.heading if spin != null else (f.target - f.start), spin.turned if spin != null else f.timer * 30.0, spin.life if spin != null else .3)
 		out.y += surface
 		bob.global_position = out
 		float_finish.set_shader_parameter('water_height', surface)
@@ -434,6 +478,7 @@ func _draw_up(f, dt: float) -> void:
 		var limit: float = _limit(f)
 		loose = 1.0 - smoothstep(FightModel.SLACK_THRESHOLD * .6, FightModel.SLACK_THRESHOLD * 1.9, f.state.tension)
 		strain = smoothstep(.80, 1.0, f.state.tension / limit)
+	elif f.get('spin') != null and f.phase == 'wait': loose = .10 if f.spin.winding or f.spin.drawn > .15 else .45
 	elif f.phase in ['wait', 'bite']:
 		# A fish going away draws it tight; one coming in lets it all fall.
 		if _dropping(f): loose = 1.5

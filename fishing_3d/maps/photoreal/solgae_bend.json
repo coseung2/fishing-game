@@ -1,34 +1,203 @@
 {
   "place": "solgae_bend",
-  "ground": {"main": "forest_leaves_02", "alt": "dry_river_pebbles", "uv": 0.3, "alt_uv": 0.72, "saturation": 0.66, "gain": 1.16, "alt_gain": 1.32},
+  "dress": {
+    "seed": 20261223,
+    "span": 172,
+    "stones": 78,
+    "gravel": 95,
+    "wood": {
+      "reach": 80,
+      "slope": [
+        -96,
+        -96,
+        96,
+        96
+      ],
+      "turning": {
+        "broad_a": 0.07,
+        "broad_b": 0.1,
+        "fir_b": 0.0
+      }
+    },
+    "hills": [
+      "sanbit_hills",
+      100.0,
+      0.0,
+      480.0
+    ],
+    "leaves": 0.85,
+    "far_turning": {
+      "broad_a": 0.1,
+      "broad_b": 0.12
+    },
+    "green": 0.7,
+    "soil": "5f7c98",
+    "gravel_tint": "b2bccb",
+    "stony": true,
+    "flat": 0.42,
+    "shade": 0.2,
+    "soaked": 0.5,
+    "under": 0.6,
+    "hill_look": {
+      "crisp": 0.3,
+      "turned": [
+        0.21,
+        0.21,
+        0.085
+      ],
+      "ground": [
+        0.2,
+        0.24,
+        0.13
+      ]
+    }
+  },
+  "ground": {
+    "main": "forest_leaves_02",
+    "alt": "dry_river_pebbles",
+    "uv": 0.43,
+    "alt_uv": 0.62,
+    "saturation": 0.3,
+    "gain": 1.18,
+    "alt_gain": 1.15
+  },
   "stone": "mossy_rock",
   "rock": "mossy_rock",
   "rock_variety": 7,
-  "trees": {"set": "impostor", "models": ["pine_sapling_medium", "island_tree_02", "fir_tree_01", "island_tree_01"]},
+  "trees": {
+    "set": "impostor",
+    "models": [
+      "pine_sapling_medium",
+      "island_tree_02",
+      "fir_tree_01",
+      "island_tree_01"
+    ]
+  },
   "paint": {
-    "aa947a": {"scan": "weathered_brown_planks", "scale": 0.45, "tint": 0.5, "rough": 0.88},
-    "404541": {"scan": "old_wood_floor", "scale": 0.5, "tint": 0.28, "rough": 0.88},
-    "c7ad70": {"scan": "wood_peeling_paint_weathered", "scale": 1.0, "detail_only": true, "rough": 0.86},
-    "704d3b": {"scan": "weathered_brown_planks", "scale": 0.42, "tint": 0.3, "rough": 0.86}
+    "aa947a": {
+      "scan": "weathered_brown_planks",
+      "scale": 0.45,
+      "tint": 0.5,
+      "rough": 0.88
+    },
+    "404541": {
+      "scan": "old_wood_floor",
+      "scale": 0.5,
+      "tint": 0.28,
+      "rough": 0.88
+    },
+    "c7ad70": {
+      "scan": "wood_peeling_paint_weathered",
+      "scale": 1.0,
+      "detail_only": true,
+      "rough": 0.86
+    },
+    "704d3b": {
+      "scan": "weathered_brown_planks",
+      "scale": 0.42,
+      "tint": 0.3,
+      "rough": 0.86
+    }
   },
   "kit": {
     "seed": 4707031,
-    "wet_rim": 0.3,
-    "caustics": 0.6,
+    "wet_rim": 0.2,
+    "caustics": 0.5,
     "swash": 0.025,
-    "cover": [["reeds", -0.8, 0.6, 110, 0.5, 0.9], ["reeds_b", -0.6, 0.8, 90, 0.5, 0.85], ["tussock", 0.8, 4.0, 150, 0.7, 1.1],
-              ["fern", 5.0, 14.0, 120, 0.8, 1.3], ["grass", 1.4, 4.0, 100, 0.9, 1.4]],
-    "rocks": {"count": 10, "pieces": ["boulder_moss", "boulder_wet", "slab_moss"], "d": [-0.8, 1.0], "tall": [0.8, 1.7]},
-    "wood": [["log", 7, 5.0, 14.0, 0.8, 1.1, false], ["stump", 6, 5.0, 14.0, 1.0, 1.5, false],
-             ["pine", 10, 7.0, 18.0, 9, 14, true], ["oak", 6, 10.0, 22.0, 10, 14, true]],
+    "cover": [
+      [
+        "reeds",
+        -0.35,
+        0.7,
+        70,
+        0.4,
+        0.8
+      ],
+      [
+        "tussock",
+        0.6,
+        3.4,
+        170,
+        0.7,
+        1.1
+      ]
+    ],
+    "rocks": {
+      "count": 0,
+      "pieces": [
+        "boulder_moss",
+        "boulder_wet",
+        "slab_moss"
+      ],
+      "d": [
+        -0.7,
+        0.9
+      ],
+      "tall": [
+        0.9,
+        1.9
+      ]
+    },
+    "wood": [
+      [
+        "log",
+        6,
+        1.0,
+        8.0,
+        0.8,
+        1.2,
+        false
+      ]
+    ],
     "cover_range": 120
   },
   "air": {
-    "vfog": 0.0005, "haze": 0.56, "fill": 0.34, "contrast": 1.12, "saturation": 1.1, "exposure": 1.18,
-    "horizon": [0.46, 0.55, 0.64], "zenith": [0.10, 0.22, 0.44],
-    "cloud_light": [0.82, 0.84, 0.86], "cloud_dark": [0.22, 0.26, 0.32], "cover": [0.34, 0.74],
-    "reflect_far": [0.24, 0.27, 0.22], "reflect_near": [0.15, 0.20, 0.16],
-    "deep": [0.06, 0.135, 0.09], "shallow": [0.10, 0.20, 0.11],
-    "shore_fade": 1.6, "shore_foam": 0.22, "murk": 1.05
+    "vfog": 0.0,
+    "fog": 0.0034,
+    "haze": 0.05,
+    "fog_sky": 0.0,
+    "fill": 1.0,
+    "exposure": 1.78,
+    "contrast": 1.08,
+    "saturation": 1.1,
+    "sun_energy": 3.4,
+    "sun_scatter": 0.2,
+    "murk": 0.25,
+    "clarity": 1.35,
+    "shore_fade": 1.1,
+    "shore_foam": 0.08,
+    "hdri": "kloofendal_38d_partly_cloudy_puresky",
+    "hdri_yaw": 60.0,
+    "hdri_sun": [
+      34.0,
+      -14.0
+    ],
+    "agx": true,
+    "ambient_energy": 1.15,
+    "bounce": "a3a07e",
+    "bounce_share": 0.32,
+    "bounce_energy": 2.7,
+    "sky_energy": 1.1,
+    "deep": [
+      0.082,
+      0.1,
+      0.062
+    ],
+    "shallow": [
+      0.17,
+      0.17,
+      0.085
+    ],
+    "reflect_far": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "reflect_near": [
+      1.0,
+      1.0,
+      0.98
+    ],
+    "wave_strength": 0.55
   }
 }

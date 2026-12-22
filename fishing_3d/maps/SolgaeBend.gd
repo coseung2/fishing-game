@@ -1,356 +1,538 @@
 extends 'res://maps/MapBase.gd'
-## 솔개 물굽이: a broad, slow outside pool on a river bend. The bank curves
-## round the pool and a timber gangway runs out over the water to a small
-## fishing platform. Terrain shape, landing and sign come from the separate
-## PC excursion in PR #77, rebuilt here on the shared map base so it opens
-## from the place picker on every platform.
-const FRONT:=17.12
-const LANDING_TOP:=.58
-const DECK_END:=21.5
+## 솔개 강굽이: a stream winding down a wooded valley, waded and walked rather
+## than fished from one spot. Four bends each scour a pool under their outer
+## bank and lay a gravel bar inside; between them the water runs thin over
+## riffles that can be crossed. The path takes the short way over the necks,
+## so every pool is met from its bar, a cast away from where the fish lie.
+const StreamCourse := preload('res://maps/StreamCourse.gd')
+## Half the width of the built ground (ground(200, 1.0)).
+const GROUND_HALF := 100.0
+## How deep the angler can wade, in metres.
+const WADE := .42
 
-## The pool: an ellipse round (0, POOL_Z) with these half widths, its middle
-## swung sideways by bend(z); shore_at() counts SHORE_SCALE per ellipse
-## radius out from its edge.
-const POOL_Z:=-14.0
-const POOL_RX:=31.5
-const POOL_RZ:=39.0
-const SHORE_SCALE:=26.0
-## Half the width of the built ground (ground(160, 1.0)).
-const GROUND_HALF:=80.0
+## [x, z, half width, depth] from the head down. The deep ones lie at the
+## bends, the thin ones where the stream swings from one to the next.
+const COURSE := [[-86, -112, 5.0, .5], [-62, -100, 5.0, .5], [-38, -89, 5.0, .45], [-19, -74, 4.6, .32], [-3, -62, 6.2, 1.5], [14, -57, 4.8, .3],
+	[35, -51, 5.6, .8], [47, -35, 7.4, 2.7], [35, -18, 6.0, 1.0], [15, -11, 5.4, .26], [-6, -9, 5.0, .3],
+	[-28, -3, 5.6, .8], [-43, 13, 7.0, 2.2], [-32, 31, 6.0, .9], [-12, 37, 5.4, .28], [8, 36, 5.0, .26],
+	[31, 38, 5.8, .8], [45, 55, 7.8, 1.9], [37, 73, 6.4, .7], [22, 86, 5.4, .3], [0, 93, 5.2, .5], [-24, 104, 5.0, .4], [-44, 122, 5.0, .4]]
+const PATH := [Vector2(-20, 74), Vector2(-4, 68), Vector2(12, 60), Vector2(17, 50), Vector2(8, 42), Vector2(4, 33), Vector2(-2, 24), Vector2(-10, 14),
+	Vector2(-6, 4), Vector2(3, -4), Vector2(5, -15), Vector2(12, -26), Vector2(18, -36), Vector2(13, -46), Vector2(14, -57), Vector2(10, -68), Vector2(-4, -80)]
+## The spring pool: still water in the wood, joined to the stream by its lip.
+const SPRING := Vector2(-31, 50)
+const SPRING_R := 7.0
+## Where the bends are at their sharpest, the pool at the head, and the fords.
+const CLIFF := Vector2(47, -35)
+const UNDERCUT := Vector2(-43, 13)
+const BEACH := Vector2(45, 55)
+const HEAD_POOL := Vector2(-3, -62)
+const RIFFLES := [Vector2(14, -57), Vector2(15, -11), Vector2(-6, -9), Vector2(-12, 37), Vector2(8, 36), Vector2(25, 83)]
 
-static func bend(z:float)->float:
-	return 5.8*sin((z-25.0)*.05)
+var course = null
+var _shore_map := PackedFloat32Array()
+var _height_map := PackedFloat32Array()
+## The great stones standing in the stream: [x, z, size]. Fish lie behind them.
+var stones_in := []
 
-static func shore_at(q:Vector2)->float:
-	return (Vector2((q.x-bend(q.y))/POOL_RX,(q.y-POOL_Z)/POOL_RZ).length()-1.0)*SHORE_SCALE
 
-## The point at angle a round the pool (0 straight downstream along +z) and
-## shore distance d out from its edge, so that shore_at() gives back d.
-static func pool_point(a:float,d:float)->Vector2:
-	var k:=1.0+d/SHORE_SCALE
-	var z:=POOL_Z+POOL_RZ*k*cos(a)
-	return Vector2(bend(z)+POOL_RX*k*sin(a),z)
+## The course and the ground's shape; everything that asks for shore() or
+## height() may come before the place is built.
+func _ready_shape() -> void:
+	if course != null: return
+	noise.seed = 4707
+	noise.frequency = .05
+	course = StreamCourse.new(COURSE, PATH)
+	var row: int = StreamCourse.ROW
+	_shore_map.resize(row * row)
+	_height_map.resize(row * row)
+	for j in row:
+		for i in row:
+			var formed := _form(i - StreamCourse.HALF, j - StreamCourse.HALF)
+			_shore_map[j * row + i] = formed.x
+			_height_map[j * row + i] = formed.y
 
-static func land_height(q:Vector2)->float:
-	var d:=shore_at(q)
-	if d<0.0:
-		# A continuous grade into a broad 4 m pool.
-		return -minf(4.06,-d*(.43+.44*smoothstep(0.0,4.0,-d)))
-	var ridge:=maxf(0.0,d-7.5)
-	var undulate:=.20*sin(q.x*.22+q.y*.12)+.37*cos(q.y*.16-q.x*.13)
-	var h:=minf(d*.19,1.18)+ridge*(.19+.064*sin(q.x*.079))
-	h+=ridge*ridge*.0017+undulate*smoothstep(3.0,11.0,d)
-	if q.y>=27.0:
-		# The dry approach meets the gangway at the same floor height.
-		var path:=(1.0-smoothstep(1.25,3.80,absf(q.x)))*smoothstep(27.0,29.0,q.y)
-		var footing:=LANDING_TOP-.075*(1.0-smoothstep(29.0,31.0,q.y))
-		h=lerpf(h,footing,path)
-	return h
 
-func shore(x,z):
-	return shore_at(Vector2(x,z))
-func height(x,z):
-	return land_height(Vector2(x,z))
-func ground_color(x,z)->Color:
-	var q:=Vector2(x,z)
-	var d:=shore_at(q)
-	var c:=Color('66724c').lerp(Color('92836a'),1.0-smoothstep(.55,2.35,absf(x)) if z>20.0 else 0.0)
-	c=c.lerp(Color('76695b'),1.0-smoothstep(-2.0,.8,d))
-	c=c.lerp(Color('4d5d55'),smoothstep(8.0,27.0,d))
-	var mottle:=.92+.08*sin(x*.23+z*.31)*cos(z*.37-x*.145)
-	var out:=c.lerp(Color.WHITE,.12)*mottle
-	# Alpha picks the second texture: gravel along the waterline.
-	out.a=smoothstep(-.6,1.6,absf(d)-.2)
-	if scanned:
-		# Photoreal tier: a broken 1.5-3 m pebble bar along the bank, a
-		# wet-dark band at the waterline and an olive-green leaf-litter tint
-		# up the slope; the web keeps its narrow band and olive ground.
-		var edge:=absf(d)+1.05*sin(x*.31+z*.27)*cos(z*.41-x*.23)+.55*noise.get_noise_2d(x*.6+5.0,z*.6-2.0)
-		out.a=smoothstep(-.14,.32,edge-1.85)
-		var n:=noise.get_noise_2d(x*3,z*3)
-		# Wet dark shore, then pale bare pebbles, then the olive leaf litter.
-		var wetc:=Color('4a463f')
-		var pebbles:=Color('c6bfae').lerp(Color('a8a294'),.5+.5*n)
-		var land:=Color('8b9d68').lerp(Color('758a58'),.5+.5*n)
-		var tint:=wetc.lerp(pebbles,smoothstep(-.35,.15,d))
-		tint=tint.lerp(land,smoothstep(1.6,3.8,d))
-		out=Color(tint.r,tint.g,tint.b,out.a)*mottle
+## The shore distance and the height at a grid point.
+func _form(x: int, z: int) -> Vector2:
+	var q: Array = course.at(x, z)
+	var outer: float = q[4]
+	var bend := absf(q[6])
+	var rough := noise.get_noise_2d(x * 2.6, z * 2.6)
+	var d: float = q[0] + rough * 1.55 + noise.get_noise_2d(x * 5.2 + 40.0, z * 5.2) * .85
+	var here := Vector2(x, z)
+	var h: float
+	if d < 0.0:
+		# The bed: the channel lies under the outer bank, the bar slopes in.
+		var t: float = q[1] / q[2]
+		var c := clampf(-q[6], -1.0, 1.0) * .45
+		var v := (t - c) / (1.0 - c) if t > c else (t - c) / (1.0 + c)
+		var deep: float = q[3] * (1.0 - minf(v * v, 1.0)) + .06 + rough * .05
+		h = -minf(maxf(deep, .05), -d * lerpf(.16, .95, outer))
+	else:
+		# Inside a bend a wide bar of gravel, outside a cut bank.
+		var inside := minf(d * .085, .62) + smoothstep(6.0, 13.0, d) * .75
+		var outside := minf(d * .62, 1.25) + smoothstep(2.0, 9.0, d) * .35
+		h = lerpf(inside, outside, clampf(lerpf(.5, outer, minf(bend * 1.6, 1.0)), 0.0, 1.0))
+		h += smoothstep(3.0, 11.0, d) * noise.get_noise_2d(x * 1.5 + 9.0, z * 1.5) * .8
+		# The rock face over the deepest pool, the high bank over the undercut.
+		if outer > .5:
+			# Low before the faces that stand there (BankFace), high behind them.
+			var cliff := _near(here, CLIFF, Vector2(8, 0), 17.0)
+			var cut := _near(here, UNDERCUT, Vector2(-7, 0), 14.0)
+			h = lerpf(h, minf(h, -.55), maxf(smoothstep(.25, .6, cliff) * (1.0 - smoothstep(1.4, 2.6, d)), smoothstep(.08, .35, cut) * (1.0 - smoothstep(1.4, 2.2, d))))
+			h += smoothstep(1.9, 5.2, d) * 9.6 * cliff
+			# Slumped low here, standing high there.
+			h += smoothstep(1.6, 3.0, d) * (1.1 + clampf(noise.get_noise_2d(x * 2.1 + 300.0, z * 2.1) * 2.4, -.85, .7)) * cut
+		# The valley's sides.
+		var out := pow(pow(absf(x), 3.2) + pow(absf(z) * .96, 3.2), .3125) + noise.get_noise_2d(x * .5, z * .5) * 9.0
+		h += maxf(0.0, d - 18.0) * .16 + smoothstep(8.0, 30.0, d) * maxf(0.0, out - 60.0) * .25
+	# The spring pool and its lip.
+	var still := here.distance_to(SPRING) - SPRING_R + rough * 1.1
+	var lip := Geometry2D.get_closest_point_to_segment(here, SPRING, Vector2(-30, 33))
+	still = minf(still, here.distance_to(lip) - 1.5 + rough * .4)
+	if still < 5.0:
+		var low := -minf(-still * .34, 1.15) if still < 0.0 else minf(still * .2, 1.0)
+		d = minf(d, still)
+		h = minf(h, low) if still < 0.0 else lerpf(low, h, smoothstep(0.0, 5.0, still)) if h > low else h
+	return Vector2(d, h)
+
+
+static func _near(here: Vector2, bend: Vector2, off: Vector2, reach: float) -> float:
+	return exp(-pow(here.distance_to(bend + off) / reach, 4.0))
+
+func _read(map: PackedFloat32Array, x: float, z: float) -> float:
+	var row: int = StreamCourse.ROW
+	var fx := clampf(x + StreamCourse.HALF, 0.0, row - 1.001)
+	var fz := clampf(z + StreamCourse.HALF, 0.0, row - 1.001)
+	var i := int(fz) * row + int(fx)
+	var u := fx - floorf(fx)
+	return lerpf(lerpf(map[i], map[i + 1], u), lerpf(map[i + row], map[i + row + 1], u), fz - floorf(fz))
+
+func shore(x, z):
+	if course == null: _ready_shape()
+	return _read(_shore_map, x, z)
+func height(x, z):
+	if course == null: _ready_shape()
+	return _read(_height_map, x, z)
+## The rock over the deepest pool and the hollowed bank under the oaks, from
+## the course: [name, kind, bend, height over the terrain's, seed].
+var cliff_face: MeshInstance3D
+func _edge(bend: Vector2, reach: float) -> Array:
+	var foot := []
+	var from: float = course.along(bend.x, bend.y)
+	var share: float = reach / course.length
+	for i in int(reach * 4.0) + 1:
+		var s := from - share + i / (reach * 4.0) * share * 2.0
+		var side := -signf(course.bends[int(s * (course.line.size() - 1))])
+		var mid: Vector2 = course.point(s)
+		var way: Vector2 = (course.point(s, side) - mid).normalized()
+		var off: float = course.half_width(s) - 2.0
+		while off < course.half_width(s) + 3.0 and shore(mid.x + way.x * off, mid.y + way.y * off) < -.15: off += .1
+		foot.append([mid + way * off, way])
+	# One smooth line, not every nick of the water's edge.
+	var out := []
+	for i in foot.size():
+		var p := Vector2.ZERO
+		var w := Vector2.ZERO
+		for k in range(-5, 6):
+			p += foot[clampi(i + k, 0, foot.size() - 1)][0]
+			w += foot[clampi(i + k, 0, foot.size() - 1)][1]
+		out.append([p / 11.0, w.normalized()])
 	return out
-func spawn()->Dictionary:
-	return {'position':Vector3(0,.62,18.4),'yaw':0.0,'pitch':-.12}
-func reset_point()->Dictionary:
+
+func _faces() -> void:
+	var BankFace := load('res://maps/photoreal/BankFace.gd')
+	for row in [['cliff', 'rock', CLIFF, 17.0, 4.6, 31], ['undercut', 'soil', UNDERCUT, 13.5, 2.6, 77]]:
+		var foot := _edge(row[2], row[3])
+		var high := PackedFloat32Array()
+		for i in foot.size():
+			# Up to the ground behind, and running out at both ends.
+			var p: Vector2 = foot[i][0] + foot[i][1] * (6.0 if row[1] == 'rock' else 3.0)
+			var end := smoothstep(0.0, .22, i / float(foot.size())) * (1.0 - smoothstep(.78, 1.0, i / float(foot.size())))
+			var up := float(height(p.x, p.y)) + .1
+			high.append(maxf(.25, up * lerpf(.35, 1.0, end)))
+		var face: MeshInstance3D = BankFace.build(self, row[0], row[1], foot, high, row[4], row[5])
+		var rocks := {}
+		if row[1] == 'rock':
+			cliff_face = face
+			rocks = BankFace.crag(foot, high, row[5])
+			for id: String in rocks: load('res://maps/photoreal/ScanCover.gd').spread(self, id, rocks[id], 60.0, 190.0, true, .5)
+		else:
+			BankFace.roots(self, row[0], foot, high, 170, 8)
+			_slump(foot, high)
+		if dress != null: _grow(BankFace.ledges(face, .13 if row[1] == 'soil' else .02), row[1], row[5])
+
+## What has come down off the hollow bank and lies at its foot: stones washed
+## out of the soil and broken branches.
+func _slump(foot: Array, high: PackedFloat32Array) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 505
+	var by := {'grey_b': [], 'moss_b': [], 'branch': []}
+	for i in 260:
+		# In heaps under the low places, thin between them.
+		var k := rng.randi_range(2, foot.size() - 3)
+		if rng.randf() > .25 + maxf(0.0, 1.7 - high[k]) * .9: continue
+		var at: Vector2 = foot[k][0] - foot[k][1] * rng.randf_range(-.5, .9)
+		var pick := rng.randf()
+		var id := 'grey_b' if pick < .4 else ('moss_b' if pick < .74 else 'branch')
+		var size := rng.randf_range(.18, .5) if id != 'branch' else rng.randf_range(.6, 1.0)
+		var y := maxf(float(height(at.x, at.y)), -.42) + rng.randf_range(-.1, .12)
+		by[id].append(Transform3D(Basis(Vector3(rng.randfn(), .3, rng.randfn()).normalized(), rng.randfn(0.0, .5)) * Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * size), Vector3(at.x, y, at.y)))
+	for id: String in by:
+		if not by[id].is_empty() and dress != null: load('res://maps/photoreal/ScanCover.gd').spread(self, id, by[id], 26.0, 120.0, true)
+
+## What roots on a face: tufts, ferns and low shrubs wherever a ledge or the
+## lip holds a little soil.
+func _grow(held_by: Array, kind: String, seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var by := {'grass': [], 'fern': [], 'shrub': []}
+	for held: Array in held_by:
+		var pick := rng.randf()
+		var id := 'grass' if pick < (.42 if kind == 'rock' else .8) else ('fern' if pick < (.7 if kind == 'rock' else .92) else 'shrub')
+		var size := rng.randf_range(.7, 1.25) * (.62 if id == 'shrub' else 1.0)
+		var up: Vector3 = Vector3.UP.lerp(held[1], .35).normalized()
+		var turned := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, rng.randf() * TAU)
+		by[id].append(Transform3D(turned.scaled(Vector3.ONE * size), held[0] - up * .03))
+	var Cover := load('res://maps/photoreal/ScanCover.gd')
+	for id: String in by:
+		if not by[id].is_empty(): Cover.spread(self, id, by[id], 16.0, 70.0, id != 'grass')
+
+func ground_color(x, z) -> Color:
+	if dress != null: return dress.colour(x, z)
+	var d: float = shore(x, z)
+	return Color('92836a').lerp(Color('66724c'), smoothstep(1.0, 4.0, d)).lerp(Color('4d5d55'), smoothstep(14.0, 30.0, d))
+
+func spawn() -> Dictionary:
+	return {'position': Vector3(35.0, height(35.0, 60.0) + .05, 60.0), 'yaw': 2.97, 'pitch': -.12}
+func reset_point() -> Dictionary:
 	return spawn()
-func cast_blocked(target:Vector3)->bool:
-	# Under the platform and gangway.
-	return absf(target.x)<2.5 and target.z>FRONT-.4
-func ambience()->Dictionary:
-	return {'birds':-19.0,'wind':-21.0,'shore':-12.0,'shore_stream':'res://maps/audio/lapping.ogg'}
+func cast_blocked(_target: Vector3) -> bool:
+	return false
+func ambience() -> Dictionary:
+	return {'birds': -19.0, 'wind': -22.0, 'shore': -13.0, 'shore_stream': 'res://maps/audio/riffle.ogg'}
+
 
 func build():
-	# Photoreal tier: the gangway and sign already take their wood and trim
-	# scans from the place's look.paint; binding the place lets the shared
-	# props use its paint keys and the prop scans for their flat metal too.
 	Props.bind_place(self)
 	_seed_construction(147070311)
-	set_wind(Vector2(-.6,.8),.35)
+	_ready_shape()
+	walk_radius = 74.0
+	wade = WADE
+	set_wind(Vector2(-.6, .8), .35)
 	terrain()
-	landing()
-	banks()
+	_set_stream_stones()
+	_set_riffle_stones()
+	_set_lies()
+	if scanned: _faces()
+	var spots := _tree_spots()
+	if dress != null:
+		dress.wood(spots)
+		waterside_kit()
+		dress.cover()
+		dress.turn(.12) # Early autumn: the water plants are green yet.
 	weather({
-		'horizon':Vector3(.86,.85,.80),'zenith':Vector3(.36,.50,.68),
-		'cloud_light':Vector3(1,.97,.92),'cloud_dark':Vector3(.66,.68,.72),'cover':Vector2(.34,.72),
-		'ambient':Color('d8d4c4'),'ambient_energy':.82,
-		'fog':.003,'fog_color':Color('bcc3bb'),'sun_scatter':.1,
-		'sun_angle':Vector3(-26,-38,0),'sun_color':Color('ffe2b8'),'sun_energy':1.12,
-		'deep':Vector3(.06,.12,.09),'shallow':Vector3(.11,.17,.12),
-		'reflect_far':Vector3(.84,.86,.80),'reflect_near':Vector3(.74,.80,.72),
-		'murk':1.1,'water_size':220.0,
-		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.05,'white':6.0,'bloom':.18,
+		'horizon': Vector3(.86, .85, .80), 'zenith': Vector3(.36, .50, .68),
+		'cloud_light': Vector3(1, .97, .92), 'cloud_dark': Vector3(.66, .68, .72), 'cover': Vector2(.34, .72),
+		'ambient': Color('d8d4c4'), 'ambient_energy': .82,
+		'fog': .003, 'fog_color': Color('bcc3bb'), 'sun_scatter': .1,
+		'sun_angle': Vector3(-26, -38, 0), 'sun_color': Color('ffe2b8'), 'sun_energy': 1.12,
+		'deep': Vector3(.06, .12, .09), 'shallow': Vector3(.11, .17, .12),
+		'reflect_far': Vector3(.84, .86, .80), 'reflect_near': Vector3(.74, .80, .72),
+		'murk': 1.1, 'water_size': 212.0,
+		'tonemap': Environment.TONE_MAPPER_FILMIC, 'exposure': 1.05, 'white': 6.0, 'bloom': .18,
 	})
-	# Low wooded hills beyond the bend.
-	ridges(Vector3(0,0,-14),150,-PI*.95,-PI*.05,26,'4a5a42',.55,120,3.0)
-	ridges(Vector3(0,0,-14),190,-PI*.8,-PI*.2,40,'5d6b5a',.5,120,9.0)
+	if scanned:
+		_run_water()
+		# As at Sanbit: a whole wood casts these shadows, leaves are cut out
+		# per pixel, and the stream has its own mirror.
+		_shadow_atlas = 4096
+		_view_msaa = Viewport.MSAA_2X
+		reflection.msaa_3d = Viewport.MSAA_2X
+		skies = preload('res://maps/photoreal/WeatherLook.gd').new()
+		for c in get_children():
+			if c is WorldEnvironment:
+				c.environment.ssr_enabled = false
+				skies.setup(self, c.environment)
 	life()
 	Props.release()
 
-## The bend's ground: leaf litter on the banks, rocky pebbles at the water.
+## One weather for sky, light, wind, water and rain (photoreal tier).
+var skies = null
+func hear(period: String, weather_id: String, _rod_tip := Vector3.INF) -> void:
+	if skies != null: skies.want(period, weather_id)
+
+
 func terrain():
-	noise.seed=4707
-	noise.frequency=.05
-	ground(160,1.0,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'),.27,.55,
-		[preload('res://nature/rocky_terrain_02Diffuse.webp'),preload('res://nature/rocky_terrain_02nor_gl.webp'),.35,1.4])
+	if scanned and dress == null: dress = preload('res://maps/photoreal/ScanDress.gd').new(self)
+	if dress != null and dress.lay(200, 'forest_leaves_02', 'dry_river_pebbles', .36, .62, Vector2(.07, .055)): return
+	ground(200, 1.0, preload('res://nature/forest_floorDiffuse.webp'), preload('res://nature/forest_floornor_gl.webp'), .27, .55,
+		[preload('res://nature/rocky_terrain_02Diffuse.webp'), preload('res://nature/rocky_terrain_02nor_gl.webp'), .35, 1.4])
 
-func _plank(pos:Vector3,size:Vector3,mat,collide:=false)->MeshInstance3D:
-	var geo:=BoxMesh.new()
-	geo.size=size
-	if collide: solid(pos,size)
-	return draw_mesh(self,geo,pos,mat)
 
-## The gangway and the cantilevered platform over the pool, with beams,
-## braces, a stance inlay and the trail sign at the bank.
-func landing():
-	var wood:Material
-	var trim:Material
-	if scanned:
-		# Photoreal tier: weathered 2K plank, painted trim and worn stance
-		# marks come from the place's paint keys (maps/photoreal/solgae_bend.json).
-		wood=paint('aa947a',.88)
-		trim=paint('404541',.86)
-	else:
-		var w:=StandardMaterial3D.new()
-		w.albedo_color=Color('aa947a')
-		w.albedo_texture=preload('res://nature/weathered_planksDiffuse.webp')
-		w.normal_enabled=true
-		w.normal_texture=preload('res://nature/weathered_planksnor_gl.webp')
-		w.uv1_triplanar=true
-		w.uv1_world_triplanar=true
-		w.uv1_scale=Vector3(.25,.26,.45)
-		w.roughness=.88
-		wood=w
-		var t:=StandardMaterial3D.new()
-		t.albedo_color=Color('404541')
-		t.roughness=.86
-		trim=t
-	_plank(Vector3(0,LANDING_TOP-.08,(31.0+DECK_END)*.5),Vector3(2.55,.16,31.0-DECK_END),wood,true)
-	_plank(Vector3(0,LANDING_TOP-.09,(FRONT+DECK_END)*.5),Vector3(4.48,.18,DECK_END-FRONT),wood,true)
-	for side in [-1.0,1.0]:
-		_plank(Vector3(side*1.91,.385,20.87),Vector3(.20,.14,7.15),trim)
-		_plank(Vector3(side*1.01,.24,25.35),Vector3(.21,1.92,.22),trim)
-		_plank(Vector3(side*1.01,.29,28.36),Vector3(.21,1.75,.22),trim)
-		_plank(Vector3(side*2.30,.85,20.6),Vector3(.23,.57,.23),trim,true)
-		# Piles down into the pool under the platform's front corners.
-		_plank(Vector3(side*2.05,-1.2,FRONT+.3),Vector3(.24,3.4,.24),trim)
-	var mark:Material
-	if scanned:
-		mark=paint('c7ad70',.9)
-	else:
-		var mk:=StandardMaterial3D.new()
-		mk.albedo_color=Color('c7ad70')
-		mk.roughness=.9
-		mark=mk
-	for z in [17.30,18.18]:
-		_plank(Vector3(0,LANDING_TOP+.001,z),Vector3(2.86,.002,.043),mark)
-	var post_at:=Vector2(-1.5,28.66)
-	var base:=land_height(post_at)-.09
-	_plank(Vector3(post_at.x,(base+2.48)*.5,post_at.y),Vector3(.10,2.48-base,.12),trim,true)
-	var board:=_plank(Vector3(-1.5,1.75,28.78),Vector3(.98,.41,.09),wood)
-	var caption:=Label3D.new()
-	caption.font=preload('res://Gowun.ttf')
-	caption.font_size=31
-	caption.pixel_size=.0037
-	caption.double_sided=false
-	caption.modulate=Color('fff1cd')
-	caption.outline_modulate=Color('243632')
-	caption.outline_size=6
-	caption.text='솔개 강굽이\n낚시 자리 ↓'
-	# Faces the trail; 8 cm off the board so the glyphs never z-fight.
-	caption.position=Vector3(0,0,.08)
-	board.add_child(caption)
-	float_dock_props()
+## The white water round every stone that breaks the stream: a cushion before
+## it, a line off each shoulder and a torn tail.
+func _breaks() -> Image:
+	const FINE := 5
+	var row: int = StreamCourse.ROW * FINE
+	var map := Image.create_empty(row, row, false, Image.FORMAT_L8)
+	for s: Array in stones_in + riffle_stones:
+		var v: Vector2 = course.current(s[0], s[1])
+		var speed := smoothstep(.18, .95, v.length())
+		# One wholly under only humps the water.
+		speed *= lerpf(.35, 1.0, smoothstep(-.12, .10, s[2] * .85 + float(height(s[0], s[1]))))
+		if speed < .05: continue
+		var way := v.normalized()
+		var r: float = maxf(s[2] * .95, .22)
+		var reach := int(r * 5.5 * FINE)
+		var middle := Vector2i(roundi((s[0] + StreamCourse.HALF + .5) * FINE), roundi((s[1] + StreamCourse.HALF + .5) * FINE))
+		for j in range(-reach, reach + 1):
+			for i in range(-reach, reach + 1):
+				var q := middle + Vector2i(i, j)
+				if q.x < 0 or q.y < 0 or q.x >= row or q.y >= row: continue
+				var off := Vector2(i, j) / (FINE * r)
+				var a := off.dot(way)
+				var b := absf(off.dot(way.orthogonal()))
+				var white := .85 * exp(-pow(a + 1.0, 2.0) / .10 - b * b / .7)
+				if a > -.7:
+					white = maxf(white, .9 * exp(-pow(b - 1.0 - maxf(a, 0.0) * .16, 2.0) / .045) * exp(-maxf(a, 0.0) / 1.9))
+					white = maxf(white, .95 * smoothstep(.6, 1.1, a) * exp(-b * b / .5) * exp(-maxf(a - 1.0, 0.0) / 1.5))
+				white *= speed
+				if white > map.get_pixelv(q).r: map.set_pixelv(q, Color(white, 0, 0))
+	return map
 
-## A bucket and a keepnet stand on the platform, as an angler left them.
-func float_dock_props():
-	prop('bucket',Vector3(-1.6,LANDING_TOP,19.6),.4)
-	prop('keep_net',Vector3(1.75,LANDING_TOP,19.9),-.6)
 
-## Mixed broadleaf woods on the banks, stones along the waterline, reeds in
-## the margins. All placement draws from a local stream.
-func banks():
-	var local:=RandomNumberGenerator.new()
-	local.seed=147070311
-	var trees:=[]
-	for i in 900:
-		var x:=local.randf_range(-78.0,78.0)
-		var z:=local.randf_range(-80.0,70.0)
-		var d:=shore_at(Vector2(x,z))
-		if d<3.0 or (absf(x)<6.0 and z>14.0) or local.randf()>.45+.3*sin(z*.12+x*.18): continue
-		var y:=land_height(Vector2(x,z))
-		var h:=local.randf_range(7.0,15.0)
-		trees.append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3.ONE*h),Vector3(x,y-.35,z)))
-		if d<14.0: solid(Vector3(x,y+2.0,z),Vector3(.32,4,.32))
-	crowns(trees,Vector3(.72,.84,.74),[0,1,2,3],'5c4c3c')
-	var stones:=[]
-	for i in 260:
-		var x:=local.randf_range(-60.0,60.0)
-		var z:=local.randf_range(-62.0,40.0)
-		var d:=shore_at(Vector2(x,z))
-		if d<-1.2 or d>9.0 or (z>13.0 and absf(x)<4.5): continue
-		var h:=local.randf_range(.25,1.1)*(1.3 if d<1.5 else 1.0)
-		var b:=Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(h,.47*h,.82*h))
-		stones.append(Transform3D(b,Vector3(x,land_height(Vector2(x,z))+.02,z)))
-	boulders(stones,Color('8a8478'))
-	for i in MOSS_SETS:
-		var m:=_moss_set(i)
-		var at:=Vector3(m.x,0,m.y)
-		scenery('rock_moss_set_0%d'%(1+i%2),Vector3(at.x,land_height(Vector2(at.x,at.z))-.1,at.z),local.randf_range(2.2,3.6),local.randf()*TAU,110)
-	var margin:=[]
-	for i in 1800:
-		var x:=local.randf_range(-62.0,62.0)
-		var z:=local.randf_range(-64.0,40.0)
-		var d:=shore_at(Vector2(x,z))
-		if d<-1.4 or d>1.2 or (z>12.0 and absf(x)<5.0): continue
-		var p:=Vector3(x,land_height(Vector2(x,z)),z)
-		var pose:=Transform3D((Basis(Vector3.UP,local.randf()*TAU)*Basis(Vector3.RIGHT,local.randf()*.45)).scaled(Vector3.ONE*local.randf_range(.5,1.3)),p+Vector3(0,.2,0))
-		if scanned:
-			# WeedsJS banding: reeds stand in bankside colonies, not one belt.
-			var colony:=noise.get_noise_2d(x*.31+21,z*.31-9)+.35*sin(z*.57+x*.33)
-			if colony<-.02: continue
-		margin.append(pose)
-	if scanned: reeds(margin,'56663a','97925c',.03)
-	else: reeds(margin,'7d8748','c2b878')
-	var plants:=['fern_02','grass_medium_01','grass_medium_02','shrub_02','weed_plant_02']
-	for i in 60:
-		var x:=local.randf_range(-40.0,40.0)
-		var z:=local.randf_range(-50.0,40.0)
-		var d:=shore_at(Vector2(x,z))
-		if d<1.5 or d>10.0 or (z>13.0 and absf(x)<4.5): continue
-		var pspan:=local.randf_range(.6,1.4)
-		var prot:=local.randf()*TAU
-		# Photoreal tier thins these near-bank plants: _banks_extra() adds
-		# denser colonies and keeps the scene inside its instance budget.
-		if scanned and i%2!=0: continue
-		scenery(plants[i%plants.size()],Vector3(x,land_height(Vector2(x,z))-.06,z),pspan,prot,55)
-	if scanned:
-		_banks_extra()
-		# Real reed clumps, sedge and ferns among the colonies, mossy boulders
-		# at the waterline, deadwood and solid pines and oaks on the bank
-		# (maps/photoreal/solgae_bend.json).
-		waterside_kit()
+## The water's own ways: a map of where it runs and how fast, for the shader.
+func _run_water() -> void:
+	var row: int = StreamCourse.ROW
+	const FINE := 3
+	var map := Image.create_empty(row, row, false, Image.FORMAT_RGF)
+	for j in row:
+		for i in row:
+			var v: Vector2 = course.current(i - StreamCourse.HALF, j - StreamCourse.HALF)
+			map.set_pixel(i, j, Color(v.x, v.y, 0))
+	# It parts round every stone and lies slack behind it.
+	map.resize(row * FINE, row * FINE, Image.INTERPOLATE_BILINEAR)
+	for s: Array in stones_in + riffle_stones:
+		var u: Vector2 = course.current(s[0], s[1])
+		if u.length() < .05: continue
+		var r: float = maxf(s[2] * .95, .3)
+		var way := u.normalized()
+		var reach := int(r * 4.0 * FINE) + 1
+		var from := Vector2((s[0] + StreamCourse.HALF + .5) * FINE - .5, (s[1] + StreamCourse.HALF + .5) * FINE - .5)
+		for j in range(-reach, reach + 1):
+			for i in range(-reach, reach + 1):
+				var q := Vector2i(roundi(from.x) + i, roundi(from.y) + j)
+				if q.x < 0 or q.y < 0 or q.x >= row * FINE or q.y >= row * FINE: continue
+				var off := (Vector2(q) - from) / (FINE * r)
+				var far := maxf(off.length(), 1.0)
+				var n := off.normalized()
+				var c := map.get_pixelv(q)
+				var v := Vector2(c.r, c.g)
+				v += (v - n * 2.0 * v.dot(n)) / (far * far)
+				var a := off.dot(way)
+				if a > 0.0: v *= 1.0 - .75 * exp(-pow(off.dot(way.orthogonal()), 2.0) / .8) * exp(-a / 2.4)
+				map.set_pixelv(q, Color(v.x, v.y, 0))
+	var m: ShaderMaterial = water.material_override
+	# Its pools throw the wood back in torn slivers, as the lake's water does.
+	m.set_shader_parameter('lake', 1.2)
+	m.set_shader_parameter('run_map', ImageTexture.create_from_image(map))
+	m.set_shader_parameter('run_width', float(row))
+	m.set_shader_parameter('running', 1.0)
+	# Clear mountain water over brown stone: green only where it is deep.
+	m.set_shader_parameter('absorb', Vector3(.25, .185, .33))
+	m.set_shader_parameter('break_map', ImageTexture.create_from_image(_breaks()))
 
-## Photoreal tier waterside planting, banded by shore distance and depth as
-## WeedsJS does: shallow-water sedge, waterline reeds, then bank grass and
-## ferns up the slope. Each band clumps round noise colonies; the gangway,
-## the trail sign and the angler's pool stay clear.
-func _banks_extra():
-	var rng:=RandomNumberGenerator.new()
-	rng.seed=147070313
-	var wet=[]
-	var edge_dark=[]
-	var edge_gold=[]
-	var bank=[]
-	var bank_tall=[]
-	var spots=[]
-	for i in 2600:
-		var x:=rng.randf_range(-54.0,54.0)
-		var z:=rng.randf_range(-56.0,42.0)
-		var rot:=rng.randf()*TAU
-		var sc:=rng.randf_range(.75,1.25)
-		var n:=int(rng.randf_range(4,9))
-		var pick:=rng.randf()
-		var tall:=rng.randf_range(.8,1.55)
-		var gh:=rng.randf_range(.4,.85)
-		var d:=shore_at(Vector2(x,z))
-		if d<-2.6 or d>16.0: continue
-		if not kit_clear(x,z,0.0): continue
-		var y:=land_height(Vector2(x,z))
-		var colony:=noise.get_noise_2d(x*.4-8,z*.4+4)+.35*noise.get_noise_2d(x*1.2+2,z*1.2-6)
-		if d<-.4:
-			if colony<.16 or pick<.35: continue
-			for j in n:
-				_blade(wet,x,y,z,rng,maxf(y,-.55),.45,.75,sc,.5)
-		elif d<1.4:
-			if colony<-.05: continue
-			var target=edge_dark if pick<.55 else edge_gold
-			for j in n+2:
-				_blade(target,x,y,z,rng,y-.05,tall*.8,tall,sc,.42)
-		elif d<8.5:
-			if colony<-.12 or pick<.38: continue
-			var target2=bank if pick<.72 else bank_tall
-			for j in n+4:
-				_blade(target2,x,y,z,rng,y-.03,gh*.8,gh,sc*.9,.55)
-		elif spots.size()<55 and d<22.0 and colony>.12 and pick>.5:
-			spots.append([x,y,z,rot,rng.randf_range(.55,1.35)])
-	reeds(wet,'3b4f32','6e7d54',.032)
-	reeds(edge_dark,'4a5935','7f8856',.036,1.05)
-	reeds(edge_gold,'5e6839','9a905a',.036,1.1)
-	reeds(bank,'55663a','8d8f5b',.03,1.2)
-	reeds(bank_tall,'5d683c','8f885a',.03,1.15)
-	var plants:=['fern_02','grass_medium_01','grass_medium_02','shrub_02','weed_plant_02']
-	for k in spots.size():
-		var s=spots[k]
-		scenery(plants[k%plants.size()],Vector3(s[0],s[1]-.08,s[2]),s[4],s[3],72.0)
 
-## Where the moss rock sets stand round the pool (banks()). Photoreal tier:
-## on the bank 1.2 m from the water, where they can be seen; the web keeps
-## their old places. The kit's boulders keep clear of them.
-const MOSS_SETS:=6
-func _moss_set(i:int)->Vector2:
-	var a:=-1.1+i*.45
-	if scanned: return pool_point(a,1.2)
-	return Vector2(sin(a)*30.0,-14.0+cos(a)*36.0)
+# --- Where fish lie ---------------------------------------------------------------
 
-## The nature kit round the pool: at an angle round the bend, out from its
-## edge by the distance wanted, following the bend as shore_at() does.
-func kit_spot(rng:RandomNumberGenerator,_band:String,d_from:float,d_to:float)->Vector2:
-	var a:=rng.randf()*TAU
-	return pool_point(a,rng.randf_range(d_from,d_to))
-## Not on the gangway and platform, the dry approach and its sign, or off
-## the ground that is built, a margin in from its edge. With no margin it is
-## also what _banks_extra() keeps clear (the angler's spot is on the
-## platform).
-func kit_clear(x:float,z:float,margin:float)->bool:
-	if absf(x)>GROUND_HALF-5.0-margin or absf(z)>GROUND_HALF-5.0-margin: return false
-	if z>12.0-margin and absf(x)<5.5+margin: return false
-	return Vector2(x+1.5,z-28.7).length()>2.8+margin
-func kit_rock_ok(at:Vector3,tall:float)->bool:
-	for i in MOSS_SETS:
-		if _moss_set(i).distance_to(Vector2(at.x,at.z))<3.5+tall*.6: return false
-	return true
+## [x, z, how far round it a lure is seen (m), how good it is, kind (Spots)].
+## A lie worked over and over, trodden past or emptied goes quiet, and comes
+## back in a few minutes: time to walk on to the next bend and return later.
+var lies := []
+## By lie: how fresh it is, 0 to 1, and when that was so (ms).
+var _fresh := []
+const RESTS := 240.0
 
-## One blade in a clump: root planted on the ground, leaning its own way.
-func _blade(list:Array,x:float,y:float,z:float,rng:RandomNumberGenerator,root_y:float,h0:float,h1:float,sc:float,spread:=.34)->void:
-	var a:=rng.randf()*TAU
-	var r:=rng.randf_range(0.0,spread)
-	var h:=rng.randf_range(h0,h1)*sc
-	var b:=Basis(Vector3.UP,a)*Basis(Vector3.RIGHT,rng.randf_range(-.3,.3))
-	list.append(Transform3D(b.scaled(Vector3(sc,h,sc)),Vector3(x+cos(a)*r,root_y+h*.5,z+sin(a)*r)))
+func _set_lies() -> void:
+	for s: Array in stones_in:
+		# Behind the stone, out of the current.
+		var way: Vector2 = course.ways[int(course.at(roundi(s[0]), roundi(s[1]))[5])]
+		var deep := -float(height(s[0], s[1]))
+		if deep > .3: lies.append([s[0] + way.x * s[2] * 1.2, s[1] + way.y * s[2] * 1.2, 2.4, .55 + minf(deep, 1.6) * .35 + s[2] * .25, 'boulder'])
+	for at: Vector2 in [Vector2(-3, -62), Vector2(35, -50)]: lies.append([at.x, at.y, 3.4, .9, 'deep'])
+	# Under the rock face and the hollow bank, close to the outer side.
+	for off: float in [-.018, -.003, .012]: _lie_outside(course.along(CLIFF.x, CLIFF.y) + off, 1.25, 'deep')
+	for off: float in [-.022, -.007, .008, .022]: _lie_outside(course.along(UNDERCUT.x, UNDERCUT.y) + off, 1.2, 'undercut')
+	for off: float in [-.012, .002, .016]: _lie_outside(course.along(BEACH.x, BEACH.y) + off, 1.0, 'undercut')
+	for at: Vector2 in RIFFLES: lies.append([at.x, at.y, 4.2, .7, 'riffle'])
+	for lie in lies: _fresh.append([1.0, 0])
+
+func _lie_outside(share: float, worth: float, kind: String) -> void:
+	var bend: float = course.bends[int(share * (course.line.size() - 1))]
+	var at: Vector2 = course.point(share, -signf(bend) * course.half_width(share) * .72)
+	lies.append([at.x, at.y, 2.8, worth, kind])
+
+func freshness(i: int) -> float:
+	return minf(1.0, _fresh[i][0] + (Time.get_ticks_msec() - _fresh[i][1]) / 1000.0 / RESTS)
+
+## How likely a fish is to be near a point and willing, about 0 to 1.3.
+func lie_at(x: float, z: float) -> float:
+	var best := .05
+	for i in lies.size():
+		var d: float = Vector2(lies[i][0] - x, lies[i][1] - z).length()
+		if d < lies[i][2] * 2.0: best = maxf(best, lies[i][3] * exp(-pow(d / lies[i][2], 2.0)) * freshness(i))
+	return best
+
+func disturb(x: float, z: float, how_much: float) -> void:
+	for i in lies.size():
+		if Vector2(lies[i][0] - x, lies[i][1] - z).length() < lies[i][2] * 1.6: _fresh[i] = [maxf(0.0, freshness(i) - how_much), Time.get_ticks_msec()]
+
+## Feet on the bank: running by, or wading close, puts them down.
+func tread(at: Vector3, speed: float, dt: float) -> void:
+	if speed < .5: return
+	var loud := (.05 if at.y < -.05 else 0.0) + (.10 if speed > 3.6 else 0.0)
+	if loud > 0.0: disturb(at.x, at.z, loud * dt)
+
+func spot_at(x: float, z: float) -> String:
+	var best := ''
+	var near := 1.5
+	for lie: Array in lies:
+		var d: float = Vector2(lie[0] - x, lie[1] - z).length() / lie[2]
+		if d < near: near = d; best = lie[4]
+	return best
+
+func current_at(x: float, z: float) -> Vector2:
+	return course.current(x, z)
+
+
+# --- What the dresser asks ------------------------------------------------------
+
+func trail(x: float, z: float, _d: float) -> float:
+	return course.path(x, z)
+func kit_path(x: float, z: float) -> bool:
+	return course.path(x, z) < 1.3
+func kit_clear(x: float, z: float, margin: float) -> bool:
+	if maxf(absf(x), absf(z)) > GROUND_HALF - 4.0 - margin: return false
+	if on_face(x, z, margin): return false
+	return Vector2(x - 35.0, z - 60.0).length() > 1.6 + margin
+## Whether a face stands over a point, where nothing grows on the terrain.
+func on_face(x: float, z: float, margin := 0.0) -> bool:
+	var here := Vector2(x, z)
+	if course.outer(x, z) <= .5: return false
+	var d: float = shore(x, z)
+	return (d < 5.4 + margin and _near(here, CLIFF, Vector2(8, 0), 17.0) > .3) or (d < 2.2 + margin and _near(here, UNDERCUT, Vector2(-7, 0), 14.0) > .3)
+func paved(x: float, z: float) -> bool:
+	return on_face(x, z)
+## Whether a point lies on a bend's bar, which the floods keep open.
+func on_bar(x: float, z: float) -> bool:
+	var q: Array = course.at(roundi(x), roundi(z))
+	return q[4] < .3 and shore(x, z) < 9.0
+func sunk_foot(x: float, z: float) -> float:
+	var steep := Vector2(height(x + 1.0, z) - height(x - 1.0, z), height(x, z + 1.0) - height(x, z - 1.0)).length() * .5
+	return minf(.06 + maxf(steep - .05, 0.0) * 1.1, .9)
+func open_gravel(x: float, z: float) -> float:
+	var outer: float = course.outer(x, z)
+	if outer > .42: return 0.0
+	var rough := noise.get_noise_2d(x * 3.1 + 60.0, z * 3.1) * 2.4
+	return smoothstep(.42, .24, outer) * (1.0 - smoothstep(5.0, 9.0, float(shore(x, z)) + rough))
+func keeps_view(x: float, z: float, d: float) -> bool:
+	return d < 9.0 and on_bar(x, z)
+func near_stance(x: float, z: float) -> bool:
+	return on_bar(x, z) or course.path(x, z) < 5.0
+func toward_water(x: float, z: float) -> Vector3:
+	var q: Array = course.at(roundi(x), roundi(z))
+	var to: Vector2 = course.line[int(q[5])] - Vector2(x, z)
+	return Vector3(to.x, 0, to.y).normalized()
+## An angle round the water stands for a share of the way down one bank and
+## back up the other.
+func round_shore(a: float, target: float) -> Vector3:
+	var share := fposmod(a / TAU, 1.0) * 2.0
+	var side := 1.0 if share < 1.0 else -1.0
+	share = lerpf(.13, .87, share if share < 1.0 else 2.0 - share)
+	var way: Vector2 = course.point(share, side) - course.point(share)
+	var from: Vector2 = course.point(share)
+	var lo := 0.0
+	var hi := 1.0
+	while hi < 26.0 and shore(from.x + way.x * hi, from.y + way.y * hi) < target: hi += 1.0
+	lo = hi - 1.0
+	for k in 10:
+		var mid := (lo + hi) * .5
+		if shore(from.x + way.x * mid, from.y + way.y * mid) < target: lo = mid
+		else: hi = mid
+	return Vector3(from.x + way.x * hi, 0, from.y + way.y * hi)
+func kit_spot(rng: RandomNumberGenerator, _band: String, d_from: float, d_to: float) -> Vector2:
+	var at := round_shore(rng.randf() * TAU, rng.randf_range(d_from, d_to))
+	return Vector2(at.x, at.z)
+func landmarks() -> Array:
+	return [.35, .8, 1.25, 1.7, 2.2, 2.75, 3.5, 3.95, 4.4, 4.9, 5.4, 5.9]
+func set_boulders() -> Array:
+	return riffle_stones.map(func(s): return [s[3], s[0], s[1], s[2], s[4]]) + stones_in.map(func(s): return ['moss_a' if s[2] > .8 else 'grey_a', s[0], s[1], s[2], .42])
+
+
+## Great stones in the stream, where the bed steps and round the pools, each
+## one something to wade to, to cast behind and for a fish to lie behind.
+func _set_stream_stones() -> void:
+	var local := RandomNumberGenerator.new()
+	local.seed = 5150
+	for share: float in [.185, .2, .215, .235, .25, .305, .33, .36, .39, .415, .435, .455, .51, .55, .59, .615, .64, .66, .72, .77, .81]:
+		for k in local.randi_range(1, 3):
+			var w: float = course.half_width(share)
+			var at: Vector2 = course.point(share + local.randf_range(-.008, .008), local.randf_range(-.75, .75) * w)
+			if course.path(at.x, at.y) < 1.8 or shore(at.x, at.y) > -.5: continue
+			var size := local.randf_range(.42, 1.0)
+			stones_in.append([at.x, at.y, size])
+			var ground_y: float = height(at.x, at.y)
+			solid(Vector3(at.x, ground_y + size * .24, at.y), Vector3(size * 1.0, size * .7, size * 1.0), &'stone')
+
+
+## What the riffles run over: stones thick across the shallows, a few standing
+## clear of the water. [x, z, size, kind (ScanCover), sunk share]
+var riffle_stones := []
+func _set_riffle_stones() -> void:
+	var local := RandomNumberGenerator.new()
+	local.seed = 616
+	for at: Vector2 in RIFFLES:
+		var share: float = course.along(at.x, at.y)
+		var w: float = course.half_width(share)
+		for i in 46:
+			var p: Vector2 = course.point(share + local.randfn(0.0, .011), local.randf_range(-.98, .98) * w)
+			if course.path(p.x, p.y) < .55 or shore(p.x, p.y) > -.25: continue
+			var size := local.randf_range(.24, .42) if local.randf() < .62 else local.randf_range(.45, .8)
+			riffle_stones.append([p.x, p.y, size, ['moss_b', 'grey_b', 'moss_a'][i % 3] if size > .44 else ['moss_b', 'grey_b'][i % 2], .2])
+
+
+## Where the wood stands, by kind (ScanDress.KINDS), with a solid trunk where
+## the angler can come to it.
+func _tree_spots() -> Array:
+	var local := RandomNumberGenerator.new()
+	local.seed = 147070311
+	var groups := [[], [], [], []]
+	for i in 2700:
+		var x := local.randf_range(-97.0, 97.0)
+		var z := local.randf_range(-97.0, 97.0)
+		var h := local.randf_range(5.0, 13.0)
+		var turn := local.randf() * TAU
+		var pick := local.randf()
+		var d: float = shore(x, z)
+		if d < 2.4 or course.path(x, z) < 2.0 or on_bar(x, z) or not kit_clear(x, z, 1.5): continue
+		# Glades on the necks, close wood up the sides.
+		if noise.get_noise_2d(x * .9 + 80.0, z * .9) < lerpf(.08, -.6, smoothstep(8.0, 17.0, d)): continue
+		var kind := 0 if pick < .2 else (2 if pick < .4 else (1 if pick < .78 else 3))
+		var at := Vector3(x, height(x, z) - .35, z)
+		groups[kind].append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * h), at))
+		if Vector2(x, z).length() < 78.0: solid(at + Vector3.UP * 2.0, Vector3(.34, 5, .34))
+	return groups
+
 
 ## Things that move on their own: leaves off the bank trees, a pair of kites
-## circling the bend (the place's name), dragonflies over the margins and
-## carp and crucian rolling in the pool.
+## circling (the place's name), dragonflies over the margins, and fish rising
+## where the water slows.
 func life():
-	drift('leaves',Vector3(0,4,-8),Vector3(34,2,30),70,{
-		'color_a':Color('8f8a34'),'color_b':Color('b6913c'),'fall_height':10.0,'fall_speed':.4,'size':.055})
-	drift('motes',Vector3(0,1.2,4),Vector3(18,1,12),40,{'blink':0.0,'color':Color('fff4d6'),'size':.018,'wander':.9,'rise':.3,'strength':.45})
-	flock(Vector3(0,26,-14),24,2,2.2,Color('8b6b4a'),Color('2e2620'),1.6)
-	fish_rises(scan_rise_spots(60,2.5,-1.0),8.0,.25,Color('6a6450'))
+	drift('leaves', Vector3(0, 4, 10), Vector3(44, 2, 44), 60, {
+		'color_a': Color('8f8a34'), 'color_b': Color('b6913c'), 'fall_height': 10.0, 'fall_speed': .4, 'size': .055})
+	drift('motes', Vector3(16, 1.2, 44), Vector3(18, 1, 12), 40, {'blink': 0.0, 'color': Color('fff4d6'), 'size': .018, 'wander': .9, 'rise': .3, 'strength': .45})
+	flock(Vector3(0, 26, 0), 24, 2, 2.2, Color('8b6b4a'), Color('2e2620'), 1.6)
+	fish_rises(scan_rise_spots(72, 2.5, -.7), 6.0, .3, Color('6a6450'))
+	for at: Array in [[-3, -62, 5.0], [14, -57, 7.0], [15, -11, 8.0], [-6, -9, 8.0], [-12, 37, 8.0], [8, 36, 8.0], [25, 83, 7.0]]:
+		emitter('res://maps/audio/riffle.ogg', Vector3(at[0], .2, at[1]), at[2], -6.0, 34.0)

@@ -76,7 +76,7 @@ func exercise(path: String) -> void:
 	check(a.travel('mist_valley'), 'travel to the valley')
 	check(_rows(a.f._species_pool(ShopCatalog.WORM)) == [6] + range(74, 88) + [133, 134, 139, 140], 'valley draws exactly shiri, rows 74-87 and its four protected fish')
 	check(a.travel('solgae_bend'), 'travel to the bend')
-	check(_rows(a.f._species_pool(ShopCatalog.WORM)) == [1, 2, 5, 13, 14, 15, 20, 26, 29, 31] + range(88, 100) + [132, 135, 136, 137, 138], 'bend draws exactly its ten reservoir rows, rows 88-99 and its five protected fish')
+	check(_rows(a.f._species_pool(ShopCatalog.WORM)) == [1, 2, 5, 13, 14, 15, 20, 26, 29, 31, 80] + range(88, 100) + [132, 135, 136, 137, 138], 'bend draws exactly its ten reservoir rows, the aucha perch, rows 88-99 and its five protected fish')
 	check(a.travel('tidal_flat'), 'travel to the tidal creek')
 	check(_rows(a.f._species_pool(ShopCatalog.WORM)) == [3, 63, 65] + range(100, 116), 'creek draws exactly sea bass, sea bream, halfbeak and rows 100-115')
 	check(a.travel('open_sea'), 'travel to the boat')

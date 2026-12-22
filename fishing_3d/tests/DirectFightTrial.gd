@@ -18,6 +18,13 @@ var casts := 0
 var fault := ""
 
 
+## These replays pin one fish and one wait. What the water, the hour and the
+## bait thrown in before do to a draw has its own trials.
+func _still_water() -> void:
+	lake.f._bite_traits = {}
+	lake.f.ground.clear()
+
+
 func _need(ok: bool, label: String) -> bool:
 	if not ok and fault.is_empty():
 		fault = label
@@ -131,6 +138,7 @@ func _cast(roll: int, after_shop := false) -> bool:
 			"ordinary W walk to dry dock head"):
 		return false
 	_tap(KEY_V)
+	_still_water()
 	seed(roll)
 	_button(LEFT, true)
 	await _ticks(18)

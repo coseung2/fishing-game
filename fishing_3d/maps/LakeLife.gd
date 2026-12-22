@@ -589,6 +589,22 @@ func _set_deep() -> void:
 			# Never standing out of the water: ribbons reach .8 m at size 1.
 			var size := minf(rng.randf_range(.6, 1.15), (-bed + .12) / (1.1 if kind == 'weed_ribbon' else .5))
 			beds[kind].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled((Vector3(.72, 1.4, .72) if kind == 'weed_ribbon' else Vector3.ONE) * size), Vector3(p.x, bed - .03, p.z)))
+	# The weed lines fish patrol (Reservoir.POINTS), thick enough to see from
+	# the bank and cast along.
+	var thick := RandomNumberGenerator.new()
+	thick.seed = 311
+	for point in world.get('POINTS') if world.get('POINTS') != null else []:
+		if point[3] != 'weedline': continue
+		var middle := Vector2(point[0], point[1])
+		var out: Vector2 = (middle * .97 - middle).normalized()
+		for i in 190:
+			# A band along the bank, its lake side sharp.
+			var p := middle - out * absf(thick.randfn(0.0, 1.0)) + out.orthogonal() * thick.randf_range(-3.4, 3.4)
+			var bed: float = world.height(p.x, p.y)
+			if bed > -.3 or bed < -2.0: continue
+			var kind := 'weed_ribbon' if thick.randf() < .6 else 'weed_bushy'
+			var size := minf(thick.randf_range(.9, 1.5), (-bed + .10) / (1.1 if kind == 'weed_ribbon' else .5))
+			beds[kind].append(Transform3D(Basis(Vector3.UP, thick.randf() * TAU).scaled((Vector3(.72, 1.4, .72) if kind == 'weed_ribbon' else Vector3.ONE) * size), Vector3(p.x, bed - .03, p.y)))
 	for kind in beds:
 		world._soil.dress(cover.skin(world, kind))
 		var had: int = world.get_child_count()
