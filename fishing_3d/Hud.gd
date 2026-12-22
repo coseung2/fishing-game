@@ -18,7 +18,6 @@ var weather_icon:=TextureRect.new()
 ## Left and right click cards beside the line gauge, while a fish bites or pulls.
 var _mouse_left:Texture2D=load('res://ui/art/icon_mouse_left.png')
 var _mouse_right:Texture2D=load('res://ui/art/icon_mouse_right.png')
-var _float:Texture2D=load('res://ui/art/icon_float.png')
 const FightModel=preload('res://scripts/fishing/FightModel.gd')
 var disc:=Kit.skin('disc')
 var card_box:=Kit.skin('wood')
@@ -146,7 +145,7 @@ func _draw():
 		draw_style_box(box,Rect2(handle-Vector2(44,58),Vector2(88,36)))
 		text(handle-Vector2(0,41),'%.1f m'%(14+12*f.power))
 		return
-	if phase=='fight': tight_line(f.state.tension,f.line_limit(),t,lesson)
+	if phase=='fight': tension_bar(f.state.tension,f.line_limit(),t,lesson)
 	if not teach: return
 	var marker=c
 	var cam=game.p.eye
@@ -175,7 +174,7 @@ func _draw():
 	if phase!='fight': return
 	var tech=f.tech
 	var tension=clampf(f.state.tension/f.line_limit(),0,1)
-	var q=bottom-Vector2(0,166)
+	var q=bottom-Vector2(0,122)
 	var key=''
 	var dir=Vector2.ZERO
 	match tech.move:
@@ -206,47 +205,42 @@ func _draw():
 		line(check+Vector2(-2,5),check+Vector2(8,-6),WHITE,3)
 	action_cards(bottom,tech.winding,f.pulling,'감기','당기기')
 
-## How tight the line is, as a piece of the line itself hung upright beside
-## the middle of the view. Slack, it hangs in curves; loaded, it draws
-## straight and the float on it climbs; near what the weakest part holds (the
-## red notch at the top) it reddens and trembles. Words only for the lesson.
-const LINE_TALL:=236.0
-func tight_line(tension:float, limit:float, t:float, words:bool) -> void:
-	var foot:=Vector2(size.x*.5-250,size.y-64)
-	var pull:=clampf(tension/maxf(limit,1.0),0,1)
-	var danger:=smoothstep(.70,.96,pull)
-	var loose:=pow(1.0-smoothstep(0.0,.62,pull),1.4)*17.0
-	var shake:=danger*danger*1.3
-	var points:=PackedVector2Array()
-	for i in 49:
-		var u:=i/48.0
-		var held:=sin(PI*u)
-		var x:=held*(loose*(sin(u*9.5+t*1.1)*.65+sin(u*16.0-t*.8)*.35)+shake*sin(t*95.0+u*21.0))
-		points.append(foot+Vector2(x,-LINE_TALL*u))
-	# The notches it is read against: slack, the start of danger, the limit.
-	for mark in [[FightModel.SLACK_THRESHOLD/limit,8.0,Color(WHITE,.55)],[DANGER,8.0,Color(RED,.75)],[1.0,14.0,RED]]:
-		var at:=foot+Vector2(0,-LINE_TALL*mark[0])
-		line(at-Vector2(mark[1]+1,0),at+Vector2(mark[1]+1,0),Color(DARK,.5),3)
-		line(at-Vector2(mark[1],0),at+Vector2(mark[1],0),mark[2],1.2)
-	draw_polyline(points,Color(DARK,.5),3.4,true)
-	draw_polyline(points,WHITE.lerp(RED,danger),lerpf(1.5,1.0,pull),true)
-	var k:=int(roundf(pull*48.0))
-	draw_texture_rect(_float,Rect2(points[k]-Vector2(32,32),Vector2(64,64)),false)
-	if words:
-		for zone in [[.03,'느슨'],[.45,'적당'],[.92,'위험']]:
-			var at:=foot+Vector2(-66,-LINE_TALL*zone[0]+6)
-			draw_string_outline(FONT,at,zone[1],HORIZONTAL_ALIGNMENT_LEFT,-1,18,5,DARK)
-			draw_string(FONT,at,zone[1],HORIZONTAL_ALIGNMENT_LEFT,-1,18,RED if zone[0]>.9 else WHITE)
-	drawn["line"]=true
+## How tight the line is: one straight bar across the bottom that fills to the
+## right. Its right end is what the weakest part of the tackle holds; the
+## stretch before it is marked as danger, where the fill reddens and the
+## pointer trembles. Words only for the lesson.
+const BAR_LONG:=440.0
 const DANGER:=.82
+func tension_bar(tension:float, limit:float, t:float, words:bool) -> void:
+	var from:=Vector2(size.x*.5-BAR_LONG*.5,size.y-52)
+	var along:=Vector2(BAR_LONG,0)
+	var pull:=clampf(tension/maxf(limit,1.0),0,1)
+	var danger:=smoothstep(DANGER-.10,DANGER+.06,pull)
+	var slack:=FightModel.SLACK_THRESHOLD/maxf(limit,1.0)
+	line(from-Vector2(2,0),from+along+Vector2(2,0),Color(DARK,.72),12)
+	line(from+along*DANGER,from+along,Color(RED,.42),8)
+	line(from,from+along*pull,(SUN if pull<slack else WHITE).lerp(RED,danger),8)
+	line(from+along+Vector2(0,-11),from+along+Vector2(0,11),RED,3)
+	var at:=from+along*pull
+	if pull>DANGER: at.x+=sin(t*80.0)*1.4
+	line(at-Vector2(0,14),at+Vector2(0,14),Color(DARK,.72),7)
+	line(at-Vector2(0,12),at+Vector2(0,12),WHITE,3.5)
+	if words:
+		for zone in [[.04,'느슨'],[.45,'적당'],[.91,'위험']]:
+			var said:String=zone[1]
+			var wide:=FONT.get_string_size(said,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
+			var spot:Vector2=from+along*zone[0]+Vector2(-wide*.5,-22)
+			draw_string_outline(FONT,spot,said,HORIZONTAL_ALIGNMENT_LEFT,-1,18,5,DARK)
+			draw_string(FONT,spot,said,HORIZONTAL_ALIGNMENT_LEFT,-1,18,RED if zone[0]>.9 else WHITE)
+	drawn["line"]=true
 
-## A card for each mouse button, lit while that button does something. Only
-## the first lesson shows them.
+## A card for each mouse button on either side of the bar, lit while that
+## button does something. Only the first lesson shows them.
 func action_cards(bottom:Vector2, left_on:bool, right_on:bool, left_word:String, right_word:String) -> void:
 	var side:=96.0
 	var o:=bottom-Vector2(0,43)
-	var spots:=[[Rect2(o+Vector2(-side-10,0),Vector2(side,side)),_mouse_left,left_on,left_word],
-		[Rect2(o+Vector2(10,0),Vector2(side,side)),_mouse_right,right_on,right_word]]
+	var spots:=[[Rect2(o+Vector2(-BAR_LONG*.5-side-24,0),Vector2(side,side)),_mouse_left,left_on,left_word],
+		[Rect2(o+Vector2(BAR_LONG*.5+24,0),Vector2(side,side)),_mouse_right,right_on,right_word]]
 	for spot in spots:
 		var r:Rect2=spot[0]
 		draw_style_box(card_lit if spot[2] else card_box,r)

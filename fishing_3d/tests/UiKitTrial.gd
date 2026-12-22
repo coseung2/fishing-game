@@ -40,7 +40,7 @@ func _run() -> void:
 	_no_drawn_boxes("res://")
 	var rod = load("res://Angling.gd").new()
 	var whole: float = rod.line_limit()
-	_check(is_equal_approx(whole, rod.model.break_limit(rod._fight_data())) and whole > 100.0, "the tight line ends where the line breaks")
+	_check(is_equal_approx(whole, rod.model.break_limit(rod._fight_data())) and whole > 100.0, "the tension bar ends where the line breaks")
 	rod.state = {"break_limit": whole - 5.0}
 	_check(is_equal_approx(rod.line_limit(), whole - 5.0), "or where the weakest part does")
 	rod.free()
