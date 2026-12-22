@@ -64,7 +64,6 @@ var tug_length_cm:=0.0
 var tug_drag:=TugFight.DRAG_DEFAULT
 var _tug_wheel:=0
 var _tug_gauge:Node=null
-var _tug_hid_hud:=false
 ## Metres the cast went out, where the fight starts.
 var _tug_cast_m:=0.0
 const TUG_LOST:={'line_break':'줄이 끊어졌어요','hook_pulled':'바늘이 빠졌어요',
@@ -570,24 +569,12 @@ func _tug_tick(dt:float,player) -> void:
 	else:
 		cancel(TUG_LOST.get(tug.result,''))
 
-## In tug mode the old fight drawing and bite ring stay hidden (TugGauge
-## draws the fight); everything else on the HUD is unchanged.
+## In tug mode the bottom gauge (TugGauge) draws the fight; the HUD leaves
+## out its ring, arrow, check and cards at the bite and in the fight, and the
+## conditions pill in the fight (Hud.gd). The gauge is made at the first fight.
 func _tug_hud() -> void:
-	if not tug_mode and not _tug_hid_hud:
+	if tug==null or _tug_gauge!=null:
 		return
-	var host:=get_parent()
-	var hud:Variant=host.get('hud') if host!=null else null
-	if not hud is CanvasItem:
-		return
-	var cover:bool=tug_mode and phase in ['bite','fight']
-	if cover==_tug_hid_hud:
-		return
-	_tug_hid_hud=cover
-	var canvas:CanvasItem=hud
-	var tint:=canvas.self_modulate
-	tint.a=0.0 if cover else 1.0
-	canvas.self_modulate=tint
-	if cover and _tug_gauge==null:
-		_tug_gauge=TugGauge.new()
-		_tug_gauge.angling=self
-		add_child(_tug_gauge)
+	_tug_gauge=TugGauge.new()
+	_tug_gauge.angling=self
+	add_child(_tug_gauge)

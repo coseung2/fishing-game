@@ -101,7 +101,8 @@ func _process(dt):
 	if show_depth!=depth_label.visible:
 		depth_label.text='찌 아래 수심 약 %.1f m'%game.f.cast_depth_m if show_depth else ''
 		depth_label.visible=show_depth
-	var show_conditions:bool=visible and game!=null and game.screen=='play'
+	# The tug fight (Angling.tug_mode) shows its bottom gauge alone.
+	var show_conditions:bool=visible and game!=null and game.screen=='play' and not (game.f.phase=='fight' and game.f.tug!=null)
 	if show_conditions:
 		var said:String=game.conditions_text()
 		if conditions_label.text!=said: conditions_label.text=said
@@ -142,7 +143,9 @@ func arrow(c,d):
 	var tip=c+d*16
 	line(c-d*16,tip,WHITE,4)
 	for s in [-1,1]: line(tip,tip-d*12+d.orthogonal()*10*s,WHITE,4)
-## What the last frame drew of the bite and fight teaching, for the UI preview's input check.
+## What the last frame drew of the bite and fight teaching, for the UI preview's input check:
+## the lesson's cards, mouse and words, and the timing ring, the move arrow and
+## the check mark. "tug" is true where the tug fight left all of them out.
 var drawn:={}
 func _draw():
 	if not game: return
@@ -152,7 +155,7 @@ func _draw():
 	var phase=f.phase
 	var t=Time.get_ticks_msec()*.001
 	var lesson: bool=phase in ['bite','fight'] and game.needs_lesson()
-	drawn={'phase':phase,'lesson':lesson,'cards':false,'ring_mouse':false,'words':false}
+	drawn={'phase':phase,'lesson':lesson,'cards':false,'ring_mouse':false,'words':false,'ring':false,'arrow':false,'check':false,'tug':false}
 	if phase=='idle':
 		var offered: bool=game._can_open_shop()
 		if game.expire>0:
@@ -176,6 +179,13 @@ func _draw():
 		draw_style_box(box,Rect2(handle-Vector2(44,58),Vector2(88,36)))
 		text(handle-Vector2(0,41),'%.1f m'%(14+12*f.power))
 		return
+	# The tug fight (Angling.tug_mode) has no strike window and no timed moves,
+	# so no ring, arrow, check or cards at the bite or in the fight, even in the
+	# first lesson: its own gauge (TugGauge) draws the fight, and the lesson
+	# line gives the keys.
+	if (phase=='bite' and f.tug_mode) or (phase=='fight' and f.tug!=null):
+		drawn["tug"]=true
+		return
 	var marker=c
 	var cam=game.p.eye
 	if not cam.is_position_behind(f.bob): marker=cam.unproject_position(f.bob).clamp(Vector2(82,104),size-Vector2(82,190))
@@ -189,6 +199,7 @@ func _draw():
 		var q=marker-Vector2(0,60)
 		draw_circle(q,29,DARK)
 		arc(q,34,v,RED if v<.32 else SUN,7)
+		drawn["ring"]=true
 		# The mouse inside the ring is part of the first lesson's teaching.
 		if lesson:
 			mouse(q,WHITE,true)
@@ -219,6 +230,7 @@ func _draw():
 		'dive': key='당기기';dir=Vector2.UP
 	if not f.beginner and tension>.82: key='놓기';dir=Vector2.DOWN
 	draw_circle(q,31,DARK)
+	drawn["ring"]=true
 	if key=='':
 		if lesson:
 			mouse(q,SEA if tech.winding else WHITE)
@@ -234,12 +246,14 @@ func _draw():
 		var at=q+dir*61
 		draw_circle(at,22,DARK)
 		arrow(at,dir)
+		drawn["arrow"]=true
 		if tech.matched>0: arc(q,40,tech.matched/.48,SEA,4)
 	if tech.flash>.35:
 		var check=q+Vector2(54,-39)
 		draw_circle(check,14,SEA)
 		line(check+Vector2(-7,0),check+Vector2(-2,5),WHITE,3)
 		line(check+Vector2(-2,5),check+Vector2(8,-6),WHITE,3)
+		drawn["check"]=true
 	var o=bottom-Vector2(225,43)
 	draw_style_box(box,Rect2(o,Vector2(450,96)))
 	fish(o+Vector2(32,23),WHITE)

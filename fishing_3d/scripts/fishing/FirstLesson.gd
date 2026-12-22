@@ -56,7 +56,7 @@ static func line(phase: String, bail_open: bool, touch: bool) -> String:
 				said = "찌가 쑥 들어갈 때까지 기다려요"
 		5:
 			if _tug:
-				said = "왼쪽 버튼: 감고 대 세우기 · 오른쪽 버튼: 대 들어 끌기 · 휠: 드랙 · 장력이 흰 선에 닿기 전에 손을 떼요"
+				said = "왼쪽 버튼 감기, 오른쪽 버튼 대 들기, 휠 드랙. 장력이 흰 선에 닿기 전에 손을 떼요"
 			else:
 				said = "%s 누르고 있으면 감아요. 그래프가 빨간 선에 닿으면 손을 떼요" % press
 		_:

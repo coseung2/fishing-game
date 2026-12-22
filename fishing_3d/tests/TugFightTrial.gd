@@ -269,7 +269,10 @@ func _play(kind: String, index: int, cm: float, fight_seed: int) -> TugFight:
 		return null
 	check(lake.f.tech.feedback.is_empty() and lake.f.tech.flash == 0.0 and lake.f.tech.reserve == 100.0,
 		"no strike praise or bonus in tug mode")
-	check(lake.hud.self_modulate.a == 0.0, "old fight HUD hidden")
+	var drawn: Dictionary = lake.hud.drawn
+	check(bool(drawn.get("tug", false)) and not bool(drawn.get("ring", true)) and not bool(drawn.get("arrow", true))
+		and not bool(drawn.get("check", true)) and not bool(drawn.get("cards", true)), "old fight HUD left out")
+	check(not lake.hud.conditions_label.visible, "no conditions pill in the tug fight")
 	check(lake.f._tug_gauge != null and lake.f._tug_gauge.panel.visible, "tug gauge shown")
 	var drag_before: int = f.drag_step
 	for _i in 3:
@@ -439,7 +442,9 @@ func game_checks(path: String) -> Array:
 			check(f.result in ["line_break", "hook_pulled"] and lake.f.phase == "idle"
 				and lake.pending.is_empty(), "over-reeling overloads in the lake (%s)" % f.result)
 			check(told == lake.f.TUG_LOST.get(f.result, "?"), "short message for the loss: " + told)
-	var hud_back: bool = lake.hud.self_modulate.a == 1.0 and (lake.f._tug_gauge == null or not lake.f._tug_gauge.panel.visible)
+	await _ticks(2)
+	var hud_back: bool = not bool(lake.hud.drawn.get("tug", true)) and lake.hud.conditions_label.visible \
+		and (lake.f._tug_gauge == null or not lake.f._tug_gauge.panel.visible)
 	check(hud_back, "old HUD back after the fight")
 	var landed_id := -1
 	if await _to_bite(309):
