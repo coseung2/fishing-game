@@ -157,6 +157,7 @@ var aquarium_save_path: String = AquariumDecor.DEFAULT_PATH
 var _aquarium_walk_guard := false
 const StationShop=preload("res://scripts/shop/StationShop.gd")
 const ShopWallet=preload("res://scripts/shop/ShopWallet.gd")
+const Purse=preload("res://scripts/shop/Purse.gd")
 const ShopCatalog=preload("res://scripts/shop/ShopCatalog.gd")
 const ShopWalletAdmission=preload("res://scripts/shop/ShopWalletAdmission.gd")
 var station_shop=StationShop.new()
@@ -293,6 +294,9 @@ func _ready():
 	_load_collection()
 	# Named after this save, so each save keeps its own log.
 	f.catch_log=CatchLog.new(CatchLog.path_for(save_path))
+	if _uses_ordinary_bait():
+		f.purse=Purse.new(Purse.path_for(save_path))
+		if f.purse.notice!='': _later_notices.append(f.purse.notice)
 	_aquarium_order=AquariumResidentOrder.new(AquariumResidentOrder.path_for(save_path),
 		_aquarium_order_revision(),records,ext_records)
 	add_child(tank)
@@ -394,6 +398,22 @@ func present():
 	_ring_catch_news(CatchChime.FIRST if not seen else (CatchChime.RECORD if pending.cm>best else StringName()))
 	if _can_offer_catch_reward():
 		card.show_shop_rewards(ShopCatalog.receipt_value('bag'),ShopCatalog.receipt_value('tank'))
+	elif f.purse!=null and not f.purse.locked:
+		card.show_shop_rewards(_worth('bag'),_worth('tank'))
+## What the fish on the card brings when it is kept there.
+func _worth(place: String) -> int:
+	return Purse.worth(f.catalog[int(pending.id)],float(pending.cm),place)
+
+## Pays for the fish just kept, once its record is safe; how the card's own
+## closing line goes on.
+func _paid_for(place: String) -> String:
+	if f.purse==null or pending.is_empty(): return ''
+	var sum:=_worth(place)
+	var told:=''
+	if sum>0: told='  +%d점' % sum if f.purse.earn(sum) else '  점수는 저장하지 못했어요'
+	if place=='bag' and f.purse.keep_live(float(pending.cm)): told+='  미끼통 %d마리' % f.purse.left(f.Baits.LIVE)
+	return told
+
 ## Rings the result card's bell for a new species or a new personal best.
 ## The clip is set even when sound is off, so the choice can be checked.
 ## The bell for a kind of news, made the first time it is asked for.
@@ -476,6 +496,7 @@ func _complete_catch(target, rec: Dictionary, replayed: bool) -> void:
 		var credit := _credit_committed_catch(rec)
 		if credit>0: notice+='  포인트 +%d점' % credit
 		elif credit<0: notice+='  포인트 저장은 아직 확인하지 못했어요.'
+	notice+=_paid_for(rec.place)
 	_finish_catch(rec.place,notice)
 
 ## The fish on the card is kept now, in either collection, so it reaches the
@@ -1239,6 +1260,11 @@ func _open_shop() -> void:
 		if _uses_ordinary_bait():
 			display_bait=f.chosen_bait()
 		station_shop.set_legacy_bait_display(display_bait)
+		if f.purse!=null:
+			station_shop.set_purse(f.purse,f.hook_size)
+			# Requests done before there was a purse, or while it could not be saved.
+			var owed: int=0 if f.catch_log==null else f.purse.pay_requests(Requests.done_ids(f.catch_log,f.catalog))
+			if owed>0: station_shop.shelf.say('끝낸 의뢰의 몫 +%d점' % owed)
 		menu('shop')
 
 ## What the lodge's page shows beside its goods (StationShop.TABS): rows of
@@ -1273,7 +1299,9 @@ func _station_page(tab: StringName) -> Array:
 					var text := '완료' if done else Requests.hint(f.catalog,request)
 					if request.has('kinds') and not done:
 						text='%d/%d종' % [mini(f.catch_log.species().size(),int(request.kinds)),int(request.kinds)]
+					if not done and not request.has('kinds') and text!='': text='잘 무는 곳: '+text
 					rows.append({'title':Requests.title(f.catalog,request),'text':text,'done':done})
+					if f.purse!=null: rows[-1].pay='' if done else '+%d점' % Purse.REQUESTS[request.id]
 		&"records":
 			if f.catch_log==null: rows.append({'title':'조과 일지','text':LOG_UNAVAILABLE})
 			else:
@@ -1452,6 +1480,9 @@ func _input(e):
 				elif f.phase=='idle':
 					if e.physical_keycode==KEY_N:
 						if e.ctrl_pressed or e.alt_pressed or e.meta_pressed: return
+						if not f.has_bait(f.Baits.LIVE):
+							notify('미끼통이 비었어요. 작은 물고기를 보관하면 담겨요')
+							return
 						f.minnow_equipped=not f.minnow_equipped
 					else:
 						f.next_bait()
@@ -1545,6 +1576,7 @@ func _exit_tree():
 	if is_instance_valid(f):
 		f.save_wear()
 		f.equipment.flush()
+		if f.purse!=null: f.purse.flush()
 	_drop_ahead()
 	pointer.stop()
 
@@ -1568,6 +1600,7 @@ func _physics_process(dt):
 		else:
 			var weather_epoch := sanbit.sanbit_weather_play_epoch()
 			sanbit.advance_sanbit_weather(dt,weather_epoch)
+	if f.phase=='idle' and f.purse!=null: f.purse.flush()
 	ring_time+=dt
 	if (last=='flight' and f.phase=='wait') or (last=='wait' and f.phase=='bite') or (last=='fight' and f.phase=='idle'):
 		ring_at=f.bob
@@ -1997,4 +2030,4 @@ func _decide_extended(place: String) -> void:
 	_aquarium_catch_committed(AquariumResidentOrder.EXTENDED,place=='tank',adopted)
 	if adopted or place=='tank': _sync_tank_from_journal(ext_records.back() if place=='tank' else null)
 	_log_kept_catch()
-	_finish_catch(place,({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[place])
+	_finish_catch(place,({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[place]+_paid_for(place))

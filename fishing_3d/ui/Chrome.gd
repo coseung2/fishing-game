@@ -577,7 +577,9 @@ func _bait_now() -> Array:
 	var f=game.f
 	if f.rig=='lure': return ['lure','루어']
 	var id:String=f.chosen_bait()
-	return [id,f.Baits.WORDS[id]]
+	# How many casts are left of a bait that is bought or caught.
+	var left:String=' %d' % f.purse.left(id) if f.counts_bait() and id!=f.purse.FREE else ''
+	return [id,f.Baits.WORDS[id]+left]
 
 func _process(_dt:float) -> void:
 	if game==null or not is_instance_valid(game): return

@@ -68,6 +68,8 @@ func run() -> void:
 	g.aquarium_save_path = folder.get_current_dir().path_join("decor.json")
 	g._shop_profile_dir = folder.get_current_dir()
 	root.add_child(g)
+	# All of it bought: this is about using it (buying is PurseTrial).
+	g.f.purse.hooks.assign(g.f.Hooks.ORDER)
 	await process_frame
 	var f = g.f
 	f.schools.settle(g.w, f.catalog, f.species_weights, 100)

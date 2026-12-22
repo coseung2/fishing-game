@@ -255,19 +255,41 @@ func _taste_condition(bait_name:String,here:bool)->Dictionary:
 func bait_count()->int:
 	return Baits.EVERYWHERE if schools.stations.is_empty() else baits.size()
 
-## The bait B and N have chosen. One that this water does not have is a worm.
-func chosen_bait()->String:
-	if minnow_equipped: return Baits.LIVE
-	return str(baits[bait]) if bait>=0 and bait<bait_count() else str(baits[0])
+## What has been earned and bought (Purse), or null where everything is free.
+var purse=null
+## The bait this cast took from the purse; still on the hook when it was the last.
+var _spent:=''
 
-## B: the next bait, or back from the live fish to the one before it.
+## Bait is counted only where each has its own takers; elsewhere it is free.
+func counts_bait()->bool:
+	return purse!=null and not schools.stations.is_empty()
+
+func has_bait(id:String)->bool:
+	return not counts_bait() or purse.has_bait(id) or (id==_spent and phase not in ['idle','charge','flight'])
+
+func has_hook(size:int)->bool:
+	return purse==null or purse.has_hook(size)
+
+## The bait B and N have chosen. One that this water or the purse does not
+## have is a worm.
+func chosen_bait()->String:
+	var id:String=Baits.LIVE if minnow_equipped else (str(baits[bait]) if bait>=0 and bait<bait_count() else str(baits[0]))
+	return id if has_bait(id) else str(baits[0])
+
+## B: the next bait there is, or back from the live fish to the one before it.
 func next_bait()->void:
-	if minnow_equipped: minnow_equipped=false
-	else: bait=(baits.find(chosen_bait())+1)%bait_count()
+	var from:=chosen_bait()
+	var back:=minnow_equipped
+	minnow_equipped=false
+	if back and from!=chosen_bait(): return
+	bait=baits.find(chosen_bait())
+	for i in bait_count():
+		bait=(bait+1)%bait_count()
+		if has_bait(str(baits[bait])): return
 
 ## Another hook and the leader that goes with it, with nothing in the water.
 func set_hook(size:int)->bool:
-	if phase!='idle' or not Hooks.valid(size): return false
+	if phase!='idle' or not Hooks.valid(size) or not has_hook(size): return false
 	hook_size=size
 	tug_drag=mini(TugFight.DRAG_DEFAULT,Hooks.safe_drag(size))
 	return true
@@ -577,7 +599,9 @@ func _log_catch(entry:Dictionary) -> void:
 		notice.emit(told)
 	# A request done by this catch is its own line, after the record's.
 	var finished:=Requests.news(done_before,catch_log,catalog)
+	var reward:int=0 if purse==null else purse.pay_requests(Requests.done_ids(catch_log,catalog))
 	if not finished.is_empty():
+		if reward>0: finished+='  +%d점' % reward
 		notice.emit(finished)
 
 func cancel(msg=''):
@@ -856,10 +880,15 @@ func tick(dt,player,tip=null,world=null):
 			if timer>=RELEASE_S and timer-dt<RELEASE_S: felt=&'cast'
 			if t>=1.0:
 				phase='wait'
+				_spent=''
 				# A working shop decides bait; otherwise B and N choose it for free.
 				var bait_name: String=_cast_loadout['bait'] if _managed_cast and not _free_bait else chosen_bait()
 				var bite_bait:=_bite_bait(bait_name)
 				_cast_bait=bite_bait
+				if (_free_bait or not _managed_cast) and _cast_rig!='lure' and counts_bait() and bite_bait!=purse.FREE and purse.has_bait(bite_bait):
+					purse.use(bite_bait)
+					_spent=bite_bait
+					if purse.left(bite_bait)==0: notice.emit('%s 미끼를 다 썼어요' % Baits.WORDS[bite_bait])
 				# Chummed water: read what this cast gathered, then feed the spot.
 				gathered=0.0
 				if _spot_place in Groundbait.PLACES and _cast_rig!='lure':

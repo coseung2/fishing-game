@@ -18,6 +18,8 @@ static func key_of(id: StringName, state: Dictionary) -> String:
 		&"bait": return "bait:%s" % ("lure" if state.rig == "lure" else state.bait)
 		&"alarm": return "alarm:%s" % state.alarm
 		&"line": return "line:%s" % state.strong
+		# On the shop's shelf each size has its own picture, filled by its size.
+		&"hook": return "hook:%d" % state.hook if state.has("fill") else "hook"
 	return String(id)
 
 
@@ -55,7 +57,7 @@ func _work() -> void:
 		_view.add_child(item)
 		# A thing as thin as a rod or a hook would be a hair at this size.
 		if job[1] == &"rod": item.get_child(0).scale = Vector3(3.0, 3.0, 1)
-		Items.frame(_eye, item, job[1], float(SIZE.x) / SIZE.y, Vector2(.94, .90))
+		Items.frame(_eye, item, job[1], float(SIZE.x) / SIZE.y, Vector2(.94, .90) * float(job[2].get("fill", 1.0)))
 		for i in 2: await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		if not is_inside_tree(): return

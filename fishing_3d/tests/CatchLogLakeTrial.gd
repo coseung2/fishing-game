@@ -96,7 +96,7 @@ func exercise(folder: String) -> void:
 	check(lake.screen == "play" and book.count() == 1 and FileAccess.file_exists(book._path), "keeping the carp logs it")
 	check(str(lake.message.text).begins_with("보관 완료"), "the card's own line comes first: %s" % lake.message.text)
 	check(lake._later_notices.size() == 2 and lake._later_notices[0] == "기록: %s 첫 조과 24.0cm" % carp_name
-		and lake._later_notices[1] == "의뢰 완료: 붕어 한 마리 낚기", "the log's news waits behind it: %s" % str(lake._later_notices))
+		and lake._later_notices[1] == "의뢰 완료: 붕어 한 마리 낚기  +20점", "the log's news waits behind it: %s" % str(lake._later_notices))
 	lake._next_later_notice()
 	check(lake._later_notices.size() == 2, "news waits while the card's line shows")
 	lake.expire = 0.0
@@ -108,7 +108,7 @@ func exercise(folder: String) -> void:
 	check(lake.message.text == "기록: %s 첫 조과 24.0cm" % carp_name and lake.expire > 0.0, "then the record's line shows")
 	lake.expire = 0.0
 	lake._next_later_notice()
-	check(lake.message.text == "의뢰 완료: 붕어 한 마리 낚기" and lake._later_notices.is_empty(), "then the request's line")
+	check(lake.message.text == "의뢰 완료: 붕어 한 마리 낚기  +20점" and lake._later_notices.is_empty(), "then the request's line")
 
 	# Asking again for the same landed fish changes nothing.
 	lake.f.log_landed(carp, 24.0)

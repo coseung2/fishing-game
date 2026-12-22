@@ -140,20 +140,29 @@ func turn(step: int) -> void:
 	var f = game.f
 	match CELLS[picked][0]:
 		&"hook":
-			if f.rig != "lure": f.set_hook(Hooks.ORDER[posmod(Hooks.ORDER.find(f.hook_size) + step, Hooks.ORDER.size())])
+			var had := _hooks()
+			if f.rig != "lure": f.set_hook(had[posmod(had.find(f.hook_size) + step, had.size())])
 		&"rig": f.rig = Rigs.ORDER[posmod(Rigs.ORDER.find(f.rig) + step, Rigs.ORDER.size())]
 		&"bait":
 			if _bait_is_free():
-				# The live fish comes after the last of the others.
-				var last: int = f.bait_count()
-				var to := posmod((last if f.minnow_equipped else f.baits.find(f.chosen_bait())) + step, last + 1)
-				f.minnow_equipped = to == last
-				if to < last: f.bait = to
+				var had := _baits()
+				var to: String = had[posmod(had.find(f.chosen_bait()) + step, had.size())]
+				f.minnow_equipped = to == Baits.LIVE
+				if to != Baits.LIVE: f.bait = f.baits.find(to)
 		&"alarm":
 			for i in (1 if step > 0 else BiteAlarm.TITLES.size() - 1): f.alarm = BiteAlarm.next(f.alarm)
 		_: return
 	_say("")
 	refresh()
+
+
+## The hooks in the box, and the baits there are here, the live fish last.
+func _hooks() -> Array:
+	return Hooks.ORDER.filter(func(size: int) -> bool: return game.f.has_hook(size))
+
+
+func _baits() -> Array:
+	return (game.f.baits.slice(0, game.f.bait_count()) + [Baits.LIVE]).filter(func(id: String) -> bool: return game.f.has_bait(id))
 
 
 ## A working shop hands out the bait (Lake's B and N).
@@ -203,6 +212,8 @@ func figures(row: Array) -> Array:
 		var called: String = "내구도" if row[2].size() == 1 else TackleWear.PARTS[part]
 		out.append([called, _percent(left), Kit.CREAM if left >= .6 else Kit.worn(left)])
 	if row[0] in [&"rig", &"bait", &"alarm"]: out = [["", _hint(row[0])]]
+	if row[0] == &"bait" and f.rig != "lure" and f.counts_bait() and f.chosen_bait() != f.purse.FREE:
+		out.push_front(["남음", "%d번" % f.purse.left(f.chosen_bait())])
 	return out
 
 
@@ -266,7 +277,8 @@ func refresh() -> void:
 		var may: bool = _ashore()
 		cell.mend.visible = may and row[2].any(func(part: int) -> bool: return f.equipment.mends(hand, part))
 		cell.fresh.visible = may and least < 1.0
-		var fixed: bool = not may or (row[0] == &"hook" and f.rig == "lure") or (row[0] == &"bait" and not _bait_is_free())
+		var fixed: bool = not may or (row[0] == &"hook" and f.rig == "lure") or (row[0] == &"bait" and (not _bait_is_free() or _baits().size() < 2)) \
+				or (row[0] == &"hook" and _hooks().size() < 2)
 		for arrow: Button in cell.arrows: arrow.visible = row[0] in CHOICES and not fixed
 		cell.button.accessibility_name = "%s %s %s" % [row[1], cell.title.text, " ".join(PackedStringArray(figures(row).map(func(one: Array) -> String: return "%s %s" % [one[0], one[1]])))]
 	_renew.visible = _ashore() and all < 1.0

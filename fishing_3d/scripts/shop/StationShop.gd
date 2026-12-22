@@ -34,6 +34,9 @@ var _desk: ScrollContainer
 var _desk_rows: VBoxContainer
 var _links: HBoxContainer
 var _goods: Array[Control] = []
+## The shelf of the ordinary game, which stands in for the ledger's goods.
+const Shelf := preload("res://ui/ShopShelf.gd")
+var shelf: Shelf
 var _wallet: Wallet
 var _permitted := false
 var _access_reason := ""
@@ -157,6 +160,17 @@ func set_writes_allowed(allowed: bool) -> void:
 	_refresh()
 
 
+## The ordinary game's goods, bought with its own purse (Purse).
+func set_purse(purse: RefCounted, hook := 0) -> void:
+	if purse == null or not is_instance_valid(_root): return
+	if shelf == null:
+		shelf = Shelf.new()
+		_body.add_child(shelf)
+		for part in _goods: part.hide()
+		_goods = [shelf]
+	shelf.open(purse, hook)
+
+
 ## The caller establishes distance, facing, screen, and an idle fishing rod.
 ## Becoming offered never opens the shop or mutates wallet/storage.
 func set_offered(offered: bool) -> void:
@@ -196,6 +210,10 @@ func show_tab(tab: StringName) -> void:
 	_desk.visible = not goods
 	_links.visible = tab == &"records"
 	_subheading.text = "낚시용품 / 실제 결제 없음" if goods else "저수지지기의 책상"
+	if shelf != null:
+		if goods: _subheading.text = "물고기를 보관하면 점수가 쌓여요. 산 바늘은 장비(U)에서 달아요"
+		elif tab == &"requests": _subheading.text = "조건에 맞게 낚으면 저절로 끝나요"
+		_subheading.add_theme_color_override(&"font_color", MUTED)
 	for id in _tab_buttons:
 		var button: Button = _tab_buttons[id]
 		Kit.dress(button, "leather" if id == tab else "wood")
@@ -220,13 +238,19 @@ func _desk_row(row: Dictionary) -> Control:
 	_inset(panel, 10).add_child(line)
 	var title := _label(str(row.get("title", "")), 20, Kit.INK)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.size_flags_stretch_ratio = .62
+	title.size_flags_stretch_ratio = .9
 	line.add_child(title)
 	var text := _label(_whole(str(row.get("text", ""))), 18, Kit.GOLD if done else Kit.INK_SOFT)
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	line.add_child(text)
+	# What it pays stands in a column of its own.
+	if row.has("pay"):
+		var pay := _label(str(row.pay), 20, Kit.INK, false)
+		pay.custom_minimum_size.x = 92
+		pay.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		line.add_child(pay)
 	return panel
 
 

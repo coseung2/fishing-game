@@ -211,6 +211,8 @@ func run() -> void:
 	lake = LAKE.instantiate()
 	lake.save_path = path
 	root.add_child(lake)
+	# All of it bought: this is about using it (buying is PurseTrial).
+	lake.f.purse.bait = {"shrimp": 99, "paste": 99, "maggot": 99, "corn": 99, "minnow": 20}
 	lake.set_process(false)
 	lake.set_physics_process(false)
 	lake.landing.set_process(false)

@@ -58,6 +58,8 @@ func mount(path: String) -> void:
 	lake = LAKE.instantiate()
 	lake.save_path = path
 	root.add_child(lake)
+	# All of it bought: this is about using it (buying is PurseTrial).
+	lake.f.purse.bait = {"shrimp": 99, "paste": 99, "maggot": 99, "corn": 99, "minnow": 20}
 	lake.set_process(false)
 	lake.set_physics_process(false)
 	lake.landing.set_process(false)
@@ -301,6 +303,8 @@ func run() -> void:
 	for suffix in ["", ".bak"]:
 		var extended: String = path.get_basename() + ".collection-v2.json" + suffix
 		if FileAccess.file_exists(extended): DirAccess.remove_absolute(extended)
+		var purse: String = path.get_basename() + ".purse-v1.json" + suffix
+		if FileAccess.file_exists(purse): DirAccess.remove_absolute(purse)
 	check(DirAccess.remove_absolute(folder) == OK, "remove trial directory")
 	var extra := species_count - GOLDEN_COUNT
 	var expected_checks: int = GOLDEN_CHECKS + (10 * extra + 7 if extra > 0 else 0)

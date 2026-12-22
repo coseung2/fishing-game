@@ -156,7 +156,7 @@ func _cast(roll: int, after_shop := false) -> bool:
 		# Same seed and nine-species catalog: worm draws 4, shrimp 8, minnow 7.
 		return _need(roll == STRAIGHT and lake.f.index == 7 and absf(lake.f.timer + 3.329294) < 0.001
 			and not lake.f._managed_cast and lake.f._cast_loadout.line_strength == 102
-			and lake._shop_wallet == null and not lake._can_offer_catch_reward(), "ordinary line and uncoupled minnow draw")
+			and lake._shop_wallet == null and not lake._can_offer_catch_reward(), "ordinary line and uncoupled minnow draw, index %d timer %f" % [lake.f.index, lake.f.timer])
 	return _need(lake.f.index == (4 if roll == STRAIGHT else 1)
 		and absf(lake.f.timer + (3.329294 if roll == STRAIGHT else 4.694819)) < 0.001,
 		"unforced seeded draw and wait time")
@@ -477,9 +477,9 @@ func _counter(path: String, refused: bool) -> bool:
 		return _need(lake._protected_tackle_requested and lake._shop_owner.is_valid()
 			and lake.f.bait == 0 and not lake.f.minnow_equipped and shop._legacy_bait_display.is_empty()
 			and not shop._summary.text.begins_with("무료 "), "refused launcher must not display ordinary B/N")
-	if not _need(lake.f.bait == 1 and shop._summary.text == "무료 새우 미끼 (기본 낚싯줄)"
-			and shop._shrimp_buy.text == "구입 불가" and shop._shrimp_equip.text == "사용 중"
-			and shop._worm_equip.text == "B로 변경", "existing free B display, not a purchase"):
+	if not _need(lake.f.chosen_bait() == "worm" and lake.f.purse.points == 0
+			and shop.shelf._rows["shrimp"].buy.disabled and shop.shelf._rows[7].buy.disabled,
+			"an empty purse has the worm, and nothing to buy with"):
 		return false
 	var here := _xz(lake.p.position)
 	_key(KEY_S, true, true)
@@ -495,14 +495,17 @@ func _counter(path: String, refused: bool) -> bool:
 	_tap(KEY_N)
 	_tap(KEY_E)
 	_tap(KEY_B) # Shop owns the keyboard, not Angling.
-	if not _need(lake.screen == "shop" and lake.f.minnow_equipped and lake.f.bait == 1
-			and shop._summary.text == "무료 작은 물고기 미끼 (기본 낚싯줄)"
-			and shop._worm_equip.text == "미사용" and shop._shrimp_equip.text == "미사용"
-			and shop._shrimp_buy.disabled and shop._shrimp_buy.text == "구입 불가"
-			and shop._line_buy.disabled and lake._shop_wallet == null,
-			"free N bait survives second shop visit"):
+	if not _need(lake.screen == "shop" and not lake.f.minnow_equipped and lake.f.chosen_bait() == "worm"
+			and shop.shelf._rows["shrimp"].buy.disabled and lake._shop_wallet == null,
+			"nor a live fish, on the second visit"):
 		return false
 	_tap(KEY_ESCAPE)
+	# One live fish in the bucket, and a purse that leaves the disk alone.
+	lake.f.purse.path = ""
+	lake.f.purse.bait = {"minnow": 1}
+	_tap(KEY_N)
+	if not _need(lake.f.chosen_bait() == "minnow", "N puts the one live fish on"):
+		return false
 	_tap(KEY_ENTER)
 	return await _hands(true)
 

@@ -51,7 +51,7 @@ const MADE_FOR := {3: .12, 5: .5, 7: 1.3, 9: 3.5, 12: 10.0}
 ## fight; LEADER's strength is a limit only in the native one (RustTug).
 static func made_for(size: int) -> String:
 	var kg: float = MADE_FOR[size]
-	return "%d g" % roundi(kg * 1000.0) if kg < 1.0 else "%s kg" % String.num(kg, 1)
+	return "%d g" % roundi(kg * 1000.0) if kg < 1.0 else "%s kg" % String.num(kg, 1).trim_suffix(".0")
 
 
 ## How far a fish outweighs the leader, in doublings; 0 for one it is made for.

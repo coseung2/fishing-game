@@ -31,6 +31,8 @@ func run():
 	lake.aquarium_save_path=folder.get_current_dir().path_join('decor.json')
 	lake._shop_profile_dir=folder.get_current_dir()
 	root.add_child(lake)
+	# All of it bought: this is about using it (buying is PurseTrial).
+	lake.f.purse.bait = {"shrimp": 99, "paste": 99, "maggot": 99, "corn": 99, "minnow": 20}
 	await process_frame
 	lake.menu('play')
 	lake.pointer.mode='drag'
