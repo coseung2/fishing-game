@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: (?m)^AQUARIUM_TANKS_TRIAL: 53 checks, 0 failures$
+## CI: (?m)^AQUARIUM_TANKS_TRIAL: 65 checks, 0 failures$
 ## The row of tanks: which fish lives where, what is written, and moving
 ## through them with keys, wheel, drag and buttons. Real Lake, throwaway saves.
 const Tanks := preload("res://scripts/aquarium/AquariumTanks.gd")
@@ -112,6 +112,36 @@ func _store() -> void:
 	DirAccess.remove_absolute(folder)
 
 
+## A place on the tank with no fish under it.
+func _water() -> Vector2:
+	var tank: Rect2 = aquarium.tank_screen_rect(0)
+	for y in range(3, 9):
+		for x in range(2, 9):
+			var at := tank.position + tank.size * Vector2(x, y) / 10.0
+			if aquarium.fish_at(at).is_empty() and not aquarium._over_buttons(at): return at
+	return tank.get_center()
+
+
+class Log:
+	func recent() -> Array:
+		return [{"species": "chum_salmon", "cm": 1.0}, {"species": "crucian_carp", "cm": 20.0, "place": "sanbit_reservoir", "time": "dawn", "weather": "rain"}]
+
+
+func _facts() -> void:
+	const Facts := preload("res://scripts/aquarium/AquariumFishFacts.gd")
+	var catalog: Array = JSON.parse_string(FileAccess.get_file_as_string("res://catalog.json"))
+	var id := 0
+	while catalog[id].species_id != "crucian_carp": id += 1
+	var fish := {"id": id, "cm": 20.0, "grams": 0, "appearance_seed": 5}
+	var known: Dictionary = Facts.of(fish, catalog, [fish, {"id": id, "cm": 9.0}, {"id": id + 1, "cm": 9.0}], "dawn", Log.new())
+	check(known.name == catalog[id].name and known.length == "20.0 cm" and known.weight.ends_with("g") and not known.build.is_empty(), "name, length, weight and build")
+	check(known.mood == "활발해요" and known.friends == "같은 종 1마리와 함께", "its hour and its company")
+	check(known.met == "산빛 저수지  새벽  비", "where it was met: " + known.met)
+	known = Facts.of(fish, catalog, [fish], "day", null)
+	check(known.mood == "편안해요" and known.friends == "혼자 지내요" and known.met.is_empty(), "alone, by day, with no log")
+	check(Facts.share(id, 1.0) == 0.0 and Facts.share(id, 999.0) == 1.0, "the size scale has ends")
+
+
 func _key(code: Key) -> void:
 	for down in [true, false]:
 		var e := InputEventKey.new()
@@ -207,10 +237,37 @@ func _screen() -> void:
 	root.size = Vector2i(1280, 720)
 	await process_frame
 
-	_button(MOUSE_BUTTON_LEFT, true, middle)
-	_button(MOUSE_BUTTON_LEFT, false, middle)
+	var picked: String = aquarium.shown().tanks[0].fish[3].key
+	var swimmer: Vector2 = lake.tank_cam.unproject_position(aquarium.room.fish_node(picked).global_position)
+	picked = aquarium.fish_at(swimmer)
+	_button(MOUSE_BUTTON_LEFT, true, swimmer)
+	_button(MOUSE_BUTTON_LEFT, false, swimmer)
+	aquarium.settle()
+	check(aquarium.mode == &"fish" and aquarium._picked == picked and aquarium._card.visible and aquarium._tray.get_child_count() == 10,
+		"a tap on a fish opens its card and the row of its tank")
+	_key(KEY_RIGHT)
+	check(aquarium._picked != picked and aquarium._card.visible, "the arrows step through the fish")
+	await process_frame
+	await process_frame
+	var screen := Rect2(Vector2.ZERO, root.get_visible_rect().size).grow(1.0)
+	check(screen.encloses(aquarium._card.get_global_rect()) and not aquarium._card.get_global_rect().intersects(aquarium._tray.get_child(9).get_global_rect()), "the card fits above the row")
+	picked = aquarium._picked
+	aquarium._card.move_to.emit(aquarium.shown().tanks[2].id)
+	check(aquarium.shown().tanks[2].fish.any(func(e): return e.key == picked) and aquarium.mode == &"fish"
+		and aquarium._picked != picked and aquarium._undo.visible, "the card moves it and shows the next one")
+	aquarium.undo_move()
+	check(aquarium.shown().tanks[0].fish.any(func(e): return e.key == picked) and not aquarium._undo.visible, "and it can be put back")
+	_key(KEY_ESCAPE)
+	aquarium.settle()
+	check(aquarium.mode == &"row" and lake.screen == "tank" and not aquarium._card.visible, "Esc puts the card away")
+	var water := _water()
+	_button(MOUSE_BUTTON_LEFT, true, water)
+	_button(MOUSE_BUTTON_LEFT, false, water)
 	aquarium.settle()
 	check(aquarium.mode == &"close", "a tap on the tank looks closer")
+	aquarium._pick(aquarium.shown().tanks[0].fish[0].key)
+	_key(KEY_ESCAPE)
+	check(aquarium.mode == &"close" and not aquarium._card.visible, "there Esc puts a card away first")
 	_key(KEY_ESCAPE)
 	aquarium.settle()
 	check(aquarium.mode == &"row" and lake.screen == "tank", "Esc comes back to the row")
@@ -258,6 +315,7 @@ func _run() -> void:
 		quit(2)
 		return
 	_store()
+	_facts()
 	await _screen()
 	print("AQUARIUM_TANKS_TRIAL: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

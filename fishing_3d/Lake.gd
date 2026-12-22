@@ -285,6 +285,7 @@ func _ready():
 	aquarium.setup(tank,tank_cam,backdrop,aquarium_decor,aquarium_nav,ui,f.catalog,gear,func(): return w,
 		func(): return [records,ext_records,_aquarium_view().fish],AquariumTanks.path_for(save_path),aquarium_save_path)
 	aquarium.exit_requested.connect(_leave_aquarium)
+	aquarium.about=func(): return {'period':clock.period(),'log':f.catch_log}
 	add_child(station_shop)
 	station_shop.setup(ui,null)
 	station_shop.open_requested.connect(_open_shop)

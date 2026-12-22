@@ -11,11 +11,14 @@ const Room := preload("res://scripts/aquarium/AquariumRoom.gd")
 const Presentation := preload("res://assets/AquariumPresentation.gd")
 const DecorJournal := preload("res://scripts/aquarium/AquariumDecorJournal.gd")
 const Meshes := preload("res://assets/AquariumMeshes.gd")
+const Portraits := preload("res://scripts/aquarium/AquariumPortraits.gd")
+const Facts := preload("res://scripts/aquarium/AquariumFishFacts.gd")
+const FishCard := preload("res://scripts/aquarium/AquariumFishCard.gd")
 
 const ROW := &"row"
 const CLOSE := &"close"
 const EDIT := &"edit"
-const MOVE := &"move"
+const FISH := &"fish"
 const NAME := &"name"
 const REMOVE := &"remove"
 const TAP_SLOP := 14.0
@@ -68,7 +71,16 @@ var _add_button: Button
 var _remove_button: Button
 var _panel_holder: CenterContainer
 var _panel: PanelContainer
-var _moving := ""
+## The fish whose card is open, over the row or the close view.
+var _picked := ""
+var _card: FishCard
+var _tray: HFlowContainer
+var _undo: Button
+var _undo_move := []
+var _portraits := Portraits.new()
+var _close_press := Vector2.INF
+## () -> {"period": hour of the day, "log": the catch log}, for a fish's card.
+var about := Callable()
 
 
 func setup(showcase: Node3D, camera: Camera3D, backdrop: MeshInstance3D, decor: Node3D,
@@ -93,6 +105,9 @@ func setup(showcase: Node3D, camera: Camera3D, backdrop: MeshInstance3D, decor: 
 	_nav.exit_requested.connect(_back)
 	_decor.editing_changed.connect(_editing_changed)
 	_build_ui()
+	add_child(_portraits)
+	_portraits.setup(_gear.fish_of if _gear.has_method(&"fish_of") else _portrait_fish)
+	_portraits.ready_for.connect(_portrait_ready)
 	sync()
 
 
@@ -125,6 +140,8 @@ func _show(index: int, glide: bool) -> void:
 		room.show_tanks(_shown.tanks, _index)
 	_decor.set_journal_path(Tanks.decor_path_for(_decor_path, _current_id))
 	room.place_decor()
+	if not _picked.is_empty():
+		_pick(_picked if _entry(_picked) != {} else _first_key())
 	_refresh_ui()
 
 
@@ -220,7 +237,10 @@ func _process(_delta: float) -> void:
 	if _toast_until > 0 and Time.get_ticks_msec() > _toast_until:
 		_toast_until = 0
 		_toast.hide()
+		_undo_move = []
+		_undo.hide()
 	_place_arrows()
+	_place_card()
 
 
 func look_closer() -> void:
@@ -234,6 +254,7 @@ func look_closer() -> void:
 
 ## Esc, the return button, T or Enter in the close view.
 func _back() -> void:
+	_unpick()
 	if _decor.is_editing():
 		_decor.toggle_editing()
 		if mode != CLOSE:
@@ -255,6 +276,7 @@ func _close_examiner() -> void:
 
 func _editing_changed(on: bool) -> void:
 	if on:
+		_unpick()
 		_edit_from = CLOSE if mode == CLOSE else ROW
 		mode = EDIT
 		clear_input()
@@ -286,6 +308,8 @@ func route_input(event: InputEvent) -> bool:
 		return false
 	if mode == CLOSE or mode == EDIT:
 		return _route_examine(event)
+	if mode == FISH:
+		return _fish_input(event)
 	if mode != ROW:
 		if _is_press(event) and event is InputEventKey and _code(event) == KEY_ESCAPE:
 			_close_panel()
@@ -311,6 +335,11 @@ static func _code(event: InputEventKey) -> int:
 func _route_examine(event: InputEvent) -> bool:
 	if room.flying() and _is_press(event) and not (event is InputEventScreenDrag):
 		room.settle()
+	if mode == CLOSE:
+		if not _picked.is_empty() and event is InputEventKey and _is_press(event) and _code(event) == KEY_ESCAPE:
+			_unpick()
+			return true
+		_close_tap(event)
 	# An already-owned gesture gets its move/up even across another control.
 	if _nav.owns_pointer(event):
 		_nav.handle_input(event)
@@ -425,8 +454,67 @@ func _finish(at: Vector2, canceled: bool) -> void:
 		_tap(at)
 
 
-## A tap on the tank looks closer; on a neighbour, goes to it.
+## In the close view a press that does not turn into a look picks the fish.
+func _close_tap(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT) and not event is InputEventScreenTouch:
+		return
+	if event.is_pressed():
+		_close_press = Vector2.INF if _over_buttons(event.position) else event.position
+	elif _close_press.distance_to(event.position) < TAP_SLOP:
+		_close_press = Vector2.INF
+		var key := fish_at(event.position)
+		if not key.is_empty():
+			_pick(key)
+		elif not _picked.is_empty():
+			_unpick()
+
+
+func _fish_input(event: InputEvent) -> bool:
+	if event is InputEventKey:
+		if not _is_press(event) or event.alt_pressed or event.ctrl_pressed or event.meta_pressed:
+			return false
+		match _code(event):
+			KEY_ESCAPE: _unpick()
+			KEY_LEFT, KEY_A: _step_pick(-1)
+			KEY_RIGHT, KEY_D: _step_pick(1)
+			_: return false
+		return true
+	var press: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT \
+		and event.device != InputEvent.DEVICE_ID_EMULATION or event is InputEventScreenTouch
+	if not press or _over_buttons(event.position):
+		return false
+	if _is_press(event):
+		var key := fish_at(event.position)
+		if key.is_empty(): _unpick()
+		else: _pick(key)
+	return true
+
+
+## The fish of the tank on screen under this point, or "".
+func fish_at(at: Vector2) -> String:
+	var found := ""
+	var nearest := 1.0
+	for entry: Dictionary in _shown.tanks[_index].fish:
+		var node := room.fish_node(entry.key)
+		if node == null or _camera.is_position_behind(node.global_position):
+			continue
+		var middle := _camera.unproject_position(node.global_position)
+		var nose := _camera.unproject_position(node.global_position + node.global_basis.x * 0.5)
+		var half := maxf(30.0, absf(nose.x - middle.x) + 8.0)
+		var off := (at - middle) / Vector2(half, maxf(24.0, half * 0.5))
+		if off.length() < nearest:
+			nearest = off.length()
+			found = entry.key
+	return found
+
+
+## A tap on a fish opens its card, on the tank looks closer, on a neighbour
+## goes to it.
 func _tap(at: Vector2) -> void:
+	var key := fish_at(at)
+	if not key.is_empty():
+		_open_fish(key)
+		return
 	for step: int in [0, -1, 1]:
 		var index := _index + step
 		if index < 0 or index >= _shown.tanks.size():
@@ -452,10 +540,10 @@ func tank_screen_rect(step: int) -> Rect2:
 
 
 func _over_buttons(at: Vector2) -> bool:
-	for control: Control in [_header, _leave, _previous, _next, _plate, _panel]:
+	for control: Control in [_header, _leave, _previous, _next, _plate, _panel, _card, _undo]:
 		if is_instance_valid(control) and control.is_visible_in_tree() and control.get_global_rect().has_point(at):
 			return true
-	for button: Node in _tools.get_children():
+	for button: Node in _tools.get_children() + _tray.get_children():
 		if button.is_visible_in_tree() and button.get_global_rect().has_point(at):
 			return true
 	return false
@@ -501,7 +589,8 @@ func rename_tank(text: String) -> void:
 
 ## Move one fish of the current tank; -1 takes a new tank for it.
 func move_fish(key: String, tank_id: int) -> void:
-	_close_panel()
+	var from := _current_id
+	var at := _keys().find(key)
 	if tank_id < 0:
 		if _sidecar.add_tank(_shown) != OK:
 			_say(_problem())
@@ -513,8 +602,126 @@ func move_fish(key: String, tank_id: int) -> void:
 		_say(_problem())
 		return
 	var label := Tanks.label_of(_shown, target)
+	# The next fish in the tank takes its place on the card.
+	if _picked == key:
+		var left := _keys()
+		left.erase(key)
+		_picked = "" if left.is_empty() else left[clampi(at, 0, left.size() - 1)]
+		if left.is_empty():
+			_unpick()
 	sync()
-	_say("%s에 옮겼어요." % label)
+	_undo_move = [key, from]
+	_say("%s에 옮겼어요." % label, 7000)
+	_refresh_ui()
+
+
+## Put the last moved fish back.
+func undo_move() -> void:
+	if _undo_move.is_empty():
+		return
+	var back: Array = _undo_move
+	_undo_move = []
+	if _sidecar.move(_shown, back[0], back[1]) != OK:
+		_say(_problem())
+		return
+	sync()
+	_say("되돌렸어요.")
+
+
+# --- One fish -------------------------------------------------------------------
+
+func _keys() -> Array:
+	return _shown.tanks[_index].fish.map(func(entry: Dictionary) -> String: return entry.key)
+
+
+func _first_key() -> String:
+	return "" if _keys().is_empty() else _keys()[0]
+
+
+func _entry(key: String) -> Dictionary:
+	for entry: Dictionary in _shown.tanks[_index].fish:
+		if entry.key == key:
+			return entry
+	return {}
+
+
+func open_fish() -> void:
+	_open_fish(_first_key())
+
+
+func _open_fish(key: String) -> void:
+	if mode != ROW or key.is_empty():
+		return
+	clear_input()
+	mode = FISH
+	room.make_way(true)
+	_pick(key)
+	_refresh_ui()
+
+
+func _step_pick(step: int) -> void:
+	var keys := _keys()
+	_pick(keys[posmod(keys.find(_picked) + step, keys.size())])
+
+
+func _pick(key: String) -> void:
+	var entry := _entry(key)
+	if entry.is_empty():
+		_unpick()
+		return
+	_picked = key
+	room.mark(key)
+	var now: Dictionary = about.call() if about.is_valid() else {}
+	var mates: Array = _shown.tanks[_index].fish.map(func(other: Dictionary) -> Dictionary: return other.rec)
+	_portraits.want(key, entry.rec)
+	_card.show_fish(Facts.of(entry.rec, _catalog, mates, str(now.get("period", "day")), now.get("log")), _portraits.picture(key))
+	_card.show_places(_shown, _index, _sidecar.load_error == OK)
+	_fill_tray()
+	_refresh_ui()
+
+
+func _unpick() -> void:
+	_picked = ""
+	room.mark("")
+	if mode == FISH:
+		mode = ROW
+		room.make_way(false)
+	_refresh_ui()
+
+
+## A row of the tank's fish, each by its own portrait.
+func _fill_tray() -> void:
+	var keys := _keys()
+	if _tray.get_children().map(func(b: Node) -> String: return b.get_meta(&"key")) != keys:
+		for child: Node in _tray.get_children():
+			child.free()
+		for entry: Dictionary in _shown.tanks[_index].fish:
+			var button := Button.new()
+			button.set_meta(&"key", entry.key)
+			button.focus_mode = Control.FOCUS_NONE
+			button.custom_minimum_size = Vector2(106, 70)
+			button.tooltip_text = _fish_label(entry.rec)
+			button.expand_icon = true
+			button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			button.pressed.connect(_pick.bind(entry.key))
+			_portraits.want(entry.key, entry.rec)
+			_tray.add_child(button)
+	for button: Button in _tray.get_children():
+		var key: String = button.get_meta(&"key")
+		button.icon = _portraits.picture(key)
+		Kit.dress(button, "slip" if key == _picked else "leather", Vector2(6, 6))
+
+
+func _portrait_fish(parent: Node, rec: Dictionary) -> Node3D:
+	return _gear.fish(parent, int(rec.id), float(rec.cm), int(rec.get("appearance_seed", 0)))
+
+
+func _portrait_ready(key: String) -> void:
+	for button: Button in _tray.get_children():
+		if button.get_meta(&"key") == key:
+			button.icon = _portraits.picture(key)
+	if key == _picked:
+		_card.picture.texture = _portraits.picture(key)
 
 
 func _fish_label(rec: Dictionary) -> String:
@@ -550,62 +757,10 @@ func _close_panel() -> void:
 	if is_instance_valid(_panel):
 		_panel.free()
 	_panel = null
-	_moving = ""
-	room.mark("")
 	room.make_way(false)
-	if mode in [MOVE, NAME, REMOVE]:
+	if mode in [NAME, REMOVE]:
 		mode = ROW
 	_refresh_ui()
-
-
-func open_move() -> void:
-	if mode != ROW or _shown.tanks[_index].fish.is_empty():
-		return
-	var body := _open_panel(MOVE, "어느 물고기를 옮길까요?")
-	var fish := GridContainer.new()
-	fish.name = &"Fish"
-	fish.columns = 2
-	fish.add_theme_constant_override(&"h_separation", 8)
-	fish.add_theme_constant_override(&"v_separation", 6)
-	body.add_child(fish)
-	var group := ButtonGroup.new()
-	var entries: Array = _shown.tanks[_index].fish
-	for i: int in entries.size():
-		var button := _button(_fish_label(entries[i].rec), Callable(), 200)
-		button.toggle_mode = true
-		button.button_group = group
-		button.pressed.connect(_pick_fish.bind(entries[i].key))
-		fish.add_child(button)
-	var places := VBoxContainer.new()
-	places.name = &"Places"
-	places.add_theme_constant_override(&"separation", 6)
-	body.add_child(places)
-	body.add_child(_button("닫기", _close_panel, 200))
-
-
-func _pick_fish(key: String) -> void:
-	_moving = key
-	room.mark(key)
-	var places: VBoxContainer = _panel.find_child("Places", true, false)
-	for child: Node in places.get_children():
-		child.free()
-	places.add_child(_line("어느 수조로 옮길까요?", 22, Kit.CREAM))
-	var row := HFlowContainer.new()
-	row.custom_minimum_size.x = 408
-	row.add_theme_constant_override(&"h_separation", 8)
-	row.add_theme_constant_override(&"v_separation", 6)
-	places.add_child(row)
-	for i: int in _shown.tanks.size():
-		if i == _index:
-			continue
-		var tank: Dictionary = _shown.tanks[i]
-		var full: bool = tank.fish.size() >= Tanks.CAPACITY
-		var text := "%s  %s" % [Tanks.label_of(_shown, i), "가득" if full else "%d마리" % tank.fish.size()]
-		var button := _button(text, move_fish.bind(key, int(tank.id)), 200)
-		button.disabled = full
-		row.add_child(button)
-	if _shown.tanks.size() < Tanks.MAX_TANKS:
-		row.add_child(_button("새 수조를 들여 옮기기", move_fish.bind(key, -1), 200))
 
 
 func open_rename() -> void:
@@ -745,6 +900,21 @@ func _build_ui() -> void:
 	_toast.name = &"AquariumToast"
 	_toast.hide()
 	_bottom.add_child(_toast)
+	_undo = _button("되돌리기", undo_move, 128, "leather")
+	_undo.name = &"AquariumUndo"
+	_undo.focus_mode = Control.FOCUS_NONE
+	_undo.custom_minimum_size.y = 42
+	_undo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_undo.hide()
+	_bottom.add_child(_undo)
+	_tray = HFlowContainer.new()
+	_tray.name = &"AquariumTray"
+	_tray.alignment = FlowContainer.ALIGNMENT_CENTER
+	_tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tray.add_theme_constant_override(&"h_separation", 8)
+	_tray.add_theme_constant_override(&"v_separation", 8)
+	_tray.hide()
+	_bottom.add_child(_tray)
 	_plate = PanelContainer.new()
 	_plate.name = &"AquariumPlate"
 	_plate.add_theme_stylebox_override(&"panel", Kit.roomy("slip", Vector2(30, 10)))
@@ -774,7 +944,7 @@ func _build_ui() -> void:
 	_decorate.custom_minimum_size = Vector2(158, 50)
 	_decorate.size_flags_horizontal = Control.SIZE_FILL
 	Kit.dress(_decorate)
-	_move_button = _button("물고기 옮기기", open_move, 170)
+	_move_button = _button("물고기 살펴보기", open_fish, 178)
 	_tools.add_child(_move_button)
 	_rename_button = _button("이름 바꾸기", open_rename, 158)
 	_tools.add_child(_rename_button)
@@ -783,6 +953,11 @@ func _build_ui() -> void:
 	_remove_button = _button("수조 치우기", open_remove, 158)
 	_tools.add_child(_remove_button)
 
+	_card = FishCard.new()
+	_card.closed.connect(_unpick)
+	_card.move_to.connect(func(tank_id: int) -> void: move_fish(_picked, tank_id))
+	_card.hide()
+	_ui.add_child(_card)
 	_panel_holder = CenterContainer.new()
 	_panel_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(_panel_holder)
@@ -795,6 +970,18 @@ func _place_arrows() -> void:
 	var y := size.y * 0.40 - 38.0
 	_previous.position = Vector2(20, y)
 	_next.position = Vector2(size.x - 96, y)
+
+
+## Beside the tank in a wide window; under it, above the tray, in a tall one.
+func _place_card() -> void:
+	if not _card.visible:
+		return
+	_card.reset_size()
+	var room_for := _ui.size
+	if room.wide():
+		_card.position = Vector2(room_for.x - _card.size.x - 26.0, 106.0 if mode == CLOSE else maxf(20.0, (room_for.y - 100.0 - _card.size.y) * 0.5))
+	else:
+		_card.position = Vector2((room_for.x - _card.size.x) * 0.5, maxf(90.0, _bottom.position.y + _bottom.size.y - _tray.size.y - _card.size.y - 20.0))
 
 
 func _say(text: String, wait := 3200) -> void:
@@ -815,7 +1002,11 @@ func _refresh_ui() -> void:
 	_previous.visible = row and _index > 0
 	_next.visible = row and _index < total - 1
 	_plate.visible = row
-	_toast.visible = _toast_until > 0 and not examining
+	_toast.visible = _toast_until > 0 and mode != EDIT
+	_undo.visible = _toast.visible and not _undo_move.is_empty()
+	_card.visible = not _picked.is_empty() and mode in [FISH, CLOSE]
+	_tray.visible = mode == FISH
+	_place_card()
 	_name_line.text = Tanks.label_of(_shown, _index)
 	var count: int = tank.fish.size()
 	var detail := "물고기 %d마리" % count if count > 0 else "아직 비어 있어요"

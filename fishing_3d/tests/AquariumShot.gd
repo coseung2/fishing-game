@@ -83,13 +83,25 @@ func run() -> void:
 		await _shot("06-close")
 		aquarium._back()
 		aquarium.settle()
-	if _wants("07-move"):
-		aquarium.open_move()
-		var entries: Array = aquarium.shown().tanks[0].fish
-		aquarium._panel.find_child("Fish", true, false).get_child(1).button_pressed = true
-		aquarium._pick_fish(entries[1].key)
-		await _shot("07-move")
-		aquarium._close_panel()
+	if _wants("07-fish"):
+		aquarium.open_fish()
+		aquarium._pick(aquarium._keys()[4])
+		await _frames(60)
+		await _shot("07-fish")
+		aquarium.move_fish(aquarium._keys()[4], aquarium.shown().tanks[2].id)
+		await _shot("07-moved")
+		aquarium.undo_move()
+		aquarium._unpick()
+		aquarium.settle()
+	if _wants("06-close-fish"):
+		aquarium.look_closer()
+		aquarium.settle()
+		aquarium._pick(aquarium._keys()[5])
+		await _frames(30)
+		await _shot("06-close-fish")
+		aquarium._back()
+		aquarium._back()
+		aquarium.settle()
 	if _wants("08-rename"):
 		aquarium.open_rename()
 		await _shot("08-rename")
@@ -102,6 +114,12 @@ func run() -> void:
 		_size(Vector2i(720, 1280))
 		await _frames(8)
 		await _shot("10-tall")
+	if _wants("11-tall-fish"):
+		_size(Vector2i(720, 1280))
+		await _frames(8)
+		aquarium.open_fish()
+		await _frames(40)
+		await _shot("11-tall-fish")
 	print("AQUARIUM_SHOT done ", RenderingServer.get_current_rendering_method())
 	quit(0)
 
