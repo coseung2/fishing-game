@@ -1,0 +1,363 @@
+//! Fixed-step, engine-independent fishing simulation. SI units, Y up, -Z forward.
+#![forbid(unsafe_code)]
+mod damage;
+mod fish;
+mod line;
+mod reel;
+mod rod;
+pub use fish::Action;
+pub use glam::{DVec2 as Axis, DVec3 as Vec3};
+use std::f64::consts::PI;
+pub const SECTIONS: usize = 16;
+pub const NODES: usize = 32;
+const LINKS: usize = NODES - 1;
+pub const DT: f64 = 1. / 60.;
+const SUBSTEPS: usize = 2;
+const H: f64 = DT / SUBSTEPS as f64;
+const G: f64 = 9.80665;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Species {
+    Crucian,
+    Carp,
+    Bass,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    LineBreak,
+    HookPulled,
+    RodBreak,
+    Slack,
+    Landed,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Error {
+    InvalidConfig,
+    InvalidInput,
+    WrongTick,
+    Finished,
+    Unstable,
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Config {
+    pub species: Species,
+    pub fish_mass: f64,
+    pub thrust_n: f64,
+    pub start: Vec3,
+    pub capacity: f64,
+    pub diameter: f64,
+    pub density: f64,
+    pub axial_rigidity: f64,
+    pub rod_scale: f64,
+    pub rod_limit_nm: f64,
+    pub handle_torque: f64,
+    pub drag: u8,
+    pub line_limit_n: f64,
+    pub knot: f64,
+    pub wear: f64,
+    pub hook_limit_n: f64,
+}
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            species: Species::Carp,
+            fish_mass: 3.,
+            thrust_n: 24.,
+            start: Vec3::new(0., -1., -15.),
+            capacity: 100.,
+            diameter: 0.0003,
+            density: 1150.,
+            axial_rigidity: 320.,
+            rod_scale: 1.,
+            rod_limit_nm: 42.,
+            handle_torque: 4.,
+            drag: 6,
+            line_limit_n: 42.,
+            knot: 0.9,
+            wear: 0.,
+            hook_limit_n: 36.,
+        }
+    }
+}
+impl Config {
+    pub fn linear_density(self) -> f64 {
+        self.density * PI * self.diameter.powi(2) / 4.
+    }
+    pub fn effective_line_n(self) -> f64 {
+        self.line_limit_n * self.knot * (1. - self.wear)
+    }
+    fn valid(&self) -> bool {
+        [
+            self.fish_mass,
+            self.density,
+            self.axial_rigidity,
+            self.rod_scale,
+            self.rod_limit_nm,
+            self.handle_torque,
+            self.line_limit_n,
+            self.hook_limit_n,
+            self.effective_line_n(),
+        ]
+        .into_iter()
+        .all(|x| (1e-6..=1e6).contains(&x))
+            && self.start.is_finite()
+            && (0.00005..=0.003).contains(&self.diameter)
+            && (0.0..=500.).contains(&self.thrust_n)
+            && (1.0..=1000.).contains(&self.capacity)
+            && self.drag <= 20
+            && self.knot <= 1.
+            && (0.0..1.).contains(&self.wear)
+    }
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Input {
+    pub tick: u64,
+    pub hand: Vec3,
+    pub yaw: f64,
+    pub lift: bool,
+    pub wind: bool,
+    pub wheel: i16,
+    pub release: bool,
+    pub bail_open: bool,
+}
+impl Default for Input {
+    fn default() -> Self {
+        Self {
+            tick: 0,
+            hand: Vec3::Y * 1.4,
+            yaw: 0.,
+            lift: false,
+            wind: false,
+            wheel: 0,
+            release: false,
+            bail_open: false,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Water {
+    pub current: Vec3,
+    pub level: f64,
+    pub bottom: f64,
+}
+impl Default for Water {
+    fn default() -> Self {
+        Self {
+            current: Vec3::ZERO,
+            level: 0.,
+            bottom: -4.,
+        }
+    }
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct Frame {
+    pub tick: u64,
+    pub rod: [Vec3; SECTIONS + 1],
+    pub line: [Vec3; NODES],
+    pub length: f64,
+    pub tension_n: f64,
+    pub hook_n: f64,
+    pub peak_ratio: f64,
+    pub drag: u8,
+    pub heat: f64,
+    pub incoming_mps: f64,
+    pub outgoing_mps: f64,
+    pub clicks: u32,
+    pub resonance_hz: f64,
+    pub stamina: f64,
+    pub action: Action,
+    pub slack_s: f64,
+    pub outcome: Option<Outcome>,
+    pub event_id: u64,
+}
+#[derive(Clone)]
+pub struct Fight {
+    config: Config,
+    tick: u64,
+    rod: rod::Rod,
+    line: line::Line,
+    reel: reel::Reel,
+    fish: fish::Fish,
+    damage: damage::Damage,
+    clicks_m: f64,
+    finished: bool,
+    event_id: u64,
+}
+impl Fight {
+    pub fn new(config: Config, seed: u64) -> Result<Self, Error> {
+        if !config.valid() {
+            return Err(Error::InvalidConfig);
+        }
+        let rod = rod::Rod::new(Input::default().hand, Axis::new(0., 0.18), config.rod_scale);
+        let length = config.start.distance(rod.tip());
+        if !(0.25..=config.capacity).contains(&length) {
+            return Err(Error::InvalidConfig);
+        }
+        let line = line::Line::new(rod.tip(), config.start);
+        Ok(Self {
+            config,
+            tick: 0,
+            rod,
+            line,
+            reel: reel::Reel {
+                length,
+                drag: config.drag,
+                ..Default::default()
+            },
+            fish: fish::Fish::new(seed),
+            damage: damage::Damage::default(),
+            clicks_m: 0.,
+            finished: false,
+            event_id: 0,
+        })
+    }
+    pub fn reset(&mut self, seed: u64) -> Result<(), Error> {
+        *self = Self::new(
+            Config {
+                drag: self.reel.drag,
+                ..self.config
+            },
+            seed,
+        )?;
+        Ok(())
+    }
+    /// Failed steps never consume input, RNG, or a partial update.
+    pub fn step(&mut self, input: Input, water: Water) -> Result<Frame, Error> {
+        if self.finished {
+            return Err(Error::Finished);
+        }
+        if input.tick != self.tick {
+            return Err(Error::WrongTick);
+        }
+        if !input.hand.is_finite()
+            || input.hand.distance(self.rod.points[0]) > 1.
+            || !(-PI..=PI).contains(&input.yaw)
+            || !water.current.is_finite()
+            || water.current.length() > 30.
+            || !water.level.is_finite()
+            || !water.bottom.is_finite()
+            || !(0.01..=1000.).contains(&(water.level - water.bottom))
+            || water.level.abs() > 1000.
+        {
+            return Err(Error::InvalidInput);
+        }
+        let mut trial = self.clone();
+        let frame = trial.advance(input, water);
+        if !frame.peak_ratio.is_finite()
+            || !trial.line.v.iter().all(|v| v.is_finite())
+            || !trial.line.loads.iter().all(|v| v.is_finite())
+            || !frame.rod.iter().all(|p| p.is_finite())
+        {
+            return Err(Error::Unstable);
+        }
+        *self = trial;
+        Ok(frame)
+    }
+    fn advance(&mut self, input: Input, water: Water) -> Frame {
+        let c = self.config;
+        let pos = self.line.x[LINKS];
+        let hand = self.rod.points[0];
+        self.reel.drag = (i32::from(self.reel.drag) + i32::from(input.wheel)).clamp(0, 20) as u8;
+        let action = self.fish.action;
+        self.fish.decide(
+            self.tick,
+            c.species,
+            self.line.loads[LINKS - 1] / c.hook_limit_n,
+            pos.distance(hand),
+            pos.y - water.bottom,
+        );
+        let mut peak: f64 = 0.;
+        let mut incoming = 0.;
+        let mut outgoing = 0.;
+        let mut outcome = None;
+        for sub in 0..SUBSTEPS {
+            let (a, b) = self.reel.advance(&c, &input, self.line.loads[0]);
+            incoming += a;
+            outgoing += b;
+            let target = Axis::new(input.yaw, if input.lift { 0.90 } else { 0.18 });
+            let mut delta = target - self.rod.pose;
+            delta.x = (delta.x + PI).rem_euclid(2. * PI) - PI;
+            let pose = self.rod.pose + delta.clamp_length_max(2.5 * H);
+            let grip = hand.lerp(input.hand, (sub + 1) as f64 / SUBSTEPS as f64);
+            let old = self.rod.predict(grip, pose);
+            let relative = self.line.x[LINKS] - grip;
+            let force = self.fish.thrust(
+                relative,
+                self.tick as f64 * DT + sub as f64 * H,
+                c.thrust_n,
+                self.line.loads[LINKS - 1] / c.hook_limit_n,
+            );
+            let u = water.current - self.line.v[LINKS];
+            // Neutrally buoyant fish, implicit quadratic drag in water.
+            let accel =
+                force / c.fish_mass + u * (u.length() * 1.8 / (c.fish_mass + H * u.length() * 1.8));
+            self.line
+                .solve(&c, water, &mut self.rod, self.reel.length, accel);
+            let moment = self.rod.finish(old);
+            let hook = self.line.loads[LINKS - 1];
+            let max = self.line.loads.into_iter().fold(0., f64::max);
+            let ratios = [
+                max / c.effective_line_n(),
+                hook / c.hook_limit_n,
+                moment / c.rod_limit_nm,
+            ];
+            peak = ratios.into_iter().fold(peak, f64::max);
+            let fish = self.line.x[LINKS];
+            let excess = self.reel.length - fish.distance(self.rod.tip());
+            outcome = self.damage.evaluate(
+                ratios,
+                hook >= 0.02 * G,
+                excess,
+                fish.distance(grip) <= 2.8 && self.fish.stamina <= 0.22,
+            );
+            if outcome.is_some() {
+                self.finished = true;
+                break;
+            }
+        }
+        self.clicks_m += outgoing;
+        let clicks = (self.clicks_m / 0.2).floor() as u32;
+        self.clicks_m -= clicks as f64 * 0.2;
+        if action != self.fish.action || clicks > 0 || outcome.is_some() {
+            self.event_id += 1;
+        }
+        let mut air = 0.;
+        for pair in self.line.x.windows(2) {
+            let [a, b] = [pair[0], pair[1]];
+            if a.y <= water.level {
+                break;
+            }
+            if b.y <= water.level {
+                air += a.distance(b) * (a.y - water.level) / (a.y - b.y);
+                break;
+            }
+            air += a.distance(b);
+        }
+        let t = self.line.loads[0];
+        let hz = if air >= 0.1 && t >= 0.02 * G {
+            (t / c.linear_density()).sqrt() / (2. * air)
+        } else {
+            0.
+        };
+        self.tick += 1;
+        Frame {
+            tick: input.tick,
+            rod: self.rod.points,
+            line: self.line.x,
+            length: self.reel.length,
+            tension_n: t,
+            hook_n: self.line.loads[LINKS - 1],
+            peak_ratio: peak,
+            drag: self.reel.drag,
+            heat: self.reel.heat,
+            incoming_mps: incoming / DT,
+            outgoing_mps: outgoing / DT,
+            clicks,
+            resonance_hz: hz,
+            stamina: self.fish.stamina,
+            action: self.fish.action,
+            slack_s: self.damage.slack,
+            outcome,
+            event_id: self.event_id,
+        }
+    }
+}
