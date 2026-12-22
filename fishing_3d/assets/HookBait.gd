@@ -75,6 +75,13 @@ static func _skin(hex: String, rough: float, clear: float) -> StandardMaterial3D
 	return m
 
 
+static func _soft(kind: int) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://maps/photoreal/BaitSkin.gdshader")
+	m.set_shader_parameter(&"kind", kind)
+	return m
+
+
 ## A closed lump: at: the skin's place for each way out from its middle;
 ## tint: its colour there.
 static func _lump(parent: Node3D, at: Callable, tint: Callable, skin: Material, fine := 40) -> MeshInstance3D:
@@ -189,64 +196,55 @@ static func build(kind: String, size: int, fish: Callable) -> Node3D:
 					at += inward * (.0024 - .0003 * k) + Vector3(0, side * .0006, 0)
 					_body(made, [at, at + inward * .0010, at + inward * .0021 + Vector3(0, side * .0004, 0), at + inward * .0028], func(u: float) -> float: return .0002 + .0005 * sin(PI * clampf(u, .05, .97)), fine, 8, .5)
 		"paste":
-			# Kneaded meal pressed on over the bend, with grains and finger dents.
-			var dough := _skin("ffffff", .93, 0.0)
-			dough.clearcoat_enabled = false
-			dough.vertex_color_use_as_albedo = true
-			dough.normal_scale = 1.5
-			dough.uv1_scale = Vector3.ONE * 260.0
-			dough.rim = .12
+			# Kneaded meal pressed on over the bend, flattened where the fingers were.
+			var dough := _soft(0)
 			var lumps := FastNoiseLite.new()
 			lumps.seed = 11
 			lumps.frequency = .9
-			lumps.fractal_octaves = 4
-			var meal := FastNoiseLite.new()
-			meal.seed = 5
-			meal.noise_type = FastNoiseLite.TYPE_CELLULAR
-			meal.frequency = 7.0
-			var mid := Vector3(gape * .5, 0, long - .0005)
-			_lump(made, func(out: Vector3) -> Vector3:
-				var r := .0066 * (1.0 + .16 * lumps.get_noise_3dv(out * 1.6) + .035 * meal.get_noise_3dv(out))
+			lumps.fractal_octaves = 3
+			var press := [Vector3(.2, .95, .25), Vector3(-.75, .45, -.4), Vector3(.8, -.3, .45), Vector3(-.3, -.8, .5)]
+			var ball := func(r: float, seed_at: float) -> Callable: return func(out: Vector3) -> Vector3:
+				var far := 1.0 + .13 * lumps.get_noise_3dv(out * .9 + Vector3.ONE * seed_at)
+				for way: Vector3 in press: far = lerpf(far, minf(far, .88 / maxf(out.dot(way.normalized()), .01)), .75)
 				# Drawn out a little up the shank.
-				return mid + Vector3(out.x, out.y * .94, out.z * (1.0 + .28 * smoothstep(.2, 1.0, -out.z))) * r,
-				func(out: Vector3) -> Color:
-					var base := Color("7f5e35").lerp(Color("a5814f"), .5 + .5 * lumps.get_noise_3dv(out * 3.0))
-					return base.lerp(Color("4a2f17"), smoothstep(-.25, .35, meal.get_noise_3dv(out * 1.7))).srgb_to_linear(), dough, 72)
+				return Vector3(out.x, out.y * .94, out.z * (1.0 + .24 * smoothstep(.2, 1.0, -out.z))) * r * far
+			_lump(made, ball.call(.0068, 0.0), func(_out: Vector3) -> Color: return Color.WHITE, dough, 44).position = Vector3(gape * .5, 0, long - .0005)
 		"maggot":
-			var skin := _skin("ffffff", .34, .5)
-			skin.vertex_color_use_as_albedo = true
-			skin.normal_scale = .4
-			skin.subsurf_scatter_enabled = true
-			skin.subsurf_scatter_strength = .3
-			# Three nicked through the blunt end, each curling its own way.
-			for k in 3:
-				var root := Vector3(gape * (.30 + .24 * k), .0002, long + gape * (.36 + .13 * (1 - absi(k - 1))))
-				var lean := Vector3(sin((k - 1) * .75), [.25, -.35, .30][k], cos((k - 1) * .75)).normalized()
-				var bend: Vector3 = lean.cross(Vector3.UP).normalized() * [.0022, -.0016, -.0024][k]
-				var line := _smooth([root - lean * .0016, root + lean * .0022 + bend * .4, root + lean * .0060 + bend, root + lean * .0098 + bend * .3], .00012)
+			var skin := _soft(1)
+			# Four nicked through the blunt end, each curling its own way.
+			for k in 4:
+				var root := Vector3(gape * (.28 + .15 * k), [.0002, .0013, -.0009, .0004][k], long + gape * [.30, .50, .52, .26][k])
+				var turn: float = [-1.15, -.30, .42, 1.20][k]
+				var lean := Vector3(sin(turn), [.22, .10, -.30, .18][k], cos(turn)).normalized()
+				var bend: Vector3 = lean.cross(Vector3.UP).normalized() * [.0030, -.0014, .0010, -.0026][k]
+				var size_k: float = [1.0, .92, 1.08, .86][k]
+				var line := _smooth([root - lean * .0016, root + lean * .0022 * size_k + bend * .35, root + lean * .0058 * size_k + bend, root + lean * .0092 * size_k + bend * [.2, 1.7, .4, 1.5][k]], .00012)
+				# Rings crowd toward the head and never quite match.
+				var ring := func(u: float) -> float: return absf(sin(PI * (11.0 * pow(u, .88) + .35 * sin(u * 7.0 + k * 2.0))))
 				_body(made, line, func(u: float) -> float:
-					var ring := absf(sin(u * PI * 11.0))
-					return .00165 * maxf(.10, sqrt(clampf(u / .10, .01, 1.0)) * (1.0 - .72 * pow(u, 2.4)) * smoothstep(1.03, .93, u)) * (.90 + .10 * pow(ring, .5)), skin, 22, .94, func(u: float) -> Color:
-					var ring := absf(sin(u * PI * 11.0))
-					return Color("b89f6a").lerp(Color("dccda3"), pow(ring, .6)).lerp(Color("5a3a20"), smoothstep(.95, .99, u) * .8).srgb_to_linear())
+					return .00170 * size_k * maxf(.10, sqrt(clampf(u / .10, .01, 1.0)) * (1.0 - .74 * pow(u, 2.2)) * smoothstep(1.03, .93, u)) * (.93 + .07 * pow(ring.call(u), .6)) * (1.0 + .05 * sin(u * 9.0 + k)), skin, 22, .92, func(u: float) -> Color:
+					var c := Color("a98f5e").lerp(Color("d3c294"), pow(ring.call(u), .5)).lerp(Color("4a2c14"), smoothstep(.95, .99, u) * .9).srgb_to_linear()
+					c.a = smoothstep(.12, .26, u) * smoothstep(.72, .50, u)
+					return c)
 		"corn":
-			var hull := _skin("ffffff", .24, .8)
-			hull.vertex_color_use_as_albedo = true
-			hull.normal_scale = .22
-			hull.subsurf_scatter_enabled = true
-			hull.subsurf_scatter_strength = .25
-			# Two kernels: broad dented crown, pale tip where it left the cob.
-			for k in 2:
+			var hull := _soft(2)
+			# Three kernels side by side: a flat wedge, dented at the crown, the
+			# pale germ sunk in one face, a dry tip where it left the cob.
+			for k in 3:
+				var germ := func(out: Vector3) -> float:
+					return smoothstep(1.0, .55, Vector2(out.x / .48, (out.z + .22) / .62).length()) * smoothstep(.1, .5, out.y)
 				var kernel := _lump(made, func(out: Vector3) -> Vector3:
-					var full := func(v: float) -> float: return signf(v) * pow(absf(v), .72)
-					var wide := lerpf(.42, 1.0, smoothstep(-1.0, .15, out.z))
-					var dent := .0011 * smoothstep(.55, 1.0, out.z) * (1.0 - .6 * absf(out.x))
-					return Vector3(full.call(out.x) * .0040 * wide, full.call(out.y) * .0027 * lerpf(.7, 1.0, wide), full.call(out.z) * .0047 - dent),
+					var full := func(v: float, how: float) -> float: return signf(v) * pow(absf(v), how)
+					var wide := lerpf(.34, 1.0, smoothstep(-1.05, .30, out.z))
+					var crown := .0009 * smoothstep(.50, 1.0, out.z) * smoothstep(.85, .0, absf(out.x))
+					var thick: float = .0033 * lerpf(.62, 1.0, wide) - (.00022 * germ.call(out) if out.y > 0.0 else 0.0)
+					return Vector3(full.call(out.x, .74) * .0042 * wide * (1.0 + .06 * sin(k * 2.0 + out.z * 2.0)), full.call(out.y, .80) * thick, full.call(out.z, .74) * .0050 - crown),
 					func(out: Vector3) -> Color:
-						var base := Color("dc9608").lerp(Color("f2bf30"), smoothstep(.2, 1.0, out.z))
-						return base.lerp(Color("d9c48e"), smoothstep(-.62, -.95, out.z)).srgb_to_linear(), hull)
-				kernel.position = Vector3(gape * (.16 + .74 * k), .0003, long + gape * (.18 - .06 * k))
-				kernel.rotation = Vector3([.10, -.18][k], [2.2, -2.5][k], [.25, -.4][k])
+						var c := Color("c98800").lerp(Color("e0ac0c"), smoothstep(.1, 1.0, out.z)).lerp(Color("c9ae72"), smoothstep(-.70, -.93, out.z)).srgb_to_linear()
+						c.a = germ.call(out)
+						return c, hull, 44)
+				kernel.position = Vector3(gape * .5, 0, long + gape * .2) + [Vector3(-.0050, 0, -.0006), Vector3(.0049, .0004, .0018), Vector3(-.0006, -.0002, .0104)][k]
+				kernel.rotation = Vector3([.10, -.16, .12][k], [.35, -.28, 2.75][k], [.12, 3.0, -.10][k])
 		_:
 			var meat := _skin("6b2f29", .46, .35)
 			meat.normal_scale = 1.6

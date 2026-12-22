@@ -406,7 +406,8 @@ func _build_chip() -> void:
 	add_child(chip)
 	chip.name='TackleChip'
 	chip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	chip.offset_left=-303
+	# As wide as what it says, from the right edge out.
+	chip.offset_left=-36
 	chip.offset_right=-36
 	chip.offset_top=-86
 	chip.offset_bottom=-36
@@ -422,8 +423,6 @@ func _build_chip() -> void:
 	row.add_child(_chip_icon)
 	_chip_text=caption(17)
 	_chip_text.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-	_chip_text.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	_chip_text.clip_text=true
 	row.add_child(_chip_text)
 	_chip_alarm=picture('bell',34)
 	row.add_child(_chip_alarm)
@@ -610,7 +609,7 @@ func _process(_dt:float) -> void:
 		if chip.visible:
 			var now:=_bait_now()
 			var rig:String=str(Rigs.info(game.f.rig).get('title',''))
-			var said:String=now[1] if now[0]=='lure' or rig=='' else '%s  %s %d호' % [now[1],rig.trim_suffix(' 채비'),game.f.hook_size]
+			var said:String=now[1] if now[0]=='lure' or rig=='' else '%s · %s · 바늘 %d호' % [now[1],rig.trim_suffix(' 채비'),game.f.hook_size]
 			var tell:String=game.f.alarm
 			if tell!=_chip_tell:
 				_chip_tell=tell

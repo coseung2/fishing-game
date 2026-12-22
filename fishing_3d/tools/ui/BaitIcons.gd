@@ -26,7 +26,7 @@ func run() -> void:
 	for bait: String in ["paste", "maggot", "corn"]:
 		var item := Items.build(&"bait", {"rig": "float", "hook": 7, "alarm": "bell", "worn": 0.0, "bait": bait, "strong": false}, Callable())
 		view.add_child(item)
-		Items.frame(eye, item, &"bait", 1.0, Vector2(.92, .92))
+		Items.frame(eye, item, &"bait", 1.0, Vector2(.99, .99))
 		for i in 3: await process_frame
 		await RenderingServer.frame_post_draw
 		var shot := view.get_texture().get_image()
