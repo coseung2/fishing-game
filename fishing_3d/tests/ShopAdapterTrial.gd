@@ -317,6 +317,14 @@ func _wallet_resolve() -> Dictionary:
 	return _wallet.authorize_accepted_cast(_wallet.issue_cast_token())
 
 
+## Keeps the line at a tension past the while an overloaded part holds.
+func _hold_at(tension: float, player: Node3D) -> void:
+	for i in 100:
+		if _angler.phase != "fight": return
+		_angler.state.tension = tension
+		_angler.tick(1.0 / 60.0, player)
+
+
 func _casts() -> void:
 	var player := WalkerFixture.new()
 	root.add_child(player)
@@ -400,11 +408,9 @@ func _casts() -> void:
 	_angler.toggle_bail()
 	_angler.tick(6, player)
 	_angler.click(true, player, world)
-	_angler.state.tension = 110.0
-	_angler.tick(0, player)
+	_hold_at(110.0, player)
 	_check(_angler.phase == "fight" and _angler.state.result != "line_break", "snapshotted 108 line survives 110 tension from actual fight")
-	_angler.state.tension = 120.0
-	_angler.tick(0, player)
+	_hold_at(120.0, player)
 	_check(_angler.phase == "idle" and _angler.state.result == "line_break", "premium line still breaks at 120")
 	_angler.toggle_bail()
 	_launch(player, world)
@@ -416,8 +422,7 @@ func _casts() -> void:
 	_angler.toggle_bail()
 	_angler.tick(6, player)
 	_angler.click(true, player, world)
-	_angler.state.tension = 110.0
-	_angler.tick(0, player)
+	_hold_at(110.0, player)
 	_check(_angler.phase == "idle" and _angler.state.result == "line_break", "default 102 line still breaks at 110")
 	_angler.toggle_bail()
 	_angler.set_cast_resolver(func(): return {
