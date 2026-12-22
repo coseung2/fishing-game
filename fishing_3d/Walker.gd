@@ -6,6 +6,8 @@ var stride := 0.0
 var zoom := false
 const CAST_RADIUS := 1.2
 const WALK_WATER_LIMIT := -.04
+## How deep the place lets the angler wade (m); water drags at the legs.
+var wade := .04
 const SUBMERGED_STALL_TIME := .15
 var wait_for_keys := false
 ## On the camp stool: the eye is low and the feet stay put.
@@ -39,7 +41,7 @@ func _supported_at(at: Vector3) -> bool:
 	var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP*.16, at - Vector3.UP*.2)
 	query.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	return not hit.is_empty() and hit.position.y >= 0.0 and hit.normal.y >= cos(floor_max_angle)
+	return not hit.is_empty() and hit.position.y >= minf(0.0, .04 - wade) and hit.normal.y >= cos(floor_max_angle)
 
 func _ready():
 	var col = CollisionShape3D.new()
@@ -73,16 +75,18 @@ func step(dt, can_walk, stance = null):
 		if can_walk and Input.is_key_pressed(KEY_SPACE) and grounded: velocity.y = 4.5
 	rotate_y((float(Input.is_key_pressed(KEY_LEFT))-float(Input.is_key_pressed(KEY_RIGHT)))*dt*1.9)
 	var speed = 1.55 if planted else (5.8 if Input.is_key_pressed(KEY_SHIFT) else 3.1)
+	if wade > .04: speed *= lerpf(1.0, .5, smoothstep(.05, wade, -position.y))
 	velocity.x = move_toward(velocity.x,dir.x*speed,dt*28)
 	velocity.z = move_toward(velocity.z,dir.z*speed,dt*28)
 	velocity.y -= dt*14
 	var old: Vector3 = position
 	move_and_slide()
-	var below_limit := position.y < WALK_WATER_LIMIT
+	var limit := minf(WALK_WATER_LIMIT, -wade)
+	var below_limit := position.y < limit
 	# A few submerged ledges still report a floor. Recover only if the
 	# player keeps trying to move at the cutoff and every attempt is rejected.
 	var can_recover: bool = can_walk and not planted
-	var near_cutoff := old.y < WALK_WATER_LIMIT+.015
+	var near_cutoff := old.y < limit+.015
 	if can_recover and below_limit and grounded and near_cutoff and dir.length_squared()>.5:
 		_water_blocked_for += dt
 	else:

@@ -17,6 +17,7 @@ extends RefCounted
 ##   seed 20261222, stand 77      the cover's two random streams
 ##   middle [0, 0]                the middle of the water, which bushes lean toward
 ##   span 150, stones 56          metres across that are covered; half the width with loose stones
+##   gravel 130                   tries at a loose stone per square metre of waterline
 ##   wood {seed 404, young 7719, reach 62, slope [x0, z0, x1, z1], turning {id: share}}
 ##   hills [name, edge, sink, trees to]   none
 
@@ -210,7 +211,7 @@ func _grow(poses: Dictionary, stand: FastNoiseLite, own_rows: Dictionary) -> voi
 		var id := 'broad_a' if pick < .8 else ('broad_b' if pick < .92 or wet else 'fir_b')
 		var broad := lerpf(1.3, 2.0, fposmod(pick * 7.0, 1.0)) if id != 'fir_b' else 1.1
 		# Toward the light over the water.
-		var out := Vector3(middle.x - x, 0, middle.y - z).normalized()
+		var out: Vector3 = place.toward_water(x, z)
 		var lean := Basis(out.cross(Vector3.UP).normalized(), -.28 if wet else -.06)
 		poses[id].append(Transform3D(lean * Basis(Vector3.UP, spun).scaled(Vector3(broad, 1, broad) * tall), Vector3(x, place.height(x, z) - .12, z)))
 	# Saplings and brush all up the far slope, over what was bare ground.
@@ -384,6 +385,7 @@ func _stone(darker := .25) -> Color:
 func _stone_spots(stand: FastNoiseLite) -> Array:
 	var spots := []
 	var half := int(rows.get('stones', 56))
+	var gravel := float(rows.get('gravel', 130.0))
 	for j in range(-half, half):
 		for i in range(-half, half):
 			var d0: float = place.shore(i + .5 + middle.x, j + .5 + middle.y)
@@ -391,7 +393,7 @@ func _stone_spots(stand: FastNoiseLite) -> Array:
 			var patchy := clampf(1.0 + stand.get_noise_2d(i * 3.1 + 40.0, j * 3.1) * 2.2, .35, 1.9)
 			# Only as many tries as the likeliest spot in this square needs.
 			var most := 1.0 if d0 < 3.9 else (.11 if d0 < 8.9 else .013)
-			for k in int(ceilf(130.0 * patchy * most)):
+			for k in int(ceilf(gravel * patchy * most)):
 				var x := i + _rng.randf() + middle.x
 				var z := j + _rng.randf() + middle.y
 				var d := d0 if d0 > 8.0 or d0 < -3.0 else float(place.shore(x, z))
@@ -445,6 +447,7 @@ func _boulders() -> void:
 			var q := at + Vector3(_rng.randfn(0.0, 1.0), 0, _rng.randfn(0.0, 1.0)).normalized() * _rng.randf_range(1.1, 2.6)
 			if not place.kit_clear(q.x, q.z, 1.0): continue
 			_bed(stones, ['moss_b', 'grey_b', 'moss_b'][k % 3], q.x, q.z, _rng.randf_range(.28, .7), .22)
+	for s: Array in place.set_boulders(): _bed(stones, s[0], s[1], s[2], s[3], s[4])
 	for i in 34:
 		var at: Vector3 = place.round_shore(_rng.randf() * TAU, _rng.randf_range(8.0, 26.0))
 		if place.kit_clear(at.x, at.z, 2.0) and not place.kit_path(at.x, at.z): _bed(stones, ['moss_a', 'moss_b', 'grey_b'][i % 3], at.x, at.z, _rng.randf_range(.35, .8), .3)

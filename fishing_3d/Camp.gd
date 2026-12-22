@@ -76,6 +76,8 @@ func press(slot: int) -> void:
 	var f = game.f
 	if f.phase in ['charge', 'flight']: return
 	if f.phase == 'fight': return
+	# A lure is worked by hand: it comes in before the rod is put down.
+	if f.spin != null: f.cancel()
 	if slot != hand and laid(slot) and not in_reach(slot): return
 	if hand >= 0:
 		if f.phase in ['wait', 'bite']:

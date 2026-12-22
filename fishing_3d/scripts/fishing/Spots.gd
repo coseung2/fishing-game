@@ -26,6 +26,9 @@ const SPOTS := {
 	"edge": {"title": "물가 가장자리", "hint": "가장자리에 숨어 기다리는 물고기가 많아요"},
 	"dropoff": {"title": "깊어지는 골", "hint": "바닥과 중층 물고기가 오가는 길목이에요"},
 	"deep": {"title": "깊은 곳", "hint": "바닥에 붙어 사는 물고기가 많아요"},
+	"riffle": {"title": "여울", "hint": "얕고 빠른 물에 피라미가 모여요"},
+	"boulder": {"title": "바위 뒤", "hint": "물살을 피한 물고기가 바위 뒤에 숨어요"},
+	"undercut": {"title": "파인 둑 밑", "hint": "뿌리 그늘에 큰 물고기가 숨어요"},
 	"open": {"title": "탁 트인 물", "hint": ""},
 }
 
@@ -43,9 +46,9 @@ const PROBE_M := 2.5
 
 ## How much each spot suits a species, by the column it feeds at (Rigs.FEEDS).
 const BY_COLUMN := {
-	"surface": {"shallows": 1.5, "edge": 1.2, "dropoff": 0.8, "deep": 0.6},
-	"mid": {"shallows": 1.0, "edge": 1.4, "dropoff": 1.3, "deep": 1.0},
-	"bottom": {"shallows": 0.7, "edge": 1.0, "dropoff": 1.5, "deep": 1.5},
+	"surface": {"shallows": 1.5, "edge": 1.2, "dropoff": 0.8, "deep": 0.6, "riffle": 1.8, "boulder": 1.0, "undercut": 0.8},
+	"mid": {"shallows": 1.0, "edge": 1.4, "dropoff": 1.3, "deep": 1.0, "riffle": 1.0, "boulder": 1.7, "undercut": 1.5},
+	"bottom": {"shallows": 0.7, "edge": 1.0, "dropoff": 1.5, "deep": 1.5, "riffle": 0.8, "boulder": 1.4, "undercut": 1.4},
 }
 
 ## A cast landing this close to a rise, this soon after it, counts as near.
@@ -64,6 +67,10 @@ static func depth_at(world: Object, x: float, z: float) -> float:
 
 ## The spot id at a water point.
 static func classify(world: Object, at: Vector3) -> String:
+	# A place that knows its own water says so.
+	if world.has_method("spot_at"):
+		var said: String = world.call("spot_at", at.x, at.z)
+		if not said.is_empty(): return said
 	var depth := depth_at(world, at.x, at.z)
 	if depth < SHALLOW_M:
 		return "shallows"

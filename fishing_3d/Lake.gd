@@ -208,6 +208,7 @@ func _ready():
 	f.landed.connect(landed)
 	f.notice.connect(_angling_notice)
 	f.struck.connect(_on_struck)
+	f.latched.connect(_bail_clicked)
 	audio.stream=preload('res://birds.mp3')
 	audio.stream.loop=true
 	audio.volume_db=-17
@@ -1070,6 +1071,13 @@ func _refresh_bail() -> void:
 	var said:='릴 풀림, 누르면 잠가요' if f.bail_open else '릴 잠김, 누르면 풀어요'
 	if bail_control.accessibility_name!=said: bail_control.accessibility_name=said
 
+## The bail's click, thrown by hand or by the crank.
+func _bail_clicked() -> void:
+	_refresh_bail()
+	if audible:
+		latch_audio.stream=UNLOCK_CLICK if f.bail_open else LOCK_CLICK
+		latch_audio.play()
+
 func _toggle_bail() -> void:
 	if screen!='play' or pointer.mode not in ['drag','locked'] or f.phase=='flight' or camp.hand<0: return
 	# Keep the left contact owned until up; no pre-held tap/strike/wind
@@ -1077,10 +1085,7 @@ func _toggle_bail() -> void:
 	_tap_to_strike=false
 	_closed_tap=false
 	f.toggle_bail()
-	_refresh_bail()
-	if audible:
-		latch_audio.stream=UNLOCK_CLICK if f.bail_open else LOCK_CLICK
-		latch_audio.play()
+	_bail_clicked()
 
 func _route_bail(e: InputEvent) -> bool:
 	var channel: Vector3i
@@ -1152,7 +1157,7 @@ func needs_lesson() -> bool:
 ## The first lesson's line for this moment, or '' when there is none.
 func lesson_text() -> String:
 	if screen!='play' or not needs_lesson(): return ''
-	return FirstLesson.line(f.phase,f.bail_open,_pointer_touch)
+	return FirstLesson.line(f.phase,f.bail_open,_pointer_touch,f.rig=='lure')
 
 func _refresh_lesson() -> void:
 	var said:=lesson_text()
@@ -1646,7 +1651,8 @@ func _physics_process(dt):
 		# Once the line is out, step within reach of where the cast was made.
 		p.step(dt,f.phase=='idle',f.stance if f.phase in ['wait','bite','fight'] else null)
 	var last=f.phase
-	f.tick(dt,p,gear.tip.global_position)
+	f.tick(dt,p,gear.tip.global_position,w)
+	if w.has_method('tread'): w.tread(p.position,Vector2(p.velocity.x,p.velocity.z).length(),dt)
 	if screen!='play': return
 	var sanbit := _sanbit_weather_world()
 	if sanbit!=null:
@@ -1735,6 +1741,8 @@ func _tackle_sounds(last:String) -> void:
 		kind=TackleSounds.SNAP
 	elif last=='fight' and f.phase=='fight':
 		kind=spool.feed(float(f.state.get('distance',0.0)))
+	elif last=='flight' and f.phase=='wait' and f.spin!=null: spool.begin(p.position.distance_to(f.bob))
+	elif last=='wait' and f.spin!=null: kind=spool.feed(p.position.distance_to(f.bob)) if f.spin.winding else StringName()
 	_play_tackle(kind)
 
 func _play_tackle(kind:StringName) -> void:
@@ -1816,6 +1824,7 @@ func _arrive() -> void:
 	if w.has_node('HeroApproach'): p.footsteps.bind_terrain(w)
 	_stand(w.spawn())
 	p.bound=w.walk_radius
+	p.wade=w.wade
 	f.species_weights=_species_weights_here()
 	weather.arrive(map_id)
 	# News of the tide belongs to the water it was heard at.

@@ -76,7 +76,7 @@ func _ready():
 func _process(_dt):
 	# Expose the estimate only during the wait after splash.
 	var show_depth:=false
-	if visible and game and game.f.phase=='wait':
+	if visible and game and game.f.phase=='wait' and game.f.spin==null:
 		var sample: float=game.f.cast_depth_m
 		show_depth=is_finite(sample) and sample>0.0
 	if show_depth!=depth_label.visible:

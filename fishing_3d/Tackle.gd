@@ -4,6 +4,8 @@ var pieces=[]
 var rod=Node3D.new()
 var bob=Node3D.new()
 var float_finish: ShaderMaterial
+var _float: MeshInstance3D
+var lure := preload('res://assets/SpinnerLure.gd').new()
 var tip: Marker3D = Marker3D.new()
 var line=MeshInstance3D.new()
 var straight_line:=CylinderMesh.new()
@@ -146,6 +148,9 @@ func setup(w,cam,bare:=false):
 	var float_body := preload('res://assets/StrikeFloat.gd').build()
 	bob.add_child(float_body)
 	float_finish = float_body.material_override
+	_float = float_body
+	bob.add_child(lure)
+	lure.hide()
 	straight_line.radial_segments=CAST_LINE_SIDES
 	straight_line.rings=0
 	line.mesh=straight_line
@@ -270,6 +275,14 @@ func update_gear(f, dt := 0.0):
 		var dropping:=_dropping(f)
 		var tug:=LaidCast.tug_at(f.phase,f.timer,dropping)
 		if dt>0.0: nod=lerpf(nod,(-.02 if dropping else AT_REST)+tug*.34,1.0-exp(-dt*28.0))
+		var spin = f.get('spin')
+		if spin != null and f.phase == 'wait':
+			# The water's pull on a lure being wound, its blade's throb, a twitch.
+			var pull_: float = (.13 + .012 * sin(spin.turned * 1.3)) if spin.winding else .03
+			# The rod swept up and back with the lure on it.
+			rod.rotation.x += spin.drawn * .62
+			nod = lerpf(nod, pull_ + spin.drawn * .30, 1.0 - exp(-dt * 16.0)) if dt > 0.0 else pull_
+			if dt > 0.0 and spin.winding: reel.wind(dt)
 		bend=_no_further(nod,f.bob)
 	if f.phase=='flight':
 		cast_heading=((f.target-f.start)*Vector3(1,0,1)).normalized()
@@ -304,6 +317,11 @@ func update_gear(f, dt := 0.0):
 		var surface: float = world.swell_at(f.bob.x, f.bob.z)
 		# Only the render anchor rides the swell; bite timing stays in Angling.
 		if f.phase == 'flight': surface *= smoothstep(.88, 1.0, travel)
+		var spin = f.get('spin')
+		var spun: bool = spin != null or (f.phase in ['flight', 'fight'] and f.get('rig') == 'lure')
+		_float.visible = not spun
+		lure.visible = spun and f.phase != 'fight'
+		if spun: lure.swim(spin.heading if spin != null else (f.target - f.start), spin.turned if spin != null else f.timer * 30.0, spin.life if spin != null else .3)
 		bob.position.y += surface
 		float_finish.set_shader_parameter('water_height', surface)
 		# Lifted from below, it has no weight under it and lies over.
@@ -429,6 +447,7 @@ func _draw_up(f, dt: float) -> void:
 		var limit: float = _limit(f)
 		loose = 1.0 - smoothstep(FightModel.SLACK_THRESHOLD * .6, FightModel.SLACK_THRESHOLD * 1.9, f.state.tension)
 		strain = smoothstep(.80, 1.0, f.state.tension / limit)
+	elif f.get('spin') != null and f.phase == 'wait': loose = .10 if f.spin.winding or f.spin.drawn > .15 else .45
 	elif f.phase in ['wait', 'bite']:
 		# A fish going away draws it tight; one coming in lets it all fall.
 		if _dropping(f): loose = 1.5

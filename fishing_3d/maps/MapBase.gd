@@ -25,6 +25,8 @@ var reflection=SubViewport.new()
 var mirror=Camera3D.new()
 ## The angler may not walk further than this from the origin.
 var walk_radius:=71.0
+## How deep the angler may wade, in metres.
+var wade:=.04
 ## Set by MapCatalog.create; the reservoir is also built directly by Lake.
 var place_id:='sanbit_reservoir'
 ## True on the desktop Forward+ tier (see maps/Fidelity.gd). Maps read it to
@@ -2112,6 +2114,12 @@ func near_stance(_x:float,_z:float)->bool:
 ## Angles round the water where boulders lie in groups.
 func landmarks()->Array:
 	return []
+## Boulders set by hand, [id, x, z, size, how deep].
+func set_boulders()->Array:
+	return []
+## Which way the nearest water lies, for bushes leaning out over it.
+func toward_water(x:float,z:float)->Vector3:
+	return Vector3(dress.middle.x-x,0,dress.middle.y-z).normalized()
 ## Stones laid by hand, [x, z, size, colour, how deep], and where none may lie.
 func set_stones()->Array:
 	return []

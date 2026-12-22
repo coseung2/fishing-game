@@ -24,7 +24,7 @@ const RIGS := {
 	"bottom": {"title": "바닥 채비", "column": "bottom", "bait": "",
 		"hint": "바닥에 붙어 사는 물고기가 잘 물어요", "fight": {"float_depth": 8.0}},
 	"lure": {"title": "루어", "column": "mid", "bait": "lure",
-		"hint": "미끼 대신 루어를 쫓는 육식 물고기가 물어요", "fight": {"bait_key": "lure"}},
+		"hint": "왼쪽 버튼으로 감고 멈추고, 오른쪽 버튼으로 톡 채거나 길게 당겨 루어를 움직여요", "fight": {"bait_key": "lure"}},
 }
 
 ## How much a species likes bait at each column, by where it usually feeds.

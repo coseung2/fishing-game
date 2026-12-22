@@ -27,7 +27,8 @@ static func step(phase: String, bail_open: bool) -> int:
 
 
 ## The lesson line for this moment, or "" when there is none.
-static func line(phase: String, bail_open: bool, touch: bool) -> String:
+## lure: a lure is wound back rather than watched.
+static func line(phase: String, bail_open: bool, touch: bool, lure := false) -> String:
 	var at := step(phase, bail_open)
 	var press := "화면을" if touch else "왼쪽 버튼을"
 	var bail := "화면의 릴 버튼으로" if touch else "V 키로"
@@ -38,9 +39,11 @@ static func line(phase: String, bail_open: bool, touch: bool) -> String:
 		2:
 			said = "물 쪽을 보고 %s 길게 눌렀다 떼면 던져요" % press
 		3:
-			said = "찌가 물에 닿으면 %s 릴을 잠가요" % bail
+			said = ("루어가 물에 닿으면 %s 눌러 감아요" % press) if lure else "찌가 물에 닿으면 %s 릴을 잠가요" % bail
 		4:
-			if phase == "bite":
+			if lure:
+				said = "%s 눌러 감아요. 감다가 잠깐 멈추면 더 잘 물어요" % press
+			elif phase == "bite":
 				said = "찌가 들어갔어요. 바로 %s 눌러 챔질해요" % press
 			else:
 				said = "찌가 쑥 들어갈 때까지 기다려요"

@@ -42,6 +42,12 @@ uniform vec3 shallow = vec3(0.047, 0.122, 0.131);
 uniform vec3 reflect_far = vec3(0.83, 0.91, 0.92);
 uniform vec3 reflect_near = vec3(0.86, 0.93, 0.94);
 uniform vec2 flow = vec2(0.0);
+// A stream (0 off): run_map holds which way the water goes at each point, in
+// metres a second (maps/StreamCourse.gd), over run_width metres round the
+// origin. Ripples ride with it, quick water stands up rough and breaks white.
+uniform float running = 0.0;
+uniform sampler2D run_map : filter_linear, repeat_disable;
+uniform float run_width = 209.0;
 uniform float swell = 0.0;
 // 0 tea-dark, 1 the default: how far light gets through near the surface.
 uniform float murk = 1.0;
@@ -238,6 +244,27 @@ void fragment() {
 	} else {
 		grad = wind_gradient(drift, t, px) * wave_strength + fine_gradient(drift, t, px) * wave_strength;
 	}
+	vec2 run = vec2(0.0);
+	float quick = 0.0;
+	if (running > 0.0) {
+		run = textureLod(run_map, wp.xz / run_width + 0.5, 0.0).rg * running;
+		quick = length(run);
+		// Two pictures of the ripples, each carried along for a while and
+		// faded out before it is stretched, one always covering the other.
+		float beat = TIME * 0.42 + n(wp.xz * 0.23) * 0.7;
+		vec2 ga = vec2(0.0);
+		for (int i = 0; i < 2; i++) {
+			float ph = fract(beat + 0.5 * float(i));
+			vec2 q = wp.xz - run * (ph - 0.5) * 2.4 + 13.7 * float(i);
+			ga += (wind_gradient(q, t, px) * 0.6 + fine_gradient(q, t, px)) * (1.0 - abs(2.0 * ph - 1.0));
+		}
+		grad = ga * wave_strength * (0.30 + 2.6 * quick * quick);
+		// Standing humps over a shallow bed: they stay while the water goes by.
+		vec2 dir = run / max(quick, 0.02);
+		vec2 lie = vec2(dot(wp.xz, dir), dot(wp.xz, vec2(-dir.y, dir.x)));
+		float hump = cos(lie.x * 5.2 + 4.0 * n(wp.xz * 0.9) + 0.5 * sin(TIME * 2.6 + lie.y * 3.0));
+		grad += dir * hump * 0.16 * smoothstep(0.55, 1.2, quick) * n(wp.xz * 1.3 + 8.0) * (1.0 - smoothstep(0.05, 0.3, px));
+	}
 	if (swell > 0.0) {
 		float e = 0.6;
 		grad += swell * vec2(
@@ -331,7 +358,7 @@ void fragment() {
 		float fine = 1.0 - smoothstep(0.1, 0.3, px);
 		float sun = clamp(sunlight, 0.0, 1.5);
 		if (reach * fine * sun > 0.003) {
-			vec2 q = bed_w.xz - flow * TIME * 0.6;
+			vec2 q = bed_w.xz - flow * TIME * 0.6 + run * sin(TIME * 0.9) * 0.4;
 			float net = caustic_net(q * 1.15, TIME * 0.9, px * 1.15 * 1.5) * (0.55 + 0.45 * caustic_net(q * 2.3 + vec2(4.1, 1.7), TIME * 1.3, px * 2.3 * 1.5));
 			behind *= 1.0 + caustics * net * reach * fine * sun * 3.0;
 		}
@@ -407,6 +434,23 @@ void fragment() {
 	if (lake > 0.0) breakup *= smoothstep(0.52, 0.8, n(wp.xz * 1.3 + 40.0));
 	float foam = band * breakup * lap * shore_foam * 2.0 * (swash > 0.0 ? 0.75 + 0.6 * rising : 1.0);
 	color = mix(color, vec3(0.82, 0.84, 0.82) * scene_light, clamp(foam, 0.0, 0.85));
+	if (running > 0.0) {
+		// White water: torn streaks lying along the current where it is quick
+		// and thin, and a few flecks carried on down.
+		float ph0 = fract(TIME * 0.42 + n(wp.xz * 0.23) * 0.7);
+		vec2 dir = run / max(quick, 0.02);
+		float white = 0.0;
+		for (int i = 0; i < 2; i++) {
+			float ph = fract(ph0 + 0.5 * float(i));
+			vec2 q = wp.xz - run * (ph - 0.5) * 2.4 + 13.7 * float(i);
+			vec2 lie = vec2(dot(q, dir) * 1.1, dot(q, vec2(-dir.y, dir.x)) * 4.2);
+			white += (n(lie) * 0.55 + n(lie * 2.7 + 5.0) * 0.30 + n(q * 9.0) * 0.15) * (1.0 - abs(2.0 * ph - 1.0));
+		}
+		float rough_here = smoothstep(0.62, 1.25, quick) * (0.55 + 0.45 * n(wp.xz * 0.55 + 3.0)) * smoothstep(0.02, 0.10, thick);
+		float broken = smoothstep(0.80 - 0.34 * rough_here, 0.90 - 0.18 * rough_here, white) * rough_here;
+		color = mix(color, vec3(0.80, 0.84, 0.84) * scene_light, clamp(broken, 0.0, 0.8));
+		foam = max(foam, broken);
+	}
 	float wet = (1.0 - smoothstep(0.0, shore_fade * 0.25, thick)) * (1.0 - band);
 	color *= 1.0 - 0.12 * wet;
 
