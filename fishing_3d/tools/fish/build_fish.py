@@ -199,11 +199,12 @@ gx, gy = np.gradient(relief, axis=1), np.gradient(relief, axis=0)
 normal = np.dstack([-gx * 6, gy * 6, np.ones_like(gx)])
 normal /= np.linalg.norm(normal, axis=2, keepdims=True)
 
-# The eyes borrow a corner of the fin sheet, at their own place in the photo.
 # A fin that was wet and black in the photograph (fin_tone.py).
 for fin in spec["fins"].values():
     if "tone" in fin:
         fin_rgb = lift(fin_rgb, blur(inside(fin["polygon"], xx, yy).astype(np.float32), 1), fin["tone"])
+
+# The eyes borrow a corner of the fin sheet, at their own place in the photo.
 ex, ey = spec["eye"]["at"]
 disc = np.hypot(xx - ex, yy - ey) < spec["eye"]["radius"] + 6
 alpha[disc], fin_rgb[disc] = 1, rgb[disc]

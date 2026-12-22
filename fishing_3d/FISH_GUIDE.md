@@ -94,7 +94,7 @@ blender -b --factory-startup -P tools/fish/grid.py -- C:\refs\fish.png C:\refs\g
 | `scales_end` | 비늘 무늬가 끝나고 머리가 시작되는 x |
 | `plain_skin` | 머리의 무늬 없는 피부 한 점. 주변 60px까지 질감을 가져다 쓴다 |
 | `clone` | 몸통에 찍힌 가슴지느러미나 물방울을 지운다. 다각형 안을 `offset`만큼 옆의 무늬로 채운다. 세로 이동을 크게 주면 옆구리 띠나 점이 배에 복사되므로 주로 가로로 옮긴다. 세로 줄무늬 종은 줄 간격에 맞춘다 |
-| `fins` | 지느러미 다각형. `mid`는 가운데 한 장, `pair`는 좌우 한 쌍. 배경과 색이 비슷해 구멍이 나면 `solid`. 투명 배경 이미지에서 `solid`는 얇은 막의 구멍만 메우고 빈 배경은 채우지 않는다 |
+| `fins` | 지느러미 다각형. `mid`는 가운데 한 장, `pair`는 좌우 한 쌍. 배경과 색이 비슷해 구멍이 나면 `solid`. 투명 배경 이미지에서 `solid`는 얇은 막의 구멍만 메우고 빈 배경은 채우지 않는다. 사진에서 젖어 거의 검게 나온 지느러미는 `tone`의 `dark`·`light` 색으로 밝힌다 |
 | `strands` | 수염. `line`, `radius`, 색을 가져올 `colour_at` |
 | `sources` | 출처. 생성 이미지는 `author`에 도구와 모델, `license`에 `generated, 날짜`, `use`에 프롬프트 |
 
