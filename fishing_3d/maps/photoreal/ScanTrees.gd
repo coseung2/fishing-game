@@ -9,12 +9,12 @@ const DIR := 'res://assets/photoreal/trees/'
 const SHADER := 'res://maps/photoreal/TreeScan.gdshader'
 ## bark: the texture of each bark surface in the GLB, in order.
 const KINDS := {
-	'pine_a': {'bark': ['bark_pine', 'bark_pine'], 'tint': ['dcecb8', 'b8d098'], 'gain': 1.75},
-	'pine_b': {'bark': ['bark_pine', 'bark_pine'], 'tint': ['e6f4c0', 'c4d8a0'], 'gain': 1.75},
-	'fir_a': {'bark': ['bark_fir', 'trunk_fir_a', 'bark_fir'], 'tint': ['b4c4a4', '94b094'], 'gain': 1.0},
-	'fir_b': {'bark': ['bark_fir', 'trunk_fir_b', 'bark_fir'], 'tint': ['c0cba0', '9cb48c'], 'gain': 1.0, 'turned': ['c89a34', 'a8782a']},
-	'broad_a': {'bark': ['twig_broad_a', 'bark_broad_a'], 'tint': ['f4f0c8', 'c8dca4'], 'gain': 1.15},
-	'broad_b': {'bark': ['bark_broad_b'], 'tint': ['fff0b0', 'd0dc90'], 'gain': 1.15},
+	'pine_a': {'bark': ['bark_pine', 'bark_pine'], 'tint': ['dcecb8', 'b8d098'], 'gain': 1.75, 'pruned': 2.7},
+	'pine_b': {'bark': ['bark_pine', 'bark_pine'], 'tint': ['e6f4c0', 'c4d8a0'], 'gain': 1.75, 'pruned': 2.7},
+	'fir_a': {'bark': ['bark_fir', 'trunk_fir_a', 'bark_fir'], 'tint': ['b4c4a4', '94b094'], 'gain': 1.0, 'pruned': 1.6},
+	'fir_b': {'bark': ['bark_fir', 'trunk_fir_b', 'bark_fir'], 'tint': ['c0cba0', '9cb48c'], 'gain': 1.0, 'pruned': 1.6, 'turned': ['c89a34', 'a8782a']},
+	'broad_a': {'bark': ['twig_broad_a', 'bark_broad_a'], 'tint': ['f4f0c8', 'c8dca4'], 'gain': 1.15, 'pruned': 1.5},
+	'broad_b': {'bark': ['bark_broad_b'], 'tint': ['fff0b0', 'd0dc90'], 'gain': 1.15, 'pruned': 1.5},
 }
 ## Metres from the eye where the middle and the far mesh take over.
 const NEAR := 27.0
@@ -31,6 +31,7 @@ const MIRRORED := 330.0
 static var _meshes := {}
 static var _heights := {}
 static var _mirrors := {}
+static var _shades := {}
 
 
 static func ready() -> bool:
@@ -76,6 +77,7 @@ static func meshes(world, id: String, turning := 0.0) -> Array:
 					m.set_shader_parameter('tint_b', Color(spec.tint[1]))
 					m.set_shader_parameter('gain', spec.gain)
 					m.set_shader_parameter('turning', turning)
+					m.set_shader_parameter('pruned', spec.get('pruned', 0.0))
 					if spec.has('turned'):
 						m.set_shader_parameter('turned_a', Color(spec.turned[0]))
 						m.set_shader_parameter('turned_b', Color(spec.turned[1]))
@@ -123,6 +125,17 @@ static func _mirrored(world, mesh: Mesh) -> ShaderMaterial:
 	return _mirrors[was]
 
 
+## The far mesh's material for the nodes that only cast shade: open here and
+## there, so the sun comes through to the forest floor.
+static func _shading(world, mesh: Mesh) -> ShaderMaterial:
+	var was := mesh.surface_get_material(0) as ShaderMaterial
+	if not _shades.has(was):
+		_shades[was] = was.duplicate()
+		_shades[was].set_shader_parameter('gaps', 0.47)
+	world.windy(_shades[was])
+	return _shades[was]
+
+
 static func _tiles(poses: Array, tile: float) -> Dictionary:
 	var cells := {}
 	for t: Transform3D in poses:
@@ -154,6 +167,7 @@ static func plant(world, poses: Dictionary, turning := {}) -> void:
 			var shade := _batch(world, set_[2], cells[c], at, unit, 'ScanTreeShade_%s_%d_%d' % [id, c.x, c.y])
 			shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			shade.layers = EYE_LAYER
+			shade.material_override = _shading(world, set_[2])
 			shade.visibility_range_end = SHADE
 			var below := _batch(world, set_[2], cells[c], at, unit, 'ScanTreeMirror_%s_%d_%d' % [id, c.x, c.y])
 			below.layers = MIRROR_LAYER

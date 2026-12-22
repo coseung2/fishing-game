@@ -590,10 +590,10 @@ func _set_deep() -> void:
 			beds[kind].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled((Vector3(.72, 1.4, .72) if kind == 'weed_ribbon' else Vector3.ONE) * size), Vector3(p.x, bed - .03, p.z)))
 	for kind in beds:
 		world._soil.dress(cover.skin(world, kind))
-		var had: Array = world.get_children()
+		var had: int = world.get_child_count()
 		cover.spread(world, kind, beds[kind], 8.0, 24.0)
-		for node in world.get_children():
-			if node is GeometryInstance3D and not node in had: node.layers = 2
+		for i in range(had, world.get_child_count()):
+			if world.get_child(i) is GeometryInstance3D: world.get_child(i).layers = 2
 	var speck := QuadMesh.new()
 	speck.size = Vector2(2, 2)
 	_silt = ShaderMaterial.new()

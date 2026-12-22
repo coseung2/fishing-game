@@ -105,6 +105,9 @@ Poly Haven CC0 2K 원본(JPG)을 저장소 밖 `~/Sanbit-originals/photoreal`에
 | rust_coarse_01_diff_2k.jpg | 3519719 | 5b8801674fa53ff1b6f7853300f50aa7a1b31e69278554803bd957fe9fa7e392 |
 | rust_coarse_01_nor_gl_2k.jpg | 3685688 | 495d3c87da059827ffaf49dae59f967cb3e0b187f4426ab0a47088c3fa83e50b |
 | rust_coarse_01_arm_2k.jpg | 3527204 | 22f10597662e8d5268f79960d23c4a03790a2083f9f05d0680c3535152b26843 |
+| rough_wood_diff_2k.jpg | 2223327 | 0bd2b3195db9b54d55aa0f842801220ec5e1d389f5fc1e670b378bdaca3f8e7b |
+| rough_wood_nor_gl_2k.jpg | 2520021 | b75cb1e989407e442c3255f3e05ea8c40162c0e5dc2efc9ef2515fce61319194 |
+| rough_wood_arm_2k.jpg | 575486 | bd7597ff0d2d6682e6990a0204b67260c001cdffe01acf95e8f8b43881edb4af |
 
 ## 나무 임포스터
 

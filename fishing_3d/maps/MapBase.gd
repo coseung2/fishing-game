@@ -771,6 +771,13 @@ func _photoreal_air(env:Environment,o:Dictionary):
 		env.sky_rotation=Vector3(0,deg_to_rad(o.get('hdri_yaw',0.0)),0)
 		env.ambient_light_source=Environment.AMBIENT_SOURCE_SKY
 		env.ambient_light_sky_contribution=1.0
+		# Light that has come off leaves and litter, which no sky holds: a
+		# share of the ambient in the wood's own colour, for shade that is
+		# dim and warm and not black.
+		if o.has('bounce'):
+			env.ambient_light_sky_contribution=1.0-float(o.get('bounce_share',.3))
+			env.ambient_light_color=Color(str(o.bounce))
+			env.ambient_light_energy=o.get('bounce_energy',1.0)
 		env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
 		if o.has('hdri_sun'):
 			sun.rotation_degrees=Vector3(-float(o.hdri_sun[0]),float(o.hdri_sun[1]),0)
@@ -1500,6 +1507,14 @@ const SPLASH:='res://maps/photoreal/Splash.gd'
 var _splash_fx # maps/photoreal/Splash.gd, built on first use.
 ## Something broke the surface at a point (LakeLife's fry bolt from it).
 signal splashed(at:Vector3,force:float)
+## Draws one splash at `at`, somewhere out of sight, so the first real one does
+## not stop the game while its pipelines are made (scripts/Warmup.gd).
+func warm_splash(at:Vector3)->void:
+	if not scanned or not ResourceLoader.exists(SPLASH): return
+	if _splash_fx==null:
+		_splash_fx=load(SPLASH).new()
+		add_child(_splash_fx)
+	_splash_fx.warm(at)
 func splash_burst(at:Vector3,force:=1.0,share:=1.0,foam:=true)->bool:
 	splashed.emit(at,force)
 	if not scanned or not ResourceLoader.exists(SPLASH): return false

@@ -225,6 +225,7 @@ https://polyhaven.com/a/forest_leaves_03 (forest floor, CC0 1.0)
 Weeds and moss (assets/photoreal/understory/weed_*.glb): baked with WeedsJS 0.24.1, MIT, Copyright (c) 2026 maxliebscher
 https://github.com/maxliebscher/WeedsJS
 Fry, carp, darters, skaters, floating leaves and the lodge door (assets/photoreal/life): made here, tools/scenery/life/creatures.py (the fish from this project's own models)
+The keeper's log cabin (assets/photoreal/lodge/lodge.glb): made here, tools/scenery/lodge/make_lodge.py, dressed in the Poly Haven scans listed in this file
 Weather (maps/photoreal/WeatherLook.gd): the single-state idea after AllWeatherJS, MIT, Copyright (c) 2026 maxliebscher; no code of it is used
 https://github.com/maxliebscher/AllWeatherJS
 
@@ -257,3 +258,4 @@ https://github.com/GodotVR/godot-xr-tools
 Sleeve cloth (assets/photoreal/hands/sleeve_*): Denim Fabric; glove wool: Poly Wool Herringbone, Poly Haven, CC0 1.0
 https://polyhaven.com/a/denim_fabric
 https://polyhaven.com/a/poly_wool_herringbone
+https://polyhaven.com/a/rough_wood

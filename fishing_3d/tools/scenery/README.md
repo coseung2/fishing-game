@@ -138,3 +138,11 @@ blender -b --python tools/scenery/life/creatures.py -- .
 날씨(`WeatherLook.gd`): 시간대와 날씨를 상태 하나로 합쳐 하늘, 해, 안개, 바람, 수면, 젖은 땅, 비가 함께 읽는다. 맑은 낮은 장소 명세 그대로다. 비에 젖는 재질은 전역 셰이더 값 `rain_wet`을 읽는다.
 
 `Ground.gdshader`의 `steep`·`lift`·`near_patch`와 `WaterReal.gdshader`의 `lake`는 기본값 0이고, 켠 장소에만 적용된다(지금은 산빛 저수지뿐). 스캔 텍스처의 비등방 필터는 모든 장소에 적용된다.
+
+### 관리소 통나무집 (`lodge/`)
+
+`blender -b --python tools/scenery/lodge/make_lodge.py -- <fishing_3d>`가 `assets/photoreal/lodge/lodge.glb`를 만듭니다. 벽 자리와 충돌은 예전 관리소와 같습니다. 재질은 이름(`log`, `cut`, `timber`, `shake`, `paint`, `cloth` 등)만 모델에 있고 `Reservoir.gd`의 `_lodge_cabin()`이 스캔 재질을 입힙니다.
+
+### 처음 한 번 튀는 프레임
+
+물보라, 물고기, UI 재질처럼 플레이 중 처음 쓰는 것은 `scripts/Warmup.gd`가 장소에 도착할 때 땅속에서 한 번 그려 준비합니다. 물고기는 찌를 기다리는 동안 뒤에서 불러옵니다. 새 효과를 더하면 멈춘 화면의 중앙값만 보지 말고, 걷고 던지고 올리는 동안의 가장 느린 프레임도 잽니다.

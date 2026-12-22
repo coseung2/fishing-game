@@ -5,8 +5,8 @@
     "alt": "forest_ground_04",
     "uv": 0.43,
     "alt_uv": 0.32,
-    "saturation": 0.6,
-    "gain": 0.95,
+    "saturation": 0.82,
+    "gain": 1.08,
     "alt_gain": 1.15
   },
   "stone": "mossy_rock",
@@ -238,15 +238,15 @@
     "haze": 0.24,
     "fog_sky": 0.0,
     "fill": 1.0,
-    "exposure": 1.28,
+    "exposure": 1.2,
     "contrast": 1.08,
     "saturation": 1.1,
-    "sun_energy": 1.75,
+    "sun_energy": 2.5,
     "sun_scatter": 0.2,
     "murk": 0.35,
     "clarity": 0.95,
     "shore_fade": 1.1,
-    "shore_foam": 0.22,
+    "shore_foam": 0.08,
     "hdri": "kloofendal_38d_partly_cloudy_puresky",
     "hdri_yaw": 86.0,
     "hdri_sun": [
@@ -255,16 +255,19 @@
     ],
     "agx": true,
     "ambient_energy": 1.15,
+    "bounce": "a3a07e",
+    "bounce_share": 0.32,
+    "bounce_energy": 2.7,
     "sky_energy": 1.1,
     "deep": [
-      0.055,
-      0.1,
-      0.072
+      0.05,
+      0.062,
+      0.04
     ],
     "shallow": [
-      0.115,
-      0.15,
-      0.095
+      0.13,
+      0.125,
+      0.072
     ],
     "reflect_far": [
       0.78,

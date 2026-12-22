@@ -65,6 +65,7 @@ var shade=ColorRect.new()
 ## The board the bag's and the book's pages are written on.
 var page_sheet:=Panel.new()
 var expire=0.0
+var warmup=preload('res://scripts/Warmup.gd').new()
 var landing=preload('res://Landing.gd').new()
 var card=preload('res://CatchCard.gd').new()
 var pending={}
@@ -189,6 +190,9 @@ func _ready():
 	gear.setup(w,p.eye)
 	add_child(landing)
 	landing.setup(self)
+	add_child(warmup)
+	warmup.setup(self)
+	warmup.arrive()
 	f.landed.connect(landed)
 	f.notice.connect(_angling_notice)
 	f.struck.connect(_on_struck)
@@ -1787,6 +1791,7 @@ func travel(id: String) -> bool:
 	w.sun.shadow_enabled=shadows
 	gear.world=w
 	_arrive()
+	warmup.arrive()
 	if screen in ['intro','pause']: menu(screen)
 	return true
 

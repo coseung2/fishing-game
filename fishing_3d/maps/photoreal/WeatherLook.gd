@@ -50,7 +50,7 @@ func setup(place, environment: Environment) -> void:
 	world.add_child(self)
 	var was := env.sky.sky_material as PanoramaSkyMaterial
 	_base = {'sun': world.sun.light_energy, 'warm': world.sun.light_color, 'turn': world.sun.rotation_degrees, 'fog': env.fog_density,
-		'air': env.fog_light_color, 'haze_sky': env.fog_sky_affect, 'exposure': env.tonemap_exposure, 'energy': was.energy_multiplier if was != null else 1.0}
+		'air': env.fog_light_color, 'haze_sky': env.fog_sky_affect, 'exposure': env.tonemap_exposure, 'bounce': env.ambient_light_energy, 'energy': was.energy_multiplier if was != null else 1.0}
 	_photo = was
 	if was != null:
 		_sky = ShaderMaterial.new()
@@ -136,6 +136,7 @@ func _apply(sky: bool) -> void:
 	env.fog_light_color = _base.air * now.air * lerpf(1.0, .72, now.rain)
 	env.fog_sky_affect = lerpf(_base.haze_sky, 1.0, now.haze_sky)
 	env.tonemap_exposure = _base.exposure * now.exposure
+	env.ambient_light_energy = _base.bounce * now.sky * lerpf(.55, 1.0, minf(1.0, now.sun))
 	world.set_wind(world.wind_dir, now.wind)
 	RenderingServer.global_shader_parameter_set('rain_wet', now.wet)
 	var water: ShaderMaterial = world.water.material_override
