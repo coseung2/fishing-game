@@ -28,6 +28,7 @@ func fight(id: String, cm: float, size: int, eased: bool) -> Array:
 	var landed := 0
 	var broken := 0
 	var took := []
+	var warned := []
 	var all := 0.0
 	var pull := 0.0
 	for i in RUNS:
@@ -48,12 +49,14 @@ func fight(id: String, cm: float, size: int, eased: bool) -> Array:
 		f.struck.emit(f.initial)
 		var time := 0.0
 		var easing := false
+		var first := -1.0
 		while f.phase == "fight" and time < 150.0:
 			var tight: float = f.state.tension
 			if eased: easing = tight > (38.0 if easing else 52.0)
 			f.held = not easing
 			f.tick(DT, lake.p, lake.gear.tip.global_position, lake.w)
 			time += DT
+			if first < 0.0 and tight > .9 * f.line_limit(): first = time
 			all += DT / RUNS
 			pull += tight * DT / RUNS
 		match str(f.state.get("result", "")):
@@ -61,9 +64,11 @@ func fight(id: String, cm: float, size: int, eased: bool) -> Array:
 			"line_break":
 				broken += 1
 				took.append(time)
+				warned.append(time - first)
 	took.sort()
+	warned.sort()
 	print("STRAIN %s %.0fcm hook %d %s: landed %d, broken %d of %d in %.0f s at %.0f%s" % [id, cm, size, "eased" if eased else "held",
-		landed, broken, RUNS, all, pull / all, "" if took.is_empty() else ", after %.0f-%.0f s" % [took[0], took[-1]]])
+		landed, broken, RUNS, all, pull / all, "" if took.is_empty() else ", after %.0f-%.0f s, %.1f s or more past nine tenths" % [took[0], took[-1], warned[0]]])
 	return [landed, broken, 0.0 if took.is_empty() else took[0]]
 
 
