@@ -123,7 +123,7 @@ func _edge(bend: Vector2, reach: float) -> Array:
 	var share: float = reach / course.length
 	for i in int(reach * 4.0) + 1:
 		var s := from - share + i / (reach * 4.0) * share * 2.0
-		var side := -signf(course.bends[int(s * (course.line.size() - 1))])
+		var side := -1.0 if course.bends[int(s * (course.line.size() - 1))] > 0.0 else 1.0
 		var mid: Vector2 = course.point(s)
 		var way: Vector2 = (course.point(s, side) - mid).normalized()
 		var off: float = course.half_width(s) - 2.0

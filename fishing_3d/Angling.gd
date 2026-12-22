@@ -236,6 +236,11 @@ func _guide_rig(id: String, rig_bait: String) -> String:
 func _shop_bait_swaps(rig_bait: String) -> bool:
 	return _managed_cast and not _free_bait and not rig_bait.is_empty()
 
+## Whether what flies out is a lure: chosen, and not swapped for the float by
+## the shop's bait. True to this cast from the moment its loadout is resolved.
+func casts_lure() -> bool:
+	return rig=='lure' and not (_managed_cast and not _free_bait)
+
 ## The bait the next cast will most likely fish with: the bait a working
 ## shop handed out on the last cast while it still decides, otherwise the
 ## bait B and N have chosen. The shop decides again when the line is thrown.
@@ -469,7 +474,8 @@ func click(pressed,player,world):
 		start=player.eye.global_position
 		var dir=-player.global_basis.z
 		target=start+dir*(14+power*12)
-		if rig=='lure' and not (_managed_cast and not _free_bait): target=_lure_target(start,dir,world)
+		var lure_far:=casts_lure()
+		if lure_far: target=_lure_target(start,dir,world)
 		target.y=0
 		var bed_height: float=world.height(target.x,target.z)
 		if bed_height>-.12 or world.shore(player.position.x,player.position.z)>6 or world.cast_blocked(target):
@@ -478,6 +484,14 @@ func click(pressed,player,world):
 		if not _resolve_cast_loadout():
 			cancel()
 			return
+		# The shop has only now said whose bait it is: a lure after all, or not.
+		if casts_lure()!=lure_far:
+			var again:Vector3=_lure_target(start,dir,world) if casts_lure() else start+dir*(14+power*12)
+			again.y=0
+			var bed: float=world.height(again.x,again.z)
+			if bed<=-.12 and not world.cast_blocked(again):
+				target=again
+				bed_height=bed
 		cast_depth_m=-bed_height
 		_tug_cast_m=Vector2(target.x-start.x,target.z-start.z).length()
 		spot_conditions=Spots.conditions(world,target,Time.get_ticks_msec())
@@ -659,7 +673,7 @@ func tick(dt,player,tip=null,world=null):
 			hook=bob
 			match state.result:
 				'caught':
-					if _spot_place in Groundbait.PLACES: ground.landed(target)
+					if _spot_place in Groundbait.PLACES and _cast_rig!='lure': ground.landed(target)
 					var entry:=_catch_entry(index,hooked_cm)
 					cancel()
 					_landed_entry=entry

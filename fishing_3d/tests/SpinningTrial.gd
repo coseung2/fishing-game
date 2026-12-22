@@ -21,6 +21,7 @@ func _initialize() -> void: run.call_deferred()
 
 
 func run() -> void:
+	seed(20261222)
 	var a = load('res://Lake.tscn').instantiate()
 	a.save_path = 'user://spinning-trial/journal.json'
 	root.add_child(a)
@@ -112,6 +113,21 @@ func run() -> void:
 	check(f.phase == 'fight' and felt_for * DT > .4 and felt_for * DT < .6, 'and is felt before the fight begins (%.2f s)' % (felt_for * DT))
 	f.cancel()
 	check(f.line_tension() == 0.0, 'nothing on the line once it is in')
+
+	# With the shop's bait the lure stays in the box: a float flies, and is seen.
+	f._cast_rig = 'lure'
+	for shop in [false, true]:
+		f._managed_cast = shop
+		f._free_bait = false
+		f.phase = 'flight'
+		f.timer = .7
+		f.start = a.p.eye.global_position
+		f.target = Vector3(w.lies[2][0], 0, w.lies[2][1])
+		f.bob = f.start.lerp(f.target, .6)
+		a.gear.update_gear(f, 0.0)
+		check(f.casts_lure() != shop and a.gear.lure.visible != shop and a.gear._float.visible == shop, 'what flies is what is fished, the shop bait %s' % ('on' if shop else 'off'))
+	f._managed_cast = false
+	f.cancel()
 
 	# One that only lies there.
 	throw(a, Vector2(w.lies[2][0], w.lies[2][1]))

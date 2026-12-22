@@ -347,7 +347,7 @@ func update_gear(f, dt := 0.0):
 		# Only the render anchor rides the swell; bite timing stays in Angling.
 		if f.phase == 'flight': surface *= smoothstep(.88, 1.0, travel)
 		var spin = f.get('spin')
-		var spun: bool = spin != null or (f.phase in ['flight', 'fight'] and f.get('rig') == 'lure')
+		var spun: bool = spin != null or (f.phase in ['flight', 'fight'] and f.get('rig') == 'lure' and f.casts_lure())
 		_float.visible = not spun
 		lure.visible = spun and f.phase != 'fight'
 		if spun: lure.swim(spin.heading if spin != null else (f.target - f.start), spin.turned if spin != null else f.timer * 30.0, spin.life if spin != null else .3)
