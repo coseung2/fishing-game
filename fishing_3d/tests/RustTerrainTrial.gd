@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: (?m)^Rust terrain trial: \d+ checks, 0 failures$
+## CI: (?m)^Rust terrain trial: 37 checks, 0 failures$
 ## Headless after project import:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/RustTerrainTrial.gd
 ## The Rust terrain trial (maps/terrain_trial, made by tools/terrain_rs):
@@ -60,7 +60,7 @@ func run() -> void:
 		water(map, manifest)
 		layers(map, manifest)
 		await walk(map, manifest)
-		casts(map, manifest)
+		await casts(map, manifest)
 	lake.free()
 	await process_frame
 	# Whatever the game wrote for this run (the trial never casts a catch).
