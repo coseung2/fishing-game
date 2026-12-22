@@ -1,0 +1,34 @@
+{
+  "treegen": {
+    "repo": "https://github.com/SamG-Coder/ProcThreeTree",
+    "commit": "3f0e5cf63ac037567bad71b8d886efa21f92c377",
+    "version": "2.20.0",
+    "license": "MIT",
+    "note": "v2.20.0 태그(a6f1d14)에서 4커밋 뒤, package.json 버전 2.20.0. 프로젝트 위키(2026-12-20)에 적힌 커밋."
+  },
+  "places": {
+    "fuji_lake": "후지",
+    "sanbit_reservoir": "산빛",
+    "jeju_rocks": "제주",
+    "tidal_flat": "갯벌",
+    "estuary_breakwater": "하구"
+  },
+  "plants": [
+    {"id": "dangpung", "ko": "단풍나무", "en": "Japanese maple", "species": "Japanese Maple", "botanical": "Acer palmatum", "places": ["fuji_lake", "sanbit_reservoir"], "cards": ["off", "single"], "seed": 4101},
+    {"id": "sonamu", "ko": "소나무", "en": "Korean red pine", "species": "Japanese Red Pine", "botanical": "Pinus densiflora", "places": ["sanbit_reservoir", "fuji_lake"], "cards": ["off", "single"], "seed": 4102, "note": "TreeGen 이름은 Japanese Red Pine이지만 학명이 소나무(Pinus densiflora)와 같다."},
+    {"id": "haesong", "ko": "해송(곰솔)", "en": "Japanese black pine", "species": "Japanese Black Pine", "botanical": "Pinus thunbergii", "places": ["jeju_rocks", "estuary_breakwater"], "cards": ["off", "single"], "seed": 4103},
+    {"id": "beotnamu", "ko": "벚나무(산벚)", "en": "Mountain cherry", "species": "Japanese Cherry", "botanical": "Prunus jamasakura", "places": ["sanbit_reservoir", "fuji_lake"], "cards": ["off", "single"], "seed": 4104, "note": "한국 산벚나무(Prunus sargentii)는 없어 가장 가까운 일본 산벚(야마자쿠라)을 골랐다."},
+    {"id": "fuji_beot", "ko": "후지벚나무", "en": "Fuji cherry", "species": "Fuji Cherry", "botanical": "Prunus incisa", "places": ["fuji_lake"], "cards": ["off", "single"], "seed": 4105},
+    {"id": "daenamu", "ko": "대나무(왕대)", "en": "Timber bamboo", "species": "Japanese Timber Bamboo", "botanical": "Phyllostachys bambusoides", "places": ["sanbit_reservoir", "jeju_rocks"], "cards": ["off"], "seed": 4106, "note": "TreeGen에서 대나무는 자연물(nature) 종류라 Branch Cards가 없다."},
+    {"id": "galdae", "ko": "갈대", "en": "Common reed", "species": "Common Reed", "botanical": "Phragmites australis", "places": ["estuary_breakwater", "tidal_flat"], "cards": ["off"], "seed": 4107},
+    {"id": "eoksae", "ko": "억새", "en": "Silver grass", "species": "Chinese Silver Grass", "botanical": "Miscanthus sinensis", "places": ["jeju_rocks", "sanbit_reservoir"], "cards": ["off"], "seed": 4108},
+    {"id": "suryeon", "ko": "수련", "en": "White water lily", "species": "White Water Lily", "botanical": "Nymphaea alba", "places": ["sanbit_reservoir", "fuji_lake"], "cards": ["off"], "seed": 4109, "note": "한국 자생 수련(Nymphaea tetragona)은 없어 같은 속의 유럽 수련을 골랐다."},
+    {"id": "cheoljjuk", "ko": "철쭉(관목)", "en": "Satsuki azalea", "species": "Satsuki Azalea", "botanical": "Rhododendron indicum", "places": ["sanbit_reservoir", "fuji_lake"], "cards": ["off"], "seed": 4110, "note": "한국 철쭉(Rhododendron schlippenbachii)이 없어 같은 속의 일본 영산홍 계열을 골랐다."},
+    {"id": "haedanghwa", "ko": "해당화(관목)", "en": "Beach rose", "species": "Japanese Rose", "botanical": "Rosa rugosa", "places": ["jeju_rocks", "estuary_breakwater", "tidal_flat"], "cards": ["off"], "seed": 4111},
+    {"id": "tti", "ko": "띠(풀)", "en": "Cogon grass", "species": "Japanese Blood Grass", "botanical": "Imperata cylindrica", "places": ["jeju_rocks", "tidal_flat"], "cards": ["off"], "seed": 4112, "note": "TreeGen 모델은 붉은 잎 원예종(Japanese Blood Grass)이다. 자생 띠는 잎이 초록이다."},
+    {"id": "yongdam", "ko": "용담(꽃)", "en": "Japanese gentian", "species": "Japanese Gentian", "botanical": "Gentiana scabra", "places": ["sanbit_reservoir", "fuji_lake"], "cards": ["off"], "seed": 4113},
+    {"id": "kkwongbireum", "ko": "꿩의비름류(바위틈)", "en": "Orpine", "species": "Orpine", "botanical": "Hylotelephium telephium", "places": ["jeju_rocks", "sanbit_reservoir"], "cards": ["off"], "seed": 4114, "note": "바위틈 식물 후보. 한국 꿩의비름(Hylotelephium erythrostictum)과 같은 속."},
+    {"id": "hamcho", "ko": "함초", "en": "Glasswort", "species": "Beaded Glasswort", "botanical": "Salicornia", "places": ["tidal_flat"], "cards": ["off"], "seed": 4115},
+    {"id": "gaetjilgyeong", "ko": "갯질경류", "en": "Sea lavender", "species": "Sea Lavender", "botanical": "Limonium", "places": ["tidal_flat", "estuary_breakwater"], "cards": ["off"], "seed": 4116, "note": "한국 갯질경(Limonium tetragonum)과 같은 속."}
+  ]
+}
