@@ -14,9 +14,9 @@
         96
       ],
       "turning": {
-        "broad_a": 0.28,
-        "broad_b": 0.22,
-        "fir_b": 0.08
+        "broad_a": 0.07,
+        "broad_b": 0.1,
+        "fir_b": 0.0
       }
     },
     "hills": [
@@ -24,7 +24,15 @@
       100.0,
       0.0,
       480.0
-    ]
+    ],
+    "leaves": 0.34,
+    "far_turning": {
+      "broad_a": 0.1,
+      "broad_b": 0.12
+    },
+    "green": 0.7,
+    "soil": "8f9a78",
+    "gravel_tint": "a4b6d2"
   },
   "ground": {
     "main": "forest_leaves_03",

@@ -32,7 +32,7 @@ static func build(world, name: String, edge: float, sink := 0.0, trees_to := 470
 		land.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		world.add_child(land)
 	world.view_far = maxf(world.view_far, shaped.reach)
-	load('res://maps/photoreal/ScanTrees.gd').plant_far(world, shaped.trees, {'broad_a': .7, 'broad_b': .6})
+	load('res://maps/photoreal/ScanTrees.gd').plant_far(world, shaped.trees, world.look.get('dress', {}).get('far_turning', {'broad_a': .7, 'broad_b': .6}))
 
 
 ## The hills' ground in pieces and the trees on them (maps/Baked.gd keeps it).

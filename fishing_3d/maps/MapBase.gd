@@ -2093,6 +2093,9 @@ func yard(_x:float,_z:float)->float:
 ## True before a door and `wide` metres to either side, which feet keep bare.
 func doorway(_x:float,_z:float,_wide:float)->bool:
 	return false
+## 0 to 1: a bar of open gravel, bare of soil and nearly of plants.
+func open_gravel(_x:float,_z:float)->float:
+	return 0.0
 ## True on boards and paving, where nothing grows and no leaf is laid.
 func paved(_x:float,_z:float)->bool:
 	return false

@@ -136,7 +136,7 @@ func build():
 		dress.wood(spots)
 		waterside_kit()
 		dress.cover()
-		dress.turn(.3)
+		dress.turn(.12) # Early autumn: the water plants are green yet.
 	weather({
 		'horizon': Vector3(.86, .85, .80), 'zenith': Vector3(.36, .50, .68),
 		'cloud_light': Vector3(1, .97, .92), 'cloud_dark': Vector3(.66, .68, .72), 'cover': Vector2(.34, .72),
@@ -259,6 +259,11 @@ func kit_clear(x: float, z: float, margin: float) -> bool:
 func on_bar(x: float, z: float) -> bool:
 	var q: Array = course.at(roundi(x), roundi(z))
 	return q[4] < .3 and shore(x, z) < 9.0
+func open_gravel(x: float, z: float) -> float:
+	var outer: float = course.outer(x, z)
+	if outer > .42: return 0.0
+	var rough := noise.get_noise_2d(x * 3.1 + 60.0, z * 3.1) * 2.4
+	return smoothstep(.42, .24, outer) * (1.0 - smoothstep(5.0, 9.0, float(shore(x, z)) + rough))
 func keeps_view(x: float, z: float, d: float) -> bool:
 	return d < 9.0 and on_bar(x, z)
 func near_stance(x: float, z: float) -> bool:

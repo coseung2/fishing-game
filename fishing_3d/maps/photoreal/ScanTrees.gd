@@ -78,7 +78,8 @@ static func meshes(world, id: String, turning := 0.0) -> Array:
 					m.set_shader_parameter('gain', spec.gain)
 					m.set_shader_parameter('turning', turning)
 					m.set_shader_parameter('wooded', 1.0)
-					m.set_shader_parameter('season', .62 if id.begins_with('broad') else .42)
+					# Where few trees have turned, the rest are greener too.
+					m.set_shader_parameter('season', (.62 if turning >= .5 else .22 + turning * .8) if id.begins_with('broad') else .42)
 					m.set_shader_parameter('pruned', spec.get('pruned', 0.0))
 					if spec.has('turned'):
 						m.set_shader_parameter('turned_a', Color(spec.turned[0]))
