@@ -223,3 +223,112 @@ func _mist_pass() -> QuadMesh:
 	look.shader = load(SPRAY)
 	quad.material = look
 	return quad
+
+## The fish seen leaping far off: a skin for MapBase's jumper, whose motion
+## stays its own. Builds none of the particles above.
+static func make_rise_fish() -> Node3D:
+	return RiseFish.new()
+
+
+class RiseFish extends Node3D:
+	## MapBase already times and turns a plain leaping body. It stays as the
+	## driver, unseen, and one catalog specimen is shown in its place. Which
+	## species it is is scenery, not a draw.
+
+	const Catalog := preload("res://scripts/data/SanbitCatchProfile.gd")
+	const Specimen := preload("res://Specimen.gd")
+	## The driver's bodies are 22 to 50 cm long: nothing smaller is stretched to
+	## that, and nothing is shown longer than its kind grows.
+	const SMALLEST_CM := 22
+	const NOSE_TO_TRAVEL := Basis(Vector3.UP, PI * 0.5) # Model +X to driver's -Z.
+
+	var weights: Array = []
+	var _driver: MeshInstance3D
+	var _fish: Specimen
+	var _tried := false
+	var _longest := 1.0
+
+
+	func _ready() -> void:
+		set_process(false)
+		_driver = get_parent() as MeshInstance3D
+		if _driver == null:
+			queue_free()
+			return
+		process_priority = 1 # Read the pose after the map's own _process.
+		_driver.visibility_changed.connect(_visible)
+		_visible()
+
+
+	func _visible() -> void:
+		var shown := _driver.is_visible_in_tree()
+		if not shown:
+			if _fish != null:
+				_fish.process_mode = Node.PROCESS_MODE_DISABLED
+			set_process(false)
+			return
+		if not _tried:
+			_tried = true
+			# Do not stream meshes in MapBase._rise before it stamps last_rise.
+			_load_for_jump.call_deferred()
+			return
+		if _fish == null:
+			return
+		_fish.process_mode = Node.PROCESS_MODE_INHERIT
+		_fish.motion(10.0, 0.12)
+		_process(0.0)
+		set_process(true)
+
+
+	func _load_for_jump() -> void:
+		if not _driver.is_visible_in_tree():
+			_tried = false
+			return
+		_make_specimen()
+		_visible()
+
+
+	func _make_specimen() -> void:
+		# Among those that leap and are large enough, the highest listed weight,
+		# the earlier row first where they tie; where the place has none that
+		# leaps, any large enough. No draw or RNG;
+		# missing/incomplete imported models keep the old silhouette.
+		var pick := -1
+		var rank := 0
+		for i in Catalog.species_count():
+			var weight := 1 if weights.is_empty() else (int(weights[i]) if i < weights.size() else 0)
+			if weight > 0 and Catalog.leaps(i): weight += 1000
+			if weight <= rank or Catalog.nominal_cm_for(i) < SMALLEST_CM:
+				continue
+			var stem := Catalog.model_for(i)
+			if stem.is_empty():
+				continue
+			var path := "res://catch/models/" + stem
+			if ResourceLoader.exists(path + ".glb", "PackedScene") \
+					and ResourceLoader.exists(path + "_body.webp", "Texture2D") \
+					and ResourceLoader.exists(path + "_fins.webp", "Texture2D") \
+					and ResourceLoader.exists(path + "_normal.webp", "Texture2D"):
+				pick = i
+				rank = weight
+		if pick < 0:
+			return
+		var fish := Specimen.new()
+		add_child(fish)
+		fish.setup(pick)
+		if fish._model == null or fish._player == null:
+			fish.queue_free()
+			return
+		for part: MeshInstance3D in fish.find_children("*", "MeshInstance3D", true, false):
+			# It is an airborne fish: preserve the original mirror/shadow mask.
+			part.layers = _driver.layers
+			part.cast_shadow = _driver.cast_shadow
+		_fish = fish
+		_longest = Catalog.nominal_cm_for(pick) * .01
+		_driver.layers = 0 # Hide the sphere, not its transform or visibility.
+
+
+	func _process(_dt: float) -> void:
+		var span := _driver.basis.get_scale().abs()
+		# Undo the old ellipsoid width/height; keep its existing nose-tail length.
+		# The basis rotation is local, so the shared trajectory still steers +X.
+		_fish.basis = NOSE_TO_TRAVEL * Basis.from_scale(Vector3(1.0, span.z / span.y, span.z / span.x) * minf(1.0, _longest / span.z))
