@@ -1,0 +1,90 @@
+name: Vegetation gallery (experiment)
+
+# TreeGen (ProcThreeTree) plant candidates drawn on one Forward+ comparison
+# sheet. An experiment outside the game: nothing it makes is committed or
+# exported, and it does not run on pull requests, so the desktop gate's time
+# budget is untouched. See fishing_3d/tools/vegetation_gallery/README.md.
+on:
+  push:
+    branches: [exp/vegetation-gallery]
+    paths:
+      - 'fishing_3d/tools/vegetation_gallery/**'
+      - '.github/workflows/vegetation-gallery.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vegetation-gallery-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gallery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      # Keep in step with fishing_3d/tools/vegetation_gallery/plants.json (generate.mjs checks).
+      TREEGEN_REPO: SamG-Coder/ProcThreeTree
+      TREEGEN_COMMIT: 3f0e5cf63ac037567bad71b8d886efa21f92c377
+    steps:
+      - name: Check out the gallery tools and the gate's engine pins
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 10
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: false
+          sparse-checkout: |
+            fishing_3d/tools/vegetation_gallery
+            ci
+      - name: Check out TreeGen at the pinned commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 10
+        with:
+          repository: ${{ env.TREEGEN_REPO }}
+          ref: ${{ env.TREEGEN_COMMIT }}
+          path: treegen
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Install TreeGen's locked packages (no install scripts)
+        timeout-minutes: 10
+        working-directory: treegen
+        run: |
+          node --version
+          npm ci --ignore-scripts --no-audit --no-fund
+          git rev-parse HEAD
+      - name: Install a virtual display and software GPU
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends xvfb xauth mesa-vulkan-drivers libvulkan1 libgl1-mesa-dri libgl1 libegl1 libglx-mesa0
+          google-chrome --version
+      - name: Grow the plants, import them in Godot and draw the sheet
+        timeout-minutes: 55
+        env:
+          CHROME: google-chrome
+        run: python3 -I fishing_3d/tools/vegetation_gallery/run.py --treegen treegen --out veg-out
+      - name: Keep the comparison sheet and manifest
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vegetation-gallery-sheet
+          path: |
+            veg-out/vegetation_sheet.png
+            veg-out/manifest.json
+            veg-out/manifest.csv
+            veg-out/treegen_meta.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Keep the individual GLBs (not for the game)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vegetation-gallery-glb
+          path: |
+            veg-out/glb/*.glb
+            veg-out/manifest.json
+            veg-out/manifest.csv
+          if-no-files-found: warn
+          retention-days: 14
