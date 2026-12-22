@@ -263,7 +263,7 @@ func chosen_bait()->String:
 ## B: the next bait, or back from the live fish to the one before it.
 func next_bait()->void:
 	if minnow_equipped: minnow_equipped=false
-	else: bait=(bait+1)%bait_count() if bait<bait_count() else 0
+	else: bait=(baits.find(chosen_bait())+1)%bait_count()
 
 ## Another hook and the leader that goes with it, with nothing in the water.
 func set_hook(size:int)->bool:
@@ -304,14 +304,14 @@ func _species_odds(bait_name: String, rig_id: String, hooked: bool) -> Array:
 		conditions['style']=style
 	if hooked:
 		conditions.merge(_hook_condition(rig_id),true)
-		conditions.merge(_taste_condition(bait_name,rig_id!='lure' and spot_conditions.get('school','')=='here'),true)
+		conditions.merge(_taste_condition(bait_name,rig_id!='lure' and not schools.stations.is_empty()),true)
 	return BiteModel.odds(catalog,species_weights,bait_name,conditions,_bite_traits)
 
 ## How well hook and bait suit the fish about, 0 to 1: their odds against the
 ## odds were every one of them to take both gladly.
 func _suits(odds:Array,bait_name:String,rig_id:String)->float:
 	# A told taste stands in for the double share of a row's own baits.
-	var judged:=rig_id!='lure' and not _taste_condition(bait_name,spot_conditions.get('school','')=='here').is_empty()
+	var judged:=_is_told(bait_name,rig_id)
 	var free:=_species_odds('' if judged else bait_name,rig_id,false)
 	var all:=0.0
 	var fits:=0.0
@@ -320,6 +320,10 @@ func _suits(odds:Array,bait_name:String,rig_id:String)->float:
 		fits+=float(odds[i])
 	return clampf(fits/all,0.0,1.0) if all>0.0 else 1.0
 
+## Whether this bait is told apart here (Baits).
+func _is_told(bait_name:String,rig_id:String)->bool:
+	return rig_id!='lure' and not _taste_condition(bait_name,not schools.stations.is_empty()).is_empty()
+
 ## One species for this cast, or -1 when nothing at this place takes this
 ## bait and rig. Conditions only shift odds, so with none left the draw falls
 ## back to the place and bait alone before giving up.
@@ -327,7 +331,7 @@ func _draw_species(bait_name: String, rig_id: String='') -> int:
 	if rig_id.is_empty():
 		rig_id=rig
 	suits_hook=1.0
-	if not _hook_condition(rig_id).is_empty():
+	if not _hook_condition(rig_id).is_empty() or _is_told(bait_name,rig_id):
 		# Drawn by the weights themselves: a pool of whole shares would lift the
 		# one bite in a thousand far above its odds.
 		var odds:=_species_odds(bait_name,rig_id,true)

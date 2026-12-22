@@ -359,9 +359,9 @@ func _fill_page(row: int) -> void:
 	_scale.show_length(row, cm)
 	_now = _sheet.add_row("지금", _now_line(row, id), Kit.GOLD)
 	_places_row(catalog, row)
-	var baits: Array = Baits.liked(species)
-	_line("미끼", ["worm", "shrimp", "paste", "maggot", "corn", "minnow", "lure"].map(func(bait: String) -> Array:
-		return [CatchLogView.BAIT_WORDS[bait], bait, bait in baits]))
+	# Only what it likes: all seven would be too small to read.
+	_line("미끼", Baits.liked(species, not game.f.schools.stations.is_empty()).map(func(bait: String) -> Array:
+		return [CatchLogView.BAIT_WORDS[bait], bait, true]))
 	var times := BookHints.best_times(id)
 	_line("시간", GameClock.PERIODS.map(func(period: String) -> Array:
 		return [GameClock.WORDS[period], "", GameClock.WORDS[period] in times]))

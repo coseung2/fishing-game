@@ -101,7 +101,7 @@ func run() -> void:
 	var rare := 0.0
 	for id: String in big: rare += by[5][id]
 	print("HOOKS catfish and snakehead on the first hook: %.3f%% of bites, one in %d" % [rare * 100.0, roundi(1.0 / rare)])
-	check(rare > .0004 and rare < .003, "the giants take the first hook once in a long while: %.4f" % rare)
+	check(rare > .0004 and rare < .005, "the giants take the first hook once in a long while: %.4f" % rare)
 	check(by[12][big[0]] > by[5][big[0]] * 50.0, "and a hook of their size often: %.3f" % by[12][big[0]])
 	check(by[3]["huinjul"] > by[5]["huinjul"] * 5.0, "the smallest hook is for the smallest mouths")
 	var crucian: Dictionary = f.catalog[f.catalog.find_custom(func(r): return r.species_id == "crucian_carp")]

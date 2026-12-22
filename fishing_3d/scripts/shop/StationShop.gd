@@ -680,7 +680,7 @@ func _refresh() -> void:
 		var bait_name: String = Baits.WORDS[_legacy_bait_display] + " 미끼"
 		var inactive := "미사용" if free_minnow else "B로 변경"
 		_summary.text = "무료 %s (기본 낚싯줄)" % bait_name
-		_details["shrimp"].text = "낚시터에서 B 또는 N으로 이전 미끼 복귀" if free_minnow else "기존 무료 미끼 (낚시터에서 B로 전환)"
+		_details["shrimp"].text = "낚시터에서 B를 눌러 지렁이나 새우로 바꿔요" if free_minnow else "기존 무료 미끼 (낚시터에서 B로 전환)"
 		_button_state(_worm_equip,"사용 중" if free_worm else inactive,false)
 		_button_state(_shrimp_equip,inactive if free_worm or free_minnow else "사용 중",false)
 		_button_state(_shrimp_buy,"구입 불가",false)
