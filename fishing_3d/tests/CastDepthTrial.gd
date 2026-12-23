@@ -82,7 +82,22 @@ func accepted_cast(ticks: int, kind: String, description: String) -> float:
 	# The dock cast reads its spot now, so the draw follows the pool it landed in.
 	var pool: Array = expected_pool(kind)
 	seed(RNG_PROBE)
-	var expected_wait := randf_range(2.6, 5.5)
+	var f = lake.f
+	var quiet: float = f.EMPTY_WATER if f.Schools.enabled(f._spot_place) and not f.spot_conditions.has('school') else 1.0
+	var gathered_before: float = 0.0
+	if f._spot_place in f.Groundbait.PLACES and f._cast_rig != 'lure':
+		gathered_before = f.ground.gathered(f.target)
+	var expected_wait: float
+	if f.learning():
+		expected_wait = randf_range(6.0, 10.0)
+	elif f._spot_place in f.Groundbait.PLACES:
+		if f._cast_rig == 'bottom':
+			var hour := str(f.bite_conditions.get('time', 'day'))
+			expected_wait = randf_range(20.0, 48.0) * (1.0 - .6 * gathered_before) * float(f.BOTTOM_WAIT_TIME.get(hour, 1.0)) * quiet
+		else:
+			expected_wait = randf_range(11.0, 34.0) * (1.0 - .35 * gathered_before) * quiet
+	else:
+		expected_wait = randf_range(11.0, 34.0) * quiet
 	var expected_index: int = pool.pick_random()
 	var following_draw := randf()
 	seed(RNG_PROBE)
@@ -130,8 +145,11 @@ func exercise() -> void:
 		and caption.is_visible_in_tree(), "resume retains estimated depth for the same cast")
 
 	# Advance the remaining original wait through the real bite handler.
+	if lake.f.story != null: lake.f.story.ends = lake.f.FloatBite.TAKE
 	lake.f.tick(-lake.f.timer + DT, lake.p)
-	check(lake.f.phase == "bite" and hidden(), "bite keeps its own cue")
+	check(lake.f.phase == "bite" and caption.is_visible_in_tree() and caption.text == text_before,
+		"depth stays on screen through the bite, unchanged")
+	lake.f.timer = maxf(lake.f.timer, lake.f.strike_window().x + 0.01)
 	mouse(true)
 	var state: Dictionary = lake.f.state
 	check(lake.f.phase == "fight" and not state.has("bottom_depth") and state.get("fish_depth") == 0.8
@@ -141,24 +159,27 @@ func exercise() -> void:
 	check(lake.f.phase == "idle" and lake.f.cast_depth_m == 0.0 and hidden(), "Q clears the measurement")
 
 	tap(KEY_R)
-	var previous_toast: String = lake.message.text
 	tap(KEY_B)
-	check(lake.f.bait == 1 and hidden(), "changing bait never displays stale depth")
-	var bait_toast: String = lake.message.text
-	var bait_expiry: float = lake.expire
-	check(lake.hud.is_visible_in_tree() and "새우" in bait_toast and bait_toast != previous_toast
-		and bait_expiry > 0.0 and not lake.message.is_visible_in_tree(),
-		"B schedules a HUD toast without showing its backing Label")
+	var shrimp_at: int = lake.tackle_bench.options().find_custom(func(one: Dictionary) -> bool: return one.id == "shrimp")
+	check(lake.screen == "gear" and lake.f.bait == 0 and shrimp_at >= 0 and hidden(),
+		"B opens the bait cell without changing bait or showing stale depth")
+	var got_shrimp: bool = lake.tackle_bench.choose_index(shrimp_at)
+	tap(KEY_B)
+	check(got_shrimp and lake.screen == "play" and lake.f.bait == 1 and hidden(),
+		"picking shrimp returns to the water with no stale depth")
+	if not lake.f.bail_open: tap(KEY_V)
 	var shallow: float = await accepted_cast(1, "shrimp", "dock reset short cast")
-	check(lake.f.phase == "wait" and caption.is_visible_in_tree() and lake.expire < bait_expiry
-		and not lake.message.is_visible_in_tree(),
+	check(lake.f.phase == "wait" and caption.is_visible_in_tree() and not lake.message.is_visible_in_tree(),
 		"no toast shows its backing Label while the float waits")
 	tap(KEY_Q)
 	tap(KEY_R)
+	if not lake.f.bail_open: tap(KEY_V)
 	var deep: float = await accepted_cast(81, "shrimp", "dock reset full cast")
 	check(shallow > 3.0 and shallow < 4.0 and deep > 6.0 and deep < 7.0,
 		"the exact centerline bed gives a distinct near/deep estimate")
 	tap(KEY_Q)
+	tap(KEY_R)
+	if not lake.f.bail_open: tap(KEY_V)
 
 	# Landward end of the same dry deck: a very short cast reaches submerged terrain
 	# under the deck. The stock under-pier guard, not dry land, rejects it.

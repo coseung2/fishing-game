@@ -11,6 +11,7 @@ extends SceneTree
 
 const MapCatalog := preload('res://maps/MapCatalog.gd')
 const ShopCatalog := preload('res://scripts/shop/ShopCatalog.gd')
+const Land := preload('res://tests/Land.gd')
 var checks := 0
 var failures := 0
 const FUJI_PLACE := 'fuji_lake'
@@ -235,6 +236,7 @@ func visit(a, place: Dictionary) -> void:
 	for step in 1500:
 		if f.phase not in ['flight', 'wait']: break
 		if f.phase == 'wait' and f.bail_open: f.toggle_bail() # Close after splash to reel.
+		if f.phase == 'wait' and f.timer < -0.1: Land.bite_soon(f)
 		f.tick(.016, a.p)
 	check(f.phase == 'bite', id + ' a fish bites')
 	if f.phase != 'bite':
@@ -242,13 +244,14 @@ func visit(a, place: Dictionary) -> void:
 		return
 	var species: int = f.index
 	check(weights.is_empty() or int(weights[species]) > 0, id + ' biting species belongs here')
+	Land.strike_ready(f)
 	f.click(true, a.p, a.w)
 	f.hooked_cm = 12
 	# Follow the gauge; after the first lesson a rare fish adds pressure and
 	# forcing the reel can break the weakest tackle part.
 	var easing := 0
-	for j in 2400:
-		if a.screen != 'play': break
+	for j in 6000:
+		if a.screen != 'play' or f.phase not in ['fight', 'land']: break
 		if f.phase == 'fight':
 			if easing > 0:
 				easing -= 1
@@ -257,6 +260,7 @@ func visit(a, place: Dictionary) -> void:
 				f.click(false, a.p, a.w)
 				easing = 30
 		a._physics_process(1.0 / 60.0)
+	if f.phase == 'land': Land.finish(f, a.p, a.w)
 	a.landing._process(2.1)
 	check(a.screen == 'result', id + ' fish landed')
 	check(not a.travel(MapCatalog.DEFAULT if id != MapCatalog.DEFAULT else 'mist_valley'), id + ' travel refused while deciding')

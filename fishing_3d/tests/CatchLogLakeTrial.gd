@@ -86,6 +86,8 @@ func exercise(folder: String) -> void:
 	lake.f._spot_place = "sanbit_reservoir"
 	lake.f._cast_rig = "float"
 	lake.f._cast_bait = "worm"
+	lake.f.index = carp
+	lake.f.hooked_cm = 24.0
 	lake.f._landed_entry = lake.f._catch_entry(carp, 24.0)
 	lake.landed(carp, 24.0)
 	check(lake.screen == "lift", "the carp is lifted")
@@ -151,6 +153,8 @@ func exercise(folder: String) -> void:
 	var mandarin := row_of("mandarin_fish")
 	check(mandarin >= 9, "the mandarin fish lives in the newer collection")
 	lake.menu("play")
+	lake.f.index = mandarin
+	lake.f.hooked_cm = 30.0
 	lake.f._landed_entry = lake.f._catch_entry(mandarin, 30.0)
 	lake.landed(mandarin, 30.0)
 	lake.landing._process(2.1)

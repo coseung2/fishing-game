@@ -58,7 +58,7 @@ func equipped(base: int, special: bool) -> bool:
 func fence(phase: String, base: int, special: bool) -> void:
 	for code in [KEY_N, KEY_B]:
 		tap(code)
-		if phase == "wait":
+		if phase in ["wait", "bite"]:
 			var was_open: bool = lake.screen == "gear" and lake.tackle_bench.picked == 6 and lake.f.phase == phase and equipped(base, special)
 			var refused: bool = not lake.tackle_bench.choose_index(0) and equipped(base, special)
 			tap(code)
@@ -75,7 +75,7 @@ func select_bait(code: Key, id: String) -> void:
 
 func switch_checks() -> void:
 	tap(KEY_N)
-	check(lake.screen == "intro" and equipped(0, false) and lake.hint.text.contains("N 작은 물고기"), "intro")
+	check(lake.screen == "intro" and equipped(0, false) and lake.hint.text.contains("B 미끼 고르기"), "intro")
 	enter()
 	check(lake.screen == "play" and lake.f.phase == "idle" and equipped(0, false), "start on worm")
 	seed(4711)
@@ -145,6 +145,7 @@ func casts(kind: String, base: int) -> void:
 	var extra_ok := true
 	var i := 0
 	while i < 128 or (seen.size() < slots.size() and i < 4000):
+		if not lake.f.bail_open: tap(KEY_V)
 		seed(143001 + i)
 		mouse(true)
 		if i == 0:
@@ -167,10 +168,11 @@ func casts(kind: String, base: int) -> void:
 			check(lake.ring_time == 0.0 and lake.ring_at.is_equal_approx(lake.f.target), kind + ": splash")
 		else:
 			lake.f.tick(lake.f.FLIGHT_S, lake.p)
-		# Chummed water grows with each landing here, so the wait shrinks.
+		# Chummed water grows with each landing here, so the wait shrinks; empty water waits 1.6x.
 		var after_landing := randi()
 		seed(143001 + i)
-		var delay: float = randf_range(2.6, 5.5) * (1.0 - .35 * lake.f.gathered)
+		var quiet: float = lake.f.EMPTY_WATER if lake.f.Schools.enabled(lake.f._spot_place) and not lake.f.spot_conditions.has('school') else 1.0
+		var delay: float = randf_range(6.0, 10.0) if lake.f.learning() else randf_range(11.0, 34.0) * (1.0 - .35 * lake.f.gathered) * quiet
 		var picked: int = table.pick_random()
 		var following := randi()
 		seen[picked] = true
@@ -182,13 +184,17 @@ func casts(kind: String, base: int) -> void:
 			extra_ok = extra_ok and drawn
 		if i == 0:
 			fence("wait", base, special)
+			if lake.f.story != null: lake.f.story.ends = lake.f.FloatBite.TAKE
 			lake.f.tick(-lake.f.timer + DT, lake.p)
+			lake.f.timer = maxf(lake.f.timer, lake.f.strike_window().x + .01)
 			fence("bite", base, special)
 			mouse(true)
 			fence("fight", base, special)
 			check(lake.f.state.get("fish") == lake.f.catalog[picked], kind + ": actual hook")
 			mouse(false)
 		tap(KEY_Q)
+		if lake.f.phase == "retrieve":
+			lake.f.tick(lake.f.IN_S.y + .2, lake.p)
 		i += 1
 	check(extra_ok and seen.size() == slots.size() and lake.f.phase == "idle" and equipped(base, special), kind + ": every slot, Q retains bait")
 
@@ -197,6 +203,7 @@ func reject_checks() -> void:
 	var untouched := randi()
 	seed(7743)
 	tap(KEY_R)
+	if not lake.f.bail_open: tap(KEY_V)
 	enter()
 	check(lake.f.phase == "flight", "valid short cast before recall")
 	tap(KEY_Q)
