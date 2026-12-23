@@ -12,12 +12,14 @@ extends Node
 const EASE := 5.0 # Seconds to come two thirds of the way over.
 ## By part of the day. sun, sky: strength; warm, tint: colour; glow: the
 ## horizon under the low sun; fog: times the clear day's; yaw: degrees the
-## light has come round.
+## light has come round; dome: how bright the sky itself looks for the light it
+## gives (a night eye sees by a sky far darker than it feels); colour: how much
+## of its colour the ground keeps.
 const HOURS := {
-	'dawn': {'sun': .42, 'warm': Color(1.0, .70, .50), 'sky': .50, 'tint': Color(.96, .84, .86), 'glow': Color(.62, .30, .17), 'fog': 5.0, 'air': Color(.80, .74, .74), 'yaw': 62.0, 'stars': 0.0, 'exposure': 1.0},
-	'day': {'sun': 1.0, 'warm': Color(1, 1, 1), 'sky': 1.0, 'tint': Color(1, 1, 1), 'glow': Color(0, 0, 0), 'fog': 1.0, 'air': Color(1, 1, 1), 'yaw': 0.0, 'stars': 0.0, 'exposure': 1.0},
-	'dusk': {'sun': .52, 'warm': Color(1.0, .68, .46), 'sky': .50, 'tint': Color(.96, .84, .84), 'glow': Color(.62, .27, .11), 'fog': 2.2, 'air': Color(.80, .68, .62), 'yaw': -96.0, 'stars': 0.0, 'exposure': 1.0},
-	'night': {'sun': .17, 'warm': Color(.62, .76, 1.0), 'sky': .125, 'tint': Color(.52, .66, .92), 'glow': Color(0, 0, 0), 'fog': 2.2, 'air': Color(.10, .14, .21), 'yaw': 38.0, 'stars': 1.0, 'exposure': 1.6},
+	'dawn': {'sun': .42, 'warm': Color(1.0, .70, .50), 'sky': .50, 'tint': Color(.96, .84, .86), 'glow': Color(.62, .30, .17), 'fog': 5.0, 'air': Color(.80, .74, .74), 'yaw': 62.0, 'stars': 0.0, 'exposure': 1.0, 'dome': .92, 'colour': .92},
+	'day': {'sun': 1.0, 'warm': Color(1, 1, 1), 'sky': 1.0, 'tint': Color(1, 1, 1), 'glow': Color(0, 0, 0), 'fog': 1.0, 'air': Color(1, 1, 1), 'yaw': 0.0, 'stars': 0.0, 'exposure': 1.0, 'dome': 1.0, 'colour': 1.0},
+	'dusk': {'sun': .50, 'warm': Color(1.0, .79, .60), 'sky': .50, 'tint': Color(1.0, .81, .72), 'glow': Color(.92, .42, .17), 'fog': 2.2, 'air': Color(.80, .68, .62), 'yaw': -96.0, 'stars': 0.0, 'exposure': 1.0, 'dome': .80, 'colour': .86},
+	'night': {'sun': .22, 'warm': Color(.62, .76, 1.0), 'sky': .125, 'tint': Color(.52, .66, .92), 'glow': Color(0, 0, 0), 'fog': 2.2, 'air': Color(.10, .14, .21), 'yaw': 38.0, 'stars': 1.0, 'exposure': 1.6, 'dome': .34, 'colour': .55},
 }
 ## By weather, on top of the hour. deck: how far low cloud has closed; wind:
 ## the gusts' strength; wet, rain: 0..1.
@@ -95,7 +97,7 @@ static func _light_of(painted: ShaderMaterial) -> float:
 ## done with its sun, fog and fill by then.
 func _learn() -> void:
 	_base = {'sun': world.sun.light_energy, 'warm': world.sun.light_color, 'turn': world.sun.rotation_degrees, 'fog': env.fog_density,
-		'air': env.fog_light_color, 'haze_sky': env.fog_sky_affect, 'exposure': env.tonemap_exposure, 'bounce': env.ambient_light_energy, 'energy': _photo.energy_multiplier if _photo != null else 1.0,
+		'air': env.fog_light_color, 'haze_sky': env.fog_sky_affect, 'exposure': env.tonemap_exposure, 'colour': env.adjustment_saturation, 'bounce': env.ambient_light_energy, 'energy': _photo.energy_multiplier if _photo != null else 1.0,
 		'night': float(world.look.get('air', {}).get('night', 1.0)), 'fill': env.ambient_light_color, 'gust': world.gust, 'deck': .60 if _photo != null else _light_of(_sky)}
 
 
@@ -106,7 +108,7 @@ static func state(period: String, weather: String, base_period := 'day') -> Dict
 	var h: Dictionary = _since(HOURS.get(period, HOURS.day), HOURS.get(base_period, HOURS.day))
 	var s: Dictionary = SKIES.get(weather, SKIES.clear)
 	var out := {'sun': h.sun * s.sun, 'sky': h.sky * s.sky, 'warm': h.warm, 'tint': h.tint, 'glow': h.glow * s.glow, 'air': h.air, 'yaw': h.yaw,
-		'exposure': h.exposure, 'stars': h.stars * (1.0 - s.deck), 'fog': maxf(h.fog, 1.0) * s.fog if s.fog < 30.0 else s.fog * (1.0 + .08 * h.fog)}
+		'exposure': h.exposure, 'dome': h.dome, 'colour': h.colour, 'stars': h.stars * (1.0 - s.deck), 'fog': maxf(h.fog, 1.0) * s.fog if s.fog < 30.0 else s.fog * (1.0 + .08 * h.fog)}
 	for k in ['deck', 'haze_sky', 'wind', 'wet', 'rain']: out[k] = s[k]
 	return out
 
@@ -117,7 +119,7 @@ const AWAY := .6
 static func _since(h: Dictionary, b: Dictionary) -> Dictionary:
 	if b == HOURS.day: return h
 	var out := h.duplicate()
-	for k in ['sun', 'sky', 'exposure', 'fog']: out[k] = pow(h[k] / b[k], AWAY)
+	for k in ['sun', 'sky', 'exposure', 'fog', 'dome', 'colour']: out[k] = pow(h[k] / b[k], AWAY)
 	for k in ['warm', 'tint', 'air']: out[k] = Color(pow(h[k].r / b[k].r, AWAY), pow(h[k].g / b[k].g, AWAY), pow(h[k].b / b[k].b, AWAY))
 	out.glow = Color(maxf(0.0, h.glow.r - b.glow.r), maxf(0.0, h.glow.g - b.glow.g), maxf(0.0, h.glow.b - b.glow.b))
 	out.yaw = h.yaw - b.yaw
@@ -176,7 +178,11 @@ func _apply(sky: bool) -> void:
 	env.ambient_light_energy = _base.bounce * now.sky * lerpf(.55, 1.0, minf(1.0, now.sun))
 	# A valley shut in by trees gets so little sky that its night would be black:
 	# "night" in the place's air says how much more it is given then.
-	env.ambient_light_energy *= lerpf(_base.night, 1.0, smoothstep(.10, .45, now.sky))
+	var dark := 1.0 - smoothstep(.10, .45, now.sky)
+	env.ambient_light_energy *= lerpf(1.0, _base.night * 2.2, dark)
+	# The darkened dome still gives the light it did.
+	if env.ambient_light_source == Environment.AMBIENT_SOURCE_SKY: env.ambient_light_energy *= lerpf(1.0, 1.0 / maxf(now.dome, .1), env.ambient_light_sky_contribution)
+	env.adjustment_saturation = _base.colour * now.colour
 	env.ambient_light_color = _base.fill * now.tint if env.ambient_light_source == Environment.AMBIENT_SOURCE_COLOR else _base.fill
 	# Each place's own breeze, freshened or stilled.
 	world.set_wind(world.wind_dir, _base.gust * now.wind / float(SKIES.clear.wind))
@@ -193,7 +199,14 @@ func _apply(sky: bool) -> void:
 	water.set_shader_parameter('rain', now.rain)
 	water.set_shader_parameter('sunlight', _base.sun / 1.45 * now.sun)
 	# The lake's own colour is lit like everything else.
-	water.set_shader_parameter('daylight', clampf(.12 * now.sun + .88 * now.sky, .02, 1.0))
+	# (Never quite black: the eye finds water by night from what sky it holds.)
+	water.set_shader_parameter('daylight', clampf(.12 * now.sun + .88 * now.sky + .16 * dark, .02, 1.0))
+	# Dark water, tuned down against a bright day, gives the night sky back whole.
+	for part in ['reflect_far', 'reflect_near']:
+		if not _base.has(part): _base[part] = water.get_shader_parameter(part)
+		if _base[part] is Vector3: water.set_shader_parameter(part, (_base[part] as Vector3).lerp((_base[part] as Vector3).max(Vector3(1.1, 1.12, 1.15)), dark))
+	# Day birds go to roost.
+	for flight: Dictionary in world._flocks: flight.node.visible = now.sky > .22
 	_rain.visible = now.rain > .02
 	_rain_mat.set_shader_parameter('amount', now.rain)
 	_rain_mat.set_shader_parameter('light', Vector3(.62, .68, .72) * lerpf(.10, 1.0, clampf(now.sky, 0.0, 1.0)))
@@ -203,10 +216,10 @@ func _apply(sky: bool) -> void:
 	if now == _clear and _photo != null:
 		if env.sky.sky_material != _photo: env.sky.sky_material = _photo
 		return
-	_sky.set_shader_parameter('energy', _base.energy * now.sky)
+	_sky.set_shader_parameter('energy', _base.energy * now.sky * now.dome)
 	_sky.set_shader_parameter('tint', Vector3(now.tint.r, now.tint.g, now.tint.b))
 	_sky.set_shader_parameter('deck', now.deck)
-	_sky.set_shader_parameter('deck_colour', Vector3(.60, .64, .68) / .60 * _base.deck * _base.energy * now.sky)
+	_sky.set_shader_parameter('deck_colour', Vector3(.60, .64, .68) / .60 * _base.deck * _base.energy * now.sky * now.dome)
 	_sky.set_shader_parameter('glow', Vector3(now.glow.r, now.glow.g, now.glow.b))
 	var to: Vector3 = sun.global_basis.z
 	_sky.set_shader_parameter('glow_to', Vector3(to.x, .10, to.z).normalized())
