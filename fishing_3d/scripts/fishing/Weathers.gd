@@ -29,12 +29,12 @@ const PLACES := {
 	"mist_valley": {CLEAR: 2, OVERCAST: 3, RAIN: 3, FOG: 4},
 	"solgae_bend": {CLEAR: 6, OVERCAST: 3, RAIN: 2, FOG: 1},
 	"estuary_breakwater": {CLEAR: 4, OVERCAST: 3, RAIN: 2, FOG: 3},
-	"cypress_bayou": {CLEAR: 2, OVERCAST: 3, RAIN: 5, FOG: 2},
+	"cypress_bayou": {CLEAR: 5, OVERCAST: 3, RAIN: 4, FOG: 2},
 	"fuji_lake": {CLEAR: 5, OVERCAST: 2, RAIN: 2, FOG: 3},
 	"amazon_blackwater": {CLEAR: 2, OVERCAST: 3, RAIN: 6, FOG: 1},
-	"casimbu_riffle": {CLEAR: 6, OVERCAST: 2, RAIN: 4, FOG: 0},
+	"casimbu_riffle": {CLEAR: 6, OVERCAST: 2, RAIN: 2, FOG: 0},
 	"tidal_flat": {CLEAR: 4, OVERCAST: 4, RAIN: 2, FOG: 2},
-	"open_sea": {CLEAR: 7, OVERCAST: 2, RAIN: 2, FOG: 1},
+	"open_sea": {CLEAR: 6, OVERCAST: 2, RAIN: 5, FOG: 1},
 	"jeju_rocks": {CLEAR: 4, OVERCAST: 3, RAIN: 4, FOG: 1},
 }
 ## Surface water temperature in degrees Celsius, for the place's climate.
@@ -50,7 +50,7 @@ const WATER_TEMP := {
 	"casimbu_riffle": 26.0,
 	"tidal_flat": 16.0,
 	"open_sea": 21.0,
-	"jeju_rocks": 22.0,
+	"jeju_rocks": 25.0,
 }
 
 var current := CLEAR
