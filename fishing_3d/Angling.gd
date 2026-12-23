@@ -1096,8 +1096,8 @@ func tick(dt,player,tip=null,world=null):
 				'caught':
 					_to_bank(player,world)
 					if phase=='land' and _spot_place in Groundbait.PLACES and _cast_rig!='lure': ground.landed(target)
-				'line_break': cancel('줄이 끊어졌습니다. 장력이 높아지면 버튼을 놓으세요')
-				'slack_lost': cancel('줄이 느슨해져 놓쳤습니다')
+				'line_break': cancel('줄이 끊어졌어요. 장력이 높아지면 버튼을 놓아요')
+				'slack_lost': cancel('줄이 느슨해져 놓쳤어요')
 	_tug_hud()
 
 ## The leader's strength against the first hook's, where hooks are told apart.
