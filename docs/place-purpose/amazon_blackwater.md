@@ -40,7 +40,7 @@
 
 ## 지금 코드로 할 수 있는 것
 
-- **물 높이**: `Tides.gd` 가 이미 "장소별 시각 → 단계 → 어종 그룹별 배율" 을 함. `:36-41` PLACES 에 `amazon_blackwater` 를 넣고, `:43-64` GROUPS 에 피코크배스 그룹을 넣고, 단계 이름·안내문(`:25-34` STAGES/STARTS/WORDS/NEWS)만 강용으로 갈라 주면 됨. 다만 지금 순환은 720분(`Tides.gd` CYCLE)이고 이름이 들물·날물이라, 강용 순환 길이·이름을 따로 두는 작은 갈래가 필요. 판정은 `stage_at`(`:73`), 배율은 `bite_traits`(`:89`).
+- **물 높이**: `Tides.gd` 가 이미 "장소별 시각 → 단계 → 어종 그룹별 배율" 을 함. `:36-41` PLACES 에 `amazon_blackwater` 를 넣고, `:43-64` GROUPS 에 피코크배스 그룹을 넣고, 단계 이름·안내문(`:25-34` STAGES/STARTS/WORDS/NEWS)만 강용으로 갈라 주면 됨. 다만 지금 순환은 720분(`Tides.gd:20` CYCLE)이고 이름이 들물·날물이라, 강용 순환 길이·이름을 따로 두는 작은 갈래가 필요. 판정은 `stage_at`(`:73`), 배율은 `bite_traits`(`:89`).
 - **규칙**: `Styles.gd:83-97` 에 규칙 추가. Styles 조건 키에는 물때가 없으므로(`condition()`, `:174`) 물 높이 한정 규칙은 Tides 쪽 배율로 표현하는 편이 단순함.
 - **지그**: `LureMoves.gd:15` 숫자 하나.
 - **의뢰**: `scripts/records/Requests.gd:26-38` 에 `place`+`size: "trophy"` 조합(crucian_big 이 `size` 를 이미 씀, `:34`). 점수 `scripts/shop/Purse.gd:31`.
