@@ -26,7 +26,7 @@ const STAY := 0.5
 const FALLBACK := {CLEAR: 5, OVERCAST: 3, RAIN: 1, FOG: 1}
 const PLACES := {
 	"sanbit_reservoir": {CLEAR: 5, OVERCAST: 3, RAIN: 2, FOG: 2},
-	"mist_valley": {CLEAR: 2, OVERCAST: 3, RAIN: 3, FOG: 4},
+	"mist_valley": {CLEAR: 2, OVERCAST: 3, RAIN: 4, FOG: 4},
 	"solgae_bend": {CLEAR: 6, OVERCAST: 3, RAIN: 2, FOG: 1},
 	"estuary_breakwater": {CLEAR: 4, OVERCAST: 3, RAIN: 2, FOG: 3},
 	"cypress_bayou": {CLEAR: 5, OVERCAST: 3, RAIN: 4, FOG: 2},
