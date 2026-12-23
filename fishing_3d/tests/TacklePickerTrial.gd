@@ -142,7 +142,7 @@ func run() -> void:
 	check(corn_at >= 0 and baits[corn_at].owned and baits[corn_at].selectable and baits[corn_at].about == Baits.HINTS["corn"] and baits[corn_at].extra == "남음 5번", "a bought bait shows its hint and how many are left")
 	check(not page.choose_index(paste_at) and f.chosen_bait() == "worm", "picking an unbought bait changes nothing")
 	check(page._cards[paste_at].press.disabled, "an unbought card is disabled")
-	check(page.cursor == 0 and page._cards[0].mark.visible, "the cursor starts on the fitted bait")
+	check(page.cursor == 0 and not page._cards[0].mark.visible, "the cursor starts on the fitted bait, which needs no second frame")
 	press(KEY_RIGHT)
 	press(KEY_ENTER)
 	check(f.chosen_bait() == "shrimp" and g.screen == "gear", "right and Enter pick the next bait")

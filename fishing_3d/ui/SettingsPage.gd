@@ -20,7 +20,7 @@ const DESC := {
 	"sharp": "FSR 결과의 선명도 조절값이에요. 0에 가까울수록 날카롭고 2에 가까울수록 부드러워요. 가벼움",
 	"aa": "계단 진 테두리를 부드럽게 해요. MSAA 단계가 높거나 TAA를 쓰면 더 무거워요. 보통",
 	"shadows": "그림자 아틀라스 크기와 부드러운 그림자 품질이에요. 높을수록 무거워요. 보통",
-	"ao": "화면 공간 차폐(SSAO·SSIL)로 틈의 그림자와 간접광을 더해요. 맵이 켠 효과만 꺼요. 무거움",
+	"ao": "틈새 그늘 (AO)(SSAO·SSIL)로 틈의 그림자와 간접광을 더해요. 맵이 켠 효과만 꺼요. 무거움",
 	"gi": "SDFGI로 간접광을 계산해요. 맵이 켠 경우에만 꺼요. 무거움",
 	"fog": "볼류메트릭 안개로 빛줄기와 공기 원근을 그려요. 맵이 켠 효과만 꺼요. 무거움",
 	"reflections": "수면 거울의 해상도를 골라요. 높을수록 반사가 선명하고 무거워요. 보통",
@@ -364,7 +364,7 @@ func _build_graphics() -> void:
 		func() -> Variant: return g.aa, _set_graphics.bind("aa"))
 	_add_choice("shadows", "그림자", _labelled(Graphics.SHADOWS, SHADOW_WORDS),
 		func() -> Variant: return g.shadows, _set_graphics.bind("shadows"))
-	_add_choice("ao", "화면 공간 차폐", [[true, "켬"], [false, "끔"]],
+	_add_choice("ao", "틈새 그늘 (AO)", [[true, "켬"], [false, "끔"]],
 		func() -> Variant: return g.ao, _set_graphics.bind("ao"))
 	if bool(g.want.get("sdfgi", false)):
 		_add_choice("gi", "전역 조명 (SDFGI)", [[true, "켬"], [false, "끔"]],

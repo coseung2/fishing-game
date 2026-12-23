@@ -65,14 +65,14 @@ func run() -> void:
 	var g := Graphics.new(path)
 	check(g.preset == "high" and g.window_mode == "fullscreen" and g.window_size == Vector2i(1280, 720), "defaults: high, fullscreen, 1280x720")
 	check(g.vsync == "enabled" and g.fps == 0 and g.scale == 100 and g.upscale == "off", "defaults: vsync on, no cap, 100%, bilinear")
-	check(g.aa == "msaa4x_smaa" and g.shadows == "high" and g.ao and g.gi and g.fog, "defaults: MSAA 4x + SMAA, map shadows, effects on")
+	check(g.aa == "msaa4x" and g.shadows == "high" and g.ao and g.gi and g.fog, "defaults: MSAA 4x, map shadows, effects on")
 	check(is_equal_approx(g.sharp, 0.2) and g.textures == 4 and is_equal_approx(g.mips, 0.0) and is_equal_approx(g.brightness, 1.0), "defaults: sharpness, anisotropy, mips, brightness")
 
-	# A place that wants MSAA 4x + SMAA and its own shadow atlas sees today's look.
+	# A place that wants MSAA 4x and its own shadow atlas sees today's look.
 	var a := _stub(true, true, false, true, true)
 	g.bind_map(a, Viewport.MSAA_4X, 4096)
 	var plan: Dictionary = g.apply(null, a)
-	check(plan.msaa == Viewport.MSAA_4X and plan.screen_aa == Viewport.SCREEN_SPACE_AA_SMAA and not plan.taa, "default puts the map's MSAA 4x + SMAA on the view")
+	check(plan.msaa == Viewport.MSAA_4X and plan.screen_aa == Viewport.SCREEN_SPACE_AA_DISABLED and not plan.taa, "default puts the map's MSAA 4x on the view")
 	check(plan.shadow_atlas == 4096 and plan.shadow_quality == RenderingServer.SHADOW_QUALITY_SOFT_HIGH, "default keeps the map's shadow atlas and filter")
 	check(plan.ssao and plan.ssil and plan.sdfgi == false and plan.volumetric_fog, "default keeps the map's own effects")
 	check(plan.adjustment and is_equal_approx(plan.brightness, 1.0), "default keeps the map's adjustment")
@@ -81,7 +81,7 @@ func run() -> void:
 
 	# Save and load round trip.
 	check(g.set_option("preset", "low"), "low preset chosen")
-	check(g.preset == "low" and g.scale == 50 and g.aa == "off" and not g.ao and not g.fog and g.textures == 2, "low preset sets the graphics items")
+	check(g.preset == "low" and g.scale == 67 and g.upscale == "fsr" and g.aa == "off" and not g.ao and not g.fog and g.textures == 2, "low preset sets the graphics items")
 	check(g.window_mode == "fullscreen" and g.fps == 0 and is_equal_approx(g.brightness, 1.0), "preset leaves screen mode, frame cap and brightness alone")
 	check(g.set_option("window", "windowed") and g.set_option("size", Vector2i(1920, 1080)), "windowed 1920x1080 kept")
 	check(g.set_option("vsync", "adaptive") and g.set_option("fps", 120), "vsync adaptive and 120 cap")
@@ -162,7 +162,7 @@ func run() -> void:
 	var bad := Graphics.new(path)
 	check(bad.preset == "high" and bad.window_mode == "fullscreen" and bad.window_size == Vector2i(1280, 720), "bad text values fall back to defaults")
 	check(bad.vsync == "enabled" and bad.fps == 0 and bad.scale == 100 and bad.upscale == "off", "bad number values fall back to defaults")
-	check(is_equal_approx(bad.sharp, 0.2) and bad.aa == "msaa4x_smaa" and bad.shadows == "high", "bad sharpness, AA and shadows fall back")
+	check(is_equal_approx(bad.sharp, 0.2) and bad.aa == "msaa4x" and bad.shadows == "high", "bad sharpness, AA and shadows fall back")
 	check(bad.ao and bad.gi and bad.fog and bad.reflections == "high" and bad.textures == 4, "bad flags and choices fall back")
 	check(is_equal_approx(bad.mips, 0.0) and is_equal_approx(bad.brightness, 1.0), "bad mips and brightness fall back")
 	check(bad.gi == true, "gi fallback true")

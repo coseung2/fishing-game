@@ -24,18 +24,18 @@ const DEFAULT_PRESET := 'high'
 const DEFAULTS := {
 	'preset': 'high', 'window': 'fullscreen', 'size': Vector2i(1280, 720), 'monitor': 0,
 	'vsync': 'enabled', 'fps': 0, 'scale': 100, 'upscale': 'off', 'sharp': 0.2,
-	'aa': 'msaa4x_smaa', 'shadows': 'high', 'ao': true, 'gi': true, 'fog': true,
+	'aa': 'msaa4x', 'shadows': 'high', 'ao': true, 'gi': true, 'fog': true,
 	'reflections': 'high', 'textures': 4, 'mips': 0.0, 'brightness': 1.0,
 }
 ## The items a preset sets; every one of them is also the mark of "custom".
 const PRESET_VALUES := {
-	'low': {'scale': 50, 'upscale': 'off', 'sharp': 0.2, 'aa': 'off', 'shadows': 'low',
+	'low': {'scale': 67, 'upscale': 'fsr', 'sharp': 0.2, 'aa': 'off', 'shadows': 'low',
 		'ao': false, 'gi': false, 'fog': false, 'reflections': 'low', 'textures': 2, 'mips': 0.5},
 	'medium': {'scale': 100, 'upscale': 'off', 'sharp': 0.2, 'aa': 'fxaa', 'shadows': 'medium',
 		'ao': true, 'gi': true, 'fog': true, 'reflections': 'medium', 'textures': 4, 'mips': 0.25},
-	'high': {'scale': 100, 'upscale': 'off', 'sharp': 0.2, 'aa': 'msaa4x_smaa', 'shadows': 'high',
+	'high': {'scale': 100, 'upscale': 'off', 'sharp': 0.2, 'aa': 'msaa4x', 'shadows': 'high',
 		'ao': true, 'gi': true, 'fog': true, 'reflections': 'high', 'textures': 4, 'mips': 0.0},
-	'ultra': {'scale': 100, 'upscale': 'off', 'sharp': 0.2, 'aa': 'msaa4x_smaa', 'shadows': 'ultra',
+	'ultra': {'scale': 100, 'upscale': 'off', 'sharp': 0.2, 'aa': 'msaa4x', 'shadows': 'ultra',
 		'ao': true, 'gi': true, 'fog': true, 'reflections': 'high', 'textures': 16, 'mips': -0.5},
 }
 const SHADOW_ATLAS := {'low': 2048, 'medium': 4096, 'high': 0, 'ultra': 8192}

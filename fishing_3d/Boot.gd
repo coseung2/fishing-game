@@ -7,6 +7,7 @@ extends Node
 
 const Fidelity := preload("res://maps/Fidelity.gd")
 const GAME := "res://Lake.tscn"
+const SAVE := "user://reservoir_demo_v1.json" # Lake.SAVE; loading Lake here would hold up the picture.
 const PICTURE := "res://ui/art/arrival_sanbit_reservoir.webp"
 const SETTLE := 10 # Frames for the first pipelines, under the picture.
 const FADE := 0.7
@@ -32,6 +33,9 @@ func _ready() -> void:
 	if not Fidelity.photoreal():
 		_begin.call_deferred(load(GAME).instantiate())
 		return
+	# The window as the player left it, before the first picture is in it.
+	var graphics := preload("res://scripts/save/Graphics.gd")
+	graphics.new(graphics.path_for(SAVE)).apply_display()
 	_show_cover()
 	await _frames(2)
 	ResourceLoader.load_threaded_request(GAME)
