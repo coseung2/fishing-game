@@ -1084,6 +1084,12 @@ func prop(id,pos:Vector3,angle:=0.0):
 func lathe(profile:Array,segments:=16,mat=null,cap:=true)->ArrayMesh:
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Which side is out: the outline closed along the axis runs one way round
+	# when it is drawn from the foot up, the other way when from the top down.
+	var round_way:=0.0
+	for k in profile.size()-1: round_way+=profile[k].x*profile[k+1].y-profile[k+1].x*profile[k].y
+	round_way+=profile[-1].x*profile[-1].y-profile[0].x*profile[0].y
+	var up:=round_way>=0.0
 	for k in profile.size()-1:
 		var a:Vector2=profile[k]
 		var b:Vector2=profile[k+1]
@@ -1094,7 +1100,7 @@ func lathe(profile:Array,segments:=16,mat=null,cap:=true)->ArrayMesh:
 			var p01=Vector3(cos(t1)*a.x,a.y,sin(t1)*a.x)
 			var p10=Vector3(cos(t0)*b.x,b.y,sin(t0)*b.x)
 			var p11=Vector3(cos(t1)*b.x,b.y,sin(t1)*b.x)
-			for v in [p00,p10,p11,p00,p11,p01]:
+			for v in ([p00,p11,p10,p00,p01,p11] if up else [p00,p10,p11,p00,p11,p01]):
 				st.set_uv(Vector2(float(s)/segments,v.y))
 				st.add_vertex(v)
 	if cap:
@@ -1102,7 +1108,9 @@ func lathe(profile:Array,segments:=16,mat=null,cap:=true)->ArrayMesh:
 		for s in segments:
 			var t0=TAU*s/segments
 			var t1=TAU*(s+1)/segments
-			for v in [Vector3(0,top.y,0),Vector3(cos(t1)*top.x,top.y,sin(t1)*top.x),Vector3(cos(t0)*top.x,top.y,sin(t0)*top.x)]:
+			var c0:=Vector3(cos(t0)*top.x,top.y,sin(t0)*top.x)
+			var c1:=Vector3(cos(t1)*top.x,top.y,sin(t1)*top.x)
+			for v in ([Vector3(0,top.y,0),c0,c1] if up else [Vector3(0,top.y,0),c1,c0]):
 				st.add_vertex(v)
 	st.generate_normals()
 	var mesh=st.commit()

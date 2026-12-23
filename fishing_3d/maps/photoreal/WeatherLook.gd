@@ -17,7 +17,7 @@ const HOURS := {
 	'dawn': {'sun': .42, 'warm': Color(1.0, .70, .50), 'sky': .50, 'tint': Color(.96, .84, .86), 'glow': Color(.62, .30, .17), 'fog': 5.0, 'air': Color(.80, .74, .74), 'yaw': 62.0, 'stars': 0.0, 'exposure': 1.0},
 	'day': {'sun': 1.0, 'warm': Color(1, 1, 1), 'sky': 1.0, 'tint': Color(1, 1, 1), 'glow': Color(0, 0, 0), 'fog': 1.0, 'air': Color(1, 1, 1), 'yaw': 0.0, 'stars': 0.0, 'exposure': 1.0},
 	'dusk': {'sun': .52, 'warm': Color(1.0, .68, .46), 'sky': .50, 'tint': Color(.96, .84, .84), 'glow': Color(.62, .27, .11), 'fog': 2.2, 'air': Color(.80, .68, .62), 'yaw': -96.0, 'stars': 0.0, 'exposure': 1.0},
-	'night': {'sun': .17, 'warm': Color(.62, .76, 1.0), 'sky': .125, 'tint': Color(.42, .60, 1.0), 'glow': Color(0, 0, 0), 'fog': 2.2, 'air': Color(.10, .14, .21), 'yaw': 38.0, 'stars': 1.0, 'exposure': 1.6},
+	'night': {'sun': .17, 'warm': Color(.62, .76, 1.0), 'sky': .125, 'tint': Color(.52, .66, .92), 'glow': Color(0, 0, 0), 'fog': 2.2, 'air': Color(.10, .14, .21), 'yaw': 38.0, 'stars': 1.0, 'exposure': 1.6},
 }
 ## By weather, on top of the hour. deck: how far low cloud has closed; wind:
 ## the gusts' strength; wet, rain: 0..1.
