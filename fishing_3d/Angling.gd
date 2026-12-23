@@ -679,7 +679,11 @@ func _open_water(from: Vector3, dir: Vector3, far: float, world) -> Vector3:
 	wide.y=0
 	return wide
 
+## Seconds until the hands have the rod again (Camp).
+var hands_full:=0.0
+
 func click(pressed,player,world):
+	if pressed and hands_full>0.0: return
 	if pressed and phase=='idle' and not equipment.broken(hand_slot()).is_empty():
 		var failed:=equipment.broken(hand_slot())
 		notice.emit(failed+' 교체 필요 · U 장비')
@@ -761,7 +765,7 @@ func click(pressed,player,world):
 		appearance_seed=preload("res://scripts/data/Individual.gd").new_seed()
 		tech=preload('res://Technique.gd').new()
 		tug=null
-		_bank_m=_bank_from(world)
+		_bank_m=_bank_from(world,player)
 		_sway=0.0
 		_sunk=0.0
 		var native:=_native_target()
@@ -790,7 +794,7 @@ func _lure_target(from:Vector3,dir:Vector3,world)->Vector3:
 ## The lure's part of a step in the water: true once a fish has it.
 func _work_lure(dt:float,player,world)->bool:
 	var fast: bool=not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SHIFT)
-	var chance: float=spin.step(dt,held and not bail_open,player.position,world,fast,wind_percent*.01)
+	var chance: float=spin.step(dt,held and not bail_open,player.position,world,fast,wind_percent*.01,bail_open)
 	bob=spin.at
 	if spin.home:
 		cancel()
@@ -978,7 +982,10 @@ func _size_reward() -> bool:
 
 func tick(dt,player,tip=null,world=null):
 	wind_scale=_wind_rate(player) if phase=='fight' or (phase=='wait' and spin!=null) else 1.0
+	hands_full=maxf(0.0,hands_full-dt)
 	timer+=dt
+	# A bite waits until the rod is in the hand.
+	if phase=='bite' and hands_full>0.0: timer=0.0
 	match phase:
 		'charge': power=minf(timer/1.35,power_limit())
 		'flight':
@@ -1189,7 +1196,10 @@ func _tug_tick(dt:float,player) -> void:
 	var near:=maxf(_tug_cast_m,4.0)
 	var squeeze:=1.0 if out<=near else minf(near+.35*(out-near),near*1.6)/out
 	# Perspective-only compression: preserve the bearing from the live stance.
-	bob=player.global_position+(away*out+right*(tug.fx-feet.x))*squeeze
+	var drawn:Vector3=(away*out+right*(tug.fx-feet.x))*squeeze
+	# Seen no nearer than where it can be lifted out.
+	if drawn.length()<_bank_m: drawn=drawn.normalized()*_bank_m
+	bob=player.global_position+drawn
 	bob.y=.02-.17*tech.dive
 	hook=bob
 	if tug.result.is_empty():
@@ -1246,14 +1256,20 @@ var bank_at:=Vector3.ZERO
 var _bank_m:=BANK_M
 ## The nearest water along the cast a fish can lie in: farther out where the
 ## angler stands back from the edge.
-func _bank_from(world)->float:
+func _bank_from(world,player=null)->float:
 	if world==null: return BANK_M
+	var space=player.get_world_3d().direct_space_state if player is Node3D and player.is_inside_tree() else null
 	var way:Vector3=((target-start)*Vector3(1,0,1)).normalized()
 	var far:=BANK_M
+	# How far the eye must look to see water past the edge of a jetty.
+	var seen:=0.0
 	while far<9.0:
 		var at:Vector3=start+way*far
-		if world.height(at.x,at.z)<=-.08: return far
-		far+=.2
+		var over:={}
+		if space!=null: over=space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at.x,start.y+.4,at.z),Vector3(at.x,-.02,at.z)))
+		if not over.is_empty(): seen=far*start.y/maxf(start.y-over.position.y,.4)
+		elif world.height(at.x,at.z)<=-.08 and far>=seen: return far+(0.0 if far==BANK_M else .35)
+		far+=.15
 	return BANK_M
 var bank_away:=Vector3.FORWARD
 ## Metres it has gone out again; 0 at the bank.
@@ -1276,7 +1292,8 @@ func _to_bank(player)->void:
 	var feet:Vector3=player.global_position if player is Node3D and player.is_inside_tree() else start
 	bank_away=((hook-feet)*Vector3(1,0,1)).normalized()
 	if bank_away.length()<.5: bank_away=((target-start)*Vector3(1,0,1)).normalized()
-	bank_at=Vector3(hook.x,0,hook.z)
+	bank_at=feet+bank_away*maxf(_bank_m,Vector2(hook.x-feet.x,hook.z-feet.z).length())
+	bank_at.y=0
 	phase='land'
 	timer=0.0
 	gap=0.0

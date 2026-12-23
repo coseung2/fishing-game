@@ -1,14 +1,19 @@
 extends RefCounted
 ## A lure on a spinning rod: thrown, let sink, and worked back past the places
-## fish lie. It sinks while the reel rests, climbs while it is wound, and goes
-## with the rod when that is pulled; the current carries it a little. Nothing
-## takes a lure that only lies there.
+## fish lie. It sinks while the reel rests. Wound, it runs at the depth its
+## speed holds it at: slowly along the bottom, at an ordinary pace in between,
+## fast up to the surface and out through it. It goes with the rod when that is
+## pulled. The current carries it, but no further than the line is long: with
+## the reel locked it swings round below the angler until it hangs there.
+## Nothing takes a lure that only lies there.
 ##
-## How it is worked makes one of six moves, and every fish has its own mind
+## How it is worked makes one of eight moves, and every fish has its own mind
 ## about each (LureMoves):
 ##   steady     wound without a break
-##   burn       wound fast, up under the surface
+##   burn       wound fast, breaking the surface
 ##   stop_go    wound, let hang and fall, wound again
+##   pop        tapped along on the surface, a splash at each tap
+##   crawl      wound a little and let down again, never far off the bottom
 ##   twitch     short taps of the rod
 ##   jerk       a long hard pull of the rod, and the fall after it
 ##   lift_fall  the same pull with the lure on the bottom: up it comes, and down
@@ -18,8 +23,16 @@ extends RefCounted
 const WIND := 1.15       # m/s over the water while the reel turns
 const FAST := WIND * 1.8        # and turned as fast as it goes
 const FALL := .42        # m/s down while it rests
-const CLIMB := .38       # m/s up while it is wound
-const SHALLOWEST := .16  # m under the surface, wound steadily
+## Wound slower than the first it keeps to the bottom; from the second on it
+## runs on the surface (m/s).
+const PLANES := Vector2(.45, 1.80)
+const DEEPEST := 2.6     # m a wound lure stays down at the most
+const RISE := .55        # m/s up for each m/s it is wound at
+const ON_TOP := .07      # m: this near the surface it breaks it
+const UNDER_TOP := .32   # m: a tap from this near throws it out on top
+const NEAR_BED := .50    # m
+## Slack a hand keeps in the line at most (m).
+const SLACK := .7
 const TAP := .28         # m a tap of the rod moves it
 const REACH := 1.15      # m the rod can pull it in one sweep
 const SWEEP := 3.0       # m/s in that sweep
@@ -42,6 +55,14 @@ var move := ''
 ## Which way it last moved, for the drawn lure.
 var heading := Vector3.FORWARD
 var turned := 0.0
+## Line between the rod and the lure (m), and how loose it hangs, 0 to 1.
+var out := 0.0
+var loose := 0.0
+## How hard it broke the surface in this step, 0 when it did not.
+var splash := 0.0
+var _splashed := 9.0
+## The highest it has been off the bottom since the last pause (m).
+var _off := 0.0
 ## 0 to 1: how far the rod is drawn back in a pull.
 var drawn := 0.0
 var home := false
@@ -75,15 +96,27 @@ func pull(on: bool) -> void:
 		_pulled = 0.0
 		_owed = TAP
 		_off_bed = at.y < -bed + .14
+		_from_top = not _off_bed and at.y > -UNDER_TOP
+		if _from_top: _broke(.8)
 	elif _pulling:
 		_pulling = false
-		_see('lift_fall' if _off_bed and _pulled > TAP * 1.5 else ('jerk' if _pulled > REACH * .55 else 'twitch'))
+		_see('lift_fall' if _off_bed and _pulled > TAP * 1.5 else ('jerk' if _pulled > REACH * .55 else ('pop' if _from_top else 'twitch')))
+
+
+var _from_top := false
+var _hauled := 0.0
+
+## The surface is broken: once each time, and a trail of it for as long as it lasts.
+func _broke(how: float) -> void:
+	if _splashed < .14: return
+	_splashed = 0.0
+	splash = how
 
 
 func _see(what: String) -> void:
 	move = what
 	_since = 0.0
-	_spark = {'twitch': .80, 'stop_go': .85}.get(what, 1.0)
+	_spark = {'twitch': .80, 'stop_go': .85, 'crawl': .80}.get(what, 1.0)
 
 
 ## A fish has had a look, given it a knock and let it be. Not again at once.
@@ -102,27 +135,38 @@ func tapped() -> float:
 	return felt
 
 
+## The depth it runs at when wound at this speed (m under the surface).
+func runs_at(speed: float) -> float:
+	return minf(maxf(bed - .06, .03), DEEPEST) * (1.0 - smoothstep(PLANES.x, PLANES.y, speed))
+
+
 ## One step. feet: where the angler stands. fast: the crank turned hard.
+## free: the bail is open, and the spool gives line to whatever takes it.
 ## Returns the chance of a take in it, before the lie and the fish are counted.
-func step(dt: float, reel: bool, feet: Vector3, world: Object, fast := false, speed_scale := 1.0) -> float:
+func step(dt: float, reel: bool, feet: Vector3, world: Object, fast := false, speed_scale := 1.0, free := false) -> float:
 	var before := at
 	var way := (feet - at) * Vector3(1, 0, 1)
 	var left := way.length()
 	way = way / maxf(left, .001)
+	if out <= 0.0: out = left
+	splash = 0.0
+	_splashed += dt
 	bed = -float(world.call('height', at.x, at.z))
 	_since += dt
 	knocked += dt
 	if reel != winding:
 		# Starting again after a pause, or stopping: the moment they strike.
 		if (reel and _resting > .35) or (not reel and _moving > .6):
-			if _since > .8: _see('stop_go')
+			if _since > .8: _see('crawl' if _off < NEAR_BED and bed > NEAR_BED + .15 else 'stop_go')
+		if reel: _off = 0.0
 		winding = reel
 		_moving = 0.0
 		_resting = 0.0
 	if reel: _moving += dt
 	else: _resting += dt
 	if reel and _moving > 1.5 and _since > SEEN * .6: move = 'burn' if fast else 'steady'
-	var go := (FAST if fast else WIND) * speed_scale * dt if reel else 0.0
+	var speed := (FAST if fast else WIND) * speed_scale if reel else 0.0
+	out = maxf(HOME * .5, out - speed * dt)
 	# The rod takes the lure along, up off the bottom if that is where it lay.
 	var swept := 0.0
 	if _owed > 0.0 or (_pulling and _pulled < REACH):
@@ -130,15 +174,26 @@ func step(dt: float, reel: bool, feet: Vector3, world: Object, fast := false, sp
 		_pulled += swept
 		_owed = maxf(0.0, _owed - swept)
 	drawn = move_toward(drawn, _pulled / REACH if _pulling or _owed > 0.0 else 0.0, dt * (7.0 if _pulling else 2.4))
-	at += way * (go + swept * (.38 if _off_bed else 1.0))
+	at += way * swept * (.38 if _off_bed else 1.0)
 	if world.has_method('current_at'):
-		var run: Vector2 = world.current_at(at.x, at.z) * dt * (.22 if reel else .38)
+		# On the bottom it drags; clear of it the stream has it.
+		var grip := .16 if at.y < -bed + .08 else .38
+		var run: Vector2 = world.current_at(at.x, at.z) * dt * grip
 		at += Vector3(run.x, 0, run.y)
+	_tether(before, feet, world, free)
 	var lowest := -maxf(bed - .05, .03)
-	if swept > 0.0: at.y += swept * (.85 if _off_bed else .22)
-	elif reel: at.y += CLIMB * (2.6 if fast else 1.0) * dt
-	else: at.y -= FALL * dt
-	at.y = clampf(at.y, lowest, maxf(lowest, -(.04 if fast else SHALLOWEST)) if reel else -.02)
+	if swept > 0.0: at.y += swept * (.85 if _off_bed or _from_top else .22)
+	elif reel:
+		var run_at := -runs_at(speed)
+		at.y = move_toward(at.y, run_at, (RISE * speed if run_at > at.y else FALL * .7) * dt)
+	elif _hauled > .5: at.y = move_toward(at.y, -bed * .55, .30 * dt)
+	else: at.y -= FALL * dt * (.45 if _from_top and _since < .5 else 1.0)
+	at.y = clampf(at.y, lowest, maxf(lowest, -.02))
+	_off = maxf(_off, at.y + bed)
+	# Fast and shallow it skips: half out of the water, throwing it up behind.
+	if reel and at.y > -ON_TOP and speed > WIND * 1.2:
+		at.y = maxf(lowest, -.02 + .05 * absf(sin(turned * .31)))
+		_broke(.28)
 	_spark = maxf(0.0, _spark - dt * .55)
 	var dead := not reel and swept <= 0.0 and at.y <= lowest + .02 and _resting > 1.4 and _since > 1.4
 	life = move_toward(life, 0.0 if dead else clampf((.40 if reel else .28) + _spark * .60, 0.0, 1.0), dt * 3.0)
@@ -148,5 +203,25 @@ func step(dt: float, reel: bool, feet: Vector3, world: Object, fast := false, sp
 	load = move_toward(load, drag + (.15 if swept > 0.0 else 0.0), dt * 1.6)
 	var moved := at - before
 	if moved.length() > .0005: heading = heading.lerp(moved.normalized(), 1.0 - exp(-dt * 9.0)).normalized()
-	home = left < HOME or bed < .07
+	home = left < HOME or (reel and bed < .07)
 	return EAGER * life * dt
+
+
+## The line holds it: carried past the line's length it is drawn back onto it,
+## so with the reel locked it swings round the angler and comes to rest.
+func _tether(before: Vector3, feet: Vector3, world: Object, free: bool) -> void:
+	var from := (at - feet) * Vector3(1, 0, 1)
+	var far := from.length()
+	if free: out = maxf(out, far)
+	elif far > out + .0005 and far > .001:
+		var held := feet + from * (out / far)
+		# Hauled at by the stream on a tight line, it is lifted off the stones.
+		_hauled = move_toward(_hauled, 1.0, .006)
+		at = Vector3(held.x, at.y, held.z)
+		far = out
+	else: _hauled = move_toward(_hauled, 0.0, .03)
+	out = minf(out, far + SLACK)
+	loose = clampf((out - far) / SLACK, 0.0, 1.0)
+	# It fetches up in the shallows; only the reel drags it out over the stones.
+	if not winding and float(world.call('height', at.x, at.z)) > -.12 and float(world.call('height', before.x, before.z)) <= -.12:
+		at = Vector3(before.x, at.y, before.z)

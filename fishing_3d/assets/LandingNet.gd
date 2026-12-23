@@ -25,13 +25,29 @@ static func build() -> Node3D:
 	Props.bar(made, hoop, .0058, Finish.of("titan"), 12)
 	# The yoke where both ends of the hoop go into the handle.
 	Props.bar(made, [Vector3(0, 0, LONG - .012), Vector3(0, 0, LONG + .03), Vector3(0, 0, LONG + .085)], .0135, Finish.of("body"), 16)
-	Props.bar(made, [Vector3(0, 0, LONG + .08), Vector3(0, 0, LONG + .5), Vector3(0, 0, LONG + HANDLE)], .0098, Finish.of("carbon"), 16)
-	Props.bar(made, [Vector3(0, 0, GRIP_AT - .14), Vector3(0, 0, GRIP_AT), Vector3(0, 0, GRIP_AT + .16)], .0150, Finish.of("rubber"), 18)
+	# The pole draws out in lengths (reach), the grip stays on its end.
+	var pole := Node3D.new()
+	made.add_child(pole)
+	Props.bar(pole, [Vector3(0, 0, .08), Vector3(0, 0, .5), Vector3(0, 0, HANDLE)], .0098, Finish.of("carbon"), 16)
+	pole.position.z = LONG
+	var grip := Node3D.new()
+	made.add_child(grip)
+	Props.bar(grip, [Vector3(0, 0, -.14), Vector3(0, 0, 0), Vector3(0, 0, .16)], .0150, Finish.of("rubber"), 18)
+	grip.position.z = GRIP_AT
+	made.set_meta("pole", pole)
+	made.set_meta("grip", grip)
 	made.add_child(_bag())
 	for part in made.find_children("*", "MeshInstance3D", true, false):
 		part.layers = 2
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return made
+
+
+## Draws the pole out so that the grip is this far from the middle of the hoop.
+static func reach(net: Node3D, far: float) -> void:
+	var at := clampf(far, GRIP_AT, 6.0)
+	net.get_meta("pole").scale.z = (at + HANDLE - (GRIP_AT - LONG) - LONG) / HANDLE
+	net.get_meta("grip").position.z = at
 
 
 static func _rim(a: float) -> Vector3:

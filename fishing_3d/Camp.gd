@@ -71,23 +71,94 @@ func laid_count() -> int:
 	return n
 
 
+# --- Putting a rod down and taking one up ------------------------------------------
+
+## What the hands still have to do, first to last: [what, seconds, slot, from].
+## The rods have already changed over by then (press); this only shows it, and
+## Angling waits for it (hands_full).
+var _moves := []
+var _moving := 0.0
+const LAY_S := .55
+const STOW_S := .34
+const DRAW_S := .42
+const TAKE_S := .52
+## Out of sight below: where a rod goes that is put away.
+const STOWED := Vector3(-.03, -.78, .06)
+const STOWED_TURN := Vector3(-1.10, .22, 0)
+
+
+func _show_moves(moves: Array) -> void:
+	if DisplayServer.get_name() == "headless": return
+	_moves = moves
+	_moving = 0.0
+	game.f.hands_full = 0.0
+	for move: Array in moves: game.f.hands_full += move[1]
+
+
+## After Tackle has posed the rod in the hand for this step.
+func show_hands(dt: float) -> void:
+	if _moves.is_empty(): return
+	var rod: Node3D = game.gear.rod
+	var eye: Node3D = rod.get_parent()
+	var home := Transform3D(Basis.from_euler(Tackle.HOME_TURN), Tackle.ROD_HOME)
+	var away := Transform3D(Basis.from_euler(STOWED_TURN), STOWED)
+	var move: Array = _moves[0]
+	# A rod to be taken up stands there until a hand is free for it.
+	if _moves[-1][0] == "take": kits[_moves[-1][2]].visible = move[0] != "take"
+	_moving += dt
+	var u := smoothstep(0.0, 1.0, clampf(_moving / move[1], 0.0, 1.0))
+	rod.visible = true
+	match move[0]:
+		"lay":
+			var there: Node3D = kits[move[2]].get_meta("gear").rod
+			there.visible = _moving >= move[1]
+			rod.transform = home.interpolate_with(eye.global_transform.affine_inverse() * there.global_transform, u)
+			# The stand stays; the rod comes down onto it from above.
+			rod.position.y += .10 * sin(PI * u)
+		"take": rod.transform = (eye.global_transform.affine_inverse() * (move[3] as Transform3D)).interpolate_with(home, u)
+		"stow": rod.transform = home.interpolate_with(away, u)
+		"draw": rod.transform = away.interpolate_with(home, u)
+	if _moving < move[1]: return
+	_moves.pop_front()
+	_moving = 0.0
+	if _moves.is_empty(): game.show_rod()
+
+
+## Something else has begun: the rods are where they belong.
+func settle_hands() -> void:
+	for move: Array in _moves:
+		if move[0] == "lay": kits[move[2]].get_meta("gear").rod.visible = true
+		if move[0] == "take": kits[move[2]].visible = false
+	_moves = []
+	game.f.hands_full = 0.0
+
+
 ## The number key of a rod.
 func press(slot: int) -> void:
 	var f = game.f
+	if f.hands_full > 0.0: return
 	if f.phase in ['charge', 'flight', 'retrieve', 'fight', 'land']: return
 	# A lure is worked by hand: it comes in before the rod is put down.
 	if f.spin != null: f.cancel()
 	if slot != hand and laid(slot) and not in_reach(slot): return
+	var moves := []
 	if hand >= 0:
 		if f.phase in ['wait', 'bite']:
 			if not _lay(hand): return
-		else: casts[hand] = LaidCast.of(_kept())
+			moves.append(["lay", LAY_S, hand])
+		else:
+			casts[hand] = LaidCast.of(_kept())
+			moves.append(["stow", STOW_S])
 		var was := hand
 		hand = -1
 		if was == slot:
 			_rest_hands()
+			_show_moves(moves)
 			return
+	if laid(slot): moves.append(["take", TAKE_S, slot, stands[slot].get_meta("gear").rod.global_transform])
+	else: moves.append(["draw", DRAW_S])
 	_take(slot)
+	_show_moves(moves)
 
 
 func _kept() -> Dictionary:
