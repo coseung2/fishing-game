@@ -265,7 +265,7 @@ def snakehead():
     pale = cv2.dilate((pale & ~keep).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
     sheet.rgba[pale, 3] = 0
     spec = respec("snakehead", lambda s: s["fins"]["pectoral"].update(polygon=[[1482, 350]] + rim + [[1482, 394]]))
-    sheet.fan([[1478, 356], [1478, 388]], rim, 17, [.47, .38, .24], [.44, .37, .25], .85, (4.5, .40), 3)
+    sheet.fan([[1478, 356], [1478, 388]], rim, 17, [.40, .32, .20], [.36, .29, .19], .85, (3.5, .22), 3)
     sheet.tone(lambda c: c ** .80 * 1.10 + np.array([.045, .036, .018], np.float32) * smooth(.30, .02, grey(c))[..., None])
     sheet.save()
     hide = Hide("snakehead")  # The photograph was so dark that back and eye were lost.
@@ -284,7 +284,7 @@ def beodeulmaechi():
     rim = [[330, 262], [180, 218], [60, 196], [20, 212], [44, 270], [90, 330], [128, 374], [100, 428], [64, 486], [84, 520], [170, 524], [320, 478]]
     breast = [[1500, 450], [1420, 446], [1320, 458], [1240, 498], [1212, 556], [1228, 616], [1288, 648], [1370, 622], [1450, 566], [1508, 502]]
     sheet.clear(old["fins"]["pectoral"]["polygon"], 9)
-    sheet.fan([[1532, 460], [1532, 482]], breast, 14, [.47, .39, .26], [.52, .46, .35], .9, (6, .6), 8)
+    sheet.fan([[1532, 460], [1532, 482]], breast, 14, [.47, .39, .26], [.52, .46, .35], .9, (5, .38), 8)
     respec("beodeulmaechi", lambda s: s["fins"]["pectoral"].update(polygon=[[1536, 456]] + breast + [[1536, 486]]))
     sheet.fan([[388, 276], [388, 464]], rim, 19, [.50, .42, .28], [.60, .55, .44], .85, (6, .55), 5, .12)
     sheet.save()
@@ -359,7 +359,7 @@ def bluegill():
 def pale_chub():
     """Fins burnt white, with a torn rim."""
     sheet = Sheet("pale_chub")
-    _rim(sheet, 0, 1.6)
+    _rim(sheet, 0, 3.0)
     sheet.tone(lambda c: c * (lambda lit: np.where(lit > .5, (.5 + (lit - .5) * .45) / np.maximum(lit, .01), 1))(grey(c)[..., None]))
     sheet.save()
 
@@ -369,6 +369,25 @@ def bingeo():
     sheet = Sheet("bingeo")
     _rim(sheet, 5, 1.2)
     sheet.tone(lambda c: c ** .7 * .55 + np.array([.62, .61, .58], np.float32) * .38)
+    sheet.save()
+
+
+def nuchi():
+    _barbel("nuchi")
+
+
+def sarcocheilichthys_variegatus_wakiyae():
+    _barbel("sarcocheilichthys_variegatus_wakiyae")
+
+
+def _barbel(name):
+    """Barbels take their colour from one dot on the fin sheet: these were white."""
+    sheet = Sheet(name)
+    y, x = np.mgrid[0:sheet.rgba.shape[0], 0:sheet.rgba.shape[1]]
+    for strand in skinmap.load(name)["strands"]:
+        cx, cy = strand["colour_at"]
+        dot = np.hypot(x - (cx - sheet.x0) * sheet.k, y - (cy - sheet.y0) * sheet.k) < 9
+        sheet.rgba[dot, :3] = sheet.rgba[dot, :3] * .35 + np.array([.42, .34, .25], np.float32) * .55
     sheet.save()
 
 

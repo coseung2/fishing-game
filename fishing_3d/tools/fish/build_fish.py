@@ -415,8 +415,10 @@ if jaw:
                     px = leaned(GILL, step) + n * 13
                     py, reach, _ = skin_at(px, step)
                     room = flap(step) * min(1.0, reach / 60)
-                    # Where the slit closes both sheets stay a little under the skin.
-                    if n == IN or (lining and n > 0):
+                    # Where the slit closes the sheets join, a little under the skin.
+                    if n and step in (TOP, LOW):
+                        lateral = reach - 3
+                    elif n == IN or (lining and n > 0):
                         lateral = reach + raised(px, step) - max(6 * room, 3)
                     elif lining:
                         lateral = reach + raised(px, step)
@@ -526,6 +528,11 @@ for tag, fin in spec["fins"].items():
     nx, ny = max(4, round((bx - ax) / 26)), max(4, round((by - ay) / 26))
     for side in ((1, -1) if fin["kind"] == "pair" else (0,)):
         base = len(verts)
+        sink = 0.0
+        if side and fin["bone"] != "pectoral":  # Beside the keel the belly is higher: root the fin in it.
+            hx, hy = fin["hinge"]
+            around_y, around_reach = section(np.full(200, float(hx)), np.linspace(math.pi / 2, math.pi, 200))
+            sink = max(0.0, hy - float(np.interp(-fin["lateral"], -around_reach, around_y))) + 6
         for j in range(ny + 1):
             for i in range(nx + 1):
                 px, py = ax + (bx - ax) * i / nx, ay + (by - ay) * j / ny
@@ -538,7 +545,7 @@ for tag, fin in spec["fins"].items():
                     if fin["bone"] == "pectoral":  # Never sink into the flank behind it.
                         lateral = max(lateral, surface(px, py) + 3)
                     lateral *= side
-                verts.append(place(px, py, lateral))
+                verts.append(place(px, py - sink, lateral))
                 coords.append(uv(px, py))
         for j in range(ny):
             for i in range(nx):
