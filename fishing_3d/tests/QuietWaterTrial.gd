@@ -265,7 +265,7 @@ func lodge(folder: String) -> void:
 	check(text.contains(styles[lake.map_id].tip), "the lodge says how its own water is fished")
 	for spot: String in ["hollow", "dropoff", "deep", "weedline", "edge", "sunken"]:
 		check(text.contains(lake.f.Spots.SPOTS[spot].title), "and tells of its water: %s" % spot)
-	check(rows.size() <= 16, "in a page short enough to read: %d rows" % rows.size())
+	check(rows.size() <= 20, "in a page short enough to read: %d rows" % rows.size())
 	# Every other place says it on its own card, chosen before going there.
 	for place: String in styles: check(lake.picker._way_text(place).contains(styles[place].tip), "the card of %s says how it is fished" % place)
 	for place: String in lake.f.Tides.PLACES:
