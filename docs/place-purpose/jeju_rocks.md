@@ -62,16 +62,16 @@
 | Tides | `fishing_3d/scripts/fishing/Tides.gd:27` | 간조 0~60, 들물 60~360, 만조 360~420, 날물 420~720(분) | 들물·날물 = 흐름, 만조·간조 = 멈춤(R2, R8) |
 | | `Tides.gd:40` | 제주 간조 기준 330(05:30) | 05:30 간조, 06:30~11:30 들물, 11:30~12:30 만조, 12:30~17:30 날물, 17:30 간조. 낮 출조(09:00)는 들물 한가운데 |
 | | `Tides.gd:57-63` `turn` 무리 | 감성돔·벵에돔 등: 간조 1.2, 들물 1.1, 만조 1.3, 날물 1.0 | 실제 "물돌이에 큰 고기"와 맞는다. 그대로 두고 R8은 크기로 준다 |
-| Styles | `fishing_3d/scripts/fishing/Styles.gd:122-135` | 중층 찌+가장자리/골 → 벵에돔 1.8·자리돔 1.6·벤자리 1.6. 바닥+골/깊은 곳 → 돌돔·참돔·자바리 | ① 벵에돔 규칙에서 자리돔을 뺀다(5절 3). ② 감성돔 바닥 규칙을 넣는다(R7). ③ 상층 규칙(`surface`, 동조 조건)을 새로 넣는다(R5) |
-| Spots | `fishing_3d/scripts/fishing/Spots.gd:42, 71-92` | 물가 5 m 안은 `edge`, 경사 0.6 m면 `dropoff`. 맵이 `spot_at()`을 주면 그것을 따른다(`:74`) | 제주는 곶에서 10 m 앞이 5 m 넘게 깊다(`JejuRocksTrial.gd:34`). 여(`JejuRocks.gd:18` `YEO`) 앞을 `dropoff`로 주는 `spot_at()`이 있으면 R7의 "수중여 앞"이 된다 |
-| Rigs | `fishing_3d/scripts/fishing/Rigs.gd:16-27` | 얕은 찌(`surface`, 0.3), 깊은 찌(`mid`, 0.85), 바닥(`bottom`, 8.0) | R5의 층 이동은 채비 바꾸기(Z)로 따라간다. 새 채비는 필요 없다 |
+| Styles | `fishing_3d/scripts/fishing/Styles.gd:122-133` | 중층 찌+가장자리/골 → 벵에돔 1.8·자리돔 1.6·벤자리 1.6. 바닥+골/깊은 곳 → 돌돔·참돔·자바리 | ① 벵에돔 규칙에서 자리돔을 뺀다(5절 3). ② 감성돔 바닥 규칙을 넣는다(R7). ③ 상층 규칙(`surface`, 동조 조건)을 새로 넣는다(R5) |
+| Spots | `fishing_3d/scripts/fishing/Spots.gd:42, 71-92` | 수심 1.2 m 이상(`SHALLOW_M`, 더 얕으면 `shallows`)이면서 물가 5 m 안은 `edge`, 경사 0.6 m면 `dropoff`. 맵이 `spot_at()`을 주면 그것을 따른다(`:74`) | 제주는 곶에서 10 m 앞이 5 m 넘게 깊다(`JejuRocksTrial.gd:34`). 여(`JejuRocks.gd:18` `YEO`) 앞을 `dropoff`로 주는 `spot_at()`이 있으면 R7의 "수중여 앞"이 된다 |
+| Rigs | `fishing_3d/scripts/fishing/Rigs.gd:17-28` | 얕은 찌(`surface`, 0.3), 깊은 찌(`mid`, 0.85), 바닥(`bottom`, 8.0) | R5의 층 이동은 채비 바꾸기(Z)로 따라간다. 새 채비는 필요 없다 |
 | | `Rigs.gd:97, 102, 191, 195` | 벵에돔 `mid`, 감성돔 `bottom`, 자리돔 `mid`, 놀래기 `bottom` | 벵에돔 기본층 `mid`는 실제(밑밥 없으면 7~8 m층)와 맞다. 띄우는 것은 밑밥이 한다 |
 | Feeding | `fishing_3d/scripts/fishing/Feeding.gd:31, 46` | 감성돔은 `twilight`, 자리돔·놀래기는 `daylight`. 벵에돔은 무리 없음(종일 1.0) | 그대로 |
 | Schools | `fishing_3d/scripts/fishing/Schools.gd:25` | `PLACES := ["sanbit_reservoir"]` | 제주는 무리 대신 밑밥이 고기를 정한다. 넣지 않는 것을 제안 |
 | Purse | `fishing_3d/scripts/shop/Purse.gd:18` | `BAG_PRICES`: 떡밥·구더기 15, 옥수수 20, 새우 35 | `"chum": 15` 한 줄. 한 통은 지금 `BAG`(10번)과 같다(5절 2) |
-| | `Purse.gd:30-31` `REQUESTS` | 의뢰 보상표 | 아래 의뢰 2개 보상 |
-| Requests | `fishing_3d/scripts/records/Requests.gd:27-39` | 의뢰는 물고기+조건 하나(장소, 채비, 자리, 물때, 시간, 크기) | 지금 필드로 되는 것: `{"species":"bengedom","field":"rig","value":"float_shallow"}` "얕은 찌로 벵에돔 낚기"(밑밥으로 띄워야만 쉬움). `{"species":"gamseongdom","field":"tide","value":"high"}` "만조에 감성돔 낚기". "동조"를 조건으로 삼으려면 `CatchLog.FIELDS`(`fishing_3d/scripts/records/CatchLog.gd:22`)에 `chum` 필드가 필요 |
-| Weathers | `fishing_3d/scripts/fishing/Weathers.gd:53` | 제주 수온 22도(표시용) | 그대로 둔다(5절 1) |
+| | `Purse.gd:31-32` `REQUESTS` | 의뢰 보상표 | 아래 의뢰 2개 보상 |
+| Requests | `fishing_3d/scripts/records/Requests.gd:27-39` | 의뢰는 물고기+조건 하나(장소, 채비, 자리, 물때, 시간, 날씨, 크기) | 지금 필드로 되는 것: `{"species":"bengedom","field":"rig","value":"float_shallow"}` "얕은 찌로 벵에돔 낚기"(밑밥으로 띄워야만 쉬움). `{"species":"gamseongdom","field":"tide","value":"high"}` "만조에 감성돔 낚기". "동조"를 조건으로 삼으려면 `CatchLog.FIELDS`(`fishing_3d/scripts/records/CatchLog.gd:22`)에 `chum` 필드가 필요 |
+| Weathers | `fishing_3d/scripts/fishing/Weathers.gd:53` | `main`에서 제주 수온 22도(표시용). #252가 25도로 바꿈 | 이 문서는 건드리지 않는다. #252의 25도를 따른다(5-1) |
 | 맵 | `fishing_3d/maps/MapCatalog.gd:21, 59-61, 73` | 141~159 + 벵에돔 3, 감성돔 2, 용치놀래기 2. 소개 "자리돔과 감성돔이 살아요" | 소개를 "밑밥으로 벵에돔을 띄워 낚는 곳"으로 바꾸자고 제안 |
 
 참고: PR #255(`scenery/jeju-rocks`, 열림)가 `JejuRocks.gd`를 크게 바꾸고 발판 앞 물속 자리돔 떼(`maps/SeaLife.gd`)를 넣는다. R4의 "발밑 잡어 자리"를 화면에 보이게 할 때 이 자리돔 떼를 쓰면 된다. 줄 번호는 #255 병합 전 `main` 기준이다.
@@ -82,7 +82,7 @@
 
 ### 5-1. 철: 화면 그대로
 
-#250 조사 문서와 #255의 늦여름 오전 화면을 그대로 둔다. `Weathers.gd:53`의 수온 22도도 바꾸지 않는다. 실제 벵에돔·감성돔 찌낚시 철은 10월 중순~2월이지만, 밑밥을 흘려 띄우는 규칙은 계절과 상관없이 성립한다. 소개 문구에도 계절을 쓰지 않는다.
+#250 조사 문서와 #255의 늦여름 오전 화면을 그대로 둔다. 표시 수온도 이 화면에 맞춘 값을 따른다. 이 PR의 기준인 `main`은 `Weathers.gd:53`이 22도이고, #252가 늦여름 화면에 맞춰 25도로 바꿔 두었다. 이 문서는 수온을 22도로 되돌리지도, 다른 값으로 바꾸지도 않는다. 실제 벵에돔·감성돔 찌낚시 철은 10월 중순~2월이지만, 밑밥을 흘려 띄우는 규칙은 계절과 상관없이 성립한다. 소개 문구에도 계절을 쓰지 않는다.
 
 ### 5-2. 밑밥: 새 키 없이 미끼 고르기에 얹는다
 
@@ -110,7 +110,7 @@
 | `Angling.gd:460-468` `_bite_bait()` | 고른 미끼가 `chum`이면 입질 계산에는 `shrimp`를 넘기고, `_chumming=true`를 기억한다. 루어처럼 채비가 미끼를 정하면 `_chumming=false` |
 | `Angling.gd:1000-1011` 착수 블록 | 지금 연결을 그대로 쓴다. `gathered`를 읽은 뒤 `feed`하므로 이번 밑밥은 이번 판정에 들지 않는다. 제주만: `_chumming`이면 `purse.use("chum")` 하고 `ground.feed(target, 1.0, feet)`, 아니면 읽기만 한다. 통이 0이 되면 `:1006`처럼 "크릴과 밑밥을 다 썼어요" 알림. `feet`는 `Vector2(target.x,target.z).distance_to(Vector2(cast_from.x,cast_from.z)) <= 5.0`(`cast_from`은 `:647`, `:738`) |
 | `fishing_3d/scripts/fishing/Groundbait.gd:9` | `PLACES`에 `'jeju_rocks'`를 넣고, 흐르는 곳은 `FLOWING := ['jeju_rocks']`로 둔다 |
-| `Groundbait.gd:27` `spots` | 자리 배열을 `[Vector2, 세기, 나이(초), 잡어 여부, 보탠 횟수]`로 늘린다. 산빛은 나이·잡어를 쓰지 않으니 지금 동작이 그대로다 |
+| `Groundbait.gd:27` `spots` | 자리 배열을 `[Vector2, 세기, 나이(초), 잡어 여부, 보탠 횟수]`로 늘린다. 새 칸은 뒤에 붙이므로 `spot[0]`·`spot[1]`만 읽는 곳(`tick` :35-36, `feed` :48-49, `landed` :60, `gathered` :71-72, `strongest` :80, `_nearest` :93, `_weakest` :103)은 그대로 둔다. 새 자리를 만드는 곳(`feed` :53)만 다섯 칸으로 만든다. 산빛은 나이·잡어를 쓰지 않으니 지금 동작이 그대로다 |
 | `Groundbait.gd:31-38` `tick(dt)` | `tick(dt, flow := Vector2.ZERO)`. 모든 자리의 나이에 `dt`를 더하고, 잡어 자리가 아니면 `spot[0] += flow*dt`. 산빛은 `flow`를 넘기지 않는다 |
 | `Groundbait.gd:43-53` `feed()` | `feed(at, rich, feet := false)`. 흐르는 곳에서는 나이 15초 안 띠에만 합치고(보탠 횟수 +1, 3이면 과함), 아니면 나이 0의 새 띠를 만든다. `feet`이면 잡어 자리 |
 | `Groundbait.gd:67-73` `gathered()` | 흐르는 곳에서는 잡어 자리와 나이 15~60초 밖의 띠를 건너뛰고, 거리 감쇠를 2 m 안 전부, 4 m에서 0으로 쓴다(R3). 과한 띠는 0.5배 |
@@ -121,15 +121,15 @@
 | `Angling.gd:974-979` `SIZE_REWARD_PLACES` | 제주는 목록에 넣지 않고, 물참(`high`·`low`)이면서 동조일 때만 크기를 두 번 뽑는다(R8) |
 | `Angling.gd:901-902, 1064` `robbed` | 제주에서 `feet_held`가 0이고 띠가 셀수록 빈 바늘 확률을 올린다(R4) |
 | `Angling.gd:476` `_tell_landing()` | 제주에서 착수 알림에 "밑밥 띠 안", "띠가 아직 떠 있어요", "띠가 지나갔어요", "잡어 자리" 중 하나를 더한다. 처음 제주에 오면 장소 팁처럼 한 번 "크릴과 밑밥을 고르면 던질 때마다 밑밥이 같이 떨어져요"를 알린다 |
-| `fishing_3d/scripts/fishing/Styles.gd:122-135` | 5-3대로 자리돔을 뺀다. 동조일 때 `surface` 벵에돔 규칙과 `bottom`+`dropoff` 감성돔 규칙을 더한다(R5, R7) |
+| `fishing_3d/scripts/fishing/Styles.gd:122-133` | 5-3대로 자리돔을 뺀다. 동조일 때 `surface` 벵에돔 규칙과 `bottom`+`dropoff` 감성돔 규칙을 더한다(R5, R7) |
 | `Lake.gd:1698-1711` `_tend_ground_cue` | 흐르는 띠의 물튐이 하류로 옮겨 가 보이게 한다. 지금도 자리 위치를 읽으니 위치만 움직이면 따라간다. 잡어 자리는 PR #255의 자리돔 떼(`maps/SeaLife.gd`)를 쓴다 |
 | `fishing_3d/scripts/shop/Purse.gd:18` `BAG_PRICES` | `"chum": 15`(한 통 10번, 지금 `BAG`) |
-| `fishing_3d/ui/ShopShelf.gd:11, 14` `BAGS`·`ABOUT` | `"chum"`과 설명 "제주 갯바위. 던질 때마다 밑밥이 같이 떨어져요". 그림 `ui/art/icon_chum.png`가 필요하다(`Kit.gd:151`) |
+| `fishing_3d/ui/ShopShelf.gd:11, 14` `BAGS`·`ABOUT` | `"chum"`과 설명 "제주 갯바위. 던질 때마다 밑밥이 같이 떨어져요". 그림 `ui/art/icon_chum.png`가 필요하다(`fishing_3d/ui/Kit.gd:151`) |
 | `fishing_3d/scripts/fishing/LaidCast.gd:142` | 바꾸지 않는다. 대를 놓으면 띠를 따라가지 못하니 제주에서 효과가 적은 것이 자연스럽다 |
 
 ### 5-3. 자리돔: 벵에돔 규칙에서 뺀다
 
-`Styles.gd:127`의 중층 찌+가장자리/골 규칙을 `{bengedom 1.8, benjari 1.6}`으로 바꾸고, 같은 규칙의 안내(`:128`)와 장소 팁(`:124`)에서 "자리돔"을 뺀다(예: "벵에돔과 벤자리가 잘 물어요"). 실제로 자리돔은 밑밥 띠에 먼저 덤비는 쪽이고, 발 앞 얕은 곳에 무리 짓는다(#250 문서 80줄). 자리돔은 이제 잡어 자리(R4)에서 낚인다. `Rigs.gd:191`의 자리돔 기본층 `mid`와 `Feeding.gd:46`의 낮 무리는 그대로 둔다.
+`Styles.gd:127`의 중층 찌+가장자리/골 규칙을 `{bengedom 1.8, benjari 1.6}`으로 바꾸고, 같은 규칙의 안내(`:128`)와 장소 팁(`:124`)에서 "자리돔"을 뺀다(예: "벵에돔과 벤자리가 잘 물어요"). 실제로 자리돔은 밑밥 띠에 먼저 덤비는 쪽이고, 얕은 곳에는 작은 개체가 모인다(#250 문서 80줄). 자리돔을 발 앞 잡어 자리(R4)에서 낚게 하는 것은 이 문서의 게임 제안이다. `Rigs.gd:191`의 자리돔 기본층 `mid`와 `Feeding.gd:46`의 낮 무리는 그대로 둔다.
 
 ## 6. 확인할 시험
 
