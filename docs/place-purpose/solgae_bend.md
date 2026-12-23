@@ -70,6 +70,6 @@
 ## 출처
 
 - 쏘가리 습성: https://v.daum.net/v/pOBzDxsd2l
-- 쏘가리 금어기·금지체장: https://infoarounds.com/ (쏘가리 금어기 2026 안내 글. 정확한 법령 조항은 수산자원관리법 시행령 별표로 확인 필요)
+- 쏘가리 금어기·금지체장(블로그 안내 글. 법령 조항은 수산자원관리법 시행령 별표로 다시 확인 필요): https://infoarounds.com/%EC%9D%BC%EC%83%81%EC%86%8D-%ED%95%84%EC%9A%94%EC%A0%95%EB%B3%B4/mandarin-fish-fishing-ban-2026-guide/
 - 견지낚시: https://m.seoul.co.kr/news/2005/09/01/20050901314001
 - 계류 루어 자리: https://www.bepal.net/?p=451833
