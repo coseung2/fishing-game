@@ -45,7 +45,9 @@ var audible=false
 ## The sound went quiet because the window lost the focus, not by the player.
 var _hushed:=false
 const Preferences:=preload('res://scripts/save/Preferences.gd')
+const Graphics:=preload('res://scripts/save/Graphics.gd')
 var prefs:=Preferences.new()
+var graphics:Graphics
 var ring_time=10.0
 var ring_at=Vector3.ZERO
 var audio=AudioStreamPlayer.new()
@@ -205,7 +207,10 @@ func label(size,x,y,wide,high):
 	return l
 func _ready():
 	_ground_rng.randomize()
+	graphics=Graphics.new(Graphics.path_for(save_path))
+	graphics.apply_display()
 	add_child(w)
+	graphics.apply(get_viewport(), w)
 	add_child(p)
 	_arrive()
 	add_child(f)
@@ -1470,6 +1475,13 @@ func _input(e):
 	if screen=='bag':
 		if bag_page.handle_input(e): get_viewport().set_input_as_handled()
 		return
+	if chrome.settings_open:
+		if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F1:
+			_toggle_keys()
+			get_viewport().set_input_as_handled()
+			return
+		if chrome.settings.handle_input(e): get_viewport().set_input_as_handled()
+		return
 	if e is InputEventScreenTouch and e.pressed:
 		_pointer_touch=true
 	elif e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
@@ -1920,7 +1932,7 @@ func _open_travel_picker() -> void:
 ## and the log go back to the water, and the water opens the menu.
 func _step_back() -> void:
 	if screen=='play': menu('pause')
-	elif screen in ['intro','pause'] and chrome.settings_open and not _keys_from_play: chrome.toggle_settings()
+	elif screen in ['intro','pause'] and chrome.settings_open and not _keys_from_play: chrome.close_settings()
 	elif screen in ['intro','pause'] and chrome.travel_open and not _from_sign: chrome.toggle_travel()
 	elif screen!='intro': menu('play',true)
 
@@ -1928,9 +1940,10 @@ func _toggle_keys() -> void:
 	if screen=='play':
 		menu('pause')
 		_keys_from_play=true
-		chrome.toggle_settings()
+		chrome.open_settings('controls')
 	elif _keys_from_play: menu('play',true)
-	else: chrome.toggle_settings()
+	elif chrome.settings_open: chrome.close_settings()
+	else: chrome.open_settings('controls')
 
 func _forget_choice() -> void:
 	_travel_to=''
@@ -2035,6 +2048,7 @@ func travel(id: String) -> bool:
 	move_child(w,0)
 	w.sun.shadow_enabled=shadows
 	gear.world=w
+	graphics.apply(get_viewport(), w)
 	_arrive()
 	warmup.arrive()
 	if screen in ['intro','pause']: menu(screen)
