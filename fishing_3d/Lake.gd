@@ -39,6 +39,10 @@ var splash=AudioStreamPlayer3D.new()
 ## The result card's bell: CatchChime.FIRST, CatchChime.RECORD or nothing.
 var chime=AudioStreamPlayer.new()
 var catch_news:=StringName()
+## A finished request has its own bell, so the two can ring together.
+var request_bell=AudioStreamPlayer.new()
+## The bell at the lodge's door, where the place has one.
+var door_chime: DoorChime
 ## Bells made once per kind, so a result card never builds one while it opens.
 var _chime_clips:={}
 var audible=false
@@ -105,6 +109,7 @@ const Weathers=preload('res://scripts/fishing/Weathers.gd')
 const Tides=preload('res://scripts/fishing/Tides.gd')
 const Kit=preload('res://ui/Kit.gd')
 const CatchChime=preload('res://scripts/audio/CatchChime.gd')
+const DoorChime=preload('res://scripts/audio/DoorChime.gd')
 const Soundscape=preload('res://scripts/audio/Soundscape.gd')
 const TackleSounds=preload('res://scripts/audio/TackleSounds.gd')
 ## The rod's swish and the line's snap, and apart from them the reel's ratchet
@@ -226,6 +231,7 @@ func _ready():
 	warmup.arrive()
 	f.landed.connect(landed)
 	f.notice.connect(_angling_notice)
+	f.request_done.connect(_ring_request)
 	f.struck.connect(_on_struck)
 	f.latched.connect(_bail_clicked)
 	audio.stream=preload('res://birds.mp3')
@@ -252,6 +258,8 @@ func _ready():
 	add_child(audio)
 	chime.volume_db=-9
 	add_child(chime)
+	request_bell.volume_db=-11
+	add_child(request_bell)
 	add_child(ui)
 	ui.add_child(shade)
 	ui.add_child(hud)
@@ -302,6 +310,10 @@ func _ready():
 	_load_collection()
 	# Named after this save, so each save keeps its own log.
 	f.catch_log=CatchLog.new(CatchLog.path_for(save_path))
+	if needs_lesson():
+		clock.start_outing(GameClock.FIRST_OUTING)
+		_sync_bite_conditions()
+	if is_instance_valid(door_chime): door_chime.called=not needs_lesson()
 	if _uses_ordinary_bait():
 		f.purse=Purse.new(Purse.path_for(save_path))
 		if f.purse.notice!='': _later_notices.append(f.purse.notice)
@@ -460,6 +472,10 @@ func chime_clip(kind: StringName) -> AudioStreamWAV:
 	if not _chime_clips.has(kind):
 		_chime_clips[kind]=CatchChime.clip(kind)
 	return _chime_clips[kind]
+
+func _ring_request() -> void:
+	request_bell.stream=chime_clip(CatchChime.REQUEST)
+	if audible: request_bell.play()
 
 func _ring_catch_news(kind: StringName) -> void:
 	catch_news=kind
@@ -1545,9 +1561,11 @@ func _input(e):
 				f.cancel()
 				camp.stand_up()
 				_stand(w.reset_point())
-			KEY_G: w.sun.shadow_enabled=not w.sun.shadow_enabled
+			KEY_G:
+				# For development, as K is: the weather is a bite condition.
+				if OS.is_debug_build(): w.sun.shadow_enabled=not w.sun.shadow_enabled
 			KEY_K:
-				if _try_sanbit_weather(e):
+				if OS.is_debug_build() and _try_sanbit_weather(e):
 					get_viewport().set_input_as_handled()
 				return
 			KEY_E:
@@ -1669,6 +1687,7 @@ func _physics_process(dt):
 	_tackle_sounds(last)
 	_tend_ground_cue(dt)
 	_tend_schools(dt)
+	_tend_door_chime(dt)
 	w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
 	w.hear(clock.period(),weather.current,gear.tip.global_position if f.phase in ['idle','wait','bite'] and not f.held else Vector3.INF)
 	if audible:
@@ -1893,10 +1912,12 @@ func set_audio(enabled):
 	if not audible:
 		splash.stop()
 		chime.stop()
+		request_bell.stop()
 		tackle_audio.stop()
 		spool_audio.stop()
 		latch_audio.stop()
 	w.set_audible(enabled)
+	if is_instance_valid(door_chime): door_chime.hush(enabled)
 
 # --- Places -------------------------------------------------------------------
 
@@ -1985,10 +2006,28 @@ func _arrive() -> void:
 	_ambience=w.ambience()
 	_apply_beds()
 	w.set_audible(audible)
+	_hang_door_chime()
 	ring_at=Vector3.ZERO
 	ring_time=10.0
 	f.ground.clear()
 	_ground_cue=_ground_rng.randf_range(6.0,14.0)
+
+## The wind bell over the lodge's door goes with the place it hangs in.
+func _hang_door_chime() -> void:
+	door_chime=null
+	if not w.has_shop(): return
+	door_chime=DoorChime.new()
+	w.add_child(door_chime)
+	door_chime.position=w.DOOR+Vector3(-.35,.75,.5)
+	door_chime.hush(audible)
+	# An angler with fish behind them has found the door already.
+	door_chime.called=not needs_lesson()
+
+func _tend_door_chime(dt: float) -> void:
+	if not is_instance_valid(door_chime): return
+	door_chime.tick(dt)
+	# The first fish is put away and the rod rests: time to call.
+	if not door_chime.called and f.phase=='idle' and not needs_lesson(): door_chime.call_out()
 
 ## Each place may bring its own looping beds for the three ambience layers.
 ## No place swaps the wind bed yet: all keep the shared recording, which the
