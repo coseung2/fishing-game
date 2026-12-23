@@ -45,7 +45,9 @@ var audible=false
 ## The sound went quiet because the window lost the focus, not by the player.
 var _hushed:=false
 const Preferences:=preload('res://scripts/save/Preferences.gd')
+const Graphics:=preload('res://scripts/save/Graphics.gd')
 var prefs:=Preferences.new()
+var graphics:Graphics
 var ring_time=10.0
 var ring_at=Vector3.ZERO
 var audio=AudioStreamPlayer.new()
@@ -169,6 +171,8 @@ var bag_page=preload('res://ui/BagPage.gd').new()
 ## Where the book was opened from, and the aquarium fish it was opened on.
 var _book_from := 'play'
 var _book_fish := ''
+## The cell the tackle page should open on (empty for the whole rod).
+var _gear_part := &""
 # Set only by configure_shop_profile: a requested protected profile never
 # falls back to the free bait choice.
 var _protected_tackle_requested := false
@@ -203,7 +207,10 @@ func label(size,x,y,wide,high):
 	return l
 func _ready():
 	_ground_rng.randomize()
+	graphics=Graphics.new(Graphics.path_for(save_path))
+	graphics.apply_display()
 	add_child(w)
+	graphics.apply(get_viewport(), w)
 	add_child(p)
 	_arrive()
 	add_child(f)
@@ -749,7 +756,7 @@ func menu(next, capture_click=false):
 			status.hide()
 		'intro','pause':
 			title.text=place_title() if next=='intro' else '잠시 쉬어 가기'
-			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 릴 버튼으로 릴 풀기 → 좌클릭을 눌렀다 떼서 던지기(Shift+좌클릭: 130%까지 파워 투척) → 착수 후 릴 잠그기\n입질: 좌클릭으로 챔질하고 감기 / 끌기와 터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 당기기 · Shift+감기: 고속 · [ ]: 감기 속도\nB 지렁이/새우     N 작은 물고기 미끼     Z 채비 바꾸기     U 장비     X 방울·경보기 바꾸기     I 가방     J 도감     O 조과 일지\n1·2·3 낚싯대 꺼내기·내려놓기     4 의자     5 손전등     T 수족관     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
+			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 릴 버튼으로 릴 풀기 → 좌클릭을 눌렀다 떼서 던지기(Shift+좌클릭: 130%까지 파워 투척) → 착수 후 릴 잠그기\n입질: 좌클릭으로 챔질하고 감기 / 끌기와 터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 당기기 · Shift+감기: 고속 · [ ]: 감기 속도\nB 미끼 고르기     Z 채비 고르기     U 장비     X 방울·경보기 고르기     I 가방     J 도감     O 조과 일지\n1·2·3 낚싯대 꺼내기·내려놓기     4 의자     5 손전등     T 수족관     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
 			# The controls live in Settings; the title shows the first move only.
 			hint.hide()
 		'tank':
@@ -767,7 +774,8 @@ func menu(next, capture_click=false):
 			title.hide()
 			hint.hide()
 			status.hide()
-			tackle_bench.open()
+			tackle_bench.open(_gear_part)
+			_gear_part = &""
 		'bag':
 			title.hide()
 			hint.hide()
@@ -899,10 +907,13 @@ func _turn_log_page(delta: int) -> void:
 		_log_page=target
 		_render_log()
 
-## The rod in the hand on the workbench, whole, with a cell for each part.
-func open_gear() -> void:
-	if screen!='play' or _bare_handed() or f.phase not in ['idle','wait']: return
+## The rod in the hand on the workbench, whole, or opened on one cell (B, N,
+## Z, X). Nothing opens during a cast, a fight or a retrieve, or bare-handed.
+func open_gear(part: StringName = &"") -> bool:
+	if screen!='play' or _bare_handed() or f.phase not in ['idle','wait','bite'] or (f.phase=='bite' and f.spin!=null): return false
+	_gear_part = part
 	menu('gear')
+	return true
 
 ## Back to where the book was opened: the lake, the menu, or the same fish.
 func _leave_book() -> void:
@@ -1101,7 +1112,6 @@ func _refresh_lesson() -> void:
 func bite_pointer_hint() -> String:
 	if _tap_to_strike and pointer.down and not pointer.dragging:
 		return '지금 떼서 챔질'
-	if f.bail_open: return '챔질 후 릴을 잠그고 다시 눌러 감기'
 	if pointer.mode!='locked' or _pointer_touch:
 		return '톡 눌러 떼고 다시 눌러 감기'
 	return '지금 눌러 감기'
@@ -1464,6 +1474,13 @@ func _input(e):
 	if screen=='bag':
 		if bag_page.handle_input(e): get_viewport().set_input_as_handled()
 		return
+	if chrome.settings_open:
+		if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F1:
+			_toggle_keys()
+			get_viewport().set_input_as_handled()
+			return
+		if chrome.settings.handle_input(e): get_viewport().set_input_as_handled()
+		return
 	if e is InputEventScreenTouch and e.pressed:
 		_pointer_touch=true
 	elif e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
@@ -1511,23 +1528,8 @@ func _input(e):
 			KEY_1,KEY_2,KEY_3,KEY_4,KEY_5:
 				if not (e.ctrl_pressed or e.alt_pressed or e.meta_pressed): press_slot(e.physical_keycode-KEY_1)
 			KEY_B,KEY_N:
-				if _bare_handed(): return
-				if f.phase=='idle' and (_shop_ready() or _protected_tackle_requested or _shop_owner.is_valid()):
-					_show_current_tackle()
-				elif f.phase=='idle':
-					if e.physical_keycode==KEY_N:
-						if e.ctrl_pressed or e.alt_pressed or e.meta_pressed: return
-						if not f.has_bait(f.Baits.LIVE):
-							notify('미끼통이 비었어요. 작은 물고기를 보관하면 담겨요')
-							return
-						f.minnow_equipped=not f.minnow_equipped
-					else:
-						var had: String=f.chosen_bait()
-						f.next_bait()
-						if f.counts_bait() and f.chosen_bait()==had and f.rig!='lure':
-							notify('다른 미끼는 관리소에서 사요')
-							return
-					notify(f.Baits.TOLD[f.chosen_bait()])
+				if not (e.ctrl_pressed or e.alt_pressed or e.meta_pressed):
+					open_gear(&"bait")
 			KEY_Q:
 				_reset_hand()
 				if camp.hand<0: camp.gather()
@@ -1645,6 +1647,10 @@ func _physics_process(dt):
 			sanbit.advance_sanbit_weather(dt,weather_epoch)
 	if f.phase=='idle' and f.purse!=null: _mind_purse()
 	ring_time+=dt
+	# Where a hooked fish draws the line about, the water is never still.
+	if f.phase in ['fight','land'] and last==f.phase and ring_time>(.55 if f.phase=='fight' else 1.1):
+		ring_at=f.bob
+		ring_time=0.0
 	if (last=='flight' and f.phase=='wait') or (last=='wait' and f.phase=='bite') or (last=='fight' and f.phase=='idle'):
 		ring_at=f.bob
 		ring_time=0.0
@@ -1786,7 +1792,7 @@ func _throw_water(at: Vector3, last: String) -> void:
 ## A lure on the surface: a spit of water at each tap, a trail behind a fast one.
 func _lure_breaks(how: float) -> void:
 	var at:=Vector3(f.bob.x,w.swell_at(f.bob.x,f.bob.z),f.bob.z)
-	w.splash_burst(at,.05+.13*how,.10+.22*how)
+	w.splash_burst(at,.03+.15*how,.05+.27*how)
 	if how<.5: return
 	ring_at=f.bob
 	ring_time=0.0
@@ -1925,7 +1931,7 @@ func _open_travel_picker() -> void:
 ## and the log go back to the water, and the water opens the menu.
 func _step_back() -> void:
 	if screen=='play': menu('pause')
-	elif screen in ['intro','pause'] and chrome.settings_open and not _keys_from_play: chrome.toggle_settings()
+	elif screen in ['intro','pause'] and chrome.settings_open and not _keys_from_play: chrome.close_settings()
 	elif screen in ['intro','pause'] and chrome.travel_open and not _from_sign: chrome.toggle_travel()
 	elif screen!='intro': menu('play',true)
 
@@ -1933,9 +1939,10 @@ func _toggle_keys() -> void:
 	if screen=='play':
 		menu('pause')
 		_keys_from_play=true
-		chrome.toggle_settings()
+		chrome.open_settings('controls')
 	elif _keys_from_play: menu('play',true)
-	else: chrome.toggle_settings()
+	elif chrome.settings_open: chrome.close_settings()
+	else: chrome.open_settings('controls')
 
 func _forget_choice() -> void:
 	_travel_to=''
@@ -2040,6 +2047,7 @@ func travel(id: String) -> bool:
 	move_child(w,0)
 	w.sun.shadow_enabled=shadows
 	gear.world=w
+	graphics.apply(get_viewport(), w)
 	_arrive()
 	warmup.arrive()
 	if screen in ['intro','pause']: menu(screen)

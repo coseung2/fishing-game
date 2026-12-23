@@ -8,6 +8,7 @@ const Stage := preload("res://ui/RodStage.gd")
 const Pictures := preload("res://ui/TacklePictures.gd")
 const Rigs := preload("res://scripts/fishing/Rigs.gd")
 const Hooks := preload("res://scripts/fishing/Hooks.gd")
+const RigGuide := preload("res://scripts/fishing/RigGuide.gd")
 const TackleWear := preload("res://scripts/fishing/TackleWear.gd")
 const BiteAlarm := preload("res://assets/BiteAlarm.gd")
 ## The rows: id, name and the wearing parts in it (TackleWear.PARTS).
@@ -22,6 +23,10 @@ const CELLS := [
 	[&"alarm", "입질 알림", []],
 ]
 const CHOICES := [&"hook", &"rig", &"bait", &"alarm"]
+## The cell each quick key opens.
+const CELL_OF := {&"hook": 4, &"rig": 5, &"bait": 6, &"alarm": 7}
+## How much of its picture a hook fills, so that a bigger one looks bigger.
+const HOOK_FILLS := {3: .46, 5: .56, 7: .66, 9: .80, 12: 1.0}
 const Baits := preload("res://scripts/fishing/Baits.gd")
 const ALARMS := {BiteAlarm.NONE: "초릿대만 보고 입질을 읽어요", BiteAlarm.BELL: "내려놓은 낚싯대 끝에서 울려요",
 	BiteAlarm.ALARM: "줄이 움직이면 소리와 불빛으로 알려요", BiteAlarm.WIRELESS: "멀리 걸어가도 수신기가 울려요"}
@@ -29,6 +34,8 @@ const ALARMS := {BiteAlarm.NONE: "초릿대만 보고 입질을 읽어요", Bite
 var game
 ## The picked row, or -1 for the whole rod.
 var picked := -1
+## Where the keyboard stands in the open list of options.
+var cursor := 0
 var stage := Stage.new()
 var pictures := Pictures.new()
 var _tabs := []
@@ -38,6 +45,11 @@ var _name: Label
 var _about: Label
 var _said: Label
 var _renew: Button
+var _picker: VBoxContainer
+var _grid: GridContainer
+var _cards := []
+var _entries := []
+var _picker_kind: StringName = &""
 
 
 func _init() -> void:
@@ -51,17 +63,21 @@ func setup(owner_game) -> void:
 	add_child(pictures)
 	pictures.ready_for.connect(func(key: String) -> void:
 		for cell: Dictionary in _cells:
-			if cell.key == key: cell.icon.texture = pictures.picture(key))
+			if cell.key == key: cell.icon.texture = pictures.picture(key)
+		for card: Dictionary in _cards:
+			if card.key == key: card.icon.texture = pictures.picture(key))
 	_build()
 
 
-func open() -> void:
-	picked = -1
+func open(part: StringName = &"") -> void:
+	picked = CELL_OF[part] if CELL_OF.has(part) else -1
+	_picker_kind = &""
+	_entries = []
 	_say("")
 	show()
 	if DisplayServer.get_name() != "headless":
 		stage.wake(game.f.catalog)
-		stage.look(&"all")
+		stage.look(&"all" if picked < 0 else CELLS[picked][0])
 	refresh()
 
 
@@ -91,16 +107,28 @@ func handle_input(event: InputEvent) -> bool:
 	match code:
 		KEY_UP, KEY_W: _move(-1)
 		KEY_DOWN, KEY_S: _move(1)
-		KEY_LEFT, KEY_A: turn(-1)
-		KEY_RIGHT, KEY_D: turn(1)
+		KEY_LEFT, KEY_A:
+			if not event.echo: _move_cursor(-1)
+		KEY_RIGHT, KEY_D:
+			if not event.echo: _move_cursor(1)
 		KEY_P: service(picked, false)
 		KEY_Y: service(picked, true)
 		KEY_1, KEY_2, KEY_3:
 			if not event.echo: take(code - KEY_1)
+		KEY_B, KEY_N:
+			if not event.echo: _cell_key(&"bait")
+		KEY_Z:
+			if not event.echo: _cell_key(&"rig")
+		KEY_X:
+			if not event.echo: _cell_key(&"alarm")
 		KEY_M:
 			if not event.echo: game.toggle_sound()
-		KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_U:
+		KEY_ESCAPE, KEY_U:
 			if not event.echo: closed.emit()
+		KEY_ENTER, KEY_KP_ENTER:
+			if not event.echo:
+				if _picker.visible: choose_index(cursor)
+				else: closed.emit()
 		_: return false
 	return true
 
@@ -109,6 +137,20 @@ func _move(step: int) -> void:
 	var to := 0 if picked < 0 else picked + step
 	if to < 0 or to >= CELLS.size() or to == picked: return
 	pick(to)
+
+
+## Another cell's key opens it; the same one again goes back to the water.
+func _cell_key(kind: StringName) -> void:
+	var at: int = CELL_OF[kind]
+	if picked == at: closed.emit()
+	else: pick(at)
+
+
+func _move_cursor(step: int) -> void:
+	if not _picker.visible or _entries.size() < 2: return
+	cursor = posmod(cursor + step, _entries.size())
+	_say("")
+	refresh()
 
 
 ## Takes up another rod; one lying out on its stand stays there.
@@ -237,6 +279,189 @@ static func _percent(left: float) -> String:
 	return "교체 필요" if left <= 0.0 else "%d%%" % maxi(1, floori(left * 100.0 + .0001))
 
 
+## What the picked cell can hold, one entry per card.
+func _options(kind: StringName) -> Array:
+	var f = game.f
+	var base := {"rig": f.rig, "hook": f.hook_size, "alarm": f.alarm, "worn": snappedf(f.equipment.rows[maxi(game.camp.hand, 0)][2], .05), "bait": f.chosen_bait(), "strong": _strong()}
+	var out := []
+	match kind:
+		&"hook":
+			for size: int in Hooks.ORDER:
+				var owned: bool = f.has_hook(size)
+				var st: Dictionary = base.duplicate()
+				st["hook"] = size
+				st["fill"] = HOOK_FILLS[size]
+				out.append({"id": size, "title": "%d호 바늘" % size, "about": Hooks.HINTS[size] if owned else "관리소에서 사요",
+					"extra": "버티는 무게 %s" % Hooks.made_for(size), "state": st,
+					"owned": owned, "selectable": owned and f.rig != "lure" and _ashore(), "chosen": f.hook_size == size})
+		&"rig":
+			for id: String in Rigs.ORDER:
+				var st: Dictionary = base.duplicate()
+				st["rig"] = id
+				out.append({"id": id, "title": str(Rigs.info(id).title), "about": _rig_about(id), "extra": "",
+					"state": st, "owned": true, "selectable": _ashore(), "chosen": f.rig == id})
+		&"bait":
+			if f.rig == "lure":
+				var st: Dictionary = base.duplicate()
+				st["rig"] = "lure"
+				st["bait"] = "lure"
+				out.append({"id": "lure", "title": Baits.WORDS["lure"], "about": "루어에는 미끼를 달지 않아요",
+					"extra": "", "state": st, "owned": true, "selectable": false, "chosen": true})
+			else:
+				var free: bool = _bait_is_free()
+				var ids: Array = f.baits.slice(0, f.bait_count()) + [Baits.LIVE]
+				for id: String in ids:
+					var owned: bool = f.has_bait(id)
+					var about: String = Baits.HINTS[id]
+					if not free: about = "관리소에서 고른 미끼를 써요"
+					elif not owned: about = "작은 물고기를 보관하면 담겨요" if id == Baits.LIVE else "관리소에서 사요"
+					var extra := ""
+					if owned and free and f.counts_bait() and id != f.purse.FREE:
+						extra = "남음 %d번" % f.purse.left(id)
+					var st: Dictionary = base.duplicate()
+					st["bait"] = id
+					out.append({"id": id, "title": Baits.WORDS[id], "about": about, "extra": extra,
+						"state": st, "owned": owned, "selectable": owned and free and _ashore(), "chosen": f.chosen_bait() == id})
+		&"alarm":
+			for id: String in BiteAlarm.ORDER:
+				var st: Dictionary = base.duplicate()
+				st["alarm"] = id
+				out.append({"id": id, "title": BiteAlarm.TITLES[id], "about": ALARMS[id], "extra": "",
+					"state": st, "owned": true, "selectable": _ashore(), "chosen": f.alarm == id})
+	return out
+
+
+## The rig guide that Z used to speak on the water, for the rig's own card.
+func _rig_about(id: String) -> String:
+	var f = game.f
+	var about: Dictionary = Rigs.info(id)
+	var cast_rig: String = f._guide_rig(id, str(about.bait))
+	var here := RigGuide.line(f.catalog, f.species_weights, cast_rig, f._bite_traits, f._guide_bait()) if f.catalog is Array else ""
+	if cast_rig != id: here = f.SHOP_BAIT_ON_LURE + ("" if here.is_empty() else "  " + here)
+	return str(about.hint) if here.is_empty() else here
+
+
+## The entries of the open picker, in card order.
+func options() -> Array:
+	return _entries
+
+
+func _show_picker(kind: StringName) -> void:
+	var entries := _options(kind)
+	if kind != _picker_kind or _cards.size() != entries.size():
+		_picker_kind = kind
+		for old in _grid.get_children():
+			_grid.remove_child(old)
+			old.queue_free()
+		_cards.clear()
+		for i in entries.size():
+			var card := _make_card(i)
+			_grid.add_child(card.box)
+			_cards.append(card)
+		cursor = 0
+		for i in entries.size():
+			if entries[i].chosen: cursor = i
+	_entries = entries
+	for i in entries.size():
+		var entry: Dictionary = entries[i]
+		var card: Dictionary = _cards[i]
+		card.box.add_theme_stylebox_override(&"panel", Kit.roomy("leather" if entry.chosen else "hide", Vector2(8, 6), Color(1.22, 1.22, 1.22) if i == cursor else Color.WHITE))
+		card.title.text = entry.title
+		card.title.add_theme_color_override(&"font_color", Kit.CREAM if entry.owned else Kit.CREAM_SOFT)
+		card.about.text = entry.about
+		card.extra.text = entry.extra
+		card.icon.modulate = Color(1, 1, 1, 1.0 if entry.owned else .35)
+		card.press.disabled = not entry.selectable
+		card.mark.visible = i == cursor and not entry.chosen
+		var key: String = Pictures.key_of(kind, entry.state)
+		card.key = key
+		card.icon.texture = pictures.picture(key)
+		pictures.want(kind, entry.state, stage._fish)
+
+
+## Takes the option on the cursor, if this is a moment it may be changed.
+func choose_index(i: int) -> bool:
+	if not _picker.visible or i < 0 or i >= _entries.size(): return false
+	var entry: Dictionary = _entries[i]
+	if not entry.selectable:
+		if not entry.owned: _say(entry.about)
+		return false
+	var f = game.f
+	match _picker_kind:
+		&"hook":
+			if not f.set_hook(entry.id): return false
+		&"rig":
+			if not Rigs.valid(entry.id): return false
+			f.rig = str(entry.id)
+		&"bait":
+			var id: String = str(entry.id)
+			if id == Baits.LIVE:
+				f.minnow_equipped = true
+			else:
+				var at: int = f.baits.find(id)
+				if at < 0: return false
+				f.minnow_equipped = false
+				f.bait = at
+		&"alarm":
+			f.alarm = str(entry.id)
+		_: return false
+	cursor = i
+	_say("")
+	refresh()
+	return true
+
+
+func _on_card(i: int) -> void:
+	cursor = i
+	choose_index(i)
+
+
+func _make_card(i: int) -> Dictionary:
+	var box := PanelContainer.new()
+	box.size_flags_horizontal = SIZE_EXPAND_FILL
+	box.size_flags_vertical = SIZE_EXPAND_FILL
+	box.custom_minimum_size = Vector2(0, 126)
+	var press := Button.new()
+	press.focus_mode = FOCUS_NONE
+	for state: StringName in [&"normal", &"pressed", &"hover_pressed", &"disabled", &"focus"]: press.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	press.add_theme_stylebox_override(&"hover", Kit.skin("slip"))
+	press.pressed.connect(_on_card.bind(i))
+	box.add_child(press)
+	var words := VBoxContainer.new()
+	words.mouse_filter = MOUSE_FILTER_IGNORE
+	words.add_theme_constant_override(&"separation", 2)
+	box.add_child(words)
+	var top := HBoxContainer.new()
+	top.mouse_filter = MOUSE_FILTER_IGNORE
+	top.add_theme_constant_override(&"separation", 6)
+	words.add_child(top)
+	var icon := TextureRect.new()
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	icon.mouse_filter = MOUSE_FILTER_IGNORE
+	icon.custom_minimum_size = Vector2(42, 42)
+	top.add_child(icon)
+	var title := say("", 17, Kit.CREAM, true)
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	title.size_flags_vertical = SIZE_SHRINK_CENTER
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	top.add_child(title)
+	var about := say("", 14, Kit.CREAM_SOFT)
+	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	about.size_flags_vertical = SIZE_EXPAND_FILL
+	words.add_child(about)
+	var extra := say("", 14, Kit.CREAM_SOFT)
+	extra.custom_minimum_size.y = 18
+	words.add_child(extra)
+	var mark := Panel.new()
+	mark.mouse_filter = MOUSE_FILTER_IGNORE
+	mark.add_theme_stylebox_override(&"panel", Kit.focus("hide"))
+	mark.visible = false
+	box.add_child(mark)
+	return {"box": box, "press": press, "icon": icon, "title": title, "about": about, "extra": extra, "mark": mark, "key": ""}
+
+
 func refresh() -> void:
 	if game == null or not visible: return
 	var f = game.f
@@ -254,7 +479,6 @@ func refresh() -> void:
 		for part: int in row[2]: least = minf(least, _left(part))
 		all = minf(all, least)
 		var skin := Kit.roomy("leather" if i == picked else "hide", Vector2(14, 6))
-		if i == picked: skin.set_border_width_all(0)
 		cell.pane.add_theme_stylebox_override(&"panel", skin)
 		cell.title.text = spec(row[0])
 		for old in cell.figures.get_children():
@@ -277,10 +501,15 @@ func refresh() -> void:
 		var may: bool = _ashore()
 		cell.mend.visible = may and row[2].any(func(part: int) -> bool: return f.equipment.mends(hand, part))
 		cell.fresh.visible = may and least < 1.0
-		var fixed: bool = not may or (row[0] == &"hook" and f.rig == "lure") or (row[0] == &"bait" and (not _bait_is_free() or _baits().size() < 2)) \
-				or (row[0] == &"hook" and _hooks().size() < 2)
-		for arrow: Button in cell.arrows: arrow.visible = row[0] in CHOICES and not fixed
 		cell.button.accessibility_name = "%s %s %s" % [row[1], cell.title.text, " ".join(PackedStringArray(figures(row).map(func(one: Array) -> String: return "%s %s" % [one[0], one[1]])))]
+	var kind: StringName = CELLS[picked][0] if picked >= 0 else &""
+	var choice: bool = kind in CHOICES
+	_picker.visible = choice
+	if choice:
+		_show_picker(kind)
+	else:
+		_picker_kind = &""
+		_entries = []
 	_renew.visible = _ashore() and all < 1.0
 	note.text = "" if _ashore() else "줄이 물에 있어 지금은 볼 수만 있어요"
 	_kind.text = CELLS[maxi(picked, 0)][1]
@@ -337,17 +566,12 @@ func _row(i: int) -> Control:
 	words.add_child(figures_)
 	var mend := button("수리", service.bind(i, false), Vector2(12, 4))
 	var fresh := button("교체", service.bind(i, true), Vector2(12, 4))
-	var arrows := []
-	for step: int in [-1, 1]:
-		arrows.append(button("◀" if step < 0 else "▶", func() -> void:
-			if picked != i: pick(i)
-			turn(step), Vector2(12, 4)))
-	for one: Button in [mend, fresh] + arrows:
+	for one: Button in [mend, fresh]:
 		one.size_flags_vertical = SIZE_SHRINK_CENTER
 		inside.add_child(one)
 	var bar := Kit.bar()
 	column.add_child(bar)
-	_cells.append({"button": press, "pane": pane, "icon": icon, "key": "", "title": title, "figures": figures_, "bar": bar, "least": 1.0, "mend": mend, "fresh": fresh, "arrows": arrows})
+	_cells.append({"button": press, "pane": pane, "icon": icon, "key": "", "title": title, "figures": figures_, "bar": bar, "least": 1.0, "mend": mend, "fresh": fresh})
 	return column
 
 
@@ -392,6 +616,18 @@ func _build() -> void:
 	_about = say("", 15, Kit.CREAM_SOFT)
 	_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for one: Label in [_kind, _name, _about]: foot.add_child(one)
+	_picker = VBoxContainer.new()
+	_picker.name = &"Picker"
+	_picker.visible = false
+	_picker.add_theme_constant_override(&"separation", 8)
+	left.add_child(_picker)
+	_grid = GridContainer.new()
+	_grid.name = &"Choices"
+	_grid.columns = 3
+	_grid.size_flags_horizontal = SIZE_EXPAND_FILL
+	_grid.add_theme_constant_override(&"h_separation", 8)
+	_grid.add_theme_constant_override(&"v_separation", 8)
+	_picker.add_child(_grid)
 	var under := HBoxContainer.new()
 	under.name = &"Rods"
 	under.add_theme_constant_override(&"separation", 10)

@@ -34,6 +34,16 @@ func press(code: Key) -> void:
 		root.push_input(e, true)
 
 
+## Opens the bait cell with B, picks one there and goes back with B.
+func pick_bait(id: String) -> bool:
+	press(KEY_B)
+	if g.screen != "gear": return false
+	var at: int = g.tackle_bench.options().find_custom(func(one: Dictionary) -> bool: return one.id == id)
+	var ok: bool = at >= 0 and g.tackle_bench.choose_index(at)
+	press(KEY_B)
+	return ok and g.screen == "play"
+
+
 func click(at: Vector2) -> void:
 	for down: bool in [true, false]:
 		var e := InputEventMouseButton.new()
@@ -212,15 +222,27 @@ func run() -> void:
 
 	# With nothing bought.
 	press(KEY_B)
-	check(f.chosen_bait() == "worm" and g.message.text == "다른 미끼는 관리소에서 사요", "B has only the worm, and says where the rest is: " + g.message.text)
+	check(g.screen == "gear" and g.tackle_bench.picked == 6 and f.chosen_bait() == "worm", "B opens the bait cell and changes nothing")
+	var listed: Array = g.tackle_bench.options()
+	var shrimp_at: int = listed.find_custom(func(one: Dictionary) -> bool: return one.id == "shrimp")
+	var minnow_at: int = listed.find_custom(func(one: Dictionary) -> bool: return one.id == "minnow")
+	check(shrimp_at >= 0 and not listed[shrimp_at].owned and not listed[shrimp_at].selectable and listed[shrimp_at].about == "관리소에서 사요", "a bait not bought cannot be picked and says where to buy it")
+	check(minnow_at >= 0 and not listed[minnow_at].owned and not listed[minnow_at].selectable, "nor a live fish without small fish in the bucket")
+	check(not g.tackle_bench.choose_index(shrimp_at) and f.chosen_bait() == "worm", "the empty bait stays")
+	press(KEY_B)
+	check(g.screen == "play" and g.message.text == "", "and nothing is said on the water")
 	press(KEY_N)
-	check(not f.minnow_equipped and f.chosen_bait() == "worm" and g.message.text.begins_with("미끼통이 비었어요"), "no live fish yet: " + g.message.text)
+	check(g.screen == "gear" and g.tackle_bench.picked == 6 and f.chosen_bait() == "worm" and not f.minnow_equipped, "N opens the bait cell without picking the live fish")
+	press(KEY_ESCAPE)
+	check(g.screen == "play" and f.chosen_bait() == "worm", "Esc goes back to the water unchanged")
 	check(not f.set_hook(9) and f.hook_size == 5, "nor a bigger hook")
 	press(KEY_U)
 	var page = g.tackle_bench
 	page.pick(4)
-	page.turn(1)
-	check(f.hook_size == 5 and not page._cells[4].arrows[0].visible and not page._cells[6].arrows[0].visible, "the tackle page has nothing to turn over")
+	var hooks: Array = page.options()
+	check(hooks.filter(func(one: Dictionary) -> bool: return one.selectable).map(func(one: Dictionary) -> int: return one.id) == [5], "only the first hook can be picked with nothing bought")
+	var big_hook: int = hooks.find_custom(func(one: Dictionary) -> bool: return one.id == 9)
+	check(big_hook >= 0 and not hooks[big_hook].owned and not hooks[big_hook].selectable and not page.choose_index(big_hook) and f.hook_size == 5, "an unbought hook cannot be picked")
 	g.menu("play")
 
 	# Fish kept bring points, and the log's requests theirs.
@@ -274,8 +296,7 @@ func run() -> void:
 
 	# Paste goes by the cast; the last of it stays on the hook till it is in.
 	f.schools.settle(g.w, f.catalog, f.species_weights, 100)
-	press(KEY_B)
-	check(f.chosen_bait() == "paste" and g.chrome._bait_now() == ["paste", "떡밥 10"], "B puts the paste on: %s" % [g.chrome._bait_now()])
+	check(pick_bait("paste") and f.chosen_bait() == "paste" and g.chrome._bait_now() == ["paste", "떡밥 10"], "the bait list puts the paste on: %s" % [g.chrome._bait_now()])
 	cast()
 	check(f.phase == "wait" and f._cast_bait == "paste" and purse.left("paste") == 9, "a cast takes one: %s %s %d" % [f.phase, f._cast_bait, purse.left("paste")])
 	f.cancel()
@@ -294,8 +315,8 @@ func run() -> void:
 	f.cancel()
 	f.rig = "float"
 	purse.bait["minnow"] = 1
-	press(KEY_N)
-	check(f.chosen_bait() == "minnow", "N puts the live fish on")
+	check(pick_bait("minnow"), "the bait list puts the live fish on")
+	check(f.chosen_bait() == "minnow", "the live fish is chosen")
 	cast()
 	check(f._cast_bait == "minnow" and purse.left("minnow") == 0, "and it goes too")
 	f.cancel()
@@ -303,13 +324,10 @@ func run() -> void:
 	keep("bingeo", 10.0, "bag")
 	g.menu("play")
 	check(purse.left("minnow") == 1 and f.chosen_bait() == "paste", "one kept after that waits in the bucket")
-	press(KEY_N)
-	check(f.chosen_bait() == "minnow", "till one N puts it on")
-	press(KEY_N)
-	check(f.chosen_bait() == "paste" and purse.left("minnow") == 1, "and the next takes it off")
+	check(pick_bait("minnow") and f.chosen_bait() == "minnow", "till the bait list puts it on")
+	check(pick_bait("paste") and f.chosen_bait() == "paste" and purse.left("minnow") == 1, "and picking paste takes it off again")
 	purse.bait["minnow"] = 0
-	press(KEY_B)
-	check(f.chosen_bait() == "worm", "and B goes on from there: " + f.chosen_bait())
+	check(pick_bait("worm") and f.chosen_bait() == "worm", "and the free worm still goes on from there: " + f.chosen_bait())
 
 	# A stage is some twenty fish of the one before.
 	for step: Array in [["worm", "bottom", 5, 7], ["shrimp", "bottom", 7, 9], ["shrimp", "bottom", 9, 12]]:

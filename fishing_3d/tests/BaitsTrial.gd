@@ -6,6 +6,7 @@ extends SceneTree
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/BaitsTrial.gd
 const Baits := preload("res://scripts/fishing/Baits.gd")
 const PERIODS := ["dawn", "day", "dusk", "night"]
+const CELL_BAIT := 6
 var checks := 0
 var failures := 0
 var g
@@ -112,28 +113,30 @@ func run() -> void:
 	print("BAITS catfish and snakehead on worm and first hook: one bite in %d" % roundi(1.0 / rare))
 	check(rare > .0004 and rare < .005, "the giants take a worm on the first hook once in a long while: %.4f" % rare)
 
-	# B turns them over, N puts on the live fish, and the tackle page has them all.
+	# B and N open the tackle page on the bait cell and change nothing by
+	# themselves; the page lists every bait at this water and the live fish,
+	# and left/right plus Enter picks one.
 	g.menu("play")
 	await process_frame
-	var seen := [f.chosen_bait()]
-	for i in Baits.ORDER.size():
-		press(KEY_B)
+	var was_msg: String = g.message.text
+	press(KEY_B)
+	check(g.screen == "gear" and g.tackle_bench.picked == CELL_BAIT and f.chosen_bait() == "worm", "B opens the bait cell and changes nothing")
+	var listed: Array = g.tackle_bench.options().map(func(one): return one.id)
+	check(listed == Baits.ORDER + [Baits.LIVE], "the bait list holds them all and the live fish last: %s" % [listed])
+	var seen: Array = []
+	for i in listed.size():
+		press(KEY_RIGHT)
+		press(KEY_ENTER)
 		seen.append(f.chosen_bait())
-	check(seen == Baits.ORDER + ["worm"], "B goes round: %s" % [seen])
+	check(seen == ["shrimp", "paste", "maggot", "corn", "minnow", "worm"], "right and Enter go round them all: %s" % [seen])
+	check(g.message.text == was_msg, "the bait list speaks on the page, not on the water")
+	check(g.tackle_bench.options().filter(func(one): return one.chosen).map(func(one): return one.id) == ["worm"], "the chosen bait is marked")
 	press(KEY_B)
-	press(KEY_B)
-	check(g.message.text == Baits.TOLD.paste, "and says which: " + g.message.text)
+	check(g.screen == "play", "B again goes back to the water")
 	press(KEY_N)
-	check(f.chosen_bait() == "minnow", "N puts the live fish on")
-	press(KEY_B)
-	check(f.chosen_bait() == "paste", "B goes back to the one before")
-	press(KEY_U)
-	g.tackle_bench.pick(6)
-	seen = []
-	for i in 6:
-		g.tackle_bench.turn(1)
-		seen.append(f.chosen_bait())
-	check(seen == ["maggot", "corn", "minnow", "worm", "shrimp", "paste"], "the tackle page turns them over: %s" % [seen])
+	check(g.screen == "gear" and g.tackle_bench.picked == CELL_BAIT and f.chosen_bait() == "worm", "N opens the bait cell without putting the live fish on")
+	press(KEY_ESCAPE)
+	check(g.screen == "play", "Esc goes back to the water")
 	g.menu("play")
 
 	# At the shallow edge, past every station, a bait is still told apart.

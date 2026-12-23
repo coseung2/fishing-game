@@ -32,7 +32,16 @@ static func build() -> Node3D:
 	pole.position.z = LONG
 	var grip := Node3D.new()
 	made.add_child(grip)
-	Props.bar(grip, [Vector3(0, 0, -.14), Vector3(0, 0, 0), Vector3(0, 0, .16)], .0150, Finish.of("rubber"), 18)
+	Props.bar(grip, [Vector3(0, 0, -.09), Vector3(0, 0, 0), Vector3(0, 0, .075)], .0150, Finish.of("rubber"), 18)
+	for end: float in [-.09, .075]:
+		var cap := MeshInstance3D.new()
+		var round_ := SphereMesh.new()
+		round_.radius = .0152
+		round_.height = .0304
+		cap.mesh = round_
+		cap.material_override = Finish.of("rubber")
+		grip.add_child(cap)
+		cap.position.z = end
 	grip.position.z = GRIP_AT
 	made.set_meta("pole", pole)
 	made.set_meta("grip", grip)
@@ -45,8 +54,8 @@ static func build() -> Node3D:
 
 ## Draws the pole out so that the grip is this far from the middle of the hoop.
 static func reach(net: Node3D, far: float) -> void:
-	var at := clampf(far, GRIP_AT, 6.0)
-	net.get_meta("pole").scale.z = (at + HANDLE - (GRIP_AT - LONG) - LONG) / HANDLE
+	var at := clampf(far, LONG + .22, 6.0)
+	net.get_meta("pole").scale.z = (at - LONG) / HANDLE
 	net.get_meta("grip").position.z = at
 
 

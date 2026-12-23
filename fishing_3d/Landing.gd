@@ -176,6 +176,7 @@ func _hang()->void:
 	game.gear.connect_hanging_line(f.hook,game.w.swell_at(f.hook.x,f.hook.z))
 ## Wound in and lying at the bank: on its side while it rests, up and thrashing
 ## when it kicks, hanging from the rod as that lifts it, or in the net.
+## How near the netted fish is carried before it is looked at.
 const TAKEN:=Vector3(-.10,-.20,-.80)
 var _kicked:=false
 var _across:=0.0
@@ -215,13 +216,15 @@ func _beside_bank(dt:float)->void:
 		if f.raised>.1 and f.raised<.5 and randf()<dt*7.0: spray(at+Vector3.DOWN*real_size*.4,3,.22,false)
 	net.visible=f.net_in>=0.0 or f.netted>=0.0
 	if net.visible:
-		var hand:=eye.to_global(Vector3(-.30,-.42,-.30))
+		# Only the net and its pole: they come in from below the view.
+		var hand:=eye.to_global(Vector3(-.42,-.80,-.22))
 		var away_:=eye.to_global(Vector3(-.75,-1.05,-.55))
 		var under_it:=low+Vector3.DOWN*.16
 		var hoop:Vector3
 		if f.netted>=0.0:
 			var up:=smoothstep(0.0,1.0,f.netted/f.NET_UP_S)
-			hoop=under_it.lerp(held+Vector3.DOWN*.10,up)
+			# Up out of the water first, and then in.
+			hoop=under_it.lerp(eye.to_global(Vector3(-.10,-.24,-1.18)),smoothstep(.18,1.0,up))+Vector3.UP*.42*sin(PI*up)
 			at=hoop+Vector3.DOWN*lerpf(-.10,.10,smoothstep(0.0,.25,up))
 			turn=Vector3(1.05+.10*sin(t*8.0)*(1.0-up),game.p.rotation.y+.25,.10*sin(t*6.0))
 			if up<.5 and randf()<dt*9.0: spray(hoop+Vector3.DOWN*.2,4,.25,false)
@@ -231,8 +234,10 @@ func _beside_bank(dt:float)->void:
 		# Flat enough to scoop, tipped back as it carries the weight.
 		Net.reach(net,hand.distance_to(hoop))
 		net.global_transform=Transform3D(Basis(right,back.cross(right),back),hoop)
-		game.gear.reach(net.get_meta('grip').global_position,1.0)
-	elif f.reached>=0.0: game.gear.reach(at+Vector3.UP*real_size*.12,smoothstep(0.0,.7,f.reached/f.HAND_S))
+		game.gear.reach(at,0.0)
+	elif f.reached>=0.0:
+		# Round the body, just behind the gills.
+		game.gear.reach(at+Basis.from_euler(turn)*Vector3(real_size*.10,0,0),smoothstep(0.0,.7,f.reached/f.HAND_S),Vector3.UP,real_size*.075)
 	else: game.gear.reach(at,0.0)
 	specimen.position=at
 	specimen.rotation=turn
@@ -285,8 +290,8 @@ func _process(dt):
 	if game.screen=='lift':
 		var v=smoothstep(0,SHOW_S,elapsed)
 		specimen.position=_from.origin.lerp(Vector3(0,.04,-.95),v)
-		specimen.quaternion=_from.basis.get_rotation_quaternion().slerp(Quaternion.IDENTITY,v)
-		specimen.scale=Vector3.ONE*lerpf(real_size,_shown_size(),v)
+		var was:=_from.basis.get_rotation_quaternion() if absf(_from.basis.determinant())>1e-9 else Quaternion.IDENTITY
+		specimen.basis=Basis(was.slerp(Quaternion.IDENTITY,v)).scaled(Vector3.ONE*maxf(.01,lerpf(real_size,_shown_size(),v)))
 		if elapsed>=SHOW_S: settle()
 	elif game.screen=='result': inspect()
 	elif game.screen=='release':

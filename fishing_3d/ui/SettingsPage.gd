@@ -1,0 +1,638 @@
+extends "res://ui/Page.gd"
+## The settings page: screen, graphics, sound and controls in tabs on the left,
+## one item per line on the right, the picked line's words below. Every change
+## is put on at once and kept. A screen change asks to be kept for ten seconds.
+
+const Graphics := preload("res://scripts/save/Graphics.gd")
+const KeyGuide := preload("res://ui/KeyGuide.gd")
+const TABS := [["display", "화면"], ["graphics", "그래픽"], ["sound", "소리"], ["controls", "조작"]]
+const CONFIRM_SECONDS := 10.0
+const DESC := {
+	"preset": "그래픽 항목을 한 번에 정해요. 화면 모드·해상도·수직 동기·프레임 제한·밝기는 그대로 둬요. 높을수록 무거움",
+	"window": "창, 테두리 없는 전체 화면, 전체 화면(독점) 중 골라요. 바꾸면 10초 안에 유지를 눌러야 해요. 가벼움",
+	"size": "창 모드에서 창 크기를 골라요. 모니터에 들어가는 크기만 보여요. 바꾸면 10초 안에 유지를 눌러야 해요. 보통",
+	"monitor": "게임 창을 열 모니터를 골라요. 가벼움",
+	"vsync": "화면 찢어짐을 막아요. 끄면 반응이 조금 빨라져요. 가벼움",
+	"fps": "초당 그릴 최대 프레임을 제한해요. 낮출수록 가벼워요. 보통",
+	"brightness": "화면 전체 밝기를 0.8~1.2배로 맞춰요. 가벼움",
+	"scale": "3D 장면을 그리는 해상도 배율이에요. 100%를 넘으면 슈퍼샘플링이라 더 선명하지만 무거워요. 보통",
+	"upscale": "낮은 해상도로 그린 3D를 키워 화면에 채워요. FSR 2.2는 품질 단계로 배율을 정하고 TAA·MSAA를 꺼요. 보통",
+	"sharp": "FSR 결과의 선명도 조절값이에요. 0에 가까울수록 날카롭고 2에 가까울수록 부드러워요. 가벼움",
+	"aa": "계단 진 테두리를 부드럽게 해요. MSAA 단계가 높거나 TAA를 쓰면 더 무거워요. 보통",
+	"shadows": "그림자 아틀라스 크기와 부드러운 그림자 품질이에요. 높을수록 무거워요. 보통",
+	"ao": "틈새 그늘 (AO)(SSAO·SSIL)로 틈의 그림자와 간접광을 더해요. 맵이 켠 효과만 꺼요. 무거움",
+	"gi": "SDFGI로 간접광을 계산해요. 맵이 켠 경우에만 꺼요. 무거움",
+	"fog": "볼류메트릭 안개로 빛줄기와 공기 원근을 그려요. 맵이 켠 효과만 꺼요. 무거움",
+	"reflections": "수면 거울의 해상도를 골라요. 높을수록 반사가 선명하고 무거워요. 보통",
+	"textures": "기울어진 바닥과 질감에 쓰는 이방성 필터 배율(2·4·8·16배)이에요. 보통",
+	"mips": "먼 질감의 밉맵을 선명하게(-) 또는 부드럽게(+) 그려요. 가벼움",
+	"sound": "게임 소리를 켜거나 꺼요. 기본은 꺼짐이에요. 가벼움",
+	"key_guide": "낚시 중 오른쪽에 지금 쓸 키를 작게 보여 줘요. 가벼움",
+}
+const PRESET_WORDS := {"low": "낮음", "medium": "보통", "high": "높음", "ultra": "최고", "custom": "사용자 지정"}
+const WINDOW_WORDS := {"windowed": "창", "fullscreen": "테두리 없는 전체 화면", "exclusive": "전체 화면(독점)"}
+const VSYNC_WORDS := {"disabled": "끔", "enabled": "켬", "adaptive": "적응형", "mailbox": "메일박스"}
+const UPSCALE_WORDS := {"off": "끔 (바이리니어)", "fsr": "AMD FSR 1.0", "fsr2": "AMD FSR 2.2"}
+const AA_WORDS := {"off": "끔", "fxaa": "FXAA", "smaa": "SMAA", "msaa2x": "MSAA 2배", "msaa4x": "MSAA 4배",
+	"msaa8x": "MSAA 8배", "msaa4x_smaa": "MSAA 4배 + SMAA", "taa": "TAA"}
+const SHADOW_WORDS := {"low": "낮음 (2048)", "medium": "보통 (4096)", "high": "높음 (맵 그림자)", "ultra": "최고 (8192)"}
+const MIRROR_WORDS := {"low": "낮음", "medium": "보통", "high": "높음"}
+const TEXTURE_WORDS := {2: "2배", 4: "4배", 8: "8배", 16: "16배"}
+const FSR2_WORDS := {50: "성능 50%", 59: "균형 59%", 67: "품질 67%", 100: "네이티브 AA 100%"}
+
+
+class BarInput extends Control:
+	signal dragged(ratio: float)
+	var strip: Control
+	var _down := false
+
+	func _init() -> void:
+		mouse_filter = MOUSE_FILTER_STOP
+		strip = Kit.bar(4.0)
+		add_child(strip)
+
+	func _ready() -> void:
+		strip.anchor_left = 0.0
+		strip.anchor_right = 1.0
+		strip.anchor_top = 0.5
+		strip.anchor_bottom = 0.5
+		strip.offset_left = 0.0
+		strip.offset_right = 0.0
+		strip.offset_top = -5.0
+		strip.offset_bottom = 5.0
+
+	func show_ratio(ratio: float) -> void:
+		var fill: ColorRect = strip.get_child(1)
+		fill.anchor_right = clampf(ratio, 0.0, 1.0)
+		fill.color = Kit.GOLD
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			_down = event.pressed
+			if event.pressed:
+				dragged.emit(clampf(event.position.x / maxf(1.0, size.x), 0.0, 1.0))
+			accept_event()
+		elif event is InputEventMouseMotion:
+			if _down and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+				dragged.emit(clampf(event.position.x / maxf(1.0, size.x), 0.0, 1.0))
+				accept_event()
+			elif _down:
+				_down = false
+
+
+var game
+var g: Graphics
+var tab := "display"
+var picked := 0
+var _rows: Array = []
+var _tabs := {}
+var _list: VBoxContainer
+var _desc: Label
+var _stats: Label
+var _reset: Button
+var _sheet: Control = null
+var _confirm_layer: Control
+var _confirm_text: Label
+var _confirm_left := 0.0
+var _confirm_prev := {}
+var _confirm_active := false
+var _stat_at := 0.0
+var _stat_text := ""
+
+
+func setup(owner_game) -> void:
+	game = owner_game
+	g = game.graphics
+	name = &"SettingsPage"
+	frame("설정")
+	note.text = "바꾸면 바로 적용하고 저장해요"
+	var spread := HBoxContainer.new()
+	spread.add_theme_constant_override(&"separation", 22)
+	body.add_child(spread)
+	var side := VBoxContainer.new()
+	side.custom_minimum_size.x = 124
+	side.add_theme_constant_override(&"separation", 8)
+	spread.add_child(side)
+	for pair: Array in TABS:
+		var b := button(pair[1], _switch_to.bind(pair[0]), Vector2(10, 6))
+		b.custom_minimum_size = Vector2(124, 44)
+		b.add_theme_font_size_override(&"font_size", 17)
+		side.add_child(b)
+		_tabs[pair[0]] = b
+	spread.add_child(Kit.rule(true))
+	var pane := VBoxContainer.new()
+	pane.size_flags_horizontal = SIZE_EXPAND_FILL
+	pane.add_theme_constant_override(&"separation", 8)
+	spread.add_child(pane)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override(&"separation", 12)
+	pane.add_child(head)
+	_stats = say("", 14, Kit.CREAM_SOFT)
+	_stats.size_flags_horizontal = SIZE_EXPAND_FILL
+	_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_stats.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	head.add_child(_stats)
+	_reset = button("기본값으로", _reset_all, Vector2(12, 5))
+	_reset.add_theme_font_size_override(&"font_size", 17)
+	head.add_child(_reset)
+	_list = VBoxContainer.new()
+	_list.add_theme_constant_override(&"separation", 6)
+	_list.size_flags_vertical = SIZE_EXPAND_FILL
+	pane.add_child(_list)
+	_desc = say("", 14, Kit.CREAM_SOFT)
+	_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_desc.custom_minimum_size.y = 42
+	_desc.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	pane.add_child(_desc)
+	_build_confirm()
+
+
+func open(tab_id := "display", focus_id := "") -> void:
+	_show_tab(tab_id, focus_id)
+	_stat_at = 0.0
+	show()
+	_update_stats()
+
+
+## Chrome calls this when the page is hidden; an unkept screen change rolls back.
+func close_page() -> void:
+	if _confirm_active:
+		_revert_confirm()
+	hide()
+
+
+func _process(delta: float) -> void:
+	if not visible: return
+	if _confirm_active:
+		_confirm_left -= delta
+		_confirm_clock()
+		if _confirm_left <= 0.0:
+			_revert_confirm()
+			return
+	_stat_at -= delta
+	if _stat_at <= 0.0:
+		_stat_at = .25
+		_update_stats()
+
+
+func _update_stats() -> void:
+	var vp: Viewport = game.get_viewport()
+	if vp == null: return
+	var base := Vector2i(vp.size)
+	if base.x <= 0 or base.y <= 0: base = DisplayServer.window_get_size()
+	var ratio: float = g.effective().scaling_scale
+	var shot := Vector2i(maxi(1, roundi(base.x * ratio)), maxi(1, roundi(base.y * ratio)))
+	var text := "FPS %d  ·  렌더 %d×%d" % [int(roundi(Engine.get_frames_per_second())), shot.x, shot.y]
+	if not is_equal_approx(ratio, 1.0):
+		text += " (%d%%)" % roundi(ratio * 100.0)
+	if text != _stat_text:
+		_stat_text = text
+		_stats.text = text
+
+
+# --- Tabs -----------------------------------------------------------------------
+
+func _switch_to(tab_id: String) -> void:
+	if _confirm_active: return
+	_show_tab(tab_id)
+
+
+func _switch_tab(step: int) -> void:
+	var ids := []
+	for pair: Array in TABS: ids.append(pair[0])
+	var at := ids.find(tab)
+	_show_tab(ids[posmod(at + step, ids.size())])
+
+
+func _show_tab(tab_id: String, focus_id := "") -> void:
+	var keep := focus_id
+	if keep == "": keep = str(_rows[picked].get("id", "")) if picked >= 0 and picked < _rows.size() else ""
+	tab = tab_id if TABS.any(func(pair: Array) -> bool: return pair[0] == tab_id) else "display"
+	for old in _list.get_children():
+		_list.remove_child(old)
+		old.queue_free()
+	_rows.clear()
+	_sheet = null
+	match tab:
+		"display": _build_display()
+		"graphics": _build_graphics()
+		"sound": _build_sound()
+		"controls": _build_controls()
+	picked = 0
+	if keep != "":
+		for i in _rows.size():
+			if _rows[i].id == keep:
+				picked = i
+				break
+	for pair: Array in TABS:
+		var b: Button = _tabs[pair[0]]
+		var on: bool = pair[0] == tab
+		Kit.dress(b, "leather" if on else "wood", Vector2(10, 6))
+		b.add_theme_color_override(&"font_color", Kit.GOLD if on else Kit.CREAM)
+		b.add_theme_color_override(&"font_hover_color", Kit.GOLD if on else Kit.CREAM)
+	_fill_values()
+	_update_visuals()
+
+
+# --- Rows -----------------------------------------------------------------------
+
+func _add_choice(id: String, title: String, options: Array, get_value: Callable, set_value: Callable) -> void:
+	var panel := PanelContainer.new()
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override(&"separation", 10)
+	line.mouse_filter = MOUSE_FILTER_IGNORE
+	panel.add_child(line)
+	var label := say(title, 17, Kit.CREAM_SOFT)
+	label.custom_minimum_size.x = 176
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	line.add_child(label)
+	var row := {"id": id, "kind": "choice", "panel": panel, "options": options, "get": get_value, "set": set_value,
+		"value": null, "desc": str(DESC.get(id, "")), "title": title}
+	var left := _arrow("◀")
+	line.add_child(left)
+	var value := say("", 17, Kit.CREAM)
+	value.custom_minimum_size.x = 244
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	line.add_child(value)
+	var right := _arrow("▶")
+	line.add_child(right)
+	row.value = value
+	row["at"] = _rows.size()
+	left.pressed.connect(func() -> void:
+		_pick(int(row.at))
+		_step_row(int(row.at), -1))
+	right.pressed.connect(func() -> void:
+		_pick(int(row.at))
+		_step_row(int(row.at), 1))
+	panel.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			_pick(int(row.at)))
+	_rows.append(row)
+	_list.add_child(panel)
+
+
+func _add_bar(id: String, title: String, whole: bool, low: float, high: float, step: float, fmt: String,
+		get_value: Callable, set_value: Callable) -> void:
+	var panel := PanelContainer.new()
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override(&"separation", 10)
+	line.mouse_filter = MOUSE_FILTER_IGNORE
+	panel.add_child(line)
+	var label := say(title, 17, Kit.CREAM_SOFT)
+	label.custom_minimum_size.x = 176
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	line.add_child(label)
+	var bar := BarInput.new()
+	bar.size_flags_horizontal = SIZE_EXPAND_FILL
+	bar.size_flags_vertical = SIZE_SHRINK_CENTER
+	bar.custom_minimum_size = Vector2(180, 26)
+	line.add_child(bar)
+	var value := say("", 17, Kit.CREAM)
+	value.custom_minimum_size.x = 78
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	line.add_child(value)
+	var row := {"id": id, "kind": "bar", "panel": panel, "get": get_value, "set": set_value,
+		"whole": whole, "low": low, "high": high, "step": step, "fmt": fmt,
+		"value": value, "bar": bar, "desc": str(DESC.get(id, "")), "title": title}
+	row["at"] = _rows.size()
+	bar.dragged.connect(func(ratio: float) -> void:
+		_pick(int(row.at))
+		_drag_bar(row, ratio))
+	panel.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			_pick(int(row.at)))
+	_rows.append(row)
+	_list.add_child(panel)
+
+
+func _arrow(word: String) -> Button:
+	var b := Button.new()
+	b.text = word
+	b.focus_mode = FOCUS_NONE
+	b.custom_minimum_size = Vector2(32, 28)
+	b.add_theme_font_size_override(&"font_size", 17)
+	Kit.dress(b, "wood", Vector2(6, 2))
+	return b
+
+
+func _build_display() -> void:
+	_add_choice("window", "화면 모드", _labelled(Graphics.WINDOWS, WINDOW_WORDS),
+		func() -> Variant: return g.window_mode, _change_display.bind("window"))
+	if g.window_mode == "windowed":
+		var sizes := []
+		for s: Vector2i in g.size_options(): sizes.append(s)
+		_add_choice("size", "창 크기", _labelled(sizes, {}),
+			func() -> Variant: return g.window_size, _change_display.bind("size"))
+	if g.screen_count() > 1:
+		var screens := []
+		for i in g.screen_count(): screens.append(i)
+		var labels := {}
+		for i in screens:
+			var area := DisplayServer.screen_get_size(i)
+			labels[i] = "%d번 모니터 (%d×%d)" % [i + 1, area.x, area.y]
+		_add_choice("monitor", "모니터", _labelled(screens, labels),
+			func() -> Variant: return g.monitor, _change_display.bind("monitor"))
+	_add_choice("vsync", "수직 동기", _labelled(Graphics.VSYNCS, VSYNC_WORDS),
+		func() -> Variant: return g.vsync, _set_graphics.bind("vsync"))
+	_add_choice("fps", "프레임 제한", [[0, "제한 없음"], [30, "30"], [60, "60"], [90, "90"], [120, "120"], [144, "144"], [165, "165"], [240, "240"]],
+		func() -> Variant: return g.fps, _set_graphics.bind("fps"))
+	_add_bar("brightness", "밝기", false, 0.8, 1.2, 0.01, "%.2f",
+		func() -> Variant: return g.brightness, _set_graphics.bind("brightness"))
+
+
+func _build_graphics() -> void:
+	var presets := ["low", "medium", "high", "ultra", "custom"]
+	_add_choice("preset", "프리셋", _labelled(presets, PRESET_WORDS),
+		func() -> Variant: return g.preset, _set_graphics.bind("preset"))
+	if g.upscale == "fsr2":
+		_add_choice("scale", "품질 단계", _labelled(Graphics.FSR2_SCALES, FSR2_WORDS),
+			func() -> Variant: return g.scale, _set_graphics.bind("scale"))
+	elif g.upscale == "fsr":
+		_add_bar("scale", "해상도 배율", true, 50.0, 100.0, 5.0, "%.0f%%",
+			func() -> Variant: return g.scale, _set_graphics.bind("scale"))
+	else:
+		_add_bar("scale", "해상도 배율", true, 50.0, 200.0, 5.0, "%.0f%%",
+			func() -> Variant: return g.scale, _set_graphics.bind("scale"))
+	_add_choice("upscale", "업스케일", _labelled(Graphics.UPSCALES, UPSCALE_WORDS),
+		func() -> Variant: return g.upscale, _set_graphics.bind("upscale"))
+	if g.upscale != "off":
+		_add_bar("sharp", "선명도", false, 0.0, 2.0, 0.05, "%.2f",
+			func() -> Variant: return g.sharp, _set_graphics.bind("sharp"))
+	_add_choice("aa", "안티에일리어싱", _labelled(Graphics.AA, AA_WORDS),
+		func() -> Variant: return g.aa, _set_graphics.bind("aa"))
+	_add_choice("shadows", "그림자", _labelled(Graphics.SHADOWS, SHADOW_WORDS),
+		func() -> Variant: return g.shadows, _set_graphics.bind("shadows"))
+	_add_choice("ao", "틈새 그늘 (AO)", [[true, "켬"], [false, "끔"]],
+		func() -> Variant: return g.ao, _set_graphics.bind("ao"))
+	if bool(g.want.get("sdfgi", false)):
+		_add_choice("gi", "전역 조명 (SDFGI)", [[true, "켬"], [false, "끔"]],
+			func() -> Variant: return g.gi, _set_graphics.bind("gi"))
+	_add_choice("fog", "볼류메트릭 안개", [[true, "켬"], [false, "끔"]],
+		func() -> Variant: return g.fog, _set_graphics.bind("fog"))
+	_add_choice("reflections", "수면 반사", _labelled(Graphics.REFLECTIONS, MIRROR_WORDS),
+		func() -> Variant: return g.reflections, _set_graphics.bind("reflections"))
+	_add_choice("textures", "이방성 필터", _labelled(Graphics.TEXTURES, TEXTURE_WORDS),
+		func() -> Variant: return g.textures, _set_graphics.bind("textures"))
+	_add_bar("mips", "밉맵 선명도", false, -1.0, 0.5, 0.05, "%+.2f",
+		func() -> Variant: return g.mips, _set_graphics.bind("mips"))
+
+
+func _build_sound() -> void:
+	_add_choice("sound", "소리", [[true, "켜짐"], [false, "꺼짐"]],
+		func() -> Variant: return game.audible, _set_sound)
+
+
+func _build_controls() -> void:
+	_add_choice("key_guide", "키 안내", [[true, "켜짐"], [false, "꺼짐"]],
+		func() -> Variant: return game.prefs.key_guide, _set_key_guide)
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 4
+	_list.add_child(gap)
+	_sheet = KeyGuide.sheet()
+	_sheet.size_flags_horizontal = SIZE_EXPAND_FILL
+	_list.add_child(_sheet)
+
+
+func _labelled(values: Array, words: Dictionary) -> Array:
+	var out := []
+	for v: Variant in values:
+		var text: String
+		if v is Vector2i:
+			text = "%d×%d" % [v.x, v.y]
+		elif words.has(v):
+			text = str(words[v])
+		else:
+			text = str(v)
+		out.append([v, text])
+	return out
+
+
+func _pick(step_to: int) -> void:
+	if _rows.is_empty(): return
+	picked = clampi(step_to, 0, _rows.size() - 1)
+	_update_visuals()
+
+
+func _fill_values() -> void:
+	for row: Dictionary in _rows:
+		var current: Variant = row.get.call()
+		if row.kind == "choice":
+			var shown := str(current)
+			for pair: Array in row.options:
+				if pair[0] == current:
+					shown = str(pair[1])
+					break
+			row.value.text = shown
+		else:
+			row.value.text = row.fmt % float(current)
+			var ratio: float = (float(current) - row.low) / maxf(0.0001, row.high - row.low)
+			row.bar.show_ratio(clampf(ratio, 0.0, 1.0))
+		row.panel.accessibility_name = "%s: %s" % [str(row.title), str(row.value.text)]
+
+
+func _update_visuals() -> void:
+	for i in _rows.size():
+		var row: Dictionary = _rows[i]
+		row.panel.add_theme_stylebox_override(&"panel", Kit.roomy("leather" if i == picked else "hide", Vector2(12, 4)))
+	if picked >= 0 and picked < _rows.size():
+		_desc.text = str(_rows[picked].get("desc", ""))
+
+
+func _step_row(at: int, dir: int) -> void:
+	if at < 0 or at >= _rows.size() or _confirm_active: return
+	var row: Dictionary = _rows[at]
+	var current: Variant = row.get.call()
+	if row.kind == "choice":
+		var options: Array = row.options
+		var now := -1
+		for i in options.size():
+			if options[i][0] == current:
+				now = i
+				break
+		var nxt: Variant = options[posmod(now + dir, options.size())][0]
+		_change_row(row, nxt, dir)
+	else:
+		var raw: float = float(current) + float(dir) * float(row.step)
+		_change_row(row, _round_bar(row, raw), dir)
+
+
+func _drag_bar(row: Dictionary, ratio: float) -> void:
+	if _confirm_active: return
+	var raw: float = float(row.low) + ratio * (float(row.high) - float(row.low))
+	_change_row(row, _round_bar(row, raw), 0)
+
+
+func _round_bar(row: Dictionary, raw: float) -> Variant:
+	var low := float(row.low)
+	var high := float(row.high)
+	var step := float(row.step)
+	var clamped: float = clampf(raw, low, high)
+	var steps: float = round((clamped - low) / step)
+	var v: float = clampf(low + steps * step, low, high)
+	return int(round(v)) if row.whole else snappedf(v, 0.001)
+
+
+func _change_row(row: Dictionary, value: Variant, dir := 0) -> void:
+	if _confirm_active: return
+	if not row.set.call(value): return
+	match str(row.id):
+		"upscale", "window", "monitor", "preset":
+			_show_tab(tab, str(row.id))
+		_:
+			_fill_values()
+
+
+func _set_graphics(value: Variant, id: String) -> bool:
+	if not g.set_option(id, value): return false
+	g.apply(game.get_viewport(), game.w)
+	if id in ["vsync", "fps"]:
+		g.apply_display()
+	return true
+
+
+## Screen mode, size and monitor wait ten seconds for "유지".
+func _change_display(value: Variant, id: String) -> bool:
+	var old := {"window": g.window_mode, "size": g.window_size, "monitor": g.monitor}
+	if not g.set_option(id, value): return false
+	g.apply_display()
+	if old.window != g.window_mode or old.size != g.window_size or old.monitor != g.monitor:
+		_start_confirm(old)
+	return true
+
+
+func _set_sound(value: Variant) -> bool:
+	if game.audible == bool(value): return false
+	game.toggle_sound()
+	return true
+
+
+func _set_key_guide(value: Variant) -> bool:
+	if game.prefs.key_guide == bool(value): return false
+	game.prefs.key_guide = bool(value)
+	game.prefs.store()
+	return true
+
+
+func _reset_all() -> void:
+	if _confirm_active: return
+	var old := {"window": g.window_mode, "size": g.window_size, "monitor": g.monitor}
+	g.reset_defaults()
+	if game.audible: game.toggle_sound()
+	if not game.prefs.key_guide:
+		game.prefs.key_guide = true
+		game.prefs.store()
+	g.apply_all(game.get_viewport(), game.w)
+	if old.window != g.window_mode or old.size != g.window_size or old.monitor != g.monitor:
+		_start_confirm(old)
+	_show_tab(tab)
+
+
+# --- The ten-second keep ------------------------------------------------------------
+
+func _build_confirm() -> void:
+	_confirm_layer = Control.new()
+	_confirm_layer.name = &"Confirm"
+	_confirm_layer.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_confirm_layer.mouse_filter = MOUSE_FILTER_STOP
+	_confirm_layer.hide()
+	add_child(_confirm_layer)
+	var dim := Kit.backdrop(.45)
+	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_confirm_layer.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	center.mouse_filter = MOUSE_FILTER_IGNORE
+	_confirm_layer.add_child(center)
+	var board := PanelContainer.new()
+	board.add_theme_stylebox_override(&"panel", Kit.roomy("board", Vector2(34, 26)))
+	center.add_child(board)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override(&"separation", 14)
+	board.add_child(stack)
+	var title := say("화면 설정을 바꿀까요?", 26, Kit.CREAM, true)
+	stack.add_child(title)
+	var words := say("10초 안에 유지를 누르지 않으면 이전 설정으로 되돌려요.", 17, Kit.CREAM_SOFT)
+	stack.add_child(words)
+	_confirm_text = say("", 17, Kit.GOLD)
+	stack.add_child(_confirm_text)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	row.add_theme_constant_override(&"separation", 12)
+	stack.add_child(row)
+	var back := button("되돌리기", _revert_confirm, Vector2(16, 8))
+	back.add_theme_font_size_override(&"font_size", 17)
+	row.add_child(back)
+	var keep := button("유지", _keep_confirm, Vector2(18, 8))
+	keep.add_theme_font_size_override(&"font_size", 17)
+	row.add_child(keep)
+
+
+func _start_confirm(prev: Dictionary) -> void:
+	_confirm_prev = prev
+	_confirm_left = CONFIRM_SECONDS
+	_confirm_active = true
+	_confirm_layer.show()
+	_confirm_clock()
+
+
+func _confirm_clock() -> void:
+	_confirm_text.text = "남은 시간 %d초" % clampi(ceili(_confirm_left), 0, int(CONFIRM_SECONDS))
+
+
+func _keep_confirm() -> void:
+	if not _confirm_active: return
+	_confirm_active = false
+	_confirm_prev = {}
+	_confirm_layer.hide()
+
+
+func _revert_confirm() -> void:
+	if not _confirm_active: return
+	var prev := _confirm_prev
+	_confirm_active = false
+	_confirm_prev = {}
+	_confirm_layer.hide()
+	if g.window_mode != prev.window: g.set_option("window", prev.window)
+	if g.window_size != prev.size: g.set_option("size", prev.size)
+	if g.monitor != prev.monitor: g.set_option("monitor", prev.monitor)
+	g.apply_display()
+	_show_tab(tab)
+
+
+# --- Keys ---------------------------------------------------------------------------
+
+func handle_input(event: InputEvent) -> bool:
+	if not visible: return false
+	if event is InputEventKey and event.pressed and not event.is_canceled() \
+			and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+		var code: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
+		if _confirm_active:
+			if event.echo: return true
+			match code:
+				KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_Y:
+					_keep_confirm()
+				KEY_ESCAPE, KEY_N:
+					_revert_confirm()
+			return true
+		match code:
+			KEY_ESCAPE:
+				if not event.echo: closed.emit()
+				return true
+			KEY_TAB:
+				if not event.echo: _switch_tab(-1 if event.shift_pressed else 1)
+				return true
+			KEY_UP, KEY_W:
+				_pick(picked - 1)
+				return true
+			KEY_DOWN, KEY_S:
+				_pick(picked + 1)
+				return true
+			KEY_LEFT, KEY_A:
+				_step_row(picked, -1)
+				return true
+			KEY_RIGHT, KEY_D:
+				_step_row(picked, 1)
+				return true
+	return false
