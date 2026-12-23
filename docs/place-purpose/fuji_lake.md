@@ -21,7 +21,7 @@
 |---|---|---|
 | 가을 호수 | `maps/FujiLake.gd:2-7`, 수온 12 ℃(`scripts/fishing/Weathers.gd:42-54`) | 맞음 |
 | 잔교와 빌려 주는 배 | `maps/FujiLake.gd:324-343` 잔교 x=-24, z=-6~6(약 12 m), 노 젓는 배 셋 | 맞음. 잔교 끝은 물가에서 약 15 m, 수심 약 2.5 m(**계산**: `:45-50` 높이 식) |
-| 빙어 미끼 | `scripts/fishing/Baits.gd:47` 빙어는 구더기 1.0, 지렁이 .3 | 맞음(실제도 구더기). 단 `Baits.TASTE` 는 `Schools` 가 선 곳에서만 작동해(`Angling.gd:248-253`) 지금 후지에서는 안 됨. 규칙 4로 후지를 `Schools.PLACES` 에 넣으면 함께 살아남 |
+| 빙어 미끼 | `scripts/fishing/Baits.gd:47` 빙어는 구더기 1.0, 지렁이 .3 | 맞음(실제도 구더기). 단 `Baits.TASTE` 는 `Schools` 가 선 곳에서만 작동해(`Angling.gd:249-254`, `:307`) 지금 후지에서는 안 됨. 규칙 4로 후지를 `Schools.PLACES` 에 넣으면 함께 살아남 |
 | 빙어 층 | `scripts/fishing/Rigs.gd:49` 빙어 mid | 맞음 |
 | **빙어가 주인공** | `maps/MapCatalog.gd:68` `[0,2,0,0,3,2,0,0,2,0,1]`: 송어 3, 잉어·붕어·블루길 2, **빙어 1**(10%)(**계산**) | **어긋남** |
 | 규칙 | `scripts/fishing/Styles.gd:74-82` 중층 × deep → **송어** 2.0 | **어긋남**: 빙어가 아닌 송어를 올림 |
