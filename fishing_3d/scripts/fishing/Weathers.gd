@@ -21,7 +21,7 @@ const SPELL_MINUTES := 180.0
 ## The chance the weather stays as it is when a spell ends.
 const STAY := 0.5
 ## Odds per place id, shaped by each place's climate: a foggy mountain valley,
-## a rainy southern bayou, a dry-season clearwater riffle, coastal flats and
+## a showery southern bayou, a dry-season clearwater riffle, coastal flats and
 ## open sea each lean differently. A place not listed uses FALLBACK.
 const FALLBACK := {CLEAR: 5, OVERCAST: 3, RAIN: 1, FOG: 1}
 const PLACES := {
