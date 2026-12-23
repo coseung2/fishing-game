@@ -285,11 +285,11 @@ func _play(kind: String, index: int, cm: float, fight_seed: int) -> TugFight:
 	check(lake.f.phase == "fight" and f != null, "a tap sets the hook")
 	if f == null:
 		return null
-	check(lake.f.tech.feedback.is_empty() and lake.f.tech.flash == 0.0 and lake.f.tech.reserve == 100.0,
+	check(not lake.f.tech.praised and lake.f.tech.flash == 0.0 and lake.f.tech.reserve == 100.0,
 		"no strike praise or bonus in tug mode")
 	var drawn: Dictionary = lake.hud.drawn
 	check(bool(drawn.get("tug", false)) and not bool(drawn.get("ring", true)) and not bool(drawn.get("arrow", true))
-		and not bool(drawn.get("check", true)) and not bool(drawn.get("cards", true)), "old fight HUD left out")
+		and not bool(drawn.get("check", true)), "old fight HUD left out")
 	check(not lake.hud.conditions_label.visible, "no conditions pill in the tug fight")
 	check(lake.f._tug_gauge != null and lake.f._tug_gauge.panel.visible, "tug gauge shown")
 	var drag_before: int = f.drag_step

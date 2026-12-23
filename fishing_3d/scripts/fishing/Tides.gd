@@ -26,12 +26,6 @@ const STAGES := [LOW, FLOOD, HIGH, EBB]
 ## Where each stage starts, in minutes after low water. Slack water is short.
 const STARTS := [[0.0, LOW], [60.0, FLOOD], [360.0, HIGH], [420.0, EBB]]
 const WORDS := {LOW: "간조", FLOOD: "들물", HIGH: "만조", EBB: "날물"}
-const NEWS := {
-	LOW: "물이 다 빠졌어요(간조). 물살이 멈춰 입질이 뜸해져요",
-	FLOOD: "물이 들어와요(들물). 물살을 타고 입질이 살아나요",
-	HIGH: "물이 꽉 찼어요(만조). 갯바위 고기가 움직일 때예요",
-	EBB: "물이 빠지기 시작해요(날물). 물살을 따라 고기가 돌아요",
-}
 ## Game minutes after midnight of a low water at each sea place.
 const PLACES := {
 	"estuary_breakwater": 120.0,

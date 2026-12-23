@@ -17,8 +17,6 @@ const AMBER=Color('d68917')
 const DARK=Color('07181d')
 const CREAM=Kit.CREAM
 const GOLD=Kit.GOLD
-const LESSON_WIDTH := 1040.0
-const LESSON_BAIL_GAP := 16.0
 
 var game
 ## The place cards are open over the title or the menu.
@@ -593,7 +591,7 @@ func _process(_dt:float) -> void:
 				_chip_text.text=said
 				_chip_icon.texture=icon(now[0])
 				chip.accessibility_name='지금 미끼와 채비: '+said
-		_place_lesson(phase)
+		if game.lesson.visible: game.lesson.place(get_viewport_rect().size,phase=='fight' and game.f.tug==null,game.sign_prompt)
 	guide.follow(game.screen=='play' and not game.f.in_hand() and game.prefs.key_guide and game.pointer.mode!='pending' and not (game.f.phase in ['fight','land'] and game.f.tug!=null and not game.f.native_fight()))
 	if _sound_icon!=null:
 		var want:=icon('sound_on' if game.audible else 'sound_off')
@@ -610,42 +608,6 @@ func _place_status(status:Label, top:float) -> void:
 		else:
 			status.anchor_top=top
 			status.anchor_bottom=top+_status_span
-
-## The first lesson sits low in the middle, where the next move is made.
-## Keep its backing out of the bail button without changing the hit target.
-func _place_lesson(phase:String) -> void:
-	var lesson:Label=game.lesson
-	if lesson==null: return
-	var up: bool=phase in ['bite','fight','land'] or (game.sign_prompt!=null and game.sign_prompt.visible)
-	var canvas:=get_viewport_rect().size
-	var low_y:=canvas.y-160.0
-	var width:=minf(LESSON_WIDTH,canvas.x-2.0*LESSON_BAIL_GAP)
-	var bail:Control=game.bail_control
-	if not up and lesson.visible and bail.is_visible_in_tree():
-		var bounds:=bail.get_global_rect()
-		var available:=2.0*(bounds.position.x-LESSON_BAIL_GAP-canvas.x*.5)
-		if available<width and low_y<bounds.end.y and low_y+44.0>bounds.position.y:
-			# Include margins and the text outline. If it cannot fit beside the
-			# bail button, keep the original width and vertical placement.
-			var needed:=ceilf(lesson.get_minimum_size().x)+8.0
-			if needed<=available:
-				width=minf(width,needed)
-	var top:=.17 if up else 1.0
-	if not is_equal_approx(lesson.anchor_top,top):
-		if top>lesson.anchor_top:
-			lesson.anchor_bottom=top
-			lesson.anchor_top=top
-		else:
-			lesson.anchor_top=top
-			lesson.anchor_bottom=top
-		lesson.offset_top=0.0 if up else -160.0
-		lesson.offset_bottom=lesson.offset_top+44.0
-	# Both edges follow the centre at a live window resize.
-	if not is_equal_approx(lesson.anchor_right,.5):
-		lesson.anchor_right=.5
-	if not is_equal_approx(lesson.offset_left,-width*.5) or not is_equal_approx(lesson.offset_right,width*.5):
-		lesson.offset_left=-width*.5
-		lesson.offset_right=width*.5
 
 ## Shows what fits the screen the game is on.
 func refresh() -> void:
