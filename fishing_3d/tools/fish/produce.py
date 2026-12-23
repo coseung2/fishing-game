@@ -51,7 +51,9 @@ def profile(photo, flip):
 
 
 def estimate(a, preset):
-    spec = json.loads(read(HERE / (preset+'.json')))
+    own = HERE / 'presets' / (preset+'.json')  # A body kept for this after the game's own fish moved on.
+    spec = json.loads(read(own if own.exists() else HERE / (preset+'.json')))
+    spec.pop('jaw', None)  # Where the gill cover ends is measured on each fish, never guessed (FISH_GUIDE.md).
     with Image.open(ROOT / spec['sources'][0]['file']) as ref:
         scale = len(a) / (2000*ref.height/ref.width)
     def point(p):
@@ -201,7 +203,7 @@ def build(args, out, row, report):
         report['warnings'].append('over 1 MB: per-species detail preservation reason required')
     elif budget['status'] == 'hold_over_hard_cap':
         report['warnings'].append('over 1.5 MB hard cap; do not register')
-    for rel in ['Specimen.gd','Skin.gdshader','scripts/data/SanbitCatchProfile.gd','scripts/data/Individual.gd','scripts/data/SizeClass.gd','tools/fish/preview.gd','tests/FishModelTrial.gd']:
+    for rel in ['Specimen.gd','Skin.gdshader','scripts/data/SanbitCatchProfile.gd','scripts/data/Individual.gd','scripts/data/SizeClass.gd','scripts/fishing/FishFace.gd','tools/fish/preview.gd','tests/FishModelTrial.gd']:
         (sandbox/rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT/rel, sandbox/rel)
     (sandbox/'project.godot').write_text('config_version=5\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n', encoding='utf-8')
@@ -264,6 +266,7 @@ def main():
     spec['sources'] = [json.loads(read(args.source))] if args.source else [{'file':args.photo.name,'license':'UNVERIFIED'}]
     save(out/'measurements.json',spec)
     report = {'preset':args.preset,'sha256':hashlib.sha256(args.photo.read_bytes()).hexdigest(),'strength':args.strength,'flip':args.flip,'warnings':[]}
+    if 'jaw' not in spec: report['warnings'].append('no jaw yet: measure the gill edge and mouth, then rebuild')
     report.update(prepare(a,spec,args.strength,out))
     if report['bright_before']>.05:
         report['warnings'].append('strong highlights: compare original and prepared')

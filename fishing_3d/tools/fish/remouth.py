@@ -1,12 +1,14 @@
 """Move a mouth that was painted in the wrong place, without the photograph.
 
-python tools/fish/remouth.py <name> '[[corner_x, corner_y], ..., [snout_x, snout_y]]' ['[[x, y], ...]']
+python tools/fish/remouth.py <name> '[[corner_x, corner_y], ..., [snout_x, snout_y]]' ['[[x, y], ...]' ['{"top": [[x, y], ...], "bottom": [...]}']]
 
 build_fish.py darkens the skin along the spec's "mouth". Where that line missed
 the lips in the photograph the fish wore two mouths. This takes the old line off
 the skin, writes the new one to the spec and draws it, thin: the photograph's
 own lips show again. The second outline is a part to heal over with the skin
-round it, such as the dark inside of a mouth photographed open. Run it once per
+round it, such as the dark inside of a mouth photographed open ("null" for
+none). The third gives the snout another outline: its points replace those of
+the spec from the first one's x on. Run it once per
 change; it reads the skin it writes.
 """
 import json
@@ -33,12 +35,14 @@ def wipe(spec, flat, fish, x0, y0, k):
     return np.where(fish[..., None], bare * (1 - share) + healed * share, healed)
 
 
-def move(name, mouth, shut=None):
+def move(name, mouth, shut=None, outline=None):
     path = skinmap.HERE / f"{name}.json"
     text = path.read_text(encoding="utf-8")
     old, skin = json.loads(text), skinmap.skin_of(name)
     new = dict(old, mouth=mouth)
-    x0 = min(p[0] for p in old["mouth"] + mouth) - 60
+    for key, points in (outline or {}).items():
+        new[key] = [p for p in old[key] if p[0] < points[0][0]] + points
+    x0 = min(p[0] for p in old["mouth"] + mouth + sum((outline or {}).values(), [])) - 60
     wrap, k = skinmap.Wrap(new), 2.0
     y0, y1 = min(p[1] for p in old["top"]) - 10, max(p[1] for p in old["bottom"]) + 10
     flat, fish = skinmap.flat(old, skin, x0, wrap.nose, y0, y1, k)
@@ -60,9 +64,10 @@ def move(name, mouth, shut=None):
     skin = skin.copy()
     skin[:, first:] = skin[:, first:] * (1 - ease) + fresh * ease
     skinmap.save(name, skin)
-    changed, count = re.subn(r'"mouth"\s*:\s*\[(?:\s*\[[^\]]*\]\s*,?)+\s*\]', '"mouth": ' + json.dumps(mouth), text, count=1)
-    assert count == 1, name
-    path.write_text(changed, encoding="utf-8", newline="")
+    for key in ["mouth", *(outline or {})]:
+        text, count = re.subn(rf'"{key}"\s*:\s*\[(?:\s*\[[^\]]*\]\s*,?)+\s*\]', f'"{key}": ' + json.dumps(new[key]), text, count=1)
+        assert count == 1, name
+    path.write_text(text, encoding="utf-8", newline="")
 
 
 if __name__ == "__main__":

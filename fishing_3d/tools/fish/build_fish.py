@@ -229,7 +229,7 @@ if SKIN:
     y1 = min(H, max(ys) + margin)
 else:
     sheet = bpy.data.images.load(str(out / f"{name}_fins.webp"))
-    y1 = min(y0 + sheet.size[1] * (x1 - x0) / sheet.size[0], max(ys) + margin)
+    y1 = y0 + sheet.size[1] * (x1 - x0) / sheet.size[0]
 
 
 def save(tag, part, width, a=None):
@@ -474,7 +474,8 @@ if jaw:
                 a = base + i * wide + m
                 faces.append((a, a + 1, a + wide + 1, a + wide))
     # The snout's end is two rims, each following its own sheet across. They
-    # wear the colour of the mouth, not the dark crease painted on the skin.
+    # wear the skin beside the lips, not the dark crease painted on them.
+    part = coords[last + SPLIT][1]
     over, under = roof[-ACROSS:-1], floor[-ACROSS:-1]
     rims = ([last + k for k in range(SPLIT + 1)] + over + [last + k for k in range(RING - SPLIT, RING)],
             [chin.get(last + k, last + k) for k in range(SPLIT, RING - SPLIT + 1)] + under[::-1])
@@ -483,9 +484,9 @@ if jaw:
         for v in rim:
             own.append(len(verts))
             group.append(len(verts))
-            flesh[len(verts)] = .5
+            level = coords[v][1] if v not in flesh else part
             verts.append(verts[v].copy())
-            coords.append((.12, .5))
+            coords.append((.996, max(level, min(.97, part + .09)) if group is roof else min(level, max(.03, part - .09))))
         faces.append(tuple(reversed(own)))
 body_obj = make("Body", verts, coords, faces, flesh)
 
@@ -554,7 +555,7 @@ for number, strand in enumerate(spec.get("strands", [])):  # Barbels: tapered tu
             f = j / steps
             px, py = (np.interp(f * knots[-1], knots, line[:, c]) for c in (0, 1))
             lateral = surface(*line[0]) * .9 + .30 * f * knots[-1]
-            r = strand["radius"] * (1 - .8 * f)
+            r = strand["radius"] * (1 - .5 * f)  # Finer than this it breaks into dots a cast away.
             for k in range(6):
                 a = math.tau * k / 6
                 verts.append(place(px + r * math.cos(a), py, side * (lateral + r * math.sin(a))))

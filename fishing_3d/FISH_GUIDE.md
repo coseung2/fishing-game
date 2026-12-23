@@ -113,9 +113,9 @@ blender -b --factory-startup -P tools/fish/grid.py -- C:\refs\fish.png C:\refs\g
 blender -b --factory-startup -P tools/fish/build_fish.py -- tools/fish/이름.json C:\refs\fish.png C:\refs\out
 ```
 
-### 입과 아가미 (선택)
+### 입과 아가미
 
-측정값에 `jaw`를 넣으면 입이 벌어지고 아가미뚜껑이 열리는 모델이 된다. 2026-12-22에 메기와 붕어로 시작했고, 없는 어종은 예전 그대로다.
+측정값에 `jaw`를 넣으면 입이 벌어지고 아가미뚜껑이 열리는 모델이 된다. 2026-12-23부터 저수지 34종(카탈로그 0~33번)과 치어 모델 둘이 모두 갖췄다. 새 어종도 넣는다. 아직 없는 다른 장소의 어종은 예전 그대로 돈다.
 
 ```json
 "jaw": {"hinge": 1620, "edge": [[1455, 168], [1452, 186], [1500, 282], [1558, 322]], "cut": [[1822, 541], [1868, 500]]}
@@ -126,8 +126,21 @@ blender -b --factory-startup -P tools/fish/build_fish.py -- tools/fish/이름.js
 - `cut`: 입을 가를 선. 보통은 `mouth`를 그대로 쓰므로 생략한다. `mouth`가 주둥이 끝에서 턱 밖으로 나가는 어종만 끝점을 몸 안으로 옮겨 적는다.
 - `strands`가 있으면 수염마다 관절 둘이 생긴다. 입선 아래에서 시작하는 수염은 턱에 붙는다.
 - 텍스처는 바뀌지 않는다. GLB만 바꾸면 된다. 움직임은 `scripts/fishing/FishFace.gd`, 안쪽 색은 `Skin.gdshader`의 UV2 부분이 맡는다.
-- 넣은 뒤 `tests/FishFaceTrial.gd`의 `JAWED`에 어종을 더하고, 입과 아가미를 벌린 화면을 뒤쪽 비스듬한 각도에서 확인한다.
+- `mouth`는 사진 속 실제 입술이 맞닿는 선이어야 한다. 이 선을 따라 피부에 어두운 입선이 덧칠되므로, 어긋나면 입이 두 개로 보인다. 모서리(입꼬리)부터 주둥이 쪽으로 적는다.
+- 넣은 뒤 `tests/FishFaceTrial.gd`(0~33번을 모두 확인)를 돌리고, 입과 아가미를 벌린 화면을 뒤쪽 비스듬한 각도에서 확인한다.
 
+
+### 원본 사진이 없을 때 고치기
+
+사진이 사라진 어종도 게임에 있는 피부 그림에서 고칠 수 있다. 측정값과 피부 그림은 한 쌍이므로 따로 바꾸지 않는다.
+
+| 하려는 것 | 방법 |
+|---|---|
+| 입과 아가미 위치 재기 | `python tools/fish/flat.py 이름 출력.png [시작x 끝x]`. 피부를 사진 좌표로 펴서 눈금과 함께 그린다 |
+| 입선 옮기기 | `python tools/fish/remouth.py 이름 '[[x, y], ...]'`. 옛 입선을 지우고 새 자리에 그린 뒤 측정값도 고친다. 입을 벌린 사진이면 메울 부분을 두 번째 값으로 준다 |
+| 무늬 다시 그리기 | `tools/fish/repaint.py`에 그 종의 함수를 만든다. 비늘과 머리는 남기고 무늬만 바꾼다. 한 번만 돌린다 |
+| 몸·지느러미 모양, 입, 아가미만 다시 만들기 | `build_fish.py`의 사진 자리에 `-`를 넣는다. 출력 폴더에 그 종의 `_fins.webp`가 있어야 하고 GLB만 나온다 |
+| 몸 높이만 맞추기 | 카탈로그의 `stout`. 1.15면 몸통을 15% 높게 그리고 머리는 덜, 꼬리는 그대로 둔다. 무게에는 영향이 없다 |
 
 GLB와 webp를 `catch/models/`로 옮기고 `godot --headless --import`를 실행한다. 생긴 webp의 `.import`에서 `mipmaps/generate=true`로 바꾸고 다시 가져온다. 밉맵이 없으면 무늬 진하기 효과가 제대로 나오지 않는다.
 
@@ -145,6 +158,7 @@ GLB와 webp를 `catch/models/`로 옮기고 `godot --headless --import`를 실�
 | `leaps` | 파이팅 중 뛰어오르는지 |
 | `young_model` | 치어 전용 모델. 무늬가 아주 다를 때만 |
 | `looks` | 크기군별 조정. `young`, `adult`, `big`, `trophy` 아래 `light`, `saturation`, `contrast`, `tint`, `depth`, `eye`, `bars` |
+| `stout` | 선택. 모델보다 몸이 높거나(1보다 큼) 낮은(1보다 작음) 종의 체고 배율. 사진 여러 장의 체고 ÷ 꼬리지느러미 뺀 길이로 정한다 |
 | `vary` | 개체 차이. 아래 표 |
 
 나머지 항목은 기존 행의 형식을 따른다.

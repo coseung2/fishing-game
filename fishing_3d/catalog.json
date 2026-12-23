@@ -35,6 +35,7 @@
     "turn_asset_key": "fish_mid_latitude_minnow_turn",
     "fight_asset_key": "fish_mid_latitude_minnow_fight",
     "asset_status": "local_runtime_sprite_set_generated",
+    "stout": 1.25,
     "nominal_cm": 9,
     "grams_per_cm3": 0.009,
     "leaps": false,

@@ -1,10 +1,10 @@
 extends SceneTree
-## CI: (?m)^Fish faces: 2 species, \d+ checks, 0 failures$
+## CI: (?m)^Fish faces: 34 species, \d+ checks, 0 failures$
 ## A fish with a jaw breathes, fights and gasps in its own way, leaves the
 ## line where it is tied, and never touches the random numbers.
 ## Headless: --script tests/FishFaceTrial.gd
 const Specimen := preload("res://Specimen.gd")
-const JAWED := {"mid_latitude_catfish": 8, "crucian_carp": 0} # Barbel joints.
+const JAWED := 34 # The reservoir's own, the first rows of the catalog.
 var checks := 0
 var failures := 0
 
@@ -46,14 +46,14 @@ func _run() -> void:
 	var plain := 0
 	for id in catalog.size():
 		var species: String = catalog[id].species_id
-		if species not in JAWED and plain >= 3: continue
+		if id >= JAWED and plain >= 3: continue
 		var fish := Specimen.new()
 		root.add_child(fish)
 		seed(77)
 		var expected := randi()
 		seed(77)
 		fish.setup(id, float(catalog[id].nominal_cm))
-		if species not in JAWED:
+		if id >= JAWED:
 			plain += 1
 			_check(fish.face == null and not fish.is_processing(), species + " has no jaw and costs nothing")
 			fish.feel(&"held") # Must be harmless.
@@ -61,7 +61,9 @@ func _run() -> void:
 			continue
 		found += 1
 		_check(fish.face != null, species + " has a face")
-		_check(fish.face._barbels.size() == JAWED[species], species + " barbels")
+		# Two joints to a barbel, on both sides, as measured for the model.
+		var spec: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tools/fish/%s.json" % catalog[id].model))
+		_check(fish.face._barbels.size() == spec.get("strands", []).size() * 4, species + " barbels")
 		var calm := _widest(fish, &"calm")
 		var fight := _widest(fish, &"fight")
 		var held := _widest(fish, &"held")
@@ -80,6 +82,13 @@ func _run() -> void:
 		for mark in marks: inside[snappedf(mark.x, .5)] = true
 		_check(inside.has(0.) and inside.has(.5) and inside.has(1.), species + " has skin, a mouth and gills")
 		fish.free()
-	_check(found == JAWED.size(), "both species are in the catalog")
+	_check(found == JAWED, "every fish of the reservoir has a face")
+	for id in JAWED: # The young of two kinds are models of their own.
+		if not catalog[id].has("young_model"): continue
+		var young := Specimen.new()
+		root.add_child(young)
+		young.setup(id, float(catalog[id].nominal_cm) * .6)
+		_check(young.face != null, catalog[id].species_id + " young has a face")
+		young.free()
 	print("Fish faces: %d species, %d checks, %d failures" % [found, checks, failures])
 	quit(0 if failures == 0 else 1)
