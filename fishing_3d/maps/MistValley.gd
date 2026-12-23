@@ -117,6 +117,7 @@ func build():
 		sun.light_specular=.15
 		var m:ShaderMaterial=water.material_override
 		m.set_shader_parameter('lake',1.0)
+		m.set_shader_parameter('refraction',.018)
 		# Clear mountain water over brown stone: green only where it is deep.
 		m.set_shader_parameter('absorb',Vector3(.25,.175,.31))
 		_run_water(m)
@@ -165,7 +166,7 @@ func _cascade()->void:
 	var by:={'grass':[],'fern':[],'shrub':[]}
 	for held:Array in BankFace.ledges(face,.03):
 		var at:Vector3=held[0]
-		if absf(at.x-x)<w*.5+.3 and at.y<LEDGE+.4: continue
+		if absf(at.x-x)<w*.5+1.5 and at.y<LEDGE+1.2: continue
 		var pick:=rng.randf()
 		var id:='fern' if pick<.5 else ('grass' if pick<.84 else 'shrub')
 		var up:=Vector3.UP.lerp(held[1],.35).normalized()
@@ -223,8 +224,8 @@ func _cascade()->void:
 		st.generate_tangents()
 		var o=draw_mesh(self,st.commit(),Vector3.ZERO,shaded('res://maps/photoreal/Cascade.gdshader',{'drop':LEDGE+1.0,'wide':w,'salt':layer*7.3,'speed':3.2+layer*.5,'cover':1.0-layer*.25}))
 		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	load('res://maps/photoreal/MistVolumes.gd').add(self,Vector3(x,2.4,FALL_Z+6.0),Vector3(w+2.0,5.5,7.0),
-		{'density':.16,'scale':.45,'drift':Vector3(.03,.45,.12),'tint':Color('eef4f2'),'pool':.75,'edge':.6,'glow':.6},true)
+	load('res://maps/photoreal/MistVolumes.gd').add(self,Vector3(x,2.4,FALL_Z+6.0),Vector3(w+3.5,5.0,7.0),
+		{'density':.30,'scale':.45,'drift':Vector3(.03,.45,.12),'tint':Color('eef4f2'),'pool':.75,'edge':.6,'glow':.6},true)
 
 func falls():
 	if dress!=null:
@@ -710,7 +711,7 @@ func yard(x:float,z:float)->float:
 func doorway(x:float,z:float,wide:float)->bool:
 	return x<TERRACE.x-2.4 and x>TERRACE.x-6.0 and absf(z-TERRACE.y)<wide
 func paved(x:float,z:float)->bool:
-	if Vector2(x,z).distance_to(ANGLER_ROCK)<2.3: return true
+	if Vector2(x,z).distance_to(ANGLER_ROCK)<2.3 or on_boulder(x,z): return true
 	return absf(z-BRIDGE_Z)<1.0 and absf(x-cx(BRIDGE_Z))<hw(BRIDGE_Z)+4.8
 func walls()->Array:
 	var c:=TERRACE
@@ -738,6 +739,18 @@ func round_shore(a:float,target:float)->Vector3:
 	return Vector3(x,0,z)
 func landmarks()->Array:
 	return [.15,.45,.8,1.2,1.6,2.1,2.7,3.3,3.8,4.3,4.8,5.3,5.8,6.1]
+## Whether one of the set boulders covers a point: nothing grows through it.
+var _covered:={}
+func on_boulder(x:float,z:float)->bool:
+	if dress==null: return false
+	if _covered.is_empty():
+		for s:Array in set_boulders():
+			var r:float=s[3]*.72
+			for i in range(floori((s[1]-r)*2.0),ceili((s[1]+r)*2.0)+1):
+				for j in range(floori((s[2]-r)*2.0),ceili((s[2]+r)*2.0)+1):
+					if Vector2(i*.5-s[1],j*.5-s[2]).length()<r+.2: _covered[Vector2i(i,j)]=true
+	return _covered.has(Vector2i(roundi(x*2.0),roundi(z*2.0)))
+
 ## Great stones in the stream: at the foot of the falls, down the pool's lip
 ## and in the runs.
 func set_boulders()->Array:
@@ -747,6 +760,14 @@ func set_boulders()->Array:
 	for i in 11:
 		var x:=cx(FALL_Z+5.0)+(i-5)*1.7+rng.randfn(0.0,.5)
 		out.append(['moss_a' if i%3!=1 else 'grey_a',x,FALL_Z+5.0+rng.randf_range(-1.0,2.6),rng.randf_range(.7,1.5),.3])
+	# Rock coming through the soil of the slopes, singly and in shelves.
+	for i in 44:
+		var z:=rng.randf_range(-24.0,78.0)
+		var side:=1.0 if i%5<3 else -1.0
+		var x:=cx(z)+side*(hw(z)+rng.randf_range(6.5,19.0))
+		if not kit_clear(x,z,2.6) or trail(x,z,0.0)<2.4: continue
+		out.append([['moss_a','grey_a','moss_b'][i%3],x,z,rng.randf_range(.9,2.3),.42])
+		if i%2==0: out.append([['moss_b','grey_b'][i%4/2],x+rng.randf_range(-1.8,1.8),z+rng.randf_range(-1.8,1.8),rng.randf_range(.4,.9),.36])
 	for i in 46:
 		var z:=rng.randf_range(6.0,92.0)
 		if absf(z-BRIDGE_Z)<3.0: continue
@@ -772,6 +793,7 @@ func kit_clear(x:float,z:float,margin:float)->bool:
 	if absf(x)>GROUND_HALF-5.0-margin or absf(z)>GROUND_HALF-5.0-margin: return false
 	if z<FALL_Z+9.0+margin and (dress==null or float(shore(x,z))<6.0+margin): return false
 	if absf(z-BRIDGE_Z)<3.4+margin and absf(x-cx(BRIDGE_Z))<hw(BRIDGE_Z)+6.0+margin: return false
+	if margin<=.3 and on_boulder(x,z): return false
 	var at:=Vector2(x,z)
 	return at.distance_to(ANGLER_ROCK)>4.8+margin and at.distance_to(TERRACE)>8.0+margin
 func kit_rock_ok(at:Vector3,tall:float)->bool:
@@ -796,7 +818,7 @@ func _run_water(m:ShaderMaterial)->void:
 		var z:=float(j-HALF)
 		var way:=Vector2((cx(z+1.0)-cx(z-1.0))*.5,1.0).normalized()
 		var deep:=.45+1.9*exp(-pow((z+10.0)/12.0,2.0))+.25*(.5+.5*sin(z*.21))
-		var speed:=clampf(3.4/(hw(z)*deep),.05,1.5)
+		var speed:=clampf(3.4/(hw(z)*deep),.05,.72)
 		for i in ROW:
 			var across:=clampf(absf(float(i-HALF)-cx(z))/hw(z),0.0,1.4)
 			var v:=way*speed*maxf(.10,1.35*(1.0-across*across*.85))
@@ -877,8 +899,8 @@ func _photoreal_mist():
 		# A layer hovering about a metre over the water: mist down on the
 		# surface whitens the transparent water next to the bank, a hard
 		# line along the shore.
-		volumes.add(self, Vector3(cx(z), 2.1, z), Vector3(maxf(hw(z)*2.0+4.0, 13.0), 3.6, 24),
-			{'density': .062, 'scale': .16, 'drift': Vector3(.05, .02, .09), 'glow': .40, 'edge': .8, 'ragged': 1.0})
+		volumes.add(self, Vector3(cx(z), 1.25, z), Vector3(maxf(hw(z)*2.0+3.0, 12.0), 2.6, 30),
+			{'density': .040, 'scale': .22, 'drift': Vector3(.05, .02, .09), 'glow': .40, 'edge': .8, 'ragged': 1.0})
 	for i in 5:
 		var z=-70+i*35
 		volumes.add(self, Vector3(cx(z), 15+i%2*5, z), Vector3(150, 10, 40),

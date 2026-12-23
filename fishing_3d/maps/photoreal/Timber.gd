@@ -182,8 +182,11 @@ static func masonry(tool: SurfaceTool, at: Vector3, size: Vector3, course: float
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var rows := maxi(1, roundi(size.y / course))
-	var tall := size.y / rows
+	var levels := [0.0]
+	for j in rows: levels.append(levels[j] + rng.randf_range(.72, 1.28))
 	for j in rows:
+		var low: float = levels[j] / levels[rows] * size.y
+		var tall: float = (levels[j + 1] - levels[j]) / levels[rows] * size.y
 		for turn in 2:
 			for side: float in [-1.0, 1.0]:
 				var b := Basis(Vector3.UP, turn * PI * .5)
@@ -194,7 +197,7 @@ static func masonry(tool: SurfaceTool, at: Vector3, size: Vector3, course: float
 					var wide := minf(rng.randf_range(.30, .95), long * .5 - run)
 					if long * .5 - run - wide < .25: wide = long * .5 - run
 					var lean := Basis(Vector3.UP, rng.randfn(0.0, .008)) * Basis(Vector3.RIGHT, rng.randfn(0.0, .006))
-					piece(tool, Transform3D(b * lean, at + b * Vector3(run + wide * .5, (j + .5) * tall, side * (off + rng.randfn(0.0, .016)))), Vector3(wide - .016, tall - .014, .28), .045)
+					piece(tool, Transform3D(b * lean, at + b * Vector3(run + wide * .5, low + tall * .5, side * (off + rng.randfn(0.0, .016)))), Vector3(wide - .016, tall - .014, .28), rng.randf_range(.022, .05))
 					run += wide
 	# Paving on top.
 	var x := -size.x * .5 + .28
@@ -232,7 +235,7 @@ static func pavilion(world: Node3D, at: Vector3, floor_y: float, half: float, ea
 	const POST := 2.45
 	for px: float in [-half, half]:
 		for pz: float in [-half, half]:
-			Mesher.lathe(footing, Vector3(px, y - .06, pz), PackedVector2Array([Vector2(.29, 0), Vector2(.28, .10), Vector2(.23, .17), Vector2(.16, .19)]), 24)
+			Mesher.lathe(footing, Vector3(px, y - .06, pz), PackedVector2Array([Vector2(.225, 0), Vector2(.222, .09), Vector2(.20, .125), Vector2(.14, .13)]), 24)
 			pole(frame, PackedVector3Array([Vector3(px, y + .10, pz), Vector3(px, y + POST, pz)]), .150, .132, int(px * 7.0 + pz * 13.0) + 60, 28, .12)
 			# The bracket under the beams' crossing.
 			for turn in 2:
@@ -266,12 +269,19 @@ static func pavilion(world: Node3D, at: Vector3, floor_y: float, half: float, ea
 	var rafters := Mesher.surface()
 	for turn in 4:
 		var b := Basis(Vector3.UP, turn * PI * .5)
-		for i in 19:
-			var u := lerpf(-.93, .93, i / 18.0)
-			var out := b * Vector3(u * eave * .97, base + _roof(u, .97, RISE) - .15, eave * .97)
-			var into := b * Vector3(u * eave * .30, base + _roof(u, .30, RISE) - .17, eave * .30)
-			var mid := b * Vector3(u * eave * .64, base + _roof(u, .64, RISE) - .16, eave * .64)
-			Mesher.rod(rafters, PackedVector3Array([into, mid, out]), .045, 10)
+		for i in 21:
+			var beside := lerpf(-.93, .93, i / 20.0) * eave
+			var path := PackedVector3Array()
+			for step in 6:
+				var z := lerpf(maxf(absf(beside) + .05, eave * .22), eave * .97, step / 5.0)
+				path.append(b * Vector3(beside, base + _roof(beside / z, z / eave, RISE) - .145, z))
+			Mesher.rod(rafters, path, .045, 10)
+		# The hip rafter they die against.
+		var hip_beam := PackedVector3Array()
+		for step in 7:
+			var z := lerpf(.12, 1.0, step / 6.0) * eave
+			hip_beam.append(b * Vector3(z, base + _roof(1.0, z / eave, RISE) - .17, z))
+		Mesher.rod(rafters, hip_beam, .075, 12)
 	put(world, frame, wood, pose)
 	put(world, rafters, wood, pose)
 	put(world, floor_tool, boards, pose)

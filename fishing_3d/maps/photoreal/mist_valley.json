@@ -6,7 +6,7 @@
     "uv": 0.62,
     "alt_uv": 0.62,
     "saturation": 0.42,
-    "gain": 1.5,
+    "gain": 2.3,
     "alt_gain": 1.15
   },
   "stone": "mossy_rock",
@@ -94,7 +94,7 @@
   },
   "kit": {
     "seed": 552107,
-    "wet_rim": 0.2,
+    "wet_rim": 0.0,
     "caustics": 0.25,
     "swash": 0.0,
     "cover": [],
@@ -117,7 +117,7 @@
   },
   "air": {
     "vfog": 0.0003,
-    "fog": 0.0032,
+    "fog": 0.0026,
     "haze": 0.15,
     "fog_sky": 0.25,
     "fill": 1.0,
@@ -137,7 +137,7 @@
       58.0
     ],
     "agx": true,
-    "ambient_energy": 1.15,
+    "ambient_energy": 1.45,
     "bounce": "8fa67c",
     "bounce_share": 0.32,
     "bounce_energy": 2.7,
@@ -188,8 +188,8 @@
     },
     "leaves": 0.0,
     "green": 1.0,
-    "soil": "8cb888",
-    "gravel_tint": "9aa3a8",
+    "soil": "93b88f",
+    "gravel_tint": "7d868c",
     "stony": true,
     "flat": 0.3,
     "shade": 0.12,
