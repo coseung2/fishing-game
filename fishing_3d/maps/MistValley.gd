@@ -113,10 +113,13 @@ func build():
 		_shadow_atlas=4096
 		_view_msaa=Viewport.MSAA_2X
 		skies.env.ssr_enabled=false
+		# Still water throws the low sun back as a lamp; the mist takes most of it.
+		sun.light_specular=.15
 		var m:ShaderMaterial=water.material_override
 		m.set_shader_parameter('lake',1.0)
 		# Clear mountain water over brown stone: green only where it is deep.
-		m.set_shader_parameter('absorb',Vector3(.30,.165,.27))
+		m.set_shader_parameter('absorb',Vector3(.25,.175,.31))
+		_run_water(m)
 	mist()
 	life()
 	Props.release()
@@ -128,7 +131,7 @@ func terrain():
 	noise.frequency=.05
 	stone_scan='mossy_rock'
 	if scanned and dress==null: dress=preload('res://maps/photoreal/ScanDress.gd').new(self)
-	if dress!=null and dress.lay(200,'forest_leaves_02','dry_river_pebbles',.36,.62,Vector2(.07,.055)): return
+	if dress!=null and dress.lay(200,'forest_leaves_03','dry_river_pebbles',.36,.62,Vector2(.07,.055)): return
 	if scan_ground(200,1.0,'forest_leaves_02','dry_river_pebbles',.3,.32)==null:
 		ground(200,1.0,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'))
 
@@ -137,11 +140,12 @@ func terrain():
 ## spray where they land.
 func _cascade()->void:
 	var x:=cx(FALL_Z)
-	var w:=hw(FALL_Z)*2.0+1.5
+	# One narrow fall down the rock, not the whole stream's width.
+	var w:=5.4
 	var BankFace:=load('res://maps/photoreal/BankFace.gd')
 	var foot:=[]
 	var high:=PackedFloat32Array()
-	var reach:=w*.5+9.0
+	var reach:=hw(FALL_Z)+10.0
 	for i in 49:
 		var u:=i/48.0*2.0-1.0
 		var at:=Vector2(x+u*reach,FALL_Z+3.1+3.0*u*u*u*u)
@@ -170,7 +174,7 @@ func _cascade()->void:
 		if not by[id].is_empty(): cover.spread(self,id,by[id],24.0,110.0,id!='grass')
 	# The stream above.
 	var upper:=PlaneMesh.new()
-	upper.size=Vector2(w+5.0,60)
+	upper.size=Vector2(hw(FALL_Z)*2.0+4.0,60)
 	var stream=shaded('res://maps/Stream.gdshader',{'speed':.35,'foam':.15,'opacity':.92,'stretch':Vector2(10,14),'water_color':Color('2c4a46')})
 	draw_mesh(self,upper,Vector3(x,LEDGE-.15,FALL_Z-31.4),stream).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Sheets that follow the face down, a hand off it, one behind the other.
@@ -280,7 +284,7 @@ func spawn_rock():
 	# A broad, flat granite shelf the angler fishes from.
 	if dress!=null:
 		var Timber:=load('res://maps/photoreal/Timber.gd')
-		var worn:Material=Fidelity.wet_scan_material('mossy_rock',.42,Color('cfcdc4'),0.0,.22)
+		var worn:Material=Fidelity.wet_scan_material('mossy_rock',.42,Color('c9c0cc'),0.0,.22)
 		if worn==null: worn=stone(Color('c2beb2'))
 		draw_mesh(self,Timber.outcrop(Vector3(5.4,1.5,4.7),5,.80),Vector3(14.3,-.90,-6.4),worn)
 		draw_mesh(self,Timber.outcrop(Vector3(3.0,1.2,3.2),11,.74),Vector3(12.3,-.82,-5.0),worn)
@@ -613,7 +617,7 @@ func _tree_spots()->Array:
 	var local:=RandomNumberGenerator.new()
 	local.seed=70421
 	var groups:=[[],[],[],[]]
-	for i in 4600:
+	for i in 3900:
 		var x:=local.randf_range(-97.0,97.0)
 		var z:=local.randf_range(-97.0,97.0)
 		var h:=local.randf_range(6.0,14.0)
@@ -787,6 +791,25 @@ func kit_tree_ok(at:Vector2)->bool:
 			for c in _crown_cells.get(cell+Vector2i(dx,dz),[]):
 				if at.distance_to(c)<1.5: return false
 	return true
+
+## Which way the stream runs and how fast, for the water's shader: quick where it
+## is narrow and shallow, nearly still in the pool, slack along the banks.
+func _run_water(m:ShaderMaterial)->void:
+	const HALF:=104
+	const ROW:=HALF*2+1
+	var map:=Image.create_empty(ROW,ROW,false,Image.FORMAT_RGF)
+	for j in ROW:
+		var z:=float(j-HALF)
+		var way:=Vector2((cx(z+1.0)-cx(z-1.0))*.5,1.0).normalized()
+		var deep:=.45+1.9*exp(-pow((z+10.0)/12.0,2.0))+.25*(.5+.5*sin(z*.21))
+		var speed:=clampf(3.4/(hw(z)*deep),.05,1.5)
+		for i in ROW:
+			var across:=clampf(absf(float(i-HALF)-cx(z))/hw(z),0.0,1.4)
+			var v:=way*speed*maxf(.10,1.35*(1.0-across*across*.85))
+			map.set_pixel(i,j,Color(v.x,v.y,0))
+	m.set_shader_parameter('run_map',ImageTexture.create_from_image(map))
+	m.set_shader_parameter('run_width',float(ROW))
+	m.set_shader_parameter('running',1.0)
 
 func mist():
 	if scanned:

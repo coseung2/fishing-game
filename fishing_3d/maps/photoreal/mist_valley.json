@@ -1,12 +1,12 @@
 {
   "place": "mist_valley",
   "ground": {
-    "main": "forest_leaves_02",
+    "main": "forest_leaves_03",
     "alt": "dry_river_pebbles",
-    "uv": 0.43,
+    "uv": 0.62,
     "alt_uv": 0.62,
-    "saturation": 0.15,
-    "gain": 1.35,
+    "saturation": 0.7,
+    "gain": 1.8,
     "alt_gain": 1.15
   },
   "stone": "mossy_rock",
@@ -173,7 +173,8 @@
       0.98
     ],
     "wave_strength": 0.6,
-    "vfog_length": 110.0
+    "vfog_length": 110.0,
+    "night": 5.0
   },
   "dress": {
     "seed": 20261224,
@@ -197,7 +198,7 @@
     },
     "leaves": 0.0,
     "green": 1.0,
-    "soil": "4c8f7c",
+    "soil": "a9bd9c",
     "gravel_tint": "aeb4b4",
     "stony": true,
     "flat": 0.3,
@@ -227,6 +228,7 @@
         0.24,
         0.12
       ]
-    }
+    },
+    "thick": 0.34
   }
 }

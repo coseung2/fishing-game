@@ -26,6 +26,7 @@ extends RefCounted
 ##   soaked 1                     how light the ground is where the water has just been
 ##   hill_look {uniform: value}   the hills' own (ForestHill.gdshader)
 ##   under 0                      young growth between the hills' nearer trees
+##   thick 0                      more grass and fern on the wood's floor, up to about .4
 ##   moss 1                       how many of the moss pads on the ground stay
 ##   leaves 1                     how much of the wood's leaf is down: 1 late October
 ##   gravel 130                   tries at a loose stone per square metre of waterline
@@ -369,8 +370,9 @@ func _sow(stand: FastNoiseLite) -> void:
 				if d > 1.3 and _rng.randf() < .022 + maxf(lush, 0.0) * .06: _put('shrub', x, z, lerpf(.5, .95, size), .08)
 			else:
 				var shade := smoothstep(9.0, 26.0, d)
-				if roll < lerpf(.5, .17, shade) + lush * .35: _put('grass', x, z, lerpf(.5, 1.0, size))
-				elif roll < lerpf(.56, .27, shade) + maxf(-lush, 0.0) * .5: _put('fern', x, z, lerpf(.75, 1.45, size))
+				var thick := float(rows.get('thick', 0.0))
+				if roll < lerpf(.5, .17, shade) + lush * .35 + thick * .4: _put('grass', x, z, lerpf(.5, 1.0, size))
+				elif roll < lerpf(.56, .27, shade) + maxf(-lush, 0.0) * .5 + thick: _put('fern', x, z, lerpf(.75, 1.45, size))
 				elif roll < .62: _put('herb', x, z, lerpf(.6, 1.1, size))
 				if _rng.randf() < lerpf(.05, .016, shade) + maxf(lush, 0.0) * .05: _put('shrub', x, z, lerpf(.65, 1.15, size), .08)
 				elif _rng.randf() < .02: _put('branch', x, z, lerpf(.7, 1.4, size), -.02)
