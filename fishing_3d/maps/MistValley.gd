@@ -766,13 +766,13 @@ func set_boulders()->Array:
 		var side:=1.0 if i%5<3 else -1.0
 		var x:=cx(z)+side*(hw(z)+rng.randf_range(6.5,19.0))
 		if not kit_clear(x,z,2.6) or trail(x,z,0.0)<2.4: continue
-		out.append([['moss_a','grey_a','moss_b'][i%3],x,z,rng.randf_range(.9,2.3),.42])
-		if i%2==0: out.append([['moss_b','grey_b'][i%4/2],x+rng.randf_range(-1.8,1.8),z+rng.randf_range(-1.8,1.8),rng.randf_range(.4,.9),.36])
+		out.append([['moss_a','grey_a','grey_b'][i%3],x,z,rng.randf_range(.7,1.7),.62+.5*sunk_foot(x,z)])
+		if i%2==0: out.append([['moss_b','grey_b'][i%4/2],x+rng.randf_range(-1.8,1.8),z+rng.randf_range(-1.8,1.8),rng.randf_range(.35,.8),.5+.4*sunk_foot(x,z)])
 	for i in 46:
 		var z:=rng.randf_range(6.0,92.0)
 		if absf(z-BRIDGE_Z)<3.0: continue
 		var x:=cx(z)+rng.randf_range(-.85,.85)*hw(z)
-		out.append([['moss_a','grey_a','moss_b','grey_b'][i%4],x,z,rng.randf_range(.35,1.05),.4])
+		out.append([['moss_a','grey_a','grey_b','grey_a'][i%4],x,z,rng.randf_range(.35,1.05),.4])
 	return out
 
 ## The nature kit along the stream below the falls: a point a little way up
@@ -940,7 +940,7 @@ func life():
 		drift('leaves',Vector3(cx(10)+side*(hw(10)+6),3.5,10),Vector3(9,1.5,26),14,{
 			'color_a':Color('6f8a3a'),'color_b':Color('93a04a'),'fall_height':9.0,'fall_speed':.45,'size':.034})
 	drift('motes',Vector3(27,5,-14),Vector3(6,3.5,14),70,{'blink':0.0,'color':Color('fff2cf'),'size':.022,'wander':.7,'rise':.6,'strength':.55})
-	flock(Vector3(cx(30),15,30),22,2,1.9,Color('b9bec2'),Color('3b3f45'),2.4)
+	if dress==null: flock(Vector3(cx(30),15,30),22,2,1.9,Color('b9bec2'),Color('3b3f45'),2.4)
 	fish_rises(scan_rise_spots(80,2.5,-.45),9.0,.3,Color('6d7462'))
 	# The falls roar from upstream; each riffle chatters as you pass it.
 	emitter('res://maps/audio/waterfall.ogg',Vector3(cx(FALL_Z),2.5,FALL_Z+2),18,3.0,140)
