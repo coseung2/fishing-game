@@ -25,6 +25,10 @@ const WORDS := {DAWN: "새벽", DAY: "낮", DUSK: "저녁", NIGHT: "밤"}
 ## picker: early in each period, so the period lasts a while before it turns.
 const OUTING_STARTS := {DAWN: 320.0, DAY: START, DUSK: 1070.0, NIGHT: 1260.0}
 
+## An angler with nothing in the catch log yet sets out before sunrise: half an
+## hour of play then runs from first light into the day.
+const FIRST_OUTING := DAWN
+
 ## Game minutes after midnight, always within one day.
 var minute := START
 
