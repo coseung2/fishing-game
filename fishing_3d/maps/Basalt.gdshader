@@ -20,6 +20,11 @@ uniform float detail_scale = 0.35;
 uniform sampler2D detail_albedo : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D detail_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D detail_arm : filter_linear_mipmap, repeat_enable;
+// Sea level where rock reaches down through it: the water's mirror looks up
+// from below and must not see what is under the water (Ground.gdshader).
+uniform float mirror_level = -10000.0;
+// How thickly barnacles sit in the wet band.
+uniform float barnacles = 1.0;
 varying vec3 wp;
 varying vec3 wn;
 void vertex(){
@@ -52,6 +57,7 @@ vec3 tri(sampler2D s,vec3 p,vec3 n){
 	return texture(s,p.zy).rgb*w.x+texture(s,p.xz).rgb*w.y+texture(s,p.xy).rgb*w.z;
 }
 void fragment(){
+	if(CAMERA_POSITION_WORLD.y<mirror_level&&wp.y<mirror_level)discard;
 	float grain=fbm(wp*3.1);
 	float broad=fbm(wp*.35);
 	vec3 col=base_color*(.72+.5*grain)*(.85+.3*broad);
@@ -90,7 +96,7 @@ void fragment(){
 	col=mix(col,col*1.2+vec3(.02),salt*.3);
 	col=mix(col,lichen_col,li*.75);
 	col=mix(col,col*.55,wet);
-	col=mix(col,vec3(.82,.8,.74),barnacle*.8);
+	col=mix(col,vec3(.82,.8,.74),barnacle*.8*barnacles);
 	ALBEDO=col;
 	ROUGHNESS=mix(rough_scan,.28,wet*(1.-barnacle));
 	SPECULAR=mix(.35,.6,wet);

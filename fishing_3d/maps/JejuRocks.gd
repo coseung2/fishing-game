@@ -35,6 +35,8 @@ const PAINTS={
 func _init():
 	super()
 	walk_radius=40.0
+	# The islands and Hallasan stand far past the usual view.
+	view_far=5600.0
 
 ## The waterline's z: an irregular basalt coast with a headland at x=0 and a
 ## smaller one carrying the light to the west.
@@ -117,11 +119,11 @@ func ground_color(x,z)->Color:
 		return Color(bed.r,bed.g,bed.b,0)
 	var rock:=Color('1c1d20').lerp(Color('34363a'),smoothstep(.0,6.0,d))*(.92+.1*n)
 	var grass:=Color('3f5a2a').lerp(Color('5b6c31'),.5+.5*n)
-	var to_grass:=smoothstep(18.0,28.0,d+n*3.0)
+	var to_grass:=smoothstep(18.0,28.0,d+n*3.0) if not scanned else _turf(x,z)
 	if scanned:
 		# The scans carry their own colour: tint only lightly, darker low down.
-		var shade:=lerpf(.58,.78,smoothstep(.0,6.0,d))*(.94+.08*n)
-		var t:=Color(shade,shade,shade*1.05).lerp(Color(.80,.88,.68),to_grass)
+		var shade:=lerpf(.34,.44,smoothstep(.0,6.0,d))*(.94+.08*n)
+		var t:=Color(shade,shade,shade*1.05).lerp(Color(.60,.86,.40),to_grass)
 		return Color(t.r,t.g,t.b,to_grass)
 	var c:=rock.lerp(grass,to_grass)
 	return Color(c.r,c.g,c.b,to_grass)
@@ -134,12 +136,83 @@ func cast_blocked(target:Vector3)->bool:
 	# The offshore rocks and the wash round them, and the rocks at the foot
 	# of the coast that stand out of the water.
 	if yeo(target.x,target.z)>-1.4: return true
+	if _dry.has(Vector2i(roundi(target.x*2.0),roundi(target.z*2.0))): return true
 	for r in _sea_rocks:
 		if Vector2(target.x-r.x,target.z-r.z).length()<r.y: return true
 	return false
 func ambience()->Dictionary:
 	return {'birds':-25.0,'wind':-15.0,'shore':-7.0,
 		'birds_stream':'res://maps/audio/gulls.ogg','shore_stream':'res://maps/audio/surf.ogg'}
+
+const Columns:=preload('res://maps/photoreal/Columns.gd')
+## Where a sea stack stands: x, z, radius, height.
+const STACKS:=[[-47.0,-74.0,6.0,19.0],[63.0,-104.0,4.6,12.0]]
+## Half-metre cells of sea a column stands dry in, where nothing can be cast.
+var _dry:={}
+
+## The height a column of the shore is broken off at: level with the shelf
+## under the angler, down to the sea in steps before it, and along the rest of
+## the coast on the benches the terrain has, some standing out in the swell.
+func _column_top(x:float,z:float)->float:
+	var d:=coast(x,z)
+	var own:=fposmod(sin(x*127.1+z*311.7)*43758.5453,1.0)
+	var on:=shelf(x,z)
+	var reach:=8.5+noise.get_noise_2d(x*.9,z*.9+50.0)*7.0
+	if d>reach and on<.05: return -INF
+	if on>.45 and d>-1.0-own*.9:
+		# A floor to stand on, worn in broad shallow treads with a drum gone here
+		# and there.
+		var tread:=roundf(noise.get_noise_2d(x*1.9+20.0,z*1.9)*3.2)*.045
+		return LEDGE_TOP+.10+tread*.5+own*.035-(.05 if own>.955 else 0.0)
+	if d>0.0:
+		var h:=float(height(x,z))+.12
+		return maxf(floorf(h/.34+own*.8)*.34,h-.05)
+	# Under the shelf the steps are regular; elsewhere they come in groups.
+	var group:=noise.get_noise_2d(x*2.6+90.0,z*2.6)
+	var edge:=LEDGE_TOP if absf(x)<7.0 else .95+noise.get_noise_1d(x*1.3+7.0)*1.5
+	var fall:=.52 if absf(x)<7.0 else .40-group*.35
+	var h:=edge+d*fall+group*.55
+	if d<-5.5 or h<-1.7: return -INF
+	return floorf(h/.38+own*.75)*.38
+
+func _columns()->void:
+	var rock:=RockKit.stone_material(Color('2b2b2d'),.55,1.0,.22,'dark_rock',.55)
+	rock.set_shader_parameter('mirror_level',0.0)
+	rock.set_shader_parameter('barnacles',.22)
+	var foot:=func(x:float,z:float)->float: return minf(float(height(x,z)),0.0)-.5
+	for k in 5:
+		var area:=Rect2(-62.5+k*25.0,-24.0,25.0,40.0)
+		Columns.put(self,keep('columns_%d'%k,func()->Array: return Columns.shape(area,.56,_column_top,foot,64+k)),rock)
+	for x in range(-124,125):
+		for z in range(-48,30):
+			if coast(x*.5,z*.5)<0.0 and _column_top(x*.5,z*.5)>.02: _dry[Vector2i(x,z)]=true
+	# The reefs offshore: bundles of the same columns, worn to a crown.
+	for i in YEO.size():
+		var r:Vector3=YEO[i]
+		var top:=func(x:float,z:float)->float:
+			var off:=Vector2(x-r.x,z-r.z)
+			var out:float=off.length()/(3.3+noise.get_noise_2d(x*2.0,z*2.0)*2.2)
+			if out>1.25: return -INF
+			var own:=fposmod(sin(x*127.1+z*311.7)*43758.5453,1.0)
+			return floorf(((2.7-i*.3)*(1.0-pow(out,2.4))+own*.45-.15)/.3)*.3
+		Columns.put(self,keep('yeo_%d'%i,func()->Array: return Columns.shape(Rect2(r.x-5.0,r.z-5.0,10,10),.58,top,func(_x,_z): return -3.0,90+i)),rock)
+	# Stacks the sea has left standing, pines on their heads.
+	var pines:={'pine_a':[],'pine_b':[]}
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=6411
+	for i in STACKS.size():
+		var s:Array=STACKS[i]
+		var top:=func(x:float,z:float)->float:
+			var off:=Vector2(x-s[0],z-s[1])
+			var out:float=off.length()/(s[2]*(1.0+noise.get_noise_2d(x*.8,z*.8)*.6))
+			if out>1.35: return -INF
+			var own:=fposmod(sin(x*127.1+z*311.7)*43758.5453,1.0)
+			return s[3]*(1.0-pow(minf(out,1.35)/1.18,3.2))*(.88+own*.14)+own*1.2-.6
+		Columns.put(self,keep('stack_%d'%i,func()->Array: return Columns.shape(Rect2(s[0]-9.0,s[1]-9.0,18,18),.95,top,func(_x,_z): return -4.0,120+i)),rock)
+		for k in 6-i*2:
+			var at:=Vector2(rng.randfn(0.0,s[2]*.28),rng.randfn(0.0,s[2]*.28))
+			pines['pine_a' if k%2 else 'pine_b'].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*rng.randf_range(3.2,5.4)),Vector3(s[0]+at.x,s[3]*.90,s[1]+at.y)))
+	load('res://maps/photoreal/ScanTrees.gd').plant(self,pines)
 
 ## Rocks standing in the sea along the coast: x, radius, z.
 var _sea_rocks:=PackedVector3Array()
@@ -149,6 +222,44 @@ var _basalt:={}
 
 func _basalt_ready()->bool:
 	return scanned and not _basalt.is_empty()
+
+## Where the lava gives way to turf: metres from the sea, wandering.
+func _turf(x:float,z:float)->float:
+	return smoothstep(7.5,11.5,coast(x,z)+noise.get_noise_2d(x*1.4,z*1.4)*7.0)*(1.0-shelf(x,z))
+
+# --- What the dresser asks (ScanDress) -------------------------------------------
+func kit_clear(x:float,z:float,margin:float)->bool:
+	if maxf(absf(x),absf(z))>94.0-margin or _turf(x,z)<.55: return false
+	for wall in 5:
+		if absf(z-_wall_z(wall,x))<.45+margin*.4: return false
+	return true
+func paved(x:float,z:float)->bool: return _turf(x,z)<.55
+func keeps_view(_x:float,_z:float,_d:float)->bool: return true
+func near_stance(_x:float,_z:float)->bool: return true
+func toward_water(_x:float,_z:float)->Vector3: return Vector3(0,0,-1)
+static func _wall_z(wall:int,x:float)->float:
+	return 28.0+wall*9.0+4.0*sin(x*.05+wall)+2.0*sin(x*.13+wall*2.0)
+
+## The turf and the pines behind it: black pines in a broken windbreak along
+## the rise, bent a little inland, with camellia and spindle under them.
+func _green()->void:
+	dress=preload('res://maps/photoreal/ScanDress.gd').new(self)
+	var local:=RandomNumberGenerator.new()
+	local.seed=64195
+	var poses:={'pine_a':[],'pine_b':[],'broad_a':[],'broad_b':[]}
+	for i in 900:
+		var x:=local.randf_range(-92.0,92.0)
+		var z:=local.randf_range(14.0,92.0)
+		var pick:=local.randf()
+		var stand:=noise.get_noise_2d(x*.8+40.0,z*1.5)
+		if stand<lerpf(.20,-.05,smoothstep(40.0,70.0,z)) or not kit_clear(x,z,2.5): continue
+		var kind:='pine_a' if pick<.40 else ('pine_b' if pick<.72 else ('broad_a' if pick<.9 else 'broad_b'))
+		var tall:=local.randf_range(5.0,10.5) if kind.begins_with('pine') else local.randf_range(1.8,4.0)
+		var lean:=Basis(Vector3.RIGHT,local.randf_range(.03,.13))
+		poses[kind].append(Transform3D(lean*Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(tall*1.32,tall,tall*1.32)),Vector3(x,drawn_height(x,z)-.15,z)))
+		if kind.begins_with('pine') and z<60.0: solid(Vector3(x,drawn_height(x,z)+2.0,z),Vector3(.34,5,.34))
+	load('res://maps/photoreal/ScanTrees.gd').plant(self,poses)
+	dress.cover()
 
 func build():
 	Props.bind_place(self,PAINTS)
@@ -166,12 +277,15 @@ func build():
 	if scan_ground(200,1.0,'sparse_grass','dark_rock',.2,.3,.7)==null:
 		ground(200,1.0,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'),.25,.7,
 			[preload('res://assets/materials/asphalt_02_diff.webp'),preload('res://assets/materials/asphalt_02_nor.webp'),.18,.55])
-	shelf_rocks()
+	if scanned: _columns()
+	else:
+		shelf_rocks()
+		yeo_rocks()
 	coast_rocks()
-	yeo_rocks()
 	surf()
 	stone_walls()
-	fields()
+	if scanned: _green()
+	else: fields()
 	light()
 	diver_floats()
 	boats()
@@ -181,7 +295,7 @@ func build():
 		'cloud_light':Vector3(1,1,.97),'cloud_dark':Vector3(.64,.7,.78),'cover':Vector2(.36,.74),
 		'ambient':Color('c5d6e2'),'ambient_energy':.82,
 		'fog':.0014,'fog_color':Color('a8c2d6'),'sun_scatter':.1,
-		'sun_angle':Vector3(-38,-160,0),'sun_color':Color('fff2dc'),'sun_energy':1.3,
+		'sun_angle':Vector3(-38,-102,0) if scanned else Vector3(-38,-160,0),'sun_color':Color('fff2dc'),'sun_energy':1.3,
 		'deep':Vector3(.0,.09,.24),'shallow':Vector3(.02,.34,.36),
 		'reflect_far':Vector3(.7,.84,.95),'reflect_near':Vector3(.55,.72,.86),
 		'swell':.2,'murk':.35,'clarity':.85,'water_size':1200.0,
@@ -205,8 +319,23 @@ func build():
 		far1='354a4d'; far2='3e5054'; hala='4d5f62'
 		cone1='40524b'; cone2='3c4d46'; cone3='485a4c'
 		hala_r=980.0; hala_top=150.0; hala_jag=.38
-	ridges(Vector3.ZERO,420,-PI*.75,-PI*.62,46,far1,.7,90,3.0)
-	ridges(Vector3.ZERO,560,-PI*.36,-PI*.28,30,far2,.6,70,8.0)
+	if scanned:
+		# Beomseom, Munseom and Seopseom off Seogwipo: sheer, green on top.
+		Columns.island(self,Vector3(-430,0,-560),82.0,74.0,11)
+		Columns.island(self,Vector3(300,0,-820),74.0,66.0,23)
+		Columns.island(self,Vector3(560,0,-470),66.0,58.0,37)
+	else:
+		ridges(Vector3.ZERO,420,-PI*.75,-PI*.62,46,far1,.7,90,3.0)
+		ridges(Vector3.ZERO,560,-PI*.36,-PI*.28,30,far2,.6,70,8.0)
+	if scanned:
+		# Hallasan's long slope far behind, and the small cones (oreum) before it.
+		Columns.island(self,Vector3(500,-20,3600),2500.0,520.0,51,0.0)
+		Columns.island(self,Vector3(-330,-6,520),190.0,74.0,53,0.0)
+		Columns.island(self,Vector3(-90,-6,760),240.0,92.0,57,0.0)
+		Columns.island(self,Vector3(330,-6,600),210.0,66.0,59,0.0)
+		life()
+		Props.release()
+		return
 	ridges(Vector3(0,0,120),hala_r,PI*.2,PI*.8,hala_top,hala,hala_jag,180,12.0)
 	ridges(Vector3(0,0,90),330,PI*.3,PI*.42,48,cone1,.35,40,21.0)
 	ridges(Vector3(0,0,90),380,PI*.58,PI*.66,62,cone2,.35,40,27.0)
@@ -275,6 +404,7 @@ func coast_rocks():
 		var s:=local.randf_range(1.2,3.6)
 		var y:float=minf(height(x,z),.8)-s*.25+local.randf_range(-.3,.2)
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.3,s*(.6+local.randf()*.5),s)),Vector3(x,y,z)))
+		if scanned and (absf(x)<62.0 or s<2.0 or coast(x,z)<.4): continue
 		if coast(x,z)<-.3: _sea_rocks.append(Vector3(x,s*.85,z))
 		elif s>1.6: solid(Vector3(x,y+s*.35,z),Vector3(s,s*.7,s*.9))
 	# Up the shore: broken lava, thinning out toward the fields.
@@ -329,7 +459,6 @@ func surf():
 	# On the photoreal tier the water's own lapping edge rings every rock
 	# and runs along the coast; only the yeo keep their white water.
 	if scanned:
-		for r in YEO: add_child(RockKit.spray(Vector3(r.x,.6,r.z),2.4))
 		return
 	var small:=shaded('res://maps/Foam.gdshader',{'length_m':8.0,'strength':.8})
 	for r in _sea_rocks:

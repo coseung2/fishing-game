@@ -27,6 +27,9 @@ extends RefCounted
 ##   hill_look {uniform: value}   the hills' own (ForestHill.gdshader)
 ##   under 0                      young growth between the hills' nearer trees
 ##   thick 0                      more grass and fern on the wood's floor, up to about .4
+##   inland 34                    how far from the water things grow, m
+##   ferns true                   false where turf takes the ferns' place
+##   deadwood true, boulders true whether stumps and loose rocks lie about
 ##   moss 1                       how many of the moss pads on the ground stay
 ##   leaves 1                     how much of the wood's leaf is down: 1 late October
 ##   gravel 130                   tries at a loose stone per square metre of waterline
@@ -301,8 +304,8 @@ func cover() -> void:
 				soil.dress(Cover.skin(place, id))
 				_spread(id, _sets[id], 7.0, 26.0 if id != 'weed_moss' else 20.0, id != 'weed_moss')
 		_scatter_stones(stand)
-	_deadwood()
-	_boulders()
+	if rows.get('deadwood', true): _deadwood()
+	if rows.get('boulders', true): _boulders()
 	_sets.clear()
 
 
@@ -334,7 +337,7 @@ func _sow(stand: FastNoiseLite) -> void:
 				if d > -.1 and stand.get_noise_2d(x * 1.3 + 55.0, z * 1.3) > -.08 and _rng.randf() < .42:
 					for k in _rng.randi_range(2, 4): _put('weed_sedge', x + _rng.randfn(0.0, .16), z + _rng.randfn(0.0, .16), _rng.randf_range(1.2, 2.1), .02)
 				if d > .05 and _rng.randf() < .22: _put('weed_moss', x, z, _rng.randf_range(.7, 1.5), .0)
-			if d < .35 or d > 34.0: continue
+			if d < .35 or d > float(rows.get('inland', 34.0)): continue
 			if not place.kit_clear(x, z, .3):
 				# The yard round a building: no beds of plants, but the same
 				# leaves and twigs blow over it as everywhere.
@@ -372,7 +375,7 @@ func _sow(stand: FastNoiseLite) -> void:
 				var shade := smoothstep(9.0, 26.0, d)
 				var thick := float(rows.get('thick', 0.0))
 				if roll < lerpf(.5, .17, shade) + lush * .35 + thick * .4: _put('grass', x, z, lerpf(.5, 1.0, size))
-				elif roll < lerpf(.56, .27, shade) + maxf(-lush, 0.0) * .5 + thick: _put('fern', x, z, lerpf(.75, 1.45, size))
+				elif roll < lerpf(.56, .27, shade) + maxf(-lush, 0.0) * .5 + thick: _put('fern' if rows.get('ferns', true) else ('meadow' if size < .3 else 'grass'), x, z, lerpf(.75, 1.45, size) * (1.0 if rows.get('ferns', true) else .62))
 				elif roll < .62: _put('herb', x, z, lerpf(.6, 1.1, size))
 				if _rng.randf() < lerpf(.05, .016, shade) + maxf(lush, 0.0) * .05: _put('shrub', x, z, lerpf(.65, 1.15, size), .08)
 				elif _rng.randf() < .02: _put('branch', x, z, lerpf(.7, 1.4, size), -.02)
