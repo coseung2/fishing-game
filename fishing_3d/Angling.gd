@@ -599,7 +599,9 @@ func _log_catch(entry:Dictionary) -> void:
 		notice.emit(told)
 	# A request done by this catch is its own line, after the record's.
 	var finished:=Requests.news(done_before,catch_log,catalog)
-	var reward:int=0 if purse==null else purse.pay_requests(Requests.done_ids(catch_log,catalog))
+	# Pay for these only; one done before there was a purse is the lodge's to tell.
+	var now_done:=PackedStringArray(Array(Requests.done_ids(catch_log,catalog)).filter(func(id): return id not in done_before))
+	var reward:int=0 if purse==null else purse.pay_requests(now_done)
 	if not finished.is_empty():
 		if reward>0: finished+='  +%d점' % reward
 		notice.emit(finished)
@@ -607,6 +609,9 @@ func _log_catch(entry:Dictionary) -> void:
 func cancel(msg=''):
 	save_wear()
 	phase='idle'
+	# The last live fish is gone, so the bait before it is on again for good: one
+	# kept later waits in the bucket for N.
+	if minnow_equipped and not has_bait(Baits.LIVE): minnow_equipped=false
 	spin=null
 	release_actions()
 	_tug_hud()

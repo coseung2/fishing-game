@@ -16,7 +16,8 @@ const FREE := "worm"
 const BAG := 10
 const MOST := 200
 const BAG_PRICES := {"paste": 15, "maggot": 15, "corn": 20, "shrimp": 35}
-## About twenty of the fish that the size before it brings in.
+## From size 7 on, about twenty of the fish that the size before it brings in.
+## Size 3 is a side step for the small-mouthed kinds, and cheaper.
 const HOOK_PRICES := {3: 120, 7: 300, 9: 500, 12: 650}
 ## A kept fish up to this long can go on the hook again, alive.
 const LIVE_CM := 13.0
@@ -31,6 +32,8 @@ const REQUESTS := {"crucian_first": 20, "kinds_5": 40, "shiri_mist": 40, "carp_b
 	"bass_breakwater": 60, "crucian_big": 50, "goby_flood": 50, "catfish_night": 80, "nuchi_dawn": 50, "kinds_10": 80}
 const MOST_POINTS := 9999999
 const UNSAVED := "저장하지 못했어요. 저장 공간을 확인해 주세요"
+## After a failed write, how long to leave the disk alone.
+const RETRY_MS := 5000
 
 var points := 0
 ## bait -> casts left.
@@ -38,12 +41,19 @@ var bait := {}
 var hooks: Array[int] = [Hooks.DEFAULT]
 ## Requests that have been paid for.
 var paid: Array[String] = []
+## Collection of kept fish -> how many of its records have been settled. Those
+## files only ever grow, so the count says which fish are still owed for, also
+## after a write that failed or a game that was closed in between.
+var counted := {}
 var notice := ""
 var path := ""
 ## True when the file could not be read: it is left as it is, and nothing new
 ## is written over it.
 var locked := false
+## True while something could not be written down.
+var trouble := false
 var _dirty := false
+var _retry_at := 0
 
 
 func _init(at := "") -> void:
@@ -105,12 +115,41 @@ func pay_requests(done: PackedStringArray) -> int:
 	return sum if _settled(before) else 0
 
 
-## A small fish just kept goes into the bucket. True when there was room.
-func keep_live(cm: float) -> bool:
-	if cm > LIVE_CM or left(Baits.LIVE) >= BUCKET: return false
+## Starts counting records {collection: rows}. Fish kept before there was a purse
+## are not paid for; a history that was cut short is taken as it is now. Leave
+## out a collection whose file could not be read.
+func begin(records: Dictionary) -> void:
+	for kind: String in records:
+		if not counted.has(kind) or int(counted[kind]) > records[kind].size():
+			# With nothing caught yet there is nothing to write down either.
+			_dirty = _dirty or counted.has(kind) or not records[kind].is_empty()
+			counted[kind] = records[kind].size()
+
+
+## Pays for every fish in the records that has not been paid for, once: points,
+## and a place in the bucket for the small ones in the bag. {} when the purse is
+## locked, else {points, live, saved}; unsaved, all of them stay owed.
+func settle(records: Dictionary, catalog: Array) -> Dictionary:
+	if locked: return {}
 	var before := _data()
-	bait[Baits.LIVE] = left(Baits.LIVE) + 1
-	return _settled(before)
+	var out := {"points": 0, "live": 0, "saved": true}
+	var changed := false
+	for kind: String in records:
+		var rows: Array = records[kind]
+		if not counted.has(kind): continue
+		for i in range(int(counted[kind]), rows.size()):
+			var rec: Dictionary = rows[i]
+			changed = true
+			if int(rec.id) < 0 or int(rec.id) >= catalog.size(): continue
+			out.points += worth(catalog[int(rec.id)], float(rec.cm), str(rec.place))
+			if rec.place == "bag" and float(rec.cm) <= LIVE_CM and left(Baits.LIVE) < BUCKET:
+				bait[Baits.LIVE] = left(Baits.LIVE) + 1
+				out.live += 1
+		counted[kind] = maxi(int(counted[kind]), rows.size())
+	if not changed: return out
+	points = mini(MOST_POINTS, points + int(out.points))
+	out.saved = _settled(before)
+	return out
 
 
 # --- Spending -------------------------------------------------------------------
@@ -133,7 +172,8 @@ func buy_bag(id: String) -> String:
 
 
 func buy_hook(size: int) -> String:
-	if not HOOK_PRICES.has(size) or has_hook(size): return "이미 있어요"
+	if has_hook(size): return "이미 있어요"
+	if not HOOK_PRICES.has(size): return "팔지 않아요"
 	var why := refusal(HOOK_PRICES[size])
 	if why != "": return why
 	var before := _data()
@@ -151,17 +191,26 @@ func use(id: String) -> void:
 	_dirty = true
 
 
-func flush() -> bool:
+## False while there is still something to write. It tries again after a while,
+## or at once with `now`, when the game is about to close.
+func flush(now := false) -> bool:
 	if not _dirty: return true
-	# Tried once; the next thing bought or earned writes it down again.
-	_dirty = false
-	return _save()
+	if locked or not now and Time.get_ticks_msec() < _retry_at: return false
+	return _wrote()
+
+
+func _wrote() -> bool:
+	trouble = not _save()
+	_dirty = trouble
+	if trouble: _retry_at = Time.get_ticks_msec() + RETRY_MS
+	return not trouble
 
 
 # --- The file -------------------------------------------------------------------
 
 func _data() -> Dictionary:
-	return {"version": 1, "points": points, "bait": bait.duplicate(), "hooks": hooks.duplicate(), "paid": paid.duplicate()}
+	return {"version": 1, "points": points, "bait": bait.duplicate(), "hooks": hooks.duplicate(), "paid": paid.duplicate(),
+		"counted": counted.duplicate()}
 
 
 func _take(from: Dictionary) -> void:
@@ -170,13 +219,13 @@ func _take(from: Dictionary) -> void:
 	for id: String in from.bait: bait[id] = int(from.bait[id])
 	hooks.assign(from.hooks.map(func(size: Variant) -> int: return int(size)))
 	paid.assign(from.paid)
+	counted = {}
+	for kind: String in from.get("counted", {}): counted[kind] = int(from.counted[kind])
 
 
 ## Keeps the change if it could be written, else goes back to how it was.
 func _settled(before: Dictionary) -> bool:
-	if _save():
-		_dirty = false
-		return true
+	if _wrote(): return true
 	_take(before)
 	return false
 
@@ -215,4 +264,7 @@ static func _read(at: String) -> Dictionary:
 	if not d.hooks.any(func(size: Variant) -> bool: return int(size) == Hooks.DEFAULT): return {}
 	for id: Variant in d.paid:
 		if not (id is String and REQUESTS.has(id)): return {}
+	if not d.get("counted", {}) is Dictionary: return {}
+	for kind: Variant in d.get("counted", {}):
+		if not (kind is String and _whole(d.counted[kind], MOST_POINTS)): return {}
 	return d
