@@ -1,6 +1,7 @@
 extends Control
 const Kit=preload('res://ui/Kit.gd')
 const SizeClass=preload('res://scripts/data/SizeClass.gd')
+const Protected=preload('res://scripts/data/Protected.gd')
 const FONT=preload('res://Gowun.ttf')
 const BOLD=preload('res://ui/BoldFont.tres')
 var game
@@ -86,8 +87,10 @@ func _draw():
 		option(confirmation_rect(1),'기록 없이 방생','Y',hover==1)
 		return
 	if note!='': label_at(x,size.y-114,note,16,Kit.INK_WARM)
+	elif _must_go(): label_at(x,size.y-114,'보호종이라 놓아줘요',16,Kit.CREAM)
 	var gains:=[_shop_rewards.x,0,_shop_rewards.y,0]
 	for i in 4:
+		if not offers(i): continue
 		option(rect(i),['보관하기','풀어주기','수족관에 넣기','사진 찍기'][i],['1','2','3','P'][i],hover==i,'  +%d점'%gains[i] if gains[i]>0 else '')
 	if can_release_unrecorded:
 		draw_style_box(Kit.skin('leather' if hover==4 else 'wood'),unrecorded_rect())
@@ -130,7 +133,7 @@ func handle(e):
 	if e is InputEventMouseMotion:
 		hover=4 if can_release_unrecorded and unrecorded_rect().has_point(e.position) else -1
 		for i in 4:
-			if rect(i).has_point(e.position): hover=i
+			if offers(i) and rect(i).has_point(e.position): hover=i
 		if dragging:
 			game.landing.angle.x+=e.relative.x*.009
 			game.landing.angle.y=clampf(game.landing.angle.y+e.relative.y*.008,-1.4,1.4)
@@ -143,14 +146,19 @@ func handle(e):
 			dragging=e.pressed
 			if e.pressed:
 				for i in 4:
-					if rect(i).has_point(e.position): choice=i
+					if offers(i) and rect(i).has_point(e.position): choice=i
 				if e.double_click:
 					game.landing.zoom=1
 					game.landing.angle=Vector2.ZERO
 		if e.pressed and e.button_index in [4,5]:
 			game.landing.zoom=clampf(game.landing.zoom*(1.11 if e.button_index==4 else .9),.55,1.85)
 	if choice==3: photo()
-	elif choice>=0: game.decide(['bag','release','tank'][choice])
+	elif offers(choice): game.decide(['bag','release','tank'][choice])
+## A protected kind goes back, whatever the angler would like.
+func _must_go() -> bool:
+	return Protected.is_kind(game.f.catalog[int(game.pending.id)])
+func offers(i: int) -> bool:
+	return i>=0 and (i in [1,3] or not _must_go())
 func photo():
 	busy=true
 	dragging=false
