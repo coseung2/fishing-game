@@ -100,7 +100,7 @@ static func quay_things(world, at: Vector3, seed_value: int) -> void:
 static func _net(tint: Color) -> StandardMaterial3D:
 	var net := StandardMaterial3D.new()
 	net.albedo_texture = load('res://assets/photoreal/forest_leaves_03_diff.webp')
-	net.albedo_color = tint * 1.5
+	net.albedo_color = Color(tint.r * 5.0, tint.g * 5.0, tint.b * 5.0)
 	net.normal_enabled = true
 	net.normal_texture = load('res://assets/photoreal/forest_leaves_03_nor.webp')
 	net.uv1_triplanar = true
@@ -158,7 +158,7 @@ static func armour(from: float, to: float, line: Callable, rows: Array, size: fl
 			elif set_down < .58: b = Basis.from_euler(Vector3(rng.randf(), rng.randf(), rng.randf()) * TAU)
 			else: b = Basis(Vector3(rng.randf() - .5, 0, rng.randf() - .5).normalized(), rng.randf_range(0.0, .24)) * b
 			poses.append(Transform3D(b.scaled(Vector3.ONE * size * rng.randf_range(.97, 1.03)), p))
-			at += size * 1.12 * rng.randf_range(.92, 1.10)
+			at += size * 1.46 * rng.randf_range(.92, 1.10)
 	return poses
 
 
@@ -426,7 +426,7 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 	Timber.put(root, strake, band)
 	var floor_tool := Mesher.surface()
 	Timber.piece(floor_tool, Transform3D(Basis(), Vector3(0, .46, long * .16)), Vector3(beam * .74, .06, long * .58), .01)
-	Timber.piece(floor_tool, Transform3D(Basis(Vector3.RIGHT, -.05), Vector3(0, .90, -long * .26)), Vector3(beam * .56, .06, long * .16), .01)
+	for step: Vector2 in [Vector2(.17, .60), Vector2(.22, .52), Vector2(.27, .42), Vector2(.32, .30)]: Timber.piece(floor_tool, Transform3D(Basis(), Vector3(0, .88 + step.x * .3, -long * step.x)), Vector3(beam * step.y, .06, long * .055), .01)
 	Timber.put(root, floor_tool, deck)
 	# The wheelhouse: a box with a raked front, its windows let in.
 	var house_z := long * .20

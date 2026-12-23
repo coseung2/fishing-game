@@ -134,4 +134,5 @@ void fragment(){
 	ROUGHNESS=mix(mix(rough_scan,mix(.44,.58,drums),wet*(1.-barnacle)),.95,under);
 	// Dry lava has no sheen: at .35 the sky's light on it outshone its own black.
 	SPECULAR=mix(mix(.35,.07,drums),mix(.5,.2,drums),wet)*(1.-.9*under);
+	if(stain>0.)SPECULAR=mix(.12,.3,wet)*(1.-under);
 }

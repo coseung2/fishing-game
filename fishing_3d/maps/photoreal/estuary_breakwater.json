@@ -26,9 +26,9 @@
     "caustics": 0.12
   },
   "ground": {
-    "main": "sparse_grass",
+    "main": "forest_ground_04",
     "alt": "coast_sand_01",
-    "uv": 0.28,
+    "uv": 0.3,
     "alt_uv": 0.3,
     "saturation": 0.5,
     "gain": 0.85,

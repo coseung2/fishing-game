@@ -98,6 +98,7 @@ func build():
 	_seed_construction(31337)
 	set_wind(Vector2(-.6,.8),.75)
 	terrain()
+	if scanned and _land!=null and _land.material_override is ShaderMaterial: _land.material_override.set_shader_parameter('sheen',.14)
 	breakwater()
 	tetrapods()
 	lighthouse(Vector3(0,DECK,HEAD_Z),Color('c8352d'))
@@ -350,8 +351,8 @@ func tetrapods():
 	if scanned:
 		var stone:=Harbour.sea_concrete(Color('64625c'),.5)
 		# Crest, face, waterline and two courses under the swell.
-		var rows:=[[.3,1.15],[2.3,.55],[4.2,-.75],[5.9,-2.1],[7.4,-3.6]]
-		var poses:=Harbour.armour(-ROOT_Z+1.0,-HEAD_Z+3.0,func(a:float)->Array: return [Vector3(-3.6,0,-a),Vector3(-1,0,0)],rows,1.62,41)
+		var rows:=[[.35,1.05],[2.7,.10],[5.0,-1.35],[7.1,-3.0]]
+		var poses:=Harbour.armour(-ROOT_Z+7.0,-HEAD_Z+3.0,func(a:float)->Array: return [Vector3(-3.6,0,-a),Vector3(-1,0,0)],rows,1.62,41)
 		poses.append_array(Harbour.armour(0.0,13.5,func(a:float)->Array:
 			var t:=a/13.5*PI*1.12-PI*.62
 			var out:=Vector3(sin(t),0,-cos(t))
@@ -472,6 +473,8 @@ func quay():
 	for i in 5:
 		var b=Harbour.boat(self,trims[i],70+i) if scanned else boat('fishing',trims[i])
 		b.position=Vector3(8+i*6.6,0,ROOT_Z-3.4)
+		# Real lengths: three along the wall, two rafted outside them.
+		if scanned: b.position=Vector3([9.2,20.6,31.8,10.4,22.0][i],0,ROOT_Z-(2.05 if i<3 else 5.35))
 		b.rotation.y=PI*.5+(i%2)*PI
 		float_on_water(b,1.0)
 	# A small boat that works out of the harbour and back.
@@ -480,7 +483,7 @@ func quay():
 	emitter('res://maps/audio/engine.ogg',Vector3(0,1,1.5),5,-2.0,120,worker)
 	# Things on the quay: crates, nets, bollards, a fish-market shed and lamps.
 	for x in [6.0,13.0,20.0,27.0,34.0]:
-		var bollard=lathe([Vector2(.2,0),Vector2(.18,.4),Vector2(.26,.47),Vector2(.26,.55),Vector2(0,.57)],14,paint('2d2f31',.5,.4))
+		var bollard=lathe([Vector2(.34,.10),Vector2(.34,.15),Vector2(.2,.18),Vector2(.18,.4),Vector2(.26,.47),Vector2(.26,.55),Vector2(0,.57)],14,paint('2d2f31',.5,.4))
 		draw_mesh(self,bollard,Vector3(x,1.2,ROOT_Z+.9),null)
 	for i in (0 if scanned else 9):
 		scenery(['plastic_crate_01','wooden_crate_01','old_tyre','metal_jerrycan'][i%4],Vector3(5+i*3.7,1.2,ROOT_Z+2.4+_build_randf()*1.5),_build_randf_range(.5,.9),_build_randf()*TAU,90)
@@ -489,8 +492,7 @@ func quay():
 		for x in [3.0,15.0,30.0]: scenery('street_lamp_01',Vector3(x,1.2,ROOT_Z+7.6),5.2,PI,140)
 		for i in 4: Harbour.quay_things(self,Vector3([7.0,12.4,24.6,32.8][i],1.30,ROOT_Z+2.6+.5*(i%2)),610+i)
 		var lines:=Mesher.surface()
-		for i in 5:
-			for side in [-1.0,1.0]: Harbour.rope(lines,Vector3(8+i*6.6+side*3.4,1.0,ROOT_Z-2.2),Vector3([6.0,13.0,20.0,27.0,34.0][i]+side*.1,1.62,ROOT_Z+.9),.16,.016)
+		for tie:Array in [[5.2,6.0],[13.0,13.0],[16.6,13.1],[24.4,27.0],[27.8,27.1],[35.6,34.0]]: Harbour.rope(lines,Vector3(tie[0],1.05,ROOT_Z-1.7),Vector3(tie[1],1.66,ROOT_Z+.9),.14,.016)
 		Timber.put(self,lines,paint('8d8258',.95),Transform3D.IDENTITY,90.0)
 		return
 	var shed_roof=surface('corrugated_iron_02',.5,Color('4c79a8'))
