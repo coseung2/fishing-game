@@ -112,7 +112,7 @@ void fragment(){
 	float under=(1.-smoothstep(-.55,-.08,above))*wet;
 	col=mix(col,vec3(.020,.021,.015)*(.5+broad),under*.8);
 	ALBEDO=col;
-	ROUGHNESS=mix(mix(rough_scan,.44,wet*(1.-barnacle)),.95,under);
+	ROUGHNESS=mix(mix(rough_scan,mix(.44,.58,drums),wet*(1.-barnacle)),.95,under);
 	// Dry lava has no sheen: at .35 the sky's light on it outshone its own black.
-	SPECULAR=mix(mix(.35,.07,drums),.5,wet)*(1.-.9*under);
+	SPECULAR=mix(mix(.35,.07,drums),mix(.5,.2,drums),wet)*(1.-.9*under);
 }

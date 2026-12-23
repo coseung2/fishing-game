@@ -273,6 +273,17 @@ func _drums()->void:
 		var lie:=Basis(Vector3.UP,local.randf()*TAU)*Basis(Vector3.RIGHT,PI*.5*float(local.randf()<.6)+local.randf_range(-.35,.35))
 		poses[local.randi()%4].append(Transform3D(lie.scaled(Vector3.ONE*s),Vector3(x,y+.10*s,z)))
 		if s>.8: solid(Vector3(x,y+.2,z),Vector3(s*.6,s*.5,s*.6))
+	# Shingle and broken lava down in the cracks, where the floor under the
+	# columns shows between them.
+	var grit:=[[],[],[]]
+	for i in 9000:
+		var near:=i<4000
+		var x:=local.randf_range(-7.0,7.0) if near else local.randf_range(-42.0,42.0)
+		var z:=local.randf_range(-11.0,4.0) if near else local.randf_range(-12.0,26.0)
+		if coast(x,z)<.3 or _turf(x,z)>.6: continue
+		var s:=.05+.20*pow(local.randf(),2.6)
+		grit[i%3].append(Transform3D(Basis(Vector3(local.randf()-.5,local.randf(),local.randf()-.5).normalized(),local.randf()*TAU).scaled(Vector3(s*1.2,s*.8,s)),Vector3(x,drawn_height(x,z)+s*.12,z)))
+	for k in 3: batch(RockKit.rock(720+k,.34,.2,1),grit[k],rock).visibility_range_end=45.0
 	for k in 4:
 		var mesh:=ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,Columns.shape(Rect2(-.3,-.26,.55,.45),.56,func(_x:float,_z:float)->float: return .32,func(_x:float,_z:float)->float: return -.38,700+k*5))
@@ -695,7 +706,7 @@ func diver_floats():
 		var root:=Node3D.new()
 		add_child(root)
 		root.position=at
-		draw_mesh(root,ball,Vector3(0,.05,0),skin)
+		draw_mesh(root,ball,Vector3(0,-.02,0),skin)
 		float_on_water(root,1.0)
 
 ## Two boats working the reef further out, riding the swell.
