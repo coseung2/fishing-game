@@ -5,8 +5,8 @@
     "alt": "dry_river_pebbles",
     "uv": 0.62,
     "alt_uv": 0.62,
-    "saturation": 0.7,
-    "gain": 1.8,
+    "saturation": 0.42,
+    "gain": 1.5,
     "alt_gain": 1.15
   },
   "stone": "mossy_rock",
@@ -96,7 +96,7 @@
     "seed": 552107,
     "wet_rim": 0.2,
     "caustics": 0.25,
-    "swash": 0.02,
+    "swash": 0.0,
     "cover": [],
     "rocks": {
       "count": 0,
@@ -112,17 +112,7 @@
         1.9
       ]
     },
-    "wood": [
-      [
-        "log",
-        7,
-        1.5,
-        12.0,
-        0.8,
-        1.2,
-        false
-      ]
-    ],
+    "wood": [],
     "cover_range": 120
   },
   "air": {
@@ -139,7 +129,7 @@
     "murk": 0.35,
     "clarity": 1.25,
     "shore_fade": 1.1,
-    "shore_foam": 0.08,
+    "shore_foam": 0.0,
     "hdri": "kloofendal_38d_partly_cloudy_puresky",
     "hdri_yaw": -12.0,
     "hdri_sun": [
@@ -198,8 +188,8 @@
     },
     "leaves": 0.0,
     "green": 1.0,
-    "soil": "a9bd9c",
-    "gravel_tint": "aeb4b4",
+    "soil": "8cb888",
+    "gravel_tint": "9aa3a8",
     "stony": true,
     "flat": 0.3,
     "shade": 0.12,
@@ -217,7 +207,7 @@
     },
     "under": 0.6,
     "hill_look": {
-      "crisp": 0.3,
+      "crisp": 0.8,
       "turned": [
         0.15,
         0.2,
@@ -229,6 +219,6 @@
         0.12
       ]
     },
-    "thick": 0.34
+    "thick": 0.5
   }
 }

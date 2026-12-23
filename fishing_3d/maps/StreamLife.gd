@@ -1,0 +1,52 @@
+extends "res://maps/LakeLife.gd"
+## What lives along a mountain stream: schools of minnows holding in the slack
+## under the banks, skaters in the still corners, darters over the pool, frogs
+## at the edge, and tits, a woodpecker and an owl in the wood. The place tells
+## where its banks are (round_shore, shore) and which way the water lies
+## (toward_water).
+
+## A quiet pool's shallows, where minnows school and skaters row: [x, z], set by
+## the place before setup().
+var slack: Array = []
+## Where darters may sit.
+var perches: Array = []
+
+
+func _init() -> void:
+	calls = CALLS.filter(func(c: Dictionary) -> bool: return c.from != 'pier')
+	# Early summer: green-bodied ones.
+	darter_tints = {'abdomen': Vector3(.012, .075, .055), 'thorax': Vector3(.02, .06, .035), 'eye': Vector3(.03, .02, .012)}
+
+
+func _find_edge() -> void: pass
+
+
+func _bearing(p: Vector3) -> float: return world.bearing(p.x, p.z)
+func _inward(p: Vector3) -> Vector3: return world.toward_water(p.x, p.z)
+func _from_water(p: Vector3) -> float: return world.shore(p.x, p.z)
+func _bank(a: float, off: float) -> Vector3: return world.round_shore(a, off)
+
+
+func _set_shoals() -> void:
+	var near := _fish('fry', 'l0', 'minnow', Vector3(.36, .34, .22), .11, .14)
+	var far := _fish('fry', 'l1', 'minnow', Vector3(.36, .34, .22), .11, .14)
+	for at: Vector2 in slack:
+		var path := PackedVector3Array()
+		for i in 40:
+			var u := i * TAU / 40.0
+			path.append(_swum(Vector3(at.x + .9 * cos(u), 0, at.y + 2.2 * sin(u)), .28))
+		_shoal([near, far], _clear_way(path, .28), rng.randi_range(26, 54), .078, .34, .15)
+
+
+func _skater_home(i: int) -> Vector3:
+	var at: Vector2 = slack[i % slack.size()]
+	return Vector3(at.x + rng.randfn(0.0, .7), 0, at.y + rng.randfn(0.0, 1.2))
+
+
+func _set_perches() -> void:
+	for p: Vector3 in perches: _perches.append(p)
+
+
+## Nothing is shed yet, and the current keeps the bed clear of weed.
+func _set_leaves() -> void: pass
+func _set_deep() -> void: _set_silt()

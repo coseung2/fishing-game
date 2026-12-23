@@ -41,7 +41,7 @@ static func piece(tool: SurfaceTool, pose: Transform3D, size: Vector3, bevel: fl
 
 ## A pole along `path` as cut from a young tree: thicker at its foot, a little
 ## crooked, with knots; its ends sawn. U runs round it and V along, in metres.
-static func pole(tool: SurfaceTool, path: PackedVector3Array, from: float, to: float, seed_value: int, sides := 12) -> void:
+static func pole(tool: SurfaceTool, path: PackedVector3Array, from: float, to: float, seed_value: int, sides := 12, crooked := .6) -> void:
 	var noise := FastNoiseLite.new()
 	noise.seed = seed_value
 	noise.frequency = .9
@@ -58,7 +58,7 @@ static func pole(tool: SurfaceTool, path: PackedVector3Array, from: float, to: f
 		run += p.distance_to(last)
 		last = p
 		var r := lerpf(from, to, t) * (1.0 + noise.get_noise_1d(run * 2.0) * .12)
-		p += (u * noise.get_noise_2d(run * .7, 9.0) + v * noise.get_noise_2d(run * .7, 40.0)) * from * .6
+		p += (u * noise.get_noise_2d(run * .7, 9.0) + v * noise.get_noise_2d(run * .7, 40.0)) * from * crooked
 		var ring := []
 		for s in sides + 1:
 			var a := TAU * s / sides
@@ -68,7 +68,7 @@ static func pole(tool: SurfaceTool, path: PackedVector3Array, from: float, to: f
 		rows.append(ring)
 	for i in rows.size() - 1:
 		for s in sides:
-			for k: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+			for k: Vector2i in [Vector2i(0, 0), Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1)]:
 				var c: Array = rows[i + k.y][s + k.x]
 				Mesher._vert(tool, c[0], c[1], c[2])
 	for end in [0, rows.size() - 1]:
@@ -78,7 +78,7 @@ static func pole(tool: SurfaceTool, path: PackedVector3Array, from: float, to: f
 		for s in sides:
 			var a: Vector3 = rows[end][s][0]
 			var b: Vector3 = rows[end][s + 1][0]
-			for p: Vector3 in ([mid, a, b] if end == 0 else [mid, b, a]): Mesher._vert(tool, p, way, Vector2(p.x - mid.x, p.z - mid.z + p.y - mid.y))
+			for p: Vector3 in ([mid, b, a] if end == 0 else [mid, a, b]): Mesher._vert(tool, p, way, Vector2(p.x - mid.x, p.z - mid.z + p.y - mid.y))
 
 
 static func _long(path: PackedVector3Array) -> float:
@@ -191,10 +191,10 @@ static func masonry(tool: SurfaceTool, at: Vector3, size: Vector3, course: float
 				var off := (size.z if turn == 0 else size.x) * .5 - .14
 				var run := -long * .5
 				while run < long * .5 - .02:
-					var wide := minf(rng.randf_range(.42, .86), long * .5 - run)
+					var wide := minf(rng.randf_range(.30, .95), long * .5 - run)
 					if long * .5 - run - wide < .25: wide = long * .5 - run
 					var lean := Basis(Vector3.UP, rng.randfn(0.0, .008)) * Basis(Vector3.RIGHT, rng.randfn(0.0, .006))
-					piece(tool, Transform3D(b * lean, at + b * Vector3(run + wide * .5, (j + .5) * tall, side * (off + rng.randfn(0.0, .008)))), Vector3(wide - .012, tall - .010, .28), .022)
+					piece(tool, Transform3D(b * lean, at + b * Vector3(run + wide * .5, (j + .5) * tall, side * (off + rng.randfn(0.0, .016)))), Vector3(wide - .016, tall - .014, .28), .045)
 					run += wide
 	# Paving on top.
 	var x := -size.x * .5 + .28
@@ -223,8 +223,8 @@ static func _roof(u: float, v: float, rise: float) -> float:
 static func pavilion(world: Node3D, at: Vector3, floor_y: float, half: float, eave: float) -> void:
 	var wood := finish('rough_wood', .55, Color('a5846a'), .9)
 	var boards := finish('weathered_brown_planks', .5, Color('b29a84'), .85)
-	var clay: Material = Fidelity.scan_material('dark_rock', .8, Color('8b8e92'))
-	var stone: Material = Fidelity.scan_material('mossy_rock', .5, Color('b9bab4'))
+	var clay: Material = Fidelity.scan_material('seaside_rock', .8, Color('b9c4d0'))
+	var stone: Material = Fidelity.scan_material('seaside_rock', .5, Color('ffffff'))
 	var y := floor_y - at.y
 	var pose := Transform3D(Basis(), at)
 	var frame := Mesher.surface()
@@ -233,9 +233,7 @@ static func pavilion(world: Node3D, at: Vector3, floor_y: float, half: float, ea
 	for px: float in [-half, half]:
 		for pz: float in [-half, half]:
 			Mesher.lathe(footing, Vector3(px, y - .06, pz), PackedVector2Array([Vector2(.29, 0), Vector2(.28, .10), Vector2(.23, .17), Vector2(.16, .19)]), 24)
-			var shaft := PackedVector2Array()
-			for i in 9: shaft.append(Vector2(.135 + .018 * sin(i / 8.0 * PI * .9) - .012 * i / 8.0, .12 + i / 8.0 * (POST - .12)))
-			Mesher.lathe(frame, Vector3(px, y, pz), shaft, 28)
+			pole(frame, PackedVector3Array([Vector3(px, y + .10, pz), Vector3(px, y + POST, pz)]), .150, .132, int(px * 7.0 + pz * 13.0) + 60, 28, .12)
 			# The bracket under the beams' crossing.
 			for turn in 2:
 				var arm := Basis(Vector3.UP, turn * PI * .5)
@@ -322,7 +320,7 @@ static func pavilion(world: Node3D, at: Vector3, floor_y: float, half: float, ea
 		while i * .235 <= eave:
 			var u := i * .235 / eave
 			var end := b * Vector3(u * eave, base + _roof(u, 1.0, RISE) + .012, eave - .02)
-			Mesher.lathe(clay_tool, end, PackedVector2Array([Vector2(.050, 0), Vector2(.052, .03), Vector2(.044, .042), Vector2(.034, .034), Vector2(.012, .038), Vector2(.001, .038)]), 14, b * Basis(Vector3.RIGHT, PI * .5))
+			Mesher.lathe(clay_tool, end, PackedVector2Array([Vector2(.043, 0), Vector2(.044, .022), Vector2(.038, .030), Vector2(.030, .024), Vector2(.012, .028), Vector2(.001, .028)]), 14, b * Basis(Vector3.RIGHT, PI * .5))
 			i += 1
 		var lip := PackedVector3Array()
 		var hip := []

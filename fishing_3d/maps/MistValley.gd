@@ -153,7 +153,7 @@ func _cascade()->void:
 		foot.append([at,out])
 		var open:=1.0-smoothstep(w*.5-.6,w*.5+1.6,absf(u*reach))
 		var ground:=float(height(at.x+out.x*6.0,at.y+out.y*6.0))
-		high.append(lerpf(clampf(ground+.5,1.2,LEDGE+3.4),LEDGE-.35,open)*lerpf(1.0,.55,smoothstep(.82,1.0,absf(u))))
+		high.append(lerpf(clampf(ground+.5,1.2,LEDGE+3.4),LEDGE-1.5,open)*lerpf(1.0,.55,smoothstep(.82,1.0,absf(u))))
 	var face:MeshInstance3D=BankFace.build(self,'falls','rock',foot,high,4.2,63)
 	face.create_trimesh_collision()
 	var cover=load('res://maps/photoreal/ScanCover.gd')
@@ -223,9 +223,6 @@ func _cascade()->void:
 		st.generate_tangents()
 		var o=draw_mesh(self,st.commit(),Vector3.ZERO,shaded('res://maps/photoreal/Cascade.gdshader',{'drop':LEDGE+1.0,'wide':w,'salt':layer*7.3,'speed':3.2+layer*.5,'cover':1.0-layer*.25}))
 		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var churn:=PlaneMesh.new()
-	churn.size=Vector2(w+2,6)
-	draw_mesh(self,churn,Vector3(x,.03,FALL_Z+6.8),shaded('res://maps/Stream.gdshader',{'speed':.6,'foam':.8,'opacity':.6,'stretch':Vector2(5,2),'body':.2,'fade_y':1.0})).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	load('res://maps/photoreal/MistVolumes.gd').add(self,Vector3(x,2.4,FALL_Z+6.0),Vector3(w+2.0,5.5,7.0),
 		{'density':.16,'scale':.45,'drift':Vector3(.03,.45,.12),'tint':Color('eef4f2'),'pool':.75,'edge':.6,'glow':.6},true)
 
@@ -290,7 +287,6 @@ func spawn_rock():
 		draw_mesh(self,Timber.outcrop(Vector3(3.0,1.2,3.2),11,.74),Vector3(12.3,-.82,-5.0),worn)
 		solid_at(Transform3D(Basis(Vector3.UP,.3),Vector3(14.4,.28,-6.4)),Vector3(4.2,.64,3.6))
 		solid_at(Transform3D(Basis(Vector3.UP,-.2),Vector3(12.5,.18,-5.3)),Vector3(2.4,.4,2.6))
-		prop('fold_chair',Vector3(15.6,.6,-5.4),-.9)
 		prop('tackle_box',Vector3(15.3,.6,-7.4),.4)
 		scenery('fishermans_hat',Vector3(15.4,.6,-7.0),.31,1.2)
 		return
@@ -409,7 +405,7 @@ func pavilion():
 		var blocks:SurfaceTool=Timber.Mesher.surface()
 		Timber.masonry(blocks,c+Vector3(0,-.25,0),Vector3(5,.95,5),.32,91)
 		for i in 3: Timber.masonry(blocks,Vector3(c.x-2.66-i*.34,c.y-.3,c.z),Vector3(.60,1.0-i*.23,1.8),.5,95+i)
-		Timber.put(self,blocks,Fidelity.scan_material('concrete_wall_007',.6,Color('b4b2aa')))
+		Timber.put(self,blocks,Fidelity.scan_material('seaside_rock',.55,Color.WHITE))
 		solid_at(Transform3D(Basis(),c+Vector3(0,.35,0)),Vector3(5,.7,5))
 		for i in 3: solid(Vector3(c.x-2.6-i*.34,c.y+.58-i*.23,c.z),Vector3(.36,.24,1.8))
 	for i in (0 if dress!=null else 1): slab(Transform3D(Basis(),c+Vector3(0,.35,0)),Vector3(5,.7,5),granite)
@@ -473,9 +469,7 @@ func _plain_pavilion(c:Vector3,floor_y:float)->void:
 
 func riverbed():
 	# Pebble bars and mid-stream rocks, then riffles and driftwood downstream.
-	if dress!=null:
-		for z in [34.0,47.0,61.0,76.0]: _riffle(z)
-		return
+	if dress!=null: return # The water's own shader breaks white (_breaks).
 	var stones=[]
 	for i in 2600:
 		var z=_build_randf_range(-32,95)
@@ -710,7 +704,7 @@ func sunk_foot(x:float,z:float)->float:
 func open_gravel(x:float,z:float)->float:
 	var side:=signf(x-cx(z))
 	var bend:=(cx(z+6.0)+cx(z-6.0)-2.0*cx(z))*side
-	return smoothstep(.10,.55,bend)*(1.0-smoothstep(3.0,6.5,float(shore(x,z))+noise.get_noise_2d(x*3.1+60.0,z*3.1)*2.0))
+	return smoothstep(.10,.55,bend)*(1.0-smoothstep(1.6,4.2,float(shore(x,z))+noise.get_noise_2d(x*3.1+60.0,z*3.1)*2.0))
 func yard(x:float,z:float)->float:
 	return maxf(absf(x-TERRACE.x),absf(z-TERRACE.y))-2.6
 func doorway(x:float,z:float,wide:float)->bool:
@@ -807,9 +801,50 @@ func _run_water(m:ShaderMaterial)->void:
 			var across:=clampf(absf(float(i-HALF)-cx(z))/hw(z),0.0,1.4)
 			var v:=way*speed*maxf(.10,1.35*(1.0-across*across*.85))
 			map.set_pixel(i,j,Color(v.x,v.y,0))
+	# Boiling under the fall.
+	for j in range(int(FALL_Z)+HALF+4,int(FALL_Z)+HALF+11):
+		for i in range(roundi(cx(FALL_Z))+HALF-4,roundi(cx(FALL_Z))+HALF+5): map.set_pixel(i,j,Color(0,.9,0))
 	m.set_shader_parameter('run_map',ImageTexture.create_from_image(map))
 	m.set_shader_parameter('run_width',float(ROW))
 	m.set_shader_parameter('running',1.0)
+	m.set_shader_parameter('break_map',ImageTexture.create_from_image(_breaks(map,HALF)))
+
+## White water: a cushion before each stone that breaks the stream, a line off
+## its shoulders and a torn tail; and the boil where the fall lands.
+func _breaks(run:Image,half:int)->Image:
+	const FINE:=4
+	var row:=(half*2+1)*FINE
+	var map:=Image.create_empty(row,row,false,Image.FORMAT_L8)
+	for s:Array in set_boulders():
+		var r:float=s[3]*.62
+		var c:=run.get_pixel(clampi(roundi(s[1])+half,0,half*2),clampi(roundi(s[2])+half,0,half*2))
+		var v:=Vector2(c.r,c.g)
+		var speed:=smoothstep(.14,.85,v.length())
+		if speed<.05: continue
+		var way:=v.normalized()
+		var reach:=int(r*5.5*FINE)
+		var middle:=Vector2i(roundi((s[1]+half+.5)*FINE),roundi((s[2]+half+.5)*FINE))
+		for j in range(-reach,reach+1):
+			for i in range(-reach,reach+1):
+				var q:=middle+Vector2i(i,j)
+				if q.x<0 or q.y<0 or q.x>=row or q.y>=row: continue
+				var off:=Vector2(i,j)/(FINE*r)
+				var a:=off.dot(way)
+				var b:=absf(off.dot(way.orthogonal()))
+				var white:=.85*exp(-pow(a+1.0,2.0)/.10-b*b/.7)
+				if a>-.7:
+					white=maxf(white,.9*exp(-pow(b-1.0-maxf(a,0.0)*.16,2.0)/.045)*exp(-maxf(a,0.0)/1.9))
+					white=maxf(white,.95*smoothstep(.6,1.1,a)*exp(-b*b/.5)*exp(-maxf(a-1.0,0.0)/1.5))
+				white*=speed
+				if white>map.get_pixelv(q).r: map.set_pixelv(q,Color(white,0,0))
+	var foot:=Vector2(cx(FALL_Z),FALL_Z+5.6)
+	for j in range(-6*FINE,9*FINE):
+		for i in range(-7*FINE,7*FINE):
+			var at:=Vector2(i,j)/float(FINE)
+			var q:=Vector2i(roundi((foot.x+half+.5)*FINE)+i,roundi((foot.y+half+.5)*FINE)+j)
+			var white:=exp(-pow(at.x/3.4,4.0)-pow((at.y-1.0)/3.2,2.0))*(.72+.5*noise.get_noise_2d(at.x*9.0,at.y*9.0))
+			if q.x>=0 and q.y>=0 and q.x<row and q.y<row and white>map.get_pixelv(q).r: map.set_pixelv(q,Color(clampf(white,0,1),0,0))
+	return map
 
 func mist():
 	if scanned:
@@ -842,16 +877,43 @@ func _photoreal_mist():
 		# A layer hovering about a metre over the water: mist down on the
 		# surface whitens the transparent water next to the bank, a hard
 		# line along the shore.
-		volumes.add(self, Vector3(cx(z), 2.2, z), Vector3(maxf(hw(z)*2.0+6.0, 14.0), 2.6, 22),
-			{'density': .045, 'scale': .11, 'drift': Vector3(.05, 0, .09), 'pool': .9, 'glow': .45, 'edge': .6})
+		volumes.add(self, Vector3(cx(z), 2.1, z), Vector3(maxf(hw(z)*2.0+4.0, 13.0), 3.6, 24),
+			{'density': .062, 'scale': .16, 'drift': Vector3(.05, .02, .09), 'glow': .40, 'edge': .8, 'ragged': 1.0})
 	for i in 5:
 		var z=-70+i*35
 		volumes.add(self, Vector3(cx(z), 15+i%2*5, z), Vector3(150, 10, 40),
-			{'density': .022, 'scale': .03, 'drift': Vector3(.03, 0, .015), 'tint': Color('dfe5e3'), 'pool': .3, 'edge': .45, 'glow': .6})
+			{'density': .020, 'ragged': .8, 'scale': .05, 'drift': Vector3(.03, 0, .015), 'tint': Color('dfe5e3'), 'pool': .3, 'edge': .45, 'glow': .6})
 
 ## Things that move on their own: leaves off the slopes, dust in the light,
 ## a pair of grey herons working the river and trout rising in the pools.
+## An angle round the water (round_shore) nearest a point.
+func bearing(x:float,z:float)->float:
+	var u:=clampf((z-FALL_Z-7.0)/(92.0-FALL_Z-7.0),0.0,1.0)
+	return PI*(u if x>=cx(z) else 2.0-u)
+
+var living
+func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
+	super.hear(period,weather_id,rod_tip)
+	if living!=null:
+		living.hear(period,weather_id)
+		living.rod_tip=rod_tip
+
+func heard(period:String,weather_id:String)->PackedStringArray:
+	return living.heard(period,weather_id) if living!=null else PackedStringArray()
+
+## Minnows, skaters, darters, frogs and the wood's birds (maps/StreamLife.gd).
+func _wildlife()->void:
+	living=preload('res://maps/StreamLife.gd').new()
+	for z:float in [-15.0,-9.5,-2.0,4.0,12.0,18.5,29.0,40.0]:
+		living.slack.append(Vector2(cx(z)+hw(z)-1.3,z))
+	for z:float in [-12.0,2.0,22.0]: living.slack.append(Vector2(cx(z)-hw(z)+1.5,z))
+	living.hunt=Vector3(cx(-6.0)+3.0,0,-6.0)
+	for a:float in [.55,.62,.70,.80,.95,1.05]: living.perches.append(round_shore(a,.3)+Vector3.UP*.55)
+	for k in 5: living.perches.append(Vector3(cx(BRIDGE_Z)+hw(BRIDGE_Z)-k*2.1,2.03,BRIDGE_Z-.80))
+	living.setup(self)
+
 func life():
+	_wildlife()
 	for side in [-1.0,1.0]:
 		drift('leaves',Vector3(cx(10)+side*(hw(10)+6),3.5,10),Vector3(9,1.5,26),14,{
 			'color_a':Color('6f8a3a'),'color_b':Color('93a04a'),'fall_height':9.0,'fall_speed':.45,'size':.034})
