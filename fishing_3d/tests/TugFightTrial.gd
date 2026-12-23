@@ -213,6 +213,13 @@ func _wheel(up: bool) -> void:
 		root.push_input(e, true)
 
 
+## The same 1/60 s steps, run faster than the clock, for the long waits.
+func _hurry(times: int) -> void:
+	Engine.physics_ticks_per_second = 60 * times
+	Engine.time_scale = times
+	Engine.max_physics_steps_per_frame = 8 * times
+
+
 func _ticks(n: int) -> void:
 	for _i in n:
 		await physics_frame
@@ -231,7 +238,9 @@ func _to_bite(roll: int) -> bool:
 	_tap(KEY_R)
 	await _ticks(39)
 	_key(KEY_W, true)
+	_hurry(6)
 	await _ticks(238)
+	_hurry(1)
 	_key(KEY_W, false)
 	await _ticks(18)
 	_tap(KEY_V)
@@ -296,6 +305,7 @@ func _play(kind: String, index: int, cm: float, fight_seed: int) -> TugFight:
 	var reel := false
 	var lift := false
 	var next_log := 0.0
+	_hurry(6)
 	for _i in 60 * 120:
 		if lake.f.phase != "fight":
 			break
@@ -313,6 +323,7 @@ func _play(kind: String, index: int, cm: float, fight_seed: int) -> TugFight:
 			next_log += 1.0
 			print("TUG_GAME_LOG %s t=%5.1f T=%.2f lim=%.2f line=%5.1f drag=%.1f heat=%.2f st=%.2f in=%s%s" % [
 				kind, f.time, f.tension, f.limit(), f.line, f.drag(), f.heat, f.stamina, "L" if reel else "-", "R" if lift else "-"])
+	_hurry(1)
 	if mask & MOUSE_BUTTON_MASK_LEFT:
 		_button(LEFT, false)
 	if mask & MOUSE_BUTTON_MASK_RIGHT:

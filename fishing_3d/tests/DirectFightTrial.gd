@@ -102,6 +102,13 @@ func _connected() -> bool:
 		"physical tip / mouth / span mismatch")
 
 
+const HURRY := 6
+func _hurry(times: int) -> void:
+	Engine.physics_ticks_per_second = 60 * times
+	Engine.time_scale = times
+	Engine.max_physics_steps_per_frame = 8 * times
+
+
 func _ticks(n: int) -> void:
 	for _i in n:
 		await physics_frame
@@ -131,7 +138,9 @@ func _cast(roll: int, after_shop := false) -> bool:
 	await _ticks(39)
 	var start: Vector3 = lake.p.position
 	_key(KEY_W, true, true)
+	_hurry(HURRY)
 	await _ticks(238)
+	_hurry(1)
 	_key(KEY_W, false, true)
 	await _ticks(18)
 	var end: Vector3 = lake.p.position
@@ -395,9 +404,13 @@ func _hands(after_shop := false) -> bool:
 		if not (await _resume("tank" if code == KEY_T else "pause")):
 			return false
 	_button(LEFT, true)
+	# Winding it all the way in is a long wait with nothing new pressed: the
+	# same 1/60 s steps, run faster than the clock.
+	_hurry(HURRY)
 	for _i in 6000:
 		await physics_frame
 		if lake.f.phase not in ["fight", "land"] or lake.screen != "play": break
+	_hurry(1)
 	_button(LEFT, false)
 	if lake.f.phase == "land":
 		Land.finish(lake.f, lake.p, lake.w)
