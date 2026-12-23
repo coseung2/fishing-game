@@ -8,34 +8,34 @@ const KeyGuide := preload("res://ui/KeyGuide.gd")
 const TABS := [["display", "화면"], ["graphics", "그래픽"], ["sound", "소리"], ["controls", "조작"]]
 const CONFIRM_SECONDS := 10.0
 const DESC := {
-	"preset": "그래픽 항목을 한 번에 정해요. 화면 모드·해상도·수직 동기·프레임 제한·밝기는 그대로 둬요. 높을수록 무거움",
-	"window": "창, 테두리 없는 전체 화면, 전체 화면(독점) 중 골라요. 바꾸면 10초 안에 유지를 눌러야 해요. 가벼움",
-	"size": "창 모드에서 창 크기를 골라요. 모니터에 들어가는 크기만 보여요. 바꾸면 10초 안에 유지를 눌러야 해요. 보통",
-	"monitor": "게임 창을 열 모니터를 골라요. 가벼움",
-	"vsync": "화면 찢어짐을 막아요. 끄면 반응이 조금 빨라져요. 가벼움",
-	"fps": "초당 그릴 최대 프레임을 제한해요. 낮출수록 가벼워요. 보통",
-	"brightness": "화면 전체 밝기를 0.8~1.2배로 맞춰요. 가벼움",
-	"scale": "3D 장면을 그리는 해상도 배율이에요. 100%를 넘으면 슈퍼샘플링이라 더 선명하지만 무거워요. 보통",
-	"upscale": "낮은 해상도로 그린 3D를 키워 화면에 채워요. FSR 2.2는 품질 단계로 배율을 정하고 TAA·MSAA를 꺼요. 보통",
-	"sharp": "FSR 결과의 선명도 조절값이에요. 0에 가까울수록 날카롭고 2에 가까울수록 부드러워요. 가벼움",
-	"aa": "계단 진 테두리를 부드럽게 해요. MSAA 단계가 높거나 TAA를 쓰면 더 무거워요. 보통",
-	"shadows": "그림자 아틀라스 크기와 부드러운 그림자 품질이에요. 높을수록 무거워요. 보통",
-	"ao": "틈새 그늘 (AO)(SSAO·SSIL)로 틈의 그림자와 간접광을 더해요. 맵이 켠 효과만 꺼요. 무거움",
-	"gi": "SDFGI로 간접광을 계산해요. 맵이 켠 경우에만 꺼요. 무거움",
-	"fog": "볼류메트릭 안개로 빛줄기와 공기 원근을 그려요. 맵이 켠 효과만 꺼요. 무거움",
-	"reflections": "수면 거울의 해상도를 골라요. 높을수록 반사가 선명하고 무거워요. 보통",
-	"textures": "기울어진 바닥과 질감에 쓰는 이방성 필터 배율(2·4·8·16배)이에요. 보통",
-	"mips": "먼 질감의 밉맵을 선명하게(-) 또는 부드럽게(+) 그려요. 가벼움",
-	"sound": "게임 소리를 켜거나 꺼요. 기본은 꺼짐이에요. 가벼움",
-	"key_guide": "낚시 중 오른쪽에 지금 쓸 키를 작게 보여 줘요. 가벼움",
+	"preset": "그래픽 항목을 한 번에 정해요. 높을수록 그래픽 카드 부담이 커요. 화면 탭의 설정은 바뀌지 않아요.",
+	"window": "창, 테두리 없는 전체 화면, 전체 화면(독점) 중에서 골라요. 바꾼 뒤 10초 안에 유지를 눌러야 해요.",
+	"size": "창 모드의 창 크기예요. 바꾼 뒤 10초 안에 유지를 눌러야 해요.",
+	"monitor": "게임 창을 열 모니터예요.",
+	"vsync": "화면이 찢어져 보이는 것을 막아요. 끄면 반응이 조금 빨라져요.",
+	"fps": "1초에 그리는 화면 수의 상한이에요. 낮추면 발열과 소음이 줄어요.",
+	"brightness": "화면 전체의 밝기예요.",
+	"scale": "풍경을 그리는 해상도예요. 낮추면 빨라지고, 100%를 넘기면 나뭇잎이 덜 자글거리지만 부담이 크게 늘어요.",
+	"upscale": "낮은 해상도로 그린 풍경을 또렷하게 키워 속도를 높여요. FSR 2.2를 쓰면 MSAA와 TAA는 꺼져요.",
+	"sharp": "FSR로 키운 화면의 선명도예요. 0에 가까울수록 또렷하고 2에 가까울수록 부드러워요.",
+	"aa": "계단처럼 보이는 테두리와 자글거림을 줄여요. MSAA는 배수가 높을수록 부담이 커요.",
+	"shadows": "그림자의 또렷함과 부드러움이에요. 높을수록 부담이 커요.",
+	"ao": "물건 틈과 구석에 지는 옅은 그늘이에요. 끄면 빨라지지만 화면이 밋밋해져요.",
+	"gi": "주변에 부딪혀 돌아오는 빛이에요. 끄면 빨라져요.",
+	"fog": "빛줄기와 물안개예요. 안개가 있는 낚시터에서만 차이가 나요. 끄면 빨라져요.",
+	"reflections": "물에 비친 풍경의 또렷함이에요. 높을수록 부담이 커요.",
+	"textures": "비스듬히 보이는 바닥과 나무판의 또렷함이에요. 부담은 작아요.",
+	"mips": "먼 풍경의 질감이에요. 왼쪽일수록 또렷하지만 자글거리고, 오른쪽일수록 부드러워요.",
+	"sound": "게임 소리예요. 처음에는 꺼져 있어요.",
+	"key_guide": "낚시 중 지금 쓸 수 있는 키를 오른쪽에 작게 보여 줘요.",
 }
 const PRESET_WORDS := {"low": "낮음", "medium": "보통", "high": "높음", "ultra": "최고", "custom": "사용자 지정"}
 const WINDOW_WORDS := {"windowed": "창", "fullscreen": "테두리 없는 전체 화면", "exclusive": "전체 화면(독점)"}
 const VSYNC_WORDS := {"disabled": "끔", "enabled": "켬", "adaptive": "적응형", "mailbox": "메일박스"}
-const UPSCALE_WORDS := {"off": "끔 (바이리니어)", "fsr": "AMD FSR 1.0", "fsr2": "AMD FSR 2.2"}
+const UPSCALE_WORDS := {"off": "끔", "fsr": "AMD FSR 1.0", "fsr2": "AMD FSR 2.2"}
 const AA_WORDS := {"off": "끔", "fxaa": "FXAA", "smaa": "SMAA", "msaa2x": "MSAA 2배", "msaa4x": "MSAA 4배",
 	"msaa8x": "MSAA 8배", "msaa4x_smaa": "MSAA 4배 + SMAA", "taa": "TAA"}
-const SHADOW_WORDS := {"low": "낮음 (2048)", "medium": "보통 (4096)", "high": "높음 (맵 그림자)", "ultra": "최고 (8192)"}
+const SHADOW_WORDS := {"low": "낮음", "medium": "보통", "high": "높음", "ultra": "최고"}
 const MIRROR_WORDS := {"low": "낮음", "medium": "보통", "high": "높음"}
 const TEXTURE_WORDS := {2: "2배", 4: "4배", 8: "8배", 16: "16배"}
 const FSR2_WORDS := {50: "성능 50%", 59: "균형 59%", 67: "품질 67%", 100: "네이티브 AA 100%"}
@@ -369,13 +369,13 @@ func _build_graphics() -> void:
 	if bool(g.want.get("sdfgi", false)):
 		_add_choice("gi", "전역 조명 (SDFGI)", [[true, "켬"], [false, "끔"]],
 			func() -> Variant: return g.gi, _set_graphics.bind("gi"))
-	_add_choice("fog", "볼류메트릭 안개", [[true, "켬"], [false, "끔"]],
+	_add_choice("fog", "입체 안개", [[true, "켬"], [false, "끔"]],
 		func() -> Variant: return g.fog, _set_graphics.bind("fog"))
 	_add_choice("reflections", "수면 반사", _labelled(Graphics.REFLECTIONS, MIRROR_WORDS),
 		func() -> Variant: return g.reflections, _set_graphics.bind("reflections"))
-	_add_choice("textures", "이방성 필터", _labelled(Graphics.TEXTURES, TEXTURE_WORDS),
+	_add_choice("textures", "바닥 질감 (이방성)", _labelled(Graphics.TEXTURES, TEXTURE_WORDS),
 		func() -> Variant: return g.textures, _set_graphics.bind("textures"))
-	_add_bar("mips", "밉맵 선명도", false, -1.0, 0.5, 0.05, "%+.2f",
+	_add_bar("mips", "먼 질감 부드러움", false, -1.0, 0.5, 0.05, "%+.2f",
 		func() -> Variant: return g.mips, _set_graphics.bind("mips"))
 
 

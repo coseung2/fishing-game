@@ -574,7 +574,7 @@ func _process(_dt:float) -> void:
 		var phase:String=game.f.phase
 		# The same through a bite: the screen must not give it away.
 		var calm:bool=phase in ['idle','wait','bite','retrieve','charge','flight']
-		corner.visible=true
+		corner.visible=phase not in ['fight','land']
 		corner.modulate.a=1.0 if phase in ['idle','wait','bite','retrieve'] else .45
 		chip.visible=calm and game.camp.hand>=0
 		hotbar.visible=true
@@ -594,7 +594,7 @@ func _process(_dt:float) -> void:
 				_chip_icon.texture=icon(now[0])
 				chip.accessibility_name='지금 미끼와 채비: '+said
 		_place_lesson(phase)
-	guide.follow(game.screen=='play' and game.prefs.key_guide and game.pointer.mode!='pending' and not (game.f.phase in ['fight','land'] and game.f.tug!=null and not game.f.native_fight()))
+	guide.follow(game.screen=='play' and not game.f.in_hand() and game.prefs.key_guide and game.pointer.mode!='pending' and not (game.f.phase in ['fight','land'] and game.f.tug!=null and not game.f.native_fight()))
 	if _sound_icon!=null:
 		var want:=icon('sound_on' if game.audible else 'sound_off')
 		if _sound_icon.texture!=want: _sound_icon.texture=want

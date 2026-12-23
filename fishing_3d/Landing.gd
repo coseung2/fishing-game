@@ -225,8 +225,12 @@ func _beside_bank(dt:float)->void:
 			var up:=smoothstep(0.0,1.0,f.netted/f.NET_UP_S)
 			# Up out of the water first, and then in.
 			hoop=under_it.lerp(eye.to_global(Vector3(-.10,-.24,-1.18)),smoothstep(.18,1.0,up))+Vector3.UP*.42*sin(PI*up)
-			at=hoop+Vector3.DOWN*lerpf(-.10,.10,smoothstep(0.0,.25,up))
-			turn=Vector3(1.05+.10*sin(t*8.0)*(1.0-up),game.p.rotation.y+.25,.10*sin(t*6.0))
+			# It slides head first to the foot of the bag; a long one's tail
+			# stands out over the rim. Its flank is to the angler.
+			var sunk:=smoothstep(.05,.45,up)
+			var long:=clampf((real_size-.30)/.35,0.0,1.0)
+			turn=Vector3(.30+.10*sin(t*8.0)*(1.0-up),game.p.rotation.y+.12,-lerpf(.18,.62,long)*sunk+.06*sin(t*6.0))
+			at=hoop+Vector3.DOWN*lerpf(-.10,Net.DEEP*lerpf(.66,.36,long),sunk)
 			if up<.5 and randf()<dt*9.0: spray(hoop+Vector3.DOWN*.2,4,.25,false)
 		else: hoop=away_.lerp(under_it,smoothstep(0.0,.75,f.net_in/f.NET_S))
 		var back:=(hand-hoop).normalized()

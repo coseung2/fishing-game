@@ -1242,6 +1242,8 @@ func _pace(dt:float,was:float)->void:
 ## and taken in the hand; one too heavy for that is netted. A fish that kicks
 ## as the net comes goes back out, and has to be wound in again.
 const BANK_M:=2.6
+## Nearer than this many eye heights it would lie under the angler's own arms.
+const IN_SIGHT:=1.9
 const NET_CM:=55.0
 ## Of what the leader holds, how much can be swung through the air: a fish that
 ## throws itself about pulls three times its weight.
@@ -1262,7 +1264,8 @@ func _bank_from(world,player=null)->float:
 	if world==null: return BANK_M
 	var space=player.get_world_3d().direct_space_state if player is Node3D and player.is_inside_tree() else null
 	var way:Vector3=((target-start)*Vector3(1,0,1)).normalized()
-	var far:=BANK_M
+	var nearest:=clampf(start.y*IN_SIGHT,BANK_M,5.0)
+	var far:=nearest
 	# How far the eye must look to see water past the edge of a jetty.
 	var seen:=0.0
 	while far<9.0:
@@ -1270,7 +1273,7 @@ func _bank_from(world,player=null)->float:
 		var over:={}
 		if space!=null: over=space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at.x,start.y+.4,at.z),Vector3(at.x,-.02,at.z)))
 		if not over.is_empty(): seen=far*start.y/maxf(start.y-over.position.y,.4)
-		elif world.height(at.x,at.z)<=-.08 and far>=seen: return far+(0.0 if far==BANK_M else .35)
+		elif world.height(at.x,at.z)<=-.08 and far>=seen: return far+(0.0 if far==nearest else .35)
 		far+=.15
 	return BANK_M
 var bank_away:=Vector3.FORWARD
@@ -1289,6 +1292,9 @@ var _bank_dice:=RandomNumberGenerator.new()
 func needs_net()->bool:
 	var row:Dictionary=catalog[index]
 	return hooked_cm>=NET_CM or float(row.get('grams_per_cm3',0.0))*pow(hooked_cm,3.0)*.001>=NET_SHARE*float(Hooks.LEADER[hook_size])
+
+## In the hand or in the net: nothing is left for the angler to do.
+func in_hand()->bool: return phase=='land' and (reached>=0.0 or netted>=0.0)
 
 func _to_bank(player)->void:
 	var feet:Vector3=player.global_position if player is Node3D and player.is_inside_tree() else start

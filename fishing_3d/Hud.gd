@@ -173,6 +173,7 @@ func _draw():
 		text(at-Vector2(0,5),'%d%%'%roundi(f.power*100),24)
 		text(at+Vector2(0,18),'%.0f m'%f.reach_of(f.power),14)
 		return
+	if f.in_hand(): return
 	if phase=='land' or phase=='fight' and (f.tug==null or f.native_fight()):
 		var view:Vector2=f.strain_view()
 		tension_bar(view.x,view.y,t,lesson,false,100.0)
@@ -342,6 +343,7 @@ func action_cards(bottom:Vector2, left_on:bool, right_on:bool, left_word:String,
 		[Rect2(o+Vector2(BAR_LONG*.5+24,0),Vector2(side,side)),_mouse_right,right_on,right_word]]
 	for spot in spots:
 		var r:Rect2=spot[0]
+		draw_style_box(disc,r)
 		draw_style_box(card_lit if spot[2] else card_box,r)
 		var art:Texture2D=spot[1]
 		if art!=null: draw_texture_rect(art,Rect2(r.position+Vector2((side-60)*.5,10),Vector2(60,60)),false,Color(1,1,1,1 if spot[2] else .62))
