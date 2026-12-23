@@ -135,6 +135,7 @@
     "mirror_width": 1280,
     "water_size": 1120,
     "agx": true,
-    "saturation": 0.98
+    "saturation": 0.98,
+    "night": 3.0
   }
 }

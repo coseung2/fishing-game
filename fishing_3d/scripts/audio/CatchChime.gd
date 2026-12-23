@@ -8,11 +8,14 @@ const RATE := 22050
 const PcmClip := preload("res://scripts/audio/PcmClip.gd")
 const FIRST := &"first"
 const RECORD := &"record"
+## A request done: rung by the bank when the fish comes to hand.
+const REQUEST := &"request"
 ## Note pitches (Hz) and their start times (s): a rising major arpeggio for a
 ## new species, a rising fourth for a personal best.
 const NOTES := {
 	FIRST: [[659.25, 0.0], [830.61, 0.11], [987.77, 0.22]],
 	RECORD: [[783.99, 0.0], [1046.5, 0.12]],
+	REQUEST: [[587.33, 0.0], [880.0, 0.16], [1174.66, 0.32], [880.0, 0.52]],
 }
 ## How long each note rings out, and the clip's length after its last note.
 const RING := 0.55
