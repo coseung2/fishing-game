@@ -140,9 +140,32 @@ func alone(at: String) -> void:
 	next.begin(caught)
 	check(next.settle(caught, kinds) == {"points": 5, "live": 1, "saved": true}, "and the next day pays for the fish")
 	check(next.settle(caught, kinds).points == 0 and Purse.new(gone.path).settle(caught, kinds).points == 0, "once")
-	next.begin({"journal": []})
-	var fresh := {"journal": [{"id": 1, "cm": 10.0, "place": "bag"}]}
-	check(next.settle(fresh, kinds).points == 5, "a history that was cut short goes on from there")
+	# The record is cut short, goes on, and is mended later.
+	var fish: Array = [1, 2, 3, 4, 5].map(func(n: int) -> Dictionary: return {"id": 1, "cm": 10.0, "place": "tank", "appearance_seed": n})
+	next.settle({"journal": fish.slice(0, 4)}, kinds)
+	var had := next.points
+	var short := {"journal": fish.slice(0, 2)}
+	next = Purse.new(gone.path)
+	next.begin(short)
+	check(next.settle(short, kinds).points == 0 and next.points == had, "a record cut short pays nothing")
+	short.journal.append(fish[4])
+	check(next.settle(short, kinds).points == 3, "and goes on from there")
+	next = Purse.new(gone.path)
+	next.begin({"journal": fish})
+	check(next.settle({"journal": fish}, kinds).points == 0, "nor does it pay twice for the fish that come back")
+	# Another save in its place, and two fish that are just alike.
+	var other := {"journal": [{"id": 0, "cm": 50.0, "place": "bag"}, {"id": 0, "cm": 50.0, "place": "bag"}]}
+	next.begin(other)
+	check(next.settle(other, kinds).points == 0, "another angler's fish are not paid for")
+	other.journal.append({"id": 0, "cm": 50.0, "place": "bag"})
+	check(next.settle(other, kinds).points == 16 and next.settle(other, kinds).points == 0, "the next one is, though it is just like them")
+	# The very first fish, and the game is gone before it was paid for.
+	var first := Purse.new(nowhere.path_join("first.json"))
+	first.begin({"journal": []})
+	check(first.ready_for_catch() and FileAccess.file_exists(first.path), "there is a purse before the first fish is written down")
+	first = Purse.new(first.path)
+	first.begin({"journal": [fish[0]]})
+	check(first.settle({"journal": [fish[0]]}, kinds).points == 3, "so that fish is paid for the next day")
 	for left in DirAccess.get_files_at(nowhere): DirAccess.remove_absolute(nowhere.path_join(left))
 	DirAccess.remove_absolute(nowhere)
 
@@ -153,7 +176,7 @@ func alone(at: String) -> void:
 	var hurt := Purse.new(at)
 	check(hurt.locked and hurt.has_hook(7) and hurt.notice != "", "a hurt file: what the copy knows is shown")
 	check(not hurt.earn(10) and hurt.buy_bag("corn") != "" and FileAccess.get_file_as_string(at) == "{not a purse", "and nothing is written over it")
-	for bad: Dictionary in [{"points": -5}, {"points": 1.5}, {"bait": {"gold": 3}}, {"hooks": [7]}, {"hooks": [5, 8]}, {"paid": ["x"]}, {"counted": {"journal": -1}}, {"counted": []}]:
+	for bad: Dictionary in [{"points": -5}, {"points": 1.5}, {"bait": {"gold": 3}}, {"hooks": [7]}, {"hooks": [5, 8]}, {"paid": ["x"]}, {"settled": {"journal": "abc"}}, {"settled": []}]:
 		var data := p._data()
 		data.merge(bad, true)
 		file = FileAccess.open(at, FileAccess.WRITE)

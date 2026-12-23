@@ -34,6 +34,7 @@ const MOST_POINTS := 9999999
 const UNSAVED := "저장하지 못했어요. 저장 공간을 확인해 주세요"
 ## After a failed write, how long to leave the disk alone.
 const RETRY_MS := 5000
+const MARK := 8
 
 var points := 0
 ## bait -> casts left.
@@ -41,10 +42,11 @@ var bait := {}
 var hooks: Array[int] = [Hooks.DEFAULT]
 ## Requests that have been paid for.
 var paid: Array[String] = []
-## Collection of kept fish -> how many of its records have been settled. Those
-## files only ever grow, so the count says which fish are still owed for, also
-## after a write that failed or a game that was closed in between.
-var counted := {}
+## Collection of kept fish -> the marks of those settled, eight letters each in
+## one string. A fish without its mark is still owed for: after a write that
+## failed, or a game closed in between. A record cut short and mended later
+## brings back fish that are marked already.
+var settled := {}
 var notice := ""
 var path := ""
 ## True when the file could not be read: it is left as it is, and nothing new
@@ -115,15 +117,26 @@ func pay_requests(done: PackedStringArray) -> int:
 	return sum if _settled(before) else 0
 
 
-## Starts counting records {collection: rows}. Fish kept before there was a purse
-## are not paid for; a history that was cut short is taken as it is now. Leave
-## out a collection whose file could not be read.
+## Marks the fish kept before there was a purse, which are not paid for. So are
+## those of a history that shares no fish with the one known, as when another
+## save was put in its place. Leave out a collection that could not be read.
 func begin(records: Dictionary) -> void:
 	for kind: String in records:
-		if not counted.has(kind) or int(counted[kind]) > records[kind].size():
-			# With nothing caught yet there is nothing to write down either.
-			_dirty = _dirty or counted.has(kind) or not records[kind].is_empty()
-			counted[kind] = records[kind].size()
+		var marks := _marks(records[kind])
+		if not settled.has(kind): settled[kind] = ""
+		elif settled[kind] == "" or marks.is_empty(): continue
+		else:
+			var known := _known(kind)
+			if Array(marks).any(func(one: String) -> bool: return known.has(one)): continue
+		if marks.is_empty(): continue
+		settled[kind] += "".join(marks)
+		_dirty = true
+
+
+## Sees to it that there is a purse on the disk before the first fish goes into
+## the records; without one the next day would take it for an old fish.
+func ready_for_catch() -> bool:
+	return path.is_empty() or locked or FileAccess.file_exists(path) or _wrote()
 
 
 ## Pays for every fish in the records that has not been paid for, once: points,
@@ -135,20 +148,39 @@ func settle(records: Dictionary, catalog: Array) -> Dictionary:
 	var out := {"points": 0, "live": 0, "saved": true}
 	var changed := false
 	for kind: String in records:
-		var rows: Array = records[kind]
-		if not counted.has(kind): continue
-		for i in range(int(counted[kind]), rows.size()):
-			var rec: Dictionary = rows[i]
+		if not settled.has(kind): continue
+		var known := _known(kind)
+		var marks := _marks(records[kind])
+		for i in marks.size():
+			if known.has(marks[i]): continue
 			changed = true
+			settled[kind] += marks[i]
+			var rec: Dictionary = records[kind][i]
 			if int(rec.id) < 0 or int(rec.id) >= catalog.size(): continue
 			out.points += worth(catalog[int(rec.id)], float(rec.cm), str(rec.place))
 			if rec.place == "bag" and float(rec.cm) <= LIVE_CM and left(Baits.LIVE) < BUCKET:
 				bait[Baits.LIVE] = left(Baits.LIVE) + 1
 				out.live += 1
-		counted[kind] = maxi(int(counted[kind]), rows.size())
 	if not changed: return out
 	points = mini(MOST_POINTS, points + int(out.points))
 	out.saved = _settled(before)
+	return out
+
+
+func _known(kind: String) -> Dictionary:
+	var out := {}
+	for at in range(0, settled[kind].length(), MARK): out[settled[kind].substr(at, MARK)] = true
+	return out
+
+
+## A mark for each fish: what it is, and which of its equals.
+static func _marks(rows: Array) -> PackedStringArray:
+	var out := PackedStringArray()
+	var twins := {}
+	for rec: Dictionary in rows:
+		var what := "%d %.1f %d %d" % [int(rec.id), float(rec.cm), int(rec.get("grams", 0)), int(rec.get("appearance_seed", 0))]
+		twins[what] = int(twins.get(what, 0)) + 1
+		out.append(("%s %d" % [what, twins[what]]).sha256_text().left(MARK))
 	return out
 
 
@@ -210,7 +242,7 @@ func _wrote() -> bool:
 
 func _data() -> Dictionary:
 	return {"version": 1, "points": points, "bait": bait.duplicate(), "hooks": hooks.duplicate(), "paid": paid.duplicate(),
-		"counted": counted.duplicate()}
+		"settled": settled.duplicate()}
 
 
 func _take(from: Dictionary) -> void:
@@ -219,8 +251,7 @@ func _take(from: Dictionary) -> void:
 	for id: String in from.bait: bait[id] = int(from.bait[id])
 	hooks.assign(from.hooks.map(func(size: Variant) -> int: return int(size)))
 	paid.assign(from.paid)
-	counted = {}
-	for kind: String in from.get("counted", {}): counted[kind] = int(from.counted[kind])
+	settled = from.get("settled", {}).duplicate()
 
 
 ## Keeps the change if it could be written, else goes back to how it was.
@@ -264,7 +295,8 @@ static func _read(at: String) -> Dictionary:
 	if not d.hooks.any(func(size: Variant) -> bool: return int(size) == Hooks.DEFAULT): return {}
 	for id: Variant in d.paid:
 		if not (id is String and REQUESTS.has(id)): return {}
-	if not d.get("counted", {}) is Dictionary: return {}
-	for kind: Variant in d.get("counted", {}):
-		if not (kind is String and _whole(d.counted[kind], MOST_POINTS)): return {}
+	if not d.get("settled", {}) is Dictionary: return {}
+	for kind: Variant in d.get("settled", {}):
+		var marks: Variant = d.settled[kind]
+		if not (kind is String and marks is String and marks.length() % MARK == 0): return {}
 	return d
