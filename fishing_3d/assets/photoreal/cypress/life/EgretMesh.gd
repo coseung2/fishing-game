@@ -8,12 +8,15 @@ const SHANK := Color("353d35")
 
 # Add a triangle clockwise as seen from the outside, with continuous loft normals.
 static func tri(st:SurfaceTool, pos:Array, ns:Array, uv:Array, colors:Array, i:int,j:int,k:int) -> void:
-	var face:Vector3=(pos[j]-pos[i]).cross(pos[k]-pos[i])
-	var normal:Vector3=ns[i]+ns[j]+ns[k]
-	var order:=[i,k,j] if face.dot(normal)>0 else [i,j,k]
-	for ix:int in order:
+	for ix:int in [i,j,k]:
 		st.set_color(colors[ix])
 		st.set_normal(ns[ix]); st.set_uv(uv[ix]); st.add_vertex(pos[ix])
+
+# A tightly folded neck can make one diagonal concave against the smooth
+# normal. Change that quad's diagonal, never one triangle's orientation:
+# a flipped triangle leaves three directed edges shared in the same direction.
+static func agrees(pos:Array, n:Array, a:int,b:int,c:int)->bool:
+	return (pos[b]-pos[a]).cross(pos[c]-pos[a]).dot(n[a]+n[b]+n[c])<0.
 
 # A chain of elliptical sections perpendicular to the centreline. Along a
 # wing the fixed cross-axis points to its trailing edge; along the bird, sideways.
@@ -34,8 +37,13 @@ static func tube(st:SurfaceTool, centers:Array, radii:Array, axis:Vector3, color
 	for i in centers.size()-1:
 		for j in sides:
 			var a:=i*sides+j; var b:=i*sides+(j+1)%sides
-			tri(st,pos,normal,uv,paint,a,b,a+sides)
-			tri(st,pos,normal,uv,paint,b,b+sides,a+sides)
+			var c:=a+sides; var d:=b+sides
+			if (not agrees(pos,normal,a,c,b) or not agrees(pos,normal,b,c,d)) and agrees(pos,normal,a,c,d) and agrees(pos,normal,a,d,b):
+				tri(st,pos,normal,uv,paint,a,c,d)
+				tri(st,pos,normal,uv,paint,a,d,b)
+			else:
+				tri(st,pos,normal,uv,paint,a,c,b)
+				tri(st,pos,normal,uv,paint,b,c,d)
 	for end in 2:
 		var i:=0 if end==0 else centers.size()-1
 		var j:=1 if end==0 else i-1
@@ -44,7 +52,7 @@ static func tube(st:SurfaceTool, centers:Array, radii:Array, axis:Vector3, color
 		for k in sides:
 			var v0:Vector3=pos[i*sides+k]; var v1:Vector3=pos[i*sides+(k+1)%sides]
 			tri(st,[centers[i],v0,v1],[n,n,n],[Vector2(.5,.5),Vector2.ZERO,Vector2.ONE],
-				[paint[i*sides],paint[i*sides+k],paint[i*sides+(k+1)%sides]],0,1,2)
+				[paint[i*sides],paint[i*sides+k],paint[i*sides+(k+1)%sides]],0,1 if end==0 else 2,2 if end==0 else 1)
 
 static func make() -> ArrayMesh:
 	var s:=SurfaceTool.new()

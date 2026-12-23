@@ -11,6 +11,23 @@ func ck(v:bool, reason:String) -> void:
 	if v: passed+=1
 	else: failed+=1; printerr("CYPRESS_NATURE_FAIL: ",reason)
 
+# Each anatomical loft is a closed shell. Foot and toes correctly *touch*;
+# joining all shells by rounded world-space vertex would conflate four edges.
+func loft_topology(v:PackedVector3Array,ids:PackedInt32Array,span:int,count:int)->Vector3:
+	var edges:={}; var volume:=0.
+	for i in range(span,span+count*3,3):
+		var a:=v[ids[i]];var b:=v[ids[i+1]];var c:=v[ids[i+2]]
+		volume-=a.dot(b.cross(c))/6.0 # Godot: clockwise seen from outside
+		for pair:Array in [[a,b],[b,c],[c,a]]:
+			var x:String=str(Vector3i((pair[0]*1e6).round()));var y:String=str(Vector3i((pair[1]*1e6).round()))
+			var key:=(x+"/"+y) if x<y else (y+"/"+x);var record:Vector2i=edges.get(key,Vector2i.ZERO)
+			record.x+=1;record.y+=1 if x<y else -1;edges[key]=record
+	var open:=0;var disagreed:=0
+	for edge:Vector2i in edges.values():
+		if edge.x!=2:open+=1
+		if edge.y!=0:disagreed+=1
+	return Vector3(open,disagreed,volume)
+
 func run() -> void:
 	var w:=Cypress.new()
 	w.scanned=true
@@ -43,6 +60,20 @@ func run() -> void:
 		var cross:Vector3=(v[b]-v[a]).cross(v[c]-v[a])
 		if cross.length_squared()<1e-16: deg+=1
 		if cross.dot(n[a]+n[b]+n[c])>1e-8:reversed+=1
+	var counts:=[120,96,72,48]
+	for side in 2:
+		counts.append(100)
+		for finger in 7:counts.append(36)
+		counts.append(36)
+		for toe in 3:counts.append(16)
+	var at:=0;var bad_edges:=0;var nonpositive:=0;var volume_m3:=0.
+	for tris:int in counts:
+		var result:=loft_topology(v,ids,at,tris)
+		bad_edges+=int(result.x+result.y)
+		if result.z<=0:nonpositive+=1
+		volume_m3+=result.z;at+=tris*3
+	ck(at==ids.size() and bad_edges==0 and nonpositive==0,"all 28 anatomical lofts closed, counter-directed shared edges, positive individual volumes")
+	print("CYPRESS_EGRET_TOPOLOGY parts=",counts.size()," triangles=",at/3," bad_edges=",bad_edges," nonpositive=",nonpositive," total_m3=",volume_m3)
 	var box:=body.get_aabb()
 	ck(ids.size()>1500 and deg==0 and reversed==0,"3D egret zero degenerate/inward triangles %d/%d"%[deg,reversed])
 	ck(box.size.x>1.38 and box.size.x<1.46 and box.size.y>.14 and box.size.z>1.02 and box.size.z<1.10,"metric 3D silhouette")
