@@ -222,9 +222,9 @@ func _cascade()->void:
 		st.index()
 		st.generate_normals()
 		st.generate_tangents()
-		var o=draw_mesh(self,st.commit(),Vector3.ZERO,shaded('res://maps/photoreal/Cascade.gdshader',{'drop':LEDGE+1.0,'wide':w,'salt':layer*7.3,'speed':3.2+layer*.5,'cover':1.0-layer*.25}))
+		var o=draw_mesh(self,st.commit(),Vector3.ZERO,shaded('res://maps/photoreal/Cascade.gdshader',{'drop':LEDGE+1.0,'wide':w,'salt':layer*23.7,'speed':3.2+layer*.5,'cover':1.0-layer*.25}))
 		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	load('res://maps/photoreal/MistVolumes.gd').add(self,Vector3(x,2.4,FALL_Z+6.0),Vector3(w+3.5,5.0,7.0),
+	load('res://maps/photoreal/MistVolumes.gd').add(self,Vector3(x,2.2,FALL_Z+4.8),Vector3(w+3.5,5.0,7.0),
 		{'density':.30,'scale':.45,'drift':Vector3(.03,.45,.12),'tint':Color('eef4f2'),'pool':.75,'edge':.6,'glow':.6},true)
 
 func falls():
@@ -824,7 +824,7 @@ func _run_water(m:ShaderMaterial)->void:
 			var v:=way*speed*maxf(.10,1.35*(1.0-across*across*.85))
 			map.set_pixel(i,j,Color(v.x,v.y,0))
 	# Boiling under the fall.
-	for j in range(int(FALL_Z)+HALF+4,int(FALL_Z)+HALF+11):
+	for j in range(int(FALL_Z)+HALF+2,int(FALL_Z)+HALF+10):
 		for i in range(roundi(cx(FALL_Z))+HALF-4,roundi(cx(FALL_Z))+HALF+5): map.set_pixel(i,j,Color(0,.9,0))
 	m.set_shader_parameter('run_map',ImageTexture.create_from_image(map))
 	m.set_shader_parameter('run_width',float(ROW))
@@ -859,12 +859,13 @@ func _breaks(run:Image,half:int)->Image:
 					white=maxf(white,.95*smoothstep(.6,1.1,a)*exp(-b*b/.5)*exp(-maxf(a-1.0,0.0)/1.5))
 				white*=speed
 				if white>map.get_pixelv(q).r: map.set_pixelv(q,Color(white,0,0))
-	var foot:=Vector2(cx(FALL_Z),FALL_Z+5.6)
+	# The water comes down some 3.4 m out from FALL_Z: whitest there.
+	var foot:=Vector2(cx(FALL_Z),FALL_Z+3.6)
 	for j in range(-6*FINE,9*FINE):
 		for i in range(-7*FINE,7*FINE):
 			var at:=Vector2(i,j)/float(FINE)
 			var q:=Vector2i(roundi((foot.x+half+.5)*FINE)+i,roundi((foot.y+half+.5)*FINE)+j)
-			var white:=exp(-pow(at.x/3.4,4.0)-pow((at.y-1.0)/3.2,2.0))*(.72+.5*noise.get_noise_2d(at.x*9.0,at.y*9.0))
+			var white:=exp(-pow(at.x/3.4,4.0)-pow((at.y-.3)/(1.9 if at.y<.3 else 3.6),2.0))*(.95+.5*noise.get_noise_2d(at.x*9.0,at.y*9.0))
 			if q.x>=0 and q.y>=0 and q.x<row and q.y<row and white>map.get_pixelv(q).r: map.set_pixelv(q,Color(clampf(white,0,1),0,0))
 	return map
 
