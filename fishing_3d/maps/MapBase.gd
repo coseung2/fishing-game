@@ -1398,6 +1398,8 @@ func flag(pos:Vector3,angle:float,size:Vector2,a:Color,b:=Color.WHITE,stripes:=0
 ## surface or leaps out, leaving spreading rings.
 var rise_spots:PackedVector3Array=PackedVector3Array()
 var rise_every:=8.0
+## How long between rises at this hour, against that (Feeding.rise_share).
+var rise_share:=1.0
 var jump_share:=.35
 var fish_tint:=Color('5d6458')
 var _rings=[]
@@ -1492,7 +1494,7 @@ func _rise(dt:float):
 	_next_rise-=dt
 	if _next_rise>0: return
 	# Poisson timing: exponential gaps around rise_every seconds.
-	_next_rise=-log(maxf(.001,motion_rng.randf()))*rise_every+.8
+	_next_rise=-log(maxf(.001,motion_rng.randf()))*rise_every*rise_share+.8
 	var cam=get_viewport().get_camera_3d() if is_inside_tree() else null
 	var eye:Vector3=cam.global_position if cam else Vector3.ZERO
 	var fwd:Vector3=-cam.global_basis.z if cam else Vector3.FORWARD

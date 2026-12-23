@@ -132,6 +132,8 @@ var clock=GameClock.new()
 var weather=Weathers.new()
 const ExtendedCollectionStore=preload('res://scripts/save/ExtendedCollectionStore.gd')
 const SizeClass=preload('res://scripts/data/SizeClass.gd')
+const Protected=preload('res://scripts/data/Protected.gd')
+const Feeding=preload('res://scripts/fishing/Feeding.gd')
 const SanbitCatchProfile=preload('res://scripts/data/SanbitCatchProfile.gd')
 var journal
 var save_path=SAVE
@@ -473,6 +475,7 @@ func _ring_catch_news(kind: StringName) -> void:
 	if audible and chime.stream!=null: chime.play()
 func decide(place):
 	if screen!='result' or pending.is_empty() or card.confirming_unrecorded or place not in ['bag','tank','release']: return
+	if place!='release' and Protected.is_kind(f.catalog[int(pending.id)]): return
 	if ExtendedCollectionStore.is_extended(int(pending.id)):
 		_decide_extended(place)
 		return
@@ -1653,6 +1656,7 @@ func _physics_process(dt):
 	_tend_schools(dt)
 	_tend_door_chime(dt)
 	w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
+	w.set('rise_share',Feeding.rise_share(map_id,clock.period()))
 	w.hear(clock.period(),weather.current,gear.tip.global_position if f.phase in ['idle','wait','bite'] and not f.held else Vector3.INF)
 	if audible:
 		var land=smoothstep(-1.0,8.0,w.shore(p.position.x,p.position.z))

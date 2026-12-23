@@ -353,6 +353,11 @@ var lies := []
 ## By lie: how fresh it is, 0 to 1, and when that was so (ms).
 var _fresh := []
 const RESTS := 240.0
+## Behind a stone and under a bank lives one fish that suffers no other. With it
+## caught the lie is empty, until another moves in.
+const HOMES := ['boulder', 'undercut']
+const MOVES_IN := 360.0
+const TAKEN := {'deep': .6, 'riffle': .35}
 
 func _set_lies() -> void:
 	for s: Array in stones_in:
@@ -374,7 +379,7 @@ func _lie_outside(share: float, worth: float, kind: String) -> void:
 	lies.append([at.x, at.y, 2.8, worth, kind])
 
 func freshness(i: int) -> float:
-	return minf(1.0, _fresh[i][0] + (Time.get_ticks_msec() - _fresh[i][1]) / 1000.0 / RESTS)
+	return minf(1.0, _fresh[i][0] + (Time.get_ticks_msec() - _fresh[i][1]) / 1000.0 / (MOVES_IN if lies[i][4] in HOMES else RESTS))
 
 ## How likely a fish is to be near a point and willing, about 0 to 1.3.
 func lie_at(x: float, z: float) -> float:
@@ -387,6 +392,11 @@ func lie_at(x: float, z: float) -> float:
 func disturb(x: float, z: float, how_much: float) -> void:
 	for i in lies.size():
 		if Vector2(lies[i][0] - x, lies[i][1] - z).length() < lies[i][2] * 1.6: _fresh[i] = [maxf(0.0, freshness(i) - how_much), Time.get_ticks_msec()]
+
+## A fish has been hooked there.
+func taken(x: float, z: float) -> void:
+	for i in lies.size():
+		if Vector2(lies[i][0] - x, lies[i][1] - z).length() < lies[i][2] * 1.6: _fresh[i] = [maxf(0.0, freshness(i) - TAKEN.get(lies[i][4], 1.0)), Time.get_ticks_msec()]
 
 ## Feet on the bank: running by, or wading close, puts them down.
 func tread(at: Vector3, speed: float, dt: float) -> void:

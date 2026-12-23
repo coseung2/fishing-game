@@ -23,17 +23,17 @@ const TIDES := ["low", "flood", "high", "ebb"]
 ## }
 const STYLES := {
 	"mist_valley": {
-		"title": "계곡 소 낚시",
-		"tip": "깊어지는 소 가장자리에 찌를 깊게 맞추면 산천어와 열목어, 꺽지가 잘 물어요",
+		"title": "솟는 산천어 낚시",
+		"tip": "해 질 녘과 새벽에 날벌레를 먹으려고 물고기가 솟아요. 솟은 자리에 얕은 찌를 바로 얹으면 산천어가 물어요. 깊은 소의 중층에는 꺽지가 있어요",
 		"rules": [
 			{"columns": ["mid"], "spots": ["dropoff", "deep"],
-				"species": {"sancheoneo": 2.0, "yeolmogeo": 2.0, "kkeokji": 1.6},
-				"hint": "산천어와 열목어가 잘 물어요"},
+				"species": {"kkeokji": 1.8},
+				"hint": "꺽지가 잘 물어요"},
 		],
 	},
 	"solgae_bend": {
 		"title": "굽이 따라 루어낚시",
-		"tip": "여울을 건너 굽이마다 들러 보세요. 바위 뒤와 파인 둑 밑으로 루어를 감아 지나면 꺽지와 쏘가리가 덮쳐요",
+		"tip": "바위마다 임자가 하나예요. 낚고 나면 비니 다음 바위로 걸어가요. 낮에는 바위 뒤 꺽지와 둑 밑 쏘가리를, 밤에는 여울로 나온 쏘가리를 루어로 노려요",
 		"rules": [
 			{"columns": ["mid"], "spots": ["boulder"], "times": ["day", "dawn", "dusk"],
 				"species": {"kkeokji": 2.6, "mandarin_fish": 1.6, "eolrukdongsari": 1.5},
@@ -44,6 +44,12 @@ const STYLES := {
 			{"columns": ["mid"], "spots": ["riffle"], "times": ["day", "dawn", "dusk"],
 				"species": {"pale_chub": 3.0},
 				"hint": "피라미가 떼로 쫓아와요"},
+			{"columns": ["mid"], "spots": ["riffle"], "times": ["night"],
+				"species": {"mandarin_fish": 3.2},
+				"hint": "쏘가리가 여울로 사냥을 나왔어요"},
+			{"columns": ["mid"], "spots": ["undercut", "deep"], "times": ["night"],
+				"species": {"mandarin_fish": 2.2},
+				"hint": "쏘가리가 노리는 자리예요"},
 			{"columns": ["bottom"], "spots": ["dropoff", "deep", "undercut"],
 				"species": {"mid_latitude_carp": 1.6, "mid_latitude_catfish": 1.8},
 				"hint": "잉어와 메기가 잘 물어요"},

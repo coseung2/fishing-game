@@ -775,7 +775,7 @@ func _work_lure(dt:float,player,world)->bool:
 		return false
 	index=drawn
 	target=Vector3(bob.x,0,bob.z)
-	if world.has_method('disturb'): world.disturb(bob.x,bob.z,.35)
+	if world.has_method('taken'): world.taken(bob.x,bob.z)
 	return true
 
 # Compare the same hook and rod shape under two camera transforms. The tip

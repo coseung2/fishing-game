@@ -79,3 +79,12 @@ static func lure_hour(species_id: String, time: String) -> float:
 		return 1.0
 	var table: Dictionary = LURE_NIGHT if species_id in GROUPS.night.species else LURE_REST
 	return float(table.get(time, 1.0))
+
+
+## How long the water waits between rises, against the place's own pace: in the
+## mountain stream the flies hatch as the sun goes down, and before it is up.
+const RISES := {"mist_valley": {"dusk": .33, "dawn": .55, "day": 1.35, "night": 3.5}}
+
+
+static func rise_share(place: String, period: String) -> float:
+	return float(RISES.get(place, {}).get(period, 1.0))
