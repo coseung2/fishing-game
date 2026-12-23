@@ -6,6 +6,10 @@ Writes <name>.glb (body, eyes, fins, bones, Swim and Hover), <name>_body.webp,
 <name>_normal.webp and <name>_fins.webp. The spec measures the photo in pixels
 after scaling it to photo_width and turning the head to the right. The result is
 one unit long, head toward +X, centred on x = 0.
+
+With "-" for the photo only the .glb is made, from the spec and the size of the
+fin sheet already in the output folder: for a changed outline, mouth or gill
+cover when the photograph is gone (skinmap.py works on the skin itself).
 """
 import json
 import math
@@ -20,7 +24,9 @@ from mathutils import Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fin_tone import lift
 
-spec_path, photo, out = [Path(p).resolve() for p in sys.argv[sys.argv.index("--") + 1:]]
+spec_path, photo, out = sys.argv[sys.argv.index("--") + 1:]
+SKIN = photo != "-"  # Is there a photograph to paint from?
+spec_path, photo, out = [Path(p).resolve() for p in (spec_path, photo, out)]
 spec = json.loads(spec_path.read_text(encoding="utf-8"))
 name = spec["name"]
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -48,72 +54,73 @@ def inside(poly, xx, yy):
     return hit
 
 
-img = bpy.data.images.load(str(photo))
-if "crop" in spec:
-    w, h = img.size
-    left, upper, right, lower = spec["crop"]
-    part = np.array(img.pixels[:], np.float32).reshape(h, w, -1)[::-1]
-    part = part[int(upper * h):int(lower * h), int(left * w):int(right * w)][::-1]
-    img = bpy.data.images.new("crop", part.shape[1], part.shape[0])
-    img.pixels.foreach_set(part.astype(np.float32).ravel())
 W = spec["photo_width"]
-H = round(img.size[1] * W / img.size[0])
-img.scale(W, H)
-raw = np.array(img.pixels[:], np.float32).reshape(H, W, img.channels)[::-1].copy()
-if spec["flip"]:
-    raw = raw[:, ::-1].copy()
-rgb = raw[..., :3].copy()
-yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
 at = lambda key, x: np.interp(x, *np.array(spec[key], float).T)
 tail_x = min(p[0] for f in spec["fins"].values() for p in f["polygon"])
 nose_x = spec["top"][-1][0]
+if SKIN:
+    img = bpy.data.images.load(str(photo))
+    if "crop" in spec:
+        w, h = img.size
+        left, upper, right, lower = spec["crop"]
+        part = np.array(img.pixels[:], np.float32).reshape(h, w, -1)[::-1]
+        part = part[int(upper * h):int(lower * h), int(left * w):int(right * w)][::-1]
+        img = bpy.data.images.new("crop", part.shape[1], part.shape[0])
+        img.pixels.foreach_set(part.astype(np.float32).ravel())
+    H = round(img.size[1] * W / img.size[0])
+    img.scale(W, H)
+    raw = np.array(img.pixels[:], np.float32).reshape(H, W, img.channels)[::-1].copy()
+    if spec["flip"]:
+        raw = raw[:, ::-1].copy()
+    rgb = raw[..., :3].copy()
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
 
-# Fins: keep what differs from the backdrop, inside each measured region.
-if spec.get("cutout"):
-    differs = raw[..., 3].copy()
-    # An open jaw shows the dark of the mouth, not the removed backdrop.
-    rgb = rgb * differs[..., None] + np.array([.13, .07, .06], np.float32) * (1 - differs[..., None])
-else:
-    background = np.array(spec["background"], np.float32)
-    differs = np.clip((np.abs(rgb - background).max(2) - .10) / .16, 0, 1)
-    closed = 1 - blur(np.clip(1 - blur(differs, 3) * 1.6, 0, 1), 2)
-    differs = np.maximum(differs, np.clip(closed * 1.4 - .4, 0, 1))
-alpha = np.zeros((H, W), np.float32)
-whole = np.ones((H, W), np.float32)
-if spec.get("cutout"):  # Solid closes thin membrane; it must not paint the empty backdrop.
-    closed = 1 - blur(np.clip(1 - blur(differs, 3) * 1.6, 0, 1), 2)
-    whole = np.maximum(np.clip(differs * 3, 0, 1), np.clip(closed * 1.4 - .4, 0, 1))
-for fin in spec["fins"].values():
-    area = blur(inside(fin["polygon"], xx, yy).astype(np.float32), 1)
-    alpha = np.maximum(alpha, area * (whole if fin.get("solid") else differs))
-solid = ((alpha > .85) & ((differs > .85) | (not spec.get("cutout")))).astype(np.float32)
-fin_rgb, weight = rgb * solid[..., None], solid
-for r in (2, 5, 14, 40):
-    b, w = blur(fin_rgb, r), blur(weight, r)
-    gap = (weight < .5) & (w > 1e-3)
-    fin_rgb[gap] = b[gap] / w[gap, None]
-    weight = np.where(gap, 1, weight)
+    # Fins: keep what differs from the backdrop, inside each measured region.
+    if spec.get("cutout"):
+        differs = raw[..., 3].copy()
+        # An open jaw shows the dark of the mouth, not the removed backdrop.
+        rgb = rgb * differs[..., None] + np.array([.13, .07, .06], np.float32) * (1 - differs[..., None])
+    else:
+        background = np.array(spec["background"], np.float32)
+        differs = np.clip((np.abs(rgb - background).max(2) - .10) / .16, 0, 1)
+        closed = 1 - blur(np.clip(1 - blur(differs, 3) * 1.6, 0, 1), 2)
+        differs = np.maximum(differs, np.clip(closed * 1.4 - .4, 0, 1))
+    alpha = np.zeros((H, W), np.float32)
+    whole = np.ones((H, W), np.float32)
+    if spec.get("cutout"):  # Solid closes thin membrane; it must not paint the empty backdrop.
+        closed = 1 - blur(np.clip(1 - blur(differs, 3) * 1.6, 0, 1), 2)
+        whole = np.maximum(np.clip(differs * 3, 0, 1), np.clip(closed * 1.4 - .4, 0, 1))
+    for fin in spec["fins"].values():
+        area = blur(inside(fin["polygon"], xx, yy).astype(np.float32), 1)
+        alpha = np.maximum(alpha, area * (whole if fin.get("solid") else differs))
+    solid = ((alpha > .85) & ((differs > .85) | (not spec.get("cutout")))).astype(np.float32)
+    fin_rgb, weight = rgb * solid[..., None], solid
+    for r in (2, 5, 14, 40):
+        b, w = blur(fin_rgb, r), blur(weight, r)
+        gap = (weight < .5) & (w > 1e-3)
+        fin_rgb[gap] = b[gap] / w[gap, None]
+        weight = np.where(gap, 1, weight)
 
-# Body: paint the near pectoral out with neighbouring scales.
-body = rgb.copy()
-for patch in spec.get("clone", []):
-    dx, dy = patch["offset"]
-    mask = blur(inside(patch["polygon"], xx, yy).astype(np.float32), 5)[..., None]
-    src = body[np.clip(yy + dy, 0, H - 1).astype(int), np.clip(xx + dx, 0, W - 1).astype(int)]
-    body = body * (1 - mask) + src * mask
+    # Body: paint the near pectoral out with neighbouring scales.
+    body = rgb.copy()
+    for patch in spec.get("clone", []):
+        dx, dy = patch["offset"]
+        mask = blur(inside(patch["polygon"], xx, yy).astype(np.float32), 5)[..., None]
+        src = body[np.clip(yy + dy, 0, H - 1).astype(int), np.clip(xx + dx, 0, W - 1).astype(int)]
+        body = body * (1 - mask) + src * mask
 
-# Let the skin colour run past the outline, so no backdrop or fin tints the rim.
-outside = (yy < at("top", xx[0]) + 5) | (yy > at("bottom", xx[0]) - 5)
-outside |= (xx < spec["top"][0][0] + 5) | (xx > spec["top"][-1][0] - 4)
-if spec.get("cutout"):
-    outside |= (raw[..., 3] < .6) & (xx < spec["scales_end"])
-body[outside] = np.nan
-for r in (3, 9, 27):
-    known = ~np.isnan(body[..., 0])
-    spread = blur(np.nan_to_num(body), r) / np.maximum(blur(known.astype(np.float32), r), 1e-6)[..., None]
-    reach = blur(known.astype(np.float32), r) > 1e-3
-    body = np.where((~known & reach)[..., None], spread, body)
-body = np.nan_to_num(body, nan=.2).astype(np.float32)
+    # Let the skin colour run past the outline, so no backdrop or fin tints the rim.
+    outside = (yy < at("top", xx[0]) + 5) | (yy > at("bottom", xx[0]) - 5)
+    outside |= (xx < spec["top"][0][0] + 5) | (xx > spec["top"][-1][0] - 4)
+    if spec.get("cutout"):
+        outside |= (raw[..., 3] < .6) & (xx < spec["scales_end"])
+    body[outside] = np.nan
+    for r in (3, 9, 27):
+        known = ~np.isnan(body[..., 0])
+        spread = blur(np.nan_to_num(body), r) / np.maximum(blur(known.astype(np.float32), r), 1e-6)[..., None]
+        reach = blur(known.astype(np.float32), r) > 1e-3
+        body = np.where((~known & reach)[..., None], spread, body)
+    body = np.nan_to_num(body, nan=.2).astype(np.float32)
 
 
 def to_mouth(px, py):
@@ -155,68 +162,74 @@ def around(px):
     return np.concatenate([[0], np.cumsum(np.hypot(np.diff(py), np.diff(reach)))]), py, reach
 
 
-# Paint the whole skin, back midline to belly midline. The photograph covers
-# the flank. Where the surface turns away from the camera, carry the scale
-# pattern on at true size over the flank's own edge colour.
-TW, TH = 1536, 768
-smooth = blur(body, 16)
-detail = body / np.maximum(smooth, .03)
-grain = body - blur(body, 2)
-skin = np.zeros((TH, TW, 3), np.float32)
-look = lambda a, x, y: a[np.clip(np.rint(y), 0, H - 1).astype(int), np.clip(np.rint(x), 0, W - 1).astype(int)]
-head_from = spec["scales_end"]
-for col in range(TW):
-    px = x_at((col + .5) / TW)
-    arc, py, reach = around(px)
-    s = (np.arange(TH) + .5) / TH * arc[-1]
-    y = np.interp(s, arc, py)
-    facing = np.abs(np.gradient(y, s))  # 1 on the flank, 0 on back and belly
-    seen = np.where(facing > .62)[0]
-    scale = np.clip((head_from - px) / 60, 0, 1)
-    if len(seen) < 8:
-        seen = np.array([TH // 2 - 1, TH // 2])
-    first, last = s[seen[0]], s[seen[-1]]
-    inner = np.clip(s, first, last)
-    folded = np.where(s < first, 2 * first - s, np.where(s > last, 2 * last - s, s))
-    folded = np.clip(folded, first, last)
-    y_rim, y_fold = np.interp(inner, s, y), np.interp(folded, s, y)
-    xs = np.full(TH, px)
-    base = look(smooth, xs, np.clip(y_rim, at("top", px) + 20, max(at("top", px) + 20, at("bottom", px) - 20)))
-    carried = base * (1 + (look(detail, xs, y_fold) - 1) * scale) + look(grain, np.full(TH, spec["plain_skin"][0]) + s % 60, spec["plain_skin"][1] + (col * .7 + s * .3) % 60) * (1 - scale)
-    edge = np.minimum(s - first, last - s) / max(14.0, .10 * arc[-1])
-    flank = np.clip(edge, 0, 1)[:, None]
-    flank = flank * flank * (3 - 2 * flank)
-    colour = look(body, xs, y) * flank + carried * (1 - flank)
-    gape = to_mouth(xs, y)[:, None]
-    lips = np.exp(-(gape / 13) ** 4) * spec.get("lip_strength", .45)
-    colour = colour * (1 - lips) + np.array(spec["lip_colour"]) * lips
-    skin[:, col] = colour * (1 - .85 * np.exp(-(gape / 3.6) ** 2))
-skin = np.clip(skin, 0, 1)
+if SKIN:
+    # Paint the whole skin, back midline to belly midline. The photograph covers
+    # the flank. Where the surface turns away from the camera, carry the scale
+    # pattern on at true size over the flank's own edge colour.
+    TW, TH = 1536, 768
+    smooth = blur(body, 16)
+    detail = body / np.maximum(smooth, .03)
+    grain = body - blur(body, 2)
+    skin = np.zeros((TH, TW, 3), np.float32)
+    look = lambda a, x, y: a[np.clip(np.rint(y), 0, H - 1).astype(int), np.clip(np.rint(x), 0, W - 1).astype(int)]
+    head_from = spec["scales_end"]
+    for col in range(TW):
+        px = x_at((col + .5) / TW)
+        arc, py, reach = around(px)
+        s = (np.arange(TH) + .5) / TH * arc[-1]
+        y = np.interp(s, arc, py)
+        facing = np.abs(np.gradient(y, s))  # 1 on the flank, 0 on back and belly
+        seen = np.where(facing > .62)[0]
+        scale = np.clip((head_from - px) / 60, 0, 1)
+        if len(seen) < 8:
+            seen = np.array([TH // 2 - 1, TH // 2])
+        first, last = s[seen[0]], s[seen[-1]]
+        inner = np.clip(s, first, last)
+        folded = np.where(s < first, 2 * first - s, np.where(s > last, 2 * last - s, s))
+        folded = np.clip(folded, first, last)
+        y_rim, y_fold = np.interp(inner, s, y), np.interp(folded, s, y)
+        xs = np.full(TH, px)
+        base = look(smooth, xs, np.clip(y_rim, at("top", px) + 20, max(at("top", px) + 20, at("bottom", px) - 20)))
+        carried = base * (1 + (look(detail, xs, y_fold) - 1) * scale) + look(grain, np.full(TH, spec["plain_skin"][0]) + s % 60, spec["plain_skin"][1] + (col * .7 + s * .3) % 60) * (1 - scale)
+        edge = np.minimum(s - first, last - s) / max(14.0, .10 * arc[-1])
+        flank = np.clip(edge, 0, 1)[:, None]
+        flank = flank * flank * (3 - 2 * flank)
+        colour = look(body, xs, y) * flank + carried * (1 - flank)
+        gape = to_mouth(xs, y)[:, None]
+        lips = np.exp(-(gape / 13) ** 4) * spec.get("lip_strength", .45)
+        colour = colour * (1 - lips) + np.array(spec["lip_colour"]) * lips
+        skin[:, col] = colour * (1 - .85 * np.exp(-(gape / 3.6) ** 2))
+    skin = np.clip(skin, 0, 1)
 
-grey = skin @ np.array([.3, .59, .11], np.float32)
-relief = blur(grey, 1) - blur(grey, 10)
-gx, gy = np.gradient(relief, axis=1), np.gradient(relief, axis=0)
-normal = np.dstack([-gx * 6, gy * 6, np.ones_like(gx)])
-normal /= np.linalg.norm(normal, axis=2, keepdims=True)
+    grey = skin @ np.array([.3, .59, .11], np.float32)
+    relief = blur(grey, 1) - blur(grey, 10)
+    gx, gy = np.gradient(relief, axis=1), np.gradient(relief, axis=0)
+    normal = np.dstack([-gx * 6, gy * 6, np.ones_like(gx)])
+    normal /= np.linalg.norm(normal, axis=2, keepdims=True)
 
-# A fin that was wet and black in the photograph (fin_tone.py).
-for fin in spec["fins"].values():
-    if "tone" in fin:
-        fin_rgb = lift(fin_rgb, blur(inside(fin["polygon"], xx, yy).astype(np.float32), 1), fin["tone"])
+    # A fin that was wet and black in the photograph (fin_tone.py).
+    for fin in spec["fins"].values():
+        if "tone" in fin:
+            fin_rgb = lift(fin_rgb, blur(inside(fin["polygon"], xx, yy).astype(np.float32), 1), fin["tone"])
 
-# The eyes borrow a corner of the fin sheet, at their own place in the photo.
-ex, ey = spec["eye"]["at"]
-disc = np.hypot(xx - ex, yy - ey) < spec["eye"]["radius"] + 6
-alpha[disc], fin_rgb[disc] = 1, rgb[disc]
-for strand in spec.get("strands", []):
-    cx, cy = strand["colour_at"]
-    dot = np.hypot(xx - cx, yy - cy) < 14
-    alpha[dot], fin_rgb[dot] = 1, body[cy, cx]
+    # The eyes borrow a corner of the fin sheet, at their own place in the photo.
+    ex, ey = spec["eye"]["at"]
+    disc = np.hypot(xx - ex, yy - ey) < spec["eye"]["radius"] + 6
+    alpha[disc], fin_rgb[disc] = 1, rgb[disc]
+    for strand in spec.get("strands", []):
+        cx, cy = strand["colour_at"]
+        dot = np.hypot(xx - cx, yy - cy) < 14
+        alpha[dot], fin_rgb[dot] = 1, body[cy, cx]
 
 margin = 24
 x0, x1 = max(0, tail_x - margin), min(W, nose_x + margin)
 ys = [p[1] for f in spec["fins"].values() for p in f["polygon"]] + [p[1] for p in spec["top"] + spec["bottom"]]
-y0, y1 = max(0, min(ys) - margin), min(H, max(ys) + margin)
+y0 = max(0, min(ys) - margin)
+if SKIN:
+    y1 = min(H, max(ys) + margin)
+else:
+    sheet = bpy.data.images.load(str(out / f"{name}_fins.webp"))
+    y1 = min(y0 + sheet.size[1] * (x1 - x0) / sheet.size[0], max(ys) + margin)
 
 
 def save(tag, part, width, a=None):
@@ -233,9 +246,10 @@ def save(tag, part, width, a=None):
 
 
 out.mkdir(parents=True, exist_ok=True)
-save("body", skin, TW)
-save("normal", normal * .5 + .5, 1024)
-save("fins", np.clip(fin_rgb, 0, 1)[y0:y1, x0:x1], 1024, alpha[y0:y1, x0:x1])
+if SKIN:
+    save("body", skin, TW)
+    save("normal", normal * .5 + .5, 1024)
+    save("fins", np.clip(fin_rgb, 0, 1)[y0:y1, x0:x1], 1024, alpha[y0:y1, x0:x1])
 
 
 # ---- geometry ---------------------------------------------------------------
@@ -401,12 +415,13 @@ if jaw:
                     px = leaned(GILL, step) + n * 13
                     py, reach, _ = skin_at(px, step)
                     room = flap(step) * min(1.0, reach / 60)
+                    # Where the slit closes both sheets stay a little under the skin.
                     if n == IN or (lining and n > 0):
-                        lateral = reach + raised(px, step) - 6 * room
+                        lateral = reach + raised(px, step) - max(6 * room, 3)
                     elif lining:
                         lateral = reach + raised(px, step)
                     else:
-                        lateral = reach - 30 * room * math.sin(math.pi * .5 * min(1.0, n / 2)) * (1 if n else 0)
+                        lateral = reach - max(30 * room * math.sin(math.pi * .5 * min(1.0, n / 2)), 4) * (1 if n else 0)
                     grid_.append(len(verts))
                     share = opens(px, step)
                     cover[len(verts)] = share if lining or n == IN else share * smooth01((n - 2) / (IN - 2)) * .6
@@ -735,5 +750,6 @@ bpy.ops.export_scene.gltf(
     filepath=str(out / f"{name}.glb"), export_format="GLB", export_animation_mode="NLA_TRACKS",
     export_yup=True, export_apply=False, export_skins=True, export_image_format="NONE",
     export_force_sampling=False, export_optimize_animation_size=False)
-bpy.ops.wm.save_as_mainfile(filepath=str(out / f"{name}.blend"))
+if SKIN:
+    bpy.ops.wm.save_as_mainfile(filepath=str(out / f"{name}.blend"))
 print("FISH", name, {o.name: len(o.data.polygons) for o in (body_obj, eye_obj, fins_obj)})

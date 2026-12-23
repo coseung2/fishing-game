@@ -184,7 +184,9 @@ void fragment(){
 		// Shade gathers in it: at both ends of the slit, under the rim, and deep in.
 		float ends=smoothstep(.10,.62,UV.y)*smoothstep(0.,.35,1.-UV.y);
 		float deep=smoothstep(mix(-.05,.28,gill),mix(.72,.9,gill),UV.x+(noise(UV*vec2(3.,9.))-.5)*.25);
-		inner*=mix(1.,.05,deep)*mix(1.,ends*(.25+.75*smoothstep(0.,.35,UV.x)),gill);
+		inner*=mix(1.,.05,deep);
+		// At the rim it is skin in shade, not a black line round a shut cover.
+		inner=mix(inner,mix(vec3(.13,.085,.06),inner,ends*(.25+.75*smoothstep(0.,.35,UV.x))),gill);
 		ALBEDO=inner;
 		EMISSION=inner*.35*(1.-open_air);
 		NORMAL_MAP_DEPTH=0.;
