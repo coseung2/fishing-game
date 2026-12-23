@@ -5,6 +5,8 @@ shader_type spatial;
 // one flank takes the sky, the other shows the dark water.
 // INSTANCE_CUSTOM: birth on the ring clock, strength, how fast it dies.
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+// The hour's light on what draws itself unlit: 1 on a clear day (WeatherLook.gd).
+global uniform vec3 day_light;
 uniform float now = 0.0;
 uniform vec3 sky : source_color = vec3(0.80, 0.87, 0.90);
 varying flat vec3 own;
@@ -28,6 +30,6 @@ void fragment() {
 		slope += step(0.0, r) * -x * exp(-x * x * 0.5) * (1.0 - float(i) * 0.5);
 	}
 	slope *= dot(q / max(d, 0.001), lit) * 0.6 + 0.4 * sign(slope);
-	ALBEDO = slope > 0.0 ? sky : vec3(0.012, 0.03, 0.028);
+	ALBEDO = (slope > 0.0 ? sky : vec3(0.012, 0.03, 0.028)) * day_light;
 	ALPHA = clamp(abs(slope) * own.y * 0.38 * life * (1.0 - smoothstep(0.86, 1.0, d)), 0.0, 0.5);
 }

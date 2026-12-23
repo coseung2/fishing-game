@@ -249,19 +249,9 @@ func build():
 		_shadow_atlas = 4096
 		_view_msaa = Viewport.MSAA_2X
 		reflection.msaa_3d = Viewport.MSAA_2X
-		skies = preload('res://maps/photoreal/WeatherLook.gd').new()
-		for c in get_children():
-			if c is WorldEnvironment:
-				c.environment.ssr_enabled = false
-				skies.setup(self, c.environment)
+		skies.env.ssr_enabled = false
 	life()
 	Props.release()
-
-## One weather for sky, light, wind, water and rain (photoreal tier).
-var skies = null
-func hear(period: String, weather_id: String, _rod_tip := Vector3.INF) -> void:
-	if skies != null: skies.want(period, weather_id)
-
 
 func terrain():
 	if scanned and dress == null: dress = preload('res://maps/photoreal/ScanDress.gd').new(self)
