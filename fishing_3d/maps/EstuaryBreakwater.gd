@@ -13,6 +13,11 @@ const RockKit:=preload('res://maps/RockKit.gd')
 const Harbour:=preload('res://maps/photoreal/Harbour.gd')
 const Timber:=preload('res://maps/photoreal/Timber.gd')
 const Mesher:=preload('res://assets/AquariumMeshes.gd')
+const MarketStall:=preload('res://maps/photoreal/MarketStall.gd')
+## The auction hall's board, between two pillars at the back of its open
+## floor: its middle, facing the sea along its own z. E before it opens the
+## hall's page (ui/MarketPage.gd).
+var market_board:=Transform3D(Basis(Vector3.UP,PI),Vector3(15.3,2.72,ROOT_Z+10.2))
 
 func _init():
 	super()
@@ -488,9 +493,11 @@ func quay():
 		draw_mesh(self,bollard,Vector3(x,1.2,ROOT_Z+.9),null)
 	for i in (0 if scanned else 9):
 		scenery(['plastic_crate_01','wooden_crate_01','old_tyre','metal_jerrycan'][i%4],Vector3(5+i*3.7,1.2,ROOT_Z+2.4+_build_randf()*1.5),_build_randf_range(.5,.9),_build_randf()*TAU,90)
+	add_child(MarketStall.new(self,market_board))
 	if scanned:
 		_hall()
-		for x in [3.0,15.0,30.0]: scenery('street_lamp_01',Vector3(x,1.2,ROOT_Z+7.6),5.2,PI,140)
+		# Clear of the hall's upper floor and the roof beside it.
+		for at in [Vector2(3.0,7.6),Vector2(17.4,2.3),Vector2(35.4,7.6)]: scenery('street_lamp_01',Vector3(at.x,1.2,ROOT_Z+at.y),5.2,PI,140)
 		for i in 4: Harbour.quay_things(self,Vector3([7.0,12.4,24.6,32.8][i],1.30,ROOT_Z+2.6+.5*(i%2)),610+i)
 		var lines:=Mesher.surface()
 		for tie:Array in [[5.2,6.0],[13.0,13.0],[16.6,13.1],[24.4,27.0],[27.8,27.1],[35.6,34.0]]: Harbour.rope(lines,Vector3(tie[0],1.05,ROOT_Z-1.7),Vector3(tie[1],1.66,ROOT_Z+.9),.14,.016)
@@ -536,6 +543,10 @@ func _hall()->void:
 	for k in 21: Timber.piece(tools.roof,Transform3D(Basis(Vector3.RIGHT,.07),Vector3(27.8+k*.32,y+3.55,z)),Vector3(.05,.04,7.4),.012)
 	Timber.piece(tools.trim,Transform3D(Basis(),Vector3(17.4,y+6.25,z-3.70)),Vector3(9.2,.86,.12),.02)
 	_sign('솔바람항 수산물 위판장',Vector3(17.4,y+6.25,z-3.772),.62,Color('06122e'))
+	# The floor under the back half, cast in bays level with the apron.
+	var bays:=Mesher.surface()
+	for k in 6: Timber.piece(bays,Transform3D(Basis(Vector3.BACK,.0012*sin(k*2.3)),Vector3(9.5+k*4.5,1.2,ROOT_Z+9.75)),Vector3(4.484,.2,3.5),.012)
+	Timber.put(self,bays,Harbour.sea_concrete(Color('5f5c56'),.36))
 	_house_put(tools,Harbour.wall(Color('86898a')),surface('corrugated_iron_02',.6,Color('7fa9d8')))
 
 func _sign(text:String,at:Vector3,high:float,ink:Color)->void:
