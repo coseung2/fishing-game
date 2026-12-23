@@ -145,8 +145,9 @@ func growth(folder: String) -> void:
 	var hits := 0
 	water._dice.seed = 5
 	for i in 2000: hits += int(not water.meets("crucian_carp").is_empty())
-	check(absf(hits / 2000.0 - HomeWater.EACH) < .04, "one in three bites of its kind or so: %.3f" % (hits / 2000.0))
+	check(absf(hits / 2000.0 - HomeWater.EACH) < .04, "half the bites of its kind or so: %.3f" % (hits / 2000.0))
 	check(water.meets("shiri").is_empty(), "never those of another")
+	check(water.pull("crucian_carp") == HomeWater.PULL[1] and water.pull("shiri") == 1.0, "its kind bites more readily, no other does")
 
 	# A full household keeps its variety and its big ones.
 	water = HomeWater.new(folder.path_join("full.json"))
@@ -170,7 +171,7 @@ func growth(folder: String) -> void:
 	hurt.flush(true)
 	check(FileAccess.get_file_as_string(water.path) == "{not a household" and hurt.meets("crucian_carp").is_empty(), "nothing is written over it and nothing bites from it")
 	check(str(hurt.page()[0].text) == HomeWater.UNREAD, "the lodge says so")
-	var good := {"version": 1, "date": 20000, "days": 3, "met": 0, "most": 1, "last": {}, "fish": [{"species": "shiri", "cm": 9.0, "on": 20000, "since": 1, "seed": 4}]}
+	var good := {"version": 1, "date": 20000, "days": 3, "met": 0, "most": 1, "last": {}, "fish": [{"species": "shiri", "cm": 9.0, "on": 20000, "since": 1, "seed": 4, "first": 20000, "times": 0}]}
 	store(water.path, JSON.stringify(good))
 	check(not HomeWater._read(water.path).is_empty(), "a whole file is read")
 	for bad: Dictionary in [{"version": 2}, {"days": 0}, {"met": -1}, {"date": "x"}, {"last": []}, {"last": {"species": "shiri"}}, {"fish": {}},
@@ -214,10 +215,10 @@ func same_bites() -> void:
 	var after := true
 	var known := 0
 	for i in 60:
-		after = after and rolls[0][i][1] == rolls[2][i][1] and rolls[0][i][2] == rolls[2][i][2]
+		after = after and rolls[0][i][1] == rolls[2][i][1] 
 		if rolls[2][i][3]: known += 1
 		else: others = others and rolls[0][i][0] == rolls[2][i][0]
-	check(others and after and known >= 8 and known <= 20, "a full one changes only the fish that are its own: %d of 20" % known)
+	check(others and after and known >= 11 and known <= 20, "a full one changes only the fish that are its own: %d of 20" % known)
 	f._spot_place = "solgae_bend"
 	f.home = full
 	var elsewhere := 0
@@ -263,6 +264,14 @@ func on_the_water(folder: String) -> void:
 		lake._tick_conditions(1.0)
 	var longer: float = lake.home.length_of(lake.home.fish[0])
 	check(lake.home.days == 3 and longer > 23.5, "three midnights on it is longer: %.1f" % longer)
+	# One fish let go is met within an outing or two, not in a season.
+	f._spot_place = "sanbit_reservoir"
+	f.schools.settle(lake.w, f.catalog, f.species_weights, lake._day_out())
+	for bait in ["worm", "paste"]:
+		var odds: Array = f.odds_now(bait)
+		var share: float = odds[row("crucian_carp")] / odds.reduce(func(sum: float, one: float) -> float: return sum + one, 0.0)
+		print("HOME_WATER_MEET %s: %.3f a bite" % [bait, share * HomeWater.EACH])
+		check(share * HomeWater.EACH > .04, "with %s about one bite in twenty is the one let go: %.3f" % [bait, share * HomeWater.EACH])
 	check(strike_known("crucian_carp"), "it takes the hook again")
 	check(f.hooked_cm == longer and f.appearance_seed == looks, "the same fish, as long as it is now")
 	f.cancel()
@@ -278,6 +287,7 @@ func on_the_water(folder: String) -> void:
 	choose("release")
 	check(lake.home.fish.size() == 1 and lake.home.fish[0].seed == looks and lake.home.fish[0].cm == longer and lake.home.met == 1, "let go once more it is one fish still: %s" % [lake.home.fish])
 	check(lake._later_notices.has("의뢰 완료: 산빛에서 놓아준 물고기 다시 만나기  +50점") and f.purse.points == points + 50, "the request is done and paid: %s" % [lake._later_notices])
+	check(lake.home.fish[0].times == 1 and lake.home.fish[0].first == lake.home._date and "2번째 만남" in HomeWater.story({"on": 20000, "was": 22.0, "cm": 23.0, "days": 2, "times": 2}), "and the meetings are counted: %s" % [lake.home.fish[0]])
 	check("22.0cm에서 %.1fcm로" % longer in str(desk(&"today", "최근에 다시 만남").text), "the ledger tells of the meeting: %s" % desk(&"today", "최근에 다시 만남"))
 	close()
 

@@ -315,7 +315,10 @@ func odds_now(bait_name:String)->Array:
 ## Few bites are left of the kinds that are not about today (Schools).
 func _thin(odds:Array)->Array:
 	for i in odds.size():
-		if odds[i]>0.0 and not schools.about(i,str(bite_conditions.get('time',''))): odds[i]*=Schools.AWAY
+		if odds[i]<=0.0: continue
+		var pull: float=home.pull(str(catalog[i].species_id)) if home!=null and _spot_place==HomeWater.PLACE else 1.0
+		if pull>1.0: odds[i]*=pull
+		elif not schools.about(i,str(bite_conditions.get('time',''))): odds[i]*=Schools.AWAY
 	return odds
 
 func _species_pool(bait_name: String, rig_id: String='') -> Array:

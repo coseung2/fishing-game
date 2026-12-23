@@ -427,7 +427,7 @@ func present():
 			best=maxf(best,rec.cm)
 	menu('result')
 	card.open(pending.cm>best,not seen,_met_again())
-	_ring_catch_news(CatchChime.FIRST if not seen else (CatchChime.RECORD if pending.cm>best else StringName()))
+	_ring_catch_news(CatchChime.FIRST if not seen else CatchChime.AGAIN if not _met_again().is_empty() else CatchChime.RECORD if pending.cm>best else StringName())
 	if _can_offer_catch_reward():
 		card.show_shop_rewards(ShopCatalog.receipt_value('bag'),ShopCatalog.receipt_value('tank'))
 	elif f.purse!=null and not f.purse.locked:
@@ -604,6 +604,8 @@ func _tell_home(place: String) -> void:
 	f.tell_requests(done_before)
 
 func _finish_catch(place, notice):
+	if place=='release' and map_id==HomeWater.PLACE and not pending.is_empty() and not home.locked and HomeWater.row_of(str(f.catalog[int(pending.id)].species_id))>=0:
+		notice+='  저수지에 남았어요'
 	_tell_home(place)
 	_retry_from_disk=false
 	_pending_receipt=""

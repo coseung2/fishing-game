@@ -28,18 +28,24 @@ const MOST := 40
 const REST := 1
 ## The chance that a bite of a kind is one of the household's, for each of
 ## that kind in it, and at most.
-const EACH := .35
-const TOP := .7
+const EACH := .5
+const TOP := .8
+## A kind with some of the household rested bites this many times as readily,
+## by how many of them there are, and is about on every day.
+const PULL := [1.0, 3.0, 3.5, 4.0, 4.5, 5.0]
 ## How fast a fish nears the length its kind ends at (SizeClass): each day it
 ## goes this share of what is left, divided by the cube root of its kind's
 ## usual length. The small kinds are grown soon, the big ones take years.
 const PACE := .12
 const RETRY_MS := 5000
+## The lodge names this many kinds of the household.
+const NAMED := 5
 const UNREAD := "저수지 장부를 읽지 못해 원본은 그대로 두었어요"
 const UNSAVED := "저수지 장부를 저장하지 못했어요. 저장 공간을 확인해 주세요"
 
-## [{species, cm, on, since, seed}]: how long it was when it was let go, the
-## date of that (days since 1970) and the water's own day.
+## [{species, cm, on, since, seed, first, times}]: how long it was when it was
+## let go, the date of that (days since 1970), the water's own day, the date it
+## was first let go, and how many times it has been met since.
 var fish: Array[Dictionary] = []
 ## Days gone by on this water.
 var days := 0
@@ -116,15 +122,24 @@ func share() -> float:
 	return clampf(float(fish.size()) / MOST, 0.0, 1.0)
 
 
+## How much more readily this kind bites for those of it that live here.
+func pull(species: String) -> float:
+	if locked or fish.is_empty(): return 1.0
+	var rested := 0
+	for one in fish: rested += int(one.species == species and days - int(one.since) >= REST)
+	return PULL[mini(rested, PULL.size() - 1)]
+
+
 ## The one of the household that takes this bite, as {species, seed, cm: its
-## length now, was: its length when let go, on: the date of that, days: since}.
+## length now, was: its length when let go, on: the date of that, days: since,
+## first, times: with this one}.
 ## {} when it is another fish.
 func meets(species: String) -> Dictionary:
 	if locked: return {}
 	var here := fish.filter(func(one: Dictionary) -> bool: return one.species == species and days - int(one.since) >= REST)
 	if here.is_empty() or _dice.randf() >= minf(TOP, 1.0 - pow(1.0 - EACH, here.size())): return {}
 	var one: Dictionary = here[_dice.randi() % here.size()]
-	return {"species": species, "seed": one.seed, "cm": length_of(one), "was": one.cm, "on": one.on, "days": days - int(one.since)}
+	return {"species": species, "seed": one.seed, "cm": length_of(one), "was": one.cm, "on": one.on, "days": days - int(one.since), "first": one.first, "times": int(one.times) + 1}
 
 
 ## What became of a fish landed here: whether it was let go, and, if it is one
@@ -137,7 +152,8 @@ func settle(species: String, cm: float, own_seed: int, let_go: bool, known := {}
 		_leave(species, known.seed)
 		_dirty = true
 	if let_go and row_of(species) >= 0:
-		fish.append({"species": species, "cm": cm, "on": _date, "since": days, "seed": own_seed if own_seed > 0 else Individual.new_seed()})
+		fish.append({"species": species, "cm": cm, "on": _date, "since": days, "seed": own_seed if own_seed > 0 else Individual.new_seed(),
+			"first": known.get("first", _date), "times": known.get("times", 0)})
 		while fish.size() > MOST: _make_room()
 		most = maxi(most, fish.size())
 		_dirty = true
@@ -186,7 +202,8 @@ static func date_text(on: int) -> String:
 ## How a fish met again has fared.
 static func story(known: Dictionary) -> String:
 	var more: float = snappedf(known.cm - known.was, .1)
-	return "%s에 %.1fcm로 놓아줌.  %d일 동안 %s" % [date_text(known.on), known.was, known.days, "%.1fcm 자람" % more if more > 0.0 else "그대로"]
+	var said := "%s에 %.1fcm로 놓아줌.  %d일 동안 %s" % [date_text(known.on), known.was, known.days, "%.1fcm 자람" % more if more > 0.0 else "그대로"]
+	return said if known.times < 2 else "%d번째 만남.  %s" % [known.times, said]
 
 
 static func _name(species: String) -> String:
@@ -198,12 +215,17 @@ func page() -> Array:
 	var kinds := {}
 	var largest := {}
 	for one in fish:
-		kinds[one.species] = true
+		kinds[one.species] = int(kinds.get(one.species, 0)) + 1
 		if largest.is_empty() or length_of(one) > length_of(largest): largest = one
 	var out: Array = []
 	if locked: out.append({"title": "저수지 장부", "text": UNREAD})
 	out.append({"title": "저수지 식구", "text": "%d마리, %d종" % [fish.size(), kinds.size()] if not fish.is_empty()
 		else "아직 없음. 여기서 놓아준 토종 물고기는 남아서 자람"})
+	if kinds.size() > 1:
+		var most_first := kinds.keys()
+		most_first.sort_custom(func(a: String, b: String) -> bool: return kinds[a] > kinds[b])
+		var said := ", ".join(most_first.slice(0, NAMED).map(func(id: String) -> String: return "%s %d" % [_name(id), kinds[id]]))
+		out.append({"title": "누가 사는지", "text": said if kinds.size() <= NAMED else "%s 외 %d종" % [said, kinds.size() - NAMED]})
 	if not largest.is_empty(): out.append({"title": "가장 큰 식구", "text": "%s %.1fcm" % [_name(largest.species), length_of(largest)]})
 	if not last.is_empty():
 		out.append({"title": "최근에 다시 만남", "text": "%s %s,  %.1fcm에서 %.1fcm로" % [date_text(last.on), _name(last.species), last.was, last.cm]})
@@ -245,7 +267,8 @@ func _take(from: Dictionary) -> void:
 	if not from.last.is_empty():
 		last = {"species": from.last.species, "was": float(from.last.was), "cm": float(from.last.cm), "on": int(from.last.on)}
 	for one: Dictionary in from.fish:
-		fish.append({"species": one.species, "cm": float(one.cm), "on": int(one.on), "since": int(one.since), "seed": int(one.seed)})
+		fish.append({"species": one.species, "cm": float(one.cm), "on": int(one.on), "since": int(one.since), "seed": int(one.seed),
+			"first": int(one.first), "times": int(one.times)})
 
 
 static func _whole(x: Variant, low := 0, top := 2147483647) -> bool:
@@ -273,5 +296,6 @@ static func _read(at: String) -> Dictionary:
 	if d.fish.size() > MOST: return {}
 	for one: Variant in d.fish:
 		if not (one is Dictionary and _kind(one.get("species")) and _length(one.get("cm")) and _whole(one.get("on"))
-				and _whole(one.get("since"), 0, int(d.days)) and _whole(one.get("seed"), 1)): return {}
+				and _whole(one.get("since"), 0, int(d.days)) and _whole(one.get("seed"), 1)
+				and _whole(one.get("first")) and _whole(one.get("times"))): return {}
 	return d
