@@ -157,16 +157,17 @@ func _column_top(x:float,z:float)->float:
 	var d:=coast(x,z)
 	var own:=fposmod(sin(x*127.1+z*311.7)*43758.5453,1.0)
 	var on:=shelf(x,z)
-	var reach:=8.5+noise.get_noise_2d(x*.9,z*.9+50.0)*7.0
-	if d>reach and on<.05: return -INF
+	# They run on under the turf, which has crept over the last of them.
+	var buried:=_turf(x,z)
+	if buried>.72: return -INF
 	if on>.45 and d>-1.0-own*.9:
 		# A floor to stand on, worn in broad shallow treads with a drum gone here
 		# and there.
 		var tread:=roundf(noise.get_noise_2d(x*1.9+20.0,z*1.9)*3.2)*.045
-		return LEDGE_TOP+.10+tread*.5+own*.035-(.05 if own>.955 else 0.0)
+		return LEDGE_TOP+.10+tread*.8+own*.06-(.05 if own>.955 else 0.0)
 	if d>0.0:
 		var h:=float(height(x,z))+.12
-		return maxf(floorf(h/.34+own*.8)*.34,h-.05)
+		return maxf(floorf(h/.34+own*.8)*.34,h-.05)-smoothstep(.10,.72,buried)*.42
 	# Under the shelf the steps are regular; elsewhere they come in groups.
 	var group:=noise.get_noise_2d(x*2.6+90.0,z*2.6)
 	var edge:=LEDGE_TOP if absf(x)<7.0 else .95+noise.get_noise_1d(x*1.3+7.0)*1.5
@@ -187,10 +188,10 @@ func _columns()->void:
 	rock.set_shader_parameter('mirror_level',0.0)
 	rock.set_shader_parameter('barnacles',.6)
 	rock.set_shader_parameter('drums',1.0)
-	rock.set_shader_parameter('rust',.8)
+	rock.set_shader_parameter('rust',.45)
 	var foot:=func(x:float,z:float)->float: return minf(float(height(x,z)),0.0)-.5
-	for k in 5:
-		var area:=Rect2(-62.5+k*25.0,-24.0,25.0,40.0)
+	for k in range(-1,6):
+		var area:=Rect2(-62.5+k*25.0,-24.0,25.0,58.0)
 		Columns.put(self,keep('columns_%d'%k,func()->Array: return Columns.shape(area,.56,_column_top,foot,64+k)),rock)
 	for x in range(-124,125):
 		for z in range(-48,30):
@@ -216,8 +217,8 @@ func _columns()->void:
 			var out:float=off.length()/(s[2]*(1.0+noise.get_noise_2d(x*.8,z*.8)*.6))
 			if out>1.35: return -INF
 			var own:=fposmod(sin(x*127.1+z*311.7)*43758.5453,1.0)
-			return s[3]*(1.0-pow(minf(out,1.35)/1.18,3.2))*(.88+own*.14)+own*1.2-.6
-		Columns.put(self,keep('stack_%d'%i,func()->Array: return Columns.shape(Rect2(s[0]-9.0,s[1]-9.0,18,18),.95,top,func(_x,_z): return -4.0,120+i)),rock)
+			return s[3]*(1.0-pow(minf(out,1.35)/1.18,3.2))*(.80+own*.24)+own*1.6-.8
+		Columns.put(self,keep('stack_%d'%i,func()->Array: return Columns.shape(Rect2(s[0]-9.0,s[1]-9.0,18,18),1.35,top,func(_x,_z): return -4.0,120+i)),rock)
 		for k in 6-i*2:
 			var at:=Vector2(rng.randfn(0.0,s[2]*.28),rng.randfn(0.0,s[2]*.28))
 			pines['pine_a' if k%2 else 'pine_b'].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*rng.randf_range(3.2,5.4)),Vector3(s[0]+at.x,s[3]*.90,s[1]+at.y)))
@@ -248,6 +249,31 @@ func near_stance(_x:float,_z:float)->bool: return true
 func toward_water(_x:float,_z:float)->Vector3: return Vector3(0,0,-1)
 static func _wall_z(wall:int,x:float)->float:
 	return 28.0+wall*9.0+4.0*sin(x*.05+wall)+2.0*sin(x*.13+wall*2.0)
+
+## Drums the storms have thrown up: short lengths of column lying as they
+## fell, in ones and threes behind the shelf and along the benches.
+func _drums()->void:
+	var rock:=RockKit.stone_material(Color('2b2b2d'),.55,1.0,.3,'dark_rock',.55)
+	rock.set_shader_parameter('mirror_level',0.0)
+	rock.set_shader_parameter('rust',.6)
+	var local:=RandomNumberGenerator.new()
+	local.seed=64197
+	var poses:=[[],[],[],[]]
+	for i in 260:
+		var x:=local.randf_range(-60.0,60.0)
+		var z:=local.randf_range(-6.0,34.0)
+		var d:=coast(x,z)
+		if d<1.5 or _turf(x,z)>.9 or shelf(x,z)>.02 or (absf(x)<3.5 and z<14.0): continue
+		if noise.get_noise_2d(x*2.4+7.0,z*2.4)<.02: continue
+		var s:=local.randf_range(.45,1.15)
+		var y:=maxf(drawn_height(x,z),_column_top(x,z))
+		var lie:=Basis(Vector3.UP,local.randf()*TAU)*Basis(Vector3.RIGHT,PI*.5*float(local.randf()<.6)+local.randf_range(-.35,.35))
+		poses[local.randi()%4].append(Transform3D(lie.scaled(Vector3.ONE*s),Vector3(x,y+.10*s,z)))
+		if s>.8: solid(Vector3(x,y+.2,z),Vector3(s*.6,s*.5,s*.6))
+	for k in 4:
+		var mesh:=ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,Columns.shape(Rect2(-.3,-.26,.55,.45),.56,func(_x:float,_z:float)->float: return .32,func(_x:float,_z:float)->float: return -.38,700+k*5))
+		batch(mesh,poses[k],rock)
 
 ## The turf and the pines behind it: black pines in a broken windbreak along
 ## the rise, bent a little inland, with camellia and spindle under them.
@@ -288,7 +314,9 @@ func build():
 	if scan_ground(200,1.0,'sparse_grass','dark_rock',.2,.3,.7)==null:
 		ground(200,1.0,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'),.25,.7,
 			[preload('res://assets/materials/asphalt_02_diff.webp'),preload('res://assets/materials/asphalt_02_nor.webp'),.18,.55])
-	if scanned: _columns()
+	if scanned:
+		_columns()
+		_drums()
 	else:
 		shelf_rocks()
 		yeo_rocks()
@@ -306,7 +334,7 @@ func build():
 		'cloud_light':Vector3(1,1,.97),'cloud_dark':Vector3(.64,.7,.78),'cover':Vector2(.36,.74),
 		'ambient':Color('c5d6e2'),'ambient_energy':.82,
 		'fog':.0014,'fog_color':Color('a8c2d6'),'sun_scatter':.1,
-		'sun_angle':Vector3(-38,-102,0) if scanned else Vector3(-38,-160,0),'sun_color':Color('fff2dc'),'sun_energy':1.3,
+		'sun_angle':Vector3(-38,78,0) if scanned else Vector3(-38,-160,0),'sun_color':Color('fff2dc'),'sun_energy':1.3,
 		'deep':Vector3(.0,.09,.24),'shallow':Vector3(.02,.34,.36),
 		'reflect_far':Vector3(.7,.84,.95),'reflect_near':Vector3(.55,.72,.86),
 		'swell':.2,'murk':.35,'clarity':.85,'water_size':1200.0,
@@ -419,8 +447,9 @@ func coast_rocks():
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.3,s*(.6+local.randf()*.5),s)),Vector3(x,y,z)))
 		if coast(x,z)<-.3: _sea_rocks.append(Vector3(x,s*.85,z))
 		elif s>1.6: solid(Vector3(x,y+s*.35,z),Vector3(s,s*.7,s*.9))
+	if scanned: return # The columns' own fallen drums lie there (_drums).
 	# Up the shore: broken lava, thinning out toward the fields.
-	for i in (170 if scanned else 420):
+	for i in 420:
 		var px:=local.randf_range(-80.0,80.0)
 		var pz:=local.randf_range(-10.0,34.0)
 		var d:=coast(px,pz)
@@ -523,15 +552,18 @@ func stone_walls():
 				var wz:=z0+4.0*sin(wx*.05+wall)+2.0*sin(wx*.13+wall*2.0)
 				solid(Vector3(wx,height(wx,wz)+.5,wz),Vector3(1.0,1.0,.5))
 			wx+=1.0
+	if scanned:
+		var lava:=RockKit.stone_material(Color('2a2a2c'),-50.0,1.0,.35,'dark_rock',.9)
+		lava.set_shader_parameter('drums',1.0)
+		lava.set_shader_parameter('rust',.35)
+		for wall in 5:
+			for part in 6:
+				var from:=-75.0+part*25.0
+				var o:MeshInstance3D=Columns.put(self,keep('wall_%d_%d'%[wall,part],func()->Array: return preload('res://maps/photoreal/DryWall.gd').shape(from,from+25.0,func(px:float)->float: return _wall_z(wall,px),drawn_height,func(px:float)->bool: return fposmod(px+wall*17.0,30.0)<=2.6,300+wall)),lava)
+				o.visibility_range_end=150.0
+		return
 	var m:=RockKit.stone_material(Color('25262a'),-5.0,1.0,.55,'dark_rock')
-	if _basalt_ready():
-		# Photoreal tier: small baked basalt stones, cheaper than the procedural
-		# rock and with the same porous face as the boulders.
-		var stones:Array=_basalt.stones
-		var mats:Dictionary=_basalt.mats
-		for k in 6: batch(stones[k%2],poses[k],mats['stone_%d'%(k%2)])
-	else:
-		for k in 6: batch(_shapes[k],poses[k],m)
+	for k in 6: batch(_shapes[k],poses[k],m)
 
 ## Grass and low shrubs in the fields, silver grass along the walls, and a
 ## few windbent trees further up.
@@ -625,64 +657,62 @@ func _field_root(x:float,z:float,wall_clearance:float)->bool:
 		drawn_height(x,z+.75)-drawn_height(x,z-.75)).length()/1.5
 	return slope<.43
 
-## The next point west carries a small white harbour light.
+## The next point west carries a small white harbour light: a tapered tower on
+## a plinth, a railed gallery and a glazed lantern under a red cap.
 func light():
-	var at:=Vector3(LIGHT.x,0,zline(LIGHT.x)+1.5)
-	var y:float=height(at.x,at.z)
-	var white=paint('f1efe9',.5)
-	var tower:=lathe([Vector2(1.3,0),Vector2(1.1,1.0),Vector2(.95,6.5),Vector2(1.15,6.7),Vector2(1.15,7.0),Vector2(.7,7.1),Vector2(.7,8.1),Vector2(.0,8.6)],16,white)
-	draw_mesh(self,tower,Vector3(at.x,y-.2,at.z),white)
-	var lamp:=CylinderMesh.new()
-	lamp.top_radius=.6
-	lamp.bottom_radius=.6
-	lamp.height=.9
-	draw_mesh(self,lamp,Vector3(at.x,y+7.6,at.z),glow('ffd9a0',.8))
-	var band:=CylinderMesh.new()
-	band.top_radius=1.02
-	band.bottom_radius=1.08
-	band.height=.6
-	draw_mesh(self,band,Vector3(at.x,y+3.4,at.z),paint('2f6db5',.5))
+	var at:=Vector3(LIGHT.x,0,zline(LIGHT.x)+2.5)
+	at.y=maxf(height(at.x,at.z),_column_top(at.x,at.z) if scanned else -INF)-.4
+	var white=surface('concrete_wall_004',.45,Color('f1efe9')) if scanned else paint('f1efe9',.5)
+	var grey=surface('concrete_floor_worn_001',.5,Color('b9b6ac')) if scanned else paint('b9b6ac',.8)
+	var red=paint('a8352c',.45)
+	var steel=paint('d9d6cc',.5,.4)
+	draw_mesh(self,lathe([Vector2(1.9,0),Vector2(1.9,.75),Vector2(1.82,.83),Vector2(0,.83)],28,grey),at,grey)
+	draw_mesh(self,lathe([Vector2(1.34,.8),Vector2(1.30,1.0),Vector2(1.02,4.0),Vector2(.86,7.4),Vector2(.90,7.55),Vector2(1.22,7.72),Vector2(1.26,7.78),Vector2(1.26,7.92),Vector2(1.22,7.96),Vector2(0,7.96)],28,white),at,white)
+	draw_mesh(self,lathe([Vector2(.66,7.94),Vector2(.66,8.34),Vector2(.62,8.40),Vector2(0,8.40)],24,white),at,white)
+	var glass=glow('e9d9b4',.25)
+	draw_mesh(self,lathe([Vector2(.52,8.38),Vector2(.52,9.22),Vector2(0,9.22)],16,glass),at,glass)
+	draw_mesh(self,lathe([Vector2(.74,9.20),Vector2(.76,9.26),Vector2(.60,9.46),Vector2(.30,9.66),Vector2(.07,9.74),Vector2(.05,10.05),Vector2(0,10.08)],24,red),at,red)
+	var post:=lathe([Vector2(.022,0),Vector2(.022,.86),Vector2(0,.88)],6,steel)
+	var mullion:=lathe([Vector2(.024,0),Vector2(.024,.86)],6,steel)
+	for k in 12:
+		var way:=Vector3(cos(k*TAU/12.0),0,sin(k*TAU/12.0))
+		draw_mesh(self,post,at+way*1.18+Vector3(0,7.94,0),steel)
+		if k%2==0: draw_mesh(self,mullion,at+way*.54+Vector3(0,8.38,0),steel)
+	for y in [8.36,8.80]:
+		draw_mesh(self,lathe([Vector2(1.16,y),Vector2(1.20,y),Vector2(1.20,y+.035),Vector2(1.16,y+.035),Vector2(1.16,y)],32,steel,false),at,steel)
 
-## Divers' orange floats with net bags, riding the swell off the point.
+## Haenyeo's orange floats (tewak), each with its net bag slung under it,
+## riding the swell off the point.
 func diver_floats():
+	var skin=paint('c9581f',.7)
+	var net=paint('26342c',.95)
+	var ball:=lathe([Vector2(0,-.13),Vector2(.09,-.115),Vector2(.15,-.06),Vector2(.17,.0),Vector2(.155,.06),Vector2(.10,.115),Vector2(.03,.135),Vector2(0,.13)],20,skin,false)
+	var bag:=lathe([Vector2(0,-.62),Vector2(.10,-.58),Vector2(.17,-.44),Vector2(.15,-.28),Vector2(.12,-.12),Vector2(.14,-.05)],14,net,false)
 	for at in [Vector3(-9,0,-22),Vector3(-12.5,0,-25.5),Vector3(18,0,-15)]:
 		var root:=Node3D.new()
 		add_child(root)
 		root.position=at
-		var ball=SphereMesh.new()
-		ball.radius=.32
-		ball.height=.6
-		draw_mesh(root,ball,Vector3(0,.05,0),paint('f06a1e',.5))
-		var pole=CylinderMesh.new()
-		pole.top_radius=.012
-		pole.bottom_radius=.012
-		pole.height=1.1
-		draw_mesh(root,pole,Vector3(0,.6,0),paint('d9d6cc',.6))
-		var bag=SphereMesh.new()
-		bag.radius=.22
-		bag.height=.38
-		draw_mesh(root,bag,Vector3(.35,-.1,.1),paint('2a4a3c',.8))
+		draw_mesh(root,ball,Vector3(0,.05,0),skin)
+		draw_mesh(root,bag,Vector3.ZERO,net)
 		float_on_water(root,1.0)
 
 ## Two boats working the reef further out, riding the swell.
 func boats():
 	var a:=boat('fishing','2f5f9e')
-	a.position=Vector3(-70,0,-120)
+	a.position=Vector3(118,0,-165)
 	a.rotation.y=1.1
 	float_on_water(a,1.0)
 	var b:=boat('fishing','b83a33')
-	b.position=Vector3(55,0,-150)
+	b.position=Vector3(-26,0,-215)
 	b.rotation.y=-.6
 	float_on_water(b,1.0)
 
 ## A bait bucket, a cool box and boots on the shelf.
 func gear():
-	prop('bucket',Vector3(-1.9,LEDGE_TOP,POINT_Z+5.4),.4)
-	var cooler=BoxMesh.new()
-	cooler.size=Vector3(.66,.42,.42)
-	draw_mesh(self,cooler,Vector3(2.2,LEDGE_TOP+.21,POINT_Z+6.2),paint('2f6fb0',.5))
+	prop('bucket',Vector3(-1.5,LEDGE_TOP+.14,POINT_Z+7.4),.4)
+	prop('ice_box',Vector3(2.2,LEDGE_TOP+.14,POINT_Z+6.2),.3)
 	solid(Vector3(2.2,LEDGE_TOP+.21,POINT_Z+6.2),Vector3(.66,.42,.42))
-	scenery('rubber_boots',Vector3(-2.6,LEDGE_TOP,POINT_Z+6.6),.36,.6)
+	scenery('rubber_boots',Vector3(-2.6,LEDGE_TOP+.13,POINT_Z+7.6),.36,.6)
 
 ## Gulls on the wind, cormorants low over the yeo, spray drifting off the
 ## rocks, and fish breaking over the drop-off.
@@ -690,7 +720,7 @@ func life():
 	living=preload('res://maps/SeaLife.gd').new()
 	living.clouds=[[-3.5,-14.5,2.4,1.1,60],[4.5,-15.5,2.8,1.4,70],[10.0,-8.5,2.0,.9,46],[-12.5,-10.0,2.2,1.0,50],[-16.0,-28.5,2.6,1.3,54],[13.0,-34.5,2.6,1.3,54]]
 	living.setup(self)
-	flock(Vector3(0,18,-20),26,6,1.0,Color('efeeea'),Color('2b2b2e'),5.0)
-	flock(Vector3(-10,4,-30),14,3,1.2,Color('202224'),Color('101112'),6.5)
+	flock(Vector3(0,18,-20) if not scanned else Vector3(-14,26,-62),26,6,1.0,Color('efeeea'),Color('2b2b2e'),5.0)
+	if not scanned: flock(Vector3(-10,4,-30),14,3,1.2,Color('202224'),Color('101112'),6.5)
 	drift('motes',Vector3(0,1.2,-12),Vector3(20,1.5,10),40,{'blink':0.0,'color':Color('f4fbff'),'size':.02,'wander':1.0,'rise':.4,'strength':.4})
 	fish_rises(scan_rise_spots(50,3.0,-3.0),6.0,.4,Color('4a5d66'))

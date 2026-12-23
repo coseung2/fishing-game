@@ -20,12 +20,12 @@
     "exposure": 1.25,
     "contrast": 1.06,
     "saturation": 1.08,
-    "sun_energy": 2.9,
+    "sun_energy": 4.6,
     "bloom": 0.08,
     "clarity": 0.95,
     "murk": 0.35,
     "shore_fade": 1.0,
-    "shore_foam": 1.0,
+    "shore_foam": 2.4,
     "horizon": [
       0.3,
       0.48,
@@ -57,14 +57,14 @@
       0.58
     ],
     "shallow": [
-      0.04,
-      0.42,
-      0.45
+      0.02,
+      0.17,
+      0.2
     ],
     "deep": [
-      0.01,
-      0.08,
-      0.2
+      0.008,
+      0.06,
+      0.15
     ],
     "fog_sky": 0.0,
     "cover": [
@@ -76,13 +76,14 @@
     "sky_energy": 0.9,
     "bounce_share": 0.32,
     "bounce_energy": 2.7,
-    "hdri_yaw": 148.0,
+    "hdri_yaw": 328.0,
     "hdri_sun": [
       38.0,
-      -102.0
+      78.0
     ],
-    "ambient_energy": 1.0,
-    "bounce": "8a9aa4"
+    "ambient_energy": 0.85,
+    "bounce": "8a9aa4",
+    "wave_strength": 0.55
   },
   "dress": {
     "seed": 20260829,

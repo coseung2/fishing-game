@@ -19,17 +19,24 @@ static func shape(area: Rect2, cell: float, top: Callable, foot: Callable, seed_
 	var wide := int(area.size.x / cell) + 1
 	var deep := int(area.size.y / (cell * .866)) + 1
 	var sites := {}
-	for j in range(-1, deep + 1):
-		for i in range(-1, wide + 1):
-			var off := Vector2(_chance(i, j, 1, seed_value) - .5, _chance(i, j, 2, seed_value) - .5) * cell * .52
-			sites[Vector2i(i, j)] = area.position + Vector2((i + .5 * (j & 1)) * cell, j * cell * .866) + off
+	# The lava cooled faster in some places than in others: prisms crowd here
+	# and swell there, from half the usual width to half as much again.
+	var pace := FastNoiseLite.new()
+	pace.seed = seed_value
+	pace.frequency = .24 / cell
+	pace.fractal_octaves = 2
+	for j in range(-2, deep + 2):
+		for i in range(-2, wide + 2):
+			var off := Vector2(_chance(i, j, 1, seed_value) - .5, _chance(i, j, 2, seed_value) - .5) * cell * .60
+			var p := area.position + Vector2((i + .5 * (j & 1)) * cell, j * cell * .866)
+			sites[Vector2i(i, j)] = p + off + Vector2(pace.get_noise_2d(p.x, p.y), pace.get_noise_2d(p.x + 71.0, p.y - 33.0)) * cell * 1.5
 	for j in deep:
 		for i in wide:
 			var at: Vector2 = sites[Vector2i(i, j)]
 			var high: float = top.call(at.x, at.y)
 			if high == -INF: continue
 			var poly := PackedVector2Array()
-			for k in 8: poly.append(Vector2.from_angle(k * TAU / 8.0) * cell * .95)
+			for k in 8: poly.append(Vector2.from_angle(k * TAU / 8.0) * cell * 1.15)
 			for dj in range(-2, 3):
 				for di in range(-2, 3):
 					var other := Vector2i(i + di, j + dj)
@@ -39,9 +46,19 @@ static func shape(area: Rect2, cell: float, top: Callable, foot: Callable, seed_
 					poly = _cut(poly, way, to.length() * .5 - JOINT)
 			if poly.size() < 3: continue
 			var own := _chance(i, j, 3, seed_value)
-			var tilt := Vector2(_chance(i, j, 4, seed_value) - .5, _chance(i, j, 5, seed_value) - .5) * .09
+			var tilt := Vector2(_chance(i, j, 4, seed_value) - .5, _chance(i, j, 5, seed_value) - .5) * .13
 			var down: float = minf(foot.call(at.x, at.y), high - .3)
-			_prism(points, normals, colours, indices, at, poly, high, down, tilt, own)
+			# Two in five have lost a corner or half their head to the sea.
+			if _chance(i, j, 6, seed_value) < .4:
+				var way := Vector2.from_angle(_chance(i, j, 7, seed_value) * TAU)
+				var far := cell * (.02 + .30 * _chance(i, j, 8, seed_value))
+				var kept := _cut(poly, way, far)
+				var broken := _cut(poly, -way, -far)
+				if kept.size() >= 3 and broken.size() >= 3 and _broad(broken) > cell * .16:
+					var drop := .03 + .30 * pow(_chance(i, j, 9, seed_value), 2.0)
+					_centred(points, normals, colours, indices, at, broken, maxf(high - drop, down + .1), down, tilt * -1.6, own * .9)
+					poly = kept
+			_centred(points, normals, colours, indices, at, poly, high, down, tilt, own)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points
@@ -49,6 +66,20 @@ static func shape(area: Rect2, cell: float, top: Callable, foot: Callable, seed_
 	arrays[Mesh.ARRAY_COLOR] = colours
 	arrays[Mesh.ARRAY_INDEX] = indices
 	return arrays
+
+
+static func _broad(poly: PackedVector2Array) -> float:
+	var box := Rect2(poly[0], Vector2.ZERO)
+	for p in poly: box = box.expand(p)
+	return minf(box.size.x, box.size.y)
+
+
+static func _centred(points: PackedVector3Array, normals: PackedVector3Array, colours: PackedColorArray, indices: PackedInt32Array, at: Vector2, poly: PackedVector2Array, high: float, down: float, tilt: Vector2, own: float) -> void:
+	var middle := Vector2.ZERO
+	for p in poly: middle += p / poly.size()
+	var moved := PackedVector2Array()
+	for p in poly: moved.append(p - middle)
+	_prism(points, normals, colours, indices, at + middle, moved, high, down, tilt, own)
 
 
 static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colours: PackedColorArray, indices: PackedInt32Array, at: Vector2, poly: PackedVector2Array, high: float, down: float, tilt: Vector2, own: float) -> void:
@@ -159,7 +190,7 @@ static func island(world: Node3D, at: Vector3, radius: float, high: float, seed_
 		var v: Vector3 = arrays[Mesh.ARRAY_VERTEX][k]
 		var green := smoothstep(.42 * sheer, .72 * sheer + .001, up + .12 * noise.get_noise_2d(v.x * .03, v.z * .03))
 		var strata := .85 + .22 * noise.get_noise_2d(v.y * .10, v.x * .01 + v.z * .01)
-		tint.append((Color(.27, .27, .27) * strata).lerp(Color(.14, .21, .10) * (.85 + .5 * noise.get_noise_2d(v.x * .05, v.z * .05)), green))
+		tint.append((Color(.165, .165, .17) * strata).lerp(Color(.10, .165, .07) * (.85 + .5 * noise.get_noise_2d(v.x * .05, v.z * .05)), green))
 	arrays[Mesh.ARRAY_COLOR] = tint
 	var coloured := ArrayMesh.new()
 	coloured.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)

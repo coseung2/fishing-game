@@ -92,7 +92,7 @@ void fragment(){
 	col*=1.-hole*.62*detail_mix;
 	ROUGHNESS=1.;
 	float above=wp.y-wet_line;
-	col*=mix(1.,.70+.62*COLOR.r,drums);
+	col*=mix(1.,.46+.46*COLOR.r,drums);
 	col=mix(col,col*vec3(1.55,1.16,.86)+vec3(.012,.004,0.),rust*smoothstep(.6,1.8,above)*smoothstep(.35,.62,fbm(wp*.7+21.)));
 	// Wet band: darker and glossy, with barnacles near its top.
 	float wet=(1.-smoothstep(-.15,.25,above));
@@ -104,9 +104,12 @@ void fragment(){
 	vec3 lichen_col=mix(vec3(.78,.74,.62),vec3(.78,.46,.18),step(.62,fbm(wp*2.3)));
 	col=mix(col,col*1.2+vec3(.02),salt*.3);
 	col=mix(col,lichen_col,li*.75);
-	col=mix(col,col*.55,wet);
-	col=mix(col,vec3(.82,.8,.74),barnacle*.8*barnacles);
+	col=mix(col,col*mix(.55,.42,drums),wet);
+	col=mix(col,vec3(.30,.29,.26),barnacle*.5*barnacles);
+	// Under water the rock wears a brown turf of weed and has no gloss.
+	float under=(1.-smoothstep(-.55,-.08,above))*wet;
+	col=mix(col,vec3(.020,.021,.015)*(.5+broad),under*.8);
 	ALBEDO=col;
-	ROUGHNESS=mix(rough_scan,.28,wet*(1.-barnacle));
-	SPECULAR=mix(.35,.6,wet);
+	ROUGHNESS=mix(mix(rough_scan,.44,wet*(1.-barnacle)),.95,under);
+	SPECULAR=mix(.35,.5,wet)*(1.-.9*under);
 }
