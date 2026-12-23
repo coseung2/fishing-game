@@ -19,7 +19,6 @@ var weather_icon:=TextureRect.new()
 var _mouse_left:Texture2D=load('res://ui/art/icon_mouse_left.png')
 var _mouse_right:Texture2D=load('res://ui/art/icon_mouse_right.png')
 const FightModel=preload('res://scripts/fishing/FightModel.gd')
-var _fish:Texture2D=load('res://ui/art/icon_minnow.png')
 var _spool:Texture2D=load('res://ui/art/icon_line.png')
 var _hooked_ms:=-1
 var disc:=Kit.skin('disc')
@@ -77,16 +76,17 @@ func _ready():
 	weather_icon.position=Vector2(10,9)
 	weather_icon.size=Vector2(40,40)
 func _process(_dt):
-	# Expose the estimate only during the wait after splash.
+	# Expose the estimate for as long as the float is out. It stays through a bite:
+	# nothing on the screen may change when a fish takes.
 	var show_depth:=false
-	if visible and game and game.f.phase=='wait' and game.f.spin==null:
+	if visible and game and game.f.phase in ['wait','bite'] and game.f.spin==null:
 		var sample: float=game.f.cast_depth_m
 		show_depth=is_finite(sample) and sample>0.0
 	if show_depth!=depth_label.visible:
 		depth_label.text='찌 아래 수심 약 %.1f m'%game.f.cast_depth_m if show_depth else ''
 		depth_label.visible=show_depth
 	# The tug fight (Angling.tug_mode) shows its bottom gauge alone.
-	var show_conditions:bool=visible and game!=null and game.screen=='play' and not (game.f.phase=='fight' and game.f.tug!=null and not game.f.native_fight())
+	var show_conditions:bool=visible and game!=null and game.screen=='play' and not (game.f.phase in ['fight','land'] and game.f.tug!=null and not game.f.native_fight())
 	if show_conditions:
 		var said:String=game.conditions_text()
 		if conditions_label.text!=said: conditions_label.text=said
@@ -131,7 +131,7 @@ func _draw():
 	# water is left alone: the float tells the bite, the fish tells its run,
 	# and only the line's own tightness is shown.
 	var teach: bool=game.needs_lesson()
-	var lesson: bool=phase in ['bite','fight'] and teach
+	var lesson: bool=phase in ['bite','fight','land'] and teach
 	drawn={'phase':phase,'lesson':lesson,'cards':false,'ring_mouse':false,'words':false,'line':false,'fish':false,'ring':false,'arrow':false,'check':false,'tug':false}
 	if phase=='idle':
 		var offered: bool=game._can_open_shop()
@@ -173,10 +173,10 @@ func _draw():
 		text(at-Vector2(0,5),'%d%%'%roundi(f.power*100),24)
 		text(at+Vector2(0,18),'%.0f m'%f.reach_of(f.power),14)
 		return
-	if phase=='fight' and (f.tug==null or f.native_fight()):
+	if phase=='land' or phase=='fight' and (f.tug==null or f.native_fight()):
 		var view:Vector2=f.strain_view()
 		tension_bar(view.x,view.y,t,lesson,false,100.0)
-		if f.tug!=null and f.tug.drag_notice>0.0: text(Vector2(size.x*.5,size.y-88),'드래그 %.1f kgf'%f.tug.drag(),18)
+		if f.tug!=null and phase=='fight' and f.native_fight() and f.tug.drag_notice>0.0: text(Vector2(size.x*.5,size.y-88),'드래그 %.1f kgf'%f.tug.drag(),18)
 		if _hooked_ms<0: _hooked_ms=Time.get_ticks_msec()
 		fish_mark(lesson)
 	else:
@@ -187,6 +187,9 @@ func _draw():
 	# so no ring, arrow, check or cards at the bite or in the fight, even in the
 	# first lesson: its own gauge (TugGauge) draws the fight, and the lesson
 	# line gives the keys.
+	if phase=='land':
+		if teach: action_cards(bottom,false,f.pulling,'감기','들어 올리기')
+		return
 	if (phase=='bite' and f.tug_mode) or (phase=='fight' and f.tug!=null):
 		drawn["tug"]=true
 		return
@@ -201,11 +204,11 @@ func _draw():
 			draw_arc(marker,13+28*v,0,TAU,52,Color(WHITE,1-v),2,true)
 	# Wound on, a lure sets its own hook: nothing to be told then.
 	if phase=='bite' and not (f.spin!=null and f.held):
-		var v=1-f.timer/(6. if f.beginner else 2.4)
+		var v=1-f.timer/f.strike_window().y
 		var q=marker-Vector2(0,60)
 		draw_style_box(disc,Rect2(q-Vector2(32,32),Vector2(64,64)))
 		arc(q,34,v,RED if v<.32 else SUN,7)
-		mouse(q,WHITE,true)
+		mouse(q,WHITE)
 		drawn["ring_mouse"]=true
 		drawn["ring"]=true
 		draw_arc(q,41+sin(t*11)*5,0,TAU,70,WHITE,2,true)
@@ -216,7 +219,7 @@ func _draw():
 		text(cue,wording,19)
 		drawn["words"]=true
 		var pulse: float=.5+.5*sin(t*9)
-		action_cards(bottom,pulse>.5,pulse>.5,'챔질','챔질')
+		action_cards(bottom,pulse>.5,false,'챔질','찌 보기')
 	if phase!='fight': return
 	var tech=f.tech
 	var tension=clampf(f.state.tension/f.line_limit(),0,1)
@@ -299,9 +302,22 @@ func tension_bar(tension:float, limit:float, t:float, words:bool, only_lure:=fal
 			draw_string(FONT,spot,said,HORIZONTAL_ALIGNMENT_LEFT,-1,18,RED if zone[0]>.9 else WHITE)
 	drawn["line"]=true
 
-## A fish on the hook, and nothing of which or how large: a small picture over
+## A fish on the hook, and nothing of which or how large: a plain grey shape over
 ## the bar's left end for as long as it stays on. It comes after the knock and
 ## the needle's jump, so a watchful hand knows first.
+const FISH_GREY:=Color('a3a8ab')
+## No kind of fish: a body and a tail, across a width of one.
+static var FISH_SHAPE:=_fish_shape()
+static func _fish_shape()->PackedVector2Array:
+	var out:=PackedVector2Array()
+	for i in 15:
+		var u:=i/14.0
+		out.append(Vector2(lerpf(.50,-.22,u),-.205*pow(sin(PI*pow(u,.72)*.93),.8)))
+	for p in [Vector2(-.31,-.045),Vector2(-.50,-.19),Vector2(-.44,0),Vector2(-.50,.19),Vector2(-.31,.045)]: out.append(p)
+	for i in 15:
+		var u:=1.0-i/14.0
+		if i<14: out.append(Vector2(lerpf(.50,-.22,u),.205*pow(sin(PI*pow(u,.72)*.93),.8)))
+	return out
 func fish_mark(clear_of_words:bool) -> void:
 	var since:=(Time.get_ticks_msec()-_hooked_ms)*.001
 	var grown:=smoothstep(0.0,.16,since)
@@ -309,7 +325,11 @@ func fish_mark(clear_of_words:bool) -> void:
 	var at:=Vector2(size.x*.5-BAR_LONG*.5+20,size.y-52-(76 if clear_of_words else 44))
 	draw_style_box(disc,Rect2(at-Vector2.ONE*wide*.5,Vector2.ONE*wide))
 	wide*=.80
-	draw_texture_rect(_fish,Rect2(at-Vector2.ONE*wide*.5,Vector2.ONE*wide),false,Color(1,1,1,grown))
+	var shape:=PackedVector2Array()
+	for p in FISH_SHAPE: shape.append(at+p*wide)
+	draw_colored_polygon(shape,Color(FISH_GREY,grown))
+	shape.append(shape[0])
+	draw_polyline(shape,Color(FISH_GREY,grown),1.2,true)
 	drawn['fish']=true
 
 ## A card for each mouse button on either side of the bar, lit while that

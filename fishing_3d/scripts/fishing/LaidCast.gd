@@ -1,13 +1,15 @@
 extends RefCounted
 ## A cast whose rod lies on its stand: what Angling holds for the rod in the
 ## hand, kept aside while the angler does something else. It waits and bites
-## by the same clock. A bite nobody comes for is only a nibble: the fish lets
-## go and the line goes on fishing, so nothing is lost by looking away.
+## by the same clock. A bite nobody comes for ends with the fish letting go,
+## more often than not with the bait: the rod then stands there just as before,
+## and only bringing it in shows the bare hook.
 ## Tackle draws it, so it has the names Tackle reads of Angling.
 
 ## How long a fish holds on, and how long until it tries again (s).
 const HOLDS := 12.0
-const AGAIN := Vector2(5.0, 11.0)
+const AGAIN := Vector2(14.0, 34.0)
+const ROBBED := .6
 ## When it first tries the bait, before it takes it (s).
 const TAPS := [-2.1, -1.7, -.6]
 ## The taps before each bite are its own: one to five of them, unevenly.
@@ -106,6 +108,11 @@ func tick(dt: float) -> bool:
 			bob.y = lifted(timer) if drops else -.09 + sin(timer * 17.0) * .09
 			if timer > HOLDS:
 				phase = "wait"
+				drops = false
+				if randf() < ROBBED:
+					kept["robbed"] = true
+					timer = -1.0e6
+					return false
 				# Chummed water brings the fish back sooner; no kept value is none.
 				timer = -randf_range(AGAIN.x, AGAIN.y) * (1.0 - .5 * float(kept.get("gathered", 0.0)))
 	return false

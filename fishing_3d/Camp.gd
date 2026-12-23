@@ -6,8 +6,8 @@ extends Node3D
 ## and puts it away when it is not; another number takes that rod up. A rod on
 ## its stand goes on fishing (LaidCast) and is struck by taking it up. No words
 ## tell of a bite: the tip nods, and the bell or alarm fitted to that rod sounds
-## as well as it can (BiteAlarm). A bite nobody comes for lets go and comes
-## back: nothing is lost by sitting still. Nothing here is saved.
+## as well as it can (BiteAlarm). A bite nobody comes for may leave a bare hook
+## (LaidCast). Nothing here is saved.
 const LaidCast := preload('res://scripts/fishing/LaidCast.gd')
 const RodStand := preload('res://assets/RodStand.gd')
 const Tackle := preload('res://Tackle.gd')
@@ -23,7 +23,7 @@ const STOOL_HIGH := .44
 ## Everything of a cast that belongs to the rod rather than to the angler.
 const OF_THE_ROD := ['phase', 'timer', 'target', 'start', 'bob', 'index', 'power', 'bail_open', 'stance', 'cast_from',
 	'cast_depth_m', 'spot_conditions', '_spot_place', '_cast_bait', '_cast_spotted', '_cast_rig', '_managed_cast',
-	'_free_bait', '_cast_loadout', 'rig', 'hook_size', 'bait', '_spent', 'minnow_equipped', 'alarm', 'drops', 'gathered', 'story', '_startled', 'coming']
+	'_free_bait', '_cast_loadout', 'rig', 'hook_size', 'bait', '_spent', 'minnow_equipped', 'alarm', 'drops', 'gathered', 'story', '_startled', 'coming', 'robbed']
 
 var game
 ## The slot of the rod in the hand, or -1 with empty hands.
@@ -74,8 +74,7 @@ func laid_count() -> int:
 ## The number key of a rod.
 func press(slot: int) -> void:
 	var f = game.f
-	if f.phase in ['charge', 'flight']: return
-	if f.phase == 'fight': return
+	if f.phase in ['charge', 'flight', 'retrieve', 'fight', 'land']: return
 	# A lure is worked by hand: it comes in before the rod is put down.
 	if f.spin != null: f.cancel()
 	if slot != hand and laid(slot) and not in_reach(slot): return
@@ -299,7 +298,7 @@ func sit() -> void:
 		stand_up()
 		return
 	var f = game.f
-	if f.phase in ['charge', 'flight', 'bite', 'fight']: return
+	if f.phase in ['charge', 'flight', 'fight', 'land']: return
 	var under = _ground(game.p.global_position)
 	if under == null or not game.p.is_on_floor():
 		game.notify('여기는 의자를 놓을 자리가 아니에요')

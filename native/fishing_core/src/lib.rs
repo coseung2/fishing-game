@@ -311,9 +311,11 @@ impl Fight {
                 self.line.loads[LINKS - 1] / c.strain_n,
             );
             let u = water.current - self.line.v[LINKS];
-            // Neutrally buoyant fish, implicit quadratic drag in water.
-            let accel =
-                force / c.fish_mass + u * (u.length() * 1.8 / (c.fish_mass + H * u.length() * 1.8));
+            // Neutrally buoyant fish, implicit quadratic drag in water. A fish on a
+            // line swims at three to five of its own lengths a second, not its
+            // free burst: the drag is set so that full thrust gives that.
+            let drag = 4.5 * (1. + c.fish_mass / 8.) * u.length();
+            let accel = force / c.fish_mass + u * (drag / (c.fish_mass + H * drag));
             self.line
                 .solve(&c, water, &mut self.rod, self.reel.length, accel);
             let moment = self.rod.finish(old);

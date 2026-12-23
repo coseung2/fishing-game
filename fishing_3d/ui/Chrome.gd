@@ -546,7 +546,7 @@ func route_play(e:InputEvent) -> bool:
 				_act(chosen)
 		return true
 	if _contacts.has(channel): return true
-	if game.pointer.down or game.f.phase not in ['idle','wait']: return false
+	if game.pointer.down or game.f.phase not in ['idle','wait','bite']: return false
 	var id:=_corner_at(at)
 	if id=='' and _contacts.is_empty(): return false
 	_contacts[channel]=true
@@ -604,9 +604,10 @@ func _process(_dt:float) -> void:
 		_place_status(status,.055)
 	if game.screen=='play':
 		var phase:String=game.f.phase
-		var calm:bool=phase in ['idle','wait','charge','flight']
+		# The same through a bite: the screen must not give it away.
+		var calm:bool=phase in ['idle','wait','bite','retrieve','charge','flight']
 		corner.visible=true
-		corner.modulate.a=1.0 if phase in ['idle','wait'] else .45
+		corner.modulate.a=1.0 if phase in ['idle','wait','bite','retrieve'] else .45
 		chip.visible=calm and game.camp.hand>=0
 		hotbar.visible=true
 		_show_hotbar()
@@ -625,7 +626,7 @@ func _process(_dt:float) -> void:
 				_chip_icon.texture=icon(now[0])
 				chip.accessibility_name='지금 미끼와 채비: '+said
 		_place_lesson(phase)
-	guide.follow(game.screen=='play' and game.prefs.key_guide and game.pointer.mode!='pending' and not (game.f.phase=='fight' and game.f.tug!=null and not game.f.native_fight()))
+	guide.follow(game.screen=='play' and game.prefs.key_guide and game.pointer.mode!='pending' and not (game.f.phase in ['fight','land'] and game.f.tug!=null and not game.f.native_fight()))
 	if _sound_icon!=null:
 		var want:=icon('sound_on' if game.audible else 'sound_off')
 		if _sound_icon.texture!=want: _sound_icon.texture=want
@@ -647,7 +648,7 @@ func _place_status(status:Label, top:float) -> void:
 func _place_lesson(phase:String) -> void:
 	var lesson:Label=game.lesson
 	if lesson==null: return
-	var up: bool=phase in ['bite','fight'] or (game.sign_prompt!=null and game.sign_prompt.visible)
+	var up: bool=phase in ['bite','fight','land'] or (game.sign_prompt!=null and game.sign_prompt.visible)
 	var canvas:=get_viewport_rect().size
 	var low_y:=canvas.y-160.0
 	var width:=minf(LESSON_WIDTH,canvas.x-2.0*LESSON_BAIL_GAP)

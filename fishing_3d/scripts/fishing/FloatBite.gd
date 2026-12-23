@@ -30,6 +30,20 @@ const MANNERS := {
 	SNATCH: {"knocks": [0, 1], "long": [.14, .24], "pause": [.25, 1.1], "far": [.05, .09], "leaves": .12},
 	PECK: {"knocks": [3, 8], "long": [.10, .22], "pause": [.06, .6], "far": [.03, .06], "leaves": .45},
 }
+## How a visit ends. Not every fish that tries the bait takes it: some pick it
+## off the hook, some lose interest. Neither shows more than the knocks did.
+const TAKE := &"take"
+const STRIP := &"strip"
+const LEAVE := &"leave"
+## By style: how likely each of those two is, and from when to when after the
+## take a strike sets the hook (s). Before it the bait is only at the lips;
+## after it the fish has felt the hook and is gone with the bait.
+const ENDS := {
+	LIFT: {"strip": .12, "leave": .20, "hold": [.25, 3.2]},
+	DRAG: {"strip": .08, "leave": .15, "hold": [.35, 4.2]},
+	SNATCH: {"strip": .05, "leave": .12, "hold": [0.0, 1.6]},
+	PECK: {"strip": .34, "leave": .18, "hold": [0.0, 1.2]},
+}
 ## A strike this soon after a knock is felt by the fish, too (s).
 const WARY := .45
 ## Nobody watches a float being tried for longer than this (s).
@@ -40,6 +54,8 @@ var style := LIFT
 var lead := 0.0
 ## Each knock: when it starts and ends, how far up or down, how far aside.
 var knocks: Array[Dictionary] = []
+## TAKE, STRIP or LEAVE.
+var ends := TAKE
 var _aside := 1.0
 var _phase := 0.0
 
@@ -80,7 +96,18 @@ static func of(species_id: String, cm: float, at: Vector3, again := 0, turn := 0
 		knock.from -= clock
 		knock.to -= clock
 		if knock.from >= -LONGEST: story.knocks.append(knock)
+	# A fish that only picks at the bait is at least seen to do that.
+	var roll := dice.randf()
+	var way: Dictionary = ENDS[story.style]
+	if not story.knocks.is_empty():
+		if roll < way.strip: story.ends = STRIP
+		elif roll < way.strip + way.leave: story.ends = LEAVE
 	return story
+
+
+## From when to when after the take a strike sets the hook.
+func hold() -> Array:
+	return ENDS[style].hold
 
 
 ## How hard a knock is at its height, and 0 between knocks.

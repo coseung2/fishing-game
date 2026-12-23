@@ -27,7 +27,7 @@ static func step(phase: String, bail_open: bool) -> int:
 			return 3
 		"wait":
 			return 3 if bail_open else 4
-		"bite":
+		"bite", "retrieve":
 			return 4
 		"fight":
 			return 5
@@ -56,7 +56,7 @@ static func line(phase: String, bail_open: bool, touch: bool, lure := false) -> 
 			elif phase == "bite":
 				said = "찌가 들어갔어요. 바로 %s 눌러 챔질해요" % press
 			else:
-				said = "찌가 쑥 들어갈 때까지 기다려요"
+				said = "찌가 쑥 들어가면 챔질해요. 너무 오래 조용하면 거둬서 미끼를 봐요"
 		5:
 			if _tug:
 				said = "왼쪽 버튼 감기, 오른쪽 버튼 대 들기, 휠 드랙. 장력이 흰 선에 닿기 전에 손을 떼요"

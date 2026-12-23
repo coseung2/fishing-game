@@ -1087,6 +1087,8 @@ func needs_lesson() -> bool:
 ## The first lesson's line for this moment, or '' when there is none.
 func lesson_text() -> String:
 	if screen!='play' or not needs_lesson(): return ''
+	if f.phase=='land':
+		return FirstLesson.PREFIX % [5,5]+('무거운 놈이에요. 잠잠할 때 Space로 뜰채를 대요' if f.needs_net() else '오른쪽 버튼을 누르고 있어 들어 올려요')
 	if f.native_fight(): return '좌클릭 감기 · 우클릭 들기 · Shift 고속 · [ ] 속도 · 휠 드래그'
 	return FirstLesson.line(f.phase,f.bail_open,_pointer_touch,f.rig=='lure')
 
@@ -1494,6 +1496,7 @@ func _input(e):
 			KEY_M:
 				toggle_sound()
 			KEY_F: press_slot(4)
+			KEY_SPACE: f.use_net()
 			KEY_BRACKETLEFT,KEY_BRACKETRIGHT:
 				if not (e.ctrl_pressed or e.alt_pressed or e.meta_pressed):
 					f.adjust_wind(1 if e.physical_keycode==KEY_BRACKETRIGHT else -1)
@@ -1527,13 +1530,15 @@ func _input(e):
 			KEY_Q:
 				_reset_hand()
 				if camp.hand<0: camp.gather()
-				else: f.cancel('채비 회수')
+				elif f.phase in ['wait','bite'] and f.spin==null: f.reel_up()
+				elif f.phase!='retrieve': f.cancel('채비 회수')
 			KEY_I: menu('bag')
 			KEY_J: menu('book')
 			KEY_O: open_log()
 			KEY_T: menu('tank')
 			KEY_R:
 				_reset_hand()
+				if f.phase in ['wait','retrieve']: f.keep_bait()
 				f.cancel()
 				camp.stand_up()
 				_stand(w.reset_point())
@@ -1561,7 +1566,7 @@ func _input(e):
 			if e.pressed:
 				if pointer.press(e.device,e.position):
 					# An unlocked look drag must not set the hook on its down event.
-					_tap_to_strike=pointer.uses_drag and f.phase=='bite'
+					_tap_to_strike=pointer.uses_drag and f.spin==null and f.phase in ['wait','bite']
 					# A closed-bail look drag is not a rejected cast. Wait for a tap.
 					_closed_tap=pointer.uses_drag and f.phase=='idle' and not f.bail_open
 					if f.phase=='idle': f.power_cast=e.shift_pressed
@@ -1575,7 +1580,7 @@ func _input(e):
 					FishingPointer.Release.FISH:
 						if camp.hand<0: pass
 						elif _closed_tap and f.phase=='idle' and not f.bail_open: notify(f.OPEN_BAIL_HINT)
-						if _tap_to_strike and f.phase=='bite': f.click(true,p,w)
+						if _tap_to_strike and f.phase in ['wait','bite']: f.click(true,p,w)
 						f.click(false,p,w)
 					FishingPointer.Release.DRAG:
 						f.held=false
@@ -1586,10 +1591,10 @@ func _input(e):
 		if e.button_index==MOUSE_BUTTON_RIGHT and e.pressed!=_right_down:
 			if e.pressed and pointer.mode=='pending':
 				return
-			# Right button: strike a bite, then hold to lift the rod in a fight.
+			# Right button: a closer look at the float, and the rod lifted in a fight.
 			_right_down=e.pressed
 			# Held while the float is out, it is looked at closer.
-			p.zoom=e.pressed and (f.phase=='idle' or (f.phase=='wait' and f.spin==null))
+			p.zoom=e.pressed and (f.phase=='idle' or (f.phase in ['wait','bite'] and f.spin==null))
 			f.pull(e.pressed,p,w)
 	if e is InputEventMouseMotion and screen=='play':
 		var delta=pointer.motion(e.device,e.position,e.relative)
@@ -1621,10 +1626,10 @@ func _physics_process(dt):
 	if screen!='play' or not _poll_pointer(): return
 	if _aquarium_walk_guard and not _aquarium_movement_held():
 		_aquarium_walk_guard=false
-	if camp.seated() and f.phase not in ['charge','flight','fight'] and not p.wait_for_keys and _wants_to_walk(): camp.stand_up()
+	if camp.seated() and f.phase not in ['charge','flight','fight','land'] and not p.wait_for_keys and _wants_to_walk(): camp.stand_up()
 	if not _aquarium_walk_guard:
 		# Once the line is out, step within reach of where the cast was made.
-		p.step(dt,f.phase=='idle',f.stance if f.phase in ['wait','bite','fight'] else null)
+		p.step(dt,f.phase=='idle',f.stance if f.phase in ['wait','bite','retrieve','fight','land'] else null)
 	var last=f.phase
 	f.ground.tick(dt)
 	f.tick(dt,p,gear.tip.global_position,w)
@@ -1651,12 +1656,13 @@ func _physics_process(dt):
 			splash.position=contact
 			splash.volume_db=-15 if last=='wait' else -6
 			splash.pitch_scale=randf_range(1.05,1.3)
-			splash.play()
+			# A take that throws no water is not heard either.
+			if last!='wait' or f.story==null or f.story.splash()>0.0: splash.play()
 	_tackle_sounds(last)
 	_tend_ground_cue(dt)
 	_tend_schools(dt)
 	w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
-	w.hear(clock.period(),weather.current,gear.tip.global_position if f.phase in ['idle','wait'] and not f.held else Vector3.INF)
+	w.hear(clock.period(),weather.current,gear.tip.global_position if f.phase in ['idle','wait','bite'] and not f.held else Vector3.INF)
 	if audible:
 		var land=smoothstep(-1.0,8.0,w.shore(p.position.x,p.position.z))
 		var room=10 if w.indoor(p.position) else 0
@@ -1664,7 +1670,7 @@ func _physics_process(dt):
 		shore_audio.volume_db=lerpf(shore_audio.volume_db,_ambience.shore+bias.shore-16*land-room,dt*2)
 		wind.volume_db=lerpf(wind.volume_db,_ambience.wind+bias.wind+7*land-room+w.gust_db(p.position),dt*2)
 		audio.volume_db=lerpf(audio.volume_db,_ambience.birds+bias.birds+6*land-room,dt*2)
-	if f.phase=='fight': p.zoom=false
+	if f.phase in ['fight','land']: p.zoom=false
 	gear.light_up(chemlight())
 	gear.update_gear(f, dt)
 	camp.tick(dt)
@@ -1764,6 +1770,7 @@ func _process(_dt):
 func _on_struck(distance:float) -> void:
 	spool.begin(distance)
 	_play_tackle(TackleSounds.STRIKE)
+	if f.phase=='retrieve': w.splash_burst(Vector3(f.bob.x,w.swell_at(f.bob.x,f.bob.z),f.bob.z),.12,.2)
 
 ## The splash is as hard as the float came down, or as the fish took it.
 func _throw_water(at: Vector3, last: String) -> void:
@@ -1776,18 +1783,22 @@ func _throw_water(at: Vector3, last: String) -> void:
 ## ratchet click as line comes in or a drag click as it goes.
 func _tackle_sounds(last:String) -> void:
 	var kind:=StringName()
-	if last=='fight' and f.phase=='idle' and f.state.get('result') in ['line_break','leader_break','rod_break']:
+	if last in ['fight','land'] and f.phase=='idle' and f.state.get('result') in ['line_break','leader_break','rod_break']:
 		kind=TackleSounds.SNAP
-	elif last=='fight' and f.phase=='fight':
+	elif last=='fight' and f.phase=='fight' or f.phase=='land':
 		kind=spool.feed(float(f.state.get('distance',0.0)))
 		_sing()
 		if f.state.has('drag_clicks'):
 			if f.state.drag_clicks>0: kind=TackleSounds.DRAG
 			elif kind==TackleSounds.DRAG: kind=StringName()
 	elif last=='flight' and f.phase=='wait' and f.spin!=null: spool.begin(p.position.distance_to(f.bob))
+	elif f.phase=='retrieve':
+		if last!='retrieve' or f.timer<=.02: spool.begin(p.position.distance_to(f.bob))
+		elif f.timer<f.in_s: kind=spool.feed(p.position.distance_to(f.bob))
 	elif last=='wait' and f.spin!=null: kind=spool.feed(p.position.distance_to(f.bob)) if f.spin.winding else StringName()
 	if f.felt!=StringName():
 		if f.felt==&'cast': _line_out()
+		elif f.felt==&'net': w.splash_burst(f.bob,.22,.3)
 		elif f.felt==&'knock':
 			# The float being tried: a ring goes out from it, and nothing is heard.
 			ring_at=f.bob

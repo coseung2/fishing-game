@@ -102,7 +102,7 @@ func save_wear() -> void:
 
 
 func native_fight() -> bool:
-	return phase=='fight' and tug is RustTug
+	return phase in ['fight','land'] and tug is RustTug
 
 func _native_target() -> bool:
 	return rust_enabled and not tug_mode and _spot_place=='sanbit_reservoir' \
@@ -512,7 +512,7 @@ var cast_depth_m:=0.0
 ## How the tackle stands for the HUD: the pull and what it can still take, both
 ## in hundredths of what it holds new, so a fraying leader is seen to give way.
 func strain_view()->Vector2:
-	if tug is RustTug: return Vector2(tug.ratio,1.0)*tug.holds()*100.0
+	if tug is RustTug and phase!='land': return Vector2(tug.ratio,1.0)*tug.holds()*100.0
 	var whole:float=maxf(1.0,minf(model.break_limit(_fight_data()),float(state.get('whole',INF))))
 	return Vector2(float(state.tension),line_limit())/whole*100.0
 
@@ -524,7 +524,7 @@ func line_limit() -> float:
 
 ## How tight the line is now, a fish on it or only a lure (N).
 func line_tension() -> float:
-	if phase=='fight': return float(state.get('tension',0.0))
+	if phase in ['fight','land']: return float(state.get('tension',0.0))
 	return line_limit()*lure_pull() if spin!=null and phase in ['wait','bite'] else 0.0
 
 ## The same for a lure, as a share of what the line holds: its own drag, a
@@ -621,13 +621,17 @@ func cancel(msg=''):
 	story=null
 	coming=0.0
 	_startled=0
+	robbed=false
+	_settling=Vector3.ZERO
 	if msg!='': notice.emit(msg)
 func pull(pressed:bool,player,world):
 	if phase=='wait' and spin!=null: spin.pull(pressed)
-	if pressed and phase=='bite':
+	# A lure is struck with the rod as well. A float is not: the right button only
+	# looks closer, and must not tell a bite from a still float.
+	if pressed and phase=='bite' and spin!=null:
 		click(true,player,world)
 		held=false
-	pulling=pressed and phase=='fight'
+	pulling=pressed and phase in ['fight','land']
 
 ## A cast from the button's release to the splash. The rod swings forward
 ## first with the float at its tip; the float leaves it at RELEASE_S.
@@ -733,13 +737,13 @@ func click(pressed,player,world):
 		casts_made+=1
 		timer=0
 		bob=start
-	elif pressed and phase=='wait' and story!=null and timer<0 and story.trying(told()):
-		# Too soon: the bait is pulled from its lips. It comes back, warier.
-		_startled+=1
-		_tell_bite(_startled)
-		timer=-(3.0+fposmod(_startled*1.7,3.0))
-		held=false
-		struck.emit(target.distance_to(start))
+	elif pressed and phase=='wait' and spin==null:
+		# Whether anything is there or not, a strike is a strike: the rod goes up
+		# and the rig comes in.
+		reel_up(true)
+	elif pressed and phase=='bite' and spin==null and timer<strike_window().x:
+		# Too soon: the bait is pulled out of its lips.
+		reel_up(true)
 	elif pressed and phase=='bite':
 		var nominal_cm := SanbitCatchProfile.nominal_cm_for(index)
 		if nominal_cm<=0 or not catalog is Array or index>=catalog.size() or not catalog[index] is Dictionary or catalog[index].is_empty():
@@ -757,6 +761,9 @@ func click(pressed,player,world):
 		appearance_seed=preload("res://scripts/data/Individual.gd").new_seed()
 		tech=preload('res://Technique.gd').new()
 		tug=null
+		_bank_m=_bank_from(world)
+		_sway=0.0
+		_sunk=0.0
 		var native:=_native_target()
 		if tug_mode or native:
 			# No strike window: the hook is set the same whenever it is pressed.
@@ -834,6 +841,97 @@ var coming:=0.0
 ## Casts made since the game began: tells one story in the same water from the next.
 var casts_made:=0
 
+## The hook has been picked bare. Nothing on the screen or in the water says so:
+## the angler finds out by bringing it in.
+var robbed:=false
+## A bare hook waits for ever.
+const NEVER:=1.0e6
+## A strike that is this much late still holds; twice that for the first fish.
+const GRACE:=1.15
+## How fast an empty rig is wound in (m/s), at least and at most how long that
+## takes, and how long the hook is looked at after (s).
+const WIND_IN:=7.0
+const IN_S:=Vector2(.7,3.6)
+const LOOK_S:=1.15
+var in_from:=Vector3.ZERO
+var in_s:=1.0
+
+## Nobody has landed a fish yet: the first ones are patient, and mean it.
+func learning()->bool:
+	return catch_log!=null and catch_log.species().is_empty()
+
+## The float is left alone for a while. Whole waves, so that it does not jump.
+func _hush(seconds:float)->void:
+	timer=-TAU/3.0*ceilf(seconds*3.0/TAU)
+	coming=0.0
+
+## The bait is gone, or this fish is: the float settles where it was let go.
+func _let_be(world)->void:
+	phase='wait'
+	drops=false
+	var by:Vector3=Vector3.ZERO if story==null else story.moved(maxf(0.0,timer))
+	story=null
+	_settling=Vector3(0,bob.y,0)
+	if world!=null and Vector2(by.x,by.z).length()>.05:
+		if world.height(bob.x,bob.z)<=-.12 and not world.cast_blocked(bob): target=Vector3(bob.x,0,bob.z)
+		else: _settling=bob-Vector3(target.x,0,target.z)
+	if robbed: _hush(NEVER)
+	else:
+		_hush(_next_visit())
+		var drawn:=_draw_species(_cast_bait,_cast_rig)
+		if drawn>=0: index=drawn
+		_tell_bite(_startled+1)
+var _settling:=Vector3.ZERO
+
+func _next_visit()->float:
+	return randf_range(9.0,26.0)*(1.0-.35*gathered)
+
+## How long the fish at the hook can be struck, from and to.
+func strike_window()->Vector2:
+	if story==null: return Vector2(0.0,6.0)
+	var hold:Array=story.hold()
+	return Vector2(hold[0],hold[1]*(2.0 if learning() else GRACE))
+
+## The rig comes in: after a strike that met nothing, or because it is wanted
+## elsewhere. What is on the hook is seen when it is in the hand.
+func reel_up(strike:=false)->void:
+	if phase not in ['wait','bite'] or spin!=null: return
+	if story!=null and phase=='wait' and story.trying(told()) and strike and randf()<.45: robbed=true
+	if phase=='bite': robbed=true
+	phase='retrieve'
+	timer=0.0
+	story=null
+	coming=0.0
+	drops=false
+	held=false
+	in_from=bob
+	in_s=clampf(Vector2(bob.x-start.x,bob.z-start.z).length()/WIND_IN,IN_S.x,IN_S.y)
+	if bail_open:
+		bail_open=false
+		latched.emit()
+	if strike: struck.emit(in_from.distance_to(start))
+
+## 0 out on the water to 1 at the rod's tip.
+func brought_in()->float:
+	return smoothstep(0.0,1.0,clampf(timer/in_s,0.0,1.0))
+
+func _bring_in(tip,world)->void:
+	var to:Vector3=tip if tip!=null else start
+	var part:=brought_in()
+	bob=in_from.lerp(to,part)
+	var surface:=.02+.16*sin(PI*clampf(timer/.34,0.0,1.0))
+	if world!=null: surface=maxf(surface,world.height(bob.x,bob.z)+.05)
+	bob.y=lerpf(surface,to.y-.55,smoothstep(.80,1.0,part))
+	if timer<in_s+LOOK_S: return
+	var bare:=robbed
+	if not bare: keep_bait()
+	cancel('빈 바늘이에요. 미끼를 뺏겼어요' if bare else '')
+
+## The bait came back on the hook, so it is not used up.
+func keep_bait()->void:
+	if _spent!='' and purse!=null and not robbed: purse.give_back(_spent)
+	_spent=''
+
 ## The story's clock: below zero until the take.
 func told() -> float:
 	return timer-coming if phase=='wait' and timer<0 else timer
@@ -842,28 +940,33 @@ func _tell_bite(again: int) -> void:
 	_startled=again
 	var row: Dictionary=catalog[index] if catalog is Array and index>=0 and index<catalog.size() and catalog[index] is Dictionary else {}
 	story=FloatBite.of(str(row.get('species_id','')),SanbitCatchProfile.nominal_cm_for(index),target,again,casts_made)
+	if learning(): story.ends=FloatBite.TAKE
 	coming=story.lead
 
 ## The float on the water, and what the fish does to it.
 func _ride(_world) -> void:
 	var idle: float=.03+sin(timer*3)*.033
 	if story==null:
-		bob.y=idle if phase=='wait' else -.09+sin(timer*17)*.09
+		bob=Vector3(target.x,(idle if phase=='wait' else -.09+sin(timer*17)*.09),target.z)+_settling
 		return
 	var by: Vector3=story.moved(told())
 	var across: Vector3=(target-start).cross(Vector3.UP).normalized()
-	bob=Vector3(target.x,0,target.z)+across*by.x
-	bob.y=(idle if timer<0 else lerpf(idle,.03,smoothstep(0.0,.3,timer)))+by.y
+	bob=Vector3(target.x,0,target.z)+across*by.x+_settling
+	bob.y=_settling.y+(idle if timer<0 else lerpf(idle,.03,smoothstep(0.0,.3,timer)))+by.y
 
 ## A hook that fits few of the fish about waits this much longer at most.
 const HOOK_WAIT:=.8
+## Water with no school in it is waited on this much longer.
+const EMPTY_WATER:=1.6
 func _wait_for_bite() -> float:
+	if learning(): return randf_range(6.0,10.0)
+	var quiet:=EMPTY_WATER if Schools.enabled(_spot_place) and not spot_conditions.has('school') else 1.0
 	if _spot_place in Groundbait.PLACES:
 		if _cast_rig=='bottom':
 			var hour := str(bite_conditions.get('time','day'))
-			return randf_range(9.0,20.0)*(1.0-.6*gathered)*float(BOTTOM_WAIT_TIME.get(hour,1.0))
-		return randf_range(2.6,5.5)*(1.0-.35*gathered)
-	return randf_range(2.6,5.5)
+			return randf_range(20.0,48.0)*(1.0-.6*gathered)*float(BOTTOM_WAIT_TIME.get(hour,1.0))*quiet
+		return randf_range(11.0,34.0)*(1.0-.35*gathered)*quiet
+	return randf_range(11.0,34.0)*quiet
 
 ## Places where landing a cast the place's way draws the fish's size twice.
 const SIZE_REWARD_PLACES := ['sanbit_reservoir','solgae_bend']
@@ -886,6 +989,8 @@ func tick(dt,player,tip=null,world=null):
 			if t>=1.0:
 				phase='wait'
 				_spent=''
+				robbed=false
+				_settling=Vector3.ZERO
 				# A working shop decides bait; otherwise B and N choose it for free.
 				var bait_name: String=_cast_loadout['bait'] if _managed_cast and not _free_bait else chosen_bait()
 				var bite_bait:=_bite_bait(bait_name)
@@ -926,11 +1031,16 @@ func tick(dt,player,tip=null,world=null):
 				var held_back:=minf(coming,dt)
 				coming-=held_back
 				timer-=held_back
+			_settling=_settling.lerp(Vector3.ZERO,1.0-exp(-dt*2.6))
 			_ride(world)
 			if story!=null and timer<0:
 				var knock: float=story.begins(told()-dt,told())
 				if knock>0.0: felt=&'knock'
-			if timer>=0:
+			if timer>=0 and story!=null and story.ends!=FloatBite.TAKE:
+				# It has had what it wanted, or not: the float says nothing of which.
+				robbed=story.ends==FloatBite.STRIP
+				_let_be(world)
+			elif timer>=0:
 				phase='bite'
 				drops=story!=null and story.style==FloatBite.LIFT
 
@@ -938,10 +1048,17 @@ func tick(dt,player,tip=null,world=null):
 			# It pulls down and away; a line being wound sets the hook itself.
 			bob=spin.at+Vector3(sin(timer*23.0)*.05,-.05-.05*sin(timer*17.0),cos(timer*19.0)*.05)
 			if held and not bail_open and timer>TAKE_S: click(true,player,world)
-			elif timer>(3.0 if beginner else 1.6): cancel('입질을 놓쳤습니다')
+			elif timer>(3.0 if beginner else 1.6):
+				# It has let go; the lure is still out there.
+				phase='wait'
+				timer=0.0
 		'bite':
 			_ride(world)
-			if timer>(6.0 if beginner or tug_mode else 2.4): cancel('입질을 놓쳤습니다')
+			if timer>strike_window().y:
+				robbed=true
+				_let_be(world)
+		'retrieve': _bring_in(tip,world)
+		'land': _at_bank(dt,player,world)
 		'fight':
 			if tug!=null:
 				_tug_tick(dt,player)
@@ -956,21 +1073,23 @@ func tick(dt,player,tip=null,world=null):
 			var steer=clampf(-player.basis.z.dot(right)*3.0+(player.position-start).dot(right),-1.0,1.0)
 			var lift=pulling or (not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SPACE))
 			var yield_line=bail_open or (not held and not lift and tech.move=='run')
+			var was_before: float=state.distance
 			var reel=tech.resolve_pull(dt,state,held and not bail_open,beginner,steer,lift,yield_line,line_delta)
 			_fray(dt)
 			var pitch=clampf(player.eye.rotation.x+tech.lift*.85,-1,1)
 			state=model.update_fight_state(state,{'time':timer,'reeling':reel,'wind_scale':wind_scale,'rod_aim':aim,'rod_pitch':pitch},_fight_data(),dt)
+			_pace(dt,was_before)
 			# Spool progress is along the fixed cast, never a drag from the player.
-			bob=start.lerp(target,clampf(state.distance/initial,.12,1.25))+right*(float(state.fish_side)*.7+tech.offset)
-			bob.y=.02-.17*tech.dive
+			_sway=move_toward(_sway,float(state.fish_side)*.7+tech.offset,_swims()*.6*dt)
+			_sunk=move_toward(_sunk,tech.dive,.55*dt)
+			bob=start.lerp(target,clampf(state.distance/initial,0.0,1.25))+right*_sway
+			bob.y=.02-.17*_sunk
 			hook=bob
+			if state.result=='' and state.distance*_per_unit()<=_bank_m: state.result='caught'
 			match state.result:
 				'caught':
 					if _spot_place in Groundbait.PLACES and _cast_rig!='lure': ground.landed(target)
-					var entry:=_catch_entry(index,hooked_cm)
-					cancel()
-					_landed_entry=entry
-					landed.emit(index,hooked_cm)
+					_to_bank(player)
 				'line_break': cancel('줄이 끊어졌습니다. 장력이 높아지면 버튼을 놓으세요')
 				'slack_lost': cancel('줄이 느슨해져 놓쳤습니다')
 	_tug_hud()
@@ -1077,13 +1196,165 @@ func _tug_tick(dt:float,player) -> void:
 		return
 	state.result='caught' if tug.result=='landed' else tug.result
 	if tug.result=='landed':
-		var entry:=_catch_entry(index,hooked_cm)
-		cancel()
-		_landed_entry=entry
-		landed.emit(index,hooked_cm)
+		_to_bank(player)
 	else:
 		var frayed:bool=tug is RustTug and tug.result=='leader_break' and Hooks.outmatched(hook_size,tug.weight)>0.0
 		cancel(FRAYED if frayed else TUG_LOST.get(tug.result,''))
+
+# --- How fast a fish moves -------------------------------------------------------
+
+## The ordinary fight counts line in its own units, with a cast's length as so
+## many of them. In metres it used to run at five or six a second; nothing on a
+## hand reel comes in like that, and no fish of these sizes keeps that up.
+const SLOWER:=.27
+## Line a hand reel takes in at the ordinary crank (m/s).
+const WINDS:=1.05
+var _sway:=0.0
+var _sunk:=0.0
+
+func _per_unit()->float:
+	return Vector2(target.x-start.x,target.z-start.z).length()/maxf(initial,1.0)
+
+## What a fish of this length can do with a line on it (m/s).
+func _swims()->float:
+	return clampf(.55+hooked_cm*.018,.6,1.9)
+
+func _pace(dt:float,was:float)->void:
+	var gone:float=(float(state.distance)-was)*_per_unit()*SLOWER
+	gone=clampf(gone,-WINDS*sqrt(maxf(wind_scale,.5))*dt,_swims()*dt)
+	state.distance=maxf(0.0,was+gone/maxf(_per_unit(),.001))
+	if state.result=='caught': state.result=''
+
+# --- At the bank -----------------------------------------------------------------
+
+## A fish wound in is not yet a fish caught. It lies at the bank on a short
+## line, resting and kicking by turns. A small one is lifted out with the rod
+## and taken in the hand; one too heavy for that is netted. A fish that kicks
+## as the net comes goes back out, and has to be wound in again.
+const BANK_M:=2.6
+const NET_CM:=45.0
+const NET_KG:=.9
+const LIFT_S:=.9
+const HAND_S:=.55
+const NET_S:=.62
+const NET_UP_S:=.75
+## With the rod alone a heavy fish parts the leader in about this long (s).
+const SNAP_S:=1.3
+## How far off the bank it can still be lifted or netted from (m).
+const WITHIN:=.35
+var bank_at:=Vector3.ZERO
+var _bank_m:=BANK_M
+## The nearest water along the cast a fish can lie in: farther out where the
+## angler stands back from the edge.
+func _bank_from(world)->float:
+	if world==null: return BANK_M
+	var way:Vector3=((target-start)*Vector3(1,0,1)).normalized()
+	var far:=BANK_M
+	while far<9.0:
+		var at:Vector3=start+way*far
+		if world.height(at.x,at.z)<=-.08: return far
+		far+=.2
+	return BANK_M
+var bank_away:=Vector3.FORWARD
+## Metres it has gone out again; 0 at the bank.
+var gap:=0.0
+var raised:=0.0
+## Seconds since the net was put in, or since it had the fish; below zero, not.
+var net_in:=-1.0
+var netted:=-1.0
+## Seconds since the hand went out for it, below zero before.
+var reached:=-1.0
+var kicking:=false
+var _mood:=0.0
+var _bank_dice:=RandomNumberGenerator.new()
+
+func needs_net()->bool:
+	var row:Dictionary=catalog[index]
+	return hooked_cm>=NET_CM or float(row.get('grams_per_cm3',0.0))*pow(hooked_cm,3.0)*.001>=NET_KG
+
+func _to_bank(player)->void:
+	var feet:Vector3=player.global_position if player is Node3D and player.is_inside_tree() else start
+	bank_away=((hook-feet)*Vector3(1,0,1)).normalized()
+	if bank_away.length()<.5: bank_away=((target-start)*Vector3(1,0,1)).normalized()
+	bank_at=Vector3(hook.x,0,hook.z)
+	phase='land'
+	timer=0.0
+	gap=0.0
+	raised=0.0
+	net_in=-1.0
+	netted=-1.0
+	reached=-1.0
+	kicking=false
+	pulling=false
+	_bank_dice.seed=appearance_seed+1
+	_mood=_bank_dice.randf_range(1.6,3.0)
+	state.result=''
+	state.tension=24.0
+	state.erase('rod_curve')
+	tech.lift=0.0
+	tech.side=0.0
+	tech.brake=false
+	tech.move='rest'
+	tech.dive=0.0
+
+## The net goes in under it. Too far out, there is nothing to put it under.
+func use_net()->void:
+	if phase=='land' and net_in<0.0 and netted<0.0 and reached<0.0 and gap<=WITHIN and raised<.05: net_in=0.0
+
+func _at_bank(dt:float,player,_world)->void:
+	var winding:bool=held and not bail_open
+	tech.winding=winding and gap>0.0
+	tech.grip=move_toward(tech.grip,1.0 if winding else 0.0,dt*7.5)
+	if reached>=0.0 or netted>=0.0:
+		if reached>=0.0: reached+=dt
+		else: netted+=dt
+		state.tension=move_toward(float(state.tension),4.0,60.0*dt)
+		if reached>=HAND_S or netted>=NET_UP_S: _landed_at_bank()
+		return
+	_mood-=dt
+	if _mood<=0.0 and raised<=.05:
+		kicking=not kicking
+		_mood=_bank_dice.randf_range(.7,1.3) if kicking else _bank_dice.randf_range(2.2,4.4)
+	# A kick takes it out a little; left alone it stays there.
+	if kicking and raised<=.05: gap=minf(gap+_swims()*.8*dt,2.4)
+	elif winding: gap=maxf(0.0,gap-.85*dt)
+	if net_in>=0.0:
+		net_in+=dt
+		if kicking and net_in>NET_S*.45:
+			net_in=-1.0
+			gap=maxf(gap,.6)
+		elif net_in>=NET_S:
+			net_in=-1.0
+			netted=0.0
+			felt=&'net'
+			return
+	var lifting:bool=pulling and gap<=WITHIN and net_in<0.0
+	var heavy:=needs_net()
+	if lifting:
+		raised=minf(raised+dt/LIFT_S,.22 if heavy else 1.0)
+		kicking=false
+	else: raised=maxf(0.0,raised-dt/.45)
+	tech.lift=raised if not heavy else raised*2.0
+	var most:=line_limit()
+	var wanted:=24.0+(30.0 if kicking else 0.0)+(26.0*raised if not heavy else 0.0)
+	if lifting and heavy:
+		state.tension=float(state.tension)+(most*1.02-24.0)/SNAP_S*dt
+		if state.tension>=most:
+			state.result='leader_break'
+			cancel('무거워서 목줄이 끊어졌어요. 큰 물고기는 뜰채로 떠요')
+			return
+	else: state.tension=move_toward(float(state.tension),wanted,120.0*dt)
+	if raised>=1.0: reached=0.0
+	bob=bank_at+bank_away*gap
+	hook=bob
+
+func _landed_at_bank()->void:
+	var entry:=_catch_entry(index,hooked_cm)
+	var cm:float=hooked_cm
+	var row:int=index
+	cancel()
+	_landed_entry=entry
+	landed.emit(row,cm)
 
 ## In tug mode the bottom gauge (TugGauge) draws the fight; the HUD leaves
 ## out its ring, arrow, check and cards at the bite and in the fight, and the

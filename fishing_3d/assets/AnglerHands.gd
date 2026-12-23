@@ -56,6 +56,22 @@ func setup(rod: Node3D, reel) -> void:
 func knob() -> Vector3:
 	return _reel.transform * (_reel.crank.transform * Vector3(-.088, -.042, .037))
 
+## The left hand leaves the crank for a place in the world: a net's grip, or a
+## fish hanging on the line.
+func reach(to: Vector3, amount: float) -> void:
+	var rod: Node3D = right.get_parent()
+	var eye: Transform3D = rod.transform.affine_inverse()
+	var at := rod.to_local(to)
+	var from := eye * SHOULDER_LEFT
+	var ahead := (at - from).normalized()
+	var palm := (eye.basis * Vector3(.9, -.1, -.1))
+	palm = (palm - ahead * palm.dot(ahead)).normalized()
+	var turn := Basis(palm, (-ahead).cross(palm), -ahead).orthonormalized()
+	var there := Transform3D(turn, at - ahead * .09)
+	left.transform = left.transform.orthonormalized().interpolate_with(there, amount)
+	left.visible = true
+	left.reach_from(from, eye.basis * Vector3(-.75, -1.0, .1))
+
 func preview() -> void:
 	pose(0.0, 0.0, 1.0, 0.0)
 

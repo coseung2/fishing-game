@@ -223,6 +223,13 @@ func use(id: String) -> void:
 	_dirty = true
 
 
+## One that came back on the hook.
+func give_back(id: String) -> void:
+	if id == FREE or left(id) >= MOST: return
+	bait[id] = left(id) + 1
+	_dirty = true
+
+
 ## False while there is still something to write. It tries again after a while,
 ## or at once with `now`, when the game is about to close.
 func flush(now := false) -> bool:
