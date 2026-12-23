@@ -2,7 +2,7 @@
 
 > 보승 님 규칙: "맵별로 맵의 존재 이유가 있어야 함. 저수지처럼 덩그러니 있으면 안 됨."
 > 이 문서는 코드를 바꾸지 않습니다. 실제 낚시 자료와 지금 코드를 맞대어, 로컬이 구현할 때 쓸 규칙과 숫자를 정리합니다.
-> 기준: main `c99cbac`. 줄 번호는 이 커밋 기준입니다.
+> 기준: main `c99cbac`. 줄 번호는 이 커밋 기준이고, 경로는 모두 `fishing_3d/` 아래입니다.
 
 ## 한 줄 결론
 
@@ -33,7 +33,7 @@
 | 규칙 | 실제 근거 | 게임 숫자 제안 |
 |---|---|---|
 | 자리 셋: 폭포 아래(plunge), 소 꼬리(tail), 거품 줄(foam) | BE-PAL 4자리, 열목어 번식 여울 가장자리 | 폭포 아래: FALL_Z(-35) 에서 하류로 0~6 m, 소 꼬리: 6~14 m 의 얕아지는 곳, 거품 줄: 폭포 앞 물살 띠. `Spots.SPOTS` 에 이미 있는 이름(hollow=폭포 아래 웅덩이, riffle=소 꼬리, boulder=바위 뒤)으로 매핑하면 새 자리 이름이 필요 없음 |
-| 자리 신선도 | "가까운 데부터 던져야 안 놀란다", "오래 머물지 말고 옮겨라" | 솔개 강굽이와 같은 장치. 첫 캐스팅 1.0, 고기가 걸리면 .35 로 떨어짐, 회복 240초(`SolgaeBend.gd:355` RESTS 와 같게 시작) |
+| 자리 신선도 | "가까운 데부터 던져야 안 놀란다", "오래 머물지 말고 옮겨라" | 솔개 강굽이와 같은 장치. 처음 신선도 1.0, 루어가 지날 때마다 초당 .022, 고기가 걸리면 .35 를 깎음. 0에서 1까지 240초에 걸쳐 회복(`maps/SolgaeBend.gd:355` RESTS, `:376` freshness 와 같은 값으로 시작) |
 | 접근 소음 | 위쪽에 서서 짧게 친다 | 물가 바위(`MistValley.gd:18` ANGLER_ROCK) 위에서 던지면 소음 0, 물에 들어가면 `tread` 로 신선도 깎기 |
 | 시간 | Feeding twilight 1.6 그대로 | 바꾸지 않음 |
 | 열목어·어름치·돌상어·가는돌고기 | 포획 금지 보호종 | 잡히면 **방생만 가능**, 가방·수족관 불가. 도감에는 "만난 기록" 으로 남김 |
@@ -41,7 +41,7 @@
 
 ## 지금 코드로 할 수 있는 것
 
-- **자리 신선도 통째로**: `maps/SolgaeBend.gd:347-369` lies 목록, `:380` `lie_at`, `:387` `disturb`, `:392` `tread`, `:397` `spot_at`. 이걸 쓰는 쪽은 `scripts/fishing/Angling.gd:801-804`(루어 확률에 `lie_at` 을 곱하고 `disturb(.022*dt)` 로 조금씩 깎음), `:825`(입질 때 `.35`), `Lake.gd:1639`(걸을 때 `tread`). 이 함수들은 `world.has_method(...)` 로 찾으므로, `MistValley.gd` 에 같은 이름 함수만 만들면 Angling 쪽은 손대지 않아도 됨. 단, 지금은 루어 경로에서만 곱해지므로 찌 채비에도 적용할지는 로컬 결정.
+- **자리 신선도 통째로**: `maps/SolgaeBend.gd:347-369` lies 목록, `:380` `lie_at`, `:387` `disturb`, `:392` `tread`, `:397` `spot_at`. 이걸 쓰는 쪽은 `Angling.gd:801-804`(루어 확률에 `lie_at` 을 곱하고 `disturb(.022*dt)` 로 조금씩 깎음), `:825`(입질 때 `.35`), `Lake.gd:1639`(걸을 때 `tread`). 이 함수들은 `world.has_method(...)` 로 찾으므로, `MistValley.gd` 에 같은 이름 함수만 만들면 Angling 쪽은 손대지 않아도 됨. 단, 지금은 루어 경로에서만 곱해지므로 찌 채비에도 적용할지는 로컬 결정.
 - **자리 이름**: `scripts/fishing/Spots.gd:72` `classify` 가 `world.spot_at` 이 있으면 그걸 씀(`:74`). 폭포 아래를 `hollow`, 소 꼬리를 `riffle`, 바위 그늘을 `boulder` 로 돌려주면 됨.
 - **규칙**: `Styles.gd:23-31` 의 규칙을 "중층 × hollow" (산천어), "바닥 × riffle" (쉬리·돌고기), "중층 × boulder" (꺽지) 로 바꿈. `Rigs.gd` FEEDS 에서 산천어·열목어·꺽지는 mid, 쉬리는 bottom 이라 그대로 맞음.
 - **보호종 방생**: 잡은 뒤 처리 갈래가 이미 bag / tank / release 셋(`scripts/save/ExtendedCollectionCodec.gd:13`)이고 방생은 0점(`scripts/shop/ShopCatalog.gd:20`, `ShopWallet.gd:155`). 보호종이면 bag·tank 버튼만 막으면 됨.
@@ -55,11 +55,11 @@
 
 ## 확인할 테스트
 
-- `fishing_3d/tests/StylesTrial.gd`: 규칙이 그곳에 사는 물고기만 올리는지(`:84`), 리그가 닿는 자리인지(`:81`). 새 규칙도 이 검사를 통과해야 함.
-- `fishing_3d/tests/SpotsTrial.gd`: `spot_at` 이 생기면 폭포 아래 좌표가 hollow 로 나오는지 한 줄 추가.
-- 솔개 강굽이 쪽 신선도 테스트가 있으면 같은 모양으로 MistValley 판 추가(첫 캐스팅 > 걸린 직후, 240초 뒤 회복).
-- `fishing_3d/tests/RequestsTrial.gd`: 새 의뢰 id 가 Purse.REQUESTS 에 있고 조건이 실제로 이뤄지는지.
-- `fishing_3d/tests/MapCatalogTrial.gd`: MIST 가중치를 바꾸면 행 수 검사.
+- `tests/StylesTrial.gd`: 규칙이 그곳에 사는 물고기만 올리는지(`:84`), 리그가 닿는 자리인지(`:81`). 새 규칙도 이 검사를 통과해야 함.
+- `tests/SpotsTrial.gd`: `spot_at` 이 생기면 폭포 아래 좌표가 hollow 로 나오는지 한 줄 추가.
+- `tests/PointsAndHoursTrial.gd:15-25` 가 가짜 world 로 `lie_at`/`disturb` 를 흉내 냄. 같은 방식으로 MistValley 판 검사 추가(첫 캐스팅 > 걸린 직후, 240초 뒤 회복).
+- `tests/RequestsTrial.gd`: 새 의뢰 id 가 Purse.REQUESTS 에 있고 조건이 실제로 이뤄지는지.
+- `tests/MapCatalogTrial.gd`: MIST 가중치를 바꾸면 행 수 검사.
 
 ## 더 나은 존재 이유 (제안)
 
