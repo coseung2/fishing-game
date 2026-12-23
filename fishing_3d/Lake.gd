@@ -169,6 +169,8 @@ var bag_page=preload('res://ui/BagPage.gd').new()
 ## Where the book was opened from, and the aquarium fish it was opened on.
 var _book_from := 'play'
 var _book_fish := ''
+## The cell the tackle page should open on (empty for the whole rod).
+var _gear_part := &""
 # Set only by configure_shop_profile: a requested protected profile never
 # falls back to the free bait choice.
 var _protected_tackle_requested := false
@@ -767,7 +769,8 @@ func menu(next, capture_click=false):
 			title.hide()
 			hint.hide()
 			status.hide()
-			tackle_bench.open()
+			tackle_bench.open(_gear_part)
+			_gear_part = &""
 		'bag':
 			title.hide()
 			hint.hide()
@@ -899,10 +902,13 @@ func _turn_log_page(delta: int) -> void:
 		_log_page=target
 		_render_log()
 
-## The rod in the hand on the workbench, whole, with a cell for each part.
-func open_gear() -> void:
-	if screen!='play' or _bare_handed() or f.phase not in ['idle','wait']: return
+## The rod in the hand on the workbench, whole, or opened on one cell (B, N,
+## Z, X). Nothing opens during a cast, a fight or a retrieve, or bare-handed.
+func open_gear(part: StringName = &"") -> bool:
+	if screen!='play' or _bare_handed() or f.phase not in ['idle','wait']: return false
+	_gear_part = part
 	menu('gear')
+	return true
 
 ## Back to where the book was opened: the lake, the menu, or the same fish.
 func _leave_book() -> void:
@@ -1511,23 +1517,8 @@ func _input(e):
 			KEY_1,KEY_2,KEY_3,KEY_4,KEY_5:
 				if not (e.ctrl_pressed or e.alt_pressed or e.meta_pressed): press_slot(e.physical_keycode-KEY_1)
 			KEY_B,KEY_N:
-				if _bare_handed(): return
-				if f.phase=='idle' and (_shop_ready() or _protected_tackle_requested or _shop_owner.is_valid()):
-					_show_current_tackle()
-				elif f.phase=='idle':
-					if e.physical_keycode==KEY_N:
-						if e.ctrl_pressed or e.alt_pressed or e.meta_pressed: return
-						if not f.has_bait(f.Baits.LIVE):
-							notify('미끼통이 비었어요. 작은 물고기를 보관하면 담겨요')
-							return
-						f.minnow_equipped=not f.minnow_equipped
-					else:
-						var had: String=f.chosen_bait()
-						f.next_bait()
-						if f.counts_bait() and f.chosen_bait()==had and f.rig!='lure':
-							notify('다른 미끼는 관리소에서 사요')
-							return
-					notify(f.Baits.TOLD[f.chosen_bait()])
+				if not (e.ctrl_pressed or e.alt_pressed or e.meta_pressed):
+					open_gear(&"bait")
 			KEY_Q:
 				_reset_hand()
 				if camp.hand<0: camp.gather()

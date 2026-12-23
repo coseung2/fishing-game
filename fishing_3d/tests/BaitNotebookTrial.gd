@@ -8,7 +8,7 @@ const LAKE := preload("res://Lake.tscn")
 const SHRIMP := "새우 미끼: 지렁이보다 큰 물고기를 노려요"
 const WORM := "지렁이 미끼: 무엇이든 무난하게 물어요"
 const GOLDEN_COUNT := 9
-const GOLDEN_CHECKS := 64
+const GOLDEN_CHECKS := 67
 const GOLDEN_AFFINITIES := [[2, 2, 1, 1, 1, 2, 2, 1, 2], [2, 2, 2, 1, 1, 2, 1, 2, 2]]
 const BAITS := ["worm", "shrimp", "minnow", "lure"]
 var lake: Node
@@ -137,12 +137,21 @@ func check_bait() -> void:
 	tap(KEY_B)
 	check(lake.screen == "intro" and lake.f.bait == 0, "intro does not switch bait")
 	enter()
-	key(KEY_B, true)
-	check(lake.f.bait == 1 and lake.message.text == SHRIMP and lake.hud.visible and lake.expire > 0, "shrimp feedback")
+	var before_open: int = lake.f.bait
+	tap(KEY_B)
+	check(lake.screen == "gear" and lake.f.bait == before_open and lake.tackle_bench.picked == 6, "B opens the bait cell without changing the bait")
+	var shrimps: int = lake.tackle_bench.options().find_custom(func(one: Dictionary) -> bool: return one.id == "shrimp")
+	check(shrimps >= 0 and lake.tackle_bench.choose_index(shrimps) and lake.f.bait == 1, "a picked bait changes once")
 	lake.expire = 1.0
-	key(KEY_B, true, true)
-	key(KEY_B, false)
-	check(lake.f.bait == 1 and lake.message.text == SHRIMP and lake.expire == 1.0, "echo/up ignored")
+	var echo := InputEventKey.new()
+	echo.keycode = KEY_B
+	echo.physical_keycode = KEY_B
+	echo.pressed = true
+	echo.echo = true
+	root.push_input(echo, true)
+	check(lake.f.bait == 1 and lake.tackle_bench.picked == 6, "echo ignored")
+	tap(KEY_B)
+	check(lake.screen == "play" and lake.f.bait == 1 and lake.expire == 1.0, "B again goes back to the water and says nothing")
 	tap(KEY_V)
 	mouse(true)
 	tap(KEY_B)
@@ -150,8 +159,14 @@ func check_bait() -> void:
 	tap(KEY_Q)
 	mouse(false)
 	# Past the reservoir's own three (BaitsTrial) and round to the worm.
-	for i in 4: tap(KEY_B)
-	check(lake.f.phase == "idle" and lake.f.bait == 0 and lake.message.text == WORM and lake.expire > 0, "worm feedback")
+	var before_pick: String = lake.message.text
+	tap(KEY_B)
+	for id: String in ["paste", "maggot", "corn", "worm"]:
+		var at: int = lake.tackle_bench.options().find_custom(func(one: Dictionary) -> bool: return one.id == id)
+		lake.tackle_bench.choose_index(at)
+	lake.tackle_bench.closed.emit()
+	check(lake.f.phase == "idle" and lake.f.bait == 0, "worm chosen leaves the rod idle on the worm")
+	check(lake.message.text == before_pick, "worm chosen without a water message: " + lake.message.text)
 	check(lake.records.is_empty() and not FileAccess.file_exists(lake.save_path), "bait creates no record")
 
 func book(discovered: int) -> void:
