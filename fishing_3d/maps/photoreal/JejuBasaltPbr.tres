@@ -1,0 +1,12 @@
+[gd_resource type="ShaderMaterial" load_steps=5 format=3]
+
+[ext_resource type="Shader" path="res://maps/RockTriplanar.gdshader" id="1_shader"]
+[ext_resource type="Texture2D" path="res://assets/photoreal/jeju/jeju_basalt_albedo_2k.webp" id="2_albedo"]
+[ext_resource type="Texture2D" path="res://assets/photoreal/jeju/jeju_basalt_normal_2k.webp" id="3_normal"]
+[ext_resource type="Texture2D" path="res://assets/photoreal/jeju/jeju_basalt_aor_2k.webp" id="4_aor"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/rock_albedo = ExtResource("2_albedo")
+shader_parameter/rock_normal = ExtResource("3_normal")
+shader_parameter/rock_aor = ExtResource("4_aor")

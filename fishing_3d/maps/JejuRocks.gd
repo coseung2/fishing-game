@@ -20,6 +20,39 @@ const YEO:=[Vector3(-16,0,-34),Vector3(13,0,-40),Vector3(-31,0,-15),Vector3(27,0
 const LIGHT:=Vector3(-58,0,-4)
 ## Photoreal tier: how far loose rocks settle into the ground (part of height).
 const SEAT:=.06
+## Photoreal coast: two offshore stacks and eight independent volumes
+## of basalt along the shore. In the shore frame, +x follows the coast and
+## +z moves inland. The rear outcrops lean into the front four on dry rock;
+## the submerged bases have their own separated footprints. There is no
+## rectangular backing mesh or collision, and no shared resource is changed.
+const BASALT_FRAME:=Vector3(46.7,PI/6.0,-1.47)
+const STACKS:=[Vector3(-38,8.5,-7.2),Vector3(61,9.0,-7.5)]
+## [source, start (along x, height before seating, inland depth),
+## pitch/yaw/roll, scale]. Stable irregular choices for same-shot reviews.
+const BASALT_MASSES:=[
+	['jeju_stack_b',Vector3(-7.83,1.8,1.02),Vector3(.11,-.35,-.16),Vector3(.92,.99,.89)],
+	['jeju_shoulder_a',Vector3(-3.71,1.9,-.05),Vector3(.15,.50,.22),Vector3(1.02,1.23,.78)],
+	['jeju_stack_a',Vector3(1.02,2.0,1.02),Vector3(.12,-.63,.13),Vector3(.95,1.04,.90)],
+	['jeju_shoulder_a',Vector3(6.60,2.1,.68),Vector3(-.08,.36,.16),Vector3(1.11,1.02,.90)],
+	['jeju_shoulder_b',Vector3(-7.34,2.0,4.08),Vector3(-.34,.32,.25),Vector3(1.13,1.38,.90)],
+	['jeju_stack_b',Vector3(-2.20,2.2,3.17),Vector3(-.21,.31,-.14),Vector3(.94,.73,.88)],
+	['jeju_shoulder_b',Vector3(3.35,2.2,3.14),Vector3(-.16,-.41,.27),Vector3(1.19,1.32,1.02)],
+	['jeju_shoulder_b',Vector3(8.86,2.1,4.18),Vector3(-.15,.48,-.14),Vector3(.89,1.14,1.01)],
+]
+## The seven original west rocks retain their poses, especially the End0
+## shoulder and the dry walking pocket. Three dry chips taper the east edge;
+## the obsolete underwater east shoulder/fragments are not carried forward.
+const WEST_ENDS:=[
+	['jeju_shoulder_a',-11.0,2.4,5.0,.4],['jeju_shoulder_b',-13.4,1.0,2.8,-.7],
+	['jeju_shard_a',-12.3,-.5,.9,1.1],['jeju_shard_b',-14.6,.4,.6,2.3],['jeju_shard_a',-15.2,2.6,.7,4.0],
+	['jeju_shard_b',-12.6,5.2,.5,.6],['jeju_shard_a',-14.2,4.0,.45,5.2],
+]
+const EAST_CHIPS:=[
+	['jeju_shard_a',Vector3(10.2,1.75,4.85),Vector3(0.0,.37,0.0),Vector3(.95,1.82,1.10)],
+	['jeju_shard_b',Vector3(9.4,1.7,4.12),Vector3(0.0,-.81,.11),Vector3(1.31,1.30,.96)],
+	['jeju_shard_a',Vector3(7.4,1.7,5.23),Vector3(0.0,.63,-.11),Vector3(.82,1.45,1.05)],
+]
+const DESKTOP_COAST:='res://maps/photoreal/JejuBasaltPbr.tres'
 ## Photoreal tier: 2K scans for the two boats' repeated flat wood, metal and
 ## painted hull colours (merged into look.paint in _ready; the look has no
 ## paint keys and the web tier keeps its flat materials).
@@ -31,6 +64,8 @@ const PAINTS={
 	'2f5f9e':{'scan':'rusty_metal_02','scale':1.3,'tint':.85,'metal':0.0},
 	'b83a33':{'scan':'rusty_metal_02','scale':1.3,'tint':.85,'metal':0.0},
 }
+const JEJU_SWELL:=.2
+const MIRROR_DRY_MARGIN:=.03
 
 func _init():
 	super()
@@ -136,6 +171,9 @@ func cast_blocked(target:Vector3)->bool:
 	if yeo(target.x,target.z)>-1.4: return true
 	for r in _sea_rocks:
 		if Vector2(target.x-r.x,target.z-r.z).length()<r.y: return true
+	# Photoreal tier: the basalts and stacks, where they stand in the
+	# water (the open water round them stays open).
+	if _coast_kit and _kit_blocks(target): return true
 	return false
 func ambience()->Dictionary:
 	return {'birds':-25.0,'wind':-15.0,'shore':-7.0,
@@ -146,6 +184,18 @@ var _sea_rocks:=PackedVector3Array()
 var _shapes:=[]
 ## Photoreal tier: baked basalt boulder and wall-stone meshes with PBR maps.
 var _basalt:={}
+## Photoreal tier: whether the independent coast masses stand here (the
+## kit is on disk), so the loose rocks leave their ground to them.
+var _coast_kit:=false
+## The complete photoreal arrangement, staged before the procedural shore
+## yields any ground. Casts use only the rock triangles cut by the water.
+var _coast_nodes:Array[Node3D]=[]
+var _coast_material:ShaderMaterial
+var _kit_footprints:Array[PackedVector2Array]=[]
+var _kit_rims:=[]
+var coast_kit_drop:=''
+var coast_rocks_laid:=0
+var coast_rocks_left:=0
 
 func _basalt_ready()->bool:
 	return scanned and not _basalt.is_empty()
@@ -160,6 +210,8 @@ func build():
 		if scanned: _shapes.append(RockKit.rock(640+s,(.30+.04*s)*.9,.15+.06*(s%3),4,true))
 		else: _shapes.append(RockKit.rock(640+s,.30+.04*s,.15+.06*(s%3)))
 	if scanned: _basalt=RockKit.basalt_rocks()
+	if scanned:
+		_coast_kit=_coast_load()
 	# Alpha 1 is the grassy fields inland; alpha 0 the basalt and the sea bed.
 	# Photoreal tier: scanned grass inland and the same basalt scan as the
 	# rocks and the shelf, so the shelf melts into the shore around it.
@@ -169,6 +221,7 @@ func build():
 	shelf_rocks()
 	coast_rocks()
 	yeo_rocks()
+	coast_kit()
 	surf()
 	stone_walls()
 	fields()
@@ -184,7 +237,7 @@ func build():
 		'sun_angle':Vector3(-38,-160,0),'sun_color':Color('fff2dc'),'sun_energy':1.3,
 		'deep':Vector3(.0,.09,.24),'shallow':Vector3(.02,.34,.36),
 		'reflect_far':Vector3(.7,.84,.95),'reflect_near':Vector3(.55,.72,.86),
-		'swell':.2,'murk':.35,'clarity':.85,'water_size':1200.0,
+		'swell':JEJU_SWELL,'murk':.35,'clarity':.85,'water_size':1200.0,
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.08,'white':6.0,'bloom':.16,
 		'mirror_far':2600.0,'vfog':0.0,'shore_fade':1.0,'shore_foam':.7,
 	}
@@ -250,7 +303,7 @@ func shelf_rocks():
 		# Photoreal tier: baked porous basalt boulders instead of procedural blobs.
 		var rocks:Array=_basalt.meshes
 		var mats:Dictionary=_basalt.mats
-		for k in 6: batch(rocks[k],seated(poses[k],SEAT),mats['boulder_%d'%k])
+		for k in 6: _basalt_boulder_batch('Shelf%d'%k,rocks[k],seated(poses[k],SEAT),mats['boulder_%d'%k])
 	else:
 		for k in 6: batch(_shapes[k],seated(poses[k],SEAT),m)
 	# The shelf's own surface: pitted lava with the salt band and lichen.
@@ -274,6 +327,12 @@ func coast_rocks():
 		var z:=zline(x)+local.randf_range(-1.8,1.4)
 		var s:=local.randf_range(1.2,3.6)
 		var y:float=minf(height(x,z),.8)-s*.25+local.randf_range(-.3,.2)
+		if _coast_kit and _kit_covers(x,z,s*.6):
+			# The cliff or a stack stands here: take the rolls the rock would.
+			local.randi(); local.randf(); local.randf()
+			coast_rocks_left+=1
+			continue
+		coast_rocks_laid+=1
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.3,s*(.6+local.randf()*.5),s)),Vector3(x,y,z)))
 		if coast(x,z)<-.3: _sea_rocks.append(Vector3(x,s*.85,z))
 		elif s>1.6: solid(Vector3(x,y+s*.35,z),Vector3(s,s*.7,s*.9))
@@ -286,6 +345,11 @@ func coast_rocks():
 		if absf(px)<4.0 and pz<POINT_Z+12.0: continue
 		if local.randf()>1.0-smoothstep(4.0,22.0,d)*.8: continue
 		var s:=local.randf_range(.4,1.5)*(1.0-smoothstep(10.0,22.0,d)*.5)
+		if _coast_kit and _kit_covers(px,pz,s*.6):
+			local.randi(); local.randf()
+			coast_rocks_left+=1
+			continue
+		coast_rocks_laid+=1
 		var py:float=height(px,pz)
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.2,s*.85,s)),Vector3(px,py-s*.15,pz)))
 		if s>1.0: solid(Vector3(px,py+s*.2,pz),Vector3(s,s*.5,s*.9))
@@ -293,9 +357,51 @@ func coast_rocks():
 	if _basalt_ready():
 		var rocks:Array=_basalt.meshes
 		var mats:Dictionary=_basalt.mats
-		for k in 6: batch(rocks[k],seated(poses[k],SEAT),mats['boulder_%d'%k])
+		for k in 6: _basalt_boulder_batch('Shore%d'%k,rocks[k],seated(poses[k],SEAT),mats['boulder_%d'%k])
 	else:
 		for k in 6: batch(_shapes[k],seated(poses[k],SEAT),m)
+
+## The mirror camera is below its fixed y=0 plane. A completely buried
+## boulder can occlude it even in open water. Fail closed on tilted water
+## planes and subtract the greatest possible swell (and swash, if enabled).
+## Jeju's tide stages affect fishing, not the water plane's elevation.
+func _basalt_mirror_floor()->float:
+	var air:Dictionary=look.get('air',{})
+	var rest=air.get('water_at',Vector3.ZERO)
+	var up:float=global_basis.y.y
+	if not rest is Vector3 or up<=0.0 or not is_zero_approx(global_basis.x.y) or not is_zero_approx(global_basis.z.y):
+		return -INF
+	# Swell.gdshaderinc: the absolute weighted sum is at most 1, and
+	# noise is in [0,1]. The vertex stage moves the plane; WaterReal's
+	# fragment swash can expose up to a further `swash` metres at the edge.
+	var wave:=maxf(float(air.get('swell',JEJU_SWELL)),0.0)*(SWELL_MIX.x+SWELL_MIX.y)*(SWELL_WEIGHT.x+SWELL_WEIGHT.y+SWELL_WEIGHT.z)
+	var swash_max:=maxf(float(_shore_spec().get('swash',0.0)),0.0)
+	var rest_y:float=(global_transform*rest).y
+	return minf(0.0,rest_y-maxf(up,1.0)*wave-swash_max)-MIRROR_DRY_MARGIN
+
+## Only the baked basalt scatter calls this. A world-transformed mesh box
+## bounds every static vertex including imported LODs, not merely the pivot.
+## Keep a stone in the mirror unless its entire box clears the lowest water.
+## The exact meshes, materials and transforms still go to the main camera.
+func _basalt_boulder_batch(label:String,geo:Mesh,poses:Array,mat:Material)->void:
+	if poses.is_empty(): return
+	var reflected:=[]
+	var main_only:=[]
+	var local_box:=geo.get_aabb()
+	var world_from_map:=global_transform
+	var floor:=_basalt_mirror_floor()
+	for xf:Transform3D in poses:
+		if ((world_from_map*xf)*local_box).end.y<floor: main_only.append(xf)
+		else: reflected.append(xf)
+	if not reflected.is_empty():
+		var node:MultiMeshInstance3D=batch(geo,reflected,mat)
+		node.name='JejuBasalt%sMirrored'%label
+	if not main_only.is_empty():
+		var buried:MultiMeshInstance3D=batch(geo,main_only,mat)
+		buried.name='JejuBasalt%sMainOnly'%label
+		# The existing water layer is visible to the player, not to the
+		# planar mirror's layer-1 camera. The bed, casts and solids stay put.
+		buried.layers=2
 
 ## Each yeo: a stack of big black rocks standing out of the swell.
 func yeo_rocks():
@@ -314,9 +420,191 @@ func yeo_rocks():
 	if _basalt_ready():
 		var rocks:Array=_basalt.meshes
 		var mats:Dictionary=_basalt.mats
-		for k in 6: batch(rocks[k],seated(poses[k],.0),mats['boulder_%d'%k])
+		for k in 6: _basalt_boulder_batch('Yeo%d'%k,rocks[k],seated(poses[k],.0),mats['boulder_%d'%k])
 	else:
 		for k in 6: batch(_shapes[k],seated(poses[k],.0),m)
+
+## Place each rock independently on the actual ground, then derive its
+## water mask and static collision from its rendered triangles.
+func coast_kit()->void:
+	if not _coast_kit: return
+	for piece in _coast_nodes:
+		_kit_seat(piece)
+		add_child(piece)
+		piece.add_to_group(&'coast_kit')
+		var kind:String=piece.get_meta(&'coast_kind')
+		if kind=='end': piece.add_to_group(&'coast_kit_ends')
+		for mesh:MeshInstance3D in piece.find_children('*','MeshInstance3D',true,false):
+			mesh.material_override=_coast_material
+			mesh.set_instance_shader_parameter('water_level',0.0)
+			mesh.set_instance_shader_parameter('wet_reach',.25)
+			mesh.visibility_range_end=300.0 if kind=='end' else 400.0
+		var rim:=_kit_section(piece,0.0)
+		if not rim[1].is_empty(): _kit_rims.append(rim)
+		if piece.get_meta(&'coast_solid'):
+			piece.set_meta(&'hull',_rock_surface(piece))
+
+## Static concave bodies follow the same rigid frame and rendered triangles.
+## The west End0 body therefore retains its proven dry undercut. There is no
+## bounding slab, box, or convex wall spanning the gaps between the masses.
+func _rock_surface(piece:Node3D)->StaticBody3D:
+	var body:=StaticBody3D.new()
+	body.name=str(piece.name)+'Hull'
+	body.position=piece.position
+	add_child(body)
+	var local:=body.global_transform.affine_inverse()
+	var faces:=PackedVector3Array()
+	for mesh:MeshInstance3D in piece.find_children('*','MeshInstance3D',true,false):
+		faces.append_array((local*mesh.global_transform)*mesh.mesh.get_faces())
+	var shape:=ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	var col:=CollisionShape3D.new()
+	col.shape=shape
+	body.add_child(col)
+	return body
+
+## Stage every required mesh before culling any original stone. If an asset
+## is missing, leave the procedural shore unmodified.
+func _coast_load()->bool:
+	var kit=load('res://maps/photoreal/NatureKit.gd')
+	if kit==null or not ResourceLoader.exists(DESKTOP_COAST): return false
+	_coast_material=load(DESKTOP_COAST) as ShaderMaterial
+	if _coast_material==null or _coast_material.shader==null: return false
+	var turn:=Basis(Vector3.UP,BASALT_FRAME.y)
+	var frame:=Transform3D(turn,Vector3(BASALT_FRAME.x,0,BASALT_FRAME.z))
+	var plan:Array=[]
+	for i in BASALT_MASSES.size():
+		var row:Array=BASALT_MASSES[i]
+		var pose:=frame*Transform3D(Basis.from_euler(row[2])*Basis.from_scale(row[3]),row[1])
+		plan.append(['JejuMass%d'%i,row[0],0.0,pose,'mass',true])
+	for i in STACKS.size():
+		var at:Vector3=STACKS[i]
+		var pose:=Transform3D(Basis(Vector3.UP,1.3+2.1*i),Vector3(at.x,0,at.z))
+		plan.append(['JejuStack%d'%i,'jeju_stack_a' if i==0 else 'jeju_stack_b',at.y,pose,'stack',true])
+	for i in WEST_ENDS.size():
+		var row:Array=WEST_ENDS[i]
+		var pose:=frame*Transform3D(Basis(Vector3.UP,row[4]),Vector3(row[1],0,row[2]))
+		plan.append(['JejuEnd%d'%i,row[0],row[3],pose,'end',float(row[3])>=.9])
+	for i in EAST_CHIPS.size():
+		var row:Array=EAST_CHIPS[i]
+		var pose:=frame*Transform3D(Basis.from_euler(row[2])*Basis.from_scale(row[3]),row[1])
+		plan.append(['JejuEnd%d'%(WEST_ENDS.size()+i),row[0],0.0,pose,'end',i==0])
+	for row in plan:
+		var piece:Node3D
+		if row[1]!=coast_kit_drop and kit.has(row[1]): piece=kit.piece(row[1],row[2])
+		if piece!=null:
+			var pose:Transform3D=row[3]
+			if row[2]>0.0: pose.basis*=Basis.from_scale(piece.scale)
+			piece.transform=pose
+			piece.name=row[0]
+			piece.set_meta(&'coast_kind',row[4])
+			piece.set_meta(&'coast_solid',row[5])
+			_coast_nodes.append(piece)
+			var outline:=_kit_footprint(piece)
+			if outline.size()>=3:
+				_kit_footprints.append(outline)
+				continue
+		for loaded in _coast_nodes: loaded.free()
+		_coast_nodes.clear()
+		_kit_footprints.clear()
+		return false
+	return true
+
+## Before seating we only need the horizontal occupied space. The root and
+## every mesh may be rotated and scaled, so take the complete projected hull.
+func _kit_footprint(piece:Node3D)->PackedVector2Array:
+	var projected:=PackedVector2Array()
+	for mesh:MeshInstance3D in piece.find_children('*','MeshInstance3D',true,false):
+		if mesh.mesh==null or mesh.mesh.get_surface_count()==0: continue
+		var xf:=mesh.transform
+		var parent:=mesh.get_parent() as Node3D
+		while parent!=piece:
+			xf=parent.transform*xf
+			parent=parent.get_parent() as Node3D
+		xf=piece.transform*xf
+		for p in mesh.mesh.get_faces():
+			var q:=xf*p
+			projected.append(Vector2(q.x,q.z))
+	return Geometry2D.convex_hull(projected) if projected.size()>=3 else projected
+
+## Seat each independent mass on the ground mesh, not on another rock or
+## an arbitrary flat water plane. Its lowest four sides still have support.
+func _kit_seat(piece:Node3D)->void:
+	var sink:=0.0
+	for foot in kit_feet(piece):
+		sink=maxf(sink,foot.y-drawn_height(foot.x,foot.z)+.05)
+	piece.position.y-=sink
+
+## Where the water's surface (y level) cuts a piece: its outline there, as
+## [edges, sides]. edges holds two points, (x, z) in the place's space, for
+## each triangle the surface crosses (where two of its edges cross it), and
+## sides one number for each: +1 where the rock's outward face there looks
+## toward +x, -1 toward -x, for _kit_inside (the triangle's own face, turned
+## the way its smooth normals point, so a rounded edge cannot flip it).
+func _kit_section(piece:Node3D,level:float)->Array:
+	var edges:=PackedVector2Array()
+	var sides:=PackedFloat32Array()
+	for mesh:MeshInstance3D in piece.find_children('*','MeshInstance3D',true,false):
+		var xf:=mesh.global_transform
+		for surface in mesh.mesh.get_surface_count():
+			var arrays:=mesh.mesh.surface_get_arrays(surface)
+			var points:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+			var normals:PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
+			var order:=PackedInt32Array()
+			if arrays[Mesh.ARRAY_INDEX]!=null: order=arrays[Mesh.ARRAY_INDEX]
+			var count:=order.size() if not order.is_empty() else points.size()
+			for t in range(0,count-2,3):
+				var corner:Array[Vector3]=[]
+				var smooth:=Vector3.ZERO
+				for e in 3:
+					var v:int=order[t+e] if not order.is_empty() else t+e
+					corner.append(xf*points[v])
+					smooth+=xf.basis*normals[v]
+				var flat:=(corner[1]-corner[0]).cross(corner[2]-corner[0])
+				var out:float=flat.x if flat.dot(smooth)>=0.0 else -flat.x
+				var cut:=PackedVector2Array()
+				for e in 3:
+					var a:=corner[e]
+					var b:=corner[(e+1)%3]
+					if (a.y-level)*(b.y-level)<0.0:
+						var q:=a.lerp(b,(level-a.y)/(b.y-a.y))
+						cut.append(Vector2(q.x,q.z))
+				if cut.size()==2:
+					edges.append_array(cut)
+					sides.append(signf(out))
+	return [edges,sides]
+
+## Whether p lies inside an outline from _kit_section: walking from p toward
+## +x, each edge crossed on the way out of the rock counts +1 and each on
+## the way in -1; inside when they come to more than 0 (so a notch in the
+## outline stays open water, and two lumps that overlap are still rock).
+static func _kit_inside(p:Vector2,outline:Array)->bool:
+	var edges:PackedVector2Array=outline[0]
+	var sides:PackedFloat32Array=outline[1]
+	var turns:=0.0
+	for i in sides.size():
+		var a:=edges[i*2]
+		var b:=edges[i*2+1]
+		if (a.y-p.y)*(b.y-p.y)<0.0 and a.x+(p.y-a.y)/(b.y-a.y)*(b.x-a.x)>p.x:
+			turns+=sides[i]
+	return turns>0.0
+
+## Casts hit only the real sections at the water plane. A dry overhang or
+## the notch between individual basalts cannot fill open water with a box.
+func _kit_blocks(target:Vector3)->bool:
+	for outline in _kit_rims:
+		if _kit_inside(Vector2(target.x,target.z),outline): return true
+	return false
+
+## Omit a legacy scatter stone only near an actual new rock footprint,
+## rather than clearing the coast to a long rectangular runway.
+func _kit_covers(x:float,z:float,reach:float)->bool:
+	var p:=Vector2(x,z)
+	for outline in _kit_footprints:
+		if Geometry2D.is_point_in_polygon(p,outline): return true
+		for i in range(outline.size()-1):
+			if p.distance_to(Geometry2D.get_closest_point_to_segment(p,outline[i],outline[i+1]))<=reach: return true
+	return false
 
 ## White water: foam rings round each yeo and round the rocks standing in the
 ## sea, and a band of surf along the whole waterline, all pulsing with the

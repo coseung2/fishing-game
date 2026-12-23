@@ -34,12 +34,29 @@ const VEGETATION = [
   { id: "oak", preset: "oak", seed: 1 },
   { id: "cedar", preset: "redcedar", seed: 1 },
 ];
+// Jeju's coast reuses freestanding stacks, shoulder shapes and chips.
+// JejuRocks assembles them with different depths, tilts and scales. Do not
+// bake a longitudinal cliff carrier; each volume has its own water section.
+const JEJU = {
+  biome: "coastal",
+  detail: 0.1,
+  traits: { columnar: 0.6, fracture: 0.7, weathering: 0.3 },
+  surface: { texture: "granite", rockA: "#2b2b2f", rockB: "#45423f", accent: "#5b3d2c", tide: 0.3, lichen: 0.1, sand: 0 },
+};
 const ROCKS = [
   { id: "boulder_moss", form: "boulder", biome: "forest", seed: 1 },
   { id: "boulder_wet", form: "boulder", biome: "wetland", seed: 2 },
   { id: "slab_moss", form: "slab", biome: "forest", seed: 3 },
+  { id: "jeju_stack_a", form: "stack", seed: 1, ...JEJU },
+  { id: "jeju_stack_b", form: "stack", seed: 2, ...JEJU },
+  // High and low shoulders and loose chips for the interlocked coast.
+  { id: "jeju_shoulder_a", form: "stack", seed: 3, size: [4.4, 5.6, 4.2], ...JEJU },
+  { id: "jeju_shoulder_b", form: "stack", seed: 4, size: [3.8, 3.2, 3.6], ...JEJU },
+  { id: "jeju_shard_a", form: "boulder", seed: 5, size: [1.2, 0.8, 1.0], ...JEJU, detail: 0 },
+  { id: "jeju_shard_b", form: "slab", seed: 6, size: [1.4, 0.55, 1.1], ...JEJU, detail: 0 },
 ];
 // Mesh density of a rock's level 0 (0 is about 1 500 triangles, 1 about 70 000).
+// A row may give its own (the wiki's baseline for new rocks is 0.1).
 const ROCK_DETAIL = 0.2;
 
 const work = join(OUT, ".bake");
@@ -50,7 +67,9 @@ const kit = { generator: "@threenative/procedural-environment 0.1.28", pieces: {
 function record(row, bake) {
   kit.pieces[row.id] = {
     kind: row.form ? "rock" : row.kind,
-    from: row.form ? `bakeRock ${row.form} ${row.biome} seed ${row.seed}` : `bakeVegetation ${row.preset} seed ${row.seed}`,
+    from: row.form
+      ? `bakeRock ${row.form} ${row.biome} seed ${row.seed}${row.module !== undefined ? ` module ${row.module}` : ""}${row.detail !== undefined ? ` detail ${row.detail}` : ""}${row.size ? ` size ${row.size.join("x")}` : ""}`
+      : `bakeVegetation ${row.preset} seed ${row.seed}`,
     triangles: bake.triangles,
     min: bake.bounds.min.map((v) => Math.round(v * 100) / 100),
     max: bake.bounds.max.map((v) => Math.round(v * 100) / 100),
@@ -149,15 +168,23 @@ for (const row of VEGETATION) {
   record({ ...row, kind: row.preset === "log" || row.preset === "stump" ? "debris" : bake.triangles > 5000 ? "tree" : "cover" }, bake);
 }
 for (const row of ROCKS) {
-  const [bake] = await bakeRock({ form: row.form, biome: row.biome, seed: row.seed, lods: [0], detail: ROCK_DETAIL, out: work });
+  const { id, kind, ...options } = row;
+  const [bake] = await bakeRock({ ...options, lods: [0], detail: row.detail ?? ROCK_DETAIL, out: work });
   await rename(bake.path, join(OUT, `${row.id}.glb`));
   record(row, bake);
   // Every rock samples the same two scans (detail: albedo multiplier and
-  // roughness in alpha; normal: tangent normal and height in alpha).
-  kit.rock = { texture: bake.rock.texture, metres_per_repeat: bake.rock.tile, detail: "rock_detail.webp", normal: "rock_normal.webp" };
-  await rename(bake.rock.detail, join(OUT, "rock_detail.webp"));
-  await rename(bake.rock.normal, join(OUT, "rock_normal.webp"));
-  normals.add("rock_normal.webp");
+  // roughness in alpha; normal: tangent normal and height in alpha), taken
+  // from the first rock; every row asks for the granite scans.
+  if (!kit.rock) {
+    kit.rock = { texture: bake.rock.texture, metres_per_repeat: bake.rock.tile, detail: "rock_detail.webp", normal: "rock_normal.webp" };
+    await rename(bake.rock.detail, join(OUT, "rock_detail.webp"));
+    await rename(bake.rock.normal, join(OUT, "rock_normal.webp"));
+    normals.add("rock_normal.webp");
+  } else {
+    if (bake.rock.texture !== kit.rock.texture) throw new Error(`${row.id}: ${bake.rock.texture} scans, the kit shares ${kit.rock.texture}`);
+    await rm(bake.rock.detail);
+    await rm(bake.rock.normal);
+  }
 }
 for (const name of await readdir(work)) if (name.endsWith(".glb")) await rm(join(work, name));
 const left = await readdir(work);

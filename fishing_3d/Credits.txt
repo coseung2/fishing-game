@@ -202,6 +202,8 @@ https://polyhaven.com/a/bark_brown_02
 https://polyhaven.com/a/grass_medium_02
 https://polyhaven.com/a/fern_02
 https://ambientcg.com/a/LeafSet016
+Jeju coast basalt (assets/photoreal/jeju/jeju_basalt_*_2k.webp) re-tiled from Poly Haven volcanic_rock_tiles by Charlotte Baglioni, CC0 (https://polyhaven.com/license); see docs/JEJU_BASALT_PBR.md.
+https://polyhaven.com/a/volcanic_rock_tiles
 Sanbit Reservoir fallen leaves, CC0 1.0: ambientCG LeafSet008, LeafSet012, LeafSet028
 https://ambientcg.com/a/LeafSet008
 https://ambientcg.com/a/LeafSet012

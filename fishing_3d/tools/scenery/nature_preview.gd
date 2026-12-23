@@ -1,13 +1,17 @@
 extends SceneTree
 ## Contact sheet of the nature kit (assets/photoreal/nature) on Forward+.
 ## godot --rendering-method forward_plus --audio-driver Dummy --path . --script tools/scenery/nature_preview.gd ++ <output.png>
-## Top: the trees in kit.json order, each at its baked height. Bottom: cover,
-## deadwood and rocks, the rocks half in water to show the wet line. A grey
+## Top: the trees in kit.json order, each at its baked height. Middle: cover,
+## deadwood and rocks, the rocks half in water to show the wet line. Bottom:
+## the coast's sea stacks and cliff modules (rocks over 4 m), wet too. A grey
 ## 1.75 m post stands at the left of each row for scale. Needs a window, so
 ## on a shared PC run it through tools/hidden.ps1. Prints NATURE_PREVIEW OK.
 const NatureKit := preload("res://maps/photoreal/NatureKit.gd")
-const SIZE := Vector2i(2000, 1000)
+const SIZE := Vector2i(2000, 1400)
 const TREE_ROW := 560
+const SMALL_ROW := 440
+## Rocks taller than this go on the coast row.
+const COAST_TALL := 4.0
 const WATER_Y := 0.35
 
 
@@ -28,23 +32,31 @@ func _run() -> void:
 	root.size = SIZE
 	var trees: Array = []
 	var small: Array = []
+	var coast: Array = []
 	for id in NatureKit.ids():
-		(trees if NatureKit.kit().pieces[id].kind == "tree" else small).append(id)
+		var kind: String = NatureKit.kit().pieces[id].kind
+		if kind == "tree":
+			trees.append(id)
+		elif kind == "rock" and NatureKit.height_of(id) > COAST_TALL:
+			coast.append(id)
+		else:
+			small.append(id)
 	var top := _stage(Vector2i(SIZE.x, TREE_ROW), trees, 15.0, 30.0, 42.0, false)
-	var bottom := _stage(Vector2i(SIZE.x, SIZE.y - TREE_ROW), small, 2.6, 3.2, 30.0, true)
+	var middle := _stage(Vector2i(SIZE.x, SMALL_ROW), small, 2.6, 3.2, 30.0, true)
+	var bottom := _stage(Vector2i(SIZE.x, SIZE.y - TREE_ROW - SMALL_ROW), coast, 12.0, 10.0, 30.0, true)
 	for i in 8:
 		await RenderingServer.frame_post_draw
 	await create_timer(.5).timeout
 	await RenderingServer.frame_post_draw
 	var sheet := Image.create(SIZE.x, SIZE.y, false, Image.FORMAT_RGBA8)
 	var y := 0
-	for view: SubViewport in [top, bottom]:
+	for view: SubViewport in [top, middle, bottom]:
 		var shot := view.get_texture().get_image()
 		shot.convert(Image.FORMAT_RGBA8)
 		sheet.blit_rect(shot, Rect2i(Vector2i.ZERO, view.size), Vector2i(0, y))
 		y += view.size.y
 	var error := sheet.save_png(args[0])
-	print("NATURE_PREVIEW ", trees.size() + small.size(), " pieces ", error_string(error))
+	print("NATURE_PREVIEW ", trees.size() + small.size() + coast.size(), " pieces ", error_string(error))
 	quit(0 if error == OK else 1)
 
 
