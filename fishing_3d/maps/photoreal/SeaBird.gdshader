@@ -21,8 +21,11 @@ void vertex() {
 		float bend = arm + hand;
 		vec2 at = vec2(cos(arm), sin(arm)) * inner + vec2(cos(bend), sin(bend)) * outer;
 		float tip = out_ > elbow ? bend : arm;
-		vec3 n = vec3(-side * sin(tip), cos(tip), 0.0) * NORMAL.y;
-		VERTEX = vec3(side * at.x, VERTEX.y + at.y, VERTEX.z);
+		// The rib turns with the bone it stands on.
+		float c = cos(tip), s = sin(tip) * side;
+		vec3 n = vec3(NORMAL.x * c - NORMAL.y * s, NORMAL.x * s + NORMAL.y * c, NORMAL.z);
+		float flat_y = VERTEX.y;
+		VERTEX = vec3(side * at.x - flat_y * s, at.y + flat_y * c, VERTEX.z);
 		NORMAL = n;
 	}
 }

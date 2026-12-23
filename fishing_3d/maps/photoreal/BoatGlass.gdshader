@@ -15,10 +15,15 @@ float n2(vec2 q) {
 void vertex() { p = VERTEX; }
 void fragment() {
 	vec2 at = vec2(p.x + p.z, p.y);
-	float drops = smoothstep(0.62, 0.80, n2(at * 46.0) * 0.6 + n2(at * 17.0) * 0.4);
-	float runs = smoothstep(0.55, 0.85, n2(vec2(at.x * 38.0, at.y * 2.2)));
+	// Spray dries in fine spots, thick here and thin there; a sleeve has been
+	// over the middle of it.
+	vec2 cell = floor(at * 120.0);
+	vec2 in_cell = fract(at * 120.0) - 0.3 - 0.4 * vec2(h1(cell), h1(cell + 7.0));
+	float size = 0.05 + 0.24 * pow(h1(cell + 3.0), 3.0);
+	float spots = (1.0 - smoothstep(size * 0.7, size, length(in_cell))) * step(0.45, h1(cell + 11.0)) * smoothstep(0.35, 0.75, n2(at * 5.0) * 0.6 + n2(at * 13.0) * 0.4);
+	float haze_ = n2(at * 3.1 + 4.0) * 0.6 + n2(at * vec2(17.0, 21.0)) * 0.4;
 	vec2 rim = smoothstep(vec2(0.0), vec2(0.16), UV) * smoothstep(vec2(0.0), vec2(0.16), 1.0 - UV);
-	float salt = clamp(0.035 * drops + 0.04 * runs + 0.22 * (1.0 - rim.x * rim.y) * (0.4 + n2(at * 21.0)), 0.0, 0.5);
+	float salt = clamp(0.16 * spots + 0.05 * haze_ + 0.20 * (1.0 - rim.x * rim.y) * (0.4 + n2(at * 21.0)), 0.0, 0.5);
 	float cover = clamp(dark + salt, 0.0, 1.0);
 	ALBEDO = mix(tint * dark, vec3(0.62, 0.64, 0.64), salt) ;
 	ALPHA = cover;

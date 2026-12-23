@@ -83,6 +83,8 @@ func _where(b: Dictionary, t: float) -> Vector3:
 
 func _process(dt: float) -> void:
 	_clock += dt
+	var cam := get_viewport().get_camera_3d()
+	var eye := cam.global_position if cam != null else Vector3.ZERO
 	var next := {}
 	for b: Dictionary in birds:
 		var i: int = next.get(b.kind, 0)
@@ -94,7 +96,10 @@ func _process(dt: float) -> void:
 		var right := Vector3(-flat.z, 0, flat.x)
 		var lean := clampf(atan2(a.dot(right), 9.8), -1.15, 1.15)
 		var turn := Basis.looking_at(v.normalized(), Vector3.UP) * Basis(Vector3.FORWARD, lean)
-		_mm[b.kind].set_instance_transform(i, Transform3D(turn.scaled(Vector3.ONE * b.size), p))
+		# Far off a bird is less than a pixel, and shows as a black speck where
+		# its wing's tip happens to fall: past that it is not drawn.
+		var seen := 1.0 - smoothstep(75.0, 110.0, eye.distance_to(p))
+		_mm[b.kind].set_instance_transform(i, Transform3D(turn.scaled(Vector3.ONE * b.size * maxf(seen, .001)), p))
 		# A gull rows a while and hangs a while; a shearwater hardly beats.
 		var work := smoothstep(-.05, .35, _track.get_noise_2d(_clock * 3.0, b.seed + 800.0) + clampf(v.y * .16, -.2, .3)) if b.kind == 'gull' else .8 * smoothstep(.25, .45, _track.get_noise_2d(_clock * 5.0, b.seed + 800.0))
 		_mm[b.kind].set_instance_custom_data(i, Color(work, fposmod(b.seed, 1.0), 0, 0))
@@ -117,23 +122,44 @@ static func _shape(k: Dictionary) -> ArrayMesh:
 				var coat: Color = (k.back as Color) if sin(a) > .25 and q[0] > -.30 else ((k.head as Color) if q[0] < -.28 else (k.under as Color))
 				if q[0] < -.44: coat = k.bill
 				Mesher._vert(tool, Vector3(cos(a) * q[1], sin(a) * q[2] + q[3], q[0]) * long, n, Vector2.ZERO, coat)
-	# Wings: swept at the wrist, narrowing to a point, a little arched.
-	const SPAN := 14
+	# Wings: ribs of an aerofoil, thick and rounded in front, hollow under and
+	# drawn out thin behind: thickest at the shoulder, swept at the wrist, the
+	# long feathers of the hand stepped along the trailing edge.
+	const SPAN := 18
+	const ROUND := 8
 	for side: float in [-1.0, 1.0]:
-		for top: float in [1.0, -1.0]:
-			for i in SPAN:
-				for j in 3:
-					# The two sides and the two faces of a wing wind opposite ways.
-					for c: Vector2i in (FACE_UP if side * top > 0.0 else FACE_DOWN):
-						var u := (i + c.x) / float(SPAN)
-						var w := (j + c.y) / 3.0
-						var chord: float = k.chord * lerpf(1.0, .84, smoothstep(0.0, .45, u)) * (1.0 - pow(u, 3.2) * .94)
-						var lead: float = -.10 * long - k.crook * long * sin(minf(u / .45, 1.0) * PI * .5) + smoothstep(.45, 1.0, u) * k.crook * long * 1.75
-						var arch := .020 * sin(w * PI) * (1.0 - u) + .03 * sin(u * PI)
-						var coat: Color = (k.back if top > 0.0 else k.under)
-						if top > 0.0 and w > .92 and u < .72: coat = (coat as Color).lerp(Color(.8, .8, .8), .5 if k.bill.r > .5 else 0.0)
-						coat = coat.lerp(k.tip, smoothstep(.70, .82, u) if top > 0.0 else maxf(smoothstep(.80, .90, u), smoothstep(.80, 1.0, w) * .6))
-						Mesher._vert(tool, Vector3(side * (.05 * long + u * (k.wing - .05 * long)), .018 * long + arch + top * .0025, lead + w * chord), Vector3(0, top, 0), Vector2(u, 1), coat)
+		var ribs := []
+		for i in SPAN + 1:
+			var u := i / float(SPAN)
+			var chord: float = k.chord * lerpf(1.0, .84, smoothstep(0.0, .45, u)) * (1.0 - pow(u, 3.2) * .94)
+			var lead: float = -.10 * long - k.crook * long * sin(minf(u / .45, 1.0) * PI * .5) + smoothstep(.45, 1.0, u) * k.crook * long * 1.75
+			var thick: float = k.chord * lerpf(.17, .030, pow(u, .7))
+			var rib := []
+			# From the trailing edge over the top to the front and back beneath.
+			for j in ROUND * 2 + 1:
+				var over := j <= ROUND
+				var w := pow(absf(j - ROUND) / float(ROUND), 1.6)
+				var step := .10 * chord * float(i % 2) * smoothstep(.72, 1.0, w) * smoothstep(.40, .55, u)
+				var y := thick * (sqrt(w) * (1.0 - w) * (2.2 if over else 1.0) + .02 * (1.0 if over else -1.0)) - .10 * chord * w * w + .03 * sin(u * PI)
+				rib.append(Vector3(side * (.035 * long + u * (k.wing - .035 * long)), .018 * long + y, lead + w * chord + step))
+			ribs.append(rib)
+		for i in SPAN:
+			for j in ROUND * 2:
+				var top := j < ROUND
+				for c: Vector2i in (FACE_DOWN if side > 0.0 else FACE_UP):
+					var p: Vector3 = ribs[i + c.x][j + c.y]
+					var u := (i + c.x) / float(SPAN)
+					var w := pow(absf(j + c.y - ROUND) / float(ROUND), 1.6)
+					var across: Vector3 = ribs[mini(i + c.x + 1, SPAN)][j + c.y] - ribs[maxi(i + c.x - 1, 0)][j + c.y]
+					var round_: Vector3 = ribs[i + c.x][mini(j + c.y + 1, ROUND * 2)] - ribs[i + c.x][maxi(j + c.y - 1, 0)]
+					var n := across.cross(round_).normalized() * side
+					var coat: Color = (k.back if top else k.under)
+					if top and w > .92 and u < .72: coat = (coat as Color).lerp(Color(.8, .8, .8), .5 if k.bill.r > .5 else 0.0)
+					# Each feather a little lighter at its edge.
+					coat = coat * (1.0 + .10 * (float((i + c.x) % 2) - .5) * smoothstep(.25, .7, w))
+					coat = coat.lerp(k.tip, smoothstep(.70, .82, u) if top else maxf(smoothstep(.80, .90, u), smoothstep(.80, 1.0, w) * .6))
+					coat.a = 1.0
+					Mesher._vert(tool, p, n, Vector2(u, 1), coat)
 	# The tail, a short fan; a black-tailed gull has a band across its end.
 	for top: float in [1.0, -1.0]:
 		for i in 6:

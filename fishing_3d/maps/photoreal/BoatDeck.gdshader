@@ -10,6 +10,8 @@ uniform vec3 paint : source_color = vec3(0.36, 0.435, 0.44);
 uniform vec3 resin : source_color = vec3(0.52, 0.52, 0.47);
 // Where feet wear it: x, z, reach across, reach along.
 uniform vec4 worn[4];
+// What stands on it: middle x, z, half across, half along.
+uniform vec4 stood[6];
 uniform sampler2D scan : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform sampler2D scan_relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 
@@ -97,6 +99,15 @@ void fragment() {
 	ROUGHNESS = rough;
 	// Close under the bulwark what it would mirror is the wall and not the sky.
 	SPECULAR = mix(0.30, 0.38, damp) * (1.0 - 0.85 * exp(-in_from_edge * 2.6));
-	AO = 1.0 - 0.45 * exp(-in_from_edge * 14.0);
-	AO_LIGHT_AFFECT = 0.2;
+	// Dark under and close round what stands on it, with the wet dirt that
+	// gathers against anything not moved for a week.
+	float shut = 0.0;
+	for (int i = 0; i < 6; i++) {
+		if (stood[i].z <= 0.0) continue;
+		vec2 d = max(abs(q - stood[i].xy) - stood[i].zw, vec2(0.0));
+		shut = max(shut, exp(-length(d) * 15.0));
+	}
+	ALBEDO *= mix(vec3(1.0), vec3(0.30, 0.28, 0.25), shut * (0.75 + 0.25 * patches));
+	AO = (1.0 - 0.45 * exp(-in_from_edge * 14.0)) * (1.0 - 0.8 * shut);
+	AO_LIGHT_AFFECT = mix(0.2, 0.8, shut);
 }

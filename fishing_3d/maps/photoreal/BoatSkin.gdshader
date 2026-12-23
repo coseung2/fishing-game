@@ -26,6 +26,9 @@ uniform float drain_every = 1.5;
 uniform float drain_at = 0.4;
 // Laid rope: strands round U, along V.
 uniform float rope = 0.0;
+// How hard it has been used: stains, scratches, dulled and chipped paint.
+uniform float wear = 0.0;
+uniform sampler2D stains : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 // Where water runs down it from: 0 nowhere, 1 an edge COLOR.r * 2.5 metres
 // above, 2 a wheelhouse's eave and its window sills.
 uniform float drips = 0.0;
@@ -63,6 +66,30 @@ float drip(float x, float d, float wide, float chance, float seed) {
 	float at = (0.2 + 0.6 * h1(vec2(cell, seed + 3.0))) * wide + 0.014 * (n2(vec2(d * 5.0, cell + seed)) - 0.5);
 	float off = abs(x - cell * wide - at);
 	return (1.0 - smoothstep(w * 0.2, w * (1.0 + 1.2 * d / long), off)) * (1.0 - smoothstep(long * 0.2, long, d)) * smoothstep(0.0, 0.012, d) * (0.35 + 0.65 * k);
+}
+
+// Scratches: short straight strokes, each cell of the wall holding one or none,
+// lying mostly along it. x: the bared line, y: its bright lip.
+vec2 scratch(vec2 q, float size, float chance, float seed, float px) {
+	vec2 hit = vec2(0.0);
+	vec2 cell = floor(q / size);
+	for (int i = 0; i < 4; i++) {
+		vec2 c = cell + vec2(float(i & 1), float(i >> 1)) - step(fract(q / size), vec2(0.5));
+		if (h1(c + seed) > chance) continue;
+		vec2 at = (c + 0.25 + 0.5 * vec2(h1(c + seed + 3.1), h1(c + seed + 5.7))) * size;
+		float turn = (h1(c + seed + 9.3) - 0.5) * (h1(c + seed + 1.9) < 0.75 ? 0.7 : 3.0);
+		vec2 way = vec2(cos(turn), sin(turn));
+		vec2 d = q - at;
+		float along = dot(d, way);
+		float long = size * (0.10 + 0.34 * h1(c + seed + 7.7));
+		float off = dot(d, vec2(-way.y, way.x)) + 0.004 * sin(along * 31.0 + c.x);
+		float thin = (0.0007 + 0.0016 * h1(c + seed + 2.2)) * (1.0 - pow(abs(along) / long, 2.0));
+		if (thin <= 0.0) continue;
+		float soft = max(px * 0.7, 0.0004);
+		float seen = min(thin / soft, 1.0);
+		hit = max(hit, vec2(1.0 - smoothstep(thin, thin + soft, abs(off)), 1.0 - smoothstep(thin, thin + soft, abs(off - thin * 1.8))) * seen);
+	}
+	return hit;
 }
 
 void vertex() {
@@ -121,7 +148,7 @@ void fragment() {
 	if (drips > 0.5) {
 		float strong = drip(wall.x, below, 0.13, 0.26 * runs, side_seed) + 0.8 * drip(wall.x, below, 0.31, 0.45 * runs, side_seed + 31.0) + 0.7 * drip(wall.x + 0.07, below, 0.19, 0.22 * runs, side_seed + 57.0);
 		strong = clamp(strong, 0.0, 1.0) * upright;
-		base = mix(base, base * vec3(0.60, 0.56, 0.47), strong * 0.55);
+		base = mix(base, base * vec3(0.60, 0.56, 0.47), strong * 0.80);
 		rough = mix(rough, 0.72, strong * 0.5);
 		// Broad, faint washes under them.
 		float wash = smoothstep(0.45, 0.8, fbm(vec2(wall.x * 2.6 + side_seed, wall.y * 0.45))) * upright;
@@ -132,7 +159,7 @@ void fragment() {
 		float seam = abs(fract((wall.x + 0.6) / 2.44) - 0.5) * 2.44;
 		float joint = (1.0 - smoothstep(0.0015, 0.0045, 1.22 - seam)) * upright;
 		base *= 1.0 - 0.32 * joint;
-		base *= 0.965 + 0.07 * h1(vec2(floor((wall.x + 1.82) / 2.44), side_seed));
+		base *= 0.93 + 0.12 * h1(vec2(floor((wall.x + 1.82) / 2.44), side_seed));
 		// Dried tide of deck water along the foot, thick by the scuppers.
 		float up_ = p.y - floor_y;
 		float gate = exp(-pow(abs(fract((p.z - drain_at) / drain_every + 0.5) - 0.5) * drain_every / 0.24, 2.0)) * facing_x;
@@ -182,6 +209,45 @@ void fragment() {
 	// Years of it, worked into the whole.
 	base = mix(base, base * vec3(0.82, 0.80, 0.74), dirt * 0.5 * smoothstep(0.35, 0.7, fbm(at * vec2(3.3, 1.1) + side_seed + 61.0)) * (1.0 - metal));
 	rough = mix(rough, 0.8, max(grime, touched * 0.5) * dirt);
+
+	if (wear > 0.0) {
+		// Years of rain, soot and rust, as they have marked a real wall.
+		// Read soft: the stains are wanted, not the pores of the concrete.
+		vec3 mark = texture(stains, at * 0.36 + side_seed * 0.173, 3.0).rgb;
+		vec3 close = texture(stains, at * 1.9 + side_seed * 0.31).rgb;
+		float lum = dot(mark, vec3(0.3333)) / 0.085;
+		float dark = clamp((1.10 - lum) * 1.5, 0.0, 1.0);
+		float red = clamp((mark.r / max(mark.b, 0.001) - 1.75) * 1.4, 0.0, 1.0);
+		float speck = clamp((0.95 - dot(close, vec3(0.3333)) / 0.085) * 1.6, 0.0, 1.0);
+		float held = 0.45 + 0.75 * smoothstep(0.35, 0.65, mottle);
+		base *= mix(vec3(1.0), vec3(0.54, 0.50, 0.42), clamp(dark * held * wear, 0.0, 1.0) * 0.62);
+		base *= mix(vec3(1.0), vec3(0.70, 0.67, 0.60), speck * wear * 0.05);
+		base = mix(base, base * vec3(0.92, 0.66, 0.42), red * rust * wear * 0.30 * upright);
+		// Polished where it is rubbed and wiped, dead flat where it is not.
+		rough = clamp(rough + (fbm(at * 2.1 + 70.0) - 0.48) * 0.75 + dark * 0.18, 0.14, 0.95);
+		// Salt dried on it in clouds and in drops.
+		float salt = 0.35 * smoothstep(0.52, 0.80, fbm(at * vec2(1.3, 2.4) + 90.0)) + smoothstep(0.62, 0.80, n2(at * 150.0)) * smoothstep(0.42, 0.62, fbm(at * 3.7 + 21.0)) * (1.0 - smoothstep(0.001, 0.005, px));
+		base = mix(base, vec3(0.56, 0.57, 0.56), clamp(salt, 0.0, 1.0) * 0.34 * wear);
+		rough = mix(rough, 0.88, clamp(salt, 0.0, 1.0) * 0.7);
+		// Scratched by boxes, buckles and hooks, some down to the grey under it.
+		vec2 cut = max(scratch(at, 0.21, 0.42 * wear, side_seed, px), scratch(at + 0.37, 0.47, 0.55 * wear, side_seed + 40.0, px));
+		base = mix(base, vec3(0.105, 0.10, 0.09), cut.x * 0.72);
+		base = mix(base, base * 1.25, cut.y * (1.0 - cut.x) * 0.5);
+		rough = mix(rough, 0.8, cut.x);
+		// Chips along the edges, rust-lipped.
+		float chip = smoothstep(0.76, 0.785, n2(at * 41.0 + side_seed) * 0.6 + n2(at * 117.0) * 0.4) * smoothstep(0.60, 0.70, fbm(at * 1.9 + 33.0));
+		base = mix(base, vec3(0.22, 0.17, 0.12), chip * 0.75);
+		if (drips > 1.5) {
+			// The sides are of sheets, their joints sealed and gone black.
+			float joint = abs(fract(wall.x / 1.22 + 0.37) - 0.5) * 1.22;
+			float seal = (1.0 - smoothstep(0.0022, 0.0050, 0.61 - joint)) * upright;
+			base = mix(base, vec3(0.060, 0.058, 0.052), seal * 0.62);
+			base *= 1.0 - 0.20 * (1.0 - smoothstep(0.0, 0.045, 0.61 - joint)) * upright * (0.4 + fbm(vec2(wall.y * 3.0, 7.0)));
+			// Black along the eave, green where the wall never dries.
+			float eave = exp(-max(floor_y + edges.y - p.y, 0.0) * 9.0) * step(p.y, floor_y + edges.y) * upright;
+			base *= mix(vec3(1.0), vec3(0.42, 0.40, 0.34), eave * (0.4 + 0.7 * fbm(vec2(wall.x * 5.0, 3.0))));
+		}
+	}
 
 	if (rope > 0.0) {
 		// Three strands laid up, each of its own yarns, the hollows dark.

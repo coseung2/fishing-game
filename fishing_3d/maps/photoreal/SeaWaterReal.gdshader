@@ -55,6 +55,22 @@ uniform float skirt[48];
 // water. Its side throws the wavelets back in a line of froth.
 uniform vec3 hull = vec3(0.0);
 
+// Hulls, the rock, the buoy: middle x, z, half breadth, how far their dark
+// reaches; and which way each lies (x, z) and half its length.
+uniform vec4 close_by[8];
+uniform vec4 close_lie[8];
+
+// Metres from a point of the water to such a thing's side.
+float off_thing(int i, vec2 at) {
+	vec2 to = at - close_by[i].xy;
+	vec2 way = close_lie[i].xy;
+	float along = dot(to, way), side = dot(to, vec2(-way.y, way.x));
+	// Pointed forward (against `way`), round behind.
+	float fore = clamp((-along / close_lie[i].z - 0.1) / 0.9, 0.0, 1.0);
+	float wide = close_by[i].z * (i == 1 || i == 2 ? 1.0 : 1.0 - fore * fore);
+	return length(max(vec2(abs(along) - close_lie[i].z, abs(side) - wide), vec2(0.0)));
+}
+
 vec3 lin(vec3 c) {
 	return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045)));
 }
@@ -201,6 +217,27 @@ void fragment() {
 	// --- What it throws back: ten faces across the spread of slopes too fine
 	// to draw, each with its own Fresnel and its own way out.
 	float spread = sqrt(unseen * 0.5);
+	// How near the thing is that this water mirrors: a wave turns the picture
+	// of a hull a yard off by a yard's worth, and that of the sky right round.
+	// Without it a hull's reflection is strewn about in crumbs.
+	float reach = 1e4;
+	float dark = 0.0;
+	vec2 ahead = normalize(view_dir.xz + vec2(1e-5));
+	for (int i = 0; i < 8; i++) {
+		if (close_by[i].z <= 0.0) continue;
+		float d = off_thing(i, wp.xz);
+		float shade_far = close_by[i].w;
+		dark = max(dark, exp(-d * 2.2 / shade_far));
+		if (d > 60.0) continue;
+		// Does the ray come to it, going on over the water?
+		float hit = min(off_thing(i, wp.xz + ahead * d), min(off_thing(i, wp.xz + ahead * (d * 1.5 + 0.5)), off_thing(i, wp.xz + ahead * (d * 2.4 + 1.0))));
+		reach = min(reach, mix(1e4, d + 0.4, 1.0 - smoothstep(0.0, 1.6 + 0.8 * d, hit)));
+	}
+	float turned = reach / (reach + eye_distance * 0.55);
+	vec4 straight_v = VIEW_MATRIX * vec4(view_dir, 0.0);
+	vec4 straight_c = PROJECTION_MATRIX * vec4(straight_v.xy, min(straight_v.z, -0.12), 1.0);
+	vec2 straight = straight_c.xy / straight_c.w * 0.5 + 0.5;
+	straight.y = 1.0 - straight.y;
 	vec2 back = -normalize(view_dir.xz + vec2(1e-5));
 	vec3 thrown = vec3(0.0);
 	float share = 0.0;
@@ -220,7 +257,7 @@ void fragment() {
 		vec4 v = VIEW_MATRIX * vec4(out_way.x, -out_way.y, out_way.z, 0.0);
 		vec4 clip = PROJECTION_MATRIX * vec4(v.xy, min(v.z, -0.12), 1.0);
 		vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
-		uv = vec2(uv.x, 1.0 - uv.y);
+		uv = mix(straight, vec2(uv.x, 1.0 - uv.y), turned);
 		thrown += lin(texture(surface, clamp(uv, vec2(0.003), vec2(0.997))).rgb) * w * f;
 		share += w * f;
 		weight += w;
@@ -228,7 +265,8 @@ void fragment() {
 	thrown /= weight;
 	share /= weight;
 	float near_water = 1.0 - smoothstep(8.0, 60.0, eye_distance);
-	vec3 color = under * (1.0 - share) + thrown * mix(reflect_far, reflect_near, near_water);
+	// Under a hull's side or a rock's the sea looks up at it and not at the sky.
+	vec3 color = (under * (1.0 - share) * (1.0 - 0.45 * dark) + thrown * mix(reflect_far, reflect_near, near_water) * (1.0 - 0.35 * dark));
 
 	// --- White water.
 	vec3 sky_avg = (texture(surface, vec2(0.25, 0.3)).rgb + texture(surface, vec2(0.75, 0.3)).rgb
