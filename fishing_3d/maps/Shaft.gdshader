@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, blend_add, shadows_disabled;
+// The hour's light on what draws itself unlit: 1 on a clear day (WeatherLook.gd).
+global uniform vec3 day_light;
 // Sun shafts through canopy or spray: additive cards that fade edge-on.
 uniform vec3 tint : source_color = vec3(1.0, 0.93, 0.74);
 uniform float strength = 0.12;
@@ -14,5 +16,5 @@ void fragment() {
 	float beams = n(vec2(UV.x * 9.0 + TIME * 0.05, 0.5)) * n(vec2(UV.x * 23.0 - TIME * 0.03, 2.0));
 	float fade = smoothstep(0.0, 0.3, UV.y) * (1.-smoothstep(0.55,1.0, UV.y)) * smoothstep(0.0, 0.2, UV.x) * (1.-smoothstep(0.8,1.0, UV.x));
 	float near = smoothstep(3.0, 12.0, length(wp - CAMERA_POSITION_WORLD));
-	ALBEDO = tint * strength * beams * fade * facing * near * 3.0;
+	ALBEDO = tint * day_light * strength * beams * fade * facing * near * 3.0;
 }

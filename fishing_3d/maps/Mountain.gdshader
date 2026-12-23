@@ -10,6 +10,12 @@ shader_type spatial;
 // is the baked hollowness of the ground (gullies darker), COLOR.g the real
 // height in km.
 render_mode cull_back, fog_disabled;
+// The hour's light: 1 on a clear day (photoreal/WeatherLook.gd).
+global uniform vec3 day_light;
+// Rain and fog between here and there: the air's colour, and in w how much of
+// a far mountain it takes; a nearer ridge loses the share `hides`.
+global uniform vec4 far_air;
+uniform float hides = 1.0;
 uniform vec3 haze : source_color = vec3(.71, .78, .86);
 uniform float air_base = .42;
 uniform float air_top = .22;
@@ -96,5 +102,9 @@ void fragment() {
 	// Fade toward the haze after lighting: mix as emission, dim the lit
 	// surface by the same share.
 	ALBEDO *= 1. - air;
-	EMISSION = hz * air * .9;
+	EMISSION = hz * air * .9 * day_light;
+	float lost = 1. - pow(1. - clamp(far_air.w, 0., .999), hides);
+	ALBEDO *= 1. - lost;
+	EMISSION = mix(EMISSION, far_air.rgb, lost);
+	SPECULAR *= 1. - lost;
 }

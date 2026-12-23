@@ -28,6 +28,8 @@ const SKIES := {
 	'fog': {'sun': .22, 'sky': .95, 'deck': .90, 'fog': 38.0, 'haze_sky': .86, 'wind': .14, 'wet': .25, 'rain': 0.0, 'glow': .35},
 }
 const DROPS := 1500
+## The clear air of the Korean hills, the measure for haze anywhere.
+const AIR := .00018
 
 var world
 var env: Environment
@@ -49,13 +51,13 @@ func setup(place, environment: Environment) -> void:
 	env = environment
 	world.add_child(self)
 	var was := env.sky.sky_material as PanoramaSkyMaterial
-	_base = {'sun': world.sun.light_energy, 'warm': world.sun.light_color, 'turn': world.sun.rotation_degrees, 'fog': env.fog_density,
-		'air': env.fog_light_color, 'haze_sky': env.fog_sky_affect, 'exposure': env.tonemap_exposure, 'bounce': env.ambient_light_energy, 'energy': was.energy_multiplier if was != null else 1.0}
+	var painted := env.sky.sky_material as ShaderMaterial
 	_photo = was
 	if was != null:
 		_sky = ShaderMaterial.new()
 		_sky.shader = load('res://maps/photoreal/WeatherSky.gdshader')
 		_sky.set_shader_parameter('pano', was.panorama)
+	else: _sky = painted
 	_rain = MultiMeshInstance3D.new()
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -79,6 +81,20 @@ func setup(place, environment: Environment) -> void:
 	now = goal.duplicate()
 
 
+## How bright a painted sky is on the whole, for the cloud that closes it.
+static func _light_of(painted: ShaderMaterial) -> float:
+	if painted == null: return .60
+	var c: Variant = painted.get_shader_parameter('cloud_dark')
+	return clampf((c as Vector3).dot(Vector3(.3, .5, .2)) * 1.05, .25, .75) if c is Vector3 else .52
+
+
+## The place's own clear day, once it has finished with its light.
+func _learn() -> void:
+	_base = {'sun': world.sun.light_energy, 'warm': world.sun.light_color, 'turn': world.sun.rotation_degrees, 'fog': env.fog_density,
+		'air': env.fog_light_color, 'haze_sky': env.fog_sky_affect, 'exposure': env.tonemap_exposure, 'bounce': env.ambient_light_energy, 'energy': _photo.energy_multiplier if _photo != null else 1.0,
+		'fill': env.ambient_light_color, 'gust': world.gust, 'deck': .60 if _photo != null else _light_of(_sky)}
+
+
 ## The whole state for an hour and a weather.
 static func state(period: String, weather: String) -> Dictionary:
 	var h: Dictionary = HOURS.get(period, HOURS.day)
@@ -98,6 +114,7 @@ func want(period: String, weather: String) -> void:
 	_key = key
 	goal = state(period, weather)
 	if first:
+		_learn()
 		now = goal.duplicate()
 		_sky_wait = 0.0
 		_apply(true)
@@ -132,16 +149,24 @@ func _apply(sky: bool) -> void:
 	sun.light_energy = _base.sun * now.sun
 	sun.light_color = _base.warm * now.warm
 	sun.rotation_degrees = _base.turn + Vector3(0, now.yaw, 0)
-	env.fog_density = _base.fog * now.fog
+	# So much air more than a clear day's, the same in every place.
+	env.fog_density = _base.fog + minf(_base.fog, AIR) * (now.fog - 1.0)
 	env.fog_light_color = _base.air * now.air * lerpf(1.0, .72, now.rain)
 	env.fog_sky_affect = lerpf(_base.haze_sky, 1.0, now.haze_sky)
 	env.tonemap_exposure = _base.exposure * now.exposure
 	env.ambient_light_energy = _base.bounce * now.sky * lerpf(.55, 1.0, minf(1.0, now.sun))
-	world.set_wind(world.wind_dir, now.wind)
+	env.ambient_light_color = _base.fill * now.tint if env.ambient_light_source == Environment.AMBIENT_SOURCE_COLOR else _base.fill
+	# Each place's own breeze, freshened or stilled.
+	world.set_wind(world.wind_dir, _base.gust * now.wind / float(SKIES.clear.wind))
 	if world.get('leaf_shade') != null:
 		world.leaf_shade.set_shader_parameter('to_sun', Basis.from_euler(sun.rotation).z)
 		world.leaf_shade.set_shader_parameter('sunlit', clampf(now.sun, 0.0, 1.0))
 	RenderingServer.global_shader_parameter_set('rain_wet', now.wet)
+	var lit := clampf(.35 * now.sun + .65 * now.sky, .02, 1.0)
+	var haze: Color = env.fog_light_color.srgb_to_linear() * lit
+	RenderingServer.global_shader_parameter_set('far_air', Vector4(haze.r, haze.g, haze.b, clampf(now.haze_sky * 1.13 + .45 * now.rain, 0.0, .97)))
+	RenderingServer.global_shader_parameter_set('day_light', Vector3(now.tint.r, now.tint.g, now.tint.b) * lit)
+	for m: StandardMaterial3D in world.unlit: m.albedo_color = Color(now.tint.r * lit, now.tint.g * lit, now.tint.b * lit, m.albedo_color.a)
 	var water: ShaderMaterial = world.water.material_override
 	water.set_shader_parameter('rain', now.rain)
 	water.set_shader_parameter('sunlight', _base.sun / 1.45 * now.sun)
@@ -153,13 +178,13 @@ func _apply(sky: bool) -> void:
 	if not sky or _sky == null: return
 	_sky_wait = .25
 	# Clear day keeps the photograph's own material, untouched.
-	if now == _clear:
+	if now == _clear and _photo != null:
 		if env.sky.sky_material != _photo: env.sky.sky_material = _photo
 		return
 	_sky.set_shader_parameter('energy', _base.energy * now.sky)
 	_sky.set_shader_parameter('tint', Vector3(now.tint.r, now.tint.g, now.tint.b))
 	_sky.set_shader_parameter('deck', now.deck)
-	_sky.set_shader_parameter('deck_colour', Vector3(.60, .64, .68) * _base.energy * now.sky)
+	_sky.set_shader_parameter('deck_colour', Vector3(.60, .64, .68) / .60 * _base.deck * _base.energy * now.sky)
 	_sky.set_shader_parameter('glow', Vector3(now.glow.r, now.glow.g, now.glow.b))
 	var to: Vector3 = sun.global_basis.z
 	_sky.set_shader_parameter('glow_to', Vector3(to.x, .10, to.z).normalized())
@@ -169,3 +194,5 @@ func _apply(sky: bool) -> void:
 
 func _exit_tree() -> void:
 	RenderingServer.global_shader_parameter_set('rain_wet', 0.0)
+	RenderingServer.global_shader_parameter_set('day_light', Vector3.ONE)
+	RenderingServer.global_shader_parameter_set('far_air', Vector4.ZERO)

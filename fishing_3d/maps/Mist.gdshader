@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+// The hour's light on what draws itself unlit: 1 on a clear day (WeatherLook.gd).
+global uniform vec3 day_light;
 // Low drifting mist sheets over water and along the valley floor.
 uniform vec3 tint : source_color = vec3(0.86, 0.90, 0.90);
 uniform float density = 0.34;
@@ -18,6 +20,6 @@ void fragment() {
 	vec3 view = normalize(wp - CAMERA_POSITION_WORLD);
 	float grazing = smoothstep(0.02, 0.22, abs(view.y));
 	float near = smoothstep(2.0, 9.0, length(wp - CAMERA_POSITION_WORLD));
-	ALBEDO = tint;
+	ALBEDO = tint * day_light;
 	ALPHA = density * cloud * edge * mix(0.45, 1.0, grazing) * near;
 }

@@ -1,4 +1,6 @@
 shader_type fog;
+// The hour's light: 1 on a clear day (WeatherLook.gd).
+global uniform vec3 day_light;
 // renderer: forward_plus
 // Photoreal tier only: drifting mist as real volume (FogVolume) in place of
 // the web tier's flat Mist.gdshader sheets. Density follows a drifting 3D
@@ -53,5 +55,5 @@ void fog() {
 	float height = smoothstep(0.0, 0.3, UVW.y) * mix(1.0, 1.0 - smoothstep(0.25, 1.0, UVW.y), pool);
 	DENSITY = density * wisps * inside * height;
 	ALBEDO = tint;
-	EMISSION = tint * glow;
+	EMISSION = tint * glow * day_light;
 }

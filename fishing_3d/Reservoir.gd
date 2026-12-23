@@ -664,14 +664,12 @@ func build():
 	if scanned: dress.turn(.62)
 	life=preload('res://maps/LakeLife.gd').new()
 	life.setup(self)
-	if scanned and env_node()!=null:
+	if scanned and skies==null and env_node()!=null:
 		skies=preload('res://maps/photoreal/WeatherLook.gd').new()
 		skies.setup(self,env_node().environment)
 
 ## Fry, darters, frogs, crickets and the rest (maps/LakeLife.gd).
 var life
-## One weather for sky, light, wind, water, ground and rain (photoreal tier).
-var skies
 func env_node()->WorldEnvironment:
 	for c in get_children():
 		if c is WorldEnvironment: return c

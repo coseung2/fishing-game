@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
+// The hour's light on what draws itself unlit: 1 on a clear day (WeatherLook.gd).
+global uniform vec3 day_light;
 // Breaking waves along a beach strip. UV.x runs along the shore, UV.y from
 // the sea edge (0) up the sand (1).
 uniform vec3 foam_color : source_color = vec3(0.95, 0.97, 0.96);
@@ -44,6 +46,6 @@ void fragment() {
 	float lace = sn(vec2(x * 1.3, UV.y * 18.0 - TIME * 0.6)) * sn(vec2(x * 0.5 + 9.0, UV.y * 7.0));
 	float foam = front * smoothstep(0.18, 0.5, lace + (1.0 - abs(UV.y - reach) * 6.0) * 0.4) * white;
 	float wet = smoothstep(reach + wet_width, reach, UV.y) * 0.35;
-	ALBEDO = mix(wet_color, foam_color, clamp(foam * 1.4, 0.0, 1.0));
+	ALBEDO = mix(wet_color, foam_color, clamp(foam * 1.4, 0.0, 1.0)) * day_light;
 	ALPHA = clamp(foam + wet * (1.0 - foam), 0.0, 1.0) * smoothstep(0.0, 0.05, UV.y) * (1.-smoothstep(0.85,1.0, UV.y));
 }

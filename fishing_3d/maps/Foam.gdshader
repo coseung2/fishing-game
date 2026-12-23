@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+// The hour's light on what draws itself unlit: 1 on a clear day (WeatherLook.gd).
+global uniform vec3 day_light;
 // White water where the swell meets rock or mud. UV.y runs from the rock or
 // shore edge (0) out to sea (1); UV.x along the edge. Each swell surges in,
 // thickens into lacy foam against the rock and drains back; between surges
@@ -33,6 +35,6 @@ void fragment(){
 	foam=max(foam,(1.-smoothstep(0.,.1+.12*surge,UV.y))*smoothstep(.3,.6,n(vec2(x*3.,t*.5)))*.9);
 	// Fizz left behind as the water drains.
 	foam=max(foam,step(.82,n(vec2(x*6.,UV.y*24.+t*.6)))*inside*.6);
-	ALBEDO=foam_color;
+	ALBEDO=foam_color*day_light;
 	ALPHA=clamp(foam*strength,0.,1.)*(1.-smoothstep(.6,1.,UV.y));
 }
