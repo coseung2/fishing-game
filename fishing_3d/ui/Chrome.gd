@@ -11,6 +11,7 @@ const Kit=preload('res://ui/Kit.gd')
 const MapCatalog=preload('res://maps/MapCatalog.gd')
 const Rigs=preload('res://scripts/fishing/Rigs.gd')
 const KeyGuide=preload('res://ui/KeyGuide.gd')
+const SettingsPage=preload('res://ui/SettingsPage.gd')
 const TEAL=Color('34b39a')
 const AMBER=Color('d68917')
 const DARK=Color('07181d')
@@ -31,9 +32,7 @@ var start_button:=Button.new()
 var _first_step:=HBoxContainer.new()
 var bar:=PanelContainer.new()
 var _bar_buttons:={}
-var settings:=PanelContainer.new()
-var _sound_button:=Button.new()
-var _guide_button:=Button.new()
+var settings:=SettingsPage.new()
 var guide:=KeyGuide.new()
 var corner:=HBoxContainer.new()
 var _corner_buttons:={}
@@ -236,64 +235,9 @@ func _build_bar() -> void:
 
 func _build_settings() -> void:
 	add_child(settings)
-	settings.name='SettingsPanel'
-	settings.anchor_left=.5
-	settings.anchor_right=.5
-	settings.anchor_top=1
-	settings.anchor_bottom=1
-	settings.offset_left=-590
-	settings.offset_right=590
-	settings.offset_bottom=-114
-	settings.offset_top=-430
-	settings.grow_vertical=Control.GROW_DIRECTION_BEGIN
-	var s:=Kit.skin('board')
-	settings.add_theme_stylebox_override('panel',s)
-	var stack:=VBoxContainer.new()
-	stack.add_theme_constant_override('separation',14)
-	settings.add_child(stack)
-	var head:=HBoxContainer.new()
-	head.add_theme_constant_override('separation',14)
-	stack.add_child(head)
-	var heading:=caption(26)
-	heading.text='설정'
-	heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	head.add_child(heading)
-	_sound_button.focus_mode=Control.FOCUS_NONE
-	_sound_button.add_theme_font_override('font',FONT)
-	_sound_button.add_theme_font_size_override('font_size',19)
-	_sound_button.add_theme_constant_override('icon_max_width',30)
-	_sound_button.add_theme_constant_override('h_separation',8)
-	_sound_button.custom_minimum_size=Vector2(190,48)
-	Kit.dress(_sound_button)
-	_sound_button.pressed.connect(func():
-		game.toggle_sound()
-		refresh())
-	head.add_child(_sound_button)
-	_guide_button.focus_mode=Control.FOCUS_NONE
-	_guide_button.add_theme_font_override('font',FONT)
-	_guide_button.add_theme_font_size_override('font_size',19)
-	_guide_button.custom_minimum_size=Vector2(210,48)
-	Kit.dress(_guide_button)
-	_guide_button.pressed.connect(func():
-		game.prefs.key_guide=not game.prefs.key_guide
-		game.prefs.store()
-		refresh())
-	head.add_child(_guide_button)
-	var close:=Button.new()
-	close.text='닫기'
-	close.focus_mode=Control.FOCUS_NONE
-	close.add_theme_font_override('font',FONT)
-	close.add_theme_font_size_override('font_size',19)
-	close.custom_minimum_size=Vector2(90,48)
-	Kit.dress(close)
-	close.pressed.connect(func():
-		if game._keys_from_play: game.menu('play',true)
-		else: toggle_settings())
-	head.add_child(close)
-	var sub:=caption(18,GOLD)
-	sub.text='전체 키'
-	stack.add_child(sub)
-	stack.add_child(KeyGuide.sheet())
+	settings.name='SettingsPage'
+	settings.setup(game)
+	settings.closed.connect(_settings_closed)
 	settings.hide()
 
 func _corner_button(id:String, key:String, tip:String) -> Control:
@@ -471,11 +415,11 @@ func weather_now() -> String:
 # --- What the bar does -------------------------------------------------------
 
 func _go(next:String) -> void:
-	settings_open=false
+	if settings_open: close_settings()
 	game.menu(next)
 
 func toggle_travel() -> void:
-	settings_open=false
+	if settings_open: close_settings()
 	travel_open=not travel_open
 	# Closed without going: the cards open again on the place one is at.
 	if not travel_open: game._forget_choice()
@@ -485,12 +429,36 @@ func toggle_travel() -> void:
 func open_travel() -> void:
 	if not travel_open:
 		travel_open=true
-		settings_open=false
+		if settings_open: close_settings()
 		refresh()
 
-func toggle_settings() -> void:
-	settings_open=not settings_open
+func open_settings(tab_name:String='display') -> void:
+	if game==null or not (game.screen in ['intro','pause']): return
+	if travel_open:
+		travel_open=false
+		game._forget_choice()
+		game.refresh_picker()
+	settings_open=true
 	refresh()
+	settings.open(tab_name)
+
+func close_settings() -> void:
+	settings_open=false
+	settings.close_page()
+	refresh()
+
+func toggle_settings() -> void:
+	if settings_open: close_settings()
+	else: open_settings()
+
+func _settings_closed() -> void:
+	if not settings_open: return
+	if game._keys_from_play:
+		settings_open=false
+		settings.close_page()
+		game.menu('play',true)
+	else:
+		close_settings()
 
 ## A title or pause click that the bar or the settings panel takes, so it
 ## does not also start fishing.
@@ -586,7 +554,7 @@ func _bait_now() -> Array:
 func _process(_dt:float) -> void:
 	if game==null or not is_instance_valid(game): return
 	var front: bool=bar.visible
-	pill.visible=front and game.clock!=null
+	pill.visible=front and game.clock!=null and not settings_open
 	if pill.visible:
 		var said:String=game.conditions_text()
 		if _pill_text.text!=said:
@@ -686,7 +654,9 @@ func refresh() -> void:
 	var front: bool=screen in ['intro','pause']
 	if not front:
 		travel_open=false
-		settings_open=false
+		if settings_open:
+			settings_open=false
+			settings.close_page()
 	var cards: bool=travel_open
 	_left_shade.visible=front
 	_bottom_shade.visible=front
@@ -699,11 +669,10 @@ func refresh() -> void:
 		_subtitle.text='Evening Angler   '+str(MapCatalog.find(game.map_id).get('region',''))
 	bar.visible=front
 	settings.visible=front and settings_open
+	if not settings.visible and settings_open:
+		settings_open=false
+		settings.close_page()
 	if front and game.title!=null: game.title.visible=not settings_open
-	if settings.visible:
-		_sound_button.text='소리 켜짐' if game.audible else '소리 꺼짐'
-		_sound_button.icon=icon('sound_on' if game.audible else 'sound_off')
-		_guide_button.text='키 안내 켜짐' if game.prefs.key_guide else '키 안내 꺼짐'
 	(_bar_buttons['travel'] as Button).set_pressed_no_signal(cards)
 	(_bar_buttons['settings'] as Button).set_pressed_no_signal(settings_open)
 	var play: bool=screen=='play'
