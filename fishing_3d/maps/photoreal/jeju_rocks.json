@@ -76,12 +76,12 @@
     "sky_energy": 0.9,
     "bounce_share": 0.32,
     "bounce_energy": 2.7,
-    "hdri_yaw": 328.0,
+    "hdri_yaw": 277.8,
     "hdri_sun": [
       38.0,
-      78.0
+      -118.0
     ],
-    "ambient_energy": 0.62,
+    "ambient_energy": 0.95,
     "bounce": "8a9aa4",
     "wave_strength": 1.7
   },

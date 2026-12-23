@@ -351,7 +351,7 @@ func build():
 		'cloud_light':Vector3(1,1,.97),'cloud_dark':Vector3(.64,.7,.78),'cover':Vector2(.36,.74),
 		'ambient':Color('c5d6e2'),'ambient_energy':.82,
 		'fog':.0014,'fog_color':Color('a8c2d6'),'sun_scatter':.1,
-		'sun_angle':Vector3(-38,78,0) if scanned else Vector3(-38,-160,0),'sun_color':Color('fff2dc'),'sun_energy':1.3,
+		'sun_angle':Vector3(-38,-118,0) if scanned else Vector3(-38,-160,0),'sun_color':Color('fff2dc'),'sun_energy':1.3,
 		'deep':Vector3(.0,.09,.24),'shallow':Vector3(.02,.34,.36),
 		'reflect_far':Vector3(.7,.84,.95),'reflect_near':Vector3(.55,.72,.86),
 		'swell':.2,'murk':.35,'clarity':.85,'water_size':1200.0,
