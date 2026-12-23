@@ -284,11 +284,10 @@ func _sound(player, kind: StringName, slot: int, loud: float) -> void:
 	player.play()
 
 
-## The next bell or alarm for the rod in the hand.
+## The bell or alarm for the rod in the hand is picked on the tackle page.
 func refit() -> void:
 	if hand < 0 or game.f.phase not in ['idle', 'wait']: return
-	game.f.alarm = BiteAlarm.next(game.f.alarm)
-	game.play_tackle(TackleSounds.SWITCH)
+	game.open_gear(&"alarm")
 
 
 # --- The stool -----------------------------------------------------------------

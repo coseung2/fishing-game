@@ -421,9 +421,9 @@ func _guide_bait() -> String:
 func cycle_rig() -> bool:
 	return set_rig(Rigs.next(rig))
 
-## Z changes the rig on the fishing screen while nothing is in the water.
-## Lake leaves Z unhandled, so this sees it only after Lake's own keys. K is
-## kept for the weather switch (#75).
+## Z opens the tackle page on the rig cell while nothing is thrown. Lake leaves
+## Z unhandled, so this sees it only after Lake's own keys. K is kept for the
+## weather switch (#75).
 func _unhandled_input(e: InputEvent) -> void:
 	var key:=e as InputEventKey
 	if key==null or not key.pressed or key.echo:
@@ -431,9 +431,9 @@ func _unhandled_input(e: InputEvent) -> void:
 	if key.physical_keycode!=KEY_Z or key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
 		return
 	var host:=get_parent()
-	if host==null or host.get('screen')!='play' or phase!='idle' or (host.get('camp')!=null and host.camp.hand<0):
+	if host==null or host.get('screen')!='play' or phase not in ['idle','wait'] or (host.get('camp')!=null and host.camp.hand<0):
 		return
-	if cycle_rig():
+	if host.open_gear(&"rig"):
 		get_viewport().set_input_as_handled()
 
 ## The wheel sets the drag while a tug fight is on: up tightens, down

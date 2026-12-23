@@ -194,7 +194,11 @@ func run() -> void:
 	check(camp.hand == 1 and g.f.phase == "wait" and g.f.rig == "bottom", "rod 2 comes back with its own rig")
 	check(camp.casts[2].kept.rig == "float", "rod 3 keeps its float")
 	await key(KEY_X)
-	check(g.f.alarm == "alarm" and camp.casts[2].kept.alarm == "wireless", "X fits the next one to the rod in the hand alone")
+	check(g.screen == "gear" and g.tackle_bench.picked == 7 and g.f.alarm == "bell", "X opens the alarm cell while the line is out and changes nothing")
+	var alarm_at: int = g.tackle_bench.options().find_custom(func(one): return one.id == "alarm")
+	check(alarm_at >= 0 and not g.tackle_bench.choose_index(alarm_at) and g.f.alarm == "bell", "and the alarm cannot be changed while waiting")
+	await key(KEY_X)
+	check(g.screen == "play" and g.f.alarm == "bell", "the same X goes back to the water")
 
 	var lit: bool = g.p.torch.on
 	await key(KEY_5)
@@ -205,6 +209,13 @@ func run() -> void:
 	check(camp.seated(), "sits again")
 	check(g.travel("solgae_bend"), "travels")
 	check(camp.laid_count() == 0 and not camp.seated() and camp.hand == 1 and g.f.phase == "idle", "leaving gathers everything")
+	# With the hands idle, X's alarm page changes only the rod in the hand.
+	await key(KEY_X)
+	check(g.screen == "gear" and g.tackle_bench.picked == 7, "X opens the alarm cell")
+	var far_at: int = g.tackle_bench.options().find_custom(func(one): return one.id == "alarm")
+	check(far_at >= 0 and g.tackle_bench.choose_index(far_at), "the alarm cell picks another alarm")
+	await key(KEY_X)
+	check(g.screen == "play" and g.f.alarm == "alarm" and camp.casts[2].kept.alarm == "wireless", "X fits it to the rod in the hand alone")
 	for path in [g.save_path, g.aquarium_save_path]:
 		if FileAccess.file_exists(path): DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	print("Camp: %d checks, %d failures" % [checks, failures])
