@@ -228,7 +228,9 @@ func run() -> void:
 	reject_checks()
 	check(lake.records == JSON.parse_string(ROW) and FileAccess.get_sha256(path) == ROW.sha256_text()
 		and not FileAccess.file_exists(path + ".tmp") and not FileAccess.file_exists(path + ".bak"), "journal untouched")
+	var purse: String = path.get_basename() + ".purse-v1.json"
 	lake.free()
+	if FileAccess.file_exists(purse): DirAccess.remove_absolute(purse)
 	check(DirAccess.remove_absolute(path) == OK and DirAccess.remove_absolute(folder) == OK, "fixture cleanup")
 	if checks != 446:
 		failures += 1

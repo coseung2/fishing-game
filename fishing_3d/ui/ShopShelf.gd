@@ -13,7 +13,7 @@ const SIZES := [3, 7, 9, 12]
 ## One line each: who takes it.
 const ABOUT := {"paste": "붕어와 잉어. 물고기를 모아요", "maggot": "빙어와 몰개 같은 작은 물고기",
 	"corn": "잉어와 초어. 입질은 더뎌요", "shrimp": "메기와 배스, 쏘가리",
-	3: "입이 작은 물고기", 7: "한 뼘 넘는 물고기", 9: "팔뚝만 한 물고기", 12: "아주 큰 물고기"}
+	3: "도감용 작은 물고기", 7: "한 뼘 넘는 물고기", 9: "팔뚝만 한 물고기", 12: "아주 큰 물고기"}
 ## How much of its picture a hook fills, so that a bigger one looks bigger.
 const FILLS := {3: .46, 5: .56, 7: .66, 9: .80, 12: 1.0}
 
@@ -41,7 +41,8 @@ func open(of: Purse, hook := 0) -> void:
 	purse = of
 	_worn = hook
 	for size: int in SIZES: _pictures.want(&"hook", _state(size), Callable())
-	say("")
+	if purse.locked: say("지갑 파일을 읽지 못해 지금은 살 수 없어요. 원본은 그대로 두었어요", true)
+	else: say("")
 
 
 func say(words: String, warn := false) -> void:

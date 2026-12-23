@@ -95,6 +95,7 @@ var _log_page := 0
 ## Angling's lines that come while a catch is on screen; they follow the
 ## card's own closing line instead of being covered by it.
 var _later_notices: Array[String] = []
+var _told_purse := false
 const Spinning=preload('res://scripts/fishing/Spinning.gd')
 const Groundbait=preload('res://scripts/fishing/Groundbait.gd')
 const GameClock=preload('res://scripts/fishing/GameClock.gd')
@@ -297,6 +298,8 @@ func _ready():
 	if _uses_ordinary_bait():
 		f.purse=Purse.new(Purse.path_for(save_path))
 		if f.purse.notice!='': _later_notices.append(f.purse.notice)
+		f.purse.begin(_kept_fish())
+		_pay_what_is_owed()
 	_aquarium_order=AquariumResidentOrder.new(AquariumResidentOrder.path_for(save_path),
 		_aquarium_order_revision(),records,ext_records)
 	add_child(tank)
@@ -409,10 +412,39 @@ func _worth(place: String) -> int:
 func _paid_for(place: String) -> String:
 	if f.purse==null or pending.is_empty(): return ''
 	var sum:=_worth(place)
-	var told:=''
-	if sum>0: told='  +%d점' % sum if f.purse.earn(sum) else '  점수는 저장하지 못했어요'
-	if place=='bag' and f.purse.keep_live(float(pending.cm)): told+='  미끼통 %d마리' % f.purse.left(f.Baits.LIVE)
+	var got: Dictionary=f.purse.settle(_kept_fish(),f.catalog)
+	if sum<=0: return ''
+	if got.is_empty(): return '  지갑 파일을 읽지 못해 점수는 그대로예요'
+	if not got.saved: return '  점수는 저장하지 못해서 나중에 다시 더할게요'
+	var told:='  +%d점' % sum
+	if got.points>sum: told+='  밀린 +%d점' % (got.points-sum)
+	told+='  모두 %d점' % f.purse.points
+	if got.live>0: told+='  미끼통 %d마리' % f.purse.left(f.Baits.LIVE)
 	return told
+
+## The records a kept fish is paid by (Purse.settle), without a collection
+## whose file could not be read.
+func _kept_fish() -> Dictionary:
+	var out:={}
+	if journal.readable(): out['journal']=journal.records
+	if collection.readable(): out['extended']=ext_records
+	return out
+
+## Fish kept while the purse could not be written.
+func _pay_what_is_owed() -> void:
+	var got: Dictionary=f.purse.settle(_kept_fish(),f.catalog)
+	if not got.is_empty() and got.saved and got.points>0:
+		_later_notices.append('밀린 점수 +%d점  모두 %d점' % [got.points,f.purse.points])
+
+## Between casts: writes down the bait that was used, and tries again what the
+## disk refused. Tells of trouble once.
+func _mind_purse() -> void:
+	var was: bool=f.purse.trouble
+	var wrote: bool=f.purse.flush()
+	if was and wrote: _pay_what_is_owed()
+	elif f.purse.trouble and not _told_purse:
+		_told_purse=true
+		_later_notices.append('미끼와 점수를 저장하지 못했어요. 저장 공간을 확인해 주세요')
 
 ## Rings the result card's bell for a new species or a new personal best.
 ## The clip is set even when sound is off, so the choice can be checked.
@@ -1485,7 +1517,11 @@ func _input(e):
 							return
 						f.minnow_equipped=not f.minnow_equipped
 					else:
+						var had: String=f.chosen_bait()
 						f.next_bait()
+						if f.counts_bait() and f.chosen_bait()==had and f.rig!='lure':
+							notify('다른 미끼는 관리소에서 사요')
+							return
 					notify(f.Baits.TOLD[f.chosen_bait()])
 			KEY_Q:
 				_reset_hand()
@@ -1576,7 +1612,7 @@ func _exit_tree():
 	if is_instance_valid(f):
 		f.save_wear()
 		f.equipment.flush()
-		if f.purse!=null: f.purse.flush()
+		if f.purse!=null: f.purse.flush(true)
 	_drop_ahead()
 	pointer.stop()
 
@@ -1600,7 +1636,7 @@ func _physics_process(dt):
 		else:
 			var weather_epoch := sanbit.sanbit_weather_play_epoch()
 			sanbit.advance_sanbit_weather(dt,weather_epoch)
-	if f.phase=='idle' and f.purse!=null: f.purse.flush()
+	if f.phase=='idle' and f.purse!=null: _mind_purse()
 	ring_time+=dt
 	if (last=='flight' and f.phase=='wait') or (last=='wait' and f.phase=='bite') or (last=='fight' and f.phase=='idle'):
 		ring_at=f.bob

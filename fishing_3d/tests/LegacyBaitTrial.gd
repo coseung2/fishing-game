@@ -1,4 +1,6 @@
 extends SceneTree
+## Not in the gate, and out of date: it expects free shrimp on B, from before
+## bait was bought (Purse, 2026-12-23). PurseTrial covers the ordinary game.
 ## Real Lake/Angling routes in disposable profiles. Owner callbacks here
 ## are test evidence, not an authorization available to any exported build.
 const Catalog = preload("res://scripts/shop/ShopCatalog.gd")
