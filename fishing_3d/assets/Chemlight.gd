@@ -49,6 +49,7 @@ func _make(lit: bool) -> void:
 		_light.omni_attenuation = 1.6
 		_light.shadow_enabled = false
 		_light.light_specular = .4
+		_light.light_volumetric_fog_energy = .04
 		add_child(_light)
 
 

@@ -330,6 +330,7 @@ func bind_map(world: Node, msaa_wanted: Variant = null, shadow_atlas: Variant = 
 	var atlas := int(shadow_atlas)
 	var env := _find_env(world)
 	var mirror: Variant = world.get('reflection')
+	var skies: Variant = world.get('skies')
 	var wanted_msaa := msaa >= 0
 	var wanted_smaa := msaa >= 0
 	want = {
@@ -341,7 +342,8 @@ func bind_map(world: Node, msaa_wanted: Variant = null, shadow_atlas: Variant = 
 		'vfog': env != null and env.volumetric_fog_enabled,
 		'adjust': env != null and env.adjustment_enabled,
 		'contrast': env.adjustment_contrast if env != null else 1.0,
-		'saturation': env.adjustment_saturation if env != null else 1.0,
+		# By night the sky has taken some of it (WeatherLook); this is the place's own.
+		'saturation': skies.colour_by_day() if skies != null else env.adjustment_saturation if env != null else 1.0,
 		'base_brightness': env.adjustment_brightness if env != null else 1.0,
 		'reflection': mirror if mirror is SubViewport else null,
 	}
@@ -460,6 +462,8 @@ func _write_world(plan: Dictionary, headless: bool) -> void:
 			env.adjustment_brightness = float(want.get('base_brightness', 1.0))
 			env.adjustment_contrast = plan.contrast
 			env.adjustment_saturation = plan.saturation
+		var skies: Variant = map.get('skies') if is_instance_valid(map) else null
+		if skies != null: skies.recolour(float(plan.saturation))
 	if headless: return
 	var mirror: Variant = want.get('reflection')
 	if mirror != null and is_instance_valid(mirror):
