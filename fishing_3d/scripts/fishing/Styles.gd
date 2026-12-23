@@ -2,7 +2,7 @@ extends RefCounted
 ## How each place is fished. Every place has a way of fishing that suits its
 ## water: a rig (by the column it reaches) cast into a kind of spot (Spots)
 ## makes the fish that live there bite more readily. A rule may name the
-## hours it holds in (`times`); without it the rule holds all day. Nothing of
+## hours it holds in (`times`) and the tides (`tides`); without them it always holds. Nothing of
 ## it is told on the water: the lodge's page lists it (rows).
 ##
 ## A rule only raises the odds of fish the place already has, and only in a
@@ -13,10 +13,12 @@ const Spots = preload("res://scripts/fishing/Spots.gd")
 const RigGuide = preload("res://scripts/fishing/RigGuide.gd")
 ## The four parts of the day, in the order a rule's `times` may name them.
 const PERIODS := ["dawn", "day", "dusk", "night"]
+## What a rule's `tides` may name (Tides.STAGES).
+const TIDES := ["low", "flood", "high", "ebb"]
 
 ## place_id -> {
 ##   title: the way of fishing, tip: how to do it,
-##   rules: [{columns, spots, species: {species_id: factor}, times?,
+##   rules: [{columns, spots, species: {species_id: factor}, times?, tides?,
 ##            hint: what bites there this way}]
 ## }
 const STYLES := {
@@ -97,11 +99,17 @@ const STYLES := {
 	},
 	"tidal_flat": {
 		"title": "갯골 망둥어 낚시",
-		"tip": "갯골 깊은 바닥에 바닥 채비를 넣으면 문절망둑과 풀망둑이, 갯벌 가장자리에 얕은 찌를 띄우면 숭어와 짱뚱어가 잘 물어요",
+		"tip": "망둥어는 물을 따라다녀요. 들물에는 발 앞, 만조에는 멀리, 날물과 간조에는 갯골 가운데 바닥을 노려요. 갯벌 가장자리의 얕은 찌에는 숭어가 물어요",
 		"rules": [
-			{"columns": ["bottom"], "spots": ["dropoff", "deep"],
-				"species": {"munjeolmangduk": 2.0, "pulmangduk": 2.0, "hwangbok": 1.6},
-				"hint": "문절망둑과 풀망둑이 잘 물어요"},
+			{"columns": ["bottom"], "spots": ["edge"], "tides": ["flood"],
+				"species": {"munjeolmangduk": 3.0, "pulmangduk": 3.0, "nalmangduk": 2.0, "kkukjeogu": 2.0},
+				"hint": "문절망둑과 풀망둑이 물을 따라 발 앞까지 왔어요"},
+			{"columns": ["bottom"], "spots": ["deep", "dropoff"], "tides": ["high"],
+				"species": {"munjeolmangduk": 1.5, "pulmangduk": 1.5},
+				"hint": "문절망둑과 풀망둑이 넓게 퍼졌어요"},
+			{"columns": ["bottom"], "spots": ["dropoff", "deep"], "tides": ["ebb", "low"],
+				"species": {"munjeolmangduk": 1.6, "pulmangduk": 1.6, "hwangbok": 1.6},
+				"hint": "문절망둑과 풀망둑이 물길로 내려갔어요"},
 			{"columns": ["surface"], "spots": ["edge"],
 				"species": {"sungeo": 1.8, "gasungeo": 1.8, "jjangttungeo": 1.8, "malttukmangdungeo": 1.8},
 				"hint": "숭어와 짱뚱어가 잘 물어요"},
@@ -170,7 +178,7 @@ static func has_style(place: String) -> bool:
 
 ## How a place is fished, for the lodge's page, as {title, text}: its way, then
 ## the waters where something bites at this hour, those that say the same in one.
-static func rows(place: String, time: String) -> Array:
+static func rows(place: String, time: String, tide: String = "") -> Array:
 	if not has_style(place):
 		return []
 	var said := [{"title": STYLES[place].title, "text": STYLES[place].tip}]
@@ -182,7 +190,7 @@ static func rows(place: String, time: String) -> Array:
 	for spot in waters:
 		var bites := PackedStringArray()
 		for rule in STYLES[place].rules:
-			if spot in rule.spots and time in rule.get("times", PERIODS):
+			if spot in rule.spots and time in rule.get("times", PERIODS) and (not rule.has("tides") or tide in rule.tides):
 				for column in rule.columns: bites.append("지금 %s: %s" % [RigGuide.COLUMN_WORDS[column], rule.hint])
 		if bites.is_empty(): continue
 		var text := ". ".join(bites)
@@ -196,10 +204,17 @@ static func rows(place: String, time: String) -> Array:
 ## The "style" condition for BiteModel: place, column, spot and time together
 ## (a missing time counts as day), or "" where the place has no style or the
 ## line is not in a named spot.
+## Where the way turns with the tide, the stage comes last.
 static func condition(place: String, conditions: Dictionary) -> String:
 	if not has_style(place) or not conditions.has("spot"):
 		return ""
-	return "%s|%s|%s|%s" % [place, str(conditions.get("column", "")), str(conditions.spot), str(conditions.get("time", "day"))]
+	var said := "%s|%s|%s|%s" % [place, str(conditions.get("column", "")), str(conditions.spot), str(conditions.get("time", "day"))]
+	return "%s|%s" % [said, str(conditions.get("tide", ""))] if turns(place) else said
+
+
+## Whether the place's way changes with the tide.
+static func turns(place: String) -> bool:
+	return has_style(place) and STYLES[place].rules.any(func(rule: Dictionary) -> bool: return rule.has("tides"))
 
 
 ## species_id -> {"style": {condition: factor}} for BiteModel. Rules that
@@ -209,6 +224,7 @@ static func bite_traits() -> Dictionary:
 	for place in STYLES:
 		for rule in STYLES[place].rules:
 			var times: Array = rule.get("times", PERIODS)
+			var tides: Array = rule.get("tides", TIDES + [""]) if turns(place) else []
 			for species_id in rule.species:
 				var own: Dictionary = out.get(species_id, {})
 				var table: Dictionary = own.get("style", {})
@@ -216,17 +232,18 @@ static func bite_traits() -> Dictionary:
 					for spot in rule.spots:
 						for time in times:
 							var key := "%s|%s|%s|%s" % [place, column, spot, time]
-							table[key] = float(table.get(key, 1.0)) * float(rule.species[species_id])
+							for one in [key] if tides.is_empty() else tides.map(func(tide): return "%s|%s" % [key, tide]):
+								table[one] = float(table.get(one, 1.0)) * float(rule.species[species_id])
 				own["style"] = table
 				out[species_id] = own
 	return out
 
 
 ## The rule a cast fits, or {} when it is not fished the place's way then.
-static func fit(place: String, column: String, spot: String, time: String = "day") -> Dictionary:
+static func fit(place: String, column: String, spot: String, time: String = "day", tide: String = "") -> Dictionary:
 	if not has_style(place):
 		return {}
 	for rule in STYLES[place].rules:
-		if column in rule.columns and spot in rule.spots and (not rule.has("times") or time in rule.times):
+		if column in rule.columns and spot in rule.spots and (not rule.has("times") or time in rule.times) and (not rule.has("tides") or tide in rule.tides):
 			return rule
 	return {}

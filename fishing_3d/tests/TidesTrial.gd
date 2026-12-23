@@ -52,10 +52,14 @@ func row_of(catalog: Array, species_id: String) -> int:
 
 
 func stage_checks() -> void:
-	var flat := {0.0: "low", 59.9: "low", 60.0: "flood", 359.9: "flood", 360.0: "high", 419.9: "high", 420.0: "ebb", 719.9: "ebb", 720.0: "low", 780.0: "flood", -1.0: "ebb", 1439.9: "ebb"}
+	var flat := {290.0: "low", 349.9: "low", 350.0: "flood", 649.9: "flood", 650.0: "high", 709.9: "high", 710.0: "ebb", 1009.9: "ebb", 1010.0: "low", 1070.0: "flood", 289.0: "ebb"}
 	for at in flat:
 		check(Tides.stage_at("tidal_flat", at) == flat[at], "the creek at minute %s is %s: %s" % [str(at), flat[at], Tides.stage_at("tidal_flat", at)])
-	check(Tides.stage_at("estuary_breakwater", 119.9) == "ebb" and Tides.stage_at("estuary_breakwater", 120.0) == "low" and Tides.stage_at("estuary_breakwater", 180.0) == "flood", "the breakwater turns two hours after the creek")
+	check(Tides.stage_at("estuary_breakwater", 119.9) == "ebb" and Tides.stage_at("estuary_breakwater", 120.0) == "low" and Tides.stage_at("estuary_breakwater", 180.0) == "flood", "the breakwater turns by its own clock")
+	check(Tides.stage_at("tidal_flat", float(GameClock.OUTING_STARTS.dusk)) == "flood" and Tides.stage_at("tidal_flat", float(GameClock.OUTING_STARTS.dusk) - 1.0) == "low", "the water comes into the creek as the evening outing starts")
+	var runs := {1069.0: "", 1070.0: "first_flood", 1189.0: "first_flood", 1190.0: "", 650.0: "", 859.0: "", 860.0: "last_ebb", 1009.0: "last_ebb"}
+	for at in runs: check(Tides.run_at("tidal_flat", at) == runs[at], "at %s the run is '%s': %s" % [str(at), runs[at], Tides.run_at("tidal_flat", at)])
+	check(Tides.run_at("sanbit_reservoir", 1070.0) == "" and Tides.run_at("tidal_flat", NAN) == "", "no run without a tide")
 	check(Tides.stage_at("open_sea", 540.0) == "ebb" and Tides.stage_at("jeju_rocks", 540.0) == "flood" and Tides.stage_at("estuary_breakwater", 540.0) == "ebb", "at nine the rocks are on the flood, the boat and the breakwater on the ebb")
 	var boat := {}
 	for period_id in ["dawn", "day", "dusk"]:
@@ -113,6 +117,11 @@ func trait_checks(catalog: Array) -> void:
 	var low := BiteModel.condition_factor(catalog[goby], {"tide": "low"}, traits)
 	var flood := BiteModel.condition_factor(catalog[goby], {"tide": "flood"}, traits)
 	check(flood > low and low > 0.0, "%s bites more on the flood than at low water: %s against %s" % [goby_id, str(flood), str(low)])
+	var first := BiteModel.condition_factor(catalog[goby], {"tide": "flood", "run": "first_flood"}, traits)
+	var gone := BiteModel.condition_factor(catalog[goby], {"tide": "ebb", "run": "last_ebb"}, traits)
+	check(first > flood and first > gone * 2.0, "the first of the flood is best and the last of the ebb slow: %s, %s, %s" % [first, flood, gone])
+	var skipper := row_of(catalog, "jjangttungeo")
+	check(BiteModel.condition_factor(catalog[skipper], {"tide": "low"}, traits) > BiteModel.condition_factor(catalog[skipper], {"tide": "flood"}, traits), "a skipper feeds on the bare mud")
 	check(is_equal_approx(BiteModel.condition_factor(catalog[goby], {"time": "day"}, traits), BiteModel.condition_factor(catalog[goby], {"time": "day", "storm": "x"}, traits)), "a missing tide leaves the odds alone")
 	var carp := row_of(catalog, "crucian_carp")
 	check(is_equal_approx(BiteModel.condition_factor(catalog[carp], {"tide": "low"}, traits), 1.0), "the tide does nothing to a fish with no table")
@@ -138,21 +147,21 @@ func lake_checks(folder: String) -> void:
 	check(f._bite_traits.has(goby_id) and f._bite_traits[goby_id].has("tide"), "the rod knows how the tide moves %s" % goby_id)
 
 	check(lake.travel("tidal_flat"), "the lake travels to the creek")
-	check(f.bite_conditions.get("tide") == "ebb" and lake.tide_here() == "ebb", "at nine the creek is on the ebb: %s" % str(f.bite_conditions))
-	check(lake.conditions_text().ends_with("  날물") and lake.conditions_text().split("  ").size() == 4, "the HUD line names the tide: %s" % lake.conditions_text())
+	check(f.bite_conditions.get("tide") == "flood" and lake.tide_here() == "flood", "at nine the creek is on the flood: %s" % str(f.bite_conditions))
+	check(lake.conditions_text().ends_with("  들물") and lake.conditions_text().split("  ").size() == 4, "the HUD line names the tide: %s" % lake.conditions_text())
 	var goby_row := -1
 	for row in f.catalog.size():
 		if str(f.catalog[row].get("species_id", "")) == goby_id:
 			goby_row = row
-	check(goby_row >= 0 and f._catch_entry(goby_row, 12.0).get("tide", "") == "ebb", "a catch at the creek is logged with its tide")
+	check(goby_row >= 0 and f._catch_entry(goby_row, 12.0).get("tide", "") == "flood", "a catch at the creek is logged with its tide")
 
-	lake.clock.set_minute(719.0)
+	lake.clock.set_minute(1009.0)
 	lake._later_notices.clear()
 	lake._tick_conditions(10.0)
 	check(f.bite_conditions.tide == "low" and lake.conditions_text().ends_with("  간조"), "low water reaches the rod: %s" % lake.conditions_text())
 	check(lake._later_notices.is_empty(), "no notice of low water: %s" % str(lake._later_notices))
 
-	lake.clock.set_minute(779.0)
+	lake.clock.set_minute(1069.0)
 	f.phase = "wait"
 	lake._tick_conditions(10.0)
 	check(f.bite_conditions.tide == "low" and lake.tide_here() == "flood", "a cast keeps the tide it was thrown in")
