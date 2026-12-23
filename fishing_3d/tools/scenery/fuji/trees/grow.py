@@ -92,15 +92,42 @@ def skeleton(kind):
     return p
 
 class Surface:
-    def __init__(self): self.p=[]; self.n=[]; self.uv=[]; self.c=[]; self.f=[]
+    def __init__(self): self.p=[]; self.n=[]; self.uv=[]; self.c=[]; self.f=[]; self.members=[]; self.anchors={}
     def vertex(self,p,n,tex,col):
         idx=len(self.p); self.p.append(p); self.n.append(n); self.uv.append(tex); self.c.append(col); return idx
     def face(self,a,b,c): self.f.append((a,b,c))
 
 
+def fine_support(s,br,lowest=False):
+    q=br.points
+    # Five vertices: capped triangular stem section into two actual endpoints.
+    a=q[0];b=q[-1];d=b-a;axis=norm(d);u,w=frame(axis);mid=on(q,.40)
+    rad=br.radii[0]*(.65 if br.order>=4 else .73);col=(.78,.60,.46)
+    if lowest:
+        # Physical volumetric wedge with both actual endpoints, not a line sprite.
+        pp=[a,mid+u*rad+w*rad*.53,b,mid-u*rad+w*rad*.61+axis*rad*.2]
+        ctr=np.mean(pp,axis=0)
+        for face in [(0,1,2),(0,2,3),(0,3,1),(1,3,2)]:
+            ids=list(face);p0,p1,p2=[pp[i] for i in ids];no=norm(np.cross(p1-p0,p2-p0))
+            if np.dot(no,(p0+p1+p2)/3-ctr)<0:ids[1],ids[2]=ids[2],ids[1];no=-no
+            ix=[s.vertex(pp[k],no,(.30+.18*k,.12 if k==2 else .85 if k==0 else .53),col) for k in ids];s.face(*ix)
+        return
+    ring=[mid+(u*math.cos(t)+w*math.sin(t))*rad for t in (0,TAU/3,2*TAU/3)]
+    pp=[a,b]+ring;ctr=np.mean(pp,axis=0)
+    for h in (0,1):
+        for j in range(3):
+            ids=[h,2+(j+1)%3,2+j] if h==0 else [h,2+j,2+(j+1)%3];p0,p1,p2=[pp[i] for i in ids];no=norm(np.cross(p1-p0,p2-p0))
+            out=[s.vertex(pp[i],no,(.21+.19*(i%3),.12 if i==1 else .89 if i==0 else .57),col) for i in ids];s.face(*out)
+
 def tube(s, br, level, pine):
     order=br.order; q=br.points; rad=br.radii; key=br.key
-    if (level==3 and (order>=3 or (order==1 and key<=12))) or (level==2 and (order>3 or (order==3 and key%2))) or (level==1 and order==5):return
+    # Branch hierarchy visible beneath small real leaves, instead of
+    # isolated far pixels. Retain each secondary and its outer fork.
+    if level==3 and (order==3 or (order==4 and key%3==1)):
+        fine_support(s,br,True);return
+    if level==2 and ((order==3 and key%2) or (order==4 and key%2)):
+        fine_support(s,br);return
+    if (level==3 and (order>=3 or (order==1 and q[-1,1]<.2))) or (level==2 and (order>3 or (order==3 and key%2))) or (level==1 and order==5):return
     N=([23,12,9,6,4,3],[14,9,6,4,3,3],[8,5,4,3,0,0],[6,4,3,0,0,0])[level][order]
     if level>=2 and len(q)>5: ids=list(range(0,len(q)-1,2))+[len(q)-1]; q=q[ids]; rad=rad[ids]
     if level>=2 and order>=2 and len(q)>3:q=q[[0,2,-1]];rad=rad[[0,2,-1]]
@@ -126,7 +153,7 @@ def tube(s, br, level, pine):
             if j==0:s.face(center,r[k+1],r[k])
             else:s.face(center,r[k],r[k+1])
 
-MAPLE=[linear(x) for x in [(106,58,32),(150,52,26),(186,69,27),(197,94,36),(203,122,49),(173,116,39),(122,80,37)]]
+MAPLE=[linear(x) for x in [(84,27,35),(128,30,36),(169,42,34),(198,65,34),(211,87,40),(193,96,43),(139,64,34)]]
 PINE=[linear(x) for x in [(43,62,43),(49,73,52),(54,81,54),(65,86,57),(73,94,62),(83,101,65)]]
 
 def palette(pal,t):
@@ -162,90 +189,151 @@ def maple_shape(lobes):
             b=math.radians((deg+angles[i+1])*.5); r=.32+.07*(1-abs(deg)/120); cs.append((math.sin(b)*r,math.cos(b)*r))
     return cs
 MAPLES={n:maple_shape(n) for n in (3,5,7)}
-PINEPAD=[(0,-.36),(-.78,-.22),(-.41,.025),(-.98,.31),(-.4,.29),(-.77,.74),(-.22,.49),(0,1.04),(.21,.47),(.71,.72),(.40,.22),(.88,.21),(.51,0),(.69,-.25)]
-PINEFAR=[(0,-.35),(-.72,-.19),(-.40,.16),(-.81,.44),(-.26,.38),(0,1.0),(.23,.46),(.72,.51),(.45,.12),(.64,-.12)]
+def member(s, tag, start, first_face, anchor):
+    # A single physical leaf/needle. Export compact run lengths in primitive.extras
+    # so tests can measure the serialized GLB, match against its exact L0 leaf and
+    # reject any future return to a branch-sized foliage proxy.
+    s.members.append((tag,len(s.p)-start,len(s.f)-first_face));s.anchors[tag]=np.array(anchor)
+
+def far_maple(s,origin,d,right,L,pig,key):
+    # A real asymmetric incised lobe, not a diamond or a branch-sized star.
+    # Two different triangulations close this folded five-point leaf with six
+    # faces. Mirroring selected blades avoids a repeated ridge of left lobes.
+    d=norm(d);r=norm(right-d*np.dot(right,d));u=norm(np.cross(r,d));side=1. if key%2 else -1.
+    coords=[(0,-.24,.022),(-.84,.29,.039),(-.35,.32,-.024),(.05,1.055,-.042),(.83,.25,.013)]
+    pp=[origin+(r*x*side+d*y+u*z)*L for x,y,z in coords]
+    for j,tr in enumerate([(0,2,1),(0,3,2),(0,4,3),(4,0,1),(4,1,2),(4,2,3)]):
+        ids=list(tr) if side>0 else [tr[0],tr[2],tr[1]]
+        a,b,c=[pp[k] for k in ids];no=norm(np.cross(b-a,c-a));out=[]
+        for k in ids:
+            x,y,z=coords[k];out.append(s.vertex(pp[k],no,(.25+x*side*.22,.89-y*.72),pig*(1. if j<3 else .89)*(.92+.09*(1+y))))
+        s.face(*out)
 
 def maple_bud(s,b,level):
-    # A twig's opposite leaf pairs share their node but not their final orientation.
-    axis=norm(b.end-b.base); wing=norm(np.cross(axis,Y)); key=b.key; rng=random.Random(key+18301)
-    if level<2:
-        pairs=2; count_index=[0,3]
-        for n in range(pairs):
-            i=count_index[n]; at=blend(b.base,b.end,.28+.21*i); phase=randkey(key*.73+i*2.01); shade=randkey(key*.31+i)
-            for sign in (-1,1):
-                if level==1 and n==key%2 and sign==(-1 if key%4<2 else 1):continue
-                d=norm(axis*(.23+.45*phase)+wing*sign*(.62+.4*phase)+Y*(-.41+.72*shade)); f=norm(np.cross(d,Y)); bend=(-.44+.88*randkey(key-i+sign))*f
-                normal=norm(Y+bend+axis*(-.33+.54*phase)); right=norm(np.cross(d,normal)); length=(.098+.045*randkey(2*key+i-sign))*b.size*(1.44 if level else 1.19)
-                folded(s,at+d*.009,d,right,length,length*1.04,MAPLES[5 if level else 7],palette(MAPLE,min(.98,.04+.63*b.tint+.32*shade)),length*.020,'maple',key+i+sign)
+    # Sampling is nested by anatomical node; never average pigments/positions
+    # across buds. Preserve the original L0 orientation and geometry.
+    axis=norm(b.end-b.base); wing=norm(np.cross(axis,Y)); key=b.key
+    for n,i in enumerate([0,3]):
+        at=blend(b.base,b.end,.28+.21*i);phase=randkey(key*.73+i*2.01);shade=randkey(key*.31+i)
+        for sign in (-1,1):
+            omit=(n==key%2 and sign==(-1 if key%4<2 else 1))
+            alternate=sign==(-1 if (key+n)%2 else 1)
+            if level==1 and omit:continue
+            if level==2 and omit:continue
+            if level==3 and omit:continue
+            d=norm(axis*(.23+.45*phase)+wing*sign*(.62+.4*phase)+Y*(-.41+.72*shade))
+            f=norm(np.cross(d,Y));bend=(-.44+.88*randkey(key-i+sign))*f
+            no=norm(Y+bend+axis*(-.33+.54*phase));right=norm(np.cross(d,no))
+            base=(.098+.045*randkey(2*key+i-sign))*b.size*1.19
+            L=base*(1.,1.175,1.36,1.40)[level]
+            pigment=palette(MAPLE,min(.98,.04+.63*b.tint+.32*shade))
+            start=len(s.p);ff=len(s.f)
+            if level<2 or randkey(key*4+n*2+sign)<.16:
+                folded(s,at+d*.009,d,right,L,L*1.04,MAPLES[(7,5,3,3)[level]],pigment,L*.020,'maple',key+i+sign)
+            else:
+                far_maple(s,at+d*.009,d,right,L,pigment,key+i+sign)
+            member(s,key*64+n*2+(sign+1)//2,start,ff,at+d*.009)
 
-def needle(s,base,d,L,r,pig,key):
-    # A curved 3-sided lancet, closed at both tips. Not a double-sided ribbon.
-    d=norm(d); t,u=frame(d); mid=base+d*L*.41-Y*.009; tip=base+d*L+Y*(.018*L); root=base
-    verts=[]
+def needle(s,base,d,L,r,pig,key,compact):
+    # Triquetrous, curved and closed. Far fascicles retain two real diverging
+    # tips, never broad green plates. Their base is on the original bud axis.
+    d=norm(d);t,u=frame(d);mid=base+d*L*.43-Y*(.042*L);tip=base+d*L+Y*(.055*L)
+    if compact:
+        # Four-sided solid edge-on needle/fascicle. The two shoulder points
+        # are displaced away from the root-to-tip axis, not a flat quad.
+        q=[base,mid+t*r+u*r*.63,tip,mid-t*r+u*r*.48+d*L*.095]
+        centre=np.mean(q,axis=0)
+        for trio in [(0,1,2),(0,2,3),(0,3,1),(1,3,2)]:
+            a,b1,c1=[q[k] for k in trio];nn=norm(np.cross(b1-a,c1-a));ids=list(trio)
+            if np.dot(nn,np.mean([a,b1,c1],axis=0)-centre)<0:ids[1],ids[2]=ids[2],ids[1];nn=-nn
+            ix=[s.vertex(q[k],nn,[(.72,.89),(.65,.59),(.74,.11),(.81,.51)][k],pig*(.81 if k==0 else 1.12 if k==2 else 1.)) for k in ids]
+            s.face(*ix)
+        return
+    ring=[]
     for j in range(3):
-        a=TAU*j/3+key; no=math.cos(a)*t+math.sin(a)*u
-        verts.append(s.vertex(mid+no*r,norm(no+.04*d),(.68+j*.061,.59),pig))
-    i0=s.vertex(root,-d,(.73,.88),pig*.68);i1=s.vertex(tip,d,(.73,.13),pig*1.18)
-    for j in range(3):
-        k=(j+1)%3;s.face(i0,verts[k],verts[j]);s.face(i1,verts[j],verts[k])
+        a=TAU*j/3+key;no=math.cos(a)*t+math.sin(a)*u
+        ring.append(s.vertex(mid+no*r,norm(no+.02*d),(.68+j*.061,.59),pig))
+    i0=s.vertex(base,-d,(.73,.88),pig*.73);i1=s.vertex(tip,d,(.73,.13),pig*1.16)
+    for j in range(3):k=(j+1)%3;s.face(i0,ring[k],ring[j]);s.face(i1,ring[j],ring[k])
 
 def pine_bud(s,b,level):
-    key=b.key; d=norm(b.end-b.base); u,w=frame(d); length=np.linalg.norm(b.end-b.base); pig=palette(PINE,min(.99,.1+.72*b.tint+.15*randkey(key)))
-    # Persistent three-dimensional shoot cores anchor true pairs of needles.
-    # Split at both sides; local slender tips and notches form holes against sky.
-    steps=2; lng=(.233,.274,.32,.46)[level]*b.size
-    for i in range(steps):
-        at=blend(b.base,b.end,.34+.44*i); other=norm(np.cross(d,Y))
-        dd=norm(d*.64+other*((-1 if i%2 else 1)*(.38+.22*randkey(key)))+Y*.25); no=norm(Y+other*((-.48 if i%2 else .45))+d*.13); rr=norm(np.cross(dd,no))
-        folded(s,at,dd,rr,lng,lng*(.53 if level<2 else .71),PINEPAD if level==0 else PINEFAR,pig,lng*(.14 if level<2 else .22),'pine',key+i)
-    if level<2:
-        # Stiff needles grow in pairs from exactly the same sheath; stagger along shoot.
-        for i in range(6 if level==0 else 1):
-            a=key*.851+i*2.39996;f=.15+.71*fract(.127+i*.17673);at=blend(b.base,b.end,f); lat=math.cos(a)*u+math.sin(a)*w; orth=-math.sin(a)*u+math.cos(a)*w
-            for sign in (-1,1):
-                nd=norm(d*.61+lat*(.57+.28*randkey(key+i))+.27*orth*sign+Y*.15); L=(.115+.073*randkey(key+i+sign))*b.size
-                needle(s,at,nd,L,L*(.023 if level==0 else .032),pig*(1.04+.13*f),a+sign*.3)
+    key=b.key;axis=norm(b.end-b.base);u,w=frame(axis)
+    c=palette(PINE,min(.99,.04+.72*b.tint+.19*randkey(key)))
+    # Helical whorls rooted along each real spray; every retained pair has
+    # the same position, azimuth and seed for all LODs. No scaled entire shoot.
+    ix=tuple(range(11)) if level==0 else (0,1,2,4,6,8,10) if level==1 else (0,2,4,6,8,10) if level==2 else (0,2,4,6,8,10)
+    for i in ix:
+        a=key*.851+i*2.399963;phase=randkey(key*19+i);at=blend(b.base,b.end,.11+.82*i/10)
+        lat=math.cos(a)*u+math.sin(a)*w; across=-math.sin(a)*u+math.cos(a)*w
+        for sign in (-1,1):
+            d=norm(axis*(.48+.24*phase)+lat*(.66+.18*phase)+across*sign*(.20+.12*phase)+Y*.10)
+            l=(.145+.067*randkey(key+i+sign))*b.size;r=l*(.029+.012*randkey(key*.51+i))
+            # A few dark, rounder inner needle fascicles anchor each spray.
+            # Even their L3 diameter is only centimetres, not a green bough hull.
+            if i in (1,2,6,8):r*=3.15
+            stretch=(1.,1.04,1.365,1.45)[level];rad=(1.,1.08,1.34,1.47)[level];pigment=c*(.82+.31*phase+.09*(i/10))
+            start=len(s.p);ff=len(s.f);needle(s,at,d,l*stretch,r*rad,pigment,a+.27*sign,level>=2)
+            member(s,key*64+i*2+(sign+1)//2,start,ff,at)
 
-def cloud_proxy(s,points,c,key,kind,lv):
-    # PCA is fit to the actual authored twig group; eigenvector signs are
-    # canonicalized for repeatable vertex order and no mirrored flips.
-    mid=np.mean(points,axis=0); pts=points-mid; _,vec=np.linalg.eigh(pts.T@pts)
-    u=vec[:,2]; u*=1 if u[np.argmax(abs(u))]>=0 else -1
-    z=vec[:,1]; z*=1 if z[np.argmax(abs(z))]>=0 else -1
-    n=norm(np.cross(u,z)); local=np.stack((pts@u,pts@z,pts@n),axis=1); axes=np.maximum(np.quantile(np.abs(local),.965,axis=0),.024)
-    # Alternate longer sprays with notches; these are small sharp foliage groups.
-    # Thickness varies with the 3D spread measured on this exact group.
-    nr=9 if lv==2 else 8; pigment=np.mean(c,axis=0);ring=[];phase=randkey(key)*TAU
-    base_scale=(.96 if kind=='momiji' else 1.01) if lv==2 else (.99 if kind=='momiji' else 1.07)
-    for k in range(nr):
-        a=TAU*k/nr+phase; cs,sn=math.cos(a),math.sin(a);j=(.69 if k%2 else 1.15)*base_scale
-        p=mid+u*(axes[0]*cs*j)+z*(axes[1]*sn*j)+n*(axes[2]*(randkey(key*2+k)-.5)*.42)
-        vector=norm(u*(cs*.47)+z*(sn*.62)+n*.20);tx=.5*(.5+cs*.43+(kind=='kuromatsu'));ty=.52+sn*.40
-        ring.append(s.vertex(p,vector,(tx,ty),np.clip(pigment*(.82+.25*randkey(key*3+k)),0,1)))
-    t=s.vertex(mid+n*axes[2]*.99-u*axes[0]*.14, n,(.25+.5*(kind=='kuromatsu'),.5),pigment*1.06)
-    b=s.vertex(mid-n*axes[2]*.84+z*axes[1]*.14,-n,(.25+.5*(kind=='kuromatsu'),.57),pigment*.82)
-    for i in range(nr):s.face(t,ring[i],ring[(i+1)%nr]);s.face(b,ring[(i+1)%nr],ring[i]);
+def select_members(s,limit,kind,lv,allowed):
+    # Silhouette-aware *subset* of real leaves, never a merged proxy. Prefer
+    # units which cover currently underrepresented screen cells from 16 angles.
+    # Rays include below-crown and side views. No SciPy, camera, or runtime cost.
+    if len(s.members)<=limit:return s
+    starts=np.cumsum([0]+[v[1] for v in s.members[:-1]]);faces=np.cumsum([0]+[v[2] for v in s.members[:-1]])
+    vertices=np.asarray(s.p)
+    cloud=[vertices[int(q):int(q)+row[1]] for q,row in zip(starts,s.members)]
+    # Extreme surface samples per unit see the *actual* tapered 3D shape.
+    directions=np.array([[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]],float)
+    pts=np.stack([np.vstack((p.mean(axis=0),p[np.argmax(p@directions.T,axis=0)])) for p in cloud])
+    keys=[];view=0;cell=(.130 if kind=='momiji' else .120) if lv==2 else (.19 if kind=='momiji' else .17)
+    for angle in np.arange(8)*math.pi/4:
+        for elevation in (-.27,.30):
+            vx=np.array([math.cos(angle),0,-math.sin(angle)]);eye=np.array([math.sin(angle)*math.cos(elevation),math.sin(elevation),math.cos(angle)*math.cos(elevation)]);vy=np.cross(eye,vx)
+            x=np.floor((pts@vx)/cell).astype(np.int64)+200;y=np.floor((pts@vy)/cell).astype(np.int64)+200
+            keys.append((view*500+y)*500+x);view+=1
+    raw=np.concatenate(keys,axis=1);_,lut=np.unique(raw,return_inverse=True);lut=lut.reshape(raw.shape)
+    # Ignore repeated per-leaf samples. Their redundancy should not bias a thin
+    # needle that happens to place five vertices in the same cell.
+    lut.sort(axis=1);distinct=np.ones_like(lut,dtype=bool);distinct[:,1:]=lut[:,1:]!=lut[:,:-1]
+    occ=np.bincount(lut[distinct]);weight=(1.0+occ.astype(float))**-.47
+    # Modest diameter bias toward the retained dark inner fascicles of the pines.
+    freq=np.array([(.96+.13*randkey(row[0]))*(2.05 if kind=='kuromatsu' and (row[0]%64)//2 in (1,2,6,8) else 1.) for row in s.members])
+    # Trim thin internal units preferentially, not only isolated end points.
+    # Face area is a per-leaf metric; a polygon may never join adjacent leaves.
+    triangles=np.asarray(s.f); surface=np.array([np.sum(np.linalg.norm(np.cross(vertices[triangles[q:q+nf,1]]-vertices[triangles[q:q+nf,0]],vertices[triangles[q:q+nf,2]]-vertices[triangles[q:q+nf,0]]),axis=1)) for q,(_,_,nf) in zip(faces,s.members)])
+    freq*=np.clip((surface/np.median(surface))**(.70 if kind=='momiji' else .92),.40,3.3)
+    # Parallel greedy: select small blocks, only score once before updating.
+    # Angular bins and seeded tie-breaking make the result deterministic.
+    legal=np.ones(len(s.members),bool) if allowed is None else np.array([row[0] in allowed for row in s.members])
+    assert legal.sum()>=limit
+    chosen=np.zeros(len(s.members),bool); remain=limit; scores=np.zeros(len(occ))
+    while remain:
+        merit=np.sum(weight[lut]*(1./(1.+1.9*scores[lut]))*distinct,axis=1)*freq
+        merit[chosen | ~legal]=-1;n=min(6,remain);pick=np.argsort(-merit,kind='stable')[:n];chosen[pick]=True
+        for idx in pick:np.add.at(scores,lut[idx,distinct[idx]],1.)
+        remain-=n
+    o=Surface()
+    for it,(tag,n_v,n_f) in enumerate(s.members):
+        if not chosen[it]:continue
+        start=int(starts[it]);ff=int(faces[it]);base=len(o.p)
+        for coli,colj in ((o.p,s.p),(o.n,s.n),(o.uv,s.uv),(o.c,s.c)):coli.extend(colj[start:start+n_v])
+        o.f.extend(tuple(base+a-start for a in face) for face in s.f[ff:ff+n_f]);o.members.append((tag,n_v,n_f));o.anchors[tag]=s.anchors[tag]
+    return o
 
-def level_mesh(plan,kind,lv):
+def level_mesh(plan,kind,lv,allowed):
     wood,leaf=Surface(),Surface()
     for b in plan.branches:tube(wood,b,lv,kind=='kuromatsu')
-    grow=maple_bud if kind=='momiji' else pine_bud
-    if lv<2:
-        for b in plan.buds:grow(leaf,b,lv)
-    else:
-        # Fit proxy sprays to the actual near terminal foliage rather than
-        # thinning random buds or replacing each crown with a solid ball. Adjacent
-        # shoots share a sculpted 3D mini-cluster; gaps remain *between* sprays.
-        stride=(2 if lv==2 else 6)
-        for j in range(0,len(plan.buds),stride):
-            buds=plan.buds[j:j+stride];src=Surface()
-            for b in buds:grow(src,b,1)
-            cloud_proxy(leaf,np.asarray(src.p),np.asarray(src.c),j+1,kind,lv)
+    fn=maple_bud if kind=='momiji' else pine_bud
+    for b in plan.buds:fn(leaf,b,lv)
+    if lv>=2:
+        limit=([0,0,1200,1010] if kind=='momiji' else [0,0,1950,1420])[lv]
+        leaf=select_members(leaf,limit,kind,lv,allowed)
     return wood,leaf
 
 class GLB:
     def __init__(self,kind):
-        self.buf=bytearray();self.j={'asset':{'version':'2.0','generator':'Fuji lakeshore grow.py 1.0'},'scene':0,'scenes':[{'name':kind,'nodes':[]}],'nodes':[],'meshes':[],'bufferViews':[],'accessors':[],'materials':[{'name':x,'pbrMetallicRoughness':{'metallicFactor':0.,'roughnessFactor':.87},'doubleSided':False} for x in ('Bark','Foliage')],'extras':{'seed':SEEDS[kind],'metres':True,'levels':'Render exactly one of L0-L3, except during complementary dissolve.'}}
+        self.buf=bytearray();self.j={'asset':{'version':'2.0','generator':'Fuji lakeshore grow.py 2.0'},'scene':0,'scenes':[{'name':kind,'nodes':[]}],'nodes':[],'meshes':[],'bufferViews':[],'accessors':[],'materials':[{'name':x,'pbrMetallicRoughness':{'metallicFactor':0.,'roughnessFactor':.87},'doubleSided':False} for x in ('Bark','Foliage')],'extras':{'seed':SEEDS[kind],'metres':True,'levels':'Render exactly one of L0-L3, except during complementary dissolve.'}}
     def accessor(self,ar,typ,type_,target,mm=False,normed=False):
         while len(self.buf)%4:self.buf.append(0)
         view=len(self.j['bufferViews']);self.j['bufferViews'].append({'buffer':0,'byteOffset':len(self.buf),'byteLength':ar.nbytes,'target':target}); self.buf.extend(ar.tobytes())
@@ -256,9 +344,21 @@ class GLB:
     def add(self,lv,ss):
         prim=[]
         for mat,s in enumerate(ss):
-            p=np.array(s.p,dtype='<f4');n=np.array(s.n,dtype='<f4');uv=np.array(s.uv,dtype='<f4'); col=np.clip(np.rint(np.array(s.c)*255),0,255).astype('u1'); col=np.column_stack((col,np.full(len(col),255,np.uint8)))
+            p=np.array(s.p,dtype='<f4');n=np.array(s.n,dtype='<f4');uv=np.array(s.uv,dtype='<f4'); col=np.clip(np.rint(np.array(s.c)*255),0,255).astype('u1'); alpha=np.full(len(p),255,np.uint8)
+            if mat==1:
+                # Actual metric displacement relative to its own bud; growth of a
+                # 13 m tree must not produce a 2x leaf beside a 6 m foreground tree.
+                delta=p-np.concatenate([np.repeat(s.anchors[tag][None,:],nv,axis=0) for tag,nv,_ in s.members])
+                assert np.abs(delta).max()<.56
+                uv2=(.5+delta[:,[0,2]]/1.12).astype('<f4'); alpha=np.rint((.5+delta[:,1]/1.12)*255).astype('u1')
+            col=np.column_stack((col,alpha))
             idx=np.array(s.f,dtype='<u2' if len(p)<=65535 else '<u4').flatten(); att={'POSITION':self.accessor(p,5126,'VEC3',34962,True),'NORMAL':self.accessor(n,5126,'VEC3',34962),'TEXCOORD_0':self.accessor(uv,5126,'VEC2',34962),'COLOR_0':self.accessor(col,5121,'VEC4',34962,normed=True)}
+            if mat==1:att['TEXCOORD_1']=self.accessor(uv2,5126,'VEC2',34962)
             prim.append({'attributes':att,'indices':self.accessor(idx,5123 if idx.itemsize==2 else 5125,'SCALAR',34963),'material':mat})
+            if mat==1:
+                # IDs and spans for independent GLB-level element-size tests.
+                import base64,zlib
+                units=np.asarray(s.members,dtype='<u4');prim[-1]['extras']={'unit_table':'u32 little-endian: botanical ID, number of vertices, number of triangles; zlib/base64','units':base64.b64encode(zlib.compress(units.tobytes(),9)).decode('ascii')}
         self.j['meshes'].append({'name':'l%d'%lv,'primitives':prim});self.j['nodes'].append({'name':'l%d'%lv,'mesh':lv});self.j['scenes'][0]['nodes'].append(lv)
     def save(self,path):
         while len(self.buf)%4:self.buf.append(0)
@@ -286,10 +386,10 @@ def main():
     pa=argparse.ArgumentParser();pa.add_argument('--out',type=Path,default=OUT);pa.add_argument('--species',choices=list(SEEDS),action='append');args=pa.parse_args();out=args.out;out.mkdir(parents=True,exist_ok=True)
     tissue(out); manifest={}
     for sk in (args.species or SEEDS):
-        plan=skeleton(sk);g=GLB(sk);levels=[]
+        plan=skeleton(sk);g=GLB(sk);levels=[];prev_units=None
         for lv in range(4):
-            ss=level_mesh(plan,sk,lv); stats=[len(s.f) for s in ss]; print(sk,lv,stats,flush=True);g.add(lv,ss);levels.append(stats)
+            ss=level_mesh(plan,sk,lv,prev_units);prev_units={r[0] for r in ss[1].members}; stats=[len(s.f) for s in ss]; print(sk,lv,stats,flush=True);g.add(lv,ss);levels.append(stats)
         path=out/(sk+'.glb');g.save(path);manifest[sk]={'seed':SEEDS[sk],'skeleton_branches':len(plan.branches),'terminal_shoots':len(plan.buds),'bark_foliage_triangles':levels,'bytes':path.stat().st_size,'sha256':hashfile(path)}
     print(json.dumps(manifest,indent=2));
-    if not args.species:(out/'bake.json').write_text(json.dumps({'generator':'grow.py 1.0','species':manifest,'tissue_sha256':{n:hashfile(out/n) for n in ['tissue_diff.webp','tissue_nra.webp']}},indent=2)+'\n')
+    if not args.species:(out/'bake.json').write_text(json.dumps({'generator':'grow.py 2.0','species':manifest,'tissue_sha256':{n:hashfile(out/n) for n in ['tissue_diff.webp','tissue_nra.webp']}},indent=2)+'\n')
 if __name__=='__main__':main()

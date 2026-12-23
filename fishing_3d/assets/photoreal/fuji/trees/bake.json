@@ -1,5 +1,5 @@
 {
-  "generator": "grow.py 1.0",
+  "generator": "grow.py 2.0",
   "species": {
     "momiji": {
       "seed": 43191,
@@ -15,16 +15,16 @@
           30600
         ],
         [
-          1874,
-          4590
+          2894,
+          8028
         ],
         [
-          458,
-          1360
+          1082,
+          6666
         ]
       ],
-      "bytes": 5050332,
-      "sha256": "7914cb53fa9a5e7b2ed3f193aca742b537f48608e86f1047f0571eb4e71aec10"
+      "bytes": 7631580,
+      "sha256": "9c2a5945b8b4d6e58697fb34d5d34c46a47f33f6117c6c68d7c9a4b54164514d"
     },
     "kuromatsu": {
       "seed": 17437,
@@ -33,23 +33,23 @@
       "bark_foliage_triangles": [
         [
           17114,
-          61440
+          63360
         ],
         [
           8108,
-          24960
+          40320
         ],
         [
-          1640,
-          4320
+          2600,
+          7800
         ],
         [
-          360,
-          1280
+          1064,
+          5680
         ]
       ],
-      "bytes": 4556832,
-      "sha256": "6d4cee9bdb562026c97dea73dd2a96c7cbd8dbca10ee2cf8adfe292f576ce1ff"
+      "bytes": 7391960,
+      "sha256": "01f9f26751f5dfeaad22a6d667cb9ecb34e4d4964984ed29b8c830b49effee14"
     }
   },
   "tissue_sha256": {

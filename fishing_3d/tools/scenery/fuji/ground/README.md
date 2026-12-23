@@ -32,3 +32,43 @@ godot --headless --audio-driver Dummy --script res://tools/scenery/fuji/ground/G
 실행 계약: Fuji의 기존 `terrain()` 안에서 `ground(220,1.1,...)`의 반환값을 받아 `if scanned: FujiGround.apply(self,land)`. `FujiGround`는 `assets/photoreal/fuji/ground/FujiGround.gd`다. 기존 wild-shore 군락 정의의 `reeds_b` 행은 중복을 피하고, 저층 `tussock`과 기존 회수 순서는 보존한다. 다른 맵은 이 코드를 호출하지 않는다.
 
 395개 기능 단언(Godot 4.6.1, 실제 고정 Fuji 지형/임포트)에는 시드 결정성, 세 LOD 실재, 스캔 2장, 비어야 할 길과 수심, 원 지형 메시와 충돌 개수 1→1, 6지점의 height/drawn_height/cast_blocked/spawn 동일성이 들어 있다. **GPU 화면·FPS·VRAM이나 실사 승인 시험이 아니다.** RTX에서 갈림을 볼 곳은 gravel_down(개별 울퉁불퉁함), maple_root(낙엽의 끝과 저면), stone_lantern(밑동과 이끼), jetty_shallows(물 아래 실제 돌)이다.
+
+
+## #251 후지 호안·등롱·숲 바닥 RTX 지적 후속
+
+고정 스캔 티어의 남쪽 호안 72m를 따르던 18쌍 슬랩을, 실제 수면을 가로지르는 여섯 단 석축과 서로 엇갈린 덮개로 바꿨다. 424개 쌓기돌, 줄눈에 끼운 쐐기돌 83개, 발치의 부스러기 82개가 8개 공간 묶음으로 나뉜다. 마모된 모서리 폭과 깨어진 어깨를 돌마다 달리하고, 뒤채움이 줄눈 뒤 경관이 비치던 틈을 막는다. 물밑 조각만 미러 카메라에서 자르므로 수면을 가로지르는 돌의 마른 윗부분은 반사를 유지한다. 마른 돌의 specular는 0.07, 물가의 젖음만 최대 0.29다. 실제 물·반사 경계와 조명은 **아직 RTX 재판정 전**이다.
+
+소나무 뿌리·교량 입구의 낙엽 경계는 보행/발소리용 원래 마스크를 그대로 두고 해당 맵의 시각용 마스크만 바꿨다. 267개 흩어진 낱잎은 기존 스캔 아틀라스 실루엣을 따라 두께를 갖고 각각 말린다. 이끼는 사진 평면이 아니다. 세 종류 × 세 거리 단계, 서로 다른 크기의 5~6개 쿠션마다 실제 잎이 난 줄기와 일부 포자삭으로 만들었다. 등롱·단풍 뿌리 등에 배치되는 기존 접지 좌표 34곳을 재사용한다.
+
+### 출처와 재현
+
+[Japanese Stone Wall](https://polyhaven.com/a/japanese_stone_wall): Charlotte Baglioni 촬영, Dario Barresi 처리, Rico Cilliers 타일링. 원본 스캔은 약 1.9 × 1.9m. 2K 높이 맵으로 줄눈을 피한 서로 다른 돌 내부 4곳을 확인하고 약 18cm 단위로 반복되는 색·GL 노멀·ARM 입자 512² 세 장을 구웠다. 돌 윤곽과 이음은 텍스처가 아니라 개별 석재 메시다. [Moss 01](https://polyhaven.com/a/moss_01): Rob Tuytel. 원본의 줄기·잎 색만 선형 팔레트로 샘플했다. 원본 모델·카드·텍스처를 출력에 복사하지 않았다. 두 자산은 [Poly Haven CC0](https://polyhaven.com/license)다. 낙엽 실루엣은 이미 프로젝트에 있는 ambientCG LeafSet008/012/028 아틀라스를 사용한다.
+
+| 오프라인 입력 (공식 원본) | 바이트 | SHA-256 |
+|---|---:|---|
+| [japanese_stone_wall_diff_2k.png](https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/japanese_stone_wall/japanese_stone_wall_diff_2k.png) | 24265119 | `c3955e60decab93f14214e9e3da6cac32166294bdc6590fa66927756637f30e9` |
+| [japanese_stone_wall_nor_gl_2k.png](https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/japanese_stone_wall/japanese_stone_wall_nor_gl_2k.png) | 26005940 | `c43f175a648b38cda0fe532df4dc4c20fdd30a153e3a5d8e82c2763972e874ab` |
+| [japanese_stone_wall_arm_2k.png](https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/japanese_stone_wall/japanese_stone_wall_arm_2k.png) | 17634906 | `32ff7890b9c2185c19c606246fd591e0b865b150dcf1ab039595312b5596da0c` |
+| [japanese_stone_wall_disp_2k.png](https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/japanese_stone_wall/japanese_stone_wall_disp_2k.png) | 6092902 | `e2ec410281ef1f96e320f16946f5bd5a3bce8e45ee7a2c66a4350f04a87b0cf1` |
+| [moss_01_diff_1k.png](https://dl.polyhaven.org/file/ph-assets/Models/png/1k/moss_01/moss_01_diff_1k.png) | 658744 | `0187a95ffa21593db65c9b420b8ae0d2e02db2df47ccf65c9138126fc73b772f` |
+
+공식 크기 및 MD5 목록: [Japanese Stone Wall](https://api.polyhaven.com/files/japanese_stone_wall), [Moss 01](https://api.polyhaven.com/files/moss_01).
+
+| 새 빌드 입력 자산 | 바이트 | SHA-256 |
+|---|---:|---|
+| `bank_granite_color.webp` | 248680 | `48d61f6504a822ceb0eb7d95c02973d74225b298c7f413b202631b3603038067` |
+| `bank_granite_normal.webp` | 312636 | `d78bff40b2d172e42f67bf4ec924670081f1760e1d682d6bd51bc39681e08d52` |
+| `bank_granite_arm.webp` | 168566 | `694920ecd621f97ca1a6a11169e069d6965d0c554aad5c4b8c59cab2e0e126d6` |
+| `foot_nature.glb` | 2035076 | `0e050ac1e31ec6cb8375e7ca459ed2c92a311891bcaa54f8bc6fbac6530f027c` |
+
+~~~sh
+# fishing_3d에서. 입력 PNG는 위 표의 원본을 사용.
+python -B tools/scenery/fuji/ground/bake_granite.py /path/to/stone-2k-pngs assets/photoreal/fuji/ground
+python -B tools/scenery/fuji/ground/bake_contact_cover.py /path/to/moss_01_diff_1k.png assets/photoreal/understory/fallen_color.webp assets/photoreal/fuji/ground/foot_nature.glb
+godot --headless --audio-driver Dummy --import
+godot --headless --audio-driver Dummy --script res://tools/scenery/fuji/ground/BankTrial.gd
+~~~
+
+통합: `FujiLake.embankment()`에서 스캔 티어만 `FujiGround.embankment(self)`를 호출한다. 기존 `terrain()`의 `FujiGround.apply(self,land)`는 그대로다. 무작위 배치 전용 시드만 쓰고 지형·충돌·투척·스폰에는 쓰지 않는다.
+
+Godot 4.6.1 headless: 기존 지면 395/395, 새 호안 2,900/2,900. 0.25m 간격에서 수평 6단 및 덮개 수직 3열, 총 2,592개 레이가 전부 호안 메시와 만났다. 석재 61,548삼각형 기준 뒤집힌 면 0, 산책로·투척·스폰·콜라이더·기본 지면/색/RNG 불변. 고정 pine_root 6m 내 낱잎 35, bridge_approach 7m 내 23개. 이 검사는 CPU 구조 검증일 뿐 RTX 화면이나 p95·VRAM 측정이 아니다. 다음 고정 RTX 시점: `spawn_right`, `ridge_reflection`, `maple_root`, `stone_lantern`, `pine_root`, `bridge_approach`.

@@ -55,3 +55,14 @@ pwsh tools/scenery/look/look.ps1 <Godot-exe> fuji_lake candidate all day:clear
 - RTX 4070, 1080p 28ms 목표와 블라인드 리뷰/사용자 승인 미검증. 원본과 동일 11개 시점·카메라로 요청 중이다.
 
 최종 수목 메인 패스 카메라별 제출 상한(백만 tris, 개별 모델 차폐 전 추정): spawn_front .198; spawn_left .767; spawn_right .578; gravel_down .164; maple_root .677; pine_root .702; stone_lantern .709; jetty_shallows .384; bridge_approach .628; ridge_reflection .389; maple_crown 2.537. RTX에서는 frame_post_draw 뒤 Viewport의 VISIBLE/SHADOW RENDER_INFO_PRIMITIVES_IN_FRAME와 반사 SubViewport를 분리해 실제 측정한다.
+
+## #251 RTX 피드백 2차 후보 (2026-12-24)
+
+Base: `179a41fbd9301041b132e323332a4e88dd98d4a0` (Local의 HDR 방향 재굽기 반영). 대상은 후지 파일뿐이다.
+
+- 중거리 단풍의 큰 별 모양 단일 잎·흑송의 큰 판 모양 솔잎을 실제 잎 단위 3D 가지로 변경하고, 실세계 나무 크기 차이까지 고려해 가까운 6m목 대비 13m목 잎 크기 단풍 1.443배·흑송 1.477배 상한. 색은 근경과 동일 팔레트. 4 LOD 및 원래 1,387개 좌표 보존.
+- 떨어지는 다섯 나무 낙엽은 실제 접힌 단풍잎 메시를 기존 가지 위치에서 날려 기존 난수 소비 보존.
+- 호안 72m 기존 18쌍 슬랩(비충돌)을 424개 장석·쐐기 83·물밑 부스러기 82개의 6단 화강암으로 대체. 마른 돌 specular .07; 물밑 부분 반사 클립. 땅 이끼 입체 군락·경계 낱잎 267개, 목재 스캔 벤치 두 곳.
+- 4.6.1 수목 419/419, 지면 395/395 및 호안 2900/2900, 벤치 90/90, 낙엽 두 티어 각 56/56. 실제 낚시/보행·캐스트·복귀와 원본 충돌·난수 계약 보존 여부를 다시 대조.
+- 기존 3M 주 카메라 수목 추정 상한은 완화하지 않는다. 10/11 통과, maple_crown 주 카메라 8,000,934 / 거울 0 / 72m 단일 그림자 3,582,854 **구조 예산 FAIL/HOLD**. 산술합 11,583,788은 GPU/프레임 카운터 아님. 새 실기 p95/VRAM은 미측정. 기존 v1의 10.43~15.38ms를 v2 성능이라고 하지 않는다. 같은 11컷과 이동 중 LOD 전환(단풍·흑송, mirror/shadow), bridge_approach·maple_root 낙엽, spawn_right·ridge_reflection 호안, gravel_down 벤치를 다시 촬영한다.
+- 공용 장소 키/베이크 파일은 수정하지 않는다. 최신 통합판 기반 로컬 Forward+ 재굽기 후 desktop gate와 독립 블라인드 리뷰를 완료하고 사용자 확인 받을 때까지 Draft/HOLD.

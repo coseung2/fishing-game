@@ -87,6 +87,28 @@ func _run() -> void:
 			for s in raw.get_surface_count():triangles+=int(raw.surface_get_array_index_len(s)/3)
 			ck(triangles<previous && triangles>100, '%s L%d independent decreasing model'%( [code,lev] ))
 			previous=triangles
+
+			for surf in raw.get_surface_count():
+				if not raw.surface_get_material(surf).resource_name.to_lower().begins_with('foliage'):continue
+				var arr:=raw.surface_get_arrays(surf)
+				var verts:PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				var pigments:PackedColorArray = arr[Mesh.ARRAY_COLOR]
+				var uv:PackedVector2Array = arr[Mesh.ARRAY_TEX_UV2]
+				var faces:PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+				ck(uv.size()==verts.size() && pigments.size()==verts.size(),'leaf-root attributes survive Godot scene import '+code+str(lev))
+				if uv.size()!=verts.size():continue
+				# All three vertices of a face decode to the same original petiole.
+				# Catches V flipping, color alpha erasure or accidental lightmap
+				# regeneration in the actual imported Godot resource.
+				var max_seam:=0.
+				for iz in range(0,faces.size(),maxi(3,3*int(faces.size()/999))):
+					var pins:Array[Vector3]=[]
+					for k in 3:
+						var vi:=faces[iz+k]
+						var offset:=(Vector3(uv[vi].x,pigments[vi].a,uv[vi].y)-Vector3(.5,.5,.5))*1.12
+						pins.append(verts[vi]-offset)
+					max_seam=maxf(max_seam,maxf(pins[0].distance_to(pins[1]),pins[0].distance_to(pins[2])))
+				ck(max_seam<.014,'same petiole across triangle after GLB/import compression: '+code+' L'+str(lev)+' '+str(max_seam))
 		scene.free()
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty():

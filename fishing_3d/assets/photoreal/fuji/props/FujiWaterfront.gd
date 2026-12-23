@@ -63,3 +63,37 @@ func place(parent: Node3D, kind: StringName, at := Vector3.ZERO, yaw := 0.0) -> 
 		node.set_surface_override_material(i, _finish(slot))
 	parent.add_child(node, true)
 	return node
+
+## Two unmodified Poly Haven bench scans. Only their local finish and the
+## existing ground patch's contact marks change; same mesh, pivot, bounds,
+## yaw, draw distance and (lack of) collision. No construction RNG is drawn.
+const BENCH_SHADER := preload('res://assets/photoreal/fuji/props/FujiBench.gdshader')
+const BENCH_ATLAS := 'res://assets/models/painted_wooden_bench_painted_wooden_bench_'
+# Centers of the four contact soles measured from the original CC0 mesh,
+# in that mesh's local X,Z, before scenery() positions the GLB.
+const SOLES := [Vector2(-.558,-.205), Vector2(-.558,.210), Vector2(.571,-.205), Vector2(.571,.210)]
+var _bench_finish: ShaderMaterial
+
+func bench(world, at: Vector3) -> Node3D:
+	var pivot:Node3D=world.scenery('painted_wooden_bench',at,1.6,PI,90.0)
+	if _bench_finish==null:
+		_bench_finish=ShaderMaterial.new()
+		_bench_finish.resource_name='Fuji_weathered_bench'
+		_bench_finish.shader=BENCH_SHADER
+		_bench_finish.set_shader_parameter('old_colour',load(BENCH_ATLAS+'diff.jpg'))
+		_bench_finish.set_shader_parameter('old_normal',load(BENCH_ATLAS+'nor_gl.jpg'))
+		_bench_finish.set_shader_parameter('old_rough',load(BENCH_ATLAS+'rough.jpg'))
+		for pair:Array in [['wood_colour','diff'],['wood_normal','nor'],['wood_arm','arm']]:
+			_bench_finish.set_shader_parameter(pair[0],load(PH+'weathered_brown_planks_'+pair[1]+'.webp'))
+	var patch:=world.get_node_or_null('GroundPatch') as Node3D
+	for part: MeshInstance3D in pivot.find_children('*','MeshInstance3D',true,false):
+		for s in part.mesh.get_surface_count(): part.set_surface_override_material(s,_bench_finish)
+		part.set_instance_shader_parameter('timber_offset',.21 if at.x<0. else .72)
+		if patch!=null and patch.has_method('foot'):
+			var tf:Transform3D=world.within(part,world)
+			for sole:Vector2 in SOLES:
+				var foot:=tf*Vector3(sole.x,0.,sole.y)
+				# 0–12 mm of local soil/gravel and contact tint, never a slab or
+				# another collider. Mark each actual foot, not the full seat.
+				patch.call('foot',Vector2(foot.x,foot.z),Vector2(.030,.042),PI,.024,.15,.075,.33)
+	return pivot

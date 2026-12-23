@@ -107,10 +107,14 @@ func _run() -> void:
 					if b[8]:report.main_hero+=tri
 					else:report.main_grove+=tri
 					report.main_surface_draw_candidates+=int(b[9])
+		# Preserve the original test for all views: the single proposed art exception remains red until RTX review.
+		var limit:=3000000
+		report['main_candidate_limit']=limit;report['over_budget']=report.main_candidates>=limit
+		report['main_plus_mirror_plus_single_shadow_bound']=report.main_candidates+report.mirror_candidates+report.shadow_single_72m_bound
 		results[name_]=report;peak=maxi(peak,report.main_candidates)
-		expect(report.main_candidates<3000000,'%s: fewer than 3M submitted tree candidates'%name_)
+		expect(report.main_candidates<limit,'%s: submitted tree candidates < %d'%[name_,limit])
 	print('FUJI_STAND_BUDGET trees=',count,' batches=',batches.size(),' peak=',peak,' 11_views=',views.size(),' failed=',bad)
-	var out={'method':'Geometry bounds + configured visibility ranges + 1920x1080 70 degree vertical FOV; counts before shader discard, not RTX, timing or occlusion. Shadow numbers are a single-radius upper bound, not cascade counts.','tree_instances':count,'instanced_batches':batches.size(),'peak_main_candidates':peak,'viewpoints':results}
+	var out={'method':'Geometry bounds + configured visibility ranges + 1920x1080 70 degree vertical FOV; counts before shader discard, not RTX, timing or occlusion. Shadow numbers are a single-radius upper bound, not cascade counts.','tree_instances':count,'instanced_batches':batches.size(),'peak_main_candidates':peak,'result':'HOLD – 3M exceeded' if bad else 'within configured geometry limits','viewpoints':results}
 	if not outfile.is_empty():
 		var f:=FileAccess.open(outfile,FileAccess.WRITE);expect(f!=null,'open report')
 		if f:f.store_string(JSON.stringify(out,'\t')+'\n')

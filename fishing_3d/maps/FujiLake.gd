@@ -11,6 +11,7 @@ const FujiTrees := preload('res://assets/photoreal/fuji/trees/FujiTrees.gd')
 const FujiRidges := preload('res://assets/photoreal/fuji/ridges/FujiRidges.gd')
 const Waterfront := preload('res://assets/photoreal/fuji/props/FujiWaterfront.gd')
 const ShoreLife := preload('res://assets/photoreal/fuji/audio_life/FujiShoreLife.gd')
+const FujiLeafFall := preload('res://assets/photoreal/fuji/drift/FujiLeafFall.gd')
 
 var _waterfront := Waterfront.new()
 var _shore_life: ShoreLife
@@ -222,24 +223,28 @@ func fuji():
 	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func embankment():
-	var granite=surface('concrete_wall_004',.5,Color('c9c4b8'))
-	var paving=surface('concrete_floor_worn_001',.35,Color('cfc9bc'))
-	# The wall's face follows the shore, in short straight runs.
-	var x=-46.0
-	while x<26:
-		var z0=_shore_z(x)
-		var z1=_shore_z(x+4)
-		var mid=Vector3(x+2,WALK-1.3,(z0+z1)*.5)
-		var yaw=atan2(z1-z0,4.0)
-		slab(Transform3D(Basis(Vector3.UP,-yaw),mid),Vector3(4.05,2.6,.9),granite,false)
-		slab(Transform3D(Basis(Vector3.UP,-yaw),mid+Vector3(0,1.32,.0)),Vector3(4.1,.12,1.1),paving,false)
-		x+=4
+	# Render-only shore treatment; neither tier owns a walking or casting collider here.
+	if scanned:
+		FujiGround.embankment(self)
+	else:
+		var granite=surface('concrete_wall_004',.5,Color('c9c4b8'))
+		var paving=surface('concrete_floor_worn_001',.35,Color('cfc9bc'))
+		# The wall's face follows the shore, in short straight runs.
+		var x=-46.0
+		while x<26:
+			var z0=_shore_z(x)
+			var z1=_shore_z(x+4)
+			var mid=Vector3(x+2,WALK-1.3,(z0+z1)*.5)
+			var yaw=atan2(z1-z0,4.0)
+			slab(Transform3D(Basis(Vector3.UP,-yaw),mid),Vector3(4.05,2.6,.9),granite,false)
+			slab(Transform3D(Basis(Vector3.UP,-yaw),mid+Vector3(0,1.32,.0)),Vector3(4.1,.12,1.1),paving,false)
+			x+=4
 	# Stone lanterns (toro) along the promenade.
 	for lx in [-38.0,-22.0,-8.0,8.0,21.0]:
 		toro(Vector3(lx,WALK,_shore_z(lx)+2.6))
 	# Benches and anglers' things.
-	scenery('painted_wooden_bench',Vector3(-14,WALK,_shore_z(-14)+3.6),1.6,PI,90)
-	scenery('painted_wooden_bench',Vector3(14,WALK,_shore_z(14)+3.6),1.6,PI,90)
+	_waterfront.bench(self,Vector3(-14,WALK,_shore_z(-14)+3.6))
+	_waterfront.bench(self,Vector3(14,WALK,_shore_z(14)+3.6))
 	prop('rod_pod',Vector3(-2.2,WALK,_shore_z(-2.2)+.9),0.0)
 	prop('ice_box',Vector3(-4.6,WALK,13.4),.2)
 	prop('fold_chair',Vector3(-1.7,WALK,13.6),.3)
@@ -366,7 +371,7 @@ func woods():
 			else:
 				pines.append(tr)
 		else:
-			leaves_at.append(tr.origin)
+			leaves_at.append(tr)
 			if scanned:
 				# Preserve the authored promenade anchors and their leaf drift.
 				var specimen:Transform3D=tr
@@ -381,7 +386,8 @@ func woods():
 		crowns(pines,Vector3(.5,.62,.5),[1,2],'3d2e25')
 		crowns(maples,Vector3(1.25,.55,.3),[0,3],'4a3328')
 	for p in leaves_at:
-		drift('leaves',p+Vector3(0,.3,0),Vector3(3,.6,3),26,{'color_a':Color('c4361c'),'color_b':Color('e0862a'),'fall_height':5.5,'fall_speed':.5,'size':.05})
+		# Keep each tree’s original yaw and scale for its leaf tips; plant uses the same 26 × 3 motion draws.
+		FujiLeafFall.plant(self,p)
 	if scanned:
 		# Photoreal tier: WeedsJS-style lakeside bands by shore distance:
 		# dry meadow grass up the bank, a shorter damp fringe at the water's

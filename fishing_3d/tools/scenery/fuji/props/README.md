@@ -39,3 +39,9 @@ godot --headless --path fishing_3d --audio-driver Dummy --script res://tools/sce
 ## 출처와 라이선스
 
 원본 형상과 스크립트는 이 프로젝트 직접 제작. 재질은 이미 저장소에 있는 [rough_wood](https://polyhaven.com/a/rough_wood), [mossy_rock](https://polyhaven.com/a/mossy_rock), [green_metal_rust](https://polyhaven.com/a/green_metal_rust) 2K 스캔 3종(Poly Haven, [CC0](https://polyhaven.com/license)). 원본 JPG 바이트·SHA-256은 `assets/photoreal/SOURCES.md`에, 개별 출처는 `Credits.txt`에 이미 있다. 새 텍스처·LFS 객체·외부 런타임 의존성은 없다. `fuji_slots.mtl`은 오프라인 편집용 슬롯 이름이다. MTL 자체도 기존 스캔의 색·법선·거칠기 경로를 가리키며, 게임에서는 모든 슬롯에 FujiJoinery의 도막·수면 접촉 마감을 입힌다.
+
+### 후지 산책로 벤치: `gravel_down` 왼쪽
+
+원본 [painted_wooden_bench](https://polyhaven.com/a/painted_wooden_bench) 스캔 형상에 후지에서만 [weathered_brown_planks](https://polyhaven.com/a/weathered_brown_planks)의 2K 나뭇결·노멀·ARM을 사용한다(둘 다 Poly Haven CC0, 이미 Credits에 기록). 원본 색 아틀라스에는 짙은 적색이 프레임 전체에 들어 있었다. 옛 색은 결합부와 마모의 밝기 기준으로만 소량 남기고, 좌판·등받이에 가로 결, 다리에는 세로 결을 입힌다. 원본 노멀과 금속·거칠기 마스크의 작은 고정물은 그대로 읽는다. 목재 2K WebP SHA 앞 16자리(색/노멀/ARM): `85946452cc89eaf9` / `b6b861ce47021c45` / `226851b17645bc1d`. 원본 GLB `bcd5d644b10ca078` (630 삼각형). 새 바이너리 없음.
+
+`_waterfront.bench(self, Vector3(x,WALK,_shore_z(x)+3.6))`를 x=−14/+14에서 각각 한 번 호출한다. 내부에서 원래의 `scenery(...,1.6,PI,90)`를 그대로 사용하며 공용 모델·재질의 원본을 변경하지 않는다. 실제 밑면의 네 위치만 기존 GroundPatch에 작은 자국을 남긴다. 벤치 전체 아래에 검은 판이나 추가 충돌을 넣지 않는다. Godot 4.6.1 `--headless --audio-driver Dummy --script res://tools/scenery/fuji/props/BenchTrial.gd`: 두 티어 90/90, 대표 발바닥과 기존 지면의 차이 0.00~1.14 mm, 원본 배치·충돌·RNG 일치. 이는 실제 렌더 프레임·조명·그림자 품질 판정이 아니다. 정확한 눈 `(-11,2.62,16)`, 회전 `(-53°,5°,0°)`의 `gravel_down` RTX 원본과 동일 조명으로 전후 대조한다.

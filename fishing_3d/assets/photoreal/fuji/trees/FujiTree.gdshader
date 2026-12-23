@@ -20,6 +20,13 @@ varying float local_height;
 void vertex() {
     vec3 root = MODEL_MATRIX[3].xyz;
     float s = length(MODEL_MATRIX[1].xyz);
+    if (!wood) {
+        // Geometry carries its own petiole, so stems and the entire crown keep
+        // their real existing scale. Only the single leaf or fascicle shrinks.
+        vec3 from_bud = (vec3(UV2.x,COLOR.a,UV2.y)-vec3(.5))*1.12;
+        float physical = min(1.0,6.0/max(.1,s*model_height));
+        VERTEX -= (1.0-physical)*from_bud;
+    }
     local_height = VERTEX.y * s;
     float d = distance(root, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
     lod_weight.x = ranges.x < 0.0 ? 1.0 : smoothstep(ranges.x-ranges.y, ranges.x+ranges.y, d);
@@ -67,8 +74,8 @@ void fragment() {
         // not a flat alpha sprite. Lower chlorophyll varies by individual crown.
         vec3 pigment = COLOR.rgb;
         if (!conifer) {
-            vec3 amber = vec3(.92*pigment.r,max(pigment.g,.47*pigment.r),pigment.b*.82);
-            pigment = mix(pigment,amber,gold*.78);
+            vec3 amber = vec3(.99*pigment.r,pigment.g+.17*pigment.r,pigment.b*.90);
+            pigment = mix(pigment,amber,smoothstep(.12,.92,gold)*.68);
         }
         ALBEDO = pigment * clamp(col*1.72,vec3(.65),vec3(1.26))*(1.0-.10*wet);
         ROUGHNESS = clamp(packed.b-.09*wet,.58,.95);

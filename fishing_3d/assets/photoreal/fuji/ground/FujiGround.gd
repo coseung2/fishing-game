@@ -11,6 +11,10 @@ const WEAR := [Color('776f64'), Color('827f78'), Color('8d8474'), Color('aaa18e'
 const TRUNKS := [-44., -31., -16., -6., 12., 24.]
 const LANTERNS := [-38., -22., -8., 8., 21.]
 
+## FujiLake.embankment() uses this instead of the old non-colliding 4 m slabs.
+static func embankment(world) -> Node3D:
+	return preload('res://assets/photoreal/fuji/ground/FujiBank.gd').add(world)
+
 static func apply(world, land: MeshInstance3D) -> Node3D:
 	if not world.scanned or world.place_id != 'fuji_lake' or land == null: return null
 	if not Patch.ready_for(LITTER, GRAVEL): return null
@@ -25,6 +29,7 @@ static func apply(world, land: MeshInstance3D) -> Node3D:
 	var holder := Node3D.new()
 	holder.name = 'FujiShoreDressing'
 	world.add_child(holder)
+	preload('res://assets/photoreal/fuji/ground/FujiForestMargin.gd').dress(world,land,holder)
 	# Do not assign MapBase._soil: its existence changes how drawn_height() is
 	# queried during map construction. GroundPatch's own surface is enough here.
 	var recipe := plan(world)
@@ -46,8 +51,7 @@ static func apply(world, land: MeshInstance3D) -> Node3D:
 	skin.dress(under)
 	world.leaf_shade = under
 	var moss := ShaderMaterial.new()
-	moss.shader = load('res://maps/photoreal/Weed.gdshader')
-	moss.set_shader_parameter('creeping',1.)
+	moss.shader = load(HERE+'FujiCushion.gdshader')
 	skin.dress(moss)
 	var plume := ShaderMaterial.new()
 	plume.shader = load(HERE + 'FujiSusuki.gdshader')
@@ -56,7 +60,8 @@ static func apply(world, land: MeshInstance3D) -> Node3D:
 	# Mattes are local: two visiting places never overwrite each other's soil
 	# textures, foot maps, ground eye or leaf-shade projection.
 	_instance(holder, 'Leaf', recipe.leaves, _forms(SOURCES+'litter.glb','%d_l%d',2), leaf, [7.,24.], false)
-	_instance(holder, 'Moss', recipe.moss, _forms(SOURCES+'weed_moss.glb','%d_l%d',2), moss, [5.,15.], false)
+	_instance(holder, 'Moss', recipe.moss, _forms(HERE+'foot_nature.glb','moss_%d_l%d',3), moss, [4.2,10.,18.], true)
+	_instance(holder, 'Drift', recipe.single, _forms(HERE+'foot_nature.glb','single_%d_l%d',2), leaf,[4.2,11.5],false)
 	_instance(holder, 'Susuki', recipe.susuki, _forms(HERE+'susuki.glb','susuki_%d_l%d',3), plume, [7.,22.,64.], true)
 	return skin
 
@@ -76,7 +81,7 @@ static func _transform(world, p:Vector2, s:float, angle:float, squash:=1.) -> Tr
 static func plan(world) -> Dictionary:
 	var r := RandomNumberGenerator.new()
 	r.seed = SEED
-	var d := {'feet': [], 'stones': [], 'leaves': [], 'moss': [], 'susuki': []}
+	var d := {'feet': [], 'stones': [], 'leaves': [], 'moss': [], 'susuki': [], 'single': []}
 	var roots := []
 	var feet := []
 	for x: float in TRUNKS:
@@ -157,6 +162,19 @@ static func plan(world) -> Dictionary:
 			if not spaced: continue
 			cloud.append(p)
 			d.susuki.append(_transform(world,p,r.randf_range(.66,1.03),r.randf()*TAU))
+	# An independent stream: these loose leaves do not reshuffle stones or
+	# established trees. Most of the gravel remains visible between drifts.
+	var scatter:=RandomNumberGenerator.new()
+	scatter.seed=3776227
+	for j in 47:
+		var xx:=lerpf(-48.,38.,float(j)/46.)+scatter.randf_range(-.8,.8)
+		var zz:=scatter.randf_range(6.9,12.15)
+		var cloud:=_post(world,xx,zz)
+		for k in scatter.randi_range(3,9):
+			var p:=cloud+Vector2(scatter.randfn(0.,.83),scatter.randfn(0.,.47))
+			var h:=float(world.drawn_height(p.x,p.y))
+			if _hard(p,.10) or h<.70:continue
+			d.single.append(_transform(world,p,scatter.randf_range(.67,1.25),scatter.randf()*TAU,scatter.randf_range(.82,1.24)))
 	return d
 
 ## Only meshes are shared; GroundPatch-bound materials are private to this map.

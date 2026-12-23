@@ -7,12 +7,12 @@ const FINISH := preload('res://assets/photoreal/fuji/trees/FujiTree.gdshader')
 const SHAPE := {'momiji':'momiji.glb', 'kuromatsu':'kuromatsu.glb'}
 const BARK := {'momiji':'jolcham_oak_bark_01', 'kuromatsu':'knotted_pine_bark'}
 const EYE := 4  # rendering layer 3; lake mirror uses layer 1
-const EDGES := [27.0,92.0,165.0]
+const EDGES := [38.0,104.0,165.0]
 const BLEND := [3.5,8.0,12.0]
-const GROVE_EDGE := 34.0
+const GROVE_EDGE := 44.0
 const GROVE_BLEND := 5.0
-const GROVE_NEAR_TILE := 12.0
-const GROVE_FAR_TILE := 20.0
+const GROVE_NEAR_TILE := 7.0
+const GROVE_FAR_TILE := 12.0
 const WIND_BOUND := 0.18
 
 static func _mat(world, spec: String, wood: bool, high: float, ranges: Vector4, reflection: bool) -> ShaderMaterial:

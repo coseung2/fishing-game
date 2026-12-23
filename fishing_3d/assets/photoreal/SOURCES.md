@@ -143,7 +143,7 @@ python -I tools/scenery/produce.py cypress_bayou --rebake
 ## 후지산 실제 지형과 사진 하늘
 
 - `fuji_dem.bin`·`fuji_dem.json`: 후지산 정상 중심 28 km 사각 영역의 고도(지점당 uint16, 0.1 m, 기준 700 m). AWS Open Data Terrain Tiles(Terrarium, z12 ≈ 30 m; SRTM·GMTED2010·ETOPO1·각국 DEM, 출처 표기 조건)에서 `python -I tools/scenery/dem_bake.py fuji`로 구움. 타일 캐시는 `~/Sanbit-originals/dem`.
-- `sky_kloofendal_38d_partly_cloudy_puresky.hdr`: Poly Haven 4K HDR(CC0, 2026-12-22에 2K에서 교체), 해 고도 37.9°, 파노라마 방위 35.95°. `maps/photoreal/fuji_lake.json`의 `hdri_yaw` 122°로 돌려 해가 장소의 해 방향(22°)에 오게 함. 산빛 저수지도 같은 파일을 쓴다(`hdri_yaw` 86°).
+- `sky_kloofendal_38d_partly_cloudy_puresky.hdr`: Poly Haven 4K HDR(CC0, 2026-12-22에 2K에서 교체), 해 고도 37.9°, 파노라마 방위 35.95°. `maps/photoreal/fuji_lake.json`의 `hdri_yaw` 57.8°로 돌려 해가 장소의 해 방향(22°)에 오게 함. 산빛 저수지도 같은 파일을 쓴다(`hdri_yaw` 86°).
 
 ## 자연물 키트 (`nature/`)
 
@@ -346,7 +346,17 @@ Poly Haven CC0 모델을 원거리까지 입체로 쓰도록 가공한 것이다
 | fuji/props/torii.obj | 260587 | fd460d638c82f94fb3677597913f5a9dbe1e460d16135c1c068af487df38e1cd |
 | fuji/ridges/kawaguchi_relief.png | 61701 | 25282a055551fcc1dd10e6471a7e4d69cc5528ffd3ace1bfe260e770540dbc7d |
 | fuji/ridges/stand_microrelief.webp | 310182 | f87f0eb28138d825f747347cb6bbb45211b3946472588e3396f2074eda9c007e |
-| fuji/trees/kuromatsu.glb | 4556832 | 6d4cee9bdb562026c97dea73dd2a96c7cbd8dbca10ee2cf8adfe292f576ce1ff |
-| fuji/trees/momiji.glb | 5050332 | 7914cb53fa9a5e7b2ed3f193aca742b537f48608e86f1047f0571eb4e71aec10 |
+| fuji/trees/kuromatsu.glb | 7391960 | 01f9f26751f5dfeaad22a6d667cb9ecb34e4d4964984ed29b8c830b49effee14 |
+| fuji/trees/momiji.glb | 7631580 | 9c2a5945b8b4d6e58697fb34d5d34c46a47f33f6117c6c68d7c9a4b54164514d |
 | fuji/trees/tissue_diff.webp | 91958 | a1bd0ab78be05d8de6f12eed0ce1051bfb9ad0506f4fe8a1e48a6e27bef00c8f |
 | fuji/trees/tissue_nra.webp | 258330 | 3eace3ff1954fce8cc1910348f052e2d25b0b0921b61a4a911aaafac585e15e1 |
+
+## Fuji Lake #251 follow-up (granite and contact cover)
+Source links, bytes, SHA-256 and recipes: [ground README](../../tools/scenery/fuji/ground/README.md#251-후지-호안등롱숲-바닥-rtx-지적-후속). Japanese Stone Wall (Charlotte Baglioni, Dario Barresi, Rico Cilliers) and Moss 01 (Rob Tuytel), Poly Haven CC0.
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| fuji/ground/bank_granite_color.webp | 248680 | 48d61f6504a822ceb0eb7d95c02973d74225b298c7f413b202631b3603038067 |
+| fuji/ground/bank_granite_normal.webp | 312636 | d78bff40b2d172e42f67bf4ec924670081f1760e1d682d6bd51bc39681e08d52 |
+| fuji/ground/bank_granite_arm.webp | 168566 | 694920ecd621f97ca1a6a11169e069d6965d0c554aad5c4b8c59cab2e0e126d6 |
+| fuji/ground/foot_nature.glb | 2035076 | 0e050ac1e31ec6cb8375e7ca459ed2c92a311891bcaa54f8bc6fbac6530f027c |
