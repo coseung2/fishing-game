@@ -273,9 +273,10 @@ func exercise_new_species(path: String) -> void:
 	for id in range(GOLDEN_COUNT, species_count):
 		var cm := species_height(id)
 		# A protected kind is met and let go.
-		var place := "release" if Protected.is_kind(lake.f.catalog[id]) else "bag"
+		var place := "release" if Protected.why(lake.f.catalog[id], cm) != "" else "bag"
 		result(id, cm)
 		tap(KEY_2 if place == "release" else KEY_1)
+		if lake.screen == "release": lake.landing._process(1.2)
 		expected_records += 1
 		# Row 9+ goes to the separate v2 history; the book reads both.
 		check(lake.screen == "play" and lake.catch_view().size() == expected_records

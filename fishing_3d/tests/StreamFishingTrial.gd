@@ -45,16 +45,20 @@ func rises() -> void:
 	check(traits.sancheoneo.rise.near > Spots.RISE.surface, "a trout takes a float laid on its rise")
 	check(traits.kkeokji.rise.near == Spots.RISE[Rigs.FEEDS.kkeokji], "another kind as before")
 	for rule in Styles.STYLES.mist_valley.rules:
-		for kind in Protected.KINDS: check(not rule.species.has(kind), "no way of fishing goes after %s" % kind)
+		check(not rule.species.has("yeolmogeo"), "no way of fishing goes after a protected trout")
 
 
 func homes() -> void:
 	var w = load("res://maps/SolgaeBend.gd").new()
 	w.lies = [[0.0, 0.0, 2.4, 1.0, "boulder"], [30.0, 0.0, 4.2, .7, "riffle"], [60.0, 0.0, 2.8, 1.0, "undercut"], [90.0, 0.0, 3.4, .9, "deep"]]
-	w._fresh = [[1.0, 0], [1.0, 0], [1.0, 0], [1.0, 0]]
-	for i in w.lies.size(): w.taken(w.lies[i][0], w.lies[i][1])
+	w._fresh = [[1.0, 0], [1.0, 0], [1.0, 0], [1.0, 0], [1.0, 0]]
+	w.lies.append([3.0, 0.0, 2.4, 1.0, "boulder"])
+	w.taken(0.0, 0.0)
+	check(w.freshness(4) == 1.0, "the stone beside it keeps its own")
+	for i in 4: w.taken(w.lies[i][0], w.lies[i][1])
 	check(w.freshness(0) < .02 and w.freshness(2) < .02, "a stone and a bank are empty with their fish caught: %s %s" % [w.freshness(0), w.freshness(2)])
 	check(absf(w.freshness(1) - .65) < .02 and absf(w.freshness(3) - .4) < .02, "a riffle and a pool hold more")
+	w.lies.pop_back()
 	check(w.lie_at(0.0, 0.0) <= .06, "nothing bites behind the empty stone")
 	var now := Time.get_ticks_msec()
 	w._fresh[0] = [0.0, now - 240000]
@@ -85,18 +89,29 @@ func letting_go(folder: String) -> void:
 		for i in lake.f.catalog.size():
 			if str(lake.f.catalog[i].species_id) == kind: return i
 		return -1
-	for kind in Protected.KINDS:
-		check(row_of.call(kind) >= 0, "%s is in the catalogue" % kind)
-	for kind in ["yeolmogeo", "sancheoneo"]:
+	var guarded: Array = lake.f.catalog.filter(func(row): return Protected.is_kind(row)).map(func(row): return str(row.species_id))
+	check(guarded.size() == 13 and "yeolmogeo" in guarded and "kkochi_dongjagae" in guarded, "thirteen kinds the law guards: %s" % str(guarded))
+	check(not Protected.is_kind(lake.f.catalog[row_of.call("pirarucu")]), "a trade rule abroad is not one of them")
+	for place in Styles.STYLES:
+		for rule in Styles.STYLES[place].rules: check(not rule.species.keys().any(func(id): return id in guarded), "%s sends nobody after them" % place)
+	for case in [["yeolmogeo", 25.0], ["sancheoneo", 25.0], ["mandarin_fish", 18.0], ["mandarin_fish", 18.1]]:
+		var kind: String = case[0]
 		var row: int = row_of.call(kind)
-		lake.pending = {"id": row, "cm": 25.0, "grams": 180.0, "appearance_seed": 7}
-		lake.screen = "result"
-		lake.card.open(false, true)
-		var free: bool = kind == "sancheoneo"
+		lake.menu("play")
+		lake.f.index = row
+		lake.f.hooked_cm = case[1]
+		lake.landed(row, case[1])
+		lake.landing._process(2.1)
+		var free: bool = Protected.why(lake.f.catalog[row], case[1]).is_empty()
+		check(free == (kind == "sancheoneo" or case[1] > 18.0 and kind == "mandarin_fish"), "%s of %.1f cm" % case)
 		check(lake.card.offers(0) == free and lake.card.offers(2) == free and lake.card.offers(1) and lake.card.offers(3), "the card offers what may be done with %s" % kind)
 		if free: continue
 		var kept: int = lake.catch_view().size()
 		lake.decide("bag")
 		lake.decide("tank")
 		check(lake.screen == "result" and not lake.pending.is_empty() and lake.catch_view().size() == kept, "and refuses to keep it")
+		lake.decide("release")
+		var last: Dictionary = lake.catch_view().back()
+		check(lake.catch_view().size() == kept + 1 and int(last.id) == row and last.place == "release", "let go, it is in the records: %s" % str(last))
+		if lake.screen == "release": lake.landing._process(1.2)
 	lake.free()
