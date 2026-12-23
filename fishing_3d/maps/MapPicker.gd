@@ -176,7 +176,7 @@ func setup(owner_game) -> void:
 	way.name='Way'
 	way.add_theme_font_size_override('font_size',15)
 	way.add_theme_color_override('font_color',Kit.INK)
-	way.max_lines_visible=3
+	way.max_lines_visible=4
 	climate.add_theme_font_size_override('font_size',14)
 	climate.add_theme_color_override('font_color',Kit.INK_SOFT)
 	climate.max_lines_visible=2
