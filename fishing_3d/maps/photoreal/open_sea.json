@@ -57,7 +57,7 @@
     "bounce": "94a4ac",
     "bounce_share": 0.22,
     "bounce_energy": 1.5,
-    "sun_wide": 1.1,
+    "sun_wide": 0.0,
     "low_air": [
       0.6,
       0.69,

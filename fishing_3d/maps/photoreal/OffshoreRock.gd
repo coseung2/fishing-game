@@ -6,7 +6,7 @@ extends RefCounted
 
 ## One island as mesh arrays: a ridge of a few summits `long` metres from end
 ## to end, `high` at its top, broken off sheer at the sea.
-static func island(long: float, high: float, seed_value: int, sheer := .30) -> Array:
+static func island(long: float, high: float, seed_value: int, sheer := .30, summits := 5) -> Array:
 	var noise := FastNoiseLite.new()
 	noise.seed = seed_value
 	noise.frequency = 1.0
@@ -16,7 +16,12 @@ static func island(long: float, high: float, seed_value: int, sheer := .30) -> A
 	var tops := []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value * 31 + 7
-	for k in 5: tops.append(Vector4(lerpf(-.70, .70, k / 4.0) + rng.randf_range(-.10, .10), rng.randf_range(-.12, .12), rng.randf_range(.34, 1.0) * (1.0 - .35 * absf(k / 2.0 - 1.0)), rng.randf_range(.20, .42)))
+	# The highest stands off the middle; a lone summit has a long shoulder.
+	var chief := rng.randi() % maxi(summits, 1)
+	for k in summits:
+		var along := lerpf(-.62, .62, k / float(summits - 1)) if summits > 1 else -.16
+		tops.append(Vector4(along + rng.randf_range(-.5, .5) / maxf(summits, 3.0) * .6, rng.randf_range(-.14, .14), 1.0 if k == chief else rng.randf_range(.30, .74), minf(rng.randf_range(1.2, 2.1) / maxf(summits, 3.0), .55)))
+	if summits == 1: tops.append(Vector4(.42, .05, .38, .34))
 	var points := PackedVector3Array()
 	var coast := PackedFloat32Array()
 	for j in RINGS + 1:
@@ -33,7 +38,9 @@ static func island(long: float, high: float, seed_value: int, sheer := .30) -> A
 			# Falls away to a brink, and from there straight down.
 			var brink := sheer * (.55 + .8 * absf(noise.get_noise_2dv(way * 2.3 + Vector2(5, 5))) + .25 * noise.get_noise_2dv(way * 11.0))
 			var y := lerpf(brink, 0.0, smoothstep(.93, 1.0, s)) if s > .93 else lerpf(maxf(h, brink * .9), brink, smoothstep(.55, .93, s))
-			y += .018 * noise.get_noise_2d(q.x * 46.0, q.y * 30.0) * (1.0 - smoothstep(.93, 1.0, s))
+			# Gullies down the slopes, and the crowns of the pines along the top.
+			var clear := 1.0 - smoothstep(.93, 1.0, s)
+			y += (.045 * noise.get_noise_2d(q.x * 17.0 + 80.0, q.y * 6.0) + 6.0 / high * noise.get_noise_2d(q.x * long * .012, q.y * long * .008)) * clear
 			points.append(Vector3(q.x * long * .5, y * high - 3.0 * float(j == RINGS), q.y * long * .5 * .46))
 			coast.append(s)
 	var normals := PackedVector3Array()
@@ -77,6 +84,23 @@ static func cloth() -> StandardMaterial3D:
 	return m
 
 
+## How far the rock reaches from `middle` at the waterline, in 48 directions
+## from +x round by +z: where the sea breaks on it.
+static func foot(meshes: Array, poses: Array, middle: Vector3) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(48)
+	out.fill(4.0)
+	for k in meshes.size():
+		var points: PackedVector3Array = (meshes[k] as Mesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for pose: Transform3D in poses[k]:
+			for i in range(0, points.size(), 3):
+				var p := pose * points[i] - middle
+				if absf(p.y) > .45: continue
+				var bin := int(fposmod(atan2(p.z, p.x) / TAU, 1.0) * 48.0) % 48
+				out[bin] = maxf(out[bin], Vector2(p.x, p.z).length())
+	return out
+
+
 ## The blocks of a bare reef head (여): [which of two scanned rocks, pose]. The
 ## granite is split by one set of joints, so its blocks all lie much the same
 ## way, dipping together, and the sea has carried off those it could: a tall
@@ -90,7 +114,7 @@ static func blocks(seed_value: int) -> Array:
 	for tier: Array in [
 			[Vector2(.4, 0), -.7, 8.6, 13, Vector2(7.0, 4.6), 3.4], [Vector2(2.4, .3), 1.9, 9.4, 6, Vector2(2.5, 1.8), .4],
 			[Vector2(2.7, .3), 4.1, 7.6, 5, Vector2(1.5, 1.2), .2], [Vector2(-5.0, 1.2), .9, 7.0, 5, Vector2(1.6, 1.8), .3],
-			[Vector2(8.2, -2.6), -.1, 5.0, 4, Vector2(1.8, 1.5), .4], [Vector2(0, 0), -.30, 2.7, 24, Vector2(10.4, 7.4), 8.0]]:
+			[Vector2(.6, 0), -.62, 3.0, 26, Vector2(8.4, 6.0), 6.6]]:
 		for i: int in tier[3]:
 			var a: float = TAU * (i + rng.randf() * .8) / tier[3]
 			var far := lerpf(tier[5] / maxf(tier[4].x, .1), 1.0, sqrt(rng.randf()))

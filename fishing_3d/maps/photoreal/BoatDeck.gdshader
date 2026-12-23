@@ -76,14 +76,14 @@ void fragment() {
 	base = mix(base, base * vec3(0.52, 0.30, 0.22), bait * 0.55);
 
 	// Water: it runs aft and to the sides, and lies in the low places.
-	float low = 0.30 * gutter + fbm(q * vec2(1.5, 0.9) + 90.0) - 0.10 * feet;
+	float low = 0.10 * gutter + fbm(q * vec2(1.5, 0.9) + 90.0) - 0.10 * feet;
 	float damp = smoothstep(0.50, 0.66, low + 0.05 * grit);
-	float pool = smoothstep(0.645, 0.70, low);
+	float pool = smoothstep(0.66, 0.76, low);
 	damp = max(damp, rain_wet);
 	pool = max(pool, rain_wet * smoothstep(0.40, 0.58, low));
 	base *= mix(1.0, 0.60, damp);
-	rough = mix(rough, 0.42, damp);
-	rough = mix(rough, 0.05, pool);
+	rough = mix(rough, 0.58, damp);
+	rough = mix(rough, 0.34, pool);
 
 	vec3 relief = texture(scan_relief, q * 0.8).rgb * 2.0 - 1.0;
 	vec2 lean = bump * 1.5 * margin * near * (1.0 - 0.6 * through) + relief.xy * 0.22;
@@ -95,7 +95,8 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(normalize(vec3(-lean.x, 1.0, -lean.y)), 0.0)).xyz);
 	ALBEDO = base;
 	ROUGHNESS = rough;
-	SPECULAR = mix(0.32, 0.5, damp);
+	// Close under the bulwark what it would mirror is the wall and not the sky.
+	SPECULAR = mix(0.30, 0.38, damp) * (1.0 - 0.85 * exp(-in_from_edge * 2.6));
 	AO = 1.0 - 0.45 * exp(-in_from_edge * 14.0);
 	AO_LIGHT_AFFECT = 0.2;
 }

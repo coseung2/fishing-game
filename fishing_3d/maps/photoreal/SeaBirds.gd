@@ -17,6 +17,11 @@ const KINDS := {
 		'back': Color(.115, .10, .09), 'head': Color(.50, .48, .45), 'under': Color(.80, .79, .77), 'tip': Color(.05, .045, .04), 'bill': Color(.40, .38, .35), 'tail': Color(.07, .06, .055)},
 }
 
+## One small face of a feathered sheet as two triangles, seen from its one side
+## and from its other.
+const FACE_UP := [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]
+const FACE_DOWN := [Vector2i(0, 0), Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1)]
+
 var birds := []
 var _mm := {}
 var _clock := 0.0
@@ -118,7 +123,8 @@ static func _shape(k: Dictionary) -> ArrayMesh:
 		for top: float in [1.0, -1.0]:
 			for i in SPAN:
 				for j in 3:
-					for c: Vector2i in ([Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]):
+					# The two sides and the two faces of a wing wind opposite ways.
+					for c: Vector2i in (FACE_UP if side * top > 0.0 else FACE_DOWN):
 						var u := (i + c.x) / float(SPAN)
 						var w := (j + c.y) / 3.0
 						var chord: float = k.chord * lerpf(1.0, .84, smoothstep(0.0, .45, u)) * (1.0 - pow(u, 3.2) * .94)
@@ -132,7 +138,7 @@ static func _shape(k: Dictionary) -> ArrayMesh:
 	for top: float in [1.0, -1.0]:
 		for i in 6:
 			for j in 2:
-				for c: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+				for c: Vector2i in (FACE_UP if top > 0.0 else FACE_DOWN):
 					var a := lerpf(-.30, .30, (i + c.x) / 6.0)
 					var r: float = [.0, .62, 1.0][j + c.y]
 					var coat: Color = k.tail

@@ -48,6 +48,9 @@ uniform float daylight = 1.0;
 uniform vec2 run_to = vec2(0.24, 0.97);
 // Rocks that break the swell: centre x, z, radius, how hard it breaks.
 uniform vec4 rocks[6];
+// How far that rock's foot reaches in 48 directions, from +x round by +z
+// (OpenSea.gd measures it); 0: a plain round one.
+uniform float skirt[48];
 // The hull the angler stands on: half its beam, z of its bow and stern at the
 // water. Its side throws the wavelets back in a line of froth.
 uniform vec3 hull = vec3(0.0);
@@ -89,7 +92,7 @@ void lay(inout vec3 sum, vec2 x, float size, float turn, float pace, float tall)
 	vec2 along = vec2(run_to.x * c - run_to.y * s, run_to.x * s + run_to.y * c);
 	vec2 side = vec2(-along.y, along.x);
 	vec2 q = vec2(dot(x, along) - pace * TIME, dot(x, side)) / size + turn * 3.7;
-	vec3 t = texture(waves, q, -0.8).rgb;
+	vec3 t = texture(waves, q, -0.35).rgb;
 	vec2 g = t.rg;
 	sum.xy += (along * g.x + side * g.y) * tall;
 	sum.z += max(t.b - dot(g, g), 0.0) * tall * tall;
@@ -109,6 +112,14 @@ float lace(vec2 p, float amount) {
 	vec2 q = p + 0.35 * vec2(n(p * 1.3 + TIME * 0.17), n(p * 1.5 - TIME * 0.15));
 	float v = n(q * 1.9 + TIME * 0.10) * 0.36 + n(q * 4.7 - TIME * 0.17) * 0.30 + n(q * 12.0 + TIME * 0.24) * 0.20 + n(q * 27.0) * 0.14;
 	return smoothstep(1.02 - amount, 1.30 - amount, v + 0.28);
+}
+
+// Metres of water before whatever stands behind it here; far, where that
+// thing stands before the water instead.
+float water_before(vec2 uv, mat4 unproject, float surface_at) {
+	vec4 b = unproject * vec4(uv * 2.0 - 1.0, texture(bed_depth, uv).r, 1.0);
+	float d = length(b.xyz / b.w) - surface_at;
+	return d < -0.03 ? 60.0 : max(d, 0.0);
 }
 
 void fragment() {
@@ -157,40 +168,46 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 
 	// --- What lies under the water.
-	float bed_z = texture(bed_depth, SCREEN_UV).r;
-	vec4 bed = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, bed_z, 1.0);
-	bed.xyz /= bed.w;
-	float thick = max(length(bed.xyz) - length(VERTEX), 0.0);
+	float surface_at = length(VERTEX);
+	float thick = water_before(SCREEN_UV, INV_PROJECTION_MATRIX, surface_at);
+	// Along the edge of a thing nearer than the water the smoothed depth lies
+	// anywhere between the two: a depth no neighbour shares is not there.
+	vec2 one = 1.5 / VIEWPORT_SIZE;
+	thick = max(thick, min(water_before(SCREEN_UV + one, INV_PROJECTION_MATRIX, surface_at), water_before(SCREEN_UV - one, INV_PROJECTION_MATRIX, surface_at)));
 	vec2 tilt = (VIEW_MATRIX * vec4(nw - vec3(0.0, 1.0, 0.0), 0.0)).xy;
 	vec2 bend = vec2(tilt.x, -tilt.y) * refraction * clamp(thick * 0.8, 0.0, 1.0) / (1.0 + eye_distance * 0.02);
 	vec2 uv_r = clamp(SCREEN_UV + bend, vec2(0.001), vec2(0.999));
-	vec4 bed_r = INV_PROJECTION_MATRIX * vec4(uv_r * 2.0 - 1.0, texture(bed_depth, uv_r).r, 1.0);
-	bed_r.xyz /= bed_r.w;
-	float thick_r = length(bed_r.xyz) - length(VERTEX);
-	if (thick_r <= 0.0) {
-		uv_r = SCREEN_UV;
-		thick_r = thick;
-	}
-	vec3 behind = textureLod(screen_tex, uv_r, min(thick_r * 0.35, 3.0)).rgb;
 	vec3 deep_c = lin(deep) * daylight;
 	vec3 shallow_c = lin(shallow) * daylight;
 	vec3 sigma = absorb * mix(3.0, 1.0, clamp(murk, 0.0, 1.0)) / max(clarity, 0.08);
-	vec3 trans = exp(-sigma * thick_r);
 	// Light comes up through the thin backs of the waves leaning our way.
 	float lit_back = clamp(0.5 + 1.6 * dot(grad, view_dir.xz) + 0.35 * swell_shape(wp.xz, swell_time), 0.0, 1.0);
 	vec3 water_c = mix(deep_c, shallow_c, lit_back * lit_back * 0.8);
-	vec3 under = behind * trans + water_c * (1.0 - trans);
+	// The wavelets too fine to draw each bend it their own way, and the more
+	// the deeper it lies: a fish two metres down has no hard edge.
+	vec3 under = water_c;
+	const vec2 ROUND[9] = vec2[](vec2(0.0), vec2(1.0, 0.41), vec2(-0.41, 1.0), vec2(-1.0, -0.41), vec2(0.41, -1.0), vec2(0.21, 0.55), vec2(-0.55, 0.21), vec2(-0.21, -0.55), vec2(0.55, -0.21));
+	vec2 grain = vec2(PROJECTION_MATRIX[0][0], PROJECTION_MATRIX[1][1]) * 0.5 / eye_distance;
+	for (int i = 0; i < 9; i++) {
+		vec2 at = clamp(uv_r + ROUND[i] * grain * min(thick, 3.0) * 0.0055, vec2(0.001), vec2(0.999));
+		float down = water_before(at, INV_PROJECTION_MATRIX, surface_at);
+		if (down > 20.0) continue;
+		// Read sharp: a blurred picture would mix in the bright haze that is
+		// painted behind the water. And nothing that deep is brightly lit.
+		vec3 seen = min(textureLod(screen_tex, at, 0.0).rgb, mix(vec3(4.0), vec3(0.45, 0.26, 0.26) * daylight, smoothstep(0.15, 0.8, down)));
+		under += (seen - water_c) * exp(-sigma * down) / 9.0;
+	}
 
-	// --- What it throws back: six faces across the spread of slopes too fine
+	// --- What it throws back: ten faces across the spread of slopes too fine
 	// to draw, each with its own Fresnel and its own way out.
 	float spread = sqrt(unseen * 0.5);
 	vec2 back = -normalize(view_dir.xz + vec2(1e-5));
 	vec3 thrown = vec3(0.0);
 	float share = 0.0;
 	float weight = 0.0;
-	const float AT[6] = float[](-1.15, -0.45, 0.15, 0.75, 1.40, 2.10);
-	const float HOW[6] = float[](0.52, 0.90, 0.99, 0.75, 0.375, 0.11);
-	for (int i = 0; i < 6; i++) {
+	const float AT[10] = float[](-1.35, -0.97, -0.59, -0.21, 0.17, 0.55, 0.93, 1.31, 1.69, 2.07);
+	const float HOW[10] = float[](0.40, 0.62, 0.84, 0.98, 0.99, 0.86, 0.65, 0.42, 0.24, 0.12);
+	for (int i = 0; i < 10; i++) {
 		vec2 g = grad - back * AT[i] * spread;
 		vec3 face = normalize(vec3(-g.x, 1.0, -g.y));
 		float seen = dot(face, -view_dir);
@@ -228,6 +245,12 @@ void fragment() {
 		float a = atan(to.y, to.x);
 		float shape = 1.0 + 0.16 * sin(a * 3.0 + rock.x) + 0.09 * sin(a * 7.0 + rock.y);
 		float off = far - rock.z * shape;
+		if (i == 0 && skirt[0] > 0.0) {
+			// The first rock's own outline at the water, all the way round it.
+			float q = fract(a / TAU + 1.0) * 48.0;
+			int k = int(q);
+			off = far - mix(skirt[k % 48], skirt[(k + 1) % 48], fract(q));
+		}
 		// It breaks on the side the swell comes from and is dragged off in the lee.
 		float side = dot(to / max(far, 0.01), run_to);
 		float surge = smoothstep(-0.5, 0.8, heave + 0.5 * sin(a * 2.0 + TIME * 0.33));
@@ -245,23 +268,22 @@ void fragment() {
 		float off = max(abs(wp.x) - beam, max(hull.y - wp.z, wp.z - hull.z));
 		if (off < 5.0) {
 			float slap = 0.5 + 0.5 * sin(TIME * 1.7 + wp.z * 0.9 + 3.0 * n(wp.xz * 0.5));
-			float froth = 1.0 - smoothstep(0.0, 0.10 + 0.30 * slap * n(vec2(wp.z * 0.8, TIME * 0.5)), off);
-			white = max(white, 0.65 * lace(wp.xz * 2.2, froth * 0.66));
-		}
-		// Bubbles trailing off the stern on the current, in ragged threads.
-		vec2 aft = vec2(wp.z - hull.z, wp.x);
-		if (aft.x > 0.0 && aft.x < 60.0) {
-			float wide = 0.7 * hull.x + aft.x * 0.05;
-			float band = exp(-pow(aft.y / wide, 2.0)) * exp(-aft.x / 12.0) * smoothstep(0.0, 0.8, aft.x);
-			white = max(white, 0.22 * lace(vec2((aft.x - TIME * 0.35) * 1.1, aft.y * 2.6), band * 0.36));
+			float froth = 1.0 - smoothstep(0.0, 0.14 + 0.95 * slap * n(vec2(wp.z * 0.8, TIME * 0.5)), off);
+			white = max(white, 0.80 * lace(wp.xz * 2.2, froth * 0.70));
 		}
 	}
-	// Here and there a wave tips over.
+	// Here and there a wave tips over, out where the boat gives it no lee.
 	float crest = smoothstep(0.80, 0.90, n(wp.xz * vec2(0.13, 0.17) - run_to * TIME * 0.42)) * smoothstep(0.10, 0.24, dot(sea.xy, -run_to) + 0.05 * heave);
-	white = max(white, crest * 0.55 * lace(wp.xz * 1.6, 0.62) * wave_strength);
-	// A thin line where the water meets anything.
-	float band = (1.0 - smoothstep(0.01, 0.16, thick)) * smoothstep(0.35, 0.7, n(wp.xz * 5.0 + TIME * 0.4));
-	white = clamp(max(white, band * shore_foam), 0.0, 0.92);
+	white = max(white, crest * 0.50 * smoothstep(14.0, 34.0, eye_distance) * lace(wp.xz * 2.4, 0.56) * wave_strength);
+	// Where the water meets a hull, a rock or a buoy: it slaps up in a narrow
+	// broken line, and washes off it in lace as far as the last wave threw it.
+	if (thick < 2.4) {
+		float slap = n(wp.xz * 0.9 + vec2(TIME * 0.31, -TIME * 0.23));
+		float line = (1.0 - smoothstep(0.03, 0.12 + 0.36 * slap, thick)) * smoothstep(0.30, 0.62, n(wp.xz * 6.0 + TIME * 0.4));
+		float wash = (1.0 - smoothstep(0.0, 0.6 + 2.2 * slap * slap, thick)) * smoothstep(0.20, 0.6, slap);
+		white = max(white, shore_foam * max(1.25 * line, 1.25 * lace(wp.xz * 1.9, wash * 0.62)));
+	}
+	white = clamp(white, 0.0, 0.92);
 	color = mix(color, vec3(0.80, 0.83, 0.84) * scene_light, white);
 
 	ALBEDO = vec3(0.0);

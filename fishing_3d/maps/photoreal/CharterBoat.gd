@@ -18,6 +18,8 @@ const CORNER := .16
 ## The bulwark's thickness, and the rail's height over it.
 const WALL := .11
 const RAIL := .30
+## How far outboard of the rail a rod holder's tube is clamped, middle to middle.
+const OFF_RAIL := .046
 ## The wheelhouse: half its width, its aft and fore ends, its height.
 const HOUSE_X := 1.45
 const HOUSE_AFT := 4.6
@@ -66,8 +68,6 @@ static func finishes(world) -> Dictionary:
 		var m := ShaderMaterial.new()
 		m.shader = load('res://maps/photoreal/BoatSkin.gdshader')
 		m.set_shader_parameter('paint', Color(hex))
-		m.set_shader_parameter('scuffs', load('res://assets/materials/boat_gelcoat_diff.webp'))
-		m.set_shader_parameter('scuff_relief', load('res://assets/materials/boat_gelcoat_nor.webp'))
 		m.set_shader_parameter('floor_y', DECK)
 		m.set_shader_parameter('mirror_level', 0.0)
 		for k in more: m.set_shader_parameter(k, more[k])
@@ -83,13 +83,14 @@ static func finishes(world) -> Dictionary:
 	var glass := ShaderMaterial.new()
 	glass.shader = load('res://maps/photoreal/BoatGlass.gdshader')
 	return {
-		'hull': skin.call('c6c7c0', {'hull': 1.0, 'runs': .75, 'rust': .30, 'dirt': .55, 'gloss': .30}),
-		'white': skin.call('c2c3bb', {'runs': 1.0, 'rust': .38, 'dirt': 1.0}),
+		'hull': skin.call('c6c7c0', {'hull': 1.0, 'runs': .75, 'rust': .45, 'dirt': .55, 'gloss': .30, 'drips': 1.0}),
+		'white': skin.call('c2c3bb', {'runs': 1.0, 'rust': .5, 'dirt': .8, 'drips': 2.0}),
+		'bulwark': skin.call('bfc0b8', {'runs': .9, 'rust': .8, 'dirt': .75, 'gloss': .40, 'drips': 1.0, 'inside': 1.0}),
 		'inner': skin.call('b9b6a8', {'runs': .1, 'rust': 0.0, 'dirt': .5}),
 		'trim': skin.call('2f5b8c', {'runs': .5, 'rust': .12, 'gloss': .38}),
 		'cap': skin.call('b9bab3', {'runs': .2, 'rust': .2, 'dirt': .8, 'gloss': .44}),
 		'deck': deck,
-		'steel': skin.call('a9aeb1', {'metal': .92, 'gloss': .22, 'runs': .1, 'rust': .32, 'dirt': .2}),
+		'steel': skin.call('a9aeb1', {'metal': .92, 'gloss': .34, 'runs': .1, 'rust': .32, 'dirt': .2}),
 		'alloy': skin.call('8d9294', {'metal': .75, 'gloss': .48, 'runs': .3, 'rust': .2}),
 		'rubber': skin.call('17181a', {'gloss': .82, 'runs': .35, 'rust': 0.0, 'dirt': .3}),
 		'plastic': skin.call('24272a', {'gloss': .5, 'runs': .3, 'rust': 0.0}),
@@ -106,10 +107,13 @@ static func finishes(world) -> Dictionary:
 
 static func _bulb() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(.80, .86, .86, .17)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.roughness = .06
-	m.metallic_specular = .8
+	# Hard glass gone milky with salt and heat.
+	m.albedo_color = Color(.62, .66, .65, .72)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+	m.roughness = .22
+	m.metallic_specular = .6
+	m.rim_enabled = true
+	m.rim = .35
 	m.emission_enabled = true
 	m.emission = Color('dff0ff')
 	m.emission_energy_multiplier = 0.0
@@ -378,11 +382,19 @@ func _hull(full: bool) -> void:
 	sheet(to('hull'), rows, func(p: Vector3) -> Vector3: return Vector3(p.x, minf(p.y, 0.0), p.z - clampf(p.z, -5.5, 6.5)), tints)
 	# Inside the bulwark, coved into the deck.
 	var inside := []
-	for q: Array in [[WALL, 0.0], [WALL + .004, .25], [WALL + .008, .60], [WALL + .012, 1.0], [WALL + .030, 1.035], [WALL + .075, 1.05]]:
+	var inside_tints := []
+	var falls := []
+	for k in 9: falls.append([WALL + .012 * k / 8.0, k / 8.0])
+	for q: Array in falls + [[WALL + .030, 1.035], [WALL + .075, 1.05]]:
 		var row := PackedVector3Array()
-		for r: Array in rim(q[0], steps, minf(q[1], 1.0)): row.append(r[0] + Vector3.DOWN * maxf(q[1] - 1.0, 0.0) * .9)
+		var tint := []
+		for r: Array in rim(q[0], steps, minf(q[1], 1.0)):
+			row.append(r[0] + Vector3.DOWN * maxf(q[1] - 1.0, 0.0) * .9)
+			tint.append(_under_cap(row[-1], r[2]))
 		inside.append(row)
-	sheet(to('white'), inside, func(p: Vector3) -> Vector3: return Vector3(-p.x, .25, clampf(p.z, -5.5, 6.5) - p.z))
+		inside_tints.append(tint)
+	sheet(to('bulwark'), inside, func(p: Vector3) -> Vector3: return Vector3(-p.x, .25, clampf(p.z, -5.5, 6.5) - p.z), inside_tints)
+	if full: _frames(steps)
 	# The breasthook: where the two sides meet inside the stem.
 	var post := []
 	for k in 7:
@@ -391,7 +403,7 @@ func _hull(full: bool) -> void:
 		while t > .7 and side(t, girth(t, low * (sheer(t) - DECK - .02))).x < WALL + .035: t -= .002
 		var p := side(t, girth(t, low * (sheer(t) - DECK - .02)))
 		post.append(Vector3(0, p.y, p.z - .02))
-	rod('white', post, .055, 14)
+	rod('bulwark', post, .055, 14)
 	# The capping, and the rubbing strake below the band.
 	sweep(to('cap'), rim(WALL * .5, steps), oval(Vector2(.098, .030), 14, .55))
 	var strake := []
@@ -431,10 +443,55 @@ func _hull(full: bool) -> void:
 			for face in 2:
 				var x: float = (p.x if face == 0 else side(t, girth(t, sheer(t) - DECK - .075)).x - WALL - .014) * s
 				var turn := Basis(Vector3.BACK, -PI * .5 * s * (1.0 if face == 0 else -1.0))
-				var flat := turn.scaled(Vector3(1, 1, 1))
+				# Inside it is a freeing port, a long slot at the deck's edge.
+				var flat := turn * Basis.from_scale(Vector3(1, 1, 1) if face == 0 else Vector3(1.05, 1.6, 2.7))
 				var at := Vector3(x, DECK + (.035 if face == 0 else .075), z)
 				turned('plastic', at, [Vector2(.0, .003), Vector2(.034, .003)], 18, flat)
 				turned('alloy', at, [Vector2(.034, .000), Vector2(.035, .006), Vector2(.044, .007), Vector2(.048, .000)], 18, flat)
+
+
+## Metres under the capping, as BoatSkin's `drips` reads them.
+static func _under_cap(p: Vector3, t: float) -> Color:
+	return Color(clampf((sheer(t) - p.y) / 2.5, 0.0, 1.0), 1, 1)
+
+
+## What stiffens the bulwark: a stringer moulded in under the capping, and
+## frames glassed over from there to the deck, a stride or so apart.
+func _frames(steps: int) -> void:
+	var beamed := []
+	for r: Array in rim(WALL + .014, steps, .17): beamed.append(r)
+	sweep(to('bulwark'), beamed, oval(Vector2(.026, .034), 12, .6))
+	var levels := []
+	for k in 9: levels.append(rim(WALL + .012 * k / 8.0, steps, maxf(k / 8.0, .05)))
+	# How far along the rim each point of it stands.
+	var run := PackedFloat32Array([0.0])
+	for i in range(1, levels[0].size()): run.append(run[-1] + (levels[0][i][0] as Vector3).distance_to(levels[0][i - 1][0]))
+	const FACE := [Vector2(-.070, -.004), Vector2(-.056, .004), Vector2(-.045, .018), Vector2(-.037, .031), Vector2(-.022, .038), Vector2(.022, .038), Vector2(.037, .031), Vector2(.045, .018), Vector2(.056, .004), Vector2(.070, -.004)]
+	var due := 1.05
+	var i := 0
+	while due < run[-1] - 1.0:
+		while run[i + 1] < due: i += 1
+		var f := (due - run[i]) / maxf(run[i + 1] - run[i], .0001)
+		due += 1.18
+		var rows := []
+		var tints := []
+		for k in levels.size():
+			var a: Array = levels[k][i]
+			var b: Array = levels[k][i + 1]
+			var at: Vector3 = (a[0] as Vector3).lerp(b[0], f)
+			var out: Vector3 = (a[1] as Vector3).lerp(b[1], f).normalized()
+			var side_way := Vector3(-out.z, 0, out.x)
+			var row := PackedVector3Array()
+			var tint := []
+			# It spreads where it lands on the deck.
+			var foot := 1.0 + .5 * smoothstep(.80, 1.0, k / 8.0)
+			for q: Vector2 in FACE:
+				row.append(at + side_way * q.x * foot - out * q.y * foot)
+				tint.append(_under_cap(at, lerpf(a[2], b[2], f)))
+			rows.append(row)
+			tints.append(tint)
+		var inward: Vector3 = -(levels[4][i][1] as Vector3)
+		sheet(to('bulwark'), rows, func(_p: Vector3) -> Vector3: return inward, tints)
 
 
 func _rails(full: bool) -> void:
@@ -445,7 +502,7 @@ func _rails(full: bool) -> void:
 		if q[2] > .965: continue
 		top.append(q[0] + Vector3.UP * RAIL)
 		keep.append(q)
-	Mesher.rod(to('steel'), top, .019, 12 if full else 6)
+	Mesher.rod(to('steel'), top, .019, 22 if full else 6)
 	# It is closed round the stem by a pulpit.
 	var a: Vector3 = top[0]
 	var nose := bent([a, Vector3(a.x * .45, a.y + .06, BOW + .02), Vector3(0, a.y + .08, BOW - .16), Vector3(-a.x * .45, a.y + .06, BOW + .02), Vector3(-a.x, a.y, a.z)], .05)
@@ -611,7 +668,7 @@ func _roof(full: bool) -> void:
 	rod('white', [Vector3(0, y + 1.50, 2.70), Vector3(0, y + 2.45, 2.62)], .026, 14)
 	rod('white', [Vector3(-.78, y + 1.42, 2.70), Vector3(.78, y + 1.42, 2.70)], .020, 12)
 	box('white', Vector3(0, y + .92, 2.55), Vector3(.50, .03, .56), .010)
-	turned('pale', Vector3(0, y + .935, 2.50), [Vector2(.14, 0), Vector2(.15, .03), Vector2(.30, .05), Vector2(.31, .09), Vector2(.305, .17), Vector2(.24, .215), Vector2(.10, .235), Vector2(.0, .238)], 40)
+	turned('pale', Vector3(0, y + .935, 2.50), [Vector2(.14, 0), Vector2(.15, .03), Vector2(.30, .05), Vector2(.31, .09), Vector2(.310, .14), Vector2(.303, .165), Vector2(.288, .187), Vector2(.262, .206), Vector2(.225, .221), Vector2(.175, .231), Vector2(.115, .237), Vector2(.055, .240), Vector2(.0, .241)], 56)
 	turned('plastic', Vector3(0, y + 2.45, 2.62), [Vector2(.040, 0), Vector2(.040, .02), Vector2(.032, .025), Vector2(.032, .095), Vector2(.040, .10), Vector2(.036, .12), Vector2(.0, .125)], 18)
 	for q: Array in [[-.70, 2.70, 2.35, .06], [.70, 2.70, 2.9, -.04], [-1.18, 4.2, 2.6, .05], [1.12, 3.9, 1.9, -.03]]:
 		var foot := Vector3(q[0], y + (1.42 if absf(q[0]) == .70 else 0.0), q[1])
@@ -634,13 +691,27 @@ func _roof(full: bool) -> void:
 	for s: float in [-1.0, 1.0]:
 		var bar := Vector3(1.70 * s, y + .30, 0)
 		rod('steel', [bar + Vector3(0, 0, .55), bar + Vector3(0, 0, 4.75)], .017, 10)
-		for z: float in [.9, 2.7, 4.5]: rod('steel', [Vector3(1.40 * s, y + .22, z), bar + Vector3(0, 0, z)], .013, 8)
+		for z: float in [.9, 2.7, 4.5]:
+			# Each bracket: an arm off the roof rail and a strut up from the eave.
+			rod('steel', [Vector3(1.40 * s, y + .22, z), bar + Vector3(0, 0, z)], .015, 8)
+			rod('steel', [Vector3(1.47 * s, y - .02, z), bar + Vector3(0, -.01, z)], .015, 8)
+			box('steel', Vector3(1.47 * s, y - .008, z), Vector3(.075, .010, .075), .003)
 		for k in 7:
 			var z := .80 + k * .625
 			var at := bar + Vector3(0, -.02, z)
-			turned('pale', at + Vector3(0, -.085, 0), [Vector2(.024, 0), Vector2(.026, .03), Vector2(.020, .06), Vector2(.012, .075), Vector2(.012, .09)], 14)
-			turned('bulb', at + Vector3(0, -.275, 0), [Vector2(.0, 0), Vector2(.022, .003), Vector2(.042, .018), Vector2(.050, .045), Vector2(.050, .11), Vector2(.040, .15), Vector2(.024, .175), Vector2(.022, .195)], 18)
-			if full: turned('steel', at + Vector3(0, -.225, 0), [Vector2(.010, 0), Vector2(.013, .02), Vector2(.013, .075), Vector2(.005, .09), Vector2(.005, .15)], 8)
+			# A clamp on the bar, the porcelain socket, the lamp and its burner.
+			box('steel', at + Vector3(0, .018, 0), Vector3(.052, .056, .040), .006)
+			turned('pale', at + Vector3(0, -.118, 0), [Vector2(.0, 0), Vector2(.030, .0), Vector2(.036, .012), Vector2(.036, .050), Vector2(.029, .078), Vector2(.024, .106), Vector2(.0, .110)], 16)
+			turned('bulb', at + Vector3(0, -.330, 0), [Vector2(.0, 0), Vector2(.025, .003), Vector2(.048, .020), Vector2(.058, .052), Vector2(.058, .125), Vector2(.046, .170), Vector2(.028, .196), Vector2(.026, .218)], 18)
+			if full:
+				turned('steel', at + Vector3(0, -.275, 0), [Vector2(.010, 0), Vector2(.015, .02), Vector2(.015, .085), Vector2(.005, .10), Vector2(.005, .16)], 8)
+				# Its lead comes out of the socket and joins the loom on the bar.
+				var from := at + Vector3(-.030 * s, -.060, 0)
+				rod('plastic', Array(bent([from, from + Vector3(-.045 * s, -.012, .03), from + Vector3(-.050 * s, .035, .08), at + Vector3(-.022 * s, .012, .13)], .03)), .0065, 6)
+		if full:
+			var loom := []
+			for k in 27: loom.append(bar + Vector3(-.020 * s, -.012 - (.030 * absf(sin(k * PI / 3.0)) if k > 0 and k < 26 else 0.0), .62 + k * .155))
+			rod('plastic', Array(bent(loom, .06)), .011, 7)
 	if full:
 		# Cable from the lamps down the mast, clipped to the roof.
 		for s: float in [-1.0, 1.0]: rod('plastic', Array(bent([Vector3(1.70 * s, y + .31, 2.7), Vector3(1.35 * s, y + .20, 2.72), Vector3(1.0 * s, y + .015, 2.80), Vector3(.5 * s, y + .015, 2.86), Vector3(.30 * s, y + .05, 2.93)], .04)), .009, 6)
@@ -649,13 +720,26 @@ func _roof(full: bool) -> void:
 # --- On deck ---------------------------------------------------------------------
 
 func _deck_gear() -> void:
-	# Rod holders clamped to the rail, leaning out: four along the stern and
-	# three down each quarter.
+	# Rod holders, leaning out: four along the stern and three down each
+	# quarter. Each stands in a socket bolted to the capping and is clamped to
+	# the rail where it passes it.
 	for h: Transform3D in holders():
-		turned('steel', h.origin, [Vector2(.0205, -.20), Vector2(.0215, -.20), Vector2(.0215, .125), Vector2(.026, .135), Vector2(.0275, .145), Vector2(.025, .152), Vector2(.0195, .148), Vector2(.0195, -.19)], 22, h.basis)
+		var foot := -(RAIL - .040) / h.basis.y.y
+		turned('steel', h.origin, [Vector2(.0205, foot), Vector2(.0215, foot), Vector2(.0215, .125), Vector2(.026, .135), Vector2(.0275, .145), Vector2(.025, .152), Vector2(.0195, .148), Vector2(.0195, foot + .01)], 22, h.basis)
 		turned('rubber', h.origin, [Vector2(.024, .128), Vector2(.030, .135), Vector2(.031, .150), Vector2(.022, .158)], 20, h.basis)
-		box('steel', h.origin - h.basis.y * .0 + h.basis.z * .024, Vector3(.052, .050, .030), .006, h.basis)
-		for k: float in [-1.0, 1.0]: turned('alloy', h.origin + h.basis * Vector3(.017 * k, 0, .040), [Vector2(.007, 0), Vector2(.007, .006), Vector2(.0, .008)], 6, h.basis * Basis(Vector3.RIGHT, PI * .5))
+		# The socket: a sleeve round the tube's foot on a plate with four bolts.
+		var stand := h.origin + h.basis.y * foot
+		var level := Basis(Vector3(h.basis.z.x, 0, h.basis.z.z).normalized().cross(Vector3.UP) * -1.0, Vector3.UP, Vector3(h.basis.z.x, 0, h.basis.z.z).normalized())
+		turned('steel', stand, [Vector2(.0220, -.012), Vector2(.0275, -.012), Vector2(.0265, .040), Vector2(.0245, .045), Vector2(.0215, .045)], 22, h.basis)
+		box('steel', Vector3(stand.x, stand.y - .007, stand.z), Vector3(.105, .009, .078), .0035, level)
+		for bx: float in [-1.0, 1.0]:
+			for bz: float in [-1.0, 1.0]: turned('alloy', stand + level * Vector3(.040 * bx, -.003, .027 * bz), [Vector2(.0065, 0), Vector2(.0065, .005), Vector2(.0, .007)], 6)
+		# The clamp: a collar on the tube, a collar on the rail, a block between.
+		turned('alloy', h.origin, [Vector2(.0215, -.022), Vector2(.0275, -.022), Vector2(.0285, -.016), Vector2(.0285, .016), Vector2(.0275, .022), Vector2(.0215, .022)], 22, h.basis)
+		var rail := h.origin + level.z * OFF_RAIL
+		turned('alloy', rail, [Vector2(.0190, -.026), Vector2(.0245, -.026), Vector2(.0255, -.020), Vector2(.0255, .020), Vector2(.0245, .026), Vector2(.0190, .026)], 20, Basis(level.y, level.x, -level.z))
+		box('alloy', h.origin + level.z * OFF_RAIL * .5, Vector3(.030, .034, .030), .005, level)
+		for k: float in [-1.0, 1.0]: turned('steel', rail + level * Vector3(.013 * k, 0, .022), [Vector2(.0065, 0), Vector2(.0065, .008), Vector2(.0, .010)], 6, level * Basis(Vector3.RIGHT, PI * .5))
 	# Cleats on the cap.
 	for q: Array in [[6.75, -1], [6.75, 1], [-3.9, -1], [-3.9, 1]]:
 		var t := along(q[0])
@@ -671,9 +755,20 @@ func _deck_gear() -> void:
 			var pull := []
 			for k in 15: pull.append(Vector3(x + cos(k * TAU / 13.0) * .032, DECK + .066, z - .40 + sin(k * TAU / 13.0) * .032))
 			rod('steel', pull, .0045, 6)
-	# The lid of the stern's own hold, flush in the deck.
-	box('alloy', Vector3(-.25, DECK - .009, 5.55), Vector3(.74, .022, .62), .005)
-	for x: float in [-.52, .02]: turned('steel', Vector3(x, DECK + .001, 5.32), [Vector2(.030, 0), Vector2(.028, .003), Vector2(.018, .003), Vector2(.0, .001)], 16)
+	# The stern's own hold: a coaming let into the deck, a rubber seal, and a
+	# lid as thick as a hand, hinged aft, with two sunk ring pulls.
+	var hold := Vector3(-.25, DECK, 5.55)
+	for q: Array in [[Vector3(0, .008, .335), Vector3(.84, .044, .060)], [Vector3(0, .008, -.335), Vector3(.84, .044, .060)], [Vector3(.390, .008, 0), Vector3(.060, .044, .62)], [Vector3(-.390, .008, 0), Vector3(.060, .044, .62)]]: box('cap', hold + q[0], q[1], .010)
+	box('rubber', hold + Vector3(0, .002, 0), Vector3(.74, .040, .63), .004)
+	box('pale', hold + Vector3(0, .020, 0), Vector3(.700, .052, .590), .012)
+	box('pale', hold + Vector3(0, .046, 0), Vector3(.560, .010, .440), .004)
+	for x: float in [-.23, .23]:
+		for z: float in [.262, .335]: box('steel', hold + Vector3(x, .046 if z < .3 else .031, z), Vector3(.085, .006, .052), .002)
+		rod('steel', [hold + Vector3(x - .042, .049, .299), hold + Vector3(x + .042, .049, .299)], .0075, 10)
+		turned('plastic', hold + Vector3(x, .0465, -.232), [Vector2(.040, 0), Vector2(.038, .003), Vector2(.030, .003), Vector2(.0, .0005)], 20)
+		var pull := []
+		for k in 18: pull.append(hold + Vector3(x + cos(k * TAU / 16.0) * .025, .051, -.232 + sin(k * TAU / 16.0) * .025))
+		rod('steel', pull, .0042, 6)
 	# The ice box, moulded, with a dished lid, latches, rope handles and a bung.
 	var ice := Vector3(-1.50, DECK, 6.40)
 	box('blue', ice + Vector3(0, .195, 0), Vector3(.70, .37, .43), .035)
@@ -695,7 +790,9 @@ func _deck_gear() -> void:
 	rod('steel', bail, .0032, 6)
 	# Mooring line flaked down in the quarter, its end made fast.
 	_coil('rope', Vector3(1.80, DECK + .012, 6.92), .15, 6, .0105, [Vector3(1.98, DECK + .20, 6.98), Vector3(2.12, DECK + .60, 6.92), Vector3(2.235, DECK + .80, 6.80), Vector3(2.245, DECK + .80, 6.68), Vector3(2.215, DECK + .79, 6.76), Vector3(2.25, DECK + .79, 6.86)])
-	_coil('line', Vector3(-.72, DECK + .014, -4.75), .22, 5, .013, [Vector3(-.40, DECK + .05, -4.95), Vector3(-.12, DECK + .16, -5.20)])
+	_coil('line', Vector3(-.72, DECK + .014, -4.75), .22, 5, .013, [Vector3(-.46, DECK + .030, -4.93), Vector3(-.34, DECK + .014, -4.98), Vector3(-.12, DECK + .013, -4.93), Vector3(.10, DECK + .013, -4.80), Vector3(.24, DECK + .013, -4.84), Vector3(.33, DECK + .013, -4.98)])
+	# Its end is whipped, and lies where it was dropped.
+	rod('rope', [Vector3(.312, DECK + .013, -4.952), Vector3(.332, DECK + .013, -4.984)], .0148, 12)
 	# The windlass and bitts forward, and the anchor line over the stem roller.
 	var bitt := Vector3(0, DECK, -5.45)
 	box('steel', bitt + Vector3(0, .02, 0), Vector3(.62, .03, .34), .008)
@@ -705,7 +802,12 @@ func _deck_gear() -> void:
 	var wraps := []
 	for k in 24 * 6: wraps.append(bitt + Vector3(-.10 + .20 * k / 144.0, .34 + cos(k * TAU / 24.0) * .078, sin(k * TAU / 24.0) * .078))
 	var over := sheer(.985) + .09
-	wraps.append_array([bitt + Vector3(.06, .47, -.30), Vector3(.02, over - .16, -7.2), Vector3(0, over + .015, BOW - .06), Vector3(0, over - .10, BOW - .16), Vector3(0, over - 1.0, BOW - .82), Vector3(0, .9, BOW - 1.75), Vector3(0, 0.0, BOW - 2.75), Vector3(0, -1.6, BOW - 5.0)])
+	# Slack between the drum and the roller, it hangs in its own curve.
+	var drum := bitt + Vector3(.10, .30, -.085)
+	for k in range(1, 12):
+		var u := k / 12.0
+		wraps.append(drum.lerp(Vector3(0, over + .015, BOW - .06), u) + Vector3(.05 * sin(u * PI), -.92 * u * (1.0 - u), 0))
+	wraps.append_array([Vector3(0, over + .015, BOW - .06), Vector3(0, over - .10, BOW - .16), Vector3(0, over - 1.0, BOW - .82), Vector3(0, .9, BOW - 1.75), Vector3(0, 0.0, BOW - 2.75), Vector3(0, -1.6, BOW - 5.0)])
 	rod('rope', Array(bent(wraps, .045)), .014, 12)
 	for s: float in [-1.0, 1.0]: box('steel', Vector3(.055 * s, over - .02, BOW + .06), Vector3(.012, .13, .34), .004)
 	turned('steel', Vector3(-.05, over - .02, BOW - .06), [Vector2(.036, 0), Vector2(.024, .03), Vector2(.022, .05), Vector2(.024, .07), Vector2(.036, .10)], 18, Basis(Vector3.BACK, -PI * .5))
@@ -715,10 +817,10 @@ func _deck_gear() -> void:
 static func holders() -> Array:
 	var out := []
 	var y := DECK + .72 + RAIL
-	for x: float in [-1.78, -1.12, 1.18, 1.80]: out.append(Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -.46), Vector3(x, y, STERN - WALL * .5 + .040)))
+	for x: float in [-1.78, -1.12, 1.18, 1.80]: out.append(Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -.30), Vector3(x, y, STERN - WALL * .5 + OFF_RAIL)))
 	for s: float in [-1.0, 1.0]:
 		for z: float in [6.1, 5.2, -.6]:
-			out.append(Transform3D(Basis(Vector3.UP, -PI * .5 * s) * Basis(Vector3.RIGHT, -.50), Vector3((beam(along(z)) - WALL * .5 + .040) * s, sheer(along(z)) + RAIL, z)))
+			out.append(Transform3D(Basis(Vector3.UP, -PI * .5 * s) * Basis(Vector3.RIGHT, -.30), Vector3((beam(along(z)) - WALL * .5 + OFF_RAIL) * s, sheer(along(z)) + RAIL, z)))
 	return out
 
 
