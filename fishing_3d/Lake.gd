@@ -1645,6 +1645,10 @@ func _physics_process(dt):
 			sanbit.advance_sanbit_weather(dt,weather_epoch)
 	if f.phase=='idle' and f.purse!=null: _mind_purse()
 	ring_time+=dt
+	# Where a hooked fish draws the line about, the water is never still.
+	if f.phase in ['fight','land'] and last==f.phase and ring_time>(.55 if f.phase=='fight' else 1.1):
+		ring_at=f.bob
+		ring_time=0.0
 	if (last=='flight' and f.phase=='wait') or (last=='wait' and f.phase=='bite') or (last=='fight' and f.phase=='idle'):
 		ring_at=f.bob
 		ring_time=0.0
@@ -1786,7 +1790,7 @@ func _throw_water(at: Vector3, last: String) -> void:
 ## A lure on the surface: a spit of water at each tap, a trail behind a fast one.
 func _lure_breaks(how: float) -> void:
 	var at:=Vector3(f.bob.x,w.swell_at(f.bob.x,f.bob.z),f.bob.z)
-	w.splash_burst(at,.05+.13*how,.10+.22*how)
+	w.splash_burst(at,.03+.15*how,.05+.27*how)
 	if how<.5: return
 	ring_at=f.bob
 	ring_time=0.0

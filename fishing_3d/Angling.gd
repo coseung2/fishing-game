@@ -1251,7 +1251,7 @@ const NET_SHARE:=.3
 const LIFT_S:=.9
 const HAND_S:=.55
 const NET_S:=.62
-const NET_UP_S:=.75
+const NET_UP_S:=1.0
 ## With the rod alone a heavy fish parts the leader in about this long (s).
 const SNAP_S:=1.3
 ## How far off the bank it can still be lifted or netted from (m).

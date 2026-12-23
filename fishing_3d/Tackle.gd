@@ -297,7 +297,8 @@ func update_gear(f, dt := 0.0):
 	_on_crank=move_toward(_on_crank,0.0 if f.phase in ['charge','flight'] or _reaching>0.0 or _look!=null and _look.visible else 1.0,dt*(5.0 if f.phase=='charge' else 2.6))
 	if hands!=null:
 		hands.pose(_arm_back,_arm_out,_on_crank,reel.turns)
-		if _reaching>0.0: hands.reach(_reach_to,_reaching)
+		if _reaching>0.0: hands.reach(_reach_to,_reaching,_reach_axis,_reach_thick)
+		else: hands.let_go()
 	_show_hook(f)
 	var cursor=Vector3(0,0,.09)
 	# Map the native blank's pitch changes onto the twelve visible sections.
@@ -351,6 +352,7 @@ func update_gear(f, dt := 0.0):
 		else: connect_hanging_line(out,surface)
 	elif line.mesh==cast_line:
 		line.mesh=straight_line
+	if not bob.visible and _look_hand.is_finite(): connect_line(_look_hand)
 # Only the tiny line on the rod; the existing free span/physical tip are
 # unchanged. Camera movement and the whole-rod swing inherit the parent
 # transform, so straight charge/rest frames never rebuild these vertices.
@@ -456,21 +458,31 @@ func _connect_cast_line(end: Vector3, heading: Vector3, travel: float, power: fl
 ## The left hand's errand away from the crank: to the net, or out for a fish.
 var _reach_to:=Vector3.ZERO
 var _reaching:=0.0
-func reach(to: Vector3, amount: float) -> void:
+var _reach_axis:=Vector3.UP
+var _reach_thick:=.019
+func reach(to: Vector3, amount: float, axis:=Vector3.UP, thick:=.019) -> void:
 	_reach_to=to
 	_reaching=amount
+	_reach_axis=axis
+	_reach_thick=clampf(thick,.012,.040)
 
 ## The hook brought to hand after an empty strike: with its bait, or bare.
 const HookRig:=preload('res://assets/HookRig.gd')
 const HookBait:=preload('res://assets/HookBait.gd')
 const Props:=preload('res://assets/Props.gd')
-const LOOK_AT:=Vector3(-.015,-.022,-.20)
+## Held up by the leader between the left hand's fingers, below them.
+const LOOK_AT:=Vector3(-.050,-.112,-.345)
+const LOOK_HAND:=Vector3(-.055,-.004,-.375)
+var _look_hand:=Vector3.INF
 var _look: Node3D
 var _look_of:=[]
 func _show_hook(f) -> void:
 	var on: bool=hands!=null and f is Node and f.phase=='retrieve' and f.timer>=f.in_s
 	if not on:
-		if _look!=null: _look.visible=false
+		if _look!=null and _look.visible:
+			_look.visible=false
+			_look_hand=Vector3.INF
+			reach(Vector3.ZERO,0.0)
 		return
 	var now:=[f.hook_size,'' if f.robbed else f._cast_bait]
 	if _look==null or _look_of!=now:
@@ -483,15 +495,21 @@ func _show_hook(f) -> void:
 		if now[1]!='': rig.add_child(HookBait.build(now[1],now[0],func(parent): return fish(parent,0,6.0)))
 		# Hung by its leader, the shank down.
 		rig.rotation.x=PI*.5
-		Props.bar(rig,[Vector3(0,0,.0004),Vector3(0,0,-.2),Vector3(0,0,-.5)],.00032,rig.get_meta('line'),6)
+		Props.bar(rig,[Vector3(0,0,.0004),Vector3(0,0,-.06),Vector3(0,0,-.125)],.00032,rig.get_meta('line'),6)
 		for part in _look.find_children('*','GeometryInstance3D',true,false):
 			part.layers=2
 			part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var t: float=f.timer-f.in_s
 	var come:=smoothstep(0.0,.22,t)*(1.0-smoothstep(f.LOOK_S-.18,f.LOOK_S,t))
 	_look.visible=true
-	_look.position=LOOK_AT+Vector3(.02,.16,-.12)*(1.0-come)
-	_look.rotation=Vector3(0,.7+.5*sin(t*2.1),.16*exp(-t*2.0)*sin(t*8.0))
+	var low:=Vector3(-.04,-.26,.02)*(1.0-come)
+	_look.position=LOOK_AT+low
+	_look.rotation=Vector3(0,.7+.5*sin(t*2.1),.10*exp(-t*2.0)*sin(t*8.0))
+	var eye: Node3D=rod.get_parent()
+	var held:=eye.to_global(LOOK_HAND+low)
+	reach(held,maxf(come,.02),eye.global_basis*Vector3(.25,1,-.1).normalized(),.012)
+	# The rest of the line runs back to the rod's tip.
+	_look_hand=held if come>.3 else Vector3.INF
 
 ## What the line holds; a bare dictionary standing in for Angling has none.
 static func _limit(f) -> float: return f.line_limit() if f is Object else 106.0
