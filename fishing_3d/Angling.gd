@@ -1264,7 +1264,9 @@ func _bank_from(world,player=null)->float:
 	if world==null: return BANK_M
 	var space=player.get_world_3d().direct_space_state if player is Node3D and player.is_inside_tree() else null
 	var way:Vector3=((target-start)*Vector3(1,0,1)).normalized()
-	var nearest:=clampf(start.y*IN_SIGHT,BANK_M,5.0)
+	# A fish hooked close in still has most of its way to come.
+	var out:=Vector2(target.x-start.x,target.z-start.z).length()
+	var nearest:=clampf(minf(start.y*IN_SIGHT,out*.6),BANK_M,5.0)
 	var far:=nearest
 	# How far the eye must look to see water past the edge of a jetty.
 	var seen:=0.0
