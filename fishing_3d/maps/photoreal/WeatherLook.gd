@@ -39,6 +39,7 @@ var _sky: ShaderMaterial
 var _photo: PanoramaSkyMaterial
 var _clear := state('day', 'clear')
 var _base := {}
+var _made_at := 'day'
 var _rain: MultiMeshInstance3D
 var _rain_mat: ShaderMaterial
 var _key := ''
@@ -77,7 +78,9 @@ func setup(place, environment: Environment) -> void:
 	_rain.custom_aabb = AABB(Vector3.ONE * -300.0, Vector3.ONE * 600.0)
 	_rain.visible = false
 	world.add_child(_rain)
-	goal = state('day', 'clear')
+	_made_at = str(world.look.get('air', {}).get('base_period', 'day'))
+	_clear = state(_made_at, 'clear', _made_at)
+	goal = _clear.duplicate()
 	now = goal.duplicate()
 
 
@@ -88,20 +91,36 @@ static func _light_of(painted: ShaderMaterial) -> float:
 	return clampf((c as Vector3).dot(Vector3(.3, .5, .2)) * 1.05, .25, .75) if c is Vector3 else .52
 
 
-## The place's own clear day, once it has finished with its light.
+## The place's own light, read when the first hour is heard: a place has to be
+## done with its sun, fog and fill by then.
 func _learn() -> void:
 	_base = {'sun': world.sun.light_energy, 'warm': world.sun.light_color, 'turn': world.sun.rotation_degrees, 'fog': env.fog_density,
 		'air': env.fog_light_color, 'haze_sky': env.fog_sky_affect, 'exposure': env.tonemap_exposure, 'bounce': env.ambient_light_energy, 'energy': _photo.energy_multiplier if _photo != null else 1.0,
 		'fill': env.ambient_light_color, 'gust': world.gust, 'deck': .60 if _photo != null else _light_of(_sky)}
 
 
-## The whole state for an hour and a weather.
-static func state(period: String, weather: String) -> Dictionary:
-	var h: Dictionary = HOURS.get(period, HOURS.day)
+## The whole state for an hour and a weather, as a change from the light the
+## place is built in: a clear day, or the hour its air names as "base_period"
+## (a place made at sunset is already in its evening light).
+static func state(period: String, weather: String, base_period := 'day') -> Dictionary:
+	var h: Dictionary = _since(HOURS.get(period, HOURS.day), HOURS.get(base_period, HOURS.day))
 	var s: Dictionary = SKIES.get(weather, SKIES.clear)
 	var out := {'sun': h.sun * s.sun, 'sky': h.sky * s.sky, 'warm': h.warm, 'tint': h.tint, 'glow': h.glow * s.glow, 'air': h.air, 'yaw': h.yaw,
 		'exposure': h.exposure, 'stars': h.stars * (1.0 - s.deck), 'fog': maxf(h.fog, 1.0) * s.fog if s.fog < 30.0 else s.fog * (1.0 + .08 * h.fog)}
 	for k in ['deck', 'haze_sky', 'wind', 'wet', 'rain']: out[k] = s[k]
+	return out
+
+
+## How much of the way back from its own hour a place goes: its spec is seldom
+## as deep in the evening as HOURS has it.
+const AWAY := .6
+static func _since(h: Dictionary, b: Dictionary) -> Dictionary:
+	if b == HOURS.day: return h
+	var out := h.duplicate()
+	for k in ['sun', 'sky', 'exposure', 'fog']: out[k] = pow(h[k] / b[k], AWAY)
+	for k in ['warm', 'tint', 'air']: out[k] = Color(pow(h[k].r / b[k].r, AWAY), pow(h[k].g / b[k].g, AWAY), pow(h[k].b / b[k].b, AWAY))
+	out.glow = Color(maxf(0.0, h.glow.r - b.glow.r), maxf(0.0, h.glow.g - b.glow.g), maxf(0.0, h.glow.b - b.glow.b))
+	out.yaw = h.yaw - b.yaw
 	return out
 
 
@@ -112,7 +131,7 @@ func want(period: String, weather: String) -> void:
 	if key == _key: return
 	var first := _key.is_empty()
 	_key = key
-	goal = state(period, weather)
+	goal = state(period, weather, _made_at)
 	if first:
 		_learn()
 		now = goal.duplicate()

@@ -37,7 +37,7 @@
     "corrugated_iron_02": "worn_corrugated_iron",
     "distressed_painted_planks": "weathered_plank_siding"
   },
-  "air": {
+  "air": { "base_period": "dusk",
     "vfog": 0.00025,
     "fill": 0.7,
     "haze": 0.28,
