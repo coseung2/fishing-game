@@ -211,7 +211,7 @@ func show_tab(tab: StringName) -> void:
 	_links.visible = tab == &"records"
 	_subheading.text = "낚시용품 / 실제 결제 없음" if goods else "저수지지기의 책상"
 	if shelf != null:
-		if goods: _subheading.text = "보관한 물고기가 점수가 돼요. 산 미끼는 산빛에서만 줄고, 바늘은 장비(U)에서 달아요"
+		if goods: _subheading.text = "보관한 물고기가 점수가 돼요. 사 온 미끼는 산빛에서만 줄고, 바늘은 장비(U)에서 달아요"
 		elif tab == &"requests": _subheading.text = "조건에 맞게 낚으면 저절로 끝나요"
 		_subheading.add_theme_color_override(&"font_color", MUTED)
 	for id in _tab_buttons:
