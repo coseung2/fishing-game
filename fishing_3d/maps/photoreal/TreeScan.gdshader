@@ -7,7 +7,7 @@ shader_type spatial;
 //   - the normals point out of the crown, so a tree is lit as one volume
 //     and no spray shows as a flat sheet;
 //   - every tree takes its own shade between the two tints.
-render_mode cull_disabled;
+render_mode cull_disabled, alpha_to_coverage;
 global uniform float rain_wet; // 0 dry, 1 soaked: WeatherLook.gd
 #include "res://maps/Wind.gdshaderinc"
 uniform sampler2D colour : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -80,8 +80,9 @@ void vertex() {
 }
 
 void fragment() {
-	// A little sharper than the renderer's own pick: leaves, not blots.
-	vec4 c = texture(colour, UV, -0.8);
+	// Colour a little sharper than the renderer's own pick, so that leaves are
+	// leaves and not blots; the cut a little softer, or a far wood crawls.
+	vec4 c = vec4(texture(colour, UV, -0.2).rgb, texture(colour, UV, 0.3).a);
 	vec3 base = c.rgb;
 	float open = COLOR.r;
 	// Cut-outs thin away in the far mips; give back what they lose.
@@ -92,6 +93,9 @@ void fragment() {
 	ALPHA = c.a * (1.0 + mip * 0.2);
 	if (pruned > 0.0) ALPHA *= smoothstep(-0.5, 0.35, lift + (COLOR.b - 0.5) * 1.6);
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
+	// The cut's own edge spread over the samples, or a far wood crawls.
+	ALPHA_ANTIALIASING_EDGE = 0.3;
+	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(colour, 0));
 	if (gaps > 0.0) {
 		// Trunks still draw their lines across the light.
 		ALPHA *= max(1.0 - smoothstep(1.0 - gaps - 0.03, 1.0 - gaps + 0.03, sky), 1.0 - smoothstep(0.03, 0.10, COLOR.g));

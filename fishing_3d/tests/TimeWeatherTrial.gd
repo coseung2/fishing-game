@@ -216,7 +216,11 @@ func lake_checks(folder: String) -> void:
 	var f = lake.f
 	check(f.bite_conditions == {"time": "day", "weather": "clear"}, "the rod starts with the day and clear weather: %s" % str(f.bite_conditions))
 	check(lake.conditions_text() == "오전 9:00  낮  맑음", "the HUD line: %s" % lake.conditions_text())
+	# Without the reservoir's schools and its tastes for bait (BaitsTrial).
+	var laid: Array = f.schools.stations
+	f.schools.stations = []
 	check(f._species_pool("worm") == BiteModel.pool(BiteModel.odds(f.catalog, f.species_weights, "worm")), "the first cast draws exactly as before")
+	f.schools.stations = laid
 
 	lake.clock.set_minute(1049.0)
 	lake._later_notices.clear()
@@ -269,7 +273,7 @@ func lake_checks(folder: String) -> void:
 	check(lake.clock.period() == "dusk" and lake.clock.text() == "오후 5:50" and f.bite_conditions.time == "dusk", "a step later starts the outing in the evening: %s" % lake.conditions_text())
 	check(lake._later_notices.size() == 1 and lake._later_notices[0] == "다른 소식", "a step drops the news of a period: %s" % str(lake._later_notices))
 	var hour_text: String = lake.picker.hour.text
-	check(hour_text.begins_with("시간대 저녁") and hour_text.contains(lake.clock.text()) and hour_text.contains("위아래 키") and not lake.picker.earlier.disabled, "the picker shows the period and hour now: %s" % lake.picker.hour.text)
+	check(hour_text.begins_with("시간대 저녁") and hour_text.contains(lake.clock.text()) and hour_text.contains("[ ↑ ↓ ]") and not lake.picker.earlier.disabled, "the picker shows the period and hour now: %s" % lake.picker.hour.text)
 	check(lake.picker.earlier.custom_minimum_size.x >= 44.0 and lake.picker.earlier.custom_minimum_size.y >= 44.0, "the hour arrows are big enough to tap")
 	check(lake.picker.grow_vertical == Control.GROW_DIRECTION_BEGIN, "a long picker grows upward")
 	lake.choose_outing(1)

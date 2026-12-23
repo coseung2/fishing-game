@@ -6,6 +6,7 @@ extends SceneTree
 ## XDG_DATA_HOME=HOME/data): --headless --audio-driver Dummy --script tests/DirectFightTrial.gd
 
 const LAKE := preload("res://Lake.tscn")
+const Land := preload("res://tests/Land.gd")
 const STRAIGHT := 309 # Rainbow trout from the nine-species worm draw.
 const SIDE := 331
 const LEFT := MOUSE_BUTTON_LEFT
@@ -23,6 +24,7 @@ var fault := ""
 func _still_water() -> void:
 	lake.f._bite_traits = {}
 	lake.f.ground.clear()
+	lake.f.schools.stations.clear()
 
 
 func _need(ok: bool, label: String) -> bool:
@@ -100,6 +102,13 @@ func _connected() -> bool:
 		"physical tip / mouth / span mismatch")
 
 
+const HURRY := 6
+func _hurry(times: int) -> void:
+	Engine.physics_ticks_per_second = 60 * times
+	Engine.time_scale = times
+	Engine.max_physics_steps_per_frame = 8 * times
+
+
 func _ticks(n: int) -> void:
 	for _i in n:
 		await physics_frame
@@ -129,7 +138,9 @@ func _cast(roll: int, after_shop := false) -> bool:
 	await _ticks(39)
 	var start: Vector3 = lake.p.position
 	_key(KEY_W, true, true)
+	_hurry(HURRY)
 	await _ticks(238)
+	_hurry(1)
 	_key(KEY_W, false, true)
 	await _ticks(18)
 	var end: Vector3 = lake.p.position
@@ -139,24 +150,25 @@ func _cast(roll: int, after_shop := false) -> bool:
 		return false
 	_tap(KEY_V)
 	_still_water()
+	lake.f.hook_size = 5
 	seed(roll)
 	_button(LEFT, true)
-	await _ticks(18)
-	if not _need(lake.f.phase == "charge" and is_equal_approx(lake.f.timer, 0.30), "18 real charge ticks"):
+	await _ticks(52)
+	if not _need(lake.f.phase == "charge" and is_equal_approx(lake.f.timer, 52.0 / 60.0), "52 real charge ticks"):
 		return false
 	_button(LEFT, false)
-	if not _need(lake.f.phase == "flight" and absf(lake.f.target.z - 7.0367) < 0.07,
+	if not _need(lake.f.phase == "flight" and absf(lake.f.target.z - 6.885) < 0.07,
 			"unchanged legal cast outside pier"):
 		return false
-	if not (await _until("play", "wait", 66)):
+	if not (await _until("play", "wait", 126)):
 		return false
 	if after_shop:
 		# Same seed and nine-species catalog: worm draws 4, shrimp 8, minnow 7.
-		return _need(roll == STRAIGHT and lake.f.index == 7 and absf(lake.f.timer + 3.329294) < 0.001
+		return _need(roll == STRAIGHT and lake.f.index == 7 and absf(lake.f.timer + 7.005922) < 0.001
 			and not lake.f._managed_cast and lake.f._cast_loadout.line_strength == 102
-			and lake._shop_wallet == null and not lake._can_offer_catch_reward(), "ordinary line and uncoupled minnow draw")
+			and lake._shop_wallet == null and not lake._can_offer_catch_reward(), "ordinary line and uncoupled minnow draw, index %d timer %f" % [lake.f.index, lake.f.timer])
 	return _need(lake.f.index == (4 if roll == STRAIGHT else 1)
-		and absf(lake.f.timer + (3.329294 if roll == STRAIGHT else 4.694819)) < 0.001,
+		and absf(lake.f.timer + (7.005922 if roll == STRAIGHT else 8.889406)) < 0.001,
 		"unforced seeded draw and wait time")
 
 
@@ -164,8 +176,13 @@ func _hook(roll: int) -> bool:
 	if not (await _cast(roll)):
 		return false
 	_tap(KEY_V) # Close after splash. The same physical left strike can now reel.
-	if not (await _until("play", "bite", 305)):
+	if lake.f.story != null: lake.f.story.ends = lake.f.FloatBite.TAKE
+	lake.f.coming = 0.0
+	lake.f.timer = maxf(lake.f.timer, -0.02)
+	if not (await _until("play", "bite", 120)):
 		return false
+	lake.f.hook_size = 12 # After the draw: a leader made for these fish.
+	lake.f.timer = maxf(lake.f.timer, lake.f.strike_window().x + 0.01)
 	await _ticks(6)
 	_button(LEFT, true)
 	await _ticks(1)
@@ -304,13 +321,13 @@ func _resume(panel: String) -> bool:
 	if not _need(lake.screen == panel and lake.f.timer == frozen, "late releases stay paused"):
 		return false
 	if panel == "tank":
-		# The aquarium leaves to the pause screen; a separate click resumes.
+		# The aquarium leaves straight for the water, with nothing pressed.
 		_tap(KEY_ESCAPE)
-		await _ticks(1)
-		if not _need(lake.screen == "pause" and lake.f.timer == frozen, "aquarium exits to pause"):
+		if not _need(lake.screen == "play" and lake.f.timer == frozen, "aquarium exits to the water"):
 			return false
-	_button(LEFT, true)
-	_button(LEFT, false)
+	else:
+		_button(LEFT, true)
+		_button(LEFT, false)
 	await _ticks(4)
 	_key(KEY_S, false, true)
 	await _ticks(1)
@@ -330,40 +347,41 @@ func _hands(after_shop := false) -> bool:
 	await _ticks(5)
 	_key(KEY_D, false, true)
 	_tap(KEY_V)
-	if not _need(lake.f.phase == "wait" and not lake.p.zoom and side.x > 0.75 and side.x < 1.06
+	if not _need(lake.f.phase == "wait" and lake.p.zoom and side.x > 0.75 and side.x < 1.06
 			and _xz(side).distance_to(_xz(lake.p.position)) < 0.005 and lake.p.is_on_floor()
 			and _xz(lake.f.bob).distance_to(_xz(target)) < 0.001, "wait footwork stopped by actual rail"):
 		return false
-	_button(LEFT, true)
-	if not (await _until("play", "bite", 130)):
+	# Bite footwork: the float is left to the fish with no press held over it.
+	if lake.f.story != null: lake.f.story.ends = lake.f.FloatBite.TAKE
+	lake.f.coming = 0.0
+	lake.f.timer = maxf(lake.f.timer, -0.02)
+	if not (await _until("play", "bite", 120)):
 		return false
+	lake.f.hook_size = 12 # After the draw: a leader made for these fish.
 	var before := _xz(lake.p.position)
 	_key(KEY_W, true, true)
 	await _ticks(8)
 	_key(KEY_W, false, true)
-	_button(LEFT, false)
 	_button(RIGHT, false)
 	if not _need(lake.f.phase == "bite" and not lake.f.held and not lake.f.pulling
 			and _xz(lake.p.position).distance_to(before) > 0.07
-			and _xz(lake.f.bob).distance_to(_xz(target)) < 0.001,
-			"bite footwork with an anchored float, no pre-held strike"):
+			and _xz(lake.f.bob).distance_to(_xz(target)) < 1.5,
+			"bite footwork leaves the float to the fish, no pre-held strike"):
 		return false
 	var at_bite := _xz(lake.p.position)
-	_button(RIGHT, true)
+	lake.f.timer = maxf(lake.f.timer, lake.f.strike_window().x + 0.01)
+	_button(LEFT, true)
 	if after_shop:
 		_key(KEY_S, true, true)
+	_button(RIGHT, true)
 	await _ticks(18)
 	if after_shop:
 		_key(KEY_S, false, true)
 		if not _need(_xz(lake.p.position).y > at_bite.y + 0.16 and lake.f.line_delta > 0.01,
 				"post-shop backstep moves the rod under load"):
 			return false
-	if not _need(lake.f.phase == "fight" and not lake.p.zoom and lake.f.pulling
-			and not lake.f.held and lake.f.tech.lift > 0.65 and not lake.f.tech.winding, "fresh right strike"):
-		return false
-	_button(LEFT, true)
-	await _ticks(4)
-	if not _need(lake.f.held and lake.f.pulling and not lake.f.tech.winding, "lift wins chord"):
+	if not _need(lake.f.phase == "fight" and not lake.p.zoom and lake.f.held and lake.f.pulling
+			and lake.f.tech.winding and lake.f.tech.lift > 0.65, "fresh left strike and right lift together"):
 		return false
 	var raised: float = lake.gear.rod.rotation.x
 	_button(RIGHT, false)
@@ -386,11 +404,18 @@ func _hands(after_shop := false) -> bool:
 		if not (await _resume("tank" if code == KEY_T else "pause")):
 			return false
 	_button(LEFT, true)
-	if not (await _until("lift", "idle", 2400)):
-		return false
+	# Winding it all the way in is a long wait with nothing new pressed: the
+	# same 1/60 s steps, run faster than the clock.
+	_hurry(HURRY)
+	for _i in 6000:
+		await physics_frame
+		if lake.f.phase not in ["fight", "land"] or lake.screen != "play": break
+	_hurry(1)
 	_button(LEFT, false)
-	if not _need(lake.f.state.result == "caught" and lake.pending.get("id") == 4
-			and lake.landing.origin.z < 23.0, "assisted rod and reel land over open water"):
+	if lake.f.phase == "land":
+		Land.finish(lake.f, lake.p, lake.w)
+	if not _need(lake.screen == "lift" and lake.f.phase == "idle" and lake.pending.get("id") == 4
+			and lake.f.bank_at.z < 23.0, "assisted rod and reel land over open water"):
 		return false
 	if not (await _until("result", "idle", 240)):
 		return false
@@ -462,8 +487,18 @@ func _counter(path: String, refused: bool) -> bool:
 		return false
 	var shop: Node = lake.station_shop
 	_tap(KEY_B)
+	if not _need(lake.screen == "gear" and lake.f.chosen_bait() == "worm" and not lake.f.minnow_equipped,
+			"B opens the bait cell without changing bait"):
+		return false
+	_tap(KEY_B)
 	if refused:
 		_tap(KEY_N)
+		if not _need(lake.screen == "gear" and lake.f.chosen_bait() == "worm" and not lake.f.minnow_equipped,
+				"N opens the bait cell without changing bait"):
+			return false
+		_tap(KEY_N)
+	if not _need(lake.screen == "play" and lake.f.phase == "idle", "bait keys return to the water"):
+		return false
 	_tap(KEY_E)
 	if not _need(lake.screen == "shop" and lake._shop_wallet == null and not lake._can_offer_catch_reward()
 			and shop._shrimp_buy.disabled and shop._line_buy.disabled and shop._shrimp_equip.disabled,
@@ -473,33 +508,40 @@ func _counter(path: String, refused: bool) -> bool:
 		return _need(lake._protected_tackle_requested and lake._shop_owner.is_valid()
 			and lake.f.bait == 0 and not lake.f.minnow_equipped and shop._legacy_bait_display.is_empty()
 			and not shop._summary.text.begins_with("무료 "), "refused launcher must not display ordinary B/N")
-	if not _need(lake.f.bait == 1 and shop._summary.text == "무료 새우 미끼 (기본 낚싯줄)"
-			and shop._shrimp_buy.text == "구입 불가" and shop._shrimp_equip.text == "사용 중"
-			and shop._worm_equip.text == "B로 변경", "existing free B display, not a purchase"):
+	if not _need(lake.f.chosen_bait() == "worm" and lake.f.purse.points == 0
+			and shop.shelf._rows["shrimp"].buy.disabled and shop.shelf._rows[7].buy.disabled,
+			"an empty purse has the worm, and nothing to buy with"):
 		return false
 	var here := _xz(lake.p.position)
 	_key(KEY_S, true, true)
 	_tap(KEY_ESCAPE)
-	if not _need(lake.screen == "pause", "shop exits to neutral pause"):
+	if not _need(lake.screen == "play", "shop exits to the water"):
 		return false
-	_tap(KEY_ENTER)
 	await _ticks(6)
 	_key(KEY_S, false, true)
 	await _ticks(2)
 	if not _need(lake.screen == "play" and _xz(lake.p.position).distance_to(here) < 0.001
 			and not lake.p.wait_for_keys and not lake.pointer.down and not lake._right_down, "no inherited input"):
 		return false
-	_tap(KEY_N)
 	_tap(KEY_E)
+	if not _need(lake.screen == "shop" and lake.f.chosen_bait() == "worm", "shop reopens from the water"):
+		return false
 	_tap(KEY_B) # Shop owns the keyboard, not Angling.
-	if not _need(lake.screen == "shop" and lake.f.minnow_equipped and lake.f.bait == 1
-			and shop._summary.text == "무료 작은 물고기 미끼 (기본 낚싯줄)"
-			and shop._worm_equip.text == "미사용" and shop._shrimp_equip.text == "미사용"
-			and shop._shrimp_buy.disabled and shop._shrimp_buy.text == "구입 불가"
-			and shop._line_buy.disabled and lake._shop_wallet == null,
-			"free N bait survives second shop visit"):
+	_tap(KEY_N)
+	if not _need(lake.screen == "shop" and not lake.f.minnow_equipped and lake.f.chosen_bait() == "worm"
+			and shop.shelf._rows["shrimp"].buy.disabled and lake._shop_wallet == null,
+			"nor a live fish, on the second visit"):
 		return false
 	_tap(KEY_ESCAPE)
+	# One live fish in the bucket, and a purse that leaves the disk alone.
+	lake.f.purse.path = ""
+	lake.f.purse.bait = {"minnow": 1}
+	_tap(KEY_N)
+	var minnow_at: int = lake.tackle_bench.options().find_custom(func(one: Dictionary) -> bool: return one.id == "minnow")
+	var picked: bool = minnow_at >= 0 and lake.tackle_bench.choose_index(minnow_at)
+	_tap(KEY_N)
+	if not _need(picked and lake.screen == "play" and lake.f.chosen_bait() == "minnow", "N opens the bait cell and puts the one live fish on"):
+		return false
 	_tap(KEY_ENTER)
 	return await _hands(true)
 

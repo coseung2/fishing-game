@@ -34,6 +34,16 @@ func tap(code: Key) -> void:
 		root.push_input(event, true)
 
 
+func click(at: Vector2) -> void:
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = at
+		event.global_position = at
+		event.pressed = down
+		root.push_input(event, true)
+
+
 func mount(path: String, folder: String) -> void:
 	lake = LAKE.instantiate()
 	lake.save_path = path
@@ -66,7 +76,7 @@ func exercise(folder: String) -> void:
 		"the log is named after the save it belongs to")
 	check(book != null and book.count() == 0 and not lake.log_panel.visible, "a fresh save starts an empty, hidden log")
 	lake.menu("pause")
-	check(lake.hint.text.contains("Z 채비 바꾸기") and lake.hint.text.contains("O 조과 일지"), "the pause help names Z and O")
+	check(lake.hint.text.contains("Z 채비 고르기") and lake.hint.text.contains("O 조과 일지"), "the pause help names Z and O")
 
 	# A landed fish is not logged until its record is kept.
 	var carp := row_of("crucian_carp")
@@ -76,6 +86,8 @@ func exercise(folder: String) -> void:
 	lake.f._spot_place = "sanbit_reservoir"
 	lake.f._cast_rig = "float"
 	lake.f._cast_bait = "worm"
+	lake.f.index = carp
+	lake.f.hooked_cm = 24.0
 	lake.f._landed_entry = lake.f._catch_entry(carp, 24.0)
 	lake.landed(carp, 24.0)
 	check(lake.screen == "lift", "the carp is lifted")
@@ -86,7 +98,7 @@ func exercise(folder: String) -> void:
 	check(lake.screen == "play" and book.count() == 1 and FileAccess.file_exists(book._path), "keeping the carp logs it")
 	check(str(lake.message.text).begins_with("보관 완료"), "the card's own line comes first: %s" % lake.message.text)
 	check(lake._later_notices.size() == 2 and lake._later_notices[0] == "기록: %s 첫 조과 24.0cm" % carp_name
-		and lake._later_notices[1] == "의뢰 완료: 붕어 한 마리 낚기", "the log's news waits behind it: %s" % str(lake._later_notices))
+		and lake._later_notices[1] == "의뢰 완료: 붕어 한 마리 낚기  +20점", "the log's news waits behind it: %s" % str(lake._later_notices))
 	lake._next_later_notice()
 	check(lake._later_notices.size() == 2, "news waits while the card's line shows")
 	lake.expire = 0.0
@@ -98,7 +110,7 @@ func exercise(folder: String) -> void:
 	check(lake.message.text == "기록: %s 첫 조과 24.0cm" % carp_name and lake.expire > 0.0, "then the record's line shows")
 	lake.expire = 0.0
 	lake._next_later_notice()
-	check(lake.message.text == "의뢰 완료: 붕어 한 마리 낚기" and lake._later_notices.is_empty(), "then the request's line")
+	check(lake.message.text == "의뢰 완료: 붕어 한 마리 낚기  +20점" and lake._later_notices.is_empty(), "then the request's line")
 
 	# Asking again for the same landed fish changes nothing.
 	lake.f.log_landed(carp, 24.0)
@@ -109,6 +121,11 @@ func exercise(folder: String) -> void:
 	check(lake.screen == "log" and lake.log_panel.visible and not lake.title.visible, "O opens the log")
 	check(lake.log_panel.shown()[0] == "조과 일지: 1종, 총 1마리", "the list page first: %s" % lake.log_panel.shown()[0])
 	check(lake.hint.text.contains("1 / 3 쪽"), "three pages: list, requests, one fish")
+	# The page says how to leave it, and only what it says works.
+	check(lake.log_panel._foot.text.contains("Esc나 Enter로 닫기") and not lake.log_panel._foot.text.contains("클릭"),
+		"the foot names the keys that close the log: %s" % lake.log_panel._foot.text)
+	click(Vector2(20, root.get_visible_rect().size.y - 20.0))
+	check(lake.screen == "log" and lake.log_panel.visible, "a click on the empty edge leaves the log open")
 	tap(KEY_LEFT)
 	check(lake.log_panel.shown()[0] == "조과 일지: 1종, 총 1마리", "left on the first page stays")
 	tap(KEY_RIGHT)
@@ -126,12 +143,18 @@ func exercise(folder: String) -> void:
 	tap(KEY_O)
 	check(lake.screen == "log" and lake.hint.text.contains("1 / 3 쪽"), "reopening starts at the list")
 	tap(KEY_ESCAPE)
-	check(lake.screen == "pause" and not lake.log_panel.visible, "Esc pauses from the log")
+	check(lake.screen == "play" and not lake.log_panel.visible, "Esc goes back to the water from the log")
+	tap(KEY_O)
+	await process_frame
+	click(lake.log_panel._back.get_global_rect().get_center())
+	check(lake.screen == "play" and not lake.log_panel.visible, "the close button goes back to the water too")
 
 	# A fish from the newer collection (catalog row 9 on) reaches the log too.
 	var mandarin := row_of("mandarin_fish")
 	check(mandarin >= 9, "the mandarin fish lives in the newer collection")
 	lake.menu("play")
+	lake.f.index = mandarin
+	lake.f.hooked_cm = 30.0
 	lake.f._landed_entry = lake.f._catch_entry(mandarin, 30.0)
 	lake.landed(mandarin, 30.0)
 	lake.landing._process(2.1)

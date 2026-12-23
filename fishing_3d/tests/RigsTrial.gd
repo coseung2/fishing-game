@@ -1,8 +1,9 @@
 extends SceneTree
 ## CI: (?m)^RIGS_TRIAL: [1-9]\d* checks, 0 failures$
 ## Rigs change which species bite and where the bait sits in a fight, the
-## default float rig keeps the original draw, Z cycles rigs only on the
-## fishing screen while idle, and a shop bait is never replaced by a lure.
+## default float rig keeps the original draw, Z opens the tackle page on the
+## rig cell only on the fishing screen while idle or waiting, and a shop bait
+## is never replaced by a lure.
 ## No map, weather node, shop wallet or save file is opened.
 const BiteModel := preload("res://scripts/fishing/BiteModel.gd")
 const Rigs := preload("res://scripts/fishing/Rigs.gd")
@@ -135,32 +136,37 @@ func _run() -> void:
 	actor._bite_traits = Rigs.bite_traits()
 	actor.species_weights = []
 
-	# Z on the fishing screen while idle cycles the rig; elsewhere it does nothing.
+	# Z on the fishing screen opens the tackle page on the rig cell and never
+	# changes the rig itself; elsewhere it does nothing.
 	var host_script := GDScript.new()
-	host_script.source_code = "extends Node\nvar screen := 'play'\n"
+	host_script.source_code = "extends Node\nvar screen := 'play'\nvar opened: Array = []\nfunc open_gear(part: StringName = &\"\") -> bool:\n\topened.append(part)\n\treturn true\n"
 	host_script.reload()
 	var host: Node = host_script.new()
 	root.add_child(host)
 	host.add_child(actor)
+	actor.phase = "idle"
 	actor.rig = Rigs.DEFAULT
 	actor._unhandled_input(_key(KEY_Z))
-	_check(actor.rig == Rigs.next(Rigs.DEFAULT), "Z changes the rig while idle")
+	_check(actor.rig == Rigs.DEFAULT and host.get("opened") == [&"rig"], "Z opens the tackle page on the rig cell without changing the rig")
 	host.set("screen", "bag")
 	actor._unhandled_input(_key(KEY_Z))
-	_check(actor.rig == Rigs.next(Rigs.DEFAULT), "Z does nothing off the fishing screen")
+	_check(host.get("opened").size() == 1, "Z does nothing off the fishing screen")
 	host.set("screen", "play")
 	actor.phase = "wait"
 	actor._unhandled_input(_key(KEY_Z))
-	_check(actor.rig == Rigs.next(Rigs.DEFAULT) and not actor.set_rig("bottom"), "no rig change with a line in the water")
+	_check(actor.rig == Rigs.DEFAULT and host.get("opened").size() == 2, "Z opens the page to look only with a line in the water")
+	actor.phase = "charge"
+	actor._unhandled_input(_key(KEY_Z))
+	_check(host.get("opened").size() == 2, "Z opens nothing during a cast, a fight or a retrieve")
 	actor.phase = "idle"
 	var ctrl := _key(KEY_Z)
 	ctrl.ctrl_pressed = true
 	actor._unhandled_input(ctrl)
-	_check(actor.rig == Rigs.next(Rigs.DEFAULT), "Ctrl+Z is left alone")
+	_check(host.get("opened").size() == 2, "Ctrl+Z is left alone")
 	actor._unhandled_input(_key(KEY_B))
-	_check(actor.rig == Rigs.next(Rigs.DEFAULT), "other keys are left alone")
+	_check(host.get("opened").size() == 2, "other keys are left alone")
 	actor._unhandled_input(_key(KEY_K))
-	_check(actor.rig == Rigs.next(Rigs.DEFAULT), "K stays free for the weather switch")
+	_check(host.get("opened").size() == 2, "K stays free for the weather switch")
 	_check(not actor.set_rig("no_such_rig"), "unknown rig refused")
 
 	host.free()

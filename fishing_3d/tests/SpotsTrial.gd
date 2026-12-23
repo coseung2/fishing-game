@@ -214,7 +214,7 @@ func _run() -> void:
 	notices.clear()
 	actor.bail_open = true
 	actor.click(true, angler, world)
-	actor.power = 0.5
+	actor.power = 0.77 # 20 m out
 	actor.click(false, angler, world)
 	_check(actor.phase == "flight" and actor.spot_conditions == {"spot": "deep"} and actor._spot_place == "mist_valley",
 		"a cast into deep water reads the spot when thrown")

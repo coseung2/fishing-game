@@ -10,6 +10,10 @@ var checks := 0
 var failures := 0
 
 
+class FakeStream extends Object:
+	func height(_x: float, _z: float) -> float: return -1.5
+	func current_at(_x: float, _z: float) -> Vector2: return Vector2(1.0, 0.0)
+
 func check(ok: bool, what: String) -> void:
 	checks += 1
 	if not ok:
@@ -144,7 +148,8 @@ func run() -> void:
 	# Each way of working it is told apart, on the same water.
 	var pool := Vector2(w.UNDERCUT.x, w.UNDERCUT.y)
 	for told: Array in [['steady', func(t): return [t > .2, false, false]], ['burn', func(t): return [t > .2, false, true]],
-			['stop_go', func(t): return [fmod(t, 2.0) < 1.2, false, false]], ['twitch', func(t): return [false, fmod(t, .9) < .07, false]],
+			['stop_go', func(t): return [fmod(t, 2.0) < 1.2, false, false]], ['twitch', func(t): return [false, t > 1.6 and fmod(t, .9) < .07, false]],
+			['pop', func(t): return [false, fmod(t, .5) < .07, false]], ['crawl', func(t): return [t > 5.0 and fmod(t, 1.4) < .5, false, false]],
 			['jerk', func(t): return [false, fmod(t, 1.6) < .5 and t < 2.4, false]], ['lift_fall', func(t): return [false, t > 9.0 and fmod(t, 4.0) < .5, false]]]:
 		throw(a, pool)
 		var seen := {}
@@ -155,13 +160,44 @@ func run() -> void:
 			if f.spin == null or f.spin.home: break
 			if now[1] != pulled: pulled = now[1]; f.spin.pull(pulled)
 			f.spin.step(DT, now[0], a.p.position, w, now[2])
-			if i * DT > (9.6 if told[0] == 'lift_fall' else 1.9): seen[f.spin.move] = seen.get(f.spin.move, 0) + 1
+			if i * DT > {'lift_fall': 9.6, 'crawl': 7.4, 'twitch': 3.0}.get(told[0], 1.9): seen[f.spin.move] = seen.get(f.spin.move, 0) + 1
 			lowest = minf(lowest, f.spin.at.y)
 		var most := ''
 		for m in seen: if most == '' or seen[m] > seen[most]: most = m
 		check(most == told[0], '%s is told for what it is %s' % [told[0], str(seen)])
 		if told[0] == 'lift_fall': check(lowest < -1.0, 'and it was on the bottom of the pool')
 		f.cancel()
+	# How deep it runs is how fast it is wound.
+	var depths := []
+	for pace: Array in [[.5, false], [1.0, false], [1.0, true]]:
+		throw(a, pool)
+		for i in 90: f.spin.step(DT, false, a.p.position, w)
+		var deep := 0.0
+		var broke := 0
+		for i in 150:
+			f.spin.step(DT, true, a.p.position, w, pace[1], pace[0])
+			if f.spin.splash > 0.0: broke += 1
+			if i == 110: deep = -f.spin.at.y
+		depths.append(deep)
+		check((broke > 2) == pace[1], 'only a lure wound fast breaks the surface (%d)' % broke)
+		f.cancel()
+	check(depths[0] > depths[1] + .15 and depths[1] > depths[2] + .15 and depths[2] < .08, 'the slower the deeper: %s' % str(depths))
+	# In the stream, with the reel locked, it swings round and hangs there.
+	var stream := FakeStream.new()
+	f.spin = f.Spinning.new()
+	f.spin.drop(Vector3(0, 0, -12))
+	var furthest := 0.0
+	for i in 60 * 90:
+		f.spin.step(DT, false, Vector3.ZERO, stream)
+		furthest = maxf(furthest, Vector2(f.spin.at.x, f.spin.at.z).length())
+	var rests: Vector3 = f.spin.at
+	for i in 120: f.spin.step(DT, false, Vector3.ZERO, stream)
+	check(furthest < 12.05 and rests.x > 10.5, 'a locked reel holds it on its line: %.2f m, at %s' % [furthest, rests])
+	check(rests.distance_to(f.spin.at) < .15 and f.spin.loose < .05, 'and it hangs still on a tight line')
+	for i in 300: f.spin.step(DT, false, Vector3.ZERO, stream, false, 1.0, true)
+	check(Vector2(f.spin.at.x, f.spin.at.z).length() > 13.0, 'an open one lets it run')
+	stream.free()
+	f.cancel()
 	# A fish's own taste shows in what is caught.
 	var caught := {}
 	for style in ['steady', 'lift_fall']:

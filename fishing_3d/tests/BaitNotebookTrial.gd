@@ -5,10 +5,10 @@ extends SceneTree
 ## not at the journal, to exercise the real card, failed save, disposition and reload.
 
 const LAKE := preload("res://Lake.tscn")
-const SHRIMP := "새우 미끼: 지렁이보다 메기와 가물치가 나올 비중이 높아요"
-const WORM := "지렁이 미끼: 새우보다 쉬리와 송사리가 나올 비중이 높아요"
+const SHRIMP := "새우 미끼: 지렁이보다 큰 물고기를 노려요"
+const WORM := "지렁이 미끼: 무엇이든 무난하게 물어요"
 const GOLDEN_COUNT := 9
-const GOLDEN_CHECKS := 64
+const GOLDEN_CHECKS := 67
 const GOLDEN_AFFINITIES := [[2, 2, 1, 1, 1, 2, 2, 1, 2], [2, 2, 2, 1, 1, 2, 1, 2, 2]]
 const BAITS := ["worm", "shrimp", "minnow", "lure"]
 var lake: Node
@@ -47,7 +47,7 @@ func mouse(down: bool) -> void:
 	root.push_input(event, true)
 
 func enter() -> void:
-	if lake.screen == "book":
+	if lake.screen in ["book", "bag"]:
 		tap(KEY_ENTER)
 	else:
 		mouse(true)
@@ -58,6 +58,8 @@ func mount(path: String) -> void:
 	lake = LAKE.instantiate()
 	lake.save_path = path
 	root.add_child(lake)
+	# All of it bought: this is about using it (buying is PurseTrial).
+	lake.f.purse.bait = {"shrimp": 99, "paste": 99, "maggot": 99, "corn": 99, "minnow": 20}
 	lake.set_process(false)
 	lake.set_physics_process(false)
 	lake.landing.set_process(false)
@@ -96,10 +98,10 @@ func check_bait() -> void:
 		for species in lake.f.catalog:
 			row.append(2 if bait in species.baits else 1)
 		tickets.append(row)
-	var golden_ok: bool = tickets.size() == 2 \
+	var golden_ok: bool = tickets.size() == lake.f.baits.size() \
 		and tickets[0].slice(0, GOLDEN_COUNT) == GOLDEN_AFFINITIES[0] \
 		and tickets[1].slice(0, GOLDEN_COUNT) == GOLDEN_AFFINITIES[1]
-	var new_ok: bool = tickets.size() == 2 and tickets[0].size() == species_count and tickets[1].size() == species_count
+	var new_ok: bool = tickets.size() == lake.f.baits.size() and tickets[0].size() == species_count and tickets[1].size() == species_count
 	var seen_ids := {}
 	for i in range(mini(GOLDEN_COUNT, species_count)):
 		seen_ids[lake.f.catalog[i].species_id] = true
@@ -131,24 +133,40 @@ func check_bait() -> void:
 			unique[bait] = true
 		if not new_ok or tickets[0][i] != (2 if "worm" in baits else 1) or tickets[1][i] != (2 if "shrimp" in baits else 1):
 			new_ok = false
-	check(lake.f.baits == ["worm", "shrimp"] and golden_ok and new_ok, "catalog bait affinities")
+	check(lake.f.baits == ["worm", "shrimp", "paste", "maggot", "corn"] and golden_ok and new_ok, "catalog bait affinities")
 	tap(KEY_B)
 	check(lake.screen == "intro" and lake.f.bait == 0, "intro does not switch bait")
 	enter()
-	key(KEY_B, true)
-	check(lake.f.bait == 1 and lake.message.text == SHRIMP and lake.hud.visible and lake.expire > 0, "shrimp feedback")
+	var before_open: int = lake.f.bait
+	tap(KEY_B)
+	check(lake.screen == "gear" and lake.f.bait == before_open and lake.tackle_bench.picked == 6, "B opens the bait cell without changing the bait")
+	var shrimps: int = lake.tackle_bench.options().find_custom(func(one: Dictionary) -> bool: return one.id == "shrimp")
+	check(shrimps >= 0 and lake.tackle_bench.choose_index(shrimps) and lake.f.bait == 1, "a picked bait changes once")
 	lake.expire = 1.0
-	key(KEY_B, true, true)
-	key(KEY_B, false)
-	check(lake.f.bait == 1 and lake.message.text == SHRIMP and lake.expire == 1.0, "echo/up ignored")
+	var echo := InputEventKey.new()
+	echo.keycode = KEY_B
+	echo.physical_keycode = KEY_B
+	echo.pressed = true
+	echo.echo = true
+	root.push_input(echo, true)
+	check(lake.f.bait == 1 and lake.tackle_bench.picked == 6, "echo ignored")
+	tap(KEY_B)
+	check(lake.screen == "play" and lake.f.bait == 1 and lake.expire == 1.0, "B again goes back to the water and says nothing")
 	tap(KEY_V)
 	mouse(true)
 	tap(KEY_B)
 	check(lake.f.phase == "charge" and lake.f.bait == 1 and lake.expire == 1.0, "charge ignores B")
 	tap(KEY_Q)
 	mouse(false)
+	# Past the reservoir's own three (BaitsTrial) and round to the worm.
+	var before_pick: String = lake.message.text
 	tap(KEY_B)
-	check(lake.f.phase == "idle" and lake.f.bait == 0 and lake.message.text == WORM and lake.expire > 0, "worm feedback")
+	for id: String in ["paste", "maggot", "corn", "worm"]:
+		var at: int = lake.tackle_bench.options().find_custom(func(one: Dictionary) -> bool: return one.id == id)
+		lake.tackle_bench.choose_index(at)
+	lake.tackle_bench.closed.emit()
+	check(lake.f.phase == "idle" and lake.f.bait == 0, "worm chosen leaves the rod idle on the worm")
+	check(lake.message.text == before_pick, "worm chosen without a water message: " + lake.message.text)
 	check(lake.records.is_empty() and not FileAccess.file_exists(lake.save_path), "bait creates no record")
 
 func book(discovered: int) -> void:
@@ -217,8 +235,8 @@ func exercise(path: String) -> void:
 	check(lake.fish_book.page_text().contains("최고 47.3 cm") and lake.fish_book.page_text().contains("송어/연어") and not lake.fish_book.page_text().contains("메기"), "longest, released and absent species")
 	enter()
 	tap(KEY_I)
-	check(lake.screen == "bag" and lake.title.text == "보관함    1마리" and lake.status.text == "물빛 산책     /     산빛 저수지", "I remains bag-only")
-	check(lake.hint.text.contains("잉어     1마리     최대 39.2 cm") and not lake.hint.text.contains("47.3 cm"), "bag maximum excludes stocked catch")
+	check(lake.screen == "bag" and lake.bag_page.note.text == "보관한 물고기 1마리", "I remains bag-only")
+	check(lake.bag_page.page_text().contains("잉어     39.2 cm") and not lake.bag_page.page_text().contains("47.3 cm"), "the bag leaves out the stocked catch")
 	check(FileAccess.get_sha256(path) == digest, "viewing leaves the save untouched")
 	if species_count > GOLDEN_COUNT:
 		await exercise_new_species(path)
@@ -300,6 +318,8 @@ func run() -> void:
 	for suffix in ["", ".bak"]:
 		var extended: String = path.get_basename() + ".collection-v2.json" + suffix
 		if FileAccess.file_exists(extended): DirAccess.remove_absolute(extended)
+		var purse: String = path.get_basename() + ".purse-v1.json" + suffix
+		if FileAccess.file_exists(purse): DirAccess.remove_absolute(purse)
 	check(DirAccess.remove_absolute(folder) == OK, "remove trial directory")
 	var extra := species_count - GOLDEN_COUNT
 	var expected_checks: int = GOLDEN_CHECKS + (10 * extra + 7 if extra > 0 else 0)

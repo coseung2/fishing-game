@@ -39,6 +39,12 @@ static func vary_for(id: int) -> Dictionary:
 	return _rows[id].get("vary", {}) if id >= 0 and id < _rows.size() else {}
 
 
+## How deep the body is drawn against its model, where the model is off the
+## living fish. Only the drawing: weight comes from measured fish.
+static func stout_for(id: int) -> float:
+	return float(_rows[id].get("stout", 1.)) if id >= 0 and id < _rows.size() else 1.
+
+
 static func looks_for(id: int) -> Dictionary:
 	return _rows[id].get("looks", {}) if id >= 0 and id < _rows.size() else {}
 

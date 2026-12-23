@@ -17,6 +17,11 @@ var cleanup_dirs: Array[String] = []
 ## Lake those rows as its read-only v2 view instead of a v2 file.
 var extended_rows := {}
 
+class Watched extends "res://ui/FishPortraits.gd":
+	var dropped := 0
+	func drop_pending() -> void: dropped += 1
+
+
 func _initialize() -> void:
 	run.call_deferred()
 
@@ -93,6 +98,7 @@ func open_fixture(rows: Array) -> String:
 	extended_rows[path] = rows.filter(func(r): return int(r.id) >= 9)
 	file.close()
 	cleanup_dirs.append(path)
+	cleanup_dirs.append(path.get_basename() + ".purse-v1.json") # Kept beside any save with fish in it.
 	cleanup_dirs.append(folder)
 	return path
 
@@ -173,15 +179,27 @@ func expected_book_row(i: int, count: int, longest: float) -> String:
 		row += "    " + hint_line
 	return row
 
-func expected_bag_row(i: int, count: int, longest: float) -> String:
-	return "%s     %d마리     최대 %.1f cm" % [lake.f.catalog[i].name, count, longest]
+## The bag's cards: the fish kept, the newest first.
+func expected_bag(rows: Array) -> Array[String]:
+	var out: Array[String] = []
+	for rec in lake.catch_view():
+		if rec.get("place", "tank") == "bag":
+			out.push_front("%s     %.1f cm" % [lake.f.catalog[int(rec.id)].name, float(rec.cm)])
+	return out
 
 func bag_lines() -> Array[String]:
 	var out: Array[String] = []
-	for line in lake.hint.text.split("\n"):
-		if line.ends_with(" cm") and line.contains("마리"):
-			out.append(line)
+	for line in lake.bag_page.page_text().split("\n", false):
+		var said: PackedStringArray = line.split("     ")
+		out.append("%s     %s" % [said[0], said[1].split("    ")[0]])
 	return out
+
+func check_bag(rows: Array, page: int, pages: int) -> void:
+	var bag = lake.bag_page
+	check(lake.screen == "bag" and bag.visible and not lake.title.visible and not lake.hint.visible and not lake.fish_book.visible, "the bag draws its own page")
+	check(bag.note.text == "보관한 물고기 %d마리" % expected_bag(rows).size(), "and says how many it holds: %s" % bag.note.text)
+	check(bag.page == page and bag.pages() == pages and bag._next.visible == (pages > 1), "bag page %d of %d" % [page + 1, pages])
+	check(bag_lines() == Array(expected_bag(rows).slice(page * bag.PAGE, (page + 1) * bag.PAGE), TYPE_STRING, &"", null), "each kept fish once, the newest first")
 
 func expected_book_status(rows: Array) -> String:
 	var discovered := {}
@@ -192,63 +210,30 @@ func expected_book_status(rows: Array) -> String:
 			trophies += 1
 	return "%d종 중 %d종 발견     트로피 %d마리" % [lake.f.catalog.size(), discovered.size(), trophies]
 
-func stats_for(rows: Array, book: bool) -> Dictionary:
+func check_page_lines(species: int, rows: Array, page: int) -> void:
 	var counts := {}
 	var longest := {}
 	for rec in rows:
-		if not book and rec.place != "bag":
-			continue
 		var id: int = int(rec.id)
 		counts[id] = int(counts.get(id, 0)) + 1
 		longest[id] = maxf(float(longest.get(id, 0.0)), float(rec.cm))
-	return {"counts": counts, "longest": longest}
-
-func check_page_lines(species: int, rows: Array, book: bool, page: int, pages: int, rows_per_page: int) -> void:
-	var totals := stats_for(rows, book)
-	var counts: Dictionary = totals.counts
-	var longest: Dictionary = totals.longest
-	var start := page * rows_per_page
-	var end := mini(start + rows_per_page, species)
+	var start := page * BOOK_PAGE
+	var end := mini(start + BOOK_PAGE, species)
 	var expected: Array[String] = []
 	var undiscovered := 0
 	for i in range(start, end):
-		var count: int = int(counts.get(i, 0))
-		if book:
-			expected.append(expected_book_row(i, count, float(longest.get(i, 0.0))))
-			if count == 0:
-				undiscovered += 1
-		else:
-			expected.append(expected_bag_row(i, count, float(longest.get(i, 0.0))))
-	if book:
-		var actual: Array[String] = book_lines()
-		check(actual == expected, "book page %d has the exact rows %d..%d for %d species" % [page + 1, start + 1, end, species])
-		check(lake.fish_book.page_text().count("미발견") == undiscovered, "book page %d undiscovered count" % (page + 1))
-	else:
-		check(bag_lines() == expected, "bag page %d has the exact rows %d..%d for %d species" % [page + 1, start + 1, end, species])
+		expected.append(expected_book_row(i, int(counts.get(i, 0)), float(longest.get(i, 0.0))))
+		undiscovered += int(not counts.has(i))
+	check(book_lines() == expected, "book page %d has the exact rows %d..%d for %d species" % [page + 1, start + 1, end, species])
+	check(lake.fish_book.page_text().count("미발견") == undiscovered, "book page %d undiscovered count" % (page + 1))
 
-func check_page_chrome(book: bool, page: int, pages: int) -> void:
-	if book:
-		var shown = lake.fish_book
-		check(shown.visible and not lake.title.visible and not lake.hint.visible and not lake.page_sheet.visible, "the book draws its own page")
-		check(shown.summary() == expected_book_status(lake.catch_view()), "book totals on page %d" % (page + 1))
-		check(shown.page == page and shown.pages() == pages and shown._page_text.text == "%d / %d" % [page + 1, pages], "book page %d of %d" % [page + 1, pages])
-		check(shown._previous.disabled == (page == 0) and shown._next.disabled == (page == pages - 1), "book button boundary state")
-		check(shown.picked / BOOK_PAGE == page, "the picked fish is on the page")
-		check(not lake.page_prev.visible and not lake.page_next.visible, "the bag's buttons stay away")
-		return
-	var header := "보관함    %d마리" % lake.catch_view().filter(func(r): return r.get("place", "tank") == "bag").size()
-	check(not lake.fish_book.visible and lake.title.text == header, "bag header on page %d" % (page + 1))
-	check(lake.status.text == "물빛 산책     /     산빛 저수지", "bag status on page %d" % (page + 1))
-	if pages > 1:
-		check(lake.hint.text.contains("%d / %d 페이지" % [page + 1, pages]), "page indicator in hint")
-		check(lake.hint.text.contains("클릭해서 돌아가기"), "return hint remains on page %d" % (page + 1))
-		check(lake.page_prev.visible and lake.page_next.visible and lake.page_info.visible, "page controls visible")
-		check(lake.page_info.text == "%d / %d" % [page + 1, pages], "page info text")
-		check(lake.page_prev.disabled == (page == 0), "previous button boundary state")
-		check(lake.page_next.disabled == (page == pages - 1), "next button boundary state")
-	else:
-		check(lake.hint.text.ends_with("\n클릭해서 돌아가기") and not lake.hint.text.contains("페이지"), "single page keeps legacy footer")
-		check(not lake.page_prev.visible and not lake.page_next.visible and not lake.page_info.visible, "single page hides controls")
+func check_page_chrome(page: int, pages: int) -> void:
+	var shown = lake.fish_book
+	check(shown.visible and not lake.title.visible and not lake.hint.visible and not lake.bag_page.visible, "the book draws its own page")
+	check(shown.summary() == expected_book_status(lake.catch_view()), "book totals on page %d" % (page + 1))
+	check(shown.page == page and shown.pages() == pages and shown._page_text.text == "%d / %d" % [page + 1, pages], "book page %d of %d" % [page + 1, pages])
+	check(shown._previous.disabled == (page == 0) and shown._next.disabled == (page == pages - 1), "book button boundary state")
+	check(shown.picked / BOOK_PAGE == page, "the picked fish is on the page")
 
 ## ---- tests ---------------------------------------------------------------
 
@@ -273,8 +258,8 @@ func test_nine_species() -> void:
 	check(book_row_ids() == [1, 2, 3, 4, 5, 6, 7, 8, 9], "nine-species IDs on one page")
 	var said: String = lake.fish_book.page_text()
 	check(said.count("미발견") == 6 and said.contains("최고 47.3 cm") and said.contains("송어/연어") and not said.contains("중위도 메기"), "met fish by name and record, the others unnamed")
-	check_page_chrome(true, 0, 1)
-	check_page_lines(9, rows, true, 0, 1, BOOK_PAGE)
+	check_page_chrome(0, 1)
+	check_page_lines(9, rows, 0)
 	tap(KEY_RIGHT)
 	check(lake.fish_book.picked == 1 and lake.fish_book._name.text == "중위도 잉어" and lake.fish_book._record.text.contains("47.3 cm     2마리"), "right key picks the next fish")
 	tap(KEY_RIGHT)
@@ -291,13 +276,21 @@ func test_nine_species() -> void:
 	tap(KEY_J)
 	check(lake.screen == "play", "J closes the book again")
 	tap(KEY_I)
-	check(lake.screen == "bag" and lake.title.text == "보관함    2마리" and lake.status.text == "물빛 산책     /     산빛 저수지", "I opens bag only")
-	check(lake.hint.text.contains("중위도 잉어     1마리     최대 39.2 cm") and not lake.hint.text.contains("47.3 cm"), "bag count excludes caught-and-released fish")
-	check_page_chrome(false, 0, 1)
-	check_page_lines(9, rows, false, 0, 1, 9)
+	check_bag(rows, 0, 1)
 	check(FileAccess.get_sha256(path) == digest, "viewing nine-species journal leaves it untouched")
 	tap_mouse_center()
-	check(lake.screen == "play", "mouse click returns from bag")
+	check(lake.screen == "bag", "a click on the page does not close it")
+	tap(KEY_I)
+	check(lake.screen == "play", "I closes the bag again")
+	# Opening the bag must leave the pictures it asks for in the queue.
+	var watch := Watched.new()
+	var before = lake.fish_book.portraits
+	lake.fish_book.portraits = watch
+	tap(KEY_I)
+	check(lake.screen == "bag" and watch.dropped == 0, "the closed book leaves the bag's pictures alone")
+	lake.fish_book.portraits = before
+	watch.free()
+	tap(KEY_I)
 	lake.free()
 	lake = null
 
@@ -313,17 +306,17 @@ func test_twenty_species() -> void:
 	enter_play()
 	tap(KEY_J)
 	check(lake.fish_book.summary() == expected_book_status(rows) and lake.fish_book.summary().contains("20종 중 7종 발견"), "twenty-species totals and trophy span pages")
-	check_page_chrome(true, 0, 2)
-	check_page_lines(20, rows, true, 0, 2, BOOK_PAGE)
+	check_page_chrome(0, 2)
+	check_page_lines(20, rows, 0)
 	tap(KEY_PAGEUP)
-	check_page_chrome(true, 0, 2)
+	check_page_chrome(0, 2)
 	tap(KEY_PAGEDOWN)
-	check_page_chrome(true, 1, 2)
-	check_page_lines(20, rows, true, 1, 2, BOOK_PAGE)
+	check_page_chrome(1, 2)
+	check_page_lines(20, rows, 1)
 	tap(KEY_PAGEDOWN)
-	check_page_chrome(true, 1, 2)
+	check_page_chrome(1, 2)
 	tap(KEY_LEFT)
-	check_page_chrome(true, 0, 2)
+	check_page_chrome(0, 2)
 	check(lake.fish_book.picked == 14, "left from the first fish goes to the last of the page before")
 	tap(KEY_D)
 	check(lake.fish_book.picked == 15 and lake.fish_book.page == 1, "D goes on to the next page")
@@ -332,9 +325,9 @@ func test_twenty_species() -> void:
 	await process_frame
 	await process_frame
 	click(lake.fish_book._previous)
-	check_page_chrome(true, 0, 2)
+	check_page_chrome(0, 2)
 	click(lake.fish_book._next)
-	check_page_chrome(true, 1, 2)
+	check_page_chrome(1, 2)
 	click(lake.fish_book._filters[&"met"])
 	check(book_row_ids() == [1, 2, 3, 5, 10, 11, 20] and lake.fish_book.pages() == 1, "only the fish met")
 	click(lake.fish_book._filters[&"unmet"])
@@ -347,28 +340,20 @@ func test_twenty_species() -> void:
 	check(lake.fish_book.page == 0 and lake.fish_book.picked == 0 and lake.fish_book.filter == &"all", "reopening starts from the first page")
 	tap(KEY_ENTER)
 	check(lake.screen == "play", "Enter closes the book")
-	var next_center: Vector2 = lake.page_next.get_global_rect().get_center()
-	var outside: Vector2 = Vector2(root.get_visible_rect().size) * 0.5
 	tap(KEY_I)
-	check(lake.screen == "bag" and lake.title.text == "보관함    6마리", "I opens twenty-species bag")
-	check_page_chrome(false, 0, 3)
-	check_page_lines(20, rows, false, 0, 3, 9)
-	check(lake.hint.text.contains(expected_bag_row(2, 0, 0.0)) and not lake.hint.text.contains(expected_bag_row(9, 1, 33.3)), "bag excludes released fish and only shows page one")
+	check_bag(rows, 0, 1)
 	tap(KEY_RIGHT)
-	check_page_chrome(false, 1, 3)
-	check_page_lines(20, rows, false, 1, 3, 9)
-	check(lake.hint.text.contains(expected_bag_row(9, 1, 33.3)) and lake.hint.text.contains(expected_bag_row(10, 0, 0.0)), "bag second page shows bag-only counts")
-	mouse(next_center)
-	check_page_chrome(false, 2, 3)
-	check(lake.page_info.text == "3 / 3", "bag mouse next click pages")
-	check_page_lines(20, rows, false, 2, 3, 9)
-	check(lake.hint.text.contains(expected_bag_row(19, 1, 55.5)) and lake.hint.text.contains(expected_bag_row(18, 0, 0.0)), "bag last page rows")
-	touch(5, next_center, true)
-	touch(5, next_center, false)
-	check(lake.screen == "bag" and lake.page_info.text == "3 / 3", "touch on disabled bag next stays on last page")
+	check_bag(rows, 0, 1)
 	check(FileAccess.get_sha256(path) == digest, "paging twenty-species journal leaves it untouched")
-	mouse(outside)
-	check(lake.screen == "play", "mouse outside bag returns to play")
+	await process_frame
+	await process_frame
+	var bag = lake.bag_page
+	click(bag._grid.get_child(2))
+	check(bag.picked == 2 and bag._sheet.title.text == lake.f.catalog[int(bag._kept[2].id)].name, "a click on a card shows that fish large")
+	tap(KEY_LEFT)
+	check(bag.picked == 1 and bag._sheet.note.text == "2 / %d" % bag._kept.size(), "the arrows step through the fish")
+	click(lake.bag_page.find_child("Back", true, false))
+	check(lake.screen == "play", "the button closes the bag")
 	lake.free()
 	lake = null
 
@@ -386,33 +371,18 @@ func test_fifty_species() -> void:
 	check(lake.fish_book.summary().contains("50종 중 10종 발견"), "fifty-species totals and trophy")
 	var seen_ids: Array[int] = []
 	for page in 4:
-		check_page_chrome(true, page, 4)
-		check_page_lines(50, rows, true, page, 4, BOOK_PAGE)
+		check_page_chrome(page, 4)
+		check_page_lines(50, rows, page)
 		seen_ids.append_array(book_row_ids())
 		tap(KEY_PAGEDOWN)
 	check(seen_ids == Array(range(1, 51), TYPE_INT, &"", null), "all fifty IDs appear once across four pages")
 	tap(KEY_ENTER)
 	check(lake.screen == "play", "Enter returns from 50-species notebook")
 	tap(KEY_I)
-	check(lake.screen == "bag" and lake.title.text == "보관함    8마리", "fifty-species bag total")
-	var seen_bag: Array[String] = []
-	for page in 6:
-		check_page_chrome(false, page, 6)
-		check_page_lines(50, rows, false, page, 6, 9)
-		seen_bag.append_array(bag_lines())
-		if page < 5:
-			tap(KEY_D)
-	var bag_total := stats_for(rows, false)
-	var bag_counts: Dictionary = bag_total.counts
-	var bag_longest: Dictionary = bag_total.longest
-	var expected_bag: Array[String] = []
-	for i in 50:
-		expected_bag.append(expected_bag_row(i, int(bag_counts.get(i, 0)), float(bag_longest.get(i, 0.0))))
-	check(seen_bag == expected_bag, "all fifty bag rows appear once across six pages")
-	check(lake.hint.text.contains(expected_bag_row(49, 1, 60.0)), "fifty-species bag last row")
+	check_bag(rows, 0, 1)
 	check(FileAccess.get_sha256(path) == digest, "paging fifty-species journal leaves it untouched")
-	mouse(Vector2(root.get_visible_rect().size) * 0.5)
-	check(lake.screen == "play", "mouse returns from 50-species bag")
+	tap(KEY_ESCAPE)
+	check(lake.screen == "play", "Esc returns from the bag")
 	lake.free()
 	lake = null
 
@@ -444,9 +414,8 @@ func test_every_page() -> void:
 		lined = lined and absf(a.position.x - b.position.x) <= 1.0 and absf(a.end.x - b.end.x) <= 1.0
 	check(lined, "filter buttons and first-row cells share left and right edges")
 	var back: Button = shown.find_child("Back", true, false)
-	var last: Rect2 = row[4].get_global_rect()
-	check(absf(back.size.x - last.size.x) <= 1.0 and absf(back.get_global_rect().end.x - last.end.x) <= 1.0,
-		"the back button is the fifth column's width and right edge")
+	check(back.get_global_rect().end.x <= shown.get_global_rect().end.x and absf(back.get_global_rect().end.x - shown._sheet.get_global_rect().end.x) <= 40.0 and back.get_global_rect().end.y < row[4].get_global_rect().position.y,
+		"the close button is at the page's upper right")
 	click(shown._filters[&"tank"])
 	check(shown.filter == &"tank" and shown._rows == Array(range(0, catalog.size(), 9), TYPE_INT, &"", null),
 		"the aquarium filter keeps only fish kept in a tank")
@@ -485,7 +454,7 @@ func test_every_page() -> void:
 	lake = null
 
 
-func click(button: Button) -> void:
+func click(button: Control) -> void:
 	var at := button.get_global_rect().get_center()
 	root.push_input(mouse_event(true, at), true)
 	root.push_input(mouse_event(false, at), true)

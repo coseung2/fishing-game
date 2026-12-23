@@ -40,6 +40,9 @@ uniform float scale_gloss_spread=.3;
 // Among others in a tank: 1 in the light, being looked at; -1 in the shade
 // beside the one that is; 0 neither.
 uniform float regard=0.;
+// 1 where the sun and the sky light it (the fight and the catch in the hand).
+// The rest, the lamp-lit tanks and the book's plates, give it a light of its own.
+uniform float open_air=0.;
 uniform float eye=0.; // 1 on the eyes: a hard wet glint.
 // Integer arithmetic: a float hash can round differently in neighbouring cells
 // on some GPUs and draw a hard edge between them.
@@ -144,6 +147,20 @@ void fragment(){
 	// Fins are a membrane between rays: the sun behind them lights them up.
 	BACKLIGHT=c.rgb*fin_glow*fin;
 #endif
+	if(open_air>0.){
+		// Out here its own light is one light too many: it shone like a lamp.
+		// The skins are lit photographs, too pale for a second sun.
+		ALBEDO=mix(ALBEDO,pow(c.rgb,vec3(1.22))*.50,open_air);
+		EMISSION*=1.-.95*open_air;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		// The coat knows nothing of the scales under it: the sun lay across them
+		// as one white bar. The wet shows in the skin's own glints instead.
+		CLEARCOAT*=1.-open_air*(1.-eye);
+		ROUGHNESS=mix(ROUGHNESS,max(ROUGHNESS,.52),open_air*(1.-eye));
+		BACKLIGHT*=1.-.55*open_air;
+#endif
+		SPECULAR*=1.-.78*open_air*(1.-eye);
+	}
 	if(regard!=0.){
 		// Lit from above and in front, or left dim and a little grey.
 		float lit=max(regard,0.),shade=max(-regard,0.);
@@ -154,5 +171,31 @@ void fragment(){
 		// A warm edge all round it, and through the thin fins.
 		float brim=pow(1.-clamp(dot(n,VIEW),0.,1.),1.8);
 		EMISSION+=vec3(1.,.70,.32)*lit*(brim*(1.-fin)*.95+c.rgb*fin*.55);
+	}
+	// Inside the fish (tools/fish/build_fish.py marks it in UV2): 1 the red
+	// combs of the gills, .5 the mouth. UV.x runs from its edge into the dark.
+	if(UV2.x>.25){
+		float gill=step(.75,UV2.x);
+		// Fine combs across, on arches that follow the slit one behind another.
+		float stray=noise(UV*vec2(4.,26.)+7.)*9.+noise(UV*vec2(11.,90.))*4.;
+		float comb=.80+.20*sin(UV.y*430.+stray)*noise(UV*vec2(6.,34.)+3.);
+		float arch=.45+.55*pow(abs(sin(UV.x*9.4+.5)),.7);
+		vec3 inner=mix(vec3(.21,.088,.072),mix(vec3(.12,.006,.008),vec3(.29,.024,.022),noise(UV*vec2(5.,30.)))*comb*arch,gill);
+		// Shade gathers in it: at both ends of the slit, under the rim, and deep in.
+		float ends=smoothstep(.10,.62,UV.y)*smoothstep(0.,.35,1.-UV.y);
+		float deep=smoothstep(mix(-.05,.28,gill),mix(.72,.9,gill),UV.x+(noise(UV*vec2(3.,9.))-.5)*.25);
+		inner*=mix(1.,.05,deep);
+		// At the rim it is skin in shade, not a black line round a shut cover.
+		inner=mix(inner,mix(vec3(.13,.085,.06),inner,ends*(.25+.75*smoothstep(0.,.35,UV.x))),gill);
+		ALBEDO=inner;
+		EMISSION=inner*.35*(1.-open_air);
+		NORMAL_MAP_DEPTH=0.;
+		ANISOTROPY=0.;
+		BACKLIGHT=vec3(0.);
+		ROUGHNESS=.6;
+		SPECULAR=.12*(1.-deep);
+		CLEARCOAT=0.;
+		AO=1.-.85*deep;
+		AO_LIGHT_AFFECT=.8;
 	}
 }

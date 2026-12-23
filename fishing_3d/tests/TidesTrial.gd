@@ -176,7 +176,7 @@ func lake_checks(folder: String) -> void:
 	check(lake.hud.conditions_label.accessibility_name == "시각과 날씨와 물때", "the HUD line's name says it holds the tide")
 	lake.screen = "pause"
 	lake.picker.refresh()
-	check(lake.picker.hour.text.contains("  %s  " % Tides.word(lake.tide_here())) and lake.picker.hour.text.contains("위아래 키"), "the outing picker names the tide at a sea place: %s" % lake.picker.hour.text)
+	check(lake.picker.hour.text.contains("  %s  " % Tides.word(lake.tide_here())) and lake.picker.hour.text.contains("[ ↑ ↓ ]"), "the outing picker names the tide at a sea place: %s" % lake.picker.hour.text)
 
 	lake.notify("다른 소식")
 	lake._drop_notices([Tides.NEWS.ebb])
@@ -194,7 +194,7 @@ func lake_checks(folder: String) -> void:
 	check(not f.bite_conditions.has("tide") and lake.conditions_text().split("  ").size() == 3, "home again the tide is gone: %s" % str(f.bite_conditions))
 	lake.picker.refresh()
 	var home_line: String = lake.picker.hour.text
-	check(Tides.WORDS.values().all(func(said): return not home_line.contains(said)) and home_line.ends_with("  위아래 키로 변경"), "the picker names no tide at the reservoir: %s" % home_line)
+	check(Tides.WORDS.values().all(func(said): return not home_line.contains(said)) and home_line.ends_with("  [ ↑ ↓ ]"), "the picker names no tide at the reservoir: %s" % home_line)
 	# The widest line the picker can show: every minute of the day with its
 	# own part of the day, then the widest tide and the longer way of saying
 	# how to change the hour (while a line is out).
@@ -210,7 +210,7 @@ func lake_checks(folder: String) -> void:
 	for stage_word in Tides.WORDS.values():
 		if width.call(stage_word) > width.call(tide_word):
 			tide_word = stage_word
-	var how := "위아래 키로 변경" if width.call("위아래 키로 변경") > width.call("채비 거둔 뒤 변경") else "채비 거둔 뒤 변경"
+	var how := "[ ↑ ↓ ]" if width.call("[ ↑ ↓ ]") > width.call("채비 거둔 뒤 변경") else "채비 거둔 뒤 변경"
 	worst += "  %s  %s" % [tide_word, how]
 	var worst_width: float = width.call(worst)
 	check(worst_width <= 376.0, "the longest picker line with a tide fits between the arrows: %s, %s px" % [worst, str(worst_width)])

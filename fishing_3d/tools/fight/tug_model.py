@@ -69,7 +69,6 @@ class TugFight:
         self.weight = w
         self.pattern = pattern
         self.line_limit = line_strength * 0.03
-        self.hook_limit = min(5.0, 1.3 + 0.9 * w)
         self.force = 0.15 + 1.1 * w ** 0.85 * (0.8 + 0.4 * speed)
         self.top_speed = 0.9 + 0.9 * speed + 0.5 * w ** 0.3
         self.water = self.force / self.top_speed        # kgf per m/s through the water
@@ -91,7 +90,6 @@ class TugFight:
         self.line = self._path() - 0.15
         self.tension = 0.0
         self.line_wear = 0.0
-        self.hook_wear = 0.0
         self.slack_time = 0.0
         self.slip = 0.0
         self.reel_rate = 0.0
@@ -108,13 +106,13 @@ class TugFight:
         return self.drag() * (1.0 + 0.6 * smoothstep(0.55, 1.0, self.heat))
 
     def limit(self):
-        return min(self.line_limit, self.hook_limit)
+        return self.line_limit
 
     def weakest(self):
-        return "line" if self.line_limit <= self.hook_limit else "hook"
+        return "line"
 
     def overload(self):
-        return max(self.line_wear, self.hook_wear)
+        return self.line_wear
 
     # --- geometry --------------------------------------------------------
     def _tip_height(self):
@@ -254,16 +252,13 @@ class TugFight:
 
         # Each link wears while it is held near or over what it can take.
         self.line_wear = self._wear(self.line_wear, self.tension / self.line_limit, dt)
-        self.hook_wear = self._wear(self.hook_wear, self.tension / self.hook_limit, dt)
         if self.tension < SLACK_TAUT:
             self.slack_time += dt * (1.0 + 0.5 * clamp(self.line - path, 0.0, 4.0))
         else:
             self.slack_time = max(0.0, self.slack_time - 2.0 * dt)
 
         if self.line_wear >= 1.0 or self.tension >= 1.3 * self.line_limit:
-            self.result = "line_break" if self.line_limit <= self.hook_limit or self.line_wear >= self.hook_wear else "hook_pulled"
-        elif self.hook_wear >= 1.0 or self.tension >= 1.3 * self.hook_limit:
-            self.result = "hook_pulled"
+            self.result = "line_break"
         elif self.line >= SPOOL:
             self.result = "spool_out"
         elif self.slack_time >= SLACK_LIMIT:

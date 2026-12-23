@@ -1,6 +1,6 @@
 extends SceneTree
 ## CI: (?m)^TUG_FIGHT_TRIAL: [1-9]\d* checks, 0 failures$
-## CI: (?m)^TUG_GAME overload=(line_break|hook_pulled) landed=0 hud=restored$
+## CI: (?m)^TUG_GAME overload=line_break landed=0 hud=restored$
 ## CI: (?m)^TUG_STANCE_MATRIX: 5 actual input runs, same 52cm carp/seed=2$
 ## The tug fight experiment (Angling.tug_mode, scripts/fishing/TugFight.gd).
 ## First the pure model on fixed seeds, a small fish (붕어 24 cm) and a big
@@ -15,6 +15,7 @@ extends SceneTree
 const LAKE := preload("res://Lake.tscn")
 const TugFight := preload("res://scripts/fishing/TugFight.gd")
 const TugPolicy := preload("res://tools/fight/TugPolicy.gd")
+const Land := preload("res://tests/Land.gd")
 const DT := 1.0 / 60.0
 const SEEDS := [1, 2, 3, 4, 5, 6, 7, 8]
 const SHOWN_SEED := 2
@@ -92,14 +93,14 @@ func model_checks() -> void:
 						check(f.result == "landed" and f.time >= lo and f.time <= hi, tag + " (A lands in time)")
 						check(f.peak < f.limit(), tag + " (A stays under the weakest link)")
 					"B":
-						check(f.result in ["line_break", "hook_pulled"] and f.peak >= 0.9 * f.limit(), tag + " (B overloads)")
+						check(f.result == "line_break" and f.peak >= 0.9 * f.limit(), tag + " (B overloads)")
 					_:
 						check(f.result in ["slack_off", "spool_out"], tag + " (neglect loses the fish)")
 			if kind == "C2":
 				check(outcomes.has("slack_off"), name + " C2 loses at least one fish to a loose line")
 			if kind == "C1" and name == "big":
 				check(outcomes.has("spool_out"), "big C1 empties the spool at least once")
-	check(seen.has("landed") and seen.has("line_break") and seen.has("hook_pulled")
+	check(seen.has("landed") and seen.has("line_break")
 		and seen.has("slack_off") and seen.has("spool_out"), "every ending is told apart: %s" % [seen.keys()])
 
 	# Near landing, the feet, not a swept rod, define the landing circle.
@@ -212,6 +213,13 @@ func _wheel(up: bool) -> void:
 		root.push_input(e, true)
 
 
+## The same 1/60 s steps, run faster than the clock, for the long waits.
+func _hurry(times: int) -> void:
+	Engine.physics_ticks_per_second = 60 * times
+	Engine.time_scale = times
+	Engine.max_physics_steps_per_frame = 8 * times
+
+
 func _ticks(n: int) -> void:
 	for _i in n:
 		await physics_frame
@@ -230,27 +238,34 @@ func _to_bite(roll: int) -> bool:
 	_tap(KEY_R)
 	await _ticks(39)
 	_key(KEY_W, true)
+	_hurry(6)
 	await _ticks(238)
+	_hurry(1)
 	_key(KEY_W, false)
 	await _ticks(18)
 	_tap(KEY_V)
 	# The draw alone, without the hour's and the place's say in it.
 	lake.f._bite_traits = {}
 	lake.f.ground.clear()
+	lake.f.schools.stations.clear()
 	seed(roll)
 	_button(LEFT, true)
-	await _ticks(18)
+	await _ticks(52) # 17 m
 	_button(LEFT, false)
 	if lake.f.phase != "flight":
 		check(false, "cast from the dock head (phase %s)" % lake.f.phase)
 		return false
-	if not (await _until_phase("wait", 60)):
+	if not (await _until_phase("wait", 180)):
 		check(false, "float lands")
 		return false
 	_tap(KEY_V)
-	if not (await _until_phase("bite", 420)):
+	if lake.f.story != null: lake.f.story.ends = lake.f.FloatBite.TAKE
+	lake.f.coming = 0.0
+	lake.f.timer = maxf(lake.f.timer, -0.02)
+	if not (await _until_phase("bite", 120)):
 		check(false, "bite comes")
 		return false
+	lake.f.timer = maxf(lake.f.timer, lake.f.strike_window().x + 0.01)
 	return true
 
 
@@ -290,6 +305,7 @@ func _play(kind: String, index: int, cm: float, fight_seed: int) -> TugFight:
 	var reel := false
 	var lift := false
 	var next_log := 0.0
+	_hurry(6)
 	for _i in 60 * 120:
 		if lake.f.phase != "fight":
 			break
@@ -307,11 +323,15 @@ func _play(kind: String, index: int, cm: float, fight_seed: int) -> TugFight:
 			next_log += 1.0
 			print("TUG_GAME_LOG %s t=%5.1f T=%.2f lim=%.2f line=%5.1f drag=%.1f heat=%.2f st=%.2f in=%s%s" % [
 				kind, f.time, f.tension, f.limit(), f.line, f.drag(), f.heat, f.stamina, "L" if reel else "-", "R" if lift else "-"])
+	_hurry(1)
 	if mask & MOUSE_BUTTON_MASK_LEFT:
 		_button(LEFT, false)
 	if mask & MOUSE_BUTTON_MASK_RIGHT:
 		_button(RIGHT, false)
 	await _ticks(2)
+	if lake.f.phase == "land":
+		Land.finish(lake.f, lake.p, lake.w)
+		await _ticks(2)
 	return f
 
 
@@ -364,6 +384,7 @@ func _stance_checks() -> void:
 		check(lake.p.is_on_floor() and not lake.f.bail_open and not lake.f.held and not lake.f.pulling
 			and is_equal_approx(f.line_limit, 3.06) and f.drag_step == TugFight.DRAG_DEFAULT,
 			label + ": grounded, standard tackle, bail closed, hands off")
+		var before_mesh: Vector3 = lake.landing.specimen.global_position
 		if key != KEY_NONE:
 			_key(key, true)
 		await _ticks(16)
@@ -382,13 +403,18 @@ func _stance_checks() -> void:
 		check(absf(f.reach() - relative.length()) < 0.001 and seen.normalized().dot(relative.normalized()) > 0.99999,
 			label + ": physically measured landing reach and on-screen direction")
 		var mesh: Node3D = lake.landing.specimen
-		var swim: Vector3 = right * sin(f.heading) + away * cos(f.heading)
+		var swim: Vector3 = mesh.global_position - before_mesh
+		swim.y = 0.0
 		var nose := mesh.global_basis.x
 		nose.y = 0.0
 		var mesh_offset: Vector3 = mesh.global_position - lake.f.bob
-		check(Vector2(mesh_offset.x, mesh_offset.z).length() < 0.001 and swim.dot(nose.normalized()) > 0.999
+		# Landing._swim turns the body toward the drawn path over about a third
+		# of a second, so it is within a body turn of the path, not locked to it.
+		var facing: float = swim.normalized().dot(nose.normalized()) if swim.length() > 0.001 else 0.0
+		check(Vector2(mesh_offset.x, mesh_offset.z).length() < 0.001 and swim.length() > 0.001
+			and facing > 0.7
 			and mesh.to_global(Vector3(0.47, 0, 0)).distance_to(lake.f.hook) < 0.001,
-			label + ": visible fish faces the true swim heading, line attached at its moving lip")
+			label + ": visible fish faces its drawn swim heading (%.3f), line attached at its moving lip" % facing)
 		check(lake.f.phase == "fight" and absf(f.time - (float(setup_values[6]) + 16.0 * DT)) < 0.0001,
 			label + ": same number of real physics ticks")
 		rows[label] = {"delta": body_delta, "T": f.tension, "path": f._path(), "reach": f.reach(),
@@ -442,7 +468,7 @@ func game_checks(path: String) -> Array:
 		if f != null:
 			overload = f.result
 			told = lake.message.text
-			check(f.result in ["line_break", "hook_pulled"] and lake.f.phase == "idle"
+			check(f.result == "line_break" and lake.f.phase == "idle"
 				and lake.pending.is_empty(), "over-reeling overloads in the lake (%s)" % f.result)
 			check(told == lake.f.TUG_LOST.get(f.result, "?"), "short message for the loss: " + told)
 	await _ticks(2)
@@ -454,7 +480,7 @@ func game_checks(path: String) -> Array:
 		# A on a small 송사리: lands, and the lake lifts it as any catch.
 		var f: TugFight = await _play("A", 0, 9.0, 12)
 		if f != null:
-			check(f.result == "landed" and lake.f.state.result == "caught" and lake.screen == "lift"
+			check(f.result == "landed" and lake.screen == "lift"
 				and int(lake.pending.get("id", -1)) == 0, "sensible play lands in the lake (%s, %s)" % [f.result, lake.screen])
 			if lake.screen == "lift":
 				landed_id = int(lake.pending.get("id", -1))

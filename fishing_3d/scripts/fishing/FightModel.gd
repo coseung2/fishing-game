@@ -8,6 +8,14 @@ const SLACK_THRESHOLD := 8.0
 const DEFAULT_LINE_CONTROL := 1.0
 const DEFAULT_MIN_FLOAT_DEPTH := 0.5
 const DEFAULT_MAX_FLOAT_DEPTH := 8.0
+## How long a line or leader holds past its limit, and a rod (s); past
+## SNAPS times the limit it goes at once. The same as native/fishing_core's
+## damage.rs, so the one gauge means the same in every fight.
+const LINE_HOLDS := 1.5
+const ROD_HOLDS := 0.25
+const SNAPS := 1.25
+## The tension stops counting here, past where anything holds.
+const TOP_TENSION := 170.0
 
 
 ## The tension at which this tackle gives.
@@ -39,15 +47,16 @@ func update_fight_state(state: Dictionary, input: Dictionary, data: Dictionary, 
 	var direction_match: float = 1.0 - clampf(abs(rod_aim - fish_side_val), 0.0, 1.5) / 1.5
 	var depth_match := _rod_depth_match(next, rod_pitch)
 	var burst_pressure := 1.0 if float(next.get("burst_timer", 0.0)) > 0.0 else 0.0
-	var reel_tension_val := (18.0 + float(fish.get("difficulty", 24.0)) * 0.07) if is_reeling else 0.0
+	var speed := clampf(float(input.get("wind_scale", 1.0)), 0.5, 2.7)
+	var reel_tension_val := speed * (18.0 + float(fish.get("difficulty", 24.0)) * 0.07) if is_reeling else 0.0
 	var line_relax := 0.0 if is_reeling else 5.2
 	var mismatch_tension := ((1.0 - direction_match) + (1.0 - depth_match) * 0.65) * (12.0 + float(fish.get("difficulty", 24.0)) * 0.18) * burst_pressure
 	var dive_tension_val: float = max(0.0, float(next.get("fish_depth", 0.5)) - float(next.get("bait_depth", 0.5))) * 1.1
 	var relief: float = max(0.0, float(next.get("tension", 42.0)) - 72.0) * 0.18 * rod_control * (0.62 + direction_match * 0.36 + depth_match * 0.22)
 
-	next["tension"] = clampf(float(next.get("tension", 42.0)) + (fish_pull + reel_tension_val + mismatch_tension + dive_tension_val - line_relax - relief) * delta, 0.0, 125.0)
+	next["tension"] = clampf(float(next.get("tension", 42.0)) + (fish_pull + reel_tension_val + mismatch_tension + dive_tension_val - line_relax - relief) * delta, 0.0, TOP_TENSION)
 	var tension := float(next["tension"])
-	var reel_gain := 0.45 + direction_match * 0.58 + depth_match * 0.32
+	var reel_gain := speed * (0.45 + direction_match * 0.58 + depth_match * 0.32)
 
 	if tension > 92.0:
 		next["stamina"] = clampf(float(next.get("stamina", 100.0)) - (9.0 + float(rod_tier) * 0.35) * delta, 0.0, 100.0)
@@ -87,7 +96,8 @@ func update_fight_state(state: Dictionary, input: Dictionary, data: Dictionary, 
 
 	# ── Result ──
 	next["result"] = ""
-	if tension >= max_tension:
+	next["over"] = float(next.get("over", 0.0)) + delta if tension >= max_tension else maxf(0.0, float(next.get("over", 0.0)) - 2.0 * delta)
+	if tension >= max_tension * SNAPS or next.over >= (ROD_HOLDS if next.get("weakest", "") == "rod" else LINE_HOLDS):
 		next["result"] = "line_break"
 		if next.has('weakest'): next['broken_part'] = next.weakest
 	elif float(next["slack"]) > 4.0:
@@ -214,13 +224,13 @@ func _apply_strike(state: Dictionary, data: Dictionary, rod_tier: int) -> Dictio
 		var hit_power := 11.0 + float(rod_tier) * 1.8 + float(data.get("hook_hold", 1.0)) * 4.0
 		state["stamina"] = clampf(float(state.get("stamina", 100.0)) - hit_power, 0.0, 100.0)
 		state["distance"] = max(0.0, float(state.get("distance", 120.0)) - (10.0 + float(rod_tier) * 1.2))
-		state["tension"] = clampf(float(state.get("tension", 42.0)) + 7.0, 0.0, 125.0)
+		state["tension"] = clampf(float(state.get("tension", 42.0)) + 7.0, 0.0, TOP_TENSION)
 		state["strike_window"] = 0.0
 		state["impact"] = 1.0
 		state["perfect_hits"] = int(state.get("perfect_hits", 0)) + 1
 		state["strike_result"] = "hit"
 	else:
-		state["tension"] = clampf(float(state.get("tension", 42.0)) + 9.5, 0.0, 125.0)
+		state["tension"] = clampf(float(state.get("tension", 42.0)) + 9.5, 0.0, TOP_TENSION)
 		state["distance"] = min(260.0, float(state.get("distance", 120.0)) + 5.0)
 		state["strike_result"] = "miss"
 	return state

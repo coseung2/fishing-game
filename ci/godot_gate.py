@@ -416,7 +416,7 @@ def verify(work, shaders=False, look=None):
 # Keep in step with the workflow matrix (.github/workflows/godot-desktop.yml, fight-video).
 FIGHT_CASES = (("small_A", 900), ("big_A", 2400), ("big_B", 900), ("big_C1", 1500), ("big_C2", 1500))
 FIGHT_SIZE, FIGHT_FPS = "960x540", "20"
-FIGHT_RESULT = r"(landed|line_break|hook_pulled|slack_off|spool_out)"
+FIGHT_RESULT = r"(landed|line_break|slack_off|spool_out)"
 
 
 def fight_videos(work, out, only=()):

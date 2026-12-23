@@ -11,7 +11,7 @@ const GameClock = preload("res://scripts/fishing/GameClock.gd")
 const Weathers = preload("res://scripts/fishing/Weathers.gd")
 const Tides = preload("res://scripts/fishing/Tides.gd")
 
-const BAIT_WORDS := {"worm": "지렁이", "shrimp": "새우", "minnow": "미노우", "lure": "루어"}
+const BAIT_WORDS := {"worm": "지렁이", "shrimp": "새우", "paste": "떡밥", "maggot": "구더기", "corn": "옥수수", "minnow": "작은 물고기", "lure": "루어"}
 ## The kinds of condition the page speaks of.
 const SHOWN_FIELDS := ["place", "spot", "rig", "bait", "time", "weather", "tide"]
 const EMPTY := "아직 조과 일지에 남은 물고기가 없어요"

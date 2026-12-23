@@ -10,16 +10,18 @@ const FONT=preload('res://Gowun.ttf')
 const Kit=preload('res://ui/Kit.gd')
 const MapCatalog=preload('res://maps/MapCatalog.gd')
 const Rigs=preload('res://scripts/fishing/Rigs.gd')
+const KeyGuide=preload('res://ui/KeyGuide.gd')
+const SettingsPage=preload('res://ui/SettingsPage.gd')
 const TEAL=Color('34b39a')
 const AMBER=Color('d68917')
 const DARK=Color('07181d')
-const CREAM=Color('fff4dd')
-const GOLD=Color('ffd38c')
+const CREAM=Kit.CREAM
+const GOLD=Kit.GOLD
 const LESSON_WIDTH := 1040.0
 const LESSON_BAIL_GAP := 16.0
 
 var game
-## The place cards are open on the title screen (the pause screen always shows them).
+## The place cards are open over the title or the menu.
 var travel_open:=false
 var settings_open:=false
 
@@ -30,9 +32,8 @@ var start_button:=Button.new()
 var _first_step:=HBoxContainer.new()
 var bar:=PanelContainer.new()
 var _bar_buttons:={}
-var settings:=PanelContainer.new()
-var _sound_button:=Button.new()
-var _controls:Label
+var settings:=SettingsPage.new()
+var guide:=KeyGuide.new()
 var corner:=HBoxContainer.new()
 var _corner_buttons:={}
 var _sound_icon:TextureRect
@@ -70,7 +71,7 @@ static func keycap(word:String, size:=15) -> PanelContainer:
 	l.text=word
 	l.add_theme_font_override('font',FONT)
 	l.add_theme_font_size_override('font_size',size)
-	l.add_theme_color_override('font_color',DARK)
+	l.add_theme_color_override('font_color',CREAM)
 	l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	cap.add_child(l)
 	return cap
@@ -97,6 +98,8 @@ func setup(owner_game) -> void:
 	_build_chip()
 	_build_hotbar()
 	_build_pill()
+	add_child(guide)
+	guide.setup(game)
 	refresh()
 
 func _shade(rect:TextureRect, from:Vector2, to:Vector2, alpha:float) -> void:
@@ -187,15 +190,18 @@ func _bar_button(id:String, word:String, key:String, action:Callable) -> Button:
 	b.add_theme_constant_override('h_separation',10)
 	b.focus_mode=Control.FOCUS_NONE
 	b.flat=false
-	b.custom_minimum_size=Vector2(176,58)
+	b.custom_minimum_size=Vector2(120,58)
 	b.add_theme_font_override('font',FONT)
 	b.add_theme_font_size_override('font_size',20)
 	b.add_theme_color_override('font_color',CREAM)
 	b.add_theme_color_override('font_hover_color',Color('ffffff'))
 	b.add_theme_color_override('font_pressed_color',GOLD)
-	Kit.dress(b,'wood',Vector2(10,4))
-	b.add_theme_stylebox_override('normal',StyleBoxEmpty.new())
-	for state in ['pressed','hover_pressed']: b.add_theme_stylebox_override(state,Kit.roomy('leather',Vector2(10,4)))
+	# As wide as its picture and words, so each picture stands by its own.
+	Kit.dress(b,'wood',Vector2(20,4))
+	var bare:=StyleBoxEmpty.new()
+	for side in [SIDE_LEFT,SIDE_RIGHT]: bare.set_content_margin(side,20)
+	b.add_theme_stylebox_override('normal',bare)
+	for state in ['pressed','hover_pressed']: b.add_theme_stylebox_override(state,Kit.roomy('leather',Vector2(20,4)))
 	b.add_theme_stylebox_override('focus',StyleBoxEmpty.new())
 	b.tooltip_text=word+('  ('+key+')' if key!='' else '')
 	b.pressed.connect(action)
@@ -209,8 +215,8 @@ func _build_bar() -> void:
 	bar.anchor_right=.5
 	bar.anchor_top=1
 	bar.anchor_bottom=1
-	bar.offset_left=-430
-	bar.offset_right=430
+	bar.offset_left=-380
+	bar.offset_right=380
 	bar.offset_top=-96
 	bar.offset_bottom=-22
 	bar.grow_horizontal=Control.GROW_DIRECTION_BOTH
@@ -218,7 +224,7 @@ func _build_bar() -> void:
 	bar.add_theme_stylebox_override('panel',s)
 	var row:=HBoxContainer.new()
 	row.alignment=BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override('separation',8)
+	row.add_theme_constant_override('separation',14)
 	bar.add_child(row)
 	row.add_child(_bar_button('travel','낚시터 이동','',toggle_travel))
 	row.add_child(_bar_button('aquarium','수족관','T',func(): _go('tank')))
@@ -229,55 +235,9 @@ func _build_bar() -> void:
 
 func _build_settings() -> void:
 	add_child(settings)
-	settings.name='SettingsPanel'
-	settings.anchor_left=.5
-	settings.anchor_right=.5
-	settings.anchor_top=1
-	settings.anchor_bottom=1
-	settings.offset_left=-520
-	settings.offset_right=520
-	settings.offset_bottom=-114
-	settings.offset_top=-430
-	settings.grow_vertical=Control.GROW_DIRECTION_BEGIN
-	var s:=Kit.skin('board')
-	settings.add_theme_stylebox_override('panel',s)
-	var stack:=VBoxContainer.new()
-	stack.add_theme_constant_override('separation',14)
-	settings.add_child(stack)
-	var head:=HBoxContainer.new()
-	head.add_theme_constant_override('separation',14)
-	stack.add_child(head)
-	var heading:=caption(26)
-	heading.text='설정'
-	heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	head.add_child(heading)
-	_sound_button.focus_mode=Control.FOCUS_NONE
-	_sound_button.add_theme_font_override('font',FONT)
-	_sound_button.add_theme_font_size_override('font_size',19)
-	_sound_button.add_theme_constant_override('icon_max_width',30)
-	_sound_button.add_theme_constant_override('h_separation',8)
-	_sound_button.custom_minimum_size=Vector2(190,48)
-	Kit.dress(_sound_button)
-	_sound_button.pressed.connect(func():
-		game.set_audio(not game.audible)
-		refresh())
-	head.add_child(_sound_button)
-	var close:=Button.new()
-	close.text='닫기'
-	close.focus_mode=Control.FOCUS_NONE
-	close.add_theme_font_override('font',FONT)
-	close.add_theme_font_size_override('font_size',19)
-	close.custom_minimum_size=Vector2(90,48)
-	Kit.dress(close)
-	close.pressed.connect(toggle_settings)
-	head.add_child(close)
-	var sub:=caption(18,GOLD)
-	sub.text='조작 방법'
-	stack.add_child(sub)
-	_controls=caption(17,Color('e7ecdf'))
-	_controls.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	_controls.add_theme_constant_override('line_spacing',6)
-	stack.add_child(_controls)
+	settings.name='SettingsPage'
+	settings.setup(game)
+	settings.closed.connect(_settings_closed)
 	settings.hide()
 
 func _corner_button(id:String, key:String, tip:String) -> Control:
@@ -298,12 +258,11 @@ func _corner_button(id:String, key:String, tip:String) -> Control:
 	pic.offset_bottom=19
 	holder.add_child(pic)
 	var cap:=keycap(key,11)
-	cap.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	cap.offset_left=-14
-	cap.offset_top=-12
-	cap.offset_right=8 if key.length()>1 else 4
-	cap.offset_bottom=6
-	cap.grow_horizontal=Control.GROW_DIRECTION_BEGIN
+	# Under its button, clear of the picture.
+	cap.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	cap.offset_top=4
+	cap.offset_bottom=22
+	cap.grow_horizontal=Control.GROW_DIRECTION_BOTH
 	holder.add_child(cap)
 	_corner_buttons[id]=holder
 	if id=='sound_on': _sound_icon=pic
@@ -313,12 +272,13 @@ func _build_corner() -> void:
 	add_child(corner)
 	corner.name='PlayCorner'
 	corner.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	corner.offset_left=-36-5*54-4*10
+	corner.offset_left=-36-6*54-5*10
 	corner.offset_right=-36
 	corner.offset_top=16
 	corner.offset_bottom=70
 	corner.add_theme_constant_override('separation',10)
 	corner.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	corner.add_child(_corner_button('gear','U','장비 (U)'))
 	corner.add_child(_corner_button('bag','I','가방 (I)'))
 	corner.add_child(_corner_button('book','J','어류 도감 (J)'))
 	corner.add_child(_corner_button('log','O','조과 일지 (O)'))
@@ -390,7 +350,8 @@ func _build_chip() -> void:
 	add_child(chip)
 	chip.name='TackleChip'
 	chip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	chip.offset_left=-303
+	# As wide as what it says, from the right edge out.
+	chip.offset_left=-36
 	chip.offset_right=-36
 	chip.offset_top=-86
 	chip.offset_bottom=-36
@@ -406,8 +367,6 @@ func _build_chip() -> void:
 	row.add_child(_chip_icon)
 	_chip_text=caption(17)
 	_chip_text.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-	_chip_text.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	_chip_text.clip_text=true
 	row.add_child(_chip_text)
 	_chip_alarm=picture('bell',34)
 	row.add_child(_chip_alarm)
@@ -456,30 +415,56 @@ func weather_now() -> String:
 # --- What the bar does -------------------------------------------------------
 
 func _go(next:String) -> void:
-	settings_open=false
+	if settings_open: close_settings()
 	game.menu(next)
 
 func toggle_travel() -> void:
-	settings_open=false
-	if game.screen=='intro':
-		travel_open=not travel_open
-		game.refresh_picker()
+	if settings_open: close_settings()
+	travel_open=not travel_open
+	# Closed without going: the cards open again on the place one is at.
+	if not travel_open: game._forget_choice()
+	game.refresh_picker()
 	refresh()
 
 func open_travel() -> void:
-	if game.screen=='intro' and not travel_open:
+	if not travel_open:
 		travel_open=true
-		settings_open=false
+		if settings_open: close_settings()
 		refresh()
 
-func toggle_settings() -> void:
-	settings_open=not settings_open
+func open_settings(tab_name:String='display') -> void:
+	if game==null or not (game.screen in ['intro','pause']): return
+	if travel_open:
+		travel_open=false
+		game._forget_choice()
+		game.refresh_picker()
+	settings_open=true
 	refresh()
+	settings.open(tab_name)
+
+func close_settings() -> void:
+	settings_open=false
+	settings.close_page()
+	refresh()
+
+func toggle_settings() -> void:
+	if settings_open: close_settings()
+	else: open_settings()
+
+func _settings_closed() -> void:
+	if not settings_open: return
+	if game._keys_from_play:
+		settings_open=false
+		settings.close_page()
+		game.menu('play',true)
+	else:
+		close_settings()
 
 ## A title or pause click that the bar or the settings panel takes, so it
 ## does not also start fishing.
 func takes_click(at:Vector2) -> bool:
-	for area: Control in [bar,settings]:
+	if settings.is_visible_in_tree(): return true
+	for area: Control in [bar]:
 		if area.is_visible_in_tree() and area.get_global_rect().has_point(at): return true
 	return false
 
@@ -529,7 +514,7 @@ func route_play(e:InputEvent) -> bool:
 				_act(chosen)
 		return true
 	if _contacts.has(channel): return true
-	if game.pointer.down or game.f.phase not in ['idle','wait']: return false
+	if game.pointer.down or game.f.phase not in ['idle','wait','bite']: return false
 	var id:=_corner_at(at)
 	if id=='' and _contacts.is_empty(): return false
 	_contacts[channel]=true
@@ -545,11 +530,12 @@ func _act(id:String) -> void:
 		game.press_slot(int(id.trim_prefix('hot_')))
 		return
 	match id:
+		'gear': game.open_gear()
 		'bag': game.menu('bag')
 		'book': game.menu('book')
 		'log': game.open_log()
 		'sound_on':
-			game.set_audio(not game.audible)
+			game.toggle_sound()
 			refresh()
 		'pause': game.menu('pause')
 
@@ -558,14 +544,17 @@ func _act(id:String) -> void:
 func _bait_now() -> Array:
 	var f=game.f
 	if f.rig=='lure': return ['lure','루어']
-	if f.minnow_equipped: return ['minnow','작은 물고기']
-	var id:String=str(f.baits[f.bait]) if f.bait>=0 and f.bait<f.baits.size() else 'worm'
-	return [id if id in ['worm','shrimp'] else 'worm','새우' if id=='shrimp' else '지렁이']
+	var id:String=f.chosen_bait()
+	# How many casts are left of a bait that is bought or caught.
+	var left:=''
+	if f.counts_bait() and id!=f.purse.FREE:
+		left=' %d' % f.purse.left(id) if f.purse.left(id)>0 else ' 마지막'
+	return [id,f.Baits.WORDS[id]+left]
 
 func _process(_dt:float) -> void:
 	if game==null or not is_instance_valid(game): return
 	var front: bool=bar.visible
-	pill.visible=front and game.clock!=null
+	pill.visible=front and game.clock!=null and not settings_open
 	if pill.visible:
 		var said:String=game.conditions_text()
 		if _pill_text.text!=said:
@@ -576,23 +565,24 @@ func _process(_dt:float) -> void:
 	var status:Label=game.status
 	if status!=null and game.screen in ['intro','pause']:
 		# A notice (a save warning, a lost mouse) still shows, under the pill.
-		var shown: bool=front and status.text!='물빛 산책     /     '+game.place_title()
+		var shown: bool=front and status.text!=game.home_line()
 		if status.visible!=shown: status.visible=shown
 		_place_status(status,.13 if front else .055)
 	elif status!=null:
 		_place_status(status,.055)
 	if game.screen=='play':
 		var phase:String=game.f.phase
-		var calm:bool=phase in ['idle','wait','charge','flight']
-		corner.visible=true
-		corner.modulate.a=1.0 if phase in ['idle','wait'] else .45
+		# The same through a bite: the screen must not give it away.
+		var calm:bool=phase in ['idle','wait','bite','retrieve','charge','flight']
+		corner.visible=phase not in ['fight','land']
+		corner.modulate.a=1.0 if phase in ['idle','wait','bite','retrieve'] else .45
 		chip.visible=calm and game.camp.hand>=0
 		hotbar.visible=true
 		_show_hotbar()
 		if chip.visible:
 			var now:=_bait_now()
 			var rig:String=str(Rigs.info(game.f.rig).get('title',''))
-			var said:String=now[1] if now[0]=='lure' or rig=='' else '%s  %s' % [now[1],rig]
+			var said:String=now[1] if now[0]=='lure' or rig=='' else '%s · %s · 바늘 %d호' % [now[1],rig.trim_suffix(' 채비'),game.f.hook_size]
 			var tell:String=game.f.alarm
 			if tell!=_chip_tell:
 				_chip_tell=tell
@@ -604,6 +594,7 @@ func _process(_dt:float) -> void:
 				_chip_icon.texture=icon(now[0])
 				chip.accessibility_name='지금 미끼와 채비: '+said
 		_place_lesson(phase)
+	guide.follow(game.screen=='play' and not game.f.in_hand() and game.prefs.key_guide and game.pointer.mode!='pending' and not (game.f.phase in ['fight','land'] and game.f.tug!=null and not game.f.native_fight()))
 	if _sound_icon!=null:
 		var want:=icon('sound_on' if game.audible else 'sound_off')
 		if _sound_icon.texture!=want: _sound_icon.texture=want
@@ -625,7 +616,7 @@ func _place_status(status:Label, top:float) -> void:
 func _place_lesson(phase:String) -> void:
 	var lesson:Label=game.lesson
 	if lesson==null: return
-	var up: bool=phase in ['bite','fight'] or (game.sign_prompt!=null and game.sign_prompt.visible)
+	var up: bool=phase in ['bite','fight','land'] or (game.sign_prompt!=null and game.sign_prompt.visible)
 	var canvas:=get_viewport_rect().size
 	var low_y:=canvas.y-160.0
 	var width:=minf(LESSON_WIDTH,canvas.x-2.0*LESSON_BAIL_GAP)
@@ -661,24 +652,27 @@ func refresh() -> void:
 	if game==null: return
 	var screen:String=game.screen
 	var front: bool=screen in ['intro','pause']
-	if screen!='intro': travel_open=false
-	if not front: settings_open=false
-	var cards: bool=screen=='pause' or travel_open
+	if not front:
+		travel_open=false
+		if settings_open:
+			settings_open=false
+			settings.close_page()
+	var cards: bool=travel_open
 	_left_shade.visible=front
 	_bottom_shade.visible=front
-	var hero: bool=screen=='intro' and not cards and not settings_open
+	var hero: bool=front and not cards and not settings_open
 	_subtitle.visible=hero
 	start_button.visible=hero
-	_first_step.visible=hero
+	_first_step.visible=hero and screen=='intro'
 	if hero:
-		_subtitle.text='물빛 산책   '+str(MapCatalog.find(game.map_id).get('region',''))
+		start_button.text='낚시 시작' if screen=='intro' else '계속하기'
+		_subtitle.text='Evening Angler   '+str(MapCatalog.find(game.map_id).get('region',''))
 	bar.visible=front
 	settings.visible=front and settings_open
+	if not settings.visible and settings_open:
+		settings_open=false
+		settings.close_page()
 	if front and game.title!=null: game.title.visible=not settings_open
-	if settings.visible:
-		_sound_button.text='소리 켜짐' if game.audible else '소리 꺼짐'
-		_sound_button.icon=icon('sound_on' if game.audible else 'sound_off')
-		_controls.text=game.hint.text
 	(_bar_buttons['travel'] as Button).set_pressed_no_signal(cards)
 	(_bar_buttons['settings'] as Button).set_pressed_no_signal(settings_open)
 	var play: bool=screen=='play'
@@ -688,5 +682,6 @@ func refresh() -> void:
 	if not play:
 		chip.hide()
 		reset_contacts()
-	if game.picker!=null and front:
-		game.picker.visible=cards and not settings_open
+	# On the water too: the cards one set off from must not stay over it.
+	if game.picker!=null:
+		game.picker.visible=front and cards and not settings_open

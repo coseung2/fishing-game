@@ -63,7 +63,7 @@ func _run() -> void:
 		quit(4)
 		return
 	var golden_rows: Array = actor.catalog.slice(0,GOLDEN_COUNT)
-	var golden_ok: bool = actor.baits==["worm","shrimp"] and golden_rows.map(func(row):return row.species_id)==NAMES \
+	var golden_ok: bool = actor.baits==["worm","shrimp","paste","maggot","corn"] and golden_rows.map(func(row):return row.species_id)==NAMES \
 		and _bait_pool(golden_rows,"worm")==OLD_CHOICES[0] and _bait_pool(golden_rows,"shrimp")==OLD_CHOICES[1]
 	if species_count==GOLDEN_COUNT:
 		golden_ok=golden_ok and actor._species_pool("worm")==OLD_CHOICES[0] and actor._species_pool("shrimp")==OLD_CHOICES[1]
@@ -141,7 +141,7 @@ func _selection(actor) -> void:
 		for round_no in range(128):
 			var init := 143001 + bait * 2048 + round_no
 			seed(init)
-			var expected_pause := -randf_range(2.6,5.5)
+			var expected_pause := -randf_range(11.0,34.0)
 			var expected_id: int = pool.pick_random()
 			var expected_after := randi()
 			seed(init)
@@ -259,7 +259,7 @@ func _new_species_selection(actor) -> void:
 				_expect(false,"new species actual bait selection reachable %d/%s"%[i,actor.baits[bait]])
 				continue
 			seed(init)
-			var expected_pause := -randf_range(2.6,5.5)
+			var expected_pause := -randf_range(11.0,34.0)
 			var expected_id: int = pool.pick_random()
 			var expected_after := randi()
 			seed(init)
@@ -280,7 +280,7 @@ func _seed_selecting(pool: Array,target: int) -> int:
 	for k in range(100000):
 		var init := 7000000 + target * 100003 + k
 		seed(init)
-		randf_range(2.6,5.5)
+		randf_range(11.0,34.0)
 		if pool.pick_random()==target:
 			return init
 	return 0

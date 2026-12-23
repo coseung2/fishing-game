@@ -39,17 +39,18 @@ func tick(dt: float) -> void:
 
 
 ## A bait rig landed at `at`: feed the nearest spot within reach, or make one.
-func feed(at: Vector3) -> void:
+## rich: how much this bait feeds it against a worm.
+func feed(at: Vector3, rich := 1.0) -> void:
 	var p := Vector2(at.x, at.z)
 	var i := _nearest(p)
 	if i >= 0:
 		var spot: Array = spots[i]
 		spot[0] = (spot[0] as Vector2).lerp(p, SHIFT)
-		spot[1] = minf(1.0, float(spot[1]) + FEED_ADD)
+		spot[1] = minf(1.0, float(spot[1]) + FEED_ADD * rich)
 		return
 	if spots.size() >= MAX_SPOTS:
 		spots.remove_at(_weakest())
-	spots.append([p, FEED_ADD])
+	spots.append([p, FEED_ADD * rich])
 
 
 ## A fish landed at `at`: the spot there holds a little more.

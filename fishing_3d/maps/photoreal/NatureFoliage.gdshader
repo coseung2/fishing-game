@@ -13,7 +13,7 @@ shader_type spatial;
 // and the top moves most, by the same gusts as the reeds and crowns
 // (Wind.gdshaderinc); leaves also flutter on their own. A tree is stiffer
 // than a reed. The web never loads it.
-render_mode cull_disabled;
+render_mode cull_disabled, alpha_to_coverage;
 #include "res://maps/Wind.gdshaderinc"
 
 uniform sampler2D colour : source_color, hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -82,4 +82,7 @@ void fragment() {
 	BACKLIGHT = backlight;
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = cutoff;
+	// The cut's own edge spread over the samples, or a far wood crawls.
+	ALPHA_ANTIALIASING_EDGE = 0.3;
+	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(colour, 0));
 }

@@ -627,8 +627,10 @@ func _atmosphere_scan():
 	# The lake has its own mirror; the renderer's half-size screen reflections
 	# only laid coarse blocks over it.
 	env.ssr_enabled=false
-	# Leaves are cut out per pixel, which SMAA smooths; two samples serve the rest.
-	_view_msaa=Viewport.MSAA_2X
+	# A whole wood of leaves: their cuts are spread over these samples
+	# (alpha_to_coverage), which keeps the far bank from crawling as one turns.
+	# Anything that blends frames wipes out the line in the air, or boils.
+	_view_msaa=Viewport.MSAA_4X
 	# A wooded valley's water is steeped in leaves: it takes the blue as well as
 	# the red, and shows olive over its shallows instead of a pool's turquoise.
 	water.material_override.set_shader_parameter('absorb',Vector3(.30,.265,.50))

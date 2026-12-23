@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Map catalog: 383 checks, 0 failures
+## CI: Map catalog: 384 checks, 0 failures
 ## CI: Fuji eligibility: 4 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/MapCatalogTrial.gd
@@ -11,6 +11,7 @@ extends SceneTree
 
 const MapCatalog := preload('res://maps/MapCatalog.gd')
 const ShopCatalog := preload('res://scripts/shop/ShopCatalog.gd')
+const Land := preload('res://tests/Land.gd')
 var checks := 0
 var failures := 0
 const FUJI_PLACE := 'fuji_lake'
@@ -95,17 +96,26 @@ func exercise(path: String) -> void:
 	# The way players actually travel: the picker on the pause screen.
 	var ids := MapCatalog.ids()
 	a.menu('pause')
+	check(not a.picker.visible, 'the menu opens without the place cards')
+	a.chrome.toggle_travel()
 	a.choose_place(1)
 	check(a._travel_to == ids[1] and a.map_id == MapCatalog.DEFAULT, 'picker step waits before building')
-	check(a.picker.place_name.text.begins_with(MapCatalog.find(ids[1]).title) and a.picker.region.text.contains('불러오는 중'), 'picker shows the next place loading')
-	check(await wait_for_build(a), 'picker build finished in time')
-	check(a.map_id == ids[1] and a.screen == 'pause' and a.picker.visible, 'picker step builds the place behind the pause screen')
-	check(not a.picker.region.text.contains('불러오는 중'), 'picker stops saying loading once built')
+	check(a.picker.place_name.text.begins_with(MapCatalog.find(ids[1]).title) and a.picker.go.text == '이곳으로 이동하기', 'picker offers to go to the next place')
+	for i in 40: await process_frame
+	await create_timer(.5).timeout
+	check(a.map_id == MapCatalog.DEFAULT and a.w.place_id == MapCatalog.DEFAULT, 'looking at a card for a while moves nobody')
+	a.chrome.toggle_travel()
+	check(a._travel_to == '' and a.picker.chosen() == MapCatalog.DEFAULT and a.map_id == MapCatalog.DEFAULT, 'closing the cards forgets the place looked at')
+	a.chrome.toggle_travel()
+	check(a.picker.region.text.contains('지금 있는 곳'), 'the cards open again on the place one is at')
+	a.choose_place(1)
 	a.choose_place(-1)
 	a.choose_place(-1)
 	check(a._travel_to == ids[ids.size() - 1], 'picker wraps around backwards')
-	check(await wait_for_build(a), 'picker build after quick presses finished in time')
-	check(a.map_id == ids[ids.size() - 1], 'quick presses build only the place they stop on')
+	a.start_from_title()
+	check(a.map_id == ids[ids.size() - 1] and a.screen == 'play', 'and Enter goes to the one they stopped on')
+	check(not a.picker.visible, 'the cards do not stay over the water')
+	a._open_travel_picker()
 	# A place built ahead on its own thread, done before the picker may move:
 	# the thread is waited for once, and what it built is kept for the trip.
 	a._travel_to = ids[1]
@@ -132,16 +142,6 @@ func exercise(path: String) -> void:
 	for i in 30: await process_frame
 	a.queue_free()
 	await process_frame
-
-## The picker builds a moment after the last press, by the wall clock.
-## False if nothing was built within five seconds.
-func wait_for_build(a) -> bool:
-	var until: int = a._travel_at + 60
-	var give_up: int = Time.get_ticks_msec() + 5000
-	while Time.get_ticks_msec() < give_up:
-		if Time.get_ticks_msec() > until and a._travel_to == '': return true
-		await process_frame
-	return false
 
 func visit(a, place: Dictionary) -> void:
 	var id: String = place.id
@@ -174,7 +174,7 @@ func visit(a, place: Dictionary) -> void:
 		_ordinary_fuji_eligibility(a)
 	check(a.audible, id + ' the sign keeps the sound on')
 	a.menu('play')
-	check(not a._from_sign, id + ' leaving the picker forgets the sign')
+	check(not a._from_sign and not a.picker.visible, id + ' leaving the picker forgets the sign and puts the cards away')
 	# A touch screen taps the prompt instead.
 	a._pointer_touch = true
 	await process_frame
@@ -233,9 +233,10 @@ func visit(a, place: Dictionary) -> void:
 	f.tick(.7, a.p)
 	f.click(false, a.p, a.w)
 	check(f.phase == 'flight', id + ' cast from spawn reaches open water')
-	for step in 900:
+	for step in 1500:
 		if f.phase not in ['flight', 'wait']: break
 		if f.phase == 'wait' and f.bail_open: f.toggle_bail() # Close after splash to reel.
+		if f.phase == 'wait' and f.timer < -0.1: Land.bite_soon(f)
 		f.tick(.016, a.p)
 	check(f.phase == 'bite', id + ' a fish bites')
 	if f.phase != 'bite':
@@ -243,13 +244,14 @@ func visit(a, place: Dictionary) -> void:
 		return
 	var species: int = f.index
 	check(weights.is_empty() or int(weights[species]) > 0, id + ' biting species belongs here')
+	Land.strike_ready(f)
 	f.click(true, a.p, a.w)
 	f.hooked_cm = 12
 	# Follow the gauge; after the first lesson a rare fish adds pressure and
 	# forcing the reel can break the weakest tackle part.
 	var easing := 0
-	for j in 2400:
-		if a.screen != 'play': break
+	for j in 6000:
+		if a.screen != 'play' or f.phase not in ['fight', 'land']: break
 		if f.phase == 'fight':
 			if easing > 0:
 				easing -= 1
@@ -258,6 +260,7 @@ func visit(a, place: Dictionary) -> void:
 				f.click(false, a.p, a.w)
 				easing = 30
 		a._physics_process(1.0 / 60.0)
+	if f.phase == 'land': Land.finish(f, a.p, a.w)
 	a.landing._process(2.1)
 	check(a.screen == 'result', id + ' fish landed')
 	check(not a.travel(MapCatalog.DEFAULT if id != MapCatalog.DEFAULT else 'mist_valley'), id + ' travel refused while deciding')

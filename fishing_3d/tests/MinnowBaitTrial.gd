@@ -58,11 +58,24 @@ func equipped(base: int, special: bool) -> bool:
 func fence(phase: String, base: int, special: bool) -> void:
 	for code in [KEY_N, KEY_B]:
 		tap(code)
-		check(lake.f.phase == phase and equipped(base, special), phase + " blocks bait switching")
+		if phase in ["wait", "bite"]:
+			var was_open: bool = lake.screen == "gear" and lake.tackle_bench.picked == 6 and lake.f.phase == phase and equipped(base, special)
+			var refused: bool = not lake.tackle_bench.choose_index(0) and equipped(base, special)
+			tap(code)
+			check(was_open and refused and lake.screen == "play" and lake.f.phase == phase and equipped(base, special), phase + " only looks at the bait cell")
+		else:
+			check(lake.screen == "play" and lake.f.phase == phase and equipped(base, special), phase + " blocks bait switching")
+
+## Opens the bait cell with the key, picks one there and goes back with it again.
+func select_bait(code: Key, id: String) -> void:
+	tap(code)
+	var at: int = lake.tackle_bench.options().find_custom(func(one: Dictionary) -> bool: return one.id == id)
+	if at >= 0: lake.tackle_bench.choose_index(at)
+	tap(code)
 
 func switch_checks() -> void:
 	tap(KEY_N)
-	check(lake.screen == "intro" and equipped(0, false) and lake.hint.text.contains("N 작은 물고기"), "intro")
+	check(lake.screen == "intro" and equipped(0, false) and lake.hint.text.contains("B 미끼 고르기"), "intro")
 	enter()
 	check(lake.screen == "play" and lake.f.phase == "idle" and equipped(0, false), "start on worm")
 	seed(4711)
@@ -72,34 +85,38 @@ func switch_checks() -> void:
 	key(KEY_N, false)
 	check(equipped(0, false), "Ctrl+N is not bait input")
 	key(KEY_N, true)
-	check(equipped(0, true) and lake.message.text.begins_with("작은 물고기 미끼:"), "N from worm")
+	check(lake.screen == "gear" and lake.tackle_bench.picked == 6 and equipped(0, false), "N opens the bait cell without changing bait")
 	lake.expire = 1.0
 	key(KEY_N, true, true)
 	key(KEY_N, false)
-	check(equipped(0, true) and lake.expire == 1.0, "repeat and up ignored")
+	check(equipped(0, false) and lake.tackle_bench.picked == 6 and lake.expire == 1.0, "repeat and up ignored")
+	var minnow_at: int = lake.tackle_bench.options().find_custom(func(one: Dictionary) -> bool: return one.id == "minnow")
+	check(minnow_at >= 0 and lake.tackle_bench.choose_index(minnow_at) and equipped(0, true), "N's list puts the live fish on")
 	tap(KEY_N)
-	check(equipped(0, false) and lake.message.text.begins_with("지렁이 미끼:"), "N restores worm")
+	check(lake.screen == "play" and equipped(0, true) and lake.expire == 1.0, "the same N goes back without a water toast")
 	tap(KEY_N)
-	tap(KEY_B)
-	check(equipped(0, false) and lake.message.text.begins_with("지렁이 미끼:"), "B restores worm")
-	tap(KEY_B)
+	var worm_at: int = lake.tackle_bench.options().find_custom(func(one: Dictionary) -> bool: return one.id == "worm")
+	check(worm_at >= 0 and lake.tackle_bench.choose_index(worm_at) and equipped(0, false), "the list restores the worm")
 	tap(KEY_N)
-	check(equipped(1, true), "N from shrimp")
+	check(lake.screen == "play" and equipped(0, false), "and goes back to the water")
 	tap(KEY_J)
 	tap(KEY_N)
-	check(lake.screen == "book" and equipped(1, true), "book ignores N")
+	check(lake.screen == "book" and equipped(0, false), "book ignores N")
 	enter()
 	tap(KEY_ESCAPE)
 	tap(KEY_N)
-	check(lake.screen == "pause" and equipped(1, true), "pause ignores N")
+	check(lake.screen == "pause" and equipped(0, false), "pause ignores N")
 	enter()
 	tap(KEY_B)
-	check(equipped(1, false) and lake.message.text.begins_with("새우 미끼:"), "B restores shrimp")
-	tap(KEY_N)
-	tap(KEY_N)
-	check(equipped(1, false) and lake.message.text.begins_with("새우 미끼:"), "N restores shrimp")
+	var shrimp_at: int = lake.tackle_bench.options().find_custom(func(one: Dictionary) -> bool: return one.id == "shrimp")
+	var got_shrimp: bool = shrimp_at >= 0 and lake.tackle_bench.choose_index(shrimp_at)
 	tap(KEY_B)
-	check(equipped(0, false) and randi() == untouched, "legacy cycle resumes; no RNG drawn by switching")
+	check(got_shrimp and lake.screen == "play" and equipped(1, false), "picking shrimp puts it on and returns")
+	tap(KEY_N)
+	worm_at = lake.tackle_bench.options().find_custom(func(one: Dictionary) -> bool: return one.id == "worm")
+	lake.tackle_bench.choose_index(worm_at)
+	tap(KEY_N)
+	check(equipped(0, false) and randi() == untouched, "the cycle resumes; no RNG drawn by switching")
 
 ## The game's own draw for this cast: place weights, the bait, the spot it
 ## landed in and the rig on the line (Angling._species_pool's conditions).
@@ -115,6 +132,8 @@ func pool_for(kind: String) -> Array:
 
 func casts(kind: String, base: int) -> void:
 	tap(KEY_R)
+	# The bait's own say, without whose water the cast lands in (SchoolsTrial).
+	lake.f.schools.stations.clear()
 	var table: Array = []
 	var rows := {}
 	var slots: Array = []
@@ -126,6 +145,7 @@ func casts(kind: String, base: int) -> void:
 	var extra_ok := true
 	var i := 0
 	while i < 128 or (seen.size() < slots.size() and i < 4000):
+		if not lake.f.bail_open: tap(KEY_V)
 		seed(143001 + i)
 		mouse(true)
 		if i == 0:
@@ -140,7 +160,7 @@ func casts(kind: String, base: int) -> void:
 		if i == 0:
 			fence("flight", base, special)
 			lake.set_physics_process(true)
-			for frame in 80:
+			for frame in 180:
 				if lake.f.phase != "flight":
 					break
 				await physics_frame
@@ -148,10 +168,11 @@ func casts(kind: String, base: int) -> void:
 			check(lake.ring_time == 0.0 and lake.ring_at.is_equal_approx(lake.f.target), kind + ": splash")
 		else:
 			lake.f.tick(lake.f.FLIGHT_S, lake.p)
-		# Chummed water grows with each landing here, so the wait shrinks.
+		# Chummed water grows with each landing here, so the wait shrinks; empty water waits 1.6x.
 		var after_landing := randi()
 		seed(143001 + i)
-		var delay: float = randf_range(2.6, 5.5) * (1.0 - .35 * lake.f.gathered)
+		var quiet: float = lake.f.EMPTY_WATER if lake.f.Schools.enabled(lake.f._spot_place) and not lake.f.spot_conditions.has('school') else 1.0
+		var delay: float = randf_range(6.0, 10.0) if lake.f.learning() else randf_range(11.0, 34.0) * (1.0 - .35 * lake.f.gathered) * quiet
 		var picked: int = table.pick_random()
 		var following := randi()
 		seen[picked] = true
@@ -163,13 +184,17 @@ func casts(kind: String, base: int) -> void:
 			extra_ok = extra_ok and drawn
 		if i == 0:
 			fence("wait", base, special)
+			if lake.f.story != null: lake.f.story.ends = lake.f.FloatBite.TAKE
 			lake.f.tick(-lake.f.timer + DT, lake.p)
+			lake.f.timer = maxf(lake.f.timer, lake.f.strike_window().x + .01)
 			fence("bite", base, special)
 			mouse(true)
 			fence("fight", base, special)
 			check(lake.f.state.get("fish") == lake.f.catalog[picked], kind + ": actual hook")
 			mouse(false)
 		tap(KEY_Q)
+		if lake.f.phase == "retrieve":
+			lake.f.tick(lake.f.IN_S.y + .2, lake.p)
 		i += 1
 	check(extra_ok and seen.size() == slots.size() and lake.f.phase == "idle" and equipped(base, special), kind + ": every slot, Q retains bait")
 
@@ -178,6 +203,7 @@ func reject_checks() -> void:
 	var untouched := randi()
 	seed(7743)
 	tap(KEY_R)
+	if not lake.f.bail_open: tap(KEY_V)
 	enter()
 	check(lake.f.phase == "flight", "valid short cast before recall")
 	tap(KEY_Q)
@@ -209,22 +235,26 @@ func run() -> void:
 	lake = LAKE.instantiate()
 	lake.save_path = path
 	root.add_child(lake)
+	# All of it bought: this is about using it (buying is PurseTrial).
+	lake.f.purse.bait = {"shrimp": 99, "paste": 99, "maggot": 99, "corn": 99, "minnow": 20}
 	lake.set_process(false)
 	lake.set_physics_process(false)
 	lake.landing.set_process(false)
 	await process_frame
-	check(lake.records.size() == 1 and lake.f.baits == ["worm", "shrimp"], "legacy fixture")
+	check(lake.records.size() == 1 and lake.f.baits == ["worm", "shrimp", "paste", "maggot", "corn"], "legacy fixture")
 	switch_checks()
 	tap(KEY_V)
 	await casts("worm", 0)
-	tap(KEY_B)
+	select_bait(KEY_B, "shrimp")
 	await casts("shrimp", 1)
-	tap(KEY_N)
+	select_bait(KEY_N, "minnow")
 	await casts("minnow", 1)
 	reject_checks()
 	check(lake.records == JSON.parse_string(ROW) and FileAccess.get_sha256(path) == ROW.sha256_text()
 		and not FileAccess.file_exists(path + ".tmp") and not FileAccess.file_exists(path + ".bak"), "journal untouched")
+	var purse: String = path.get_basename() + ".purse-v1.json"
 	lake.free()
+	if FileAccess.file_exists(purse): DirAccess.remove_absolute(purse)
 	check(DirAccess.remove_absolute(path) == OK and DirAccess.remove_absolute(folder) == OK, "fixture cleanup")
 	if checks != 446:
 		failures += 1

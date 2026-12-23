@@ -6,8 +6,8 @@ extends Node3D
 ## and puts it away when it is not; another number takes that rod up. A rod on
 ## its stand goes on fishing (LaidCast) and is struck by taking it up. No words
 ## tell of a bite: the tip nods, and the bell or alarm fitted to that rod sounds
-## as well as it can (BiteAlarm). A bite nobody comes for lets go and comes
-## back: nothing is lost by sitting still. Nothing here is saved.
+## as well as it can (BiteAlarm). A bite nobody comes for may leave a bare hook
+## (LaidCast). Nothing here is saved.
 const LaidCast := preload('res://scripts/fishing/LaidCast.gd')
 const RodStand := preload('res://assets/RodStand.gd')
 const Tackle := preload('res://Tackle.gd')
@@ -23,7 +23,7 @@ const STOOL_HIGH := .44
 ## Everything of a cast that belongs to the rod rather than to the angler.
 const OF_THE_ROD := ['phase', 'timer', 'target', 'start', 'bob', 'index', 'power', 'bail_open', 'stance', 'cast_from',
 	'cast_depth_m', 'spot_conditions', '_spot_place', '_cast_bait', '_cast_spotted', '_cast_rig', '_managed_cast',
-	'_free_bait', '_cast_loadout', 'rig', 'bait', 'minnow_equipped', 'alarm', 'drops', 'gathered']
+	'_free_bait', '_cast_loadout', 'rig', 'hook_size', 'bait', '_spent', 'minnow_equipped', 'alarm', 'drops', 'gathered', 'story', '_startled', 'coming', 'robbed']
 
 var game
 ## The slot of the rod in the hand, or -1 with empty hands.
@@ -71,24 +71,94 @@ func laid_count() -> int:
 	return n
 
 
+# --- Putting a rod down and taking one up ------------------------------------------
+
+## What the hands still have to do, first to last: [what, seconds, slot, from].
+## The rods have already changed over by then (press); this only shows it, and
+## Angling waits for it (hands_full).
+var _moves := []
+var _moving := 0.0
+const LAY_S := .55
+const STOW_S := .34
+const DRAW_S := .42
+const TAKE_S := .52
+## Out of sight below: where a rod goes that is put away.
+const STOWED := Vector3(-.03, -.78, .06)
+const STOWED_TURN := Vector3(-1.10, .22, 0)
+
+
+func _show_moves(moves: Array) -> void:
+	if DisplayServer.get_name() == "headless": return
+	_moves = moves
+	_moving = 0.0
+	game.f.hands_full = 0.0
+	for move: Array in moves: game.f.hands_full += move[1]
+
+
+## After Tackle has posed the rod in the hand for this step.
+func show_hands(dt: float) -> void:
+	if _moves.is_empty(): return
+	var rod: Node3D = game.gear.rod
+	var eye: Node3D = rod.get_parent()
+	var home := Transform3D(Basis.from_euler(Tackle.HOME_TURN), Tackle.ROD_HOME)
+	var away := Transform3D(Basis.from_euler(STOWED_TURN), STOWED)
+	var move: Array = _moves[0]
+	# A rod to be taken up stands there until a hand is free for it.
+	if _moves[-1][0] == "take": kits[_moves[-1][2]].visible = move[0] != "take"
+	_moving += dt
+	var u := smoothstep(0.0, 1.0, clampf(_moving / move[1], 0.0, 1.0))
+	rod.visible = true
+	match move[0]:
+		"lay":
+			var there: Node3D = kits[move[2]].get_meta("gear").rod
+			there.visible = _moving >= move[1]
+			rod.transform = home.interpolate_with(eye.global_transform.affine_inverse() * there.global_transform, u)
+			# The stand stays; the rod comes down onto it from above.
+			rod.position.y += .10 * sin(PI * u)
+		"take": rod.transform = (eye.global_transform.affine_inverse() * (move[3] as Transform3D)).interpolate_with(home, u)
+		"stow": rod.transform = home.interpolate_with(away, u)
+		"draw": rod.transform = away.interpolate_with(home, u)
+	if _moving < move[1]: return
+	_moves.pop_front()
+	_moving = 0.0
+	if _moves.is_empty(): game.show_rod()
+
+
+## Something else has begun: the rods are where they belong.
+func settle_hands() -> void:
+	for move: Array in _moves:
+		if move[0] == "lay": kits[move[2]].get_meta("gear").rod.visible = true
+		if move[0] == "take": kits[move[2]].visible = false
+	_moves = []
+	game.f.hands_full = 0.0
+
+
 ## The number key of a rod.
 func press(slot: int) -> void:
 	var f = game.f
-	if f.phase in ['charge', 'flight']: return
-	if f.phase == 'fight': return
+	if f.hands_full > 0.0: return
+	if f.phase in ['charge', 'flight', 'retrieve', 'fight', 'land']: return
 	# A lure is worked by hand: it comes in before the rod is put down.
 	if f.spin != null: f.cancel()
 	if slot != hand and laid(slot) and not in_reach(slot): return
+	var moves := []
 	if hand >= 0:
 		if f.phase in ['wait', 'bite']:
 			if not _lay(hand): return
-		else: casts[hand] = LaidCast.of(_kept())
+			moves.append(["lay", LAY_S, hand])
+		else:
+			casts[hand] = LaidCast.of(_kept())
+			moves.append(["stow", STOW_S])
 		var was := hand
 		hand = -1
 		if was == slot:
 			_rest_hands()
+			_show_moves(moves)
 			return
+	if laid(slot): moves.append(["take", TAKE_S, slot, stands[slot].get_meta("gear").rod.global_transform])
+	else: moves.append(["draw", DRAW_S])
 	_take(slot)
+	_show_moves(moves)
 
 
 func _kept() -> Dictionary:
@@ -174,7 +244,7 @@ func _kit(slot: int) -> Node3D:
 	gear.tip.add_child(bell)
 	var alarm := BiteAlarm.build(slot)
 	stand.add_child(alarm)
-	alarm.position = RodStand.seat() * Vector3(0, -.0125, RodStand.FORK_AT)
+	alarm.position = RodStand.seat() * Vector3(0, -RodStand.BLANK, RodStand.FORK_AT)
 	var bell_sound := AudioStreamPlayer3D.new()
 	bell_sound.unit_size = 2.6
 	bell_sound.max_distance = 16.0
@@ -238,6 +308,10 @@ func gather() -> int:
 	var n := laid_count()
 	for slot in SLOTS:
 		if slot != hand and casts[slot] != null:
+			# Bait still on the hook comes home with it, once.
+			var kept: Dictionary = casts[slot].kept
+			if game.f.purse != null and str(kept.get('_spent', '')) != '' and not kept.get('robbed', false): game.f.purse.give_back(kept._spent)
+			kept['_spent'] = ''
 			casts[slot].phase = 'idle'
 			casts[slot].bail_open = false
 		_clear(slot)
@@ -285,11 +359,10 @@ func _sound(player, kind: StringName, slot: int, loud: float) -> void:
 	player.play()
 
 
-## The next bell or alarm for the rod in the hand.
+## The bell or alarm for the rod in the hand is picked on the tackle page.
 func refit() -> void:
 	if hand < 0 or game.f.phase not in ['idle', 'wait']: return
-	game.f.alarm = BiteAlarm.next(game.f.alarm)
-	game.play_tackle(TackleSounds.SWITCH)
+	game.open_gear(&"alarm")
 
 
 # --- The stool -----------------------------------------------------------------
@@ -299,7 +372,7 @@ func sit() -> void:
 		stand_up()
 		return
 	var f = game.f
-	if f.phase in ['charge', 'flight', 'bite', 'fight']: return
+	if f.phase in ['charge', 'flight', 'fight', 'land']: return
 	var under = _ground(game.p.global_position)
 	if under == null or not game.p.is_on_floor():
 		game.notify('여기는 의자를 놓을 자리가 아니에요')

@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: (?m)^Spinning bail: 40 checks, 3 casts, 0 failures, no writes$
+## CI: (?m)^Spinning bail: 41 checks, 3 casts, 0 failures, no writes$
 ## Headless input replay, not physical keyboard, touch-screen or render proof.
 ## Use the same isolated Linux 4.6.1 CI copy as DirectFightTrial.
 const LAKE := preload("res://Lake.tscn")
@@ -20,6 +20,7 @@ var mask := 0
 func _still_water() -> void:
 	lake.f._bite_traits = {}
 	lake.f.ground.clear()
+	lake.f.schools.stations.clear()
 
 
 func _check(ok: bool, label: String) -> void:
@@ -183,7 +184,7 @@ func _cast() -> bool:
 	_still_water()
 	seed(309)
 	_mouse(LEFT, true)
-	await _ticks(18)
+	await _ticks(52)
 	_mouse(LEFT, false)
 	_check(lake.f.phase == "flight" and lake.f.bail_open and lake.f.target.z < 22.7,
 			"open normal cast to legal water")
@@ -191,15 +192,18 @@ func _cast() -> bool:
 	casts += 1
 	_tap(KEY_V)
 	_check(lake.f.bail_open, "no in-flight interruption")
-	if not (await _until("wait", 66)): return false
+	if not (await _until("wait", 150)): return false
 	_check(lake.f.bail_open and lake.ring_at.is_equal_approx(lake.f.target)
-			and lake.f.index == 4 and absf(lake.f.timer + 3.329294) < 0.001,
+			and lake.f.index == 4 and absf(lake.f.timer + 7.005922) < 0.001,
 			"unchanged launch, splash and seeded fish")
-	_mouse(LEFT, true)
-	if not (await _until("bite", 350)): return false
-	_mouse(LEFT, false)
-	_check(lake.f.phase == "bite" and not lake.f.held and "릴" in lake.bite_pointer_hint(),
-			"pre-held wait never winds or strikes")
+	# Bring the seeded wait to its bite without waiting out its lead in real time.
+	if lake.f.story != null: lake.f.story.ends = lake.f.FloatBite.TAKE
+	lake.f.coming = 0.0
+	lake.f.timer = maxf(lake.f.timer, -0.02)
+	if not (await _until("bite", 120)): return false
+	_check(lake.f.phase == "bite" and not lake.f.held and lake.bite_pointer_hint() == "지금 눌러 감기",
+			"the wait stays unheld until a bite")
+	lake.f.timer = maxf(lake.f.timer, lake.f.strike_window().x + 0.02)
 	return true
 
 
@@ -208,35 +212,51 @@ func _fight() -> bool:
 	if not (await _cast()): return false
 	_mouse(LEFT, true)
 	await _ticks(4)
-	_check(f.phase == "fight" and f.bail_open and not f.held and not f.tech.winding
-			and f.tech.brake and f.state.distance >= f.initial, "left strikes but pays out")
+	_check(f.phase == "fight" and not f.bail_open and f.held and f.tech.winding and f.tech.grip > 0
+			and not f.tech.brake, "left on an open-bail bite latches, strikes and reels")
+	_mouse(LEFT, false)
 	_tap(KEY_V)
 	await _ticks(3)
+	_check(f.phase == "fight" and f.bail_open and not f.held and not f.tech.winding and f.tech.grip == 0,
+			"opening drops winding immediately")
+	_mouse(LEFT, true)
+	await _ticks(2)
+	_tap(KEY_V)
+	await _ticks(2)
 	_check(not f.bail_open and not f.held and not f.tech.winding, "closing does not inherit left")
 	_mouse(LEFT, false)
 	_mouse(LEFT, true)
 	await _ticks(3)
 	_check(f.held and f.tech.winding and f.tech.grip > 0, "new crank engages")
-	_tap(KEY_V)
-	_check(f.bail_open and not f.held and not f.tech.winding and f.tech.grip == 0,
-			"opening drops winding immediately")
 	_mouse(LEFT, false)
+	_tap(KEY_V)
 	_tap(KEY_Q)
 	if not (await _cast()): return false
 	_mouse(RIGHT, true)
 	await _ticks(7)
-	_check(f.phase == "fight" and f.pulling and f.tech.lift > 0 and f.tech.brake
-			and not f.tech.winding, "open right strike still lifts, cannot reel")
+	_check(lake.f.phase == "bite" and lake.p.zoom and not lake.f.pulling and not lake.f.held,
+			"right button looks closer at a float bite and never strikes")
+	_mouse(RIGHT, false)
+	await _ticks(1)
+	_mouse(LEFT, true)
+	await _ticks(4)
+	_tap(KEY_V)
+	_mouse(LEFT, false)
+	await _ticks(1)
+	_mouse(RIGHT, true)
+	await _ticks(4)
+	_check(lake.f.phase == "fight" and lake.f.bail_open and lake.f.pulling and lake.f.tech.lift > 0
+			and not lake.f.tech.winding, "open bail right lifts and cannot reel")
 	_tap(KEY_V)
 	_mouse(LEFT, true)
 	await _ticks(3)
-	_check(not f.bail_open and f.pulling and f.held and not f.tech.winding, "closed lift wins")
+	_check(not lake.f.bail_open and lake.f.pulling and lake.f.held and lake.f.tech.winding, "closed lift and crank together")
 	_mouse(RIGHT, false)
 	await _ticks(3)
-	_check(not f.pulling and f.held and f.tech.winding, "closed downstroke reels")
+	_check(not lake.f.pulling and lake.f.held and lake.f.tech.winding, "closed downstroke reels")
 	_tap(KEY_Q)
 	_mouse(LEFT, false)
-	return f.phase == "idle" and not f.bail_open and not f.held and not f.pulling
+	return lake.f.phase == "idle" and not lake.f.bail_open and not lake.f.held and not lake.f.pulling
 
 
 func _pair(at: Vector2, down: bool) -> void:
@@ -259,20 +279,24 @@ func _touch_loop() -> bool:
 	_still_water()
 	seed(309)
 	_pair(CENTER, true)
-	await _ticks(18)
+	await _ticks(52)
 	_check(f.phase == "charge" and lake.pointer.uses_drag and lake.pointer.down
-			and is_equal_approx(f.timer, 0.3), "stationary touch holds uninterrupted charge")
+			and is_equal_approx(f.timer, 52.0 / 60.0), "stationary touch holds uninterrupted charge")
 	_pair(CENTER, false)
 	if f.phase != "flight": return false
 	casts += 1
-	if not (await _until("wait", 66)): return false
-	_check(f.bail_open and f.index == 4 and absf(f.timer + 3.329294) < 0.001
+	if not (await _until("wait", 150)): return false
+	_check(f.bail_open and f.index == 4 and absf(f.timer + 7.005922) < 0.001
 			and lake.ring_at.is_equal_approx(f.target), "touch splash preserves seeded draw")
 	_pair(at, true)
 	_pair(at, false)
 	_check(not f.bail_open and not f.held and not lake.pointer.down and f.phase == "wait",
 			"touch closes once after splash without cast or wind")
-	if not (await _until("bite", 350)): return false
+	if f.story != null: f.story.ends = f.FloatBite.TAKE
+	f.coming = 0.0
+	f.timer = maxf(f.timer, -0.02)
+	if not (await _until("bite", 120)): return false
+	f.timer = maxf(f.timer, f.strike_window().x + 0.02)
 	_pair(CENTER, true)
 	_check(f.phase == "bite" and not f.held and lake.bite_pointer_hint() == "지금 떼서 챔질",
 			"touch down is pending strike")
@@ -324,7 +348,7 @@ func _run() -> void:
 	lake.free()
 	var untouched := folder.get_files().is_empty() and folder.get_directories().is_empty()
 	folder = null
-	if DirAccess.remove_absolute(path) != OK or not untouched or checks != 40 or failures != 0:
+	if DirAccess.remove_absolute(path) != OK or not untouched or checks != 41 or failures != 0:
 		printerr("BAIL_FAIL coverage ", checks, " failures=", failures, " empty=", untouched)
 		quit(1)
 		return

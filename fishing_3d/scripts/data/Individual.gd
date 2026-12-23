@@ -8,6 +8,10 @@ const Catalog := preload("res://scripts/data/SanbitCatchProfile.gd")
 const SizeClass := preload("res://scripts/data/SizeClass.gd")
 # Relative section volumes, shoulder to tail. Fins do not add body mass.
 const SECTIONS := [14., 21., 23., 19., 13., 7., 3.]
+## Fish of one kind and length differ in depth by about one part in twenty
+## (bitterlings measured by the Korean Journal of Ichthyology 26:249), so the
+## traits below reach the depth at this share.
+const DEPTH_SHARE := .6
 const BUILD := {
 	"hump": {"depth": [.05, .11, .06, .00, -.01, .0, .0], "width": [.02, .03, .02, .0, .0, .0, .0]},
 	"belly": {"depth": [.01, .05, .09, .07, .02, .0, .0], "width": [.03, .10, .14, .10, .03, .0, .0]},
@@ -45,7 +49,7 @@ static func of(id: int, cm: float, vary := {}, appearance_seed := 0) -> Dictiona
 	for part in BUILD:
 		var amount := clampf(rng.randfn(0., .85), -1.6, 1.6) * build
 		for i in 7:
-			depth[i] += BUILD[part].depth[i] * amount
+			depth[i] += BUILD[part].depth[i] * amount * DEPTH_SHARE
 			width[i] += BUILD[part].width[i] * amount
 	return {
 		"depth": depth,

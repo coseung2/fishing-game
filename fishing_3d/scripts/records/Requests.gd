@@ -5,7 +5,7 @@ extends RefCounted
 ## A request is done as soon as the log shows it, so nothing extra is saved
 ## and a log read on another day gives the same answer. Each request checks
 ## one condition besides its fish, because the log keeps conditions per fish,
-## not per catch. There are no rewards yet; the shop's prices stay as they are.
+## not per catch. What each one pays, once, is the purse's (Purse.REQUESTS).
 ## A request not yet done says where its fish bites best (hint), so a new
 ## angler knows which place, and for a tide which outing, to pick.
 

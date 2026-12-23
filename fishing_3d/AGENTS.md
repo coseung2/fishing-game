@@ -32,8 +32,9 @@
 | 창유리를 발광하는 불투명 판이나 벽면 상자로 | 투명·굴절·프레넬 반사가 있는 유리 셰이더. 실내 뒤판은 유리 두께 밖에 |
 | 나무를 교차 평면 이미지(빌보드·임포스터)로 | 입체 줄기·가지·잎(자연물 키트의 입체 모델) |
 | 태양 고도가 낮거나 그림자 거리가 멀어 바닥 접촉 그림자가 사라지는 Forward+ 조명 | 태양 고도 약 26° 이상, `directional_shadow_max_distance` 72m 근처. 소품 그림자를 화면으로 확인 |
-| 낚싯대·릴·찌를 원통·구·판 조합과 단색 재질로 | `assets/SpinningReel.gd`·`Tackle.gd`의 부품 메시와 전용 셰이더(`RodFinish`, `ReelBraid`, `StrikeFloat` 등) |
-| 버튼·창·패널을 `StyleBoxFlat`, SVG, 도형 그리기로 | `ui/Kit.gd`의 실제 재질 판과 `ui/art` 사물 아이콘. 새 재료는 `tools/ui/kit_prompts.json`에 더해 만든다. 이미지 모델은 상업 이용이 되는 라이선스만(MOSS-Image Apache 2.0. Qwen-Image 2.1은 연구용이라 쓰지 않는다) |
+| 낚싯대·릴·찌를 원통·구·판 조합과 단색 재질로 | `tools/tackle/make_reel_rod.py`로 깎은 모델(`assets/photoreal/tackle`), `assets/FishingRod.gd`, `assets/TackleFinish.gd`의 재질과 전용 셰이더(`RodFinish`, `Cork`, `ReelBraid`, `StrikeFloat`) |
+| 나무판·가죽·종이 같은 재질 판, 화면마다 따로 만든 상자(`StyleBoxFlat`)나 색 | `ui/Kit.gd`의 어둡고 얇은 반투명 판과 강조색 하나(2026-12-23 사용자 결정). 상자와 색은 `Kit.gd`에서만 만든다. 전체 화면 창은 `ui/Page.gd`를 이어받는다. 규칙은 [ui/UI_RULES.md](ui/UI_RULES.md) |
+| 장비 그림을 조립된 낚싯대 화면에서 잘라 쓰기 | 장비마다 따로 있는 모델(`assets/TackleItems.gd`)을 그대로 보여 주거나 찍는다. 재질은 `assets/TackleFinish.gd`에 모은다 |
 | 화면 없이 "실사 도달"·시각 개선 완료 보고 | 실제 플레이 카메라의 Forward+ 변경 전후 같은 시점 캡처를 `builds/captures/`에 남긴 뒤 보고 |
 | GI 없이 주변광(`ambient_light_energy`)만 깎아 그늘을 만드는 조명 | 장소마다 GI 수단(SDFGI·LightmapGI·VoxelGI)을 같은 시점 A/B로 골라 켠 뒤 노출·주변광을 맞춘다. 물가·부두에 ReflectionProbe를 둔다. 하늘 HDRI는 장소·시간대에 맞는 것을 쓴다 |
 | 저해상도 평면 거울(`SubViewport`) 반사를 그대로 두고 물 작업 끝내기 | 반사가 계단처럼 깨지지 않는지 근접·원경 캡처로 확인한다. 해상도·SSR·반사 프로브 조합을 A/B로 정한다 |

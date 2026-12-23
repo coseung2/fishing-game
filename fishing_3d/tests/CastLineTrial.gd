@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: (?m)^Cast line: 51 checks, 0 failures$
+## CI: (?m)^Cast line: 53 checks, 0 failures$
 ## Opt-in exact Lake trial. --headless --audio-driver Dummy --script tests/CastLineTrial.gd
 ## Use throwaway HOME/XDG paths; no engine settings, user records or force-selected fish.
 const LAKE := preload("res://Lake.tscn")
@@ -122,10 +122,26 @@ func pool_for(bait: String) -> Array:
 	return BiteModel.pool(BiteModel.odds(f.catalog, f.species_weights, bait, conditions, f._bite_traits))
 
 
+## A throw worked out here on its own: how long it is in the air, and where it
+## is by then under gravity with the way ahead slowed by the air.
+func air_of(from: Vector3, to: Vector3) -> float:
+	return .62 + .055 * Vector2(to.x - from.x, to.z - from.z).length()
+
+func thrown_to(from: Vector3, to: Vector3, since: float) -> Vector3:
+	var air := air_of(from, to)
+	var t := clampf(since, 0.0, air)
+	var ahead := (1.0 - exp(-.8 * t / air)) / (1.0 - exp(-.8))
+	var at := from.lerp(to, ahead)
+	# Up at the speed that brings it down on time.
+	var rise := (to.y - from.y) / air + 4.9 * air
+	at.y = from.y + rise * t - 4.9 * t * t
+	return at
+
 func exercise_cast(charge_ticks: int, rng_seed: int, label: String) -> void:
 	key(KEY_R) # Stock safe dock reset, no arbitrary player/bob pose or fish selector.
 	await tick()
 	var f = lake.f
+	if not f.bail_open: key(KEY_V)
 	var gear = lake.gear
 	var line: MeshInstance3D = gear.line
 	seed(rng_seed)
@@ -144,7 +160,21 @@ func exercise_cast(charge_ticks: int, rng_seed: int, label: String) -> void:
 	# The dock cast reads its spot now, so the draw follows the pool it landed in.
 	var pool: Array = pool_for(f.baits[f.bait])
 	seed(rng_seed)
-	var expected_wait := randf_range(2.6, 5.5)
+	var quiet: float = f.EMPTY_WATER if f.Schools.enabled(f._spot_place) and not f.spot_conditions.has('school') else 1.0
+	var gathered_before: float = 0.0
+	if f._spot_place in f.Groundbait.PLACES and f._cast_rig != 'lure':
+		gathered_before = f.ground.gathered(f.target)
+	var expected_wait: float
+	if f.learning():
+		expected_wait = randf_range(6.0, 10.0)
+	elif f._spot_place in f.Groundbait.PLACES:
+		if f._cast_rig == 'bottom':
+			var hour := str(f.bite_conditions.get('time', 'day'))
+			expected_wait = randf_range(20.0, 48.0) * (1.0 - .6 * gathered_before) * float(f.BOTTOM_WAIT_TIME.get(hour, 1.0)) * quiet
+		else:
+			expected_wait = randf_range(11.0, 34.0) * (1.0 - .35 * gathered_before) * quiet
+	else:
+		expected_wait = randf_range(11.0, 34.0) * quiet
 	var expected_index: int = pool.pick_random()
 	var expected_next := randf()
 	seed(rng_seed)
@@ -163,7 +193,7 @@ func exercise_cast(charge_ticks: int, rng_seed: int, label: String) -> void:
 	var flight_ticks := 0
 	var whipped := 0.0
 	var pitch_let_go := 9.0
-	for i in 70:
+	for i in 180:
 		await tick()
 		max_pitch_step = maxf(max_pitch_step, absf(gear.rod.rotation.x - previous_pitch))
 		previous_pitch = gear.rod.rotation.x
@@ -175,7 +205,7 @@ func exercise_cast(charge_ticks: int, rng_seed: int, label: String) -> void:
 		if held: start = f.start
 		var float_pos: Vector3 = f.bob
 		var tip_pos: Vector3 = gear.tip.global_position
-		trajectory_ok = trajectory_ok and float_pos.is_equal_approx(start.lerp(end, u) + Vector3.UP * 3.5 * sin(PI * u)) \
+		trajectory_ok = trajectory_ok and float_pos.is_equal_approx(thrown_to(start, end, f.timer - f.RELEASE_S)) \
 			and gear.bob.position.distance_to(tip_pos if held else float_pos) < TOL
 		if held:
 			whipped = minf(whipped, gear.tip.position.y * -1.0)
@@ -189,9 +219,10 @@ func exercise_cast(charge_ticks: int, rng_seed: int, label: String) -> void:
 			elif u >= 0.96:
 				near_taut = near_taut or straight_joins(line, tip_pos, float_pos)
 		rod_loaded = rod_loaded or gear.tip.position.y < -0.05
-	check(trajectory_ok and flight_ticks == 59, label + ": stock float arc on every flight tick")
+	check(trajectory_ok and absi(flight_ticks - ceili((f.RELEASE_S + air_of(start, end)) / DT)) <= 1, label + ": stock float arc on every flight tick")
 	check(forward_ok and bows_ok and peak_bow > 0.15 and near_taut, label + ": attached forward line bows then straightens")
-	check(whipped < -.25 and pitch_let_go < 1.0 and (charge_ticks < 60 or pre_pitch > 2.3),
+	# A touch only flicks the tip; the arm comes over for a real throw.
+	check(whipped < (-.25 if charge_ticks >= 60 else -.03) and pitch_let_go < 1.0 and (charge_ticks < 60 or pre_pitch > 2.3),
 		label + ": the rod goes back over the shoulder and bows as it is driven forward")
 	check(max_pitch_step < 0.26 and rod_loaded, label + ": bounded follow-through and a real rod bend")
 	check(f.phase == "wait" and f.bob.is_equal_approx(end) and lake.ring_at.is_equal_approx(end) and lake.ring_time == 0.0,
@@ -202,10 +233,17 @@ func exercise_cast(charge_ticks: int, rng_seed: int, label: String) -> void:
 		label + ": waiting time, species and next RNG draw unchanged")
 	key(KEY_Q)
 	await tick()
-	check(f.phase == "idle" and not line.visible and not gear.bob.visible, label + ": wait cancel clears tackle")
+	check(f.phase == "retrieve" and f.spin == null, label + ": Q starts winding the float in")
+	for _i in 600:
+		if f.phase != "retrieve": break
+		f.tick(DT, lake.p, lake.gear.tip.global_position, lake.w)
+	lake.gear.update_gear(f, 0.0)
+	check(f.phase == "idle" and not line.visible and not gear.bob.visible, label + ": wound-in float clears tackle")
 
 func exercise_cancels() -> void:
 	key(KEY_R)
+	await tick()
+	if not lake.f.bail_open: key(KEY_V)
 	mouse(true)
 	await tick()
 	key(KEY_Q)
@@ -235,6 +273,7 @@ func exercise_power() -> void:
 	for strong in [false, true]:
 		key(KEY_R)
 		await tick()
+		if not lake.f.bail_open: key(KEY_V)
 		var e := InputEventMouseButton.new()
 		e.button_index = MOUSE_BUTTON_LEFT
 		e.pressed = true
@@ -245,7 +284,7 @@ func exercise_power() -> void:
 		check(lake.f.phase == "charge" and is_equal_approx(lake.f.power, most), "a held cast stops at %d%%" % roundi(most * 100))
 		mouse(false)
 		var thrown: Vector3 = (lake.f.target - lake.f.cast_from) * Vector3(1, 0, 1)
-		check(lake.f.phase == "flight" and is_equal_approx(thrown.length(), 14.0 + 12.0 * most), "and flies as far as it says")
+		check(lake.f.phase == "flight" and is_equal_approx(thrown.length(), 29.6 if strong else 26.0), "and flies as far as it says")
 		key(KEY_Q)
 		await tick()
 
@@ -288,7 +327,7 @@ func exercise_roller() -> void:
 		attached = attached and gear._last_exit.is_equal_approx(reel.line_exit())
 		on_knob = on_knob and gear.hands.left.visible and _pinch_gap(gear.hands) < .030
 		for j in gear._guide_eyes.size():
-			var eye: MeshInstance3D = gear._guide_eyes[j]
+			var eye: Node3D = gear._guide_eyes[j]
 			var contact := eye.to_local(gear.rod.to_global(gear._thread_path[j+1]))
 			in_guides = in_guides and absf(contact.y) < .00001 and contact.length() <= gear._guide_limits[j]+.00001
 	check(in_guides, "winding stays inside all six guide bores")
@@ -328,6 +367,8 @@ func run() -> void:
 	lake.set_process(false)
 	lake.landing.set_process(false)
 	await process_frame
+	# Schools and the hook lean the draw and the wait (HooksTrial); here the cast alone is measured.
+	lake.f.schools.stations.clear()
 	mouse(true)
 	mouse(false)
 	check(lake.screen == "play" and lake.f.phase == "idle", "stock enter does not cast")
@@ -350,7 +391,7 @@ func run() -> void:
 	check(lake.records.is_empty() and not FileAccess.file_exists(lake.save_path), "no journal written by the trial")
 	lake.free()
 	check(DirAccess.remove_absolute(folder) == OK, "empty isolated profile removed")
-	if checks != 51:
+	if checks != 53:
 		failures += 1
 		printerr("CAST_LINE_FAIL: incomplete exercise")
 	print("Cast line: %d checks, %d failures" % [checks, failures])

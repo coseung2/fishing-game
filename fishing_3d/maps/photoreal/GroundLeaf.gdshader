@@ -3,7 +3,7 @@ shader_type spatial;
 // Fallen leaves (understory.py's litter): every leaf lies on the ground's own
 // relief under it, and each has dried in its own way. Vertex colour: r how
 // open to the sky that point of the leaf is, b the leaf's own number.
-render_mode cull_disabled;
+render_mode cull_disabled, alpha_to_coverage;
 global uniform float rain_wet; // 0 dry, 1 soaked: WeatherLook.gd
 #include "res://maps/photoreal/GroundRelief.gdshaderinc"
 uniform sampler2D colour : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -26,6 +26,9 @@ void fragment() {
 	vec4 c = texture(colour, UV, -0.6);
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
+	// The cut's own edge spread over the samples, or a far wood crawls.
+	ALPHA_ANTIALIASING_EDGE = 0.3;
+	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(colour, 0));
 	float pick = fract(own.x + own.y);
 	// The scan's own colour; some have dried past it to brown, some lie wet.
 	float light = dot(c.rgb, vec3(0.3, 0.59, 0.11));

@@ -1,5 +1,6 @@
 extends SceneTree
 ## CI: Catch trial: 5 journal entries, 2 in tank
+const Land := preload("res://tests/Land.gd")
 func _initialize(): trial.call_deferred()
 func trial():
 	var folder='user://test-catch-'+Crypto.new().generate_random_bytes(12).hex_encode()
@@ -17,31 +18,36 @@ func exercise(path):
 	root.add_child(a)
 	await process_frame
 	var f=a.f
+	f.hook_size=12 # The big fish here would fray a lighter leader.
 	for i in 5:
 		a.menu('play')
 		f.toggle_bail()
 		f.click(true,a.p,a.w)
 		f.tick(.7,a.p)
 		f.click(false,a.p,a.w)
-		for step in 600:
+		for step in 1800:
 			if f.phase not in ['flight','wait']: break
+			if f.phase=='wait' and f.timer < -0.1: Land.bite_soon(f)
 			f.tick(.016,a.p)
 		if f.phase!='bite': return 7
 		f.index=i
 		f.toggle_bail()
+		Land.strike_ready(f)
 		f.click(true,a.p,a.w)
 		f.hooked_cm=[8,59,64,32,42][i]
 		# Follow the gauge; forcing a large fish can now break the rig.
 		var easing := 0
-		for j in 2400:
-			if a.screen!='play' or f.phase!='fight': break
-			if easing>0:
-				easing-=1
-				if easing==0: f.click(true,a.p,a.w)
-			elif f.state.tension>84.0:
-				f.click(false,a.p,a.w)
-				easing=30
+		for j in 6000:
+			if a.screen!='play' or f.phase not in ['fight','land']: break
+			if f.phase=='fight':
+				if easing>0:
+					easing-=1
+					if easing==0: f.click(true,a.p,a.w)
+				elif f.state.tension>84.0:
+					f.click(false,a.p,a.w)
+					easing=30
 			a._physics_process(1./60.)
+		if f.phase=='land': Land.finish(f,a.p,a.w)
 		if a.screen!='lift' or a.landing.netted!=(i in [1,2]): return 1
 		a.landing._process(2.1)
 		if a.screen!='result' or a.records.size()!=i or not a.card.visible: return 2

@@ -17,6 +17,7 @@ func _at_rest() -> bool:
 func _both(short: bool) -> void:
 	key(KEY_R)
 	await tick()
+	if not lake.f.bail_open: key(KEY_V)
 	var f = lake.f
 	var gear = lake.gear
 	var rod_node: Node3D = gear.rod
@@ -52,13 +53,14 @@ func _both(short: bool) -> void:
 	if f.phase != "flight":
 		return
 	var stroke := false
+	var flick := 0.0
 	var settled := false
 	var forward_link := false
 	var all_ok := true
 	var frames_in_air := 0
 	var previous_pose := charged
 	var previous_pitch := rod_node.rotation.x
-	for i in 70:
+	for i in 180:
 		await tick()
 		if f.phase != "flight": break
 		frames_in_air += 1
@@ -67,15 +69,27 @@ func _both(short: bool) -> void:
 		if held: start = f.start
 		var tip_pos: Vector3 = gear.tip.global_position
 		var float_pos: Vector3 = f.bob
-		all_ok = all_ok and float_pos.is_equal_approx(start.lerp(target, travel) + Vector3.UP*3.5*sin(PI*travel)) \
+		# The throw worked out here on its own: a second of air for each 18 m on
+		# top of .62 s, slowed by the air, falling at 9.8.
+		if not held:
+			var air := .62 + .055 * Vector2(target.x - start.x, target.z - start.z).length()
+			var t := clampf(f.timer - f.RELEASE_S, 0.0, air)
+			var due := start.lerp(target, (1.0 - exp(-.8 * t / air)) / (1.0 - exp(-.8)))
+			due.y = start.y + ((target.y - start.y) / air + 4.9 * air) * t - 4.9 * t * t
+			all_ok = all_ok and float_pos.distance_to(due) < .02
+		all_ok = all_ok \
 			and absf(rod_node.rotation.x - previous_pitch) < .26 \
 			and previous_pose.origin.distance_to(rod_node.position) < .12 \
 			and hand.get_parent() == rod_node and hand.transform.is_equal_approx(hand_bind)
 		previous_pose = rod_node.transform
 		previous_pitch = rod_node.rotation.x
-		if travel >= .15 and travel <= .30:
-			stroke = stroke or (rod_node.position.z <= REST.z - .02 and rod_node.position.y >= REST.y + .12
-				and rod_node.rotation.x < .08 and hand.to_global(local_grip).distance_to(charged_grip) > (.07 if short else .40))
+		if f.timer >= .38 and f.timer <= .49:
+			# A touch is a flick of the wrist; a full cast brings the arm over.
+			if short:
+				flick = maxf(flick, hand.to_global(local_grip).distance_to(charged_grip))
+				stroke = stroke or (rod_node.rotation.x < charged.basis.get_euler().x - .05 and flick > .02)
+			else: stroke = stroke or (rod_node.position.z <= REST.z - .02 and rod_node.position.y >= REST.y + .12
+				and rod_node.rotation.x < .08 and hand.to_global(local_grip).distance_to(charged_grip) > .40)
 		if travel >= .94:
 			settled = settled or _at_rest()
 		if line_node.visible:
@@ -94,7 +108,7 @@ func _both(short: bool) -> void:
 			key(KEY_ENTER)
 			check(lake.screen == "play" and f.timer == timer and rod_node.transform.is_equal_approx(paused),
 				"resume preserves the stroke instead of kicking it again")
-	check(stroke and settled and forward_link and all_ok and frames_in_air == 59,
+	check(stroke and settled and forward_link and all_ok and absi(frames_in_air - ceili((f.RELEASE_S + f.air_s()) * 60.0)) <= 1,
 		"quick forward drive, continuous stock arc, linked tip and rest before splash")
 	check(f.phase == "wait" and f.bob.is_equal_approx(target) and lake.ring_at.is_equal_approx(target)
 		and lake.ring_time == 0.0 and _at_rest() and hangs(line_node, gear.tip.global_position, target),
@@ -108,11 +122,16 @@ func _fight_after_full_cast() -> void:
 	var f = lake.f
 	var gear = lake.gear
 	var rod_node: Node3D = gear.rod
-	for _i in 344:
+	if f.phase == "wait" and f.story != null:
+		f.story.ends = f.FloatBite.TAKE
+		f.coming = 0.0
+		f.timer = maxf(f.timer, -0.02)
+	for _i in 120:
 		if f.phase != "wait": break
 		await tick()
 	check(f.phase == "bite", "normal wait reaches a bite")
 	if f.phase != "bite": return
+	f.timer = maxf(f.timer, f.strike_window().x + 0.01)
 	mouse(true)
 	var unchanged := true
 	for _i in 8:

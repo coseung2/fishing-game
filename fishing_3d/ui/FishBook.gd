@@ -1,12 +1,10 @@
-extends Control
+extends "res://ui/Page.gd"
 ## The fish book: a wall of portraits on the left, the picked fish's page on the
 ## right with where it lives and what it bites on. A fish not met yet keeps its
 ## name and shows only its shape, but its fishing notes are open to read.
-signal closed
 ## The picked fish swims in the aquarium: go and see it.
 signal tank_requested(row: int)
 
-const Kit := preload("res://ui/Kit.gd")
 const Sheet := preload("res://ui/FishSheet.gd")
 const Portraits := preload("res://ui/FishPortraits.gd")
 const BookHints := preload("res://scripts/records/BookHints.gd")
@@ -15,6 +13,7 @@ const Profile := preload("res://scripts/data/SanbitCatchProfile.gd")
 const GameClock := preload("res://scripts/fishing/GameClock.gd")
 const Weathers := preload("res://scripts/fishing/Weathers.gd")
 const CatchLogView := preload("res://scripts/records/CatchLogView.gd")
+const Baits := preload("res://scripts/fishing/Baits.gd")
 
 const COLUMNS := 5
 const PAGE := 15
@@ -37,12 +36,11 @@ var _best := {} # Catalog row -> its longest catch.
 var _counts := {}
 var _trophies := 0
 var _in_tank := {}
-var _progress := Label.new()
+var _progress: Label
 var _filters := {}
 var _grid := GridContainer.new()
 var _empty := Label.new()
 var _left := VBoxContainer.new()
-var _back: Button
 var _previous: Button
 var _next: Button
 var _page_text := Label.new()
@@ -84,8 +82,10 @@ func open(row := -1) -> void:
 
 
 func close() -> void:
+	# Shut already: the pictures still waiting are another page's.
+	var was := visible
 	hide()
-	if portraits != null:
+	if was and portraits != null:
 		portraits.drop_pending()
 
 
@@ -359,9 +359,9 @@ func _fill_page(row: int) -> void:
 	_scale.show_length(row, cm)
 	_now = _sheet.add_row("지금", _now_line(row, id), Kit.GOLD)
 	_places_row(catalog, row)
-	var baits: Array = species.get("baits", [])
-	_line("미끼", ["worm", "shrimp", "minnow", "lure"].map(func(bait: String) -> Array:
-		return [CatchLogView.BAIT_WORDS[bait], bait, bait in baits]))
+	# Only what it likes: all seven would be too small to read.
+	_line("미끼", Baits.liked(species, not game.f.schools.stations.is_empty()).map(func(bait: String) -> Array:
+		return [CatchLogView.BAIT_WORDS[bait], bait, true]))
 	var times := BookHints.best_times(id)
 	_line("시간", GameClock.PERIODS.map(func(period: String) -> Array:
 		return [GameClock.WORDS[period], "", GameClock.WORDS[period] in times]))
@@ -400,6 +400,10 @@ func _places_row(catalog: Array, row: int) -> void:
 func _now_line(row: int, id: String) -> String:
 	if not lives_here(row):
 		return "지금 있는 %s에는 살지 않아요" % game.place_title()
+	if not game.f.schools.about(row):
+		return "여기 살지만 오늘은 거의 보이지 않아요"
+	if not game.f.schools.about(row, game.clock.period()):
+		return "새벽과 저녁에만 나타나요"
 	var lift := BookHints.lift(id, game.clock.period(), game.weather.current)
 	if lift < 0.0:
 		return "여기서 언제든 만날 수 있어요"
@@ -446,7 +450,7 @@ func _line(heading: String, cells: Array) -> void:
 		var inside := HBoxContainer.new()
 		inside.alignment = BoxContainer.ALIGNMENT_CENTER
 		inside.add_theme_constant_override(&"separation", 2)
-		inside.modulate.a = 1.0 if liked else 0.42
+		inside.modulate.a = 1.0 if liked else 0.58
 		if not str(cell[1]).is_empty():
 			var icon := TextureRect.new()
 			icon.texture = Kit.icon(cell[1])
@@ -484,55 +488,17 @@ func _button(words: String, action: Callable, sheet := "wood", room := Vector2(8
 	return button
 
 
-func _fit_columns() -> void:
-	# The back button is as wide as the fifth column.
-	_back.custom_minimum_size.x = maxf(0.0, (_left.size.x - 8.0 * (COLUMNS - 1)) / COLUMNS)
-
-
 func _build() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	var look := Theme.new()
-	look.default_font = Kit.FONT
-	theme = look
-	var dark := ColorRect.new()
-	dark.color = Color("060d10c4")
-	dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(dark)
-	dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var middle := CenterContainer.new()
-	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(middle)
-	middle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var board := PanelContainer.new()
-	board.add_theme_stylebox_override(&"panel", Kit.skin("board"))
-	board.custom_minimum_size = Vector2(1232, 684)
-	middle.add_child(board)
+	frame("어류 도감")
+	_progress = note
 	var spread := HBoxContainer.new()
-	spread.add_theme_constant_override(&"separation", 18)
-	board.add_child(spread)
+	spread.add_theme_constant_override(&"separation", 24)
+	body.add_child(spread)
 
 	_left = VBoxContainer.new()
 	_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_left.add_theme_constant_override(&"separation", 8)
-	_left.resized.connect(_fit_columns)
 	spread.add_child(_left)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override(&"separation", 8)
-	var heading := _text("어류 도감", 32, Kit.CREAM)
-	heading.add_theme_font_override(&"font", Kit.BOLD)
-	heading.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(heading)
-	_ink(_progress, 14, Kit.CREAM_SOFT)
-	_progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_progress.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_progress.size_flags_vertical = Control.SIZE_FILL
-	head.add_child(_progress)
-	_back = _button("돌아가기 (Esc)", closed.emit, "wood", Vector2(4, 6))
-	_back.name = &"Back"
-	_back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(_back)
-	_left.add_child(head)
 	var sieve := GridContainer.new()
 	sieve.columns = COLUMNS
 	sieve.add_theme_constant_override(&"h_separation", 8)
@@ -585,7 +551,7 @@ func _build() -> void:
 
 	_sheet = Sheet.new()
 	_sheet.name = &"Page"
-	_sheet.custom_minimum_size.x = 412
+	_sheet.custom_minimum_size.x = 404
 	spread.add_child(_sheet)
 	_name = _sheet.title
 	_number = _sheet.note

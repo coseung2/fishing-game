@@ -1,15 +1,28 @@
 extends RefCounted
 ## A cast whose rod lies on its stand: what Angling holds for the rod in the
 ## hand, kept aside while the angler does something else. It waits and bites
-## by the same clock. A bite nobody comes for is only a nibble: the fish lets
-## go and the line goes on fishing, so nothing is lost by looking away.
+## by the same clock and the same story (FloatBite), so laying a rod down or
+## taking it up changes nothing the fish does. A take nobody comes for costs
+## the bait: the rod then stands there just as before, and only bringing it in
+## shows the bare hook.
 ## Tackle draws it, so it has the names Tackle reads of Angling.
 
 ## How long a fish holds on, and how long until it tries again (s).
 const HOLDS := 12.0
-const AGAIN := Vector2(5.0, 11.0)
+const AGAIN := Vector2(14.0, 34.0)
+const NEVER := -1.0e6
 ## When it first tries the bait, before it takes it (s).
 const TAPS := [-2.1, -1.7, -.6]
+## The taps before each bite are its own: one to five of them, unevenly.
+static func taps_of(at: Vector3, fish: int, bites: int) -> Array:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash([snappedf(at.x, .001), snappedf(at.z, .001), fish, bites])
+	var taps := []
+	var before := -dice.randf_range(.4, 1.6)
+	for i in dice.randi_range(1, 5):
+		taps.append(before)
+		before -= dice.randf_range(.28, 1.3)
+	return taps
 
 var phase := "idle"
 var timer := 0.0
@@ -24,6 +37,8 @@ var tech = null
 ## Everything Angling keeps of the cast, by its own names.
 var kept := {}
 var _bites := 0
+var _taps: Array = TAPS
+var _tapped_for := []
 
 
 static func of(kept_values: Dictionary) -> RefCounted:
@@ -31,6 +46,10 @@ static func of(kept_values: Dictionary) -> RefCounted:
 	cast.kept = kept_values
 	for key in ["phase", "timer", "target", "start", "bob", "power", "bail_open", "drops"]:
 		cast.set(key, kept_values[key])
+	# The fish's time at the bait is still to come: one clock holds both here.
+	if cast.phase == "wait" and cast.timer < 0.0:
+		cast.timer -= float(cast.kept.get("coming", 0.0))
+		cast.kept["coming"] = 0.0
 	return cast
 
 
@@ -46,7 +65,13 @@ func out() -> bool:
 ## How hard the fish pulls at the rod now, 0 to 1: a tap or two as it tries the
 ## bait, then a run every so often once it has it. The rod's nod, its bell and
 ## its alarm all come from this and from nothing else.
-func tug() -> float: return tug_at(phase, timer, drops)
+func tug() -> float:
+	var about := [target, int(kept.get("index", 0)), _bites]
+	if about != _tapped_for: # Asked every frame, by the rod and by its bell.
+		_tapped_for = about
+		var story = kept.get("story")
+		_taps = story.knocks.map(func(knock: Dictionary) -> float: return knock.from) if story != null else taps_of(about[0], about[1], about[2])
+	return tug_at(phase, timer, drops, _taps)
 
 
 ## Whether this fish swims in and up with the bait instead of away: then the
@@ -57,13 +82,13 @@ static func drops_back(at: Vector3, fish: int, bites: int) -> bool:
 
 
 ## The same for a cast in the hand, whose clock Angling keeps.
-static func tug_at(at_phase: String, at: float, dropping := false) -> float:
+static func tug_at(at_phase: String, at: float, dropping := false, taps: Array = TAPS) -> float:
 	if at_phase == "bite":
 		var t := fmod(at, 1.7)
 		if dropping: return .42 * smoothstep(0.0, .04, t) * (1.0 - smoothstep(.10, .26, t))
 		return smoothstep(0.0, .10, t) * (1.0 - smoothstep(.55, 1.0, t)) * (.72 + .28 * sin(at * 26.0))
 	if at_phase == "wait":
-		for tap: float in TAPS:
+		for tap: float in taps:
 			var since := at - tap
 			if since > 0.0 and since < .22: return .34 * sin(PI * since / .22)
 	return 0.0
@@ -80,18 +105,41 @@ func tick(dt: float) -> bool:
 		"wait":
 			bob.y = .03 + sin(timer * 3.0) * .033
 			if timer >= 0.0:
+				var story = kept.get("story")
+				if story != null and story.ends != story.TAKE:
+					# It had what it wanted, or not: the rod says nothing of which.
+					if story.ends == story.STRIP: _bare()
+					else: _again(story)
+					return false
 				phase = "bite"
 				timer = 0.0
 				_bites += 1
-				drops = drops_back(target, int(kept.get("index", 0)), _bites)
+				drops = story.style == story.LIFT if story != null else drops_back(target, int(kept.get("index", 0)), _bites)
 				return true
 		"bite":
 			bob.y = lifted(timer) if drops else -.09 + sin(timer * 17.0) * .09
 			if timer > HOLDS:
 				phase = "wait"
-				# Chummed water brings the fish back sooner; no kept value is none.
-				timer = -randf_range(AGAIN.x, AGAIN.y) * (1.0 - .5 * float(kept.get("gathered", 0.0)))
+				drops = false
+				_bare()
 	return false
+
+
+## The bait is gone: nothing more comes to this hook.
+func _bare() -> void:
+	kept["robbed"] = true
+	kept["story"] = null
+	timer = NEVER
+
+
+## It turned away and comes back to the same bait after a while; sooner to
+## chummed water (no kept value is none).
+func _again(story) -> void:
+	var next = story.next(target)
+	kept["story"] = next
+	kept["_startled"] = int(kept.get("_startled", 0)) + 1
+	_bites += 1
+	timer = -randf_range(AGAIN.x, AGAIN.y) * (1.0 - .5 * float(kept.get("gathered", 0.0))) - next.lead
 
 
 ## What Angling takes back, with the clock as it stands now.

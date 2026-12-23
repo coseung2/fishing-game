@@ -71,13 +71,19 @@ static func _finish(cloth: String, depth: float) -> StandardMaterial3D:
 	m.roughness_texture = arm
 	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 	m.metallic_specular = .35
+	if cloth == 'glove':
+		# Light goes a little way into the fingers, not into the wool.
+		m.subsurf_scatter_enabled = true
+		m.subsurf_scatter_strength = .16
+		m.subsurf_scatter_skin_mode = true
+		m.subsurf_scatter_texture = load(CLOTH % 'glove_skin')
 	if cloth == 'sleeve':
 		m.vertex_color_use_as_albedo = true
 		m.vertex_color_is_srgb = true
 		m.albedo_color = Color(1.12, 1.12, 1.12)
 	# Nap: loose fibres catch the light at the edge.
 	m.rim_enabled = true
-	m.rim = .22
+	m.rim = .22 if cloth == 'sleeve' else .05
 	m.rim_tint = .8
 	return m
 
@@ -196,12 +202,12 @@ func _cloth(u: float, a: float) -> Vector3:
 	# The first rows run from inside the cuff out and round its hem.
 	const HEM := .0273
 	var z := (u - HEM) * SLEEVE_LONG - .006
-	var wide := lerpf(.0355, .060, smoothstep(0.0, .30, z))
+	var wide := lerpf(.0335, .058, smoothstep(0.0, .30, z))
 	# Cloth stands off a bent elbow.
 	wide += .009 * exp(-pow((z - FOREARM) / .06, 2.0))
 	if u < HEM:
 		z = .014 * (1.0 - u / HEM) ** 2.0 - .006
-		wide = lerpf(.029, .0355, sin(u / HEM * PI * .5))
+		wide = lerpf(.0275, .0335, sin(u / HEM * PI * .5))
 	# Behind the stitched hem the cloth creases: long ridges that wander round
 	# the arm on a slant, sharp on top, broad between, never whole rings.
 	var loose := smoothstep(.022, .042, z) if u > HEM else 0.0
@@ -218,4 +224,9 @@ func _cloth(u: float, a: float) -> Vector3:
 	if u > HEM * .8 and z < .020: wide += .0011
 	elif u > HEM and z < .027: wide -= .0008
 	# The arm is a little flat, and cloth hangs under it.
-	return Vector3(cos(a) * wide, sin(a) * wide * .92 - loose * .008 * minf(u * 1.6, 1.0) * (1.0 - sin(a)), z)
+	# The rod's butt lies along the inside of the wrist: the cloth is pressed
+	# flat there, and the whole cuff sits a little to the back of the hand.
+	var press := 1.0 - smoothstep(.07, .24, z)
+	var inner := cos(a) * (-1.0 if _side == 'r' else 1.0)
+	var across := cos(a) * wide * (1.0 - .46 * press * smoothstep(-.1, .7, inner)) + (.006 * press if _side == 'r' else -.006 * press)
+	return Vector3(across, sin(a) * wide * .92 - loose * .008 * minf(u * 1.6, 1.0) * (1.0 - sin(a)), z)

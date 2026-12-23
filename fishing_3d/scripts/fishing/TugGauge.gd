@@ -32,7 +32,7 @@ func _ready() -> void:
 
 
 func _showing() -> bool:
-	if angling == null or angling.get("tug") == null or angling.get("phase") != "fight":
+	if angling == null or angling.get("tug") == null or angling.get("phase") != "fight" or angling.native_fight():
 		return false
 	var host := angling.get_parent()
 	return host == null or host.get("screen") == "play"
@@ -66,8 +66,7 @@ func _paint() -> void:
 	panel.draw_style_box(box, Rect2(o, Vector2(WIDE, TALL)))
 
 	# Load: the bar runs to a quarter past the weakest link; the white marks
-	# are the line's and the hook's limits, each named; the amber notch is
-	# where the drag gives.
+	# is where the line gives; the amber notch is where the drag does.
 	var limit := maxf(f.limit(), 0.01)
 	var top := limit * 1.25
 	var share := f.tension / limit
@@ -113,30 +112,11 @@ func _paint() -> void:
 	_bar(o + Vector2(WIDE - 100, TALL - 16), 76.0, 6.0, heat, SUN.lerp(RED, smoothstep(0.5, 0.9, heat)))
 
 
-## The two white limit marks on the load bar, the line's and the hook's, each
-## named in a word. The nearer one (the weakest link) is the full mark, named
-## on its left; the other is thinner and named on its right, or only named at
-## the bar's end when it lies past it.
+## The white mark on the load bar where the line gives, named in a word.
 func _limit_marks(f: TugFight, bar: Vector2, span: float, top: float) -> void:
 	marks = {}
-	var near := f.weakest()
-	for link in ["line", "hook"]:
-		var word := "줄" if link == "line" else "바늘"
-		var at: float = f.line_limit if link == "line" else f.hook_limit
-		var width := FONT.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-		if link == near:
-			var x := bar.x + span * at / top
-			panel.draw_line(Vector2(x, bar.y - 7), Vector2(x, bar.y + 25), WHITE, 3.0, true)
-			_text(Vector2(x - 4.0 - width, bar.y - 12), word, 13)
-			marks[link] = [x, word]
-		elif at <= top:
-			var x := bar.x + span * at / top
-			panel.draw_line(Vector2(x, bar.y - 4), Vector2(x, bar.y + 22), Color(WHITE, 0.7), 1.5, true)
-			_text(Vector2(x + 4.0, bar.y - 12), word, 13, Color(WHITE, 0.7))
-			marks[link] = [x, word]
-		else:
-			var end := bar.x + span
-			panel.draw_colored_polygon(PackedVector2Array([Vector2(end + 3, bar.y + 3), Vector2(end + 9, bar.y + 9),
-				Vector2(end + 3, bar.y + 15)]), Color(WHITE, 0.7))
-			_text(Vector2(end + 4.0, bar.y - 12), word, 13, Color(WHITE, 0.7))
-			marks[link] = [-1.0, word]
+	var width := FONT.get_string_size("줄", HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	var x := bar.x + span * f.line_limit / top
+	panel.draw_line(Vector2(x, bar.y - 7), Vector2(x, bar.y + 25), WHITE, 3.0, true)
+	_text(Vector2(x - 4.0 - width, bar.y - 12), "줄", 13)
+	marks["line"] = [x, "줄"]

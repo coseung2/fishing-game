@@ -41,7 +41,7 @@ func _run() -> void:
 	_check(View.word("place", "sanbit_reservoir") == "산빛 저수지" and View.word("place", "nowhere") == "nowhere", "places by their names")
 	_check(View.word("spot", "dropoff") == "깊어지는 골" and View.word("spot", "open") == "탁 트인 물", "spots by their names")
 	_check(View.word("rig", "bottom") == "바닥 채비" and View.word("rig", "lure") == "루어" and View.word("rig", "net") == "net", "rigs by their names")
-	_check(View.word("bait", "worm") == "지렁이" and View.word("bait", "minnow") == "미노우" and View.word("bait", "corn") == "corn", "baits by their names")
+	_check(View.word("bait", "worm") == "지렁이" and View.word("bait", "minnow") == "작은 물고기" and View.word("bait", "corn") == "옥수수" and View.word("bait", "bread") == "bread", "baits by their names")
 	_check(View.word("time", "dusk") == "저녁" and View.word("weather", "rain") == "비" and View.word("time", "noon") == "noon", "parts of the day and weather by their names")
 	_check(View.word("tide", "flood") == "들물" and View.word("tide", "ebb") == "날물" and View.word("tide", "slack") == "slack", "tides by their names")
 	_check(View.word("weather", "mist") == "mist", "conditions without words keep their ids")

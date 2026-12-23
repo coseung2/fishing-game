@@ -15,7 +15,7 @@ const SHOULDER_OUT := Vector3(.150, -.215, -.13)
 const SHOULDER_LEFT := Vector3(-.200, -.270, -.05)
 ## Which way each elbow points: beside the ribs at rest, up and ahead when the
 ## hand is behind the shoulder.
-const ELBOW_DOWN := Vector3(.55, -1.0, .15)
+const ELBOW_DOWN := Vector3(1.05, -1.0, .15)
 const ELBOW_AHEAD := Vector3(-.12, -.30, -1.0)
 ## Where the left hand waits, out of the way of a cast.
 const LEFT_AWAY := Vector3(-.17, -.62, -.30)
@@ -55,6 +55,60 @@ func setup(rod: Node3D, reel) -> void:
 
 func knob() -> Vector3:
 	return _reel.transform * (_reel.crank.transform * Vector3(-.088, -.042, .037))
+
+## The left hand leaves the crank and closes round something in the world: a
+## net's grip or a fish. `axis` runs through the fist, out at the thumb.
+const FIST := Vector3(.0315, .030, -.070)
+func reach(to: Vector3, amount: float, axis := Vector3.UP, thick := .019) -> void:
+	var rod: Node3D = right.get_parent()
+	var eye: Transform3D = rod.transform.affine_inverse()
+	var at := rod.to_local(to)
+	var from := eye * SHOULDER_LEFT
+	var thumb := (rod.global_basis.inverse() * axis).normalized()
+	# Fingers lead away from the shoulder, square to what they close on.
+	var ahead := (at - from).normalized() + eye.basis * Vector3(.55, 0, 0)
+	ahead = (ahead - thumb * ahead.dot(thumb)).normalized()
+	var turn := Basis(ahead.cross(thumb), thumb, -ahead).orthonormalized()
+	_close(thick)
+	var there := Transform3D(turn, at - turn * FIST)
+	left.transform = left.transform.orthonormalized().interpolate_with(there, amount)
+	left.visible = true
+	left.reach_from(from, eye.basis * Vector3(-.75, -1.0, .1))
+	_mix(amount)
+
+
+## The fingers' two holds, on the crank's knob and round a bar this thick,
+## worked out once each.
+var _on_knob: Array[Quaternion] = []
+var _in_fist: Array[Quaternion] = []
+var _fist := 0.0
+var _mixed := 0.0
+
+func _pose_of(hand: Hand) -> Array[Quaternion]:
+	var all: Array[Quaternion] = []
+	for i in hand.skeleton.get_bone_count(): all.append(hand.skeleton.get_bone_pose_rotation(i))
+	return all
+
+
+func _close(thick: float) -> void:
+	if absf(_fist - thick) < .003: return
+	if _on_knob.is_empty(): _on_knob = _pose_of(left)
+	_fist = thick
+	left.open()
+	left.grip(FIST, Vector3.UP, thick)
+	left.oppose(FIST, Vector3.UP, thick)
+	_in_fist = _pose_of(left)
+
+
+func _mix(amount: float) -> void:
+	_mixed = amount
+	var to := smoothstep(.1, .8, amount)
+	for i in _on_knob.size(): left.skeleton.set_bone_pose_rotation(i, _on_knob[i].slerp(_in_fist[i], to))
+
+
+## Back on the crank.
+func let_go() -> void:
+	if _mixed > 0.0 and not _on_knob.is_empty(): _mix(0.0)
 
 func preview() -> void:
 	pose(0.0, 0.0, 1.0, 0.0)

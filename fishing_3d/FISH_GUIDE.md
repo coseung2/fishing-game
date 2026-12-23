@@ -94,7 +94,7 @@ blender -b --factory-startup -P tools/fish/grid.py -- C:\refs\fish.png C:\refs\g
 | `scales_end` | 비늘 무늬가 끝나고 머리가 시작되는 x |
 | `plain_skin` | 머리의 무늬 없는 피부 한 점. 주변 60px까지 질감을 가져다 쓴다 |
 | `clone` | 몸통에 찍힌 가슴지느러미나 물방울을 지운다. 다각형 안을 `offset`만큼 옆의 무늬로 채운다. 세로 이동을 크게 주면 옆구리 띠나 점이 배에 복사되므로 주로 가로로 옮긴다. 세로 줄무늬 종은 줄 간격에 맞춘다 |
-| `fins` | 지느러미 다각형. `mid`는 가운데 한 장, `pair`는 좌우 한 쌍. 배경과 색이 비슷해 구멍이 나면 `solid`. 투명 배경 이미지에서 `solid`는 얇은 막의 구멍만 메우고 빈 배경은 채우지 않는다 |
+| `fins` | 지느러미 다각형. `mid`는 가운데 한 장, `pair`는 좌우 한 쌍. 배경과 색이 비슷해 구멍이 나면 `solid`. 투명 배경 이미지에서 `solid`는 얇은 막의 구멍만 메우고 빈 배경은 채우지 않는다. 사진에서 젖어 거의 검게 나온 지느러미는 `tone`의 `dark`·`light` 색으로 밝힌다 |
 | `strands` | 수염. `line`, `radius`, 색을 가져올 `colour_at` |
 | `sources` | 출처. 생성 이미지는 `author`에 도구와 모델, `license`에 `generated, 날짜`, `use`에 프롬프트 |
 
@@ -113,7 +113,53 @@ blender -b --factory-startup -P tools/fish/grid.py -- C:\refs\fish.png C:\refs\g
 blender -b --factory-startup -P tools/fish/build_fish.py -- tools/fish/이름.json C:\refs\fish.png C:\refs\out
 ```
 
-GLB와 webp를 `catch/models/`로 옮기고 `godot --headless --import`를 실행한다. 생긴 webp의 `.import`에서 `mipmaps/generate=true`로 바꾸고 다시 가져온다. 밉맵이 없으면 무늬 진하기 효과가 제대로 나오지 않는다.
+### 입과 아가미
+
+측정값에 `jaw`를 넣으면 입이 벌어지고 아가미뚜껑이 열리는 모델이 된다. 2026-12-23부터 저수지 34종(카탈로그 0~33번)과 치어 모델 둘이 모두 갖췄다. 새 어종도 넣는다. 아직 없는 다른 장소의 어종은 예전 그대로 돈다.
+
+```json
+"jaw": {"hinge": 1620, "edge": [[1455, 168], [1452, 186], [1500, 282], [1558, 322]], "cut": [[1822, 541], [1868, 500]]}
+```
+
+- `edge`: 사진에서 아가미뚜껑 뒤쪽 가장자리를 위에서 아래로 짚은 점. y가 계속 커져야 한다. 이 선을 따라 몸이 갈라지고, 뚜껑이 살짝 들리며, 안에 붉은 아가미방이 생긴다.
+- `hinge`: 뚜껑이 매달린 앞쪽 x. 눈과 `edge` 사이에 둔다.
+- `cut`: 입을 가를 선. 보통은 `mouth`를 그대로 쓰므로 생략한다. `mouth`가 주둥이 끝에서 턱 밖으로 나가는 어종만 끝점을 몸 안으로 옮겨 적는다.
+- `strands`가 있으면 수염마다 관절 둘이 생긴다. 입선 아래에서 시작하는 수염은 턱에 붙는다.
+- `jaw`만 넣거나 고칠 때는 텍스처가 바뀌지 않아 GLB만 다시 만들면 된다. `mouth`를 옮길 때는 피부도 함께 고쳐야 하므로 아래 `remouth.py`를 쓴다. 움직임은 `scripts/fishing/FishFace.gd`, 안쪽 색은 `Skin.gdshader`의 UV2 부분이 맡는다.
+- `mouth`는 사진 속 실제 입술이 맞닿는 선이어야 한다. 이 선을 따라 피부에 어두운 입선이 덧칠되므로, 어긋나면 입이 두 개로 보인다. 모서리(입꼬리)부터 주둥이 쪽으로 적는다.
+- 넣은 뒤 `tests/FishFaceTrial.gd`(0~33번을 모두 확인)를 돌리고, 입과 아가미를 벌린 화면을 뒤쪽 비스듬한 각도에서 확인한다.
+
+
+### 원본 사진이 없을 때 고치기
+
+사진이 사라진 어종도 게임에 있는 피부 그림에서 고칠 수 있다. 측정값과 피부 그림은 한 쌍이므로 따로 바꾸지 않는다. NumPy, Pillow, opencv-python만 있으면 된다.
+
+**`remouth.py`와 `repaint.py`는 `catch/models/`의 피부를 읽어 같은 자리에 덮어쓴다. 같은 수정을 두 번 돌리면 두 번 칠해진다.** `repaint.py`에 있는 함수들은 이미 지금 그림에 들어가 있으니, 새로 쓴 함수만 돌린다. 다시 해 보려면 먼저 되돌린다.
+
+```powershell
+git checkout -- catch/models/이름_body.webp catch/models/이름_normal.webp catch/models/이름_fins.webp tools/fish/이름.json
+```
+
+| 하려는 것 | 방법 |
+|---|---|
+| 입과 아가미 위치 재기 | `python tools/fish/flat.py 이름 출력.png [시작x 끝x]`. 피부를 사진 좌표로 펴서 눈금과 함께 그린다 |
+| 입선 옮기기 | `python tools/fish/remouth.py 이름 '[[x, y], ...]'`. 옛 입선을 지우고 새 자리에 그린 뒤 측정값도 고친다. **턱은 이 선을 따라 갈라지므로 이어서 GLB를 다시 만든다.** 입을 벌린 사진이면 메울 부분을 두 번째 값으로 준다 |
+| 무늬 다시 그리기 | `tools/fish/repaint.py`에 그 종의 함수를 만든다. 비늘은 남기고 무늬만 바꾼다. 머리에도 무늬가 있는 종은 머리까지 이어 그린다 |
+| 몸·지느러미 모양, 입, 아가미만 다시 만들기 | `build_fish.py`의 사진 자리에 `-`를 넣는다. 출력 폴더에 그 종의 `_fins.webp`가 있어야 하고 GLB만 나온다. 아래 명령 참고 |
+| 몸 높이만 맞추기 | 카탈로그의 `stout`. 1.15면 몸통을 15% 높게 그리고 머리는 덜, 꼬리는 그대로 둔다. 무게에는 영향이 없다 |
+
+사진 없이 GLB만 다시 만드는 명령(프로젝트 밖의 새 폴더 `C:\refs\body`에 만든다):
+
+```powershell
+New-Item -ItemType Directory -Force C:\refs\body
+Copy-Item catch/models/이름_fins.webp C:\refs\body
+blender -b --factory-startup -P tools/fish/build_fish.py -- tools/fish/이름.json - C:\refs\body
+Copy-Item C:\refs\body\이름.glb catch/models
+```
+
+피부 도구는 `catch/models/`에 바로 쓰므로 옮길 것이 없다. 끝나면 `godot --headless --import`로 다시 가져온다.
+
+**4-1) 게임에 넣기.** 새로 만든 GLB와 webp를 `catch/models/`로 옮기고 `godot --headless --import`를 실행한다. 생긴 webp의 `.import`에서 `mipmaps/generate=true`로 바꾸고 다시 가져온다. 밉맵이 없으면 무늬 진하기 효과가 제대로 나오지 않는다.
 
 **5) 목록에 추가.** `catalog.json` 맨 끝에 행을 더한다.
 
@@ -129,6 +175,7 @@ GLB와 webp를 `catch/models/`로 옮기고 `godot --headless --import`를 실�
 | `leaps` | 파이팅 중 뛰어오르는지 |
 | `young_model` | 치어 전용 모델. 무늬가 아주 다를 때만 |
 | `looks` | 크기군별 조정. `young`, `adult`, `big`, `trophy` 아래 `light`, `saturation`, `contrast`, `tint`, `depth`, `eye`, `bars` |
+| `stout` | 선택. 모델보다 몸이 높거나(1보다 큼) 낮은(1보다 작음) 종의 체고 배율. **실물 체고비 ÷ 모델 체고비**다. 체고비는 가장 높은 곳의 높이 ÷ 꼬리지느러미를 뺀 길이이고, 실물은 확인된 사진 여러 장에서, 모델은 `flat.py`의 눈금에서 잰다. 예: 붕어 실물 0.44, 모델 0.38이면 1.15 |
 | `vary` | 개체 차이. 아래 표 |
 
 나머지 항목은 기존 행의 형식을 따른다.

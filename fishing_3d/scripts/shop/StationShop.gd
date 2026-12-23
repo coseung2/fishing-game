@@ -10,13 +10,14 @@ signal go_requested(target: StringName)
 const Catalog := preload("res://scripts/shop/ShopCatalog.gd")
 # Display-only legacy selection, never a wallet SKU or loadout.
 const LEGACY_MINNOW := "minnow"
+const Baits := preload("res://scripts/fishing/Baits.gd")
 const Wallet := preload("res://scripts/shop/ShopWallet.gd")
 const FONT := preload("res://Gowun.ttf")
 const Kit := preload("res://ui/Kit.gd")
-const CREAM := Color("fff0d5")
-const MUTED := Color("b8c6be")
-const GOLD := Color("e8ba77")
-const ALERT := Color("ffcd98")
+const CREAM := Kit.CREAM
+const MUTED := Kit.CREAM_SOFT
+const GOLD := Kit.GOLD
+const ALERT := Kit.INK_WARM
 const RETRY_GUARD_MS := 300
 const PROMPT_DRAG_RADIUS_SQ := 64.0 # Eight logical viewport pixels.
 ## The lodge's page: its tabs, in order. The goods are this script's own; the
@@ -33,6 +34,9 @@ var _desk: ScrollContainer
 var _desk_rows: VBoxContainer
 var _links: HBoxContainer
 var _goods: Array[Control] = []
+## The shelf of the ordinary game, which stands in for the ledger's goods.
+const Shelf := preload("res://ui/ShopShelf.gd")
+var shelf: Shelf
 var _wallet: Wallet
 var _permitted := false
 var _access_reason := ""
@@ -140,7 +144,7 @@ func set_access_reason(reason: String) -> void:
 ## Read-only display of the ordinary game's B/N selection. Never
 ## feeds the wallet, purchase quantities, or protected tackle.
 func set_legacy_bait_display(bait: String) -> void:
-	var next := bait if Catalog.valid_bait(bait) or bait == LEGACY_MINNOW else ""
+	var next := bait if Baits.HINTS.has(bait) else ""
 	if next == _legacy_bait_display:
 		return
 	_legacy_bait_display = next
@@ -154,6 +158,17 @@ func set_writes_allowed(allowed: bool) -> void:
 	if not allowed:
 		_dismiss_confirmation()
 	_refresh()
+
+
+## The ordinary game's goods, bought with its own purse (Purse).
+func set_purse(purse: RefCounted, hook := 0) -> void:
+	if purse == null or not is_instance_valid(_root): return
+	if shelf == null:
+		shelf = Shelf.new()
+		_body.add_child(shelf)
+		for part in _goods: part.hide()
+		_goods = [shelf]
+	shelf.open(purse, hook)
 
 
 ## The caller establishes distance, facing, screen, and an idle fishing rod.
@@ -195,10 +210,14 @@ func show_tab(tab: StringName) -> void:
 	_desk.visible = not goods
 	_links.visible = tab == &"records"
 	_subheading.text = "낚시용품 / 실제 결제 없음" if goods else "저수지지기의 책상"
+	if shelf != null:
+		if goods: _subheading.text = "보관한 물고기가 점수가 돼요. 사 온 미끼는 산빛에서만 줄고, 바늘은 장비(U)에서 달아요"
+		elif tab == &"requests": _subheading.text = "조건에 맞게 낚으면 저절로 끝나요"
+		_subheading.add_theme_color_override(&"font_color", MUTED)
 	for id in _tab_buttons:
 		var button: Button = _tab_buttons[id]
 		Kit.dress(button, "leather" if id == tab else "wood")
-		button.add_theme_color_override(&"font_color", CREAM if id == tab else Color("cdbfa9"))
+		button.add_theme_color_override(&"font_color", CREAM if id == tab else MUTED)
 	for row in _desk_rows.get_children():
 		_desk_rows.remove_child(row)
 		row.queue_free()
@@ -213,20 +232,33 @@ func _desk_row(row: Dictionary) -> Control:
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_PASS
 	var done: bool = row.get("done", false)
-	panel.add_theme_stylebox_override(&"panel", Kit.roomy("slip", Vector2(8, 0), Color("dfe3c4") if done else Color.WHITE))
+	panel.add_theme_stylebox_override(&"panel", Kit.roomy("slip", Vector2(8, 0), Color(1.12, 1.12, 1.12) if done else Color.WHITE))
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override(&"separation", 14)
 	_inset(panel, 10).add_child(line)
 	var title := _label(str(row.get("title", "")), 20, Kit.INK)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.size_flags_stretch_ratio = 1.15
+	title.size_flags_stretch_ratio = .9
 	line.add_child(title)
-	var text := _label(str(row.get("text", "")), 18, Color("4c6b2f") if done else Kit.INK_SOFT)
+	var text := _label(_whole(str(row.get("text", ""))), 18, Kit.GOLD if done else Kit.INK_SOFT)
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	line.add_child(text)
+	# What it pays stands in a column of its own.
+	if row.has("pay"):
+		var pay := _label(str(row.pay), 20, Kit.INK, false)
+		pay.custom_minimum_size.x = 92
+		pay.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		line.add_child(pay)
 	return panel
+
+
+## Lines may break between words only, not inside a Korean one.
+static func _whole(words: String) -> String:
+	var kept := PackedStringArray()
+	for word in words.split(" "): kept.append("\u2060".join(word.split("")))
+	return " ".join(kept)
 
 
 func _turn_tab(step: int) -> void:
@@ -667,11 +699,12 @@ func _refresh() -> void:
 	_button_state(_line_equip,"장착" if starter_on else "장착 중",shopping and line_owned and starter_on)
 	if legacy:
 		var free_worm := _legacy_bait_display == Catalog.WORM
-		var free_minnow := _legacy_bait_display == LEGACY_MINNOW
-		var bait_name := "작은 물고기 미끼" if free_minnow else ("지렁이 미끼" if free_worm else "새우 미끼")
+		# Neither of the two on these shelves.
+		var free_minnow := not Catalog.valid_bait(_legacy_bait_display)
+		var bait_name: String = Baits.WORDS[_legacy_bait_display] + " 미끼"
 		var inactive := "미사용" if free_minnow else "B로 변경"
 		_summary.text = "무료 %s (기본 낚싯줄)" % bait_name
-		_details["shrimp"].text = "낚시터에서 B 또는 N으로 이전 미끼 복귀" if free_minnow else "기존 무료 미끼 (낚시터에서 B로 전환)"
+		_details["shrimp"].text = "낚시터에서 B를 눌러 지렁이나 새우로 바꿔요" if free_minnow else "기존 무료 미끼 (낚시터에서 B로 전환)"
 		_button_state(_worm_equip,"사용 중" if free_worm else inactive,false)
 		_button_state(_shrimp_equip,inactive if free_worm or free_minnow else "사용 중",false)
 		_button_state(_shrimp_buy,"구입 불가",false)
@@ -807,7 +840,7 @@ func _build(canvas: CanvasLayer) -> void:
 	_subheading = _label("낚시용품 / 실제 결제 없음",17,GOLD)
 	heading.add_child(_heading)
 	heading.add_child(_subheading)
-	_back = _button(&"StationReturn","돌아가기")
+	_back = _button(&"StationReturn","닫기  Esc")
 	_back.pressed.connect(_request_exit)
 	_back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(_back)

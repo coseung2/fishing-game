@@ -1,4 +1,4 @@
-extends PanelContainer
+extends "res://ui/Page.gd"
 ## A page of the catch log (CatchLog): the list of fish with records, one
 ## fish's records and learned conditions, or the requests read from the log. It only shows what it is given;
 ## whoever opens it owns the log, the catalog and closing it.
@@ -14,15 +14,38 @@ var _title := Label.new()
 var _lines := VBoxContainer.new()
 
 
+var _foot := Label.new()
+
+
 func _init() -> void:
-	custom_minimum_size = Vector2(680, 0)
-	var body := VBoxContainer.new()
-	body.add_theme_constant_override(&"separation", 8)
-	_title.add_theme_font_size_override(&"font_size", 24)
-	body.add_child(_title)
-	_lines.add_theme_constant_override(&"separation", 4)
-	body.add_child(_lines)
-	add_child(body)
+	super()
+	frame(TITLE)
+	var middle := CenterContainer.new()
+	middle.mouse_filter = MOUSE_FILTER_IGNORE
+	body.add_child(middle)
+	var pane := PanelContainer.new()
+	pane.mouse_filter = MOUSE_FILTER_IGNORE
+	pane.add_theme_stylebox_override(&"panel", Kit.roomy("hide", Vector2(36, 28)))
+	pane.custom_minimum_size = Vector2(820, 440)
+	middle.add_child(pane)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override(&"separation", 14)
+	pane.add_child(column)
+	Kit.words(_title, 24)
+	_title.add_theme_font_override(&"font", Kit.BOLD)
+	column.add_child(_title)
+	column.add_child(Kit.rule())
+	_lines.add_theme_constant_override(&"separation", 6)
+	_lines.size_flags_vertical = SIZE_EXPAND_FILL
+	column.add_child(_lines)
+	Kit.words(_foot, 15, Kit.CREAM_SOFT)
+	_foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(_foot)
+
+
+## What stands under the lines: which page this is and how to turn it.
+func say_foot(words: String) -> void:
+	_foot.text = words
 
 
 ## The list of fish with records, titled with how many kinds of fish and
@@ -64,7 +87,6 @@ func _fill(title: String, lines: PackedStringArray) -> void:
 		_lines.remove_child(child)
 		child.free()
 	for text in lines:
-		var label := Label.new()
-		label.text = text
+		var label := say(text, 18)
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_lines.add_child(label)

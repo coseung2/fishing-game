@@ -1,0 +1,11 @@
+[package]
+name = "fishing_godot"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+fishing_core = { path = "../fishing_core" }
+godot = { version = "0.5.6", default-features = false, features = ["api-4-6"] }

@@ -2,7 +2,7 @@ extends RefCounted
 ## How readily each fish that hunts comes for each way of working a lure, 0 to 1
 ## (Spinning names the moves). A fish without a row takes them all as ANY does.
 
-const MOVES := ['steady', 'burn', 'stop_go', 'twitch', 'jerk', 'lift_fall']
+const MOVES := ['steady', 'burn', 'stop_go', 'twitch', 'jerk', 'lift_fall', 'pop', 'crawl']
 const LIKES := {
 	'mid_latitude_bass': [.65, .50, .75, .85, 1.0, .30],
 	'mid_latitude_trout_or_salmon': [1.0, .75, .65, .85, .55, .25],
@@ -52,10 +52,23 @@ const LIKES := {
 const ANY := [.60, .50, .80, .75, .70, .60]
 
 
+## The last two moves have no column of their own. A lure tapped along on top
+## goes to those that like it lively and near the surface, one kept to the
+## bottom to those that come for it there; and some look up more than that says.
+const LOOKS_UP := {'largemouth_bass': .30, 'silver_arowana': .35, 'peacock_bass': .25, 'chain_pickerel': .15,
+	'bowfin': .20, 'pale_chub': .10, 'mid_latitude_trout_or_salmon': .10, 'northern_snakehead': .40, 'mandarin_fish': -.25}
+
+static func _row(species_id: String) -> Array:
+	var row: Array = LIKES.get(species_id, ANY).duplicate()
+	row.append(clampf(.55 * float(row[3]) + .35 * float(row[1]) + float(LOOKS_UP.get(species_id, 0.0)), .03, 1.0))
+	row.append(clampf(.70 * float(row[5]) + .25 * float(row[2]), .03, 1.0))
+	return row
+
+
 static func likes(species_id: String, move: String) -> float:
 	var i := MOVES.find(move)
 	if i < 0: return .3
-	return float(LIKES.get(species_id, ANY)[i])
+	return float(_row(species_id)[i])
 
 
 ## The move a fish comes for best.

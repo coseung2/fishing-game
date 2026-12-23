@@ -1,4 +1,6 @@
 extends SceneTree
+## Not in the gate, and out of date: it expects free shrimp on B, from before
+## bait was bought (Purse, 2026-12-23). PurseTrial covers the ordinary game.
 ## Real Lake/Angling routes in disposable profiles. Owner callbacks here
 ## are test evidence, not an authorization available to any exported build.
 const Catalog = preload("res://scripts/shop/ShopCatalog.gd")
@@ -110,8 +112,8 @@ func run_case(mode: String) -> void:
 	var expected := 1 if ordinary else 0
 	check(lake.f.bait==expected and ("새우 미끼" in lake.message.text)==ordinary,"wrong idle B/active bait label "+mode)
 	if ordinary:
-		key(KEY_B)
-		check(lake.f.bait==0 and "지렁이 미끼" in lake.message.text,"second deliberate B must restore free worm")
+		for i in 4: key(KEY_B)
+		check(lake.f.bait==0 and "지렁이 미끼" in lake.message.text,"deliberate B must come round to the free worm")
 		key(KEY_B)
 	key(KEY_B,true)
 	check(lake.f.bait==expected,"held B changed bait "+mode)

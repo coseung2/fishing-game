@@ -58,6 +58,11 @@ func _init(path: String, species_count: int) -> void:
 			notice += " 읽을 수 있는 기록 %d건을 불러왔어요." % records.size()
 
 
+## False when a file was there but could not be read, so `records` may be short.
+func readable() -> bool:
+	return not _unreadable
+
+
 ## Display cache binding only. Salvaged/backup rows are viewable but cannot
 ## certify the revision of a missing or damaged primary file.
 func display_snapshot_digest() -> Variant:

@@ -1,6 +1,6 @@
 extends Control
 const FONT=preload('res://Gowun.ttf')
-const SEA=Color('34b39a')
+const SEA=Color('74d3b4')
 const SUN=Color('d68917')
 const RED=Color('ea4a35')
 const DARK=Color('07181de3')
@@ -19,7 +19,7 @@ var weather_icon:=TextureRect.new()
 var _mouse_left:Texture2D=load('res://ui/art/icon_mouse_left.png')
 var _mouse_right:Texture2D=load('res://ui/art/icon_mouse_right.png')
 const FightModel=preload('res://scripts/fishing/FightModel.gd')
-var _fish:Texture2D=load('res://ui/art/icon_minnow.png')
+var _spool:Texture2D=load('res://ui/art/icon_line.png')
 var _hooked_ms:=-1
 var disc:=Kit.skin('disc')
 var card_box:=Kit.skin('wood')
@@ -49,10 +49,10 @@ func _ready():
 	conditions_label.add_theme_font_override('font',FONT)
 	conditions_label.add_theme_font_size_override('font_size',18)
 	conditions_label.add_theme_color_override('font_color',WHITE)
-	# An enamel plate: the place on top, the hour and weather under it.
+	# The place on top, the hour and weather under it.
 	var pill:=Kit.skin('tin')
 	pill.content_margin_left=62
-	pill.content_margin_bottom=9
+	pill.content_margin_bottom=6
 	conditions_label.add_theme_stylebox_override('normal',pill)
 	conditions_label.accessibility_name='시각과 날씨와 물때'
 	conditions_label.hide()
@@ -65,9 +65,9 @@ func _ready():
 	place_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	place_label.add_theme_font_override('font',FONT)
 	place_label.add_theme_font_size_override('font_size',15)
-	place_label.add_theme_color_override('font_color',Color('ffd38c'))
+	place_label.add_theme_color_override('font_color',Kit.GOLD)
 	conditions_label.add_child(place_label)
-	place_label.position=Vector2(58,7)
+	place_label.position=Vector2(62,4)
 	place_label.size=Vector2(320,20)
 	weather_icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	weather_icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
@@ -76,16 +76,17 @@ func _ready():
 	weather_icon.position=Vector2(10,9)
 	weather_icon.size=Vector2(40,40)
 func _process(_dt):
-	# Expose the estimate only during the wait after splash.
+	# Expose the estimate for as long as the float is out. It stays through a bite:
+	# nothing on the screen may change when a fish takes.
 	var show_depth:=false
-	if visible and game and game.f.phase=='wait' and game.f.spin==null:
+	if visible and game and game.f.phase in ['wait','bite'] and game.f.spin==null:
 		var sample: float=game.f.cast_depth_m
 		show_depth=is_finite(sample) and sample>0.0
 	if show_depth!=depth_label.visible:
 		depth_label.text='찌 아래 수심 약 %.1f m'%game.f.cast_depth_m if show_depth else ''
 		depth_label.visible=show_depth
 	# The tug fight (Angling.tug_mode) shows its bottom gauge alone.
-	var show_conditions:bool=visible and game!=null and game.screen=='play' and not (game.f.phase=='fight' and game.f.tug!=null)
+	var show_conditions:bool=visible and game!=null and game.screen=='play' and not (game.f.phase in ['fight','land'] and game.f.tug!=null and not game.f.native_fight())
 	if show_conditions:
 		var said:String=game.conditions_text()
 		if conditions_label.text!=said: conditions_label.text=said
@@ -121,11 +122,16 @@ func _draw():
 	var bottom=Vector2(c.x,size.y-70)
 	var phase=f.phase
 	var t=Time.get_ticks_msec()*.001
+	if Time.get_ticks_msec()<f.speed_until_ms:
+		var at:=Vector2(c.x-72,size.y-115)
+		var rate: String='감기 속도  %d%%'%f.wind_percent
+		draw_string_outline(FONT,at,rate,HORIZONTAL_ALIGNMENT_LEFT,-1,20,5,DARK)
+		draw_string(FONT,at,rate,HORIZONTAL_ALIGNMENT_LEFT,-1,20,WHITE)
 	# Everything that says what to do belongs to the first lesson. After it the
 	# water is left alone: the float tells the bite, the fish tells its run,
 	# and only the line's own tightness is shown.
 	var teach: bool=game.needs_lesson()
-	var lesson: bool=phase in ['bite','fight'] and teach
+	var lesson: bool=phase in ['bite','fight','land'] and teach
 	drawn={'phase':phase,'lesson':lesson,'cards':false,'ring_mouse':false,'words':false,'line':false,'fish':false,'ring':false,'arrow':false,'check':false,'tug':false}
 	if phase=='idle':
 		var offered: bool=game._can_open_shop()
@@ -165,10 +171,13 @@ func _draw():
 			var way:=Vector2.from_angle(usual)
 			line(at+way*(ring-10),at+way*(ring+10),WHITE,2.5)
 		text(at-Vector2(0,5),'%d%%'%roundi(f.power*100),24)
-		text(at+Vector2(0,18),'%.1f m'%(14+12*f.power),14)
+		text(at+Vector2(0,18),'%.0f m'%f.reach_of(f.power),14)
 		return
-	if phase=='fight' and f.tug==null:
-		tension_bar(f.state.tension,f.line_limit(),t,lesson)
+	if f.in_hand(): return
+	if phase=='land' or phase=='fight' and (f.tug==null or f.native_fight()):
+		var view:Vector2=f.strain_view()
+		tension_bar(view.x,view.y,t,lesson,false,100.0)
+		if f.tug!=null and phase=='fight' and f.native_fight() and f.tug.drag_notice>0.0: text(Vector2(size.x*.5,size.y-88),'드래그 %.1f kgf'%f.tug.drag(),18)
 		if _hooked_ms<0: _hooked_ms=Time.get_ticks_msec()
 		fish_mark(lesson)
 	else:
@@ -179,6 +188,9 @@ func _draw():
 	# so no ring, arrow, check or cards at the bite or in the fight, even in the
 	# first lesson: its own gauge (TugGauge) draws the fight, and the lesson
 	# line gives the keys.
+	if phase=='land':
+		if teach: action_cards(bottom,false,f.pulling,'감기','들어 올리기')
+		return
 	if (phase=='bite' and f.tug_mode) or (phase=='fight' and f.tug!=null):
 		drawn["tug"]=true
 		return
@@ -193,11 +205,11 @@ func _draw():
 			draw_arc(marker,13+28*v,0,TAU,52,Color(WHITE,1-v),2,true)
 	# Wound on, a lure sets its own hook: nothing to be told then.
 	if phase=='bite' and not (f.spin!=null and f.held):
-		var v=1-f.timer/(6. if f.beginner else 2.4)
+		var v=1-f.timer/f.strike_window().y
 		var q=marker-Vector2(0,60)
 		draw_style_box(disc,Rect2(q-Vector2(32,32),Vector2(64,64)))
 		arc(q,34,v,RED if v<.32 else SUN,7)
-		mouse(q,WHITE,true)
+		mouse(q,WHITE)
 		drawn["ring_mouse"]=true
 		drawn["ring"]=true
 		draw_arc(q,41+sin(t*11)*5,0,TAU,70,WHITE,2,true)
@@ -208,7 +220,7 @@ func _draw():
 		text(cue,wording,19)
 		drawn["words"]=true
 		var pulse: float=.5+.5*sin(t*9)
-		action_cards(bottom,pulse>.5,pulse>.5,'챔질','챔질')
+		action_cards(bottom,pulse>.5,false,'챔질','찌 보기')
 	if phase!='fight': return
 	var tech=f.tech
 	var tension=clampf(f.state.tension/f.line_limit(),0,1)
@@ -252,17 +264,33 @@ func _draw():
 ## pointer trembles. Words only for the lesson.
 const BAR_LONG:=440.0
 const DANGER:=.82
-func tension_bar(tension:float, limit:float, t:float, words:bool, only_lure:=false) -> void:
+## With whole, what the tackle holds new, the bar's end stands where it gives now:
+## a fraying leader draws the red end in towards the needle.
+func tension_bar(tension:float, limit:float, t:float, words:bool, only_lure:=false, whole:=0.0) -> void:
 	var from:=Vector2(size.x*.5-BAR_LONG*.5,size.y-52)
 	var along:=Vector2(BAR_LONG,0)
+	if whole>limit+.5:
+		var kept:=clampf(limit/whole,.04,1.0)
+		line(from-Vector2(2,0),from+along+Vector2(2,0),Color(DARK,.50),12)
+		# What is gone: frayed strands past the end.
+		for i in 9:
+			var u:=lerpf(kept,1.0,(i+.6)/9.0)
+			line(from+along*u+Vector2(-3,3.5),from+along*u+Vector2(3,-3.5),Color(RED,.55*(1.0-.7*(u-kept)/maxf(1.0-kept,.01))),1.6)
+		along*=kept
 	var pull:=clampf(tension/maxf(limit,1.0),0,1)
 	var danger:=smoothstep(DANGER-.10,DANGER+.06,pull)
 	var slack:=FightModel.SLACK_THRESHOLD/maxf(limit,1.0)
+	# What it measures: the line, at the bar's own end.
+	draw_texture_rect(_spool,Rect2(from+Vector2(-40,-16),Vector2(32,32)),false)
 	line(from-Vector2(2,0),from+along+Vector2(2,0),Color(DARK,.72),12)
 	line(from+along*DANGER,from+along,Color(RED,.42),8)
 	line(from,from+along*pull,(Color(WHITE,.62) if only_lure else SUN if pull<slack else WHITE).lerp(RED,danger),8)
-	line(from+along+Vector2(0,-11),from+along+Vector2(0,11),RED,3)
-	var at:=from+along*pull
+	# Past the limit the needle leaves the bar, as far as where it snaps at
+	# once, and the end mark flashes: this is the while there is to ease off.
+	var past:=clampf(tension/maxf(limit,1.0),0,FightModel.SNAPS)
+	if past>=1.0: line(from+along,from+along*FightModel.SNAPS,Color(RED,.35),8)
+	line(from+along+Vector2(0,-11),from+along+Vector2(0,11),RED.lerp(WHITE,.5+.5*sin(t*28.0)) if past>=1.0 else RED,3)
+	var at:=from+along*past
 	if pull>DANGER: at.x+=sin(t*80.0)*1.4
 	line(at-Vector2(0,14),at+Vector2(0,14),Color(DARK,.72),7)
 	line(at-Vector2(0,12),at+Vector2(0,12),WHITE,3.5)
@@ -275,9 +303,22 @@ func tension_bar(tension:float, limit:float, t:float, words:bool, only_lure:=fal
 			draw_string(FONT,spot,said,HORIZONTAL_ALIGNMENT_LEFT,-1,18,RED if zone[0]>.9 else WHITE)
 	drawn["line"]=true
 
-## A fish on the hook, and nothing of which or how large: a small picture over
+## A fish on the hook, and nothing of which or how large: a plain grey shape over
 ## the bar's left end for as long as it stays on. It comes after the knock and
 ## the needle's jump, so a watchful hand knows first.
+const FISH_GREY:=Color('a3a8ab')
+## No kind of fish: a body and a tail, across a width of one.
+static var FISH_SHAPE:=_fish_shape()
+static func _fish_shape()->PackedVector2Array:
+	var out:=PackedVector2Array()
+	for i in 15:
+		var u:=i/14.0
+		out.append(Vector2(lerpf(.50,-.22,u),-.205*pow(sin(PI*pow(u,.72)*.93),.8)))
+	for p in [Vector2(-.31,-.045),Vector2(-.50,-.19),Vector2(-.44,0),Vector2(-.50,.19),Vector2(-.31,.045)]: out.append(p)
+	for i in 15:
+		var u:=1.0-i/14.0
+		if i<14: out.append(Vector2(lerpf(.50,-.22,u),.205*pow(sin(PI*pow(u,.72)*.93),.8)))
+	return out
 func fish_mark(clear_of_words:bool) -> void:
 	var since:=(Time.get_ticks_msec()-_hooked_ms)*.001
 	var grown:=smoothstep(0.0,.16,since)
@@ -285,7 +326,11 @@ func fish_mark(clear_of_words:bool) -> void:
 	var at:=Vector2(size.x*.5-BAR_LONG*.5+20,size.y-52-(76 if clear_of_words else 44))
 	draw_style_box(disc,Rect2(at-Vector2.ONE*wide*.5,Vector2.ONE*wide))
 	wide*=.80
-	draw_texture_rect(_fish,Rect2(at-Vector2.ONE*wide*.5,Vector2.ONE*wide),false,Color(1,1,1,grown))
+	var shape:=PackedVector2Array()
+	for p in FISH_SHAPE: shape.append(at+p*wide)
+	draw_colored_polygon(shape,Color(FISH_GREY,grown))
+	shape.append(shape[0])
+	draw_polyline(shape,Color(FISH_GREY,grown),1.2,true)
 	drawn['fish']=true
 
 ## A card for each mouse button on either side of the bar, lit while that
@@ -298,6 +343,7 @@ func action_cards(bottom:Vector2, left_on:bool, right_on:bool, left_word:String,
 		[Rect2(o+Vector2(BAR_LONG*.5+24,0),Vector2(side,side)),_mouse_right,right_on,right_word]]
 	for spot in spots:
 		var r:Rect2=spot[0]
+		draw_style_box(disc,r)
 		draw_style_box(card_lit if spot[2] else card_box,r)
 		var art:Texture2D=spot[1]
 		if art!=null: draw_texture_rect(art,Rect2(r.position+Vector2((side-60)*.5,10),Vector2(60,60)),false,Color(1,1,1,1 if spot[2] else .62))

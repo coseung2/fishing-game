@@ -1,30 +1,50 @@
 extends Node
-## The first scene: shows the reservoir's picture while the game is read and
-## its first place built behind it, then lets the live view through. The
+## The first scene, the loading screen: the game's name over the reservoir's
+## picture, what is being made ready and how far it is, while the game is read
+## and its first place built behind it. Then the live view comes through; the
 ## picture is the title's own view, so it simply comes alive.
 ## Without Forward+ (headless runs) the game starts at once.
 
 const Fidelity := preload("res://maps/Fidelity.gd")
 const GAME := "res://Lake.tscn"
+const SAVE := "user://reservoir_demo_v1.json" # Lake.SAVE; loading Lake here would hold up the picture.
 const PICTURE := "res://ui/art/arrival_sanbit_reservoir.webp"
 const SETTLE := 10 # Frames for the first pipelines, under the picture.
 const FADE := 0.7
+const Kit := preload("res://ui/Kit.gd")
+## The part of the line each stage fills, and roughly how long the building of
+## the place takes (s): it gives no count of its own, so the line slows
+## towards the stage's end instead of stopping.
+const READ := 0.34
+const BUILT := 0.86
+const BUILDING := 5.0
 
 var _layer := CanvasLayer.new()
 var _cover := Control.new()
-var _float := TextureRect.new()
-var _clock := 0.0
+var _doing: Label
+var _share: Label
+var _line: Control
+var _goal := 0.0
+var _shown := 0.0
+var _building := -1.0
 
 
 func _ready() -> void:
 	if not Fidelity.photoreal():
 		_begin.call_deferred(load(GAME).instantiate())
 		return
+	# The window as the player left it, before the first picture is in it.
+	var graphics := preload("res://scripts/save/Graphics.gd")
+	graphics.new(graphics.path_for(SAVE)).apply_display()
 	_show_cover()
 	await _frames(2)
 	ResourceLoader.load_threaded_request(GAME)
-	while ResourceLoader.load_threaded_get_status(GAME) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+	var read := []
+	while ResourceLoader.load_threaded_get_status(GAME, read) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		_goal = READ * float(read[0])
 		await get_tree().process_frame
+	_stage("물가를 만드는 중", READ)
+	_building = 0.0
 	var game: Node = (ResourceLoader.load_threaded_get(GAME) as PackedScene).instantiate()
 	await _frames(1)
 	# Its own stream of chance: the shared one is not this thread's alone.
@@ -34,11 +54,16 @@ func _ready() -> void:
 	while work.is_alive():
 		await get_tree().process_frame
 	work.wait_to_finish()
+	_building = -1.0
+	_stage("물고기를 풀어놓는 중", BUILT)
+	await _frames(1)
 	_begin(game)
 	await _frames(SETTLE)
+	_goal = .95
 	await game.aquarium.rehearse()
 	game.p.eye.current = game.screen != 'tank'
-	await _frames(2)
+	_goal = 1.0
+	while _shown < .995: await get_tree().process_frame
 	var fade := create_tween()
 	fade.tween_property(_cover, "modulate:a", 0.0, FADE)
 	await fade.finished
@@ -67,18 +92,70 @@ func _show_cover() -> void:
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_cover.add_child(picture)
 	picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	# A float on the water keeps moving while the place is built.
-	_float.texture = load("res://ui/art/icon_float.png")
-	_float.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_float.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_float.custom_minimum_size = Vector2(56, 56)
-	_float.pivot_offset = Vector2(28, 40)
-	_cover.add_child(_float)
-	_float.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	# Darker at the foot, where the words stand.
+	var shade := TextureRect.new()
+	var fall := Gradient.new()
+	fall.set_color(0, Color(Kit.DARK, .0))
+	fall.set_color(1, Color(Kit.DARK, .88))
+	var sheet := GradientTexture2D.new()
+	sheet.gradient = fall
+	sheet.fill_from = Vector2(0, 0)
+	sheet.fill_to = Vector2(0, 1)
+	shade.texture = sheet
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.stretch_mode = TextureRect.STRETCH_SCALE
+	_cover.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.anchor_top = .40
+	# The same two names as on the title screen that follows.
+	var called := _word("산빛 저수지", 66, Kit.CREAM)
+	called.offset_top = -233
+	called.offset_bottom = -148
+	var game_name := _word("Evening Angler", 22, Kit.GOLD)
+	game_name.offset_top = -148
+	game_name.offset_bottom = -116
+	_doing = _word("낚시 도구를 챙기는 중", 19, Kit.CREAM_SOFT)
+	_doing.offset_top = -100
+	_doing.offset_bottom = -72
+	_share = _word("0%", 19, Kit.CREAM)
+	_share.offset_top = -100
+	_share.offset_bottom = -72
+	_share.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_line = Kit.bar(3.0)
+	_cover.add_child(_line)
+	_line.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_line.offset_left = 64
+	_line.offset_right = -64
+	_line.offset_top = -58
+	_line.offset_bottom = -55
+	_show_share()
+
+
+func _word(text: String, size: int, color: Color) -> Label:
+	var one := Kit.words(Label.new(), size, color)
+	one.text = text
+	one.add_theme_font_override("font", Kit.FONT)
+	_cover.add_child(one)
+	one.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	one.offset_left = 64
+	one.offset_right = -64
+	return one
+
+
+func _stage(words: String, at: float) -> void:
+	_doing.text = words
+	_goal = at
+
+
+func _show_share() -> void:
+	(_line.get_child(1) as Control).anchor_right = _shown
+	_share.text = "%d%%" % roundi(_shown * 100.0)
 
 
 func _process(delta: float) -> void:
-	_clock += delta
-	if not is_instance_valid(_float): return
-	_float.position = _cover.size - Vector2(104, 104 + 5.0 * sin(_clock * 2.4))
-	_float.rotation = 0.12 * sin(_clock * 1.7)
+	if _line == null: return
+	if _building >= 0.0:
+		_building += delta
+		_goal = lerpf(READ, BUILT, 1.0 - exp(-_building / BUILDING))
+	_shown = move_toward(lerpf(_shown, _goal, 1.0 - exp(-minf(delta, .05) * 7.0)), _goal, delta * .04)
+	_show_share()
