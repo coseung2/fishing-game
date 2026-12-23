@@ -24,6 +24,46 @@ func _hits(cells:Array,ray:Vector3,dir:Vector3) -> bool:
 		var hit=Geometry3D.ray_intersects_triangle(ray,dir,face[0],face[1],face[2])
 		if hit is Vector3 and hit.distance_squared_to(ray)<12.:return true
 	return false
+# Weld by POSITION: tangent and face-UV splits legitimately duplicate
+# render indices. Each undirected edge must have exactly two *opposing*
+# uses; a positive signed volume alone misses one reversed tiny triangle.
+func _closed_outward(a:Array,flip_one:=false,reverse_all:=false,drop_one:=false) -> bool:
+	var p:PackedVector3Array=a[Mesh.ARRAY_VERTEX]
+	var order:=PackedInt32Array()
+	if a[Mesh.ARRAY_INDEX] is PackedInt32Array:order=a[Mesh.ARRAY_INDEX]
+	if order.is_empty():
+		order.resize(p.size())
+		for i in p.size():order[i]=i
+	var unique:={}
+	var weld:=PackedInt32Array()
+	for pt:Vector3 in p:
+		if not unique.has(pt):unique[pt]=unique.size()
+		weld.append(unique[pt])
+	var edge:={}
+	var volume:=0.
+	var origin:=p[0]
+	for i in range(0,order.size(),3):
+		if drop_one and i==0:continue
+		var ia:=order[i]
+		var ib:=order[i+1]
+		var ic:=order[i+2]
+		if reverse_all or (i==0 and flip_one):
+			var old:=ib
+			ib=ic
+			ic=old
+		var x:=p[ia]-origin;var y:=p[ib]-origin;var z:=p[ic]-origin
+		if (y-x).cross(z-x).length_squared()<1e-16:return false
+		volume-=x.dot(y.cross(z))/6.0 # Godot clockwise, not glTF CCW.
+		var three:=[weld[ia],weld[ib],weld[ic]]
+		for j in 3:
+			var u:int=three[j];var v:int=three[(j+1)%3]
+			var key:=Vector2i(mini(u,v),maxi(u,v))
+			var uses:Vector2i=edge.get(key,Vector2i.ZERO)
+			edge[key]=uses+Vector2i(1,1 if u<v else -1)
+	for uses:Vector2i in edge.values():
+		if uses!=Vector2i(2,0):return false
+	return volume>1e-10
+
 func _trial()->void:
 	var w=load('res://maps/MapCatalog.gd').create('fuji_lake')
 	w.add_child(w.sun);w.add_child(w.reflection);w.reflection.add_child(w.mirror)
@@ -34,6 +74,20 @@ func _trial()->void:
 	var before:=_before(w)
 	var start:=Time.get_ticks_msec()
 	var design:=Bank.design(w)
+	var closed:=0
+	for item:Array in design.blocks+design.chips+design.end_chips:
+		var solid:=SurfaceTool.new()
+		solid.begin(Mesh.PRIMITIVE_TRIANGLES)
+		if item[0] is Vector3: Bank._chip(solid,item)
+		else: Bank._block(solid,design.edge,item)
+		solid.index()
+		var shell:=solid.commit_to_arrays()
+		check(_closed_outward(shell),"open/inward granite component at %s"%str(item))
+		if closed==0:
+			check(not _closed_outward(shell,true),"gate missed one flipped triangle")
+			check(not _closed_outward(shell,false,true),"gate missed mirrored shell")
+			check(not _closed_outward(shell,false,false,true),"gate missed open shell")
+		closed+=1
 	var bank:=G.embankment(w)
 	var ms:=Time.get_ticks_msec()-start
 	check(bank!=null and bank.get_child_count()==8,'missing granite reaches')
@@ -94,6 +148,6 @@ func _trial()->void:
 		if p.distance_to(Vector2(28,12))<7.0:near[1]+=1
 	check(near[0]>4 and near[1]>4,'missing loose leaves near reported seam cameras')
 	check(Margin.amount(9.5,-25,12)!=Margin.amount(9.5,-13,12),'forest edge is uniform')
-	print('FUJI_BANK checks=%d failed=%d blocks=%d joint_chips=%d toe_chips=%d tris=%d inward=%d rays=%d single_leaves=%d camera_near=%s moss_groups=%d generate_ms=%d (CPU, no RTX)'%[checks,failures,design.blocks.size(),design.chips.size(),design.end_chips.size(),total,bad,rays,plan.single.size(),str(near),forms.size(),ms])
+	print('FUJI_BANK checks=%d failed=%d blocks=%d joint_chips=%d toe_chips=%d tris=%d inward=%d closed_shells=%d rays=%d single_leaves=%d camera_near=%s moss_groups=%d generate_ms=%d (CPU, no RTX)'%[checks,failures,design.blocks.size(),design.chips.size(),design.end_chips.size(),total,bad,closed,rays,plan.single.size(),str(near),forms.size(),ms])
 	w.free()
 	quit(1 if failures else 0)

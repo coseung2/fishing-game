@@ -89,13 +89,18 @@ static func _tri(st:SurfaceTool,a:Array,b:Array,c:Array,shift:Vector2) -> void:
 	if cp.length_squared()<1e-15:return
 	var an:=cp.abs()
 	var axis:=1 if an.y>an.z and an.y>an.x else (2 if an.z>=an.x else 0)
-	# Godot front faces are clockwise. Stored normals point toward the air.
-	var outward:Vector3=a[1]+b[1]+c[1]
-	_one(st,a,axis,shift)
-	if cp.dot(outward)>0.:
-		_one(st,c,axis,shift)
-		_one(st,b,axis,shift)
+	# Winding is set by the ring/return topology, never by interpolated
+	# appearance normals. On a deeply nicked bevel, all three neighbouring
+	# corner normals can point across this triangle's plane. Give just that
+	# tiny facet its geometric normal; don't punch a back-facing face in it.
+	var outward:Vector3=-cp.normalized()
+	var corner:Vector3=a[1]+b[1]+c[1]
+	if outward.dot(corner)<=0.:
+		_one(st,[a[0],outward,a[2]],axis,shift)
+		_one(st,[b[0],outward,b[2]],axis,shift)
+		_one(st,[c[0],outward,c[2]],axis,shift)
 	else:
+		_one(st,a,axis,shift)
 		_one(st,b,axis,shift)
 		_one(st,c,axis,shift)
 
@@ -153,7 +158,12 @@ static func _block(st:SurfaceTool,rim:PackedFloat32Array,b:Array) -> void:
 		mid/=float(CONTOUR.size())
 		mid.y+=.008 if j>0 else -.004
 		var centre:=_vertex(mid,Vector3.UP if j>0 else Vector3.DOWN,dye)
-		for i in CONTOUR.size():_tri(st,centre,rings[j][i],rings[j][(i+1)%CONTOUR.size()],offset)
+		# In x/z the outline advances from the lake face to the east
+		# return. The underside must oppose the upper fan.
+		for i in CONTOUR.size():
+			var k:=(i+1)%CONTOUR.size()
+			if j==0:_tri(st,centre,rings[j][k],rings[j][i],offset)
+			else:_tri(st,centre,rings[j][i],rings[j][k],offset)
 
 static func _core(st:SurfaceTool,rim:PackedFloat32Array,x:float,y:float) -> void:
 	var dx:=y-x
@@ -175,7 +185,7 @@ static func _core(st:SurfaceTool,rim:PackedFloat32Array,x:float,y:float) -> void
 	_quad(st,_vertex(b0,-norm,dye),_vertex(b1,-norm,dye),_vertex(u1,-norm,dye),_vertex(u0,-norm,dye),uv)
 	# The physical returns at the two ends also close the backing.
 	if x==LO:_quad(st,_vertex(f0,Vector3.LEFT,dye),_vertex(t0,Vector3.LEFT,dye),_vertex(b0,Vector3.LEFT,dye),_vertex(u0,Vector3.LEFT,dye),uv)
-	if y==HI:_quad(st,_vertex(f1,Vector3.RIGHT,dye),_vertex(t1,Vector3.RIGHT,dye),_vertex(b1,Vector3.RIGHT,dye),_vertex(u1,Vector3.RIGHT,dye),uv)
+	if y==HI:_quad(st,_vertex(f1,Vector3.RIGHT,dye),_vertex(u1,Vector3.RIGHT,dye),_vertex(b1,Vector3.RIGHT,dye),_vertex(t1,Vector3.RIGHT,dye),uv)
 
 static func _chip(st:SurfaceTool,source:Array) -> void:
 	var c:Vector3=source[0]
