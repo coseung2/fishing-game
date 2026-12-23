@@ -83,13 +83,13 @@ static func finishes(world) -> Dictionary:
 	var glass := ShaderMaterial.new()
 	glass.shader = load('res://maps/photoreal/BoatGlass.gdshader')
 	return {
-		'hull': skin.call('cdcec7', {'hull': 1.0, 'runs': .75, 'rust': .30, 'dirt': .55, 'gloss': .30}),
-		'white': skin.call('cbccc4', {'runs': 1.0, 'rust': .38, 'dirt': 1.0}),
+		'hull': skin.call('c6c7c0', {'hull': 1.0, 'runs': .75, 'rust': .30, 'dirt': .55, 'gloss': .30}),
+		'white': skin.call('c2c3bb', {'runs': 1.0, 'rust': .38, 'dirt': 1.0}),
 		'inner': skin.call('b9b6a8', {'runs': .1, 'rust': 0.0, 'dirt': .5}),
 		'trim': skin.call('2f5b8c', {'runs': .5, 'rust': .12, 'gloss': .38}),
-		'cap': skin.call('c3c4bd', {'runs': .2, 'rust': .2, 'dirt': .8, 'gloss': .44}),
+		'cap': skin.call('b9bab3', {'runs': .2, 'rust': .2, 'dirt': .8, 'gloss': .44}),
 		'deck': deck,
-		'steel': skin.call('a9aeb1', {'metal': .92, 'gloss': .26, 'runs': .15, 'rust': .8, 'dirt': .25}),
+		'steel': skin.call('a9aeb1', {'metal': .92, 'gloss': .22, 'runs': .1, 'rust': .32, 'dirt': .2}),
 		'alloy': skin.call('8d9294', {'metal': .75, 'gloss': .48, 'runs': .3, 'rust': .2}),
 		'rubber': skin.call('17181a', {'gloss': .82, 'runs': .35, 'rust': 0.0, 'dirt': .3}),
 		'plastic': skin.call('24272a', {'gloss': .5, 'runs': .3, 'rust': 0.0}),
@@ -332,6 +332,16 @@ func box(name: String, at: Vector3, size: Vector3, bevel := .012, turn := Basis.
 
 func rod(name: String, path: Array, r: float, sides := 12) -> void:
 	Mesher.rod(to(name), PackedVector3Array(path), r, sides)
+	# Closed at both ends, a little domed.
+	for end in 2:
+		var tip: Vector3 = path[0] if end == 0 else path[-1]
+		var way := (tip - (path[1] if end == 0 else path[-2]) as Vector3).normalized()
+		var u := way.cross(Vector3.UP if absf(way.y) < .92 else Vector3.BACK).normalized()
+		var v := way.cross(u).normalized()
+		for s in sides:
+			var a := u * cos(TAU * s / sides) + v * sin(TAU * s / sides)
+			var b := u * cos(TAU * (s + 1) / sides) + v * sin(TAU * (s + 1) / sides)
+			for q: Array in [[tip + way * r * .25, way], [tip + b * r, (way + b * .5).normalized()], [tip + a * r, (way + a * .5).normalized()]]: Mesher._vert(to(name), q[0], q[1], Vector2.ZERO)
 
 
 func turned(name: String, at: Vector3, profile: Array, sides := 24, axis := Basis.IDENTITY) -> void:
@@ -373,6 +383,15 @@ func _hull(full: bool) -> void:
 		for r: Array in rim(q[0], steps, minf(q[1], 1.0)): row.append(r[0] + Vector3.DOWN * maxf(q[1] - 1.0, 0.0) * .9)
 		inside.append(row)
 	sheet(to('white'), inside, func(p: Vector3) -> Vector3: return Vector3(-p.x, .25, clampf(p.z, -5.5, 6.5) - p.z))
+	# The breasthook: where the two sides meet inside the stem.
+	var post := []
+	for k in 7:
+		var low := k / 6.0
+		var t := 1.0
+		while t > .7 and side(t, girth(t, low * (sheer(t) - DECK - .02))).x < WALL + .035: t -= .002
+		var p := side(t, girth(t, low * (sheer(t) - DECK - .02)))
+		post.append(Vector3(0, p.y, p.z - .02))
+	rod('white', post, .055, 14)
 	# The capping, and the rubbing strake below the band.
 	sweep(to('cap'), rim(WALL * .5, steps), oval(Vector2(.098, .030), 14, .55))
 	var strake := []
@@ -390,16 +409,16 @@ func _hull(full: bool) -> void:
 	var floor_rows := []
 	var floor_tints := []
 	for i in steps + 1:
-		var t := lerpf(.955, (WALL + .07) / (STERN - BOW), i / float(steps))
+		var t := lerpf(.985, (WALL + .035) / (STERN - BOW), i / float(steps))
 		var brim := side(t, girth(t, sheer(t) - DECK))
-		var edge := maxf(brim.x - WALL - .07, .012)
+		var edge := maxf(brim.x - WALL - .035, .012)
 		var row := PackedVector3Array()
 		var tint := []
 		for k in 17:
 			var x := lerpf(-edge, edge, k / 16.0)
 			var z := brim.z
 			row.append(Vector3(x, DECK - .016 * pow(x / HALF, 2.0), z))
-			tint.append(Color(clampf(minf(edge - absf(x), STERN - WALL - .07 - z), 0.0, 1.0), 1, 1))
+			tint.append(Color(clampf(minf(edge - absf(x) - .035, STERN - WALL - .07 - z), 0.0, 1.0), 1, 1))
 		floor_rows.append(row)
 		floor_tints.append(tint)
 	sheet(to('deck'), floor_rows, func(_p: Vector3) -> Vector3: return Vector3.UP, floor_tints)

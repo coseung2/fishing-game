@@ -47,8 +47,8 @@ static func island(long: float, high: float, seed_value: int, sheer := .30) -> A
 			var p := points[j * wide + i]
 			var rough := noise.get_noise_3d(p.x * .035, p.y * .06, p.z * .035)
 			var green := smoothstep(.50, .74, n.y + .30 * rough) * smoothstep(.10, .22, p.y / high + .06 * rough)
-			var rock := Color(.31, .305, .285) * (.80 + .45 * noise.get_noise_3d(p.x * .012, p.y * .22, p.z * .012)) * (.62 + .38 * smoothstep(1.0, 9.0, p.y))
-			var leaf := Color(.070, .105, .052) * (.80 + .7 * noise.get_noise_3d(p.x * .09, p.y * .02, p.z * .09))
+			var rock := Color(.175, .172, .162) * (.80 + .45 * noise.get_noise_3d(p.x * .012, p.y * .22, p.z * .012)) * (.62 + .38 * smoothstep(1.0, 9.0, p.y))
+			var leaf := Color(.050, .078, .040) * (.80 + .7 * noise.get_noise_3d(p.x * .09, p.y * .02, p.z * .09))
 			normals.append(n)
 			var c := rock.lerp(leaf, green)
 			c.a = 1.0
@@ -77,86 +77,25 @@ static func cloth() -> StandardMaterial3D:
 	return m
 
 
-## The reef head round (0, 0), as mesh arrays: granite heads with a gut between
-## them and low ledges round both. It is split along two sets of upright joints
-## and one that lies nearly level, and every block has worn back by its own
-## amount; `step` is the size of its cells in metres.
-static func reef(step: float, seed_value: int) -> Array:
-	var broad := FastNoiseLite.new()
-	broad.seed = seed_value
-	broad.frequency = .11
-	broad.fractal_octaves = 4
-	var fine := FastNoiseLite.new()
-	fine.seed = seed_value + 5
-	fine.frequency = .55
-	fine.fractal_octaves = 4
-	fine.fractal_type = FastNoiseLite.FRACTAL_RIDGED
-	const HALF_X := 15.0
-	const HALF_Z := 11.5
-	var nx := int(HALF_X * 2.0 / step)
-	var nz := int(HALF_Z * 2.0 / step)
-	var points := PackedVector3Array()
-	for j in nz + 1:
-		for i in nx + 1:
-			var x := -HALF_X + i * step
-			var z := -HALF_Z + j * step
-			var h := head(x, z, broad)
-			# Blocks along the joints: each stands a little proud or low.
-			var u := x * .82 + z * .57 + broad.get_noise_2d(x * 1.4, z * 1.4) * 1.6
-			var v := -x * .50 + z * .87 + broad.get_noise_2d(x * 1.4 + 60.0, z * 1.4) * 1.6
-			var above := smoothstep(-1.0, 1.5, h)
-			for q: Vector3 in [Vector3(2.7, 1.9, 1.35), Vector3(1.15, .85, .55)]:
-				var cu := u / q.x
-				var cv := v / q.y
-				var own := _chance(floorf(cu), floorf(cv), q.x)
-				h += (own - .55) * q.z * above
-				# The crack between it and the next.
-				var gap := minf(.5 - absf(fposmod(cu, 1.0) - .5), (.5 - absf(fposmod(cv, 1.0) - .5)) * q.y / q.x)
-				h -= q.z * .55 * (1.0 - smoothstep(0.0, .10, gap)) * above
-			h += (fine.get_noise_2d(x, z) - .2) * .42 * above + fine.get_noise_2d(x * 3.3, z * 3.3) * .10
-			# Level joints: it rises in worn steps, more on some heads than others.
-			var tread := 1.25 + .4 * broad.get_noise_2d(x * .6, z * .6)
-			var s := (h + .35 * broad.get_noise_2d(x * 2.0, z * 2.0)) / tread
-			h = lerpf(h, (floorf(s) + smoothstep(.35, .95, fposmod(s, 1.0))) * tread, .62 * above)
-			# The faces lean and are undercut here and there.
-			var push := Vector2(fine.get_noise_3d(x * .8, h * 1.1, z * .8), fine.get_noise_3d(x * .8 + 30.0, h * 1.1, z * .8)) * .34 * above
-			points.append(Vector3(x + push.x, h, z + push.y))
-	var wide := nx + 1
-	var normals := PackedVector3Array()
-	normals.resize(points.size())
-	var indices := PackedInt32Array()
-	for j in nz:
-		for i in nx:
-			var c := j * wide + i
-			if maxf(maxf(points[c].y, points[c + 1].y), maxf(points[c + wide].y, points[c + wide + 1].y)) < -3.4: continue
-			var near := absf(points[c].y - points[c + wide + 1].y) < absf(points[c + 1].y - points[c + wide].y)
-			for t: Array in ([[c, c + 1, c + wide + 1], [c, c + wide + 1, c + wide]] if near else [[c, c + 1, c + wide], [c + 1, c + wide + 1, c + wide]]):
-				var n := (points[t[2]] - points[t[0]]).cross(points[t[1]] - points[t[0]])
-				indices.append_array(t)
-				for k: int in t: normals[k] += n
-	for k in normals.size(): normals[k] = normals[k].normalized() if normals[k].length_squared() > 1e-10 else Vector3.UP
-	var colours := PackedColorArray()
-	colours.resize(points.size())
-	colours.fill(Color.WHITE)
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = points
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colours
-	arrays[Mesh.ARRAY_INDEX] = indices
-	return arrays
-
-
-static func _chance(i: float, j: float, salt: float) -> float:
-	return fposmod(sin(i * 127.1 + j * 311.7 + salt * 74.7) * 43758.5453, 1.0)
-
-
-## How high the granite stands on the whole at a point of the reef head.
-static func head(x: float, z: float, noise: FastNoiseLite) -> float:
-	var p := Vector2(x, z) + Vector2(noise.get_noise_2d(x * 1.6, z * 1.6), noise.get_noise_2d(x * 1.6 + 50.0, z * 1.6)) * 3.6
-	var best := -4.0
-	# Middle, half widths, turn, height, how blunt.
-	for h: Array in [[Vector2(2.6, .4), Vector2(5.6, 3.9), .5, 9.4, 1.5], [Vector2(-5.6, 2.0), Vector2(3.4, 4.2), -.3, 6.2, 1.4], [Vector2(8.0, -3.4), Vector2(2.6, 2.0), .9, 3.4, 1.7], [Vector2(-1.0, 5.8), Vector2(6.0, 2.6), .15, 2.0, 2.4], [Vector2(-2.6, -4.8), Vector2(4.0, 2.1), -.6, 1.7, 2.4], [Vector2(-10.2, -1.6), Vector2(1.9, 1.5), .2, 1.3, 1.8]]:
-		var out: float = ((p - h[0]).rotated(h[2]) / h[1]).length()
-		best = maxf(best, h[3] * (1.0 - pow(out, h[4])) - .3 - 2.2 * maxf(0.0, out - 1.0))
-	return best
+## The blocks of a bare reef head (여): [which of two scanned rocks, pose]. The
+## granite is split by one set of joints, so its blocks all lie much the same
+## way, dipping together, and the sea has carried off those it could: a tall
+## head and a lower one with a gut between them, ledges awash all round.
+static func blocks(seed_value: int) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var out := []
+	var dip := Basis(Vector3(.8, 0, .6).normalized(), .19)
+	# Where, how high its middle stands, how long, how many, how scattered.
+	for tier: Array in [
+			[Vector2(.4, 0), -.7, 8.6, 13, Vector2(7.0, 4.6), 3.4], [Vector2(2.4, .3), 1.9, 9.4, 6, Vector2(2.5, 1.8), .4],
+			[Vector2(2.7, .3), 4.1, 7.6, 5, Vector2(1.5, 1.2), .2], [Vector2(-5.0, 1.2), .9, 7.0, 5, Vector2(1.6, 1.8), .3],
+			[Vector2(8.2, -2.6), -.1, 5.0, 4, Vector2(1.8, 1.5), .4], [Vector2(0, 0), -.30, 2.7, 24, Vector2(10.4, 7.4), 8.0]]:
+		for i: int in tier[3]:
+			var a: float = TAU * (i + rng.randf() * .8) / tier[3]
+			var far := lerpf(tier[5] / maxf(tier[4].x, .1), 1.0, sqrt(rng.randf()))
+			var at: Vector2 = tier[0] + Vector2(cos(a) * tier[4].x, sin(a) * tier[4].y) * far
+			var size: float = tier[2] * rng.randf_range(.72, 1.18)
+			var turn := dip * Basis(Vector3.UP, .5 + PI * float(rng.randi() % 2) + rng.randfn(0.0, .22) + (PI * .5 if rng.randf() < .22 else 0.0)) * Basis(Vector3.RIGHT, rng.randfn(0.0, .16) + (PI * .5 if rng.randf() < .05 else 0.0))
+			out.append([rng.randi() % 2, Transform3D(turn.scaled(Vector3(rng.randf_range(.9, 1.2), rng.randf_range(1.0, 1.5), 1.0) * size), Vector3(at.x, tier[1] + rng.randf_range(-.5, .5), at.y))])
+	return out

@@ -25,7 +25,7 @@ static func heard(_period_id: String, weather_id: String) -> PackedStringArray:
 
 
 func _set_shoals() -> void:
-	tint = Vector3(.62, .66, .66)
+	tint = Vector3(.72, .60, .54)
 	var shapes := []
 	for k in skins.size():
 		skin = skins[k]
@@ -44,6 +44,7 @@ func _set_shoals() -> void:
 				m.set_shader_parameter('water', sea)
 				m.set_shader_parameter('haze', .34)
 				m.set_shader_parameter('cruise', .55)
+				m.set_shader_parameter('sheen', 0.0)
 		s.nodes[0].visibility_range_end = 9.0
 		s.nodes[-1].visibility_range_begin = 9.0
 		s.nodes[-1].visibility_range_end = 30.0

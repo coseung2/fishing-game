@@ -5,11 +5,11 @@ const N := 256
 const WAVES := 72
 
 
-## One tile of wind sea as RGBA8 pixels: the surface's slope along x and z in
-## standard deviations (four either side of the middle) and the square of the
-## two together over sixteen, whose mean the mipmaps keep. The waves all run
-## along +x, more or less, from four to thirty-two to the tile, and every
-## octave of them is as steep as the next, as on a real sea.
+## One tile of wind sea as half-float pixels: the surface's slope along x and z
+## in standard deviations and the square of the two together, whose mean the
+## mipmaps keep. The waves run along +x, more or less, the short ones more
+## loosely, from four to thirty-two to the tile, and every octave of them is
+## as steep as the next, as on a real sea.
 static func tile() -> PackedByteArray:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 340317
@@ -23,7 +23,7 @@ static func tile() -> PackedByteArray:
 	si.resize(N)
 	for w in WAVES:
 		var many := 4.0 * pow(8.0, (w + rng.randf()) / float(WAVES))
-		var way := rng.randfn(0.0, .50 + .45 * w / WAVES)
+		var way := rng.randfn(0.0, 0.72 + .40 * w / WAVES)
 		var kx := roundi(many * cos(way))
 		var kz := roundi(many * sin(way))
 		if kx == 0 and kz == 0: kx = 4
@@ -43,20 +43,23 @@ static func tile() -> PackedByteArray:
 	var power := 0.0
 	for k in sx.size(): power += sx[k] * sx[k] + sz[k] * sz[k]
 	var unit := 1.0 / sqrt(power / sx.size())
-	var out := PackedByteArray()
+	var out := PackedFloat32Array()
 	out.resize(N * N * 4)
 	for k in sx.size():
 		var x := sx[k] * unit
 		var z := sz[k] * unit
-		out[k * 4] = clampi(roundi((x / 8.0 + .50196) * 255.0), 0, 255)
-		out[k * 4 + 1] = clampi(roundi((z / 8.0 + .50196) * 255.0), 0, 255)
-		out[k * 4 + 2] = clampi(roundi((x * x + z * z) / 16.0 * 255.0), 0, 255)
-		out[k * 4 + 3] = 255
-	return out
+		out[k * 4] = x
+		out[k * 4 + 1] = z
+		out[k * 4 + 2] = x * x + z * z
+		out[k * 4 + 3] = 1.0
+	# Halves, not bytes: a glint a hand wide close by would show the steps.
+	var image := Image.create_from_data(N, N, false, Image.FORMAT_RGBAF, out.to_byte_array())
+	image.convert(Image.FORMAT_RGBAH)
+	return image.get_data()
 
 
 static func texture(pixels: PackedByteArray) -> ImageTexture:
-	var image := Image.create_from_data(N, N, false, Image.FORMAT_RGBA8, pixels)
+	var image := Image.create_from_data(N, N, false, Image.FORMAT_RGBAH, pixels)
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 

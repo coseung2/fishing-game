@@ -89,9 +89,9 @@ void fragment() {
 
 	// Grey runs: water dries on its way down and leaves what it carried.
 	if (runs > 0.0) {
-		vec2 q = vec2(wall.x * 13.0 + 0.5 * n2(wall * 3.0), wall.y * 0.75 + side_seed);
-		float run = n2(q) * 0.55 + n2(vec2(wall.x * 41.0, wall.y * 1.6 + 5.0)) * 0.45;
-		run = smoothstep(0.50, 0.86, run) * (0.35 + 0.65 * n2(vec2(wall.x * 1.7, wall.y * 0.5 + side_seed)));
+		float sway = 0.03 * n2(wall * vec2(2.0, 5.0));
+		float run = n2(vec2((wall.x + sway) * 31.0, wall.y * 1.1 + side_seed)) * 0.45 + n2(vec2((wall.x + sway) * 83.0, wall.y * 1.9 + 5.0)) * 0.35 + n2(vec2(wall.x * 9.0, wall.y * 1.3 + 9.0)) * 0.20;
+		run = smoothstep(0.42, 0.90, run) * (0.35 + 0.65 * n2(vec2(wall.x * 1.7, wall.y * 0.5 + side_seed)));
 		float strong = run * upright * runs;
 		base = mix(base, base * vec3(0.66, 0.63, 0.55), strong * 0.62);
 		rough = mix(rough, 0.7, strong * 0.6);
@@ -100,7 +100,7 @@ void fragment() {
 	if (hull > 0.5) {
 		float off = abs(fract((p.z - drain_at) / drain_every + 0.5) - 0.5) * drain_every;
 		float below = 1.05 - p.y;
-		float fan = smoothstep(0.10 + 0.05 * below, 0.0, off + 0.02 * (n2(vec2(p.z * 22.0, p.y * 2.0)) - 0.5)) * smoothstep(0.0, 0.05, below) * (1.0 - smoothstep(0.35, 1.05, below)) * step(-6.6, p.z);
+		float fan = (1.0 - smoothstep(0.0, 0.10 + 0.05 * max(below, 0.0), off + 0.02 * (n2(vec2(p.z * 22.0, p.y * 2.0)) - 0.5))) * smoothstep(0.0, 0.05, below) * (1.0 - smoothstep(0.35, 1.05, below)) * step(-6.6, p.z);
 		fan *= 0.45 + 0.75 * n2(vec2(p.z * 34.0, p.y * 1.4)) * step(0.5, facing_x);
 		base = mix(base, base * vec3(0.56, 0.45, 0.31), clamp(fan, 0.0, 1.0) * 0.70);
 		float slime = (1.0 - smoothstep(0.16, 0.55 + 0.25 * n2(vec2(wall.x * 2.3, 1.0)), p.y)) * (0.45 + 0.55 * fbm(vec2(wall.x * 6.0, p.y * 9.0)));
@@ -119,9 +119,9 @@ void fragment() {
 			float long = 0.10 + 0.55 * own * own * 3.0;
 			float down = y0 - wall.y;
 			float across = abs(fract(wall.x / wide + side_seed * 1.7) * wide - x0 + 0.010 * (n2(vec2(wall.y * 9.0, cell)) - 0.5));
-			float weep = smoothstep(0.007 + 0.010 * n2(vec2(wall.y * 14.0, cell)) , 0.0, across - 0.002) * smoothstep(-0.006, 0.004, down) * (1.0 - smoothstep(long * 0.2, long, down));
-			float bolt = smoothstep(0.011, 0.006, length(vec2(across, down)));
-			base = mix(base, vec3(0.30, 0.125, 0.035), weep * rust * 0.85 * upright);
+			float weep = (1.0 - smoothstep(0.001, 0.010 + 0.012 * n2(vec2(wall.y * 14.0, cell)), across)) * smoothstep(-0.006, 0.004, down) * (1.0 - smoothstep(long * 0.2, long, down));
+			float bolt = 1.0 - smoothstep(0.004, 0.008, length(vec2(across, down)));
+			base = mix(base, vec3(0.30, 0.125, 0.035), weep * (0.35 + 0.65 * rust) * upright);
 			base = mix(base, vec3(0.12, 0.055, 0.03), bolt * upright);
 			rough = mix(rough, 0.85, max(weep, bolt));
 		}
@@ -138,7 +138,7 @@ void fragment() {
 	}
 	// Hosed dirt where wall meets deck, hands and knees above it.
 	float up = p.y - floor_y;
-	float splash = exp(-max(up, 0.0) * 11.0) * smoothstep(-0.05, 0.02, up) * upright;
+	float splash = exp(-max(up, 0.0) * 11.0) * smoothstep(-0.05, 0.02, up) * upright * (1.0 - hull);
 	float grime = clamp(splash * (0.35 + 1.0 * fbm(wall * vec2(7.0, 4.0) + side_seed)), 0.0, 1.0);
 	float touched = smoothstep(0.60, 0.78, fbm(wall * vec2(2.1, 1.7) + side_seed + 40.0)) * upright;
 	base = mix(base, base * vec3(0.38, 0.34, 0.27), grime * dirt);
@@ -162,7 +162,8 @@ void fragment() {
 	ALBEDO = base;
 	METALLIC = metallic;
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
-	SPECULAR = rope > 0.0 ? 0.2 : 0.5;
+	// Under the water there is no sky for it to shine with.
+	SPECULAR = (rope > 0.0 ? 0.2 : 0.5) * smoothstep(-0.12, 0.02, world_y);
 	// Dirt also shuts out the sky down in the corner.
 	AO = 1.0 - 0.45 * splash;
 	AO_LIGHT_AFFECT = 0.2;

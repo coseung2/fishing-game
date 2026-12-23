@@ -15,6 +15,9 @@ uniform float cruise = 0.12;
 // shader only thins what lies far under it, and a fish is close.
 uniform vec3 water = vec3(0.012, 0.030, 0.024);
 uniform float haze = 1.3;
+// How much its wet skin glints: 0 in the open sea, where at a slant it would
+// throw back a sky it cannot see.
+uniform float sheen = 1.0;
 varying float deep;
 instance uniform vec3 centre = vec3(0.0);
 instance uniform float beat = 0.0;
@@ -80,5 +83,5 @@ void fragment() {
 	// Wet skin under water has little left to glint against.
 	METALLIC = 0.0;
 	ROUGHNESS = 0.45;
-	SPECULAR = 0.35 * clear;
+	SPECULAR = 0.35 * clear * sheen;
 }

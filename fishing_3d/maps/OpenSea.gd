@@ -1,9 +1,15 @@
 extends 'res://maps/MapBase.gd'
 ## 푸른여 선상: a charter fishing boat lying to its anchor over a reef far off
-## Korea's south coast. The angler fishes from the open stern deck into deep
-## blue water; the swell lifts the sea round the boat, gulls hang over the
-## wake, another boat works the same reef, and islands stand low on the
-## horizon. There is no shore: the whole place is the deck and the sea.
+## Korea's south coast, on a hazy afternoon late in August. The angler fishes
+## from the open stern deck into deep grey-blue water with the sun's road on
+## it; three more boats work the same reef, whose head breaks the surface off
+## the bow under a small light, shearwaters go by low over the swell, and the
+## islands are no more than shapes in the damp air. There is no shore: the
+## whole place is the deck and the sea.
+##
+## Photoreal tier: the sea is SeaWaterReal.gdshader over SeaWaves.gd, the sky
+## SeaSky.gdshader, the boats CharterBoat.gd, the rock OffshoreRock.gd, the
+## birds SeaBirds.gd and the fish SeaSchools.gd, all in maps/photoreal.
 
 ## The deck the angler stands on, above the waterline.
 const DECK:=1.05
@@ -58,9 +64,6 @@ func ambience()->Dictionary:
 		'birds_stream':'res://maps/audio/gulls.ogg','shore_stream':'res://maps/audio/lapping.ogg'}
 
 func build():
-	# Photoreal tier: the boat, its deck gear and the other boats already take
-	# their scans from the place's look.surface/paint; binding the place keeps
-	# the shared props on the same routing.
 	Props.bind_place(self)
 	_seed_construction(70211)
 	noise.seed=7021
@@ -128,7 +131,7 @@ func _open_air(env:Environment)->void:
 	m.set_shader_parameter('waves',waves.texture(keep('waves',waves.tile)))
 	m.set_shader_parameter('run_to',wind_dir)
 	m.set_shader_parameter('hull',Vector3(HALF_BEAM+.02,HULL_BOW+.9,HULL_STERN))
-	var breaking:=PackedVector4Array([Vector4(ISLET.x,ISLET.z,10.5,1.0)])
+	var breaking:=PackedVector4Array([Vector4(ISLET.x,ISLET.z,9.4,.62)])
 	breaking.resize(6)
 	m.set_shader_parameter('rocks',breaking)
 
@@ -141,12 +144,19 @@ func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 	var lit:float={'night':1.0,'dusk':.45}.get(period,0.0)
 	if is_equal_approx(lit,_lamps): return
 	_lamps=lit
-	(_finishes.bulb as StandardMaterial3D).emission_energy_multiplier=lit*7.0
+	(_finishes.bulb as StandardMaterial3D).emission_energy_multiplier=lit*5.0
 	for lamp in _lights:
 		lamp.visible=lit>0.0
 		lamp.light_energy=lit*lamp.get_meta('full')
 func heard(period:String,weather_id:String)->PackedStringArray:
 	return living.heard(period,weather_id) if living!=null else PackedStringArray()
+## In a sea fog there is nothing beyond the reef head.
+func _process(dt:float)->void:
+	super._process(dt)
+	if skies==null or _isles.is_empty(): return
+	var clear:bool=skies.now.get('fog',1.0)<20.0
+	if _isles[0].visible!=clear:
+		for o in _isles: o.visible=clear
 var _lamps:=0.0
 var _lights:=[]
 ## The light of a row of squid lamps, dark till the evening.
@@ -167,6 +177,7 @@ const Offshore:=preload('res://maps/photoreal/OffshoreRock.gd')
 ## the angler faces lies the big one with its outlier; the far ones are hardly
 ## more than a change in the haze.
 const ISLES:=[[1180.0,1760.0,1500.0,190.0,.35,11],[310.0,2150.0,420.0,86.0,-.2,27],[-1650.0,2300.0,1300.0,170.0,-.6,31],[-2300.0,350.0,900.0,140.0,1.3,47],[-900.0,-1900.0,1250.0,160.0,.1,53],[160.0,-1500.0,240.0,78.0,.5,61],[2050.0,-700.0,1100.0,150.0,1.5,71]]
+var _isles:=[]
 func _islands()->void:
 	var m:=Offshore.cloth()
 	for i in ISLES.size():
@@ -175,6 +186,7 @@ func _islands()->void:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,keep('isle_%d'%i,func()->Array: return Offshore.island(q[2],q[3],q[5])))
 		var o:MeshInstance3D=draw_mesh(self,mesh,Vector3(q[0],0,q[1]),m)
 		o.rotation.y=q[4]
+		_isles.append(o)
 		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 ## Three more charter boats working the same reef: the same yard's hulls in
@@ -203,30 +215,28 @@ func _fleet()->void:
 ## above and black with weed where the swell washes, with a small unmanned
 ## light on its shoulder.
 func _reef_head()->void:
-	var rock:=RockKit.stone_material(Color('96938b'),1.1,0.0,.22,'seaside_rock',.42)
-	rock.set_shader_parameter('mirror_level',0.0)
-	rock.set_shader_parameter('barnacles',.55)
-	var mesh:=ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,keep('reef',Offshore.reef.bind(.15,7021)))
-	draw_mesh(self,mesh,ISLET,rock)
-	# Slabs the winter seas have thrown down between the heads.
-	var local:=RandomNumberGenerator.new()
-	local.seed=7027
-	var poses:=[[],[],[]]
-	for i in 46:
-		var a:=local.randf()*TAU
-		var out:=local.randf_range(6.0,11.0)
-		var s:=.5+2.1*pow(local.randf(),2.0)
-		poses[i%3].append(Transform3D(Basis(Vector3(local.randf()-.5,1.0,local.randf()-.5).normalized(),local.randf()*TAU).scaled(Vector3(s*1.3,s*.75,s)),ISLET+Vector3(cos(a)*out*1.05,local.randf_range(-.5,.55),sin(a)*out*.72)))
-	for k in 3: batch(RockKit.rock(701+k,.30,.25,3),poses[k],rock)
+	var poses:=[[],[]]
+	var kinds:=[]
+	for id in ['rock_07','rock_09']:
+		var scene:Node=load('res://assets/models/'+id+'.glb').instantiate()
+		var mesh:Mesh=(scene.find_children('*','MeshInstance3D',true,false)[0] as MeshInstance3D).mesh
+		var own:=mesh.surface_get_material(0) as BaseMaterial3D
+		var grain:=Fidelity.scan('seaside_rock')
+		var rock:=shaded('res://maps/photoreal/ReefRock.gdshader',{'block_colour':own.albedo_texture,'block_relief':own.normal_texture,'grain_colour':grain.albedo,'grain_relief':grain.normal,'mirror_level':0.0})
+		var box:=mesh.get_aabb()
+		# One metre long, about its middle.
+		kinds.append([mesh,Transform3D(Basis.from_scale(Vector3.ONE/box.get_longest_axis_size()),-box.get_center()/box.get_longest_axis_size()),rock])
+		scene.free()
+	for q in Offshore.blocks(7021): poses[q[0]].append(Transform3D(Basis(),ISLET)*q[1]*kinds[q[0]][1])
+	for k in 2: batch(kinds[k][0],poses[k],kinds[k][2])
 	var spray:=RockKit.spray(ISLET+Vector3(5.5,.5,-8.0),1.7)
 	add_child(spray)
-	_reef_light(ISLET+Vector3(2.6,8.6,.4))
+	_reef_light(ISLET+Vector3(2.7,7.6,.3))
 
 func _reef_light(at:Vector3)->void:
 	var tool:=CharterBoat.new()
 	var white:='white'
-	tool.turned('grey',Vector3(0,-2.2,0),[Vector2(1.75,0),Vector2(1.75,2.05),Vector2(1.66,2.2),Vector2(0,2.2)],32)
+	tool.turned('grey',Vector3(0,-2.2,0),[Vector2(2.1,-2.6),Vector2(2.05,.9),Vector2(1.95,1.0),Vector2(1.75,1.0),Vector2(1.75,2.05),Vector2(1.66,2.2),Vector2(0,2.2)],32)
 	tool.turned(white,Vector3.ZERO,[Vector2(1.02,0),Vector2(.96,.10),Vector2(.80,3.2),Vector2(.70,5.1),Vector2(.74,5.2),Vector2(1.04,5.36),Vector2(1.08,5.42),Vector2(1.08,5.56),Vector2(1.03,5.60),Vector2(0,5.60)],32)
 	tool.turned(white,Vector3(0,5.6,0),[Vector2(.42,0),Vector2(.42,.42),Vector2(.38,.47),Vector2(0,.47)],24)
 	tool.turned('bulb',Vector3(0,6.07,0),[Vector2(.20,0),Vector2(.24,.06),Vector2(.24,.40),Vector2(.17,.50),Vector2(0,.53)],20)
@@ -359,8 +369,8 @@ func _own_boat()->void:
 	_finishes=CharterBoat.finishes(self)
 	CharterBoat.hang(own,keep('own_boat',func()->Dictionary: return CharterBoat.shape(true)),_finishes)
 	_fenders(own,[-2.6,.3,3.2,5.9])
-	for side in [-1.0,1.0]: _lamp_light(own,Vector3(2.0*side,4.0,3.0),7.0,16.0)
-	_lamp_light(own,Vector3(0,4.4,5.4),6.0,15.0)
+	for side in [-1.0,1.0]: _lamp_light(own,Vector3(2.0*side,4.0,3.0),1.3,16.0)
+	_lamp_light(own,Vector3(0,4.4,5.4),.9,15.0)
 	_names(own,'푸른여호','여 수')
 	var rod:=_tackle()
 	var at:Array=CharterBoat.holders()
@@ -420,16 +430,21 @@ func _fenders(parent:Node3D,zs:Array)->void:
 
 ## Her name on both bows and, with her port, across the stern.
 func _names(parent:Node3D,called:String,port:String,ink:=Color('1c3f6e'))->void:
+	# Each letter lies on the flare where it is painted.
 	for side in [-1.0,1.0]:
-		var t:=.80
-		var v:=CharterBoat.girth(t,.72)
-		var p:=CharterBoat.side(t,v)
-		var fore:=CharterBoat.side(t+.02,v)-p
-		var up:=CharterBoat.side(t,v-.02)-p
-		fore.x*=side; up.x*=side; p.x*=side
-		var out:=fore.cross(up).normalized()
-		if out.x*side<0.0: out=-out
-		_letters(parent,called,Transform3D(Basis(out.cross(Vector3.UP).normalized()*-1.0,Vector3.UP,out).orthonormalized(),p+out*.012),.0052,ink)
+		for i in called.length():
+			var t:float=.775+side*(i-(called.length()-1)*.5)*.0245
+			var v:=CharterBoat.girth(t,.74)
+			var p:=CharterBoat.side(t,v)
+			var fore:=CharterBoat.side(t+.01,v)-CharterBoat.side(t-.01,v)
+			var up:=CharterBoat.side(t,v-.03)-CharterBoat.side(t,v+.03)
+			p.x*=side
+			fore.x*=side
+			up.x*=side
+			var out:=fore.cross(up).normalized()
+			if out.x*side<0.0: out=-out
+			up=(up-out*up.dot(out)).normalized()
+			_letters(parent,called[i],Transform3D(Basis(up.cross(out),up,out),p+out*.010),.0048,ink)
 	_letters(parent,called,Transform3D(Basis.IDENTITY,Vector3(0,CharterBoat.DECK+.02,CharterBoat.STERN+.006)),.0050,ink)
 	_letters(parent,port,Transform3D(Basis.IDENTITY,Vector3(0,CharterBoat.DECK-.30,CharterBoat.STERN+.006)),.0032,ink)
 func _letters(parent:Node3D,text:String,at:Transform3D,size:float,ink:Color)->void:
@@ -488,9 +503,6 @@ func _weather(root:Node):
 		m.uv1_world_triplanar=true
 		m.uv1_scale=Vector3.ONE*scale
 	var made:={}
-	# Photoreal tier: 2K scans named in the place's "surface" look replace the
-	# flat 1K boat maps (painted gelcoat, non-slip deck, stainless steel).
-	var surf:Dictionary = look.get('surface',{}) if scanned else {}
 	var gel:=func(tint:Color)->StandardMaterial3D:
 		var m:=StandardMaterial3D.new()
 		m.albedo_color=tint
@@ -501,23 +513,11 @@ func _weather(root:Node):
 		m.normal_texture=tex.call('boat_gelcoat_nor')
 		m.normal_scale=.5
 		tri.call(m,.35)
-		if scanned and surf.has('boat_gelcoat'):
-			var s:=Fidelity.scan(surf['boat_gelcoat'])
-			if not s.is_empty():
-				m.normal_texture=s.normal
-				m.normal_scale=1.0
-				m.roughness=.8
-				m.roughness_texture=s.arm
-				m.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-				m.ao_enabled=true
-				m.ao_texture=s.arm
-				m.ao_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_RED
-				m.uv1_scale=Vector3.ONE*.5
 		return m
 	made['gelcoat']=gel.call(Color.WHITE)
 	made['trim']=gel.call(Color('e2e1dc'))
 	made['boot']=gel.call(Color('2a5aa8'))
-	made['roof']=gel.call(Color('35619e') if scanned else Color('3c6fb6'))
+	made['roof']=gel.call(Color('3c6fb6'))
 	var anti:=StandardMaterial3D.new()
 	anti.albedo_texture=tex.call('boat_antifoul_diff')
 	anti.roughness=.85
@@ -530,9 +530,6 @@ func _weather(root:Node):
 	deck.normal_texture=tex.call('concrete_floor_worn_001_nor')
 	deck.roughness_texture=tex.call('concrete_floor_worn_001_rough')
 	tri.call(deck,.8)
-	if scanned and surf.has('boat_deck'):
-		var scanned_deck:=Fidelity.scan_material(surf['boat_deck'],.8,Color('bfcbda'))
-		if scanned_deck!=null: deck=scanned_deck
 	made['deck']=deck
 	var steel:=StandardMaterial3D.new()
 	steel.albedo_color=Color('c8cbcd')
@@ -540,34 +537,7 @@ func _weather(root:Node):
 	steel.roughness=.35
 	steel.roughness_texture=tex.call('boat_gelcoat_rough')
 	tri.call(steel,1.5)
-	if scanned and surf.has('boat_steel'):
-		var s:=Fidelity.scan(surf['boat_steel'])
-		if not s.is_empty():
-			# Brushed stainless with the paint scan's scuffs, roughness and AO,
-			# keeping a cool steel albedo instead of the scan's own paint.
-			var st:=StandardMaterial3D.new()
-			st.albedo_color=Color('98a0a6')
-			st.metallic=.8
-			st.roughness=.5
-			st.normal_enabled=true
-			st.normal_texture=s.normal
-			st.ao_enabled=true
-			st.ao_texture=s.arm
-			st.ao_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_RED
-			st.roughness_texture=s.arm
-			st.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-			tri.call(st,1.2)
-			steel=st
 	made['steel']=steel
-	if scanned:
-		# Dark reflective wheelhouse glass with a cool marine sheen.
-		var glass:=StandardMaterial3D.new()
-		glass.albedo_color=Color('13212b')
-		glass.metallic=.55
-		glass.roughness=.06
-		glass.rim_enabled=true
-		glass.rim=.25
-		made['glass']=glass
 	for node in root.find_children('*','MeshInstance3D',true,false):
 		var mi:=node as MeshInstance3D
 		for i in mi.mesh.get_surface_count():

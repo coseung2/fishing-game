@@ -24,7 +24,7 @@ varying vec3 wp;
 uniform sampler2D surface : filter_linear, repeat_disable;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap, repeat_disable;
 uniform sampler2D bed_depth : hint_depth_texture, filter_nearest;
-// Slope x, slope z (in standard deviations, eight wide) and their mean square.
+// Slope x, slope z (in standard deviations) and their mean square.
 uniform sampler2D waves : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_black;
 uniform bool bite_ring = false;
 uniform vec3 ring = vec3(0.0, 0.0, 10.0);
@@ -90,9 +90,9 @@ void lay(inout vec3 sum, vec2 x, float size, float turn, float pace, float tall)
 	vec2 side = vec2(-along.y, along.x);
 	vec2 q = vec2(dot(x, along) - pace * TIME, dot(x, side)) / size + turn * 3.7;
 	vec3 t = texture(waves, q, -0.8).rgb;
-	vec2 g = (t.rg - 0.50196) * 8.0;
+	vec2 g = t.rg;
 	sum.xy += (along * g.x + side * g.y) * tall;
-	sum.z += max(t.b * 16.0 - dot(g, g), 0.0) * tall * tall;
+	sum.z += max(t.b - dot(g, g), 0.0) * tall * tall;
 }
 
 void vertex() {
@@ -123,10 +123,10 @@ void fragment() {
 	vec3 sea = vec3(0.0);
 	lay(sea, wp.xz, 71.0, 0.10, 3.4, 0.040);
 	lay(sea, wp.xz, 47.0, -0.52, 2.8, 0.030);
-	lay(sea, wp.xz, 18.3, 0.36, 1.75, 0.047);
-	lay(sea, wp.xz, 11.7, -0.58, 1.35, 0.047 * ruffle);
-	lay(sea, wp.xz, 4.9, 0.47, 0.90, 0.072 * ruffle);
-	lay(sea, wp.xz, 1.43, -0.86, 0.50, 0.082 * ruffle * ruffle);
+	lay(sea, wp.xz, 18.3, 0.55, 1.75, 0.047);
+	lay(sea, wp.xz, 11.7, -0.72, 1.35, 0.047 * ruffle);
+	lay(sea, wp.xz, 4.9, 0.85, 0.90, 0.088 * ruffle);
+	lay(sea, wp.xz, 1.43, -1.05, 0.50, 0.118 * ruffle * ruffle);
 	vec2 grad = sea.xy * wave_strength;
 	float unseen = sea.z * wave_strength * wave_strength;
 	if (swell > 0.0) {
@@ -233,11 +233,11 @@ void fragment() {
 		float surge = smoothstep(-0.5, 0.8, heave + 0.5 * sin(a * 2.0 + TIME * 0.33));
 		float reach = rock.w * mix(4.5, 2.2, side * 0.5 + 0.5) * (0.35 + 0.85 * surge);
 		float amount = 1.0 - smoothstep(-0.4, reach, off);
-		white = max(white, lace(to * 0.55, amount * (0.72 + 0.35 * surge)));
+		white = max(white, lace(to * 0.55, amount * (0.36 + 0.28 * surge)));
 		// Old foam stretched down the current.
 		vec2 lee = vec2(dot(to, run_to), dot(to, vec2(-run_to.y, run_to.x)));
 		float tail = smoothstep(0.0, rock.z, lee.x) * exp(-lee.x / (rock.z * 2.4)) * exp(-pow(lee.y / (rock.z * 0.95), 2.0));
-		white = max(white, 0.6 * lace(vec2(lee.x * 0.22, lee.y * 0.8) + 7.0, tail * 0.74));
+		white = max(white, 0.6 * lace(vec2(lee.x * 0.22, lee.y * 0.8) + 7.0, tail * 0.42));
 	}
 	if (hull.x > 0.0) {
 		float along = clamp((wp.z - hull.y) / (hull.z - hull.y), 0.0, 1.0);
@@ -253,7 +253,7 @@ void fragment() {
 		if (aft.x > 0.0 && aft.x < 60.0) {
 			float wide = 0.7 * hull.x + aft.x * 0.05;
 			float band = exp(-pow(aft.y / wide, 2.0)) * exp(-aft.x / 12.0) * smoothstep(0.0, 0.8, aft.x);
-			white = max(white, 0.30 * lace(vec2((aft.x - TIME * 0.35) * 1.1, aft.y * 2.6), band * 0.36));
+			white = max(white, 0.22 * lace(vec2((aft.x - TIME * 0.35) * 1.1, aft.y * 2.6), band * 0.36));
 		}
 	}
 	// Here and there a wave tips over.
