@@ -68,9 +68,9 @@ void fragment(){
 	// Gas holes: dark round pits with a lighter rim.
 	// Gas holes of mixed sizes, scattered unevenly: some patches dense, some bare.
 	float patchy=smoothstep(.35,.65,fbm(wp*.9+4.));
-	float pit=min(pits(wp*13.),pits(wp*5.3+2.)*1.6);
+	float pit=drums>0.?min(pits(wp*33.),pits(wp*14.+2.)*1.45):min(pits(wp*13.),pits(wp*5.3+2.)*1.6);
 	float hole=(1.-smoothstep(.1,.22,pit))*vesicles*patchy;
-	float rim=(1.-smoothstep(.22,.3,pit))*(1.-hole)*vesicles*patchy;
+	float rim=(1.-smoothstep(.22,.3,pit))*(1.-hole)*vesicles*patchy*(1.-drums);
 	col*=1.-hole*.6;
 	col+=rim*.04;
 	float rough_scan=.92;
@@ -92,7 +92,9 @@ void fragment(){
 	col*=1.-hole*.62*detail_mix;
 	ROUGHNESS=1.;
 	float above=wp.y-wet_line;
-	col*=mix(1.,.46+.46*COLOR.r,drums);
+	// Fresh basalt is all but black and its dust is grey: more contrast, less brown.
+	col*=mix(1.,.42+.50*COLOR.r,drums);
+	col=mix(col,vec3(dot(col,vec3(.3,.6,.1)))*vec3(.97,1.,1.04),.6*drums);
 	col=mix(col,col*vec3(1.55,1.16,.86)+vec3(.012,.004,0.),rust*smoothstep(.6,1.8,above)*smoothstep(.35,.62,fbm(wp*.7+21.)));
 	// Wet band: darker and glossy, with barnacles near its top.
 	float wet=(1.-smoothstep(-.15,.25,above));
@@ -111,5 +113,6 @@ void fragment(){
 	col=mix(col,vec3(.020,.021,.015)*(.5+broad),under*.8);
 	ALBEDO=col;
 	ROUGHNESS=mix(mix(rough_scan,.44,wet*(1.-barnacle)),.95,under);
-	SPECULAR=mix(.35,.5,wet)*(1.-.9*under);
+	// Dry lava has no sheen: at .35 the sky's light on it outshone its own black.
+	SPECULAR=mix(mix(.35,.07,drums),.5,wet)*(1.-.9*under);
 }

@@ -190,7 +190,8 @@ static func island(world: Node3D, at: Vector3, radius: float, high: float, seed_
 		var v: Vector3 = arrays[Mesh.ARRAY_VERTEX][k]
 		var green := smoothstep(.42 * sheer, .72 * sheer + .001, up + .12 * noise.get_noise_2d(v.x * .03, v.z * .03))
 		var strata := .85 + .22 * noise.get_noise_2d(v.y * .10, v.x * .01 + v.z * .01)
-		tint.append((Color(.165, .165, .17) * strata).lerp(Color(.10, .165, .07) * (.85 + .5 * noise.get_noise_2d(v.x * .05, v.z * .05)), green))
+		var cloth := (Color(.165, .165, .17) * strata).lerp(Color(.10, .150, .07) * (.85 + .5 * noise.get_noise_2d(v.x * .05, v.z * .05)), green)
+		tint.append(cloth.lerp(Color(.20, .26, .31), .10))
 	arrays[Mesh.ARRAY_COLOR] = tint
 	var coloured := ArrayMesh.new()
 	coloured.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)

@@ -122,7 +122,7 @@ func ground_color(x,z)->Color:
 	var to_grass:=smoothstep(18.0,28.0,d+n*3.0) if not scanned else _turf(x,z)
 	if scanned:
 		# The scans carry their own colour: tint only lightly, darker low down.
-		var shade:=lerpf(.34,.44,smoothstep(.0,6.0,d))*(.94+.08*n)
+		var shade:=lerpf(lerpf(.13,.17,smoothstep(.0,6.0,d)),.44,to_grass)*(.94+.08*n)
 		var t:=Color(shade,shade,shade*1.05).lerp(Color(.60,.86,.40),to_grass)
 		return Color(t.r,t.g,t.b,to_grass)
 	var c:=rock.lerp(grass,to_grass)
@@ -164,7 +164,7 @@ func _column_top(x:float,z:float)->float:
 		# A floor to stand on, worn in broad shallow treads with a drum gone here
 		# and there.
 		var tread:=roundf(noise.get_noise_2d(x*1.9+20.0,z*1.9)*3.2)*.045
-		return LEDGE_TOP+.10+tread*.8+own*.06-(.05 if own>.955 else 0.0)
+		return LEDGE_TOP+.08+tread*1.5+own*.13-(.05 if own>.955 else 0.0)
 	if d>0.0:
 		var h:=float(height(x,z))+.12
 		return maxf(floorf(h/.34+own*.8)*.34,h-.05)-smoothstep(.10,.72,buried)*.42
@@ -173,7 +173,9 @@ func _column_top(x:float,z:float)->float:
 	var edge:=LEDGE_TOP if absf(x)<7.0 else .95+noise.get_noise_1d(x*1.3+7.0)*1.5
 	var fall:=.52 if absf(x)<7.0 else .40-group*.35
 	var h:=edge+d*fall+group*.55
-	if d<-5.5 or h<-1.7: return -INF
+	# Below the swell they break away faster, down to the sea bed.
+	h-=pow(maxf(0.0,-d-2.2),1.35)*.9
+	if d<-8.0 or h<float(height(x,z))+.1: return -INF
 	return floorf(h/.38+own*.75)*.38
 
 var living
@@ -186,9 +188,9 @@ func heard(period:String,weather_id:String)->PackedStringArray:
 func _columns()->void:
 	var rock:=RockKit.stone_material(Color('2b2b2d'),.55,1.0,.22,'dark_rock',.55)
 	rock.set_shader_parameter('mirror_level',0.0)
-	rock.set_shader_parameter('barnacles',.6)
+	rock.set_shader_parameter('barnacles',.0)
 	rock.set_shader_parameter('drums',1.0)
-	rock.set_shader_parameter('rust',.45)
+	rock.set_shader_parameter('rust',.26)
 	var foot:=func(x:float,z:float)->float: return minf(float(height(x,z)),0.0)-.5
 	for k in range(-1,6):
 		var area:=Rect2(-62.5+k*25.0,-24.0,25.0,58.0)
@@ -219,9 +221,9 @@ func _columns()->void:
 			var own:=fposmod(sin(x*127.1+z*311.7)*43758.5453,1.0)
 			return s[3]*(1.0-pow(minf(out,1.35)/1.18,3.2))*(.80+own*.24)+own*1.6-.8
 		Columns.put(self,keep('stack_%d'%i,func()->Array: return Columns.shape(Rect2(s[0]-9.0,s[1]-9.0,18,18),1.35,top,func(_x,_z): return -4.0,120+i)),rock)
-		for k in 6-i*2:
+		for k in 13-i*4:
 			var at:=Vector2(rng.randfn(0.0,s[2]*.28),rng.randfn(0.0,s[2]*.28))
-			pines['pine_a' if k%2 else 'pine_b'].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*rng.randf_range(3.2,5.4)),Vector3(s[0]+at.x,s[3]*.90,s[1]+at.y)))
+			pines['pine_a' if k%2 else 'pine_b'].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*rng.randf_range(1.9,3.3)),Vector3(s[0]+at.x,s[3]*.90,s[1]+at.y)))
 	load('res://maps/photoreal/ScanTrees.gd').plant(self,pines)
 
 ## Rocks standing in the sea along the coast: x, radius, z.
@@ -255,7 +257,8 @@ static func _wall_z(wall:int,x:float)->float:
 func _drums()->void:
 	var rock:=RockKit.stone_material(Color('2b2b2d'),.55,1.0,.3,'dark_rock',.55)
 	rock.set_shader_parameter('mirror_level',0.0)
-	rock.set_shader_parameter('rust',.6)
+	rock.set_shader_parameter('rust',.26)
+	rock.set_shader_parameter('drums',1.0)
 	var local:=RandomNumberGenerator.new()
 	local.seed=64197
 	var poses:=[[],[],[],[]]
@@ -315,6 +318,9 @@ func build():
 		ground(200,1.0,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'),.25,.7,
 			[preload('res://assets/materials/asphalt_02_diff.webp'),preload('res://assets/materials/asphalt_02_nor.webp'),.18,.55])
 	if scanned:
+		if _land!=null and _land.material_override is ShaderMaterial:
+			_land.material_override.set_shader_parameter('sheen',.26)
+			_land.material_override.set_shader_parameter('alt_sheen',.06)
 		_columns()
 		_drums()
 	else:
@@ -553,8 +559,8 @@ func stone_walls():
 				solid(Vector3(wx,height(wx,wz)+.5,wz),Vector3(1.0,1.0,.5))
 			wx+=1.0
 	if scanned:
-		var lava:=RockKit.stone_material(Color('2a2a2c'),-50.0,1.0,.35,'dark_rock',.9)
-		lava.set_shader_parameter('drums',1.0)
+		var lava:=RockKit.stone_material(Color('38383a'),-50.0,1.0,.5,'dark_rock',.9)
+		lava.set_shader_parameter('drums',.7)
 		lava.set_shader_parameter('rust',.35)
 		for wall in 5:
 			for part in 6:
@@ -681,19 +687,15 @@ func light():
 	for y in [8.36,8.80]:
 		draw_mesh(self,lathe([Vector2(1.16,y),Vector2(1.20,y),Vector2(1.20,y+.035),Vector2(1.16,y+.035),Vector2(1.16,y)],32,steel,false),at,steel)
 
-## Haenyeo's orange floats (tewak), each with its net bag slung under it,
-## riding the swell off the point.
+## Haenyeo's orange floats (tewak) riding the swell off the point.
 func diver_floats():
-	var skin=paint('c9581f',.7)
-	var net=paint('26342c',.95)
+	var skin=paint('8f4019',.85)
 	var ball:=lathe([Vector2(0,-.13),Vector2(.09,-.115),Vector2(.15,-.06),Vector2(.17,.0),Vector2(.155,.06),Vector2(.10,.115),Vector2(.03,.135),Vector2(0,.13)],20,skin,false)
-	var bag:=lathe([Vector2(0,-.62),Vector2(.10,-.58),Vector2(.17,-.44),Vector2(.15,-.28),Vector2(.12,-.12),Vector2(.14,-.05)],14,net,false)
 	for at in [Vector3(-9,0,-22),Vector3(-12.5,0,-25.5),Vector3(18,0,-15)]:
 		var root:=Node3D.new()
 		add_child(root)
 		root.position=at
 		draw_mesh(root,ball,Vector3(0,.05,0),skin)
-		draw_mesh(root,bag,Vector3.ZERO,net)
 		float_on_water(root,1.0)
 
 ## Two boats working the reef further out, riding the swell.
@@ -707,11 +709,9 @@ func boats():
 	b.rotation.y=-.6
 	float_on_water(b,1.0)
 
-## A bait bucket, a cool box and boots on the shelf.
+## A bait bucket and boots on the shelf.
 func gear():
-	prop('bucket',Vector3(-1.5,LEDGE_TOP+.14,POINT_Z+7.4),.4)
-	prop('ice_box',Vector3(2.2,LEDGE_TOP+.14,POINT_Z+6.2),.3)
-	solid(Vector3(2.2,LEDGE_TOP+.21,POINT_Z+6.2),Vector3(.66,.42,.42))
+	scenery('wooden_bucket_01',Vector3(-1.5,LEDGE_TOP+.16,POINT_Z+7.4),.36,.4)
 	scenery('rubber_boots',Vector3(-2.6,LEDGE_TOP+.13,POINT_Z+7.6),.36,.6)
 
 ## Gulls on the wind, cormorants low over the yeo, spray drifting off the
@@ -722,5 +722,5 @@ func life():
 	living.setup(self)
 	flock(Vector3(0,18,-20) if not scanned else Vector3(-14,26,-62),26,6,1.0,Color('efeeea'),Color('2b2b2e'),5.0)
 	if not scanned: flock(Vector3(-10,4,-30),14,3,1.2,Color('202224'),Color('101112'),6.5)
-	drift('motes',Vector3(0,1.2,-12),Vector3(20,1.5,10),40,{'blink':0.0,'color':Color('f4fbff'),'size':.02,'wander':1.0,'rise':.4,'strength':.4})
+	if not scanned: drift('motes',Vector3(0,1.2,-12),Vector3(20,1.5,10),40,{'blink':0.0,'color':Color('f4fbff'),'size':.02,'wander':1.0,'rise':.4,'strength':.4})
 	fish_rises(scan_rise_spots(50,3.0,-3.0),6.0,.4,Color('4a5d66'))

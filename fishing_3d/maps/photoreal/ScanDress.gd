@@ -284,6 +284,7 @@ func cover() -> void:
 	_green(float(rows.get('green', 0.0)))
 	_sow(stand)
 	if soil != null: _plant_feet()
+	for id in rows.get('without', []): _sets[id] = []
 	for row in [['grass', 'bank', 17.0, 115.0], ['grass', 'grass', 15.0, 105.0], ['meadow', 'meadow', 17.0, 90.0], ['fern', 'fern', 20.0, 85.0],
 			['herb', 'herb', 13.0, 46.0], ['dock', 'dock', 12.0, 34.0], ['shrub', 'shrub', 20.0, 130.0, true], ['branch', 'branch', 14.0, 42.0]]:
 		_spread(row[0], _sets[row[1]], row[2], row[3], row.size() > 4)

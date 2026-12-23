@@ -21,6 +21,7 @@ static func shape(from: float, to: float, line: Callable, ground: Callable, open
 	for i in range(floori(from / LONG), floori(to / LONG)):
 		for j in COURSES:
 			var at := _site(i, j, seed_value)
+			if not at.is_finite(): continue
 			if open.call(at.x): continue
 			var own := _chance(i, j, 3, seed_value)
 			# The crest is ragged: stones gone, and here and there a dip.
@@ -28,11 +29,12 @@ static func shape(from: float, to: float, line: Callable, ground: Callable, open
 			if j == COURSES - 1 and own > .62 - .4 * worn: continue
 			if j == COURSES - 2 and own > .97 - .12 * worn: continue
 			var poly := PackedVector2Array()
-			for k in 9: poly.append(Vector2.from_angle(k * TAU / 9.0 + own) * LONG * .74)
+			for k in 9: poly.append(Vector2.from_angle(k * TAU / 9.0 + own) * LONG * 1.0)
 			for dj in range(-2, 3):
 				for di in range(-2, 3):
 					if di == 0 and dj == 0: continue
 					var to_it := _site(i + di, j + dj, seed_value) - at
+					if not to_it.is_finite(): continue
 					poly = _cut(poly, to_it.normalized(), to_it.length() * .5 - CRACK)
 			if poly.size() < 3: continue
 			var z: float = line.call(at.x)
@@ -47,7 +49,10 @@ static func shape(from: float, to: float, line: Callable, ground: Callable, open
 	return arrays
 
 
+## Where a stone sits in the wall's face. One in six is not there, and those
+## round it are the bigger for it.
 static func _site(i: int, j: int, seed_value: int) -> Vector2:
+	if _chance(i, j, 11, seed_value) < .17: return Vector2.INF
 	var x := (i + .5 * (j & 1)) * LONG
 	return Vector2(x + (_chance(i, j, 1, seed_value) - .5) * LONG * .62, j * TALL + (_chance(i, j, 2, seed_value) - .5) * TALL * .62 + .03 * sin(x * 1.7 + seed_value))
 
