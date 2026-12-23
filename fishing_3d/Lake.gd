@@ -93,6 +93,10 @@ const CatchLog=preload('res://scripts/records/CatchLog.gd')
 const CatchLogPanel=preload('res://scripts/records/CatchLogPanel.gd')
 const Requests=preload('res://scripts/records/Requests.gd')
 const FirstLesson=preload('res://scripts/fishing/FirstLesson.gd')
+const HomeWater=preload('res://scripts/records/HomeWater.gd')
+## The fish let go in the reservoir, and what they bring to its shores.
+var home=HomeWater.new()
+var home_life=preload('res://scripts/fishing/HomeLife.gd').new()
 const LOG_UNAVAILABLE := '이 창에서는 조과 일지를 열 수 없어요.'
 ## The catch log pages: the list, the requests, then one page per fish.
 const LOG_FIXED_PAGES := 2
@@ -310,6 +314,12 @@ func _ready():
 	_load_collection()
 	# Named after this save, so each save keeps its own log.
 	f.catch_log=CatchLog.new(CatchLog.path_for(save_path))
+	home=HomeWater.new(HomeWater.path_for(save_path))
+	_turn_home()
+	home.leave_kept(catch_view())
+	if home.notice!='': _later_notices.append(home.notice)
+	f.home=home
+	f.catch_log.home=home
 	if needs_lesson():
 		clock.start_outing(GameClock.FIRST_OUTING)
 		_sync_bite_conditions()
@@ -416,7 +426,7 @@ func present():
 			seen=true
 			best=maxf(best,rec.cm)
 	menu('result')
-	card.open(pending.cm>best,not seen)
+	card.open(pending.cm>best,not seen,_met_again())
 	_ring_catch_news(CatchChime.FIRST if not seen else (CatchChime.RECORD if pending.cm>best else StringName()))
 	if _can_offer_catch_reward():
 		card.show_shop_rewards(ShopCatalog.receipt_value('bag'),ShopCatalog.receipt_value('tank'))
@@ -573,7 +583,28 @@ func release_unrecorded():
 		if result!=ERR_DOES_NOT_EXIST or (not records.is_empty() and not seen.continues_history(records)):
 			text='새 기록 없이 방생했어요. 이전 선택의 저장 여부는 확인하지 못했어요.'
 	_finish_catch('release',text)
+## The fish on the card, if it was let go in the reservoir before, or {}.
+func _met_again() -> Dictionary:
+	return f.known if not f.known.is_empty() and f.known.seed==pending.get('appearance_seed',0) else {}
+
+## The household's days are the schools' (_day_out): the date, and the
+## midnights of this outing's clock.
+func _turn_home() -> void:
+	home.turn(_day_out()/64,_midnights)
+
+## A fish let go in the reservoir stays there, and one of its own kept is gone
+## from it (HomeWater). Requests done by that are told after the catch's own.
+func _tell_home(place: String) -> void:
+	if map_id!=HomeWater.PLACE or pending.is_empty(): return
+	var done_before:=PackedStringArray() if f.catch_log==null else Requests.done_ids(f.catch_log,f.catalog)
+	_turn_home()
+	if not home.settle(str(f.catalog[int(pending.id)].species_id),pending.cm,int(pending.get('appearance_seed',0)),place=='release',_met_again()):
+		_later_notices.append(HomeWater.UNSAVED)
+	f.known={}
+	f.tell_requests(done_before)
+
 func _finish_catch(place, notice):
+	_tell_home(place)
 	_retry_from_disk=false
 	_pending_receipt=""
 	_previous_receipt_submission={}
@@ -611,6 +642,7 @@ func _tick_conditions(dt: float) -> void:
 	if clock.minute<minute_before:
 		# Midnight: other fish are about.
 		_midnights+=1
+		_turn_home()
 		if f.Schools.enabled(map_id): f.schools.turn(_day_out())
 	var changed: bool=weather.advance(passed)
 	var now: String=clock.period()
@@ -1336,6 +1368,9 @@ func _station_page(tab: StringName) -> Array:
 	match tab:
 		&"today":
 			rows.append({'title':'지금','text':conditions_text()})
+			if map_id==HomeWater.PLACE:
+				_turn_home()
+				rows.append_array(home.page())
 			var heard: PackedStringArray=w.heard(clock.period(),weather.current)
 			if not heard.is_empty(): rows.append({'title':'물가에서 들리는 소리','text':', '.join(heard)})
 			if f.Schools.enabled(map_id):
@@ -1359,9 +1394,10 @@ func _station_page(tab: StringName) -> Array:
 				for request in Requests.LIST:
 					var done: bool=Requests.done(f.catch_log,f.catalog,request)
 					var text := '완료' if done else Requests.hint(f.catalog,request)
+					if int(request.get('count',0))>1 and not done: text='%d/%d마리' % [Requests.home_count(f.catch_log,request),int(request.count)]
 					if request.has('kinds') and not done:
 						text='%d/%d종' % [mini(f.catch_log.species().size(),int(request.kinds)),int(request.kinds)]
-					if not done and not request.has('kinds') and text!='': text='잘 무는 곳: '+text
+					if not done and not request.has('kinds') and not request.has('home') and text!='': text='잘 무는 곳: '+text
 					rows.append({'title':Requests.title(f.catalog,request),'text':text,'done':done})
 					if f.purse!=null: rows[-1].pay='' if done else '+%d점' % Purse.REQUESTS[request.id]
 		&"records":
@@ -1640,6 +1676,7 @@ func _exit_tree():
 		f.save_wear()
 		f.equipment.flush()
 		if f.purse!=null: f.purse.flush(true)
+		home.flush(true)
 	_drop_ahead()
 	pointer.stop()
 
@@ -1664,6 +1701,7 @@ func _physics_process(dt):
 			var weather_epoch := sanbit.sanbit_weather_play_epoch()
 			sanbit.advance_sanbit_weather(dt,weather_epoch)
 	if f.phase=='idle' and f.purse!=null: _mind_purse()
+	if f.phase=='idle': home.flush()
 	ring_time+=dt
 	# Where a hooked fish draws the line about, the water is never still.
 	if f.phase in ['fight','land'] and last==f.phase and ring_time>(.55 if f.phase=='fight' else 1.1):
@@ -1742,7 +1780,7 @@ func _tend_schools(dt: float) -> void:
 	for bubble in _bubbles: bubble[0] -= dt
 	_school_cue -= dt
 	if _school_cue > 0.0: return
-	_school_cue = _ground_rng.randf_range(3.0, 8.0)
+	_school_cue = _ground_rng.randf_range(3.0, 8.0) / (1.0 + home.share())
 	var near: Array = []
 	for i in f.schools.stations.size():
 		if (f.schools.stations[i][0] as Vector2).distance_to(Vector2(p.position.x, p.position.z)) < 34.0: near.append(i)
@@ -1792,6 +1830,7 @@ func _process(_dt):
 		ring_time+=_dt
 		w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
 	w.reflect_lake(p.eye)
+	if map_id==HomeWater.PLACE: home_life.tick(_dt,w.life,home.fish.size(),home.share())
 
 ## The strike's swish. Angling.click() sets the hook from _input, so a
 ## physics step never sees the bite turn into a fight; the signal rings it.
