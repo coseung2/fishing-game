@@ -318,7 +318,7 @@ func breakwater():
 	# Anglers' things left along the deck.
 	prop('ice_box',Vector3(1.7,DECK,-14.2),.3)
 	prop('fold_chair',Vector3(1.4,DECK,-18.0),-1.2)
-	prop('rod_pod',Vector3(2.1,DECK,-17.0),-1.57)
+	if not scanned: prop('rod_pod',Vector3(2.1,DECK,-17.0),-1.57)
 	prop('bucket',Vector3(.4,DECK,-15.3))
 	scenery('rubber_boots',Vector3(-.6,DECK,-13.4),.36,.6)
 	scenery('plastic_crate_01',Vector3(-1.1,DECK,-24),.6,.2)
@@ -483,7 +483,7 @@ func quay():
 	emitter('res://maps/audio/engine.ogg',Vector3(0,1,1.5),5,-2.0,120,worker)
 	# Things on the quay: crates, nets, bollards, a fish-market shed and lamps.
 	for x in [6.0,13.0,20.0,27.0,34.0]:
-		var bollard=lathe([Vector2(.34,.10),Vector2(.34,.15),Vector2(.2,.18),Vector2(.18,.4),Vector2(.26,.47),Vector2(.26,.55),Vector2(0,.57)],14,paint('2d2f31',.5,.4))
+		var bollard=lathe([Vector2(.34,-.02),Vector2(.34,.11),Vector2(.2,.15),Vector2(.18,.4),Vector2(.26,.47),Vector2(.26,.55),Vector2(0,.57)],14,paint('2d2f31',.5,.4))
 		draw_mesh(self,bollard,Vector3(x,1.2,ROOT_Z+.9),null)
 	for i in (0 if scanned else 9):
 		scenery(['plastic_crate_01','wooden_crate_01','old_tyre','metal_jerrycan'][i%4],Vector3(5+i*3.7,1.2,ROOT_Z+2.4+_build_randf()*1.5),_build_randf_range(.5,.9),_build_randf()*TAU,90)

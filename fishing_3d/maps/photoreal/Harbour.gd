@@ -78,15 +78,15 @@ static func quay_things(world, at: Vector3, seed_value: int) -> void:
 				Timber.piece(by[colour], lie * Transform3D(Basis(), Vector3(0, .165, s * .205)), Vector3(.64, .018, .03), .006)
 	for colour: String in by: Timber.put(world, by[colour], world.paint(colour, .55), Transform3D.IDENTITY, 80.0)
 	var net := MeshInstance3D.new()
-	net.mesh = Timber.outcrop(Vector3(rng.randf_range(1.3, 2.1), rng.randf_range(.45, .75), rng.randf_range(.9, 1.3)), seed_value + 3, .5)
+	net.mesh = _heap(Vector3(rng.randf_range(1.3, 2.1), rng.randf_range(.35, .5), rng.randf_range(.9, 1.3)), seed_value + 3)
 	net.material_override = _net(Color('3f8f78') if seed_value % 2 else Color('56708f'))
-	net.position = at + Vector3(rng.randf_range(1.6, 2.6), -.06, rng.randf_range(-.4, .6))
+	net.position = at + Vector3(rng.randf_range(1.6, 2.6), .0, rng.randf_range(-.4, .6))
 	net.visibility_range_end = 90.0
 	world.add_child(net)
 	var floats := Mesher.surface()
 	for k in 14:
 		var way := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(.2, .75)
-		var p := net.position + Vector3(way.x, .30 + .22 * (1.0 - way.length()), way.y * .6)
+		var p := net.position + Vector3(way.x, .06 + .34 * (1.0 - way.length_squared()), way.y * .6)
 		Timber.pole(floats, PackedVector3Array([p, p + Vector3(rng.randf() - .5, .1, rng.randf() - .5).normalized() * .16]), .055, .05, k, 8, .0)
 	Timber.put(world, floats, world.paint('c78a1b', .6), Transform3D.IDENTITY, 60.0)
 	var coil := Mesher.surface()
@@ -95,6 +95,32 @@ static func quay_things(world, at: Vector3, seed_value: int) -> void:
 	for k in 150: ring.append(middle + Vector3(cos(k * .32) * (.34 - k * .0006), k * .0016, sin(k * .32) * (.34 - k * .0006)))
 	Timber.pole(coil, ring, .018, .018, 9, 6, .0)
 	Timber.put(world, coil, world.paint('8d8258', .95), Transform3D.IDENTITY, 60.0)
+
+
+## A net let down in a heap: a low mound of loose folds, thin at its hem.
+static func _heap(size: Vector3, seed_value: int) -> ArrayMesh:
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_value
+	noise.frequency = 1.1
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const ROUND := 64
+	const RINGS := 16
+	var at := func(i: int, j: int) -> Vector3:
+		var a := TAU * (i % ROUND) / ROUND
+		var u := float(j) / RINGS
+		var way := Vector2.from_angle(a)
+		var hem := 1.0 + .22 * noise.get_noise_2dv(way * 1.6)
+		var mound := pow(1.0 - u * u, .8) * (1.0 + .55 * noise.get_noise_2dv(way * u * 1.5 + Vector2(9, 3)))
+		# Folds run down from the crown and turn as they go.
+		var fold := .10 * sin(a * 11.0 + 5.0 * noise.get_noise_2dv(way * u * 2.2) + u * 3.0) + .05 * sin(a * 23.0 - u * 6.0)
+		return Vector3(way.x * u * hem * size.x * .5, maxf(0.0, mound + fold * u * (1.25 - u) * 2.0) * size.y, way.y * u * hem * size.z * .5)
+	for j in RINGS:
+		for i in ROUND:
+			for q: Vector2i in [Vector2i(0, 0), Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1)]: tool.add_vertex(at.call(i + q.x, j + q.y))
+	tool.generate_normals()
+	tool.index()
+	return tool.commit()
 
 
 static func _net(tint: Color) -> StandardMaterial3D:
@@ -272,7 +298,7 @@ static func light(world, at: Vector3, tall: float, body: Material, white: Materi
 		for k in 41: ring.append(at + Vector3(cos(k * TAU / 40.0) * 1.38, top + y, sin(k * TAU / 40.0) * 1.38))
 		Timber.pole(bars, ring, .020, .020, 3, 6, .0)
 	# A steel door on the landward side, three rungs down to the deck.
-	Timber.piece(bars, Transform3D(Basis(), at + Vector3(0, foot + 1.10, 1.26)), Vector3(.86, 1.96, .10), .02)
+	Timber.piece(bars, Transform3D(Basis(), at + Vector3(0, foot + 1.34, 1.16)), Vector3(.86, 1.96, .36), .02)
 	for k in 4: Timber.piece(bars, Transform3D(Basis(), at + Vector3(0, .22 + k * .30, 2.24 - k * .03)), Vector3(.9, .05, .24), .01)
 	Timber.put(world, bars, steel)
 	var bulb: ArrayMesh = world.lathe([Vector2(0, 0), Vector2(.16, .04), Vector2(.22, .22), Vector2(.22, .46), Vector2(.14, .62), Vector2(0, .66)], 16, lamp_mat)
@@ -398,13 +424,18 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 	var beam := long * .30
 	var sheer := func(t: float) -> float: return .72 + .62 * pow(1.0 - t, 2.4) + .06 * t
 	var skin := MeshInstance3D.new()
-	skin.mesh = Timber.skin(_hull(long, beam, sheer, .06, 99.0))
-	skin.material_override = _two_sided(white)
+	skin.mesh = Timber.skin(_hull(long, beam, sheer, .06, 99.0), false, true)
+	skin.material_override = white
 	root.add_child(skin)
+	# The bulwarks from inside, a plank's thickness in.
+	var inner := MeshInstance3D.new()
+	inner.mesh = Timber.skin(_hull(long * .994, beam * .97, sheer, .06, 99.0))
+	inner.material_override = white
+	root.add_child(inner)
 	# Below the waterline, and the strake along the sheer.
 	var low := MeshInstance3D.new()
-	low.mesh = Timber.skin(_hull(long * 1.002, beam * 1.006, sheer, -.10, .12))
-	low.material_override = _two_sided(world.paint('b23a2e', .7) if trim != 'b23a2e' else world.paint('2f5f9e', .7))
+	low.mesh = Timber.skin(_hull(long * 1.002, beam * 1.006, sheer, -.10, .12), false, true)
+	low.material_override = world.paint('b23a2e', .7) if trim != 'b23a2e' else world.paint('2f5f9e', .7)
 	root.add_child(low)
 	var strake := Mesher.surface()
 	var rail := Mesher.surface()
@@ -461,8 +492,8 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 		Timber.piece(box, Transform3D(Basis(Vector3.UP, rng.randf_range(-.2, .2)), spot), Vector3(.58, .23, .40), .02)
 		Timber.put(root, box, world.paint(crates[k % 3].to_html(false), .7), Transform3D.IDENTITY, 90.0)
 	var heap := MeshInstance3D.new()
-	heap.mesh = Timber.outcrop(Vector3(1.0, .5, .8), seed_value + 5, .4)
-	heap.position = Vector3(-beam * .12, .44, long * .40)
+	heap.mesh = _heap(Vector3(1.25, .34, .9), seed_value + 5)
+	heap.position = Vector3(-beam * .08, .49, long * .40)
 	var net := _net(Color('3f8f78') if rng.randf() < .5 else Color('5f6f8f'))
 	heap.material_override = net
 	root.add_child(heap)
@@ -474,8 +505,3 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 			world.draw_mesh(root, bob, Vector3(s * beam * .57, .42, z * long), world.paint('c78a1b', .6) if rng.randf() < .6 else world.paint('2d2f31', .5, .4))
 	return root
 
-
-static func _two_sided(mat: Material) -> Material:
-	var m: Material = mat.duplicate()
-	if m is BaseMaterial3D: m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return m

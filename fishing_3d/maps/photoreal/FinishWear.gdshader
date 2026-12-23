@@ -6,6 +6,8 @@ render_mode diffuse_burley, specular_schlick_ggx;
 uniform vec4 pigment : source_color = vec4(0.5, 0.5, 0.5, 1.0);
 uniform float finish_roughness = 0.62;
 uniform float finish_metal = 0.0;
+// How dusty a place is; one washed by spray and rain has less.
+uniform float dusting = 1.0;
 uniform int finish_kind = 0; // 0 paint/plastic, 1 wood, 2 metal
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -59,7 +61,7 @@ void fragment() {
 
 	vec3 base = pigment.rgb;
 	float mottle = fbm(p * 5.5);
-	float dust = smoothstep(0.15, 0.95, wnrm.y) * (0.35 + 0.65 * fbm(p * 2.3 + 3.0));
+	float dust = dusting * smoothstep(0.15, 0.95, wnrm.y) * (0.35 + 0.65 * fbm(p * 2.3 + 3.0));
 	float grime = smoothstep(0.44, 0.82, fbm(p * 1.6 + 21.0)) * (1.0 - smoothstep(0.3, 0.9, wnrm.y));
 	float scuff = smoothstep(0.62, 0.9, vnoise(vec3(p.x*14.0 + p.y*3.0, p.y*46.0, p.z*14.0)));
 	vec3 c = base * mix(0.76, 1.16, mottle);

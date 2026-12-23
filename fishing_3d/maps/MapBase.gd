@@ -282,6 +282,7 @@ func finish_material(hex, rough := .7, metal := 0.0):
 	m.set_shader_parameter('finish_roughness', rough)
 	m.set_shader_parameter('finish_metal', metal)
 	m.set_shader_parameter('finish_kind', kind)
+	m.set_shader_parameter('dusting', float(look.get('dusting', 1.0)))
 	return m
 
 func material(hex):

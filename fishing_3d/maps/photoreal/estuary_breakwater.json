@@ -220,5 +220,6 @@
     "bloom": 0.08
   },
   "mirror_width": 1280,
-  "mirror_clip": true
+  "mirror_clip": true,
+  "dusting": 0.15
 }

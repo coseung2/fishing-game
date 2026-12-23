@@ -16,7 +16,7 @@ static func mesh() -> ArrayMesh:
 	const SIDES := 12
 	for j in rings.size() - 1:
 		for i in SIDES:
-			for q: Vector2i in [Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1)]:
+			for q: Vector2i in [Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(1, 0)]:
 				var r: Array = rings[j + q.y]
 				var a := TAU * (i + q.x) / SIDES
 				var up := sin(a)
@@ -40,7 +40,7 @@ static func mesh() -> ArrayMesh:
 			for j in ribs.size() - 1:
 				for k in 5:
 					var quad := [Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1)]
-					if side * face > 0.0: quad = [Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(1, 0)]
+					if side * face < 0.0: quad = [Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(1, 0)]
 					for q: Vector2i in quad:
 						var r: Array = ribs[j + q.x]
 						var u := (k + q.y) / 5.0
