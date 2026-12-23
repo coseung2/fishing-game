@@ -616,6 +616,9 @@ func _sync_bite_conditions() -> void:
 	var tide:=tide_here()
 	if tide.is_empty(): f.bite_conditions.erase('tide')
 	else: f.bite_conditions['tide']=tide
+	var run:=Tides.run_at(map_id,clock.minute)
+	if run.is_empty(): f.bite_conditions.erase('run')
+	else: f.bite_conditions['run']=run
 ## How the hour and the weather move the birds, wind and shore beds, in dB.
 ## The world's sound follows the clock, not the cast in the water. The offsets
 ## are worked out again only when the part of the day or the weather changes,
@@ -1313,7 +1316,7 @@ func _station_page(tab: StringName) -> Array:
 				var share: float=entry[0]/maxf(total,.001)
 				rows.append({'title':str(f.catalog[entry[1]].name),'text':'지금 가장 잘 물어요' if entry==ranked[0] else ('자주 물어요' if share>=.12 else '가끔 물어요')})
 			# How this place is fished and where; the others tell theirs on their cards (MapPicker).
-			rows.append_array(f.Styles.rows(map_id,clock.period()))
+			rows.append_array(f.Styles.rows(map_id,clock.period(),tide_here()))
 		&"requests":
 			if f.catch_log==null: rows.append({'title':'의뢰','text':LOG_UNAVAILABLE})
 			else:

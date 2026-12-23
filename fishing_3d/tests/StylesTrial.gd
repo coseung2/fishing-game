@@ -12,6 +12,7 @@ const Styles := preload("res://scripts/fishing/Styles.gd")
 const Feeding := preload("res://scripts/fishing/Feeding.gd")
 const Tides := preload("res://scripts/fishing/Tides.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
+const Baits := preload("res://scripts/fishing/Baits.gd")
 
 var checks := 0
 var failures := 0
@@ -111,8 +112,8 @@ func _run() -> void:
 			var rig := _rig_for(rule.columns[0])
 			actor.set_rig(rig)
 			actor.spot_conditions = {"spot": rule.spots[0]}
-			actor._spot_place = ""
-			var plain: Array = actor._species_pool("worm")
+			if rule.has("tides"): actor.bite_conditions["tide"] = rule.tides[0]
+			var plain: Array = _plain(actor, place)
 			actor._spot_place = place
 			var styled: Array = actor._species_pool("worm")
 			for species_id in rule.species:
@@ -124,13 +125,12 @@ func _run() -> void:
 			actor.spot_conditions = {}
 			actor._spot_place = place
 			var open_styled: Array = actor._species_pool("worm")
-			actor._spot_place = ""
-			_check(open_styled == actor._species_pool("worm"), "%s: open water keeps its draw" % place)
+			_check(open_styled == _plain(actor, place), "%s: open water keeps its draw" % place)
 			actor.spot_conditions = {"spot": "shallows"}
 			actor._spot_place = place
 			var shallow_styled: Array = actor._species_pool("worm")
-			actor._spot_place = ""
-			_check(shallow_styled == actor._species_pool("worm"), "%s: shallows keep their draw" % place)
+			_check(shallow_styled == _plain(actor, place), "%s: shallows keep their draw" % place)
+			actor.bite_conditions.erase("tide")
 		# Another rig in the same water is not the place's way.
 		var first: Dictionary = Styles.STYLES[place].rules[0]
 		var first_time := str(first.get("times", ["day"])[0])
@@ -144,8 +144,7 @@ func _run() -> void:
 		actor.spot_conditions = {"spot": first.spots[0]}
 		actor._spot_place = place
 		var off_styled: Array = actor._species_pool("worm")
-		actor._spot_place = ""
-		_check(off_styled == actor._species_pool("worm"), "%s: %s there is fished as anywhere" % [place, off_rig])
+		_check(off_styled == _plain(actor, place), "%s: %s there is fished as anywhere" % [place, off_rig])
 	actor.bite_conditions.erase("time")
 	actor.set_rig(Rigs.DEFAULT)
 
@@ -163,18 +162,34 @@ func _run() -> void:
 	for place in Styles.STYLES:
 		var style: Dictionary = Styles.STYLES[place]
 		for time in Styles.PERIODS:
-			var listed: Array = Styles.rows(place, time)
+			var listed: Array = Styles.rows(place, time, "flood")
 			_check(listed[0] == {"title": style.title, "text": style.tip}, "%s at %s starts with its way" % [place, time])
 			for rule in style.rules:
 				for spot in rule.spots:
 					var about: Array = listed.filter(func(row): return Spots.SPOTS[spot].title in String(row.title).split("·"))
 					# Another rule may say the same words for the same water.
-					var said: bool = style.rules.any(func(other): return other.hint == rule.hint and spot in other.spots and (not other.has("times") or time in other.times))
+					var said: bool = style.rules.any(func(other): return other.hint == rule.hint and spot in other.spots and (not other.has("times") or time in other.times) and (not other.has("tides") or "flood" in other.tides))
 					_check(about.size() <= 1, "%s lists %s once" % [place, spot])
 					_check((not about.is_empty() and String(about[0].text).contains(rule.hint)) == said, "%s at %s: %s in %s" % [place, time, rule.hint, spot])
+	# At the creek the fish go with the water, and so does the cast.
+	for turn in [["edge", "flood"], ["deep", "high"], ["dropoff", "low"], ["dropoff", "ebb"]]:
+		_check(Styles.fit("tidal_flat", "bottom", turn[0], "day", turn[1]).species.has("munjeolmangduk"), "gobies are at the %s on the %s" % turn)
+	_check(Styles.fit("tidal_flat", "bottom", "edge", "day", "low").is_empty() and Styles.fit("tidal_flat", "bottom", "deep", "day", "flood").is_empty(), "and not where they were")
+	_check(Styles.condition("tidal_flat", {"spot": "edge", "column": "bottom", "tide": "flood"}) == "tidal_flat|bottom|edge|day|flood", "the creek's way names the tide")
 	_check(Styles.rows("nowhere", "day").is_empty(), "a place without a way lists nothing")
 	_check(notices.is_empty(), "nothing of it is told on the water: %s" % str(notices))
 
 	actor.free()
 	print("STYLES_TRIAL: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)
+
+
+## The draw here without the place's way: rig, spot, hour and, where bait is
+## told apart, taste.
+func _plain(actor: Node, place: String) -> Array:
+	var conditions: Dictionary = actor.bite_conditions.duplicate()
+	conditions.merge(actor.spot_conditions, true)
+	conditions.merge(Rigs.conditions(actor.rig), true)
+	if conditions.get("spot", "") == "shallows": conditions.erase("column")
+	if place in Baits.TOLD_AT and actor.rig != "lure": conditions.merge(actor._taste_condition("worm", true))
+	return BiteModel.pool(BiteModel.odds(actor.catalog, actor.species_weights, "worm", conditions, actor._bite_traits))
