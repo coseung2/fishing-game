@@ -214,11 +214,11 @@
     },
     "leaves": 0.12,
     "green": 1.0,
-    "soil": "66765a",
+    "soil": "5a7f74",
     "gravel_tint": "aeb4b4",
     "stony": true,
     "flat": 0.3,
-    "shade": 0.2,
+    "shade": 0.12,
     "soaked": 0.5
   }
 }

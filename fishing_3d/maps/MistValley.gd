@@ -132,7 +132,103 @@ func terrain():
 	if scan_ground(200,1.0,'forest_leaves_02','dry_river_pebbles',.3,.32)==null:
 		ground(200,1.0,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'))
 
+## The rock the stream comes over and the water on it: a bedded face across the
+## valley's head, sheets that leave the lip in tongues, and the white water and
+## spray where they land.
+func _cascade()->void:
+	var x:=cx(FALL_Z)
+	var w:=hw(FALL_Z)*2.0+1.5
+	var BankFace:=load('res://maps/photoreal/BankFace.gd')
+	var foot:=[]
+	var high:=PackedFloat32Array()
+	var reach:=w*.5+9.0
+	for i in 49:
+		var u:=i/48.0*2.0-1.0
+		var at:=Vector2(x+u*reach,FALL_Z+1.7+3.4*u*u*u*u)
+		var out:=Vector2(u*.45*absf(u),-1.0).normalized()
+		foot.append([at,out])
+		var open:=1.0-smoothstep(w*.5-.6,w*.5+1.6,absf(u*reach))
+		var ground:=float(height(at.x+out.x*6.0,at.y+out.y*6.0))
+		high.append(lerpf(clampf(ground+.5,1.2,LEDGE+3.4),LEDGE-.35,open)*lerpf(1.0,.55,smoothstep(.82,1.0,absf(u))))
+	var face:MeshInstance3D=BankFace.build(self,'falls','rock',foot,high,4.2,63)
+	face.create_trimesh_collision()
+	var cover=load('res://maps/photoreal/ScanCover.gd')
+	var fallen:Dictionary=BankFace.crag(foot,high,64)
+	for id:String in fallen: cover.spread(self,id,fallen[id],60.0,190.0,true,.5)
+	# What roots on its ledges, away from the water.
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=6401
+	var by:={'grass':[],'fern':[],'shrub':[]}
+	for held:Array in BankFace.ledges(face,.03):
+		var at:Vector3=held[0]
+		if absf(at.x-x)<w*.5+.3 and at.y<LEDGE+.4: continue
+		var pick:=rng.randf()
+		var id:='fern' if pick<.5 else ('grass' if pick<.84 else 'shrub')
+		var up:=Vector3.UP.lerp(held[1],.35).normalized()
+		by[id].append(Transform3D((Basis(Quaternion(Vector3.UP,up))*Basis(Vector3.UP,rng.randf()*TAU)).scaled(Vector3.ONE*rng.randf_range(.7,1.25)*(.6 if id=='shrub' else 1.0)),at-up*.03))
+	for id:String in by:
+		if not by[id].is_empty(): cover.spread(self,id,by[id],24.0,110.0,id!='grass')
+	# The stream above.
+	var upper:=PlaneMesh.new()
+	upper.size=Vector2(w+5.0,60)
+	var stream=shaded('res://maps/Stream.gdshader',{'speed':.35,'foam':.15,'opacity':.92,'stretch':Vector2(10,14),'water_color':Color('2c4a46')})
+	draw_mesh(self,upper,Vector3(x,LEDGE-.15,FALL_Z-31.4),stream).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Sheets that follow the face down, a hand off it, one behind the other.
+	var a:Array=face.mesh.surface_get_arrays(0)
+	var skin:PackedVector3Array=a[Mesh.ARRAY_VERTEX]
+	var front:={}
+	for p in skin:
+		var cell:=Vector2i(floori((p.x-x)/.5),floori(p.y/.5))
+		front[cell]=maxf(front.get(cell,-1.0e9),p.z)
+	for layer in 2:
+		var st:=SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var cols:=int(w/.5)
+		var rows:=22
+		var points:=[]
+		for i in cols+1:
+			var px:=x-w*.5+w*i/cols
+			var line:=[]
+			var lead:=-1.0e9
+			var run:=0.0
+			var was:=Vector3.ZERO
+			for j in rows+1:
+				var t:=j/float(rows)
+				var y:=lerpf(LEDGE-.10,-.05,t*t*.35+t*.65)
+				var here:=-1.0e9
+				for dx in range(-1,2):
+					for dy in range(-1,2): here=maxf(here,front.get(Vector2i(floori((px-x)/.5)+dx,floori(y/.5)+dy),-1.0e9))
+				# It leaves the lip with some way on and never goes back in.
+				lead=maxf(maxf(lead,here+.10+layer*.16),FALL_Z-1.4+t*.4) if here>-1.0e8 else maxf(lead,FALL_Z-1.4)
+				lead+=.018+layer*.010
+				var p:=Vector3(px,y,lead)
+				if j>0: run+=p.distance_to(was)
+				was=p
+				line.append([p,Vector2(px-x+w*.5,run)])
+			points.append(line)
+		for turn in 3:
+			for i in range(1,cols):
+				for j in range(1,rows+1): points[i][j][0].z=(points[i-1][j][0].z+points[i][j][0].z*2.0+points[i+1][j][0].z)*.25
+		for i in cols:
+			for j in rows:
+				for c:Array in [points[i][j],points[i+1][j],points[i+1][j+1],points[i][j],points[i+1][j+1],points[i][j+1]]:
+					st.set_uv(c[1])
+					st.add_vertex(c[0])
+		st.index()
+		st.generate_normals()
+		st.generate_tangents()
+		var o=draw_mesh(self,st.commit(),Vector3.ZERO,shaded('res://maps/photoreal/Cascade.gdshader',{'drop':LEDGE+1.0,'wide':w,'salt':layer*7.3,'speed':3.2+layer*.5,'cover':1.0-layer*.25}))
+		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var churn:=PlaneMesh.new()
+	churn.size=Vector2(w+2,6)
+	draw_mesh(self,churn,Vector3(x,.03,FALL_Z+5.4),shaded('res://maps/Stream.gdshader',{'speed':.6,'foam':.8,'opacity':.6,'stretch':Vector2(5,2),'body':.2,'fade_y':1.0})).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	load('res://maps/photoreal/MistVolumes.gd').add(self,Vector3(x,2.4,FALL_Z+4.6),Vector3(w+2.0,5.5,7.0),
+		{'density':.16,'scale':.45,'drift':Vector3(.03,.45,.12),'tint':Color('eef4f2'),'pool':.75,'edge':.6,'glow':.6},true)
+
 func falls():
+	if dress!=null:
+		_cascade()
+		return
 	var x=cx(FALL_Z)
 	var w=hw(FALL_Z)*2+1.5
 	# Upper stream above the ledge.
@@ -182,6 +278,18 @@ func falls():
 
 func spawn_rock():
 	# A broad, flat granite shelf the angler fishes from.
+	if dress!=null:
+		var Timber:=load('res://maps/photoreal/Timber.gd')
+		var worn:Material=Fidelity.wet_scan_material('mossy_rock',.42,Color('cfcdc4'),0.0,.22)
+		if worn==null: worn=stone(Color('c2beb2'))
+		draw_mesh(self,Timber.outcrop(Vector3(5.4,1.5,4.7),5,.80),Vector3(14.3,-.90,-6.4),worn)
+		draw_mesh(self,Timber.outcrop(Vector3(3.0,1.2,3.2),11,.74),Vector3(12.3,-.82,-5.0),worn)
+		solid_at(Transform3D(Basis(Vector3.UP,.3),Vector3(14.4,.28,-6.4)),Vector3(4.2,.64,3.6))
+		solid_at(Transform3D(Basis(Vector3.UP,-.2),Vector3(12.5,.18,-5.3)),Vector3(2.4,.4,2.6))
+		prop('fold_chair',Vector3(15.6,.6,-5.4),-.9)
+		prop('tackle_box',Vector3(15.3,.6,-7.4),.4)
+		scenery('fishermans_hat',Vector3(15.4,.6,-7.0),.31,1.2)
+		return
 	var granite=stone(Color('c2beb2'))
 	slab(Transform3D(Basis(Vector3.UP,.3),Vector3(14.4,.28,-6.4)),Vector3(4.2,.64,3.6),granite)
 	slab(Transform3D(Basis(Vector3.UP,-.2).rotated(Vector3.FORWARD,.06),Vector3(12.5,.2,-5.3)),Vector3(2.4,.4,2.6),granite)
@@ -204,7 +312,8 @@ func footbridge():
 	var span=x1-x0
 	var mid=(x0+x1)*.5
 	var plank=material('80543b')
-	for i in int(span/.26):
+	if dress!=null: _log_bridge(x0,x1,deck_y)
+	for i in (0 if dress!=null else int(span/.26)):
 		box(Vector3(x0+.13+i*.26,deck_y,z),Vector3(.24,.08,1.6),PLANKS[i%4])
 	solid(Vector3(mid,deck_y-.06,z),Vector3(span,.2,1.6))
 	for side in [-1,1]:
@@ -219,7 +328,12 @@ func footbridge():
 		var east:=run.normalized()*float(-side)
 		var up:=Vector3.BACK.cross(east)
 		var b:=Basis(east,up,Vector3.BACK)
-		slab(Transform3D(b,(bank_top+bridge_top)*.5-up*.05),Vector3(run.length()+.30,.10,1.6),plank)
+		var ramp:=Transform3D(b,(bank_top+bridge_top)*.5-up*.05)
+		if dress!=null: solid_at(ramp,Vector3(run.length()+.30,.10,1.6))
+		else: slab(ramp,Vector3(run.length()+.30,.10,1.6),plank)
+	for side in ([-1,1] if dress!=null else []):
+		solid(Vector3(mid,deck_y+.55,z+side*.82),Vector3(span,1.1,.08))
+	if dress!=null: return
 	# Posts, rails and the stringers under the deck.
 	for k in int(span/2.2)+1:
 		var px=x0+k*span/int(span/2.2)
@@ -231,6 +345,56 @@ func footbridge():
 		box(Vector3(mid,deck_y+.55,z+side*.78),Vector3(span,.05,.06),'6b4836')
 		solid(Vector3(mid,deck_y+.55,z+side*.82),Vector3(span,1.1,.08))
 		box(Vector3(mid,deck_y-.12,z+side*.6),Vector3(span,.18,.14),'432e27')
+
+## The footbridge the village keeps up: three logs across on trestles of peeled
+## poles, split planks nailed over them, and a pole rail on each side.
+func _log_bridge(x0:float,x1:float,deck_y:float)->void:
+	var Timber:=load('res://maps/photoreal/Timber.gd')
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=2404
+	var z:=BRIDGE_Z
+	var poles:SurfaceTool=Timber.Mesher.surface()
+	var boards:SurfaceTool=Timber.Mesher.surface()
+	for off:float in [-.58,0.0,.58]:
+		Timber.pole(poles,PackedVector3Array([Vector3(x0-.4,deck_y-.17,z+off),Vector3((x0+x1)*.5,deck_y-.19,z+off),Vector3(x1+.4,deck_y-.17,z+off)]),.13,.105,int(off*10.0)+31)
+	var spans:=int((x1-x0)/2.4)+1
+	for k in spans+1:
+		var px:=lerpf(x0+.1,x1-.1,k/float(spans))
+		Timber.pole(poles,PackedVector3Array([Vector3(px,deck_y-.32,z-.95),Vector3(px,deck_y-.31,z+.95)]),.085,.075,k+50)
+		for side:float in [-1.0,1.0]:
+			# Splayed legs into the bed, and the rail's stile above.
+			var bed:=float(height(px,z+side*1.05))-.4
+			Timber.pole(poles,PackedVector3Array([Vector3(px+rng.randfn(0.0,.03),bed,z+side*1.06),Vector3(px,deck_y-.26,z+side*.70)]),.10,.08,k*3+70+int(side))
+			Timber.pole(poles,PackedVector3Array([Vector3(px+.09,deck_y-.34,z+side*.80),Vector3(px+.09+rng.randfn(0.0,.015),deck_y+1.02+rng.randf_range(-.02,.05),z+side*.84)]),.052,.042,k*5+90+int(side))
+	for side:float in [-1.0,1.0]:
+		var line:=PackedVector3Array()
+		var low:=PackedVector3Array()
+		for k in spans+1:
+			var px:=lerpf(x0-.1,x1+.2,k/float(spans))
+			line.append(Vector3(px,deck_y+.96+rng.randf_range(-.02,.02),z+side*.80))
+			low.append(Vector3(px,deck_y+.52+rng.randf_range(-.025,.025),z+side*.80))
+		Timber.pole(poles,line,.045,.040,int(side)+7)
+		Timber.pole(poles,low,.036,.032,int(side)+17)
+	var ends:=[[x0,x1,deck_y,deck_y]]
+	for side in [-1,1]:
+		var gx:float=x0-2.6 if side<0 else x1+2.6
+		var gy:float=drawn_height(gx,z)
+		ends.append([gx,x0,gy,deck_y] if side<0 else [x1,gx,deck_y,gy])
+	for row:Array in ends:
+		var tilt:=atan2(row[3]-row[2],row[1]-row[0])
+		var long:=Vector2(row[1]-row[0],row[3]-row[2]).length()
+		var at:=0.0
+		while at<long-.05:
+			var wide:=rng.randf_range(.15,.25)
+			var px:=Vector3(row[0],row[2],z)+Vector3(cos(tilt),sin(tilt),0)*(at+wide*.5)
+			var b:=Basis(Vector3.BACK,tilt+rng.randfn(0.0,.012))*Basis(Vector3.UP,rng.randfn(0.0,.014))
+			Timber.piece(boards,Transform3D(b,px+Vector3(0,.012+rng.randf_range(-.006,.006),rng.randfn(0.0,.025))),Vector3(wide-.014,.055,1.62+rng.randf_range(-.06,.08)),.010)
+			at+=wide
+		if row!=ends[0]:
+			for off:float in [-.5,.5]:
+				Timber.pole(poles,PackedVector3Array([Vector3(row[0],row[2]-.12,z+off),Vector3(row[1],row[3]-.12,z+off)]),.09,.085,int(off*4.0)+int(row[0])+200)
+	Timber.put(self,poles,Timber.finish('rough_wood',.6,Color('9a8d7c'),.95))
+	Timber.put(self,boards,Timber.finish('weathered_planks',.5,Color('b5aca0'),.95))
 
 func pavilion():
 	# 정자: granite plinth, eight red-brown posts and a tiled hip roof.
@@ -248,6 +412,22 @@ func pavilion():
 	var up:=Vector3.BACK.cross(east)
 	solid_at(Transform3D(Basis(east,up,Vector3.BACK),(stair_foot+stair_top)*.5-up*.06),Vector3(run.length(),.12,1.76))
 	var floor_y=c.y+.76
+	if dress!=null:
+		load('res://maps/photoreal/Timber.gd').pavilion(self,c,floor_y,1.8,3.05)
+		for px in [-1.8,1.8]:
+			for pz in [-1.8,1.8]: solid(Vector3(c.x+px,floor_y+1.25,c.z+pz),Vector3(.28,2.5,.28))
+		solid(Vector3(c.x,floor_y+3.4,c.z),Vector3(5.4,1.4,5.4))
+	else: _plain_pavilion(c,floor_y)
+	var lamp=OmniLight3D.new()
+	lamp.position=Vector3(c.x,floor_y+2.1,c.z)
+	lamp.light_color=Color('ffc684')
+	lamp.light_energy=.35
+	lamp.omni_range=5
+	add_child(lamp)
+	scenery('wooden_lantern_01',Vector3(c.x+1.2,floor_y,c.z+1.2),.46)
+
+## The same without the scans, for the headless trials.
+func _plain_pavilion(c:Vector3,floor_y:float)->void:
 	for i in 16: box(Vector3(c.x-2+i*.25,floor_y,c.z),Vector3(.24,.07,4),PLANKS[i%4])
 	var red=paint('8a3324',.6)
 	for px in [-1.8,1.8]:
@@ -278,13 +458,6 @@ func pavilion():
 			slab(Transform3D(corner,Vector3(c.x+cx_*2.7,floor_y+2.85,c.z+cz*2.7)),Vector3(.5,.16,1.6),tiles,false)
 	box(Vector3(c.x,floor_y+4.35,c.z),Vector3(1.6,.22,.4),'3d3b38')
 	solid(Vector3(c.x,floor_y+3.4,c.z),Vector3(5.4,1.4,5.4))
-	var lamp=OmniLight3D.new()
-	lamp.position=Vector3(c.x,floor_y+2.1,c.z)
-	lamp.light_color=Color('ffc684')
-	lamp.light_energy=.35
-	lamp.omni_range=5
-	add_child(lamp)
-	scenery('wooden_lantern_01',Vector3(c.x+1.2,floor_y,c.z+1.2),.46)
 
 func riverbed():
 	# Pebble bars and mid-stream rocks, then riffles and driftwood downstream.
@@ -432,7 +605,7 @@ func _tree_spots()->Array:
 	var local:=RandomNumberGenerator.new()
 	local.seed=70421
 	var groups:=[[],[],[],[]]
-	for i in 3400:
+	for i in 5200:
 		var x:=local.randf_range(-97.0,97.0)
 		var z:=local.randf_range(-97.0,97.0)
 		var h:=local.randf_range(6.0,14.0)
@@ -591,7 +764,7 @@ func kit_spot(rng:RandomNumberGenerator,band:String,d_from:float,d_to:float)->Ve
 ## at the foot of the falls, and only on the ground that is built.
 func kit_clear(x:float,z:float,margin:float)->bool:
 	if absf(x)>GROUND_HALF-5.0-margin or absf(z)>GROUND_HALF-5.0-margin: return false
-	if z<FALL_Z+9.0+margin: return false
+	if z<FALL_Z+9.0+margin and (dress==null or float(shore(x,z))<6.0+margin): return false
 	if absf(z-BRIDGE_Z)<3.4+margin and absf(x-cx(BRIDGE_Z))<hw(BRIDGE_Z)+6.0+margin: return false
 	var at:=Vector2(x,z)
 	return at.distance_to(ANGLER_ROCK)>4.8+margin and at.distance_to(TERRACE)>8.0+margin

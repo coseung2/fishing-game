@@ -1,0 +1,45 @@
+shader_type spatial;
+render_mode cull_disabled, depth_draw_never, diffuse_lambert_wrap, specular_schlick_ggx;
+// renderer: forward_plus
+// Water falling over a lip. UV.x: metres across, UV.y: metres along the fall
+// from the lip. It leaves in clear tongues that show the rock, breaks into
+// strands and is torn white by the foot.
+uniform float speed = 3.4;
+uniform float drop = 7.0;
+uniform float wide = 13.0;
+uniform float salt = 0.0;
+uniform float cover = 1.0;
+float h(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*n(p);p=p*2.03+17.1;a*=.5;}return v;}
+float veil(vec2 p, float fall, float t) {
+	// Falling water speeds up: its marks draw out as it goes.
+	float run = sqrt(max(fall, 0.0) + 0.25) * 2.2 - t;
+	float sway = (n(vec2(p.x * 0.5 + salt, run * 0.4)) - 0.5) * 0.5 * fall / drop;
+	float x = p.x + sway;
+	float strands = fbm(vec2(x * 2.6 + salt, run * 0.32));
+	float threads = fbm(vec2(x * 11.0 + salt * 3.0, run * 0.85));
+	float beads = fbm(vec2(x * 24.0, run * 2.6 + 9.0));
+	return strands * 0.52 + threads * 0.33 + beads * 0.22;
+}
+void fragment() {
+	float fall = UV.y;
+	float share = clamp(fall / drop, 0.0, 1.0);
+	float t = TIME * speed;
+	float v = veil(UV, fall, t);
+	// Where the lip lets it through: a few broad tongues, dry rock between.
+	float tongue = smoothstep(0.30, 0.56, fbm(vec2(UV.x * 0.42 + salt * 1.7, 3.0)) + 0.10 * share);
+	float side = smoothstep(0.0, 0.9, UV.x) * (1.0 - smoothstep(wide - 0.9, wide, UV.x));
+	float white = smoothstep(mix(0.60, 0.36, share), mix(0.86, 0.66, share), v);
+	float body = mix(0.42, 0.20, share);
+	float a = max(white, body * smoothstep(0.30, 0.55, v)) * tongue * side * cover;
+	a *= smoothstep(-0.05, 0.35, fall);
+	float e = 0.03;
+	float slope = (veil(UV + vec2(e, 0.0), fall, t) - v) / e;
+	NORMAL = normalize(NORMAL - TANGENT * slope * 0.10);
+	ALBEDO = mix(vec3(0.20, 0.27, 0.25), vec3(0.86, 0.90, 0.90), white);
+	BACKLIGHT = vec3(0.35, 0.40, 0.40) * white;
+	ROUGHNESS = mix(0.12, 0.7, white);
+	SPECULAR = 0.4;
+	ALPHA = clamp(a, 0.0, 0.97);
+}
