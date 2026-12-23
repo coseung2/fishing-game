@@ -55,9 +55,10 @@ const MOMENTS := {
 	"ready": [[["icon:mouse_left"], "누르고 있다 떼서 던지기"], [["Shift", "icon:mouse_left"], "더 세게"], [["V"], "릴 잠그기"]],
 	"charge": [[["icon:mouse_left"], "떼면 던지기"]],
 	"loose": [[["V"], "릴 잠그기"], [["Q"], "채비 거두기"]],
-	"wait": [[["icon:mouse_left"], "챔질하고 거두기"], [["icon:mouse_right"], "찌 가까이 보기"], [["Q"], "채비 거두기"], [["1", "2", "3"], "내려놓기"]],
+	"wait": [[["icon:mouse_left"], "챔질하고 거두기"], [["icon:mouse_right"], "찌 가까이 보기"], [["Q"], "거둬서 미끼 보기"], [["1", "2", "3"], "내려놓기"]],
 	"lure": [[["icon:mouse_left"], "감기"], [["icon:mouse_right"], "대 당기기"], [["Q"], "채비 거두기"]],
 	"land": [[["icon:mouse_right"], "들어 올리기"], [["Space"], "뜰채로 뜨기"], [["icon:mouse_left"], "다시 당겨 오기"]],
+	"land_big": [[["Space"], "뜰채로 뜨기"], [["icon:mouse_left"], "다시 당겨 오기"]],
 	"tug": [[["icon:mouse_left"], "감기"], [["icon:mouse_right"], "대 당기기"], [["Shift", "icon:mouse_left"], "빨리 감기"], [["휠"], "드래그 조이기 / 풀기"]],
 	"fight": [[["icon:mouse_left"], "감기"], [["icon:mouse_right"], "대 당기기"], [["Shift", "icon:mouse_left"], "빨리 감기"]],
 }
@@ -86,7 +87,7 @@ func moment() -> String:
 	match f.phase:
 		"idle": return "ready" if f.bail_open else "locked"
 		"charge": return "charge"
-		"land": return "land"
+		"land": return "land_big" if f.needs_net() else "land"
 		"retrieve": return "wait"
 		"fight": return "tug" if f.native_fight() else "fight"
 	if f.bail_open: return "loose"

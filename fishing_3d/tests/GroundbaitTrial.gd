@@ -264,37 +264,36 @@ func _cast_wait() -> void:
 	angler.free()
 
 
-## A laid rod tries again in 14-34 s on chummed water (shorter), and a missed
-## bite leaves a bare hook on 60% of tries, after which it never bites again.
+## A laid rod's fish that turns away comes back within the range, sooner over
+## gathered water; a take nobody comes for leaves a bare hook and no more bites.
 func _laid() -> void:
-	var trials := 0
-	var robbed := 0
+	const FloatBite := preload("res://scripts/fishing/FloatBite.gd")
 	for gathered in [null, 0.0, 1.0]:
 		var low := INF
 		var high := -INF
-		var clean := 0
 		for i in 100:
-			trials += 1
-			var kept := {"phase": "bite", "timer": LaidCast.HOLDS + .01, "target": Vector3.ZERO,
+			var kept := {"phase": "wait", "timer": -.01, "target": Vector3(i, 0, 3), "coming": 0.0,
 				"start": Vector3.ZERO, "bob": Vector3.ZERO, "power": 0.0, "bail_open": false, "drops": false}
 			if gathered != null: kept["gathered"] = gathered
+			var story = FloatBite.of("crucian_carp", 24.0, kept.target)
+			story.ends = FloatBite.LEAVE
+			kept["story"] = story
 			var cast = LaidCast.of(kept)
-			seed(10000 + trials)
+			seed(10000 + i)
 			cast.tick(.02)
-			if bool(kept.get("robbed", false)):
-				robbed += 1
-				_check(cast.phase == "wait" and cast.timer < -1.0e5, "a robbed laid rod waits with a bare hook: %s" % str(cast.timer))
-				continue
-			clean += 1
-			var wait: float = -cast.timer
+			var wait: float = -cast.timer - kept.story.lead
 			var scale := 1.0 - .5 * (0.0 if gathered == null else float(gathered))
-			_check(cast.phase == "wait" and _in_range(wait, LaidCast.AGAIN.x * scale, LaidCast.AGAIN.y * scale),
-				"laid rod retry range %s: %.3f" % [str(gathered), wait])
+			_check(cast.phase == "wait" and not kept.get("robbed", false) and kept.story != story
+				and _in_range(wait, LaidCast.AGAIN.x * scale, LaidCast.AGAIN.y * scale),
+				"laid rod return range %s: %.3f" % [str(gathered), wait])
 			low = minf(low, wait)
 			high = maxf(high, wait)
-		_check(clean > 0 and high - low > 1.0, "laid rod retry uses the whole range %s" % str(gathered))
-	_check(trials == 300 and absf(float(robbed) / trials - LaidCast.ROBBED) < .1,
-		"laid rod is robbed on about %.0f%% of missed bites: %d of %d" % [LaidCast.ROBBED * 100.0, robbed, trials])
+		_check(high - low > 1.0, "laid rod return uses the whole range %s" % str(gathered))
+	var missed := {"phase": "bite", "timer": LaidCast.HOLDS + .01, "target": Vector3.ZERO,
+		"start": Vector3.ZERO, "bob": Vector3.ZERO, "power": 0.0, "bail_open": false, "drops": false}
+	var bare = LaidCast.of(missed)
+	bare.tick(.02)
+	_check(missed.get("robbed", false) and bare.phase == "wait" and bare.timer < -1.0e5, "a take nobody comes for bares the hook")
 
 
 func _lake() -> void:

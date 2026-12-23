@@ -294,6 +294,8 @@ func run() -> void:
 	root.push_input(key, true)
 	await process_frame
 	check(lake.graphics.window_mode == "windowed" and page._confirm_active, "changing the window mode asks to be kept")
+	check(Graphics.new(lake.graphics.path).window_mode == "fullscreen", "until it is kept a restart opens as before")
+	Graphics.active = lake.graphics
 	check(page._rows.any(func(r: Dictionary) -> bool: return r.id == "size"), "the window size row appears for windowed mode")
 	page._confirm_left = 0.02
 	for i in 6: await process_frame
@@ -309,6 +311,8 @@ func run() -> void:
 	root.push_input(enter, true)
 	await process_frame
 	check(lake.graphics.window_mode == "windowed" and not page._confirm_active, "Enter keeps the new window mode")
+	check(Graphics.new(lake.graphics.path).window_mode == "windowed", "kept, it is written down")
+	Graphics.active = lake.graphics
 	check(Graphics.new(lake.graphics.path).window_mode == "windowed", "the kept window mode is stored")
 	lake.chrome.close_settings()
 	await process_frame
@@ -338,6 +342,15 @@ func run() -> void:
 	await process_frame
 	check(lake.graphics.aa == "fxaa" and lake.graphics.preset == "custom", "changing an item marks the preset custom")
 	check(str(page._rows[preset_at].value.text) == "사용자 지정", "the preset row shows 사용자 지정")
+	# The defaults button: everything back, the screen asked about once more.
+	page._set_graphics("taa", "aa")
+	page._reset_all()
+	check(lake.graphics.aa == Graphics.DEFAULTS.aa and lake.graphics.window_mode == "fullscreen" and page._confirm_active, "defaults put every item back and ask about the screen")
+	check(Graphics.new(lake.graphics.path).window_mode == "windowed" and Graphics.new(lake.graphics.path).aa == Graphics.DEFAULTS.aa, "the screen is not written down before it is kept")
+	Graphics.active = lake.graphics
+	page._keep_confirm()
+	check(Graphics.new(lake.graphics.path).window_mode == "fullscreen", "and is once kept")
+	Graphics.active = lake.graphics
 	check(not page._rows.any(func(r: Dictionary) -> bool: return r.id == "gi"), "no GI switch is shown when the map enables no SDFGI")
 	page._switch_to("upscale_test")
 	await process_frame

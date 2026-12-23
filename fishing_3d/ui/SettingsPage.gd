@@ -17,7 +17,7 @@ const DESC := {
 	"brightness": "화면 전체의 밝기예요.",
 	"scale": "풍경을 그리는 해상도예요. 낮추면 빨라지고, 100%를 넘기면 나뭇잎이 덜 자글거리지만 부담이 크게 늘어요.",
 	"upscale": "낮은 해상도로 그린 풍경을 또렷하게 키워 속도를 높여요. FSR 2.2를 쓰면 MSAA와 TAA는 꺼져요.",
-	"sharp": "FSR로 키운 화면의 선명도예요. 0에 가까울수록 또렷하고 2에 가까울수록 부드러워요.",
+	"sharp": "FSR로 키운 화면의 느낌이에요. 왼쪽일수록 또렷하고 오른쪽일수록 부드러워요.",
 	"aa": "계단처럼 보이는 테두리와 자글거림을 줄여요. MSAA는 배수가 높을수록 부담이 커요.",
 	"shadows": "그림자의 또렷함과 부드러움이에요. 높을수록 부담이 커요.",
 	"ao": "물건 틈과 구석에 지는 옅은 그늘이에요. 끄면 빨라지지만 화면이 밋밋해져요.",
@@ -31,7 +31,7 @@ const DESC := {
 }
 const PRESET_WORDS := {"low": "낮음", "medium": "보통", "high": "높음", "ultra": "최고", "custom": "사용자 지정"}
 const WINDOW_WORDS := {"windowed": "창", "fullscreen": "테두리 없는 전체 화면", "exclusive": "전체 화면(독점)"}
-const VSYNC_WORDS := {"disabled": "끔", "enabled": "켬", "adaptive": "적응형", "mailbox": "메일박스"}
+const VSYNC_WORDS := {"disabled": "끔", "enabled": "켬", "adaptive": "느릴 때만 끔", "mailbox": "켬 (반응 빠르게)"}
 const UPSCALE_WORDS := {"off": "끔", "fsr": "AMD FSR 1.0", "fsr2": "AMD FSR 2.2"}
 const AA_WORDS := {"off": "끔", "fxaa": "FXAA", "smaa": "SMAA", "msaa2x": "MSAA 2배", "msaa4x": "MSAA 4배",
 	"msaa8x": "MSAA 8배", "msaa4x_smaa": "MSAA 4배 + SMAA", "taa": "TAA"}
@@ -358,7 +358,7 @@ func _build_graphics() -> void:
 	_add_choice("upscale", "업스케일", _labelled(Graphics.UPSCALES, UPSCALE_WORDS),
 		func() -> Variant: return g.upscale, _set_graphics.bind("upscale"))
 	if g.upscale != "off":
-		_add_bar("sharp", "선명도", false, 0.0, 2.0, 0.05, "%.2f",
+		_add_bar("sharp", "부드러움", false, 0.0, 2.0, 0.05, "%.2f",
 			func() -> Variant: return g.sharp, _set_graphics.bind("sharp"))
 	_add_choice("aa", "안티에일리어싱", _labelled(Graphics.AA, AA_WORDS),
 		func() -> Variant: return g.aa, _set_graphics.bind("aa"))
@@ -380,12 +380,12 @@ func _build_graphics() -> void:
 
 
 func _build_sound() -> void:
-	_add_choice("sound", "소리", [[true, "켜짐"], [false, "꺼짐"]],
+	_add_choice("sound", "소리", [[true, "켬"], [false, "끔"]],
 		func() -> Variant: return game.audible, _set_sound)
 
 
 func _build_controls() -> void:
-	_add_choice("key_guide", "키 안내", [[true, "켜짐"], [false, "꺼짐"]],
+	_add_choice("key_guide", "키 안내", [[true, "켬"], [false, "끔"]],
 		func() -> Variant: return game.prefs.key_guide, _set_key_guide)
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 4
@@ -495,11 +495,17 @@ func _set_graphics(value: Variant, id: String) -> bool:
 ## Screen mode, size and monitor wait ten seconds for "유지".
 func _change_display(value: Variant, id: String) -> bool:
 	var old := {"window": g.window_mode, "size": g.window_size, "monitor": g.monitor}
-	if not g.set_option(id, value): return false
+	if not g.set_option(id, value, false): return false
 	g.apply_display()
 	if old.window != g.window_mode or old.size != g.window_size or old.monitor != g.monitor:
 		_start_confirm(old)
+	else: _write_down()
 	return true
+
+
+## Says so when the choice could not be kept for the next time.
+func _write_down() -> void:
+	if not g.store() and g.path != "": game.notify("설정을 저장하지 못했어요. 이번에만 적용돼요")
 
 
 func _set_sound(value: Variant) -> bool:
@@ -518,12 +524,18 @@ func _set_key_guide(value: Variant) -> bool:
 func _reset_all() -> void:
 	if _confirm_active: return
 	var old := {"window": g.window_mode, "size": g.window_size, "monitor": g.monitor}
-	g.reset_defaults()
+	# The screen it had stays written down until the new one is kept.
+	g.reset_defaults(false)
+	var fresh := {"window": g.window_mode, "size": g.window_size, "monitor": g.monitor}
+	_put_display(old)
+	_write_down()
+	_put_display(fresh)
 	if game.audible: game.toggle_sound()
 	if not game.prefs.key_guide:
 		game.prefs.key_guide = true
 		game.prefs.store()
-	g.apply_all(game.get_viewport(), game.w)
+	g.apply(game.get_viewport(), game.w)
+	g.apply_display()
 	if old.window != g.window_mode or old.size != g.window_size or old.monitor != g.monitor:
 		_start_confirm(old)
 	_show_tab(tab)
@@ -586,6 +598,13 @@ func _keep_confirm() -> void:
 	_confirm_active = false
 	_confirm_prev = {}
 	_confirm_layer.hide()
+	_write_down()
+
+
+func _put_display(to: Dictionary) -> void:
+	g.window_mode = to.window
+	g.window_size = to.size
+	g.monitor = to.monitor
 
 
 func _revert_confirm() -> void:
@@ -594,9 +613,8 @@ func _revert_confirm() -> void:
 	_confirm_active = false
 	_confirm_prev = {}
 	_confirm_layer.hide()
-	if g.window_mode != prev.window: g.set_option("window", prev.window)
-	if g.window_size != prev.size: g.set_option("size", prev.size)
-	if g.monitor != prev.monitor: g.set_option("monitor", prev.monitor)
+	_put_display(prev)
+	_write_down()
 	g.apply_display()
 	_show_tab(tab)
 

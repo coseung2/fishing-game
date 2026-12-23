@@ -35,7 +35,8 @@ const MANNERS := {
 const TAKE := &"take"
 const STRIP := &"strip"
 const LEAVE := &"leave"
-## By style: how likely each of those two is, and from when to when after the
+## By style: how likely each of those two is once a fish has knocked at the
+## bait (one that never knocks always takes it), and from when to when after the
 ## take a strike sets the hook (s). Before it the bait is only at the lips;
 ## after it the fish has felt the hook and is gone with the bait.
 const ENDS := {
@@ -56,6 +57,8 @@ var lead := 0.0
 var knocks: Array[Dictionary] = []
 ## TAKE, STRIP or LEAVE.
 var ends := TAKE
+## Whose story it is, so that the next visit can be told after it.
+var _of := []
 var _aside := 1.0
 var _phase := 0.0
 
@@ -76,6 +79,7 @@ static func of(species_id: String, cm: float, at: Vector3, again := 0, turn := 0
 	var dice := RandomNumberGenerator.new()
 	dice.seed = hash([species_id, snappedf(at.x, .001), snappedf(at.z, .001), again, turn])
 	var story = new()
+	story._of = [species_id, cm, again, turn]
 	story.style = style_of(species_id, cm, dice.randf())
 	story._aside = 1.0 if dice.randf() < .5 else -1.0
 	story._phase = dice.randf() * TAU
@@ -103,6 +107,11 @@ static func of(species_id: String, cm: float, at: Vector3, again := 0, turn := 0
 		if roll < way.strip: story.ends = STRIP
 		elif roll < way.strip + way.leave: story.ends = LEAVE
 	return story
+
+
+## The same fish come back to the bait at `at`.
+func next(at: Vector3) -> RefCounted:
+	return of(_of[0], _of[1], at, int(_of[2]) + 1, _of[3])
 
 
 ## From when to when after the take a strike sets the hook.
