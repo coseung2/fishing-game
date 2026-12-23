@@ -2,7 +2,8 @@ extends SceneTree
 ## CI: (?m)^TACKLE_SOUNDS_TRIAL: [1-9]\d* checks, 0 failures$
 ## The rod's and reel's sounds: a swish on the strike, a snap on a broken
 ## line, a ratchet click for each stretch of line wound in and a drag click
-## for each stretch a fish takes. The clips are made in code (TackleSounds),
+## for each stretch a fish takes, and one hum of the line for a strike in
+## time, a turned fish or a pump brought in. The clips are made in code (TackleSounds),
 ## and the lake plays them only with sound on. Every save lives in a fresh
 ## user:// folder that the test removes.
 
@@ -46,7 +47,7 @@ func clip_checks() -> void:
 	check(hush.resource_name == "hush" and hush.data.size() == 6 and hush.data.decode_s16(2) == 0, "a silent clip stays silent and does not divide by zero")
 	var loud := PcmClip.make(&"loud", PackedFloat32Array([0.0, -4.0, 2.0]), 0.5, TackleSounds.RATE)
 	check(loud.data.decode_s16(2) == -16384 and loud.data.decode_s16(4) == 8192 and loud.mix_rate == TackleSounds.RATE and loud.format == AudioStreamWAV.FORMAT_16_BITS, "the loudest sample is scaled to the peak asked for")
-	for kind in [TackleSounds.STRIKE, TackleSounds.SNAP, TackleSounds.REEL, TackleSounds.DRAG]:
+	for kind in [TackleSounds.STRIKE, TackleSounds.SNAP, TackleSounds.REEL, TackleSounds.DRAG, TackleSounds.WELL]:
 		var clip := TackleSounds.clip(kind)
 		check(clip != null and clip.format == AudioStreamWAV.FORMAT_16_BITS and clip.mix_rate == TackleSounds.RATE
 			and not clip.stereo and clip.loop_mode == AudioStreamWAV.LOOP_DISABLED, "%s is a mono one-shot" % kind)
@@ -116,6 +117,37 @@ func spool_checks() -> void:
 	check(count(rocked, TackleSounds.REEL) == 0 and count(rocked, TackleSounds.DRAG) == 0, "a rod rocking 0.1 m out and back makes no sound: %s" % str(rocked))
 
 
+## What Technique praises, by its own rules: each once, however many steps long.
+func praise_checks() -> void:
+	var tech = load("res://Technique.gd").new()
+	var fish := {"pattern": "steady", "difficulty": 10}
+	tech.begin(fish, false)
+	check(not tech.praised and tech.flash == 0.0, "a late strike earns nothing")
+	tech.begin(fish, true)
+	check(tech.praised and tech.flash > 0.0, "a strike in time is praised")
+	tech.praised = false
+	# Turned against its run to the side, step by step.
+	var state := {"tension": 40.0, "distance": 30.0}
+	var turned := 0
+	for i in 90:
+		tech.resolve_pull(1.0 / 60.0, state, true, true, -tech.heading, false, false)
+		turned += int(tech.praised)
+		tech.praised = false
+		if tech.move == "rest": break
+	check(turned == 1 and tech.responses == 1, "a turned fish is praised once: %d" % turned)
+	# Raised in the lull, then wound down: one pump, though it comes in over many steps.
+	for i in 60: tech.resolve_pull(1.0 / 60.0, state, false, true, 0.0, true, false)
+	check(tech.stored >= 4.0 and not tech.praised, "raising the rod earns nothing yet: %.1f" % tech.stored)
+	var pumped := 0
+	var bright := 0
+	for i in 30:
+		tech.resolve_pull(1.0 / 60.0, state, true, true, 0.0, false, false)
+		pumped += int(tech.praised)
+		bright += int(tech.flash == 1.05)
+		tech.praised = false
+	check(pumped == 1 and bright > 3, "a pump brought in is praised once while its mark stays lit: %d, %d steps" % [pumped, bright])
+
+
 func lake_checks(folder: String) -> void:
 	lake = LAKE.instantiate()
 	lake.save_path = folder.path_join("catch.json")
@@ -171,13 +203,25 @@ func lake_checks(folder: String) -> void:
 	check(lake.tackle_news == StringName(), "a slack line, a missed bite and an idle rod make no rod sound")
 	check(is_same(lake.tackle_clip(TackleSounds.STRIKE), swish), "each clip is made once")
 
+	# Something done well hums once, on a player of its own, and not in silence.
+	lake.f.tech.praised = true
+	lake._tackle_sounds("fight")
+	check(lake.tackle_news == TackleSounds.WELL and lake.well_audio.stream.resource_name == "well" and is_same(lake.tackle_audio.stream, lake.tackle_clip(TackleSounds.SNAP)), "the hum leaves the rod's own sounds alone")
+	check(not lake.well_audio.playing and not lake.f.tech.praised, "with sound off nothing hums, and it is not kept for later")
+	lake.tackle_news = StringName()
+	lake._tackle_sounds("idle")
+	check(lake.tackle_news == StringName(), "it hums once")
+
 	lake.set_audio(true)
 	lake.f.phase = "bite"
 	lake.f.index = 3
 	lake.f.click(true, lake.p, lake.w)
 	check(lake.tackle_audio.playing, "with sound on the strike plays")
+	lake.f.tech.praised = true
+	lake._tackle_sounds("fight")
+	check(lake.well_audio.playing and lake.tackle_audio.playing, "with sound on the hum plays over the strike")
 	lake.set_audio(false)
-	check(not lake.tackle_audio.playing and not lake.spool_audio.playing, "turning sound off stops the rod and reel")
+	check(not lake.tackle_audio.playing and not lake.spool_audio.playing and not lake.well_audio.playing, "turning sound off stops the rod and reel")
 	lake.f.phase = "idle"
 	# Let the audio thread let go of the stopped clips, as MapCatalogTrial does.
 	for i in 30:
@@ -189,6 +233,7 @@ func lake_checks(folder: String) -> void:
 func run() -> void:
 	clip_checks()
 	spool_checks()
+	praise_checks()
 	var folder := "user://tackle-sounds-" + Crypto.new().generate_random_bytes(12).hex_encode()
 	if DirAccess.make_dir_absolute(folder) != OK:
 		check(false, "make a fresh folder")

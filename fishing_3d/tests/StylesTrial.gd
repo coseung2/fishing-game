@@ -2,8 +2,8 @@ extends SceneTree
 ## CI: (?m)^STYLES_TRIAL: [1-9]\d* checks, 0 failures$
 ## Places are fished their own way: the right rig in the right kind of water
 ## makes that place's fish bite more readily, open water and shallows keep the
-## draw they had, and the angler hears how a place is fished on the first
-## landing there and when a cast fits its way.
+## draw they had, and the lodge's page lists how each place is fished, by the
+## hour.
 ## No scene, map, weather node, shop wallet or save file is opened.
 const BiteModel := preload("res://scripts/fishing/BiteModel.gd")
 const Rigs := preload("res://scripts/fishing/Rigs.gd")
@@ -70,7 +70,7 @@ func _run() -> void:
 		_check(String(style.title) != "" and String(style.tip) != "", "%s has a title and a tip" % place)
 		_check(not style.rules.is_empty(), "%s has at least one rule" % place)
 		for rule in style.rules:
-			_check(String(rule.title) != "" and String(rule.hint) != "", "%s rule has words to tell" % place)
+			_check(String(rule.hint) != "", "%s rule has words to tell" % place)
 			var columns_ok: bool = not rule.columns.is_empty()
 			for column in rule.columns:
 				columns_ok = columns_ok and column in Rigs.COLUMNS and _rig_for(column) != ""
@@ -149,8 +149,7 @@ func _run() -> void:
 	actor.bite_conditions.erase("time")
 	actor.set_rig(Rigs.DEFAULT)
 
-	# Open water at Sanbit draws as anywhere; a plain float in deep water is
-	# told its water and, the first time, the place's tip.
+	# Open water at Sanbit draws as anywhere.
 	actor.species_weights = []
 	actor._spot_place = "sanbit_reservoir"
 	actor.spot_conditions = {}
@@ -159,75 +158,22 @@ func _run() -> void:
 	_check(actor._species_pool("worm") == BiteModel.pool(BiteModel.odds(catalog, [], "worm", Rigs.conditions("bottom"), merged)), "Sanbit rigs count as before")
 	actor.set_rig(Rigs.DEFAULT)
 
-	# What the angler hears. The rig is set directly, since Z tells its own notice.
-	notices.clear()
-	actor._last_spot = ""
-	actor._tipped_places = {}
-	actor._spot_place = "cypress_bayou"
-	actor.spot_conditions = {"spot": "deep"}
-	actor._bite_bait("worm")
-	actor._tell_landing()
-	_check(notices.size() == 1 and String(notices[0]).begins_with(Spots.SPOTS.deep.title)
-		and String(notices[0]).contains(Styles.STYLES.cypress_bayou.tip), "the first landing at a place says how it is fished")
-	actor._tell_landing()
-	_check(notices.size() == 1, "the tip is told once")
-	actor.rig = "bottom"
-	actor._bite_bait("worm")
-	actor._tell_landing()
-	var root_rule: Dictionary = Styles.STYLES.cypress_bayou.rules[0]
-	_check(notices.size() == 2 and notices[1] == "%s. %s" % [root_rule.title, root_rule.hint], "a cast fished the place's way says so")
-	actor._tell_landing()
-	_check(notices.size() == 2, "the same way in the same water is not repeated")
-	actor.rig = "float_shallow"
-	actor._bite_bait("worm")
-	actor.spot_conditions = {"spot": "edge"}
-	actor._tell_landing()
-	var edge_rule: Dictionary = Styles.STYLES.cypress_bayou.rules[1]
-	_check(notices.size() == 3 and notices[2] == "%s. %s" % [edge_rule.title, edge_rule.hint], "each of a place's ways is told")
-	actor.rig = "float_deep"
-	actor._bite_bait("worm")
-	actor._spot_place = "fuji_lake"
-	actor.spot_conditions = {"spot": "deep"}
-	actor._tell_landing()
-	var fuji_rule: Dictionary = Styles.STYLES.fuji_lake.rules[0]
-	_check(notices.size() == 4 and notices[3] == "%s. %s" % [fuji_rule.title, fuji_rule.hint], "fishing a new place its way at once needs no tip")
-	actor.spot_conditions = {}
-	actor._tell_landing()
-	_check(notices.size() == 5 and notices[4] == "%s. %s" % [Styles.STYLES.fuji_lake.title, Styles.STYLES.fuji_lake.tip],
-		"the first landing there not fished its way gets the tip")
-	actor._tell_landing()
-	_check(notices.size() == 5, "open water after that says nothing")
-	actor.rig = Rigs.DEFAULT
-	actor._bite_bait("worm")
-	actor._spot_place = "mist_valley"
-	actor._tell_landing()
-	_check(notices.size() == 6 and notices[5] == "%s. %s" % [Styles.STYLES.mist_valley.title, Styles.STYLES.mist_valley.tip],
-		"open water at a new place still gets the tip")
-	actor._spot_place = "cypress_bayou"
-	actor.spot_conditions = {"spot": "dropoff"}
-	actor._tell_landing()
-	_check(notices.size() == 7 and not String(notices[6]).contains(Styles.STYLES.cypress_bayou.tip), "coming back to a place does not repeat its tip")
-	# A shop bait on the lure already fills the line, so the tip waits.
-	actor.rig = "lure"
-	actor._managed_cast = true
-	actor._free_bait = false
-	actor._bite_bait("shrimp")
-	actor._spot_place = "amazon_blackwater"
-	actor.spot_conditions = {"spot": "deep"}
-	actor._tell_landing()
-	_check(notices.size() == 8 and String(notices[7]).contains("기본 찌") and not String(notices[7]).contains(Styles.STYLES.amazon_blackwater.tip),
-		"a shop-bait landing keeps the place's tip for later")
-	actor._managed_cast = false
-	actor.rig = Rigs.DEFAULT
-	actor._bite_bait("worm")
-	actor._tell_landing()
-	_check(notices.size() == 9 and String(notices[8]).begins_with(Spots.SPOTS.deep.title) and String(notices[8]).contains(Styles.STYLES.amazon_blackwater.tip),
-		"the next plain landing there gets the tip")
-	actor._spot_place = "sanbit_reservoir"
-	actor.spot_conditions = {"spot": "deep"}
-	actor._tell_landing()
-	_check(notices.size() == 10 and notices[9] == "%s. %s" % [Spots.SPOTS.deep.title, Styles.STYLES.sanbit_reservoir.tip],
-		"a place whose way is not fished tells its water and tip")
+	# What the lodge lists: the way of the place, then the waters where
+	# something bites at this hour, each in one row with what bites there.
+	for place in Styles.STYLES:
+		var style: Dictionary = Styles.STYLES[place]
+		for time in Styles.PERIODS:
+			var listed: Array = Styles.rows(place, time)
+			_check(listed[0] == {"title": style.title, "text": style.tip}, "%s at %s starts with its way" % [place, time])
+			for rule in style.rules:
+				for spot in rule.spots:
+					var about: Array = listed.filter(func(row): return Spots.SPOTS[spot].title in String(row.title).split("·"))
+					# Another rule may say the same words for the same water.
+					var said: bool = style.rules.any(func(other): return other.hint == rule.hint and spot in other.spots and (not other.has("times") or time in other.times))
+					_check(about.size() <= 1, "%s lists %s once" % [place, spot])
+					_check((not about.is_empty() and String(about[0].text).contains(rule.hint)) == said, "%s at %s: %s in %s" % [place, time, rule.hint, spot])
+	_check(Styles.rows("nowhere", "day").is_empty(), "a place without a way lists nothing")
+	_check(notices.is_empty(), "nothing of it is told on the water: %s" % str(notices))
 
 	actor.free()
 	print("STYLES_TRIAL: %d checks, %d failures" % [checks, failures])

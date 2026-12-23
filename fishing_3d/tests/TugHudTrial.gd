@@ -7,14 +7,14 @@ extends SceneTree
 ## What the play screen draws at a bite and in the fight, with the tug fight
 ## (Angling.tug_mode) on and off, during the first lesson and after it. Each
 ## bite is struck by a real left click on the lake. Read from Hud.drawn (the
-## ring, arrow, check mark, lesson cards, mouse and words), the conditions
-## pill, the lesson line and the tug gauge (TugGauge):
-##   tug    no ring, arrow, check or cards at the bite or in the fight, in the
-##          lesson too; the fight shows the bottom gauge with its two named
-##          limit mark (줄), and no conditions pill; the lesson line
-##          gives the keys only during the lesson.
-##   plain  as before the tug fight existed: the ring, cards, mouse and words
-##          only during the lesson, the pill stays, and no tug gauge.
+## ring, the mouse in it, arrow and check mark), the conditions pill, the
+## lesson cue and the tug gauge (TugGauge):
+##   tug    no ring, arrow or check at the bite or in the fight, in the lesson
+##          too; the fight shows the bottom gauge with its named limit mark
+##          (줄), and no conditions pill; the cue gives the one button only
+##          during the lesson.
+##   plain  the ring only during the lesson, bare round the float at the bite
+##          and with the move in it in the fight; the pill stays, no tug gauge.
 ## Saves go to a temporary folder that the test removes.
 
 const LAKE := preload("res://Lake.tscn")
@@ -76,7 +76,7 @@ func _stage(tug: bool, teach: bool) -> bool:
 	lake.f.bob = lake.f.target
 	await _frames(6)
 	var bite: Dictionary = lake.hud.drawn.duplicate()
-	var bite_line: String = lake.lesson.text if lake.lesson.visible else ""
+	var bite_line: String = lake.lesson.words()
 	check(bite.get("phase", "") == "bite", label + ": the HUD drew the bite")
 	_button(true)
 	await _frames(2)
@@ -89,7 +89,7 @@ func _stage(tug: bool, teach: bool) -> bool:
 	check((lake.f.tug != null) == tug, label + ": the tug fight runs only in tug mode")
 	await _frames(8)
 	var fight: Dictionary = lake.hud.drawn.duplicate()
-	var fight_line: String = lake.lesson.text if lake.lesson.visible else ""
+	var fight_line: String = lake.lesson.words()
 	var pill: bool = lake.hud.conditions_label.visible
 	var gauge: Node = lake.f._tug_gauge
 	var gauge_on: bool = gauge != null and gauge.panel.visible
@@ -98,9 +98,9 @@ func _stage(tug: bool, teach: bool) -> bool:
 	check(bool(bite.get("lesson", false)) == teach and bool(fight.get("lesson", false)) == teach,
 		label + ": the HUD knows whether the lesson runs")
 	check((not bite_line.is_empty()) == teach and (not fight_line.is_empty()) == teach,
-		label + ": a lesson line only while the lesson runs")
+		label + ": a lesson cue only while the lesson runs")
 	if tug:
-		for key in ["ring", "ring_mouse", "words", "cards", "arrow", "check"]:
+		for key in ["ring", "ring_mouse", "arrow", "check"]:
 			check(not bool(bite.get(key, true)), "%s: no %s at the bite" % [label, key])
 			check(not bool(fight.get(key, true)), "%s: no %s in the fight" % [label, key])
 		check(bool(bite.get("tug", false)) and bool(fight.get("tug", false)), label + ": the HUD left the tug's bite and fight out")
@@ -112,14 +112,12 @@ func _stage(tug: bool, teach: bool) -> bool:
 			label + ": the gauge names where the line gives, and no hook limit (%s)" % [marks])
 		check(marks.has(near) and float(marks[near][0]) > 0.0, label + ": the nearer limit (%s) is marked on the bar" % near)
 		if teach:
-			check(fight_line.contains("휠") and fight_line.length() <= 64,
-				label + ": the lesson line gives the keys, shortly (%d letters)" % fight_line.length())
+			check(fight_line.contains("감기") and fight_line.contains("놓기") and fight_line.length() <= 18,
+				label + ": the cue says to wind and to let go, shortly (%d letters)" % fight_line.length())
 	else:
 		check(bool(bite.get("ring", not teach)) == teach and bool(fight.get("ring", not teach)) == teach, label + ": the ring only in the lesson")
-		for key in ["ring_mouse", "words", "cards"]:
-			check(bool(bite.get(key, not teach)) == teach, "%s: %s at the bite only in the lesson" % [label, key])
-		for key in ["ring_mouse", "cards"]:
-			check(bool(fight.get(key, not teach)) == teach, "%s: %s in the fight only in the lesson" % [label, key])
+		check(not bool(bite.get("ring_mouse", true)), label + ": nothing but the ring at the bite")
+		check(bool(fight.get("ring_mouse", not teach)) == teach, label + ": the move in the ring only in the lesson")
 		check(not bool(bite.get("tug", true)) and not bool(fight.get("tug", true)), label + ": nothing left out")
 		check(not gauge_on, label + ": no tug gauge")
 		check(pill, label + ": the conditions pill stays in the fight")
@@ -128,9 +126,9 @@ func _stage(tug: bool, teach: bool) -> bool:
 	check(lake.f.phase == "idle" and lake.hud.conditions_label.visible, label + ": the pill is back after the fight")
 	check(gauge == null or not gauge.panel.visible, label + ": the tug gauge goes with the fight")
 	var ok := failures == before
-	print("TUG_HUD %s bite: ring=%d mouse=%d words=%d cards=%d | fight: ring=%d arrow=%d check=%d cards=%d mouse=%d gauge=%d marks=%s pill=%d lesson_line=%d | %s" % [
-		label, _flag(bite, "ring"), _flag(bite, "ring_mouse"), _flag(bite, "words"), _flag(bite, "cards"),
-		_flag(fight, "ring"), _flag(fight, "arrow"), _flag(fight, "check"), _flag(fight, "cards"), _flag(fight, "ring_mouse"),
+	print("TUG_HUD %s bite: ring=%d mouse=%d | fight: ring=%d arrow=%d check=%d mouse=%d gauge=%d marks=%s pill=%d lesson_line=%d | %s" % [
+		label, _flag(bite, "ring"), _flag(bite, "ring_mouse"),
+		_flag(fight, "ring"), _flag(fight, "arrow"), _flag(fight, "check"), _flag(fight, "ring_mouse"),
 		int(gauge_on), "/".join(PackedStringArray(marks.keys())) if not marks.is_empty() else "-", int(pill), int(not fight_line.is_empty()),
 		"OK" if ok else "FAILED"])
 	return ok
