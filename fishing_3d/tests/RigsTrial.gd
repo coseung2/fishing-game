@@ -85,7 +85,7 @@ func _run() -> void:
 	actor.set_rig("float_deep")
 	var deep: Array = actor._species_pool("worm")
 	_check(_share(deep, 8) > _share(plain, 8), "deep float favours the mid-water bluegill")
-	_check(notices.size() == 3 and str(notices[-1]).begins_with("채비: "), "each rig change tells the player")
+	_check(notices.is_empty(), "a change of rig says nothing on the water: %s" % str(notices))
 
 	# Lure: replaces a free bait, never a bait the shop handed out.
 	actor.set_rig("lure")

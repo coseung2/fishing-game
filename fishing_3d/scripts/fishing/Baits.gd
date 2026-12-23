@@ -29,6 +29,8 @@ const TOLD := {"worm": "지렁이 미끼: 무엇이든 무난하게 물어요",
 const CHUM := {"paste": 1.8, "corn": 1.3}
 
 const SELDOM := .005
+## Where bait is told apart without schools laid out: worm and shrimp only.
+const TOLD_AT := ["tidal_flat"]
 ## From this share on, a bait counts as one the kind likes (the fish book).
 const LIKED := .5
 ## worm, shrimp, paste, maggot, corn, small live fish. By how each is usually
@@ -68,6 +70,26 @@ const TASTE := {
 	"pseudogobio_esocinus": [1, .1, .1, .8, 0, 0],
 	"tridentiger_brevispinis": [1, .5, 0, .4, 0, .05],
 	"sarcocheilichthys_variegatus_wakiyae": [1, .3, .05, .5, 0, 0],
+	# The creek of the flat: gobies are fished with lugworm above all, while
+	# mullet and skippers, which graze the mud, take any bait seldom.
+	"munjeolmangduk": [1, .3, 0, 0, 0, .2],
+	"pulmangduk": [1, .35, 0, 0, 0, .3],
+	"nalmangduk": [1, .3, 0, 0, 0, 0],
+	"kkukjeogu": [1, .4, 0, 0, 0, .2],
+	"sungeo": [.6, .2, .4, .1, 0, 0],
+	"gasungeo": [.6, .2, .4, .1, 0, 0],
+	"jjangttungeo": [.3, .05, 0, 0, 0, 0],
+	"malttukmangdungeo": [.4, .15, 0, 0, 0, 0],
+	"hwangbok": [.6, 1, 0, 0, 0, .4],
+	"baemjangeo": [1, .5, 0, 0, 0, .8],
+	"keungasigogi": [1, .2, 0, .6, 0, 0],
+	"gamseongdom": [1, 1, 0, 0, .6, .1],
+	"hakgongchi": [.6, 1, 0, .2, 0, 0],
+	"hwangeo": [1, .4, .5, .6, .2, .1],
+	"euneo": [.3, .05, 0, .3, 0, 0],
+	"baendaengi": [.6, 1, 0, .1, 0, 0],
+	"jeoneo": [.5, .8, .2, .1, 0, 0],
+	"ungeo": [.5, 1, 0, .1, 0, .2],
 }
 
 

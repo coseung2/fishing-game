@@ -39,6 +39,10 @@ var splash=AudioStreamPlayer3D.new()
 ## The result card's bell: CatchChime.FIRST, CatchChime.RECORD or nothing.
 var chime=AudioStreamPlayer.new()
 var catch_news:=StringName()
+## A finished request has its own bell, so the two can ring together.
+var request_bell=AudioStreamPlayer.new()
+## The bell at the lodge's door, where the place has one.
+var door_chime: DoorChime
 ## Bells made once per kind, so a result card never builds one while it opens.
 var _chime_clips:={}
 var audible=false
@@ -58,15 +62,14 @@ var ui=CanvasLayer.new()
 const FishingPointer=preload('res://scripts/input/FishingPointer.gd')
 var pointer=FishingPointer.new()
 var pointer_help: Label
-## The first fishing lesson's line, shown on the play screen until a first fish.
-var lesson: Label
+## The first fishing lesson's cue, shown on the play screen until a first fish.
+var lesson=preload('res://ui/LessonCue.gd').new()
 ## True once a fish has been landed in this visit, before any record is kept.
 var _landed_once:=false
 var bail_control := Button.new()
 var _bail_contacts: Dictionary[Vector3i,bool] = {}
 var _closed_tap:=false
 var _bail_compact:=false
-var _bail_key: Control
 var _pointer_help_until := 0
 var _pointer_touch := false
 var _tap_to_strike=false
@@ -105,6 +108,7 @@ const Weathers=preload('res://scripts/fishing/Weathers.gd')
 const Tides=preload('res://scripts/fishing/Tides.gd')
 const Kit=preload('res://ui/Kit.gd')
 const CatchChime=preload('res://scripts/audio/CatchChime.gd')
+const DoorChime=preload('res://scripts/audio/DoorChime.gd')
 const Soundscape=preload('res://scripts/audio/Soundscape.gd')
 const TackleSounds=preload('res://scripts/audio/TackleSounds.gd')
 ## The rod's swish and the line's snap, and apart from them the reel's ratchet
@@ -112,6 +116,8 @@ const TackleSounds=preload('res://scripts/audio/TackleSounds.gd')
 var tackle_audio=AudioStreamPlayer.new()
 var spool_audio=AudioStreamPlayer.new()
 var creak_audio=AudioStreamPlayer.new()
+## Something done well (Technique.praised), over the strike that earned it.
+var well_audio=AudioStreamPlayer.new()
 var spool=TackleSounds.new()
 ## The reel's own click as it locks and unlocks (V).
 const LOCK_CLICK=preload('res://assets/audio/reel_lock.ogg')
@@ -124,12 +130,6 @@ var _tackle_clips:={}
 ## bites (f.bite_conditions) and run only while the play screen is up.
 var clock=GameClock.new()
 var weather=Weathers.new()
-const PERIOD_NEWS := {
-	'dawn':'새벽이에요. 포식어와 붕어, 잉어가 깨어나요',
-	'day':'해가 떴어요. 입질이 평소대로 돌아와요',
-	'dusk':'저녁이에요. 입질이 살아나는 시간이에요',
-	'night':'밤이 됐어요. 메기와 장어가 움직여요',
-}
 const ExtendedCollectionStore=preload('res://scripts/save/ExtendedCollectionStore.gd')
 const SizeClass=preload('res://scripts/data/SizeClass.gd')
 const SanbitCatchProfile=preload('res://scripts/data/SanbitCatchProfile.gd')
@@ -226,6 +226,7 @@ func _ready():
 	warmup.arrive()
 	f.landed.connect(landed)
 	f.notice.connect(_angling_notice)
+	f.request_done.connect(_ring_request)
 	f.struck.connect(_on_struck)
 	f.latched.connect(_bail_clicked)
 	audio.stream=preload('res://birds.mp3')
@@ -249,9 +250,13 @@ func _ready():
 	spool_audio.volume_db=-14
 	add_child(spool_audio)
 	add_child(creak_audio)
+	well_audio.volume_db=-13
+	add_child(well_audio)
 	add_child(audio)
 	chime.volume_db=-9
 	add_child(chime)
+	request_bell.volume_db=-11
+	add_child(request_bell)
 	add_child(ui)
 	ui.add_child(shade)
 	ui.add_child(hud)
@@ -265,15 +270,7 @@ func _ready():
 	status=label(20,.045,.055,1170,45)
 	pointer_help=label(18,.045,.12,1170,36)
 	pointer_help.add_theme_stylebox_override('normal',Kit.roomy('tin',Vector2(14,6)))
-	lesson=label(20,.5,.17,1040,40)
-	lesson.position.x-=520
-	lesson.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	lesson.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-	var lesson_box: StyleBox = Kit.skin('tin')
-	lesson.add_theme_stylebox_override('normal',lesson_box)
-	lesson.accessibility_name='처음 낚시 안내'
-	lesson.accessibility_live=DisplayServer.LIVE_POLITE
-	lesson.hide()
+	ui.add_child(lesson)
 	_setup_bail()
 	pointer.setup()
 	dot=label(27,.5,.5,35,40)
@@ -302,6 +299,10 @@ func _ready():
 	_load_collection()
 	# Named after this save, so each save keeps its own log.
 	f.catch_log=CatchLog.new(CatchLog.path_for(save_path))
+	if needs_lesson():
+		clock.start_outing(GameClock.FIRST_OUTING)
+		_sync_bite_conditions()
+	if is_instance_valid(door_chime): door_chime.called=not needs_lesson()
 	if _uses_ordinary_bait():
 		f.purse=Purse.new(Purse.path_for(save_path))
 		if f.purse.notice!='': _later_notices.append(f.purse.notice)
@@ -461,6 +462,10 @@ func chime_clip(kind: StringName) -> AudioStreamWAV:
 		_chime_clips[kind]=CatchChime.clip(kind)
 	return _chime_clips[kind]
 
+func _ring_request() -> void:
+	request_bell.stream=chime_clip(CatchChime.REQUEST)
+	if audible: request_bell.play()
+
 func _ring_catch_news(kind: StringName) -> void:
 	catch_news=kind
 	chime.stop()
@@ -583,31 +588,17 @@ var _midnights:=0
 ## and within it each day of the outing's clock.
 func _day_out() -> int:
 	return int(Time.get_unix_time_from_datetime_dict(Time.get_date_dict_from_system())/86400.0)*64+_midnights
-## The torch key has been told once this session.
-var _torch_told:=false
-## Runs the outing's clock and weather by one play frame. A new period or
-## weather waits for the rod to rest, like the other later notices.
+## Runs the outing's clock and weather by one play frame. Nothing is said of a
+## new hour, weather or tide: the sky, the shore's sounds and the line in the
+## corner (conditions_text) show them.
 func _tick_conditions(dt: float) -> void:
-	var before: String=clock.period()
-	var tide_before: String=tide_here()
 	var minute_before: float=clock.minute
 	var passed: float=clock.advance(dt)
 	if clock.minute<minute_before:
 		# Midnight: other fish are about.
 		_midnights+=1
 		if f.Schools.enabled(map_id): f.schools.turn(_day_out())
-	var changed: bool=weather.advance(passed)
-	var now: String=clock.period()
-	var tide_now: String=tide_here()
-	if now!=before:
-		_later_notices.append(PERIOD_NEWS[now])
-	if now=='night' and not p.torch.on and not _torch_told:
-		_torch_told=true
-		_later_notices.append('어두우면 F 키로 손전등을 켜요')
-	if tide_now!=tide_before and Tides.NEWS.has(tide_now):
-		_later_notices.append(Tides.NEWS[tide_now])
-	if changed:
-		_later_notices.append('날씨가 바뀌었어요: %s' % Weathers.word(weather.current))
+	weather.advance(passed)
 	_sync_bite_conditions()
 ## How bright the lights on the rods are by the hour (Chemlight).
 func chemlight() -> float:
@@ -625,6 +616,9 @@ func _sync_bite_conditions() -> void:
 	var tide:=tide_here()
 	if tide.is_empty(): f.bite_conditions.erase('tide')
 	else: f.bite_conditions['tide']=tide
+	var run:=Tides.run_at(map_id,clock.minute)
+	if run.is_empty(): f.bite_conditions.erase('run')
+	else: f.bite_conditions['run']=run
 ## How the hour and the weather move the birds, wind and shore beds, in dB.
 ## The world's sound follows the clock, not the cast in the water. The offsets
 ## are worked out again only when the part of the day or the weather changes,
@@ -645,7 +639,7 @@ func sound_bias() -> Dictionary:
 ## The hour, the part of the day and the weather, as the HUD shows them.
 ## While a cast is out, the part of the day and the weather are the ones the
 ## cast was thrown in, so the line agrees with what can bite; the clock still
-## runs, and the news of a new period waits for the rod to rest.
+## runs.
 func conditions_text() -> String:
 	var period_id: String=clock.period()
 	var weather_id: String=weather.current
@@ -657,29 +651,17 @@ func conditions_text() -> String:
 	var said: String='%s  %s  %s' % [clock.text(),GameClock.WORDS.get(period_id,GameClock.WORDS[clock.period()]),Weathers.word(weather_id)]
 	return said if Tides.word(tide_id).is_empty() else '%s  %s' % [said,Tides.word(tide_id)]
 ## Steps the outing's part of the day on the title or pause screen and sets
-## the clock to that period's outing hour. News of a period that the step
-## skipped past is dropped, since the picker already says where the day is.
-## Refused while a cast is out, so the clock never leaves the period the cast
-## bites in; the picker says to reel in first.
+## the clock to that period's outing hour. Refused while a cast is out, so the
+## clock never leaves the period the cast bites in; the picker says to reel in
+## first.
 func choose_outing(step: int) -> bool:
 	if f.phase!='idle':
 		picker.refresh()
 		return false
 	clock.start_outing(GameClock.period_after(clock.period(),step))
-	_drop_notices(PERIOD_NEWS.values()+Tides.NEWS.values())
 	_sync_bite_conditions()
 	picker.refresh()
 	return true
-## Takes the given lines out of the news that waits for the rod to rest, and
-## off the screen if one of them is showing (the pause screen stops its clock).
-func _drop_notices(stale: Array) -> void:
-	var kept: Array[String]=[]
-	for line in _later_notices:
-		if not stale.has(line): kept.append(line)
-	_later_notices=kept
-	# The first arrival comes before the message label exists.
-	if message!=null and expire>0.0 and stale.has(message.text):
-		expire=0.0
 func _angling_notice(text: String) -> void:
 	if screen in ['lift','release','result']:
 		_later_notices.append(text)
@@ -970,8 +952,6 @@ func _setup_bail() -> void:
 	bail_control.icon=Kit.icon('reel')
 	bail_control.expand_icon=true
 	bail_control.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	_bail_key=chrome.keycap('V',14)
-	ui.add_child(_bail_key)
 	bail_control.pressed.connect(_toggle_bail)
 	get_viewport().size_changed.connect(_layout_bail)
 	_layout_bail()
@@ -999,16 +979,12 @@ func _layout_bail() -> void:
 
 ## The reel's white symbol, always in sight: solid while it is locked and
 ## winds, see-through while it is unlocked and the line runs out. (An angler
-## calls the part the bail.) The key is shown only by the first lesson.
+## calls the part the bail.) Its key is on the first lesson's cue.
 const REEL_UNLOCKED:=.5
 func _refresh_bail() -> void:
 	bail_control.visible=screen=='play' and camp.hand>=0
-	_bail_key.visible=bail_control.visible and not _pointer_touch and needs_lesson()
 	if not bail_control.visible: return
 	bail_control.modulate.a=REEL_UNLOCKED if f.bail_open else 1.0
-	if _bail_key.visible:
-		var under:=bail_control.get_rect()
-		_bail_key.position=Vector2(under.position.x-_bail_key.size.x-4,under.get_center().y-_bail_key.size.y*.5)
 	var said:='릴 풀림, 누르면 잠가요' if f.bail_open else '릴 잠김, 누르면 풀어요'
 	if bail_control.accessibility_name!=said: bail_control.accessibility_name=said
 
@@ -1082,11 +1058,12 @@ func _show_pointer_help(capture_unavailable: bool = false) -> void:
 	elif capture_unavailable:
 		pointer_help.text='고정되지 않았어요. 끌어서 시점을 바꾸세요.'
 	else:
-		pointer_help.text='끌어서 시점 이동 / 릴을 풀고 가만히 눌렀다 떼면 던지기'
+		# The first lesson's cue says how to cast; one help at a time.
+		pointer_help.text='' if needs_lesson() else '끌어서 시점 이동 / 릴을 풀고 가만히 눌렀다 떼면 던지기'
 	_refresh_pointer_ui()
 
 func _refresh_pointer_ui() -> void:
-	pointer_help.visible=screen=='play' and (pointer.mode=='pending' or (
+	pointer_help.visible=screen=='play' and pointer_help.text!='' and (pointer.mode=='pending' or (
 		pointer.mode=='drag' and f.phase=='idle' and Time.get_ticks_msec()<_pointer_help_until))
 
 ## True until the player has a first fish: none landed in this visit, none
@@ -1096,25 +1073,26 @@ func needs_lesson() -> bool:
 	if not records.is_empty() or not ext_records.is_empty(): return false
 	return f.catch_log==null or f.catch_log.species().is_empty()
 
-## The first lesson's line for this moment, or '' when there is none.
-func lesson_text() -> String:
-	if screen!='play' or not needs_lesson(): return ''
+## The first lesson's cue for this moment (FirstLesson), or [] for none.
+func lesson_cue() -> Array:
+	if screen!='play' or not needs_lesson() or f.in_hand(): return []
 	if f.phase=='land':
-		return FirstLesson.PREFIX % [5,5]+('물가로 다가가 물고기를 물 앞에 두세요' if not f.in_reach else '물고기가 멀어졌어요. 왼쪽 버튼으로 당겨 와요' if f.gap>f.WITHIN else '무거운 놈이에요. 잠잠할 때 Space로 뜰채를 대요' if f.needs_net() else '오른쪽 버튼을 누르고 있어 들어 올려요')
-	if f.native_fight(): return '좌클릭 감기 · 우클릭 들기 · Shift 고속 · [ ] 속도 · 휠 드래그'
-	return FirstLesson.line(f.phase,f.bail_open,_pointer_touch,f.rig=='lure',f.story!=null and f.story.style==f.FloatBite.LIFT)
+		if not f.in_reach: return [['W','A','S','D'],'물가로 다가가기']
+		if f.gap>f.WITHIN: return [['icon:mouse_left'],'당겨 오기']
+		return [['Space'],'잠잠할 때 뜰채'] if f.needs_net() else [['icon:mouse_right'],'누르고 있어 들어 올리기']
+	if f.phase=='idle' and camp.hand<0: return [['1','2','3'],'낚싯대 들기']
+	# Too far back for a cast.
+	if f.phase=='idle' and w.shore(p.position.x,p.position.z)>6: return [['R'],'물가로 돌아가기']
+	return FirstLesson.cue(f.phase,f.bail_open,_pointer_touch,f.casts_lure(),f.story!=null and f.story.style==f.FloatBite.LIFT,strike_words())
 
 func _refresh_lesson() -> void:
-	var said:=lesson_text()
-	if lesson.text!=said: lesson.text=said
-	lesson.visible=said!=''
+	lesson.say(lesson_cue())
 
-func bite_pointer_hint() -> String:
-	if _tap_to_strike and pointer.down and not pointer.dragging:
-		return '지금 떼서 챔질'
-	if pointer.mode!='locked' or _pointer_touch:
-		return '톡 눌러 떼고 다시 눌러 감기'
-	return '지금 눌러 감기'
+## How this pointer strikes: a free one also drags the view, so it strikes as it
+## lets go.
+func strike_words() -> String:
+	if _tap_to_strike and pointer.down and not pointer.dragging: return '떼면 챔질'
+	return '톡 눌러 챔질' if pointer.mode!='locked' or _pointer_touch else '챔질'
 
 func _poll_pointer():
 	var before=pointer.mode
@@ -1337,6 +1315,8 @@ func _station_page(tab: StringName) -> Array:
 			for entry in ranked.slice(0,5):
 				var share: float=entry[0]/maxf(total,.001)
 				rows.append({'title':str(f.catalog[entry[1]].name),'text':'지금 가장 잘 물어요' if entry==ranked[0] else ('자주 물어요' if share>=.12 else '가끔 물어요')})
+			# How this place is fished and where; the others tell theirs on their cards (MapPicker).
+			rows.append_array(f.Styles.rows(map_id,clock.period(),tide_here()))
 		&"requests":
 			if f.catch_log==null: rows.append({'title':'의뢰','text':LOG_UNAVAILABLE})
 			else:
@@ -1534,7 +1514,7 @@ func _input(e):
 				_reset_hand()
 				if camp.hand<0: camp.gather()
 				elif f.phase in ['wait','bite'] and f.spin==null: f.reel_up()
-				elif f.phase!='retrieve': f.cancel('채비 회수')
+				elif f.phase!='retrieve': f.cancel()
 			KEY_I: menu('bag')
 			KEY_J: menu('book')
 			KEY_O: open_log()
@@ -1545,9 +1525,11 @@ func _input(e):
 				f.cancel()
 				camp.stand_up()
 				_stand(w.reset_point())
-			KEY_G: w.sun.shadow_enabled=not w.sun.shadow_enabled
+			KEY_G:
+				# For development, as K is: the weather is a bite condition.
+				if OS.is_debug_build(): w.sun.shadow_enabled=not w.sun.shadow_enabled
 			KEY_K:
-				if _try_sanbit_weather(e):
+				if OS.is_debug_build() and _try_sanbit_weather(e):
 					get_viewport().set_input_as_handled()
 				return
 			KEY_E:
@@ -1669,6 +1651,7 @@ func _physics_process(dt):
 	_tackle_sounds(last)
 	_tend_ground_cue(dt)
 	_tend_schools(dt)
+	_tend_door_chime(dt)
 	w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
 	w.hear(clock.period(),weather.current,gear.tip.global_position if f.phase in ['idle','wait','bite'] and not f.held else Vector3.INF)
 	if audible:
@@ -1829,12 +1812,15 @@ func _tackle_sounds(last:String) -> void:
 			ring_time=0.0
 		else: kind=TackleSounds.TAP if f.felt==&'tap' else TackleSounds.TAKE
 		f.felt=StringName()
+	if f.tech.praised:
+		f.tech.praised=false
+		_play_tackle(TackleSounds.WELL)
 	_play_tackle(kind)
 
 func _play_tackle(kind:StringName) -> void:
 	if kind==StringName(): return
 	tackle_news=kind
-	var player:AudioStreamPlayer=spool_audio if kind in [TackleSounds.REEL,TackleSounds.DRAG] else tackle_audio
+	var player:AudioStreamPlayer=spool_audio if kind in [TackleSounds.REEL,TackleSounds.DRAG] else well_audio if kind==TackleSounds.WELL else tackle_audio
 	player.stream=tackle_clip(kind)
 	if player==spool_audio: player.volume_db=-14
 	if audible:
@@ -1893,10 +1879,13 @@ func set_audio(enabled):
 	if not audible:
 		splash.stop()
 		chime.stop()
+		request_bell.stop()
 		tackle_audio.stop()
 		spool_audio.stop()
+		well_audio.stop()
 		latch_audio.stop()
 	w.set_audible(enabled)
+	if is_instance_valid(door_chime): door_chime.hush(enabled)
 
 # --- Places -------------------------------------------------------------------
 
@@ -1979,16 +1968,32 @@ func _arrive() -> void:
 	f.schools.forget(f._bite_traits)
 	if f.Schools.enabled(map_id):
 		f.schools.settle(w,f.catalog,f.species_weights,_day_out())
-	# News of the tide belongs to the water it was heard at.
-	_drop_notices(Tides.NEWS.values())
 	_sync_bite_conditions()
 	_ambience=w.ambience()
 	_apply_beds()
 	w.set_audible(audible)
+	_hang_door_chime()
 	ring_at=Vector3.ZERO
 	ring_time=10.0
 	f.ground.clear()
 	_ground_cue=_ground_rng.randf_range(6.0,14.0)
+
+## The wind bell over the lodge's door goes with the place it hangs in.
+func _hang_door_chime() -> void:
+	door_chime=null
+	if not w.has_shop(): return
+	door_chime=DoorChime.new()
+	w.add_child(door_chime)
+	door_chime.position=w.DOOR+Vector3(-.35,.75,.5)
+	door_chime.hush(audible)
+	# An angler with fish behind them has found the door already.
+	door_chime.called=not needs_lesson()
+
+func _tend_door_chime(dt: float) -> void:
+	if not is_instance_valid(door_chime): return
+	door_chime.tick(dt)
+	# The first fish is put away and the rod rests: time to call.
+	if not door_chime.called and f.phase=='idle' and not needs_lesson(): door_chime.call_out()
 
 ## Each place may bring its own looping beds for the three ambience layers.
 ## No place swaps the wind bed yet: all keep the shared recording, which the

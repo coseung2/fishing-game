@@ -104,7 +104,7 @@ func _run() -> void:
 					_check(str(request.field) in CatchLog.FIELDS, "%s names a logged condition" % id)
 		if not request.has("place"):
 			var where := Requests.hint(catalog, request)
-			_check(not where.is_empty() and where.split(", ").size() <= Requests.HINT_PLACES, "%s says where its fish bites: %s" % [id, where])
+			_check(not where.is_empty() and (where.split(", ").size() <= Requests.HINT_PLACES or (request.get("field", "") == "tide" and where.ends_with("출조"))), "%s says where its fish bites: %s" % [id, where])
 		if request.has("size"):
 			_check(SizeClass.KEYS.find(str(request.size)) >= SizeClass.KEYS.find(Requests.MIN_SIZE_KEY) and Requests.size_cm(catalog, request) > 0.0, "%s names a size the fish reaches" % id)
 
@@ -118,7 +118,7 @@ func _run() -> void:
 	var empty_lines := Requests.lines(book, catalog)
 	_check(empty_lines.size() == Requests.LIST.size() and empty_lines[1] == "물고기 5종 낚기 (0/5종)", "an empty log lists every request: %s" % str(empty_lines))
 	_check(empty_lines[0] == "붕어 한 마리 낚기 (후지산 호숫가, 솔개 강굽이)", "a request not done says where its fish bites best: %s" % empty_lines[0])
-	_check(Requests.hint(catalog, Requests.find("goby_flood")) == "노을 갯골 새벽, 저녁 출조", "a tide request names the outings that start on its tide: %s" % Requests.hint(catalog, Requests.find("goby_flood")))
+	_check(Requests.hint(catalog, Requests.find("goby_flood")) == "노을 갯골 낮, 저녁, 밤 출조", "a tide request names the outings that start on its tide: %s" % Requests.hint(catalog, Requests.find("goby_flood")))
 	_check(Requests.hint(catalog, {"species": "mid_latitude_catfish"}) == "카심부 여울, 솔개 강굽이", "a hint names the likeliest places first: %s" % Requests.hint(catalog, {"species": "mid_latitude_catfish"}))
 	# At night the catfish wakes and most reservoir fish don't, so the
 	# reservoir comes into the first two, a close call (0.0709 to the bend's
