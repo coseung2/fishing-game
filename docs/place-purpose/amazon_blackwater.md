@@ -1,6 +1,6 @@
 # 아마존 네그루강 (`amazon_blackwater`): 존재 이유
 
-- 상태(2026-12-23): **제안 문서다.** 코드는 바꾸지 않았다. 기준은 `main`(c99cbac)이고, 경로는 모두 `fishing_3d/` 아래다.
+- 상태(2026-12-23): **제안 문서다.** 코드는 바꾸지 않았다. 기준은 `main`(12afc82, #256 머지 뒤)이고, 경로는 모두 `fishing_3d/` 아래다.
 - 로컬 초안의 까닭: **"채비를 끊는 피라냐와 숲으로 파고드는 대물."**
 - 표시: **확인**(출처를 직접 열어 봄), **계산**(코드·출처 숫자로 셈), **제안**(근거 위에 정한 게임 숫자), **불확실**(근거를 찾지 못함).
 
@@ -20,9 +20,9 @@
 | 실제 | 지금 코드 | 맞는가 |
 |---|---|---|
 | 잠긴 나무 | `maps/AmazonBlackwater.gd:94` `_trunks`(최대 70그루, `:423`, `:438`), 강가에서 2~12 m(`:180-181`). 던지기 막기만 함(`:84-89`) | 그림·목록은 있음. **싸움에는 안 씀** |
-| 목줄이 닳고 끊김 | `Angling.gd:1107-1121` `_fray`, `scripts/fishing/CatchPressure.gd:47-64`, 끊기면 "목줄이 끊어졌어요"(`Angling.gd:123`), 장력 막대 끝이 줄어듦(`Hud.gd:268-291`) | 있음. **그러나 `Schools.enabled` 인 곳(산빛)에서만**(`CatchPressure.gd:51`, `Angling.gd:1104-1105`), 루어는 빠짐 |
+| 목줄이 닳고 끊김 | `Angling.gd:1110-1124` `_fray`, `scripts/fishing/CatchPressure.gd:47-64`, 끊기면 "목줄이 끊어졌어요"(`Angling.gd:125`), 장력 막대 끝이 줄어듦(`Hud.gd:268-291`) | 있음. **그러나 `Schools.enabled` 인 곳(산빛)에서만**(`CatchPressure.gd:51`, `Angling.gd:1107-1108`), 루어는 빠짐 |
 | 이빨 | 없음. 목줄은 무게로만 닳음(`CatchPressure.gd:52-54`) | **없음** |
-| 철사 목줄 | 없음. 목줄은 바늘과 한 묶음(`ui/ShopShelf.gd:3`, `scripts/fishing/Hooks.gd:13-15`) | **없음** |
+| 철사 목줄 | 없음. 목줄은 바늘과 한 묶음(`ui/ShopShelf.gd:3`, `scripts/fishing/Hooks.gd:43-47` 크기마다 묶인 목줄 LEADER) | **없음** |
 | 피라냐가 흔함 | `maps/MapCatalog.gd:29` NEGRO: 레드피라냐 17.1% + 블랙피라냐 8.6% = 25.7%(**계산**) | 맞음 |
 | 대물 | 피코크배스 기준 45 cm, 대물·트로피는 `scripts/data/SizeClass.gd:8`, `:11`(대물 19%, 트로피 5%) | 맞음 |
 | 규칙 | `scripts/fishing/Styles.gd:83-97` 셋(바닥 레드테일·타이거 2.0, 수면 가장자리 아로와나 1.8, 중층 가장자리 피코크 1.8) | 자리 규칙만 있음 |
@@ -32,12 +32,12 @@
 
 | 시스템 | 파일:줄 | 지금 하는 일 | 쓰는 법 |
 |---|---|---|---|
-| 목줄 닳기 | `scripts/fishing/CatchPressure.gd:47-64`, `Angling.gd:1107-1121` | 산빛에서 무거운 고기가 목줄을 닳게 함 | 켜는 조건에 `amazon_blackwater` 를, 닳는 까닭에 "이빨" 을 더함 |
-| 끊김 안내·소리 | `Angling.gd:123` TUG_LOST, `Lake.gd:1810-1811` SNAP | | 그대로. 나무 걸림은 새 문구 |
+| 목줄 닳기 | `scripts/fishing/CatchPressure.gd:47-64`, `Angling.gd:1110-1124` | 산빛에서 무거운 고기가 목줄을 닳게 함 | 켜는 조건에 `amazon_blackwater` 를, 닳는 까닭에 "이빨" 을 더함 |
+| 끊김 안내·소리 | `Angling.gd:125` TUG_LOST, `Lake.gd:1829-1830` SNAP | | 그대로. 나무 걸림은 새 문구 |
 | 장력 막대 | `Hud.gd:268-291` | 닳는 목줄이 보임 | 그대로 |
 | 잠긴 나무 | `maps/AmazonBlackwater.gd:94` `_trunks` | 던지기 막기 | 걸린 자리에서 가장 가까운 나무까지 거리 |
 | 싸움 | `scripts/fishing/FightModel.gd:161-221` 좌우(`fish_side`)·깊이·돌진(`burst_timer`) | 세계 좌표 없음 | "은신처 시간" 은 좌표 없이 시간과 장력으로 |
-| 바늘·목줄 | `scripts/fishing/Hooks.gd:13-22`, `ui/ShopShelf.gd`, `ui/TackleBench.gd` | | 철사 목줄 한 가지 |
+| 바늘·목줄 | `scripts/fishing/Hooks.gd:13-22`(크기), `:43-47`(LEADER), `ui/ShopShelf.gd`, `ui/TackleBench.gd` | | 철사 목줄 한 가지 |
 | 큰 고기 | `scripts/data/SizeClass.gd:22` `of()` | | 대물·트로피만 나무로 감 |
 
 ## 5. 규칙과 숫자(제안)
