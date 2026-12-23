@@ -1,6 +1,8 @@
 extends Node
 signal landed(index:int,length:float)
 signal notice(text:String)
+## A request was finished by the fish just taken.
+signal request_done
 ## The hook is set: a bite has just become a fight, with this much line out.
 ## Emitted from click(), so it comes from input handling, not a physics tick.
 signal struck(distance:float)
@@ -605,6 +607,7 @@ func _log_catch(entry:Dictionary) -> void:
 	if not finished.is_empty():
 		if reward>0: finished+='  +%d점' % reward
 		notice.emit(finished)
+		request_done.emit()
 
 func cancel(msg=''):
 	save_wear()
@@ -1096,8 +1099,8 @@ func tick(dt,player,tip=null,world=null):
 				'caught':
 					_to_bank(player,world)
 					if phase=='land' and _spot_place in Groundbait.PLACES and _cast_rig!='lure': ground.landed(target)
-				'line_break': cancel('줄이 끊어졌습니다. 장력이 높아지면 버튼을 놓으세요')
-				'slack_lost': cancel('줄이 느슨해져 놓쳤습니다')
+				'line_break': cancel('줄이 끊어졌어요. 장력이 높아지면 버튼을 놓아요')
+				'slack_lost': cancel('줄이 느슨해져 놓쳤어요')
 	_tug_hud()
 
 ## The leader's strength against the first hook's, where hooks are told apart.
@@ -1253,8 +1256,9 @@ const LIFT_S:=.9
 const HAND_S:=.55
 const NET_S:=.62
 const NET_UP_S:=1.0
-## With the rod alone a heavy fish parts the leader in about this long (s).
-const SNAP_S:=1.3
+## With the rod alone a heavy fish parts the leader in about this long (s):
+## time to see the rod buckle, hear the line sing and let it back down.
+const SNAP_S:=3.0
 ## How far off the bank it can still be lifted or netted from (m).
 const WITHIN:=.35
 var bank_at:=Vector3.ZERO

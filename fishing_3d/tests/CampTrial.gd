@@ -51,6 +51,9 @@ func run() -> void:
 	g.save_path = save + ".json"
 	g.aquarium_save_path = save + "-tank.json"
 	root.add_child(g)
+	# A new angler sets out at dawn (FirstOutingTrial); this one at nine, among day fish.
+	g.clock.start_outing("day")
+	g._sync_bite_conditions()
 	await steps(3)
 	g.menu("play")
 	g.pointer.mode = "drag"

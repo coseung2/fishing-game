@@ -159,7 +159,7 @@ func photo():
 	var image=get_viewport().get_texture().get_image()
 	snap_name='Sanbit-%d-%d.png'%[int(game.pending.id),Time.get_ticks_msec()]
 	var path=OS.get_system_dir(OS.SYSTEM_DIR_PICTURES).path_join(snap_name)
-	note='사진 폴더에 저장했습니다' if image.save_png(path)==OK else '사진 저장 실패'
+	note='사진 폴더에 저장했어요' if image.save_png(path)==OK else '사진을 저장하지 못했어요'
 	busy=false
 	show()
 	queue_redraw()
