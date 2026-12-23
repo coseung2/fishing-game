@@ -1,0 +1,737 @@
+extends RefCounted
+## A ten-ton Korean charter fishing boat (낚시어선) in fibreglass: a flared hull
+## with a rubbed strake and a capped bulwark, a low stainless rail, a hollow
+## wheelhouse with panes one sees through, a roof crowded with radar, aerials,
+## a raft and the squid lamps, and the gear a working deck carries. One mesh
+## per finish (BoatSkin, BoatDeck, BoatGlass). Bow toward -z, the waterline at
+## y 0, all in metres; the deck, the beam and the wheelhouse stand where
+## maps/OpenSea.gd's floor and walls are.
+
+const Mesher := preload('res://assets/AquariumMeshes.gd')
+const Timber := preload('res://maps/photoreal/Timber.gd')
+
+const DECK := 1.05
+const STERN := 7.55
+const BOW := -8.3
+const HALF := 2.40
+const CORNER := .16
+## The bulwark's thickness, and the rail's height over it.
+const WALL := .11
+const RAIL := .30
+## The wheelhouse: half its width, its aft and fore ends, its height.
+const HOUSE_X := 1.45
+const HOUSE_AFT := 4.6
+const HOUSE_FORE := .8
+const HOUSE_H := 2.2
+
+var tools := {}
+var spec := {}
+
+
+## Everything one boat is made of, by finish: name -> mesh arrays. full: with
+## the gear of the deck one stands on; else what a boat shows from afar.
+static func shape(full := true, own := {}) -> Dictionary:
+	var one = new()
+	one.spec = own
+	one._hull(full)
+	one._house(full)
+	one._roof(full)
+	one._rails(full)
+	if full: one._deck_gear()
+	var out := {}
+	for name: String in one.tools:
+		var mesh := Mesher.finish(one.tools[name])
+		out[name] = mesh.surface_get_arrays(0)
+	return out
+
+
+## Hangs a boat's parts on `parent`. Only what is broad goes in the water's
+## mirror: a rail in a broken sea throws no picture.
+static func hang(parent: Node3D, parts: Dictionary, mats: Dictionary, own := {}) -> void:
+	for name: String in parts:
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts[name])
+		var o := MeshInstance3D.new()
+		o.name = name
+		o.mesh = mesh
+		o.material_override = own.get(name, mats.get(name))
+		if not name in ['hull', 'white', 'trim', 'glass']: o.layers = 2
+		if name in ['glass', 'bulb']: o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(o)
+
+
+## The finishes, by name.
+static func finishes(world) -> Dictionary:
+	var skin := func(hex: String, more := {}) -> ShaderMaterial:
+		var m := ShaderMaterial.new()
+		m.shader = load('res://maps/photoreal/BoatSkin.gdshader')
+		m.set_shader_parameter('paint', Color(hex))
+		m.set_shader_parameter('scuffs', load('res://assets/materials/boat_gelcoat_diff.webp'))
+		m.set_shader_parameter('scuff_relief', load('res://assets/materials/boat_gelcoat_nor.webp'))
+		m.set_shader_parameter('floor_y', DECK)
+		m.set_shader_parameter('mirror_level', 0.0)
+		for k in more: m.set_shader_parameter(k, more[k])
+		return m
+	var deck := ShaderMaterial.new()
+	deck.shader = load('res://maps/photoreal/BoatDeck.gdshader')
+	var grit: Dictionary = world.Fidelity.scan('concrete_wall_007')
+	if not grit.is_empty():
+		deck.set_shader_parameter('scan', grit.albedo)
+		deck.set_shader_parameter('scan_relief', grit.normal)
+	# Before the stern rail, at the door, and along both side decks.
+	deck.set_shader_parameter('worn', PackedVector4Array([Vector4(.5, 6.5, 1.1, .75), Vector4(.5, 5.1, .55, .6), Vector4(-1.86, 2.8, .22, 3.2), Vector4(1.86, 2.8, .22, 3.2)]))
+	var glass := ShaderMaterial.new()
+	glass.shader = load('res://maps/photoreal/BoatGlass.gdshader')
+	return {
+		'hull': skin.call('c6c7c0', {'hull': 1.0, 'runs': .75, 'rust': .30, 'dirt': .55, 'gloss': .30}),
+		'white': skin.call('c2c3bb', {'runs': 1.0, 'rust': .38, 'dirt': 1.0}),
+		'inner': skin.call('b9b6a8', {'runs': .1, 'rust': 0.0, 'dirt': .5}),
+		'trim': skin.call('2f5b8c', {'runs': .5, 'rust': .12, 'gloss': .38}),
+		'cap': skin.call('b9bab3', {'runs': .2, 'rust': .2, 'dirt': .8, 'gloss': .44}),
+		'deck': deck,
+		'steel': skin.call('a9aeb1', {'metal': .92, 'gloss': .22, 'runs': .1, 'rust': .32, 'dirt': .2}),
+		'alloy': skin.call('8d9294', {'metal': .75, 'gloss': .48, 'runs': .3, 'rust': .2}),
+		'rubber': skin.call('17181a', {'gloss': .82, 'runs': .35, 'rust': 0.0, 'dirt': .3}),
+		'plastic': skin.call('24272a', {'gloss': .5, 'runs': .3, 'rust': 0.0}),
+		'red': skin.call('a02a1e', {'gloss': .34, 'runs': .4, 'rust': .2}),
+		'orange': skin.call('c4561c', {'gloss': .5, 'runs': .4, 'rust': 0.0}),
+		'blue': skin.call('24578f', {'gloss': .36, 'runs': .35, 'rust': 0.0, 'dirt': .6}),
+		'pale': skin.call('dfe3e0', {'gloss': .40, 'runs': .35, 'rust': 0.0, 'dirt': .6}),
+		'rope': skin.call('b7b19a', {'rope': 1.0, 'runs': 0.0, 'rust': 0.0}),
+		'line': skin.call('3f6d58', {'rope': 1.0, 'runs': 0.0, 'rust': 0.0}),
+		'bulb': _bulb(),
+		'glass': glass,
+	}
+
+
+static func _bulb() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(.80, .86, .86, .17)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = .06
+	m.metallic_specular = .8
+	m.emission_enabled = true
+	m.emission = Color('dff0ff')
+	m.emission_energy_multiplier = 0.0
+	return m
+
+
+func to(name: String) -> SurfaceTool:
+	if not tools.has(name): tools[name] = Mesher.surface()
+	return tools[name]
+
+
+# --- The hull's lines ------------------------------------------------------------
+
+static func beam(t: float) -> float:
+	var s := clampf((t - .52) / .48, 0.0, 1.0)
+	return HALF * (1.0 - pow(s, 2.15)) * (1.0 - .04 * (1.0 - t))
+
+
+static func sheer(t: float) -> float:
+	return DECK + .72 + .92 * pow(smoothstep(.42, 1.08, t), 1.7)
+
+
+static func along(z: float) -> float:
+	return (STERN - z) / (STERN - BOW)
+
+
+## The starboard side at station t, v from the sheer (0) down to the keel (1).
+static func side(t: float, v: float) -> Vector3:
+	var f := smoothstep(.45, 1.0, t)
+	var b := beam(t)
+	var top := sheer(t)
+	var line := [Vector2(b, top), Vector2(b * (.985 - .13 * f), top - .46), Vector2(b * lerpf(.95, .50, f), .12), Vector2(b * lerpf(.90, .34, f), -.34), Vector2(b * lerpf(.46, .14, f), -.70), Vector2(0, -.84 + .22 * f)]
+	var s := clampf(v, 0.0, 1.0) * 5.0
+	var i := mini(int(s), 4)
+	var q: Vector2 = (line[i] as Vector2).cubic_interpolate(line[i + 1], line[maxi(i - 1, 0)], line[mini(i + 2, 5)], s - i)
+	return Vector3(q.x, q.y, lerpf(STERN, BOW, t) + .46 * f * f * f * (top - q.y))
+
+
+## Where the side is `down` metres below the sheer.
+static func girth(t: float, down: float) -> float:
+	var lo := 0.0
+	var hi := 1.0
+	for k in 14:
+		var mid := (lo + hi) * .5
+		if sheer(t) - side(t, mid).y < down: lo = mid
+		else: hi = mid
+	return lo
+
+
+## The stations round the hull from the stem down the port side (-x), across
+## the transom and up to the stem again: [side, t, corner's turn, across].
+static func stations(steps := 58) -> Array:
+	var out := []
+	var last := CORNER / (STERN - BOW)
+	for i in steps: out.append([-1.0, lerpf(1.0, last, i / float(steps - 1)), 0.0, 1.0])
+	for k in range(1, 7): out.append([-1.0, 0.0, k / 6.0 * PI * .5, 1.0])
+	for k in range(1, 12): out.append([-1.0 if k < 6 else 1.0, 0.0, PI * .5, absf(1.0 - k / 6.0)])
+	for k in range(6, 0, -1): out.append([1.0, 0.0, k / 6.0 * PI * .5, 1.0])
+	for i in range(steps - 1, -1, -1): out.append([1.0, lerpf(1.0, last, i / float(steps - 1)), 0.0, 1.0])
+	return out
+
+
+static func hull_point(st: Array, v: float) -> Vector3:
+	if st[2] <= 0.0:
+		var p := side(st[1], v)
+		return Vector3(p.x * st[0], p.y, p.z)
+	var base := side(0.0, v)
+	var cut := CORNER * base.x / maxf(beam(0.0), .01)
+	return Vector3((base.x - cut * (1.0 - cos(st[2]))) * st[0] * (1.0 if st[2] < PI * .5 - .001 else st[3]), base.y, STERN - CORNER + CORNER * sin(st[2]))
+
+
+## The sheer line as [point, outward way, t], set in from the edge by `inset`;
+## `low` takes it down the side, 1 being the deck.
+static func rim(inset: float, steps := 58, low := 0.0) -> Array:
+	var st := stations(steps)
+	var line := PackedVector3Array()
+	for s: Array in st: line.append(hull_point(s, girth(s[1], low * (sheer(s[1]) - DECK - .045)) if low > 0.0 else 0.0))
+	var out := []
+	for i in line.size():
+		var way := line[mini(i + 1, line.size() - 1)] - line[maxi(i - 1, 0)]
+		var n := Vector3(-way.z, 0, way.x).normalized()
+		if n.dot(line[i] - Vector3(0, line[i].y, clampf(line[i].z, -6.0, 5.0))) < 0.0: n = -n
+		var p := line[i] - n * inset
+		if p.x * float(st[i][0]) < 0.012 and st[i][1] > .5: p.x = 0.012 * float(st[i][0])
+		out.append([p, n, st[i][1]])
+	return out
+
+
+# --- Working the meshes ------------------------------------------------------------
+
+## A smooth sheet over rows of points, its faces toward `out` (p -> a way).
+## tints: a colour for every point, or empty.
+static func sheet(tool: SurfaceTool, rows: Array, out: Callable, tints := []) -> void:
+	var wide: int = rows[0].size()
+	var normals := []
+	for j in rows.size():
+		var line := PackedVector3Array()
+		for i in wide:
+			var a: Vector3 = rows[j][mini(i + 1, wide - 1)] - rows[j][maxi(i - 1, 0)]
+			var b: Vector3 = rows[mini(j + 1, rows.size() - 1)][i] - rows[maxi(j - 1, 0)][i]
+			var n := a.cross(b)
+			var want: Vector3 = out.call(rows[j][i])
+			n = n.normalized() if n.length_squared() > 1e-14 else want.normalized()
+			line.append(n if n.dot(want) >= 0.0 else -n)
+		normals.append(line)
+	for j in rows.size() - 1:
+		for i in wide - 1:
+			var c := [Vector2i(i, j), Vector2i(i + 1, j), Vector2i(i + 1, j + 1), Vector2i(i, j + 1)]
+			var a: Vector3 = rows[j][i]
+			var turn: Vector3 = (rows[j][i + 1] - a).cross(rows[j + 1][i + 1] - a) + (rows[j + 1][i + 1] - a).cross(rows[j + 1][i] - a)
+			var n: Vector3 = normals[j][i] + normals[j + 1][i + 1]
+			for k: int in ([0, 1, 2, 0, 2, 3] if turn.dot(n) < 0.0 else [0, 2, 1, 0, 3, 2]):
+				var at: Vector2i = c[k]
+				Mesher._vert(tool, rows[at.y][at.x], normals[at.y][at.x], Vector2(at.x * .1, at.y * .1), tints[at.y][at.x] if not tints.is_empty() else Color.WHITE)
+
+
+## A section swept along a line of [point, outward way, t]: section points are
+## (outward, up) metres, closed.
+static func sweep(tool: SurfaceTool, line: Array, section: PackedVector2Array) -> void:
+	var rows := []
+	var mids := []
+	for q: Array in line:
+		var ring := PackedVector3Array()
+		for k in section.size() + 1:
+			var s := section[k % section.size()]
+			ring.append(q[0] + q[1] * s.x + Vector3.UP * s.y)
+		rows.append(ring)
+		mids.append(q[0])
+	# Away from the section's own middle.
+	var normals := []
+	for j in rows.size(): normals.append([])
+	for j in rows.size() - 1:
+		for i in section.size():
+			var c := [Vector2i(i, j), Vector2i(i + 1, j), Vector2i(i + 1, j + 1), Vector2i(i, j + 1)]
+			var a: Vector3 = rows[j][i]
+			var n: Vector3 = (rows[j][i + 1] - a).cross(rows[j + 1][i] - a)
+			if n.length_squared() < 1e-16: continue
+			n = n.normalized()
+			var away: Vector3 = a - mids[j]
+			var flip := n.dot(away) < 0.0
+			for k: int in ([0, 1, 2, 0, 2, 3] if flip else [0, 2, 1, 0, 3, 2]):
+				var at: Vector2i = c[k]
+				var s := section[at.x % section.size()]
+				var q: Array = line[at.y]
+				Mesher._vert(tool, rows[at.y][at.x], (q[1] * s.x + Vector3.UP * s.y * 2.0).normalized(), Vector2(at.y * .1, at.x * .1))
+
+
+static func oval(half: Vector2, round_ := 14, square := 1.0) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for k in round_:
+		var a := TAU * (k + .5) / round_
+		var c := cos(a)
+		var s := sin(a)
+		out.append(Vector2(signf(c) * pow(absf(c), square) * half.x, signf(s) * pow(absf(s), square) * half.y))
+	return out
+
+
+static func quad(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, uv_from := Vector2.ZERO, uv_to := Vector2.ONE) -> void:
+	var at := [a, b, c, d]
+	var uv := [uv_from, Vector2(uv_to.x, uv_from.y), uv_to, Vector2(uv_from.x, uv_to.y)]
+	for k: int in ([0, 1, 2, 0, 2, 3] if (b - a).cross(c - a).dot(n) < 0.0 else [0, 2, 1, 0, 3, 2]): Mesher._vert(tool, at[k], n, uv[k])
+
+
+## A flat wall with holes: `o` its lower corner, `u` and `v` along and up it,
+## `n` outward. The wall is `thick`; its inside goes to `inside`.
+func panel(name: String, inside: String, o: Vector3, u: Vector3, v: Vector3, size: Vector2, holes: Array, n: Vector3, thick := .045) -> void:
+	var xs := [0.0, size.x]
+	var ys := [0.0, size.y]
+	for h: Rect2 in holes:
+		xs.append_array([h.position.x, h.end.x])
+		ys.append_array([h.position.y, h.end.y])
+	xs.sort()
+	ys.sort()
+	for i in xs.size() - 1:
+		for j in ys.size() - 1:
+			if xs[i + 1] - xs[i] < .001 or ys[j + 1] - ys[j] < .001: continue
+			var mid := Vector2(xs[i] + xs[i + 1], ys[j] + ys[j + 1]) * .5
+			var open := false
+			for h: Rect2 in holes: open = open or h.has_point(mid)
+			if open: continue
+			var c := []
+			for k: Vector2 in [Vector2(xs[i], ys[j]), Vector2(xs[i + 1], ys[j]), Vector2(xs[i + 1], ys[j + 1]), Vector2(xs[i], ys[j + 1])]: c.append(o + u * k.x + v * k.y)
+			quad(to(name), c[0], c[1], c[2], c[3], n, Vector2(xs[i], ys[j]), Vector2(xs[i + 1], ys[j + 1]))
+			quad(to(inside), c[0] - n * thick, c[1] - n * thick, c[2] - n * thick, c[3] - n * thick, -n)
+	for h: Rect2 in holes:
+		var c := []
+		for k: Vector2 in [h.position, Vector2(h.end.x, h.position.y), h.end, Vector2(h.position.x, h.end.y)]: c.append(o + u * k.x + v * k.y)
+		var middle: Vector3 = (c[0] + c[2]) * .5
+		for k in 4:
+			var a: Vector3 = c[k]
+			var b: Vector3 = c[(k + 1) % 4]
+			var way := middle - (a + b) * .5
+			quad(to(name), a, b, b - n * thick, a - n * thick, (way - (b - a).normalized() * way.dot((b - a).normalized())).normalized())
+
+
+## A rounded ring round an opening, in `name`, `r` thick, standing `off` out.
+func frame(name: String, o: Vector3, u: Vector3, v: Vector3, hole: Rect2, n: Vector3, r: float, off: float, corner := .05, grow := 0.0) -> void:
+	var path := PackedVector3Array()
+	var box := hole.grow(grow)
+	for k in 4:
+		var mid := Vector2(box.end.x - corner if k in [0, 3] else box.position.x + corner, box.end.y - corner if k < 2 else box.position.y + corner)
+		for s in 7:
+			var a := (k + s / 6.0) * PI * .5
+			var q := mid + Vector2(cos(a), sin(a)) * corner
+			path.append(o + u * q.x + v * q.y + n * off)
+	path.append(path[0])
+	path.append(path[1])
+	Mesher.rod(to(name), path, r, 8)
+
+
+func pane(o: Vector3, u: Vector3, v: Vector3, hole: Rect2, n: Vector3) -> void:
+	var c := []
+	for k: Vector2 in [hole.position, Vector2(hole.end.x, hole.position.y), hole.end, Vector2(hole.position.x, hole.end.y)]: c.append(o + u * k.x + v * k.y - n * .02)
+	quad(to('glass'), c[0], c[1], c[2], c[3], n)
+
+
+func box(name: String, at: Vector3, size: Vector3, bevel := .012, turn := Basis.IDENTITY) -> void:
+	Timber.piece(to(name), Transform3D(turn, at), size, bevel)
+
+
+func rod(name: String, path: Array, r: float, sides := 12) -> void:
+	Mesher.rod(to(name), PackedVector3Array(path), r, sides)
+	# Closed at both ends, a little domed.
+	for end in 2:
+		var tip: Vector3 = path[0] if end == 0 else path[-1]
+		var way := (tip - (path[1] if end == 0 else path[-2]) as Vector3).normalized()
+		var u := way.cross(Vector3.UP if absf(way.y) < .92 else Vector3.BACK).normalized()
+		var v := way.cross(u).normalized()
+		for s in sides:
+			var a := u * cos(TAU * s / sides) + v * sin(TAU * s / sides)
+			var b := u * cos(TAU * (s + 1) / sides) + v * sin(TAU * (s + 1) / sides)
+			for q: Array in [[tip + way * r * .25, way], [tip + b * r, (way + b * .5).normalized()], [tip + a * r, (way + a * .5).normalized()]]: Mesher._vert(to(name), q[0], q[1], Vector2.ZERO)
+
+
+func turned(name: String, at: Vector3, profile: Array, sides := 24, axis := Basis.IDENTITY) -> void:
+	Mesher.lathe(to(name), at, PackedVector2Array(profile), sides, axis)
+
+
+## Points along a smooth line through `knots`, `step` metres apart.
+static func bent(knots: Array, step := .04) -> PackedVector3Array:
+	var curve := Curve3D.new()
+	curve.bake_interval = step
+	for i in knots.size():
+		var way: Vector3 = (knots[mini(i + 1, knots.size() - 1)] - knots[maxi(i - 1, 0)]) * .20
+		curve.add_point(knots[i], -way, way)
+	return curve.get_baked_points()
+
+
+# --- Hull and deck ------------------------------------------------------------------
+
+func _hull(full: bool) -> void:
+	var steps := 58 if full else 26
+	var down := 26 if full else 14
+	var st := stations(steps)
+	var rows := []
+	var tints := []
+	for j in down + 1:
+		var row := PackedVector3Array()
+		var tint := []
+		for s: Array in st:
+			var p := hull_point(s, j / float(down))
+			row.append(p)
+			tint.append(Color(clampf((sheer(s[1]) - p.y) / 2.5, 0.0, 1.0), 1, 1))
+		rows.append(row)
+		tints.append(tint)
+	sheet(to('hull'), rows, func(p: Vector3) -> Vector3: return Vector3(p.x, minf(p.y, 0.0), p.z - clampf(p.z, -5.5, 6.5)), tints)
+	# Inside the bulwark, coved into the deck.
+	var inside := []
+	for q: Array in [[WALL, 0.0], [WALL + .004, .25], [WALL + .008, .60], [WALL + .012, 1.0], [WALL + .030, 1.035], [WALL + .075, 1.05]]:
+		var row := PackedVector3Array()
+		for r: Array in rim(q[0], steps, minf(q[1], 1.0)): row.append(r[0] + Vector3.DOWN * maxf(q[1] - 1.0, 0.0) * .9)
+		inside.append(row)
+	sheet(to('white'), inside, func(p: Vector3) -> Vector3: return Vector3(-p.x, .25, clampf(p.z, -5.5, 6.5) - p.z))
+	# The breasthook: where the two sides meet inside the stem.
+	var post := []
+	for k in 7:
+		var low := k / 6.0
+		var t := 1.0
+		while t > .7 and side(t, girth(t, low * (sheer(t) - DECK - .02))).x < WALL + .035: t -= .002
+		var p := side(t, girth(t, low * (sheer(t) - DECK - .02)))
+		post.append(Vector3(0, p.y, p.z - .02))
+	rod('white', post, .055, 14)
+	# The capping, and the rubbing strake below the band.
+	sweep(to('cap'), rim(WALL * .5, steps), oval(Vector2(.098, .030), 14, .55))
+	var strake := []
+	for s: Array in st:
+		var v := girth(s[1], .47)
+		var p := hull_point(s, v)
+		strake.append([p, Vector3(p.x, 0, p.z - clampf(p.z, -6.0, 7.55 - CORNER)).normalized() if s[2] <= 0.0 else Vector3(s[0] * cos(s[2]), 0, sin(s[2])), s[1]])
+	for i in strake.size():
+		if st[i][2] > 0.0: continue
+		var way: Vector3 = strake[mini(i + 1, strake.size() - 1)][0] - strake[maxi(i - 1, 0)][0]
+		var n := Vector3(-way.z, 0, way.x).normalized()
+		strake[i][1] = n if n.x * float(st[i][0]) > 0.0 else -n
+	sweep(to('rubber'), strake, oval(Vector2(.052, .048), 12, .8))
+	# The deck, cambered to its gutters.
+	var floor_rows := []
+	var floor_tints := []
+	for i in steps + 1:
+		var t := lerpf(.985, (WALL + .035) / (STERN - BOW), i / float(steps))
+		var brim := side(t, girth(t, sheer(t) - DECK))
+		var edge := maxf(brim.x - WALL - .035, .012)
+		var row := PackedVector3Array()
+		var tint := []
+		for k in 17:
+			var x := lerpf(-edge, edge, k / 16.0)
+			var z := brim.z
+			row.append(Vector3(x, DECK - .016 * pow(x / HALF, 2.0), z))
+			tint.append(Color(clampf(minf(edge - absf(x) - .035, STERN - WALL - .07 - z), 0.0, 1.0), 1, 1))
+		floor_rows.append(row)
+		floor_tints.append(tint)
+	sheet(to('deck'), floor_rows, func(_p: Vector3) -> Vector3: return Vector3.UP, floor_tints)
+	if not full: return
+	# Scuppers through the side at deck level.
+	for z: float in [6.4, 4.9, 3.4, 1.9, .4, -1.1, -2.6]:
+		for s: float in [-1.0, 1.0]:
+			var t := along(z)
+			var p := side(t, girth(t, sheer(t) - DECK - .035))
+			for face in 2:
+				var x: float = (p.x if face == 0 else side(t, girth(t, sheer(t) - DECK - .075)).x - WALL - .014) * s
+				var turn := Basis(Vector3.BACK, -PI * .5 * s * (1.0 if face == 0 else -1.0))
+				var flat := turn.scaled(Vector3(1, 1, 1))
+				var at := Vector3(x, DECK + (.035 if face == 0 else .075), z)
+				turned('plastic', at, [Vector2(.0, .003), Vector2(.034, .003)], 18, flat)
+				turned('alloy', at, [Vector2(.034, .000), Vector2(.035, .006), Vector2(.044, .007), Vector2(.048, .000)], 18, flat)
+
+
+func _rails(full: bool) -> void:
+	var line := rim(WALL * .5, 58 if full else 26)
+	var top := PackedVector3Array()
+	var keep := []
+	for q: Array in line:
+		if q[2] > .965: continue
+		top.append(q[0] + Vector3.UP * RAIL)
+		keep.append(q)
+	Mesher.rod(to('steel'), top, .019, 12 if full else 6)
+	# It is closed round the stem by a pulpit.
+	var a: Vector3 = top[0]
+	var nose := bent([a, Vector3(a.x * .45, a.y + .06, BOW + .02), Vector3(0, a.y + .08, BOW - .16), Vector3(-a.x * .45, a.y + .06, BOW + .02), Vector3(-a.x, a.y, a.z)], .05)
+	Mesher.rod(to('steel'), nose, .019, 12 if full else 6)
+	var run := 0.0
+	var last: Vector3 = keep[0][0]
+	var due := .15
+	for q: Array in keep:
+		run += last.distance_to(q[0])
+		last = q[0]
+		if run < due: continue
+		due = run + 1.02
+		var p: Vector3 = q[0]
+		rod('steel', [p + Vector3.UP * .02, p + Vector3.UP * RAIL], .016, 10)
+		if full:
+			turned('steel', p + Vector3.UP * .026, [Vector2(.044, 0), Vector2(.044, .006), Vector2(.030, .010), Vector2(.021, .022), Vector2(.017, .026)], 16)
+			for k in 3:
+				var way := Vector3(cos(k * TAU / 3.0 + 1.0), 0, sin(k * TAU / 3.0 + 1.0))
+				turned('alloy', p + way * .034 + Vector3.UP * .031, [Vector2(.006, 0), Vector2(.006, .004), Vector2(.0, .005)], 6)
+
+
+# --- The wheelhouse ------------------------------------------------------------------
+
+func _house(full: bool) -> void:
+	var y := DECK
+	var c := .09
+	var wide := HOUSE_X * 2.0 - c * 2.0
+	var long := HOUSE_AFT - HOUSE_FORE - c * 2.0
+	# Sides.
+	for s: float in [-1.0, 1.0]:
+		var o := Vector3(HOUSE_X * s, y, HOUSE_AFT - c)
+		var u := Vector3(0, 0, -1)
+		var holes := [Rect2(.30, 1.24, 1.02, .66), Rect2(1.50, 1.24, 1.02, .66), Rect2(2.70, 1.24, .66, .66)]
+		panel('white', 'inner', o, u, Vector3.UP, Vector2(long, HOUSE_H), holes, Vector3(s, 0, 0))
+		for h: Rect2 in holes:
+			pane(o, u, Vector3.UP, h, Vector3(s, 0, 0))
+			frame('rubber', o, u, Vector3.UP, h, Vector3(s, 0, 0), .013, .004, .06, .002)
+			if full: frame('alloy', o, u, Vector3.UP, h, Vector3(s, 0, 0), .010, .004, .07, .020)
+		if full:
+			# The slider's middle bar, a rain gutter over the windows, a grab rail.
+			box('alloy', o + u * .81 + Vector3(s * -.012, 1.57, 0), Vector3(.022, .66, .035), .004)
+			box('alloy', o + u * 2.01 + Vector3(s * -.012, 1.57, 0), Vector3(.022, .66, .035), .004)
+			rod('white', [o + u * .2 + Vector3(s * .012, 2.0, 0), o + u * 3.45 + Vector3(s * .012, 2.03, 0)], .012, 8)
+			var bar := Vector3(HOUSE_X * s + s * .055, y + 1.08, 0)
+			rod('steel', [bar + Vector3(0, 0, 1.2), bar + Vector3(0, 0, 4.25)], .014)
+			for z: float in [1.3, 2.7, 4.15]: rod('steel', [bar + Vector3(-s * .06, 0, z), bar + Vector3(0, 0, z)], .011, 8)
+			# The blue line along the side.
+			box('trim', o + u * (long * .5) + Vector3(s * .001, .80, 0), Vector3(.004, .055, long), .001)
+	# Aft wall: the door and its window, a small light beside it.
+	var ao := Vector3(-HOUSE_X + c, y, HOUSE_AFT)
+	var door := Rect2(1.52, .09, .74, 1.86)
+	var light := Rect2(.18, 1.30, .60, .50)
+	panel('white', 'inner', ao, Vector3.RIGHT, Vector3.UP, Vector2(wide, HOUSE_H), [door, light], Vector3.BACK)
+	pane(ao, Vector3.RIGHT, Vector3.UP, light, Vector3.BACK)
+	frame('rubber', ao, Vector3.RIGHT, Vector3.UP, light, Vector3.BACK, .013, .004, .06)
+	var leaf := ao + Vector3(door.position.x, door.position.y, -.022)
+	var pane_hole := Rect2(.15, 1.02, .44, .62)
+	panel('pale', 'inner', leaf, Vector3.RIGHT, Vector3.UP, door.size, [pane_hole], Vector3.BACK, .03)
+	pane(leaf, Vector3.RIGHT, Vector3.UP, pane_hole, Vector3.BACK)
+	frame('rubber', leaf, Vector3.RIGHT, Vector3.UP, pane_hole, Vector3.BACK, .012, .003, .06)
+	frame('alloy', ao, Vector3.RIGHT, Vector3.UP, door, Vector3.BACK, .016, .002, .045, .010)
+	if full:
+		# Its sill, hinges, a lever handle and a hook to hold it open.
+		box('steel', ao + Vector3(door.get_center().x, .085, .03), Vector3(.78, .014, .10), .004)
+		for h: float in [.38, 1.02, 1.66]:
+			rod('steel', [ao + Vector3(door.position.x + .004, h - .045, .014), ao + Vector3(door.position.x + .004, h + .045, .014)], .009, 10)
+			box('steel', ao + Vector3(door.position.x - .035, h, .004), Vector3(.06, .07, .005), .002)
+		var grip := leaf + Vector3(door.size.x - .07, .98, .0)
+		turned('steel', grip, [Vector2(.026, 0), Vector2(.026, .006), Vector2(.012, .010), Vector2(.010, .040), Vector2(.0, .042)], 18, Basis(Vector3.RIGHT, PI * .5))
+		rod('steel', Array(bent([grip + Vector3(0, 0, .036), grip + Vector3(-.05, .002, .038), grip + Vector3(-.105, -.006, .032)], .015)), .008, 10)
+		box('plastic', grip + Vector3(0, -.10, .002), Vector3(.035, .075, .006), .003)
+		# A pressed panel in the lower half of the leaf.
+		frame('pale', leaf, Vector3.RIGHT, Vector3.UP, Rect2(.13, .14, .48, .72), Vector3.BACK, .009, -.002, .05)
+	# Fore wall and its three screens.
+	var fo := Vector3(-HOUSE_X + c, y, HOUSE_FORE)
+	var screens := [Rect2(.06, 1.20, .78, .74), Rect2(.97, 1.20, .78, .74), Rect2(1.88, 1.20, .78, .74)]
+	panel('white', 'inner', fo, Vector3.RIGHT, Vector3.UP, Vector2(wide, HOUSE_H), screens, Vector3.FORWARD)
+	for h: Rect2 in screens:
+		pane(fo, Vector3.RIGHT, Vector3.UP, h, Vector3.FORWARD)
+		frame('rubber', fo, Vector3.RIGHT, Vector3.UP, h, Vector3.FORWARD, .014, .004, .06, .002)
+		if full: rod('plastic', [fo + Vector3(h.position.x + .10, 1.22, -.02), fo + Vector3(h.position.x + .52, 1.62, -.025)], .006, 6)
+	# Rounded corners.
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			var mid := Vector3(sx * (HOUSE_X - c), 0, (HOUSE_AFT - c) if sz > 0.0 else (HOUSE_FORE + c))
+			var rows := []
+			for h: float in [0.0, .3, .9, HOUSE_H]:
+				var row := PackedVector3Array()
+				for k in 9:
+					var a := k / 8.0 * PI * .5
+					row.append(mid + Vector3(sx * cos(a) * c, y + h, sz * sin(a) * c))
+				rows.append(row)
+			sheet(to('white'), rows, func(p: Vector3) -> Vector3: return Vector3(p.x - mid.x, 0, p.z - mid.z))
+	# Inside: a floor, a ceiling, the console with its wheel and screens, a
+	# chair and a bench, so that one looks into a room and not into a box.
+	box('inner', Vector3(0, y + .03, 2.7), Vector3(2.8, .06, 3.7), .004)
+	box('inner', Vector3(0, y + HOUSE_H - .02, 2.7), Vector3(2.8, .04, 3.7), .004)
+	box('inner', Vector3(.35, y + .52, 1.16), Vector3(1.7, .96, .52), .05)
+	box('plastic', Vector3(.35, y + 1.04, 1.12), Vector3(1.6, .10, .42), .03, Basis(Vector3.RIGHT, .28))
+	if full:
+		for x: float in [-.10, .34, .82]: box('plastic', Vector3(x, y + 1.24, 1.02), Vector3(.36, .26, .07), .015, Basis(Vector3.RIGHT, .16))
+		var hub := Vector3(.35, y + .98, 1.50)
+		var wheel := []
+		for k in 26: wheel.append(hub + Basis(Vector3.RIGHT, -.9) * Vector3(cos(k * TAU / 24.0) * .21, 0, sin(k * TAU / 24.0) * .21))
+		rod('plastic', wheel, .014, 8)
+		for k in 3: rod('steel', [hub, hub + Basis(Vector3.RIGHT, -.9) * Vector3(cos(k * TAU / 3.0) * .21, 0, sin(k * TAU / 3.0) * .21)], .009, 6)
+	box('plastic', Vector3(.35, y + .62, 2.15), Vector3(.50, .10, .48), .04)
+	box('plastic', Vector3(.35, y + 1.02, 2.40), Vector3(.48, .66, .09), .04, Basis(Vector3.RIGHT, -.10))
+	turned('steel', Vector3(.35, y + .06, 2.15), [Vector2(.17, 0), Vector2(.16, .03), Vector2(.045, .05), Vector2(.04, .52)], 16)
+	box('blue', Vector3(-1.10, y + .34, 3.1), Vector3(.52, .56, 1.9), .04)
+	box('plastic', Vector3(-1.10, y + .66, 3.1), Vector3(.54, .09, 1.92), .035)
+	if full: _wall_gear()
+
+
+## What hangs on the wheelhouse's after side.
+func _wall_gear() -> void:
+	var wall := Vector3(0, DECK, HOUSE_AFT)
+	# A fire extinguisher in its bracket.
+	var tank := wall + Vector3(-.02, .72, .085)
+	turned('red', tank, [Vector2(.0, 0), Vector2(.058, .004), Vector2(.068, .018), Vector2(.068, .35), Vector2(.058, .395), Vector2(.026, .425), Vector2(.022, .44)], 26)
+	turned('plastic', tank + Vector3(0, .44, 0), [Vector2(.022, 0), Vector2(.022, .035), Vector2(.0, .038)], 14)
+	box('plastic', tank + Vector3(0, .492, .022), Vector3(.022, .012, .115), .005, Basis(Vector3.RIGHT, .22))
+	box('plastic', tank + Vector3(0, .468, .025), Vector3(.022, .010, .105), .004)
+	rod('plastic', Array(bent([tank + Vector3(.02, .45, 0), tank + Vector3(.085, .42, .02), tank + Vector3(.092, .24, .03), tank + Vector3(.080, .10, .035)], .02)), .009, 8)
+	box('steel', tank + Vector3(0, .27, -.010), Vector3(.150, .024, .150), .006)
+	box('steel', tank + Vector3(0, .16, -.076), Vector3(.05, .40, .008), .003)
+	# The deck hose, coiled on its hook, and its tap.
+	var hook := wall + Vector3(-1.06, .92, .06)
+	var hose := []
+	for k in 26 * 5:
+		var a := k * TAU / 26.0
+		hose.append(hook + Vector3(cos(a) * (.185 + .012 * sin(k * .37)), sin(a) * (.225 + .010 * sin(k * .23)) - .06, .018 + .017 * float(k / 26) + .006 * sin(k * .9)))
+	hose.append_array([hook + Vector3(.20, -.22, .10), hook + Vector3(.21, -.42, .09), hook + Vector3(.24, -.62, .08), hook + Vector3(.36, -.80, .12)])
+	rod('blue', Array(bent(hose, .03)), .0125, 10)
+	box('steel', hook + Vector3(0, .15, .02), Vector3(.10, .03, .12), .008)
+	rod('steel', [wall + Vector3(-1.32, .06, .03), wall + Vector3(-1.32, .52, .03), wall + Vector3(-1.32, .56, .07)], .013, 10)
+	turned('red', wall + Vector3(-1.32, .57, .03), [Vector2(.004, 0), Vector2(.026, .003), Vector2(.026, .010), Vector2(.0, .012)], 12)
+	# A socket box with its conduit up to the roof, and a flood lamp.
+	box('pale', wall + Vector3(1.22, 1.32, .035), Vector3(.13, .19, .07), .012)
+	rod('pale', [wall + Vector3(1.22, 1.41, .022), wall + Vector3(1.22, 2.18, .022)], .010, 8)
+	for x: float in [-.62, 1.02]:
+		box('plastic', wall + Vector3(x, 2.05, .09), Vector3(.21, .15, .075), .012, Basis(Vector3.RIGHT, -.5))
+		box('pale', wall + Vector3(x, 2.034, .126), Vector3(.17, .11, .012), .004, Basis(Vector3.RIGHT, -.5))
+		rod('plastic', [wall + Vector3(x, 2.15, .01), wall + Vector3(x, 2.10, .08)], .010, 6)
+	# Grab rails either side of the door, a boat hook and a gaff laid up under the eave.
+	for x: float in [.02 + .04, .98]:
+		rod('steel', Array(bent([wall + Vector3(x, 1.02, .0), wall + Vector3(x, 1.04, .055), wall + Vector3(x, 1.30, .058), wall + Vector3(x, 1.56, .055), wall + Vector3(x, 1.58, .0)], .02)), .012, 10)
+
+
+func _roof(full: bool) -> void:
+	var y := DECK + HOUSE_H
+	box('trim', Vector3(0, y + .045, 2.62), Vector3(3.22, .09, 4.44), .034)
+	box('white', Vector3(0, y + .100, 2.62), Vector3(3.06, .030, 4.28), .012)
+	y += .115
+	# Roof rail.
+	for s: float in [-1.0, 1.0]:
+		var rail := bent([Vector3(1.40 * s, y, .72), Vector3(1.40 * s, y + .22, .76), Vector3(1.40 * s, y + .25, 1.1), Vector3(1.40 * s, y + .25, 4.1), Vector3(1.40 * s, y + .22, 4.44), Vector3(1.40 * s, y, 4.48)], .08)
+		rod('steel', Array(rail), .015, 10 if full else 6)
+		for z: float in [1.7, 2.6, 3.5]: rod('steel', [Vector3(1.40 * s, y, z), Vector3(1.40 * s, y + .25, z)], .012, 8)
+	# The mast: two legs and a crosstree, with the steaming light, the radar on
+	# its shelf, whip aerials, a horn and a searchlight.
+	for s: float in [-1.0, 1.0]: rod('white', [Vector3(.34 * s, y, 2.95), Vector3(.10 * s, y + 1.55, 2.70)], .030, 14)
+	rod('white', [Vector3(0, y + 1.50, 2.70), Vector3(0, y + 2.45, 2.62)], .026, 14)
+	rod('white', [Vector3(-.78, y + 1.42, 2.70), Vector3(.78, y + 1.42, 2.70)], .020, 12)
+	box('white', Vector3(0, y + .92, 2.55), Vector3(.50, .03, .56), .010)
+	turned('pale', Vector3(0, y + .935, 2.50), [Vector2(.14, 0), Vector2(.15, .03), Vector2(.30, .05), Vector2(.31, .09), Vector2(.305, .17), Vector2(.24, .215), Vector2(.10, .235), Vector2(.0, .238)], 40)
+	turned('plastic', Vector3(0, y + 2.45, 2.62), [Vector2(.040, 0), Vector2(.040, .02), Vector2(.032, .025), Vector2(.032, .095), Vector2(.040, .10), Vector2(.036, .12), Vector2(.0, .125)], 18)
+	for q: Array in [[-.70, 2.70, 2.35, .06], [.70, 2.70, 2.9, -.04], [-1.18, 4.2, 2.6, .05], [1.12, 3.9, 1.9, -.03]]:
+		var foot := Vector3(q[0], y + (1.42 if absf(q[0]) == .70 else 0.0), q[1])
+		turned('plastic', foot, [Vector2(.024, 0), Vector2(.024, .05), Vector2(.014, .07), Vector2(.012, .16)], 12)
+		for k in 6:
+			var ends := []
+			for e: float in [k / 6.0, (k + .5) / 6.0, (k + 1.02) / 6.0]: ends.append(foot + Vector3(q[3] * e * e * 3.0, .12 + q[2] * e, .10 * e * e))
+			rod('pale', ends, lerpf(.0085, .0026, k / 5.0), 8)
+	turned('pale', Vector3(-.36, y, 3.7), [Vector2(.05, 0), Vector2(.045, .02), Vector2(.02, .03), Vector2(.02, .13), Vector2(.085, .15), Vector2(.09, .175), Vector2(.075, .21), Vector2(.0, .225)], 24)
+	# A life raft in its canister, strapped to its cradle.
+	var raft := Vector3(.78, y + .26, 3.55)
+	var lie := Basis(Vector3.RIGHT, PI * .5)
+	turned('pale', raft + Vector3(0, 0, -.52), [Vector2(.0, 0), Vector2(.13, .006), Vector2(.205, .05), Vector2(.222, .10), Vector2(.222, .49), Vector2(.236, .495), Vector2(.236, .545), Vector2(.222, .55), Vector2(.222, .94), Vector2(.205, .99), Vector2(.13, 1.034), Vector2(.0, 1.04)], 34, lie)
+	for z: float in [-.30, .30]:
+		box('white', raft + Vector3(0, -.19, z), Vector3(.44, .12, .06), .012)
+		var strap := []
+		for k in 21: strap.append(raft + Vector3(cos(PI * (k / 20.0)) * .228, sin(PI * (k / 20.0)) * .228, z))
+		rod('plastic', strap, .009, 6)
+	# The lamps that draw hairtail and squid at night, on a bar down each side.
+	for s: float in [-1.0, 1.0]:
+		var bar := Vector3(1.70 * s, y + .30, 0)
+		rod('steel', [bar + Vector3(0, 0, .55), bar + Vector3(0, 0, 4.75)], .017, 10)
+		for z: float in [.9, 2.7, 4.5]: rod('steel', [Vector3(1.40 * s, y + .22, z), bar + Vector3(0, 0, z)], .013, 8)
+		for k in 7:
+			var z := .80 + k * .625
+			var at := bar + Vector3(0, -.02, z)
+			turned('pale', at + Vector3(0, -.085, 0), [Vector2(.024, 0), Vector2(.026, .03), Vector2(.020, .06), Vector2(.012, .075), Vector2(.012, .09)], 14)
+			turned('bulb', at + Vector3(0, -.275, 0), [Vector2(.0, 0), Vector2(.022, .003), Vector2(.042, .018), Vector2(.050, .045), Vector2(.050, .11), Vector2(.040, .15), Vector2(.024, .175), Vector2(.022, .195)], 18)
+			if full: turned('steel', at + Vector3(0, -.225, 0), [Vector2(.010, 0), Vector2(.013, .02), Vector2(.013, .075), Vector2(.005, .09), Vector2(.005, .15)], 8)
+	if full:
+		# Cable from the lamps down the mast, clipped to the roof.
+		for s: float in [-1.0, 1.0]: rod('plastic', Array(bent([Vector3(1.70 * s, y + .31, 2.7), Vector3(1.35 * s, y + .20, 2.72), Vector3(1.0 * s, y + .015, 2.80), Vector3(.5 * s, y + .015, 2.86), Vector3(.30 * s, y + .05, 2.93)], .04)), .009, 6)
+
+
+# --- On deck ---------------------------------------------------------------------
+
+func _deck_gear() -> void:
+	# Rod holders clamped to the rail, leaning out: four along the stern and
+	# three down each quarter.
+	for h: Transform3D in holders():
+		turned('steel', h.origin, [Vector2(.0205, -.20), Vector2(.0215, -.20), Vector2(.0215, .125), Vector2(.026, .135), Vector2(.0275, .145), Vector2(.025, .152), Vector2(.0195, .148), Vector2(.0195, -.19)], 22, h.basis)
+		turned('rubber', h.origin, [Vector2(.024, .128), Vector2(.030, .135), Vector2(.031, .150), Vector2(.022, .158)], 20, h.basis)
+		box('steel', h.origin - h.basis.y * .0 + h.basis.z * .024, Vector3(.052, .050, .030), .006, h.basis)
+		for k: float in [-1.0, 1.0]: turned('alloy', h.origin + h.basis * Vector3(.017 * k, 0, .040), [Vector2(.007, 0), Vector2(.007, .006), Vector2(.0, .008)], 6, h.basis * Basis(Vector3.RIGHT, PI * .5))
+	# Cleats on the cap.
+	for q: Array in [[6.75, -1], [6.75, 1], [-3.9, -1], [-3.9, 1]]:
+		var t := along(q[0])
+		var at := Vector3((beam(t) - WALL * .5) * q[1], sheer(t) + .028, q[0])
+		for dz: float in [-.045, .045]: turned('steel', at + Vector3(0, 0, dz), [Vector2(.024, 0), Vector2(.015, .012), Vector2(.013, .05)], 12)
+		rod('steel', Array(bent([at + Vector3(0, .040, -.13), at + Vector3(0, .055, -.06), at + Vector3(0, .058, 0), at + Vector3(0, .055, .06), at + Vector3(0, .040, .13)], .02)), .012, 10)
+	# Hatches over the fish holds: coaming, lid, hinges, sunk ring pulls.
+	for z: float in [-1.35, -2.95]:
+		box('white', Vector3(0, DECK + .012, z), Vector3(1.30, .055, 1.12), .018)
+		box('pale', Vector3(0, DECK + .046, z), Vector3(1.20, .032, 1.02), .014)
+		for x: float in [-.38, .38]:
+			box('steel', Vector3(x, DECK + .058, z + .49), Vector3(.10, .012, .06), .003)
+			var pull := []
+			for k in 15: pull.append(Vector3(x + cos(k * TAU / 13.0) * .032, DECK + .066, z - .40 + sin(k * TAU / 13.0) * .032))
+			rod('steel', pull, .0045, 6)
+	# The lid of the stern's own hold, flush in the deck.
+	box('alloy', Vector3(-.25, DECK - .009, 5.55), Vector3(.74, .022, .62), .005)
+	for x: float in [-.52, .02]: turned('steel', Vector3(x, DECK + .001, 5.32), [Vector2(.030, 0), Vector2(.028, .003), Vector2(.018, .003), Vector2(.0, .001)], 16)
+	# The ice box, moulded, with a dished lid, latches, rope handles and a bung.
+	var ice := Vector3(-1.50, DECK, 6.40)
+	box('blue', ice + Vector3(0, .195, 0), Vector3(.70, .37, .43), .035)
+	box('pale', ice + Vector3(0, .415, 0), Vector3(.73, .080, .46), .026)
+	box('pale', ice + Vector3(0, .458, 0), Vector3(.60, .014, .33), .006)
+	for x: float in [-.19, .19]:
+		box('plastic', ice + Vector3(x, .345, .230), Vector3(.045, .115, .018), .007)
+		box('plastic', ice + Vector3(x, .402, .240), Vector3(.050, .030, .016), .006)
+		box('blue', ice + Vector3(x * 1.45, .02, 0), Vector3(.06, .04, .40), .012)
+	for s: float in [-1.0, 1.0]:
+		box('blue', ice + Vector3(.36 * s, .30, 0), Vector3(.03, .05, .16), .012)
+		rod('rope', Array(bent([ice + Vector3(.372 * s, .30, -.07), ice + Vector3(.392 * s, .23, -.06), ice + Vector3(.398 * s, .195, 0), ice + Vector3(.392 * s, .23, .06), ice + Vector3(.372 * s, .30, .07)], .04)), .008, 8)
+	turned('plastic', ice + Vector3(.27, .06, .214), [Vector2(.024, 0), Vector2(.022, .014), Vector2(.0, .016)], 14, Basis(Vector3.RIGHT, PI * .5))
+	# A pail with a hand line in it stands by the bulwark.
+	var pail := Vector3(1.86, DECK, 5.75)
+	turned('orange', pail, [Vector2(.0, .004), Vector2(.112, .004), Vector2(.118, .0), Vector2(.122, .012), Vector2(.148, .22), Vector2(.153, .225), Vector2(.151, .24), Vector2(.160, .30), Vector2(.169, .305), Vector2(.170, .318), Vector2(.160, .322), Vector2(.152, .30), Vector2(.118, .02), Vector2(.0, .02)], 34)
+	var bail := []
+	for k in 17: bail.append(pail + Vector3(0, .30, 0) + Basis(Vector3.RIGHT, 1.25) * Vector3(cos(PI * k / 16.0) * .166, sin(PI * k / 16.0) * .166, 0))
+	rod('steel', bail, .0032, 6)
+	# Mooring line flaked down in the quarter, its end made fast.
+	_coil('rope', Vector3(1.80, DECK + .012, 6.92), .15, 6, .0105, [Vector3(1.98, DECK + .20, 6.98), Vector3(2.12, DECK + .60, 6.92), Vector3(2.235, DECK + .80, 6.80), Vector3(2.245, DECK + .80, 6.68), Vector3(2.215, DECK + .79, 6.76), Vector3(2.25, DECK + .79, 6.86)])
+	_coil('line', Vector3(-.72, DECK + .014, -4.75), .22, 5, .013, [Vector3(-.40, DECK + .05, -4.95), Vector3(-.12, DECK + .16, -5.20)])
+	# The windlass and bitts forward, and the anchor line over the stem roller.
+	var bitt := Vector3(0, DECK, -5.45)
+	box('steel', bitt + Vector3(0, .02, 0), Vector3(.62, .03, .34), .008)
+	for s: float in [-1.0, 1.0]: rod('steel', [bitt + Vector3(.23 * s, .02, 0), bitt + Vector3(.23 * s, .46, 0)], .045, 18)
+	rod('steel', [bitt + Vector3(-.36, .34, 0), bitt + Vector3(.36, .34, 0)], .028, 14)
+	turned('steel', bitt + Vector3(-.15, .34, 0), [Vector2(.0, 0), Vector2(.13, .004), Vector2(.13, .02), Vector2(.065, .035), Vector2(.058, .15), Vector2(.065, .265), Vector2(.13, .28), Vector2(.13, .296), Vector2(.0, .30)], 26, Basis(Vector3.BACK, -PI * .5))
+	var wraps := []
+	for k in 24 * 6: wraps.append(bitt + Vector3(-.10 + .20 * k / 144.0, .34 + cos(k * TAU / 24.0) * .078, sin(k * TAU / 24.0) * .078))
+	var over := sheer(.985) + .09
+	wraps.append_array([bitt + Vector3(.06, .47, -.30), Vector3(.02, over - .16, -7.2), Vector3(0, over + .015, BOW - .06), Vector3(0, over - .10, BOW - .16), Vector3(0, over - 1.0, BOW - .82), Vector3(0, .9, BOW - 1.75), Vector3(0, 0.0, BOW - 2.75), Vector3(0, -1.6, BOW - 5.0)])
+	rod('rope', Array(bent(wraps, .045)), .014, 12)
+	for s: float in [-1.0, 1.0]: box('steel', Vector3(.055 * s, over - .02, BOW + .06), Vector3(.012, .13, .34), .004)
+	turned('steel', Vector3(-.05, over - .02, BOW - .06), [Vector2(.036, 0), Vector2(.024, .03), Vector2(.022, .05), Vector2(.024, .07), Vector2(.036, .10)], 18, Basis(Vector3.BACK, -PI * .5))
+
+
+## Where a holder is clamped: its tube up +Y, its clamp toward +Z (inboard).
+static func holders() -> Array:
+	var out := []
+	var y := DECK + .72 + RAIL
+	for x: float in [-1.78, -1.12, 1.18, 1.80]: out.append(Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -.46), Vector3(x, y, STERN - WALL * .5 + .040)))
+	for s: float in [-1.0, 1.0]:
+		for z: float in [6.1, 5.2, -.6]:
+			out.append(Transform3D(Basis(Vector3.UP, -PI * .5 * s) * Basis(Vector3.RIGHT, -.50), Vector3((beam(along(z)) - WALL * .5 + .040) * s, sheer(along(z)) + RAIL, z)))
+	return out
+
+
+## Rope thrown down in a coil, its end led away through `on`.
+func _coil(name: String, at: Vector3, r: float, turns: int, thick: float, on: Array) -> void:
+	var path := []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(at.x * 100.0) + 77
+	for lap in turns:
+		var wide := r * rng.randf_range(.82, 1.12)
+		var off := Vector3(rng.randfn(0.0, .014), 0, rng.randfn(0.0, .014))
+		for k in 20:
+			var a := TAU * k / 20.0
+			path.append(at + off + Vector3(cos(a) * wide, lap * thick * 1.15 + .004 * sin(a * 2.0 + lap), sin(a) * wide * .86))
+	path.append_array(on)
+	rod(name, Array(bent(path, .04)), thick, 10)
