@@ -31,7 +31,7 @@
 
 | 시스템 | 파일:줄 | 지금 하는 일 | 쓰는 법 |
 |---|---|---|---|
-| 생김새 씨앗 | `Angling.gd:23`, `:764`; `scripts/data/Individual.gd:37`, `:43` | 걸 때마다 새로 | 다시 만난 고기면 새로 뽑지 않고 놓아준 씨앗을 씀 |
+| 생김새 씨앗 | `Angling.gd:23`, `:767`; `scripts/data/Individual.gd:37`, `:43` | 걸 때마다 새로 | 다시 만난 고기면 새로 뽑지 않고 놓아준 씨앗을 씀 |
 | 자란 모습 | `scripts/data/SizeClass.gd:59-70` | 길이로 모양 | 그대로 |
 | 길이 뽑기 | `Angling.gd:761-765` `hooked_cm`(산빛·솔개는 두 번 뽑아 큰 쪽, `_size_reward`) | | 다시 만난 고기면 자란 길이로 바꿈 |
 | 놓아주기 | `Landing.gd:309-318` `release_fish` | 장면 | 여기서 놓아준 고기를 기억함 |
