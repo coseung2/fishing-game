@@ -14,8 +14,19 @@ var perches: Array = []
 
 func _init() -> void:
 	calls = CALLS.filter(func(c: Dictionary) -> bool: return c.from != 'pier')
+	# No crickets or grasshoppers yet in early summer.
+	beds = ['reservoir_rain']
 	# Early summer: green-bodied ones.
 	darter_tints = {'abdomen': Vector3(.012, .075, .055), 'thorax': Vector3(.02, .06, .035), 'eye': Vector3(.03, .02, .012)}
+
+
+## What can be heard now, by name, for the lodge's page.
+static func heard(period_id: String, weather_id: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	if weather_id == 'rain': out.append('빗소리')
+	for call in CALLS:
+		if call.from != 'pier' and not call.name.is_empty() and gap(call, period_id, weather_id) > 0.0: out.append(call.name)
+	return out
 
 
 func _find_edge() -> void: pass
