@@ -499,6 +499,7 @@ func decide(place):
 			rec.receipt_id=_pending_receipt
 	if rec.has('receipt_id'):
 		_previous_receipt_submission=rec.duplicate()
+	if f.purse!=null: f.purse.ready_for_catch()
 	var error=target.append(rec)
 	if error!=OK:
 		var failure='저장하지 못했어요. 공간과 권한을 확인한 뒤 다시 선택해 주세요.'
@@ -2050,6 +2051,7 @@ func _decide_extended(place: String) -> void:
 	if _retry_from_disk:
 		store=collection.reopen()
 	var row: Dictionary=store.row_for(pending,place)
+	if f.purse!=null: f.purse.ready_for_catch()
 	var error: int=store.append(row)
 	if error!=OK:
 		var failure='저장하지 못했어요. 공간과 권한을 확인한 뒤 다시 선택해 주세요.'
