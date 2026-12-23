@@ -175,10 +175,19 @@ func _column_top(x:float,z:float)->float:
 	if d<-5.5 or h<-1.7: return -INF
 	return floorf(h/.38+own*.75)*.38
 
+var living
+func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
+	super.hear(period,weather_id,rod_tip)
+	if living!=null: living.hear(period,weather_id)
+func heard(period:String,weather_id:String)->PackedStringArray:
+	return living.heard(period,weather_id) if living!=null else PackedStringArray()
+
 func _columns()->void:
 	var rock:=RockKit.stone_material(Color('2b2b2d'),.55,1.0,.22,'dark_rock',.55)
 	rock.set_shader_parameter('mirror_level',0.0)
-	rock.set_shader_parameter('barnacles',.22)
+	rock.set_shader_parameter('barnacles',.6)
+	rock.set_shader_parameter('drums',1.0)
+	rock.set_shader_parameter('rust',.8)
 	var foot:=func(x:float,z:float)->float: return minf(float(height(x,z)),0.0)-.5
 	for k in 5:
 		var area:=Rect2(-62.5+k*25.0,-24.0,25.0,40.0)
@@ -270,7 +279,9 @@ func build():
 	for s in 6:
 		if scanned: _shapes.append(RockKit.rock(640+s,(.30+.04*s)*.9,.15+.06*(s%3),4,true))
 		else: _shapes.append(RockKit.rock(640+s,.30+.04*s,.15+.06*(s%3)))
-	if scanned: _basalt=RockKit.basalt_rocks()
+	if scanned:
+		_basalt=RockKit.basalt_rocks()
+		for id in _basalt.get('mats',{}): _basalt.mats[id].albedo_color=Color('8f8d8c')
 	# Alpha 1 is the grassy fields inland; alpha 0 the basalt and the sea bed.
 	# Photoreal tier: scanned grass inland and the same basalt scan as the
 	# rocks and the shelf, so the shelf melts into the shore around it.
@@ -402,13 +413,14 @@ func coast_rocks():
 		if absf(x)<7.0: continue
 		var z:=zline(x)+local.randf_range(-1.8,1.4)
 		var s:=local.randf_range(1.2,3.6)
+		# The columns stand here instead; and none half sunk, where the mirror sees it.
+		if scanned and (absf(x)<62.0 or coast(x,z)<4.0): continue
 		var y:float=minf(height(x,z),.8)-s*.25+local.randf_range(-.3,.2)
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.3,s*(.6+local.randf()*.5),s)),Vector3(x,y,z)))
-		if scanned and (absf(x)<62.0 or s<2.0 or coast(x,z)<.4): continue
 		if coast(x,z)<-.3: _sea_rocks.append(Vector3(x,s*.85,z))
 		elif s>1.6: solid(Vector3(x,y+s*.35,z),Vector3(s,s*.7,s*.9))
 	# Up the shore: broken lava, thinning out toward the fields.
-	for i in 420:
+	for i in (170 if scanned else 420):
 		var px:=local.randf_range(-80.0,80.0)
 		var pz:=local.randf_range(-10.0,34.0)
 		var d:=coast(px,pz)
@@ -459,6 +471,10 @@ func surf():
 	# On the photoreal tier the water's own lapping edge rings every rock
 	# and runs along the coast; only the yeo keep their white water.
 	if scanned:
+		# The water's own lapping edge rings the columns; only the stacks and the
+		# reefs offshore stand in white water.
+		for s:Array in STACKS:
+			draw_mesh(self,RockKit.foam_ring(s[2]*1.12,2.4,60,s[0]),Vector3(s[0],.06,s[1]),foam).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		return
 	var small:=shaded('res://maps/Foam.gdshader',{'length_m':8.0,'strength':.8})
 	for r in _sea_rocks:
@@ -671,6 +687,9 @@ func gear():
 ## Gulls on the wind, cormorants low over the yeo, spray drifting off the
 ## rocks, and fish breaking over the drop-off.
 func life():
+	living=preload('res://maps/SeaLife.gd').new()
+	living.clouds=[[-3.5,-14.5,2.4,1.1,60],[4.5,-15.5,2.8,1.4,70],[10.0,-8.5,2.0,.9,46],[-12.5,-10.0,2.2,1.0,50],[-16.0,-28.5,2.6,1.3,54],[13.0,-34.5,2.6,1.3,54]]
+	living.setup(self)
 	flock(Vector3(0,18,-20),26,6,1.0,Color('efeeea'),Color('2b2b2e'),5.0)
 	flock(Vector3(-10,4,-30),14,3,1.2,Color('202224'),Color('101112'),6.5)
 	drift('motes',Vector3(0,1.2,-12),Vector3(20,1.5,10),40,{'blink':0.0,'color':Color('f4fbff'),'size':.02,'wander':1.0,'rise':.4,'strength':.4})

@@ -25,6 +25,10 @@ uniform sampler2D detail_arm : filter_linear_mipmap, repeat_enable;
 uniform float mirror_level = -10000.0;
 // How thickly barnacles sit in the wet band.
 uniform float barnacles = 1.0;
+// Columnar lava (Columns.gd): how far each prism has its own shade (COLOR.r),
+// and how rusty the rock weathers above the spray.
+uniform float drums = 0.0;
+uniform float rust = 0.0;
 varying vec3 wp;
 varying vec3 wn;
 void vertex(){
@@ -84,10 +88,15 @@ void fragment(){
 		vec3 nw=tri_normal(dp,dn);
 		NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(nw,0.)).xyz,detail_mix));
 	}
+	// The scan has no gas holes of its own: cut them into it.
+	col*=1.-hole*.62*detail_mix;
+	ROUGHNESS=1.;
 	float above=wp.y-wet_line;
+	col*=mix(1.,.70+.62*COLOR.r,drums);
+	col=mix(col,col*vec3(1.55,1.16,.86)+vec3(.012,.004,0.),rust*smoothstep(.6,1.8,above)*smoothstep(.35,.62,fbm(wp*.7+21.)));
 	// Wet band: darker and glossy, with barnacles near its top.
 	float wet=(1.-smoothstep(-.15,.25,above));
-	float barnacle=step(.86,h(floor(wp*22.)))*smoothstep(-1.2,-.2,above)*wet;
+	float barnacle=(1.-smoothstep(.17,.27,pits(wp*26.+3.)))*smoothstep(.46,.58,fbm(wp*1.9+13.))*smoothstep(-1.2,-.2,above)*wet;
 	// Salt-bleached band just above the swell, then lichen on upward faces.
 	float salt=smoothstep(-.1,.4,above)*(1.-smoothstep(.6,1.6,above));
 	float up=clamp(wn.y,0.,1.);
