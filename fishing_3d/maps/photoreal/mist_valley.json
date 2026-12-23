@@ -5,8 +5,8 @@
     "alt": "dry_river_pebbles",
     "uv": 0.43,
     "alt_uv": 0.62,
-    "saturation": 0.3,
-    "gain": 1.18,
+    "saturation": 0.15,
+    "gain": 1.35,
     "alt_gain": 1.15
   },
   "stone": "mossy_rock",
@@ -97,24 +97,7 @@
     "wet_rim": 0.2,
     "caustics": 0.25,
     "swash": 0.02,
-    "cover": [
-      [
-        "reeds",
-        -0.35,
-        0.7,
-        30,
-        0.4,
-        0.8
-      ],
-      [
-        "tussock",
-        0.6,
-        3.4,
-        150,
-        0.7,
-        1.1
-      ]
-    ],
+    "cover": [],
     "rocks": {
       "count": 0,
       "pieces": [
@@ -212,13 +195,38 @@
         "fir_b": 0.0
       }
     },
-    "leaves": 0.12,
+    "leaves": 0.0,
     "green": 1.0,
-    "soil": "5a7f74",
+    "soil": "4c8f7c",
     "gravel_tint": "aeb4b4",
     "stony": true,
     "flat": 0.3,
     "shade": 0.12,
-    "soaked": 0.5
+    "soaked": 0.5,
+    "moss": 0.0,
+    "hills": [
+      "sanbit_hills",
+      100.0,
+      0.0,
+      480.0
+    ],
+    "far_turning": {
+      "broad_a": 0.0,
+      "broad_b": 0.0
+    },
+    "under": 0.6,
+    "hill_look": {
+      "crisp": 0.3,
+      "turned": [
+        0.15,
+        0.2,
+        0.08
+      ],
+      "ground": [
+        0.16,
+        0.24,
+        0.12
+      ]
+    }
   }
 }

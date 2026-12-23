@@ -26,6 +26,7 @@ extends RefCounted
 ##   soaked 1                     how light the ground is where the water has just been
 ##   hill_look {uniform: value}   the hills' own (ForestHill.gdshader)
 ##   under 0                      young growth between the hills' nearer trees
+##   moss 1                       how many of the moss pads on the ground stay
 ##   leaves 1                     how much of the wood's leaf is down: 1 late October
 ##   gravel 130                   tries at a loose stone per square metre of waterline
 ##   wood {seed 404, young 7719, reach 62, slope [x0, z0, x1, z1], turning {id: share}}
@@ -284,6 +285,8 @@ func cover() -> void:
 		_spread(row[0], _sets[row[1]], row[2], row[3], row.size() > 4)
 	# Leaves and weeds take their height from the relief ground's own map;
 	# without it they would hang in the air, so they are left out.
+	var pads := float(rows.get('moss', 1.0))
+	if pads < 1.0: _sets.weed_moss = _sets.weed_moss.slice(0, int(_sets.weed_moss.size() * pads))
 	var down := float(rows.get('leaves', 1.0))
 	if down < 1.0: _sets.litter = range(int(_sets.litter.size() * down)).map(func(i: int) -> Transform3D: return _sets.litter[int(i / down)])
 	if rows.has('flat'): _sets.litter = _sets.litter.map(func(t: Transform3D) -> Transform3D: return t.scaled_local(Vector3(1, float(rows.flat), 1) * lerpf(.5, 1.12, fposmod(sin(t.origin.x * 41.3 + t.origin.z * 17.9) * 4375.5, 1.0))))

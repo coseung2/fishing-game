@@ -152,11 +152,11 @@ static func skin(rows: Array, closed := false, turned := false) -> ArrayMesh:
 			var left: Vector3 = rows[j][(wide - 2 if i == 0 else i - 1) if closed else maxi(i - 1, 0)]
 			var right: Vector3 = rows[j][(1 if i == wide - 1 else i + 1) if closed else mini(i + 1, wide - 1)]
 			var n := (right - left).cross(rows[mini(j + 1, rows.size() - 1)][i] - rows[maxi(j - 1, 0)][i])
-			if n.length_squared() < 1e-12: n = Vector3.DOWN if turned else Vector3.UP
-			normals.append(n.normalized() * (-1.0 if turned else 1.0))
+			if n.length_squared() < 1e-12: n = Vector3.UP
+			normals.append(n.normalized())
 	var up := 0.0
 	for n in normals: up += n.y
-	if not turned and up < 0.0:
+	if (up < 0.0) != turned:
 		for i in normals.size(): normals[i] = -normals[i]
 	for j in rows.size() - 1:
 		for i in wide - 1:
@@ -174,6 +174,38 @@ static func skin(rows: Array, closed := false, turned := false) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
+
+
+## A low wall or step of dressed stone: courses of blocks, each its own length,
+## with worn edges and open joints. `size` is the whole, standing on `at`.
+static func masonry(tool: SurfaceTool, at: Vector3, size: Vector3, course: float, seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var rows := maxi(1, roundi(size.y / course))
+	var tall := size.y / rows
+	for j in rows:
+		for turn in 2:
+			for side: float in [-1.0, 1.0]:
+				var b := Basis(Vector3.UP, turn * PI * .5)
+				var long := size.x if turn == 0 else size.z - .56
+				var off := (size.z if turn == 0 else size.x) * .5 - .14
+				var run := -long * .5
+				while run < long * .5 - .02:
+					var wide := minf(rng.randf_range(.42, .86), long * .5 - run)
+					if long * .5 - run - wide < .25: wide = long * .5 - run
+					var lean := Basis(Vector3.UP, rng.randfn(0.0, .008)) * Basis(Vector3.RIGHT, rng.randfn(0.0, .006))
+					piece(tool, Transform3D(b * lean, at + b * Vector3(run + wide * .5, (j + .5) * tall, side * (off + rng.randfn(0.0, .008)))), Vector3(wide - .012, tall - .010, .28), .022)
+					run += wide
+	# Paving on top.
+	var x := -size.x * .5 + .28
+	while x < size.x * .5 - .3:
+		var wide := minf(rng.randf_range(.5, .8), size.x * .5 - .28 - x)
+		var z := -size.z * .5 + .28
+		while z < size.z * .5 - .3:
+			var deep := minf(rng.randf_range(.6, 1.1), size.z * .5 - .28 - z)
+			piece(tool, Transform3D(Basis(), at + Vector3(x + wide * .5, size.y - .06 + rng.randfn(0.0, .003), z + deep * .5)), Vector3(wide - .012, .12, deep - .012), .016)
+			z += deep
+		x += wide
 
 
 # --- The pavilion ---------------------------------------------------------------

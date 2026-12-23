@@ -144,7 +144,7 @@ func _cascade()->void:
 	var reach:=w*.5+9.0
 	for i in 49:
 		var u:=i/48.0*2.0-1.0
-		var at:=Vector2(x+u*reach,FALL_Z+1.7+3.4*u*u*u*u)
+		var at:=Vector2(x+u*reach,FALL_Z+3.1+3.0*u*u*u*u)
 		var out:=Vector2(u*.45*absf(u),-1.0).normalized()
 		foot.append([at,out])
 		var open:=1.0-smoothstep(w*.5-.6,w*.5+1.6,absf(u*reach))
@@ -206,9 +206,9 @@ func _cascade()->void:
 				was=p
 				line.append([p,Vector2(px-x+w*.5,run)])
 			points.append(line)
-		for turn in 3:
+		for turn in 4:
 			for i in range(1,cols):
-				for j in range(1,rows+1): points[i][j][0].z=(points[i-1][j][0].z+points[i][j][0].z*2.0+points[i+1][j][0].z)*.25
+				for j in range(1,rows): points[i][j][0].z=(points[i-1][j][0].z+points[i][j][0].z*2.0+points[i+1][j][0].z+points[i][j-1][0].z+points[i][j+1][0].z)/6.0
 		for i in cols:
 			for j in rows:
 				for c:Array in [points[i][j],points[i+1][j],points[i+1][j+1],points[i][j],points[i+1][j+1],points[i][j+1]]:
@@ -221,8 +221,8 @@ func _cascade()->void:
 		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var churn:=PlaneMesh.new()
 	churn.size=Vector2(w+2,6)
-	draw_mesh(self,churn,Vector3(x,.03,FALL_Z+5.4),shaded('res://maps/Stream.gdshader',{'speed':.6,'foam':.8,'opacity':.6,'stretch':Vector2(5,2),'body':.2,'fade_y':1.0})).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	load('res://maps/photoreal/MistVolumes.gd').add(self,Vector3(x,2.4,FALL_Z+4.6),Vector3(w+2.0,5.5,7.0),
+	draw_mesh(self,churn,Vector3(x,.03,FALL_Z+6.8),shaded('res://maps/Stream.gdshader',{'speed':.6,'foam':.8,'opacity':.6,'stretch':Vector2(5,2),'body':.2,'fade_y':1.0})).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	load('res://maps/photoreal/MistVolumes.gd').add(self,Vector3(x,2.4,FALL_Z+6.0),Vector3(w+2.0,5.5,7.0),
 		{'density':.16,'scale':.45,'drift':Vector3(.03,.45,.12),'tint':Color('eef4f2'),'pool':.75,'edge':.6,'glow':.6},true)
 
 func falls():
@@ -400,8 +400,16 @@ func pavilion():
 	# 정자: granite plinth, eight red-brown posts and a tiled hip roof.
 	var c=Vector3(20,1.6,4)
 	var granite=stone(Color('b2ada2'))
-	slab(Transform3D(Basis(),c+Vector3(0,.35,0)),Vector3(5,.7,5),granite)
-	for i in 3: slab(Transform3D(Basis(),Vector3(c.x-2.6-i*.34,c.y+.58-i*.23,c.z)),Vector3(.36,.24,1.8),granite)
+	if dress!=null:
+		var Timber:=load('res://maps/photoreal/Timber.gd')
+		var blocks:SurfaceTool=Timber.Mesher.surface()
+		Timber.masonry(blocks,c+Vector3(0,-.25,0),Vector3(5,.95,5),.32,91)
+		for i in 3: Timber.masonry(blocks,Vector3(c.x-2.66-i*.34,c.y-.3,c.z),Vector3(.60,1.0-i*.23,1.8),.5,95+i)
+		Timber.put(self,blocks,Fidelity.scan_material('concrete_wall_007',.6,Color('b4b2aa')))
+		solid_at(Transform3D(Basis(),c+Vector3(0,.35,0)),Vector3(5,.7,5))
+		for i in 3: solid(Vector3(c.x-2.6-i*.34,c.y+.58-i*.23,c.z),Vector3(.36,.24,1.8))
+	for i in (0 if dress!=null else 1): slab(Transform3D(Basis(),c+Vector3(0,.35,0)),Vector3(5,.7,5),granite)
+	for i in (0 if dress!=null else 3): slab(Transform3D(Basis(),Vector3(c.x-2.6-i*.34,c.y+.58-i*.23,c.z)),Vector3(.36,.24,1.8),granite)
 	# Round the stair collision over the nose of each tread so normal
 	# walking climbs it; the granite treads and landing are unchanged.
 	var foot_x: float=c.x-3.96
@@ -605,7 +613,7 @@ func _tree_spots()->Array:
 	var local:=RandomNumberGenerator.new()
 	local.seed=70421
 	var groups:=[[],[],[],[]]
-	for i in 5200:
+	for i in 4600:
 		var x:=local.randf_range(-97.0,97.0)
 		var z:=local.randf_range(-97.0,97.0)
 		var h:=local.randf_range(6.0,14.0)
@@ -823,7 +831,7 @@ func _photoreal_mist():
 func life():
 	for side in [-1.0,1.0]:
 		drift('leaves',Vector3(cx(10)+side*(hw(10)+6),3.5,10),Vector3(9,1.5,26),14,{
-			'color_a':Color('6f8a3a'),'color_b':Color('93a04a'),'fall_height':9.0,'fall_speed':.45,'size':.055})
+			'color_a':Color('6f8a3a'),'color_b':Color('93a04a'),'fall_height':9.0,'fall_speed':.45,'size':.034})
 	drift('motes',Vector3(27,5,-14),Vector3(6,3.5,14),70,{'blink':0.0,'color':Color('fff2cf'),'size':.022,'wander':.7,'rise':.6,'strength':.55})
 	flock(Vector3(cx(30),15,30),22,2,1.9,Color('b9bec2'),Color('3b3f45'),2.4)
 	fish_rises(scan_rise_spots(80,2.5,-.45),9.0,.3,Color('6d7462'))
