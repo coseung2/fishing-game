@@ -751,7 +751,7 @@ func menu(next, capture_click=false):
 			status.hide()
 		'intro','pause':
 			title.text=place_title() if next=='intro' else '잠시 쉬어 가기'
-			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 릴 버튼으로 릴 풀기 → 좌클릭을 눌렀다 떼서 던지기(Shift+좌클릭: 130%까지 파워 투척) → 착수 후 릴 잠그기\n입질: 좌클릭으로 챔질하고 감기 / 끌기와 터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 당기기 · Shift+감기: 고속 · [ ]: 감기 속도\nB 지렁이/새우     N 작은 물고기 미끼     Z 채비 바꾸기     U 장비     X 방울·경보기 바꾸기     I 가방     J 도감     O 조과 일지\n1·2·3 낚싯대 꺼내기·내려놓기     4 의자     5 손전등     T 수족관     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
+			hint.text='클릭 또는 Enter로 시작     WASD 걷기     좌우 방향키 시점     Shift 달리기     Space 점프\nV 또는 화면 릴 버튼으로 릴 풀기 → 좌클릭을 눌렀다 떼서 던지기(Shift+좌클릭: 130%까지 파워 투척) → 착수 후 릴 잠그기\n입질: 좌클릭으로 챔질하고 감기 / 끌기와 터치: 톡 눌러 떼고 다시 눌러 감기     우클릭: 당기기 · Shift+감기: 고속 · [ ]: 감기 속도\nB 미끼 고르기     Z 채비 고르기     U 장비     X 방울·경보기 고르기     I 가방     J 도감     O 조과 일지\n1·2·3 낚싯대 꺼내기·내려놓기     4 의자     5 손전등     T 수족관     M 소리 켜기/끄기     E 표지판에서 낚시터 이동     Esc 일시 정지'
 			# The controls live in Settings; the title shows the first move only.
 			hint.hide()
 		'tank':
@@ -905,7 +905,7 @@ func _turn_log_page(delta: int) -> void:
 ## The rod in the hand on the workbench, whole, or opened on one cell (B, N,
 ## Z, X). Nothing opens during a cast, a fight or a retrieve, or bare-handed.
 func open_gear(part: StringName = &"") -> bool:
-	if screen!='play' or _bare_handed() or f.phase not in ['idle','wait']: return false
+	if screen!='play' or _bare_handed() or f.phase not in ['idle','wait','bite'] or (f.phase=='bite' and f.spin!=null): return false
 	_gear_part = part
 	menu('gear')
 	return true

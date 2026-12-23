@@ -290,8 +290,8 @@ func _process(dt):
 	if game.screen=='lift':
 		var v=smoothstep(0,SHOW_S,elapsed)
 		specimen.position=_from.origin.lerp(Vector3(0,.04,-.95),v)
-		specimen.quaternion=_from.basis.get_rotation_quaternion().slerp(Quaternion.IDENTITY,v)
-		specimen.scale=Vector3.ONE*lerpf(real_size,_shown_size(),v)
+		var was:=_from.basis.get_rotation_quaternion() if absf(_from.basis.determinant())>1e-9 else Quaternion.IDENTITY
+		specimen.basis=Basis(was.slerp(Quaternion.IDENTITY,v)).scaled(Vector3.ONE*maxf(.01,lerpf(real_size,_shown_size(),v)))
 		if elapsed>=SHOW_S: settle()
 	elif game.screen=='result': inspect()
 	elif game.screen=='release':

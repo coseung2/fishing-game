@@ -209,6 +209,11 @@ func run() -> void:
 	check(g.screen == "play", "and the same B goes back")
 
 	# The line in the water: the page opens but nothing changes.
+	# A bite opens it as well as a still float does, or the page would tell of it.
+	f.phase = "bite"
+	g.open_gear(&"bait")
+	check(g.screen == "gear", "a bite does not lock the page")
+	g.menu("play")
 	f.phase = "wait"
 	var waiting: Array = [f.chosen_bait(), f.minnow_equipped, f.rig, f.hook_size, f.alarm]
 	for one: Array in [[KEY_B, CELL_BAIT], [KEY_Z, CELL_RIG], [KEY_X, CELL_ALARM]]:
@@ -221,7 +226,7 @@ func run() -> void:
 	f.phase = "idle"
 
 	# No page during a cast, a fight or a retrieve, nor bare-handed.
-	for phase: String in ["charge", "flight", "fight", "retrieve", "land", "bite"]:
+	for phase: String in ["charge", "flight", "fight", "retrieve", "land"]:
 		f.phase = phase
 		for code: Key in [KEY_B, KEY_N, KEY_Z, KEY_X, KEY_U]:
 			press(code)

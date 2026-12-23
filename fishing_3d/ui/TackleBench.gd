@@ -314,7 +314,7 @@ func _options(kind: StringName) -> Array:
 					var owned: bool = f.has_bait(id)
 					var about: String = Baits.HINTS[id]
 					if not free: about = "관리소에서 고른 미끼를 써요"
-					elif not owned: about = "관리소에서 사요"
+					elif not owned: about = "작은 물고기를 보관하면 담겨요" if id == Baits.LIVE else "관리소에서 사요"
 					var extra := ""
 					if owned and free and f.counts_bait() and id != f.purse.FREE:
 						extra = "남음 %d번" % f.purse.left(id)
@@ -372,7 +372,7 @@ func _show_picker(kind: StringName) -> void:
 		card.extra.text = entry.extra
 		card.icon.modulate = Color(1, 1, 1, 1.0 if entry.owned else .35)
 		card.press.disabled = not entry.selectable
-		card.mark.visible = i == cursor
+		card.mark.visible = i == cursor and not entry.chosen
 		var key: String = Pictures.key_of(kind, entry.state)
 		card.key = key
 		card.icon.texture = pictures.picture(key)
@@ -384,7 +384,7 @@ func choose_index(i: int) -> bool:
 	if not _picker.visible or i < 0 or i >= _entries.size(): return false
 	var entry: Dictionary = _entries[i]
 	if not entry.selectable:
-		if not entry.owned: _say("관리소에서 사요")
+		if not entry.owned: _say(entry.about)
 		return false
 	var f = game.f
 	match _picker_kind:

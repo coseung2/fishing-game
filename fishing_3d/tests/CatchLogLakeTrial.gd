@@ -76,7 +76,7 @@ func exercise(folder: String) -> void:
 		"the log is named after the save it belongs to")
 	check(book != null and book.count() == 0 and not lake.log_panel.visible, "a fresh save starts an empty, hidden log")
 	lake.menu("pause")
-	check(lake.hint.text.contains("Z 채비 바꾸기") and lake.hint.text.contains("O 조과 일지"), "the pause help names Z and O")
+	check(lake.hint.text.contains("Z 채비 고르기") and lake.hint.text.contains("O 조과 일지"), "the pause help names Z and O")
 
 	# A landed fish is not logged until its record is kept.
 	var carp := row_of("crucian_carp")
