@@ -3,11 +3,11 @@
   "ground": {
     "main": "forest_leaves_02",
     "alt": "dry_river_pebbles",
-    "uv": 0.34,
-    "alt_uv": 0.42,
-    "saturation": 0.6,
-    "gain": 1.05,
-    "alt_gain": 1.0
+    "uv": 0.43,
+    "alt_uv": 0.62,
+    "saturation": 0.3,
+    "gain": 1.18,
+    "alt_gain": 1.15
   },
   "stone": "mossy_rock",
   "rock": "mossy_rock",
@@ -22,55 +22,203 @@
     ]
   },
   "paint": {
-    "855841": {"scan": "weathered_brown_planks", "scale": 0.42, "tint": 0.38, "rough": 0.86},
-    "704d3b": {"scan": "weathered_brown_planks", "scale": 0.42, "tint": 0.28, "rough": 0.86},
-    "80543b": {"scan": "wooden_planks", "scale": 0.42, "tint": 0.36, "rough": 0.84},
-    "936447": {"scan": "weathered_brown_planks", "scale": 0.42, "tint": 0.34, "rough": 0.86},
-    "51362a": {"scan": "old_wood_floor", "scale": 0.5, "tint": 0.26, "rough": 0.9},
-    "432e27": {"scan": "old_wood_floor", "scale": 0.5, "tint": 0.22, "rough": 0.9},
-    "6b4836": {"scan": "weathered_brown_planks", "scale": 0.5, "tint": 0.32, "rough": 0.86},
-    "8a3324": {"scan": "wood_peeling_paint_weathered", "scale": 0.55, "tint": 0.45, "rough": 0.72},
-    "3e6b5c": {"scan": "wood_peeling_paint_weathered", "scale": 0.55, "tint": 0.32, "rough": 0.7},
-    "b2442c": {"scan": "wood_peeling_paint_weathered", "scale": 0.55, "tint": 0.55, "rough": 0.72},
-    "3d3b38": {"scan": "old_wood_floor", "scale": 0.5, "tint": 0.16, "rough": 0.8}
+    "855841": {
+      "scan": "weathered_brown_planks",
+      "scale": 0.42,
+      "tint": 0.38,
+      "rough": 0.86
+    },
+    "704d3b": {
+      "scan": "weathered_brown_planks",
+      "scale": 0.42,
+      "tint": 0.28,
+      "rough": 0.86
+    },
+    "80543b": {
+      "scan": "wooden_planks",
+      "scale": 0.42,
+      "tint": 0.36,
+      "rough": 0.84
+    },
+    "936447": {
+      "scan": "weathered_brown_planks",
+      "scale": 0.42,
+      "tint": 0.34,
+      "rough": 0.86
+    },
+    "51362a": {
+      "scan": "old_wood_floor",
+      "scale": 0.5,
+      "tint": 0.26,
+      "rough": 0.9
+    },
+    "432e27": {
+      "scan": "old_wood_floor",
+      "scale": 0.5,
+      "tint": 0.22,
+      "rough": 0.9
+    },
+    "6b4836": {
+      "scan": "weathered_brown_planks",
+      "scale": 0.5,
+      "tint": 0.32,
+      "rough": 0.86
+    },
+    "8a3324": {
+      "scan": "wood_peeling_paint_weathered",
+      "scale": 0.55,
+      "tint": 0.45,
+      "rough": 0.72
+    },
+    "3e6b5c": {
+      "scan": "wood_peeling_paint_weathered",
+      "scale": 0.55,
+      "tint": 0.32,
+      "rough": 0.7
+    },
+    "b2442c": {
+      "scan": "wood_peeling_paint_weathered",
+      "scale": 0.55,
+      "tint": 0.55,
+      "rough": 0.72
+    },
+    "3d3b38": {
+      "scan": "old_wood_floor",
+      "scale": 0.5,
+      "tint": 0.16,
+      "rough": 0.8
+    }
   },
   "surface": {
     "clay_roof_tiles_02": "roof_09"
   },
   "kit": {
     "seed": 552107,
-    "wet_rim": 0.35,
-    "caustics": 0.8,
+    "wet_rim": 0.2,
+    "caustics": 0.25,
     "swash": 0.02,
-    "cover": [["reeds", -0.8, 0.5, 70, 0.5, 0.85], ["reeds_b", -0.6, 0.7, 50, 0.5, 0.8], ["tussock", 0.8, 4.0, 160, 0.7, 1.1],
-              ["fern", 4.0, 14.0, 160, 0.8, 1.35], ["grass", 1.4, 4.0, 100, 0.9, 1.4]],
-    "rocks": {"count": 12, "pieces": ["boulder_moss", "boulder_wet", "slab_moss"], "d": [-0.8, 1.0], "tall": [0.8, 1.8]},
-    "wood": [["log", 8, 4.0, 14.0, 0.8, 1.1, false], ["stump", 6, 4.0, 14.0, 1.0, 1.5, false],
-             ["pine", 12, 6.5, 18.0, 9, 14, true], ["oak", 8, 9.0, 22.0, 10, 14, true]],
+    "cover": [
+      [
+        "reeds",
+        -0.35,
+        0.7,
+        30,
+        0.4,
+        0.8
+      ],
+      [
+        "tussock",
+        0.6,
+        3.4,
+        150,
+        0.7,
+        1.1
+      ]
+    ],
+    "rocks": {
+      "count": 0,
+      "pieces": [
+        "boulder_moss"
+      ],
+      "d": [
+        -0.7,
+        0.9
+      ],
+      "tall": [
+        0.9,
+        1.9
+      ]
+    },
+    "wood": [
+      [
+        "log",
+        7,
+        1.5,
+        12.0,
+        0.8,
+        1.2,
+        false
+      ]
+    ],
     "cover_range": 120
   },
   "air": {
-    "vfog": 0.0005,
-    "vfog_length": 110.0,
-    "haze": 0.52,
-    "fill": 0.6,
-    "exposure": 1.14,
-    "contrast": 1.12,
-    "saturation": 1.08,
-    "white": 6.0,
-    "bloom": 0.15,
-    "horizon": [0.46, 0.53, 0.58],
-    "zenith": [0.12, 0.24, 0.42],
-    "cloud_light": [0.78, 0.80, 0.82],
-    "cloud_dark": [0.24, 0.29, 0.35],
-    "cover": [0.3, 0.74],
-    "reflect_far": [0.24, 0.29, 0.27],
-    "reflect_near": [0.16, 0.22, 0.19],
-    "deep": [0.05, 0.14, 0.12],
-    "shallow": [0.09, 0.21, 0.17],
-    "shore_fade": 1.2,
-    "shore_foam": 0.22,
-    "murk": 1.1,
-    "clarity": 0.85
+    "vfog": 0.0003,
+    "fog": 0.0032,
+    "haze": 0.15,
+    "fog_sky": 0.25,
+    "fill": 1.0,
+    "exposure": 1.6,
+    "contrast": 1.08,
+    "saturation": 1.04,
+    "sun_energy": 3.0,
+    "sun_scatter": 0.2,
+    "murk": 0.35,
+    "clarity": 1.25,
+    "shore_fade": 1.1,
+    "shore_foam": 0.08,
+    "hdri": "kloofendal_38d_partly_cloudy_puresky",
+    "hdri_yaw": -12.0,
+    "hdri_sun": [
+      26.0,
+      58.0
+    ],
+    "agx": true,
+    "ambient_energy": 1.15,
+    "bounce": "8fa67c",
+    "bounce_share": 0.32,
+    "bounce_energy": 2.7,
+    "sky_energy": 1.1,
+    "deep": [
+      0.055,
+      0.105,
+      0.078
+    ],
+    "shallow": [
+      0.13,
+      0.165,
+      0.1
+    ],
+    "reflect_far": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "reflect_near": [
+      1.0,
+      1.0,
+      0.98
+    ],
+    "wave_strength": 0.6,
+    "vfog_length": 110.0
+  },
+  "dress": {
+    "seed": 20261224,
+    "span": 186,
+    "stones": 92,
+    "gravel": 85,
+    "wood": {
+      "seed": 611,
+      "reach": 88,
+      "slope": [
+        -96,
+        -96,
+        96,
+        96
+      ],
+      "turning": {
+        "broad_a": 0.0,
+        "broad_b": 0.0,
+        "fir_b": 0.0
+      }
+    },
+    "leaves": 0.12,
+    "green": 1.0,
+    "soil": "66765a",
+    "gravel_tint": "aeb4b4",
+    "stony": true,
+    "flat": 0.3,
+    "shade": 0.2,
+    "soaked": 0.5
   }
 }
