@@ -91,4 +91,4 @@ static func marsh(x: float, z: float) -> float:
 	var where := maxf(near, levee) * smoothstep(3.2, 5.5, d)
 	if where < .02: return 0.0
 	var grown := n(x * .085 + 11.0, z * .085 + 11.0) * .62 + n(x * .29 + 5.0, z * .29 + 5.0) * .38
-	return smoothstep(0.0, .13, grown - lerpf(.86, .40, where)) * smoothstep(.02, .2, where)
+	return smoothstep(0.0, .13, grown - lerpf(.86, .36, where)) * smoothstep(.02, .2, where)

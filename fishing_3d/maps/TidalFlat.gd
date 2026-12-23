@@ -100,7 +100,11 @@ func build():
 	})
 	if scanned: _evening(env)
 	life()
+	var had:=get_child_count()
 	waterside_kit()
+	# The kit's tufts are midsummer green; here the year is nearly out.
+	for i in range(had,get_child_count()):
+		if get_child(i) is GeometryInstance3D: get_child(i).set_instance_shader_parameter('season',.9)
 	Props.release()
 
 ## The ground, on its own so the kit sheet (tools/scenery/place_kit_preview.gd)
@@ -138,12 +142,14 @@ func _evening(env:Environment)->void:
 	_sky.shader=load('res://maps/photoreal/TidalSky.gdshader')
 	env.sky.sky_material=_sky
 	skies._sky=_sky
+	_view_msaa=Viewport.MSAA_2X
 	# The painted sun throws its own light on the water and the wet mud.
 	sun.light_specular=0.0
 	var m:ShaderMaterial=water.material_override
 	# Silt in suspension: it takes every colour nearly alike, blue most.
 	m.set_shader_parameter('absorb',Vector3(.42,.50,.68))
-	m.set_shader_parameter('lake',3.0)
+	m.set_shader_parameter('lake',2.4)
+	m.set_shader_parameter('chop',1.5)
 	m.set_shader_parameter('refraction',.012)
 	_hills()
 	_tell()
@@ -188,6 +194,11 @@ func _tell()->void:
 	var light:=Vector3(1.0,.60,.30).lerp(Vector3(1.0,.93,.82),_hour.noon)*strong
 	_mud.set_shader_parameter('sun_to',to)
 	_mud.set_shader_parameter('sun_glint',light*2.6)
+	# Silt throws back the light it gets: at night that is little, and blue.
+	var lit:Dictionary=look.air
+	for k in ['deep','shallow']:
+		var c:Vector3=_shader_value(lit[k])
+		water.material_override.set_shader_parameter(k,c.lerp(Vector3(.30,.38,.52)*c.y*1.5,_hour.dark))
 	water.material_override.set_shader_parameter('glint_to',to)
 	water.material_override.set_shader_parameter('glint',light*2.2)
 

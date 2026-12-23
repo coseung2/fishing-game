@@ -52,7 +52,7 @@ void sky() {
 	}
 	if (!AT_CUBEMAP_PASS) {
 		float disc = 1.0 - smoothstep(0.0075, 0.0100, off);
-		c = mix(c, mix(vec3(9.0, 5.2, 2.3), vec3(14.0, 12.5, 10.0), noon), disc * (1.0 - dark));
+		c = mix(c, mix(vec3(9.0, 5.2, 2.3), vec3(14.0, 12.5, 10.0), noon), disc * (1.0 - dark) * pow(1.0 - deck, 6.0));
 	}
 	COLOR = weathered(c * energy, dir, AT_CUBEMAP_PASS);
 }

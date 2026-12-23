@@ -176,6 +176,8 @@ vec2 fine_gradient(vec2 x, float t, float px) {
 // short, broken ripples, ruffled where a breath of wind touches down and
 // glassy between. x, y: slope; z: how ruffled it is here.
 uniform float lake = 0.0;
+// The small wind chop laid over a lake's broken ripples (0 none).
+uniform float chop = 0.0;
 // How soft things grow with every metre of water in front of them (0 off):
 // silt scatters their light, so what lies deep has no hard edge.
 uniform float silt = 0.0;
@@ -248,6 +250,7 @@ void fragment() {
 	if (lake > 0.0) {
 		vec3 calm = lake_gradient(drift, px);
 		grad = calm.xy * lake;
+		if (chop > 0.0) grad += (fine_gradient(drift, t, px) + 0.35 * wind_gradient(drift * 1.7, t, px * 1.7)) * chop * mix(0.35, 1.0, calm.z);
 		ruffled = calm.z;
 	} else {
 		grad = wind_gradient(drift, t, px) * wave_strength + fine_gradient(drift, t, px) * wave_strength;

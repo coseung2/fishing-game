@@ -45,7 +45,7 @@ static func coat(w, scan: String, tint: Color, more := {}) -> ShaderMaterial:
 
 
 static func _concrete(w) -> ShaderMaterial:
-	return coat(w, 'concrete_wall_006', Color('a5a199'), {'scale': .42, 'painted': .72, 'panels': 1.8, 'weed_top': .34, 'silt': .55, 'silt_top': .62, 'rough': .95, 'shine': .16, 'relief': 1.4})
+	return coat(w, 'concrete_wall_006', Color('90949a'), {'scale': .42, 'painted': .72, 'panels': 1.8, 'weed_top': .34, 'silt': .55, 'silt_top': .62, 'rough': .95, 'shine': .16, 'relief': 1.4})
 
 
 static func _steel(w, colour: Color, rust := .35) -> ShaderMaterial:
@@ -165,8 +165,10 @@ static func _rails(w) -> void:
 
 static func _apron_things(w) -> void:
 	w.prop('bucket', Vector3(-2.4, APRON_TOP, 20.6), .5)
-	w.scenery('plastic_crate_01', Vector3(2.5, APRON_TOP, 21.4), .55, .3, 60)
-	w.scenery('lifebuoy', Vector3(-3.30, APRON_TOP + .42, 22.9), .70, PI * .5, 60)
+	# scenery() lets things down to the ground, which here is the creek's bed.
+	w.scenery('plastic_crate_01', Vector3(2.5, 0, 21.4), .55, .3, 60).position.y = APRON_TOP
+	var ring: Node3D = w.scenery('lifebuoy', Vector3(-3.36, 0, 23.9), .70, 0.0, 60)
+	ring.position.y = APRON_TOP + .34
 	if not w.scanned: return
 	# A coil of old rope and two bollards nobody has tied to for years.
 	var iron := Mesher.surface()
@@ -182,15 +184,15 @@ static func _apron_things(w) -> void:
 		path.append(Vector3(2.55 + cos(a) * r, APRON_TOP + .018 + lay * .026 + .006 * sin(a * 2.3), 23.35 + sin(a) * r))
 	for i in 14: path.append(Vector3(2.55 - i * .06, APRON_TOP + .014, 23.10 - .10 * sin(i * .4) - i * .03))
 	Mesher.rod(rope, path, .013, 7)
-	_put(w, rope, coat(w, 'rough_wood', Color('a89f88'), {'scale': 6.0, 'rough': 1.0, 'shine': .05}), Transform3D.IDENTITY, 40.0)
+	_put(w, rope, coat(w, 'rough_wood', Color('7a766a'), {'scale': 6.0, 'painted': .7, 'rough': 1.0, 'shine': .05}), Transform3D.IDENTITY, 40.0)
 
 
 # --- The dike ----------------------------------------------------------------------
 
 ## Where nothing lies on the dike's face: the sluice, and the walk's landing.
 static func _face_clear(x: float, z: float) -> bool:
-	if absf(x) < 8.7 and z > 25.4: return false
-	if absf(x) < 3.9: return false
+	if absf(x) < 8.7 and z > 25.2 and z < 27.2: return false
+	if absf(x) < 3.9 and z < 27.2: return false
 	return absf(x - WALK_X - WALK_LEAN * z) > 1.5 or z < 21.0
 
 
@@ -243,12 +245,13 @@ static func _riprap(w) -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 5212
 		var out := [PackedFloat32Array(), PackedFloat32Array()]
-		for i in 15000:
-			var x := rng.randf_range(-116.0, 116.0)
+		for i in 16600:
+			# Twice as close round the sluice, where one stands among them.
+			var x := rng.randf_range(-116.0, 116.0) if i < 15000 else rng.randf_range(-20.0, 20.0)
 			var z := rng.randf_range(21.4, 30.2)
 			if i % 13 == 0: z = 22.0 - absf(rng.randfn(0.0, 1.2))
 			if Shape.shore(x, z) < -.7 or not _face_clear(x, z): continue
-			var s := rng.randf_range(.50, 1.10) if rng.randf() < .6 else rng.randf_range(.22, .5)
+			var s := rng.randf_range(.58, 1.28) if rng.randf() < .62 else rng.randf_range(.25, .55)
 			if z < 21.6: s *= rng.randf_range(.35, .8)
 			var up := Vector3(0, 1, -.42 if z > 22.5 else 0.0).normalized()
 			var b := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3(rng.randfn(), rng.randfn() * .5, rng.randfn()).normalized(), rng.randfn(0.0, .55)) * Basis(Vector3.UP, rng.randf() * TAU)
@@ -259,7 +262,7 @@ static func _riprap(w) -> void:
 	for k in 2:
 		var kinds: Array = Cover.forms(w, ['grey_a', 'grey_b'][k])[0]
 		var skin: ShaderMaterial = (kinds[0].surface_get_material(0) as ShaderMaterial).duplicate()
-		skin.set_shader_parameter('tint', Color('c2c5c6'))
+		skin.set_shader_parameter('tint', Color('bcc4cc'))
 		skin.set_shader_parameter('saturation', .16)
 		var own: AABB = kinds[1].get_aabb()
 		var size := maxf(own.size.x, own.size.z)
@@ -268,7 +271,7 @@ static func _riprap(w) -> void:
 		for i in range(0, b.size(), 12):
 			var basis := Basis(Vector3(b[i], b[i + 4], b[i + 8]), Vector3(b[i + 1], b[i + 5], b[i + 9]), Vector3(b[i + 2], b[i + 6], b[i + 10])).scaled_local(Vector3.ONE / size)
 			poses.append(Transform3D(basis, Vector3(b[i + 3], b[i + 7], b[i + 11]) - basis * own.get_center()))
-		field(w, [kinds[0], kinds[1], thinned(kinds[1], 130)], [9.0, 30.0, 320.0], poses, skin, 14.0)
+		field(w, [kinds[0], kinds[1], thinned(kinds[1], 170)], [7.0, 26.0, 320.0], poses, skin, 14.0)
 
 
 ## The same mesh in at most about `most` triangles.
@@ -286,7 +289,7 @@ static func thinned(mesh: Mesh, most: int) -> ArrayMesh:
 
 
 ## Many of one thing in tiles, a lighter mesh taking over at each of `ends`.
-## Only the nearer ones cast shadows, by the second mesh.
+## Only the nearer ones cast shadows, by the lightest mesh.
 static func field(w, levels: Array, ends: Array, poses: Array, mat: Material, tile: float, shade := true, layers := 1) -> void:
 	var cells := {}
 	for t: Transform3D in poses:
@@ -299,7 +302,7 @@ static func field(w, levels: Array, ends: Array, poses: Array, mat: Material, ti
 			var ghost := level == levels.size()
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = levels[mini(1, levels.size() - 1) if ghost else level]
+			mm.mesh = levels[-1 if ghost else level]
 			mm.instance_count = cells[c].size()
 			for i in cells[c].size(): mm.set_instance_transform(i, Transform3D(cells[c][i].basis, cells[c][i].origin - at))
 			var node := MultiMeshInstance3D.new()
@@ -309,7 +312,7 @@ static func field(w, levels: Array, ends: Array, poses: Array, mat: Material, ti
 			node.layers = layers
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if ghost else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if level > 0 and not ghost: node.visibility_range_begin = ends[level - 1]
-			node.visibility_range_end = 46.0 if ghost else ends[level]
+			node.visibility_range_end = 40.0 if ghost else ends[level]
 			w.add_child(node)
 
 
@@ -650,7 +653,7 @@ static func _walk(w) -> void:
 		for i in steps:
 			var p: Vector3 = (r[0] as Vector3).lerp(r[1], (i + .5) / steps)
 			laid[rng.randi() % 5].append(Transform3D(r[2] * Basis(Vector3.UP, rng.randfn(0.0, .01)), p - r[2].y * .015))
-	var deck := _wood(w, 'weathered_brown_planks', Color('a39d93'), {'scale': .55, 'relief': 1.3, 'silt': .35, 'silt_top': 1.2})
+	var deck := _wood(w, 'weathered_brown_planks', Color('97948f'), {'scale': .55, 'relief': 1.3, 'silt': .35, 'silt_top': 1.2})
 	for k in 5: _many(w, boards[k], laid[k], deck)
 	# Bearers under the deck on driven posts, tied across every other bay.
 	var frame := Mesher.surface()
@@ -686,7 +689,7 @@ static func _walk(w) -> void:
 			Timber.piece(frame, Transform3D(turn * Basis(Vector3.RIGHT, sag * .5), mid + turn * Vector3(side * .90, .935, at + 2.036)), Vector3(.115, .036, 4.06), .008)
 			Timber.piece(frame, Transform3D(turn * Basis(Vector3.RIGHT, -sag), mid + turn * Vector3(side * .855, .50, at + 2.036)), Vector3(.030, .088, 4.06), .006)
 			at += 4.0725
-	_put(w, frame, _wood(w, 'weathered_brown_planks', Color('8f897e'), {'scale': .7, 'relief': 1.4, 'silt': .8, 'silt_top': .98}))
+	_put(w, frame, _wood(w, 'weathered_brown_planks', Color('85827c'), {'scale': .7, 'relief': 1.4, 'silt': .8, 'silt_top': .98}))
 
 
 # --- Behind the dike ---------------------------------------------------------------

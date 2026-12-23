@@ -27,5 +27,6 @@ void fragment() {
 	near_c *= mix(1.0, 0.25, dark);
 	float share = mix(air.x, air.y, clamp(wp.y / crest, 0.0, 1.0));
 	ALBEDO = mix(near_c, behind, share);
-	ALBEDO = mix(ALBEDO, far_air.rgb, clamp(far_air.w, 0.0, 1.0));
+	// Rain and sea fog take them back into the sky altogether.
+	ALPHA = 1.0 - smoothstep(0.0, 0.92, far_air.w);
 }

@@ -46,7 +46,8 @@ float tidal_runnel(vec2 p, float d) {
 }
 
 // Height of the ground over mid-tide water, as MapBase's height().
-float tidal_height(vec2 p) {
+// `soft` rounds the banks' steps off for a mesh too coarse to hold them.
+float tidal_height(vec2 p, float soft) {
 	float d = tidal_shore(p);
 	if (d < 0.0) return -(0.13 + 0.12 * smoothstep(0.0, 0.5, -d) + min(3.2, -d * 0.55) + (n(p * 0.35) - 0.5) * 0.10 * smoothstep(0.0, 0.8, -d));
 	float u = d + (n(p * 0.23) - 0.5) * 2.8 * smoothstep(0.2, 2.5, d) + (n(p * 0.71 + 9.0) - 0.5) * 0.8 * smoothstep(0.1, 1.2, d);
@@ -54,7 +55,7 @@ float tidal_height(vec2 p) {
 	float rise = 0.64 * t * (2.0 - t);
 	float stray = (n(p * 0.21 + 60.0) - 0.5) * 2.6 + (n(p * 0.9 + 14.0) - 0.5) * 0.7;
 	float q = rise / 0.118 + stray;
-	float tread = (floor(q) + smoothstep(0.58, 0.97, fract(q)) - stray) * 0.118;
+	float tread = (floor(q) + smoothstep(0.58 - soft, 0.97, fract(q)) - stray) * 0.118;
 	float bank = 1.0 - smoothstep(5.0, 9.0, d);
 	float y = -0.13 + 0.13 * smoothstep(0.0, 0.4, d) + mix(rise, tread, 0.95 * smoothstep(0.40, 0.62, n(p * 0.13 + 31.0)) * bank);
 	y += (n(p * 1.35 + 40.0) - 0.5) * 0.055 * bank * smoothstep(0.3, 1.5, d);
@@ -72,5 +73,5 @@ float tidal_marsh(vec2 p, float d) {
 	float levee = 0.52 * smoothstep(4.0, 6.5, d) * (1.0 - smoothstep(9.0, 15.0, d)) * smoothstep(-70.0, -30.0, p.y);
 	float grown = n(p * 0.085 + 11.0) * 0.62 + n(p * 0.29 + 5.0) * 0.38;
 	float where = max(near, levee) * smoothstep(3.2, 5.5, d);
-	return smoothstep(0.0, 0.13, grown - mix(0.86, 0.40, where)) * smoothstep(0.02, 0.2, where);
+	return smoothstep(0.0, 0.13, grown - mix(0.86, 0.36, where)) * smoothstep(0.02, 0.2, where);
 }

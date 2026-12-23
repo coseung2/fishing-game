@@ -19,7 +19,7 @@ uniform sampler2D turf_normal : hint_normal, filter_linear_mipmap_anisotropic, r
 uniform vec3 wet_mud : source_color = vec3(0.262, 0.250, 0.238);
 uniform vec3 dry_mud : source_color = vec3(0.480, 0.462, 0.432);
 uniform vec3 diatoms : source_color = vec3(0.420, 0.340, 0.215);
-uniform vec3 seepweed : source_color = vec3(0.400, 0.130, 0.120);
+uniform vec3 seepweed : source_color = vec3(0.330, 0.135, 0.130);
 // Toward the evening sun as the sky paints it, and its light on wet mud.
 uniform vec3 sun_to = vec3(0.2, 0.17, -0.96);
 uniform vec3 sun_glint = vec3(0.0);
@@ -46,7 +46,7 @@ varying float marsh;
 float far_height(vec2 p) {
 	float out_x = max(abs(p.x) - 118.0, 0.0), out_z = max(max(-p.y - 118.0, p.y - 118.0), 0.0);
 	float t = smoothstep(0.0, 46.0, max(out_x, out_z));
-	float y = tidal_height(p);
+	float y = tidal_height(p, 0.5);
 	if (p.y > 30.0) return y;
 	float bank = n(vec2(p.x * 0.006 + 40.0, p.y * 0.019)) * 0.62 + n(vec2(p.x * 0.021, p.y * 0.055 + 9.0)) * 0.38;
 	float open = smoothstep(120.0, 900.0, length(p));
@@ -54,7 +54,10 @@ float far_height(vec2 p) {
 	return mix(y, clamp(sea, -0.8, 0.5), t);
 }
 
-float lay(vec2 p) { return part > 4.5 ? far_height(p) : tidal_height(p); }
+float lay(vec2 p) {
+	if (part > 4.5) return far_height(p);
+	return tidal_height(p, part < 0.5 || part > 3.5 ? 0.5 : (part > 2.5 ? 0.2 : 0.0));
+}
 
 // What the ebb writes on the mud, metres up or down. slope: 0 flat .. 1 bank.
 float relief(vec2 p, float d, float slope, float px, out float hole) {
@@ -66,10 +69,10 @@ float relief(vec2 p, float d, float slope, float px, out float hole) {
 	float fine = 1.0 - smoothstep(0.012, 0.045, px);
 	if (fine > 0.0) {
 		// Ripple marks: bent crests a hand apart that fork and die out.
-		float ph = dot(p, vec2(0.42, 0.91)) * 58.0 + n(p * 0.8 + 3.0) * 9.0 + n(p * 2.6) * 3.2;
+		float ph = dot(p, vec2(0.42, 0.91)) * 58.0 + n(p * 0.55 + 3.0) * 15.0 + n(p * 2.6) * 4.0;
 		float crest = 0.5 + 0.5 * sin(ph);
-		float runs = smoothstep(0.36, 0.52, n(p * 0.19 + 50.0)) * (1.0 - slope);
-		r += (crest * crest - 0.4) * 0.0125 * runs * fine;
+		float runs = smoothstep(0.40, 0.60, n(p * 0.27 + 50.0) * 0.7 + n(p * 1.1 + 8.0) * 0.3) * (1.0 - slope);
+		r += (crest * crest - 0.4) * 0.0095 * runs * fine;
 		// Water has run down the banks in thin grooves.
 		float g = abs(n(vec2(p.y * 4.6 + n(p * 1.1) * 2.0, d * 0.9 + 70.0)) - 0.5) * 2.0;
 		r -= (1.0 - smoothstep(0.0, 0.22, g)) * 0.020 * slope * fine;
@@ -186,7 +189,8 @@ void fragment() {
 	float still = (n(p * 7.0 + 0.4 * swell_time * vec2(0.3, 0.1)) - 0.5) * 0.010;
 	vec3 flat_up = normalize(mix(macro, vec3(0.0, 1.0, 0.0), 0.7) + vec3(still, 0.0, still));
 	vec3 world_n = normalize(mix(up, flat_up, film));
-	mud *= mix(1.0, 0.62, film);
+	// Through the film the mud shows, dark and clouded where silt has settled.
+	mud *= mix(1.0, 0.50 + 0.42 * patchy + clamp(m0 * 9.0, -0.16, 0.16), film);
 	rough = mix(rough, 0.035 + clamp(px * 0.5, 0.0, 0.16), film);
 	shine = mix(shine, 0.5, film);
 
@@ -207,7 +211,8 @@ void fragment() {
 	float land = smoothstep(21.6, 22.9, p.y + (n(p * 1.9) - 0.5) * 1.6);
 	if (land > 0.0) {
 		float turf = smoothstep(28.6, 30.4, p.y + (n(p * 1.1) - 0.5) * 2.0);
-		vec3 stones = texture(gravel_albedo, p * 0.45).rgb * vec3(0.20, 0.195, 0.19);
+		vec3 stones = texture(gravel_albedo, p * 0.8).rgb;
+		stones = stones * stones * vec3(0.30, 0.31, 0.33) * (0.55 + 0.9 * n(p * 6.0));
 		vec3 grass = texture(turf_albedo, p * 0.22).rgb;
 		float grey = dot(grass, vec3(0.3, 0.59, 0.11));
 		grass = mix(grass, grey * vec3(1.75, 1.36, 0.78), 0.70 + 0.25 * patchy);
@@ -233,5 +238,5 @@ void fragment() {
 	float lobe = a2 / (3.1416 * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
 	float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(v, hv), 0.0), 5.0);
 	float seen = max(dot(world_n, sun_to), 0.0) / max(4.0 * max(dot(world_n, v), 0.08) * max(dot(world_n, sun_to), 0.08), 0.02);
-	EMISSION = sun_glint * min(lobe * fresnel * seen, 14.0) * (1.0 - land) * (1.0 - 0.8 * marsh);
+	EMISSION = sun_glint * min(lobe * fresnel * seen, 14.0) * (1.0 - land) * (1.0 - 0.8 * marsh) * smoothstep(-0.05, 0.015, wp.y);
 }

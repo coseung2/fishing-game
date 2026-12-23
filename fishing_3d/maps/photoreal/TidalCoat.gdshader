@@ -81,7 +81,7 @@ void fragment() {
 		vec2 cell = (face > 0.5 ? across : wp.xz) / vec2(panels, face > 0.5 ? 0.92 : panels);
 		vec2 j = min(fract(cell), 1.0 - fract(cell)) * vec2(panels, face > 0.5 ? 0.92 : panels);
 		float px = max(length(fwidth(wp)), 0.0005);
-		float joint = 1.0 - smoothstep(0.006, 0.012 + px, min(j.x, j.y));
+		float joint = 1.0 - smoothstep(0.003, 0.0055 + px, min(j.x, j.y) + 0.004 * noise(wp.xz * 9.0 + wp.y * 5.0));
 		col *= 1.0 - 0.55 * joint * smoothstep(0.08, 0.0, px);
 		col *= 0.88 + 0.22 * hash(floor(cell)) ;
 		col *= mix(1.0, 0.62 + 0.5 * blot, 0.75);
@@ -92,7 +92,7 @@ void fragment() {
 	col *= 1.0 - 0.35 * run;
 	float bite = noise(own.xy * 5.0 + own.z * 4.0 + shift) * 0.45 + noise(own.zy * 21.0 + own.x * 17.0) * 0.33 + noise(own.xy * 71.0 + own.z * 53.0) * 0.22;
 	float rusted = rust * smoothstep(0.62 - 0.32 * rust, 0.80 - 0.25 * rust, bite + 0.25 * run);
-	col = mix(col, mix(vec3(0.050, 0.026, 0.017), vec3(0.165, 0.072, 0.034), noise(own.xy * 37.0 + own.zz * 29.0)), rusted);
+	col = mix(col, mix(vec3(0.032, 0.020, 0.016), vec3(0.105, 0.053, 0.031), noise(own.xy * 37.0 + own.zz * 29.0)), rusted);
 	r = mix(r, 0.95, rusted);
 	float shine_here = mix(shine, 0.1, rusted);
 	// The tide's band.
