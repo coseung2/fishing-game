@@ -217,7 +217,8 @@
     "shore_fade": 1.0,
     "clarity": 0.6,
     "murk": 0.4,
-    "bloom": 0.08
+    "bloom": 0.08,
+    "sea": 0.85
   },
   "mirror_width": 1280,
   "mirror_clip": true,

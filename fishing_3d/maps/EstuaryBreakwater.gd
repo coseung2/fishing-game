@@ -114,6 +114,7 @@ func build():
 		'sun_angle':Vector3(-42,153,0) if scanned else Vector3(-38,-118,0),'sun_color':Color('fff1dc'),'sun_energy':1.2,
 		'deep':Vector3(.02,.13,.22),'shallow':Vector3(.05,.27,.32),
 		'reflect_far':Vector3(.72,.84,.95),'reflect_near':Vector3(.62,.78,.88),
+		'shelter':Vector4(0.0,EAST_X,-34.0,ROOT_Z+4.0),'run_to':Vector2(.62,.78),
 		'swell':.13,'murk':.85,'water_size':900.0,
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.1,'white':6.0,'bloom':.18,
 		'mirror_far':2000.0,

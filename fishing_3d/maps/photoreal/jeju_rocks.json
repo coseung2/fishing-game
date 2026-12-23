@@ -83,7 +83,8 @@
     ],
     "ambient_energy": 0.95,
     "bounce": "8a9aa4",
-    "wave_strength": 1.7
+    "wave_strength": 1.7,
+    "sea": 0.95
   },
   "dress": {
     "seed": 20260829,

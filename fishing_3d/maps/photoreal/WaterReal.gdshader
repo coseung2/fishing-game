@@ -68,6 +68,14 @@ uniform vec3 absorb = vec3(0.42, 0.075, 0.06);
 // How far the refraction bends the scene behind the water, in screen units.
 uniform float refraction = 0.035;
 // How far the ripples bend the mirror image, in screen units.
+// A sea's own waves instead of the pond's: one tile of a wind sea's spectrum
+// (SeaWaves.gd) laid at six sizes, `sea` how much of it runs here, and the
+// slopes too fine to draw kept as roughness (as SeaWaterReal.gdshader does).
+uniform sampler2D waves : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_black;
+uniform float sea = 0.0;
+uniform vec2 run_to = vec2(0.24, 0.97);
+// Water behind a breakwater: x from, x to, z from, z to; the sea stays out.
+uniform vec4 shelter = vec4(0.0);
 uniform float mirror_wobble = 0.028;
 uniform float roughness = 0.06;
 // Sunlight focused by the ripples into a moving net of bright lines on the
@@ -219,6 +227,19 @@ vec2 rain_gradient(vec2 x, float px) {
 	return g * (1.0 - smoothstep(0.010, 0.05, px));
 }
 
+// One laying of the sea's tile (SeaWaterReal.gdshader): `size` metres across,
+// turned from the wind, running at `pace` m/s and standing `tall`. Adds its
+// slope to xy and what of the slope is too fine to see to z.
+void lay(inout vec3 sum, vec2 x, float size, float turn, float pace, float tall) {
+	float c = cos(turn), s = sin(turn);
+	vec2 along = vec2(run_to.x * c - run_to.y * s, run_to.x * s + run_to.y * c);
+	vec2 side = vec2(-along.y, along.x);
+	vec2 q = vec2(dot(x, along) - pace * TIME, dot(x, side)) / size + turn * 3.7;
+	vec3 t = texture(waves, q, -0.8).rgb;
+	sum.xy += (along * t.r + side * t.g) * tall;
+	sum.z += max(t.b - dot(t.rg, t.rg), 0.0) * tall * tall;
+}
+
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	if (swell > 0.0) {
@@ -241,7 +262,22 @@ void fragment() {
 
 	vec2 grad;
 	float ruffled = 0.0;
-	if (lake > 0.0) {
+	float unseen = 0.0;
+	if (sea > 0.0) {
+		float puff = n(wp.xz * 0.021 - run_to * TIME * 0.05) * 0.6 + n(wp.xz * 0.067 - run_to * TIME * 0.11 + 9.0) * 0.4;
+		float ruffle = mix(0.62, 1.28, smoothstep(0.30, 0.72, puff));
+		float inside = shelter.y > shelter.x ? smoothstep(-3.0, 5.0, wp.x - shelter.x) * smoothstep(-3.0, 5.0, shelter.y - wp.x) * smoothstep(-8.0, 14.0, wp.z - shelter.z) * smoothstep(-3.0, 5.0, shelter.w - wp.z) : 0.0;
+		float open = mix(1.0, 0.16, inside);
+		vec3 sum = vec3(0.0);
+		lay(sum, wp.xz, 71.0, 0.10, 3.4, 0.040 * open);
+		lay(sum, wp.xz, 47.0, -0.52, 2.8, 0.030 * open);
+		lay(sum, wp.xz, 18.3, 0.55, 1.75, 0.047 * open);
+		lay(sum, wp.xz, 11.7, -0.72, 1.35, 0.047 * ruffle * open);
+		lay(sum, wp.xz, 4.9, 0.85, 0.90, 0.088 * ruffle * mix(1.0, 0.34, inside));
+		lay(sum, wp.xz, 1.43, -1.05, 0.50, 0.118 * ruffle * ruffle * mix(1.0, 0.50, inside));
+		grad = sum.xy * sea;
+		unseen = sum.z * sea * sea;
+	} else if (lake > 0.0) {
 		vec3 calm = lake_gradient(drift, px);
 		grad = calm.xy * lake;
 		ruffled = calm.z;
@@ -446,7 +482,35 @@ void fragment() {
 	}
 	// No mirror right at the waterline, where the plane meets the ground.
 	float edge = smoothstep(0.0, 0.06, thick);
-	vec3 color = mix(under, refl, fresnel * edge);
+	vec3 color;
+	if (sea > 0.0) {
+		// Six faces across the spread of slopes too fine to draw, each with its
+		// own Fresnel and its own way out to the sky.
+		float spread = sqrt(unseen * 0.5);
+		vec2 back = -normalize(view_dir.xz + vec2(1e-5));
+		vec3 thrown = vec3(0.0);
+		float share = 0.0;
+		float weight = 0.0;
+		const float AT[6] = float[](-1.15, -0.45, 0.15, 0.75, 1.40, 2.10);
+		const float HOW[6] = float[](0.52, 0.90, 0.99, 0.75, 0.375, 0.11);
+		for (int i = 0; i < 6; i++) {
+			vec2 g = grad - back * AT[i] * spread;
+			vec3 face = normalize(vec3(-g.x, 1.0, -g.y));
+			float seen = dot(face, -view_dir);
+			float w = HOW[i] * max(seen, 0.004);
+			float f = WATER_F0 + (1.0 - WATER_F0) * pow(1.0 - clamp(seen, 0.0, 1.0), 5.0);
+			vec3 out_way = reflect(view_dir, face);
+			out_way.y = abs(out_way.y);
+			vec4 v = VIEW_MATRIX * vec4(out_way.x, -out_way.y, out_way.z, 0.0);
+			vec4 clip = PROJECTION_MATRIX * vec4(v.xy, min(v.z, -0.12), 1.0);
+			vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
+			thrown += lin(texture(surface, clamp(vec2(uv.x, 1.0 - uv.y), vec2(0.003), vec2(0.997))).rgb) * w * f;
+			share += w * f;
+			weight += w;
+		}
+		thrown *= mix(reflect_far, reflect_near, near_water) / weight;
+		color = mix(under, under * (1.0 - share / weight) + thrown, edge);
+	} else color = mix(under, refl, fresnel * edge);
 
 	// Foam laps where the water thins to nothing, breaking up with noise,
 	// and a darker wet line just inside it, lit by the scene's light. With
@@ -506,6 +570,6 @@ void fragment() {
 	METALLIC = 0.0;
 	// Moving water breaks the sun up instead of holding it in one spot.
 	SPECULAR = mix(0.5, 0.012, clamp(running, 0.0, 1.0)) * (1.0 - clamp(foam, 0.0, 1.0)) * edge;
-	ROUGHNESS = roughness + 0.25 * clamp(foam, 0.0, 1.0);
+	ROUGHNESS = (sea > 0.0 ? clamp(sqrt(sqrt(unseen + pow(roughness, 4.0))), 0.0, 1.0) : roughness) + 0.25 * clamp(foam, 0.0, 1.0);
 	ALPHA = 1.0;
 }

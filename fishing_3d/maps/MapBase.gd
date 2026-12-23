@@ -653,6 +653,12 @@ func weather(o:Dictionary):
 	if o.get('swell',0.0)>0.0: _swell_mats.append(m)
 	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam','wave_strength']:
 		if o.has(k): m.set_shader_parameter(k,_shader_value(o[k]))
+	if real and float(o.get('sea',0.0))>0.0:
+		var spectrum=load('res://maps/photoreal/SeaWaves.gd')
+		m.set_shader_parameter('waves',spectrum.texture(keep('waves',spectrum.tile)))
+		m.set_shader_parameter('sea',float(o.sea))
+		m.set_shader_parameter('run_to',o.get('run_to',wind_dir))
+		if o.has('shelter'): m.set_shader_parameter('shelter',o.shelter)
 	# Sunlight netted on the shallow bed, where the place's waterside kit asks.
 	if real and look.get('kit') is Dictionary:
 		m.set_shader_parameter('caustics',float(look.kit.get('caustics',0.0)))
