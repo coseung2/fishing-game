@@ -3,8 +3,8 @@ extends SceneTree
 ## Spots read the water where the float lands: shallow margins, bank edges,
 ## drops and deep water each favour fish that feed at a matching depth, a
 ## cast next to a fish that just rose favours surface feeders, open water and
-## Sanbit keep the original draw, and the angler hears what kind of water
-## the line landed in. A small fake map stands in for the terrain; no scene,
+## Sanbit keep the original draw, and nothing is said of the water as the line
+## lands. A small fake map stands in for the terrain; no scene,
 ## weather node, shop wallet or save file is opened.
 const BiteModel := preload("res://scripts/fishing/BiteModel.gd")
 const Rigs := preload("res://scripts/fishing/Rigs.gd")
@@ -159,47 +159,6 @@ func _run() -> void:
 	actor.cancel()
 	_check(actor.spot_conditions.is_empty(), "cancel forgets the spot")
 
-	# What the angler hears when the line lands.
-	notices.clear()
-	actor._spot_place = "mist_valley"
-	actor._last_spot = ""
-	actor.spot_conditions = {"spot": "deep"}
-	actor._tell_landing()
-	_check(notices.size() == 1 and String(notices[0]).begins_with(Spots.SPOTS.deep.title), "landing in new water says so")
-	actor._tell_landing()
-	_check(notices.size() == 1, "the same water is not repeated")
-	actor.spot_conditions = {"spot": "deep", "rise": "near"}
-	actor._tell_landing()
-	_check(notices.size() == 2 and String(notices[1]).contains("솟은"), "a rise close by is always told")
-	actor.spot_conditions = {"spot": "edge", "rise": "near"}
-	actor._tell_landing()
-	_check(notices.size() == 3 and String(notices[2]).contains("솟은"), "new water beside a rise tells the rise")
-	actor.spot_conditions = {"spot": "edge"}
-	actor._tell_landing()
-	_check(notices.size() == 4 and String(notices[3]).begins_with(Spots.SPOTS.edge.title), "water heard only beside a rise is told later")
-	actor._tell_landing()
-	_check(notices.size() == 4, "then it is not repeated")
-	actor.spot_conditions = {}
-	actor._tell_landing()
-	_check(notices.size() == 4, "open water says nothing")
-	actor.spot_conditions = {"spot": "edge"}
-	actor._tell_landing()
-	_check(notices.size() == 5, "back in the same water after open water is told again")
-	actor._spot_place = "fuji_lake"
-	actor._tell_landing()
-	_check(notices.size() == 6, "the same water at a new place is told")
-	actor.set_rig("lure")
-	notices.clear()
-	actor._managed_cast = true
-	actor._free_bait = false
-	actor.spot_conditions = {"spot": "deep"}
-	actor._bite_bait("shrimp")
-	actor._tell_landing()
-	_check(notices.size() == 1 and String(notices[0]).contains("기본 찌") and String(notices[0]).contains(Spots.SPOTS.deep.title),
-		"a shop bait on a lure and new water share one notice")
-	actor._managed_cast = false
-	actor.set_rig(Rigs.DEFAULT)
-
 	# A real cast reads the spot where it lands and draws with it.
 	var angler_script := GDScript.new()
 	angler_script.source_code = FAKE_ANGLER
@@ -210,7 +169,6 @@ func _run() -> void:
 	angler.rotation.y = PI
 	world.set("last_rise", {})
 	actor.species_weights = MapCatalog.find("mist_valley").species
-	actor._last_spot = ""
 	notices.clear()
 	actor.bail_open = true
 	actor.click(true, angler, world)
@@ -221,7 +179,7 @@ func _run() -> void:
 	actor.tick(actor.FLIGHT_S, angler)
 	_check(actor.phase == "wait" and float(MapCatalog.find("mist_valley").species[actor.index]) > 0.0,
 		"the fish drawn on landing lives at the place")
-	_check(notices.size() == 1 and String(notices[0]).begins_with(Spots.SPOTS.deep.title), "the landing says where the line is")
+	_check(notices.is_empty() and actor.spot_conditions == {"spot": "deep"}, "the landing keeps its water and says nothing: %s" % str(notices))
 	actor.cancel()
 	angler.free()
 

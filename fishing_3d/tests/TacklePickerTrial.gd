@@ -164,6 +164,17 @@ func run() -> void:
 	check(g.message.text == msg_before, "picking a rig raises no notice on the water")
 	press(KEY_Z)
 	check(g.screen == "play" and f.rig == Rigs.ORDER[1], "the rig stays after Z returns")
+	# Only the lure under a shop's bait is explained, once, as it is picked.
+	f._managed_cast = true
+	f._free_bait = false
+	var told: Array = []
+	var hear := func(text: String) -> void: told.append(text)
+	f.notice.connect(hear)
+	check(choose_cell(KEY_Z, CELL_RIG, "lure") and f.rig == "lure" and told == [f.SHOP_BAIT_ON_LURE] and g.message.text == f.SHOP_BAIT_ON_LURE, "a lure under a shop's bait says it is fished on the float: %s" % [told])
+	check(choose_cell(KEY_Z, CELL_RIG, "lure") and told.size() == 1, "the same lure again says nothing")
+	check(g.expire > 0.0 and choose_cell(KEY_Z, CELL_RIG, "bottom") and told.size() == 1 and g.expire <= 0.0, "another rig takes the words with it")
+	f.notice.disconnect(hear)
+	f._managed_cast = false
 	reset(f)
 
 	# Alarm list: left and Enter pick one.

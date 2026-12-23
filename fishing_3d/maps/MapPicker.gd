@@ -11,6 +11,7 @@ const MapCatalog=preload('res://maps/MapCatalog.gd')
 const GameClock=preload('res://scripts/fishing/GameClock.gd')
 const Tides=preload('res://scripts/fishing/Tides.gd')
 const Weathers=preload('res://scripts/fishing/Weathers.gd')
+const Styles=preload('res://scripts/fishing/Styles.gd')
 const CARD_WIDTH := 540.0
 const CARD_SIDE_PAD := 16.0
 const SPECIES_FONT_SIZE := 17
@@ -20,6 +21,8 @@ var place_name:=Label.new()
 var region:=Label.new()
 var about:=Label.new()
 var climate:=Label.new()
+## How the place is fished and, by the sea, what the tide now means.
+var way:=Label.new()
 var fish:=Label.new()
 var back:=Button.new()
 var next:=Button.new()
@@ -132,7 +135,7 @@ func setup(owner_game) -> void:
 	_thumb.custom_minimum_size=Vector2(300,150)
 	_thumb.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	info.add_child(_thumb)
-	for l in [place_name,region,about,climate,fish]:
+	for l in [place_name,region,about,way,climate,fish]:
 		l.add_theme_font_override('font',FONT)
 		l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		info.add_child(l)
@@ -170,6 +173,10 @@ func setup(owner_game) -> void:
 	about.add_theme_font_size_override('font_size',15)
 	about.add_theme_color_override('font_color',Kit.INK_SOFT)
 	about.max_lines_visible=2
+	way.name='Way'
+	way.add_theme_font_size_override('font_size',15)
+	way.add_theme_color_override('font_color',Kit.INK)
+	way.max_lines_visible=4
 	climate.add_theme_font_size_override('font_size',14)
 	climate.add_theme_color_override('font_color',Kit.INK_SOFT)
 	climate.max_lines_visible=2
@@ -226,6 +233,8 @@ func refresh() -> void:
 	region.text=place.region+('   지금 있는 곳' if here else '   가는 중' if game._start_when_ready else '')
 	go.text='이곳에서 낚시하기' if here else '이곳으로 이동하기'
 	about.text=str(place.get('about',''))
+	way.text=_way_text(id)
+	way.visible=not way.text.is_empty()
 	var weather_now: String=''
 	if id==game.map_id and game.get('weather')!=null:
 		weather_now='현재 날씨 %s  ' % Weathers.word(game.weather.current)
@@ -236,6 +245,14 @@ func refresh() -> void:
 	earlier.disabled=not resting
 	later.disabled=not resting
 	hour.text=_hour_line(resting)
+
+func _way_text(id: String) -> String:
+	var said:=PackedStringArray()
+	if Styles.has_style(id): said.append(str(Styles.STYLES[id].tip))
+	var clock=game.get('clock')
+	var stage: String='' if clock==null else Tides.stage_at(id,clock.minute)
+	if Tides.ABOUT.has(stage): said.append('%s: %s' % [Tides.word(stage),Tides.ABOUT[stage]])
+	return '\n'.join(said)
 
 ## The part of the day and the hour the clock is at, the tide there at a sea
 ## place, and how to change it, kept short enough to fit between the arrows
