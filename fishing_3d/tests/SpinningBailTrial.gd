@@ -201,7 +201,7 @@ func _cast() -> bool:
 	lake.f.coming = 0.0
 	lake.f.timer = maxf(lake.f.timer, -0.02)
 	if not (await _until("bite", 120)): return false
-	_check(lake.f.phase == "bite" and not lake.f.held and "릴" in lake.bite_pointer_hint(),
+	_check(lake.f.phase == "bite" and not lake.f.held and lake.bite_pointer_hint() == "지금 눌러 감기",
 			"the wait stays unheld until a bite")
 	lake.f.timer = maxf(lake.f.timer, lake.f.strike_window().x + 0.02)
 	return true
@@ -212,19 +212,24 @@ func _fight() -> bool:
 	if not (await _cast()): return false
 	_mouse(LEFT, true)
 	await _ticks(4)
-	_check(f.phase == "fight" and f.bail_open and not f.held and not f.tech.winding
-			and f.tech.brake and f.state.distance >= f.initial, "left strikes but pays out")
+	_check(f.phase == "fight" and not f.bail_open and f.held and f.tech.winding and f.tech.grip > 0
+			and not f.tech.brake, "left on an open-bail bite latches, strikes and reels")
+	_mouse(LEFT, false)
 	_tap(KEY_V)
 	await _ticks(3)
+	_check(f.phase == "fight" and f.bail_open and not f.held and not f.tech.winding and f.tech.grip == 0,
+			"opening drops winding immediately")
+	_mouse(LEFT, true)
+	await _ticks(2)
+	_tap(KEY_V)
+	await _ticks(2)
 	_check(not f.bail_open and not f.held and not f.tech.winding, "closing does not inherit left")
 	_mouse(LEFT, false)
 	_mouse(LEFT, true)
 	await _ticks(3)
 	_check(f.held and f.tech.winding and f.tech.grip > 0, "new crank engages")
-	_tap(KEY_V)
-	_check(f.bail_open and not f.held and not f.tech.winding and f.tech.grip == 0,
-			"opening drops winding immediately")
 	_mouse(LEFT, false)
+	_tap(KEY_V)
 	_tap(KEY_Q)
 	if not (await _cast()): return false
 	_mouse(RIGHT, true)
@@ -235,11 +240,13 @@ func _fight() -> bool:
 	await _ticks(1)
 	_mouse(LEFT, true)
 	await _ticks(4)
+	_tap(KEY_V)
+	_mouse(LEFT, false)
+	await _ticks(1)
 	_mouse(RIGHT, true)
 	await _ticks(4)
 	_check(lake.f.phase == "fight" and lake.f.bail_open and lake.f.pulling and lake.f.tech.lift > 0
 			and not lake.f.tech.winding, "open bail right lifts and cannot reel")
-	_mouse(LEFT, false)
 	_tap(KEY_V)
 	_mouse(LEFT, true)
 	await _ticks(3)

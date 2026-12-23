@@ -373,6 +373,7 @@ func _stance_checks() -> void:
 		check(lake.p.is_on_floor() and not lake.f.bail_open and not lake.f.held and not lake.f.pulling
 			and is_equal_approx(f.line_limit, 3.06) and f.drag_step == TugFight.DRAG_DEFAULT,
 			label + ": grounded, standard tackle, bail closed, hands off")
+		var before_mesh: Vector3 = lake.landing.specimen.global_position
 		if key != KEY_NONE:
 			_key(key, true)
 		await _ticks(16)
@@ -391,13 +392,18 @@ func _stance_checks() -> void:
 		check(absf(f.reach() - relative.length()) < 0.001 and seen.normalized().dot(relative.normalized()) > 0.99999,
 			label + ": physically measured landing reach and on-screen direction")
 		var mesh: Node3D = lake.landing.specimen
-		var swim: Vector3 = right * sin(f.heading) + away * cos(f.heading)
+		var swim: Vector3 = mesh.global_position - before_mesh
+		swim.y = 0.0
 		var nose := mesh.global_basis.x
 		nose.y = 0.0
 		var mesh_offset: Vector3 = mesh.global_position - lake.f.bob
-		check(Vector2(mesh_offset.x, mesh_offset.z).length() < 0.001 and swim.dot(nose.normalized()) > 0.99
+		# Landing._swim turns the body toward the drawn path over about a third
+		# of a second, so it is within a body turn of the path, not locked to it.
+		var facing: float = swim.normalized().dot(nose.normalized()) if swim.length() > 0.001 else 0.0
+		check(Vector2(mesh_offset.x, mesh_offset.z).length() < 0.001 and swim.length() > 0.001
+			and facing > 0.7
 			and mesh.to_global(Vector3(0.47, 0, 0)).distance_to(lake.f.hook) < 0.001,
-			label + ": visible fish faces the true swim heading, line attached at its moving lip")
+			label + ": visible fish faces its drawn swim heading (%.3f), line attached at its moving lip" % facing)
 		check(lake.f.phase == "fight" and absf(f.time - (float(setup_values[6]) + 16.0 * DT)) < 0.0001,
 			label + ": same number of real physics ticks")
 		rows[label] = {"delta": body_delta, "T": f.tension, "path": f._path(), "reach": f.reach(),

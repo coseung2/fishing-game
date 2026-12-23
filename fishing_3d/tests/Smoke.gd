@@ -32,8 +32,8 @@ func check():
 		f.click(true,lake.p,lake.w)
 		if f.phase!="fight": print(i, " no hook ", f.phase); f.cancel(); continue
 		for j in 6000:
-			if f.phase not in ["fight", "land"]: break
-			f.held=f.phase=="fight"
+			if f.phase!="fight": break
+			f.held=true
 			f.tick(.016,lake.p)
 			lake.gear.update_gear(f)
 		if f.phase=="land": Land.finish(f, lake.p, lake.w)

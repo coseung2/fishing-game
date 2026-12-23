@@ -203,7 +203,7 @@ func run() -> void:
 	f.click(true, lake.p, lake.w)
 	check(f.phase == 'retrieve' and not f.robbed, 'left button in wait winds the float in')
 	finish_retrieve()
-	check(f.phase == 'idle' and notices.is_empty(), 'an empty strike says nothing: %s' % str(notices))
+	check(f.phase == 'idle' and notices == ['미끼는 그대로예요'], 'a whole retrieve reports the bait is still on: %s' % str(notices))
 
 	prep_wait()
 	notices.clear()
@@ -211,7 +211,7 @@ func run() -> void:
 	left(false)
 	check(f.phase == 'retrieve', 'a real left click in wait also winds in')
 	finish_retrieve()
-	check(f.phase == 'idle' and notices.is_empty(), 'no bait complaint after the empty click')
+	check(f.phase == 'idle' and notices == ['미끼는 그대로예요'], 'no bait complaint after the empty click: %s' % str(notices))
 
 	# A bought bait comes back when the rig is brought in whole.
 	prep_wait()
@@ -221,8 +221,8 @@ func run() -> void:
 	notices.clear()
 	f.click(true, lake.p, lake.w)
 	finish_retrieve()
-	check(f.phase == 'idle' and f.purse.left('paste') == 1 and notices.is_empty(),
-		'a bait still on the hook is given back: %d' % f.purse.left('paste'))
+	check(f.phase == 'idle' and f.purse.left('paste') == 1 and notices == ['미끼는 그대로예요'],
+		'a bait still on the hook is given back: %d %s' % [f.purse.left('paste'), str(notices)])
 
 	prep_wait()
 	f.purse.bait['paste'] = 0

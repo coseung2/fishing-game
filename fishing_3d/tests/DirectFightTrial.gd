@@ -474,8 +474,18 @@ func _counter(path: String, refused: bool) -> bool:
 		return false
 	var shop: Node = lake.station_shop
 	_tap(KEY_B)
+	if not _need(lake.screen == "gear" and lake.f.chosen_bait() == "worm" and not lake.f.minnow_equipped,
+			"B opens the bait cell without changing bait"):
+		return false
+	_tap(KEY_B)
 	if refused:
 		_tap(KEY_N)
+		if not _need(lake.screen == "gear" and lake.f.chosen_bait() == "worm" and not lake.f.minnow_equipped,
+				"N opens the bait cell without changing bait"):
+			return false
+		_tap(KEY_N)
+	if not _need(lake.screen == "play" and lake.f.phase == "idle", "bait keys return to the water"):
+		return false
 	_tap(KEY_E)
 	if not _need(lake.screen == "shop" and lake._shop_wallet == null and not lake._can_offer_catch_reward()
 			and shop._shrimp_buy.disabled and shop._line_buy.disabled and shop._shrimp_equip.disabled,
@@ -500,9 +510,11 @@ func _counter(path: String, refused: bool) -> bool:
 	if not _need(lake.screen == "play" and _xz(lake.p.position).distance_to(here) < 0.001
 			and not lake.p.wait_for_keys and not lake.pointer.down and not lake._right_down, "no inherited input"):
 		return false
-	_tap(KEY_N)
 	_tap(KEY_E)
+	if not _need(lake.screen == "shop" and lake.f.chosen_bait() == "worm", "shop reopens from the water"):
+		return false
 	_tap(KEY_B) # Shop owns the keyboard, not Angling.
+	_tap(KEY_N)
 	if not _need(lake.screen == "shop" and not lake.f.minnow_equipped and lake.f.chosen_bait() == "worm"
 			and shop.shelf._rows["shrimp"].buy.disabled and lake._shop_wallet == null,
 			"nor a live fish, on the second visit"):
@@ -512,7 +524,10 @@ func _counter(path: String, refused: bool) -> bool:
 	lake.f.purse.path = ""
 	lake.f.purse.bait = {"minnow": 1}
 	_tap(KEY_N)
-	if not _need(lake.f.chosen_bait() == "minnow", "N puts the one live fish on"):
+	var minnow_at: int = lake.tackle_bench.options().find_custom(func(one: Dictionary) -> bool: return one.id == "minnow")
+	var picked: bool = minnow_at >= 0 and lake.tackle_bench.choose_index(minnow_at)
+	_tap(KEY_N)
+	if not _need(picked and lake.screen == "play" and lake.f.chosen_bait() == "minnow", "N opens the bait cell and puts the one live fish on"):
 		return false
 	_tap(KEY_ENTER)
 	return await _hands(true)

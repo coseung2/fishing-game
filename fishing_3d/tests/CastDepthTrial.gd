@@ -159,17 +159,17 @@ func exercise() -> void:
 	check(lake.f.phase == "idle" and lake.f.cast_depth_m == 0.0 and hidden(), "Q clears the measurement")
 
 	tap(KEY_R)
-	var previous_toast: String = lake.message.text
 	tap(KEY_B)
-	check(lake.f.bait == 1 and hidden(), "changing bait never displays stale depth")
-	var bait_toast: String = lake.message.text
-	var bait_expiry: float = lake.expire
-	check(lake.hud.is_visible_in_tree() and "새우" in bait_toast and bait_toast != previous_toast
-		and bait_expiry > 0.0 and not lake.message.is_visible_in_tree(),
-		"B schedules a HUD toast without showing its backing Label")
+	var shrimp_at: int = lake.tackle_bench.options().find_custom(func(one: Dictionary) -> bool: return one.id == "shrimp")
+	check(lake.screen == "gear" and lake.f.bait == 0 and shrimp_at >= 0 and hidden(),
+		"B opens the bait cell without changing bait or showing stale depth")
+	var got_shrimp: bool = lake.tackle_bench.choose_index(shrimp_at)
+	tap(KEY_B)
+	check(got_shrimp and lake.screen == "play" and lake.f.bait == 1 and hidden(),
+		"picking shrimp returns to the water with no stale depth")
+	if not lake.f.bail_open: tap(KEY_V)
 	var shallow: float = await accepted_cast(1, "shrimp", "dock reset short cast")
-	check(lake.f.phase == "wait" and caption.is_visible_in_tree() and lake.expire < bait_expiry
-		and not lake.message.is_visible_in_tree(),
+	check(lake.f.phase == "wait" and caption.is_visible_in_tree() and not lake.message.is_visible_in_tree(),
 		"no toast shows its backing Label while the float waits")
 	tap(KEY_Q)
 	tap(KEY_R)

@@ -58,7 +58,7 @@ func equipped(base: int, special: bool) -> bool:
 func fence(phase: String, base: int, special: bool) -> void:
 	for code in [KEY_N, KEY_B]:
 		tap(code)
-		if phase == "wait":
+		if phase in ["wait", "bite"]:
 			var was_open: bool = lake.screen == "gear" and lake.tackle_bench.picked == 6 and lake.f.phase == phase and equipped(base, special)
 			var refused: bool = not lake.tackle_bench.choose_index(0) and equipped(base, special)
 			tap(code)
@@ -75,7 +75,7 @@ func select_bait(code: Key, id: String) -> void:
 
 func switch_checks() -> void:
 	tap(KEY_N)
-	check(lake.screen == "intro" and equipped(0, false) and lake.hint.text.contains("N 작은 물고기"), "intro")
+	check(lake.screen == "intro" and equipped(0, false) and lake.hint.text.contains("B 미끼 고르기"), "intro")
 	enter()
 	check(lake.screen == "play" and lake.f.phase == "idle" and equipped(0, false), "start on worm")
 	seed(4711)
@@ -194,7 +194,7 @@ func casts(kind: String, base: int) -> void:
 			mouse(false)
 		tap(KEY_Q)
 		if lake.f.phase == "retrieve":
-			lake.f.tick(lake.f.IN_S.y + lake.f.LOOK_S + .2, lake.p)
+			lake.f.tick(lake.f.IN_S.y + .2, lake.p)
 		i += 1
 	check(extra_ok and seen.size() == slots.size() and lake.f.phase == "idle" and equipped(base, special), kind + ": every slot, Q retains bait")
 
