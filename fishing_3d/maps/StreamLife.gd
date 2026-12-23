@@ -5,6 +5,8 @@ extends "res://maps/LakeLife.gd"
 ## where its banks are (round_shore, shore) and which way the water lies
 ## (toward_water).
 
+## Birds and frogs of ponds and paddies, not of a mountain stream.
+const ABSENT := ['pond_frog', 'heron']
 ## A quiet pool's shallows, where minnows school and skaters row: [x, z], set by
 ## the place before setup().
 var slack: Array = []
@@ -13,7 +15,7 @@ var perches: Array = []
 
 
 func _init() -> void:
-	calls = CALLS.filter(func(c: Dictionary) -> bool: return c.from != 'pier')
+	calls = CALLS.filter(func(c: Dictionary) -> bool: return not ABSENT.has(c.id) and c.from != 'pier')
 	# No crickets or grasshoppers yet in early summer.
 	beds = ['reservoir_rain']
 	# Early summer: green-bodied ones.
@@ -25,7 +27,7 @@ static func heard(period_id: String, weather_id: String) -> PackedStringArray:
 	var out := PackedStringArray()
 	if weather_id == 'rain': out.append('빗소리')
 	for call in CALLS:
-		if call.from != 'pier' and not call.name.is_empty() and gap(call, period_id, weather_id) > 0.0: out.append(call.name)
+		if not ABSENT.has(call.id) and call.from != 'pier' and not call.name.is_empty() and gap(call, period_id, weather_id) > 0.0: out.append(call.name)
 	return out
 
 

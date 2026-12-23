@@ -28,7 +28,7 @@ void fragment() {
 	float t = TIME * speed;
 	float v = veil(UV, fall, t);
 	// Where the lip lets it through: a few broad tongues, dry rock between.
-	float tongue = smoothstep(0.30, 0.56, fbm(vec2(UV.x * 0.42 + salt * 1.7, 3.0)) + 0.10 * share);
+	float tongue = smoothstep(0.30, 0.56, fbm(vec2(UV.x * 1.05 + salt * 1.7, 3.0 + share * 0.9)) + 0.10 * share);
 	float side = smoothstep(0.0, 0.9, UV.x) * (1.0 - smoothstep(wide - 0.9, wide, UV.x));
 	float white = smoothstep(mix(0.60, 0.36, share), mix(0.86, 0.66, share), v);
 	float body = mix(0.42, 0.20, share);

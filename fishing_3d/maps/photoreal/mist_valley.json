@@ -186,7 +186,7 @@
         "fir_b": 0.0
       }
     },
-    "leaves": 0.0,
+    "leaves": 0.18,
     "green": 1.0,
     "soil": "93b88f",
     "gravel_tint": "7d868c",
@@ -194,7 +194,7 @@
     "flat": 0.3,
     "shade": 0.12,
     "soaked": 0.5,
-    "moss": 0.0,
+    "moss": 0.35,
     "hills": [
       "sanbit_hills",
       100.0,
