@@ -56,6 +56,15 @@ static func rope(tool: SurfaceTool, from: Vector3, to: Vector3, slack: float, th
 	Timber.pole(tool, path, thick, thick, 3, 5, .0)
 
 
+## An open fish tray, 62 by 40 cm: a floor, four sides, a rolled rim.
+static func tray(tool: SurfaceTool, lie: Transform3D) -> void:
+	Timber.piece(tool, lie * Transform3D(Basis(), Vector3(0, .012, 0)), Vector3(.60, .024, .40), .005)
+	for s: float in [-1.0, 1.0]:
+		Timber.piece(tool, lie * Transform3D(Basis(), Vector3(0, .085, s * .195)), Vector3(.62, .17, .018), .006)
+		Timber.piece(tool, lie * Transform3D(Basis(), Vector3(s * .30, .085, 0)), Vector3(.018, .17, .40), .006)
+		Timber.piece(tool, lie * Transform3D(Basis(), Vector3(0, .165, s * .205)), Vector3(.64, .018, .03), .006)
+
+
 ## What stands about on a working quay: stacked fish boxes, folded nets with
 ## their floats, coils of rope, a hand cart of ice boxes. In heaps, not in rows.
 static func quay_things(world, at: Vector3, seed_value: int) -> void:
@@ -70,12 +79,7 @@ static func quay_things(world, at: Vector3, seed_value: int) -> void:
 		var turn := rng.randf_range(-.3, .3)
 		for k in rng.randi_range(2, 7):
 			var lie := Transform3D(Basis(Vector3.UP, turn + rng.randfn(0.0, .05)), spot + Vector3(rng.randfn(0.0, .015), .02 + k * .175, rng.randfn(0.0, .015)))
-			# An open tray: floor, four sides with a rolled rim.
-			Timber.piece(by[colour], lie * Transform3D(Basis(), Vector3(0, .012, 0)), Vector3(.60, .024, .40), .005)
-			for s: float in [-1.0, 1.0]:
-				Timber.piece(by[colour], lie * Transform3D(Basis(), Vector3(0, .085, s * .195)), Vector3(.62, .17, .018), .006)
-				Timber.piece(by[colour], lie * Transform3D(Basis(), Vector3(s * .30, .085, 0)), Vector3(.018, .17, .40), .006)
-				Timber.piece(by[colour], lie * Transform3D(Basis(), Vector3(0, .165, s * .205)), Vector3(.64, .018, .03), .006)
+			tray(by[colour], lie)
 	for colour: String in by: Timber.put(world, by[colour], world.paint(colour, .55), Transform3D.IDENTITY, 80.0)
 	var net := MeshInstance3D.new()
 	net.mesh = _heap(Vector3(rng.randf_range(1.3, 2.1), rng.randf_range(.35, .5), rng.randf_range(.9, 1.3)), seed_value + 3)

@@ -320,6 +320,8 @@ func run() -> void:
 		if FileAccess.file_exists(extended): DirAccess.remove_absolute(extended)
 		var purse: String = path.get_basename() + ".purse-v1.json" + suffix
 		if FileAccess.file_exists(purse): DirAccess.remove_absolute(purse)
+		var market: String = path.get_basename() + ".market-v1.json" + suffix
+		if FileAccess.file_exists(market): DirAccess.remove_absolute(market)
 	check(DirAccess.remove_absolute(folder) == OK, "remove trial directory")
 	var extra := species_count - GOLDEN_COUNT
 	var expected_checks: int = GOLDEN_CHECKS + (10 * extra + 7 if extra > 0 else 0)
