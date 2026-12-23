@@ -262,9 +262,15 @@ func lodge(folder: String) -> void:
 	var rows: Array = lake._station_page(&"today")
 	var text := "\n".join(PackedStringArray(rows.map(func(row: Dictionary) -> String: return "%s | %s" % [row.title, row.text])))
 	var styles: Dictionary = lake.f.Styles.STYLES
-	for place: String in styles: check(text.contains(styles[place].tip), "the lodge says how %s is fished" % place)
+	check(text.contains(styles[lake.map_id].tip), "the lodge says how its own water is fished")
 	for spot: String in ["hollow", "dropoff", "deep", "weedline", "edge", "sunken"]:
-		check(text.contains(lake.f.Spots.SPOTS[spot].title + " | " + lake.f.Spots.SPOTS[spot].hint), "and tells of its water: %s" % spot)
+		check(text.contains(lake.f.Spots.SPOTS[spot].title), "and tells of its water: %s" % spot)
+	check(rows.size() <= 16, "in a page short enough to read: %d rows" % rows.size())
+	# Every other place says it on its own card, chosen before going there.
+	for place: String in styles: check(lake.picker._way_text(place).contains(styles[place].tip), "the card of %s says how it is fished" % place)
+	for place: String in lake.f.Tides.PLACES:
+		var stage: String = lake.f.Tides.stage_at(place, lake.clock.minute)
+		check(lake.picker._way_text(place).contains(lake.f.Tides.ABOUT[stage]), "and by the sea what the tide means: %s" % place)
 	check(text.contains("물고기가 솟은 자리"), "and of a fish that rises")
 	lake.free()
 	lake = null

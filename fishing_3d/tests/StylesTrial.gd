@@ -158,8 +158,8 @@ func _run() -> void:
 	_check(actor._species_pool("worm") == BiteModel.pool(BiteModel.odds(catalog, [], "worm", Rigs.conditions("bottom"), merged)), "Sanbit rigs count as before")
 	actor.set_rig(Rigs.DEFAULT)
 
-	# What the lodge lists: the way of the place, then every kind of water its
-	# rules name, each with what bites there at this hour and at no other.
+	# What the lodge lists: the way of the place, then the waters where
+	# something bites at this hour, each in one row with what bites there.
 	for place in Styles.STYLES:
 		var style: Dictionary = Styles.STYLES[place]
 		for time in Styles.PERIODS:
@@ -167,11 +167,11 @@ func _run() -> void:
 			_check(listed[0] == {"title": style.title, "text": style.tip}, "%s at %s starts with its way" % [place, time])
 			for rule in style.rules:
 				for spot in rule.spots:
-					var about: Array = listed.filter(func(row): return row.title == Spots.SPOTS[spot].title)
-					_check(about.size() == 1 and String(about[0].text).begins_with(Spots.SPOTS[spot].hint), "%s lists %s once, with its words" % [place, spot])
+					var about: Array = listed.filter(func(row): return Spots.SPOTS[spot].title in String(row.title).split("·"))
 					# Another rule may say the same words for the same water.
 					var said: bool = style.rules.any(func(other): return other.hint == rule.hint and spot in other.spots and (not other.has("times") or time in other.times))
-					_check(String(about[0].text).contains(rule.hint) == said, "%s at %s: %s in %s" % [place, time, rule.hint, spot])
+					_check(about.size() <= 1, "%s lists %s once" % [place, spot])
+					_check((not about.is_empty() and String(about[0].text).contains(rule.hint)) == said, "%s at %s: %s in %s" % [place, time, rule.hint, spot])
 	_check(Styles.rows("nowhere", "day").is_empty(), "a place without a way lists nothing")
 	_check(notices.is_empty(), "nothing of it is told on the water: %s" % str(notices))
 

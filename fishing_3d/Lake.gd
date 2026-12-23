@@ -1312,10 +1312,8 @@ func _station_page(tab: StringName) -> Array:
 			for entry in ranked.slice(0,5):
 				var share: float=entry[0]/maxf(total,.001)
 				rows.append({'title':str(f.catalog[entry[1]].name),'text':'지금 가장 잘 물어요' if entry==ranked[0] else ('자주 물어요' if share>=.12 else '가끔 물어요')})
-			# How this place is fished and where, then the ways of the others.
+			# How this place is fished and where; the others tell theirs on their cards (MapPicker).
 			rows.append_array(f.Styles.rows(map_id,clock.period()))
-			for id in MapCatalog.ids():
-				if id!=map_id and f.Styles.has_style(id): rows.append({'title':str(MapCatalog.find(id).title),'text':str(f.Styles.STYLES[id].tip)})
 		&"requests":
 			if f.catch_log==null: rows.append({'title':'의뢰','text':LOG_UNAVAILABLE})
 			else:

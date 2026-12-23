@@ -169,7 +169,7 @@ static func has_style(place: String) -> bool:
 
 
 ## How a place is fished, for the lodge's page, as {title, text}: its way, then
-## each kind of water it is fished in with what bites there at this hour.
+## the waters where something bites at this hour, those that say the same in one.
 static func rows(place: String, time: String) -> Array:
 	if not has_style(place):
 		return []
@@ -178,12 +178,17 @@ static func rows(place: String, time: String) -> Array:
 	for rule in STYLES[place].rules:
 		for spot in rule.spots:
 			if spot not in waters: waters.append(spot)
+	var alike := {}
 	for spot in waters:
-		var text: String = Spots.SPOTS[spot].hint
+		var bites := PackedStringArray()
 		for rule in STYLES[place].rules:
 			if spot in rule.spots and time in rule.get("times", PERIODS):
-				for column in rule.columns: text += ". 지금 %s: %s" % [RigGuide.COLUMN_WORDS[column], rule.hint]
-		said.append({"title": Spots.SPOTS[spot].title, "text": text})
+				for column in rule.columns: bites.append("지금 %s: %s" % [RigGuide.COLUMN_WORDS[column], rule.hint])
+		if bites.is_empty(): continue
+		var text := ". ".join(bites)
+		if not alike.has(text): alike[text] = PackedStringArray()
+		alike[text].append(Spots.SPOTS[spot].title)
+	for text: String in alike: said.append({"title": "·".join(alike[text]), "text": text})
 	said.append({"title": "물고기가 솟은 자리", "text": "바로 던지면 수면과 중층 물고기가 잘 물어요"})
 	return said
 
