@@ -17,7 +17,7 @@ const HOURS := {
 	'dawn': {'sun': .42, 'warm': Color(1.0, .70, .50), 'sky': .50, 'tint': Color(.96, .84, .86), 'glow': Color(.62, .30, .17), 'fog': 5.0, 'air': Color(.80, .74, .74), 'yaw': 62.0, 'stars': 0.0, 'exposure': 1.0},
 	'day': {'sun': 1.0, 'warm': Color(1, 1, 1), 'sky': 1.0, 'tint': Color(1, 1, 1), 'glow': Color(0, 0, 0), 'fog': 1.0, 'air': Color(1, 1, 1), 'yaw': 0.0, 'stars': 0.0, 'exposure': 1.0},
 	'dusk': {'sun': .52, 'warm': Color(1.0, .68, .46), 'sky': .50, 'tint': Color(.96, .84, .84), 'glow': Color(.62, .27, .11), 'fog': 2.2, 'air': Color(.80, .68, .62), 'yaw': -96.0, 'stars': 0.0, 'exposure': 1.0},
-	'night': {'sun': .17, 'warm': Color(.62, .76, 1.0), 'sky': .125, 'tint': Color(.42, .60, 1.0), 'glow': Color(0, 0, 0), 'fog': 2.2, 'air': Color(.10, .14, .21), 'yaw': 38.0, 'stars': 1.0, 'exposure': 1.6},
+	'night': {'sun': .17, 'warm': Color(.62, .76, 1.0), 'sky': .125, 'tint': Color(.52, .66, .92), 'glow': Color(0, 0, 0), 'fog': 2.2, 'air': Color(.10, .14, .21), 'yaw': 38.0, 'stars': 1.0, 'exposure': 1.6},
 }
 ## By weather, on top of the hour. deck: how far low cloud has closed; wind:
 ## the gusts' strength; wet, rain: 0..1.
@@ -96,7 +96,7 @@ static func _light_of(painted: ShaderMaterial) -> float:
 func _learn() -> void:
 	_base = {'sun': world.sun.light_energy, 'warm': world.sun.light_color, 'turn': world.sun.rotation_degrees, 'fog': env.fog_density,
 		'air': env.fog_light_color, 'haze_sky': env.fog_sky_affect, 'exposure': env.tonemap_exposure, 'bounce': env.ambient_light_energy, 'energy': _photo.energy_multiplier if _photo != null else 1.0,
-		'fill': env.ambient_light_color, 'gust': world.gust, 'deck': .60 if _photo != null else _light_of(_sky)}
+		'night': float(world.look.get('air', {}).get('night', 1.0)), 'fill': env.ambient_light_color, 'gust': world.gust, 'deck': .60 if _photo != null else _light_of(_sky)}
 
 
 ## The whole state for an hour and a weather, as a change from the light the
@@ -174,6 +174,9 @@ func _apply(sky: bool) -> void:
 	env.fog_sky_affect = lerpf(_base.haze_sky, 1.0, now.haze_sky)
 	env.tonemap_exposure = _base.exposure * now.exposure
 	env.ambient_light_energy = _base.bounce * now.sky * lerpf(.55, 1.0, minf(1.0, now.sun))
+	# A valley shut in by trees gets so little sky that its night would be black:
+	# "night" in the place's air says how much more it is given then.
+	env.ambient_light_energy *= lerpf(_base.night, 1.0, smoothstep(.10, .45, now.sky))
 	env.ambient_light_color = _base.fill * now.tint if env.ambient_light_source == Environment.AMBIENT_SOURCE_COLOR else _base.fill
 	# Each place's own breeze, freshened or stilled.
 	world.set_wind(world.wind_dir, _base.gust * now.wind / float(SKIES.clear.wind))

@@ -4,7 +4,7 @@
   "kit": {"seed": 6015811, "wet_rim": 0.25, "swash": 0.015, "cover": [["reeds_b", -0.5, 0.4, 110, 0.4, 0.7], ["tussock", -0.2, 0.6, 70, 0.55, 0.85], ["tussock", 5.0, 8.0, 50, 0.6, 0.9], ["grass", 5.0, 9.0, 120, 0.7, 1.1]], "rocks": {"count": 4, "pieces": ["boulder_wet", "boulder_moss"], "d": [-0.4, 0.6], "tall": [0.5, 0.8]}, "wood": [["log", 6, 5.0, 10.0, 0.8, 1.1, false], ["stump", 4, 6.0, 12.0, 0.9, 1.2, false]], "cover_range": 120},
   "ground": {"main": "forest_leaves_03", "alt": "sandy_gravel", "uv": 0.28, "alt_uv": 0.36, "saturation": 0.38, "gain": 1.0, "alt_gain": 1.45},
   "trees": {"set": "tropics", "models": ["island_tree_01", "island_tree_02", "searsia_lucida", "jacaranda_tree"]},
-  "air": {"vfog": 0.0004, "haze": 0.28, "fill": 0.34, "exposure": 0.87, "contrast": 1.12,
+  "air": {"vfog": 0.0004, "night": 2.4, "haze": 0.28, "fill": 0.34, "exposure": 0.87, "contrast": 1.12,
           "wave_strength": 0.3,
           "reflect_far": [0.28, 0.27, 0.24], "reflect_near": [0.25, 0.24, 0.21],
           "deep": [0.055, 0.032, 0.016], "shallow": [0.11, 0.066, 0.03], "shore_fade": 1.0, "shore_foam": 0.18}
