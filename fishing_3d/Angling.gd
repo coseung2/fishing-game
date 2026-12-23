@@ -1109,11 +1109,13 @@ func _leader_share()->float:
 ## what is left shows as the end of the tension bar. Set at the strike
 ## (CatchPressure); easing off below FRAY_FROM spares it.
 const FRAY_FROM:=45.0
+const FRAY_PACE:=.75
 func _fray(dt:float)->void:
 	var rate:float=state.get('fray',0.0)
 	if rate<=0.0: return
 	var near:float=float(state.tension)/maxf(float(state.leader),1.0)
-	state.leader=float(state.leader)-rate*dt*clampf((float(state.tension)-FRAY_FROM)/33.0,0.0,1.0)*clampf(4.0*(1.08-near),.25,1.0)
+	# A fish comes in slower than its line units say (_pace), and is on for longer.
+	state.leader=float(state.leader)-FRAY_PACE*rate*dt*clampf((float(state.tension)-FRAY_FROM)/33.0,0.0,1.0)*clampf(4.0*(1.08-near),.25,1.0)
 	# Slower as it nears its end, so the strain is seen before it parts.
 	if state.leader<float(state.break_limit):
 		state.break_limit=state.leader
