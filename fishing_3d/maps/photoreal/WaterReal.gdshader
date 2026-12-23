@@ -85,6 +85,10 @@ uniform float sunlight = 1.0;
 // through at the edge. On a bank sloping 1 in 5 the edge moves five times as
 // far across the ground.
 uniform float swash = 0.0;
+// A low sun painted in the sky (none: the lamp's own specular serves): where
+// it stands and its light, thrown back by every ripple that faces it.
+uniform vec3 glint_to = vec3(0.0, 0.17, -0.98);
+uniform vec3 glint = vec3(0.0);
 
 // The colours above are authored for Compatibility's sRGB output.
 vec3 lin(vec3 c) {
@@ -497,6 +501,14 @@ void fragment() {
 		float lit = max(scene_light, 0.62 * clamp(sunlight, 0.0, 1.0));
 		color = mix(color, vec3(0.80, 0.84, 0.84) * lit, clamp(broken * mix(0.36, 1.0, bubbles), 0.0, 0.85));
 		foam = max(foam, broken);
+	}
+	if (glint.r > 0.0) {
+		vec3 half_way = normalize(glint_to - view_dir);
+		float a = 0.045 + 0.10 * smoothstep(4.0, 60.0, eye_distance);
+		float facing = max(dot(nw, half_way), 0.0);
+		float lobe = a * a / (3.1416 * pow(facing * facing * (a * a - 1.0) + 1.0, 2.0));
+		float back = WATER_F0 + (1.0 - WATER_F0) * pow(1.0 - max(dot(-view_dir, half_way), 0.0), 5.0);
+		color += glint * min(lobe * back / max(4.0 * cos_i, 0.12), 24.0) * edge * (1.0 - clamp(foam, 0.0, 1.0));
 	}
 	float wet = (1.0 - smoothstep(0.0, shore_fade * 0.25, thick)) * (1.0 - band);
 	color *= 1.0 - 0.12 * wet;
