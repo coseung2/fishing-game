@@ -4,7 +4,15 @@ extends SceneTree
 ## line where it is tied, and never touches the random numbers.
 ## Headless: --script tests/FishFaceTrial.gd
 const Specimen := preload("res://Specimen.gd")
-const JAWED := 34 # The reservoir's own, the first rows of the catalog.
+## The reservoir's own are the first rows of the catalog, up to this one.
+const JAWED := 34
+const LAST := "sarcocheilichthys_variegatus_wakiyae"
+## Two joints to a barbel, on both sides. Kept here, not read from the
+## measurements, so that a barbel lost from both is noticed.
+const BARBELS := {"mid_latitude_carp": 8, "mid_latitude_catfish": 8, "julmolgae": 4, "nuchi": 4, "chammolgai": 4,
+	"tanakia_lanceolata": 4, "tanakia_koreensis": 4, "acheilognathus_yamatsutae": 4, "dongjagae": 16,
+	"misgurnus_anguillicaudatus": 20, "misgurnus_mizolepis": 20, "hemibarbus_longirostris": 4, "beodeulmaechi": 4,
+	"pseudogobio_esocinus": 4, "sarcocheilichthys_variegatus_wakiyae": 4}
 var checks := 0
 var failures := 0
 
@@ -42,6 +50,7 @@ func _widest(fish: Specimen, temper: StringName) -> Dictionary:
 
 func _run() -> void:
 	var catalog: Array = JSON.parse_string(FileAccess.get_file_as_string("res://catalog.json"))
+	_check(catalog[JAWED - 1].species_id == LAST, "the catalog's first rows are the reservoir's")
 	var found := 0
 	var plain := 0
 	for id in catalog.size():
@@ -61,9 +70,7 @@ func _run() -> void:
 			continue
 		found += 1
 		_check(fish.face != null, species + " has a face")
-		# Two joints to a barbel, on both sides, as measured for the model.
-		var spec: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tools/fish/%s.json" % catalog[id].model))
-		_check(fish.face._barbels.size() == spec.get("strands", []).size() * 4, species + " barbels")
+		_check(fish.face._barbels.size() == BARBELS.get(species, 0), species + " barbels")
 		var calm := _widest(fish, &"calm")
 		var fight := _widest(fish, &"fight")
 		var held := _widest(fish, &"held")

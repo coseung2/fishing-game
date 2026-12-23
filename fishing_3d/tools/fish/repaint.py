@@ -6,7 +6,8 @@ The pictures these were wrapped from showed a striped bass for the sea bass,
 bars on the gudgeon, a leopard for the mandarin fish. Each function here keeps
 the scales and the head of the skin and draws what the living fish wears
 (identified photographs on iNaturalist, Korea and Japan, seen 2026-12-23).
-Run it once on the skin it was written for: it reads the skin it writes. The
+Run it once on the skin it was written for: it reads the skin it writes, and
+all of these are in the skins already (FISH_GUIDE.md tells how to go back). The
 seeds are fixed. Rebuild the body with build_fish.py and "-" when a fin's
 outline changed.
 """
@@ -232,9 +233,7 @@ def mandarin_fish():
     for row in range(-1, int(pr.max() / cell) + 3):
         for col in range(-1, int(px.max() / cell) + 3):
             seeds.append(((col + .5 * (row % 2) + rng.uniform(-.42, .42)) * cell, (row + rng.uniform(-.38, .38)) * cell * .92))
-    from scipy.spatial import cKDTree
-    away, who = cKDTree(np.array(seeds)).query(np.stack([px, pr], -1), k=2)
-    away = away.astype(np.float32)
+    away, who = _nearest_two(px, pr, np.array(seeds, np.float32))
     gap = away[..., 1] - away[..., 0]
     mood = rng.uniform(0, 1, len(seeds)).astype(np.float32)[who[..., 0]]
     # The net is thin over the back, broad low down, and broken here and there.
@@ -248,7 +247,46 @@ def mandarin_fish():
     ink = np.array([.17, .105, .055], np.float32) * (1 + .5 * mood[..., None])
     coat = ground * (1 - dark[..., None]) + ink * dark[..., None] + scales * (1 - .35 * dark[..., None])
     coat *= 1 + (.10 * hide.shingle(15, 50) + .08 * hide.noise(9, 9, 53))[..., None]
-    hide.wear(coat)
+    head = _grown_spots(hide)
+    share = hide.behind[..., None]
+    skinmap.save(hide.name, head * (1 - share) + coat * share)
+
+
+def _nearest_two(x, y, seeds):
+    """Distances to the two nearest seeds, and which they are."""
+    away, who = np.empty(x.shape + (2,), np.float32), np.empty(x.shape + (2,), np.int32)
+    for row in range(x.shape[0]):
+        d = np.hypot(x[row, :, None] - seeds[:, 0], y[row, :, None] - seeds[:, 1])
+        near = np.argpartition(d, 1, axis=1)[:, :2]
+        away[row], who[row] = np.take_along_axis(d, near, 1), near
+    turned = away[..., 0] > away[..., 1]
+    away[turned], who[turned] = away[turned][:, ::-1], who[turned][:, ::-1]
+    return away, who
+
+
+def _grown_spots(hide):
+    """The head wears the flank's net too: its round spots grow till only the
+    net is left between them. Eye, lips and the edges of the bones stay."""
+    skin = hide.skin
+    lum = grey(wide(skin, 2, 2))
+    ground = wide(np.maximum(lum, wide(lum, 45, 45)), 30, 30)
+    ex, ey = hide.spec["eye"]["at"]
+    eye = np.hypot(hide.x - ex, hide.y - ey)
+    lips = hide.wrap.to_mouth(hide.x, hide.y)
+    spots = ((lum < ground * .66) & (eye > 62) & (lips > 34) & (hide.v < .66)).astype(np.uint8)
+    spots = cv2.morphologyEx(spots, cv2.MORPH_OPEN, np.ones((7, 7), np.uint8))
+    n, name, size, _ = cv2.connectedComponentsWithStats(spots)
+    spots[np.isin(name, np.where(size[:, 4] < 130)[0])] = 0
+    away, near = cv2.distanceTransformWithLabels(1 - spots, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_CCOMP)
+    border = np.zeros(near.shape, np.uint8)
+    border[:, 1:] |= (near[:, 1:] != near[:, :-1]).astype(np.uint8)
+    border[1:] |= (near[1:] != near[:-1]).astype(np.uint8)
+    line = cv2.distanceTransform(1 - border, cv2.DIST_L2, 5) + hide.noise(4, 4, 61) * 2.5
+    grown = smooth(3.5, 8.5, line) * smooth(27, 17, away + hide.noise(6, 6, 62) * 5)
+    grown *= smooth(58, 74, eye) * smooth(26, 46, lips) * np.interp(hide.v, [0, .5, .72], [1, .95, 0])
+    dark = np.maximum(grown * .84, 0)[..., None].astype(np.float32)
+    ink = np.array([.185, .115, .06], np.float32) * (.75 + .5 * lum / np.maximum(ground, .05))[..., None]
+    return skin * (1 - dark) + np.minimum(skin, ink) * dark
 
 
 def snakehead():
@@ -345,7 +383,9 @@ def huinjul():
 def rhodeus_uyekii():
     """The stripe on the tail is blue-green."""
     hide = Hide("rhodeus_uyekii")
-    band = np.exp(-((hide.y - 460) / 15) ** 2) * smooth(1060, 700, hide.x) * .75
+    thick = np.interp(hide.x, [340, 620, 1080], [17, 14, 5])
+    ragged = hide.noise(16, 4, 3) * 4 + hide.noise(4, 3, 4) * 2
+    band = np.exp(-np.abs((hide.y - 460 + ragged) / thick) ** 1.6) * smooth(1080, 560, hide.x) * .66
     skinmap.save(hide.name, hide.skin * (1 - band[..., None]) + np.array([.07, .37, .40], np.float32) * (.6 + grey(hide.skin)[..., None]) * band[..., None])
 
 
