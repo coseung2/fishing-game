@@ -1,0 +1,216 @@
+extends RefCounted
+## Summer Caddo shore. Pure, private-seed placement over the original collision.
+## Axes/metres: Vector2.x = world x, Vector2.y = world z; water rests at y=0.
+const Patch := preload("res://maps/photoreal/GroundPatch.gd")
+const Gate := preload("res://assets/photoreal/cypress/ground/CypressNearBank.gd")
+const HERE := "res://assets/photoreal/cypress/ground/"
+const MAIN := "cypress/ground/mud_forest"
+const ALT := "cypress/ground/brown_mud_02"
+const SEED := 18490703
+const OX := Vector2(0.,-24.)
+const PEBBLE := [Color("645e4f"), Color("868174"), Color("847a68"), Color("565447"), Color("736f63")]
+const LEE := [Vector2(7.4,17.6),Vector2(8.4,16.2),Vector2(-14.,-9.),Vector2(-17.,-17.),Vector2(-15.,-24.),Vector2(-8.8,-33.),Vector2(14.5,-11.),Vector2(16.,-19.),
+	Vector2(13.,-24.),Vector2(8.4,-35.),Vector2(-8.,4.),Vector2(11.,9.),Vector2(-8.,17.),Vector2(8.,21.),Vector2(-10.,28.),Vector2(12.,26.)]
+const KINDS := ["lily","duckweed","cattail","sedge","grass"]
+# Distance in metres from a batch centre (tiles are 6 m, not the map origin).
+const RANGES := [[9.,23.,57.],[5.,18.,47.],[12.,30.,77.],[8.,21.,51.],[6.,17.,40.]]
+
+static func _bank(world, p:Vector2) -> float:
+	var v := p - OX
+	return v.length()-float(world.radius_at(v.angle()))
+
+static func _point(world, a:float, s:float) -> Vector2:
+	return OX+Vector2.from_angle(a)*(float(world.radius_at(a))+s)
+
+static func _hard(p:Vector2,r:float) -> bool:
+	# The radius is the shoot/raft's footprint, not just its stem.
+	return Rect2(-2.5,-3.0,5.0,43.).grow(r).has_point(p) or Rect2(-5.4,-4.5,10.8,12.5).grow(r).has_point(p) or Rect2(6.4,36.,10.0,11.5).grow(r).has_point(p) or p.distance_to(Vector2(6.2,1.2))<3.2+r or (p-Geometry2D.get_closest_point_to_segment(p,Vector2(.2,36.0),Vector2(11.,38.4))).length()<1.5+r
+
+static func _channel(p:Vector2,r:float) -> bool:
+	# The original two clear cast corridors, plus the reach by the pier.
+	return _hard(p,r) or Rect2(-11.,-26.,22.,29.).grow(r).has_point(p) or Rect2(-6.,-38.,12.,41.).grow(r).has_point(p)
+
+static func _clear_trunks(world, p:Vector2,rad:float) -> bool:
+	for t:Vector3 in world._trunks:
+		if p.distance_squared_to(Vector2(t.x,t.z)) < (t.y+.18+rad)*(t.y+.18+rad): return false
+	return true
+
+static func _spread_ok(spatial:Dictionary,p:Vector2,spacing:float) -> bool:
+	var cell := Vector2i(floori(p.x/2.),floori(p.y/2.))
+	for x in range(cell.x-1,cell.x+2):
+		for z in range(cell.y-1,cell.y+2):
+			for q:Vector3 in spatial.get(Vector2i(x,z),[]):
+				if p.distance_squared_to(Vector2(q.x,q.z)) < pow(spacing+q.y,2.): return false
+	if not spatial.has(cell): spatial[cell]=[]
+	spatial[cell].append(Vector3(p.x,spacing,p.y))
+	return true
+
+static func _pose(p:Vector2,h:float,k:float,yaw:float,ys:=1.) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP,yaw).scaled_local(Vector3(k,k*ys,k)),Vector3(p.x,h,p.y))
+
+static func plan(world) -> Dictionary:
+	var d := {"feet":[],"stones":[],"lily":[],"duckweed":[],"cattail":[],"sedge":[],"grass":[]}
+	var rng := RandomNumberGenerator.new()
+	rng.seed=SEED
+	for t:Vector3 in world._trunks:
+		if maxf(absf(t.x),absf(t.z))>62.8 or float(world.height(t.x,t.z)) < -.94: continue
+		d.feet.append([Vector2(t.x,t.z),t.y*.83,clampf(t.y*.6,.3,.72),.33,.81])
+	for x:float in [7.4,14.6]:
+		for z:float in [40.2,45.8]: d.feet.append([Vector2(x,z),.14,.37,.27,.70])
+	for x:float in [-1.1,1.1]:
+		for iz in 16:
+			var z := 34.0-2.4*iz
+			if float(world.drawn_height(x,z))>-.95: d.feet.append([Vector2(x,z),.12,.30,.16,.61])
+	# Dark river pebble and mineral fans; mud between them remains dominant.
+	# Down-drain of the shop, near foot of pier and around the outer shore.
+	for site in 30:
+		var a := rng.randf()*TAU
+		var p := _point(world,a,rng.randf_range(-1.3,2.8))
+		if site<7: p = _point(world,(PI*.5)+(float(site)-3.)*.062,rng.randf_range(-.8,3.4))
+		var drift := Vector2.from_angle(a+PI*.5)
+		for j in rng.randi_range(6,15):
+			var at := p+drift*rng.randfn(0.,.97)+drift.orthogonal()*rng.randfn(0.,.39)
+			if _hard(at,.16) or not _clear_trunks(world,at,.12): continue
+			var y:=float(world.drawn_height(at.x,at.y))
+			if y<-.74 or y>.57: continue
+			var length_ := rng.randf_range(.027,.132)
+			d.stones.append([at.x,at.y,length_,PEBBLE[rng.randi()%PEBBLE.size()],rng.randf_range(.53,.78)])
+	# Cattail colonises shallow silt; sedge stands just above and below
+	# high water. Inland grass occupies sunlit edges, not the cast/walkway.
+	var dry_cells := {}
+	for site in 49:
+		var a := (float(site)+rng.randf_range(-.29,.29))/49.0*TAU
+		var type := str(["cattail","sedge","grass"][site%3])
+		var coast := rng.randf_range(-1.55,.85) if type=="cattail" else (rng.randf_range(-.20,2.2) if type=="sedge" else rng.randf_range(2.2,5.5))
+		var at := _point(world,a,coast)
+		var direction := Vector2.from_angle(a+PI*.5+rng.randf_range(-.40,.40))
+		for j in rng.randi_range(9,18):
+			var p := at+direction*rng.randfn(0.,1.85)+direction.orthogonal()*rng.randfn(0.,.63)
+			var scale := rng.randf_range(.71,1.24)
+			var y:=float(world.drawn_height(p.x,p.y))
+			if _hard(p,scale*.57) or not _clear_trunks(world,p,scale*.41): continue
+			if type=="cattail" and (y<-.61 or y>.28): continue
+			if type=="sedge" and (y<-.23 or y>.69): continue
+			if type=="grass" and (y<.075 or y>1.18): continue
+			if not _spread_ok(dry_cells,p,.24*scale): continue
+			d[type].append(_pose(p,y-.011,scale,rng.randf()*TAU,rng.randf_range(.87,1.15)))
+	# Eddies along the lee of the grove roll into irregular, multi-lobed
+	# islands. Deeper water can carry duckweed but not rooted young lilies.
+	var wet_cells := {}
+	var spots := Array(LEE).duplicate()
+	for site in 29:
+		var a := (site+rng.randf_range(-.31,.31))/29.*TAU
+		spots.append(_point(world,a,-rng.randf_range(2.0,10.4)))
+	for i in spots.size():
+		var at:Vector2=spots[i]
+		var tangent := Vector2.from_angle(rng.randf()*TAU)
+		var step := rng.randf_range(1.05,1.58)
+		for j in rng.randi_range(10,18):
+			var u := rng.randfn(0.,1.29)
+			var p := at+tangent*u*step+tangent.orthogonal()*(rng.randfn(0.,.81)+.21*sin(u))
+			var wet := -float(world.drawn_height(p.x,p.y))
+			if wet<.23 or wet>3.05: continue
+			var type := "lily" if (i<2 or i%4==0 or (i%4!=1 and rng.randf()<.36)) and wet<2.62 else "duckweed"
+			var scale := rng.randf_range(.83,1.22) if type=="lily" else rng.randf_range(.85,1.35)
+			var radius := scale*.69
+			if _channel(p,radius) or not _clear_trunks(world,p,radius): continue
+			if not _spread_ok(wet_cells,p,scale*(.40 if type=="lily" else .36)):continue
+			d[type].append(_pose(p,.006+rng.randf_range(.0,.0018),scale,rng.randf()*TAU))
+	return d
+
+static func apply(world,land:MeshInstance3D) -> Node3D:
+	if not world.scanned or str(world.place_id)!="cypress_bayou" or land==null or not land.material_override is ShaderMaterial: return null
+	if not Patch.ready_for(MAIN,ALT): return null
+	var calm := [[Rect2(-2.,-2.,4.,41.),.09],[Rect2(-5.3,-4.,10.6,12.),.08],[Rect2(6.,36.,10.,11.5),.17]]
+	var skin = Patch.lay(world,land,1.0,100.0,MAIN,ALT,Vector2(.052,.038),calm)
+	var soil:ShaderMaterial=land.material_override
+	soil.set_shader_parameter("sheen",.18)
+	soil.set_shader_parameter("steep",.27)
+	soil.set_shader_parameter("wet_level",.13)
+	soil.set_shader_parameter("wet_breakup",.13)
+	soil.set_shader_parameter("wet_edge",.10)
+	var holder := Node3D.new()
+	holder.name="CypressShoreDressing"
+	world.add_child(holder)
+	var gate := Gate.new()
+	gate.name="NearBankBudget"
+	holder.add_child(gate)
+	gate.setup(world,skin)
+	var d:=plan(world)
+	for f:Array in d.feet: skin.foot(f[0],Vector2.ZERO,0.,f[1],f[2],f[3],f[4])
+	var r:=RandomNumberGenerator.new()
+	r.seed=SEED+73
+	if not d.stones.is_empty(): skin.stones(holder,skin.bed_stones(d.stones,r))
+	var aqu:=ShaderMaterial.new()
+	aqu.shader=preload("res://assets/photoreal/cypress/ground/CypressAquatics.gdshader")
+	aqu.set_shader_parameter("fronds",load(HERE+"duckweed_detail.webp"))
+	world.windy(aqu)
+	var emergent:=ShaderMaterial.new()
+	emergent.shader=preload("res://assets/photoreal/cypress/ground/CypressMarsh.gdshader")
+	world.windy(emergent)
+	var models:=forms()
+	for i in KINDS.size():
+		var key:String=KINDS[i]
+		_batch(holder,key,d[key],models[key],aqu if i<2 else emergent,RANGES[i],key=="cattail" or key=="sedge" or key=="lily")
+	return skin
+
+static func forms() -> Dictionary:
+	var result:={}
+	var book:PackedScene=load(HERE+"summer_aquatics.glb")
+	if book==null: return result
+	var root:=book.instantiate()
+	for kind:String in KINDS:
+		result[kind]=[]
+		for k in 3:
+			var seq:=[]
+			for l in 3:
+				var n:=root.find_child("%s_%d_l%d"%[kind,k,l],true,false) as MeshInstance3D
+				if n!=null:seq.append(n.mesh)
+			if seq.size()==3:result[kind].append(seq)
+	root.free()
+	return result
+
+static func _batch(holder:Node3D,id:String,poses:Array,shapes:Array,mat:ShaderMaterial,limits:Array,reflects:bool) -> void:
+	if shapes.is_empty():return
+	var cells:={}
+	for i in poses.size():
+		var t:Transform3D=poses[i]
+		var tx:=floori(t.origin.x/6.)
+		var tz:=floori(t.origin.z/6.)
+		# One mesh type per small colony/tile. Rotation, size and composition
+		# still differ per clump; interleaving three meshes per tile would
+		# triple draw calls for no additional leaf silhouette.
+		var variant:=posmod(tx*139+tz*37+floori(tx*.37+tz*.73),shapes.size())
+		var k:=Vector3i(tx,variant,tz)
+		if not cells.has(k):cells[k]=[]
+		cells[k].append(t)
+	for k:Vector3i in cells:
+		var poses_:Array=cells[k]
+		var centre:=Vector3.ZERO
+		for p:Transform3D in poses_: centre+=p.origin
+		centre/=float(poses_.size())
+		for l in 3:
+			var mm:=MultiMesh.new()
+			mm.transform_format=MultiMesh.TRANSFORM_3D
+			mm.mesh=shapes[k.y][l]
+			mm.instance_count=poses_.size()
+			for j in poses_.size():
+				var p:Transform3D=poses_[j]
+				p.origin-=centre
+				mm.set_instance_transform(j,p)
+			var node:=MultiMeshInstance3D.new()
+			node.name="%s_%d_%d_%d_l%d"%[id,k.x,k.y,k.z,l]
+			node.multimesh=mm
+			node.position=centre
+			node.layers=1 if reflects else 4
+			node.material_override=mat
+			# Individual mm-scale shadows are not material on a dark lake. Cast
+			# the emergents at near/mid range; keep water free of tiny noise.
+			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if id in ["cattail","sedge"] and l<2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if l>0:
+				node.visibility_range_begin=limits[l-1]
+				node.visibility_range_begin_margin=.65
+			node.visibility_range_end=limits[l]
+			node.visibility_range_end_margin=.65
+			node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			holder.add_child(node)

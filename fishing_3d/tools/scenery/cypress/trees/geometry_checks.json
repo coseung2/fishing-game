@@ -1,0 +1,1049 @@
+{
+  "bald_fluted": {
+    "sha256": "42e82b7b48692810899979a974cbf760122b72ee2da46cd17dedfd41f13029f0",
+    "levels": [
+      {
+        "surfaces": [
+          {
+            "triangles": 18668,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 109440,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 30240,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -5.110000133514404,
+            -0.28600001335144043,
+            -5.697000026702881
+          ],
+          [
+            7.440999984741211,
+            20.719999313354492,
+            5.440999984741211
+          ]
+        ]
+      },
+      {
+        "surfaces": [
+          {
+            "triangles": 13624,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 53760,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 16128,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -5.110000133514404,
+            -0.2840000092983246,
+            -5.697000026702881
+          ],
+          [
+            7.440999984741211,
+            20.722000122070312,
+            5.440999984741211
+          ]
+        ]
+      },
+      {
+        "surfaces": [
+          {
+            "triangles": 2702,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0007
+          },
+          {
+            "triangles": 7680,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 1440,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -5.140999794006348,
+            -0.28299999237060547,
+            -5.664000034332275
+          ],
+          [
+            7.593999862670898,
+            20.68400001525879,
+            5.581999778747559
+          ]
+        ]
+      },
+      {
+        "surfaces": [
+          {
+            "triangles": 1120,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0018
+          },
+          {
+            "triangles": 2880,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 432,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -5.140999794006348,
+            -0.2840000092983246,
+            -5.831999778747559
+          ],
+          [
+            7.545000076293945,
+            20.770999908447266,
+            5.379000186920166
+          ]
+        ]
+      }
+    ],
+    "coverage": [
+      {
+        "distance_m": 27,
+        "a_to_b_areas_iou_yaw_step_45": [
+          [
+            -0.0111,
+            0.9427
+          ],
+          [
+            -0.0051,
+            0.951
+          ],
+          [
+            -0.0053,
+            0.9548
+          ],
+          [
+            -0.0006,
+            0.9512
+          ],
+          [
+            -0.0095,
+            0.9429
+          ],
+          [
+            -0.0031,
+            0.9471
+          ],
+          [
+            -0.0082,
+            0.9543
+          ],
+          [
+            -0.0029,
+            0.9488
+          ]
+        ]
+      },
+      {
+        "distance_m": 92,
+        "a_to_b_areas_iou_yaw_step_45": [
+          [
+            0.011,
+            0.8872
+          ],
+          [
+            0.0085,
+            0.8874
+          ],
+          [
+            0.0075,
+            0.8963
+          ],
+          [
+            0.0172,
+            0.8943
+          ],
+          [
+            0.0116,
+            0.8934
+          ],
+          [
+            0.0124,
+            0.8915
+          ],
+          [
+            0.0115,
+            0.8956
+          ],
+          [
+            0.0121,
+            0.8858
+          ]
+        ]
+      },
+      {
+        "distance_m": 142,
+        "a_to_b_areas_iou_yaw_step_45": [
+          [
+            0.0398,
+            0.8708
+          ],
+          [
+            0.0138,
+            0.8612
+          ],
+          [
+            0.0079,
+            0.89
+          ],
+          [
+            -0.0008,
+            0.8919
+          ],
+          [
+            0.0237,
+            0.877
+          ],
+          [
+            0.0113,
+            0.8667
+          ],
+          [
+            0.0209,
+            0.8884
+          ],
+          [
+            0.0193,
+            0.8698
+          ]
+        ]
+      },
+      {
+        "distance_m": 46,
+        "a_to_b_areas_iou_yaw_step_45": [
+          [
+            0.0778,
+            0.8225
+          ],
+          [
+            0.0423,
+            0.8261
+          ],
+          [
+            0.0331,
+            0.853
+          ],
+          [
+            0.0267,
+            0.8481
+          ],
+          [
+            0.055,
+            0.8344
+          ],
+          [
+            0.0428,
+            0.8334
+          ],
+          [
+            0.0593,
+            0.8519
+          ],
+          [
+            0.0524,
+            0.8256
+          ]
+        ]
+      }
+    ]
+  },
+  "bald_fork": {
+    "sha256": "4b01b39171db6320fe946eb82073ecd34e8e6500dac92a0c112b1fc6e8dd0c04",
+    "levels": [
+      {
+        "surfaces": [
+          {
+            "triangles": 18808,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 109440,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 30240,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -5.671000003814697,
+            -0.27799999713897705,
+            -5.046000003814697
+          ],
+          [
+            6.048999786376953,
+            19.847000122070312,
+            5.418000221252441
+          ]
+        ]
+      },
+      {
+        "surfaces": [
+          {
+            "triangles": 13724,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 53760,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 16128,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -5.679999828338623,
+            -0.2759999930858612,
+            -5.046000003814697
+          ],
+          [
+            6.048999786376953,
+            19.847999572753906,
+            5.401000022888184
+          ]
+        ]
+      },
+      {
+        "surfaces": [
+          {
+            "triangles": 3348,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0003
+          },
+          {
+            "triangles": 7680,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 1440,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -5.882999897003174,
+            -0.2750000059604645,
+            -5.1519999504089355
+          ],
+          [
+            6.138999938964844,
+            19.795000076293945,
+            5.4710001945495605
+          ]
+        ]
+      },
+      {
+        "surfaces": [
+          {
+            "triangles": 1160,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 2880,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 432,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -5.750999927520752,
+            -0.2750000059604645,
+            -5.171999931335449
+          ],
+          [
+            6.11299991607666,
+            20.062999725341797,
+            5.599999904632568
+          ]
+        ]
+      }
+    ],
+    "coverage": [
+      {
+        "distance_m": 27,
+        "a_to_b_areas_iou_yaw_step_45": [
+          [
+            -0.0084,
+            0.9465
+          ],
+          [
+            -0.0019,
+            0.9495
+          ],
+          [
+            -0.0066,
+            0.9528
+          ],
+          [
+            -0.0017,
+            0.9511
+          ],
+          [
+            -0.0131,
+            0.9482
+          ],
+          [
+            -0.0042,
+            0.9447
+          ],
+          [
+            -0.0062,
+            0.9494
+          ],
+          [
+            -0.0021,
+            0.9524
+          ]
+        ]
+      },
+      {
+        "distance_m": 92,
+        "a_to_b_areas_iou_yaw_step_45": [
+          [
+            0.0276,
+            0.8913
+          ],
+          [
+            0.0135,
+            0.8946
+          ],
+          [
+            0.0035,
+            0.8832
+          ],
+          [
+            0.0074,
+            0.8978
+          ],
+          [
+            0.0267,
+            0.8951
+          ],
+          [
+            0.0135,
+            0.887
+          ],
+          [
+            0.0215,
+            0.886
+          ],
+          [
+            0.0072,
+            0.8945
+          ]
+        ]
+      },
+      {
+        "distance_m": 142,
+        "a_to_b_areas_iou_yaw_step_45": [
+          [
+            0.0217,
+            0.885
+          ],
+          [
+            0.009,
+            0.8772
+          ],
+          [
+            0.0216,
+            0.8803
+          ],
+          [
+            0.0034,
+            0.8758
+          ],
+          [
+            0.018,
+            0.8846
+          ],
+          [
+            0.0009,
+            0.8739
+          ],
+          [
+            -0.0059,
+            0.8794
+          ],
+          [
+            -0.0103,
+            0.8723
+          ]
+        ]
+      },
+      {
+        "distance_m": 46,
+        "a_to_b_areas_iou_yaw_step_45": [
+          [
+            0.0482,
+            0.8462
+          ],
+          [
+            0.0372,
+            0.8283
+          ],
+          [
+            0.0511,
+            0.8407
+          ],
+          [
+            0.0342,
+            0.8451
+          ],
+          [
+            0.0409,
+            0.8565
+          ],
+          [
+            0.0221,
+            0.8356
+          ],
+          [
+            0.019,
+            0.8434
+          ],
+          [
+            0.0115,
+            0.8348
+          ]
+        ]
+      }
+    ]
+  },
+  "water_oak": {
+    "sha256": "8e68e73b2acb1a992d218579dd7688c0dda7b9d422b749c50323d2109abf6e60",
+    "levels": [
+      {
+        "surfaces": [
+          {
+            "triangles": 15300,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 91840,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 9240,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -6.849999904632568,
+            -0.19900000095367432,
+            -6.598999977111816
+          ],
+          [
+            6.36899995803833,
+            14.847999572753906,
+            6.896999835968018
+          ]
+        ]
+      },
+      {
+        "surfaces": [
+          {
+            "triangles": 11200,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 44800,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 4928,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0002
+          }
+        ],
+        "aabb": [
+          [
+            -6.849999904632568,
+            -0.19900000095367432,
+            -6.598999977111816
+          ],
+          [
+            6.36899995803833,
+            14.835000038146973,
+            6.913000106811523
+          ]
+        ]
+      },
+      {
+        "surfaces": [
+          {
+            "triangles": 2354,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 6400,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 420,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -6.870999813079834,
+            -0.1979999989271164,
+            -6.651000022888184
+          ],
+          [
+            6.4019999504089355,
+            14.876999855041504,
+            7.046999931335449
+          ]
+        ]
+      },
+      {
+        "surfaces": [
+          {
+            "triangles": 856,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 1920,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 144,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -6.686999797821045,
+            -0.1979999989271164,
+            -6.5289998054504395
+          ],
+          [
+            6.229000091552734,
+            15.133999824523926,
+            6.863999843597412
+          ]
+        ]
+      }
+    ],
+    "coverage": [
+      {
+        "distance_m": 27,
+        "a_to_b_areas_iou_yaw_step_45": [
+          [
+            -0.0115,
+            0.9684
+          ],
+          [
+            -0.0112,
+            0.9658
+          ],
+          [
+            -0.0113,
+            0.9651
+          ],
+          [
+            -0.0133,
+            0.9636
+          ],
+          [
+            -0.0142,
+            0.966
+          ],
+          [
+            -0.0125,
+            0.9662
+          ],
+          [
+            -0.0121,
+            0.9684
+          ],
+          [
+            -0.0115,
+            0.9667
+          ]
+        ]
+      },
+      {
+        "distance_m": 92,
+        "a_to_b_areas_iou_yaw_step_45": [
+          [
+            0.016,
+            0.9059
+          ],
+          [
+            0.0263,
+            0.9011
+          ],
+          [
+            0.021,
+            0.8992
+          ],
+          [
+            0.0174,
+            0.8961
+          ],
+          [
+            0.0158,
+            0.8921
+          ],
+          [
+            0.0125,
+            0.9084
+          ],
+          [
+            -0.0037,
+            0.8983
+          ],
+          [
+            0.0128,
+            0.9
+          ]
+        ]
+      },
+      {
+        "distance_m": 142,
+        "a_to_b_areas_iou_yaw_step_45": [
+          [
+            0.0503,
+            0.8728
+          ],
+          [
+            0.0362,
+            0.8796
+          ],
+          [
+            0.0022,
+            0.8679
+          ],
+          [
+            0.025,
+            0.872
+          ],
+          [
+            0.0206,
+            0.8824
+          ],
+          [
+            0.0301,
+            0.8803
+          ],
+          [
+            0.0306,
+            0.8818
+          ],
+          [
+            0.0293,
+            0.8641
+          ]
+        ]
+      },
+      {
+        "distance_m": 35,
+        "a_to_b_areas_iou_yaw_step_45": [
+          [
+            0.089,
+            0.8291
+          ],
+          [
+            0.0778,
+            0.8202
+          ],
+          [
+            0.0442,
+            0.822
+          ],
+          [
+            0.0669,
+            0.8126
+          ],
+          [
+            0.0539,
+            0.8335
+          ],
+          [
+            0.0749,
+            0.8308
+          ],
+          [
+            0.0745,
+            0.8321
+          ],
+          [
+            0.0776,
+            0.8066
+          ]
+        ]
+      }
+    ]
+  },
+  "knee": {
+    "sha256": "dfd1102335806ccde0b8e7574f0c7592fea21a9a17510ef2ca65f98f6e76d4b9",
+    "levels": [
+      {
+        "surfaces": [
+          {
+            "triangles": 512,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -0.35499998927116394,
+            -0.2150000035762787,
+            -0.3490000069141388
+          ],
+          [
+            0.3499999940395355,
+            0.7910000085830688,
+            0.32899999618530273
+          ]
+        ]
+      },
+      {
+        "surfaces": [
+          {
+            "triangles": 352,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -0.3580000102519989,
+            -0.21199999749660492,
+            -0.3490000069141388
+          ],
+          [
+            0.3100000023841858,
+            0.7910000085830688,
+            0.2409999966621399
+          ]
+        ]
+      },
+      {
+        "surfaces": [
+          {
+            "triangles": 180,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -0.3149999976158142,
+            -0.20900000631809235,
+            -0.3490000069141388
+          ],
+          [
+            0.2680000066757202,
+            0.7910000085830688,
+            0.20100000500679016
+          ]
+        ]
+      },
+      {
+        "surfaces": [
+          {
+            "triangles": 100,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -0.2199999988079071,
+            -0.20999999344348907,
+            -0.3490000069141388
+          ],
+          [
+            0.28299999237060547,
+            0.7900000214576721,
+            0.20000000298023224
+          ]
+        ]
+      }
+    ],
+    "coverage": []
+  }
+}

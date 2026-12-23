@@ -1,0 +1,169 @@
+{
+  "generator": "grow.py 1.0",
+  "assets": {
+    "bald_fluted": {
+      "seed": 184903,
+      "triangles_bark_foliage_beard": [
+        [
+          18668,
+          109440,
+          30240
+        ],
+        [
+          13624,
+          53760,
+          16128
+        ],
+        [
+          2702,
+          7680,
+          1440
+        ],
+        [
+          1120,
+          2880,
+          432
+        ]
+      ],
+      "host_boughs": 626,
+      "moss_host_anchors": 72,
+      "retained_moss_roots_each_lod": [
+        72,
+        72,
+        24,
+        18
+      ],
+      "retained_host_limbs_each_lod": [
+        24,
+        24,
+        24,
+        18
+      ],
+      "max_moss_host_offset_m": 0.02,
+      "bytes": 7213296,
+      "sha256": "42e82b7b48692810899979a974cbf760122b72ee2da46cd17dedfd41f13029f0"
+    },
+    "bald_fork": {
+      "seed": 184921,
+      "triangles_bark_foliage_beard": [
+        [
+          18808,
+          109440,
+          30240
+        ],
+        [
+          13724,
+          53760,
+          16128
+        ],
+        [
+          3348,
+          7680,
+          1440
+        ],
+        [
+          1160,
+          2880,
+          432
+        ]
+      ],
+      "host_boughs": 627,
+      "moss_host_anchors": 72,
+      "retained_moss_roots_each_lod": [
+        72,
+        72,
+        24,
+        18
+      ],
+      "retained_host_limbs_each_lod": [
+        24,
+        24,
+        24,
+        18
+      ],
+      "max_moss_host_offset_m": 0.019,
+      "bytes": 7240860,
+      "sha256": "4b01b39171db6320fe946eb82073ecd34e8e6500dac92a0c112b1fc6e8dd0c04"
+    },
+    "water_oak": {
+      "seed": 44173,
+      "triangles_bark_foliage_beard": [
+        [
+          15300,
+          91840,
+          9240
+        ],
+        [
+          11200,
+          44800,
+          4928
+        ],
+        [
+          2354,
+          6400,
+          420
+        ],
+        [
+          856,
+          1920,
+          144
+        ]
+      ],
+      "host_boughs": 504,
+      "moss_host_anchors": 22,
+      "retained_moss_roots_each_lod": [
+        22,
+        22,
+        7,
+        6
+      ],
+      "retained_host_limbs_each_lod": [
+        11,
+        11,
+        7,
+        6
+      ],
+      "max_moss_host_offset_m": 0.02,
+      "bytes": 5155220,
+      "sha256": "8e68e73b2acb1a992d218579dd7688c0dda7b9d422b749c50323d2109abf6e60"
+    },
+    "knee": {
+      "seed": 184907,
+      "triangles_bark_foliage_beard": [
+        [
+          512
+        ],
+        [
+          352
+        ],
+        [
+          180
+        ],
+        [
+          100
+        ]
+      ],
+      "host_boughs": 0,
+      "moss_host_anchors": 0,
+      "retained_moss_roots_each_lod": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "retained_host_limbs_each_lod": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "max_moss_host_offset_m": 0,
+      "bytes": 32968,
+      "sha256": "dfd1102335806ccde0b8e7574f0c7592fea21a9a17510ef2ca65f98f6e76d4b9"
+    }
+  },
+  "tissue": {
+    "tissue_diff": "f0b3a0eaa18a3744800a5909b85ee07ed4793df54c554ca2d65e3a309d45ca83",
+    "tissue_nra": "31da4b48d010fbbb8cb08ac203ad58256796db2b1737d9ecd35cbdfb43241912"
+  }
+}

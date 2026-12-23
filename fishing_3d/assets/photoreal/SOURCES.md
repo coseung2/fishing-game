@@ -311,3 +311,49 @@ Poly Haven CC0 모델을 원거리까지 입체로 쓰도록 가공한 것이다
 | photoreal/forest_ground_04_disp_1k.png | 1548354 | d96e043c2b97120897b53414be520fd6a1ac6dcbb29b06f90ac4acff9c1e85df |
 | photoreal/forest_ground_04_nor_gl_2k.jpg | 5288849 | b37ac799ed410976541e0011c246fca254e74eaa3f096ae7a7d74178db5a6d9b |
 | photoreal/forest_leaves_03_disp_1k.png | 1729426 | 8ac25913e5a0aaf904083d67a4df763d4c60efd0595ee7331d9e6e92db1ea5dd |
+
+
+## Caddo Lake / Cypress Bayou (2026-12-23)
+
+Sources and provenance: [trees scan](cypress/trees/scan.json), [ground](../../tools/scenery/cypress/ground/README.md), [ridges](../../tools/scenery/cypress/ridges/README.md), [life](../../tools/scenery/cypress/life/README.md), [props](../../tools/scenery/cypress/props/README.md). The records include source URLs, sizes, SHA-256 and transformations; Credits.txt includes the CC BY attribution. Reference photographs are not shipped.
+
+| Runtime asset | Bytes | SHA-256 |
+| --- | ---: | --- |
+| cypress/ground/brown_mud_02_height.webp | 393558 | 2c3a8cdd5fb95455780543bdc0bf9cab5a58494df63909c8db5d3e20b7c7fd4b |
+| cypress/ground/duckweed_detail.webp | 141596 | 77d1a889cc05832e9171594c0a0d55af57b9788488ba0ccbb2d644a05d4eea47 |
+| cypress/ground/mud_forest_height.webp | 610274 | 1f1f2d033d8d5d4cf911583835d712ed31c7ca2f351c4798f4e507855854af4e |
+| cypress/ground/summer_aquatics.glb | 1937580 | 881e8caece5ab374d0b4ef56aee7e131d16733efd10cc4e910abdf6c88e113b7 |
+| cypress/life/bullfrog_1.ogg | 11872 | 2db41313de5f7981768dbe0c8741db065dd46b854076645eee51c9f6d0cc694b |
+| cypress/life/bullfrog_2.ogg | 26216 | 370edb1f8d22e3b4573bc1bc9ea59226af93b549d5af9a1aa79fa98bb230525f |
+| cypress/life/egret_pass.ogg | 24065 | 9efafdc11a5fc7bde6fcaf8613e3c8324c28968042435d17a9be4388e822c55e |
+| cypress/life/katydids.ogg | 279825 | 71f5c0ca2c5540ac41767c85d2aa9aead37d1957eb617341690da54d97b7a447 |
+| cypress/life/mud_1.wav | 20204 | 2cac0c7789be4cfdc2c17618696617e514da14d2374c741ba0deace418a764dd |
+| cypress/life/mud_2.wav | 19436 | 02214af435019315913a17ec77da6f83bb4f571298335539e8197bf8ec500e03 |
+| cypress/life/mud_3.wav | 21164 | e00883d96128594d3e3948cacfbeca5446aa23b970a8b5f181b9a4e129b0cba3 |
+| cypress/life/mud_4.wav | 20076 | c210f37033f1a5ea9ed1a59651ffdcf30f06071860ef4639aa177f439563740f |
+| cypress/life/open_water.ogg | 280206 | 55388dc33bca0eefe6ea3792b5cb05cf4e55f1273aca7510cd57a3924a241999 |
+| cypress/life/piles.ogg | 216891 | ef2918b5ec3bdecb4607f9a54f5257639474b9a548a6c2e967a6f3a589834094 |
+| cypress/life/plank_1.wav | 16108 | e643ce34ef1883e9073cf9d249686491e12ef9d0a40f75d720c3578db0170586 |
+| cypress/life/plank_2.wav | 18028 | 12accea99ddb27a64b89d15d1579035ed6ab38565b93233b4301e4666df320d8 |
+| cypress/life/plank_3.wav | 16492 | c3f7ee275994adb1ff2d0a8c224d3e9755a27d411648a1992e618c12956fb6c5 |
+| cypress/life/plank_4.wav | 17068 | d9b879e51d01e886d4f912d1cf05bd9816d5352dc286401369e7a07f91b21d75 |
+| cypress/props/bait_shop.obj | 3628896 | 012f25ae789128bbdb007fbd2f450be188b4dc9e64711e41496fd18e49260a6b |
+| cypress/props/boathouse.obj | 1558329 | 3e0786a9b2a233bc9083800716e59b1f6d12cba3297bfed3cda37fe2706342c6 |
+| cypress/props/catwalk.obj | 1575145 | f7b9ccaf1420bfedfdb00f736eaad8916819f6a3ec1729ccd5a1509b68af890a |
+| cypress/props/jon.obj | 390870 | 517aaa17979dff52ab1e3f585141f95ca64a77621968f308d0c62b4212bd4e5b |
+| cypress/props/landing.obj | 863304 | ce5e01497a1a8e67291f0f6cee5a71c20d3e65ba244b1fa5c9a52c9378c48d93 |
+| cypress/props/marina_slots.mtl | 2558 | 8dcbda5d8cf2df06c5ffb443c801716cd597d5207e29ad6d20b8e9057305f2ce |
+| cypress/props/painter_link.obj | 11003 | 306f7ac89ec75a654337dba3f93b31b8e68180a347568eb2a91ef4ed5a61f409 |
+| cypress/props/pile.obj | 19473 | f1641df97b888628b7fc9cd85ecf6bcfbac9574e16a5338a1449f1194746705e |
+| cypress/ridges/autumn_field_puresky_2k.hdr | 4374736 | c54d0b38c90417419f83ed695c56f47675565536b0d3aa9a023a7472a70ed844 |
+| cypress/ridges/bottomland_forms.glb | 217484 | e916b5594641e03f90165a6a20b1f46d1dd77a7c57c4b97cef4c3ebe41feb4aa |
+| cypress/ridges/caddo_bare_earth.png | 25454 | 44042225452a55512e3249dcbdbb37705e58add57d7dd917e6b2c51153b04319 |
+| cypress/trees/bald_fluted.glb | 7213296 | 42e82b7b48692810899979a974cbf760122b72ee2da46cd17dedfd41f13029f0 |
+| cypress/trees/bald_fork.glb | 7240860 | 4b01b39171db6320fe946eb82073ecd34e8e6500dac92a0c112b1fc6e8dd0c04 |
+| cypress/trees/bark_arm.webp | 285474 | aa29724f99626d1a52b81cf6e42ee03e42a102a16485b09bf4d6a61363e001bc |
+| cypress/trees/bark_diff.webp | 1114974 | 2b91772ba2aa931aa27e80d69ba8356baa925345fc4bb0a64269b0497110897d |
+| cypress/trees/bark_nor.webp | 2297944 | 4caa5cd7b07e89fe005c1b4d856a6a554440c0000363392ad35fd6a72ffdf79e |
+| cypress/trees/knee.glb | 32968 | dfd1102335806ccde0b8e7574f0c7592fea21a9a17510ef2ca65f98f6e76d4b9 |
+| cypress/trees/tissue_diff.webp | 42196 | f0b3a0eaa18a3744800a5909b85ee07ed4793df54c554ca2d65e3a309d45ca83 |
+| cypress/trees/tissue_nra.webp | 102586 | 31da4b48d010fbbb8cb08ac203ad58256796db2b1737d9ecd35cbdfb43241912 |
+| cypress/trees/water_oak.glb | 5155220 | 8e68e73b2acb1a992d218579dd7688c0dda7b9d422b749c50323d2109abf6e60 |
