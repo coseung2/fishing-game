@@ -341,6 +341,7 @@ func run() -> void:
 	page._step_row(aa_at, 1)
 	await process_frame
 	check(lake.graphics.aa == "fxaa" and lake.graphics.preset == "custom", "changing an item marks the preset custom")
+	check(str(page._rows[preset_at].value.text) == "사용자 지정", "the preset row shows 사용자 지정")
 	# The defaults button: everything back, the screen asked about once more.
 	page._set_graphics("taa", "aa")
 	page._reset_all()
@@ -350,7 +351,6 @@ func run() -> void:
 	page._keep_confirm()
 	check(Graphics.new(lake.graphics.path).window_mode == "fullscreen", "and is once kept")
 	Graphics.active = lake.graphics
-	check(str(page._rows[preset_at].value.text) == "사용자 지정", "the preset row shows 사용자 지정")
 	check(not page._rows.any(func(r: Dictionary) -> bool: return r.id == "gi"), "no GI switch is shown when the map enables no SDFGI")
 	page._switch_to("upscale_test")
 	await process_frame
