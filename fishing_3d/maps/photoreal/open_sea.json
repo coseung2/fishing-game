@@ -1,7 +1,12 @@
 {
   "place": "open_sea",
   "mirror_clip": true,
-  "ground": {"main": "coast_sand_04", "uv": 0.12, "saturation": 0.55, "gain": 0.9},
+  "ground": {
+    "main": "coast_sand_04",
+    "uv": 0.12,
+    "saturation": 0.55,
+    "gain": 0.9
+  },
   "rock": "seaside_rock",
   "surface": {
     "boat_gelcoat": "green_metal_rust",
@@ -9,23 +14,146 @@
     "boat_steel": "green_metal_rust"
   },
   "paint": {
-    "c9ccd0": {"scan": "green_metal_rust", "scale": 1.6, "detail_only": true, "rough": 0.3, "metal": 0.75},
-    "d94b3a": {"scan": "green_metal_rust", "scale": 1.0, "detail_only": true, "rough": 0.45, "metal": 0.0},
-    "f2f0ea": {"scan": "green_metal_rust", "scale": 1.0, "detail_only": true, "rough": 0.5, "metal": 0.0},
-    "e6c021": {"scan": "rusty_metal_02", "scale": 1.2, "tint": 0.9, "metal": 0.0},
-    "f1efe9": {"scan": "rusty_metal_02", "scale": 0.8, "tint": 0.0, "metal": 0.0},
-    "f1efe8": {"scan": "green_metal_rust", "scale": 0.8, "detail_only": true, "rough": 0.5, "metal": 0.0},
-    "f4f2ec": {"scan": "green_metal_rust", "scale": 0.7, "detail_only": true, "rough": 0.5, "metal": 0.0},
-    "8b8f8c": {"scan": "concrete_floor_02", "scale": 0.9, "tint": 1.0},
-    "d9d6cc": {"scan": "green_metal_rust", "scale": 0.8, "detail_only": true, "rough": 0.5, "metal": 0.25},
-    "1d2a33": {"scan": "green_metal_rust", "scale": 0.8, "detail_only": true, "rough": 0.1, "metal": 0.35},
-    "b83a33": {"scan": "rusty_metal_02", "scale": 1.3, "tint": 0.85, "metal": 0.0},
-    "2f8a5e": {"scan": "rusty_metal_02", "scale": 1.3, "tint": 0.85, "metal": 0.0},
-    "e0a82e": {"scan": "rusty_metal_02", "scale": 1.3, "tint": 0.85, "metal": 0.0}
+    "c9ccd0": {
+      "scan": "green_metal_rust",
+      "scale": 1.6,
+      "detail_only": true,
+      "rough": 0.3,
+      "metal": 0.75
+    },
+    "d94b3a": {
+      "scan": "green_metal_rust",
+      "scale": 1.0,
+      "detail_only": true,
+      "rough": 0.45,
+      "metal": 0.0
+    },
+    "f2f0ea": {
+      "scan": "green_metal_rust",
+      "scale": 1.0,
+      "detail_only": true,
+      "rough": 0.5,
+      "metal": 0.0
+    },
+    "e6c021": {
+      "scan": "rusty_metal_02",
+      "scale": 1.2,
+      "tint": 0.9,
+      "metal": 0.0
+    },
+    "f1efe9": {
+      "scan": "rusty_metal_02",
+      "scale": 0.8,
+      "tint": 0.0,
+      "metal": 0.0
+    },
+    "f1efe8": {
+      "scan": "green_metal_rust",
+      "scale": 0.8,
+      "detail_only": true,
+      "rough": 0.5,
+      "metal": 0.0
+    },
+    "f4f2ec": {
+      "scan": "green_metal_rust",
+      "scale": 0.7,
+      "detail_only": true,
+      "rough": 0.5,
+      "metal": 0.0
+    },
+    "8b8f8c": {
+      "scan": "concrete_floor_02",
+      "scale": 0.9,
+      "tint": 1.0
+    },
+    "d9d6cc": {
+      "scan": "green_metal_rust",
+      "scale": 0.8,
+      "detail_only": true,
+      "rough": 0.5,
+      "metal": 0.25
+    },
+    "1d2a33": {
+      "scan": "green_metal_rust",
+      "scale": 0.8,
+      "detail_only": true,
+      "rough": 0.1,
+      "metal": 0.35
+    },
+    "b83a33": {
+      "scan": "rusty_metal_02",
+      "scale": 1.3,
+      "tint": 0.85,
+      "metal": 0.0
+    },
+    "2f8a5e": {
+      "scan": "rusty_metal_02",
+      "scale": 1.3,
+      "tint": 0.85,
+      "metal": 0.0
+    },
+    "e0a82e": {
+      "scan": "rusty_metal_02",
+      "scale": 1.3,
+      "tint": 0.85,
+      "metal": 0.0
+    }
   },
   "air": {
-    "vfog": 0.0, "murk": 0.4,
-    "deep": [0.007, 0.065, 0.19], "shallow": [0.010, 0.08, 0.22],
-    "reflect_far": [0.27, 0.42, 0.68], "reflect_near": [0.21, 0.36, 0.64]
-  }
+    "halo_note": "late August, hazy bright afternoon, a quarter to four; sky colours are linear for Forward+",
+    "vfog": 0.0,
+    "agx": true,
+    "exposure": 1.12,
+    "contrast": 1.06,
+    "saturation": 1.08,
+    "bloom": 0.08,
+    "sun_energy": 4.0,
+    "haze": 1.0,
+    "fog": 0.0009,
+    "fog_sky": 0.0,
+    "sun_scatter": 0.0,
+    "swell": 0.3,
+    "murk": 0.75,
+    "clarity": 0.9,
+    "shore_foam": 0.6,
+    "wave_strength": 1.0,
+    "deep": [
+      0.045,
+      0.135,
+      0.175
+    ],
+    "shallow": [
+      0.08,
+      0.24,
+      0.27
+    ],
+    "reflect_far": [
+      1.15,
+      1.17,
+      1.2
+    ],
+    "reflect_near": [
+      1.05,
+      1.1,
+      1.15
+    ],
+    "mirror_far": 7000.0,
+    "veil": [
+      0.47,
+      0.55,
+      0.65
+    ],
+    "veiled": 0.36,
+    "haze_high": 0.13,
+    "bounce": "94a4ac",
+    "bounce_share": 0.22,
+    "bounce_energy": 1.5,
+    "sun_wide": 1.1,
+    "low_air": [
+      0.6,
+      0.69,
+      0.78
+    ]
+  },
+  "mirror_width": 1280
 }

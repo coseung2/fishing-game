@@ -1,0 +1,101 @@
+shader_type spatial;
+// renderer: forward_plus
+// The fishing boat's working deck: painted plastic with sand rolled into the
+// paint so that boots hold, in moulded panels with smooth margins between
+// them. The paint has gone through to the pale resin where people stand, it is
+// brown with old bait where it is not scrubbed, and it is never quite dry.
+global uniform float rain_wet;
+
+uniform vec3 paint : source_color = vec3(0.36, 0.435, 0.44);
+uniform vec3 resin : source_color = vec3(0.52, 0.52, 0.47);
+// Where feet wear it: x, z, reach across, reach along.
+uniform vec4 worn[4];
+uniform sampler2D scan : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D scan_relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+
+varying vec3 p;
+
+float h1(vec2 q) { vec3 a = fract(q.xyx * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
+float n2(vec2 q) {
+	vec2 i = floor(q), f = fract(q);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + 1.0), f.x), f.y);
+}
+float fbm(vec2 q) { return n2(q) * 0.53 + n2(q * 2.13 + 7.1) * 0.27 + n2(q * 4.37 + 3.3) * 0.13 + n2(q * 9.1) * 0.07; }
+
+void vertex() { p = VERTEX; }
+
+void fragment() {
+	vec2 q = p.xz;
+	float px = max(length(fwidth(q)), 0.0004);
+	// COLOR.r: metres in from the bulwark, up to one.
+	float in_from_edge = COLOR.r;
+	// Panels between smooth margins.
+	vec2 panel = vec2(0.92, 1.18);
+	vec2 cell = (q + vec2(0.46, 0.2)) / panel;
+	vec2 to = (0.5 - abs(fract(cell) - 0.5)) * panel;
+	float margin = smoothstep(0.026, 0.032, min(min(to.x, to.y), in_from_edge - 0.06));
+	float own = h1(floor(cell));
+
+	// Sand in the paint.
+	float near = 1.0 - smoothstep(0.0012, 0.006, px);
+	float grit = n2(q * 520.0) * 0.6 + n2(q * 910.0) * 0.4;
+	float e = 0.0011;
+	vec2 bump = vec2(n2((q + vec2(e, 0.0)) * 520.0) - n2((q - vec2(e, 0.0)) * 520.0), n2((q + vec2(0.0, e)) * 520.0) - n2((q - vec2(0.0, e)) * 520.0));
+
+	float broad = fbm(q * 1.7 + 11.0);
+	float patches = fbm(q * 5.3 + 2.0);
+	vec3 base = paint * (0.86 + 0.16 * own) * (0.82 + 0.34 * broad);
+	base *= mix(1.0, 0.80 + 0.40 * grit, margin * near);
+	base = mix(base * 1.08, base, margin);
+	float rough = mix(0.46, 0.88, margin);
+
+	// Gone through where people stand.
+	float feet = 0.0;
+	for (int i = 0; i < 4; i++) {
+		if (worn[i].z <= 0.0) continue;
+		vec2 d = (q - worn[i].xy) / worn[i].zw;
+		feet = max(feet, exp(-dot(d, d)));
+	}
+	float bare = feet * 0.44 + 0.34 * fbm(q * 9.0 + 31.0) + 0.24 * fbm(q * 34.0) + 0.16 * fbm(q * 110.0);
+	float through = smoothstep(0.60, 0.74, bare);
+	base = mix(base, base * 0.80, smoothstep(0.50, 0.60, bare) * (1.0 - through) * margin * 0.7);
+	base = mix(base, resin * (0.72 + 0.45 * patches) * (0.85 + 0.3 * grit), through * margin * 0.62);
+	base = mix(base, base * 1.12 + 0.012, feet * 0.35 * (1.0 - through));
+	// Scratches of boxes dragged about, and the scan's own grain.
+	vec3 grain = texture(scan, q * 0.8).rgb;
+	base *= mix(0.72, 1.24, clamp(dot(grain, vec3(0.3333)) * 2.2, 0.0, 1.0));
+	float drag = smoothstep(0.80, 0.90, n2(vec2(q.x * 3.0 + q.y * 46.0, q.y * 2.0 - q.x * 0.9))) * smoothstep(0.45, 0.7, n2(q * 1.4 + 5.0));
+	base = mix(base, resin * 0.85, drag * 0.18);
+
+	// Dirt: thick along the bulwark, in the panel margins, and old bait.
+	float gutter = exp(-in_from_edge * 9.0);
+	float dirt = clamp(gutter * (0.5 + 0.9 * patches) + (1.0 - margin) * 0.40 * broad + 0.55 * smoothstep(0.52, 0.72, fbm(q * 2.6 + 50.0)), 0.0, 1.0);
+	base = mix(base, base * vec3(0.44, 0.39, 0.31), dirt * 0.80);
+	float bait = smoothstep(0.69, 0.75, fbm(q * 4.1 + 77.0)) * smoothstep(0.4, 0.6, broad);
+	base = mix(base, base * vec3(0.52, 0.30, 0.22), bait * 0.55);
+
+	// Water: it runs aft and to the sides, and lies in the low places.
+	float low = 0.30 * gutter + fbm(q * vec2(1.5, 0.9) + 90.0) - 0.10 * feet;
+	float damp = smoothstep(0.50, 0.66, low + 0.05 * grit);
+	float pool = smoothstep(0.645, 0.70, low);
+	damp = max(damp, rain_wet);
+	pool = max(pool, rain_wet * smoothstep(0.40, 0.58, low));
+	base *= mix(1.0, 0.60, damp);
+	rough = mix(rough, 0.42, damp);
+	rough = mix(rough, 0.05, pool);
+
+	vec3 relief = texture(scan_relief, q * 0.8).rgb * 2.0 - 1.0;
+	vec2 lean = bump * 1.5 * margin * near * (1.0 - 0.6 * through) + relief.xy * 0.22;
+	// The lip of each panel.
+	vec2 way = to.x < to.y ? vec2(sign(fract(cell.x) - 0.5), 0.0) : vec2(0.0, sign(fract(cell.y) - 0.5));
+	float lip = smoothstep(0.022, 0.029, min(to.x, to.y)) * (1.0 - smoothstep(0.031, 0.038, min(to.x, to.y)));
+	lean += way * lip * 0.55 * (1.0 - smoothstep(0.004, 0.014, px));
+	lean *= 1.0 - 0.96 * pool;
+	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(normalize(vec3(-lean.x, 1.0, -lean.y)), 0.0)).xyz);
+	ALBEDO = base;
+	ROUGHNESS = rough;
+	SPECULAR = mix(0.32, 0.5, damp);
+	AO = 1.0 - 0.45 * exp(-in_from_edge * 14.0);
+	AO_LIGHT_AFFECT = 0.2;
+}
