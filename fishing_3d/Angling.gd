@@ -852,11 +852,10 @@ var robbed:=false
 const NEVER:=1.0e6
 ## A strike that is this much late still holds; twice that for the first fish.
 const GRACE:=1.15
-## How fast an empty rig is wound in (m/s), at least and at most how long that
-## takes, and how long the hook is looked at after (s).
+## How fast an empty rig is wound in (m/s), and at least and at most how long that
+## takes (s).
 const WIND_IN:=7.0
 const IN_S:=Vector2(.7,3.6)
-const LOOK_S:=1.15
 var in_from:=Vector3.ZERO
 var in_s:=1.0
 
@@ -897,7 +896,7 @@ func strike_window()->Vector2:
 	return Vector2(hold[0],hold[1]*(2.0 if learning() else GRACE))
 
 ## The rig comes in: after a strike that met nothing, or because it is wanted
-## elsewhere. What is on the hook is seen when it is in the hand.
+## elsewhere. Whether the bait is still on is told once it is in.
 func reel_up(strike:=false)->void:
 	if phase not in ['wait','bite'] or spin!=null: return
 	if story!=null and phase=='wait' and story.trying(told()) and strike and randf()<.45: robbed=true
@@ -926,10 +925,10 @@ func _bring_in(tip,world)->void:
 	var surface:=.02+.16*sin(PI*clampf(timer/.34,0.0,1.0))
 	if world!=null: surface=maxf(surface,world.height(bob.x,bob.z)+.05)
 	bob.y=lerpf(surface,to.y-.55,smoothstep(.80,1.0,part))
-	if timer<in_s+LOOK_S: return
+	if timer<in_s: return
 	var bare:=robbed
 	if not bare: keep_bait()
-	cancel('빈 바늘이에요. 미끼를 뺏겼어요' if bare else '')
+	cancel('빈 바늘이에요. 미끼를 뺏겼어요' if bare else '미끼는 그대로예요')
 
 ## The bait came back on the hook, so it is not used up.
 func keep_bait()->void:

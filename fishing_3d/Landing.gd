@@ -216,7 +216,8 @@ func _beside_bank(dt:float)->void:
 		if f.raised>.1 and f.raised<.5 and randf()<dt*7.0: spray(at+Vector3.DOWN*real_size*.4,3,.22,false)
 	net.visible=f.net_in>=0.0 or f.netted>=0.0
 	if net.visible:
-		var hand:=eye.to_global(Vector3(-.17,-.23,-.46))
+		# Only the net and its pole: they come in from below the view.
+		var hand:=eye.to_global(Vector3(-.42,-.80,-.22))
 		var away_:=eye.to_global(Vector3(-.75,-1.05,-.55))
 		var under_it:=low+Vector3.DOWN*.16
 		var hoop:Vector3
@@ -233,7 +234,7 @@ func _beside_bank(dt:float)->void:
 		# Flat enough to scoop, tipped back as it carries the weight.
 		Net.reach(net,hand.distance_to(hoop))
 		net.global_transform=Transform3D(Basis(right,back.cross(right),back),hoop)
-		game.gear.reach(net.get_meta('grip').global_position,smoothstep(0.0,.18,f.net_in) if f.net_in>=0.0 else 1.0,-back,.0165)
+		game.gear.reach(at,0.0)
 	elif f.reached>=0.0:
 		# Round the body, just behind the gills.
 		game.gear.reach(at+Basis.from_euler(turn)*Vector3(real_size*.10,0,0),smoothstep(0.0,.7,f.reached/f.HAND_S),Vector3.UP,real_size*.075)
