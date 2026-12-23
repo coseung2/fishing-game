@@ -195,6 +195,10 @@ func step(dt: float, reel: bool, feet: Vector3, world: Object, fast := false, sp
 		at.y = maxf(lowest, -.02 + .05 * absf(sin(turned * .31)))
 		_broke(.28)
 	_spark = maxf(0.0, _spark - dt * .55)
+	# Swinging round on a tight line it swims without being wound, and is taken
+	# most of all as the swing comes to its end.
+	var went := ((at - before) * Vector3(1, 0, 1)).length() / dt
+	if _hauled > .5 and went > .04: _spark = maxf(_spark, .30 if went > .14 else .65)
 	var dead := not reel and swept <= 0.0 and at.y <= lowest + .02 and _resting > 1.4 and _since > 1.4
 	life = move_toward(life, 0.0 if dead else clampf((.40 if reel else .28) + _spark * .60, 0.0, 1.0), dt * 3.0)
 	turned += dt * (26.0 * speed_scale * (1.8 if fast else 1.0) if reel else (30.0 if swept > 0.0 else 9.0 * float(not dead)))

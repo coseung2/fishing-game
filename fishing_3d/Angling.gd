@@ -1242,8 +1242,10 @@ func _pace(dt:float,was:float)->void:
 ## and taken in the hand; one too heavy for that is netted. A fish that kicks
 ## as the net comes goes back out, and has to be wound in again.
 const BANK_M:=2.6
-const NET_CM:=45.0
-const NET_KG:=.9
+const NET_CM:=55.0
+## Of what the leader holds, how much can be swung through the air: a fish that
+## throws itself about pulls three times its weight.
+const NET_SHARE:=.3
 const LIFT_S:=.9
 const HAND_S:=.55
 const NET_S:=.62
@@ -1286,7 +1288,7 @@ var _bank_dice:=RandomNumberGenerator.new()
 
 func needs_net()->bool:
 	var row:Dictionary=catalog[index]
-	return hooked_cm>=NET_CM or float(row.get('grams_per_cm3',0.0))*pow(hooked_cm,3.0)*.001>=NET_KG
+	return hooked_cm>=NET_CM or float(row.get('grams_per_cm3',0.0))*pow(hooked_cm,3.0)*.001>=NET_SHARE*float(Hooks.LEADER[hook_size])
 
 func _to_bank(player)->void:
 	var feet:Vector3=player.global_position if player is Node3D and player.is_inside_tree() else start

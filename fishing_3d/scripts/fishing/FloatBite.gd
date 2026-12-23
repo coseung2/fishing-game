@@ -39,7 +39,7 @@ const LEAVE := &"leave"
 ## take a strike sets the hook (s). Before it the bait is only at the lips;
 ## after it the fish has felt the hook and is gone with the bait.
 const ENDS := {
-	LIFT: {"strip": .12, "leave": .20, "hold": [.25, 3.2]},
+	LIFT: {"strip": .12, "leave": .20, "hold": [.45, 3.3]},
 	DRAG: {"strip": .08, "leave": .15, "hold": [.35, 4.2]},
 	SNATCH: {"strip": .05, "leave": .12, "hold": [0.0, 1.6]},
 	PECK: {"strip": .34, "leave": .18, "hold": [0.0, 1.2]},
