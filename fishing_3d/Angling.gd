@@ -244,6 +244,10 @@ func _taste_condition(bait_name:String,here:bool)->Dictionary:
 		_bite_traits=Spots.merge_traits(_bite_traits,Baits.bite_traits(catalog))
 	return {'taste':bait_name}
 
+## Whether each kind here takes each bait by its own share (Baits).
+func _tells_baits()->bool:
+	return not schools.stations.is_empty() or _spot_place in Baits.TOLD_AT
+
 ## The baits to be had at this place, by their place in `baits`.
 func bait_count()->int:
 	return Baits.EVERYWHERE if schools.stations.is_empty() else baits.size()
@@ -295,7 +299,7 @@ func odds_now(bait_name:String)->Array:
 	var bite:=_bite_bait(bait_name)
 	_cast_rig=was
 	var conditions:=bite_conditions.duplicate()
-	conditions.merge(_taste_condition(bite,not schools.stations.is_empty()))
+	conditions.merge(_taste_condition(bite,_tells_baits()))
 	return _thin(BiteModel.odds(catalog,species_weights,bite,conditions,_bite_traits))
 
 ## Few bites are left of the kinds that are not about today (Schools).
@@ -323,7 +327,7 @@ func _species_odds(bait_name: String, rig_id: String, hooked: bool) -> Array:
 		conditions['style']=style
 	if hooked:
 		conditions.merge(_hook_condition(rig_id),true)
-		conditions.merge(_taste_condition(bait_name,rig_id!='lure' and not schools.stations.is_empty()),true)
+		conditions.merge(_taste_condition(bait_name,rig_id!='lure' and _tells_baits()),true)
 	return _thin(BiteModel.odds(catalog,species_weights,bait_name,conditions,_bite_traits))
 
 ## How well hook and bait suit the fish about, 0 to 1: their odds against the
@@ -341,7 +345,7 @@ func _suits(odds:Array,bait_name:String,rig_id:String)->float:
 
 ## Whether this bait is told apart here (Baits).
 func _is_told(bait_name:String,rig_id:String)->bool:
-	return rig_id!='lure' and not _taste_condition(bait_name,not schools.stations.is_empty()).is_empty()
+	return rig_id!='lure' and not _taste_condition(bait_name,_tells_baits()).is_empty()
 
 ## One species for this cast, or -1 when nothing at this place takes this
 ## bait and rig. Conditions only shift odds, so with none left the draw falls
@@ -925,7 +929,7 @@ func _size_reward() -> bool:
 	if _spot_place not in SIZE_REWARD_PLACES: return false
 	var id: String=spot_conditions.get('spot',Spots.OPEN)
 	var column: String='' if id=='shallows' else str(Rigs.info(_cast_rig).column)
-	return not Styles.fit(_spot_place,column,id,str(bite_conditions.get('time','day'))).is_empty()
+	return not Styles.fit(_spot_place,column,id,str(bite_conditions.get('time','day')),str(bite_conditions.get('tide',''))).is_empty()
 
 func tick(dt,player,tip=null,world=null):
 	wind_scale=_wind_rate(player) if phase=='fight' or (phase=='wait' and spin!=null) else 1.0

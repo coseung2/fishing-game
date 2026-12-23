@@ -36,7 +36,8 @@ const ABOUT := {
 ## Game minutes after midnight of a low water at each sea place.
 const PLACES := {
 	"estuary_breakwater": 120.0,
-	"tidal_flat": 0.0,
+	# The flood starts with the evening outing: water comes in as the sun goes down.
+	"tidal_flat": 290.0,
 	"open_sea": 700.0,
 	"jeju_rocks": 330.0,
 }
@@ -51,9 +52,15 @@ const GROUPS := {
 	},
 	## Flat fish that come up with the rising water.
 	"flat": {
-		"species": ["munjeolmangduk", "pulmangduk", "nalmangduk", "malttukmangdungeo", "jjangttungeo",
+		"species": ["munjeolmangduk", "pulmangduk", "nalmangduk",
 			"kkukjeogu", "keungasigogi", "hwangbok", "baemjangeo"],
-		"tide": {"low": 0.6, "flood": 1.6, "high": 1.3, "ebb": 1.0},
+		"tide": {"low": 0.5, "flood": 1.5, "high": 1.3, "ebb": 1.0},
+		"run": {"first_flood": 1.27, "last_ebb": 0.6},
+	},
+	## Skippers that feed on the mud the water has left.
+	"mud": {
+		"species": ["malttukmangdungeo", "jjangttungeo"],
+		"tide": {"low": 1.4, "flood": 1.0, "high": 0.6, "ebb": 1.2},
 	},
 	## Rock and reef fish that feed around the turn of the tide.
 	"turn": {
@@ -82,15 +89,26 @@ static func stage_at(place_id: String, minute: float) -> String:
 	return found
 
 
+## Within a stage: the first two hours of the flood, when fish come up with
+## the water, and the second half of the ebb, when they have gone. "" between.
+static func run_at(place_id: String, minute: float) -> String:
+	if stage_at(place_id, minute).is_empty():
+		return ""
+	var since := fposmod(minute - float(PLACES[place_id]), CYCLE)
+	if since >= 60.0 and since < 180.0: return "first_flood"
+	return "last_ebb" if since >= 570.0 else ""
+
+
 static func word(stage: String) -> String:
 	return str(WORDS.get(stage, ""))
 
 
-## species_id -> {"tide": table}, for Angling's bite traits.
+## species_id -> {"tide": table, "run": table}, for Angling's bite traits.
 static func bite_traits() -> Dictionary:
 	var out := {}
 	for group in GROUPS:
 		var info: Dictionary = GROUPS[group]
 		for species_id in info.species:
 			out[species_id] = {"tide": (info.tide as Dictionary).duplicate()}
+			if info.has("run"): out[species_id]["run"] = (info.run as Dictionary).duplicate()
 	return out
