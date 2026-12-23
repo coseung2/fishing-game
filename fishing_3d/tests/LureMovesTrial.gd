@@ -66,8 +66,12 @@ func _run() -> void:
 		var fav: String = LureMoves.favourite(id)
 		_check(LureMoves.MOVES.has(fav) and is_equal_approx(float(row[LureMoves.MOVES.find(fav)]), float(row.max())), "%s's favourite is its best move" % id)
 		favourites[fav] = int(favourites[fav]) + 1
-	for move in LureMoves.MOVES:
+	for move in LureMoves.MOVES.slice(0, 6):
 		_check(int(favourites[move]) > 0, "some fish likes %s best" % move)
+	# The last two are worked out from the six.
+	for move in LureMoves.MOVES.slice(6):
+		var all: Array = LureMoves.LIKES.keys().map(func(id): return LureMoves.likes(id, move))
+		_check(all.max() > .85 and all.min() < .3 and all.min() > 0.0, "%s suits some and not others" % move)
 
 	# A fish without a row and a move with no name still get a small chance.
 	_check(LureMoves.likes("no_such_fish", "steady") > 0.0, "an unknown fish still likes a move a little")

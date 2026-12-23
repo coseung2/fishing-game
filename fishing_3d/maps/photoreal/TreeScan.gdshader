@@ -80,8 +80,9 @@ void vertex() {
 }
 
 void fragment() {
-	// A little sharper than the renderer's own pick: leaves, not blots.
-	vec4 c = texture(colour, UV, 0.4);
+	// Colour a little sharper than the renderer's own pick, so that leaves are
+	// leaves and not blots; the cut a little softer, or a far wood crawls.
+	vec4 c = vec4(texture(colour, UV, -0.2).rgb, texture(colour, UV, 0.3).a);
 	vec3 base = c.rgb;
 	float open = COLOR.r;
 	// Cut-outs thin away in the far mips; give back what they lose.

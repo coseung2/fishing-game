@@ -2,6 +2,7 @@ extends Node3D
 ## Plain drops pooled for spray() off the photoreal tier.
 const DROPS:=42
 const TugSurfaceCue:=preload("res://scripts/fishing/TugSurfaceCue.gd")
+const Net:=preload('res://assets/LandingNet.gd')
 var game
 var specimen
 var net=Node3D.new()
@@ -17,7 +18,7 @@ var real_size=.5
 var _tug_surface:TugSurfaceCue
 func setup(lake):
 	game=lake
-	net=preload('res://assets/LandingNet.gd').build()
+	net=Net.build()
 	add_child(net)
 	net.hide()
 	var geo=SphereMesh.new()
@@ -63,7 +64,7 @@ func create_fish():
 	_pose=0.0
 	_leap_at=randf_range(2.5,6.0)
 	_leap=-1.0
-## While a catch is looked at the water behind it goes dark and out of focus.
+## While a catch is looked at the water behind it is a little darker.
 var _veil: MeshInstance3D
 func _stand_out(on: bool):
 	if _veil==null:
@@ -75,21 +76,13 @@ func _stand_out(on: bool):
 		var dark:=StandardMaterial3D.new()
 		dark.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 		dark.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-		dark.albedo_color=Color(.025,.034,.038,.90)
+		dark.albedo_color=Color(.025,.034,.038,.66)
 		dark.render_priority=60
 		_veil.material_override=dark
 		_veil.layers=2
 		_veil.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		game.p.eye.add_child(_veil)
 	_veil.visible=on
-	if on:
-		var lens:=CameraAttributesPractical.new()
-		lens.dof_blur_far_enabled=true
-		lens.dof_blur_far_distance=1.7
-		lens.dof_blur_far_transition=.8
-		lens.dof_blur_amount=.12
-		game.p.eye.attributes=lens
-	else: game.p.eye.attributes=null
 func clear_fish():
 	_stand_out(false)
 	if _tug_surface!=null: _tug_surface.clear()
@@ -185,6 +178,7 @@ func _hang()->void:
 ## when it kicks, hanging from the rod as that lifts it, or in the net.
 const TAKEN:=Vector3(-.10,-.20,-.80)
 var _kicked:=false
+var _across:=0.0
 var _carried:=Vector3.ZERO
 func _beside_bank(dt:float)->void:
 	var f=game.f
@@ -203,7 +197,9 @@ func _beside_bank(dt:float)->void:
 	specimen.motion(17.0 if f.kicking else 3.2,.16)
 	specimen.feel(&'held' if f.raised>.3 or f.netted>=0.0 else &'fight')
 	var t:float=f.timer
-	var turn:=Vector3(_pose,atan2(-_nose.z,_nose.x)+(.35*sin(t*15.0) if f.kicking else .05*sin(t*1.7)),0)
+	# Spent, it lies across the line, its side showing.
+	_across=move_toward(_across,0.0 if f.kicking else .95,dt*(4.0 if f.kicking else 1.1))
+	var turn:=Vector3(_pose,atan2(-_nose.z,_nose.x)+_across+(.35*sin(t*15.0) if f.kicking else .05*sin(t*1.7)),0)
 	var at:=low
 	if f.raised>0.0 or f.reached>=0.0:
 		# Out of the water nose first, on the line from the rod tip.
@@ -212,7 +208,10 @@ func _beside_bank(dt:float)->void:
 		var hung:=under.lerp(held,smoothstep(.35,1.0,f.raised))
 		at=low.lerp(hung,up)
 		at.y=maxf(at.y,lerpf(low.y,hung.y,up))
-		turn=turn.lerp(Vector3(.12*sin(t*9.0),turn.y,1.35+.10*sin(t*11.0)),smoothstep(0.0,.45,f.raised))
+		# Hung nose up it turns on the line, its flank to the angler.
+		var hangs:=Vector3(.12*sin(t*9.0),lerp_angle(turn.y,game.p.rotation.y+.35*sin(t*2.3),smoothstep(0.0,.4,f.raised)),1.35+.10*sin(t*11.0))
+		turn=turn.lerp(hangs,smoothstep(0.0,.45,f.raised))
+		turn.y=hangs.y
 		if f.raised>.1 and f.raised<.5 and randf()<dt*7.0: spray(at+Vector3.DOWN*real_size*.4,3,.22,false)
 	net.visible=f.net_in>=0.0 or f.netted>=0.0
 	if net.visible:
@@ -224,14 +223,15 @@ func _beside_bank(dt:float)->void:
 			var up:=smoothstep(0.0,1.0,f.netted/f.NET_UP_S)
 			hoop=under_it.lerp(held+Vector3.DOWN*.10,up)
 			at=hoop+Vector3.DOWN*lerpf(-.10,.10,smoothstep(0.0,.25,up))
-			turn=Vector3(1.25+.10*sin(t*8.0)*(1.0-up),turn.y,.10*sin(t*6.0))
+			turn=Vector3(1.05+.10*sin(t*8.0)*(1.0-up),game.p.rotation.y+.25,.10*sin(t*6.0))
 			if up<.5 and randf()<dt*9.0: spray(hoop+Vector3.DOWN*.2,4,.25,false)
 		else: hoop=away_.lerp(under_it,smoothstep(0.0,.75,f.net_in/f.NET_S))
 		var back:=(hand-hoop).normalized()
 		var right:=Vector3.UP.cross(back).normalized()
 		# Flat enough to scoop, tipped back as it carries the weight.
+		Net.reach(net,hand.distance_to(hoop))
 		net.global_transform=Transform3D(Basis(right,back.cross(right),back),hoop)
-		game.gear.reach(net.to_global(Vector3(0,0,.82+.32)),1.0)
+		game.gear.reach(net.get_meta('grip').global_position,1.0)
 	elif f.reached>=0.0: game.gear.reach(at+Vector3.UP*real_size*.12,smoothstep(0.0,.7,f.reached/f.HAND_S))
 	else: game.gear.reach(at,0.0)
 	specimen.position=at

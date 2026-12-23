@@ -710,6 +710,7 @@ func menu(next, capture_click=false):
 	if next!='pause': _from_sign=false
 	var play=screen=='play'
 	_reset_hand()
+	camp.settle_hands()
 	if play:
 		_begin_play_pointer(capture_click)
 	else:
@@ -1658,6 +1659,7 @@ func _physics_process(dt):
 			splash.pitch_scale=randf_range(1.05,1.3)
 			# A take that throws no water is not heard either.
 			if last!='wait' or f.story==null or f.story.splash()>0.0: splash.play()
+	if f.spin!=null and f.spin.splash>0.0 and f.phase=='wait': _lure_breaks(f.spin.splash)
 	_tackle_sounds(last)
 	_tend_ground_cue(dt)
 	_tend_schools(dt)
@@ -1673,6 +1675,7 @@ func _physics_process(dt):
 	if f.phase in ['fight','land']: p.zoom=false
 	gear.light_up(chemlight())
 	gear.update_gear(f, dt)
+	camp.show_hands(dt)
 	camp.tick(dt)
 	landing.follow(dt)
 	expire-=dt
@@ -1776,7 +1779,22 @@ func _on_struck(distance:float) -> void:
 func _throw_water(at: Vector3, last: String) -> void:
 	var force: float=.16+.16*clampf(f.power,0.0,1.2) if last=='flight' else .18
 	if last=='wait' and f.story!=null: force=f.story.splash()
+	# Taken off the top, a lure goes down in a boil.
+	elif last=='wait' and f.spin!=null: force=lerpf(.42,.0,clampf(-f.spin.at.y/.6,0.0,1.0))
 	if force>0.0: w.splash_burst(at,force,.3)
+
+## A lure on the surface: a spit of water at each tap, a trail behind a fast one.
+func _lure_breaks(how: float) -> void:
+	var at:=Vector3(f.bob.x,w.swell_at(f.bob.x,f.bob.z),f.bob.z)
+	w.splash_burst(at,.05+.13*how,.10+.22*how)
+	if how<.5: return
+	ring_at=f.bob
+	ring_time=0.0
+	if not audible: return
+	splash.position=at
+	splash.volume_db=-20
+	splash.pitch_scale=randf_range(1.5,1.9)
+	splash.play()
 
 ## The rod's and reel's sounds for a physics step whose line was in `last`
 ## before Angling ticked: a snap on a broken line, and during the fight a

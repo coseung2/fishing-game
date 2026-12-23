@@ -70,7 +70,7 @@ var strain := 0.0
 var _shiver := 0.0
 ## The slack line's lowest hang, by its length and at most (m).
 const HANG := Vector2(.085, 1.5)
-const LINE_SECTIONS := 14
+const LINE_SECTIONS := 18
 
 ## `bare`: a rod with nobody holding it (Camp).
 func setup(w,cam,bare:=false):
@@ -518,7 +518,7 @@ func _draw_up(f, dt: float) -> void:
 		var limit: float = _limit(f)
 		loose = 1.0 - smoothstep(FightModel.SLACK_THRESHOLD * .6, FightModel.SLACK_THRESHOLD * 1.9, f.state.tension)
 		strain = smoothstep(.80, 1.0, f.state.tension / limit)
-	elif f.get('spin') != null and f.phase == 'wait': loose = .10 if f.spin.winding or f.spin.drawn > .15 else .45
+	elif f.get('spin') != null and f.phase == 'wait': loose = .06 + .50 * f.spin.loose
 	elif f.phase in ['wait', 'bite']:
 		# A fish going away draws it tight; one coming in lets it all fall.
 		if _dropping(f): loose = 1.5
@@ -537,16 +537,23 @@ func connect_hanging_line(end: Vector3, surface: float) -> void:
 	if chord.length() < .3 or chord.cross(Vector3.UP).length() < .05:
 		connect_line(end)
 		return
-	var hang := slack * minf(HANG.x * chord.length(), HANG.y)
+	# It goes into the water once, and from there straight to what is on it.
+	var into := 1.0
+	if end.y < surface - .02 and start.y > surface + .05: into = (start.y - surface) / (start.y - end.y)
+	var entry := start + chord * into
+	var hang := slack * minf(HANG.x * chord.length() * into, HANG.y)
+	# No lower than meets the water without a corner.
+	if entry.y <= surface + .1: hang = minf(hang, maxf(0.0, start.y - entry.y) * .25)
+	var above := LINE_SECTIONS if into >= 1.0 else LINE_SECTIONS - 2
 	var side := chord.cross(Vector3.UP).normalized()
 	var local := global_transform.affine_inverse()
 	var turn := global_basis.transposed()
 	var centres := PackedVector3Array()
 	for i in LINE_SECTIONS + 1:
+		var part := minf(1.0, float(i) / above)
+		var at := start.lerp(entry, part) + Vector3.DOWN * (4.0 * hang * part * (1.0 - part))
+		if i > above: at = entry.lerp(end, float(i - above) / (LINE_SECTIONS - above))
 		var u := float(i) / LINE_SECTIONS
-		var at := start + chord * u + Vector3.DOWN * (4.0 * hang * u * (1.0 - u))
-		# (The end itself may be under water, in a fish's mouth.)
-		if i < LINE_SECTIONS and at.y < surface + .006: at.y = maxf(at.y, minf(surface + .006, (start + chord * u).y))
 		if strain > 0.0: at += side * (.010 * strain * sin(PI * u) * sin(_shiver * 95.0 + u * 5.0))
 		centres.append(at)
 	# Never finer than a thread one can follow by eye out to the float.
