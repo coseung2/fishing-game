@@ -1,0 +1,86 @@
+extends SceneTree
+# Baseline-only source probe. Copy this file to an untouched checkout at PIN.
+# It observes the old mesh-building methods without changing game files.
+const PIN:='8417d71b9700e7118fba417e4c8d9a53323111e6'
+class Observer extends 'res://maps/AmazonBlackwater.gd':
+	var groups:=[]
+	var palm_stems:=[]
+	var palm_fronds:=[]
+	var in_palms:=false
+	var in_forest:=false
+	var batch_rows:=[]
+	var single_rows:=[]
+	var fin_rows:=[]
+	var fin_y:=0.0
+	var ground_samples:={}
+	func _igapo_buttress(at:Vector3,angle:float,reach:float,tall:float,trunk_y:float,bark:Material)->void:
+		fin_y=trunk_y;fin_rows.append([angle,reach,tall])
+		var d:=Vector3(sin(angle),0,cos(angle));var c:=Vector3(d.z,0,-d.x)
+		for n:int in [18,12,8,5]:
+			for i in n+1:
+				var t:=float(i)/n;var p:=at+d*lerpf(.72,reach,t)+c*(sin(t*PI)*reach*.16)
+				ground_samples['%d:%d'%[roundi(p.x*1000),roundi(p.z*1000)]]=drawn_height(p.x,p.z)
+		super(at,angle,reach,tall,trunk_y,bark)
+	func tri(geo:Mesh)->int:
+		var n:=0
+		for i in geo.get_surface_count():
+			var a=geo.surface_get_arrays(i)
+			n+=(a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX]!=null and a[Mesh.ARRAY_INDEX].size()>0 else a[Mesh.ARRAY_VERTEX].size())/3
+		return n
+	func forest():
+		in_forest=true;var start=get_child_count();super();in_forest=false
+		for i in range(start,get_child_count()):
+			var obj=get_child(i)
+			if obj is MeshInstance3D && obj.mesh:
+				var b:AABB=obj.transform*obj.mesh.get_aabb()
+				single_rows.append({'box':[v(b.get_center()),v(b.size*.5)], 'tri':tri(obj.mesh),'instances':1,'mirror':(obj.layers&1)!=0,'shadow':obj.cast_shadow!=0,'id':'single'})
+	func v(p:Vector3)->Array:return [p.x,p.y,p.z]
+	func tf(p:Transform3D)->Array:return [v(p.basis.x),v(p.basis.y),v(p.basis.z),v(p.origin)]
+	func as_array(rows)->Array:
+		var out:=[]
+		for p:Transform3D in rows:out.append(tf(p))
+		return out
+	func crowns(poses:Array,tint:=Vector3(.76,.86,.89),kinds:=[0,1,2,3],trunk_hex:='51362a'):
+		groups.append(as_array(poses))
+		super(poses,tint,kinds,trunk_hex)
+	func palms():
+		in_palms=true;super();in_palms=false
+	func batch(geo,poses,mat):
+		if in_palms:
+			if geo is CylinderMesh:palm_stems=as_array(poses)
+			else:palm_fronds=as_array(poses)
+		var obj=super(geo,poses,mat)
+		if in_forest and not poses.is_empty():
+			var source:AABB=geo.get_aabb();var all:AABB=poses[0]*source
+			for pose in poses:all=all.merge(pose*source)
+			batch_rows.append({'box':[v(all.get_center()),v(all.size*.5)],'tri':tri(geo)*poses.size(),'instances':poses.size(),'mirror':(obj.layers&1)!=0,'shadow':obj.cast_shadow!=0,'id':('palm_stems' if geo is CylinderMesh else 'palm_fronds') if in_palms else 'crown'})
+		return obj
+	func start():
+		place_id='amazon_blackwater';scanned=true;enable_private_construction_rng();_learn_look()
+		bake=preload('res://maps/Baked.gd').for_place(place_id,'res://maps/AmazonBlackwater.gd');build()
+func _initialize():run.call_deferred()
+func run():
+	var rootdir=OS.get_cmdline_user_args()[0]
+	var w=Observer.new();w.start()
+	var j={'basis':'columns X,Y,Z,origin (xyz each)','pin':PIN,'forest_ordinary':w.groups[0],'forest_emergent':w.groups[1],'igapo_crowns':w.groups[2],'kapok_crowns':w.groups[3],'palm_stems':w.palm_stems,'palm_fronds':w.palm_fronds,'igapo_trunk_transforms':[],'cast_blockers':[],'kapok_buttress_draws':0}
+	for t:Vector3 in w._trunks:j.cast_blockers.append([t.x,t.y,t.z])
+	for n in w.get_children():
+		if n is MeshInstance3D && str(n.name).begins_with('KapokButtress'): j.kapok_buttress_draws+=1
+		if n is MeshInstance3D && n.mesh is ArrayMesh && n.mesh.get_surface_count()==1:
+			var box:AABB=n.mesh.get_aabb()
+			if absf(box.end.y-10.0)<.01 && absf(box.position.y+5.)<.01 && absf(n.position.y+.4)<.01:j.igapo_trunk_transforms.append(w.tf(n.transform))
+	j['kapok_fin_rows']=w.fin_rows;j['kapok_y']=w.fin_y;j['ground_samples']=w.ground_samples
+	j['after_rng_state_decimal_string']=str(w._construction_rng.state)
+	var f=FileAccess.open(rootdir+'/complete-poses.json',FileAccess.WRITE)
+	f.store_string(JSON.stringify(j,'',true,true)+'\n');f.close()
+	var bf=FileAccess.open(rootdir+'/original_batches.json',FileAccess.WRITE);bf.store_string(JSON.stringify(w.batch_rows+w.single_rows,'',true,true)+'\n');bf.close()
+	var vanilla=load('res://maps/MapCatalog.gd').create('amazon_blackwater')
+	vanilla.scanned=true;vanilla.enable_private_construction_rng();vanilla.make()
+	var equal=(vanilla._trunks==w._trunks and vanilla._construction_rng.state==w._construction_rng.state and w.get_child_count()==vanilla.get_child_count())
+	var grid_diff=0
+	for x in range(-90,90,2):
+		for z in range(-100,90,2):
+			if w.cast_blocked(Vector3(x,0,z))!=vanilla.cast_blocked(Vector3(x,0,z)):grid_diff+=1
+	print('PIN=',PIN,' pristine_vs_observed=',equal,' cast_grid_diff=',grid_diff,' sampled=',90*95,' children=',vanilla.get_child_count(),' tree_groups=',[w.groups[0].size(),w.groups[1].size(),w.groups[2].size(),w.groups[3].size()],' palm stems/fronds=',[w.palm_stems.size(),w.palm_fronds.size()],' rooted wet trees=',j.igapo_trunk_transforms.size(),' cast blockers=',w._trunks.size(),' RNG=',w._construction_rng.state)
+	var success=equal and grid_diff==0 and w._trunks.size()==70 and w.groups[2].size()==140 and w.groups[3].size()==8 and w.palm_stems.size()>150 and j.igapo_trunk_transforms.size()==70
+	w.free();vanilla.free();quit(0 if success else 1)

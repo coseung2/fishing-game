@@ -311,3 +311,63 @@ Poly Haven CC0 모델을 원거리까지 입체로 쓰도록 가공한 것이다
 | photoreal/forest_ground_04_disp_1k.png | 1548354 | d96e043c2b97120897b53414be520fd6a1ac6dcbb29b06f90ac4acff9c1e85df |
 | photoreal/forest_ground_04_nor_gl_2k.jpg | 5288849 | b37ac799ed410976541e0011c246fca254e74eaa3f096ae7a7d74178db5a6d9b |
 | photoreal/forest_leaves_03_disp_1k.png | 1729426 | 8ac25913e5a0aaf904083d67a4df763d4c60efd0595ee7331d9e6e92db1ea5dd |
+
+
+## Rio Negro / Amazon Blackwater (2026-12-24)
+
+Source originals, exact URLs, byte counts and SHA: [ground source manifest](../../tools/scenery/amazon_blackwater/ground/sources.json), [tree scan manifest](../../tools/scenery/amazon_blackwater/trees/scan_manifest.json), [ridges](../../tools/scenery/amazon_blackwater/ridges/README.md), [life](../../tools/scenery/amazon_blackwater/life/README.md), [props](../../tools/scenery/amazon_blackwater/props/README.md). Copernicus GLO-30 and ESA WorldCover modified data attribution and liability notice: [NOTICE](amazon_blackwater/ridges/NOTICE.txt). Reference photos are not shipped.
+
+| Runtime asset | Bytes | SHA-256 |
+| --- | ---: | --- |
+| amazon_blackwater/ground/face_arm.webp | 5333648 | 13fc997b9fbfe0535262d9667ec330d08032d4f979bf07f6845592411b141f4d |
+| amazon_blackwater/ground/face_color.webp | 1855618 | 6f89c15b984098d4eb05377a45af2f1c4561800acbd72e68964354c63828e65f |
+| amazon_blackwater/ground/face_normal.webp | 6501792 | e1d3f36a3ef64472e127f8b70cbb134d00c019227901e2323ca0fb7373b7ceb4 |
+| amazon_blackwater/ground/fine_arm.webp | 6129456 | 6815415f57d66217dd4e7f529dfab3db69a5322e6dcc5578381b8fe97312e616 |
+| amazon_blackwater/ground/fine_color.webp | 1247772 | 75eed969c7a18b0bbd1700ea422f34dd20cfd526a1126171cd97e17258170eb3 |
+| amazon_blackwater/ground/fine_normal.webp | 6072530 | b34350c758671f3d9d126f2577d9cc95944adf2452bc97a91889d45ad286d3c4 |
+| amazon_blackwater/ground/mud_height.webp | 623160 | dd1f2f2ecd65642ed3628bb58a6099bcefe671f2b20041111b55e8c2ac501195 |
+| amazon_blackwater/ground/sand_height.webp | 2511916 | 920e915aaa73bca5d1a792916b24287fa40cc027bbb539d05b096ee395c5fd1f |
+| amazon_blackwater/ground/sand_macro.webp | 35582 | 6a03743100f56de6b2a8cc0050f774e55fc8de5e1b9231365e98d03e7f16cafa |
+| amazon_blackwater/ground/shore_forms.glb | 1727148 | 3c39e616627c907c526b5bae34742aa71cebab120291341443963791989ec859 |
+| amazon_blackwater/life/channel.ogg | 253997 | 037e138f8ff38b8870accd5d34e78cae820bfa8d3065d3da1844bbd9adbb98f0 |
+| amazon_blackwater/life/forest_east.ogg | 284564 | f3c94ea67cbff6465ae2b972f8afd3ac98d602b5712579533981879212442209 |
+| amazon_blackwater/life/forest_far.ogg | 277596 | 11eb5e653be5a0557a903a4e69e8ab96130d2695ab06eb9bfae899c633bc14dd |
+| amazon_blackwater/life/forest_west.ogg | 295806 | ff4db552642c697ef2a0ff274ba81156a1c6e45631fd6ddeb1843dc59bbcbcfe |
+| amazon_blackwater/life/raft_1.wav | 16492 | 5e7fc448f9965ee3077f9eeaf2a303b7404bf9a7cbc29f44c500bbf2c32330d4 |
+| amazon_blackwater/life/raft_2.wav | 17964 | c05f0430d59c7d63d1d1448dfc88b6c71ea9197288f498d36aea0947efbe1e89 |
+| amazon_blackwater/life/raft_3.wav | 18924 | e789f9fa1a469ad607687d5e701acf2b515a4397a6b8d9d1d5678c7718d13d40 |
+| amazon_blackwater/life/raft_4.wav | 19052 | b0e9e6379666c489054fa63211215368795dc8475b22a4a09c48aaaafeb16e42 |
+| amazon_blackwater/life/raft_lap.ogg | 256313 | 41f045e59d9ced18bc95be27081c8511db240b148b808b22564f2664793e04c0 |
+| amazon_blackwater/life/sand_1.wav | 18732 | 37499751576b0cea6e6395c6a46ec10ce06c9b693803a5e427320d92b733d0cc |
+| amazon_blackwater/life/sand_2.wav | 20268 | 8c4fb2a04572ae081cf28151760ec4cfb15b93933974abe36d25be088b2f3b29 |
+| amazon_blackwater/life/sand_3.wav | 19884 | 51aed78bae0035c843057224a2d0a265c7e0662679e18826b8ec2464356c2350 |
+| amazon_blackwater/life/sand_4.wav | 19692 | 7cde47ccf579bd683b5ebc96d7b7f6cda7a4bf6fcc212732be81dcb688d73868 |
+| amazon_blackwater/props/canoa.obj | 431328 | cd7ff94762e4758cb8c5038c6df665589195842fe7c07c100e1767a0ee2eae69 |
+| amazon_blackwater/props/landing.obj | 3452930 | f7934c0966ba441b201eaee11c3308a10a66b5dbbe85e88cc211ce4ddb7bdc4d |
+| amazon_blackwater/props/palafita.obj | 4851125 | 967f959172299a32056a717b2b77799ed9b5d358b0542511dc258d86f778ddf9 |
+| amazon_blackwater/props/piling.obj | 7816 | 797f6453b830a532e1725ea601da9be0d400ec1203cd676aeb4d4847f5c31218 |
+| amazon_blackwater/props/ramp_tread.obj | 67217 | a41c474fae96b584af6a0f43ab9e3bad113f2cd65825f1259596c7bf0aaec956 |
+| amazon_blackwater/props/recreio.obj | 4358178 | 090fbcc8b48ba62d9414585c416362d5610cac8c2251021ad874925d47791d93 |
+| amazon_blackwater/props/river_slots.mtl | 2833 | 9157013b69bb62911d731a9a4f633979a3d11cdef5e6175c1954037ea3e2fb5b |
+| amazon_blackwater/props/rope_link.obj | 7512 | 9056ecd04b579a6ec6ff63101dee12a726129be62018ead21bff31bbf37123d8 |
+| amazon_blackwater/ridges/igapo_forms.glb | 520224 | 5cfce2d051023cc43f9dab4dfd352afad1430e1e481140eb5205b05e86a81aac |
+| amazon_blackwater/ridges/kloofendal_48d_partly_cloudy_puresky_2k.hdr | 5451493 | 5244534e9cf5b606f2ff513aa00ddb161b0a4826ffd88a0d3bd03ac29247d198 |
+| amazon_blackwater/ridges/riparian_envelope.png | 30150 | 32df358a67c80919fa01850e01184a719121f106432c7705dcba4d945ab193aa |
+| amazon_blackwater/trees/acai_frond.glb | 224332 | eaed719c748e1415a0034bcd080d776958de5422df7c364678e68ea1b5ff89cf |
+| amazon_blackwater/trees/acai_stem.glb | 28008 | 7b89117d87e092579d1485d61413608e4e2fa6058d1564f63a62cedd36910772 |
+| amazon_blackwater/trees/cuticle_diff.webp | 42396 | be14064fe608b3111608daf2432b37cf92bf6873b3f6de3c496a139e65a6f53f |
+| amazon_blackwater/trees/cuticle_nra.webp | 113862 | 90f123819d255b4cf4a41507b2d8c0316518de3fc6b656e9a1501dfa66557fcc |
+| amazon_blackwater/trees/igapo_compound.glb | 6132144 | 76f06a3adb43d6539a4f38e224777fb21e11a23f2840591a5a46c4789f2ac381 |
+| amazon_blackwater/trees/igapo_single.glb | 2292528 | 0c02d8ab9622000f9b5187a34bd92f296cb48e01c6704d0d0e6be0270d57b2ef |
+| amazon_blackwater/trees/igapo_stem.glb | 22268 | 2085f09a05f65fcb93ad8576b8308ca447990bf34de3dae1d0f93a31db9a2bb7 |
+| amazon_blackwater/trees/kapok_bark_arm.webp | 485094 | e069fc94167f886e6e0c774c4a8b2ebe2d06022c720f3980504d0bfb02d2579b |
+| amazon_blackwater/trees/kapok_bark_diff.webp | 655986 | 382281eeed23ca90864703f9290f22b2ea03dc6d4bc243bad65d0148c2c78b70 |
+| amazon_blackwater/trees/kapok_bark_nor.webp | 785944 | d666afe7edc8d585264cfe72a9ea4b3e737df2a0a59d31c68134c16b925384c5 |
+| amazon_blackwater/trees/kapok_crown.glb | 3290964 | 71d3c10697217fd9d829e8e77cc067a8bc2ffc4a9422a42ad3bfe98ba94fcb49 |
+| amazon_blackwater/trees/kapok_stem.glb | 44980 | 7987c57b9b5bf6a6be1fc577c711399c09542f7b861f961afc7c034fb7294543 |
+| amazon_blackwater/trees/mata_crown.glb | 2613084 | ed8e8ea6bdced28a7fb07dfb3b563683ed3e1f1e854036c6ad2f9f40f8644fe6 |
+| amazon_blackwater/trees/mata_stem.glb | 24416 | 6e02708a6c909c66056a9479f808ae7d5b9d2bf89cc925e2a9a5d19ea35ed1f6 |
+| amazon_blackwater/trees/palm_bark_arm.webp | 1237534 | 2a66864dcf4be3e1660a538e858443019eed864afc8f96c6d1f1068cad775cbd |
+| amazon_blackwater/trees/palm_bark_diff.webp | 1057536 | 64328e80cb7fc22c254588c88214267a5b54311bfbe17a358698de02a460fcfa |
+| amazon_blackwater/trees/palm_bark_nor.webp | 2069910 | f6637207ee0e0a1bf78c2bbf8a7708d72b1d0be77e4c5764f8771dc2e764c009 |
+| amazon_blackwater/trees/support.glb | 9952 | 564e7afacf59bc36eb2700c7db17a855da6e99777e46a044d7b676e102066282 |

@@ -11,6 +11,13 @@ const DOCK_Z:=15.0
 const HOUSE_Z:=33.0
 const FLOOR_Y:=2.7
 const ISLAND:=Vector3(64,0,-46)
+const AmazonTrees := preload('res://maps/photoreal/AmazonTrees.gd')
+const AmazonGround := preload('res://maps/photoreal/AmazonGround.gd')
+const AmazonRidges := preload('res://maps/photoreal/AmazonRidges.gd')
+const AmazonLife := preload('res://maps/photoreal/AmazonLife.gd')
+const AmazonProps := preload('res://maps/photoreal/AmazonProps.gd')
+var _riverfront := AmazonProps.new()
+var _habitat: AmazonLife
 ## Photoreal tier: 2K scans for the dock's, house's and riverboat's repeated
 ## flat wood and paint colours (merged into look.paint in _ready; the web tier
 ## and any key the look already names are untouched).
@@ -87,9 +94,44 @@ func cast_blocked(target:Vector3)->bool:
 	for t in _trunks:
 		if Vector2(target.x-t.x,target.z-t.z).length()<t.y+.6: return true
 	return false
+## World-space map data for the shared fishing rules, not a new rule engine.
+## Trunk circles reuse the exact cast blockers; the canoe remains scenery,
+## not a walkable deck or a working boat interaction.
+func fishing_features()->Dictionary:
+	var cover:Array[Dictionary]=[]
+	for t in _trunks:
+		cover.append({'center':Vector3(t.x,0,t.z),'trunk_radius':t.y,'cast_clearance':t.y+.6,'bed_depth':maxf(0.,-height(t.x,t.z))})
+	var lanes:Array[Dictionary]=[]
+	for pair in [[Vector3(27,0,25.06799),Vector3(30.665,0,14.807)],[Vector3(-33,0,21.70513),Vector3(-28.558,0,6.113)]]:
+		var stance:Vector3=pair[0]
+		stance.y=drawn_height(stance.x,stance.z)
+		var target:Vector3=pair[1]
+		lanes.append({'stance':stance,'target':target,'depth':maxf(0.,-height(target.x,target.z)),'cast_blocked':cast_blocked(target)})
+	return {'kind':'igapo_cover','cover':cover,'casting_lanes':lanes,
+		'leader_prep':Vector3(.96,DOCK_Y,13.07),
+		'tackle_box':Vector3(1.2,DOCK_Y,DOCK_Z-2.6),
+		'leader_stance':Vector3(.6,DOCK_Y,12.6),
+		'canoe_approach':Vector3(2.7,DOCK_Y,13.2),
+		'canoe_mooring':Vector3(5.4,0,DOCK_Z),
+		'house_veranda':Vector3(.05,FLOOR_Y,32.4),
+		'transport_mooring':Vector3(-46,0,4)}
 func ambience()->Dictionary:
-	return {'birds':-15.0,'wind':-29.0,'shore':-12.0,
-		'birds_stream':'res://maps/audio/jungle.ogg','shore_stream':'res://maps/audio/lapping.ogg'}
+	return AmazonLife.beds()
+func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
+	super.hear(period,weather_id,rod_tip)
+	if is_instance_valid(_habitat): _habitat.hear(period,weather_id)
+func heard(period:String,weather_id:String)->PackedStringArray:
+	return AmazonLife.heard_here(period,weather_id)
+func set_audible(on:bool):
+	super.set_audible(on)
+	if is_instance_valid(_habitat): _habitat.power(on)
+func _photoreal_air(env:Environment,o:Dictionary):
+	super._photoreal_air(env,o)
+	AmazonRidges.sky(self,env,o)
+	AmazonRidges.water_finish(water)
+func reflect_lake(cam):
+	if scanned: AmazonRidges.reflect(self,cam)
+	else: super.reflect_lake(cam)
 
 var _trunks:PackedVector3Array=PackedVector3Array()
 
@@ -103,7 +145,7 @@ func build():
 		'cloud_light':Vector3(1,1,.98),'cloud_dark':Vector3(.66,.7,.76),'cover':Vector2(.46,.74),
 		'ambient':Color('c9d3c2'),'ambient_energy':.8,
 		'fog':.0042,'fog_sky':.35,'fog_color':Color('c1cabd'),'sun_scatter':.12,
-		'sun_angle':Vector3(-46,148,0),'sun_color':Color('fff0d6'),'sun_energy':1.25,
+		'sun_angle':AmazonRidges.day_angle() if scanned else Vector3(-46,148,0),'sun_color':Color('fff0d6'),'sun_energy':1.25,
 		'deep':Vector3(.022,.011,.005),'shallow':Vector3(.09,.05,.02),
 		'reflect_far':Vector3(.97,.96,.92),'reflect_near':Vector3(.8,.78,.72),
 		'murk':.2,'clarity':.28,'flow':Vector2(-.05,0),'water_size':560.0,
@@ -114,8 +156,10 @@ func build():
 	riverboat()
 	forest()
 	# The forest goes on past the far bank: a low, even canopy line.
-	ridges(Vector3(0,0,-20),236,-PI*.62,PI*.62,15,'3e5a33',.18,160,2.0)
-	ridges(Vector3(0,0,-20),300,-PI*.5,PI*.5,22,'48603f',.2,160,8.0)
+	if scanned: AmazonRidges.build(self)
+	else:
+		ridges(Vector3(0,0,-20),236,-PI*.62,PI*.62,15,'3e5a33',.18,160,2.0)
+		ridges(Vector3(0,0,-20),300,-PI*.5,PI*.5,22,'48603f',.2,160,8.0)
 	life()
 	# Photoreal tier: the nature kit along both banks (maps/photoreal/
 	# amazon_blackwater.json "kit"); nothing on the web.
@@ -127,8 +171,9 @@ func build():
 func terrain():
 	noise.seed=811
 	noise.frequency=.05
-	ground(230,1.15,preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.22,.6,
+	var land:MeshInstance3D=ground(230,1.15,preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.22,.6,
 		[preload('res://assets/materials/bicolour_gravel_diff.webp'),preload('res://assets/materials/bicolour_gravel_nor.webp'),.55,1.75])
+	if scanned: AmazonGround.lay(self,land)
 
 ## The nature kit on the two banks, held to low clumps (Dots' bar for this
 ## place): one or two in the first half of every 10 m of bank, so each 10 m
@@ -186,203 +231,11 @@ func kit_rock_ok(at:Vector3,_tall:float)->bool:
 	return not (at.z>0.0 and absf(at.x)<16.0)
 
 func dock():
-	var plank=material(PLANKS[0])
-	# Logs under the platform, the deck, a low rail and the walkway ashore.
-	var log=CylinderMesh.new()
-	log.top_radius=.34
-	log.bottom_radius=.34
-	log.height=9.4
-	var logs=[]
-	for x in [-2.7,-.9,.9,2.7]:
-		logs.append(Transform3D(Basis(Vector3.RIGHT,PI/2),Vector3(x,DOCK_Y-.42,DOCK_Z)))
-	batch(log,logs,material(PLANKS[6]))
-	slab(Transform3D(Basis(),Vector3(0,DOCK_Y-.06,DOCK_Z)),Vector3(7.2,.12,9.2),plank)
-	var seam=BoxMesh.new()
-	seam.size=Vector3(7.18,.13,.02)
-	var seams=[]
-	for i in 30: seams.append(Transform3D(Basis(),Vector3(0,DOCK_Y-.06,DOCK_Z-4.5+i*.31)))
-	batch(seam,seams,paint('2b2017',.9))
-	# A roof of palm thatch over the back of the platform, for shade.
-	for x in [-3.3,3.3]:
-		for z in [DOCK_Z+1.2,DOCK_Z+4.3]:
-			box(Vector3(x,DOCK_Y+1.2,z),Vector3(.16,2.4,.16),PLANKS[5],true)
-	thatch(Vector3(0,DOCK_Y+2.5,DOCK_Z+2.75),Vector2(7.6,4.4),.28)
-	var steps=8
-	for i in steps:
-		var t=(i+.5)/steps
-		var z=lerpf(DOCK_Z+4.6,HOUSE_Z-2.0,t)
-		var y=lerpf(DOCK_Y,FLOOR_Y,smoothstep(.15,1.0,t))
-		slab(Transform3D(Basis(Vector3.RIGHT,-.18*smoothstep(.0,.4,t)),Vector3(0,y-.06,z)),Vector3(1.4,.1,(HOUSE_Z-2.0-DOCK_Z-4.6)/steps+.06),material(PLANKS[i%3]))
-		if i%2==0:
-			for x in [-.62,.62]:
-				box(Vector3(x,y-1.0,z),Vector3(.12,2.2,.12),PLANKS[5],false)
-	# What a ribeirinho leaves on the dock: a fuel drum, a crate, nets, a hammock.
-	scenery('metal_jerrycan',Vector3(2.5,DOCK_Y,DOCK_Z+3.6),.45,.3)
-	scenery('plastic_crate_01',Vector3(-2.6,DOCK_Y,DOCK_Z+3.2),.6,.2)
-	scenery('wooden_bucket_01',Vector3(-2.2,DOCK_Y,DOCK_Z+2.0),.42)
-	scenery('folding_wooden_stool',Vector3(-.5,DOCK_Y,DOCK_Z-1.6),.55,.4)
-	prop('tackle_box',Vector3(1.2,DOCK_Y,DOCK_Z-2.6),.3)
-	hammock(Vector3(-3.3,DOCK_Y+1.7,DOCK_Z+1.2),Vector3(-3.3,DOCK_Y+1.7,DOCK_Z+4.3),Color('d6483a'),Color('f2c14e'))
-	var canoe=boat('canoe')
-	canoe.position=Vector3(5.4,0,DOCK_Z)
-	canoe.rotation.y=.05
-	float_on_water(canoe,.5)
-
-## Palm thatch: layered sheets of straw, darker underneath, with a fringe.
-func thatch(at:Vector3,size:Vector2,pitch:float):
-	var straw=surface('distressed_painted_planks',.9,Color('a88b58'))
-	var under=paint('5f4c30',.95)
-	for side in [-1.0,1.0]:
-		for layer in 3:
-			var o=Transform3D(Basis(Vector3.RIGHT,side*pitch),at+Vector3(0,-layer*.07,side*(size.y*.25+layer*.18)))
-			slab(o,Vector3(size.x+.3-layer*.1,.08,size.y*.55),straw if layer<2 else under,false)
-	var fringe=[]
-	for side in [-1.0,1.0]:
-		var i=0.0
-		while i<size.x:
-			fringe.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1,_build_randf_range(.3,.55),1)),at+Vector3(i-size.x*.5,-sin(pitch)*size.y*.55-.18,side*size.y*.52)))
-			i+=.09
-	var blade=QuadMesh.new()
-	blade.size=Vector2(.05,1)
-	batch(blade,fringe,paint('a38654',.95))
-
-func hammock(a:Vector3,b:Vector3,c1:Color,c2:Color):
-	var st=SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n=16
-	var pts=[]
-	for i in n+1:
-		var t=float(i)/n
-		var p=a.lerp(b,t)+Vector3(0,-sin(t*PI)*.85,0)
-		pts.append(p)
-	for i in n:
-		var p0:Vector3=pts[i]
-		var p1:Vector3=pts[i+1]
-		var w0=sin(float(i)/n*PI)*.55+.05
-		var w1=sin(float(i+1)/n*PI)*.55+.05
-		var col=c1 if (i/2)%2==0 else c2
-		for v in [[p0,-w0],[p1,-w1],[p1,w1],[p0,-w0],[p1,w1],[p0,w0]]:
-			st.set_color(col)
-			var dip=Vector3(0,-absf(v[1])*-.25,0)
-			st.add_vertex(v[0]+Vector3(v[1],0,0)+dip)
-	st.generate_normals()
-	var m=StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo=true
-	m.vertex_color_is_srgb=true
-	m.cull_mode=BaseMaterial3D.CULL_DISABLED
-	m.roughness=.9
-	draw_mesh(self,st.commit(),Vector3.ZERO,m)
-
+	_riverfront.dock(self)
 func palafita():
-	var y0=height(0,HOUSE_Z)
-	var stilts=[]
-	for x in [-4.0,-1.4,1.4,4.0]:
-		for z in [HOUSE_Z-2.0,HOUSE_Z+1.5,HOUSE_Z+5.0]:
-			stilts.append(Transform3D(Basis(),Vector3(x,(y0+FLOOR_Y)*.5-.4,z)))
-	var stilt=CylinderMesh.new()
-	stilt.top_radius=.12
-	stilt.bottom_radius=.14
-	stilt.height=FLOOR_Y-y0+1.2
-	batch(stilt,stilts,material(PLANKS[5]))
-	for p in stilts: solid(p.origin,Vector3(.28,FLOOR_Y-y0+1,.28))
-	# Veranda floor, then the house: painted plank walls, door, shuttered windows.
-	slab(Transform3D(Basis(),Vector3(0,FLOOR_Y-.07,HOUSE_Z+1.6)),Vector3(9.2,.14,7.6),material(PLANKS[2]))
-	var walls=surface('distressed_painted_planks',.55,Color('7fb3a4'))
-	slab(Transform3D(Basis(),Vector3(0,FLOOR_Y+1.3,HOUSE_Z+3.2)),Vector3(8.0,2.6,4.2),walls)
-	var trim=paint('f0e8d4',.7)
-	var door=BoxMesh.new()
-	door.size=Vector3(.95,2.0,.06)
-	draw_mesh(self,door,Vector3(-1.2,FLOOR_Y+1.0,HOUSE_Z+1.07),paint('b8453a',.7))
-	for x in [1.2,3.0]:
-		var shutter=BoxMesh.new()
-		shutter.size=Vector3(.9,.8,.06)
-		draw_mesh(self,shutter,Vector3(x,FLOOR_Y+1.5,HOUSE_Z+1.07),paint('d9a441',.7))
-		var frame=BoxMesh.new()
-		frame.size=Vector3(1.04,.94,.04)
-		draw_mesh(self,frame,Vector3(x,FLOOR_Y+1.5,HOUSE_Z+1.09),trim)
-	# Veranda rail and posts.
-	for x in [-4.4,-2.2,0.0,2.2,4.4]:
-		box(Vector3(x,FLOOR_Y+1.35,HOUSE_Z-2.1),Vector3(.12,2.7,.12),PLANKS[4],false)
-	for x in [-1.0,1.0]:
-		var rail=BoxMesh.new()
-		rail.size=Vector3(3.4,.08,.08)
-		draw_mesh(self,rail,Vector3(x*2.8,FLOOR_Y+.85,HOUSE_Z-2.1),material(PLANKS[4]))
-	solid(Vector3(-2.8,FLOOR_Y+.5,HOUSE_Z-2.1),Vector3(3.4,1,.12))
-	solid(Vector3(2.8,FLOOR_Y+.5,HOUSE_Z-2.1),Vector3(3.4,1,.12))
-	thatch(Vector3(0,FLOOR_Y+3.6,HOUSE_Z+1.6),Vector2(9.8,8.2),.42)
-	scenery('plastic_monobloc_chair_01',Vector3(2.4,FLOOR_Y,HOUSE_Z-.6),.8,2.7)
-	scenery('pot_enamel_01',Vector3(3.6,FLOOR_Y,HOUSE_Z+.4),.35)
-	hammock(Vector3(-4.3,FLOOR_Y+1.8,HOUSE_Z-1.9),Vector3(-4.3,FLOOR_Y+1.8,HOUSE_Z+.9),Color('3a7bc8'),Color('f4f0e6'))
-	var lamp=OmniLight3D.new()
-	lamp.light_color=Color('ffc27a')
-	lamp.light_energy=.5
-	lamp.omni_range=5
-	lamp.position=Vector3(0,FLOOR_Y+2.3,HOUSE_Z)
-	add_child(lamp)
-
-## A two-deck river passenger boat (recreio), moored by the bank downstream.
+	_riverfront.palafita(self)
 func riverboat():
-	var root=Node3D.new()
-	add_child(root)
-	root.position=Vector3(-46,0,4)
-	root.rotation.y=PI*.5+.06
-	var white=paint('f2f0ea',.55)
-	var blue=paint('2d5fa8',.5)
-	draw_mesh(root,hull(22.0,5.6,1.6,.1),Vector3(0,-.6,0),white)
-	var band=BoxMesh.new()
-	band.size=Vector3(5.8,.5,18.5)
-	draw_mesh(root,band,Vector3(0,.55,.6),blue)
-	for deck in 2:
-		var y=1.0+deck*2.3
-		var floor_m=BoxMesh.new()
-		floor_m.size=Vector3(5.2,.14,17.0-deck*3)
-		draw_mesh(root,floor_m,Vector3(0,y,1.2+deck*1.2),paint('8c8a83',.8))
-		var roof=BoxMesh.new()
-		roof.size=Vector3(5.6,.12,17.4-deck*3)
-		draw_mesh(root,roof,Vector3(0,y+2.2,1.2+deck*1.2),white)
-		var rail=BoxMesh.new()
-		rail.size=Vector3(.06,.9,16.6-deck*3)
-		for x in [-2.55,2.55]:
-			draw_mesh(root,rail,Vector3(x,y+.5,1.2+deck*1.2),blue)
-		var posts=[]
-		var z=-6.5+deck*2.0
-		while z<9.0:
-			for x in [-2.6,2.6]: posts.append(Transform3D(Basis(),Vector3(x,y+1.1,z)))
-			z+=1.6
-		var post=BoxMesh.new()
-		post.size=Vector3(.1,2.2,.1)
-		for p in posts: draw_mesh(root,post,p.origin,white)
-		# Hammocks strung across the open decks, as on every recreio.
-		var colours=[Color('d6483a'),Color('f2c14e'),Color('3a7bc8'),Color('4aa36b'),Color('e07a2f'),Color('9b5bb5')]
-		for i in 6:
-			var hz=-4.0+deck*2+i*1.6
-			var hm=MeshInstance3D.new()
-			var cap=CapsuleMesh.new()
-			cap.radius=.22
-			cap.height=4.4
-			hm.mesh=cap
-			hm.material_override=paint(colours[(i+deck*2)%colours.size()].to_html(false),.9)
-			hm.position=Vector3(0,y+1.25,hz)
-			hm.rotation=Vector3(0,0,PI/2)
-			hm.scale=Vector3(1,1,.55)
-			root.add_child(hm)
-	var cabin=BoxMesh.new()
-	cabin.size=Vector3(3.2,1.8,3.0)
-	draw_mesh(root,cabin,Vector3(0,6.4,-3.2),white)
-	var glass=BoxMesh.new()
-	glass.size=Vector3(3.24,.6,3.04)
-	draw_mesh(root,glass,Vector3(0,6.8,-3.2),paint('1d2a33',.15,.3))
-	var name_board=Label3D.new()
-	name_board.text='N/M BOTO ROSA'
-	name_board.font_size=72
-	name_board.pixel_size=.008
-	name_board.modulate=Color('2d5fa8')
-	name_board.outline_size=0
-	name_board.position=Vector3(2.95,.55,-6.0)
-	name_board.rotation.y=PI*.5
-	root.add_child(name_board)
-	float_on_water(root,.12)
-	emitter('res://maps/audio/engine.ogg',Vector3.ZERO,6,-16.0,60,root)
+	_riverfront.riverboat(self)
 
 ## Palms, the drowned forest at the banks, the forest itself, a great kapok.
 func forest():
@@ -399,26 +252,22 @@ func forest():
 		crowns_at.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.25,1.0,1.25)*h),Vector3(x,y-.4,z)))
 		if _build_randf()<.06: tall.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.4,1.0,1.4)*_build_randf_range(24,30)),Vector3(x,y-.4,z)))
 	# Igapó has broad, overlapping crowns outside the open white-sand window.
-	crowns(crowns_at,Vector3(.54,.77,.48) if scanned else Vector3(.58,.78,.46),[1,3] if scanned else [0,1,3],'5a4535')
-	crowns(tall,Vector3(.61,.79,.51) if scanned else Vector3(.64,.8,.5),[1,3] if scanned else [0,3],'6a5644')
+	if scanned: AmazonTrees.forest(self,crowns_at,tall)
+	else:
+		crowns(crowns_at,Vector3(.58,.78,.46),[0,1,3],'5a4535')
+		crowns(tall,Vector3(.64,.8,.5),[0,3],'6a5644')
 	# Igapó: trees standing in the river along both banks, bare-footed.
-	var bark=StandardMaterial3D.new()
-	bark.albedo_texture=preload('res://assets/models/dead_tree_trunk_dead_tree_trunk_diff.jpg')
-	bark.albedo_color=Color('c4b8a6')
-	bark.uv1_triplanar=true
-	bark.uv1_world_triplanar=true
-	bark.uv1_scale=Vector3(.5,.25,.5)
-	var trunk=lathe([Vector2(.55,-1.0),Vector2(.42,.4),Vector2(.32,3.0),Vector2(.26,7.0),Vector2(.14,10.0)],9,bark,false)
-	if scanned:
-		var bark_scan:=Fidelity.scan_material('jolcham_oak_bark_01',.42,Color('b7a58a'))
-		var bark_live:Material=bark_scan if bark_scan!=null else bark
-		bark.normal_enabled=true
-		bark.normal_texture=preload('res://assets/models/dead_tree_trunk_dead_tree_trunk_nor_gl.jpg')
-		bark.roughness=.93
-		# Keep the visible trunk/crown height and cast blockers unchanged. The
-		# submerged foot reaches the bed even at the outer edge of the grove.
-		trunk=lathe([Vector2(.74,-5.0),Vector2(.61,-1.7),Vector2(.52,-.55),Vector2(.41,.45),Vector2(.32,3),Vector2(.24,7),Vector2(.08,10.0)],14,bark_live,false)
+	var trunk:Mesh
+	if not scanned:
+		var bark=StandardMaterial3D.new()
+		bark.albedo_texture=preload('res://assets/models/dead_tree_trunk_dead_tree_trunk_diff.jpg')
+		bark.albedo_color=Color('c4b8a6')
+		bark.uv1_triplanar=true
+		bark.uv1_world_triplanar=true
+		bark.uv1_scale=Vector3(.5,.25,.5)
+		trunk=lathe([Vector2(.55,-1.0),Vector2(.42,.4),Vector2(.32,3.0),Vector2(.26,7.0),Vector2(.14,10.0)],9,bark,false)
 	var drowned=[]
+	var drowned_trunks:Array[Transform3D]=[]
 	for i in 900:
 		if _trunks.size()>=70: break
 		var x=_build_randf_range(-120,120)
@@ -431,18 +280,23 @@ func forest():
 			if Vector2(x-t.x,z-t.z).length()<3.5: ok=false
 		if not ok: continue
 		var s=_build_randf_range(.7,1.3)
-		var o=draw_mesh(self,trunk,Vector3(x,-.4,z),null)
+		var o:Node3D=Node3D.new() if scanned else draw_mesh(self,trunk,Vector3(x,-.4,z),null)
+		o.position=Vector3(x,-.4,z)
 		o.scale=Vector3(s,s*_build_randf_range(.8,1.2),s)
-		if scanned: o.name='IgapoRootedTrunk'
 		o.rotation=Vector3(_build_randf_range(-.05,.05),_build_randf()*TAU,_build_randf_range(-.05,.05))
+		if scanned:
+			drowned_trunks.append(o.transform)
+			o.free()
 		_trunks.append(Vector3(x,.5*s,z))
 		var top=9.5*s
 		for k in 2:
 			var h=_build_randf_range(5,8)*s
 			drowned.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,1,1.3)*h),Vector3(x+_build_randf_range(-1,1),top-k*2.2-h*.25,z+_build_randf_range(-1,1))))
-	crowns(drowned,Vector3(.6,.76,.44),[0,2],'5a4535')
+	if scanned: AmazonTrees.wet(self,drowned_trunks,drowned)
+	else: crowns(drowned,Vector3(.6,.76,.44),[0,2],'5a4535')
 	palms()
 	kapok(Vector3(-24,0,44))
+	if scanned: AmazonGround.root_contacts(self,_trunks)
 	# Light reaching down through the canopy behind the house. Photoreal
 	# tier: the sun through the volumetric fog draws real shafts instead.
 	for i in (0 if scanned else 6):
@@ -491,10 +345,9 @@ func palms():
 				var b=Basis(Vector3.UP,spin+f*TAU/n+_build_randf_range(-.15,.15))*Basis(Vector3.RIGHT,deg_to_rad(_build_randf_range(78,122)))
 				fronds.append(Transform3D(b.scaled(Vector3.ONE*size),crown))
 		placed+=1
-	batch(trunk,trunks,paint('6f6252',.9))
-	if scanned:
-		load('res://maps/photoreal/BankTrunks.gd').palm(self,fronds,1.6,4.2,30,Color('2e5a1c'),Color('7a9a36'))
+	if scanned: AmazonTrees.palms(self,trunks,fronds)
 	else:
+		batch(trunk,trunks,paint('6f6252',.9))
 		batch(frond,fronds,frond_m)
 
 ## Sumaúma: a kapok standing far above the canopy on great plank buttresses.
@@ -504,13 +357,15 @@ func kapok(at:Vector3):
 	if scanned:
 		var scan:=Fidelity.scan_material('jolcham_oak_bark_01',.43,Color('c7bba7'))
 		if scan!=null: bark=scan
-	draw_mesh(self,lathe([Vector2(2.2,0),Vector2(1.7,1.5),Vector2(1.3,4),Vector2(1.1,14),Vector2(.9,30),Vector2(.6,40)],14,bark,false),at+Vector3(0,y,0),null)
+	if not scanned:
+		draw_mesh(self,lathe([Vector2(2.2,0),Vector2(1.7,1.5),Vector2(1.3,4),Vector2(1.1,14),Vector2(.9,30),Vector2(.6,40)],14,bark,false),at+Vector3(0,y,0),null)
+	var roots:Array[Vector3]=[]
 	for i in 7:
 		var a=i*TAU/7+_build_randf_range(-.2,.2)
 		var reach=_build_randf_range(4.5,6.5)
 		var high=_build_randf_range(4,6)
 		if scanned:
-			_igapo_buttress(at,a,reach,high,y,bark)
+			roots.append(Vector3(a,reach,high))
 		else:
 			var fin=BoxMesh.new()
 			fin.size=Vector3(.35,1,1)
@@ -524,60 +379,8 @@ func kapok(at:Vector3):
 		var r=_build_randf_range(5,10)
 		limbs.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.7,.9,1.7)*_build_randf_range(11,15)),at+Vector3(cos(a)*r,y+33-_build_randf_range(0,4),sin(a)*r)))
 	limbs.append(Transform3D(Basis().scaled(Vector3(2.0,1.0,2.0)*16),at+Vector3(0,y+36,0)))
-	crowns(limbs,Vector3(.62,.8,.5),[0,3],'8a7e6c')
-
-## A fluted, tapered skirt from trunk to ground rather than a flat flanged box.
-## The inside begins beneath the trunk; each tip follows the actual land mesh.
-func _igapo_buttress(at:Vector3,angle:float,reach:float,tall:float,trunk_y:float,bark:Material)->void:
-	var st:=SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(0)
-	var d:=Vector3(sin(angle),0,cos(angle))
-	var cross:=Vector3(d.z,0,-d.x)
-	var previous:=PackedVector3Array()
-	for i in 9:
-		var t:=float(i)/8.0
-		var centre:=d*lerpf(.72,reach,t)+cross*(sin(t*PI)*reach*.16)
-		var floor_y:=drawn_height(at.x+centre.x,at.z+centre.z)-.31
-		floor_y=lerpf(trunk_y-.18,floor_y,smoothstep(0.0,.34,t))
-		var crest:=maxf(.02,(trunk_y+tall*pow(1.0-t,2.0))-floor_y)
-		var foot:=lerpf(.94,.10,t)
-		var ring:=PackedVector3Array([
-			centre+Vector3.UP*floor_y-cross*foot,
-			centre+Vector3.UP*(floor_y+.26*crest)-cross*foot*.34,
-			centre+Vector3.UP*(floor_y+crest),
-			centre+Vector3.UP*(floor_y+.24*crest)+cross*foot*.38,
-			centre+Vector3.UP*floor_y+cross*foot,
-		])
-		if i>0:
-			for j in 5:
-				var k:=(j+1)%5
-				# The section runs clockwise in (across, up). Its left-hand
-				# perpendicular points into air, even where the ridge bends.
-				var edge:=((previous[k]-previous[j])+(ring[k]-ring[j]))*.5
-				var outward:=Vector3.UP*edge.dot(cross)-cross*edge.y
-				_igapo_face(st,previous[j],ring[j],previous[k],outward)
-				_igapo_face(st,previous[k],ring[j],ring[k],outward)
-		if i==0 or i==8:
-			# The two shoulders are concave. These three ears partition
-			# the whole section without the overlap of a fan from point 0.
-			var outward:Vector3=-d if i==0 else d
-			_igapo_face(st,ring[0],ring[1],ring[4],outward)
-			_igapo_face(st,ring[1],ring[3],ring[4],outward)
-			_igapo_face(st,ring[1],ring[2],ring[3],outward)
-		previous=ring
-	st.index()
-	st.generate_normals()
-	var root:=draw_mesh(self,st.commit(),at,bark) as MeshInstance3D
-	root.name='KapokButtress'
-
-## Godot renders clockwise triangle fronts. Its face normal is C×B (relative
-## to A), not the counter-clockwise cross product used by some mesh tools.
-func _igapo_face(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,outward:Vector3)->void:
-	var front:=(c-a).cross(b-a).dot(outward)>0.0
-	st.add_vertex(a)
-	st.add_vertex(b if front else c)
-	st.add_vertex(c if front else b)
+	if scanned: AmazonTrees.kapok(self,at,y,roots,limbs)
+	else: crowns(limbs,Vector3(.62,.8,.5),[0,3],'8a7e6c')
 
 var _boto:Node3D
 var _boto_run={}
@@ -587,7 +390,7 @@ func life():
 	flock(Vector3(-40,18,-50),40,3,1.7,Color('f7f6f0'),Color('e4e2d8'),2.4)
 	flock(Vector3(30,30,-60),60,6,1.0,Color('2a2a2a'),Color('101010'),5.0)
 	drift('motes',Vector3(0,4,40),Vector3(16,3,8),60,{'blink':0.0,'color':Color('fff4d6'),'size':.02,'wander':.8,'rise':.5,'strength':.4})
-	drift('fireflies',Vector3(-14,1.6,30),Vector3(10,1.2,6),24,{'color':Color('d7ff7a'),'size':.035,'wander':1.2,'rise':.4,'blink':1.0,'strength':.9})
+	var fireflies=drift('fireflies',Vector3(-14,1.6,30),Vector3(10,1.2,6),24,{'color':Color('d7ff7a'),'size':.035,'wander':1.2,'rise':.4,'blink':1.0,'strength':.9})
 	fish_rises(scan_rise_spots(110,3.0,-.8),9.0,.3,Color('70634a'))
 	emitter('res://maps/audio/lapping.ogg',Vector3(0,.2,DOCK_Z-3),4,-8.0,25)
 	emitter('res://maps/audio/jungle.ogg',Vector3(-30,8,46),22,-10.0,120)
@@ -610,6 +413,8 @@ func life():
 	var bk=draw_mesh(_boto,beak,Vector3(0,-.05,-1.5),pink)
 	bk.rotation.x=PI/2
 	_boto.visible=false
+	_habitat=AmazonLife.new()
+	_habitat.install(self,fireflies)
 
 func _process(dt):
 	super(dt)

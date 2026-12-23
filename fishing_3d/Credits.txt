@@ -266,3 +266,29 @@ Sleeve cloth (assets/photoreal/hands/sleeve_*): Denim Fabric; glove wool: Poly W
 https://polyhaven.com/a/denim_fabric
 https://polyhaven.com/a/poly_wool_herringbone
 https://polyhaven.com/a/rough_wood
+
+Rio Negro / Amazon Blackwater:
+Ground scan sources (Poly Haven CC0; local shading proxies, not site-specific field scans):
+- aerial_beach_01: Rob Tuytel, CC0-1.0, https://polyhaven.com/a/aerial_beach_01
+- damp_beach_sand: Dimitrios Savva, CC0-1.0, https://polyhaven.com/a/damp_beach_sand
+- dry_riverbed_rock: Amal Kumar, CC0-1.0, https://polyhaven.com/a/dry_riverbed_rock
+- mud_forest: eye-candy.xyz, CC0-1.0, https://polyhaven.com/a/mud_forest
+- Beatriz Filizola / Sonoteca Uirapuru (UFF/CNPq), Valparaíso forest in Anavilhanas National Park, CC0: https://freesound.org/people/quehablas/sounds/826473/
+- TRP, Prince Edward Island river water recording (material proxy), CC0: https://freesound.org/people/TRP/sounds/577323/
+- amholma, sand footsteps, CC0: https://freesound.org/people/amholma/sounds/376797/
+- Joseph SARDIN, timber pontoon footsteps, CC0: https://bigsoundbank.com/walk-on-pontoon-s1845.html
+- CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/ . Edited into 13 runtime audio files.
+
+Rio Negro: riparian_envelope.png
+R/B: Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. © ESA WorldCover project 2021. Zanaga et al., 2022, ESA WorldCover 10 m 2021 v200. https://doi.org/10.5281/zenodo.7254221
+CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ . Modification: cropped Anavilhanas, filtered tree/water classes, sampled across two island banks and rescaled horizontally. No endorsement.
+
+G: Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.
+Source: https://registry.opendata.aws/copernicus-dem/ (Copernicus GLO-30). Licence: https://docs.sentinel-hub.com/api/latest/static/files/data/dem/resources/license/License-COPDEM-30.pdf
+Modification: crop, filtered relative surface elevation above 13 m and quantisation to an 8-bit crown-envelope control, fitted to the game’s existing channel. This is not bare-earth elevation or bathymetry.
+
+Sky: Kloofendal 48d Partly Cloudy (Pure Sky), Greg Zaal, sky edits by Jarod Guest. Poly Haven CC0. https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky , https://creativecommons.org/publicdomain/zero/1.0/ . 2K HDR unmodified. It represents compatible daylight, not an image taken in the Amazon.
+Foliage: original procedural closed 3D forms (tools/scenery/amazon_blackwater/ridges/bake.py); existing game CC0 scans LeafSet016, fern_02, jolcham_oak_bark_01; shelf uses forest_leaves_03, sandy_gravel. No pixels from reference photographs in any game asset.
+- Palm Bark (Charlotte Baglioni, Poly Haven CC0): https://polyhaven.com/a/palm_bark
+- Bark005 (ambientCG / Lennart Demes, CC0): https://ambientcg.com/view?id=Bark005 ; https://docs.ambientcg.com/license/ . Texture proxies matched to morphology, not field scans of the named tree species.

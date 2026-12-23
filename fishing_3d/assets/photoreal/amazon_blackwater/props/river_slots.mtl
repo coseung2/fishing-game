@@ -1,0 +1,104 @@
+newmtl negro_deck
+Kd .68 .55 .42
+Ns 48
+map_Kd ../../weathered_brown_planks_diff.webp
+norm ../../weathered_brown_planks_nor.webp
+map_Pr -imfchan g ../../weathered_brown_planks_arm.webp
+
+newmtl negro_hewn
+Kd .68 .55 .42
+Ns 48
+map_Kd ../../rough_wood_diff.webp
+norm ../../rough_wood_nor.webp
+map_Pr -imfchan g ../../rough_wood_arm.webp
+
+newmtl negro_dark
+Kd .68 .55 .42
+Ns 48
+map_Kd ../../rough_wood_diff.webp
+norm ../../rough_wood_nor.webp
+map_Pr -imfchan g ../../rough_wood_arm.webp
+
+newmtl negro_teal
+Kd .68 .55 .42
+Ns 48
+map_Kd ../../wood_peeling_paint_weathered_diff.webp
+norm ../../wood_peeling_paint_weathered_nor.webp
+map_Pr -imfchan g ../../wood_peeling_paint_weathered_arm.webp
+
+newmtl negro_ochre
+Kd .68 .55 .42
+Ns 48
+map_Kd ../../wood_peeling_paint_weathered_diff.webp
+norm ../../wood_peeling_paint_weathered_nor.webp
+map_Pr -imfchan g ../../wood_peeling_paint_weathered_arm.webp
+
+newmtl negro_oxide
+Kd .68 .55 .42
+Ns 48
+map_Kd ../../wood_peeling_paint_weathered_diff.webp
+norm ../../wood_peeling_paint_weathered_nor.webp
+map_Pr -imfchan g ../../wood_peeling_paint_weathered_arm.webp
+
+newmtl negro_hull
+Kd .68 .55 .42
+Ns 48
+map_Kd ../../rough_wood_diff.webp
+norm ../../rough_wood_nor.webp
+map_Pr -imfchan g ../../rough_wood_arm.webp
+
+newmtl negro_white
+Kd .68 .55 .42
+Ns 48
+map_Kd ../../wood_peeling_paint_weathered_diff.webp
+norm ../../wood_peeling_paint_weathered_nor.webp
+map_Pr -imfchan g ../../wood_peeling_paint_weathered_arm.webp
+
+newmtl negro_blue
+Kd .68 .55 .42
+Ns 48
+map_Kd ../../wood_peeling_paint_weathered_diff.webp
+norm ../../wood_peeling_paint_weathered_nor.webp
+map_Pr -imfchan g ../../wood_peeling_paint_weathered_arm.webp
+
+newmtl negro_iron
+Kd .68 .55 .42
+Ns 48
+map_Kd ../../rusty_metal_02_diff.webp
+norm ../../rusty_metal_02_nor.webp
+map_Pr -imfchan g ../../rusty_metal_02_arm.webp
+
+newmtl negro_rope
+Kd .68 .55 .42
+Ns 48
+map_Kd ../../wood_peeling_paint_weathered_diff.webp
+norm ../../wood_peeling_paint_weathered_nor.webp
+map_Pr -imfchan g ../../wood_peeling_paint_weathered_arm.webp
+
+newmtl negro_palm
+Kd .68 .55 .42
+Ns 48
+map_Kd ../../wood_peeling_paint_weathered_diff.webp
+norm ../../wood_peeling_paint_weathered_nor.webp
+map_Pr -imfchan g ../../wood_peeling_paint_weathered_arm.webp
+
+newmtl negro_palm_old
+Kd .68 .55 .42
+Ns 48
+map_Kd ../../wood_peeling_paint_weathered_diff.webp
+norm ../../wood_peeling_paint_weathered_nor.webp
+map_Pr -imfchan g ../../wood_peeling_paint_weathered_arm.webp
+
+newmtl negro_hammock
+Kd .68 .55 .42
+Ns 48
+map_Kd ../../wood_peeling_paint_weathered_diff.webp
+norm ../../wood_peeling_paint_weathered_nor.webp
+map_Pr -imfchan g ../../wood_peeling_paint_weathered_arm.webp
+
+newmtl negro_glass
+Kd .68 .55 .42
+Ns 48
+map_Kd ../../wood_peeling_paint_weathered_diff.webp
+norm ../../wood_peeling_paint_weathered_nor.webp
+map_Pr -imfchan g ../../wood_peeling_paint_weathered_arm.webp
