@@ -311,3 +311,42 @@ Poly Haven CC0 모델을 원거리까지 입체로 쓰도록 가공한 것이다
 | photoreal/forest_ground_04_disp_1k.png | 1548354 | d96e043c2b97120897b53414be520fd6a1ac6dcbb29b06f90ac4acff9c1e85df |
 | photoreal/forest_ground_04_nor_gl_2k.jpg | 5288849 | b37ac799ed410976541e0011c246fca254e74eaa3f096ae7a7d74178db5a6d9b |
 | photoreal/forest_leaves_03_disp_1k.png | 1729426 | 8ac25913e5a0aaf904083d67a4df763d4c60efd0595ee7331d9e6e92db1ea5dd |
+
+## 후지산 호숫가 전용 자산(2026-12-23)
+
+기존 빛·수면·물리·카탈로그 공용 파일에는 손대지 않고 후지 전용 변환본만 추적한다. 원본과 라이선스·시드·변환 방법·검증 및 바이트/SHA-256은 각 분야 README에 기록.
+- [일본단풍·흑송](../../tools/scenery/fuji/trees/README.md) — 원본 절차 형상, 기존 CC0 수피.
+- [자갈·낙엽·스스키](../../tools/scenery/fuji/ground/README.md) — Poly Haven CC0 변위 원본 및 기존 3D 스캔, 자체 억새.
+- [후지 호안 구조물](../../tools/scenery/fuji/props/README.md) — 원본 절차 메시 및 기존 CC0 스캔.
+- [가와구치코 DEM 및 능선](../../tools/scenery/fuji/ridges/README.md), [타일 체크섬](../../tools/scenery/fuji/ridges/tiles.sha256) — AWS Terrain Tiles, 스케일·재표본화.
+- [후지 음향](../../tools/scenery/fuji/audio_life/README.md), [변환본 체크섬](../../tools/scenery/fuji/audio_life/SHA256SUMS) — CC BY 4.0 물소리와 CC0 발소리 (편집), 기존 음향 재사용.
+
+게임용 변환본 체크섬(원본은 각 README 참조):
+
+| 파일 | 바이트 | SHA-256 |
+|---|---:|---|
+| fuji/audio_life/gravel_1.wav | 13164 | 8edffe8aeedb1840a54c8a8e3c74c84d581db0f11f24cce4daf8f1bba281aebf |
+| fuji/audio_life/gravel_2.wav | 13420 | dc3dab25633b8ce96c6f58305a9f32e38e44774ceb53c2fbeed8f2b98a2bef3a |
+| fuji/audio_life/gravel_3.wav | 13676 | b13b4fe06753c61174b92093baff8684eb2bc57cf0552f21bce588549c9268d2 |
+| fuji/audio_life/gravel_4.wav | 13932 | bf1a05e70b9acb59e9ed5ff7a3cf2d62ce5d3b59ee235a91d8f22770107ca471 |
+| fuji/audio_life/leaves_1.wav | 13164 | ad3dbb4b6fadd3ad796695788e40192556656db969d24303a37070b771a80e88 |
+| fuji/audio_life/leaves_2.wav | 13420 | 196f4c2a3a0c11773ee62250de8b3c3fb162803f062c2d7f5ca9db5f3f2e2576 |
+| fuji/audio_life/leaves_3.wav | 13676 | f91287c410560bd716c0fe6fb308f2006643c2389acb344a36f6774ed221ba70 |
+| fuji/audio_life/leaves_4.wav | 13932 | 25493520a2b3c33ab53103cfbd1f72f2c67fd83255c3b076e7a89d4bca281bbe |
+| fuji/audio_life/shore.ogg | 198215 | 075f9f91aabe8c0441368ecad3121ffaa7a20489f10791feefe4bc0cb7188717 |
+| fuji/ground/bicolour_gravel_height.webp | 908494 | 893cbf34ea41df7c958620ee42b52b0ccbfe2a1ab47863fe2fd7af7fb8f6bb7f |
+| fuji/ground/forest_leaves_02_height.webp | 418260 | b0c21a17917e22a10df98e6338dd4f86b0db5eac62596d0ed21a25948c088af6 |
+| fuji/ground/susuki.glb | 1677024 | 3d5650da5bcfe77a0efff31c375fd70121d021120351ccf5e823898808c62f7d |
+| fuji/props/bridge.obj | 905975 | e7b33b2f51113772b65fdf14a2230dc86be5f013f12108e6c6874b16a165eec1 |
+| fuji/props/fuji_slots.mtl | 1080 | 9373846e54e092ab5c441656a70263a4235cb1b65dc000fc03d270c0d583e422 |
+| fuji/props/lantern.obj | 132097 | afeb8bddc12805d8d04fe1d89f290725963b1e7af1c9c73ce369cc062e228b98 |
+| fuji/props/pier.obj | 455321 | cf55f46023ec32b32b024c5e36d99f2461f0f501337110665467bf0e2d48c534 |
+| fuji/props/rowboat.obj | 771500 | 526c358777c5b1cbc26241426537ff653dba149331e4f5c0be6ab1cc499d0008 |
+| fuji/props/shrine.obj | 1055229 | be0cf741843b6b5359430367b389b2dcdb803b817f8acb60de3b270f4feb173c |
+| fuji/props/torii.obj | 260587 | fd460d638c82f94fb3677597913f5a9dbe1e460d16135c1c068af487df38e1cd |
+| fuji/ridges/kawaguchi_relief.png | 61701 | 25282a055551fcc1dd10e6471a7e4d69cc5528ffd3ace1bfe260e770540dbc7d |
+| fuji/ridges/stand_microrelief.webp | 310182 | f87f0eb28138d825f747347cb6bbb45211b3946472588e3396f2074eda9c007e |
+| fuji/trees/kuromatsu.glb | 4556832 | 6d4cee9bdb562026c97dea73dd2a96c7cbd8dbca10ee2cf8adfe292f576ce1ff |
+| fuji/trees/momiji.glb | 5050332 | 7914cb53fa9a5e7b2ed3f193aca742b537f48608e86f1047f0571eb4e71aec10 |
+| fuji/trees/tissue_diff.webp | 91958 | a1bd0ab78be05d8de6f12eed0ce1051bfb9ad0506f4fe8a1e48a6e27bef00c8f |
+| fuji/trees/tissue_nra.webp | 258330 | 3eace3ff1954fce8cc1910348f052e2d25b0b0921b61a4a911aaafac585e15e1 |

@@ -1,0 +1,112 @@
+{
+	"instanced_batches": 789,
+	"method": "Geometry bounds + configured visibility ranges + 1920x1080 70 degree vertical FOV; counts before shader discard, not RTX, timing or occlusion. Shadow numbers are a single-radius upper bound, not cascade counts.",
+	"peak_main_candidates": 2536620,
+	"tree_instances": {
+		"grove_kuromatsu": 861,
+		"grove_momiji": 520,
+		"hero_kuromatsu": 1,
+		"hero_momiji": 5
+	},
+	"viewpoints": {
+		"bridge_approach": {
+			"main_candidates": 627910,
+			"main_grove": 545998,
+			"main_hero": 81912,
+			"main_proxy": 6464,
+			"main_surface_draw_candidates": 82,
+			"mirror_candidates": 572460,
+			"shadow_single_72m_bound": 994022
+		},
+		"gravel_down": {
+			"main_candidates": 163824,
+			"main_grove": 0,
+			"main_hero": 163824,
+			"main_proxy": 12928,
+			"main_surface_draw_candidates": 8,
+			"mirror_candidates": 149168,
+			"shadow_single_72m_bound": 1087642
+		},
+		"jetty_shallows": {
+			"main_candidates": 384396,
+			"main_grove": 384396,
+			"main_hero": 0,
+			"main_proxy": 0,
+			"main_surface_draw_candidates": 68,
+			"mirror_candidates": 393290,
+			"shadow_single_72m_bound": 886176
+		},
+		"maple_crown": {
+			"main_candidates": 2536620,
+			"main_grove": 2372796,
+			"main_hero": 163824,
+			"main_proxy": 12928,
+			"main_surface_draw_candidates": 286,
+			"mirror_candidates": 74614,
+			"shadow_single_72m_bound": 972702
+		},
+		"maple_root": {
+			"main_candidates": 676826,
+			"main_grove": 345958,
+			"main_hero": 330868,
+			"main_proxy": 25856,
+			"main_surface_draw_candidates": 82,
+			"mirror_candidates": 565350,
+			"shadow_single_72m_bound": 1073060
+		},
+		"pine_root": {
+			"main_candidates": 702434,
+			"main_grove": 536008,
+			"main_hero": 166426,
+			"main_proxy": 12424,
+			"main_surface_draw_candidates": 96,
+			"mirror_candidates": 802020,
+			"shadow_single_72m_bound": 1065038
+		},
+		"ridge_reflection": {
+			"main_candidates": 388598,
+			"main_grove": 306686,
+			"main_hero": 81912,
+			"main_proxy": 6464,
+			"main_surface_draw_candidates": 64,
+			"mirror_candidates": 313150,
+			"shadow_single_72m_bound": 933342
+		},
+		"spawn_front": {
+			"main_candidates": 197844,
+			"main_grove": 115932,
+			"main_hero": 81912,
+			"main_proxy": 6464,
+			"main_surface_draw_candidates": 42,
+			"mirror_candidates": 134112,
+			"shadow_single_72m_bound": 991848
+		},
+		"spawn_left": {
+			"main_candidates": 766910,
+			"main_grove": 439706,
+			"main_hero": 327204,
+			"main_proxy": 25352,
+			"main_surface_draw_candidates": 100,
+			"mirror_candidates": 532434,
+			"shadow_single_72m_bound": 991848
+		},
+		"spawn_right": {
+			"main_candidates": 577764,
+			"main_grove": 292694,
+			"main_hero": 285070,
+			"main_proxy": 19392,
+			"main_surface_draw_candidates": 72,
+			"mirror_candidates": 393890,
+			"shadow_single_72m_bound": 991848
+		},
+		"stone_lantern": {
+			"main_candidates": 708636,
+			"main_grove": 626724,
+			"main_hero": 81912,
+			"main_proxy": 6464,
+			"main_surface_draw_candidates": 92,
+			"mirror_candidates": 665200,
+			"shadow_single_72m_bound": 941008
+		}
+	}
+}

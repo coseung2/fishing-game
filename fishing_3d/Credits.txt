@@ -266,3 +266,16 @@ Sleeve cloth (assets/photoreal/hands/sleeve_*): Denim Fabric; glove wool: Poly W
 https://polyhaven.com/a/denim_fabric
 https://polyhaven.com/a/poly_wool_herringbone
 https://polyhaven.com/a/rough_wood
+
+Fuji Lake relief: Bicolour Gravel (Dimitrios Savva) and Forest Leaves 02 (Rob Tuytel), Poly Haven CC0; height maps processed for this game.
+https://polyhaven.com/a/bicolour_gravel
+https://polyhaven.com/a/forest_leaves_02
+Fuji Lake terrain elevation: Mapzen/Tilezen Terrain Tiles (AWS), SRTM (NASA/USGS), GMTED2010 (USGS); offline resampled and scaled for the game, not navigation data.
+https://registry.opendata.aws/terrain-tiles/
+Fuji Lake trees, susuki and shore structures: original procedural geometry made for this game; reuse of the game's previously credited CC0 scans. Source details in tools/scenery/fuji.
+Fuji Lake water ambience: Free Sounds Library, Restless Lake Sounds, CC BY 4.0 (edited and looped).
+https://www.freesoundslibrary.com/restless-lake-sounds/
+https://creativecommons.org/licenses/by/4.0/
+Fuji Lake gravel and leaves footfalls: Joseph SARDIN, Footsteps on gravels #1 / Feet in Leaves #1, CC0 (edited into individual sounds).
+https://bigsoundbank.com/steps-on-gravels-s0510.html
+https://bigsoundbank.com/feet-in-leaves-s0137.html
