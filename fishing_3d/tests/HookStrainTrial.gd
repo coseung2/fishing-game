@@ -6,6 +6,7 @@ extends SceneTree
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/HookStrainTrial.gd
 const RUNS := 6
 const DT := 1.0 / 60.0
+const Land := preload("res://tests/Land.gd")
 var checks := 0
 var failures := 0
 var lake
@@ -45,26 +46,39 @@ func fight(id: String, cm: float, size: int, eased: bool) -> Array:
 		f.start = lake.p.eye.global_position
 		f.target = f.start - lake.p.basis.z * 15.0
 		f.click(true, lake.p, lake.w)
+		# Fix the length after the hook, and clear what the random roll set up
+		# for a longer fish so the strike below resolves this exact fish.
 		f.hooked_cm = cm
+		f.tech.endurance = 0.0
+		f.tech.remaining = 0.0
+		f.state.erase('long_fight')
+		f.state.erase('endurance_floor')
 		f.struck.emit(f.initial)
 		var time := 0.0
 		var easing := false
 		var first := -1.0
-		while f.phase == "fight" and time < 150.0:
+		while f.phase == "fight" and time < 450.0:
 			var tight: float = f.state.tension
-			if eased: easing = tight > (38.0 if easing else 52.0)
+			# Easing lets the line go above 50 and takes it up again below 40.
+			if eased: easing = tight > (40.0 if easing else 50.0)
 			f.held = not easing
 			f.tick(DT, lake.p, lake.gear.tip.global_position, lake.w)
 			time += DT
 			if first < 0.0 and tight > .9 * f.line_limit(): first = time
 			all += DT / RUNS
 			pull += tight * DT / RUNS
-		match str(f.state.get("result", "")):
-			"caught": landed += 1
-			"line_break":
+		if f.phase == "land":
+			# A heavy fish on a small hook is forced: no net, the rod lifts and parts the leader.
+			var netted: bool = eased or size != 5
+			if Land.finish(f, lake.p, lake.w, DT, 60.0, netted): landed += 1
+			elif str(f.state.get("result", "")) in ["line_break", "leader_break"]:
 				broken += 1
 				took.append(time)
 				warned.append(time - first)
+		elif str(f.state.get("result", "")) == "line_break":
+			broken += 1
+			took.append(time)
+			warned.append(time - first)
 	took.sort()
 	warned.sort()
 	print("STRAIN %s %.0fcm hook %d %s: landed %d, broken %d of %d in %.0f s at %.0f%s" % [id, cm, size, "eased" if eased else "held",

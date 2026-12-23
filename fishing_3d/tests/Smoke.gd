@@ -1,5 +1,6 @@
 extends SceneTree
 ## CI: CATCHES 50 TANK \d+
+const Land := preload("res://tests/Land.gd")
 var caught=0
 func _initialize():
 	check.call_deferred()
@@ -22,16 +23,21 @@ func check():
 		if f.phase!="flight": quit(2);return
 		for j in 1800:
 			f.tick(.016,lake.p)
+			if f.phase=="wait" and f.timer < -0.1: Land.bite_soon(f)
 			if f.phase=="bite": break
+		if f.phase!="bite": print(i, " no bite ", f.phase); f.cancel(); continue
 		f.index=i
 		f.toggle_bail()
+		Land.strike_ready(f)
 		f.click(true,lake.p,lake.w)
-		for j in 2400:
-			if f.phase!="fight": break
-			f.held=true
+		if f.phase!="fight": print(i, " no hook ", f.phase); f.cancel(); continue
+		for j in 6000:
+			if f.phase not in ["fight", "land"]: break
+			f.held=f.phase=="fight"
 			f.tick(.016,lake.p)
 			lake.gear.update_gear(f)
-		if f.state.get("result")!="caught": print(i, " ",f.state.get("result")," ",f.state.get("distance"))
+		if f.phase=="land": Land.finish(f, lake.p, lake.w)
+		if f.phase!="idle": print(i, " ", f.phase, " ", f.state.get("result"), " ", f.state.get("distance"))
 		f.cancel()
 	lake.menu("tank")
 	await process_frame

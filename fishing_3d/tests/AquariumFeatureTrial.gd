@@ -5,6 +5,7 @@ extends SceneTree
 
 const DT := 1.0/60.0
 const Store := preload("res://scripts/save/ExtendedCollectionStore.gd")
+const Land := preload("res://tests/Land.gd")
 const GOLDEN_COUNT := 9
 const SPECIES := [0,1,2,3,4,5,6,7,8,1]
 var lake
@@ -106,6 +107,7 @@ func to_bite(rng_seed: int) -> int:
 		if lake.f.phase=="wait" and lake.f.bail_open:
 			key(KEY_V)
 			key(KEY_V,false)
+		if lake.f.phase=="wait" and lake.f.timer < -0.1: Land.bite_soon(lake.f)
 		if lake.f.phase=="bite": return lake.f.index
 	check(false,"Actual cast never reached a bite")
 	return -1
@@ -113,6 +115,7 @@ func to_bite(rng_seed: int) -> int:
 func take_catch(rng_seed: int, expected: int) -> Dictionary:
 	if not check(to_bite(rng_seed)==expected,"Expected actual species"): return {}
 	lake.f.hook_size=12 # Set after the draw: this is about the tank, not a frayed leader.
+	Land.strike_ready(lake.f)
 	mouse_at(true)
 	if lake.f.phase=="bite":
 		mouse_at(false)
@@ -129,6 +132,7 @@ func take_catch(rng_seed: int, expected: int) -> Dictionary:
 			easing = 30
 		tick()
 		if lake.screen!="play" or lake.f.phase!="fight": break
+	if lake.f.phase=="land": Land.finish(lake.f, lake.p, lake.w)
 	if not check(lake.screen=="lift","No landed actual fish"): return {}
 	var fish=lake.landing.specimen
 	for i in 155:

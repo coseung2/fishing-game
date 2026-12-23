@@ -20,7 +20,8 @@ func trial():
 			f.start=lake.p.eye.global_position
 			f.target=f.start-lake.p.basis.z*22
 			f.click(true,lake.p,lake.w)
-			for frame in 1800:
+			var elapsed:=0.0
+			for frame in 7200:
 				var keys=[]
 				if mode==1 and frame%12==0:
 					match f.tech.move:
@@ -34,9 +35,10 @@ func trial():
 						Input.parse_input_event(e)
 					Input.flush_buffered_events()
 				f.tick(1./60,lake.p)
+				elapsed=(frame+1)/60.0
 				if f.phase!='fight': break
-			if f.state.result=='caught': counts[mode]+=1
-			totals[mode]+=f.timer
+			if f.phase=='land': counts[mode]+=1
+			totals[mode]+=elapsed
 			f.cancel()
 	print('caught ',counts,' mean seconds ',totals[0]/50,' vs ',totals[1]/50)
 	quit(0 if counts==[50,50] and totals[1]<totals[0] else 1)

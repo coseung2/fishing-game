@@ -143,8 +143,10 @@ func _cast_wait() -> void:
 	actor.species_weights = []
 	actor.bite_conditions = {"time": "day"}
 
-	# Sanbit bottom rig: 9-20 s before chumming and by day (x1.3), 3.6-8 s when full.
+	# Sanbit bottom rig: 20-48 s before chumming and by day (x1.3, x1.6 for empty water), 0.4x when full.
 	actor.set_rig("bottom")
+	# Stations are empty here, so water with no school is waited on 1.6x longer.
+	var empty: float = actor.EMPTY_WATER
 	var bottom_low := INF
 	var bottom_high := -INF
 	for i in 24:
@@ -153,16 +155,16 @@ func _cast_wait() -> void:
 		var wait: float = -actor.timer
 		_check(actor.phase == "wait" and actor.gathered == 0.0, "bottom landing at Sanbit reads no gather yet")
 		_check(is_equal_approx(float(actor.ground.strongest()[1]), .22), "a bait landing feeds the spot .22")
-		_check(_in_range(wait, 9.0 * 1.3, 20.0 * 1.3), "bottom wait with no gather by day is 11.7-26 s: %.3f" % wait)
+		_check(_in_range(wait, 20.0 * 1.3 * empty, 48.0 * 1.3 * empty), "bottom wait with no gather by day is 41.6-99.84 s: %.3f" % wait)
 		bottom_low = minf(bottom_low, wait)
 		bottom_high = maxf(bottom_high, wait)
 	_check(bottom_high - bottom_low > 5.0, "bottom wait uses the whole range")
 	actor.ground.clear()
 	seed(4000)
-	var want_bottom := -randf_range(9.0, 20.0) * 1.3
+	var want_bottom := -randf_range(20.0, 48.0) * (1.0 - .6 * 0.0) * 1.3 * empty
 	seed(4000)
 	_cast(actor, angler, world, 4000)
-	_check(is_equal_approx(actor.timer, want_bottom), "bottom wait is one draw of randf_range(9, 20) by day")
+	_check(is_equal_approx(actor.timer, want_bottom), "bottom wait is one draw of randf_range(20, 48) by day")
 	for i in 24:
 		actor.cancel()
 		actor.bail_open = true
@@ -174,9 +176,9 @@ func _cast_wait() -> void:
 		actor.tick(actor.FLIGHT_S, angler, null, world)
 		var wait: float = -actor.timer
 		_check(actor.phase == "wait" and is_equal_approx(actor.gathered, 1.0), "full gather is read before feeding")
-		_check(_in_range(wait, 3.6 * 1.3, 8.0 * 1.3), "bottom wait with full gather by day is 4.68-10.4 s: %.3f" % wait)
+		_check(_in_range(wait, 20.0 * 1.3 * .4 * empty, 48.0 * 1.3 * .4 * empty), "bottom wait with full gather by day is 16.64-39.94 s: %.3f" % wait)
 	seed(4100)
-	var want_full := -randf_range(9.0, 20.0) * .4 * 1.3
+	var want_full := -randf_range(20.0, 48.0) * (1.0 - .6 * 1.0) * 1.3 * empty
 	seed(4100)
 	actor.cancel()
 	actor.bail_open = true
@@ -195,10 +197,10 @@ func _cast_wait() -> void:
 			actor.ground.clear()
 			_cast(actor, angler, world, 4200 + i)
 			var wait: float = -actor.timer
-			_check(_in_range(wait, 9.0 * factor, 20.0 * factor), "bottom wait at %s is %.1f-%.1f s: %.3f" % [hour, 9.0 * factor, 20.0 * factor, wait])
+			_check(_in_range(wait, 20.0 * factor * empty, 48.0 * factor * empty), "bottom wait at %s is %.1f-%.1f s: %.3f" % [hour, 20.0 * factor * empty, 48.0 * factor * empty, wait])
 	actor.bite_conditions["time"] = "day"
 
-	# Sanbit float rig: unchanged with no gather, shorter with gather.
+	# Sanbit float rig: 11-34 s with no gather, shorter with gather, 1.6x for empty water.
 	actor.cancel()
 	actor.set_rig("float")
 	var float_low := INF
@@ -208,7 +210,7 @@ func _cast_wait() -> void:
 		_cast(actor, angler, world, 6000 + i)
 		var wait: float = -actor.timer
 		_check(actor.phase == "wait" and actor.gathered == 0.0, "float landing at Sanbit reads no gather yet")
-		_check(_in_range(wait, 2.6, 5.5), "float wait with no gather stays 2.6-5.5 s: %.3f" % wait)
+		_check(_in_range(wait, 11.0 * empty, 34.0 * empty), "float wait with no gather is 17.6-54.4 s: %.3f" % wait)
 		float_low = minf(float_low, wait)
 		float_high = maxf(float_high, wait)
 	_check(float_high - float_low > 1.5, "float wait uses the whole range")
@@ -223,7 +225,7 @@ func _cast_wait() -> void:
 		actor.tick(actor.FLIGHT_S, angler, null, world)
 		var wait: float = -actor.timer
 		_check(actor.phase == "wait" and is_equal_approx(actor.gathered, 1.0), "float reads the full gather")
-		_check(_in_range(wait, 2.6 * .65, 5.5 * .65), "float wait with full gather shrinks by .65: %.3f" % wait)
+		_check(_in_range(wait, 11.0 * .65 * empty, 34.0 * .65 * empty), "float wait with full gather shrinks by .65: %.3f" % wait)
 
 	# Lure: never feeds and never reads.
 	actor.cancel()
@@ -252,35 +254,47 @@ func _cast_wait() -> void:
 		actor.ground.clear()
 		_cast(actor, angler, world, 9000 + i)
 		_check(actor.phase == "wait" and actor.gathered == 0.0, "other places read no gather")
-		_check(_in_range(-actor.timer, 2.6, 5.5), "other places keep the 2.6-5.5 s wait: %.3f" % -actor.timer)
+		_check(_in_range(-actor.timer, 11.0, 34.0), "other places wait 11-34 s: %.3f" % -actor.timer)
 		_check(actor.ground.spots.is_empty(), "other places are never fed")
 	actor.cancel()
 	actor.set_rig("float")
 	_cast(actor, angler, world, 9100)
-	_check(_in_range(-actor.timer, 2.6, 5.5), "other places keep the float wait too")
+	_check(_in_range(-actor.timer, 11.0, 34.0), "other places keep the float wait too")
 	actor.free()
 	angler.free()
 
 
+## A laid rod tries again in 14-34 s on chummed water (shorter), and a missed
+## bite leaves a bare hook on 60% of tries, after which it never bites again.
 func _laid() -> void:
-	# A laid rod tries again sooner on chummed water; a missing value is none.
+	var trials := 0
+	var robbed := 0
 	for gathered in [null, 0.0, 1.0]:
 		var low := INF
 		var high := -INF
-		for i in 20:
+		var clean := 0
+		for i in 100:
+			trials += 1
 			var kept := {"phase": "bite", "timer": LaidCast.HOLDS + .01, "target": Vector3.ZERO,
 				"start": Vector3.ZERO, "bob": Vector3.ZERO, "power": 0.0, "bail_open": false, "drops": false}
 			if gathered != null: kept["gathered"] = gathered
 			var cast = LaidCast.of(kept)
-			seed(10000 + i)
+			seed(10000 + trials)
 			cast.tick(.02)
+			if bool(kept.get("robbed", false)):
+				robbed += 1
+				_check(cast.phase == "wait" and cast.timer < -1.0e5, "a robbed laid rod waits with a bare hook: %s" % str(cast.timer))
+				continue
+			clean += 1
 			var wait: float = -cast.timer
 			var scale := 1.0 - .5 * (0.0 if gathered == null else float(gathered))
 			_check(cast.phase == "wait" and _in_range(wait, LaidCast.AGAIN.x * scale, LaidCast.AGAIN.y * scale),
 				"laid rod retry range %s: %.3f" % [str(gathered), wait])
 			low = minf(low, wait)
 			high = maxf(high, wait)
-		_check(high - low > 1.0, "laid rod retry uses the whole range %s" % str(gathered))
+		_check(clean > 0 and high - low > 1.0, "laid rod retry uses the whole range %s" % str(gathered))
+	_check(trials == 300 and absf(float(robbed) / trials - LaidCast.ROBBED) < .1,
+		"laid rod is robbed on about %.0f%% of missed bites: %d of %d" % [LaidCast.ROBBED * 100.0, robbed, trials])
 
 
 func _lake() -> void:

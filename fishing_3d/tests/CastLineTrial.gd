@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: (?m)^Cast line: 51 checks, 0 failures$
+## CI: (?m)^Cast line: 53 checks, 0 failures$
 ## Opt-in exact Lake trial. --headless --audio-driver Dummy --script tests/CastLineTrial.gd
 ## Use throwaway HOME/XDG paths; no engine settings, user records or force-selected fish.
 const LAKE := preload("res://Lake.tscn")
@@ -141,6 +141,7 @@ func exercise_cast(charge_ticks: int, rng_seed: int, label: String) -> void:
 	key(KEY_R) # Stock safe dock reset, no arbitrary player/bob pose or fish selector.
 	await tick()
 	var f = lake.f
+	if not f.bail_open: key(KEY_V)
 	var gear = lake.gear
 	var line: MeshInstance3D = gear.line
 	seed(rng_seed)
@@ -159,7 +160,21 @@ func exercise_cast(charge_ticks: int, rng_seed: int, label: String) -> void:
 	# The dock cast reads its spot now, so the draw follows the pool it landed in.
 	var pool: Array = pool_for(f.baits[f.bait])
 	seed(rng_seed)
-	var expected_wait := randf_range(2.6, 5.5)
+	var quiet: float = f.EMPTY_WATER if f.Schools.enabled(f._spot_place) and not f.spot_conditions.has('school') else 1.0
+	var gathered_before: float = 0.0
+	if f._spot_place in f.Groundbait.PLACES and f._cast_rig != 'lure':
+		gathered_before = f.ground.gathered(f.target)
+	var expected_wait: float
+	if f.learning():
+		expected_wait = randf_range(6.0, 10.0)
+	elif f._spot_place in f.Groundbait.PLACES:
+		if f._cast_rig == 'bottom':
+			var hour := str(f.bite_conditions.get('time', 'day'))
+			expected_wait = randf_range(20.0, 48.0) * (1.0 - .6 * gathered_before) * float(f.BOTTOM_WAIT_TIME.get(hour, 1.0)) * quiet
+		else:
+			expected_wait = randf_range(11.0, 34.0) * (1.0 - .35 * gathered_before) * quiet
+	else:
+		expected_wait = randf_range(11.0, 34.0) * quiet
 	var expected_index: int = pool.pick_random()
 	var expected_next := randf()
 	seed(rng_seed)
@@ -218,10 +233,17 @@ func exercise_cast(charge_ticks: int, rng_seed: int, label: String) -> void:
 		label + ": waiting time, species and next RNG draw unchanged")
 	key(KEY_Q)
 	await tick()
-	check(f.phase == "idle" and not line.visible and not gear.bob.visible, label + ": wait cancel clears tackle")
+	check(f.phase == "retrieve" and f.spin == null, label + ": Q starts winding the float in")
+	for _i in 600:
+		if f.phase != "retrieve": break
+		f.tick(DT, lake.p, lake.gear.tip.global_position, lake.w)
+	lake.gear.update_gear(f, 0.0)
+	check(f.phase == "idle" and not line.visible and not gear.bob.visible, label + ": wound-in float clears tackle")
 
 func exercise_cancels() -> void:
 	key(KEY_R)
+	await tick()
+	if not lake.f.bail_open: key(KEY_V)
 	mouse(true)
 	await tick()
 	key(KEY_Q)
@@ -251,6 +273,7 @@ func exercise_power() -> void:
 	for strong in [false, true]:
 		key(KEY_R)
 		await tick()
+		if not lake.f.bail_open: key(KEY_V)
 		var e := InputEventMouseButton.new()
 		e.button_index = MOUSE_BUTTON_LEFT
 		e.pressed = true
@@ -368,7 +391,7 @@ func run() -> void:
 	check(lake.records.is_empty() and not FileAccess.file_exists(lake.save_path), "no journal written by the trial")
 	lake.free()
 	check(DirAccess.remove_absolute(folder) == OK, "empty isolated profile removed")
-	if checks != 51:
+	if checks != 53:
 		failures += 1
 		printerr("CAST_LINE_FAIL: incomplete exercise")
 	print("Cast line: %d checks, %d failures" % [checks, failures])

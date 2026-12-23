@@ -321,6 +321,8 @@ func _wallet_resolve() -> Dictionary:
 func _hold_at(tension: float, player: Node3D) -> void:
 	for i in 100:
 		if _angler.phase != "fight": return
+		_angler.held = false
+		_angler.pulling = false
 		_angler.state.tension = tension
 		_angler.tick(1.0 / 60.0, player)
 
@@ -390,10 +392,10 @@ func _casts() -> void:
 	var force_worm: Variant
 	for i in 100:
 		seed(i)
-		randf_range(2.6, 5.5)
+		randf_range(11.0, 34.0)
 		force_shrimp = shrimp.pick_random()
 		seed(i)
-		randf_range(2.6, 5.5)
+		randf_range(11.0, 34.0)
 		force_worm = worm.pick_random()
 		if force_shrimp != force_worm:
 			chosen = i
@@ -406,7 +408,11 @@ func _casts() -> void:
 	_angler.tick(_angler.FLIGHT_S, player)
 	_check(_angler.phase == "wait" and _angler.index == force_shrimp, "mid-flight wallet/adapter changes cannot change the snapshotted bait pool")
 	_angler.toggle_bail()
-	_angler.tick(6, player)
+	_angler.story.ends = _angler.FloatBite.TAKE
+	_angler.coming = 0.0
+	_angler.timer = -0.02
+	_angler.tick(0.05, player)
+	_angler.timer = maxf(_angler.timer, _angler.strike_window().x + 0.01)
 	_angler.click(true, player, world)
 	_hold_at(110.0, player)
 	_check(_angler.phase == "fight" and _angler.state.result != "line_break", "snapshotted 108 line survives 110 tension from actual fight")
@@ -420,7 +426,11 @@ func _casts() -> void:
 	_angler.tick(_angler.FLIGHT_S, player)
 	_check(_angler.index == force_shrimp and _resolver_calls == 1, "no adapter retains historical B/late bait behavior")
 	_angler.toggle_bail()
-	_angler.tick(6, player)
+	_angler.story.ends = _angler.FloatBite.TAKE
+	_angler.coming = 0.0
+	_angler.timer = -0.02
+	_angler.tick(0.05, player)
+	_angler.timer = maxf(_angler.timer, _angler.strike_window().x + 0.01)
 	_angler.click(true, player, world)
 	_hold_at(110.0, player)
 	_check(_angler.phase == "idle" and _angler.state.result == "line_break", "default 102 line still breaks at 110")

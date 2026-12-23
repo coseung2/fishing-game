@@ -64,6 +64,7 @@ func keep(id: String, cm: float, place: String) -> void:
 	f.cancel()
 	g.menu("play")
 	f.index = row(id)
+	f.hooked_cm = cm
 	f._landed_entry = f._catch_entry(f.index, cm)
 	g.landed(f.index, cm)
 	g.landing._process(2.1)

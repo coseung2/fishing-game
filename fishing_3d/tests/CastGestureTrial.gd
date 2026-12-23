@@ -17,6 +17,7 @@ func _at_rest() -> bool:
 func _both(short: bool) -> void:
 	key(KEY_R)
 	await tick()
+	if not lake.f.bail_open: key(KEY_V)
 	var f = lake.f
 	var gear = lake.gear
 	var rod_node: Node3D = gear.rod
@@ -121,11 +122,16 @@ func _fight_after_full_cast() -> void:
 	var f = lake.f
 	var gear = lake.gear
 	var rod_node: Node3D = gear.rod
-	for _i in 1000:
+	if f.phase == "wait" and f.story != null:
+		f.story.ends = f.FloatBite.TAKE
+		f.coming = 0.0
+		f.timer = maxf(f.timer, -0.02)
+	for _i in 120:
 		if f.phase != "wait": break
 		await tick()
 	check(f.phase == "bite", "normal wait reaches a bite")
 	if f.phase != "bite": return
+	f.timer = maxf(f.timer, f.strike_window().x + 0.01)
 	mouse(true)
 	var unchanged := true
 	for _i in 8:

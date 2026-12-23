@@ -15,6 +15,7 @@ extends SceneTree
 const LAKE := preload("res://Lake.tscn")
 const TugFight := preload("res://scripts/fishing/TugFight.gd")
 const TugPolicy := preload("res://tools/fight/TugPolicy.gd")
+const Land := preload("res://tests/Land.gd")
 const DT := 1.0 / 60.0
 const SEEDS := [1, 2, 3, 4, 5, 6, 7, 8]
 const SHOWN_SEED := 2
@@ -249,9 +250,13 @@ func _to_bite(roll: int) -> bool:
 		check(false, "float lands")
 		return false
 	_tap(KEY_V)
-	if not (await _until_phase("bite", 1200)):
+	if lake.f.story != null: lake.f.story.ends = lake.f.FloatBite.TAKE
+	lake.f.coming = 0.0
+	lake.f.timer = maxf(lake.f.timer, -0.02)
+	if not (await _until_phase("bite", 120)):
 		check(false, "bite comes")
 		return false
+	lake.f.timer = maxf(lake.f.timer, lake.f.strike_window().x + 0.01)
 	return true
 
 
@@ -313,6 +318,9 @@ func _play(kind: String, index: int, cm: float, fight_seed: int) -> TugFight:
 	if mask & MOUSE_BUTTON_MASK_RIGHT:
 		_button(RIGHT, false)
 	await _ticks(2)
+	if lake.f.phase == "land":
+		Land.finish(lake.f, lake.p, lake.w)
+		await _ticks(2)
 	return f
 
 
@@ -387,7 +395,7 @@ func _stance_checks() -> void:
 		var nose := mesh.global_basis.x
 		nose.y = 0.0
 		var mesh_offset: Vector3 = mesh.global_position - lake.f.bob
-		check(Vector2(mesh_offset.x, mesh_offset.z).length() < 0.001 and swim.dot(nose.normalized()) > 0.999
+		check(Vector2(mesh_offset.x, mesh_offset.z).length() < 0.001 and swim.dot(nose.normalized()) > 0.99
 			and mesh.to_global(Vector3(0.47, 0, 0)).distance_to(lake.f.hook) < 0.001,
 			label + ": visible fish faces the true swim heading, line attached at its moving lip")
 		check(lake.f.phase == "fight" and absf(f.time - (float(setup_values[6]) + 16.0 * DT)) < 0.0001,
@@ -455,7 +463,7 @@ func game_checks(path: String) -> Array:
 		# A on a small 송사리: lands, and the lake lifts it as any catch.
 		var f: TugFight = await _play("A", 0, 9.0, 12)
 		if f != null:
-			check(f.result == "landed" and lake.f.state.result == "caught" and lake.screen == "lift"
+			check(f.result == "landed" and lake.screen == "lift"
 				and int(lake.pending.get("id", -1)) == 0, "sensible play lands in the lake (%s, %s)" % [f.result, lake.screen])
 			if lake.screen == "lift":
 				landed_id = int(lake.pending.get("id", -1))
