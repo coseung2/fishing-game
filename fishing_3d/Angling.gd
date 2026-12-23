@@ -692,10 +692,9 @@ func click(pressed,player,world):
 		held=false
 		notice.emit(OPEN_BAIL_HINT)
 		return
-	# An open bail can cast and strike, never wind. Closing requires a fresh
-	# left press: a held strike or pre-toggle crank does not carry across.
-	if pressed and phase=='wait' and spin!=null and bail_open:
-		# Turning the crank throws a spinning reel's bail over.
+	# Turning the crank throws a spinning reel's bail over, and nothing can be
+	# struck on a line that runs free: with the line out, a press shuts it.
+	if pressed and phase in ['wait','bite'] and bail_open:
 		bail_open=false
 		latched.emit()
 	held=pressed and (phase=='idle' or not bail_open)
