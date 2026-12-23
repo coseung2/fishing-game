@@ -40,6 +40,8 @@ const BEARINGS := 256
 
 ## The calls heard here; StreamLife leaves out what a stream has not.
 var calls: Array = CALLS
+## And which of the looping beds.
+var beds: Array = BEDS.keys()
 var world
 var rng := RandomNumberGenerator.new()
 var period := 'day'
@@ -91,7 +93,7 @@ func setup(place) -> void:
 # --- Sound ------------------------------------------------------------------
 
 func _set_sounds() -> void:
-	for id in BEDS:
+	for id in beds:
 		var bed := AudioStreamPlayer.new()
 		bed.stream = load(AUDIO + id + '.ogg')
 		bed.stream.loop = true
