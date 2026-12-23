@@ -308,6 +308,10 @@ func gather() -> int:
 	var n := laid_count()
 	for slot in SLOTS:
 		if slot != hand and casts[slot] != null:
+			# Bait still on the hook comes home with it, once.
+			var kept: Dictionary = casts[slot].kept
+			if game.f.purse != null and str(kept.get('_spent', '')) != '' and not kept.get('robbed', false): game.f.purse.give_back(kept._spent)
+			kept['_spent'] = ''
 			casts[slot].phase = 'idle'
 			casts[slot].bail_open = false
 		_clear(slot)

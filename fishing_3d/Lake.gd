@@ -1100,9 +1100,9 @@ func needs_lesson() -> bool:
 func lesson_text() -> String:
 	if screen!='play' or not needs_lesson(): return ''
 	if f.phase=='land':
-		return FirstLesson.PREFIX % [5,5]+('무거운 놈이에요. 잠잠할 때 Space로 뜰채를 대요' if f.needs_net() else '오른쪽 버튼을 누르고 있어 들어 올려요')
+		return FirstLesson.PREFIX % [5,5]+('물가로 다가가 물고기를 물 앞에 두세요' if not f.in_reach else '물고기가 멀어졌어요. 왼쪽 버튼으로 당겨 와요' if f.gap>f.WITHIN else '무거운 놈이에요. 잠잠할 때 Space로 뜰채를 대요' if f.needs_net() else '오른쪽 버튼을 누르고 있어 들어 올려요')
 	if f.native_fight(): return '좌클릭 감기 · 우클릭 들기 · Shift 고속 · [ ] 속도 · 휠 드래그'
-	return FirstLesson.line(f.phase,f.bail_open,_pointer_touch,f.rig=='lure')
+	return FirstLesson.line(f.phase,f.bail_open,_pointer_touch,f.rig=='lure',f.story!=null and f.story.style==f.FloatBite.LIFT)
 
 func _refresh_lesson() -> void:
 	var said:=lesson_text()
@@ -2027,6 +2027,7 @@ func travel(id: String) -> bool:
 	_travel_to=''
 	if id==map_id: return true
 	_reset_hand()
+	if f.phase in ['wait','bite']: f.keep_bait()
 	f.cancel()
 	camp.gather()
 	camp.stand_up()

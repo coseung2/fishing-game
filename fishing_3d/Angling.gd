@@ -1013,6 +1013,7 @@ func tick(dt,player,tip=null,world=null):
 				_tell_landing()
 				var drawn:=_draw_species(bite_bait,_cast_rig)
 				if drawn<0:
+					keep_bait()
 					cancel('여기서는 이 채비에 물 물고기가 없어요')
 					return
 				index=drawn
@@ -1066,7 +1067,7 @@ func tick(dt,player,tip=null,world=null):
 		'land': _at_bank(dt,player,world)
 		'fight':
 			if tug!=null:
-				_tug_tick(dt,player)
+				_tug_tick(dt,player,world)
 				_tug_hud()
 				return
 			var eye:Transform3D=player.eye.global_transform
@@ -1093,8 +1094,8 @@ func tick(dt,player,tip=null,world=null):
 			if state.result=='' and state.distance*_per_unit()<=_bank_m: state.result='caught'
 			match state.result:
 				'caught':
-					if _spot_place in Groundbait.PLACES and _cast_rig!='lure': ground.landed(target)
-					_to_bank(player)
+					_to_bank(player,world)
+					if phase=='land' and _spot_place in Groundbait.PLACES and _cast_rig!='lure': ground.landed(target)
 				'line_break': cancel('줄이 끊어졌습니다. 장력이 높아지면 버튼을 놓으세요')
 				'slack_lost': cancel('줄이 느슨해져 놓쳤습니다')
 	_tug_hud()
@@ -1155,7 +1156,7 @@ func _begin_tug(native_player=null) -> void:
 
 ## One step of a tug fight: the buttons, the wheel and where the angler
 ## stands and points the rod go in; the fish, the line and the rod come out.
-func _tug_tick(dt:float,player) -> void:
+func _tug_tick(dt:float,player,world=null) -> void:
 	var away:Vector3=Vector3(target.x-start.x,0.0,target.z-start.z).normalized()
 	var right:=away.cross(Vector3.UP)
 	# Walker has already resolved the actual step against terrain, colliders and the cast leash.
@@ -1206,7 +1207,7 @@ func _tug_tick(dt:float,player) -> void:
 		return
 	state.result='caught' if tug.result=='landed' else tug.result
 	if tug.result=='landed':
-		_to_bank(player)
+		_to_bank(player,world)
 	else:
 		var frayed:bool=tug is RustTug and tug.result=='leader_break' and Hooks.outmatched(hook_size,tug.weight)>0.0
 		cancel(FRAYED if frayed else TUG_LOST.get(tug.result,''))
@@ -1261,24 +1262,32 @@ var _bank_m:=BANK_M
 ## The nearest water along the cast a fish can lie in: farther out where the
 ## angler stands back from the edge.
 func _bank_from(world,player=null)->float:
-	if world==null: return BANK_M
-	var space=player.get_world_3d().direct_space_state if player is Node3D and player.is_inside_tree() else null
 	var way:Vector3=((target-start)*Vector3(1,0,1)).normalized()
 	# A fish hooked close in still has most of its way to come.
 	var out:=Vector2(target.x-start.x,target.z-start.z).length()
-	var nearest:=clampf(minf(start.y*IN_SIGHT,out*.6),BANK_M,5.0)
+	var found:=_water_along(start,start.y,way,out*.6,world,player)
+	return found if found>0.0 else BANK_M
+
+## How far out from `from` along `way` open water in view begins, or -1 when
+## none does within reach. `eye` is the eye's height over the water.
+func _water_along(from:Vector3,eye:float,way:Vector3,most:float,world,player)->float:
+	if world==null: return BANK_M
+	var space=player.get_world_3d().direct_space_state if player is Node3D and player.is_inside_tree() else null
+	var nearest:=clampf(minf(eye*IN_SIGHT,most),BANK_M,5.0)
 	var far:=nearest
 	# How far the eye must look to see water past the edge of a jetty.
 	var seen:=0.0
 	while far<9.0:
-		var at:Vector3=start+way*far
+		var at:Vector3=from+way*far
 		var over:={}
-		if space!=null: over=space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at.x,start.y+.4,at.z),Vector3(at.x,-.02,at.z)))
-		if not over.is_empty(): seen=far*start.y/maxf(start.y-over.position.y,.4)
+		if space!=null: over=space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at.x,eye+.4,at.z),Vector3(at.x,-.02,at.z)))
+		if not over.is_empty(): seen=far*eye/maxf(eye-over.position.y,.4)
 		elif world.height(at.x,at.z)<=-.08 and far>=seen: return far+(0.0 if far==nearest else .35)
 		far+=.15
-	return BANK_M
+	return -1.0
 var bank_away:=Vector3.FORWARD
+## Whether there is water before the feet to take it from.
+var in_reach:=true
 ## Metres it has gone out again; 0 at the bank.
 var gap:=0.0
 var raised:=0.0
@@ -1298,14 +1307,31 @@ func needs_net()->bool:
 ## In the hand or in the net: nothing is left for the angler to do.
 func in_hand()->bool: return phase=='land' and (reached>=0.0 or netted>=0.0)
 
-func _to_bank(player)->void:
+## Where the angler stood when the fish's place at the bank was found.
+var _moored_from:=Vector3.INF
+## Finds the fish its place in the water before these feet. False when there
+## is none.
+func _moor(feet:Vector3,world,player,at_least:=0.0)->bool:
+	var eye:float=player.eye.global_position.y if player!=null and player.get('eye') is Node3D and player.eye.is_inside_tree() else start.y
+	var far:=_water_along(feet,eye,bank_away,maxf(at_least,BANK_M),world,player)
+	if far<0.0: return false
+	bank_at=feet+bank_away*maxf(far,minf(at_least,9.0))
+	if world!=null and world.height(bank_at.x,bank_at.z)>-.08: bank_at=feet+bank_away*far
+	bank_at.y=0
+	_moored_from=feet
+	return true
+
+func _to_bank(player,world=null)->void:
 	var feet:Vector3=player.global_position if player is Node3D and player.is_inside_tree() else start
 	bank_away=((hook-feet)*Vector3(1,0,1)).normalized()
 	if bank_away.length()<.5: bank_away=((target-start)*Vector3(1,0,1)).normalized()
-	bank_at=feet+bank_away*maxf(_bank_m,Vector2(hook.x-feet.x,hook.z-feet.z).length())
-	bank_at.y=0
+	if not _moor(feet,world,player,Vector2(hook.x-feet.x,hook.z-feet.z).length()):
+		# No water by the feet here to bring it to: it stays on the line.
+		state.result=''
+		return
 	phase='land'
 	timer=0.0
+	in_reach=true
 	gap=0.0
 	raised=0.0
 	net_in=-1.0
@@ -1326,9 +1352,9 @@ func _to_bank(player)->void:
 
 ## The net goes in under it. Too far out, there is nothing to put it under.
 func use_net()->void:
-	if phase=='land' and net_in<0.0 and netted<0.0 and reached<0.0 and gap<=WITHIN and raised<.05: net_in=0.0
+	if phase=='land' and in_reach and net_in<0.0 and netted<0.0 and reached<0.0 and gap<=WITHIN and raised<.05: net_in=0.0
 
-func _at_bank(dt:float,player,_world)->void:
+func _at_bank(dt:float,player,world)->void:
 	var winding:bool=held and not bail_open
 	tech.winding=winding and gap>0.0
 	tech.grip=move_toward(tech.grip,1.0 if winding else 0.0,dt*7.5)
@@ -1338,6 +1364,20 @@ func _at_bank(dt:float,player,_world)->void:
 		state.tension=move_toward(float(state.tension),4.0,60.0*dt)
 		if reached>=HAND_S or netted>=NET_UP_S: _landed_at_bank()
 		return
+	# The angler steps along the edge and the fish is led after; where there is
+	# no water before the feet it cannot be lifted or netted.
+	var feet:Vector3=player.global_position if player is Node3D and player.is_inside_tree() else _moored_from
+	if feet.distance_to(_moored_from)>.12 and raised<=.05 and net_in<0.0:
+		var was:=bank_at
+		var toward:Vector3=((bank_at-feet)*Vector3(1,0,1)).normalized()
+		if toward!=Vector3.ZERO: bank_away=toward
+		in_reach=_moor(feet,world,player)
+		if in_reach:
+			var led:=was.move_toward(bank_at,dt*2.2)
+			if world==null or world.height(led.x,led.z)<=-.05:
+				if led.distance_to(bank_at)>.02: _moored_from=Vector3.INF
+				bank_at=led
+		else: bank_at=was
 	_mood-=dt
 	if _mood<=0.0 and raised<=.05:
 		kicking=not kicking
@@ -1355,7 +1395,7 @@ func _at_bank(dt:float,player,_world)->void:
 			netted=0.0
 			felt=&'net'
 			return
-	var lifting:bool=pulling and gap<=WITHIN and net_in<0.0
+	var lifting:bool=pulling and in_reach and gap<=WITHIN and net_in<0.0
 	var heavy:=needs_net()
 	if lifting:
 		raised=minf(raised+dt/LIFT_S,.22 if heavy else 1.0)

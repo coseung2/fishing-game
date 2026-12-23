@@ -94,6 +94,67 @@ func prep_bite(style: StringName, timer: float) -> void:
 	f.phase = 'bite'
 
 
+## A rod laid down and taken up tells the story it was cast with.
+func laid_checks() -> void:
+	const LaidCast := preload("res://scripts/fishing/LaidCast.gd")
+	for ends: StringName in [FloatBite.TAKE, FloatBite.STRIP, FloatBite.LEAVE]:
+		prep_wait()
+		var story = FloatBite.of('crucian_carp', 24.0, f.target)
+		story.ends = ends
+		f.story = story
+		f.timer = -.5
+		f.coming = 1.0
+		var cast = LaidCast.of(lake.camp._kept())
+		check(is_equal_approx(cast.timer, f.told()), 'laid down, the bite is as far off as in the hand: %s' % ends)
+		var bit := false
+		for i in 120:
+			if cast.tick(DT): bit = true
+		var kept: Dictionary = cast.give()
+		check(bit == (ends == FloatBite.TAKE), 'a laid rod bites only on a take: %s' % ends)
+		check(bool(kept.robbed) == (ends == FloatBite.STRIP), 'only a stripped hook is bare: %s' % ends)
+		check(ends != FloatBite.LEAVE or kept.story != null and kept.timer < -5.0, 'a fish that turned away comes back later')
+	# Bait brought in untouched is not used up, and is given back only once.
+	var purse = f.purse
+	check(purse != null, 'the place keeps a purse')
+	if purse == null: return
+	for robbed in [false, true]:
+		purse.bait['paste'] = 3
+		prep_wait()
+		f._spent = 'paste'
+		f.robbed = robbed
+		var slot := 1 if lake.camp.hand != 1 else 2
+		lake.camp.casts[slot] = LaidCast.of(lake.camp._kept())
+		f._spent = ''
+		f.cancel()
+		lake.camp.gather()
+		lake.camp.gather()
+		check(purse.left('paste') == (3 if robbed else 4), 'gathering a laid rod settles its bait once, robbed %s: %d' % [robbed, purse.left('paste')])
+		lake.camp.casts[slot] = null
+
+
+## A fish is lifted or netted only from water before the feet.
+func bank_checks() -> void:
+	var stood: Vector3 = lake.p.position
+	to_bank('mid_latitude_catfish', 58.0, 5)
+	check(f.phase == 'land' and lake.w.height(f.bank_at.x, f.bank_at.z) < 0.0, 'it lies in water')
+	f._mood = 60.0
+	f.kicking = false
+	lake.p.position = stood + lake.p.basis.x * 1.0
+	for i in 120: f.tick(DT, lake.p, lake.gear.tip.global_position, lake.w)
+	check(lake.w.height(f.bank_at.x, f.bank_at.z) < 0.0, 'led along the edge it is still in water: %s' % f.bank_at)
+	# Far inland there is none to take it from.
+	var way: Vector3 = f.bank_away
+	lake.p.position = Vector3(0, 1, 75)
+	for i in 4: f.tick(DT, lake.p, lake.gear.tip.global_position, lake.w)
+	f.use_net()
+	f.pull(true, lake.p, lake.w)
+	for i in 90: f.tick(DT, lake.p, lake.gear.tip.global_position, lake.w)
+	f.pull(false, lake.p, lake.w)
+	check(not f.in_reach and f.phase == 'land' and f.netted < 0.0 and f.raised < .1, 'no net and no lift over dry land')
+	lake.p.position = stood
+	f.cancel()
+
+
 func finish_retrieve(dt := 0.05, limit := 400) -> void:
 	for _i in limit:
 		if f.phase != 'retrieve': break
@@ -327,6 +388,9 @@ func run() -> void:
 	prep_bite(FloatBite.LIFT, 0.0)
 	check(not f.learning() and is_equal_approx(f.strike_window().y, 3.3 * f.GRACE),
 		'after the first fish the hold is one grace longer: %s %s %s' % [str(f.strike_window()), str(added), str(f.catch_log.species())])
+
+	laid_checks()
+	bank_checks()
 
 	# Landing: a light fish comes up in the hand, a heavy one needs the net.
 	f.cancel()

@@ -203,7 +203,9 @@ static func is_preset_item(id: String) -> bool:
 	return PRESET_VALUES.high.has(id)
 
 
-func set_option(id: String, value: Variant) -> bool:
+## keep: write it down at once. A screen mode is only tried until the player
+## says it can be seen; a game closed before that starts as it was.
+func set_option(id: String, value: Variant, keep := true) -> bool:
 	match id:
 		'preset':
 			if value == 'custom':
@@ -272,7 +274,7 @@ func set_option(id: String, value: Variant) -> bool:
 			brightness = float(value)
 		_: return false
 	if is_preset_item(id): preset = 'custom'
-	store()
+	if keep: store()
 	return true
 
 
@@ -307,9 +309,9 @@ static func _snap_fsr2(value: int) -> int:
 	return best
 
 
-func reset_defaults() -> void:
+func reset_defaults(keep := true) -> void:
 	_reset()
-	store()
+	if keep: store()
 
 
 # --- Applying to the screen ------------------------------------------------------
