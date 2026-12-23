@@ -347,7 +347,7 @@ Poly Haven CC0 모델을 원거리까지 입체로 쓰도록 가공한 것이다
 | fuji/ridges/kawaguchi_relief.png | 61701 | 25282a055551fcc1dd10e6471a7e4d69cc5528ffd3ace1bfe260e770540dbc7d |
 | fuji/ridges/stand_microrelief.webp | 310182 | f87f0eb28138d825f747347cb6bbb45211b3946472588e3396f2074eda9c007e |
 | fuji/trees/kuromatsu.glb | 7391960 | 01f9f26751f5dfeaad22a6d667cb9ecb34e4d4964984ed29b8c830b49effee14 |
-| fuji/trees/momiji.glb | 7631580 | 9c2a5945b8b4d6e58697fb34d5d34c46a47f33f6117c6c68d7c9a4b54164514d |
+| fuji/trees/momiji.glb | 7631580 | 4a8129c12a3c593ee40a742e703b4de80dc10787aebf1d115f4da9b24ce56c0d |
 | fuji/trees/tissue_diff.webp | 91958 | a1bd0ab78be05d8de6f12eed0ce1051bfb9ad0506f4fe8a1e48a6e27bef00c8f |
 | fuji/trees/tissue_nra.webp | 258330 | 3eace3ff1954fce8cc1910348f052e2d25b0b0921b61a4a911aaafac585e15e1 |
 

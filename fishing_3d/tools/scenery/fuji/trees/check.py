@@ -5,6 +5,7 @@ CPU silhouettes are an engineering check, not a play-camera photo or RTX review.
 import argparse,base64,json,struct,math,hashlib,zlib
 from pathlib import Path
 import numpy as np
+from shell_audit import inspect as audit_solid_shells
 from PIL import Image,ImageDraw,ImageFilter
 root=Path(__file__).resolve().parents[4]; assets=root/'assets/photoreal/fuji/trees'
 
@@ -75,7 +76,7 @@ def projected(surfs,az,size,wood=True,illustrate=False):
     return im
 
 def check(path,out):
-    g,units=decode(path,units=True);result={'sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'individual_foliage_world_bounds':units,'levels':[],'coverage':[]};diag=None
+    g,units=decode(path,units=True);result={'sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'individual_foliage_world_bounds':units,'oriented_shells_and_skin_intersections':audit_solid_shells(path),'levels':[],'coverage':[]};diag=None
     if out:diag=Image.new('RGB',(4*310,2*310),(239,239,233))
     for i,ll in enumerate(g):
         t=[topo(*surface[:3]) for surface in ll];allp=np.vstack([s[0] for s in ll]);result['levels'].append({'surfaces':t,'aabb':np.round([allp.min(axis=0),allp.max(axis=0)],3).tolist()});assert all(not s['degenerate'] and not s['unpaired_edges'] and not s['nonmanifold_edges'] and not s['edge_winding_errors'] and s['opposing_normal_fraction']<.002 for s in t),result['levels'][-1]

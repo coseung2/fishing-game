@@ -92,7 +92,7 @@ def skeleton(kind):
     return p
 
 class Surface:
-    def __init__(self): self.p=[]; self.n=[]; self.uv=[]; self.c=[]; self.f=[]; self.members=[]; self.anchors={}
+    def __init__(self): self.p=[]; self.n=[]; self.uv=[]; self.c=[]; self.f=[]; self.members=[]; self.anchors={}; self.coverage_samples={}
     def vertex(self,p,n,tex,col):
         idx=len(self.p); self.p.append(p); self.n.append(n); self.uv.append(tex); self.c.append(col); return idx
     def face(self,a,b,c): self.f.append((a,b,c))
@@ -200,14 +200,27 @@ def far_maple(s,origin,d,right,L,pig,key):
     # Two different triangulations close this folded five-point leaf with six
     # faces. Mirroring selected blades avoids a repeated ridge of left lobes.
     d=norm(d);r=norm(right-d*np.dot(right,d));u=norm(np.cross(r,d));side=1. if key%2 else -1.
-    coords=[(0,-.24,.022),(-.84,.29,.039),(-.35,.32,-.024),(.05,1.055,-.042),(.83,.25,.013)]
+    # Nonplanar pentagon with grounded concave notch. The upper fan's two
+    # diagonals start at A (raised petiole); the lower fan's two start at E
+    # (lowered shoulder). B/C/D lie on the same tilted reference plane.
+    # Therefore every interior crossing of these projected diagonals has
+    # strictly positive top-minus-bottom clearance; they meet ONLY at the
+    # outline. Swapping an index could never cure intersecting skins.
+    coords=[(x,y,.013*x-.038*y+offset) for x,y,offset in
+            [(0,-.24,.108),(-.84,.29,0.),(-.35,.32,0.),(.05,1.055,0.),(.83,.25,-.093)]]
     pp=[origin+(r*x*side+d*y+u*z)*L for x,y,z in coords]
+    # Hold the approved occupied-cell selection fixed while correcting only
+    # the folded skins. These are points for prioritising coverage, not faces.
+    stable=[origin+(r*x*side+d*y+u*z)*L for (x,y,_),z in zip(coords,(.022,.039,-.024,-.042,.013))]
+    flat_samples=[];start=len(s.p)
     for j,tr in enumerate([(0,2,1),(0,3,2),(0,4,3),(4,0,1),(4,1,2),(4,2,3)]):
         ids=list(tr) if side>0 else [tr[0],tr[2],tr[1]]
+        flat_samples.extend(stable[k] for k in ids)
         a,b,c=[pp[k] for k in ids];no=norm(np.cross(b-a,c-a));out=[]
         for k in ids:
             x,y,z=coords[k];out.append(s.vertex(pp[k],no,(.25+x*side*.22,.89-y*.72),pig*(1. if j<3 else .89)*(.92+.09*(1+y))))
         s.face(*out)
+    s.coverage_samples[start]=np.array(flat_samples)
 
 def maple_bud(s,b,level):
     # Sampling is nested by anatomical node; never average pigments/positions
@@ -282,7 +295,7 @@ def select_members(s,limit,kind,lv,allowed):
     if len(s.members)<=limit:return s
     starts=np.cumsum([0]+[v[1] for v in s.members[:-1]]);faces=np.cumsum([0]+[v[2] for v in s.members[:-1]])
     vertices=np.asarray(s.p)
-    cloud=[vertices[int(q):int(q)+row[1]] for q,row in zip(starts,s.members)]
+    cloud=[s.coverage_samples.get(int(q),vertices[int(q):int(q)+row[1]]) for q,row in zip(starts,s.members)]
     # Extreme surface samples per unit see the *actual* tapered 3D shape.
     directions=np.array([[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]],float)
     pts=np.stack([np.vstack((p.mean(axis=0),p[np.argmax(p@directions.T,axis=0)])) for p in cloud])
@@ -301,6 +314,7 @@ def select_members(s,limit,kind,lv,allowed):
     freq=np.array([(.96+.13*randkey(row[0]))*(2.05 if kind=='kuromatsu' and (row[0]%64)//2 in (1,2,6,8) else 1.) for row in s.members])
     # Trim thin internal units preferentially, not only isolated end points.
     # Face area is a per-leaf metric; a polygon may never join adjacent leaves.
+    vertices=np.concatenate(cloud,axis=0) # stable coverage metric, not output geometry
     triangles=np.asarray(s.f); surface=np.array([np.sum(np.linalg.norm(np.cross(vertices[triangles[q:q+nf,1]]-vertices[triangles[q:q+nf,0]],vertices[triangles[q:q+nf,2]]-vertices[triangles[q:q+nf,0]]),axis=1)) for q,(_,_,nf) in zip(faces,s.members)])
     freq*=np.clip((surface/np.median(surface))**(.70 if kind=='momiji' else .92),.40,3.3)
     # Parallel greedy: select small blocks, only score once before updating.
