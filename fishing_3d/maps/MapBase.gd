@@ -1328,12 +1328,12 @@ func flock(center:Vector3,radius:float,count:int,size:=1.0,color:=Color('ececea'
 	var mm=MultiMesh.new()
 	mm.transform_format=MultiMesh.TRANSFORM_3D
 	mm.use_custom_data=true
-	mm.mesh=st.commit()
+	mm.mesh=preload('res://maps/photoreal/Bird.gd').mesh() if scanned else st.commit()
 	mm.instance_count=count
 	unseen(mm)
 	var node=MultiMeshInstance3D.new()
 	node.multimesh=mm
-	node.material_override=shaded('res://maps/Gull.gdshader',{'color':color,'tips':tips,'beat_rate':beat_rate})
+	node.material_override=shaded('res://maps/Gull.gdshader',{'color':color,'tips':tips,'beat_rate':beat_rate,'modelled':1.0 if scanned else 0.0})
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.custom_aabb=AABB(Vector3(-radius*2,-10,-radius*2),Vector3(radius*4,40,radius*4))
 	node.position=center

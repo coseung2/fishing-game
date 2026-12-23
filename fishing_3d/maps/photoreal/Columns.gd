@@ -200,6 +200,14 @@ static func island(world: Node3D, at: Vector3, radius: float, high: float, seed_
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	m.vertex_color_is_srgb = true
+	if sheer < 1.0: # Wooded: the crowns' light and dark, from above.
+		m.albedo_texture = load('res://assets/photoreal/forest_leaves_03_diff.webp')
+		m.albedo_color = Color(2.6, 2.9, 2.3)
+		m.normal_enabled = true
+		m.normal_texture = load('res://assets/photoreal/mossy_rock_nor.webp')
+		m.normal_scale = 1.6
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3.ONE * .035
 	m.roughness = 1.0
 	m.metallic_specular = .1
 	o.material_override = m

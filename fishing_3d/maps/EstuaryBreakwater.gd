@@ -35,7 +35,8 @@ func height(x,z):
 	var river=absf(x-54.0)-5.5-1.5*sin(z*.05)
 	if d<0:
 		var depth=.35+minf(-d,40)*.16+noise.get_noise_2d(x*.3,z*.3)*.3
-		if x>3 and x<EAST_X-2 and z>-32: depth=minf(depth,3.4)
+		# Dredged to 3.4 m in the basin, falling away over the bar outside it.
+		if x>3 and x<EAST_X-2: depth=lerpf(depth,minf(depth,3.4),smoothstep(-52.0,-24.0,z))
 		return -depth
 	if river<0:
 		return -(.25+minf(-river,4)*.3)
@@ -378,7 +379,7 @@ func lighthouse(at:Vector3,body:Color):
 	if scanned:
 		solid(at+Vector3(0,.6,0),Vector3(3.6,1.2,3.6))
 		solid(at+Vector3(0,5,0),Vector3(2.2,8,2.2))
-		_beacons.append(Harbour.light(self,at,8.4,paint(body.to_html(false),.55),paint('f2efe8',.5),Harbour.sea_concrete(Color('6a6862'),.4),paint('6d7378',.5,.6),glow('ffb39a' if body.r>body.g*2.0 else 'b6ffd2',2.6)))
+		_beacons.append(Harbour.light(self,at,8.4,Harbour.wall(Color('8e1509') if body.r>body.g*2.0 else Color('b9b7b1'),.42),Harbour.wall(Color('b9b7b1'),.36),Harbour.sea_concrete(Color('6a6862'),.4),paint('6d7378',.5,.6),glow('ffb39a' if body.r>body.g*2.0 else 'b6ffd2',2.6)))
 		return
 	var paint_body=paint(body.to_html(false),.55)
 	var white=paint('f2efe8',.5)
@@ -481,12 +482,16 @@ func quay():
 	for x in [6.0,13.0,20.0,27.0,34.0]:
 		var bollard=lathe([Vector2(.2,0),Vector2(.18,.4),Vector2(.26,.47),Vector2(.26,.55),Vector2(0,.57)],14,paint('2d2f31',.5,.4))
 		draw_mesh(self,bollard,Vector3(x,1.2,ROOT_Z+.9),null)
-	for i in 9:
+	for i in (0 if scanned else 9):
 		scenery(['plastic_crate_01','wooden_crate_01','old_tyre','metal_jerrycan'][i%4],Vector3(5+i*3.7,1.2,ROOT_Z+2.4+_build_randf()*1.5),_build_randf_range(.5,.9),_build_randf()*TAU,90)
 	if scanned:
 		_hall()
 		for x in [3.0,15.0,30.0]: scenery('street_lamp_01',Vector3(x,1.2,ROOT_Z+7.6),5.2,PI,140)
-		scenery('modular_electricity_poles',Vector3(36,1.2,ROOT_Z+10),8.5,0,160)
+		for i in 4: Harbour.quay_things(self,Vector3([7.0,12.4,24.6,32.8][i],1.30,ROOT_Z+2.6+.5*(i%2)),610+i)
+		var lines:=Mesher.surface()
+		for i in 5:
+			for side in [-1.0,1.0]: Harbour.rope(lines,Vector3(8+i*6.6+side*3.4,1.0,ROOT_Z-2.2),Vector3([6.0,13.0,20.0,27.0,34.0][i]+side*.1,1.62,ROOT_Z+.9),.16,.016)
+		Timber.put(self,lines,paint('8d8258',.95),Transform3D.IDENTITY,90.0)
 		return
 	var shed_roof=surface('corrugated_iron_02',.5,Color('4c79a8'))
 	if scanned: shed_roof=surface('corrugated_iron_02',.5,Color('84b0e0'))
@@ -526,7 +531,23 @@ func _hall()->void:
 	for k in 6: Timber.piece(tools.steel,Transform3D(Basis(),Vector3(28.4+k*1.0,y+1.7,z-2.6+5.2*(k%2))),Vector3(.09,3.4,.09),.01)
 	Timber.piece(tools.roof,Transform3D(Basis(Vector3.RIGHT,.07),Vector3(31.0,y+3.5,z)),Vector3(6.6,.06,7.4),.01)
 	for k in 21: Timber.piece(tools.roof,Transform3D(Basis(Vector3.RIGHT,.07),Vector3(27.8+k*.32,y+3.55,z)),Vector3(.05,.04,7.4),.012)
-	_house_put(tools,paint('dfe6e8',.85),surface('corrugated_iron_02',.6,Color('7fa9d8')))
+	Timber.piece(tools.trim,Transform3D(Basis(),Vector3(17.4,y+6.25,z-3.70)),Vector3(9.2,.86,.12),.02)
+	_sign('솔바람항 수산물 위판장',Vector3(17.4,y+6.25,z-3.772),.62,Color('06122e'))
+	_house_put(tools,Harbour.wall(Color('86898a')),surface('corrugated_iron_02',.6,Color('7fa9d8')))
+
+func _sign(text:String,at:Vector3,high:float,ink:Color)->void:
+	var l:=Label3D.new()
+	l.text=text
+	l.font=preload('res://Gowun.ttf')
+	l.font_size=96
+	l.pixel_size=high/96.0
+	l.modulate=ink
+	l.outline_size=0
+	l.shaded=true
+	l.double_sided=false
+	l.rotation.y=PI
+	l.position=at
+	add_child(l)
 
 func _house_tools()->Dictionary:
 	var out:={}
@@ -561,8 +582,16 @@ func _village_scan()->void:
 			solid(at+Vector3(0,storeys*1.5,0),Vector3(w,storeys*3.0+1.0,d))
 			x+=w+rng.randf_range(1.2,3.4)
 			n+=1
-	for i in 5: _house_put(sets[i],paint(walls[i],.85),surface('corrugated_iron_02',.6,Color(roofs[i%4])))
-	for i in 6: scenery('modular_electricity_poles',Vector3(-6+i*9,height(-6+i*9,44.5),44.5),8.5,0,150)
+	for i in 5: _house_put(sets[i],Harbour.wall(Color(walls[i]).darkened(.36)),surface('corrugated_iron_02',.6,Color(roofs[i%4])))
+	var posts:=Mesher.surface()
+	var wires:=Mesher.surface()
+	for i in 6:
+		var at:=Vector3(-6+i*9,height(-6+i*9,45.6),45.6)
+		var to:=Vector3(-6+(i+1)*9,height(-6+(i+1)*9,45.6),45.6) if i<5 else Vector3.INF
+		Harbour.pole(self,posts,wires,at,PI*.5,8.6,to,i)
+		solid(at+Vector3(0,2,0),Vector3(.35,4,.35))
+	Timber.put(self,posts,Harbour.wall(Color('5d5b56'),.6))
+	Timber.put(self,wires,paint('2d2f31',.5,.4))
 
 func village():
 	if scanned:
@@ -671,7 +700,7 @@ func _woods()->void:
 		var tall:=rng.randf_range(7.5,12.5)
 		var lean:=Basis(Vector3(rng.randf_range(.4,1.0),0,rng.randf_range(-.4,.4)).normalized(),rng.randf_range(.02,.16))
 		poses['pine_a' if rng.randf()<.55 else 'pine_b'].append(Transform3D(lean*Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(tall*1.2,tall,tall*1.2)),Vector3(x,drawn_height(x,z)-.25,z)))
-	for i in 620:
+	for i in 900:
 		var x:=rng.randf_range(-20.0,146.0)
 		var z:=rng.randf_range(78.0,146.0)
 		if absf(x-STREAM_X)<10.0 and z<118.0: continue
@@ -685,7 +714,7 @@ func _woods()->void:
 		var tall:=rng.randf_range(5.5,10.0)
 		poses['pine_a' if i%2 else 'pine_b'].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(tall*1.25,tall,tall*1.25)),Vector3(x,drawn_height(x,z)-.3,z)))
 	# Azalea, oak scrub and saplings under and between them.
-	for i in 2400:
+	for i in 4600:
 		var x:=rng.randf_range(-120.0,140.0)
 		var z:=rng.randf_range(48.0,140.0)
 		if x>-10.0 and x<62.0 and z<76.0: continue
@@ -693,6 +722,14 @@ func _woods()->void:
 		var tall:=rng.randf_range(.9,2.9)
 		poses['broad_a' if i%2 else 'broad_b'].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(tall*1.7,tall,tall*1.7)),Vector3(x,drawn_height(x,z)-.12*tall,z)))
 	load('res://maps/photoreal/ScanTrees.gd').plant(self,poses)
+	# The tide's line on the sand: shingle, weed-dark pebbles, a few sticks.
+	var pebbles:=[[],[]]
+	for i in 2600:
+		var x:=rng.randf_range(-70.0,-4.5)
+		var d:=2.2+rng.randfn(0.0,.55)+.7*sin(x*.23) if i%3 else rng.randf_range(.4,9.0)
+		var size:=.03+.13*pow(rng.randf(),3.0)
+		pebbles[i%2].append(Transform3D(Basis(Vector3(rng.randf()-.5,rng.randf(),rng.randf()-.5).normalized(),rng.randf()*TAU).scaled(Vector3(size*1.3,size*.7,size)),Vector3(x,drawn_height(x,zs(x)+d)+size*.1,zs(x)+d)))
+	for k in 2: batch(RockKit.rock(730+k,.3,.2,1),pebbles[k],Harbour.wall(Color('3a3733') if k else Color('6f675a'),.2)).visibility_range_end=45.0
 
 ## Roll the original grass transforms in beach() so other construction
 ## (rocks, boats, wildlife) retains exactly the same random sequence.

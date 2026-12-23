@@ -20,6 +20,96 @@ static func sea_concrete(tint: Color, scale := .42) -> ShaderMaterial:
 	return m
 
 
+## A rendered or painted wall in the sea wind: its colour, with rain runs and
+## rust down it (the same shader as the concrete's).
+static func wall(tint: Color, dirt := .62) -> ShaderMaterial:
+	var m := RockKit.stone_material(tint, -60.0, .0, .0, 'concrete_wall_007', .5)
+	m.set_shader_parameter('mirror_level', 0.0)
+	m.set_shader_parameter('barnacles', 0.0)
+	m.set_shader_parameter('stain', dirt)
+	return m
+
+
+## A concrete utility pole with its crossarms, insulators, a transformer on
+## some, and the wires to the next one (`to`, or Vector3.INF for none).
+static func pole(world: Node3D, tool: SurfaceTool, wires: SurfaceTool, at: Vector3, yaw: float, tall: float, to: Vector3, seed_value: int) -> void:
+	var turn := Basis(Vector3.UP, yaw)
+	Timber.pole(tool, PackedVector3Array([at - Vector3.UP * .4, at + Vector3.UP * tall]), .17, .105, seed_value, 14, .0)
+	for y: float in [tall - .35, tall - 1.15]:
+		Timber.piece(tool, Transform3D(turn, at + Vector3.UP * y), Vector3(1.7, .09, .09), .012)
+		for x: float in [-.75, -.28, .75]: Timber.pole(tool, PackedVector3Array([at + turn * Vector3(x, 0, 0) + Vector3.UP * (y + .03), at + turn * Vector3(x, 0, 0) + Vector3.UP * (y + .22)]), .045, .028, 2, 8, .0)
+	if seed_value % 3 == 0: Timber.pole(tool, PackedVector3Array([at + turn * Vector3(.34, 0, .14) + Vector3.UP * (tall - 2.7), at + turn * Vector3(.34, 0, .14) + Vector3.UP * (tall - 1.75)]), .24, .24, 4, 14, .0)
+	if not to.is_finite(): return
+	for y: float in [tall - .13, tall - .93]:
+		for x: float in [-.75, -.28, .75]:
+			var from := at + turn * Vector3(x, 0, 0) + Vector3.UP * y
+			var end := to + turn * Vector3(x, 0, 0) + Vector3.UP * y
+			rope(wires, from, end, .35, .009)
+
+
+## A line hanging between two points, `slack` metres low at its middle.
+static func rope(tool: SurfaceTool, from: Vector3, to: Vector3, slack: float, thick: float) -> void:
+	var path := PackedVector3Array()
+	for k in 13:
+		var t := k / 12.0
+		path.append(from.lerp(to, t) - Vector3.UP * slack * 4.0 * t * (1.0 - t))
+	Timber.pole(tool, path, thick, thick, 3, 5, .0)
+
+
+## What stands about on a working quay: stacked fish boxes, folded nets with
+## their floats, coils of rope, a hand cart of ice boxes. In heaps, not in rows.
+static func quay_things(world, at: Vector3, seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var by := {}
+	var colours := ['3d78a8', 'b9bcb8', 'c9a637', '2f7f6a']
+	for heap in rng.randi_range(2, 4):
+		var spot := at + Vector3(rng.randf_range(-1.7, 1.7), 0, rng.randf_range(-.8, .8))
+		var colour: String = colours[rng.randi() % 4]
+		if not by.has(colour): by[colour] = Mesher.surface()
+		var turn := rng.randf_range(-.3, .3)
+		for k in rng.randi_range(2, 7):
+			var lie := Transform3D(Basis(Vector3.UP, turn + rng.randfn(0.0, .05)), spot + Vector3(rng.randfn(0.0, .015), .02 + k * .175, rng.randfn(0.0, .015)))
+			# An open tray: floor, four sides with a rolled rim.
+			Timber.piece(by[colour], lie * Transform3D(Basis(), Vector3(0, .012, 0)), Vector3(.60, .024, .40), .005)
+			for s: float in [-1.0, 1.0]:
+				Timber.piece(by[colour], lie * Transform3D(Basis(), Vector3(0, .085, s * .195)), Vector3(.62, .17, .018), .006)
+				Timber.piece(by[colour], lie * Transform3D(Basis(), Vector3(s * .30, .085, 0)), Vector3(.018, .17, .40), .006)
+				Timber.piece(by[colour], lie * Transform3D(Basis(), Vector3(0, .165, s * .205)), Vector3(.64, .018, .03), .006)
+	for colour: String in by: Timber.put(world, by[colour], world.paint(colour, .55), Transform3D.IDENTITY, 80.0)
+	var net := MeshInstance3D.new()
+	net.mesh = Timber.outcrop(Vector3(rng.randf_range(1.3, 2.1), rng.randf_range(.45, .75), rng.randf_range(.9, 1.3)), seed_value + 3, .5)
+	net.material_override = _net(Color('3f8f78') if seed_value % 2 else Color('56708f'))
+	net.position = at + Vector3(rng.randf_range(1.6, 2.6), -.06, rng.randf_range(-.4, .6))
+	net.visibility_range_end = 90.0
+	world.add_child(net)
+	var floats := Mesher.surface()
+	for k in 14:
+		var way := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(.2, .75)
+		var p := net.position + Vector3(way.x, .30 + .22 * (1.0 - way.length()), way.y * .6)
+		Timber.pole(floats, PackedVector3Array([p, p + Vector3(rng.randf() - .5, .1, rng.randf() - .5).normalized() * .16]), .055, .05, k, 8, .0)
+	Timber.put(world, floats, world.paint('c78a1b', .6), Transform3D.IDENTITY, 60.0)
+	var coil := Mesher.surface()
+	var middle := at + Vector3(-2.2, .03, rng.randf_range(-.3, .5))
+	var ring := PackedVector3Array()
+	for k in 150: ring.append(middle + Vector3(cos(k * .32) * (.34 - k * .0006), k * .0016, sin(k * .32) * (.34 - k * .0006)))
+	Timber.pole(coil, ring, .018, .018, 9, 6, .0)
+	Timber.put(world, coil, world.paint('8d8258', .95), Transform3D.IDENTITY, 60.0)
+
+
+static func _net(tint: Color) -> StandardMaterial3D:
+	var net := StandardMaterial3D.new()
+	net.albedo_texture = load('res://assets/photoreal/forest_leaves_03_diff.webp')
+	net.albedo_color = tint * 1.5
+	net.normal_enabled = true
+	net.normal_texture = load('res://assets/photoreal/forest_leaves_03_nor.webp')
+	net.uv1_triplanar = true
+	net.uv1_scale = Vector3.ONE * 1.6
+	net.roughness = .95
+	net.metallic_specular = .1
+	return net
+
+
 ## A four-legged armour unit two metres and more across: round tapered legs run
 ## together at the middle, their ends chamfered as the mould leaves them.
 static func tetrapod(seed_value: int) -> ArrayMesh:
@@ -28,7 +118,7 @@ static func tetrapod(seed_value: int) -> ArrayMesh:
 	var noise := FastNoiseLite.new()
 	noise.seed = seed_value
 	noise.frequency = 1.6
-	const SIDES := 20
+	const SIDES := 28
 	for leg: Vector3 in [Vector3(0, 1, 0), Vector3(.943, -.333, 0), Vector3(-.471, -.333, .816), Vector3(-.471, -.333, -.816)]:
 		var turn := Basis(Quaternion(Vector3.UP, leg.normalized()))
 		var rings := []
@@ -118,7 +208,7 @@ static func tyres(world: Node3D, poses: Array, rope: Material) -> void:
 		var hang := Transform3D(t.basis * Basis(Vector3.FORWARD, rng.randf_range(-.12, .12)), t.origin - Vector3.UP * drop + t.basis.z * .13)
 		rings.append(hang)
 		for side: float in [-.10, .10]:
-			Timber.pole(tool, PackedVector3Array([t.origin + t.basis.x * side * 1.4 - t.basis.z * .25 + Vector3.UP * .03, t.origin + t.basis.x * side + t.basis.z * .05, hang.origin + t.basis.x * side + t.basis.y * .27]), .013, .013, 7, 6, .15)
+			Timber.pole(tool, PackedVector3Array([t.origin + t.basis.x * side * 1.1 - t.basis.z * .05 + Vector3.UP * .02, t.origin + t.basis.x * side + t.basis.z * .05, hang.origin + t.basis.x * side + t.basis.y * .27]), .013, .013, 7, 6, .15)
 	var tyre := _tyre()
 	var rubber := StandardMaterial3D.new()
 	rubber.albedo_color = Color('26262a')
@@ -373,18 +463,15 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 	var heap := MeshInstance3D.new()
 	heap.mesh = Timber.outcrop(Vector3(1.0, .5, .8), seed_value + 5, .4)
 	heap.position = Vector3(-beam * .12, .44, long * .40)
-	var net := StandardMaterial3D.new()
-	net.albedo_texture = load('res://assets/photoreal/forest_leaves_03_diff.webp')
-	net.albedo_color = Color('3f8f78') if rng.randf() < .5 else Color('5f6f8f')
-	net.normal_enabled = true
-	net.normal_texture = load('res://assets/photoreal/forest_leaves_03_nor.webp')
-	net.uv1_triplanar = true
-	net.uv1_scale = Vector3.ONE * 1.6
-	net.roughness = .95
-	net.metallic_specular = .1
+	var net := _net(Color('3f8f78') if rng.randf() < .5 else Color('5f6f8f'))
 	heap.material_override = net
 	root.add_child(heap)
-	world.flag(Vector3(0, 5.1, house_z + .8), 0.0, Vector2(.9, .6), Color('d8262c'), Color('f2d23a'), 4.0).reparent(root, false)
+	world.flag(Vector3(0, 5.1, house_z + .8), 0.0, Vector2(.75, .5), [Color('1f5bb5'), Color('d9d6cc'), Color('b23a2e'), Color('2f8a6e')][seed_value % 4], Color('f4f2ec'), [0.0, 0.0, 1.0][seed_value % 3]).reparent(root, false)
+	# A black work buoy or two hung over the side, and rust from the scuppers is in the paint.
+	for s: float in [-1.0, 1.0]:
+		for z: float in [-.12, .22]:
+			var bob: ArrayMesh = world.lathe([Vector2(0, -.24), Vector2(.13, -.18), Vector2(.17, 0), Vector2(.13, .18), Vector2(.04, .25), Vector2(.03, .32), Vector2(0, .32)], 14, null)
+			world.draw_mesh(root, bob, Vector3(s * beam * .57, .42, z * long), world.paint('c78a1b', .6) if rng.randf() < .6 else world.paint('2d2f31', .5, .4))
 	return root
 
 

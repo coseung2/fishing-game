@@ -107,6 +107,9 @@ void fragment(){
 		col=mix(col,col*vec3(1.05,.70,.45),stain*.55*rusty);
 		// The grain of the sand in it.
 		col*=.90+.20*h(floor(wp*260.));
+		// Weed and slime from under the swell to a ragged line above it.
+		float slime=1.-smoothstep(-.05,.34,wp.y-.34*fbm(vec3(wp.x*1.6,2.,wp.z*1.6))-.12*fbm(wp*6.));
+		col=mix(col,vec3(.030,.042,.018)*(.6+.9*fbm(wp*5.)),stain*slime*.92*step(-40.,wet_line));
 	}
 	// Fresh basalt is all but black and its dust is grey: more contrast, less brown.
 	col*=mix(1.,.42+.50*COLOR.r,drums);
