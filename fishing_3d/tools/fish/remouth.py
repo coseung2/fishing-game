@@ -71,4 +71,4 @@ def move(name, mouth, shut=None, outline=None):
 
 
 if __name__ == "__main__":
-    move(sys.argv[1], *map(json.loads, sys.argv[2:4]))
+    move(sys.argv[1], *map(json.loads, sys.argv[2:5]))
