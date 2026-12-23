@@ -23,6 +23,8 @@ uniform float silt_top = 0.9;
 uniform float silt = 0.0;
 uniform float weed_top = 0.0;
 uniform float rust = 0.0;
+// Old boards: split along the grain, grey, green where they stay damp.
+uniform float worn = 0.0;
 // Cast in lifts and panels: joints this far apart (0 none).
 uniform float panels = 0.0;
 // A painted band between two heights of the thing's own (a boat's sheer).
@@ -70,6 +72,13 @@ void fragment() {
 	}
 	float grey = dot(c, vec3(0.3, 0.59, 0.11));
 	vec3 col = mix(c * tint, tint * (0.72 + 0.6 * grey), painted);
+	if (worn > 0.0) {
+		float split = smoothstep(0.80, 0.90, noise(vec2(UV.x * 1.7 + odd * 40.0, UV.y * 95.0 + odd * 9.0)));
+		float grey_gone = noise(wp.xz * 1.3 + odd * 5.0) * 0.6 + noise(vec2(UV.x * 1.5, UV.y * 40.0) + odd * 21.0) * 0.4;
+		col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))) * vec3(0.98, 1.0, 1.02), 0.75 * worn);
+		col *= mix(1.0, (0.50 + 0.85 * grey_gone) * (1.0 - 0.75 * split) * (0.66 + 0.62 * fract(odd * 13.7)), worn);
+		col = mix(col, vec3(0.080, 0.084, 0.058), worn * 0.28 * smoothstep(0.58, 0.80, noise(wp.xz * 2.1 + 30.0)));
+	}
 	if (band.y > band.x) col = mix(col, band_colour * (0.75 + 0.5 * grey), smoothstep(band.x - 0.004, band.x + 0.004, own.y) * (1.0 - smoothstep(band.y - 0.004, band.y + 0.004, own.y)));
 	col *= 0.86 + 0.28 * odd;
 	float face = 1.0 - abs(normalize(wn).y);
@@ -91,8 +100,10 @@ void fragment() {
 	run = smoothstep(0.30, 0.62, run) * face;
 	col *= 1.0 - 0.35 * run;
 	float bite = noise(own.xy * 5.0 + own.z * 4.0 + shift) * 0.45 + noise(own.zy * 21.0 + own.x * 17.0) * 0.33 + noise(own.xy * 71.0 + own.z * 53.0) * 0.22;
-	float rusted = rust * smoothstep(0.62 - 0.32 * rust, 0.80 - 0.25 * rust, bite + 0.25 * run);
-	col = mix(col, mix(vec3(0.032, 0.020, 0.016), vec3(0.105, 0.053, 0.031), noise(own.xy * 37.0 + own.zz * 29.0)), rusted);
+	// Eaten in some places and hardly touched in others, worst low down.
+	float eaten = noise(wp.xz * 0.63 + vec2(wp.y * 0.41, 4.0)) * 0.6 + noise(vec2(across.x * 1.7 + 9.0, across.y * 0.9)) * 0.4;
+	float rusted = rust * smoothstep(0.62 - 0.32 * rust, 0.80 - 0.25 * rust, bite + 0.25 * run + (eaten - 0.52) * 0.85);
+	col = mix(col, mix(vec3(0.030, 0.020, 0.017), vec3(0.082, 0.045, 0.029), noise(own.xy * 13.0 + own.zz * 9.0)) * (0.45 + 1.7 * grey), rusted);
 	r = mix(r, 0.95, rusted);
 	float shine_here = mix(shine, 0.1, rusted);
 	// The tide's band.
@@ -126,7 +137,11 @@ void fragment() {
 		vec3 u = normalize(cross(up, wn));
 		vec3 v = cross(wn, u);
 		vec3 bent = normalize(wn + u * t.x + v * t.y);
-		NORMAL = normalize((VIEW_MATRIX * vec4(FRONT_FACING ? bent : -bent, 0.0)).xyz);
+		// Out toward the eye, whichever way the mesh is wound.
+		vec3 flat_n = cross(dFdx(VERTEX), dFdy(VERTEX));
+		flat_n *= sign(dot(flat_n, VIEW));
+		vec3 seen = (VIEW_MATRIX * vec4(wn, 0.0)).xyz;
+		NORMAL = normalize((VIEW_MATRIX * vec4(bent, 0.0)).xyz) * (dot(flat_n, seen) < 0.0 ? -1.0 : 1.0);
 		NORMAL_MAP_DEPTH = 0.0;
 	}
 }

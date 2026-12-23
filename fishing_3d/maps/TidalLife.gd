@@ -279,18 +279,18 @@ static func _wings(st: SurfaceTool, kind: String) -> void:
 	var arm := _lin({'dunlin': '6d675c', 'curlew': '806a4d', 'egret': 'dddcd6'}[kind])
 	var hand := _lin({'dunlin': '3c3833', 'curlew': '3d3226', 'egret': 'dddcd6'}[kind])
 	var bar := _lin({'dunlin': 'd8d4ca', 'curlew': 'a08a68', 'egret': 'd2d2cc'}[kind])
-	const N := 9
-	const C := 4
+	const N := 14
+	const C := 6
 	for side: float in [-1.0, 1.0]:
 		var grid := []
 		for i in N + 1:
 			var u := i / float(N)
-			var chord := span * (.40 * (1.0 - pow(u, 2.2)) + .02)
+			var chord: float = span * ({'dunlin': .32, 'curlew': .29, 'egret': .31}[kind] * (1.0 - pow(u, 2.6)) + .02)
 			var lead := span * (-.16 - .10 * sin(minf(u / .42, 1.0) * PI * .5) + .34 * pow(maxf(u - .36, 0.0) / .64, 1.5))
 			var row := []
 			for k in C + 1:
 				var v := k / float(C)
-				var p := Vector3(side * (u * span + .012), body + .022 * sin(v * PI) * (1.0 - u) * span * 2.0, lead + v * chord)
+				var p := Vector3(side * (u * span + .012), body + .055 * sin(pow(v, .6) * PI) * (1.0 - u) * span * 2.0, lead + v * chord * (1.0 - (.16 * absf(sin(u * 34.0)) * smoothstep(.45, .7, u) if k == C else 0.0)))
 				var c := arm.lerp(hand, smoothstep(.45, .85, u)) if v < .74 else bar.lerp(hand, smoothstep(.45, .9, u))
 				row.append([p, c])
 			grid.append(row)
@@ -298,9 +298,12 @@ static func _wings(st: SurfaceTool, kind: String) -> void:
 			for k in C:
 				for q: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
 					var v: Array = grid[i + q.x][k + q.y]
-					st.set_normal(Vector3.UP)
+					# Arched across and along: the light runs over it as over a curved thing.
+					var u := (i + q.x) / float(N)
+					var c := (k + q.y) / float(C)
+					st.set_normal(Vector3(side * (.15 + .75 * u * u), 1.0, (c - .35) * 1.1).normalized())
 					st.set_color(v[1])
-					st.set_uv(Vector2.ZERO)
+					st.set_uv(Vector2(u, c))
 					st.add_vertex(v[0])
 
 
@@ -336,7 +339,7 @@ func _set_birds() -> void:
 			'ground': _animal(_bird(p.kind, false), p.count, {'neck': spec.neck, 'dip': spec.dip, 'mottled': 0.0 if p.kind == 'egret' else 1.0}), 'air': _animal(_bird(p.kind, true), p.count, {'kind': 1.0, 'mottled': 0.0 if p.kind == 'egret' else 1.0})}
 		for i in p.count:
 			var off: Vector3 = Vector3(rng.randfn(0.0, .5), 0, rng.randfn(0.0, .5)) * float(p.spread)
-			party.birds.append({'off': off, 'at': _stand(party.at + off), 'yaw': rng.randf() * TAU, 'goal': _stand(party.at + off), 'dip': 0.0, 'want': 0.0, 'wait': rng.randf() * 3.0, 'step': 0.0, 'go': 0.0, 'size': rng.randf_range(.92, 1.08), 'seed': rng.randf(), 'lag': rng.randf() * .9, 'flying': false, 'v': Vector3.ZERO})
+			party.birds.append({'off': off, 'at': _stand(party.at + off), 'yaw': rng.randf() * TAU, 'goal': _stand(party.at + off), 'dip': 0.0, 'want': 0.0, 'wait': rng.randf() * 3.0, 'step': 0.0, 'go': 0.0, 'size': rng.randf_range(.84, .98), 'seed': rng.randf(), 'lag': rng.randf() * .9, 'flying': false, 'v': Vector3.ZERO})
 		_parties.append(party)
 
 
@@ -376,13 +379,18 @@ func _keep_birds(dt: float) -> void:
 				if t > 0.0 and t < 1.0:
 					var s := smoothstep(0.0, 1.0, t)
 					var was: Vector3 = b.at
-					var wide: Vector3 = (b.goal - b.start).cross(Vector3.UP).normalized() * (9.0 * sin(t * PI) * (1.0 if p.home % 2 else -1.0) + sin(t * 9.0 + b.seed * 6.0) * .5)
-					b.at = (b.start as Vector3).lerp(b.goal, s) + wide + Vector3.UP * (3.4 + b.seed) * pow(sin(t * PI), .7)
+					var wide: Vector3 = (b.goal - b.start).cross(Vector3.UP).normalized() * (14.0 * sin(t * PI) * (1.0 if p.home % 2 else -1.0) + sin(t * 9.0 + b.seed * 6.0) * .5)
+					b.at = (b.start as Vector3).lerp(b.goal, s) + wide + Vector3.UP * (2.2 + b.seed) * pow(sin(t * PI), .7)
+					# Never past whoever put it up: its way bends round them.
+					var clear: Vector3 = b.at - _seen
+					clear.y = 0.0
+					var room := clear.length()
+					if room < 24.0: b.at += clear / maxf(room, .1) * (24.0 - room) * smoothstep(0.0, .22, t) * smoothstep(0.0, .22, 1.0 - t)
 					var v: Vector3 = (b.at - was) / maxf(dt, .001)
 					if v.length() > .3: b.yaw = lerp_angle(b.yaw, atan2(-v.x, -v.z), minf(1.0, dt * 8.0))
 					b.step += dt * (34.0 if p.kind == 'dunlin' else (17.0 if p.kind == 'curlew' else 11.0))
 					air = Transform3D((Basis(Vector3.UP, b.yaw) * Basis(Vector3.RIGHT, clampf(v.y * .06, -.4, .5))).scaled(Vector3.ONE * b.size), b.at)
-					p.air.set_instance_custom_data(i, Color(0, fposmod(b.step, TAU), .85, b.seed))
+					p.air.set_instance_custom_data(i, Color(0, fposmod(b.step, TAU), {'dunlin': .85, 'curlew': .55, 'egret': .34}[p.kind], b.seed))
 				elif t >= 1.0: b.at = b.goal
 			if air.origin.y < -20.0:
 				_feed(p, b, spec, dt)

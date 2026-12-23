@@ -110,6 +110,7 @@ func build():
 ## The ground, on its own so the kit sheet (tools/scenery/place_kit_preview.gd)
 ## can lay it as the game does.
 func terrain():
+	if scanned: Shape.lay(keep('runnels',func()->Array: return Shape.work_out(true)))
 	noise.seed=5210
 	noise.frequency=.05
 	var land:MeshInstance3D=ground(400 if scanned else 200,.6 if scanned else 1.2,preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.22,.45,
@@ -194,6 +195,7 @@ func _tell()->void:
 	var light:=Vector3(1.0,.60,.30).lerp(Vector3(1.0,.93,.82),_hour.noon)*strong
 	_mud.set_shader_parameter('sun_to',to)
 	_mud.set_shader_parameter('sun_glint',light*2.6)
+	_mud.set_shader_parameter('sky_fill',Vector3(.34,.36,.46).lerp(Vector3(.40,.46,.56),_hour.noon)*now.sky*(1.0-.93*_hour.dark))
 	# Silt throws back the light it gets: at night that is little, and blue.
 	var lit:Dictionary=look.air
 	for k in ['deep','shallow']:
@@ -270,6 +272,8 @@ func kit_keep(piece:String,at:Vector2,scale:float)->bool:
 ## Only on the stretch, clear of where the angler stands and of the apron.
 func kit_clear(x:float,z:float,margin:float)->bool:
 	if z<KIT_FROM or z>KIT_TO: return false
+	# On mud the tide has left, not on the shelf under water or down a runnel.
+	if height(x,z)<.06 or Shape.cut(x,z)>.04: return false
 	var stand:Dictionary=spawn()
 	if Vector2(x-stand.position.x,z-stand.position.z).length()<KIT_ROOM+margin: return false
 	return not (absf(x)<3.6+margin and z>FRONT-.5-margin)

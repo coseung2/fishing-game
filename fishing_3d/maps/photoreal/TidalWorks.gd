@@ -106,6 +106,9 @@ static func _sluice(w) -> void:
 		w.solid(Vector3(side * 6.05, .9, 26.2), Vector3(5.2, 2.2, 1.5))
 	# The working deck across the piers, with its own rail and the hoist.
 	Timber.piece(walls, Transform3D(Basis(), Vector3(0, APRON_TOP + 2.74, 25.6)), Vector3(7.3, .34, 2.1), .03)
+	# The breast wall over the leaf's head, and a plinth poured later on one side.
+	Timber.piece(walls, Transform3D(Basis(), Vector3(0, APRON_TOP + 2.38, 25.94)), Vector3(5.2, .62, .30), .02)
+	Timber.piece(walls, Transform3D(Basis(), Vector3(-2.35, APRON_TOP + 3.0, 25.55)), Vector3(1.05, .22, .8), .025)
 	_put(w, walls, concrete)
 	w.solid(Vector3(0, APRON_TOP + 2.75, 25.6), Vector3(7.0, .5, 1.8))
 	w.solid(Vector3(0, APRON_TOP + 1.2, 26.3), Vector3(5.0, 2.4, .12))
@@ -135,6 +138,7 @@ static func _sluice(w) -> void:
 	_put(w, iron, _steel(w, Color('3a3836'), .5))
 	_rails(w)
 	_apron_things(w)
+	_sluice_gear(w)
 
 
 static func _rails(w) -> void:
@@ -163,6 +167,43 @@ static func _rails(w) -> void:
 	_put(w, ladder, coat(w, 'rusty_metal_02', Color('a8a49a'), {'scale': 1.6, 'painted': .9, 'rust': .5, 'rough': .6, 'shine': .4, 'weed_top': .30}))
 
 
+## What has been added to the sluice over the years, on no plan: a switch
+## cabinet with its conduit, stop logs stacked against one pier, a tide staff
+## bolted to the other, a mooring ring.
+static func _sluice_gear(w) -> void:
+	if not w.scanned: return
+	var box := Mesher.surface()
+	Timber.piece(box, Transform3D(Basis(), Vector3(-2.35, APRON_TOP + 3.62, 25.55)), Vector3(.70, 1.02, .34), .02)
+	Timber.piece(box, Transform3D(Basis(), Vector3(-2.35, APRON_TOP + 3.61, 25.37)), Vector3(.60, .90, .02), .006)
+	Timber.piece(box, Transform3D(Basis(Vector3.RIGHT, .10), Vector3(-2.35, APRON_TOP + 4.17, 25.50)), Vector3(.84, .035, .54), .008)
+	_put(w, box, _steel(w, Color('a7aaa2'), .22))
+	var pipe := Mesher.surface()
+	_pipe(pipe, [Vector3(-2.05, APRON_TOP + 3.20, 25.55), Vector3(-1.75, APRON_TOP + 3.0, 25.45), Vector3(-.50, APRON_TOP + 3.0, 25.42), Vector3(-.28, APRON_TOP + 3.2, 25.5)], .022, 10, .10)
+	_pipe(pipe, [Vector3(-2.62, APRON_TOP + 3.2, 25.4), Vector3(-2.62, APRON_TOP + 3.0, 24.60), Vector3(-2.62, APRON_TOP + 1.2, 24.74), Vector3(-2.62, APRON_TOP + .02, 24.75)], .020, 10, .10)
+	for y: float in [.5, 1.3, 2.1]: Timber.piece(pipe, Transform3D(Basis(), Vector3(-2.62, APRON_TOP + y, 24.775)), Vector3(.10, .035, .02), .004)
+	# A mooring ring let into the apron where the second bollard used to be.
+	var ring := PackedVector3Array()
+	for i in 25: ring.append(Vector3(1.62 + .10 * cos(TAU * i / 24.0), APRON_TOP + .022 + .012 * sin(TAU * i / 24.0), 22.4 + .10 * sin(TAU * i / 24.0)))
+	Mesher.rod(pipe, ring, .012, 8)
+	Timber.piece(pipe, Transform3D(Basis(Vector3.UP, .3), Vector3(1.51, APRON_TOP + .012, 22.4)), Vector3(.13, .024, .13), .006)
+	_put(w, pipe, _steel(w, Color('77787a'), .62))
+	# Stop logs, tarred once, one fallen from the stack.
+	var logs := Mesher.surface()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5230
+	for i in 7:
+		var row := i / 3
+		Timber.piece(logs, Transform3D(Basis(Vector3.UP, .02 * rng.randfn()) * Basis(Vector3.BACK, .004 * rng.randfn()), Vector3(1.50 + .05 * rng.randfn(), APRON_TOP + .075 + row * .152, 24.62 - (i % 3) * .165 + .010 * rng.randfn())), Vector3(1.9 + .06 * rng.randfn(), .145, .155), .012)
+	Timber.piece(logs, Transform3D(Basis(Vector3.UP, .34), Vector3(.75, APRON_TOP + .075, 23.72)), Vector3(1.86, .145, .155), .012)
+	_put(w, logs, _wood(w, 'dark_wooden_planks', Color('4d4c4a'), {'scale': .9, 'painted': .7, 'relief': 1.7, 'worn': 1.0}))
+	w.solid(Vector3(1.5, APRON_TOP + .2, 24.45), Vector3(1.9, .45, .5))
+	# The staff the keeper reads the tide by: boards of white and faded red.
+	var staff := [Mesher.surface(), Mesher.surface()]
+	for i in 14: Timber.piece(staff[i % 2], Transform3D(Basis(), Vector3(3.37, APRON_TOP + .20 + i * .10, 24.775)), Vector3(.13, .10, .018), .002)
+	_put(w, staff[0], coat(w, 'wood_peeling_paint_weathered', Color('8f8d85'), {'scale': 1.4, 'painted': .45, 'rough': .85, 'shine': .15, 'rust': .35}))
+	_put(w, staff[1], coat(w, 'wood_peeling_paint_weathered', Color('6b3a32'), {'scale': 1.4, 'painted': .45, 'rough': .85, 'shine': .15, 'rust': .35}))
+
+
 static func _apron_things(w) -> void:
 	w.prop('bucket', Vector3(-2.4, APRON_TOP, 20.6), .5)
 	# scenery() lets things down to the ground, which here is the creek's bed.
@@ -172,8 +213,8 @@ static func _apron_things(w) -> void:
 	if not w.scanned: return
 	# A coil of old rope and two bollards nobody has tied to for years.
 	var iron := Mesher.surface()
-	for x: float in [-1.55, 1.55]:
-		Mesher.lathe(iron, Vector3(x, APRON_TOP - .005, 23.4), PackedVector2Array([Vector2(.17, 0), Vector2(.17, .025), Vector2(.10, .04), Vector2(.085, .10), Vector2(.082, .23), Vector2(.12, .27), Vector2(.135, .30), Vector2(.12, .335), Vector2(.05, .355), Vector2(.001, .357)]), 24)
+	for x: float in [-1.75]:
+		Mesher.lathe(iron, Vector3(x, APRON_TOP - .005, 22.9), PackedVector2Array([Vector2(.17, 0), Vector2(.17, .025), Vector2(.10, .04), Vector2(.085, .10), Vector2(.082, .23), Vector2(.12, .27), Vector2(.135, .30), Vector2(.12, .335), Vector2(.05, .355), Vector2(.001, .357)]), 24)
 	_put(w, iron, _steel(w, Color('4c4844'), .75))
 	var rope := Mesher.surface()
 	var path := PackedVector3Array()
@@ -191,9 +232,9 @@ static func _apron_things(w) -> void:
 
 ## Where nothing lies on the dike's face: the sluice, and the walk's landing.
 static func _face_clear(x: float, z: float) -> bool:
-	if absf(x) < 8.7 and z > 25.2 and z < 27.2: return false
-	if absf(x) < 3.9 and z < 27.2: return false
-	return absf(x - WALK_X - WALK_LEAN * z) > 1.5 or z < 21.0
+	if absf(x) < 8.7 and z > 25.3 and z < 27.0: return false
+	if absf(x) < 3.9 and z < 27.0: return false
+	return absf(x - WALK_X - WALK_LEAN * z) > (1.35 if z < 25.6 else 1.15) or z < 21.0
 
 
 static func _dike(w) -> void:
@@ -235,6 +276,22 @@ static func _dike(w) -> void:
 	road.material_override = coat(w, 'concrete_floor_02', Color('9b978d'), {'scale': .30, 'painted': .6, 'panels': 3.9, 'rough': 1.0, 'shine': .12, 'silt': .5, 'silt_top': 3.0})
 	road.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	w.add_child(road)
+	# Steps up the face from the walk's landing to the road, between two strings.
+	var steps := Mesher.surface()
+	var z0 := 24.7
+	while z0 < 30.7:
+		var sx := WALK_X + WALK_LEAN * (z0 + .19)
+		Timber.piece(steps, Transform3D(Basis(Vector3.UP, .118), Vector3(sx, Shape.height(sx, z0 + .19) + .03 - .30, z0 + .19)), Vector3(1.62, .60, .40), .018)
+		z0 += .38
+	for side: float in [-1.0, 1.0]:
+		for i in 6:
+			var za := 24.5 + i * 1.04
+			var a := Vector3(WALK_X + WALK_LEAN * za + side * .93, 0, za)
+			var b := Vector3(WALK_X + WALK_LEAN * (za + 1.04) + side * .93, 0, za + 1.04)
+			a.y = Shape.height(a.x, a.z)
+			b.y = Shape.height(b.x, b.z)
+			Timber.piece(steps, Transform3D(Basis.looking_at((b - a).normalized(), Vector3.UP), (a + b) * .5 - Vector3(0, .12, 0)), Vector3(.24, .56, a.distance_to(b) + .10), .02)
+	_put(w, steps, _concrete(w))
 	_riprap(w)
 
 
@@ -245,13 +302,15 @@ static func _riprap(w) -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 5212
 		var out := [PackedFloat32Array(), PackedFloat32Array()]
-		for i in 16600:
-			# Twice as close round the sluice, where one stands among them.
-			var x := rng.randf_range(-116.0, 116.0) if i < 15000 else rng.randf_range(-20.0, 20.0)
+		for i in 19400:
+			# Closer round the sluice, where one stands among them, and there
+			# small stuff chinked in between.
+			var x := rng.randf_range(-116.0, 116.0) if i < 15000 else rng.randf_range(-32.0, 32.0)
 			var z := rng.randf_range(21.4, 30.2)
 			if i % 13 == 0: z = 22.0 - absf(rng.randfn(0.0, 1.2))
 			if Shape.shore(x, z) < -.7 or not _face_clear(x, z): continue
 			var s := rng.randf_range(.58, 1.28) if rng.randf() < .62 else rng.randf_range(.25, .55)
+			if i >= 16600: s = rng.randf_range(.14, .40)
 			if z < 21.6: s *= rng.randf_range(.35, .8)
 			var up := Vector3(0, 1, -.42 if z > 22.5 else 0.0).normalized()
 			var b := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3(rng.randfn(), rng.randfn() * .5, rng.randfn()).normalized(), rng.randfn(0.0, .55)) * Basis(Vector3.UP, rng.randf() * TAU)
@@ -427,12 +486,13 @@ static func _hull_at(t: float, v: float, long: float, beam: float, deep: float, 
 
 
 static func _hull(long: float, beam: float, deep: float, inset: float) -> ArrayMesh:
+	# The outer skin faces out and down, the inner one in and up.
 	var rows := []
 	for i in 49:
 		var row := []
 		for j in 41: row.append(_hull_at(i / 48.0, j / 20.0 - 1.0, long, beam, deep, inset))
 		rows.append(row)
-	return Timber.skin(rows)
+	return Timber.skin(rows, false, inset <= 0.0)
 
 
 static func _boat(w, at: Vector3, turn: Vector3, long: float, beam: float, deep: float, skin: Material, inner: Material, trim: Material, rail: float) -> Node3D:
@@ -498,17 +558,18 @@ static func _outboard(w, root: Node3D, at: Vector3) -> void:
 	_put(w, leg, coat(w, 'rusty_metal_02', Color('5d6266'), {'scale': 2.0, 'painted': .95, 'rough': .5, 'shine': .45, 'rust': .10, 'silt': .4, 'silt_top': 1.0}), Transform3D.IDENTITY, 0.0, root)
 
 
-## How a hull comes to lie: its keel in the mud at three points along it.
+## How a hull comes to lie: sunk by `bury` under the lowest mud beneath it.
 static func _aground(x: float, z: float, yaw: float, long: float, bury: float) -> Vector3:
 	var way := Basis(Vector3.UP, yaw) * Vector3.FORWARD
 	var low := INF
-	for t: float in [-.38, 0.0, .3]: low = minf(low, Shape.height(x + way.x * long * t, z + way.z * long * t))
+	for t: float in [-.42, -.2, 0.0, .15, .3]:
+		for s: float in [-.09, 0.0, .09]: low = minf(low, Shape.height(x + (way.x * t - way.z * s) * long, z + (way.z * t + way.x * s) * long))
 	return Vector3(x, low - bury, z)
 
 
 static func _boats(w) -> void:
-	var z := -34.0
-	var x := Shape.cx(z) - Shape.half_width(z) - 9.0
+	var x := Shape.berth(0).x
+	var z := Shape.berth(0).y
 	w.solid(Vector3(x, Shape.height(x, z) + .8, z), Vector3(3.0, 1.6, 7.6))
 	if not w.scanned: return
 	var gel := func(colour: Color, stripe: Color, y: float) -> ShaderMaterial:
@@ -517,19 +578,19 @@ static func _boats(w) -> void:
 	var white: ShaderMaterial = gel.call(Color('d9d6cc'), Color('2f5d86'), .72)
 	var grey := coat(w, 'concrete_wall_007', Color('9aa39f'), {'scale': 1.2, 'painted': .85, 'rough': .75, 'shine': .25, 'relief': .4, 'silt': .35, 'silt_top': 1.3})
 	var rubber := coat(w, '', Color('2b2b2a'), {'painted': 1.0, 'rough': .8, 'shine': .2, 'silt': .4, 'silt_top': 1.2})
-	var big := _boat(w, _aground(x, z, .6, 7.4, .16), Vector3(0, .6, .15), 7.4, 2.25, 1.02, white, grey, rubber, .042)
+	var big := _boat(w, _aground(x, z, .6, 7.4, .20), Vector3(0, .6, .11), 7.4, 2.25, 1.02, white, grey, rubber, .042)
 	_wheelhouse(w, big, white)
 	_outboard(w, big, Vector3(0, 1.02, 3.80))
 	_gear(w, big)
 	# Two skiffs farther down, one old and of wood, one of glass fibre.
-	var wz := -60.0
-	var wx := Shape.cx(wz) + Shape.half_width(wz) + 7.0
+	var wx := Shape.berth(1).x
+	var wz := Shape.berth(1).y
 	var plank := _wood(w, 'weathered_planks', Color('8f887c'), {'grained': 0.0, 'scale': .7, 'silt': .8, 'silt_top': .95, 'relief': 1.3})
-	_boat(w, _aground(wx, wz, 1.2, 4.6, .10), Vector3(.03, 1.2, .17), 4.6, 1.45, .56, plank, plank, plank, .026)
-	var fz := -88.0
-	var fx := Shape.cx(fz) - Shape.half_width(fz) - 7.5
+	_boat(w, _aground(wx, wz, 1.2, 4.6, .13), Vector3(.03, 1.2, .14), 4.6, 1.45, .56, plank, plank, plank, .026)
+	var fx := Shape.berth(2).x
+	var fz := Shape.berth(2).y
 	var blue: ShaderMaterial = gel.call(Color('5f8793'), Color('d8d4c6'), .46)
-	var skiff := _boat(w, _aground(fx, fz, 2.9, 5.2, .10), Vector3(-.03, 2.9, -.12), 5.2, 1.65, .66, blue, grey, rubber, .032)
+	var skiff := _boat(w, _aground(fx, fz, 2.9, 5.2, .13), Vector3(-.03, 2.9, -.10), 5.2, 1.65, .66, blue, grey, rubber, .032)
 	_outboard(w, skiff, Vector3(0, .68, 2.68))
 	# Anchor warps run out from the bows and slack on the mud.
 	var lines := Mesher.surface()
@@ -563,15 +624,32 @@ static func _wheelhouse(w, root: Node3D, skin: Material) -> void:
 	Timber.piece(house, Transform3D(Basis(), at + Vector3(0, box.y - .06, -box.z * .5 + .11)), Vector3(box.x - .04, .14, .05), .015)
 	Timber.piece(house, Transform3D(Basis(), at + Vector3(0, box.y + .03, .06)), Vector3(box.x + .22, .07, box.z + .34), .03)
 	Timber.piece(house, Transform3D(Basis(), at + Vector3(0, .36, .52)), Vector3(box.x - .1, .72, .05), .015)
+	# The after bulkhead, with its doorway to one side and a window beside it.
+	var aft := box.z * .5 - .03
+	Timber.piece(house, Transform3D(Basis(), at + Vector3(-.36, .46, aft)), Vector3(.50, .92, .05), .012)
+	Timber.piece(house, Transform3D(Basis(), at + Vector3(0, box.y - .10, aft)), Vector3(box.x - .06, .22, .05), .012)
+	Timber.piece(house, Transform3D(Basis(), at + Vector3(-.10, 1.20, aft)), Vector3(.07, .62, .05), .012)
+	Timber.piece(house, Transform3D(Basis(), at + Vector3(0, 1.20, -box.z * .5 + .08)), Vector3(.05, .62, .04), .01)
 	_put(w, house, skin, Transform3D.IDENTITY, 0.0, root)
+	_helm(w, root, at)
+	# Rubber round every light, black against the white.
+	var seal := Mesher.surface()
+	var frames := [[Vector3(-.29, 1.20, -box.z * .5 + .075), .50, .60, 0.0, .10], [Vector3(.29, 1.20, -box.z * .5 + .075), .50, .60, 0.0, .10], [Vector3(-.35, 1.17, aft), .42, .50, 0.0, 0.0]]
+	for sx: float in [-1.0, 1.0]: frames.append([Vector3(sx * (box.x * .5 - .03), 1.20, .02), box.z - .24, .56, PI * .5, 0.0])
+	for f: Array in frames:
+		var turn := Basis(Vector3.UP, f[3]) * Basis(Vector3.RIGHT, f[4])
+		var ring := PackedVector3Array()
+		for k in 33:
+			var a := TAU * k / 32.0
+			ring.append(at + f[0] + turn * Vector3(signf(cos(a)) * pow(absf(cos(a)), .35) * f[1] * .5, signf(sin(a)) * pow(absf(sin(a)), .35) * f[2] * .5, 0))
+		Mesher.rod(seal, ring, .013, 6)
+	_put(w, seal, coat(w, '', Color('161718'), {'painted': 1.0, 'rough': .7, 'shine': .3}), Transform3D.IDENTITY, 0.0, root)
 	var pane := Mesher.surface()
+	Timber.piece(pane, Transform3D(Basis(), at + Vector3(-.35, 1.17, aft)), Vector3(.42, .50, .008), .002)
 	Timber.piece(pane, Transform3D(Basis(Vector3.RIGHT, .10), at + Vector3(0, 1.20, -box.z * .5 + .08)), Vector3(box.x - .2, .60, .008), .002)
 	for sx: float in [-1.0, 1.0]: Timber.piece(pane, Transform3D(Basis(), at + Vector3(sx * (box.x * .5 - .03), 1.20, .02)), Vector3(.008, .58, box.z - .22), .002)
-	var glass := StandardMaterial3D.new()
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.albedo_color = Color(.05, .065, .07, .52)
-	glass.roughness = .06
-	glass.metallic_specular = .7
+	var glass := ShaderMaterial.new()
+	glass.shader = load('res://maps/photoreal/TidalGlass.gdshader')
 	_put(w, pane, glass, Transform3D.IDENTITY, 0.0, root)
 	var steel := Mesher.surface()
 	Mesher.rod(steel, PackedVector3Array([at + Vector3(0, box.y, .35), at + Vector3(0, box.y + 1.7, .42)]), .024, 10)
@@ -582,6 +660,31 @@ static func _wheelhouse(w, root: Node3D, skin: Material) -> void:
 	for sx: float in [-1.0, 1.0]: _pipe(steel, [Vector3(sx * 1.02, 1.06, -.6), Vector3(sx * .98, 1.45, -.8), Vector3(sx * .62, 1.62, -2.6), Vector3(sx * .05, 1.72, -3.5)], .016, 8, .15)
 	Mesher.rod(steel, PackedVector3Array([Vector3(-.36, 1.42, -3.42), Vector3(.36, 1.42, -3.42)]), .055, 14)
 	_put(w, steel, _steel(w, Color('b4b4ae'), .25), Transform3D.IDENTITY, 0.0, root)
+
+
+## Inside the wheelhouse: a console with its wheel, throttle and sounder, a
+## shelf of odds and ends, a stool, an oilskin on its hook.
+static func _helm(w, root: Node3D, at: Vector3) -> void:
+	var wood := Mesher.surface()
+	Timber.piece(wood, Transform3D(Basis(), at + Vector3(0, .42, -.40)), Vector3(1.08, .84, .38), .02)
+	Timber.piece(wood, Transform3D(Basis(Vector3.RIGHT, -.35), at + Vector3(0, .88, -.36)), Vector3(1.10, .04, .46), .012)
+	Timber.piece(wood, Transform3D(Basis(), at + Vector3(-.32, .52, .20)), Vector3(.34, .05, .32), .02)
+	Timber.piece(wood, Transform3D(Basis(), at + Vector3(-.32, .27, .20)), Vector3(.08, .48, .08), .01)
+	_put(w, wood, _wood(w, 'weathered_brown_planks', Color('6f5c48'), {'scale': .9, 'painted': .5}), Transform3D.IDENTITY, 0.0, root)
+	var dark := Mesher.surface()
+	var wheel := Basis(Vector3.RIGHT, -.45)
+	var ring := PackedVector3Array()
+	for i in 29: ring.append(at + Vector3(-.22, .98, -.13) + wheel * Vector3(.17 * cos(TAU * i / 28.0), .17 * sin(TAU * i / 28.0), 0))
+	Mesher.rod(dark, ring, .013, 8)
+	for i in 3: Mesher.rod(dark, PackedVector3Array([ring[i * 28 / 6], ring[i * 28 / 6 + 14]]), .008, 6)
+	Timber.piece(dark, Transform3D(Basis(Vector3.UP, -.25), at + Vector3(.28, 1.05, -.38)), Vector3(.30, .22, .12), .02)
+	Timber.piece(dark, Transform3D(Basis(Vector3.RIGHT, .3), at + Vector3(.10, 1.02, -.24)), Vector3(.03, .18, .03), .008)
+	Timber.piece(dark, Transform3D(Basis(), at + Vector3(.10, 1.13, -.27)), Vector3(.05, .05, .05), .015)
+	_put(w, dark, coat(w, '', Color('1c1e20'), {'painted': 1.0, 'rough': .5, 'shine': .4}), Transform3D.IDENTITY, 0.0, root)
+	var skin := Mesher.surface()
+	var folds := [[Vector3(.50, 1.34, -.05), .05], [Vector3(.50, 1.16, -.02), .11], [Vector3(.49, .92, .02), .13], [Vector3(.50, .72, .0), .12]]
+	for i in 3: Timber.piece(skin, Transform3D(Basis(Vector3.RIGHT, .08 * (i - 1)), at + (folds[i][0] + folds[i + 1][0]) * .5), Vector3(.09, .28, folds[i][1] * 2.0 + .06), .035)
+	_put(w, skin, coat(w, '', Color('b8742c'), {'painted': 1.0, 'rough': .55, 'shine': .35}), Transform3D.IDENTITY, 0.0, root)
 
 
 ## What lies in an old working boat: crates, a heap of net with its floats.
@@ -641,19 +744,19 @@ static func _walk(w) -> void:
 	for k in 5:
 		var tool := Mesher.surface()
 		var wide := .138 + k * .005
-		Timber.piece(tool, Transform3D(Basis(Vector3.UP, PI * .5) * Basis(Vector3.RIGHT, 0.0), Vector3.ZERO), Vector3(wide, .038, 1.72 + .03 * k), .006)
+		Timber.piece(tool, Transform3D(Basis(Vector3.UP, PI * .5) * Basis(Vector3.RIGHT, 0.0), Vector3.ZERO), Vector3(wide, .038, 1.74), .006)
 		boards.append(Mesher.finish(tool))
 	var laid := [[], [], [], [], []]
 	var t := -LONG * .5
 	while t < LONG * .5:
-		laid[rng.randi() % 5].append(Transform3D(turn * Basis(Vector3.UP, rng.randfn(0.0, .008)) * Basis(Vector3.BACK, rng.randfn(0.0, .004)), mid + turn * Vector3(rng.randfn(0.0, .012), .019 + rng.randfn(0.0, .0025), t)))
+		laid[rng.randi() % 5].append(Transform3D(turn * Basis(Vector3.UP, rng.randfn(0.0, .008)) * Basis(Vector3.BACK, rng.randfn(0.0, .004)), mid + turn * Vector3(rng.randfn(0.0, .0025), .019 + rng.randfn(0.0, .0025), t)))
 		t += .163
 	for r: Array in ramps:
 		var steps := 19
 		for i in steps:
 			var p: Vector3 = (r[0] as Vector3).lerp(r[1], (i + .5) / steps)
 			laid[rng.randi() % 5].append(Transform3D(r[2] * Basis(Vector3.UP, rng.randfn(0.0, .01)), p - r[2].y * .015))
-	var deck := _wood(w, 'weathered_brown_planks', Color('97948f'), {'scale': .55, 'relief': 1.3, 'silt': .35, 'silt_top': 1.2})
+	var deck := _wood(w, 'weathered_brown_planks', Color('7f7f7d'), {'scale': .55, 'painted': .80, 'relief': 1.9, 'worn': 1.0, 'silt': .45, 'silt_top': 1.25})
 	for k in 5: _many(w, boards[k], laid[k], deck)
 	# Bearers under the deck on driven posts, tied across every other bay.
 	var frame := Mesher.surface()
@@ -662,6 +765,7 @@ static func _walk(w) -> void:
 		while at < LONG * .5 - .1:
 			Timber.piece(frame, Transform3D(turn, mid + turn * Vector3(side + rng.randfn(0.0, .008), -.075, at + 2.0)), Vector3(.075, .15, 4.02), .008)
 			at += 4.0
+	var posts := Mesher.surface()
 	var bay := 0
 	t = -LONG * .5 + .3
 	while t < LONG * .5:
@@ -670,7 +774,7 @@ static func _walk(w) -> void:
 			var p := mid + turn * Vector3(side, 0, t)
 			var ground := Shape.height(p.x, p.z)
 			var lean := Vector3(rng.randfn(0.0, .02), 0, rng.randfn(0.0, .02))
-			Timber.pole(frame, PackedVector3Array([Vector3(p.x, ground - .5, p.z) - lean, Vector3(p.x, 1.10, p.z) + lean]), .072, .060, 1200 + bay * 2 + int(side > 0.0), 12, .3)
+			Timber.pole(posts, PackedVector3Array([Vector3(p.x, ground - .5, p.z) - lean, Vector3(p.x, 1.10, p.z) + lean]), .072, .060, 1200 + bay * 2 + int(side > 0.0), 12, .3)
 			feet.append([p, ground])
 		var a: Array = feet[0]
 		var b: Array = feet[1]
@@ -689,7 +793,8 @@ static func _walk(w) -> void:
 			Timber.piece(frame, Transform3D(turn * Basis(Vector3.RIGHT, sag * .5), mid + turn * Vector3(side * .90, .935, at + 2.036)), Vector3(.115, .036, 4.06), .008)
 			Timber.piece(frame, Transform3D(turn * Basis(Vector3.RIGHT, -sag), mid + turn * Vector3(side * .855, .50, at + 2.036)), Vector3(.030, .088, 4.06), .006)
 			at += 4.0725
-	_put(w, frame, _wood(w, 'weathered_brown_planks', Color('85827c'), {'scale': .7, 'relief': 1.4, 'silt': .8, 'silt_top': .98}))
+	_put(w, posts, _wood(w, 'rough_wood', Color('6f6a62'), {'scale': 1.1, 'painted': .7, 'relief': 1.6, 'silt': .9, 'silt_top': 1.0}))
+	_put(w, frame, _wood(w, 'weathered_brown_planks', Color('757471'), {'scale': .7, 'painted': .80, 'relief': 1.8, 'worn': 1.0, 'silt': .8, 'silt_top': .98}))
 
 
 # --- Behind the dike ---------------------------------------------------------------
@@ -725,19 +830,21 @@ static func _inland(w) -> void:
 				path.append((tops[i][k] as Vector3).lerp(tops[i + 1][k], t) - Vector3(0, (.75 + .12 * k) * 4.0 * t * (1.0 - t), 0))
 			Mesher.rod(wires, path, .009, 4)
 	_put(w, wires, coat(w, '', Color('1d1d1e'), {'painted': 1.0, 'rough': .7}))
-	var poses := {'pine_a': [], 'pine_b': [], 'broad_a': [], 'broad_b': []}
+	var pines := [[], [], []]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5220
-	for i in 700:
+	for i in 420:
 		var x := rng.randf_range(-118.0, 118.0)
-		var z := rng.randf_range(50.0, 112.0)
+		var z := rng.randf_range(45.0, 104.0)
 		var clump := Shape.n(x * .045 + 5.0, z * .06)
-		if clump < lerpf(.60, .44, smoothstep(60.0, 100.0, z)) or (absf(x) < 14.0 and z < 74.0): continue
-		var pick := rng.randf()
-		var kind := 'pine_a' if pick < .42 else ('pine_b' if pick < .78 else ('broad_a' if pick < .9 else 'broad_b'))
-		var tall := rng.randf_range(5.5, 10.0) if pick < .78 else rng.randf_range(2.5, 5.0)
-		poses[kind].append(Transform3D(Basis(Vector3.RIGHT, rng.randf_range(.02, .10)) * Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(tall * 1.2, tall, tall * 1.2)), Vector3(x, Shape.height(x, z) - .15, z)))
-	load('res://maps/photoreal/ScanTrees.gd').plant(w, poses)
+		if clump < lerpf(.56, .46, smoothstep(55.0, 95.0, z)) or (absf(x + 4.0) < 9.0 and z < 62.0): continue
+		var crowded := false
+		for own: Array in pines:
+			for t: Transform3D in own: crowded = crowded or Vector2(t.origin.x - x, t.origin.z - z).length() < 2.6
+		if crowded: continue
+		var tall := rng.randf_range(.78, 1.35)
+		pines[rng.randi() % 3].append(Transform3D(Basis(Vector3.UP, rng.randf_range(-.7, .7)).scaled(Vector3(tall * rng.randf_range(.9, 1.15), tall, tall * rng.randf_range(.9, 1.15))), Vector3(x, Shape.height(x, z) - .15, z)))
+	load('res://maps/photoreal/TidalPlants.gd').windbreak(w, pines)
 
 
 ## A far ridge, `long` metres across the view and `high` at its best: worn old

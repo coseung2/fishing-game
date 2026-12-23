@@ -7,9 +7,11 @@ extends RefCounted
 const Shape := preload('res://maps/photoreal/TidalShape.gd')
 const Wetland := preload('res://maps/photoreal/Wetland.gd')
 const Works := preload('res://maps/photoreal/TidalWorks.gd')
-const FOLIAGE := 'res://maps/photoreal/NatureFoliage.gdshader'
+const FOLIAGE := 'res://maps/photoreal/TidalPlant.gdshader'
 ## The leaves' reds, sRGB: foot, body, tip.
-const REDS := [['3e2622', '5f2329', '7e3331'], ['453028', '6f3230', '92503f'], ['33202a', '4f2029', '6a2c36']]
+const REDS := [['3e2622', '5f2329', '7e3331'], ['4a3a2c', '75402f', '9a6446'], ['33202a', '4f2029', '6a2c36'], ['43302a', '66282a', '884038'], ['3c3a2a', '6a4a34', '8f6a48']]
+## How each kind grows: stems, height, spread, how upright its twigs are.
+const HABITS := [[8, .30, .12, 1.0], [5, .20, .20, .55], [11, .36, .10, 1.3], [6, .26, .17, .8], [3, .34, .07, 1.2]]
 const DRY := ['57503e', '8f8262', 'b9ab8c']
 const HAY := ['47432f', '7b7352', 'a89c74']
 ## Islands of reed: x, z, reach, how many clumps.
@@ -27,8 +29,6 @@ static func _skin(w, tall: float, back: Color, stiff: float, tint := Color.WHITE
 	m.shader = load(FOLIAGE)
 	m.set_shader_parameter('roughness', .78)
 	m.set_shader_parameter('tint', tint)
-	m.set_shader_parameter('cutoff', 0.0)
-	m.set_shader_parameter('relief_strength', 0.0)
 	m.set_shader_parameter('backlight', back)
 	m.set_shader_parameter('piece_height', tall)
 	m.set_shader_parameter('stiffness', stiff)
@@ -38,28 +38,30 @@ static func _skin(w, tall: float, back: Color, stiff: float, tint := Color.WHITE
 
 ## One plant a third of a metre high. `leaves` how many on each twig, `fat` how
 ## much larger each is drawn to stand for the ones a lighter mesh leaves out.
-static func _plant(seed_value: int, reds: Array, leaves: int, fat: float, sides: int) -> ArrayMesh:
+static func _plant(kind: int, leaves: int, fat: float, sides: int) -> ArrayMesh:
+	var reds: Array = REDS[kind]
+	var habit: Array = HABITS[kind]
 	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
+	rng.seed = 40 + kind
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var foot := Wetland._lin(reds[0])
 	var body := Wetland._lin(reds[1])
 	var tip := Wetland._lin(reds[2])
-	for s in 8:
-		var a := s * 2.4 + rng.randf_range(-.4, .4)
+	for s in int(habit[0]):
+		var a := s * 2.4 + rng.randf_range(-.7, .7)
 		var out := Vector3(cos(a), 0, sin(a))
-		var tall := rng.randf_range(.20, .36)
-		var spread := rng.randf_range(.03, .17)
+		var tall: float = habit[1] * rng.randf_range(.55, 1.2)
+		var spread: float = habit[2] * rng.randf_range(.25, 1.35)
 		var at := func(t: float) -> Vector3: return out * (.008 + spread * pow(t, 1.4)) + Vector3(0, tall * t, 0)
-		if sides > 0: Wetland._tube(st, [[at.call(0.0), .0032, foot], [at.call(.5), .0024, foot.lerp(body, .5)], [at.call(1.0), .0008, body]], sides)
+		if sides > 0: Wetland._tube(st, [[at.call(0.0), .0026, foot], [at.call(.5), .0018, foot.lerp(body, .5)], [at.call(1.0), .0007, body]], sides)
 		for k in 7:
 			var t := .16 + k * .13
 			var from: Vector3 = at.call(minf(t, 1.0))
 			var b := a + k * 2.1 + rng.randf_range(-.5, .5)
-			var way := (Vector3(cos(b), 0, sin(b)) * .8 + out * .3 + Vector3.UP * rng.randf_range(.75, 1.4)).normalized()
+			var way := (Vector3(cos(b), 0, sin(b)) * .8 + out * .3 + Vector3.UP * rng.randf_range(.6, 1.3) * float(habit[3])).normalized()
 			var long := rng.randf_range(.045, .10) * (1.25 - t * .6)
-			if sides > 0: Wetland._tube(st, [[from, .0016, foot.lerp(body, .6)], [from + way * long, .0007, body]], 3)
+			if sides > 0: Wetland._tube(st, [[from, .0011, foot.lerp(body, .6)], [from + way * long, .0007, body]], 3)
 			for i in leaves:
 				var u := (i + rng.randf()) / leaves
 				var c := i * 2.4 + rng.randf()
@@ -90,25 +92,35 @@ static func _seepweed(w) -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 52102
 		var out := PackedFloat32Array()
-		for j in 236:
-			for i in 440:
-				var x := -92.0 + (i + rng.randf()) * .42
-				var z := -75.0 + (j + rng.randf()) * .42
+		for j in 330:
+			for i in 610:
+				var x := -92.0 + (i + rng.randf()) * .302
+				var z := -75.0 + (j + rng.randf()) * .302
 				var dice := rng.randf()
 				var turn := rng.randf() * TAU
-				var size := rng.randf_range(.62, 1.25)
+				var luck := rng.randf()
+				var pick := rng.randf()
 				var m := Shape.marsh(x, z)
-				if dice > m * .80 or not _root(x, z): continue
-				out.append_array([x, Shape.height(x, z) - .012, z, turn, size * lerpf(.75, 1.15, m)])
+				if m <= 0.0 or not _root(x, z): continue
+				# In tufts and drifts with bare mud between, thick here, a few
+				# strays there; most plants small, a few old ones standing over.
+				var drift := smoothstep(.34, .62, Shape.n(x * .9 + 7.0, z * .9) * .6 + Shape.n(x * 2.7, z * 2.7 + 31.0) * .4)
+				if dice > lerpf(.05, .95, drift) * smoothstep(0.0, .35, m): continue
+				var age := Shape.n(x * .37 + 19.0, z * .37 + 3.0)
+				var size := lerpf(.55, 1.35, pow(luck, 1.4)) * lerpf(.70, 1.35, age) + (.45 if luck > .965 else 0.0)
+				# One kind has the upper hand in any one place.
+				var kind := int(fposmod(Shape.n(x * .19 + 41.0, z * .19) * 9.0 + (pick * 4.0 if pick > .55 else 0.0), 5.0))
+				out.append_array([x, Shape.height(x, z) - .012, z, turn, size, kind])
 		return out)
-	for k in 3:
-		var levels := [_plant(40 + k, REDS[k], 5, 1.0, 4), _plant(40 + k, REDS[k], 2, 1.75, 3), _plant(40 + k, REDS[k], 1, 7.0, 0)]
-		levels[2] = Works.thinned(levels[2], 150)
+	for k in 5:
+		var levels := [_plant(k, 8, .85, 4), _plant(k, 3, 1.55, 3), _plant(k, 1, 6.4, 0)]
+		levels[2] = Works.thinned(levels[2], 110)
 		var poses := []
-		for i in range(k * 5, spots.size(), 15):
+		for i in range(0, spots.size(), 6):
+			if int(spots[i + 5]) != k: continue
 			var s := spots[i + 4]
 			poses.append(Transform3D(Basis(Vector3.UP, spots[i + 3]).scaled(Vector3(s * 1.12, s, s * 1.12)), Vector3(spots[i], spots[i + 1], spots[i + 2])))
-		Works.field(w, levels, [6.0, 17.0, 120.0], poses, _skin(w, .40, Color(.07, .02, .02), 1.8, Color('c0b4ba')), 12.0)
+		Works.field(w, levels, [5.0, 15.0, 120.0], poses, _skin(w, .40, Color(.07, .02, .02), 1.8, Color('c0b4ba')), 14.0)
 
 
 static func _root(x: float, z: float) -> bool:
@@ -123,6 +135,7 @@ static func _reed(seed_value: int, light: bool) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var cane := Wetland._lin('857860')
+	var butt := Wetland._lin('4a4030')
 	var plume := Wetland._lin('7d7063')
 	var pale := Wetland._lin('aa9e8c')
 	for s in 7:
@@ -133,13 +146,20 @@ static func _reed(seed_value: int, light: bool) -> ArrayMesh:
 		var lean := Vector3(rng.randfn(0.0, .09) + .05, 0, rng.randfn(0.0, .09) + .05) * h
 		var top := foot + lean + Vector3(0, h, 0)
 		var mid := foot.lerp(top, .5) - lean * .14
-		Wetland._tube(st, [[foot, .0042, cane], [mid, .0036, cane], [top, .0020, cane]], 3 if light else 5)
+		Wetland._tube(st, [[foot, .0050 if not light else .0075, butt], [foot.lerp(mid, .35), .0044 if not light else .0062, butt.lerp(cane, .75)], [mid, .0036, cane], [top, .0020, cane]], 3 if light else 5)
 		# Blades leave the cane by turns and hang broken in the wind.
 		for k in (4 if light else 7):
 			var t := .22 + .10 * k * (7.0 / 4.0 if light else 1.0)
 			var from := foot.lerp(mid, t * 2.0) if t < .5 else mid.lerp(top, t * 2.0 - 1.0)
 			Wetland._blade(st, {'at': from, 'yaw': a + k * 2.6 + rng.randf_range(-.5, .5), 'height': rng.randf_range(.20, .42), 'width': rng.randf_range(.012, .020) * (1.5 if light else 1.0),
 				'lean': rng.randf_range(.8, 1.7), 'curve': 1.5, 'droop': rng.randf_range(.3, 1.1), 'twist': rng.randf_range(-1.2, 1.2), 'segs': 3 if light else 5, 'pal': DRY, 'bright': rng.randf_range(.7, 1.15), 'up_bias': .3, 'dry': true})
+		# Old broken canes and fallen blades crowd its foot.
+		for k in (4 if light else 7):
+			var fa := rng.randf() * TAU
+			var fr := rng.randf_range(.0, .26)
+			var stub := Vector3(cos(fa) * fr, 0, sin(fa) * fr)
+			if k % 2 == 0: Wetland._tube(st, [[stub, .0046 if not light else .0075, butt], [stub + Vector3(rng.randfn(0.0, .06), rng.randf_range(.12, .50), rng.randfn(0.0, .06)), .0034 if not light else .0058, butt.lerp(cane, .5)]], 3)
+			else: Wetland._blade(st, {'at': stub, 'yaw': fa, 'height': rng.randf_range(.16, .40), 'width': rng.randf_range(.012, .020) * (1.6 if light else 1.0), 'lean': rng.randf_range(.5, 1.6), 'curve': 1.6, 'droop': rng.randf_range(.3, .9), 'twist': rng.randf_range(-1.0, 1.0), 'segs': 3, 'pal': ['3b3325', '675a42', '8f8163'], 'bright': rng.randf_range(.7, 1.1), 'up_bias': .3, 'dry': true})
 		if s % 3 == 2: continue
 		var side := (lean.normalized() + Vector3(rng.randfn(0.0, .3), 0, rng.randfn(0.0, .3))).normalized()
 		var arms := 7 if light else 15
@@ -206,3 +226,75 @@ static func _reeds(w) -> void:
 	var cane := _skin(w, 1.95, Color(.17, .145, .10), 1.3)
 	for k in 2: Works.field(w, [_reed(60 + k, false), _reed(60 + k, true)], [13.0, 170.0], posed.call(sets[0], k, 2), cane, 12.0)
 	Works.field(w, [_hay(70, false), _hay(70, true)], [16.0, 110.0], posed.call(sets[1], 0, 1), _skin(w, .42, Color(.14, .125, .07), 1.4), 14.0, false)
+
+
+# --- The windbreak ------------------------------------------------------------------
+
+## A Korean black pine that has stood in the sea wind all its life, about
+## eight metres tall: a stout leaning trunk forking near its head, bare
+## below, heavy limbs, the needles in flat dark pads along their upper sides.
+static func _pine(seed_value: int, light: bool) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bark := Wetland._lin('3d342d')
+	var plate := Wetland._lin('4a4039')
+	var red := Wetland._lin('52443a')
+	var sides := 6 if light else 10
+	var high := rng.randf_range(6.8, 8.4)
+	var lean := Vector3(rng.randf_range(.5, 1.5), 0, rng.randf_range(-.5, .5))
+	var kink := rng.randf_range(-.35, .35)
+	var trunk := func(t: float) -> Vector3: return lean * pow(t, 1.5) + Vector3(kink * sin(t * 5.2), high * t, .25 * sin(t * 4.1 + seed_value))
+	var rings := []
+	for i in 13:
+		var t := i / 12.0
+		var tone := bark.lerp(plate, rng.randf()).lerp(red, smoothstep(.55, 1.0, t))
+		rings.append([trunk.call(t), lerpf(.20, .045, pow(t, .8)) + .07 * exp(-t * 26.0), tone])
+	Wetland._tube(st, rings, sides)
+	var crown: Vector3 = trunk.call(.72)
+	var limbs := 19
+	for b in limbs:
+		var t := lerpf(.40, 1.0, pow(b / float(limbs - 1), .85))
+		var a := b * 2.4 + rng.randf_range(-.6, .6)
+		var out := Vector3(cos(a), 0, sin(a))
+		# Longer on the lee side, short in the wind; none much above the head.
+		var long := lerpf(2.7, 1.0, smoothstep(.55, 1.0, t)) * rng.randf_range(.6, 1.1) * (1.0 + .35 * out.dot(lean.normalized()))
+		if t < .5: long *= rng.randf_range(.35, .9)
+		var from: Vector3 = trunk.call(t)
+		var limb := func(u: float) -> Vector3: return from + out * long * u + out.cross(Vector3.UP) * .22 * sin(u * 4.0 + b) + Vector3(0, long * (.16 * u - .22 * sin(u * PI) * .5 + .16 * u * u), 0)
+		Wetland._tube(st, [[limb.call(0.0), lerpf(.075, .035, t), bark], [limb.call(.35), lerpf(.052, .026, t), plate], [limb.call(.7), .024, red], [limb.call(1.0), .008, red]], 4 if light else 6)
+		for k in 6:
+			var u := .34 + k * .132
+			var way := (out * .7 + out.cross(Vector3.UP) * (1.0 if k % 2 else -1.0) * rng.randf_range(.5, 1.1)).normalized()
+			var reach := long * rng.randf_range(.20, .36) * (1.15 - u * .5)
+			var root: Vector3 = limb.call(minf(u, 1.0))
+			var tip := root + way * reach + Vector3(0, reach * rng.randf_range(-.1, .95), 0)
+			if not light: Wetland._tube(st, [[root, .012, red], [tip, .005, red]], 3)
+			_pad(st, rng, root.lerp(tip, .62), rng.randf_range(.26, .56) * (1.2 - .35 * t), crown, light)
+	for k in 4: _pad(st, rng, trunk.call(.97) + Vector3(rng.randfn(0.0, .3), .10 + .10 * k, rng.randfn(0.0, .3)), .46, crown, light)
+	return st.commit()
+
+
+## A flattened pad of needle tufts.
+static func _pad(st: SurfaceTool, rng: RandomNumberGenerator, at: Vector3, reach: float, crown: Vector3, light: bool) -> void:
+	var under := Wetland._lin('1b2417')
+	var upper := Wetland._lin('46532c')
+	for i in (13 if light else 34):
+		var a := rng.randf() * TAU
+		var r := sqrt(rng.randf())
+		var lift := rng.randf()
+		var foot := at + Vector3(cos(a) * r * reach, (lift - .40) * reach * .95 * (1.15 - r * r), sin(a) * r * reach)
+		var way := (Vector3(cos(a) * r, .55 + .5 * lift, sin(a) * r) + Vector3(rng.randfn(0.0, .3), 0, rng.randfn(0.0, .3))).normalized()
+		var soft := ((foot - crown).normalized() * .5 + Vector3.UP * .55 + way * .3).normalized()
+		var tone := under.lerp(upper, clampf(lift * .8 + .2 * r + rng.randfn(0.0, .12), 0.0, 1.0)) * rng.randf_range(.8, 1.15)
+		for k in (5 if light else 9):
+			var needle := (way + Vector3(rng.randfn(0.0, .55), rng.randfn(0.0, .35), rng.randfn(0.0, .55))).normalized()
+			var long := rng.randf_range(.13, .22) * (1.25 if light else 1.0)
+			var wide := needle.cross(Vector3(rng.randfn(), rng.randfn(), rng.randfn())).normalized() * (.024 if light else .0115)
+			Wetland._tri(st, [foot - wide, soft, tone * .75], [foot + wide, soft, tone * .75], [foot + needle * long, soft, tone * 1.15])
+
+
+static func windbreak(w, sets: Array) -> void:
+	for k in sets.size():
+		Works.field(w, [_pine(80 + k * 7, false), _pine(80 + k * 7, true)], [48.0, 420.0], sets[k], _skin(w, 8.0, Color(.05, .06, .03), 5.0), 24.0, false)

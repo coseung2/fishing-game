@@ -23,45 +23,60 @@ float tidal_shore(vec2 p) {
 	return min(d, p.y - SEA_Z);
 }
 
-// How deep a runnel is cut here. A main one every fifteen metres or so of
-// bank, wandering inland, and side ones that join it slanting down to it.
-float tidal_runnel(vec2 p, float d) {
-	float side = p.x > tidal_cx(p.y) ? 1.0 : -1.0;
-	float gx = (n(p * 0.11 + 17.0) - 0.5) * 7.0 + (n(p * 0.43 + 3.0) - 0.5) * 1.5;
-	float gz = (n(p * 0.11 + vec2(3.0, 41.0)) - 0.5) * 9.0 + (n(p * 0.43 + vec2(23.0, 7.0)) - 0.5) * 1.7;
-	float along = p.y + gz + side * 40.0;
-	float e = max(d + gx * clamp(d / 6.0, 0.0, 1.0), 0.0);
-	float i = floor(along / 15.0);
-	float f = along - (i + 0.5) * 15.0 + (h(vec2(i, side * 57.0 + 60.0)) - 0.5) * 5.0;
-	float len = 16.0 + 34.0 * h(vec2(i * 1.7 + 200.0, side * 13.0 + 5.0));
-	float k = clamp(1.0 - e / len, 0.0, 1.0);
-	float a = abs(f);
-	float cut = (1.0 - smoothstep(0.12, 1.0, a / (0.30 + 1.15 * k * k))) * (0.09 + 0.40 * k) * smoothstep(0.0, 0.12, k);
-	float slant = e - 1.3 * a;
-	float bi = floor(slant / 5.5);
-	float seed = h(vec2(bi + 300.0 + i * 7.0, (f > 0.0 ? 3.0 : 9.0) + side));
-	float bf = slant - (bi + 0.5) * 5.5 + (seed - 0.5) * 3.0;
-	float bk = clamp(1.0 - a / (3.0 + 4.5 * fract(seed * 7.13)), 0.0, 1.0) * step(0.0, slant) * smoothstep(0.0, 0.2, k);
-	return max(cut, (1.0 - smoothstep(0.1, 1.0, abs(bf) / (0.12 + 0.52 * bk))) * (0.03 + 0.20 * bk) * smoothstep(0.0, 0.25, bk));
+// The runnels cut in it, metres (red), and the level water stands at in each
+// hollow the ebb cannot empty, -9 for none (green): TidalShape.gd grows them.
+uniform sampler2D runs : filter_linear_mipmap, repeat_disable;
+const vec2 RUNS_AT = vec2(-120.0, -146.0);
+const vec2 RUNS_SPAN = vec2(240.0, 162.0);
+const vec2 RUNS_CELLS = vec2(1200.0, 810.0);
+
+// `soft` is the level of detail for a mesh too coarse to hold them, 0 none.
+float tidal_cut(vec2 p, float soft) {
+	vec2 uv = (p - RUNS_AT) / RUNS_SPAN;
+	if (uv.x < 0.002 || uv.y < 0.002 || uv.x > 0.998 || uv.y > 0.998) return 0.0;
+	if (soft > 0.0) return textureLod(runs, uv, soft).r;
+	// A cubic B-spline out of four reads: no cell shows on a wet wall.
+	vec2 c = uv * RUNS_CELLS - 0.5;
+	vec2 i = floor(c), f = c - i;
+	vec2 g = 1.0 - f;
+	vec2 w0 = g * g * g / 6.0, w3 = f * f * f / 6.0;
+	vec2 w1 = 2.0 / 3.0 - 0.5 * f * f * (2.0 - f), w2 = 1.0 - w0 - w1 - w3;
+	vec2 a = w0 + w1, b = w2 + w3;
+	vec2 pa = (i - 0.5 + w1 / a) / RUNS_CELLS, pb = (i + 1.5 + w3 / b) / RUNS_CELLS;
+	return (textureLod(runs, pa, 0.0).r * a.x + textureLod(runs, vec2(pb.x, pa.y), 0.0).r * b.x) * a.y
+		+ (textureLod(runs, vec2(pa.x, pb.y), 0.0).r * a.x + textureLod(runs, pb, 0.0).r * b.x) * b.y;
 }
 
-// Height of the ground over mid-tide water, as MapBase's height().
-// `soft` rounds the banks' steps off for a mesh too coarse to hold them.
+// The level of the pool here, far below ground where there is none.
+float tidal_pool(vec2 p) {
+	vec2 uv = (p - RUNS_AT) / RUNS_SPAN;
+	if (uv.x < 0.002 || uv.y < 0.002 || uv.x > 0.998 || uv.y > 0.998) return -9.0;
+	return textureLod(runs, uv, 0.0).g;
+}
+
+// Height of the ground over mid-tide water, as MapBase's height(). The mud
+// comes down in coves and spits to a shelf under a hand of water; a float
+// lies only past the creek's own edge, where tidal_shore() is 0.
 float tidal_height(vec2 p, float soft) {
 	float d = tidal_shore(p);
-	if (d < 0.0) return -(0.13 + 0.12 * smoothstep(0.0, 0.5, -d) + min(3.2, -d * 0.55) + (n(p * 0.35) - 0.5) * 0.10 * smoothstep(0.0, 0.8, -d));
-	float u = d + (n(p * 0.23) - 0.5) * 2.8 * smoothstep(0.2, 2.5, d) + (n(p * 0.71 + 9.0) - 0.5) * 0.8 * smoothstep(0.1, 1.2, d);
-	float t = clamp(u / 7.5, 0.0, 1.0);
-	float rise = 0.64 * t * (2.0 - t);
-	float stray = (n(p * 0.21 + 60.0) - 0.5) * 2.6 + (n(p * 0.9 + 14.0) - 0.5) * 0.7;
-	float q = rise / 0.118 + stray;
-	float tread = (floor(q) + smoothstep(0.58 - soft, 0.97, fract(q)) - stray) * 0.118;
-	float bank = 1.0 - smoothstep(5.0, 9.0, d);
-	float y = -0.13 + 0.13 * smoothstep(0.0, 0.4, d) + mix(rise, tread, 0.95 * smoothstep(0.40, 0.62, n(p * 0.13 + 31.0)) * bank);
-	y += (n(p * 1.35 + 40.0) - 0.5) * 0.055 * bank * smoothstep(0.3, 1.5, d);
-	y += 0.14 * smoothstep(7.0, 45.0, d) + (n(p * 0.06) - 0.5) * 0.12 * smoothstep(4.0, 12.0, d) + (n(p * 0.31 + 5.0) - 0.5) * 0.045 * smoothstep(3.0, 8.0, d);
-	y -= tidal_runnel(p, d) * (1.0 - smoothstep(9.0, 13.0, p.y)) * smoothstep(-146.0, -138.0, p.y);
-	y = max(y, -0.112);
+	if (d < 0.0) {
+		float brink = mix(0.2, 3.0, smoothstep(0.25, 0.75, n(p * 0.16 + vec2(13.0, 5.0)))) + (n(p * 0.6 + vec2(0.0, 80.0)) - 0.5) * 0.8;
+		float past = max(0.0, -d - brink);
+		return -(0.121 + 0.05 * min(-d, 3.0) + min(3.2, 0.60 * past * past / (past + 1.1)) + n(p * 0.8) * 0.035 * smoothstep(0.0, 1.0, -d));
+	}
+	float cove = max(0.0, 5.6 * n(p * 0.083 + vec2(3.0, 9.0)) + 2.0 * n(p * 0.27 + vec2(51.0, 0.0)) + 0.7 * n(p * 0.93 + vec2(0.0, 27.0)) - 2.7);
+	float s = d - cove;
+	float t = clamp(s / mix(4.5, 11.0, n(p * 0.05 + vec2(77.0, 0.0))), 0.0, 1.0);
+	float rise = s < 0.0 ? -0.09 * (1.0 - exp(s * 0.8)) : 0.64 * t * (2.0 - t);
+	float bank = (1.0 - smoothstep(6.0, 11.0, s)) * smoothstep(0.1, 0.8, s);
+	float stray = (n(p * 0.21 + 60.0) - 0.5) * 2.6 + (n(p * 0.9 + 14.0) - 0.5) * 0.9;
+	float q = rise / 0.13 + stray;
+	float tread = (floor(q) + smoothstep(0.25, 0.97, fract(q)) - stray) * 0.13;
+	float y = -0.012 + mix(rise, tread, 0.55 * smoothstep(0.50, 0.70, n(p * 0.13 + 31.0)) * bank);
+	y += (n(p * 0.55 + 40.0) - 0.5) * 0.034 + (n(p * 1.9 + 40.0) - 0.5) * 0.022 * smoothstep(-1.0, 1.0, s) * (1.0 - smoothstep(6.0, 12.0, d));
+	y += 0.14 * smoothstep(7.0, 45.0, d) + (n(p * 0.06) - 0.5) * 0.12 * smoothstep(4.0, 12.0, d);
+	y -= 0.055 * smoothstep(0.66, 0.84, n(p * vec2(0.15, 0.19) + vec2(110.0, 23.0)) * 0.75 + n(p * 0.62 + vec2(5.0, 90.0)) * 0.25) * smoothstep(3.0, 6.0, d) * (1.0 - smoothstep(19.0, 21.0, p.y));
+	y = max(mix(-0.112, y, smoothstep(0.0, 0.7, d)) - tidal_cut(p, soft), -0.112);
 	if (p.y > 22.0) y = max(y, smoothstep(22.0, 30.0, p.y) * DIKE_TOP - smoothstep(38.0, 44.0, p.y) * (DIKE_TOP - 1.0));
 	return y;
 }
@@ -73,5 +88,5 @@ float tidal_marsh(vec2 p, float d) {
 	float levee = 0.52 * smoothstep(4.0, 6.5, d) * (1.0 - smoothstep(9.0, 15.0, d)) * smoothstep(-70.0, -30.0, p.y);
 	float grown = n(p * 0.085 + 11.0) * 0.62 + n(p * 0.29 + 5.0) * 0.38;
 	float where = max(near, levee) * smoothstep(3.2, 5.5, d);
-	return smoothstep(0.0, 0.13, grown - mix(0.86, 0.36, where)) * smoothstep(0.02, 0.2, where);
+	return smoothstep(0.0, 0.13, grown - mix(0.82, 0.32, where)) * smoothstep(0.02, 0.2, where);
 }

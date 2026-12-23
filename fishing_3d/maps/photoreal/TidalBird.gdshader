@@ -23,6 +23,7 @@ float noise(vec2 p) {
 	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.0), f.x), f.y);
 }
 varying vec3 tone;
+varying vec2 wing;
 
 void vertex() {
 	vec3 p = VERTEX;
@@ -51,12 +52,22 @@ void vertex() {
 		p.x += cos(beat) * 0.09 * INSTANCE_CUSTOM.z * UV.x;
 	}
 	VERTEX = p;
+	wing = UV;
 	tone = COLOR.rgb * (0.85 + 0.3 * fract(own * 7.7));
 }
 
 void fragment() {
 	float quill = noise(vec2(own_at.x * 95.0 + own_at.y * 130.0, own_at.z * 42.0)) * 0.6 + noise(vec2(own_at.x * 260.0, own_at.z * 120.0 + own_at.y * 200.0)) * 0.4;
 	vec3 coat = tone * mix(1.0, 0.42 + 1.1 * quill, mottled);
+	if (kind > 0.5 && kind < 1.5 && wing.x > 0.0) {
+		// Coverts scaled over the arm, long quills beyond with bars across them.
+		float along = wing.x * 26.0 + wing.y * 5.0;
+		float shaft = abs(fract(along) - 0.5) * 2.0;
+		float quills = smoothstep(0.30, 0.55, wing.y);
+		float bars = 0.5 + 0.5 * sin(wing.y * 38.0 + floor(along) * 2.1);
+		coat *= mix(0.72 + 0.5 * quill, (0.62 + 0.38 * shaft) * mix(1.0, 0.62 + 0.55 * bars, mottled), quills);
+		coat = mix(coat, vec3(0.58, 0.53, 0.45) * (0.8 + 0.3 * shaft), 0.6 * mottled * (FRONT_FACING ? 0.0 : 1.0));
+	}
 	ALBEDO = coat * mix(1.0, 0.75, rain_wet);
 	ROUGHNESS = mix(0.85, 0.32, wet);
 	SPECULAR = mix(0.12, 0.45, wet);
