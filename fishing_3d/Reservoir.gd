@@ -664,16 +664,9 @@ func build():
 	if scanned: dress.turn(.62)
 	life=preload('res://maps/LakeLife.gd').new()
 	life.setup(self)
-	if scanned and skies==null and env_node()!=null:
-		skies=preload('res://maps/photoreal/WeatherLook.gd').new()
-		skies.setup(self,env_node().environment)
 
 ## Fry, darters, frogs, crickets and the rest (maps/LakeLife.gd).
 var life
-func env_node()->WorldEnvironment:
-	for c in get_children():
-		if c is WorldEnvironment: return c
-	return null
 func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 	life.hear(period,weather_id)
 	life.rod_tip=rod_tip
