@@ -1,0 +1,394 @@
+extends RefCounted
+## What a small Korean fishing harbour is built of: armour units, cast
+## breakwaters with their joints and stains, kerbs and tyre fenders, a light,
+## working boats, the auction hall and the houses behind. Each thing is one mesh
+## per finish, at the sizes such things have.
+
+const Timber := preload('res://maps/photoreal/Timber.gd')
+const Mesher := preload('res://assets/AquariumMeshes.gd')
+const RockKit := preload('res://maps/RockKit.gd')
+
+
+## Cast concrete that stands in the sea: weathered grey above, dark with weed at
+## the waterline and under it (Basalt.gdshader).
+static func sea_concrete(tint: Color, scale := .42) -> ShaderMaterial:
+	var m := RockKit.stone_material(tint, .42, .35, .12, 'concrete_wall_007', scale)
+	m.set_shader_parameter('mirror_level', 0.0)
+	m.set_shader_parameter('barnacles', 0.0)
+	m.set_shader_parameter('stain', 1.0)
+	m.set_shader_parameter('drums', 0.0)
+	return m
+
+
+## A four-legged armour unit two metres and more across: round tapered legs run
+## together at the middle, their ends chamfered as the mould leaves them.
+static func tetrapod(seed_value: int) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_value
+	noise.frequency = 1.6
+	const SIDES := 20
+	for leg: Vector3 in [Vector3(0, 1, 0), Vector3(.943, -.333, 0), Vector3(-.471, -.333, .816), Vector3(-.471, -.333, -.816)]:
+		var turn := Basis(Quaternion(Vector3.UP, leg.normalized()))
+		var rings := []
+		for r: Vector2 in [Vector2(.47, .05), Vector2(.385, .42), Vector2(.325, .80), Vector2(.275, 1.09), Vector2(.235, 1.16), Vector2(0.0, 1.165)]:
+			var ring := PackedVector3Array()
+			for i in SIDES:
+				var a := TAU * i / SIDES
+				var p := turn * Vector3(cos(a) * r.x, r.y, sin(a) * r.x)
+				ring.append(p * (1.0 + .018 * noise.get_noise_3dv(p * 2.0)))
+			rings.append(ring)
+		for j in rings.size() - 1:
+			for i in SIDES:
+				var k := (i + 1) % SIDES
+				tool.set_smooth_group(0 if j < 3 else j)
+				for p: Vector3 in [rings[j][i], rings[j + 1][k], rings[j + 1][i], rings[j][i], rings[j][k], rings[j + 1][k]]: tool.add_vertex(p)
+	tool.generate_normals()
+	tool.index()
+	return tool.commit()
+
+
+## Poses for a slope of armour units: most standing on three legs as they are
+## set, some thrown over by winters, each touching its neighbours.
+## line: Callable(along) -> [middle, outward way] of the crest.
+static func armour(from: float, to: float, line: Callable, rows: Array, size: float, seed_value: int) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var poses := []
+	for row in rows.size():
+		var at := from + size * .55 * (row % 2)
+		while at < to:
+			var crest: Array = line.call(at)
+			var p: Vector3 = crest[0] + crest[1] * (float(rows[row][0]) + rng.randf_range(-.22, .22))
+			p.y = float(rows[row][1]) + rng.randf_range(-.20, .20)
+			var set_down := rng.randf()
+			var b := Basis(Vector3.UP, rng.randf() * TAU)
+			if set_down < .34: b = Basis(Vector3(rng.randf() - .5, 0, rng.randf() - .5).normalized(), PI + rng.randf_range(-.3, .3)) * b
+			elif set_down < .58: b = Basis.from_euler(Vector3(rng.randf(), rng.randf(), rng.randf()) * TAU)
+			else: b = Basis(Vector3(rng.randf() - .5, 0, rng.randf() - .5).normalized(), rng.randf_range(0.0, .24)) * b
+			poses.append(Transform3D(b.scaled(Vector3.ONE * size * rng.randf_range(.97, 1.03)), p))
+			at += size * 1.12 * rng.randf_range(.92, 1.10)
+	return poses
+
+
+## A pier or breakwater cast in lengths along z: each length its own block, not
+## quite in line with the next, with an open joint between and worn arrises.
+## `across` and `height` are its section, `at` the middle of its foot at z 0.
+static func cast(tool: SurfaceTool, at: Vector3, across: float, height: float, from: float, to: float, length: float, seed_value: int, bevel := .035) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var z := from
+	while z < to - .05:
+		var long := minf(length * rng.randf_range(.98, 1.02), to - z)
+		if to - z - long < length * .3: long = to - z
+		var lean := Basis(Vector3.UP, rng.randfn(0.0, .0016)) * Basis(Vector3.BACK, rng.randfn(0.0, .0022))
+		Timber.piece(tool, Transform3D(lean, at + Vector3(rng.randfn(0.0, .008), height * .5 + rng.randfn(0.0, .006), z + long * .5)), Vector3(across, height, long - .022), bevel)
+		z += long
+
+
+## Kerb blocks in yellow and black along a quay's edge, some scraped, one or two
+## knocked askew. `way` runs along the edge.
+static func kerbs(world: Node3D, from: Vector3, way: Vector3, run: float, seed_value: int, yellow: Material, black: Material) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var tools := [Mesher.surface(), Mesher.surface()]
+	var turn := Basis(Vector3.UP, atan2(way.x, way.z))
+	var at := .5
+	var n := 0
+	while at < run:
+		# A block is 1.2 m: three bands of paint.
+		for band in 3:
+			var askew := turn * Basis(Vector3.UP, rng.randfn(0.0, .02))
+			Timber.piece(tools[(n + band) % 2], Transform3D(askew, from + way * (at + band * .4) + Vector3.UP * .10), Vector3(.20, .20, .399), .022)
+		n += 1
+		at += 1.2 + rng.randf_range(.24, .34)
+	Timber.put(world, tools[0], yellow, Transform3D.IDENTITY, 120.0)
+	Timber.put(world, tools[1], black, Transform3D.IDENTITY, 120.0)
+
+
+## Worn tyres hung over the edge on rope, as fenders.
+static func tyres(world: Node3D, poses: Array, rope: Material) -> void:
+	var tool := Mesher.surface()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 311
+	var rings := []
+	for t: Transform3D in poses:
+		var drop := rng.randf_range(.45, .85)
+		var hang := Transform3D(t.basis * Basis(Vector3.FORWARD, rng.randf_range(-.12, .12)), t.origin - Vector3.UP * drop + t.basis.z * .13)
+		rings.append(hang)
+		for side: float in [-.10, .10]:
+			Timber.pole(tool, PackedVector3Array([t.origin + t.basis.x * side * 1.4 - t.basis.z * .25 + Vector3.UP * .03, t.origin + t.basis.x * side + t.basis.z * .05, hang.origin + t.basis.x * side + t.basis.y * .27]), .013, .013, 7, 6, .15)
+	var tyre := _tyre()
+	var rubber := StandardMaterial3D.new()
+	rubber.albedo_color = Color('26262a')
+	rubber.roughness = .93
+	rubber.metallic_specular = .18
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = tyre
+	mm.instance_count = rings.size()
+	for i in rings.size(): mm.set_instance_transform(i, rings[i])
+	var o := MultiMeshInstance3D.new()
+	o.multimesh = mm
+	o.material_override = rubber
+	o.visibility_range_end = 110.0
+	world.add_child(o)
+	Timber.put(world, tool, rope, Transform3D.IDENTITY, 60.0)
+
+
+## A car tyre 62 cm across standing in x-y, its tread cut in blocks.
+static func _tyre() -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var profile := PackedVector2Array([Vector2(.185, -.055), Vector2(.20, -.092), Vector2(.26, -.100), Vector2(.298, -.082), Vector2(.312, -.05), Vector2(.312, .05), Vector2(.298, .082), Vector2(.26, .100), Vector2(.20, .092), Vector2(.185, .055), Vector2(.215, .04), Vector2(.215, -.04)])
+	const ROUND := 48
+	var at := func(i: int, j: int) -> Vector3:
+		var p: Vector2 = profile[j % profile.size()]
+		var a := TAU * i / ROUND
+		var r := p.x - (.010 if i % 2 == 0 and (j % profile.size()) in [3, 4, 5, 6] else 0.0)
+		return Vector3(cos(a) * r, sin(a) * r, p.y)
+	for i in ROUND:
+		for j in profile.size():
+			for q: Vector2i in [Vector2i(0, 0), Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1)]: tool.add_vertex(at.call(i + q.x, j + q.y))
+	tool.generate_normals()
+	tool.index()
+	return tool.commit()
+
+
+## A harbour light: a tapered drum on a plinth with a door and a barred window,
+## a railed gallery and a glazed lantern. Returns the lamp, for the flash.
+static func light(world, at: Vector3, tall: float, body: Material, white: Material, stone: Material, steel: Material, lamp_mat: Material) -> MeshInstance3D:
+	world.draw_mesh(world, world.lathe([Vector2(2.15, 0), Vector2(2.15, .9), Vector2(2.05, 1.0), Vector2(1.75, 1.0), Vector2(1.75, 1.25), Vector2(1.68, 1.32), Vector2(0, 1.32)], 40, stone), at, stone)
+	var foot := 1.3
+	var top := foot + tall
+	world.draw_mesh(world, world.lathe([Vector2(1.36, foot), Vector2(1.32, foot + .25), Vector2(1.24, foot + .3), Vector2(.98, top - .5), Vector2(1.0, top - .3), Vector2(1.40, top - .06), Vector2(1.48, top), Vector2(1.48, top + .15), Vector2(1.44, top + .19), Vector2(0, top + .19)], 40, body), at, body)
+	world.draw_mesh(world, world.lathe([Vector2(.80, top + .17), Vector2(.80, top + .62), Vector2(.74, top + .70), Vector2(0, top + .70)], 28, white), at, white)
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(.55, .66, .70, .30)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness = .06
+	glass.metallic_specular = .8
+	world.draw_mesh(world, world.lathe([Vector2(.62, top + .68), Vector2(.62, top + 1.72)], 12, glass, false), at, glass)
+	world.draw_mesh(world, world.lathe([Vector2(.86, top + 1.70), Vector2(.88, top + 1.77), Vector2(.72, top + 1.98), Vector2(.40, top + 2.20), Vector2(.10, top + 2.32), Vector2(.08, top + 2.62), Vector2(0, top + 2.66)], 28, body), at, body)
+	var bars := Mesher.surface()
+	for k in 14:
+		var way := Vector3(cos(k * TAU / 14.0), 0, sin(k * TAU / 14.0))
+		var foot_at := at + way * 1.38 + Vector3.UP * (top + .17)
+		Timber.pole(bars, PackedVector3Array([foot_at, foot_at + Vector3.UP * .98]), .020, .020, k, 6, .0)
+		if k % 2 == 0: Timber.pole(bars, PackedVector3Array([at + way * .63 + Vector3.UP * (top + .68), at + way * .63 + Vector3.UP * (top + 1.72)]), .020, .020, k, 6, .0)
+	for y: float in [.60, 1.14]:
+		var ring := PackedVector3Array()
+		for k in 41: ring.append(at + Vector3(cos(k * TAU / 40.0) * 1.38, top + y, sin(k * TAU / 40.0) * 1.38))
+		Timber.pole(bars, ring, .020, .020, 3, 6, .0)
+	# A steel door on the landward side, three rungs down to the deck.
+	Timber.piece(bars, Transform3D(Basis(), at + Vector3(0, foot + 1.10, 1.26)), Vector3(.86, 1.96, .10), .02)
+	for k in 4: Timber.piece(bars, Transform3D(Basis(), at + Vector3(0, .22 + k * .30, 2.24 - k * .03)), Vector3(.9, .05, .24), .01)
+	Timber.put(world, bars, steel)
+	var bulb: ArrayMesh = world.lathe([Vector2(0, 0), Vector2(.16, .04), Vector2(.22, .22), Vector2(.22, .46), Vector2(.14, .62), Vector2(0, .66)], 16, lamp_mat)
+	return world.draw_mesh(world, bulb, at + Vector3.UP * (top + .82), lamp_mat)
+
+
+## A house or hall of `floors` storeys: walls with their openings cut deep,
+## framed windows, a flat roof behind its parapet or a ribbed metal gable.
+## tools: {'wall', 'trim', 'glass', 'roof', 'steel'} surfaces shared by a row.
+static func house(tools: Dictionary, at: Transform3D, size: Vector2, floors: int, gable: bool, seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var storey := rng.randf_range(2.75, 3.05)
+	var tall := storey * floors + .25
+	var put := func(tool: String, p: Vector3, s: Vector3, bevel := .02) -> void: Timber.piece(tools[tool], at * Transform3D(Basis(), p), s, bevel)
+	# The box stands .16 back of the wall's face, seen only through the openings.
+	put.call('wall', Vector3(0, tall * .5 - .5, 0), Vector3(size.x - .32, tall + 1.0, size.y - .32))
+	for side in 4:
+		var long := size.x if side % 2 == 0 else size.y
+		var deep := (size.y if side % 2 == 0 else size.x) * .5
+		var turn := at * Transform3D(Basis(Vector3.UP, side * PI * .5), Vector3.ZERO)
+		var bays := maxi(1, int(long / rng.randf_range(2.1, 2.9)))
+		var bay := long / bays
+		for f in floors:
+			var low := f * storey
+			var door := rng.randi() % bays if f == 0 and side == 2 else -1
+			for b in bays:
+				var x := -long * .5 + bay * (b + .5)
+				var wide := minf(bay * .56, 1.75)
+				var sill := .95
+				var head := 2.25
+				if b == door:
+					wide = 1.05
+					sill = .05
+				elif side % 2 == 1 and rng.randf() < .45: wide = 0.0
+				# The wall round the opening: under, over, and the piers.
+				var z := deep - .08
+				if wide <= 0.0:
+					Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x, low + storey * .5, z)), Vector3(bay, storey, .16), .004)
+					continue
+				var below := .5 if f == 0 else 0.0
+				Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x, low + (sill - below) * .5, z)), Vector3(bay, sill + below, .16), .004)
+				Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x, low + (head + storey) * .5, z)), Vector3(bay, storey - head, .16), .004)
+				for s: float in [-1.0, 1.0]: Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x + s * (wide + bay) * .25, low + (sill + head) * .5, z)), Vector3((bay - wide) * .5, head - sill, .16), .004)
+				var mid := low + (sill + head) * .5
+				if b == door:
+					Timber.piece(tools.steel, turn * Transform3D(Basis(), Vector3(x, mid, deep - .12)), Vector3(wide, head - sill, .05), .008)
+					Timber.piece(tools.trim, turn * Transform3D(Basis(), Vector3(x, head + .12, deep + .28)), Vector3(wide + .7, .10, .72), .02)
+					continue
+				Timber.piece(tools.glass, turn * Transform3D(Basis(), Vector3(x, mid, deep - .125)), Vector3(wide, head - sill, .02), .002)
+				for s: float in [-1.0, 0.0, 1.0]: Timber.piece(tools.trim, turn * Transform3D(Basis(), Vector3(x + s * (wide * .5 - .02), mid, deep - .10)), Vector3(.05, head - sill, .06), .006)
+				for y: float in [sill + .02, head - .02]: Timber.piece(tools.trim, turn * Transform3D(Basis(), Vector3(x, low + y, deep - .10)), Vector3(wide, .05, .06), .006)
+				Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x, low + sill - .03, deep + .02)), Vector3(wide + .16, .06, .14), .01)
+				if rng.randf() < .16: # An air conditioner's outside half on its bracket.
+					Timber.piece(tools.trim, turn * Transform3D(Basis(), Vector3(x + wide * .5 + .3, low + .52, deep + .20)), Vector3(.78, .56, .30), .02)
+			if f > 0: Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(0, low + .02, deep + .03)), Vector3(long + .06, .16, .10), .015)
+	if gable:
+		var rise := size.y * rng.randf_range(.20, .27)
+		var slope := atan2(rise, size.y * .5)
+		var run := size.y * .5 / cos(slope) + .42
+		for s: float in [-1.0, 1.0]:
+			var lie := Basis(Vector3.UP, 0.0 if s > 0.0 else PI) * Basis(Vector3.RIGHT, slope)
+			var middle := Vector3(0, tall + rise * .5 - .06, s * size.y * .25) + Vector3(0, -sin(slope) * .2, s * cos(slope) * .2)
+			Timber.piece(tools.roof, at * Transform3D(lie, middle), Vector3(size.x + .7, .05, run), .008)
+			var ribs := int((size.x + .6) / .32)
+			for k in ribs + 1: Timber.piece(tools.roof, at * Transform3D(lie, middle + lie * Vector3(-(size.x + .6) * .5 + k * .32, .035, 0)), Vector3(.05, .035, run), .012)
+			# Gable ends in steps under the slope.
+			for k in 6:
+				var high := rise * (k + .5) / 6.0
+				var deep_here := size.y * (1.0 - (k + .8) / 6.0)
+				if deep_here > .1: put.call('wall', Vector3(s * (size.x * .5 - .08), tall + high - .02, 0), Vector3(.16, rise / 6.0 + .01, deep_here), .004)
+		put.call('roof', Vector3(0, tall + rise + .02, 0), Vector3(size.x + .72, .09, .34), .03)
+	else:
+		put.call('wall', Vector3(0, tall + .02, 0), Vector3(size.x + .10, .16, size.y + .10), .02)
+		for s: float in [-1.0, 1.0]:
+			put.call('wall', Vector3(0, tall + .45, s * (size.y * .5 - .05)), Vector3(size.x + .1, .82, .16), .02)
+			put.call('wall', Vector3(s * (size.x * .5 - .05), tall + .45, 0), Vector3(.16, .82, size.y - .1), .02)
+		if rng.randf() < .7: put.call('roof', Vector3(rng.randf_range(-.25, .25) * size.x, tall + 1.0, rng.randf_range(-.2, .2) * size.y), Vector3(1.3, 1.5, 1.3), .35)
+		put.call('wall', Vector3(size.x * .28, tall + 1.2, -size.y * .22), Vector3(2.2, 2.3, 2.4), .03)
+
+
+## The hull of an inshore boat of `long` metres: flared bow, hard chine, rubbing
+## strake; bow toward -z, water at y 0. Rows of points for Timber.skin().
+static func _hull(long: float, beam: float, top: Callable, from: float, to: float) -> Array:
+	var rows := []
+	for j in 41:
+		var t := j / 40.0 # 0 at the bow, 1 at the transom.
+		var z := lerpf(-long * .5, long * .5, t)
+		var fine := pow(smoothstep(0.0, .55, t), .62)
+		var half := beam * .5 * lerpf(.02, 1.0, fine) * lerpf(1.0, .90, smoothstep(.7, 1.0, t))
+		var rake := (1.0 - smoothstep(0.0, .18, t)) * .75
+		var row := []
+		for i in 13:
+			var s := i / 12.0 * 2.0 - 1.0 # Port to starboard, under the keel.
+			var a := absf(s)
+			var y: float
+			var x: float
+			if a > .45: # Topsides, flared.
+				var u := (a - .45) / .55
+				y = lerpf(from, float(top.call(t)) if to > 90.0 else to, u)
+				x = half * lerpf(.86, 1.06, u)
+			else: # Bottom, a shallow vee.
+				y = lerpf(from - .42 * lerpf(1.6, 1.0, fine), from, a / .45)
+				x = half * .86 * a / .45
+			row.append(Vector3(signf(s) * x, y, z - rake * clampf(y + .3, 0.0, 1.6)))
+		rows.append(row)
+	return rows
+
+
+## A 9 m fishing boat: white moulded hull with its painted strake, a low
+## wheelhouse aft, line hauler, lamps on the frame, crates, nets and flags.
+static func boat(world, trim: String, seed_value: int) -> Node3D:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var root := Node3D.new()
+	world.add_child(root)
+	var white: Material = world.paint('f1efe8', .5)
+	var band: Material = world.paint(trim, .5)
+	var deck: Material = world.paint('8b8f8c', .8)
+	var steel: Material = world.paint('d9d6cc', .6)
+	var dark: Material = world.paint('1d2a33', .15, .3)
+	var long := rng.randf_range(8.6, 10.2)
+	var beam := long * .30
+	var sheer := func(t: float) -> float: return .72 + .62 * pow(1.0 - t, 2.4) + .06 * t
+	var skin := MeshInstance3D.new()
+	skin.mesh = Timber.skin(_hull(long, beam, sheer, .06, 99.0))
+	skin.material_override = _two_sided(white)
+	root.add_child(skin)
+	# Below the waterline, and the strake along the sheer.
+	var low := MeshInstance3D.new()
+	low.mesh = Timber.skin(_hull(long * 1.002, beam * 1.006, sheer, -.10, .12))
+	low.material_override = _two_sided(world.paint('b23a2e', .7) if trim != 'b23a2e' else world.paint('2f5f9e', .7))
+	root.add_child(low)
+	var strake := Mesher.surface()
+	var rail := Mesher.surface()
+	for s: float in [-1.0, 1.0]:
+		var path := PackedVector3Array()
+		var upper := PackedVector3Array()
+		for j in range(1, 41):
+			var t := j / 40.0
+			var fine := pow(smoothstep(0.0, .55, t), .62)
+			var half := beam * .5 * lerpf(.02, 1.0, fine) * lerpf(1.0, .90, smoothstep(.7, 1.0, t)) * 1.06
+			var y: float = sheer.call(t)
+			var rake := (1.0 - smoothstep(0.0, .18, t)) * .75
+			var p := Vector3(s * half, y - .06, lerpf(-long * .5, long * .5, t) - rake * clampf(y + .3, 0.0, 1.6))
+			path.append(p)
+			if t < .62: upper.append(p + Vector3(-s * .05, .44, 0))
+		Timber.pole(strake, path, .060, .060, 1, 8, .0)
+		Timber.pole(rail, upper, .017, .017, 2, 6, .0)
+		for k in range(0, upper.size(), 4): Timber.pole(rail, PackedVector3Array([upper[k] - Vector3(-s * .05, .44, 0), upper[k]]), .015, .015, k, 6, .0)
+	Timber.put(root, strake, band)
+	var floor_tool := Mesher.surface()
+	Timber.piece(floor_tool, Transform3D(Basis(), Vector3(0, .46, long * .16)), Vector3(beam * .74, .06, long * .58), .01)
+	Timber.piece(floor_tool, Transform3D(Basis(Vector3.RIGHT, -.05), Vector3(0, .90, -long * .26)), Vector3(beam * .56, .06, long * .16), .01)
+	Timber.put(root, floor_tool, deck)
+	# The wheelhouse: a box with a raked front, its windows let in.
+	var house_z := long * .20
+	var cab := Mesher.surface()
+	Timber.piece(cab, Transform3D(Basis(), Vector3(0, 1.02, house_z)), Vector3(beam * .60, 1.12, 2.0), .07)
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-.93, -.05, .93]: Timber.piece(cab, Transform3D(Basis(), Vector3(x * beam * .27, 1.86, house_z + z)), Vector3(.10, .62, .12), .02)
+	Timber.piece(cab, Transform3D(Basis(Vector3.RIGHT, .02), Vector3(0, 2.21, house_z + .02)), Vector3(beam * .68, .10, 2.35), .045)
+	Timber.put(root, cab, white)
+	var panes := Mesher.surface()
+	Timber.piece(panes, Transform3D(Basis(), Vector3(0, 1.86, house_z)), Vector3(beam * .56, .60, 1.84), .02)
+	Timber.put(root, panes, dark)
+	var belt := Mesher.surface()
+	Timber.piece(belt, Transform3D(Basis(), Vector3(0, 1.50, house_z)), Vector3(beam * .61, .09, 2.02), .02)
+	Timber.put(root, belt, band)
+	# Mast and the frame over the working deck, with its lamps.
+	Timber.pole(rail, PackedVector3Array([Vector3(0, 2.2, house_z + .7), Vector3(0, 5.0, house_z + .8)]), .045, .028, 5, 8, .1)
+	Timber.pole(rail, PackedVector3Array([Vector3(-.75, 4.1, house_z + .78), Vector3(.75, 4.1, house_z + .78)]), .02, .02, 5, 6, .0)
+	var front := -long * .20
+	for x: float in [-1.0, 1.0]: Timber.pole(rail, PackedVector3Array([Vector3(x * beam * .40, .5, front), Vector3(x * beam * .38, 2.5, front)]), .03, .03, 6, 8, .0)
+	Timber.pole(rail, PackedVector3Array([Vector3(-beam * .38, 2.5, front), Vector3(beam * .38, 2.5, front)]), .03, .03, 7, 8, .0)
+	Timber.pole(rail, PackedVector3Array([Vector3(0, 2.5, front), Vector3(0, 2.32, house_z - .9)]), .024, .024, 8, 8, .0)
+	Timber.put(root, rail, steel)
+	for x: float in [-.7, 0.0, .7]:
+		var bulb: ArrayMesh = world.lathe([Vector2(0, -.16), Vector2(.075, -.12), Vector2(.09, -.02), Vector2(.05, .06), Vector2(.03, .12), Vector2(0, .12)], 12, null)
+		world.draw_mesh(root, bulb, Vector3(x, 2.36, front), world.glow('fff3d6', .35))
+	# What the crew left on deck.
+	var crates: Array = [Color('2f6f9e'), Color('c9b23a'), Color('b9bcb8')]
+	for k in rng.randi_range(3, 5):
+		var box := Mesher.surface()
+		var spot := Vector3(rng.randf_range(-.28, .28) * beam, .60 + .24 * (k % 2), rng.randf_range(-.13, .04) * long)
+		Timber.piece(box, Transform3D(Basis(Vector3.UP, rng.randf_range(-.2, .2)), spot), Vector3(.58, .23, .40), .02)
+		Timber.put(root, box, world.paint(crates[k % 3].to_html(false), .7), Transform3D.IDENTITY, 90.0)
+	var heap := MeshInstance3D.new()
+	heap.mesh = Timber.outcrop(Vector3(1.0, .5, .8), seed_value + 5, .4)
+	heap.position = Vector3(-beam * .12, .44, long * .40)
+	var net := StandardMaterial3D.new()
+	net.albedo_texture = load('res://assets/photoreal/forest_leaves_03_diff.webp')
+	net.albedo_color = Color('3f8f78') if rng.randf() < .5 else Color('5f6f8f')
+	net.normal_enabled = true
+	net.normal_texture = load('res://assets/photoreal/forest_leaves_03_nor.webp')
+	net.uv1_triplanar = true
+	net.uv1_scale = Vector3.ONE * 1.6
+	net.roughness = .95
+	net.metallic_specular = .1
+	heap.material_override = net
+	root.add_child(heap)
+	world.flag(Vector3(0, 5.1, house_z + .8), 0.0, Vector2(.9, .6), Color('d8262c'), Color('f2d23a'), 4.0).reparent(root, false)
+	return root
+
+
+static func _two_sided(mat: Material) -> Material:
+	var m: Material = mat.duplicate()
+	if m is BaseMaterial3D: m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m

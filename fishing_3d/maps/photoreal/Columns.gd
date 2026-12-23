@@ -177,7 +177,7 @@ static func island(world: Node3D, at: Vector3, radius: float, high: float, seed_
 			var p := way * reach * s * Vector2(1.25, .85)
 			var crown := .46 + .50 * cos(minf(s, 1.0) * PI * .5) + .55 * noise.get_noise_2dv(p / radius * .9 + Vector2(30, 0)) + .10 * noise.get_noise_2dv(p / radius * 6.0)
 			var cliff := 1.0 - smoothstep(.70 + .34 * noise.get_noise_2dv(way * 2.6 + Vector2(9, 9)), 1.0, s)
-			if sheer < 1.0: crown = pow(1.0 - minf(s, 1.0), 1.35) * (1.0 + .22 * noise.get_noise_2dv(way * 2.2)) + .05 * noise.get_noise_2dv(p / radius * 5.0) * (1.0 - minf(s, 1.0))
+			if sheer < 1.0: crown = pow(maxf(0.0, 1.0 - minf(s, 1.0) * minf(s, 1.0)), 1.7) * (.86 + .34 * noise.get_noise_2dv(p / radius * 1.6 + Vector2(17, 4))) * (1.0 + .22 * noise.get_noise_2dv(way * 2.2)) + .05 * noise.get_noise_2dv(p / radius * 5.0) * (1.0 - minf(s, 1.0))
 			if sheer < 1.0: cliff = 1.0 - smoothstep(.96, 1.0, s)
 			var leaf := noise.get_noise_2dv(p / radius * 22.0) * high * .030 * cliff
 			row.append(Vector3(p.x, high * crown * cliff + leaf - 3.0 * float(s > .99), p.y))

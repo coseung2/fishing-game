@@ -28,6 +28,9 @@ uniform float barnacles = 1.0;
 // Columnar lava (Columns.gd): how far each prism has its own shade (COLOR.r),
 // and how rusty the rock weathers above the spray.
 uniform float drums = 0.0;
+// Cast concrete by the sea (Harbour.gd): how far rain, rust and algae have
+// run down it and lain on it.
+uniform float stain = 0.0;
 uniform float rust = 0.0;
 varying vec3 wp;
 varying vec3 wn;
@@ -92,6 +95,19 @@ void fragment(){
 	col*=1.-hole*.62*detail_mix;
 	ROUGHNESS=1.;
 	float above=wp.y-wet_line;
+	if(stain>0.){
+		float flat_here=smoothstep(.6,.9,abs(wn.y));
+		// Runs down the faces, longer than wide; ponds and tyre-black on the flats.
+		float runs=fbm(vec3(wp.x*2.3,wp.y*.22+3.,wp.z*2.3))*.65+fbm(vec3(wp.x*7.,wp.y*.5,wp.z*7.)+9.)*.35;
+		float ponds=fbm(wp*.55+31.)*.6+fbm(wp*2.1+5.)*.4;
+		float dirt=smoothstep(.42,.72,mix(runs,ponds,flat_here));
+		col*=1.-stain*.52*dirt;
+		col=mix(col,col*vec3(1.0,.93,.80),stain*.5*smoothstep(.45,.7,fbm(wp*.8+77.)));
+		float rusty=smoothstep(.66,.78,fbm(vec3(wp.x*1.7,wp.y*.16,wp.z*1.7)+51.))*(1.-flat_here);
+		col=mix(col,col*vec3(1.05,.70,.45),stain*.55*rusty);
+		// The grain of the sand in it.
+		col*=.90+.20*h(floor(wp*260.));
+	}
 	// Fresh basalt is all but black and its dust is grey: more contrast, less brown.
 	col*=mix(1.,.42+.50*COLOR.r,drums);
 	col=mix(col,vec3(dot(col,vec3(.3,.6,.1)))*vec3(.97,1.,1.04),.6*drums);
