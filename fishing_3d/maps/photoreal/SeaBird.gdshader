@@ -1,7 +1,8 @@
 shader_type spatial;
 // renderer: forward_plus
 // A sea bird (SeaBirds.gd). UV.x runs out along the wing, UV.y marks what is
-// wing. INSTANCE_CUSTOM: how hard it is beating, its own place in the beat.
+// wing. INSTANCE_CUSTOM: how hard it is beating, its own place in the beat,
+// how far its wings are folded.
 render_mode cull_disabled;
 uniform float elbow = 0.25;
 uniform float beat = 3.3;
@@ -25,8 +26,14 @@ void vertex() {
 		float c = cos(tip), s = sin(tip) * side;
 		vec3 n = vec3(NORMAL.x * c - NORMAL.y * s, NORMAL.x * s + NORMAL.y * c, NORMAL.z);
 		float flat_y = VERTEX.y;
-		VERTEX = vec3(side * at.x - flat_y * s, at.y + flat_y * c, VERTEX.z);
-		NORMAL = n;
+		vec3 open = vec3(side * at.x - flat_y * s, at.y + flat_y * c, VERTEX.z);
+		// Folded, the wing lies back along the flank: its front edge low on the
+		// side, its feathers over the back, its tip by the tail.
+		float fold = INSTANCE_CUSTOM.z;
+		float feather = clamp(VERTEX.z + 0.10, -0.02, 0.17);
+		vec3 shut = vec3(side * (0.036 - 0.19 * feather), 0.004 + 0.21 * feather,-0.10 + out_ * 0.60);
+		VERTEX = mix(open, shut, fold);
+		NORMAL = normalize(mix(n, vec3(side * 0.65, 0.76, 0.0), fold));
 	}
 }
 

@@ -116,15 +116,12 @@ const STYLES := {
 		],
 	},
 	"open_sea": {
-		"title": "여 위 선상낚시",
-		"tip": "여 바닥까지 바닥 채비를 내리면 옥돔과 참조기가, 중층을 루어로 훑으면 방어와 부시리가 잘 물어요",
+		"title": "새떼를 쫓는 선상낚시",
+		"tip": "갈색 새떼가 내리꽂는 물 앞쪽으로 루어를 던지면 회유어가, 새가 없으면 여 바닥에서 옥돔이 잘 물어요",
 		"rules": [
 			{"columns": ["bottom"], "spots": ["deep", "dropoff"],
 				"species": {"okdom": 1.8, "nunbolde": 1.8, "chamjogi": 1.8},
 				"hint": "옥돔과 참조기가 잘 물어요"},
-			{"columns": ["mid"], "spots": ["deep", "dropoff"],
-				"species": {"bangeo": 1.8, "busiri": 1.8, "samchi": 1.6},
-				"hint": "방어와 부시리가 잘 물어요"},
 		],
 	},
 	"jeju_rocks": {

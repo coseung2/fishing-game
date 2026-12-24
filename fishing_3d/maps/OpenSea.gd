@@ -617,23 +617,38 @@ func other_boat():
 	float_on_water(d,1.0)
 	for boat_at in [b,c,d]: boat_at.add_child(RockKit.spray(Vector3(0,.3,-4.2),.9))
 
-## Gulls over the stern, a few terns further out, sparkle drifting on the
-## breeze, and fish breaking the surface round the boat.
+## Gulls about the boat and the reef head, the brown birds that tell of fish
+## (boil), and now and then a lone fish breaking the surface.
 func life():
 	if scanned:
 		living=load('res://maps/photoreal/SeaSchools.gd').new()
 		# One small school off her side deck: x, z, metres across, depth, how many.
 		living.clouds=[[6.4,1.2,2.6,1.7,26]]
 		living.setup(self)
-		load('res://maps/photoreal/SeaBirds.gd').new().setup(self,[[ISLET+Vector3(0,17,0),20.0,7],[Vector3(6,11,34),20.0,3]],7)
-		fish_rises(scan_rise_spots(45,3.0,-5.0),6.0,.45,Color('51606a'))
+		var birds=load('res://maps/photoreal/SeaBirds.gd')
+		_birds=birds.new()
+		_birds.setup(self,[[ISLET+Vector3(0,17,0),20.0,7],[Vector3(6,11,34),20.0,3]],birds.FLOCK)
+		_boil=load('res://maps/photoreal/SeaBoil.gd').new()
+		_boil.setup(self,_birds)
+		fish_rises(scan_rise_spots(45,3.0,-5.0),RISES,.45,Color('51606a'))
 		# The nearest of the others keeps her engine turning over.
 		emitter('res://maps/audio/engine.ogg',Vector3(-46,1,-62),7.0,-16.0,160.0)
 		return
 	flock(Vector3(0,14,16),14,5,1.0,Color('efeeea'),Color('2b2b2e'),5.0)
 	flock(Vector3(30,10,-30),30,3,.8,Color('e4e6e8'),Color('333336'),6.0)
 	drift('motes',Vector3(0,2.0,12),Vector3(14,1.5,14),30,{'blink':0.0,'color':Color('ffffff'),'size':.016,'wander':.9,'rise':.2,'strength':.35})
-	fish_rises(scan_rise_spots(45,3.0,-5.0),6.0,.45,Color('51606a'))
+	fish_rises(scan_rise_spots(45,3.0,-5.0),RISES,.45,Color('51606a'))
+
+## A lone fish seldom shows (s between two): what feeds here feeds in a school.
+const RISES:=50.0
+var _birds:Node3D
+var _boil:Node3D
+## What the sea is doing now (Boils.now); Lake says so as its clock runs. The
+## birds and the water show it, and nothing else does.
+func boil(sea:Dictionary)->void:
+	if _boil==null: return
+	_birds.watch(sea)
+	_boil.watch(sea)
 
 ## Rods standing in the stern holders, a fish box and a coil of rope.
 func rods():

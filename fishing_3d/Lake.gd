@@ -600,6 +600,12 @@ func _tick_conditions(dt: float) -> void:
 		if f.Schools.enabled(map_id): f.schools.turn(_day_out())
 	weather.advance(passed)
 	_sync_bite_conditions()
+	_tend_boils()
+## The boils go by the clock, and the birds and the water show them.
+func _tend_boils() -> void:
+	if f.boils==null: return
+	f.boils.turn(w,_day_out(),clock.minute)
+	w.boil(f.boils.now)
 ## How bright the lights on the rods are by the hour (Chemlight).
 func chemlight() -> float:
 	return {'night':1.0,'dusk':.75,'dawn':.6}.get(clock.period(),0.0)
@@ -1968,6 +1974,8 @@ func _arrive() -> void:
 	f.schools.forget(f._bite_traits)
 	if f.Schools.enabled(map_id):
 		f.schools.settle(w,f.catalog,f.species_weights,_day_out())
+	f.read_sea(f.Boils.new() if f.Boils.enabled(map_id) else null)
+	_tend_boils()
 	_sync_bite_conditions()
 	_ambience=w.ambience()
 	_apply_beds()

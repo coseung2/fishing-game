@@ -60,6 +60,11 @@ uniform vec3 hull = vec3(0.0);
 uniform vec4 close_by[8];
 uniform vec4 close_lie[8];
 
+// Fish feeding at the surface (SeaBoil.gd): x, z, how wide, how hard; and the
+// way they are going.
+uniform vec4 boil = vec4(0.0);
+uniform vec2 boil_way = vec2(0.0, 1.0);
+
 // Metres from a point of the water to such a thing's side.
 float off_thing(int i, vec2 at) {
 	vec2 to = at - close_by[i].xy;
@@ -98,6 +103,28 @@ vec2 rain_gradient(vec2 x, float px) {
 		g += to / max(d, 0.001) * cos(w) * exp(-w * w * 0.10) * (1.0 - age) * (1.0 - age) * 0.34 * on;
 	}
 	return g * (1.0 - smoothstep(0.010, 0.05, px));
+}
+
+// Water broken from below by many fish at once: at each of three sizes, cells
+// where one breaks, then another. xy: slope; z: how white it is there.
+vec3 seething(vec2 x, float hard, float px) {
+	vec3 sum = vec3(0.0);
+	for (int o = 0; o < 3; o++) {
+		float size = 0.62 + 0.46 * float(o);
+		vec2 q = (x + vec2(n(x * 0.9 + 3.0 * float(o)), n(x * 0.8 + 17.0)) * 0.8) / size + float(o) * 21.3;
+		vec2 cell = floor(q);
+		float late = n(cell * 5.3 + 2.9) * 9.0 + TIME * (1.55 - 0.35 * float(o));
+		float turn = floor(late), age = fract(late);
+		vec2 luck = cell_chance(cell + turn * 4.7);
+		if (luck.x > hard * 0.80) continue;
+		vec2 to = (fract(q) - 0.32 - 0.36 * cell_chance(cell + turn * 2.3)) * size;
+		float d = length(to), left = 1.0 - age;
+		// A hump heaved up that falls into rings.
+		float w = (d - age * 0.34 * size) * 17.0 / size;
+		sum.xy += to / max(d, 0.01) * cos(w) * exp(-w * w * 0.16) * left * (0.30 + 0.40 * luck.y) * (1.0 - smoothstep(0.05, 0.25, px));
+		sum.z = max(sum.z, (1.0 - smoothstep(0.02, (0.10 + 0.30 * age) * size, d)) * left * left * (0.5 + 0.7 * luck.y));
+	}
+	return sum;
 }
 
 // One laying of the tile: `size` metres across, turned by `turn` from the
@@ -179,6 +206,22 @@ void fragment() {
 	if (rain > 0.0) {
 		grad += rain_gradient(wp.xz, px);
 		unseen += 0.012 * rain;
+	}
+	float seethe = 0.0, thrown_up = 0.0, stale = 0.0;
+	if (boil.w > 0.004) {
+		vec2 to = wp.xz - boil.xy;
+		float ragged = 0.55 * (n(wp.xz * 0.42 + TIME * 0.23) - 0.5) + 0.30 * (n(wp.xz * 1.3 - TIME * 0.31) - 0.5);
+		float out_ = length(to) / boil.z + ragged;
+		seethe = boil.w * (1.0 - smoothstep(0.45, 1.08, out_));
+		if (seethe > 0.004) {
+			vec3 s = seething(wp.xz, seethe, px);
+			grad += s.xy;
+			thrown_up = s.z;
+			unseen += 0.030 * seethe;
+		}
+		// Where they have been the froth lies a while, drawn out behind them.
+		vec2 lee = vec2(dot(to, -boil_way), dot(to, vec2(-boil_way.y, boil_way.x))) / boil.z;
+		stale = boil.w * smoothstep(-0.7, 0.2, lee.x) * exp(-max(lee.x, 0.0) * 0.95) * exp(-lee.y * lee.y * 2.0);
 	}
 	vec3 nw = normalize(vec3(-grad.x, 1.0, -grad.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
@@ -320,6 +363,13 @@ void fragment() {
 		float line = (1.0 - smoothstep(0.03, 0.12 + 0.36 * slap, thick)) * smoothstep(0.30, 0.62, n(wp.xz * 6.0 + TIME * 0.4));
 		float wash = (1.0 - smoothstep(0.0, 0.6 + 2.2 * slap * slap, thick)) * smoothstep(0.20, 0.6, slap);
 		white = max(white, shore_foam * max(1.25 * line, 1.25 * lace(wp.xz * 1.9, wash * 0.62)));
+	}
+	if (boil.w > 0.004) {
+		// Torn to bits where they break it, in thin lace between and behind.
+		float torn = n(wp.xz * 9.0 + TIME * 1.1) * 0.55 + n(wp.xz * 23.0 - TIME * 1.7) * 0.45;
+		white = max(white, 0.95 * smoothstep(0.22, 0.62, thrown_up * (0.45 + 1.1 * torn)));
+		white = max(white, 0.72 * lace(wp.xz * 1.7 + boil_way * TIME * 0.12, 0.58 * seethe));
+		white = max(white, 0.50 * lace(wp.xz * 0.9, 0.50 * stale));
 	}
 	white = clamp(white, 0.0, 0.92);
 	color = mix(color, vec3(0.80, 0.83, 0.84) * scene_light, white);

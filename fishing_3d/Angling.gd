@@ -195,6 +195,12 @@ const Tides=preload('res://scripts/fishing/Tides.gd')
 ## Who keeps which water here (Lake lays them out on arrival).
 const Schools:=preload('res://scripts/fishing/Schools.gd')
 var schools:=Schools.new()
+## What feeds at the surface where the fish keep no place (Boils), null elsewhere.
+const Boils:=preload('res://scripts/fishing/Boils.gd')
+var boils:Boils=null
+func read_sea(sea:Boils)->void:
+	boils=sea
+	if boils!=null: _bite_traits=Spots.merge_traits(_bite_traits,Boils.bite_traits())
 var _bite_traits:=Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(Rigs.bite_traits(),Spots.bite_traits()),Styles.bite_traits()),Feeding.bite_traits()),Tides.bite_traits())
 ## What the water is like where this cast lands (Spots), read when the cast
 ## is thrown. Empty at places without spots and in open water.
@@ -714,6 +720,7 @@ func click(pressed,player,world):
 		# Landing the way Sanbit or Solgae is fished draws the size twice.
 		if _size_reward():
 			hooked_cm=maxf(hooked_cm,SizeClass.length_for(index,randf()))
+		if boils!=null: hooked_cm=Boils.grown(str(catalog[index].species_id),hooked_cm,spot_conditions)
 		appearance_seed=preload("res://scripts/data/Individual.gd").new_seed()
 		tech=preload('res://Technique.gd').new()
 		tug=null
@@ -755,8 +762,11 @@ func _work_lure(dt:float,player,world)->bool:
 		chance*=float(world.lie_at(bob.x,bob.z))
 		# Every pass teaches them a little.
 		world.disturb(bob.x,bob.z,.022*dt)
+	var sea: Dictionary={} if boils==null else boils.worked(bob,str(Rigs.info(_cast_rig).column),str(bite_conditions.get('time','day')))
+	if boils!=null: chance*=Boils.eager(sea)
 	if randf()>=chance: return false
 	spot_conditions=Spots.conditions(world,bob,Time.get_ticks_msec())
+	spot_conditions.merge(sea,true)
 	# Only a fish that hunts comes after a lure; the rest let it go by.
 	var drawn:=-1
 	for look in 40:
@@ -963,6 +973,7 @@ func tick(dt,player,tip=null,world=null):
 					gathered=ground.gathered(target)
 					ground.feed(target,float(Baits.CHUM.get(bite_bait,1.0)))
 				timer=-_wait_for_bite()
+				if boils!=null: spot_conditions.merge(boils.landed(target,start,str(Rigs.info(_cast_rig).column),_cast_rig=='lure',str(bite_conditions.get('time','day'))),true)
 				var drawn:=_draw_species(bite_bait,_cast_rig)
 				if drawn<0:
 					keep_bait()
