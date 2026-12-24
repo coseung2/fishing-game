@@ -77,12 +77,14 @@ void fragment(){
 	col*=1.-hole*.6;
 	col+=rim*.04;
 	float rough_scan=.92;
+	float scan_lum=.25;
 	if(detail_mix>0.){
 		vec3 dp=wp*detail_scale;
 		vec3 dn=normalize(wn);
 		vec3 dc=tri(detail_albedo,dp,dn);
 		// Keep the map's colour, take the scan's light and dark.
 		float lum=dot(dc,vec3(.299,.587,.114));
+		scan_lum=lum;
 		col=mix(col,base_color*(.35+2.6*lum)*(.85+.3*broad),detail_mix);
 		vec3 arm=tri(detail_arm,dp,dn);
 		AO=mix(1.,arm.r,detail_mix);
@@ -95,6 +97,8 @@ void fragment(){
 	col*=1.-hole*.62*detail_mix;
 	ROUGHNESS=1.;
 	float above=wp.y-wet_line;
+	// No tide or spray stops at a ruled line.
+	if(drums>0.)above-=drums*((fbm(wp*vec3(.5,.0,.5)+5.)-.47)*1.1+(fbm(wp*vec3(2.7,.6,2.7)+8.)-.47)*.45);
 	if(stain>0.){
 		float flat_here=smoothstep(.6,.9,abs(wn.y));
 		// Runs down the faces, longer than wide; ponds and tyre-black on the flats.
@@ -112,7 +116,17 @@ void fragment(){
 		col=mix(col,vec3(.030,.042,.018)*(.6+.9*fbm(wp*5.)),stain*slime*.92*step(-40.,wet_line));
 	}
 	// Fresh basalt is all but black and its dust is grey: more contrast, less brown.
-	col*=mix(1.,.42+.50*COLOR.r,drums);
+	col*=mix(1.,.50+.42*COLOR.r,drums);
+	if(drums>0.){
+		// Weathered by where it lies: bleached with salt and dust on its worn tops,
+		// blotched with grey crusts, black where rain stands or runs down it.
+		float top=smoothstep(.75,.97,wn.y);
+		float worn=fbm(wp*vec3(.55,.3,.55)+17.);
+		float blot=fbm(wp*vec3(2.6,1.2,2.6)+71.);
+		col*=mix(1.,.80+.55*smoothstep(.25,.75,worn),drums*(.35+.65*top));
+		col=mix(col,col*.52,drums*smoothstep(.55,.70,fbm(vec3(wp.x*3.1,wp.y*.35,wp.z*3.1)+33.))*(1.-.6*top));
+		col=mix(col,vec3(.215,.212,.190)*(.6+.8*blot),drums*.32*top*smoothstep(.46,.68,blot)*smoothstep(.40,.60,worn)*smoothstep(.5,1.1,above));
+	}
 	col=mix(col,vec3(dot(col,vec3(.3,.6,.1)))*vec3(.97,1.,1.04),.6*drums);
 	col=mix(col,col*vec3(1.55,1.16,.86)+vec3(.012,.004,0.),rust*smoothstep(.6,1.8,above)*smoothstep(.35,.62,fbm(wp*.7+21.)));
 	// Wet band: darker and glossy, with barnacles near its top.
@@ -125,11 +139,16 @@ void fragment(){
 	vec3 lichen_col=mix(vec3(.78,.74,.62),vec3(.78,.46,.18),step(.62,fbm(wp*2.3)));
 	col=mix(col,col*1.2+vec3(.02),salt*.3);
 	col=mix(col,lichen_col,li*.75);
-	col=mix(col,col*mix(.55,.42,drums),wet);
+	col=mix(col,col*mix(.55,.56,drums),wet);
 	col=mix(col,vec3(.30,.29,.26),barnacle*.5*barnacles);
+	// Weed on what the swell washes, olive and brown, thickest just under the line.
+	if(drums>0.){
+		float weed=smoothstep(.40,.58,fbm(wp*vec3(1.9,1.1,1.9)+41.))*smoothstep(-1.4,-.5,above)*(1.-smoothstep(-.35,-.05,above));
+		col=mix(col,mix(vec3(.030,.034,.010),vec3(.050,.030,.012),smoothstep(.4,.6,fbm(wp*3.3+2.)))*(.6+.9*grain),weed*.85*drums);
+	}
 	// Under water the rock wears a brown turf of weed and has no gloss.
 	float under=(1.-smoothstep(-.55,-.08,above))*wet;
-	col=mix(col,vec3(.020,.021,.015)*(.5+broad),under*.8);
+	col=mix(col,vec3(.020,.021,.015)*(.5+broad)*mix(1.,.25+3.4*scan_lum*(.5+grain),drums),under*.8);
 	ALBEDO=col;
 	ROUGHNESS=mix(mix(rough_scan,mix(.44,.58,drums),wet*(1.-barnacle)),.95,under);
 	// Dry lava has no sheen: at .35 the sky's light on it outshone its own black.

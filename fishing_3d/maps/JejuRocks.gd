@@ -149,6 +149,11 @@ const Columns:=preload('res://maps/photoreal/Columns.gd')
 const STACKS:=[[-47.0,-74.0,6.0,19.0],[63.0,-104.0,4.6,12.0]]
 ## Half-metre cells of sea a column stands dry in, where nothing can be cast.
 var _dry:={}
+## The sea the surf map covers, in half metres.
+const SURF_X:=-140
+const SURF_Z:=-224
+const SURF_W:=284
+const SURF_D:=252
 
 ## The height a column of the shore is broken off at: level with the shelf
 ## under the angler, down to the sea in steps before it, and along the rest of
@@ -185,8 +190,9 @@ func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 func heard(period:String,weather_id:String)->PackedStringArray:
 	return living.heard(period,weather_id) if living!=null else PackedStringArray()
 
+# Dry basalt gives back near a tenth of the light; darker, and its shade was a hole.
 func _columns()->void:
-	var rock:=RockKit.stone_material(Color('2b2b2d'),.55,1.0,.22,'dark_rock',.55)
+	var rock:=RockKit.stone_material(Color('525150'),.55,1.0,.22,'dark_rock',.55)
 	rock.set_shader_parameter('mirror_level',0.0)
 	rock.set_shader_parameter('barnacles',.0)
 	rock.set_shader_parameter('drums',1.0)
@@ -255,7 +261,7 @@ static func _wall_z(wall:int,x:float)->float:
 ## Drums the storms have thrown up: short lengths of column lying as they
 ## fell, in ones and threes behind the shelf and along the benches.
 func _drums()->void:
-	var rock:=RockKit.stone_material(Color('2b2b2d'),.55,1.0,.3,'dark_rock',.55)
+	var rock:=RockKit.stone_material(Color('525150'),.55,1.0,.3,'dark_rock',.55)
 	rock.set_shader_parameter('mirror_level',0.0)
 	rock.set_shader_parameter('rust',.26)
 	rock.set_shader_parameter('drums',1.0)
@@ -283,7 +289,7 @@ func _drums()->void:
 		if coast(x,z)<.3 or _turf(x,z)>.6: continue
 		var s:=.05+.20*pow(local.randf(),2.6)
 		grit[i%3].append(Transform3D(Basis(Vector3(local.randf()-.5,local.randf(),local.randf()-.5).normalized(),local.randf()*TAU).scaled(Vector3(s*1.2,s*.8,s)),Vector3(x,drawn_height(x,z)+s*.12,z)))
-	for k in 3: batch(RockKit.rock(720+k,.34,.2,1),grit[k],rock).visibility_range_end=45.0
+	for k in 3: batch(RockKit.rock(720+k,.26,.12,2),grit[k],rock).visibility_range_end=45.0
 	for k in 4:
 		var mesh:=ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,Columns.shape(Rect2(-.3,-.26,.55,.45),.56,func(_x:float,_z:float)->float: return .32,func(_x:float,_z:float)->float: return -.38,700+k*5))
@@ -365,6 +371,10 @@ func build():
 		air['fog_color']=Color('b4cbdc')
 		air['sun_color']=Color('fff6e8')
 	weather(air)
+	if scanned:
+		var sea:ShaderMaterial=water.material_override
+		sea.set_shader_parameter('surf_map',ImageTexture.create_from_image(Image.create_from_data(SURF_W,SURF_D,false,Image.FORMAT_R8,keep('surf',_surf_map))))
+		sea.set_shader_parameter('surf_at',Vector4(SURF_X*.5-.25,SURF_Z*.5-.25,SURF_W*.5,SURF_D*.5))
 	# Islands out to sea; behind, Hallasan's long slope and its cones (oreum).
 	var far1:='3f5a52'; var far2:='52675f'; var hala:='5a6b5b'
 	var cone1:='4f6440'; var cone2:='4b5f3e'; var cone3:='56683f'
@@ -506,22 +516,54 @@ func yeo_rocks():
 	else:
 		for k in 6: batch(_shapes[k],seated(poses[k],.0),m)
 
+## How far every half metre of sea is from rock that stands out of it, for the
+## water to break on (WaterReal.gdshader, surf_map).
+func _surf_map()->PackedByteArray:
+	const FAR:=12
+	var out:=PackedByteArray()
+	out.resize(SURF_W*SURF_D)
+	out.fill(255)
+	var rocks:=_dry.duplicate()
+	for r in YEO:
+		for x in range(-8,9):
+			for z in range(-8,9):
+				if Vector2(x,z).length()*.5<3.7: rocks[Vector2i(roundi(r.x*2.0)+x,roundi(r.z*2.0)+z)]=true
+	for s:Array in STACKS:
+		var wide:=ceili(s[2]*2.5)
+		for x in range(-wide,wide+1):
+			for z in range(-wide,wide+1):
+				if Vector2(x,z).length()*.5<s[2]*1.2: rocks[Vector2i(roundi(s[0]*2.0)+x,roundi(s[1]*2.0)+z)]=true
+	# The drums above the waterline on the land's side too.
+	for x in range(-124,125):
+		for z in range(-30,57):
+			var d:=coast(x*.5,z*.5)
+			if d>=0.0 and d<4.0 and _column_top(x*.5,z*.5)>.02: rocks[Vector2i(x,z)]=true
+	for at:Vector2i in rocks:
+		var edge:=false
+		for step:Vector2i in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]: edge=edge or not rocks.has(at+step)
+		var i:=at.x-SURF_X
+		var j:=at.y-SURF_Z
+		if i>=0 and j>=0 and i<SURF_W and j<SURF_D: out[j*SURF_W+i]=0
+		if not edge: continue
+		for dz in range(-FAR,FAR+1):
+			for dx in range(-FAR,FAR+1):
+				var a:=i+dx
+				var b:=j+dz
+				if a<0 or b<0 or a>=SURF_W or b>=SURF_D: continue
+				var far:=mini(255,int(sqrt(dx*dx+dz*dz)/FAR*255.0))
+				if far<out[b*SURF_W+a]: out[b*SURF_W+a]=far
+	return out
+
 ## White water: foam rings round each yeo and round the rocks standing in the
 ## sea, and a band of surf along the whole waterline, all pulsing with the
 ## swell, plus spray thrown up where the biggest seas hit.
 func surf():
+	# On the photoreal tier the water itself breaks on every rock (_surf_map).
+	if scanned: return
 	var foam:=shaded('res://maps/Foam.gdshader',{'length_m':30.0,'strength':1.0})
 	for r in YEO:
 		var o=draw_mesh(self,RockKit.foam_ring(2.6,1.6,40,r.x),Vector3(r.x,.06,r.z),foam)
 		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# On the photoreal tier the water's own lapping edge rings every rock
-	# and runs along the coast; only the yeo keep their white water.
-	if scanned:
-		# The water's own lapping edge rings the columns; only the stacks and the
-		# reefs offshore stand in white water.
-		for s:Array in STACKS:
-			draw_mesh(self,RockKit.foam_ring(s[2]*1.12,2.4,60,s[0]),Vector3(s[0],.06,s[1]),foam).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		return
 	var small:=shaded('res://maps/Foam.gdshader',{'length_m':8.0,'strength':.8})
 	for r in _sea_rocks:
 		var o=draw_mesh(self,RockKit.foam_ring(r.y*.7,.9,20,r.x*1.7),Vector3(r.x,.05,r.z),small)

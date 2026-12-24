@@ -8,7 +8,7 @@
     "alt_uv": 0.3,
     "saturation": 0.8,
     "gain": 0.9,
-    "alt_gain": 0.42
+    "alt_gain": 1.0
   },
   "rock": "seaside_rock",
   "air": {
@@ -57,9 +57,9 @@
       0.58
     ],
     "shallow": [
-      0.02,
-      0.17,
-      0.2
+      0.012,
+      0.085,
+      0.105
     ],
     "deep": [
       0.008,
