@@ -622,11 +622,14 @@ func _tree_spots()->Array:
 		if d<3.4 or not kit_clear(x,z,1.2) and d<16.0: continue
 		if z<FALL_Z+9.0 and d<5.0: continue
 		if d<9.0 and trail(x,z,d)<2.2: continue
+		if Vector2(x-8.5,z+22.5).length()<3.4: continue # Room to stand before the falls.
+		if on_boulder(x,z): continue # A stem on a stone stood in the air.
 		# Open under the falls' spray and round the glades, close above.
 		if noise.get_noise_2d(x*.9+80.0,z*.9)<lerpf(.05,-.62,smoothstep(7.0,16.0,d)): continue
 		var up:=smoothstep(14.0,34.0,d)
 		var kind:=1 if pick<lerpf(.52,.34,up) else (3 if pick<lerpf(.74,.46,up) else (0 if pick<.80 else 2))
-		var at:=Vector3(x,height(x,z)-.35,z)
+		# On a slope the downhill side of the foot has farther to reach.
+		var at:=Vector3(x,height(x,z)-.35-sunk_foot(x,z)*h*.14,z)
 		groups[kind].append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3.ONE*h),at))
 		if d<24.0 and absf(z)<80.0: solid(at+Vector3.UP*2.0,Vector3(.34,5,.34))
 	return groups
@@ -765,9 +768,9 @@ func set_boulders()->Array:
 		var z:=rng.randf_range(-24.0,78.0)
 		var side:=1.0 if i%5<3 else -1.0
 		var x:=cx(z)+side*(hw(z)+rng.randf_range(6.5,19.0))
-		if not kit_clear(x,z,2.6) or trail(x,z,0.0)<2.4: continue
-		out.append([['moss_a','grey_a','grey_b'][i%3],x,z,rng.randf_range(.7,1.7),.62+.5*sunk_foot(x,z)])
-		if i%2==0: out.append([['moss_b','grey_b'][i%4/2],x+rng.randf_range(-1.8,1.8),z+rng.randf_range(-1.8,1.8),rng.randf_range(.35,.8),.5+.4*sunk_foot(x,z)])
+		if not kit_clear(x,z,2.6) or trail(x,z,0.0)<2.4 or Vector2(x-8.5,z+22.5).length()<4.5: continue
+		out.append([['moss_a','grey_a','grey_b'][i%3],x,z,rng.randf_range(.7,1.7),.80+.6*sunk_foot(x,z)])
+		if i%2==0: out.append([['moss_b','grey_b'][i%4/2],x+rng.randf_range(-1.8,1.8),z+rng.randf_range(-1.8,1.8),rng.randf_range(.35,.8),.66+.5*sunk_foot(x,z)])
 	for i in 46:
 		var z:=rng.randf_range(6.0,92.0)
 		if absf(z-BRIDGE_Z)<3.0: continue

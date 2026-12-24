@@ -573,7 +573,7 @@ void fragment() {
 		float in_reach = 1.0 - smoothstep(0.0, max(reach, 0.05), off);
 		// Never quite gone from the line where rock and water meet.
 		float thick_foam = max(in_reach * mix(in_reach, 1.0, 0.4) * (0.45 + 0.55 * hit), 0.85 * (1.0 - smoothstep(0.1, 0.9 * weight + 0.2, off)));
-		float froth = smoothstep(mix(0.93, 0.44, thick_foam), mix(1.05, 0.66, thick_foam), net) * smoothstep(0.0, 0.10, thick_foam);
+		float froth = smoothstep(mix(0.93, 0.26, thick_foam), mix(1.05, 0.56, thick_foam), net) * smoothstep(0.0, 0.10, thick_foam);
 		float fizz = 0.55 + 0.45 * smoothstep(0.25, 0.70, n(wp.xz * 37.0 + TIME * 0.6) * 0.6 + n(wp.xz * 83.0) * 0.4);
 		// Too far to see its threads: their share of white.
 		froth = mix(froth, thick_foam * 0.62, smoothstep(0.05, 0.25, px));

@@ -6,7 +6,7 @@
     "uv": 0.62,
     "alt_uv": 0.62,
     "saturation": 0.42,
-    "gain": 2.3,
+    "gain": 3.6,
     "alt_gain": 1.15
   },
   "stone": "mossy_rock",
@@ -94,7 +94,7 @@
   },
   "kit": {
     "seed": 552107,
-    "wet_rim": 0.0,
+    "wet_rim": 0.07,
     "caustics": 0.25,
     "swash": 0.0,
     "cover": [],
@@ -121,7 +121,7 @@
     "haze": 0.15,
     "fog_sky": 0.25,
     "fill": 1.0,
-    "exposure": 1.6,
+    "exposure": 1.42,
     "contrast": 1.08,
     "saturation": 1.04,
     "sun_energy": 3.0,
@@ -140,7 +140,7 @@
     "ambient_energy": 1.45,
     "bounce": "8fa67c",
     "bounce_share": 0.32,
-    "bounce_energy": 2.7,
+    "bounce_energy": 4.8,
     "sky_energy": 1.1,
     "deep": [
       0.055,
@@ -164,7 +164,7 @@
     ],
     "wave_strength": 0.6,
     "vfog_length": 110.0,
-    "night": 5.0
+    "night": 3.0
   },
   "dress": {
     "seed": 20261224,
