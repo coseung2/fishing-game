@@ -1,0 +1,1386 @@
+{
+  "momiji": {
+    "sha256": "faaff153f654ba5ced44b58cef13d6050b035bd40e7f1c3d5f5188fd81871fb0",
+    "individual_foliage_world_bounds": [
+      {
+        "socket_bark_brackets": {
+          "count": 16320,
+          "unbracketed_sockets": 0,
+          "max_bracket_distance_m": 0.00503,
+          "first_unbracketed_ids": []
+        },
+        "pigment_counts_dark_red_red_orange_green": [
+          3396,
+          5520,
+          5670,
+          1734
+        ],
+        "units": 16320,
+        "max_actual_13m_vs_corresponding_6m_L0": 1.0097,
+        "physical_min_diameter_m": 0.051,
+        "physical_max_diameter_m": 0.0591,
+        "max_encoded_anchor_error_m": 0.00063,
+        "linear_G_per_R_p10_p50_p90": [
+          0.069,
+          0.102,
+          1.354
+        ]
+      },
+      {
+        "socket_bark_brackets": {
+          "count": 16320,
+          "unbracketed_sockets": 0,
+          "max_bracket_distance_m": 0.00506,
+          "first_unbracketed_ids": []
+        },
+        "pigment_counts_dark_red_red_orange_green": [
+          3396,
+          5520,
+          5670,
+          1734
+        ],
+        "units": 16320,
+        "max_actual_13m_vs_corresponding_6m_L0": 1.0097,
+        "physical_min_diameter_m": 0.051,
+        "physical_max_diameter_m": 0.0592,
+        "max_encoded_anchor_error_m": 0.00063,
+        "linear_G_per_R_p10_p50_p90": [
+          0.069,
+          0.102,
+          1.354
+        ]
+      },
+      {
+        "socket_bark_brackets": {
+          "count": 11220,
+          "unbracketed_sockets": 0,
+          "max_bracket_distance_m": 0.00501,
+          "first_unbracketed_ids": []
+        },
+        "pigment_counts_dark_red_red_orange_green": [
+          2328,
+          3838,
+          3856,
+          1198
+        ],
+        "units": 11220,
+        "max_actual_13m_vs_corresponding_6m_L0": 0.9923,
+        "physical_min_diameter_m": 0.0502,
+        "physical_max_diameter_m": 0.058,
+        "max_encoded_anchor_error_m": 0.00063,
+        "linear_G_per_R_p10_p50_p90": [
+          0.069,
+          0.098,
+          1.351
+        ]
+      },
+      {
+        "socket_bark_brackets": {
+          "count": 7140,
+          "unbracketed_sockets": 0,
+          "max_bracket_distance_m": 0.00471,
+          "first_unbracketed_ids": []
+        },
+        "pigment_counts_dark_red_red_orange_green": [
+          1500,
+          2472,
+          2454,
+          714
+        ],
+        "units": 7140,
+        "max_actual_13m_vs_corresponding_6m_L0": 0.9916,
+        "physical_min_diameter_m": 0.0502,
+        "physical_max_diameter_m": 0.058,
+        "max_encoded_anchor_error_m": 0.00063,
+        "linear_G_per_R_p10_p50_p90": [
+          0.069,
+          0.098,
+          0.301
+        ]
+      },
+      {
+        "socket_bark_brackets": {
+          "count": 3060,
+          "unbracketed_sockets": 0,
+          "max_bracket_distance_m": 0.00471,
+          "first_unbracketed_ids": []
+        },
+        "pigment_counts_dark_red_red_orange_green": [
+          672,
+          1080,
+          1022,
+          286
+        ],
+        "units": 3060,
+        "max_actual_13m_vs_corresponding_6m_L0": 0.9906,
+        "physical_min_diameter_m": 0.0502,
+        "physical_max_diameter_m": 0.058,
+        "max_encoded_anchor_error_m": 0.00063,
+        "linear_G_per_R_p10_p50_p90": [
+          0.069,
+          0.098,
+          0.185
+        ]
+      },
+      {
+        "socket_bark_brackets": {
+          "count": 2040,
+          "unbracketed_sockets": 0,
+          "max_bracket_distance_m": 0.00388,
+          "first_unbracketed_ids": []
+        },
+        "pigment_counts_dark_red_red_orange_green": [
+          450,
+          734,
+          668,
+          188
+        ],
+        "units": 2040,
+        "max_actual_13m_vs_corresponding_6m_L0": 0.9906,
+        "physical_min_diameter_m": 0.0502,
+        "physical_max_diameter_m": 0.0578,
+        "max_encoded_anchor_error_m": 0.00063,
+        "linear_G_per_R_p10_p50_p90": [
+          0.069,
+          0.098,
+          0.185
+        ]
+      }
+    ],
+    "oriented_shells_and_skin_intersections": [
+      {
+        "wood_closed_shells": 1901,
+        "wood_nonpositive": 0,
+        "wood_min_volume_m3": 9.06362891e-07,
+        "tested_real_height_scope_m": [
+          6.0,
+          6.617506027,
+          6.063385963,
+          7.046379089,
+          6.71021986,
+          7.540825844
+        ],
+        "6m": {
+          "individuals": 16320,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 4.10001389e-07,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        },
+        "6.61751m": {
+          "individuals": 16320,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 3.00462685e-07,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        },
+        "6.06339m": {
+          "individuals": 16320,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 3.96591232e-07,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        },
+        "7.04638m": {
+          "individuals": 16320,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 2.45915292e-07,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        },
+        "6.71022m": {
+          "individuals": 16320,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 2.87439594e-07,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        },
+        "7.54083m": {
+          "individuals": 16320,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 1.97863295e-07,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        },
+        "diagnostic_not_instantiated_13m": {
+          "individuals": 16320,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 2.01550661e-08,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        }
+      },
+      {
+        "wood_closed_shells": 1901,
+        "wood_nonpositive": 0,
+        "wood_min_volume_m3": 9.06362891e-07,
+        "tested_real_height_scope_m": [
+          6.0,
+          6.617506027,
+          6.063385963,
+          7.046379089,
+          6.71021986,
+          7.540825844
+        ],
+        "6m": {
+          "individuals": 16320,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 3.42592321e-07,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        },
+        "6.61751m": {
+          "individuals": 16320,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 2.53398407e-07,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        },
+        "6.06339m": {
+          "individuals": 16320,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 3.31698582e-07,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        },
+        "7.04638m": {
+          "individuals": 16320,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 2.0876171e-07,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        },
+        "6.71022m": {
+          "individuals": 16320,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 2.42757295e-07,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        },
+        "7.54083m": {
+          "individuals": 16320,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 1.69270341e-07,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        },
+        "diagnostic_not_instantiated_13m": {
+          "individuals": 16320,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 1.88322105e-08,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        }
+      },
+      {
+        "wood_closed_shells": 1901,
+        "wood_nonpositive": 0,
+        "wood_min_volume_m3": 9.06363149e-07,
+        "tested_real_height_scope_m": [
+          6.0,
+          13.0
+        ],
+        "6m": {
+          "individuals": 11220,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 9.9035156e-07,
+          "compact_units": 11220,
+          "min_compact_internal_clearance_model_m": 0.00116219289
+        },
+        "13m": {
+          "individuals": 11220,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 8.11268785e-08,
+          "compact_units": 11220,
+          "min_compact_internal_clearance_model_m": 0.000250866348
+        }
+      },
+      {
+        "wood_closed_shells": 1901,
+        "wood_nonpositive": 0,
+        "wood_min_volume_m3": 9.06363149e-07,
+        "tested_real_height_scope_m": [
+          6.0,
+          13.0
+        ],
+        "6m": {
+          "individuals": 7140,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 9.9035156e-07,
+          "compact_units": 7140,
+          "min_compact_internal_clearance_model_m": 0.00116219553
+        },
+        "13m": {
+          "individuals": 7140,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 8.11268785e-08,
+          "compact_units": 7140,
+          "min_compact_internal_clearance_model_m": 0.000263997402
+        }
+      },
+      {
+        "wood_closed_shells": 881,
+        "wood_nonpositive": 0,
+        "wood_min_volume_m3": 4.42131204e-06,
+        "tested_real_height_scope_m": [
+          6.0,
+          13.0
+        ],
+        "6m": {
+          "individuals": 3060,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 9.9035156e-07,
+          "compact_units": 3060,
+          "min_compact_internal_clearance_model_m": 0.00116219553
+        },
+        "13m": {
+          "individuals": 3060,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 8.11268785e-08,
+          "compact_units": 3060,
+          "min_compact_internal_clearance_model_m": 0.000263997402
+        }
+      },
+      {
+        "wood_closed_shells": 881,
+        "wood_nonpositive": 0,
+        "wood_min_volume_m3": 4.42131204e-06,
+        "tested_real_height_scope_m": [
+          6.0,
+          13.0
+        ],
+        "6m": {
+          "individuals": 2040,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 9.9035156e-07,
+          "compact_units": 2040,
+          "min_compact_internal_clearance_model_m": 0.00116219553
+        },
+        "13m": {
+          "individuals": 2040,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 8.56122436e-08,
+          "compact_units": 2040,
+          "min_compact_internal_clearance_model_m": 0.000263997402
+        }
+      }
+    ],
+    "levels": [
+      {
+        "surfaces": [
+          {
+            "triangles": 30568,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 396144,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -3.999,
+            -0.248,
+            -4.482
+          ],
+          [
+            4.249,
+            6.433,
+            3.914
+          ]
+        ]
+      },
+      {
+        "surfaces": [
+          {
+            "triangles": 27094,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 295840,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -4.0,
+            -0.248,
+            -4.482
+          ],
+          [
+            4.249,
+            6.433,
+            3.913
+          ]
+        ]
+      },
+      {
+        "surfaces": [
+          {
+            "triangles": 15344,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 67320,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -3.995,
+            -0.241,
+            -4.474
+          ],
+          [
+            4.24,
+            6.421,
+            3.9
+          ]
+        ]
+      },
+      {
+        "surfaces": [
+          {
+            "triangles": 15106,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 42840,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -3.995,
+            -0.24,
+            -4.474
+          ],
+          [
+            4.24,
+            6.421,
+            3.9
+          ]
+        ]
+      },
+      {
+        "surfaces": [
+          {
+            "triangles": 7184,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 18360,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -3.964,
+            -0.241,
+            -4.358
+          ],
+          [
+            4.157,
+            6.421,
+            3.777
+          ]
+        ]
+      },
+      {
+        "surfaces": [
+          {
+            "triangles": 6946,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 12240,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -3.964,
+            -0.24,
+            -4.358
+          ],
+          [
+            4.157,
+            6.421,
+            3.777
+          ]
+        ]
+      }
+    ],
+    "coverage": [
+      {
+        "pair": "0->1",
+        "yaw_every_45deg_area_delta_signed_and_iou": [
+          [
+            -0.014,
+            0.977
+          ],
+          [
+            -0.016,
+            0.978
+          ],
+          [
+            -0.014,
+            0.974
+          ],
+          [
+            -0.017,
+            0.971
+          ],
+          [
+            -0.013,
+            0.976
+          ],
+          [
+            -0.016,
+            0.976
+          ],
+          [
+            -0.013,
+            0.974
+          ],
+          [
+            -0.017,
+            0.971
+          ]
+        ]
+      },
+      {
+        "pair": "1->2",
+        "yaw_every_45deg_area_delta_signed_and_iou": [
+          [
+            -0.052,
+            0.944
+          ],
+          [
+            -0.058,
+            0.941
+          ],
+          [
+            -0.071,
+            0.925
+          ],
+          [
+            -0.06,
+            0.933
+          ],
+          [
+            -0.055,
+            0.934
+          ],
+          [
+            -0.051,
+            0.936
+          ],
+          [
+            -0.06,
+            0.928
+          ],
+          [
+            -0.058,
+            0.935
+          ]
+        ]
+      },
+      {
+        "pair": "2->3",
+        "yaw_every_45deg_area_delta_signed_and_iou": [
+          [
+            -0.011,
+            0.983
+          ],
+          [
+            -0.016,
+            0.998
+          ],
+          [
+            -0.005,
+            0.986
+          ],
+          [
+            -0.011,
+            0.996
+          ],
+          [
+            -0.013,
+            0.99
+          ],
+          [
+            -0.013,
+            0.998
+          ],
+          [
+            -0.005,
+            0.982
+          ],
+          [
+            -0.011,
+            0.992
+          ]
+        ]
+      }
+    ],
+    "leaf_to_main_trunk_width_at_1_3m": {
+      "treeHeight_m": 6.0,
+      "dbh_min_over_8_yaws_m": 0.29569,
+      "max_leaf_diameter_world_m": 0.0591,
+      "conservative_leaf_to_trunk_width": 0.19987
+    },
+    "grove_transition_44m": {
+      "6.0": [
+        [
+          -0.0427,
+          0.9273
+        ],
+        [
+          -0.0508,
+          0.9331
+        ],
+        [
+          -0.033,
+          0.9365
+        ],
+        [
+          -0.0498,
+          0.9255
+        ],
+        [
+          -0.0454,
+          0.9298
+        ],
+        [
+          -0.0496,
+          0.9328
+        ],
+        [
+          -0.0366,
+          0.9379
+        ],
+        [
+          -0.0496,
+          0.9276
+        ]
+      ],
+      "10.0": [
+        [
+          -0.0265,
+          0.9372
+        ],
+        [
+          -0.0461,
+          0.9393
+        ],
+        [
+          -0.0251,
+          0.9415
+        ],
+        [
+          -0.039,
+          0.9426
+        ],
+        [
+          -0.029,
+          0.9352
+        ],
+        [
+          -0.0395,
+          0.9385
+        ],
+        [
+          -0.0248,
+          0.9477
+        ],
+        [
+          -0.0408,
+          0.9462
+        ]
+      ],
+      "13.0": [
+        [
+          -0.021,
+          0.9406
+        ],
+        [
+          -0.0398,
+          0.948
+        ],
+        [
+          -0.0215,
+          0.9578
+        ],
+        [
+          -0.0371,
+          0.9456
+        ],
+        [
+          -0.0204,
+          0.9443
+        ],
+        [
+          -0.0379,
+          0.9437
+        ],
+        [
+          -0.018,
+          0.9557
+        ],
+        [
+          -0.0425,
+          0.9423
+        ]
+      ]
+    }
+  },
+  "kuromatsu": {
+    "sha256": "f94bd838b631b61952a024809e8614fecede215db3651ed84e24d5c72fd1a08f",
+    "individual_foliage_world_bounds": [
+      {
+        "socket_bark_brackets": {
+          "count": 10560,
+          "unbracketed_sockets": 0,
+          "max_bracket_distance_m": 0.00569,
+          "first_unbracketed_ids": []
+        },
+        "pigment_counts_dark_red_red_orange_green": null,
+        "units": 10560,
+        "max_actual_13m_vs_corresponding_6m_L0": 1.0273,
+        "physical_min_diameter_m": 0.099,
+        "physical_max_diameter_m": 0.2115,
+        "max_encoded_anchor_error_m": 0.00345,
+        "linear_G_per_R_p10_p50_p90": [
+          1.732,
+          2.021,
+          2.24
+        ]
+      },
+      {
+        "socket_bark_brackets": {
+          "count": 6720,
+          "unbracketed_sockets": 0,
+          "max_bracket_distance_m": 0.00578,
+          "first_unbracketed_ids": []
+        },
+        "pigment_counts_dark_red_red_orange_green": null,
+        "units": 6720,
+        "max_actual_13m_vs_corresponding_6m_L0": 1.0661,
+        "physical_min_diameter_m": 0.1025,
+        "physical_max_diameter_m": 0.2196,
+        "max_encoded_anchor_error_m": 0.00345,
+        "linear_G_per_R_p10_p50_p90": [
+          1.732,
+          2.026,
+          2.231
+        ]
+      },
+      {
+        "socket_bark_brackets": {
+          "count": 1950,
+          "unbracketed_sockets": 0,
+          "max_bracket_distance_m": 0.00521,
+          "first_unbracketed_ids": []
+        },
+        "pigment_counts_dark_red_red_orange_green": null,
+        "units": 1950,
+        "max_actual_13m_vs_corresponding_6m_L0": 1.3889,
+        "physical_min_diameter_m": 0.1439,
+        "physical_max_diameter_m": 0.289,
+        "max_encoded_anchor_error_m": 0.00345,
+        "linear_G_per_R_p10_p50_p90": [
+          1.741,
+          2.042,
+          2.243
+        ]
+      },
+      {
+        "socket_bark_brackets": {
+          "count": 1420,
+          "unbracketed_sockets": 0,
+          "max_bracket_distance_m": 0.00531,
+          "first_unbracketed_ids": []
+        },
+        "pigment_counts_dark_red_red_orange_green": null,
+        "units": 1420,
+        "max_actual_13m_vs_corresponding_6m_L0": 1.4706,
+        "physical_min_diameter_m": 0.1571,
+        "physical_max_diameter_m": 0.3059,
+        "max_encoded_anchor_error_m": 0.00345,
+        "linear_G_per_R_p10_p50_p90": [
+          1.741,
+          2.042,
+          2.243
+        ]
+      }
+    ],
+    "oriented_shells_and_skin_intersections": [
+      {
+        "wood_closed_shells": 828,
+        "wood_nonpositive": 0,
+        "wood_min_volume_m3": 4.21040624e-06,
+        "tested_real_height_scope_m": [
+          6.0,
+          7.102978706
+        ],
+        "6m": {
+          "individuals": 10560,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 8.4831584e-07,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        },
+        "7.10298m": {
+          "individuals": 10560,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 5.00356315e-07,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        },
+        "diagnostic_not_instantiated_13m": {
+          "individuals": 10560,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 6.03936286e-08,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        }
+      },
+      {
+        "wood_closed_shells": 828,
+        "wood_nonpositive": 0,
+        "wood_min_volume_m3": 4.21040624e-06,
+        "tested_real_height_scope_m": [
+          6.0,
+          7.102978706
+        ],
+        "6m": {
+          "individuals": 6720,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 1.03661784e-06,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        },
+        "7.10298m": {
+          "individuals": 6720,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 6.39107544e-07,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        },
+        "diagnostic_not_instantiated_13m": {
+          "individuals": 6720,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 7.20576428e-08,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        }
+      },
+      {
+        "wood_closed_shells": 828,
+        "wood_nonpositive": 0,
+        "wood_min_volume_m3": 4.21040553e-06,
+        "tested_real_height_scope_m": [
+          6.0,
+          13.0
+        ],
+        "6m": {
+          "individuals": 1950,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 5.85892205e-07,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        },
+        "13m": {
+          "individuals": 1950,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 1.48788907e-07,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        }
+      },
+      {
+        "wood_closed_shells": 817,
+        "wood_nonpositive": 0,
+        "wood_min_volume_m3": 4.21040553e-06,
+        "tested_real_height_scope_m": [
+          6.0,
+          13.0
+        ],
+        "6m": {
+          "individuals": 1420,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 6.0843349e-06,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        },
+        "13m": {
+          "individuals": 1420,
+          "nonpositive": 0,
+          "proper_skin_crossings": 0,
+          "compact_overlap_or_pinch": 0,
+          "min_signed_volume_model_m3": 6.3500279e-07,
+          "compact_units": 0,
+          "min_compact_internal_clearance_model_m": null
+        }
+      }
+    ],
+    "levels": [
+      {
+        "surfaces": [
+          {
+            "triangles": 21632,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 63360,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -3.345,
+            -0.28,
+            -3.152
+          ],
+          [
+            3.275,
+            7.566,
+            3.901
+          ]
+        ]
+      },
+      {
+        "surfaces": [
+          {
+            "triangles": 16320,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 40320,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -3.353,
+            -0.279,
+            -3.157
+          ],
+          [
+            3.23,
+            7.574,
+            3.908
+          ]
+        ]
+      },
+      {
+        "surfaces": [
+          {
+            "triangles": 6944,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 7800,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -3.424,
+            -0.32,
+            -3.203
+          ],
+          [
+            3.253,
+            7.497,
+            3.963
+          ]
+        ]
+      },
+      {
+        "surfaces": [
+          {
+            "triangles": 6120,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 5680,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "aabb": [
+          [
+            -3.442,
+            -0.301,
+            -3.215
+          ],
+          [
+            3.264,
+            7.514,
+            3.976
+          ]
+        ]
+      }
+    ],
+    "coverage": [
+      {
+        "pair": "0->1",
+        "yaw_every_45deg_area_delta_signed_and_iou": [
+          [
+            -0.056,
+            0.927
+          ],
+          [
+            -0.06,
+            0.922
+          ],
+          [
+            -0.063,
+            0.92
+          ],
+          [
+            -0.054,
+            0.933
+          ],
+          [
+            -0.057,
+            0.927
+          ],
+          [
+            -0.06,
+            0.924
+          ],
+          [
+            -0.058,
+            0.924
+          ],
+          [
+            -0.055,
+            0.932
+          ]
+        ]
+      },
+      {
+        "pair": "1->2",
+        "yaw_every_45deg_area_delta_signed_and_iou": [
+          [
+            -0.061,
+            0.889
+          ],
+          [
+            -0.05,
+            0.881
+          ],
+          [
+            -0.055,
+            0.893
+          ],
+          [
+            -0.05,
+            0.908
+          ],
+          [
+            -0.056,
+            0.903
+          ],
+          [
+            -0.053,
+            0.873
+          ],
+          [
+            -0.04,
+            0.9
+          ],
+          [
+            -0.048,
+            0.896
+          ]
+        ]
+      },
+      {
+        "pair": "2->3",
+        "yaw_every_45deg_area_delta_signed_and_iou": [
+          [
+            -0.026,
+            0.955
+          ],
+          [
+            -0.035,
+            0.943
+          ],
+          [
+            -0.029,
+            0.95
+          ],
+          [
+            -0.018,
+            0.972
+          ],
+          [
+            -0.038,
+            0.963
+          ],
+          [
+            -0.035,
+            0.951
+          ],
+          [
+            -0.029,
+            0.947
+          ],
+          [
+            -0.02,
+            0.965
+          ]
+        ]
+      }
+    ],
+    "grove_transition_44m": {
+      "6.0": [
+        [
+          -0.0569,
+          0.8867
+        ],
+        [
+          -0.0601,
+          0.8786
+        ],
+        [
+          -0.046,
+          0.8934
+        ],
+        [
+          -0.0338,
+          0.9003
+        ],
+        [
+          -0.0589,
+          0.8841
+        ],
+        [
+          -0.0557,
+          0.8778
+        ],
+        [
+          -0.0479,
+          0.887
+        ],
+        [
+          -0.0384,
+          0.9006
+        ]
+      ],
+      "10.0": [
+        [
+          -0.0689,
+          0.875
+        ],
+        [
+          -0.066,
+          0.8715
+        ],
+        [
+          -0.0566,
+          0.8848
+        ],
+        [
+          -0.0446,
+          0.8881
+        ],
+        [
+          -0.0683,
+          0.8698
+        ],
+        [
+          -0.0681,
+          0.8664
+        ],
+        [
+          -0.0562,
+          0.8794
+        ],
+        [
+          -0.0493,
+          0.8836
+        ]
+      ],
+      "13.0": [
+        [
+          -0.0785,
+          0.8692
+        ],
+        [
+          -0.072,
+          0.874
+        ],
+        [
+          -0.0541,
+          0.8936
+        ],
+        [
+          -0.0479,
+          0.8939
+        ],
+        [
+          -0.0794,
+          0.8744
+        ],
+        [
+          -0.0703,
+          0.8762
+        ],
+        [
+          -0.0599,
+          0.8913
+        ],
+        [
+          -0.0468,
+          0.8981
+        ]
+      ]
+    }
+  }
+}

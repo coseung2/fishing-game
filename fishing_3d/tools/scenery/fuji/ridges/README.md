@@ -40,3 +40,37 @@ Godot 4.6.1로 호안 함수/시드와 실제 스캔 파일을 사용하는 독�
 스폰 눈높이 2.62 m, 후지 방향(−6°)의 지형 최고 각도는 근경·중경·원경 구간(<320 / <700 / ≥700 m)에서 1.4°·2.3°·3.7°. 정면(0°)은 1.1°·2.4°·4.0°. 지형이 기존 약 14° 정상보다 낮은지, 여러 거리의 능선이 서로 구분될 수 있는지 검사한 값이며 수목·하늘·물까지 보인다는 증명은 아니다.
 
 **미검증**: 실제 Windows RTX 플레이 시점, 반사 밝기와 실루엣, 구름/비/야간, 1080p FPS·PresentMon p95·VRAM, 독립 블라인드 리뷰. 고정된 `spawn_front`, `ridge_reflection`, 좌·우 시점에서 같은 시각으로 전후를 비교한다. 수치나 헤드리스 출력을 시각 합격으로 올리지 않는다.
+
+### Final visual refinement (spawn_right)
+Only catchment (not the Fuji summit DEM or its material): bounded organic ground microrelief (<1.57 m) outside the authored seam and wetted shore; the root interpolation reads the very same triangulated points. Targeted irregular grove densification / third-scale variation on the right hillside without new near tree assets or shared changes. Godot 4.6.1 structural trial: 45,056 terrain tris unchanged, 1,062 trees / 265,432 tree tris, 16 terrain and 58 mirror-visible grove batches, 0.000 m seam error, root radius minimum 123.54 m. Root digest `4a1d888b12812b59653051122146dde0f549cbb98db85bc43713354c1f88579b`. All 8-angle depth tests passed; summit-facing -6° near/mid/far 1.7°/2.2°/3.7°. This remains a software structure result, not an RTX judgment.
+
+### Layered opposite bank (user feedback, HOLD)
+The 1,062 existing trees / 265,432 tree triangles and the exact preexisting catchment geometry remain unchanged. New deterministic seed 48927083 places real existing scan L2/L3 meshes at the rendered triangle depth, in three irregular shore-distance strata with 2 subrows each and short broadleaf clumps at the first stratum. Keep true shore distance >=1.8m, dry support, independent construction RNG; central projected height has headroom cap and the summit, torii, close vegetation and mirror code are not changed.
+
+Godot 4.6.1 structural gate PASS: 1,610 trees / 610,150 tree tris (under existing 650,000 limit), +548 roots / 344,718 tris; 16 terrain + 60 mirror-visible batches. Terrain triangles unchanged 45,056, exact zero seam error, minimum root radius 123.54m; root digest 36408f5f061cb780c5858c70db9bc097429fa9bfe64f589bea5c1993437f99cd. Actual GPU main and reflected frame cost not implied by one-pass tris. 203/165/180 added roots, actual shore medians 4.9078/12.1203/19.603m, heights 2.8857–5.8646 / 8.3175–10.9900 / 12.2103–14.9893m. Tallest front to shortest back ratio 2.08. Prior root signature remains the exact baseline; augmentation does not re-roll the previous stands.
+
+CPU projected coverage evidence, **not an RTX screenshot or approval**: exact locked 11 camera poses, FOV70, 640×360; raster actual catchment triangles to depth buffer, take visible opposite-bank dry terrain (z < -90, shore 0–35m, y > .45) as denominator; raster actual scan glTF mesh positions/UV + alpha texture threshold .4 and z-buffer. No camera-facing approximations, texture silhouette hulls or synthetic opacity plates. No near scene/props, water, summit, lighting, wind, shader pruning, GPU alpha-to-coverage/MIP or reflection in this test. Thus actual scene coverage is not implied. Two views have no ROI (gravel_down, maple_crown). Three strata projections and multiple-stratum overlap are separately counted. For example spawn_front added strata cover 1561/388/107 ROI pixels individually, 344 pixels contain >=2 strata. Neighboring foreground clumps overlap rather than line straight across.
+
+| Fixed camera | ROI pixels | baseline % | candidate % |
+|---|---:|---:|---:|
+| spawn_front | 4639 | 5.30 | 37.38 |
+| spawn_left | 3401 | 4.15 | 43.22 |
+| spawn_right | 3800 | 5.42 | 44.97 |
+| gravel_down | 0 | — | — |
+| maple_root | 4326 | 5.13 | 46.44 |
+| pine_root | 3967 | 5.67 | 43.33 |
+| stone_lantern | 4187 | 5.88 | 44.11 |
+| jetty_shallows | 4649 | 4.26 | 41.64 |
+| bridge_approach | 3877 | 5.39 | 43.56 |
+| ridge_reflection | 4751 | 5.81 | 38.20 |
+| maple_crown | 0 | — | — |
+
+80% is **not reached**. On spawn_front left/middle/right thirds are 11.56/51.87/34.23%; ridge_reflection 2.30/51.41/39.55%. The still-exposed lateral, raised shoulders are the largest gaps; existing thin L2/L3 canopies and visible stem-level openings limit closure even in the center. Absent an actual RTX view, raising trees or expanding opacity to fill a quota could hide the mountain/torii or create a cutout. Next step is a visual ROI audit of lateral slope and real foliage gaps and use terrain-specific, denser 3D low riparian shrubs/scan grove geometry in these pockets (budget switch from sparse far L3, or separately authorized assets); do not change summit DEM or near trees for this coverage-only metric. 11-view RTX and mirror/performance review remains HOLD.
+
+Reproducible:
+```
+godot --headless --path fishing_3d --audio-driver Dummy --script res://tools/scenery/fuji/ridges/CoverageExport.gd -- <temp-data.json>
+cd fishing_3d
+python tools/scenery/fuji/ridges/coverage.py <temp-data.json> --project . --output ../builds/captures/2026-12-24-fuji-ridge-depth
+```
+Python NumPy/Pillow and g++ (native shared rasterizer built in a temporary folder). Evidence comparison_sheet.png and coverage.json plus all paired fixed-view masks. Orange exposed; green existing scan; cyan/purple/yellow new depth strata. Black/grey outside selected ground ROI, **not missing game graphics**. No new binary, no extra checked-in generated images.

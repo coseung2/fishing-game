@@ -1,0 +1,476 @@
+{
+	"instanced_batches": 3838,
+	"method": "Geometry bounds + configured visibility ranges + 1920x1080 70 degree vertical FOV; counts before shader discard, not RTX, timing or occlusion. Shadow numbers are a single-radius upper bound, not cascade counts.",
+	"peak_main_candidates": 2828378,
+	"result": "within configured geometry limits",
+	"tree_instances": {
+		"grove_kuromatsu": 861,
+		"grove_momiji": 520,
+		"hero_kuromatsu": 1,
+		"hero_momiji": 5
+	},
+	"viewpoints": {
+		"bridge_approach": {
+			"main_by_role": {
+				"grove_kuromatsu_2": 14744,
+				"grove_kuromatsu_3": 78000,
+				"grove_kuromatsu_4": 109890,
+				"grove_kuromatsu_5": 32568,
+				"grove_momiji_2": 51088,
+				"grove_momiji_3": 101932,
+				"grove_momiji_4": 73852,
+				"grove_momiji_5": 22260,
+				"hero_momiji_0": 426712,
+				"hero_momiji_proxy": 5996
+			},
+			"main_candidate_limit": 3000000,
+			"main_candidates": 917042,
+			"main_grove": 484334,
+			"main_grove_distance_bands": {
+				"0-35m": {
+					"batches": 21,
+					"instances": 26,
+					"triangles": 171786
+				},
+				"105-165m": {
+					"batches": 9,
+					"instances": 18,
+					"triangles": 11836
+				},
+				"35-65m": {
+					"batches": 37,
+					"instances": 76,
+					"triangles": 192110
+				},
+				"65-105m": {
+					"batches": 33,
+					"instances": 94,
+					"triangles": 108602
+				}
+			},
+			"main_hero": 432708,
+			"main_plus_mirror_plus_single_shadow_bound": 2100906,
+			"main_proxy": 5996,
+			"main_surface_draw_candidates": 204,
+			"mirror_candidates": 442958,
+			"over_budget": false,
+			"shadow_single_72m_bound": 740906
+		},
+		"gravel_down": {
+			"main_by_role": {
+				"hero_momiji_0": 853424,
+				"hero_momiji_proxy": 11992
+			},
+			"main_candidate_limit": 3000000,
+			"main_candidates": 865416,
+			"main_grove": 0,
+			"main_grove_distance_bands": {
+
+			},
+			"main_hero": 865416,
+			"main_plus_mirror_plus_single_shadow_bound": 1684216,
+			"main_proxy": 11992,
+			"main_surface_draw_candidates": 8,
+			"mirror_candidates": 49960,
+			"over_budget": false,
+			"shadow_single_72m_bound": 768840
+		},
+		"jetty_shallows": {
+			"main_by_role": {
+				"grove_kuromatsu_3": 30000,
+				"grove_kuromatsu_4": 69930,
+				"grove_kuromatsu_5": 26496,
+				"grove_momiji_3": 41972,
+				"grove_momiji_4": 43912,
+				"grove_momiji_5": 26712,
+				"hero_momiji_1": 322934
+			},
+			"main_candidate_limit": 3000000,
+			"main_candidates": 561956,
+			"main_grove": 239022,
+			"main_grove_distance_bands": {
+				"0-35m": {
+					"batches": 9,
+					"instances": 20,
+					"triangles": 71948
+				},
+				"105-165m": {
+					"batches": 19,
+					"instances": 38,
+					"triangles": 23826
+				},
+				"35-65m": {
+					"batches": 23,
+					"instances": 33,
+					"triangles": 79396
+				},
+				"65-105m": {
+					"batches": 27,
+					"instances": 62,
+					"triangles": 63852
+				}
+			},
+			"main_hero": 322934,
+			"main_plus_mirror_plus_single_shadow_bound": 1620596,
+			"main_proxy": 0,
+			"main_surface_draw_candidates": 158,
+			"mirror_candidates": 331534,
+			"over_budget": false,
+			"shadow_single_72m_bound": 727106
+		},
+		"maple_crown": {
+			"main_by_role": {
+				"grove_kuromatsu_3": 330000,
+				"grove_kuromatsu_4": 391608,
+				"grove_kuromatsu_5": 262200,
+				"grove_momiji_2": 25544,
+				"grove_momiji_3": 167888,
+				"grove_momiji_4": 259480,
+				"grove_momiji_5": 203308,
+				"hero_momiji_0": 853424,
+				"hero_momiji_1": 322934,
+				"hero_momiji_proxy": 11992
+			},
+			"main_candidate_limit": 3000000,
+			"main_candidates": 2828378,
+			"main_grove": 1640028,
+			"main_grove_distance_bands": {
+				"0-35m": {
+					"batches": 47,
+					"instances": 71,
+					"triangles": 321412
+				},
+				"105-165m": {
+					"batches": 96,
+					"instances": 355,
+					"triangles": 219140
+				},
+				"165m+": {
+					"batches": 2,
+					"instances": 5,
+					"triangles": 3330
+				},
+				"35-65m": {
+					"batches": 148,
+					"instances": 273,
+					"triangles": 640392
+				},
+				"65-105m": {
+					"batches": 144,
+					"instances": 455,
+					"triangles": 455754
+				}
+			},
+			"main_hero": 1188350,
+			"main_plus_mirror_plus_single_shadow_bound": 3565836,
+			"main_proxy": 11992,
+			"main_surface_draw_candidates": 884,
+			"mirror_candidates": 0,
+			"over_budget": false,
+			"shadow_single_72m_bound": 737458
+		},
+		"maple_root": {
+			"main_by_role": {
+				"grove_kuromatsu_4": 19980,
+				"grove_kuromatsu_5": 51336,
+				"grove_momiji_2": 25544,
+				"grove_momiji_3": 5996,
+				"grove_momiji_4": 15968,
+				"grove_momiji_5": 47488,
+				"hero_momiji_0": 853424,
+				"hero_momiji_1": 968802,
+				"hero_momiji_2": 165328,
+				"hero_momiji_proxy": 23984
+			},
+			"main_candidate_limit": 3000000,
+			"main_candidates": 2177850,
+			"main_grove": 166312,
+			"main_grove_distance_bands": {
+				"0-35m": {
+					"batches": 2,
+					"instances": 2,
+					"triangles": 31540
+				},
+				"105-165m": {
+					"batches": 21,
+					"instances": 77,
+					"triangles": 47254
+				},
+				"165m+": {
+					"batches": 8,
+					"instances": 17,
+					"triangles": 11284
+				},
+				"35-65m": {
+					"batches": 5,
+					"instances": 9,
+					"triangles": 14204
+				},
+				"65-105m": {
+					"batches": 24,
+					"instances": 72,
+					"triangles": 62030
+				}
+			},
+			"main_hero": 2011538,
+			"main_plus_mirror_plus_single_shadow_bound": 3270386,
+			"main_proxy": 23984,
+			"main_surface_draw_candidates": 142,
+			"mirror_candidates": 316864,
+			"over_budget": false,
+			"shadow_single_72m_bound": 775672
+		},
+		"pine_root": {
+			"main_by_role": {
+				"grove_kuromatsu_3": 72000,
+				"grove_kuromatsu_4": 103896,
+				"grove_kuromatsu_5": 30912,
+				"grove_momiji_2": 76632,
+				"grove_momiji_3": 119920,
+				"grove_momiji_4": 73852,
+				"grove_momiji_5": 28938,
+				"hero_kuromatsu_0": 84992,
+				"hero_kuromatsu_proxy": 6000,
+				"hero_momiji_0": 426712,
+				"hero_momiji_1": 322934,
+				"hero_momiji_proxy": 5996
+			},
+			"main_candidate_limit": 3000000,
+			"main_candidates": 1352784,
+			"main_grove": 506150,
+			"main_grove_distance_bands": {
+				"0-35m": {
+					"batches": 21,
+					"instances": 35,
+					"triangles": 224546
+				},
+				"105-165m": {
+					"batches": 19,
+					"instances": 38,
+					"triangles": 23826
+				},
+				"35-65m": {
+					"batches": 42,
+					"instances": 70,
+					"triangles": 174258
+				},
+				"65-105m": {
+					"batches": 35,
+					"instances": 76,
+					"triangles": 83520
+				}
+			},
+			"main_hero": 846634,
+			"main_plus_mirror_plus_single_shadow_bound": 2766784,
+			"main_proxy": 11996,
+			"main_surface_draw_candidates": 244,
+			"mirror_candidates": 653096,
+			"over_budget": false,
+			"shadow_single_72m_bound": 760904
+		},
+		"ridge_reflection": {
+			"main_by_role": {
+				"grove_kuromatsu_4": 3996,
+				"grove_kuromatsu_5": 22080,
+				"grove_momiji_2": 25544,
+				"grove_momiji_3": 29980,
+				"grove_momiji_4": 11976,
+				"grove_momiji_5": 24486,
+				"hero_momiji_0": 426712,
+				"hero_momiji_1": 322934,
+				"hero_momiji_proxy": 5996
+			},
+			"main_candidate_limit": 3000000,
+			"main_candidates": 873704,
+			"main_grove": 118062,
+			"main_grove_distance_bands": {
+				"0-35m": {
+					"batches": 5,
+					"instances": 7,
+					"triangles": 57520
+				},
+				"105-165m": {
+					"batches": 16,
+					"instances": 34,
+					"triangles": 21238
+				},
+				"165m+": {
+					"batches": 7,
+					"instances": 16,
+					"triangles": 10732
+				},
+				"35-65m": {
+					"batches": 5,
+					"instances": 10,
+					"triangles": 12930
+				},
+				"65-105m": {
+					"batches": 9,
+					"instances": 20,
+					"triangles": 15642
+				}
+			},
+			"main_hero": 755642,
+			"main_plus_mirror_plus_single_shadow_bound": 1704424,
+			"main_proxy": 5996,
+			"main_surface_draw_candidates": 90,
+			"mirror_candidates": 102510,
+			"over_budget": false,
+			"shadow_single_72m_bound": 728210
+		},
+		"spawn_front": {
+			"main_by_role": {
+				"grove_kuromatsu_5": 17664,
+				"grove_momiji_5": 20776,
+				"hero_momiji_0": 426712,
+				"hero_momiji_proxy": 5996
+			},
+			"main_candidate_limit": 3000000,
+			"main_candidates": 471148,
+			"main_grove": 38440,
+			"main_grove_distance_bands": {
+				"105-165m": {
+					"batches": 29,
+					"instances": 60,
+					"triangles": 38440
+				}
+			},
+			"main_hero": 432708,
+			"main_plus_mirror_plus_single_shadow_bound": 1262728,
+			"main_proxy": 5996,
+			"main_surface_draw_candidates": 62,
+			"mirror_candidates": 41408,
+			"over_budget": false,
+			"shadow_single_72m_bound": 750172
+		},
+		"spawn_left": {
+			"main_by_role": {
+				"grove_kuromatsu_4": 83916,
+				"grove_kuromatsu_5": 58512,
+				"grove_momiji_3": 11992,
+				"grove_momiji_4": 73852,
+				"grove_momiji_5": 57134,
+				"hero_kuromatsu_1": 56640,
+				"hero_kuromatsu_2": 14744,
+				"hero_kuromatsu_proxy": 6000,
+				"hero_momiji_0": 853424,
+				"hero_momiji_1": 645868,
+				"hero_momiji_2": 82664,
+				"hero_momiji_proxy": 17988
+			},
+			"main_candidate_limit": 3000000,
+			"main_candidates": 1962734,
+			"main_grove": 285406,
+			"main_grove_distance_bands": {
+				"105-165m": {
+					"batches": 30,
+					"instances": 62,
+					"triangles": 39734
+				},
+				"35-65m": {
+					"batches": 21,
+					"instances": 51,
+					"triangles": 88812
+				},
+				"65-105m": {
+					"batches": 52,
+					"instances": 151,
+					"triangles": 156860
+				}
+			},
+			"main_hero": 1677328,
+			"main_plus_mirror_plus_single_shadow_bound": 3045240,
+			"main_proxy": 23988,
+			"main_surface_draw_candidates": 228,
+			"mirror_candidates": 332334,
+			"over_budget": false,
+			"shadow_single_72m_bound": 750172
+		},
+		"spawn_right": {
+			"main_by_role": {
+				"grove_kuromatsu_3": 6000,
+				"grove_kuromatsu_4": 55944,
+				"grove_kuromatsu_5": 59616,
+				"grove_momiji_4": 43912,
+				"grove_momiji_5": 46004,
+				"hero_momiji_0": 853424,
+				"hero_momiji_1": 645868,
+				"hero_momiji_proxy": 11992
+			},
+			"main_candidate_limit": 3000000,
+			"main_candidates": 1722760,
+			"main_grove": 211476,
+			"main_grove_distance_bands": {
+				"105-165m": {
+					"batches": 24,
+					"instances": 69,
+					"triangles": 43218
+				},
+				"35-65m": {
+					"batches": 15,
+					"instances": 30,
+					"triangles": 45702
+				},
+				"65-105m": {
+					"batches": 42,
+					"instances": 122,
+					"triangles": 122556
+				}
+			},
+			"main_hero": 1511284,
+			"main_plus_mirror_plus_single_shadow_bound": 2710652,
+			"main_proxy": 11992,
+			"main_surface_draw_candidates": 174,
+			"mirror_candidates": 237720,
+			"over_budget": false,
+			"shadow_single_72m_bound": 750172
+		},
+		"stone_lantern": {
+			"main_by_role": {
+				"grove_kuromatsu_2": 44232,
+				"grove_kuromatsu_3": 108000,
+				"grove_kuromatsu_4": 73926,
+				"grove_kuromatsu_5": 26496,
+				"grove_momiji_2": 76632,
+				"grove_momiji_3": 95936,
+				"grove_momiji_4": 55888,
+				"grove_momiji_5": 25228,
+				"hero_kuromatsu_proxy": 6000,
+				"hero_momiji_0": 426712,
+				"hero_momiji_proxy": 5996
+			},
+			"main_candidate_limit": 3000000,
+			"main_candidates": 945046,
+			"main_grove": 506338,
+			"main_grove_distance_bands": {
+				"0-35m": {
+					"batches": 25,
+					"instances": 35,
+					"triangles": 266794
+				},
+				"105-165m": {
+					"batches": 16,
+					"instances": 34,
+					"triangles": 21238
+				},
+				"35-65m": {
+					"batches": 36,
+					"instances": 66,
+					"triangles": 161618
+				},
+				"65-105m": {
+					"batches": 28,
+					"instances": 52,
+					"triangles": 56688
+				}
+			},
+			"main_hero": 438708,
+			"main_plus_mirror_plus_single_shadow_bound": 2238280,
+			"main_proxy": 11996,
+			"main_surface_draw_candidates": 216,
+			"mirror_candidates": 563006,
+			"over_budget": false,
+			"shadow_single_72m_bound": 730228
+		}
+	}
+}

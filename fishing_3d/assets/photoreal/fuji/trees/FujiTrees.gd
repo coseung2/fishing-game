@@ -4,19 +4,30 @@ extends RefCounted
 const DIR := 'res://assets/photoreal/fuji/trees/'
 const PHOTO := 'res://assets/photoreal/'
 const FINISH := preload('res://assets/photoreal/fuji/trees/FujiTree.gdshader')
+const FAR := preload('res://assets/photoreal/fuji/trees/FujiFar.gdshader')
 const SHAPE := {'momiji':'momiji.glb', 'kuromatsu':'kuromatsu.glb'}
 const BARK := {'momiji':'jolcham_oak_bark_01', 'kuromatsu':'knotted_pine_bark'}
 const EYE := 4  # rendering layer 3; lake mirror uses layer 1
-const EDGES := [38.0,104.0,165.0]
-const BLEND := [3.5,8.0,12.0]
-const GROVE_EDGE := 44.0
-const GROVE_BLEND := 5.0
-const GROVE_NEAR_TILE := 7.0
-const GROVE_FAR_TILE := 12.0
+const EDGES := [14.0,35.0,75.0]
+const BLEND := [2.0,4.0,7.0]
+# Physical near/mid models remain true curved geometry. The branch atlas
+# begins only at 65m, where a 7cm leaf is under one 1080p pixel.
+const GROVE_EDGES := [11.0,35.0,70.0]
+const GROVE_BLENDS := [1.5,3.0,5.0]
+const GROVE_TILES := [3.0,5.0,7.0,12.0]
 const WIND_BOUND := 0.18
 
-static func _mat(world, spec: String, wood: bool, high: float, ranges: Vector4, reflection: bool) -> ShaderMaterial:
+static func _mat(world, spec: String, wood: bool, high: float, ranges: Vector4, reflection: bool, envelope: bool=false) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
+	if envelope:
+		m.shader=FAR
+		m.set_shader_parameter('atlas_map',load(DIR+'grove_'+spec+'_rgba.webp'))
+		m.set_shader_parameter('transition_map',load(DIR+'grove_'+spec+'_transition_rgba.webp'))
+		m.set_shader_parameter('model_height',high)
+		m.set_shader_parameter('ranges',ranges)
+		m.set_shader_parameter('mirror_only',reflection)
+		world.windy(m)
+		return m
 	m.shader = FINISH
 	m.set_shader_parameter('wood',wood)
 	m.set_shader_parameter('conifer',spec=='kuromatsu')
@@ -41,7 +52,8 @@ static func _finish(world, raw: ArrayMesh, spec: String, high: float, ranges: Ve
 	for s in mesh.get_surface_count():
 		var original := mesh.surface_get_material(s)
 		var bark: bool = original != null and original.resource_name.to_lower().begins_with('bark')
-		mesh.surface_set_material(s,_mat(world,spec,bark,high,ranges,reflection))
+		var envelope: bool = original != null and original.resource_name.to_lower().begins_with('foliageimpostor')
+		mesh.surface_set_material(s,_mat(world,spec,bark,high,ranges,reflection,envelope))
 	return mesh
 
 ## An exact per-mesh transformed bound rather than a nominal cell widened by
@@ -112,6 +124,14 @@ static func _plant_species(world, spec: String, bulk: Array, specimens: Array) -
 			scene.free()
 			return
 		raw.append(child.mesh)
+	var grove_raw: Array[ArrayMesh] = []
+	for i in 4:
+		var child := scene.find_child('grove_l%d'%(i+2),true,false) as MeshInstance3D
+		assert(child!=null and child.mesh is ArrayMesh,'Missing Fuji grove tree LOD %d'%(i+2))
+		if child==null or not child.mesh is ArrayMesh:
+			scene.free()
+			return
+		grove_raw.append(child.mesh)
 	var high: float=raw[0].get_aabb().end.y
 	var unit:=1.0/high
 	var off:=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -124,29 +144,32 @@ static func _plant_species(world, spec: String, bulk: Array, specimens: Array) -
 				# Never batch neighbouring promenade trees into the same high LOD.
 				_node(world,eye,[specimens[i]],unit,'FujiTree_Hero_%s_%d_l%d'%[spec,i,level],r[level].x-r[level].y,r[level].z+r[level].w if r[level].z>=0 else -1.0,EYE,off)
 		var sh:=_finish(world,raw[2],spec,high,Vector4(-1,1,-1,1),false)
-		var mi:=_finish(world,raw[2],spec,high,Vector4(-1,1,65,7),true)
-		var mf:=_finish(world,raw[3],spec,high,Vector4(65,7,-1,1),true)
+		var mi:=_finish(world,grove_raw[1],spec,high,Vector4(-1,1,70,5),true)
+		var mf:=_finish(world,grove_raw[3],spec,high,Vector4(70,5,-1,1),true)
 		for i in specimens.size():
 			var name_:='FujiTree_Hero_%s_%d_'%[spec,i]
 			_node(world,sh,[specimens[i]],unit,name_+'shade',0,78,EYE,shade_only)
-			_node(world,mi,[specimens[i]],unit,name_+'mirror_near',0,72,1,off)
-			_node(world,mf,[specimens[i]],unit,name_+'mirror_far',58,260,1,off)
+			_node(world,mi,[specimens[i]],unit,name_+'mirror_near',0,75,1,off)
+			_node(world,mf,[specimens[i]],unit,name_+'mirror_far',65,260,1,off)
 	if not bulk.is_empty():
-		# The stand never submits L0/L1 -- not to the eye, the mirror or the
-		# shadow map. Layer 1 is visible in both cameras so there is no extra
-		# mirror-proxy draw to be thrown away by the main-camera vertex shader.
-		for level in 2:
-			var near:=level==0
-			var r:=Vector4(-1,1,GROVE_EDGE,GROVE_BLEND) if near else Vector4(GROVE_EDGE,GROVE_BLEND,-1,1)
-			var mesh:=_finish(world,raw[2+level],spec,high,r,false)
-			var cells:=_tiles(bulk,GROVE_NEAR_TILE if near else GROVE_FAR_TILE)
+		# Four independent distance ranges; expensive actual individual foliage
+		# only on nearby roots. Compact real meshes until 65m and far-only
+		# 3D branch-envelope alpha projection beyond that distance.
+		for level in 4:
+			var start := -1.0 if level==0 else float(GROVE_EDGES[level-1])
+			var end := -1.0 if level==3 else float(GROVE_EDGES[level])
+			var sb := 1.0 if level==0 else float(GROVE_BLENDS[level-1])
+			var eb := 1.0 if level==3 else float(GROVE_BLENDS[level])
+			var r:=Vector4(start,sb,end,eb)
+			var mesh:=_finish(world,grove_raw[level],spec,high,r,false)
+			var cells:=_tiles(bulk,float(GROVE_TILES[level]))
 			for cell: Vector2i in cells:
 				var label:='FujiTree_Grove_%s_%d_%d_l%d'%[spec,cell.x,cell.y,level+2]
-				_node(world,mesh,cells[cell],unit,label,0.0 if near else GROVE_EDGE-GROVE_BLEND,GROVE_EDGE+GROVE_BLEND if near else -1.0,1,off)
-		# The bulk never sends its denser L2 to the shadow atlas. One light
-		# L3 shadow per tree, limited to the directional light's 72 m reach.
-		var shade_mesh:=_finish(world,raw[3],spec,high,Vector4(-1,1,-1,1),false)
-		var scells:=_tiles(bulk,GROVE_FAR_TILE)
+				_node(world,mesh,cells[cell],unit,label,0.0 if start<0.0 else start-sb,end+eb if end>=0.0 else -1.0,1,off)
+		# One alpha-tested branch envelope shadow per forest tree; the
+		# specimen above retains real 3D branch and leaf shadow geometry.
+		var shade_mesh:=_finish(world,grove_raw[3],spec,high,Vector4(-1,1,-1,1),false)
+		var scells:=_tiles(bulk,12.0)
 		for cell: Vector2i in scells:
 			var label:='FujiTree_Grove_%s_%d_%d_shade'%[spec,cell.x,cell.y]
 			_node(world,shade_mesh,scells[cell],unit,label,0,72,EYE,shade_only)

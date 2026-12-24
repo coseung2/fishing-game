@@ -15,19 +15,29 @@ const SURFACES := {
 	'granite': ['mossy_rock','8d8e83',.20,Vector2(1.14,1.14),.74,.54,0.,0.],
 	'copper': ['green_metal_rust','648277',.38,Vector2(1.35,1.35),.58,.28,.57,0.],
 	'iron': ['green_metal_rust','393e3e',.90,Vector2(1.57,1.57),.45,.39,.62,0.],
-	'wick': ['rough_wood','ffc675',.97,Vector2(2.6,2.6),.15,.62,0.,1.35]
+	'wick': ['rough_wood','ffc675',.97,Vector2(2.6,2.6),.15,.62,0.,1.35],
+	'lantern_moss': ['mossy_rock','4e5836',.62,Vector2(12.,12.),.34,.82,0.,0.]
 }
 var _meshes: Dictionary = {}
 var _slots: Dictionary = {}
 
-func _finish(id: String) -> ShaderMaterial:
-	if _slots.has(id):
-		return _slots[id]
+func mooring_at(index: int, origin: Vector3) -> Vector3:
+	# Optical clearance as seen from the locked jetty_shallows eye, including
+	# heave/pitch/roll. Location only; no RNG, collision or cast changes.
+	return Vector3(origin.x - 4.20 + (index % 2) * 8.40, 0, origin.z - 4 + index * 3.2)
+
+func _finish(id: String, kind: StringName) -> ShaderMaterial:
+	var bridge_lacquer := kind == &"bridge" and id == "vermilion"
+	var lantern_stone := kind == &"lantern" and id == "granite"
+	var key := "bridge_lacquer" if bridge_lacquer else ("lantern_granite" if lantern_stone else id)
+	if _slots.has(key):
+		return _slots[key]
 	var rule: Array = SURFACES[id]
 	var stem: String = PH + str(rule[0])
 	var m := ShaderMaterial.new()
-	m.resource_name = 'Fuji_' + id
+	m.resource_name = 'Fuji_' + key
 	m.shader = FINISH
+	m.set_shader_parameter('finish_mode',0)
 	m.set_shader_parameter('grain',load(stem + '_diff.webp'))
 	m.set_shader_parameter('relief',load(stem + '_nor.webp'))
 	m.set_shader_parameter('arm',load(stem + '_arm.webp'))
@@ -38,7 +48,27 @@ func _finish(id: String) -> ShaderMaterial:
 	m.set_shader_parameter('rough_floor',rule[5])
 	m.set_shader_parameter('metal',rule[6])
 	m.set_shader_parameter('ember',rule[7])
-	_slots[id] = m
+	if bridge_lacquer:
+		# rough_wood grain follows V; the peeling paint scan grain follows U.
+		# The shader rotates that second scan so both follow the baked member.
+		m.set_shader_parameter('finish_mode', 1)
+		m.set_shader_parameter('wear_scan', load(PH + 'wood_peeling_paint_weathered_diff.webp'))
+		m.set_shader_parameter('pigment', Color.html('993e2d'))
+		m.set_shader_parameter('normal_depth', .68)
+		m.set_shader_parameter('repeats_per_metre', Vector2(1.40,.88))
+	elif lantern_stone:
+		# Reuse the Fuji bank's measured, padded four-tile granite atlas;
+		# avoid the mossy_rock striations on the separately cut lantern.
+		var atlas := PH + 'fuji/ground/bank_granite_'
+		m.set_shader_parameter('finish_mode', 2)
+		m.set_shader_parameter('grain',load(atlas + 'color.webp'))
+		m.set_shader_parameter('relief',load(atlas + 'normal.webp'))
+		m.set_shader_parameter('arm',load(atlas + 'arm.webp'))
+		m.set_shader_parameter('repeats_per_metre',Vector2.ONE / .178125)
+		m.set_shader_parameter('normal_depth',.67)
+	elif id=='lantern_moss':
+		m.set_shader_parameter('finish_mode',3)
+	_slots[key] = m
 	return m
 
 func place(parent: Node3D, kind: StringName, at := Vector3.ZERO, yaw := 0.0) -> MeshInstance3D:
@@ -60,7 +90,7 @@ func place(parent: Node3D, kind: StringName, at := Vector3.ZERO, yaw := 0.0) -> 
 			if mat != null:
 				slot = mat.resource_name.trim_prefix('fuji_')
 		assert(SURFACES.has(slot), 'Unknown imported material slot: ' + slot)
-		node.set_surface_override_material(i, _finish(slot))
+		node.set_surface_override_material(i, _finish(slot, kind))
 	parent.add_child(node, true)
 	return node
 

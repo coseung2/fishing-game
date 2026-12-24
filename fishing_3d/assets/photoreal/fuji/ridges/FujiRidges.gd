@@ -86,6 +86,10 @@ static func shape(world, image: Image) -> Dictionary:
 					var join := minf(mapped, maxf(rim_h,0.0) + out*.085 + 1.4)
 					var on_land := smoothstep(1.0,22.0,shore_dist)
 					h = lerpf(join,h,smoothstep(1.0,100.0,out)*on_land)
+			# Local hill-country microrelief only. Preserve surveyed macro shape,
+			# join and lakebed. Root interpolation consumes this same field.
+			var ridge_detail := .84*sin(x*.112+sin(z*.081)*1.4)+.52*sin(z*.173-x*.058)+.21*cos(x*.28+z*.235)
+			h += ridge_detail*smoothstep(18.0,62.0,out)*smoothstep(1.0,7.0,h)*smoothstep(2.0,13.0,shore_dist)*(1.0-smoothstep(420.0,850.0,out))
 			pts[k] = Vector3(x,h,z)
 			cols[k] = Color(habitat, grade, smoothstep(.8,16.0,shore_dist),1.0)
 	for j in OFF.size():
@@ -156,13 +160,13 @@ static func _root_at(d: Dictionary, angle: float, out: float) -> Array:
 ## mirror by design. Here these silhouettes are the subject of the water
 ## shot: batch the same scan meshes ourselves and let *both* cameras see
 ## the same selected trees. Static, non-colliding, beyond the 72m shadow map.
-static func _stand_poses(world, data: Dictionary) -> Dictionary:
+static func _base_stand_poses(world, data: Dictionary) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED_VALUE
 	var poses := {}
 	var offset := 2.5
 	while offset < 370.0:
-		var spacing := lerpf(7.6,16.0,smoothstep(15.0,260.0,offset))
+		var spacing := lerpf(6.9,14.2,smoothstep(15.0,260.0,offset))
 		var around := roundi(TAU*(EDGE*1.13+offset)/spacing)
 		var phase := rng.randf()
 		for i in around:
@@ -172,7 +176,13 @@ static func _stand_poses(world, data: Dictionary) -> Dictionary:
 			if at.y<.65 or (offset<85 and float(world.shore(at.x,at.z))<1.8): continue
 			var front := smoothstep(-.62,.62,cos(angle))
 			var copse := sin(at.x*.103+at.z*.043)*.43 + sin(at.z*.057-at.x*.035)*.57
-			var density := lerpf(.10,.48,front)*lerpf(.36,1.37,smoothstep(-.75,.60,copse))
+			# Thicken the first visible right-hand hillside in irregular
+			# groups, not a continuous line. Use 3 scales and preserve sparse
+			# openings. No near/maple assets are changed.
+			var right:=smoothstep(-.03,.32,sin(angle))*smoothstep(.12,.56,cos(angle))
+			var patch:=sin(at.x*.217+sin(at.z*.077)*1.8)*.27
+			var density := lerpf(.10,.48,front)*lerpf(.32,1.40,smoothstep(-.75,.60,copse+patch))
+			density*=1.0+right*.43*(1.0-smoothstep(105.0,285.0,offset))
 			density *= lerpf(1.0,.31,smoothstep(48,245,offset))
 			if rng.randf()>density: continue
 			var id:String = "broad_a" if rng.randf()<.22+.55*float(root[1]) else "pine_a"
@@ -186,6 +196,128 @@ static func _stand_poses(world, data: Dictionary) -> Dictionary:
 			poses[key].append(Transform3D(basis,at-Vector3(0,.16,0)))
 		offset+=spacing*(.83+.34*rng.randf())
 	return poses
+
+## Additional three-depth opposite-bank woodland. Keep every existing root
+## and scan untouched; new placement uses a different private stream.
+static func shore_layers(world,data:Dictionary,base:Dictionary) -> Dictionary:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=48927083
+	var extra:Dictionary={}
+	var occupied:Dictionary={}
+	var bin_size:=2.5
+	for key:String in base:
+		for p:Transform3D in base[key]:
+			var cell:=Vector2i(floori(p.origin.x/bin_size),floori(p.origin.z/bin_size))
+			if not occupied.has(cell):occupied[cell]=[]
+			occupied[cell].append(Vector2(p.origin.x,p.origin.z))
+	var stats:=[0,0,0]
+	var layer_at:Dictionary={}
+	for band in 6:
+		var layer:=floori(band*.5)
+		# Offset from actual shore in metres (not from the square map edge).
+		var target:float=[2.9,6.1,9.5,13.5,18.1,23.2][band]
+		for i0 in 193:
+			if stats[layer]>=180:break
+			var i:=floori((i0+1)*.5)*(1 if i0%2==0 else -1)
+			# Angular jitter and variable canopy heights avoid a straight hedge.
+			var angle:float=(float(i)+rng.randf_range(-.72,.72)+band*.47)*TAU/N
+			var wanted:=target+rng.randf_range(-.85,.85)+.75*sin(angle*19.0+band*2.3)
+			var selected:=Vector3.INF
+			var selected_habitat:=0.5
+			var nearest:=2.8
+			for offset in range(0,106,2):
+				var root:=_root_at(data,angle,float(offset))
+				var p:Vector3=root[0]
+				if p.y<.65 or p.z> -90.0:continue
+				var shore:float=world.shore(p.x,p.z)
+				if shore<1.8:continue
+				var delta:=absf(shore-wanted)
+				if delta<nearest:
+					nearest=delta
+					selected=p
+					selected_habitat=float(root[1])
+			if not selected.is_finite():continue
+			var p:=Vector2(selected.x,selected.z)
+			var cell:=Vector2i(floori(p.x/bin_size),floori(p.y/bin_size))
+			var conflict:=false
+			for z in range(-1,2):
+				for x in range(-1,2):
+					for q:Vector2 in occupied.get(cell+Vector2i(x,z),[]):
+						if p.distance_to(q)<1.12:conflict=true;break
+			if conflict:continue
+			var gap:=.5+.34*sin(angle*13.7+layer*1.93)+.13*cos(angle*31.7-layer*.4)
+			if rng.randf()>(.94+.06*gap):continue
+			var height_m:float=rng.randf_range(4.1,5.9) if layer==0 else (rng.randf_range(8.3,11.0) if layer==1 else rng.randf_range(12.2,15.0))
+			# Do not erase the real summit's lower flank/headroom.
+			var from_spawn:=Vector2(selected.x+3.,selected.z-12.5).length()
+			var max_y:=2.62+from_spawn*tan(deg_to_rad(7.6))
+			if absf(angle)<.29:height_m=minf(height_m,max_y-selected.y)
+			if height_m<3.8:continue
+			var id:String="broad_a" if rng.randf()<.66+.22*selected_habitat else "pine_a"
+			var lod:=2 if layer<2 or (layer==2 and rng.randf()<.25) else 3
+			var sector:=floori(fposmod(angle,TAU)*SECTORS/TAU)
+			var key:="%s:%d:%d"%[id,lod,sector]
+			if not extra.has(key):extra[key]=[]
+			var width:float=rng.randf_range(1.09,1.39) if layer<2 else rng.randf_range(.99,1.24)
+			var basis:=Basis(Vector3.UP,rng.randf()*TAU)*Basis.from_scale(Vector3(width,1.,width*rng.randf_range(.86,1.07))*height_m)
+			var planted:=selected-Vector3(0,.16,0)
+			extra[key].append(Transform3D(basis,planted))
+			layer_at[planted]=layer+1
+			if not occupied.has(cell):occupied[cell]=[]
+			occupied[cell].append(p)
+			stats[layer]+=1
+	# Low irregular clumps within the first depth stratum: real short
+	# broadleaf scan geometry fills the bare foot beneath taller crowns.
+	# The extra L2 cap leaves the complete ridge mesh <=650k triangles.
+	var low_count:=0
+	for i0 in 193:
+		if low_count>=128:break
+		var i:=floori((i0+1)*.5)*(1 if i0%2==0 else -1)
+		var angle:float=(i+rng.randf_range(-.60,.60)+.31)*TAU/N
+		var wanted:=4.0+2.3*(.5+.5*sin(angle*23.0))+rng.randf_range(-.6,.6)
+		var selected:=Vector3.INF
+		var nearest:=2.6
+		for offset in range(0,106,2):
+			var root:=_root_at(data,angle,float(offset))
+			var p:Vector3=root[0]
+			if p.y<.61 or p.z> -90.0:continue
+			var shore:float=world.shore(p.x,p.z)
+			if shore<1.8:continue
+			var delta:=absf(shore-wanted)
+			if delta<nearest:
+				nearest=delta
+				selected=p
+		if not selected.is_finite():continue
+		var p:=Vector2(selected.x,selected.z)
+		var cell:=Vector2i(floori(p.x/bin_size),floori(p.y/bin_size))
+		var conflict:=false
+		for z in range(-1,2):
+			for x in range(-1,2):
+				for q:Vector2 in occupied.get(cell+Vector2i(x,z),[]):
+					if p.distance_to(q)<.78:conflict=true;break
+		if conflict:continue
+		var lod:=2 if low_count<75 else 3
+		var sector:=floori(fposmod(angle,TAU)*SECTORS/TAU)
+		var key:="broad_a:%d:%d"%[lod,sector]
+		if not extra.has(key):extra[key]=[]
+		var h:=rng.randf_range(2.8,4.1)
+		var basis:=Basis(Vector3.UP,rng.randf()*TAU)*Basis.from_scale(Vector3(rng.randf_range(1.21,1.44),1.,rng.randf_range(1.17,1.39))*h)
+		var planted:=selected-Vector3(0,.16,0)
+		extra[key].append(Transform3D(basis,planted))
+		layer_at[planted]=1
+		if not occupied.has(cell):occupied[cell]=[]
+		occupied[cell].append(p)
+		low_count+=1
+		stats[0]+=1
+	return {"poses":extra,"layers":stats,"low_count":low_count,"layer_at":layer_at}
+
+static func _stand_poses(world,data:Dictionary)->Dictionary:
+	var base:=_base_stand_poses(world,data)
+	var additional:=shore_layers(world,data,base)
+	for key:String in additional.poses:
+		if not base.has(key):base[key]=[]
+		base[key].append_array(additional.poses[key])
+	return base
 
 static func _groves(world, parent: Node3D, poses: Dictionary) -> Dictionary:
 	var counts := {}

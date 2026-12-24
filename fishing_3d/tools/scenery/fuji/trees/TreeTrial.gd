@@ -55,6 +55,13 @@ func _run() -> void:
 			var mat := mm.mesh.surface_get_material(s) as ShaderMaterial
 			ck(mat!=null && mat.shader!=null,'game finishing material: '+label)
 			if mat==null:continue
+			if mat.shader==TREES.FAR:
+				saw_leaf=true
+				ck(mat.get_shader_parameter('atlas_map') is Texture2D,'far-only branch atlas imported: '+label)
+				ck(mat.get_shader_parameter('transition_map') is Texture2D,'same mid source transition atlas imported: '+label)
+				ck(mat.get_shader_parameter('mirror_only')==label.contains('mirror'),'far branch mirror culling: '+label)
+				ck(label.ends_with('_l5') or label.contains('shade') or label.contains('mirror_far'),'far envelope restricted to far LOD/proxy: '+label)
+				continue
 			ck(mat.get_shader_parameter('base_map') is Texture2D && mat.get_shader_parameter('relief_map') is Texture2D,'textured PBR: '+label)
 			if mat.get_shader_parameter('wood'):
 				saw_wood=true
@@ -76,8 +83,8 @@ func _run() -> void:
 			ck(n.layers==4 && n.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,'eye pass: '+label)
 		else:
 			counts.bulk_shared+=1
-			ck((label.ends_with('_l2') or label.ends_with('_l3')) && n.layers==1 && n.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,'both cameras share only compact bulk L2/L3: '+label)
-	ck(counts=={'hero_eye':12,'hero_shade':3,'hero_mirror':6,'bulk_shared':4,'bulk_shade':2},'3 test heroes and 2 test grove trees use independent LOD/shadow budgets')
+			ck((label.ends_with('_l2') or label.ends_with('_l3') or label.ends_with('_l4') or label.ends_with('_l5')) && n.layers==1 && n.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,'both cameras share only compact bulk L2/L3: '+label)
+	ck(counts=={'hero_eye':12,'hero_shade':3,'hero_mirror':6,'bulk_shared':8,'bulk_shade':2},'3 test heroes and 2 test grove trees use independent LOD/shadow budgets')
 	for code: String in ['momiji','kuromatsu']:
 		var scene := (load(TREES.DIR+code+'.glb') as PackedScene).instantiate()
 		var previous:=2147483647
@@ -105,10 +112,22 @@ func _run() -> void:
 					var pins:Array[Vector3]=[]
 					for k in 3:
 						var vi:=faces[iz+k]
-						var offset:=(Vector3(uv[vi].x,pigments[vi].a,uv[vi].y)-Vector3(.5,.5,.5))*1.12
+						var offset:=(Vector3(uv[vi].x,pigments[vi].a,uv[vi].y)-Vector3(.5,.5,.5))*(.16 if code=='momiji' else .88)
 						pins.append(verts[vi]-offset)
 					max_seam=maxf(max_seam,maxf(pins[0].distance_to(pins[1]),pins[0].distance_to(pins[2])))
 				ck(max_seam<.014,'same petiole across triangle after GLB/import compression: '+code+' L'+str(lev)+' '+str(max_seam))
+		var previous_grove:=2147483647
+		for lev in [2,3,4,5]:
+			var grove := scene.find_child('grove_l%d'%lev,true,false) as MeshInstance3D
+			ck(grove!=null and grove.mesh is ArrayMesh,'actual compact grove mesh '+code+' L%d'%lev)
+			if grove!=null:
+				var gt:=0
+				for surf in grove.mesh.get_surface_count():gt+=int(grove.mesh.surface_get_array_index_len(surf)/3)
+				ck(gt<previous_grove,'strictly decreasing grove mesh '+code+' L%d'%lev)
+				if lev==3:ck(gt<=14000,'mid-density A/B near actual 3D <=14k')
+				if lev==4:ck(gt<=8000,'mid-density A/B middle actual 3D <=8k')
+				if lev==5:ck(gt<=1200,'far-only branch envelope <=1200')
+				previous_grove=gt
 		scene.free()
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty():

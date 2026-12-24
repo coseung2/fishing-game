@@ -46,3 +46,10 @@ Ns 45
 map_Kd ../../rough_wood_diff.webp
 norm ../../rough_wood_nor.webp
 map_Pr -imfchan g ../../rough_wood_arm.webp
+
+newmtl fuji_lantern_moss
+Kd .27 .31 .19
+Ns 45
+map_Kd ../../mossy_rock_diff.webp
+norm ../../mossy_rock_nor.webp
+map_Pr -imfchan g ../../mossy_rock_arm.webp

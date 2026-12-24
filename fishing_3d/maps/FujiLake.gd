@@ -6,6 +6,7 @@ extends 'res://maps/MapBase.gd'
 ## island with a torii in the shallows; rental rowboats wait at a wooden
 ## jetty; black pines and red maples line the shore.
 
+const FujiIsland := preload('res://assets/photoreal/fuji/ground/FujiIsland.gd')
 const FujiGround := preload('res://assets/photoreal/fuji/ground/FujiGround.gd')
 const FujiTrees := preload('res://assets/photoreal/fuji/trees/FujiTrees.gd')
 const FujiRidges := preload('res://assets/photoreal/fuji/ridges/FujiRidges.gd')
@@ -320,7 +321,7 @@ func shrine_island():
 	for i in 26:
 		var a=_build_randf()*TAU
 		rocks.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,.7,1.1)*_build_randf_range(.6,1.4)),Vector3(ISLAND.x+cos(a)*7.4,_build_randf_range(-.4,.3),ISLAND.y+sin(a)*7.4)))
-	boulders(rocks,Color('8b857a'))
+	if not scanned or not FujiIsland.add(self,rocks): boulders(rocks,Color('8b857a'))
 	var shrine=Vector3(36,height(36,-21),-21)
 	if not scanned: material(PLANKS[9])
 	_waterfront.place(self, &'shrine', shrine)
@@ -347,7 +348,7 @@ func jetty():
 	for i in 3:
 		# Clear the edge of the 2.2 m deck and the 3.7 m yawed hull.
 		# The float path, orientation draw and cast rules are unchanged.
-		var mooring := Vector3(-27.20+(i%2)*6.40,0,JETTY.z-4+i*3.2)
+		var mooring := _waterfront.mooring_at(i,origin)
 		var b := _waterfront.place(self, &'rowboat', mooring, PI*.5+_build_randf_range(-.1,.1))
 		float_on_water(b,.6)
 	# A lone angler rowing a slow circuit far out on the lake.
