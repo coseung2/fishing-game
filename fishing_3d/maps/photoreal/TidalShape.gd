@@ -585,8 +585,6 @@ static func _stamp_rill(buf: PackedByteArray, w: int, h: int, p0: Vector2, p1: V
 		for i in range(maxi(int(minf(ax, bx)) - r, 0), mini(int(maxf(ax, bx)) + r + 1, w)):
 			var t := clampf(((i + .5 - ax) * dx0 + (j + .5 - az) * dz0) / len2, 0.0, 1.0)
 			var q := Vector2(i + .5 - ax - dx0 * t, j + .5 - az - dz0 * t).length() * RILL_CELL / rad
-			var wp := RILL_AT + Vector2(i + .5, j + .5) * RILL_CELL
-			q *= .64 + .72 * n(wp.x * 4.7 + 5.0, wp.y * 4.7 + 9.0)
 			var k := (j * w + i) * 3
 			if q < 1.0:
 				var val := int(clampf(deep * (1.0 - q * q) * 255.0 / .20, 0.0, 255.0)) # R: metres / 0.20

@@ -422,13 +422,13 @@ void fragment() {
 	float ws_r = mix(0.25, 0.14, n(p * 0.41 + 7.0));
 	rough = mix(rough, ws_r, wet_sheet * (1.0 - film) * 0.85);
 	shine = mix(shine, 0.30, wet_sheet * (1.0 - film) * 0.65);
-	rough = mix(rough, 0.14, rill_water * (1.0 - film));
-	shine = mix(shine, 0.26, rill_water * (1.0 - film) * 0.7);
+	rough = mix(rough, 0.34, rill_water * (1.0 - film));
+	shine = mix(shine, 0.18, rill_water * (1.0 - film) * 0.7);
 	mud = mix(mud, water_dark, rill_water * (1.0 - film) * 0.82);
 	vec3 water_sky = (sky_fill * 1.25 + sun_glint * 0.012) * vec3(0.55, 0.68, 0.90);
 
-	rough = mix(rough, 0.46, rill_w * (1.0 - film));
-	shine = mix(shine, 0.50, rill_w * (1.0 - film) * 0.6);
+	rough = mix(rough, 0.66, rill_w * (1.0 - film));
+	shine = mix(shine, 0.20, rill_w * (1.0 - film) * 0.6);
 	// Wet at the water's edge: the dark toe dries up the bank by degrees, matt
 	// and soft, without a polished line shining along the shore. Its width
 	// varies along the bank.
@@ -484,6 +484,6 @@ void fragment() {
 	EMISSION = mud * sky_fill * (0.35 + 0.65 * steep) * (1.0 - 0.8 * hole) * (1.0 - 0.9 * film_alpha) * (1.0 - land);
 	EMISSION += water_sky * fres_film * film_alpha * 0.60 * (1.0 - land) * (1.0 - drowned);
 	EMISSION += water_sky * (0.035 + 0.09 * fres_film) * wet_sheet * 0.45 * (1.0 - film_alpha) * (1.0 - land) * (1.0 - drowned);
-	EMISSION += water_sky * fres_film * rill_water * 0.24 * (1.0 - film_alpha) * (1.0 - land) * (1.0 - drowned);
+	EMISSION += water_sky * fres_film * rill_water * 0.15 * (1.0 - film_alpha) * (1.0 - land) * (1.0 - drowned);
 	EMISSION += sun_glint * min(lobe * fresnel * seen, 14.0) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under);
 }
