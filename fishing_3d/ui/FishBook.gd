@@ -360,7 +360,7 @@ func _fill_page(row: int) -> void:
 	_now = _sheet.add_row("지금", _now_line(row, id), Kit.GOLD)
 	_places_row(catalog, row)
 	# Only what it likes: all seven would be too small to read.
-	_line("미끼", Baits.liked(species, not game.f.schools.stations.is_empty()).map(func(bait: String) -> Array:
+	_line("미끼", Baits.liked(species, not game.f.schools.stations.is_empty() or game.map_id in Baits.TOLD_AT).map(func(bait: String) -> Array:
 		return [CatchLogView.BAIT_WORDS[bait], bait, true]))
 	var times := BookHints.best_times(id)
 	_line("시간", GameClock.PERIODS.map(func(period: String) -> Array:

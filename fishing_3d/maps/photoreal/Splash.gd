@@ -269,7 +269,7 @@ class RiseFish extends Node3D:
 			return
 		if not _tried:
 			_tried = true
-			# Do not stream meshes in MapBase._rise before it stamps last_rise.
+			# Do not stream meshes in MapBase._rise before it records the rise.
 			_load_for_jump.call_deferred()
 			return
 		if _fish == null:
