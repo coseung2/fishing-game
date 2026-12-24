@@ -43,7 +43,8 @@ static func shore(x: float, z: float) -> float:
 
 ## Where boats lie aground: [z, side of the creek, metres in from its edge, how
 ## far round them no runnel is cut].
-const BERTHS := [[-34.0, -1.0, 9.5, 6.2], [-60.0, 1.0, 8.5, 4.4], [-88.0, -1.0, 9.0, 4.8]]
+## Then each boat's heading, length and beam.
+const BERTHS := [[-34.0, -1.0, 9.5, 6.2, .6, 7.4, 2.25], [-60.0, 1.0, 8.5, 4.4, 1.2, 4.6, 1.45], [-88.0, -1.0, 9.0, 4.8, 2.9, 5.2, 1.65]]
 
 static func berth(i: int) -> Vector2:
 	var b: Array = BERTHS[i]
@@ -59,7 +60,7 @@ static func bed(x: float, z: float) -> float:
 	if d < 0.0:
 		# The shelf runs on out under the water, farther here than there, before
 		# the bed falls away: the creek's edge itself is nowhere to be seen.
-		var brink := lerpf(.2, 3.0, smoothstep(.25, .75, n(x * .16 + 13.0, z * .16 + 5.0))) + (n(x * .6, z * .6 + 80.0) - .5) * .8
+		var brink := lerpf(.2, 1.9, smoothstep(.25, .75, n(x * .16 + 13.0, z * .16 + 5.0))) + (n(x * .6, z * .6 + 80.0) - .5) * 2.2 + (n(x * 1.9, z * 1.9 + 33.0) - .5) * .9
 		var past := maxf(0.0, -d - brink)
 		return -(.121 + .05 * minf(-d, 3.0) + minf(3.2, .60 * past * past / (past + 1.1)) + n(x * .8, z * .8) * .035 * smoothstep(0.0, 1.0, -d))
 	var cove := maxf(0.0, 5.6 * n(x * .083 + 3.0, z * .083 + 9.0) + 2.0 * n(x * .27 + 51.0, z * .27) + .7 * n(x * .93, z * .93 + 27.0) - 2.7)
@@ -72,12 +73,21 @@ static func bed(x: float, z: float) -> float:
 	var stray := (n(x * .21 + 60.0, z * .21 + 60.0) - .5) * 2.6 + (n(x * .9 + 14.0, z * .9 + 14.0) - .5) * .9
 	var q := rise / .13 + stray
 	var tread := (floorf(q) + smoothstep(.25, .97, fposmod(q, 1.0)) - stray) * .13
-	var y := -.012 + lerpf(rise, tread, .55 * smoothstep(.50, .70, n(x * .13 + 31.0, z * .13 + 31.0)) * bank)
+	var y := -.012 + lerpf(rise, tread, .30 * smoothstep(.50, .70, n(x * .13 + 31.0, z * .13 + 31.0)) * bank)
 	y += (n(x * .55 + 40.0, z * .55 + 40.0) - .5) * .034 + (n(x * 1.9 + 40.0, z * 1.9 + 40.0) - .5) * .022 * smoothstep(-1.0, 1.0, s) * (1.0 - smoothstep(6.0, 12.0, d))
 	y += .14 * smoothstep(7.0, 45.0, d) + (n(x * .06, z * .06) - .5) * .12 * smoothstep(4.0, 12.0, d)
+	y += scar(x, z, s)
 	# Shallow pans that the ebb leaves full.
 	y -= .055 * smoothstep(.66, .84, n(x * .15 + 110.0, z * .19 + 23.0) * .75 + n(x * .62 + 5.0, z * .62 + 90.0) * .25) * smoothstep(3.0, 6.0, d) * (1.0 - smoothstep(19.0, 21.0, z))
 	return lerpf(-.112, y, smoothstep(0.0, .7, d))
+
+
+## Where the bank has torn and slid a little: two low ledges with sharp lips
+## that wander across it.
+static func scar(x: float, z: float, s: float) -> float:
+	if s < .15 or s > 12.0: return 0.0
+	var v := n(x * .42 + 71.0, z * .42 + 8.0) * .66 + n(x * 1.5 + 2.0, z * 1.5 + 47.0) * .25 + n(x * 5.5, z * 5.5 + 19.0) * .09
+	return (.045 - .055 * smoothstep(.49, .52, v) - .050 * smoothstep(.60, .63, v)) * smoothstep(.15, 1.0, s) * (1.0 - smoothstep(7.0, 12.0, s))
 
 
 static func height(x: float, z: float) -> float:
@@ -114,7 +124,9 @@ static func cut(x: float, z: float) -> float:
 	var i := int(fz) * RUNS_WIDE + int(fx)
 	var u := fx - floorf(fx)
 	var v := fz - floorf(fz)
-	return lerpf(lerpf(_cut[i], _cut[i + 1], u), lerpf(_cut[i + RUNS_WIDE], _cut[i + RUNS_WIDE + 1], u), v)
+	var c := lerpf(lerpf(_cut[i], _cut[i + 1], u), lerpf(_cut[i + RUNS_WIDE], _cut[i + RUNS_WIDE + 1], u), v)
+	# The lip breaks off sharp and ragged instead of rounding over.
+	return c * smoothstep(.030, .046, c + (n(x * 3.1, z * 3.1 + 5.0) - .5) * .034) if c > 0.0 else c
 
 
 ## Takes up what work_out() made.
@@ -130,6 +142,7 @@ static func work_out(pools: bool) -> Array:
 	var raw := PackedFloat32Array()
 	raw.resize(RUNS_WIDE * RUNS_DOWN)
 	for c: Dictionary in _network(): _carve(raw, c)
+	_settle(raw)
 	if pools: _fill(raw)
 	# As the shader's cubic look-up will see it at the cells' middles.
 	var smooth := raw.duplicate()
@@ -168,8 +181,8 @@ static func _network() -> Array:
 		# Short rills that only drain the bank itself.
 		z = 11.0
 		while z > -100.0:
-			_grow(all, taken, rng, Vector2(cx(z) + side * (half_width(z) + .2), z), (0.0 if side > 0.0 else PI) + rng.randf_range(-.6, .6), rng.randf_range(4.0, 12.0), rng.randf_range(.12, .42), -.06, 2, side)
-			z -= rng.randf_range(1.2, 6.0)
+			_grow(all, taken, rng, Vector2(cx(z) + side * (half_width(z) + .2), z), (0.0 if side > 0.0 else PI) + rng.randf_range(-.6, .6), rng.randf_range(3.0, 13.0), rng.randf_range(.14, .46), -.06, 2, side)
+			z -= rng.randf_range(.7, 3.6)
 	return all
 
 
@@ -214,7 +227,7 @@ static func _grow(all: Array, taken: Dictionary, rng: RandomNumberGenerator, fro
 		half.append(maxf(wide * pow(1.0 - t, .62) * (.55 + .95 * n(s * .33 / maxf(wide, .4), odd + 60.0)) * (1.0 + (.9 * exp(-s / (wide * 2.0 + .5)) if order == 0 else .0)), .09))
 		var ground := bed(points[i].x, points[i].y)
 		var bottom := lerpf(mouth, head, pow(t, .8)) - .10 * (1.0 - t) * n(s * .21, odd + 80.0) * float(order < 2)
-		deep.append(clampf(ground - bottom, .035 * (1.0 - t * .8), .9) * smoothstep(0.0, .06, 1.0 - t + .02))
+		deep.append(clampf(ground - bottom, .062 * (1.0 - t * .5), .9) * smoothstep(0.0, .06, 1.0 - t + .02))
 	all.append({'points': points, 'half': half, 'deep': deep, 'bend': bend, 'order': order, 'odd': odd})
 	if order >= 3: return
 	var s := rng.randf_range(1.2, 3.0) * (1.0 if order < 2 else .4)
@@ -227,7 +240,7 @@ static func _grow(all: Array, taken: Dictionary, rng: RandomNumberGenerator, fro
 		if w > .11 and l > .8:
 			_grow(all, taken, rng, points[i], along + hand * rng.randf_range(.65, 1.3), l, clampf(w * rng.randf_range(.30, .65), .09, 1.1), bed(points[i].x, points[i].y) - deep[i] * rng.randf_range(.72, 1.0), order + 1, side)
 		if rng.randf() < .68: hand = -hand
-		s += rng.randf_range(1.7, 6.5) * (1.0 if order < 1 else (.55 if order < 2 else .35))
+		s += rng.randf_range(1.2, 4.4) * (1.0 if order < 1 else (.55 if order < 2 else .35))
 
 
 ## Cuts one channel into the grid: steep on the outside of its bends and
@@ -262,7 +275,7 @@ static func _carve(raw: PackedFloat32Array, c: Dictionary) -> void:
 				if half > .3: q *= 1.0 + .75 * (n(p.x * .8 + odd, p.y * .8) - .5) + .40 * (n(p.x * 2.6, p.y * 2.6 + odd) - .5)
 				if q >= 1.0: continue
 				var toe := lerpf(.38, .10, clampf(lean + .5, 0.0, 1.0))
-				var full := 1.0 - smoothstep(toe, 1.0, q)
+				var full := pow(1.0 - clampf((q - toe) / (1.0 - toe), 0.0, 1.0), .60)
 				# A length of lip that has slid half way down and stuck.
 				if half > .45:
 					var slid := smoothstep(.56, .70, n(p.x * .37 + 90.0, p.y * .37 + odd))
@@ -271,6 +284,23 @@ static func _carve(raw: PackedFloat32Array, c: Dictionary) -> void:
 				if half > .3: deep -= .05 * full * smoothstep(.62, .78, n(p.x * 1.7 + 7.0, p.y * 1.7 + odd))
 				var at := j * RUNS_WIDE + i
 				if deep > raw[at]: raw[at] = deep
+
+
+## Mud a stranded hull has pushed up round itself, and the moat the ebb scours
+## outside that.
+static func _settle(raw: PackedFloat32Array) -> void:
+	for k in BERTHS.size():
+		var b: Array = BERTHS[k]
+		var at := berth(k)
+		var way := Vector2(-sin(b[4]), -cos(b[4]))
+		var reach: float = b[5] * .85
+		for j in range(maxi(int((at.y - reach - RUNS_AT.y) / RUNS_CELL), 1), mini(int((at.y + reach - RUNS_AT.y) / RUNS_CELL), RUNS_DOWN - 1)):
+			for i in range(maxi(int((at.x - reach - RUNS_AT.x) / RUNS_CELL), 1), mini(int((at.x + reach - RUNS_AT.x) / RUNS_CELL), RUNS_WIDE - 1)):
+				var p := RUNS_AT + Vector2(i + .5, j + .5) * RUNS_CELL
+				var off := p - at
+				var e := Vector2(off.dot(way) / (b[5] * .53), off.cross(way) / (b[6] * .46)).length()
+				var rough := n(p.x * 1.9 + 4.0, p.y * 1.9)
+				raw[j * RUNS_WIDE + i] += .095 * exp(-pow((e - 1.42 - .2 * rough) / .16, 2.0)) * rough * 1.4 - .10 * exp(-pow((e - 1.02) / .15, 2.0)) * (.45 + .9 * rough)
 
 
 ## Raises every dip in the banks that lies under the tide but that the tide

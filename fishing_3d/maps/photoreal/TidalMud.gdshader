@@ -37,13 +37,17 @@ uniform float swash_rest = 0.0;
 // Where the fine meshes lie, and how far they reach (TidalMud.gd).
 uniform vec2 eye_at = vec2(1.0e5);
 uniform vec4 reaches = vec4(0.0);
-// 0 the terrain, 1 to 4 the meshes round the eye, 5 the flats far out.
+uniform float close_reach = 0.0;
+// How much of the mud lies under plants, posts and hulls (TidalMud.stand()).
+uniform sampler2D stands : hint_default_black, filter_linear_mipmap, repeat_disable;
+// 0 the terrain, 0.75 the patch under the eye, 1 to 4 the meshes round the eye, 5 the flats far out.
 instance uniform float part = 0.0;
 
 varying vec3 wp;
 varying vec3 form;
 varying float edge_d;
 varying float marsh;
+varying float bare; // The ground's own height, before anything written on it.
 
 // The flats run on past the terrain mesh: long low banks and pans with the
 // sea between them.
@@ -60,11 +64,16 @@ float far_height(vec2 p) {
 
 float lay(vec2 p) {
 	if (part > 4.5) return far_height(p);
-	return tidal_height(p, part < 0.5 || part > 3.5 ? 1.4 : (part > 2.5 ? 0.5 : 0.0));
+	return tidal_height(p, part < 0.5 || part > 3.5 ? 1.4 : (part > 2.5 ? 0.5 : (part > 1.5 ? 0.36 : (part > 0.9 ? 0.17 : 0.0))));
 }
 
 // The broad lumps the nearest meshes carry themselves.
-float lumps(vec2 p) { return (n(p * 1.7) - 0.5) * 0.018 + (n(p * 4.3 + 7.0) - 0.5) * 0.010; }
+// Along the water's line the mud is broken small, so the water ends on it in
+// a sharp line that never runs straight.
+float lumps(vec2 p, float y) {
+	float line = 1.0 - smoothstep(0.03, 0.14, abs(y));
+	return (n(p * 1.7) - 0.5) * 0.018 + (n(p * 4.3 + 7.0) - 0.5) * 0.010 + (line > 0.0 ? line * ((n(p * 6.1 + n(p * 2.0) * 2.0) - 0.5) * 0.036 + (n(p * 14.0 + 3.0) - 0.5) * 0.016) : 0.0);
+}
 
 // Burrows of one size, `per` to the metre at most and as many as `crowd`
 // lets: each its own width, its mouth bitten out of round and leaning.
@@ -85,29 +94,27 @@ vec3 burrows(vec2 p, float per, vec2 size, float crowd, float seed) {
 }
 
 // Balls of mud a crab has rolled and dropped, no two alike.
-float pellets(vec2 p, float per) {
+float pellets(vec2 p, float per, float crowd) {
 	vec2 c = floor(p * per);
-	float r = (0.16 + 0.30 * h(c + 7.0)) * step(0.28, h(c + 19.0));
+	float r = (0.16 + 0.30 * h(c + 7.0)) * step(h(c + 19.0), crowd);
 	vec2 at = fract(p * per) - 0.5 - (vec2(h(c + 3.0), h(c + 11.0)) - 0.5) * 0.35;
 	return sqrt(max(r * r - dot(at, at), 0.0)) / per;
 }
 
 // What the ebb and the crabs write on the mud, metres up or down.
-// slope: 0 flat .. 1 bank. `extra`: x a hole, y broken shell, z spoil.
-float relief(vec2 p, float d, float slope, float px, out vec3 extra) {
-	extra = vec3(0.0);
-	float r = (n(p * 1.7) - 0.5) * 0.018;
-	r += (n(p * 4.3 + 7.0) - 0.5) * 0.010 * (1.0 - smoothstep(0.05, 0.25, px));
+// slope: 0 flat .. 1 bank.
+float relief(vec2 p, float y, float slope, float px) {
+	float r = lumps(p, y);
 	float fine = 1.0 - smoothstep(0.010, 0.040, px);
 	if (fine > 0.0) {
 		// Ripple marks lie in patches with none between; their crests bend,
 		// fork, run together and die out, here a finger apart and there a hand.
-		float rippled = smoothstep(0.52, 0.72, n(p * 0.21 + 50.0) * 0.65 + n(p * 0.83 + 8.0) * 0.35) * (1.0 - slope);
+		float rippled = smoothstep(0.30, 0.78, n(p * 0.13 + 50.0) * 0.62 + n(p * 0.47 + 8.0) * 0.38) * (1.0 - slope) * smoothstep(0.06, 0.20, y);
 		if (rippled > 0.0) {
 			vec2 bent = p + (vec2(n(p * 0.9 + 3.0), n(p * 0.9 + 63.0)) - 0.5) * 0.8 + (vec2(n(p * 3.1), n(p * 3.1 + 21.0)) - 0.5) * 0.16;
 			float ph = dot(bent, vec2(0.42, 0.91)) * 46.0 + n(p * 0.35 + 3.0) * 26.0;
 			float crest = 0.5 + 0.5 * sin(ph);
-			r += (crest * crest - 0.4) * 0.011 * rippled * smoothstep(0.25, 0.65, n(p * 1.9 + 12.0)) * fine;
+			r += (crest * crest - 0.4) * 0.0105 * rippled * mix(0.35, 1.0, n(p * 1.9 + 12.0)) * fine;
 		}
 		// Torn and slumped on the banks, smooth and rough by turns elsewhere.
 		float coarse = smoothstep(0.35, 0.75, n(p * 0.7 + 33.0));
@@ -116,8 +123,16 @@ float relief(vec2 p, float d, float slope, float px, out vec3 extra) {
 		r += (n(q * 8.3 + n(p * 3.0) * 1.7) - 0.5) * mix(0.002, 0.009, max(coarse, slope)) * fine;
 		r += (n(mat2(vec2(0.45, 0.89), vec2(-0.89, 0.45)) * p * 18.0 + n(q * 7.0) * 1.9) - 0.5) * mix(0.0004, 0.0032, max(coarse, slope)) * fine;
 	}
+	return r;
+}
+
+// And what lies on it that only shows close by: burrows, the pellets thrown
+// out of them, bits of shell. `extra`: x a hole, y broken shell, z spoil.
+float closeup(vec2 p, float y, float slope, float px, out vec3 extra) {
+	extra = vec3(0.0);
+	float r = 0.0;
 	float close = 1.0 - smoothstep(0.0035, 0.012, px);
-	if (close > 0.0) {
+	if (close > 0.0 && y > -0.02) {
 		// Crabs keep together: some ground is riddled and some has none.
 		float crowd = smoothstep(0.34, 0.68, n(p * 0.47 + 14.0) * 0.7 + n(p * 1.7 + 2.0) * 0.3);
 		vec3 big = burrows(p, 2.6, vec2(0.008, 0.028), 0.10 + 0.75 * crowd, 13.0);
@@ -127,9 +142,9 @@ float relief(vec2 p, float d, float slope, float px, out vec3 extra) {
 		r -= (big.x * 0.034 + mid.x * 0.014 + pin.x * 0.004) * close;
 		// The rim trodden down, the pellets thrown to one side of it.
 		float ring = exp(-max(big.y, 0.0) / (0.020 + big.z)) * (1.0 - big.x) * step(big.y, 1.0);
-		float spoil = max(ring * smoothstep(0.30, 0.62, n(p * 4.6 + 17.0)), 0.55 * crowd * smoothstep(0.56, 0.74, n(p * 3.3 + 44.0)));
-		float balls = max(pellets(p, 58.0), pellets(p * mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) + 3.0, 97.0));
-		r += (balls * smoothstep(0.10, 0.45, spoil) + ring * 0.004) * close;
+		float spoil = max(ring * smoothstep(0.20, 0.62, n(p * 4.6 + 17.0)), 0.75 * crowd * smoothstep(0.28, 0.90, n(p * 1.9 + 44.0) * 0.6 + n(p * 6.7 + 9.0) * 0.4)) * smoothstep(0.02, 0.08, y) * (1.0 - 0.9 * slope);
+		float balls = max(pellets(p, 74.0, spoil * 0.8), pellets(p * mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) + 3.0, 121.0, spoil * 1.1));
+		r += (balls + ring * 0.004) * close;
 		// A bit of broken shell now and then.
 		vec2 sc = floor(p * 3.4);
 		float sr = h(sc + 401.0);
@@ -144,24 +159,35 @@ float relief(vec2 p, float d, float slope, float px, out vec3 extra) {
 			r += bit * size * 0.32 * sqrt(max(1.0 - o * o * 0.8, 0.0)) * close;
 		}
 		extra.x = hole * close;
-		extra.z = smoothstep(0.10, 0.45, spoil) * step(0.001, balls) * close;
+		extra.z = step(0.0005, balls) * close;
 	}
 	return r;
 }
+
+float land_near(float z) { return smoothstep(21.6, 22.9, z); }
 
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	edge_d = tidal_shore(wp.xz);
 	form = vec3(0.0, 1.0, 0.0);
+	bare = wp.y;
 	if (part > 0.5) {
 		float y = lay(wp.xz);
+		bare = y;
 		if (part < 4.5) {
 			float e = part < 1.5 ? 0.03 : (part < 2.5 ? 0.06 : 0.14);
 			form = normalize(vec3(y - lay(wp.xz + vec2(e, 0.0)), e, y - lay(wp.xz + vec2(0.0, e))));
-			if (part < 2.5) y += lumps(wp.xz);
-			// Each mesh tucks its rim under the next one out.
 			vec2 off = abs(wp.xz - eye_at);
-			float reach = part < 1.5 ? reaches.x : (part < 2.5 ? reaches.y : (part < 3.5 ? reaches.z : reaches.w));
+			if (part < 0.9) {
+				vec3 extra;
+				float slope = smoothstep(0.02, 0.14, 1.0 - form.y);
+				float whole = 1.0 - smoothstep(0.70, 0.97, max(off.x, off.y) / close_reach);
+				y += mix(lumps(wp.xz, bare), relief(wp.xz, bare, slope, 0.0035) + closeup(wp.xz, bare, slope, 0.0035, extra), whole);
+				float pool = tidal_pool(wp.xz) - 0.006;
+				if (pool > y) y = pool; // Water lies flat over what is under it.
+			} else if (part < 2.5) y += lumps(wp.xz, bare);
+			// Each mesh tucks its rim under the next one out.
+			float reach = part < 0.9 ? close_reach : part < 1.5 ? reaches.x : (part < 2.5 ? reaches.y : (part < 3.5 ? reaches.z : reaches.w));
 			if (max(off.x, off.y) > reach - 0.02) y -= 0.06;
 		}
 		VERTEX.y = y - MODEL_MATRIX[3].y;
@@ -183,6 +209,7 @@ void fragment() {
 		if (part > 3.5 && part < 4.5 && away < reaches.z - 0.3) discard;
 		if (part > 2.5 && part < 3.5 && away < reaches.y - 0.25) discard;
 		if (part > 1.5 && part < 2.5 && away < reaches.x - 0.1) discard;
+		if (part > 0.9 && part < 1.5 && away < close_reach - 0.05) discard;
 	}
 	if (part > 4.5 && max(abs(p.x), abs(p.y)) < 119.8) discard;
 	if (part > 4.5 && part < 5.5 && p.y > 20.0 && p.y < 48.0) discard; // The dike's own strip.
@@ -198,11 +225,18 @@ void fragment() {
 	}
 	float d = edge_d;
 	float slope = smoothstep(0.02, 0.14, 1.0 - macro.y);
-	vec3 extra, spare;
+	vec3 extra;
 	float e = clamp(px * 0.8, 0.0025, 0.08);
-	float m0 = relief(p, d, slope, px, extra);
+	float m0 = relief(p, bare, slope, px);
+	// Worked out once: its slope is read off the neighbouring pixels.
+	float small = closeup(p, bare, slope, px, extra);
 	float hole = extra.x;
-	vec2 tilt = vec2(m0 - relief(p + vec2(e, 0.0), d, slope, px, spare), m0 - relief(p + vec2(0.0, e), d, slope, px, spare)) / e;
+	vec2 tilt = vec2(m0 - relief(p + vec2(e, 0.0), bare, slope, px), m0 - relief(p + vec2(0.0, e), bare, slope, px)) / e;
+	vec2 jx = dFdx(p), jy = dFdy(p);
+	float jac = jx.x * jy.y - jx.y * jy.x;
+	vec2 rise = vec2(dFdx(small), dFdy(small));
+	if (abs(jac) > 1e-12) tilt -= clamp(vec2(jy.y * rise.x - jx.y * rise.y, jx.x * rise.y - jy.x * rise.x) / jac, vec2(-1.2), vec2(1.2));
+	m0 += small;
 	tilt = clamp(tilt, vec2(-1.4), vec2(1.4));
 	// Two lays of the scan, turned and scaled apart, one giving way to the other.
 	vec2 pa = p * 0.62, pb = mat2(vec2(0.53, 0.85), vec2(-0.85, 0.53)) * p * 0.91 + 0.37;
@@ -221,13 +255,15 @@ void fragment() {
 	float soft = 0.0012 + 0.16 * px;
 	// Pools lie dead level, at the height their lowest rim lets them; where the
 	// ground tilts nothing stands but the wet in its smallest hollows.
-	float top = wp.y + m0 - (part > 0.5 && part < 2.5 ? lumps(p) : 0.0);
+	float top = bare + m0;
 	float deep = tidal_pool(p) - 0.006 - top;
 	float level = mix(-0.018, 0.0005, smoothstep(0.30, 1.0, soaked)) - 0.030 * smoothstep(0.0006, 0.005, 1.0 - macro.y);
 	// Nor on the banks: the crown of a hump is level too, and drains first.
 	level -= 0.040 * (1.0 - smoothstep(8.0, 15.0, d)) + 0.040 * smoothstep(0.004, 0.02, tidal_cut(p, 2.0));
 	float film = max(smoothstep(0.0, 0.012 + soft, deep), smoothstep(-soft, soft, level - m0) * (1.0 - 0.75 * marsh)) * (1.0 - hole * step(deep, 0.0));
-	film *= smoothstep(-0.03, 0.0, wp.y); // Under the creek there is no film to shine.
+	// Under the creek nothing shines: the water over it does that.
+	float drowned = 1.0 - smoothstep(-0.008, 0.004, wp.y);
+	film *= 1.0 - drowned;
 	// The mud round a pool stays dark a good way up from it.
 	float seep = exp(-max(-deep, 0.0) * 55.0) * step(-1.0, deep);
 	film = max(film, rain_wet * smoothstep(-0.004, 0.004, 0.002 - m0) * 0.8);
@@ -248,7 +284,7 @@ void fragment() {
 	mud = mix(mud, mud * 0.18, hole);
 	mud = mix(mud, mix(vec3(0.62, 0.60, 0.56), vec3(0.34, 0.33, 0.34), h(floor(p * 3.4) + 2.0)), extra.y * 0.85);
 	// Under and between the seepweed, and the whole patch from far away.
-	float red = marsh * mix(0.10, 0.80, smoothstep(26.0, 85.0, eye_distance));
+	float red = marsh * mix(0.05, 0.80, smoothstep(30.0, 90.0, eye_distance));
 	mud = mix(mud, seepweed * (0.55 + 0.75 * patchy), red);
 
 	// Slick here and matt there, as it has drained.
@@ -270,8 +306,11 @@ void fragment() {
 	// The rim the creek keeps soaked, and the film its last lap left.
 	float rim = 1.0 - smoothstep(wet_level, wet_level + wet_edge + 0.05, wp.y);
 	// Above it a wider band still dark from the last hour.
-	mud *= 1.0 - 0.16 * (1.0 - smoothstep(0.03, 0.16, wp.y + 0.05 * (n(p * 1.7 + 9.0) - 0.5)));
-	mud *= mix(1.0, 0.72, rim);
+	float last_hour = 1.0 - smoothstep(0.045, 0.085, wp.y + 0.09 * (n(p * 0.9 + 9.0) - 0.5) + 0.05 * (n(p * 4.7 + 2.0) - 0.5) + 0.02 * (n(p * 17.0) - 0.5));
+	mud *= 1.0 - 0.40 * last_hour * (1.0 - land_near(p.y));
+	rough = mix(rough, 0.34, last_hour * 0.8);
+	shine = mix(shine, 0.5, last_hour);
+	mud *= mix(1.0, 0.80, rim);
 	rough = mix(rough, min(rough, wet_gloss), rim);
 	if (swash > 0.0) {
 		vec2 last = swash_last(p, swell_time);
@@ -298,11 +337,18 @@ void fragment() {
 		shine = mix(shine, 0.12, land);
 	}
 
+	// Under plants, round posts and against a hull it is dark and damp.
+	float under = textureLod(stands, (p - RUNS_AT) / RUNS_SPAN, clamp(log2(max(px / 0.2, 1.0)), 0.0, 5.0)).r;
+	mud *= 1.0 - 0.62 * under;
+	rough = mix(rough, 0.62, under * 0.6);
+	rough = mix(rough, 1.0, drowned);
+	shine *= 1.0 - drowned;
+	world_n = normalize(mix(world_n, vec3(0.0, 1.0, 0.0), 0.55 * drowned));
 	ALBEDO = mud;
 	ROUGHNESS = rough;
 	SPECULAR = shine;
 	NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
-	AO = 1.0 - 0.5 * hole;
+	AO = (1.0 - 0.5 * hole) * (1.0 - 0.5 * under);
 
 	// The low sun on wet mud, from the sun as it is painted: the lamp that
 	// casts the shadows stands higher than an evening sun does.
@@ -316,5 +362,5 @@ void fragment() {
 	// A runnel's shaded wall is lit by the open sky over it and by the bright
 	// mud across from it, which the ambient light alone leaves out.
 	EMISSION = mud * sky_fill * (0.35 + 0.65 * steep) * (1.0 - 0.8 * hole) * (1.0 - film) * (1.0 - land);
-	EMISSION += sun_glint * min(lobe * fresnel * seen, 14.0) * (1.0 - land) * (1.0 - 0.8 * marsh) * smoothstep(-0.05, 0.015, wp.y);
+	EMISSION += sun_glint * min(lobe * fresnel * seen, 14.0) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under);
 }

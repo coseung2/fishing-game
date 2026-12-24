@@ -385,7 +385,7 @@ func _keep_birds(dt: float) -> void:
 					var clear: Vector3 = b.at - _seen
 					clear.y = 0.0
 					var room := clear.length()
-					if room < 24.0: b.at += clear / maxf(room, .1) * (24.0 - room) * smoothstep(0.0, .22, t) * smoothstep(0.0, .22, 1.0 - t)
+					if room < 38.0: b.at += clear / maxf(room, .1) * (38.0 - room) * smoothstep(0.0, .22, t) * smoothstep(0.0, .22, 1.0 - t)
 					var v: Vector3 = (b.at - was) / maxf(dt, .001)
 					if v.length() > .3: b.yaw = lerp_angle(b.yaw, atan2(-v.x, -v.z), minf(1.0, dt * 8.0))
 					b.step += dt * (34.0 if p.kind == 'dunlin' else (17.0 if p.kind == 'curlew' else 11.0))

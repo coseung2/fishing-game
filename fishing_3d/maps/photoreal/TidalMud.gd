@@ -3,6 +3,8 @@ extends Node3D
 ## flat's own shape (TidalMud.gdshader), and the flats that run on past the
 ## terrain mesh to the sea. Walking and collision stay on the terrain.
 
+## The patch right under the eye, where every hole and pellet is really there.
+const CLOSE := [4.0, 320]
 ## [width in metres, cells across] from the finest out.
 const RINGS := [[9.6, 240], [25.6, 320], [64.0, 320], [140.8, 352]]
 const SNAP := .8
@@ -29,13 +31,15 @@ func setup(place: Node3D, mud: ShaderMaterial) -> void:
 	_mud = mud
 	place.add_child(self)
 	mud.set_shader_parameter('reaches', Vector4(RINGS[0][0], RINGS[1][0], RINGS[2][0], RINGS[3][0]) * .5)
-	for i in RINGS.size():
-		var wide: float = RINGS[i][0]
+	mud.set_shader_parameter('close_reach', CLOSE[0] * .5)
+	for i in range(-1, RINGS.size()):
+		var ring: Array = CLOSE if i < 0 else RINGS[i]
+		var wide: float = ring[0]
 		var plane := PlaneMesh.new()
 		plane.size = Vector2.ONE * wide
-		plane.subdivide_width = RINGS[i][1] - 1
-		plane.subdivide_depth = RINGS[i][1] - 1
-		_part(plane, i + 1.0, load('res://maps/photoreal/ScanTrees.gd').EYE_LAYER, AABB(Vector3(-wide * .5, -5, -wide * .5), Vector3(wide, 10, wide)), self)
+		plane.subdivide_width = ring[1] - 1
+		plane.subdivide_depth = ring[1] - 1
+		_part(plane, .75 if i < 0 else i + 1.0, load('res://maps/photoreal/ScanTrees.gd').EYE_LAYER, AABB(Vector3(-wide * .5, -5, -wide * .5), Vector3(wide, 10, wide)), self)
 	_part(_beyond(), 5.0, 1, AABB(Vector3(-2600, -5, -2600), Vector3(5200, 10, 5200)), place)
 	_part(_dike_on(), 6.0, 1, AABB(Vector3(-1000, -5, 15), Vector3(2000, 12, 40)), place)
 
@@ -107,6 +111,32 @@ func _beyond() -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
+
+
+# --- What stands on the mud ----------------------------------------------------------
+
+## How much each cell of the runnels' grid lies under something: plants, posts
+## and hulls darken and wet the mud they stand in.
+static var _under := PackedByteArray()
+
+static func stand(x: float, z: float, reach: float, much: float) -> void:
+	if _under.is_empty(): _under.resize(Shape.RUNS_WIDE * Shape.RUNS_DOWN)
+	var cx := (x - Shape.RUNS_AT.x) / Shape.RUNS_CELL - .5
+	var cz := (z - Shape.RUNS_AT.y) / Shape.RUNS_CELL - .5
+	var r := reach / Shape.RUNS_CELL
+	for j in range(maxi(ceili(cz - r), 0), mini(floori(cz + r), Shape.RUNS_DOWN - 1) + 1):
+		for i in range(maxi(ceili(cx - r), 0), mini(floori(cx + r), Shape.RUNS_WIDE - 1) + 1):
+			var k := j * Shape.RUNS_WIDE + i
+			var here := much * (1.0 - Vector2(i - cx, j - cz).length() / r)
+			if here > 0.0: _under[k] = mini(255, _under[k] + int(here * 255.0))
+
+
+static func settle(mud: ShaderMaterial) -> void:
+	if _under.is_empty(): return
+	var image := Image.create_from_data(Shape.RUNS_WIDE, Shape.RUNS_DOWN, false, Image.FORMAT_R8, _under)
+	image.generate_mipmaps()
+	mud.set_shader_parameter('stands', ImageTexture.create_from_image(image))
+	_under = PackedByteArray()
 
 
 func _process(_dt: float) -> void:

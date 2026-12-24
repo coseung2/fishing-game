@@ -31,10 +31,19 @@ const vec2 RUNS_SPAN = vec2(240.0, 162.0);
 const vec2 RUNS_CELLS = vec2(1200.0, 810.0);
 
 // `soft` is the level of detail for a mesh too coarse to hold them, 0 none.
+float tidal_lip(float c, vec2 p, float soft) {
+	// The lip breaks off sharp and ragged instead of rounding over.
+	if (c <= 0.0) return c;
+	// No finer than the mesh can hold, or its cells show as teeth.
+	float wide = 0.008 + 0.07 * min(soft, 0.36);
+	float torn = (n(p * 3.1 + vec2(0.0, 5.0)) - 0.5) * 0.034 + (soft > 0.0 ? 0.0 : (n(p * 9.7) - 0.5) * 0.018 + (n(p * 23.0) - 0.5) * 0.008);
+	return c * smoothstep(0.038 - wide, 0.038 + wide, c + torn);
+}
+
 float tidal_cut(vec2 p, float soft) {
 	vec2 uv = (p - RUNS_AT) / RUNS_SPAN;
 	if (uv.x < 0.002 || uv.y < 0.002 || uv.x > 0.998 || uv.y > 0.998) return 0.0;
-	if (soft > 0.0) return textureLod(runs, uv, soft).r;
+	if (soft > 0.4) return tidal_lip(textureLod(runs, uv, soft).r, p, soft);
 	// A cubic B-spline out of four reads: no cell shows on a wet wall.
 	vec2 c = uv * RUNS_CELLS - 0.5;
 	vec2 i = floor(c), f = c - i;
@@ -43,8 +52,8 @@ float tidal_cut(vec2 p, float soft) {
 	vec2 w1 = 2.0 / 3.0 - 0.5 * f * f * (2.0 - f), w2 = 1.0 - w0 - w1 - w3;
 	vec2 a = w0 + w1, b = w2 + w3;
 	vec2 pa = (i - 0.5 + w1 / a) / RUNS_CELLS, pb = (i + 1.5 + w3 / b) / RUNS_CELLS;
-	return (textureLod(runs, pa, 0.0).r * a.x + textureLod(runs, vec2(pb.x, pa.y), 0.0).r * b.x) * a.y
-		+ (textureLod(runs, vec2(pa.x, pb.y), 0.0).r * a.x + textureLod(runs, pb, 0.0).r * b.x) * b.y;
+	return tidal_lip((textureLod(runs, pa, 0.0).r * a.x + textureLod(runs, vec2(pb.x, pa.y), 0.0).r * b.x) * a.y
+		+ (textureLod(runs, vec2(pa.x, pb.y), 0.0).r * a.x + textureLod(runs, pb, 0.0).r * b.x) * b.y, p, soft);
 }
 
 // The level of the pool here, far below ground where there is none.
@@ -60,7 +69,7 @@ float tidal_pool(vec2 p) {
 float tidal_height(vec2 p, float soft) {
 	float d = tidal_shore(p);
 	if (d < 0.0) {
-		float brink = mix(0.2, 3.0, smoothstep(0.25, 0.75, n(p * 0.16 + vec2(13.0, 5.0)))) + (n(p * 0.6 + vec2(0.0, 80.0)) - 0.5) * 0.8;
+		float brink = mix(0.2, 1.9, smoothstep(0.25, 0.75, n(p * 0.16 + vec2(13.0, 5.0)))) + (n(p * 0.6 + vec2(0.0, 80.0)) - 0.5) * 2.2 + (n(p * 1.9 + vec2(0.0, 33.0)) - 0.5) * 0.9;
 		float past = max(0.0, -d - brink);
 		return -(0.121 + 0.05 * min(-d, 3.0) + min(3.2, 0.60 * past * past / (past + 1.1)) + n(p * 0.8) * 0.035 * smoothstep(0.0, 1.0, -d));
 	}
@@ -72,9 +81,15 @@ float tidal_height(vec2 p, float soft) {
 	float stray = (n(p * 0.21 + 60.0) - 0.5) * 2.6 + (n(p * 0.9 + 14.0) - 0.5) * 0.9;
 	float q = rise / 0.13 + stray;
 	float tread = (floor(q) + smoothstep(0.25, 0.97, fract(q)) - stray) * 0.13;
-	float y = -0.012 + mix(rise, tread, 0.55 * smoothstep(0.50, 0.70, n(p * 0.13 + 31.0)) * bank);
+	float y = -0.012 + mix(rise, tread, 0.30 * smoothstep(0.50, 0.70, n(p * 0.13 + 31.0)) * bank);
 	y += (n(p * 0.55 + 40.0) - 0.5) * 0.034 + (n(p * 1.9 + 40.0) - 0.5) * 0.022 * smoothstep(-1.0, 1.0, s) * (1.0 - smoothstep(6.0, 12.0, d));
 	y += 0.14 * smoothstep(7.0, 45.0, d) + (n(p * 0.06) - 0.5) * 0.12 * smoothstep(4.0, 12.0, d);
+	if (s > 0.15 && s < 12.0) {
+		// Low ledges with sharp lips where the bank has torn and slid.
+		float v = n(p * 0.42 + vec2(71.0, 8.0)) * 0.66 + n(p * 1.5 + vec2(2.0, 47.0)) * 0.25 + n(p * 5.5 + vec2(0.0, 19.0)) * 0.09;
+		float w = 0.05 * min(soft, 1.0);
+		y += (0.045 - 0.055 * smoothstep(0.49 - w, 0.52 + w, v) - 0.050 * smoothstep(0.60 - w, 0.63 + w, v)) * smoothstep(0.15, 1.0, s) * (1.0 - smoothstep(7.0, 12.0, s));
+	}
 	y -= 0.055 * smoothstep(0.66, 0.84, n(p * vec2(0.15, 0.19) + vec2(110.0, 23.0)) * 0.75 + n(p * 0.62 + vec2(5.0, 90.0)) * 0.25) * smoothstep(3.0, 6.0, d) * (1.0 - smoothstep(19.0, 21.0, p.y));
 	y = max(mix(-0.112, y, smoothstep(0.0, 0.7, d)) - tidal_cut(p, soft), -0.112);
 	if (p.y > 22.0) y = max(y, smoothstep(22.0, 30.0, p.y) * DIKE_TOP - smoothstep(38.0, 44.0, p.y) * (DIKE_TOP - 1.0));

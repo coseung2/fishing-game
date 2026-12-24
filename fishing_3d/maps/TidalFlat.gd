@@ -105,6 +105,9 @@ func build():
 	# The kit's tufts are midsummer green; here the year is nearly out.
 	for i in range(had,get_child_count()):
 		if get_child(i) is GeometryInstance3D: get_child(i).set_instance_shader_parameter('season',.9)
+	if scanned:
+		Plants.own_tufts(self,get_children().slice(had))
+		preload('res://maps/photoreal/TidalMud.gd').settle(_mud)
 	Props.release()
 
 ## The ground, on its own so the kit sheet (tools/scenery/place_kit_preview.gd)
@@ -151,6 +154,8 @@ func _evening(env:Environment)->void:
 	m.set_shader_parameter('absorb',Vector3(.42,.50,.68))
 	m.set_shader_parameter('lake',2.4)
 	m.set_shader_parameter('chop',1.5)
+	# The same sky lies on it over the shelf as over the channel.
+	m.set_shader_parameter('shallow_mirror',1.0)
 	m.set_shader_parameter('refraction',.012)
 	_hills()
 	_tell()

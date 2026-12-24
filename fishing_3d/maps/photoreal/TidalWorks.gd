@@ -7,6 +7,7 @@ const Timber := preload('res://maps/photoreal/Timber.gd')
 const Mesher := preload('res://assets/AquariumMeshes.gd')
 const Shape := preload('res://maps/photoreal/TidalShape.gd')
 const Cover := preload('res://maps/photoreal/ScanCover.gd')
+const Mud := preload('res://maps/photoreal/TidalMud.gd')
 const APRON_TOP := 1.1
 const FRONT := 17.0
 ## Where the plank walk runs: x at z 0, and how far it leans east per metre.
@@ -119,7 +120,7 @@ static func _sluice(w) -> void:
 		Timber.piece(leaf, Transform3D(Basis(), Vector3(0, APRON_TOP + y, 25.53)), Vector3(5.1, .022, .16), .003)
 		Timber.piece(leaf, Transform3D(Basis(), Vector3(0, APRON_TOP + y, 25.455)), Vector3(5.1, .11, .018), .003)
 	for i in 7: Timber.piece(leaf, Transform3D(Basis(), Vector3(-2.4 + i * .8, APRON_TOP + 1.18, 25.55)), Vector3(.018, 2.3, .12), .003)
-	_put(w, leaf, _steel(w, Color('4a5f63'), .62))
+	_put(w, leaf, coat(w, 'rust_coarse_01', Color('4c5f5c'), {'scale': .45, 'flaked': .50, 'rough': .85, 'shine': .22, 'relief': 1.1}))
 	var hoist := Mesher.surface()
 	Timber.piece(hoist, Transform3D(Basis(), Vector3(0, APRON_TOP + 3.23, 25.6)), Vector3(.62, .64, .52), .05)
 	Timber.piece(hoist, Transform3D(Basis(), Vector3(.46, APRON_TOP + 3.30, 25.6)), Vector3(.34, .30, .30), .04)
@@ -169,7 +170,7 @@ static func _rails(w) -> void:
 
 ## What has been added to the sluice over the years, on no plan: a switch
 ## cabinet with its conduit, stop logs stacked against one pier, a tide staff
-## bolted to the other, a mooring ring.
+## bolted to the other.
 static func _sluice_gear(w) -> void:
 	if not w.scanned: return
 	var box := Mesher.surface()
@@ -181,11 +182,6 @@ static func _sluice_gear(w) -> void:
 	_pipe(pipe, [Vector3(-2.05, APRON_TOP + 3.20, 25.55), Vector3(-1.75, APRON_TOP + 3.0, 25.45), Vector3(-.50, APRON_TOP + 3.0, 25.42), Vector3(-.28, APRON_TOP + 3.2, 25.5)], .022, 10, .10)
 	_pipe(pipe, [Vector3(-2.62, APRON_TOP + 3.2, 25.4), Vector3(-2.62, APRON_TOP + 3.0, 24.60), Vector3(-2.62, APRON_TOP + 1.2, 24.74), Vector3(-2.62, APRON_TOP + .02, 24.75)], .020, 10, .10)
 	for y: float in [.5, 1.3, 2.1]: Timber.piece(pipe, Transform3D(Basis(), Vector3(-2.62, APRON_TOP + y, 24.775)), Vector3(.10, .035, .02), .004)
-	# A mooring ring let into the apron where the second bollard used to be.
-	var ring := PackedVector3Array()
-	for i in 25: ring.append(Vector3(1.62 + .10 * cos(TAU * i / 24.0), APRON_TOP + .022 + .012 * sin(TAU * i / 24.0), 22.4 + .10 * sin(TAU * i / 24.0)))
-	Mesher.rod(pipe, ring, .012, 8)
-	Timber.piece(pipe, Transform3D(Basis(Vector3.UP, .3), Vector3(1.51, APRON_TOP + .012, 22.4)), Vector3(.13, .024, .13), .006)
 	_put(w, pipe, _steel(w, Color('77787a'), .62))
 	# Stop logs, tarred once, one fallen from the stack.
 	var logs := Mesher.surface()
@@ -195,13 +191,13 @@ static func _sluice_gear(w) -> void:
 		var row := i / 3
 		Timber.piece(logs, Transform3D(Basis(Vector3.UP, .02 * rng.randfn()) * Basis(Vector3.BACK, .004 * rng.randfn()), Vector3(1.50 + .05 * rng.randfn(), APRON_TOP + .075 + row * .152, 24.62 - (i % 3) * .165 + .010 * rng.randfn())), Vector3(1.9 + .06 * rng.randfn(), .145, .155), .012)
 	Timber.piece(logs, Transform3D(Basis(Vector3.UP, .34), Vector3(.75, APRON_TOP + .075, 23.72)), Vector3(1.86, .145, .155), .012)
-	_put(w, logs, _wood(w, 'dark_wooden_planks', Color('4d4c4a'), {'scale': .9, 'painted': .7, 'relief': 1.7, 'worn': 1.0}))
+	_put(w, logs, _wood(w, 'rough_wood', Color('8a8378'), {'scale': .62, 'turned': 1.0, 'painted': 0.0, 'relief': 1.5, 'worn': .6}))
 	w.solid(Vector3(1.5, APRON_TOP + .2, 24.45), Vector3(1.9, .45, .5))
 	# The staff the keeper reads the tide by: boards of white and faded red.
 	var staff := [Mesher.surface(), Mesher.surface()]
 	for i in 14: Timber.piece(staff[i % 2], Transform3D(Basis(), Vector3(3.37, APRON_TOP + .20 + i * .10, 24.775)), Vector3(.13, .10, .018), .002)
 	_put(w, staff[0], coat(w, 'wood_peeling_paint_weathered', Color('8f8d85'), {'scale': 1.4, 'painted': .45, 'rough': .85, 'shine': .15, 'rust': .35}))
-	_put(w, staff[1], coat(w, 'wood_peeling_paint_weathered', Color('6b3a32'), {'scale': 1.4, 'painted': .45, 'rough': .85, 'shine': .15, 'rust': .35}))
+	_put(w, staff[1], coat(w, 'wood_peeling_paint_weathered', Color('4a3a36'), {'scale': 1.4, 'painted': .45, 'rough': .85, 'shine': .15, 'rust': .35}))
 
 
 static func _apron_things(w) -> void:
@@ -403,16 +399,20 @@ static func _stakes(w) -> void:
 			var step := 1.4
 			var x := x0 + side * k * step + rng.randfn(0.0, .07)
 			var z := z0 + bow * k * k + rng.randfn(0.0, .10)
-			var gone := rng.randf() < .10
-			var broken := rng.randf() < .13
+			# Rows still fished are whole and netted from end to end; the rest
+			# are given up, bare and gapped.
+			var kept := row in [0, 1, 4, 5]
+			var gone := rng.randf() < (.0 if kept else .16)
+			var broken := rng.randf() < (.03 if kept else .24)
 			var tall := rng.randf_range(.34, .60) if broken else rng.randf_range(.78, 1.08)
 			if Shape.creek(x, z) < 1.5 or absf(x) > 117.0 or gone:
 				last = Vector3.INF
 				continue
 			var tilt := Basis(Vector3(rng.randfn(), 0, rng.randfn()).normalized(), absf(rng.randfn(0.0, .075)))
 			var foot := Vector3(x, Shape.height(x, z), z)
+			Mud.stand(x, z, .30, .55)
 			poles[rng.randi() % 5].append(Transform3D((tilt * Basis(Vector3.UP, rng.randf() * TAU)).scaled_local(Vector3(rng.randf_range(.8, 1.25), tall, rng.randf_range(.8, 1.25))), foot))
-			if last.is_finite() and not broken and rng.randf() < (.86 if row in [0, 1, 4] else .45):
+			if last.is_finite() and not broken and kept:
 				var way := foot - last
 				var flat := Vector3(way.x, 0, way.z)
 				var b := Basis(flat.normalized(), Vector3.UP, flat.normalized().cross(Vector3.UP)).orthonormalized()
@@ -443,7 +443,7 @@ static func _net(seed_value: int) -> ArrayMesh:
 		var row := []
 		for i in WIDE + 1:
 			var u := i / float(WIDE)
-			var hang: float = (.50 + .42 * noise.get_noise_2d(u * 2.3, 70.0 + seed_value)) * (1.0 - .25 * sin(u * PI))
+			var hang: float = (.78 + .22 * noise.get_noise_2d(u * 2.3, 70.0 + seed_value)) * (1.0 - .12 * sin(u * PI))
 			var y: float = top.call(u) - v * hang
 			var z := (.055 * sin(u * 11.0 + noise.get_noise_2d(u * 3.0, 5.0) * 5.0) + .10 * noise.get_noise_2d(u * 2.0, v * 1.5 + 20.0)) * (.25 + v)
 			row.append([Vector3(u + .02 * noise.get_noise_2d(u * 5.0, v * 3.0) * v, y, z), Vector2(u * 1.4, v * hang), Color(1.0 - v, 0, 0)])
@@ -572,8 +572,15 @@ static func _boats(w) -> void:
 	var z := Shape.berth(0).y
 	w.solid(Vector3(x, Shape.height(x, z) + .8, z), Vector3(3.0, 1.6, 7.6))
 	if not w.scanned: return
+	# Each hull shades the mud it lies in.
+	for k in Shape.BERTHS.size():
+		var b: Array = Shape.BERTHS[k]
+		var way := Vector2(-sin(b[4]), -cos(b[4]))
+		for i in 15:
+			var on: Vector2 = Shape.berth(k) + way * b[5] * (i / 14.0 - .5) * .92
+			Mud.stand(on.x, on.y, b[6] * .78, .75)
 	var gel := func(colour: Color, stripe: Color, y: float) -> ShaderMaterial:
-		return coat(w, 'concrete_wall_007', colour, {'scale': .9, 'painted': .94, 'rough': .46, 'shine': .42, 'relief': .25, 'band': Vector2(y - .13, y + .02), 'band_colour': stripe, 'silt': .85, 'silt_top': 1.02, 'rust': .06})
+		return coat(w, 'concrete_wall_007', colour, {'scale': .9, 'painted': .94, 'rough': .46, 'shine': .42, 'relief': .25, 'band': Vector2(y - .13, y + .02), 'band_colour': stripe, 'boot': y * .62, 'silt': .55, 'silt_top': .92, 'rust': .06})
 	# A coastal boat of glass fibre with a small wheelhouse, waiting for the flood.
 	var white: ShaderMaterial = gel.call(Color('d9d6cc'), Color('2f5d86'), .72)
 	var grey := coat(w, 'concrete_wall_007', Color('9aa39f'), {'scale': 1.2, 'painted': .85, 'rough': .75, 'shine': .25, 'relief': .4, 'silt': .35, 'silt_top': 1.3})
@@ -756,7 +763,7 @@ static func _walk(w) -> void:
 		for i in steps:
 			var p: Vector3 = (r[0] as Vector3).lerp(r[1], (i + .5) / steps)
 			laid[rng.randi() % 5].append(Transform3D(r[2] * Basis(Vector3.UP, rng.randfn(0.0, .01)), p - r[2].y * .015))
-	var deck := _wood(w, 'weathered_brown_planks', Color('7f7f7d'), {'scale': .55, 'painted': .80, 'relief': 1.9, 'worn': 1.0, 'silt': .45, 'silt_top': 1.25})
+	var deck := _wood(w, 'rough_wood', Color('b3aca2'), {'scale': .50, 'turned': 1.0, 'painted': 0.0, 'relief': 1.4, 'worn': 1.0, 'silt': .45, 'silt_top': 1.25})
 	for k in 5: _many(w, boards[k], laid[k], deck)
 	# Bearers under the deck on driven posts, tied across every other bay.
 	var frame := Mesher.surface()
@@ -773,6 +780,7 @@ static func _walk(w) -> void:
 		for side: float in [-.74, .74]:
 			var p := mid + turn * Vector3(side, 0, t)
 			var ground := Shape.height(p.x, p.z)
+			Mud.stand(p.x, p.z, .36, .65)
 			var lean := Vector3(rng.randfn(0.0, .02), 0, rng.randfn(0.0, .02))
 			Timber.pole(posts, PackedVector3Array([Vector3(p.x, ground - .5, p.z) - lean, Vector3(p.x, 1.10, p.z) + lean]), .072, .060, 1200 + bay * 2 + int(side > 0.0), 12, .3)
 			feet.append([p, ground])
@@ -794,7 +802,7 @@ static func _walk(w) -> void:
 			Timber.piece(frame, Transform3D(turn * Basis(Vector3.RIGHT, -sag), mid + turn * Vector3(side * .855, .50, at + 2.036)), Vector3(.030, .088, 4.06), .006)
 			at += 4.0725
 	_put(w, posts, _wood(w, 'rough_wood', Color('6f6a62'), {'scale': 1.1, 'painted': .7, 'relief': 1.6, 'silt': .9, 'silt_top': 1.0}))
-	_put(w, frame, _wood(w, 'weathered_brown_planks', Color('757471'), {'scale': .7, 'painted': .80, 'relief': 1.8, 'worn': 1.0, 'silt': .8, 'silt_top': .98}))
+	_put(w, frame, _wood(w, 'rough_wood', Color('a39c92'), {'scale': .62, 'turned': 1.0, 'painted': 0.0, 'relief': 1.4, 'worn': 1.0, 'silt': .8, 'silt_top': .98}))
 
 
 # --- Behind the dike ---------------------------------------------------------------

@@ -25,6 +25,13 @@ uniform float weed_top = 0.0;
 uniform float rust = 0.0;
 // Old boards: split along the grain, grey, green where they stay damp.
 uniform float worn = 0.0;
+// The scan's grain runs up its picture, the mesh's along U (1): turn it.
+uniform float turned = 0.0;
+// Paint come away from rusted plate, its scan the rust: how much is gone.
+uniform float flaked = 0.0;
+// Up to this height on the thing itself: a boat's old bottom paint.
+uniform float boot = 0.0;
+uniform vec3 boot_colour : source_color = vec3(0.30, 0.13, 0.10);
 // Cast in lifts and panels: joints this far apart (0 none).
 uniform float panels = 0.0;
 // A painted band between two heights of the thing's own (a boat's sheer).
@@ -58,7 +65,7 @@ void fragment() {
 	vec3 c, nm, arm;
 	float shift = odd * 7.0;
 	if (grained > 0.5) {
-		vec2 uv = UV * scale + shift;
+		vec2 uv = (turned > 0.5 ? UV.yx : UV) * scale + shift;
 		c = texture(scan, uv).rgb;
 		nm = texture(scan_normal, uv).rgb;
 		arm = texture(scan_arm, uv).rgb;
@@ -73,13 +80,33 @@ void fragment() {
 	float grey = dot(c, vec3(0.3, 0.59, 0.11));
 	vec3 col = mix(c * tint, tint * (0.72 + 0.6 * grey), painted);
 	if (worn > 0.0) {
-		float split = smoothstep(0.80, 0.90, noise(vec2(UV.x * 1.7 + odd * 40.0, UV.y * 95.0 + odd * 9.0)));
-		float grey_gone = noise(wp.xz * 1.3 + odd * 5.0) * 0.6 + noise(vec2(UV.x * 1.5, UV.y * 40.0) + odd * 21.0) * 0.4;
-		col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))) * vec3(0.98, 1.0, 1.02), 0.75 * worn);
-		col *= mix(1.0, (0.50 + 0.85 * grey_gone) * (1.0 - 0.75 * split) * (0.66 + 0.62 * fract(odd * 13.7)), worn);
-		col = mix(col, vec3(0.080, 0.084, 0.058), worn * 0.28 * smoothstep(0.58, 0.80, noise(wp.xz * 2.1 + 30.0)));
+		col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))) * vec3(1.42, 1.50, 1.60), 0.94 * worn);
+		col *= mix(1.0, (0.62 + 0.62 * noise(wp.xz * 1.1 + odd * 5.0)) * (0.72 + 0.5 * fract(odd * 13.7)), worn);
 	}
-	if (band.y > band.x) col = mix(col, band_colour * (0.75 + 0.5 * grey), smoothstep(band.x - 0.004, band.x + 0.004, own.y) * (1.0 - smoothstep(band.y - 0.004, band.y + 0.004, own.y)));
+	if (flaked > 0.0) {
+		// Sheets of paint still hold between the bare places; what lies bare
+		// follows no rib and no panel, only where the wet has sat.
+		vec2 q = own.xy + 0.3 * vec2(noise(own.xy * 1.3 + 5.0), noise(own.xy * 1.3 + 27.0));
+		float hold = noise(q * 0.75 + 11.0) * 0.44 + noise(q * 2.6 + 3.0) * 0.26 + noise(q * 8.0) * 0.18 + noise(q * 29.0) * 0.12;
+		hold += 0.10 * smoothstep(1.2, 3.2, own.y) - 0.10 * (1.0 - smoothstep(1.1, 1.7, own.y));
+		float paint = smoothstep(flaked - 0.012, flaked + 0.022, hold);
+		float chalk = noise(q * 1.9 + 60.0) * 0.6 + noise(q * 13.0) * 0.4;
+		vec3 rusty = vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.0, 0.62, 0.44) * 0.72 * (0.55 + 0.7 * noise(q * 3.3 + 40.0));
+		// A brown bleed over the paint round every bare place.
+		vec3 coat = tint * (0.42 + 0.60 * chalk) * (0.75 + 0.5 * noise(own.xy * vec2(6.0, 0.7) + 8.0)) * mix(vec3(0.62, 0.45, 0.34), vec3(1.0), smoothstep(flaked, flaked + 0.10, hold));
+		col = mix(rusty, coat, paint);
+	}
+		if (band.y > band.x) col = mix(col, band_colour * (0.75 + 0.5 * grey), smoothstep(band.x - 0.004, band.x + 0.004, own.y) * (1.0 - smoothstep(band.y - 0.004, band.y + 0.004, own.y)));
+	if (boot > 0.0) {
+		float edge = own.y + 0.02 * (noise(own.xz * vec2(9.0, 3.0)) - 0.5);
+		float below = 1.0 - smoothstep(boot - 0.006, boot + 0.006, edge);
+		float slime = noise(own.zy * vec2(3.0, 11.0) + own.x) * 0.6 + noise(own.zy * vec2(17.0, 40.0)) * 0.4;
+		vec3 bottom = mix(boot_colour * (0.5 + 0.8 * grey), vec3(0.055, 0.060, 0.030), smoothstep(0.42, 0.66, slime));
+		// Barnacles in crusts, and a green line of slime where she floats.
+		bottom = mix(bottom, vec3(0.38, 0.36, 0.32), 0.7 * smoothstep(0.70, 0.80, noise(own.zy * 46.0 + own.x * 30.0)) * smoothstep(0.4, 0.6, slime));
+		col = mix(col, bottom, below);
+		col = mix(col, vec3(0.085, 0.090, 0.045), 0.55 * smoothstep(boot + 0.09, boot, edge) * (1.0 - below) * smoothstep(0.3, 0.6, slime));
+	}
 	col *= 0.86 + 0.28 * odd;
 	float face = 1.0 - abs(normalize(wn).y);
 	vec2 across = abs(normalize(wn).x) > 0.6 ? wp.zy : wp.xy;
@@ -98,6 +125,8 @@ void fragment() {
 	// Dirt and rust that rain has carried down.
 	float run = noise(vec2(across.x * 9.0, across.y * 0.5)) * noise(vec2(across.x * 23.0, across.y * 1.1 + 5.0));
 	run = smoothstep(0.30, 0.62, run) * face;
+	// Not everywhere: some lengths of wall have shed it and some keep it.
+	run *= smoothstep(0.42, 0.72, noise(vec2(across.x * 0.8 + 3.0, across.y * 0.35))) * (1.0 - step(0.001, flaked));
 	col *= 1.0 - 0.35 * run;
 	float bite = noise(own.xy * 5.0 + own.z * 4.0 + shift) * 0.45 + noise(own.zy * 21.0 + own.x * 17.0) * 0.33 + noise(own.xy * 71.0 + own.z * 53.0) * 0.22;
 	// Eaten in some places and hardly touched in others, worst low down.

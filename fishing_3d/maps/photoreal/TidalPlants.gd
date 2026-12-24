@@ -7,11 +7,12 @@ extends RefCounted
 const Shape := preload('res://maps/photoreal/TidalShape.gd')
 const Wetland := preload('res://maps/photoreal/Wetland.gd')
 const Works := preload('res://maps/photoreal/TidalWorks.gd')
+const Mud := preload('res://maps/photoreal/TidalMud.gd')
 const FOLIAGE := 'res://maps/photoreal/TidalPlant.gdshader'
 ## The leaves' reds, sRGB: foot, body, tip.
 const REDS := [['3e2622', '5f2329', '7e3331'], ['4a3a2c', '75402f', '9a6446'], ['33202a', '4f2029', '6a2c36'], ['43302a', '66282a', '884038'], ['3c3a2a', '6a4a34', '8f6a48']]
 ## How each kind grows: stems, height, spread, how upright its twigs are.
-const HABITS := [[8, .30, .12, 1.0], [5, .20, .20, .55], [11, .36, .10, 1.3], [6, .26, .17, .8], [3, .34, .07, 1.2]]
+const HABITS := [[10, .30, .13, 1.0], [8, .17, .22, .55], [14, .37, .12, 1.25], [9, .24, .19, .8], [4, .36, .07, 1.2]]
 const DRY := ['57503e', '8f8262', 'b9ab8c']
 const HAY := ['47432f', '7b7352', 'a89c74']
 ## Islands of reed: x, z, reach, how many clumps.
@@ -55,8 +56,8 @@ static func _plant(kind: int, leaves: int, fat: float, sides: int) -> ArrayMesh:
 		var spread: float = habit[2] * rng.randf_range(.25, 1.35)
 		var at := func(t: float) -> Vector3: return out * (.008 + spread * pow(t, 1.4)) + Vector3(0, tall * t, 0)
 		if sides > 0: Wetland._tube(st, [[at.call(0.0), .0026, foot], [at.call(.5), .0018, foot.lerp(body, .5)], [at.call(1.0), .0007, body]], sides)
-		for k in 7:
-			var t := .16 + k * .13
+		for k in 9:
+			var t := .10 + k * .105
 			var from: Vector3 = at.call(minf(t, 1.0))
 			var b := a + k * 2.1 + rng.randf_range(-.5, .5)
 			var way := (Vector3(cos(b), 0, sin(b)) * .8 + out * .3 + Vector3.UP * rng.randf_range(.6, 1.3) * float(habit[3])).normalized()
@@ -67,7 +68,7 @@ static func _plant(kind: int, leaves: int, fat: float, sides: int) -> ArrayMesh:
 				var c := i * 2.4 + rng.randf()
 				var leaf := (Vector3(cos(c), .55, sin(c)) + way * .9).normalized()
 				var shade := body.lerp(tip, clampf(t * .7 + rng.randf_range(-.25, .45), 0.0, 1.0)) * rng.randf_range(.75, 1.2)
-				_leaf(st, from + way * long * u, leaf, rng.randf_range(.012, .022) * pow(fat, .65), .0021 * fat, shade)
+				_leaf(st, from + way * long * u, leaf, rng.randf_range(.014, .029) * pow(fat, .65), .0026 * fat, shade)
 	return st.commit()
 
 
@@ -92,35 +93,41 @@ static func _seepweed(w) -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 52102
 		var out := PackedFloat32Array()
-		for j in 330:
-			for i in 610:
-				var x := -92.0 + (i + rng.randf()) * .302
-				var z := -75.0 + (j + rng.randf()) * .302
+		for j in 430:
+			for i in 800:
+				var x := -92.0 + (i + rng.randf()) * .23
+				var z := -75.0 + (j + rng.randf()) * .23
 				var dice := rng.randf()
 				var turn := rng.randf() * TAU
 				var luck := rng.randf()
 				var pick := rng.randf()
 				var m := Shape.marsh(x, z)
 				if m <= 0.0 or not _root(x, z): continue
-				# In tufts and drifts with bare mud between, thick here, a few
-				# strays there; most plants small, a few old ones standing over.
-				var drift := smoothstep(.34, .62, Shape.n(x * .9 + 7.0, z * .9) * .6 + Shape.n(x * 2.7, z * 2.7 + 31.0) * .4)
-				if dice > lerpf(.05, .95, drift) * smoothstep(0.0, .35, m): continue
-				var age := Shape.n(x * .37 + 19.0, z * .37 + 3.0)
-				var size := lerpf(.55, 1.35, pow(luck, 1.4)) * lerpf(.70, 1.35, age) + (.45 if luck > .965 else 0.0)
+				# Thickets with nothing between them: shoulder to shoulder inside,
+				# dwindling to seedlings at the edge, a rare stray beyond.
+				var stand := Shape.n(x * .38 + 7.0, z * .38) * .60 + Shape.n(x * 1.3, z * 1.3 + 31.0) * .28 + Shape.n(x * 4.1 + 3.0, z * 4.1) * .12
+				stand += .10 * (m - .6)
+				var core := smoothstep(.53, .62, stand)
+				var fringe := smoothstep(.46, .53, stand) * (1.0 - core)
+				if dice > core * .80 + fringe * .30 + .0022: continue
+				var age := Shape.n(x * .27 + 19.0, z * .27 + 3.0)
+				var size := lerpf(.55, 1.05, luck) * lerpf(.75, 1.45, age) if luck > .30 else lerpf(.18, .45, luck / .30)
+				if core < .3 and pick < .8: size *= lerpf(.30, .62, luck)
+				if core >= .3 and luck > .97: size = 1.75
 				# One kind has the upper hand in any one place.
 				var kind := int(fposmod(Shape.n(x * .19 + 41.0, z * .19) * 9.0 + (pick * 4.0 if pick > .55 else 0.0), 5.0))
-				out.append_array([x, Shape.height(x, z) - .012, z, turn, size, kind])
+				out.append_array([x, Shape.height(x, z) - .030 * minf(size, 1.0), z, turn, size, kind])
 		return out)
+	for i in range(0, spots.size(), 6): Mud.stand(spots[i], spots[i + 2], .16 + .30 * spots[i + 4], .30 + .30 * minf(spots[i + 4], 1.0))
 	for k in 5:
-		var levels := [_plant(k, 8, .85, 4), _plant(k, 3, 1.55, 3), _plant(k, 1, 6.4, 0)]
-		levels[2] = Works.thinned(levels[2], 110)
+		var levels := [_plant(k, 7, .95, 4), _plant(k, 2, 1.9, 3), _plant(k, 1, 6.4, 0)]
+		levels[2] = Works.thinned(levels[2], 90)
 		var poses := []
 		for i in range(0, spots.size(), 6):
 			if int(spots[i + 5]) != k: continue
 			var s := spots[i + 4]
-			poses.append(Transform3D(Basis(Vector3.UP, spots[i + 3]).scaled(Vector3(s * 1.12, s, s * 1.12)), Vector3(spots[i], spots[i + 1], spots[i + 2])))
-		Works.field(w, levels, [5.0, 15.0, 120.0], poses, _skin(w, .40, Color(.07, .02, .02), 1.8, Color('c0b4ba')), 14.0)
+			poses.append(Transform3D(Basis(Vector3.UP, spots[i + 3]).scaled(Vector3(s * 1.15, s, s * 1.15)), Vector3(spots[i], spots[i + 1], spots[i + 2])))
+		Works.field(w, levels, [7.5, 17.0, 120.0], poses, _skin(w, .40, Color(.07, .02, .02), 1.8, Color('c0b4ba')), 8.0)
 
 
 static func _root(x: float, z: float) -> bool:
@@ -174,15 +181,79 @@ static func _reed(seed_value: int, light: bool) -> ArrayMesh:
 	return st.commit()
 
 
-## Low salt grass gone to hay, at the feet of the reeds and in the red patches.
-static func _hay(seed_value: int, light: bool) -> ArrayMesh:
+## One blade: broad where it leaves its sheath, folded along its rib, twisting
+## and hanging over as it thins to nothing.
+static func _leaf_blade(st: SurfaceTool, rng: RandomNumberGenerator, foot: Vector3, yaw: float, long: float, wide: float, lean: float, droop: float, tones: Array, segs: int) -> void:
+	var out := Vector3(cos(yaw), 0, sin(yaw))
+	var turn := rng.randf_range(-1.3, 1.3)
+	var kink := rng.randf_range(.45, .8) if rng.randf() < .3 else 2.0
+	var last := []
+	for i in segs + 1:
+		var t := i / float(segs)
+		var bend := lean * pow(t, 1.6) + (.55 * (t - kink) if t > kink else 0.0)
+		var at := foot + out * long * bend + Vector3(0, long * (t - droop * t * t * t - (.9 * (t - kink) if t > kink else 0.0)), 0)
+		at.y = maxf(at.y, .004)
+		var side := Vector3(-sin(yaw + turn * t), .18 * sin(turn * t * 2.0), cos(yaw + turn * t))
+		var w := wide * (1.0 - pow(t, 1.8)) * (.62 + .38 * smoothstep(0.0, .18, t))
+		var up := (Vector3.UP * .8 - out * .5 * (1.0 - t)).normalized()
+		var tone: Color = (tones[0] as Color).lerp(tones[1], smoothstep(.02, .35, t)).lerp(tones[2], smoothstep(.55, 1.0, t))
+		var here := [[at + side * w, (up + side * .7).normalized(), tone], [at - up * w * .45, up, tone * .72], [at - side * w, (up - side * .7).normalized(), tone]]
+		if i > 0:
+			for k in 2:
+				Wetland._tri(st, last[k], here[k], here[k + 1])
+				Wetland._tri(st, last[k], here[k + 1], last[k + 1])
+		last = here
+
+
+## A tuft of salt grass gone to hay. kind 0 a full old one, 1 trodden and
+## thrown down one way, 2 a few tall thin leaves, 3 a stubble of short ones.
+static func _hay(kind: int, light: bool) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
+	rng.seed = 70 + kind
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	Wetland._grass_clump(st, rng, {'blades': 26 if light else 46, 'radius': .15, 'height': [.16, .42], 'width': [.005, .009] if not light else [.009, .014],
-		'lean': [.25, 1.0], 'curve': [1.6, 2.4], 'droop': [.05, .35], 'outward': .8, 'pal': HAY, 'twist': .7, 'up_bias': .5, 'dry_tips': .7, 'bright': [.7, 1.15], 'segs': 2 if light else 3})
+	var spec: Array = [[64, .14, .46, .10], [44, .16, .40, .13], [16, .30, .62, .05], [38, .05, .17, .12]][kind]
+	var count: int = spec[0]
+	if light: count = maxi(6, count / 4)
+	for i in count:
+		var a := rng.randf() * TAU
+		var r: float = spec[3] * sqrt(rng.randf())
+		var foot := Vector3(cos(a) * r, -.012, sin(a) * r)
+		var yaw := a + rng.randfn(0.0, .7) if kind != 1 else rng.randfn(.4, .55)
+		var long := rng.randf_range(spec[1], spec[2])
+		var old := rng.randf()
+		var tones := [Wetland._lin('352d20'), Wetland._lin('6d6345').lerp(Wetland._lin('857752'), old), Wetland._lin('9c8f6c').lerp(Wetland._lin('b9b09a'), old)]
+		for k in 3: tones[k] *= rng.randf_range(.72, 1.15)
+		_leaf_blade(st, rng, foot, yaw, long, rng.randf_range(.0022, .0052) * (2.3 if light else 1.0), rng.randf_range(.15, .75) if kind != 1 else rng.randf_range(.7, 1.5), rng.randf_range(.05, .45), tones, 3 if light else 7)
 	return st.commit()
+
+
+## The shared kit's tufts, drawn close as this place's own hay.
+static func own_tufts(w, nodes: Array) -> void:
+	var skin := _skin(w, .55, Color(.14, .125, .07), 1.4)
+	var near := []
+	var far := []
+	for k in 3:
+		near.append(_hay([0, 2, 1][k], false))
+		far.append(_hay([0, 2, 1][k], true))
+	var nth := 0
+	for node: Node in nodes:
+		var o := node as MultiMeshInstance3D
+		if o == null: continue
+		var far_one: bool = o.has_meta('wetland_middle')
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = (far if far_one else near)[(nth / 2) % 3]
+		mm.instance_count = o.multimesh.instance_count
+		for i in mm.instance_count:
+			var t := o.multimesh.get_instance_transform(i)
+			var s := .55 + 1.25 * pow(Shape.h(floorf(t.origin.x * 9.0), floorf(t.origin.z * 9.0)), 1.7)
+			var ground := Shape.height(t.origin.x, t.origin.z)
+			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, t.origin.x * 7.0).scaled(Vector3.ONE * s), Vector3(t.origin.x, ground - .012, t.origin.z)))
+			if not far_one: Mud.stand(t.origin.x, t.origin.z, .34 * s, .6)
+		o.multimesh = mm
+		o.material_override = skin
+		nth += 1
 
 
 static func _reeds(w) -> void:
@@ -192,26 +263,31 @@ static func _reeds(w) -> void:
 		var tall := PackedFloat32Array()
 		var low := PackedFloat32Array()
 		for isle: Array in REEDS:
-			for i in isle[3]:
+			for i in isle[3] * 2:
 				var a := rng.randf() * TAU
-				var r: float = isle[2] * sqrt(rng.randf()) * rng.randf_range(.75, 1.0)
+				var r: float = isle[2] * sqrt(rng.randf()) * 1.15
 				var x: float = isle[0] + cos(a) * r * 1.35
 				var z: float = isle[1] + sin(a) * r * .8
 				if z > 22.2 or not _root(x, z) or Shape.shore(x, z) < 4.2: continue
-				var s := rng.randf_range(.72, 1.12) * lerpf(1.08, .70, r / isle[2])
-				tall.append_array([x, Shape.height(x, z) - .03, z, rng.randf() * TAU, s])
-			for i in isle[3]:
+				# Its edge runs in and out, and paths lie open through it.
+				var thick := Shape.n(x * .55 + 21.0, z * .55) * .65 + Shape.n(x * 1.7, z * 1.7 + 12.0) * .35 - .62 * pow(r / (isle[2] * 1.15), 2.0)
+				if thick < -.02: continue
+				var s := rng.randf_range(.55, 1.15) * lerpf(.62, 1.22, smoothstep(-.02, .40, thick))
+				tall.append_array([x, Shape.height(x, z) - .05, z, rng.randf() * TAU, s])
+			for i in isle[3] * 2:
 				var a := rng.randf() * TAU
-				var r: float = isle[2] * rng.randf_range(.4, 1.5)
+				var r: float = isle[2] * rng.randf_range(.0, 1.25)
 				var x: float = isle[0] + cos(a) * r * 1.35
 				var z: float = isle[1] + sin(a) * r * .8
-				if z > 22.4 or not _root(x, z) or Shape.shore(x, z) < 4.0: continue
-				low.append_array([x, Shape.height(x, z) - .015, z, rng.randf() * TAU, rng.randf_range(.7, 1.3)])
-		for i in 2600:
+				if z > 22.4 or not _root(x, z) or Shape.shore(x, z) < 4.0 or Shape.n(x * .8 + 3.0, z * .8 + 61.0) < .42: continue
+				low.append_array([x, Shape.height(x, z) - .012, z, rng.randf() * TAU, rng.randf_range(.45, 1.5)])
+		for i in 9000:
 			var x := rng.randf_range(-95.0, 95.0)
 			var z := rng.randf_range(-6.0, 23.0)
-			if Shape.n(x * .16 + 70.0, z * .16) < .60 or not _root(x, z) or Shape.shore(x, z) < 5.0: continue
-			low.append_array([x, Shape.height(x, z) - .015, z, rng.randf() * TAU, rng.randf_range(.6, 1.15)])
+			# Swards here, bare mud there.
+			var sward := Shape.n(x * .16 + 70.0, z * .16) * .55 + Shape.n(x * .7, z * .7 + 14.0) * .45
+			if sward < .60 or not _root(x, z) or Shape.shore(x, z) < 5.0 or Shape.cut(x, z) > .04: continue
+			low.append_array([x, Shape.height(x, z) - .012, z, rng.randf() * TAU, lerpf(.35, 1.5, pow(rng.randf(), 1.8)) * lerpf(.7, 1.3, smoothstep(.60, .74, sward))])
 		# Between the stones along the dike's foot and up its face.
 		for i in 900:
 			var x := rng.randf_range(-100.0, 100.0)
@@ -224,8 +300,10 @@ static func _reeds(w) -> void:
 		for i in range(from * 5, b.size(), by * 5): out.append(Transform3D(Basis(Vector3.UP, b[i + 3]).scaled(Vector3.ONE * b[i + 4]), Vector3(b[i], b[i + 1], b[i + 2])))
 		return out
 	var cane := _skin(w, 1.95, Color(.17, .145, .10), 1.3)
-	for k in 2: Works.field(w, [_reed(60 + k, false), _reed(60 + k, true)], [13.0, 170.0], posed.call(sets[0], k, 2), cane, 12.0)
-	Works.field(w, [_hay(70, false), _hay(70, true)], [16.0, 110.0], posed.call(sets[1], 0, 1), _skin(w, .42, Color(.14, .125, .07), 1.4), 14.0, false)
+	for b: PackedFloat32Array in sets:
+		for i in range(0, b.size(), 5): Mud.stand(b[i], b[i + 2], .30 * b[i + 4] + .10, .55)
+	for k in 3: Works.field(w, [_reed(60 + k, false), _reed(60 + k, true)], [13.0, 170.0], posed.call(sets[0], k, 3), cane, 12.0)
+	for k in 4: Works.field(w, [_hay(k, false), _hay(k, true)], [17.0, 90.0], posed.call(sets[1], k, 4), _skin(w, .55, Color(.14, .125, .07), 1.4), 14.0, false)
 
 
 # --- The windbreak ------------------------------------------------------------------

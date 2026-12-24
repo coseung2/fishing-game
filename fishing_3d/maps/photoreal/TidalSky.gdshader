@@ -51,7 +51,15 @@ void sky() {
 		c = mix(c, bar_c, body * 0.72 * wisps);
 	}
 	if (!AT_CUBEMAP_PASS) {
-		float disc = 1.0 - smoothstep(0.0075, 0.0100, off);
+		// Drawn round in the picture: toward its edges a wide lens would pull
+		// a true circle in the sky out into an egg.
+		vec3 ex = dFdx(EYEDIR), ey = dFdy(EYEDIR);
+		vec3 to = sun_to / max(dot(sun_to, dir), 0.2) - dir;
+		float xx = dot(ex, ex), xy = dot(ex, ey), yy = dot(ey, ey);
+		vec2 b2 = vec2(dot(ex, to), dot(ey, to));
+		vec2 pixels = vec2(yy * b2.x - xy * b2.y, xx * b2.y - xy * b2.x) / max(xx * yy - xy * xy, 1e-18);
+		float widest = sqrt(0.5 * (xx + yy) + sqrt(max(0.25 * (xx - yy) * (xx - yy) + xy * xy, 0.0)));
+		float disc = (1.0 - smoothstep(0.0080, 0.0096, length(pixels) * widest)) * step(off, 0.1);
 		c = mix(c, mix(vec3(9.0, 5.2, 2.3), vec3(14.0, 12.5, 10.0), noon), disc * (1.0 - dark) * pow(1.0 - deck, 6.0));
 	}
 	COLOR = weathered(c * energy, dir, AT_CUBEMAP_PASS);

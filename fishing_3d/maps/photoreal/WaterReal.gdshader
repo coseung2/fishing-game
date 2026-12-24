@@ -176,6 +176,8 @@ vec2 fine_gradient(vec2 x, float t, float px) {
 // short, broken ripples, ruffled where a breath of wind touches down and
 // glassy between. x, y: slope; z: how ruffled it is here.
 uniform float lake = 0.0;
+// How much of the picture a lake's thinnest water still gives back close by.
+uniform float shallow_mirror = 0.42;
 // The small wind chop laid over a lake's broken ripples (0 none).
 uniform float chop = 0.0;
 // How soft things grow with every metre of water in front of them (0 off):
@@ -449,7 +451,7 @@ void fragment() {
 	refl *= mix(reflect_far, reflect_near, near_water);
 	// Close by and shallow, the eye goes to the stones and not to the picture.
 	if (lake > 0.0) {
-		refl *= mix(1.0, mix(0.42, 1.0, smoothstep(0.25, 1.9, thick_r)), 1.0 - smoothstep(7.0, 20.0, eye_distance));
+		refl *= mix(1.0, mix(shallow_mirror, 1.0, smoothstep(0.25, 1.9, thick_r)), 1.0 - smoothstep(7.0, 20.0, eye_distance));
 	}
 	// No mirror right at the waterline, where the plane meets the ground.
 	float edge = smoothstep(0.0, 0.06, thick);
