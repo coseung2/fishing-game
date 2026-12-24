@@ -1,7 +1,7 @@
 extends RefCounted
-## Casimbu-only pool bed: preserve every scanned RockKit pose/material, but
+## Casimbu-only pool bed: keep every worn stone where it was, but
 ## partition by tile and proven below-water AABB for planar reflection culling.
-const Rock := preload("res://maps/RockKit.gd")
+const WornStone := preload("res://maps/photoreal/WornStone.gd")
 const TILE := 16.0
 const MIRROR_CLEARANCE := -.06
 
@@ -9,25 +9,15 @@ static func add(world, poses:Array, tint:Color) -> void:
 	if not world.scanned or world.stone_scan.is_empty() or not is_zero_approx(world.swell):
 		world.boulders(poses,tint)
 		return
-	# Replicate MapBase.boulders' deterministic shape and seating rules
-	# exactly. No random sampling, gameplay or collision changes.
-	var n:int=clampi(int(world.look.get("rock_variety",3)),1,12)
+	# The stones CasimbuRiffle.boulders would draw, in its order.
+	var n:=6
 	var kinds:Array=[]
 	for k in n:kinds.append([])
-	for i in poses.size():
-		var xf:Transform3D=poses[i]
-		if n>3:
-			var h:=fposmod(sin(xf.origin.x*12.9898+xf.origin.z*78.233)*43758.5453,1.0)
-			var h2:=fposmod(sin(xf.origin.z*39.346+xf.origin.x*11.135)*24634.6345,1.0)
-			var b:=xf.basis.rotated(Vector3.UP,(h-.5)*TAU).rotated(Vector3.RIGHT,(fposmod(h*7.13,1.0)-.5)*.32)
-			xf=Transform3D(b.scaled(Vector3.ONE*(.84+.32*h2)),xf.origin)
-		kinds[i%n].append(xf)
-	var skin:Material=world.stone(tint)
+	for i in poses.size():kinds[i%n].append(poses[i])
+	var skin:Material=WornStone.river(tint)
 	for k in n:
 		if kinds[k].is_empty():continue
-		var jag:float=.22 if n<=3 else .2+.03*(k%3)
-		var bench:float=.18 if n<=3 else .15+.04*(k%4)
-		var mesh:Mesh=Rock.rock(900+k,jag,bench,4,true)
+		var mesh:Mesh=WornStone.of(k,true)
 		var bounds:=mesh.get_aabb()
 		var cells:Dictionary={}
 		for xf:Transform3D in world.seated(kinds[k]):

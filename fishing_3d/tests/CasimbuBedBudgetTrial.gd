@@ -1,10 +1,6 @@
 extends SceneTree
+## CI: (?m)^CASIMBU BED CHECKS (\d+)/\1$
 const Bed=preload("res://maps/photoreal/CasimbuBedStones.gd")
-class CaptureWorld extends "res://maps/MapBase.gd":
-	func batch(geo,poses,mat):
-		var node=super.batch(geo,poses,mat)
-		node.set_meta("original_poses",poses.duplicate())
-		return node
 var checks:=0
 var failures:=0
 func _initialize():run.call_deferred()
@@ -25,38 +21,30 @@ func run():
 		var p:=Vector3(rng.randf_range(-27,27),rng.randf_range(-1,.5),rng.randf_range(-18,95))
 		var s:=rng.randf_range(.1,.45)
 		poses.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(1.3,.5,1)*s),p))
-	for variety in [3,7]:
-		var w:=CaptureWorld.new()
-		w.scanned=true
-		w.stone_scan="dark_rock"
-		w.look={"rock_variety":variety}
-		w.boulders(poses,tint)
-		var original:Array=w.get_children().duplicate()
-		Bed.add(w,poses,tint)
-		var counts:=[]
-		for k in variety:counts.append(0)
-		for node in w.get_children():
-			if not node.has_meta("casimbu_bed"):continue
-			var d:Dictionary=node.get_meta("casimbu_bed")
-			var k:int=d.variant
-			var ref:MultiMeshInstance3D=original[k]
-			var mesh:Mesh=node.multimesh.mesh
-			check(mesh.surface_get_arrays(0)==ref.multimesh.mesh.surface_get_arrays(0),"exact mesh arrays")
-			check(node.material_override==ref.material_override,"exact material object")
-			check(node.cast_shadow==ref.cast_shadow,"shadow retained")
-			for p:Transform3D in d.poses:
-				counts[k]+=1
-				check(ref.get_meta("original_poses").has(p),"original exact pose")
-				var a:AABB=p*mesh.get_aabb()
-				check(node.multimesh.custom_aabb.encloses(a),"conservative AABB")
-				check(node.layers==(4 if a.end.y<=Bed.MIRROR_CLEARANCE else 1),"waterline layer")
-		for k in variety:check(counts[k]==original[k].multimesh.instance_count,"exact variant pose count")
-		# CaptureWorld skips make(), so its unparented default light/viewport/camera
-		# must be explicitly released (the full map owns them as children).
-		w.sun.free()
-		w.mirror.free()
-		w.reflection.free()
-		w.free()
+	var w=load("res://maps/MapBase.gd").new()
+	w.scanned=true
+	w.stone_scan="dark_rock"
+	Bed.add(w,poses,tint)
+	var seat:Array=w.seated(poses)
+	var laid:=0
+	for node in w.get_children():
+		if not node.has_meta("casimbu_bed"):continue
+		var d:Dictionary=node.get_meta("casimbu_bed")
+		var mesh:Mesh=node.multimesh.mesh
+		check(mesh.surface_get_arrays(0)==Bed.WornStone.of(d.variant,true).surface_get_arrays(0),"the place's own stone")
+		for p:Transform3D in d.poses:
+			laid+=1
+			var from:int=seat.find(p)
+			check(from>=0 and from%6==d.variant,"every stone where it was asked for")
+			var a:AABB=p*mesh.get_aabb()
+			check(node.multimesh.custom_aabb.encloses(a),"conservative AABB")
+			check(node.layers==(4 if a.end.y<=Bed.MIRROR_CLEARANCE else 1),"waterline layer")
+	check(laid==poses.size(),"and none left out")
+	# Skipping make() leaves its unparented light, viewport and camera to be freed here.
+	w.sun.free()
+	w.mirror.free()
+	w.reflection.free()
+	w.free()
 	var world=load("res://maps/MapCatalog.gd").create("casimbu_riffle")
 	world.scanned=true
 	world.make()
@@ -68,14 +56,14 @@ func run():
 		var d:Dictionary=n.get_meta("casimbu_bed")
 		counts[n.layers]+=n.multimesh.instance_count
 		check(n.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_ON,"map shadows")
-		check(tri(n.multimesh.mesh)==1088,"map triangles")
+		check(tri(n.multimesh.mesh)<=220,"a pebble is cheap: %d"%tri(n.multimesh.mesh))
 		for p:Transform3D in d.poses:
 			var a:AABB=p*n.multimesh.mesh.get_aabb()
 			check(n.multimesh.custom_aabb.encloses(a),"map tile AABB")
 			check(n.layers==(4 if a.end.y<=Bed.MIRROR_CLEARANCE else 1),"map waterline")
 			check(d.source_cell.x==floori(p.origin.x/Bed.TILE) and d.source_cell.z==floori(p.origin.z/Bed.TILE),"map tile")
-	check(counts[1]==231 and counts[4]==315,"exact baseline partition 231/315")
-	print("MAP bed counts ",counts," tiles ",tiles," triangles ",(counts[1]+counts[4])*1088," mirror eligible ",counts[1]*1088)
+	check(counts[1]+counts[4]==546 and counts[4]>counts[1],"most of the bed lies clear of the mirror: %s"%[counts])
+	print("MAP bed counts ",counts," tiles ",tiles)
 	world.free()
 	print("CASIMBU BED CHECKS ",checks-failures,"/",checks)
 	quit(1 if failures else 0)

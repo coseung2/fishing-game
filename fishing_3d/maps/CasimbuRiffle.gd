@@ -284,7 +284,6 @@ func shelf():
 		# is still the three plain boxes.
 		var Timber:=load('res://maps/photoreal/Timber.gd')
 		var worn:Material=WornStone.finish(Color('c4a184'),.46,.8,.16)
-		if worn==null: worn=rock
 		for one:Array in [
 				[Transform3D(Basis(Vector3.UP,.25),SHELF),Vector3(5.4,.6,4.4),Vector3(6.4,1.8,5.3),SHELF.y+.3,17,.84],
 				[Transform3D(Basis(Vector3.UP,-.3).rotated(Vector3.FORWARD,-.05),SHELF+Vector3(-2.2,-.12,1.6)),Vector3(2.8,.5,2.4),Vector3(3.8,1.5,3.4),SHELF.y+.13,23,.76],
@@ -339,7 +338,7 @@ func boulders(poses:Array,tint:=Color('897e70')):
 	var small:bool=poses.size()>600
 	for k in 6:
 		if kinds[k].is_empty(): continue
-		last=batch(WornStone.of(k,small),seated(kinds[k]),WornStone.finish(tint.lerp(Color("f4dfc6"),.88),.6,.8,.13))
+		last=batch(WornStone.of(k,small),seated(kinds[k]),WornStone.river(tint))
 	return last
 
 ## White water between boulders below the falls, and riffles downstream.

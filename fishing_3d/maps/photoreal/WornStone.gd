@@ -72,8 +72,17 @@ static func mesh(seed_value: int, corner := 6.0, round := 22, rings := 13) -> Ar
 	return out_mesh
 
 
+## Casimbu's river rock in the tint its place asks for.
+static func river(tint: Color) -> Material:
+	return finish(tint.lerp(Color('f4dfc6'), .88), .6, .8, .13)
+
+
 ## Its scan, wet near the water, under a wood rather than open sky.
 static func finish(tint: Color, scale := .46, canopy := .8, wet_height := .30) -> Material:
 	var m: Material = Fidelity.wet_scan_material('seaside_rock', scale, tint, 0.0, wet_height, .42, .25)
 	if m is ShaderMaterial: m.set_shader_parameter('canopy', canopy)
+	if m == null:
+		# No scans in a headless run.
+		m = StandardMaterial3D.new()
+		m.albedo_color = tint
 	return m
