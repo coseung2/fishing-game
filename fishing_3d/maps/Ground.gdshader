@@ -31,6 +31,8 @@ uniform sampler2D alt_arm:filter_linear_mipmap_anisotropic,repeat_enable;
 // terrain instead of a painted band (0 keeps the surface unchanged).
 uniform float wet_level=0.;
 uniform float wet_gloss=.36;
+// How far soaked ground goes toward water's own shine: 0 stays as dull as dry.
+uniform float wet_shine:hint_range(0.,1.)=.4;
 uniform float wet_edge=.10;
 // Waterside places (MapBase.waterside_kit): the wet rim's top wanders by up
 // to this many metres along the shore, and the ground darkens more the
@@ -147,7 +149,7 @@ void fragment(){
 		float wet=1.-smoothstep(top,top+wet_edge,wp.y);
 		ALBEDO*=mix(1.,.8,wet)*(1.-.18*soak)*(1.-.12*line);
 		ROUGHNESS=mix(ROUGHNESS,wet_gloss,max(wet,line*.6));
-		SPECULAR=mix(SPECULAR,mix(SPECULAR,.5,.4),max(wet,line*.6));
+		SPECULAR=mix(SPECULAR,mix(SPECULAR,.5,wet_shine),max(wet,line*.6));
 	}
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	if(swash>0.){

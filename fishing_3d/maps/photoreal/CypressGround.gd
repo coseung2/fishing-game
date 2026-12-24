@@ -129,7 +129,8 @@ static func apply(world,land:MeshInstance3D) -> Node3D:
 	soil.set_shader_parameter("wet_level",.13)
 	soil.set_shader_parameter("wet_breakup",.13)
 	soil.set_shader_parameter("wet_edge",.10)
-	soil.set_shader_parameter("wet_gloss",.66)
+	soil.set_shader_parameter("wet_gloss",.80)
+	soil.set_shader_parameter("wet_shine",.0)
 	var holder := Node3D.new()
 	holder.name="CypressShoreDressing"
 	world.add_child(holder)

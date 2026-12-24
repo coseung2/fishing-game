@@ -50,7 +50,8 @@ void fragment() {
     float wet=clamp(rain_wet,0.,1.);
     vec3 arm=texture(orm_map,UV).rgb;
     float bleached=dot(texel,vec3(.2126,.7152,.0722));
-    vec3 bark=mix(vec3(bleached)*vec3(1.035,.99,.92),texel,.73);
+    // Weathered grey on some, still red where the bark has stripped on others.
+    vec3 bark=mix(vec3(bleached)*vec3(1.05,.99,.90),texel,mix(.16,.62,per_root.x*per_root.x))*mix(.82,1.10,per_root.y);
     float lip=-.026+sin(world_p.x*3.7+world_p.z*1.8)*.032+sin(world_p.z*11.3+world_p.x*6.7)*.016+(arm.r-.65)*.085+per_root.y*.11;
     float wash=water_stem ? (1.-smoothstep(lip,lip+.21,world_p.y))*(1.-smoothstep(.15,.40,root_height)) : 0.;
     // The stain follows the world water level, not a fixed height up each trunk.

@@ -28,6 +28,8 @@ func height(x,z):
 	var s=v.length()-radius_at(v.angle())
 	if s<0: return -(.28+minf(-s,22)*.1)+noise.get_noise_2d(x*.4,z*.4)*.18
 	var h=minf(s,6)*.07+maxf(0,s-6)*.12+maxf(0,s-30)*.25
+	# The path to the bait shop has been filled up to the foot of its steps.
+	h+=.52*exp(-pow((x-11.0)/1.9,2.0)-pow((z-37.6)/1.3,2.0))
 	return h+smoothstep(2,10,s)*noise.get_noise_2d(x*.7,z*.7)*.5
 func ground_color(x,z)->Color:
 	var v=Vector2(x-CENTER.x,z-CENTER.z)

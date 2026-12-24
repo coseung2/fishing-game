@@ -130,9 +130,8 @@ func pier(w) -> void:
 	_warm(w,4)
 	w.solid(Vector3(-1.2,deck+.5,21),Vector3(.12,1,30))
 	w.solid(Vector3(1.2,deck+.5,21),Vector3(.12,1,30))
-	# Existing detailed moulded tackle, basin and scans; no duplicate substitutes.
+	# Existing detailed moulded tackle and scans; no duplicate substitutes.
 	w.prop('tackle_box',Vector3(-.9,deck,-.4),.4)
-	w.prop('basin',Vector3(1.2,deck,.3))
 	_on(w,'folding_wooden_stool',Vector3(-.4,deck,-.9),.55,.8)
 	_on(w,'metal_jerrycan',Vector3(3.6,deck,-1.5),.45,.2)
 
@@ -145,7 +144,7 @@ func boathouse(w) -> void:
 	place(w,'boathouse',Vector3(0,d,0))
 	for x in [-4.3,4.3]:
 		for z in [1.2,3.6,6.]: w.solid(Vector3(x,d+1.5,z),Vector3(.2,3,.2))
-	var jon := place(w,'jon',Vector3(6.2,0,1.2),.08)
+	var jon := place(w,'jon',Vector3(6.2,.21,1.2),.08)
 	w.float_on_water(jon,.7)
 	var line := Painter.new()
 	line.fit(jon,Vector3(4.38,d+.095,-.6),mesh('painter_link'))
