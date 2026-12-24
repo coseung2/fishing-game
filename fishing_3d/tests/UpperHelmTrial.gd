@@ -14,6 +14,13 @@ func _initialize():
 	var helm:=Helm.build(boat,origin,1.2)
 	var a:=Helm.get_anchors(origin,1.2)
 	check(helm.position.is_equal_approx(origin),"Origin placement")
+	check(Helm.ROOT_DEFAULT.is_equal_approx(Vector3(0,3.365,2.62)),"ca1da320 roof origin")
+	var platform:=helm.get_node("MouldedNonSlipPlatform") as MeshInstance3D
+	var bounds:=platform.position+platform.mesh.get_aabb().position
+	var far:=bounds+platform.mesh.get_aabb().size
+	check(bounds.x>=-1.53 and far.x<=1.53 and bounds.z>=-2.14 and far.z<=2.14,"Platform inside actual roof")
+	check(is_equal_approx(bounds.y,0.0) and is_equal_approx(far.y,Helm.STAND.y),"No gap to roof, foot on top")
+	check(Helm.LADDER_FOOT_XZ.x<-.60 and Helm.LADDER_FOOT_XZ.y+Helm.ROOT_DEFAULT.z>4.84,"Aft ladder beyond cabin eave")
 	check(is_equal_approx(a.ladder_foot.y,1.2),"Deck anchor")
 	check(is_equal_approx(a.eye.y-a.stand.y,1.62),"Eye anchor")
 	var paths:=["Wheel","ThrottleLever","SpeedGauge/Needle","RPMGauge/Needle","Compass/Needle"]

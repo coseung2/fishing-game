@@ -1,7 +1,7 @@
 extends RefCounted
 ## Visual flybridge kit. Coordinates are roof-local, bow is -Z, Y is up.
 ## Does not create physics, input, or boat movement; the vessel owns those.
-const ROOT_DEFAULT := Vector3(0,3.38,2.60)
+const ROOT_DEFAULT := Vector3(0,3.365,2.62)
 const MAIN_DECK_DEFAULT := 1.05
 const STAND := Vector3(0.10,0.068,0.25)
 const EYE_HEIGHT := 1.62
@@ -238,10 +238,13 @@ static func build(parent:Node3D,roof_origin:=ROOT_DEFAULT,main_deck_y:=MAIN_DECK
 	for side in [-1.0,1.0]:
 		var x:float=LADDER_FOOT_XZ.x+side*.23
 		_pipe(root,"LadderRail",[Vector3(x,deck_y+.04,2.73),Vector3(x,-.22,2.11),Vector3(x,.10,1.96),Vector3(x,.94,1.82),Vector3(x,.98,1.63)],.025,steel)
-		for frac in [.14,.79]:
-			var y:float=lerpf(deck_y,-.15,frac)
-			var z:float=lerpf(2.73,2.11,frac)
-			_pipe(root,"MountStandoff",[Vector3(x,y,z),Vector3(x,y,1.91)],.019,steel)
+		# Mounts attach below the aft glazing and at the roof trim, never
+		# through the aft window. Lower bracket ends at the aft wall face.
+		var y:float=deck_y+.20
+		var z:float=lerpf(2.73,2.11,.20/(-.22-deck_y))
+		_pipe(root,"LowerMountStandoff",[Vector3(x,y,z),Vector3(x,y,1.98)],.019,steel)
+		_round(root,"LowerMountPlate",Vector3(x,y,1.99),Vector3(.09,.11,.024),.010,steel)
+		_pipe(root,"RoofTrimMount",[Vector3(x,-.080,2.045),Vector3(x,-.080,2.12)],.019,steel)
 	for i in 8:
 		var t:float=float(i+1)/9
 		var y:float=lerpf(deck_y,-.12,t)
