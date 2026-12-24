@@ -10,7 +10,7 @@ import numpy as np
 
 ROOT = pathlib.Path(__file__).resolve().parents[4]  # fishing_3d
 DEST = ROOT / 'assets/photoreal/cypress/props'
-MATS = ('deck','pile','siding','trim','roof','galvanised','iron','rope','glass','bulb','filament','mesh','enamel','signwood')
+MATS = ('deck','pile','siding','trim','roof','galvanised','iron','rope','glass','bulb','filament','mesh','enamel','signwood','jon_cowl','jon_rubber')
 # Boards cut from the plank scan (weathered_brown_planks, 1.8 m, 13 planks across).
 PLANKED = ('deck','siding','trim','signwood')
 PLANK_TILE = 1.8
@@ -493,30 +493,46 @@ def jon():
     # Plain historic hull is 4.4 x 1.55 m. A real jon has a broad, raked
     # transom-like bow, defined chine, flat pressed sole and riveted gunwales,
     # not a pointed rowboat. Waterline is y=0; stern +Z.
-    ts=np.linspace(0.,1.,15)
+    ts=np.linspace(0.,1.,41)
+    old_ts=np.linspace(0.,1.,15)
     def anchor(t):
         taper=max(0.,1.-t/.30)**1.65
         return -2.10+4.19*t,.766-.207*taper-.031*t, -.175+.219*taper, .288+.117*taper-.026*t
     def pt(s,t,h):
         z,w,b,top=anchor(t)
-        return np.array([s*w*(.84+.16*h),b+(top-b)*h,z+.095*(1-h)*max(0.,1-t/.30)])
+        # The pressed alloy panels are not planar. Small local dents and
+        # two pressed ribs taper out at transom, bow, chine and gunwale, so
+        # the original outline, rope eye, flat floor and AABB stay intact.
+        end=math.sin(PI*t)**2
+        edge=math.sin(PI*h)**2
+        dents=(.0115*math.exp(-((t-.30)/.072)**2-((h-.67)/.18)**2) if s>0 else
+                .0090*math.exp(-((t-.63)/.075)**2-((h-.48)/.17)**2))
+        beads=end*(.0044*math.exp(-((h-.36)/.056)**2)+.0031*math.exp(-((h-.73)/.055)**2))
+        offset=(beads-dents)*edge if abs(s)>.999 else 0.
+        return np.array([s*(w*(.84+.16*h)+offset),b+(top-b)*h,z+.095*(1-h)*max(0.,1-t/.30)])
     for s in (-1,1):
-        g=[[pt(s,t,h) for t in ts] for h in (0,.24,.69,1)]
+        g=[[pt(s,t,h) for t in ts] for h in (0,.12,.22,.30,.36,.42,.51,.61,.67,.73,.80,.90,1)]
         skin(m,'galvanised',g,X*s,.011)
-        m.sweep('galvanised',[pt(s,t,1)+[.005*s,.006,0] for t in ts],(.04,.044),round_n=10,smooth=True)
-        m.sweep('galvanised',[pt(s,t,.37)+[.007*s,.002,0] for t in ts],(.028,.027),bevel=.007)
+        m.sweep('galvanised',[pt(s,t,1)+[.005*s,.006,0] for t in old_ts],(.04,.044),round_n=10,smooth=True)
+        m.sweep('galvanised',[pt(s,t,.37)+[.007*s,.002,0] for t in old_ts],(.028,.027),bevel=.007)
         # Real rivets along exterior lap line, individual heads rather than painted dots.
         for t in np.linspace(.035,.975,16):
             p=pt(s,t,.61)+np.array([s*.005,0,0])
-            m.sweep('iron',[p,p+np.array([s*.007,0,0])],(.018,.018),round_n=7)
-    g=[[pt(float(s),t,0.) for s in np.linspace(-1.,1.,7)] for t in ts]
+            m.sweep('iron',[p,p+np.array([s*.007,0,0])],(.018,.018),round_n=9)
+        for t in (.17,.33,.52,.69,.87):
+            # Rivets at the real reinforcement and chine lap; heads emerge
+            # only 3–5mm above the actual deformed plate, not painted dots.
+            for h in (.22,.76):
+                p=pt(s,t,h)+np.array([s*.0038,0,0])
+                m.sweep('iron',[p,p+np.array([s*.0065,0,0])],(.013,.013),round_n=8)
+    g=[[pt(float(s),t,0.) for s in np.linspace(-1.,1.,7)] for t in old_ts]
     skin(m,'galvanised',g,-Y,.011)
     for t,sgn in ((0.,-1),(1.,1)):
         grid=[[pt(float(s),t,h) for s in np.linspace(-1.,1.,7)] for h in (0.,.52,1.)]
         skin(m,'galvanised',grid,sgn*Z,.011)
         m.rail('galvanised',pt(-1,t,1),pt(1,t,1),.041,.042,.012)
     for s in (-1,0,1):
-        m.sweep('galvanised',[np.array((s*.36,anchor(t)[2]-.012,anchor(t)[0]+.025)) for t in ts[2:-1]],(.048,.039),bevel=.012)
+        m.sweep('galvanised',[np.array((s*.36,anchor(t)[2]-.012,anchor(t)[0]+.025)) for t in old_ts[2:-1]],(.048,.039),bevel=.012)
     for t in (.17,.33,.52,.69,.87):
         p=pt(-1,t,.91); q=pt(-1,t,.06); r=pt(1,t,.06);u=pt(1,t,.91)
         m.sweep('galvanised',[p+[.009,0,0],q+[.025,0,0],r+[-.025,0,0],u+[-.009,0,0]],(.045,.037),bevel=.009,up=Z)
@@ -526,9 +542,22 @@ def jon():
             m.rail('galvanised',(s*.61,.18,zz),(s*.68,-.115,zz),.099,.042,.008)
     # Compact articulated outboard: rounded cowling, mounting clamp, tiller and
     # bent anti-ventilation plate. Propeller is underwater, modelled not textured.
-    m.sweep('iron',[(0,.47,2.135),(0,.47,2.18),(0,.48,2.36),(0,.49,2.47),(0,.49,2.50)],
+    m.sweep('jon_cowl',[(0,.47,2.135),(0,.47,2.18),(0,.48,2.36),(0,.49,2.47),(0,.49,2.50)],
             [(.269,.312),(.352,.377),(.379,.374),(.311,.329),(.208,.249)],bevel=.065)
+    # Cowling gasket lip, compact ventilation louvres and over-centre latch,
+    # all recessed within the existing motor envelope and distinct finish.
+    for side in (-1,1):
+        m.sweep('jon_rubber',[(side*.126,.335,2.16),(side*.159,.331,2.22),(side*.171,.331,2.36),(side*.145,.338,2.44)],(.013,.014),bevel=.003)
+        for k in range(4):
+            z=2.215+k*.045
+            m.rail('jon_cowl',(side*.172,.514,z),(side*.172,.514,z+.024),.015,.023,.004,up=X)
+        m.sweep('iron',[(side*.142,.342,2.45),(side*.144,.374,2.45)],(.017,.043),bevel=.004,up=Z)
     m.rail('galvanised',(0,.291,2.29),(0,-.26,2.375),.093,.136,.017,up=Z)
+    # Forward pivot bushing and transverse clamp bolts are real 3D parts.
+    m.sweep('iron',[(0,.211,2.295),(0,.173,2.303)],(.131,.119),round_n=12,smooth=True)
+    m.sweep('galvanised',[(-.072,.165,2.31),(.072,.165,2.31)],(.032,.032),round_n=10)
+    for side in (-1,1):
+        m.sweep('iron',[(side*.068,.165,2.31),(side*.081,.165,2.31)],(.049,.049),round_n=6)
     m.sweep('galvanised',[(0,-.229,2.373),(0,-.268,2.425),(0,-.248,2.521)],[(.071,.08),(.09,.083),(.061,.061)],round_n=10)
     m.rail('enamel',(-.14,-.091,2.40),(.14,-.091,2.40),.134,.021,.004)
     for i in range(3):
@@ -538,6 +567,15 @@ def jon():
     for x in (-.111,.111):
         m.sweep('galvanised',[(x,.326,2.14),(x,.219,2.017),(x,.125,2.034)],(.041,.043),bevel=.008)
     m.sweep('iron',[(.118,.322,2.22),(.216,.326,2.03),(.279,.354,1.752)],[(.03,.037),(.033,.032),(.049,.046)],round_n=9,smooth=True)
+    # Model the handle's grippy rubber sleeve, including annular ribbing;
+    # cover the actual original tiller axis, not a detached cylinder.
+    a=np.array((.216,.326,2.03));b=np.array((.279,.354,1.752));path=[];sizes=[]
+    for k,t in enumerate(np.linspace(.44,.98,19)):
+        path.append(a+(b-a)*t)
+        d=.051 if k%2 else .058
+        if k in (0,18): d=.048
+        sizes.append((d,d*.96))
+    m.sweep('jon_rubber',path,sizes,round_n=14,smooth=True)
     m.eye('galvanised',(0,.235,-2.106),X,Y,.039,.027,.006)
     for s in (-1,1):cleat(m,(s*.62,.271,1.82),.65)
     return m
@@ -560,7 +598,7 @@ def main():
     p.add_argument('--only',choices=['catwalk','pile','landing','boathouse','bait_shop','jon','painter_link'])
     args=p.parse_args(); args.out.mkdir(parents=True,exist_ok=True)
     woods={'deck','rope',*PLANKED}
-    metal={'roof','galvanised','iron','enamel','filament'}
+    metal={'roof','galvanised','iron','enamel','filament','jon_cowl','jon_rubber'}
     rows=[]
     for mat in MATS:
         scan='rough_wood' if mat=='pile' else 'weathered_brown_planks' if mat in woods else ('worn_corrugated_iron' if mat=='roof' else 'green_metal_rust' if mat in metal else 'weathered_brown_planks')
