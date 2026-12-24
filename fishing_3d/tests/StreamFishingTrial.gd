@@ -259,4 +259,24 @@ func keeping(folder: String) -> void:
 		var last: Dictionary = lake.catch_view().back()
 		check(lake.catch_view().size() == held + 1 and int(last.id) == row and last.place == "release", "let go, it is in the records: %s" % str(last))
 		if lake.screen == "release": lake.landing._process(1.2)
+	# One too small among several on one line sends the whole string back.
+	var many_row: int = row_of.call("mandarin_fish")
+	check(SizeLimit.why_any(lake.f.catalog[many_row], [22.0, 17.5]) == "18cm 이하는 놓아줘요", "any fish too small sends the string back")
+	lake.menu("play")
+	lake.f.index = many_row
+	lake.f.hooked_cm = 22.0
+	lake.f.strung.assign([{"cm": 17.5, "seed": 9}])
+	lake.landed(many_row, 22.0)
+	lake.landing._process(2.1)
+	check(lake.strung.size() == 1 and not lake.card.offers(0) and not lake.card.offers(2) and lake.card.offers(1), "a string with a too-small fish may only be let go")
+	var held: int = lake.catch_view().size()
+	lake.decide("bag")
+	lake.decide("tank")
+	check(lake.screen == "result" and lake.pending.cm == 22.0 and lake.catch_view().size() == held, "and refuses to keep the string")
+	lake.f.strung.clear()
+	lake.strung.clear()
+	lake.pending = {}
+	lake.card.hide()
+	lake.landing.clear_fish()
+	lake.menu("play")
 	lake.free()

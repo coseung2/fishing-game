@@ -70,6 +70,8 @@ func run():
 	page.turn(1)
 	check(not lake.f.minnow_equipped and lake.f.baits[lake.f.bait]=='worm','and the worm comes round')
 	page.pick(5)
+	# The branched rig is the last choice now: the lure is one turn further.
+	page.turn(-1)
 	page.turn(-1)
 	check(lake.f.rig=='lure' and page.spec(&'hook')=='루어 바늘','rig cell')
 	page.pick(4)

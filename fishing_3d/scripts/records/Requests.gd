@@ -24,7 +24,8 @@ const Weathers = preload("res://scripts/fishing/Weathers.gd")
 ## of place (caught there), field + value (learned under that condition),
 ## size (a SizeClass key, caught at least that big), or kinds alone (this many
 ## kinds of fish caught), or home + count alone (a figure of the reservoir's
-## household, HomeWater, that has come to this many).
+## household, HomeWater, that has come to this many). species + place may ask
+## for a count too: so many of them there among the log's latest catches.
 const LIST := [
 	{"id": "crucian_first", "title": "붕어 한 마리 낚기", "species": "crucian_carp"},
 	{"id": "kinds_5", "title": "물고기 5종 낚기", "kinds": 5},
@@ -39,6 +40,8 @@ const LIST := [
 	{"id": "kinds_10", "title": "물고기 10종 낚기", "kinds": 10},
 	{"id": "home_again", "title": "산빛에서 놓아준 물고기 다시 만나기", "home": "met", "count": 1},
 	{"id": "home_10", "title": "산빛 저수지 식구 10마리로 늘리기", "home": "most", "count": 10},
+	{"id": "smelt_30", "title": "후지산 호숫가에서 빙어 30마리 낚기", "species": "bingeo", "place": "fuji_lake", "count": 30},
+	{"id": "channel_night", "title": "낙우송 호수에서 밤에 채널메기 낚기", "species": "channel_catfish", "field": "time", "value": "night"},
 ]
 
 ## A size request asks at least this size; smaller keys are not size requests.
@@ -77,16 +80,21 @@ static func title(catalog: Array, request: Dictionary) -> String:
 	return str(request.title) if cm <= 0.0 else "%s (%.1fcm 이상)" % [request.title, cm]
 
 
-## How far a household request has come; 0 without a household.
-static func home_count(book: CatchLog, request: Dictionary) -> int:
-	return 0 if book.home == null else mini(int(book.home.get(request.home)), int(request.count))
+## How far a request with a count has come: fish of the household (0 without
+## one), or fish caught at its place. One that was paid for has come all the way.
+static func so_far(book: CatchLog, request: Dictionary) -> int:
+	var n := 0
+	if request.has("home"): n = 0 if book.home == null else int(book.home.get(request.home))
+	elif book.purse != null and request.id in book.purse.paid: n = int(request.count)
+	else: n = book.caught(str(request.species), str(request.place))
+	return mini(n, int(request.count))
 
 
 static func done(book: CatchLog, catalog: Array, request: Dictionary) -> bool:
 	if request.has("kinds"):
 		return book.species().size() >= int(request.kinds)
-	if request.has("home"):
-		return home_count(book, request) >= int(request.count)
+	if request.has("count"):
+		return so_far(book, request) >= int(request.count)
 	var fish := str(request.get("species", ""))
 	var top := book.best(fish)
 	if top.is_empty():
@@ -123,7 +131,7 @@ static func lines(book: CatchLog, catalog: Array) -> PackedStringArray:
 		elif request.has("kinds"):
 			line += " (%d/%d종)" % [mini(book.species().size(), int(request.kinds)), int(request.kinds)]
 		elif int(request.get("count", 0)) > 1:
-			line += " (%d/%d마리)" % [home_count(book, request), int(request.count)]
+			line += " (%d/%d마리)" % [so_far(book, request), int(request.count)]
 		else:
 			var where := hint(catalog, request)
 			if not where.is_empty():

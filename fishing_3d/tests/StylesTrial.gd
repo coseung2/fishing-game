@@ -91,8 +91,12 @@ func _run() -> void:
 	_check(Styles.condition("cypress_bayou", {"spot": "deep", "column": "bottom"}) == "cypress_bayou|bottom|deep|day", "place, column, spot and day together")
 	_check(Styles.condition("cypress_bayou", {"spot": "deep", "time": "night"}) == "cypress_bayou||deep|night", "the plain float has no column and keeps the hour")
 	var traits := Styles.bite_traits()
-	for cat in ["channel_catfish", "blue_catfish", "flathead_catfish"]:
-		_check(is_equal_approx(float(traits[cat].style["cypress_bayou|bottom|deep|day"]), 2.2), "%s on the bottom among Cypress roots" % cat)
+	# Three rods after dark, each for its own catfish.
+	for one in [["blue_catfish", "deep", 3.0, "day"], ["flathead_catfish", "sunken", 2.6, "night"], ["channel_catfish", "edge", 2.4, "dusk"]]:
+		_check(is_equal_approx(float(traits[one[0]].style["cypress_bayou|bottom|%s|%s" % [one[1], one[3]]]), one[2]), "%s on the bottom at Cypress, %s" % [one[0], one[1]])
+	for one in [["flathead_catfish", "sunken"], ["channel_catfish", "edge"]]:
+		for time in ["dawn", "day"]: _check(not traits[one[0]].style.has("cypress_bayou|bottom|%s|%s" % [one[1], time]), "%s is not there at %s" % [one[0], time])
+	_check(is_equal_approx(float(traits.bingeo.style["fuji_lake|mid|deep|day"]), 2.4), "smelt in the middle of Fuji's deep water")
 	_check(not traits.channel_catfish.style.has("cypress_bayou||deep|day"), "the plain float is not the Cypress way")
 	_check(not traits.mid_latitude_catfish.style.has("cypress_bayou|bottom|deep|day"), "the old stand-in catfish no longer fishes the Cypress way")
 	var merged := Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(Rigs.bite_traits(), Spots.bite_traits()), traits), Feeding.bite_traits()), Tides.bite_traits())
@@ -114,12 +118,21 @@ func _run() -> void:
 			actor.spot_conditions = {"spot": rule.spots[0]}
 			if rule.has("tides"): actor.bite_conditions["tide"] = rule.tides[0]
 			var plain: Array = _plain(actor, place)
+			var plain_odds: Array = _plain_odds(actor, place)
 			actor._spot_place = place
 			var styled: Array = actor._species_pool("worm")
+			var styled_odds: Array = actor._species_odds("worm", actor.rig, true)
+			var top := 0.0
+			for species_id in rule.species: top = maxf(top, float(rule.species[species_id]))
 			for species_id in rule.species:
 				var row := _row_of(catalog, species_id)
+				var factor := float(rule.species[species_id])
 				if listed > 1:
-					_check(_share(styled, row) > _share(plain, row), "%s: %s bites more readily on %s in %s at %s" % [place, species_id, rig, rule.spots[0], when])
+					_check(is_equal_approx(styled_odds[row], plain_odds[row] * factor), "%s: %s takes the rule's x%.1f on %s in %s at %s" % [place, species_id, factor, rig, rule.spots[0], when])
+					# A rule that puts one fish first raises the rest in its odds
+					# too, though the first may take the larger share of the draw.
+					if is_equal_approx(factor, top):
+						_check(_share(styled, row) > _share(plain, row), "%s: %s bites more readily on %s in %s at %s" % [place, species_id, rig, rule.spots[0], when])
 				else:
 					_check(styled.has(row) and _share(styled, row) == 1.0, "%s: its one fish still bites" % place)
 			actor.spot_conditions = {}
@@ -187,9 +200,14 @@ func _run() -> void:
 ## The draw here without the place's way: rig, spot, hour and, where bait is
 ## told apart, taste.
 func _plain(actor: Node, place: String) -> Array:
+	return BiteModel.pool(_plain_odds(actor, place))
+
+
+## The weights of the plain draw, before they are pooled into choices.
+func _plain_odds(actor: Node, place: String) -> Array:
 	var conditions: Dictionary = actor.bite_conditions.duplicate()
 	conditions.merge(actor.spot_conditions, true)
 	conditions.merge(Rigs.conditions(actor.rig), true)
 	if conditions.get("spot", "") == "shallows": conditions.erase("column")
 	if place in Baits.TOLD_AT and actor.rig != "lure": conditions.merge(actor._taste_condition("worm", true))
-	return BiteModel.pool(BiteModel.odds(actor.catalog, actor.species_weights, "worm", conditions, actor._bite_traits))
+	return BiteModel.odds(actor.catalog, actor.species_weights, "worm", conditions, actor._bite_traits)
