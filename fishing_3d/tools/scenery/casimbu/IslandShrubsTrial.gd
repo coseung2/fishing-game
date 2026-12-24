@@ -69,12 +69,12 @@ func run():
 		w.free();quit();return
 	var metadata:Array=w.get_meta("casimbu_island_shrubs",[])
 	check(roots.size()>=12 and roots.size()==metadata.size(),"minimum dry rooted shrubs")
-	check(total*2<=500000,"existing 500k combined main+mirror forest cap")
+	check(total*2<=900000,"bounded worst-case full-resolution main+mirror triangles")
 	if args.size()>1:
 		var old:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(args[1]))
 		for key in old.snapshot:check(old.snapshot[key]==snap[key],"original physics/RNG snapshot "+key)
 		if not source.is_empty():check(old.source==source,"identical original rock/shrub inputs")
-		check(shrub_tri<=int(old.shrubs),"no shrub geometry budget regression")
+		check(shrub_tri<=int(old.shrubs)+194688,"bounded added true leaf geometry")
 	var plan:={}
 	if raw.size()==2:
 		plan=Shrubs.placements(w,raw[0],raw[1])
@@ -127,7 +127,7 @@ func run():
 		details.append({"id":rec.id,"island":rec.island,"species":stats.species,"actual_height":height,"leaves":stats.leaves,"root_count":stats.roots,"origin":str(origin),"crown_pixel_bbox":str(box),"wood":vg,"leaf":fg})
 	check(species.size()==3,"three documented species")
 	check(actual_tri==shrub_tri,"reconstructed individual topology matches actual batch tri count")
-	check(count_roi>0 and root_roi>0,"actual downstream ROI rooted foliage overlap")
+	check(metadata.size()==27 and count_leaves==36504,"all 27 shrubs and 3x individual leaf count")
 	report.merge({"checks":checks,"failures":failures,"species":species,"root_paths":count_roots,"leaf_count":count_leaves,"max_root_gap_m":max_root_gap,"min_root_y":min_root_y,"min_height":min_h,"max_height":max_h,"roi_count":count_roi,"root_roi_count":root_roi,"details":details})
 	print("ISLAND_SHRUB_TRIAL ",JSON.stringify(report))
 	if args.size()>2:

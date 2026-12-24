@@ -108,8 +108,21 @@ static func _surface()->SurfaceTool:
 	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES);return st
 static func _put(st:SurfaceTool,p:Vector3,n:Vector3,uv:Vector2,c:Color)->void:
 	st.set_normal(n);st.set_uv(uv);st.set_color(c);st.add_vertex(p)
-static func _finish(st:SurfaceTool)->ArrayMesh:
-	st.index();st.generate_tangents();return st.commit()
+static func _finish(st:SurfaceTool,leaf_lod:=false)->ArrayMesh:
+	st.index();st.generate_tangents()
+	var m:=st.commit()
+	if not leaf_lod:return m
+	# Each LOD retains entire eight-triangle closed leaves.
+	var a:=m.surface_get_arrays(0)
+	var ix:PackedInt32Array=a[Mesh.ARRAY_INDEX]
+	var middle:=PackedInt32Array();var far:=PackedInt32Array()
+	for i in range(0,ix.size(),24):
+		var ordinal:=floori(float(i)/24.)
+		if ordinal%3!=2:middle.append_array(ix.slice(i,i+24))
+		if ordinal%3==0:far.append_array(ix.slice(i,i+24))
+	var lod:=ArrayMesh.new()
+	lod.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a,[],{0.035:middle,0.12:far})
+	return lod
 
 ## Tapered closed branch loft. All vertices use actual shape normals;
 ## root and branch tips are solid caps, not open pipes.
@@ -202,39 +215,39 @@ static func plant(wood:SurfaceTool,leaves:SurfaceTool,rec:Dictionary,offset:Vect
 		var height:=h*rng.randf_range(.78,1.0)
 		if j==0:height=h
 		var base:=root+d*.020-Vector3.UP*.020
-		var end:=root+d*(h*rng.randf_range(.10,.23))+Vector3(0.,height,h*.055)
-		var p:=PackedVector3Array([base,root+d*h*.035+Vector3.UP*(height*.27),root+d*h*.075+Vector3.UP*(height*.57),end])
+		var end:=root+d*(h*rng.randf_range(.15,.31))+Vector3(0.,height,h*.055)
+		var p:=PackedVector3Array([base,root+d*h*.055+Vector3.UP*(height*.27),root+d*h*.14+Vector3.UP*(height*.57),end])
 		_tube(wood,p,[.026 if k!=1 else .034,.019,.011,.003],7,bark)
 		stems.append(p)
 	var leaf_count:=0;var min_leaf:=INF;var max_leaf:=0.
 	var top_y:=root.y;var footprint:=0.
 	for j in 12:
 		var stem:PackedVector3Array=stems[j%stem_count]
-		var f:=rng.randf_range(.35,.90)
+		var f:=rng.randf_range(.41,.93)
 		var f2:=clampf((f-.27)/.30,0.,1.)
 		var base:=stem[1].lerp(stem[2],f2) if f<.57 else stem[2].lerp(stem[3],(f-.57)/.43)
 		var angle:float=rec.phase+j*2.399963+rng.randf_range(-.39,.39)
 		var d:=Vector3(cos(angle),0.,sin(angle))
 		var s:=Vector3(-d.z,0.,d.x)
-		var reach:=h*rng.randf_range(.18 if k==0 else .24,.31 if k==0 else .38)*(1.-.33*f)
-		var mid:=base+d*reach*.48+Vector3.UP*h*rng.randf_range(.025,.075)
-		var tip:=base+d*reach+s*h*rng.randf_range(-.024,.024)+Vector3.UP*h*rng.randf_range(.065,.13)
+		var reach:=h*rng.randf_range(.40 if k==0 else .43,.62 if k==0 else .68)*sqrt(maxf(.18,1.-f*f))
+		var mid:=base+d*reach*.48+Vector3.UP*h*rng.randf_range(.015,.048)
+		var tip:=base+d*reach+s*h*rng.randf_range(-.024,.024)+Vector3.UP*h*rng.randf_range(.028,.075)
 		_tube(wood,PackedVector3Array([base,mid,tip]),[.014,.008,.0023],5,bark)
 		for twig in 3:
 			var frac:=.42+twig*.25
 			var q:=base.lerp(mid,frac/.48) if frac<.48 else mid.lerp(tip,(frac-.48)/.52)
 			var side:=1. if (twig+j)%2==0 else -1.
-			var te:=q+d*(h*rng.randf_range(.055,.095))+s*side*h*rng.randf_range(.055 if k==0 else .08,.095 if k==0 else .135)+Vector3.UP*h*rng.randf_range(.03,.085)
+			var te:=q+d*(h*rng.randf_range(.09,.16))+s*side*h*rng.randf_range(.10 if k==0 else .12,.19 if k==0 else .21)+Vector3.UP*h*rng.randf_range(.03,.085)
 			var tm:=q.lerp(te,.47)
 			_tube(wood,PackedVector3Array([q,te]),[.0055,.0012],3,bark)
-			var pairs:=7 if k==0 else 5
+			var pairs:=21 if k==0 else 15
 			for l in pairs:
 				var u:=lerpf(.14,.98,float(l)/maxi(1,pairs-1))
 				var pt:=q.lerp(tm,u/.47) if u<.47 else tm.lerp(te,(u-.47)/.53)
 				var td:=(te-tm).normalized()
 				var lateral:=td.cross(Vector3.UP).normalized()
 				for sign_value:float in [-1.,1.]:
-					var length_m:float=rng.randf_range([.039,.078,.051][k],[.076,.123,.092][k])
+					var length_m:float=3.*rng.randf_range([.039,.078,.051][k],[.076,.123,.092][k])
 					var width_ratio:float=rng.randf_range([.29,.36,.39][k],[.37,.47,.49][k])
 					var way:=(td*rng.randf_range(.23,.62)+lateral*sign_value*rng.randf_range(.66,1.0)+Vector3.UP*rng.randf_range(-.32,.40)).normalized()
 					var tone:=color.lerp(Color("73834c"),rng.randf_range(.0,.28)).darkened(rng.randf_range(0.,.12))
@@ -265,7 +278,7 @@ static func add(world,rocks:Array,shrubs:Array)->void:
 			stats["root_paths"]=rec.root_paths;stats["recipe"]=rec.duplicate(true)
 			meta.append(stats);roots.append(rec.origin)
 		for q in [[wood,bark,"wood"],[leaves,leaf_mat,"leaf"]]:
-			var node:MeshInstance3D=world.draw_mesh(world,_finish(q[0]),offset,q[1])
+			var node:MeshInstance3D=world.draw_mesh(world,_finish(q[0],q[2]=="leaf"),offset,q[1])
 			node.name="CasimbuCreviceShrub_%d_%s"%[island,q[2]]
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.set_meta("casimbu_forest_layer",true)
