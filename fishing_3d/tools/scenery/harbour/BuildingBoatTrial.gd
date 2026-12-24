@@ -91,21 +91,16 @@ func run()->void:
 		var seed_value:=70+i if i<5 else 79
 		var local:=RandomNumberGenerator.new();local.seed=seed_value
 		var long:=local.randf_range(8.6,10.2);var beam:=long*.3
-		var sheer:=func(t:float)->float:return .72+.62*pow(1.-t,2.4)+.06*t
-		var rows:=H._hull(long,beam,sheer,.06,99.)
-		var old_skin:=Timber.skin(rows,false,true)
 		var boat:=H.boat(w,trims[i],seed_value);boats.append(boat)
 		var skin:MeshInstance3D=boat.get_node('HullOuter')
 		var cap:MeshInstance3D=boat.get_node('HullBowTransom')
 		var deck:MeshInstance3D=boat.get_node('HullSealedDeck')
-		check(var_to_bytes(old_skin.surface_get_arrays(0))==var_to_bytes(skin.mesh.surface_get_arrays(0)),'original hull side geometry changed')
-		var old_edges:=_edges([skin.mesh]);var closed_edges:=_edges([skin.mesh,cap.mesh])
-		for j:int in [0,40]:
-			for k in 12:
-				var edge:=_edge_key(rows[j][k],rows[j][k+1])
-				check(old_edges.get(edge)==Vector2i(1,0) or old_edges.get(edge)==Vector2i(1,1) or old_edges.get(edge)==Vector2i(1,-1),'old end not open')
-				check(closed_edges.get(edge)==Vector2i(2,0),'new cap does not close actual hull edge')
-				end_edges+=1
+		var inner:MeshInstance3D=boat.get_node('HullInner')
+		check(int(boat.get_meta('boat_loft_sections',0))>=24,'sectional hull count')
+		var closed_edges:=_edges([skin.mesh,cap.mesh,deck.mesh,inner.mesh])
+		for edge:Vector2i in closed_edges.values():
+			check(edge==Vector2i(2,0),'closed new hull manifold edge')
+			end_edges+=1
 		for f:Array in _faces(deck.mesh):
 			deck_triangles+=1
 			var a:Vector3=f[0];var b:Vector3=f[1];var c:Vector3=f[2]

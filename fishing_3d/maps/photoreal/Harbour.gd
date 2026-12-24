@@ -11,6 +11,7 @@ const CastWear:=preload('res://maps/photoreal/harbour/HarbourConcreteWear.gd')
 const Facade:=preload('res://maps/photoreal/harbour/HarbourFacade.gd')
 const Tetra:=preload('res://maps/photoreal/harbour/HarbourTetra.gd')
 const DockGear:=preload('res://maps/photoreal/harbour/HarbourDockGear.gd')
+const FishingHull:=preload('res://maps/photoreal/harbour/HarbourFishingHull.gd')
 
 
 ## Cast concrete that stands in the sea: weathered grey above, dark with weed at
@@ -644,40 +645,20 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 	var dark: Material = world.paint('1d2a33', .15, .3)
 	var long := rng.randf_range(8.6, 10.2)
 	var beam := long * .30
-	var sheer := func(t: float) -> float: return .72 + .62 * pow(1.0 - t, 2.4) + .06 * t
+	var st:=FishingHull.style(seed_value)
 	white=_boat_wear(world,long,trim,seed_value)
-	var outer_rows:=_hull(long,beam,sheer,.06,99.0)
-	var skin := MeshInstance3D.new()
-	skin.mesh = Timber.skin(outer_rows, false, true)
-	skin.material_override = white
-	skin.name='HullOuter'
-	root.add_child(skin)
-	world.draw_mesh(root,_hull_caps(outer_rows),Vector3.ZERO,white).name='HullBowTransom'
-	world.draw_mesh(root,_sealed_deck(outer_rows),Vector3.ZERO,deck).name='HullSealedDeck'
-	# The bulwarks from inside, a plank's thickness in.
-	var inner := MeshInstance3D.new()
-	inner.mesh = Timber.skin(_hull(long * .994, beam * .97, sheer, .06, 99.0))
-	inner.material_override = white
-	inner.name="HullInner"
-	root.add_child(inner)
-	# Below the waterline, and the strake along the sheer.
-	var low := MeshInstance3D.new()
-	low.mesh = Timber.skin(_hull(long * 1.002, beam * 1.006, sheer, -.10, .12), false, true)
-	low.material_override = world.paint('b23a2e', .7) if trim != 'b23a2e' else world.paint('2f5f9e', .7)
-	low.name="HullAntifoul"
-	root.add_child(low)
+	var outer_rows:=FishingHull.rows(long,beam,st,40)
+	FishingHull.add_shell(world,root,long,beam,st,trim,seed_value,deck)
 	var strake := Mesher.surface()
 	var rail := Mesher.surface()
 	for s: float in [-1.0, 1.0]:
 		var path := PackedVector3Array()
 		var upper := PackedVector3Array()
 		for j in range(1, 41):
-			var t := j / 40.0
-			var fine := pow(smoothstep(0.0, .55, t), .62)
-			var half := beam * .5 * lerpf(.02, 1.0, fine) * lerpf(1.0, .90, smoothstep(.7, 1.0, t)) * 1.06
-			var y: float = sheer.call(t)
-			var rake := (1.0 - smoothstep(0.0, .18, t)) * .75
-			var p := Vector3(s * half, y - .06, lerpf(-long * .5, long * .5, t) - rake * clampf(y + .3, 0.0, 1.6))
+			var t:=j/40.
+			var row:Array=outer_rows[j]
+			var p:Vector3=row[0] if s<0. else row[-1]
+			p.y-=.06
 			path.append(p)
 			if t < .62: upper.append(p + Vector3(-s * .05, .44, 0))
 		Timber.pole(strake, path, .060, .060, 1, 8, .0)
@@ -688,16 +669,11 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 	Timber.piece(floor_tool, Transform3D(Basis(), Vector3(0, .46, long * .16)), Vector3(beam * .74, .06, long * .58), .01)
 	for step: Vector2 in [Vector2(.17, .60), Vector2(.22, .52), Vector2(.27, .42), Vector2(.32, .30)]: Timber.piece(floor_tool, Transform3D(Basis(), Vector3(0, .88 + step.x * .3, -long * step.x)), Vector3(beam * step.y, .06, long * .055), .01)
 	Timber.put(root, floor_tool, deck)
-	# The wheelhouse: a box with a raked front, its windows let in.
-	var house_z := long * .20
-	var cab := Mesher.surface()
-	Timber.piece(cab, Transform3D(Basis(), Vector3(0, 1.02, house_z)), Vector3(beam * .60, 1.12, 2.0), .07)
-	Timber.piece(cab, Transform3D(Basis(Vector3.RIGHT, .02), Vector3(0, 2.21, house_z + .02)), Vector3(beam * .68, .10, 2.35), .045)
-	Timber.put(root, cab, white)
-	_boat_windows(root,house_z,beam,seed_value,white)
-	var belt := Mesher.surface()
-	Timber.piece(belt, Transform3D(Basis(), Vector3(0, 1.50, house_z)), Vector3(beam * .61, .09, 2.02), .02)
-	Timber.put(root, belt, band)
+	# Variant raked wheelhouse and real roof navigation equipment.
+	var house_z:=long*.20
+	FishingHull.wheelhouse(root,house_z,beam,seed_value,white,band,steel)
+	FishingHull.deck_hardware(root,long,beam,st,steel,white)
+	FishingHull.registration(root,long,beam,st,seed_value)
 	# Mast and the frame over the working deck, with its lamps.
 	Timber.pole(rail, PackedVector3Array([Vector3(0, 2.2, house_z + .7), Vector3(0, 5.0, house_z + .8)]), .045, .028, 5, 8, .1)
 	Timber.pole(rail, PackedVector3Array([Vector3(-.75, 4.1, house_z + .78), Vector3(.75, 4.1, house_z + .78)]), .02, .02, 5, 6, .0)
