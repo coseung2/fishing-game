@@ -1,0 +1,307 @@
+extends RefCounted
+## Only the three sea islands, not Hallasan/oreum, or any playable shore.
+## Original Columns.island footprint and submerged rings; exposed rock is a
+## fractured body (real mixed scale ledges), with sparse rooted scan trees.
+
+const ROUND := 160
+const RINGS := 44
+const TREES := preload("res://maps/photoreal/ScanTrees.gd")
+const ISLANDS := [
+	[Vector3(-430,0,-560),82.0,74.0,11],
+	[Vector3(300,0,-820),74.0,66.0,23],
+	[Vector3(560,0,-470),66.0,58.0,37],
+]
+const MAX_TREE_TRIANGLES := 11600 # per island, all far mesh draws
+const MAX_TALUS_TRIANGLES := 4000
+
+static func _noise(seed_value: int) -> FastNoiseLite:
+	var n := FastNoiseLite.new()
+	n.seed = seed_value
+	n.frequency = 1.0
+	n.fractal_octaves = 5
+	return n
+
+static func _s(j: int) -> float:
+	return pow(float(j) / RINGS, .62) * 1.06
+
+static func baseline(radius: float, height: float, seed_value: int) -> Array:
+	# Same sampling and original footprint as Columns.island(sheer=1).
+	var n := _noise(seed_value)
+	var rows := []
+	for j in RINGS + 1:
+		var row := PackedVector3Array()
+		var s := _s(j)
+		for i in ROUND:
+			var a := TAU * i / ROUND
+			var way := Vector2(cos(a), sin(a))
+			var reach := radius * (1.0 + .55 * n.get_noise_2dv(way * 1.1) + .16 * n.get_noise_2dv(way * 4.0))
+			var p := way * reach * s * Vector2(1.25, .85)
+			var crown := .46 + .50*cos(minf(s,1.0)*PI*.5) + .55*n.get_noise_2dv(p/radius*.9+Vector2(30,0)) + .1*n.get_noise_2dv(p/radius*6.0)
+			var cliff := 1.0-smoothstep(.70+.34*n.get_noise_2dv(way*2.6+Vector2(9,9)),1.0,s)
+			var leaf := n.get_noise_2dv(p/radius*22.0)*height*.030*cliff
+			row.append(Vector3(p.x,height*crown*cliff+leaf-3.0*float(s>.99),p.y))
+		rows.append(row)
+	return rows
+
+static func land_rows(radius: float, height: float, seed_value: int) -> Array:
+	var rows := baseline(radius,height,seed_value)
+	var n := _noise(seed_value+1773)
+	# Exposed faces only. Preserve the last rings exactly so the sea crossing
+	# and original reach remain unchanged. Use incoherent strata boundaries,
+	# rather than an identical vertical radial profile on each azimuth.
+	for j in range(1,RINGS):
+		var s := _s(j)
+		var before: PackedVector3Array = rows[j]
+		var after := PackedVector3Array()
+		for i in ROUND:
+			var p := before[i]
+			if s < .48 or s >= .965 or p.y < 2.8:
+				after.append(p)
+				continue
+			var a := TAU * i / ROUND
+			var way := Vector2(cos(a),sin(a))
+			var cliff_weight := smoothstep(.48,.76,s)*(1.0-smoothstep(.91,.965,s))*smoothstep(2.8,8.0,p.y)
+			var strata_phase := (p.y/height)*5.1 + .16*n.get_noise_2dv(way*4.3+Vector2(5,8))
+			var layer := floorf(strata_phase) + smoothstep(.10,.76,fposmod(strata_phase,1.0))
+			var bench := (layer-strata_phase) * (height/5.1) * .56
+			var broken := n.get_noise_3d(way.x*12.0,way.y*12.0,p.y*.075)
+			var columns := n.get_noise_2dv(way*27.0)
+			# Keep the existing radial ordering (no folds/overlapping rings).
+			var radial_limit: float = minf(_s(j)-_s(j-1),_s(j+1)-_s(j))*radius*.13
+			var dx := (columns*.68+broken*.32)*radial_limit*cliff_weight
+			var elev := clampf((bench + broken*1.7 + columns*.7)*cliff_weight,-3.0,3.0)
+			after.append(p + Vector3(way.x*dx*1.25,elev,way.y*dx*.85))
+		rows[j] = after
+	return rows
+
+static func faces(rows: Array) -> Array:
+	var tris := []
+	for i in ROUND:
+		var k := (i+1)%ROUND
+		tris.append([rows[0][0],rows[1][i],rows[1][k],false])
+	for j in range(1,RINGS):
+		for i in ROUND:
+			var k := (i+1)%ROUND
+			var a: Vector3 = rows[j][i]
+			var b: Vector3 = rows[j+1][i]
+			var c: Vector3 = rows[j+1][k]
+			var d: Vector3 = rows[j][k]
+			tris.append([a,b,c,false])
+			tris.append([a,c,d,false])
+	# Original waterline continues unchanged down to -3m. Bottom closure
+	# stays entirely below water, only to make the mesh watertight.
+	for i in ROUND:
+		tris.append([Vector3(0,-3.0,0),rows[RINGS][(i+1)%ROUND],rows[RINGS][i],true])
+	return tris
+
+static func _normal(a:Vector3,b:Vector3,c:Vector3)->Vector3:
+	return (c-a).cross(b-a).normalized() # Godot clockwise exterior
+
+static func terrain_mesh(rows:Array, height:float, seed_value:int)->ArrayMesh:
+	var n := _noise(seed_value+551)
+	var tris := faces(rows)
+	var sums := {}
+	for f in tris:
+		var normal := _normal(f[0],f[1],f[2])
+		for p:Vector3 in [f[0],f[1],f[2]]:
+			sums[p] = sums.get(p,Vector3.ZERO)+normal
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for f in tris:
+		var normal := _normal(f[0],f[1],f[2])
+		for p:Vector3 in [f[0],f[1],f[2]]:
+			var smooth_normal:Vector3 = sums[p].normalized()
+			var green := smoothstep(.55,.86,smooth_normal.y + .17*n.get_noise_2d(p.x*.1,p.z*.1))*smoothstep(7.0,height*.5,p.y)
+			# On sheer rock retain actual individual facets. On the crown keep
+			# the original soft slope, no noisy flat-shaded terrain.
+			var shade_normal := normal.lerp(smooth_normal,green*.92).normalized()
+			if f[3] or shade_normal.dot(normal)<.15: shade_normal=normal
+			st.set_normal(shade_normal)
+			st.set_color(Color(green,.5+.5*n.get_noise_3d(p.x*.12,p.y*.10,p.z*.12),1,1))
+			st.add_vertex(p)
+	return st.commit()
+
+static func _inside_tri(p:Vector2,a:Vector3,b:Vector3,c:Vector3)->Variant:
+	var x:=Vector2(a.x,a.z)
+	var u:=Vector2(b.x,b.z)-x
+	var v:=Vector2(c.x,c.z)-x
+	var d:=p-x
+	var den:=u.cross(v)
+	if absf(den)<1e-8:return null
+	var m:=d.cross(v)/den
+	var k:=u.cross(d)/den
+	if m < -.0001 or k < -.0001 or m+k > 1.0001:return null
+	return a+(b-a)*m+(c-a)*k
+
+static func support(rows:Array,xz:Vector2)->Variant:
+	# Test sampled actual triangles. Candidate selection is offline/on load,
+	# and ring/sector range bounds make ray search small.
+	var a := fposmod(atan2(xz.y/.85,xz.x/1.25),TAU)
+	var i0:=floori(a/TAU*ROUND)%ROUND
+	for j in RINGS:
+		for di in [-1,0,1]:
+			var i:=posmod(i0+di,ROUND)
+			var k:=(i+1)%ROUND
+			var p:Variant
+			if j==0:
+				p=_inside_tri(xz,rows[0][0],rows[1][i],rows[1][k])
+			else:
+				p=_inside_tri(xz,rows[j][i],rows[j+1][i],rows[j+1][k])
+				if p==null:p=_inside_tri(xz,rows[j][i],rows[j+1][k],rows[j][k])
+			if p!=null:return p
+	return null
+
+static func tree_poses(rows:Array, seed_value:int)->Array:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=seed_value+39101
+	var n:=_noise(seed_value+331)
+	var out: Array=[]
+	for attempt in 320:
+		if out.size()>=46: break
+		var j:=rng.randi_range(9,28)
+		var i:=rng.randi_range(0,ROUND-1)
+		var k:=(i+1)%ROUND
+		var a:Vector3=rows[j][i]
+		var b:Vector3=rows[j+1][i]
+		var c:Vector3=rows[j+1][k]
+		var p:=a*.25+b*.32+c*.43
+		if _normal(a,b,c).y<.66 or p.y<11.0:continue
+		if n.get_noise_2d(p.x*.055,p.z*.055)<-.17:continue
+		var clear:=true
+		for entry in out:
+			if (entry[0] as Vector3).distance_to(p)<4.7:clear=false;break
+		if not clear:continue
+		var h:=rng.randf_range(3.1,8.5)
+		# Wind-pruned coastal scan proxies rather than species verification.
+		var yaw:=rng.randf()*TAU
+		out.append([p,"pine_a" if rng.randi()%3==0 else "pine_b",h,yaw])
+	return out
+
+static func _rock(st:SurfaceTool,p:Vector3,r:float,h:float,yaw:float,rng:RandomNumberGenerator)->void:
+	var count:=8
+	var rings: Array=[]
+	var widths: Array=[]
+	for i in count: widths.append(rng.randf_range(.76,1.20))
+	for j in 3:
+		var ring:=PackedVector3Array()
+		for i in count:
+			var a:=yaw+i*TAU/count
+			var d:float=r*widths[i]*[.82,1.0,.59][j]
+			ring.append(p+Vector3(cos(a)*d,[-.50,.02,.65][j]*h+ rng.randf_range(-.08,.08)*h,sin(a)*d*.73))
+		rings.append(ring)
+	for j in 2:
+		for i in count:
+			var k:=(i+1)%count
+			# Rings go from bottom to top, so orientation reverses land down-slope.
+			_rock_face(st,rings[j][i],rings[j+1][k],rings[j+1][i])
+			_rock_face(st,rings[j][i],rings[j][k],rings[j+1][k])
+	for i in count:
+		var k:=(i+1)%count
+		_rock_face(st,p+Vector3(0,h*.66,0),rings[2][i],rings[2][k])
+		_rock_face(st,p-Vector3(0,h*.52,0),rings[0][k],rings[0][i])
+
+static func _rock_face(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3)->void:
+	var n:=_normal(a,b,c)
+	for p in [a,b,c]:
+		st.set_normal(n)
+		st.set_color(Color(0,.45,1,1))
+		st.add_vertex(p)
+
+static func talus(rows:Array,seed_value:int)->Dictionary:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=seed_value+39137
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var stones:=0
+	for attempt in 240:
+		if stones>=60:break
+		var j:=rng.randi_range(33,41)
+		var i:=rng.randi_range(0,ROUND-1)
+		var k:=(i+1)%ROUND
+		var a:Vector3=rows[j][i]
+		var b:Vector3=rows[j+1][i]
+		var c:Vector3=rows[j+1][k]
+		var p:=a*.30+b*.34+c*.36
+		var up:=_normal(a,b,c).y
+		if p.y<3.6 or up<.33 or up>.88:continue
+		var radius:=rng.randf_range(.9,2.7)
+		var h:=rng.randf_range(.85,2.6)
+		# Embed into the parent slope. Never add a new submerged silhouette.
+		_rock(st,p-Vector3(0,h*.32,0),radius,h,rng.randf()*TAU,rng)
+		stones+=1
+	if stones==0:return {"mesh":null,"stones":0}
+	return {"mesh":st.commit(),"stones":stones}
+
+static func material()->ShaderMaterial:
+	var mat:=ShaderMaterial.new()
+	mat.shader=preload("res://maps/photoreal/JejuOffshoreIslands.gdshader")
+	for p in ["rock","soil"]:
+		var scan: String="seaside_rock" if p=="rock" else "forest_leaves_03"
+		for pair in [["albedo","diff"],["normal","nor"],["arm","arm"]]:
+			mat.set_shader_parameter(p+"_"+pair[0],load("res://assets/photoreal/"+scan+"_"+pair[1]+".webp"))
+	return mat
+
+static func _draw(parent:Node3D,mesh:Mesh,mat:Material,label:String)->MeshInstance3D:
+	var instance:=MeshInstance3D.new()
+	instance.name=label
+	instance.mesh=mesh
+	instance.material_override=mat
+	instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
+	return instance
+
+static func triangles(mesh:Mesh)->int:
+	var count:=0
+	for i in mesh.get_surface_count():
+		var a:=mesh.surface_get_arrays(i)
+		count+= (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX]!=null else a[Mesh.ARRAY_VERTEX].size())/3
+	return count
+
+static func add(world:Node3D, at:Vector3, radius:float, height:float, seed_value:int)->Node3D:
+	var group:=Node3D.new()
+	group.name="JejuOffshoreIsland_%d"%seed_value
+	group.position=at
+	world.add_child(group)
+	var rows:=land_rows(radius,height,seed_value)
+	var mat:=material()
+	var land:=terrain_mesh(rows,height,seed_value)
+	_draw(group,land,mat,"FracturedRockCrown")
+	var slide:=talus(rows,seed_value)
+	if slide.mesh!=null:_draw(group,slide.mesh,mat,"DetachedTalus")
+	var batches:Dictionary={}
+	var budget:=0
+	var poses:=tree_poses(rows,seed_value)
+	var actual: Array=[]
+	for entry:Array in poses:
+		var id:String=entry[1]
+		if not batches.has(id):
+			var lod:Array=TREES.meshes(world,id)
+			var m:Mesh=lod[3]
+			batches[id]={"mesh":m,"poses":[],"tris":triangles(m)}
+		var batch:Dictionary=batches[id]
+		if budget+batch.tris>MAX_TREE_TRIANGLES:continue
+		var p:Vector3=entry[0]
+		var metric:=float(entry[2])/TREES.height(id)
+		var basis:=Basis(Vector3.UP,float(entry[3])).scaled(Vector3(metric*1.14,metric,metric*1.03))
+		var transform:=Transform3D(basis,p-Vector3(0,.20,0))
+		batch.poses.append(transform)
+		actual.append([p,id,transform])
+		budget+=batch.tris
+	for id in batches:
+		var batch:Dictionary=batches[id]
+		if batch.poses.is_empty():continue
+		var mm:=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=batch.mesh
+		mm.instance_count=batch.poses.size()
+		for i in mm.instance_count:mm.set_instance_transform(i,batch.poses[i])
+		var instance:=MultiMeshInstance3D.new()
+		instance.name="CrownScan_"+id
+		instance.multimesh=mm
+		instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		group.add_child(instance)
+		instance.set_meta("island_tree_poses",batch.poses)
+	group.set_meta("island_root_points",actual)
+	group.set_meta("island_tree_triangles",budget)
+	group.set_meta("island_talus_stones",slide.stones)
+	return group
