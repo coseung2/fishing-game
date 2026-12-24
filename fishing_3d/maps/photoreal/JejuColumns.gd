@@ -9,7 +9,7 @@ extends RefCounted
 ## Every kept cell is a prism with a dished top, chipped corners, a bevel
 ## under the rim and drums that shift sideways at horizontal joints.
 
-const FRACTURE_GAPS := [.16, .03, .12, .10, .11, .04, .14, .18, .05]
+const FRACTURE_GAPS := [.018, .012, .016, .014, .015, .012, .018, .020, .012]
 const FRACTURES := [
 	[Vector2(-8.5, -4.4), Vector2(8.0, -3.0)],
 	[Vector2(-7.0, -6.9), Vector2(6.5, -4.5)],
@@ -29,7 +29,7 @@ const HOLES := [
 ]
 
 
-static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed_value: int, tight: Callable = Callable()) -> Array:
+static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed_value: int, tight: Callable = Callable(), audit: Array = []) -> Array:
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colours := PackedColorArray()
@@ -77,10 +77,10 @@ static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed
 			var is_tight := tight.is_valid() and bool(tight.call(p.x, p.y))
 			tights.append(is_tight)
 			glues.append(false)
-			var m := .005 + .007 * _chance(gi, gj, 11, seed_value)
-			if _chance(gi, gj, 12, seed_value) > .85:
-				m += .003 + .008 * _chance(gi, gj, 13, seed_value)
-			margins.append(.0012 if is_tight else m)
+			var m := .0022 + .0038 * _chance(gi, gj, 11, seed_value)
+			if _chance(gi, gj, 12, seed_value) > .90:
+				m += .001 + .002 * _chance(gi, gj, 13, seed_value)
+			margins.append(.001 if is_tight else m)
 			var bkey := Vector2i(bx, by)
 			if not buckets.has(bkey): buckets[bkey] = []
 			buckets[bkey].append(sid)
@@ -107,14 +107,48 @@ static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed
 			var ok := false
 			for oid in sites.size():
 				if oid == idx or not alive[oid]: continue
+				if absf(sites[idx].x - sites[oid].x) > 2.2 or absf(sites[idx].y - sites[oid].y) > 2.2: continue
 				if sites[idx].distance_to(sites[oid]) < .78 * (sizes[idx] + sizes[oid]):
 					ok = true; break
 			if not ok: alive[idx] = false
+	# Every head's top height, then the neighbour rule: a head more than .5 m
+	# over its six nearest neighbours is brought down to their highest +.35 m.
+	var highs: Array = []
+	highs.resize(sites.size())
+	for idx in sites.size():
+		if not alive[idx]: continue
+		var at1: Vector2 = sites[idx]
+		var base1: float = top.call(at1.x, at1.y)
+		var step1 := _step_at(at1, seed_value) if not tights[idx] else .04
+		highs[idx] = base1 + step1
+	for _pass in 2:
+		for idx in sites.size():
+			if not alive[idx]: continue
+			var near_d: Array = []
+			var near_h: Array = []
+			for oid in sites.size():
+				if oid == idx or not alive[oid]: continue
+				var dd: float = sites[idx].distance_to(sites[oid])
+				if dd > 4.2: continue
+				if near_d.size() < 6:
+					near_d.append(dd)
+					near_h.append(float(highs[oid]))
+				else:
+					var far_k := 0
+					for q in 6:
+						if near_d[q] > near_d[far_k]: far_k = q
+					if dd < near_d[far_k]:
+						near_d[far_k] = dd
+						near_h[far_k] = float(highs[oid])
+			if near_h.is_empty(): continue
+			var maxn := -INF
+			for hh in near_h: maxn = maxf(maxn, float(hh))
+			if float(highs[idx]) > maxn + .5:
+				highs[idx] = maxn + .35
 	# Emit the Voronoi cell of every kept site inside this tile.
 	for idx in sites.size():
 		if not alive[idx]: continue
 		var at: Vector2 = sites[idx]
-		var base_high: float = top.call(at.x, at.y)
 		var bx := floori(at.x / bucket)
 		var by := floori(at.y / bucket)
 		var poly := PackedVector2Array()
@@ -130,12 +164,11 @@ static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed
 					if dist > 2.55 or dist < 1e-5: continue
 					var way := to / dist
 					var gap: float
-					if glues[idx] and glues[oid]: gap = -.022
-					elif tights[idx] and tights[oid]: gap = .0024
+					if tights[idx] and tights[oid]: gap = .0012
 					else:
 						var hi := maxi(idx, oid)
 						var lo2 := mini(idx, oid)
-						gap = minf(margins[idx] + margins[oid] + .008 * _chance(lo2, hi, 45, seed_value), .062)
+						gap = minf(margins[idx] + margins[oid] + .0015 * _chance(lo2, hi, 45, seed_value), .020)
 					poly = _cut(poly, way, dist * .5 - gap * .5)
 		if poly.size() < 3: continue
 		# Head outlines: 4 sides 12%, 5 sides 34%, 6 sides 38%, 7 sides 16%,
@@ -148,12 +181,12 @@ static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed
 		poly = _conform(poly, want, idx * 131 + seed_value, seed_value)
 		var own := .05 + .45 * _chance(idx, 0, 3, seed_value)
 		var glued := false
-		var step_h := _step_at(at, seed_value) if not tights[idx] else .04
-		var high := base_high + step_h + (.003 * _chance(idx, 0, 44, seed_value) if glued else 0.0)
-		var tilt := _tilt_at(at, seed_value) + Vector2(_chance(idx, 0, 4, seed_value) - .5, _chance(idx, 0, 5, seed_value) - .5) * .008
-		if tilt.length() > .044: tilt = tilt.normalized() * .044
+		var high: float = float(highs[idx])
+		var tilt := _tilt_at(at, seed_value) + Vector2(_chance(idx, 0, 4, seed_value) - .5, _chance(idx, 0, 5, seed_value) - .5) * .004
+		if tilt.length() > .050: tilt = tilt.normalized() * .050
 		var down: float = minf(foot.call(at.x, at.y), high - .3)
-		var worn := 1.0 if glued else .34 + .66 * _chance(idx, 0, 10, seed_value)
+		audit.append([at, down, high])
+		var worn := .34 + .66 * _chance(idx, 0, 10, seed_value)
 		var serial := idx * 97 + seed_value
 		# A fracture line splits every column it crosses into two halves with a
 		# narrow open joint, so the break runs through several heads at once.
@@ -180,13 +213,13 @@ static func _size_at(p: Vector2, seed_value: int) -> float:
 	var s := float(seed_value % 17) * .37
 	var f := .62 * sin(p.x * .265 + s * .7) + .38 * sin(p.y * .33 - s * .41) + .24 * sin(p.x * .71 - p.y * .53 + s * .13)
 	# 25 cm to 1.1 m: the smallest heads gather in patches of their own.
-	if f < -.45: return .25
-	if f < -.32: return .33
-	if f < -.20: return .40
-	if f < .15: return .52
+	if f < -.50: return .25
+	if f < -.35: return .35
+	if f < -.18: return .45
+	if f < .05: return .60
 	if f < .55: return .72
-	if f < .85: return .92
-	return 1.08
+	if f < .88: return .82
+	return .90
 
 
 static func _glue_at(p: Vector2, seed_value: int) -> bool:
@@ -198,34 +231,32 @@ static func _glue_at(p: Vector2, seed_value: int) -> bool:
 ## Cluster step height in bands 0, 20, 36 or 50 cm, at a spacing small enough
 ## for several different levels to show in one camera view.
 static func _step_at(p: Vector2, seed_value: int) -> float:
-	# Three broad step bands stepping down toward the water (z decreasing),
-	# 16-18 cm each; the bands wander sideways so they do not read as rules.
+	# Flat plates of 4-12 neighbouring heads at one height; the plate outline
+	# wanders and neighbouring plates sit 10-26 cm apart, so most pairs join in
+	# one continuous surface and only plate edges break step.
 	var s := float(seed_value % 11) * .37
-	var d := p.y + 2.4 * sin(p.x * .12 + s) + 1.2 * sin(p.x * .30 + 1.6) + .5 * sin(p.y * .11 + 2.0)
-	var h := 0.0
-	if d > 8.2: h = .52
-	elif d > 4.1: h = .34
-	elif d > 0.0: h = .16
-	h += .028 * (_chance(floori(p.x / 1.9), floori(p.y / 1.9), 47, seed_value) - .5)
-	# Walking in, the stance and the fishing shelf: no head stands more than
-	# .40 m above its neighbours, so no raised column blocks a view.
-	var hugging := p.distance_to(Vector2(0.0, -3.4)) < 4.2
-	var walk := p.y > -9.0 and p.y < 16.5 and p.x > -26.0 and p.x < 26.0
-	if hugging or walk: h *= .73
-	return maxf(h, 0.0)
+	var wx := p.x + .32 * sin(p.y * .57 + s) + .14 * sin(p.y * 1.31 + 1.7)
+	var wy := p.y + .32 * sin(p.x * .52 + 2.1 + s) + .14 * sin(p.x * 1.21 + .6)
+	var cell := 2.35
+	var gx := floori(wx / cell)
+	var gy := floori(wy / cell)
+	var even := ((gx + gy) & 1) == 0
+	var base := .035 * _chance(gx, gy, 72, seed_value) if even else .14 + .10 * _chance(gx, gy, 71, seed_value)
+	# Tiny per-head unevenness (0-2.4 cm), so a plate still reads as stone.
+	base += .024 * (_chance(roundi(p.x * 4.0), roundi(p.y * 4.0), 47, seed_value) - .5)
+	return maxf(base, 0.0)
 
 
 ## Cluster tilt (radians, about 1-2.5 degrees), shared across a group.
 static func _tilt_at(p: Vector2, seed_value: int) -> Vector2:
-	# Groups of 3-6 neighbouring heads tilt together 2-7 degrees in their own
-	# direction, so tops are never all level and no two groups match.
-	var cell := 1.12
+	# A whole plate leans 1.5-2.8 degrees in one direction, so its heads share
+	# a nearly flat top; plate boundaries change direction and step.
+	var cell := 2.35
 	var gi := floori(p.x / cell)
 	var gj := floori(p.y / cell)
 	var a := _chance(gi, gj, 61, seed_value) * TAU
-	var mag := lerpf(.052, .105, _chance(gi, gj, 62, seed_value))
-	# A slight per-head wobble keeps one group from reading as a single slab.
-	var wob := Vector2(_chance(gi, gj, 63, seed_value) - .5, _chance(gi, gj, 64, seed_value) - .5) * .008
+	var mag := lerpf(.026, .049, _chance(gi, gj, 62, seed_value))
+	var wob := Vector2(_chance(gi, gj, 63, seed_value) - .5, _chance(gi, gj, 64, seed_value) - .5) * .003
 	return Vector2(cos(a), sin(a)) * mag + wob
 
 
@@ -235,15 +266,23 @@ static func _tilt_at(p: Vector2, seed_value: int) -> Vector2:
 ## outward kink, then pull alternate vertices in/out so no edge set repeats.
 static func _conform(poly_in: PackedVector2Array, want: int, serial: int, seed_value: int) -> PackedVector2Array:
 	var p := PackedVector2Array(poly_in)
+	# Only clip corners the joint can absorb (< 5 mm cut) so every seam stays
+	# under 2 cm, then split a long side by a tiny inward kink for irregular
+	# outlines. No radial shrinking: heads stay in their own cells.
 	while p.size() > want and p.size() > 4:
-		var best := 0
+		var best := -1
 		var bestv := INF
 		for k in p.size():
 			var a := p[(k - 1 + p.size()) % p.size()]
 			var b := p[k]
 			var c := p[(k + 1) % p.size()]
+			var chord := a.distance_to(c)
+			if chord < 1e-4: continue
+			var depth := absf((b - a).cross(c - a)) / chord
+			if depth > .005: continue
 			var e := minf(a.distance_to(b), b.distance_to(c))
 			if e < bestv: bestv = e; best = k
+		if best < 0: break
 		p.remove_at(best)
 	while p.size() < want and p.size() < 8:
 		var cen := Vector2.ZERO
@@ -260,17 +299,8 @@ static func _conform(poly_in: PackedVector2Array, want: int, serial: int, seed_v
 		var out := m - cen
 		if out.length() < 1e-4: out = Vector2.RIGHT
 		out = out.normalized()
-		var kink := clampf(bl * .08, .007, .020) * (.6 + .8 * _chance(serial, bi, 66, seed_value))
+		var kink := clampf(bl * .06, .002, .005) * (.6 + .8 * _chance(serial, bi, 66, seed_value))
 		p.insert(bi + 1, m - out * kink)
-	if p.size() >= 4:
-		var cen2 := Vector2.ZERO
-		for q in p: cen2 += q
-		cen2 /= p.size()
-		for k in p.size():
-			var dir := p[k] - cen2
-			if dir.length() > 1e-4:
-				var f := .88 + .11 * _chance(serial, k * 7, 67, seed_value)
-				p[k] = cen2 + dir * f
 	return p
 
 static func _near_hole(p: Vector2) -> bool:
@@ -354,7 +384,7 @@ static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colo
 	if broken:
 		var sa := _chance(serial, 0, 36, seed_value) * TAU
 		slant = Vector2(cos(sa), sin(sa)) * lerpf(.12, .26, _chance(serial, 0, 37, seed_value))
-	var dish := .016 if glued else lerpf(.028, .052, worn) + (.007 if puddle else 0.0)
+	var dish := lerpf(.006, .016, worn)
 	var rin := (.48 if puddle else .60) + .07 * _chance(serial, 0, 22, seed_value)
 	var centre_y := high - dish
 	var first := points.size()
@@ -377,16 +407,16 @@ static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colo
 		var p := poly[k]
 		var chip := _chance(serial * 7 + k, 0, 6, seed_value)
 		var cut := 0.0
-		if not glued and chip > .34: cut = .05 + .28 * pow(_chance(serial * 5 + k, 0, 8, seed_value), 1.3)
-		var shrink := (1.0 if glued else 1.0 - cut - .02 * (1.0 - worn))
-		var drop := (.0025 + .0015 * _chance(serial * 3 + k, 0, 9, seed_value)) if glued else (.006 + .018 * worn + .003 * _chance(serial * 3 + k, 0, 9, seed_value))
-		if not glued and chip > .80: drop += .012 + .014 * _chance(serial + k * 11, 0, 10, seed_value)
-		drop = minf(drop, .042)
+		if chip > .46: cut = .002 + .005 * _chance(serial * 5 + k, 0, 8, seed_value)
+		var shrink := 1.0 - cut - .002 * (1.0 - worn)
+		var drop := .003 + .007 * worn + .002 * _chance(serial * 3 + k, 0, 9, seed_value)
+		if chip > .80: drop += .003 + .004 * _chance(serial + k * 11, 0, 10, seed_value)
+		drop = minf(drop, .014)
 		var q := p * shrink
 		var ry := high + q.dot(tilt + slant) - drop
 		rim_q.append(q)
 		rim_y.append(ry)
-		shoulder_y.append(ry - ((.007 + .006 * _chance(serial + k * 13, 0, 12, seed_value)) if glued else (.018 + .028 * _chance(serial + k * 13, 0, 12, seed_value))))
+		shoulder_y.append(ry - (.006 + .009 * _chance(serial + k * 13, 0, 12, seed_value)))
 		points.append(Vector3(at.x + q.x, ry, at.y + q.y))
 		normals.append(Vector3(q.normalized().x * .55 - tilt.x * .5, .85, q.normalized().y * .55 - tilt.y * .5).normalized())
 		colours.append(shade)

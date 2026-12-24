@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Jeju rocks: 18 checks, 0 failures
+## CI: Jeju rocks: 20 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/JejuRocksTrial.gd
 ## The basalt point drops into deep water in front of the ledge, so a float
@@ -40,6 +40,16 @@ func run() -> void:
 	# The spawn is on the ledge at the tip, by the water.
 	check(absf(map.height(at.x, at.z) - map.LEDGE_TOP) < .05, 'spawn on the flat ledge')
 	check(map.shore(at.x, at.z) > 0.0 and map.shore(at.x, at.z) <= 6.0, 'ledge at the water')
+	# Every column footing goes at least .3 m below the floor under its site:
+	# a head whose bottom sits above the ground reads as a floating block.
+	var bottoms: Array = map.column_footings()
+	check(not bottoms.is_empty(), 'column footings were generated')
+	var floating := 0
+	for c in bottoms:
+		var p: Vector2 = c[0]
+		var down: float = c[1]
+		if down >= map.height(p.x, p.y) - .30: floating += 1
+	check(floating == 0, 'column bottoms below their floor (%d floating of %d)' % [floating, bottoms.size()])
 	map.queue_free()
 	await process_frame
 	print('Jeju rocks: %d checks, %d failures' % [checks, failures])

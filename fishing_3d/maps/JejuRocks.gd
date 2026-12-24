@@ -263,6 +263,22 @@ func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 func heard(period:String,weather_id:String)->PackedStringArray:
 	return living.heard(period,weather_id) if living!=null else PackedStringArray()
 
+
+## Every column reaches at least .32 m below the floor under it, so no head
+## floats on a ledge or above the water; the audit keeps what was generated.
+func _column_foot(x:float,z:float)->float:
+	return minf(float(height(x,z)),drawn_height(x,z))-.32
+
+func column_footings()->Array:
+	if not _column_bottoms.is_empty(): return _column_bottoms
+	var audit:Array=[]
+	var tight:=func(x:float,z:float)->bool: return coast(x,z)<.35
+	for k in range(-1,6):
+		var area:=Rect2(-62.5+k*25.0,-24.0,25.0,58.0)
+		JejuColumns.shape(area,.56,_column_top,Callable(self,'_column_foot'),64+k,tight,audit)
+	_column_bottoms=audit
+	return audit
+
 # Dry basalt gives back near a tenth of the light; darker, and its shade was a hole.
 func _columns()->void:
 	var rock:=_lava_mat(Color('363739'),.55,1.0,.04,'dark_rock',.55)
@@ -270,17 +286,13 @@ func _columns()->void:
 	rock.set_shader_parameter('barnacles',1.0)
 	rock.set_shader_parameter('drums',1.0)
 	rock.set_shader_parameter('rust',.95)
-	var foot:=func(x:float,z:float)->float:
-		var h:=float(height(x,z))
-		# Seaward columns reach below the swell. On land the sides follow the
-		# drawn ground (not height(), which can sit above it on a slope), so
-		# every head stays planted in the floor instead of floating over it.
-		if h<0.0 or coast(x,z)<0.0: return .04
-		return maxf(drawn_height(x,z)-.65,.04)
+	var foot:=Callable(self,'_column_foot')
 	var tight:=func(x:float,z:float)->bool: return coast(x,z)<.35
+	var audit:Array=[]
 	for k in range(-1,6):
 		var area:=Rect2(-62.5+k*25.0,-24.0,25.0,58.0)
-		Columns.put(self,keep('columns_%d'%k,func()->Array: return JejuColumns.shape(area,.56,_column_top,foot,64+k,tight)),rock)
+		Columns.put(self,keep('columns_%d'%k,func()->Array: return JejuColumns.shape(area,.56,_column_top,foot,64+k,tight,audit)),rock)
+	_column_bottoms=audit
 	for x in range(-124,125):
 		for z in range(-48,30):
 			if coast(x*.5,z*.5)<0.0 and _column_top(x*.5,z*.5)>.02: _dry[Vector2i(x,z)]=true
@@ -315,6 +327,7 @@ func _columns()->void:
 ## Rocks standing in the sea along the coast: x, radius, z.
 var _sea_rocks:=PackedVector3Array()
 var _shapes:=[]
+var _column_bottoms:Array=[]
 ## Photoreal tier: baked basalt boulder and wall-stone meshes with PBR maps.
 var _basalt:={}
 
@@ -332,6 +345,15 @@ func kit_clear(x:float,z:float,margin:float)->bool:
 		if absf(z-_wall_z(wall,x))<.45+margin*.4: return false
 	return true
 func paved(x:float,z:float)->bool: return _turf(x,z)<.55
+func _field_sight(x:float,z:float)->bool:
+	# Field camera eye (-14, 31), yaw 20: clear a corridor so no trunk or crown
+	# stands in front of the lens.
+	var dx:=x+14.0
+	var dz:=z-31.0
+	var t:=dx*-.342+dz*-.940
+	if t<1.0 or t>16.0: return false
+	return absf(dx*.940-dz*.342)<3.4
+
 func keeps_view(_x:float,_z:float,_d:float)->bool: return true
 func near_stance(_x:float,_z:float)->bool: return true
 func toward_water(_x:float,_z:float)->Vector3: return Vector3(0,0,-1)
@@ -507,6 +529,13 @@ func _green()->void:
 		var x:=local.randf_range(-92.0,92.0)
 		var z:=local.randf_range(14.0,92.0)
 		var pick:=local.randf()
+		# The tree that would block the field view is moved sideways, not cut.
+		if _field_sight(x,z):
+			var t:=(x+14.0)*-.342+(z-31.0)*-.940
+			var u:=(x+14.0)*.940-(z-31.0)*.342
+			var side:=1.0 if u>=0.0 else -1.0
+			x=-14.0+(-.342)*t+side*.940*8.6
+			z=31.0+(-.940)*t+side*(-.342)*8.6
 		var stand:=noise.get_noise_2d(x*.8+40.0,z*1.5)
 		if stand<lerpf(.20,-.05,smoothstep(40.0,70.0,z)) or not kit_clear(x,z,2.5): continue
 		var kind:='pine_a' if pick<.40 else ('pine_b' if pick<.72 else ('broad_a' if pick<.9 else 'broad_b'))
@@ -604,7 +633,9 @@ func build():
 	coast_rocks()
 	surf()
 	stone_walls()
-	if scanned: _green()
+	if scanned:
+		_green()
+		fields()
 	else: fields()
 	if scanned:
 		# Tree mirrors and foliage must not throw detached green pieces over the
@@ -639,7 +670,7 @@ func build():
 		sea.set_shader_parameter('surf_map',ImageTexture.create_from_image(Image.create_from_data(SURF_W,SURF_D,false,Image.FORMAT_R8,keep('surf',_surf_map))))
 		sea.set_shader_parameter('surf_at',Vector4(SURF_X*.5-.25,SURF_Z*.5-.25,SURF_W*.5,SURF_D*.5))
 		# Keep the foam lace to the rock contact (0.2-1 m), not arcs far out.
-		sea.set_shader_parameter('surf_far',6.0)
+		sea.set_shader_parameter('surf_far',2.5)
 	# Islands out to sea; behind, Hallasan's long slope and its cones (oreum).
 	var far1:='3f5a52'; var far2:='52675f'; var hala:='5a6b5b'
 	var cone1:='4f6440'; var cone2:='4b5f3e'; var cone3:='56683f'
@@ -821,7 +852,7 @@ func _surf_map()->PackedByteArray:
 				var a:=i+dx
 				var b:=j+dz
 				if a<0 or b<0 or a>=SURF_W or b>=SURF_D: continue
-				var far:=mini(255,int(sqrt(dx*dx+dz*dz)/FAR*255.0))
+				var far:=mini(255,int(sqrt(dx*dx+dz*dz)/FAR*255.0*2.4))
 				if far<out[b*SURF_W+a]: out[b*SURF_W+a]=far
 	return out
 
@@ -950,11 +981,13 @@ func _fields_scanned():
 				if not _field_root(x,z,1.45): continue
 				var y:=drawn_height(x,z)
 				if k==0 and lee<2.8:
-					var scale:=local.randf_range(.48,.70)
+					var scale:=local.randf_range(.48,1.25) if local.randf()<.30 else local.randf_range(.48,.72)
 					var b:=Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(scale,scale*.96,scale))
 					silver.append(Transform3D(b,Vector3(x,y-.05,z)))
 				else:
-					var b:=Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3.ONE*local.randf_range(.56,.92))
+					var roll:=local.randf()
+					var sc:=local.randf_range(.34,.50) if roll<.28 else (local.randf_range(.52,.82) if roll<.72 else local.randf_range(.88,1.26))
+					var b:=Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3.ONE*sc)
 					field_grass.append(Transform3D(b,Vector3(x,y-.045,z)))
 	# Tufts along the foot of every wall, both sides, breaking up the line
 	# where the buried basal course meets the turf.
@@ -1007,6 +1040,26 @@ func _fields_scanned():
 				tussocks.append(Transform3D(Basis(Vector3.UP,edge.randf()*TAU).scaled(Vector3.ONE*sc),Vector3(tx,y-.04,tz)))
 			else:
 				low_shrubs.append([Vector3(tx,y-.04,tz),edge.randf_range(.30,.66),edge.randf()*TAU])
+	# Clumps of tall silver grass (1-1.6 m) across the lawn, denser by the walls.
+	var tall:=RandomNumberGenerator.new()
+	tall.seed=64263
+	var clump_spots:=[Vector2(-19.6,26.5),Vector2(-13.5,26.9),Vector2(-8.2,27.0),Vector2(-22.0,25.8),Vector2(-16.2,25.6)]
+	for i in 115:
+		var gx:float
+		var gz:float
+		if i<clump_spots.size():
+			var at2:Vector2=clump_spots[i]
+			gx=at2.x; gz=at2.y
+		else:
+			gx=tall.randf_range(-66.0,66.0)
+			gz=tall.randf_range(18.0,70.0)
+		if not _field_root(gx,gz,1.2): continue
+		for k in tall.randi_range(3,6):
+			var tx:=gx+tall.randf_range(-.8,.8)
+			var tz:=gz+tall.randf_range(-.8,.8)
+			if not _field_root(tx,tz,1.0): continue
+			var sc:=tall.randf_range(.52,.86)
+			silver.append(Transform3D(Basis(Vector3.UP,tall.randf()*TAU).scaled(Vector3(sc,sc*.95,sc)),Vector3(tx,drawn_height(tx,tz)-.06,tz)))
 	wetland.batch_cover(self,'grass',field_grass,114.0)
 	wetland.batch_cover(self,'reeds_b',silver,96.0)
 	wetland.batch_cover(self,'tussock',tussocks,96.0)
@@ -1020,6 +1073,32 @@ func _fields_scanned():
 	for i in low_shrubs.size():
 		var e:Array=low_shrubs[i]
 		scenery(shrubs[i%shrubs.size()],e[0],float(e[1]),float(e[2]),84)
+	# A few weathered basalt boulders break the bare lawn.
+	if _basalt_ready():
+		var brng:=RandomNumberGenerator.new()
+		brng.seed=64264
+		var bposes:=[[],[],[],[],[],[]]
+		var placed:=0
+		var rock_spots:=[Vector2(-18.6,26.2),Vector2(-12.4,26.6),Vector2(-7.2,26.9),Vector2(-21.0,25.5),Vector2(-15.2,25.8),Vector2(-8.6,24.7)]
+		for i in 300:
+			if placed>=12: break
+			var bx:float
+			var bz:float
+			if i<rock_spots.size():
+				var rp:Vector2=rock_spots[i]
+				bx=rp.x; bz=rp.y
+			else:
+				bx=brng.randf_range(-64.0,64.0)
+				bz=brng.randf_range(20.0,68.0)
+			if not _field_root(bx,bz,1.0): continue
+			var bs:=brng.randf_range(.46,1.12)
+			if bz<32.0 and bs>.88: bs=.88
+			var k:=brng.randi()%6
+			var bb:=Basis(Vector3.UP,brng.randf()*TAU).scaled(Vector3(bs*1.25,bs*.82,bs))
+			bposes[k].append(Transform3D(bb,Vector3(bx,drawn_height(bx,bz)-bs*.15,bz)))
+			placed+=1
+		for k in 6:
+			if not bposes[k].is_empty(): batch(_basalt.meshes[k],bposes[k],_basalt.mats['boulder_%d'%k]).visibility_range_end=112.0
 	var trees:Array=[]
 	for i in 38:
 		var x:=local.randf_range(-75.0,75.0)

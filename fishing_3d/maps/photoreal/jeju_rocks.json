@@ -12,7 +12,7 @@
   },
   "rock": "seaside_rock",
   "air": {
-    "moon": [19, 27],
+    "moon": [34, 42],
     "halo_note": "sunny south-coast daylight; sky colours are linear for Forward+",
     "vfog": 0.0,
     "fill": 0.44,
@@ -77,7 +77,7 @@
     "sky_energy": 0.9,
     "bounce_share": 0.32,
     "bounce_energy": 12.0,
-    "night": 0.23,
+    "night": 3.1,
     "hdri_yaw": 277.8,
     "hdri_sun": [
       38.0,

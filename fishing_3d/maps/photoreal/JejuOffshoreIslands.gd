@@ -6,10 +6,12 @@ extends RefCounted
 const ROUND := 160
 const RINGS := 44
 const TREES := preload("res://maps/photoreal/ScanTrees.gd")
+# Three clearly different profiles: a broad low twin-hump, a narrow steep
+# spire, and a long low knolled ridge.
 const ISLANDS := [
-	[Vector3(-430,0,-560),82.0,74.0,11],
-	[Vector3(300,0,-820),74.0,66.0,23],
-	[Vector3(560,0,-470),66.0,58.0,37],
+	[Vector3(-430,0,-560),96.0,58.0,11],
+	[Vector3(300,0,-820),54.0,88.0,23],
+	[Vector3(560,0,-470),96.0,42.0,37],
 ]
 const MAX_TREE_TRIANGLES := 11600 # per island, all far mesh draws
 const MAX_TALUS_TRIANGLES := 4000
@@ -24,10 +26,31 @@ static func _noise(seed_value: int) -> FastNoiseLite:
 static func _s(j: int) -> float:
 	return pow(float(j) / RINGS, .62) * 1.06
 
+static func _aspect(seed_value: int) -> Vector2:
+	if seed_value == 11: return Vector2(1.50, .76)
+	if seed_value == 23: return Vector2(.94, 1.08)
+	return Vector2(1.64, .62)
+
+## Extra summit masses so the three islands do not share one cone silhouette.
+static func _peaks(q: Vector2, seed_value: int) -> float:
+	if seed_value == 11:
+		# Twin humps with a shallow saddle, broad and low.
+		return .32*exp(-pow((q.x+.30)/.30,2.0)-pow((q.y-.04)/.42,2.0)) \
+			+.26*exp(-pow((q.x-.34)/.28,2.0)-pow((q.y+.08)/.38,2.0))
+	if seed_value == 23:
+		# One off-centre steep spire with a low shoulder.
+		return .58*exp(-pow((q.x+.16)/.25,2.0)-pow((q.y-.03)/.29,2.0)) \
+			+.10*exp(-pow((q.x-.36)/.20,2.0)-pow((q.y+.16)/.24,2.0))
+	# A long ridge of three small knolls.
+	return .18*exp(-pow((q.x+.46)/.21,2.0)-pow((q.y-.06)/.28,2.0)) \
+		+.15*exp(-pow((q.x+.06)/.19,2.0)-pow((q.y+.10)/.26,2.0)) \
+		+.21*exp(-pow((q.x-.42)/.23,2.0)-pow((q.y-.02)/.27,2.0))
+
 static func baseline(radius: float, height: float, seed_value: int) -> Array:
 	# Same sampling and original footprint as Columns.island(sheer=1).
 	var n := _noise(seed_value)
 	var rows := []
+	var aspect := _aspect(seed_value)
 	for j in RINGS + 1:
 		var row := PackedVector3Array()
 		var s := _s(j)
@@ -35,11 +58,12 @@ static func baseline(radius: float, height: float, seed_value: int) -> Array:
 			var a := TAU * i / ROUND
 			var way := Vector2(cos(a), sin(a))
 			var reach := radius * (1.0 + .55 * n.get_noise_2dv(way * 1.1) + .16 * n.get_noise_2dv(way * 4.0))
-			var p := way * reach * s * Vector2(1.25, .85)
+			var p := way * reach * s * aspect
 			var crown := .46 + .50*cos(minf(s,1.0)*PI*.5) + .55*n.get_noise_2dv(p/radius*.9+Vector2(30,0)) + .1*n.get_noise_2dv(p/radius*6.0)
 			var cliff := 1.0-smoothstep(.70+.34*n.get_noise_2dv(way*2.6+Vector2(9,9)),1.0,s)
+			var peak := _peaks(p/radius,seed_value)*smoothstep(.05,.55,s)
 			var leaf := n.get_noise_2dv(p/radius*22.0)*height*.030*cliff
-			row.append(Vector3(p.x,height*crown*cliff+leaf-3.0*float(s>.99),p.y))
+			row.append(Vector3(p.x,height*clampf(crown+peak,0.0,1.45)*cliff+leaf-3.0*float(s>.99),p.y))
 		rows.append(row)
 	return rows
 
@@ -153,7 +177,7 @@ static func support(rows:Array,xz:Vector2)->Variant:
 	var a := fposmod(atan2(xz.y/.85,xz.x/1.25),TAU)
 	var i0:=floori(a/TAU*ROUND)%ROUND
 	for j in RINGS:
-		for di in [-3,-2,-1,0,1,2,3]:
+		for di in range(-14,15):
 			var i:=posmod(i0+di,ROUND)
 			var k:=(i+1)%ROUND
 			var p:Variant
