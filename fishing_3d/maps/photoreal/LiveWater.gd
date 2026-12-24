@@ -25,6 +25,7 @@ const SNAP := 16 # Cells it moves by.
 const PUSHES := 40 # Most places pressed in one step.
 const ROWS := 256 # Rows of the map of what stands in the water.
 const ROWS_A_FRAME := 6
+const WAKE := .20 # Pressed for every metre drawn.
 const QUIET := 9.0 # Seconds after the last push before it rests.
 
 const STEP_CODE := """#version 450
@@ -124,6 +125,7 @@ var _origin := Vector2i.ZERO # The square's first cell, in cells of the world.
 var _moved := Vector2i.ZERO
 var _placed := false
 var _late := 0.0
+var _drift := Vector2.ZERO # Of the whole square down the stream, in cells, under one.
 var _rest := 0.0
 var _strikes: Array = [] # [at, radius, strength, age, period]
 var _once: Array = [] # [at, radius, strength]: pressed for one step.
@@ -172,11 +174,21 @@ func strike(at: Vector3, force: float) -> void:
 	_rest = QUIET
 
 
-## Something is moving through the surface: metres a second, and how broad.
-func draw_through(at: Vector3, speed: float, broad: float) -> void:
-	if not ready_to_run or speed < .03: return
-	_look_at(Vector2(at.x, at.z), .5)
-	_once.append([Vector2(at.x, at.z), maxf(broad, .06), .0022 * minf(speed, 2.5) * clampf(broad / .12, .5, 2.0)])
+## Something was drawn through the surface from one place to another: water piles
+## up before it and falls in behind it, all along the way, so what goes faster
+## than its own rings trails them in a V. `share` is how much of it is in reach.
+func draw_through(from: Vector2, to: Vector2, broad: float, share := 1.0) -> void:
+	var far := from.distance_to(to)
+	if not ready_to_run or far < .0004: return
+	_look_at(to, .5)
+	var way := (to - from) / far
+	var wide := maxf(broad, .06)
+	var parts := clampi(ceili(far / .03), 1, 6)
+	var each := WAKE * far / parts * clampf(broad / .10, .6, 2.4) * share
+	for i in parts:
+		var at := from.lerp(to, (i + 1.0) / parts)
+		_once.append([at + way * wide * .7, wide, -each * .8])
+		_once.append([at - way * wide * .7, wide, each])
 	_rest = QUIET
 
 
@@ -193,7 +205,7 @@ func passing(key: StringName, at: Vector3, under: float, broad: float, dt: float
 	if went.length() > 1.5: return # Set down elsewhere, not drawn there.
 	var near := 1.0 - smoothstep(broad * .5, broad * .5 + .30, absf(under))
 	if near <= 0.0: return
-	draw_through(at, went.length() / dt * near, broad)
+	draw_through(Vector2(last[0].x, last[0].z), Vector2(at.x, at.z), broad, near)
 	var sinking := absf(under - float(last[1])) / dt
 	if sinking > .22: _strike_softly(key, at, minf(sinking * broad * .55, .35) * near)
 
@@ -245,6 +257,13 @@ func _process(delta: float) -> void:
 		material.set_shader_parameter("live_at", Vector4.ZERO)
 		return
 	_rest -= delta
+	# On a stream the rings go down with the water they are in.
+	var flow = material.get_shader_parameter("flow")
+	if flow is Vector2 and flow != Vector2.ZERO:
+		_drift += (flow as Vector2).limit_length(.6) * delta / CELL
+		var whole := Vector2i(_drift.floor())
+		_moved -= whole
+		_drift -= Vector2(whole)
 	_late = minf(_late + delta, STEP * 3.0)
 	var steps: Array[PackedFloat32Array] = []
 	while _late >= STEP:
@@ -257,7 +276,7 @@ func _process(delta: float) -> void:
 		RenderingServer.call_on_render_thread(_run.bind(steps, _moved, stood, ask))
 		_moved = Vector2i.ZERO
 	var fade := smoothstep(0.0, 1.5, _rest)
-	material.set_shader_parameter("live_at", Vector4(_origin.x * CELL, _origin.y * CELL, 1.0 / SIZE, fade))
+	material.set_shader_parameter("live_at", Vector4((_origin.x + _drift.x) * CELL, (_origin.y + _drift.y) * CELL, 1.0 / SIZE, fade))
 
 
 ## What presses the grid in this step: four numbers each.
@@ -278,7 +297,7 @@ func _press() -> PackedFloat32Array:
 
 func _add(out: PackedFloat32Array, at: Vector2, radius: float, strength: float) -> void:
 	if out.size() >= PUSHES * 4: return
-	var c := at / CELL - Vector2(_origin) - Vector2.ONE * .5
+	var c := at / CELL - Vector2(_origin) - _drift - Vector2.ONE * .5
 	out.append_array([c.x, c.y, radius / CELL, strength])
 
 

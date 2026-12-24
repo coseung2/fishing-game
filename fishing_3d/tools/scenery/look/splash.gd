@@ -51,12 +51,13 @@ func run() -> void:
 		for i in n:
 			var now := at
 			if part == "drawn":
-				now = at + side * (2.2 - 2.0 * i / FPS * .8)
+				now = at + side * (2.4 - i / FPS * 1.25)
 				now.y = w.swell_at(now.x, now.z)
-				if i % 9 == 0:
+				if i % 15 == 0:
 					w.splash_burst(now, .10, .15)
 					ring = Vector3(now.x, now.z, 0.0)
-				if w.has_method("drag_water"): w.drag_water(now, .8, .05)
+				# As Lake.gd tells of the float or lure each step.
+				if w.has_method("pass_water"): w.pass_water(&"rig", now, 0.0, .05, 1.0 / FPS)
 			ring.z += 1.0 / FPS
 			w.water.material_override.set_shader_parameter("ring", ring)
 			var from := Time.get_ticks_usec()

@@ -411,7 +411,8 @@ void fragment() {
 		// their own tilt up and down, and much less from side to side.
 		vec2 lean = (VIEW_MATRIX * vec4(-moved.r, 0.0, -moved.g, 0.0)).xy;
 		float along = dot(moved.rg, normalize(from_eye.xz + vec2(1e-5)));
-		uv_m += vec2(lean.x * 0.30, clamp(along * 0.95, -0.22, 0.22));
+		// (It gives way softly, so a steep flank does not tear the picture.)
+		uv_m += vec2(lean.x * 0.12 / (1.0 + abs(lean.x) * 2.0), along * 0.80 / (1.0 + abs(along) * 5.5));
 	}
 	vec3 refl = lin(texture(surface, clamp(uv_m, vec2(0.002), vec2(0.998))).rgb);
 	if (lake > 0.0) {

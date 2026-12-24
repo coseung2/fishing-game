@@ -1628,11 +1628,8 @@ func _live_water(m:ShaderMaterial):
 ## A ring on the water where something touched it and threw none up.
 func touch_water(at:Vector3,force:float)->void:
 	if _live!=null: _live.strike(at,force)
-## Something drawn through the surface: metres a second, and how broad it is.
-func drag_water(at:Vector3,speed:float,broad:=.1)->void:
-	if _live!=null: _live.draw_through(at,speed,broad)
-## The same for what moves of itself, told where it is each step: `under` is
-## its height over the water as it lies there (LiveWater.passing).
+## What moves at the surface, told where it is each step: `under` is its height
+## over the water as it lies there, `broad` how wide it is (LiveWater.passing).
 func pass_water(key:StringName,at:Vector3,under:float,broad:float,dt:float)->void:
 	if _live!=null: _live.passing(key,at,under,broad,dt)
 ## How much the rings lift the water at a point, for what floats on it.

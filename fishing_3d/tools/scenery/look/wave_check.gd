@@ -49,7 +49,7 @@ func run() -> void:
 		print("WAVE %.2f s: front %.2f m, highest %.4f m, towards the wall %.5f, away from it %.5f, behind it %.5f" % [i / 60.0, front, most, walled, free_side, behind])
 	for i in 240:
 		if i % 3 == 0: live.strike(Vector3(randf_range(-3, 2), 0, randf_range(-3, 3)), 1.6)
-		live.draw_through(Vector3(sin(i * .1), 0, 0), 2.5, .3)
+		live.draw_through(Vector2(sin(i * .1), 0), Vector2(sin(i * .1 + .1), 0), .3)
 		await process_frame
 	var rough := await _heights()
 	var top := 0.0

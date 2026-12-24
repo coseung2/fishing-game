@@ -30,7 +30,7 @@ void vertex() {
 	left_at = (1.0 - UV.y) * given;
 	float s = max(age - left_at, 0.0);
 	float late = left_at / feed;
-	float finger = 0.70 + 0.34 * round_it(a, 1.3, 3.0) + 0.40 * pow(round_it(a, 4.6, 11.0), 2.0) * (1.0 - 0.6 * late);
+	float finger = 0.42 + 0.62 * round_it(a, 1.1, 3.0) + 0.62 * pow(round_it(a, 5.4, 11.0), 2.0) * (1.0 - 0.6 * late);
 	float tilt = 1.0 + dot(way, lean);
 	float rise = up * finger * tilt * (1.0 - 0.62 * late);
 	float run = out_ * (0.85 + 0.3 * round_it(a, 2.1, 29.0)) * tilt * (1.0 - 0.25 * late);
@@ -51,7 +51,7 @@ void fragment() {
 	// Thinner the longer it has flown; it opens in holes that run together.
 	vec2 q = vec2(UV.x * 26.0, left_at * 46.0 + UV.y * 2.2);
 	float web = n(q + seed) * 0.55 + n(q * 2.3 - seed) * 0.30 + n(q * 5.1 + 7.0) * 0.15;
-	float torn = smoothstep(0.05, 0.30, flown * (1.0 + 0.8 * UV.y));
+	float torn = smoothstep(0.015, 0.22, flown * (1.0 + 0.9 * UV.y));
 	float whole = smoothstep(torn * 0.86 - 0.12, torn * 0.86 + 0.05, web);
 	float edge = whole * (1.0 - smoothstep(torn * 0.86 + 0.02, torn * 0.86 + 0.16, web)) * step(0.02, torn);
 	float rim = smoothstep(0.90, 0.99, UV.y);
@@ -62,7 +62,7 @@ void fragment() {
 	vec3 bevel = vec3(-g, 0.0) / max(length(g), 0.0001) * max(edge, rim);
 	NORMAL = normalize(face + bevel * 1.1 + TANGENT * (n(q * 1.7) - 0.5) * 0.9 + BINORMAL * (n(q * 1.7 + 19.0) - 0.5) * 0.7);
 	float graze = pow(1.0 - clamp(dot(face, VIEW), 0.0, 1.0), 2.0);
-	float body = 0.05 + 0.22 * rope + 0.40 * graze + 0.62 * max(edge * edge, rim);
+	float body = 0.04 + 0.20 * rope + 0.34 * graze + 0.40 * max(edge * edge, rim * 0.7);
 	ALBEDO = mix(vec3(0.46, 0.55, 0.56), vec3(0.90, 0.95, 0.97), clamp(max(edge, rim) + rope * 0.35, 0.0, 1.0));
 	BACKLIGHT = vec3(0.45, 0.50, 0.50);
 	ROUGHNESS = 0.08;

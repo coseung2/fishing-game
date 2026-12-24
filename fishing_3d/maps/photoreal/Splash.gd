@@ -93,8 +93,8 @@ func burst(at: Vector3, force := 1.0, share := 1.0, foam := true) -> void:
 	haze.initial_velocity_max = 1.3 * force
 	haze.emission_sphere_radius = .06 + .1 * force
 	# A float puts up a hand's breadth of it, a great fish a metre.
-	haze.scale_min = .07 + .20 * force
-	haze.scale_max = .11 + .36 * force
+	haze.scale_min = .07 + .14 * force
+	haze.scale_max = .11 + .26 * force
 	mist.amount_ratio = clampf(share, .1, 1.0)
 	mist.restart()
 	if not on_water:
@@ -115,9 +115,9 @@ func burst(at: Vector3, force := 1.0, share := 1.0, foam := true) -> void:
 ## where the sheet tears.
 func _throw(i: int, at: Vector3, force: float, share: float, on_water: bool) -> void:
 	var f := clampf(force, .02, 1.6)
-	var up := 2.75 * pow(f, .58)
-	var run := .80 * pow(f, .5)
-	var base := .025 + .085 * f
+	var up := 3.05 * pow(f, .62)
+	var run := .95 * pow(f, .52)
+	var base := .025 + .10 * f
 	var feed := .045 + .075 * minf(f, 1.0)
 	var lean := Vector2.from_angle(_dice.randf() * TAU) * _dice.randf_range(.05, .32)
 	var seed_value := _dice.randf() * 60.0
