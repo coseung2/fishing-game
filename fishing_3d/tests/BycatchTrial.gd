@@ -435,6 +435,8 @@ func run() -> void:
 	lake.haul.set_process(false)
 	await process_frame
 	f = lake.f
+	check(not f.by_chance, "a trial meets nothing but fish unless it asks")
+	f.by_chance = true
 	f.log_landed(5, 20.0)
 	await play()
 	lake.free()
