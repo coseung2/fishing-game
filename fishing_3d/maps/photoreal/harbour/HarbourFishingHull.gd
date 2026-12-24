@@ -193,20 +193,45 @@ static func deck_hardware(root:Node3D,long:float,beam:float,st:int,steel:Materia
 	hardware.metallic=.58
 	T.put(root,tool,hardware).name="FishingRollersBitts"
 	T.put(root,lid,white).name="FishHoldHatch"
+## Registration is paint on the inclined topside, not a vertical floating
+## billboard. Sample the same loft sections as the real outer mesh.
+static func _registration_surface_x(y:float,z:float,long:float,beam:float,st:int)->float:
+	var section_f:=clampf((z/long+.5)*N,0.,float(N)-.0001)
+	var j:=int(section_f)
+	var a:=row(float(j)/N,long,beam,st)
+	var b:=row(float(j+1)/N,long,beam,st)
+	var o:=Vector3(beam,y,z)
+	for k in range(BOTTOM+SIDE,a.size()-1):
+		for tri:Array in [[a[k],b[k],b[k+1]],[a[k],b[k+1],a[k+1]]]:
+			var hit=Geometry3D.ray_intersects_triangle(o,Vector3.LEFT,tri[0],tri[1],tri[2])
+			if hit!=null:return hit.x
+	return absf(deck_point(a).x)
 static func registration(root:Node3D,long:float,beam:float,st:int,seed_value:int)->void:
 	for s:float in [-1.,1.]:
+		# Clear the rubbing strake/gunwale while staying on the dry topside.
 		var t:=.57
-		var p:=row(t,long,beam,st)
-		var y:=.66
-		var x:=absf(deck_point(p).x)
-		for i in range(int(p.size()/2)-1,-1,-1):
-			var a:Vector3=p[i+1];var b:Vector3=p[i]
-			if a.y<=y and b.y>=y:x=absf(a.lerp(b,(y-a.y)/maxf(.00001,b.y-a.y)).x);break
+		var y:=.49
+		var z:=z_at(t,y,long)
+		var x:=_registration_surface_x(y,z,long,beam,st)
+		var slope:=(_registration_surface_x(y+.05,z,long,beam,st)-_registration_surface_x(y-.05,z,long,beam,st))/.10
 		var label:=Label3D.new()
 		label.text="솔바람 %d호"%int(7+posmod(seed_value-70,6))
-		label.font=preload("res://Gowun.ttf");label.font_size=40;label.pixel_size=.0045
+		var bold:=FontVariation.new()
+		bold.base_font=preload("res://Gowun.ttf")
+		bold.variation_embolden=.8
+		label.font=bold;label.font_size=40;label.pixel_size=.0045
 		label.outline_size=0;label.modulate=Color("253342")
 		label.no_depth_test=false;label.double_sided=false
 		label.name="FishingRegistration_%d"%int(s>0)
-		label.position=Vector3(s*(x+.014),y,z_at(t,y,long));label.rotation.y=s*PI*.5
+		var orientation:=Basis(Vector3.UP,s*PI*.5)*Basis(Vector3.RIGHT,atan(slope))
+		var span:=label.font.get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1.,label.font_size)*label.pixel_size
+		# Fit the complete glyph envelope (not just the nominal font size) against
+		# every actual sampled section. Keep a minimal 3mm ink-to-shell separation.
+		var offset:=.003
+		for iy in 11:
+			for ix in 13:
+				var p:=orientation*Vector3(span.x*(float(ix)/12.-.5),span.y*(float(iy)/10.-.5),0)
+				var sx:=_registration_surface_x(y+p.y,z+p.z,long,beam,st)
+				offset=maxf(offset,sx-x-s*p.x+.003)
+		label.transform=Transform3D(orientation,Vector3(s*(x+offset),y,z))
 		root.add_child(label)
