@@ -1,0 +1,55 @@
+newmtl casimbu_hull
+Kd .43 .35 .26
+Ns 32
+map_Kd ../../rough_wood_diff.webp
+norm ../../rough_wood_nor.webp
+map_Pr -imfchan g ../../rough_wood_arm.webp
+
+newmtl casimbu_interior
+Kd .43 .35 .26
+Ns 32
+map_Kd ../../rough_wood_diff.webp
+norm ../../rough_wood_nor.webp
+map_Pr -imfchan g ../../rough_wood_arm.webp
+
+newmtl casimbu_rim
+Kd .43 .35 .26
+Ns 32
+map_Kd ../../rough_wood_diff.webp
+norm ../../rough_wood_nor.webp
+map_Pr -imfchan g ../../rough_wood_arm.webp
+
+newmtl casimbu_thwart
+Kd .43 .35 .26
+Ns 32
+map_Kd ../../rough_wood_diff.webp
+norm ../../rough_wood_nor.webp
+map_Pr -imfchan g ../../rough_wood_arm.webp
+
+newmtl casimbu_paddle
+Kd .43 .35 .26
+Ns 32
+map_Kd ../../rough_wood_diff.webp
+norm ../../rough_wood_nor.webp
+map_Pr -imfchan g ../../rough_wood_arm.webp
+
+newmtl casimbu_eye
+Kd .43 .35 .26
+Ns 32
+map_Kd ../../rusty_metal_02_diff.webp
+norm ../../rusty_metal_02_nor.webp
+map_Pr -imfchan g ../../rusty_metal_02_arm.webp
+
+newmtl casimbu_stake
+Kd .43 .35 .26
+Ns 32
+map_Kd ../../rough_wood_diff.webp
+norm ../../rough_wood_nor.webp
+map_Pr -imfchan g ../../rough_wood_arm.webp
+
+newmtl casimbu_rope
+Kd .43 .35 .26
+Ns 32
+map_Kd ../../rough_wood_diff.webp
+norm ../../rough_wood_nor.webp
+map_Pr -imfchan g ../../rough_wood_arm.webp

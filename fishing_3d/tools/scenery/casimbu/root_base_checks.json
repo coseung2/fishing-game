@@ -1,0 +1,491 @@
+{
+  "checks": 10576,
+  "failures": 0,
+  "max_ratio": 1.99070722051309,
+  "max_tip_depth": 0.0460000038146973,
+  "min_ratio": 1.64793812439997,
+  "min_socket_margin": 0.00894383573904634,
+  "min_tip_depth": 0.0459999963641167,
+  "variants": [
+    {
+      "added_root_faces": 300,
+      "diameter_ratios": [
+        1.78516831582092,
+        1.84644310079894,
+        1.98486573701933
+      ],
+      "leaf_sockets": 60,
+      "lod": 0,
+      "root_count": 3,
+      "tall": false,
+      "total_faces": 3360,
+      "trunk_faces": 480,
+      "variant": 0
+    },
+    {
+      "added_root_faces": 240,
+      "diameter_ratios": [
+        1.76498045393653,
+        1.81912747448919,
+        1.93458478134454
+      ],
+      "leaf_sockets": 60,
+      "lod": 1,
+      "root_count": 3,
+      "tall": false,
+      "total_faces": 2520,
+      "trunk_faces": 360,
+      "variant": 0
+    },
+    {
+      "added_root_faces": 108,
+      "diameter_ratios": [
+        1.74962805932893,
+        1.80104076492068,
+        1.89916689973682
+      ],
+      "leaf_sockets": 60,
+      "lod": 2,
+      "root_count": 3,
+      "tall": false,
+      "total_faces": 528,
+      "trunk_faces": 240,
+      "variant": 0
+    },
+    {
+      "added_root_faces": 108,
+      "diameter_ratios": [
+        1.74488198879692,
+        1.79266775827861,
+        1.87791244087303
+      ],
+      "leaf_sockets": 60,
+      "lod": 3,
+      "root_count": 3,
+      "tall": false,
+      "total_faces": 468,
+      "trunk_faces": 180,
+      "variant": 0
+    },
+    {
+      "added_root_faces": 0,
+      "diameter_ratios": [
+        1.77900230349273,
+        1.84207465191435,
+        1.97861632337664
+      ],
+      "leaf_sockets": 60,
+      "lod": 0,
+      "root_count": 0,
+      "tall": false,
+      "total_faces": 3360,
+      "trunk_faces": 480,
+      "variant": 1
+    },
+    {
+      "added_root_faces": 0,
+      "diameter_ratios": [
+        1.75896804010981,
+        1.81452170809021,
+        1.93174339356268
+      ],
+      "leaf_sockets": 60,
+      "lod": 1,
+      "root_count": 0,
+      "tall": false,
+      "total_faces": 2520,
+      "trunk_faces": 360,
+      "variant": 1
+    },
+    {
+      "added_root_faces": 0,
+      "diameter_ratios": [
+        1.76473249432529,
+        1.81578808586465,
+        1.91743927802076
+      ],
+      "leaf_sockets": 60,
+      "lod": 2,
+      "root_count": 0,
+      "tall": false,
+      "total_faces": 528,
+      "trunk_faces": 240,
+      "variant": 1
+    },
+    {
+      "added_root_faces": 0,
+      "diameter_ratios": [
+        1.73251471924798,
+        1.77837056786117,
+        1.86181068485865
+      ],
+      "leaf_sockets": 60,
+      "lod": 3,
+      "root_count": 0,
+      "tall": false,
+      "total_faces": 468,
+      "trunk_faces": 180,
+      "variant": 1
+    },
+    {
+      "added_root_faces": 200,
+      "diameter_ratios": [
+        1.7841811049332,
+        1.85041402251771,
+        1.99070722051309
+      ],
+      "leaf_sockets": 60,
+      "lod": 0,
+      "root_count": 2,
+      "tall": false,
+      "total_faces": 3360,
+      "trunk_faces": 480,
+      "variant": 2
+    },
+    {
+      "added_root_faces": 160,
+      "diameter_ratios": [
+        1.75591157586549,
+        1.81542776257755,
+        1.94193717574311
+      ],
+      "leaf_sockets": 60,
+      "lod": 1,
+      "root_count": 2,
+      "tall": false,
+      "total_faces": 2520,
+      "trunk_faces": 360,
+      "variant": 2
+    },
+    {
+      "added_root_faces": 72,
+      "diameter_ratios": [
+        1.7392382852118,
+        1.79452397859404,
+        1.89362941404778
+      ],
+      "leaf_sockets": 60,
+      "lod": 2,
+      "root_count": 2,
+      "tall": false,
+      "total_faces": 528,
+      "trunk_faces": 240,
+      "variant": 2
+    },
+    {
+      "added_root_faces": 72,
+      "diameter_ratios": [
+        1.74250548549005,
+        1.79271252821699,
+        1.88633936275618
+      ],
+      "leaf_sockets": 60,
+      "lod": 3,
+      "root_count": 2,
+      "tall": false,
+      "total_faces": 468,
+      "trunk_faces": 180,
+      "variant": 2
+    },
+    {
+      "added_root_faces": 0,
+      "diameter_ratios": [
+        1.78188259705968,
+        1.84277309237483,
+        1.98009628707847
+      ],
+      "leaf_sockets": 60,
+      "lod": 0,
+      "root_count": 0,
+      "tall": false,
+      "total_faces": 3360,
+      "trunk_faces": 480,
+      "variant": 3
+    },
+    {
+      "added_root_faces": 0,
+      "diameter_ratios": [
+        1.76306265595195,
+        1.81844447724332,
+        1.93706994482952
+      ],
+      "leaf_sockets": 60,
+      "lod": 1,
+      "root_count": 0,
+      "tall": false,
+      "total_faces": 2520,
+      "trunk_faces": 360,
+      "variant": 3
+    },
+    {
+      "added_root_faces": 0,
+      "diameter_ratios": [
+        1.74636454982202,
+        1.79758928698458,
+        1.89389962088215
+      ],
+      "leaf_sockets": 60,
+      "lod": 2,
+      "root_count": 0,
+      "tall": false,
+      "total_faces": 528,
+      "trunk_faces": 240,
+      "variant": 3
+    },
+    {
+      "added_root_faces": 0,
+      "diameter_ratios": [
+        1.74367818688741,
+        1.79105897966986,
+        1.87531913449478
+      ],
+      "leaf_sockets": 60,
+      "lod": 3,
+      "root_count": 0,
+      "tall": false,
+      "total_faces": 468,
+      "trunk_faces": 180,
+      "variant": 3
+    },
+    {
+      "added_root_faces": 300,
+      "diameter_ratios": [
+        1.89709768766402,
+        1.8367340512452,
+        1.79175739231325
+      ],
+      "leaf_sockets": 45,
+      "lod": 0,
+      "root_count": 3,
+      "tall": true,
+      "total_faces": 2640,
+      "trunk_faces": 480,
+      "variant": 0
+    },
+    {
+      "added_root_faces": 240,
+      "diameter_ratios": [
+        1.83900612610952,
+        1.77690011647151,
+        1.73155683919734
+      ],
+      "leaf_sockets": 45,
+      "lod": 1,
+      "root_count": 3,
+      "tall": true,
+      "total_faces": 1980,
+      "trunk_faces": 360,
+      "variant": 0
+    },
+    {
+      "added_root_faces": 108,
+      "diameter_ratios": [
+        1.80004243548426,
+        1.73537553575235,
+        1.6872652668922
+      ],
+      "leaf_sockets": 45,
+      "lod": 2,
+      "root_count": 3,
+      "tall": true,
+      "total_faces": 456,
+      "trunk_faces": 240,
+      "variant": 0
+    },
+    {
+      "added_root_faces": 108,
+      "diameter_ratios": [
+        1.77274365780126,
+        1.70693278099908,
+        1.65794199449917
+      ],
+      "leaf_sockets": 45,
+      "lod": 3,
+      "root_count": 3,
+      "tall": true,
+      "total_faces": 396,
+      "trunk_faces": 180,
+      "variant": 0
+    },
+    {
+      "added_root_faces": 300,
+      "diameter_ratios": [
+        1.89070730681211,
+        1.83148450263749,
+        1.78785481562454
+      ],
+      "leaf_sockets": 45,
+      "lod": 0,
+      "root_count": 3,
+      "tall": true,
+      "total_faces": 2640,
+      "trunk_faces": 480,
+      "variant": 1
+    },
+    {
+      "added_root_faces": 240,
+      "diameter_ratios": [
+        1.83880974424182,
+        1.77833980638962,
+        1.73418370625971
+      ],
+      "leaf_sockets": 45,
+      "lod": 1,
+      "root_count": 3,
+      "tall": true,
+      "total_faces": 1980,
+      "trunk_faces": 360,
+      "variant": 1
+    },
+    {
+      "added_root_faces": 108,
+      "diameter_ratios": [
+        1.81625844000682,
+        1.75334901445174,
+        1.70744570085394
+      ],
+      "leaf_sockets": 45,
+      "lod": 2,
+      "root_count": 3,
+      "tall": true,
+      "total_faces": 456,
+      "trunk_faces": 240,
+      "variant": 1
+    },
+    {
+      "added_root_faces": 108,
+      "diameter_ratios": [
+        1.75963570095445,
+        1.69582074716704,
+        1.64793812439997
+      ],
+      "leaf_sockets": 45,
+      "lod": 3,
+      "root_count": 3,
+      "tall": true,
+      "total_faces": 396,
+      "trunk_faces": 180,
+      "variant": 1
+    },
+    {
+      "added_root_faces": 300,
+      "diameter_ratios": [
+        1.90413656402946,
+        1.84360299828871,
+        1.79850012188018
+      ],
+      "leaf_sockets": 45,
+      "lod": 0,
+      "root_count": 3,
+      "tall": true,
+      "total_faces": 2640,
+      "trunk_faces": 480,
+      "variant": 2
+    },
+    {
+      "added_root_faces": 240,
+      "diameter_ratios": [
+        1.85378185382441,
+        1.79409672094342,
+        1.74913757064884
+      ],
+      "leaf_sockets": 45,
+      "lod": 1,
+      "root_count": 3,
+      "tall": true,
+      "total_faces": 1980,
+      "trunk_faces": 360,
+      "variant": 2
+    },
+    {
+      "added_root_faces": 108,
+      "diameter_ratios": [
+        1.79845325778328,
+        1.73531876907894,
+        1.68811920086601
+      ],
+      "leaf_sockets": 45,
+      "lod": 2,
+      "root_count": 3,
+      "tall": true,
+      "total_faces": 456,
+      "trunk_faces": 240,
+      "variant": 2
+    },
+    {
+      "added_root_faces": 108,
+      "diameter_ratios": [
+        1.78524375720904,
+        1.72101702760036,
+        1.67319841209447
+      ],
+      "leaf_sockets": 45,
+      "lod": 3,
+      "root_count": 3,
+      "tall": true,
+      "total_faces": 396,
+      "trunk_faces": 180,
+      "variant": 2
+    },
+    {
+      "added_root_faces": 200,
+      "diameter_ratios": [
+        1.89190476029095,
+        1.8322317138519,
+        1.78844085714548
+      ],
+      "leaf_sockets": 45,
+      "lod": 0,
+      "root_count": 2,
+      "tall": true,
+      "total_faces": 2640,
+      "trunk_faces": 480,
+      "variant": 3
+    },
+    {
+      "added_root_faces": 160,
+      "diameter_ratios": [
+        1.8439814846571,
+        1.78225646963958,
+        1.7363558866223
+      ],
+      "leaf_sockets": 45,
+      "lod": 1,
+      "root_count": 2,
+      "tall": true,
+      "total_faces": 1980,
+      "trunk_faces": 360,
+      "variant": 3
+    },
+    {
+      "added_root_faces": 72,
+      "diameter_ratios": [
+        1.79481276833734,
+        1.73061040648197,
+        1.68338430224667
+      ],
+      "leaf_sockets": 45,
+      "lod": 2,
+      "root_count": 2,
+      "tall": true,
+      "total_faces": 456,
+      "trunk_faces": 240,
+      "variant": 3
+    },
+    {
+      "added_root_faces": 72,
+      "diameter_ratios": [
+        1.77014296526131,
+        1.70424276012791,
+        1.65517937525204
+      ],
+      "leaf_sockets": 45,
+      "lod": 3,
+      "root_count": 2,
+      "tall": true,
+      "total_faces": 396,
+      "trunk_faces": 180,
+      "variant": 3
+    }
+  ]
+}

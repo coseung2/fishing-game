@@ -39,6 +39,11 @@ uniform float normal_depth = 1.2;
 // How strongly the lapping water moves the wet line.
 uniform float lap = 0.05;
 
+// How much of the horizon the stone mirrors is wood and bank and not sky
+// (0 open water). Without it a wet rock at the foot of a forest is rimmed
+// white all round, like glass.
+uniform float canopy = 0.0;
+
 varying vec3 wp;
 varying vec3 wn;
 
@@ -93,11 +98,26 @@ void vertex() {
 }
 
 void fragment() {
+	// The mirror looks up from under the water (it lacks the eye's own layer,
+	// ScanTrees.EYE_LAYER): what stands below the surface is not in it.
+	if (canopy > 0.0 && (CAMERA_VISIBLE_LAYERS & 4u) == 0u && wp.y < water_y - 0.03) discard;
 	vec3 n = normalize(wn);
 	vec3 w = tri_weights(n);
 	vec3 p = wp * scale;
 	vec3 albedo = tri(albedo_scan, p, w) * tint.rgb;
 	vec3 arm = tri(arm_scan, p, w);
+	if (canopy > 0.0) {
+		// Old river rock: paler where it dries in the sun, stained in drifts, and
+		// cracked along a few lines that run on through it.
+		float drift = fbm(wp * 0.55 + vec3(11.0));
+		albedo *= mix(0.72, 1.42, smoothstep(0.28, 0.68, drift));
+		albedo = mix(albedo, albedo * vec3(1.18, 1.0, 0.78), smoothstep(0.45, 0.75, fbm(wp * 1.1 + vec3(31.0))));
+		albedo *= mix(1.0, 1.35, smoothstep(0.35, 0.9, n.y) * smoothstep(0.05, 0.5, wp.y - water_y));
+		float line = abs(vn(wp * vec3(0.9, 1.6, 0.9) + 0.35 * fbm(wp * 3.0)) - 0.5);
+		// Deep in places and closed in others, with a worn shoulder to it.
+		float gape = smoothstep(0.40, 0.66, vn(wp * 1.7 + vec3(53.0)));
+		albedo *= mix(1.0, mix(0.50, 1.0, smoothstep(0.0, 0.010 + 0.030 * gape, line)), gape) * mix(1.0, 0.86, gape * (1.0 - smoothstep(0.0, 0.11, line)));
+	}
 	vec3 relief = tri_normal(p, n, w);
 
 	// The wet band's top: ragged from wicking, rising and falling with the
@@ -122,18 +142,36 @@ void fragment() {
 	// more saturated, with a film of algae low down.
 	float lum = dot(albedo, vec3(0.299, 0.587, 0.114));
 	vec3 saturated = mix(vec3(lum), albedo, 1.15);
-	vec3 dark = saturated * mix(1.0, 0.38, porosity);
-	float film = algae * soaked * (1.0 - smoothstep(-0.25, 0.0, above - top + 0.1)) * smoothstep(0.35, 0.7, fbm(wp * 1.6 + vec3(5.0)));
+	vec3 dark = saturated * mix(1.0, 0.38, porosity * (1.0 - 0.45 * canopy) * mix(1.0, 0.45, canopy * (1.0 - smoothstep(0.0, 0.10, above))));
+	float film = algae * (1.0 - canopy * smoothstep(0.02, -0.02, above)) * soaked * (1.0 - smoothstep(-0.25, 0.0, above - top + 0.1)) * smoothstep(0.35, 0.7, fbm(wp * 1.6 + vec3(5.0)));
 	dark = mix(dark, vec3(0.06, 0.075, 0.035), film * 0.7);
-	ALBEDO = mix(albedo, dark, wet);
+	// Under the water it is the water that darkens a stone. (Only where a
+	// place asks for a wooded river's stones: elsewhere nothing changes.)
+	float drowned = canopy * smoothstep(0.02, -0.02, above);
+	if (canopy > 0.0) {
+		// Under water a stone wears what the river lays on it: fine sand over
+		// its back and in its hollows, bare on the sides the current scours.
+		float laid = smoothstep(0.25, 0.85, n.y) * smoothstep(0.30, 0.62, fbm(wp * 2.3 + vec3(3.0)) * 0.7 + 0.3 * arm.r) * smoothstep(-0.04, -0.30, above);
+		vec3 sand = vec3(0.235, 0.195, 0.145) * (0.75 + 0.5 * fbm(wp * 14.0));
+		albedo = mix(albedo, mix(albedo * mix(1.0, 1.25, smoothstep(0.0, -0.35, above)), sand, 0.40 * laid), drowned);
+	}
+	ALBEDO = mix(albedo, dark, wet * (1.0 - drowned)) * (1.0 + 0.2 * drowned);
 
 	// A water film smooths the surface and hides the fine relief.
 	float rough = arm.g;
-	ROUGHNESS = mix(rough, mix(0.22, 0.05, max(pool, soaked * 0.6)), wet);
+	ROUGHNESS = mix(rough, mix(mix(0.22, 0.40, canopy), mix(0.05, 0.18, canopy), max(pool, soaked * 0.6)), wet);
 	METALLIC = 0.0;
 	SPECULAR = mix(0.5, 0.55, wet);
+	// Under the water there is no film of it to shine: the surface above does that.
+	ROUGHNESS = mix(ROUGHNESS, 0.85, drowned);
+	SPECULAR = mix(SPECULAR, 0.05, drowned);
 	AO = arm.r;
 	AO_LIGHT_AFFECT = 0.3;
-	vec3 nw = normalize(mix(relief, n, wet * mix(0.45, 0.9, pool)));
+	vec3 nw = normalize(mix(relief, n, wet * mix(0.45, 0.9, pool) * (1.0 - 0.6 * canopy)));
+	if (canopy > 0.0) {
+		vec3 to_eye = normalize(CAMERA_POSITION_WORLD - wp);
+		float sky = smoothstep(0.15, 0.85, reflect(-to_eye, nw).y);
+		SPECULAR *= mix(1.0, mix(0.12, 0.9, sky), canopy);
+	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 }

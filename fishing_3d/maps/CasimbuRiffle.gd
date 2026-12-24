@@ -16,6 +16,20 @@ const LEDGE:=.9
 const SHELF:=Vector3(17.6,.3,-.4)
 const TURTLE_ROCK:=Vector3(11.0,0,-16.0)
 const CAMP_Z:=6.0
+const CasimbuFalls=preload('res://maps/photoreal/CasimbuFalls.gd')
+const CasimbuOuterRidges=preload('res://maps/photoreal/CasimbuOuterRidges.gd')
+const CasimbuForestLayers=preload('res://maps/photoreal/CasimbuForestLayers.gd')
+var _outer_ridges
+const CasimbuGrass=preload('res://maps/photoreal/CasimbuGrass.gd')
+const CasimbuGround=preload('res://maps/photoreal/CasimbuGround.gd')
+const CasimbuBedStones=preload('res://maps/photoreal/CasimbuBedStones.gd')
+const CasimbuRapidsBed=preload('res://maps/photoreal/CasimbuRapidsBed.gd')
+const CasimbuProps=preload('res://maps/photoreal/CasimbuProps.gd')
+const WornStone=preload('res://maps/photoreal/WornStone.gd')
+const CasimbuCanoe=preload('res://maps/photoreal/CasimbuCanoe.gd')
+const CasimbuTrees=preload('res://maps/photoreal/CasimbuTrees.gd')
+const CasimbuTurtleBody=preload('res://maps/photoreal/CasimbuTurtleBody.gd')
+const SightFeatures=preload('res://maps/photoreal/CasimbuSightFeatures.gd')
 ## Photoreal tier: 2K scans for the camp's and canoes' repeated flat wood
 ## colours (merged into look.paint in _ready; the look has no paint keys and
 ## the web tier keeps its flat colours).
@@ -102,6 +116,9 @@ func cast_blocked(target:Vector3)->bool:
 	for snag in _snags:
 		if Vector2(target.x-snag.x,target.z-snag.y).length()<snag.z: return true
 	return false
+## Geometry and observation inputs for the separately owned sight-casting rule.
+func fishing_features()->Dictionary:
+	return SightFeatures.describe(self)
 func ambience()->Dictionary:
 	return {'birds':-17.0,'wind':-27.0,'shore':-9.0,
 		'birds_stream':'res://maps/audio/jungle.ogg','shore_stream':'res://maps/audio/riffle.ogg'}
@@ -117,7 +134,7 @@ func build():
 		'cloud_light':Vector3(1,1,.99),'cloud_dark':Vector3(.7,.74,.8),'cover':Vector2(.52,.78),
 		'ambient':Color('cfd8c8'),'ambient_energy':.82,
 		'fog':.0036,'fog_sky':.3,'fog_color':Color('c6d0c6'),'sun_scatter':.1,
-		'sun_angle':Vector3(-52,124,0),'sun_color':Color('fff3dc'),'sun_energy':1.32,
+		'sun_angle':Vector3(-40,124,0),'sun_color':Color('ffe2b6'),'sun_energy':2.1,
 		'deep':Vector3(.02,.1,.115),'shallow':Vector3(.07,.21,.2),
 		'reflect_far':Vector3(.9,.94,.92),'reflect_near':Vector3(.78,.86,.82),
 		'murk':1.2,'clarity':1.9,'flow':Vector2(0,.3),'water_size':220.0,
@@ -128,13 +145,30 @@ func build():
 	rapids()
 	islands()
 	beach_camp()
+	if scanned: _outer_ridges=CasimbuOuterRidges.add(self)
 	forest()
 	castanheira(Vector3(-46,0,-22))
+	if scanned:
+		var Leaves:=load('res://maps/photoreal/CasimbuLeaves.gd')
+		Leaves.gallery(self)
+		Leaves.palms(self)
+		Leaves.castanheira(self)
+		Leaves.thicket(self)
+		Leaves.floor_cover(self)
+		CasimbuForestLayers.far_layers(self,_outer_ridges)
 	# Low forested hills of the Brazilian shield, beyond the river.
 	ridges(Vector3(0,0,0),240,-PI,PI,24,'47613c',.3,180,3.0)
 	ridges(Vector3(0,0,0),310,-PI,PI,38,'5c7457',.4,180,11.0)
 	life()
 	waterside_kit()
+	if scanned:
+		CasimbuGround.scatter(self,_soil)
+		# Clear water over tawny stone: green only where it is deep.
+		water.material_override.set_shader_parameter('absorb',Vector3(.24,.165,.25))
+		# A whole wood casts these shadows, every leaf cut out per pixel, and the
+		# lower the sun the more of it each pixel of the map passes through.
+		_shadow_atlas=4096
+		sun.directional_shadow_max_distance=58
 	Props.release()
 
 ## The ground alone, so the kit sheet (tools/scenery/place_kit_preview.gd)
@@ -144,6 +178,7 @@ func terrain():
 	noise.frequency=.05
 	ground(220,1.0,preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.22,.6,
 		[preload('res://assets/materials/bicolour_gravel_diff.webp'),preload('res://assets/materials/bicolour_gravel_nor.webp'),.5,1.9])
+	if scanned: CasimbuGround.lay(self)
 
 ## The nature kit on one stretch only (Dots' bar for this place): the low
 ## east bank just downstream of the angler's shelf, KIT_FROM to KIT_TO
@@ -219,10 +254,17 @@ func pedral():
 			var r=_build_randf_range(1.0,2.1)
 			ledge.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,.75,1.1)*r),Vector3(x,LEDGE*.55+_build_randf_range(-.25,.25),FALL_Z+_build_randf_range(-1.2,1.2))))
 		x+=_build_randf_range(.9,1.6)
+	# The scanned pedral is one continuous rock; worn blocks lie along its lip
+	# and break its line.
 	boulders(ledge,black)
 	for c in chutes:
 		var cxz=cx(FALL_Z)+c
 		var w=_build_randf_range(2.2,3.2)
+		if scanned:
+			# Smaller water-level spray, at the original chute axes.
+			load('res://maps/photoreal/MistVolumes.gd').add(self, Vector3(cxz,.48,FALL_Z+2.4),Vector3(w*.73,.72,2.4),
+				{'density':.16,'scale':.3,'drift':Vector3(.03,.24,.05),'tint':Color('f2f6f2'),'pool':.4,'edge':.65,'glow':.27},true)
+			continue
 		for layer in 2:
 			var sheet=QuadMesh.new()
 			sheet.size=Vector2(w-layer*.6,LEDGE+.5)
@@ -234,29 +276,45 @@ func pedral():
 		churn.size=Vector2(w+2.2,4.5)
 		var ch=draw_mesh(self,churn,Vector3(cxz,.03,FALL_Z+3.6),shaded('res://maps/Stream.gdshader',{'speed':.7,'foam':.9,'opacity':.78,'stretch':Vector2(3,2.5)}))
 		ch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if scanned:
-			# Photoreal tier: lit spray volume, kept off the water surface.
-			load('res://maps/photoreal/MistVolumes.gd').add(self, Vector3(cxz, 1.7, FALL_Z + 2.4), Vector3(w + 2.5, 2.6, 3.2),
-				{'density': .5, 'scale': .4, 'drift': Vector3(.03, .4, .05), 'tint': Color('f2f6f2'), 'pool': .5, 'edge': .6, 'glow': .8}, true)
-			continue
 		var spray=QuadMesh.new()
 		spray.size=Vector2(w+2,2.2)
 		var sp=draw_mesh(self,spray,Vector3(cxz,.9,FALL_Z+2.4),shaded('res://maps/Mist.gdshader',{'density':.42,'scale':.3,'drift':Vector2(.03,-.4),'tint':Color('f2f6f2')}))
 		sp.rotation.x=-.1
+	if scanned: CasimbuFalls.add(self,FALL_Z,cx(FALL_Z),hw(FALL_Z),WornStone.finish(Color('a08672'),.46,.8,.10))
 
 ## The angler's shelf: a broad black slab worn smooth by floods, with the
 ## gear a day's fishing leaves on it.
 func shelf():
 	var rock=stone(Color('6b6258'))
-	slab(Transform3D(Basis(Vector3.UP,.25),SHELF),Vector3(5.4,.6,4.4),rock)
-	slab(Transform3D(Basis(Vector3.UP,-.3).rotated(Vector3.FORWARD,-.05),SHELF+Vector3(-2.2,-.12,1.6)),Vector3(2.8,.5,2.4),rock)
-	slab(Transform3D(Basis(Vector3.UP,.5).rotated(Vector3.RIGHT,.06),SHELF+Vector3(1.6,.08,-2.6)),Vector3(3.2,.6,2.6),rock)
+	if scanned:
+		# One flood-worn outcrop with two lower ones run into it. What is stood on
+		# is still the three plain boxes.
+		var Timber:=load('res://maps/photoreal/Timber.gd')
+		var worn:Material=WornStone.finish(Color('bdb0a0'),.46,.8,.16)
+		for one:Array in [
+				[Transform3D(Basis(Vector3.UP,.25),SHELF),Vector3(5.4,.6,4.4),Vector3(6.4,1.8,5.3),SHELF.y+.3,17,.84],
+				[Transform3D(Basis(Vector3.UP,-.3).rotated(Vector3.FORWARD,-.05),SHELF+Vector3(-2.2,-.12,1.6)),Vector3(2.8,.5,2.4),Vector3(3.8,1.5,3.4),SHELF.y+.13,23,.76],
+				[Transform3D(Basis(Vector3.UP,.5).rotated(Vector3.RIGHT,.06),SHELF+Vector3(1.6,.08,-2.6)),Vector3(3.2,.6,2.6),Vector3(4.2,1.8,3.6),SHELF.y+.36,31,.78]]:
+			solid_at(one[0],one[1]).set_meta('footstep_surface','casimbu_rock')
+			var at:Vector3=one[0].origin
+			draw_mesh(self,Timber.outcrop(one[2],one[4],one[5]),Vector3(at.x,float(one[3])-one[2].y-.02,at.z),worn)
+	else:
+		slab(Transform3D(Basis(Vector3.UP,.25),SHELF),Vector3(5.4,.6,4.4),rock)
+		slab(Transform3D(Basis(Vector3.UP,-.3).rotated(Vector3.FORWARD,-.05),SHELF+Vector3(-2.2,-.12,1.6)),Vector3(2.8,.5,2.4),rock)
+		slab(Transform3D(Basis(Vector3.UP,.5).rotated(Vector3.RIGHT,.06),SHELF+Vector3(1.6,.08,-2.6)),Vector3(3.2,.6,2.6),rock)
 	# Weathered rocks at the shelf's edges; the low ones go under at the waterline.
 	var kinds=['rock_07','rock_09','boulder_01','rock_moss_set_01']
+	var round_about:=[]
 	for i in 9:
 		var a=-1.2+i*.62+_build_randf_range(-.2,.2)
 		var p=SHELF+Vector3(cos(a)*_build_randf_range(3.2,4.4),_build_randf_range(-.6,-.2),sin(a)*_build_randf_range(2.8,3.8))
-		scenery(kinds[i%kinds.size()],p,_build_randf_range(1.2,2.4),_build_randf()*TAU,120)
+		var span:=_build_randf_range(1.2,2.4)
+		var turn:=_build_randf()*TAU
+		if not scanned: scenery(kinds[i%kinds.size()],p,span,turn,120)
+		# One lay right before the angler half out of the water, wet above and
+		# drowned below: a lid on a pot.
+		elif Vector2(p.x-14.6,p.z+2.65).length()>.9: round_about.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.1,.62,.9)*span*.5),Vector3(p.x,maxf(p.y,height(p.x,p.z)+span*.12),p.z)))
+	if scanned: boulders(round_about,Color('5a4f45'))
 	var top=SHELF.y+.3
 	prop('tackle_box',SHELF+Vector3(1.1,.3,1.3),.5)
 	prop('bucket',SHELF+Vector3(1.8,.3,.2))
@@ -268,7 +326,31 @@ func shelf():
 	canoe.position=Vector3(13.2,0,9.0)
 	canoe.rotation.y=.4
 	float_on_water(canoe,.5)
-	box(Vector3(15.0,.4,7.6),Vector3(.1,1.2,.1),PLANKS[5])
+	if scanned:
+		var visual=CasimbuCanoe.replace(self,canoe,false,'b8453a')
+		# Heavy green wood: she sits well down in the water.
+		visual.position.y=-.07
+		CasimbuProps.shelf(self,visual)
+		CasimbuCanoe.moor(self,canoe,visual)
+	else: box(Vector3(15.0,.4,7.6),Vector3(.1,1.2,.1),PLANKS[5])
+
+## Broken water lying on the river; plain is what the headless tier draws.
+func _white(speed:float,cover:float,opacity:float,plain:Dictionary)->Material:
+	if not scanned: return shaded('res://maps/Stream.gdshader',plain)
+	return shaded('res://maps/photoreal/RiffleFoam.gdshader',{'speed':speed,'cover':cover,'opacity':opacity})
+
+## The river's own rocks are worn round; the shared kit's are split ones.
+func boulders(poses:Array,tint:=Color('897e70')):
+	if not scanned: return super.boulders(poses,tint)
+	var kinds:=[]
+	for k in 6: kinds.append([])
+	for i in poses.size(): kinds[i%6].append(WornStone.lie(poses[i]))
+	var last
+	var small:bool=poses.size()>600
+	for k in 6:
+		if kinds[k].is_empty(): continue
+		last=batch(WornStone.of(k,small),seated(kinds[k]),WornStone.river(tint))
+	return last
 
 ## White water between boulders below the falls, and riffles downstream.
 func rapids():
@@ -283,18 +365,33 @@ func rapids():
 		var y=height(x,z)+r*.3
 		rocks.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.4,.55,1.1)*r),Vector3(x,y,z)))
 		if y>-.2 and _build_randf()<.4: foam_at.append(Vector3(x,0,z+r*.9))
-	boulders(rocks,black)
+	var shaped_rapids:=false
+	if scanned: shaped_rapids=CasimbuRapidsBed.add(self,rocks,black)
+	else: boulders(rocks,black)
 	# White water tearing off behind the rocks, and a broad run between them.
 	for p in foam_at:
 		var patch=QuadMesh.new()
 		patch.size=Vector2(_build_randf_range(1.6,3.2),_build_randf_range(3,6))
-		var o=draw_mesh(self,patch,p+Vector3(0,.03,patch.size.y*.4),shaded('res://maps/Stream.gdshader',{'speed':1.1,'foam':.75,'opacity':.85,'stretch':Vector2(2,2.4),'body':.15,'fade_y':1.0}))
-		o.rotation=Vector3(-PI/2,_build_randf_range(-.25,.25),0)
+		var turn:=_build_randf_range(-.25,.25)
+		# Keep the construction stream's exact original consumption even
+		# where the scanned groove's foam replaces this broad patch.
+		var centre:Vector3=p+Vector3(0,.03,patch.size.y*.4)
+		var mat:Material=_white(1.1,.62,.9,{'speed':1.1,'foam':.75,'opacity':.85,'stretch':Vector2(2,2.4),'body':.15,'fade_y':1.0})
+		if shaped_rapids:
+			CasimbuRapidsBed.keep_outer_foam(self,patch,centre,turn,mat)
+			continue
+		var o=draw_mesh(self,patch,centre,mat)
+		o.rotation=Vector3(-PI/2,turn,0)
 		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for z in [-33.0,-27.0,-21.0]:
 		var strip=QuadMesh.new()
 		strip.size=Vector2(hw(z)*1.9,7)
-		var o=draw_mesh(self,strip,Vector3(cx(z),.022,z),shaded('res://maps/Stream.gdshader',{'speed':1.0,'foam':.5,'opacity':.6,'stretch':Vector2(6,2.5),'body':.1,'fade_y':1.0}))
+		var centre:=Vector3(cx(z),.022,z)
+		var mat:Material=_white(1.0,.34,.8,{'speed':1.0,'foam':.5,'opacity':.6,'stretch':Vector2(6,2.5),'body':.1,'fade_y':1.0})
+		if shaped_rapids:
+			CasimbuRapidsBed.keep_outer_foam(self,strip,centre,0.,mat)
+			continue
+		var o=draw_mesh(self,strip,centre,mat)
 		o.rotation.x=-PI/2
 		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Stones scattered on the clear bed of the pool, seen from the shelf.
@@ -305,17 +402,19 @@ func rapids():
 		var d=shore(x,z)
 		if d>2.5 or d<-6 or Vector2(x-SHELF.x,z-SHELF.z).length()<3.2: continue
 		bed.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,.5,1)*_build_randf_range(.1,.45)),Vector3(x,height(x,z)-.03,z)))
-	boulders(bed,Color('a89c86'))
+	CasimbuBedStones.add(self,bed,Color('a89c86'))
 	for z in [30.0,44.0,57.0,72.0]:
 		for k in 3:
 			var strip=QuadMesh.new()
 			strip.size=Vector2(_build_randf_range(5,9),_build_randf_range(4,7))
-			var o=draw_mesh(self,strip,Vector3(cx(z)+(k-1)*hw(z)*.55+_build_randf_range(-2,2),.025,z+_build_randf_range(-2,2)),shaded('res://maps/Stream.gdshader',{'speed':.85,'foam':.45,'opacity':.6,'stretch':Vector2(3,2),'body':.15,'fade_y':1.0}))
+			var o=draw_mesh(self,strip,Vector3(cx(z)+(k-1)*hw(z)*(.55 if not scanned else .36)+_build_randf_range(-2,2),.025,z+_build_randf_range(-2,2)),_white(.85,.30,.75,{'speed':.85,'foam':.45,'opacity':.6,'stretch':Vector2(3,2),'body':.15,'fade_y':1.0}))
 			o.rotation=Vector3(-PI/2,_build_randf_range(-.2,.2),0)
 			o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# The turtles' basking rock in the pool.
-	boulders([Transform3D(Basis(Vector3.UP,.7).scaled(Vector3(1.6,.5,1.2)*1.3),TURTLE_ROCK+Vector3(0,-.05,0)),
-		Transform3D(Basis(Vector3.UP,1.9).scaled(Vector3(1.3,.55,1.1)*1.1),TURTLE_ROCK+Vector3(1.1,-.2,.6))],Color('4a443d'))
+	var basking_rocks:Array=[Transform3D(Basis(Vector3.UP,.7).scaled(Vector3(1.6,.5,1.2)*1.3),TURTLE_ROCK+Vector3(0,-.05,0)),
+		Transform3D(Basis(Vector3.UP,1.9).scaled(Vector3(1.3,.55,1.1)*1.1),TURTLE_ROCK+Vector3(1.1,-.2,.6))]
+	boulders(basking_rocks,Color('4a443d'))
+	if scanned:_turtle_support=CasimbuTurtleBody.support_triangles(self,basking_rocks)
 
 ## Rock islands downstream, grown over with shrubs that flood each wet season.
 var _islands:=[Vector3(-4,0,36),Vector3(6,0,52),Vector3(-6,0,66),Vector3(3,0,82)]
@@ -348,10 +447,12 @@ func islands():
 		for k in 2:
 			var at=Vector3(cxz+_build_randf_range(-2,2),.4,c.z+_build_randf_range(-1.5,1.5))
 			var span=_build_randf_range(1.6,2.6)
-			scenery(['shrub_02','shrub_04'][k],at,span,_build_randf()*TAU,120)
+			var yaw:=_build_randf()*TAU
+			if not scanned: scenery(['shrub_02','shrub_04'][k],at,span,yaw,120)
 			_snags.append(Vector3(at.x,at.z,span*.5+.3))
 	boulders(rocks,Color('3a3631'))
-	crowns(shrubs,Vector3(.62,.78,.5),[1,2],'4a3c30')
+	if scanned: CasimbuForestLayers.island_plants(self,rocks,shrubs)
+	else: crowns(shrubs,Vector3(.62,.78,.5),[1,2],'4a3c30')
 
 ## The far beach: a longtail canoe drawn up, a blue tarp over a hammock,
 ## a fire of driftwood with a pot on its stones.
@@ -361,26 +462,31 @@ func beach_camp():
 	var canoe=boat('canoe','2f7a5a')
 	canoe.position=Vector3(cx(CAMP_Z-6)-hw(CAMP_Z-6)-1.8,height(cx(CAMP_Z-6)-hw(CAMP_Z-6)-1.8,CAMP_Z-6)+.12,CAMP_Z-6)
 	canoe.rotation=Vector3(.03,-.35,.06)
-	# Longtail: an engine on the stern with its long shaft out behind.
-	var motor=BoxMesh.new()
-	motor.size=Vector3(.32,.3,.42)
-	draw_mesh(canoe,motor,Vector3(0,.42,2.75),paint('c8382c',.5))
-	var shaft=CylinderMesh.new()
-	shaft.top_radius=.025
-	shaft.bottom_radius=.025
-	shaft.height=2.4
-	var sh=draw_mesh(canoe,shaft,Vector3(0,.3,3.9),paint('8a8f92',.4,.7))
-	sh.rotation.x=PI/2-.2
-	# Tarp on four poles, sloping to shed rain.
-	var poles=[Vector3(-2,0,-1.6),Vector3(2,0,-1.6),Vector3(-2,0,1.6),Vector3(2,0,1.6)]
-	for p in poles:
-		var tall=2.3 if p.x<0 else 1.8
-		box(Vector3(bx+p.x,ground_y+tall*.5,CAMP_Z+p.z),Vector3(.09,tall,.09),PLANKS[5],true)
-	var tarp=BoxMesh.new()
-	tarp.size=Vector3(4.6,.03,3.9)
-	var t=draw_mesh(self,tarp,Vector3(bx,ground_y+2.08,CAMP_Z),paint('2f6fb5',.6))
-	t.rotation.z=-.12
-	hammock(Vector3(bx-1.95,ground_y+1.45,CAMP_Z-1.5),Vector3(bx-1.95,ground_y+1.45,CAMP_Z+1.5),Color('e0a23a'),Color('c0392b'))
+	if scanned:
+		var visual=CasimbuCanoe.replace(self,canoe,true,'2f7a5a')
+		CasimbuProps.camp(self,visual,bx,ground_y,CAMP_Z)
+		CasimbuCanoe.anchor_bank(self,canoe,visual)
+	else:
+		# Longtail: an engine on the stern with its long shaft out behind.
+		var motor=BoxMesh.new()
+		motor.size=Vector3(.32,.3,.42)
+		draw_mesh(canoe,motor,Vector3(0,.42,2.75),paint('c8382c',.5))
+		var shaft=CylinderMesh.new()
+		shaft.top_radius=.025
+		shaft.bottom_radius=.025
+		shaft.height=2.4
+		var sh=draw_mesh(canoe,shaft,Vector3(0,.3,3.9),paint('8a8f92',.4,.7))
+		sh.rotation.x=PI/2-.2
+		# Tarp on four poles, sloping to shed rain.
+		var poles=[Vector3(-2,0,-1.6),Vector3(2,0,-1.6),Vector3(-2,0,1.6),Vector3(2,0,1.6)]
+		for p in poles:
+			var tall=2.3 if p.x<0 else 1.8
+			box(Vector3(bx+p.x,ground_y+tall*.5,CAMP_Z+p.z),Vector3(.09,tall,.09),PLANKS[5],true)
+		var tarp=BoxMesh.new()
+		tarp.size=Vector3(4.6,.03,3.9)
+		var t=draw_mesh(self,tarp,Vector3(bx,ground_y+2.08,CAMP_Z),paint('2f6fb5',.6))
+		t.rotation.z=-.12
+		hammock(Vector3(bx-1.95,ground_y+1.45,CAMP_Z-1.5),Vector3(bx-1.95,ground_y+1.45,CAMP_Z+1.5),Color('e0a23a'),Color('c0392b'))
 	scenery('plastic_crate_01',Vector3(bx+1.2,ground_y,CAMP_Z+1.0),.6,.3)
 	scenery('wooden_bucket_01',Vector3(bx+1.6,ground_y,CAMP_Z-.9),.4)
 	# Fire: a ring of stones, driftwood, embers, a little light and smoke.
@@ -458,8 +564,15 @@ func forest():
 		if _build_randf()<.05: tall.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.4,1,1.4)*_build_randf_range(22,27)),Vector3(x,y-.4,z)))
 		if d<26 and Vector2(x-SHELF.x,z-SHELF.z).length()<34: solid(Vector3(x,y+2,z),Vector3(.4,5,.4))
 	# The high gallery canopy is broadleaf; babaçu have their own lower tier.
-	crowns(crowns_at,Vector3(.59,.75,.46) if scanned else Vector3(.6,.78,.5),[1,3] if scanned else [0,1,3],'5a4535')
-	crowns(tall,Vector3(.65,.78,.49) if scanned else Vector3(.66,.8,.54),[1,3] if scanned else [0,3],'6a5644')
+	if scanned:
+		if _outer_ridges!=null:
+			var rooted:Array=_outer_ridges.seat(self,crowns_at)
+			rooted.append_array(_outer_ridges.outer_forest(self))
+			CasimbuTrees.gallery(self,rooted,_outer_ridges.seat(self,tall))
+		else: CasimbuTrees.gallery(self,crowns_at,tall)
+	else:
+		crowns(crowns_at,Vector3(.59,.75,.46) if scanned else Vector3(.6,.78,.5),[1,3] if scanned else [0,1,3],'5a4535')
+		crowns(tall,Vector3(.65,.78,.49) if scanned else Vector3(.66,.8,.54),[1,3] if scanned else [0,3],'6a5644')
 	palms()
 	if scanned:
 		# Photoreal tier: WeedsJS bands by shore distance from the river:
@@ -500,16 +613,8 @@ func forest():
 		# The waterside kit's clumps stand where these would (_in_clump).
 		edge=edge.filter(func(t): return not _in_clump(t.origin.x,t.origin.z))
 		bank=bank.filter(func(t): return not _in_clump(t.origin.x,t.origin.z))
-		var en=reeds(edge,'52613a','8b874f',.028,1.6)
-		en.name='PedralMoistTufts'
-		var bn=reeds(bank,'625c36','a59a61',.03,1.45)
-		bn.name='PedralDryBankGrass'
-		bn.visibility_range_end=70.0
-		bn.visibility_range_end_margin=8.0
-		var mn=reeds(meadow,'59623a','918858',.03,1.4)
-		mn.name='PedralGalleryFringe'
-		mn.visibility_range_end=55.0
-		mn.visibility_range_end_margin=6.0
+		var grass_report = CasimbuGrass.install(self,[edge,bank,meadow])
+		set_meta('casimbu_grass_report',grass_report)
 		var plants=['fern_02','shrub_01','shrub_03','grass_medium_01','weed_plant_02','root_cluster_01']
 		var local=RandomNumberGenerator.new()
 		local.seed=2211
@@ -589,10 +694,10 @@ func palms():
 			var b=Basis(Vector3.UP,spin+f*TAU/n+_build_randf_range(-.15,.15))*Basis(Vector3.RIGHT,deg_to_rad(_build_randf_range(40,110)))
 			fronds.append(Transform3D(b.scaled(Vector3.ONE*size),crown))
 		placed+=1
-	batch(trunk,trunks,paint('7a6c5a',.9))
 	if scanned:
-		load('res://maps/photoreal/BankTrunks.gd').palm(self,fronds,1.9,5.4,34,Color('2f5a1e'),Color('86a03c'))
+		CasimbuTrees.palms(self,trunks,fronds)
 	else:
+		batch(trunk,trunks,paint('7a6c5a',.9))
 		batch(frond,fronds,frond_m)
 
 ## Castanheira: a Brazil nut tree, straight and bare for most of its height,
@@ -600,7 +705,8 @@ func palms():
 func castanheira(at:Vector3):
 	var y=height(at.x,at.z)-.5
 	var bark=paint('7b6a58',.92)
-	draw_mesh(self,lathe([Vector2(1.6,0),Vector2(1.2,1.2),Vector2(1.0,4),Vector2(.85,20),Vector2(.7,36),Vector2(.45,44)],14,bark,false),at+Vector3(0,y,0),null)
+	if not scanned:
+		draw_mesh(self,lathe([Vector2(1.6,0),Vector2(1.2,1.2),Vector2(1.0,4),Vector2(.85,20),Vector2(.7,36),Vector2(.45,44)],14,bark,false),at+Vector3(0,y,0),null)
 	solid(at+Vector3(0,y+5,0),Vector3(2.4,10,2.4))
 	var limbs=[]
 	for i in 8:
@@ -608,11 +714,13 @@ func castanheira(at:Vector3):
 		var r=_build_randf_range(5,11)
 		limbs.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.8,.8,1.8)*_build_randf_range(10,14)),at+Vector3(cos(a)*r,y+38-_build_randf_range(0,3),sin(a)*r)))
 	limbs.append(Transform3D(Basis().scaled(Vector3(2.0,.9,2.0)*15),at+Vector3(0,y+40,0)))
-	crowns(limbs,Vector3(.6,.76,.5),[0,3],'7b6a58')
+	if scanned: CasimbuTrees.castanheira(self,at+Vector3(0,y,0),limbs)
+	else: crowns(limbs,Vector3(.6,.76,.5),[0,3],'7b6a58')
 
 # --- Life ------------------------------------------------------------------
 
 var _turtles:=[]
+var _turtle_support:=PackedVector3Array()
 var _shoal:MultiMeshInstance3D
 var _shoal_fish:=[]
 var _flutter:MultiMeshInstance3D
@@ -650,27 +758,30 @@ func turtles():
 		var p=TURTLE_ROCK+spots[i]+Vector3(0,.3,0)
 		t.position=p
 		t.rotation.y=_build_randf()*TAU
-		var shell=SphereMesh.new()
-		shell.radius=.2
-		shell.height=.16
-		var s=draw_mesh(t,shell,Vector3(0,.05,0),shell_m)
-		s.scale=Vector3(1,1,1.25)
-		var plastron=CylinderMesh.new()
-		plastron.top_radius=.19
-		plastron.bottom_radius=.17
-		plastron.height=.04
-		var pl=draw_mesh(t,plastron,Vector3(0,.0,0),skin_m)
-		pl.scale=Vector3(1,1,1.25)
-		var head=SphereMesh.new()
-		head.radius=.055
-		head.height=.1
-		var hd=draw_mesh(t,head,Vector3(0,.06,-.31),skin_m)
-		hd.scale=Vector3(1,.9,1.4)
-		# The yellow spots on a young tracajá's head.
-		var dot=SphereMesh.new()
-		dot.radius=.018
-		dot.height=.036
-		for sx in [-1,1]: draw_mesh(t,dot,Vector3(sx*.035,.09,-.33),spot_m)
+		if scanned:
+			CasimbuTurtleBody.build(self,t,p,t.rotation.y,_turtle_support)
+		else:
+			var shell=SphereMesh.new()
+			shell.radius=.2
+			shell.height=.16
+			var s=draw_mesh(t,shell,Vector3(0,.05,0),shell_m)
+			s.scale=Vector3(1,1,1.25)
+			var plastron=CylinderMesh.new()
+			plastron.top_radius=.19
+			plastron.bottom_radius=.17
+			plastron.height=.04
+			var pl=draw_mesh(t,plastron,Vector3(0,.0,0),skin_m)
+			pl.scale=Vector3(1,1,1.25)
+			var head=SphereMesh.new()
+			head.radius=.055
+			head.height=.1
+			var hd=draw_mesh(t,head,Vector3(0,.06,-.31),skin_m)
+			hd.scale=Vector3(1,.9,1.4)
+			# The yellow spots on a young tracajá's head.
+			var dot=SphereMesh.new()
+			dot.radius=.018
+			dot.height=.036
+			for sx in [-1,1]: draw_mesh(t,dot,Vector3(sx*.035,.09,-.33),spot_m)
 		_turtles.append({'node':t,'home':p,'away':0.0,'next':motion_rng.randf_range(25,70),'slide':-1.0})
 
 func _turtle(dt:float):
@@ -721,10 +832,10 @@ func shoal():
 	_shoal=MultiMeshInstance3D.new()
 	_shoal.multimesh=mm
 	var m=StandardMaterial3D.new()
-	m.albedo_color=Color('b9c4bc')
-	m.metallic=.5
-	m.roughness=.35
-	m.emission_enabled=true
+	m.albedo_color=Color('b9c4bc') if not scanned else Color('4f5a45')
+	m.metallic=.5 if not scanned else .15
+	m.roughness=.35 if not scanned else .5
+	m.emission_enabled=not scanned
 	m.emission=Color('2a3a36')
 	_shoal.material_override=m
 	_shoal.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
