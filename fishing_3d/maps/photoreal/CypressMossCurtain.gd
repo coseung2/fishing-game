@@ -12,7 +12,7 @@ static func append(mesh:ArrayMesh,groups:Array,cells:Dictionary,level:int,materi
 	var colors:=PackedColorArray()
 	var idx:=PackedInt32Array()
 	var rows:int=[5,3,2,2][level]
-	var cards:int=[7,7,6,6][level]
+	var cards:int=[7,7,4,3][level]
 	for g:Dictionary in groups:
 		var top:=_v(g.top)
 		var axis:=_v(g.axis)
@@ -25,15 +25,15 @@ static func append(mesh:ArrayMesh,groups:Array,cells:Dictionary,level:int,materi
 			var a:float=g.angle+TAU*float(i)/7.0+rng.randf_range(-.12,.12)
 			var side:=Vector3(cos(a),0,sin(a))
 			var face:=side.cross(Vector3.UP).normalized()
-			var long:=clampf(float(g.length)*rng.randf_range(.69,1.02),.40,2.20)
-			var wide:float=g.width*rng.randf_range(.65,1.05)
+			var long:=clampf(float(g.length)*rng.randf_range(.88,1.04),.50,2.20)
+			var wide:float=clampf(g.width*rng.randf_range(.88,1.04),.22,.42)
 			var curl:=rng.randf_range(-.36,.36)
 			var offset:=axis*r*rng.randf_range(-.16,.16)+side*r*rng.randf_range(-.06,.06)
 			var cell:Array=cells['m%d'%rng.randi_range(0,7)]
 			var flip:=rng.randf()<.5
 			if i>=cards:continue
-			# Modest widening of remaining far curtains preserves screened area.
-			wide*=7.0/float(cards)
+			# Fewer far cards; a small widening keeps their silhouette.
+			if cards<7: wide*=1.22
 			var start:=verts.size()
 			for j in rows+1:
 				var t:=float(j)/float(rows)

@@ -46,9 +46,11 @@ void vertex() {
 	sky_up = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 	// One mesh hands over to the next card by card, never through a screen of dots.
 	bool bare = tissue == 2 && COLOR.b > mix(share.x, share.y, own.y);
-	if ((mirror_only && CAMERA_POSITION_WORLD.y >= 0.0) || COLOR.b >= come || COLOR.b < gone || bare) {
+	bool dead_tree = INSTANCE_CUSTOM.w > 0.5;
+	if ((mirror_only && CAMERA_POSITION_WORLD.y >= 0.0) || COLOR.b >= come || COLOR.b < gone || bare || dead_tree) {
 		VERTEX = vec3(0.0);
 	} else {
+		if (INSTANCE_CUSTOM.z > 0.5 && model_height > 5.0) VERTEX.y = min(VERTEX.y, model_height * 0.80);
 		float tall = model_height * length(MODEL_MATRIX[1].xyz);
 		vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 		vec3 move = vec3(0.0);
@@ -79,8 +81,10 @@ void fragment() {
 	int low = int(mip);
 	vec4 leaf = texture(base_map, UV);
 	ALPHA = clamp(leaf.a * mix(keep[low], keep[low + 1], fract(mip)), 0.0, 1.0);
-	// Moss uses wider mip coverage compensation, particularly beyond 40m.
+	// Moss uses wider mip coverage compensation, particularly beyond 40m;
+	// its lower frayed third thins out to separate hanging threads.
 	bool moss = tissue == 2 && !green;
+	if (moss) ALPHA *= mix(1.0, 0.60, smoothstep(0.28, 1.0, COLOR.g));
 	ALPHA_SCISSOR_THRESHOLD = moss ? 0.34 : 0.4;
 	ALPHA_ANTIALIASING_EDGE = 0.3;
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(base_map, 0));
@@ -101,21 +105,23 @@ void fragment() {
 	float lit=dot(day_light,vec3(0.333));
 	float night=1.0-smoothstep(0.25,0.75,lit);
 	if (moss) {
-		// Grey-green moss reflects existing light only. At night reduce
-		// saturation 60%; no self illumination at any time.
+		// Grey-green-brown moss keeps a low, matte reflectance (around
+		// .13,.135,.10, capped at .20) instead of picking up the blue sky.
 		EMISSION = vec3(0.0);
-		ALBEDO = clamp(base, vec3(0.12), vec3(0.32)) * mix(0.77, 1.0, open) * mix(1.0, 0.82, rain_wet);
-		float lum=dot(ALBEDO, vec3(0.3, 0.59, 0.11));
-		ALBEDO = mix(vec3(lum), ALBEDO, mix(1.0, 0.40, night)) * mix(1.0, 0.70, night);
+		float lum=dot(base, vec3(0.3, 0.59, 0.11));
+		vec3 grey=mix(vec3(lum), base, 0.40);
+		ALBEDO = min(grey * vec3(0.74, 0.78, 0.62) * mix(0.78, 1.0, open) * mix(1.0, 0.84, rain_wet), vec3(0.20));
+		float nl=dot(ALBEDO, vec3(0.3, 0.59, 0.11));
+		ALBEDO = mix(vec3(nl), ALBEDO, mix(1.0, 0.40, night)) * mix(1.0, 0.70, night);
 	}
 	if (!moss) {
 		// By night leaves lose the sunlit mint cast and read as dark blue-grey silhouettes.
 		vec3 nleaf = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.26) * vec3(0.34, 0.43, 0.56);
 		ALBEDO = mix(ALBEDO, nleaf, night * 0.88);
 	}
-	BACKLIGHT = base * nt.b * through * mix(0.45, 1.0, open) * (moss ? vec3(0.24, 0.28, 0.23) : vec3(0.82, 0.90, 0.38)) * (moss ? mix(1.0, 0.45, night) : mix(1.0, 0.30, night));
+	BACKLIGHT = base * nt.b * through * mix(0.45, 1.0, open) * (moss ? vec3(0.30, 0.28, 0.16) : vec3(0.82, 0.90, 0.38)) * (moss ? mix(1.0, 0.45, night) : mix(1.0, 0.30, night));
 	ROUGHNESS = mix(mix(0.76, 0.46, waxy), 0.40, rain_wet);
-	SPECULAR = mix(0.08 + 0.26 * waxy, 0.30, rain_wet) * open;
-	AO = moss ? mix(0.46, 1.0, open) : open;
-	AO_LIGHT_AFFECT = moss ? 0.55 : 0.2;
+	SPECULAR = moss ? 0.0 : mix(0.08 + 0.26 * waxy, 0.30, rain_wet) * open;
+	AO = moss ? mix(0.42, 1.0, open) : open;
+	AO_LIGHT_AFFECT = moss ? 0.9 : 0.2;
 }

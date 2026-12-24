@@ -37,7 +37,7 @@ static func _leaf(world,id:String,moss:bool,level:int,high:float,r:Vector4,mirro
 	mat.set_shader_parameter('model_height',high)
 	mat.set_shader_parameter('mirror_only',mirror)
 	mat.set_shader_parameter('ranges',r)
-	if moss: mat.set_shader_parameter('share',Vector2(.2,1.0))
+	if moss: mat.set_shader_parameter('share',Vector2(.15,1.0))
 	else:
 		mat.set_shader_parameter('tint_a',Color(spec.tint[0]))
 		mat.set_shader_parameter('tint_b',Color(spec.tint[1]))
@@ -104,7 +104,9 @@ static func _batch(world,label:String,mmesh:ArrayMesh,trees:Array,r:Vector4,tile
 			mm.set_instance_transform(k,Transform3D(tr.basis,pt-centre))
 			var tone:=fposmod(sin(pt.x*6.13+pt.z*13.27)*5135.9,1.)
 			var stain:=fposmod(sin(pt.z*5.49+pt.x*.81)*4815.2,1.)
-			mm.set_instance_custom_data(k,Color(tone,stain,0,1))
+			var flat:=1.0 if fposmod(sin(pt.x*4.31+pt.z*7.73)*43758.5,1.0)<.10 else 0.0
+			var dead:=1.0 if fposmod(sin(pt.x*8.13+pt.z*5.41)*9513.7,1.0)<.05 else 0.0
+			mm.set_instance_custom_data(k,Color(tone,stain,flat,dead))
 		var n:=MultiMeshInstance3D.new()
 		n.name='CypressTree_%s_%d_%d'%[label,cell.x,cell.y]
 		n.position=centre;n.layers=layer;n.multimesh=mm;n.custom_aabb=mm.custom_aabb;n.cast_shadow=shade
@@ -152,8 +154,10 @@ static func wet(world,poses:Array,knees:Array)->void:
 		# leaves and moss together as one solid.
 		var h1:=fposmod(sin(pose.origin.x*3.17+pose.origin.z*5.43)*43758.5,1.0)
 		var h2:=fposmod(sin(pose.origin.x*7.13+pose.origin.z*2.71)*9183.1,1.0)
-		var lean:=Basis(Vector3(cos(h2*TAU),0.,sin(h2*TAU)),deg_to_rad(6.0)*h1)
-		var tr:=Transform3D(lean*pose.basis*(1./13.),pose.origin+Vector3.UP*.37)
+		var lean:=Basis(Vector3(cos(h2*TAU),0.,sin(h2*TAU)),deg_to_rad(8.0)*h1)
+		var h3:=fposmod(sin(pose.origin.x*2.03+pose.origin.z*9.11)*3719.3,1.0)
+		var thick:=.5+1.1*h3
+		var tr:=Transform3D(lean*pose.basis*Basis.from_scale(Vector3(thick,1.0,thick))*(1./13.),pose.origin+Vector3.UP*.37)
 		trees[posmod(floori(pose.origin.x*3.31)+floori(pose.origin.z*5.27),2)].append(tr)
 	for s in 2:_emit(world,['bald_fluted','bald_fork'][s],trees[s])
 	if knees.is_empty():return

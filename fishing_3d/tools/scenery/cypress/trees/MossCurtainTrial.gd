@@ -22,6 +22,7 @@ func _test()->void:
 		var info:Dictionary=design.hosts[id]
 		var ratio:=float(info.chosen)/float(info.eligible)
 		require(ratio>=.40 and ratio<=.55,"host ratio "+id)
+		require(info.groups.size()>=32 and info.groups.size()<=48,"group count "+id)
 		var scene:Node=load(TREE.DIR+id+".glb").instantiate()
 		var height:float=(scene.find_child("l0",true,false) as MeshInstance3D).mesh.get_aabb().end.y
 		for lod in 4:
@@ -39,8 +40,8 @@ func _test()->void:
 			var uv:PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
 			var colors:PackedColorArray=arrays[Mesh.ARRAY_COLOR]
 			var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
-			var rows:int=[5,3,2,2][lod];var cards:int=[7,7,6,6][lod]
-			require(verts.size()==info.chosen*cards*(rows+1)*3,"card inventory")
+			var rows:int=[5,3,2,2][lod];var cards:int=[7,7,4,3][lod]
+			require(verts.size()==info.groups.size()*cards*(rows+1)*3,"card inventory")
 			var minproj:=INF
 			var maxproj:=0.
 			for a in 12:
@@ -53,7 +54,7 @@ func _test()->void:
 					projected+=absf(cross.dot(eye))*.5
 				minproj=minf(minproj,projected);maxproj=maxf(maxproj,projected)
 			require(minproj/maxproj>=.85,"azimuth projected coverage "+id+str(lod))
-			for k in info.chosen:
+			for k in info.groups.size():
 				var g:Dictionary=info.groups[k]
 				var c:=Vector3(g.centre[0],g.centre[1],g.centre[2])
 				var axis:=Vector3(g.axis[0],g.axis[1],g.axis[2])
@@ -64,7 +65,7 @@ func _test()->void:
 						radial-=axis*radial.dot(axis)
 						require(radial.length()<=float(g.radius)*.97,"top attached inside real skeleton bough")
 					var drop:float=verts[first+1].y-verts[first+rows*3+1].y
-					require(drop>=.399 and drop<=2.201,"hanging length")
+					require(drop>=.499 and drop<=2.201,"hanging length")
 					for j in range(first,first+(rows+1)*3):
 						require(absf(normals[j].length()-1.)<.001,"normalized")
 						require(uv[j].x>=0 and uv[j].x<=1 and uv[j].y>=0 and uv[j].y<=1,"atlas bounds")

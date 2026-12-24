@@ -39,8 +39,8 @@ func _initialize()->void:
 				pmin=minf(pmin,total);pmax=maxf(pmax,total)
 			checks+=1
 			if pmin/pmax<.85:errors+=1
-			var rows:int=[5,3,2,2][l];var cards:int=[7,7,6,6][l]
-			for k in g.chosen:
+			var rows:int=[5,3,2,2][l];var cards:int=[7,7,4,3][l]
+			for k in g.groups.size():
 				var q:Dictionary=g.groups[k];var c:=Vector3(q.centre[0],q.centre[1],q.centre[2]);var axis:=Vector3(q.axis[0],q.axis[1],q.axis[2])
 				for i in cards:
 					var first:int=(k*cards+i)*(rows+1)*3
@@ -51,7 +51,7 @@ func _initialize()->void:
 						if d.length()>float(q.radius)*.97:errors+=1
 					checks+=1
 					var drop:=v[first+1].y-v[first+rows*3+1].y
-					if drop<.399 or drop>2.201:errors+=1
+					if drop<.499 or drop>2.201:errors+=1
 			for s in 2:
 				checks+=1
 				if mesh.surface_get_arrays(s)!=m.surface_get_arrays(s):errors+=1

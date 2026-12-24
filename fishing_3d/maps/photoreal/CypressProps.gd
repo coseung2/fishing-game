@@ -220,7 +220,7 @@ func bait_shop(w) -> void:
 	_warm(w,4)
 	# Two short boards either side of the porch corner post that crosses the
 	# sign from the shoreline view, so every letter stays readable.
-	for part in [['BAIT &',-2.16,0.10],['TACKLE',-2.16,-0.12]]:
+	for part in [['BAIT &',-2.36,0.10],['TACKLE',-2.36,-0.12]]:
 		var sign:=Label3D.new()
 		sign.name='BaitAndTackle_'+str(part[0]).replace(' ','')
 		sign.text=part[0]
@@ -258,15 +258,6 @@ class Painter extends MultiMeshInstance3D:
 		visibility_range_end=75.
 		visibility_range_end_margin=6.
 		cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		# Two tilted turns crossing over the cleat bar, the way a mooring is
-		# made fast in a figure eight; it stays on the cleat, not around the boat.
-		var hitch:=MeshInstance3D.new()
-		hitch.name='Caddo_MooringHitch'
-		hitch.mesh=_hitch_mesh()
-		hitch.material_override=rope_mat
-		hitch.position=bollard
-		hitch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(hitch)
 		_sync()
 	static func _hitch_mesh() -> ArrayMesh:
 		# A short line wound twice around the cleat bar (helix along Z), not

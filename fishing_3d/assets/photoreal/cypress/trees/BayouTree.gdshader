@@ -18,6 +18,9 @@ uniform float tone=1.0;
 varying flat vec2 per_root;
 varying vec3 world_p;
 varying float root_height;
+varying float local_y;
+float bhash(vec2 p){ vec3 q=fract(p.xyx*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float bnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(bhash(i),bhash(i+vec2(1.,0.)),f.x),mix(bhash(i+vec2(0.,1.)),bhash(i+vec2(1.,1.)),f.x),f.y); }
 
 void vertex() {
     vec3 root=MODEL_MATRIX[3].xyz;
@@ -32,6 +35,7 @@ void vertex() {
     if ((mirror_only && CAMERA_POSITION_WORLD.y>=0.) || come<.5 || keep<.5) {
         VERTEX=vec3(0.);
     } else {
+        local_y=VERTEX.y;
         float u=clamp(VERTEX.y/model_height,0.,1.);
         vec2 sway=wind_sway(root,model_height*scale_y,TIME,9.2)*min(model_height*scale_y*.075,1.45)*u*u;
         // Same field on limbs, moss roots and tips; no detached clumps.
@@ -52,7 +56,10 @@ void vertex() {
             float low=1.0-smoothstep(.15,reach,VERTEX.y);
             float core=1.0-smoothstep(2.2,5.0,VERTEX.y);
             float uneven=.55+.45*sin(VERTEX.y*.72+ph*.8+ang*.8);
-            VERTEX.xz*=1.0-.10*core+low*(.16+.50*shoulders*uneven)+.035*core*sin(ang*4.+VERTEX.y*.9+ph);
+            // Buttress foot diameter 1.8-3x the stem, varying per tree.
+            float fan=1.8+1.2*per_root.y;
+            float wall=clamp(.45+.55*shoulders*uneven,0.,1.);
+            VERTEX.xz*=1.0-.10*core+low*((fan-1.0)*wall)+.035*core*sin(ang*4.+VERTEX.y*.9+ph);
             // 5-7 deep vertical gutters between buttress walls, 5-14 cm cut
             // into the bole and gone by shoulder height; different per tree.
             float grooves=5.0+floor(per_root.y*2.99);
@@ -70,6 +77,10 @@ void vertex() {
             VERTEX.xz*=knuckle*crown;
             VERTEX.y+=.035*sin(ka*3.+ks)*sin(kk*PI);
         }
+        // Ten per cent of the big cypress have a storm-flattened crown.
+        if (INSTANCE_CUSTOM.z>.5 && model_height>5.0) {
+            VERTEX.y=min(VERTEX.y,model_height*.80);
+        }
     }
     world_p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 }
@@ -86,18 +97,26 @@ void fragment() {
     // Weathered grey on some, still red where the bark has stripped on others.
     vec3 bark=mix(vec3(bleached)*vec3(1.08,1.02,.93),texel,mix(.26,.66,per_root.x*per_root.x))*mix(1.02,1.25,per_root.y);    // A broken dark water mark climbs 20-40 cm up every wet stem and piling,
     // with a thin moss collar just above it.
-    // Water mark 30-60 cm above the lake, edge torn by low ripples and pits.
-    float lip=.44+sin(world_p.x*3.7+world_p.z*1.8)*.085+sin(world_p.z*11.3+world_p.x*6.7)*.055
-        +sin(world_p.x*17.0+world_p.z*13.0)*.030+(arm.r-.65)*.06+per_root.y*.06;
+    // Water mark 30-60 cm above the lake, its upper boundary broken across
+    // 10-35 cm by fbm and speckle instead of a knife line.
+    vec2 wp=world_p.xz;
+    float bn1=bnoise(wp*4.7); float bn2=bnoise(wp*15.3); float bn3=bnoise(wp*41.);
+    float lip=.40+(bn1-.5)*.16+(bn2-.5)*.08+(arm.r-.65)*.06+per_root.y*.06;
+    float edge_w=.10+.25*bn3;
+    float wash=1.-smoothstep(lip-edge_w*.20,lip+edge_w*.85,world_p.y);
+    wash*=mix(.68,1.0,smoothstep(.22,.62,bn2*.62+bn1*.38+(bn3-.5)*.22));
     float trunk=model_height>5.0 ? 1. : 0.;
     float stem_dry=1.-smoothstep(.15,.44,root_height);
-    float wash=trunk*(1.-smoothstep(lip-.02,lip+.055,world_p.y))*stem_dry;
-    float moss_band=trunk*smoothstep(lip+.02,lip+.09,world_p.y)*(1.-smoothstep(lip+.15,lip+.30,world_p.y))*stem_dry*(.40+.60*smoothstep(.32,.76,arm.g));
+    wash*=trunk*stem_dry;
+    float moss_band=trunk*smoothstep(lip+.02,lip+.10,world_p.y)*(1.-smoothstep(lip+.16,lip+.34,world_p.y))*stem_dry*(.35+.65*smoothstep(.32,.76,arm.g));
     // The stain follows the world water level, not a fixed height up each trunk.
     ALBEDO=bark*COLOR.rgb*tone*mix(vec3(.94, .95, .92),vec3(.26,.32,.22),wash)*(1.-wet*.17);
     ALBEDO=mix(ALBEDO,bark*COLOR.rgb*tone*vec3(.46,.53,.35),moss_band*.68);
+    // Knees and buttress feet sink into mud with a dark contact rim.
+    float contact=trunk>0.5 ? (1.-smoothstep(0.0,.65,local_y)) : (1.-smoothstep(-.12,.26,local_y));
+    ALBEDO=mix(ALBEDO,ALBEDO*vec3(.55,.50,.42),contact*.62);
     // Grooves stay readable in deep shade without lifting the sunlit bark.
-    AO=mix(1.,arm.r,.40);AO_LIGHT_AFFECT=.15;ROUGHNESS=clamp(mix(.61,.96,arm.g)-wash*.22-wet*.13,.44,.97);
+    AO=mix(1.,arm.r,.40)*mix(1.,.56,contact);AO_LIGHT_AFFECT=mix(.15,.62,contact);ROUGHNESS=clamp(mix(.61,.96,arm.g)-wash*.22-wet*.13,.44,.97);
     NORMAL_MAP_DEPTH=water_stem?.85:.52;SPECULAR=mix(.075,.20,wash);
     // A gentle sky-and-bounce fill on shaded bark, so grooves stay readable
     // under the canopy without lifting the sky, fog or sunlit wood.

@@ -393,19 +393,25 @@ def bait_shop():
         m.rail('pile',(-3.78,-.225,z),(3.78,-.225,z),.145,.237,.015)
     # Real front openings: a screen door with daylight through the mesh and
     # two full windows. Each shiplap finishes at the surrounding frame.
-    for j in range(21):
-        y1=j*3./21; y2=(j+1)*3./21
+    for j in range(17):
+        y1=j*3./17; y2=(j+1)*3./17
         y=(y1+y2)/2; w=y2-y1+.003
         holes=[]
         if y1<2.15: holes+=[(-.55,.55)]
         if y1<2.10 and y2>.99: holes += [(-2.94,-1.66),(1.66,2.94)]
+        # Long boards with butt joints staggered by row every 2.4-3.6 m.
+        jo=-3.70+((j*2.73+1.37)%7.0)
+        jh=[(jo-.006,jo+.006)] if -3.55<jo<3.55 else []
         z=front+.018+.002*math.sin(j*1.34)
-        for a,b in ranges(-3.7,3.7,holes):
+        for a,b in ranges(-3.7,3.7,holes+jh):
             if b-a>.08: wall_plank(m,(a+.001,y,z),(b-.001,y,z+.003*math.sin(j)),w,.059)
-        for a,b in ((-3.7,.26+.21*math.sin(j)),(.26+.21*math.sin(j)+.003,3.7)):
+        back=(-3.70+((j*2.91+2.2)%7.0))
+        for a,b in ranges(-3.7,3.7,[(back-.006,back+.006)]):
             wall_plank(m,(a,y,3.09),(b,y,3.09),w,.061)
         for s in (-1,1):
-            wall_plank(m,(s*3.676,y,-1.48),(s*3.676,y,3.07),w,.061)
+            sj=-1.48+((j*2.37+0.8)%4.55)
+            for a,b in ranges(-1.48,3.07,[(sj-.006,sj+.006)]):
+                wall_plank(m,(s*3.676,y,a),(s*3.676,y,b),w,.061)
     for x in (-3.68,3.68):
         for z in (-1.50,3.08):
             m.rail('trim',(x,-.01,z),(x,3.03,z),.115,.136,.011,up=Z)
@@ -467,9 +473,9 @@ def bait_shop():
     for cx in (-2.3,2.3): portal(m,cx,front,1.545,1.28,1.11)
     # Rough board and charred edge follow the painted sign; the map retains
     # its original brandless BAIT & TACKLE label as readable real type.
-    m.sweep('signwood',[(-2.90,2.543,-1.53),(-2.83,2.545,-1.53),(-1.19,2.54,-1.53),(-1.12,2.543,-1.53)],
+    m.sweep('signwood',[(-3.10,2.543,-1.53),(-3.03,2.545,-1.53),(-1.39,2.54,-1.53),(-1.32,2.543,-1.53)],
             [(.044,.52),(.055,.58),(.055,.574),(.042,.54)],bevel=.013)
-    for x in (-2.70,-1.32):
+    for x in (-2.90,-1.52):
         m.sweep('iron',[(x,2.59,-1.555),(x,2.59,-1.568)],(.027,.027),round_n=7)
     # Behind both windows there is a real dim room, including shelves,
     # angling floats and wooden bins. No emissive plates masquerade as glass.

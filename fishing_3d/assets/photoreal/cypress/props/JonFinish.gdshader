@@ -58,8 +58,10 @@ void fragment(){
         // Shallow bilge water pooled on the flat inner floor (local y=-.17),
         // irregular so the ribs and bare alloy still show round its edge.
         float bfh=abs(local_at.y+.17);
-        float bilge=(1.-smoothstep(.035,.080,bfh))*(1.-smoothstep(.26,.42,abs(local_at.x)))*(1.-smoothstep(.72,.98,abs(local_at.z-.05)));
-        bilge*=smoothstep(.12,.58,sin(local_at.x*15.0+local_at.z*9.0)*sin(local_at.z*11.0-local_at.x*6.0)*.5+.5);
+        // One connected shallow pool across the inner floor, smooth edge, no
+        // speckles poking through the plate.
+        vec2 q=vec2(local_at.x/.37,(local_at.z-.16)/.88);
+        float bilge=(1.-smoothstep(.030,.075,bfh))*smoothstep(.04,.26,1.-dot(q,q));
         vec3 pool=vec3(.024,.034,.028)*(.78+.35*grey(src));
         vec3 outc=mix(bare*mix(vec3(1.),vec3(.70,.72,.66),wet*.6),pool,bilge*.94);
         ALBEDO=outc;

@@ -84,16 +84,33 @@ poses={}
 for name in SEEDS:
     t,oak=skeleton(name); r=random.Random(SEED+SEEDS[name])
     eligible=[b for b in t.wood if b.order==2 and abs(unit(b.q[-1]-b.q[0])[1])<.62 and max(b.r)>.035]
-    r.shuffle(eligible); chosen=eligible[:max(1,round(len(eligible)*.49))]
+    r.shuffle(eligible)
+    lo=max(1,math.ceil(len(eligible)*.40)); hi=min(len(eligible),max(lo,min(9,int(len(eligible)*.55))))
+    nb=min(hi,max(lo,r.randint(lo,hi)))
+    chosen=eligible[:nb]
+    counts=[5]*nb
+    remain=max(0,min(r.randint(32,48),nb*9)-sum(counts))
+    while remain>0:
+        cand=[i for i,c in enumerate(counts) if c<9]
+        if not cand: break
+        counts[r.choice(cand)]+=1; remain-=1
     groups=[]
-    for i,b in enumerate(chosen):
-        # Only branch order 2 is present in all bark LODs. Keep a true host
-        # surface anchor rather than offsetting detached curtain patches.
-        f=r.uniform(.26,.48); p=on(b.q,f); rad=float(on(b.r,f)); a=unit(b.q[-1]-b.q[0]); down=unit(-Y+a*np.dot(Y,a))
-        # Position is inside lower limb; top corners converge at attach.
-        top=p+down*rad*.70
-        groups.append({'host':b.id,'t':round(f,6),'top':np.round(top,6).tolist(),'centre':np.round(p,6).tolist(),'radius':round(rad,6),'axis':np.round(a,6).tolist(),
-          'length':round(r.uniform(.58,2.17),4),'width':round(r.uniform(.36,.64),4),'angle':round(r.uniform(0,6.28),4),'own':round((i*.61803399+.113)%1.,6),'seed':r.randrange(1,1000000)})
+    ci=0
+    for bi,b in enumerate(chosen):
+        run=max(float(np.sum(np.linalg.norm(np.diff(b.q,axis=0),axis=1))),.6)
+        n=counts[bi]
+        step=min(r.uniform(.25,.60),max(.25,run*.80/n))
+        t=r.uniform(.08,.20)
+        axis=unit(b.q[-1]-b.q[0])
+        for j in range(n):
+            if t>.93: break
+            p=on(b.q,min(t,.93)); rad=float(on(b.r,min(t,.93)))
+            down=unit(-Y+axis*np.dot(Y,axis)); down=unit(down - axis*np.dot(down,axis)) if abs(np.dot(down,axis))>.99 else down
+            top=p+down*rad*.70
+            groups.append({'host':b.id,'t':round(min(t,.93),6),'top':np.round(top,6).tolist(),'centre':np.round(p,6).tolist(),'radius':round(rad,6),'axis':np.round(axis,6).tolist(),
+              'length':round(r.triangular(.5,2.2,1.3),4),'width':round(r.uniform(.22,.42),4),'angle':round(r.uniform(0,6.28),4),'own':round((ci*.61803399+.113)%1.,6),'seed':r.randrange(1,1000000)})
+            ci+=1
+            t+=step*r.uniform(.85,1.15)/run
     poses[name]={'eligible':len(eligible),'chosen':len(chosen),'groups':groups}
 book['moss_curtain']['hosts']=poses
 # Atomic replacement only: source tree is a hardlinked checkout.

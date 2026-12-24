@@ -381,7 +381,8 @@ static func understory(world,skin=null) -> void:
 		if y<.03 or y>8.0: continue
 		litter_poses.append(_pose(p,y,lit_rng.randf_range(.40,.86),lit_rng.randf()*TAU,lit_rng.randf_range(.86,1.14)))
 	var leaf_spots := [[Vector2(5.65,37.65),3.7,95], [Vector2(6.15,37.0),1.35,50],
-		[Vector2(1.4,48.6),4.6,240], [Vector2(-9.0,-3.5),5.6,540], [Vector2(-13.5,-2.0),4.6,130]]
+		[Vector2(1.4,48.6),4.6,240], [Vector2(-9.0,-3.5),5.6,540], [Vector2(-13.5,-2.0),4.6,130],
+		[Vector2(-28.5,29.8),3.4,360], [Vector2(-27.2,29.4),2.9,200], [Vector2(-25.6,28.2),2.1,100]]
 	for spec in leaf_spots:
 		var ctr:Vector2 = spec[0]
 		var rad:float = spec[1]
@@ -404,6 +405,31 @@ static func understory(world,skin=null) -> void:
 		var y := float(world.drawn_height(p.x,p.y))
 		if y<.03 or y>4.5: continue
 		by.branch.append(_pose(p,y-.055,twig_rng.randf_range(.28,.48),twig_rng.randf()*TAU,twig_rng.randf_range(.85,1.1)))
+	# West bank: half-buried roots, low shrubs and three storm-fallen logs.
+	for center:Vector2 in [Vector2(-28.5,29.8),Vector2(-27.2,29.4)]:
+		for k in 16:
+			var p := center+Vector2.from_angle(twig_rng.randf()*TAU)*sqrt(twig_rng.randf())*3.2
+			if not _clear_trunks(world,p,.22): continue
+			if p.x>6.95 and p.x<15.0 and p.y>39.0 and p.y<46.5: continue
+			var y := float(world.drawn_height(p.x,p.y))
+			if y<0.02 or y>3.0: continue
+			if k%2==0:
+				by.roots.append(_pose(p,y-.12,twig_rng.randf_range(.18,.30),twig_rng.randf()*TAU,twig_rng.randf_range(.8,1.1)))
+			else:
+				by.shrub.append(_pose(p,y-.03,twig_rng.randf_range(.46,.82),twig_rng.randf()*TAU,twig_rng.randf_range(.8,1.1)))
+	# A handful of low shrubs frame the west bank's leaf floor.
+	var ws_rng:=RandomNumberGenerator.new(); ws_rng.seed=SEED+1301
+	for p0:Vector2 in [Vector2(-29.9,30.2),Vector2(-28.8,30.35),Vector2(-27.6,30.05),Vector2(-26.7,29.45),
+			Vector2(-29.4,29.0),Vector2(-27.9,28.95),Vector2(-25.9,28.75),Vector2(-30.2,29.6)]:
+		if not _clear_trunks(world,p0,.28) or _hard(p0,.3): continue
+		var wy:=float(world.drawn_height(p0.x,p0.y))
+		if wy<.02: continue
+		by.shrub.append(_pose(p0,wy-.03,ws_rng.randf_range(.58,.94),ws_rng.randf()*TAU,ws_rng.randf_range(.82,1.08)))
+	for spec in [[Vector2(-27.9,29.75),2.8,.35],[Vector2(-28.9,29.55),2.5,-.55],[Vector2(-26.9,29.15),2.2,1.05]]:
+		var lp:Vector2=spec[0]
+		var ly:=float(world.drawn_height(lp.x,lp.y))
+		if ly>-.1:
+			by.branch.append(_pose(lp,ly-.02,float(spec[1]),float(spec[2]),.72))
 	for center:Vector2 in [Vector2(0.8,49.5),Vector2(-9.0,-3.5),Vector2(-13.5,-2.0),Vector2(2.7,41.3)]:
 		for k in 24:
 			var p := center+Vector2.from_angle(twig_rng.randf()*TAU)*sqrt(twig_rng.randf())*4.8

@@ -337,7 +337,7 @@ Sources and provenance: [trees scan](cypress/trees/scan.json), [ground](../../to
 | cypress/life/plank_2.wav | 18028 | 12accea99ddb27a64b89d15d1579035ed6ab38565b93233b4301e4666df320d8 |
 | cypress/life/plank_3.wav | 16492 | c3f7ee275994adb1ff2d0a8c224d3e9755a27d411648a1992e618c12956fb6c5 |
 | cypress/life/plank_4.wav | 17068 | d9b879e51d01e886d4f912d1cf05bd9816d5352dc286401369e7a07f91b21d75 |
-| cypress/props/bait_shop.obj | 3665364 | b324dfac6e42d3f2ec6f57fee9f118c9b0db98caa4b8ac9b2075665ad3d3bd04 |
+| cypress/props/bait_shop.obj | 3716823 | 6ab9ec82b9938b94ae31df977659956389cf8776057ae252d1af18ce6cef9cf2 |
 | cypress/props/boathouse.obj | 1553954 | 84a3d7e76644b5de727246d1d6e533da3c53c8ecf0314446a631c271b9d3513e |
 | cypress/props/catwalk.obj | 1523646 | 30c32bfa24d68b7856b0da268aa0a1815e7f47cc0a4b6cc89aa5712f07ba4f08 |
 | cypress/props/jon.obj | 903017 | f09d1f09aa58eb9b06e8f305a1dc15b0db47ed046ac172c697cdfec22864ca3c |

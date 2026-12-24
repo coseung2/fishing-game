@@ -76,10 +76,13 @@ void fragment() {
         mud*=.74+.26*(sin(world_at.x*15.+world_at.z*11.)*.5+.5);
         base*=mix(vec3(1.),vec3(.36,.31,.23),mud*.92);
         float t=clamp((weather_eave-world_at.y)/max(weather_eave-weather_base,.1),0.,1.);
-        float line=pow(max(0.,sin(along*27.+sin(world_at.y*2.2)*.7)*.5+.5),8.0);
-        line+=.62*pow(max(0.,sin(along*11.+1.7+sin(world_at.y*1.3)*.4)*.5+.5),10.0);
-        line*=smoothstep(-.03,.10,t)*(1.-smoothstep(.84,1.03,t));
-        base*=mix(vec3(1.),vec3(.61,.60,.54),min(line,1.)*.80);
+        // Sparse irregular runnels: two incommensurate spatial bands thresholded
+        // into broken streaks, never a regular vertical ruling across the claps.
+        float wa=sin(along*6.3+sin(world_at.y*1.35)*1.7+sin(along*2.7)*.9)*.5+.5;
+        float wb=sin(along*17.9+world_at.y*2.1+sin(along*5.1)*1.3)*.5+.5;
+        float line=smoothstep(.76,.94,wa)*smoothstep(.55,.84,wb);
+        line*=smoothstep(-.03,.12,t)*(1.-smoothstep(.82,1.03,t));
+        base*=mix(vec3(1.),vec3(.60,.59,.53),line*.74);
     }
     ALBEDO = base*mix(vec3(1.),vec3(.68,.72,.60),max(wet,damp*.4));
     // Under a roof: occlusion in the AO channel, not a flat albedo darkening.

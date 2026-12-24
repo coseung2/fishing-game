@@ -263,7 +263,7 @@ func cypresses():
 			var knee_scale:float=_build_randf_range(.5,1.4)
 			if scanned:
 				# Light catches these only where the actual lake bed is shallow.
-				knee_at.y=drawn_height(knee_at.x,knee_at.z)-.1
+				knee_at.y=drawn_height(knee_at.x,knee_at.z)-.16
 				if knee_at.y<-.87 or knee_at.y>.22: continue
 				if absf(knee_at.x)<6 and knee_at.z>-36 and knee_at.z<7: continue
 				# No knee right under an eye on the bank or in the water: a
