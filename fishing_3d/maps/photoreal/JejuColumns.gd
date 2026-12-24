@@ -9,7 +9,7 @@ extends RefCounted
 ## Every kept cell is a prism with a dished top, chipped corners, a bevel
 ## under the rim and drums that shift sideways at horizontal joints.
 
-const FRACTURE_GAPS := [.030, .052, .022, .060, .036, .042, .16, .22, .13]
+const FRACTURE_GAPS := [.16, .03, .12, .10, .11, .04, .14, .18, .05]
 const FRACTURES := [
 	[Vector2(-8.5, -4.4), Vector2(8.0, -3.0)],
 	[Vector2(-7.0, -6.9), Vector2(6.5, -4.5)],
@@ -76,7 +76,7 @@ static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed
 			sizes.append(sz)
 			var is_tight := tight.is_valid() and bool(tight.call(p.x, p.y))
 			tights.append(is_tight)
-			glues.append((not is_tight) and _glue_at(p, seed_value))
+			glues.append(false)
 			var m := .005 + .007 * _chance(gi, gj, 11, seed_value)
 			if _chance(gi, gj, 12, seed_value) > .85:
 				m += .003 + .008 * _chance(gi, gj, 13, seed_value)
@@ -84,19 +84,37 @@ static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed
 			var bkey := Vector2i(bx, by)
 			if not buckets.has(bkey): buckets[bkey] = []
 			buckets[bkey].append(sid)
-	# Emit the Voronoi cell of every site inside this tile.
+	# Which sites become heads: inside the tile, not a hole, with a top, minus
+	# the few missing heads away from the walking/stance strip.
+	var alive: Array = []
+	alive.resize(sites.size())
+	alive.fill(false)
 	for idx in sites.size():
-		var at: Vector2 = sites[idx]
-		if at.x < area.position.x or at.x >= area.end.x or at.y < area.position.y or at.y >= area.end.y:
-			continue
-		if _near_hole(at): continue
-		var base_high: float = top.call(at.x, at.y)
-		if base_high == -INF: continue
-		# One in thirty-odd heads is broken away entirely, showing the gravel and
-		# pool hollow underneath; the walking in, the stance and the bucket stay.
+		var at0: Vector2 = sites[idx]
+		if at0.x < area.position.x or at0.x >= area.end.x or at0.y < area.position.y or at0.y >= area.end.y: continue
+		if _near_hole(at0): continue
+		var top0: float = top.call(at0.x, at0.y)
+		if top0 == -INF: continue
 		if not tights[idx] and _chance(idx, 0, 33, seed_value) < .03:
-			if not (absf(at.x) < 3.3 and at.y < 17.0) and at.y > -1.0 and at.y < 22.0 and base_high < .9:
+			if not (absf(at0.x) < 3.3 and at0.y < 17.0) and at0.y > -1.0 and at0.y < 22.0 and top0 < .9:
 				continue
+		alive[idx] = true
+	# No head left standing alone without a neighbour: either it touches a
+	# neighbouring head or it is dropped (nothing floats in the water).
+	for _pass in 3:
+		for idx in sites.size():
+			if not alive[idx]: continue
+			var ok := false
+			for oid in sites.size():
+				if oid == idx or not alive[oid]: continue
+				if sites[idx].distance_to(sites[oid]) < .78 * (sizes[idx] + sizes[oid]):
+					ok = true; break
+			if not ok: alive[idx] = false
+	# Emit the Voronoi cell of every kept site inside this tile.
+	for idx in sites.size():
+		if not alive[idx]: continue
+		var at: Vector2 = sites[idx]
+		var base_high: float = top.call(at.x, at.y)
 		var bx := floori(at.x / bucket)
 		var by := floori(at.y / bucket)
 		var poly := PackedVector2Array()
@@ -129,8 +147,7 @@ static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed
 		elif rr >= .12: want = 5
 		poly = _conform(poly, want, idx * 131 + seed_value, seed_value)
 		var own := .05 + .45 * _chance(idx, 0, 3, seed_value)
-		var glued: bool = glues[idx]
-		if glued: own *= .70
+		var glued := false
 		var step_h := _step_at(at, seed_value) if not tights[idx] else .04
 		var high := base_high + step_h + (.003 * _chance(idx, 0, 44, seed_value) if glued else 0.0)
 		var tilt := _tilt_at(at, seed_value) + Vector2(_chance(idx, 0, 4, seed_value) - .5, _chance(idx, 0, 5, seed_value) - .5) * .008
@@ -163,12 +180,13 @@ static func _size_at(p: Vector2, seed_value: int) -> float:
 	var s := float(seed_value % 17) * .37
 	var f := .62 * sin(p.x * .265 + s * .7) + .38 * sin(p.y * .33 - s * .41) + .24 * sin(p.x * .71 - p.y * .53 + s * .13)
 	# 25 cm to 1.1 m: the smallest heads gather in patches of their own.
-	if f < -.36: return .25
-	if f < -.10: return .33
-	if f < .16: return .48
-	if f < .44: return .66
-	if f < .72: return .82
-	return .96
+	if f < -.45: return .25
+	if f < -.32: return .33
+	if f < -.20: return .40
+	if f < .15: return .52
+	if f < .55: return .72
+	if f < .85: return .92
+	return 1.08
 
 
 static func _glue_at(p: Vector2, seed_value: int) -> bool:
@@ -205,7 +223,7 @@ static func _tilt_at(p: Vector2, seed_value: int) -> Vector2:
 	var gi := floori(p.x / cell)
 	var gj := floori(p.y / cell)
 	var a := _chance(gi, gj, 61, seed_value) * TAU
-	var mag := lerpf(.035, .122, _chance(gi, gj, 62, seed_value))
+	var mag := lerpf(.052, .105, _chance(gi, gj, 62, seed_value))
 	# A slight per-head wobble keeps one group from reading as a single slab.
 	var wob := Vector2(_chance(gi, gj, 63, seed_value) - .5, _chance(gi, gj, 64, seed_value) - .5) * .008
 	return Vector2(cos(a), sin(a)) * mag + wob
@@ -329,19 +347,19 @@ static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colo
 	# Dished top 3-6 cm deep; a few percent of land heads hold a small standing
 	# pool (COLOR.b into JejuBasalt). Glued weathered heads keep a much flatter
 	# top so their overlap hides the seam.
-	var puddle := (not glued) and can_pool and _chance(serial, 0, 21, seed_value) < .03
+	var puddle := false
 	# Five percent of heads are broken off on a slant, one side cut well lower.
-	var broken := (not glued) and (not puddle) and _chance(serial, 0, 35, seed_value) < .05
+	var broken := (not glued) and _chance(serial, 0, 35, seed_value) < .08
 	var slant := Vector2.ZERO
 	if broken:
 		var sa := _chance(serial, 0, 36, seed_value) * TAU
-		slant = Vector2(cos(sa), sin(sa)) * lerpf(.10, .22, _chance(serial, 0, 37, seed_value))
+		slant = Vector2(cos(sa), sin(sa)) * lerpf(.12, .26, _chance(serial, 0, 37, seed_value))
 	var dish := .016 if glued else lerpf(.028, .052, worn) + (.007 if puddle else 0.0)
 	var rin := (.48 if puddle else .60) + .07 * _chance(serial, 0, 22, seed_value)
 	var centre_y := high - dish
 	var first := points.size()
 	var pool_dir := Vector2(cos(_chance(serial, 0, 23, seed_value) * TAU), sin(_chance(serial, 0, 24, seed_value) * TAU))
-	var pcol := Color(own, 1, .85 if puddle else 0)
+	var pcol := Color(own, 1, 0)
 	points.append(Vector3(at.x, centre_y, at.y))
 	normals.append(Vector3(-tilt.x * .6, 1, -tilt.y * .6).normalized())
 	colours.append(pcol)
@@ -351,8 +369,7 @@ static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colo
 		var iy := centre_y + .002 + dish * .38 + q.dot(tilt + slant)
 		points.append(Vector3(at.x + q.x, iy, at.y + q.y))
 		normals.append(Vector3(q.normalized().x * .25 - tilt.x, 1, q.normalized().y * .25 - tilt.y).normalized())
-		var pb := clampf(.15 + 1.10 * q.normalized().dot(pool_dir), 0.0, 1.0) if puddle else 0.0
-		colours.append(Color(own, 1, pb))
+		colours.append(Color(own, 1, 0))
 	var rim_q: Array[Vector2] = []
 	var rim_y: Array[float] = []
 	var shoulder_y: Array[float] = []

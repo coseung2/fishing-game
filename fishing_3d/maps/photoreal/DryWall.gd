@@ -144,9 +144,9 @@ static func shape_jeju(from:float,to:float,line:Callable,ground:Callable,open:Ca
 			# The core stops below the top course so it fills the joints without
 			# showing as a dark band over the crest.
 			pts.append(Vector3(cx,cg0+.02,cz0))
-			pts.append(Vector3(cx,cg0+.88,cz0))
+			pts.append(Vector3(cx,cg0+.82,cz0))
 			pts.append(Vector3(nx,cg1+.02,cz1))
-			pts.append(Vector3(nx,cg1+.88,cz1))
+			pts.append(Vector3(nx,cg1+.82,cz1))
 			for q in 4:
 				norms.append(Vector3(0,0,1))
 				colors.append(Color(-1,1,1))
@@ -165,9 +165,10 @@ static func shape_jeju(from:float,to:float,line:Callable,ground:Callable,open:Ca
 				var leave:=row==5 and _chance(s,row,3,seed_value)>.56+.20*sin(x*.39+seed_value)
 				if row==4 and _chance(s,row,4,seed_value)>.98: leave=true
 				if x>=from and x<to and wide>=.085 and not leave and not open.call(x):
-					var h:float=heights[row]*lerpf(.90,1.12,_chance(s,row,7,seed_value))
+					var h:float=heights[row]*lerpf(.84,1.16,_chance(s,row,7,seed_value))
 					var embed:=h*lerpf(.20,.30,_chance(s,row,8,seed_value)) if row==0 else 0.
-					var y:float=levels[row]-embed+(0. if row==0 else .024*sin(x*1.4+row*2.1))
+					var y:float=levels[row]-embed+(0. if row==0 else .026*sin(x*1.4+row*2.1))
+					if row>=5: y+=.046*(_chance(s,row,42,seed_value)-.5)
 					var dz:=.025*(_chance(s,row,6,seed_value)-.5)
 					var thick:=clampf(wide*lerpf(.72,.90,_chance(s,row,9,seed_value)),.14,.46)
 					_jeju_shell(pts,norms,colors,idx,line,ground,x,y,dz,wide,h,thick,s,row,seed_value)

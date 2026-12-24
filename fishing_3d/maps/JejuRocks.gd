@@ -123,7 +123,13 @@ func _sink_rock_ground()->void:
 	for i in pts.size():
 		var p:=pts[i]
 		if absf(p.x)>98.0 or p.z<-35.0 or p.z>45.0: continue
-		if coast(p.x,p.z)<-.2: continue
+		if coast(p.x,p.z)<-.2:
+			# Deepen the shallow shot right off the point (edge view): the light
+			# seabed and rock feet there read as green translucent faces.
+			var pd:=Vector2(p.x-3.5,p.z+8.6).length()
+			var drop:=1.8*(1.0-smoothstep(.7,2.5,pd))
+			if drop>0.01: pts[i].y-=drop
+			continue
 		var buried:=_turf(p.x,p.z)
 		var m:=1.0-smoothstep(.78,.92,buried)
 		if m<=0.0: continue
@@ -245,7 +251,9 @@ func _column_top(x:float,z:float)->float:
 	# Wave-cut apron: tops step down in groups but stop above the swell
 	# rather than lying as flat submerged slabs in the clear water.
 	h-=.38*(floorf((-d-1.15)/.55)+1.0)
-	if d<-3.5 or h<.16: return -INF
+	# Keep only heads clearly above the water; the low submerged ones were the
+	# green-brown teeth showing through the shallows from above.
+	if d<-3.2 or h<.45: return -INF
 	return h
 
 var living
@@ -267,8 +275,8 @@ func _columns()->void:
 		# Seaward columns reach below the swell. On land the sides follow the
 		# drawn ground (not height(), which can sit above it on a slope), so
 		# every head stays planted in the floor instead of floating over it.
-		if h<0.0 or coast(x,z)<0.0: return minf(maxf(h,-1.9)-.4,-.8)
-		return drawn_height(x,z)-.65
+		if h<0.0 or coast(x,z)<0.0: return .04
+		return maxf(drawn_height(x,z)-.65,.04)
 	var tight:=func(x:float,z:float)->bool: return coast(x,z)<.35
 	for k in range(-1,6):
 		var area:=Rect2(-62.5+k*25.0,-24.0,25.0,58.0)
@@ -414,6 +422,31 @@ func _edge_gravel()->void:
 			poses[i&1].append(Transform3D(b,Vector3(px,drawn_height(px,pz)+.022+st-s*.25,pz)))
 	for k in 2:
 		if not poses[k].is_empty(): batch(pebble,poses[k],mat).visibility_range_end=48.0
+
+
+## Small rounded basalt gravel scattered only in the soil strip where the rock
+## meets the turf; smooth and low so it reads as shingle, not black clumps.
+func _boundary_gravel()->void:
+	var local:=RandomNumberGenerator.new()
+	local.seed=64261
+	var pebble:=RockKit.rock(724,.08,.03,2,true)
+	var mat:=_lava_mat(Color('17181a'),.4,1.0,.0,'dark_rock',.45)
+	mat.set_shader_parameter('detail_mix',.12)
+	var poses:Array=[]
+	var x:=-66.0
+	while x<66.0:
+		x+=local.randf_range(.30,.68)
+		var z:=_edge_z(x)
+		if z==INF: continue
+		for i in local.randi_range(6,13):
+			var px:=x+local.randf_range(-.45,.45)
+			var pz:=z+local.randf_range(-.9,1.5)
+			var tt:=_turf(px,pz)
+			if tt<.05 or tt>.94: continue
+			var s:=local.randf_range(.022,.070)*(1.0-.35*absf(pz-z-0.3))
+			var b:=Basis(Vector3.UP,local.randf()*TAU)*Basis(Vector3.RIGHT,local.randf_range(-.3,.3)).scaled(Vector3(s*1.3,s*.62,s))
+			poses.append(Transform3D(b,Vector3(px,drawn_height(px,pz)+s*.12,pz)))
+	if not poses.is_empty(): batch(pebble,poses,mat).visibility_range_end=46.0
 
 ## A few mixed-size piles of fallen basalt on the rock, resting in the
 ## dished heads where the paving is wide enough to hold them.
@@ -564,7 +597,7 @@ func build():
 			_land.material_override.set_shader_parameter('alt_sheen',.06)
 		_sink_rock_ground()
 		_columns()
-		_drums()
+		_boundary_gravel()
 	else:
 		shelf_rocks()
 		yeo_rocks()
@@ -606,7 +639,7 @@ func build():
 		sea.set_shader_parameter('surf_map',ImageTexture.create_from_image(Image.create_from_data(SURF_W,SURF_D,false,Image.FORMAT_R8,keep('surf',_surf_map))))
 		sea.set_shader_parameter('surf_at',Vector4(SURF_X*.5-.25,SURF_Z*.5-.25,SURF_W*.5,SURF_D*.5))
 		# Keep the foam lace to the rock contact (0.2-1 m), not arcs far out.
-		sea.set_shader_parameter('surf_far',45.0)
+		sea.set_shader_parameter('surf_far',6.0)
 	# Islands out to sea; behind, Hallasan's long slope and its cones (oreum).
 	var far1:='3f5a52'; var far2:='52675f'; var hala:='5a6b5b'
 	var cone1:='4f6440'; var cone2:='4b5f3e'; var cone3:='56683f'
@@ -963,17 +996,17 @@ func _fields_scanned():
 			if not wall_clear: continue
 			var y:=drawn_height(tx,tz)
 			var pick:=edge.randf()
-			if pick<.52:
+			if pick<.50:
 				var sc:=edge.randf_range(.48,.98)
 				silver.append(Transform3D(Basis(Vector3.UP,edge.randf()*TAU).scaled(Vector3(sc,sc*.92,sc)),Vector3(tx,y-.05,tz)))
-			elif pick<.74:
+			elif pick<.72:
 				var sc:=edge.randf_range(.40,.80)
 				field_grass.append(Transform3D(Basis(Vector3.UP,edge.randf()*TAU).scaled(Vector3.ONE*sc),Vector3(tx,y-.045,tz)))
-			elif pick<.89:
+			elif pick<.84:
 				var sc:=edge.randf_range(.32,.62)
 				tussocks.append(Transform3D(Basis(Vector3.UP,edge.randf()*TAU).scaled(Vector3.ONE*sc),Vector3(tx,y-.04,tz)))
 			else:
-				low_shrubs.append([Vector3(tx,y-.04,tz),edge.randf_range(.55,1.12),edge.randf()*TAU])
+				low_shrubs.append([Vector3(tx,y-.04,tz),edge.randf_range(.30,.66),edge.randf()*TAU])
 	wetland.batch_cover(self,'grass',field_grass,114.0)
 	wetland.batch_cover(self,'reeds_b',silver,96.0)
 	wetland.batch_cover(self,'tussock',tussocks,96.0)
