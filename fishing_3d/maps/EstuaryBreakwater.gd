@@ -11,6 +11,7 @@ const HEAD_Z:=-56.0
 const EAST_X:=40.0
 const RockKit:=preload('res://maps/RockKit.gd')
 const Harbour:=preload('res://maps/photoreal/Harbour.gd')
+const Fishery:=preload('res://maps/photoreal/harbour/HarbourFisheryArchitecture.gd')
 const Timber:=preload('res://maps/photoreal/Timber.gd')
 const Mesher:=preload('res://assets/AquariumMeshes.gd')
 
@@ -546,12 +547,21 @@ func _hall()->void:
 			var post:=lathe([Vector2(.24,0),Vector2(.24,3.4),Vector2(.30,3.5)],16,null)
 			draw_mesh(self,post,Vector3(x,y,z+dz),Harbour.sea_concrete(Color('76736c'),.5))
 			solid(Vector3(x,y+1.7,z+dz),Vector3(.5,3.4,.5))
-	Harbour.house(tools,Transform3D(Basis(Vector3.UP,PI),Vector3(17.4,y+3.5,z)),Vector2(18.4,7.2),1,false,5)
+	var office_xf:=Transform3D(Basis(Vector3.UP,PI),Vector3(17.4,y+3.5,z))
+	var shell_tools:=Fishery.tools()
+	var office_rng:=RandomNumberGenerator.new();office_rng.seed=5
+	var office_storey:=office_rng.randf_range(2.75,3.05)
+	var office_openings:=Fishery.shell(shell_tools,office_xf,Vector2(18.4,7.2),1,office_storey,0)
+	var office_sign:=Vector3(0,office_storey-.22,3.68)
+	Fishery.sign_board(shell_tools,office_xf,office_sign,Vector2(9.2,.46))
+	_sign('솔바람항 수산물 위판장',office_xf*(office_sign+Vector3(0,0,.040)),.33,Color('06122e'))
+	var piloti:=Fishery.workfloor(shell_tools,Transform3D(Basis(),Vector3(17.4,1.30,z)))
+	_fishery_put(shell_tools,'AuctionHall')
+	set_meta('fishery_hall_openings',office_openings)
+	set_meta('fishery_piloti',piloti)
 	for k in 6: Timber.piece(tools.steel,Transform3D(Basis(),Vector3(28.4+k*1.0,y+1.7,z-2.6+5.2*(k%2))),Vector3(.09,3.4,.09),.01)
 	Timber.piece(tools.roof,Transform3D(Basis(Vector3.RIGHT,.07),Vector3(31.0,y+3.5,z)),Vector3(6.6,.06,7.4),.01)
 	for k in 21: Timber.piece(tools.roof,Transform3D(Basis(Vector3.RIGHT,.07),Vector3(27.8+k*.32,y+3.55,z)),Vector3(.05,.04,7.4),.012)
-	Timber.piece(tools.trim,Transform3D(Basis(),Vector3(17.4,y+6.25,z-3.70)),Vector3(9.2,.86,.12),.02)
-	_sign('솔바람항 수산물 위판장',Vector3(17.4,y+6.25,z-3.772),.62,Color('06122e'))
 	_house_put(tools,Harbour.wall(Color('86898a')),surface('corrugated_iron_02',.6,Color('7fa9d8')))
 
 func _sign(text:String,at:Vector3,high:float,ink:Color,yaw:=PI)->void:
@@ -591,6 +601,30 @@ func _house_put(tools:Dictionary,wall:Material,roof:Material)->void:
 		if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX]==null or arrays[Mesh.ARRAY_VERTEX].is_empty():continue
 		Timber.put(self,tools[id],by[id],Transform3D.IDENTITY,260.0).name='HarbourFacade_'+id+'_'+str(get_child_count())
 
+func _fishery_put(tools:Dictionary,kind:String)->void:
+	var glass:=ShaderMaterial.new()
+	glass.shader=preload('res://maps/photoreal/harbour/HarbourBuildingGlass.gdshader')
+	var lamp:=StandardMaterial3D.new();lamp.vertex_color_use_as_albedo=true;lamp.roughness=.68
+	lamp.emission_enabled=true;lamp.emission=Color('e5efe8');lamp.emission_energy_multiplier=.55
+	var inside:=StandardMaterial3D.new();inside.vertex_color_use_as_albedo=true;inside.roughness=.91
+	inside.albedo_color=Color('c1bdb4')
+	var water:=StandardMaterial3D.new();water.albedo_color=Color(.10,.25,.23,.64)
+	water.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;water.roughness=.12;water.metallic_specular=.75
+	var by:Dictionary={
+		'wall':Harbour.wall(Color('c5c5bb'),.42),
+		'tile':Timber.finish('concrete_wall_006',.72,Color('aeb8b2'),.76),
+		'trim':Harbour.wall(Color('5886a1'),.20),
+		'glass':glass,'frame':paint('b7bdbb',.45,.25),'seal':paint('333b3d',.92),
+		'roof':surface('corrugated_iron_02',.6,Color('7fa9d8')),
+		'steel':Timber.finish('rusty_metal_02',.45,Color('778180'),.67),
+		'pipe':paint('969f9c',.62,.25),'stainless':paint('b7c1be',.28,.54),
+		'interior':inside,'lit':lamp,'tank':Timber.finish('green_metal_rust',.6,Color('527973'),.68),
+		'water':water,'sign':paint('e5ebe6',.55),'shutter':paint('9bada8',.75),'oxide':Timber.finish('rusty_metal_02',.6,Color('79634d'),.85)}
+	for id:String in tools:
+		var ar:Array=tools[id].commit_to_arrays()
+		if ar.is_empty() or ar[Mesh.ARRAY_VERTEX]==null or ar[Mesh.ARRAY_VERTEX].is_empty():continue
+		Timber.put(self,tools[id],by[id],Transform3D.IDENTITY,260.0).name='Fishery_'+kind+'_'+id
+
 func _village_board(tools:Dictionary,at:Transform3D,size:Vector2,serial:int,turn:float)->void:
 	var names:=["어구 수리","얼음·미끼","선용품","수산물"]
 	var text:String=names[(serial/2)%names.size()]
@@ -610,6 +644,7 @@ func _village_scan()->void:
 	var sets:=[]
 	for i in 5: sets.append(_house_tools())
 	var n:=0
+	var cooperative_done:=false
 	for row in 3:
 		var x:=-7.0+row*3.0
 		while x<EAST_X+4.0:
@@ -622,11 +657,21 @@ func _village_scan()->void:
 			var storeys:=1 if gable else rng.randi_range(2,3)
 			var turn:=PI+rng.randfn(0.0,.03)
 			var house_xf:=Transform3D(Basis(Vector3.UP,turn),at)
-			Harbour.house(sets[n%5],house_xf,Vector2(w,d),storeys,gable,200+n)
-			# Only ground-floor street-facing buildings, no invented
-			# real business names or logos. Board above the window heads.
-			if row==0 and n%2==0:
-				_village_board(sets[n%5],house_xf,Vector2(w,d),n,turn)
+			if row==0 and not gable and not cooperative_done:
+				cooperative_done=true
+				var cooperative_tools:=Fishery.tools()
+				var local_rng:=RandomNumberGenerator.new();local_rng.seed=200+n
+				var storey:=local_rng.randf_range(2.75,3.05)
+				var openings:=Fishery.shell(cooperative_tools,house_xf,Vector2(w,d),storeys,storey,1)
+				var board:=Vector3(0,storey-.24,d*.5+.08)
+				Fishery.sign_board(cooperative_tools,house_xf,board,Vector2(minf(w*.75,6.4),.46))
+				_sign('솔바람 수산협동조합',house_xf*(board+Vector3(0,0,.040)),.30,Color('183044'),turn)
+				_fishery_put(cooperative_tools,'Cooperative')
+				set_meta('fishery_cooperative_openings',openings)
+			else:
+				Harbour.house(sets[n%5],house_xf,Vector2(w,d),storeys,gable,200+n)
+				if row==0 and n%2==0:
+					_village_board(sets[n%5],house_xf,Vector2(w,d),n,turn)
 			solid(at+Vector3(0,storeys*1.5,0),Vector3(w,storeys*3.0+1.0,d))
 			x+=w+rng.randf_range(1.2,3.4)
 			n+=1

@@ -50,7 +50,10 @@ static func gasket_material()->StandardMaterial3D:
 static func glazed_opening(tools:Dictionary,turn:Transform3D,x:float,y:float,h:float,w:float,deep:float,count:int,style:int,recess:float)->void:
 	var pitch:=w/float(count)
 	var bar:=.044
-	box(tools.seal,turn,Vector3(x,y,deep-recess-.024),Vector3(w,h,.025))
+	
+	# Boat uses its original opaque backing; architectural glazing has actual
+	# curtain/room behind it, so only perimeter gaskets may occlude the glass.
+	if not tools.has('arch_glass'):box(tools.seal,turn,Vector3(x,y,deep-recess-.024),Vector3(w,h,.025))
 	for k in count:
 		var px:=x-w*.5+(float(k)+.5)*pitch
 		var tint:Color=[Color('26343b'),Color('35454a'),Color('263a3c'),Color('43504f')][posmod(style+k*3,4)]
