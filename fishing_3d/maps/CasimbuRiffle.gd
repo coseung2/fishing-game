@@ -17,7 +17,6 @@ const SHELF:=Vector3(17.6,.3,-.4)
 const TURTLE_ROCK:=Vector3(11.0,0,-16.0)
 const CAMP_Z:=6.0
 const CasimbuFalls=preload('res://maps/photoreal/CasimbuFalls.gd')
-const CasimbuShelfRock=preload('res://maps/photoreal/CasimbuShelfRock.gd')
 const CasimbuOuterRidges=preload('res://maps/photoreal/CasimbuOuterRidges.gd')
 var _outer_ridges
 const CasimbuGrass=preload('res://maps/photoreal/CasimbuGrass.gd')
@@ -275,9 +274,18 @@ func pedral():
 func shelf():
 	var rock=stone(Color('6b6258'))
 	if scanned:
-		CasimbuShelfRock.replace_visual(self,Transform3D(Basis(Vector3.UP,.25),SHELF),Vector3(5.4,.6,4.4),rock, 0)
-		CasimbuShelfRock.replace_visual(self,Transform3D(Basis(Vector3.UP,-.3).rotated(Vector3.FORWARD,-.05),SHELF+Vector3(-2.2,-.12,1.6)),Vector3(2.8,.5,2.4),rock, 1)
-		CasimbuShelfRock.replace_visual(self,Transform3D(Basis(Vector3.UP,.5).rotated(Vector3.RIGHT,.06),SHELF+Vector3(1.6,.08,-2.6)),Vector3(3.2,.6,2.6),rock, 2)
+		# One flood-worn outcrop with two lower ones run into it. What is stood on
+		# is still the three plain boxes.
+		var Timber:=load('res://maps/photoreal/Timber.gd')
+		var worn:Material=Fidelity.wet_scan_material('seaside_rock',.46,Color('c4a184'),0.0,.30)
+		if worn==null: worn=rock
+		for one:Array in [
+				[Transform3D(Basis(Vector3.UP,.25),SHELF),Vector3(5.4,.6,4.4),Vector3(6.4,1.8,5.3),SHELF.y+.3,17,.84],
+				[Transform3D(Basis(Vector3.UP,-.3).rotated(Vector3.FORWARD,-.05),SHELF+Vector3(-2.2,-.12,1.6)),Vector3(2.8,.5,2.4),Vector3(3.8,1.5,3.4),SHELF.y+.13,23,.76],
+				[Transform3D(Basis(Vector3.UP,.5).rotated(Vector3.RIGHT,.06),SHELF+Vector3(1.6,.08,-2.6)),Vector3(3.2,.6,2.6),Vector3(4.2,1.8,3.6),SHELF.y+.36,31,.78]]:
+			solid_at(one[0],one[1]).set_meta('footstep_surface','casimbu_rock')
+			var at:Vector3=one[0].origin
+			draw_mesh(self,Timber.outcrop(one[2],one[4],one[5]),Vector3(at.x,float(one[3])-one[2].y-.02,at.z),worn)
 	else:
 		slab(Transform3D(Basis(Vector3.UP,.25),SHELF),Vector3(5.4,.6,4.4),rock)
 		slab(Transform3D(Basis(Vector3.UP,-.3).rotated(Vector3.FORWARD,-.05),SHELF+Vector3(-2.2,-.12,1.6)),Vector3(2.8,.5,2.4),rock)
