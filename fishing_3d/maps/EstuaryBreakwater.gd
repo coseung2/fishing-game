@@ -509,6 +509,7 @@ func quay():
 		for x in [3.0,15.0,30.0]: scenery('street_lamp_01',Vector3(x,1.2,ROOT_Z+7.6),5.2,PI,140)
 		for i in 4: Harbour.quay_things(self,Vector3([7.0,12.4,24.6,32.8][i],1.30,ROOT_Z+2.6+.5*(i%2)),610+i)
 		Harbour.dock_cart(self,Vector3(19.8,1.30,38.05))
+		preload('res://maps/photoreal/harbour/HarbourDockGear.gd').post_coil(self,Vector3(17.4,1.28,38.5))
 		apron.name='SolbaramQuayApron'
 		apron.material_override=preload('res://maps/photoreal/harbour/HarbourQuayMarks.gd').material(Vector2(20.34,38.15))
 		var lines:=Mesher.surface()

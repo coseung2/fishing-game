@@ -70,9 +70,13 @@ static func raster(oil_anchor:Vector2=Vector2(20.34,38.15))->Dictionary:
 	for row:Array in [[Vector2(16.75,35.65),Vector2(.19,.38),.33],[Vector2(20.3,35.29),Vector2(.24,.50),.48],[Vector2(23.85,36.56),Vector2(.45,.62),.42],[Vector2(13.1,35.22),Vector2(.26,.35),.37]]:
 		_stamp(img,row[0],Vector2.RIGHT,row[1],1,row[2],roundi(row[0].x*91.))
 		records.append([row[0],1])
+	# Splash/meltwater confined to the near working apron, not arbitrary oil.
+	for row:Array in [[Vector2(16.04,34.65),Vector2(.27,.56),.52],[Vector2(16.46,35.08),Vector2(.18,.33),.38],[Vector2(17.06,38.45),Vector2(.22,.36),.46],[Vector2(17.37,37.99),Vector2(.12,.24),.28]]:
+		_stamp(img,row[0],Vector2(.65,.76),row[1],1,row[2],roundi(row[0].x*89.+row[0].y*11.))
+		records.append([row[0],1])
 	# Grease can/axle service beside the actual parked cart, not arbitrary
 	# oil around the crates. Small oily drips and two worked-in patches.
-	for row:Array in [[Vector2(-.12,.06),Vector2(.13,.24),.65],[Vector2(.08,-.10),Vector2(.10,.16),.49],[Vector2(.28,.16),Vector2(.045,.09),.36],[Vector2(-.40,.17),Vector2(.035,.06),.27]]:
+	for row:Array in [[Vector2(-.12,.06),Vector2(.13,.24),.65],[Vector2(.08,-.10),Vector2(.10,.16),.49],[Vector2(.28,.16),Vector2(.045,.09),.36],[Vector2(-.40,.17),Vector2(.035,.06),.27],[Vector2(-.26,-.18),Vector2(.035,.080),.33],[Vector2(.18,-.22),Vector2(.025,.045),.28]]:
 		var p:Vector2=oil_anchor+row[0]
 		_stamp(img,p,Vector2(.83,.55),row[1],2,row[2],roundi(p.x*71.+p.y*17.))
 		records.append([p,2])

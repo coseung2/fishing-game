@@ -288,3 +288,18 @@ static func cart(world,at:Vector3)->Node3D:
 	can.name='SolbaramGreaseCan'
 	node.set_meta('grease_anchor',grease_at)
 	return node
+
+## Rope wrapped round the actual hall support, then a small grounded coil.
+static func post_coil(world,post:Vector3)->MeshInstance3D:
+	var path:=PackedVector3Array()
+	for k in 49:
+		var f:=float(k)/48.;var a:=f*TAU*1.5
+		path.append(Vector3(post.x+cos(a)*.248,lerpf(1.414,1.308,f),post.z+sin(a)*.248))
+	var center:=Vector3(post.x-.376,1.308,post.z)
+	for k in range(1,65):
+		var f:=float(k)/64.;var a:=-f*TAU*2.;var r:=lerpf(.128,.040,f)
+		path.append(center+Vector3(cos(a)*r,0.,sin(a)*r))
+	var tool:=Mesher.surface();_tube(tool,path,.008,8)
+	var o:=Timber.put(world,tool,finish(Color('817450'),.88,1.),Transform3D.IDENTITY,45.)
+	o.name='QuayHallPostCoil';o.set_meta('rope_path',path);o.set_meta('ground_y',1.30)
+	return o
