@@ -67,6 +67,12 @@ void fragment(){
 	float runs=smoothstep(.50,.80,vn(vec3(wp.x*3.4,wp.y*.35,wp.z*3.4)))*(1.-smoothstep(.35,.8,abs(n.y)));
 	dry*=1.-.38*runs*smoothstep(.2,.6,broad);
 	dry*=.86+.28*fbm(p*17.);
+	// Broken corners reveal sand and 4–15 mm coarse aggregate; only the
+	// geometrically recessed/chipped surfaces carry this vertex mask.
+	float exposed=1.-smoothstep(.45,.95,COLOR.g);
+	float grit=smoothstep(.48,.78,vn(p*95.))*smoothstep(.35,.63,vn(p*35.));
+	dry=mix(dry,dry*mix(.70,1.32,grit),exposed*.72);
+	rough=mix(rough,max(.83,rough),exposed*.55);
 	dry=mix(dry,dry*1.16,salt*.36);
 	// This harbour's sun is strong: pale concrete would burn out to white.
 	dry*=.60;

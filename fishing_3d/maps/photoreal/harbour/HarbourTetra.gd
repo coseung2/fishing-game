@@ -12,45 +12,70 @@ static func _tri(tool:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,expect:Vector3,g
 	var n:=(c-a).cross(b-a)
 	if n.length_squared()<1.e-12:return
 	tool.set_smooth_group(group)
-	tool.set_color(Color(shade,1.,1.,1.))
+	tool.set_color(Color(shade,1. if shade>=.95 else .45,1.,1.))
 	tool.add_vertex(a)
 	tool.add_vertex(c if n.dot(expect)<0. else b)
 	tool.add_vertex(b if n.dot(expect)<0. else c)
 
-static func _fracture_slice(ring:PackedVector3Array,j:int,k:int,axis:Vector3,damage:bool,phase:float)->Array[Vector3]:
+# Four interchangeable steel form shells meet along three longitudinal
+# seams on each leg. A narrow casting flash is actual raised geometry, not
+# painted stripes. Local blowholes and chipped sections recess into the cast.
+static func _surface_slice(ring:PackedVector3Array,j:int,k:int,axis:Vector3,kind:int,phase:float)->Array[Vector3]:
 	var a:Vector3=ring[k];var b:Vector3=ring[(k+1)%SIDES]
 	var row:Array[Vector3]=[a]
-	if damage and j in [2,3,4]:
-		var u:float=.49+.15*sin(phase+j*1.23)
-		var deep:float=(.006+.004*absf(sin(phase+j*.9)))*(1. if j==3 else .65)
+	var active:bool=(kind==1 and j in [1,2,3,4]) or (kind==2 and j in [2,3,4])
+	if active:
+		var u:float=.50 if kind==1 else .49+.15*sin(phase+j*1.23)
+		var half:float=.033 if kind==1 else .047
+		var depth:float=-.0045 if kind==1 else (.006+.004*absf(sin(phase+j*.9)))*(1. if j==3 else .65)
 		for c in 3:
-			var f:float=u+(c-1)*.047
+			var f:float=u+(c-1)*half
 			var p:Vector3=a.lerp(b,f)
 			var out:Vector3=(p-axis*p.dot(axis)).normalized()
-			if c==1:p-=out*deep
+			if c==1:p-=out*depth
 			row.append(p)
 	row.append(b);return row
-static func _fracture_patch(tool:SurfaceTool,lo:Array[Vector3],hi:Array[Vector3],expect:Vector3,group:int)->void:
+static func _fracture_patch(tool:SurfaceTool,lo:Array[Vector3],hi:Array[Vector3],expect:Vector3,group:int,kind:int)->void:
 	if lo.size()==hi.size():
 		for i in lo.size()-1:
 			var inside:bool=lo.size()==5 and i in [1,2]
 			var g:int=group+100 if inside else group
-			var shade:float=.58 if inside else 1.
+			var shade:float=(.96 if kind==1 else .58 if kind==2 else .72) if inside else 1.
 			_tri(tool,lo[i],hi[i+1],hi[i],expect,g,shade)
 			_tri(tool,lo[i],lo[i+1],hi[i+1],expect,g,shade)
 	elif lo.size()==2:
 		_tri(tool,lo[0],lo[1],hi[-1],expect,group)
-		for i in hi.size()-1:_tri(tool,lo[0],hi[i+1],hi[i],expect,group+100 if i in [1,2] else group,.70 if i in [1,2] else 1.)
+		for i in hi.size()-1:_tri(tool,lo[0],hi[i+1],hi[i],expect,group+100 if i in [1,2] else group,(.96 if kind==1 else .70) if i in [1,2] else 1.)
 	else:
 		_tri(tool,lo[0],hi[1],hi[0],expect,group)
-		for i in lo.size()-1:_tri(tool,lo[i],lo[i+1],hi[1],expect,group+100 if i in [1,2] else group,.70 if i in [1,2] else 1.)
+		for i in lo.size()-1:_tri(tool,lo[i],lo[i+1],hi[1],expect,group+100 if i in [1,2] else group,(.96 if kind==1 else .70) if i in [1,2] else 1.)
+
+# Local air void in a mould panel: a small recessed pocket, not a
+# stretched crack. External edges coincide with the ordinary quad.
+static func _pore(tool:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,d:Vector3,expect:Vector3,group:int,phase:float)->void:
+	var outer:Array[Vector3]=[a,b,c,d]
+	var u:=.50+.11*sin(phase);var v:=.50+.12*cos(phase)
+	var h:=.11+.025*absf(sin(phase*1.3))
+	var ring:Array[Vector3]=[]
+	for q:Vector2 in [Vector2(u-h,v-h*.60),Vector2(u+h,v-h*.60),Vector2(u+h,v+h*.60),Vector2(u-h,v+h*.60)]:
+		ring.append(a.lerp(b,q.x).lerp(d.lerp(c,q.x),q.y))
+	var center:=a.lerp(b,u).lerp(d.lerp(c,u),v)-expect.normalized()*.006
+	for j in 4:
+		var k:=(j+1)%4
+		_tri(tool,outer[j],outer[k],ring[k],expect,group)
+		_tri(tool,outer[j],ring[k],ring[j],expect,group)
+		_tri(tool,ring[j],ring[k],center,expect,group+100,.72)
 
 static func mesh(seed_value:int,variant:int=0)->ArrayMesh:
 	var core:=PackedVector3Array()
 	var legs:Array=[]
 	var ends:=[]
-	var radii:=[.395,.388,.346,.308,.270,.235]
-	var axial:=[.36,.49,.74,.94,1.095,1.155]
+	# Fudo Tetra one-piece armour drawing, fig03, 2t: 2r=312 mm,
+	# 2r'=426 mm, labelled l=1178 mm; cap/outer ratios .265/.362.
+	# Center to end of axis is about 908 mm; at 1.155 nominal this
+	# yields flat radius .198 and outer bevel radius .271.
+	var radii:=[.395,.386,.348,.310,.271,.198]
+	var axial:=[.36,.49,.74,.94,1.105,1.155]
 	for l in DIRECTIONS.size():
 		var axis:Vector3=DIRECTIONS[l].normalized()
 		var basis:=Basis(Quaternion(Vector3.UP,axis))
@@ -67,7 +92,11 @@ static func mesh(seed_value:int,variant:int=0)->ArrayMesh:
 				# Cast-in variations follow the mould, not a noisy clay surface.
 				var r:float=radii[j]
 				if j>0:r+=.004*sin(a*3.+l+seed_value)+.003*cos(a*5.+seed_value*.8)+.006*sin(seed_value*2.1+l*1.5+j)
-				if j==axial.size()-1:r-=.018*smoothstep(.78,.98,sin(k*1.6+seed_value+l))
+				if j>=axial.size()-2:
+					# Broken arrises: outer bevel and cap contract on different
+					# sectors. No whole-leg truncation or cylinder cap.
+					var weather:float=smoothstep(.75,.98,sin(k*1.6+seed_value+l))
+					r-=(.008 if j==4 else .012)*weather
 				var depth:float=0.
 				if chipped and j>=4:
 					var delta:float=absf(float(posmod(k-chip_col+(SIDES>>1),SIDES))-SIDES*.5)
@@ -100,15 +129,25 @@ static func mesh(seed_value:int,variant:int=0)->ArrayMesh:
 				var center:=(a+b+c+d)*.25
 				var expect:=center-axis*center.dot(axis)+axis*.12
 				var group:int=0 if j<4 else 1
-				if fractured and k==crack_col and j in [1,2,3,4]:
-					var lo:Array[Vector3]=_fracture_slice(rows[j],j,k,axis,true,phase)
-					var hi:Array[Vector3]=_fracture_slice(rows[j+1],j+1,k,axis,true,phase)
-					_fracture_patch(tool,lo,hi,expect,group)
+				var mold_col:int=posmod(l*2+seed_value,7)
+				var seam:bool=k in [mold_col,posmod(mold_col+7,SIDES),posmod(mold_col+13,SIDES)]
+				var pore_col:int=posmod(seed_value*5+l*7+variant*3+4,SIDES)
+				var crack:bool=fractured and k==crack_col
+				var kind:int=2 if crack else 1 if seam else 0
+				if kind>0 and j in [0,1,2,3,4]:
+					var lo:Array[Vector3]=_surface_slice(rows[j],j,k,axis,kind,phase)
+					var hi:Array[Vector3]=_surface_slice(rows[j+1],j+1,k,axis,kind,phase)
+					_fracture_patch(tool,lo,hi,expect,group,kind)
+				elif (k==pore_col and j==2) or (k==posmod(pore_col+9,SIDES) and j==3):
+					_pore(tool,a,d,b,c,expect,group,phase+j+k)
 				else:
 					_tri(tool,a,b,c,expect,group);_tri(tool,a,d,b,expect,group)
+
 		var cap:PackedVector3Array=rows[-1]
 		for k in SIDES:
-			_tri(tool,cap[k],cap[(k+1)%SIDES],ends[l],axis,2)
+			var damage:float=absf(float(posmod(k-posmod(seed_value*13+variant*7+l*11,SIDES)+(SIDES>>1),SIDES))-SIDES*.5)
+			var worn:bool=variant>0 and l==posmod(seed_value+variant*3,4) and damage<2.1
+			_tri(tool,cap[k],cap[(k+1)%SIDES],ends[l],axis,2,.78 if worn else 1.)
 	tool.generate_normals()
 	tool.index()
 	return tool.commit()
