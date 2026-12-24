@@ -146,6 +146,7 @@ static func water(world,grid: Dictionary,x: float,fall_z: float,ledge: float) ->
 			for i in COLS+1:
 				var line:=[]
 				var lead:=-INF
+				var lip:=-INF
 				var run:=0.0
 				var old:=Vector3.ZERO
 				for j in ROWS+1:
@@ -157,6 +158,10 @@ static func water(world,grid: Dictionary,x: float,fall_z: float,ledge: float) ->
 					lead=maxf(lead,fall_z-1.4+t*.4)
 					if is_finite(here): lead=maxf(lead,here+.10+layer*.12)
 					lead+=.012
+					# Off the lip it is thrown clear and falls free; only what juts out
+					# past that breaks it.
+					if j==2: lip=lead
+					if j>2: lead=maxf(lead,lip+(1.05+.10*layer)*sqrt(t)+.10*sin(i*2.3+stream_id*1.7+t*4.0)*t)
 					var p:=Vector3(px,y,lead)
 					if j>0: run+=p.distance_to(old)
 					old=p

@@ -178,7 +178,7 @@ func _cascade()->void:
 	# The stream above.
 	var upper:=PlaneMesh.new()
 	upper.size=Vector2(hw(FALL_Z)*2.0+4.0,60)
-	var stream=shaded('res://maps/Stream.gdshader',{'speed':.35,'foam':.15,'opacity':.92,'stretch':Vector2(10,14),'water_color':Color('2c4a46')})
+	var stream=shaded('res://maps/Stream.gdshader',{'speed':.35,'foam':.15,'opacity':.96,'stretch':Vector2(10,14),'water_color':Color('1f322c')})
 	draw_mesh(self,upper,Vector3(x,LEDGE-.15,FALL_Z-31.4),stream).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Narrow main cascade and two secondary runnels over the new mass.
 	var feet:PackedVector3Array=Cliff.water(self,cliff.grid,x,FALL_Z,LEDGE)
@@ -688,8 +688,7 @@ func _slopes()->void:
 			var size:=local.randf_range(.5,1.6)*float({'fern':1.15,'shrub':.95,'grass':.8,'herb':.9}[id])
 			beds[id].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(size*local.randf_range(.9,1.2),size,size*local.randf_range(.9,1.2))),Vector3(at.x,float(drawn_height(at.x,at.y))-.05,at.y)))
 	# Low green over what would be bare earth beside the way and round the terrace.
-	beds['meadow']=[]
-	for i in 9200:
+	for i in 14000:
 		var x:=local.randf_range(-40.0,46.0)
 		var z:=local.randf_range(-46.0,62.0)
 		if i>=5200:
@@ -700,10 +699,15 @@ func _slopes()->void:
 		var d:float=shore(x,z)
 		if d<1.7 or d>24.0 or trail(x,z,d)<.32+.25*noise.get_noise_2d(x*4.0,z*4.0) or open_gravel(x,z)>.45 or yard(x,z)<.35 or on_boulder(x,z): continue
 		if Vector2(x-14.3,z+6.4).length()<2.4 or absf(z-BRIDGE_Z)<1.1 and d<4.0: continue
-		var id:='meadow' if local.randf()<.55 else ('grass' if local.randf()<.6 else 'herb')
+		# In drifts, with earth and stones left between, and what grows by the
+		# water not what grows under the trees.
+		var drift:=noise.get_noise_2d(x*2.7+31.0,z*2.7-12.0)
+		if drift<-.10+.30*local.randf(): continue
+		var pick:=local.randf()
+		var id:='grass' if pick<.52 else ('herb' if pick<.74 else ('fern' if drift>.16 or d>7.0 else 'grass'))
+		if d>5.0 and pick>.93: id='shrub'
 		var size:=local.randf_range(.45,1.1)
 		beds[id].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3.ONE*size),Vector3(x,float(drawn_height(x,z))-.04,z)))
-	Cover.spread(self,'meadow',beds.meadow,10.0,42.0)
 	Cover.spread(self,'fern',beds.fern,13.0,72.0)
 	Cover.spread(self,'shrub',beds.shrub,14.0,110.0,true)
 	Cover.spread(self,'grass',beds.grass,11.0,48.0)
