@@ -130,8 +130,13 @@ static func state(period: String, weather: String, base_period := 'day') -> Dict
 const AWAY := .6
 static func _since(h: Dictionary, b: Dictionary) -> Dictionary:
 	if b == HOURS.day: return h
+	var deep := h == HOURS.night
 	var out := h.duplicate()
 	for k in ['sun', 'sky', 'exposure', 'fog', 'dome', 'colour']: out[k] = pow(h[k] / b[k], AWAY)
+	# Night is as dark there as anywhere. Such a place is exposed for its evening
+	# as others are for noon, and part of the way back was a day with stars.
+	if deep:
+		for k in ['sun', 'sky', 'exposure', 'dome']: out[k] = h[k]
 	for k in ['warm', 'tint', 'air']: out[k] = Color(pow(h[k].r / b[k].r, AWAY), pow(h[k].g / b[k].g, AWAY), pow(h[k].b / b[k].b, AWAY))
 	out.glow = Color(maxf(0.0, h.glow.r - b.glow.r), maxf(0.0, h.glow.g - b.glow.g), maxf(0.0, h.glow.b - b.glow.b))
 	out.yaw = h.yaw - b.yaw
