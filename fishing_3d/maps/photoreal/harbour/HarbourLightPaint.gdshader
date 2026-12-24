@@ -33,5 +33,22 @@ void fragment(){
  float stain=max(rail_run,door_run);vec3 oxide=vec3(.16,.068,.026);
  c=mix(c,c*vec3(.65,.56,.49)+oxide*.18,stain*.61);c*=1.-seam*.23;
  c*=mix(.95,1.05,grain);rough=mix(rough,.88,clamp(stain*.52+seam*.4,0.,1.));
+ // Years in the weather. The coat has gone chalky in broad clouds, each round
+ // of painting is a little off the last, spray has greyed the foot, and under
+ // the gallery and the ring of the foot long thin runs of dirt come down.
+ float pale=smoothstep(.40,.70,fb(vec3(wp.x*.9,wp.y*.42,wp.z*.9)+21.)+.16*(grain-.5));
+ vec3 chalk=mix(vec3(dot(c,vec3(.33,.56,.11))),c,.72)*1.18+vec3(.020,.018,.016);
+ c=mix(c,chalk,pale*.85);
+ float coat=hs(vec3(floor((wp.y+.10*fb(wp*1.7))/1.83),3.,anchor.x*.1));
+ c*=mix(.90,1.07,coat);
+ float drips=smoothstep(.44,.72,fb(vec3(a*r*5.5,wp.y*.22,anchor.x))+.10*(fb(wp*vec3(16.,3.,16.))-.5));
+ drips*=vertical*(.30+.70*exp(-max(drop,0.)*.28))*step(0.,drop+.3);
+ c=mix(c,c*vec3(.50,.47,.44),drips*.95);
+ float splash=(1.-smoothstep(.3,3.4,wp.y+1.1*(fb(wp*vec3(2.1,.8,2.1))-.5)))*vertical;
+ c=mix(c,mix(c*.72,vec3(.20,.19,.17),.24),splash*.85);
+ // Flakes have come off down to the grey undercoat, mostly low and at the breaks.
+ float flake=smoothstep(.735,.765,fb(wp*vec3(9.,7.,9.)+77.)+.13*splash+.05*seam+.07*(ns(wp*31.)-.5));
+ c=mix(c,mix(c*.55,vec3(.20,.18,.16),.62)*mix(.8,1.15,grain),flake*vertical);
+ rough=mix(rough,.90,clamp(pale*.5+splash*.4+flake,0.,1.));
  ALBEDO=c;ROUGHNESS=clamp(rough,.43,.89);METALLIC=0.;SPECULAR=.31;
 }
