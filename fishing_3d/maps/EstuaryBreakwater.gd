@@ -265,7 +265,9 @@ func _breakwater_scan()->void:
 			path.append(Vector3(2.55+.02*sin(at*3.1)*(y/1.02),DECK+y,at))
 			at-=1.25
 		Timber.pole(rail,path,.024,.024,3,10,.0)
-	Timber.put(self,rail,Harbour.rail_wear(self,DECK,ROOT_Z-2.0)).name='HarbourMainRail'
+	var rail_material:=Harbour.rail_wear(self,DECK,ROOT_Z-2.0)
+	Timber.put(self,rail,rail_material).name='HarbourMainRail'
+	preload('res://maps/photoreal/harbour/HarbourRailWeld.gd').add(self,rail_material,DECK,ROOT_Z-2.0,HEAD_Z+4.0)
 	var hang:=[]
 	var tz:=ROOT_Z-5.0
 	while tz>HEAD_Z+6.0:
