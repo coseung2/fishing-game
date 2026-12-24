@@ -5,7 +5,8 @@ extends RefCounted
 ##
 ## A worm and the first hook are always there, so an empty purse never keeps
 ## anyone from fishing. A hook bought once is had for good, on every rod. Bait
-## goes by the cast, and only where each bait has its own takers (Schools).
+## goes by the cast, and only where each bait has its own takers (Schools);
+## krill and chum go by the cast wherever they are thrown (Chum).
 ##
 ## ShopWallet is the older ledger for a protected profile, which the game as
 ## it ships never opens; its prices and records are not touched from here.
@@ -15,7 +16,7 @@ const Baits := preload("res://scripts/fishing/Baits.gd")
 const FREE := "worm"
 const BAG := 10
 const MOST := 200
-const BAG_PRICES := {"paste": 15, "maggot": 15, "corn": 20, "shrimp": 35}
+const BAG_PRICES := {"paste": 15, "maggot": 15, "corn": 20, "shrimp": 35, "chum": 15}
 ## From size 7 on, about twenty of the fish that the size before it brings in.
 ## Size 3 is a side step for the small-mouthed kinds, and cheaper.
 const HOOK_PRICES := {3: 120, 7: 300, 9: 500, 12: 650}
@@ -224,9 +225,9 @@ func use(id: String) -> void:
 	_dirty = true
 
 
-## One that came back on the hook.
+## One that came back on the hook. Chum has gone into the water with the cast.
 func give_back(id: String) -> void:
-	if id == FREE or left(id) >= MOST: return
+	if id in [FREE, Baits.CHUM_BAIT] or left(id) >= MOST: return
 	bait[id] = left(id) + 1
 	_dirty = true
 

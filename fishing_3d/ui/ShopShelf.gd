@@ -8,11 +8,11 @@ const Purse := preload("res://scripts/shop/Purse.gd")
 const Hooks := preload("res://scripts/fishing/Hooks.gd")
 const Baits := preload("res://scripts/fishing/Baits.gd")
 const Pictures := preload("res://ui/TacklePictures.gd")
-const BAGS := ["paste", "maggot", "corn", "shrimp"]
+const BAGS := ["paste", "maggot", "corn", "shrimp", "chum"]
 const SIZES := [3, 7, 9, 12]
 ## One line each: who takes it.
 const ABOUT := {"paste": "붕어와 잉어. 물고기를 모아요", "maggot": "빙어와 몰개 같은 작은 물고기",
-	"corn": "잉어와 초어. 입질은 더뎌요", "shrimp": "메기와 배스, 쏘가리",
+	"corn": "잉어와 초어. 입질은 더뎌요", "shrimp": "메기와 배스, 쏘가리", "chum": "제주 갯바위. 물살에 태워 흘려요",
 	3: "도감용 작은 물고기", 7: "한 뼘 넘는 물고기", 9: "팔뚝만 한 물고기", 12: "아주 큰 물고기"}
 ## How much of its picture a hook fills, so that a bigger one looks bigger.
 const FILLS := {3: .46, 5: .56, 7: .66, 9: .80, 12: 1.0}
