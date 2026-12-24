@@ -35,6 +35,13 @@ const PAINTS={
 	'b83a33':{'scan':'rusty_metal_02','scale':1.3,'tint':.85,'metal':0.0},
 }
 
+## The island's lava wears a shader of its own: Basalt.gdshader is the harbour's
+## walls and lighthouses as well, and what suits black rock blackens them.
+func _lava_mat(tint:Color,wet_line:float,barnacle:float,lichen:float,scan:='',scale:=.5)->ShaderMaterial:
+	var m:=RockKit.stone_material(tint,wet_line,barnacle,lichen,scan,scale)
+	m.shader=load('res://maps/photoreal/JejuBasalt.gdshader')
+	return m
+
 func _init():
 	super()
 	walk_radius=40.0
@@ -153,8 +160,9 @@ func ground_color(x,z)->Color:
 	var d:=coast(x,z)
 	var n:=noise.get_noise_2d(x*2.4,z*2.4)
 	if d<0.0:
-		# Under water: dark rock with pale sand pockets further out.
-		var bed:=Color('2a2c2e').lerp(Color('a49e86'),smoothstep(6.0,20.0,-d)*(.5+.5*n))
+		# Under water: cool dark rock close in, pale sand pockets further out.
+		# The tint stays cool green-grey so shallow water never turns warm/yellow.
+		var bed:=Color('1b2723').lerp(Color('6f7a68'),smoothstep(7.0,22.0,-d)*(.5+.5*n))
 		return Color(bed.r,bed.g,bed.b,0)
 	var rock:=Color('1c1d20').lerp(Color('34363a'),smoothstep(.0,6.0,d))*(.92+.1*n)
 	var grass:=Color('3f5a2a').lerp(Color('5b6c31'),.5+.5*n)
@@ -211,11 +219,14 @@ func _column_top(x:float,z:float)->float:
 	# left to soil and sand. The cutoff wanders with a finer noise so the edge
 	# is a broken, lobed boundary rather than a drawn contour.
 	var buried:=_turf(x,z)
-	var edge_cut:=clampf(.79+.06*noise.get_noise_2d(x*4.3+55.0,z*4.3-17.0),.73,.86)
-	# Where the columns stop, the drawn ground is already back at full height
-	# (the lowering and gap floor have faded out below .70), so the missing
-	# heads expose soil and grass, never a dark pit.
-	if buried>edge_cut: return -INF
+	var edge_cut:=clampf(.79+.10*noise.get_noise_2d(x*7.2+55.0,z*7.2-17.0),.68,.88)
+	# Where the columns stop, the drawn ground is back at full height, so the
+	# missing heads expose soil and grass, never a dark pit. A ragged high-
+	# frequency edge plus isolated low lobes inside the turf break the line.
+	if buried>edge_cut:
+		if buried<.92 and noise.get_noise_2d(x*2.6+11.0,z*2.6-7.0)>.42:
+			return drawn_height(x,z)+.022+.005*sin(x*5.3+z*3.7)
+		return -INF
 	if d>=0.0:
 		# On land every cell is a head just over the drawn ground (whose
 		# collision is the walker's floor), so no cell sinks under the terrain
@@ -239,7 +250,7 @@ func heard(period:String,weather_id:String)->PackedStringArray:
 
 # Dry basalt gives back near a tenth of the light; darker, and its shade was a hole.
 func _columns()->void:
-	var rock:=RockKit.stone_material(Color('363535'),.55,1.0,.08,'dark_rock',.55)
+	var rock:=_lava_mat(Color('303030'),.55,1.0,.04,'dark_rock',.55)
 	rock.set_shader_parameter('mirror_level',0.0)
 	rock.set_shader_parameter('barnacles',1.0)
 	rock.set_shader_parameter('drums',1.0)
@@ -315,7 +326,7 @@ static func _wall_z(wall:int,x:float)->float:
 ## Drums the storms have thrown up: short lengths of column lying as they
 ## fell, in ones and threes behind the shelf and along the benches.
 func _drums()->void:
-	var rock:=RockKit.stone_material(Color('363535'),.55,1.0,.12,'dark_rock',.55)
+	var rock:=_lava_mat(Color('363535'),.55,1.0,.12,'dark_rock',.55)
 	rock.set_shader_parameter('mirror_level',0.0)
 	rock.set_shader_parameter('rust',.95)
 	rock.set_shader_parameter('drums',1.0)
@@ -367,7 +378,7 @@ func _edge_gravel()->void:
 	local.seed=64221
 	var poses:Array=[[],[]]
 	var pebble:=RockKit.rock(722,.17,.08,1)
-	var mat:=RockKit.stone_material(Color('6d665a'),.32,1.0,.62,'dark_rock',.45)
+	var mat:=_lava_mat(Color('47433d'),.4,1.0,.12,'dark_rock',.45)
 	var x:=-66.0
 	while x<66.0:
 		x+=local.randf_range(.65,1.35)
@@ -382,8 +393,57 @@ func _edge_gravel()->void:
 			var s:=local.randf_range(.16,.46)*(1.0-.35*absf(r))
 			var b:=Basis(Vector3.UP,local.randf()*TAU)*Basis(Vector3.RIGHT,local.randf_range(-.4,.4)).scaled(Vector3(s*1.25,s*.70,s))
 			poses[i&1].append(Transform3D(b,Vector3(px,drawn_height(px,pz)+s*.10,pz)))
+	# Shingle gathered in the larger joints and step feet across the shelf.
+	for c:Vector2 in [Vector2(1.2,-4.2),Vector2(-3.2,-5.0),Vector2(5.4,-2.2),Vector2(-6.4,-3.2),Vector2(2.6,0.2),Vector2(8.0,1.4),Vector2(13.0,3.0),Vector2(-10.0,0.4)]:
+		for i in local.randi_range(8,16):
+			var px:=c.x+local.randf_range(-.6,.6)
+			var pz:=c.y+local.randf_range(-.6,.6)
+			if _turf(px,pz)>.72 or _column_top(px,pz)==-INF: continue
+			var kk:=clampi(floori((px+62.5)/25.0),-1,5)
+			var st:=float(JejuColumns._step_at(Vector2(px,pz),64+kk))
+			var s:=local.randf_range(.05,.16)
+			var b:=Basis(Vector3.UP,local.randf()*TAU)*Basis(Vector3.RIGHT,local.randf_range(-.5,.5)).scaled(Vector3(s*1.3,s*.65,s))
+			poses[i&1].append(Transform3D(b,Vector3(px,drawn_height(px,pz)+.022+st-s*.25,pz)))
 	for k in 2:
 		if not poses[k].is_empty(): batch(pebble,poses[k],mat).visibility_range_end=48.0
+
+## Broken lengths of column lying tilted on the shelf, collapsed toward step
+## feet and cracks rather than sitting upright on the heads.
+func _fallen_scanned()->void:
+	var rock:=_lava_mat(Color('303030'),.55,1.0,.04,'dark_rock',.55)
+	rock.set_shader_parameter('mirror_level',0.0)
+	rock.set_shader_parameter('drums',1.0)
+	rock.set_shader_parameter('rust',.9)
+	var dims:=[[.78,.24,6],[.62,.20,5],[.92,.27,7],[.50,.18,5]]
+	var meshes:Array=[]
+	for i in dims.size():
+		var mesh:=ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,JejuColumns.block_mesh(770+i,float(dims[i][0]),float(dims[i][1]),int(dims[i][2])))
+		meshes.append(mesh)
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=64231
+	var poses:=[[],[],[],[]]
+	var spots:=[Vector2(-4.4,-5.2),Vector2(3.6,-5.8),Vector2(6.4,-3.4),Vector2(-6.8,-3.4),Vector2(1.8,-2.0),Vector2(-1.8,-1.2),Vector2(9.2,-1.6),Vector2(12.2,1.2),Vector2(15.6,2.6),Vector2(19.2,4.4),Vector2(-11.0,-1.0),Vector2(-15.5,0.8),Vector2(22.5,6.4),Vector2(-19.5,2.0),Vector2(4.8,-7.2),Vector2(-8.2,-6.0)]
+	for s:Vector2 in spots:
+		for n in rng.randi_range(1,2):
+			var x:=s.x+rng.randf_range(-.4,.4)
+			var z:=s.y+rng.randf_range(-.4,.4)
+			if _turf(x,z)>.7 or _column_top(x,z)==-INF: continue
+			if x*x+(z+3.4)*(z+3.4)<2.2: continue
+			var kk:=clampi(floori((x+62.5)/25.0),-1,5)
+			var st:=float(JejuColumns._step_at(Vector2(x,z),64+kk))
+			var base:=drawn_height(x,z)+.022+st
+			var idx:=rng.randi()%dims.size()
+			var dim:Array=dims[idx]
+			var rad:float=float(dim[1])
+			var scl:=rng.randf_range(.85,1.25)
+			var tilt:=rng.randf_range(.55,1.36)
+			var b:=Basis(Vector3.UP,rng.randf()*TAU)*Basis(Vector3.RIGHT,tilt)*Basis(Vector3.UP,rng.randf()*TAU)*Basis(Vector3.FORWARD,rng.randf_range(-.35,.35))
+			var mid:Vector3=b*Vector3(0,float(dim[0])*.5*scl,0)
+			var pos:=Vector3(x,base-rad*scl*.38,z)-Vector3(mid.x,0,mid.z)
+			poses[idx].append(Transform3D(b.scaled(Vector3(scl,scl,scl)),pos))
+	for i in 4:
+		if not poses[i].is_empty(): batch(meshes[i],poses[i],rock).visibility_range_end=85.0
 
 ## A few mixed-size piles of fallen basalt on the rock, resting in the
 ## dished heads where the paving is wide enough to hold them.
@@ -447,12 +507,42 @@ func _green()->void:
 		var stand:=noise.get_noise_2d(x*.8+40.0,z*1.5)
 		if stand<lerpf(.20,-.05,smoothstep(40.0,70.0,z)) or not kit_clear(x,z,2.5): continue
 		var kind:='pine_a' if pick<.40 else ('pine_b' if pick<.72 else ('broad_a' if pick<.9 else 'broad_b'))
-		var tall:=local.randf_range(5.0,10.5) if kind.begins_with('pine') else local.randf_range(1.8,4.0)
-		var lean:=Basis(Vector3.RIGHT,local.randf_range(.03,.13))
-		poses[kind].append(Transform3D(lean*Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(tall*1.32,tall,tall*1.32)),Vector3(x,drawn_height(x,z)-.15,z)))
+		var tall:=local.randf_range(4.6,11.0) if kind.begins_with('pine') else local.randf_range(1.8,4.0)
+		# Wind-pruned pines: stronger lean in mixed directions and uneven
+		# spread, so no two crowns read as mirrored copies.
+		var lean:=Basis(Vector3.RIGHT,local.randf_range(.08,.28))*Basis(Vector3.FORWARD,local.randf_range(-.18,.18))
+		var wide:=local.randf_range(1.05,1.48)
+		var deep:=local.randf_range(.80,1.12)
+		poses[kind].append(Transform3D(lean*Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(tall*wide,tall,tall*deep)),Vector3(x,drawn_height(x,z)-.15,z)))
 		if kind.begins_with('pine') and z<60.0: solid(Vector3(x,drawn_height(x,z)+2.0,z),Vector3(.34,5,.34))
 	load('res://maps/photoreal/ScanTrees.gd').plant(self,poses)
 	dress.cover()
+	_driftwood_scanned()
+
+## Driftwood: scanned dry branches washed up and lodged along the grass edge
+## and the top of the rock shelf, kept to the main view (not the water mirror).
+func _driftwood_scanned()->void:
+	var cover=preload('res://maps/photoreal/ScanCover.gd')
+	if not cover.ready(): return
+	var forms:Array=cover.forms(self,'branch')
+	if forms.is_empty(): return
+	var mesh:Mesh=forms[0][0]
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=64232
+	var poses:Array=[]
+	for x:float in [-24.0,-17.5,-12.0,-7.5,-2.5,2.5,7.0,12.0,17.5,23.0]:
+		var z:=_edge_z(x)
+		if z==INF: continue
+		var px:=x+rng.randf_range(-1.0,1.0)
+		var pz:=z+rng.randf_range(-.35,.85)
+		if _turf(px,pz)>.97: continue
+		var sc:=rng.randf_range(1.9,2.9)
+		var b:=Basis(Vector3.UP,rng.randf()*TAU)*Basis(Vector3.RIGHT,rng.randf_range(-.10,.10))*Basis(Vector3.FORWARD,rng.randf_range(-.12,.12))
+		poses.append(Transform3D(b.scaled(Vector3(sc,sc*.82,sc)),Vector3(px,drawn_height(px,pz)+.035,pz)))
+	if poses.is_empty(): return
+	var node:MultiMeshInstance3D=batch(mesh,poses,null)
+	node.layers=2
+	node.visibility_range_end=64.0
 
 func _hide_foliage_mirrors(node:Node)->void:
 	for child in node.get_children():
@@ -501,6 +591,7 @@ func build():
 		_columns()
 		_drums()
 		_edge_gravel()
+		_fallen_scanned()
 	else:
 		shelf_rocks()
 		yeo_rocks()
@@ -524,8 +615,8 @@ func build():
 		'ambient':Color('c5d6e2'),'ambient_energy':.82,
 		'fog':.0014,'fog_color':Color('a8c2d6'),'sun_scatter':.1,
 		'sun_angle':Vector3(-38,-118,0) if scanned else Vector3(-38,-160,0),'sun_color':Color('fff2dc'),'sun_energy':1.3,
-		'deep':Vector3(.015,.075,.24),'shallow':Vector3(.40,.58,.30),
-		'reflect_far':Vector3(.18,.40,.38),'reflect_near':Vector3(.22,.50,.28),
+		'deep':Vector3(.015,.075,.24),'shallow':Vector3(.30,.52,.38),
+		'reflect_far':Vector3(.18,.40,.42),'reflect_near':Vector3(.20,.44,.33),
 		'swell':.2,'murk':.26,'clarity':1.0,'water_size':1200.0,
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.08,'white':6.0,'bloom':.16,
 		'mirror_far':2600.0,'vfog':0.0,'shore_fade':1.0,'shore_foam':2.6,
@@ -541,6 +632,8 @@ func build():
 		var sea:ShaderMaterial=water.material_override
 		sea.set_shader_parameter('surf_map',ImageTexture.create_from_image(Image.create_from_data(SURF_W,SURF_D,false,Image.FORMAT_R8,keep('surf',_surf_map))))
 		sea.set_shader_parameter('surf_at',Vector4(SURF_X*.5-.25,SURF_Z*.5-.25,SURF_W*.5,SURF_D*.5))
+		# Keep the foam lace to the rock contact (0.2-1 m), not arcs far out.
+		sea.set_shader_parameter('surf_far',14.0)
 	# Islands out to sea; behind, Hallasan's long slope and its cones (oreum).
 	var far1:='3f5a52'; var far2:='52675f'; var hala:='5a6b5b'
 	var cone1:='4f6440'; var cone2:='4b5f3e'; var cone3:='56683f'
@@ -606,7 +699,7 @@ func shelf_rocks():
 		var z:=zs(x)-local.randf_range(.8,2.0)
 		var s:=local.randf_range(.8,1.6)
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.4,s*.6,s)),Vector3(x,-.5+local.randf()*.3,z)))
-	var m:=RockKit.stone_material(Color('19191b'),.35,1.0,.5,'dark_rock')
+	var m:=_lava_mat(Color('19191b'),.35,1.0,.5,'dark_rock')
 	if _basalt_ready():
 		# Photoreal tier: baked porous basalt boulders instead of procedural blobs.
 		var rocks:Array=_basalt.meshes
@@ -624,7 +717,7 @@ func shelf_rocks():
 	else:
 		var lift:=.012
 		var floor_mesh:=RockKit.skin(func(x,z): return height(x,z),func(x,z): return shelf(x,z) if height(x,z)>LEDGE_TOP-.25 else 0.0,Vector2(-8,POINT_Z-1),Vector2(8,POINT_Z+10),.25,lift)
-		draw_mesh(self,floor_mesh,Vector3.ZERO,RockKit.stone_material(Color('1e1e21'),.35,1.0,.55,'dark_rock'))
+		draw_mesh(self,floor_mesh,Vector3.ZERO,_lava_mat(Color('1e1e21'),.35,1.0,.55,'dark_rock'))
 
 ## Jagged black rocks crowding the waterline both ways from the point, some
 ## standing out in the water, a second, smaller row up the shore.
@@ -657,7 +750,7 @@ func coast_rocks():
 		var py:float=height(px,pz)
 		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s*1.2,s*.85,s)),Vector3(px,py-s*.15,pz)))
 		if s>1.0: solid(Vector3(px,py+s*.2,pz),Vector3(s,s*.5,s*.9))
-	var m:=RockKit.stone_material(Color('19191b'),.35,1.0,.45,'dark_rock')
+	var m:=_lava_mat(Color('19191b'),.35,1.0,.45,'dark_rock')
 	if _basalt_ready():
 		var rocks:Array=_basalt.meshes
 		var mats:Dictionary=_basalt.mats
@@ -678,7 +771,7 @@ func yeo_rocks():
 			var y:=local.randf_range(-.5,.2)+(.5 if k==0 else 0.0)
 			if scanned: y+=.55
 			poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s,s*(.8+local.randf()*.5),s*.9)),Vector3(r.x+cos(a)*rr,y,r.z+sin(a)*rr)))
-	var m:=RockKit.stone_material(Color('151517'),.45,1.0,.0,'dark_rock')
+	var m:=_lava_mat(Color('151517'),.45,1.0,.0,'dark_rock')
 	if _basalt_ready():
 		var rocks:Array=_basalt.meshes
 		var mats:Dictionary=_basalt.mats
@@ -783,7 +876,7 @@ func stone_walls():
 				solid(Vector3(wx,height(wx,wz)+.5,wz),Vector3(1.0,1.0,.5))
 			wx+=1.0
 	if scanned:
-		var lava:=RockKit.stone_material(Color('38383a'),-50.0,1.0,.5,'dark_rock',.9)
+		var lava:=_lava_mat(Color('38383a'),-50.0,1.0,.5,'dark_rock',.9)
 		lava.set_shader_parameter('drums',.7)
 		lava.set_shader_parameter('rust',.35)
 		for wall in 5:
@@ -793,7 +886,7 @@ func stone_walls():
 				o.name='JejuBatdam_%d_%d'%[wall,part]
 				o.visibility_range_end=150.0
 		return
-	var m:=RockKit.stone_material(Color('25262a'),-5.0,1.0,.55,'dark_rock')
+	var m:=_lava_mat(Color('25262a'),-5.0,1.0,.55,'dark_rock')
 	for k in 6: batch(_shapes[k],poses[k],m)
 
 ## Grass and low shrubs in the fields, silver grass along the walls, and a
@@ -878,6 +971,7 @@ func _fields_scanned():
 	var edge:=RandomNumberGenerator.new()
 	edge.seed=64222
 	var low_shrubs:Array=[]
+	var tussocks:Array=[]
 	var ex:=-68.0
 	while ex<68.0:
 		ex+=edge.randf_range(.65,1.40)
@@ -897,13 +991,17 @@ func _fields_scanned():
 			if pick<.34:
 				var sc:=edge.randf_range(.55,.98)
 				silver.append(Transform3D(Basis(Vector3.UP,edge.randf()*TAU).scaled(Vector3(sc,sc*.92,sc)),Vector3(tx,y-.05,tz)))
-			elif pick<.68:
+			elif pick<.58:
 				var sc:=edge.randf_range(.40,.78)
 				field_grass.append(Transform3D(Basis(Vector3.UP,edge.randf()*TAU).scaled(Vector3.ONE*sc),Vector3(tx,y-.045,tz)))
+			elif pick<.78:
+				var sc:=edge.randf_range(.32,.62)
+				tussocks.append(Transform3D(Basis(Vector3.UP,edge.randf()*TAU).scaled(Vector3.ONE*sc),Vector3(tx,y-.04,tz)))
 			else:
 				low_shrubs.append([Vector3(tx,y-.04,tz),edge.randf_range(.55,1.12),edge.randf()*TAU])
 	wetland.batch_cover(self,'grass',field_grass,114.0)
 	wetland.batch_cover(self,'reeds_b',silver,96.0)
+	wetland.batch_cover(self,'tussock',tussocks,96.0)
 	var shrubs:=['shrub_01','shrub_02','shrub_03','shrub_04']
 	for i in 54:
 		var x:=local.randf_range(-68.0,68.0)
