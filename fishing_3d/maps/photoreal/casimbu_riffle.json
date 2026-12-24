@@ -6,8 +6,8 @@
   "stone": "dark_rock",
   "rock": "dark_rock",
   "trees": {"set": "tropics", "models": ["island_tree_01", "island_tree_02", "searsia_lucida", "jacaranda_tree"]},
-  "air": {"vfog": 0.0002, "haze": 0.22, "fill": 1.3, "contrast": 1.12, "saturation": 1.05, "night": 2.6, "moon": [-20, 31], "wave_strength": 0.85,
-          "reflect_far": [0.72, 0.70, 0.66], "reflect_near": [0.60, 0.58, 0.54],
+  "air": {"vfog": 0.0002, "haze": 0.12, "fill": 1.3, "contrast": 1.1, "saturation": 1.02, "night": 5.0, "moon": [-34, 22], "wave_strength": 1.3,
+          "reflect_far": [0.68, 0.73, 0.76], "reflect_near": [0.55, 0.60, 0.63],
           "deep": [0.02, 0.056, 0.048], "shallow": [0.105, 0.15, 0.098],
-          "shore_fade": 1.0, "shore_foam": 0.03, "meniscus": 1.0, "mirror_wobble": 0.075}
+          "shore_fade": 1.0, "shore_foam": 0.03, "meniscus": 1.0, "mirror_wobble": 0.13}
 }

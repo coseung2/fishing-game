@@ -11,6 +11,12 @@ const LeafRanges := preload('res://maps/photoreal/CasimbuLeafRanges.gd')
 const EYE := 4
 const BOTH := 1
 const LEVELS: Array[Vector4] = [Vector4(-1, 1, 26, 2), Vector4(26, 2, 54, 3), Vector4(54, 3, 96, 6), Vector4(96, 6, -1, 1)]
+const Blades:=preload('res://maps/photoreal/CasimbuLeafBlades.gd')
+## Visual baseline. For the explicit performance A/B only, set both
+## handoff distances to 10 and handoff fades to 1.25; do not alter one alone.
+const REAL_NEAR:=Vector4(-1,1,12,1.5)
+const CURVED_MID:=Vector4(12,1.5,26,2)
+const REAL_TILE:=6.0
 ## Cards at every twig end, and how large, by level.
 const MANY := [8, 5, 4, 3]
 const LARGE := [1.0, 1.26, .56, .74]
@@ -44,7 +50,7 @@ static func _skin(world, plant: String, far: bool, high: float, reach: Vector4, 
 
 
 ## A leaf card from `base` along `way`, folded down the middle, its tip hanging.
-static func _card(st: SurfaceTool, base: Vector3, way: Vector3, up: Vector3, wide: float, long: float, cell: Array, own: float, rows: int, flip: bool, middle: Vector3, radii: Vector3) -> void:
+static func _card(st: SurfaceTool, base: Vector3, way: Vector3, up: Vector3, wide: float, long: float, cell: Array, own: float, rows: int, flip: bool, middle: Vector3, radii: Vector3, sculpted:=false, physical:=false) -> void:
 	way = way.normalized()
 	var side := way.cross(up)
 	if side.length_squared() < 1e-6: side = way.cross(Vector3.RIGHT)
@@ -54,27 +60,53 @@ static func _card(st: SurfaceTool, base: Vector3, way: Vector3, up: Vector3, wid
 	for j in rows + 1:
 		var t := float(j) / rows
 		var c := base + way * long * t + Vector3.DOWN * .10 * long * t * t
+		var taper:=1.
+		if sculpted:
+			taper=(.90+.10*pow(maxf(0.,sin(PI*t)),.72)) if physical else (.57+.46*pow(maxf(0.,sin(PI*t)),.72))
+			c+=side*wide*.14*sin(PI*t)*sin(own*TAU*2.)+up*wide*.13*sin(PI*t)
+			c+=Vector3.DOWN*long*.10*t*t
 		for i in 3:
 			var s := i - 1.0
-			points.append([c + side * s * wide * .5 - up * absf(s) * .24 * wide * .5, Vector2(cell[0] + cell[2] * (.5 + .5 * s * (-1.0 if flip else 1.0)), cell[1] + cell[3] * (1.0 - t)), t])
+			if not sculpted:
+				points.append([c + side * s * wide * .5 - up * absf(s) * .24 * wide * .5, Vector2(cell[0] + cell[2] * (.5 + .5 * s * (-1.0 if flip else 1.0)), cell[1] + cell[3] * (1.0 - t)), t])
+			else:
+				var edge:=s*wide*.5*taper*(1.+.10*s*sin(own*TAU+t*5.))
+				var fold:=absf(s)*wide*(.13+.10*sin(PI*t))
+				points.append([c+side*edge-up*fold,Vector2(cell[0]+cell[2]*(.5+.5*s*(-1. if flip else 1.)),cell[1]+cell[3]*(1.-t)),t])
 	var mid := base + way * long * .5
 	var off := (mid - middle) / radii
 	# Lit as part of one round crown, a little by its own lie; dark inside it.
 	var out := ((mid - middle) / (radii * radii)).normalized()
-	var normal := (out + Vector3.UP * .42 + up * .35).normalized()
+	var normal := (up*.82+out*.18).normalized() if physical else (out + Vector3.UP * .42 + up * .35).normalized()
 	var open := clampf(.16 + .84 * smoothstep(.35, 1.05, off.length()) * (.62 + .38 * smoothstep(-.8, .7, off.y)), 0.0, 1.0)
 	for j in rows:
 		for i in 2:
 			var a := j * 3 + i
-			for k: int in [a, a + 1, a + 4, a, a + 4, a + 3]:
-				var p: Array = points[k]
-				st.set_normal(normal)
-				st.set_uv(p[1])
-				st.set_color(Color(open, .35 + .65 * p[2], .002 + own * .992, 1))
-				st.add_vertex(p[0])
+			var order:Array[int]=[a,a+1,a+4,a,a+4,a+3]
+			if not sculpted:
+				for k: int in order:
+					var p: Array = points[k]
+					st.set_normal(normal)
+					st.set_uv(p[1])
+					st.set_color(Color(open, .35 + .65 * p[2], .002 + own * .992, 1))
+					if physical:st.set_custom(0,Color(base.x,base.y,base.z,1.))
+					st.add_vertex(p[0])
+			else:
+				for l in [0,3]:
+					var p0:Vector3=points[order[l]][0];var p1:Vector3=points[order[l+1]][0];var p2:Vector3=points[order[l+2]][0]
+					var face:Vector3=(p2-p0).cross(p1-p0).normalized()
+					var indices:Array[int]=[order[l],order[l+1],order[l+2]]
+					if face.dot(up)<0.:
+						face=-face;indices=[order[l],order[l+2],order[l+1]]
+					var nrm:Vector3=(face*.82+normal*.18).normalized() if physical else (face*.42+normal*.58).normalized()
+					for k:int in indices:
+						var p:Array=points[k]
+						st.set_normal(nrm);st.set_uv(p[1]);st.set_color(Color(open,.35+.65*p[2],own,1.))
+						if physical:st.set_custom(0,Color(base.x,base.y,base.z,1.))
+						st.add_vertex(p[0])
 
 
-static func _crown(sockets: Array, plant: String, level: int, metre: float, seed_value: int) -> ArrayMesh:
+static func _crown(sockets: Array, plant: String, level: int, metre: float, seed_value: int, sculpted:=false) -> ArrayMesh:
 	var far := level >= 2
 	var page := _page(plant, far)
 	var cells: Array = page.cells.values()
@@ -101,13 +133,66 @@ static func _crown(sockets: Array, plant: String, level: int, metre: float, seed
 			# They clothe the twig back from its end, not its tip alone.
 			var from: Vector3 = s.position - way * long * (rng.randf_range(.05, .95) if k else .55)
 			var up := (Vector3.UP + Vector3(rng.randf_range(-.9, .9), rng.randf_range(-.2, .2), rng.randf_range(-.9, .9))).normalized()
-			_card(st, from, d, up, long, long, cells[rng.randi() % cells.size()], rng.randf(), 2 if level == 0 else 1, rng.randf() < .5, middle, radii)
+			var cell:Array=cells[rng.randi()%cells.size()]
+			var number:float=rng.randf()
+			var flip:bool=rng.randf()<.5
+			_card(st,from,d,up,long,long,cell,Blades.ownership(seed_value,n,k) if sculpted else number,2 if level==0 else 1,flip,middle,radii,sculpted)
 	st.index()
 	st.generate_tangents()
 	return st.commit()
 
 
-static func _hang(world, mesh: ArrayMesh, skin: Material, poses: Array, pivot: Vector3, label: String, reach: Vector4, layers: int, shade := false, allow_split := true) -> void:
+## Casimbu gallery-only middle distance, physical-length alternate leaf twigs.
+## Existing true leaf near tier and all far tiers remain untouched.
+static var _mid_book:Dictionary={}
+static func _mid_page()->Dictionary:
+	if _mid_book.is_empty():
+		_mid_book=JSON.parse_string(FileAccess.get_file_as_string(DIR+"casimbu_mid.json"))
+	return _mid_book
+
+const MID_MANY:=[15,12]
+static func _mid_crown(sockets:Array,level:int,metre:float,seed_value:int)->ArrayMesh:
+	var page:=_mid_page()
+	var cells:Array=page.cells.values()
+	# Twigs at the large end of what grows there: at their middle size a crown
+	# takes twice as many again to close.
+	var size:float=float(page.metres[0])*metre*1.35
+	var low:=Vector3.ONE*INF;var high:Vector3=-low
+	for s:Dictionary in sockets:
+		low=low.min(s.position);high=high.max(s.position)
+	var middle:Vector3=(low+high)*.5
+	var radii:Vector3=((high-low)*.5+Vector3.ONE*size*.55).max(Vector3.ONE*.001)
+	var rng:=RandomNumberGenerator.new();rng.seed=seed_value*7+level
+	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_custom_format(0,SurfaceTool.CUSTOM_RGBA_FLOAT)
+	for n in sockets.size():
+		var s:Dictionary=sockets[n]
+		var way:Vector3=s.direction
+		var side:=way.cross(Vector3.UP).normalized()
+		for k in MID_MANY[level]:
+			var direction:Vector3=way if k==0 else (way*rng.randf_range(.3,1.)+side*(1. if k%2 else -1.)*rng.randf_range(.4,1.1)+Vector3.UP*rng.randf_range(-.45,.75)).normalized()
+			# No L1 size multiplier: preserve physical leaf dimensions through LOD.
+			var from:Vector3=s.position-way*size*(rng.randf_range(.15,.48) if k else .35)
+			var up:=Vector3.UP+Vector3(rng.randf_range(-.9,.9),rng.randf_range(-.2,.2),rng.randf_range(-.9,.9))
+			var cell:Array=cells[rng.randi()%cells.size()]
+			var own:float=Blades.ownership(seed_value,n,k)
+			var flip:bool=rng.randf()<.5
+			_card(st,from,direction,up.normalized(),size,size,cell,own,2 if level==0 else 1,flip,middle,radii,level==0,true)
+	st.index();st.generate_tangents();return st.commit()
+
+static func _mid_skin(world,reach:Vector4,tints:Array,metre:float)->ShaderMaterial:
+	var m:=ShaderMaterial.new();m.shader=preload("res://maps/photoreal/CasimbuMidSpray.gdshader")
+	m.set_shader_parameter("base_map",load(DIR+"casimbu_mid_color.webp"))
+	m.set_shader_parameter("relief_map",load(DIR+"casimbu_mid_nt.webp"))
+	m.set_shader_parameter("keep",PackedFloat32Array(_mid_page().keep))
+	m.set_shader_parameter("model_height",1.)
+	m.set_shader_parameter("physical_nominal",1./metre)
+	m.set_shader_parameter("ranges",reach)
+	m.set_shader_parameter("tint_a",Color(tints[0]));m.set_shader_parameter("tint_b",Color(tints[1]))
+	m.set_shader_parameter("gain",.67);m.set_shader_parameter("through",.66);m.set_shader_parameter("waxy",.12)
+	return world.windy(m)
+
+static func _hang(world, mesh: ArrayMesh, skin: Material, poses: Array, pivot: Vector3, label: String, reach: Vector4, layers: int, shade := false, allow_split := true, wind_padding := 0.) -> void:
 	# The two nearest gallery tiers have the highest triangle cost. Split
 	# only dense 24m batches into up to four 12m groups, keeping transforms
 	# and shader seeds byte-for-byte. Never split sparse/far proxy draws.
@@ -117,7 +202,7 @@ static func _hang(world, mesh: ArrayMesh, skin: Material, poses: Array, pivot: V
 			var suffix := label.right(9)
 			var stem := label.left(-9)
 			for k: Vector2i in groups:
-				_hang(world,mesh,skin,groups[k],pivot,stem+'_s%d_%d'%[k.x,k.y]+suffix,reach,layers,shade,false)
+				_hang(world,mesh,skin,groups[k],pivot,stem+'_s%d_%d'%[k.x,k.y]+suffix,reach,layers,shade,false,wind_padding)
 			return
 	# All crown/frond/stalk meshes have exactly one surface. Share their
 	# geometry resources across batches and bind the same skin per node,
@@ -146,6 +231,12 @@ static func _hang(world, mesh: ArrayMesh, skin: Material, poses: Array, pivot: V
 	# Non-leaf stalks and unbounded hero crowns keep their original behavior.
 	if skin is ShaderMaterial and (label.begins_with('CasimbuGallery_') or label.begins_with('CasimbuFrond_')):
 		LeafRanges.configure(node,poses,reach)
+		if wind_padding>0.:
+			var box:=LeafRanges.bounds_for(mesh,poses).grow(wind_padding)
+			node.multimesh.custom_aabb=box
+			var range_m:=LeafRanges.limits(box,poses,reach)
+			node.visibility_range_begin=range_m.x
+			node.visibility_range_end=range_m.y
 
 
 ## What grows on each of the four gallery skeletons and on the tall ones.
@@ -164,7 +255,28 @@ static func gallery(world) -> void:
 		var kind: Array = KINDS[(v + 2) % 4] if tall else KINDS[v]
 		var metre: float = kind[2] / (27.0 if tall else 15.2)
 		var poses: Array = node.get_meta('tree_poses')
-		for level in 7:
+		var near_key:='r%d_%s'%[v,tall]
+		var mid_key:='m%d_%s'%[v,tall]
+		var seed_value:int=v+(10 if tall else 0)
+		if not meshes.has(near_key):meshes[near_key]=Blades.mesh(node.get_meta('leaf_sockets'),kind[0],metre,seed_value)
+		if not meshes.has(mid_key):meshes[mid_key]=_mid_crown(node.get_meta('leaf_sockets'),0,metre,seed_value)
+		if not skins.has(near_key):skins[near_key]=Blades.skin(world,kind[0],REAL_NEAR,kind[1])
+		if not skins.has(mid_key):skins[mid_key]=_mid_skin(world,CURVED_MID,kind[1],metre)
+		var tight:Dictionary={}
+		for pose:Transform3D in poses:
+			var cell:=Vector2i(floori(pose.origin.x/REAL_TILE),floori(pose.origin.z/REAL_TILE))
+			if not tight.has(cell):tight[cell]=[]
+			tight[cell].append(pose)
+		for cell:Vector2i in tight:
+			_hang(world,meshes[near_key],skins[near_key],tight[cell],node.position,'%s_r%d_%d_leaves_0'%[node.name,cell.x,cell.y],REAL_NEAR,EYE,false,false,Blades.WIND_PADDING)
+		_hang(world,meshes[mid_key],skins[mid_key],poses,node.position,'%s_leaves_0'%node.name,CURVED_MID,EYE,false,true,1.5)
+		for level in range(1,7):
+			if level==1:
+				var k1:='t%d_%s'%[v,tall]
+				if not meshes.has(k1):meshes[k1]=_mid_crown(node.get_meta('leaf_sockets'),1,metre,seed_value)
+				if not skins.has(k1):skins[k1]=_mid_skin(world,LEVELS[1],kind[1],metre)
+				_hang(world,meshes[k1],skins[k1],poses,node.position,'%s_leaves_1'%node.name,LEVELS[1],EYE,false,true,1.5)
+				continue
 			# 4: mirror proxy; 5: original near shade; 6: far shade only.
 			var form: int = [0, 1, 2, 3, 2, 2, 3][level]
 			var reach: Vector4 = LEVELS[level] if level < 4 else [Vector4(-1, 1, LEVELS[2].x, LEVELS[2].y), Vector4(-1, 1, 54, 3), Vector4(54, 3, 72, 3)][level-4]
