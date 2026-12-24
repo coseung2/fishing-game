@@ -112,7 +112,9 @@ void fragment() {
 		float drift = fbm(wp * 0.55 + vec3(11.0));
 		albedo *= mix(0.72, 1.42, smoothstep(0.28, 0.68, drift));
 		albedo = mix(albedo, albedo * vec3(1.18, 1.0, 0.78), smoothstep(0.45, 0.75, fbm(wp * 1.1 + vec3(31.0))));
-		albedo *= mix(1.0, 1.35, smoothstep(0.35, 0.9, n.y) * smoothstep(0.05, 0.5, wp.y - water_y));
+		// (By a still river a low stone dries too, and is paler than its wet bed.)
+		float low = 1.0 - clamp(wet_height / 0.30, 0.15, 1.0);
+		albedo *= mix(1.0, 1.35 + 0.75 * low, smoothstep(0.35 - 0.5 * low, 0.9, n.y) * smoothstep(0.05, 0.5 - 0.48 * low, wp.y - water_y));
 		float line = abs(vn(wp * vec3(0.9, 1.6, 0.9) + 0.35 * fbm(wp * 3.0)) - 0.5);
 		// Deep in places and closed in others, with a worn shoulder to it.
 		float gape = smoothstep(0.40, 0.66, vn(wp * 1.7 + vec3(53.0)));
@@ -122,20 +124,23 @@ void fragment() {
 
 	// The wet band's top: ragged from wicking, rising and falling with the
 	// lapping water.
-	float ragged = (fbm(wp * vec3(2.2, 0.6, 2.2)) - 0.5) * 0.22;
+	// A still river wets its stones by a finger's breadth, not by a sea's reach:
+	// a low one keeps its dry back.
+	float reach = canopy > 0.0 ? clamp(wet_height / 0.30, 0.15, 1.0) : 1.0;
+	float ragged = (fbm(wp * vec3(2.2, 0.6, 2.2)) - 0.5) * 0.22 * reach;
 	float wash = lap * sin(TIME * 1.3 + dot(wp.xz, vec2(0.8, 0.5))) * (0.6 + 0.4 * vn(wp * 0.7 + vec3(TIME * 0.2)));
 	float above = wp.y - water_y;
 	float top = wet_height + ragged + wash;
-	float soaked = 1.0 - smoothstep(top - 0.12, top + 0.04, above);
+	float soaked = 1.0 - smoothstep(top - 0.12 * reach, top + 0.04 * reach, above);
 	// Drips run down steep faces from the band's top, in narrow streaks.
 	float steep = 1.0 - smoothstep(0.35, 0.7, abs(n.y));
 	float streak = smoothstep(0.6, 0.82, vn(vec3(wp.x * 7.0, wp.y * 0.6, wp.z * 7.0)));
-	float drips = steep * streak * (1.0 - smoothstep(top, top + 0.55, above)) * step(top - 0.12, above);
+	float drips = steep * streak * (1.0 - smoothstep(top, top + 0.55 * reach, above)) * step(top - 0.12 * reach, above);
 	// Water pooled in upward hollows a little above the band (the scan's
 	// occlusion marks the hollows).
 	float up = smoothstep(0.75, 0.95, n.y);
 	float hollow = 1.0 - smoothstep(0.45, 0.75, arm.r);
-	float pool = up * hollow * (1.0 - smoothstep(top, top + 0.6, above));
+	float pool = up * hollow * (1.0 - smoothstep(top, top + 0.6 * reach, above));
 	float wet = clamp(max(soaked, max(drips * 0.75, pool)), 0.0, 1.0);
 
 	// Soaked stone: darker by porosity (pores filled with water), a touch
@@ -153,7 +158,7 @@ void fragment() {
 		// its back and in its hollows, bare on the sides the current scours.
 		float laid = smoothstep(0.25, 0.85, n.y) * smoothstep(0.30, 0.62, fbm(wp * 2.3 + vec3(3.0)) * 0.7 + 0.3 * arm.r) * smoothstep(-0.04, -0.30, above);
 		vec3 sand = vec3(0.235, 0.195, 0.145) * (0.75 + 0.5 * fbm(wp * 14.0));
-		albedo = mix(albedo, mix(albedo * mix(1.0, 1.25, smoothstep(0.0, -0.35, above)), sand, 0.40 * laid), drowned);
+		albedo = mix(albedo, mix(albedo * mix(1.0, 1.25, smoothstep(0.0, -0.35, above)), sand, 0.68 * laid) * mix(1.0, 0.74 + 0.52 * fbm(wp * 19.0 + vec3(9.0)), smoothstep(0.0, -0.15, above)), drowned);
 	}
 	ALBEDO = mix(albedo, dark, wet * (1.0 - drowned)) * (1.0 + 0.2 * drowned);
 
