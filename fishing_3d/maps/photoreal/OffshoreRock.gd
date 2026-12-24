@@ -74,14 +74,18 @@ static func island(long: float, high: float, seed_value: int, sheer := .30, summ
 			if n.y < 0.0: n = -n
 			var p := points[j * wide + i]
 			var rough := noise.get_noise_3d(p.x * .035, p.y * .06, p.z * .035)
-			# Evergreen cover above a pale rock band at the waterline; steep
-			# faces and the foot stay rock, the crown is forest.
-			var band := smoothstep(2.0, 8.0, p.y + 3.5 * rough)
-			var slope := smoothstep(-0.10, 0.38, n.y + .22 * rough + .10)
-			var patch := smoothstep(-0.30, 0.30, noise.get_noise_3d(p.x * .012 + p.y * .02, p.y * .10, p.z * .012))
-			var green := clampf(band * lerpf(0.72, 1.0, slope) * (0.72 + 0.28 * patch), 0.0, 1.0)
+			# Evergreen stands clump and open in patches above a pale, irregular
+			# rock band; steep faces and the waterline stay bare rock.
+			var clump := noise.get_noise_3d(p.x * .045, p.y * .065, p.z * .045)
+			var stand := noise.get_noise_3d(p.x * .11 + 4.0, p.y * .09, p.z * .11)
+			var band := smoothstep(0.9, 5.8, p.y + 3.2 * rough + 2.5 * clump + 1.1 * stand)
+			var slope := smoothstep(-0.18, 0.30, n.y + .20 * rough + .08)
+			var patch := smoothstep(-.30, .34, noise.get_noise_3d(p.x * .012 + p.y * .02, p.y * .10, p.z * .012))
+			var clearing := smoothstep(-.08, .34, noise.get_noise_3d(p.x * .17 + 7.0, p.y * .10, p.z * .17 + 2.0))
+			var green := clampf(band * lerpf(0.56, 1.0, slope) * (0.62 + 0.38 * patch) * (0.72 + 0.28 * clearing), 0.0, 1.0)
 			normals.append(n)
-			colours.append(Color(green, .5 + .5 * noise.get_noise_3d(p.x * .012 + p.y * .02, p.y * .10, p.z * .012), 0, 1))
+			var tone := clampf(0.42 + 0.36 * noise.get_noise_3d(p.x * .024, p.y * .05, p.z * .024) + 0.24 * (1.0 - band), 0.0, 1.0)
+			colours.append(Color(green, tone, 0, 1))
 	var indices := PackedInt32Array()
 	for j in all:
 		for i in ROUND:
@@ -155,9 +159,9 @@ static func _rock(p: Vector3, made: Array) -> float:
 	var here := _bed(k, q)
 	var next := _bed(k + 1.0 if u > .5 else k - 1.0, q)
 	var near := minf(u, 1.0 - u)
-	var step := lerpf(here, next, .5 * (1.0 - smoothstep(0.0, .09, near)))
-	f -= step * (1.0 - .75 * smoothstep(2.2, 4.4, p.y))
-	var crack := .60 * exp(-pow(near / .085, 2.0))
+	var step := lerpf(here, next, .5 * (1.0 - smoothstep(0.0, .11, near)))
+	f -= step * 1.25 * (1.0 - .70 * smoothstep(2.2, 4.4, p.y))
+	var crack := .72 * exp(-pow(near / .105, 2.0))
 	# Joints: long, straight, uneven in their spacing, stopping at some beds.
 	for s in 2:
 		var way := Vector3(.80, .10, .59) if s == 0 else Vector3(-.55, .16, .82)
@@ -165,12 +169,12 @@ static func _rock(p: Vector3, made: Array) -> float:
 		var c := floorf(d)
 		var e := (absf(d - c - .5) - .5) * -1.0 * (3.1 if s == 0 else 2.5)
 		if _hash(c * 3.1 + k * float(s) * 1.7 + 50.0 * s) < .34: continue
-		crack = maxf(crack, exp(-pow(e / .16, 2.0)))
+		crack = maxf(crack, exp(-pow(e / .22, 2.0)))
 		# What stands on one side of a joint has slipped or been plucked.
-		f += (_hash(c + 9.0 * s) - .5) * .55 * smoothstep(0.0, .22, e)
-	f += .34 * crack * smoothstep(-1.6, -.1, f)
-	# Pitted and knobbed all over.
-	f += .17 * _noise.get_noise_3dv(p * .85) + .06 * _noise.get_noise_3dv(p * 2.6)
+		f += (_hash(c + 9.0 * s) - .5) * .78 * smoothstep(0.0, .24, e)
+	f += .46 * crack * smoothstep(-1.6, -.1, f)
+	# Pitted and knobbed lightly; the bed and joint planes do the shaping.
+	f += .11 * _noise.get_noise_3dv(p * .85) + .035 * _noise.get_noise_3dv(p * 2.6)
 	made[0] = crack
 	made[1] = _hash(k * 1.37 + 4.0)
 	return f

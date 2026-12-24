@@ -253,6 +253,8 @@ func _process(dt:float)->void:
 	# sun glints and the islands' warm side on the same way.
 	if _sea_water!=null:
 		_sea_water.set_shader_parameter('sun_way',Basis.from_euler(sun.rotation).z)
+	if _isle_mat!=null:
+		_isle_mat.set_shader_parameter('sun_way',Basis.from_euler(sun.rotation).z)
 	# She rides the same long swell as the buoys and the other boats.
 	_apply_boat()
 	# The engine's note follows her revs; at rest it fades out.
@@ -424,17 +426,39 @@ func swell_at(x:float,z:float,t:float=-1.0)->float:
 ## frame each time _apply_boat runs).
 const TRAVEL_SIGN:=Vector3(-.65,DECK+.04,6.65)
 const TRAVEL_YAW:=PI
+## The white all-round anchor lamp on a short pole at the stern rail: the
+## visible source that warms the stern bulwark and rail at night.
+func _stern_lamp(parent:Node3D)->void:
+	var tool:=CharterBoat.new()
+	var x:=1.35
+	var z:=7.42
+	var foot_y:=1.80
+	tool.box('steel',Vector3(x,foot_y,z),Vector3(.12,.014,.12),.004)
+	for k in 4:
+		var a:=TAU*(k/4.0+.125)
+		tool.turned('steel',Vector3(x+cos(a)*.045,foot_y+.009,z+sin(a)*.045),[Vector2(.007,0),Vector2(.007,.010),Vector2(.0,.012)],6)
+	tool.turned('steel',Vector3(x,foot_y+.007,z),[Vector2(.025,0),Vector2(.025,.016),Vector2(.018,.026),Vector2(.015,.050),Vector2(.0,.052)],14)
+	tool.rod('steel',[Vector3(x,foot_y+.02,z),Vector3(x,2.34,z)],.012,12)
+	tool.turned('alloy',Vector3(x,2.33,z),[Vector2(.018,0),Vector2(.018,.025),Vector2(.028,.035),Vector2(.052,.045),Vector2(.062,.085),Vector2(.052,.115),Vector2(.036,.128),Vector2(.0,.13)],18)
+	tool.turned('brass',Vector3(x,2.44,z),[Vector2(.020,0),Vector2(.020,.025),Vector2(.0,.034)],12)
+	tool.turned('bulb',Vector3(x,2.42,z),[Vector2(.0,0),Vector2(.038,.004),Vector2(.048,.028),Vector2(.046,.072),Vector2(.035,.100),Vector2(.026,.114),Vector2(.0,.118)],20)
+	tool.turned('brass',Vector3(x,2.535,z),[Vector2(.020,0),Vector2(.020,.012),Vector2(.010,.022),Vector2(.0,.025)],12)
+	var parts:={}
+	for name in tool.tools: parts[name]=CharterBoat.Mesher.finish(tool.tools[name]).surface_get_arrays(0)
+	CharterBoat.hang(parent,parts,_finishes,{})
+	_lamp_light(parent,Vector3(x,2.50,z),0.55,9.0,.034,1.45)
+
 func travel_sign()->Dictionary:
 	return {'position':_boat_point(TRAVEL_SIGN),'yaw':wrapf(TRAVEL_YAW+helm.yaw,-PI,PI)}
 var _lamps:=0.0
 var _lights:=[]
 ## The light of a row of squid lamps, dark till the evening.
-func _lamp_light(parent:Node3D,at:Vector3,full:float,reach:float)->void:
+func _lamp_light(parent:Node3D,at:Vector3,full:float,reach:float,orb_r:=.055,att:=1.05)->void:
 	var o:=OmniLight3D.new()
 	o.position=at
 	o.light_color=Color('ffd79a')
 	o.omni_range=reach
-	o.omni_attenuation=1.05
+	o.omni_attenuation=att
 	o.light_size=.6
 	o.visible=false
 	o.set_meta('full',full)
@@ -447,8 +471,8 @@ func _lamp_light(parent:Node3D,at:Vector3,full:float,reach:float)->void:
 	if _finishes.has('bulb'):
 		var orb:=MeshInstance3D.new()
 		var ball:=SphereMesh.new()
-		ball.radius=.055
-		ball.height=.11
+		ball.radius=orb_r
+		ball.height=orb_r*2.0
 		ball.radial_segments=12
 		ball.rings=6
 		orb.mesh=ball
@@ -465,8 +489,10 @@ const Offshore:=preload('res://maps/photoreal/OffshoreRock.gd')
 ## hardly more than a change in the haze.
 const ISLES:=[[760.0,1090.0,700.0,104.0,.35,11,2,.34],[300.0,2500.0,560.0,150.0,-.2,27,1,.16],[-1400.0,2050.0,1100.0,128.0,-.6,31,4,.42],[-1180.0,180.0,300.0,56.0,1.3,47,2,.34],[-1150.0,-2500.0,1500.0,265.0,.1,53,3,.14],[118.0,-1050.0,210.0,40.0,.5,61,2,.50],[1350.0,-560.0,460.0,66.0,1.5,71,3,.26],[3300.0,2600.0,4200.0,250.0,-.7,83,7,.05],[2100.0,-3600.0,4600.0,270.0,.2,97,8,.05]]
 var _isles:=[]
+var _isle_mat:ShaderMaterial
 func _islands()->void:
-	var m:=shaded('res://maps/photoreal/Isle.gdshader',{'sun_way':Basis.from_euler(sun.rotation).z})
+	_isle_mat=shaded('res://maps/photoreal/Isle.gdshader',{'sun_way':Basis.from_euler(sun.rotation).z})
+	var m:=_isle_mat
 	for i in ISLES.size():
 		var q:Array=ISLES[i]
 		var mesh:=ArrayMesh.new()
@@ -545,20 +571,20 @@ func _reef_light(at:Vector3)->void:
 	var along_t:=Vector3(cos(door_yaw),0,-sin(door_yaw))
 	var door_y:=1.03
 	var face_r:=.93
-	var frame_r:=1.06
 	var frame_front:=1.23
-	# Jambs and lintel: the deep reveal around the leaf.
+	var frame_r:=frame_front - .17
+	# Jambs and lintel: the deep reveal around the leaf, its face at frame_front.
 	for side in [-1.0,1.0]:
 		tool.box('grey',out_n*frame_r+along_t*(.36*side)+Vector3(0,1.08,0),Vector3(.12,1.74,.34),.012,door_basis)
 	tool.box('grey',out_n*frame_r+Vector3(0,1.94,0),Vector3(.86,.13,.34),.012,door_basis)
 	# Threshold slab and a lower step down to the plinth.
-	tool.box('grey',out_n*1.06+Vector3(0,.165,0),Vector3(.84,.11,.46),.012,door_basis)
-	tool.box('grey',out_n*1.14+Vector3(0,.055,0),Vector3(1.00,.11,.64),.012,door_basis)
-	# The leaf itself, set back inside the frame (front face 0.27 m behind it).
-	tool.box('door',out_n*.91+Vector3(0,door_y,0),Vector3(.58,1.62,.04),.020,door_basis)
-	tool.box('grey',out_n*.936+Vector3(0,.58,0),Vector3(.40,.36,.014),.010,door_basis)
-	tool.box('glass',out_n*.936+Vector3(0,1.34,0),Vector3(.32,.40,.014),.010,door_basis)
-	tool.box('brass',out_n*.948+along_t*.20+Vector3(0,.99,0),Vector3(.035,.05,.035),.008,door_basis)
+	tool.box('grey',out_n*(frame_front-.17)+Vector3(0,.165,0),Vector3(.84,.11,.46),.012,door_basis)
+	tool.box('grey',out_n*(frame_front-.09)+Vector3(0,.055,0),Vector3(1.00,.11,.64),.012,door_basis)
+	# The leaf itself, set back inside the frame (front face face_r, well behind it).
+	tool.box('door',out_n*(face_r-.02)+Vector3(0,door_y,0),Vector3(.58,1.62,.04),.020,door_basis)
+	tool.box('grey',out_n*(face_r+.006)+Vector3(0,.58,0),Vector3(.40,.36,.014),.010,door_basis)
+	tool.box('glass',out_n*(face_r+.006)+Vector3(0,1.34,0),Vector3(.32,.40,.014),.010,door_basis)
+	tool.box('brass',out_n*(face_r+.018)+along_t*.20+Vector3(0,.99,0),Vector3(.035,.05,.035),.008,door_basis)
 	tool.box('plastic',Vector3(0,6.15,1.12),Vector3(.9,.62,.04),.01,Basis(Vector3.RIGHT,-.7))
 	var parts:={}
 	for name in tool.tools: parts[name]=CharterBoat.Mesher.finish(tool.tools[name]).surface_get_arrays(0)
@@ -714,7 +740,8 @@ func _own_boat()->void:
 	for side in [-1.0,1.0]: _lamp_light(own,Vector3(2.0*side,4.0,3.0),2.4,20.0)
 	# The aft lamp under the roof edge throws its light on the stern deck and
 	# rail, and the roof lights spill down the sides.
-	_lamp_light(own,Vector3(0,4.4,5.4),3.4,20.0)
+	_lamp_light(own,Vector3(0,4.4,5.4),2.2,20.0)
+	_stern_lamp(own)
 	_names(own,'푸른여호','여 수')
 	var rod:=_tackle()
 	var at:Array=CharterBoat.holders()

@@ -952,9 +952,9 @@ func _deck_gear() -> void:
 		var u := k / 12.0
 		wraps.append(drum.lerp(Vector3(0, over + .015, BOW - .06), u) + Vector3(.05 * sin(u * PI), -.92 * u * (1.0 - u), 0))
 	# Over the stem roller the anchor line hangs slack, sags smoothly out from
-	# the bow and dives once just under the surface; it is cut off below the
-	# waterline so no long length shows through the water as a bright teal loop.
-	wraps.append_array([Vector3(0, over + .015, BOW - .06), Vector3(0, over - .09, BOW - .24), Vector3(0, 1.22, BOW - .56), Vector3(0, .86, BOW - .90), Vector3(0, .58, BOW - 1.20), Vector3(0, .32, BOW - 1.46), Vector3(0, .12, BOW - 1.62), Vector3(0, -.10, BOW - 1.69)])
+	# the bow and dives cleanly under the surface; its end sits well below the
+	# waterline so no bright cut tip or teal loop shows at the surface.
+	wraps.append_array([Vector3(0, over + .015, BOW - .06), Vector3(0, over - .09, BOW - .24), Vector3(0, 1.22, BOW - .56), Vector3(0, .86, BOW - .90), Vector3(0, .58, BOW - 1.20), Vector3(0, .32, BOW - 1.46), Vector3(0, .10, BOW - 1.64), Vector3(0, -.24, BOW - 1.72), Vector3(0, -.66, BOW - 1.80), Vector3(0, -1.18, BOW - 1.86)])
 	rod('rope', Array(bent(wraps, .045)), .014, 12)
 	for s: float in [-1.0, 1.0]: box('steel', Vector3(.055 * s, over - .02, BOW + .06), Vector3(.012, .13, .34), .004)
 	turned('steel', Vector3(-.05, over - .02, BOW - .06), [Vector2(.036, 0), Vector2(.024, .03), Vector2(.022, .05), Vector2(.024, .07), Vector2(.036, .10)], 18, Basis(Vector3.BACK, -PI * .5))

@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Open sea: 54 checks, 0 failures
+## CI: Open sea: 65 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/OpenSeaTrial.gd
 ## The boat is the only floor: the angler stands on its stern deck, the deck
@@ -42,6 +42,63 @@ func run() -> void:
 	# Facing aft, the cast goes out over open water.
 	var ahead := Vector3(-sin(map.spawn().yaw), 0, -cos(map.spawn().yaw))
 	check(open_water(map, at + ahead * 12.0), 'water ahead of the spawn is open')
+	# The anchor line dives cleanly under the surface: no cut tip hanging above it.
+	var boat := preload('res://maps/photoreal/CharterBoat.gd')
+	var parts: Dictionary = boat.shape(true)
+	var rope: PackedVector3Array = parts.rope[Mesh.ARRAY_VERTEX]
+	var low := INF
+	var low_z := 0.0
+	var meets := false
+	for q in rope:
+		if q.y < low:
+			low = q.y
+			low_z = q.z
+		if absf(q.y) < .06 and q.z < boat.BOW - 1.0:
+			meets = true
+	check(meets, 'the anchor line crosses the water surface in front of the bow')
+	check(low < -0.9 and low_z < boat.BOW - 1.5, 'the anchor line ends well below the waterline (%.2f m at z %.2f)' % [low, low_z])
+	# The stern anchor lamp is a real light of its own, dark by day and lit at night.
+	var before: int = map._lights.size()
+	map._stern_lamp(map._boat_visual)
+	check(map._lights.size() == before + 1, 'the stern anchor lamp adds its own light')
+	var lamp: OmniLight3D = map._lights[-1]
+	check(lamp.position.distance_to(Vector3(1.35, 2.50, 7.42)) < .001 and is_equal_approx(float(lamp.get_meta('full')), .55), 'the anchor lamp stands on the stern bulwark with a soft energy')
+	check(absf(lamp.omni_range - 9.0) < .01 and absf(lamp.omni_attenuation - 1.45) < .01 and lamp.light_color.r > lamp.light_color.b, 'the anchor lamp casts a short warm pool')
+	map._show_lamps(1.0)
+	check(lamp.visible and is_equal_approx(lamp.light_energy, .55), 'the anchor lamp burns at night')
+	map._show_lamps(0.0)
+	check(not lamp.visible and lamp.light_energy == 0.0, 'the anchor lamp is dark by day')
+	# The islands' warm side follows the sun (and the moon at night), not the hour of baking.
+	map._islands()
+	var sun_way := Basis.from_euler(map.sun.rotation).z
+	check(map._isle_mat != null and (map._isle_mat.get_shader_parameter('sun_way') as Vector3).is_equal_approx(sun_way), 'the islands take the sun way of the hour they are made in')
+	map.sun.rotation.y += 1.0
+	map._process(0.0)
+	sun_way = Basis.from_euler(map.sun.rotation).z
+	check((map._isle_mat.get_shader_parameter('sun_way') as Vector3).is_equal_approx(sun_way), 'the islands turn their warm side with the sun and moon')
+	# Islands keep a pale rock band below woods that clump and clear in patches.
+	var offshore := preload('res://maps/photoreal/OffshoreRock.gd')
+	var isle: Array = offshore.island(350.0, 80.0, 41, .30, 3)
+	var verts: PackedVector3Array = isle[Mesh.ARRAY_VERTEX]
+	var cols: PackedColorArray = isle[Mesh.ARRAY_COLOR]
+	var low_green := 0.0
+	var low_n := 0
+	var high_green := 0.0
+	var high_n := 0
+	var gmin := 1.0
+	var gmax := 0.0
+	for i in verts.size():
+		var g := cols[i].r
+		if verts[i].y < 4.0:
+			low_green += g
+			low_n += 1
+		if verts[i].y > 25.0:
+			high_green += g
+			high_n += 1
+		gmin = minf(gmin, g)
+		gmax = maxf(gmax, g)
+	check(low_n > 0 and high_n > 0 and low_green / float(low_n) < high_green / float(high_n) - .15, 'islands keep a bare rock band below their woods')
+	check(gmax - gmin > .35, 'island woods break into irregular stands, not one flat cover')
 	map.queue_free()
 	await process_frame
 	print('Open sea: %d checks, %d failures' % [checks, failures])

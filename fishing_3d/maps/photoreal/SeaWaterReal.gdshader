@@ -229,13 +229,19 @@ void fragment() {
 	rg += vec2(n(rp2 + vec2(0.06, 0.0)) - r1, n(rp2 + vec2(0.0, 0.06)) - r1) / 0.06 * 0.55;
 	vec2 grad = sea.xy * wave_strength + rg * 0.032 * near_rip;
 	float unseen = sea.z * wave_strength * wave_strength + 0.012 * near_rip * near_rip;
+	vec2 swp = ocean;
+	float sw_patch = 1.0;
 	if (swell > 0.0) {
+		// Bend and break the long swell's readable slope so its crests never
+		// settle into an even row of stripes across the sea.
+		swp = ocean + 3.4 * (vec2(n(ocean * 0.045 + vec2(swell_time * 0.018, 0.0)), n(ocean * 0.052 + 7.3)) - 0.5);
+		sw_patch = 0.48 + 0.68 * n(ocean * 0.085 + 19.0);
 		float e = 0.6;
 		// The long low swell is made readable on screen: its broad slopes tilt
 		// the reflected sky and glints more than the small chop around them.
-		grad += 2.10 * swell * vec2(
-			swell_shape(ocean + vec2(e, 0.0), swell_time) - swell_shape(ocean - vec2(e, 0.0), swell_time),
-			swell_shape(ocean + vec2(0.0, e), swell_time) - swell_shape(ocean - vec2(0.0, e), swell_time)) / (2.0 * e);
+		grad += 1.55 * swell * sw_patch * vec2(
+			swell_shape(swp + vec2(e, 0.0), swell_time) - swell_shape(swp - vec2(e, 0.0), swell_time),
+			swell_shape(swp + vec2(0.0, e), swell_time) - swell_shape(swp - vec2(0.0, e), swell_time)) / (2.0 * e);
 	}
 	// The bobber's ring and the last fish to rise, as in WaterReal.
 	vec2 to_ring = wp.xz - ring.xy;
@@ -288,7 +294,7 @@ void fragment() {
 	vec3 shallow_c = lin(shallow) * daylight;
 	vec3 sigma = absorb * mix(3.0, 1.0, clamp(murk, 0.0, 1.0)) / max(clarity, 0.08);
 	// Light comes up through the thin backs of the waves leaning our way.
-	float lit_back = clamp(0.5 + 1.6 * dot(grad, view_dir.xz) + 0.74 * swell_shape(ocean, swell_time), 0.0, 1.0);
+	float lit_back = clamp(0.5 + 1.6 * dot(grad, view_dir.xz) + 0.64 * swell_shape(swp, swell_time) * (0.55 + 0.45 * sw_patch), 0.0, 1.0);
 	vec3 water_c = mix(deep_c, shallow_c, lit_back * lit_back * 0.8);
 	// The wavelets too fine to draw each bend it their own way, and the more
 	// the deeper it lies: a fish two metres down has no hard edge.
@@ -426,20 +432,17 @@ void fragment() {
 		// real hull, not a wider box round it.
 		float off = off_own(wp.xz);
 		if (off < 3.0) {
-			// A wet, breathing band at her side and a broken lapping lace that
-			// opens and closes along her, never a solid white line.
-			// Narrow wet band and small, ragged foam only at the hull's own
-			// waterline; broken by noise, never repeating plates or dashes.
-			float lap = 0.5 + 0.5 * sin(TIME * 1.05 - along_f * 0.85 + 2.4 * n(ocean * 0.5));
-			float reach = 0.12 + 0.38 * lap * (0.60 + 0.40 * n(ocean * 0.75 + 3.0));
-			wet_band = max(wet_band, 1.0 - smoothstep(0.0, reach, off));
-			float ragged = n(ocean * 1.15 + vec2(0.0, TIME * 0.10));
-			float edge_foam = 1.0 - smoothstep(0.02, 0.15 + 0.28 * smoothstep(0.25, 0.72, ragged), off);
-			float fn = n(ocean * 2.3 + vec2(off * 1.8, TIME * 0.22));
-			float fn2 = n(ocean * 5.2 - vec2(TIME * 0.32, off * 3.0) + 4.0);
-			float foam = smoothstep(0.42, 0.68, fn * 0.62 + fn2 * 0.38 + 0.08 * edge_foam);
-			float lace_v = lace(ocean * 5.6 + vec2(off * 3.0, TIME * 0.25), 0.55 * edge_foam + 0.16);
-			white = max(white, 0.42 * edge_foam * foam * (0.30 + 0.70 * lace_v));
+			// A narrow wet band breathing with the swell, and a few fine,
+			// irregular threads of foam that break and reopen along her side.
+			// Nothing solid, repeated or than a narrow thread at the waterline.
+			float h_lap = 0.5 + 0.5 * sin(TIME * 0.95 - along_f * 0.55 + 2.0 * n(ocean * 0.38));
+			float h_reach = 0.07 + 0.15 * h_lap * (0.55 + 0.45 * n(ocean * 0.65 + 3.0));
+			wet_band = max(wet_band, 1.0 - smoothstep(0.0, h_reach, off));
+			float ragged = n(ocean * 0.92 + vec2(0.0, TIME * 0.09));
+			float edge = 1.0 - smoothstep(0.0, 0.055 + 0.11 * smoothstep(0.30, 0.72, ragged), off);
+			float threads = lace(ocean * 6.5 + vec2(off * 3.5, TIME * 0.21) + 2.0, 0.48 * edge + 0.09);
+			float gaps = smoothstep(0.42, 0.74, n(ocean * 1.45 + vec2(TIME * 0.07, off * 1.2) + 11.0));
+			white = max(white, 0.30 * edge * gaps * threads);
 		}
 	}
 	// Here and there a wave tips over, out where the boat gives it no lee.
@@ -448,8 +451,8 @@ void fragment() {
 	// Where the water meets a hull, a rock or a buoy: a dark lapping wet band
 	// with gaps of lace that open and close as the swell passes.
 	float lap = 0.5 + 0.5 * sin(TIME * 1.35 + 1.7 * n(ocean * 0.55) + 0.8 * heave);
-	wet_band = max(wet_band, (1.0 - smoothstep(0.0, 0.70, thick)) * (0.55 + 0.45 * lap));
-	if (thick < 2.4) {
+	wet_band = max(wet_band, (1.0 - smoothstep(0.0, 0.45, thick)) * (0.55 + 0.45 * lap));
+	if (thick < 2.4 && (hull.x <= 0.0 || off_own(wp.xz) > 2.0)) {
 		// Only close objects get this contact lace: far islands must not wear
 		// white foam shards at their feet.
 		float near_shore = 1.0 - smoothstep(120.0, 320.0, eye_distance);
@@ -465,7 +468,7 @@ void fragment() {
 		white = max(white, 0.50 * lace(ocean * 0.9, 0.50 * stale));
 	}
 	// The wet band at every waterline: darker and glassier water, still no line.
-	color *= mix(vec3(1.0), vec3(0.40, 0.50, 0.56), clamp(wet_band, 0.0, 1.0) * 0.88);
+	color *= mix(vec3(1.0), vec3(0.35, 0.45, 0.52), clamp(wet_band, 0.0, 1.0) * 0.90);
 	white = clamp(white, 0.0, 0.92);
 	color = mix(color, vec3(0.80, 0.83, 0.84) * scene_light, white);
 	// No reflected patch may leave as a flat white plate: keep a soft ceiling.
