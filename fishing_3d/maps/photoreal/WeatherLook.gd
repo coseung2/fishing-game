@@ -232,7 +232,7 @@ func _apply(sky: bool) -> void:
 	water.set_shader_parameter('sunlight', _base.sun / 1.45 * now.sun)
 	# The lake's own colour is lit like everything else.
 	# (Never quite black: the eye finds water by night from what sky it holds.)
-	water.set_shader_parameter('daylight', clampf(.12 * now.sun + .88 * now.sky + .16 * dark, .02, 1.0))
+	water.set_shader_parameter('daylight', clampf(.12 * now.sun + .88 * now.sky + .05 * dark, .02, 1.0))
 	# (The mirror's picture was exposed for the hour already, and is again on screen.)
 	# Dark water, tuned down against a bright day, gives the night sky back whole.
 	for part in ['reflect_far', 'reflect_near']:
