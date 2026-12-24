@@ -430,7 +430,8 @@ const TRAVEL_YAW:=PI
 ## visible source that warms the stern bulwark and rail at night.
 func _stern_lamp(parent:Node3D)->void:
 	var tool:=CharterBoat.new()
-	var x:=1.35
+	# Set to the right of the view from the stern, clear of the middle sightline.
+	var x:=-0.35
 	var z:=7.42
 	var foot_y:=1.80
 	tool.box('steel',Vector3(x,foot_y,z),Vector3(.12,.014,.12),.004)
@@ -438,15 +439,20 @@ func _stern_lamp(parent:Node3D)->void:
 		var a:=TAU*(k/4.0+.125)
 		tool.turned('steel',Vector3(x+cos(a)*.045,foot_y+.009,z+sin(a)*.045),[Vector2(.007,0),Vector2(.007,.010),Vector2(.0,.012)],6)
 	tool.turned('steel',Vector3(x,foot_y+.007,z),[Vector2(.025,0),Vector2(.025,.016),Vector2(.018,.026),Vector2(.015,.050),Vector2(.0,.052)],14)
-	tool.rod('steel',[Vector3(x,foot_y+.02,z),Vector3(x,2.34,z)],.012,12)
-	tool.turned('alloy',Vector3(x,2.33,z),[Vector2(.018,0),Vector2(.018,.025),Vector2(.028,.035),Vector2(.052,.045),Vector2(.062,.085),Vector2(.052,.115),Vector2(.036,.128),Vector2(.0,.13)],18)
-	tool.turned('brass',Vector3(x,2.44,z),[Vector2(.020,0),Vector2(.020,.025),Vector2(.0,.034)],12)
-	tool.turned('bulb',Vector3(x,2.42,z),[Vector2(.0,0),Vector2(.038,.004),Vector2(.048,.028),Vector2(.046,.072),Vector2(.035,.100),Vector2(.026,.114),Vector2(.0,.118)],20)
-	tool.turned('brass',Vector3(x,2.535,z),[Vector2(.020,0),Vector2(.020,.012),Vector2(.010,.022),Vector2(.0,.025)],12)
+	tool.rod('steel',[Vector3(x,foot_y+.02,z),Vector3(x,2.29,z)],.012,12)
+	tool.turned('alloy',Vector3(x,2.28,z),[Vector2(.018,0),Vector2(.018,.024),Vector2(.028,.034),Vector2(.050,.044),Vector2(.060,.080),Vector2(.050,.106),Vector2(.036,.118),Vector2(.0,.120)],18)
+	tool.turned('brass',Vector3(x,2.385,z),[Vector2(.020,0),Vector2(.020,.022),Vector2(.0,.030)],12)
+	tool.turned('bulb',Vector3(x,2.36,z),[Vector2(.0,0),Vector2(.038,.004),Vector2(.048,.028),Vector2(.046,.072),Vector2(.035,.100),Vector2(.026,.114),Vector2(.0,.118)],20)
+	# Enamel shade over the globe, with its brass finial, and the cable down the
+	# pole and in under the capping.
+	tool.turned('pale',Vector3(x,2.555,z),[Vector2(.096,-.032),Vector2(.099,-.028),Vector2(.080,.002),Vector2(.044,.020),Vector2(.030,.026),Vector2(.028,.040),Vector2(.0,.042)],22)
+	tool.turned('brass',Vector3(x,2.597,z),[Vector2(.020,0),Vector2(.020,.010),Vector2(.010,.020),Vector2(.0,.023)],12)
+	tool.rod('plastic',Array(CharterBoat.bent([Vector3(x+.010,2.30,z+.041),Vector3(x+.026,2.22,z+.032),Vector3(x+.016,2.04,z+.017),Vector3(x+.008,1.87,z+.036),Vector3(x+.10,1.808,z+.055),Vector3(x+.17,1.800,z+.012)],.04)),.0065,6)
+	tool.turned('plastic',Vector3(x+.17,1.802,z+.012),[Vector2(.014,0),Vector2(.014,.010),Vector2(.008,.016),Vector2(.0,.018)],10)
 	var parts:={}
 	for name in tool.tools: parts[name]=CharterBoat.Mesher.finish(tool.tools[name]).surface_get_arrays(0)
 	CharterBoat.hang(parent,parts,_finishes,{})
-	_lamp_light(parent,Vector3(x,2.50,z),0.55,9.0,.034,1.45)
+	_lamp_light(parent,Vector3(x,2.45,z),0.32,8.0,.032,1.55)
 
 func travel_sign()->Dictionary:
 	return {'position':_boat_point(TRAVEL_SIGN),'yaw':wrapf(TRAVEL_YAW+helm.yaw,-PI,PI)}
@@ -737,10 +743,10 @@ func _own_boat()->void:
 	_finishes=CharterBoat.finishes(self)
 	CharterBoat.hang(own,keep('own_boat',func()->Dictionary: return CharterBoat.shape(true)),_finishes)
 	_fenders(own,[-2.6,.3,3.2,5.9])
-	for side in [-1.0,1.0]: _lamp_light(own,Vector3(2.0*side,4.0,3.0),2.4,20.0)
+	for side in [-1.0,1.0]: _lamp_light(own,Vector3(2.0*side,4.0,3.0),1.6,20.0)
 	# The aft lamp under the roof edge throws its light on the stern deck and
 	# rail, and the roof lights spill down the sides.
-	_lamp_light(own,Vector3(0,4.4,5.4),2.2,20.0)
+	_lamp_light(own,Vector3(0,4.4,5.4),1.3,20.0)
 	_stern_lamp(own)
 	_names(own,'푸른여호','여 수')
 	var rod:=_tackle()

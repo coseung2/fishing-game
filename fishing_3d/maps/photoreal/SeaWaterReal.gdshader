@@ -492,8 +492,10 @@ void fragment() {
 	EMISSION = color;
 	METALLIC = 0.0;
 	// A weak, tight GGX lobe carries the narrow sun path; the broad silver
-	// road and separate sparkles are already in the emission above.
-	SPECULAR = 0.045 * (1.0 - white) * smoothstep(0.0, 0.06, thick);
+	// road and separate sparkles are already in the emission above. The
+	// lamp light at night would otherwise throw hard warm patches across
+	// the water under the boat; that lobe is for daylight only.
+	SPECULAR = 0.045 * (1.0 - white) * smoothstep(0.0, 0.06, thick) * smoothstep(0.04, 0.45, daylight);
 	ROUGHNESS = clamp(sqrt(sqrt(unseen + pow(roughness, 4.0))), 0.03, 1.0) * 0.72;
 	ALPHA = 1.0;
 }

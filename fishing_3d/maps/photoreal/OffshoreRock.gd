@@ -150,32 +150,40 @@ static func _mass(p: Vector3) -> float:
 static func _rock(p: Vector3, made: Array) -> float:
 	var f := _mass(p)
 	var b := _broad.get_noise_3dv(p * .16)
-	f += .80 * b + .34 * _broad.get_noise_3dv(p * .47 + Vector3(9, 3, 1))
+	f += .46 * b + .14 * _broad.get_noise_3dv(p * .47 + Vector3(9, 3, 1))
+	# Big planar breaks cut across the rounded lumps, giving broad angular
+	# fracture faces that the flat face normals below catch the light with.
+	for cut: Array in [[Vector3(.82, .16, .55), 5.9], [Vector3(-.42, .14, .90), 6.1], [Vector3(.22, .10, -.97), 5.6], [Vector3(-.88, .18, .44), 6.3], [Vector3(.64, .42, .64), 5.4], [Vector3(-.58, .34, -.74), 5.6]]:
+		var way: Vector3 = (cut[0] as Vector3).normalized()
+		var offset: float = float(cut[1])
+		var at: float = offset + .28 * _broad.get_noise_3dv(p * .31 + Vector3(offset * 1.7, 0.0, offset * .9))
+		f = maxf(f, p.dot(way) - at)
 	# Beds of uneven thickness, each standing out or worn back by itself.
 	var q := DIP * p
-	var t := q.y / .92 + .9 * _broad.get_noise_2d(q.x * .13, q.z * .13) + .55 * _broad.get_noise_1d(q.y * .55)
+	var t := q.y / .82 + .85 * _broad.get_noise_2d(q.x * .11, q.z * .11) + .42 * _broad.get_noise_1d(q.y * .55)
 	var k := floorf(t)
 	var u := t - k
 	var here := _bed(k, q)
 	var next := _bed(k + 1.0 if u > .5 else k - 1.0, q)
 	var near := minf(u, 1.0 - u)
-	var step := lerpf(here, next, .5 * (1.0 - smoothstep(0.0, .11, near)))
-	f -= step * 1.25 * (1.0 - .70 * smoothstep(2.2, 4.4, p.y))
-	var crack := .72 * exp(-pow(near / .105, 2.0))
+	var step := lerpf(here, next, .5 * (1.0 - smoothstep(0.0, .055, near)))
+	f -= step * 1.35 * (1.0 - .68 * smoothstep(2.2, 4.4, p.y))
+	var crack := .90 * (1.0 - smoothstep(0.0, .12, near))
 	# Joints: long, straight, uneven in their spacing, stopping at some beds.
 	for s in 2:
 		var way := Vector3(.80, .10, .59) if s == 0 else Vector3(-.55, .16, .82)
-		var d := p.dot(way) / (3.1 if s == 0 else 2.5) + .55 * _broad.get_noise_3dv(p * .11 + Vector3(40.0 * s, 0, 7)) + 13.7 * s
+		var span := 2.7 if s == 0 else 2.2
+		var d := p.dot(way) / span + .50 * _broad.get_noise_3dv(p * .11 + Vector3(40.0 * s, 0, 7)) + 13.7 * s
 		var c := floorf(d)
-		var e := (absf(d - c - .5) - .5) * -1.0 * (3.1 if s == 0 else 2.5)
-		if _hash(c * 3.1 + k * float(s) * 1.7 + 50.0 * s) < .34: continue
-		crack = maxf(crack, exp(-pow(e / .22, 2.0)))
+		var e := (absf(d - c - .5) - .5) * -1.0 * span
+		if _hash(c * 3.1 + k * float(s) * 1.7 + 50.0 * s) < .28: continue
+		crack = maxf(crack, 1.0 - clampf(absf(e) / .24, 0.0, 1.0))
 		# What stands on one side of a joint has slipped or been plucked.
-		f += (_hash(c + 9.0 * s) - .5) * .78 * smoothstep(0.0, .24, e)
-	f += .46 * crack * smoothstep(-1.6, -.1, f)
-	# Pitted and knobbed lightly; the bed and joint planes do the shaping.
-	f += .11 * _noise.get_noise_3dv(p * .85) + .035 * _noise.get_noise_3dv(p * 2.6)
-	made[0] = crack
+		f += (_hash(c + 9.0 * s) - .5) * .92 * smoothstep(0.0, .16, e)
+	f += .62 * crack * smoothstep(-1.6, -.15, f)
+	# Only a faint pitting: the beds and joints shape the rock, not round knobs.
+	f += .055 * _noise.get_noise_3dv(p * .85) + .018 * _noise.get_noise_3dv(p * 2.6)
+	made[0] = clampf(crack, 0.0, 1.0)
 	made[1] = _hash(k * 1.37 + 4.0)
 	return f
 
@@ -285,7 +293,37 @@ static func reef(seed_value: int) -> Array:
 		for far: float in [.35, 1.0, 2.2]: open += clampf(_mass_near(field, points[i] + n * far + Vector3.UP * far * .35, low, wide) / far, 0.0, 1.0) / 3.0
 		_rock(points[i], made)
 		colours.append(Color(clampf(open * 1.35, 0.0, 1.0), 1.0 - made[0], made[1], 1))
-	return _arrays(points, normals, colours, indices)
+	# Flat fracture faces: each triangle keeps its own normal, so the bedded
+	# blocks, joint steps and cut planes read as a jointed rock mass in shape
+	# rather than as rounded lumps with painted bands.
+	var out_p := PackedVector3Array()
+	var out_n := PackedVector3Array()
+	var out_c := PackedColorArray()
+	var out_i := PackedInt32Array()
+	for i in range(0, indices.size(), 3):
+		var ia := indices[i]
+		var ib := indices[i + 1]
+		var ic := indices[i + 2]
+		var a := points[ia]
+		var b := points[ib]
+		var c := points[ic]
+		var fn := (c - a).cross(b - a)
+		if fn.length_squared() < 1e-12: continue
+		fn = fn.normalized()
+		if fn.dot(normals[ia] + normals[ib] + normals[ic]) < 0.0: fn = -fn
+		var mid := (a + b + c) / 3.0
+		# Each fractured block gets its own tone, as the light catches it.
+		var tone := (colours[ia].b + colours[ib].b + colours[ic].b) / 3.0
+		tone = clampf(tone + (_hash(floorf(mid.x * .62 + 11.0) * 1.7 + floorf(mid.z * .62 + 5.0) * 2.3 + floorf(mid.y * .9 + 2.0) * .9) - .5) * .34, 0.0, 1.0)
+		var base := out_p.size()
+		var trio := [ia, ib, ic]
+		for k in 3:
+			var ix: int = trio[k]
+			out_p.append(points[ix])
+			out_n.append(fn)
+			out_c.append(Color(colours[ix].r, colours[ix].g, tone, 1.0))
+			out_i.append(base + k)
+	return _arrays(out_p, out_n, out_c, out_i)
 
 
 ## Without the crumbs that hang in the air: each piece must reach the water.

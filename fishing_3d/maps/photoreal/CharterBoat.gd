@@ -101,12 +101,12 @@ static func finishes(world) -> Dictionary:
 	var glass := ShaderMaterial.new()
 	glass.shader = load('res://maps/photoreal/BoatGlass.gdshader')
 	return {
-		'hull': skin.call('b7b8b0', {'hull': 1.0, 'runs': .9, 'rust': .7, 'dirt': .7, 'gloss': .30, 'drips': 1.0, 'wear': .75}),
-		'white': skin.call('b8b9b1', {'runs': 1.0, 'rust': .75, 'dirt': 1.0, 'drips': 2.0, 'wear': 1.0}),
-		'bulwark': skin.call('b1b2a9', {'runs': 1.0, 'rust': 1.0, 'dirt': 1.0, 'gloss': .42, 'drips': 1.0, 'inside': 1.0, 'wear': .85}),
+		'hull': skin.call('b7b8b0', {'hull': 1.0, 'runs': .9, 'rust': .7, 'dirt': .7, 'gloss': .24, 'drips': 1.0, 'wear': .75}),
+		'white': skin.call('b8b9b1', {'runs': 1.0, 'rust': .75, 'dirt': 1.0, 'drips': 2.0, 'wear': 1.0, 'gloss': .25}),
+		'bulwark': skin.call('b1b2a9', {'runs': 1.0, 'rust': 1.0, 'dirt': 1.0, 'gloss': .31, 'drips': 1.0, 'inside': 1.0, 'wear': .85}),
 		'inner': skin.call('b9b6a8', {'runs': .1, 'rust': 0.0, 'dirt': .5}),
-		'trim': skin.call('2f5b8c', {'runs': .5, 'rust': .12, 'gloss': .38, 'wear': .9}),
-		'cap': skin.call('b0b1a9', {'runs': .2, 'rust': .3, 'dirt': 1.0, 'gloss': .44, 'wear': 1.1}),
+		'trim': skin.call('2f5b8c', {'runs': .5, 'rust': .12, 'gloss': .32, 'wear': .9}),
+		'cap': skin.call('b0b1a9', {'runs': .2, 'rust': .3, 'dirt': 1.0, 'gloss': .33, 'wear': 1.1}),
 		'winch': skin.call('3d5148', {'gloss': .46, 'runs': .4, 'rust': 1.0, 'dirt': .8, 'wear': 1.4}),
 		'deck': deck,
 		'steel': skin.call('a9aeb1', {'metal': .92, 'gloss': .34, 'runs': .1, 'rust': .32, 'dirt': .2}),
@@ -597,6 +597,10 @@ func _house(full: bool) -> void:
 			box('alloy', o + u * .81 + Vector3(s * -.012, 1.57, 0), Vector3(.022, .66, .035), .004)
 			box('alloy', o + u * 2.01 + Vector3(s * -.012, 1.57, 0), Vector3(.022, .66, .035), .004)
 			rod('white', [o + u * .2 + Vector3(s * .012, 2.0, 0), o + u * 3.45 + Vector3(s * .012, 2.03, 0)], .012, 8)
+			# Crisp moulded join strips between the sheet panels, aligned with
+			# the shader's sealed joints so the seam has a real step and shadow.
+			for jz: float in [4.36, 3.14, 1.92]:
+				box('white', Vector3(HOUSE_X * s + s * .0035, y + HOUSE_H * .5 - .02, jz), Vector3(.009, HOUSE_H - .09, .036), .003)
 			var bar := Vector3(HOUSE_X * s + s * .055, y + 1.08, 0)
 			rod('steel', [bar + Vector3(0, 0, 1.2), bar + Vector3(0, 0, 4.25)], .014)
 			for z: float in [1.3, 2.7, 4.15]: rod('steel', [bar + Vector3(-s * .06, 0, z), bar + Vector3(0, 0, z)], .011, 8)
@@ -954,7 +958,7 @@ func _deck_gear() -> void:
 		wraps.append(drum.lerp(Vector3(0, over + .015, BOW - .06), u) + Vector3(.05 * sin(u * PI), -.92 * u * (1.0 - u), 0))
 	# Over the stem roller the anchor line hangs slack, sags smoothly out from
 	# the bow and dives cleanly under the surface; its end sits well below the
-	# waterline so no bright cut tip or teal loop shows at the surface.
+	# waterline but is kept out of the water's mirror by BoatSkin.
 	wraps.append_array([Vector3(0, over + .015, BOW - .06), Vector3(0, over - .09, BOW - .24), Vector3(0, 1.22, BOW - .56), Vector3(0, .86, BOW - .90), Vector3(0, .58, BOW - 1.20), Vector3(0, .32, BOW - 1.46), Vector3(0, .10, BOW - 1.64), Vector3(0, -.24, BOW - 1.72), Vector3(0, -.66, BOW - 1.80), Vector3(0, -1.18, BOW - 1.86)])
 	rod('rope', Array(bent(wraps, .045)), .014, 12)
 	for s: float in [-1.0, 1.0]: box('steel', Vector3(.055 * s, over - .02, BOW + .06), Vector3(.012, .13, .34), .004)

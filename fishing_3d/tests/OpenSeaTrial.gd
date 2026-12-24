@@ -62,10 +62,10 @@ func run() -> void:
 	map._stern_lamp(map._boat_visual)
 	check(map._lights.size() == before + 1, 'the stern anchor lamp adds its own light')
 	var lamp: OmniLight3D = map._lights[-1]
-	check(lamp.position.distance_to(Vector3(1.35, 2.50, 7.42)) < .001 and is_equal_approx(float(lamp.get_meta('full')), .55), 'the anchor lamp stands on the stern bulwark with a soft energy')
-	check(absf(lamp.omni_range - 9.0) < .01 and absf(lamp.omni_attenuation - 1.45) < .01 and lamp.light_color.r > lamp.light_color.b, 'the anchor lamp casts a short warm pool')
+	check(lamp.position.distance_to(Vector3(-0.35, 2.45, 7.42)) < .001 and is_equal_approx(float(lamp.get_meta('full')), .32), 'the anchor lamp stands on the stern bulwark with a soft energy')
+	check(absf(lamp.omni_range - 8.0) < .01 and absf(lamp.omni_attenuation - 1.55) < .01 and lamp.light_color.r > lamp.light_color.b, 'the anchor lamp casts a short warm pool')
 	map._show_lamps(1.0)
-	check(lamp.visible and is_equal_approx(lamp.light_energy, .55), 'the anchor lamp burns at night')
+	check(lamp.visible and is_equal_approx(lamp.light_energy, .32), 'the anchor lamp burns at night')
 	map._show_lamps(0.0)
 	check(not lamp.visible and lamp.light_energy == 0.0, 'the anchor lamp is dark by day')
 	# The islands' warm side follows the sun (and the moon at night), not the hour of baking.
