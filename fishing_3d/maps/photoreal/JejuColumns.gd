@@ -120,8 +120,17 @@ static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed
 						gap = minf(margins[idx] + margins[oid] + .008 * _chance(lo2, hi, 45, seed_value), .062)
 					poly = _cut(poly, way, dist * .5 - gap * .5)
 		if poly.size() < 3: continue
-		var own := _chance(idx, 0, 3, seed_value)
+		# Head outlines: 4 sides 12%, 5 sides 34%, 6 sides 38%, 7 sides 16%,
+		# with the sides kept uneven (one long, one short) instead of a honeycomb.
+		var rr := _chance(idx, 0, 60, seed_value)
+		var want := 4
+		if rr >= .46 and rr < .84: want = 6
+		elif rr >= .84: want = 7
+		elif rr >= .12: want = 5
+		poly = _conform(poly, want, idx * 131 + seed_value, seed_value)
+		var own := .05 + .45 * _chance(idx, 0, 3, seed_value)
 		var glued: bool = glues[idx]
+		if glued: own *= .70
 		var step_h := _step_at(at, seed_value) if not tights[idx] else .04
 		var high := base_high + step_h + (.003 * _chance(idx, 0, 44, seed_value) if glued else 0.0)
 		var tilt := _tilt_at(at, seed_value) + Vector2(_chance(idx, 0, 4, seed_value) - .5, _chance(idx, 0, 5, seed_value) - .5) * .008
@@ -156,25 +165,36 @@ static func _size_at(p: Vector2, seed_value: int) -> float:
 	# 25 cm to 1.1 m: the smallest heads gather in patches of their own.
 	if f < -.36: return .25
 	if f < -.10: return .33
-	if f < .16: return .49
-	if f < .44: return .70
-	if f < .72: return .93
-	return 1.12
+	if f < .16: return .48
+	if f < .44: return .66
+	if f < .72: return .82
+	return .96
 
 
 static func _glue_at(p: Vector2, seed_value: int) -> bool:
 	var s := float(seed_value % 13) * .29
 	var g := .58 * sin(p.x * .19 + 2.1 + s) + .38 * sin(p.y * .23 - 1.3) + .22 * sin((p.x - p.y) * .37 + .6 + s)
-	return g > .20
+	return g > .30
 
 
 ## Cluster step height in bands 0, 20, 36 or 50 cm, at a spacing small enough
 ## for several different levels to show in one camera view.
 static func _step_at(p: Vector2, seed_value: int) -> float:
-	var s := float(seed_value % 11) * .41
-	var f := .55 * sin(p.x * .62 + 1.1 + s) + .40 * sin(p.y * .78 - .7) + .20 * sin((p.x + p.y) * 1.05 + 2.0)
-	var lv := floori(clampf((f + 1.15) / 2.3, 0.0, .9999) * 4.0)
-	return [0.0, .20, .38, .52][lv]
+	# Three broad step bands stepping down toward the water (z decreasing),
+	# 16-18 cm each; the bands wander sideways so they do not read as rules.
+	var s := float(seed_value % 11) * .37
+	var d := p.y + 2.4 * sin(p.x * .12 + s) + 1.2 * sin(p.x * .30 + 1.6) + .5 * sin(p.y * .11 + 2.0)
+	var h := 0.0
+	if d > 8.2: h = .52
+	elif d > 4.1: h = .34
+	elif d > 0.0: h = .16
+	h += .028 * (_chance(floori(p.x / 1.9), floori(p.y / 1.9), 47, seed_value) - .5)
+	# Walking in, the stance and the fishing shelf: no head stands more than
+	# .40 m above its neighbours, so no raised column blocks a view.
+	var hugging := p.distance_to(Vector2(0.0, -3.4)) < 4.2
+	var walk := p.y > -9.0 and p.y < 16.5 and p.x > -26.0 and p.x < 26.0
+	if hugging or walk: h *= .73
+	return maxf(h, 0.0)
 
 
 ## Cluster tilt (radians, about 1-2.5 degrees), shared across a group.
@@ -190,6 +210,50 @@ static func _tilt_at(p: Vector2, seed_value: int) -> Vector2:
 	var wob := Vector2(_chance(gi, gj, 63, seed_value) - .5, _chance(gi, gj, 64, seed_value) - .5) * .008
 	return Vector2(cos(a), sin(a)) * mag + wob
 
+
+
+## Force a Voronoi cell to the wanted side count and uneven side lengths:
+## drop vertices joining short edges, split the longest edge with a small
+## outward kink, then pull alternate vertices in/out so no edge set repeats.
+static func _conform(poly_in: PackedVector2Array, want: int, serial: int, seed_value: int) -> PackedVector2Array:
+	var p := PackedVector2Array(poly_in)
+	while p.size() > want and p.size() > 4:
+		var best := 0
+		var bestv := INF
+		for k in p.size():
+			var a := p[(k - 1 + p.size()) % p.size()]
+			var b := p[k]
+			var c := p[(k + 1) % p.size()]
+			var e := minf(a.distance_to(b), b.distance_to(c))
+			if e < bestv: bestv = e; best = k
+		p.remove_at(best)
+	while p.size() < want and p.size() < 8:
+		var cen := Vector2.ZERO
+		for q in p: cen += q
+		cen /= p.size()
+		var bi := 0
+		var bl := 0.0
+		for k in p.size():
+			var l := p[k].distance_to(p[(k + 1) % p.size()])
+			if l > bl: bl = l; bi = k
+		var a := p[bi]
+		var b := p[(bi + 1) % p.size()]
+		var m := (a + b) * .5
+		var out := m - cen
+		if out.length() < 1e-4: out = Vector2.RIGHT
+		out = out.normalized()
+		var kink := clampf(bl * .08, .007, .020) * (.6 + .8 * _chance(serial, bi, 66, seed_value))
+		p.insert(bi + 1, m - out * kink)
+	if p.size() >= 4:
+		var cen2 := Vector2.ZERO
+		for q in p: cen2 += q
+		cen2 /= p.size()
+		for k in p.size():
+			var dir := p[k] - cen2
+			if dir.length() > 1e-4:
+				var f := .88 + .11 * _chance(serial, k * 7, 67, seed_value)
+				p[k] = cen2 + dir * f
+	return p
 
 static func _near_hole(p: Vector2) -> bool:
 	for h: Vector2 in HOLES:

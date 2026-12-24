@@ -123,9 +123,8 @@ static func shape_jeju(from:float,to:float,line:Callable,ground:Callable,open:Ca
 	var colors:=PackedColorArray()
 	var idx:=PackedInt32Array()
 	var wall:=seed_value-300
-	var widths:=[Vector2(.45,.65),Vector2(.35,.55),Vector2(.28,.46),Vector2(.22,.38),Vector2(.19,.31)]
-	var heights:=[.46,.35,.29,.23,.17]
-	var levels:=[0.,.23,.46,.67,.82]
+	var heights:=[.46,.37,.32,.27,.22,.17]
+	var levels:=[0.,.16,.32,.47,.61,.74]
 	for gate in range(-6,7):
 		var lo:=maxf(-75.,30.*gate-17.*wall+2.6)
 		var hi:=minf(75.,30.*(gate+1)-17.*wall)
@@ -145,26 +144,26 @@ static func shape_jeju(from:float,to:float,line:Callable,ground:Callable,open:Ca
 			# The core stops below the top course so it fills the joints without
 			# showing as a dark band over the crest.
 			pts.append(Vector3(cx,cg0+.02,cz0))
-			pts.append(Vector3(cx,cg0+.80,cz0))
+			pts.append(Vector3(cx,cg0+.88,cz0))
 			pts.append(Vector3(nx,cg1+.02,cz1))
-			pts.append(Vector3(nx,cg1+.80,cz1))
+			pts.append(Vector3(nx,cg1+.88,cz1))
 			for q in 4:
 				norms.append(Vector3(0,0,1))
 				colors.append(Color(-1,1,1))
 			idx.append_array([cb,cb+2,cb+1,cb+1,cb+2,cb+3])
 			cx=nx
-		for row in 5:
+		for row in 6:
 			var a:=lo+.012
 			var serial:=0
 			while a<hi-.045:
 				var s:=gate*1000+serial
 				var chance:=_chance(s,row,1,seed_value)
-				var wide:=lerpf(widths[row].x,widths[row].y,chance)
+				var wide:=lerpf(.185,.62,pow(chance,1.45))
 				if hi-a-wide<.11: wide=hi-a-.012
 				var b:=a+wide
 				var x:=(a+b)*.5
-				var leave:=row==4 and _chance(s,row,3,seed_value)>.56+.20*sin(x*.39+seed_value)
-				if row==3 and _chance(s,row,4,seed_value)>.98: leave=true
+				var leave:=row==5 and _chance(s,row,3,seed_value)>.56+.20*sin(x*.39+seed_value)
+				if row==4 and _chance(s,row,4,seed_value)>.98: leave=true
 				if x>=from and x<to and wide>=.085 and not leave and not open.call(x):
 					var h:float=heights[row]*lerpf(.90,1.12,_chance(s,row,7,seed_value))
 					var embed:=h*lerpf(.20,.30,_chance(s,row,8,seed_value)) if row==0 else 0.
@@ -202,7 +201,7 @@ static func _jeju_shell(pts:PackedVector3Array,norms:PackedVector3Array,colors:P
 	var scales: Array=[.76,.95,1.,.83] if near else [.80,1.,.82]
 	for k in scales.size():
 		scales[k]=float(scales[k])*(.84+.20*_chance(serial,row+k*3,16,seed_value))
-		ys[k]=clampf(float(ys[k])*(.92+.12*_chance(serial,row+k*4,18,seed_value)),.02,.98)
+		ys[k]=clampf(float(ys[k])*(.92+.12*_chance(serial,row+k*4,18,seed_value)),.02,.93)
 	var own:=_chance(serial,row,12,seed_value)
 	var shade:=Color(own,1,0)
 	var base_z:float=line.call(x)+dz
@@ -211,6 +210,8 @@ static func _jeju_shell(pts:PackedVector3Array,norms:PackedVector3Array,colors:P
 	# corners knocked off flat, never a cobble rolled round by the sea.
 	var breaks:=[]
 	var planes:=5+int(_chance(serial,row,19,seed_value)*4.0)
+	if width<.26: planes=0
+	elif width<.34: planes=min(planes,4)
 	for q in planes:
 		var way:=Vector3(_chance(serial+q*13,row,31,seed_value)-.5,(_chance(serial+q*13,row,32,seed_value)-.5)*.8,_chance(serial+q*13,row,33,seed_value)-.5).normalized()
 		breaks.append(Plane(way,lerpf(.75,1.08,_chance(serial+q*13,row,34,seed_value))))
@@ -231,7 +232,7 @@ static func _jeju_shell(pts:PackedVector3Array,norms:PackedVector3Array,colors:P
 				if over>0.: local-=q.normal*over
 			var px:=x+local.x*width*.5+local.y*width*.16*lean
 			var pz:float=line.call(px)+dz+local.z*depth*.5-signf(sn)*pit+local.y*width*.10*lean
-			var py:float=ground.call(px,pz)+bottom+h*(local.y*.5+.5)+.011*sin(angle*2.+own*TAU)*sin(PI*ys[k])
+			var py:float=ground.call(px,pz)+bottom+h*(local.y*.5+.5)+.005*sin(angle*2.+own*TAU)*sin(PI*ys[k])
 			pts.append(Vector3(px,py,pz))
 	var end:=pts.size()
 	pts.append(Vector3(x,base_y+h,base_z))

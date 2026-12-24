@@ -172,8 +172,8 @@ func ground_color(x,z)->Color:
 		var shade:=lerpf(lerpf(.13,.17,smoothstep(.0,6.0,d)),.44,to_grass)*(.94+.08*n)
 		var t:=Color(shade,shade,shade*1.05).lerp(Color(.60,.86,.40),to_grass)
 		# A worn strip of dry straw and bare soil where the turf gives way to rock.
-		var band:=smoothstep(.06,.32,to_grass)*(1.-smoothstep(.52,.82,to_grass))
-		t=t.lerp(t*Color(1.42,.96,.62),band*.72)
+		var band:=smoothstep(.04,.26,to_grass)*(1.-smoothstep(.52,.84,to_grass))
+		t=t.lerp(t*Color(1.46,.92,.56),band*.86)
 		return Color(t.r,t.g,t.b,to_grass)
 	var c:=rock.lerp(grass,to_grass)
 	return Color(c.r,c.g,c.b,to_grass)
@@ -237,6 +237,10 @@ func _column_top(x:float,z:float)->float:
 		return drawn_height(x,z)+.022+.005*sin(x*5.3+z*3.7)
 	var edge:=LEDGE_TOP if on>.45 else maxf(1.06,1.38+noise.get_noise_1d(x*1.3+7.0)*.55)
 	var h:=edge+.10+_group_top(x,z)+.10*sin(x*29.3+z*17.1)+.06*sin(x*61.0-z*43.0)
+	# Rule: around the fishing/casting shelf edge no head stands more than
+	# .45 m over the low apron beside it, so nothing blocks the sea view.
+	if Vector2(x,z).distance_to(Vector2(16.0,-1.5)) < 4.8:
+		h=minf(h,.55)
 	if d>=-1.15: return maxf(h,1.02)
 	# Wave-cut apron: tops step down in groups but stop above the swell
 	# rather than lying as flat submerged slabs in the clear water.
@@ -483,7 +487,6 @@ func _green()->void:
 		if kind.begins_with('pine') and z<60.0: solid(Vector3(x,drawn_height(x,z)+2.0,z),Vector3(.34,5,.34))
 	load('res://maps/photoreal/ScanTrees.gd').plant(self,poses)
 	dress.cover()
-	_driftwood_scanned()
 
 ## Driftwood: scanned dry branches washed up and lodged along the grass edge
 ## and the top of the rock shelf, kept to the main view (not the water mirror).
@@ -562,7 +565,6 @@ func build():
 		_sink_rock_ground()
 		_columns()
 		_drums()
-		_edge_gravel()
 	else:
 		shelf_rocks()
 		yeo_rocks()
@@ -758,7 +760,9 @@ func _surf_map()->PackedByteArray:
 	out.resize(SURF_W*SURF_D)
 	out.fill(255)
 	var rocks:=_dry.duplicate()
-	for r in YEO:
+	for yi in YEO.size():
+		if yi == 3: continue
+		var r: Vector3 = YEO[yi]
 		for x in range(-8,9):
 			for z in range(-8,9):
 				if Vector2(x,z).length()*.5<3.7: rocks[Vector2i(roundi(r.x*2.0)+x,roundi(r.z*2.0)+z)]=true
@@ -945,12 +949,12 @@ func _fields_scanned():
 	var tussocks:Array=[]
 	var ex:=-68.0
 	while ex<68.0:
-		ex+=edge.randf_range(.55,1.18)
+		ex+=edge.randf_range(.42,.95)
 		var ez:=_edge_z(ex)
 		if ez==INF: continue
-		for k in edge.randi_range(9,15):
-			var tx:=ex+edge.randf_range(-1.4,1.4)
-			var tz:=ez+edge.randf_range(-1.5,1.8)
+		for k in edge.randi_range(11,18):
+			var tx:=ex+edge.randf_range(-1.6,1.6)
+			var tz:=ez+edge.randf_range(-1.3,2.7)
 			var tt:=_turf(tx,tz)
 			if tt<.28 or tt>.97: continue
 			var wall_clear:=true
@@ -959,13 +963,13 @@ func _fields_scanned():
 			if not wall_clear: continue
 			var y:=drawn_height(tx,tz)
 			var pick:=edge.randf()
-			if pick<.46:
-				var sc:=edge.randf_range(.52,.98)
+			if pick<.52:
+				var sc:=edge.randf_range(.48,.98)
 				silver.append(Transform3D(Basis(Vector3.UP,edge.randf()*TAU).scaled(Vector3(sc,sc*.92,sc)),Vector3(tx,y-.05,tz)))
-			elif pick<.68:
-				var sc:=edge.randf_range(.40,.78)
+			elif pick<.74:
+				var sc:=edge.randf_range(.40,.80)
 				field_grass.append(Transform3D(Basis(Vector3.UP,edge.randf()*TAU).scaled(Vector3.ONE*sc),Vector3(tx,y-.045,tz)))
-			elif pick<.85:
+			elif pick<.89:
 				var sc:=edge.randf_range(.32,.62)
 				tussocks.append(Transform3D(Basis(Vector3.UP,edge.randf()*TAU).scaled(Vector3.ONE*sc),Vector3(tx,y-.04,tz)))
 			else:

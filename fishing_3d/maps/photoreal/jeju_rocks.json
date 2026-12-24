@@ -99,6 +99,8 @@
     "thick": 0.75,
     "deadwood": false,
     "boulders": false,
+    "stones": 0,
+    "gravel": 0,
     "middle": [
       0,
       10
