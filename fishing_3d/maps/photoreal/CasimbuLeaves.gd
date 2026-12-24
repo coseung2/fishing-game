@@ -192,6 +192,66 @@ const KINDS := [
 	['pinnate', ['f4ffe0', 'ffe9a8'], .95], ['palmate', ['ffffff', 'dfe8b8'], .95]]
 
 
+## Distant crown: separate closed, creased broad leaves oriented on actual
+## twig sockets. No ellipsoid or atlas plane. All tiers preserve source poses.
+static func _far_face(st:SurfaceTool,pts:Array[Vector3],uv:Array[Vector2],a:int,b:int,c:int,inside:Vector3,open:float,own:float)->void:
+	var normal:Vector3=(pts[c]-pts[a]).cross(pts[b]-pts[a]).normalized()
+	var order:Array[int]=[a,b,c]
+	if normal.dot((pts[a]+pts[b]+pts[c])/3.-inside)<0.:
+		order=[a,c,b];normal=-normal
+	for i:int in order:
+		st.set_normal(normal);st.set_uv(uv[i]);st.set_color(Color(open,.35+.65*uv[i].y,own,1.));st.add_vertex(pts[i])
+
+static func _far_leaf(st:SurfaceTool,at:Vector3,way:Vector3,span:float,width:float,roll:float,open:float,own:float)->void:
+	var dir:=way.normalized()
+	var side:=dir.cross(Vector3.UP if absf(dir.y)<.94 else Vector3.RIGHT).normalized().rotated(dir,roll)
+	var up:=side.cross(dir).normalized()
+	var mid:=at+dir*span*.46
+	var tip:=at+dir*span-up*span*.10
+	var pts:Array[Vector3]=[at,mid+side*width*.5,mid+up*span*.065,mid-side*width*.5,tip,mid-up*span*.018]
+	var uv:Array[Vector2]=[Vector2(.5,0),Vector2(0,.46),Vector2(.5,.46),Vector2(1,.46),Vector2(.5,1),Vector2(.5,.46)]
+	var inside:Vector3=(pts[0]+pts[1]+pts[2]+pts[3]+pts[4]+pts[5])/6.
+	for f:Array in [[0,1,2],[1,4,2],[4,3,2],[3,0,2],[1,0,5],[4,1,5],[3,4,5],[0,3,5]]:
+		_far_face(st,pts,uv,f[0],f[1],f[2],inside,open,own)
+
+static func _far_crown(sockets:Array,plant:String,level:int,metre:float,seed_value:int)->ArrayMesh:
+	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng:=RandomNumberGenerator.new();rng.seed=918219+seed_value*37
+	var lo:=Vector3.ONE*INF;var hi:Vector3=-lo
+	for s:Dictionary in sockets:
+		var p:Vector3=s.position;lo=lo.min(p);hi=hi.max(p)
+	var center:Vector3=(lo+hi)*.5
+	for i in sockets.size():
+		# Nested subsets for L3: omit every fourth socket and alternate branches.
+		if level==3 and i%4==3:continue
+		var s:Dictionary=sockets[i]
+		var at:Vector3=s.position
+		var way:Vector3=s.direction.normalized()
+		var side:=way.cross(Vector3.UP if absf(way.y)<.94 else Vector3.RIGHT).normalized()
+		var edge:float=Vector2(at.x-center.x,at.z-center.z).length()
+		var open:float=clampf(.33+.67*smoothstep(.04,.23,edge)*smoothstep(lo.y-.01,hi.y+.04,at.y),.30,1.)
+		for j in (1 if level==3 else 2):
+			var sign_v:float=1. if (i+j)%2==0 else -1.
+			var d:Vector3=(way*rng.randf_range(.45,.88)+side*sign_v*rng.randf_range(.38,.98)+Vector3.UP*rng.randf_range(-.42,.25)).normalized()
+			# Size is a distant foliage unit, not botanical single-leaf scale:
+			# broken, overlapping foliage lobes remain separate 3D volumes.
+			var span:float=metre*rng.randf_range(1.00,1.65)
+			if level==3:span*=1.16
+			var width:float=span*rng.randf_range(.58,.86 if plant=="palmate" else .74)
+			var root:Vector3=at-way*span*rng.randf_range(.12,.48)
+			_far_leaf(st,root,d,span,width,rng.randf_range(-.7,.7),open,Blades.ownership(seed_value,i,j))
+	st.index();return st.commit()
+
+static func _far_skin(world,plant:String,reach:Vector4,tints:Array,mirror:bool)->ShaderMaterial:
+	var m:=ShaderMaterial.new();m.shader=preload("res://maps/photoreal/CasimbuFarCanopy.gdshader")
+	m.set_shader_parameter("ranges",reach)
+	m.set_shader_parameter("mirror_only",mirror)
+	m.set_shader_parameter("leaf_scan",load("res://assets/photoreal/nature/oak_leaf_color.webp"))
+	var colors:Array=["405b31","769052"] if plant=="broad" else (["365332","70864c"] if plant=="pinnate" else ["465e36","829350"])
+	m.set_shader_parameter("dark_leaf",Color(colors[0]));m.set_shader_parameter("light_leaf",Color(colors[1]))
+	m.set_shader_parameter("tint_a",Color(tints[0]));m.set_shader_parameter("tint_b",Color(tints[1]))
+	return world.windy(m)
+
 static func gallery(world) -> void:
 	var meshes := {}
 	var skins := {}
@@ -224,11 +284,16 @@ static func gallery(world) -> void:
 			# 4: mirror proxy; 5: original near shade; 6: far shade only.
 			var form: int = [0, 1, 2, 3, 2, 2, 3][level]
 			var reach: Vector4 = LEVELS[level] if level < 4 else [Vector4(-1, 1, LEVELS[2].x, LEVELS[2].y), Vector4(-1, 1, 54, 3), Vector4(54, 3, 72, 3)][level-4]
-			var key := '%d_%s_%d' % [v, tall, form]
-			if not meshes.has(key): meshes[key] = _crown(node.get_meta('leaf_sockets'), kind[0], form, metre, v + (10 if tall else 0))
+			# Far visible layers and mirror proxy only. Preserve the existing
+			# near shade and far shadow casters along with near/mid foliage.
+			var volume:bool=level in [2,3,4]
+			var key := '%d_%s_%d_%s' % [v, tall, form, volume]
+			if not meshes.has(key):
+				meshes[key]=_far_crown(node.get_meta('leaf_sockets'),kind[0],form,metre,seed_value) if volume else _crown(node.get_meta('leaf_sockets'),kind[0],form,metre,seed_value)
 			var dress := '%d_%s_%d' % [v, tall, level]
-			if not skins.has(dress): skins[dress] = _skin(world, kind[0], form >= 2, 1.0, reach, kind[1], level == 4)
-			_hang(world, meshes[key], skins[dress], poses, node.position, '%s_leaves_%d' % [node.name, level], reach, EYE if level < 2 or level >= 5 else BOTH, level >= 5)
+			if not skins.has(dress):
+				skins[dress]=_far_skin(world,kind[0],reach,kind[1],level==4) if volume else _skin(world,kind[0],form>=2,1.0,reach,kind[1],level==4)
+			_hang(world, meshes[key], skins[dress], poses, node.position, '%s_leaves_%d' % [node.name, level], reach, EYE if level < 2 or level >= 5 else BOTH, level >= 5,true,Blades.WIND_PADDING if volume else 0.)
 
 
 ## Babaçu: stiff plumes six metres long, two rows of leaflets off one stalk that

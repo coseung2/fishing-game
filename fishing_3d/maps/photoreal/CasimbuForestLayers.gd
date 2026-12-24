@@ -4,16 +4,6 @@ const Trees=preload('res://maps/photoreal/CasimbuTrees.gd')
 const Bank=preload('res://maps/photoreal/BankTrunks.gd')
 const Support=preload('res://maps/photoreal/CasimbuTurtleBody.gd')
 const Stone=preload('res://maps/photoreal/WornStone.gd')
-const EYE:=Vector3(17.3,2.22,0)
-const T:=0.70020754
-const ASPECT:=16.0/9.0
-static func _basis()->Basis:
-	return Basis.from_euler(Vector3(deg_to_rad(-5.7296),deg_to_rad(51.5662),0))
-static func _ray(px:float,py:float,depth:float)->Vector3:
-	return EYE+_basis()*Vector3((px/960.0-1.0)*T*ASPECT,(1.0-py/540.0)*T,-1.0)*depth
-static func pixel(p:Vector3)->Vector2:
-	var d:=_basis().inverse()*(p-EYE)
-	return Vector2(960.0*(1.0+d.x/maxf(-d.z,.01)/(T*ASPECT)),540.0*(1.0-d.y/maxf(-d.z,.01)/T))
 static func _tri(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,col:Color)->void:
 	var n:=(c-a).cross(b-a).normalized()
 	for p in [a,b,c]:
@@ -37,10 +27,10 @@ static func _foliage(seed_value:int,tall:bool,shrub:bool)->ArrayMesh:
 	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var sockets:Array=Trees.attachments(seed_value%4,tall)
 	for a:Dictionary in sockets:
-		var green:=Color('647c45').lerp(Color('a5ac68'),rng.randf_range(.0,.42)).darkened(rng.randf_range(.0,.22))
+		var green:=Color('456238').lerp(Color('859455'),rng.randf_range(.0,.56)).darkened(rng.randf_range(.0,.20))
 		for j in (10 if shrub else 5):
 			var branch:Vector3=a.direction
-			var direction:=branch.rotated(Vector3.UP,rng.randf_range(-1.90,1.90))+Vector3.UP*rng.randf_range(-.50,.72)
+			var direction:=branch.rotated(Vector3.UP,rng.randf_range(-1.48,1.48))+Vector3.UP*rng.randf_range(-.43,.42)
 			var from:Vector3=a.position-branch*rng.randf_range(.0,.055)+Vector3(rng.randf_range(-.018,.018),rng.randf_range(-.025,.025),rng.randf_range(-.018,.018))
 			_leaf(st,from,direction,rng.randf_range(.024,.052) if not shrub else rng.randf_range(.035,.068),green.lightened(rng.randf_range(.0,.10)))
 	st.index()
@@ -64,52 +54,44 @@ static func _tree_batch(world,poses:Array,variant:int,tall:bool,shrub:bool,name_
 		node.set_meta('new_poses',poses.duplicate())
 static func _support(world,outer,x:float,z:float)->float:
 	return float(outer.support_y(world,x,z)) if outer!=null else float(world.drawn_height(x,z))
+## A world-space staggered gallery on both banks of the entire outer
+## riparian belt. Terrain support, dry-bank distance, slope and spacing rule;
+## no camera, pixel or target projection enters the recipe.
+static func _outer_poses(world,outer,rng:RandomNumberGenerator,level:int,occupied:Array)->Array:
+	var out:=[]
+	var inner:float=[90.,119.,104.][level];var outer_r:float=[118.,157.,174.][level]
+	var limit:int=[16,16,8][level]
+	for bank_sign:float in [-1.,1.]:
+		var bank:=0
+		for attempt in 320:
+			if bank>=limit/2:break
+			var a:=rng.randf_range(-PI/2.,PI/2.)
+			var radius:=sqrt(lerpf(inner*inner,outer_r*outer_r,rng.randf()))
+			var x:=bank_sign*cos(a)*radius;var z:=sin(a)*radius
+			var p:=Vector3(x,0.,z)
+			if float(world.shore(x,z))<[3.,8.,12.][level] or not outer.has_surface(x,z):continue
+			p.y=_support(world,outer,x,z)-.18
+			if p.y<.8 or p.y>32.:continue
+			var slope:=maxf(absf(_support(world,outer,x+1.5,z)-p.y-.18),absf(_support(world,outer,x,z+1.5)-p.y-.18))
+			if slope>2.5:continue
+			if occupied.any(func(q):return Vector2(q.x,q.z).distance_to(Vector2(x,z))<[8.,11.,13.][level]):continue
+			var h:float=rng.randf_range([6.,9.,16.][level],[10.,14.,23.][level])
+			var spread:=rng.randf_range(.93,1.28)
+			var pose:=Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(h*spread,h,h*spread*rng.randf_range(.84,1.09))),p)
+			out.append(pose);occupied.append(p);bank+=1
+	return out
+
 static func far_layers(world,outer)->void:
 	if not world.scanned or outer==null:return
 	var rng:=RandomNumberGenerator.new();rng.seed=8219063
-	var lines:Array=[[],[]];var emergent:Array=[]
-	for layer in 2:
-		for i in 24:
-			var px:float=1230.+i*(385./23.)+rng.randf_range(-10.,10.)
-			var py:float=(420. if layer==0 else 374.)+23.*sin(i*.44+layer*1.9)+rng.randf_range(-9.,9.)
-			var best:=INF;var chosen:=Transform3D()
-			for depth in range(68+layer*25,128+layer*38,2):
-				var top:=_ray(px,py,float(depth));var x:=top.x;var z:=top.z
-				var d:float=world.shore(x,z)
-				if d<1.2 or Vector2(x,z).length()<76. or not outer.has_surface(x,z):continue
-				var y:=_support(world,outer,x,z)-.18
-				var h:=top.y-y
-				if h<2.5 or h>19.0:continue
-				var score:=absf(h-(8. if layer==0 else 11.5))+absf(float(depth)-(87.+layer*35))*.10
-				if score<best:
-					best=score
-					chosen=Transform3D(Basis.IDENTITY.scaled(Vector3(h*1.35,h,h*1.35)),Vector3(x,y,z))
-			if not is_finite(best):continue
-			chosen.basis=Basis(Vector3.UP,rng.randf()*TAU)*chosen.basis
-			if not lines[layer].is_empty() and chosen.origin.distance_to(lines[layer][-1].origin)<1.85:continue
-			lines[layer].append(chosen)
+	var occupied:Array=[]
+	var lines:Array=[_outer_poses(world,outer,rng,0,occupied),_outer_poses(world,outer,rng,1,occupied)]
+	var emergent:Array=_outer_poses(world,outer,rng,2,occupied)
 	for layer in 2:
 		for variant in 4:
 			var group:Array=[]
 			for i in range(variant,lines[layer].size(),4):group.append(lines[layer][i])
 			_tree_batch(world,group,variant,false,false,'CasimbuFarRidge_%d_%d'%[layer,variant])
-	for i in 8:
-		var px:float=1245.+i*(355./7.)+rng.randf_range(-13.,13.)
-		var best:=INF;var chosen:=Transform3D()
-		for depth in range(100,149,3):
-			var q:=_ray(px,390.,float(depth))
-			if float(world.shore(q.x,q.z))<5.5 or not outer.has_surface(q.x,q.z):continue
-			var y:=_support(world,outer,q.x,q.z)-.2
-			var h:=14.*(1.4+.4*float(i%5)/4.)
-			var p:=Vector3(q.x,y,q.z)
-			var tip:=pixel(p+Vector3.UP*h)
-			if tip.y<15. or tip.y>465.:continue
-			if emergent.any(func(e):return e.origin.distance_to(p)<5.5):continue
-			var score:=absf(float(depth)-128.)+absf(tip.y-270.)*.055
-			if score<best:
-				best=score
-				chosen=Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(h*1.25,h,h*1.25)),p)
-		if is_finite(best):emergent.append(chosen)
 	for variant in 4:
 		var group:Array=[]
 		for i in range(variant,emergent.size(),4):group.append(emergent[i])
