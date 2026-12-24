@@ -127,6 +127,9 @@ const TUG_LOST:={'leader_break':'목줄이 끊어졌어요 · U 장비','equipme
 
 func _ready() -> void:
 	_odd_dice.randomize()
+	# A trial or a tool (run with --script) follows one fish from cast to net:
+	# nothing else turns up in between unless it asks for that.
+	by_chance=get_tree().get_script()==null
 	var args:=OS.get_cmdline_user_args()
 	rust_enabled=not args.has('--classic-fight') and (DisplayServer.get_name()!='headless' or args.has('--rust-fight'))
 	if OS.get_cmdline_user_args().has('--tug-fight'):
@@ -987,9 +990,11 @@ var _odd_cast:=-Bycatch.APART
 var _owed:={}
 ## Its own dice: the fish are drawn as they were without it.
 var _odd_dice:=RandomNumberGenerator.new()
+## False: nothing but fish turns up of itself.
+var by_chance:=true
 
 func _odd_may()->bool:
-	return spin==null and not learning() and not spot_conditions.has('shoal') and casts_made-_odd_cast>=Bycatch.APART
+	return by_chance and spin==null and not learning() and not spot_conditions.has('shoal') and casts_made-_odd_cast>=Bycatch.APART
 
 func _cast_like()->String: return '%s/%s/%s'%[_spot_place,_cast_rig,_cast_bait]
 
