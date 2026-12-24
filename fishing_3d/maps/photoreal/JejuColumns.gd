@@ -124,10 +124,10 @@ static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed
 			var a: PackedVector2Array = split[0]
 			var b: PackedVector2Array = split[1]
 			var own2 := fposmod(own + .37, 1.0)
-			_centred(points, normals, colours, indices, at, a, high, down, tilt, own, serial, seed_value, worn, glued)
-			_centred(points, normals, colours, indices, at, b, high, down, tilt, own2, serial + 7919, seed_value, worn, glued)
+			_centred(points, normals, colours, indices, at, a, high, down, tilt, own, serial, seed_value, worn, glued, false, not tights[idx])
+			_centred(points, normals, colours, indices, at, b, high, down, tilt, own2, serial + 7919, seed_value, worn, glued, false, not tights[idx])
 		else:
-			_centred(points, normals, colours, indices, at, poly, high, down, tilt, own, serial, seed_value, worn, glued)
+			_centred(points, normals, colours, indices, at, poly, high, down, tilt, own, serial, seed_value, worn, glued, false, not tights[idx])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points
@@ -158,9 +158,9 @@ static func _glue_at(p: Vector2, seed_value: int) -> bool:
 ## for several different levels to show in one camera view.
 static func _step_at(p: Vector2, seed_value: int) -> float:
 	var s := float(seed_value % 11) * .41
-	var f := .55 * sin(p.x * .32 + 1.1 + s) + .40 * sin(p.y * .38 - .7) + .20 * sin((p.x + p.y) * .55 + 2.0)
+	var f := .55 * sin(p.x * .62 + 1.1 + s) + .40 * sin(p.y * .78 - .7) + .20 * sin((p.x + p.y) * 1.05 + 2.0)
 	var lv := floori(clampf((f + 1.15) / 2.3, 0.0, .9999) * 4.0)
-	return [0.0, .20, .36, .50][lv]
+	return [0.0, .20, .38, .52][lv]
 
 
 ## Cluster tilt (radians, about 1-2.5 degrees), shared across a group.
@@ -207,12 +207,12 @@ static func _split(poly: PackedVector2Array, at: Vector2) -> Array:
 	return []
 
 
-static func _centred(points: PackedVector3Array, normals: PackedVector3Array, colours: PackedColorArray, indices: PackedInt32Array, at: Vector2, poly: PackedVector2Array, high: float, down: float, tilt: Vector2, own: float, serial: int, seed_value: int, worn: float, glued: bool, cap_bottom:=false) -> void:
+static func _centred(points: PackedVector3Array, normals: PackedVector3Array, colours: PackedColorArray, indices: PackedInt32Array, at: Vector2, poly: PackedVector2Array, high: float, down: float, tilt: Vector2, own: float, serial: int, seed_value: int, worn: float, glued: bool, cap_bottom:=false, can_pool:=false) -> void:
 	var middle := Vector2.ZERO
 	for p in poly: middle += p / poly.size()
 	var moved := PackedVector2Array()
 	for p in poly: moved.append(p - middle)
-	_prism(points, normals, colours, indices, at + middle, moved, high, down, tilt, own, serial, seed_value, worn, glued, cap_bottom)
+	_prism(points, normals, colours, indices, at + middle, moved, high, down, tilt, own, serial, seed_value, worn, glued, cap_bottom, can_pool)
 
 
 ## A free-standing broken column fragment: a capped prism from y=0 to length,
@@ -239,26 +239,28 @@ static func block_mesh(seed_value: int, length: float, radius: float, sides: int
 	return arrays
 
 
-static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colours: PackedColorArray, indices: PackedInt32Array, at: Vector2, poly: PackedVector2Array, high: float, down: float, tilt: Vector2, own: float, serial: int, seed_value: int, worn: float, glued: bool, cap_bottom:=false) -> void:
+static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colours: PackedColorArray, indices: PackedInt32Array, at: Vector2, poly: PackedVector2Array, high: float, down: float, tilt: Vector2, own: float, serial: int, seed_value: int, worn: float, glued: bool, cap_bottom:=false, can_pool:=false) -> void:
 	var n := poly.size()
 	var shade := Color(own, 1, 0)
-	# Dished top 3-6 cm deep (no puddle mask: water is only in missing columns
-	# and the gap floor, so slab tops never carry pale puddle spots). Glued
-	# weathered heads keep a much flatter top so their overlap hides the seam.
-	var dish := .016 if glued else lerpf(.028, .052, worn)
-	var rin := .60 + .07 * _chance(serial, 0, 22, seed_value)
+	# Dished top 3-6 cm deep; a few percent of land heads hold a small standing
+	# pool (COLOR.b into JejuBasalt). Glued weathered heads keep a much flatter
+	# top so their overlap hides the seam.
+	var puddle := (not glued) and can_pool and _chance(serial, 0, 21, seed_value) < .075
+	var dish := .016 if glued else lerpf(.028, .052, worn) + (.007 if puddle else 0.0)
+	var rin := (.48 if puddle else .60) + .07 * _chance(serial, 0, 22, seed_value)
 	var centre_y := high - dish
 	var first := points.size()
+	var pcol := Color(own, 1, 1 if puddle else 0)
 	points.append(Vector3(at.x, centre_y, at.y))
 	normals.append(Vector3(-tilt.x * .6, 1, -tilt.y * .6).normalized())
-	colours.append(Color(own, 1, 0))
+	colours.append(pcol)
 	for k in n:
 		var p := poly[k]
 		var q := p * rin
 		var iy := centre_y + .002 + dish * .38 + q.dot(tilt)
 		points.append(Vector3(at.x + q.x, iy, at.y + q.y))
 		normals.append(Vector3(q.normalized().x * .25 - tilt.x, 1, q.normalized().y * .25 - tilt.y).normalized())
-		colours.append(Color(own, 1, 0))
+		colours.append(pcol)
 	var rim_q: Array[Vector2] = []
 	var rim_y: Array[float] = []
 	var shoulder_y: Array[float] = []

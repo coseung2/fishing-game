@@ -124,7 +124,7 @@ static func shape_jeju(from:float,to:float,line:Callable,ground:Callable,open:Ca
 	var idx:=PackedInt32Array()
 	var wall:=seed_value-300
 	var widths:=[Vector2(.45,.65),Vector2(.35,.55),Vector2(.28,.46),Vector2(.22,.38),Vector2(.19,.31)]
-	var heights:=[.43,.34,.28,.23,.17]
+	var heights:=[.46,.35,.29,.23,.17]
 	var levels:=[0.,.23,.46,.67,.82]
 	for gate in range(-6,7):
 		var lo:=maxf(-75.,30.*gate-17.*wall+2.6)
@@ -197,6 +197,7 @@ static func _jeju_shell(pts:PackedVector3Array,norms:PackedVector3Array,colors:P
 	var n:int=(4+int(pick*4.0)) if near else (5+int(pick*2.0))
 	var square:=.26+.12*_chance(serial,row,15,seed_value)
 	var phase:=_chance(serial,row,17,seed_value)*TAU
+	var lean:=_chance(serial,row,40,seed_value)-.5
 	var ys: Array=[.06,.29,.62,.93] if near else [.14,.5,.85]
 	var scales: Array=[.76,.95,1.,.83] if near else [.80,1.,.82]
 	for k in scales.size():
@@ -228,8 +229,8 @@ static func _jeju_shell(pts:PackedVector3Array,norms:PackedVector3Array,colors:P
 			for q: Plane in breaks:
 				var over:=q.distance_to(local)
 				if over>0.: local-=q.normal*over
-			var px:=x+local.x*width*.5
-			var pz:float=line.call(px)+dz+local.z*depth*.5-signf(sn)*pit
+			var px:=x+local.x*width*.5+local.y*width*.16*lean
+			var pz:float=line.call(px)+dz+local.z*depth*.5-signf(sn)*pit+local.y*width*.10*lean
 			var py:float=ground.call(px,pz)+bottom+h*(local.y*.5+.5)+.011*sin(angle*2.+own*TAU)*sin(PI*ys[k])
 			pts.append(Vector3(px,py,pz))
 	var end:=pts.size()

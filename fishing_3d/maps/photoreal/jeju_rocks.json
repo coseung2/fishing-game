@@ -26,7 +26,7 @@
     "clarity": 1.00,
     "murk": 0.26,
     "shore_fade": 1.0,
-    "shore_foam": 2.7,
+    "shore_foam": 0.95,
     "horizon": [
       0.3,
       0.48,
