@@ -233,13 +233,15 @@ func kit_clear(x:float,z:float,_margin:float)->bool:
 ## only their colliders; the sea wall with its step, the painted kerb and the
 ## tyres on the harbour side, and a pipe rail on base plates.
 func _breakwater_scan()->void:
-	var body:=Harbour.sea_concrete(Color('5d5b56'))
-	var cap:=Harbour.sea_concrete(Color('6a6862'),.38)
-	var deck:=Harbour.sea_concrete(Color('625f59'),.34)
+	var body:=Harbour.cast_concrete(Color('5d5b56'))
+	var cap:=Harbour.cast_concrete(Color('6a6862'),.38)
+	var deck:=Harbour.cast_concrete(Color('625f59'),.34)
 	var far:=ROOT_Z+.6
 	var tool:=Mesher.surface()
 	Harbour.cast(tool,Vector3(0,-8.0,0),5.4,9.72,HEAD_Z-2.0,far,7.5,11,.05)
-	Timber.put(self,tool,body)
+	var wall:=Timber.put(self,tool,body)
+	wall.name="SolbaramCastSeawall"
+	if scanned:preload("res://maps/photoreal/harbour/HarbourConcreteWear.gd").encrust(self,[[wall.mesh,[wall.transform]]])
 	tool=Mesher.surface()
 	Harbour.cast(tool,Vector3(.42,DECK-.30,0),4.62,.312,HEAD_Z-2.0,far,3.75,12,.018)
 	Timber.put(self,tool,deck)
@@ -263,7 +265,7 @@ func _breakwater_scan()->void:
 			path.append(Vector3(2.55+.02*sin(at*3.1)*(y/1.02),DECK+y,at))
 			at-=1.25
 		Timber.pole(rail,path,.024,.024,3,10,.0)
-	Timber.put(self,rail,paint('e3c329',.5,.2))
+	Timber.put(self,rail,Harbour.rail_wear(self,DECK,ROOT_Z-2.0)).name='HarbourMainRail'
 	var hang:=[]
 	var tz:=ROOT_Z-5.0
 	while tz>HEAD_Z+6.0:
@@ -441,7 +443,7 @@ func east_breakwater():
 		var tool:=Mesher.surface()
 		Harbour.cast(tool,Vector3(EAST_X,-8.0,0),4.4,9.96,-30.0,ROOT_Z+.4,7.5,21,.05)
 		Harbour.cast(tool,Vector3(EAST_X+1.75,DECK-.05,0),.8,1.15,-28.5,ROOT_Z+.4,7.5,22,.05)
-		Timber.put(self,tool,Harbour.sea_concrete(Color('625f59'),.38))
+		Timber.put(self,tool,Harbour.cast_concrete(Color('625f59'),.38))
 		solid(Vector3(EAST_X,(DECK-6)*.5,(ROOT_Z-30)*.5),Vector3(4.4,DECK+6,length))
 		lighthouse(Vector3(EAST_X-.3,DECK,-31),Color('f2efe8'))
 		var units:=Harbour.armour(-ROOT_Z+2.0,34.0,func(a:float)->Array: return [Vector3(EAST_X+3.4,0,-a),Vector3(1,0,0)],[[.3,1.0],[2.2,.3],[4.1,-1.1],[5.8,-2.6]],1.5,43)
@@ -513,7 +515,7 @@ func _quay_scan()->void:
 	var wall:=Mesher.surface()
 	# Cast along x: built along z and turned.
 	Harbour.cast(wall,Vector3(0,-6.0,0),1.3,7.2,-2.4,EAST_X+2.4,6.0,31,.05)
-	Timber.put(self,wall,Harbour.sea_concrete(Color('5c5a55')),Transform3D(Basis(Vector3.UP,PI*.5),Vector3(0,0,ROOT_Z+.62)))
+	Timber.put(self,wall,Harbour.cast_concrete(Color('5c5a55')),Transform3D(Basis(Vector3.UP,PI*.5),Vector3(0,0,ROOT_Z+.62)))
 	Harbour.kerbs(self,Vector3(3.4,1.27,ROOT_Z+.22),Vector3(1,0,0),EAST_X-6.0,32,paint('e3c329',.5,.2),paint('2d2f31',.5,.4))
 	var hang:=[]
 	for i in 15: hang.append(Transform3D(Basis(Vector3.UP,PI),Vector3(4.2+i*2.35+.3*sin(i*2.0),1.24,ROOT_Z-.03)))

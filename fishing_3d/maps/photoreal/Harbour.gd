@@ -7,6 +7,7 @@ extends RefCounted
 const Timber := preload('res://maps/photoreal/Timber.gd')
 const Mesher := preload('res://assets/AquariumMeshes.gd')
 const RockKit := preload('res://maps/RockKit.gd')
+const CastWear:=preload('res://maps/photoreal/harbour/HarbourConcreteWear.gd')
 
 
 ## Cast concrete that stands in the sea: weathered grey above, dark with weed at
@@ -20,6 +21,18 @@ static func sea_concrete(tint: Color, scale := .42) -> ShaderMaterial:
 	return m
 
 
+## Only the cast wall/kerb/deck gets this private variation; armour
+## units are left for the next separate tetrapod quality pass.
+static func cast_concrete(tint:Color,scale:=.42)->ShaderMaterial:
+	var m:=ShaderMaterial.new()
+	m.shader=preload('res://maps/photoreal/harbour/HarbourCastConcrete.gdshader')
+	var params:={'base_color':tint,'wet_line':.48,'vesicles':.35,'lichen':.12,'detail_scale':scale,'mirror_level':0.,'barnacles':.55,'drums':0.,'stain':1.,'rust':.22}
+	var scan:=preload('res://maps/Fidelity.gd').scan('concrete_wall_007')
+	if not scan.is_empty():
+		params.merge({'detail_albedo':scan.albedo,'detail_normal':scan.normal,'detail_arm':scan.arm,'detail_mix':.85})
+	for key in params:m.set_shader_parameter(key,params[key])
+	return m
+
 ## A rendered or painted wall in the sea wind: its colour, with rain runs and
 ## rust down it (the same shader as the concrete's).
 static func wall(tint: Color, dirt := .62) -> ShaderMaterial:
@@ -29,6 +42,22 @@ static func wall(tint: Color, dirt := .62) -> ShaderMaterial:
 	m.set_shader_parameter('stain', dirt)
 	return m
 
+
+## The main breakwater rail retains intact yellow coating between genuine
+## welded posts and wet feet. The original rusty metal scan is still used
+## for exposed oxide, roughness and normals, without tinting all pigment.
+static func rail_wear(world,deck_y:float,first_post_z:float)->Material:
+	var scan:=preload('res://maps/Fidelity.gd').scan('rusty_metal_02')
+	if scan.is_empty():return world.paint('e3c329',.5,.2)
+	var m:=ShaderMaterial.new()
+	m.shader=preload('res://maps/photoreal/harbour/HarbourRailWear.gdshader')
+	m.set_shader_parameter('rust_scan',scan.albedo)
+	m.set_shader_parameter('normal_scan',scan.normal)
+	m.set_shader_parameter('arm_scan',scan.arm)
+	m.set_shader_parameter('pigment',Color('e3c329'))
+	m.set_shader_parameter('deck_y',deck_y)
+	m.set_shader_parameter('first_post_z',first_post_z)
+	return m
 
 ## A concrete utility pole with its crossarms, insulators, a transformer on
 ## some, and the wires to the next one (`to`, or Vector3.INF for none).
@@ -191,7 +220,7 @@ static func armour(from: float, to: float, line: Callable, rows: Array, size: fl
 ## A pier or breakwater cast in lengths along z: each length its own block, not
 ## quite in line with the next, with an open joint between and worn arrises.
 ## `across` and `height` are its section, `at` the middle of its foot at z 0.
-static func cast(tool: SurfaceTool, at: Vector3, across: float, height: float, from: float, to: float, length: float, seed_value: int, bevel := .035) -> void:
+static func cast(tool: SurfaceTool, at: Vector3, across: float, height: float, from: float, to: float, length: float, seed_value: int, bevel := .035, chipped:=true) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var z := from
@@ -199,7 +228,10 @@ static func cast(tool: SurfaceTool, at: Vector3, across: float, height: float, f
 		var long := minf(length * rng.randf_range(.98, 1.02), to - z)
 		if to - z - long < length * .3: long = to - z
 		var lean := Basis(Vector3.UP, rng.randfn(0.0, .0016)) * Basis(Vector3.BACK, rng.randfn(0.0, .0022))
-		Timber.piece(tool, Transform3D(lean, at + Vector3(rng.randfn(0.0, .008), height * .5 + rng.randfn(0.0, .006), z + long * .5)), Vector3(across, height, long - .022), bevel)
+		var pose:=Transform3D(lean, at + Vector3(rng.randfn(0.0, .008), height * .5 + rng.randfn(0.0, .006), z + long * .5))
+		if chipped and seed_value in [11,13,14,21,22,31]:
+			CastWear.chip_block(tool,pose,Vector3(across,height,long-(.038+.016*(.5+.5*sin(z*1.7)))),seed_value*100+roundi(z*10.),bevel)
+		else:Timber.piece(tool,pose,Vector3(across,height,long-.022),bevel)
 		z += long
 
 
@@ -297,13 +329,39 @@ static func light(world, at: Vector3, tall: float, body: Material, white: Materi
 		var ring := PackedVector3Array()
 		for k in 41: ring.append(at + Vector3(cos(k * TAU / 40.0) * 1.38, top + y, sin(k * TAU / 40.0) * 1.38))
 		Timber.pole(bars, ring, .020, .020, 3, 6, .0)
-	# A steel door on the landward side, three rungs down to the deck.
-	Timber.piece(bars, Transform3D(Basis(), at + Vector3(0, foot + 1.34, 1.16)), Vector3(.86, 1.96, .36), .02)
+	# Door now has a separate recessed leaf, raised jambs and head,
+	# a real dark rubber reveal, threshold, hinges and handle. Keep all
+	# tower/step colliders and the original landing and beacon geometry.
+	door(world,at,foot,steel)
 	for k in 4: Timber.piece(bars, Transform3D(Basis(), at + Vector3(0, .22 + k * .30, 2.24 - k * .03)), Vector3(.9, .05, .24), .01)
 	Timber.put(world, bars, steel)
 	var bulb: ArrayMesh = world.lathe([Vector2(0, 0), Vector2(.16, .04), Vector2(.22, .22), Vector2(.22, .46), Vector2(.14, .62), Vector2(0, .66)], 16, lamp_mat)
 	return world.draw_mesh(world, bulb, at + Vector3.UP * (top + .82), lamp_mat)
 
+
+## Actual welded door assembly, in the old landward opening. Separate
+## finishes so the dark seal reads as a recess rather than a painted border.
+static func door(world,at:Vector3,foot:float,steel:Material)->void:
+	var center:=foot+1.34
+	var seal:=Mesher.surface()
+	Timber.piece(seal,Transform3D(Basis(),at+Vector3(0,center,1.185)),Vector3(.91,2.01,.28),.018)
+	var rubber:=StandardMaterial3D.new();rubber.albedo_color=Color('242625');rubber.roughness=.92
+	Timber.put(world,seal,rubber).name='HarbourLightDoorReveal'
+	var leaf:=Mesher.surface()
+	Timber.piece(leaf,Transform3D(Basis(),at+Vector3(0,center,1.32)),Vector3(.75,1.84,.075),.012)
+	Timber.put(world,leaf,steel).name='HarbourLightDoorLeaf'
+	var jamb:=Mesher.surface()
+	for s:float in [-1.,1.]:
+		Timber.piece(jamb,Transform3D(Basis(),at+Vector3(s*.443,center,1.333)),Vector3(.084,2.02,.15),.008)
+	Timber.piece(jamb,Transform3D(Basis(),at+Vector3(0,center+.997,1.333)),Vector3(.96,.090,.15),.008)
+	Timber.piece(jamb,Transform3D(Basis(),at+Vector3(0,center-.996,1.355)),Vector3(.96,.088,.19),.009)
+	var frame:=Timber.put(world,jamb,steel)
+	frame.name='HarbourLightDoorFrame'
+	var fittings:=Mesher.surface()
+	for y:float in [-.63,.63]:
+		Timber.pole(fittings,PackedVector3Array([at+Vector3(-.381,center+y-.07,1.373),at+Vector3(-.381,center+y+.07,1.373)]),.024,.024,4,10,.0)
+	Timber.pole(fittings,PackedVector3Array([at+Vector3(.26,center-.04,1.374),at+Vector3(.26,center-.04,1.419),at+Vector3(.14,center-.04,1.419)]),.016,.016,8,8,.0)
+	Timber.put(world,fittings,steel).name='HarbourLightDoorHardware'
 
 ## A house or hall of `floors` storeys: walls with their openings cut deep,
 ## framed windows, a flat roof behind its parapet or a ribbed metal gable.

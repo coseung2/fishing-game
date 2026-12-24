@@ -1,0 +1,133 @@
+extends SceneTree
+const Harbour=preload('res://maps/photoreal/Harbour.gd')
+const Wear=preload('res://maps/photoreal/harbour/HarbourConcreteWear.gd')
+const Mesher=preload('res://assets/AquariumMeshes.gd')
+var checks:=0
+var errors:=0
+func check(ok:bool,msg:String)->void:
+	checks+=1
+	if not ok:
+		errors+=1
+		if errors<25:printerr(msg)
+func _initialize():run.call_deferred()
+func key(p:Vector3)->Vector3i:return Vector3i((p*100000.).round())
+func closure(mesh:Mesh,name_:String)->int:
+	var a:Array=mesh.surface_get_arrays(0)
+	var v:PackedVector3Array=a[Mesh.ARRAY_VERTEX]
+	var ns:PackedVector3Array=a[Mesh.ARRAY_NORMAL]
+	var ix:PackedInt32Array=a[Mesh.ARRAY_INDEX]
+	var edges:={};var vol:=0.;var o:=v[0]
+	for i in range(0,ix.size(),3):
+		var p:=v[ix[i]];var q:=v[ix[i+1]];var r:=v[ix[i+2]]
+		var n:Vector3=(r-p).cross(q-p)
+		check(n.length_squared()>1e-15 and p.is_finite(),name_+' degenerate')
+		check(n.dot(ns[ix[i]]+ns[ix[i+1]]+ns[ix[i+2]])>0.,name_+' reversed normal')
+		vol+=(p-o).dot((r-o).cross(q-o))/6.
+		for pair:Array in [[key(p),key(q)],[key(q),key(r)],[key(r),key(p)]]:
+			var l:=str(pair[0]);var h:=str(pair[1]);var f:=l<h
+			var k:=l+'|'+h if f else h+'|'+l
+			edges[k]=edges.get(k,Vector2i.ZERO)+Vector2i(1,1 if f else -1)
+	for x in edges.values():check(x==Vector2i(2,0),name_+' non-closed/reversed edge')
+	check(vol>0.,name_+' nonpositive volume')
+	return ix.size()/3
+func cast_mesh(row:Array,modified:bool)->ArrayMesh:
+	var tool:=Mesher.surface()
+	Harbour.cast(tool,row[0],row[1],row[2],row[3],row[4],row[5],row[6],row[7],modified)
+	return Mesher.finish(tool)
+func pixel(p:Vector3)->Vector2:
+	var eye:=Vector3(.6,3.62,-40.)
+	var rel:=Basis.from_euler(Vector3(deg_to_rad(-4.),deg_to_rad(3.),0.)).inverse()*(p-eye)
+	if rel.z>=-.1:return Vector2.INF
+	var f:=tan(deg_to_rad(70.)*.5)
+	return Vector2(960.+540.*rel.x/(-rel.z*f),540.-540.*rel.y/(-rel.z*f))
+func run()->void:
+	var w=load('res://maps/MapCatalog.gd').create('estuary_breakwater')
+	w.add_child(w.sun);w.add_child(w.reflection);w.reflection.add_child(w.mirror)
+	w.scanned=false;w.terrain();w._made=true;root.add_child(w)
+	await physics_frame;await physics_frame
+	w.scanned=true;w._learn_look()
+	var rng:int=w._construction_rng.state
+	var bodies:int=w.find_children('*','CollisionObject3D',true,false).size()
+	var terrain:=var_to_bytes(w._land.mesh.surface_get_arrays(0))
+	var grid:Array=[]
+	for x in range(-15,46):
+		for z in range(-64,58):
+			grid.append([w.drawn_height(x,z),w.cast_blocked(Vector3(x,0,z))])
+	var rows:Array=[[Vector3(0,-8,0),5.4,9.72,-58.,34.6,7.5,11,.05],
+		[Vector3(.42,1.7,0),4.62,.312,-58.,34.6,3.75,12,.018],
+		[Vector3(-2.25,1.7,0),.92,1.52,-58.,34.6,7.5,13,.06],
+		[Vector3(-1.62,1.98,0),.42,.40,-58.,34.6,7.5,14,.04],
+		[Vector3(40,-8,0),4.4,9.96,-30.,34.4,7.5,21,.05],
+		[Vector3(41.75,1.95,0),.8,1.15,-28.5,34.4,7.5,22,.05],
+		[Vector3(0,-6,0),1.3,7.2,-2.4,42.4,6.,31,.05]]
+	var cast_tris:=0
+	for row:Array in rows:
+		var old:=cast_mesh(row,false);var new:=cast_mesh(row,true)
+		if row[6]==12:check(var_to_bytes(old.surface_get_arrays(0))==var_to_bytes(new.surface_get_arrays(0)),'walk deck vertices/UV changed')
+		else:
+			cast_tris+=closure(new,'cast seed '+str(row[6]))
+			var v:PackedVector3Array=new.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			# Rebuild exact original independent cast RNG and poses; every
+			# clipped corner stays within at least one original OBB.
+			var random:=RandomNumberGenerator.new();random.seed=row[6]
+			var pieces:Array=[]
+			var z:float=row[3]
+			while z<row[4]-.05:
+				var long:=minf(row[5]*random.randf_range(.98,1.02),row[4]-z)
+				if row[4]-z-long<row[5]*.3:long=row[4]-z
+				var lean:=Basis(Vector3.UP,random.randfn(0.,.0016))*Basis(Vector3.BACK,random.randfn(0.,.0022))
+				var pose:=Transform3D(lean,row[0]+Vector3(random.randfn(0.,.008),row[2]*.5+random.randfn(0.,.006),z+long*.5))
+				pieces.append([pose.affine_inverse(),Vector3(row[1],row[2],long-.022)*.5])
+				z+=long
+			for p in v:
+				var inside:=false
+				for pair:Array in pieces:
+					var q:Vector3=pair[0]*p;var h:Vector3=pair[1]
+					if absf(q.x)<=h.x+.0005 and absf(q.y)<=h.y+.0005 and absf(q.z)<=h.z+.0005:inside=true;break
+				check(inside,'cast escapes original physical envelope')
+			print('SOLBARAM_CAST seed=',row[6],' blocks=',pieces.size(),' oldtris=',old.surface_get_array_index_len(0)/3,' newtris=',new.surface_get_array_index_len(0)/3)
+	w._breakwater_scan()
+	var wall:MeshInstance3D=w.get_node('SolbaramCastSeawall')
+	var rail:MeshInstance3D=w.get_node('HarbourMainRail')
+	check(wall!=null and rail!=null,'actual scan hook nodes missing')
+	var base_bytes:=var_to_bytes(wall.mesh.surface_get_arrays(0))
+	var barn:=Mesher.surface();var alg:=Mesher.surface();var state:={'barn':0,'alg':0,'samples':[]}
+	Wear._crust_source(wall.mesh,[wall.transform],barn,alg,state,613)
+	check(state.barn>0 and state.alg>0,'no actual tide crust on sea-facing cast wall')
+	var crust_tris:=0
+	if state.barn>0:crust_tris+=closure(Mesher.finish(barn),'barnacle')
+	if state.alg>0:crust_tris+=closure(Mesher.finish(alg),'algae')
+	check(crust_tris*3<300000,'crust pass budget excessive')
+	for row:Array in state.samples:
+		var at:Vector3=row[0];var n:Vector3=row[1];var r:float=row[2];var a:Vector3=row[3];var b:Vector3=row[4];var c:Vector3=row[5]
+		var edge:=INF
+		for pair:Array in [[a,b],[b,c],[c,a]]:edge=minf(edge,at.distance_to(Geometry3D.get_closest_point_to_segment(at,pair[0],pair[1])))
+		check(absf(n.dot(at-a))<.0001 and r*1.12<edge+.0001 and Wear._near_sea_roi(at),'growth not actually supported by source triangle')
+		check(at.y>=-.12 and at.y<=.58 and n.x<-.1,'growth outside cast wet band')
+	check(base_bytes==var_to_bytes(wall.mesh.surface_get_arrays(0)),'underlying cast mesh mutated')
+	check(bodies==w.find_children('*','CollisionObject3D',true,false).size(),'cast cosmetic hook added collider')
+	var old_nodes:int=w.get_child_count()
+	Harbour.door(w,Vector3(0,2,-56),1.3,StandardMaterial3D.new())
+	var door_nodes:Array=[]
+	for i in range(old_nodes,w.get_child_count()):door_nodes.append(w.get_child(i))
+	check(door_nodes.size()==4,'door assembly lacks leaf/frame/reveal/hardware')
+	var box:AABB=door_nodes[0].mesh.get_aabb()
+	for n in door_nodes:box=box.merge(n.mesh.get_aabb())
+	var lo:=Vector2.INF;var hi:=-Vector2.INF
+	for p in 8:
+		var q:=pixel(box.get_endpoint(p));lo=lo.min(q);hi=hi.max(q)
+	var projected:=Rect2(lo,hi-lo)
+	check(projected.intersects(Rect2(946,379,46,104)),'door not in fixed head target')
+	check(bodies==w.find_children('*','CollisionObject3D',true,false).size(),'door cosmetic added collider')
+	var i:=0
+	for x in range(-15,46):
+		for z in range(-64,58):
+			check(grid[i]==[w.drawn_height(x,z),w.cast_blocked(Vector3(x,0,z))],'height or cast changed')
+			i+=1
+	check(terrain==var_to_bytes(w._land.mesh.surface_get_arrays(0)) and rng==w._construction_rng.state,'terrain or construction RNG changed')
+	var m:=Harbour.cast_concrete(Color('5d5b56'))
+	check(m.shader.resource_path.ends_with('HarbourCastConcrete.gdshader'),'private cast shader not loaded')
+	var rail_shader:Shader=preload('res://maps/photoreal/harbour/HarbourRailWear.gdshader')
+	check(rail_shader!=null,'private rail shader resource missing')
+	print('SOLBARAM result cast_tris=',cast_tris,' barnacles=',state.barn,' algae=',state.alg,' crust_tris=',crust_tris,' source_support_samples=',state.samples.size(),' door_projected=',projected,' original_grid=',grid.size(),' checks=',checks,' errors=',errors,' (no GPU compile/RTX)')
+	w.queue_free();await process_frame;quit(1 if errors else 0)
