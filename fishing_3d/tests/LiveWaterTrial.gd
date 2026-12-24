@@ -31,6 +31,8 @@ func run() -> void:
 	root.add_child(live)
 	live.set_process(false)
 	live.ready_to_run = true
+	live.material = ShaderMaterial.new()
+	live._card = Live.Card.new()
 	live.strike(Vector3(100.0, 0, -40.0), 1.0)
 	var middle := (Vector2(live._origin) + Vector2.ONE * Live.N * .5) * Live.CELL
 	ok(middle.distance_to(Vector2(100, -40)) < Live.SNAP * Live.CELL, "the square is not over the strike")
@@ -95,6 +97,62 @@ func run() -> void:
 	ok(row.size() == Live.ROWS, "a row of %d" % row.size())
 	ok(row[158] == 255 and row[150] == 0 and row[166] == 0, "the post is not where it stands")
 	ok(row[230] == 255 and row[255] == 255 and row[210] == 0, "the bank does not run out of the row")
+
+	# Inside one broad thing from end to end, and two that lie across each other.
+	for box: Array in [[Vector3(0, 0, 60), Vector3(30, 2, 2)], [Vector3(-2, 0, 80), Vector3(4, 2, 2)], [Vector3(0, 0, 80), Vector3(4, 2, 2)]]:
+		var body := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		shape.shape.size = box[1]
+		body.add_child(shape)
+		body.position = box[0]
+		root.add_child(body)
+	for i in 3: await physics_frame
+	var space: PhysicsDirectSpaceState3D = live.get_world_3d().direct_space_state
+	ok(Live._row(space, Vector3(-12.8, .02, 60), Vector3(12.8, .02, 60), .1).count(255) == Live.ROWS, "water inside a thing broader than the square")
+	var both: PackedByteArray = Live._row(space, Vector3(-12.8, .02, 80), Vector3(12.8, .02, 80), .1)
+	ok(both[90] == 255 and both[128] == 255 and both[146] == 255 and both[84] == 0 and both[152] == 0, "two things across each other are not one")
+
+	# On a stream at 120 frames a second: a ring already on the card must go
+	# down with the water, smoothly, however the square is carried about.
+	live._strikes.clear()
+	live._once.clear()
+	live._map_row = Live.ROWS
+	live.material.set_shader_parameter("flow", Vector2(.31, -.17))
+	live.material.set_shader_parameter("live_at", Vector4.ZERO)
+	live.strike(Vector3(200, 0, 200), 1.0)
+	live._moved = Vector2i.ZERO
+	var mark := Vector2(200, 200)
+	var cell := Vector2.INF
+	var shown := Vector4.ZERO
+	var began := Vector2.ZERO
+	var time := 0.0
+	var worst := 0.0
+	for i in 480:
+		if i == 200: live.strike(Vector3(206.5, 0, 200), 1.0)
+		live._sent = Vector2i.ONE * 9999
+		live._process(1.0 / 120.0)
+		var now: Vector4 = live.material.get_shader_parameter("live_at")
+		if live._sent == Vector2i.ONE * 9999:
+			ok(now == shown, "it was told of a new place with no step to carry it there")
+			time += 1.0 / 120.0
+			continue
+		time += 1.0 / 120.0
+		if cell == Vector2.INF:
+			cell = (mark - Vector2(now.x, now.y)) / Live.CELL
+			began = mark - Vector2(.31, -.17) * time
+		else: cell -= Vector2(live._sent)
+		shown = now
+		worst = maxf(worst, (Vector2(now.x, now.y) + cell * Live.CELL).distance_to(began + Vector2(.31, -.17) * time))
+	ok(cell != Vector2.INF and worst < .004, "a ring jumped %.3f m off its way down the stream" % worst)
+	live._drift = Vector2(.75, 0)
+	live._origin = Vector2i.ZERO
+	ok(live._cell_of(Vector2(10.2, 1.0) * Live.CELL) == Vector2i(9, 1), "the height is read from another cell than it lies in")
+	ok(live._cell_of(Vector2(-1, 5)).x == -1 and live._cell_of(Vector2(5, -1)).x == -1 and live._cell_of(Vector2(5, 99)).x == -1, "a height is read from outside the square")
+	live._rest = 5.0
+	live._card.told = .03
+	live._card.told_at = Vector2(5, 5)
+	ok(live.height_at(Vector3(5.1, 0, 5)) == .03 and live.height_at(Vector3(9, 0, 5)) == 0.0, "a float is lifted by what was heard elsewhere")
 	live.free()
 	if wrong == 0: print("LIVE WATER PASS %d checks" % checks)
 	quit(1 if wrong else 0)

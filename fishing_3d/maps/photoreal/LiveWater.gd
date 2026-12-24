@@ -34,9 +34,9 @@ layout(set = 0, binding = 0, rg32f) uniform readonly image2D was;
 layout(set = 0, binding = 1, rg32f) uniform writeonly image2D becomes;
 layout(set = 0, binding = 2, r8) uniform readonly image2D stands;
 layout(set = 0, binding = 3, std430) readonly buffer Pushes { vec4 push[]; };
-layout(push_constant) uniform P { ivec2 moved; ivec2 stood; float pull; float keep; int count; int size; } p;
+layout(push_constant) uniform P { ivec2 moved; vec2 stood; float pull; float keep; int count; int size; } p;
 bool solid(ivec2 c) {
-	ivec2 m = (c + p.stood) / 2;
+	ivec2 m = ivec2(floor((vec2(c) + 0.5 + p.stood) * 0.5));
 	if (any(lessThan(m, ivec2(0))) || any(greaterThanEqual(m, imageSize(stands)))) return false;
 	return imageLoad(stands, m).r > 0.5;
 }
@@ -85,9 +85,9 @@ layout(set = 0, binding = 0, rg32f) uniform readonly image2D now;
 layout(set = 0, binding = 1, rgba16f) uniform writeonly image2D shown;
 layout(set = 0, binding = 2, r8) uniform readonly image2D stands;
 layout(set = 0, binding = 3, std430) buffer Told { float told[]; };
-layout(push_constant) uniform P { ivec2 ask; ivec2 stood; float cell; float a; int b; int size; } p;
+layout(push_constant) uniform P { ivec2 ask; vec2 stood; float cell; float a; int b; int size; } p;
 bool solid(ivec2 c) {
-	ivec2 m = (c + p.stood) / 2;
+	ivec2 m = ivec2(floor((vec2(c) + 0.5 + p.stood) * 0.5));
 	if (any(lessThan(m, ivec2(0))) || any(greaterThanEqual(m, imageSize(stands)))) return false;
 	return imageLoad(stands, m).r > 0.5;
 }
@@ -106,23 +106,34 @@ void main() {
 
 var material: ShaderMaterial
 var ready_to_run := false
-## The height of the water where it was last asked after (a float rides it).
-var told := 0.0
+
+## What lies on the graphics card for one stay in the tree. Only the render
+## thread touches it after it is made, in the order it was asked to, so it is
+## never freed before it is built nor built after it is freed. The calls carry
+## it along (bound), which keeps it alive until the last of them has run.
+class Card:
+	var rd: RenderingDevice
+	var shaders: Array[RID] = []
+	var pipes: Array[RID] = []
+	var heights: Array[RID] = []
+	var shown := RID()
+	var stands := RID()
+	var pushes := RID()
+	var answer := RID()
+	var step_sets: Array[RID] = []
+	var show_sets: Array[RID] = []
+	var turn := 0
+	var built := false
+	var asking := false
+	var told := 0.0 # The height last heard,
+	var told_at := Vector2.INF # and where.
 
 var _rd: RenderingDevice
-var _shaders: Array[RID] = []
-var _pipes: Array[RID] = []
-var _heights: Array[RID] = []
-var _shown := RID()
-var _stands := RID()
-var _pushes := RID()
-var _answer := RID()
-var _step_sets: Array[RID] = []
-var _show_sets: Array[RID] = []
+var _card: Card
 var _picture: Texture2DRD
-var _turn := 0
 var _origin := Vector2i.ZERO # The square's first cell, in cells of the world.
-var _moved := Vector2i.ZERO
+var _moved := Vector2i.ZERO # Cells its waves have yet to be carried over.
+var _sent := Vector2i.ZERO # And were, with the last steps.
 var _placed := false
 var _late := 0.0
 var _gone := 0.0 # Metres drawn so far.
@@ -132,7 +143,6 @@ var _strikes: Array = [] # [at, radius, strength, age, period]
 var _once: Array = [] # [at, radius, strength]: pressed for one step.
 var _due: Array = [] # [seconds left, at, force]: drops still in the air.
 var _ask := Vector2.INF
-var _asking := false
 # What stands in the water, read a few rows at a time.
 var _map := PackedByteArray()
 var _map_origin := Vector2i.ZERO
@@ -141,28 +151,35 @@ var _map_used := Vector2i.ZERO
 var _map_ready := false
 
 
-## False where there is no rendering device to run it on.
+## False where there is no rendering device to run it on. Nothing is made on the
+## card yet: a place built ahead of need may be thrown away unseen.
 func setup(water: ShaderMaterial) -> bool:
 	name = "LiveWater"
 	material = water
 	_rd = RenderingServer.get_rendering_device()
-	if _rd == null: return false
-	_picture = Texture2DRD.new()
-	RenderingServer.call_on_render_thread(_build)
-	return true
+	if is_inside_tree(): _enter_tree()
+	return _rd != null
+
+
+func _enter_tree() -> void:
+	if _rd == null or _card != null: return
+	_card = Card.new()
+	_card.rd = _rd
+	RenderingServer.call_on_render_thread(_build.bind(_card, _begin.bind(_card)))
 
 
 func _exit_tree() -> void:
-	if _picture != null: _picture.texture_rd_rid = RID()
-	if material != null: material.set_shader_parameter("live_at", Vector4.ZERO)
 	ready_to_run = false
-	if _rd != null: RenderingServer.call_on_render_thread(_free_all.bind(_rd, _step_sets + _show_sets + _pipes + _shaders + _heights + ([_shown, _stands, _pushes, _answer] as Array[RID])))
-	_rd = null
-
-
-static func _free_all(rd: RenderingDevice, rids: Array) -> void:
-	for rid: RID in rids:
-		if rid.is_valid(): rd.free_rid(rid)
+	if material != null:
+		material.set_shader_parameter("live_at", Vector4.ZERO)
+		material.set_shader_parameter("live_map", null)
+	if _picture != null: _picture.texture_rd_rid = RID()
+	_picture = null
+	if _card != null: RenderingServer.call_on_render_thread(_free_card.bind(_card))
+	_card = null
+	_map_ready = false
+	_placed = false
+	_rest = 0.0
 
 
 ## Something struck the water. force 1 is a fish falling back.
@@ -241,7 +258,9 @@ func expect(drops: Array) -> void:
 ## The surface's height at a point, a few frames old.
 func height_at(at: Vector3) -> float:
 	_ask = Vector2(at.x, at.z)
-	return told if ready_to_run and _rest > 0.0 else 0.0
+	# Not what was heard of another place, or of where the float lay before.
+	if not ready_to_run or _rest <= 0.0 or _card.told_at.distance_to(_ask) > .25: return 0.0
+	return _card.told
 
 
 ## Bring the square over the fishing. A small ring far off does not call it away.
@@ -284,14 +303,22 @@ func _process(delta: float) -> void:
 	while _late >= STEP:
 		_late -= STEP
 		steps.append(_press())
-	var stood := _origin - _map_used if _map_ready else Vector2i.ONE * 100000
-	var ask := Vector2i.ONE * -1
-	if _ask.is_finite(): ask = Vector2i((_ask / CELL).floor()) - _origin
-	if not steps.is_empty():
-		RenderingServer.call_on_render_thread(_run.bind(steps, _moved, stood, ask))
-		_moved = Vector2i.ZERO
-	var fade := smoothstep(0.0, 1.5, _rest)
-	material.set_shader_parameter("live_at", Vector4((_origin.x + _drift.x) * CELL, (_origin.y + _drift.y) * CELL, 1.0 / SIZE, fade))
+	# Between steps the picture on the card is still the last one: where it lies
+	# is told only together with the steps that carry it there.
+	if steps.is_empty(): return
+	var corner := Vector2(_origin) + _drift
+	var stood := corner - Vector2(_map_used) if _map_ready else Vector2.ONE * 1e6
+	RenderingServer.call_on_render_thread(_run.bind(_card, steps, _moved, stood, _cell_of(_ask), _ask))
+	_sent = _moved
+	_moved = Vector2i.ZERO
+	material.set_shader_parameter("live_at", Vector4(corner.x * CELL, corner.y * CELL, 1.0 / SIZE, smoothstep(0.0, 1.5, _rest)))
+
+
+## The cell of the square a point lies in, (-1, -1) outside it.
+func _cell_of(at: Vector2) -> Vector2i:
+	if not at.is_finite(): return Vector2i.ONE * -1
+	var c := Vector2i((at / CELL - Vector2(_origin) - _drift).floor())
+	return c if Rect2i(0, 0, N, N).has_point(c) else Vector2i.ONE * -1
 
 
 ## What presses the grid in this step: four numbers each.
@@ -322,32 +349,43 @@ func _survey() -> void:
 	var space := get_world_3d().direct_space_state
 	var wide := CELL * 2.0
 	var from_x := _map_origin.x * CELL
+	# A tide lifts and lowers it.
+	var sheet = get_parent().get("water")
+	var top := (sheet as Node3D).global_position.y + .02 if sheet is Node3D and sheet.is_inside_tree() else .02
 	for n in ROWS_A_FRAME:
 		if _map_row >= ROWS: break
 		var z := (_map_origin.y + _map_row * 2 + 1) * CELL
-		_map.append_array(_row(space, Vector3(from_x, .02, z), Vector3(from_x + SIZE, .02, z), wide))
+		_map.append_array(_row(space, Vector3(from_x, top, z), Vector3(from_x + SIZE, top, z), wide))
 		_map_row += 1
 	if _map_row < ROWS: return
 	_map_ready = true
 	_map_used = _map_origin
-	RenderingServer.call_on_render_thread(_lay.bind(_map.duplicate()))
+	RenderingServer.call_on_render_thread(_lay.bind(_card, _map.duplicate()))
 
 
 static func _row(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3, wide: float) -> PackedByteArray:
 	var row := PackedByteArray()
 	row.resize(ROWS)
-	var into := _hits(space, a, b)
-	var out := _hits(space, b, a)
-	out.reverse()
-	# Inside something at the start: solid up to the first way out.
 	var edges: Array = []
-	for x: float in into: edges.append([x, 1])
-	for x: float in out: edges.append([x, -1])
+	for x: float in _hits(space, a, b): edges.append([x, 1])
+	for x: float in _hits(space, b, a): edges.append([x, -1])
 	edges.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
-	var start := a.x if not edges.is_empty() and edges[0][1] == -1 else INF
+	# How many things the row begins inside of. A ray sees none of them: a solid
+	# shape is asked, and a shell tells by being left more often than entered.
+	var point := PhysicsPointQueryParameters3D.new()
+	point.position = a
+	var deep := space.intersect_point(point).size()
+	var count := 0
+	var least := 0
 	for e: Array in edges:
-		if e[1] == 1: start = minf(start, e[0])
-		elif start < INF:
+		count += e[1]
+		least = mini(least, count)
+	deep = maxi(deep, -least)
+	var start := a.x if deep > 0 else INF
+	for e: Array in edges:
+		deep += e[1]
+		if deep > 0 and start == INF: start = e[0]
+		elif deep <= 0 and start < INF:
 			_fill(row, start - a.x, e[0] - a.x, wide)
 			start = INF
 	if start < INF: _fill(row, start - a.x, b.x - a.x, wide)
@@ -372,39 +410,64 @@ static func _hits(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3) -> A
 	return found
 
 
+func _begin(card: Card) -> void:
+	# It may have left the tree, and even come back, since this was asked for.
+	if card != _card: return
+	_picture = Texture2DRD.new()
+	_picture.texture_rd_rid = card.shown
+	material.set_shader_parameter("live_map", _picture)
+	ready_to_run = true
+
+
 # --- On the render thread -----------------------------------------------------
 
-func _build() -> void:
-	var rd := _rd
-	if rd == null: return
+static func _build(card: Card, done: Callable) -> void:
+	var rd := card.rd
 	for code: String in [STEP_CODE, SHOW_CODE]:
 		var source := RDShaderSource.new()
 		source.source_compute = code
 		var spirv := rd.shader_compile_spirv_from_source(source)
 		if spirv == null or spirv.compile_error_compute != "":
 			push_warning("LiveWater: " + (spirv.compile_error_compute if spirv != null else "no compiler"))
+			_free_card(card)
 			return
 		var shader := rd.shader_create_from_spirv(spirv)
-		_shaders.append(shader)
-		_pipes.append(rd.compute_pipeline_create(shader))
-	for i in 2: _heights.append(_texture(rd, N, RenderingDevice.DATA_FORMAT_R32G32_SFLOAT))
-	_shown = _texture(rd, N, RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT)
-	_stands = _texture(rd, ROWS, RenderingDevice.DATA_FORMAT_R8_UNORM)
+		card.shaders.append(shader)
+		if shader.is_valid(): card.pipes.append(rd.compute_pipeline_create(shader))
+	for i in 2: card.heights.append(_texture(rd, N, RenderingDevice.DATA_FORMAT_R32G32_SFLOAT))
+	card.shown = _texture(rd, N, RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT)
+	card.stands = _texture(rd, ROWS, RenderingDevice.DATA_FORMAT_R8_UNORM)
 	var none := PackedByteArray()
 	none.resize(PUSHES * 16)
-	_pushes = rd.storage_buffer_create(none.size(), none)
-	_answer = rd.storage_buffer_create(4, PackedFloat32Array([0.0]).to_byte_array())
+	card.pushes = rd.storage_buffer_create(none.size(), none)
+	card.answer = rd.storage_buffer_create(4, PackedFloat32Array([0.0]).to_byte_array())
+	if not _whole(card.shaders + card.pipes + card.heights + ([card.shown, card.stands, card.pushes, card.answer] as Array[RID])):
+		push_warning("LiveWater: the card would not hold it")
+		_free_card(card)
+		return
 	for i in 2:
-		_step_sets.append(rd.uniform_set_create([_image(0, _heights[i]), _image(1, _heights[1 - i]), _image(2, _stands), _buffer(3, _pushes)], _shaders[0], 0))
-		_show_sets.append(rd.uniform_set_create([_image(0, _heights[i]), _image(1, _shown), _image(2, _stands), _buffer(3, _answer)], _shaders[1], 0))
-	_begin.call_deferred()
+		card.step_sets.append(rd.uniform_set_create([_image(0, card.heights[i]), _image(1, card.heights[1 - i]), _image(2, card.stands), _buffer(3, card.pushes)], card.shaders[0], 0))
+		card.show_sets.append(rd.uniform_set_create([_image(0, card.heights[i]), _image(1, card.shown), _image(2, card.stands), _buffer(3, card.answer)], card.shaders[1], 0))
+	if not _whole(card.step_sets + card.show_sets):
+		_free_card(card)
+		return
+	card.built = true
+	done.call_deferred()
 
 
-func _begin() -> void:
-	if _rd == null: return
-	_picture.texture_rd_rid = _shown
-	material.set_shader_parameter("live_map", _picture)
-	ready_to_run = true
+static func _whole(rids: Array) -> bool:
+	return rids.all(func(rid: RID) -> bool: return rid.is_valid())
+
+
+static func _free_card(card: Card) -> void:
+	card.built = false
+	for rid: RID in card.step_sets + card.show_sets + card.pipes + card.shaders + card.heights + ([card.shown, card.stands, card.pushes, card.answer] as Array[RID]):
+		if rid.is_valid(): card.rd.free_rid(rid)
+	for kept: Array in [card.step_sets, card.show_sets, card.pipes, card.shaders, card.heights]: kept.clear()
+	card.shown = RID()
+	card.stands = RID()
+	card.pushes = RID()
+	card.answer = RID()
 
 
 static func _texture(rd: RenderingDevice, size: int, format: int) -> RID:
@@ -414,7 +477,7 @@ static func _texture(rd: RenderingDevice, size: int, format: int) -> RID:
 	f.height = size
 	f.usage_bits = RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_CAN_UPDATE_BIT | RenderingDevice.TEXTURE_USAGE_CAN_COPY_TO_BIT | RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT
 	var made := rd.texture_create(f, RDTextureView.new(), [])
-	rd.texture_clear(made, Color(0, 0, 0, 0), 0, 1, 0, 1)
+	if made.is_valid(): rd.texture_clear(made, Color(0, 0, 0, 0), 0, 1, 0, 1)
 	return made
 
 
@@ -434,38 +497,46 @@ static func _buffer(binding: int, rid: RID) -> RDUniform:
 	return u
 
 
-func _lay(bytes: PackedByteArray) -> void:
-	if _rd != null: _rd.texture_update(_stands, 0, bytes)
+static func _lay(card: Card, bytes: PackedByteArray) -> void:
+	if card.built: card.rd.texture_update(card.stands, 0, bytes)
 
 
-func _run(steps: Array[PackedFloat32Array], moved: Vector2i, stood: Vector2i, ask: Vector2i) -> void:
-	var rd := _rd
-	if rd == null or _show_sets.is_empty(): return
+static func _run(card: Card, steps: Array[PackedFloat32Array], moved: Vector2i, stood: Vector2, ask: Vector2i, at: Vector2) -> void:
+	if not card.built: return
+	var rd := card.rd
 	for pushes in steps:
-		if not pushes.is_empty(): rd.buffer_update(_pushes, 0, pushes.size() * 4, pushes.to_byte_array())
+		if not pushes.is_empty(): rd.buffer_update(card.pushes, 0, pushes.size() * 4, pushes.to_byte_array())
 		var p := PackedByteArray()
 		p.resize(32)
-		for i in 4: p.encode_s32(i * 4, [moved.x, moved.y, stood.x, stood.y][i])
+		p.encode_s32(0, moved.x)
+		p.encode_s32(4, moved.y)
+		p.encode_float(8, stood.x)
+		p.encode_float(12, stood.y)
 		p.encode_float(16, pow(SPEED * STEP / CELL, 2.0))
 		p.encode_float(20, KEEP)
 		p.encode_s32(24, pushes.size() / 4)
 		p.encode_s32(28, N)
-		_dispatch(rd, _pipes[0], _step_sets[_turn], p)
-		_turn = 1 - _turn
+		_dispatch(rd, card.pipes[0], card.step_sets[card.turn], p)
+		card.turn = 1 - card.turn
 		moved = Vector2i.ZERO
 	var q := PackedByteArray()
 	q.resize(32)
-	for i in 4: q.encode_s32(i * 4, [ask.x, ask.y, stood.x, stood.y][i])
+	q.encode_s32(0, ask.x)
+	q.encode_s32(4, ask.y)
+	q.encode_float(8, stood.x)
+	q.encode_float(12, stood.y)
 	q.encode_float(16, CELL)
 	q.encode_s32(28, N)
-	_dispatch(rd, _pipes[1], _show_sets[_turn], q)
-	if ask.x >= 0 and not _asking:
-		_asking = rd.buffer_get_data_async(_answer, _heard) == OK
+	_dispatch(rd, card.pipes[1], card.show_sets[card.turn], q)
+	if ask.x >= 0 and not card.asking:
+		card.asking = rd.buffer_get_data_async(card.answer, _heard.bind(card, at)) == OK
 
 
-func _heard(bytes: PackedByteArray) -> void:
-	_asking = false
-	if bytes.size() >= 4: told = bytes.decode_float(0)
+static func _heard(bytes: PackedByteArray, card: Card, at: Vector2) -> void:
+	card.asking = false
+	if bytes.size() < 4: return
+	card.told = bytes.decode_float(0)
+	card.told_at = at
 
 
 static func _dispatch(rd: RenderingDevice, pipe: RID, uniforms: RID, constants: PackedByteArray) -> void:

@@ -67,13 +67,28 @@ func run() -> void:
 	top = 0.0
 	for v in last: top = maxf(top, absf(v))
 	print("WAVE at rest: highest %.5f m" % top)
+	# Places made ahead and thrown away, left as they are built, and stayed in.
+	live.free()
+	for i in 8: await process_frame
+	var before := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)
+	var held := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)
+	for i in 60:
+		var made := Live.new()
+		made.setup(ShaderMaterial.new())
+		if i % 3 > 0: root.add_child(made)
+		for k in (0 if i % 3 < 2 else 5): await process_frame
+		if made.ready_to_run: made.strike(Vector3.ZERO, 1.0)
+		if i % 3 == 2: await process_frame
+		made.free()
+	for i in 12: await process_frame
+	print("WAVE sixty places come and gone: textures %+.2f MB, video memory %+.2f MB" % [(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) - before) / 1048576.0, (Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) - held) / 1048576.0])
 	quit(0)
 
 
 func _heights() -> PackedFloat32Array:
 	await RenderingServer.frame_post_draw
 	var got := {}
-	RenderingServer.call_on_render_thread(func() -> void: got.data = live._rd.texture_get_data(live._heights[live._turn], 0))
+	RenderingServer.call_on_render_thread(func() -> void: got.data = live._card.rd.texture_get_data(live._card.heights[live._card.turn], 0))
 	while not got.has("data"): await process_frame
 	var pairs: PackedFloat32Array = (got.data as PackedByteArray).to_float32_array()
 	var out := PackedFloat32Array()
@@ -87,7 +102,7 @@ func _time() -> void:
 	var steps: Array[PackedFloat32Array] = []
 	for i in 40: steps.append(PackedFloat32Array([200, 200, 3, .001]))
 	rd.capture_timestamp("wave from")
-	live._run(steps, Vector2i.ZERO, Vector2i.ZERO, Vector2i.ONE * -1)
+	Live._run(live._card, steps, Vector2i.ZERO, Vector2.ONE * 1e6, Vector2i.ONE * -1, Vector2.ZERO)
 	rd.capture_timestamp("wave to")
 
 
