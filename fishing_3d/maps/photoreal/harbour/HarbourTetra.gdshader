@@ -1,0 +1,73 @@
+shader_type spatial;
+render_mode cull_back,diffuse_burley,specular_schlick_ggx;
+// Only Solbaram armour. Weathered concrete is charcoal/brown-grey below
+// the swell, not a second luminous green filter under WaterReal.
+uniform vec3 base_color:source_color=vec3(.36,.35,.32);
+uniform float seed_value=60.;
+uniform float detail_mix=0.;
+uniform sampler2D detail_albedo:source_color,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D detail_normal:hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D detail_arm:filter_linear_mipmap_anisotropic,repeat_enable;
+varying vec3 wp;
+varying vec3 wn;
+varying vec3 unit_origin;
+void vertex(){
+	wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+	wn=normalize((MODEL_MATRIX*vec4(NORMAL,0.)).xyz);
+	unit_origin=MODEL_MATRIX[3].xyz;
+}
+float h(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float vn(vec3 p){
+	vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+	return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
+	       mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);
+}
+float fbm(vec3 p){return .55*vn(p)+.29*vn(2.03*p+7.1)+.16*vn(4.13*p+13.7);}
+vec3 tri(sampler2D tex,vec3 p,vec3 w){return texture(tex,p.zy).rgb*w.x+texture(tex,p.xz).rgb*w.y+texture(tex,p.xy).rgb*w.z;}
+void fragment(){
+	if(CAMERA_POSITION_WORLD.y<0.&&wp.y<0.)discard;
+	vec3 n=normalize(wn);
+	vec3 weights=pow(abs(n),vec3(4.));weights/=max(dot(weights,vec3(1.)),.0001);
+	vec3 p=wp+vec3(seed_value*.37,0.,seed_value*.71);
+	float broad=fbm(p*.48),grain=fbm(p*5.);
+	vec3 dry=base_color*(.83+.35*broad)*(.92+.16*grain);
+	float rough=.91;
+	if(detail_mix>.01){
+		vec3 dp=wp*.58;
+		float lum=dot(tri(detail_albedo,dp,weights),vec3(.299,.587,.114));
+		dry=mix(dry,base_color*(.40+1.85*lum)*(.85+.30*broad),detail_mix);
+		vec3 arm=tri(detail_arm,dp,weights);
+		AO=mix(1.,arm.r,detail_mix);AO_LIGHT_AFFECT=.3;
+		rough=mix(rough,arm.g,detail_mix);
+		vec3 tx=texture(detail_normal,dp.zy).rgb*2.-1.;
+		vec3 ty=texture(detail_normal,dp.xz).rgb*2.-1.;
+		vec3 tz=texture(detail_normal,dp.xy).rgb*2.-1.;
+		tx=vec3(tx.xy*.65+n.zy,abs(tx.z)*n.x);
+		ty=vec3(ty.xy*.65+n.xz,abs(ty.z)*n.y);
+		tz=vec3(tz.xy*.65+n.xy,abs(tz.z)*n.z);
+		vec3 nn=normalize(tx.zyx*weights.x+ty.xzy*weights.y+tz.xyz*weights.z);
+		NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(nn,0.)).xyz,.70*detail_mix));
+	}
+	float rag=(fbm(vec3(wp.x*.8,4.,wp.z*.8))-.5)*.30;
+	float wet=1.-smoothstep(.18,.58,wp.y-rag);
+	float inter=1.-smoothstep(.08,.35,wp.y-rag);
+	float under=1.-smoothstep(-.55,-.08,wp.y);
+	float salt=smoothstep(.33,.57,wp.y-rag)*(1.-smoothstep(.60,.95,wp.y-rag));
+	float tone=h(floor(unit_origin*4.));
+	dry*=mix(.84,1.12,tone)*mix(vec3(.93,.95,.98),vec3(1.06,.99,.91),tone);
+	float dirt=smoothstep(.41,.78,fbm(p*vec3(2.4,.6,2.4)));
+	dry*=1.-.25*dirt;
+	dry=mix(dry,dry*1.16,salt*.36);
+	vec3 damp=dry*vec3(.50,.49,.47);
+	vec3 mud=damp*vec3(.72,.70,.66);
+	// Only restrained intertidal olive crust; deeper concrete is neutral and
+	// WaterReal provides actual water-body attenuation and colour.
+	float growth=inter*(1.-under)*smoothstep(.42,.72,fbm(p*vec3(4.,1.1,4.)));
+	vec3 col=mix(dry,damp,wet);
+	col=mix(col,mud,under*.66);
+	col=mix(col,col*vec3(.85,.90,.75),growth*.32);
+	ALBEDO=col;
+	ROUGHNESS=mix(clamp(rough,.65,.96),.48,wet);
+	ROUGHNESS=mix(ROUGHNESS,.90,under);
+	SPECULAR=mix(.28,.20,wet)*(1.-.7*under);METALLIC=0.;
+}

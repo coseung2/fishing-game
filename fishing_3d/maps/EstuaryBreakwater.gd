@@ -352,7 +352,6 @@ func tetrapod_mesh()->ArrayMesh:
 	return st.commit()
 func tetrapods():
 	if scanned:
-		var stone:=Harbour.sea_concrete(Color('64625c'),.5)
 		# Crest, face, waterline and two courses under the swell.
 		var rows:=[[.35,1.05],[2.7,.10],[5.0,-1.35],[7.1,-3.0]]
 		var poses:=Harbour.armour(-ROOT_Z+7.0,-HEAD_Z+3.0,func(a:float)->Array: return [Vector3(-3.6,0,-a),Vector3(-1,0,0)],rows,1.62,41)
@@ -362,7 +361,10 @@ func tetrapods():
 			return [Vector3(0,0,HEAD_Z-1.6)+out*Vector3(3.4,0,2.6),out],rows,1.62,42))
 		var shapes:=[[],[],[]]
 		for i in poses.size(): shapes[i%3].append(poses[i])
-		for k in 3: batch(Harbour.tetrapod(60+k),shapes[k],stone)
+		for k in 3:
+			var unit:MultiMeshInstance3D=batch(Harbour.tetrapod(60+k),shapes[k],Harbour.tetrapod_concrete(Color(['77756d','686962','858179'][k]),60+k))
+			unit.name='HarbourTetraWest_'+str(k)
+			unit.set_meta('source_poses',shapes[k].duplicate())
 		return
 	var poses=[]
 	var z=ROOT_Z-1
@@ -451,7 +453,9 @@ func east_breakwater():
 			var t:=a/10.0*PI*1.1-PI*.5
 			var out:=Vector3(sin(t),0,-cos(t))
 			return [Vector3(EAST_X,0,-32.0)+out*Vector3(3.0,0,2.4),out],[[.3,.9],[2.2,-.3],[4.0,-1.8]],1.5,44))
-		batch(Harbour.tetrapod(63),units,Harbour.sea_concrete(Color('66645e'),.5))
+		var armour_node:MultiMeshInstance3D=batch(Harbour.tetrapod(63),units,Harbour.tetrapod_concrete(Color('777670'),63))
+		armour_node.name='HarbourTetraEast'
+		armour_node.set_meta('source_poses',units.duplicate())
 		return
 	slab(Transform3D(Basis(),Vector3(EAST_X,(DECK-6)*.5,(ROOT_Z-30)*.5)),Vector3(4.4,DECK+6,length),concrete)
 	lighthouse(Vector3(EAST_X,DECK,-31),Color('f2efe8'))
@@ -688,14 +692,18 @@ func beach():
 		if scanned:
 			# A shelf of ledges off the sand, low and weedy, in threes.
 			for k in 3:
-				var rock:=RockKit.stone_material(Color('4a463f'),.35,.4,.2,'seaside_rock',.4)
+				var rock:=RockKit.stone_material(Color('79766d'),.35,.18,.12,'seaside_rock',.72)
 				rock.set_shader_parameter('mirror_level',0.0)
 				rock.set_shader_parameter('barnacles',.0)
 				var ledge:=MeshInstance3D.new()
-				ledge.mesh=Timber.outcrop(Vector3(wide*(1.5-.3*k),wide*.42,wide*(1.1-.2*k)),500+i*3+k,.8)
+				var pos:=Vector3(x+cos(turned+k*2.1)*wide*.8,-.55+.1*k,zs(x)-off-sin(turned+k*2.1)*wide*.5)
+				var pose:=Transform3D(Basis(Vector3.UP,turned+k),pos)
+				ledge.mesh=preload('res://maps/photoreal/harbour/HarbourBeachStrata.gd').mesh(self,pose,Vector3(wide*(1.5-.3*k),wide*.42,wide*(1.1-.2*k)),500+i*3+k)
 				ledge.material_override=rock
-				ledge.position=Vector3(x+cos(turned+k*2.1)*wide*.8,-.55+.1*k,zs(x)-off-sin(turned+k*2.1)*wide*.5)
-				ledge.rotation.y=turned+k
+				ledge.transform=pose
+				ledge.name='SolbaramBeachStrata_%02d_%d'%[i,k]
+				ledge.set_meta('source_size',Vector3(wide*(1.5-.3*k),wide*.42,wide*(1.1-.2*k)))
+				ledge.set_meta('source_seed',500+i*3+k)
 				add_child(ledge)
 		else: scenery(['coast_rocks_01','rock_07','rock_09'][i%3],Vector3(x,-.2,zs(x)-off),wide,turned,140)
 	# Reeds along the stream mouth.

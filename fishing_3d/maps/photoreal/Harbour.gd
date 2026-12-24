@@ -9,6 +9,7 @@ const Mesher := preload('res://assets/AquariumMeshes.gd')
 const RockKit := preload('res://maps/RockKit.gd')
 const CastWear:=preload('res://maps/photoreal/harbour/HarbourConcreteWear.gd')
 const Facade:=preload('res://maps/photoreal/harbour/HarbourFacade.gd')
+const Tetra:=preload('res://maps/photoreal/harbour/HarbourTetra.gd')
 
 
 ## Cast concrete that stands in the sea: weathered grey above, dark with weed at
@@ -169,30 +170,10 @@ static func _net(tint: Color) -> StandardMaterial3D:
 ## A four-legged armour unit two metres and more across: round tapered legs run
 ## together at the middle, their ends chamfered as the mould leaves them.
 static func tetrapod(seed_value: int) -> ArrayMesh:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var noise := FastNoiseLite.new()
-	noise.seed = seed_value
-	noise.frequency = 1.6
-	const SIDES := 28
-	for leg: Vector3 in [Vector3(0, 1, 0), Vector3(.943, -.333, 0), Vector3(-.471, -.333, .816), Vector3(-.471, -.333, -.816)]:
-		var turn := Basis(Quaternion(Vector3.UP, leg.normalized()))
-		var rings := []
-		for r: Vector2 in [Vector2(.47, .05), Vector2(.385, .42), Vector2(.325, .80), Vector2(.275, 1.09), Vector2(.235, 1.16), Vector2(0.0, 1.165)]:
-			var ring := PackedVector3Array()
-			for i in SIDES:
-				var a := TAU * i / SIDES
-				var p := turn * Vector3(cos(a) * r.x, r.y, sin(a) * r.x)
-				ring.append(p * (1.0 + .018 * noise.get_noise_3dv(p * 2.0)))
-			rings.append(ring)
-		for j in rings.size() - 1:
-			for i in SIDES:
-				var k := (i + 1) % SIDES
-				tool.set_smooth_group(0 if j < 3 else j)
-				for p: Vector3 in [rings[j][i], rings[j + 1][k], rings[j + 1][i], rings[j][i], rings[j][k], rings[j + 1][k]]: tool.add_vertex(p)
-	tool.generate_normals()
-	tool.index()
-	return tool.commit()
+	return Tetra.mesh(seed_value)
+
+static func tetrapod_concrete(tint:Color,seed_value:int)->ShaderMaterial:
+	return Tetra.material(tint,seed_value)
 
 
 ## Poses for a slope of armour units: most standing on three legs as they are
