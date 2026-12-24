@@ -125,13 +125,30 @@ static func _fractured(world,pose:Transform3D,span:Vector2,low:float,high:float,
 		ring.append(Vector2(cos(angle)*span.x*.5,sin(angle)*span.y*.5)*rng.randf_range(.83,1.0))
 	var lift:Array[float]=[]
 	for i in n:lift.append(rng.randf_range(-.16,.12)*(high-low))
+	# Chip each corner inward by a different amount. Two corners per old
+	# vertex keep the existing conservative footprint and break planar slabs.
+	var corners:=ring.duplicate()
+	var old_lift:=lift.duplicate()
+	ring.clear();lift.clear()
+	for i in n:
+		var prev:=(i+n-1)%n
+		var next:=(i+1)%n
+		var a:=rng.randf_range(.09,.30);var b:=rng.randf_range(.06,.24)
+		ring.append(corners[i].lerp(corners[prev],a))
+		ring.append(corners[i].lerp(corners[next],b))
+		lift.append(lerpf(old_lift[i],old_lift[prev],a))
+		lift.append(lerpf(old_lift[i],old_lift[next],b))
+	n=ring.size()
 	var rows:Array=[]
 	for j in 8:
 		var t:float=[0.,.12,.43,.46,.50,.81,.93,1.][j]
 		var width:float=[.75,1.,.94,.87,.98,.91,.82,.70][j]
 		var row:Array[Vector3]=[]
 		for i in n:
-			var point:=ring[i]*width+Vector2(.10*t*span.x,-.08*t*span.y)
+			# A few corners lose extra material along one stratum, not an
+			# all-over noisy normal. No outward displacement.
+			var chipped:=1.-(.06+.07*absf(sin(float(key+i*17+j*11))))*float((i+j*3)%5==0)
+			var point:=ring[i]*width*chipped+Vector2(.10*t*span.x,-.08*t*span.y)
 			var y:float=lerpf(low,high,t)+lift[i]*t
 			var wp:=pose*Vector3(point.x,0.,point.y)
 			if j==0:y=minf(y,world.drawn_height(wp.x,wp.z)-pose.origin.y-.12)
@@ -174,6 +191,16 @@ static func _grant(world,p:Vector2,span:Vector2,rot:float,top:float,key:int)->Di
 	if low>-.10:return {}
 	return {'pose':pose,'mesh':mesh,'span':span,'key':key,'high':high,'buried':low,'bed_min':bed_min}
 
+# Scoped beach surface: direct bindings ensure the scan remains available
+# under the headless test as well as Forward+.
+static func _granite_material()->ShaderMaterial:
+	var m:=ShaderMaterial.new()
+	m.shader=preload('res://maps/photoreal/harbour/HarbourBeachGranite.gdshader')
+	m.set_shader_parameter('scan_albedo',preload('res://assets/photoreal/seaside_rock_diff.webp'))
+	m.set_shader_parameter('scan_normal',preload('res://assets/photoreal/seaside_rock_nor.webp'))
+	m.set_shader_parameter('scan_arm',preload('res://assets/photoreal/seaside_rock_arm.webp'))
+	return m
+
 static func _plant_mass(world,piece:Dictionary,gi:int,k:int,mat:ShaderMaterial)->void:
 	var node:=MeshInstance3D.new()
 	node.mesh=piece.mesh;node.transform=piece.pose;node.material_override=mat
@@ -208,10 +235,7 @@ static func crest_groups(world,occupied:Array)->Dictionary:
 				trial.append(piece)
 			if trial.size()==3:pieces=trial;break
 		if pieces.is_empty():groups.append(0);continue
-		var mat:=RockKit.stone_material(Color('85827b'),.16,.015,.015,'seaside_rock',.92)
-		mat.set_shader_parameter('mirror_level',0.)
-		mat.set_shader_parameter('drums',.08)
-		mat.set_shader_parameter('barnacles',.75)
+		var mat:=_granite_material()
 		for k in pieces.size():
 			_plant_mass(world,pieces[k],gi,k,mat);made+=1
 			var p:Vector3=pieces[k].pose.origin
