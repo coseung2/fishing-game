@@ -165,6 +165,8 @@ func build():
 		CasimbuGround.scatter(self,_soil)
 		# Clear water over tawny stone: green only where it is deep.
 		water.material_override.set_shader_parameter('absorb',Vector3(.24,.165,.25))
+		# Its pools throw the wood back in torn slivers, as the lake's water does.
+		water.material_override.set_shader_parameter('lake',1.2)
 		# A whole wood casts these shadows, every leaf cut out per pixel, and the
 		# lower the sun the more of it each pixel of the map passes through.
 		_shadow_atlas=4096
