@@ -104,6 +104,48 @@ func pull(on: bool) -> void:
 
 
 var _from_top := false
+var _round := [0]
+var _nearest := INF
+var _no_nearer := 0.0
+var _over_it := 0.0
+## Fast in a crack of the stone: very seldom, and never for good. A pull or two
+## of the rod frees it, or the line given slack.
+const STICKS := .007
+var stuck := false
+var _on_stone := false
+var _tries := 0
+var _slack_for := 0.0
+var dice := RandomNumberGenerator.new()
+
+func _init() -> void: dice.randomize()
+
+
+func _meets(high: float) -> void:
+	if _on_stone or not winding or high < .15 or at.y > -bed + high + .12: return
+	_on_stone = true
+	if dice.randf() < STICKS:
+		stuck = true
+		_tries = dice.randi_range(1, 2)
+		_slack_for = 0.0
+
+
+func _stuck(dt: float, reel: bool, free: bool) -> bool:
+	if not stuck: return false
+	_slack_for = _slack_for + dt if free else 0.0
+	if _owed > 0.0:
+		_owed = 0.0
+		_tries -= 1
+	if _tries <= 0 or _slack_for > 1.2:
+		stuck = false
+		_spark = .8
+		return false
+	drawn = move_toward(drawn, float(_pulling), dt * (7.0 if _pulling else 2.4))
+	winding = reel
+	load = move_toward(load, .62 if reel or _pulling else .10, dt * 2.4)
+	life = move_toward(life, 0.0, dt * 3.0)
+	loose = 0.0 if reel or _pulling else .4
+	return true
+
 var _hauled := 0.0
 
 ## The surface is broken: once each time, and a trail of it for as long as it lasts.
@@ -152,6 +194,15 @@ func step(dt: float, reel: bool, feet: Vector3, world: Object, fast := false, sp
 	splash = 0.0
 	_splashed += dt
 	bed = -float(world.call('height', at.x, at.z))
+	# A stone or a log under it is climbed, and one that stands out gone round.
+	var stones = world.get('blocks')
+	if stones != null:
+		var over: float = -stones.top(at.x, at.z)
+		if over < bed and over > .10:
+			_meets(bed - over)
+			bed = over
+		else: _on_stone = false
+	if _stuck(dt, reel, free): return 0.0
 	_since += dt
 	knocked += dt
 	if reel != winding:
@@ -181,7 +232,19 @@ func step(dt: float, reel: bool, feet: Vector3, world: Object, fast := false, sp
 		var run: Vector2 = world.current_at(at.x, at.z) * dt * grip
 		at += Vector3(run.x, 0, run.y)
 	_tether(before, feet, world, free)
+	# Caught in a corner of the rocks and wound at all the same, it is lifted over.
+	if left < _nearest - .03 or not reel:
+		_nearest = left if reel else INF
+		_no_nearer = 0.0
+	else: _no_nearer += dt
+	if _no_nearer > 1.6: _over_it = .9
+	_over_it -= dt
+	if stones != null and _over_it <= 0.0:
+		at = stones.along(before, at, .10, _round)
+		# Held back by a stone it has that much more line out.
+		out = maxf(out, ((at - feet) * Vector3(1, 0, 1)).length())
 	var lowest := -maxf(bed - .05, .03)
+	if stones != null: lowest = maxf(lowest, minf(stones.top(at.x, at.z) + .05, -.03))
 	if swept > 0.0: at.y += swept * (.85 if _off_bed or _from_top else .22)
 	elif reel:
 		var run_at := -runs_at(speed)

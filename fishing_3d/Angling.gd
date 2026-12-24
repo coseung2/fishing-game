@@ -1026,12 +1026,16 @@ func reel_up(strike:=false)->void:
 	drops=false
 	held=false
 	in_from=bob
+	_beside=Vector3.ZERO
 	in_s=clampf(Vector2(bob.x-start.x,bob.z-start.z).length()/WIND_IN,IN_S.x,IN_S.y)
 	if clung!=null: in_s=clampf(in_s/float(clung.row().pace),2.2,10.0)
 	if bail_open:
 		bail_open=false
 		latched.emit()
 	if strike: struck.emit(in_from.distance_to(start))
+
+var _beside:=Vector3.ZERO
+var _step:=0.0
 
 ## 0 out on the water to 1 at the rod's tip.
 func brought_in()->float:
@@ -1043,6 +1047,12 @@ func _bring_in(tip,world)->void:
 	bob=in_from.lerp(to,part)
 	var surface:=.02+.16*sin(PI*clampf(timer/.34,0.0,1.0))
 	if world!=null: surface=maxf(surface,world.height(bob.x,bob.z)+.05)
+	# The rig is drawn round a rock that stands out, and over one that does not.
+	var stones=world.get('blocks') if world!=null else null
+	if stones!=null:
+		_beside=_beside.lerp(stones.aside(bob,start,_beside),1.0-exp(-_step*5.0))
+		bob+=_beside
+		surface=maxf(surface,minf(stones.top(bob.x,bob.z)+.05,.6))
 	if clung!=null:
 		bob+=(to-in_from).cross(Vector3.UP).normalized()*clung.aside()*sin(PI*part)
 		surface-=.10*clung.load_now()
@@ -1130,6 +1140,7 @@ func _size_reward() -> bool:
 func tick(dt,player,tip=null,world=null):
 	wind_scale=_wind_rate(player) if phase=='fight' or (phase=='wait' and spin!=null) else 1.0
 	hands_full=maxf(0.0,hands_full-dt)
+	_step=dt
 	timer+=dt
 	# A bite waits until the rod is in the hand.
 	if phase=='bite' and hands_full>0.0: timer=0.0

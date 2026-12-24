@@ -789,6 +789,7 @@ func menu(next, capture_click=false):
 	_reset_hand()
 	camp.settle_hands()
 	if play:
+		w.ready_blocks(p)
 		_begin_play_pointer(capture_click)
 	else:
 		pointer.stop()

@@ -92,6 +92,23 @@ func _ready():
 		view.msaa_3d=_view_msaa as Viewport.MSAA
 		view.screen_space_aa=Viewport.SCREEN_SPACE_AA_SMAA
 
+## What stands in the water (WaterBlocks), once a line is to be drawn through
+## it: a place only looked at has none.
+var blocks:Node3D
+func ready_blocks(angler:CollisionObject3D=null)->Node3D:
+	if blocks==null:
+		blocks=load('res://maps/WaterBlocks.gd').new()
+		blocks.name='WaterBlocks'
+		add_child(blocks)
+		blocks.gather(self)
+	if angler!=null: blocks.leave_out(angler)
+	return blocks
+
+## The bed with what lies on it, as a lure meets it.
+func bed_at(x:float,z:float)->float:
+	var bed:=float(height(x,z))
+	return bed if blocks==null else maxf(bed,blocks.top(x,z))
+
 ## A new flock holds whatever was in memory until it is first moved: nothing
 ## is drawn of it before that.
 static func unseen(mm:MultiMesh)->void:

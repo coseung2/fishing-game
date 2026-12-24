@@ -265,8 +265,9 @@ func update_gear(f, dt := 0.0):
 			# The rod swept up and back with the lure on it.
 			rod.rotation.x += spin.drawn * .62
 			pull_ += spin.drawn * .30 + spin.tapped() * .38
+			if spin.stuck: pull_ = spin.load
 			nod = lerpf(nod, pull_, 1.0 - exp(-dt * (40.0 if spin.knocked < .4 else 16.0))) if dt > 0.0 else pull_
-			if dt > 0.0 and spin.winding: reel.wind(crank_dt)
+			if dt > 0.0 and spin.winding and not spin.stuck: reel.wind(crank_dt)
 		elif spin != null and f.phase == 'bite':
 			# It has it: the tip is hauled down and the crank all but stops.
 			rod.rotation.x += spin.drawn * .62
@@ -537,6 +538,10 @@ func connect_hanging_line(end: Vector3, surface: float) -> void:
 		var u := float(i) / LINE_SECTIONS
 		if strain > 0.0: at += side * (.010 * strain * sin(PI * u) * sin(_shiver * 95.0 + u * 5.0))
 		centres.append(at)
+	var stones = world.get('blocks') if world != null else null
+	if stones != null:
+		var bent: PackedVector3Array = stones.bends(start, end)
+		if not bent.is_empty(): centres = _laid(start, bent, end)
 	# Never finer than a thread one can follow by eye out to the float.
 	var eye := get_viewport().get_camera_3d()
 	var thick := PackedFloat32Array()
@@ -565,6 +570,19 @@ func connect_hanging_line(end: Vector3, surface: float) -> void:
 		line.transform = Transform3D.IDENTITY
 		line.mesh = cast_line
 	line.show()
+
+## The line's sections laid from one end to the other over the points it bends
+## at, each of them kept.
+static func _laid(from: Vector3, over: PackedVector3Array, to: Vector3) -> PackedVector3Array:
+	var path := PackedVector3Array([from]) + over + PackedVector3Array([to])
+	while path.size() > LINE_SECTIONS + 1: path.remove_at(path.size() / 2)
+	while path.size() < LINE_SECTIONS + 1:
+		var longest := 0
+		for i in path.size() - 1:
+			if path[i].distance_squared_to(path[i + 1]) > path[longest].distance_squared_to(path[longest + 1]): longest = i
+		path.insert(longest + 1, (path[longest] + path[longest + 1]) * .5)
+	return path
+
 
 func connect_line(end):
 	if line.mesh!=straight_line: line.mesh=straight_line

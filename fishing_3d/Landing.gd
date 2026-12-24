@@ -69,6 +69,7 @@ func create_fish():
 	specimen.feel(&'fight')
 	jumping=false
 	_was=f.bob
+	_aside=Vector3.ZERO
 	_nose=Vector3.ZERO
 	_pose=0.0
 	_leap_at=randf_range(2.5,6.0)
@@ -139,6 +140,7 @@ var _leap:=-1.0
 const LEAPS:=1.3
 const LEAPS_M:=.55
 const GRAVITY:=9.8
+var _aside:=Vector3.ZERO
 func follow(dt:float):
 	var f=game.f
 	if f.phase not in ['fight','land']:
@@ -153,6 +155,13 @@ func follow(dt:float):
 	else:
 		var far_ratio=clampf(f.state.distance/f.initial,0,1)
 		point.y=-.065-far_ratio*.34-f._sunk*.73
+	# Round what stands out of the water, and over what lies under it.
+	var stones=game.w.get('blocks')
+	if stones!=null:
+		_aside=_aside.lerp(stones.aside(point,game.p.position,_aside),1.0-exp(-dt*4.0))
+		point+=_aside
+		var high:float=stones.top(point.x,point.z)
+		if high<stones.BLOCKED: point.y=maxf(point.y,minf(high+real_size*.16,-.05))
 	point.y+=_jump(dt)
 	if (point.y>0)!=jumping:
 		jumping=point.y>0
