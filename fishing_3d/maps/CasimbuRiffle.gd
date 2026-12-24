@@ -319,6 +319,8 @@ func shelf():
 	float_on_water(canoe,.5)
 	if scanned:
 		var visual=CasimbuCanoe.replace(self,canoe,false,'b8453a')
+		# Heavy green wood: she sits well down in the water.
+		visual.position.y=-.07
 		CasimbuProps.shelf(self,visual)
 		CasimbuCanoe.moor(self,canoe,visual)
 	else: box(Vector3(15.0,.4,7.6),Vector3(.1,1.2,.1),PLANKS[5])
@@ -381,7 +383,7 @@ func rapids():
 		for k in 3:
 			var strip=QuadMesh.new()
 			strip.size=Vector2(_build_randf_range(5,9),_build_randf_range(4,7))
-			var o=draw_mesh(self,strip,Vector3(cx(z)+(k-1)*hw(z)*.55+_build_randf_range(-2,2),.025,z+_build_randf_range(-2,2)),_white(.85,.30,.75,{'speed':.85,'foam':.45,'opacity':.6,'stretch':Vector2(3,2),'body':.15,'fade_y':1.0}))
+			var o=draw_mesh(self,strip,Vector3(cx(z)+(k-1)*hw(z)*(.55 if not scanned else .36)+_build_randf_range(-2,2),.025,z+_build_randf_range(-2,2)),_white(.85,.30,.75,{'speed':.85,'foam':.45,'opacity':.6,'stretch':Vector2(3,2),'body':.15,'fade_y':1.0}))
 			o.rotation=Vector3(-PI/2,_build_randf_range(-.2,.2),0)
 			o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# The turtles' basking rock in the pool.

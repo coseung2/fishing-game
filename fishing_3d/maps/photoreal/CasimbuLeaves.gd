@@ -37,7 +37,7 @@ static func _skin(world, plant: String, far: bool, high: float, reach: Vector4, 
 	m.set_shader_parameter('lean', lean)
 	m.set_shader_parameter('tint_a', Color(tints[0]))
 	m.set_shader_parameter('tint_b', Color(tints[1]))
-	m.set_shader_parameter('waxy', .55)
+	m.set_shader_parameter('waxy', .18)
 	m.set_shader_parameter('gain', .70)
 	m.set_shader_parameter('through', .85)
 	return world.windy(m)
