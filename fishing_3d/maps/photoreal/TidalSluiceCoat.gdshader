@@ -66,9 +66,15 @@ void fragment() {
 		nm = texture(scan_normal, uv).rgb;
 		arm = texture(scan_arm, uv).rgb;
 	} else {
+		vec3 ownw = own;
+		if (panels > 0.0 || painted > 0.35) {
+			// Warp the lay so the scan's grain never falls into a visible repeat.
+			ownw.xy += (vec2(noise(own.xy * 0.33 + 3.0), noise(own.xy * 0.33 + 17.0)) - 0.5) * 0.9;
+			ownw.zy += (vec2(noise(own.zy * 0.35 + 9.0), noise(own.zy * 0.35 + 23.0)) - 0.5) * 0.9;
+		}
 		vec3 w = pow(abs(normalize(own_n)), vec3(6.0));
 		w /= w.x + w.y + w.z;
-		vec2 a = own.zy * scale + shift, b = own.xz * scale + shift, e = own.xy * scale + shift;
+		vec2 a = ownw.zy * scale + shift, b = ownw.xz * scale + shift, e = ownw.xy * scale + shift;
 		c = texture(scan, a).rgb * w.x + texture(scan, b).rgb * w.y + texture(scan, e).rgb * w.z;
 		nm = texture(scan_normal, a).rgb * w.x + texture(scan_normal, b).rgb * w.y + texture(scan_normal, e).rgb * w.z;
 		arm = texture(scan_arm, a).rgb * w.x + texture(scan_arm, b).rgb * w.y + texture(scan_arm, e).rgb * w.z;
@@ -97,12 +103,42 @@ void fragment() {
 		col *= 1.0 - 0.55 * joint * smoothstep(0.08, 0.0, px);
 		col *= 0.88 + 0.22 * hash(floor(cell)) ;
 		col *= mix(1.0, 0.62 + 0.5 * blot, 0.75);
+		// Damp below the tide mark and a ragged wrack line where it stops.
+		float rag = (noise(vec2(across.x * 1.6 + odd * 7.0, 4.0)) - 0.5) * 0.18 + (noise(across * 6.0) - 0.5) * 0.07;
+		float ty = wp.y + rag - 1.30;
+		float damp = (1.0 - smoothstep(-0.06, 0.04, ty)) * face;
+		float crust = smoothstep(-0.08, -0.02, ty) * (1.0 - smoothstep(0.0, 0.06, ty)) * smoothstep(0.30, 0.66, noise(vec2(across.x * 2.9 + 5.0, across.y * 0.7 + 2.0)));
+		col *= 1.0 - 0.28 * damp;
+		col = mix(col, vec3(0.52, 0.50, 0.46) * (0.72 + 0.5 * blot), crust * 0.50);
+		float wrack = smoothstep(0.55, 0.74, noise(vec2(across.x * 9.0 + 3.0, 2.0)) * 0.6 + noise(across * 31.0) * 0.4) * (1.0 - smoothstep(0.02, 0.085, abs(ty)));
+		col = mix(col, vec3(0.12, 0.11, 0.09), wrack * 0.72 * face);
+		r = mix(r, 0.55, damp * 0.5 + wrack * 0.4);
+		// Chipped arrises: rough aggregate where a mould edge has broken away.
+		float axis = max(max(abs(own_n.x), abs(own_n.y)), abs(own_n.z));
+		float bevel = 1.0 - smoothstep(0.55, 0.84, axis);
+		float chip_n = noise(own.xy * 7.0 + own.z * 5.0) * 0.55 + noise(own.zy * 19.0 + own.x * 13.0) * 0.45;
+		float chip = smoothstep(0.34, 0.58, chip_n + 0.22 * noise(own.xy * 2.1 + 9.0));
+		vec3 core = vec3(0.36, 0.34, 0.31) * (0.55 + 0.9 * noise(own.xy * 41.0 + own.z * 29.0));
+		col = mix(col, core, chip * bevel);
+		col *= 1.0 - 0.35 * bevel * (1.0 - chip);
+		r = mix(r, 0.95, bevel * (0.4 + 0.5 * chip));
+		// Stains running down in their own places along the wall, never repeated.
+		float streak = smoothstep(0.52, 0.86, noise(vec2(across.x * 1.7 + odd * 13.0, 2.0)) + 0.25 * noise(vec2(across.x * 4.3, 5.0)));
+		float flow = noise(vec2(across.x * 5.5 + 7.0, across.y * 0.38 + 11.0));
+		float stain = streak * smoothstep(0.32, 0.72, flow) * (0.6 + 0.4 * noise(vec2(across.x * 0.7, across.y * 0.2 + 4.0))) * face;
+		col = mix(col, col * vec3(0.97, 0.80, 0.62), stain * 0.9);
+		col *= 1.0 - 0.30 * stain;
 	}
 	// Dirt and rust that rain has carried down.
 	float run = noise(vec2(across.x * 9.0, across.y * 0.5)) * noise(vec2(across.x * 23.0, across.y * 1.1 + 5.0));
 	run = smoothstep(0.30, 0.62, run) * face;
 	col *= 1.0 - 0.35 * run;
 	float bite = noise(own.xy * 5.0 + own.z * 4.0 + shift) * 0.45 + noise(own.zy * 21.0 + own.x * 17.0) * 0.33 + noise(own.xy * 71.0 + own.z * 53.0) * 0.22;
+	if (metal > 0.5) {
+		// Patina blotches and vertical runs that no rib or bay repeats.
+		float streak = noise(vec2(own.x * 3.1 + 7.0, own.y * 0.45 + 3.0)) * 0.6 + noise(vec2(own.x * 8.7 + 1.0, own.y * 0.8)) * 0.4;
+		bite = mix(bite, 0.35 + 0.55 * streak + 0.25 * (noise(own.xy * 0.7 + 21.0) - 0.5), 0.55);
+	}
 	// Eaten in some places and hardly touched in others, worst low down.
 	float eaten = noise(wp.xz * 0.63 + vec2(wp.y * 0.41, 4.0)) * 0.6 + noise(vec2(across.x * 1.7 + 9.0, across.y * 0.9)) * 0.4;
 	float rusted = rust * smoothstep(0.62 - 0.32 * rust, 0.80 - 0.25 * rust, bite + 0.25 * run + (eaten - 0.52) * 0.85);

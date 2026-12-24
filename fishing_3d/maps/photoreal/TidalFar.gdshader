@@ -21,8 +21,13 @@ void fragment() {
 	dir.y = max(dir.y, 0.004);
 	vec3 behind = weathered(open_air(normalize(vec3(dir.x, dir.y * 0.6 + 0.012, dir.z))) * energy, dir);
 	float wood = n3(vec3(wp.xz * 0.045, wp.y * 0.09)) * 0.6 + n3(vec3(wp.xz * 0.16, wp.y * 0.3)) * 0.4;
+	float canopy = n3(vec3(wp.xz * 0.42, wp.y * 0.6)) * 0.55 + n3(vec3(wp.xz * 1.15, wp.y * 1.3)) * 0.45;
 	float lit = clamp(dot(normalize(wn), sun_to) * 0.5 + 0.5, 0.0, 1.0);
-	vec3 near_c = mix(vec3(0.030, 0.034, 0.030), vec3(0.075, 0.070, 0.045), wood) * (0.4 + 1.3 * lit) * energy;
+	// Near ridges read as forest in the haze: a dark grey-green (#5F6368 and
+	// darker in the hollows), its canopy uneven row on row.
+	vec3 near_c = mix(vec3(0.042, 0.055, 0.058), vec3(0.128, 0.142, 0.156), wood);
+	near_c *= 0.72 + 0.56 * canopy;
+	near_c *= (0.55 + 0.85 * lit) * energy;
 	near_c = mix(near_c, near_c * vec3(1.5, 1.7, 1.3), noon);
 	near_c *= mix(1.0, 0.25, dark);
 	float share = mix(air.x, air.y, clamp(wp.y / crest, 0.0, 1.0));

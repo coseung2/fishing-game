@@ -196,7 +196,7 @@ static func build(w) -> Node3D:
 		_turn(hardware,wheel_c+v*.052,v,[Vector2(.015,0),Vector2(.015,.168)],12)
 	_turn(hardware,wheel_c+Vector3(0,.222,0),Vector3.RIGHT,[Vector2(.022,0),Vector2(.023,.09),Vector2(.017,.11)],12)
 	# Paint/rust and bare hardware have separate physically plausible PBR.
-	Timber.put(root,leaf,_steel(Color('424f50'),.66,.70)).name='RibbedLeaf'
+	Timber.put(root,leaf,_steel(Color('424f50'),.72,.86)).name='RibbedLeaf'
 	Timber.put(root,hardware,_steel(Color('6c6d69'),.32,.24,2.1)).name='GuideBoltsAndShaft'
 	Timber.put(root,hoist,_steel(Color('5a7365'),.30,.78)).name='Reducer'
 	Timber.put(root,seal,_coat('rusty_metal_02',Color('181c19'),{'painted':.96,'rust':.0,'rough':.94,'shine':.12,'relief':.20})).name='Gasket'

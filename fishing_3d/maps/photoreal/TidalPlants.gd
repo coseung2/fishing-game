@@ -9,10 +9,12 @@ const Wetland := preload('res://maps/photoreal/Wetland.gd')
 const Works := preload('res://maps/photoreal/TidalWorks.gd')
 const Mud := preload('res://maps/photoreal/TidalMud.gd')
 const FOLIAGE := 'res://maps/photoreal/TidalPlant.gdshader'
-## The leaves' reds, sRGB: foot, body, tip.
-const REDS := [['3e2622', '5f2329', '7e3331'], ['4a3a2c', '75402f', '9a6446'], ['33202a', '4f2029', '6a2c36'], ['43302a', '66282a', '884038'], ['3c3a2a', '6a4a34', '8f6a48']]
+## The leaves' reds, sRGB: foot, body, tip. Two thirds of the seepweed stand
+## carries the magenta-purple of Suaeda japonica late in October (#8E3048),
+## a quarter is brown-red and the rest has gone yellow-green.
+const REDS := [['3a1028', '8e2c5a', '9c3566'], ['341026', '802a54', '94305f'], ['32201c', '6e3a34', '844a44'], ['32401d', '5f7234', '7e8540']]
 ## How each kind grows: stems, height, spread, how upright its twigs are.
-const HABITS := [[10, .30, .13, 1.0], [8, .17, .22, .55], [14, .37, .12, 1.25], [9, .24, .19, .8], [4, .36, .07, 1.2]]
+const HABITS := [[13, .30, .14, 1.0], [15, .36, .13, 1.15], [11, .28, .16, .85], [12, .33, .15, .95]]
 const DRY := ['57503e', '8f8262', 'b9ab8c']
 const HAY := ['47432f', '7b7352', 'a89c74']
 ## Islands of reed: x, z, reach, how many clumps.
@@ -39,7 +41,7 @@ static func _skin(w, tall: float, back: Color, stiff: float, tint := Color.WHITE
 
 ## One plant a third of a metre high. `leaves` how many on each twig, `fat` how
 ## much larger each is drawn to stand for the ones a lighter mesh leaves out.
-static func _plant(kind: int, leaves: int, fat: float, sides: int) -> ArrayMesh:
+static func _plant(kind: int, leaves: int, fat: float, sides: int, stems_scale := 1.0, twigs := 11) -> ArrayMesh:
 	var reds: Array = REDS[kind]
 	var habit: Array = HABITS[kind]
 	var rng := RandomNumberGenerator.new()
@@ -49,15 +51,15 @@ static func _plant(kind: int, leaves: int, fat: float, sides: int) -> ArrayMesh:
 	var foot := Wetland._lin(reds[0])
 	var body := Wetland._lin(reds[1])
 	var tip := Wetland._lin(reds[2])
-	for s in int(habit[0]):
+	for s in maxi(int(round(float(habit[0]) * stems_scale)), 4):
 		var a := s * 2.4 + rng.randf_range(-.7, .7)
 		var out := Vector3(cos(a), 0, sin(a))
 		var tall: float = habit[1] * rng.randf_range(.55, 1.2)
 		var spread: float = habit[2] * rng.randf_range(.25, 1.35)
 		var at := func(t: float) -> Vector3: return out * (.008 + spread * pow(t, 1.4)) + Vector3(0, tall * t, 0)
 		if sides > 0: Wetland._tube(st, [[at.call(0.0), .0026, foot], [at.call(.5), .0018, foot.lerp(body, .5)], [at.call(1.0), .0007, body]], sides)
-		for k in 9:
-			var t := .10 + k * .105
+		for k in twigs:
+			var t := .08 + k * (.86 / twigs)
 			var from: Vector3 = at.call(minf(t, 1.0))
 			var b := a + k * 2.1 + rng.randf_range(-.5, .5)
 			var way := (Vector3(cos(b), 0, sin(b)) * .8 + out * .3 + Vector3.UP * rng.randf_range(.6, 1.3) * float(habit[3])).normalized()
@@ -68,7 +70,7 @@ static func _plant(kind: int, leaves: int, fat: float, sides: int) -> ArrayMesh:
 				var c := i * 2.4 + rng.randf()
 				var leaf := (Vector3(cos(c), .55, sin(c)) + way * .9).normalized()
 				var shade := body.lerp(tip, clampf(t * .7 + rng.randf_range(-.25, .45), 0.0, 1.0)) * rng.randf_range(.75, 1.2)
-				_leaf(st, from + way * long * u, leaf, rng.randf_range(.014, .029) * pow(fat, .65), .0026 * fat, shade)
+				_leaf(st, from + way * long * u, leaf, rng.randf_range(.012, .024) * pow(fat, .65), .0024 * fat, shade)
 	return st.commit()
 
 
@@ -103,36 +105,48 @@ static func _seepweed(w) -> void:
 				var pick := rng.randf()
 				var m := Shape.marsh(x, z)
 				if m <= 0.0 or not _root(x, z): continue
-				# Thickets with nothing between them: shoulder to shoulder inside,
-				# dwindling to seedlings at the edge, a rare stray beyond.
-				var stand := Shape.n(x * .38 + 7.0, z * .38) * .60 + Shape.n(x * 1.3, z * 1.3 + 31.0) * .28 + Shape.n(x * 4.1 + 3.0, z * 4.1) * .12
+				# Patches a few metres wide, thickening to shoulder to shoulder
+				# inside and breaking up into seedlings at the edges and strays.
+				var stand := Shape.n(x * .115 + 7.0, z * .115 + 3.0) * .58 + Shape.n(x * .34 + 21.0, z * .34 + 11.0) * .27 + Shape.n(x * 1.1 + 3.0, z * 1.1) * .15
 				stand += .10 * (m - .6)
-				var core := smoothstep(.53, .62, stand)
-				var fringe := smoothstep(.46, .53, stand) * (1.0 - core)
-				if dice > core * .80 + fringe * .30 + .0022: continue
+				var core := smoothstep(.40, .49, stand)
+				var fringe := smoothstep(.34, .40, stand) * (1.0 - core)
+				if dice > core * .68 + fringe * .26 + .002: continue
 				var age := Shape.n(x * .27 + 19.0, z * .27 + 3.0)
 				var size := lerpf(.55, 1.05, luck) * lerpf(.75, 1.45, age) if luck > .30 else lerpf(.18, .45, luck / .30)
 				if core < .3 and pick < .8: size *= lerpf(.30, .62, luck)
 				if core >= .3 and luck > .97: size = 1.75
-				# One kind has the upper hand in any one place.
-				var kind := int(fposmod(Shape.n(x * .19 + 41.0, z * .19) * 9.0 + (pick * 4.0 if pick > .55 else 0.0), 5.0))
+				# Four kinds in broad drifts: magenta most, then brown-red, then yellow-green.
+				var zone := Shape.n(x * .10 + 5.0, z * .10 + 9.0) * .72 + Shape.n(x * .43 + 2.0, z * .43 + 7.0) * .28
+				var kind := 0
+				if zone < .413: kind = 0 if Shape.n(x * .31 + 1.0, z * .31) < .5 else 1
+				elif zone < .56: kind = 2
+				else: kind = 3
 				out.append_array([x, Shape.height(x, z) - .030 * minf(size, 1.0), z, turn, size, kind])
 		return out)
-	for i in range(0, spots.size(), 6): Mud.stand(spots[i], spots[i + 2], .16 + .30 * spots[i + 4], .30 + .30 * minf(spots[i + 4], 1.0))
-	for k in 5:
-		var levels := [_plant(k, 7, .95, 4), _plant(k, 2, 1.9, 3), _plant(k, 1, 6.4, 0)]
-		levels[2] = Works.thinned(levels[2], 90)
+	for i in range(0, spots.size(), 6): Mud.stand(spots[i], spots[i + 2], .14 + .34 * spots[i + 4], .55 + .45 * minf(spots[i + 4], 1.0))
+	for k in 4:
+		var levels := [_plant(k, 6, 1.0, 4, 1.0, 10), _plant(k, 2, 1.9, 3, 0.75, 6), _plant(k, 1, 7.2, 0, 0.85, 11)]
+		levels[2] = Works.thinned(levels[2], 70)
 		var poses := []
 		for i in range(0, spots.size(), 6):
 			if int(spots[i + 5]) != k: continue
 			var s := spots[i + 4]
 			poses.append(Transform3D(Basis(Vector3.UP, spots[i + 3]).scaled(Vector3(s * 1.15, s, s * 1.15)), Vector3(spots[i], spots[i + 1], spots[i + 2])))
-		Works.field(w, levels, [7.5, 17.0, 120.0], poses, _skin(w, .40, Color(.07, .02, .02), 1.8, Color('c0b4ba')), 8.0)
+		Works.field(w, levels, [7.0, 18.0, 120.0], poses, _skin(w, .40, Color(.10, .025, .03), 1.8, Color('b4aab0')), 8.0)
 
 
 static func _root(x: float, z: float) -> bool:
 	if absf(x) < 9.2 and z > 13.0: return false
-	return absf(x - 24.0 - z * .12) > 1.15
+	if absf(x - 24.0 - z * .12) <= 1.15: return false
+	# Clear of the hulls lying aground and their warps.
+	for k in Shape.BERTHS.size():
+		var b: Array = Shape.BERTHS[k]
+		var at := Shape.berth(k)
+		var way := Vector2(-sin(b[4]), -cos(b[4]))
+		var off := Vector2(x - at.x, z - at.y)
+		if absf(off.dot(way)) < b[5] * .62 + 1.3 and absf(off.cross(way)) < b[6] * .5 + .9: return false
+	return true
 
 
 ## A clump of dry reed: canes, hanging blades, and nodding plumes gone pale.
@@ -158,26 +172,26 @@ static func _reed(seed_value: int, light: bool) -> ArrayMesh:
 		for k in (4 if light else 7):
 			var t := .22 + .10 * k * (7.0 / 4.0 if light else 1.0)
 			var from := foot.lerp(mid, t * 2.0) if t < .5 else mid.lerp(top, t * 2.0 - 1.0)
-			Wetland._blade(st, {'at': from, 'yaw': a + k * 2.6 + rng.randf_range(-.5, .5), 'height': rng.randf_range(.20, .42), 'width': rng.randf_range(.012, .020) * (1.5 if light else 1.0),
-				'lean': rng.randf_range(.8, 1.7), 'curve': 1.5, 'droop': rng.randf_range(.3, 1.1), 'twist': rng.randf_range(-1.2, 1.2), 'segs': 3 if light else 5, 'pal': DRY, 'bright': rng.randf_range(.7, 1.15), 'up_bias': .3, 'dry': true})
+			Wetland._blade(st, {'at': from, 'yaw': a + k * 2.6 + rng.randf_range(-.5, .5), 'height': rng.randf_range(.20, .42), 'width': rng.randf_range(.012, .020) * (2.6 if light else 1.0),
+				'lean': rng.randf_range(.8, 1.7), 'curve': 1.5, 'droop': rng.randf_range(.25, .9), 'twist': rng.randf_range(-1.2, 1.2), 'segs': 2 if light else 5, 'pal': DRY, 'bright': rng.randf_range(.7, 1.15), 'up_bias': .3, 'dry': true})
 		# Old broken canes and fallen blades crowd its foot.
 		for k in (4 if light else 7):
 			var fa := rng.randf() * TAU
 			var fr := rng.randf_range(.0, .26)
 			var stub := Vector3(cos(fa) * fr, 0, sin(fa) * fr)
 			if k % 2 == 0: Wetland._tube(st, [[stub, .0046 if not light else .0075, butt], [stub + Vector3(rng.randfn(0.0, .06), rng.randf_range(.12, .50), rng.randfn(0.0, .06)), .0034 if not light else .0058, butt.lerp(cane, .5)]], 3)
-			else: Wetland._blade(st, {'at': stub, 'yaw': fa, 'height': rng.randf_range(.16, .40), 'width': rng.randf_range(.012, .020) * (1.6 if light else 1.0), 'lean': rng.randf_range(.5, 1.6), 'curve': 1.6, 'droop': rng.randf_range(.3, .9), 'twist': rng.randf_range(-1.0, 1.0), 'segs': 3, 'pal': ['3b3325', '675a42', '8f8163'], 'bright': rng.randf_range(.7, 1.1), 'up_bias': .3, 'dry': true})
+			else: Wetland._blade(st, {'at': stub, 'yaw': fa, 'height': rng.randf_range(.16, .40), 'width': rng.randf_range(.012, .020) * (3.0 if light else 1.0), 'lean': rng.randf_range(.5, 1.6), 'curve': 1.6, 'droop': rng.randf_range(.25, .8), 'twist': rng.randf_range(-1.0, 1.0), 'segs': 2 if light else 3, 'pal': ['3b3325', '675a42', '8f8163'], 'bright': rng.randf_range(.7, 1.1), 'up_bias': .3, 'dry': true})
 		if s % 3 == 2: continue
 		var side := (lean.normalized() + Vector3(rng.randfn(0.0, .3), 0, rng.randfn(0.0, .3))).normalized()
-		var arms := 7 if light else 15
+		var arms := 6 if light else 15
 		for k in arms:
 			var u := k / float(arms - 1)
 			var fa := k * 2.4
 			var base := top + Vector3(0, -.22 + u * .22, 0)
 			var out := (Vector3(cos(fa), 0, sin(fa)) * .45 + side * .75).normalized()
 			var long := rng.randf_range(.10, .20) * (1.0 - u * .35)
-			var wide := rng.randf_range(.0045, .0085) * (1.6 if light else 1.0)
-			Wetland._tube(st, [[base, .0012, plume], [base + out * long * .5 + Vector3(0, long * .30, 0), wide, plume.lerp(pale, .6)], [base + out * long - Vector3(0, long * .10, 0), .0008, pale]], 3 if light else 4)
+			var wide := rng.randf_range(.0045, .0085) * (2.6 if light else 1.0)
+			Wetland._tube(st, [[base, .0024 if light else .0012, plume], [base + out * long * .5 + Vector3(0, long * .30, 0), wide, plume.lerp(pale, .6)], [base + out * long - Vector3(0, long * .10, 0), .0017 if light else .0008, pale]], 3 if light else 4)
 	return st.commit()
 
 
@@ -186,7 +200,7 @@ static func _reed(seed_value: int, light: bool) -> ArrayMesh:
 static func _leaf_blade(st: SurfaceTool, rng: RandomNumberGenerator, foot: Vector3, yaw: float, long: float, wide: float, lean: float, droop: float, tones: Array, segs: int) -> void:
 	var out := Vector3(cos(yaw), 0, sin(yaw))
 	var turn := rng.randf_range(-1.3, 1.3)
-	var kink := rng.randf_range(.45, .8) if rng.randf() < .3 else 2.0
+	var kink := 2.0 if wide > .010 or rng.randf() > .3 else rng.randf_range(.45, .8)
 	var last := []
 	for i in segs + 1:
 		var t := i / float(segs)
@@ -194,7 +208,8 @@ static func _leaf_blade(st: SurfaceTool, rng: RandomNumberGenerator, foot: Vecto
 		var at := foot + out * long * bend + Vector3(0, long * (t - droop * t * t * t - (.9 * (t - kink) if t > kink else 0.0)), 0)
 		at.y = maxf(at.y, .004)
 		var side := Vector3(-sin(yaw + turn * t), .18 * sin(turn * t * 2.0), cos(yaw + turn * t))
-		var w := wide * (1.0 - pow(t, 1.8)) * (.62 + .38 * smoothstep(0.0, .18, t))
+		# A blade keeps a narrow ribbon to its tip so far LOD never leaves specks in the air.
+		var w := wide * maxf(1.0 - pow(t, 1.8), .22) * (.62 + .38 * smoothstep(0.0, .18, t))
 		var up := (Vector3.UP * .8 - out * .5 * (1.0 - t)).normalized()
 		var tone: Color = (tones[0] as Color).lerp(tones[1], smoothstep(.02, .35, t)).lerp(tones[2], smoothstep(.55, 1.0, t))
 		var here := [[at + side * w, (up + side * .7).normalized(), tone], [at - up * w * .45, up, tone * .72], [at - side * w, (up - side * .7).normalized(), tone]]
@@ -214,7 +229,7 @@ static func _hay(kind: int, light: bool) -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var spec: Array = [[64, .14, .46, .10], [44, .16, .40, .13], [16, .30, .62, .05], [38, .05, .17, .12]][kind]
 	var count: int = spec[0]
-	if light: count = maxi(6, count / 4)
+	if light: count = maxi(7, count / 4)
 	for i in count:
 		var a := rng.randf() * TAU
 		var r: float = spec[3] * sqrt(rng.randf())
@@ -224,7 +239,7 @@ static func _hay(kind: int, light: bool) -> ArrayMesh:
 		var old := rng.randf()
 		var tones := [Wetland._lin('352d20'), Wetland._lin('6d6345').lerp(Wetland._lin('857752'), old), Wetland._lin('9c8f6c').lerp(Wetland._lin('b9b09a'), old)]
 		for k in 3: tones[k] *= rng.randf_range(.72, 1.15)
-		_leaf_blade(st, rng, foot, yaw, long, rng.randf_range(.0022, .0052) * (2.3 if light else 1.0), rng.randf_range(.15, .75) if kind != 1 else rng.randf_range(.7, 1.5), rng.randf_range(.05, .45), tones, 3 if light else 7)
+		_leaf_blade(st, rng, foot, yaw, long, rng.randf_range(.0030, .0068) * (3.0 if light else 1.0), rng.randf_range(.15, .75) if kind != 1 else rng.randf_range(.7, 1.5), rng.randf_range(.05, .45), tones, 2 if light else 7)
 	return st.commit()
 
 
@@ -262,23 +277,38 @@ static func _reeds(w) -> void:
 		rng.seed = 52103
 		var tall := PackedFloat32Array()
 		var low := PackedFloat32Array()
-		for isle: Array in REEDS:
+		for ii in REEDS.size():
+			var isle: Array = REEDS[ii]
+			# Two or three overlapping lobes of their own size and heading, so
+			# an island runs out in fingers and gaps rather than a round blob.
+			var lobes := []
+			var lr := RandomNumberGenerator.new()
+			lr.seed = 700 + ii * 13
+			var spread := lr.randf_range(-.55, .55)
+			for l in 2 + (ii % 2):
+				var la := spread + l * 2.2 + lr.randf_range(-.45, .45)
+				var off: float = isle[2] * lr.randf_range(.30, .70)
+				lobes.append([isle[0] + cos(la) * off * 1.45, isle[1] + sin(la) * off * .75, isle[2] * lr.randf_range(.45, .85)])
 			for i in isle[3] * 2:
+				var lb: Array = lobes[i % lobes.size()]
 				var a := rng.randf() * TAU
-				var r: float = isle[2] * sqrt(rng.randf()) * 1.15
-				var x: float = isle[0] + cos(a) * r * 1.35
-				var z: float = isle[1] + sin(a) * r * .8
+				var r: float = lb[2] * sqrt(rng.randf()) * 1.18
+				var x: float = lb[0] + cos(a) * r * 1.35
+				var z: float = lb[1] + sin(a) * r * .8
 				if z > 22.2 or not _root(x, z) or Shape.shore(x, z) < 4.2: continue
 				# Its edge runs in and out, and paths lie open through it.
-				var thick := Shape.n(x * .55 + 21.0, z * .55) * .65 + Shape.n(x * 1.7, z * 1.7 + 12.0) * .35 - .62 * pow(r / (isle[2] * 1.15), 2.0)
+				var rel := 9.0
+				for other: Array in lobes: rel = minf(rel, Vector2((x - other[0]) / (other[2] * 1.35), (z - other[1]) / (other[2] * .8)).length())
+				var thick := Shape.n(x * .55 + 21.0, z * .55) * .65 + Shape.n(x * 1.7, z * 1.7 + 12.0) * .35 - .62 * pow(minf(rel, 1.3), 2.0)
 				if thick < -.02: continue
 				var s := rng.randf_range(.55, 1.15) * lerpf(.62, 1.22, smoothstep(-.02, .40, thick))
 				tall.append_array([x, Shape.height(x, z) - .05, z, rng.randf() * TAU, s])
 			for i in isle[3] * 2:
+				var lb: Array = lobes[i % lobes.size()]
 				var a := rng.randf() * TAU
-				var r: float = isle[2] * rng.randf_range(.0, 1.25)
-				var x: float = isle[0] + cos(a) * r * 1.35
-				var z: float = isle[1] + sin(a) * r * .8
+				var r: float = lb[2] * rng.randf_range(.0, 1.3)
+				var x: float = lb[0] + cos(a) * r * 1.35
+				var z: float = lb[1] + sin(a) * r * .8
 				if z > 22.4 or not _root(x, z) or Shape.shore(x, z) < 4.0 or Shape.n(x * .8 + 3.0, z * .8 + 61.0) < .42: continue
 				low.append_array([x, Shape.height(x, z) - .012, z, rng.randf() * TAU, rng.randf_range(.45, 1.5)])
 		for i in 9000:
@@ -302,8 +332,8 @@ static func _reeds(w) -> void:
 	var cane := _skin(w, 1.95, Color(.17, .145, .10), 1.3)
 	for b: PackedFloat32Array in sets:
 		for i in range(0, b.size(), 5): Mud.stand(b[i], b[i + 2], .30 * b[i + 4] + .10, .55)
-	for k in 3: Works.field(w, [_reed(60 + k, false), _reed(60 + k, true)], [13.0, 170.0], posed.call(sets[0], k, 3), cane, 12.0)
-	for k in 4: Works.field(w, [_hay(k, false), _hay(k, true)], [17.0, 90.0], posed.call(sets[1], k, 4), _skin(w, .55, Color(.14, .125, .07), 1.4), 14.0, false)
+	for k in 3: Works.field(w, [_reed(60 + k, false), _reed(60 + k, true)], [11.0, 170.0], posed.call(sets[0], k, 3), cane, 12.0)
+	for k in 4: Works.field(w, [_hay(k, false), _hay(k, true)], [10.0, 90.0], posed.call(sets[1], k, 4), _skin(w, .55, Color(.14, .125, .07), 1.4), 14.0, false)
 
 
 # --- The windbreak ------------------------------------------------------------------

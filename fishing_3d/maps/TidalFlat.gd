@@ -150,8 +150,11 @@ func _evening(env:Environment)->void:
 	# The painted sun throws its own light on the water and the wet mud.
 	sun.light_specular=0.0
 	var m:ShaderMaterial=water.material_override
-	# Silt in suspension: it takes every colour nearly alike, blue most.
-	m.set_shader_parameter('absorb',Vector3(.42,.50,.68))
+	# Silt in suspension: it takes every colour nearly alike, blue most, and
+	# below a hand's depth of water it hides the bed altogether.
+	m.set_shader_parameter('absorb',Vector3(1.3,1.45,1.8))
+	m.set_shader_parameter('clarity',.11)
+	m.set_shader_parameter('silt',1.4)
 	m.set_shader_parameter('lake',2.4)
 	m.set_shader_parameter('chop',1.5)
 	# The same sky lies on it over the shelf as over the channel.
@@ -162,12 +165,20 @@ func _evening(env:Environment)->void:
 
 ## Hills across the bay and islands off the coast: [bearing from the middle in
 ## degrees clockwise from the sea, distance, length, height, seed, air at the
-## foot and at the crest].
+## foot and at the crest]. Three layers deep: dark forested ridges a kilometre
+## or so off, low islands beyond the creek's mouth, middle shoulders, and the
+## faintest ranges almost lost in the sky.
 const HILLS:=[
-	[-34.0,3300.0,2300.0,120.0,3,.93,.80],[-62.0,2500.0,1900.0,150.0,7,.90,.72],[-20.0,2300.0,560.0,40.0,11,.90,.74],
-	[33.0,3500.0,1500.0,96.0,13,.94,.82],[9.0,4100.0,720.0,58.0,17,.96,.88],[-5.0,3800.0,420.0,40.0,19,.96,.88],
-	[56.0,2300.0,1700.0,128.0,29,.88,.70],[84.0,1700.0,1500.0,118.0,37,.84,.62],
-	[-92.0,1700.0,1500.0,110.0,31,.84,.62],[-124.0,1500.0,1500.0,150.0,41,.80,.55],[150.0,1300.0,1500.0,140.0,43,.80,.52],[118.0,1500.0,1300.0,110.0,47,.82,.56],[-168.0,2200.0,2000.0,230.0,53,.86,.64]]
+	# Nearest: forested sea-facing ridges, dark grey-green in the haze.
+	[-18.0,1150.0,1200.0,58.0,61,.50,.38],[22.0,1080.0,1250.0,72.0,63,.48,.34],[-40.0,1260.0,1500.0,98.0,65,.46,.32],[38.0,1180.0,1400.0,88.0,67,.46,.32],
+	[72.0,1040.0,1300.0,92.0,69,.50,.36],[-78.0,1120.0,1400.0,90.0,71,.50,.36],[-112.0,1020.0,1300.0,104.0,73,.52,.38],[128.0,980.0,1200.0,94.0,75,.52,.38],
+	[170.0,1180.0,1500.0,124.0,77,.50,.36],[-150.0,1300.0,1600.0,150.0,79,.54,.42],
+	# Low islands lying off the mouth of the creek.
+	[3.0,560.0,210.0,15.0,87,.40,.32],[-8.0,660.0,240.0,16.0,81,.42,.34],[12.0,720.0,300.0,19.0,85,.44,.36],[-19.0,640.0,220.0,14.0,83,.42,.34],
+	# Middle shoulders behind them.
+	[-34.0,2050.0,1900.0,125.0,3,.74,.62],[56.0,1900.0,1700.0,132.0,29,.74,.60],[-62.0,2600.0,2100.0,160.0,7,.80,.66],[-92.0,1700.0,1500.0,115.0,31,.76,.62],[84.0,1900.0,1500.0,120.0,37,.76,.62],[118.0,1650.0,1300.0,112.0,47,.76,.62],[150.0,1750.0,1500.0,142.0,43,.74,.60],[-124.0,1850.0,1500.0,152.0,41,.74,.60],
+	# Farthest ranges, nearly the colour of the sky.
+	[33.0,3500.0,1500.0,96.0,13,.93,.84],[9.0,4100.0,720.0,58.0,17,.95,.88],[-5.0,3800.0,420.0,40.0,19,.95,.88],[-168.0,2600.0,2000.0,230.0,53,.88,.72],[-20.0,2700.0,560.0,40.0,11,.90,.78]]
 func _hills()->void:
 	for r:Array in HILLS:
 		var o:=MeshInstance3D.new()

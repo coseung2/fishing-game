@@ -105,7 +105,9 @@ static func _sluice(w) -> void:
 		Timber.piece(walls, Transform3D(Basis(), Vector3(side * 3.0, APRON_TOP + 1.28, 26.08)), Vector3(1.0, 2.6, .66), .03)
 		Timber.piece(walls, Transform3D(Basis(), Vector3(side * 3.2, APRON_TOP + 1.28, 25.58)), Vector3(.60, 2.6, .5), .01)
 		w.solid(Vector3(side * 3.0, APRON_TOP + 1.3, 25.6), Vector3(1.0, 2.6, 1.6))
-		Timber.piece(walls, Transform3D(Basis(Vector3.UP, side * -.10), Vector3(side * 6.05, -.05, 26.2)), Vector3(5.2, 4.1, 1.5), .035)
+		# Wing walls that hold the dike back: solid up at the pier and sloping
+		# down out into the riprap, which buries their outer ends.
+		Timber.piece(walls, Transform3D(Basis(Vector3.BACK, -side * .20) * Basis(Vector3.UP, side * -.10), Vector3(side * 6.35, .06, 26.0)), Vector3(5.9, 3.8, 1.3), .035)
 		w.solid(Vector3(side * 6.05, .9, 26.2), Vector3(5.2, 2.2, 1.5))
 	# The working deck across the piers, with its own rail and the hoist.
 	Timber.piece(walls, Transform3D(Basis(), Vector3(0, APRON_TOP + 2.74, 25.6)), Vector3(7.3, .34, 2.1), .03)
@@ -234,7 +236,7 @@ static func _apron_things(w) -> void:
 static func _face_clear(x: float, z: float) -> bool:
 	if absf(x) < 8.7 and z > 25.3 and z < 27.0: return false
 	if absf(x) < 3.9 and z < 27.0: return false
-	return absf(x - WALK_X - WALK_LEAN * z) > (1.35 if z < 25.6 else 1.15) or z < 21.0
+	return absf(x - WALK_X - WALK_LEAN * z) > (1.35 if z < 25.6 else 1.28) or z < 21.0
 
 
 static func _dike(w) -> void:
@@ -276,61 +278,106 @@ static func _dike(w) -> void:
 	road.material_override = coat(w, 'concrete_floor_02', Color('9b978d'), {'scale': .30, 'painted': .6, 'panels': 3.9, 'rough': 1.0, 'shine': .12, 'silt': .5, 'silt_top': 3.0})
 	road.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	w.add_child(road)
-	# Steps up the face from the walk's landing to the road, between two strings.
+	# Steps up the face from the walk's landing to the road: a solid flight of
+	# deep risers between two cheek walls, their sides buried in the stone.
 	var steps := Mesher.surface()
-	var z0 := 24.7
-	while z0 < 30.7:
-		var sx := WALK_X + WALK_LEAN * (z0 + .19)
-		Timber.piece(steps, Transform3D(Basis(Vector3.UP, .118), Vector3(sx, Shape.height(sx, z0 + .19) + .03 - .30, z0 + .19)), Vector3(1.62, .60, .40), .018)
-		z0 += .38
-	for side: float in [-1.0, 1.0]:
-		for i in 6:
-			var za := 24.5 + i * 1.04
-			var a := Vector3(WALK_X + WALK_LEAN * za + side * .93, 0, za)
-			var b := Vector3(WALK_X + WALK_LEAN * (za + 1.04) + side * .93, 0, za + 1.04)
-			a.y = Shape.height(a.x, a.z)
-			b.y = Shape.height(b.x, b.z)
-			Timber.piece(steps, Transform3D(Basis.looking_at((b - a).normalized(), Vector3.UP), (a + b) * .5 - Vector3(0, .12, 0)), Vector3(.24, .56, a.distance_to(b) + .10), .02)
+	const COUNT := 13
+	var y0 := Shape.height(WALK_X + WALK_LEAN * 24.75, 24.75) + .05
+	var y1 := 3.24
+	var rise := (y1 - y0) / COUNT
+	var depth := .47
+	for i in COUNT:
+		var zc := 24.62 + (i + .5) * depth
+		var sx := WALK_X + WALK_LEAN * zc
+		var top := y0 + (i + 1) * rise
+		Timber.piece(steps, Transform3D(Basis(Vector3.UP, .118), Vector3(sx, top - .75, zc)), Vector3(1.95, 1.50, depth + .06), .022)
 	_put(w, steps, _concrete(w))
 	_riprap(w)
 
 
-## Broken stone tipped down the dike's sea face: grey, angular, no two alike,
-## packed so close that little ground shows, some of it rolled out on the mud.
+## One angular piece of broken stone, its facets all unlike, a metre across
+## before it is scaled into the wall.
+static func _broken_stone(seed_value: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var pts: Array[Vector3] = []
+	for i in 14:
+		var dir := Vector3(rng.randfn(), rng.randfn() * .60, rng.randfn() * .80).normalized()
+		pts.append(dir * rng.randf_range(.30, .50))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in pts.size():
+		for j in range(i + 1, pts.size()):
+			for k in range(j + 1, pts.size()):
+				var a := pts[i]
+				var b := pts[j]
+				var c := pts[k]
+				var n := (b - a).cross(c - a)
+				var l := n.length()
+				if l < 1e-6: continue
+				n /= l
+				var d := n.dot(a)
+				var pos := 0
+				var neg := 0
+				for p: Vector3 in pts:
+					var s := n.dot(p) - d
+					if s > 1e-4: pos += 1
+					elif s < -1e-4: neg += 1
+				if pos > 0 and neg > 0: continue
+				var out := n
+				if pos > 0:
+					out = -n
+				else:
+					var t := b
+					b = c
+					c = t
+				var u := Vector3(1.0, 0.0, 0.0) if absf(out.x) < .8 else Vector3(0.0, 0.0, 1.0)
+				u = (u - out * u.dot(out)).normalized()
+				var v := out.cross(u)
+				for q: Vector3 in [a, b, c]:
+					st.set_normal(out)
+					st.set_uv(Vector2(.5 + q.dot(u) * 2.0, .5 + q.dot(v) * 2.0))
+					st.add_vertex(q)
+	return st.commit()
+
+
+## Broken stone tipped down the dike's sea face: angular grey pieces 0.3 to
+## 0.8 m packed so that they lock together, small chips in the joints, some
+## rolled out on the mud, the lowest course sunk in wet silt.
 static func _riprap(w) -> void:
-	var stones: Array = w.keep('riprap', func() -> Array:
+	var stones: PackedFloat32Array = w.keep('riprap', func() -> PackedFloat32Array:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 5212
-		var out := [PackedFloat32Array(), PackedFloat32Array()]
-		for i in 19400:
-			# Closer round the sluice, where one stands among them, and there
-			# small stuff chinked in between.
-			var x := rng.randf_range(-116.0, 116.0) if i < 15000 else rng.randf_range(-32.0, 32.0)
-			var z := rng.randf_range(21.4, 30.2)
-			if i % 13 == 0: z = 22.0 - absf(rng.randfn(0.0, 1.2))
+		var out := PackedFloat32Array()
+		for i in 24000:
+			# Closer round the sluice, where one stands among them, and small
+			# chips packed in the joints.
+			var x := rng.randf_range(-116.0, 116.0) if i < 18800 else rng.randf_range(-32.0, 32.0)
+			var z := rng.randf_range(21.35, 30.2)
+			if i % 13 == 0: z = 21.9 - absf(rng.randfn(0.0, 1.2))
 			if Shape.shore(x, z) < -.7 or not _face_clear(x, z): continue
-			var s := rng.randf_range(.58, 1.28) if rng.randf() < .62 else rng.randf_range(.25, .55)
-			if i >= 16600: s = rng.randf_range(.14, .40)
-			if z < 21.6: s *= rng.randf_range(.35, .8)
+			var big := rng.randf() < .72
+			var s := rng.randf_range(.42, .82) if big else rng.randf_range(.24, .42)
+			if i >= 21000: s = rng.randf_range(.14, .30)
+			if z < 21.7: s *= rng.randf_range(.45, .85)
 			var up := Vector3(0, 1, -.42 if z > 22.5 else 0.0).normalized()
 			var b := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3(rng.randfn(), rng.randfn() * .5, rng.randfn()).normalized(), rng.randfn(0.0, .55)) * Basis(Vector3.UP, rng.randf() * TAU)
-			b = b.scaled_local(Vector3(s, s * rng.randf_range(.55, .95), s * rng.randf_range(.7, 1.1)))
-			var p := Vector3(x, Shape.height(x, z) + s * rng.randf_range(-.06, .10), z)
-			out[i % 2].append_array([b.x.x, b.y.x, b.z.x, p.x, b.x.y, b.y.y, b.z.y, p.y, b.x.z, b.y.z, b.z.z, p.z])
+			b = b.scaled_local(Vector3(s, s * rng.randf_range(.62, .95), s * rng.randf_range(.72, 1.05)))
+			var p := Vector3(x, Shape.height(x, z) + s * rng.randf_range(-.18, .05), z)
+			out.append_array([b.x.x, b.y.x, b.z.x, p.x, b.x.y, b.y.y, b.z.y, p.y, b.x.z, b.y.z, b.z.z, p.z])
 		return out)
-	for k in 2:
-		var kinds: Array = Cover.forms(w, ['grey_a', 'grey_b'][k])[0]
-		var skin: ShaderMaterial = (kinds[0].surface_get_material(0) as ShaderMaterial).duplicate()
-		skin.set_shader_parameter('tint', Color('bcc4cc'))
-		skin.set_shader_parameter('saturation', .16)
-		var own: AABB = kinds[1].get_aabb()
-		var size := maxf(own.size.x, own.size.z)
+	for k in 3:
+		var rock := _broken_stone(9100 + k * 37)
+		var skin: ShaderMaterial = (Cover.skin(w, 'grey_a') as ShaderMaterial).duplicate()
+		skin.set_shader_parameter('tint', Color('b2b8b9'))
+		skin.set_shader_parameter('saturation', .02)
+		skin.set_shader_parameter('water_y', 0.0)
+		skin.set_shader_parameter('soak', .48)
 		var poses := []
-		var b: PackedFloat32Array = stones[k]
-		for i in range(0, b.size(), 12):
-			var basis := Basis(Vector3(b[i], b[i + 4], b[i + 8]), Vector3(b[i + 1], b[i + 5], b[i + 9]), Vector3(b[i + 2], b[i + 6], b[i + 10])).scaled_local(Vector3.ONE / size)
-			poses.append(Transform3D(basis, Vector3(b[i + 3], b[i + 7], b[i + 11]) - basis * own.get_center()))
-		field(w, [kinds[0], kinds[1], thinned(kinds[1], 170)], [7.0, 26.0, 320.0], poses, skin, 14.0)
+		for i in range(k * 12, stones.size(), 36):
+			var basis := Basis(Vector3(stones[i], stones[i + 4], stones[i + 8]), Vector3(stones[i + 1], stones[i + 5], stones[i + 9]), Vector3(stones[i + 2], stones[i + 6], stones[i + 10]))
+			poses.append(Transform3D(basis, Vector3(stones[i + 3], stones[i + 7], stones[i + 11])))
+		field(w, [rock], [320.0], poses, skin, 14.0)
 
 
 ## The same mesh in at most about `most` triangles.
@@ -766,8 +813,10 @@ static func _inland(w) -> void:
 			for s in 15:
 				var t := s / 14.0
 				path.append((tops[i][k] as Vector3).lerp(tops[i + 1][k], t) - Vector3(0, (.75 + .12 * k) * 4.0 * t * (1.0 - t), 0))
-			Mesher.rod(wires, path, .009, 4)
-	_put(w, wires, coat(w, '', Color('1d1d1e'), {'painted': 1.0, 'rough': .7}))
+			Mesher.rod(wires, path, .009, 6)
+	var wire_mat := ShaderMaterial.new()
+	wire_mat.shader = load('res://maps/photoreal/TidalWire.gdshader')
+	_put(w, wires, wire_mat)
 	var pines := [[], [], []]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5220
@@ -807,7 +856,8 @@ static func ridge(long: float, high: float, seed_value: int) -> ArrayMesh:
 			var crest := (.62 + .55 * noise.get_noise_2d(x / long * 2.2, 3.0) + .20 * noise.get_noise_2d(x / long * 7.0, 9.0)) * ends
 			var across := sin(minf(v * 1.12, 1.0) * PI * .5)
 			var spur := .20 * noise.get_noise_2d(x / long * 16.0, v * 1.4 + 20.0) * (1.0 - v)
-			var tree := .018 * noise.get_noise_2d(x / long * 90.0, v * 7.0)
+			# Forest canopy and rocky knolls roughen the nearer ridges.
+			var tree := .034 * noise.get_noise_2d(x / long * 70.0, v * 5.0) + .020 * noise.get_noise_2d(x / long * 180.0, v * 11.0)
 			row.append(Vector3(x, high * maxf(crest * clampf(across + spur, 0.0, 1.1) + tree * ends, 0.0) * 1.35, (1.0 - v) * long * .16))
 		rows.append(row)
 	return Timber.skin(rows)

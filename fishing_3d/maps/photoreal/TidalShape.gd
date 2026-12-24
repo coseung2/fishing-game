@@ -74,12 +74,17 @@ static func bed(x: float, z: float) -> float:
 	var q := rise / .13 + stray
 	var tread := (floorf(q) + smoothstep(.25, .97, fposmod(q, 1.0)) - stray) * .13
 	var y := -.012 + lerpf(rise, tread, .30 * smoothstep(.50, .70, n(x * .13 + 31.0, z * .13 + 31.0)) * bank)
-	y += (n(x * .55 + 40.0, z * .55 + 40.0) - .5) * .034 + (n(x * 1.9 + 40.0, z * 1.9 + 40.0) - .5) * .022 * smoothstep(-1.0, 1.0, s) * (1.0 - smoothstep(6.0, 12.0, d))
+	# Small lumps are held off near the water, so the shore is one clean step
+	# rather than a sheet of half-flooded mud.
+	var quiet := smoothstep(.12, .60, d)
+	y += ((n(x * .55 + 40.0, z * .55 + 40.0) - .5) * .034 + (n(x * 1.9 + 40.0, z * 1.9 + 40.0) - .5) * .022 * smoothstep(-1.0, 1.0, s) * (1.0 - smoothstep(6.0, 12.0, d))) * quiet
 	y += .14 * smoothstep(7.0, 45.0, d) + (n(x * .06, z * .06) - .5) * .12 * smoothstep(4.0, 12.0, d)
+	# Roughness of 5 to 15 cm breaks the smooth humps and the lips of channels.
+	y += ((n(x * .58 + 17.0, z * .58 + 43.0) - .5) * .105 + (n(x * 1.21 + 71.0, z * 1.21 + 9.0) - .5) * .065 + (n(x * 2.35 + 3.0, z * 2.35 + 29.0) - .5) * .030) * smoothstep(.45, 1.5, d)
 	y += scar(x, z, s)
 	# Shallow pans that the ebb leaves full.
 	y -= .055 * smoothstep(.66, .84, n(x * .15 + 110.0, z * .19 + 23.0) * .75 + n(x * .62 + 5.0, z * .62 + 90.0) * .25) * smoothstep(3.0, 6.0, d) * (1.0 - smoothstep(19.0, 21.0, z))
-	return lerpf(-.112, y, smoothstep(0.0, .7, d))
+	return lerpf(-.112, y + .135, smoothstep(0.0, .40, d))
 
 
 ## Where the bank has torn and slid a little: two low ledges with sharp lips
@@ -125,8 +130,12 @@ static func cut(x: float, z: float) -> float:
 	var u := fx - floorf(fx)
 	var v := fz - floorf(fz)
 	var c := lerpf(lerpf(_cut[i], _cut[i + 1], u), lerpf(_cut[i + RUNS_WIDE], _cut[i + RUNS_WIDE + 1], u), v)
-	# The lip breaks off sharp and ragged instead of rounding over.
-	return c * smoothstep(.030, .046, c + (n(x * 3.1, z * 3.1 + 5.0) - .5) * .034) if c > 0.0 else c
+	# The lip breaks off sharp and ragged instead of rounding over, wandering
+	# in and out a few centimetres so no channel edge runs smooth.
+	var cut_out := c * smoothstep(.030, .046, c + (n(x * 1.3 + 4.0, z * 1.3 + 9.0) - .5) * .055 + (n(x * 3.1, z * 3.1 + 5.0) - .5) * .034) if c > 0.0 else c
+	# Runnels shallow out as they meet the creek, so no low shard of mud is
+	# left cut off between two mouths at the waterline.
+	return cut_out * smoothstep(.25, 1.8, shore(x, z))
 
 
 ## Takes up what work_out() made.
