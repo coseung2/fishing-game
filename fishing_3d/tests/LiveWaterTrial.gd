@@ -122,14 +122,14 @@ func run() -> void:
 		body.add_child(shape)
 		body.position = box[0]
 		root.add_child(body)
-	for far: Array in [[120.0, 3.0], [140.0, 40.0]]:
+	for far: Array in [[120.0, 3.0], [140.0, 40.0], [160.0, 40.0], [180.0, 40.0]]:
 		var shell := StaticBody3D.new()
 		var skin := CollisionShape3D.new()
 		var solid := BoxMesh.new()
 		solid.size = Vector3(far[1], 2, 2)
 		skin.shape = solid.create_trimesh_shape()
 		shell.add_child(skin)
-		shell.position = Vector3(12.0 if far[1] > 9.0 else 0.0, 0, far[0])
+		shell.position = Vector3(12.0 if far[0] == 140.0 else 0.0, 3.0 if far[0] == 180.0 else 0.0, far[0])
 		root.add_child(shell)
 	for i in 3: await physics_frame
 	var shared: PackedByteArray = Live._row(space, Vector3(-12.8, .02, 100), Vector3(12.8, .02, 100), .1)
@@ -138,6 +138,10 @@ func run() -> void:
 	ok(hollow[108] == 0 and hollow[118] == 255 and hollow[138] == 255 and hollow[148] == 0, "a shell of triangles is not told right")
 	var bank: PackedByteArray = Live._row(space, Vector3(-12.8, .02, 140), Vector3(12.8, .02, 140), .1)
 	ok(bank[40] == 0 and bank[52] == 255 and bank[255] == 255, "a shell that runs out of the row is not told right")
+	var inland: PackedByteArray = Live._row(space, Vector3(-12.8, .02, 160), Vector3(12.8, .02, 160), .1)
+	ok(inland[0] == 255 and inland[128] == 255 and inland[255] == 255, "a row wholly under a bank is taken for water")
+	var under_deck: PackedByteArray = Live._row(space, Vector3(-12.8, .02, 180), Vector3(12.8, .02, 180), .1)
+	ok(under_deck[0] == 0 and under_deck[128] == 0 and under_deck[255] == 0, "the water under a deck is taken for ground")
 
 	# On a stream at 120 frames a second: a ring already on the card must go
 	# down with the water, smoothly, however the square is carried about.

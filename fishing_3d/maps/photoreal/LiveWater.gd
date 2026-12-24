@@ -395,6 +395,17 @@ static func _row(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3, wide:
 				_fill(row, start - a.x, e[0] - a.x, wide)
 				start = INF
 		if start < INF: _fill(row, start - a.x, b.x - a.x, wide)
+	# A row that meets no shell at all lies in open water, or wholly under a
+	# straight bank: there a ray from above goes into the ground and not out.
+	if shells.is_empty():
+		var mid := (a + b) * .5
+		var deep := {}
+		for hit: Array in _hits(space, mid + Vector3.UP * 80.0, mid):
+			if hit[1] != null: deep[hit[1]] = deep.get(hit[1], 0) + 1
+		for hit: Array in _hits(space, mid, mid + Vector3.UP * 80.0):
+			if hit[1] != null: deep[hit[1]] = deep.get(hit[1], 0) - 1
+		for more: int in deep.values():
+			if more > 0: row.fill(255)
 	return row
 
 
