@@ -347,8 +347,8 @@ Sources and provenance: [trees scan](cypress/trees/scan.json), [ground](../../to
 | cypress/props/pile.obj | 19473 | f1641df97b888628b7fc9cd85ecf6bcfbac9574e16a5338a1449f1194746705e |
 | cypress/ridges/autumn_field_puresky_2k.hdr | 4374736 | c54d0b38c90417419f83ed695c56f47675565536b0d3aa9a023a7472a70ed844 |
 | cypress/ridges/caddo_bare_earth.png | 25454 | 44042225452a55512e3249dcbdbb37705e58add57d7dd917e6b2c51153b04319 |
-| cypress/trees/bald_fluted.glb | 4592880 | ece396f9e09740ce3a2f20386abe63b89083c3f7acc066eb0ebf2b7e5a867031 |
-| cypress/trees/bald_fork.glb | 4625448 | 0fc206d1e858ba27c43a0a76dd405cd2a7b505a62d87cf31e8d19e697b21576c |
+| cypress/trees/bald_fluted.glb | 4535280 | 64a808782e5a05d6bbbcf138ffb1a532efed1ad979e287ce4095cbfed725fe56 |
+| cypress/trees/bald_fork.glb | 4567848 | d82f4c298c2eae1385ffdc32fec5bf2da942ef29d20af5a87748c896c8327291 |
 | cypress/trees/bark_arm.webp | 285474 | aa29724f99626d1a52b81cf6e42ee03e42a102a16485b09bf4d6a61363e001bc |
 | cypress/trees/bark_diff.webp | 1114974 | 2b91772ba2aa931aa27e80d69ba8356baa925345fc4bb0a64269b0497110897d |
 | cypress/trees/bark_nor.webp | 2297944 | 4caa5cd7b07e89fe005c1b4d856a6a554440c0000363392ad35fd6a72ffdf79e |
@@ -363,4 +363,4 @@ Sources and provenance: [trees scan](cypress/trees/scan.json), [ground](../../to
 | cypress/trees/oak_far_nt.webp | 259002 | 04ed71d5eefd6e865d4f301d6e0079a828da39df4a96e82bf543ba33695a0473 |
 | cypress/trees/oak_near_color.webp | 192124 | fe30348cbf420c7e9ad678749678d86a99e9b1a3c9b3f0d97a858b69f53d26fd |
 | cypress/trees/oak_near_nt.webp | 338356 | a24440cd0fbb4e61d9bcd203548066e5f7fc7aed4ca68927bfa06e46aaaf089f |
-| cypress/trees/water_oak.glb | 3749580 | d51dab62f6d41febd439f3b23e48aa6836e23e0d8c2c9c1165bd528c90d5151c |
+| cypress/trees/water_oak.glb | 3701576 | ae8a61ae0b8b692853532d503c5594710795327835c7018b606f18585ac9592e |

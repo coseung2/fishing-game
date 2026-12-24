@@ -172,6 +172,9 @@ def leaf_cards(tree,oak,L,book):
  larger; farther off whole leafy branch ends (1.2-2 m) take their place."""
  rng=random.Random(SEEDS['water_oak' if oak else 'bald_fork']+100+L);R=rng.uniform
  kind=book['oak' if oak else 'cypress'];page=kind['near' if L<2 else 'far'];cells=list(page['cells'].values());w,tall=page['metres']
+ # Every level opens sky between sprays (so the crown reads as tiers instead of
+ # a flat card).
+ w*=.82;tall*=.82
  out=Cards()
  def hang(at,way,size,flat=.6,**more):
   # Bayou cypress holds its sprays out in level tiers; oak twigs turn every way.
@@ -213,14 +216,13 @@ def leaf_cards(tree,oak,L,book):
  elif L==2:
   for fan in tree.fans:
    for sp in fan:
-    hang(spray_at(sp,.0),level(sp,.5),sp.reach*1.02/tall*R(.92,1.08),flat=.9,rows=1,fold=.34)
-    if sp.id%2==0: hang(spray_at(sp,R(.25,.5)),unit(level(sp,.4)*.6+sp.side*(1 if sp.id%2 else -1)*R(.6,1.)+Y*R(-.25,.35)),sp.reach*.63/tall*R(.9,1.1),flat=1.1,rows=1,fold=.34)
+    hang(spray_at(sp,.0),level(sp,.5),sp.reach*.94/tall*R(.92,1.08),flat=.9,rows=1,fold=.34)
   for b in arms:hang(on(b.q,.2),unit(b.q[-1]-b.q[0]+Y*R(-.1,.4)),R(.62,.8),flat=1.1,rows=1,fold=.34)
  else:
   for fan in tree.fans:
    for gi,g in enumerate((fan[::2],fan[1::2])):
-    sp=g[0];d=unit(sum(q.d for q in g));hang(np.mean([q.p for q in g],0)-d*.15,d,(1.16 if not oak else 1.08)*R(.9,1.08),flat=1.,rows=1,fold=.36)
-    if gi==0: hang(spray_at(g[-1],.35),unit(g[-1].side*R(-1,1)+d*.5+Y*R(-.1,.5)),(.78 if not oak else .74)*R(.9,1.1),flat=1.2,rows=1,fold=.36)
+    sp=g[0];d=unit(sum(q.d for q in g));hang(np.mean([q.p for q in g],0)-d*.15,d,(1.16 if not oak else 1.17)*R(.9,1.08),flat=1.,rows=1,fold=.36)
+    if gi==0: hang(spray_at(g[-1],.35),unit(g[-1].side*R(-1,1)+d*.5+Y*R(-.1,.5)),(.78 if not oak else .80)*R(.9,1.1),flat=1.2,rows=1,fold=.36)
  return out
 
 def drapes(tree,oak):
