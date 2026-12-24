@@ -84,7 +84,7 @@ void fragment() {
 	// Moss uses wider mip coverage compensation, particularly beyond 40m;
 	// its lower frayed third thins out to separate hanging threads.
 	bool moss = tissue == 2 && !green;
-	if (moss) ALPHA *= mix(1.0, 0.60, smoothstep(0.28, 1.0, COLOR.g));
+	if (moss) ALPHA *= mix(1.0, 0.52, smoothstep(0.35, 1.0, COLOR.g + 0.30 * (fract(COLOR.b * 57.3) - 0.5)));
 	ALPHA_SCISSOR_THRESHOLD = moss ? 0.34 : 0.4;
 	ALPHA_ANTIALIASING_EDGE = 0.3;
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(base_map, 0));
@@ -110,7 +110,8 @@ void fragment() {
 		EMISSION = vec3(0.0);
 		float lum=dot(base, vec3(0.3, 0.59, 0.11));
 		vec3 grey=mix(vec3(lum), base, 0.40);
-		ALBEDO = min(grey * vec3(0.74, 0.78, 0.62) * mix(0.78, 1.0, open) * mix(1.0, 0.84, rain_wet), vec3(0.20));
+		// (Most of its light is the blue of the sky: a straw tint keeps it grey-green.)
+		ALBEDO = min(grey * vec3(0.80, 0.735, 0.47) * mix(0.55, 1.0, open) * mix(0.72, 1.18, fract(COLOR.b * 23.7)) * mix(1.0, 0.84, rain_wet), vec3(0.21));
 		float nl=dot(ALBEDO, vec3(0.3, 0.59, 0.11));
 		ALBEDO = mix(vec3(nl), ALBEDO, mix(1.0, 0.40, night)) * mix(1.0, 0.70, night);
 	}

@@ -25,8 +25,8 @@ static func append(mesh:ArrayMesh,groups:Array,cells:Dictionary,level:int,materi
 			var a:float=g.angle+TAU*float(i)/7.0+rng.randf_range(-.12,.12)
 			var side:=Vector3(cos(a),0,sin(a))
 			var face:=side.cross(Vector3.UP).normalized()
-			var long:=clampf(float(g.length)*rng.randf_range(.88,1.04),.50,2.20)
-			var wide:float=clampf(g.width*rng.randf_range(.88,1.04),.22,.42)
+			var long:=clampf(float(g.length)*rng.randf_range(.62,1.62),.45,2.90)
+			var wide:float=clampf(g.width*rng.randf_range(.75,1.35),.20,.52)
 			var curl:=rng.randf_range(-.36,.36)
 			var offset:=axis*r*rng.randf_range(-.16,.16)+side*r*rng.randf_range(-.06,.06)
 			var cell:Array=cells['m%d'%rng.randi_range(0,7)]
@@ -38,7 +38,8 @@ static func append(mesh:ArrayMesh,groups:Array,cells:Dictionary,level:int,materi
 			for j in rows+1:
 				var t:=float(j)/float(rows)
 				var spread:=smoothstep(0.0,.22,t)
-				var taper:=lerpf(1.0,.56,smoothstep(.45,1.0,t))
+				# Fullest near the bough, then drawn out to a few threads.
+				var taper:=lerpf(1.0,.20,pow(smoothstep(.15,1.0,t),.8))
 				var width:=lerpf(r*.09,wide*.50,spread)*taper
 				for k in 3:
 					var s:=float(k-1)
