@@ -9,18 +9,15 @@ extends RefCounted
 ## Every kept cell is a prism with a dished top, chipped corners, a bevel
 ## under the rim and drums that shift sideways at horizontal joints.
 
-const FRACTURE_GAPS := [.018, .012, .016, .014, .015, .012, .018, .020, .012]
+# Six big fractures 5-24 cm wide, spaced 3-8 m apart across the whole floor.
+const FRACTURE_GAPS := [.24, .07, .15, .05, .19, .11]
 const FRACTURES := [
-	[Vector2(-8.5, -4.4), Vector2(8.0, -3.0)],
-	[Vector2(-7.0, -6.9), Vector2(6.5, -4.5)],
-	[Vector2(12.0, -1.2), Vector2(24.0, 1.6)],
-	[Vector2(-35.0, -2.6), Vector2(-22.0, 2.4)],
-	[Vector2(28.0, -2.0), Vector2(42.0, 3.0)],
-	[Vector2(-3.4, -2.0), Vector2(3.2, 1.2)],
-	# Wide open cracks running from the shelf toward the water.
-	[Vector2(-9.2, 7.5), Vector2(-4.2, -5.8)],
-	[Vector2(8.6, 8.2), Vector2(4.4, -6.6)],
-	[Vector2(-15.0, 4.6), Vector2(-11.0, -4.4)],
+	[Vector2(-10.2, 8.8), Vector2(-7.0, -6.8)],
+	[Vector2(-4.6, 9.2), Vector2(-1.0, -7.0)],
+	[Vector2(2.4, 9.0), Vector2(5.2, -6.8)],
+	[Vector2(9.0, 8.0), Vector2(7.0, -6.0)],
+	[Vector2(14.8, 7.0), Vector2(17.8, -4.0)],
+	[Vector2(-17.0, 5.0), Vector2(-14.0, -4.5)],
 ]
 const HOLES := [
 	# Missing columns on the seaward apron become tidal pools in the swell.
@@ -384,7 +381,11 @@ static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colo
 	if broken:
 		var sa := _chance(serial, 0, 36, seed_value) * TAU
 		slant = Vector2(cos(sa), sin(sa)) * lerpf(.12, .26, _chance(serial, 0, 37, seed_value))
-	var dish := lerpf(.006, .016, worn)
+	var dished := _chance(serial, 0, 41, seed_value) < .28
+	var dish := lerpf(.006, .016, worn) + (lerpf(.012, .042, _chance(serial, 0, 40, seed_value)) if dished else 0.0)
+	var bigbreak := (not glued) and _chance(serial, 0, 38, seed_value) < .25
+	var bk1 := int(_chance(serial, 0, 39, seed_value) * n) % n
+	var bk2 := (bk1 + 1) % n if _chance(serial, 0, 42, seed_value) < .38 else -1
 	var rin := (.48 if puddle else .60) + .07 * _chance(serial, 0, 22, seed_value)
 	var centre_y := high - dish
 	var first := points.size()
@@ -412,7 +413,15 @@ static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colo
 		var drop := .003 + .007 * worn + .002 * _chance(serial * 3 + k, 0, 9, seed_value)
 		if chip > .80: drop += .003 + .004 * _chance(serial + k * 11, 0, 10, seed_value)
 		drop = minf(drop, .014)
+		var cut_m := 0.0
+		if bigbreak:
+			if k == bk1: cut_m = .05 + .15 * _chance(serial + k * 53, 0, 43, seed_value)
+			elif k == bk2: cut_m = .03 + .08 * _chance(serial + k * 53, 0, 43, seed_value)
 		var q := p * shrink
+		if cut_m > 0.0:
+			var plen := maxf(p.length(), .05)
+			q = p * clampf(1.0 - cut_m / plen, .35, .95)
+			drop += cut_m * .28
 		var ry := high + q.dot(tilt + slant) - drop
 		rim_q.append(q)
 		rim_y.append(ry)

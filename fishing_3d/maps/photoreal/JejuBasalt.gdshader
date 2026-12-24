@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+global uniform vec3 day_light;
 // Procedural coastal rock: porous basalt (or, with vesicles 0, plain rock),
 // tinted by height above the sea. Below the swell line it is wet, dark and
 // glossy with white barnacle specks; a little above, a salt-bleached band;
@@ -25,6 +26,8 @@ uniform sampler2D detail_arm : filter_linear_mipmap, repeat_enable;
 uniform float mirror_level = -10000.0;
 // How thickly barnacles sit in the wet band.
 uniform float barnacles = 1.0;
+// Far sea rocks calm their night response so they match the dark foreground.
+uniform float night_calm = 0.0;
 // Columnar lava (Columns.gd): how far each prism has its own shade (COLOR.r),
 // and how rusty the rock weathers above the spray.
 uniform float drums = 0.0;
@@ -206,49 +209,42 @@ void fragment(){
 	float hj=abs(fract(wp.y*.96+COLOR.r*2.3+fbm(wp*vec3(.55,.28,.55)+13.)*1.2)-.5);
 	float hcut=(1.-smoothstep(.03,.09,hj))*vertical*drums;
 	col*=1.-.44*hcut*(1.-smoothstep(14.,40.,length(VERTEX))); // far off they would draw a grid
-	// Broad red-brown weathering over several slabs at once (the stronger
-	// r16 coverage), feathered into the grey with mid-scale mottling.
-	float rust_patch=fbm(wp*vec3(.075,.05,.075)+21.)*.70+broad*.30;
-	float rust_mask=smoothstep(.46,.62,rust_patch);
-	// Rust stays above the wet belt (no ragg shift), so no warm yellow smear
-	// appears at the waterline or under water.
-	col=mix(col,mix(col*vec3(1.46,1.14,.90),col*vec3(1.32,1.09,.92)+vec3(.006,.002,0.),drums),rust*rust_mask*.86*smoothstep(.65,1.75,wp.y-wet_line));
-	// Wet strip: dark and only gently glossy, its top wandering 0.4-0.9 m above
-	// the tide line; below it green-brown algae and barnacles round the water.
-	float wet_top=wet_line+.22+ragg;
-	float wet=1.-smoothstep(wet_top-.24,wet_top,wp.y);
-	float tide=1.-smoothstep(.10,.32,wp.y+ragg*.5);
-	float low=smoothstep(-.35,-.05,wp.y+ragg*.3);
-	float alg_band=tide*low;
-	// Algae film and barnacles sit on the vertical faces in the wet band; the
-	// low tops keep almost none, so no low column turns into a green cap.
-	float alg_face=mix(.06,1.,vertical);
-	float algae=alg_band*smoothstep(.28,.58,fbm(wp*vec3(1.9,1.1,1.9)+41.))*alg_face;
-	float barnacle=(1.-smoothstep(.12,.25,p19))*alg_band*smoothstep(.36,.56,fbm(wp*2.2+13.))*barnacles*mix(.25,1.,vertical);
-	// Salt-bleached band just above the wet strip, then lichen on upward faces.
-	float salt=smoothstep(.0,.25,wp.y-wet_top)*(1.-smoothstep(.25,1.0,wp.y-wet_top));
+	// Waterline rock is banded by real height above the sea: wet black up to
+	// +.35 m, a ragged green-brown moss and barnacle belt from +.2 to +.9 m,
+	// and dry grey above with only a faint red-brown oxide stain.
+	float hb=wp.y+ragg*.45;
+	float tide_on=step(0.,wet_line);
+	float wet_top=.35+.07*fbm(wp*vec3(1.2,.7,1.2)+4.);
+	float wet=(1.-smoothstep(wet_top-.10,wet_top+.05,hb))*tide_on;
+	float band_top=.90+.13*fbm(wp*vec3(.85,.40,.85)+13.);
+	float band_bot=.18+.10*fbm(wp*vec3(1.3,.9,1.3)+17.);
+	float belt=smoothstep(band_bot,band_bot+.12,hb)*(1.-smoothstep(band_top-.16,band_top+.06,hb))*tide_on;
+	float belt_face=mix(.35,1.,smoothstep(.25,.7,wn.y));
+	float patch1=smoothstep(.26,.60,fbm(wp*vec3(1.8,1.0,1.8)+41.));
+	float patch2=smoothstep(.40,.66,fbm(wp*vec3(2.4,1.2,2.4)+7.));
+	float algae=belt*patch1*(.35+.65*belt_face)*(.7+.3*grain);
+	float barnacle=(1.-smoothstep(.10,.22,p19))*belt*patch2*barnacles*(.25+.75*belt_face);
 	float up=clamp(wn.y,0.,1.);
-	float li=lichen*smoothstep(1.0,2.6,wp.y-wet_line)*smoothstep(.55,.8,fbm(wp*1.7+9.))*(.4+.6*up);
-	vec3 lichen_col=mix(vec3(.115,.10,.072),vec3(.125,.068,.025),step(.62,fbm(wp*2.3)));
-	col=mix(col,col*1.15+vec3(.01),salt*.12);
-	col=mix(col,lichen_col,li*.7);
-	col=mix(col,col*mix(.66,.58,drums),wet*(1.-.45*algae));
-	vec3 algae_col=mix(vec3(.006,.010,.004),vec3(.013,.015,.004),smoothstep(.35,.65,grain));
-	col=mix(col,algae_col*(.65+1.1*grain),algae*.74);
-	// Ragged, low-contrast moss and barnacle belt on the vertical faces at the
-	// waterline; irregular heights, never a bright white collar.
-	float shore_belt=(1.-smoothstep(.06,.58,wp.y+ragg*.9))*vertical;
-	float moss=shore_belt*smoothstep(.24,.52,fbm(wp*vec3(1.5,.7,1.5)+23.))*drums;
-	col=mix(col,vec3(.008,.012,.007)*(.75+.6*grain),moss*.20);
-	float barna=shore_belt*smoothstep(.42,.66,fbm(wp*vec3(2.2,1.1,2.2)+7.))*barnacles*drums;
-	col=mix(col,vec3(.075,.073,.066)*(.8+.4*grain),barna*.12);
-	col=mix(col,vec3(.15,.14,.12)*(.75+.5*grain),barnacle*.26);
-	// Under water the rock sinks into a dark green-brown weed tone; no warm
-	// yellow smears.
-	float under=(1.-smoothstep(-.55,-.08,wp.y+ragg*.25))*wet;
-	vec3 weed_tint=mix(vec3(.12,.16,.11),vec3(.15,.13,.09),smoothstep(.30,.70,grain));
-	col=mix(col,vec3(.014,.020,.015)*(.7+.7*grain),under*.94);
-	float wet_gloss=wet*(1.-.75*algae)*(1.-.6*under);
+	// Faint oxide on dry faces only, no strong warm wash.
+	float rust_patch=fbm(wp*vec3(.075,.05,.075)+21.)*.70+broad*.30;
+	float rust_mask=smoothstep(.52,.70,rust_patch);
+	col=mix(col,mix(col*vec3(1.20,1.06,.92),col*vec3(1.11,1.02,.93)+vec3(.004,.002,0.),drums),rust*rust_mask*.34*smoothstep(.92,1.25,hb));
+	float li=lichen*smoothstep(1.2,2.6,wp.y-wet_line)*smoothstep(.55,.8,fbm(wp*1.7+9.))*(.4+.6*up);
+	vec3 lichen_col=mix(vec3(.105,.092,.068),vec3(.11,.062,.026),step(.62,fbm(wp*2.3)));
+	col=mix(col,lichen_col,li*.50);
+	col=mix(col,vec3(.052,.053,.050)*(.75+.5*grain),drums*.16*smoothstep(.98,1.45,hb)*(.35+.65*up));
+	col=mix(col,col*mix(.72,.66,drums),wet*(1.-.5*algae));
+	vec3 algae_col=mix(vec3(.010,.014,.007),vec3(.024,.021,.010),smoothstep(.35,.65,grain));
+	col=mix(col,algae_col*(.72+.65*grain),algae*.52);
+	col=mix(col,mix(vec3(.010,.013,.007),vec3(.022,.019,.010),smoothstep(.3,.7,grain)),belt*patch1*.10);
+	col=mix(col,vec3(.090,.086,.076)*(.75+.5*grain),barnacle*.26);
+	col=mix(col,vec3(.15,.14,.12)*(.75+.5*grain),barnacle*.12);
+	// Under water the rock sinks into a dark green-brown weed tone.
+	float under=(1.-smoothstep(-.45,-.05,wp.y+ragg*.25))*wet;
+	// Wet black waterline band (stone dark, not a mirror).
+	col=mix(col,vec3(.007,.008,.009)*(.65+.55*grain),wet*.88*(1.-.5*under));
+	col=mix(col,vec3(.012,.017,.013)*(.7+.7*grain),under*.94);
+	float wet_gloss=wet*(1.-.55*algae)*(1.-.7*under);
 	// Damp left in the dished heads of low, worn columns: dark and quiet. Not
 	// open water: against the sun so small a pool is only a white scrap.
 	float pb=COLOR.b*.50+.50*fbm(wp*vec3(3.1,2.,3.1)+3.);
@@ -260,13 +256,19 @@ void fragment(){
 	// reads as neutral grey rock, not a cream slab.
 	float hl=dot(col,vec3(.3,.6,.1));
 	col=mix(col,vec3(hl),smoothstep(.03,.07,hl)*.5*(1.-wet));
+	// Far sea rocks at night are exposed to the full moon and read pale next
+	// to the shaded foreground; calm only those materials (night_calm).
+	float night_n=1.-smoothstep(.08,.35,dot(day_light,vec3(.3,.6,.1)));
+	col*=mix(1.,.72,night_calm*night_n);
 	ALBEDO=col;
 	// Damp rock catches light softly; only the tideline band is glossier, and
 	// even there it stays stone, not foil.
-	ROUGHNESS=mix(mix(max(rough_scan,.72),mix(.62,.72,drums),algae),mix(.78,.84,drums),wet_gloss);
+	ROUGHNESS=mix(mix(max(rough_scan,.72),mix(.62,.72,drums),algae),mix(.74,.80,drums),wet_gloss);
+	ROUGHNESS=mix(ROUGHNESS,.30,wet_gloss*(1.-.6*under));
 	ROUGHNESS=mix(ROUGHNESS,.96,under);
 	ROUGHNESS=mix(ROUGHNESS,.58,puddle);
 	SPECULAR=mix(mix(.12,.025,drums),mix(.10,.08,drums),wet_gloss)*(1.-.85*under);
+	SPECULAR=mix(SPECULAR,.24,wet_gloss*(1.-under));
 	SPECULAR=mix(SPECULAR,.10,puddle);
 	if(stain>0.)SPECULAR=mix(.12,.3,wet)*(1.-under);
 }

@@ -178,8 +178,10 @@ func ground_color(x,z)->Color:
 		var shade:=lerpf(lerpf(.13,.17,smoothstep(.0,6.0,d)),.44,to_grass)*(.94+.08*n)
 		var t:=Color(shade,shade,shade*1.05).lerp(Color(.60,.86,.40),to_grass)
 		# A worn strip of dry straw and bare soil where the turf gives way to rock.
-		var band:=smoothstep(.04,.26,to_grass)*(1.-smoothstep(.52,.84,to_grass))
-		t=t.lerp(t*Color(1.46,.92,.56),band*.86)
+		# Rock -> fine gravel -> soil -> sparse dry grass -> lawn over 2-5 m.
+		t=t.lerp(t*Color(.90,.88,.83),smoothstep(.03,.14,to_grass)*(1.-smoothstep(.20,.34,to_grass))*.78)
+		t=t.lerp(t*Color(1.30,.94,.66),smoothstep(.20,.34,to_grass)*(1.-smoothstep(.45,.64,to_grass))*.88)
+		t=t.lerp(t*Color(1.18,.96,.70),smoothstep(.45,.62,to_grass)*(1.-smoothstep(.70,.88,to_grass))*.55)
 		return Color(t.r,t.g,t.b,to_grass)
 	var c:=rock.lerp(grass,to_grass)
 	return Color(c.r,c.g,c.b,to_grass)
@@ -257,9 +259,24 @@ func _column_top(x:float,z:float)->float:
 	return h
 
 var living
+var _boats:Array=[]
+var _boat_dim:StandardMaterial3D
+func _dim_boats(night:bool)->void:
+	if _boats.is_empty(): return
+	if _boat_dim==null:
+		_boat_dim=StandardMaterial3D.new()
+		_boat_dim.albedo_color=Color(0.0,0.0,0.0,.62)
+		_boat_dim.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		_boat_dim.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		_boat_dim.cull_mode=BaseMaterial3D.CULL_DISABLED
+	for b in _boats:
+		if not is_instance_valid(b): continue
+		for n in (b as Node).find_children('*','GeometryInstance3D',true,false):
+			(n as GeometryInstance3D).material_overlay=_boat_dim if night else null
 func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 	super.hear(period,weather_id,rod_tip)
 	if living!=null: living.hear(period,weather_id)
+	_dim_boats(period=="night")
 func heard(period:String,weather_id:String)->PackedStringArray:
 	return living.heard(period,weather_id) if living!=null else PackedStringArray()
 
@@ -286,6 +303,12 @@ func _columns()->void:
 	rock.set_shader_parameter('barnacles',1.0)
 	rock.set_shader_parameter('drums',1.0)
 	rock.set_shader_parameter('rust',.95)
+	var farrock:=_lava_mat(Color('363739'),.45,1.0,.04,'dark_rock',.55)
+	farrock.set_shader_parameter('mirror_level',0.0)
+	farrock.set_shader_parameter('barnacles',1.0)
+	farrock.set_shader_parameter('drums',1.0)
+	farrock.set_shader_parameter('rust',.95)
+	farrock.set_shader_parameter('night_calm',1.0)
 	var foot:=Callable(self,'_column_foot')
 	var tight:=func(x:float,z:float)->bool: return coast(x,z)<.35
 	var audit:Array=[]
@@ -299,7 +322,7 @@ func _columns()->void:
 	# The reefs offshore: bundles of the same columns, worn to a crown.
 	for i in YEO.size():
 		var r:Vector3=YEO[i]
-		var reef:MeshInstance3D=Columns.put(self,keep('yeo_bundle_v2_%d'%i,func()->Array: return JejuSeaStacks.yeo(r,i)),rock)
+		var reef:MeshInstance3D=Columns.put(self,keep('yeo_bundle_v2_%d'%i,func()->Array: return JejuSeaStacks.yeo(r,i)),farrock)
 		reef.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Stacks the sea has left standing, pines on their heads. They do not cast
 	# a hard slab across the night sea.
@@ -308,7 +331,7 @@ func _columns()->void:
 	rng.seed=6411
 	for i in STACKS.size():
 		var s:Array=STACKS[i]
-		var stack:MeshInstance3D=Columns.put(self,keep('stack_bundle_v2_%d'%i,func()->Array: return JejuSeaStacks.stack(s,i)),rock)
+		var stack:MeshInstance3D=Columns.put(self,keep('stack_bundle_v2_%d'%i,func()->Array: return JejuSeaStacks.stack(s,i)),farrock)
 		stack.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for k in 13-i*4:
 			var at:=Vector2(rng.randfn(0.0,s[2]*.28),rng.randfn(0.0,s[2]*.28))
@@ -446,6 +469,66 @@ func _edge_gravel()->void:
 		if not poses[k].is_empty(): batch(pebble,poses[k],mat).visibility_range_end=48.0
 
 
+
+## Small basalt shingle gathered inside the big fractures, so they read as
+## broken joints with grit rather than black slots.
+func _fracture_gravel()->void:
+	var local:=RandomNumberGenerator.new()
+	local.seed=64279
+	var pebble:=RockKit.rock(726,.09,.035,2,true)
+	var mat:=_lava_mat(Color('191a1c'),.4,1.0,.0,'dark_rock',.45)
+	mat.set_shader_parameter('detail_mix',.12)
+	var poses:Array=[]
+	for fi in JejuColumns.FRACTURES.size():
+		var a:Vector2=JejuColumns.FRACTURES[fi][0]
+		var b:Vector2=JejuColumns.FRACTURES[fi][1]
+		var d:=b-a
+		var ln:=d.length()
+		if ln<.1: continue
+		var perp:=Vector2(-d.y,d.x)/ln
+		var half:float=float(JejuColumns.FRACTURE_GAPS[fi])*.46
+		var n:=ceili(ln/.12)
+		for i in n:
+			var t:float=(float(i)+local.randf()*.9)/float(n)
+			var p:=a+d*t
+			for k in local.randi_range(2,5):
+				var off:=local.randf_range(-half,half)
+				var px:=p.x+perp.x*off
+				var pz:=p.y+perp.y*off
+				if _turf(px,pz)>.55 or _column_top(px,pz)==-INF: continue
+				var sz:=local.randf_range(.018,.058)
+				var bb:=Basis(Vector3.UP,local.randf()*TAU)*Basis(Vector3.RIGHT,local.randf_range(-.4,.4)).scaled(Vector3(sz*1.3,sz*.6,sz))
+				poses.append(Transform3D(bb,Vector3(px,_gap_floor(px,pz)+sz*.18,pz)))
+	if not poses.is_empty(): batch(pebble,poses,mat).visibility_range_end=56.0
+
+## Loose scanned basalt piled stably below steps and cliff feet, overlapping
+## from large footers through medium blocks to small chinking stones.
+func _talus_piles()->void:
+	if not _basalt_ready(): return
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=64280
+	var piles:=[Vector2(-4.4,-5.0),Vector2(4.6,-4.8),Vector2(-7.0,-4.5),Vector2(7.5,-4.0),Vector2(-11.0,-4.0),Vector2(11.0,-3.8),Vector2(5.8,-6.0),Vector2(-7.8,-6.5),Vector2(8.8,-5.8),Vector2(15.0,-4.8)]
+	var specs:=[[0.0,0.0,1.25,.0],[.72,.30,.74,.20],[-.66,.24,.64,.15],[.34,-.64,.48,.12],[-.44,-.54,.38,.08],[.98,-.36,.32,.04]]
+	var poses:=[[],[],[],[],[],[]]
+	for c:Vector2 in piles:
+		if _turf(c.x,c.y)>.55 or _column_top(c.x,c.y)==-INF: continue
+		for j in specs.size():
+			var s:float=float(specs[j][2])*rng.randf_range(.86,1.16)
+			var ox:float=float(specs[j][0])*rng.randf_range(.85,1.15)
+			var oz:float=float(specs[j][1])*rng.randf_range(.85,1.15)
+			var px:=c.x+ox
+			var pz:=c.y+oz
+			if absf(px)<3.3 and pz<17.0: continue
+			if _turf(px,pz)>.62 or _column_top(px,pz)==-INF: continue
+			var tile_k:=clampi(floori((px+62.5)/25.0),-1,5)
+			var topy:=_column_top(px,pz)+float(JejuColumns._step_at(Vector2(px,pz),64+tile_k))
+			var y:=topy+.02+float(specs[j][3])
+			var k:=rng.randi()%6
+			var lean:=Basis(Vector3.UP,rng.randf()*TAU)*Basis(Vector3.RIGHT,rng.randf_range(-.15,.15))
+			poses[k].append(Transform3D(lean.scaled(Vector3(s*1.16,s*.92,s)),Vector3(px,y,pz)))
+	for k in 6:
+		if not poses[k].is_empty(): batch(_basalt.meshes[k],seated(poses[k],.16),_basalt.mats['boulder_%d'%k]).visibility_range_end=98.0
+
 ## Small rounded basalt gravel scattered only in the soil strip where the rock
 ## meets the turf; smooth and low so it reads as shingle, not black clumps.
 func _boundary_gravel()->void:
@@ -457,10 +540,12 @@ func _boundary_gravel()->void:
 	var poses:Array=[]
 	var x:=-66.0
 	while x<66.0:
-		x+=local.randf_range(.30,.68)
+		x+=local.randf_range(.42,.95)
 		var z:=_edge_z(x)
 		if z==INF: continue
-		for i in local.randi_range(6,13):
+		var keep_b:=smoothstep(-.20,.30,noise.get_noise_2d(x*.32+7.0,z*.32-3.0))
+		if local.randf()>keep_b: continue
+		for i in local.randi_range(4,11):
 			var px:=x+local.randf_range(-.45,.45)
 			var pz:=z+local.randf_range(-.9,1.5)
 			var tt:=_turf(px,pz)
@@ -627,6 +712,8 @@ func build():
 		_sink_rock_ground()
 		_columns()
 		_boundary_gravel()
+		_fracture_gravel()
+		_talus_piles()
 	else:
 		shelf_rocks()
 		yeo_rocks()
@@ -670,7 +757,7 @@ func build():
 		sea.set_shader_parameter('surf_map',ImageTexture.create_from_image(Image.create_from_data(SURF_W,SURF_D,false,Image.FORMAT_R8,keep('surf',_surf_map))))
 		sea.set_shader_parameter('surf_at',Vector4(SURF_X*.5-.25,SURF_Z*.5-.25,SURF_W*.5,SURF_D*.5))
 		# Keep the foam lace to the rock contact (0.2-1 m), not arcs far out.
-		sea.set_shader_parameter('surf_far',2.5)
+		sea.set_shader_parameter('surf_far',2.0)
 	# Islands out to sea; behind, Hallasan's long slope and its cones (oreum).
 	var far1:='3f5a52'; var far2:='52675f'; var hala:='5a6b5b'
 	var cone1:='4f6440'; var cone2:='4b5f3e'; var cone3:='56683f'
@@ -852,7 +939,7 @@ func _surf_map()->PackedByteArray:
 				var a:=i+dx
 				var b:=j+dz
 				if a<0 or b<0 or a>=SURF_W or b>=SURF_D: continue
-				var far:=mini(255,int(sqrt(dx*dx+dz*dz)/FAR*255.0*2.4))
+				var far:=mini(255,int(sqrt(dx*dx+dz*dz)/FAR*255.0*4.5))
 				if far<out[b*SURF_W+a]: out[b*SURF_W+a]=far
 	return out
 
@@ -965,12 +1052,20 @@ func fields():
 
 ## Ground cover follows the lee of the batdam, not the basalt shelf or
 ## the wall footprint. Give each gate a clear approach on both sides.
+
+## A low coastal grass clump: Wetland's meadow tuft flattened into a wide,
+## low dome so blades lean outward instead of standing as reeds.
+func _low_grass_pose(x:float,z:float,rng:RandomNumberGenerator,wide:=1.0)->Transform3D:
+	var sx:=rng.randf_range(1.5,4.0)*wide
+	var sy:=rng.randf_range(.34,.64)
+	var b:=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(sx,sy,sx))
+	return Transform3D(b,Vector3(x,drawn_height(x,z)-.01,z))
+
 func _fields_scanned():
 	var wetland=load('res://maps/photoreal/Wetland.gd')
 	var local:=RandomNumberGenerator.new()
 	local.seed=64195
 	var field_grass:Array=[]
-	var silver:Array=[]
 	for wall in 5:
 		for i in 30:
 			var centre:=lerpf(-72.0,72.0,(float(i)+local.randf()*.8)/30.0)
@@ -979,16 +1074,9 @@ func _fields_scanned():
 				var x:=centre+local.randf_range(-1.6,1.6)
 				var z:=28.0+wall*9.0+4.0*sin(x*.05+wall)+2.0*sin(x*.13+wall*2.0)+lee+local.randf_range(-.38,.38)
 				if not _field_root(x,z,1.45): continue
-				var y:=drawn_height(x,z)
-				if k==0 and lee<2.8:
-					var scale:=local.randf_range(.48,1.25) if local.randf()<.30 else local.randf_range(.48,.72)
-					var b:=Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(scale,scale*.96,scale))
-					silver.append(Transform3D(b,Vector3(x,y-.05,z)))
-				else:
-					var roll:=local.randf()
-					var sc:=local.randf_range(.34,.50) if roll<.28 else (local.randf_range(.52,.82) if roll<.72 else local.randf_range(.88,1.26))
-					var b:=Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3.ONE*sc)
-					field_grass.append(Transform3D(b,Vector3(x,y-.045,z)))
+				var roll:=local.randf()
+				var wide:=1.65 if roll<.25 else (1.0 if roll<.78 else .62)
+				field_grass.append(_low_grass_pose(x,z,local,wide))
 	# Tufts along the foot of every wall, both sides, breaking up the line
 	# where the buried basal course meets the turf.
 	var tuft:=RandomNumberGenerator.new()
@@ -1004,15 +1092,12 @@ func _fields_scanned():
 				var tx:float=fx+tuft.randf_range(-.09,.09)
 				var tz:float=wz+side*tuft.randf_range(.42,1.02)+tuft.randf_range(-.10,.10)
 				if not _field_root(tx,tz,.28): continue
-				var sc:=tuft.randf_range(.32,.60)
-				var tb:=Basis(Vector3.UP,tuft.randf()*TAU).scaled(Vector3(sc,sc*.95,sc))
-				field_grass.append(Transform3D(tb,Vector3(tx,drawn_height(tx,tz)-.04,tz)))
+				field_grass.append(_low_grass_pose(tx,tz,tuft,tuft.randf_range(.55,.95)))
 	# An irregular strip along the rock/turf boundary: dry silver grass, green
 	# tufts and a few low shrubs, densest where the columns give way.
 	var edge:=RandomNumberGenerator.new()
 	edge.seed=64222
 	var low_shrubs:Array=[]
-	var tussocks:Array=[]
 	var ex:=-68.0
 	while ex<68.0:
 		ex+=edge.randf_range(.42,.95)
@@ -1027,42 +1112,53 @@ func _fields_scanned():
 			for wall in 5:
 				if absf(tz-_wall_z(wall,tx))<.75: wall_clear=false
 			if not wall_clear: continue
+			# Large blotches make clusters and bare patches, never a ribbon.
+			var dens:=smoothstep(-.16,.34,noise.get_noise_2d(tx*.11+31.0,tz*.11-9.0))
+			if edge.randf()>dens*.92: continue
 			var y:=drawn_height(tx,tz)
-			var pick:=edge.randf()
-			if pick<.50:
-				var sc:=edge.randf_range(.48,.98)
-				silver.append(Transform3D(Basis(Vector3.UP,edge.randf()*TAU).scaled(Vector3(sc,sc*.92,sc)),Vector3(tx,y-.05,tz)))
-			elif pick<.72:
-				var sc:=edge.randf_range(.40,.80)
-				field_grass.append(Transform3D(Basis(Vector3.UP,edge.randf()*TAU).scaled(Vector3.ONE*sc),Vector3(tx,y-.045,tz)))
-			elif pick<.84:
-				var sc:=edge.randf_range(.32,.62)
-				tussocks.append(Transform3D(Basis(Vector3.UP,edge.randf()*TAU).scaled(Vector3.ONE*sc),Vector3(tx,y-.04,tz)))
+			if edge.randf()<.84:
+				field_grass.append(_low_grass_pose(tx,tz,edge,edge.randf_range(.65,1.3)))
 			else:
 				low_shrubs.append([Vector3(tx,y-.04,tz),edge.randf_range(.30,.66),edge.randf()*TAU])
-	# Clumps of tall silver grass (1-1.6 m) across the lawn, denser by the walls.
-	var tall:=RandomNumberGenerator.new()
-	tall.seed=64263
-	var clump_spots:=[Vector2(-19.6,26.5),Vector2(-13.5,26.9),Vector2(-8.2,27.0),Vector2(-22.0,25.8),Vector2(-16.2,25.6)]
-	for i in 115:
-		var gx:float
-		var gz:float
-		if i<clump_spots.size():
-			var at2:Vector2=clump_spots[i]
-			gx=at2.x; gz=at2.y
-		else:
-			gx=tall.randf_range(-66.0,66.0)
-			gz=tall.randf_range(18.0,70.0)
-		if not _field_root(gx,gz,1.2): continue
-		for k in tall.randi_range(3,6):
-			var tx:=gx+tall.randf_range(-.8,.8)
-			var tz:=gz+tall.randf_range(-.8,.8)
-			if not _field_root(tx,tz,1.0): continue
-			var sc:=tall.randf_range(.52,.86)
-			silver.append(Transform3D(Basis(Vector3.UP,tall.randf()*TAU).scaled(Vector3(sc,sc*.95,sc)),Vector3(tx,drawn_height(tx,tz)-.06,tz)))
+	# Low coastal clumps and creeping leafy mats in large irregular blotches:
+	# density runs from bare soil to full cover, never rows or ribbons.
+	var lowrng:=RandomNumberGenerator.new()
+	lowrng.seed=64270
+	for i in 8000:
+		var x:=lowrng.randf_range(-78.0,78.0)
+		var z:=lowrng.randf_range(8.0,82.0)
+		if shelf(x,z)>.05 or _turf(x,z)<.20 or drawn_height(x,z)<.55: continue
+		if absf(x)<2.6 and z<17.0: continue
+		var near_wall:=false
+		for wall in 5:
+			if absf(z-_wall_z(wall,x))<.58: near_wall=true
+		if near_wall: continue
+		var blot:=smoothstep(-.18,.32,noise.get_noise_2d(x*.07+13.0,z*.07-7.0))
+		var dens:=blot*(.52+.48*smoothstep(-.25,.25,noise.get_noise_2d(x*.23-5.0,z*.23+9.0)))
+		if lowrng.randf()>dens*.88: continue
+		for k in lowrng.randi_range(1,3):
+			var tx:=x+lowrng.randf_range(-.7,.7)
+			var tz:=z+lowrng.randf_range(-1.8,1.8)
+			if shelf(tx,tz)>.05 or _turf(tx,tz)<.16 or drawn_height(tx,tz)<.45: continue
+			field_grass.append(_low_grass_pose(tx,tz,lowrng,lowrng.randf_range(.55,1.3)))
+		if field_grass.size()>2800: break
+	if preload('res://maps/photoreal/ScanCover.gd').ready():
+		var vrng:=RandomNumberGenerator.new()
+		vrng.seed=64271
+		var vines:Array=[]
+		for i in 4200:
+			var x:=vrng.randf_range(-72.0,72.0)
+			var z:=vrng.randf_range(12.0,76.0)
+			if shelf(x,z)>.04 or _turf(x,z)<.24 or drawn_height(x,z)<.85: continue
+			if _field_sight(x,z) or (absf(x)<2.8 and z<17.0): continue
+			var blot:=smoothstep(.02,.42,noise.get_noise_2d(x*.09-21.0,z*.09+17.0))
+			if blot<.14 or vrng.randf()>blot*.46: continue
+			if vines.size()>=220: break
+			var scx:=vrng.randf_range(1.3,2.5)
+			vines.append(Transform3D(Basis(Vector3.UP,vrng.randf()*TAU).scaled(Vector3(scx,vrng.randf_range(.10,.20),scx*vrng.randf_range(.8,1.2))),Vector3(x,drawn_height(x,z)+.02,z)))
+		if not vines.is_empty():
+			preload('res://maps/photoreal/ScanCover.gd').spread(self,'shrub',vines,11.0,56.0,true)
 	wetland.batch_cover(self,'grass',field_grass,114.0)
-	wetland.batch_cover(self,'reeds_b',silver,96.0)
-	wetland.batch_cover(self,'tussock',tussocks,96.0)
 	var shrubs:=['shrub_01','shrub_02','shrub_03','shrub_04']
 	for i in 54:
 		var x:=local.randf_range(-68.0,68.0)
@@ -1091,14 +1187,19 @@ func _fields_scanned():
 				bx=brng.randf_range(-64.0,64.0)
 				bz=brng.randf_range(20.0,68.0)
 			if not _field_root(bx,bz,1.0): continue
-			var bs:=brng.randf_range(.46,1.12)
-			if bz<32.0 and bs>.88: bs=.88
+			var bs:=brng.randf_range(.62,1.12)
+			if i<5: bs=brng.randf_range(.86,1.08)
+			elif bz<32.0 and bs>.88: bs=.88
 			var k:=brng.randi()%6
 			var bb:=Basis(Vector3.UP,brng.randf()*TAU).scaled(Vector3(bs*1.25,bs*.82,bs))
-			bposes[k].append(Transform3D(bb,Vector3(bx,drawn_height(bx,bz)-bs*.15,bz)))
+			bposes[k].append(Transform3D(bb,Vector3(bx,drawn_height(bx,bz)-bs*.30,bz)))
+			for g in 3:
+				var ga:=brng.randf()*TAU
+				field_grass.append(_low_grass_pose(bx+cos(ga)*bs*.72,bz+sin(ga)*bs*.72,brng,brng.randf_range(.55,.95)))
 			placed+=1
 		for k in 6:
 			if not bposes[k].is_empty(): batch(_basalt.meshes[k],bposes[k],_basalt.mats['boulder_%d'%k]).visibility_range_end=112.0
+		wetland.batch_cover(self,'grass',field_grass,95.0)
 	var trees:Array=[]
 	for i in 38:
 		var x:=local.randf_range(-75.0,75.0)
@@ -1168,6 +1269,7 @@ func boats():
 	b.position=Vector3(-26,0,-215)
 	b.rotation.y=-.6
 	float_on_water(b,1.0)
+	_boats=[a,b]
 
 ## A bait bucket and boots on the shelf, seated on whatever step their column
 ## cluster stands at so raised ground never swallows them.
