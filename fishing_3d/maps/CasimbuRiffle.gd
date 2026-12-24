@@ -311,7 +311,9 @@ func shelf():
 		var span:=_build_randf_range(1.2,2.4)
 		var turn:=_build_randf()*TAU
 		if not scanned: scenery(kinds[i%kinds.size()],p,span,turn,120)
-		else: round_about.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.1,.62,.9)*span*.5),Vector3(p.x,maxf(p.y,height(p.x,p.z)+span*.12),p.z)))
+		# One lay right before the angler half out of the water, wet above and
+		# drowned below: a lid on a pot.
+		elif Vector2(p.x-14.6,p.z+2.65).length()>.9: round_about.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.1,.62,.9)*span*.5),Vector3(p.x,maxf(p.y,height(p.x,p.z)+span*.12),p.z)))
 	if scanned: boulders(round_about,Color('5a4f45'))
 	var top=SHELF.y+.3
 	prop('tackle_box',SHELF+Vector3(1.1,.3,1.3),.5)
