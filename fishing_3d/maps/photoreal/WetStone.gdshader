@@ -141,11 +141,11 @@ void fragment() {
 	float lum = dot(albedo, vec3(0.299, 0.587, 0.114));
 	vec3 saturated = mix(vec3(lum), albedo, 1.15);
 	vec3 dark = saturated * mix(1.0, 0.38, porosity);
-	float film = algae * (1.0 - 0.7 * smoothstep(0.0, -0.06, above)) * soaked * (1.0 - smoothstep(-0.25, 0.0, above - top + 0.1)) * smoothstep(0.35, 0.7, fbm(wp * 1.6 + vec3(5.0)));
+	float film = algae * (1.0 - mix(0.7, 1.0, canopy) * smoothstep(0.02, -0.02, above)) * soaked * (1.0 - smoothstep(-0.25, 0.0, above - top + 0.1)) * smoothstep(0.35, 0.7, fbm(wp * 1.6 + vec3(5.0)));
 	dark = mix(dark, vec3(0.06, 0.075, 0.035), film * 0.7);
 	// Under the water it is the water that darkens a stone.
-	float drowned = smoothstep(0.0, -0.06, above);
-	ALBEDO = mix(albedo, dark, wet * mix(1.0, 0.45, drowned)) * mix(1.0, 1.0 + 0.35 * canopy, drowned);
+	float drowned = smoothstep(0.02, -0.02, above);
+	ALBEDO = mix(albedo, dark, wet * mix(1.0, mix(0.45, 0.0, canopy), drowned)) * mix(1.0, 1.0 + 0.2 * canopy, drowned);
 
 	// A water film smooths the surface and hides the fine relief.
 	float rough = arm.g;
