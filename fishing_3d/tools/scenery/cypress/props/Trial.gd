@@ -8,7 +8,7 @@ const DIM := {'catwalk':Vector3(2.440,1.301,30.039),'pile':Vector3(.283,3.2,.282
 	'bait_shop':Vector3(8.240,5.867,9.160),'jon':Vector3(1.562,1.034,4.658),
 	'painter_link':Vector3(.030,1.,.030)}
 const TRIS := {'catwalk':19328,'pile':240,'landing':10752,'boathouse':19324,
-	'bait_shop':42562,'jon':11078,'painter_link':216}
+	'bait_shop':43554,'jon':11078,'painter_link':216}
 var errors: Array[String] = []
 var count:=0
 
