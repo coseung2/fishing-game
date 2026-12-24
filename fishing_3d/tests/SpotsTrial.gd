@@ -19,7 +19,7 @@ const Styles := preload("res://scripts/fishing/Styles.gd")
 ## 2 m deep near the bank and 4 m from z = 20 out.
 const FAKE_MAP := """extends RefCounted
 var place_id := "mist_valley"
-var last_rise := {}
+var rises := []
 func shore(_x: float, z: float) -> float:
 	return -z
 func height(x: float, z: float) -> float:
@@ -99,13 +99,18 @@ func _run() -> void:
 	_check(Spots.enabled(world), "spots are on at mist_valley")
 
 	# Rises.
-	world.set("last_rise", {"at": Vector3(0, 0, 40), "msec": 1000})
+	world.set("rises", [{"at": Vector3(0, 0, 40), "msec": 1000}])
 	_check(Spots.rise_near(world, Vector3(2, 0, 41), 3000), "a fresh rise close by counts")
 	_check(not Spots.rise_near(world, Vector3(10, 0, 40), 3000), "a rise far away does not count")
 	_check(not Spots.rise_near(world, Vector3(2, 0, 41), 1000 + Spots.RISE_MSEC + 1), "an old rise does not count")
 	_check(not Spots.rise_near(world, Vector3(2, 0, 41), 500), "a rise from a later clock does not count")
 	_check(Spots.conditions(world, Vector3(2, 0, 41), 3000) == {"spot": "deep", "rise": "near"}, "a rise adds to the spot")
-	world.set("last_rise", {})
+	world.set("rises", [{"at": Vector3(18, 0, 40), "msec": 1000}, {"at": Vector3(2, 0, 41), "msec": 2000}])
+	_check(Spots.rise_near(world, Vector3(1, 0, 40), 3000), "a closer recent rise counts among several")
+	_check(not Spots.rise_near(world, Vector3(9, 0, 40), 3000), "only the closest fresh rise is used")
+	world.set("rises", [{"at": Vector3(0, 0, 40), "msec": 1000 - Spots.RISE_MSEC - 1}, {"at": Vector3(2, 0, 41), "msec": 2500}])
+	_check(Spots.rise_near(world, Vector3(2, 0, 41), 3000), "an old rise next to a fresh one is left out")
+	world.set("rises", [])
 	_check(not Spots.rise_near(world, Vector3(0, 0, 40), 3000), "no rise yet")
 
 	# Trait tables.
@@ -167,7 +172,7 @@ func _run() -> void:
 	root.add_child(angler)
 	angler.position = Vector3(0, 0, 5)
 	angler.rotation.y = PI
-	world.set("last_rise", {})
+	world.set("rises", [])
 	actor.species_weights = MapCatalog.find("mist_valley").species
 	notices.clear()
 	actor.bail_open = true
@@ -184,11 +189,12 @@ func _run() -> void:
 	angler.free()
 
 	# The map records rises.
-	var has_last_rise := false
+	var has_rises := false
 	for prop in load("res://maps/MapBase.gd").get_script_property_list():
-		if prop.name == "last_rise":
-			has_last_rise = true
-	_check(has_last_rise, "maps remember the last rise")
+		if prop.name == "rises":
+			has_rises = true
+	_check(has_rises, "maps remember their recent rises")
+	_check(load("res://maps/MapBase.gd").RISE_FAR <= 29.6, "rises show within a power cast")
 
 	actor.free()
 	print("SPOTS_TRIAL: %d checks, %d failures" % [checks, failures])

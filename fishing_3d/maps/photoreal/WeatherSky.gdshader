@@ -7,5 +7,7 @@ uniform sampler2D pano : filter_linear, hint_default_black;
 #include "SkyWeather.gdshaderinc"
 
 void sky() {
-	COLOR = weathered(texture(pano, SKY_COORDS).rgb * energy, EYEDIR, AT_CUBEMAP_PASS);
+	// The mirror's camera hangs under the water: stars are too faint to come
+	// back off ripples, and there they were a scatter of white grains.
+	COLOR = weathered(texture(pano, SKY_COORDS).rgb * energy, EYEDIR, AT_CUBEMAP_PASS || POSITION.y < 0.0);
 }

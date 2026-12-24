@@ -11,6 +11,7 @@ extends Node3D
 ##   species_weights  relative odds per catalog row, from MapCatalog; [] keeps the old pool
 const Props=preload('res://assets/Props.gd')
 const MapCatalog=preload('res://maps/MapCatalog.gd')
+const Spots=preload('res://scripts/fishing/Spots.gd')
 const Fidelity=preload('res://maps/Fidelity.gd')
 const RockKitScan=preload('res://maps/RockKit.gd')
 const PLANKS=['855841','704d3b','80543b','936447','51362a','432e27','4c3528','855139','72422a','6b4836','634838','614535']
@@ -341,9 +342,9 @@ func batch(geo,poses,mat):
 	return node
 func reflect_lake(cam):
 	var size=get_viewport().get_visible_rect().size
-	# A place whose mirror holds tall, near things asks for a wider picture
-	# ("mirror_width"): at 640 they break into squares.
-	var width=int(look.get('mirror_width',640)) if sun.shadow_enabled else 384
+	# The outlines of trees and ridges show in it, so it is two thirds as wide
+	# as a full picture: at 640 they came apart in steps ("mirror_width").
+	var width=int(look.get('mirror_width',1280 if scanned else 640)) if sun.shadow_enabled else 384
 	var resolution=Vector2i(width,maxi(144,roundi(width*size.y/size.x)))
 	if reflection.size!=resolution: reflection.size=resolution
 	mirror.fov=cam.fov
@@ -1425,9 +1426,13 @@ var _rings=[]
 var _jumper:MeshInstance3D
 var _jump={}
 var _next_rise:=4.0
-## Where and when the last fish showed ({'at': Vector3, 'msec': ticks}), empty
-## until one does. A cast close to it, soon after, bites differently (Spots).
-var last_rise:={}
+## Where and when the fish have shown lately ({'at': Vector3, 'msec': ticks}),
+## kept for Spots.RISE_MSEC so several count. A cast close to any of them,
+## soon after, bites differently (Spots).
+var rises:Array=[]
+## A power cast reaches 29.6 m. A rise past this from the eye cannot be cast
+## to, so fish show only within reach.
+const RISE_FAR:=29.0
 func fish_rises(spots:PackedVector3Array,every:=8.0,jumps:=.35,tint:=Color('5d6458')):
 	rise_spots=spots
 	rise_every=every
@@ -1522,7 +1527,7 @@ func _rise(dt:float):
 		var to=p-eye
 		to.y=0
 		var d=to.length()
-		if d<7.0 or d>34.0 or to.normalized().dot(Vector3(fwd.x,0,fwd.z).normalized())<.2: continue
+		if d<7.0 or d>RISE_FAR or to.normalized().dot(Vector3(fwd.x,0,fwd.z).normalized())<.2: continue
 		if motion_rng.randf()<jump_share and _jump.is_empty():
 			var dir=Vector3.FORWARD.rotated(Vector3.UP,motion_rng.randf()*TAU)
 			var length=motion_rng.randf_range(.22,.5)
@@ -1532,7 +1537,9 @@ func _rise(dt:float):
 			_splash_at(p,-22.0)
 		else:
 			_ring_at(p,motion_rng.randf_range(.55,.9))
-		last_rise={'at':p,'msec':Time.get_ticks_msec()}
+		var stamp:=Time.get_ticks_msec()
+		rises=rises.filter(func(r): return stamp-int(r.get('msec',stamp))<=Spots.RISE_MSEC)
+		rises.append({'at':p,'msec':stamp})
 		return
 
 # --- Sound -----------------------------------------------------------------

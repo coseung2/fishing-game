@@ -34,9 +34,9 @@
 | 시스템 | 파일:줄 | 지금 하는 일 | 쓰는 법 |
 |---|---|---|---|
 | 어종 비중 | `maps/MapCatalog.gd:70` | 메기 하나 | 네그루 어종 행(34~45)으로 바꿈. 배열을 45칸(0~44)으로 늘림 |
-| 솟음 | `maps/MapBase.gd:1400-1437`, `:1492-1495`, `:1514` `last_rise` | 자리와 시각 | 그대로. 방향만 더함 |
-| 솟음 판정 | `scripts/fishing/Spots.gd:95-103` `rise_near`, `:107-116` `conditions` | 4.5 m·8초 | "너무 가까움"·"앞" 을 더함 |
-| 솟음 안내 | `Angling.gd:487-488` RISE_NEWS | | "고기 위에 떨어져 흩어졌어요" 한 줄 더함 |
+| 솟음 | `maps/MapBase.gd` `rises`, `scripts/fishing/Spots.gd` `rise_near` | 최근 8초 안의 솟음 목록 | 구현. 방향만 더함 |
+| 솟음 판정 | `scripts/fishing/Spots.gd` `rise_near`, `conditions` | 4.5 m·8초 | "너무 가까움"·"앞" 을 더함 |
+| 솟음 안내 | 없음 | `RISE_NEWS` 화면 안내는 없어짐 | 솟음은 파문·소리로만 보임 |
 | 보이는 떼 | `maps/CasimbuRiffle.gd:705-754` | 그림 | 떼의 현재 중심을 돌려주는 함수(`_swim` 안의 `c`) |
 | 규칙 | `scripts/fishing/Styles.gd:134-142` | | 다시 씀 |
 | 루어 | `scripts/fishing/LureMoves.gd:15-18` 피코크·아로와나·파야라·아이마라 | | 그대로 |
