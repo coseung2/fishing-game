@@ -60,6 +60,7 @@ func keep(one: Bycatch, place: String, on: int) -> void:
 
 
 func owe(serial: int, bait: String, n: int) -> void:
+	if locked: return
 	owed.append({"serial": serial, "bait": bait, "n": n})
 	_dirty = true
 
