@@ -1,0 +1,165 @@
+extends RefCounted
+const Mesher=preload('res://assets/AquariumMeshes.gd')
+const Timber=preload('res://maps/photoreal/Timber.gd')
+const F=preload('res://maps/photoreal/harbour/HarbourFacade.gd')
+
+static func finish(tint:Color,roughness:float,fibre:=0.,metallic:=0.)->ShaderMaterial:
+	var m:=ShaderMaterial.new()
+	m.shader=preload('res://maps/photoreal/harbour/HarbourGearSurface.gdshader')
+	m.set_shader_parameter('pigment',tint);m.set_shader_parameter('rough_base',roughness)
+	m.set_shader_parameter('fibre',fibre);m.set_shader_parameter('metallic_base',metallic)
+	return m
+
+## Closed pieces with genuine through-openings, no painted black holes.
+static func crate(tool:SurfaceTool,lie:Transform3D)->void:
+	F.box(tool,lie,Vector3(0,.012,0),Vector3(.60,.024,.40))
+	for x:float in [-.275,.275]:
+		for z:float in [-.175,.175]:F.box(tool,lie,Vector3(x,-.010,z),Vector3(.055,.020,.050))
+	for side:float in [-1.,1.]:
+		Timber.piece(tool,lie*Transform3D(Basis(),Vector3(0,.040,side*.195)),Vector3(.61,.036,.018),.003)
+		Timber.piece(tool,lie*Transform3D(Basis(),Vector3(0,.164,side*.195)),Vector3(.64,.022,.030),.004)
+		for i in 7:F.box(tool,lie,Vector3(-.27+i*.09,.102,side*.195),Vector3(.028,.104,.022))
+		for x:float in [-.297,.297]:F.box(tool,lie,Vector3(x,.095,side*.195),Vector3(.032,.15,.030))
+		F.box(tool,lie,Vector3(side*.300,.042,0),Vector3(.020,.04,.39))
+		Timber.piece(tool,lie*Transform3D(Basis(),Vector3(side*.300,.165,0)),Vector3(.032,.022,.40),.004)
+		for z:float in [-.142,.142]:F.box(tool,lie,Vector3(side*.300,.102,z),Vector3(.020,.104,.10))
+		for y:float in [.077,.139]:F.box(tool,lie,Vector3(side*.300,y,0),Vector3(.023,.016,.18))
+
+static func ice(tool:SurfaceTool,lie:Transform3D,seed_value:int)->void:
+	var r:=RandomNumberGenerator.new();r.seed=seed_value
+	for j in 18:
+		var p:=Vector3(r.randf_range(-.23,.23),.045,r.randf_range(-.14,.14))
+		var s:=Vector3(r.randf_range(.026,.062),r.randf_range(.026,.050),r.randf_range(.030,.058))
+		F.box(tool,lie,p,s,Basis.from_euler(Vector3(r.randf_range(-.25,.25),r.randf()*TAU,r.randf_range(-.25,.25))))
+
+static func net_noise(seed_value:int)->FastNoiseLite:
+	var n:=FastNoiseLite.new();n.seed=seed_value;n.frequency=1.1
+	return n
+
+static func net_point(size:Vector3,noise:FastNoiseLite,a:float,u:float)->Vector3:
+	var way:=Vector2.from_angle(a)
+	var hem:=1.+.22*noise.get_noise_2dv(way*1.6)
+	var mound:=pow(1.-u*u,.8)*(1.+.55*noise.get_noise_2dv(way*u*1.5+Vector2(9,3)))
+	var fold:=.1*sin(a*11.+5.*noise.get_noise_2dv(way*u*2.2)+u*3.)+.05*sin(a*23.-u*6.)
+	return Vector3(way.x*u*hem*size.x*.5,maxf(.0,mound+fold*u*(1.25-u)*2.)*size.y,way.y*u*hem*size.z*.5)
+
+static func _surface_tri(tool:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,expect:Vector3)->void:
+	var n:=(c-a).cross(b-a)
+	if n.length_squared()<1.e-14:return
+	if n.dot(expect)<0.:
+		var tmp:=b;b=c;c=tmp;n=-n
+	n=n.normalized()
+	for p:Vector3 in [a,b,c]:Mesher._vert(tool,p,n,Vector2(p.x,p.z))
+
+## Closed packed lower layers support visible individually modelled cords.
+static func net_body(size:Vector3,noise:FastNoiseLite)->ArrayMesh:
+	var tool:=Mesher.surface();var prev:=PackedVector3Array()
+	for i in 64:prev.append(net_point(size,noise,TAU*i/64.,.0625))
+	var center:=net_point(size,noise,0.,0.)
+	for i in 64:_surface_tri(tool,center,prev[i],prev[(i+1)%64],Vector3.UP)
+	for j in range(2,17):
+		var row:=PackedVector3Array()
+		for i in 64:row.append(net_point(size,noise,TAU*i/64.,j/16.))
+		for i in 64:
+			var q:=(i+1)%64
+			_surface_tri(tool,prev[i],row[i],row[q],Vector3.UP)
+			_surface_tri(tool,prev[i],row[q],prev[q],Vector3.UP)
+		prev=row
+	# The former plane ends were open. Bottom meets the deck, not floating.
+	var bottom:=PackedVector3Array()
+	for p in prev:bottom.append(Vector3(p.x,0.,p.z))
+	for i in 64:
+		var q:=(i+1)%64
+		var outward:=Vector3(prev[i].x,0.,prev[i].z).normalized()
+		_surface_tri(tool,prev[i],bottom[i],bottom[q],outward)
+		_surface_tri(tool,prev[i],bottom[q],prev[q],outward)
+		_surface_tri(tool,Vector3.ZERO,bottom[q],bottom[i],Vector3.DOWN)
+	return Mesher.finish(tool)
+
+## Actual 5-sided thin tubes, following each exact curved surface sample.
+static func _tube(tool:SurfaceTool,path:PackedVector3Array,r:float,sides:=5)->void:
+	var rows:Array=[];var run:=0.
+	for i in path.size():
+		if i>0:run+=path[i].distance_to(path[i-1])
+		var forward:=(path[mini(i+1,path.size()-1)]-path[maxi(i-1,0)]).normalized()
+		var x:=forward.cross(Vector3.UP if absf(forward.y)<.93 else Vector3.BACK).normalized()
+		var y:=forward.cross(x).normalized()
+		var ring:Array=[]
+		for k in sides:
+			var a:=TAU*k/sides;var n:=x*cos(a)+y*sin(a)
+			ring.append([path[i]+n*r,n,Vector2(a*r,run)])
+		rows.append(ring)
+	for j in rows.size()-1:
+		for k in sides:
+			var q:=(k+1)%sides
+			var v:Array=[rows[j][k],rows[j+1][q],rows[j+1][k],rows[j][k],rows[j][q],rows[j+1][q]]
+			for i in [0,3]:
+				var a:Vector3=v[i][0];var b:Vector3=v[i+1][0];var c:Vector3=v[i+2][0]
+				var normal:Vector3=v[i][1]+v[i+1][1]+v[i+2][1]
+				var order:=[i,i+1,i+2] if (c-a).cross(b-a).dot(normal)>0. else [i,i+2,i+1]
+				for k2 in order:Mesher._vert(tool,v[k2][0],v[k2][1],v[k2][2])
+	for end:int in [0,rows.size()-1]:
+		var toward:=(path[end]-path[1 if end==0 else end-1]).normalized()
+		for k in sides:
+			_surface_tri(tool,path[end],rows[end][k][0],rows[end][(k+1)%sides][0],toward)
+
+static func add_twine(root:Node3D,size:Vector3,noise:FastNoiseLite,colour:Color)->void:
+	var tool:=Mesher.surface()
+	for sign_value:float in [-1.,1.]:
+		for j in 36:
+			var path:=PackedVector3Array()
+			for k in 21:
+				var u:=lerpf(.08,1.,k/20.)
+				var a:=TAU*(j+(.5 if sign_value>0. else 0.))/36.+sign_value*u*.95+.025*sin(u*TAU*2.+j*.71)
+				var p:=net_point(size,noise,a,u)
+				var n:=(net_point(size,noise,a+.012,u)-net_point(size,noise,a-.012,u)).cross(net_point(size,noise,a,minf(1.,u+.012))-net_point(size,noise,a,maxf(0.,u-.012))).normalized()
+				if not n.is_finite() or n.length_squared()<.01:n=Vector3.UP
+				p+=n*(.007+.0018*sin(j*.7+k*PI*.5+sign_value*PI*.5));p.y=maxf(p.y,.006);path.append(p)
+			_tube(tool,path,.0052 if j%5==0 else .0038,5)
+	var twine:=Timber.put(root,tool,finish(colour,.83,1.),Transform3D.IDENTITY,65.)
+	twine.name='NetTwine';twine.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var rope:=Mesher.surface();var hem:=PackedVector3Array()
+	for j in 65:
+		var p:=net_point(size,noise,TAU*j/64.,1.);p.y+=.014;hem.append(p)
+	_tube(rope,hem,.014,7)
+	Timber.put(root,rope,finish(colour.darkened(.15),.87,1.),Transform3D.IDENTITY,85.).name='NetHem'
+
+## Float centre seated at actual draped net surface, not guessed mound height.
+static func seat_float(size:Vector3,noise:FastNoiseLite,target:Vector2)->Vector3:
+	var near:=INF;var best:=Vector3.ZERO
+	for u in 17:
+		for a in 64:
+			var p:=net_point(size,noise,TAU*a/64.,u/16.)
+			var d:=Vector2(p.x,p.z).distance_squared_to(target)
+			if d<near:near=d;best=p
+	return best
+
+static func cart(world,at:Vector3)->Node3D:
+	var node:=Node3D.new();world.add_child(node);node.name='SolbaramIceCart';node.position=at;node.rotation.y=.12
+	var steel:=Mesher.surface();var rubber:=Mesher.surface();var cooler:=Mesher.surface();var lid:=Mesher.surface()
+	for z:float in [-.29,.29]:
+		F.rod(steel,Transform3D.IDENTITY,Vector3(-.445,.145,z),Vector3(.445,.145,z),.018,8)
+		for x:float in [-.39,.39]:
+			var wheel:MeshInstance3D=world.draw_mesh(node,world.lathe([Vector2(0,-.036),Vector2(.115,-.036),Vector2(.139,-.027),Vector2(.145,-.018),Vector2(.145,.018),Vector2(.139,.027),Vector2(.115,.036),Vector2(0,.036)],24,null),Vector3(x,.145,z),finish(Color('292a28'),.91))
+			wheel.rotation.z=-PI*.5;wheel.name='CartWheel_%d_%d'%[int(z>0.),int(x>0.)]
+			var hub:MeshInstance3D=world.draw_mesh(node,world.lathe([Vector2(0,-.043),Vector2(.052,-.043),Vector2(.052,.043),Vector2(0,.043)],16,null),Vector3(x,.145,z),finish(Color('77746c'),.57,0.,.40))
+			hub.rotation.z=-PI*.5
+			F.box(steel,Transform3D.IDENTITY,Vector3(x*.78,.224,z),Vector3(.045,.15,.080))
+	for x:float in [-.34,.34]:F.box(steel,Transform3D.IDENTITY,Vector3(x,.29,0),Vector3(.045,.06,.86))
+	for z:float in [-.39,.39]:F.box(steel,Transform3D.IDENTITY,Vector3(0,.29,z),Vector3(.74,.06,.045))
+	for i in 5:F.box(steel,Transform3D.IDENTITY,Vector3(-.28+i*.14,.32,0),Vector3(.132,.04,.80))
+	for x:float in [-.27,.27]:F.rod(steel,Transform3D.IDENTITY,Vector3(x,.31,.41),Vector3(x,1.10,.62),.022,8)
+	F.rod(rubber,Transform3D.IDENTITY,Vector3(-.27,1.10,.62),Vector3(.27,1.10,.62),.029,10)
+	Timber.piece(cooler,Transform3D(Basis(),Vector3(0,.485,-.095)),Vector3(.60,.29,.43),.025)
+	Timber.piece(lid,Transform3D(Basis(),Vector3(0,.6475,-.095)),Vector3(.63,.035,.46),.015)
+	for x:float in [-.312,.312]:F.box(rubber,Transform3D.IDENTITY,Vector3(x,.54,-.095),Vector3(.025,.055,.16))
+	F.rod(rubber,Transform3D.IDENTITY,Vector3(.30,.405,-.05),Vector3(.327,.405,-.05),.025,12)
+	Timber.put(node,steel,Timber.finish('rusty_metal_02',1.2,Color('706d63'),.72)).name='CartFrame'
+	Timber.put(node,rubber,finish(Color('2b2c27'),.88)).name='CartGrip'
+	Timber.put(node,cooler,finish(Color('d1d3c9'),.61)).name='CartCooler'
+	Timber.put(node,lid,finish(Color('9caab0'),.55)).name='CartCoolerLid'
+	var grease_at:=Vector3(20.34,1.30,38.15)
+	var can:MeshInstance3D=world.draw_mesh(world,world.lathe([Vector2(0,0),Vector2(.065,0),Vector2(.07,.015),Vector2(.07,.145),Vector2(.058,.165),Vector2(.026,.175),Vector2(.026,.21),Vector2(0,.21)],20,null),grease_at,finish(Color('80633a'),.63,0.,.20))
+	can.name='SolbaramGreaseCan'
+	node.set_meta('grease_anchor',grease_at)
+	return node

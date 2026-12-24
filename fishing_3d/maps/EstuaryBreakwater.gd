@@ -474,7 +474,7 @@ func quay():
 	# Quay wall and apron in front of the village.
 	if scanned: _quay_scan()
 	else: slab(Transform3D(Basis(),Vector3(EAST_X*.5,-1.6,ROOT_Z+.6)),Vector3(EAST_X+4,5.6,1.2),concrete,false)
-	slab(Transform3D(Basis(),Vector3(EAST_X*.5,1.24,ROOT_Z+4)),Vector3(EAST_X+4,.12,8),floor_mat,false)
+	var apron:MeshInstance3D=slab(Transform3D(Basis(),Vector3(EAST_X*.5,1.24,ROOT_Z+4)),Vector3(EAST_X+4,.12,8),floor_mat,false)
 	# Moored boats along the quay, each riding the swell on its own.
 	var trims=['2f5f9e','b23a2e','2f8a6e','2f5f9e','c78a1b']
 	for i in 5:
@@ -498,6 +498,9 @@ func quay():
 		_hall()
 		for x in [3.0,15.0,30.0]: scenery('street_lamp_01',Vector3(x,1.2,ROOT_Z+7.6),5.2,PI,140)
 		for i in 4: Harbour.quay_things(self,Vector3([7.0,12.4,24.6,32.8][i],1.30,ROOT_Z+2.6+.5*(i%2)),610+i)
+		Harbour.dock_cart(self,Vector3(19.8,1.30,38.05))
+		apron.name='SolbaramQuayApron'
+		apron.material_override=preload('res://maps/photoreal/harbour/HarbourQuayMarks.gd').material(Vector2(20.34,38.15))
 		var lines:=Mesher.surface()
 		for tie:Array in [[5.2,6.0],[13.0,13.0],[16.6,13.1],[24.4,27.0],[27.8,27.1],[35.6,34.0]]: Harbour.rope(lines,Vector3(tie[0],1.05,ROOT_Z-1.7),Vector3(tie[1],1.66,ROOT_Z+.9),.14,.016)
 		Timber.put(self,lines,paint('8d8258',.95),Transform3D.IDENTITY,90.0)

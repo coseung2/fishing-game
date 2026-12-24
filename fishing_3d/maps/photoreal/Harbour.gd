@@ -10,6 +10,7 @@ const RockKit := preload('res://maps/RockKit.gd')
 const CastWear:=preload('res://maps/photoreal/harbour/HarbourConcreteWear.gd')
 const Facade:=preload('res://maps/photoreal/harbour/HarbourFacade.gd')
 const Tetra:=preload('res://maps/photoreal/harbour/HarbourTetra.gd')
+const DockGear:=preload('res://maps/photoreal/harbour/HarbourDockGear.gd')
 
 
 ## Cast concrete that stands in the sea: weathered grey above, dark with weed at
@@ -93,39 +94,73 @@ static func quay_things(world, at: Vector3, seed_value: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var by := {}
+	var ice_tool:=Mesher.surface()
+	var ice_count:=0
+	var crates:Array=[]
 	var colours := ['3d78a8', 'b9bcb8', 'c9a637', '2f7f6a']
 	for heap in rng.randi_range(2, 4):
 		var spot := at + Vector3(rng.randf_range(-1.7, 1.7), 0, rng.randf_range(-.8, .8))
 		var colour: String = colours[rng.randi() % 4]
 		if not by.has(colour): by[colour] = Mesher.surface()
 		var turn := rng.randf_range(-.3, .3)
-		for k in rng.randi_range(2, 7):
+		var count:=rng.randi_range(2,7)
+		for k in count:
 			var lie := Transform3D(Basis(Vector3.UP, turn + rng.randfn(0.0, .05)), spot + Vector3(rng.randfn(0.0, .015), .02 + k * .175, rng.randfn(0.0, .015)))
-			# An open tray: floor, four sides with a rolled rim.
-			Timber.piece(by[colour], lie * Transform3D(Basis(), Vector3(0, .012, 0)), Vector3(.60, .024, .40), .005)
-			for s: float in [-1.0, 1.0]:
-				Timber.piece(by[colour], lie * Transform3D(Basis(), Vector3(0, .085, s * .195)), Vector3(.62, .17, .018), .006)
-				Timber.piece(by[colour], lie * Transform3D(Basis(), Vector3(s * .30, .085, 0)), Vector3(.018, .17, .40), .006)
-				Timber.piece(by[colour], lie * Transform3D(Basis(), Vector3(0, .165, s * .205)), Vector3(.64, .018, .03), .006)
-	for colour: String in by: Timber.put(world, by[colour], world.paint(colour, .55), Transform3D.IDENTITY, 80.0)
-	var net := MeshInstance3D.new()
-	net.mesh = _heap(Vector3(rng.randf_range(1.3, 2.1), rng.randf_range(.35, .5), rng.randf_range(.9, 1.3)), seed_value + 3)
-	net.material_override = _net(Color('3f8f78') if seed_value % 2 else Color('56708f'))
-	net.position = at + Vector3(rng.randf_range(1.6, 2.6), .0, rng.randf_range(-.4, .6))
-	net.visibility_range_end = 90.0
+			DockGear.crate(by[colour],lie)
+			crates.append({'colour':colour,'pose':lie,'heap':heap,'level':k})
+			if k==count-1 and posmod(seed_value+heap,3)==0:
+				DockGear.ice(ice_tool,lie,seed_value*13+heap)
+				ice_count+=1
+	for colour: String in by:
+		Timber.put(world,by[colour],DockGear.finish(Color(colour),.63),Transform3D.IDENTITY,80.).name='DockFishBoxes_%d_%s'%[seed_value,colour]
+	if ice_count>0:
+		Timber.put(world,ice_tool,DockGear.finish(Color('c5d5d6'),.44),Transform3D.IDENTITY,60.).name='DockIce_%d'%seed_value
+	var net_size:=Vector3(rng.randf_range(1.3,2.1),rng.randf_range(.35,.5),rng.randf_range(.9,1.3))
+	var noise:=DockGear.net_noise(seed_value+3)
+	var net:=MeshInstance3D.new()
+	net.mesh=DockGear.net_body(net_size,noise)
+	net.material_override=DockGear.finish(Color('35453d' if seed_value%2 else '364752'),.88,1.)
+	net.position=at+Vector3(rng.randf_range(1.6,2.6),.0,rng.randf_range(-.4,.6))
+	net.visibility_range_end=90.
+	net.name='DockNetHeap_%d'%seed_value
 	world.add_child(net)
-	var floats := Mesher.surface()
+	DockGear.add_twine(net,net_size,noise,Color('597765' if seed_value%2 else '657e91'))
+	var floats:=Mesher.surface()
+	var ties:=Mesher.surface()
+	var float_contacts:Array=[]
 	for k in 14:
-		var way := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(.2, .75)
-		var p := net.position + Vector3(way.x, .06 + .34 * (1.0 - way.length_squared()), way.y * .6)
-		Timber.pole(floats, PackedVector3Array([p, p + Vector3(rng.randf() - .5, .1, rng.randf() - .5).normalized() * .16]), .055, .05, k, 8, .0)
-	Timber.put(world, floats, world.paint('c78a1b', .6), Transform3D.IDENTITY, 60.0)
+		var way:=Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(.2,.75)
+		var old_turn:=Vector2(rng.randf()-.5,rng.randf()-.5)
+		if old_turn.length_squared()<.001:old_turn=Vector2.RIGHT
+		var contact:=DockGear.seat_float(net_size,noise,Vector2(way.x,way.y*.6))
+		var tangent:=old_turn.normalized()
+		var sample:=DockGear.seat_float(net_size,noise,Vector2(contact.x,contact.z)+tangent*.08)
+		var direction:=(sample-contact).normalized()
+		if direction.length_squared()<.01:direction=Vector3(tangent.x,0,tangent.y)
+		var a:=contact-direction*.076+Vector3.UP*.043
+		var b:=contact+direction*.076+Vector3.UP*.043
+		Timber.pole(floats,PackedVector3Array([net.position+a,net.position+b]),.055,.05,k,8,.0)
+		Timber.pole(ties,PackedVector3Array([net.position+a,net.position+contact+Vector3.UP*.004,net.position+b]),.004,.004,k+17,5,.0)
+		float_contacts.append({'point':net.position+contact,'a':net.position+a,'b':net.position+b})
+	Timber.put(world,floats,DockGear.finish(Color('bd8743'),.68),Transform3D.IDENTITY,60.).name='DockNetFloats_%d'%seed_value
+	Timber.put(world,ties,DockGear.finish(Color('95845d'),.89,1.),Transform3D.IDENTITY,60.).name='DockFloatTies_%d'%seed_value
 	var coil := Mesher.surface()
 	var middle := at + Vector3(-2.2, .03, rng.randf_range(-.3, .5))
 	var ring := PackedVector3Array()
 	for k in 150: ring.append(middle + Vector3(cos(k * .32) * (.34 - k * .0006), k * .0016, sin(k * .32) * (.34 - k * .0006)))
 	Timber.pole(coil, ring, .018, .018, 9, 6, .0)
-	Timber.put(world, coil, world.paint('8d8258', .95), Transform3D.IDENTITY, 60.0)
+	# Free end remains continuous with the lowest coil, lying on the apron.
+	var tail:=PackedVector3Array([ring[0],middle+Vector3(.41,-.009,.07),middle+Vector3(.53,-.012,.14),middle+Vector3(.67,-.012,.15),middle+Vector3(.78,-.012,.11),middle+Vector3(.85,-.012,.04)])
+	Timber.pole(coil,tail,.018,.018,10,6,.0)
+	Timber.put(world,coil,DockGear.finish(Color('8d8258'),.9,1.),Transform3D.IDENTITY,60.).name='DockRope_%d'%seed_value
+	net.set_meta('source_crates',crates)
+	net.set_meta('source_net_size',net_size)
+	net.set_meta('source_rng_final',rng.state)
+	net.set_meta('float_contacts',float_contacts)
+	net.set_meta('source_coil',middle)
+
+static func dock_cart(world,at:Vector3)->Node3D:
+	return DockGear.cart(world,at)
 
 
 ## A net let down in a heap: a low mound of loose folds, thin at its hem.
