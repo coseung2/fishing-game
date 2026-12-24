@@ -8,7 +8,6 @@ extends RefCounted
 ## maps/OpenSea.gd's floor and walls are.
 
 const Mesher := preload('res://assets/AquariumMeshes.gd')
-const Timber := preload('res://maps/photoreal/Timber.gd')
 
 const DECK := 1.05
 const STERN := 7.55
@@ -346,7 +345,9 @@ func pane(o: Vector3, u: Vector3, v: Vector3, hole: Rect2, n: Vector3) -> void:
 
 
 func box(name: String, at: Vector3, size: Vector3, bevel := .012, turn := Basis.IDENTITY) -> void:
-	Timber.piece(to(name), Transform3D(turn, at), size, bevel)
+	var one := Mesher.surface()
+	Mesher.box(one, Vector3.ZERO, size, bevel, 1.0, 2)
+	to(name).append_from(one.commit(), 0, Transform3D(turn, at))
 
 
 func rod(name: String, path: Array, r: float, sides := 12) -> void:

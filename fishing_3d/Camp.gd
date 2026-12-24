@@ -475,6 +475,10 @@ func _troll_tick(slot: int, dt: float) -> void:
 			cast.kept['drops'] = false
 			told['drag'] = 0.0
 	_sync_troll(cast, tr)
+	# The lure and line drawn through the surface leave their wake on the live
+	# water grid, in world coordinates (the lure's mark is already world-space).
+	if w.has_method('pass_water'):
+		w.pass_water(StringName('troll%d' % slot), Vector3(cast.bob.x, 0.0, cast.bob.z), 0.0, .10, dt)
 
 
 ## A fish takes the trolling lure: one of the hunters of Troll.SPECIES by the

@@ -108,6 +108,7 @@ vec3 lin(vec3 c) {
 }
 
 #include "res://maps/Swell.gdshaderinc"
+#include "res://maps/photoreal/LiveWater.gdshaderinc"
 
 vec2 cell_chance(vec2 p) {
 	p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
@@ -243,18 +244,30 @@ void fragment() {
 			swell_shape(swp + vec2(e, 0.0), swell_time) - swell_shape(swp - vec2(e, 0.0), swell_time),
 			swell_shape(swp + vec2(0.0, e), swell_time) - swell_shape(swp - vec2(0.0, e), swell_time)) / (2.0 * e);
 	}
+	// What touches the water near the angler (LiveWater.gd): the bobber, the
+	// trolling lure's path and the drops that fall back, carried by the same
+	// grid WaterReal uses. It lives in world coordinates, as the water's
+	// surface itself does; the sea's own offset below is only for the swells.
+	float live = live_here(wp.xz);
+	vec4 moved = vec4(0.0);
+	vec2 live_away = normalize(from_eye.xz + vec2(1e-5));
+	float live_px = max(abs(dot(dFdx(wp.xz), live_away)), abs(dot(dFdy(wp.xz), live_away)));
+	if (live > 0.0) {
+		moved = live_water(wp.xz, live_away * live_px) * live;
+		grad += moved.rg;
+	}
 	// The bobber's ring and the last fish to rise, as in WaterReal.
 	vec2 to_ring = wp.xz - ring.xy;
 	float ring_r = length(to_ring);
 	float dist = ring_r - ring.z * (bite_ring ? 0.74 : 1.23);
 	float ring_fade = 1.0 - smoothstep(0.0, bite_ring ? 1.25 : 3.0, ring.z);
 	if (bite_ring) ring_fade *= 0.56;
-	grad += to_ring / max(ring_r, 0.001) * (cos(dist * 21.0) * 21.0 - 3.0 * sign(dist) * sin(dist * 21.0)) * exp(-abs(dist) * 3.0) * 0.0050 * ring_fade;
+	grad += to_ring / max(ring_r, 0.001) * (cos(dist * 21.0) * 21.0 - 3.0 * sign(dist) * sin(dist * 21.0)) * exp(-abs(dist) * 3.0) * 0.0050 * ring_fade * (1.0 - live);
 	if (risen.w > 0.0) {
 		vec2 to_rise = wp.xz - risen.xy;
 		float r = length(to_rise);
 		float off = r - risen.z * 0.62;
-		float left = (1.0 - smoothstep(0.4, 4.0, risen.z)) * risen.w;
+		float left = (1.0 - smoothstep(0.4, 4.0, risen.z)) * risen.w * (1.0 - live);
 		grad += to_rise / max(r, 0.001) * (cos(off * 11.0) * 11.0 - 2.0 * sign(off) * sin(off * 11.0)) * exp(-abs(off) * 2.0) * 0.011 * left * smoothstep(0.0, 0.35, r) * (1.0 - smoothstep(0.05, 0.22, px));
 	}
 	if (rain > 0.0) {

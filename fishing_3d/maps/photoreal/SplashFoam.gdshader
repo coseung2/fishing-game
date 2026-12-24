@@ -42,18 +42,19 @@ void fragment() {
 	vec2 p = UV - 0.5;
 	float r = length(p) * 2.0 + 0.30 * (vn(p * 5.0 + seed) - 0.5); // 0 centre, 1 the quad's edge.
 	// The disc spreads quickly, then slows; its middle clears first.
-	float front = 0.35 + 0.6 * (1.0 - pow(1.0 - age, 2.2));
+	float front = 0.16 + 0.78 * (1.0 - pow(1.0 - age, 2.6));
 	float ring = smoothstep(front - 0.42, front - 0.08, r) * (1.0 - smoothstep(front - 0.05, front, r));
 	float fill = (1.0 - smoothstep(0.0, front * 0.8, r)) * (1.0 - smoothstep(0.0, 0.35, age));
 	// Breaking into patches as it ages.
 	vec2 q = p * metres; // Bubbles are one size, whatever threw them up.
-	float patches = vn(q * 7.0 + seed) * 0.4 + vn(q * 19.0 - seed) * 0.35 + vn(q * 43.0 + 3.0 * seed) * 0.25;
+	float patches = vn(q * 11.0 + seed) * 0.32 + vn(q * 29.0 - seed) * 0.36 + vn(q * 67.0 + 3.0 * seed) * 0.32;
 	float keep = smoothstep(0.44 + 0.34 * age, 0.66 + 0.30 * age, patches);
 	// Bubbles, with the water showing between them.
 	keep *= mix(0.35, 1.0, smoothstep(0.35, 0.65, vn(q * 95.0 + seed) * 0.5 + vn(q * 210.0 - seed) * 0.5));
-	float foam = max(ring * 0.55, fill) * keep * (1.0 - smoothstep(0.55, 1.0, age));
+	// Froth where it went in, only shreds of it carried out.
+	float foam = max(ring * 0.26, fill) * keep * (1.0 - smoothstep(0.55, 1.0, age));
 	ALBEDO = vec3(0.86, 0.89, 0.88);
 	ROUGHNESS = 0.7;
 	SPECULAR = 0.3;
-	ALPHA = foam * 0.7;
+	ALPHA = foam * 0.7 * smoothstep(0.25, 1.4, metres);
 }

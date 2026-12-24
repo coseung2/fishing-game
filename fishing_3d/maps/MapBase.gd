@@ -648,6 +648,7 @@ func weather(o:Dictionary):
 	# ripples (transparent, depth_draw_never) must draw after it even when
 	# their centre lies further from the camera than the water's.
 	if real: m.render_priority=-1
+	if real and _live==null: _live=_live_water(m)
 	# Its swell runs on this place's clock (swell_time), set each frame, on
 	# both tiers.
 	if o.get('swell',0.0)>0.0: _swell_mats.append(m)
@@ -1482,6 +1483,7 @@ var _risen:=Vector4(0,0,9,0)
 func _ring_at(p:Vector3,scale:=1.0):
 	if scanned and water!=null and water.material_override is ShaderMaterial and water.material_override.shader.resource_path.ends_with('WaterReal.gdshader'):
 		_risen=Vector4(p.x,p.z,0.0,scale)
+		if _live!=null: _live.strike(p,.10*scale)
 		return
 	for o in _rings:
 		var m:ShaderMaterial=o.material_override
@@ -1616,6 +1618,26 @@ func _sound(dt:float):
 ## Returns false off that tier, where callers keep their own splash.
 const SPLASH:='res://maps/photoreal/Splash.gd'
 var _splash_fx # maps/photoreal/Splash.gd, built on first use.
+## The part of the water that answers to what touches it (LiveWater.gd), or null.
+const LIVE_WATER:='res://maps/photoreal/LiveWater.gd'
+var _live
+func _live_water(m:ShaderMaterial):
+	var made=load(LIVE_WATER).new()
+	if not made.setup(m):
+		made.free()
+		return null
+	add_child(made)
+	return made
+## A ring on the water where something touched it and threw none up.
+func touch_water(at:Vector3,force:float)->void:
+	if _live!=null: _live.strike(at,force)
+## What moves at the surface, told where it is each step: `under` is its height
+## over the water as it lies there, `broad` how wide it is (LiveWater.passing).
+func pass_water(key:StringName,at:Vector3,under:float,broad:float,dt:float)->void:
+	if _live!=null: _live.passing(key,at,under,broad,dt)
+## How much the rings lift the water at a point, for what floats on it.
+func ripple_at(at:Vector3)->float:
+	return _live.height_at(at) if _live!=null else 0.0
 ## Something broke the surface at a point (LakeLife's fry bolt from it).
 signal splashed(at:Vector3,force:float)
 ## Draws one splash at `at`, somewhere out of sight, so the first real one does
@@ -1629,6 +1651,7 @@ func warm_splash(at:Vector3)->void:
 func splash_burst(at:Vector3,force:=1.0,share:=1.0,foam:=true)->bool:
 	splashed.emit(at,force)
 	if not scanned or not ResourceLoader.exists(SPLASH): return false
+	if foam and _live!=null and at.y<swell_at(at.x,at.z)+.3: _live.strike(at,force)
 	if _splash_fx==null:
 		_splash_fx=load(SPLASH).new()
 		add_child(_splash_fx)
