@@ -232,7 +232,7 @@ var living
 func _show_lamps(lit:float)->void:
 	_lamps=lit
 	if not _finishes.is_empty() and _finishes.has('bulb'):
-		(_finishes.bulb as ShaderMaterial).set_shader_parameter('lit',lit*1.8)
+		(_finishes.bulb as ShaderMaterial).set_shader_parameter('lit',lit*0.26)
 	for lamp in _lights:
 		lamp.visible=lit>0.0
 		lamp.light_energy=lit*float(lamp.get_meta('full'))
@@ -430,8 +430,9 @@ const TRAVEL_YAW:=PI
 ## visible source that warms the stern bulwark and rail at night.
 func _stern_lamp(parent:Node3D)->void:
 	var tool:=CharterBoat.new()
-	# Set to the right of the view from the stern, clear of the middle sightline.
-	var x:=-0.35
+	# Stands clear of the middle sightline, on the starboard quarter of the
+	# stern capping, its cowl carried on three brass stays off the housing.
+	var x:=-0.60
 	var z:=7.42
 	var foot_y:=1.80
 	tool.box('steel',Vector3(x,foot_y,z),Vector3(.12,.014,.12),.004)
@@ -439,20 +440,25 @@ func _stern_lamp(parent:Node3D)->void:
 		var a:=TAU*(k/4.0+.125)
 		tool.turned('steel',Vector3(x+cos(a)*.045,foot_y+.009,z+sin(a)*.045),[Vector2(.007,0),Vector2(.007,.010),Vector2(.0,.012)],6)
 	tool.turned('steel',Vector3(x,foot_y+.007,z),[Vector2(.025,0),Vector2(.025,.016),Vector2(.018,.026),Vector2(.015,.050),Vector2(.0,.052)],14)
-	tool.rod('steel',[Vector3(x,foot_y+.02,z),Vector3(x,2.29,z)],.012,12)
-	tool.turned('alloy',Vector3(x,2.28,z),[Vector2(.018,0),Vector2(.018,.024),Vector2(.028,.034),Vector2(.050,.044),Vector2(.060,.080),Vector2(.050,.106),Vector2(.036,.118),Vector2(.0,.120)],18)
-	tool.turned('brass',Vector3(x,2.385,z),[Vector2(.020,0),Vector2(.020,.022),Vector2(.0,.030)],12)
-	tool.turned('bulb',Vector3(x,2.36,z),[Vector2(.0,0),Vector2(.038,.004),Vector2(.048,.028),Vector2(.046,.072),Vector2(.035,.100),Vector2(.026,.114),Vector2(.0,.118)],20)
-	# Enamel shade over the globe, with its brass finial, and the cable down the
-	# pole and in under the capping.
-	tool.turned('pale',Vector3(x,2.555,z),[Vector2(.096,-.032),Vector2(.099,-.028),Vector2(.080,.002),Vector2(.044,.020),Vector2(.030,.026),Vector2(.028,.040),Vector2(.0,.042)],22)
-	tool.turned('brass',Vector3(x,2.597,z),[Vector2(.020,0),Vector2(.020,.010),Vector2(.010,.020),Vector2(.0,.023)],12)
-	tool.rod('plastic',Array(CharterBoat.bent([Vector3(x+.010,2.30,z+.041),Vector3(x+.026,2.22,z+.032),Vector3(x+.016,2.04,z+.017),Vector3(x+.008,1.87,z+.036),Vector3(x+.10,1.808,z+.055),Vector3(x+.17,1.800,z+.012)],.04)),.0065,6)
-	tool.turned('plastic',Vector3(x+.17,1.802,z+.012),[Vector2(.014,0),Vector2(.014,.010),Vector2(.008,.016),Vector2(.0,.018)],10)
+	tool.rod('steel',[Vector3(x,foot_y+.02,z),Vector3(x,2.26,z)],.012,12)
+	tool.turned('alloy',Vector3(x,2.25,z),[Vector2(.018,0),Vector2(.018,.022),Vector2(.030,.032),Vector2(.052,.042),Vector2(.060,.074),Vector2(.050,.100),Vector2(.036,.112),Vector2(.0,.114)],18)
+	tool.turned('brass',Vector3(x,2.35,z),[Vector2(.020,0),Vector2(.020,.020),Vector2(.0,.028)],12)
+	tool.turned('bulb',Vector3(x,2.33,z),[Vector2(.0,0),Vector2(.038,.004),Vector2(.048,.028),Vector2(.046,.072),Vector2(.035,.100),Vector2(.026,.114),Vector2(.0,.118)],20)
+	# Enamel cowl seated over the globe rim and held by three brass stays
+	# from the housing; one continuous support from pole to cowl.
+	tool.turned('pale',Vector3(x,2.50,z),[Vector2(.090,-.052),Vector2(.093,-.047),Vector2(.075,-.012),Vector2(.052,.012),Vector2(.034,.020),Vector2(.030,.034),Vector2(.0,.036)],24)
+	for k in 3:
+		var a:=TAU*(k/3.0)+.52
+		var way:=Vector3(cos(a),0,sin(a))
+		tool.rod('brass',Array(CharterBoat.bent([Vector3(x,2.31,z)+way*.056,Vector3(x,2.375,z)+way*.075,Vector3(x,2.43,z)+way*.086,Vector3(x,2.462,z)+way*.086],.02)),.0046,6)
+	tool.turned('brass',Vector3(x,2.536,z),[Vector2(.020,0),Vector2(.020,.010),Vector2(.010,.020),Vector2(.0,.022)],12)
+	# Cable leaves the housing underside, runs down the pole and enters the
+	# capping below its face: no bare end hanging in the air.
+	tool.rod('plastic',Array(CharterBoat.bent([Vector3(x,2.252,z+.018),Vector3(x+.010,2.22,z+.026),Vector3(x+.024,2.12,z+.030),Vector3(x+.016,1.98,z+.020),Vector3(x+.009,1.87,z+.030),Vector3(x+.045,1.78,z+.040),Vector3(x+.095,1.730,z+.020)],.035)),.0065,6)
 	var parts:={}
 	for name in tool.tools: parts[name]=CharterBoat.Mesher.finish(tool.tools[name]).surface_get_arrays(0)
 	CharterBoat.hang(parent,parts,_finishes,{})
-	_lamp_light(parent,Vector3(x,2.45,z),0.32,8.0,.032,1.55)
+	_lamp_light(parent,Vector3(x,2.40,z),0.19,7.5,0.0,1.70)
 
 func travel_sign()->Dictionary:
 	return {'position':_boat_point(TRAVEL_SIGN),'yaw':wrapf(TRAVEL_YAW+helm.yaw,-PI,PI)}
@@ -473,8 +479,9 @@ func _lamp_light(parent:Node3D,at:Vector3,full:float,reach:float,orb_r:=.055,att
 	o.light_energy=_lamps*full
 	_lights.append(o)
 	# The lamp glass itself is visible as the light's source: a small globe
-	# on the existing lamp node, lit with the rest of the boat's bulbs.
-	if _finishes.has('bulb'):
+	# on the existing lamp node, lit with the rest of the boat's bulbs. A lamp
+	# with its own modelled globe calls with orb_r = 0 and adds none.
+	if _finishes.has('bulb') and orb_r > 0.0:
 		var orb:=MeshInstance3D.new()
 		var ball:=SphereMesh.new()
 		ball.radius=orb_r
@@ -557,6 +564,24 @@ func _reef_light(at:Vector3)->void:
 	var tool:=CharterBoat.new()
 	var white:='white'
 	tool.turned('grey',Vector3(0,-2.2,0),[Vector2(2.1,-2.6),Vector2(2.05,.9),Vector2(1.95,1.0),Vector2(1.75,1.0),Vector2(1.75,2.05),Vector2(1.66,2.2),Vector2(0,2.2)],32)
+	# Concrete footing flared out of the pedestal and bitten irregularly into
+	# the rock, its lower edge broken where the coral rock swallowed it.
+	var foot_rows:=[]; var foot_tints:=[]
+	for j in 13:
+		var t:=j/12.0
+		var ring:=PackedVector3Array(); var tone:=PackedColorArray()
+		var y:=lerpf(-3.12,-1.55,t)
+		for k in 41:
+			var a:=TAU*(k%40)/40.0
+			var taper:=1.0-.18*t+.16*smoothstep(.0,.25,t)
+			var wob:=1.0+.055*sin(a*3.0+1.1)+.035*sin(a*7.0-.7)
+			var r:=lerpf(2.30,1.66,t)*taper*wob
+			var chip:=1.0-t
+			var yy:=y+chip*chip*(-.20*sin(a*5.0+.8)-.11*sin(a*2.3)-.05*sin(a*11.0))
+			ring.append(Vector3(cos(a)*r,yy,sin(a)*r))
+			tone.append(Color(clampf(-yy/3.2,0.0,1.0),1,1))
+		foot_rows.append(ring); foot_tints.append(tone)
+	CharterBoat.sheet(tool.to('footing'),foot_rows,func(p:Vector3)->Vector3:return Vector3(p.x,0.0,p.z).normalized(),foot_tints)
 	tool.turned(white,Vector3.ZERO,[Vector2(1.02,0),Vector2(.96,.10),Vector2(.80,3.2),Vector2(.70,5.1),Vector2(.74,5.2),Vector2(1.04,5.36),Vector2(1.08,5.42),Vector2(1.08,5.56),Vector2(1.03,5.60),Vector2(0,5.60)],32)
 	tool.turned(white,Vector3(0,5.6,0),[Vector2(.42,0),Vector2(.42,.42),Vector2(.38,.47),Vector2(0,.47)],24)
 	tool.turned('bulb',Vector3(0,6.07,0),[Vector2(.20,0),Vector2(.24,.06),Vector2(.24,.40),Vector2(.17,.50),Vector2(0,.53)],20)
@@ -607,12 +632,21 @@ func _reef_light(at:Vector3)->void:
 	chalk.set_shader_parameter('edges',Vector2(2.7,5.2))
 	chalk.set_shader_parameter('rust',.9)
 	chalk.set_shader_parameter('night_keep',1.0)
+	var footing:ShaderMaterial=grey.duplicate()
+	footing.set_shader_parameter('paint',Color('7c786d'))
+	footing.set_shader_parameter('inside',1.0)
+	footing.set_shader_parameter('gloss',.58)
+	footing.set_shader_parameter('floor_y',-3.15)
+	footing.set_shader_parameter('dirt',1.35)
+	footing.set_shader_parameter('runs',1.25)
+	footing.set_shader_parameter('rust',.9)
+	footing.set_shader_parameter('wear',1.2)
 	var door_paint:ShaderMaterial=_finishes.white.duplicate()
 	door_paint.set_shader_parameter('paint',Color('62757c'))
 	door_paint.set_shader_parameter('floor_y',0.0)
 	door_paint.set_shader_parameter('edges',Vector2(1.3,2.0))
 	door_paint.set_shader_parameter('night_keep',1.0)
-	CharterBoat.hang(root,parts,_finishes,{'grey':grey,white:chalk,'door':door_paint})
+	CharterBoat.hang(root,parts,_finishes,{'grey':grey,white:chalk,'door':door_paint,'footing':footing})
 	# The lantern's own light: the existing lamp shines out at night.
 	var lantern:=OmniLight3D.new()
 	lantern.position=Vector3(0,6.05,0)

@@ -185,6 +185,16 @@ float lace(vec2 p, float amount) {
 	return smoothstep(1.02 - amount, 1.30 - amount, v + 0.28);
 }
 
+// Broken threads of foam along a hull, band-limited so they do not turn into
+// a checker of dashes when seen from the masthead.
+float hull_threads(vec2 p, float edge, float eye) {
+	vec2 q = p + 0.55 * vec2(n(p * 0.75 + 3.0), n(p * 0.75 - 5.0)) / (1.0 + eye * 0.04);
+	float f = n(q * 1.70 + TIME * 0.06) * 0.44 + n(q * 3.70 - TIME * 0.05) * 0.34 + n(q * 7.10 + TIME * 0.03) * 0.22;
+	f *= mix(0.30, 1.0, 1.0 - smoothstep(16.0, 46.0, eye));
+	float gap = smoothstep(0.38, 0.78, n(q * 0.62 + vec2(0.0, 11.0)));
+	return smoothstep(0.56, 0.76, f * (0.45 + 0.55 * edge) + 0.10 * edge) * gap * edge;
+}
+
 // Metres of water before whatever stands behind it here; far, where that
 // thing stands before the water instead.
 float water_before(vec2 uv, mat4 unproject, float surface_at) {
@@ -323,6 +333,9 @@ void fragment() {
 		vec3 seen = min(textureLod(screen_tex, at, 0.0).rgb, mix(vec3(4.0), vec3(0.45, 0.26, 0.26) * daylight, smoothstep(0.15, 0.8, down)));
 		under += (seen - water_c) * exp(-sigma * down) / 9.0;
 	}
+	// Close to the hull there is nothing to see through the refraction: the
+	// lower hull and rope stay hidden rather than ghosting as pale cords.
+	under = mix(water_c, under, smoothstep(3.0, 4.6, off_own(wp.xz)));
 
 	// --- What it throws back: ten faces across the spread of slopes too fine
 	// to draw, each with its own Fresnel and its own way out.
@@ -449,13 +462,12 @@ void fragment() {
 			// irregular threads of foam that break and reopen along her side.
 			// Nothing solid, repeated or than a narrow thread at the waterline.
 			float h_lap = 0.5 + 0.5 * sin(TIME * 0.95 - along_f * 0.55 + 2.0 * n(ocean * 0.38));
-			float h_reach = 0.07 + 0.15 * h_lap * (0.55 + 0.45 * n(ocean * 0.65 + 3.0));
+			float h_reach = 0.055 + 0.095 * h_lap * (0.55 + 0.45 * n(ocean * 0.65 + 3.0));
 			wet_band = max(wet_band, 1.0 - smoothstep(0.0, h_reach, off));
 			float ragged = n(ocean * 0.92 + vec2(0.0, TIME * 0.09));
 			float edge = 1.0 - smoothstep(0.0, 0.055 + 0.11 * smoothstep(0.30, 0.72, ragged), off);
-			float threads = lace(ocean * 6.5 + vec2(off * 3.5, TIME * 0.21) + 2.0, 0.48 * edge + 0.09);
-			float gaps = smoothstep(0.42, 0.74, n(ocean * 1.45 + vec2(TIME * 0.07, off * 1.2) + 11.0));
-			white = max(white, 0.30 * edge * gaps * threads);
+			float threads = hull_threads(ocean + vec2(off * 0.8, TIME * 0.04), edge, eye_distance);
+			white = max(white, 0.42 * threads);
 		}
 	}
 	// Here and there a wave tips over, out where the boat gives it no lee.

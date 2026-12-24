@@ -101,12 +101,12 @@ static func finishes(world) -> Dictionary:
 	var glass := ShaderMaterial.new()
 	glass.shader = load('res://maps/photoreal/BoatGlass.gdshader')
 	return {
-		'hull': skin.call('b7b8b0', {'hull': 1.0, 'runs': .9, 'rust': .7, 'dirt': .7, 'gloss': .24, 'drips': 1.0, 'wear': .75}),
-		'white': skin.call('b8b9b1', {'runs': 1.0, 'rust': .75, 'dirt': 1.0, 'drips': 2.0, 'wear': 1.0, 'gloss': .25}),
-		'bulwark': skin.call('b1b2a9', {'runs': 1.0, 'rust': 1.0, 'dirt': 1.0, 'gloss': .31, 'drips': 1.0, 'inside': 1.0, 'wear': .85}),
-		'inner': skin.call('b9b6a8', {'runs': .1, 'rust': 0.0, 'dirt': .5}),
-		'trim': skin.call('2f5b8c', {'runs': .5, 'rust': .12, 'gloss': .32, 'wear': .9}),
-		'cap': skin.call('b0b1a9', {'runs': .2, 'rust': .3, 'dirt': 1.0, 'gloss': .33, 'wear': 1.1}),
+		'hull': skin.call('b7b8b0', {'hull': 1.0, 'runs': .9, 'rust': .7, 'dirt': .7, 'gloss': .44, 'drips': 1.0, 'wear': .75}),
+		'white': skin.call('b8b9b1', {'runs': 1.0, 'rust': .75, 'dirt': 1.0, 'drips': 2.0, 'wear': 1.0, 'gloss': .29}),
+		'bulwark': skin.call('b1b2a9', {'runs': 1.0, 'rust': 1.0, 'dirt': 1.0, 'gloss': .40, 'drips': 1.0, 'inside': 1.0, 'wear': .85}),
+		'inner': skin.call('b9b6a8', {'runs': .1, 'rust': 0.0, 'dirt': .5, 'gloss': .55}),
+		'trim': skin.call('2f5b8c', {'runs': .5, 'rust': .12, 'gloss': .38, 'wear': .9}),
+		'cap': skin.call('b0b1a9', {'runs': .2, 'rust': .3, 'dirt': 1.0, 'gloss': .55, 'wear': 1.1}),
 		'winch': skin.call('3d5148', {'gloss': .46, 'runs': .4, 'rust': 1.0, 'dirt': .8, 'wear': 1.4}),
 		'deck': deck,
 		'steel': skin.call('a9aeb1', {'metal': .92, 'gloss': .34, 'runs': .1, 'rust': .32, 'dirt': .2}),
@@ -119,7 +119,7 @@ static func finishes(world) -> Dictionary:
 		'brass': skin.call('8a6a34', {'metal': .8, 'gloss': .42, 'rust': .2}),
 		'orange': skin.call('c4561c', {'gloss': .5, 'runs': .4, 'rust': 0.0}),
 		'blue': skin.call('24578f', {'gloss': .36, 'runs': .35, 'rust': 0.0, 'dirt': .6}),
-		'pale': skin.call('bfc3bf', {'gloss': .40, 'runs': .35, 'rust': 0.0, 'dirt': .8, 'wear': .8}),
+		'pale': skin.call('bfc3bf', {'gloss': .42, 'runs': .35, 'rust': 0.0, 'dirt': .8, 'wear': .8}),
 		'rope': skin.call('b7b19a', {'rope': 1.0, 'runs': 0.0, 'rust': 0.0}),
 		'line': skin.call('3f6d58', {'rope': 1.0, 'runs': 0.0, 'rust': 0.0}),
 		'bulb': _bulb(),
@@ -130,6 +130,7 @@ static func finishes(world) -> Dictionary:
 static func _bulb() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load('res://maps/photoreal/LampGlass.gdshader')
+	m.set_shader_parameter('light', Color('ffd39a'))
 	return m
 
 
@@ -273,6 +274,20 @@ static func sweep(tool: SurfaceTool, line: Array, section: PackedVector2Array) -
 				var s := section[at.x % section.size()]
 				var q: Array = line[at.y]
 				Mesher._vert(tool, rows[at.y][at.x], (q[1] * s.x + Vector3.UP * s.y * 2.0).normalized(), Vector2(at.y * .1, at.x * .1))
+	# Close both ends: a swept moulding or stringer meets its end as a rounded
+	# or finished face, never as a cut-open tube over the water at the quarter.
+	if line.size() < 2: return
+	for end in 2:
+		var j := 0 if end == 0 else line.size() - 1
+		var axis: Vector3 = (line[1][0] - line[0][0]) if end == 0 else (line[-1][0] - line[-2][0])
+		var cap_n: Vector3 = (-axis).normalized() if end == 0 else axis.normalized()
+		var centre: Vector3 = line[j][0]
+		for i in section.size():
+			var a: Vector3 = rows[j][i]
+			var b: Vector3 = rows[j][i + 1]
+			var turn_n := (a - centre).cross(b - centre)
+			for v: Vector3 in ([centre, a, b] if turn_n.dot(cap_n) >= 0.0 else [centre, b, a]):
+				Mesher._vert(tool, v, cap_n, Vector2.ZERO)
 
 
 static func oval(half: Vector2, round_ := 14, square := 1.0) -> PackedVector2Array:
@@ -597,10 +612,12 @@ func _house(full: bool) -> void:
 			box('alloy', o + u * .81 + Vector3(s * -.012, 1.57, 0), Vector3(.022, .66, .035), .004)
 			box('alloy', o + u * 2.01 + Vector3(s * -.012, 1.57, 0), Vector3(.022, .66, .035), .004)
 			rod('white', [o + u * .2 + Vector3(s * .012, 2.0, 0), o + u * 3.45 + Vector3(s * .012, 2.03, 0)], .012, 8)
-			# Crisp moulded join strips between the sheet panels, aligned with
-			# the shader's sealed joints so the seam has a real step and shadow.
+			# Crisp 3 mm moulded joins between the cabin sheets, with small
+			# fillets at the deck and eave, aligned with the shader's seal.
 			for jz: float in [4.36, 3.14, 1.92]:
-				box('white', Vector3(HOUSE_X * s + s * .0035, y + HOUSE_H * .5 - .02, jz), Vector3(.009, HOUSE_H - .09, .036), .003)
+				box('white', Vector3(HOUSE_X * s + s * .0015, y + HOUSE_H * .5 - .02, jz), Vector3(.004, HOUSE_H - .09, .046), .0015)
+				box('white', Vector3(HOUSE_X * s + s * .0020, y + .10, jz), Vector3(.004, .035, .058), .0015)
+				box('white', Vector3(HOUSE_X * s + s * .0020, y + HOUSE_H - .06, jz), Vector3(.004, .028, .058), .0015)
 			var bar := Vector3(HOUSE_X * s + s * .055, y + 1.08, 0)
 			rod('steel', [bar + Vector3(0, 0, 1.2), bar + Vector3(0, 0, 4.25)], .014)
 			for z: float in [1.3, 2.7, 4.15]: rod('steel', [bar + Vector3(-s * .06, 0, z), bar + Vector3(0, 0, z)], .011, 8)
@@ -696,13 +713,17 @@ func _wall_gear() -> void:
 	box('steel', tank + Vector3(0, .16, -.076), Vector3(.05, .40, .008), .003)
 	# The deck hose, coiled on its hook, and its tap.
 	var hook := wall + Vector3(-1.06, .92, .06)
-	var hose := []
+	var lead := [wall + Vector3(-1.32, .55, .085), wall + Vector3(-1.32, .50, .12), wall + Vector3(-1.27, .52, .13), wall + Vector3(-1.16, .56, .115), wall + Vector3(-1.03, .62, .098), hook + Vector3(-.02, -.21, .03), hook + Vector3(.09, -.145, .023), hook + Vector3(.166, -.078, .018)]
+	var hose := lead.duplicate()
 	for k in 26 * 5:
 		var a := k * TAU / 26.0
-		if k == 0: hose.append_array([wall + Vector3(-1.32, .55, .085), wall + Vector3(-1.32, .50, .12), wall + Vector3(-1.27, .52, .13), wall + Vector3(-1.16, .60, .10), wall + Vector3(-.98, .66, .085)])
 		hose.append(hook + Vector3(cos(a) * (.185 + .012 * sin(k * .37)), sin(a) * (.225 + .010 * sin(k * .23)) - .06, .018 + .017 * float(k / 26) + .006 * sin(k * .9)))
-	hose.append_array([hook + Vector3(.20, -.22, .10), hook + Vector3(.19, -.46, .09), hook + Vector3(.17, -.72, .10), hook + Vector3(.19, -.885, .20), hook + Vector3(.30, -.905, .34), hook + Vector3(.47, -.905, .37), hook + Vector3(.62, -.905, .30)])
-	rod('blue', Array(bent(hose, .03)), .0125, 10)
+	rod('blue', Array(bent(hose, .028)), .0125, 10)
+	# The free end drops from the bottom of the coil separately, so the spline
+	# never knots across the last loop and tears a jagged shard out of the hose.
+	var last: Vector3 = hose[-1]
+	var drop := [last, hook + Vector3(.198, -.225, .100), hook + Vector3(.190, -.46, .095), hook + Vector3(.172, -.72, .105), hook + Vector3(.185, -.885, .20), hook + Vector3(.30, -.905, .34), hook + Vector3(.47, -.905, .37), hook + Vector3(.62, -.905, .30)]
+	rod('blue', Array(bent(drop, .03)), .0125, 10)
 	# It ends in a brass nozzle on the deck, and starts at a collar on the tap.
 	var end := hook + Vector3(.62, -.905, .30)
 	var aim := Basis(Vector3.UP, -.44) * Basis(Vector3.BACK, -PI * .5)
@@ -971,7 +992,7 @@ static func holders() -> Array:
 	var y := DECK + .72 + RAIL
 	for x: float in [-1.78, -1.12, 1.18, 1.80]: out.append(Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -.13), Vector3(x, y, STERN - WALL * .5 + OFF_RAIL)))
 	for s: float in [-1.0, 1.0]:
-		for z: float in [6.1, 5.2, -.6]:
+		for z: float in [6.1, 4.35, -.6]:
 			out.append(Transform3D(Basis(Vector3.UP, -PI * .5 * s) * Basis(Vector3.RIGHT, -.13), Vector3((beam(along(z)) - WALL * .5 + OFF_RAIL) * s, sheer(along(z)) + RAIL, z)))
 	return out
 

@@ -96,11 +96,13 @@ void fragment() {
 	float weed = (1.0 - smoothstep(0.20, 0.80, over + 0.50 * (tuft - 0.5))) * mix(0.58, 1.0, p4);
 	col = mix(col, mix(vec3(0.012, 0.010, 0.004), vec3(0.036, 0.028, 0.010), tuft * tuft), weed * 0.86);
 
-	// Wet as far up as the last swell has reached, and dripping dry above it.
+	// The intertidal skirt: dark, glossy, green-brown where swell and spray
+	// keep it wet, with a broken upper edge rising against the rock joints.
 	float reach = 0.55 + swell * swell_shape(wp.xz, swell_time) + 0.9 * (n3(vec3(wp.xz * 0.45, floor(swell_time * 0.3))) - 0.5) + 0.45 * (n3(vec3(wp.xz * 1.7, floor(swell_time * 0.45) + 3.0)) - 0.5);
-	float wet = max(rain_wet, 1.0 - smoothstep(reach, reach + 0.75, wp.y));
-	col *= mix(1.0, 0.48, wet * (1.0 - 0.6 * weed));
-	rough = mix(rough, 0.30, wet * 0.9);
+	float wet = max(rain_wet, 1.0 - smoothstep(reach, reach + 1.15, wp.y + .35 * (tide_m + .5 * tide_big)));
+	float wet_break = smoothstep(.28, .72, fbm3(wp * vec3(.85, .6, .85) + 91.0));
+	col = mix(col, mix(col * vec3(.34, .38, .31), vec3(.026, .038, .022), wet_break * .45) + vec3(.002, .006, .003), wet * 0.82);
+	rough = mix(rough, 0.22, wet * 0.95);
 	// Under the surface the rock is a dark, neutral mass: the water then reads
 	// depth there, not a bright teal blotch or a stretched brown reflection.
 	float under = 1.0 - smoothstep(-0.22, 0.38, wp.y);
