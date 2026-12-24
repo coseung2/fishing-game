@@ -68,10 +68,10 @@ func ground_color(x,z)->Color:
 	if x<-4:
 		sand=Color('ead9b4').lerp(Color('dccaa3'),.5+n*.5)
 		if scanned:
-			var region:=smoothstep(-112.,-100.,x)*(1.-smoothstep(-42.,-30.,x))
-			var wet_top:=2.35+.42*sin(x*.44)+.22*noise.get_noise_2d(x*.8,17.)
+			var region:=smoothstep(-115.,-103.,x)*(1.-smoothstep(-15.,-7.,x))
+			var wet_top:=2.80+.36*sin(x*.44)+.18*noise.get_noise_2d(x*.8,17.)
 			var wet:=region*(1.-smoothstep(.28,wet_top,d))
-			sand=sand.lerp(sand*Color(.88,.85,.81),wet)
+			sand=sand.lerp(sand*Color(.78,.75,.70),wet)
 		to_grass=smoothstep(9,15,d)
 	else:
 		sand=Color('b4b0a6')*(.95+.06*n)

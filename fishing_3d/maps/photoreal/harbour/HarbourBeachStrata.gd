@@ -113,56 +113,121 @@ static func _clear(p:Vector2,radius:float,occupied:Array)->bool:
 	for old:Vector3 in occupied:
 		if p.distance_to(Vector2(old.x,old.y))<(radius+old.z)*.74:return false
 	return true
+# A fractured, tabular granite prism. Corresponding corners survive through
+# the strata: true angular joint faces, thin recessed horizontal seams and
+# a broad irregular summit, never a smooth radial dome.
+static func _fractured(world,pose:Transform3D,span:Vector2,low:float,high:float,key:int)->ArrayMesh:
+	var rng:=RandomNumberGenerator.new();rng.seed=key*919+77
+	var ring:Array[Vector2]=[]
+	var n:=8
+	for i in n:
+		var angle:=TAU*float(i)/n+rng.randf_range(-.13,.13)
+		ring.append(Vector2(cos(angle)*span.x*.5,sin(angle)*span.y*.5)*rng.randf_range(.83,1.0))
+	var lift:Array[float]=[]
+	for i in n:lift.append(rng.randf_range(-.16,.12)*(high-low))
+	var rows:Array=[]
+	for j in 8:
+		var t:float=[0.,.12,.43,.46,.50,.81,.93,1.][j]
+		var width:float=[.75,1.,.94,.87,.98,.91,.82,.70][j]
+		var row:Array[Vector3]=[]
+		for i in n:
+			var point:=ring[i]*width+Vector2(.10*t*span.x,-.08*t*span.y)
+			var y:float=lerpf(low,high,t)+lift[i]*t
+			var wp:=pose*Vector3(point.x,0.,point.y)
+			if j==0:y=minf(y,world.drawn_height(wp.x,wp.z)-pose.origin.y-.12)
+			row.append(Vector3(point.x,y,point.y))
+		rows.append(row)
+	var st:=Mesher.surface()
+	for i in n:
+		var k:=(i+1)%n
+		_flat(st,Vector3(0.,low-.18,0.),rows[0][k],rows[0][i])
+		for j in rows.size()-1:
+			_flat(st,rows[j][i],rows[j][k],rows[j+1][k])
+			_flat(st,rows[j][i],rows[j+1][k],rows[j+1][i])
+		_flat(st,Vector3(.10*span.x,high,-.08*span.y),rows[-1][i],rows[-1][k])
+	return Mesher.finish(st)
+
+static func _flat(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3)->void:
+	var n:Vector3=(c-a).cross(b-a).normalized()
+	var axis:int=n.abs().max_axis_index()
+	for p:Vector3 in [a,b,c]:
+		var uv:=Vector2(p.z,p.y) if axis==0 else (Vector2(p.x,p.z) if axis==1 else Vector2(p.x,p.y))
+		Mesher._vert(st,p,n,uv)
+
+static func _grant(world,p:Vector2,span:Vector2,rot:float,top:float,key:int)->Dictionary:
+	var pose:=Transform3D(Basis(Vector3.UP,rot),Vector3(p.x,0.,p.y))
+	# Grid sample including the entire conservative rectangular footprint.
+	var bed_min:=INF
+	for i in 13:
+		for j in 13:
+			var wp:=pose*Vector3(span.x*(i/12.-.5)*1.25,0.,span.y*(j/12.-.5)*1.25)
+			var h:float=world.drawn_height(wp.x,wp.z)
+			if h> -float(world.wade)-.06 or wp.z>world.zs(wp.x)-.30:return {}
+			if wp.x< -103. or wp.x> -13.:return {}
+			bed_min=minf(bed_min,h)
+	var mesh:=_fractured(world,pose,span,bed_min-.15,top,key)
+	var low:=INF;var high:=-INF
+	for v:Vector3 in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		var wp:=pose*v;var h:float=world.drawn_height(wp.x,wp.z)
+		if h> -float(world.wade)-.06 or wp.z>world.zs(wp.x)-.30:return {}
+		low=minf(low,wp.y-h);high=maxf(high,wp.y)
+	if low>-.10:return {}
+	return {'pose':pose,'mesh':mesh,'span':span,'key':key,'high':high,'buried':low,'bed_min':bed_min}
+
+static func _plant_mass(world,piece:Dictionary,gi:int,k:int,mat:ShaderMaterial)->void:
+	var node:=MeshInstance3D.new()
+	node.mesh=piece.mesh;node.transform=piece.pose;node.material_override=mat
+	node.name='SolbaramBeachCrest_%d_%d'%[gi,k]
+	node.set_meta('crest_group',gi);node.set_meta('source_size',piece.span)
+	node.set_meta('source_seed',piece.key);node.set_meta('crest_y',piece.high)
+	node.set_meta('bed_min',piece.bed_min);node.set_meta('buried_m',piece.buried)
+	world.add_child(node)
+
 static func crest_groups(world,occupied:Array)->Dictionary:
-	# Cover the same west beach segment as the original ten stone clusters.
-	# Stratified alongshore cells provide bounded density without any camera.
-	const X_MIN:float=-100.
-	const X_MAX:float=-14.
-	const CELLS:int=3
-	var groups:Array=[];var made:=0
-	for gi in CELLS:
+	var groups:Array=[];var made:=0;var chips:=0
+	# Alongshore cells are equal length, independent of any camera.
+	for gi in 3:
 		var rng:=RandomNumberGenerator.new();rng.seed=991271+gi*5309
-		var cell_min:=lerpf(X_MIN,X_MAX,float(gi)/CELLS)
-		var cell_max:=lerpf(X_MIN,X_MAX,float(gi+1)/CELLS)
-		var anchor_x:=rng.randf_range(cell_min+4.,cell_max-4.)
-		var anchor_d:=rng.randf_range(2.4,3.1)
-		var pockets:Array[Vector4]=[
-			Vector4(rng.randf_range(-.6,.6),rng.randf_range(-.15,.15),rng.randf_range(3.1,3.4),rng.randf_range(.96,1.02)),
-			Vector4(rng.randf_range(2.08,2.50),rng.randf_range(-.44,.42),rng.randf_range(2.0,2.2),rng.randf_range(.60,.72)),
-			Vector4(rng.randf_range(-2.63,-2.30),rng.randf_range(.84,1.08),rng.randf_range(1.6,1.7),rng.randf_range(.49,.51))]
-		var accepted:=0
-		for k in pockets.size():
-			var slot:Vector4=pockets[k]
-			var span:float=slot.z;var radius:=span*.63
-			for attempt in 32:
-				var jitter:=Vector2.ZERO if attempt==0 else Vector2(rng.randf_range(-1.8,1.8),rng.randf_range(-.56,.72))
-				var x:=anchor_x+slot.x+jitter.x;var d:=anchor_d+slot.y+jitter.y
-				var p:=Vector2(x,float(world.zs(x))-d)
-				if x<cell_min+radius or x>cell_max-radius or d<.75 or not _clear(p,radius,occupied):continue
-				var foot:=_wet_foot(world,p,radius)
-				if not foot.ok:continue
-				var thick:=slot.w-float(foot.bed_min)+.14
-				if thick>span*1.12:continue
-				var size:=Vector3(span,thick,span*rng.randf_range(.70,.96))
-				var center:=Vector3(p.x,slot.w-thick*.5,p.y)
-				var pose:=Transform3D(Basis(Vector3.UP,rng.randf()*TAU),center)
-				var key:int=12400+gi*1000+k*64+attempt
-				var mesh:=boulder_mesh(world,pose,size,key,slot.w)
-				var vertices:PackedVector3Array=mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-				var highest:=-INF;var buried:=INF;var good:=true
-				for v:Vector3 in vertices:
-					var wp:=pose*v;var bed:float=world.drawn_height(wp.x,wp.z)
-					buried=minf(buried,wp.y-bed)
-					highest=maxf(highest,wp.y)
-					if bed> -float(world.wade)-.06 or wp.z>world.zs(wp.x)-.30:good=false;break
-				if not good or buried>-.05 or absf(highest-slot.w)>.002:continue
-				var material:=RockKit.stone_material(Color('555750').lerp(Color('686258'),rng.randf()),rng.randf_range(.18,.34),.10,.018,'seaside_rock',rng.randf_range(.72,.95))
-				material.set_shader_parameter('mirror_level',0.);material.set_shader_parameter('barnacles',0.)
-				var n:=MeshInstance3D.new();n.mesh=mesh;n.transform=pose;n.material_override=material
-				n.name='SolbaramBeachCrest_%d_%d'%[gi,k]
-				n.set_meta('crest_group',gi);n.set_meta('source_size',size);n.set_meta('source_seed',key);n.set_meta('crest_y',highest);n.set_meta('bed_min',foot.bed_min);n.set_meta('buried_m',buried)
-				world.add_child(n);occupied.append(Vector3(p.x,p.y,radius))
-				accepted+=1;made+=1;break
-		groups.append(accepted)
-	var report:={'groups':groups,'count':made,'seed':991271,'peak_range':[.49,1.02]}
+		var lo:=lerpf(-100.,-14.,gi/3.)
+		var hi:=lerpf(-100.,-14.,(gi+1)/3.)
+		var pieces:Array=[];var centre:=Vector2.ZERO
+		for attempt in 80:
+			var x:=rng.randf_range(lo+4.8,hi-4.8)
+			var d:=rng.randf_range(2.5,4.3)
+			centre=Vector2(x,float(world.zs(x))-d)
+			var yaw:=rng.randf_range(-.30,.30)
+			var trial:Array=[]
+			# Three touching but distinct strata, common strike; opposing joint
+			# faces approach within a few centimetres, not repeated silhouettes.
+			for k in 3:
+				var p:=centre+Vector2([-2.35,0.,2.30][k],[-.10,.22,-.55][k]).rotated(-yaw)
+				var span:=Vector2([2.65,3.25,2.68][k],rng.randf_range(1.5,2.15))
+				var top:float=[rng.randf_range(1.,1.4),rng.randf_range(1.65,2.05),rng.randf_range(1.12,1.55)][k]
+				var piece:=_grant(world,p,span,yaw+rng.randf_range(-.08,.08),top,12400+gi*1000+attempt*4+k)
+				if piece.is_empty() or not _clear(p,span.length()*.43,occupied):break
+				trial.append(piece)
+			if trial.size()==3:pieces=trial;break
+		if pieces.is_empty():groups.append(0);continue
+		var mat:=RockKit.stone_material(Color('85827b'),.16,.015,.015,'seaside_rock',.92)
+		mat.set_shader_parameter('mirror_level',0.)
+		mat.set_shader_parameter('drums',.08)
+		mat.set_shader_parameter('barnacles',.75)
+		for k in pieces.size():
+			_plant_mass(world,pieces[k],gi,k,mat);made+=1
+			var p:Vector3=pieces[k].pose.origin
+			occupied.append(Vector3(p.x,p.z,1.25))
+		groups.append(pieces.size())
+		# Chip apron on the safe wet side; 20–60 cm graded fragments.
+		for k in 35:
+			var p:=centre+Vector2(rng.randf_range(-4.5,4.5),rng.randf_range(-2.7,1.5))
+			var span:=Vector2(rng.randf_range(.20,.60),rng.randf_range(.18,.39))
+			if not _clear(p,span.length()*.6,occupied):continue
+			var bed:float=world.drawn_height(p.x,p.y)
+			var piece:=_grant(world,p,span,rng.randf()*TAU,bed+span.x*.62,19000+gi*100+k)
+			if piece.is_empty():continue
+			_plant_mass(world,piece,gi,k+3,mat)
+			var node:Node=world.get_child(world.get_child_count()-1)
+			node.name='SolbaramBeachChip_%d_%d'%[gi,k]
+			occupied.append(Vector3(p.x,p.y,span.length()*.6));chips+=1
+	var report:={'groups':groups,'count':made,'chips':chips,'seed':991271}
 	world.set_meta('solbaram_beach_crests',report);return report

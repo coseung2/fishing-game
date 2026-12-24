@@ -68,7 +68,7 @@ func raster(n:MeshInstance3D,group:int)->void:
 					var h:Vector3=hit;var depth:float=(h-EYE).dot(dir);var key:=Vector2i(xx,yy)
 					if depth<0.:continue
 					if not closest.has(key) or depth<float(closest[key][0]):closest[key]=[depth,group,h]
-func verify(n:MeshInstance3D)->void:
+func verify(n:MeshInstance3D,major:=true)->void:
 	var a:=n.mesh.surface_get_arrays(0)
 	var v:PackedVector3Array=a[Mesh.ARRAY_VERTEX];var ns:PackedVector3Array=a[Mesh.ARRAY_NORMAL];var ix:PackedInt32Array=a[Mesh.ARRAY_INDEX]
 	var edges:Dictionary={};var volume:=0.;var hi:=-INF;var buried:=INF
@@ -86,7 +86,7 @@ func verify(n:MeshInstance3D)->void:
 	for e:Vector2i in edges.values():check(e==Vector2i(2,0),'crest open/nonmanifold')
 	check(volume>0. and buried<=-.05,'crest actual bed-buried volume')
 	var swell_bound:float=w.swell*1.35
-	check(hi-swell_bound>=.30-.002 and hi+swell_bound<=1.20+.002,'crest height above all swell extrema')
+	if major:check(hi>=1.-.002 and hi<=2.4+.002,'crest top in requested range')
 	check(absf(hi-float(n.get_meta('crest_y')))<.002,'actual peak metadata mismatch')
 func run()->void:
 	var args:=OS.get_cmdline_user_args();var mode:=args[0] if args.size()>0 else 'candidate'
@@ -113,7 +113,7 @@ func run()->void:
 	check(snap.colors!=old.colors and snap.wet!=old.wet,'wet stripe actually applied')
 	var fresh:=meshes('SolbaramBeachCrest_');var report:Dictionary=w.get_meta('solbaram_beach_crests',{})
 	print('BEACH_GROUPS ',report)
-	check(fresh.size()>=4 and report.count==fresh.size(),'missing irregular groups')
+	check(fresh.size()>=6 and report.count==fresh.size(),'missing irregular groups')
 	var cell_counts:Dictionary={}
 	for n in fresh:
 		verify(n)
@@ -124,6 +124,20 @@ func run()->void:
 		check(not n.has_meta('crest_pixel'),'no camera-dependent placement metadata')
 		cell_counts[gi]=cell_counts.get(gi,0)+1
 	check(cell_counts.size()>=2,'world shoreline coverage across cells')
+	for gi in cell_counts:
+		var bounds:=AABB()
+		var first:=true
+		for n in fresh:
+			if n.get_meta('crest_group')!=gi:continue
+			for v:Vector3 in n.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+				var pt:=n.transform*v
+				if first:bounds=AABB(pt,Vector3.ZERO);first=false
+				else:bounds=bounds.expand(pt)
+		check(bounds.size.x>=4. and bounds.size.x<=9.,'group width 4–9m')
+		print('GROUP_BOUNDS ',gi,' ',bounds)
+	var chips:=meshes('SolbaramBeachChip_')
+	check(chips.size()==report.chips and chips.size()>=4,'chip apron')
+	for n in chips:verify(n,false)
 	print('BEACH_WORLD cells=',cell_counts)
 	raster(w._land,-1)
 	for n in meshes('SolbaramBeachBoulder_'):raster(n,-2)
