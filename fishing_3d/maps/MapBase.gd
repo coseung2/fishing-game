@@ -9,6 +9,7 @@ extends Node3D
 ##   cast_blocked(p)  water that must not be fished (under a pier, a rock)
 ##   spawn / reset    where the angler stands and looks on arrival and on R
 ##   species_weights  relative odds per catalog row, from MapCatalog; [] keeps the old pool
+const WaterBlocks := preload('res://maps/WaterBlocks.gd')
 const Props=preload('res://assets/Props.gd')
 const MapCatalog=preload('res://maps/MapCatalog.gd')
 const Spots=preload('res://scripts/fishing/Spots.gd')
@@ -91,6 +92,23 @@ func _ready():
 	if _view_msaa>=0 and view:
 		view.msaa_3d=_view_msaa as Viewport.MSAA
 		view.screen_space_aa=Viewport.SCREEN_SPACE_AA_SMAA
+
+## What stands in the water (WaterBlocks), once a line is to be drawn through
+## it: a place only looked at has none.
+var blocks:Node3D
+func ready_blocks(angler:CollisionObject3D=null)->Node3D:
+	if blocks==null:
+		blocks=load('res://maps/WaterBlocks.gd').new()
+		blocks.name='WaterBlocks'
+		add_child(blocks)
+		blocks.gather(self)
+	if angler!=null: blocks.leave_out(angler)
+	return blocks
+
+## The bed with what lies on it, as a lure meets it.
+func bed_at(x:float,z:float)->float:
+	var bed:=float(height(x,z))
+	return bed if blocks==null else maxf(bed,blocks.top(x,z))
 
 ## A new flock holds whatever was in memory until it is first moved: nothing
 ## is drawn of it before that.
@@ -338,6 +356,7 @@ func batch(geo,poses,mat,parent: Node = null):
 	var node=MultiMeshInstance3D.new()
 	node.multimesh=mm
 	node.material_override=mat
+	if WaterBlocks.hard(mat if mat!=null else geo.surface_get_material(0)): WaterBlocks.laid(node,poses.duplicate())
 	(parent if parent != null else self).add_child(node)
 	return node
 func reflect_lake(cam):

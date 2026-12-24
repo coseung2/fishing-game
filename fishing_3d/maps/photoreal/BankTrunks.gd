@@ -1,6 +1,7 @@
 extends RefCounted
 ## Solid buttresses for existing, collidable trees around the Sanbit trail.
 ## Local Y zero is ground level, not the buried origin of the crown atlas.
+const WaterBlocks := preload('res://maps/WaterBlocks.gd')
 const SIDES := 16
 const LEVELS := [-.52, -.06, .09, .26, .56, 1.3, 2.35, 3.25, 5.5, 7.8, 10.0]
 const RADII := [.27, .22, .198, .17, .151, .132, .113, .094, .067, .038, .006]
@@ -174,6 +175,7 @@ static func ridge(world, poses: Array, tint: Vector3, kinds: Array) -> void:
 	for key in batches:
 		var node: MultiMeshInstance3D = world.batch(_ridge_tree(key.y),batches[key],mats[key.y%4])
 		node.set_meta('solid_crown_count',batches[key].size())
+		WaterBlocks.planted(node,batches[key],.019)
 
 static func _foliage(world, height: float, tone: Color, scan := 'pine_leaf_color.webp') -> ShaderMaterial:
 	var mat := ShaderMaterial.new()

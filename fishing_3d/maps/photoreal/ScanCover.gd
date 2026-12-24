@@ -3,6 +3,7 @@ extends RefCounted
 ## Haven, made ready by tools/scenery/trees). Every piece is the scan's own
 ## geometry: grass is blades, ferns are fronds, nothing is a crossed sheet.
 ## Each piece has a near mesh and a lighter one that takes over with distance.
+const WaterBlocks := preload('res://maps/WaterBlocks.gd')
 
 const DIR := 'res://assets/photoreal/understory/'
 ## scan: its textures. wind: [stiffness, bend]; none for wood and stone.
@@ -150,12 +151,14 @@ static func spread(world, id: String, poses: Array, near: float, far: float, sha
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.mesh = kinds[c.y][mini(level, 1)]
 			mm.instance_count = cells[c].size()
-			for i in cells[c].size(): mm.set_instance_transform(i, Transform3D(cells[c][i].basis, cells[c][i].origin - at))
+			var there: Array = cells[c].map(func(t: Transform3D) -> Transform3D: return Transform3D(t.basis, t.origin - at))
+			for i in there.size(): mm.set_instance_transform(i, there[i])
 			var node := MultiMeshInstance3D.new()
 			node.multimesh = mm
 			node.position = at
 			node.name = 'ScanCover_%s_%d_%d_%d_%d' % [id, c.x, c.y, c.z, level]
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if level == 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if level == 1: node.visibility_range_begin = near
+			if level == 0: WaterBlocks.laid(node, there)
 			node.visibility_range_end = [near, far, minf(far, 50.0)][level]
 			world.add_child(node)
