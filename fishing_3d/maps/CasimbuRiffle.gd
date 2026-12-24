@@ -451,7 +451,7 @@ func islands():
 			if not scanned: scenery(['shrub_02','shrub_04'][k],at,span,yaw,120)
 			_snags.append(Vector3(at.x,at.z,span*.5+.3))
 	boulders(rocks,Color('3a3631'))
-	if scanned: CasimbuForestLayers.island_plants(self,rocks,shrubs)
+	if scanned: preload("res://maps/photoreal/CasimbuIslandShrubs.gd").add(self,rocks,shrubs)
 	else: crowns(shrubs,Vector3(.62,.78,.5),[1,2],'4a3c30')
 
 ## The far beach: a longtail canoe drawn up, a blue tarp over a hammock,
