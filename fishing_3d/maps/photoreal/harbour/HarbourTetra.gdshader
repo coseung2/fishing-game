@@ -81,6 +81,8 @@ void fragment(){
 	col=mix(col,col*.72+vec3(.11,.086,.056)*(.72+.56*grain),barnacle*.85);
 	vec3 weed=mix(vec3(.008,.010,.003),vec3(.016,.010,.004),smoothstep(.35,.65,fbm(p*2.2)))*(.6+.8*fbm(p*19.));
 	col=mix(col,weed*mix(1.,.45,1.-smoothstep(-1.4,-.2,wp.y)),under*.95);
+	// What is always under is grown over, and lit it would glow through the water.
+	col*=mix(.32,1.,smoothstep(-.32,.02,wp.y));
 	ALBEDO=col;
 	ROUGHNESS=mix(clamp(rough,.65,.96),.48,wet);
 	ROUGHNESS=mix(mix(ROUGHNESS,.55,algae),.90,under);
