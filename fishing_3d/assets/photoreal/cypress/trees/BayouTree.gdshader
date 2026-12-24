@@ -53,6 +53,22 @@ void vertex() {
             float core=1.0-smoothstep(2.2,5.0,VERTEX.y);
             float uneven=.55+.45*sin(VERTEX.y*.72+ph*.8+ang*.8);
             VERTEX.xz*=1.0-.10*core+low*(.16+.50*shoulders*uneven)+.035*core*sin(ang*4.+VERTEX.y*.9+ph);
+            // 5-7 deep vertical gutters between buttress walls, 5-14 cm cut
+            // into the bole and gone by shoulder height; different per tree.
+            float grooves=5.0+floor(per_root.y*2.99);
+            float ga=ang+.10*sin(VERTEX.y*.85+ph*.6);
+            float gutter=pow(max(0.,cos(grooves*ga+ph*1.7+.45*sin(ang*2.-ph))),3.0);
+            float gdepth=(.055+.085*per_root.x)*(1.-smoothstep(.35,3.3,VERTEX.y));
+            VERTEX.xz-=normalize(VERTEX.xz+vec2(1e-4))*gutter*gdepth;
+        } else if (model_height<3.0) {
+            // Root knees: blunt lumpy heads with knuckle lobes, not clean cones.
+            float ka=atan(VERTEX.z,VERTEX.x);
+            float ks=per_root.x*6.28+per_root.y*3.1;
+            float kk=clamp((VERTEX.y+.20)/max(model_height+.20,.3),0.,1.);
+            float knuckle=1.+.19*sin(ka*4.+ks)+.11*sin(ka*7.-ks*1.7+VERTEX.y*4.2)+.07*cos(ka*2.+VERTEX.y*8.+ks);
+            float crown=1.+.24*smoothstep(.50,.92,kk);
+            VERTEX.xz*=knuckle*crown;
+            VERTEX.y+=.035*sin(ka*3.+ks)*sin(kk*PI);
         }
     }
     world_p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
@@ -70,11 +86,13 @@ void fragment() {
     // Weathered grey on some, still red where the bark has stripped on others.
     vec3 bark=mix(vec3(bleached)*vec3(1.08,1.02,.93),texel,mix(.26,.66,per_root.x*per_root.x))*mix(1.02,1.25,per_root.y);    // A broken dark water mark climbs 20-40 cm up every wet stem and piling,
     // with a thin moss collar just above it.
-    float lip=.25+sin(world_p.x*3.7+world_p.z*1.8)*.065+sin(world_p.z*11.3+world_p.x*6.7)*.040+(arm.r-.65)*.06+per_root.y*.05;
+    // Water mark 30-60 cm above the lake, edge torn by low ripples and pits.
+    float lip=.44+sin(world_p.x*3.7+world_p.z*1.8)*.085+sin(world_p.z*11.3+world_p.x*6.7)*.055
+        +sin(world_p.x*17.0+world_p.z*13.0)*.030+(arm.r-.65)*.06+per_root.y*.06;
     float trunk=model_height>5.0 ? 1. : 0.;
     float stem_dry=1.-smoothstep(.15,.44,root_height);
-    float wash=trunk*(1.-smoothstep(lip,lip+.24,world_p.y))*stem_dry;
-    float moss_band=trunk*smoothstep(lip+.02,lip+.10,world_p.y)*(1.-smoothstep(lip+.18,lip+.36,world_p.y))*stem_dry*(.40+.60*smoothstep(.32,.76,arm.g));
+    float wash=trunk*(1.-smoothstep(lip-.02,lip+.055,world_p.y))*stem_dry;
+    float moss_band=trunk*smoothstep(lip+.02,lip+.09,world_p.y)*(1.-smoothstep(lip+.15,lip+.30,world_p.y))*stem_dry*(.40+.60*smoothstep(.32,.76,arm.g));
     // The stain follows the world water level, not a fixed height up each trunk.
     ALBEDO=bark*COLOR.rgb*tone*mix(vec3(.94, .95, .92),vec3(.26,.32,.22),wash)*(1.-wet*.17);
     ALBEDO=mix(ALBEDO,bark*COLOR.rgb*tone*vec3(.46,.53,.35),moss_band*.68);

@@ -45,22 +45,31 @@ void fragment(){
         float bow=1.0-smoothstep(-2.05,-1.25,local_at.z);
         float hull_wear=abrasion*clamp(max(near_water,bow*.85),0.,1.);
         bare+=vec3(.085,.090,.088)*hull_wear;
-        // Green algae tide mark in the first 10 cm above the water, torn open
-        // along the hull so it reads as a living waterline, not a painted line.
-        float tide=smoothstep(-.008,.018,world_at.y)*(1.-smoothstep(.04,.115,world_at.y));
-        float torn=sin(world_at.x*8.7+world_at.z*5.9)+.55*sin(world_at.x*2.3+world_at.z*11.1)+.28*sin(world_at.x*21.0+world_at.z*17.0);
-        float algae=tide*mix(.22,.95,smoothstep(-.45,.55,torn));
-        bare=mix(bare,vec3(.092,.115,.060),algae*.72);
+        // Green-brown algae slime band hugs the waterline and hangs below it,
+        // torn into ragged tongues along the hull.
+        float tide=smoothstep(-.21,.015,world_at.y)*(1.-smoothstep(.03,.105,world_at.y));
+        float torn=sin(world_at.x*8.7+world_at.z*5.9)+.55*sin(world_at.x*2.3+world_at.z*11.1)+.30*sin(world_at.x*21.0+world_at.z*17.0);
+        float algae=tide*mix(.28,.98,smoothstep(-.45,.55,torn));
+        bare=mix(bare,vec3(.070,.100,.044),algae*.82);
         // Dried silt and lake mud splash just above the tide mark.
         float mud=smoothstep(.02,.09,world_at.y)*(1.-smoothstep(.12,.30,world_at.y));
         mud*=smoothstep(.30,.78,sin(world_at.x*6.3+world_at.z*8.1)*.5+.5);
         bare=mix(bare,vec3(.095,.076,.048),mud*.58);
-        ALBEDO=bare*mix(vec3(1.),vec3(.70,.72,.66),wet*.6);
+        // Shallow bilge water pooled on the flat inner floor (local y=-.17),
+        // irregular so the ribs and bare alloy still show round its edge.
+        float bfh=abs(local_at.y+.17);
+        float bilge=(1.-smoothstep(.035,.080,bfh))*(1.-smoothstep(.26,.42,abs(local_at.x)))*(1.-smoothstep(.72,.98,abs(local_at.z-.05)));
+        bilge*=smoothstep(.12,.58,sin(local_at.x*15.0+local_at.z*9.0)*sin(local_at.z*11.0-local_at.x*6.0)*.5+.5);
+        vec3 pool=vec3(.024,.034,.028)*(.78+.35*grey(src));
+        vec3 outc=mix(bare*mix(vec3(1.),vec3(.70,.72,.66),wet*.6),pool,bilge*.94);
+        ALBEDO=outc;
         ROUGHNESS=clamp(mix(.51,.40,hull_wear)+.10*oxide+.16*algae-.06*wet,.38,.78);
+        ROUGHNESS=mix(ROUGHNESS,.055,bilge*.92);
         METALLIC=clamp(.68*(1.-oxide*.5)*(1.-algae*.72),.12,.86);
-        SPECULAR=.42;
+        METALLIC=mix(METALLIC,.02,bilge*.95);
+        SPECULAR=mix(.42,.82,bilge);
         NORMAL_MAP=detail;
-        NORMAL_MAP_DEPTH=.42;
+        NORMAL_MAP_DEPTH=mix(.42,.06,bilge);
         AO=mix(.72,1.,arm.r);
     }else if(finish_kind==1){
         ALBEDO=mix(vec3(.20,.21,.22),vec3(.37,.38,.39),arm.r)*mix(.92,1.0,abrasion);

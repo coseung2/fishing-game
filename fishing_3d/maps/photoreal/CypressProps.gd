@@ -144,9 +144,11 @@ func pier(w) -> void:
 	for i in poses.size(): piles.set_instance_transform(i,poses[i])
 	var group:=MultiMeshInstance3D.new()
 	group.name='Caddo_pier_piles'
+	group.layers=2
 	group.multimesh=piles
 	w.add_child(group)
-	place(w,'catwalk',Vector3(0,deck,0))
+	var catwalk:=place(w,'catwalk',Vector3(0,deck,0))
+	catwalk.layers=2
 	_floor(w,Vector3(0,deck-.06,17.5),Vector3(2.4,.12,37))
 	_warm(w,4)
 	w.solid(Vector3(-1.2,deck+.5,21),Vector3(.12,1,30))
@@ -165,14 +167,28 @@ func _shelter(node:MeshInstance3D, floor_y:float) -> void:
 		dup.set_shader_parameter('floor_y',floor_y)
 		node.set_surface_override_material(s,dup)
 
+func _weather(node:MeshInstance3D, base_y:float, eave_y:float) -> void:
+	for s in node.mesh.get_surface_count():
+		var mat:=node.mesh.surface_get_material(s) as ShaderMaterial
+		if mat==null or mat.shader!=FINISH: continue
+		var dup:=mat.duplicate() as ShaderMaterial
+		dup.set_shader_parameter('weather',1.0)
+		dup.set_shader_parameter('weather_base',base_y)
+		dup.set_shader_parameter('weather_eave',eave_y)
+		node.set_surface_override_material(s,dup)
+
 func boathouse(w) -> void:
 	var d: float = w.DECK
 	_warm(w,7)
 	var landing:=place(w,'landing',Vector3(0,d,0))
+	landing.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	landing.layers=2
 	_shelter(landing,d)
 	_floor(w,Vector3(0,d-.06,1.5),Vector3(9,.12,9))
 	_warm(w,5)
 	var house:=place(w,'boathouse',Vector3(0,d,0))
+	house.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	house.layers=2
 	_shelter(house,d)
 	for x in [-4.3,4.3]:
 		for z in [1.2,3.6,6.]: w.solid(Vector3(x,d+1.5,z),Vector3(.2,3,.2))
@@ -193,7 +209,8 @@ func bait_shop(w) -> void:
 	var base:=Vector3(11,0,43)
 	var y:float = w.height(base.x,base.z)
 	var d:=y+1.0
-	place(w,'bait_shop',base+Vector3(0,d,0))
+	var shop:=place(w,'bait_shop',base+Vector3(0,d,0))
+	_weather(shop,d+.10,d+2.90)
 	_warm(w,5)
 	for x in [-3.6,3.6]:
 		for z in [-2.8,2.8]: w.solid(base+Vector3(x,y+.5,z),Vector3(.22,1.2,.22))
@@ -203,7 +220,7 @@ func bait_shop(w) -> void:
 	_warm(w,4)
 	# Two short boards either side of the porch corner post that crosses the
 	# sign from the shoreline view, so every letter stays readable.
-	for part in [['BAIT &',-1.76,0.10],['TACKLE',-1.76,-0.12]]:
+	for part in [['BAIT &',-2.16,0.10],['TACKLE',-2.16,-0.12]]:
 		var sign:=Label3D.new()
 		sign.name='BaitAndTackle_'+str(part[0]).replace(' ','')
 		sign.text=part[0]
@@ -252,37 +269,41 @@ class Painter extends MultiMeshInstance3D:
 		add_child(hitch)
 		_sync()
 	static func _hitch_mesh() -> ArrayMesh:
+		# A short line wound twice around the cleat bar (helix along Z), not
+		# torus rings left hanging in the air.
 		var st:=SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		st.set_smooth_group(0)
+		var steps:=40; var sides:=7; var major:=.050; var tube:=.0115
 		for pass_i in 2:
-			for lp in [[-.046,.58], [.046,-.58]]:
-				var b:=Basis(Vector3.UP,float(lp[1]))*Basis(Vector3.RIGHT,PI*.5)
-				var off:=Vector3(0,0,float(lp[0]))
-				var rings:=14; var sides:=6; var major:=.054; var tube:=.0125
-				for i in rings:
-					var a:=TAU*i/rings
-					for j in sides:
-						var t:=TAU*j/sides
-						var rad:=major+tube*cos(t)
-						var pt:=Vector3(cos(a)*rad,tube*sin(t),sin(a)*rad)
-						var n:=Vector3(cos(a)*cos(t),sin(t),sin(a)*cos(t))
-						if pass_i==1: pt=-pt; n=-n
-						st.set_normal((b*n).normalized())
-						st.set_uv(Vector2(float(i)/rings,float(j)/sides))
-						st.add_vertex(b*pt+off)
-				for i in rings:
-					for j in sides:
-						var a:=i*sides+j
-						var c:=((i+1)%rings)*sides+j
-						var d:=((i+1)%rings)*sides+(j+1)%sides
-						var e:=i*sides+(j+1)%sides
-						if pass_i==0:
-							st.add_index(a); st.add_index(c); st.add_index(d)
-							st.add_index(a); st.add_index(d); st.add_index(e)
-						else:
-							st.add_index(a); st.add_index(d); st.add_index(c)
-							st.add_index(a); st.add_index(e); st.add_index(d)
+			var zspan:=.110
+			for i in steps+1:
+				var f:=float(i)/steps
+				var a:=TAU*2.0*f
+				var ctr:=Vector3(cos(a)*major,sin(a)*major,-zspan*.5+zspan*f)
+				var tang:=Vector3(-sin(a)*major,cos(a)*major,zspan/(TAU*2.0)).normalized()
+				var rad:=Vector3(cos(a),sin(a),0.)
+				var side:=tang.cross(rad).normalized()
+				for j in sides:
+					var t:=TAU*j/sides
+					var n:=rad*cos(t)+side*sin(t)
+					var p:=ctr+n*tube
+					if pass_i==1: n=-n
+					st.set_normal(n)
+					st.set_uv(Vector2(f,float(j)/sides))
+					st.add_vertex(p)
+			for i in steps:
+				for j in sides:
+					var a:=i*sides+j
+					var c:=(i+1)*sides+j
+					var d:=(i+1)*sides+(j+1)%sides
+					var e:=i*sides+(j+1)%sides
+					if pass_i==0:
+						st.add_index(a);st.add_index(c);st.add_index(d)
+						st.add_index(a);st.add_index(d);st.add_index(e)
+					else:
+						st.add_index(a);st.add_index(d);st.add_index(c)
+						st.add_index(a);st.add_index(e);st.add_index(d)
 		return st.commit()
 	static func _knot_mesh(major:=.026,tube:=.011,step:=.006) -> ArrayMesh:
 		var st:=SurfaceTool.new()

@@ -17,6 +17,9 @@ uniform float planks : hint_range(0,0.35) = 0.0;
 uniform float stains : hint_range(0,1) = 0.0;
 uniform float shelter = 0.0;
 uniform float floor_y = 1.4;
+uniform float weather = 0.0;
+uniform float weather_base = 0.0;
+uniform float weather_eave = 3.0;
 varying vec3 world_at;
 varying vec3 world_n;
 void vertex() {
@@ -62,9 +65,26 @@ void fragment() {
         damp = stains*smoothstep(.15,.78,n*.5+.5);
         base *= mix(1.,.84,damp);
     }
+    // Exterior bait-shop wall weather, multiplied over the scan/paint only so
+    // the wood grain and plank joints stay intact: lower 60 cm of lake mud
+    // with a torn top edge, and narrow rain runnels below the eave.
+    if (weather>0.0 && abs(world_n.y)<.88) {
+        float wh=world_at.y-weather_base;
+        float along=world_at.x*.92+world_at.z*1.08;
+        float rag=sin(world_at.x*9.3+world_at.z*7.1)*.045+sin(world_at.x*23.+world_at.z*17.)*.018;
+        float mud=1.-smoothstep(.36+rag,.66+rag,wh);
+        mud*=.74+.26*(sin(world_at.x*15.+world_at.z*11.)*.5+.5);
+        base*=mix(vec3(1.),vec3(.36,.31,.23),mud*.92);
+        float t=clamp((weather_eave-world_at.y)/max(weather_eave-weather_base,.1),0.,1.);
+        float line=pow(max(0.,sin(along*27.+sin(world_at.y*2.2)*.7)*.5+.5),8.0);
+        line+=.62*pow(max(0.,sin(along*11.+1.7+sin(world_at.y*1.3)*.4)*.5+.5),10.0);
+        line*=smoothstep(-.03,.10,t)*(1.-smoothstep(.84,1.03,t));
+        base*=mix(vec3(1.),vec3(.61,.60,.54),min(line,1.)*.80);
+    }
     ALBEDO = base*mix(vec3(1.),vec3(.68,.72,.60),max(wet,damp*.4));
-    // Under a roof: occlusion in the AO channel, not a flat albedo darkening;
-    // the wood grain and direct light keep their contrast.
+    // Under a roof: occlusion in the AO channel, not a flat albedo darkening.
+    // Floor stays near .58 so the real eave/roof shadow shape shows; interior
+    // walls sink to .45; contact at post feet goes lower still.
     float shelter_under=0.0;
     float shelter_occ=1.0;
     if (shelter>0.0) {
@@ -73,18 +93,19 @@ void fragment() {
         under*= smoothstep(-5.2,-3.6,world_at.z)*(1.-smoothstep(7.0,8.6,world_at.z));
         float foot= smoothstep(floor_y-.25,floor_y+.05,world_at.y)*(1.-smoothstep(floor_y+.15,floor_y+.75,world_at.y));
         shelter_under=under;
-        shelter_occ=mix(1.0,.46,under)*(1.0-.36*foot);
+        float wall=under*(1.-smoothstep(.35,.85,abs(world_n.y)));
+        shelter_occ=mix(1.0,.58,under)*(1.0-.26*wall)*(1.0-.30*foot);
     }
     NORMAL_MAP=texture(normal_scan,uv).rgb;
     NORMAL_MAP_DEPTH=relief;
     ROUGHNESS=clamp(rough_floor+(1.-rough_floor)*arm.g,.12,.98)*(1.-.19*max(wet,damp*.5));
     AO=mix(1.,arm.r,.84)*shelter_occ;
-    AO_LIGHT_AFFECT=mix(0.2,0.62,shelter_under);
+    AO_LIGHT_AFFECT=mix(0.2,0.56,shelter_under);
     // Only the water's mirrored camera sees this fill, standing in for the
     // lake's reflected light on wet undersides; real night wood emits nothing.
     if (CAMERA_POSITION_WORLD.y<0.0) {
         float night=1.0-smoothstep(.25,.75,dot(day_light,vec3(.333)));
-        EMISSION+=base*vec3(.10,.13,.16)*night*mix(.35,.78,wicks)*(1.-shelter_under);
+        EMISSION+=base*vec3(.95,1.10,1.25)*night*mix(.72,1.05,wicks)*(1.-.22*shelter_under);
     }
     METALLIC=metal*(.61+.39*arm.b);
     SPECULAR=.23+.18*metal;

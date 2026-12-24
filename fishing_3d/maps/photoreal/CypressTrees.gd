@@ -140,7 +140,12 @@ static func wet(world,poses:Array,knees:Array)->void:
 	for pose:Transform3D in poses:
 		# Former normalized crown stood on a below-ground -.4 m pivot; real stem
 		# starts within .03 m of the same lake bed. XZ, azimuth and relative size stay.
-		var tr:=Transform3D(pose.basis*(1./13.),pose.origin+Vector3.UP*.37)
+		# Each tree leans its own 0-6 degrees around the root, carrying limbs,
+		# leaves and moss together as one solid.
+		var h1:=fposmod(sin(pose.origin.x*3.17+pose.origin.z*5.43)*43758.5,1.0)
+		var h2:=fposmod(sin(pose.origin.x*7.13+pose.origin.z*2.71)*9183.1,1.0)
+		var lean:=Basis(Vector3(cos(h2*TAU),0.,sin(h2*TAU)),deg_to_rad(6.0)*h1)
+		var tr:=Transform3D(lean*pose.basis*(1./13.),pose.origin+Vector3.UP*.37)
 		trees[posmod(floori(pose.origin.x*3.31)+floori(pose.origin.z*5.27),2)].append(tr)
 	for s in 2:_emit(world,['bald_fluted','bald_fork'][s],trees[s])
 	if knees.is_empty():return

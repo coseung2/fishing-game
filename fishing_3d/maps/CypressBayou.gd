@@ -126,6 +126,7 @@ func _photoreal_air(env:Environment,o:Dictionary):
 	# A thousand crowns over crowns: at 8192 filling the sun's shadow maps took
 	# longer than the wood itself, and dappled leaf shade shows no difference.
 	_shadow_atlas=4096
+	if sun!=null: sun.shadow_blur=.72
 	# WeatherLook learns this photographed sky, not the plain sky, at setup.
 	BayouRidges.sky(self,env,o)
 
@@ -273,10 +274,10 @@ func cypresses():
 				if too_near: continue
 			# An uneven cluster: short fat lumps, tall pinched ones, leaning
 			# each way. Same draw count as before so later trees do not move.
-			var kw:=.76+.58*fposmod(knee_scale*1.73,1.0)
-			var kd:=.72+.58*fposmod(knee_scale*2.91+knee_turn*.13,1.0)
-			var kh:=.56+.62*fposmod(knee_scale*2.17,1.0)
-			var kb:=Basis(Vector3.UP,knee_turn)*Basis(Vector3.RIGHT,.16*sin(knee_turn*1.9))*Basis(Vector3.FORWARD,.16*cos(knee_turn*2.3))
+			var kw:=.86+.62*fposmod(knee_scale*1.73,1.0)
+			var kd:=.80+.56*fposmod(knee_scale*2.91+knee_turn*.13,1.0)
+			var kh:=.20+1.32*pow(fposmod(knee_scale*2.17+knee_turn*.07,1.0),1.15)
+			var kb:=Basis(Vector3.UP,knee_turn)*Basis(Vector3.RIGHT,.30*sin(knee_turn*1.9)+.12*cos(knee_turn*3.1))*Basis(Vector3.FORWARD,.30*cos(knee_turn*2.3)+.10*sin(knee_turn*2.7))
 			knees.append(Transform3D(kb*Basis.from_scale(Vector3(kw,kh,kd)),knee_at))
 			if scanned and fposmod(knee_scale*7.31,1.0)<.78:
 				# Companions of visibly different size folded into one clump:
@@ -290,7 +291,7 @@ func cypresses():
 						if Vector2(at2.x,at2.z).distance_to(cam)<3.6: ok2=false
 					if ok2:
 						var fs:=.72 if cix==0 else .52
-						var kb2:=Basis(Vector3.UP,ca+.9)*Basis(Vector3.RIGHT,.34*cos(ca*3.1))*Basis(Vector3.FORWARD,.28*sin(ca*2.7))
+						var kb2:=Basis(Vector3.UP,ca+.9)*Basis(Vector3.RIGHT,.46*cos(ca*3.1))*Basis(Vector3.FORWARD,.40*sin(ca*2.7))
 						knees.append(Transform3D(kb2*Basis.from_scale(Vector3(kw*(.82 if cix==0 else .66),kh*fs,kd*(.88 if cix==0 else .72))),at2))
 		count+=1
 	if scanned:

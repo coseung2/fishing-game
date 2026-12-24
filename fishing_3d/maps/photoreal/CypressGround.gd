@@ -232,7 +232,7 @@ static func apply(world,land:MeshInstance3D) -> Node3D:
 	# tiling/LOD placement, mirror layers, physics and emergent vegetation.
 	var floating=preload("res://maps/photoreal/CypressFloatingPlants.gd").forms()
 	models["lily"]=floating.lily
-	models["duckweed"]=floating.duckweed
+	models["duckweed"]=_duck_cards()
 	var duck:=ShaderMaterial.new()
 	duck.shader=preload("res://assets/photoreal/cypress/ground/CypressFloatingScatter.gdshader")
 	world.windy(duck)
@@ -266,7 +266,11 @@ static func understory(world,skin=null) -> void:
 			var size:float = rng.randf_range(.75,1.35)*{"fern":1.25,"shrub":1.05,"herb":1.2,"grass":1.1,"branch":1.0}[kind]
 			var yaw := rng.randf()*TAU
 			if maxf(absf(p.x),absf(p.y))>98.0 or _bank(world,p)<1.4 or _hard(p,.7) or not _clear_trunks(world,p,.25): continue
-			by[kind].append(_pose(p,float(world.drawn_height(p.x,p.y))-.02,size,yaw,rng.randf_range(.85,1.15)))
+			var fy:=float(world.drawn_height(p.x,p.y))
+			# Ferns on the wet mud lip lay out across bare mud like floating
+			# leaves; keep them on dry bank shelves only.
+			if kind=="fern" and fy<.45: continue
+			by[kind].append(_pose(p,fy-.02,size,yaw,rng.randf_range(.85,1.15)))
 	# Low hillside cover outside the walk/cast clearing: ferns, low shrubs,
 	# grass and herbs on the raised back banks, where the far shore was bare
 	# mud between trunks. Mostly seen at distance, so the light mesh carries it.
@@ -307,7 +311,7 @@ static func understory(world,skin=null) -> void:
 	var yard := RandomNumberGenerator.new()
 	yard.seed = SEED + 307
 	var yard_cells := {}
-	var yard_cap := {"grass":390,"herb":130,"fern":105,"shrub":150,"roots":12,"branch":34}
+	var yard_cap := {"grass":390,"herb":130,"fern":105,"shrub":150,"roots":0,"branch":34}
 	var yard_n := {}
 	for site in 9500:
 		if yard_n.get("grass",0)>=yard_cap.grass and yard_n.get("herb",0)>=yard_cap.herb and yard_n.get("fern",0)>=yard_cap.fern and yard_n.get("shrub",0)>=yard_cap.shrub and yard_n.get("roots",0)>=yard_cap.roots and yard_n.get("branch",0)>=yard_cap.branch: break
@@ -319,7 +323,7 @@ static func understory(world,skin=null) -> void:
 		var y:=float(world.drawn_height(p.x,p.y))
 		if y<.02 or y>5.6 or not _clear_trunks(world,p,.26): continue
 		var pick := yard.randf()
-		var kind := "grass" if pick<.48 else ("herb" if pick<.68 else ("fern" if pick<.79 else ("shrub" if pick<.90 else ("roots" if pick<.95 else "branch"))))
+		var kind := "grass" if pick<.48 else ("herb" if pick<.68 else ("fern" if pick<.79 else ("shrub" if pick<.92 else "branch")))
 		if kind=="branch" and p.distance_to(BAIT_FOOT)<2.2: continue
 		if yard_n.get(kind,0)>=int(yard_cap[kind]): continue
 		var size := yard.randf_range(.50,1.30) if kind=="grass" else (yard.randf_range(.8,1.45) if kind=="herb" else (yard.randf_range(.7,1.25) if kind=="fern" else (yard.randf_range(.45,.85) if kind=="shrub" else (yard.randf_range(.22,.40) if kind=="roots" else yard.randf_range(.55,1.0)))))
@@ -346,6 +350,7 @@ static func understory(world,skin=null) -> void:
 		if y<-.26 or y>.50: continue
 		var pick := shore.randf()
 		var kind := "branch" if pick<.24 else ("shrub" if pick<.44 else ("fern" if pick<.66 else "grass"))
+		if kind=="fern" and (_bank(world,p)<.34 or y<.10): continue
 		if shore_n.get(kind,0)>=int(shore_cap[kind]): continue
 		var size := shore.randf_range(.42,.95) if kind=="grass" else (shore.randf_range(.55,.95) if kind=="fern" else (shore.randf_range(.42,.80) if kind=="shrub" else (shore.randf_range(.45,.85) if kind=="branch" else shore.randf_range(.20,.34))))
 		var spacing:float = {"grass":.30,"fern":.48,"shrub":.75,"branch":.55,"roots":.85}[kind]
@@ -353,26 +358,30 @@ static func understory(world,skin=null) -> void:
 		shore_n[kind] = int(shore_n.get(kind,0))+1
 		var lift := -.02 if y>0.02 else -.05
 		by[kind].append(_pose(p,y+lift,size,shore.randf()*TAU,shore.randf_range(.82,1.15)))
-	# Fallen leaf litter mats on the bare hills: dense in the bait yard and
-	# along the back banks, dressed with the relief ground so they hug it.
+	# Fallen leaf litter mats on the bare hills: patchy drifts and bare gaps,
+	# dressed with the relief ground so they hug it. Bait foot and far hill,
+	# plus the bay floor and bank around left's waterline view.
 	var lit_rng := RandomNumberGenerator.new()
 	lit_rng.seed = SEED + 907
 	var litter_poses:Array = []
-	for site in 2900:
-		if litter_poses.size()>=850: break
+	for site in 4200:
+		if litter_poses.size()>=610: break
 		var p:Vector2
 		if site%2==0:
 			p = Vector2(lit_rng.randf_range(1.0,25.0),lit_rng.randf_range(33.0,58.0))
 			if p.x>6.8 and p.x<15.2 and p.y>38.8 and p.y<46.6: continue
 		else:
-			p = _point(world,lit_rng.randf()*TAU,lit_rng.randf_range(.3,24.0))
+			p = _point(world,lit_rng.randf()*TAU,lit_rng.randf_range(.3,27.0))
 		if maxf(absf(p.x),absf(p.y))>96.0 or not _clear_trunks(world,p,.20): continue
 		if p.x>6.95 and p.x<15.0 and p.y>39.0 and p.y<46.5: continue
+		# Big irregular drifts and bare gaps, not an even carpet.
+		var blot:=sin(p.x*.31+sin(p.y*.23)*2.2)*sin(p.y*.37+sin(p.x*.19)*2.1)
+		if lit_rng.randf() > .16+.84*smoothstep(-.16,.52,blot): continue
 		var y := float(world.drawn_height(p.x,p.y))
 		if y<.03 or y>8.0: continue
-		litter_poses.append(_pose(p,y,lit_rng.randf_range(.28,.60),lit_rng.randf()*TAU,lit_rng.randf_range(.86,1.14)))
-	# Wet leaf mats thicken at the bait foot and over the shallow bay floor.
-	var leaf_spots := [[Vector2(5.65,37.65), 3.7, 95], [Vector2(6.15,37.0), 1.35, 55], [Vector2(-18.1,-6.0), 7.8, 220]]
+		litter_poses.append(_pose(p,y,lit_rng.randf_range(.40,.86),lit_rng.randf()*TAU,lit_rng.randf_range(.86,1.14)))
+	var leaf_spots := [[Vector2(5.65,37.65),3.7,95], [Vector2(6.15,37.0),1.35,50],
+		[Vector2(1.4,48.6),4.6,240], [Vector2(-9.0,-3.5),5.6,540], [Vector2(-13.5,-2.0),4.6,130]]
 	for spec in leaf_spots:
 		var ctr:Vector2 = spec[0]
 		var rad:float = spec[1]
@@ -381,9 +390,11 @@ static func understory(world,skin=null) -> void:
 			if maxf(absf(p.x),absf(p.y))>96.0 or not _clear_trunks(world,p,.20): continue
 			if p.x>6.95 and p.x<15.0 and p.y>39.0 and p.y<46.5: continue
 			var y := float(world.drawn_height(p.x,p.y))
-			if y < -3.6 or y > 8.0: continue
-			litter_poses.append(_pose(p,y,lit_rng.randf_range(.46,.92),lit_rng.randf()*TAU,lit_rng.randf_range(.86,1.14)))
-	# Twigs and exposed root scans grounded on the bait foot and shallow floor.
+			if y < -.07 or y > 8.0: continue
+			litter_poses.append(_pose(p,y,lit_rng.randf_range(.40,.86),lit_rng.randf()*TAU,lit_rng.randf_range(.86,1.14)))
+	# Twigs and exposed roots. Bait foot gets twigs only: root-cluster scans
+	# stood proud of the litter there as a floating brown lump. Far hill and
+	# left bank get small, half-buried root clusters among their twigs.
 	var twig_rng := RandomNumberGenerator.new()
 	twig_rng.seed = SEED + 977
 	for k in 20:
@@ -392,19 +403,18 @@ static func understory(world,skin=null) -> void:
 		if p.x>6.95 and p.x<15.0 and p.y>39.0 and p.y<46.5: continue
 		var y := float(world.drawn_height(p.x,p.y))
 		if y<.03 or y>4.5: continue
-		if k%2==0:
-			by.branch.append(_pose(p,y-.06,twig_rng.randf_range(.30,.50),twig_rng.randf()*TAU,twig_rng.randf_range(.85,1.1)))
-		else:
-			by.roots.append(_pose(p,y-.07,twig_rng.randf_range(.22,.36),twig_rng.randf()*TAU,twig_rng.randf_range(.85,1.1)))
-	for k in 70:
-		var p := Vector2(-18.1,-6.0)+Vector2.from_angle(twig_rng.randf()*TAU)*sqrt(twig_rng.randf())*8.5
-		if not _clear_trunks(world,p,.24): continue
-		var y := float(world.drawn_height(p.x,p.y))
-		if y < -3.4 or y > -.04: continue
-		if k%3==0:
-			by.roots.append(_pose(p,y+.01,twig_rng.randf_range(.18,.32),twig_rng.randf()*TAU,twig_rng.randf_range(.8,1.1)))
-		else:
-			by.branch.append(_pose(p,y+.02,twig_rng.randf_range(.35,.62),twig_rng.randf()*TAU,twig_rng.randf_range(.8,1.1)))
+		by.branch.append(_pose(p,y-.055,twig_rng.randf_range(.28,.48),twig_rng.randf()*TAU,twig_rng.randf_range(.85,1.1)))
+	for center:Vector2 in [Vector2(0.8,49.5),Vector2(-9.0,-3.5),Vector2(-13.5,-2.0),Vector2(2.7,41.3)]:
+		for k in 24:
+			var p := center+Vector2.from_angle(twig_rng.randf()*TAU)*sqrt(twig_rng.randf())*4.8
+			if maxf(absf(p.x),absf(p.y))>96.0 or not _clear_trunks(world,p,.24): continue
+			if p.x>6.95 and p.x<15.0 and p.y>39.0 and p.y<46.5: continue
+			var y := float(world.drawn_height(p.x,p.y))
+			if y < -.07 or y > 8.0: continue
+			if k%3==0:
+				by.roots.append(_pose(p,y-.11,twig_rng.randf_range(.16,.26),twig_rng.randf()*TAU,twig_rng.randf_range(.8,1.1)))
+			else:
+				by.branch.append(_pose(p,y-.04,twig_rng.randf_range(.28,.56),twig_rng.randf()*TAU,twig_rng.randf_range(.8,1.1)))
 	if not litter_poses.is_empty() and skin!=null:
 		cover.spread(world,"litter",litter_poses,9.0,30.0,true)
 		var lm:ShaderMaterial=cover.skin(world,"litter")
@@ -451,6 +461,55 @@ static func understory(world,skin=null) -> void:
 			m.set_shader_parameter("gain",.62 if id=="shrub" else .74)
 			summer[id]=world.windy(m)
 		node.material_override=summer[id]
+
+## Duckweed grain cards: 3-5 real 4-8 mm round fronds per card, scattered over
+## each patch with individual cards drifting out past its edge (about 30 cm at
+## the poses' 0.3-0.55 scale). Built once; no per-frame mesh work.
+static func _duck_cards() -> Array:
+	var out:Array=[]
+	var UP:=Vector3.UP
+	for k in 3:
+		var lods:Array=[]
+		for li in 3:
+			var count:int=[760,300,95][li]
+			var rng:=RandomNumberGenerator.new()
+			rng.seed=SEED+7100+k*193+li*37
+			var verts:=PackedVector3Array();var norms:=PackedVector3Array()
+			var cols:=PackedColorArray();var uvs:=PackedVector2Array();var idx:=PackedInt32Array()
+			for ci in count:
+				var fringe:bool=ci%4==0
+				var ang:=rng.randf()*TAU
+				var rr:float
+				if fringe:
+					rr=.43+rng.randf_range(.05,.60)
+				else:
+					rr=sqrt(rng.randf())*.44*(.84+.16*sin(ang*3.+k*1.7))
+				var ctr:=Vector2(cos(ang)*rr,sin(ang)*rr*.86)
+				if not fringe and sin(ctr.x*13.+k*2.1)*sin(ctr.y*15.-k*1.3)<-.72: continue
+				var ng:=rng.randi_range(3,5)
+				for gi in ng:
+					var gp:=ctr+Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(.002,.017)
+					var rad:=rng.randf_range(.0065,.0125)
+					var sides:=7
+					var tone:=rng.randf()
+					var cole:=Color(.105+.070*tone,.180+.085*tone,.045+.032*tone,.95)
+					var base:=verts.size()
+					var cy:=.0004*rng.randf()
+					verts.append(Vector3(gp.x,cy,gp.y));norms.append(UP);cols.append(cole);uvs.append(Vector2(.5,.5))
+					for sidx in sides:
+						var a:=TAU*sidx/sides
+						verts.append(Vector3(gp.x+cos(a)*rad,0.,gp.y+sin(a)*rad*.88))
+						norms.append(UP);cols.append(cole*Color(.94,.98,.93,1.));uvs.append(Vector2(.5+.5*cos(a),.5+.5*sin(a)))
+					for sidx in sides:
+						idx.append(base);idx.append(base+1+sidx);idx.append(base+1+(sidx+1)%sides)
+			var arrays:=[]
+			arrays.resize(Mesh.ARRAY_MAX)
+			arrays[Mesh.ARRAY_VERTEX]=verts;arrays[Mesh.ARRAY_NORMAL]=norms
+			arrays[Mesh.ARRAY_COLOR]=cols;arrays[Mesh.ARRAY_TEX_UV]=uvs;arrays[Mesh.ARRAY_INDEX]=idx
+			var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+			lods.append(mesh)
+		out.append(lods)
+	return out
 
 static func forms() -> Dictionary:
 	var result:={}

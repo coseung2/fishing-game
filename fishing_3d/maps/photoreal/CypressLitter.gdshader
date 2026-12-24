@@ -16,7 +16,11 @@ float rand(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.545
 void vertex() {
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float size = length(MODEL_MATRIX[1].xyz);
-	at.y = ground_base(at.xz) + 0.008 + ground_lift(at.xz, 3.0) + VERTEX.y * size;
+	// Hug the ground relief; higher banks sit a little proud of the coarse
+	// sample so the far drifts read over the low ground mesh instead of being
+	// swallowed by it.
+	float gb=ground_base(at.xz);
+	at.y = gb + 0.018 + ground_lift(at.xz, 3.0) + smoothstep(1.75,2.35,gb)*0.26 + VERTEX.y * size;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(at, 1.0)).xyz;
 	open = COLOR.r;
 	own = vec2(COLOR.b, rand(floor(MODEL_MATRIX[3].xz * 9.0)));
@@ -32,7 +36,7 @@ void fragment() {
 	float light = dot(c.rgb, vec3(0.3, 0.59, 0.11));
 	// Faded to wet umber and tape-brown, keeping only a hint of the scan's red.
 	vec3 base = mix(c.rgb, vec3(light) * vec3(1.02, 0.80, 0.58), 0.78);
-	base *= vec3(0.54, 0.46, 0.37);
+	base *= vec3(0.62, 0.52, 0.40);
 	base *= mix(0.76, 1.08, fract(pick * 13.3));
 	base = mix(base, base * vec3(0.88, 0.82, 0.72), smoothstep(0.35, 1.0, fract(pick * 7.7)));
 	if (!FRONT_FACING) base = mix(base, vec3(dot(base, vec3(0.34))), 0.35);
