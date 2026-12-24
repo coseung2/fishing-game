@@ -69,7 +69,7 @@ func create_fish():
 	specimen.feel(&'fight')
 	jumping=false
 	_was=f.bob
-	_aside=Vector3.ZERO
+	_seen_at=Vector3.INF
 	_nose=Vector3.ZERO
 	_pose=0.0
 	_leap_at=randf_range(2.5,6.0)
@@ -121,6 +121,10 @@ func _stand_out(on: bool):
 	_veil.visible=on
 func clear_fish():
 	_stand_out(false)
+	_seen_at=Vector3.INF
+	_shut_in=0.0
+	_over=false
+	_round=[0]
 	if _tug_surface!=null: _tug_surface.clear()
 	if is_instance_valid(specimen): specimen.queue_free()
 	specimen=null
@@ -140,7 +144,43 @@ var _leap:=-1.0
 const LEAPS:=1.3
 const LEAPS_M:=.55
 const GRAVITY:=9.8
-var _aside:=Vector3.ZERO
+## Where the fish is seen, kept round what stands in the water: the fight itself
+## knows only how far off it is and which way (TugFight).
+var _seen_at:=Vector3.INF
+var _meant:=Vector3.ZERO
+var _round:=[0]
+var _shut_in:=0.0
+var _over:=false
+func _kept_out(point:Vector3,dt:float)->Vector3:
+	var stones=game.w.get('blocks')
+	if stones==null: return point
+	const FLAT:=Vector3(1,0,1)
+	if _seen_at==Vector3.INF:
+		_seen_at=point+stones.aside(point,game.p.position,Vector3.ZERO)
+		_meant=point
+	var gap:Vector3=(point-_seen_at)*FLAT
+	# It keeps up with where it should be, and swims after that when it was held up.
+	var step:float=((point-_meant)*FLAT).length()+dt*minf(3.5,1.0+3.0*gap.length())
+	_meant=point
+	# Shut in by rocks, it is hauled over them.
+	_shut_in=_shut_in+dt if gap.length()>1.2 else maxf(0.0,_shut_in-dt)
+	if _shut_in>2.0: _over=true
+	var over:=_over
+	var to:Vector3=stones.along(_seen_at,_seen_at+gap.limit_length(step),.12+real_size*.2,_round,stones.CLIMBS if over else stones.BLOCKED)
+	var high:float=stones.crest(to,((to-_seen_at)*FLAT).normalized(),stones.CLIMBS if over else stones.BLOCKED)
+	if not over: high=maxf(high,minf(stones.beneath(Vector3(to.x,point.y,to.z)),stones.BLOCKED-.001))
+	if over and high<stones.BLOCKED:
+		_over=false
+		_shut_in=0.0
+	var from:=_seen_at
+	point.x=to.x
+	point.z=to.z
+	if over: point.y=maxf(point.y,high+real_size*.16)
+	elif high<stones.BLOCKED: point.y=maxf(point.y,minf(high+real_size*.16,-.05))
+	# An edge on the very way there: up or down first, and on with the next step.
+	if not stones._hit(from,point,stones.LAYER).is_empty(): point=Vector3(from.x,maxf(from.y,point.y),from.z)
+	_seen_at=point
+	return point
 func follow(dt:float):
 	var f=game.f
 	if f.phase not in ['fight','land']:
@@ -156,12 +196,7 @@ func follow(dt:float):
 		var far_ratio=clampf(f.state.distance/f.initial,0,1)
 		point.y=-.065-far_ratio*.34-f._sunk*.73
 	# Round what stands out of the water, and over what lies under it.
-	var stones=game.w.get('blocks')
-	if stones!=null:
-		_aside=_aside.lerp(stones.aside(point,game.p.position,_aside),1.0-exp(-dt*4.0))
-		point+=_aside
-		var high:float=stones.top(point.x,point.z)
-		if high<stones.BLOCKED: point.y=maxf(point.y,minf(high+real_size*.16,-.05))
+	point=_kept_out(point,dt)
 	point.y+=_jump(dt)
 	if (point.y>0)!=jumping:
 		jumping=point.y>0

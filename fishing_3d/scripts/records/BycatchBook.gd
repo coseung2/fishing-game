@@ -13,6 +13,9 @@ const RETRY_MS := 5000
 var seen := {}
 ## [{kind, cm, kg, seed, on, place}]
 var kept: Array[Dictionary] = []
+## Bait that is still to be paid for: [{serial, bait, n}]. Written down with the
+## haul itself, and struck out once the purse has it (Purse.pay_haul).
+var owed: Array[Dictionary] = []
 var notice := ""
 var path := ""
 var locked := false
@@ -33,6 +36,8 @@ func _init(at := "") -> void:
 	for one: Dictionary in from.kept:
 		kept.append({"kind": one.kind, "cm": float(one.cm), "kg": float(one.kg), "seed": int(one.seed), "on": int(one.on), "place": one.place})
 
+	for one: Dictionary in from.get("owed", []): owed.append({"serial": int(one.serial), "bait": one.bait, "n": int(one.n)})
+
 
 static func path_for(journal_path: String) -> String:
 	return journal_path.get_basename() + ".bycatch-v1.json"
@@ -40,6 +45,7 @@ static func path_for(journal_path: String) -> String:
 
 ## True when none of its kind had come up before.
 func note(one: Bycatch) -> bool:
+	if locked: return false
 	var was: Dictionary = seen.get(one.kind, {"times": 0, "cm": 0.0})
 	seen[one.kind] = {"times": int(was.times) + 1, "cm": maxf(was.cm, snappedf(one.size * 100.0, .1))}
 	_dirty = true
@@ -47,8 +53,19 @@ func note(one: Bycatch) -> bool:
 
 
 func keep(one: Bycatch, place: String, on: int) -> void:
+	if locked: return
 	kept.append({"kind": one.kind, "cm": snappedf(one.size * 100.0, .1), "kg": snappedf(one.kg, .01), "seed": one.seed_, "on": on, "place": place})
 	if kept.size() > MOST: kept.pop_front()
+	_dirty = true
+
+
+func owe(serial: int, bait: String, n: int) -> void:
+	owed.append({"serial": serial, "bait": bait, "n": n})
+	_dirty = true
+
+
+func struck_out(serial: int) -> void:
+	owed = owed.filter(func(one: Dictionary) -> bool: return one.serial != serial)
 	_dirty = true
 
 
@@ -63,7 +80,7 @@ func flush(now := false) -> bool:
 
 func _save() -> bool:
 	if path.is_empty(): return true
-	var text := JSON.stringify({"version": 1, "seen": seen, "kept": kept}, "", true, true)
+	var text := JSON.stringify({"version": 1, "seen": seen, "kept": kept, "owed": owed}, "", true, true)
 	var tmp := path + ".tmp"
 	var file := FileAccess.open(tmp, FileAccess.WRITE)
 	if file == null: return false
@@ -91,4 +108,7 @@ static func _read(at: String) -> Dictionary:
 	for one: Variant in d.kept:
 		if not (one is Dictionary and Bycatch.KINDS.has(one.get("kind")) and _number(one.get("cm"), 0, 1000) and _number(one.get("kg"), 0, 1000)
 				and _number(one.get("seed"), 0, 1e9) and _number(one.get("on"), 0, 1e9) and one.get("place") is String): return {}
+	if not d.get("owed", []) is Array or d.get("owed", []).size() > MOST: return {}
+	for one: Variant in d.get("owed", []):
+		if not (one is Dictionary and _number(one.get("serial"), 1, 1e9) and one.get("bait") == "shrimp" and _number(one.get("n"), 1, 20)): return {}
 	return d

@@ -946,8 +946,9 @@ var _lain:=0.0
 ## The cast that last brought one, and the fish it kept waiting:
 ## {index, left, at: place, rig and bait}. The next such cast is that fish's.
 var _odd_cast:=-Bycatch.APART
+## One angler's, whichever rod is in the hand: it is had once.
 var _owed:={}
-## Its own dice: the fish are the ones they were without it.
+## Its own dice: the fish are drawn as they were without it.
 var _odd_dice:=RandomNumberGenerator.new()
 
 func _odd_may()->bool:
@@ -955,16 +956,16 @@ func _odd_may()->bool:
 
 func _cast_like()->String: return '%s/%s/%s'%[_spot_place,_cast_rig,_cast_bait]
 
-## The bait is down: a fish that was kept waiting has it, or something may be
-## there before the fish is.
+## The bait is down: a fish that was kept waiting has it, in place of the one
+## that was drawn, on the next cast like the one it was kept from; or something
+## may be there before the fish is.
 func _odd_lands()->void:
 	visitor=null
 	_lain=0.0
-	if not _owed.is_empty():
-		if _owed.at==_cast_like():
-			index=_owed.index
-			timer=-minf(-timer,_owed.left)
-			_tell_bite(0)
+	if not _owed.is_empty() and _owed.at==_cast_like():
+		index=_owed.index
+		timer=-minf(-timer,_owed.left)
+		_tell_bite(0)
 		_owed={}
 	if not _odd_may(): return
 	visitor=Bycatch.walk(_spot_place,_cast_rig,_cast_bait,spot_conditions.get('spot',Spots.OPEN),-timer,_odd_dice)
@@ -1026,7 +1027,7 @@ func reel_up(strike:=false)->void:
 	drops=false
 	held=false
 	in_from=bob
-	_beside=Vector3.ZERO
+	_round=[0]
 	in_s=clampf(Vector2(bob.x-start.x,bob.z-start.z).length()/WIND_IN,IN_S.x,IN_S.y)
 	if clung!=null: in_s=clampf(in_s/float(clung.row().pace),2.2,10.0)
 	if bail_open:
@@ -1034,8 +1035,7 @@ func reel_up(strike:=false)->void:
 		latched.emit()
 	if strike: struck.emit(in_from.distance_to(start))
 
-var _beside:=Vector3.ZERO
-var _step:=0.0
+var _round:=[0]
 
 ## 0 out on the water to 1 at the rod's tip.
 func brought_in()->float:
@@ -1044,19 +1044,19 @@ func brought_in()->float:
 func _bring_in(tip,world)->void:
 	var to:Vector3=tip if tip!=null else start
 	var part:=brought_in()
+	var was:Vector3=bob
 	bob=in_from.lerp(to,part)
+	if clung!=null: bob+=(to-in_from).cross(Vector3.UP).normalized()*clung.aside()*sin(PI*part)
 	var surface:=.02+.16*sin(PI*clampf(timer/.34,0.0,1.0))
 	if world!=null: surface=maxf(surface,world.height(bob.x,bob.z)+.05)
-	# The rig is drawn round a rock that stands out, and over one that does not.
+	if clung!=null: surface-=.10*clung.load_now()
+	# The rig is drawn up over a rock, and round what stands too high for that.
 	var stones=world.get('blocks') if world!=null else null
+	var over:=-INF
 	if stones!=null:
-		_beside=_beside.lerp(stones.aside(bob,start,_beside),1.0-exp(-_step*5.0))
-		bob+=_beside
-		surface=maxf(surface,minf(stones.top(bob.x,bob.z)+.05,.6))
-	if clung!=null:
-		bob+=(to-in_from).cross(Vector3.UP).normalized()*clung.aside()*sin(PI*part)
-		surface-=.10*clung.load_now()
-	bob.y=lerpf(surface,to.y-.55,smoothstep(.80,1.0,part))
+		bob=stones.along(was,bob,.10,_round,stones.CLIMBS)
+		over=stones.crest(bob,((to-bob)*Vector3(1,0,1)).normalized())+.05
+	bob.y=maxf(over,lerpf(maxf(surface,over),to.y-.55,smoothstep(.80,1.0,part)))
 	if clung!=null and part>=clung.goes:
 		# It has let go; what is left comes in light.
 		clung=null
@@ -1140,7 +1140,6 @@ func _size_reward() -> bool:
 func tick(dt,player,tip=null,world=null):
 	wind_scale=_wind_rate(player) if phase=='fight' or (phase=='wait' and spin!=null) else 1.0
 	hands_full=maxf(0.0,hands_full-dt)
-	_step=dt
 	timer+=dt
 	# A bite waits until the rod is in the hand.
 	if phase=='bite' and hands_full>0.0: timer=0.0

@@ -90,14 +90,15 @@ func run() -> void:
 		var bent = stones.bends(lake.gear.tip.global_position, f.bob)
 		var path: PackedVector3Array = PackedVector3Array([lake.gear.tip.global_position]) + bent + PackedVector3Array([f.bob])
 		var cut := 0
-		for k in path.size() - 1: cut += int(not stones._hit(path[k], path[k + 1].lerp(path[k], .03), stones.LAYER).is_empty())
+		for k in path.size() - 1: cut += int(not stones._hit(path[k], path[k + 1].move_toward(path[k], .10 if k == path.size() - 2 else 0.0), stones.LAYER).is_empty())
 		if cut > 0: print("STONES cut %03d %s" % [shot, path])
 		if shot % 4 == 0: print("STONES %03d lure %s, stone top there %.2f, %d bends" % [shot, f.bob, stones.top(f.bob.x, f.bob.z), bent.size()])
 		shot += 1
 	took.sort()
 	var a: Vector3 = lake.gear.tip.global_position
 	t = Time.get_ticks_usec()
-	for i in 200: stones.bends(a, best * Vector3(1, 0, 1) + way * 1.5 + Vector3.DOWN)
+	var kept := {}
+	for i in 200: stones.bends(a, best * Vector3(1, 0, 1) + way * 1.5 + Vector3.DOWN, kept)
 	print("STONES a bent line costs %.3f ms, frames median %.1f ms" % [(Time.get_ticks_usec() - t) / 200000.0, took[took.size() / 2]])
 	lake.free()
 	await process_frame

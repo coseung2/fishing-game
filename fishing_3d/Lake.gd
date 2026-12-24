@@ -442,17 +442,32 @@ func landed(i,cm):
 func _hauled(thing)->void:
 	var first:bool=odd_book.note(thing)
 	menu('haul')
-	haul.show_up(thing,first,f.purse!=null and not f.purse.locked)
+	haul.show_up(thing,first,f.purse!=null and not f.purse.locked,not odd_book.locked)
 
 func haul_done(thing,what:String)->void:
 	if what=='keep': odd_book.keep(thing,map_id,_day_out()/64)
 	elif what=='bait':
-		for i in int(thing.row().bait): f.purse.give_back('shrimp')
-		notify('새우 미끼 +%d'%int(thing.row().bait))
+		var serial:int=f.purse.hauls_paid
+		for one in odd_book.owed: serial=maxi(serial,one.serial)
+		odd_book.owe(serial+1,'shrimp',int(thing.row().bait))
 	if not odd_book.flush(true): _later_notices.append(BycatchBook.UNSAVED)
 	menu('play',true)
+	if what=='bait': _pay_hauls()
 	var back:Vector3=f.target.lerp(p.position,.65)
 	if what=='go': w.splash_burst(Vector3(back.x,0,back.z),.10+minf(.2,thing.size*.5),.3)
+
+## The bait that is still owed for what came up: now, and again at the next start
+## when the game was closed or could not write in between.
+func _pay_hauls()->void:
+	if f.purse==null or f.purse.locked: return
+	for one in odd_book.owed.duplicate():
+		var got:int=f.purse.pay_haul(one.serial,one.bait,one.n)
+		if got<0:
+			notify('새우 미끼는 저장할 수 있을 때 담아 드려요')
+			return
+		odd_book.struck_out(one.serial)
+		notify('새우 미끼 +%d'%got if got>0 else '새우 통이 가득 찼어요')
+	odd_book.flush(true)
 
 func present():
 	var best=0.0
@@ -499,6 +514,7 @@ func _kept_fish() -> Dictionary:
 
 ## Fish kept while the purse could not be written.
 func _pay_what_is_owed() -> void:
+	_pay_hauls()
 	var got: Dictionary=f.purse.settle(_kept_fish(),f.catalog)
 	if not got.is_empty() and got.saved and got.points>0:
 		_later_notices.append('밀린 점수 +%d점  모두 %d점' % [got.points,f.purse.points])
@@ -1776,6 +1792,7 @@ func _physics_process(dt):
 	camp.tick(dt)
 	landing.follow(dt)
 	haul.follow(dt)
+	if w.blocks!=null: w.blocks.near(p.position)
 	expire-=dt
 	_tick_conditions(dt)
 	_next_later_notice()
@@ -2149,6 +2166,7 @@ func travel(id: String) -> bool:
 	_reset_hand()
 	if f.phase in ['wait','bite']: f.keep_bait()
 	f.cancel()
+	haul.clear()
 	camp.gather()
 	camp.stand_up()
 	var shadows: bool=w.sun.shadow_enabled

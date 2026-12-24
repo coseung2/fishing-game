@@ -107,10 +107,16 @@ var _from_top := false
 var _round := [0]
 var _nearest := INF
 var _no_nearer := 0.0
-var _over_it := 0.0
+## Shut in by rocks and wound at all the same, it is drawn up over them.
+var _climbing := false
 ## Fast in a crack of the stone: very seldom, and never for good. A pull or two
 ## of the rod frees it, or the line given slack.
 const STICKS := .007
+## Up a rock, and off it again (m/s); and how long it is wound at in vain (s).
+const CLIMB := 1.4
+const DROP := 3.5
+const GIVEN_UP := 14.0
+const UNDER := 7.0
 var stuck := false
 var _on_stone := false
 var _tries := 0
@@ -232,26 +238,39 @@ func step(dt: float, reel: bool, feet: Vector3, world: Object, fast := false, sp
 		var run: Vector2 = world.current_at(at.x, at.z) * dt * grip
 		at += Vector3(run.x, 0, run.y)
 	_tether(before, feet, world, free)
-	# Caught in a corner of the rocks and wound at all the same, it is lifted over.
-	if left < _nearest - .03 or not reel:
-		_nearest = left if reel else INF
-		_no_nearer = 0.0
-	else: _no_nearer += dt
-	if _no_nearer > 1.6: _over_it = .9
-	_over_it -= dt
-	if stones != null and _over_it <= 0.0:
-		at = stones.along(before, at, .10, _round)
+	var over := -INF
+	if stones != null:
+		if not _climbing and stones.stands(before.x, before.z): _climbing = stones.top(before.x, before.z) < stones.CLIMBS
+		var wanted := at
+		at = stones.along(before, at, .10, _round, stones.CLIMBS if _climbing else stones.BLOCKED)
+		# In a corner of the rocks it gets no nearer: only then, and not when the
+		# angler backs away or the stream has it.
+		if not reel or left < _nearest - .03:
+			_nearest = left if reel else INF
+			_no_nearer = 0.0
+		elif ((at - wanted) * Vector3(1, 0, 1)).length() > .001: _no_nearer += dt
+		if _no_nearer > 1.6: _climbing = true
+		if _climbing:
+			over = stones.crest(at, way) + .05
+			if over < stones.BLOCKED:
+				_climbing = false
+				_no_nearer = 0.0
+			elif before.y < over - .02: # Up first, and then on.
+				at = Vector3(before.x, at.y, before.z)
+				over = minf(over, before.y + CLIMB * dt)
 		# Held back by a stone it has that much more line out.
 		out = maxf(out, ((at - feet) * Vector3(1, 0, 1)).length())
 	var lowest := -maxf(bed - .05, .03)
-	if stones != null: lowest = maxf(lowest, minf(stones.top(at.x, at.z) + .05, -.03))
+	if stones != null: lowest = maxf(lowest, over if _climbing else minf(stones.crest(at, way, stones.BLOCKED) + .05, -.03))
 	if swept > 0.0: at.y += swept * (.85 if _off_bed or _from_top else .22)
 	elif reel:
 		var run_at := -runs_at(speed)
 		at.y = move_toward(at.y, run_at, (RISE * speed if run_at > at.y else FALL * .7) * dt)
 	elif _hauled > .5: at.y = move_toward(at.y, -bed * .55, .30 * dt)
 	else: at.y -= FALL * dt * (.45 if _from_top and _since < .5 else 1.0)
-	at.y = clampf(at.y, lowest, maxf(lowest, -.02))
+	# Off the far side of a rock it drops.
+	if stones != null and not _climbing: lowest = maxf(lowest, minf(stones.beneath(at) + .05, -.03))
+	at.y = clampf(at.y, lowest, maxf(lowest, maxf(-.02, before.y - DROP * dt)))
 	_off = maxf(_off, at.y + bed)
 	# Fast and shallow it skips: half out of the water, throwing it up behind.
 	if reel and at.y > -ON_TOP and speed > WIND * 1.2:
@@ -270,7 +289,10 @@ func step(dt: float, reel: bool, feet: Vector3, world: Object, fast := false, sp
 	load = move_toward(load, drag + (.15 if swept > 0.0 else 0.0), dt * 1.6)
 	var moved := at - before
 	if moved.length() > .0005: heading = heading.lerp(moved.normalized(), 1.0 - exp(-dt * 9.0)).normalized()
-	home = left < HOME or (reel and bed < .07)
+	# Nothing it could climb or go round for so long: the angler has it lifted out.
+	home = left < HOME or (reel and bed < .07) or _no_nearer > GIVEN_UP
+	# Nor is it wound in under the deck: at its edge it comes up.
+	if reel and not home and left < UNDER and stones != null: home = stones.covered(at)
 	return EAGER * life * dt
 
 

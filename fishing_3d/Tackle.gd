@@ -71,6 +71,8 @@ var _shiver := 0.0
 ## The slack line's lowest hang, by its length and at most (m).
 const HANG := Vector2(.085, 1.5)
 const LINE_SECTIONS := 18
+## Which way this rod's line goes round what is between (WaterBlocks.bends).
+var _bending := {}
 
 ## `bare`: a rod with nobody holding it (Camp).
 func setup(w,cam,bare:=false):
@@ -540,16 +542,17 @@ func connect_hanging_line(end: Vector3, surface: float) -> void:
 		centres.append(at)
 	var stones = world.get('blocks') if world != null else null
 	if stones != null:
-		var bent: PackedVector3Array = stones.bends(start, end)
+		var bent: PackedVector3Array = stones.bends(start, end, _bending)
 		if not bent.is_empty(): centres = _laid(start, bent, end)
+	var last := centres.size() - 1
 	# Never finer than a thread one can follow by eye out to the float.
 	var eye := get_viewport().get_camera_3d()
 	var thick := PackedFloat32Array()
 	for at in centres: thick.append(.0015 if eye == null else maxf(.0015, eye.global_position.distance_to(at) * .00040))
 	var positions := PackedVector3Array()
 	var normals := PackedVector3Array()
-	for i in LINE_SECTIONS + 1:
-		var tangent := (centres[mini(i + 1, LINE_SECTIONS)] - centres[maxi(i - 1, 0)]).normalized()
+	for i in last + 1:
+		var tangent := (centres[mini(i + 1, last)] - centres[maxi(i - 1, 0)]).normalized()
 		var across := tangent.cross(side)
 		for j in CAST_LINE_SIDES:
 			var a := TAU * j / CAST_LINE_SIDES
@@ -558,7 +561,7 @@ func connect_hanging_line(end: Vector3, surface: float) -> void:
 			normals.append(turn * normal)
 	cast_line.clear_surfaces()
 	cast_line.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in LINE_SECTIONS:
+	for i in last:
 		for j in CAST_LINE_SIDES:
 			var a := i * CAST_LINE_SIDES + j
 			var b := i * CAST_LINE_SIDES + (j + 1) % CAST_LINE_SIDES
@@ -572,10 +575,9 @@ func connect_hanging_line(end: Vector3, surface: float) -> void:
 	line.show()
 
 ## The line's sections laid from one end to the other over the points it bends
-## at, each of them kept.
+## at, each of them kept, however many they are.
 static func _laid(from: Vector3, over: PackedVector3Array, to: Vector3) -> PackedVector3Array:
 	var path := PackedVector3Array([from]) + over + PackedVector3Array([to])
-	while path.size() > LINE_SECTIONS + 1: path.remove_at(path.size() / 2)
 	while path.size() < LINE_SECTIONS + 1:
 		var longest := 0
 		for i in path.size() - 1:
