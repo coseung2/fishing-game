@@ -157,6 +157,8 @@ func _cascade()->void:
 		high.append(lerpf(clampf(ground+.5,1.2,LEDGE+3.4),LEDGE-1.5,open)*lerpf(1.0,.55,smoothstep(.82,1.0,absf(u))))
 	var face:MeshInstance3D=BankFace.build(self,'falls','rock',foot,high,4.2,63)
 	face.create_trimesh_collision()
+	var Cliff:=preload('res://maps/photoreal/mist/MistWaterfallCliff.gd')
+	var cliff:Dictionary=Cliff.build(self,face,x,FALL_Z,foot,high)
 	var cover=load('res://maps/photoreal/ScanCover.gd')
 	var fallen:Dictionary=BankFace.crag(foot,high,64)
 	for id:String in fallen: cover.spread(self,id,fallen[id],60.0,190.0,true,.5)
@@ -178,52 +180,8 @@ func _cascade()->void:
 	upper.size=Vector2(hw(FALL_Z)*2.0+4.0,60)
 	var stream=shaded('res://maps/Stream.gdshader',{'speed':.35,'foam':.15,'opacity':.92,'stretch':Vector2(10,14),'water_color':Color('2c4a46')})
 	draw_mesh(self,upper,Vector3(x,LEDGE-.15,FALL_Z-31.4),stream).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Sheets that follow the face down, a hand off it, one behind the other.
-	var a:Array=face.mesh.surface_get_arrays(0)
-	var skin:PackedVector3Array=a[Mesh.ARRAY_VERTEX]
-	var front:={}
-	for p in skin:
-		var cell:=Vector2i(floori((p.x-x)/.5),floori(p.y/.5))
-		front[cell]=maxf(front.get(cell,-1.0e9),p.z)
-	for layer in 2:
-		var st:=SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var cols:=int(w/.5)
-		var rows:=22
-		var points:=[]
-		for i in cols+1:
-			var px:=x-w*.5+w*i/cols
-			var line:=[]
-			var lead:=-1.0e9
-			var run:=0.0
-			var was:=Vector3.ZERO
-			for j in rows+1:
-				var t:=j/float(rows)
-				var y:=lerpf(LEDGE-.10,-.05,t*t*.35+t*.65)
-				var here:=-1.0e9
-				for dx in range(-1,2):
-					for dy in range(-1,2): here=maxf(here,front.get(Vector2i(floori((px-x)/.5)+dx,floori(y/.5)+dy),-1.0e9))
-				# It leaves the lip with some way on and never goes back in.
-				lead=maxf(maxf(lead,here+.10+layer*.16),FALL_Z-1.4+t*.4) if here>-1.0e8 else maxf(lead,FALL_Z-1.4)
-				lead+=.018+layer*.010
-				var p:=Vector3(px,y,lead)
-				if j>0: run+=p.distance_to(was)
-				was=p
-				line.append([p,Vector2(px-x+w*.5,run)])
-			points.append(line)
-		for turn in 4:
-			for i in range(1,cols):
-				for j in range(1,rows): points[i][j][0].z=(points[i-1][j][0].z+points[i][j][0].z*2.0+points[i+1][j][0].z+points[i][j-1][0].z+points[i][j+1][0].z)/6.0
-		for i in cols:
-			for j in rows:
-				for c:Array in [points[i][j],points[i+1][j],points[i+1][j+1],points[i][j],points[i+1][j+1],points[i][j+1]]:
-					st.set_uv(c[1])
-					st.add_vertex(c[0])
-		st.index()
-		st.generate_normals()
-		st.generate_tangents()
-		var o=draw_mesh(self,st.commit(),Vector3.ZERO,shaded('res://maps/photoreal/Cascade.gdshader',{'drop':LEDGE+1.0,'wide':w,'salt':layer*23.7,'speed':3.2+layer*.5,'cover':1.0-layer*.25}))
-		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Narrow main cascade and two secondary runnels over the new mass.
+	Cliff.water(self,cliff.grid,x,FALL_Z,LEDGE)
 	load('res://maps/photoreal/MistVolumes.gd').add(self,Vector3(x,2.2,FALL_Z+4.8),Vector3(w+3.5,5.0,7.0),
 		{'density':.52,'scale':.45,'drift':Vector3(.03,.45,.12),'tint':Color('eef4f2'),'pool':.75,'edge':.6,'glow':.6},true)
 
