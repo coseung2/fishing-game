@@ -58,6 +58,8 @@ const BY_COLUMN := {
 const RISE_M := 4.5
 const RISE_MSEC := 8000
 const RISE := {"surface": 2.0, "mid": 1.5, "bottom": 1.0}
+## Kinds that lie in midwater but come up for flies: a rise is one of them.
+const RISERS := {"sancheoneo": 4.0}
 
 
 static func enabled(world: Object) -> bool:
@@ -121,7 +123,7 @@ static func bite_traits() -> Dictionary:
 	var out := {}
 	for species_id in Rigs.FEEDS:
 		var column: String = Rigs.FEEDS[species_id]
-		out[species_id] = {"spot": BY_COLUMN[column].duplicate(), "rise": {"near": RISE[column]}}
+		out[species_id] = {"spot": BY_COLUMN[column].duplicate(), "rise": {"near": RISERS.get(species_id, RISE[column])}}
 	return out
 
 

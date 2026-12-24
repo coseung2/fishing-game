@@ -167,7 +167,9 @@ void fragment(){
 	if(rain_wet>0.){
 		// Rain darkens the soil and stands in its hollows.
 		ALBEDO*=mix(1.,.62,rain_wet);
-		SPECULAR=mix(SPECULAR,.5,rain_wet);
-		ROUGHNESS=mix(ROUGHNESS,mix(.55,.22,smoothstep(.6,.2,hollow)),rain_wet);
+		// Water stands and shines at one's feet; a slope far off only darkens.
+		float off=smoothstep(9.,40.,-VERTEX.z);
+		SPECULAR=mix(SPECULAR,mix(.5,.10,off),rain_wet);
+		ROUGHNESS=mix(ROUGHNESS,mix(mix(.55,.22,smoothstep(.6,.2,hollow)),.8,off),rain_wet);
 	}
 }

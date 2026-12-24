@@ -29,7 +29,8 @@ const SMALLEST := .6
 const LARGEST := 2.0
 ## Requests of the log (Requests.LIST), paid once each.
 const REQUESTS := {"crucian_first": 20, "kinds_5": 40, "shiri_mist": 40, "carp_bottom": 50, "mandarin_dropoff": 80,
-	"bass_breakwater": 60, "crucian_big": 50, "goby_flood": 50, "catfish_night": 80, "nuchi_dawn": 50, "kinds_10": 80}
+	"bass_breakwater": 60, "crucian_big": 50, "goby_flood": 50, "catfish_night": 80, "nuchi_dawn": 50, "kinds_10": 80,
+	"home_again": 50, "home_10": 80}
 const MOST_POINTS := 9999999
 const UNSAVED := "저장하지 못했어요. 저장 공간을 확인해 주세요"
 ## After a failed write, how long to leave the disk alone.

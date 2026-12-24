@@ -186,6 +186,11 @@ const Requests=preload('res://scripts/records/Requests.gd')
 var catch_log=null
 ## The entry of the fish just landed, until the host logs it (log_landed).
 var _landed_entry:={}
+## The reservoir's household (HomeWater), or null, and the one of it on the
+## line now ({} for any other fish).
+const HomeWater:=preload('res://scripts/records/HomeWater.gd')
+var home=null
+var known:={}
 ## The bait this cast fishes with, fixed when the line lands.
 var _cast_bait:=''
 ## Whether this cast's place reads spots (Spots), fixed when it is thrown.
@@ -311,7 +316,10 @@ func odds_now(bait_name:String)->Array:
 ## Few bites are left of the kinds that are not about today (Schools).
 func _thin(odds:Array)->Array:
 	for i in odds.size():
-		if odds[i]>0.0 and not schools.about(i,str(bite_conditions.get('time',''))): odds[i]*=Schools.AWAY
+		if odds[i]<=0.0: continue
+		var pull: float=home.pull(str(catalog[i].species_id)) if home!=null and _spot_place==HomeWater.PLACE else 1.0
+		if pull>1.0: odds[i]*=pull
+		elif not schools.about(i,str(bite_conditions.get('time',''))): odds[i]*=Schools.AWAY
 	return odds
 
 func _species_pool(bait_name: String, rig_id: String='') -> Array:
@@ -556,6 +564,11 @@ func _log_catch(entry:Dictionary) -> void:
 	if not told.is_empty():
 		notice.emit(told)
 	# A request done by this catch is its own line, after the record's.
+	tell_requests(done_before)
+
+## Tells of the requests done since `done_before`, and pays for them.
+func tell_requests(done_before:PackedStringArray) -> void:
+	if catch_log==null: return
 	var finished:=Requests.news(done_before,catch_log,catalog)
 	# Pay for these only; one done before there was a purse is the lodge's to tell.
 	var now_done:=PackedStringArray(Array(Requests.done_ids(catch_log,catalog)).filter(func(id): return id not in done_before))
@@ -722,6 +735,11 @@ func click(pressed,player,world):
 			hooked_cm=maxf(hooked_cm,SizeClass.length_for(index,randf()))
 		if boils!=null: hooked_cm=Boils.grown(str(catalog[index].species_id),hooked_cm,spot_conditions)
 		appearance_seed=preload("res://scripts/data/Individual.gd").new_seed()
+		# One let go here before may be the one that took it.
+		known=home.meets(str(catalog[index].species_id)) if home!=null and _spot_place==HomeWater.PLACE else {}
+		if not known.is_empty():
+			hooked_cm=known.cm
+			appearance_seed=known.seed
 		tech=preload('res://Technique.gd').new()
 		tug=null
 		_bank_m=_bank_from(world,player)
@@ -785,7 +803,7 @@ func _work_lure(dt:float,player,world)->bool:
 		return false
 	index=drawn
 	target=Vector3(bob.x,0,bob.z)
-	if world.has_method('disturb'): world.disturb(bob.x,bob.z,.35)
+	if world.has_method('taken'): world.taken(bob.x,bob.z)
 	return true
 
 # Compare the same hook and rod shape under two camera transforms. The tip
