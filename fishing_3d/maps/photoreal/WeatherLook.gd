@@ -132,7 +132,7 @@ func recolour(by_day: float) -> void:
 ## place is built in: a clear day, or the hour its air names as "base_period"
 ## (a place made at sunset is already in its evening light).
 static func state(period: String, weather: String, base_period := 'day') -> Dictionary:
-	var h: Dictionary = _since(HOURS.get(period, HOURS.day), HOURS.get(base_period, HOURS.day))
+	var h: Dictionary = _since(HOURS.get(period, HOURS.day), HOURS.get(base_period, HOURS.day), period == 'night')
 	var s: Dictionary = SKIES.get(weather, SKIES.clear)
 	var out := {'sun': h.sun * s.sun, 'sky': h.sky * s.sky, 'warm': h.warm, 'tint': h.tint, 'glow': h.glow * s.glow, 'air': h.air, 'yaw': h.yaw,
 		'exposure': h.exposure, 'dome': h.dome, 'colour': h.colour, 'moon': 1.0 if period == 'night' else 0.0,
@@ -145,9 +145,8 @@ static func state(period: String, weather: String, base_period := 'day') -> Dict
 ## How much of the way back from its own hour a place goes: its spec is seldom
 ## as deep in the evening as HOURS has it.
 const AWAY := .6
-static func _since(h: Dictionary, b: Dictionary) -> Dictionary:
+static func _since(h: Dictionary, b: Dictionary, deep := false) -> Dictionary:
 	if b == HOURS.day: return h
-	var deep := h == HOURS.night
 	var out := h.duplicate()
 	for k in ['sun', 'sky', 'exposure', 'fog', 'dome', 'colour']: out[k] = pow(h[k] / b[k], AWAY)
 	# Night is as dark there as anywhere. Such a place is exposed for its evening
@@ -249,12 +248,13 @@ func _apply(sky: bool) -> void:
 	water.set_shader_parameter('sunlight', _base.sun / 1.45 * now.sun)
 	# The lake's own colour is lit like everything else.
 	# (Never quite black: the eye finds water by night from what sky it holds.)
-	water.set_shader_parameter('daylight', clampf(.12 * now.sun + .88 * now.sky + .05 * dark, .02, 1.0))
-	# (The mirror's picture was exposed for the hour already, and is again on screen.)
+	water.set_shader_parameter('daylight', clampf(.12 * now.sun + .88 * now.sky + .08 * dark, .02, 1.0))
+	# (The mirror's picture was exposed for the hour already, and is again on screen;
+	# but taking all of that back left the water a black hole with no far shore.)
 	# Dark water, tuned down against a bright day, gives the night sky back whole.
 	for part in ['reflect_far', 'reflect_near']:
 		if not _base.has(part): _base[part] = water.get_shader_parameter(part)
-		if _base[part] is Vector3: water.set_shader_parameter(part, (_base[part] as Vector3).lerp((_base[part] as Vector3).max(Vector3(1.1, 1.12, 1.15)), dark) / maxf(1.0, now.exposure))
+		if _base[part] is Vector3: water.set_shader_parameter(part, (_base[part] as Vector3).lerp((_base[part] as Vector3).max(Vector3(1.1, 1.12, 1.15)), dark) / lerpf(1.0, maxf(1.0, now.exposure), .25))
 	# Day birds go to roost.
 	for flight: Dictionary in world._flocks: flight.node.visible = now.sky > .22
 	_rain.visible = now.rain > .02

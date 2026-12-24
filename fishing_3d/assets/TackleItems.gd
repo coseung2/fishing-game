@@ -48,6 +48,7 @@ static func build(id: StringName, state: Dictionary, fish: Callable) -> Node3D:
 				var spoon := Lure.new()
 				one.add_child(spoon)
 				spoon.rotation = Vector3(0, -PI * .5, 0)
+			elif state.rig == "wakasagi": one.add_child(_string(state.get("bold", 1.0)))
 			else:
 				var body := StrikeFloat.build()
 				(body.material_override as ShaderMaterial).set_shader_parameter(&"water_height", -1000.0)
@@ -194,6 +195,58 @@ static func _spool(strong: bool) -> Node3D:
 	thread.clearcoat = .7
 	thread.clearcoat_roughness = .15
 	Props.lathe(pack, Vector3.ZERO, wound, thread, 96)
+	return made
+
+
+## The branched rig: three small hooks on short arms off one line, a bead at
+## each knot, a swivel's eye above and a lead at the foot. Its arms are drawn
+## together as they lie in the packet. At true size its line would be a hair in
+## the picture, so line and hooks are half as thick and large again, and the
+## line thicker still (bold) in the small picture of the list.
+const STRING_LARGER := 1.5
+static func _string(bold := 1.0) -> Node3D:
+	var made := Node3D.new()
+	var clear: StandardMaterial3D = Props.finish("f1ead2", .20, 0.0).duplicate()
+	clear.clearcoat_enabled = true
+	clear.clearcoat = .8
+	clear.clearcoat_roughness = .06
+	clear.rim_enabled = true
+	clear.rim = .5
+	var main := []
+	for i in 41:
+		var u := i / 40.0
+		main.append(Vector3(.0011 * sin(u * 9.0), lerpf(.024, -.024, u), .0006 * sin(u * 5.0)))
+	Props.bar(made, main, .00028 * STRING_LARGER * bold, clear, 10)
+	var metal: Material = Finish.of("metal")
+	var eye := Node3D.new()
+	made.add_child(eye)
+	eye.position = Vector3(main[0].x, .0254, main[0].z)
+	var round_eye := []
+	for i in 25: round_eye.append(Vector3(cos(TAU * i / 24.0), sin(TAU * i / 24.0), 0) * .0014)
+	Props.bar(eye, round_eye, .00034, metal, 10)
+	# The lead: a drop, its loop drawn into the neck.
+	Props.lathe(made, Vector3(main[-1].x, -.0338, main[-1].z), [Vector2(0, 0), Vector2(.0013, .0003), Vector2(.0024, .0014), Vector2(.0028, .0030),
+		Vector2(.0024, .0050), Vector2(.0014, .0074), Vector2(.0008, .0088), Vector2(.0006, .0098), Vector2(0, .0100)], metal, 40)
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color("c8341f")
+	glass.roughness = .12
+	glass.clearcoat_enabled = true
+	glass.clearcoat = 1.0
+	glass.clearcoat_roughness = .04
+	for k in 3:
+		var side := 1.0 if k % 2 == 0 else -1.0
+		var knot: Vector3 = main[8 + k * 12]
+		Props.lathe(made, knot - Vector3(0, .0008, 0), [Vector2(.00026, 0), Vector2(.0007, .0001), Vector2(.0010, .0005), Vector2(.0010, .0011), Vector2(.0007, .0015), Vector2(.00026, .0016)], glass, 32)
+		var hook := HookRig.build(3)
+		made.add_child(hook)
+		# It hangs from the end of its arm, point outward.
+		hook.basis = Basis(Vector3(side, 0, 0), Vector3(0, 0, side), Vector3(0, -1, 0)).rotated(Vector3.BACK, side * .20).scaled(Vector3.ONE * STRING_LARGER)
+		hook.position = knot + Vector3(side * .0078, -.0030, .0004)
+		var arm := []
+		for i in 17:
+			var u := i / 16.0
+			arm.append(knot.lerp(hook.position, u) + Vector3(0, .0016 * sin(PI * u), 0))
+		Props.bar(made, arm, .00022 * STRING_LARGER * bold, clear, 8)
 	return made
 
 

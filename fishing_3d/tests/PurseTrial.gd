@@ -226,7 +226,7 @@ func run() -> void:
 	var listed: Array = g.tackle_bench.options()
 	var shrimp_at: int = listed.find_custom(func(one: Dictionary) -> bool: return one.id == "shrimp")
 	var minnow_at: int = listed.find_custom(func(one: Dictionary) -> bool: return one.id == "minnow")
-	check(shrimp_at >= 0 and not listed[shrimp_at].owned and not listed[shrimp_at].selectable and listed[shrimp_at].about == "관리소에서 사요", "a bait not bought cannot be picked and says where to buy it")
+	check(shrimp_at >= 0 and not listed[shrimp_at].owned and not listed[shrimp_at].selectable and listed[shrimp_at].about == "산빛 저수지 관리소에서 사요", "a bait not bought cannot be picked and says where to buy it")
 	check(minnow_at >= 0 and not listed[minnow_at].owned and not listed[minnow_at].selectable, "nor a live fish without small fish in the bucket")
 	check(not g.tackle_bench.choose_index(shrimp_at) and f.chosen_bait() == "worm", "the empty bait stays")
 	press(KEY_B)

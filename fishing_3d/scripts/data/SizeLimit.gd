@@ -11,3 +11,12 @@ const TOO_SMALL := {"mandarin_fish": 18.0}
 static func why(row: Dictionary, cm: float) -> String:
 	var least: float = TOO_SMALL.get(str(row.get("species_id", "")), 0.0)
 	return "%dcm 이하는 놓아줘요" % int(least) if cm <= least else ""
+
+
+## Why any of the fish caught on one line has to go back, or "" when all may
+## be kept. A string goes or stays as one choice on the card.
+static func why_any(row: Dictionary, cms: Array) -> String:
+	for cm in cms:
+		var told := why(row, float(cm))
+		if told != "": return told
+	return ""
