@@ -70,7 +70,7 @@ const PLACES := [
 	{'id':'casimbu_riffle','title':'카심부 여울','region':'브라질 싱구강 상류','about':'바위 턱을 넘어 맑은 물이 고이는 상류 여울.\n초록빛 소와 흰 모래톱이 어우러진 열대 청류예요.','script':'res://maps/CasimbuRiffle.gd','species':[0,0,1,0,0,0,0,0,0]},
 	{'id':'tidal_flat','title':'노을 갯골','region':'한국 서해 갯벌 하구','about':'노을이 내려앉는 서해 갯벌의 갯골.\n물때에 따라 망둑어와 숭어가 오르내려요.','script':'res://maps/TidalFlat.gd','species':TIDAL},
 	{'id':'open_sea','title':'푸른여 먼바다','region':'한국 남해 먼바다','about':'남해 먼바다의 암초 위 낚싯배.\n참치와 삼치, 갈치가 노리는 대물터예요.','script':'res://maps/OpenSea.gd','species':OFFSHORE},
-	{'id':'jeju_rocks','title':'제주 검은여 갯바위','region':'한국 제주 남쪽 현무암 갯바위','about':'제주 남쪽 현무암 곶의 갯바위.\n맑고 깊은 쪽빛 바다에 자리돔과 감성돔이 살아요.','script':'res://maps/JejuRocks.gd','species':JEJU},
+	{'id':'jeju_rocks','title':'제주 검은여 갯바위','region':'한국 제주 남쪽 현무암 갯바위','about':'제주 남쪽 현무암 곶의 갯바위.\n물살에 밑밥을 태워 벵에돔을 띄워 낚는 곳이에요.','script':'res://maps/JejuRocks.gd','species':JEJU},
 ]
 
 static func ids() -> Array:

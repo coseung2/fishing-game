@@ -262,7 +262,7 @@ func figures(row: Array) -> Array:
 		var called: String = "내구도" if row[2].size() == 1 else TackleWear.PARTS[part]
 		out.append([called, _percent(left), Kit.CREAM if left >= .6 else Kit.worn(left)])
 	if row[0] in [&"rig", &"bait", &"alarm"]: out = [["", _hint(row[0])]]
-	if row[0] == &"bait" and f.rig != "lure" and f.counts_bait() and f.chosen_bait() != f.purse.FREE:
+	if row[0] == &"bait" and f.rig != "lure" and f.counted(f.chosen_bait()):
 		out.push_front(["남음", "%d번" % f.purse.left(f.chosen_bait())])
 	return out
 
@@ -324,7 +324,7 @@ func _options(kind: StringName) -> Array:
 					if not free: about = "관리소에서 고른 미끼를 써요"
 					elif not owned: about = "작은 물고기를 보관하면 담겨요" if id == Baits.LIVE else "관리소에서 사요"
 					var extra := ""
-					if owned and free and f.counts_bait() and id != f.purse.FREE:
+					if owned and free and f.counted(id):
 						extra = "남음 %d번" % f.purse.left(id)
 					var st: Dictionary = base.duplicate()
 					st["bait"] = id

@@ -33,6 +33,8 @@ var f=preload('res://Angling.gd').new()
 var gear=preload('res://Tackle.gd').new()
 ## The rods laid on stands and the stool (Camp.gd).
 var camp=preload('res://Camp.gd').new()
+## Chum running with the tide, and the fish that come to it (Chum).
+var chum_drift=preload('res://maps/ChumDrift.gd').new()
 var wind=AudioStreamPlayer.new()
 var shore_audio=AudioStreamPlayer.new()
 var splash=AudioStreamPlayer3D.new()
@@ -220,6 +222,8 @@ func _ready():
 	gear.setup(w,p.eye)
 	add_child(camp)
 	camp.setup(self)
+	add_child(chum_drift)
+	chum_drift.setup(self)
 	f.equipment.load_for(save_path)
 	add_child(landing)
 	landing.setup(self)
@@ -1620,6 +1624,7 @@ func _physics_process(dt):
 		p.step(dt,f.phase=='idle',f.stance if f.phase in ['wait','bite','retrieve','fight','land'] else null)
 	var last=f.phase
 	f.ground.tick(dt)
+	chum_drift.tick(dt)
 	f.tick(dt,p,gear.tip.global_position,w)
 	if w.has_method('tread'): w.tread(p.position,Vector2(p.velocity.x,p.velocity.z).length(),dt)
 	if screen!='play': return
@@ -1980,6 +1985,8 @@ func _arrive() -> void:
 	ring_at=Vector3.ZERO
 	ring_time=10.0
 	f.ground.clear()
+	f.chum.clear()
+	camp.learn_baits(f.Baits.at_place(map_id))
 	_ground_cue=_ground_rng.randf_range(6.0,14.0)
 
 ## The wind bell over the lodge's door goes with the place it hangs in.
@@ -2060,6 +2067,7 @@ func travel(id: String) -> bool:
 	graphics.apply(get_viewport(), w)
 	_arrive()
 	warmup.arrive()
+	chum_drift.arrive()
 	if screen in ['intro','pause']: menu(screen)
 	return true
 
