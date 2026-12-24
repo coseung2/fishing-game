@@ -293,7 +293,11 @@ static func tyres(world: Node3D, poses: Array, rope: Material) -> void:
 		var hang := Transform3D(t.basis * Basis(Vector3.FORWARD, rng.randf_range(-.12, .12)), t.origin - Vector3.UP * drop + t.basis.z * .13)
 		rings.append(hang)
 		for side: float in [-.10, .10]:
-			Timber.pole(tool, PackedVector3Array([t.origin + t.basis.x * side * 1.1 - t.basis.z * .05 + Vector3.UP * .02, t.origin + t.basis.x * side + t.basis.z * .05, hang.origin + t.basis.x * side + t.basis.y * .27]), .013, .013, 7, 6, .15)
+			# Embedded eye at the concrete top edge; emerge on the water side
+			# below the walk plane, never stop as a detached pale rope tip.
+			var anchor:=t.origin+t.basis.x*side*1.1-t.basis.z*.065-Vector3.UP*.035
+			var emerge:=t.origin+t.basis.x*side+t.basis.z*.055-Vector3.UP*.045
+			Timber.pole(tool,PackedVector3Array([anchor,emerge,hang.origin+t.basis.x*side+t.basis.y*.27]),.013,.013,7,6,.0)
 	var tyre := _tyre()
 	var rubber := StandardMaterial3D.new()
 	rubber.albedo_color = Color('26262a')
@@ -306,6 +310,7 @@ static func tyres(world: Node3D, poses: Array, rope: Material) -> void:
 	for i in rings.size(): mm.set_instance_transform(i, rings[i])
 	var o := MultiMeshInstance3D.new()
 	o.multimesh = mm
+	o.set_meta('fender_source_transforms',rings.duplicate())
 	o.material_override = rubber
 	o.visibility_range_end = 110.0
 	world.add_child(o)
