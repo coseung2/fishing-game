@@ -118,7 +118,7 @@ func _sink_rock_ground()->void:
 		if absf(p.x)>98.0 or p.z<-35.0 or p.z>45.0: continue
 		if coast(p.x,p.z)<-.2: continue
 		var buried:=_turf(p.x,p.z)
-		var m:=1.0-smoothstep(.70,.88,buried)
+		var m:=1.0-smoothstep(.50,.70,buried)
 		if m<=0.0: continue
 		pts[i]=Vector3(p.x,p.y-.32*m,p.z)
 	arr[Mesh.ARRAY_VERTEX]=pts
@@ -129,7 +129,7 @@ func _sink_rock_ground()->void:
 ## One continuous dark-grey floor under the whole rock strip, from the
 ## waterline up to where the turf takes over.
 func _gap_keep(x:float,z:float)->float:
-	if coast(x,z)<-.05 or _turf(x,z)>.84: return 0.0
+	if coast(x,z)<-.05 or _turf(x,z)>.68: return 0.0
 	return 1.0
 
 func height(x,z):
@@ -208,13 +208,18 @@ func _column_top(x:float,z:float)->float:
 	var d:=coast(x,z)
 	var on:=shelf(x,z)
 	# Columns run in under the turf; only the last strip by the grass edge is
-	# left to soil and sand.
+	# left to soil and sand. The cutoff wanders with a finer noise so the edge
+	# is a broken, lobed boundary rather than a drawn contour.
 	var buried:=_turf(x,z)
-	if buried>.88: return -INF
+	var edge_cut:=clampf(.79+.06*noise.get_noise_2d(x*4.3+55.0,z*4.3-17.0),.73,.86)
+	# Where the columns stop, the drawn ground is already back at full height
+	# (the lowering and gap floor have faded out below .70), so the missing
+	# heads expose soil and grass, never a dark pit.
+	if buried>edge_cut: return -INF
 	if d>=0.0:
 		# On land every cell is a head just over the drawn ground (whose
 		# collision is the walker's floor), so no cell sinks under the terrain
-		# mesh and the rock reads as one mass. Within 5 cm of height().
+		# mesh and the rock reads as one mass.
 		return drawn_height(x,z)+.022+.005*sin(x*5.3+z*3.7)
 	var edge:=LEDGE_TOP if on>.45 else maxf(1.06,1.38+noise.get_noise_1d(x*1.3+7.0)*.55)
 	var h:=edge+.10+_group_top(x,z)+.10*sin(x*29.3+z*17.1)+.06*sin(x*61.0-z*43.0)
@@ -234,33 +239,39 @@ func heard(period:String,weather_id:String)->PackedStringArray:
 
 # Dry basalt gives back near a tenth of the light; darker, and its shade was a hole.
 func _columns()->void:
-	var rock:=RockKit.stone_material(Color('2a2a2d'),.55,1.0,.22,'dark_rock',.55)
+	var rock:=RockKit.stone_material(Color('363535'),.55,1.0,.22,'dark_rock',.55)
 	rock.set_shader_parameter('mirror_level',0.0)
 	rock.set_shader_parameter('barnacles',1.0)
 	rock.set_shader_parameter('drums',1.0)
-	rock.set_shader_parameter('rust',.75)
-	rock.set_shader_parameter('puddles',1.0)
+	rock.set_shader_parameter('rust',.95)
 	var foot:=func(x:float,z:float)->float:
 		var h:=float(height(x,z))
-		# Seaward columns need only reach below the swell, not the deep bed.
-		return (maxf(h,-1.9)-.4) if h<0.0 else h-.5
+		# Seaward columns reach below the swell. On land the sides follow the
+		# drawn ground (not height(), which can sit above it on a slope), so
+		# every head stays planted in the floor instead of floating over it.
+		if h<0.0 or coast(x,z)<0.0: return minf(maxf(h,-1.9)-.4,-.8)
+		return drawn_height(x,z)-.65
+	var tight:=func(x:float,z:float)->bool: return coast(x,z)<.35
 	for k in range(-1,6):
 		var area:=Rect2(-62.5+k*25.0,-24.0,25.0,58.0)
-		Columns.put(self,keep('columns_%d'%k,func()->Array: return JejuColumns.shape(area,.56,_column_top,foot,64+k)),rock)
+		Columns.put(self,keep('columns_%d'%k,func()->Array: return JejuColumns.shape(area,.56,_column_top,foot,64+k,tight)),rock)
 	for x in range(-124,125):
 		for z in range(-48,30):
 			if coast(x*.5,z*.5)<0.0 and _column_top(x*.5,z*.5)>.02: _dry[Vector2i(x,z)]=true
 	# The reefs offshore: bundles of the same columns, worn to a crown.
 	for i in YEO.size():
 		var r:Vector3=YEO[i]
-		Columns.put(self,keep('yeo_bundle_v2_%d'%i,func()->Array: return JejuSeaStacks.yeo(r,i)),rock)
-	# Stacks the sea has left standing, pines on their heads.
+		var reef:MeshInstance3D=Columns.put(self,keep('yeo_bundle_v2_%d'%i,func()->Array: return JejuSeaStacks.yeo(r,i)),rock)
+		reef.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Stacks the sea has left standing, pines on their heads. They do not cast
+	# a hard slab across the night sea.
 	var pines:={'pine_a':[],'pine_b':[]}
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=6411
 	for i in STACKS.size():
 		var s:Array=STACKS[i]
-		Columns.put(self,keep('stack_bundle_v2_%d'%i,func()->Array: return JejuSeaStacks.stack(s,i)),rock)
+		var stack:MeshInstance3D=Columns.put(self,keep('stack_bundle_v2_%d'%i,func()->Array: return JejuSeaStacks.stack(s,i)),rock)
+		stack.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for k in 13-i*4:
 			var at:=Vector2(rng.randfn(0.0,s[2]*.28),rng.randfn(0.0,s[2]*.28))
 			pines['pine_a' if k%2 else 'pine_b'].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*rng.randf_range(1.9,3.3)),Vector3(s[0]+at.x,s[3]*.90,s[1]+at.y)))
@@ -295,9 +306,9 @@ static func _wall_z(wall:int,x:float)->float:
 ## Drums the storms have thrown up: short lengths of column lying as they
 ## fell, in ones and threes behind the shelf and along the benches.
 func _drums()->void:
-	var rock:=RockKit.stone_material(Color('2a2a2d'),.55,1.0,.3,'dark_rock',.55)
+	var rock:=RockKit.stone_material(Color('363535'),.55,1.0,.3,'dark_rock',.55)
 	rock.set_shader_parameter('mirror_level',0.0)
-	rock.set_shader_parameter('rust',.75)
+	rock.set_shader_parameter('rust',.95)
 	rock.set_shader_parameter('drums',1.0)
 	var local:=RandomNumberGenerator.new()
 	local.seed=64197
@@ -306,7 +317,7 @@ func _drums()->void:
 		var x:=local.randf_range(-60.0,60.0)
 		var z:=local.randf_range(-6.0,34.0)
 		var d:=coast(x,z)
-		if d<1.5 or _turf(x,z)>.9 or shelf(x,z)>.02 or (absf(x)<3.5 and z<14.0): continue
+		if d<1.5 or _turf(x,z)>.28 or shelf(x,z)>.02 or (absf(x)<6.5 and z<17.0): continue
 		if noise.get_noise_2d(x*2.4+7.0,z*2.4)<.02: continue
 		var s:=local.randf_range(.45,1.15)
 		var y:=maxf(drawn_height(x,z),_column_top(x,z))
@@ -330,6 +341,40 @@ func _drums()->void:
 		var mesh:=ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,Columns.shape(Rect2(-.3,-.26,.55,.45),.56,func(_x:float,_z:float)->float: return .32,func(_x:float,_z:float)->float: return -.38,700+k*5))
 		batch(mesh,poses[k],rock)
+
+## First inland point where the turf takes over, for the ragged strip of
+## gravel, dry grass and low shrubs along the rock's grass edge.
+func _edge_z(x:float)->float:
+	var z:=-2.0
+	while z<32.0:
+		if _turf(x,z)>.82 and coast(x,z)>3.0: return z
+		z+=.3
+	return INF
+
+## Clustered gravel and cobbles along the rock/turf boundary so the grass does
+## not end against the column heads in a clean cut.
+func _edge_gravel()->void:
+	var local:=RandomNumberGenerator.new()
+	local.seed=64221
+	var poses:Array=[[],[]]
+	var pebble:=RockKit.rock(722,.17,.08,1)
+	var mat:=RockKit.stone_material(Color('6d665a'),.32,1.0,.62,'dark_rock',.45)
+	var x:=-66.0
+	while x<66.0:
+		x+=local.randf_range(.65,1.35)
+		var z:=_edge_z(x)
+		if z==INF: continue
+		for i in local.randi_range(5,11):
+			var a:=local.randf()*TAU
+			var r:=local.randf_range(0.0,1.35)
+			var px:=x+cos(a)*r*1.3
+			var pz:=z+local.randf_range(-1.6,1.4)
+			if _turf(px,pz)>.97: continue
+			var s:=local.randf_range(.16,.46)*(1.0-.35*absf(r))
+			var b:=Basis(Vector3.UP,local.randf()*TAU)*Basis(Vector3.RIGHT,local.randf_range(-.4,.4)).scaled(Vector3(s*1.25,s*.70,s))
+			poses[i&1].append(Transform3D(b,Vector3(px,drawn_height(px,pz)+s*.10,pz)))
+	for k in 2:
+		if not poses[k].is_empty(): batch(pebble,poses[k],mat).visibility_range_end=48.0
 
 ## A few mixed-size piles of fallen basalt on the rock, resting in the
 ## dished heads where the paving is wide enough to hold them.
@@ -425,7 +470,7 @@ func build():
 		_sink_rock_ground()
 		_columns()
 		_drums()
-		_rubble()
+		_edge_gravel()
 	else:
 		shelf_rocks()
 		yeo_rocks()
@@ -444,11 +489,11 @@ func build():
 		'ambient':Color('c5d6e2'),'ambient_energy':.82,
 		'fog':.0014,'fog_color':Color('a8c2d6'),'sun_scatter':.1,
 		'sun_angle':Vector3(-38,-118,0) if scanned else Vector3(-38,-160,0),'sun_color':Color('fff2dc'),'sun_energy':1.3,
-		'deep':Vector3(.0,.09,.24),'shallow':Vector3(.02,.34,.36),
-		'reflect_far':Vector3(.7,.84,.95),'reflect_near':Vector3(.55,.72,.86),
-		'swell':.2,'murk':.35,'clarity':.85,'water_size':1200.0,
+		'deep':Vector3(.015,.075,.24),'shallow':Vector3(.40,.58,.30),
+		'reflect_far':Vector3(.18,.40,.38),'reflect_near':Vector3(.22,.50,.28),
+		'swell':.2,'murk':.26,'clarity':1.0,'water_size':1200.0,
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.08,'white':6.0,'bloom':.16,
-		'mirror_far':2600.0,'vfog':0.0,'shore_fade':1.0,'shore_foam':.7,
+		'mirror_far':2600.0,'vfog':0.0,'shore_fade':1.0,'shore_foam':2.6,
 	}
 	if scanned:
 		# Photoreal tier: clear coastal daylight; the sky, ambient and fog take
@@ -609,7 +654,7 @@ func yeo_rocks():
 ## How far every half metre of sea is from rock that stands out of it, for the
 ## water to break on (WaterReal.gdshader, surf_map).
 func _surf_map()->PackedByteArray:
-	const FAR:=12
+	const FAR:=16
 	var out:=PackedByteArray()
 	out.resize(SURF_W*SURF_D)
 	out.fill(255)
@@ -644,12 +689,48 @@ func _surf_map()->PackedByteArray:
 				if far<out[b*SURF_W+a]: out[b*SURF_W+a]=far
 	return out
 
+## White water with a visible width, clinging to the sea stacks, the reefs
+## and the outer edge of the column apron. The water shader's own surf map is
+## kept too, but the foam sheets read at every range and never float free.
+func _surf_scanned()->void:
+	var foam:=shaded('res://maps/photoreal/JejuFoam.gdshader',{'length_m':26.0,'strength':1.0})
+	for r in YEO:
+		# The reef's above-water crown reaches about 3.8 m, so the collar starts
+		# just outside it and spreads over the surrounding water.
+		var o=draw_mesh(self,RockKit.foam_ring(3.9,2.4,56,r.x),Vector3(r.x,.22,r.z),foam)
+		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for s:Array in STACKS:
+		var o=draw_mesh(self,RockKit.foam_ring(s[2]*1.24,3.0,72,s[0]),Vector3(s[0],.22,s[1]),foam)
+		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for r in _sea_rocks:
+		var o=draw_mesh(self,RockKit.foam_ring(r.y*.96,1.8,32,r.x*1.7),Vector3(r.x,.22,r.z),foam)
+		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# The outer edge of the apron columns, x by x, with froth running seaward.
+	var pts:=PackedVector3Array()
+	var outs:=PackedVector3Array()
+	var x:=-80.0
+	while x<=80.0:
+		var z0:=zs(x)
+		var zz:=z0
+		while zz>z0-5.0:
+			if _column_top(x,zz)==-INF: break
+			zz-=.12
+		pts.append(Vector3(x,.22,zz-.05))
+		var slope:=(zs(x+.6)-zs(x-.6))/1.2
+		outs.append(Vector3(slope,0,-1.0).normalized())
+		x+=.8
+	var band=draw_mesh(self,RockKit.foam_band(pts,outs,3.2),Vector3.ZERO,foam)
+	band.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 ## White water: foam rings round each yeo and round the rocks standing in the
 ## sea, and a band of surf along the whole waterline, all pulsing with the
 ## swell, plus spray thrown up where the biggest seas hit.
 func surf():
-	# On the photoreal tier the water itself breaks on every rock (_surf_map).
-	if scanned: return
+	# On the photoreal tier the water itself breaks on every rock (_surf_map),
+	# and white-water sheets with real width hug the reefs and the apron edge.
+	if scanned:
+		_surf_scanned()
+		return
 	var foam:=shaded('res://maps/Foam.gdshader',{'length_m':30.0,'strength':1.0})
 	for r in YEO:
 		var o=draw_mesh(self,RockKit.foam_ring(2.6,1.6,40,r.x),Vector3(r.x,.06,r.z),foam)
@@ -792,6 +873,35 @@ func _fields_scanned():
 				var sc:=tuft.randf_range(.32,.60)
 				var tb:=Basis(Vector3.UP,tuft.randf()*TAU).scaled(Vector3(sc,sc*.95,sc))
 				field_grass.append(Transform3D(tb,Vector3(tx,drawn_height(tx,tz)-.04,tz)))
+	# An irregular strip along the rock/turf boundary: dry silver grass, green
+	# tufts and a few low shrubs, densest where the columns give way.
+	var edge:=RandomNumberGenerator.new()
+	edge.seed=64222
+	var low_shrubs:Array=[]
+	var ex:=-68.0
+	while ex<68.0:
+		ex+=edge.randf_range(.8,1.7)
+		var ez:=_edge_z(ex)
+		if ez==INF: continue
+		for k in edge.randi_range(5,10):
+			var tx:=ex+edge.randf_range(-1.4,1.4)
+			var tz:=ez+edge.randf_range(-1.5,1.8)
+			var tt:=_turf(tx,tz)
+			if tt<.28 or tt>.97: continue
+			var wall_clear:=true
+			for wall in 5:
+				if absf(tz-_wall_z(wall,tx))<.75: wall_clear=false
+			if not wall_clear: continue
+			var y:=drawn_height(tx,tz)
+			var pick:=edge.randf()
+			if pick<.40:
+				var sc:=edge.randf_range(.55,.98)
+				silver.append(Transform3D(Basis(Vector3.UP,edge.randf()*TAU).scaled(Vector3(sc,sc*.92,sc)),Vector3(tx,y-.05,tz)))
+			elif pick<.78:
+				var sc:=edge.randf_range(.40,.78)
+				field_grass.append(Transform3D(Basis(Vector3.UP,edge.randf()*TAU).scaled(Vector3.ONE*sc),Vector3(tx,y-.045,tz)))
+			else:
+				low_shrubs.append([Vector3(tx,y-.04,tz),edge.randf_range(.52,.98),edge.randf()*TAU])
 	wetland.batch_cover(self,'grass',field_grass,114.0)
 	wetland.batch_cover(self,'reeds_b',silver,96.0)
 	var shrubs:=['shrub_01','shrub_02','shrub_03','shrub_04']
@@ -801,6 +911,9 @@ func _fields_scanned():
 		if not _field_root(x,z,2.4): continue
 		var p:=Vector3(x,drawn_height(x,z)-.04,z)
 		scenery(shrubs[i%shrubs.size()],p,local.randf_range(.68,1.28),local.randf()*TAU,84)
+	for i in low_shrubs.size():
+		var e:Array=low_shrubs[i]
+		scenery(shrubs[i%shrubs.size()],e[0],float(e[1]),float(e[2]),84)
 	var trees:Array=[]
 	for i in 38:
 		var x:=local.randf_range(-75.0,75.0)

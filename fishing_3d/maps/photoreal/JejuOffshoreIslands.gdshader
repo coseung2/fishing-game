@@ -37,29 +37,33 @@ void fragment() {
 	vec3 n=normalize(wn);
 	// Horizontal strata: noise stretched along the height, so the cliff reads
 	// in ledges rather than one vertical grain dragged down the face.
-	float strata=fbm3(vec3(wp.x*.016+11.,wp.y*.24,wp.z*.016));
-	float seam=smoothstep(.54,.72,fbm3(vec3(wp.x*.022-4.,wp.y*.45,wp.z*.022)));
+	float strata=fbm3(vec3(wp.x*.010+11.,wp.y*.34,wp.z*.010));
+	float seam=smoothstep(.50,.66,fbm3(vec3(wp.x*.015-4.,wp.y*.58,wp.z*.015)));
 	// Evergreen scrub holds ledges and horizontal bands, not every flute.
 	float hold=texture(soil_albedo,wp.xz*.011+wp.y*.007).g+texture(soil_albedo,wp.zy*.031).g*.6;
-	float veg_band=smoothstep(.36,.56,fbm3(vec3(wp.x*.022+7.,wp.y*.18,wp.z*.022)));
-	float crown=smoothstep(26.,44.,wp.y);
-	float green=max(COLOR.r*mix(.55,1.,crown)+.22*smoothstep(.33,.58,fbm3(vec3(wp.x*.020+7.,wp.y*.15,wp.z*.020)))*smoothstep(6.,22.,wp.y)*(1.-seam*.5),smoothstep(.08,.50,n.y+hold*.8-.12)*smoothstep(4.,12.,wp.y)*veg_band*.95);
+	float veg_band=smoothstep(.40,.56,fbm3(vec3(wp.x*.014+7.,wp.y*.27,wp.z*.014)));
+	float crown=smoothstep(24.,42.,wp.y);
+	float green=max(COLOR.r*mix(.55,1.,crown)+.20*smoothstep(.33,.58,fbm3(vec3(wp.x*.014+7.,wp.y*.27,wp.z*.014)))*smoothstep(5.,19.,wp.y)*(1.-seam*.5),smoothstep(.08,.50,n.y+hold*.8-.12)*smoothstep(3.,10.,wp.y)*veg_band*.95);
 	vec3 fine=wp*.31;
 	vec3 broad=wp*.067;
 	vec3 rock=mix(triplanar(rock_albedo,fine,n),triplanar(rock_albedo,broad,n),.42);
-	rock*=mix(.58,1.26,smoothstep(.25,.75,strata));
-	rock=mix(rock,rock*.44,seam*.68);
+	rock*=mix(.46,1.36,smoothstep(.22,.78,strata));
+	rock=mix(rock,rock*.38,seam*.76);
 	vec3 soil=triplanar(soil_albedo,wp*.20,n);
 	float rust=clamp((COLOR.g-.28)*.85,0.,.32)*smoothstep(2.,20.,wp.y);
 	vec3 basalt=rock*mix(vec3(.54,.57,.62),vec3(.76,.56,.38),rust);
 	// Soil/litter scan is a proxy for the evergreen slope surface, not leaf cards.
 	vec3 grass=soil*vec3(.51,.70,.42);
-	ALBEDO=mix(basalt*vec3(.50,.50,.52),grass*vec3(.55,.62,.50),green);
+	vec3 lit=mix(basalt*vec3(.50,.50,.52),grass*vec3(.55,.62,.50),green);
 	vec3 arm=mix(triplanar(rock_arm,fine,n),triplanar(soil_arm,wp*.20,n),green);
 	AO=mix(.75,1.,arm.r);
-	ROUGHNESS=clamp(arm.g,.69,1.);
-	SPECULAR=.22;
+	// Sea air: distant islands lose contrast and take the horizon's blue-grey.
+	float aerial=smoothstep(380.,1400.,distance(wp,CAMERA_POSITION_WORLD));
+	vec3 haze=vec3(.16,.215,.27);
+	ALBEDO=mix(lit,haze,aerial*.30);
+	ROUGHNESS=clamp(mix(arm.g,.94,aerial),.69,1.);
+	SPECULAR=.22*(1.-.55*aerial);
 	METALLIC=0.;
 	vec3 detail=mix(tri_normal(rock_normal,fine,n),tri_normal(soil_normal,wp*.20,n),green);
-	NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(normalize(detail),0.)).xyz,.42));
+	NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(normalize(detail),0.)).xyz,.42*(1.-.55*aerial)));
 }

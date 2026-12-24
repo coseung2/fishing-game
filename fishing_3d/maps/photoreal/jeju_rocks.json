@@ -15,7 +15,7 @@
     "moon": [19, 27],
     "halo_note": "sunny south-coast daylight; sky colours are linear for Forward+",
     "vfog": 0.0,
-    "fill": 0.36,
+    "fill": 0.44,
     "haze": 0.1,
     "fog": 0.0011,
     "exposure": 1.16,
@@ -23,10 +23,10 @@
     "saturation": 1.08,
     "sun_energy": 6.4,
     "bloom": 0.08,
-    "clarity": 0.95,
-    "murk": 0.35,
+    "clarity": 1.00,
+    "murk": 0.26,
     "shore_fade": 1.0,
-    "shore_foam": 2.4,
+    "shore_foam": 2.7,
     "horizon": [
       0.3,
       0.48,
@@ -48,24 +48,24 @@
       0.56
     ],
     "reflect_far": [
-      0.32,
-      0.52,
-      0.78
+      0.18,
+      0.40,
+      0.38
     ],
     "reflect_near": [
       0.22,
-      0.42,
-      0.58
+      0.50,
+      0.28
     ],
     "shallow": [
-      0.012,
-      0.085,
-      0.105
+      0.40,
+      0.58,
+      0.30
     ],
     "deep": [
-      0.008,
-      0.06,
-      0.15
+      0.015,
+      0.075,
+      0.24
     ],
     "fog_sky": 0.0,
     "cover": [
@@ -82,7 +82,7 @@
       38.0,
       -118.0
     ],
-    "ambient_energy": 0.95,
+    "ambient_energy": 1.0,
     "bounce": "8a9aa4",
     "wave_strength": 1.7,
     "sea": 0.95

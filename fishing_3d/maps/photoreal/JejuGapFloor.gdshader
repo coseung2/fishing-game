@@ -1,9 +1,9 @@
 shader_type spatial;
 // Gap floor between Jeju column heads: black sand, basalt gravel and
 // shallow pools of standing water. World-space, small scale, for the cracks.
-uniform vec3 sand : source_color = vec3(0.20, 0.18, 0.155);
-uniform vec3 gravel : source_color = vec3(0.29, 0.26, 0.225);
-uniform vec3 pool : source_color = vec3(0.17, 0.195, 0.215);
+uniform vec3 sand : source_color = vec3(0.25, 0.23, 0.20);
+uniform vec3 gravel : source_color = vec3(0.37, 0.33, 0.28);
+uniform vec3 pool : source_color = vec3(0.13, 0.17, 0.17);
 varying vec3 wp;
 
 float hash2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -49,12 +49,12 @@ void fragment(){
 	vec3 col=sand*(.72+.5*noise2(wp.xz*63.))*(.8+.3*fbm2(wp.xz*4.5));
 	vec3 stone=gravel*(.65+.7*small.y)*(.8+.4*fbm2(wp.xz*9.));
 	col=mix(col,stone,clamp(grit,0.,1.));
-	// Shallow pools in the lowest, broad hollows.
-	float hollow=smoothstep(.55,.70,broad);
-	float pool_y=hollow*smoothstep(.35,.65,noise2(wp.xz*2.3+vec2(9.,4.)));
-	col=mix(col,pool,pool_y*.9);
+	// Shallow pools in the lowest, broad hollows, where a column has fallen out.
+	float hollow=smoothstep(.40,.56,broad);
+	float pool_y=hollow*smoothstep(.20,.52,noise2(wp.xz*2.1+vec2(9.,4.)));
+	col=mix(col,pool,pool_y*.92);
 	ALBEDO=col;
-	EMISSION=col*.16;
+	EMISSION=col*.19;
 	ROUGHNESS=mix(.96,.07,pool_y);
 	SPECULAR=mix(.28,.62,pool_y);
 	float e=.008;

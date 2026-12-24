@@ -1,69 +1,131 @@
 extends RefCounted
-## Jeju columnar basalt: the shaken-grid Voronoi prisms of Columns.gd, but the
-## joints are tight (1-2.5 cm, a few wider up to 5 cm) and every kept cell is
-## one solid worn head. Too-close grid points are dropped so their ground
-## merges into a neighbour instead of leaving slivers; heads carry a dished
-## top, chipped corners, a bevel under the rim and drums that shift sideways
-## at their horizontal joints.
+## Jeju columnar basalt: irregular clusters of worn column heads, not a grid.
+## Site spacing follows a low-frequency size field (clusters of 30-90 cm
+## columns), so the Voronoi cells are 4-7 sided and differ in size by region.
+## Each cluster carries its own tilt and step height (6-24 cm); a few straight
+## fractures split columns across many cells; selected spots have lost their
+## columns entirely (the gap floor shows as a gravel/water hollow); weathered
+## zones overlap their rounded shoulders so neighbouring heads read as one.
+## Every kept cell is a prism with a dished top, chipped corners, a bevel
+## under the rim and drums that shift sideways at horizontal joints.
 
-static func shape(area: Rect2, cell: float, top: Callable, foot: Callable, seed_value: int) -> Array:
+const FRACTURES := [
+	[Vector2(-8.5, -4.4), Vector2(8.0, -3.0)],
+	[Vector2(-7.0, -6.9), Vector2(6.5, -4.5)],
+	[Vector2(12.0, -1.2), Vector2(24.0, 1.6)],
+	[Vector2(-35.0, -2.6), Vector2(-22.0, 2.4)],
+	[Vector2(28.0, -2.0), Vector2(42.0, 3.0)],
+]
+const HOLES := [
+	# Missing columns on the seaward apron become tidal pools in the swell.
+	Vector2(7.0, -4.4), Vector2(-7.2, -10.6),
+	Vector2(16.5, -2.3), Vector2(-16.0, -9.8),
+]
+
+
+static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed_value: int, tight: Callable = Callable()) -> Array:
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colours := PackedColorArray()
 	var indices := PackedInt32Array()
-	var wide := int(area.size.x / cell) + 1
-	var deep := int(area.size.y / (cell * .866)) + 1
-	var raw := {}
-	var pace := FastNoiseLite.new()
-	pace.seed = seed_value
-	pace.frequency = .24 / cell
-	pace.fractal_octaves = 2
-	for j in range(-3, deep + 4):
-		for i in range(-3, wide + 4):
-			var off := Vector2(_chance(i, j, 1, seed_value) - .5, _chance(i, j, 2, seed_value) - .5) * cell * .12
-			var p := area.position + Vector2((i + .5 * (j & 1)) * cell, j * cell * .866)
-			raw[Vector2i(i, j)] = p + off + Vector2(pace.get_noise_2d(p.x, p.y), pace.get_noise_2d(p.x + 71.0, p.y - 33.0)) * cell * .16
-	# Merge tiny cells: of two grid points closer than .60 cell, keep the lower
-	# index and let it own the ground between them.
-	var sites := {}
-	var keys := raw.keys()
-	keys.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
-	for key: Vector2i in keys:
-		var at: Vector2 = raw[key]
-		var drop := false
+	# Variable-radius packing on a fine jittered lattice: candidate sites are
+	# taken in a deterministic order and kept only when far enough from the
+	# already accepted ones for their local size.
+	var step := .22
+	var bucket := 1.3
+	var minp := area.position - Vector2(1.2, 1.2)
+	var maxp := area.end + Vector2(1.2, 1.2)
+	var nx := int(ceil((maxp.x - minp.x) / step))
+	var nz := int(ceil((maxp.y - minp.y) / step))
+	var sites: Array[Vector2] = []
+	var sizes: Array[float] = []
+	var glues: Array[bool] = []
+	var margins: Array[float] = []
+	var tights: Array[bool] = []
+	var buckets := {}
+	for gz in nz:
+		for gx in nx:
+			var gi := gx + gz * 31 + seed_value * 101
+			var gj := gz * 17 + seed_value * 57
+			var fx := gx if (gz & 1) == 0 else nx - 1 - gx
+			var p := minp + Vector2((fx + .15 + .7 * _chance(gi, gj, 1, seed_value)) * step,
+				(gz + .15 + .7 * _chance(gi, gj, 2, seed_value)) * step)
+			var sz := _size_at(p, seed_value) * (.95 + .10 * _chance(gi, gj, 3, seed_value))
+			var bx := floori(p.x / bucket)
+			var by := floori(p.y / bucket)
+			var drop := false
+			for dj in range(-1, 2):
+				if drop: break
+				for di in range(-1, 2):
+					var key := Vector2i(bx + di, by + dj)
+					if not buckets.has(key): continue
+					for oid: int in buckets[key]:
+						if p.distance_to(sites[oid]) < .48 * (sz + sizes[oid]):
+							drop = true
+							break
+					if drop: break
+			if drop: continue
+			var sid := sites.size()
+			sites.append(p)
+			sizes.append(sz)
+			var is_tight := tight.is_valid() and bool(tight.call(p.x, p.y))
+			tights.append(is_tight)
+			glues.append((not is_tight) and _glue_at(p, seed_value))
+			var m := .005 + .007 * _chance(gi, gj, 11, seed_value)
+			if _chance(gi, gj, 12, seed_value) > .85:
+				m += .003 + .008 * _chance(gi, gj, 13, seed_value)
+			margins.append(.0012 if is_tight else m)
+			var bkey := Vector2i(bx, by)
+			if not buckets.has(bkey): buckets[bkey] = []
+			buckets[bkey].append(sid)
+	# Emit the Voronoi cell of every site inside this tile.
+	for idx in sites.size():
+		var at: Vector2 = sites[idx]
+		if at.x < area.position.x or at.x >= area.end.x or at.y < area.position.y or at.y >= area.end.y:
+			continue
+		if _near_hole(at): continue
+		var base_high: float = top.call(at.x, at.y)
+		if base_high == -INF: continue
+		var bx := floori(at.x / bucket)
+		var by := floori(at.y / bucket)
+		var poly := PackedVector2Array()
+		for k in 8: poly.append(Vector2.from_angle(k * TAU / 8.0) * 1.25)
 		for dj in range(-2, 3):
 			for di in range(-2, 3):
-				if di == 0 and dj == 0: continue
-				var other := Vector2i(key.x + di, key.y + dj)
-				if not raw.has(other): continue
-				var by: Vector2i = other
-				if by.y > key.y or (by.y == key.y and by.x > key.x):
-					if at.distance_to(raw[other]) < cell * .55:
-						drop = true
-		if not drop: sites[key] = at
-	for j in deep:
-		for i in wide:
-			if not sites.has(Vector2i(i, j)): continue
-			var at: Vector2 = sites[Vector2i(i, j)]
-			var high: float = top.call(at.x, at.y)
-			if high == -INF: continue
-			var poly := PackedVector2Array()
-			for k in 8: poly.append(Vector2.from_angle(k * TAU / 8.0) * cell * 2.2)
-			for dj in range(-3, 4):
-				for di in range(-3, 4):
-					var other := Vector2i(i + di, j + dj)
-					if (di == 0 and dj == 0) or not sites.has(other): continue
-					var to: Vector2 = sites[other] - at
-					var way := to.normalized()
-					var gap := minf(_margin(i, j, seed_value) + _margin(i + di, j + dj, seed_value), .048)
-					poly = _cut(poly, way, to.length() * .5 - gap * .5)
-			if poly.size() < 3: continue
-			var own := _chance(i, j, 3, seed_value)
-			var tilt := Vector2(_chance(i, j, 4, seed_value) - .5, _chance(i, j, 5, seed_value) - .5) * .07
-			var down: float = minf(foot.call(at.x, at.y), high - .3)
-			var serial := i * 97 + j * 53
-			var worn := .30 + .70 * _chance(i, j, 10, seed_value)
-			_centred(points, normals, colours, indices, at, poly, high, down, tilt, own, serial, seed_value, worn)
+				var key := Vector2i(bx + di, by + dj)
+				if not buckets.has(key): continue
+				for oid: int in buckets[key]:
+					if oid == idx: continue
+					var to: Vector2 = sites[oid] - at
+					var dist := to.length()
+					if dist > 2.55 or dist < 1e-5: continue
+					var way := to / dist
+					var gap: float
+					if glues[idx] and glues[oid]: gap = -.022
+					elif tights[idx] and tights[oid]: gap = .0024
+					else: gap = minf(margins[idx] + margins[oid], .048)
+					poly = _cut(poly, way, dist * .5 - gap * .5)
+		if poly.size() < 3: continue
+		var own := _chance(idx, 0, 3, seed_value)
+		var glued: bool = glues[idx]
+		var step_h := _step_at(at, seed_value) if not tights[idx] else .04
+		var high := base_high + step_h + (.003 * _chance(idx, 0, 44, seed_value) if glued else 0.0)
+		var tilt := _tilt_at(at, seed_value) + Vector2(_chance(idx, 0, 4, seed_value) - .5, _chance(idx, 0, 5, seed_value) - .5) * .008
+		if tilt.length() > .044: tilt = tilt.normalized() * .044
+		var down: float = minf(foot.call(at.x, at.y), high - .3)
+		var worn := 1.0 if glued else .34 + .66 * _chance(idx, 0, 10, seed_value)
+		var serial := idx * 97 + seed_value
+		# A fracture line splits every column it crosses into two halves with a
+		# narrow open joint, so the break runs through several heads at once.
+		var split := _split(poly, at)
+		if split.size() == 2:
+			var a: PackedVector2Array = split[0]
+			var b: PackedVector2Array = split[1]
+			var own2 := fposmod(own + .37, 1.0)
+			_centred(points, normals, colours, indices, at, a, high, down, tilt, own, serial, seed_value, worn, glued)
+			_centred(points, normals, colours, indices, at, b, high, down, tilt, own2, serial + 7919, seed_value, worn, glued)
+		else:
+			_centred(points, normals, colours, indices, at, poly, high, down, tilt, own, serial, seed_value, worn, glued)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points
@@ -73,38 +135,99 @@ static func shape(area: Rect2, cell: float, top: Callable, foot: Callable, seed_
 	return arrays
 
 
-static func _margin(i: int, j: int, seed_value: int) -> float:
-	var m := .006 + .0065 * _chance(i, j, 11, seed_value)
-	if _chance(i, j, 12, seed_value) > .82:
-		m += .003 + .008 * _chance(i, j, 13, seed_value)
-	return m
+## Local column diameter (metres) in broad clusters, not uniform noise.
+static func _size_at(p: Vector2, seed_value: int) -> float:
+	var s := float(seed_value % 17) * .37
+	var f := .55 * sin(p.x * .265 + s * .7) + .35 * sin(p.y * .33 - s * .41) + .22 * sin(p.x * .71 - p.y * .53 + s * .13)
+	if f < -.42: return .30
+	if f < -.12: return .41
+	if f < .14: return .54
+	if f < .44: return .68
+	return .84
 
 
-static func _centred(points: PackedVector3Array, normals: PackedVector3Array, colours: PackedColorArray, indices: PackedInt32Array, at: Vector2, poly: PackedVector2Array, high: float, down: float, tilt: Vector2, own: float, serial: int, seed_value: int, worn: float) -> void:
+static func _glue_at(p: Vector2, seed_value: int) -> bool:
+	var s := float(seed_value % 13) * .29
+	var g := .58 * sin(p.x * .19 + 2.1 + s) + .38 * sin(p.y * .23 - 1.3) + .22 * sin((p.x - p.y) * .37 + .6 + s)
+	return g > .20
+
+
+## Cluster step height in 6 cm bands from 0 to 24 cm.
+static func _step_at(p: Vector2, seed_value: int) -> float:
+	var s := float(seed_value % 11) * .41
+	var f := .55 * sin(p.x * .17 + 1.1 + s) + .40 * sin(p.y * .21 - .7) + .20 * sin((p.x + p.y) * .31 + 2.0)
+	var lv := floori(clampf((f + 1.15) / 2.3, 0.0, .9999) * 5.0)
+	return float(lv) * .06
+
+
+## Cluster tilt (radians, about 1-2.5 degrees), shared across a group.
+static func _tilt_at(p: Vector2, seed_value: int) -> Vector2:
+	var s := float(seed_value % 19) * .23
+	var tx := .55 * sin(p.x * .21 + .4 + s) + .32 * sin(p.y * .27 - 1.7)
+	var tz := .55 * sin(p.y * .19 - .8 + s) + .32 * sin(p.x * .29 + 2.3)
+	return Vector2(tx, tz) * .022
+
+
+static func _near_hole(p: Vector2) -> bool:
+	for h: Vector2 in HOLES:
+		if p.distance_to(h) < .30: return true
+	return false
+
+
+## Cut a polygon along the first fracture segment that crosses it, leaving a
+## 3 cm joint between the two halves.
+static func _split(poly: PackedVector2Array, at: Vector2) -> Array:
+	for seg: Array in FRACTURES:
+		var a: Vector2 = seg[0]
+		var b: Vector2 = seg[1]
+		var off := a - at
+		var dir := b - a
+		var length := dir.length()
+		if length < .01: continue
+		var n := Vector2(-dir.y, dir.x) / length
+		var along := off.dot(dir) / (length * length)
+		if along < -.03 or along > 1.03: continue
+		var c := n.dot(off)
+		if absf(c) > 2.5: continue
+		var lo := INF
+		var hi := -INF
+		for p in poly:
+			var d := p.dot(n)
+			lo = minf(lo, d)
+			hi = maxf(hi, d)
+		var g := .015
+		if c <= lo + g or c >= hi - g: continue
+		var pa := _cut(poly, n, c - g)
+		var pb := _cut(poly, -n, -(c + g))
+		if pa.size() >= 3 and pb.size() >= 3: return [pa, pb]
+	return []
+
+
+static func _centred(points: PackedVector3Array, normals: PackedVector3Array, colours: PackedColorArray, indices: PackedInt32Array, at: Vector2, poly: PackedVector2Array, high: float, down: float, tilt: Vector2, own: float, serial: int, seed_value: int, worn: float, glued: bool) -> void:
 	var middle := Vector2.ZERO
 	for p in poly: middle += p / poly.size()
 	var moved := PackedVector2Array()
 	for p in poly: moved.append(p - middle)
-	_prism(points, normals, colours, indices, at + middle, moved, high, down, tilt, own, serial, seed_value, worn)
+	_prism(points, normals, colours, indices, at + middle, moved, high, down, tilt, own, serial, seed_value, worn, glued)
 
 
-static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colours: PackedColorArray, indices: PackedInt32Array, at: Vector2, poly: PackedVector2Array, high: float, down: float, tilt: Vector2, own: float, serial: int, seed_value: int, worn: float) -> void:
+static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colours: PackedColorArray, indices: PackedInt32Array, at: Vector2, poly: PackedVector2Array, high: float, down: float, tilt: Vector2, own: float, serial: int, seed_value: int, worn: float, glued: bool) -> void:
 	var n := poly.size()
 	var shade := Color(own, 1, 0)
-	# Dished top 3-6 cm deep; some heads hold a flat-bottomed puddle
-	# (COLOR.b carries the puddle mask into Basalt.gdshader for Jeju).
-	var puddle := _chance(serial, 0, 21, seed_value) < .15
-	var dish := lerpf(.028, .052, worn) + .004 * float(puddle)
-	var rin := (.36 if puddle else .60) + .07 * _chance(serial, 0, 22, seed_value)
-	var centre_y := high - dish - .001 * float(puddle)
+	# Dished top 3-6 cm deep (no puddle mask: water is only in missing columns
+	# and the gap floor, so slab tops never carry pale puddle spots). Glued
+	# weathered heads keep a much flatter top so their overlap hides the seam.
+	var dish := .016 if glued else lerpf(.028, .052, worn)
+	var rin := .60 + .07 * _chance(serial, 0, 22, seed_value)
+	var centre_y := high - dish
 	var first := points.size()
 	points.append(Vector3(at.x, centre_y, at.y))
 	normals.append(Vector3(-tilt.x * .6, 1, -tilt.y * .6).normalized())
-	colours.append(Color(own, 1, 1 if puddle else 0))
+	colours.append(Color(own, 1, 0))
 	for k in n:
 		var p := poly[k]
 		var q := p * rin
-		var iy := centre_y + .002 + (0.0 if puddle else dish * .38) + q.dot(tilt)
+		var iy := centre_y + .002 + dish * .38 + q.dot(tilt)
 		points.append(Vector3(at.x + q.x, iy, at.y + q.y))
 		normals.append(Vector3(q.normalized().x * .25 - tilt.x, 1, q.normalized().y * .25 - tilt.y).normalized())
 		colours.append(Color(own, 1, 0))
@@ -115,16 +238,16 @@ static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colo
 		var p := poly[k]
 		var chip := _chance(serial * 7 + k, 0, 6, seed_value)
 		var cut := 0.0
-		if chip > .45: cut = .04 + .24 * pow(_chance(serial * 5 + k, 0, 8, seed_value), 1.4)
-		var shrink := 1.0 - cut - .02 * (1.0 - worn)
-		var drop := .008 + .018 * worn + .003 * _chance(serial * 3 + k, 0, 9, seed_value)
-		if chip > .80: drop += .012 + .014 * _chance(serial + k * 11, 0, 10, seed_value)
+		if not glued and chip > .45: cut = .04 + .24 * pow(_chance(serial * 5 + k, 0, 8, seed_value), 1.4)
+		var shrink := (1.0 if glued else 1.0 - cut - .02 * (1.0 - worn))
+		var drop := (.0025 + .0015 * _chance(serial * 3 + k, 0, 9, seed_value)) if glued else (.006 + .018 * worn + .003 * _chance(serial * 3 + k, 0, 9, seed_value))
+		if not glued and chip > .80: drop += .012 + .014 * _chance(serial + k * 11, 0, 10, seed_value)
 		drop = minf(drop, .042)
 		var q := p * shrink
 		var ry := high + q.dot(tilt) - drop
 		rim_q.append(q)
 		rim_y.append(ry)
-		shoulder_y.append(ry - .018 - .028 * _chance(serial + k * 13, 0, 12, seed_value))
+		shoulder_y.append(ry - ((.007 + .006 * _chance(serial + k * 13, 0, 12, seed_value)) if glued else (.018 + .028 * _chance(serial + k * 13, 0, 12, seed_value))))
 		points.append(Vector3(at.x + q.x, ry, at.y + q.y))
 		normals.append(Vector3(q.normalized().x * .55 - tilt.x * .5, .85, q.normalized().y * .55 - tilt.y * .5).normalized())
 		colours.append(shade)

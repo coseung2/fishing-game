@@ -142,10 +142,12 @@ static func shape_jeju(from:float,to:float,line:Callable,ground:Callable,open:Ca
 			var cg0:float=ground.call(cx,cz0)
 			var cg1:float=ground.call(nx,cz1)
 			var cb:=pts.size()
+			# The core stops below the top course so it fills the joints without
+			# showing as a dark band over the crest.
 			pts.append(Vector3(cx,cg0+.02,cz0))
-			pts.append(Vector3(cx,cg0+.93,cz0))
+			pts.append(Vector3(cx,cg0+.80,cz0))
 			pts.append(Vector3(nx,cg1+.02,cz1))
-			pts.append(Vector3(nx,cg1+.93,cz1))
+			pts.append(Vector3(nx,cg1+.80,cz1))
 			for q in 4:
 				norms.append(Vector3(0,0,1))
 				colors.append(Color(-1,1,1))
@@ -189,9 +191,14 @@ static func _jeju_shell(pts:PackedVector3Array,norms:PackedVector3Array,colors:P
 	var start:=pts.size()
 	var face_start:=idx.size()
 	var near:=Vector2(x,line.call(x)).length()<52.0
-	var n: int=(7 if width>.40 else 6) if near else (6 if width>.40 else 5)
+	# Each field stone gets its own side count, squareness and ring profile, so
+	# no two stones along a wall repeat the same rounded lump.
+	var pick:=_chance(serial,row,14,seed_value)
+	var n:int=(5+int(pick*4.0)) if near else (5+int(pick*2.0))
+	var square:=.38+.15*_chance(serial,row,15,seed_value)
 	var ys: Array=[.07,.30,.62,.92] if near else [.16,.5,.84]
-	var scales: Array=([.80,.97,1.,.84] if width>.40 else [.80,.96,1.,.84]) if near else [.84,1.,.82]
+	var scales: Array=[.80,.97,1.,.84] if near else [.84,1.,.82]
+	for k in scales.size(): scales[k]=float(scales[k])*(.88+.15*_chance(serial,row+k*3,16,seed_value))
 	var own:=_chance(serial,row,12,seed_value)
 	var shade:=Color(own,1,1)
 	var base_z:float=line.call(x)+dz
@@ -201,13 +208,13 @@ static func _jeju_shell(pts:PackedVector3Array,norms:PackedVector3Array,colors:P
 	var breaks:=[]
 	for q in 7:
 		var way:=Vector3(_chance(serial+q*13,row,31,seed_value)-.5,(_chance(serial+q*13,row,32,seed_value)-.5)*.8,_chance(serial+q*13,row,33,seed_value)-.5).normalized()
-		breaks.append(Plane(way,lerpf(.80,1.07,_chance(serial+q*13,row,34,seed_value))))
+		breaks.append(Plane(way,lerpf(.76,1.09,_chance(serial+q*13,row,34,seed_value))))
 	pts.append(Vector3(x,base_y,base_z))
 	for k in ys.size():
 		for j in n:
 			var angle:=TAU*j/n
-			var c:=signf(cos(angle))*pow(absf(cos(angle)),.44)
-			var sn:=signf(sin(angle))*pow(absf(sin(angle)),.44)
+			var c:=signf(cos(angle))*pow(absf(cos(angle)),square)
+			var sn:=signf(sin(angle))*pow(absf(sin(angle)),square)
 			var radius:float=scales[k]
 			var weather:=.94+.045*sin(angle*3.+own*TAU+k*.6)+.025*sin(angle*5.-own*8.+k*1.1)
 			var pit:=.0

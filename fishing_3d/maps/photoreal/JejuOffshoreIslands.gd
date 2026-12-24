@@ -61,24 +61,26 @@ static func land_rows(radius: float, height: float, seed_value: int) -> Array:
 			var a := TAU * i / ROUND
 			var way := Vector2(cos(a),sin(a))
 			var cliff_weight := smoothstep(.48,.76,s)*(1.0-smoothstep(.91,.965,s))*smoothstep(2.8,8.0,p.y)
-			# Six broad horizontal ledges, wandering a little with azimuth.
-			var phase := (p.y/height)*6.2 + .22*n.get_noise_2dv(way*3.1+Vector2(5,8)) + .07*n.get_noise_2dv(way*9.0+Vector2(1,2))
+			# Broad horizontal ledges, wandering a little with azimuth; each bed
+			# steps out or back as a whole, so the cliff reads in beds.
+			var phase := (p.y/height)*5.2 + .20*n.get_noise_2dv(way*3.1+Vector2(5,8)) + .06*n.get_noise_2dv(way*9.0+Vector2(1,2))
 			var frac := fposmod(phase,1.0)
-			var layer := floorf(phase) + smoothstep(.18,.46,frac)
-			var bench := (layer-phase) * (height/6.2) * .60
+			var layer := floorf(phase) + smoothstep(.14,.42,frac)
+			var bench := (layer-phase) * (height/5.2) * .86
 			# Fracture runs in horizontal beds, not vertical flutes.
-			var broken := n.get_noise_3d(way.x*5.2,way.y*5.2,p.y*.36)
-			var columns := n.get_noise_2dv(way*17.0)
-			var radial_limit: float = minf(_s(j)-_s(j-1),_s(j+1)-_s(j))*radius*.45
+			var layer_id := floorf(phase)
+			var broken := n.get_noise_3d(way.x*4.2,way.y*4.2,layer_id*2.3+p.y*.08)
+			var columns := n.get_noise_2dv(way*9.0+Vector2(layer_id*7.1,layer_id*3.3))
+			var radial_limit: float = minf(_s(j)-_s(j-1),_s(j+1)-_s(j))*radius*.50
 			# Shelves poke out at the top of each ledge; risers sit back.
-			var shelf := smoothstep(.08,.24,frac)*(1.0-smoothstep(.28,.60,frac))
-			var dx := (shelf+columns*.08+broken*.06)*radial_limit*cliff_weight
-			var elev := clampf((bench + broken*1.5 + columns*.30)*cliff_weight,-3.0,3.0)
+			var shelf := smoothstep(.05,.19,frac)*(1.0-smoothstep(.32,.62,frac))
+			var bed_step := n.get_noise_2dv(Vector2(layer_id*11.3+seed_value,layer_id*4.9))
+			var dx := (shelf*1.0+bed_step*.22+columns*.05+broken*.06)*radial_limit*cliff_weight
+			var elev := clampf((bench + broken*1.9 + columns*.34)*cliff_weight,-3.4,3.4)
 			# Each bed is staggered sideways from the one below, so the old
 			# vertical buttress flutes break into separate blocks.
-			var layer_id := floorf(phase)
-			var stagger := n.get_noise_2dv(way*11.0+Vector2(layer_id*13.7,layer_id*5.3))
-			var tangent := Vector2(-way.y,way.x) * stagger * 1.7 * cliff_weight
+			var stagger := n.get_noise_2dv(way*8.0+Vector2(layer_id*13.7,layer_id*5.3))
+			var tangent := Vector2(-way.y,way.x) * stagger * 1.8 * cliff_weight
 			after.append(p + Vector3(way.x*dx*1.25+tangent.x,elev,way.y*dx*.85+tangent.y))
 		rows[j] = after
 	return rows
@@ -151,7 +153,7 @@ static func support(rows:Array,xz:Vector2)->Variant:
 	var a := fposmod(atan2(xz.y/.85,xz.x/1.25),TAU)
 	var i0:=floori(a/TAU*ROUND)%ROUND
 	for j in RINGS:
-		for di in [-1,0,1]:
+		for di in [-3,-2,-1,0,1,2,3]:
 			var i:=posmod(i0+di,ROUND)
 			var k:=(i+1)%ROUND
 			var p:Variant
@@ -283,6 +285,12 @@ static func add(world:Node3D, at:Vector3, radius:float, height:float, seed_value
 	var batches:Dictionary={}
 	var budget:=0
 	var poses:=tree_poses(rows,seed_value)
+	# Seat each chosen crown point on the deformed mesh under the same xz, so
+	# displaced ledges cannot leave a root hovering over the surface.
+	for entry:Array in poses:
+		var root:Vector3=entry[0]
+		var seated:Variant=support(rows,Vector2(root.x,root.z))
+		if seated!=null: entry[0]=seated
 	var actual: Array=[]
 	for entry:Array in poses:
 		var id:String=entry[1]
