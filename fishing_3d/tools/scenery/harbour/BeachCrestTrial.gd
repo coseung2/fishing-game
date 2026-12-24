@@ -114,13 +114,23 @@ func run()->void:
 	var fresh:=meshes('SolbaramBeachCrest_');var report:Dictionary=w.get_meta('solbaram_beach_crests',{})
 	print('BEACH_GROUPS ',report)
 	check(fresh.size()>=4 and report.count==fresh.size(),'missing irregular groups')
-	for n in fresh:verify(n)
+	var cell_counts:Dictionary={}
+	for n in fresh:
+		verify(n)
+		var gi:int=n.get_meta('crest_group')
+		var lo:=lerpf(-100.,-14.,float(gi)/3.)
+		var hi:=lerpf(-100.,-14.,float(gi+1)/3.)
+		check(gi>=0 and gi<3 and n.position.x>=lo and n.position.x<=hi,'world alongshore cell')
+		check(not n.has_meta('crest_pixel'),'no camera-dependent placement metadata')
+		cell_counts[gi]=cell_counts.get(gi,0)+1
+	check(cell_counts.size()>=2,'world shoreline coverage across cells')
+	print('BEACH_WORLD cells=',cell_counts)
 	raster(w._land,-1)
 	for n in meshes('SolbaramBeachBoulder_'):raster(n,-2)
 	for n in fresh:raster(n,int(n.get_meta('crest_group')))
 	var seen:Dictionary={}
 	for h:Array in closest.values():
 		if int(h[1])>=0 and h[2].y>w.swell*1.35:seen[h[1]]=seen.get(h[1],0)+1
-	check(seen.size()>=2,'fewer than two actual terrain-unoccluded crests in ROI')
+	# ROI is diagnostic only, not a placement or acceptance criterion.
 	print('BEACH_RAYS visible_group_pixels_2px=',seen,' crest_nodes=',fresh.size(),' checks=',checks,' fail=',fail,' (CPU geometry only; RTX pending)')
 	w.queue_free();await process_frame;quit(1 if fail else 0)
