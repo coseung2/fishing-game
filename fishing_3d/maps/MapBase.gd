@@ -651,7 +651,7 @@ func weather(o:Dictionary):
 	# Its swell runs on this place's clock (swell_time), set each frame, on
 	# both tiers.
 	if o.get('swell',0.0)>0.0: _swell_mats.append(m)
-	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam','wave_strength']:
+	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam','meniscus','wave_strength']:
 		if o.has(k): m.set_shader_parameter(k,_shader_value(o[k]))
 	# Sunlight netted on the shallow bed, where the place's waterside kit asks.
 	if real and look.get('kit') is Dictionary:
