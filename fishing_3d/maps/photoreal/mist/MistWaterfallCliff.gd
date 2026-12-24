@@ -128,11 +128,24 @@ static func build(world,face: MeshInstance3D,center_x: float,fall_z: float,foot:
 	_front_grid(mesh,grid)
 	return {"grid":grid,"mesh":node,"plates":count}
 
+# Cut the crest into irregular actual tongues instead of one broad
+# transparent sheet at the lip. The inward cuts taper to the exact old
+# vertices below row 5; the trajectory, stone clearance and feet remain.
+static func _crest_point(points:Array,i:int,j:int,side:float,stream_id:int)->Array:
+	var a:Array=points[i][j];var b:Array=points[i+1][j]
+	var t:=clampf(float(j)/5.,0.,1.)
+	var fade:=1.-smoothstep(.2,1.,t)
+	var left:=fade*(.14+.11*sin(i*2.71+stream_id*8.1+j*.73))
+	var right:=1.-fade*(.14+.11*sin(i*3.17+stream_id*5.3-j*.83))
+	var u:=lerpf(left,right,side)
+	if j>=5:return a if side==0. else b
+	return [a[0].lerp(b[0],u),a[1].lerp(b[1],u)]
+
 ## Retain the existing cascade material/spray pipeline. Real channels have
 ## separate geometrical widths; UV width is adjusted to preserve the existing
 ## shader's .9m fade without changing the shared shader.
 ## Returns where each stream comes down.
-static func water(world,grid: Dictionary,x: float,fall_z: float,ledge: float) -> PackedVector3Array:
+static func water(world,grid: Dictionary,x: float,fall_z: float,ledge: float,split_crest:=true) -> PackedVector3Array:
 	var feet:=PackedVector3Array()
 	for stream_id in STREAMS.size():
 		var desc:Array=STREAMS[stream_id]
@@ -194,9 +207,13 @@ static func water(world,grid: Dictionary,x: float,fall_z: float,ledge: float) ->
 			if layer==0: feet.append(points[COLS/2][ROWS][0])
 			for i in COLS:
 				for j in ROWS:
-					for c:Array in [points[i][j],points[i+1][j],points[i+1][j+1],points[i][j],points[i+1][j+1],points[i][j+1]]:
-						st.set_uv(c[1])
-						st.add_vertex(c[0])
+					var a:Array=_crest_point(points,i,j,0.,stream_id) if split_crest else points[i][j]
+					var b:Array=_crest_point(points,i,j,1.,stream_id) if split_crest else points[i+1][j]
+					var c:Array=_crest_point(points,i,j+1,0.,stream_id) if split_crest else points[i][j+1]
+					var d:Array=_crest_point(points,i,j+1,1.,stream_id) if split_crest else points[i+1][j+1]
+					for v:Array in [a,b,d,a,d,c]:
+						st.set_uv(v[1])
+						st.add_vertex(v[0])
 			st.index()
 			st.generate_normals()
 			st.generate_tangents()
