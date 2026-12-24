@@ -260,14 +260,15 @@ void fragment(){
 	float clus=.55*smoothstep(.10,.55,fbm(wp*vec3(.075,.05,.075)+77.));
 	float lf1=fbm(wp*7.2+5.)*.62+fbm(wp*23.+3.)*.28+fbm(wp*70.+9.)*.10+.16*(COLOR.r-.30);
 	float lichen_g=smoothstep(.56,.68,lf1)*clus*above_ed*mix(.28,1.,topp);
-	col=mix(col,vec3(.225,.225,.195)*(.78+.28*grain),lichen_g*.84);
-	float lf2=fbm(wp*11.+21.)*.60+fbm(wp*23.+11.)*.28+fbm(wp*70.+15.)*.12+.14*(COLOR.r-.30)+.10*edge;
-	float lichen_o=smoothstep(.68,.78,lf2)*above_ed*mix(.32,1.,max(edge*.85,topp));
-	col=mix(col,vec3(.21,.12,.038)*(.80+.30*grain),lichen_o*.78);
-	float conc=(1.-topp)*.45+hole*.35+hcut*.25+edge*.15;
-	float lf3=fbm(wp*5.5+31.)*.58+fbm(wp*23.+19.)*.26+fbm(wp*70.+5.)*.16+.22*conc+.15*(COLOR.r-.30);
-	float oxide=smoothstep(.58,.70,lf3)*above_ed;
-	col=mix(col,vec3(.115,.052,.022)*(.80+.40*grain),oxide*.68);
+	// All of it thins into the rock with distance, or it would crawl.
+	float close_by=1.-smoothstep(14.,45.,length(VERTEX));
+	col=mix(col,vec3(.128,.128,.116)*(.72+.40*grain),lichen_g*.50*mix(.35,1.,close_by));
+	float lf2=fbm(wp*11.+21.)*.60+fbm(wp*23.+11.)*.28+fbm(wp*70.+15.)*.12+.10*edge;
+	float lichen_o=smoothstep(.70,.80,lf2)*above_ed*topp*close_by;
+	col=mix(col,vec3(.105,.083,.042)*(.80+.30*grain),lichen_o*.40);
+	// Iron in the dry rock: a faint warmth lying in drifts metres across.
+	float warm=smoothstep(.38,.68,fbm(wp*vec3(.42,.30,.42)+31.))*(.55+.45*smoothstep(.35,.65,fbm(wp*4.3+19.)));
+	col*=mix(vec3(1.),vec3(1.24,1.03,.83),warm*above_ed*.75);
 	// Under water the rock sinks into a dark green-brown weed tone.
 	float under=(1.-smoothstep(-.45,-.05,wp.y+ragg*.25))*wet;
 	// Wet black waterline band (stone dark, not a mirror).
