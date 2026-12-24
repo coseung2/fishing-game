@@ -103,6 +103,7 @@
   },
   "air": {
     "base_period": "dusk",
+    "moon": [-15, 27],
     "night": 1.6,
     "agx": true,
     "vfog": 0.0,
