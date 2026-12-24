@@ -114,7 +114,7 @@ void fragment() {
 		albedo = mix(albedo, albedo * vec3(1.18, 1.0, 0.78), smoothstep(0.45, 0.75, fbm(wp * 1.1 + vec3(31.0))));
 		// (By a still river a low stone dries too, and is paler than its wet bed.)
 		float low = 1.0 - clamp(wet_height / 0.30, 0.15, 1.0);
-		albedo *= mix(1.0, 1.35 + 0.75 * low, smoothstep(0.35 - 0.5 * low, 0.9, n.y) * smoothstep(0.05, 0.5 - 0.48 * low, wp.y - water_y));
+		albedo *= mix(1.0, 1.35 + 1.9 * low, smoothstep(0.35 - 0.5 * low, 0.9, n.y) * smoothstep(0.05, 0.5 - 0.48 * low, wp.y - water_y));
 		float line = abs(vn(wp * vec3(0.9, 1.6, 0.9) + 0.35 * fbm(wp * 3.0)) - 0.5);
 		// Deep in places and closed in others, with a worn shoulder to it.
 		float gape = smoothstep(0.40, 0.66, vn(wp * 1.7 + vec3(53.0)));
