@@ -8,6 +8,7 @@ const Timber := preload('res://maps/photoreal/Timber.gd')
 const Mesher := preload('res://assets/AquariumMeshes.gd')
 const RockKit := preload('res://maps/RockKit.gd')
 const CastWear:=preload('res://maps/photoreal/harbour/HarbourConcreteWear.gd')
+const Facade:=preload('res://maps/photoreal/harbour/HarbourFacade.gd')
 
 
 ## Cast concrete that stands in the sea: weathered grey above, dark with weed at
@@ -373,7 +374,7 @@ static func house(tools: Dictionary, at: Transform3D, size: Vector2, floors: int
 	var tall := storey * floors + .25
 	var put := func(tool: String, p: Vector3, s: Vector3, bevel := .02) -> void: Timber.piece(tools[tool], at * Transform3D(Basis(), p), s, bevel)
 	# The box stands .16 back of the wall's face, seen only through the openings.
-	put.call('wall', Vector3(0, tall * .5 - .5, 0), Vector3(size.x - .32, tall + 1.0, size.y - .32))
+	put.call('wall', Vector3(0, tall * .5 - .5, 0), Vector3(size.x - .48, tall + 1.0, size.y - .48))
 	for side in 4:
 		var long := size.x if side % 2 == 0 else size.y
 		var deep := (size.y if side % 2 == 0 else size.x) * .5
@@ -393,26 +394,27 @@ static func house(tools: Dictionary, at: Transform3D, size: Vector2, floors: int
 					sill = .05
 				elif side % 2 == 1 and rng.randf() < .45: wide = 0.0
 				# The wall round the opening: under, over, and the piers.
-				var z := deep - .08
+				var z := deep - .12
 				if wide <= 0.0:
-					Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x, low + storey * .5, z)), Vector3(bay, storey, .16), .004)
+					Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x, low + storey * .5, z)), Vector3(bay, storey, .24), .004)
 					continue
 				var below := .5 if f == 0 else 0.0
-				Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x, low + (sill - below) * .5, z)), Vector3(bay, sill + below, .16), .004)
-				Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x, low + (head + storey) * .5, z)), Vector3(bay, storey - head, .16), .004)
-				for s: float in [-1.0, 1.0]: Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x + s * (wide + bay) * .25, low + (sill + head) * .5, z)), Vector3((bay - wide) * .5, head - sill, .16), .004)
+				Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x, low + (sill - below) * .5, z)), Vector3(bay, sill + below, .24), .004)
+				Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x, low + (head + storey) * .5, z)), Vector3(bay, storey - head, .24), .004)
+				for s: float in [-1.0, 1.0]: Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x + s * (wide + bay) * .25, low + (sill + head) * .5, z)), Vector3((bay - wide) * .5, head - sill, .24), .004)
 				var mid := low + (sill + head) * .5
 				if b == door:
-					Timber.piece(tools.steel, turn * Transform3D(Basis(), Vector3(x, mid, deep - .12)), Vector3(wide, head - sill, .05), .008)
+					Timber.piece(tools.steel, turn * Transform3D(Basis(), Vector3(x, mid, deep - .185)), Vector3(wide, head - sill, .05), .008)
 					Timber.piece(tools.trim, turn * Transform3D(Basis(), Vector3(x, head + .12, deep + .28)), Vector3(wide + .7, .10, .72), .02)
 					continue
-				Timber.piece(tools.glass, turn * Transform3D(Basis(), Vector3(x, mid, deep - .125)), Vector3(wide, head - sill, .02), .002)
+				Timber.piece(tools.glass, turn * Transform3D(Basis(), Vector3(x, mid, deep - .205)), Vector3(wide, head - sill, .02), .002)
 				for s: float in [-1.0, 0.0, 1.0]: Timber.piece(tools.trim, turn * Transform3D(Basis(), Vector3(x + s * (wide * .5 - .02), mid, deep - .10)), Vector3(.05, head - sill, .06), .006)
 				for y: float in [sill + .02, head - .02]: Timber.piece(tools.trim, turn * Transform3D(Basis(), Vector3(x, low + y, deep - .10)), Vector3(wide, .05, .06), .006)
 				Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x, low + sill - .03, deep + .02)), Vector3(wide + .16, .06, .14), .01)
-				if rng.randf() < .16: # An air conditioner's outside half on its bracket.
-					Timber.piece(tools.trim, turn * Transform3D(Basis(), Vector3(x + wide * .5 + .3, low + .52, deep + .20)), Vector3(.78, .56, .30), .02)
+				var has_ac:=rng.randf()<.16
+				Facade.window(tools,turn,x,low,sill,head,wide,bay,deep,seed_value,side,f,b,has_ac)
 			if f > 0: Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(0, low + .02, deep + .03)), Vector3(long + .06, .16, .10), .015)
+		if side%2==0:Facade.rain_pipe(tools,turn,long,deep,tall,seed_value,side)
 	if gable:
 		var rise := size.y * rng.randf_range(.20, .27)
 		var slope := atan2(rise, size.y * .5)
@@ -466,6 +468,103 @@ static func _hull(long: float, beam: float, top: Callable, from: float, to: floa
 	return rows
 
 
+# Close the actual original hull sections at bow and transom and
+# seal the below-deck cavity with a shaped working deck. No shared water
+# mask, no collision, and no move/scale of the original side skins.
+static func _hull_tri(tool:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,normal:Vector3)->void:
+	var n:Vector3=(c-a).cross(b-a)
+	if n.length_squared()<1e-12:return
+	if n.dot(normal)<0.:
+		var t:=b;b=c;c=t;n=-n
+	n=n.normalized()
+	for p:Vector3 in [a,b,c]:Mesher._vert(tool,p,n,Vector2(p.x*.45,p.y*.45+p.z*.45))
+static func _hull_caps(rows:Array)->ArrayMesh:
+	var tool:=Mesher.surface()
+	for j:int in [0,rows.size()-1]:
+		var row:Array=rows[j]
+		var center:Vector3=(row[0]+row[-1])*.5
+		for i in row.size()-1:
+			_hull_tri(tool,center,row[i],row[i+1],Vector3.FORWARD if j==0 else Vector3.BACK)
+	return Mesher.finish(tool)
+static func _deck_point(row:Array,level:float)->Vector3:
+	for i in range(int(row.size()/2)-1,-1,-1):
+		var a:Vector3=row[i+1];var b:Vector3=row[i]
+		if a.y<=level and b.y>=level:return a.lerp(b,(level-a.y)/maxf(.00001,b.y-a.y))
+	return row[0]
+static func _sealed_deck(rows:Array)->ArrayMesh:
+	var tool:=Mesher.surface()
+	var prev:=Vector3.ZERO;var previous_right:=Vector3.ZERO
+	for j in rows.size():
+		var l:=_deck_point(rows[j],.425);var r:=Vector3(-l.x,l.y,l.z)
+		if j>0:
+			_hull_tri(tool,prev,l,r,Vector3.UP)
+			_hull_tri(tool,prev,r,previous_right,Vector3.UP)
+		prev=l;previous_right=r
+	return Mesher.finish(tool)
+
+static func _boat_wear(world,long:float,trim:String,seed_value:int)->Material:
+	var m:=ShaderMaterial.new()
+	m.shader=preload('res://maps/photoreal/harbour/HarbourBoatWear.gdshader')
+	m.set_shader_parameter('pigment',Color('f1efe8'))
+	m.set_shader_parameter('bottom_paint',Color('b23a2e' if trim!='b23a2e' else '2f5f9e'))
+	m.set_shader_parameter('boat_length',long)
+	m.set_shader_parameter('boat_seed',float(seed_value))
+	var albedo=load('res://assets/materials/boat_gelcoat_diff.webp')
+	var relief=load('res://assets/materials/boat_gelcoat_nor.webp')
+	if albedo!=null and relief!=null:
+		m.set_shader_parameter('gelcoat',albedo);m.set_shader_parameter('surface_normal',relief);m.set_shader_parameter('scan_mix',.68)
+	return m
+static func _boat_lights(world,root:Node3D,front:float,steel:Material)->void:
+	var shade_profile:=[Vector2(0,-.26),Vector2(.105,-.26),Vector2(.145,-.23),Vector2(.12,-.18),Vector2(.085,-.09),Vector2(.033,-.045),Vector2(.033,0),Vector2(0,0)]
+	var lens_profile:=[Vector2(0,-.285),Vector2(.078,-.285),Vector2(.101,-.27),Vector2(.101,-.247),Vector2(.075,-.225),Vector2(0,-.225)]
+	var lens:=StandardMaterial3D.new()
+	lens.albedo_color=Color('e0d8bc');lens.roughness=.28;lens.metallic=.03
+	var rods:=Mesher.surface()
+	for x:float in [-.7,0.,.7]:
+		var pos:=Vector3(x,2.5,front)
+		world.draw_mesh(root,world.lathe(shade_profile,20,null),pos,steel).name='FishingLampShade_%d'%roundi(x*10.+7.)
+		world.draw_mesh(root,world.lathe(lens_profile,20,null),pos,lens).name='FishingLampLens_%d'%roundi(x*10.+7.)
+		for z:float in [-.06,.06]:
+			Facade.rod(rods,Transform3D.IDENTITY,pos+Vector3(-.10,-.26,z),pos+Vector3(.10,-.26,z),.007,6)
+	Timber.put(root,rods,steel).name='FishingLampCages'
+static func _boat_fenders(world,root:Node3D,rows:Array,long:float)->void:
+	var tyre:=_tyre()
+	var rubber:Material=world.paint('26262a',.93,.0)
+	var ropes:=Mesher.surface()
+	for s:float in [-1.,1.]:
+		for z:float in [-.08,.27]:
+			var j:=clampi(roundi((z+.5)*40.),0,40)
+			var row:Array=rows[j]
+			var contact:=_deck_point(row,.425)
+			var at:=Vector3(s*(absf(contact.x)+.084),contact.y+.02,contact.z)
+			var n:MeshInstance3D=world.draw_mesh(root,tyre,at,rubber)
+			n.rotation.y=PI*.5;n.name='FishingTyreFender_%d_%d'%[1 if s>0. else 0,roundi((z+.12)*100.)]
+			var top:Vector3=row[0] if s<0. else row[-1]
+			for dz:float in [-.11,.11]:
+				Timber.pole(ropes,PackedVector3Array([top+Vector3(0,0,dz*.4),at+Vector3(0,.276,dz)]),.012,.012,7,6,.0)
+	Timber.put(root,ropes,world.paint('8d8258',.95)).name='FishingTyreRopes'
+static func _boat_gear(world,root:Node3D,long:float,beam:float,steel:Material)->void:
+	var tool:=Mesher.surface();var rope_tool:=Mesher.surface()
+	var p:=Vector3(.20*beam,.49,.03*long)
+	Facade.box(tool,Transform3D.IDENTITY,p+Vector3(0,.04,0),Vector3(.48,.08,.36))
+	for x:float in [-.16,.16]:Facade.box(tool,Transform3D.IDENTITY,p+Vector3(x,.24,0),Vector3(.075,.38,.21))
+	Facade.rod(tool,Transform3D.IDENTITY,p+Vector3(-.23,.39,0),p+Vector3(.23,.39,0),.035,10)
+	Timber.put(root,tool,steel).name='FishingLineHaulerFrame'
+	var drum:MeshInstance3D=world.draw_mesh(root,world.lathe([Vector2(0,-.17),Vector2(.13,-.17),Vector2(.13,-.13),Vector2(.09,-.115),Vector2(.09,.115),Vector2(.13,.13),Vector2(.13,.17),Vector2(0,.17)],24,null),p+Vector3(0,.39,0),steel)
+	drum.rotation.z=PI*.5;drum.name='FishingLineHaulerDrum'
+	var path:=PackedVector3Array()
+	var at:=Vector3(-.21*beam,.502,.08*long)
+	for k in 61:
+		var t:=k/60.;var a:=t*TAU*3.;var r:=lerpf(.08,.22,t)
+		path.append(at+Vector3(cos(a)*r,0,sin(a)*r))
+	Timber.pole(rope_tool,path,.012,.012,9,6,.0)
+	Timber.put(root,rope_tool,world.paint('8d8258',.95)).name='FishingRopeCoil'
+static func _crate(tool:SurfaceTool,pose:Transform3D)->void:
+	Facade.box(tool,pose,Vector3(0,-.103,0),Vector3(.58,.024,.40))
+	for s:float in [-1.,1.]:
+		Facade.box(tool,pose,Vector3(s*.279,0,0),Vector3(.022,.23,.40))
+		Facade.box(tool,pose,Vector3(0,0,s*.189),Vector3(.536,.23,.022))
+
 ## A 9 m fishing boat: white moulded hull with its painted strake, a low
 ## wheelhouse aft, line hauler, lamps on the frame, crates, nets and flags.
 static func boat(world, trim: String, seed_value: int) -> Node3D:
@@ -481,19 +580,26 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 	var long := rng.randf_range(8.6, 10.2)
 	var beam := long * .30
 	var sheer := func(t: float) -> float: return .72 + .62 * pow(1.0 - t, 2.4) + .06 * t
+	white=_boat_wear(world,long,trim,seed_value)
+	var outer_rows:=_hull(long,beam,sheer,.06,99.0)
 	var skin := MeshInstance3D.new()
-	skin.mesh = Timber.skin(_hull(long, beam, sheer, .06, 99.0), false, true)
+	skin.mesh = Timber.skin(outer_rows, false, true)
 	skin.material_override = white
+	skin.name='HullOuter'
 	root.add_child(skin)
+	world.draw_mesh(root,_hull_caps(outer_rows),Vector3.ZERO,white).name='HullBowTransom'
+	world.draw_mesh(root,_sealed_deck(outer_rows),Vector3.ZERO,deck).name='HullSealedDeck'
 	# The bulwarks from inside, a plank's thickness in.
 	var inner := MeshInstance3D.new()
 	inner.mesh = Timber.skin(_hull(long * .994, beam * .97, sheer, .06, 99.0))
 	inner.material_override = white
+	inner.name="HullInner"
 	root.add_child(inner)
 	# Below the waterline, and the strake along the sheer.
 	var low := MeshInstance3D.new()
 	low.mesh = Timber.skin(_hull(long * 1.002, beam * 1.006, sheer, -.10, .12), false, true)
 	low.material_override = world.paint('b23a2e', .7) if trim != 'b23a2e' else world.paint('2f5f9e', .7)
+	low.name="HullAntifoul"
 	root.add_child(low)
 	var strake := Mesher.surface()
 	var rail := Mesher.surface()
@@ -539,16 +645,39 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 	Timber.pole(rail, PackedVector3Array([Vector3(-beam * .38, 2.5, front), Vector3(beam * .38, 2.5, front)]), .03, .03, 7, 8, .0)
 	Timber.pole(rail, PackedVector3Array([Vector3(0, 2.5, front), Vector3(0, 2.32, house_z - .9)]), .024, .024, 8, 8, .0)
 	Timber.put(root, rail, steel)
-	for x: float in [-.7, 0.0, .7]:
-		var bulb: ArrayMesh = world.lathe([Vector2(0, -.16), Vector2(.075, -.12), Vector2(.09, -.02), Vector2(.05, .06), Vector2(.03, .12), Vector2(0, .12)], 12, null)
-		world.draw_mesh(root, bulb, Vector3(x, 2.36, front), world.glow('fff3d6', .35))
+	_boat_lights(world,root,front,steel)
+	_boat_fenders(world,root,outer_rows,long)
+	_boat_gear(world,root,long,beam,steel)
 	# What the crew left on deck.
 	var crates: Array = [Color('2f6f9e'), Color('c9b23a'), Color('b9bcb8')]
+	var placed:Array[Vector2]=[]
+	var crate_poses:Array[Transform3D]=[]
 	for k in rng.randi_range(3, 5):
 		var box := Mesher.surface()
 		var spot := Vector3(rng.randf_range(-.28, .28) * beam, .60 + .24 * (k % 2), rng.randf_range(-.13, .04) * long)
-		Timber.piece(box, Transform3D(Basis(Vector3.UP, rng.randf_range(-.2, .2)), spot), Vector3(.58, .23, .40), .02)
-		Timber.put(root, box, world.paint(crates[k % 3].to_html(false), .7), Transform3D.IDENTITY, 90.0)
+		var rotation:=rng.randf_range(-.2,.2)
+		var chosen:=false
+		# Retain every original random draw; place on actual deck, avoid
+		# overlapping the hauler or coil. If space fills, stack directly
+		# on the matching crate rim rather than float in midair.
+		for trial in 23:
+			var offset:=Vector2.ZERO if trial==0 else Vector2.from_angle(trial*2.39996)*.13*sqrt(float(trial))
+			var p:=Vector2(clampf(spot.x+offset.x,-beam*.37+.34,beam*.37-.34),clampf(spot.z+offset.y,-long*.13+.24,long*.45-.24))
+			if p.distance_to(Vector2(.20*beam,.03*long))<.54 or p.distance_to(Vector2(-.21*beam,.08*long))<.44:continue
+			var clear:=true
+			for q:Vector2 in placed:
+				if absf(p.x-q.x)<.66 and absf(p.y-q.y)<.49:clear=false;break
+			if not clear:continue
+			placed.append(p);spot=Vector3(p.x,.605,p.y);chosen=true;break
+		var pose:=Transform3D(Basis(Vector3.UP,rotation),spot)
+		if not chosen:
+			if crate_poses.is_empty():
+				spot=Vector3(0,.605,long*.20);pose=Transform3D(Basis(Vector3.UP,rotation),spot);placed.append(Vector2(spot.x,spot.z))
+			else:
+				pose=crate_poses[-1];pose.origin.y+=.23
+		crate_poses.append(pose)
+		_crate(box,pose)
+		Timber.put(root,box,world.paint(crates[k%3].to_html(false),.7),Transform3D.IDENTITY,90.).name='FishingOpenCrate_%d'%k
 	var heap := MeshInstance3D.new()
 	heap.mesh = _heap(Vector3(1.25, .34, .9), seed_value + 5)
 	heap.position = Vector3(-beam * .08, .49, long * .40)
@@ -562,4 +691,3 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 			var bob: ArrayMesh = world.lathe([Vector2(0, -.24), Vector2(.13, -.18), Vector2(.17, 0), Vector2(.13, .18), Vector2(.04, .25), Vector2(.03, .32), Vector2(0, .32)], 14, null)
 			world.draw_mesh(root, bob, Vector3(s * beam * .57, .42, z * long), world.paint('c78a1b', .6) if rng.randf() < .6 else world.paint('2d2f31', .5, .4))
 	return root
-

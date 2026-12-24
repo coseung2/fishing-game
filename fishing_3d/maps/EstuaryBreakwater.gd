@@ -540,7 +540,7 @@ func _hall()->void:
 	_sign('솔바람항 수산물 위판장',Vector3(17.4,y+6.25,z-3.772),.62,Color('06122e'))
 	_house_put(tools,Harbour.wall(Color('86898a')),surface('corrugated_iron_02',.6,Color('7fa9d8')))
 
-func _sign(text:String,at:Vector3,high:float,ink:Color)->void:
+func _sign(text:String,at:Vector3,high:float,ink:Color,yaw:=PI)->void:
 	var l:=Label3D.new()
 	l.text=text
 	l.font=preload('res://Gowun.ttf')
@@ -550,17 +550,29 @@ func _sign(text:String,at:Vector3,high:float,ink:Color)->void:
 	l.outline_size=0
 	l.shaded=true
 	l.double_sided=false
-	l.rotation.y=PI
+	l.rotation.y=yaw
 	l.position=at
 	add_child(l)
 
 func _house_tools()->Dictionary:
 	var out:={}
-	for id in ['wall','trim','glass','roof','steel']: out[id]=Mesher.surface()
+	for id in ['wall','trim','glass','roof','steel','seal','shutter','pipe']: out[id]=Mesher.surface()
 	return out
 func _house_put(tools:Dictionary,wall:Material,roof:Material)->void:
-	var by:={'wall':wall,'trim':paint('f2efe8',.5),'glass':paint('2a3439',.2,.2),'roof':roof,'steel':paint('6d7378',.5,.6)}
-	for id:String in tools: Timber.put(self,tools[id],by[id],Transform3D.IDENTITY,260.0)
+	var by:={'wall':wall,'trim':paint('f2efe8',.5),'glass':paint('2a3439',.2,.2),'roof':roof,'steel':paint('6d7378',.5,.6),'seal':paint('252a2a',.88),'shutter':Timber.finish('green_metal_rust',.55,Color('8a9991'),.79),'pipe':paint('a9a89f',.76,.08)}
+	for id:String in tools:
+		var arrays:Array=tools[id].commit_to_arrays()
+		if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX]==null or arrays[Mesh.ARRAY_VERTEX].is_empty():continue
+		Timber.put(self,tools[id],by[id],Transform3D.IDENTITY,260.0).name='HarbourFacade_'+id+'_'+str(get_child_count())
+
+func _village_board(tools:Dictionary,at:Transform3D,size:Vector2,serial:int,turn:float)->void:
+	var names:=["어구 수리","얼음·미끼","선용품","수산물"]
+	var text:String=names[(serial/2)%names.size()]
+	var width:=minf(size.x*.48,2.65)
+	var z:=size.y*.5+.045
+	Timber.piece(tools.steel,at*Transform3D(Basis(),Vector3(0,2.48,z)),Vector3(width+.12,.33,.09),.008)
+	Timber.piece(tools.trim,at*Transform3D(Basis(),Vector3(0,2.48,z+.05)),Vector3(width,.27,.018),.004)
+	_sign(text,at*Vector3(0,2.48,z+.064),.18,Color('183044'),turn)
 
 ## The village: three rows up the slope, most of them flat-roofed and two or
 ## three storeys, some old houses under coloured metal roofs.
@@ -583,7 +595,12 @@ func _village_scan()->void:
 			var gable:=rng.randf()<.42
 			var storeys:=1 if gable else rng.randi_range(2,3)
 			var turn:=PI+rng.randfn(0.0,.03)
-			Harbour.house(sets[n%5],Transform3D(Basis(Vector3.UP,turn),at),Vector2(w,d),storeys,gable,200+n)
+			var house_xf:=Transform3D(Basis(Vector3.UP,turn),at)
+			Harbour.house(sets[n%5],house_xf,Vector2(w,d),storeys,gable,200+n)
+			# Only ground-floor street-facing buildings, no invented
+			# real business names or logos. Board above the window heads.
+			if row==0 and n%2==0:
+				_village_board(sets[n%5],house_xf,Vector2(w,d),n,turn)
 			solid(at+Vector3(0,storeys*1.5,0),Vector3(w,storeys*3.0+1.0,d))
 			x+=w+rng.randf_range(1.2,3.4)
 			n+=1
