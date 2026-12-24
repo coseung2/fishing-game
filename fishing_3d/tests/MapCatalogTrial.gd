@@ -225,7 +225,9 @@ func visit(a, place: Dictionary) -> void:
 	else:
 		check(true, id + ' equal odds')
 
-	# Cast from the spawn and land a fish, then release it.
+	# Cast from the spawn and land a fish, then release it. The same fish every
+	# run: how hard one pulls is chance, and so is losing it.
+	seed(id.hash())
 	var f = a.f
 	a._stand(spawn)
 	if not f.bail_open: f.toggle_bail() # Only an open bail can throw.
@@ -260,9 +262,10 @@ func visit(a, place: Dictionary) -> void:
 				f.click(false, a.p, a.w)
 				easing = 30
 		a._physics_process(1.0 / 60.0)
+	var ended := '%s, species %d, %s' % [f.phase, species, f.state]
 	if f.phase == 'land': Land.finish(f, a.p, a.w)
 	a.landing._process(2.1)
-	check(a.screen == 'result', id + ' fish landed')
+	check(a.screen == 'result', id + ' fish landed (' + ended + ')')
 	check(not a.travel(MapCatalog.DEFAULT if id != MapCatalog.DEFAULT else 'mist_valley'), id + ' travel refused while deciding')
 	check(a.map_id == id, id + ' still here while deciding')
 	a.decide('release')
