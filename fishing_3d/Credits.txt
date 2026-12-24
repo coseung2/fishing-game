@@ -266,3 +266,5 @@ Sleeve cloth (assets/photoreal/hands/sleeve_*): Denim Fabric; glove wool: Poly W
 https://polyhaven.com/a/denim_fabric
 https://polyhaven.com/a/poly_wool_herringbone
 https://polyhaven.com/a/rough_wood
+
+Tropical leaf sprays (assets/photoreal/tropical): original work of this project, drawn leaf by leaf by tools/scenery/tropical/leaves.py. No photograph is used.

@@ -142,6 +142,12 @@ func build():
 	if scanned: _outer_ridges=CasimbuOuterRidges.add(self)
 	forest()
 	castanheira(Vector3(-46,0,-22))
+	if scanned:
+		var Leaves:=load('res://maps/photoreal/CasimbuLeaves.gd')
+		Leaves.gallery(self)
+		Leaves.palms(self)
+		Leaves.castanheira(self)
+		Leaves.thicket(self)
 	# Low forested hills of the Brazilian shield, beyond the river.
 	ridges(Vector3(0,0,0),240,-PI,PI,24,'47613c',.3,180,3.0)
 	ridges(Vector3(0,0,0),310,-PI,PI,38,'5c7457',.4,180,11.0)
