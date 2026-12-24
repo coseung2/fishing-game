@@ -16,6 +16,10 @@ const LEDGE:=.9
 const SHELF:=Vector3(17.6,.3,-.4)
 const TURTLE_ROCK:=Vector3(11.0,0,-16.0)
 const CAMP_Z:=6.0
+const CasimbuGround=preload('res://maps/photoreal/CasimbuGround.gd')
+const CasimbuProps=preload('res://maps/photoreal/CasimbuProps.gd')
+const CasimbuTrees=preload('res://maps/photoreal/CasimbuTrees.gd')
+const SightFeatures=preload('res://maps/photoreal/CasimbuSightFeatures.gd')
 ## Photoreal tier: 2K scans for the camp's and canoes' repeated flat wood
 ## colours (merged into look.paint in _ready; the look has no paint keys and
 ## the web tier keeps its flat colours).
@@ -102,6 +106,9 @@ func cast_blocked(target:Vector3)->bool:
 	for snag in _snags:
 		if Vector2(target.x-snag.x,target.z-snag.y).length()<snag.z: return true
 	return false
+## Geometry and observation inputs for the separately owned sight-casting rule.
+func fishing_features()->Dictionary:
+	return SightFeatures.describe(self)
 func ambience()->Dictionary:
 	return {'birds':-17.0,'wind':-27.0,'shore':-9.0,
 		'birds_stream':'res://maps/audio/jungle.ogg','shore_stream':'res://maps/audio/riffle.ogg'}
@@ -135,6 +142,7 @@ func build():
 	ridges(Vector3(0,0,0),310,-PI,PI,38,'5c7457',.4,180,11.0)
 	life()
 	waterside_kit()
+	if scanned: CasimbuGround.scatter(self,_soil)
 	Props.release()
 
 ## The ground alone, so the kit sheet (tools/scenery/place_kit_preview.gd)
@@ -144,6 +152,7 @@ func terrain():
 	noise.frequency=.05
 	ground(220,1.0,preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.22,.6,
 		[preload('res://assets/materials/bicolour_gravel_diff.webp'),preload('res://assets/materials/bicolour_gravel_nor.webp'),.5,1.9])
+	if scanned: CasimbuGround.lay(self)
 
 ## The nature kit on one stretch only (Dots' bar for this place): the low
 ## east bank just downstream of the angler's shelf, KIT_FROM to KIT_TO
@@ -268,7 +277,8 @@ func shelf():
 	canoe.position=Vector3(13.2,0,9.0)
 	canoe.rotation.y=.4
 	float_on_water(canoe,.5)
-	box(Vector3(15.0,.4,7.6),Vector3(.1,1.2,.1),PLANKS[5])
+	if scanned: CasimbuProps.shelf(self,canoe)
+	else: box(Vector3(15.0,.4,7.6),Vector3(.1,1.2,.1),PLANKS[5])
 
 ## White water between boulders below the falls, and riffles downstream.
 func rapids():
@@ -361,26 +371,28 @@ func beach_camp():
 	var canoe=boat('canoe','2f7a5a')
 	canoe.position=Vector3(cx(CAMP_Z-6)-hw(CAMP_Z-6)-1.8,height(cx(CAMP_Z-6)-hw(CAMP_Z-6)-1.8,CAMP_Z-6)+.12,CAMP_Z-6)
 	canoe.rotation=Vector3(.03,-.35,.06)
-	# Longtail: an engine on the stern with its long shaft out behind.
-	var motor=BoxMesh.new()
-	motor.size=Vector3(.32,.3,.42)
-	draw_mesh(canoe,motor,Vector3(0,.42,2.75),paint('c8382c',.5))
-	var shaft=CylinderMesh.new()
-	shaft.top_radius=.025
-	shaft.bottom_radius=.025
-	shaft.height=2.4
-	var sh=draw_mesh(canoe,shaft,Vector3(0,.3,3.9),paint('8a8f92',.4,.7))
-	sh.rotation.x=PI/2-.2
-	# Tarp on four poles, sloping to shed rain.
-	var poles=[Vector3(-2,0,-1.6),Vector3(2,0,-1.6),Vector3(-2,0,1.6),Vector3(2,0,1.6)]
-	for p in poles:
-		var tall=2.3 if p.x<0 else 1.8
-		box(Vector3(bx+p.x,ground_y+tall*.5,CAMP_Z+p.z),Vector3(.09,tall,.09),PLANKS[5],true)
-	var tarp=BoxMesh.new()
-	tarp.size=Vector3(4.6,.03,3.9)
-	var t=draw_mesh(self,tarp,Vector3(bx,ground_y+2.08,CAMP_Z),paint('2f6fb5',.6))
-	t.rotation.z=-.12
-	hammock(Vector3(bx-1.95,ground_y+1.45,CAMP_Z-1.5),Vector3(bx-1.95,ground_y+1.45,CAMP_Z+1.5),Color('e0a23a'),Color('c0392b'))
+	if scanned: CasimbuProps.camp(self,canoe,bx,ground_y,CAMP_Z)
+	else:
+		# Longtail: an engine on the stern with its long shaft out behind.
+		var motor=BoxMesh.new()
+		motor.size=Vector3(.32,.3,.42)
+		draw_mesh(canoe,motor,Vector3(0,.42,2.75),paint('c8382c',.5))
+		var shaft=CylinderMesh.new()
+		shaft.top_radius=.025
+		shaft.bottom_radius=.025
+		shaft.height=2.4
+		var sh=draw_mesh(canoe,shaft,Vector3(0,.3,3.9),paint('8a8f92',.4,.7))
+		sh.rotation.x=PI/2-.2
+		# Tarp on four poles, sloping to shed rain.
+		var poles=[Vector3(-2,0,-1.6),Vector3(2,0,-1.6),Vector3(-2,0,1.6),Vector3(2,0,1.6)]
+		for p in poles:
+			var tall=2.3 if p.x<0 else 1.8
+			box(Vector3(bx+p.x,ground_y+tall*.5,CAMP_Z+p.z),Vector3(.09,tall,.09),PLANKS[5],true)
+		var tarp=BoxMesh.new()
+		tarp.size=Vector3(4.6,.03,3.9)
+		var t=draw_mesh(self,tarp,Vector3(bx,ground_y+2.08,CAMP_Z),paint('2f6fb5',.6))
+		t.rotation.z=-.12
+		hammock(Vector3(bx-1.95,ground_y+1.45,CAMP_Z-1.5),Vector3(bx-1.95,ground_y+1.45,CAMP_Z+1.5),Color('e0a23a'),Color('c0392b'))
 	scenery('plastic_crate_01',Vector3(bx+1.2,ground_y,CAMP_Z+1.0),.6,.3)
 	scenery('wooden_bucket_01',Vector3(bx+1.6,ground_y,CAMP_Z-.9),.4)
 	# Fire: a ring of stones, driftwood, embers, a little light and smoke.
@@ -458,8 +470,10 @@ func forest():
 		if _build_randf()<.05: tall.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.4,1,1.4)*_build_randf_range(22,27)),Vector3(x,y-.4,z)))
 		if d<26 and Vector2(x-SHELF.x,z-SHELF.z).length()<34: solid(Vector3(x,y+2,z),Vector3(.4,5,.4))
 	# The high gallery canopy is broadleaf; babaçu have their own lower tier.
-	crowns(crowns_at,Vector3(.59,.75,.46) if scanned else Vector3(.6,.78,.5),[1,3] if scanned else [0,1,3],'5a4535')
-	crowns(tall,Vector3(.65,.78,.49) if scanned else Vector3(.66,.8,.54),[1,3] if scanned else [0,3],'6a5644')
+	if scanned: CasimbuTrees.gallery(self,crowns_at,tall)
+	else:
+		crowns(crowns_at,Vector3(.59,.75,.46) if scanned else Vector3(.6,.78,.5),[1,3] if scanned else [0,1,3],'5a4535')
+		crowns(tall,Vector3(.65,.78,.49) if scanned else Vector3(.66,.8,.54),[1,3] if scanned else [0,3],'6a5644')
 	palms()
 	if scanned:
 		# Photoreal tier: WeedsJS bands by shore distance from the river:
@@ -589,10 +603,10 @@ func palms():
 			var b=Basis(Vector3.UP,spin+f*TAU/n+_build_randf_range(-.15,.15))*Basis(Vector3.RIGHT,deg_to_rad(_build_randf_range(40,110)))
 			fronds.append(Transform3D(b.scaled(Vector3.ONE*size),crown))
 		placed+=1
-	batch(trunk,trunks,paint('7a6c5a',.9))
 	if scanned:
-		load('res://maps/photoreal/BankTrunks.gd').palm(self,fronds,1.9,5.4,34,Color('2f5a1e'),Color('86a03c'))
+		CasimbuTrees.palms(self,trunks,fronds)
 	else:
+		batch(trunk,trunks,paint('7a6c5a',.9))
 		batch(frond,fronds,frond_m)
 
 ## Castanheira: a Brazil nut tree, straight and bare for most of its height,
@@ -600,7 +614,8 @@ func palms():
 func castanheira(at:Vector3):
 	var y=height(at.x,at.z)-.5
 	var bark=paint('7b6a58',.92)
-	draw_mesh(self,lathe([Vector2(1.6,0),Vector2(1.2,1.2),Vector2(1.0,4),Vector2(.85,20),Vector2(.7,36),Vector2(.45,44)],14,bark,false),at+Vector3(0,y,0),null)
+	if not scanned:
+		draw_mesh(self,lathe([Vector2(1.6,0),Vector2(1.2,1.2),Vector2(1.0,4),Vector2(.85,20),Vector2(.7,36),Vector2(.45,44)],14,bark,false),at+Vector3(0,y,0),null)
 	solid(at+Vector3(0,y+5,0),Vector3(2.4,10,2.4))
 	var limbs=[]
 	for i in 8:
@@ -608,7 +623,8 @@ func castanheira(at:Vector3):
 		var r=_build_randf_range(5,11)
 		limbs.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.8,.8,1.8)*_build_randf_range(10,14)),at+Vector3(cos(a)*r,y+38-_build_randf_range(0,3),sin(a)*r)))
 	limbs.append(Transform3D(Basis().scaled(Vector3(2.0,.9,2.0)*15),at+Vector3(0,y+40,0)))
-	crowns(limbs,Vector3(.6,.76,.5),[0,3],'7b6a58')
+	if scanned: CasimbuTrees.castanheira(self,at+Vector3(0,y,0),limbs)
+	else: crowns(limbs,Vector3(.6,.76,.5),[0,3],'7b6a58')
 
 # --- Life ------------------------------------------------------------------
 
