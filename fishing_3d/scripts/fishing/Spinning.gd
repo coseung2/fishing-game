@@ -276,6 +276,7 @@ func step(dt: float, reel: bool, feet: Vector3, world: Object, fast := false, sp
 	if reel and at.y > -ON_TOP and speed > WIND * 1.2:
 		at.y = maxf(lowest, -.02 + .05 * absf(sin(turned * .31)))
 		_broke(.28)
+	if stones != null: at = stones.clear_step(before, at)
 	_spark = maxf(0.0, _spark - dt * .55)
 	# Swinging round on a tight line it swims without being wound, and is taken
 	# most of all as the swing comes to its end.

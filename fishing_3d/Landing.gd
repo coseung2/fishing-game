@@ -178,7 +178,7 @@ func _kept_out(point:Vector3,dt:float)->Vector3:
 	if over: point.y=maxf(point.y,high+real_size*.16)
 	elif high<stones.BLOCKED: point.y=maxf(point.y,minf(high+real_size*.16,-.05))
 	# An edge on the very way there: up or down first, and on with the next step.
-	if not stones._hit(from,point,stones.LAYER).is_empty(): point=Vector3(from.x,maxf(from.y,point.y),from.z)
+	point=stones.clear_step(from,point)
 	_seen_at=point
 	return point
 func follow(dt:float):

@@ -360,6 +360,14 @@ func _open(from: Vector3, way: Vector3, far: float, level: float) -> bool:
 	return _hit(a, a + way * far, LAYER).is_empty() and not stands(from.x + way.x * far, from.z + way.z * far, level)
 
 
+## The last look at a step already chosen: when an edge lies on the very way
+## there it goes up or down first where it is, and on with the next step.
+func clear_step(from: Vector3, to: Vector3) -> Vector3:
+	if count == 0 or _hit(from, to, LAYER).is_empty(): return to
+	var here := Vector3(from.x, maxf(from.y, to.y), from.z)
+	return here if _hit(from, here, LAYER).is_empty() else from
+
+
 ## What lies between the top of the water and something in it, or -INF: a stone
 ## under another's brow is not seen from above.
 func beneath(at: Vector3) -> float:
@@ -406,6 +414,8 @@ const RAYS := 320
 ## over it or round either side, whichever is shortest, and the same way until
 ## it is clear again. Empty when nothing is in the way. `kept` is that line's
 ## own, for as long as it is out: which way it went, and how lately none was found.
+## Where no way at all is clear, `kept.stops` is set and the last point is where the
+## line meets the stone: what lies past that is behind it, and is not to be drawn.
 func bends(a: Vector3, b: Vector3, kept := {}) -> PackedVector3Array:
 	var none := PackedVector3Array()
 	var chord := b - a
@@ -430,8 +440,36 @@ func bends(a: Vector3, b: Vector3, kept := {}) -> PackedVector3Array:
 		kept.clear()
 		return none
 	var out := _way_round(a, b, way, long, first, kept)
+	kept.erase("stops")
+	var whole := PackedVector3Array([a]) + out + PackedVector3Array([b])
+	for i in whole.size() - 1:
+		var met := _met(whole[i], whole[i + 1], i == whole.size() - 2)
+		if met == Vector3.INF: continue
+		kept.stops = true
+		out = whole.slice(1, i + 1) + PackedVector3Array([met])
+		break
 	_under = []
 	return out
+
+
+## Where this stretch of a line goes into something, or INF. The end of the line
+## may be in what it lies on, but not on the far side of it.
+func _met(from: Vector3, to: Vector3, ends: bool) -> Vector3:
+	var hit := _hit(from, to)
+	if hit.is_empty(): return Vector3.INF
+	if ends and to.distance_to(hit.position) <= .101 and _hit(to, from).is_empty(): return Vector3.INF
+	return hit.position
+
+
+## Whether a line hanging along these points is clear of every stone, but for
+## the last of it, which may lie on one.
+func clears(points: PackedVector3Array) -> bool:
+	if count == 0: return true
+	for i in points.size() - 1:
+		var to := points[i + 1]
+		if i == points.size() - 2: to = to.move_toward(points[i], .10)
+		if not _hit(points[i], to, LAYER).is_empty(): return false
+	return true
 
 
 func _way_round(a: Vector3, b: Vector3, way: Vector3, long: float, first: Dictionary, kept: Dictionary) -> PackedVector3Array:

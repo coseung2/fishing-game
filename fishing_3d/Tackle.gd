@@ -73,6 +73,9 @@ const HANG := Vector2(.085, 1.5)
 const LINE_SECTIONS := 18
 ## Which way this rod's line goes round what is between (WaterBlocks.bends).
 var _bending := {}
+var _bending_of := -1
+## The points the slack line was last drawn through, in the world.
+var hung_line := PackedVector3Array()
 
 ## `bare`: a rod with nobody holding it (Camp).
 func setup(w,cam,bare:=false):
@@ -497,6 +500,11 @@ static func _pull(f) -> float:
 ## How the line hangs now, from what pulls at it.
 func _draw_up(f, dt: float) -> void:
 	var loose := 1.0
+	# Another cast finds its own way.
+	var cast_now: Variant = f.get('casts_made') if f is Object else null
+	if cast_now is int and cast_now != _bending_of:
+		_bending_of = cast_now
+		_bending.clear()
 	strain = 0.0
 	if f.phase in ['fight', 'land']:
 		var limit: float = _limit(f)
@@ -532,18 +540,35 @@ func connect_hanging_line(end: Vector3, surface: float) -> void:
 	var side := chord.cross(Vector3.UP).normalized()
 	var local := global_transform.affine_inverse()
 	var turn := global_basis.transposed()
-	var centres := PackedVector3Array()
-	for i in LINE_SECTIONS + 1:
-		var part := minf(1.0, float(i) / above)
-		var at := start.lerp(entry, part) + Vector3.DOWN * (4.0 * hang * part * (1.0 - part))
-		if i > above: at = entry.lerp(end, float(i - above) / (LINE_SECTIONS - above))
-		var u := float(i) / LINE_SECTIONS
-		if strain > 0.0: at += side * (.010 * strain * sin(PI * u) * sin(_shiver * 95.0 + u * 5.0))
-		centres.append(at)
+	var hung := func(low: float) -> PackedVector3Array:
+		var out := PackedVector3Array()
+		for i in LINE_SECTIONS + 1:
+			var part := minf(1.0, float(i) / above)
+			var at := start.lerp(entry, part) + Vector3.DOWN * (4.0 * low * part * (1.0 - part))
+			if i > above: at = entry.lerp(end, float(i - above) / (LINE_SECTIONS - above))
+			var u := float(i) / LINE_SECTIONS
+			if strain > 0.0: at += side * (.010 * strain * sin(PI * u) * sin(_shiver * 95.0 + u * 5.0))
+			out.append(at)
+		return out
+	var centres: PackedVector3Array = hung.call(hang)
 	var stones = world.get('blocks') if world != null else null
 	if stones != null:
 		var bent: PackedVector3Array = stones.bends(start, end, _bending)
-		if not bent.is_empty(): centres = _laid(start, bent, end)
+		if not bent.is_empty():
+			if _bending.has('stops'):
+				end = bent[-1]
+				bent.resize(bent.size() - 1)
+			centres = _laid(start, bent, end)
+		elif not stones.clears(centres):
+			# Its belly rests on a rock: it hangs as low as that lets it.
+			var low := 0.0
+			var high := hang
+			for i in 5:
+				var mid := (low + high) * .5
+				if stones.clears(hung.call(mid)): low = mid
+				else: high = mid
+			centres = hung.call(low)
+	hung_line = centres
 	var last := centres.size() - 1
 	# Never finer than a thread one can follow by eye out to the float.
 	var eye := get_viewport().get_camera_3d()

@@ -161,6 +161,29 @@ func run() -> void:
 			both = both and clear_of_stone(PackedVector3Array([one[0]]) + bent + PackedVector3Array([one[1]]))
 	check(both and kept.way != other.way, "two lines keep each its own side: %s, %s" % [kept, other])
 
+	# Where no way is clear the line ends at the stone and is not drawn through:
+	# a wall wider than is looked for to either side, and higher than over the top.
+	var wall := StaticBody3D.new()
+	wall.collision_layer = Blocks.LAYER
+	var slab := CollisionShape3D.new()
+	slab.shape = BoxShape3D.new()
+	slab.shape.size = Vector3(20, 17, 2)
+	wall.add_child(slab)
+	wall.position = Vector3(-60, 3.5, 0)
+	world.add_child(wall)
+	for i in 3: await physics_frame
+	var shut_off := {}
+	for i in 40:
+		var bent: PackedVector3Array = stones.bends(Vector3(-60, 2.4, 10), Vector3(-60, -1, -5), shut_off)
+		var whole := PackedVector3Array([Vector3(-60, 2.4, 10)]) + bent
+		if not shut_off.has("stops"): whole.append(Vector3(-60, -1, -5))
+		if not clear_of_stone(whole.slice(0, -1) + PackedVector3Array([whole[-1].move_toward(whole[-2], .01)])): shut_off.bad = true
+	check(shut_off.has("stops") and not shut_off.has("bad"), "with no way past, it ends at the stone: %s" % shut_off)
+	wall.free()
+	for i in 3: await physics_frame
+	stones.bends(Vector3(-60, 2.4, 10), Vector3(-60, -1, -5), shut_off)
+	check(shut_off.is_empty(), "and is whole again when the way is")
+
 	# Many stones of many sizes: no line through any, however it has to be laid.
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 11
@@ -204,7 +227,7 @@ func run() -> void:
 			one.step(1.0 / 60.0, true, feet, world)
 			one._tries = 0
 			steps += 1
-			bad_steps += int(many.inside(one.at + Vector3.UP * .06))
+			bad_steps += int(many.inside(one.at + Vector3.UP * .06) or not many._hit(was, one.at, Blocks.LAYER).is_empty())
 		lost += int(not one.home)
 	check(bad_steps == 0 and lost == 0, "thirty lures come home through the field: %d steps in a stone, %d lost" % [bad_steps, lost])
 	world.blocks = stones

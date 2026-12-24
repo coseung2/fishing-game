@@ -442,7 +442,7 @@ func landed(i,cm):
 func _hauled(thing)->void:
 	var first:bool=odd_book.note(thing)
 	menu('haul')
-	haul.show_up(thing,first,f.purse!=null and not f.purse.locked,not odd_book.locked)
+	haul.show_up(thing,first,f.purse!=null and not f.purse.locked and not odd_book.locked,not odd_book.locked)
 
 func haul_done(thing,what:String)->void:
 	if what=='keep': odd_book.keep(thing,map_id,_day_out()/64)
@@ -457,10 +457,14 @@ func haul_done(thing,what:String)->void:
 	if what=='go': w.splash_burst(Vector3(back.x,0,back.z),.10+minf(.2,thing.size*.5),.3)
 
 ## The bait that is still owed for what came up: now, and again at the next start
-## when the game was closed or could not write in between.
+## when the game was closed or could not write in between. Never before it is
+## written down that it is owed.
 func _pay_hauls()->void:
-	if f.purse==null or f.purse.locked: return
+	if f.purse==null or f.purse.locked or odd_book.locked or odd_book.owed.is_empty() or not odd_book.flush(true): return
 	for one in odd_book.owed.duplicate():
+		if one.serial<=f.purse.hauls_paid:
+			odd_book.struck_out(one.serial)
+			continue
 		var got:int=f.purse.pay_haul(one.serial,one.bait,one.n)
 		if got<0:
 			notify('새우 미끼는 저장할 수 있을 때 담아 드려요')
@@ -525,6 +529,7 @@ func _mind_purse() -> void:
 	var was: bool=f.purse.trouble
 	var wrote: bool=f.purse.flush()
 	if was and wrote: _pay_what_is_owed()
+	elif not odd_book.owed.is_empty() and wrote and odd_book.flush(): _pay_hauls()
 	elif f.purse.trouble and not _told_purse:
 		_told_purse=true
 		_later_notices.append('미끼와 점수를 저장하지 못했어요. 저장 공간을 확인해 주세요')

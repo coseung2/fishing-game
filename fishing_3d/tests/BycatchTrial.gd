@@ -5,6 +5,7 @@ extends SceneTree
 ## cast, and that it is looked at, used, let go or kept, and written down.
 const LAKE := preload("res://Lake.tscn")
 const Bycatch := preload("res://scripts/fishing/Bycatch.gd")
+const Chum := preload("res://scripts/fishing/Chum.gd")
 const Book := preload("res://scripts/records/BycatchBook.gd")
 const DT := 1.0 / 60.0
 
@@ -119,9 +120,51 @@ func paid_once(folder: String) -> void:
 	check(nowhere.pay_haul(3, "shrimp", 3) == -1 and nowhere.left("shrimp") == 0 and nowhere.hauls_paid == 0, "unwritten, it is still owed")
 
 
+## In the game nothing is paid that is not first written down as owed.
+func paid_in_order(folder: String) -> void:
+	var was_book = lake.odd_book
+	var was_purse = f.purse
+	var Purse := load("res://scripts/shop/Purse.gd")
+	var book_path := folder.path_join("order.bycatch-v1.json")
+	var purse_path := folder.path_join("order.purse-v1.json")
+	var crab := Bycatch.of("mud_crab", dice())
+	lake.odd_book = Book.new(book_path)
+	f.purse = Purse.new(purse_path)
+	# Something stands where the book is to be staged: it cannot be written.
+	DirAccess.make_dir_recursive_absolute(book_path + ".tmp")
+	lake.menu("haul")
+	lake.haul_done(crab, "bait")
+	check(f.purse.left("shrimp") == 0 and lake.odd_book.owed.size() == 1, "nothing is paid while the book cannot be written")
+	lake._mind_purse()
+	check(f.purse.left("shrimp") == 0, "nor between casts")
+	DirAccess.remove_absolute(book_path + ".tmp")
+	lake.odd_book._retry_at = 0
+	lake._mind_purse()
+	var n := int(crab.row().bait)
+	check(f.purse.left("shrimp") == n and lake.odd_book.owed.is_empty(), "it is paid when it can")
+	lake._mind_purse()
+	lake._pay_hauls()
+	check(f.purse.left("shrimp") == n and Book.new(book_path).owed.is_empty(), "and once")
+	# Closed with the purse written and the book not yet struck out.
+	lake.odd_book.owe(f.purse.hauls_paid, "shrimp", n)
+	lake.odd_book.flush(true)
+	lake.odd_book = Book.new(book_path)
+	f.purse = Purse.new(purse_path)
+	lake._pay_hauls()
+	check(f.purse.left("shrimp") == n and lake.odd_book.owed.is_empty(), "nor again at the next start")
+	# A book that cannot be read offers no bait and pays none.
+	lake.odd_book.locked = true
+	lake.odd_book.owe(99, "shrimp", n)
+	lake._pay_hauls()
+	check(lake.odd_book.owed.is_empty() and f.purse.left("shrimp") == n, "a locked book owes nothing")
+	lake.odd_book = was_book
+	f.purse = was_purse
+	lake.menu("play")
+
+
 # --- In the game ----------------------------------------------------------------------
 
-func throw(seed_value: int) -> void:
+func throw(seed_value: int, band := {}) -> void:
 	lake.menu("play")
 	f.cancel()
 	f.bail_open = true
@@ -129,6 +172,7 @@ func throw(seed_value: int) -> void:
 	f.tick(.7, lake.p)
 	f.click(false, lake.p, lake.w)
 	seed(seed_value)
+	if not band.is_empty(): f.chum_read = band
 	for i in 600:
 		if f.phase != "flight": break
 		f.tick(DT, lake.p, lake.gear.tip.global_position, lake.w)
@@ -198,8 +242,8 @@ func play() -> void:
 		elif what.size() > 1: check(f.purse.left("shrimp") == shrimp + int(Bycatch.KINDS[id].bait), id + " gives bait")
 		check(lake.odd_book.seen[id].times == 1, id + " is written down")
 		# The fish it kept from the bait has the next cast.
-		check(f._owed.index == fish, "the fish is owed the next cast")
-		var left: float = f._owed.left
+		check(f._owed[f._cast_like()].index == fish, "the fish is owed the next cast")
+		var left: float = f._owed[f._cast_like()].left
 		throw(99)
 		check(f.index == fish and -f.timer <= left + .01 and f._owed.is_empty(), "and has it")
 
@@ -220,10 +264,19 @@ func play() -> void:
 
 	# A fish that was kept waiting is had once, whichever rod is taken up, and a
 	# visitor does not stay with a rod that is put away.
-	f._owed = {"index": 7, "left": 5.0, "at": "elsewhere/float/worm"}
+	var elsewhere := "elsewhere/float/worm"
+	f._owed = {elsewhere: {"index": 7, "left": 5.0}}
 	throw(21)
-	check(not f._owed.is_empty(), "another kind of cast leaves it waiting")
-	f._owed.at = f._cast_like()
+	check(f._owed.has(elsewhere), "another kind of cast leaves it waiting")
+	# Another visitor there keeps another fish waiting, and the first still waits.
+	f.visitor = Bycatch.of("mud_crab", dice())
+	f.visitor.t = .5
+	f._visit_in = 0.0
+	f.index = 9
+	f._odd_takes()
+	check(f._owed.size() == 2 and f._owed[elsewhere].index == 7 and f._owed[f._cast_like()].index == 9, "each kind of cast keeps its own: %s" % f._owed)
+	f.clung = null
+	f._owed = {f._cast_like(): f._owed[elsewhere]}
 	f.visitor = Bycatch.of("mud_crab", dice())
 	var kept: Dictionary = lake.camp._kept()
 	check(not kept.has("_owed") and not kept.has("visitor"), "neither is put away with the rod")
@@ -232,6 +285,7 @@ func play() -> void:
 	throw(23)
 	check(f._owed.is_empty(), "once")
 	f.cancel()
+	paid_in_order(OS.get_user_data_dir().path_join("bycatch-trial-%d" % OS.get_process_id()))
 	await among_rocks()
 
 	# One that lets go leaves an empty line, not a card.
@@ -250,6 +304,20 @@ func play() -> void:
 			out.append([f.index, snappedf(f.timer, .001)])
 		return out
 	check(fish_of.call(true) == fish_of.call(false), "the fish's own dice are left alone")
+	# Nor does an owed fish take a throw of them, in a band of chum either.
+	var band := {"kind": "band", "near": 1.0, "strength": 1.0, "held": 0.0, "over": false}
+	check(Chum.robbing(band) > 0.0, "the fry are about")
+	for i in 6:
+		f._owed = {}
+		f._odd_cast = f.casts_made + 99
+		throw(700 + i, band)
+		var drawn: int = f.index
+		var next := randf()
+		f._owed = {f._cast_like(): {"index": drawn, "left": 99.0}}
+		throw(700 + i, band)
+		check(f._owed.is_empty() and randf() == next, "nor for a fish that is owed, %d" % i)
+	f._owed = {}
+	f.cancel()
 
 	# None while the first fish is still to come.
 	lake._landed_once = false
@@ -284,16 +352,39 @@ func among_rocks() -> void:
 	stones.finish()
 	for i in 3: await physics_frame
 	check(stones.count >= 4, "the rocks stand there: %d" % stones.count)
+	# The slack line as it is drawn: where the straight one would pass over a rock
+	# and its belly would not.
+	var gear = lake.gear
+	var sagged := 0
+	var cut := 0
+	var met := 0
+	for i in 120:
+		var out: Vector3 = lake.p.position + way * far * lerpf(.35, 1.1, i / 120.0) + across * sin(i * .7) * 1.2
+		out.y = .04
+		if stones.stands(out.x, out.z): continue
+		gear.tip.global_position = lake.p.position + Vector3.UP * (1.2 + .02 * (i % 60))
+		gear.slack = 1.0
+		gear.hung_line = PackedVector3Array()
+		gear.connect_hanging_line(out, 0.0)
+		if gear.hung_line.is_empty(): continue
+		sagged += 1
+		met += int(not gear._bending.is_empty())
+		cut += int(not stones.clears(gear.hung_line))
+	check(sagged > 60 and met > 5 and cut == 0, "the drawn line is clear of the rocks: %d of %d through, %d bent" % [cut, sagged, met])
 	f.reel_up()
 	f.clung = Bycatch.of("slider", dice())
 	f.clung.goes = 2.0
 	var inside := 0
 	var steps := 0
+	var crossed := 0
 	while lake.screen == "play" and f.phase == "retrieve" and steps < 1200:
+		var from: Vector3 = f.bob
 		f.tick(DT, lake.p, lake.gear.tip.global_position, lake.w)
 		steps += 1
-		if f.phase == "retrieve": inside += int(stones.inside(f.bob + Vector3.UP * .06))
-	check(steps > 60 and inside == 0, "a rig comes in over the rocks: %d of %d steps in one" % [inside, steps])
+		if f.phase == "retrieve":
+			inside += int(stones.inside(f.bob + Vector3.UP * .06))
+			crossed += int(not stones._hit(from, f.bob, stones.LAYER).is_empty())
+	check(steps > 60 and inside == 0 and crossed == 0, "a rig comes in over the rocks: %d of %d steps in one, %d through" % [inside, steps, crossed])
 	if lake.screen == "haul": lake.haul._choose(0)
 	var landing = lake.landing
 	landing.real_size = .4

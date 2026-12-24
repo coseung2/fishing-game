@@ -943,8 +943,8 @@ var clung:Bycatch=null
 ## Seconds until the visitor is there, and how long this bait has lain.
 var _visit_in:=0.0
 var _lain:=0.0
-## The cast that last brought one, and the fish it kept waiting:
-## {index, left, at: place, rig and bait}. The next such cast is that fish's.
+## The cast that last brought one, and the fish each kind of cast has kept
+## waiting: {place, rig and bait: {index, left}}. The next such cast is that fish's.
 var _odd_cast:=-Bycatch.APART
 ## One angler's, whichever rod is in the hand: it is had once.
 var _owed:={}
@@ -962,11 +962,11 @@ func _cast_like()->String: return '%s/%s/%s'%[_spot_place,_cast_rig,_cast_bait]
 func _odd_lands()->void:
 	visitor=null
 	_lain=0.0
-	if not _owed.is_empty() and _owed.at==_cast_like():
-		index=_owed.index
-		timer=-minf(-timer,_owed.left)
-		_tell_bite(0)
-		_owed={}
+	var first: Dictionary=_owed.get(_cast_like(),{})
+	if not first.is_empty():
+		index=first.index
+		timer=-minf(-timer,first.left)
+		_owed.erase(_cast_like())
 	if not _odd_may(): return
 	visitor=Bycatch.walk(_spot_place,_cast_rig,_cast_bait,spot_conditions.get('spot',Spots.OPEN),-timer,_odd_dice)
 	if visitor!=null: _visit_in=_odd_dice.randf_range(Bycatch.LIES,-timer-Bycatch.AHEAD)
@@ -996,7 +996,7 @@ func _odd_takes()->void:
 	if visitor!=null and _visit_in<=0.0:
 		clung=visitor
 		robbed=false
-		_owed={'index':index,'left':maxf(4.0,-timer),'at':_cast_like()}
+		_owed[_cast_like()]={'index':index,'left':maxf(4.0,-timer)}
 	elif phase=='wait' and _odd_may(): clung=Bycatch.cling(_spot_place,_cast_rig,spot_conditions.get('spot',Spots.OPEN),_odd_dice)
 	visitor=null
 	if clung==null: return
@@ -1057,6 +1057,7 @@ func _bring_in(tip,world)->void:
 		bob=stones.along(was,bob,.10,_round,stones.CLIMBS)
 		over=stones.crest(bob,((to-bob)*Vector3(1,0,1)).normalized())+.05
 	bob.y=maxf(over,lerpf(maxf(surface,over),to.y-.55,smoothstep(.80,1.0,part)))
+	if stones!=null: bob=stones.clear_step(was,bob)
 	if clung!=null and part>=clung.goes:
 		# It has let go; what is left comes in light.
 		clung=null
@@ -1184,8 +1185,8 @@ func tick(dt,player,tip=null,world=null):
 					spin.drop(target)
 					bob=spin.at
 				else:
-					_tell_bite(0)
 					_odd_lands()
+					_tell_bite(0)
 		'wait' when spin!=null:
 			if _work_lure(dt,player,world):
 				phase='bite'
