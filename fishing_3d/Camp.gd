@@ -11,6 +11,7 @@ extends Node3D
 const LaidCast := preload('res://scripts/fishing/LaidCast.gd')
 const Troll := preload('res://scripts/fishing/Troll.gd')
 const BiteModel := preload('res://scripts/fishing/BiteModel.gd')
+const Rigs := preload('res://scripts/fishing/Rigs.gd')
 const RodStand := preload('res://assets/RodStand.gd')
 const Tackle := preload('res://Tackle.gd')
 const BiteAlarm := preload('res://assets/BiteAlarm.gd')
@@ -25,7 +26,7 @@ const STOOL_HIGH := .44
 ## Everything of a cast that belongs to the rod rather than to the angler.
 const OF_THE_ROD := ['phase', 'timer', 'target', 'start', 'bob', 'index', 'power', 'bail_open', 'stance', 'cast_from',
 	'cast_depth_m', 'spot_conditions', '_spot_place', '_cast_bait', '_cast_spotted', '_cast_rig', '_managed_cast',
-	'_free_bait', '_cast_loadout', 'rig', 'hook_size', 'bait', '_spent', 'minnow_equipped', 'alarm', 'drops', 'gathered', 'story', '_startled', 'coming', 'robbed']
+	'_free_bait', '_cast_loadout', 'rig', 'hook_size', 'bait', '_spent', 'minnow_equipped', 'alarm', 'drops', 'gathered', 'story', '_startled', 'coming', 'robbed', 'troll_boil']
 
 var game
 ## The slot of the rod in the hand, or -1 with empty hands.
@@ -62,11 +63,18 @@ func laid(slot: int) -> bool:
 
 
 ## 'hand', 'laid', 'far' (laid, out of reach) or 'away', for the hotbar. It
-## says nothing of a bite.
+## says nothing of a bite. A rod trolling from the stern holder is always
+## taken straight from the helm, so its number stays on the hotbar there too.
 func standing(slot: int) -> String:
 	if slot == hand: return 'hand'
 	if not laid(slot): return 'away'
-	return 'laid' if in_reach(slot) else 'far'
+	return 'laid' if in_reach(slot) or trolls[slot] != null else 'far'
+
+
+## True while a rod trolling from the stern holder has a fish on it (the
+## hotbar shakes and brightens its number; nothing is written).
+func trolling_bite(slot: int) -> bool:
+	return slot >= 0 and slot < SLOTS and trolls[slot] != null and casts[slot] != null and casts[slot].phase == 'bite'
 
 
 func laid_count() -> int:
@@ -146,7 +154,9 @@ func press(slot: int) -> void:
 	# the line pays out astern once she drives. Any other lure is worked by hand.
 	var trolling := hand >= 0 and _troll_ready()
 	if f.spin != null and not trolling: f.cancel()
-	if slot != hand and laid(slot) and not in_reach(slot): return
+	# A rod on the stern holder is taken from the helm itself: _take lowers
+	# the angler to the deck. Only rods on ordinary stands need reach.
+	if slot != hand and laid(slot) and trolls[slot] == null and not in_reach(slot): return
 	var moves := []
 	if hand >= 0:
 		if trolling or f.phase in ['wait', 'bite']:
@@ -405,8 +415,9 @@ func tick(dt: float) -> void:
 		var gear = stands[slot].get_meta('gear')
 		gear.light_up(game.chemlight())
 		gear.update_gear(cast, dt)
-		# A trolling lure speaks with the drag, not with a bell or alarm.
-		if trolls[slot] == null: _tell(slot, tug, dt)
+		# A trolling take bends the rod on its stand and rings its fitted bell
+		# or alarm (when sound is on), as any laid rod does.
+		_tell(slot, tug, dt)
 
 
 ## Puts a trolling lure's mark into the world: the sea shifts past the boat,
@@ -458,15 +469,18 @@ func _troll_tick(slot: int, dt: float) -> void:
 
 
 ## A fish takes the trolling lure: one of the hunters of Troll.SPECIES by the
-## place's weights and the hour, weather and tide; the rod bends and the drag
+## place's weights and the hour, weather, tide and the water the lure passes
+## (Boils: the great-flock rule rides along); the rod bends and the drag
 ## answers. False when none can be drawn.
 func _troll_bite(slot: int) -> bool:
 	var cast = casts[slot]
 	var tr = trolls[slot]
 	if cast == null or tr == null or cast.phase != 'wait': return false
-	var idx: int = tr.pick(_troll_odds())
+	var sea: Dictionary = troll_boil(slot)
+	var idx: int = tr.pick(_troll_odds(slot, sea))
 	if idx < 0: return false
 	cast.kept['index'] = idx
+	cast.kept['troll_boil'] = sea
 	cast.phase = 'bite'
 	cast.timer = 0.0
 	cast.drops = false
@@ -478,13 +492,28 @@ func _troll_bite(slot: int) -> bool:
 	return true
 
 
+## What the water under this rod's trailing lure is doing now, as a bite
+## condition (Boils.now): the lure's place in the sea, mid-water, as a lure.
+func troll_boil(slot: int) -> Dictionary:
+	var f = game.f
+	if f.boils == null or slot < 0 or slot >= SLOTS or trolls[slot] == null: return {}
+	var tr: Troll = trolls[slot]
+	var period: String = str(f.bite_conditions.get('time', 'day'))
+	return f.boils.trailed(Vector3(tr.at.x, 0.0, tr.at.y), str(Rigs.info('lure').column), period)
+
+
 ## Weight per catalog row for a trolling take: the place's weights and the
-## bite conditions, on a lure, kept to Troll.SPECIES only.
-func _troll_odds() -> Array:
+## bite conditions, on a lure, kept to Troll.SPECIES only. The lure's boil
+## condition (`boil` when none is passed) brings the great-flock rule to
+## trolling as it is for a cast: great fish only at a great flock's feeding
+## edge, and elsewhere their weight is nothing.
+func _troll_odds(slot: int = 0, boil: Dictionary = {}) -> Array:
 	var f = game.f
 	var conditions := {}
 	for key in ['time', 'weather', 'tide', 'run']:
 		if f.bite_conditions.has(key): conditions[key] = f.bite_conditions[key]
+	var sea: Dictionary = boil if not boil.is_empty() else (troll_boil(slot) if f.boils != null else {})
+	conditions.merge(sea, true)
 	var odds: Array = BiteModel.odds(f.catalog, f.species_weights, 'lure', conditions, f._bite_traits)
 	for i in odds.size():
 		var row = f.catalog[i] if i < f.catalog.size() else null

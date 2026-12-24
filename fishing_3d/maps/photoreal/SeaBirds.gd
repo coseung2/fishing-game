@@ -31,6 +31,14 @@ const ABOUT := 8
 const FLOCK := 24
 ## Metres off at which a bird is gone for good.
 const GONE := 125.0
+## A far shearwater is kept as a speck: in sight to just past the farthest
+## boil (500 m), never smaller than MIN_PX pixels on a 1920x1080 screen with
+## a 70 degree vertical view, the wing span at scale 1 being SPAN_M metres.
+const FAR_M := 520.0
+const FADED_M := 580.0
+const MIN_PX := 3.6
+const PX_RAD := 1080.0 / (2.0 * tan(deg_to_rad(35.0)))
+const SPAN_M := 1.18
 
 ## A shearwater has gone in after a fish, or come out: where, and how hard.
 signal struck(at: Vector3, force: float)
@@ -83,9 +91,20 @@ func setup(place: Node3D, gulls: Array, low: int) -> void:
 		node.material_override = m
 		node.layers = 2
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.custom_aabb = AABB(Vector3.ONE * -260.0, Vector3.ONE * 520.0)
+		node.custom_aabb = AABB(Vector3.ONE * -600.0, Vector3.ONE * 1200.0)
 		add_child(node)
 		_mm[kind] = mm
+
+
+## The scale share of a shearwater at `dist` metres from the eye: full at
+## hand, shrinking with distance, and from the near fade on held at the least
+## size that still draws MIN_PX pixels (a speck of 2 to 3 px at 1080p) until
+## past the farthest boil. 0 when gone.
+static func _far_seen(dist: float) -> float:
+	if dist >= FADED_M: return 0.0
+	var near := 1.0 - smoothstep(85.0, 120.0, dist)
+	var least := MIN_PX * dist / (SPAN_M * PX_RAD)
+	return maxf(near, least) * (1.0 - smoothstep(FAR_M, FADED_M, dist))
 
 
 ## Where a gull is at a time.
@@ -154,8 +173,9 @@ func fly(dt: float) -> void:
 				b.pos = p
 				b.vel = v
 				continue
-		# How far round what, how high, and how fast.
-		var mid := over
+		# How far round what, how high, and how fast. A bird not called keeps
+		# wheeling by the berth rather than going over to a far school.
+		var mid := over if called else Vector3.ZERO
 		var r := 30.0 + 24.0 * float(b.far)
 		var high := 15.5 + 8.0 * float(b.high)
 		var pace: float = KINDS.shearwater.pace * .8
@@ -182,9 +202,12 @@ func fly(dt: float) -> void:
 		var off := maxf(out.length(), .3)
 		out /= off
 		# Round it; from far out straight to it, and never quite the same way.
+		# A long way off they hurry across, so a school 500 m out has its
+		# birds above it inside the passing stage.
 		var astray := clampf((off - r) / maxf(r * .6, 3.0), -1.0, 1.0)
 		var round_ := Vector3(-out.z, 0, out.x) * float(b.turn)
-		var want := (round_ * sqrt(1.0 - .96 * astray * astray) - out * astray).normalized() * pace * (1.35 if off > r * 2.0 + 10.0 else 1.0) + way
+		var hurry := 1.0 + 3.0 * smoothstep(40.0, 220.0, off)
+		var want := (round_ * sqrt(1.0 - .96 * astray * astray) - out * astray).normalized() * pace * (1.35 if off > r * 2.0 + 10.0 else 1.0) * hurry + way
 		want += Vector3(_track.get_noise_2d(_clock * 6.0, b.seed), 0, _track.get_noise_2d(_clock * 6.0, b.seed + 300.0)) * pace * .7
 		# Low down only once it is there.
 		var lift := high + maxf(off - r - 4.0, 0.0) * .16 + 1.1 * _track.get_noise_2d(_clock * 5.0, b.seed + 500.0) * (1.0 if high > 4.0 else .45) - p.y
@@ -222,10 +245,21 @@ func _process(dt: float) -> void:
 			var level := Vector3(b.vel.x, 0, b.vel.z)
 			var facing := Vector3(-sin(b.yaw), 0, -cos(b.yaw)) if b.mood == SIT or level.length() < .2 else (b.vel as Vector3 if b.mood == PLUNGE else level + Vector3.UP * clampf(b.vel.y, -1.6, 1.6)).normalized()
 			var pose := Basis.looking_at(facing, Vector3.UP if absf(facing.y) < .98 else Vector3.RIGHT) * Basis(Vector3.FORWARD, b.lean if b.mood == FLY else 0.0)
-			var far := 1.0 - smoothstep(85.0, 115.0, eye.distance_to(to_global(b.pos)))
+			var dist := eye.distance_to(to_global(b.pos))
+			var far := _far_seen(dist)
 			if b.mood == UNDER: far = 0.0
-			_mm.shearwater.set_instance_transform(i, Transform3D(pose.scaled(Vector3.ONE * b.size * maxf(far, .001)), b.pos if far > 0.0 else Vector3(0, -60, 0)))
-			_mm.shearwater.set_instance_custom_data(i, Color(b.work, fposmod(b.seed, 1.0), b.fold, 0))
+			# Far off it is a dark silhouette, not a pale underside lost in the
+			# sky; seen almost edge-on its wings and body are thinner than a
+			# pixel, so a far bird is made deep enough to cover one.
+			var dark := smoothstep(45.0, 80.0, dist) if far > 0.0 else 0.0
+			var s: float = b.size * maxf(far, .001)
+			var fat := 1.0
+			if far > 0.0 and dist > 55.0:
+				var px: float = PX_RAD / maxf(dist, 1.0)
+				fat = clampf(1.5 / maxf(.145 * s * px, .0001), 1.0, 6.0)
+			var b3 := pose * Basis.from_scale(Vector3(s, s * fat, s * fat))
+			_mm.shearwater.set_instance_transform(i, Transform3D(b3, b.pos if far > 0.0 else Vector3(0, -60, 0)))
+			_mm.shearwater.set_instance_custom_data(i, Color(b.work, fposmod(b.seed, 1.0), b.fold, dark))
 			continue
 		var p := _where(b, _clock)
 		var v := (_where(b, _clock + .16) - _where(b, _clock - .16)) / .32

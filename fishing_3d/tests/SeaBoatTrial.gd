@@ -149,6 +149,7 @@ func map_drive() -> void:
 	var speed_needle: Node3D = map._upper_helm.get_node("SpeedGauge/Needle")
 	var rpm_needle: Node3D = map._upper_helm.get_node("RPMGauge/Needle")
 	var wheel_tilt: float = wheel.rotation.x
+	check(map._upper_helm.has_node("SpeedGauge/TrollSpeedBand"), "the speed dial carries a colour band for the trolling window")
 	map.helm_reset()
 	map.helm.rudder = 1.0
 	map.helm.throttle = 1.0
@@ -271,6 +272,19 @@ func tick(lake: Node) -> void:
 	lake._physics_process(DT)
 
 
+## The key labels (and any short word) shown in the helm's keycap panel now.
+func helm_key_labels(lake: Node) -> Array:
+	var out: Array = []
+	for l: Node in lake.helm_keys.find_children("*", "Label", true, false): out.append(str(l.text))
+	return out
+
+
+func has_keys(labels: Array, keys: Array) -> bool:
+	for k: String in keys:
+		if not k in labels: return false
+	return true
+
+
 func lake_checks() -> void:
 	var lake: Node = LAKE.instantiate()
 	root.add_child(lake)
@@ -291,17 +305,38 @@ func lake_checks() -> void:
 	check(Vector2(w.helm_ladder_at().x, w.helm_ladder_at().z).length() < p.bound, "the ladder foot lies inside the angler's bound")
 	check(not lake._near_travel_sign(), "the ladder foot is clear of the travel sign")
 	check(absf(w.helm_ladder_at().x + .94) < 1e-5 and absf(w.helm_ladder_at().z - 5.35) < 1e-5, "the ladder foot is the kit's new ladder at x -0.94: %s" % str(w.helm_ladder_at()))
+	# At the foot of the ladder one E keycap stands, as at any interaction.
+	lake._show_helm_keys()
+	check(lake.helm_keys.visible and helm_key_labels(lake) == ["E"], "an E keycap stands at the ladder's foot: %s" % str(helm_key_labels(lake)))
 	check(not w.helm_ladder_near(Vector3(-.65, w.DECK + .04, 6.65)), "the travel sign is outside the ladder's reach")
 	lake.p.position = Vector3(-.65, w.DECK + .04, 6.65)
 	check(lake._near_travel_sign(), "the travel sign still answers E by itself")
+	lake._show_helm_keys()
+	check(not lake.helm_keys.visible, "no helm keycap stands at the travel sign")
 	lake.p.position = w.helm_ladder_at()
 	lake.p.velocity = Vector3.ZERO
+	lake._show_helm_keys()
 	tap(KEY_E)
 	check(lake._helm_up, "E at the foot of the ladder climbs to the helm")
 	check(p.global_position.distance_to(w.helm_stand_at()) < .05, "the angler stands at the helm's floor")
 	check(p.eye.global_position.distance_to(w.helm_eye_at()) < .02, "the eye is at the helm's height: %.2f m" % p.eye.global_position.y)
 	check(absf(angle_difference(p.rotation.y, w.helm.yaw)) < .01, "facing the bow at the helm")
 	check(absf(w.HELM_EYE.y - w.HELM_FLOOR.y - UpperHelm.EYE_HEIGHT) < 1e-4 and w.HELM_WHEEL.z < w.HELM_EYE.z, "the helm's wheel stands ahead of the angler's eye")
+	# At the helm: W/S, A/D and E keycaps (no Q while no line holds her), and
+	# the key guide at the right lists the helm's keys and the full list has a
+	# helm and trolling group.
+	lake._show_helm_keys()
+	var helm_labels := helm_key_labels(lake)
+	check(lake.helm_keys.visible and has_keys(helm_labels, ["W", "S", "A", "D", "E"]) and not "Q" in helm_labels, "the helm shows W/S, A/D, E keycaps only: %s" % str(helm_labels))
+	check(lake.chrome.guide.moment() == "helm", "the key guide is on its helm moment")
+	var helm_guide: Array = lake.chrome.guide.now_lines().map(func(line: Array) -> Array: return line[0])
+	check(["W", "S"] in helm_guide and ["A", "D"] in helm_guide and ["E"] in helm_guide, "the key guide lists the helm keys: %s" % str(helm_guide))
+	var has_group := false
+	for group: Array in lake.chrome.guide.GROUPS:
+		if group[0] == "조타와 트롤링":
+			var rows: Array = group[1]
+			has_group = rows.any(func(r: Array) -> bool: return r[0] == ["W", "S"]) and rows.any(func(r: Array) -> bool: return r[0] == ["A", "D"]) and rows.any(func(r: Array) -> bool: return r[0] == ["Q"])
+	check(has_group, "the key list has helm and trolling entries")
 
 	# W/D drive her: throttle up, rudder over to starboard; the angler at the
 	# helm is carried around the origin with the deck.
@@ -437,6 +472,10 @@ func lake_checks() -> void:
 	lake.p.velocity = Vector3.ZERO
 	tap(KEY_E)
 	check(lake._helm_up, "the helm can be climbed to with a line out")
+	# A line out holds her: the helm's keycaps add Q (gather the rig).
+	lake._show_helm_keys()
+	var blocked_labels := helm_key_labels(lake)
+	check(lake.helm_keys.visible and has_keys(blocked_labels, ["W", "S", "A", "D", "E", "Q"]) and "채비 거두기" in blocked_labels, "with a line out the helm shows the Q keycap too: %s" % str(blocked_labels))
 	hold(KEY_W, true)
 	for i in 30:
 		await tick(lake)

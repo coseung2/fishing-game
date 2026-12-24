@@ -210,6 +210,9 @@ var _bite_traits:=Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(Spots
 ## What the water is like where this cast lands (Spots), read when the cast
 ## is thrown. Empty at places without spots and in open water.
 var spot_conditions:={}
+## The boil condition under a trolling lure when a fish took it (Camp.troll_boil):
+## kept to the strike so a great-flock fish is measured where it was taken.
+var troll_boil:={}
 ## Chummed water where bait keeps landing (Groundbait), one for the angler.
 var ground=Groundbait.new()
 ## What the water gathered for this cast's wait (Groundbait), 0 to 1.
@@ -590,6 +593,7 @@ func cancel(msg=''):
 	_tug_hud()
 	cast_depth_m=0.0
 	spot_conditions={}
+	troll_boil={}
 	gathered=0.0
 	story=null
 	coming=0.0
@@ -759,7 +763,7 @@ func click(pressed,player,world):
 		# Landing the way Sanbit or Solgae is fished draws the size twice.
 		if _size_reward():
 			hooked_cm=maxf(hooked_cm,SizeClass.length_for(index,randf()))
-		if boils!=null: hooked_cm=Boils.grown(str(catalog[index].species_id),hooked_cm,spot_conditions)
+		if boils!=null: hooked_cm=Boils.grown(str(catalog[index].species_id),hooked_cm,troll_boil if not troll_boil.is_empty() else spot_conditions)
 		appearance_seed=preload("res://scripts/data/Individual.gd").new_seed()
 		# One let go here before may be the one that took it.
 		known=home.meets(str(catalog[index].species_id)) if home!=null and _spot_place==HomeWater.PLACE else {}

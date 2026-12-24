@@ -284,6 +284,12 @@ func worked(at: Vector3, column: String, period: String) -> Dictionary:
 	return _said(how, at, column, period)
 
 
+## A lure trailed behind a boat (trolling): the water it passes right now,
+## with no memory of an earlier cast. `at` is in the sea's own coordinates.
+func trailed(at: Vector3, column: String, period: String) -> Dictionary:
+	return _said(lies(now, at, column), at, column, period)
+
+
 func _said(how: String, at: Vector3, column: String, period: String) -> Dictionary:
 	# On the bottom only a school that has gone down is met.
 	if column == "bottom" and how != "sunk": how = "bottom"
@@ -305,7 +311,9 @@ static func eager(said: Dictionary) -> float:
 
 
 ## The length a fish turns out to have: the longest of some kinds are met only
-## under a great flock, and elsewhere one of the lesser comes.
+## under a great flock, and elsewhere one of the lesser comes. For a trolled
+## fish `conditions` is the water it met when taken (troll_boil), not the
+## (empty) conditions of a cast.
 static func grown(id: String, cm: float, conditions: Dictionary) -> float:
 	var most: float = LONE_CM.get(id, INF)
 	if cm < most or str(conditions.get("boil", "")).begins_with("great"): return cm

@@ -36,6 +36,13 @@ const GROUPS := [
 		[["E"], "관리소, 표지판"],
 		[["R"], "물가로 돌아가기"],
 	]],
+	["조타와 트롤링", [
+		[["E"], "사다리 발치에서 조타석 오르내리기"],
+		[["W", "S"], "스로틀 앞으로 / 뒤로"],
+		[["A", "D"], "키 좌 / 우"],
+		[["1", "2", "3"], "루어 대를 선미 거치대에 꽂기 / 들기"],
+		[["Q"], "채비 거두기"],
+	]],
 	["화면", [
 		[["I"], "가방"],
 		[["J"], "어류 도감"],
@@ -61,6 +68,7 @@ const MOMENTS := {
 	"land_big": [[["Space"], "뜰채로 뜨기"], [["icon:mouse_left"], "다시 당겨 오기"]],
 	"tug": [[["icon:mouse_left"], "감기"], [["icon:mouse_right"], "대 당기기"], [["Shift", "icon:mouse_left"], "빨리 감기"], [["휠"], "드래그 조이기 / 풀기"]],
 	"fight": [[["icon:mouse_left"], "감기"], [["icon:mouse_right"], "대 당기기"], [["Shift", "icon:mouse_left"], "빨리 감기"]],
+	"helm": [[["W", "S"], "스로틀"], [["A", "D"], "키"], [["E"], "조타석 내려가기"]],
 }
 
 ## Listed too while it is dark and the torch is out.
@@ -86,6 +94,7 @@ func setup(owner_game) -> void:
 ## Which list fits now.
 func moment() -> String:
 	var f = game.f
+	if game.get("_helm_up") == true: return "helm"
 	if game.camp.hand < 0: return "empty"
 	match f.phase:
 		"idle": return "ready" if f.bail_open else "locked"

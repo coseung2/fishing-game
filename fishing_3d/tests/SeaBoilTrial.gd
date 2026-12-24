@@ -303,5 +303,25 @@ func the_birds() -> void:
 				Boils.FOUND: check(low > 5.5 and top < 14.0 and there >= (20 if great else 8), "%s: they wheel over it: %s" % [name, heights[name]])
 				Boils.FEEDING: check(top < 5.0 and sum / n < 4.0 and plunged[0] >= 10 and there >= (18 if great else 7), "%s: low, and plunging: %s, %d plunges" % [name, heights[name], plunged[0]])
 				Boils.SUNK: check(sat >= (22 if great else 7), "%s: they sit: %d" % [name, sat])
+	# Far birds: in sight to 500 m as specks of at least 2.5 px at 1080p, and
+	# near birds reach a school 450 m off inside its passing stage.
+	check(SeaBirds._far_seen(100.0) > 0.0 and SeaBirds._far_seen(250.0) > 0.0 and SeaBirds._far_seen(450.0) > 0.0 and SeaBirds._far_seen(500.0) > 0.0, "far shearwaters are in sight to 500 m")
+	for d: float in [100.0, 250.0, 450.0, 500.0]:
+		var px: float = SeaBirds._far_seen(d) * SeaBirds.SPAN_M * SeaBirds.PX_RAD / d
+		check(px >= 2.5, "a far bird draws %.1f px at %.0f m" % [px, d])
+	check(SeaBirds._far_seen(SeaBirds.FADED_M) == 0.0, "gone past the far fade")
+	var wide_box := true
+	for c in birds.get_children():
+		if c is MultiMeshInstance3D: wide_box = wide_box and c.custom_aabb.end.x >= 500.0 and c.custom_aabb.position.x <= -500.0
+	check(wide_box, "the bird batch covers the far sea to 500 m")
+	var far_one := {"stage": Boils.FOUND, "at": Vector2(450, 0), "way": Vector2(1, 0), "wide": 6.0, "pace": .6, "since": 0.0, "left": 60.0, "great": false}
+	birds.watch(far_one)
+	for i in 600:
+		birds._clock += 1.0 / 30.0
+		birds.fly(1.0 / 30.0)
+	var there_far := 0
+	for b: Dictionary in birds.birds:
+		if b.near and Vector2(b.pos.x, b.pos.z).distance_to(Vector2(450, 0)) < 18.0: there_far += 1
+	check(there_far >= 6, "near birds reach a school 450 m off inside the stage: %d there" % there_far)
 	print("SEA_BOIL birds: ", heights)
 	birds.free()

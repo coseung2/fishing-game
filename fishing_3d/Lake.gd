@@ -28,6 +28,10 @@ var _keys_from_play:=false
 ## The picker was opened from the sign by the dock, not by Esc.
 var _from_sign:=false
 var sign_prompt
+## The helm's keycaps (E at the ladder's foot; W/S, A/D, E at the helm; Q
+## when a line out holds her): short keys only, no words but the key's own.
+var helm_keys: PanelContainer = null
+var _helm_keys_said: Array = []
 var p=preload('res://Walker.gd').new()
 var f=preload('res://Angling.gd').new()
 ## On the open sea the angler has climbed to the upper helm (E at its ladder).
@@ -113,6 +117,7 @@ const GameClock=preload('res://scripts/fishing/GameClock.gd')
 const Weathers=preload('res://scripts/fishing/Weathers.gd')
 const Tides=preload('res://scripts/fishing/Tides.gd')
 const Kit=preload('res://ui/Kit.gd')
+const KeyGuide=preload('res://ui/KeyGuide.gd')
 const CatchChime=preload('res://scripts/audio/CatchChime.gd')
 const DoorChime=preload('res://scripts/audio/DoorChime.gd')
 const Soundscape=preload('res://scripts/audio/Soundscape.gd')
@@ -279,6 +284,12 @@ func _ready():
 	pointer_help=label(18,.045,.12,1170,36)
 	pointer_help.add_theme_stylebox_override('normal',Kit.roomy('tin',Vector2(14,6)))
 	ui.add_child(lesson)
+	helm_keys=PanelContainer.new()
+	helm_keys.name='HelmKeys'
+	helm_keys.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	helm_keys.add_theme_stylebox_override('panel',Kit.roomy('tin',Vector2(16,6)))
+	ui.add_child(helm_keys)
+	helm_keys.hide()
 	_setup_bail()
 	pointer.setup()
 	dot=label(27,.5,.5,35,40)
@@ -1133,6 +1144,54 @@ func lesson_cue() -> Array:
 func _refresh_lesson() -> void:
 	lesson.say(lesson_cue())
 
+## What keycaps the helm shows now, as rows: each row a list of key groups
+## and, where a key needs one short word, the word itself. Nothing at other
+## places, and nothing that reads as a paragraph.
+func _helm_key_spec() -> Array:
+	if screen!='play' or w==null or not w.has_method('helm_step'): return []
+	if _helm_up:
+		var keys: Array = [['W','S'],['A','D'],['E']]
+		if _helm_lines_blocked(): return [keys, [['Q'],'채비 거두기']]
+		return [keys]
+	if f.phase in ['charge','flight','retrieve','fight','land'] or f.held: return []
+	if not w.helm_ladder_near(p.global_position): return []
+	return [[['E']]]
+
+func _show_helm_keys() -> void:
+	if helm_keys==null: return
+	var spec: Array = _helm_key_spec()
+	if spec.is_empty():
+		if helm_keys.visible: helm_keys.hide()
+		_helm_keys_said=[]
+		return
+	if spec != _helm_keys_said:
+		_helm_keys_said=spec
+		for old in helm_keys.get_children():
+			helm_keys.remove_child(old)
+			old.queue_free()
+		var col:=VBoxContainer.new()
+		col.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		col.add_theme_constant_override('separation',7)
+		helm_keys.add_child(col)
+		for line: Array in spec:
+			var row:=HBoxContainer.new()
+			row.mouse_filter=Control.MOUSE_FILTER_IGNORE
+			row.add_theme_constant_override('separation',14)
+			for item in line:
+				if item is String:
+					var word:=Kit.words(Label.new(),17)
+					word.add_theme_font_override('font',preload('res://Gowun.ttf'))
+					word.text=item
+					word.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+					row.add_child(word)
+				else:
+					row.add_child(KeyGuide.caps(item,17,26))
+			col.add_child(row)
+	helm_keys.visible=true
+	helm_keys.size=helm_keys.get_combined_minimum_size()
+	var vp:=get_viewport().get_visible_rect().size
+	helm_keys.position=Vector2((vp.x-helm_keys.size.x)*.5,vp.y*.76+17.0-helm_keys.size.y*.5).round()
+
 ## How this pointer strikes: a free one also drags the view, so it strikes as it
 ## lets go.
 func strike_words() -> String:
@@ -1881,6 +1940,7 @@ func _process(_dt):
 		_refresh_bail()
 		station_shop.set_offered(_can_open_shop())
 	_refresh_lesson()
+	_show_helm_keys()
 	sign_prompt.visible=_near_travel_sign()
 	if sign_prompt.visible:
 		sign_prompt.text='여기를 눌러 다른 낚시터로 가기' if _pointer_touch else '[ E ]  다른 낚시터로 가기'

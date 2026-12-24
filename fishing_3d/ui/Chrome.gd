@@ -285,7 +285,8 @@ func _build_corner() -> void:
 	corner.hide()
 
 ## The five things at hand, low on the left: rods 1 to 3, the stool, the torch.
-## It never tells of a bite: that is for the bell, the alarm and the eye.
+## It never writes of a bite: that is for the bell, the alarm and the eye; a
+## trolling rod's number only shakes and glows while it holds a fish.
 var hotbar:=HBoxContainer.new()
 const HOT:=[['rod','1','1번 낚싯대'],['rod','2','2번 낚싯대'],['rod','3','3번 낚싯대'],['stool','4','의자에 앉기'],['torch','5','손전등']]
 var _hot_slots:=[]
@@ -304,6 +305,7 @@ func _build_hotbar() -> void:
 	for i in HOT.size():
 		var holder:=Control.new()
 		holder.custom_minimum_size=Vector2(58,58)
+		holder.pivot_offset=Vector2(29,29)
 		holder.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		var disc:=Panel.new()
 		disc.add_theme_stylebox_override('panel',Kit.skin('disc'))
@@ -331,6 +333,7 @@ func hot_state(slot:int) -> String:
 	return 'on' if game.p.torch.on else ''
 
 func _show_hotbar() -> void:
+	var t := Time.get_ticks_msec() / 1000.0
 	for i in _hot_slots.size():
 		var now:=hot_state(i)
 		var parts:Dictionary=_hot_slots[i]
@@ -339,6 +342,19 @@ func _show_hotbar() -> void:
 			parts.pic.modulate=Color(1,1,1,.55 if now=='' else 1.0)
 			parts.disc.modulate=Color(1.9,1.55,1.05) if now=='on' else Color.WHITE
 			parts.holder.accessibility_name='%s %s' % [HOT[i][2],{'':'','on':'사용 중','laid':'내려놓음'}[now]]
+		# A trolling rod with a fish on it shakes its number and glows, so the
+		# take is seen from the helm looking ahead; no words are written.
+		var calling: bool = i < game.camp.SLOTS and game.camp.trolling_bite(i)
+		if calling:
+			parts.holder.rotation=sin(t*18.0)*.16
+			parts.holder.scale=Vector2.ONE*(1.0+.15*(.5+.5*sin(t*14.0)))
+			parts.disc.modulate=Color(2.3,1.75+.35*sin(t*18.0),.72,1.0)
+			parts.pic.modulate=Color(1,1,1,1)
+		elif parts.holder.rotation!=0.0 or parts.holder.scale!=Vector2.ONE:
+			parts.holder.rotation=0.0
+			parts.holder.scale=Vector2.ONE
+			parts.pic.modulate=Color(1,1,1,.55 if now=='' else 1.0)
+			parts.disc.modulate=Color(1.9,1.55,1.05) if now=='on' else Color.WHITE
 
 ## The bell or alarm on this rod, at the chip's end.
 var _chip_alarm:TextureRect

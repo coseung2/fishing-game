@@ -16,6 +16,7 @@ const Boils := preload("res://scripts/fishing/Boils.gd")
 const Helm := preload("res://scripts/fishing/Helm.gd")
 const TackleSounds := preload("res://scripts/audio/TackleSounds.gd")
 const LaidCast := preload("res://scripts/fishing/LaidCast.gd")
+const SizeClass := preload("res://scripts/data/SizeClass.gd")
 const DT := 1.0 / 60.0
 
 var checks := 0
@@ -249,6 +250,22 @@ func tick(lake: Node) -> void:
 	lake._physics_process(DT)
 
 
+## A seed whose first roll picks a row in `wanted` (species ids) from `odds`.
+func pick_seed(odds: Array, catalog: Array, wanted: Array) -> int:
+	var total := 0.0
+	for w in odds: total += maxf(0.0, float(w))
+	for n in range(1, 5000):
+		var r := RandomNumberGenerator.new()
+		r.seed = n
+		var roll := r.randf() * total
+		for i in odds.size():
+			roll -= maxf(0.0, float(odds[i]))
+			if roll < 0.0:
+				if str(catalog[i].species_id) in wanted: return n
+				break
+	return 0
+
+
 func lake_checks() -> void:
 	var lake: Node = LAKE.instantiate()
 	root.add_child(lake)
@@ -330,22 +347,31 @@ func lake_checks() -> void:
 	check(lake.camp.rang == [0, TackleSounds.DRAG], "the drag answers: %s" % str(lake.camp.rang))
 	await tick(lake)
 	check(cast.phase == "bite" and cast.tug() >= .7, "the rod stays bent while it holds")
+	check(stand.get_meta("bell").visible and lake.camp.rang == [0, TackleSounds.BELL], "the fitted bell on the stand answers the take: %s" % str(lake.camp.rang))
+	# While the take lasts, the rod's number on the hotbar glows, even from the
+	# helm looking ahead; no words are shown.
+	lake.chrome._show_hotbar()
+	check(lake.camp.trolling_bite(0) and lake.chrome.hot_state(0) == "laid", "the trolling rod stays on the hotbar from the helm")
+	check(lake.chrome._hot_slots[0].disc.modulate.r > 1.5, "its number glows during the take: %s" % str(lake.chrome._hot_slots[0].disc.modulate))
 	# Late: the fish shakes the lure and goes; the lure trails on as before.
 	tr.rng.seed = 777
 	for i in 140:
 		lake.camp.tick(.05)
 	check(cast.phase == "wait" and not cast.kept.get("robbed", false), "late, it is gone and the lure trails on")
 	check(lake.camp.trolls[0] != null and lake.camp.laid(0) and stand.visible, "the rod keeps trolling after a miss")
-	# The angler climbs down from the helm to the ladder foot, then takes the
-	# rod from the stern holder: she drops to a slow way and the fight begins.
+	lake.chrome._show_hotbar()
+	check(not lake.camp.trolling_bite(0) and lake.chrome._hot_slots[0].disc.modulate.is_equal_approx(Color.WHITE) and lake.chrome._hot_slots[0].holder.scale == Vector2.ONE, "the hotbar settles after the miss")
+	# The rod is taken straight from the helm: no E first, though the stern
+	# holder is beyond arm's reach. The angler comes down to the ladder foot,
+	# she drops to a slow way and the ordinary fight begins.
 	check(lake.camp._troll_bite(0), "another take")
 	var bite_idx: int = cast.kept.index
 	var before_kn: float = w.helm.speed_knots()
-	tap(KEY_E)
-	check(not lake._helm_up and lake.p.global_position.distance_to(w.helm_ladder_at()) < .05, "E climbs down to the ladder foot on deck")
-	check(lake.camp.in_reach(0), "the stern holder is within reach from the ladder foot")
+	check(not lake.camp.in_reach(0), "the stern holder is out of arm's reach from the helm")
+	check(lake._helm_up, "the angler is still at the helm when the number key is pressed")
 	lake.camp.press(0)
-	check(lake.camp.hand == 0 and lake.camp.trolls[0] == null and lake.camp.laid_count() == 0, "the rod is taken up from the stern holder")
+	check(lake.camp.hand == 0 and lake.camp.trolls[0] == null and lake.camp.laid_count() == 0, "the rod is taken up from the stern holder straight from the helm")
+	check(not lake._helm_up and lake.p.global_position.distance_to(w.helm_ladder_at()) < .05, "taking it brings the angler down to the ladder foot")
 	check(lake.f.phase == "bite" and lake.f.index == bite_idx and lake.f.spin == null and lake.f.story == null, "the fish is on the rod in hand")
 	check(lake.f.rig == "lure" and lake.f._cast_rig == "lure", "it fights as a lure fish")
 	check(w.helm.throttle <= Helm.LOW_LEVER + 1e-6, "the lever drops to a slow way: %.2f" % w.helm.throttle)
@@ -369,5 +395,70 @@ func lake_checks() -> void:
 	lake.camp.press(1)
 	check(lake.camp.trolls[1] != null and lake.camp.hand == -1, "the second lure rod goes to the next spot along the stern")
 	check(lake.camp.stands[1].global_transform.origin.x < w.troll_holder(0).origin.x - .3, "the two stands stand apart")
+	# --- The great flock's rule reaches trolling too (docs 4.2 and 7.2) ----
+	# The lure's own water (Boils.now, at the moment of the take) is its boil
+	# condition; outside a great flock the two great kinds cannot take, at a
+	# great flock's feeding edge they do, and a great-flock amberjack keeps
+	# its full length through the strike.
+	var fl = lake.f
+	var tr0 = lake.camp.trolls[0]
+	var cast0 = lake.camp.casts[0]
+	var row_of := {}
+	for i in fl.catalog.size(): row_of[str(fl.catalog[i].species_id)] = i
+	var great_ids := ["chamdarangeo", "dotsaechi"]
+	var boil := {"stage": Boils.FEEDING, "at": tr0.at + Vector2(120.0, 0.0), "way": Vector2(1, 0), "wide": 6.5, "great": true, "pace": .6, "since": 0.0, "left": 60.0}
+	# (1) Far outside a great flock, and at a small ordinary flock's edge.
+	fl.boils.now = boil.duplicate()
+	var odds_off: Array = lake.camp._troll_odds(0)
+	check(lake.camp.troll_boil(0).get("boil") == "great off", "far off the great flock the trailing lure's water is plain: %s" % str(lake.camp.troll_boil(0)))
+	check(float(odds_off[row_of["chamdarangeo"]]) == 0.0 and float(odds_off[row_of["dotsaechi"]]) == 0.0, "no great flock, no big tuna or sailfish on the troll: %.2f, %.2f" % [odds_off[row_of["chamdarangeo"]], odds_off[row_of["dotsaechi"]]])
+	boil["at"] = tr0.at - Vector2(1, 0) * (6.5 + 2.0)
+	boil["great"] = false
+	fl.boils.now = boil.duplicate()
+	var odds_small: Array = lake.camp._troll_odds(0)
+	check(float(odds_small[row_of["chamdarangeo"]]) == 0.0 and float(odds_small[row_of["dotsaechi"]]) == 0.0, "a small flock's edge does not bring them either: %.2f, %.2f" % [odds_small[row_of["chamdarangeo"]], odds_small[row_of["dotsaechi"]]])
+	# (2) Great flock's feeding edge: both come, and a take draws one.
+	boil["at"] = tr0.at - Vector2(1, 0) * (6.5 + 3.0)
+	boil["great"] = true
+	fl.boils.now = boil.duplicate()
+	var edge_sea: Dictionary = lake.camp.troll_boil(0)
+	check(edge_sea.get("boil") == "great front", "a lure at the great flock's front edge meets it: %s" % str(edge_sea))
+	var odds_edge: Array = lake.camp._troll_odds(0)
+	check(float(odds_edge[row_of["chamdarangeo"]]) > 0.0 and float(odds_edge[row_of["dotsaechi"]]) > 0.0, "at a great flock's feeding edge both are on the troll: %.3f, %.3f" % [odds_edge[row_of["chamdarangeo"]], odds_edge[row_of["dotsaechi"]]])
+	var great_seed := pick_seed(odds_edge, fl.catalog, great_ids)
+	tr0.rng.seed = great_seed
+	check(great_seed > 0 and lake.camp._troll_bite(0), "a take comes at the great flock's edge")
+	check(str(fl.catalog[cast0.kept.index].species_id) in great_ids, "the take is one of the great flock's own: %s" % str(fl.catalog[cast0.kept.index].species_id))
+	check(str(cast0.kept.get("troll_boil", {}).get("boil", "")) == "great front", "the take keeps the water it came from: %s" % str(cast0.kept.get("troll_boil", {})))
+	# Let the lure trail again for the amberjack below.
+	cast0.phase = "wait"
+	cast0.timer = 0.0
+	cast0.drops = false
+	cast0.kept["phase"] = "wait"
+	cast0.kept["drops"] = false
+	lake.camp._told[0]["drag"] = 0.0
+	# (3) A big amberjack taken under the great flock is not cut down.
+	var odds_great: Array = lake.camp._troll_odds(0)
+	check(float(odds_great[row_of["busiri"]]) > 0.0, "amberjack is on the trolling lure at the great flock's edge")
+	var busiri_seed := pick_seed(odds_great, fl.catalog, ["busiri"])
+	tr0.rng.seed = busiri_seed
+	check(busiri_seed > 0 and lake.camp._troll_bite(0) and str(fl.catalog[cast0.kept.index].species_id) == "busiri", "the take is an amberjack: %s" % str(fl.catalog[cast0.kept.index].species_id))
+	lake.camp.press(0)
+	check(lake.camp.hand == 0 and fl.phase == "bite" and str(fl.catalog[fl.index].species_id) == "busiri", "the amberjack is on the rod in hand, taken from the stern holder")
+	check(str(fl.troll_boil.get("boil", "")) == "great front", "the rod in hand remembers the water it took in: %s" % str(fl.troll_boil))
+	# A stale cast's conditions (which would cut a metre-long fish) must not be read.
+	fl.spot_conditions = {"boil": "front"}
+	var bus_idx: int = fl.index
+	var size_seed := 0
+	for n in range(1, 5000):
+		seed(n)
+		if SizeClass.length_for(bus_idx, randf()) >= 105.0:
+			size_seed = n
+			break
+	check(size_seed > 0, "a roll gives a metre-long amberjack")
+	seed(size_seed)
+	fl.click(true, lake.p, w)
+	check(fl.phase == "fight" and fl.hooked_cm >= 100.0, "the great flock's amberjack keeps its full length: %.1f cm" % fl.hooked_cm)
+	check(Boils.grown("busiri", fl.hooked_cm, {"boil": "front"}) < 100.0, "the same fish outside a great flock would have been cut to %.1f cm" % Boils.grown("busiri", fl.hooked_cm, {"boil": "front"}))
 	lake.queue_free()
 	await process_frame

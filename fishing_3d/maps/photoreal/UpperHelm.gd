@@ -294,6 +294,15 @@ static func build(parent:Node3D,roof_origin:=ROOT_DEFAULT,main_deck_y:=MAIN_DECK
 		_pipe(wheel,"Spoke",[dir*.035,dir*.135+Vector3(0,0,-.020),dir*.177],.013,steel)
 	_round(wheel,"WheelBoss",Vector3.ZERO,Vector3(.088,.088,.060),.023,dark)
 	_dial(root,"SpeedGauge",SPEED_PIVOT,"kn",steel,dark,cream,red)
+	# A colour band inside the ticks marks the 4 to 7 knot trolling window, no words.
+	var band_mat:=_material(Color("2f9e6b"),.50,.0,17,.10,.3)
+	var band_pts:Array=[]
+	var a_low:float=220.0-260.0*4.0/14.0
+	var a_high:float=220.0-260.0*7.0/14.0
+	for i in 13:
+		var a:=deg_to_rad(lerpf(a_low,a_high,float(i)/12.0))
+		band_pts.append(Vector3(cos(a)*.065,sin(a)*.065,.031))
+	_pipe(root.get_node("SpeedGauge"),"TrollSpeedBand",band_pts,.0042,band_mat,8)
 	_dial(root,"RPMGauge",RPM_PIVOT,"RPM",steel,dark,cream,red)
 	_dial(root,"Compass",COMPASS_PIVOT,"N",steel,dark,cream,red)
 	_round(root,"ThrottleHousing",THROTTLE_PIVOT-Vector3.UP*.06,Vector3(.16,.15,.26),.04,dark)

@@ -2,12 +2,14 @@ shader_type spatial;
 // renderer: forward_plus
 // A sea bird (SeaBirds.gd). UV.x runs out along the wing, UV.y marks what is
 // wing. INSTANCE_CUSTOM: how hard it is beating, its own place in the beat,
-// how far its wings are folded.
-render_mode cull_disabled;
+// how far its wings are folded, and how far off it is (1: a dark silhouette).
+render_mode cull_disabled, fog_disabled;
 uniform float elbow = 0.25;
 uniform float beat = 3.3;
+varying float v_far;
 
 void vertex() {
+	v_far = INSTANCE_CUSTOM.w;
 	if (UV.y > 0.5) {
 		float t = (TIME * beat + INSTANCE_CUSTOM.y) * 6.2832;
 		float work = INSTANCE_CUSTOM.x;
@@ -38,9 +40,9 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = COLOR.rgb;
+	ALBEDO = mix(COLOR.rgb, vec3(0.008, 0.007, 0.0065), v_far);
 	ROUGHNESS = 0.85;
-	SPECULAR = 0.2;
+	SPECULAR = 0.2 * (1.0 - v_far);
 	if (!FRONT_FACING) NORMAL = -NORMAL;
-	BACKLIGHT = COLOR.rgb * 0.25;
+	BACKLIGHT = COLOR.rgb * 0.25 * (1.0 - v_far);
 }
