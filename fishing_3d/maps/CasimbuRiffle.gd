@@ -23,6 +23,7 @@ var _outer_ridges
 const CasimbuGrass=preload('res://maps/photoreal/CasimbuGrass.gd')
 const CasimbuGround=preload('res://maps/photoreal/CasimbuGround.gd')
 const CasimbuProps=preload('res://maps/photoreal/CasimbuProps.gd')
+const CasimbuCanoe=preload('res://maps/photoreal/CasimbuCanoe.gd')
 const CasimbuTrees=preload('res://maps/photoreal/CasimbuTrees.gd')
 const SightFeatures=preload('res://maps/photoreal/CasimbuSightFeatures.gd')
 ## Photoreal tier: 2K scans for the camp's and canoes' repeated flat wood
@@ -298,7 +299,10 @@ func shelf():
 	canoe.position=Vector3(13.2,0,9.0)
 	canoe.rotation.y=.4
 	float_on_water(canoe,.5)
-	if scanned: CasimbuProps.shelf(self,canoe)
+	if scanned:
+		var visual=CasimbuCanoe.replace(self,canoe,false,'b8453a')
+		CasimbuProps.shelf(self,visual)
+		CasimbuCanoe.moor(self,canoe,visual)
 	else: box(Vector3(15.0,.4,7.6),Vector3(.1,1.2,.1),PLANKS[5])
 
 ## White water between boulders below the falls, and riffles downstream.
@@ -392,7 +396,10 @@ func beach_camp():
 	var canoe=boat('canoe','2f7a5a')
 	canoe.position=Vector3(cx(CAMP_Z-6)-hw(CAMP_Z-6)-1.8,height(cx(CAMP_Z-6)-hw(CAMP_Z-6)-1.8,CAMP_Z-6)+.12,CAMP_Z-6)
 	canoe.rotation=Vector3(.03,-.35,.06)
-	if scanned: CasimbuProps.camp(self,canoe,bx,ground_y,CAMP_Z)
+	if scanned:
+		var visual=CasimbuCanoe.replace(self,canoe,true,'2f7a5a')
+		CasimbuProps.camp(self,visual,bx,ground_y,CAMP_Z)
+		CasimbuCanoe.anchor_bank(self,canoe,visual)
 	else:
 		# Longtail: an engine on the stern with its long shaft out behind.
 		var motor=BoxMesh.new()

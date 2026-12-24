@@ -68,6 +68,46 @@ func collider_top(xf:Transform3D,size:Vector3,wx:float,wz:float)->float:
 	if absf(p.x)>size.x*.5+.000001 or absf(p.z)>size.z*.5+.000001: return -INF
 	return (xf*p).y
 
+# Conservative gross visible-facing triangle area below the maximum wet
+# threshold. Not a screenshot black-pixel metric; excludes downward faces.
+func wet_fraction(tris:Array,xf:Transform3D)->float:
+	var total:=0.0
+	var wet:=0.0
+	for tri in tris:
+		var a:Vector3=xf*tri[0]
+		var b:Vector3=xf*tri[1]
+		var c:Vector3=xf*tri[2]
+		var n:Vector3=(c-a).cross(b-a)
+		var area:=n.length()*.5
+		if n.normalized().y < -.15:continue
+		total+=area
+		var points:Array=[a,b,c]
+		var clipped:Array=[]
+		for j in 3:
+			var p:Vector3=points[j]
+			var q:Vector3=points[(j+1)%3]
+			if p.y<=.0725:clipped.append(p)
+			if (p.y<=.0725)!=(q.y<=.0725):
+				clipped.append(p.lerp(q,(.0725-p.y)/(q.y-p.y)))
+		for j in range(1,clipped.size()-1):
+			wet+=(clipped[j]-clipped[0]).cross(clipped[j+1]-clipped[0]).length()*.5
+	return wet/maxf(total,.0001)
+
+func clusters(tris:Array,size:Vector3)->void:
+	var count:=clampi(roundi(size.z/.9),3,6)
+	check(tris.size()==2112+count*288,"actual cluster count, 288 triangles per rounded mass")
+	for i in count:
+		var low:=Vector3.INF
+		var high:=-Vector3.INF
+		for j in range(2112+i*288,2112+(i+1)*288):
+			for p:Vector3 in tris[j]:
+				low=low.min(p); high=high.max(p)
+		var span:=high-low
+		check(maxf(span.x,span.z)>=.5 and maxf(span.x,span.z)<=2.0,"rock dimensions 0.5~2m")
+		check(low.x>=-size.x*.5 and high.x<=size.x*.5 and low.z>=-size.z*.5 and high.z<=size.z*.5,"within original horizontal collider")
+		check(high.y<=size.y*.5-.03,"no rock protrudes into stance")
+	print("Shelf rounded cluster components=",count)
+
 func _initialize():
 	var f:=Fixture.new()
 	root.add_child(f)
@@ -82,6 +122,10 @@ func _initialize():
 		var node:=Shelf.replace_visual(f,transforms[i],sizes[i],mat,i)
 		var tris:=geometry(node.mesh,sizes[i])
 		tri_by_slab.append(tris)
+		clusters(tris,sizes[i])
+		var wet:=wet_fraction(tris,transforms[i])
+		print("Shelf gross non-downward wet area fraction ",i," = ",wet)
+		check(wet<=.30,"potential wet coating <=30% of gross non-downward area")
 		total_tri+=tris.size()
 		check(f.bodies[i].transform==transforms[i],"Exact collider transform")
 		check(f.bodies[i].get_child(0).shape.size==sizes[i],"Exact box size")
