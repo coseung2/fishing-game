@@ -265,8 +265,11 @@ func _wrote() -> bool:
 # --- The file -------------------------------------------------------------------
 
 func _data() -> Dictionary:
-	return {"version": 1, "points": points, "bait": bait.duplicate(), "hooks": hooks.duplicate(), "paid": paid.duplicate(),
-		"settled": settled.duplicate(), "hauls_paid": hauls_paid}
+	var out := {"version": 1, "points": points, "bait": bait.duplicate(), "hooks": hooks.duplicate(), "paid": paid.duplicate(),
+		"settled": settled.duplicate()}
+	# A purse that was never paid so is written as it always was.
+	if hauls_paid > 0: out.hauls_paid = hauls_paid
+	return out
 
 
 func _take(from: Dictionary) -> void:
