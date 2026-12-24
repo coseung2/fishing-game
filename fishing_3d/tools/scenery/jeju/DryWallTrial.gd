@@ -10,6 +10,7 @@ var min_burial:=INF
 var max_burial:=-INF
 var through:=0
 var blocked:=0
+var fill_tri:=0
 var world
 func _initialize()->void: call_deferred('run')
 func check(ok:bool,label:String)->void:
@@ -40,8 +41,17 @@ func run()->void:
 			var p:PackedVector3Array=arr[Mesh.ARRAY_VERTEX]
 			var n:PackedVector3Array=arr[Mesh.ARRAY_NORMAL]
 			# Broken faces keep their own corners: a stone is welded back into one
-			# shell by place before it is judged. COLOR.r is each stone's own.
-			var welded:=weld(p,n,arr[Mesh.ARRAY_COLOR],arr[Mesh.ARRAY_INDEX])
+			# shell by place before it is judged. COLOR.r is each stone's own;
+			# negative is the dark inner fill behind the face.
+			var src_ids:PackedInt32Array=arr[Mesh.ARRAY_INDEX]
+			var src_col:PackedColorArray=arr[Mesh.ARRAY_COLOR]
+			var stone_ids:=PackedInt32Array()
+			for f in range(0,src_ids.size(),3):
+				if src_col[src_ids[f]].r<0.:
+					fill_tri+=1
+					continue
+				stone_ids.append_array([src_ids[f],src_ids[f+1],src_ids[f+2]])
+			var welded:=weld(p,n,src_col,stone_ids)
 			p=welded[0]
 			n=welded[1]
 			var ids:PackedInt32Array=welded[2]
@@ -79,7 +89,8 @@ func run()->void:
 	check(p5>=.17 and p95<=.53 and p95/p5>=2.3,'diameter P5-P95 20-50 cm')
 	check(base_count>0 and min_burial>=.199 and max_burial<=.301,'base burial fraction')
 	check(through>0 and blocked>0,'real light gaps')
-	print('DRYWALL stones=',sizes.size(),' p5=',p5,' p95=',p95,' ratio=',p95/p5,' basal=',base_count,' burial=',min_burial,'..',max_burial,' rays open/solid=',through,'/',blocked,' old/new tris=',old_tri,'/',new_tri,' checks=',checks,' errors=',failures)
+	check(fill_tri>0,'dark inner fill')
+	print('DRYWALL stones=',sizes.size(),' p5=',p5,' p95=',p95,' ratio=',p95/p5,' basal=',base_count,' burial=',min_burial,'..',max_burial,' rays open/solid=',through,'/',blocked,' fill_tri=',fill_tri,' old/new tris=',old_tri,'/',new_tri,' checks=',checks,' errors=',failures)
 	if is_instance_valid(world):
 		world.queue_free()
 		await process_frame

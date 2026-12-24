@@ -130,6 +130,27 @@ static func shape_jeju(from:float,to:float,line:Callable,ground:Callable,open:Ca
 		var lo:=maxf(-75.,30.*gate-17.*wall+2.6)
 		var hi:=minf(75.,30.*(gate+1)-17.*wall)
 		if hi-lo<.03 or hi<from-.8 or lo>to+.8: continue
+		# Dark core behind the face: a continuous inner fill so the joints
+		# between stones never show sky, grass or the far side. Kept as
+		# banded quads and marked COLOR.r = -1 for the trial.
+		var cx:=maxf(lo+.02,from)
+		var cx_end:=minf(hi-.02,to)
+		while cx<cx_end-.05:
+			var nx:=minf(cx+.55,cx_end)
+			var cz0:float=line.call(cx)
+			var cz1:float=line.call(nx)
+			var cg0:float=ground.call(cx,cz0)
+			var cg1:float=ground.call(nx,cz1)
+			var cb:=pts.size()
+			pts.append(Vector3(cx,cg0+.02,cz0))
+			pts.append(Vector3(cx,cg0+.93,cz0))
+			pts.append(Vector3(nx,cg1+.02,cz1))
+			pts.append(Vector3(nx,cg1+.93,cz1))
+			for q in 4:
+				norms.append(Vector3(0,0,1))
+				colors.append(Color(-1,1,1))
+			idx.append_array([cb,cb+2,cb+1,cb+1,cb+2,cb+3])
+			cx=nx
 		for row in 5:
 			var a:=lo+.012
 			var serial:=0

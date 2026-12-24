@@ -32,6 +32,8 @@ uniform float drums = 0.0;
 // run down it and lain on it.
 uniform float stain = 0.0;
 uniform float rust = 0.0;
+// Jeju column heads: COLOR.b marks the flat inner dish that stands full of water.
+uniform float puddles = 0.0;
 varying vec3 wp;
 varying vec3 wn;
 void vertex(){
@@ -54,6 +56,16 @@ vec3 tri_normal(vec3 p,vec3 n){
 	vec3 tx=texture(detail_normal,p.zy).rgb*2.-1.;
 	vec3 ty=texture(detail_normal,p.xz).rgb*2.-1.;
 	vec3 tz=texture(detail_normal,p.xy).rgb*2.-1.;
+	tx=vec3(tx.xy+n.zy,abs(tx.z)*n.x);
+	ty=vec3(ty.xy+n.xz,abs(ty.z)*n.y);
+	tz=vec3(tz.xy+n.xy,abs(tz.z)*n.z);
+	return normalize(tx.zyx*w.x+ty.xzy*w.y+tz.xyz*w.z);
+}
+vec3 tri_normal_lod(vec3 p,vec3 n,float lod){
+	vec3 w=pow(abs(n),vec3(4.));w/=w.x+w.y+w.z;
+	vec3 tx=textureLod(detail_normal,p.zy,lod).rgb*2.-1.;
+	vec3 ty=textureLod(detail_normal,p.xz,lod).rgb*2.-1.;
+	vec3 tz=textureLod(detail_normal,p.xy,lod).rgb*2.-1.;
 	tx=vec3(tx.xy+n.zy,abs(tx.z)*n.x);
 	ty=vec3(ty.xy+n.xz,abs(ty.z)*n.y);
 	tz=vec3(tz.xy+n.xy,abs(tz.z)*n.z);
@@ -106,25 +118,26 @@ void fragment(){
 		scan_lum=lum;
 		// The scan is veined with pale quartz, and basalt never is.
 		lum=mix(lum,min(lum,.17)+max(lum-.17,0.)*.22,drums);
-		col=mix(col,base_color*(.35+2.6*lum)*(.85+.3*broad),detail_mix);
+		col=mix(col,base_color*(.30+2.3*lum)*(.85+.3*broad),detail_mix);
 		vec3 arm=tri(detail_arm,dp,dn);
 		AO=mix(1.,arm.r,detail_mix);
 		AO_LIGHT_AFFECT=.3;
 		rough_scan=mix(.92,arm.g,detail_mix);
-		// Columns: the scan's small grooves read as scratched plastic; keep
-		// only its broad form and let the procedural grain do the rest.
-		float scan_n=detail_mix*(1.-clamp(drums,0.,1.));
+		// Columns: keep the scan's rough rock normal, sampled at a lower mip so
+		// its fine grain does not alias into scratched parallel lines, plus a
+		// crisp procedural grain that does the close relief.
+		float scan_n=detail_mix*mix(1.,.80,clamp(drums,0.,1.));
 		if(scan_n>0.01){
-			vec3 nw=tri_normal(dp,dn);
+			vec3 nw=tri_normal_lod(dp,dn,1.8);
 			NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(nw,0.)).xyz,scan_n));
 		}
 		if(drums>0.){
-			float micro=fbm(wp*vec3(9.,7.,9.));
+			float micro=fbm(wp*vec3(7.,5.,7.))*.62+fbm(wp*vec3(23.,19.,23.)+4.)*.38;
 			vec3 across=dFdx(VERTEX),along=dFdy(VERTEX);
 			vec3 r1=cross(along,NORMAL),r2=cross(NORMAL,across);
 			float det=dot(across,r1);
 			vec3 ms=sign(det)*(dFdx(micro)*r1+dFdy(micro)*r2);
-			NORMAL=normalize(abs(det)*NORMAL+ms*.010);
+			NORMAL=normalize(abs(det)*NORMAL+ms*.024);
 		}
 	}
 	// The scan has no gas holes of its own: cut them into it, as relief and
@@ -175,8 +188,8 @@ void fragment(){
 	col=mix(col,vec3(dot(col,vec3(.3,.6,.1)))*vec3(.97,1.,1.04),.6*drums);
 	// Weathered red-brown spreads faintly over several slabs rather than one.
 	float rust_patch=fbm(wp*vec3(.13,.08,.13)+21.)*.70+broad*.30;
-	float rust_mask=smoothstep(.47,.63,rust_patch);
-	col=mix(col,mix(col*vec3(1.42,1.12,.92),col*vec3(1.30,1.08,.92)+vec3(.006,.002,0.),drums),rust*rust_mask*.85*smoothstep(.45,1.35,above));
+	float rust_mask=smoothstep(.46,.62,rust_patch);
+	col=mix(col,mix(col*vec3(1.46,1.14,.90),col*vec3(1.32,1.09,.92)+vec3(.006,.002,0.),drums),rust*rust_mask*.92*smoothstep(.65,1.7,above));
 	// Wet strip: dark and slightly glossy, its top wandering 0.4-0.9 m above
 	// the tide line; below it green-brown algae and barnacles round the water.
 	float wet_top=wet_line+.14+ragg;
@@ -202,10 +215,17 @@ void fragment(){
 	float under=(1.-smoothstep(-.55,-.08,wp.y+ragg*.25))*wet;
 	vec3 weed_tint=mix(vec3(.18,.27,.13),vec3(.30,.24,.12),smoothstep(.30,.70,grain));
 	col=mix(col,col*weed_tint*(.70+.90*scan_lum+.30*grain),under*.88);
-	ALBEDO=col;
 	float wet_gloss=wet*(1.-.75*algae)*(1.-.6*under);
-	ROUGHNESS=mix(mix(rough_scan,mix(.52,.64,drums),algae),mix(.30,.36,drums),wet_gloss);
+	// Standing water in the dished heads: flat dark mirror with sky gloss.
+	float pb=COLOR.b+.28*(fbm(wp*vec3(17.,13.,17.))-.5);
+	float puddle=puddles*smoothstep(.28,.62,pb)*smoothstep(.12,.40,normalize(wn).y);
+	col=mix(col,vec3(.014,.018,.020),puddle*.60);
+	ALBEDO=col;
+	ROUGHNESS=mix(mix(rough_scan,mix(.52,.64,drums),algae),mix(.22,.30,drums),wet_gloss);
 	ROUGHNESS=mix(ROUGHNESS,.96,under);
-	SPECULAR=mix(mix(.35,.07,drums),mix(.55,.40,drums),wet_gloss)*(1.-.85*under);
+	ROUGHNESS=mix(ROUGHNESS,.55,puddle);
+	SPECULAR=mix(mix(.35,.07,drums),mix(.68,.50,drums),wet_gloss)*(1.-.85*under);
+	SPECULAR=mix(SPECULAR,.08,puddle);
+	NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz,puddle*.4));
 	if(stain>0.)SPECULAR=mix(.12,.3,wet)*(1.-under);
 }

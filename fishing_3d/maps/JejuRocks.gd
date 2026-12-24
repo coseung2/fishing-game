@@ -96,33 +96,41 @@ func shelf(x:float,z:float)->float:
 	var along:=1.0-smoothstep(1.5+ragged,4.0+ragged,z-POINT_Z-3.5)
 	return across*along
 
-## How far below the paving the cracks' floor sits (the heads are placed
-## within 5 cm of height(), so the floor stays 15-45 cm under them).
-const GAP_DROP:=.15
+## How far below the paving the cracks' floor sits (a cell's lowest top
+## corner and its bevel stay at least 10 cm above it).
+const GAP_DROP:=.19
 
 func _gap_floor(x:float,z:float)->float:
-	# Black sand, a little uneven, under the columns; the shader adds the
-	# gravel and the pools.
-	return float(height(x,z))-GAP_DROP+.012*noise.get_noise_2d(x*6.0,z*6.0)+.006*noise.get_noise_2d(x*17.0,z*17.0)
+	# Black-grey sand, a little uneven, under the columns; the shader adds
+	# the gravel and the pools.
+	return drawn_height(x,z)-GAP_DROP+.010*noise.get_noise_2d(x*6.0,z*6.0)+.005*noise.get_noise_2d(x*17.0,z*17.0)
 
-## Lower only what is drawn of the terrain under the paving: the ground's
-## collision mesh was already made from the old shape, so the walker's height
-## does not change, while the cracks can see the sand floor below.
-func _sink_shelf_ground()->void:
+## Lower only what is drawn of the terrain under the rock strip: the ground's
+## collision mesh was already made from the unlowered shape, so the walker's
+## height does not change, while no rising ground ever clips a column head.
+## Near the turf the lowering fades out, so the grass swallows the heads.
+func _sink_rock_ground()->void:
 	if _land==null or _land.mesh==null: return
 	var arr:Array=_land.mesh.surface_get_arrays(0)
 	var pts:PackedVector3Array=arr[Mesh.ARRAY_VERTEX]
 	for i in pts.size():
 		var p:=pts[i]
-		if absf(p.x)>10.0 or p.z<-12.0 or p.z>4.0: continue
-		if coast(p.x,p.z)<-.25: continue
-		var m:=smoothstep(.10,.38,shelf(p.x,p.z))
+		if absf(p.x)>98.0 or p.z<-35.0 or p.z>45.0: continue
+		if coast(p.x,p.z)<-.2: continue
+		var buried:=_turf(p.x,p.z)
+		var m:=1.0-smoothstep(.70,.88,buried)
 		if m<=0.0: continue
-		pts[i]=Vector3(p.x,p.y-(GAP_DROP+.07)*m,p.z)
+		pts[i]=Vector3(p.x,p.y-.32*m,p.z)
 	arr[Mesh.ARRAY_VERTEX]=pts
 	var mesh:=ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
 	_land.mesh=mesh
+
+## One continuous dark-grey floor under the whole rock strip, from the
+## waterline up to where the turf takes over.
+func _gap_keep(x:float,z:float)->float:
+	if coast(x,z)<-.05 or _turf(x,z)>.84: return 0.0
+	return 1.0
 
 func height(x,z):
 	var d:=coast(x,z)
@@ -199,22 +207,22 @@ func _group_top(x:float,z:float)->float:
 func _column_top(x:float,z:float)->float:
 	var d:=coast(x,z)
 	var on:=shelf(x,z)
-	# They run on under the turf, which has crept over the last of them.
+	# Columns run in under the turf; only the last strip by the grass edge is
+	# left to soil and sand.
 	var buried:=_turf(x,z)
-	if buried>.72: return -INF
+	if buried>.88: return -INF
 	if d>=0.0:
-		# On land the heads stay within 5 cm of the walkable height(); the
-		# tilt of each head adds about 1.8 cm.
-		var head:=float(height(x,z))+.022+.005*sin(x*5.3+z*3.7)
-		return head-smoothstep(.10,.72,buried)*.42
-	# Seaward of the waterline: tall organ-pipe faces, at least a metre out
-	# of the swell, breaking off in 24-48 cm groups down into the sea.
+		# On land every cell is a head just over the drawn ground (whose
+		# collision is the walker's floor), so no cell sinks under the terrain
+		# mesh and the rock reads as one mass. Within 5 cm of height().
+		return drawn_height(x,z)+.022+.005*sin(x*5.3+z*3.7)
 	var edge:=LEDGE_TOP if on>.45 else maxf(1.06,1.38+noise.get_noise_1d(x*1.3+7.0)*.55)
-	var h:=edge+.10+_group_top(x,z)+.05*sin(x*29.3+z*17.1)+.03*sin(x*61.0-z*43.0)
-	if d>-1.15:
-		return maxf(h,1.02)
-	h-=.40*(floorf((-d-1.15)/.52)+1.0)
-	if d<-4.6 or h<float(height(x,z))+.30: return -INF
+	var h:=edge+.10+_group_top(x,z)+.10*sin(x*29.3+z*17.1)+.06*sin(x*61.0-z*43.0)
+	if d>=-1.15: return maxf(h,1.02)
+	# Wave-cut apron: tops step down in groups but stop above the swell
+	# rather than lying as flat submerged slabs in the clear water.
+	h-=.38*(floorf((-d-1.15)/.55)+1.0)
+	if d<-3.5 or h<.16: return -INF
 	return h
 
 var living
@@ -226,11 +234,12 @@ func heard(period:String,weather_id:String)->PackedStringArray:
 
 # Dry basalt gives back near a tenth of the light; darker, and its shade was a hole.
 func _columns()->void:
-	var rock:=RockKit.stone_material(Color('454341'),.55,1.0,.22,'dark_rock',.55)
+	var rock:=RockKit.stone_material(Color('2a2a2d'),.55,1.0,.22,'dark_rock',.55)
 	rock.set_shader_parameter('mirror_level',0.0)
 	rock.set_shader_parameter('barnacles',1.0)
 	rock.set_shader_parameter('drums',1.0)
 	rock.set_shader_parameter('rust',.75)
+	rock.set_shader_parameter('puddles',1.0)
 	var foot:=func(x:float,z:float)->float:
 		var h:=float(height(x,z))
 		# Seaward columns need only reach below the swell, not the deep bed.
@@ -286,7 +295,7 @@ static func _wall_z(wall:int,x:float)->float:
 ## Drums the storms have thrown up: short lengths of column lying as they
 ## fell, in ones and threes behind the shelf and along the benches.
 func _drums()->void:
-	var rock:=RockKit.stone_material(Color('454341'),.55,1.0,.3,'dark_rock',.55)
+	var rock:=RockKit.stone_material(Color('2a2a2d'),.55,1.0,.3,'dark_rock',.55)
 	rock.set_shader_parameter('mirror_level',0.0)
 	rock.set_shader_parameter('rust',.75)
 	rock.set_shader_parameter('drums',1.0)
@@ -304,27 +313,48 @@ func _drums()->void:
 		var lie:=Basis(Vector3.UP,local.randf()*TAU)*Basis(Vector3.RIGHT,PI*.5*float(local.randf()<.6)+local.randf_range(-.35,.35))
 		poses[local.randi()%4].append(Transform3D(lie.scaled(Vector3.ONE*s),Vector3(x,y+.10*s,z)))
 		if s>.8: solid(Vector3(x,y+.2,z),Vector3(s*.6,s*.5,s*.6))
-	# Shingle and broken lava down in the cracks, where the floor under the
-	# columns shows between them.
-	var grit:=[[],[],[]]
-	for i in 3600:
-		var near:=i<1500
-		var x:=local.randf_range(-7.0,7.0) if near else local.randf_range(-42.0,42.0)
-		var z:=local.randf_range(-11.0,4.0) if near else local.randf_range(-12.0,26.0)
-		if coast(x,z)<.3 or _turf(x,z)>.6: continue
-		var s:=.04+.08*pow(local.randf(),2.4)
-		var seat:float=drawn_height(x,z)+s*.12
-		if scanned and shelf(x,z)>.25 and coast(x,z)>-.2:
-			seat=_gap_floor(x,z)+s*.18
-		grit[i%3].append(Transform3D(Basis(Vector3(local.randf()-.5,local.randf(),local.randf()-.5).normalized(),local.randf()*TAU).scaled(Vector3(s*1.2,s*.8,s)),Vector3(x,seat,z)))
-	var grit_rock:=rock
-	if scanned: grit_rock=RockKit.stone_material(Color('1a1918'),.55,1.0,.05,'dark_rock',1.2)
-	for k in 3: batch(JejuSmallShapes.grit_mesh(k) if scanned else RockKit.rock(720+k,.26,.12,2),grit[k],grit_rock).visibility_range_end=45.0
+	# No loose round pebbles sprinkled evenly over the rock; the cracks hold
+	# their own dark sand and gravel in the floor shader.
+	if not scanned:
+		var grit:=[[],[],[]]
+		for i in 3600:
+			var near:=i<1500
+			var x:=local.randf_range(-7.0,7.0) if near else local.randf_range(-42.0,42.0)
+			var z:=local.randf_range(-11.0,4.0) if near else local.randf_range(-12.0,26.0)
+			if coast(x,z)<.3 or _turf(x,z)>.6: continue
+			var s:=.04+.08*pow(local.randf(),2.4)
+			grit[i%3].append(Transform3D(Basis(Vector3(local.randf()-.5,local.randf(),local.randf()-.5).normalized(),local.randf()*TAU).scaled(Vector3(s*1.2,s*.8,s)),Vector3(x,drawn_height(x,z)+s*.12,z)))
+		for k in 3: batch(RockKit.rock(720+k,.26,.12,2),grit[k],rock).visibility_range_end=45.0
 	_clinker(local,rock)
 	for k in 4:
 		var mesh:=ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,Columns.shape(Rect2(-.3,-.26,.55,.45),.56,func(_x:float,_z:float)->float: return .32,func(_x:float,_z:float)->float: return -.38,700+k*5))
 		batch(mesh,poses[k],rock)
+
+## A few mixed-size piles of fallen basalt on the rock, resting in the
+## dished heads where the paving is wide enough to hold them.
+func _rubble()->void:
+	if not _basalt_ready(): return
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=64220
+	var poses:=[[],[],[],[],[],[]]
+	var piles:=[Vector2(3.4,-2.0),Vector2(-3.4,-5.2),Vector2(4.8,-3.2),Vector2(-2.2,-4.6),Vector2(16.2,4.6),Vector2(9.0,1.2),Vector2(18.5,6.8)]
+	var sizes:=[.42,.32,.24,.18,.13,.10]
+	for centre:Vector2 in piles:
+		for i in sizes.size():
+			var a:=rng.randf()*TAU
+			var r:=rng.randf_range(.05,.58)*(0.5+i*.12)
+			var x:=centre.x+cos(a)*r
+			var z:=centre.y+sin(a)*r
+			if _turf(x,z)>.76 or coast(x,z)<.5: continue
+			var high:=_column_top(x,z)
+			if high==-INF: continue
+			var s:float=sizes[i]*rng.randf_range(.82,1.18)
+			var lie:=Basis(Vector3.UP,rng.randf()*TAU)*Basis(Vector3.RIGHT,rng.randf_range(-.35,.35))*Basis(Vector3.FORWARD,rng.randf_range(-.4,.4))
+			poses[rng.randi()%6].append(Transform3D(lie.scaled(Vector3(s*1.25,s*.82,s*1.05)),Vector3(x,high-.025-s*.12,z)))
+	for k in 6:
+		if not poses[k].is_empty():
+			batch(_basalt.meshes[k],poses[k],_basalt.mats['boulder_%d'%k]).visibility_range_end=90.0
 
 ## Not all of the flow cooled into columns: its rough crust lies over them in
 ## lumps and low banks, sunk half into the joints, and breaks up the paving.
@@ -381,7 +411,7 @@ func build():
 		else: _shapes.append(RockKit.rock(640+s,.30+.04*s,.15+.06*(s%3)))
 	if scanned:
 		_basalt=RockKit.basalt_rocks()
-		for id in _basalt.get('mats',{}): _basalt.mats[id].albedo_color=Color('6e6a67')
+		for id in _basalt.get('mats',{}): _basalt.mats[id].albedo_color=Color('444244')
 	# Alpha 1 is the grassy fields inland; alpha 0 the basalt and the sea bed.
 	# Photoreal tier: scanned grass inland and the same basalt scan as the
 	# rocks and the shelf, so the shelf melts into the shore around it.
@@ -392,9 +422,10 @@ func build():
 		if _land!=null and _land.material_override is ShaderMaterial:
 			_land.material_override.set_shader_parameter('sheen',.26)
 			_land.material_override.set_shader_parameter('alt_sheen',.06)
-		_sink_shelf_ground()
+		_sink_rock_ground()
 		_columns()
 		_drums()
+		_rubble()
 	else:
 		shelf_rocks()
 		yeo_rocks()
@@ -505,10 +536,11 @@ func shelf_rocks():
 		for k in 6: batch(_shapes[k],seated(poses[k],SEAT),m)
 	# The shelf's own surface: pitted lava with the salt band and lichen.
 	if scanned:
-		# The cracks see down to the gap floor: black sand, gravel and pools.
-		var gap_keep:=func(x:float,z:float)->float: return 1.0 if shelf(x,z)>.42 and coast(x,z)>-.35 and _turf(x,z)<.62 else 0.0
-		var gap_mesh:=RockKit.skin(func(x,z): return _gap_floor(x,z),gap_keep,Vector2(-8,POINT_Z-1),Vector2(8,POINT_Z+10),.125,.008)
-		draw_mesh(self,RockKit.up_normals(gap_mesh),Vector3.ZERO,shaded('res://maps/photoreal/JejuGapFloor.gdshader',{}))
+		# One floor runs under the whole rock strip, well below every head's
+		# lowest corner, so the cracks show dark grey-brown sand and gravel
+		# instead of soil or a hole.
+		var gap_mesh:=RockKit.skin(func(x,z): return _gap_floor(x,z),_gap_keep,Vector2(-82,POINT_Z-15),Vector2(88,36),.5,0.0)
+		draw_mesh(self,gap_mesh,Vector3.ZERO,shaded('res://maps/photoreal/JejuGapFloor.gdshader',{}))
 	else:
 		var lift:=.012
 		var floor_mesh:=RockKit.skin(func(x,z): return height(x,z),func(x,z): return shelf(x,z) if height(x,z)>LEDGE_TOP-.25 else 0.0,Vector2(-8,POINT_Z-1),Vector2(8,POINT_Z+10),.25,lift)
