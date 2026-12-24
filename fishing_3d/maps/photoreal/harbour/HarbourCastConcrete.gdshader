@@ -220,7 +220,7 @@ void fragment(){
 	float pb=COLOR.b+.28*(fbm(wp*vec3(17.,13.,17.))-.5);
 	float puddle=puddles*smoothstep(.28,.62,pb)*smoothstep(.12,.40,normalize(wn).y);
 	col=mix(col,vec3(.014,.018,.020),puddle*.60);
-	ALBEDO=col;
+	ALBEDO=col*mix(.60,.78,wet)*mix(vec3(1.),COLOR.rgb,.65);
 	ROUGHNESS=mix(mix(rough_scan,mix(.52,.64,drums),algae),mix(.22,.30,drums),wet_gloss);
 	ROUGHNESS=mix(ROUGHNESS,.96,under);
 	ROUGHNESS=mix(ROUGHNESS,.55,puddle);

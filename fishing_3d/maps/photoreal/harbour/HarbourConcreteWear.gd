@@ -7,64 +7,119 @@ const Mesher=preload('res://assets/AquariumMeshes.gd')
 const Fidelity=preload('res://maps/Fidelity.gd')
 const MAX_BARN:=850
 const MAX_ALGAE:=500
+static func _edge_value(h:float,i:int,ct:int)->float:
+	return -h if i==0 else (h if i==ct else -h+2.*h*i/ct)
+static func _round_loop(half:Vector3,n:int,side:float,counts:Vector3i,d:float)->Array[Vector3]:
+	var a:=(n+1)%3
+	var b:=(n+2)%3
+	var ha:=half[a]-d
+	var hb:=half[b]-d
+	var uv:Array[Vector2]=[]
+	for i in counts[a]:uv.append(Vector2(_edge_value(ha,i,counts[a]),-hb))
+	for i in counts[b]:uv.append(Vector2(ha,_edge_value(hb,i,counts[b])))
+	for i in range(counts[a],0,-1):uv.append(Vector2(_edge_value(ha,i,counts[a]),hb))
+	for i in range(counts[b],0,-1):uv.append(Vector2(-ha,_edge_value(hb,i,counts[b])))
+	var out:Array[Vector3]=[]
+	for v:Vector2 in uv:
+		var q:=Vector3.ZERO
+		q[n]=side*half[n]
+		q[a]=v.x
+		q[b]=v.y
+		out.append(q)
+	return out
+static func _round_point(q:Vector3,half:Vector3,bevel:float,seed_value:int)->Array:
+	var least:=minf(half.x,minf(half.y,half.z))
+	var mx:=minf(bevel*.85,least*.3)
+	var base:=minf(bevel*.62,least*.24)
+	var variation:=.5+.5*sin(q.dot(Vector3(7.1,10.2,8.3))+seed_value*.17)
+	var chips:=pow(maxf(0.,sin(q.dot(Vector3(11.3,6.7,13.5))+seed_value*.27)),6.)*pow(maxf(0.,sin(q.dot(Vector3(3.7,9.1,5.9))+seed_value*.43)),2.)
+	var radius:=minf(mx,base*(.42+.45*variation+.7*chips))
+	var joint:=1.-smoothstep(0.,maxf(.004,2.*base),half.z-absf(q.z))
+	radius=lerpf(radius,minf(radius,.0035+.0045*variation),joint)
+	var core:=half-Vector3.ONE*radius
+	var inner:=q.clamp(-core,core)
+	var normal:=(q-inner).normalized()
+	return [inner+normal*radius,normal]
+static func _round_emit(tool:SurfaceTool,pose:Transform3D,A:Array,B:Array,C:Array,normal:Vector3,ax:int,bx:int,tint:=Color.WHITE)->void:
+	var p:Vector3=A[0]
+	var q:Vector3=B[0]
+	var r:Vector3=C[0]
+	if (r-p).cross(q-p).dot(normal)<0.:
+		var hold:=B
+		B=C
+		C=hold
+	for pair:Array in [A,B,C]:
+		var v:Vector3=pair[0]
+		var vn:Vector3=pair[1]
+		Mesher._vert(tool,pose*v,pose.basis*vn,Vector2(v[ax],v[bx]),tint)
 static func chip_block(tool:SurfaceTool,pose:Transform3D,size:Vector3,seed_value:int,bevel:float)->void:
-	var half:=size*.5;var planes:Array[Plane]=[]
-	for axis in 3:
-		for s:float in [-1.,1.]:
-			var n:=Vector3.ZERO;n[axis]=s;planes.append(Plane(n,half[axis]))
-	for a in 3:
-		var b:=(a+1)%3
-		for s:float in [-1.,1.]:
-			for t:float in [-1.,1.]:
-				var n:=Vector3.ZERO;n[a]=s;n[b]=t;n=n.normalized()
-				var wear:float=bevel*(.70+.80*(.5+.5*sin(seed_value*1.27+a*3.1+s*2.2+t*4.9)))
-				planes.append(Plane(n,(half[a]+half[b]-wear)/sqrt(2.0)))
-	for s:float in [-1.,1.]:
-		for t:float in [-1.,1.]:
-			for u:float in [-1.,1.]:
-				var n:=Vector3(s,t,u).normalized()
-				var r:float=.5+.5*sin(seed_value*2.13+s*3.4+t*5.6+u*1.9)
-				var wear:=minf(minf(half.x,minf(half.y,half.z))*.48,bevel*(1.8+1.8*r))
-				planes.append(Plane(n,(half.x+half.y+half.z-wear)/sqrt(3.0)))
-	# Reconstruct unique exact intersections once for every adjacent
-	# face. Godot's convex point utility may supply nearly coincident
-	# corners on redundant bevel planes; explicit membership prevents
-	# different face rings from carrying tiny open/T-junction edges.
-	var pts:Array[Vector3]=[]
-	var face_ids:Array=[]
-	for plane in planes:face_ids.append([])
-	for ia in planes.size():
-		for ib in range(ia+1,planes.size()):
-			for ic in range(ib+1,planes.size()):
-				var hit=planes[ia].intersect_3(planes[ib],planes[ic])
-				if hit==null:continue
-				var p:Vector3=hit
-				var valid:=true
-				for plane:Plane in planes:
-					if plane.distance_to(p)>.000015:valid=false;break
-				if not valid:continue
-				var idx:=-1
-				for j in pts.size():
-					if pts[j].distance_squared_to(p)<.0000000144:idx=j;break
-				if idx<0:idx=pts.size();pts.append(p)
-				for j in planes.size():
-					if absf(planes[j].distance_to(p))<.000025 and not idx in face_ids[j]:face_ids[j].append(idx)
-	for pi in planes.size():
-		var plane:Plane=planes[pi]
-		var face:Array[Vector3]=[];var middle:=Vector3.ZERO
-		for idx:int in face_ids[pi]:
-			face.append(pts[idx]);middle+=pts[idx]
-		if face.size()<3:continue
-		middle/=face.size()
-		var u:=plane.normal.cross(Vector3.UP if absf(plane.normal.y)<.94 else Vector3.RIGHT).normalized();var v:=plane.normal.cross(u)
-		face.sort_custom(func(a:Vector3,b:Vector3)->bool:return atan2((a-middle).dot(v),(a-middle).dot(u))<atan2((b-middle).dot(v),(b-middle).dot(u)))
-		# Centre fan retains all true boundary vertices, including any
-		# almost-collinear cut intersections shared with the next face.
-		for j in face.size():
-			var a:=middle;var b:=face[j];var c:=face[(j+1)%face.size()]
-			if (c-a).cross(b-a).dot(plane.normal)<0.:
-				var q:=b;b=c;c=q
-			for p:Vector3 in [a,b,c]:Mesher._vert(tool,pose*p,pose.basis*plane.normal,Vector2(p.dot(u),p.dot(v)))
+	var half:=size*.5
+	var mx:=minf(bevel*.85,minf(half.x,minf(half.y,half.z))*.3)
+	var step:=.55 if size.y>3. else .32
+	var counts:=Vector3i(maxi(2,ceili(size.x/step)),maxi(2,ceili(size.y/step)),maxi(2,ceili(size.z/step)))
+	for n in 3:
+		var ax:=(n+1)%3
+		var bx:=(n+2)%3
+		for side:float in [-1.,1.]:
+			var normal:=Vector3.ZERO
+			normal[n]=side
+			var rows:Array=[]
+			for d:float in [0.,mx*.18,mx*.45,mx*.75,mx*1.15]:
+				var row:Array=[]
+				for q:Vector3 in _round_loop(half,n,side,counts,d):row.append(_round_point(q,half,bevel,seed_value))
+				rows.append(row)
+			for j in rows.size()-1:
+				for i in rows[j].size():
+					var k:int=(i+1)%int(rows[j].size())
+					_round_emit(tool,pose,rows[j][i],rows[j+1][i],rows[j+1][k],normal,ax,bx)
+					_round_emit(tool,pose,rows[j][i],rows[j+1][k],rows[j][k],normal,ax,bx)
+			var center:=_round_point(normal*half,half,bevel,seed_value)
+			for i in rows[-1].size():_round_emit(tool,pose,center,rows[-1][i],rows[-1][(i+1)%rows[-1].size()],normal,ax,bx)
+
+## Recessed grout/backer closes the void without changing the physical wall.
+static func _fill_margin(center:Vector3,size:Vector3,across:float,height:float,prev:Transform3D,now:Transform3D)->Vector2:
+	var margin:=Vector2(INF,INF)
+	var box:=AABB(center-size*.5,size)
+	for tf:Transform3D in [prev,now]:
+		var inv:=tf.affine_inverse()
+		for i in 8:
+			var p:=inv*box.get_endpoint(i)
+			margin.x=minf(margin.x,across*.5-absf(p.x))
+			margin.y=minf(margin.y,height*.5-absf(p.y))
+	return margin
+static func _fill_box(tool:SurfaceTool,center:Vector3,size:Vector3)->void:
+	var pose:=Transform3D(Basis(),center)
+	var half:=size*.5
+	for n in 3:
+		var ax:=(n+1)%3
+		var bx:=(n+2)%3
+		for side:float in [-1.,1.]:
+			var normal:=Vector3.ZERO
+			normal[n]=side
+			var corners:Array=[]
+			for uv:Vector2 in [Vector2(-1.,-1.),Vector2(1.,-1.),Vector2(1.,1.),Vector2(-1.,1.)]:
+				var p:=normal*half
+				p[ax]=half[ax]*uv.x
+				p[bx]=half[bx]*uv.y
+				corners.append([p,normal])
+			var tint:=Color(.88,.85,.82,1.)
+			_round_emit(tool,pose,corners[0],corners[1],corners[2],normal,ax,bx,tint)
+			_round_emit(tool,pose,corners[0],corners[2],corners[3],normal,ax,bx,tint)
+static func joint_fill(tool:SurfaceTool,center:Vector3,across:float,height:float,prev:Transform3D,now:Transform3D)->Dictionary:
+	var size:=Vector3(across,height,.07)
+	var margin:=_fill_margin(center,size,across,height,prev,now)
+	size.x-=2.*maxf(.012,.012-margin.x)
+	size.y-=2.*maxf(.012,.012-margin.y)
+	for i in 8:
+		margin=_fill_margin(center,size,across,height,prev,now)
+		if margin.x>=.008 and margin.y>=.008:break
+		size.x-=2.*maxf(0.,.011-margin.x)
+		size.y-=2.*maxf(0.,.011-margin.y)
+	if size.x<=.015 or size.y<=.015 or margin.x<.008 or margin.y<.008:
+		return {'ok':false,'center':center,'size':size,'margin':margin}
+	_fill_box(tool,center,size)
+	return {'ok':true,'center':center,'size':size,'margin':margin}
+
 static func _near_sea_roi(p:Vector3)->bool:
 	var rel:Vector3=Basis.from_euler(Vector3(deg_to_rad(-16.),deg_to_rad(62.),0.)).inverse()*(p-Vector3(-.6,3.62,-16))
 	if rel.z>=-.12 or -rel.z>38.:return false

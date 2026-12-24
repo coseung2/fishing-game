@@ -237,19 +237,33 @@ static func armour(from: float, to: float, line: Callable, rows: Array, size: fl
 ## A pier or breakwater cast in lengths along z: each length its own block, not
 ## quite in line with the next, with an open joint between and worn arrises.
 ## `across` and `height` are its section, `at` the middle of its foot at z 0.
-static func cast(tool: SurfaceTool, at: Vector3, across: float, height: float, from: float, to: float, length: float, seed_value: int, bevel := .035, chipped:=true) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
-	var z := from
-	while z < to - .05:
-		var long := minf(length * rng.randf_range(.98, 1.02), to - z)
-		if to - z - long < length * .3: long = to - z
-		var lean := Basis(Vector3.UP, rng.randfn(0.0, .0016)) * Basis(Vector3.BACK, rng.randfn(0.0, .0022))
-		var pose:=Transform3D(lean, at + Vector3(rng.randfn(0.0, .008), height * .5 + rng.randfn(0.0, .006), z + long * .5))
-		if chipped and seed_value in [11,13,14,21,22,31]:
-			CastWear.chip_block(tool,pose,Vector3(across,height,long-(.038+.016*(.5+.5*sin(z*1.7)))),seed_value*100+roundi(z*10.),bevel)
-		else:Timber.piece(tool,pose,Vector3(across,height,long-.022),bevel)
-		z += long
+static func cast(tool:SurfaceTool,at:Vector3,across:float,height:float,from:float,to:float,length:float,seed_value:int,bevel:=.035,chipped:=true,report:Dictionary={}) -> void:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=seed_value
+	var z:=from
+	var prev:=Transform3D.IDENTITY
+	var have_prev:=false
+	var rounded:=chipped and seed_value in [11,12,13,14,21,22,31]
+	while z<to-.05:
+		var long:=minf(length*rng.randf_range(.98,1.02),to-z)
+		if to-z-long<length*.3:long=to-z
+		var yaw:=rng.randfn(0.,.0016)
+		var roll:=rng.randfn(0.,.0022)
+		var lean:=Basis(Vector3.UP,clampf(yaw,-.0005,.0005) if rounded else yaw)*Basis(Vector3.BACK,roll)
+		var pose:=Transform3D(lean,at+Vector3(rng.randfn(0.,.008),height*.5+rng.randfn(0.,.006),z+long*.5))
+		var gap:=.015+.002*sin(z*1.7) if rounded else .022
+		var size:=Vector3(across,height,long-gap)
+		if rounded:
+			if have_prev:
+				var fill:=CastWear.joint_fill(tool,at+Vector3(0.,height*.5,z),across,height,prev,pose)
+				if report.has('fillers'):report.fillers.append(fill)
+			CastWear.chip_block(tool,pose,size,seed_value*100+roundi(z*10.),bevel)
+		else:Timber.piece(tool,pose,size,bevel)
+		if report.has('blocks'):report.blocks.append({'pose':pose,'size':size,'start':z,'nominal':long,'gap':gap,'seed':seed_value*100+roundi(z*10.)})
+		prev=pose
+		have_prev=true
+		z+=long
+	if report.has('blocks'):report['rng_state']=rng.state
 
 
 ## Kerb blocks in yellow and black along a quay's edge, some scraped, one or two

@@ -30,10 +30,75 @@ func closure(mesh:Mesh,name_:String)->int:
 	for x in edges.values():check(x==Vector2i(2,0),name_+' non-closed/reversed edge')
 	check(vol>0.,name_+' nonpositive volume')
 	return ix.size()/3
-func cast_mesh(row:Array,modified:bool)->ArrayMesh:
+func cast_mesh(row:Array,modified:bool,report:Dictionary={}) -> ArrayMesh:
 	var tool:=Mesher.surface()
-	Harbour.cast(tool,row[0],row[1],row[2],row[3],row[4],row[5],row[6],row[7],modified)
+	Harbour.cast(tool,row[0],row[1],row[2],row[3],row[4],row[5],row[6],row[7],modified,report)
 	return Mesher.finish(tool)
+func _end_z(block:Dictionary,side:float,x:float,y:float)->float:
+	var tf:Transform3D=block.pose
+	var size:Vector3=block.size
+	var n:=tf.basis.z
+	var d:=n.dot(tf.origin)+side*size.z*.5
+	return (d-n.x*x-n.y*y)/n.z
+func _verify_cast(row:Array)->int:
+	var before:Dictionary={'blocks':[],'fillers':[]}
+	var after:Dictionary={'blocks':[],'fillers':[]}
+	var old:=cast_mesh(row,false,before)
+	var fresh:=cast_mesh(row,true,after)
+	var name_:='seed '+str(row[6])
+	check(before.rng_state==after.rng_state,name_+' local RNG changed')
+	check(before.blocks.size()==after.blocks.size(),name_+' changed block count')
+	check(after.fillers.size()==after.blocks.size()-1,name_+' missing joint fillers')
+	var count:=closure(fresh,name_+' complete cast')
+	var min_gap:=INF
+	var max_gap:=-INF
+	var max_deviation:=0.
+	var min_margin:=INF
+	var at:Vector3=row[0]
+	var across:float=row[1]
+	var height:float=row[2]
+	for i in after.blocks.size():
+		var b:Dictionary=after.blocks[i]
+		var old_b:Dictionary=before.blocks[i]
+		var tf:Transform3D=b.pose
+		var old_tf:Transform3D=old_b.pose
+		var size:Vector3=b.size
+		check(b.start==old_b.start and b.nominal==old_b.nominal and tf.origin==old_tf.origin,name_+' original cast dimensions/centers changed')
+		check(is_equal_approx(size.x,across) and is_equal_approx(size.y,height) and b.gap>=.013-.00001 and b.gap<=.017+.00001,name_+' invalid size/gap')
+		var tool:=Mesher.surface()
+		Wear.chip_block(tool,tf,size,b.seed,row[7])
+		var mesh:=Mesher.finish(tool)
+		closure(mesh,name_+' individual block '+str(i))
+		var vv:PackedVector3Array=mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var inv:=tf.affine_inverse()
+		var inv_old:=old_tf.affine_inverse()
+		var nominal_half:=Vector3(across,height,b.nominal)*.5
+		for p:Vector3 in vv:
+			var q:=inv*p
+			check(absf(q.x)<=size.x*.5+.00002 and absf(q.y)<=size.y*.5+.00002 and absf(q.z)<=size.z*.5+.00002,name_+' rounded block outside its OBB')
+			var old_q:Vector3=(inv_old*p).abs()-nominal_half
+			var delta:=maxf(0.,maxf(old_q.x,maxf(old_q.y,old_q.z)))
+			max_deviation=maxf(max_deviation,delta)
+			check(delta<.025,name_+' visual beyond original nominal envelope .025m')
+		if i==0:continue
+		var prev:Dictionary=after.blocks[i-1]
+		var fill:Dictionary=after.fillers[i-1]
+		check(fill.ok,name_+' failed physical filler')
+		var margin:Vector2=Wear._fill_margin(fill.center,fill.size,across,height,prev.pose,b.pose)
+		min_margin=minf(min_margin,minf(margin.x,margin.y))
+		check(margin.x>=.008-.00001 and margin.y>=.008-.00001,name_+' filler protrudes')
+		var fc:Vector3=fill.center
+		var fs:Vector3=fill.size
+		for xx:float in [at.x-across*.5,at.x,at.x+across*.5]:
+			var e:=_end_z(prev,1.,xx,at.y+height*.5)
+			var s:=_end_z(b,-1.,xx,at.y+height*.5)
+			var gap:=s-e
+			min_gap=minf(min_gap,gap)
+			max_gap=maxf(max_gap,gap)
+			check(gap>=.010-.0002 and gap<=.020+.0002,name_+' actual axial joint outside 10–20mm')
+			check(e-(fc.z-fs.z*.5)>.015 and (fc.z+fs.z*.5)-s>.015,name_+' filler fails overlapping both blocks')
+	print('SOLBARAM_ROUND seed=',row[6],' blocks=',after.blocks.size(),' tris=',count,' old_plain=',old.surface_get_array_index_len(0)/3,' gap_mm=',min_gap*1000.,'..',max_gap*1000.,' filler_margin_mm=',min_margin*1000.,' old_nominal_max_dev_mm=',max_deviation*1000.,' rng=',after.rng_state)
+	return count
 func pixel(p:Vector3)->Vector2:
 	var eye:=Vector3(.6,3.62,-40.)
 	var rel:=Basis.from_euler(Vector3(deg_to_rad(-4.),deg_to_rad(3.),0.)).inverse()*(p-eye)
@@ -61,31 +126,8 @@ func run()->void:
 		[Vector3(41.75,1.95,0),.8,1.15,-28.5,34.4,7.5,22,.05],
 		[Vector3(0,-6,0),1.3,7.2,-2.4,42.4,6.,31,.05]]
 	var cast_tris:=0
-	for row:Array in rows:
-		var old:=cast_mesh(row,false);var new:=cast_mesh(row,true)
-		if row[6]==12:check(var_to_bytes(old.surface_get_arrays(0))==var_to_bytes(new.surface_get_arrays(0)),'walk deck vertices/UV changed')
-		else:
-			cast_tris+=closure(new,'cast seed '+str(row[6]))
-			var v:PackedVector3Array=new.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-			# Rebuild exact original independent cast RNG and poses; every
-			# clipped corner stays within at least one original OBB.
-			var random:=RandomNumberGenerator.new();random.seed=row[6]
-			var pieces:Array=[]
-			var z:float=row[3]
-			while z<row[4]-.05:
-				var long:=minf(row[5]*random.randf_range(.98,1.02),row[4]-z)
-				if row[4]-z-long<row[5]*.3:long=row[4]-z
-				var lean:=Basis(Vector3.UP,random.randfn(0.,.0016))*Basis(Vector3.BACK,random.randfn(0.,.0022))
-				var pose:=Transform3D(lean,row[0]+Vector3(random.randfn(0.,.008),row[2]*.5+random.randfn(0.,.006),z+long*.5))
-				pieces.append([pose.affine_inverse(),Vector3(row[1],row[2],long-.022)*.5])
-				z+=long
-			for p in v:
-				var inside:=false
-				for pair:Array in pieces:
-					var q:Vector3=pair[0]*p;var h:Vector3=pair[1]
-					if absf(q.x)<=h.x+.0005 and absf(q.y)<=h.y+.0005 and absf(q.z)<=h.z+.0005:inside=true;break
-				check(inside,'cast escapes original physical envelope')
-			print('SOLBARAM_CAST seed=',row[6],' blocks=',pieces.size(),' oldtris=',old.surface_get_array_index_len(0)/3,' newtris=',new.surface_get_array_index_len(0)/3)
+	for row:Array in rows:cast_tris+=_verify_cast(row)
+	check(cast_tris<300000,'rounded cast tri budget exceeded')
 	w._breakwater_scan()
 	var wall:MeshInstance3D=w.get_node('SolbaramCastSeawall')
 	var rail:MeshInstance3D=w.get_node('HarbourMainRail')
