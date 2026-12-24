@@ -150,10 +150,13 @@ static func _mid_page()->Dictionary:
 		_mid_book=JSON.parse_string(FileAccess.get_file_as_string(DIR+"casimbu_mid.json"))
 	return _mid_book
 
+const MID_MANY:=[15,12]
 static func _mid_crown(sockets:Array,level:int,metre:float,seed_value:int)->ArrayMesh:
 	var page:=_mid_page()
 	var cells:Array=page.cells.values()
-	var size:float=float(page.metres[0])*metre
+	# Twigs at the large end of what grows there: at their middle size a crown
+	# takes twice as many again to close.
+	var size:float=float(page.metres[0])*metre*1.35
 	var low:=Vector3.ONE*INF;var high:Vector3=-low
 	for s:Dictionary in sockets:
 		low=low.min(s.position);high=high.max(s.position)
@@ -166,7 +169,7 @@ static func _mid_crown(sockets:Array,level:int,metre:float,seed_value:int)->Arra
 		var s:Dictionary=sockets[n]
 		var way:Vector3=s.direction
 		var side:=way.cross(Vector3.UP).normalized()
-		for k in MANY[level]:
+		for k in MID_MANY[level]:
 			var direction:Vector3=way if k==0 else (way*rng.randf_range(.3,1.)+side*(1. if k%2 else -1.)*rng.randf_range(.4,1.1)+Vector3.UP*rng.randf_range(-.45,.75)).normalized()
 			# No L1 size multiplier: preserve physical leaf dimensions through LOD.
 			var from:Vector3=s.position-way*size*(rng.randf_range(.15,.48) if k else .35)
