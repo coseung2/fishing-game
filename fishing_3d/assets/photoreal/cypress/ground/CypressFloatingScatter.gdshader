@@ -54,8 +54,17 @@ void fragment() {
 		lc *= mix(.70, 1.0, leaf);
 		lc = mix(lc, vec3(.100, .086, .030), smoothstep(.86, .98, noise(on_water * 3.1 + 2.0)) * .32);
 		c = lc;
-		ROUGHNESS = .78;
-		SPECULAR = .14;
+		// Each frond is a small domed leaf, not paint on a flat sheet: tilt the
+		// normal to its rim, keep hollows darker, and let sky glow through thin edges.
+		vec2 slope=-rf*vec2(1.0,1.25)*(1.0-smoothstep(.22,.44,rad))*(1.0-dense);
+		slope+=(vec2(noise(on_water*11.0+cell),noise(on_water*11.0+cell+7.0))-.5)*.35*dense;
+		vec3 wn=normalize(vec3(slope.x,1.0,slope.y));
+		NORMAL=normalize((VIEW_MATRIX*vec4(wn,0.0)).xyz);
+		AO=mix(.52,1.0,leaf*exists*.65+.35);
+		AO_LIGHT_AFFECT=.30;
+		BACKLIGHT=lc*vec3(.30,.38,.18)*(1.0-smoothstep(.0,.30,rad))*.55;
+		ROUGHNESS = mix(.58,.74,1.0-leaf);
+		SPECULAR = .24;
 	} else {
 		// Actual closed oval edge fronds; keep them dark and matte.
 		c = COLOR.rgb * vec3(.74, .84, .68);

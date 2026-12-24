@@ -25,7 +25,7 @@ void fragment(){
     // abrasion, not repeating wide paint stripes. The hull skin's U runs
     // lengthwise; the scratch scale is metre-defined by the UVs.
     float low=grey(texture(wear_scan,UV*vec2(.78,6.4)+vec2(0.0,.015)).rgb);
-    float abrasion=smoothstep(.012,.060,w-low);
+    float abrasion=smoothstep(.004,.046,w-low);
     float oxide=smoothstep(.09,.42,(1.0-arm.r)*.78+.18*(1.0-grey(src)));
     // Float lives at Local's y=.21. The actual lake datum y=0 is used for
     // freshly wetted metal; irregular old tide stain follows the hull.
@@ -40,15 +40,15 @@ void fragment(){
         bare*=mix(1.03,.84,oxide);
         bare=mix(bare,bare*vec3(.76,.74,.68),oxide*.55);
         // Long scratches lifted by the sky instead of broad bright bands.
-        bare+=vec3(.085,.090,.088)*abrasion;
+        bare+=vec3(.115,.120,.118)*abrasion;
         // Green algae tide mark in the first 10 cm above the water, torn open
         // along the hull so it reads as a living waterline, not a painted line.
-        float tide=smoothstep(-.008,.018,world_at.y)*(1.-smoothstep(.04,.115,world_at.y));
+        float tide=smoothstep(-.010,.022,world_at.y)*(1.-smoothstep(.065,.175,world_at.y));
         float torn=sin(world_at.x*8.7+world_at.z*5.9)+.55*sin(world_at.x*2.3+world_at.z*11.1)+.28*sin(world_at.x*21.0+world_at.z*17.0);
         float algae=tide*mix(.22,.95,smoothstep(-.45,.55,torn));
         bare=mix(bare,vec3(.092,.115,.060),algae*.72);
         // Dried silt and lake mud splash just above the tide mark.
-        float mud=smoothstep(.02,.09,world_at.y)*(1.-smoothstep(.12,.30,world_at.y));
+        float mud=smoothstep(.04,.12,world_at.y)*(1.-smoothstep(.18,.38,world_at.y));
         mud*=smoothstep(.30,.78,sin(world_at.x*6.3+world_at.z*8.1)*.5+.5);
         bare=mix(bare,vec3(.095,.076,.048),mud*.58);
         ALBEDO=bare*mix(vec3(1.),vec3(.70,.72,.66),wet*.6);

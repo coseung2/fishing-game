@@ -12,7 +12,7 @@ const SCREEN := preload('res://assets/photoreal/cypress/props/WovenScreen.gdshad
 # (1, 1 on boards: the model already lays each on one plank of the scan)
 const MATERIAL_KEYS := ['coverage','relief','rough_floor','metal','wicks','ember','repeat_m','planks','stains']
 const SURFACES := {
-	'deck':['weathered_brown_planks','857664',.62,.62,.60,0.,.3,0.,Vector2(1.,1.),.24,.68],
+	'deck':['weathered_brown_planks','857664',.62,.62,.60,0.,.3,0.,Vector2(1.,1.),.24,0.0],
 	'pile':['rough_wood','756650',.30,.92,.57,0.,1.,0.,Vector2(.80,.42),0.,.45],
 	'siding':['weathered_brown_planks','cbc8ab',.72,.61,.54,0.,0.,0.,Vector2(1.,1.),0.,0.],
 	'trim':['weathered_brown_planks','52604e',.83,.48,.46,0.,0.,0.,Vector2(1.,1.),0.,0.],
@@ -173,6 +173,9 @@ func boathouse(w) -> void:
 	_floor(w,Vector3(0,d-.06,1.5),Vector3(9,.12,9))
 	_warm(w,5)
 	var house:=place(w,'boathouse',Vector3(0,d,0))
+	house.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var land_shadow:=landing
+	land_shadow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_shelter(house,d)
 	for x in [-4.3,4.3]:
 		for z in [1.2,3.6,6.]: w.solid(Vector3(x,d+1.5,z),Vector3(.2,3,.2))
@@ -203,15 +206,15 @@ func bait_shop(w) -> void:
 	_warm(w,4)
 	# Two short boards either side of the porch corner post that crosses the
 	# sign from the shoreline view, so every letter stays readable.
-	for part in [['BAIT &',1.42],['TACKLE',-1.74]]:
+	for part in [['BAIT &',-1.70,0.10],['TACKLE',-1.70,-0.12]]:
 		var sign:=Label3D.new()
 		sign.name='BaitAndTackle_'+str(part[0]).replace(' ','')
 		sign.text=part[0]
 		sign.font_size=88
-		sign.pixel_size=.0041
+		sign.pixel_size=.0032
 		sign.modulate=Color('eadfc7')
 		sign.outline_size=0
-		sign.position=base+Vector3(float(part[1]),d+2.55,-1.574)
+		sign.position=base+Vector3(float(part[1]),d+2.55+float(part[2]),-1.574)
 		sign.rotation.y=PI
 		w.add_child(sign)
 	_warm(w,3)
@@ -241,23 +244,6 @@ class Painter extends MultiMeshInstance3D:
 		visibility_range_end=75.
 		visibility_range_end_margin=6.
 		cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		# Knotted rope ends: a doubled loop at the pier cleat and the bow eye.
-		var knot:=_knot_mesh()
-		var cleat_knot:=MeshInstance3D.new()
-		cleat_knot.mesh=_knot_mesh(.050,.012,.016)
-		cleat_knot.material_override=rope_mat
-		cleat_knot.position=bollard
-		cleat_knot.rotation_degrees=Vector3(90,0,0)
-		cleat_knot.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(cleat_knot)
-		var eye_knot:=MeshInstance3D.new()
-		eye_knot.mesh=knot
-		eye_knot.material_override=rope_mat
-		eye_knot.position=Vector3(0,.235,-2.106)
-		eye_knot.rotation_degrees=Vector3(74,10,42)
-		eye_knot.scale=Vector3(.85,.85,.85)
-		eye_knot.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.add_child(eye_knot)
 		_sync()
 	static func _knot_mesh(major:=.026,tube:=.011,step:=.006) -> ArrayMesh:
 		var st:=SurfaceTool.new()

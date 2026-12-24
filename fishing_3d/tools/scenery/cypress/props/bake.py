@@ -210,7 +210,7 @@ def boards(m,xl,xr,z0,z1,top,wanted,offset=0):
     visual deck; the original collision top is unchanged."""
     n=max(1,round((z1-z0)/wanted))
     for j in range(n):
-        z=z0+(j+.5)*(z1-z0)/n; width=(z1-z0)/n-.0048
+        z=z0+(j+.5)*(z1-z0)/n; width=(z1-z0)/n-.0002
         dy=.0075*math.sin(j*3.17+offset*2.1)+.0040*math.cos(j*1.37+offset*.7)
         y=top-.034 + dy + .0012*math.sin(j*1.91+offset)
         dx=.0025*math.sin(j*2.67)
@@ -218,7 +218,7 @@ def boards(m,xl,xr,z0,z1,top,wanted,offset=0):
         seam=(xl+xr)*.5+.58*math.sin(j*1.8+.17) if xr-xl>6 else None
         for a,b in ([(xl,seam-.0024),(seam+.0024,xr)] if seam is not None else [(xl,xr)]):
             m.sweep('deck',[(a+dx,y-.001,z),(a+.045,y,z+.001),((a+b)/2,y+.0009,z),(b-.045,y,z),(b-dx,y-.0015,z+.001)],
-                    [(width-.008,.054),(width,.068),(width,.068),(width,.068),(width-.006,.055)],bevel=.006)
+                    [(width-.006,.054),(width,.068),(width,.068),(width,.068),(width-.005,.055)],bevel=.003)
         if j%2==0: # recessed galvanized nail heads. Small, not a black painted seam.
             for a in [xl+.115,xr-.115]+([] if seam is None else [seam-.095,seam+.095]):
                 m.turn('iron',a,z+.045*math.sin(j+.2),[(y+.033,.008),(y+.035,.0095),(y+.036,.0065)],7)
@@ -253,8 +253,6 @@ def catwalk():
                 m.sweep('deck',[(x,.851,z-.015),(x,.852,z+.045),(x,.85,z+2.95),(x,.846,z+3.003)],
                         [(.077,.077),(.092,.088),(.092,.088),(.077,.076)],bevel=.016)
                 m.rail('deck',(x+.014*sx,.404,z+.05),(x+.014*sx,.4,z+2.932),.064,.118,.011)
-                for yy in (.403,.812):
-                    m.sweep('galvanised',[(x+.049*sx,yy,z),(x+.058*sx,yy,z)],(.038,.038),round_n=6)
     return m
 
 def piled():
@@ -467,9 +465,9 @@ def bait_shop():
     for cx in (-2.3,2.3): portal(m,cx,front,1.545,1.28,1.11)
     # Rough board and charred edge follow the painted sign; the map retains
     # its original brandless BAIT & TACKLE label as readable real type.
-    m.sweep('signwood',[(-2.46,2.543,-1.53),(-2.39,2.545,-1.53),(2.03,2.54,-1.53),(2.1,2.543,-1.53)],
+    m.sweep('signwood',[(-2.50,2.543,-1.53),(-2.43,2.545,-1.53),(-0.63,2.54,-1.53),(-0.56,2.543,-1.53)],
             [(.044,.52),(.055,.58),(.055,.574),(.042,.54)],bevel=.013)
-    for x in (-1.95,1.95):
+    for x in (-2.30,-.76):
         m.sweep('iron',[(x,2.59,-1.555),(x,2.59,-1.568)],(.027,.027),round_n=7)
     # Behind both windows there is a real dim room, including shelves,
     # angling floats and wooden bins. No emissive plates masquerade as glass.

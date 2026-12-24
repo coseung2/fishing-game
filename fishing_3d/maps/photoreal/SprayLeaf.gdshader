@@ -99,7 +99,10 @@ void fragment() {
 	// Moss keeps its grey-green reading even when the canopy behind it is in shade.
 	float lit=dot(day_light,vec3(0.333));
 	float night=1.0-smoothstep(0.25,0.75,lit);
-	if (moss) EMISSION = vec3(0.095, 0.105, 0.078) * (0.55 + 0.45 * nt.b) * mix(0.65, 1.0, smoothstep(0.1, 0.8, open)) * mix(1.0, 0.16, night);
+	if (moss) {
+		EMISSION = vec3(0.085, 0.095, 0.070) * (0.55 + 0.45 * nt.b) * mix(0.65, 1.0, smoothstep(0.1, 0.8, open)) * mix(1.0, 0.07, night);
+		ALBEDO *= mix(1.0, 0.42, night);
+	}
 	if (!moss) {
 		// By night leaves lose the sunlit mint cast and read as dark blue-grey silhouettes.
 		vec3 nleaf = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.26) * vec3(0.34, 0.43, 0.56);

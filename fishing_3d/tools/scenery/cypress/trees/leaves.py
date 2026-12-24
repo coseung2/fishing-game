@@ -168,7 +168,7 @@ def moss_drape(rng, wide, tall):
     curled leaves. Air shows only through the weave, not as separate threads."""
     R = rng.uniform
     p = Plate()
-    dull, pale = linear((88, 96, 80)), linear((144, 150, 124))
+    dull, pale = linear((72, 78, 62)), linear((112, 118, 97))
     locks = rng.randint(4, 5)
     centres = []
     for lock in range(locks):
@@ -204,7 +204,7 @@ def moss_drape(rng, wide, tall):
                 taper = 1. - .30 * t
                 x = x0 + (x1 - x0) * t ** 1.35 + (.015 * math.sin(t * 7.5 + ph) + .010 * math.sin(t * 15.0 + ph2)) * taper * min(1, t * 4)
                 path.append(np.array((x, y, z + .018 * math.sin(t * 6.3 + ph2) * taper)))
-            c = mix(dull, pale, np.clip(rng.gauss(.46, .24) + z * 5, 0, 1))
+            c = mix(dull, pale, np.clip(rng.gauss(.42, .23) + z * 5, 0, 1))
             thick = R(.0017, .0028)
             p.twig(path, thick, thick * .62, c)
             for k in range(1, steps + 1):

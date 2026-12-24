@@ -273,25 +273,25 @@ func cypresses():
 				if too_near: continue
 			# An uneven cluster: short fat lumps, tall pinched ones, leaning
 			# each way. Same draw count as before so later trees do not move.
-			var kw:=.60+.85*fposmod(knee_scale*1.73,1.0)
-			var kd:=.60+.85*fposmod(knee_scale*2.91+knee_turn*.13,1.0)
-			var kh:=.45+1.05*fposmod(knee_scale*2.17,1.0)
-			var kb:=Basis(Vector3.UP,knee_turn)*Basis(Vector3.RIGHT,.22*sin(knee_turn*1.9))*Basis(Vector3.FORWARD,.22*cos(knee_turn*2.3))
+			var kw:=.76+.58*fposmod(knee_scale*1.73,1.0)
+			var kd:=.72+.58*fposmod(knee_scale*2.91+knee_turn*.13,1.0)
+			var kh:=.56+.62*fposmod(knee_scale*2.17,1.0)
+			var kb:=Basis(Vector3.UP,knee_turn)*Basis(Vector3.RIGHT,.16*sin(knee_turn*1.9))*Basis(Vector3.FORWARD,.16*cos(knee_turn*2.3))
 			knees.append(Transform3D(kb*Basis.from_scale(Vector3(kw,kh,kd)),knee_at))
 			if scanned and fposmod(knee_scale*7.31,1.0)<.78:
 				# Companions of visibly different size folded into one clump:
 				# a fat low lump and often a third narrow leaning one.
 				for cix in (2 if fposmod(knee_scale*11.7,1.0)<.48 else 1):
 					var ca:=knee_turn*2.1+knee_scale*4.0+cix*2.35
-					var off:=Vector2.from_angle(ca)*(.58+.34*fposmod(knee_scale*(3.7+cix*2.1)+cix*.17,1.0))
+					var off:=Vector2.from_angle(ca)*(.34+.24*fposmod(knee_scale*(3.7+cix*2.1)+cix*.17,1.0))
 					var at2:=Vector3(knee_at.x+off.x,knee_at.y-.05,knee_at.z+off.y)
 					var ok2:=absf(at2.x)>=6.0 or at2.z<=-36.0 or at2.z>=7.0
 					for cam:Vector2 in [Vector2(-29,31),Vector2(32,26),Vector2(-20,37),Vector2(10,24)]:
 						if Vector2(at2.x,at2.z).distance_to(cam)<3.6: ok2=false
 					if ok2:
-						var fs:=.60 if cix==0 else .40
+						var fs:=.72 if cix==0 else .52
 						var kb2:=Basis(Vector3.UP,ca+.9)*Basis(Vector3.RIGHT,.34*cos(ca*3.1))*Basis(Vector3.FORWARD,.28*sin(ca*2.7))
-						knees.append(Transform3D(kb2*Basis.from_scale(Vector3(kw*(.86 if cix==0 else .62),kh*fs*1.30,kd*(.95 if cix==0 else .72))),at2))
+						knees.append(Transform3D(kb2*Basis.from_scale(Vector3(kw*(.82 if cix==0 else .66),kh*fs,kd*(.88 if cix==0 else .72))),at2))
 		count+=1
 	if scanned:
 		BayouTrees.wet(self,full,knees)

@@ -315,7 +315,7 @@ Poly Haven CC0 모델을 원거리까지 입체로 쓰도록 가공한 것이다
 
 ## Caddo Lake / Cypress Bayou (2026-12-23)
 
-Sources and provenance: [trees scan](cypress/trees/scan.json), [ground](../../tools/scenery/cypress/ground/README.md), [ridges](../../tools/scenery/cypress/ridges/README.md), [life](../../tools/scenery/cypress/life/README.md), [props](../../tools/scenery/cypress/props/README.md). The records include source URLs, sizes, SHA-256 and transformations; Credits.txt includes the CC BY attribution. Reference photographs are not shipped. The 10 foliage/moss color and normal/transmission atlas WebPs are original procedural outputs of `tools/scenery/cypress/trees/leaves.py` (fixed seed 184913; atlas sizes/cells in `cypress/trees/sprays.json`), not scans of reference photographs. Tree meshes are the original `grow.py` recipe with per-model seeds and hashes in `cypress/trees/bake.json`; the existing external bark scans remain separately attributed. Deleted prior landscape/foliage outputs are no longer runtime assets.
+Sources and provenance: [trees scan](cypress/trees/scan.json), [ground](../../tools/scenery/cypress/ground/README.md), [ridges](../../tools/scenery/cypress/ridges/README.md), [life](../../tools/scenery/cypress/life/README.md), [props](../../tools/scenery/cypress/props/README.md). The records include source URLs, sizes, SHA-256 and transformations; Credits.txt includes the CC BY attribution. Reference photographs are not shipped. The foliage/moss color and normal/transmission atlas WebPs are original procedural outputs of `tools/scenery/cypress/trees/leaves.py` (fixed seed 184913; atlas sizes/cells in `cypress/trees/sprays.json`), not scans of reference photographs. Tree meshes are the original `grow.py` recipe with per-model seeds and hashes in `cypress/trees/bake.json`; the existing external bark scans remain separately attributed. Deleted prior landscape/foliage outputs are no longer runtime assets.
 
 | Runtime asset | Bytes | SHA-256 |
 | --- | ---: | --- |
@@ -337,18 +337,18 @@ Sources and provenance: [trees scan](cypress/trees/scan.json), [ground](../../to
 | cypress/life/plank_2.wav | 18028 | 12accea99ddb27a64b89d15d1579035ed6ab38565b93233b4301e4666df320d8 |
 | cypress/life/plank_3.wav | 16492 | c3f7ee275994adb1ff2d0a8c224d3e9755a27d411648a1992e618c12956fb6c5 |
 | cypress/life/plank_4.wav | 17068 | d9b879e51d01e886d4f912d1cf05bd9816d5352dc286401369e7a07f91b21d75 |
-| cypress/props/bait_shop.obj | 3665258 | 301e2242666df85ca0d81c68a9cbfcd5fd84a18e21e663ca5010ef080a6fdddd |
+| cypress/props/bait_shop.obj | 3665004 | 6dd8a3dc19c1dd7d30b2306d1c0af50a553053604c08af8f1cffa9445a645ab2 |
 | cypress/props/boathouse.obj | 1553954 | 84a3d7e76644b5de727246d1d6e533da3c53c8ecf0314446a631c271b9d3513e |
-| cypress/props/catwalk.obj | 1523646 | 30c32bfa24d68b7856b0da268aa0a1815e7f47cc0a4b6cc89aa5712f07ba4f08 |
+| cypress/props/catwalk.obj | 1446386 | 83334b2b942ef68474d0fc3432646b117687df5d57ba4703a910781a7c21840d |
 | cypress/props/jon.obj | 903017 | f09d1f09aa58eb9b06e8f305a1dc15b0db47ed046ac172c697cdfec22864ca3c |
-| cypress/props/landing.obj | 842847 | e9787d3a38e7dbe2c223b0c78201e6a3d400bd08bd813ed8f42ca1d056a865d8 |
+| cypress/props/landing.obj | 841278 | bd4e10a862530f60946e94f75e6118794dff5ec94f184718621bbd16e71dafde |
 | cypress/props/marina_slots.mtl | 2870 | 5585090e3b8d0ac1e0e7535726fdf394385e856765db9340fc95c850e62009ee |
 | cypress/props/painter_link.obj | 11003 | 306f7ac89ec75a654337dba3f93b31b8e68180a347568eb2a91ef4ed5a61f409 |
 | cypress/props/pile.obj | 19473 | f1641df97b888628b7fc9cd85ecf6bcfbac9574e16a5338a1449f1194746705e |
 | cypress/ridges/autumn_field_puresky_2k.hdr | 4374736 | c54d0b38c90417419f83ed695c56f47675565536b0d3aa9a023a7472a70ed844 |
 | cypress/ridges/caddo_bare_earth.png | 25454 | 44042225452a55512e3249dcbdbb37705e58add57d7dd917e6b2c51153b04319 |
-| cypress/trees/bald_fluted.glb | 4535280 | a256df9cb2729e406dfcb9a4c1031f6cdca2999361d097ae8ebeb660467fd0b5 |
-| cypress/trees/bald_fork.glb | 4567848 | d88f44e1908881d7b7d22539e0072dac36b9753d50dfb775ed3e459dd5af07c1 |
+| cypress/trees/bald_fluted.glb | 4869524 | 53ce81f9bbfbeea3e27ce36e0bf5fe1dde45295e46ef2b19339975d1e8e61d40 |
+| cypress/trees/bald_fork.glb | 4991836 | f354142894f74ed9996b92c9541551755658248fbfd2bb5133d8c0076527bf90 |
 | cypress/trees/bark_arm.webp | 285474 | aa29724f99626d1a52b81cf6e42ee03e42a102a16485b09bf4d6a61363e001bc |
 | cypress/trees/bark_diff.webp | 1114974 | 2b91772ba2aa931aa27e80d69ba8356baa925345fc4bb0a64269b0497110897d |
 | cypress/trees/bark_nor.webp | 2297944 | 4caa5cd7b07e89fe005c1b4d856a6a554440c0000363392ad35fd6a72ffdf79e |
@@ -357,10 +357,10 @@ Sources and provenance: [trees scan](cypress/trees/scan.json), [ground](../../to
 | cypress/trees/cypress_near_color.webp | 425518 | 7925c5bfeae5420dd443bfdee02a40f4bb9e9676abba3f39ccdbf9ec75f7e77a |
 | cypress/trees/cypress_near_nt.webp | 340200 | c98b5892a21a24e787feb0ed33bc70a536c207b7c14a419e4fc33f6d38c54f6f |
 | cypress/trees/knee.glb | 32968 | 4b8bbac40fb67758c2c0ac9b2840ccd829d2ca7b4d99bd36fe3245e75a89f032 |
-| cypress/trees/moss_color.webp | 985670 | 8aa8a5f78936776145fed6233e19d54839cc9cc08c11806b75662dbc9dd157e9 |
+| cypress/trees/moss_color.webp | 904680 | 248439fca5783e989c89e52b142f655ce78e2a86a4183405298252edaf8091a6 |
 | cypress/trees/moss_nt.webp | 1019736 | deac2ec2407f9c68f1daf11c54d8c21e685f68b35bed20304d6dcdf725bf485a |
 | cypress/trees/oak_far_color.webp | 166688 | 7cac5867c909551f864e107605a856873cf406383f24b8251d9002eec23c22ba |
 | cypress/trees/oak_far_nt.webp | 259002 | 04ed71d5eefd6e865d4f301d6e0079a828da39df4a96e82bf543ba33695a0473 |
 | cypress/trees/oak_near_color.webp | 192124 | fe30348cbf420c7e9ad678749678d86a99e9b1a3c9b3f0d97a858b69f53d26fd |
 | cypress/trees/oak_near_nt.webp | 338356 | a24440cd0fbb4e61d9bcd203548066e5f7fc7aed4ca68927bfa06e46aaaf089f |
-| cypress/trees/water_oak.glb | 3701584 | 61b85bb842ca65bfde6e2613648b56ef48582954c02f45fa8cbcf3d0a455cd00 |
+| cypress/trees/water_oak.glb | 4157700 | 9b9aa352c9b2a80a337f93fd2b05c42abe820fa0ca77538e78dc7ecdc43b7e5e |

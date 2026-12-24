@@ -255,6 +255,7 @@ static func understory(world,skin=null) -> void:
 		var many:int = {"fern":7,"shrub":3,"herb":5,"grass":6,"branch":1}[kind]
 		for j in rng.randi_range(maxi(1,many-3),many):
 			var p := mid + Vector2(rng.randfn(0.,1.25),rng.randfn(0.,1.25))
+			if p.distance_to(Vector2(5.9,36.9))<2.7: continue
 			var size:float = rng.randf_range(.75,1.35)*{"fern":1.25,"shrub":1.05,"herb":1.2,"grass":1.1,"branch":1.0}[kind]
 			var yaw := rng.randf()*TAU
 			if maxf(absf(p.x),absf(p.y))>98.0 or _bank(world,p)<1.4 or _hard(p,.7) or not _clear_trunks(world,p,.25): continue
@@ -266,15 +267,15 @@ static func understory(world,skin=null) -> void:
 	hill.seed = SEED + 433
 	var hill_n := {"fern":0,"shrub":0,"grass":0,"herb":0}
 	var hill_cells := {}
-	for site in 1800:
-		if hill_n.fern>=230 and hill_n.shrub>=100 and hill_n.grass>=300 and hill_n.herb>=110: break
-		var p := _point(world,hill.randf()*TAU,hill.randf_range(.7,21.0))
+	for site in 3600:
+		if hill_n.fern>=245 and hill_n.shrub>=120 and hill_n.grass>=330 and hill_n.herb>=130: break
+		var p := _point(world,hill.randf()*TAU,hill.randf_range(.7,28.0))
 		if maxf(absf(p.x),absf(p.y))>98.0 or Vector2(p.x,p.y-24.0).length()<37.0 or _hard(p,.55) or not _clear_trunks(world,p,.22): continue
 		var y := float(world.drawn_height(p.x,p.y))
-		if y<.18 or y>3.4 or _bank(world,p)<.5: continue
+		if y<.18 or y>5.6 or _bank(world,p)<.5: continue
 		var pick := hill.randf()
 		var kind := "fern" if pick<.36 else ("shrub" if pick<.55 else ("grass" if pick<.86 else "herb"))
-		var cap:Dictionary = {"fern":230,"shrub":100,"grass":300,"herb":110}
+		var cap:Dictionary = {"fern":245,"shrub":120,"grass":330,"herb":130}
 		if hill_n[kind]>=int(cap[kind]): continue
 		if not _spread_ok(hill_cells,p,.42): continue
 		hill_n[kind]+=1
@@ -299,7 +300,7 @@ static func understory(world,skin=null) -> void:
 	var yard := RandomNumberGenerator.new()
 	yard.seed = SEED + 307
 	var yard_cells := {}
-	var yard_cap := {"grass":420,"herb":140,"fern":120,"shrub":155,"roots":0,"branch":32}
+	var yard_cap := {"grass":390,"herb":130,"fern":105,"shrub":150,"roots":0,"branch":34}
 	var yard_n := {}
 	for site in 9500:
 		if yard_n.get("grass",0)>=yard_cap.grass and yard_n.get("herb",0)>=yard_cap.herb and yard_n.get("fern",0)>=yard_cap.fern and yard_n.get("shrub",0)>=yard_cap.shrub and yard_n.get("roots",0)>=0 and yard_n.get("branch",0)>=yard_cap.branch: break
@@ -325,9 +326,9 @@ static func understory(world,skin=null) -> void:
 	var shore := RandomNumberGenerator.new()
 	shore.seed = SEED + 509
 	var shore_cells := {}
-	var shore_cap := {"grass":150,"fern":65,"shrub":34,"branch":56,"roots":0}
+	var shore_cap := {"grass":160,"fern":70,"shrub":42,"branch":70,"roots":0}
 	var shore_n := {}
-	for site in 1400:
+	for site in 2200:
 		if shore_n.get("grass",0)>=shore_cap.grass and shore_n.get("fern",0)>=shore_cap.fern and shore_n.get("shrub",0)>=shore_cap.shrub and shore_n.get("branch",0)>=shore_cap.branch and shore_n.get("roots",0)>=0: break
 		var a := shore.randf()*TAU
 		var at := _point(world,a,shore.randf_range(-.32,.55))
@@ -349,8 +350,8 @@ static func understory(world,skin=null) -> void:
 	var lit_rng := RandomNumberGenerator.new()
 	lit_rng.seed = SEED + 907
 	var litter_poses:Array = []
-	for site in 2600:
-		if litter_poses.size()>=880: break
+	for site in 3000:
+		if litter_poses.size()>=930: break
 		var p:Vector2
 		if site%2==0:
 			p = Vector2(lit_rng.randf_range(1.0,25.0),lit_rng.randf_range(33.0,58.0))
@@ -359,15 +360,23 @@ static func understory(world,skin=null) -> void:
 			p = _point(world,lit_rng.randf()*TAU,lit_rng.randf_range(.3,24.0))
 		if maxf(absf(p.x),absf(p.y))>96.0 or _hard(p,.28) or not _clear_trunks(world,p,.20): continue
 		var y := float(world.drawn_height(p.x,p.y))
-		if y<.03 or y>8.0: continue
-		litter_poses.append(_pose(p,y,lit_rng.randf_range(.45,1.0),lit_rng.randf()*TAU,lit_rng.randf_range(.9,1.1)))
+		if y<.03 or y>8.0 or p.distance_to(Vector2(5.9,36.9))<1.8: continue
+		litter_poses.append(_pose(p,y,lit_rng.randf_range(.30,.66),lit_rng.randf()*TAU,lit_rng.randf_range(.86,1.14)))
 	if not litter_poses.is_empty() and skin!=null:
 		cover.spread(world,"litter",litter_poses,9.0,30.0,true)
-		var lm:Material=cover.skin(world,"litter")
-		if lm is ShaderMaterial:
+		var lm:ShaderMaterial=cover.skin(world,"litter")
+		if lm!=null:
+			var col:Variant=lm.get_shader_parameter("colour")
+			var rel:Variant=lm.get_shader_parameter("relief")
+			lm.shader=load("res://maps/photoreal/CypressLitter.gdshader")
+			if col!=null: lm.set_shader_parameter("colour",col)
+			if rel!=null: lm.set_shader_parameter("relief",rel)
 			skin.dress(lm)
-			if (lm as ShaderMaterial).next_pass is ShaderMaterial:
-				var ls:ShaderMaterial=(lm as ShaderMaterial).next_pass
+			if lm.next_pass is ShaderMaterial:
+				var ls:ShaderMaterial=lm.next_pass
+				ls.shader=lm.shader
+				if col!=null: ls.set_shader_parameter("colour",col)
+				if rel!=null: ls.set_shader_parameter("relief",rel)
 				skin.dress(ls)
 				world.leaf_shade=ls
 	var before:int = world.get_child_count()

@@ -1,6 +1,6 @@
 # 낙우송 호수 통합 후보 — Caddo Lake
 
-기준 SHA `262672b84eb359f5332b42f9a0965411a9a3080e` (`main`, #280 병합), 6월 하순~7월 맑은 저녁. 실사 기준 B/C/D/E/H와 동일 11개 카메라: [reference](../../../../docs/references/cypress_bayou.md). 원본 사진은 저장소에 넣지 않았다.
+기준 SHA `2639c65a1668be523aa444bf47d000682fd5d3f7` (`main`, #280·#281·#282 병합), 6월 하순~7월 맑은 저녁. 실사 기준 B/C/D/E/H와 동일 11개 카메라: [reference](../../../../docs/references/cypress_bayou.md). 원본 사진은 저장소에 넣지 않았다.
 
 ## 작업 범위
 
@@ -17,8 +17,8 @@ Godot 4.6.1 구조·단위 시험: 수목 2,219/2,219 (원천과 독립 PCK), �
 ## 남은 출시 게이트
 
 - Windows RTX 4070 실제 플레이 카메라와 동일 11 시점 기준 `pwsh tools/scenery/look/look.ps1 <godot.exe> cypress_bayou after all dusk:clear`. 같은 카메라 맑음·비·밤·안개, 물 아래 오브젝트의 미러 검은 자국·주황 빛·안개 발광·밝기 확인, p95 및 VRAM. 현재 수치 테스트와 제출량 추정은 실기 프레임이나 시각 승인으로 부르지 않는다.
-- `mirror_width` 및 야간 `air.night`는 로컬 총괄의 공용 코드 지원 여부 확인 뒤 함께 조정한다. 건조암석 공용 SPECULAR 조정도 분리; 현재 기준 SHA의 `MapBase.reflect_lake`가 거울 너비를 강제한다. 공용 파일은 변경하지 않았다.
-- 현재 후보(r9, 2026-12-25 리뷰 반영) 소스로 다시 구운 `maps/baked/cypress_bayou.bin`과 `maps/baked/keys.json`의 cypress 키는 `9792e8226b3e7f1ea68b1d04806fc6af84fcfd31cc8f9a4e4bba0513734f37b5`이며 `Baked.key_of()`와 일치한다. `tools/BakePlaces.gd ++ cypress_bayou` 실행은 0 different, `ShaderCheck` Forward+ 84/84다. r9 낮 11시점과 밤 2시점 캡처는 `builds/captures/2026-12-25-cypress_bayou-r9{,n}`에 있고 실기 RTX·CI 통과는 아니다. main 또는 공용 지형 코드 변경 뒤 Local이 `BakePlaces.gd ++ cypress_bayou`와 전체 `BakedPlacesTrial`/desktop gate를 재확인하고, 공용 `keys.json`·`SOURCES.md`·`Credits.txt` 변경은 #268과 병합 순서에 맞춰 양쪽 절을 남기며 조율한다.
+- `mirror_width` 및 야간 `air.night`는 로컬 총괄의 공용 코드 지원 여부 확인 뒤 함께 조정한다. 건조암석 공용 SPECULAR 조정도 분리; 현재 기준 SHA의 `MapBase.reflect_lake`가 거울 너비를 강제한다. 공용 파일 중에서는 낙우송 젖은 띠가 쓰는 `Ground.gdshader`의 `wet_shine` uniform 하나만 남아 있다(기본값 .4라 다른 장소 동작은 같음).
+- 현재 후보(r10, 2026-12-25 3차 리뷰 반영) 소스로 다시 구운 `maps/baked/cypress_bayou.bin`과 `maps/baked/keys.json`의 cypress 키는 `7cd51a68b3f74bbcc377e07bf1bcc8587ab92dc263ef6965728f771245b52783`이며 `Baked.key_of()`와 일치한다. `tools/BakePlaces.gd ++ cypress_bayou` 실행은 0 different, `ShaderCheck` Forward+ 95/95다. r10 낮 11시점과 밤 2시점 캡처는 `builds/captures/2026-12-25-cypress_bayou-r10{,n}`에 있고 실기 RTX·CI 통과는 아니다. main 또는 공용 지형 코드 변경 뒤 Local이 `BakePlaces.gd ++ cypress_bayou`와 전체 `BakedPlacesTrial`/desktop gate를 재확인하고, 공용 `keys.json`·`SOURCES.md`·`Credits.txt` 변경은 #268과 병합 순서에 맞춰 양쪽 절을 남기며 조율한다.
 - 구현과 별도 리뷰어에게 레퍼런스 및 새 화면만 주어 독립 블라인드 리뷰. 최종 사용자 확인 전까지 Draft/HOLD.
 
 독립 감기 감사 후속(2026-12-24): 낙우송 대백로 S자 목의 한 비볼록 사각형에서 이웃 삼각형 방향 불일치를 재현, 대각선만 재삼각분할해 28 개별 loft 모두 양의 체적/edge 정상, 1,208면 열린/역방향 edge 0. AABB·정점 위치·노멀·포즈는 원본과 같고 2면만 변경. 독립 Godot 4.6.1 확인 통과. 낙우송 고정 모델 전체 26,201개 닫힌 shell 양의 체적; 방충망의 의도적 양면 이외 cull 우회 없음. 비스캔 map의 기존 lathe 정방향 호출은 추후 Local 공용 패치 적용 대상이다. RTX 미판정 유지.
