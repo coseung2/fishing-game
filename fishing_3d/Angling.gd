@@ -8,6 +8,8 @@ signal request_done
 signal struck(distance:float)
 ## The bail fell shut because the crank was turned on a lure.
 signal latched
+## Something that is no fish has come in on the hook (scripts/fishing/Bycatch.gd).
+signal hauled(thing)
 const SanbitCatchProfile=preload('res://scripts/data/SanbitCatchProfile.gd')
 const SizeClass=preload('res://scripts/data/SizeClass.gd')
 var model=preload('res://scripts/fishing/FightModel.gd').new()
@@ -124,6 +126,7 @@ const TUG_LOST:={'leader_break':'목줄이 끊어졌어요 · U 장비','equipme
 	'slack_off':'줄이 느슨해져 놓쳤어요','spool_out':'스풀 줄이 다 풀렸어요'}
 
 func _ready() -> void:
+	_odd_dice.randomize()
 	var args:=OS.get_cmdline_user_args()
 	rust_enabled=not args.has('--classic-fight') and (DisplayServer.get_name()!='headless' or args.has('--rust-fight'))
 	if OS.get_cmdline_user_args().has('--tug-fight'):
@@ -629,6 +632,8 @@ func cancel(msg=''):
 	gathered=0.0
 	chum_read={}
 	story=null
+	visitor=null
+	clung=null
 	coming=0.0
 	_startled=0
 	robbed=false
@@ -931,6 +936,73 @@ func _let_be(world)->void:
 		_tell_bite(_startled+1)
 var _settling:=Vector3.ZERO
 
+const Bycatch:=preload('res://scripts/fishing/Bycatch.gd')
+## What is no fish: at the bait, and on the hook while the rig comes in.
+var visitor:Bycatch=null
+var clung:Bycatch=null
+## Seconds until the visitor is there, and how long this bait has lain.
+var _visit_in:=0.0
+var _lain:=0.0
+## The cast that last brought one, and the fish each kind of cast has kept
+## waiting: {place, rig and bait: {index, left}}. The next such cast is that fish's.
+var _odd_cast:=-Bycatch.APART
+## One angler's, whichever rod is in the hand: it is had once.
+var _owed:={}
+## Its own dice: the fish are drawn as they were without it.
+var _odd_dice:=RandomNumberGenerator.new()
+
+func _odd_may()->bool:
+	return spin==null and not learning() and not spot_conditions.has('shoal') and casts_made-_odd_cast>=Bycatch.APART
+
+func _cast_like()->String: return '%s/%s/%s'%[_spot_place,_cast_rig,_cast_bait]
+
+## The bait is down: a fish that was kept waiting has it, in place of the one
+## that was drawn, on the next cast like the one it was kept from; or something
+## may be there before the fish is.
+func _odd_lands()->void:
+	visitor=null
+	_lain=0.0
+	var first: Dictionary=_owed.get(_cast_like(),{})
+	if not first.is_empty():
+		index=first.index
+		timer=-minf(-timer,first.left)
+		_owed.erase(_cast_like())
+	if not _odd_may(): return
+	visitor=Bycatch.walk(_spot_place,_cast_rig,_cast_bait,spot_conditions.get('spot',Spots.OPEN),-timer,_odd_dice)
+	if visitor!=null: _visit_in=_odd_dice.randf_range(Bycatch.LIES,-timer-Bycatch.AHEAD)
+
+## True while a visitor is at the bait: the fish's time stands still meanwhile.
+func _visited(dt:float)->bool:
+	_lain+=dt
+	if visitor==null: return false
+	_visit_in-=dt
+	if _visit_in>0.0: return false
+	timer-=dt
+	visitor.t+=dt
+	if visitor.t>=float(visitor.row().stays):
+		_settling=bob-Vector3(target.x,.03+sin(timer*3)*.033,target.z)
+		visitor=null
+		return true
+	var by:Vector3=visitor.moved()
+	var across:Vector3=(target-start).cross(Vector3.UP).normalized()
+	_settling=_settling.lerp(Vector3.ZERO,1.0-exp(-dt*2.6))
+	bob=Vector3(target.x,.03+sin(_lain*3)*.033+by.y,target.z)+across*by.x+_settling
+	if visitor.t-dt<=0.0: felt=&'knock'
+	return true
+
+## What the rig brings in with no fish on it.
+func _odd_takes()->void:
+	clung=null
+	if visitor!=null and _visit_in<=0.0:
+		clung=visitor
+		robbed=false
+		_owed[_cast_like()]={'index':index,'left':maxf(4.0,-timer)}
+	elif phase=='wait' and _odd_may(): clung=Bycatch.cling(_spot_place,_cast_rig,spot_conditions.get('spot',Spots.OPEN),_odd_dice)
+	visitor=null
+	if clung==null: return
+	clung.t=0.0
+	_odd_cast=casts_made
+
 func _next_visit()->float:
 	if spot_conditions.has('shoal'): return randf_range(SHOAL_WAIT.x,SHOAL_WAIT.y)
 	return randf_range(9.0,26.0)*(1.0-.35*gathered)
@@ -947,6 +1019,7 @@ func reel_up(strike:=false)->void:
 	if phase not in ['wait','bite'] or spin!=null: return
 	if story!=null and phase=='wait' and story.trying(told()) and strike and randf()<.45: robbed=true
 	if phase=='bite': robbed=true
+	_odd_takes()
 	phase='retrieve'
 	timer=0.0
 	story=null
@@ -954,11 +1027,15 @@ func reel_up(strike:=false)->void:
 	drops=false
 	held=false
 	in_from=bob
+	_round=[0]
 	in_s=clampf(Vector2(bob.x-start.x,bob.z-start.z).length()/WIND_IN,IN_S.x,IN_S.y)
+	if clung!=null: in_s=clampf(in_s/float(clung.row().pace),2.2,10.0)
 	if bail_open:
 		bail_open=false
 		latched.emit()
 	if strike: struck.emit(in_from.distance_to(start))
+
+var _round:=[0]
 
 ## 0 out on the water to 1 at the rod's tip.
 func brought_in()->float:
@@ -967,11 +1044,34 @@ func brought_in()->float:
 func _bring_in(tip,world)->void:
 	var to:Vector3=tip if tip!=null else start
 	var part:=brought_in()
+	var was:Vector3=bob
 	bob=in_from.lerp(to,part)
+	if clung!=null: bob+=(to-in_from).cross(Vector3.UP).normalized()*clung.aside()*sin(PI*part)
 	var surface:=.02+.16*sin(PI*clampf(timer/.34,0.0,1.0))
 	if world!=null: surface=maxf(surface,world.height(bob.x,bob.z)+.05)
-	bob.y=lerpf(surface,to.y-.55,smoothstep(.80,1.0,part))
+	if clung!=null: surface-=.10*clung.load_now()
+	# The rig is drawn up over a rock, and round what stands too high for that.
+	var stones=world.get('blocks') if world!=null else null
+	var over:=-INF
+	if stones!=null:
+		bob=stones.along(was,bob,.10,_round,stones.CLIMBS)
+		over=stones.crest(bob,((to-bob)*Vector3(1,0,1)).normalized())+.05
+	bob.y=maxf(over,lerpf(maxf(surface,over),to.y-.55,smoothstep(.80,1.0,part)))
+	if stones!=null: bob=stones.clear_step(was,bob)
+	if clung!=null and part>=clung.goes:
+		# It has let go; what is left comes in light.
+		clung=null
+		felt=&'slip'
+		in_from=bob
+		in_s=clampf(Vector2(bob.x-to.x,bob.z-to.z).length()/WIND_IN,IN_S.x,IN_S.y)
+		timer=0.0
+		return
 	if timer<in_s: return
+	if clung!=null:
+		if not robbed: keep_bait()
+		hauled.emit(clung)
+		cancel()
+		return
 	var bare:=robbed
 	if not bare: keep_bait()
 	cancel('빈 바늘이에요. 미끼를 뺏겼어요' if bare else '')
@@ -1084,13 +1184,16 @@ func tick(dt,player,tip=null,world=null):
 					spin=Spinning.new()
 					spin.drop(target)
 					bob=spin.at
-				else: _tell_bite(0)
+				else:
+					_odd_lands()
+					_tell_bite(0)
 		'wait' when spin!=null:
 			if _work_lure(dt,player,world):
 				phase='bite'
 				timer=0.0
 				drops=false
 				felt=&'take'
+		'wait' when _visited(dt): pass
 		'wait':
 			# The fish's time at the bait comes on top of the quiet wait.
 			if timer<0 and coming>0.0:

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Casimbu-only pool bed: keep every worn stone where it was, but
 ## partition by tile and proven below-water AABB for planar reflection culling.
+const WaterBlocks := preload('res://maps/WaterBlocks.gd')
 const WornStone := preload("res://maps/photoreal/WornStone.gd")
 const TILE := 16.0
 const MIRROR_CLEARANCE := -.06
@@ -51,5 +52,6 @@ static func add(world, poses:Array, tint:Color) -> void:
 			# Retain the original main-view shadow setting; shadows of submerged
 			# stones are visible through the shallow clear water.
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			WaterBlocks.laid(node,local_poses)
 			node.set_meta("casimbu_bed",{"variant":k,"poses":local_poses,"source_cell":key})
 			world.add_child(node)
