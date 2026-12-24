@@ -246,6 +246,7 @@ static func _bird(kind: String, flying: bool) -> ArrayMesh:
 			var rings := [[Vector3(0, .098, .100), .004, .003, back, side, 0.0], [Vector3(0, .102, .075), .017, .010, back * .8, side, 0.0], [Vector3(0, .105, .040), .029, .026, back, side, 0.0], [Vector3(0, .106, 0), .036, .034, back, side, 0.0], [Vector3(0, .113, -.035), .031, .031, back * .92, side, 0.0],
 				[Vector3(0, .126, -.060), .020, .020, back, side * .8, .4], [Vector3(0, .143, -.071), .0165, .017, back, side * .85, .9], [Vector3(0, .150, -.084), .0150, .0155, back * .85, side * .9, 1.0], [Vector3(0, .148, -.099), .0085, .009, back, side * .8, 1.0],
 				[Vector3(0, .146, -.106), .0032, .0034, bill, bill, 1.0], [Vector3(0, .142, -.122), .0024, .0024, bill, bill, 1.0], [Vector3(0, .134, -.138), .0014, .0014, bill, bill, 1.0]]
+			if flying: for r in rings: r[1] *= .80; r[2] *= .80
 			_loft(st, rings, 12)
 			for s: float in [-1.0, 1.0]: _limb(st, [Vector3(s * .0135, .152, -.089), Vector3(s * .0155, .152, -.089)], .0022, _lin('0c0a09'), 0.0, 1.0, 5)
 			if not flying: _legs(st, Vector3(0, .080, .004), .011, .0016, bill, .016)
@@ -257,6 +258,7 @@ static func _bird(kind: String, flying: bool) -> ArrayMesh:
 			var rings := [[Vector3(0, .270, .235), .006, .004, dark, pale, 0.0], [Vector3(0, .278, .170), .038, .020, dark, pale, 0.0], [Vector3(0, .286, .090), .062, .050, back, pale, 0.0], [Vector3(0, .292, 0), .076, .071, dark.lerp(back, .5), pale, 0.0], [Vector3(0, .308, -.080), .062, .062, back, pale, 0.0],
 				[Vector3(0, .345, -.130), .036, .038, back, pale, .35], [Vector3(0, .400, -.155), .022, .023, back, pale, .9], [Vector3(0, .450, -.165), .0195, .021, back, pale, 1.0], [Vector3(0, .478, -.180), .0235, .024, dark, pale, 1.0], [Vector3(0, .480, -.208), .020, .019, dark, pale, 1.0], [Vector3(0, .474, -.232), .0095, .0095, back, pale, 1.0],
 				[Vector3(0, .470, -.246), .0052, .0056, bill, _lin('7a5245'), 1.0], [Vector3(0, .462, -.290), .0042, .0042, bill, _lin('6b483c'), 1.0], [Vector3(0, .442, -.340), .0034, .0034, bill, bill, 1.0], [Vector3(0, .410, -.386), .0027, .0027, bill, bill, 1.0], [Vector3(0, .378, -.412), .0018, .0018, bill, bill, 1.0]]
+			if flying: for r in rings: r[1] *= .80; r[2] *= .80
 			_loft(st, rings, 14)
 			for s: float in [-1.0, 1.0]: _limb(st, [Vector3(s * .0205, .484, -.196), Vector3(s * .0232, .484, -.196)], .0034, _lin('0c0a09'), 0.0, 1.0, 6)
 			if not flying: _legs(st, Vector3(0, .245, .010), .026, .0040, _lin('6f7a80'), .042)
@@ -272,6 +274,7 @@ static func _bird(kind: String, flying: bool) -> ArrayMesh:
 				var tucked := [Vector3(0, .560, -.120), Vector3(0, .535, -.175), Vector3(0, .550, -.225), Vector3(0, .600, -.215), Vector3(0, .628, -.235), Vector3(0, .634, -.262), Vector3(0, .630, -.295), Vector3(0, .627, -.314), Vector3(0, .618, -.368), Vector3(0, .608, -.410)]
 				for i in tucked.size(): rings[i + 4][0] = tucked[i]
 				for s: float in [-1.0, 1.0]: _limb(st, [Vector3(s * .02, .475, .15), Vector3(s * .016, .455, .56)], .0046, _lin('1d1c1a'), 0.0, 1.0, 5)
+			if flying: for r in rings: r[1] *= .80; r[2] *= .80
 			_loft(st, rings, 14)
 			var eye := Vector3(0, .846, -.180) if not flying else Vector3(0, .638, -.280)
 			for s: float in [-1.0, 1.0]: _limb(st, [eye + Vector3(s * .0125, 0, 0), eye + Vector3(s * .0160, 0, 0)], .0028, _lin('17140f'), 0.0, 1.0, 6)
@@ -293,12 +296,17 @@ static func _wings(st: SurfaceTool, kind: String) -> void:
 		var grid := []
 		for i in N + 1:
 			var u := i / float(N)
-			var chord: float = span * ({'dunlin': .32, 'curlew': .29, 'egret': .31}[kind] * (1.0 - pow(u, 2.6)) + .02)
-			var lead := span * (-.16 - .10 * sin(minf(u / .42, 1.0) * PI * .5) + .34 * pow(maxf(u - .36, 0.0) / .64, 1.5))
+			# An arm out from the shoulder, then the hand bent sharply back at
+			# the wrist, so the spread wing reads as a bird's bent wing.
+			const ELBOW := 0.40
+			var arm_u := maxf((u - ELBOW) / (1.0 - ELBOW), 0.0)
+			var chord: float = span * ({'dunlin': .30, 'curlew': .27, 'egret': .29}[kind] * (1.0 - pow(u, 2.3)) + .02) * (1.0 - .28 * smoothstep(ELBOW, 1.0, u))
+			var lead := span * (-.11 - .15 * smoothstep(0.0, ELBOW, u) + .48 * pow(arm_u, 1.55))
+			var bend := span * .075 * smoothstep(0.30, 0.46, u) * (1.0 - smoothstep(0.54, 0.76, u))
 			var row := []
 			for k in C + 1:
 				var v := k / float(C)
-				var p := Vector3(side * (u * span + .012), body + .055 * sin(pow(v, .6) * PI) * (1.0 - u) * span * 2.0, lead + v * chord * (1.0 - (.16 * absf(sin(u * 34.0)) * smoothstep(.45, .7, u) if k == C else 0.0)))
+				var p := Vector3(side * (u * span + .012), body + .055 * sin(pow(v, .6) * PI) * (1.0 - u) * span * 2.0 - bend, lead + v * chord * (1.0 - (.16 * absf(sin(u * 34.0)) * smoothstep(.45, .7, u) if k == C else 0.0)))
 				var c := arm.lerp(hand, smoothstep(.45, .85, u)) if v < .74 else bar.lerp(hand, smoothstep(.45, .9, u))
 				row.append([p, c])
 			grid.append(row)

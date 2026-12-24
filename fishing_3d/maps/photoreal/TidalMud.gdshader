@@ -87,9 +87,9 @@ float lay(vec2 p) {
 // a sharp line that never runs straight.
 float lumps(vec2 p, float y) {
 	float line = 1.0 - smoothstep(0.03, 0.14, abs(y));
-	float r = (n(p * 0.55 + vec2(21.0, 3.0)) - 0.5) * 0.075 + (n(p * 1.27 + vec2(5.0, 62.0)) - 0.5) * 0.048;
-	r += (n(p * 2.9 + 13.0) - 0.5) * 0.022 + (n(p * 4.3 + 7.0) - 0.5) * 0.011;
-	return r + (line > 0.0 ? line * ((n(p * 6.1 + n(p * 2.0) * 2.0) - 0.5) * 0.036 + (n(p * 14.0 + 3.0) - 0.5) * 0.016) : 0.0);
+	float r = (n(p * 0.55 + vec2(21.0, 3.0)) - 0.5) * 0.032 + (n(p * 1.27 + vec2(5.0, 62.0)) - 0.5) * 0.024;
+	r += (n(p * 2.9 + 13.0) - 0.5) * 0.016 + (n(p * 4.3 + 7.0) - 0.5) * 0.009;
+	return r + (line > 0.0 ? line * ((n(p * 6.1 + n(p * 2.0) * 2.0) - 0.5) * 0.022 + (n(p * 14.0 + 3.0) - 0.5) * 0.010) : 0.0);
 }
 
 // Fine branching rills and footprints baked for the flats (x depth metres, y
@@ -99,10 +99,10 @@ const vec2 RILL_SPAN = vec2(104.0, 78.0);
 vec3 rill_at(vec2 p, float px) {
 	vec2 uv = (p - RILL_AT) / RILL_SPAN;
 	if (uv.x < 0.004 || uv.y < 0.004 || uv.x > 0.996 || uv.y > 0.996) return vec3(0.0);
-	vec3 t = texture(rills_map, uv).rgb;
+	vec3 t = texture(rills_map, uv, 0.5).rgb;
 	float edge = smoothstep(0.0, 0.05, min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)));
-	float fade = 1.0 - smoothstep(0.022, 0.06, px);
-	return vec3(t.r * 0.03, t.g * 0.012, t.b) * (edge * fade);
+	float fade = 1.0 - smoothstep(0.022, 0.060, px);
+	return vec3(t.r * 0.10, t.g * 0.04, t.b) * (edge * fade);
 }
 
 // The level of the pool here, sampled through a slow wander so the water's rim
@@ -147,14 +147,18 @@ float pellet_layer(vec2 p, float per, float heap, float seed) {
 // show only within a pace or two of the eye; farther away they would only
 // shimmer into a grid of dots on the water film.
 float ripples(vec2 p, float y, float slope, float px) {
-	float fade = 1.0 - smoothstep(0.0018, 0.0055, px);
+	float fade = 1.0 - smoothstep(0.0018, 0.0045, px);
 	if (fade <= 0.0) return 0.0;
-	float rippled = smoothstep(0.24, 0.68, n(p * 0.13 + 50.0) * 0.62 + n(p * 0.47 + 8.0) * 0.38) * (1.0 - slope) * smoothstep(0.06, 0.20, y);
+	float rippled = smoothstep(0.34, 0.72, n(p * 0.19 + 50.0)) * (1.0 - slope) * smoothstep(0.06, 0.20, y);
 	if (rippled <= 0.0) return 0.0;
-	vec2 bent = p + (vec2(n(p * 0.9 + 3.0), n(p * 0.9 + 63.0)) - 0.5) * 0.5 + (vec2(n(p * 2.4), n(p * 2.4 + 21.0)) - 0.5) * 0.05;
-	float ph = dot(bent, vec2(0.42, 0.91)) * 96.0 + n(p * 0.35 + 3.0) * 30.0;
+	vec2 bent = p + (vec2(n(p * 0.9 + 3.0), n(p * 0.9 + 63.0)) - 0.5) * 0.9 + (vec2(n(p * 2.4), n(p * 2.4 + 21.0)) - 0.5) * 0.09;
+	// Each patch lies at its own angle and spacing, so no comb of straight lines
+	// marches across the mud.
+	float ang = (n(p * 0.27 + 14.0) - 0.5) * 2.2;
+	vec2 dir = vec2(cos(0.42 + ang), sin(0.42 + ang));
+	float ph = dot(bent, dir) * (74.0 + 44.0 * n(p * 0.31 + 3.0)) + n(p * 0.35 + 3.0) * 30.0;
 	float crest = 0.5 + 0.5 * sin(ph);
-	return (crest * crest - 0.4) * 0.0055 * rippled * mix(0.45, 1.0, n(p * 1.9 + 12.0)) * fade;
+	return (crest * crest - 0.4) * 0.0032 * rippled * mix(0.45, 1.0, n(p * 1.9 + 12.0)) * fade;
 }
 
 // What the ebb and the crabs write on the mud, metres up or down.
@@ -179,29 +183,25 @@ float relief(vec2 p, float y, float slope, float px, out float soft_h) {
 float closeup(vec2 p, float y, float slope, float px, out vec3 extra) {
 	extra = vec3(0.0);
 	float r = 0.0;
-	float close = 1.0 - smoothstep(0.0035, 0.012, px);
+	float close = 1.0 - smoothstep(0.0032, 0.011, px);
 	if (close > 0.0 && y > -0.02) {
 		// Crabs keep together: some ground is riddled and some has none.
 		float crowd = smoothstep(0.36, 0.70, n(p * 0.47 + 14.0) * 0.7 + n(p * 1.7 + 2.0) * 0.3);
-		vec3 big = burrows(p, 3.3, vec2(0.006, 0.025), 0.06 + 0.42 * crowd, 13.0);
-		vec3 mid = burrows(p, 5.5, vec2(0.003, 0.011), 0.05 + 0.34 * crowd, 131.0);
-		vec3 pin = burrows(p, 11.0, vec2(0.0012, 0.0036), 0.16 * smoothstep(0.50, 0.85, n(p * 0.8 + 70.0)), 57.0);
-		float hole = max(big.x, max(mid.x * 0.85, pin.x * 0.6));
-		r -= (big.x * 0.014 + mid.x * 0.007 + pin.x * 0.002) * close;
-		// The rim of mud pressed up round the hole, smooth and trodden down,
-		// broken off where the crab dug to one side.
-		float ring = exp(-max(big.y, 0.0) / (0.009 + big.z * 0.65)) * (1.0 - big.x) * step(big.y, 1.0);
-		// Only an arc of the pushed-up rim survives where the crab was working.
-		ring *= smoothstep(0.30, 0.62, n(p * 3.7 + 11.0));
-		r += ring * 0.003 * close;
+		// Dark mouths 1 to 3 cm across, elliptical and bitten out of round.
+		vec3 big = burrows(p, 7.0, vec2(0.0045, 0.014), 0.16 + 0.55 * crowd, 13.0);
+		vec3 mid = burrows(p, 12.0, vec2(0.0025, 0.008), 0.12 + 0.42 * crowd, 131.0);
+		float hole = max(big.x, mid.x * 0.9);
+		r -= (big.x * 0.004 + mid.x * 0.0025) * close;
+		// No raised ring: a dark bite, and the crab's pellets heaped beside it.
+		float halo = exp(-max(big.y, 0.0) / 0.035) * (1.0 - big.x) * step(big.y, 1.4);
 		// Crabs heap their pellets in little piles here and there, and by their
 		// holes, never over the hole itself.
-		float heap = smoothstep(0.52, 0.80, n(p * 1.45 + 51.0) * 0.55 + n(p * 0.62 + 9.0) * 0.30 + 0.15 * crowd + 0.08 * ring);
-		heap *= smoothstep(0.03, 0.12, y) * (1.0 - 0.85 * slope) * (1.0 - big.x);
+		float heap = smoothstep(0.50, 0.80, n(p * 1.45 + 51.0) * 0.55 + n(p * 0.62 + 9.0) * 0.30 + 0.15 * crowd + 0.24 * halo);
+		heap *= smoothstep(0.02, 0.10, y) * (1.0 - 0.85 * slope) * (1.0 - big.x);
 		float balls = max(pellet_layer(p, 92.0, heap, 211.0), pellet_layer(mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p + 3.0, 58.0, heap * 0.9, 307.0));
 		r += balls * close;
 		extra.x = hole * close;
-		extra.y = ring * close;
+		extra.y = 0.0;
 		extra.z = step(0.0003, balls) * close;
 	}
 	return r;
@@ -222,15 +222,11 @@ void vertex() {
 			form = normalize(vec3(y - lay(wp.xz + vec2(e, 0.0)), e, y - lay(wp.xz + vec2(0.0, e))));
 			vec2 off = abs(wp.xz - eye_at);
 			if (part < 0.9) {
-				float slope = smoothstep(0.02, 0.14, 1.0 - form.y);
 				float whole = 1.0 - smoothstep(0.70, 0.97, max(off.x, off.y) / close_reach);
-				// Cells are 1.25 cm: only the smooth broad relief goes into the
-				// ground mesh. Ripples, holes and pellets are drawn per pixel,
-				// or the mesh itself would kink and its normals stipple.
-				float dummy;
-				y += mix(lumps(wp.xz, bare), relief(wp.xz, bare, slope, 0.040, dummy), whole);
-				// Ripples are coarse enough for these 1.25 cm cells to hold as real form.
-				y += ripples(wp.xz, bare, slope, 0.002) * whole;
+				// Cells are about 1.5 cm: only the broad lumps go into the
+				// ground mesh; ripples, rills, holes and grain are drawn per
+				// pixel, or the mesh itself would kink and its normals stipple.
+				y += lumps(wp.xz, bare) * whole;
 			} else if (part < 2.5) y += lumps(wp.xz, bare);
 			// Each mesh tucks its rim under the next one out.
 			float reach = part < 0.9 ? close_reach : part < 1.5 ? reaches.x : (part < 2.5 ? reaches.y : (part < 3.5 ? reaches.z : reaches.w));
@@ -264,17 +260,18 @@ void fragment() {
 	float eye_distance = distance(wp, CAMERA_POSITION_WORLD);
 
 	float y0 = lay(p);
-	vec3 macro = normalize(form);
-	if (part < 0.9 || part > 3.5) { // Finer than their cells: read the normal from the height itself, never the triangles.
-		float e_m = clamp(px * 0.7, 0.04, 1.2);
-		macro = normalize(vec3(y0 - lay(p + vec2(e_m, 0.0)), e_m, y0 - lay(p + vec2(0.0, e_m))));
-		macro = normalize(mix(macro, vec3(0.0, 1.0, 0.0), smoothstep(0.4, 3.0, px)));
-		if (part < 0.9) {
-			// Meet the next ring's own normal at the seam so no line shows there.
-			float r = max(abs(p.x - eye_at.x), abs(p.y - eye_at.y)) / max(close_reach, 0.001);
-			macro = normalize(mix(macro, normalize(form), smoothstep(0.72, 0.90, r)));
-		}
+	vec3 v = normalize(CAMERA_POSITION_WORLD - wp);
+	// Broad normal straight from the screen-space slope of the ground: smooth
+	// past every triangle and across every mesh seam, with no extra shape reads.
+	vec2 jx = dFdx(p), jy = dFdy(p);
+	float jac = jx.x * jy.y - jx.y * jy.x;
+	vec2 m_grad = vec2(0.0);
+	if (abs(jac) > 1e-12) {
+		vec2 r0 = vec2(dFdx(y0), dFdy(y0));
+		m_grad = vec2(jy.y * r0.x - jx.y * r0.y, jx.x * r0.y - jy.x * r0.x) / jac;
 	}
+	vec3 macro = normalize(vec3(-m_grad.x, 1.0, -m_grad.y));
+	macro = normalize(mix(macro, vec3(0.0, 1.0, 0.0), smoothstep(0.4, 3.0, px)));
 	float d = edge_d;
 	float slope = smoothstep(0.02, 0.14, 1.0 - macro.y);
 	vec3 extra;
@@ -284,24 +281,41 @@ void fragment() {
 	// Worked out once: the slope of the broad relief is read off the
 	// neighbouring pixels instead of working each one out twice more.
 	float small = closeup(p, bare, slope, px, extra);
+	// Within six metres of the eye: tiny wavelets 1 to 3 cm apart, loose
+	// 3 to 8 mm mud grains, and hairline cracks where the skin is drying.
+	float cam_near = 1.0 - smoothstep(4.2, 6.0, eye_distance);
+	float n_grain = 0.0, n_crack = 0.0;
+	if (cam_near > 0.0) {
+		vec2 bq = p + (vec2(n(p * 0.9 + 3.0), n(p * 0.9 + 63.0)) - 0.5) * 0.35;
+		float rmask = smoothstep(0.38, 0.78, n(p * 0.62 + 9.0)) * (1.0 - slope);
+		float w1 = sin(dot(bq, vec2(0.83, 0.56)) * 250.0 + n(p * 1.3) * 13.0);
+		float w2 = sin(dot(bq, vec2(-0.45, 0.89)) * 360.0 + n(p * 2.1 + 5.0) * 11.0);
+		float n_wave = (w1 * 0.55 + w2 * 0.45) * 0.00065 * rmask * cam_near * (1.0 - smoothstep(0.0025, 0.0065, px));
+		float gq = n(p * 92.0 + vec2(3.0, 7.0)) * 0.55 + n(mat2(vec2(0.6, 0.8), vec2(-0.8, 0.6)) * p * 168.0 + 11.0) * 0.45;
+		n_grain = smoothstep(0.57, 0.76, gq) * cam_near * (1.0 - smoothstep(0.0035, 0.0085, px));
+		float cq = abs(n(p * 4.7 + vec2(31.0, 7.0)) - 0.5) + abs(n(p * 12.5 + vec2(3.0, 17.0)) - 0.5) * 0.32;
+		n_crack = (1.0 - smoothstep(0.010, 0.034, cq)) * cam_near * (1.0 - smoothstep(0.0030, 0.0070, px));
+		small += n_wave - n_grain * 0.0012 - n_crack * 0.0015;
+	}
 	float hole = extra.x;
 	vec3 rill = rill_at(p, px);
-	m0 += small - rill.x + rill.y;
-	vec2 jx = dFdx(p), jy = dFdy(p);
-	float jac = jx.x * jy.y - jx.y * jy.x;
+	// The grooves are 5 to 20 cm wide and 3 to 10 cm deep; they show as dark
+	// wet hollows in colour and gloss, with their depth shading the pools.
+	float rill_w = smoothstep(0.008, 0.045, rill.x);
+	m0 -= rill.x * 0.5;
 	float mh = soft_h + small;
 	vec2 rise = vec2(dFdx(mh), dFdy(mh));
 	vec2 tilt = vec2(0.0);
 	if (abs(jac) > 1e-12) tilt = -clamp(vec2(jy.y * rise.x - jx.y * rise.y, jx.x * rise.y - jy.x * rise.x) / jac, vec2(-1.4), vec2(1.4));
-	// Two lays of the scan, turned and scaled apart, one giving way to the other.
-	vec2 pa = p * 0.62, pb = mat2(vec2(0.53, 0.85), vec2(-0.85, 0.53)) * p * 0.91 + 0.37;
+	// Two lays of the scan, turned and scaled apart, one giving way to the
+	// other; close by the tiles are smaller so the grain stays sharp.
+	float sc = mix(1.0, 3.2, cam_near);
+	vec2 pa = p * 0.62 * sc, pb = mat2(vec2(0.53, 0.85), vec2(-0.85, 0.53)) * p * 0.91 * sc + 0.37;
 	float lay_b = smoothstep(0.42, 0.58, n(p * 0.8 + 15.0) * 0.7 + n(p * 3.7) * 0.3);
 	vec2 ga = texture(mud_normal, pa).rg * 2.0 - 1.0, gb = texture(mud_normal, pb).rg * 2.0 - 1.0;
 	gb = mat2(vec2(0.53, -0.85), vec2(0.85, 0.53)) * gb;
-	// The scan's grain is finer than a pixel at arm's length from the mud: it
-	// only shows as scan dots there, so let the relief carry the very near view.
-	float scan = smoothstep(0.0008, 0.0030, px);
-	float crumb = mix(0.20, 0.64, smoothstep(0.30, 0.72, n(p * 0.7 + 33.0) * 0.6 + n(p * 2.9 + 4.0) * 0.4 + 0.35 * slope));
+	float scan = 1.0;
+	float crumb = mix(0.20, 0.64, smoothstep(0.32, 0.74, n(p * 1.5 + 33.0) + 0.30 * slope));
 	tilt += mix(ga, gb, lay_b) * vec2(1.0, -1.0) * crumb * scan;
 	float grit = dot(mix(texture(mud_albedo, pa).rgb, texture(mud_albedo, pb).rgb, lay_b), vec3(0.3, 0.59, 0.11)) / 0.10;
 	grit = mix(1.0, grit, scan);
@@ -309,9 +323,8 @@ void fragment() {
 	// How much water still lies about: most by the creek and in the pans of
 	// the flat, little on the high ground. Wetness follows height smoothly so
 	// the grey dry crowns pass by degrees into dark damp mud and then water.
-	float pan = n(p * 0.075 + 21.0) * 0.55 + n(p * 0.24 + 2.0) * 0.45;
-	float drained = smoothstep(0.60, 1.45, wp.y + (pan - 0.5) * 0.24) * (0.60 + 0.40 * smoothstep(-20.0, 12.0, p.y));
-	float soaked = clamp(1.05 - 1.00 * drained, 0.0, 1.0);
+	float pan = n(p * 0.11 + 21.0);
+	float drained = smoothstep(0.60, 1.45, wp.y + (pan - 0.5) * 0.24) * (0.60 + 0.40 * smoothstep(-20.0, 12.0, p.y));	float soaked = clamp(1.05 - 1.00 * drained, 0.0, 1.0);
 	// Pools lie dead level, at the height their lowest rim lets them, and only
 	// in the flat's hollows: a tilt holds no sheet of water.
 	float top = y0 + m0;
@@ -325,7 +338,11 @@ void fragment() {
 	// The mud round a pool stays dark a good way up from it, a wet margin on
 	// the low ground only.
 	float seep = exp(-max(-deep, 0.0) * 26.0) * step(-1.0, deep) * pool_flat;
-	float wet_pool = smoothstep(-0.050, -0.003, deep) * (1.0 - smoothstep(-0.001, 0.007, deep)) * pool_flat;
+	float wet_pool = smoothstep(-0.30, -0.04, deep) * (1.0 - smoothstep(-0.002, 0.004, deep)) * pool_flat;
+	// The film thins to nothing at its rim: bottom shows through there, and it
+	// takes the sky's colour more strongly at a grazing angle.
+	float film_alpha = film * max(mix(0.16, 1.0, smoothstep(0.0, 0.045, deep)), smoothstep(0.15, 0.65, rill.z));
+	float fres_film = 0.02 + 0.98 * pow(1.0 - clamp(dot(v, vec3(0.0, 1.0, 0.0)), 0.0, 1.0), 5.0);
 	film = max(film, rain_wet * smoothstep(-0.004, 0.004, 0.002 - m0) * 0.8);
 	// Footprints keep a little water in the pressed hollow.
 	film = max(film, rill.z * 0.85 * (1.0 - drowned));
@@ -333,14 +350,14 @@ void fragment() {
 	float land = smoothstep(22.2, 23.5, p.y + (n(p * 1.9) - 0.5) * 1.4);
 	// The last tide left a wet margin up the bank: dark at the water and drying
 	// by degrees over a hand to a forearm of mud, not a line drawn round the shore.
-	float shore_up = wp.y + 0.045 * (n(p * 1.3 + 9.0) - 0.5) + 0.020 * (n(p * 5.1 + 2.0) - 0.5) - wet_level;
+	float shore_up = wp.y + 0.060 * (n(p * 1.5 + 9.0) - 0.5) - wet_level;
 	float shore_wet = (1.0 - smoothstep(0.015, 0.065 + 0.10 * smoothstep(0.25, 0.8, n(p * 0.4 + 31.0)), shore_up)) * (1.0 - land_near(p.y));
 	// Under the riprap at the dike's foot the mud lies wet.
 	float foot = smoothstep(21.35, 21.95, p.y) * (1.0 - smoothstep(22.25, 22.95, p.y));
 	float wet_base = max(max(shore_wet, 0.85 * foot), 0.70 * wet_pool);
 
-	float patchy = n(p * 0.31 + 4.0) * 0.5 + n(p * 1.23) * 0.3 + n(p * 5.1) * 0.2;
-	float dry_skin = smoothstep(0.42, 0.84, n(p * 0.42 + 91.0) * 0.50 + n(p * 1.7 + 17.0) * 0.27 + n(p * 6.3 + 6.0) * 0.13 + n(p * 19.0) * 0.10 + 2.2 * clamp(m0, -0.02, 0.02) + 0.08 * drained);
+	float patchy = n(p * 0.31 + 4.0) * 0.65 + n(p * 1.23) * 0.35;
+	float dry_skin = smoothstep(0.42, 0.84, n(p * 0.42 + 91.0) * 0.65 + n(p * 1.7 + 17.0) * 0.35 + 2.2 * clamp(m0, -0.02, 0.02) + 0.08 * drained);
 	float damp = clamp(soaked + 0.26 * (patchy - 0.5) + 0.60 * seep + 0.40 * wet_pool + 0.40 * rill.z + 0.28 * smoothstep(0.0, 0.006, rill.x), 0.0, 1.0);
 	damp = max(damp, wet_base);
 	damp = mix(damp, damp * 0.52, dry_skin * (1.0 - rain_wet) * smoothstep(0.18, 0.65, wp.y));
@@ -351,13 +368,16 @@ void fragment() {
 	mud *= 1.0 + clamp(m0 * 16.0, -0.22, 0.20) * (1.0 - smoothstep(0.02, 0.10, px));
 	// Freshly torn mud on a bank's face is greyer, in faint beds as it was laid.
 	float steep = smoothstep(0.03, 0.18, 1.0 - macro.y);
-	float beds = n(vec2(wp.y * 34.0 + 3.0 * n(p * 1.1), n(p * 0.4) * 5.0));
+	float beds = n(vec2(wp.y * 34.0, p.x * 0.7 + p.y * 0.2) + 3.0);
 	mud = mix(mud, wet_mud * vec3(0.98, 1.01, 1.06) * (0.80 + 0.45 * beds) * (0.8 + 0.4 * patchy), 0.42 * steep);
 	// Pellet heaps dry paler; a burrow is dark inside, its rim pale and pressed.
-	mud = mix(mud, dry_mud * (0.80 + 0.30 * n(p * 61.0)), 0.14 * extra.z * (1.0 - film));
-	mud = mix(mud, dry_mud * 1.06, 0.12 * extra.y * (1.0 - film));
-	mud = mix(mud, mud * 0.32, hole);
-	mud *= 1.0 - 0.14 * smoothstep(0.0008, 0.006, rill.x) * (1.0 - film);
+	mud *= 1.0 - 0.30 * n_crack * dry_skin * (1.0 - film);
+	mud = mix(mud, dry_mud * 1.10, 0.10 * n_grain * (1.0 - film));
+	mud = mix(mud, dry_mud * 0.80, 0.06 * n_grain * (1.0 - film) * (0.4 + 0.6 * (1.0 - damp)));
+	mud = mix(mud, dry_mud * (0.80 + 0.30 * n(p * 61.0)), 0.09 * extra.z * (1.0 - film));
+	mud = mix(mud, mud * 0.18, hole);
+	mud *= 1.0 - 0.26 * rill_w * (1.0 - film);
+	mud = mix(mud, wet_mud * 0.62, 0.46 * rill_w * (1.0 - film));
 	// Under and between the seepweed, and the whole patch from far away.
 	float red = marsh * mix(0.05, 0.80, smoothstep(30.0, 90.0, eye_distance));
 	mud = mix(mud, seepweed * (0.55 + 0.75 * patchy), red);
@@ -371,13 +391,16 @@ void fragment() {
 	float still = (n(p * 5.0 + 0.4 * swell_time * vec2(0.3, 0.1)) - 0.5) * 0.003;
 	vec3 flat_up = normalize(vec3(still, 1.0, still * 0.6));
 	vec3 world_n = normalize(mix(up, flat_up, film));
-	// Through the film the mud shows, dark and clouded where silt has settled.
-	// deeper pools hold cloudier water.
-	mud *= mix(1.0, 0.48 + 0.30 * patchy + clamp(m0 * 9.0, -0.16, 0.16), film);
-	mud = mix(mud, wet_mud * vec3(1.02, 0.99, 0.93), film * smoothstep(0.01, 0.12, deep) * 0.50);
+	// Through the film the mud shows near its rim and darkens with depth; the
+	// sky is mirrored in it by the fresnel term and the flat normal.
+	vec3 bottom = mud * mix(1.0, 0.60, film_alpha);
+	mud = mix(bottom, wet_mud * vec3(0.92, 0.94, 0.98), film_alpha * smoothstep(0.015, 0.09, deep) * 0.55);
 	rough = mix(rough, 0.030 + clamp(px * 0.40, 0.0, 0.12), film);
 	shine = mix(shine, 0.55, film);
+	vec3 water_sky = sky_fill * 2.1 + sun_glint * 0.035;
 
+	rough = mix(rough, 0.42, rill_w * (1.0 - film));
+	shine = mix(shine, 0.46, rill_w * (1.0 - film) * 0.6);
 	// Wet at the water's edge: the dark toe dries up the bank by degrees, matt
 	// and soft, without a polished line shining along the shore.
 	mud *= 1.0 - 0.12 * wet_base * (1.0 - land);
@@ -417,11 +440,10 @@ void fragment() {
 	ROUGHNESS = rough;
 	SPECULAR = shine;
 	NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
-	AO = (1.0 - 0.45 * hole) * (1.0 - 0.5 * under);
+	AO = (1.0 - 0.58 * hole) * (1.0 - 0.5 * under);
 
 	// The low sun on wet mud, from the sun as it is painted: the lamp that
 	// casts the shadows stands higher than an evening sun does.
-	vec3 v = normalize(CAMERA_POSITION_WORLD - wp);
 	vec3 hv = normalize(v + sun_to);
 	float a2 = pow(clamp(rough + 0.05, 0.05, 1.0), 4.0);
 	float nh = max(dot(world_n, hv), 0.0);
@@ -430,6 +452,7 @@ void fragment() {
 	float seen = max(dot(world_n, sun_to), 0.0) / max(4.0 * max(dot(world_n, v), 0.08) * max(dot(world_n, sun_to), 0.08), 0.02);
 	// A runnel's shaded wall is lit by the open sky over it and by the bright
 	// mud across from it, which the ambient light alone leaves out.
-	EMISSION = mud * sky_fill * (0.35 + 0.65 * steep) * (1.0 - 0.8 * hole) * (1.0 - film) * (1.0 - land);
+	EMISSION = mud * sky_fill * (0.35 + 0.65 * steep) * (1.0 - 0.8 * hole) * (1.0 - 0.8 * film_alpha) * (1.0 - land);
+	EMISSION += water_sky * fres_film * film_alpha * 0.9 * (1.0 - land) * (1.0 - drowned);
 	EMISSION += sun_glint * min(lobe * fresnel * seen, 14.0) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under);
 }

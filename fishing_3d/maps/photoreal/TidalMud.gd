@@ -4,7 +4,7 @@ extends Node3D
 ## terrain mesh to the sea. Walking and collision stay on the terrain.
 
 ## The patch right under the eye, where every hole and pellet is really there.
-const CLOSE := [4.0, 320]
+const CLOSE := [4.0, 256]
 ## [width in metres, cells across] from the finest out.
 const RINGS := [[9.6, 240], [25.6, 320], [64.0, 320], [140.8, 352]]
 const SNAP := .8
