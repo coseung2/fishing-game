@@ -308,7 +308,7 @@ void fragment() {
 		r += (n(wp.xz * 1.4 + 5.0) - 0.5) * 0.30 * min(risen.z, 2.0);
 		float off = r - risen.z * 0.62;
 		float left = (1.0 - smoothstep(0.3, 3.2, risen.z)) * risen.w * (1.0 - live) * smoothstep(0.18, 0.72, n(wp.xz * 0.9 - TIME * 0.2));
-		grad += to_rise / max(r, 0.001) * (cos(off * 8.0) * 8.0 - 2.0 * sign(off) * sin(off * 8.0)) * exp(-abs(off) * 2.0) * 0.0085 * left * smoothstep(0.0, 0.35, r) * (1.0 - smoothstep(0.05, 0.22, px));
+		grad += to_rise / max(r, 0.001) * (cos(off * 8.0) * 8.0 - 2.0 * sign(off) * sin(off * 8.0)) * exp(-abs(off) * 2.0) * 0.0042 * left * smoothstep(0.0, 0.35, r) * (1.0 - smoothstep(0.05, 0.22, px));
 	}
 
 	if (rain > 0.0) grad += rain_gradient(wp.xz, px) + (rain * 0.10) * vec2(n(wp.xz * 9.0 + TIME * 7.0) - 0.5, n(wp.zx * 9.0 - TIME * 7.0) - 0.5);
