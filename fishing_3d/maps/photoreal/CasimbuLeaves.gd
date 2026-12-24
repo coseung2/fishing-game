@@ -50,7 +50,7 @@ static func _skin(world, plant: String, far: bool, high: float, reach: Vector4, 
 
 
 ## A leaf card from `base` along `way`, folded down the middle, its tip hanging.
-static func _card(st: SurfaceTool, base: Vector3, way: Vector3, up: Vector3, wide: float, long: float, cell: Array, own: float, rows: int, flip: bool, middle: Vector3, radii: Vector3, sculpted:=false) -> void:
+static func _card(st: SurfaceTool, base: Vector3, way: Vector3, up: Vector3, wide: float, long: float, cell: Array, own: float, rows: int, flip: bool, middle: Vector3, radii: Vector3, sculpted:=false, physical:=false) -> void:
 	way = way.normalized()
 	var side := way.cross(up)
 	if side.length_squared() < 1e-6: side = way.cross(Vector3.RIGHT)
@@ -62,7 +62,7 @@ static func _card(st: SurfaceTool, base: Vector3, way: Vector3, up: Vector3, wid
 		var c := base + way * long * t + Vector3.DOWN * .10 * long * t * t
 		var taper:=1.
 		if sculpted:
-			taper=.57+.46*pow(maxf(0.,sin(PI*t)),.72)
+			taper=(.90+.10*pow(maxf(0.,sin(PI*t)),.72)) if physical else (.57+.46*pow(maxf(0.,sin(PI*t)),.72))
 			c+=side*wide*.14*sin(PI*t)*sin(own*TAU*2.)+up*wide*.13*sin(PI*t)
 			c+=Vector3.DOWN*long*.10*t*t
 		for i in 3:
@@ -77,7 +77,7 @@ static func _card(st: SurfaceTool, base: Vector3, way: Vector3, up: Vector3, wid
 	var off := (mid - middle) / radii
 	# Lit as part of one round crown, a little by its own lie; dark inside it.
 	var out := ((mid - middle) / (radii * radii)).normalized()
-	var normal := (out + Vector3.UP * .42 + up * .35).normalized()
+	var normal := (up*.82+out*.18).normalized() if physical else (out + Vector3.UP * .42 + up * .35).normalized()
 	var open := clampf(.16 + .84 * smoothstep(.35, 1.05, off.length()) * (.62 + .38 * smoothstep(-.8, .7, off.y)), 0.0, 1.0)
 	for j in rows:
 		for i in 2:
@@ -89,6 +89,7 @@ static func _card(st: SurfaceTool, base: Vector3, way: Vector3, up: Vector3, wid
 					st.set_normal(normal)
 					st.set_uv(p[1])
 					st.set_color(Color(open, .35 + .65 * p[2], .002 + own * .992, 1))
+					if physical:st.set_custom(0,Color(base.x,base.y,base.z,1.))
 					st.add_vertex(p[0])
 			else:
 				for l in [0,3]:
@@ -97,10 +98,12 @@ static func _card(st: SurfaceTool, base: Vector3, way: Vector3, up: Vector3, wid
 					var indices:Array[int]=[order[l],order[l+1],order[l+2]]
 					if face.dot(up)<0.:
 						face=-face;indices=[order[l],order[l+2],order[l+1]]
-					var nrm:Vector3=(face*.42+normal*.58).normalized()
+					var nrm:Vector3=(face*.82+normal*.18).normalized() if physical else (face*.42+normal*.58).normalized()
 					for k:int in indices:
 						var p:Array=points[k]
-						st.set_normal(nrm);st.set_uv(p[1]);st.set_color(Color(open,.35+.65*p[2],own,1.));st.add_vertex(p[0])
+						st.set_normal(nrm);st.set_uv(p[1]);st.set_color(Color(open,.35+.65*p[2],own,1.))
+						if physical:st.set_custom(0,Color(base.x,base.y,base.z,1.))
+						st.add_vertex(p[0])
 
 
 static func _crown(sockets: Array, plant: String, level: int, metre: float, seed_value: int, sculpted:=false) -> ArrayMesh:
@@ -139,6 +142,53 @@ static func _crown(sockets: Array, plant: String, level: int, metre: float, seed
 	return st.commit()
 
 
+## Casimbu gallery-only middle distance, physical-length alternate leaf twigs.
+## Existing true leaf near tier and all far tiers remain untouched.
+static var _mid_book:Dictionary={}
+static func _mid_page()->Dictionary:
+	if _mid_book.is_empty():
+		_mid_book=JSON.parse_string(FileAccess.get_file_as_string(DIR+"casimbu_mid.json"))
+	return _mid_book
+
+static func _mid_crown(sockets:Array,level:int,metre:float,seed_value:int)->ArrayMesh:
+	var page:=_mid_page()
+	var cells:Array=page.cells.values()
+	var size:float=float(page.metres[0])*metre
+	var low:=Vector3.ONE*INF;var high:Vector3=-low
+	for s:Dictionary in sockets:
+		low=low.min(s.position);high=high.max(s.position)
+	var middle:Vector3=(low+high)*.5
+	var radii:Vector3=((high-low)*.5+Vector3.ONE*size*.55).max(Vector3.ONE*.001)
+	var rng:=RandomNumberGenerator.new();rng.seed=seed_value*7+level
+	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_custom_format(0,SurfaceTool.CUSTOM_RGBA_FLOAT)
+	for n in sockets.size():
+		var s:Dictionary=sockets[n]
+		var way:Vector3=s.direction
+		var side:=way.cross(Vector3.UP).normalized()
+		for k in MANY[level]:
+			var direction:Vector3=way if k==0 else (way*rng.randf_range(.3,1.)+side*(1. if k%2 else -1.)*rng.randf_range(.4,1.1)+Vector3.UP*rng.randf_range(-.45,.75)).normalized()
+			# No L1 size multiplier: preserve physical leaf dimensions through LOD.
+			var from:Vector3=s.position-way*size*(rng.randf_range(.15,.48) if k else .35)
+			var up:=Vector3.UP+Vector3(rng.randf_range(-.9,.9),rng.randf_range(-.2,.2),rng.randf_range(-.9,.9))
+			var cell:Array=cells[rng.randi()%cells.size()]
+			var own:float=Blades.ownership(seed_value,n,k)
+			var flip:bool=rng.randf()<.5
+			_card(st,from,direction,up.normalized(),size,size,cell,own,2 if level==0 else 1,flip,middle,radii,level==0,true)
+	st.index();st.generate_tangents();return st.commit()
+
+static func _mid_skin(world,reach:Vector4,tints:Array,metre:float)->ShaderMaterial:
+	var m:=ShaderMaterial.new();m.shader=preload("res://maps/photoreal/CasimbuMidSpray.gdshader")
+	m.set_shader_parameter("base_map",load(DIR+"casimbu_mid_color.webp"))
+	m.set_shader_parameter("relief_map",load(DIR+"casimbu_mid_nt.webp"))
+	m.set_shader_parameter("keep",PackedFloat32Array(_mid_page().keep))
+	m.set_shader_parameter("model_height",1.)
+	m.set_shader_parameter("physical_nominal",1./metre)
+	m.set_shader_parameter("ranges",reach)
+	m.set_shader_parameter("tint_a",Color(tints[0]));m.set_shader_parameter("tint_b",Color(tints[1]))
+	m.set_shader_parameter("gain",.67);m.set_shader_parameter("through",.66);m.set_shader_parameter("waxy",.12)
+	return world.windy(m)
+
 static func _hang(world, mesh: ArrayMesh, skin: Material, poses: Array, pivot: Vector3, label: String, reach: Vector4, layers: int, shade := false, allow_split := true, wind_padding := 0.) -> void:
 	# The two nearest gallery tiers have the highest triangle cost. Split
 	# only dense 24m batches into up to four 12m groups, keeping transforms
@@ -149,7 +199,7 @@ static func _hang(world, mesh: ArrayMesh, skin: Material, poses: Array, pivot: V
 			var suffix := label.right(9)
 			var stem := label.left(-9)
 			for k: Vector2i in groups:
-				_hang(world,mesh,skin,groups[k],pivot,stem+'_s%d_%d'%[k.x,k.y]+suffix,reach,layers,shade,false)
+				_hang(world,mesh,skin,groups[k],pivot,stem+'_s%d_%d'%[k.x,k.y]+suffix,reach,layers,shade,false,wind_padding)
 			return
 	# All crown/frond/stalk meshes have exactly one surface. Share their
 	# geometry resources across batches and bind the same skin per node,
@@ -266,12 +316,9 @@ static func gallery(world) -> void:
 		var mid_key:='m%d_%s'%[v,tall]
 		var seed_value:int=v+(10 if tall else 0)
 		if not meshes.has(near_key):meshes[near_key]=Blades.mesh(node.get_meta('leaf_sockets'),kind[0],metre,seed_value)
-		if not meshes.has(mid_key):meshes[mid_key]=_crown(node.get_meta('leaf_sockets'),kind[0],0,metre,seed_value,true)
+		if not meshes.has(mid_key):meshes[mid_key]=_mid_crown(node.get_meta('leaf_sockets'),0,metre,seed_value)
 		if not skins.has(near_key):skins[near_key]=Blades.skin(world,kind[0],REAL_NEAR,kind[1])
-		if not skins.has(mid_key):
-			var mat:ShaderMaterial=_skin(world,kind[0],false,1.,CURVED_MID,kind[1])
-			mat.set_shader_parameter('gain',.65);mat.set_shader_parameter('through',.65);mat.set_shader_parameter('waxy',.12)
-			skins[mid_key]=mat
+		if not skins.has(mid_key):skins[mid_key]=_mid_skin(world,CURVED_MID,kind[1],metre)
 		var tight:Dictionary={}
 		for pose:Transform3D in poses:
 			var cell:=Vector2i(floori(pose.origin.x/REAL_TILE),floori(pose.origin.z/REAL_TILE))
@@ -279,8 +326,14 @@ static func gallery(world) -> void:
 			tight[cell].append(pose)
 		for cell:Vector2i in tight:
 			_hang(world,meshes[near_key],skins[near_key],tight[cell],node.position,'%s_r%d_%d_leaves_0'%[node.name,cell.x,cell.y],REAL_NEAR,EYE,false,false,Blades.WIND_PADDING)
-		_hang(world,meshes[mid_key],skins[mid_key],poses,node.position,'%s_leaves_0'%node.name,CURVED_MID,EYE)
+		_hang(world,meshes[mid_key],skins[mid_key],poses,node.position,'%s_leaves_0'%node.name,CURVED_MID,EYE,false,true,1.5)
 		for level in range(1,7):
+			if level==1:
+				var k1:='t%d_%s'%[v,tall]
+				if not meshes.has(k1):meshes[k1]=_mid_crown(node.get_meta('leaf_sockets'),1,metre,seed_value)
+				if not skins.has(k1):skins[k1]=_mid_skin(world,LEVELS[1],kind[1],metre)
+				_hang(world,meshes[k1],skins[k1],poses,node.position,'%s_leaves_1'%node.name,LEVELS[1],EYE,false,true,1.5)
+				continue
 			# 4: mirror proxy; 5: original near shade; 6: far shade only.
 			var form: int = [0, 1, 2, 3, 2, 2, 3][level]
 			var reach: Vector4 = LEVELS[level] if level < 4 else [Vector4(-1, 1, LEVELS[2].x, LEVELS[2].y), Vector4(-1, 1, 54, 3), Vector4(54, 3, 72, 3)][level-4]
