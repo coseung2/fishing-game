@@ -30,6 +30,9 @@ var load_error: Error = OK
 ## The reservoir's household (HomeWater), which some requests read beside the
 ## log, or null. It has a file of its own; the log never touches it.
 var home = null
+## What requests were paid for (Purse), or null: a request that counts fish stays
+## done after those have gone from the catches kept in full.
+var purse = null
 var _path: String
 var _data := _blank()
 ## The primary file as this log last read or wrote it, "" when there is none.
@@ -179,6 +182,13 @@ func count() -> int:
 ## The latest catches, oldest first.
 func recent() -> Array:
 	return _data.recent.duplicate(true)
+
+
+## How many of the latest catches are this fish from this place.
+func caught(species: String, place: String) -> int:
+	var n := 0
+	for entry: Dictionary in _data.recent: n += int(entry.species == species and entry.get("place", "") == place)
+	return n
 
 
 ## {cm, place} of the longest of this fish, or {}.

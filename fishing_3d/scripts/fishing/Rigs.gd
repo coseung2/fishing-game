@@ -9,7 +9,7 @@ extends RefCounted
 ## that use them.
 
 const DEFAULT := "float"
-const ORDER := ["float", "float_shallow", "float_deep", "bottom", "lure"]
+const ORDER := ["float", "float_shallow", "float_deep", "bottom", "lure", "wakasagi"]
 
 ## column: where the bait sits ("" keeps the original draw).
 ## bait: bite bait that replaces the chosen bait ("" keeps it).
@@ -25,7 +25,17 @@ const RIGS := {
 		"hint": "바닥에 붙어 사는 물고기가 잘 물어요", "fight": {"float_depth": 8.0}},
 	"lure": {"title": "루어", "column": "mid", "bait": "lure",
 		"hint": "왼쪽 버튼으로 감고 멈추고, 오른쪽 버튼으로 톡 채거나 길게 당겨 루어를 움직여요", "fight": {"bait_key": "lure"}},
+	"wakasagi": {"title": "빙어 채비", "column": "mid", "bait": "",
+		"hint": "후지산 호숫가의 빙어 떼에 내리는 가지바늘이에요", "fight": {"float_depth": 0.85}},
 }
+
+## The branched rig: small hooks one above the other on a single line, for a
+## shoal that takes several at once. It does that only for its own fish in its
+## own lake, on hooks of its own; anywhere else it fishes as the deep float.
+const STRING := {"rig": "wakasagi", "place": "fuji_lake", "species": "bingeo", "hook": 3,
+	"here": "빙어가 한 번에 세 마리까지 올라와요. 구더기를 가장 좋아해요"}
+## One fish up to the first of these rolls, two up to the second, else three.
+const TOGETHER := [.50, .85]
 
 ## How much a species likes bait at each column, by where it usually feeds.
 const SAME_COLUMN := 1.6
@@ -205,6 +215,16 @@ static func valid(id: String) -> bool:
 
 static func info(id: String) -> Dictionary:
 	return RIGS.get(id, RIGS[DEFAULT])
+
+
+## Whether a rig is the branched one, in the lake it is made for.
+static func strings(id: String, place: String) -> bool:
+	return id == STRING.rig and place == STRING.place
+
+
+## How many come up together, for one uniform roll in 0..1.
+static func together(roll: float) -> int:
+	return 1 + int(roll >= TOGETHER[0]) + int(roll >= TOGETHER[1])
 
 
 static func next(id: String) -> String:

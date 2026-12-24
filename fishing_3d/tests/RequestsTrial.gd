@@ -130,14 +130,20 @@ func _run() -> void:
 	# 0.0694); the check asks only that it is there.
 	var night_hint := Requests.hint(catalog, Requests.find("catfish_night"))
 	_check(night_hint.begins_with("카심부 여울, ") and "산빛 저수지" in night_hint.split(", "), "a time request ranks places under its own time: %s" % night_hint)
-	# Rain helps the carp more than the fuji and bend fish around it, so the
-	# bayou overtakes the bend; fog never comes to the Casimbu riffle, so a
-	# fog request leaves it out.
-	# Close: rain puts Cypress at 0.0724 just over Solgae at 0.0704 (without
-	# weather Solgae leads, 0.0577 to 0.0571). Only that swap shows the weather
-	# path is read, so a small change to either place's carp weight may flip it.
-	var rain_hint := Requests.hint(catalog, {"species": "mid_latitude_carp", "field": "weather", "value": "rain"})
+	# Fog never comes to the Casimbu riffle, so a fog request leaves it out. No
+	# two places change over in the rain as the tables are, so the rain is made to
+	# put the sunfish off for a moment: then the bayou, full of them, overtakes
+	# the bend for a carp, and only for a request that asks for rain.
+	var carp_in_rain := {"species": "mid_latitude_carp", "field": "weather", "value": "rain"}
+	_check(Requests.hint(catalog, carp_in_rain) == "후지산 호숫가, 솔개 강굽이" and Requests.hint(catalog, {"species": "mid_latitude_carp"}) == "후지산 호숫가, 솔개 강굽이", "a carp is likeliest at Fuji and the bend: %s" % Requests.hint(catalog, carp_in_rain))
+	var kept := {}
+	for sunfish in ["bluegill", "redear_sunfish", "warmouth"]:
+		var skies: Dictionary = Requests.condition_traits()[sunfish].weather
+		kept[sunfish] = skies.rain
+		skies.rain = .01
+	var rain_hint := Requests.hint(catalog, carp_in_rain)
 	_check(rain_hint == "후지산 호숫가, 낙우송 호수" and Requests.hint(catalog, {"species": "mid_latitude_carp"}) == "후지산 호숫가, 솔개 강굽이", "a weather request ranks places under its own weather: %s" % rain_hint)
+	for sunfish: String in kept: Requests.condition_traits()[sunfish].weather.rain = kept[sunfish]
 	var fog_hint := Requests.hint(catalog, {"species": "mid_latitude_catfish", "field": "weather", "value": "fog"})
 	_check(not Weathers.possible("casimbu_riffle", "fog") and fog_hint == "솔개 강굽이, 산빛 저수지", "a weather request names only places where that weather comes: %s" % fog_hint)
 	_check(Requests.condition_traits() == Requests.condition_traits() and Requests.condition_traits().has("munjeolmangduk") and Requests.condition_traits().mid_latitude_catfish.has("weather"), "the condition tables hold time, weather and tide")
@@ -159,6 +165,16 @@ func _run() -> void:
 		await process_frame
 	var pane: Rect2 = page.body.find_children("*", "PanelContainer", true, false)[0].get_global_rect()
 	_check(pane.position.y >= LogPanel.STRIP and pane.end.y <= 720.0 - 26.0 and pane.size.x >= 820.0, "the requests page fits its screen: %s" % pane)
+	# What the frame does not hold slides into it, down to the last request.
+	var frame: Rect2 = page._slide.get_global_rect()
+	var last: Label = page._lines.get_child(page._lines.get_child_count() - 1)
+	print("REQUESTS_PAGE %d lines %.0f px tall in a frame of %.0f, pane %s" % [page._lines.get_child_count(), page._lines.size.y, frame.size.y, pane])
+	for i in 12: page.slide(1)
+	await process_frame
+	_check(frame.encloses(last.get_global_rect().grow(-1.0)), "the last request can be read: %s in %s" % [last.get_global_rect(), frame])
+	for i in 12: page.slide(-1)
+	await process_frame
+	_check(frame.encloses((page._lines.get_child(0) as Label).get_global_rect().grow(-1.0)), "and the first again")
 	var empty_page := page.shown()
 	_check(empty_page[0] == "조과 일지: 의뢰 0/%d 완료" % Requests.LIST.size() and empty_page.slice(1) == empty_lines, "the requests page lists every request under its count: %s" % str(empty_page))
 	var big := Requests.find("crucian_big")
@@ -219,14 +235,14 @@ func _run() -> void:
 	book.add({"species": "nuchi", "cm": 36.0, "place": "solgae_bend", "rig": "bottom", "bait": "worm", "time": "dawn", "weather": "clear"})
 	_check(Requests.news(before, book, catalog) == "의뢰 완료: 밤에 중위도 메기 낚기, 새벽에 누치 낚기", "time requests finish: %s" % Requests.news(before, book, catalog))
 	var shown := Requests.lines(book, catalog)
-	_check(shown[0] == "완료: 붕어 한 마리 낚기" and shown[-3] == "물고기 10종 낚기 (8/10종)" and shown[-1] == "산빛 저수지 식구 10마리로 늘리기 (0/10마리)", "the list marks done requests and counts the rest: %s" % str(shown))
-	_check(Requests.done_ids(book, catalog).size() == Requests.LIST.size() - 3, "all but ten kinds and the household's two are done")
+	_check(shown[0] == "완료: 붕어 한 마리 낚기" and shown[10] == "물고기 10종 낚기 (8/10종)" and shown[12] == "산빛 저수지 식구 10마리로 늘리기 (0/10마리)" and shown[13] == "후지산 호숫가에서 빙어 30마리 낚기 (0/30마리)", "the list marks done requests and counts the rest: %s" % str(shown))
+	_check(Requests.done_ids(book, catalog).size() == Requests.LIST.size() - 5, "all but ten kinds, the household's two and the two lakes' own are done")
 	# Those two are read from the reservoir's household beside the log.
 	before = Requests.done_ids(book, catalog)
 	book.home = HomeWater.new()
 	book.home.met = 1
 	book.home.most = 9
-	_check(Requests.news(before, book, catalog) == "의뢰 완료: 산빛에서 놓아준 물고기 다시 만나기" and Requests.lines(book, catalog)[-1] == "산빛 저수지 식구 10마리로 늘리기 (9/10마리)", "a fish met again finishes one, and the household is counted")
+	_check(Requests.news(before, book, catalog) == "의뢰 완료: 산빛에서 놓아준 물고기 다시 만나기" and Requests.lines(book, catalog)[12] == "산빛 저수지 식구 10마리로 늘리기 (9/10마리)", "a fish met again finishes one, and the household is counted")
 	book.home = null
 
 	# Read again from the file, the same requests are done.
@@ -235,7 +251,7 @@ func _run() -> void:
 
 	page.show_requests(book, catalog)
 	var full_page := page.shown()
-	_check(full_page[0] == "조과 일지: 의뢰 %d/%d 완료" % [Requests.LIST.size() - 3, Requests.LIST.size()] and full_page.slice(1) == Requests.lines(book, catalog), "the requests page counts the done ones: %s" % full_page[0])
+	_check(full_page[0] == "조과 일지: 의뢰 %d/%d 완료" % [Requests.LIST.size() - 5, Requests.LIST.size()] and full_page.slice(1) == Requests.lines(book, catalog), "the requests page counts the done ones: %s" % full_page[0])
 	page.free()
 	actor.free()
 	var dir := DirAccess.open(folder)

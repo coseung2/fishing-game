@@ -91,8 +91,12 @@ func _run() -> void:
 	_check(Styles.condition("cypress_bayou", {"spot": "deep", "column": "bottom"}) == "cypress_bayou|bottom|deep|day", "place, column, spot and day together")
 	_check(Styles.condition("cypress_bayou", {"spot": "deep", "time": "night"}) == "cypress_bayou||deep|night", "the plain float has no column and keeps the hour")
 	var traits := Styles.bite_traits()
-	for cat in ["channel_catfish", "blue_catfish", "flathead_catfish"]:
-		_check(is_equal_approx(float(traits[cat].style["cypress_bayou|bottom|deep|day"]), 2.2), "%s on the bottom among Cypress roots" % cat)
+	# Three rods after dark, each for its own catfish.
+	for one in [["blue_catfish", "deep", 3.0, "day"], ["flathead_catfish", "sunken", 2.6, "night"], ["channel_catfish", "edge", 2.4, "dusk"]]:
+		_check(is_equal_approx(float(traits[one[0]].style["cypress_bayou|bottom|%s|%s" % [one[1], one[3]]]), one[2]), "%s on the bottom at Cypress, %s" % [one[0], one[1]])
+	for one in [["flathead_catfish", "sunken"], ["channel_catfish", "edge"]]:
+		for time in ["dawn", "day"]: _check(not traits[one[0]].style.has("cypress_bayou|bottom|%s|%s" % [one[1], time]), "%s is not there at %s" % [one[0], time])
+	_check(is_equal_approx(float(traits.bingeo.style["fuji_lake|mid|deep|day"]), 2.4), "smelt in the middle of Fuji's deep water")
 	_check(not traits.channel_catfish.style.has("cypress_bayou||deep|day"), "the plain float is not the Cypress way")
 	_check(not traits.mid_latitude_catfish.style.has("cypress_bayou|bottom|deep|day"), "the old stand-in catfish no longer fishes the Cypress way")
 	var merged := Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(Rigs.bite_traits(), Spots.bite_traits()), traits), Feeding.bite_traits()), Tides.bite_traits())

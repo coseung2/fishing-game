@@ -16,6 +16,13 @@ var destination=Vector3.ZERO
 var netted=false
 var real_size=.5
 var _tug_surface:TugSurfaceCue
+## The others that came up on the same line (Angling.strung), above it.
+var more: Array[Node3D]=[]
+## The room between two hooks of the branched rig (m), and how large each fish
+## is shown when there are one, two or three of them to look at.
+const APART:=.15
+const SHOWN:=[1.0,.80,.66]
+const STACK:=.34
 func setup(lake):
 	game=lake
 	net=Net.build()
@@ -64,6 +71,32 @@ func create_fish():
 	_pose=0.0
 	_leap_at=randf_range(2.5,6.0)
 	_leap=-1.0
+	for one in f.strung:
+		var other=game.gear.fish(self,f.index,one.cm,one.seed)
+		other.in_open_air()
+		other.scale=Vector3.ONE*float(one.cm)*.01
+		other.motion(9,.16)
+		other.feel(&'fight')
+		other.set_meta('long',float(one.cm)*.01)
+		more.append(other)
+## The rest of the string hangs on the line over the first, each by its lip and
+## each beating in its own time.
+func _hang_more(up:=0.0)->void:
+	if more.is_empty(): return
+	var way:Vector3=(game.gear.tip.global_position-game.f.hook).normalized()
+	for k in more.size():
+		var one:=more[k]
+		var turn:Vector3=specimen.rotation+Vector3(.25*sin(elapsed*7.0+k*2.1),(.9+.5*k)*(-1.0 if k%2 else 1.0)+.2*sin(elapsed*3.1+k),0.0)
+		one.rotation=turn
+		var at:Vector3=game.f.hook+way*APART*(k+1)
+		one.global_position=at-one.global_basis*Vector3(.47,0,0)
+		one.motion(4.0 if up>.3 else 11.0,.16)
+## Only this many are left on the card: those already put away go from view.
+func show_left(count:int)->void:
+	while more.size()+1>count and not more.is_empty():
+		specimen.queue_free()
+		specimen=more.pop_front()
+		real_size=specimen.get_meta('long')
 ## While a catch is looked at the water behind it is a little darker.
 var _veil: MeshInstance3D
 func _stand_out(on: bool):
@@ -88,6 +121,8 @@ func clear_fish():
 	if _tug_surface!=null: _tug_surface.clear()
 	if is_instance_valid(specimen): specimen.queue_free()
 	specimen=null
+	for one in more: one.queue_free()
+	more.clear()
 	net.hide()
 	game.gear.line.hide()
 	game.gear.bob.hide()
@@ -174,6 +209,7 @@ func _hang()->void:
 	f.hook=specimen.to_global(Vector3(.47,0,0))
 	f.span_m=game.gear.tip.global_position.distance_to(f.hook)
 	game.gear.connect_hanging_line(f.hook,game.w.swell_at(f.hook.x,f.hook.z))
+	_hang_more(f.raised if f.phase=='land' else 0.0)
 ## Wound in and lying at the bank: on its side while it rests, up and thrashing
 ## when it kicks, hanging from the rod as that lifts it, or in the net.
 ## How near the netted fish is carried before it is looked at.
@@ -270,19 +306,36 @@ func lift():
 	game.gear.rod.hide()
 	specimen.reparent(game.p.eye)
 	_from=specimen.transform
+	for one in more:
+		one.feel(&'held')
+		one.motion(4,.038)
+		one.reparent(game.p.eye)
+		one.set_meta('from',one.transform)
+## Where the k-th fish of the string is looked at, the longest at the bottom.
+func _place_of(k:int)->Vector3:
+	return Vector3(0,.04+STACK*SHOWN[more.size()]*(k-more.size()*.5),-.95)
 func settle():
 	_stand_out(true)
 	game.present()
 	inspect()
 func _shown_size()->float:
 	var aspect=get_viewport().get_visible_rect().size.aspect()
-	return minf(1.36,aspect*.78)*zoom*(.71+real_size*.4)
+	return minf(1.36,aspect*.78)*zoom*(.71+real_size*.4)*SHOWN[more.size()]
 func inspect():
-	specimen.position=Vector3(0,.04,-.95)
+	specimen.position=_place_of(0)
 	specimen.rotation=Vector3(angle.y,angle.x,.02*sin(elapsed*3))
 	specimen.scale=Vector3.ONE*_shown_size()
+	for k in more.size():
+		more[k].position=_place_of(k+1)
+		more[k].rotation=Vector3(angle.y,angle.x,.02*sin(elapsed*3+1.7*(k+1)))
+		more[k].scale=specimen.scale*(float(more[k].get_meta('long'))/real_size)
 	# Always just behind it, however large it is drawn.
 	if _veil!=null: _veil.position.z=-1.5*maxf(1.0,zoom)
+## A fish on its way from the line to before the eyes, v of it done.
+func _bring(one:Node3D,from:Transform3D,to:Vector3,long:float,shown:float,v:float)->void:
+	one.position=from.origin.lerp(to,v)
+	var was:=from.basis.get_rotation_quaternion() if absf(from.basis.determinant())>1e-9 else Quaternion.IDENTITY
+	one.basis=Basis(was.slerp(Quaternion.IDENTITY,v)).scaled(Vector3.ONE*maxf(.01,lerpf(long,shown,v)))
 func _process(dt):
 	elapsed+=dt
 	for drop in drops:
@@ -293,15 +346,19 @@ func _process(dt):
 		if drop[2]<=0 or drop[0].position.y<0: drop[0].hide()
 	if game.screen=='lift':
 		var v=smoothstep(0,SHOW_S,elapsed)
-		specimen.position=_from.origin.lerp(Vector3(0,.04,-.95),v)
-		var was:=_from.basis.get_rotation_quaternion() if absf(_from.basis.determinant())>1e-9 else Quaternion.IDENTITY
-		specimen.basis=Basis(was.slerp(Quaternion.IDENTITY,v)).scaled(Vector3.ONE*maxf(.01,lerpf(real_size,_shown_size(),v)))
+		_bring(specimen,_from,_place_of(0),real_size,_shown_size(),v)
+		for k in more.size():
+			var long:float=more[k].get_meta('long')
+			_bring(more[k],more[k].get_meta('from'),_place_of(k+1),long,_shown_size()*long/real_size,v)
 		if elapsed>=SHOW_S: settle()
 	elif game.screen=='result': inspect()
 	elif game.screen=='release':
 		var v=minf(1,elapsed/1.05)
 		specimen.position=origin.lerp(destination,v)+Vector3.UP*sin(v*PI)*.33
 		specimen.rotation.y=game.p.rotation.y+1.55*v
+		for k in more.size():
+			more[k].position=specimen.position+Vector3(.10*(k+1),.07*(k+1)*(1.0-v),-.06*(k+1))
+			more[k].rotation.y=specimen.rotation.y+.35*(k+1)
 		if v>=1:
 			ripple(destination)
 			clear_fish()
@@ -312,6 +369,11 @@ func release_fish():
 	specimen.motion(11,.16)
 	specimen.feel(&'calm')
 	specimen.scale=Vector3.ONE*real_size
+	for one in more:
+		one.reparent(self)
+		one.motion(11,.16)
+		one.feel(&'calm')
+		one.scale=Vector3.ONE*float(one.get_meta('long'))
 	origin=specimen.position
 	destination=game.f.target.lerp(game.p.position,.65)
 	destination.y=0

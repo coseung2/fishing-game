@@ -21,8 +21,11 @@ const Rigs := preload("res://scripts/fishing/Rigs.gd")
 const Spots := preload("res://scripts/fishing/Spots.gd")
 const Feeding := preload("res://scripts/fishing/Feeding.gd")
 const GameClock := preload("res://scripts/fishing/GameClock.gd")
+const Smelt := preload("res://scripts/fishing/Smelt.gd")
 
-const PLACES := ["sanbit_reservoir"]
+## At the lake under Fuji the smelt keep no station: they go about in shoals of
+## their own (Smelt). So few kinds live there that all are about every day.
+const PLACES := ["sanbit_reservoir", Smelt.PLACE]
 ## Metres between stations, the shallowest water that holds one, and how far
 ## the next stations still lend a fish.
 const APART := 8.0
@@ -48,6 +51,11 @@ const LARGE_CM := 30.0
 const LARGE_DEPTH := 1.0
 
 var day := 0
+## The outing's clock, which the smelt go by (Lake keeps it).
+var minute := 0.0
+## The lake's shoals of smelt, or null where there are none.
+var smelt: Smelt = null
+var _smelt_row := -1
 ## [Vector2 at, kind of water, depth]
 var stations: Array = []
 var _rows: Array = []
@@ -64,6 +72,7 @@ static func enabled(place: String) -> bool:
 
 ## Leaves a place: no stations, and nothing of them among the bite tables.
 func forget(traits: Dictionary) -> void:
+	smelt = null
 	stations.clear()
 	_rows.clear()
 	_kept.clear()
@@ -76,8 +85,12 @@ func settle(world: Object, catalog: Array, weights: Array, on_day: int, half := 
 	stations.clear()
 	_rows.clear()
 	_catalog = catalog
+	smelt = Smelt.new(world, on_day) if str(world.get("place_id")) == Smelt.PLACE else null
+	_smelt_row = -1
 	for i in catalog.size():
-		if i < weights.size() and float(weights[i]) > 0.0: _rows.append(i)
+		if i >= weights.size() or float(weights[i]) <= 0.0: continue
+		if smelt != null and str(_of(i, "species_id", "")) == Smelt.KIND: _smelt_row = i
+		else: _rows.append(i)
 	var across := int(ceil(half / APART))
 	for ix in range(-across, across + 1):
 		for iz in range(-across, across + 1):
@@ -98,8 +111,9 @@ func turn(on_day: int) -> void:
 	day = on_day
 	_kept.clear()
 	_about.clear()
+	if smelt != null: smelt.turn(on_day)
 	for row: int in _rows:
-		if _out(row): _about[row] = true
+		if smelt != null or _out(row): _about[row] = true
 
 
 ## Whether a kind is about today: on so many days out of each few, which ones
@@ -118,7 +132,7 @@ func _out(row: int) -> bool:
 ## Whether a kind can be met today, and at this hour if one is given. Always
 ## where there are no schools.
 func about(row: int, period := "") -> bool:
-	if stations.is_empty(): return true
+	if stations.is_empty() or smelt != null: return true
 	if not _about.has(row): return false
 	return period.is_empty() or _of(row, "rarity", "common") != "rare" or _awake(row, period) > 1.0
 
@@ -230,7 +244,13 @@ func shares(x: float, z: float, period: String) -> Dictionary:
 			out[laid[s][0]] = NEIGHBOUR
 	if laid[here][1] >= 0: out[laid[here][1]] = COMPANION
 	if laid[here][0] >= 0: out[laid[here][0]] = KEEPER
+	if _smelt_row >= 0: out[_smelt_row] = Smelt.AMONG if among(x, z) else Smelt.ELSEWHERE
 	return out
+
+
+## Whether a cast here now comes down among the smelt.
+func among(x: float, z: float) -> bool:
+	return smelt != null and smelt.over(x, z, minute) >= 0
 
 
 ## Puts the shares among the bite tables under "school", for the condition

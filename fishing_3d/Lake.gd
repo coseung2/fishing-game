@@ -107,6 +107,7 @@ var _later_notices: Array[String] = []
 var _told_purse := false
 const Spinning=preload('res://scripts/fishing/Spinning.gd')
 const Groundbait=preload('res://scripts/fishing/Groundbait.gd')
+const SmeltShoals=preload('res://maps/SmeltShoals.gd')
 const GameClock=preload('res://scripts/fishing/GameClock.gd')
 const Weathers=preload('res://scripts/fishing/Weathers.gd')
 const Tides=preload('res://scripts/fishing/Tides.gd')
@@ -318,6 +319,7 @@ func _ready():
 	if _uses_ordinary_bait():
 		f.purse=Purse.new(Purse.path_for(save_path))
 		if f.purse.notice!='': _later_notices.append(f.purse.notice)
+		f.catch_log.purse=f.purse
 		f.purse.begin(_kept_fish())
 		_pay_what_is_owed()
 	_aquarium_order=AquariumResidentOrder.new(AquariumResidentOrder.path_for(save_path),
@@ -399,14 +401,27 @@ func stock(rec):
 	if tank.get_child_count()>=3+AquariumResidentOrder.LIMIT: tank.get_child(3).free()
 	var o=gear.fish(tank,int(rec.id),float(rec.cm),int(rec.get('appearance_seed',0)))
 	aquarium.dress(o,float(rec.cm))
+## Those that came up on one line with the fish on the card (Angling.strung).
+## One choice goes for them all, and each is then kept, logged and paid for as
+## a fish of its own: `_put` holds those already written down by that choice.
+var strung: Array=[]
+var _put: Array=[]
+## One landed fish as the card and the records take it, or {} for no weight.
+func _catch_of(i:int,cm:float,own_seed:int)->Dictionary:
+	var grams := preload("res://scripts/data/Individual.gd").weight_grams(i,cm,own_seed)
+	if grams<=0: return {}
+	var out:={'id':i,'cm':snappedf(cm,.1),'grams':grams}
+	if own_seed>0: out.appearance_seed=own_seed
+	return out
 func landed(i,cm):
 	if SanbitCatchProfile.grams_per_cm3_for(i)<=0.0 or not (cm is float or cm is int) or not is_finite(cm) or cm<=0.0:
 		return
-	var grams := preload("res://scripts/data/Individual.gd").weight_grams(i,cm,f.appearance_seed)
-	if grams<=0: return
+	var caught:=_catch_of(i,cm,f.appearance_seed)
+	if caught.is_empty(): return
 	_landed_once=true
-	pending={'id':i,'cm':snappedf(cm,.1),'grams':grams}
-	if f.appearance_seed>0: pending.appearance_seed=f.appearance_seed
+	pending=caught
+	strung=f.strung.map(func(one:Dictionary)->Dictionary: return _catch_of(i,one.cm,one.seed)) if f.index==i else []
+	_put=[]
 	menu('lift')
 	landing.lift()
 func present():
@@ -425,7 +440,9 @@ func present():
 		card.show_shop_rewards(_worth('bag'),_worth('tank'))
 ## What the fish on the card brings when it is kept there.
 func _worth(place: String) -> int:
-	return Purse.worth(f.catalog[int(pending.id)],float(pending.cm),place)
+	var sum:=0
+	for one: Dictionary in _put+[pending]+strung: sum+=Purse.worth(f.catalog[int(one.id)],float(one.cm),str(one.get('place',place)))
+	return sum
 
 ## Pays for the fish just kept, once its record is safe; how the card's own
 ## closing line goes on.
@@ -603,6 +620,8 @@ func _finish_catch(place, notice):
 	_pending_receipt=""
 	_previous_receipt_submission={}
 	pending={}
+	strung=[]
+	_put=[]
 	card.hide()
 	if place=='release':
 		menu('release')
@@ -646,6 +665,8 @@ func tide_here() -> String:
 ## Hands the hour, weather and tide to the rod. A cast keeps the conditions it
 ## was thrown in, so its bite, its notice and its log entry all agree.
 func _sync_bite_conditions() -> void:
+	# The smelt go about whatever the line does.
+	f.schools.minute=clock.minute
 	if f.phase!='idle':
 		return
 	f.bite_conditions['time']=clock.period()
@@ -912,7 +933,7 @@ func _render_log() -> void:
 		var id: String = str(fish[_log_page-LOG_FIXED_PAGES])
 		var row := CatchLog.catalog_row(f.catalog,id)
 		log_panel.show_fish(book,f.catalog,id,id if row<0 else str(f.catalog[row].name))
-	hint.text='%d / %d 쪽   좌우 방향키나 PageUp/PageDown으로 쪽 넘기기   Esc나 Enter로 닫기' % [_log_page+1,pages]
+	hint.text='%d / %d 쪽   좌우 방향키나 PageUp/PageDown으로 쪽 넘기기%s   Esc나 Enter로 닫기' % [_log_page+1,pages,'   위아래 방향키나 휠로 더 보기' if _log_page==1 else '']
 	if not book.notice.is_empty():
 		hint.text=book.notice+'\n'+hint.text
 	log_panel.say_foot(hint.text)
@@ -1363,10 +1384,11 @@ func _station_page(tab: StringName) -> Array:
 				for request in Requests.LIST:
 					var done: bool=Requests.done(f.catch_log,f.catalog,request)
 					var text := '완료' if done else Requests.hint(f.catalog,request)
-					if int(request.get('count',0))>1 and not done: text='%d/%d마리' % [Requests.home_count(f.catch_log,request),int(request.count)]
+					var counted: bool=int(request.get('count',0))>1
+					if counted and not done: text='%d/%d마리' % [Requests.so_far(f.catch_log,request),int(request.count)]
 					if request.has('kinds') and not done:
 						text='%d/%d종' % [mini(f.catch_log.species().size(),int(request.kinds)),int(request.kinds)]
-					if not done and not request.has('kinds') and not request.has('home') and text!='': text='잘 무는 곳: '+text
+					if not done and not counted and not request.has('kinds') and not request.has('home') and text!='': text='잘 무는 곳: '+text
 					rows.append({'title':Requests.title(f.catalog,request),'text':text,'done':done})
 					if f.purse!=null: rows[-1].pay='' if done else '+%d점' % Purse.REQUESTS[request.id]
 		&"records":
@@ -1530,6 +1552,7 @@ func _input(e):
 				choose_outing(1 if e.keycode==KEY_DOWN else -1)
 			elif screen=='log' and e.keycode in [KEY_LEFT,KEY_RIGHT,KEY_PAGEUP,KEY_PAGEDOWN]:
 				_turn_log_page(1 if e.keycode in [KEY_RIGHT,KEY_PAGEDOWN] else -1)
+			elif screen=='log' and e.keycode in [KEY_UP,KEY_DOWN]: log_panel.slide(1 if e.keycode==KEY_DOWN else -1)
 			return
 		match e.physical_keycode:
 			KEY_M:
@@ -1750,7 +1773,7 @@ func _tend_schools(dt: float) -> void:
 	for bubble in _bubbles: bubble[0] -= dt
 	_school_cue -= dt
 	if _school_cue > 0.0: return
-	_school_cue = _ground_rng.randf_range(3.0, 8.0) / (1.0 + home.share())
+	_school_cue = _ground_rng.randf_range(3.0, 8.0) / (1.0 + (home.share() if map_id == HomeWater.PLACE else 0.0))
 	var near: Array = []
 	for i in f.schools.stations.size():
 		if (f.schools.stations[i][0] as Vector2).distance_to(Vector2(p.position.x, p.position.z)) < 34.0: near.append(i)
@@ -2013,6 +2036,7 @@ func _arrive() -> void:
 	f.schools.forget(f._bite_traits)
 	if f.Schools.enabled(map_id):
 		f.schools.settle(w,f.catalog,f.species_weights,_day_out())
+	if f.schools.smelt!=null: w.add_child(SmeltShoals.of(w,f.schools))
 	_sync_bite_conditions()
 	_ambience=w.ambience()
 	_apply_beds()
@@ -2135,13 +2159,28 @@ func _decide_extended(place: String) -> void:
 	if not collection.readable():
 		card.save_failed('신규 어종 기록 파일을 읽지 못했어요. 파일은 그대로 둘게요.')
 		return
+	if f.purse!=null: f.purse.ready_for_catch()
+	# Off the line one by one; each is safe in the file before the next.
+	if not _keep_extended(place): return
+	while not strung.is_empty():
+		_put.append(pending.merged({'place':place}))
+		pending=strung.pop_front()
+		if not _keep_extended(place): return
+	var words: String=({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[place]
+	if not _put.is_empty(): words+=' %d마리' % (_put.size()+1)
+	_finish_catch(place,words+_paid_for(place))
+
+## Writes down the fish on the card. False, with the card saying why, when it
+## could not be; those already written stay, and the next choice goes for the
+## rest.
+func _keep_extended(place: String) -> bool:
 	var store=collection
 	if _retry_from_disk:
 		store=collection.reopen()
 	var row: Dictionary=store.row_for(pending,place)
-	if f.purse!=null: f.purse.ready_for_catch()
 	var error: int=store.append(row)
 	if error!=OK:
+		landing.show_left(1+strung.size())
 		var failure='저장하지 못했어요. 공간과 권한을 확인한 뒤 다시 선택해 주세요.'
 		if error==ERR_BUSY:
 			_retry_from_disk=true
@@ -2149,11 +2188,12 @@ func _decide_extended(place: String) -> void:
 		elif error==ERR_FILE_CANT_READ:
 			failure='신규 어종 기록 파일을 읽지 못했어요. 파일은 그대로 둘게요.'
 		card.save_failed(failure)
-		return
+		return false
+	_retry_from_disk=false
 	var adopted: bool=store!=collection
 	collection=store
 	ext_records=collection.view()
 	_aquarium_catch_committed(AquariumResidentOrder.EXTENDED,place=='tank',adopted)
 	if adopted or place=='tank': _sync_tank_from_journal(ext_records.back() if place=='tank' else null)
 	_log_kept_catch()
-	_finish_catch(place,({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[place]+_paid_for(place))
+	return true

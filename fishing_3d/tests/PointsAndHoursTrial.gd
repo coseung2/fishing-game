@@ -176,7 +176,7 @@ func _hours() -> void:
 	# Places without times hold every hour, as before.
 	var traits := Styles.bite_traits()
 	for time in Styles.PERIODS:
-		_check(is_equal_approx(float(traits["channel_catfish"].style["cypress_bayou|bottom|deep|%s" % time]), 2.2),
+		_check(is_equal_approx(float(traits["blue_catfish"].style["cypress_bayou|bottom|deep|%s" % time]), 3.0),
 			"Cypress bottom rule holds at %s" % time)
 	_check(Styles.fit("cypress_bayou", "bottom", "deep", "night") == Styles.fit("cypress_bayou", "bottom", "deep", "day"),
 		"a rule without times fits every hour alike")
