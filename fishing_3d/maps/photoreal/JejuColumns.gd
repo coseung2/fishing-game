@@ -9,12 +9,14 @@ extends RefCounted
 ## Every kept cell is a prism with a dished top, chipped corners, a bevel
 ## under the rim and drums that shift sideways at horizontal joints.
 
+const FRACTURE_GAPS := [.030, .052, .022, .060, .036, .042]
 const FRACTURES := [
 	[Vector2(-8.5, -4.4), Vector2(8.0, -3.0)],
 	[Vector2(-7.0, -6.9), Vector2(6.5, -4.5)],
 	[Vector2(12.0, -1.2), Vector2(24.0, 1.6)],
 	[Vector2(-35.0, -2.6), Vector2(-22.0, 2.4)],
 	[Vector2(28.0, -2.0), Vector2(42.0, 3.0)],
+	[Vector2(-3.4, -2.0), Vector2(3.2, 1.2)],
 ]
 const HOLES := [
 	# Missing columns on the seaward apron become tidal pools in the swell.
@@ -152,11 +154,11 @@ static func _glue_at(p: Vector2, seed_value: int) -> bool:
 	return g > .20
 
 
-## Cluster step height in 16 cm bands: 0, 20, 36 or 50 cm, so neighbouring
-## groups stand in clear 20-50 cm steps.
+## Cluster step height in bands 0, 20, 36 or 50 cm, at a spacing small enough
+## for several different levels to show in one camera view.
 static func _step_at(p: Vector2, seed_value: int) -> float:
 	var s := float(seed_value % 11) * .41
-	var f := .55 * sin(p.x * .17 + 1.1 + s) + .40 * sin(p.y * .21 - .7) + .20 * sin((p.x + p.y) * .31 + 2.0)
+	var f := .55 * sin(p.x * .32 + 1.1 + s) + .40 * sin(p.y * .38 - .7) + .20 * sin((p.x + p.y) * .55 + 2.0)
 	var lv := floori(clampf((f + 1.15) / 2.3, 0.0, .9999) * 4.0)
 	return [0.0, .20, .36, .50][lv]
 
@@ -178,7 +180,8 @@ static func _near_hole(p: Vector2) -> bool:
 ## Cut a polygon along the first fracture segment that crosses it, leaving a
 ## 3 cm joint between the two halves.
 static func _split(poly: PackedVector2Array, at: Vector2) -> Array:
-	for seg: Array in FRACTURES:
+	for fi in FRACTURES.size():
+		var seg: Array = FRACTURES[fi]
 		var a: Vector2 = seg[0]
 		var b: Vector2 = seg[1]
 		var off := a - at
@@ -196,7 +199,7 @@ static func _split(poly: PackedVector2Array, at: Vector2) -> Array:
 			var d := p.dot(n)
 			lo = minf(lo, d)
 			hi = maxf(hi, d)
-		var g := .022
+		var g: float = FRACTURE_GAPS[fi]
 		if c <= lo + g or c >= hi - g: continue
 		var pa := _cut(poly, n, c - g)
 		var pb := _cut(poly, -n, -(c + g))
@@ -204,15 +207,39 @@ static func _split(poly: PackedVector2Array, at: Vector2) -> Array:
 	return []
 
 
-static func _centred(points: PackedVector3Array, normals: PackedVector3Array, colours: PackedColorArray, indices: PackedInt32Array, at: Vector2, poly: PackedVector2Array, high: float, down: float, tilt: Vector2, own: float, serial: int, seed_value: int, worn: float, glued: bool) -> void:
+static func _centred(points: PackedVector3Array, normals: PackedVector3Array, colours: PackedColorArray, indices: PackedInt32Array, at: Vector2, poly: PackedVector2Array, high: float, down: float, tilt: Vector2, own: float, serial: int, seed_value: int, worn: float, glued: bool, cap_bottom:=false) -> void:
 	var middle := Vector2.ZERO
 	for p in poly: middle += p / poly.size()
 	var moved := PackedVector2Array()
 	for p in poly: moved.append(p - middle)
-	_prism(points, normals, colours, indices, at + middle, moved, high, down, tilt, own, serial, seed_value, worn, glued)
+	_prism(points, normals, colours, indices, at + middle, moved, high, down, tilt, own, serial, seed_value, worn, glued, cap_bottom)
 
 
-static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colours: PackedColorArray, indices: PackedInt32Array, at: Vector2, poly: PackedVector2Array, high: float, down: float, tilt: Vector2, own: float, serial: int, seed_value: int, worn: float, glued: bool) -> void:
+## A free-standing broken column fragment: a capped prism from y=0 to length,
+## used for pieces that have fallen and lie tilted on the shelf.
+static func block_mesh(seed_value: int, length: float, radius: float, sides: int) -> Array:
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colours := PackedColorArray()
+	var indices := PackedInt32Array()
+	var poly := PackedVector2Array()
+	for k in sides:
+		var a := TAU * k / sides + (_chance(k, 0, 51, seed_value) - .5) * .38
+		var r := radius * (.78 + .35 * _chance(k, 0, 52, seed_value))
+		poly.append(Vector2(cos(a), sin(a)) * r)
+	var own := .35 + .4 * _chance(1, 0, 53, seed_value)
+	var tilt := Vector2(_chance(0, 0, 54, seed_value) - .5, _chance(0, 0, 55, seed_value) - .5) * .07
+	_centred(points, normals, colours, indices, Vector2.ZERO, poly, length, 0.0, tilt, own, seed_value * 17, seed_value, .7, false, true)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colours
+	arrays[Mesh.ARRAY_INDEX] = indices
+	return arrays
+
+
+static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colours: PackedColorArray, indices: PackedInt32Array, at: Vector2, poly: PackedVector2Array, high: float, down: float, tilt: Vector2, own: float, serial: int, seed_value: int, worn: float, glued: bool, cap_bottom:=false) -> void:
 	var n := poly.size()
 	var shade := Color(own, 1, 0)
 	# Dished top 3-6 cm deep (no puddle mask: water is only in missing columns
@@ -239,7 +266,7 @@ static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colo
 		var p := poly[k]
 		var chip := _chance(serial * 7 + k, 0, 6, seed_value)
 		var cut := 0.0
-		if not glued and chip > .45: cut = .04 + .24 * pow(_chance(serial * 5 + k, 0, 8, seed_value), 1.4)
+		if not glued and chip > .34: cut = .05 + .28 * pow(_chance(serial * 5 + k, 0, 8, seed_value), 1.3)
 		var shrink := (1.0 if glued else 1.0 - cut - .02 * (1.0 - worn))
 		var drop := (.0025 + .0015 * _chance(serial * 3 + k, 0, 9, seed_value)) if glued else (.006 + .018 * worn + .003 * _chance(serial * 3 + k, 0, 9, seed_value))
 		if not glued and chip > .80: drop += .012 + .014 * _chance(serial + k * 11, 0, 10, seed_value)
@@ -299,6 +326,32 @@ static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colo
 			var c := from + m * 2
 			if (points[c + 1] - points[c]).cross(points[c + 2] - points[c]).dot(face) < 0.0: indices.append_array([c, c + 1, c + 2, c + 1, c + 3, c + 2])
 			else: indices.append_array([c, c + 2, c + 1, c + 1, c + 2, c + 3])
+	if cap_bottom:
+		var bot_slip := 1.0
+		var bot_shift := Vector2.ZERO
+		var bot_y := down
+		if levels.size() > 0:
+			var last := levels.size() - 1
+			bot_slip = float(slips[last])
+			bot_shift = shifts[last]
+			bot_y = float(levels[last])
+		var bc := points.size()
+		var dn := Vector3(0, -1, 0)
+		points.append(Vector3(at.x, bot_y, at.y))
+		normals.append(dn)
+		colours.append(Color(own, .8, 0))
+		for k in n:
+			var p := poly[k] * bot_slip + bot_shift
+			points.append(Vector3(at.x + p.x, bot_y, at.y + p.y))
+			normals.append(dn)
+			colours.append(Color(own, .8, 0))
+		for k in n:
+			var l := (k + 1) % n
+			var c0 := points[bc]
+			var pa := points[bc + 1 + k]
+			var pb := points[bc + 1 + l]
+			if (pa - c0).cross(pb - c0).dot(dn) < 0.0: indices.append_array([bc, bc + 1 + k, bc + 1 + l])
+			else: indices.append_array([bc, bc + 1 + l, bc + 1 + k])
 
 
 static func _cut(poly: PackedVector2Array, way: Vector2, far: float) -> PackedVector2Array:

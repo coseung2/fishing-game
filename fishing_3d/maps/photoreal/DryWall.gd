@@ -123,8 +123,8 @@ static func shape_jeju(from:float,to:float,line:Callable,ground:Callable,open:Ca
 	var colors:=PackedColorArray()
 	var idx:=PackedInt32Array()
 	var wall:=seed_value-300
-	var widths:=[Vector2(.42,.60),Vector2(.34,.50),Vector2(.27,.40),Vector2(.22,.33),Vector2(.17,.27)]
-	var heights:=[.40,.32,.27,.22,.17]
+	var widths:=[Vector2(.45,.65),Vector2(.35,.55),Vector2(.28,.46),Vector2(.22,.38),Vector2(.19,.31)]
+	var heights:=[.43,.34,.28,.23,.17]
 	var levels:=[0.,.23,.46,.67,.82]
 	for gate in range(-6,7):
 		var lo:=maxf(-75.,30.*gate-17.*wall+2.6)
@@ -196,9 +196,12 @@ static func _jeju_shell(pts:PackedVector3Array,norms:PackedVector3Array,colors:P
 	var pick:=_chance(serial,row,14,seed_value)
 	var n:int=(4+int(pick*4.0)) if near else (5+int(pick*2.0))
 	var square:=.26+.12*_chance(serial,row,15,seed_value)
+	var phase:=_chance(serial,row,17,seed_value)*TAU
 	var ys: Array=[.06,.29,.62,.93] if near else [.14,.5,.85]
 	var scales: Array=[.76,.95,1.,.83] if near else [.80,1.,.82]
-	for k in scales.size(): scales[k]=float(scales[k])*(.84+.20*_chance(serial,row+k*3,16,seed_value))
+	for k in scales.size():
+		scales[k]=float(scales[k])*(.84+.20*_chance(serial,row+k*3,16,seed_value))
+		ys[k]=clampf(float(ys[k])*(.92+.12*_chance(serial,row+k*4,18,seed_value)),.02,.98)
 	var own:=_chance(serial,row,12,seed_value)
 	var shade:=Color(own,1,1)
 	var base_z:float=line.call(x)+dz
@@ -206,13 +209,14 @@ static func _jeju_shell(pts:PackedVector3Array,norms:PackedVector3Array,colors:P
 	# Field stone breaks along planes: each is a squarish lump with a few of its
 	# corners knocked off flat, never a cobble rolled round by the sea.
 	var breaks:=[]
-	for q in 7:
+	var planes:=5+int(_chance(serial,row,19,seed_value)*4.0)
+	for q in planes:
 		var way:=Vector3(_chance(serial+q*13,row,31,seed_value)-.5,(_chance(serial+q*13,row,32,seed_value)-.5)*.8,_chance(serial+q*13,row,33,seed_value)-.5).normalized()
 		breaks.append(Plane(way,lerpf(.75,1.08,_chance(serial+q*13,row,34,seed_value))))
 	pts.append(Vector3(x,base_y,base_z))
 	for k in ys.size():
 		for j in n:
-			var angle:=TAU*j/n
+			var angle:=TAU*j/n+phase
 			var c:=signf(cos(angle))*pow(absf(cos(angle)),square)
 			var sn:=signf(sin(angle))*pow(absf(sin(angle)),square)
 			var radius:float=scales[k]
