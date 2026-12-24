@@ -122,6 +122,7 @@ static func finishes(world) -> Dictionary:
 		'pale': skin.call('bfc3bf', {'gloss': .42, 'runs': .35, 'rust': 0.0, 'dirt': .8, 'wear': .8}),
 		'rope': skin.call('b7b19a', {'rope': 1.0, 'runs': 0.0, 'rust': 0.0}),
 		'line': skin.call('3f6d58', {'rope': 1.0, 'runs': 0.0, 'rust': 0.0}),
+		'silicone': skin.call('5c5f5a', {'gloss': .58, 'runs': .15, 'rust': 0.0, 'dirt': .35, 'wear': .2}),
 		'bulb': _bulb(),
 		'glass': glass,
 	}
@@ -164,6 +165,24 @@ static func side(t: float, v: float) -> Vector3:
 	var i := mini(int(s), 4)
 	var q: Vector2 = (line[i] as Vector2).cubic_interpolate(line[i + 1], line[maxi(i - 1, 0)], line[mini(i + 2, 5)], s - i)
 	return Vector3(q.x, q.y, lerpf(STERN, BOW, t) + .46 * f * f * f * (top - q.y))
+
+
+## Half the breadth where the hull meets the still waterline at `z`, with the
+## rounded stern corner; the sea's foam and wet band follow this outline.
+static func waterline_half(z: float) -> float:
+	var t := clampf(along(z), 0.0, 1.0)
+	var lo := 0.0
+	var hi := 1.0
+	for k in 22:
+		var mid := (lo + hi) * .5
+		if side(t, mid).y > 0.0: lo = mid
+		else: hi = mid
+	var best := side(t, hi).x
+	var edge := best
+	if z > STERN - corner:
+		var run := z - (STERN - corner)
+		edge = beam(0.0) - corner + sqrt(maxf(corner * corner - run * run, 0.0))
+	return minf(best, edge)
 
 
 ## Where the side is `down` metres below the sheer.
@@ -416,11 +435,16 @@ func _hull(full: bool) -> void:
 	var inside_tints := []
 	var falls := []
 	for k in 9: falls.append([WALL + .012 * k / 8.0, k / 8.0])
-	for q: Array in falls + [[WALL + .030, 1.035], [WALL + .075, 1.05]]:
+	for q: Array in falls:
 		var row := PackedVector3Array()
 		var tint := []
 		for r: Array in rim(q[0], steps, minf(q[1], 1.0)):
-			row.append(r[0] + Vector3.DOWN * maxf(q[1] - 1.0, 0.0) * .9)
+			# The inner sheet ends just under the deck, straight into it: no
+			# rounded cove lip showing above the floor to read as a loose rope
+			# or seam lying along the bulwark foot. The deck reaches the wall so
+			# the junction is a close seam with its shadow, not an open groove.
+			var below := 0.014 if q[1] >= 1.0 else 0.0
+			row.append(r[0] + Vector3.DOWN * below)
 			tint.append(_under_cap(row[-1], r[2]))
 		inside.append(row)
 		inside_tints.append(tint)
@@ -454,9 +478,9 @@ func _hull(full: bool) -> void:
 	for i in steps + 1:
 		var t := lerpf(.985, (WALL + .035) / (STERN - BOW), i / float(steps))
 		var brim := side(t, girth(t, sheer(t) - DECK))
-		var edge := maxf(brim.x - WALL - .035, .012)
+		var edge := maxf(brim.x - WALL - .012, .012)
 		var round_ := brim.z - (STERN - corner)
-		if round_ > 0.0: edge = minf(edge, beam(0.0) - corner + sqrt(maxf(pow(corner - WALL - .02, 2.0) - round_ * round_, .0)))
+		if round_ > 0.0: edge = minf(edge, beam(0.0) - corner + sqrt(maxf(pow(corner - WALL - .012, 2.0) - round_ * round_, .0)))
 		var row := PackedVector3Array()
 		var tint := []
 		for k in 17:
@@ -612,12 +636,18 @@ func _house(full: bool) -> void:
 			box('alloy', o + u * .81 + Vector3(s * -.012, 1.57, 0), Vector3(.022, .66, .035), .004)
 			box('alloy', o + u * 2.01 + Vector3(s * -.012, 1.57, 0), Vector3(.022, .66, .035), .004)
 			rod('white', [o + u * .2 + Vector3(s * .012, 2.0, 0), o + u * 3.45 + Vector3(s * .012, 2.03, 0)], .012, 8)
-			# Crisp 3 mm moulded joins between the cabin sheets, with small
-			# fillets at the deck and eave, aligned with the shader's seal.
+			# Crisp 10-12 mm lapped sheet joins: the sheet edge stands 6 mm proud
+			# and a silicone bead fills the step, so the joint reads by its real
+			# shadow and bead rather than a painted line. The side panels meet
+			# at the three seams; the aft wall has its own joints clear of the
+			# door and lamp.
 			for jz: float in [4.36, 3.14, 1.92]:
-				box('white', Vector3(HOUSE_X * s + s * .0015, y + HOUSE_H * .5 - .02, jz), Vector3(.004, HOUSE_H - .09, .046), .0015)
-				box('white', Vector3(HOUSE_X * s + s * .0020, y + .10, jz), Vector3(.004, .035, .058), .0015)
-				box('white', Vector3(HOUSE_X * s + s * .0020, y + HOUSE_H - .06, jz), Vector3(.004, .028, .058), .0015)
+				box('white', Vector3(HOUSE_X * s + s * .003, y + HOUSE_H * .5, jz), Vector3(.006, HOUSE_H - .06, .012), .0015)
+				rod('silicone', [Vector3(HOUSE_X * s + s * .0062, y + .018, jz + .0062), Vector3(HOUSE_X * s + s * .0062, y + HOUSE_H - .022, jz + .0062)], .0045, 10)
+			if s > 0.0:
+				for jx: float in [-1.30, -0.30, 0.09, 1.31]:
+					box('white', Vector3(jx, y + HOUSE_H * .5, HOUSE_AFT + .003), Vector3(.012, HOUSE_H - .06, .006), .0015)
+					rod('silicone', [Vector3(jx + .0062, y + .018, HOUSE_AFT + .0062), Vector3(jx + .0062, y + HOUSE_H - .022, HOUSE_AFT + .0062)], .0045, 10)
 			var bar := Vector3(HOUSE_X * s + s * .055, y + 1.08, 0)
 			rod('steel', [bar + Vector3(0, 0, 1.2), bar + Vector3(0, 0, 4.25)], .014)
 			for z: float in [1.3, 2.7, 4.15]: rod('steel', [bar + Vector3(-s * .06, 0, z), bar + Vector3(0, 0, z)], .011, 8)

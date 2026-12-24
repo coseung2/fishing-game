@@ -54,6 +54,9 @@ uniform float skirt[48];
 // The hull the angler stands on: half its beam, z of its bow and stern at the
 // water. Its side throws the wavelets back in a line of froth.
 uniform vec3 hull = vec3(0.0);
+// The waterline plan: eight (z, half-breadth) points from stern to bow, so
+// foam and the lapping wet band hug the real hull and not a wider box.
+uniform vec4 hull_wl[10];
 
 // Hulls, the rock, the buoy: middle x, z, half breadth, how far their dark
 // reaches; and which way each lies (x, z) and half its length.
@@ -95,6 +98,30 @@ float off_own(vec2 p) {
 	float fore = clamp((-along / close_lie[0].z - 0.1) / 0.9, 0.0, 1.0);
 	float wide = close_by[0].z * (1.0 - fore * fore);
 	return length(max(vec2(abs(along) - close_lie[0].z, abs(side) - wide), vec2(0.0)));
+}
+
+// Half the hull's waterline breadth at boat-local z, from hull_wl.
+float hull_half(float z) {
+	if (z >= hull_wl[0].x) return hull_wl[0].y;
+	for (int i = 0; i < 9; i++) {
+		if (z <= hull_wl[i].x && z >= hull_wl[i + 1].x) {
+			float f = (hull_wl[i].x - z) / max(hull_wl[i].x - hull_wl[i + 1].x, 1e-4);
+			return mix(hull_wl[i].y, hull_wl[i + 1].y, f);
+		}
+	}
+	return hull_wl[9].y;
+}
+
+// Metres from a water point to the real waterline outline of the angler's
+// hull, which turns at the origin on its helm.
+float off_hull(vec2 p) {
+	float along = dot(p, hull_way);
+	float side = dot(p, vec2(-hull_way.y, hull_way.x));
+	float z = -along;
+	float half = hull_half(z);
+	float fore = max(along - 8.30, 0.0);
+	float aft = max(-7.55 - along, 0.0);
+	return length(vec2(max(abs(side) - half, 0.0), max(fore, aft)));
 }
 
 // A world point's distance to thing `i`: the boat is at the origin, the rest
@@ -454,20 +481,26 @@ void fragment() {
 		// Her hull is at the world's origin and turns on her helm: measure the
 		// point in the boat's frame, bow the way hull_way points.
 		float along_f = dot(wp.xz, hull_way);
-		// The same outline the mirror and the dark water use: foam hugs the
-		// real hull, not a wider box round it.
-		float off = off_own(wp.xz);
-		if (off < 3.0) {
-			// A narrow wet band breathing with the swell, and a few fine,
-			// irregular threads of foam that break and reopen along her side.
-			// Nothing solid, repeated or than a narrow thread at the waterline.
+		// The real waterline plan: foam and the lapping wet band hug the hull
+		// herself, not a wider box round her.
+		float off = off_hull(wp.xz);
+		if (off < 1.0) {
+			// A narrow wet band breathing with the swell, and broken pieces of
+			// fine foam that open and close along her side, their reach ragged
+			// from a hand's width to half a metre so a low eye sees the gaps.
 			float h_lap = 0.5 + 0.5 * sin(TIME * 0.95 - along_f * 0.55 + 2.0 * n(ocean * 0.38));
 			float h_reach = 0.055 + 0.095 * h_lap * (0.55 + 0.45 * n(ocean * 0.65 + 3.0));
 			wet_band = max(wet_band, 1.0 - smoothstep(0.0, h_reach, off));
-			float ragged = n(ocean * 0.92 + vec2(0.0, TIME * 0.09));
-			float edge = 1.0 - smoothstep(0.0, 0.055 + 0.11 * smoothstep(0.30, 0.72, ragged), off);
-			float threads = hull_threads(ocean + vec2(off * 0.8, TIME * 0.04), edge, eye_distance);
-			white = max(white, 0.42 * threads);
+			float reach = 0.09 + 0.60 * smoothstep(0.25, 0.80, n(ocean * 0.55 + vec2(TIME * 0.06, 5.0)));
+			float edge = 1.0 - smoothstep(0.0, reach, off);
+			// Broken pieces with real gaps between them: the patches open along
+			// her side, thin to lace and close again, never a ribbon.
+			float gap = smoothstep(0.47, 0.56, n(ocean * 1.20 + vec2(TIME * 0.10, 3.0)))
+				* (1.0 - smoothstep(0.62, 0.72, n(ocean * 2.1 + vec2(0.0, TIME * 0.07) + 9.0)));
+			float lace_p = 0.40 + 0.60 * smoothstep(0.36, 0.62, n(ocean * 6.5 + vec2(TIME * 0.22, 0.0)) * 0.60
+				+ n(ocean * 15.0 - vec2(TIME * 0.30, 1.0)) * 0.40);
+			float froth = edge * gap * lace_p;
+			white = max(white, 0.95 * froth);
 		}
 	}
 	// Here and there a wave tips over, out where the boat gives it no lee.
@@ -477,7 +510,7 @@ void fragment() {
 	// with gaps of lace that open and close as the swell passes.
 	float lap = 0.5 + 0.5 * sin(TIME * 1.35 + 1.7 * n(ocean * 0.55) + 0.8 * heave);
 	wet_band = max(wet_band, (1.0 - smoothstep(0.0, 0.45, thick)) * (0.55 + 0.45 * lap));
-	if (thick < 2.4 && (hull.x <= 0.0 || off_own(wp.xz) > 2.0)) {
+	if (thick < 2.4 && (hull.x <= 0.0 || off_hull(wp.xz) > 0.80)) {
 		// Only close objects get this contact lace: far islands must not wear
 		// white foam shards at their feet.
 		float near_shore = 1.0 - smoothstep(120.0, 320.0, eye_distance);

@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Open sea: 65 checks, 0 failures
+## CI: Open sea: 68 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/OpenSeaTrial.gd
 ## The boat is the only floor: the angler stands on its stern deck, the deck
@@ -99,6 +99,25 @@ func run() -> void:
 		gmax = maxf(gmax, g)
 	check(low_n > 0 and high_n > 0 and low_green / float(low_n) < high_green / float(high_n) - .15, 'islands keep a bare rock band below their woods')
 	check(gmax - gmin > .35, 'island woods break into irregular stands, not one flat cover')
+	# The reef light stands on one round concrete base only 25 % wider than the
+	# tower body, sunk into the rock: measure the rock surface at 32 points
+	# round the base and hold the base bottom below the lowest of them by .5 m.
+	check(absf(map.REEF_BASE_R - map.REEF_TOWER_R * 1.25) < .002, 'the reef light base is 25 % wider than the tower body')
+	var reef: Array = offshore.reef(7021)
+	var around := PackedVector2Array()
+	for k in 32:
+		var a := TAU * k / 32.0
+		around.append(Vector2(map.REEF_BASE_AT.x + cos(a) * map.REEF_BASE_R, map.REEF_BASE_AT.z + sin(a) * map.REEF_BASE_R))
+	var tops: PackedFloat32Array = offshore.surface_tops(reef, around)
+	var lowest := INF
+	var highest := -INF
+	for k in 32:
+		var h: float = map.ISLET.y + tops[k]
+		lowest = minf(lowest, h)
+		highest = maxf(highest, h)
+	var base_top: float = map.ISLET.y + map.REEF_BASE_AT.y
+	check(lowest > -900.0 and map.REEF_BASE_BOTTOM < lowest - 0.5, 'the reef light base bottom is inside the rock, over .5 m under its lowest point (%.2f m under)' % [lowest - map.REEF_BASE_BOTTOM])
+	check(base_top - highest >= .4 and base_top - lowest <= 1.2, 'the reef light base shows .4-1.2 m above the rock all round (%.2f-%.2f m)' % [base_top - highest, base_top - lowest])
 	map.queue_free()
 	await process_frame
 	print('Open sea: %d checks, %d failures' % [checks, failures])

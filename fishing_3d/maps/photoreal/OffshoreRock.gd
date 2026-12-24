@@ -119,6 +119,37 @@ static func foot(points: PackedVector3Array) -> PackedFloat32Array:
 	return out
 
 
+## Highest point of the rock mesh over each (x, z) point, in the mesh's own
+## frame; -999 where no rock stands there. Used to measure the rock round the
+## reef light's concrete base.
+static func surface_tops(arrays: Array, at: PackedVector2Array) -> PackedFloat32Array:
+	var pts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var out := PackedFloat32Array()
+	out.resize(at.size())
+	out.fill(-999.0)
+	for i in range(0, idx.size(), 3):
+		var a := pts[idx[i]]
+		var b := pts[idx[i + 1]]
+		var c := pts[idx[i + 2]]
+		var x0 := minf(a.x, minf(b.x, c.x))
+		var x1 := maxf(a.x, maxf(b.x, c.x))
+		var z0 := minf(a.z, minf(b.z, c.z))
+		var z1 := maxf(a.z, maxf(b.z, c.z))
+		var d := (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z)
+		if absf(d) < 1e-9: continue
+		for q in at.size():
+			var p := at[q]
+			if p.x < x0 or p.x > x1 or p.y < z0 or p.y > z1: continue
+			var u := ((b.z - c.z) * (p.x - c.x) + (c.x - b.x) * (p.y - c.z)) / d
+			var w := ((c.z - a.z) * (p.x - c.x) + (a.x - c.x) * (p.y - c.z)) / d
+			var v := 1.0 - u - w
+			if u < -1e-4 or w < -1e-4 or v < -1e-4: continue
+			var y := u * a.y + w * b.y + v * c.y
+			if y > out[q]: out[q] = y
+	return out
+
+
 # --- The reef head --------------------------------------------------------------------
 
 ## Its beds dip to the north-east; two sets of joints cut them.

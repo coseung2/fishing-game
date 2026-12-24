@@ -38,8 +38,13 @@ void fragment() {
 	vec2 panel = vec2(1.62, 2.08);
 	vec2 cell = (q + vec2(0.46, 0.2)) / panel;
 	vec2 to = (0.5 - abs(fract(cell) - 0.5)) * panel;
-	float margin = smoothstep(0.018, 0.024, min(min(to.x, to.y), in_from_edge - 0.05));
+	float seam_d = min(to.x, to.y);
+	float edge_d = min(seam_d, in_from_edge - 0.05);
+	float margin = smoothstep(0.010, 0.016, edge_d);
 	float own = h1(floor(cell));
+	// The moulded joints are a narrow flush groove that fades out before the
+	// bulwark foot, never a pale raised strip ending like a loose line.
+	float panel_seam = (1.0 - smoothstep(0.0, 0.007, seam_d)) * smoothstep(0.09, 0.20, in_from_edge);
 
 	// Sand in the paint.
 	float near = 1.0 - smoothstep(0.0012, 0.006, px);
@@ -51,8 +56,9 @@ void fragment() {
 	float patches = fbm(q * 5.3 + 2.0);
 	vec3 base = paint * (0.93 + 0.10 * own) * (0.84 + 0.30 * broad);
 	base *= mix(1.0, 0.84 + 0.32 * grit, margin * near);
-	base = mix(base * 1.04, base, margin);
-	float rough = mix(0.50, 0.84, margin);
+	base = mix(base * 1.015, base, margin);
+	base = mix(base, base * vec3(0.64, 0.64, 0.60), panel_seam * 0.60);
+	float rough = mix(0.56, 0.84, margin);
 	// Boots go along the side decks, out of the door and across the stern.
 	float side_trail = (1.0 - smoothstep(0.18, 0.58, abs(abs(q.x) - 1.72))) * smoothstep(-3.6, -1.8, q.y) * (1.0 - smoothstep(3.8, 4.6, q.y));
 	float door_trail = (1.0 - smoothstep(0.22, 0.80, abs(q.x - 0.45))) * smoothstep(4.7, 5.05, q.y) * (1.0 - smoothstep(6.4, 7.05, q.y));
@@ -77,10 +83,11 @@ void fragment() {
 	float drag = smoothstep(0.80, 0.90, n2(vec2(q.x * 3.0 + q.y * 46.0, q.y * 2.0 - q.x * 0.9))) * smoothstep(0.45, 0.7, n2(q * 1.4 + 5.0));
 	base = mix(base, resin * 0.85, drag * 0.18);
 
-	// Dirt: thick along the bulwark, in the panel margins, and old bait.
-	float gutter = exp(-in_from_edge * 9.0);
-	float dirt = clamp(gutter * (0.5 + 0.9 * patches) + (1.0 - margin) * 0.16 * broad + 0.50 * smoothstep(0.52, 0.72, fbm(q * 2.6 + 50.0)) * (1.0 - 0.55 * trail), 0.0, 1.0) * (1.0 - 0.30 * trail);
-	base = mix(base, base * vec3(0.44, 0.39, 0.31), dirt * 0.80);
+	// Dirt: a narrow damp seam along the bulwark foot (at most 45 % darker),
+	// in the panel margins, and old bait.
+	float gutter = exp(-in_from_edge * 17.0);
+	float dirt = clamp(gutter * (0.40 + 0.80 * patches) + (1.0 - margin) * 0.10 * broad + 0.45 * smoothstep(0.52, 0.72, fbm(q * 2.6 + 50.0)) * (1.0 - 0.55 * trail), 0.0, 1.0) * (1.0 - 0.30 * trail);
+	base = mix(base, base * vec3(0.58, 0.54, 0.46), dirt * 0.75);
 	float bait = smoothstep(0.69, 0.75, fbm(q * 4.1 + 77.0)) * smoothstep(0.4, 0.6, broad);
 	base = mix(base, base * vec3(0.52, 0.30, 0.22), bait * 0.55);
 
@@ -96,16 +103,15 @@ void fragment() {
 
 	vec3 relief = texture(scan_relief, q * 0.8).rgb * 2.0 - 1.0;
 	vec2 lean = bump * 1.5 * margin * near * (1.0 - 0.6 * through) + relief.xy * 0.22;
-	// The lip of each panel.
+	// The narrow groove of each panel joint.
 	vec2 way = to.x < to.y ? vec2(sign(fract(cell.x) - 0.5), 0.0) : vec2(0.0, sign(fract(cell.y) - 0.5));
-	float lip = smoothstep(0.022, 0.029, min(to.x, to.y)) * (1.0 - smoothstep(0.031, 0.038, min(to.x, to.y)));
-	lean += way * lip * 0.24 * (1.0 - smoothstep(0.004, 0.014, px));
+	lean += way * panel_seam * 0.10 * (1.0 - smoothstep(0.004, 0.012, px));
 	lean *= 1.0 - 0.96 * pool;
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(normalize(vec3(-lean.x, 1.0, -lean.y)), 0.0)).xyz);
 	ALBEDO = base * clamp(day_light * 2.5, vec3(0.22), vec3(1.0));
 	ROUGHNESS = rough;
 	// Close under the bulwark what it would mirror is the wall and not the sky.
-	SPECULAR = mix(0.30, 0.38, damp) * (1.0 - 0.85 * exp(-in_from_edge * 2.6));
+	SPECULAR = mix(0.30, 0.38, damp) * (1.0 - 0.75 * exp(-in_from_edge * 3.2));
 	// Dark under and close round what stands on it, with the wet dirt that
 	// gathers against anything not moved for a week.
 	float shut = 0.0;
@@ -115,6 +121,6 @@ void fragment() {
 		shut = max(shut, exp(-length(d) * 15.0));
 	}
 	ALBEDO *= mix(vec3(1.0), vec3(0.30, 0.28, 0.25), shut * (0.75 + 0.25 * patches));
-	AO = (1.0 - 0.45 * exp(-in_from_edge * 14.0)) * (1.0 - 0.8 * shut);
+	AO = (1.0 - 0.25 * exp(-in_from_edge * 22.0)) * (1.0 - 0.8 * shut);
 	AO_LIGHT_AFFECT = mix(0.2, 0.8, shut);
 }

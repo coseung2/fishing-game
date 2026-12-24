@@ -104,15 +104,16 @@ void fragment() {
 	float weed = (1.0 - smoothstep(0.20, 0.80, over + 0.50 * (tuft - 0.5))) * mix(0.58, 1.0, p4);
 	col = mix(col, mix(vec3(0.012, 0.010, 0.004), vec3(0.036, 0.028, 0.010), tuft * tuft), weed * 0.86);
 
-	// The intertidal skirt: dark, glossy, green-brown where swell and spray
-	// keep it wet, with a broken upper edge rising against the rock joints.
+	// The intertidal skirt: dark, wet, green-brown where swell and spray keep it
+	// soaked, with a broken upper edge rising against the rock joints.
 	float reach = 0.55 + swell * swell_shape(wp.xz, swell_time) + 0.9 * (n3(vec3(wp.xz * 0.45, floor(swell_time * 0.3))) - 0.5) + 0.45 * (n3(vec3(wp.xz * 1.7, floor(swell_time * 0.45) + 3.0)) - 0.5);
 	float wet = max(rain_wet, 1.0 - smoothstep(reach, reach + 1.15, wp.y + .35 * (tide_m + .5 * tide_big)));
 	float wet_break = smoothstep(.28, .72, fbm3(wp * vec3(.85, .6, .85) + 91.0));
-	col = mix(col, mix(col * vec3(.30, .34, .28), vec3(.016, .026, .014), wet_break * .42), wet * 0.86);
-	// Soaked rock is dark glass: low roughness so it carries a sky and lamp
-	// sheen over the barnacles rather than reading as matte wet paint.
-	rough = mix(rough, 0.09, wet * 0.96);
+	col = mix(col, mix(col * vec3(.24, .27, .22), vec3(.012, .019, .011), wet_break * .50), wet * 0.92);
+	// Soaked rock is dark and damp, not polished foil: rough enough that the sky
+	// and lamps spread as a soft sheen over the barnacles, never a mirror plate.
+	rough = mix(rough, 0.40, wet * 0.96);
+	rough = max(rough, 0.36 * wet + 0.93 * (1.0 - wet));
 	// Under the surface the rock is a dark, neutral mass: the water then reads
 	// depth there, not a bright teal blotch or a stretched brown reflection.
 	float under = 1.0 - smoothstep(-0.22, 0.38, wp.y);
@@ -129,7 +130,7 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(nn + tilt - nn * dot(tilt, nn)), 0.0)).xyz);
 	ALBEDO = col;
 	ROUGHNESS = rough;
-	SPECULAR = mix(0.08, mix(0.45, 0.85, clamp(wet, 0.0, 1.0)), max(weed * 0.7, wet * 0.95)) * smoothstep(-0.15, 0.25, wp.y);
+	SPECULAR = mix(0.08, mix(0.26, 0.42, clamp(wet, 0.0, 1.0)), max(weed * 0.6, wet * 0.8)) * smoothstep(-0.15, 0.25, wp.y);
 	AO = mix(0.28, 1.0, COLOR.r) * mix(0.55, 1.0, sound);
 	AO_LIGHT_AFFECT = 0.25;
 }

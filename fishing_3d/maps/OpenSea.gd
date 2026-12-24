@@ -22,6 +22,13 @@ const REEF_DEPTH:=26.0
 const BED_DEPTH:=40.0
 ## The rock islet with its light, out on the reef's edge.
 const ISLET:=Vector3(-62,0,-95)
+## The reef light's one round concrete base: 25 % wider than the tower body,
+## its top the tower's foot, sunk 2 m under the lowest rock measured round its
+## 32-point perimeter. OpenSeaTrial checks the rock under every point.
+const REEF_TOWER_R:=1.02
+const REEF_BASE_R:=1.275
+const REEF_BASE_AT:=Vector3(2.25,6.0,.15)
+const REEF_BASE_BOTTOM:=2.815
 ## The boat is held this far from her berth (m): her way out is cut to nothing
 ## with 80 m still to go, so she never drives off the sea.
 const EDGE_M:=1500.0
@@ -207,6 +214,10 @@ func _open_air(env:Environment)->void:
 	m.set_shader_parameter('run_to',wind_dir)
 	m.set_shader_parameter('sun_way',Basis.from_euler(sun.rotation).z)
 	m.set_shader_parameter('hull',Vector3(HALF_BEAM+.02,HULL_BOW+.9,HULL_STERN))
+	var hull_wl:=PackedVector4Array()
+	for z: float in [7.55, 7.25, 5.0, 2.5, 0.0, -2.0, -4.0, -5.5, -7.0, -8.35]:
+		hull_wl.append(Vector4(z,CharterBoat.waterline_half(z),0.0,0.0))
+	m.set_shader_parameter('hull_wl',hull_wl)
 	# The reef head, and the buoy the current drags past.
 	var breaking:=PackedVector4Array([Vector4(ISLET.x,ISLET.z,9.4,.85),Vector4(WEST_MARK.x,WEST_MARK.z,1.05,.30)])
 	breaking.resize(6)
@@ -390,6 +401,13 @@ func _apply_boat()->void:
 			heave=(hf+ha+hr+hl)*.25
 		_boat_visual.rotation=Vector3(pitch,helm.yaw,roll)
 		_boat_visual.position.y=heave
+	# Every boat paint shader reads the same sea under her hull as the water.
+	var sw:=float(swell)
+	var tm:=swell_clock()
+	for sm in _boat_skins:
+		sm.set_shader_parameter('swell',sw)
+		sm.set_shader_parameter('sea_offset',helm.pos)
+		sm.set_shader_parameter('swell_time',tm)
 	if sea_root!=null: sea_root.position=Vector3(-helm.pos.x,0.0,-helm.pos.y)
 	if _sea_water!=null:
 		_sea_water.set_shader_parameter('sea_offset',helm.pos)
@@ -535,6 +553,8 @@ func _fleet()->void:
 		hull_skin.set_shader_parameter('load_line',.42)
 		var trim:ShaderMaterial=_finishes.trim.duplicate()
 		trim.set_shader_parameter('paint',Color(q[3]))
+		_boat_skins.append(hull_skin)
+		_boat_skins.append(trim)
 		CharterBoat.hang(inner,parts,_finishes,{'hull':hull_skin,'trim':trim})
 		_fenders(inner,[-2.2,1.4,4.9])
 		_lamp_light(inner,Vector3(0,4.2,2.7),9.0,26.0)
@@ -558,32 +578,19 @@ func _reef_head()->void:
 	var weather_side:=int(fposmod(atan2(-wind_dir.y,-wind_dir.x)/TAU,1.0)*48.0)
 	var spray:=RockKit.spray(ISLET+Vector3(-wind_dir.x,0,-wind_dir.y)*(_skirt[weather_side]-.3)+Vector3(0,.1,0),1.15)
 	sea_root.add_child(spray)
-	_reef_light(ISLET+Vector3(2.7,7.6,.3))
+	_reef_light(ISLET+REEF_BASE_AT)
 
 func _reef_light(at:Vector3)->void:
 	var tool:=CharterBoat.new()
 	var white:='white'
-	tool.turned('grey',Vector3(0,-2.2,0),[Vector2(2.1,-2.6),Vector2(2.05,.9),Vector2(1.95,1.0),Vector2(1.75,1.0),Vector2(1.75,2.05),Vector2(1.66,2.2),Vector2(0,2.2)],32)
-	# Concrete footing: an octagonal cast plinth with three shutter lifts,
-	# crisp 45-degree chamfers and reveal grooves. Only its foot, where the
-	# rock swallowed it, breaks irregularly; the rest stays straight and flat.
-	var foot_rows:=[]
-	var lifts:=[[-3.06,2.40],[-2.58,2.40],[-2.56,2.355],[-2.36,2.355],[-2.34,2.305],[-1.92,2.305],[-1.90,2.255],[-1.44,2.255],[-1.195,2.00],[-1.19,1.42]]
-	var apothemScale:=1.0/cos(PI/8.0)
-	for j in lifts.size():
-		var ring:=PackedVector3Array()
-		var y0:float=lifts[j][0]; var w0:float=lifts[j][1]
-		for k in 9:
-			var q:=k%8
-			var a:=PI/8.0+float(q)*PI/4.0
-			var w:=w0; var y:=y0
-			if j==0:
-				w*=1.0+.022*sin(float(q)*2.3+.7)
-				y+=-.095*maxf(0.0,sin(float(q)*2.7+.4))+.04*sin(float(q)*5.1+1.9)
-			ring.append(Vector3(cos(a)*w*apothemScale,y,sin(a)*w*apothemScale))
-		foot_rows.append(ring)
-	CharterBoat.sheet(tool.to('footing'),foot_rows,func(p:Vector3)->Vector3:return Vector3(p.x,maxf(p.y+1.55,0.0)*3.0,p.z))
-	tool.turned(white,Vector3.ZERO,[Vector2(1.02,0),Vector2(.96,.10),Vector2(.80,3.2),Vector2(.70,5.1),Vector2(.74,5.2),Vector2(1.04,5.36),Vector2(1.08,5.42),Vector2(1.08,5.56),Vector2(1.03,5.60),Vector2(0,5.60)],32)
+	# One round cast-concrete base under the tower, only 25 % wider than the
+	# tower body (radius 1.275 against 1.02): no plinth, no plinth lifts and no
+	# part flaring out over the rock. It runs 2 m down into the rock, its bottom
+	# face buried below the lowest point measured round the base, and its top is
+	# the tower's foot so its exposed height stays 0.45-1.19 m all the way round.
+	var base_bottom:=REEF_BASE_BOTTOM-REEF_BASE_AT.y
+	tool.turned('footing',Vector3.ZERO,[Vector2(0.0,base_bottom),Vector2(REEF_BASE_R,base_bottom),Vector2(REEF_BASE_R,-.045),Vector2(REEF_BASE_R-.035,0.0),Vector2(0.0,0.0)],48)
+	tool.turned(white,Vector3.ZERO,[Vector2(REEF_TOWER_R,0),Vector2(.96,.10),Vector2(.80,3.2),Vector2(.70,5.1),Vector2(.74,5.2),Vector2(1.04,5.36),Vector2(1.08,5.42),Vector2(1.08,5.56),Vector2(1.03,5.60),Vector2(0,5.60)],32)
 	tool.turned(white,Vector3(0,5.6,0),[Vector2(.42,0),Vector2(.42,.42),Vector2(.38,.47),Vector2(0,.47)],24)
 	tool.turned('bulb',Vector3(0,6.07,0),[Vector2(.20,0),Vector2(.24,.06),Vector2(.24,.40),Vector2(.17,.50),Vector2(0,.53)],20)
 	tool.turned('plastic',Vector3(0,6.6,0),[Vector2(.26,0),Vector2(.26,.03),Vector2(.10,.10),Vector2(.02,.16),Vector2(.018,.7),Vector2(0,.7)],18)
@@ -609,9 +616,10 @@ func _reef_light(at:Vector3)->void:
 	for side in [-1.0,1.0]:
 		tool.box('grey',out_n*frame_r+along_t*(.36*side)+Vector3(0,1.08,0),Vector3(.12,1.74,.34),.012,door_basis)
 	tool.box('grey',out_n*frame_r+Vector3(0,1.94,0),Vector3(.86,.13,.34),.012,door_basis)
-	# Threshold slab and a lower step down to the plinth.
-	tool.box('grey',out_n*(frame_front-.17)+Vector3(0,.165,0),Vector3(.84,.11,.46),.012,door_basis)
-	tool.box('grey',out_n*(frame_front-.09)+Vector3(0,.055,0),Vector3(1.00,.11,.64),.012,door_basis)
+	# Threshold slab and a lower step down to the base, both within the base's
+	# radius so nothing protrudes beyond the concrete on the rock side.
+	tool.box('grey',out_n*(frame_front-.15)+Vector3(0,.165,0),Vector3(.84,.11,.34),.012,door_basis)
+	tool.box('grey',out_n*(frame_front-.24)+Vector3(0,.055,0),Vector3(.98,.11,.46),.012,door_basis)
 	# The leaf itself, set back inside the frame (front face face_r, well behind it).
 	tool.box('door',out_n*(face_r-.02)+Vector3(0,door_y,0),Vector3(.58,1.62,.04),.020,door_basis)
 	tool.box('grey',out_n*(face_r+.006)+Vector3(0,.58,0),Vector3(.40,.36,.014),.010,door_basis)
@@ -634,13 +642,13 @@ func _reef_light(at:Vector3)->void:
 	chalk.set_shader_parameter('rust',.9)
 	chalk.set_shader_parameter('night_keep',1.0)
 	var footing:ShaderMaterial=grey.duplicate()
-	footing.set_shader_parameter('paint',Color('8c897f'))
-	footing.set_shader_parameter('gloss',.62)
-	footing.set_shader_parameter('floor_y',-3.10)
-	footing.set_shader_parameter('dirt',.9)
-	footing.set_shader_parameter('runs',.2)
-	footing.set_shader_parameter('rust',.12)
-	footing.set_shader_parameter('wear',.6)
+	footing.set_shader_parameter('paint',Color('8a877c'))
+	footing.set_shader_parameter('gloss',.58)
+	footing.set_shader_parameter('floor_y',REEF_BASE_BOTTOM-REEF_BASE_AT.y)
+	footing.set_shader_parameter('dirt',.8)
+	footing.set_shader_parameter('runs',.3)
+	footing.set_shader_parameter('rust',.18)
+	footing.set_shader_parameter('wear',.85)
 	footing.set_shader_parameter('drips',0.0)
 	var door_paint:ShaderMaterial=_finishes.white.duplicate()
 	door_paint.set_shader_parameter('paint',Color('62757c'))
@@ -770,12 +778,18 @@ func charter_boat():
 
 const CharterBoat:=preload('res://maps/photoreal/CharterBoat.gd')
 var _finishes:={}
+var _boat_skins:Array[ShaderMaterial]=[]
+func _track_skins(mats:Dictionary)->void:
+	for m in mats.values():
+		if m is ShaderMaterial and (m as ShaderMaterial).shader!=null and (m as ShaderMaterial).shader.resource_path=='res://maps/photoreal/BoatSkin.gdshader':
+			if not _boat_skins.has(m): _boat_skins.append(m)
 ## Photoreal tier: the boat under the angler (maps/photoreal/CharterBoat.gd).
 func _own_boat()->void:
 	var own:=Node3D.new()
 	own.name='CharterBoat'
 	_boat_visual.add_child(own)
 	_finishes=CharterBoat.finishes(self)
+	_track_skins(_finishes)
 	CharterBoat.hang(own,keep('own_boat',func()->Dictionary: return CharterBoat.shape(true)),_finishes)
 	_fenders(own,[-2.6,.3,3.2,5.9])
 	for side in [-1.0,1.0]: _lamp_light(own,Vector3(2.0*side,4.0,3.0),1.6,20.0)
