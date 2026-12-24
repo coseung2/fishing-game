@@ -62,5 +62,5 @@ void sky() {
 		float disc = (1.0 - smoothstep(0.0080, 0.0096, length(pixels) * widest)) * step(off, 0.1);
 		c = mix(c, mix(vec3(9.0, 5.2, 2.3), vec3(14.0, 12.5, 10.0), noon), disc * (1.0 - dark) * pow(1.0 - deck, 6.0));
 	}
-	COLOR = weathered(c * energy, dir, AT_CUBEMAP_PASS);
+	COLOR = weathered(c * energy, dir);
 }

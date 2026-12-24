@@ -135,7 +135,7 @@ float closeup(vec2 p, float y, float slope, float px, out vec3 extra) {
 	if (close > 0.0 && y > -0.02) {
 		// Crabs keep together: some ground is riddled and some has none.
 		float crowd = smoothstep(0.34, 0.68, n(p * 0.47 + 14.0) * 0.7 + n(p * 1.7 + 2.0) * 0.3);
-		vec3 big = burrows(p, 2.6, vec2(0.008, 0.028), 0.10 + 0.75 * crowd, 13.0);
+		vec3 big = burrows(p, 2.6, vec2(0.006, 0.017), 0.10 + 0.75 * crowd, 13.0);
 		vec3 mid = burrows(p, 5.7, vec2(0.0035, 0.011), 0.62 * crowd + 0.08, 131.0);
 		vec3 pin = burrows(p, 16.0, vec2(0.0012, 0.0035), 0.62 * smoothstep(0.45, 0.8, n(p * 1.1 + 70.0)), 57.0);
 		float hole = max(big.x, max(mid.x, pin.x * 0.8));
@@ -189,10 +189,6 @@ void vertex() {
 			// Each mesh tucks its rim under the next one out.
 			float reach = part < 0.9 ? close_reach : part < 1.5 ? reaches.x : (part < 2.5 ? reaches.y : (part < 3.5 ? reaches.z : reaches.w));
 			if (max(off.x, off.y) > reach - 0.02) y -= 0.06;
-			// And turns down at its own hole: where it lies the higher of the two
-			// there is a face of mud between them, never a slit.
-			float inner = part < 0.9 ? -1.0 : part < 1.5 ? close_reach - 0.05 : (part < 2.5 ? reaches.x - 0.1 : (part < 3.5 ? reaches.y - 0.25 : reaches.z - 0.3));
-			if (max(off.x, off.y) < inner) y -= 0.3;
 		}
 		VERTEX.y = y - MODEL_MATRIX[3].y;
 		wp.y = y;
@@ -274,7 +270,11 @@ void fragment() {
 	float damp = max(max(soaked, 0.95 * seep), rain_wet);
 
 	float patchy = n(p * 0.31 + 4.0) * 0.5 + n(p * 1.23) * 0.3 + n(p * 5.1) * 0.2;
-	vec3 mud = mix(dry_mud, wet_mud, clamp(0.30 + 0.70 * damp, 0.0, 1.0));
+	// It dries in patches with a ragged edge: a skin gone pale and matt on the
+	// crowns, dark ground between, and the last sheets of water below.
+	float dried = smoothstep(0.47, 0.60, n(p * 0.42 + 91.0) * 0.50 + n(p * 1.7 + 17.0) * 0.27 + n(p * 6.3 + 6.0) * 0.13 + n(p * 19.0) * 0.10 + 3.0 * clamp(m0, -0.02, 0.02) + 0.10 * drained - 0.06 * seep) * (1.0 - rain_wet) * smoothstep(0.10, 0.30, wp.y);
+	damp = mix(max(damp, 0.62), damp * 0.35, dried);
+	vec3 mud = mix(dry_mud * 1.12, wet_mud * 0.92, clamp(0.12 + 0.88 * damp, 0.0, 1.0));
 	mud *= (0.80 + 0.42 * patchy) * mix(1.0, clamp(grit, 0.45, 1.7), 0.45 + 0.30 * crumb);
 	mud = mix(mud, diatoms * (0.75 + 0.4 * patchy), 0.34 * smoothstep(0.52, 0.72, n(p * 0.17 + 80.0)) * (1.0 - film));
 	// Crests dry first and pale; hollows keep the dark.
@@ -284,8 +284,8 @@ void fragment() {
 	float beds = n(vec2(wp.y * 34.0 + 3.0 * n(p * 1.1), n(p * 0.4) * 5.0));
 	mud = mix(mud, wet_mud * vec3(0.98, 1.01, 1.06) * (0.80 + 0.45 * beds) * (0.8 + 0.4 * patchy), 0.65 * steep);
 	// Pellets dry pale; a burrow is dark inside.
-	mud = mix(mud, dry_mud * (0.75 + 0.5 * n(p * 61.0)), 0.5 * extra.z * (1.0 - film));
-	mud = mix(mud, mud * 0.18, hole);
+	mud = mix(mud, dry_mud * (0.75 + 0.5 * n(p * 61.0)), 0.20 * extra.z * (1.0 - film));
+	mud = mix(mud, mud * 0.36, hole);
 	mud = mix(mud, mix(vec3(0.62, 0.60, 0.56), vec3(0.34, 0.33, 0.34), h(floor(p * 3.4) + 2.0)), extra.y * 0.85);
 	// Under and between the seepweed, and the whole patch from far away.
 	float red = marsh * mix(0.05, 0.80, smoothstep(30.0, 90.0, eye_distance));
@@ -352,7 +352,7 @@ void fragment() {
 	ROUGHNESS = rough;
 	SPECULAR = shine;
 	NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
-	AO = (1.0 - 0.5 * hole) * (1.0 - 0.5 * under);
+	AO = (1.0 - 0.35 * hole) * (1.0 - 0.5 * under);
 
 	// The low sun on wet mud, from the sun as it is painted: the lamp that
 	// casts the shadows stands higher than an evening sun does.

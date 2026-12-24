@@ -19,7 +19,7 @@ void vertex() {
 void fragment() {
 	vec3 dir = normalize(wp - CAMERA_POSITION_WORLD);
 	dir.y = max(dir.y, 0.004);
-	vec3 behind = weathered(open_air(normalize(vec3(dir.x, dir.y * 0.6 + 0.012, dir.z))) * energy, dir, true);
+	vec3 behind = weathered(open_air(normalize(vec3(dir.x, dir.y * 0.6 + 0.012, dir.z))) * energy, dir);
 	float wood = n3(vec3(wp.xz * 0.045, wp.y * 0.09)) * 0.6 + n3(vec3(wp.xz * 0.16, wp.y * 0.3)) * 0.4;
 	float lit = clamp(dot(normalize(wn), sun_to) * 0.5 + 0.5, 0.0, 1.0);
 	vec3 near_c = mix(vec3(0.030, 0.034, 0.030), vec3(0.075, 0.070, 0.045), wood) * (0.4 + 1.3 * lit) * energy;
