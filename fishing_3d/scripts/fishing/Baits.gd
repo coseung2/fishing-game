@@ -12,21 +12,29 @@ extends RefCounted
 ## others for places with schools; a small live fish is put on with N.
 const ORDER := ["worm", "shrimp", "paste", "maggot", "corn"]
 const EVERYWHERE := 2
+## Krill on the hook and chum thrown in after it with every cast, for the rocks
+## where the tide carries chum (Chum). The fish take the krill as they do shrimp.
+const CHUM_BAIT := "chum"
+const SEA := ["worm", "shrimp", CHUM_BAIT]
 const LIVE := "minnow"
 const WORDS := {"worm": "지렁이", "shrimp": "새우", "paste": "떡밥", "maggot": "구더기", "corn": "옥수수",
-	"minnow": "작은 물고기", "lure": "루어"}
+	"minnow": "작은 물고기", "lure": "루어", "chum": "크릴과 밑밥"}
 const HINTS := {"worm": "무엇이든 무난하게 물어요", "shrimp": "지렁이보다 큰 물고기를 노려요",
 	"paste": "붕어와 잉어, 납자루가 좋아하고 물고기를 모아요", "maggot": "빙어와 몰개처럼 작은 물고기가 좋아해요",
-	"corn": "잉어와 초어가 좋아해요. 입질은 더뎌요", "minnow": "메기와 쏘가리 같은 육식어를 노려요"}
+	"corn": "잉어와 초어가 좋아해요. 입질은 더뎌요", "minnow": "메기와 쏘가리 같은 육식어를 노려요",
+	"chum": "던질 때마다 밑밥이 들어가 물살에 흘러요"}
 ## Said when B or N puts one on.
 const TOLD := {"worm": "지렁이 미끼: 무엇이든 무난하게 물어요",
 	"shrimp": "새우 미끼: 지렁이보다 큰 물고기를 노려요",
 	"paste": "떡밥 미끼: 붕어와 잉어, 납자루가 좋아하고 물고기를 모아요",
 	"maggot": "구더기 미끼: 빙어와 몰개처럼 작은 물고기가 좋아해요",
 	"corn": "옥수수 미끼: 잉어와 초어가 좋아해요. 입질은 더뎌요",
-	"minnow": "작은 물고기 미끼: 메기와 쏘가리 같은 육식어를 노려요"}
+	"minnow": "작은 물고기 미끼: 메기와 쏘가리 같은 육식어를 노려요",
+	"chum": "크릴과 밑밥: 던질 때마다 밑밥이 들어가 물살에 흘러요"}
 ## How much each landing feeds the water against a worm (Groundbait).
 const CHUM := {"paste": 1.8, "corn": 1.3}
+
+const Chum := preload("res://scripts/fishing/Chum.gd")
 
 const SELDOM := .005
 ## Where bait is told apart without schools laid out: worm and shrimp only.
@@ -91,6 +99,21 @@ const TASTE := {
 	"jeoneo": [.5, .8, .2, .1, 0, 0],
 	"ungeo": [.5, 1, 0, .1, 0, .2],
 }
+
+
+## The baits to be had at a place, in the order B turns them over.
+static func at_place(place: String) -> Array:
+	return SEA if Chum.FLOWING.has(place) else ORDER
+
+
+## Where the bait at one place in a list stands in another; a worm if nowhere.
+static func kept(from: Array, at: int, to: Array) -> int:
+	return maxi(0, to.find(from[at])) if at >= 0 and at < from.size() else 0
+
+
+## What the fish find on the hook with this bait chosen.
+static func on_hook(bait: String) -> String:
+	return "shrimp" if bait == CHUM_BAIT else bait
 
 
 static func _at(bait: String) -> int:

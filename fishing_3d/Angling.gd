@@ -59,6 +59,8 @@ var _cast_loadout:=ShopCatalog.free_loadout()
 var power=0.0
 ## Held with Shift, a cast winds up past the full swing: 1.0 is 100%.
 const POWER_CAST := 1.3
+## Seconds of holding the cast to wind up to full power.
+const CHARGE_S := 1.35
 var power_cast:=false
 func power_limit() -> float: return POWER_CAST if power_cast else 1.0
 var initial=0.0
@@ -104,7 +106,7 @@ func native_fight() -> bool:
 
 func _native_target() -> bool:
 	return rust_enabled and not tug_mode and _spot_place=='sanbit_reservoir' \
-		and _cast_rig in ['float','float_shallow','float_deep'] and _tug_cast_m>0.0 \
+		and _cast_rig in ['float','float_shallow','float_deep',Rigs.STRING.rig] and _tug_cast_m>0.0 \
 		and catalog[index].get('species_id','') in RustTug.SUPPORTED \
 		and Engine.physics_ticks_per_second==60 and ClassDB.can_instantiate(&'RustFishingFight')
 ## Seed of the next tug fight; -1 draws one.
@@ -208,6 +210,23 @@ var spot_conditions:={}
 var ground=Groundbait.new()
 ## What the water gathered for this cast's wait (Groundbait), 0 to 1.
 var gathered:=0.0
+## Chum that runs with the tide (Chum), and what this cast met of it.
+const Chum=preload('res://scripts/fishing/Chum.gd')
+var chum=Chum.new()
+var chum_read:={}
+
+## Reads what earlier casts left here, then throws this one's own in after it.
+func _chum_in(bait_name:String)->void:
+	chum_read=chum.read(target)
+	gathered=Chum.gathered(chum_read)
+	if chum_read.get("kind", "")=="band" and float(chum_read.get("near", 0.0))>=1.0 and not chum_read.get("over", false):
+		chum.synced.append(target)
+	if bait_name!=Baits.CHUM_BAIT or not has_bait(bait_name): return
+	chum.feed(target,Chum.at_feet(target,cast_from,reach_of(power)),chum_read)
+	if purse==null: return
+	purse.use(bait_name)
+	_spent=bait_name
+	if purse.left(bait_name)==0: notice.emit('%s 미끼를 다 썼어요' % Baits.WORDS[bait_name])
 ## The place this cast is fished at.
 var _spot_place:=''
 ## The lure in the water (Spinning), null for every other rig and until it lands.
@@ -230,16 +249,26 @@ var _hooks_of:=0
 var _tastes_of:=-1
 ## How much of what lives where this cast landed takes this hook, 0 to 1.
 var suits_hook:=1.0
+## The smaller ones that came to the branched rig (Rigs.STRING) with the fish
+## on the line, longest first: {cm, seed} each. Settled at the strike.
+var strung: Array[Dictionary]=[]
+## Their entries, waiting for the first to be logged (log_landed).
+var _strung_entries: Array[Dictionary]=[]
+
+## The hook this cast fishes with: the rod's own, or the branched rig's.
+func hook_on()->int:
+	return Rigs.STRING.hook if Rigs.strings(_cast_rig,_spot_place) else hook_size
 
 ## What the hook adds to the bite conditions. A lure wears its own. A cast that
 ## met no school leaves the first hook's bites as they were before hooks.
 func _hook_condition(rig_id:String)->Dictionary:
-	if rig_id=='lure' or not catalog is Array or (hook_size==Hooks.DEFAULT and spot_conditions.get('school','')!='here'):
+	var size:int=Rigs.STRING.hook if Rigs.strings(rig_id,_spot_place) else hook_size
+	if rig_id=='lure' or not catalog is Array or (size==Hooks.DEFAULT and spot_conditions.get('school','')!='here'):
 		return {}
 	if _hooks_of!=catalog.size():
 		_hooks_of=catalog.size()
 		_bite_traits=Spots.merge_traits(_bite_traits,Hooks.bite_traits(catalog))
-	return {'hook':str(hook_size)}
+	return {'hook':str(size)}
 
 ## Who cares for this bait (Baits), where the water has its schools.
 func _taste_condition(bait_name:String,here:bool)->Dictionary:
@@ -255,7 +284,7 @@ func _tells_baits()->bool:
 
 ## The baits to be had at this place, by their place in `baits`.
 func bait_count()->int:
-	return Baits.EVERYWHERE if schools.stations.is_empty() else baits.size()
+	return Baits.EVERYWHERE if schools.stations.is_empty() and baits!=Baits.SEA else baits.size()
 
 ## What has been earned and bought (Purse), or null where everything is free.
 var purse=null
@@ -266,8 +295,12 @@ var _spent:=''
 func counts_bait()->bool:
 	return purse!=null and not schools.stations.is_empty()
 
+## Whether this bait goes by the cast here. Krill and chum always do.
+func counted(id:String)->bool:
+	return purse!=null and id!=purse.FREE and (counts_bait() or id==Baits.CHUM_BAIT)
+
 func has_bait(id:String)->bool:
-	return not counts_bait() or purse.has_bait(id) or (id==_spent and phase not in ['idle','charge','flight'])
+	return not counted(id) or purse.has_bait(id) or (id==_spent and phase not in ['idle','charge','flight'])
 
 func has_hook(size:int)->bool:
 	return purse==null or purse.has_hook(size)
@@ -288,6 +321,12 @@ func next_bait()->void:
 	for i in bait_count():
 		bait=(bait+1)%bait_count()
 		if has_bait(str(baits[bait])): return
+
+## Another water has its own baits: the one that was on stays if it is had there.
+func learn_baits(list:Array)->void:
+	if list==baits: return
+	bait=Baits.kept(baits,bait,list)
+	baits=list
 
 ## Another hook and the leader that goes with it, with nothing in the water.
 func set_hook(size:int)->bool:
@@ -337,7 +376,7 @@ func _species_odds(bait_name: String, rig_id: String, hooked: bool) -> Array:
 	if hooked:
 		conditions.merge(_hook_condition(rig_id),true)
 		conditions.merge(_taste_condition(bait_name,rig_id!='lure' and _tells_baits()),true)
-	return _thin(BiteModel.odds(catalog,species_weights,bait_name,conditions,_bite_traits))
+	return _thin(Chum.weigh(BiteModel.odds(catalog,species_weights,bait_name,conditions,_bite_traits),catalog,chum_read,conditions))
 
 ## How well hook and bait suit the fish about, 0 to 1: their odds against the
 ## odds were every one of them to take both gladly.
@@ -460,6 +499,7 @@ func _tug_wheel_input(e: InputEvent) -> bool:
 ## bait is never spent unused, and that cast is fished on the plain float.
 func _bite_bait(chosen: String) -> String:
 	_cast_rig=rig
+	chosen=Baits.on_hook(chosen)
 	var rig_bait: String=Rigs.info(rig).bait
 	if rig_bait.is_empty():
 		return chosen
@@ -539,6 +579,7 @@ func _catch_entry(i:int,cm:float) -> Dictionary:
 ## Logs the fish just landed once the host keeps its record, so a fish let
 ## go without one is never logged. Only the landed fish itself counts: the
 ## species row and length must be the ones that were landed.
+## Those that came up with it follow, one call each, in the order of `strung`.
 func log_landed(i:int, cm:float) -> void:
 	var entry:=_landed_entry
 	_landed_entry={}
@@ -546,6 +587,7 @@ func log_landed(i:int, cm:float) -> void:
 		return
 	if str(entry.species)!=str(catalog[i].get('species_id','')) or snappedf(float(entry.cm),.1)!=snappedf(cm,.1):
 		return
+	if not _strung_entries.is_empty(): _landed_entry=_strung_entries.pop_front()
 	_log_catch(entry)
 
 ## Keeps the catch in the log, if there is one, and tells a first catch, a
@@ -585,6 +627,7 @@ func cancel(msg=''):
 	cast_depth_m=0.0
 	spot_conditions={}
 	gathered=0.0
+	chum_read={}
 	story=null
 	coming=0.0
 	_startled=0
@@ -649,6 +692,33 @@ func _open_water(from: Vector3, dir: Vector3, far: float, world) -> Vector3:
 ## Seconds until the hands have the rod again (Camp).
 var hands_full:=0.0
 
+## Whose water the line comes down in (Schools), whether it is among the
+## smelt, which come at once, and whether a shoal is there at all.
+func _read_schools(world,at:Vector3)->void:
+	spot_conditions.erase('school')
+	spot_conditions.erase('shoal')
+	spot_conditions.erase('smelt')
+	if not Schools.enabled(str(world.get('place_id'))): return
+	if not schools.tell(_bite_traits,at.x,at.z,str(bite_conditions.get('time','day'))): return
+	if schools.smelt != null:
+		spot_conditions['smelt'] = 'among' if schools.among(at.x,at.z) else 'away'
+		if spot_conditions['smelt'] == 'among': spot_conditions['shoal'] = 'here'
+		return
+	spot_conditions['school']='here'
+
+## Several small mouths at once: the rest of the string, shorter than the one
+## that is fought and shown.
+func _string_up()->void:
+	strung=[]
+	if not Rigs.strings(_cast_rig,_spot_place) or str(catalog[index].get('species_id',''))!=Rigs.STRING.species: return
+	var all: Array[Dictionary]=[{'cm':hooked_cm,'seed':appearance_seed}]
+	for n in Rigs.together(randf())-1:
+		all.append({'cm':SizeClass.length_for(index,randf()),'seed':preload('res://scripts/data/Individual.gd').new_seed()})
+	all.sort_custom(func(a:Dictionary,b:Dictionary)->bool: return a.cm>b.cm)
+	hooked_cm=all[0].cm
+	appearance_seed=all[0].seed
+	strung=all.slice(1)
+
 func click(pressed,player,world):
 	if pressed and hands_full>0.0: return
 	if pressed and phase=='idle' and not equipment.broken(hand_slot()).is_empty():
@@ -697,8 +767,7 @@ func click(pressed,player,world):
 		cast_depth_m=-bed_height
 		_tug_cast_m=Vector2(target.x-start.x,target.z-start.z).length()
 		spot_conditions=Spots.conditions(world,target,Time.get_ticks_msec())
-		if Schools.enabled(str(world.get('place_id'))) and schools.tell(_bite_traits,target.x,target.z,str(bite_conditions.get('time','day'))):
-			spot_conditions['school']='here'
+		_read_schools(world,target)
 		_cast_spotted=Spots.enabled(world)
 		_spot_place=str(world.get('place_id'))
 		stance=player.position
@@ -736,6 +805,7 @@ func click(pressed,player,world):
 		if not known.is_empty():
 			hooked_cm=known.cm
 			appearance_seed=known.seed
+		_string_up()
 		tech=preload('res://Technique.gd').new()
 		tug=null
 		_bank_m=_bank_from(world,player)
@@ -853,6 +923,8 @@ func _let_be(world)->void:
 		else: _settling=bob-Vector3(target.x,0,target.z)
 	if robbed: _hush(NEVER)
 	else:
+		# The smelt may have gone on, or come, while the float lay there.
+		if schools.smelt!=null and world!=null: _read_schools(world,target)
 		_hush(_next_visit())
 		var drawn:=_draw_species(_cast_bait,_cast_rig)
 		if drawn>=0: index=drawn
@@ -860,6 +932,7 @@ func _let_be(world)->void:
 var _settling:=Vector3.ZERO
 
 func _next_visit()->float:
+	if spot_conditions.has('shoal'): return randf_range(SHOAL_WAIT.x,SHOAL_WAIT.y)
 	return randf_range(9.0,26.0)*(1.0-.35*gathered)
 
 ## How long the fish at the hook can be struck, from and to.
@@ -917,6 +990,14 @@ func _tell_bite(again: int) -> void:
 	var row: Dictionary=catalog[index] if catalog is Array and index>=0 and index<catalog.size() and catalog[index] is Dictionary else {}
 	story=FloatBite.of(str(row.get('species_id','')),SanbitCatchProfile.nominal_cm_for(index),target,again,casts_made)
 	if learning(): story.ends=FloatBite.TAKE
+	# One hook is picked bare; the next one up has it.
+	elif story.ends==FloatBite.STRIP and Rigs.strings(_cast_rig,_spot_place): story.ends=FloatBite.TAKE
+	else:
+		# The fry in a chum band may be at the hook before the fish is.
+		var robbing:=Chum.robbing(chum_read)
+		if robbing>0.0 and randf()<robbing:
+			story=FloatBite.of('jaridom',10.0,target,again,casts_made)
+			story.ends=FloatBite.STRIP
 	coming=story.lead
 
 ## The float on the water, and what the fish does to it.
@@ -934,19 +1015,24 @@ func _ride(_world) -> void:
 const HOOK_WAIT:=.8
 ## Water with no school in it is waited on this much longer.
 const EMPTY_WATER:=1.6
+## Among the smelt nothing is waited for long (s).
+const SHOAL_WAIT:=Vector2(1.5,5.0)
 func _wait_for_bite() -> float:
+	if spot_conditions.has('shoal'): return randf_range(SHOAL_WAIT.x,SHOAL_WAIT.y)
 	if learning(): return randf_range(6.0,10.0)
-	var quiet:=EMPTY_WATER if Schools.enabled(_spot_place) and not spot_conditions.has('school') else 1.0
+	# Only station water is waited on longer when its schools are empty.
+	var quiet:=EMPTY_WATER if Schools.stations_at(_spot_place) and not spot_conditions.has('school') else 1.0
 	if _spot_place in Groundbait.PLACES:
 		if _cast_rig=='bottom':
 			var hour := str(bite_conditions.get('time','day'))
 			return randf_range(20.0,48.0)*(1.0-.6*gathered)*float(BOTTOM_WAIT_TIME.get(hour,1.0))*quiet
 		return randf_range(11.0,34.0)*(1.0-.35*gathered)*quiet
-	return randf_range(11.0,34.0)*quiet
+	return randf_range(11.0,34.0)*quiet*Chum.wait_share(chum_read)
 
 ## Places where landing a cast the place's way draws the fish's size twice.
 const SIZE_REWARD_PLACES := ['sanbit_reservoir','solgae_bend']
 func _size_reward() -> bool:
+	if Chum.FLOWING.has(_spot_place): return Chum.big(chum_read,str(bite_conditions.get('tide','')),str(catalog[index].species_id),str(Rigs.info(_cast_rig).column))
 	if _spot_place not in SIZE_REWARD_PLACES: return false
 	var id: String=spot_conditions.get('spot',Spots.OPEN)
 	var column: String='' if id=='shallows' else str(Rigs.info(_cast_rig).column)
@@ -959,7 +1045,7 @@ func tick(dt,player,tip=null,world=null):
 	# A bite waits until the rod is in the hand.
 	if phase=='bite' and hands_full>0.0: timer=0.0
 	match phase:
-		'charge': power=minf(timer/1.35,power_limit())
+		'charge': power=minf(timer/CHARGE_S,power_limit())
 		'flight':
 			if timer<=RELEASE_S and tip!=null: start=tip
 			var t=flown()
@@ -983,6 +1069,7 @@ func tick(dt,player,tip=null,world=null):
 				if _spot_place in Groundbait.PLACES and _cast_rig!='lure':
 					gathered=ground.gathered(target)
 					ground.feed(target,float(Baits.CHUM.get(bite_bait,1.0)))
+				elif Chum.FLOWING.has(_spot_place) and _cast_rig!='lure': _chum_in(bait_name)
 				timer=-_wait_for_bite()
 				var drawn:=_draw_species(bite_bait,_cast_rig)
 				if drawn<0:
@@ -1069,13 +1156,14 @@ func tick(dt,player,tip=null,world=null):
 				'caught':
 					_to_bank(player,world)
 					if phase=='land' and _spot_place in Groundbait.PLACES and _cast_rig!='lure': ground.landed(target)
+					elif phase=='land' and Chum.FLOWING.has(_spot_place) and _cast_rig!='lure': chum.landed(target)
 				'line_break': cancel('줄이 끊어졌어요. 장력이 높아지면 버튼을 놓아요')
 				'slack_lost': cancel('줄이 느슨해져 놓쳤어요')
 	_tug_hud()
 
 ## The leader's strength against the first hook's, where hooks are told apart.
 func _leader_share()->float:
-	return Hooks.LEADER[hook_size]/Hooks.LEADER[Hooks.DEFAULT] if Schools.enabled(_spot_place) else 1.0
+	return Hooks.LEADER[hook_size]/Hooks.LEADER[Hooks.DEFAULT] if Schools.stations_at(_spot_place) else 1.0
 
 ## A fish too heavy for its leader wears it as long as the line is worked hard;
 ## what is left shows as the end of the tension bar. Set at the strike
@@ -1276,7 +1364,7 @@ var _bank_dice:=RandomNumberGenerator.new()
 
 func needs_net()->bool:
 	var row:Dictionary=catalog[index]
-	return hooked_cm>=NET_CM or float(row.get('grams_per_cm3',0.0))*pow(hooked_cm,3.0)*.001>=NET_SHARE*float(Hooks.LEADER[hook_size])
+	return hooked_cm>=NET_CM or float(row.get('grams_per_cm3',0.0))*pow(hooked_cm,3.0)*.001>=NET_SHARE*float(Hooks.LEADER[hook_on()])
 
 ## In the hand or in the net: nothing is left for the angler to do.
 func in_hand()->bool: return phase=='land' and (reached>=0.0 or netted>=0.0)
@@ -1395,6 +1483,11 @@ func _landed_at_bank()->void:
 	var row:int=index
 	cancel()
 	_landed_entry=entry
+	_strung_entries=[]
+	for one in strung:
+		var its:=entry.duplicate()
+		its['cm']=one.cm
+		_strung_entries.append(its)
 	landed.emit(row,cm)
 
 ## In tug mode the bottom gauge (TugGauge) draws the fight; the HUD leaves

@@ -545,7 +545,7 @@ func _bait_now() -> Array:
 	var id:String=f.chosen_bait()
 	# How many casts are left of a bait that is bought or caught.
 	var left:=''
-	if f.counts_bait() and id!=f.purse.FREE:
+	if f.counted(id):
 		left=' %d' % f.purse.left(id) if f.purse.left(id)>0 else ' 마지막'
 	return [id,f.Baits.WORDS[id]+left]
 
@@ -580,7 +580,7 @@ func _process(_dt:float) -> void:
 		if chip.visible:
 			var now:=_bait_now()
 			var rig:String=str(Rigs.info(game.f.rig).get('title',''))
-			var said:String=now[1] if now[0]=='lure' or rig=='' else '%s · %s · 바늘 %d호' % [now[1],rig.trim_suffix(' 채비'),game.f.hook_size]
+			var said:String=now[1] if now[0]=='lure' or rig=='' else '%s · %s · 바늘 %d호' % [now[1],rig.trim_suffix(' 채비'),Rigs.STRING.hook if Rigs.strings(game.f.rig,game.map_id) else game.f.hook_size]
 			var tell:String=game.f.alarm
 			if tell!=_chip_tell:
 				_chip_tell=tell
