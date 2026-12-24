@@ -8,7 +8,7 @@ const LaidCast := preload("res://scripts/fishing/LaidCast.gd")
 const Camp := preload("res://Camp.gd")
 const FAKE_WORLD := """extends RefCounted
 var place_id := "sanbit_reservoir"
-var last_rise := {}
+var rises := []
 func shore(_x: float, z: float) -> float:
 	return -z
 func height(_x: float, _z: float) -> float:
