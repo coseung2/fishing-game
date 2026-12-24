@@ -74,21 +74,24 @@ void fragment() {
     if (weather>0.0 && abs(world_n.y)<.88) {
         float wh=world_at.y-weather_base;
         float along=world_at.x*.92+world_at.z*1.08;
-        // Each long clapboard carries its own broad brightness (+-12%).
-        float brow=floor((world_at.y-weather_base)/.1765);
-        base*=1.0+(mhash(vec2(brow,floor(along*.50)+11.))*2.-1.)*.12;
-        // One fbm+speck threshold for both silt splash and sparse rain runnels,
-        // no ruled period; the boundary wanders across the lower boards.
-        float wn=mfbm(vec2(along*2.3,world_at.y*1.1)+vec2(4.7,1.2));
-        float sp=mhash(floor(vec2(along*21.,world_at.y*17.)));
-        float nz=wn*.78+sp*.22;
-        float mud=1.-smoothstep(.44+.14*(wn-.5),.72+.14*(wn-.5),wh);
-        mud*=smoothstep(.34,.62,nz);
-        base*=mix(vec3(1.),vec3(.43,.33,.20),mud*.86);
-        float t=clamp((weather_eave-world_at.y)/max(weather_eave-weather_base,.1),0.,1.);
-        float blot=smoothstep(.58,.72,wn*.76+sp*.24+.08*smoothstep(.15,1.4,t));
-        blot*=smoothstep(-.03,.12,t)*(1.-smoothstep(.82,1.03,t));
-        base*=mix(vec3(1.),vec3(.58,.56,.50),blot*.74);
+        float top=weather_eave-world_at.y;
+        // Long clapboards differ in brightness by +-12%, varying smoothly
+        // along the board; no block hash cells.
+        float brow=floor(wh/.1765);
+        float btone=mnoise(vec2(along*.33+brow*9.7,brow*4.3))*2.-1.;
+        base*=1.+.12*btone;
+        // Narrow vertical runnels only: 1-6 cm wide and 20-120 cm long, from
+        // the eave underside and from the wet lower edge, each fading out.
+        float colA=smoothstep(.60,.74,mnoise(vec2(along*31.,9.1))*.62+mnoise(vec2(along*14.,2.7))*.38);
+        float lenA=.20+.90*mnoise(vec2(along*43.,5.3));
+        float tA=clamp(top/max(lenA,.12),0.,1.);
+        float dripA=colA*smoothstep(-.01,.035,top)*(1.-smoothstep(.55,1.0,tA))*(1.-.55*tA);
+        float colB=smoothstep(.60,.74,mnoise(vec2(along*37.,21.7))*.62+mnoise(vec2(along*16.3,4.9))*.38);
+        float lenB=.20+.90*mnoise(vec2(along*47.,13.1));
+        float tB=clamp(wh/max(lenB,.12),0.,1.);
+        float dripB=colB*smoothstep(-.004,.030,wh)*(1.-smoothstep(.55,1.0,tB))*(1.-.55*tB);
+        base*=mix(vec3(1.),vec3(.64,.62,.54),dripA*.72);
+        base*=mix(vec3(1.),vec3(.48,.40,.29),dripB*.78);
     }
     ALBEDO = base*mix(vec3(1.),vec3(.68,.72,.60),max(wet,damp*.4));
     // Under a roof: occlusion in the AO channel, not a flat albedo darkening.
@@ -103,16 +106,21 @@ void fragment() {
         float foot= smoothstep(floor_y-.25,floor_y+.05,world_at.y)*(1.-smoothstep(floor_y+.15,floor_y+.75,world_at.y));
         shelter_under=under;
         float wall=under*(1.-smoothstep(.35,.85,abs(world_n.y)));
-        // Colour multiply .45 inside the roof shade, the same on floor, beams
-        // and inner walls; the contact rim and eave shadow stay readable.
-        ALBEDO*=mix(1.0,.45,under);
-        shelter_occ=mix(1.0,.84,under)*(1.0-.10*wall)*(1.0-.28*foot);
+        // Interior shading grows 1.0 at the open eave edge to .30 deep
+        // inside, plus a 30 cm contact ring at each post foot and wall base.
+        float depth_edge=min(min(5.4-abs(world_at.x),world_at.z+5.2),8.6-world_at.z);
+        float deep=mix(1.0,.30,smoothstep(.15,5.6,depth_edge));
+        float pdx=abs(world_at.x)-4.3;
+        float pdz=min(min(abs(world_at.z-1.2),abs(world_at.z-3.6)),abs(world_at.z-6.0));
+        float post_contact=1.-smoothstep(.06,.40,length(vec2(pdx,pdz)));
+        ALBEDO*=mix(1.0,deep,under);
+        shelter_occ=mix(1.0,.90,under)*(1.0-.50*post_contact*under)*(1.0-.14*wall)*(1.0-.28*foot);
     }
     NORMAL_MAP=texture(normal_scan,uv).rgb;
     NORMAL_MAP_DEPTH=relief;
     ROUGHNESS=clamp(rough_floor+(1.-rough_floor)*arm.g,.12,.98)*(1.-.19*max(wet,damp*.5));
     AO=mix(1.,arm.r,.84)*shelter_occ;
-    AO_LIGHT_AFFECT=mix(0.2,0.42,shelter_under);
+    AO_LIGHT_AFFECT=mix(0.2,0.55,shelter_under);
     // Only the water's mirrored camera sees this fill, standing in for the
     // lake's reflected light on wet undersides; real night wood emits nothing.
     if (CAMERA_POSITION_WORLD.y<0.0) {

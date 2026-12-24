@@ -105,7 +105,7 @@ static func _batch(world,label:String,mmesh:ArrayMesh,trees:Array,r:Vector4,tile
 			var tone:=fposmod(sin(pt.x*6.13+pt.z*13.27)*5135.9,1.)
 			var stain:=fposmod(sin(pt.z*5.49+pt.x*.81)*4815.2,1.)
 			var flat:=1.0 if fposmod(sin(pt.x*4.31+pt.z*7.73)*43758.5,1.0)<.10 else 0.0
-			var dead:=1.0 if fposmod(sin(pt.x*8.13+pt.z*5.41)*9513.7,1.0)<.05 else 0.0
+			var dead:=0.0
 			mm.set_instance_custom_data(k,Color(tone,stain,flat,dead))
 		var n:=MultiMeshInstance3D.new()
 		n.name='CypressTree_%s_%d_%d'%[label,cell.x,cell.y]

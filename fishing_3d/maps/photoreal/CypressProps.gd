@@ -170,7 +170,7 @@ func _shelter(node:MeshInstance3D, floor_y:float) -> void:
 func _weather(node:MeshInstance3D, base_y:float, eave_y:float) -> void:
 	for s in node.mesh.get_surface_count():
 		var mat:=node.mesh.surface_get_material(s) as ShaderMaterial
-		if mat==null or mat.shader!=FINISH: continue
+		if mat==null or mat.shader!=FINISH or mat.resource_name!='Bayou_siding': continue
 		var dup:=mat.duplicate() as ShaderMaterial
 		dup.set_shader_parameter('weather',1.0)
 		dup.set_shader_parameter('weather_base',base_y)

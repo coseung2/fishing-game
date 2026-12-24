@@ -380,20 +380,25 @@ static func understory(world,skin=null) -> void:
 		var y := float(world.drawn_height(p.x,p.y))
 		if y<.03 or y>8.0: continue
 		litter_poses.append(_pose(p,y,lit_rng.randf_range(.26,1.02),lit_rng.randf()*TAU,lit_rng.randf_range(.82,1.18)))
-	var leaf_spots := [[Vector2(5.65,37.65),3.7,95], [Vector2(6.15,37.0),1.35,50],
+	var leaf_spots := [[Vector2(5.65,37.65),3.7,140], [Vector2(6.15,37.0),1.35,75],
 		[Vector2(1.4,48.6),4.6,240], [Vector2(-9.0,-3.5),5.6,540], [Vector2(-13.5,-2.0),4.6,130],
-		[Vector2(-28.5,29.8),3.4,190], [Vector2(-27.2,29.4),2.9,95], [Vector2(-25.6,28.2),2.1,45],
-		[Vector2(10.65,22.75),2.1,150], [Vector2(11.95,22.35),1.7,95]]
+		[Vector2(-28.5,29.8),3.4,520], [Vector2(-27.2,29.4),2.9,260], [Vector2(-25.6,28.2),2.1,120],
+		[Vector2(10.65,22.75),2.1,280], [Vector2(11.95,22.35),1.7,170]]
 	for spec in leaf_spots:
 		var ctr:Vector2 = spec[0]
 		var rad:float = spec[1]
+		var sub:Array=[]
+		for sj in 5:
+			sub.append(ctr+Vector2.from_angle(lit_rng.randf()*TAU)*rad*.66*sqrt(lit_rng.randf()))
 		for k in int(spec[2]):
-			var p := ctr+Vector2.from_angle(lit_rng.randf()*TAU)*rad*sqrt(lit_rng.randf())
+			var base:Vector2 = sub[lit_rng.randi_range(0,4)] if k%5!=0 else ctr+Vector2.from_angle(lit_rng.randf()*TAU)*rad*sqrt(lit_rng.randf())
+			var p:=base+Vector2(lit_rng.randfn(0.,rad*.19),lit_rng.randfn(0.,rad*.19))
+			if p.distance_to(ctr)>rad*1.22: continue
 			if maxf(absf(p.x),absf(p.y))>96.0 or not _clear_trunks(world,p,.20): continue
 			if p.x>6.95 and p.x<15.0 and p.y>39.0 and p.y<46.5: continue
 			var y := float(world.drawn_height(p.x,p.y))
 			if y < -.07 or y > 8.0: continue
-			litter_poses.append(_pose(p,y,lit_rng.randf_range(.26,1.02),lit_rng.randf()*TAU,lit_rng.randf_range(.82,1.18)))
+			litter_poses.append(_pose(p,y,lit_rng.randf_range(.13,.51),lit_rng.randf()*TAU,lit_rng.randf_range(.82,1.18)))
 	# Twigs and exposed roots. Bait foot gets twigs only: root-cluster scans
 	# stood proud of the litter there as a floating brown lump. Far hill and
 	# left bank get small, half-buried root clusters among their twigs.
@@ -445,11 +450,6 @@ static func understory(world,skin=null) -> void:
 		var wy:=float(world.drawn_height(p0.x,p0.y))
 		if wy<.02: continue
 		by.shrub.append(_pose(p0,wy-.03,ws_rng.randf_range(.58,.94),ws_rng.randf()*TAU,ws_rng.randf_range(.82,1.08)))
-	for spec in [[Vector2(-27.9,29.75),2.8,.35],[Vector2(-28.9,29.55),2.5,-.55],[Vector2(-26.9,29.15),2.2,1.05]]:
-		var lp:Vector2=spec[0]
-		var ly:=float(world.drawn_height(lp.x,lp.y))
-		if ly>-.1:
-			by.branch.append(_pose(lp,ly-.15,float(spec[1]),float(spec[2]),.72))
 	for center:Vector2 in [Vector2(0.8,49.5),Vector2(-9.0,-3.5),Vector2(-13.5,-2.0),Vector2(2.7,41.3)]:
 		for k in 24:
 			var p := center+Vector2.from_angle(twig_rng.randf()*TAU)*sqrt(twig_rng.randf())*4.8

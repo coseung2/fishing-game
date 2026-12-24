@@ -99,7 +99,7 @@ for name in SEEDS:
     for bi,b in enumerate(chosen):
         run=max(float(np.sum(np.linalg.norm(np.diff(b.q,axis=0),axis=1))),.6)
         n=counts[bi]
-        step=min(r.uniform(.25,.60),max(.25,run*.80/n))
+        step=min(r.uniform(.12,.35),max(.12,run*.80/n))
         t=r.uniform(.08,.20)
         axis=unit(b.q[-1]-b.q[0])
         for j in range(n):
@@ -110,7 +110,7 @@ for name in SEEDS:
             down=unit(-Y+axis*np.dot(Y,axis)); down=unit(down - axis*np.dot(down,axis)) if abs(np.dot(down,axis))>.99 else down
             top=p+down*rad*.70
             groups.append({'host':b.id,'t':round(min(t,.93),6),'top':np.round(top,6).tolist(),'centre':np.round(p,6).tolist(),'radius':round(rad,6),'axis':np.round(axis,6).tolist(),
-              'length':round(r.triangular(.5,2.2,1.3),4),'width':round(r.uniform(.22,.42),4),'angle':round(r.uniform(0,6.28),4),'own':round((ci*.61803399+.113)%1.,6),'seed':r.randrange(1,1000000)})
+              'length':round(r.uniform(.65,1.50),4),'width':round(r.uniform(.22,.42),4),'angle':round(r.uniform(0,6.28),4),'own':round((ci*.61803399+.113)%1.,6),'seed':r.randrange(1,1000000)})
             ci+=1
             t+=step*r.uniform(.85,1.15)/run
     poses[name]={'eligible':len(eligible),'chosen':len(chosen),'groups':groups}

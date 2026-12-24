@@ -116,6 +116,8 @@ void fragment() {
 		ALBEDO = mix(vec3(nl), ALBEDO, mix(1.0, 0.40, night)) * mix(1.0, 0.70, night);
 	}
 	if (!moss) {
+		// Each feathery leaf clump carries its own tone (.70-1.15).
+		ALBEDO *= mix(0.70, 1.15, fract(COLOR.b * 37.9 + own.x * 5.3));
 		// By night leaves lose the sunlit mint cast and read as dark blue-grey silhouettes.
 		vec3 nleaf = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.26) * vec3(0.34, 0.43, 0.56);
 		ALBEDO = mix(ALBEDO, nleaf, night * 0.88);

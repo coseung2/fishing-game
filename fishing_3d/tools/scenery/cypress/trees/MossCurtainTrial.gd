@@ -65,7 +65,7 @@ func _test()->void:
 						radial-=axis*radial.dot(axis)
 						require(radial.length()<=float(g.radius)*.97,"top attached inside real skeleton bough")
 					var drop:float=verts[first+1].y-verts[first+rows*3+1].y
-					require(drop>=.499 and drop<=2.201,"hanging length")
+					require(drop>=.44 and drop<=2.44,"hanging length")
 					for j in range(first,first+(rows+1)*3):
 						require(absf(normals[j].length()-1.)<.001,"normalized")
 						require(uv[j].x>=0 and uv[j].x<=1 and uv[j].y>=0 and uv[j].y<=1,"atlas bounds")

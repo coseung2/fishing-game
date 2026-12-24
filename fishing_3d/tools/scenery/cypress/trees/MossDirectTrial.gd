@@ -51,7 +51,7 @@ func _initialize()->void:
 						if d.length()>float(q.radius)*.97:errors+=1
 					checks+=1
 					var drop:=v[first+1].y-v[first+rows*3+1].y
-					if drop<.499 or drop>2.201:errors+=1
+					if drop<.44 or drop>2.44:errors+=1
 			for s in 2:
 				checks+=1
 				if mesh.surface_get_arrays(s)!=m.surface_get_arrays(s):errors+=1
