@@ -69,6 +69,20 @@ void fragment(){
 	float runs=smoothstep(.50,.80,vn(vec3(wp.x*3.4,wp.y*.35,wp.z*3.4)))*(1.-smoothstep(.35,.8,abs(n.y)));
 	dry*=1.-.38*runs*smoothstep(.2,.6,broad);
 	dry*=.86+.28*fbm(p*17.);
+	// Years of spray leave a black film, thickest just above the tide and on
+	// what faces the sky, worn off where the blocks catch the weather.
+	float steep=1.-smoothstep(.45,.85,abs(n.y));
+	// On the flanks it hangs in runs from the shoulder; on top it lies in the grain.
+	float runny=fbm(p*vec3(5.2,.55,5.2)+31.);
+	float speck=fbm(p*23.+3.);
+	float film_at=mix(fbm(p*1.1+5.),runny,.62*steep)+.42*(speck-.5)+.20*(vn(p*70.)-.5)+.20*(1.-smoothstep(.1,1.9,wp.y-wet_top))+.16*(tone-.5);
+	float film=smoothstep(.40,.74,film_at);
+	dry=mix(dry,dry*vec3(.30,.305,.29),film);
+	// Air holes left by the casting, and the odd hairline.
+	float holes=smoothstep(.77,.86,vn(p*88.))*smoothstep(.35,.65,vn(p*3.1+19.));
+	float hair=1.-smoothstep(.0,.016,abs(vn(p*vec3(1.9,1.4,1.9)+61.)-.5));
+	dry*=1.-.42*holes;
+	dry*=1.-.38*hair*smoothstep(.52,.70,vn(p*.9+88.));
 	// Broken corners reveal sand and 4–15 mm coarse aggregate; only the
 	// geometrically recessed/chipped surfaces carry this vertex mask.
 	float exposed=1.-smoothstep(.45,.95,COLOR.g);

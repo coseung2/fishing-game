@@ -1,5 +1,6 @@
 Forest Birds Chirping Nature Sounds - Free Sounds Library, filtered and faded. https://www.freesoundslibrary.com/forest-birds-chirping/ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 Gowun Dodum: SIL OFL (see OFL.txt)
+Noto Sans CJK KR Bold: SIL OFL 1.1, https://github.com/notofonts/noto-cjk (letter shapes of the harbour signs only; the font is not shipped)
 Godot Engine MIT: https://godotengine.org/license/
 
 Textures: Poly Haven, CC0. https://polyhaven.com/a/weathered_planks https://polyhaven.com/a/forest_floor https://polyhaven.com/a/rocky_terrain_02
