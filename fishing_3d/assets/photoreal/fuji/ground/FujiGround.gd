@@ -1,6 +1,10 @@
 extends RefCounted
 ## Fuji-only visual dressing. Reuses the existing, *unmodified* triangle surface,
 ## casts, body, walk grid and RNG. World positions use (x,z) in metres.
+const Apron=preload('res://assets/photoreal/fuji/ground/FujiBankApron.gd')
+const Bank=preload('res://assets/photoreal/fuji/ground/FujiBank.gd')
+const Gravel=preload('res://assets/photoreal/fuji/ground/FujiGravel.gd')
+const Margin=preload('res://assets/photoreal/fuji/ground/FujiForestMargin.gd')
 const Patch = preload('res://maps/photoreal/GroundPatch.gd')
 const HERE := 'res://assets/photoreal/fuji/ground/'
 const SEED := 3776412
@@ -17,27 +21,52 @@ static func embankment(world) -> Node3D:
 static func apply(world, land: MeshInstance3D) -> Node3D:
 	if not world.scanned or world.place_id != 'fuji_lake' or land == null: return null
 	if not Patch.ready_for(LITTER, GRAVEL): return null
-	var soil: ShaderMaterial = land.material_override
+	var original:ShaderMaterial=land.material_override
+	var soil:=Apron.material_for(original)
+	land.material_override=soil
 	soil.set_shader_parameter('sheen', .12)
 	soil.set_shader_parameter('steep', .30)
 	# Displacement range in metres is an art choice, not a survey of the site.
 	# Flat areas under occupied camp/decks must not swallow the planks or feet.
-	var calm := [[Rect2(-25.6,-6.3,3.2,15.0),.12], [Rect2(27.8,-13.,4.4,25.),.12],
+	var calm := [[Rect2(-25.6,-6.3,3.2,17.6),.12], [Rect2(27.8,-13.,4.4,25.),.12],
 		[Rect2(-6.1,10.6,5.8,4.4),.24], [Rect2(33.7,-23.,4.3,3.8),.15]]
-	var skin = Patch.lay(world, land, 1.1, 121., LITTER, GRAVEL, Vector2(.048,.032), calm)
+	var skin = Patch.lay(world, land, 1.1, 121., LITTER, GRAVEL, Vector2(.036,.022), calm)
 	var holder := Node3D.new()
 	holder.name = 'FujiShoreDressing'
 	world.add_child(holder)
+	var masonry:=Bank.design(world)
+	var rim:PackedFloat32Array=masonry.edge
+	Apron.add(world,land,holder,rim)
 	preload('res://assets/photoreal/fuji/ground/FujiForestMargin.gd').dress(world,land,holder)
 	# Do not assign MapBase._soil: its existence changes how drawn_height() is
 	# queried during map construction. GroundPatch's own surface is enough here.
 	var recipe := plan(world)
+	# Previous ornaments followed the old ungraded triangle. Keep them
+	# beyond the replacement strip, where their old placement still fits.
+	# Backfill visual-only shingle is already in the graded PBR surface.
+	var loose:Array=[]
+	for stone:Array in recipe.stones:
+		var at:=Vector2(stone[0],stone[1])
+		if Apron.contains(rim,at,stone[2]):continue
+		var shore:float=world.shore(at.x,at.y)
+		# The dry promenade now uses the measured 5–50mm shingle
+		# exclusively, each with an AO footprint. Preserve the prior
+		# larger water-worn rocks off the tread and underwater.
+		if float(world.drawn_height(at.x,at.y))>.7 and shore>=1.9 and shore<=11.7 and Gravel.clear(at,.16):continue
+		loose.append(stone)
+	recipe.stones=loose
+	for key:String in ['leaves','moss','single','susuki']:
+		var kept:Array=[]
+		for pose:Transform3D in recipe[key]:
+			if not Apron.contains(rim,Vector2(pose.origin.x,pose.origin.z),.12):kept.append(pose)
+		recipe[key]=kept
 	for f: Array in recipe.feet:
 		skin.foot(f[0], Vector2.ZERO, 0., f[1], f[2], f[3], f[4])
 	var r := RandomNumberGenerator.new()
 	r.seed = SEED + 43
 	if not recipe.stones.is_empty():
 		skin.stones(holder, skin.bed_stones(recipe.stones, r))
+	Gravel.build(world,holder,skin,rim)
 	var moss := ShaderMaterial.new()
 	moss.shader = load(HERE+'FujiCushion.gdshader')
 	skin.dress(moss)
@@ -65,14 +94,18 @@ static func apply(world, land: MeshInstance3D) -> Node3D:
 	var m7:Mesh=blade.make(true)
 	var maple_meshes:=[[m5,m5],[m7,m5]]
 	_instance(holder, 'Leaf', recipe.leaves, maple_meshes, maple, [7.,24.],false)
-	_instance(holder, 'Moss', recipe.moss, _forms(HERE+'foot_nature.glb','moss_%d_l%d',3), moss, [4.2,10.,18.], true)
+	var moss_forms:=_forms(HERE+'foot_nature.glb','moss_%d_l%d',3)
+	_instance(holder, 'Moss', recipe.moss, moss_forms, moss, [4.2,10.,18.], true)
+	var joint:=ShaderMaterial.new()
+	joint.shader=preload(HERE+'FujiJointMoss.gdshader')
+	_instance(holder,'JointMoss',Bank.joint_moss(masonry),moss_forms,joint,[4.2,10.,18.],true)
 	_instance(holder, 'Drift', recipe.single, maple_meshes, maple,[4.2,11.5],false)
 	_instance(holder, 'Susuki', recipe.susuki, _forms(HERE+'susuki.glb','susuki_%d_l%d',3), plume, [7.,22.,64.], true)
 	return skin
 
 ## The exact hard footprints; an extra buffer is passed for broad clumps.
 static func _hard(at: Vector2, pad: float) -> bool:
-	return Rect2(-25.6,-7.,3.2,16.).grow(pad).has_point(at) or Rect2(28.,-13.,4.,25.).grow(pad).has_point(at) or Rect2(-6.,10.8,5.8,3.9).grow(pad).has_point(at) or at.distance_to(Vector2(34.,-18.)) < 8.+pad
+	return Rect2(-25.6,-7.,3.2,18.3).grow(pad).has_point(at) or Rect2(28.,-13.,4.,25.).grow(pad).has_point(at) or Rect2(-6.,10.8,5.8,3.9).grow(pad).has_point(at) or at.distance_to(Vector2(34.,-18.)) < 8.+pad
 
 static func _post(world,x:float,d:float) -> Vector2:
 	return Vector2(x,float(world._shore_z(x))+d)
@@ -94,7 +127,9 @@ static func plan(world) -> Dictionary:
 		roots.append(p)
 		feet.append([p,.30,.42,.22,.78])
 	for x: float in LANTERNS:
-		feet.append([_post(world,x,2.6),.43,.33,.18,.74])
+		# Stone toe is a .425m octagonal plinth, already sunk .035m.
+		# Close, restrained contact rather than a broad raised gravel ring.
+		feet.append([_post(world,x,2.6),.43,.17,.08,.67])
 	for x: float in [-25.,5.,35.]:
 		feet.append([_post(world,x,6.5),.13,.23,.12,.61])
 	d.feet = feet
@@ -111,9 +146,9 @@ static func plan(world) -> Dictionary:
 		# fine volcanic shingle where runoff crosses the compacted gravel.
 		var edge := shore<2.0 or shore>6.2
 		var fan := .5+.5*sin(x*.44+p.y*.24+.8*sin(x*.21))
-		var chance := (.44 if edge else .12)*(.24+.76*fan)
+		var chance := (.39 if edge else .075)*(.24+.76*fan)
 		if r.randf()>chance: continue
-		var broad := r.randf_range(.040,.119) if edge else r.randf_range(.018,.053)
+		var broad := r.randf_range(.039,.104) if edge else r.randf_range(.016,.037)
 		d.stones.append([p.x,p.y,broad,WEAR[r.randi()%WEAR.size()],r.randf_range(.43,.70)])
 	# The submerged strand is separate from loose gravel on the dry walk:
 	# visible from the jetty and between the stone-wall pilings, never on the
@@ -137,12 +172,12 @@ static func plan(world) -> Dictionary:
 			d.leaves.append(_transform(world,p,r.randf_range(.55,1.05),r.randf()*TAU,r.randf_range(.72,1.05)))
 		for j in r.randi_range(2,4):
 			var p := root+Vector2.from_angle(r.randf_range(.18,2.95))*r.randf_range(.33,.77)
-			if not _hard(p,.4): d.moss.append(_transform(world,p,r.randf_range(.67,1.18),r.randf()*TAU))
+			if not _hard(p,.4): d.moss.append(_transform(world,p,r.randf_range(.40,.68),r.randf()*TAU,.43))
 	for x: float in [-38.,-22.,-8.,8.,21.]:
 		var root := _post(world,x,2.6)
 		for j in 3:
-			var p := root+Vector2.from_angle(r.randf_range(-.2,2.75))*r.randf_range(.41,.62)
-			if not _hard(p,.3): d.moss.append(_transform(world,p,r.randf_range(.55,.9),r.randf()*TAU))
+			var p := root+Vector2.from_angle(r.randf_range(-.2,2.75))*r.randf_range(.47,.64)
+			if not _hard(p,.3): d.moss.append(_transform(world,p,r.randf_range(.31,.54),r.randf()*TAU,.38))
 	# Only outside the walkway; interrupted drifts, with access to the water
 	# kept clear. Built shoreline placements are inland of its gravel walk.
 	var clumps: Array[Vector2] = []
@@ -171,12 +206,16 @@ static func plan(world) -> Dictionary:
 	# established trees. Most of the gravel remains visible between drifts.
 	var scatter:=RandomNumberGenerator.new()
 	scatter.seed=3776227
-	for j in 47:
-		var xx:=lerpf(-48.,38.,float(j)/46.)+scatter.randf_range(-.8,.8)
-		var zz:=scatter.randf_range(6.9,12.15)
+	for j in 63:
+		var xx:=lerpf(-48.,38.,float(j)/62.)+scatter.randf_range(-1.45,1.45)
+		var zz:=scatter.randf_range(6.2,13.0)
 		var cloud:=_post(world,xx,zz)
-		for k in scatter.randi_range(3,9):
-			var p:=cloud+Vector2(scatter.randfn(0.,.83),scatter.randfn(0.,.47))
+		var cover:=Margin.amount(float(world.shore(cloud.x,cloud.y)),cloud.x,cloud.y)
+		if scatter.randf()>.43+.51*cover:continue
+		var wind:=Vector2(.4,.9).normalized().rotated(scatter.randf_range(-.48,.48))
+		var across:=wind.orthogonal()
+		for k in scatter.randi_range(3,10):
+			var p:=cloud+wind*scatter.randfn(0.,.89)+across*scatter.randfn(0.,.37)
 			var h:=float(world.drawn_height(p.x,p.y))
 			if _hard(p,.10) or h<.70:continue
 			d.single.append(_transform(world,p,scatter.randf_range(.67,1.25),scatter.randf()*TAU,scatter.randf_range(.82,1.24)))

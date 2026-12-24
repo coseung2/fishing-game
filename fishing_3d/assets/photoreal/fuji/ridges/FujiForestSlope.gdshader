@@ -24,8 +24,13 @@ void fragment() {
 	const mat2 rot=mat2(vec2(.8,.6),vec2(-.6,.8));
 	vec3 stand0=texture(stand,u).rgb;
 	vec3 stand1=texture(stand,rot*u*.671+vec2(.27,.53)).rgb;
-	float opening=clamp(stand0.b*.68+stand1.b*.32,0.,1.);
-	float foliage=mix(.60,1.,smoothstep(.28,.65,opening));
+	// Crown-scale field in two orientations and broad discontinuous
+	// copse transitions. No extra alpha surfaces or tree card impostors.
+	vec3 stand2=texture(stand,rot*rot*u*2.13+vec2(.63,.11)).rgb;
+	float coarse=.57*stand0.b+.28*stand1.b+.15*stand2.b;
+	float copse=.5+.5*sin(wp.x*.081+sin(wp.z*.049)*1.8+.55*cos(wp.x*.19-wp.z*.06));
+	float opening=clamp(coarse*.86+copse*.14,0.,1.);
+	float foliage=mix(.49,1.08,smoothstep(.22,.73,opening));
 	float warmth=smoothstep(.25,.76,COLOR.r+.20*(stand1.b-.54));
 	float pe=dot(texture(litter,wp.xz*.027 + stand1.rg*.075).rgb,vec3(.24,.62,.14));
 	float exposed=mix(.80,1.20,smoothstep(.026,.26,pe));
@@ -36,9 +41,9 @@ void fragment() {
 	vec3 canopy=mix(evergreen,deciduous,warmth)*exposed*foliage;
 	vec3 exposed_floor=mix(vec3(.062,.057,.042),vec3(.12,.11,.084),smoothstep(.03,.23,pe));
 	vec3 colour=mix(exposed_floor,canopy,COLOR.b*mix(.74,1.,smoothstep(.22,.65,opening)));
-	float shade=mix(.84,1.06,opening);
+	float shade=mix(.76,1.10,opening);
 	vec2 slope=(stand0.rg-.5)*.85 + transpose(rot)*(stand1.rg-.5)*.38;
-	float detail=mix(.70,.27,smoothstep(300.,1100.,length(wp.xz)));
+	float detail=mix(.86,.30,smoothstep(300.,1100.,length(wp.xz)));
 	vec3 n=normalize(surface_n + vec3(slope.x,0.,slope.y)*detail*COLOR.b);
 	NORMAL=normalize((VIEW_MATRIX*vec4(n,0.)).xyz);
 	float wet=clamp(rain_wet,0.,1.);

@@ -18,7 +18,7 @@ const INSET:=[.032,.007,.0,.009,.049]
 static func design(w) -> Dictionary:
 	var r:=RandomNumberGenerator.new()
 	r.seed=SEED
-	var d:={"edge":PackedFloat32Array(),"blocks":[],"chips":[],"end_chips":[]}
+	var d:={"edge":PackedFloat32Array(),"blocks":[],"chips":[],"end_chips":[],"back_chips":[]}
 	for i in 145:
 		var x:=LO+i*.5
 		var lo:=float(w._shore_z(x))-.28
@@ -66,7 +66,59 @@ static func design(w) -> Dictionary:
 		if h>-.17 or h< -1.32:continue
 		var s:=r.randf_range(.038,.143)
 		d.end_chips.append([Vector3(x,h+s*.13,z),s,r.randf(),r.randi()])
+	# Small hand-set fines only behind the coping where the new grade
+	# joins the footpath. Shared bank RNG and existing chip positions are
+	# untouched; no stones through the walkway, lantern, or new deck.
+	var fill:=RandomNumberGenerator.new()
+	fill.seed=SEED+7201
+	for i in 47:
+		var cx:=lerpf(LO+.8,HI-.8,float(i)/46.)+fill.randf_range(-.24,.24)
+		if absf(cx+24.)<1.65:continue
+		for j in fill.randi_range(2,5):
+			var x:=cx+fill.randf_range(-.19,.19)
+			var offset:=fill.randf_range(1.46,1.78)
+			var z:=edge(d.edge,x)+offset
+			var blocked:=false
+			for lx:float in [-38.,-22.,-8.,8.,21.]:
+				if Vector2(x,z).distance_to(Vector2(lx,w._shore_z(lx)+2.6))<.53:
+					blocked=true
+			if blocked:continue
+			var s:=fill.randf_range(.019,.054)
+			var y:=grade(float(w.drawn_height(x,z)),x,offset)+.012
+			d.back_chips.append([Vector3(x,y,z),s,fill.randf(),fill.randi(),.61])
 	return d
+
+## Same deterministic physical metre profile as the visual-only shader.
+static func grade(natural:float, x:float, d:float)->float:
+	var strength:=smoothstep(-1.4,-.70,d)*(1.-smoothstep(1.50,2.2,d))
+	strength*=smoothstep(LO-.8,LO-.1,x)*(1.-smoothstep(HI+.1,HI+.8,x))
+	var shoulder:=lerpf(-.72,.895,smoothstep(-.43,.39,d))
+	return lerpf(natural,minf(natural,shoulder),strength)
+
+## Thin, sparse living tufts occupy real upper masonry joints. The
+## block's shared joint cut and continuous core datum define the location.
+## The tuft centre lies on the exact linearly interpolated backing plane.
+static func joint_moss(d:Dictionary)->Array:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=SEED+171
+	var poses:=[]
+	for block:Array in d.blocks:
+		if block[2]!=5:continue
+		var join:float=block[1]
+		if join>HI-.25 or join<LO+.25 or absf(join+24.)<1.6:continue
+		if rng.randf()>.43:continue
+		var v:=rng.randf_range(.42,.77)
+		var x:=_joint(join,5,v)
+		var z:=edge(d.edge,x)+lerpf(_front(x,5),1.36,v)
+		var y:=mortar_top(x)-.004
+		var scale:=rng.randf_range(.12,.23)
+		poses.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled_local(Vector3(scale,scale*.46,scale)),Vector3(x,y,z)))
+	return poses
+
+static func mortar_top(x:float)->float:
+	var i:=clampi(floori((x-LO)*2.),0,143)
+	var a:=LO+i*.5
+	return lerpf(_level(6,a)-.078,_level(6,a+.5)-.078,clampf((x-a)*2.,0.,1.))
 
 static func edge(list:PackedFloat32Array,x:float) -> float:
 	var u:=clampf((x-LO)*2.,0.,float(list.size()-1))
@@ -75,7 +127,12 @@ static func edge(list:PackedFloat32Array,x:float) -> float:
 
 static func _level(row:int,x:float) -> float:
 	if row==0:return ROW[0]
-	if row==6:return ROW[6]+.012*sin(x*.73+.8)+.007*sin(x*2.37)
+	if row==6:
+		# The later jetty runs landward over coping (top deck y=1.04).
+		# Recess only visual upper stones under its x-width as a timber
+		# saddle, with a gentle return to the unchanged neighboring cap.
+		var saddle:=1.-smoothstep(1.10,1.40,absf(x+24.))
+		return ROW[6]+.012*sin(x*.73+.8)+.007*sin(x*2.37)-.075*saddle
 	return ROW[row]+.033*sin(.74*x+row*2.17)+.018*cos(x*2.15+row*1.22)
 
 static func _front(x:float,row:int) -> float:
@@ -207,7 +264,7 @@ static func _chip(st:SurfaceTool,source:Array) -> void:
 	var c:Vector3=source[0]
 	var s:float=source[1]
 	var twist:=Basis(Vector3.UP,float(source[2])*TAU)
-	var dye:=Color(.38+source[2]*.48,.87,.5,(int(source[3])%4+.5)/4.)
+	var dye:=Color(.38+source[2]*.48,float(source[4]) if source.size()>4 else .87,.5,(int(source[3])%4+.5)/4.)
 	var shell:=[]
 	for p:Vector3 in [Vector3(-.96,-.26,-.52),Vector3(.58,-.38,-.66),Vector3(.98,-.07,.26),Vector3(-.41,-.15,.73),Vector3(-.58,.22,-.28),Vector3(.30,.56,.06)]:
 		var v:Vector3=twist*p
@@ -237,7 +294,7 @@ static func add(w) -> Node3D:
 		for block:Array in d.blocks:
 			var center:float=(block[0]+block[1])*.5
 			if center>=x0 and center<x1:_block(st,d.edge,block)
-		for sources:Array in [d.chips,d.end_chips]:
+		for sources:Array in [d.chips,d.end_chips,d.back_chips]:
 			for ch:Array in sources:
 				if ch[0].x>=x0 and ch[0].x<x1:_chip(st,ch)
 		st.index()

@@ -5,6 +5,7 @@ extends SceneTree
 const G=preload('res://assets/photoreal/fuji/ground/FujiGround.gd')
 const Bank=preload('res://assets/photoreal/fuji/ground/FujiBank.gd')
 const Margin=preload('res://assets/photoreal/fuji/ground/FujiForestMargin.gd')
+const Apron=preload('res://assets/photoreal/fuji/ground/FujiBankApron.gd')
 var checks:=0
 var failures:=0
 func check(ok:bool,why:String) -> void:
@@ -75,7 +76,7 @@ func _trial()->void:
 	var start:=Time.get_ticks_msec()
 	var design:=Bank.design(w)
 	var closed:=0
-	for item:Array in design.blocks+design.chips+design.end_chips:
+	for item:Array in design.blocks+design.chips+design.end_chips+design.back_chips:
 		var solid:=SurfaceTool.new()
 		solid.begin(Mesh.PRIMITIVE_TRIANGLES)
 		if item[0] is Vector3: Bank._chip(solid,item)
@@ -141,7 +142,104 @@ func _trial()->void:
 			rays+=1
 	var skin=G.apply(w,w._land)
 	check(skin!=null and before==_before(w),"physical mesh, physics bodies, source colour, cast/spawn or construction RNG changed")
+	# Grade is a bounded, indexed, collision-free rendered replacement.
+	var replacement:Node3D=w.get_node_or_null("FujiShoreDressing/FujiBankGradedApron")
+	check(replacement!=null and replacement.get_child_count()==8,"missing graded apron")
+	var mat:=w._land.material_override as ShaderMaterial
+	check(mat.shader.resource_path.ends_with("FujiTerrain.gdshader") and mat.get_shader_parameter("fuji_trim"),"old render not trimmed")
+	check(mat.get_shader_parameter("fuji_bank_edge").get_width()==145,"wrong bank geometry mask")
+	check(w.get_node_or_null("FujiShoreDressing/FujiForestTread")==null,"duplicate terrain overlay remains")
+	var area:=0.
+	var tris:=0
+	var edge_profile_max:=0.
+	for i in 8:
+		var arr:=Apron.segment_arrays(w,design.edge,i)
+		var v:PackedVector3Array=arr[Mesh.ARRAY_VERTEX]
+		var order:PackedInt32Array=arr[Mesh.ARRAY_INDEX]
+		tris+=order.size()/3
+		for j in range(0,order.size(),3):
+			var cross:Vector3=(v[order[j+1]]-v[order[j]]).cross(v[order[j+2]]-v[order[j]])
+			check(cross.y<0.,"apron triangle degenerate or upward winding wrong")
+			area-=cross.y*.5
+		check(v.size()==93*37 and order.size()==92*36*6,"apron cell count")
+		if i<7:
+			var next:PackedVector3Array=Apron.segment_arrays(w,design.edge,i+1)[Mesh.ARRAY_VERTEX]
+			for j in 37:
+				check(v[v.size()-37+j].distance_to(next[j])<.0001,"apron segment seam")
+	for i in 288:
+		var x:=Bank.LO+.125+i*.25
+		for d:float in [-1.4,-.5,.7,1.3,2.2]:
+			var z:=Bank.edge(design.edge,x)+d
+			var natural:=float(w.drawn_height(x,z))
+			var y:=Apron.grade(natural,x,d)
+			check(y<=natural+.00001,"grade raises collision surface")
+			if d==-1.4 or d==2.2:
+				edge_profile_max=maxf(edge_profile_max,absf(y-natural))
+				check(absf(y-natural)<.00001,"apron boundary fails exact base match")
+	check(absf(area-73.6*3.6)<.03 and tris==52992,"apron coverage missing")
+	check(Apron.contains(design.edge,Vector2(-24.,Bank.edge(design.edge,-24.))),"saddle not covered")
+	check(not Apron.contains(design.edge,Vector2(36.,-21.)),"island clipped")
+	check(Bank._level(6,-24.)<1.00,"jetty coping saddle above deck")
+	# No old ground is rendered inside the exact mask. Test every
+	# upward-facing coping face and its corners against conservative
+	# natural ground + 6cm relief using the new visual polynomial.
+	var covered:=0
+	var upper_samples:=0
+	var min_clearance:=INF
+	for block:Array in design.blocks:
+		if block[2]!=5:continue
+		var st:=SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		Bank._block(st,design.edge,block)
+		st.index()
+		var arr:=st.commit_to_arrays()
+		var points:PackedVector3Array=arr[Mesh.ARRAY_VERTEX]
+		var ids:PackedInt32Array=arr[Mesh.ARRAY_INDEX]
+		for j in range(0,ids.size(),3):
+			var p:Vector3=points[ids[j]]
+			var q:Vector3=points[ids[j+1]]
+			var r:Vector3=points[ids[j+2]]
+			var cp:Vector3=(q-p).cross(r-p)
+			if cp.normalized().y>-.35 or minf(p.y,minf(q.y,r.y))<Bank._level(6,(p.x+q.x+r.x)/3.)-.09:continue
+			for sample:Vector3 in [p,q,r,(p+q+r)/3.]:
+				var offset:=sample.z-Bank.edge(design.edge,sample.x)
+				var y:=Bank.grade(float(w.drawn_height(sample.x,sample.z))+.06,sample.x,offset)
+				var clear:=sample.y-y
+				min_clearance=minf(min_clearance,clear)
+				upper_samples+=1
+				if clear<=0.:covered+=1
+	check(covered==0 and upper_samples>1000,"ground overlaps coping top")
+	print("FUJI_COPING samples=",upper_samples," covered=",covered," min_gap_mm=",min_clearance*1000.)
+	var infill_max:=-INF
+	for chip:Array in design.back_chips:
+		var p:Vector3=chip[0]
+		infill_max=maxf(infill_max,p.y+float(chip[1])*.56)
+		check(absf(p.x+24.)>1.45,"infill on relocated deck")
+	check(design.back_chips.size()>50,"missing real small backfill stones")
+	print("FUJI_APRON area=",area," tris=",tris," edge_error=",edge_profile_max," infill=",design.back_chips.size()," max_top=",infill_max)
 	var forms:=G._forms(G.HERE+'foot_nature.glb','moss_%d_l%d',3)
+	# Each masonry moss tuft must actually touch the uppermost visible
+	# stone or backing at its root rather than float on a rough average.
+	var joint_poses:=Bank.joint_moss(design)
+	var max_abs_gap:=0.
+	var embedded:=0
+	for i in joint_poses.size():
+		var pose:Transform3D=joint_poses[i]
+		var pos:=pose.origin
+		var ray:=Vector3(pos.x,1.6,pos.z)
+		var key:=clampi(floori(pos.x-Bank.LO),0,cells.size()-1)
+		var hit_y:=-INF
+		for face:Array in cells[key]:
+			var hit=Geometry3D.ray_intersects_triangle(ray,Vector3.DOWN,face[0],face[1],face[2])
+			if hit is Vector3:hit_y=maxf(hit_y,hit.y)
+		var mesh:Mesh=forms[i%forms.size()][0]
+		var bottom:=pos.y+mesh.get_aabb().position.y*pose.basis.y.length()
+		var gap:=bottom-hit_y
+		max_abs_gap=maxf(max_abs_gap,absf(gap))
+		if gap<0.:embedded+=1
+		check(absf(gap)<=.01,"masonry moss root gap exceeds 1cm")
+	check(joint_poses.size()>10,"missing masonry moss anchor count")
+	print("FUJI_JOINT_MOSS count=",joint_poses.size()," max_abs_gap_mm=",max_abs_gap*1000.," embedded=",embedded)
 	var leaves:=G._forms(G.HERE+'foot_nature.glb','single_%d_l%d',2)
 	check(forms.size()==3 and leaves.size()==6,"ground close models absent")
 	for group:Array in forms:

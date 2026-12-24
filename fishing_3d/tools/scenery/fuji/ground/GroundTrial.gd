@@ -69,6 +69,60 @@ func _trial() -> void:
 		var next:=mat.next_pass as ShaderMaterial if mat!=null else null
 		check(next!=null and next.shader.resource_path.ends_with("FujiMapleContact.gdshader"),"maple geometry contact pass")
 		check(node.multimesh.mesh.get_aabb().size.y>.003,"maple leaf curled thickness")
+	var gravel:Node3D=set_.get_node_or_null("FujiFineGravel")
+	check(gravel!=null,"missing physical fine shingle")
+	var sizes:PackedFloat32Array=gravel.get_meta("sizes_m")
+	var contact_widths:PackedFloat32Array=gravel.get_meta("contact_widths_m")
+	var burial:PackedFloat32Array=gravel.get_meta("burial_fraction")
+	var contact_min:=INF
+	var contact_max:=0.
+	var burial_min:=1.
+	var burial_max:=0.
+	var big:=0
+	var small:=INF
+	var large:=0.
+	for size:float in sizes:
+		check(size>=.005-.00001 and size<=.05+.00001,"fine shingle size outside .5–5cm")
+		if size>=.02:big+=1
+		small=minf(small,size)
+		large=maxf(large,size)
+	check(sizes.size()==contact_widths.size() and sizes.size()==burial.size(),"missing contact or embedding metadata")
+	for i in sizes.size():
+		var ratio:=contact_widths[i]/sizes[i]
+		contact_min=minf(contact_min,ratio)
+		contact_max=maxf(contact_max,ratio)
+		burial_min=minf(burial_min,burial[i])
+		burial_max=maxf(burial_max,burial[i])
+		check(absf(ratio-1.18)<.0001 and burial[i]>=.40-.001 and burial[i]<=.62+.001,"wrong contact footprint or ungrounded pebble")
+	check(sizes.size()>1600 and float(big)/sizes.size()>=.10 and float(big)/sizes.size()<=.20,"wrong fine shingle count or >2cm distribution")
+	var total_ao:=0
+	var total_near:=0
+	var max_active:=0
+	var max_shade:=0
+	for node:MultiMeshInstance3D in gravel.get_children():
+		if node.name.begins_with("GravelContact"):
+			total_ao+=node.multimesh.instance_count
+			check(node.material_override.shader.resource_path.ends_with("FujiGravelContact.gdshader"),"wrong individual contact shader")
+		elif node.name.ends_with("_l0"):total_near+=node.multimesh.instance_count
+	check(total_near==sizes.size() and total_ao==sizes.size(),"each actual pebble requires a contact shadow instance")
+	var views:Dictionary=JSON.parse_string(FileAccess.get_file_as_string('res://tools/scenery/look/views/fuji_lake.json'))
+	for v:Array in views.values():
+		var eye:=Vector3(v[0][0],v[0][1],v[0][2])
+		var active:=0
+		var shadow_tri:=0
+		for node:MultiMeshInstance3D in gravel.get_children():
+			var distance:=eye.distance_to(node.position)
+			if distance<node.visibility_range_begin-node.visibility_range_begin_margin or distance>node.visibility_range_end+node.visibility_range_end_margin:continue
+			var tris:=0
+			for surface:int in node.multimesh.mesh.get_surface_count():
+				tris+=node.multimesh.mesh.surface_get_array_index_len(surface)/3
+			var total:=tris*node.multimesh.instance_count
+			if node.name.begins_with("GravelContact"):shadow_tri+=total
+			else:active+=total
+		max_active=maxi(max_active,active)
+		max_shade=maxi(max_shade,shadow_tri)
+	check(max_active<550000 and max_shade<150000,"fine shingle geometry exceeds visible budget")
+	print("FUJI_GRAVEL count=",sizes.size()," >=2cm=",big," size_mm=",small*1000.,"..",large*1000.," contact=",total_ao," view_max_tris=",max_active," contact_max_tris=",max_shade," AO_width_ratio=",contact_min,"..",contact_max," burial=",burial_min,"..",burial_max)
 	var buds:=Ground._forms(Ground.HERE+'susuki.glb','susuki_%d_l%d',3)
 	check(buds.size()==3,'susuki species variations missing')
 	for group:Array in buds:

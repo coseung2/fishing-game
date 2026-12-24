@@ -1,0 +1,355 @@
+{
+  "method": "Direct serialized actual GLB arrays, 6/13m maple vertex shader scale reconstruction and actual bark triangle ray brackets, positive volume at serialized model, topology of both surfaces. Prior dense source full self-intersection audit archived independently; this is not a new exhaustive skin-intersection-at-every-height claim or a visual gate.",
+  "momiji": {
+    "sha256": "880add5ed5a77a89027aac5b7618fad8e017affc87afeb4306b2ce45f239e41d",
+    "tiers": {
+      "l0": {
+        "individuals": 16320,
+        "nested_within_family": true,
+        "unbracketed_sockets": 0,
+        "max_bracket_distance_model_m": 0.00503,
+        "min_signed_volume_serialized_model_m3": 4.100013886237617e-07,
+        "nonpositive_signed_volumes": 0,
+        "wood_and_foliage_topology": {
+          "degenerate": 0,
+          "unpaired_edges": 0,
+          "nonmanifold_edges": 0,
+          "edge_winding_errors": 0,
+          "opposing_normal_fraction": 0.0
+        },
+        "physical_leaf_diameter_world_6_13m": [
+          0.05104331733061304,
+          0.05911099589340007
+        ],
+        "pigments_dark_red_red_orange_green": [
+          3396,
+          5520,
+          5670,
+          1734
+        ],
+        "linear_median_g_r": 0.10204081632653061
+      },
+      "l1": {
+        "individuals": 16320,
+        "nested_within_family": true,
+        "unbracketed_sockets": 0,
+        "max_bracket_distance_model_m": 0.00506,
+        "min_signed_volume_serialized_model_m3": 3.425923214503683e-07,
+        "nonpositive_signed_volumes": 0,
+        "wood_and_foliage_topology": {
+          "degenerate": 0,
+          "unpaired_edges": 0,
+          "nonmanifold_edges": 0,
+          "edge_winding_errors": 0,
+          "opposing_normal_fraction": 0.0
+        },
+        "physical_leaf_diameter_world_6_13m": [
+          0.05104331733061304,
+          0.059157400476906964
+        ],
+        "pigments_dark_red_red_orange_green": [
+          3396,
+          5520,
+          5670,
+          1734
+        ],
+        "linear_median_g_r": 0.1016949152542373
+      },
+      "l2": {
+        "individuals": 14280,
+        "nested_within_family": true,
+        "unbracketed_sockets": 0,
+        "max_bracket_distance_model_m": 0.00501,
+        "min_signed_volume_serialized_model_m3": 9.90351560147573e-07,
+        "nonpositive_signed_volumes": 0,
+        "wood_and_foliage_topology": {
+          "degenerate": 0,
+          "unpaired_edges": 0,
+          "nonmanifold_edges": 0,
+          "edge_winding_errors": 0,
+          "opposing_normal_fraction": 0.0
+        },
+        "physical_leaf_diameter_world_6_13m": [
+          0.05015305116095273,
+          0.05795868187501683
+        ],
+        "pigments_dark_red_red_orange_green": [
+          2962,
+          4832,
+          4944,
+          1542
+        ],
+        "linear_median_g_r": 0.09836065573770493
+      },
+      "l3": {
+        "individuals": 11220,
+        "nested_within_family": true,
+        "unbracketed_sockets": 0,
+        "max_bracket_distance_model_m": 0.00501,
+        "min_signed_volume_serialized_model_m3": 9.90351560147573e-07,
+        "nonpositive_signed_volumes": 0,
+        "wood_and_foliage_topology": {
+          "degenerate": 0,
+          "unpaired_edges": 0,
+          "nonmanifold_edges": 0,
+          "edge_winding_errors": 0,
+          "opposing_normal_fraction": 0.0
+        },
+        "physical_leaf_diameter_world_6_13m": [
+          0.05015305116095273,
+          0.05795868187501683
+        ],
+        "pigments_dark_red_red_orange_green": [
+          2328,
+          3838,
+          3856,
+          1198
+        ],
+        "linear_median_g_r": 0.09836065573770493
+      },
+      "grove_l2": {
+        "individuals": 3060,
+        "nested_within_family": true,
+        "unbracketed_sockets": 0,
+        "max_bracket_distance_model_m": 0.00471,
+        "min_signed_volume_serialized_model_m3": 9.90351560147573e-07,
+        "nonpositive_signed_volumes": 0,
+        "wood_and_foliage_topology": {
+          "degenerate": 0,
+          "unpaired_edges": 0,
+          "nonmanifold_edges": 0,
+          "edge_winding_errors": 0,
+          "opposing_normal_fraction": 0.0
+        },
+        "physical_leaf_diameter_world_6_13m": [
+          0.05015305116095273,
+          0.05795833355833087
+        ],
+        "pigments_dark_red_red_orange_green": [
+          672,
+          1080,
+          1022,
+          286
+        ],
+        "linear_median_g_r": 0.09785932721712537
+      },
+      "grove_l3": {
+        "individuals": 570,
+        "nested_within_family": true,
+        "unbracketed_sockets": 0,
+        "max_bracket_distance_model_m": 0.00442,
+        "min_signed_volume_serialized_model_m3": 9.913621763230486e-07,
+        "nonpositive_signed_volumes": 0,
+        "wood_and_foliage_topology": {
+          "degenerate": 0,
+          "unpaired_edges": 0,
+          "nonmanifold_edges": 0,
+          "edge_winding_errors": 0,
+          "opposing_normal_fraction": 0.0
+        },
+        "physical_leaf_diameter_world_6_13m": [
+          0.05015305116095273,
+          0.05795833355833087
+        ],
+        "pigments_dark_red_red_orange_green": [
+          118,
+          204,
+          208,
+          40
+        ],
+        "linear_median_g_r": 0.09752066115702478
+      },
+      "grove_l4": {
+        "individuals": 126,
+        "nested_within_family": true,
+        "unbracketed_sockets": 0,
+        "max_bracket_distance_model_m": 0.00395,
+        "min_signed_volume_serialized_model_m3": 9.913621763230486e-07,
+        "nonpositive_signed_volumes": 0,
+        "wood_and_foliage_topology": {
+          "degenerate": 0,
+          "unpaired_edges": 0,
+          "nonmanifold_edges": 0,
+          "edge_winding_errors": 0,
+          "opposing_normal_fraction": 0.0
+        },
+        "physical_leaf_diameter_world_6_13m": [
+          0.050469461393383354,
+          0.05771134399600151
+        ],
+        "pigments_dark_red_red_orange_green": [
+          22,
+          36,
+          52,
+          16
+        ],
+        "linear_median_g_r": 0.18248686514886164
+      }
+    },
+    "color_balance_hold": "grove_l4 G/R median .18248686514886164 differs from hero L0 .10204081632653061 beyond unchanged \u00b1.025 tolerance; four nonzero pigments retained"
+  },
+  "kuromatsu": {
+    "sha256": "94f8a745aa82648a5a62c1e8e4baa8b2164021388b35252d795d9ecc93712265",
+    "tiers": {
+      "l0": {
+        "individuals": 10560,
+        "nested_within_family": true,
+        "unbracketed_sockets": 0,
+        "max_bracket_distance_model_m": 0.00569,
+        "min_signed_volume_serialized_model_m3": 8.483158402183616e-07,
+        "nonpositive_signed_volumes": 0,
+        "wood_and_foliage_topology": {
+          "degenerate": 0,
+          "unpaired_edges": 0,
+          "nonmanifold_edges": 0,
+          "edge_winding_errors": 0,
+          "opposing_normal_fraction": 0.0
+        }
+      },
+      "l1": {
+        "individuals": 6720,
+        "nested_within_family": true,
+        "unbracketed_sockets": 0,
+        "max_bracket_distance_model_m": 0.00578,
+        "min_signed_volume_serialized_model_m3": 1.0366178444238833e-06,
+        "nonpositive_signed_volumes": 0,
+        "wood_and_foliage_topology": {
+          "degenerate": 0,
+          "unpaired_edges": 0,
+          "nonmanifold_edges": 0,
+          "edge_winding_errors": 0,
+          "opposing_normal_fraction": 0.0
+        }
+      },
+      "l2": {
+        "individuals": 3000,
+        "nested_within_family": true,
+        "unbracketed_sockets": 0,
+        "max_bracket_distance_model_m": 0.00529,
+        "min_signed_volume_serialized_model_m3": 5.858922052429338e-07,
+        "nonpositive_signed_volumes": 0,
+        "wood_and_foliage_topology": {
+          "degenerate": 0,
+          "unpaired_edges": 0,
+          "nonmanifold_edges": 0,
+          "edge_winding_errors": 0,
+          "opposing_normal_fraction": 0.0
+        }
+      },
+      "l3": {
+        "individuals": 2200,
+        "nested_within_family": true,
+        "unbracketed_sockets": 0,
+        "max_bracket_distance_model_m": 0.00531,
+        "min_signed_volume_serialized_model_m3": 3.755848787332494e-07,
+        "nonpositive_signed_volumes": 0,
+        "wood_and_foliage_topology": {
+          "degenerate": 0,
+          "unpaired_edges": 0,
+          "nonmanifold_edges": 0,
+          "edge_winding_errors": 0,
+          "opposing_normal_fraction": 0.0
+        }
+      },
+      "grove_l2": {
+        "individuals": 1950,
+        "nested_within_family": true,
+        "unbracketed_sockets": 0,
+        "max_bracket_distance_model_m": 0.00521,
+        "min_signed_volume_serialized_model_m3": 5.858922052429338e-07,
+        "nonpositive_signed_volumes": 0,
+        "wood_and_foliage_topology": {
+          "degenerate": 0,
+          "unpaired_edges": 0,
+          "nonmanifold_edges": 0,
+          "edge_winding_errors": 0,
+          "opposing_normal_fraction": 0.0
+        }
+      },
+      "grove_l3": {
+        "individuals": 759,
+        "nested_within_family": true,
+        "unbracketed_sockets": 0,
+        "max_bracket_distance_model_m": 0.00493,
+        "min_signed_volume_serialized_model_m3": 5.858922052429338e-07,
+        "nonpositive_signed_volumes": 0,
+        "wood_and_foliage_topology": {
+          "degenerate": 0,
+          "unpaired_edges": 0,
+          "nonmanifold_edges": 0,
+          "edge_winding_errors": 0,
+          "opposing_normal_fraction": 0.0
+        }
+      },
+      "grove_l4": {
+        "individuals": 211,
+        "nested_within_family": true,
+        "unbracketed_sockets": 0,
+        "max_bracket_distance_model_m": 0.00493,
+        "min_signed_volume_serialized_model_m3": 5.858922052429338e-07,
+        "nonpositive_signed_volumes": 0,
+        "wood_and_foliage_topology": {
+          "degenerate": 0,
+          "unpaired_edges": 0,
+          "nonmanifold_edges": 0,
+          "edge_winding_errors": 0,
+          "opposing_normal_fraction": 0.0
+        }
+      }
+    }
+  },
+  "hero_8yaw_mask_at_new_distance": {
+    "momiji": [
+      [
+        0.02606402288690061,
+        0.9581961237776828
+      ],
+      [
+        0.11233057410694079,
+        0.845197892746184
+      ],
+      [
+        0.01628526857549963,
+        0.9778481012658228
+      ]
+    ],
+    "kuromatsu": [
+      [
+        0.053985799789001955,
+        0.8983270454632064
+      ],
+      [
+        0.03938282050986964,
+        0.7886428864288643
+      ],
+      [
+        0.05176876443709204,
+        0.9051651143099069
+      ]
+    ],
+    "distances_m": [
+      14,
+      35,
+      75
+    ],
+    "thresholds": {
+      "max_abs_area_delta": 0.08,
+      "min_iou": 0.8
+    },
+    "result": "HOLD at 35m for both species"
+  },
+  "isolated_godot_4_6_1_TreeTrial": {
+    "checks": 504,
+    "failures": 0,
+    "shader_errors": 0
+  },
+  "actual_full_world_StandBudget": {
+    "views": 11,
+    "failures": 0,
+    "peak_pre_discard_main": 2828378,
+    "gate": 3000000,
+    "roots": 1387,
+    "batches": 3838
+  },
+  "visual": "HOLD; RTX camera motion/FPS/p95/VRAM not verified"
+}

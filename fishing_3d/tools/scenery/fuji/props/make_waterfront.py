@@ -10,7 +10,7 @@ import numpy as np
 
 ROOT = pathlib.Path(__file__).resolve().parents[4]  # fishing_3d
 DEST = ROOT / 'assets/photoreal/fuji/props'
-MATS = ('cedar','vermilion','soot','granite','copper','iron','wick')
+MATS = ('cedar','vermilion','soot','granite','copper','iron','wick','lantern_moss')
 PI = math.pi
 X, Y, Z = np.eye(3)
 def v(a): return np.asarray(a, dtype=float)
@@ -181,6 +181,44 @@ def torii():
                 [(width*(1+.035*abs(a)),rise*(1+.08*abs(a))) for a in t],bevel=.021)
     return m
 
+def lantern_crevice_moss(m):
+    # Render-only mm-scale moss pads actually grown from a granite triangle;
+    # never an unattached sphere or ground-cover clump. Local fixed seed only.
+    rng=np.random.default_rng(671228)
+    eligible=[]
+    for face in m.faces['granite']:
+        a,b,c=np.array([q[0] for q in face]); ctr=(a+b+c)/3
+        normal=np.cross(b-a,c-a); area=np.linalg.norm(normal)/2
+        if area<.00015 or not (.015<ctr[1]<.34 or .99<ctr[1]<1.12): continue
+        n=unit(normal)
+        if n[1]<-.25: continue  # no conspicuous hanging lumps below the eave
+        eligible.append((a,b,c,n,area))
+    weights=np.array([q[4]*(.8+(.3 if q[3][2]<0 else 0)) for q in eligible]);weights/=weights.sum()
+    count=0; max_contact=0.; max_leaf=0.
+    for idx in rng.choice(len(eligible),size=min(15,len(eligible)),replace=False,p=weights):
+        a,b,c,n,_=eligible[idx]; u=unit(b-a); vdir=np.cross(n,u)
+        bary=rng.uniform(.23,.77,3); bary/=bary.sum(); foot=a*bary[0]+b*bary[1]+c*bary[2]
+        for k in range(5):
+            q=foot+(u*rng.uniform(-.015,.015)+vdir*rng.uniform(-.011,.011))
+            rad=float(rng.uniform(.0038,.0072)); ry=rad*rng.uniform(.55,.88)
+            # footprint is entirely on the selected triangle; every point
+            # of the shell is within 5mm of the true underlying plane.
+            ds=[np.dot(np.cross(e1-e0,q-e0),n)/np.linalg.norm(e1-e0) for e0,e1 in ((a,b),(b,c),(c,a))]
+            if min(ds)<rad+.001: continue
+            angle=np.arange(7)*2*PI/7+rng.uniform(0,2*PI)
+            height=float(rng.uniform(.0022,.0048)); rings=[]
+            for y,factor in ((-.0007,.56),(.0006,1.),(height,.24)):
+                ring=[q+n*y+factor*(u*rad*np.cos(t)+vdir*ry*np.sin(t)) for t in angle]
+                for p in ring:
+                    depth=abs(np.dot(p-a,n)); max_contact=max(max_contact,depth)
+                    proj=p-n*np.dot(p-a,n)
+                    assert min(np.dot(np.cross(e1-e0,proj-e0),n)/np.linalg.norm(e1-e0) for e0,e1 in ((a,b),(b,c),(c,a)))>=-1e-8
+                rings.append(ring)
+            m.rings('lantern_moss',rings,smooth=False)
+            count+=1;max_leaf=max(max_leaf,2*rad)
+    assert count>=20 and max_contact<.005
+    print(f'lantern: {count} true contact pads, max relief {1000*max_contact:.3f}mm, max diameter {1000*max_leaf:.3f}mm')
+
 def lantern():
     m=Model('lantern')
     m.turn('granite',0,0,[(-.035,.395),(.012,.425),(.105,.423),(.203,.392),(.235,.345),(.252,.281),(.285,.22)],8,PI/8,.014)
@@ -202,6 +240,7 @@ def lantern():
     m.turn('granite',0,0,[(1.614,.237),(1.637,.285),(1.649,.459,.459,.021),(1.682,.483,.483,.029),(1.714,.471,.471,.027),
                         (1.77,.338,.338,.023),(1.843,.219,.219,.018),(1.94,.125,.125,.008),(1.965,.106)],16,PI/4,.007)
     m.turn('granite',0,0,[(1.953,.10),(1.978,.109),(2.008,.084),(2.036,.068),(2.076,.095),(2.118,.09),(2.166,.049),(2.208,.012),(2.213,.007)],12,PI/12,.008)
+    lantern_crevice_moss(m)
     return m
 
 def shrine():
@@ -346,6 +385,20 @@ def pier():
         z=-6+(j+.5)*12./47
         for x in (-.862,.862):
             m.turn('iron',x,z,[(.065,.020),(.071,.022),(.074,.017)],8)
+    # The surveyed walking deck extends landward to local z=+7.2 m
+    # (13.2 m collision slab centered at z=.6). Five fitted planks continue
+    # the existing 12 m visual deck, with the final broad edge chamfered
+    # toward the bank. Flush screws and bearing timbers, no geometry above
+    # the original +.074 m bolt crest and never a new collider.
+    for i in range(5):
+        z=6.0+(i+.5)*.24
+        y=-.0007+.0012*math.sin(i*1.91)
+        m.rail('cedar',(-1.097,y,z),(1.097,y,z),.234,.137,.009 if i<4 else .015)
+        for x in (-.862,.862):
+            m.turn('iron',x,z,[(.065,.017),(.070,.020),(.073,.015)],8)
+    for x in (-.857,.857):
+        m.rail('soot',(x,-.161,5.95),(x,-.161,7.17),.153,.218,.022)
+    m.rail('cedar',(-1.066,-.285,6.95),(1.066,-.285,6.95),.177,.134,.020)
     return m
 
 def rowboat():
@@ -429,9 +482,9 @@ def main():
     with open(args.out/'fuji_slots.mtl','w',newline='\n') as out:
         # Even outside the game a DCC can resolve the original local scans. Coating and submerged roughness
         # use the Godot shader; map_Pr tells PBR-aware OBJ readers to read roughness from the green channel.
-        for mat,col in zip(MATS,['.57 .40 .28','.67 .23 .14','.23 .20 .16','.61 .60 .54','.36 .48 .42','.23 .23 .20','1 .76 .36']):
+        for mat,col in zip(MATS,['.57 .40 .28','.67 .23 .14','.23 .20 .16','.61 .60 .54','.36 .48 .42','.23 .23 .20','1 .76 .36','.27 .31 .19']):
             if mat != MATS[0]: out.write('\n')
-            scan='mossy_rock' if mat=='granite' else ('green_metal_rust' if mat in ('copper','iron') else 'rough_wood')
+            scan='mossy_rock' if mat in ('granite','lantern_moss') else ('green_metal_rust' if mat in ('copper','iron') else 'rough_wood')
             out.write(f'newmtl fuji_{mat}\nKd {col}\nNs 45\nmap_Kd ../../{scan}_diff.webp\n'
                       f'norm ../../{scan}_nor.webp\nmap_Pr -imfchan g ../../{scan}_arm.webp\n')
     for method in (torii,lantern,shrine,bridge,pier,rowboat):

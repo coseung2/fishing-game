@@ -64,11 +64,12 @@ def inspect(path,strict=True):
         a=g['accessors'][i];v=g['bufferViews'][a['bufferView']];w={'VEC3':3,'VEC4':4,'VEC2':2,'SCALAR':1}[a['type']]
         return np.frombuffer(data,dtype={5121:'u1',5123:'<u2',5125:'<u4',5126:'<f4'}[a['componentType']],offset=v.get('byteOffset',0)+a.get('byteOffset',0),count=a['count']*w).reshape(-1,w)
     out=[]
-    for lvl,mesh in enumerate(g['meshes']):
+    physical=[g['meshes'][n['mesh']] for n in g['nodes'] if n['name']!='grove_l5']
+    for lvl,mesh in enumerate(physical):
         w,l=mesh['primitives'];p=arr(w['attributes']['POSITION']).astype(float);f=arr(w['indices']).reshape(-1,3).astype(int)
         count,neg,wmin=wood_components(p,f);record={'wood_closed_shells':count,'wood_nonpositive':neg,'wood_min_volume_m3':float('%.9g'%wmin)}
         a=l['attributes'];p=arr(a['POSITION']).astype(float);f=arr(l['indices']).reshape(-1,3).astype(int)
-        uv=arr(a['TEXCOORD_1']);col=arr(a['COLOR_0']);delta=(np.column_stack([uv[:,0],col[:,3]/255.,uv[:,1]])-.5)*1.12
+        uv=arr(a['TEXCOORD_1']);col=arr(a['COLOR_0']);delta=(np.column_stack([uv[:,0],col[:,3]/255.,uv[:,1]])-.5)*(.16 if path.stem=='momiji' else .88)
         rr=np.frombuffer(zlib.decompress(base64.b64decode(l['extras']['units'])),dtype='<u4').reshape(-1,3);by_size={}
         i=0
         for tag,nv,nf in rr.tolist():

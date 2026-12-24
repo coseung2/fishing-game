@@ -15,7 +15,7 @@ void fragment(){
 	// Core, radiating shoots and russet spore cases intercept light differently.
 	float strand=smoothstep(.012,.076,local.y);
 	float tonal=.93+.075*sin(local.x*78.+local.z*107.+local.y*19.);
-	ALBEDO=COLOR.rgb*tonal*mix(.83,1.13,strand)*mix(1.,.82,rain_wet);
+	ALBEDO=COLOR.rgb*tonal*mix(.68,.90,strand)*mix(1.,.82,rain_wet);
 	BACKLIGHT=ALBEDO*.13*strand;
 	ROUGHNESS=mix(.92-.09*strand,.65,rain_wet);
 	SPECULAR=mix(.073,.15,rain_wet);

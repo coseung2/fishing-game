@@ -1,30 +1,55 @@
 {
-  "generator": "grow.py 2.0",
+  "generator": "grow.py 4.0",
   "species": {
     "momiji": {
       "seed": 43191,
-      "skeleton_branches": 881,
-      "terminal_shoots": 510,
+      "skeleton_branches": 1901,
+      "terminal_shoots": 1530,
       "bark_foliage_triangles": [
         [
-          18328,
-          57120
+          30568,
+          396144
         ],
         [
-          8734,
-          30600
+          27094,
+          295840
         ],
         [
-          2894,
-          8028
+          15344,
+          85680
         ],
         [
-          1082,
-          6666
+          15106,
+          67320
+        ],
+        [
+          7184,
+          18360
+        ],
+        [
+          6946,
+          12240
         ]
       ],
-      "bytes": 7631580,
-      "sha256": "4a8129c12a3c593ee40a742e703b4de80dc10787aebf1d115f4da9b24ce56c0d"
+      "bytes": 71939896,
+      "sha256": "880add5ed5a77a89027aac5b7618fad8e017affc87afeb4306b2ce45f239e41d",
+      "dense_source_sha256": "faaff153f654ba5ced44b58cef13d6050b035bd40e7f1c3d5f5188fd81871fb0",
+      "grove_near_mid_far_triangles": [
+        [
+          2576,
+          3420
+        ],
+        [
+          1240,
+          756
+        ],
+        [
+          334,
+          408
+        ]
+      ],
+      "grove_atlas_sha256": "90c33905989e68422a300a4d37964ff0055792dbd463aecb6fa1a3a1974cd2a3",
+      "grove_transition_atlas_sha256": "a502a1142c90ce477a8cf6a1c075006992a2f74af12b3e639085019942ac9476"
     },
     "kuromatsu": {
       "seed": 17437,
@@ -32,28 +57,47 @@
       "terminal_shoots": 480,
       "bark_foliage_triangles": [
         [
-          17114,
+          21632,
           63360
         ],
         [
-          8108,
+          16320,
           40320
         ],
         [
-          2600,
-          7800
+          6944,
+          12000
         ],
         [
-          1064,
-          5680
+          6120,
+          8800
         ]
       ],
-      "bytes": 7391960,
-      "sha256": "01f9f26751f5dfeaad22a6d667cb9ecb34e4d4964984ed29b8c830b49effee14"
+      "bytes": 12072020,
+      "sha256": "94f8a745aa82648a5a62c1e8e4baa8b2164021388b35252d795d9ecc93712265",
+      "dense_source_sha256": "f94bd838b631b61952a024809e8614fecede215db3651ed84e24d5c72fd1a08f",
+      "grove_near_mid_far_triangles": [
+        [
+          2964,
+          3036
+        ],
+        [
+          1154,
+          844
+        ],
+        [
+          168,
+          384
+        ]
+      ],
+      "grove_atlas_sha256": "8d10fee3461be4d2a6de792f6d1f2d62faa112a617a854d2f58e8b54e48bf5c2",
+      "grove_transition_atlas_sha256": "9ab0a6bc517c326f34350d0e268dc1fbc2e4b4e2ae1b6d911cf6af74021f9e55"
     }
   },
   "tissue_sha256": {
     "tissue_diff.webp": "a1bd0ab78be05d8de6f12eed0ce1051bfb9ad0506f4fe8a1e48a6e27bef00c8f",
     "tissue_nra.webp": "3eace3ff1954fce8cc1910348f052e2d25b0b0921b61a4a911aaafac585e15e1"
-  }
+  },
+  "grove_generator": "grove.py 1.0",
+  "hero_refine_generator": "hero_refine.py 1.0"
 }

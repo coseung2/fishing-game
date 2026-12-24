@@ -41,12 +41,39 @@ func visible(c: Vector3,e: Vector3,eye: Vector3,pp: Array) -> bool:
 		if p.dot(c-eye)+p.abs().dot(e)<0:return false
 	return true
 
+## Diagnostic-only potential terrain occlusion; never feed this sampling
+## estimate back into visibility or the 3M gate. At a fixed fraction along
+## all rays to the AABB, sample the entire projected horizontal rectangle
+## against the actual drawn terrain, with 0.5m height margin. The proof for
+## runtime cull would require the exact minimum of every terrain triangle
+## over that rectangle, not merely these 2m sample points.
+func terrain_potential(w: Node3D,c: Vector3,e: Vector3,eye: Vector3) -> bool:
+	if not w.has_method('drawn_height'):return false
+	var travel:=Vector2(c.x-eye.x,c.z-eye.z).length()
+	if travel<15.0:return false
+	for frac: float in [.22,.34,.46,.58,.70,.82]:
+		var top: float=eye.y+(c.y+e.y-eye.y)*frac
+		if top<.20:continue # never assume water-plane clipping is terrain occlusion
+		var lo:=Vector2(eye.x,eye.z).lerp(Vector2(c.x-e.x,c.z-e.z),frac)
+		var hi:=Vector2(eye.x,eye.z).lerp(Vector2(c.x+e.x,c.z+e.z),frac)
+		var nx:=maxi(1,ceili((hi.x-lo.x)/2.0));var nz:=maxi(1,ceili((hi.y-lo.y)/2.0))
+		var clears:=true
+		for x in range(nx+1):
+			for z in range(nz+1):
+				var q:=Vector2(lerpf(lo.x,hi.x,float(x)/nx),lerpf(lo.y,hi.y,float(z)/nz))
+				if float(w.call('drawn_height',q.x,q.y))<top+.50:
+					clears=false;break
+			if not clears:break
+		if clears:return true
+	return false
+
 func _initialize() -> void:call_deferred('_run')
 
 func _run() -> void:
-	var fixture:='';var outfile:=''
+	var fixture:='';var outfile:='';var occlusion_diagnostic:=false
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with('--poses='):fixture=arg.trim_prefix('--poses=')
+		if arg=='--terrain-diagnostic':occlusion_diagnostic=true
 		if arg.begins_with('--json='):outfile=arg.trim_prefix('--json=')
 	var w: Node3D
 	if fixture.is_empty():
@@ -78,7 +105,7 @@ func _run() -> void:
 		if is_shade:shadow_count+=nn
 		var tri:=triangle_count(n.multimesh.mesh)*nn
 		var box:AABB=Transform3D(Basis(),n.position)*n.custom_aabb
-		batches.append([box.get_center(),box.size*.5,tri,n.visibility_range_begin,n.visibility_range_end,layers_,is_shade,mirror_only,hero,n.multimesh.mesh.get_surface_count()])
+		batches.append([box.get_center(),box.size*.5,tri,n.visibility_range_begin,n.visibility_range_end,layers_,is_shade,mirror_only,hero,n.multimesh.mesh.get_surface_count(),nm,nn])
 	expect(count=={'hero_kuromatsu':1,'hero_momiji':5,'grove_kuromatsu':861,'grove_momiji':520},'Actual 1387 trees / 6 specimens')
 	expect(shadow_count==1387,'One compact shadow instance per tree')
 	var views=JSON.parse_string(FileAccess.get_file_as_string(VIEWS))
@@ -86,7 +113,7 @@ func _run() -> void:
 	var results:={};var peak:=0
 	for name_:String in views:
 		var row:Array=views[name_];var start:=point(row[0])
-		var report:={'main_candidates':0,'main_hero':0,'main_grove':0,'main_proxy':0,'main_surface_draw_candidates':0,'mirror_candidates':0,'shadow_single_72m_bound':0}
+		var report:={'main_candidates':0,'main_hero':0,'main_grove':0,'main_proxy':0,'main_surface_draw_candidates':0,'mirror_candidates':0,'shadow_single_72m_bound':0,'main_grove_distance_bands':{},'main_by_role':{},'terrain_potential_main_triangles':0,'terrain_potential_mirror_triangles':0,'terrain_potential_main_instances':0,'terrain_potential_mirror_instances':0}
 		for mir:bool in [false,true]:
 			var eye:=start
 			if mir:eye.y=-eye.y
@@ -100,12 +127,28 @@ func _run() -> void:
 				if mir && (int(b[5]) & 1) == 0:continue
 				if dist<b[3] or (b[4]>0.0 && dist>b[4]):continue
 				if not visible(c,e,eye,pp):continue
+				if occlusion_diagnostic and not b[8] and terrain_potential(w,c,e,eye):
+					if mir:
+						report.terrain_potential_mirror_triangles+=tri
+						report.terrain_potential_mirror_instances+=int(b[11])
+					else:
+						report.terrain_potential_main_triangles+=tri
+						report.terrain_potential_main_instances+=int(b[11])
 				if mir:report.mirror_candidates+=tri
 				else:
 					report.main_candidates+=tri
 					if b[7]:report.main_proxy+=tri
 					if b[8]:report.main_hero+=tri
-					else:report.main_grove+=tri
+					else:
+						report.main_grove+=tri
+						var distance_bin := '0-35m' if dist<35.0 else '35-65m' if dist<65.0 else '65-105m' if dist<105.0 else '105-165m' if dist<165.0 else '165m+'
+						var dist_record: Dictionary=report.main_grove_distance_bands.get(distance_bin,{'triangles':0,'instances':0,'batches':0})
+						dist_record.triangles+=tri
+						dist_record.instances+=int(b[11])
+						dist_record.batches+=1
+						report.main_grove_distance_bands[distance_bin]=dist_record
+					var role := ('hero_' if b[8] else 'grove_')+('momiji_' if str(b[10]).contains('momiji') else 'kuromatsu_')+('proxy' if b[7] else str(b[10]).get_slice('_l',1))
+					report.main_by_role[role]=int(report.main_by_role.get(role,0))+tri
 					report.main_surface_draw_candidates+=int(b[9])
 		# Preserve the original test for all views: the single proposed art exception remains red until RTX review.
 		var limit:=3000000

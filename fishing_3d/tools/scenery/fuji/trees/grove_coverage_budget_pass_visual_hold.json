@@ -1,0 +1,886 @@
+{
+  "momiji": {
+    "sha256": "6d8058970faa27275fecf259285e6370a09b94eb6c9ac7415a567cc2100a2e2c",
+    "tiers": {
+      "grove_l2": {
+        "triangles": 25544,
+        "topology": [
+          {
+            "triangles": 7184,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 18360,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ]
+      },
+      "grove_l3": {
+        "triangles": 5996,
+        "topology": [
+          {
+            "triangles": 2576,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 3420,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ]
+      },
+      "grove_l4": {
+        "triangles": 1996,
+        "topology": [
+          {
+            "triangles": 1240,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 756,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ]
+      },
+      "grove_l5": {
+        "triangles": 742,
+        "topology": [
+          {
+            "triangles": 334,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 408,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ]
+      }
+    },
+    "transitions": {
+      "7m_grove_l2_grove_l3": {
+        "distance_m": 11,
+        "projection_px": 763,
+        "yaw_each45deg": [
+          [
+            -0.2601,
+            0.69549
+          ],
+          [
+            -0.27045,
+            0.70752
+          ],
+          [
+            -0.25774,
+            0.7021
+          ],
+          [
+            -0.26953,
+            0.70216
+          ],
+          [
+            -0.26407,
+            0.69218
+          ],
+          [
+            -0.26826,
+            0.70202
+          ],
+          [
+            -0.25339,
+            0.70606
+          ],
+          [
+            -0.27351,
+            0.70226
+          ]
+        ],
+        "pass": false
+      },
+      "7m_grove_l3_grove_l4": {
+        "distance_m": 35,
+        "projection_px": 240,
+        "yaw_each45deg": [
+          [
+            -0.24156,
+            0.74019
+          ],
+          [
+            -0.25551,
+            0.73025
+          ],
+          [
+            -0.26948,
+            0.72469
+          ],
+          [
+            -0.24615,
+            0.74398
+          ],
+          [
+            -0.24342,
+            0.73669
+          ],
+          [
+            -0.25464,
+            0.73088
+          ],
+          [
+            -0.26859,
+            0.72216
+          ],
+          [
+            -0.255,
+            0.72931
+          ]
+        ],
+        "pass": false
+      },
+      "7m_grove_l4_grove_l5": {
+        "distance_m": 70,
+        "projection_px": 120,
+        "yaw_each45deg": [
+          [
+            1.15149,
+            0.31203
+          ],
+          [
+            1.62202,
+            0.27294
+          ],
+          [
+            1.28116,
+            0.29818
+          ],
+          [
+            1.6047,
+            0.26174
+          ],
+          [
+            1.17848,
+            0.31223
+          ],
+          [
+            1.58572,
+            0.27474
+          ],
+          [
+            1.25473,
+            0.30652
+          ],
+          [
+            1.56692,
+            0.27642
+          ]
+        ],
+        "pass": false
+      },
+      "10m_grove_l2_grove_l3": {
+        "distance_m": 11,
+        "projection_px": 1090,
+        "yaw_each45deg": [
+          [
+            -0.23057,
+            0.72798
+          ],
+          [
+            -0.24357,
+            0.7392
+          ],
+          [
+            -0.22488,
+            0.73876
+          ],
+          [
+            -0.2387,
+            0.73706
+          ],
+          [
+            -0.23476,
+            0.72499
+          ],
+          [
+            -0.24308,
+            0.72988
+          ],
+          [
+            -0.22215,
+            0.74
+          ],
+          [
+            -0.24515,
+            0.73452
+          ]
+        ],
+        "pass": false
+      },
+      "10m_grove_l3_grove_l4": {
+        "distance_m": 35,
+        "projection_px": 343,
+        "yaw_each45deg": [
+          [
+            -0.22152,
+            0.76786
+          ],
+          [
+            -0.22919,
+            0.75815
+          ],
+          [
+            -0.24602,
+            0.74618
+          ],
+          [
+            -0.22168,
+            0.77159
+          ],
+          [
+            -0.21842,
+            0.76945
+          ],
+          [
+            -0.23087,
+            0.75483
+          ],
+          [
+            -0.24272,
+            0.75114
+          ],
+          [
+            -0.22847,
+            0.76074
+          ]
+        ],
+        "pass": false
+      },
+      "10m_grove_l4_grove_l5": {
+        "distance_m": 70,
+        "projection_px": 171,
+        "yaw_each45deg": [
+          [
+            1.37581,
+            0.29079
+          ],
+          [
+            1.86181,
+            0.25061
+          ],
+          [
+            1.44228,
+            0.28025
+          ],
+          [
+            1.84195,
+            0.24287
+          ],
+          [
+            1.38334,
+            0.28541
+          ],
+          [
+            1.81916,
+            0.25423
+          ],
+          [
+            1.44502,
+            0.27733
+          ],
+          [
+            1.76038,
+            0.26218
+          ]
+        ],
+        "pass": false
+      },
+      "13m_grove_l2_grove_l3": {
+        "distance_m": 11,
+        "projection_px": 1417,
+        "yaw_each45deg": [
+          [
+            -0.21469,
+            0.74391
+          ],
+          [
+            -0.22812,
+            0.75831
+          ],
+          [
+            -0.20769,
+            0.75739
+          ],
+          [
+            -0.22483,
+            0.75464
+          ],
+          [
+            -0.2173,
+            0.74153
+          ],
+          [
+            -0.22763,
+            0.7481
+          ],
+          [
+            -0.20603,
+            0.75772
+          ],
+          [
+            -0.23003,
+            0.75253
+          ]
+        ],
+        "pass": false
+      },
+      "13m_grove_l3_grove_l4": {
+        "distance_m": 35,
+        "projection_px": 445,
+        "yaw_each45deg": [
+          [
+            -0.20488,
+            0.78359
+          ],
+          [
+            -0.21592,
+            0.77262
+          ],
+          [
+            -0.22797,
+            0.76512
+          ],
+          [
+            -0.21161,
+            0.77722
+          ],
+          [
+            -0.20499,
+            0.78266
+          ],
+          [
+            -0.21428,
+            0.77248
+          ],
+          [
+            -0.22636,
+            0.76382
+          ],
+          [
+            -0.21677,
+            0.77158
+          ]
+        ],
+        "pass": false
+      },
+      "13m_grove_l4_grove_l5": {
+        "distance_m": 70,
+        "projection_px": 223,
+        "yaw_each45deg": [
+          [
+            1.44168,
+            0.2754
+          ],
+          [
+            2.00363,
+            0.23872
+          ],
+          [
+            1.55117,
+            0.26752
+          ],
+          [
+            1.94178,
+            0.239
+          ],
+          [
+            1.4773,
+            0.27756
+          ],
+          [
+            1.95551,
+            0.24079
+          ],
+          [
+            1.54512,
+            0.26617
+          ],
+          [
+            1.92391,
+            0.24586
+          ]
+        ],
+        "pass": false
+      }
+    }
+  },
+  "kuromatsu": {
+    "sha256": "0b564f40568eeedc4481ef28cc31dd389136d2f50596d7bf8ec8e5ca143a18fc",
+    "tiers": {
+      "grove_l2": {
+        "triangles": 14744,
+        "topology": [
+          {
+            "triangles": 6944,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 7800,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ]
+      },
+      "grove_l3": {
+        "triangles": 6000,
+        "topology": [
+          {
+            "triangles": 2964,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 3036,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ]
+      },
+      "grove_l4": {
+        "triangles": 1998,
+        "topology": [
+          {
+            "triangles": 1154,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 844,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ]
+      },
+      "grove_l5": {
+        "triangles": 552,
+        "topology": [
+          {
+            "triangles": 168,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 384,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ]
+      }
+    },
+    "transitions": {
+      "7m_grove_l2_grove_l3": {
+        "distance_m": 11,
+        "projection_px": 649,
+        "yaw_each45deg": [
+          [
+            -0.32139,
+            0.66349
+          ],
+          [
+            -0.31619,
+            0.67112
+          ],
+          [
+            -0.29897,
+            0.68674
+          ],
+          [
+            -0.2926,
+            0.68813
+          ],
+          [
+            -0.31802,
+            0.66846
+          ],
+          [
+            -0.30466,
+            0.6771
+          ],
+          [
+            -0.30281,
+            0.68368
+          ],
+          [
+            -0.2861,
+            0.69513
+          ]
+        ],
+        "pass": false
+      },
+      "7m_grove_l3_grove_l4": {
+        "distance_m": 35,
+        "projection_px": 204,
+        "yaw_each45deg": [
+          [
+            -0.3205,
+            0.65384
+          ],
+          [
+            -0.30801,
+            0.66478
+          ],
+          [
+            -0.31058,
+            0.66577
+          ],
+          [
+            -0.31738,
+            0.65177
+          ],
+          [
+            -0.32896,
+            0.6401
+          ],
+          [
+            -0.30078,
+            0.67465
+          ],
+          [
+            -0.31569,
+            0.66246
+          ],
+          [
+            -0.31058,
+            0.66047
+          ]
+        ],
+        "pass": false
+      },
+      "7m_grove_l4_grove_l5": {
+        "distance_m": 70,
+        "projection_px": 102,
+        "yaw_each45deg": [
+          [
+            0.87986,
+            0.38769
+          ],
+          [
+            1.15449,
+            0.31716
+          ],
+          [
+            0.76476,
+            0.38686
+          ],
+          [
+            1.11871,
+            0.33887
+          ],
+          [
+            0.8713,
+            0.38234
+          ],
+          [
+            1.08742,
+            0.32854
+          ],
+          [
+            0.83455,
+            0.39746
+          ],
+          [
+            1.12707,
+            0.357
+          ]
+        ],
+        "pass": false
+      },
+      "10m_grove_l2_grove_l3": {
+        "distance_m": 11,
+        "projection_px": 927,
+        "yaw_each45deg": [
+          [
+            -0.27888,
+            0.70631
+          ],
+          [
+            -0.26751,
+            0.71817
+          ],
+          [
+            -0.25231,
+            0.73564
+          ],
+          [
+            -0.24763,
+            0.73255
+          ],
+          [
+            -0.2765,
+            0.70772
+          ],
+          [
+            -0.25534,
+            0.72797
+          ],
+          [
+            -0.25288,
+            0.73465
+          ],
+          [
+            -0.24081,
+            0.73834
+          ]
+        ],
+        "pass": false
+      },
+      "10m_grove_l3_grove_l4": {
+        "distance_m": 35,
+        "projection_px": 291,
+        "yaw_each45deg": [
+          [
+            -0.25865,
+            0.71688
+          ],
+          [
+            -0.24724,
+            0.73266
+          ],
+          [
+            -0.25499,
+            0.72955
+          ],
+          [
+            -0.25852,
+            0.7204
+          ],
+          [
+            -0.26867,
+            0.70882
+          ],
+          [
+            -0.24401,
+            0.73393
+          ],
+          [
+            -0.25309,
+            0.72944
+          ],
+          [
+            -0.25439,
+            0.72754
+          ]
+        ],
+        "pass": false
+      },
+      "10m_grove_l4_grove_l5": {
+        "distance_m": 70,
+        "projection_px": 146,
+        "yaw_each45deg": [
+          [
+            1.17708,
+            0.35191
+          ],
+          [
+            1.4668,
+            0.28565
+          ],
+          [
+            1.06092,
+            0.33905
+          ],
+          [
+            1.42744,
+            0.3002
+          ],
+          [
+            1.18508,
+            0.33889
+          ],
+          [
+            1.41016,
+            0.2907
+          ],
+          [
+            1.11635,
+            0.35745
+          ],
+          [
+            1.4716,
+            0.31431
+          ]
+        ],
+        "pass": false
+      },
+      "13m_grove_l2_grove_l3": {
+        "distance_m": 11,
+        "projection_px": 1205,
+        "yaw_each45deg": [
+          [
+            -0.2499,
+            0.73622
+          ],
+          [
+            -0.23788,
+            0.74852
+          ],
+          [
+            -0.21724,
+            0.77194
+          ],
+          [
+            -0.21344,
+            0.76637
+          ],
+          [
+            -0.24895,
+            0.73771
+          ],
+          [
+            -0.22451,
+            0.75835
+          ],
+          [
+            -0.21639,
+            0.77195
+          ],
+          [
+            -0.20594,
+            0.77156
+          ]
+        ],
+        "pass": false
+      },
+      "13m_grove_l3_grove_l4": {
+        "distance_m": 35,
+        "projection_px": 379,
+        "yaw_each45deg": [
+          [
+            -0.22361,
+            0.76056
+          ],
+          [
+            -0.21486,
+            0.76944
+          ],
+          [
+            -0.21806,
+            0.76713
+          ],
+          [
+            -0.22536,
+            0.76187
+          ],
+          [
+            -0.2359,
+            0.74675
+          ],
+          [
+            -0.20966,
+            0.77368
+          ],
+          [
+            -0.21831,
+            0.76906
+          ],
+          [
+            -0.22201,
+            0.75956
+          ]
+        ],
+        "pass": false
+      },
+      "13m_grove_l4_grove_l5": {
+        "distance_m": 70,
+        "projection_px": 189,
+        "yaw_each45deg": [
+          [
+            1.33702,
+            0.32708
+          ],
+          [
+            1.64131,
+            0.27184
+          ],
+          [
+            1.20839,
+            0.32521
+          ],
+          [
+            1.6,
+            0.28043
+          ],
+          [
+            1.35923,
+            0.31739
+          ],
+          [
+            1.56534,
+            0.27556
+          ],
+          [
+            1.25866,
+            0.33584
+          ],
+          [
+            1.65165,
+            0.29272
+          ]
+        ],
+        "pass": false
+      }
+    }
+  }
+}

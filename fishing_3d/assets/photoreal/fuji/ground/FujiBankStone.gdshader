@@ -25,6 +25,12 @@ void fragment(){
 	vec2 uv=tile*.5+vec2(.0625)+fract(local)*.375;
 	vec2 dx=dFdx(local)*.375;vec2 dy=dFdy(local)*.375;
 	vec3 stone=textureGrad(grain,uv,dx,dy).rgb;
+	// Equalize only the four photographed atlas tile medians, measured
+	// sRGB luma .479/.530/.493/.578; keep broad mineral variation.
+	stone*=mix(mix(1.06,.89,tile.x),mix(1.02,.78,tile.x),tile.y);
+	float l=dot(stone,vec3(.2126,.7152,.0722));
+	float compressed=l>.24?.24+.14*(1.-exp(-(l-.24)/.14)):l;
+	stone*=compressed/max(l,.0001);
 	vec3 micro_n=textureGrad(micro,uv,dx,dy).rgb;
 	vec3 arm=textureGrad(pores,uv,dx,dy).rgb;
 	// Broad mineral staining is independent of the small repeating pore field.
@@ -32,7 +38,7 @@ void fragment(){
 	float level=.114+.035*sin(wp.x*1.27+wp.z*.52)+.029*sin(wp.x*3.17+wp.z*1.27);
 	float wet=1.-smoothstep(level-.055,level+.10,wp.y);
 	float r=max(wet,rain_wet*.77);
-	ALBEDO=stone*mix(vec3(.78,.80,.81),vec3(1.04,.98,.89),oxid)*mix(.74,1.03,variant)*mix(.61,1.,core)*mix(vec3(1.),vec3(.53,.57,.60),r);
+	ALBEDO=stone*mix(vec3(.78,.80,.81),vec3(1.04,.98,.89),oxid)*mix(.78,.98,variant)*mix(.61,1.,core)*mix(vec3(1.),vec3(.53,.57,.60),r);
 	NORMAL_MAP=micro_n;NORMAL_MAP_DEPTH=mix(.43,.33,r);
 	AO=mix(.53,1.,arm.r)*mix(.74,1.,core);
 	ROUGHNESS=mix(clamp(.42+.54*arm.g,.65,.97),.39+.12*arm.g,r);
