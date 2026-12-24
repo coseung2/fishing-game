@@ -26,6 +26,7 @@ float vn(vec3 p){
 }
 float fbm(vec3 p){return .55*vn(p)+.29*vn(2.03*p+7.1)+.16*vn(4.13*p+13.7);}
 vec3 tri(sampler2D tex,vec3 p,vec3 w){return texture(tex,p.zy).rgb*w.x+texture(tex,p.xz).rgb*w.y+texture(tex,p.xy).rgb*w.z;}
+#include "res://maps/photoreal/harbour/HarbourContactTide.gdshaderinc"
 void fragment(){
 	if(CAMERA_POSITION_WORLD.y<0.&&wp.y<0.)discard;
 	vec3 n=normalize(wn);
@@ -53,12 +54,10 @@ void fragment(){
 		NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(nn,0.)).xyz,.70*detail_mix));
 	}
 	if(detail_mix<=.01)AO=mix(.75,1.,COLOR.r);
-	float rag=(fbm(vec3(wp.x*.8,4.,wp.z*.8))-.5)*.30;
-	rag+=mix(-.14,.18,armour_style.y)*style_on;
-	float wet=1.-smoothstep(.18,.58,wp.y-rag);
-	float inter=1.-smoothstep(.08,.35,wp.y-rag);
+	float wet_top=harbour_wet_width(wp);
+	float wet=harbour_wet(wp);
 	float under=1.-smoothstep(-.55,-.08,wp.y);
-	float salt=smoothstep(.33,.57,wp.y-rag)*(1.-smoothstep(.60,.95,wp.y-rag));
+	float salt=smoothstep(0.,.25,wp.y-wet_top)*(1.-smoothstep(.25,1.0,wp.y-wet_top));
 	float tone=h(floor(unit_origin*4.));
 	dry*=mix(.84,1.12,tone)*mix(vec3(.93,.95,.98),vec3(1.06,.99,.91),tone);
 	dry*=mix(1.,mix(.90,1.10,armour_style.x),style_on);
@@ -72,19 +71,18 @@ void fragment(){
 	// This harbour's sun is strong: pale concrete would burn out to white.
 	dry*=.60;
 	dry*=mix(.55,1.,COLOR.r);
-	vec3 damp=dry*vec3(.50,.49,.47);
+	vec3 damp=dry*vec3(.43,.45,.41);
 	vec3 col=mix(dry,damp,wet);
-	// Between the tides mussels and weed grow over it, thick below and ending
-	// raggedly above; under the water it is all weed. Bare pale concrete down
-	// there would shine through the water like a lamp.
-	float line=wp.y-rag*1.6-.26*(fbm(p*vec3(1.7,.8,1.7)+31.)-.5);
-	float crust=(1.-smoothstep(.22,.62,line))*smoothstep(.34,.62,.5*fbm(p*vec3(6.,4.,6.))+.5*fbm(p*23.)+.45*(1.-smoothstep(-.1,.45,line)));
-	vec3 shells=mix(vec3(.004,.0045,.006),vec3(.020,.018,.013),smoothstep(.3,.7,fbm(p*31.)));
+	// Identical world wet boundary; material tint remains tied to scan.
+	float algae=harbour_algae_band(wp)*smoothstep(.23,.57,fbm(wp*vec3(2.0,1.35,2.0)+41.));
+	float barnacle=harbour_shell_band(wp)*harbour_shell_dots(wp,n)*smoothstep(.32,.64,fbm(wp*vec3(3.3,2.4,3.3)+13.))*.75;
+	vec3 algae_tint=mix(vec3(.34,.60,.27),vec3(.48,.38,.19),smoothstep(.30,.70,grain));
+	col=mix(col,col*algae_tint,algae*.88);
+	col=mix(col,col*.72+vec3(.11,.086,.056)*(.72+.56*grain),barnacle*.85);
 	vec3 weed=mix(vec3(.008,.010,.003),vec3(.016,.010,.004),smoothstep(.35,.65,fbm(p*2.2)))*(.6+.8*fbm(p*19.));
-	col=mix(col,mix(shells,weed,.25+.5*fbm(p*7.1+9.)),crust*.93);
 	col=mix(col,weed*mix(1.,.45,1.-smoothstep(-1.4,-.2,wp.y)),under*.95);
 	ALBEDO=col;
 	ROUGHNESS=mix(clamp(rough,.65,.96),.48,wet);
-	ROUGHNESS=mix(mix(ROUGHNESS,.55,crust),.90,under);
+	ROUGHNESS=mix(mix(ROUGHNESS,.55,algae),.90,under);
 	SPECULAR=mix(.28,.20,wet)*(1.-.7*under);METALLIC=0.;
 }

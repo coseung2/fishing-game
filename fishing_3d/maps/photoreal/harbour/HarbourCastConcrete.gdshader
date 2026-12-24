@@ -79,6 +79,7 @@ vec3 tri(sampler2D s,vec3 p,vec3 n){
 	vec3 w=pow(abs(n),vec3(4.));w/=w.x+w.y+w.z;
 	return texture(s,p.zy).rgb*w.x+texture(s,p.xz).rgb*w.y+texture(s,p.xy).rgb*w.z;
 }
+#include "res://maps/photoreal/harbour/HarbourContactTide.gdshaderinc"
 void fragment(){
 	if(CAMERA_POSITION_WORLD.y<mirror_level&&wp.y<mirror_level)discard;
 	float inner_face=clamp(inner_wall_fill,0.0,1.0)*smoothstep(.30,.90,-normalize(wn).x);
@@ -174,10 +175,8 @@ void fragment(){
 		col=mix(col,col*vec3(1.05,.70,.45),stain*.68*rusty);
 		// The grain of the sand in it.
 		col*=.90+.20*h(floor(wp*260.));
-		// Weed and slime from under the swell to a ragged line above it.
-		float slime=1.-smoothstep(-.05,.34,wp.y-.34*fbm(vec3(wp.x*1.6,2.,wp.z*1.6))-.12*fbm(wp*6.));
-		slime*=1.0-inner_face*smoothstep(.24,.48,wp.y);
-		col=mix(col,vec3(.030,.042,.018)*(.6+.9*fbm(wp*5.)),stain*slime*.92*step(-40.,wet_line));
+		// Water-contact algae is handled once by the shared Solbaram tide
+		// mask below, not by an independently shifted second band.
 	}
 	// Fresh basalt is all but black and its dust is grey: more contrast, less brown.
 	col*=mix(1.,.68+.30*COLOR.r,drums);
@@ -196,15 +195,11 @@ void fragment(){
 	float rust_patch=fbm(wp*vec3(.13,.08,.13)+21.)*.70+broad*.30;
 	float rust_mask=smoothstep(.46,.62,rust_patch);
 	col=mix(col,mix(col*vec3(1.46,1.14,.90),col*vec3(1.32,1.09,.92)+vec3(.006,.002,0.),drums),rust*rust_mask*.92*smoothstep(.65,1.7,above));
-	// Wet strip: dark and slightly glossy, its top wandering 0.4-0.9 m above
-	// the tide line; below it green-brown algae and barnacles round the water.
-	float wet_top=mix(wet_line+.14+ragg,.29+ragg*.55,inner_face);
-	float wet=1.-smoothstep(wet_top-.18,wet_top,wp.y);
-	float tide=1.-smoothstep(.10,.32,wp.y+ragg*.5);
-	float low=smoothstep(-.35,-.05,wp.y+ragg*.3);
-	float alg_band=tide*low;
-	float algae=alg_band*smoothstep(.28,.58,fbm(wp*vec3(1.9,1.1,1.9)+41.));
-	float barnacle=(1.-smoothstep(.12,.25,p19))*alg_band*smoothstep(.36,.56,fbm(wp*2.2+13.))*barnacles;
+	// All wall, armour and quay contact share one bounded world tide mask.
+	float wet_top=harbour_wet_width(wp);
+	float wet=harbour_wet(wp);
+	float algae=harbour_algae_band(wp)*smoothstep(.23,.57,fbm(wp*vec3(2.0,1.35,2.0)+41.));
+	float barnacle=harbour_shell_band(wp)*harbour_shell_dots(wp,normalize(wn))*smoothstep(.32,.64,fbm(wp*vec3(3.3,2.4,3.3)+13.))*barnacles;
 	// Salt-bleached band just above the wet strip, then lichen on upward faces.
 	float salt=smoothstep(.0,.25,wp.y-wet_top)*(1.-smoothstep(.25,1.0,wp.y-wet_top));
 	float up=clamp(wn.y,0.,1.);
@@ -212,13 +207,13 @@ void fragment(){
 	vec3 lichen_col=mix(vec3(.78,.74,.62),vec3(.78,.46,.18),step(.62,fbm(wp*2.3)));
 	col=mix(col,col*1.2+vec3(.02),salt*.25);
 	col=mix(col,lichen_col,li*.7);
-	col=mix(col,col*mix(.52,.44,drums),wet*(1.-.45*algae));
-	vec3 algae_col=mix(vec3(.004,.006,.002),vec3(.009,.007,.002),smoothstep(.35,.65,grain));
-	col=mix(col,algae_col*(.65+1.1*grain),algae*.84);
-	col=mix(col,vec3(.28,.26,.21)*(.75+.5*grain),barnacle*.40);
+	col=mix(col,col*vec3(.43,.45,.41),wet);
+	vec3 algae_tint=mix(vec3(.34,.60,.27),vec3(.48,.38,.19),smoothstep(.30,.70,grain));
+	col=mix(col,col*algae_tint,algae*.88);
+	col=mix(col,col*.72+vec3(.11,.086,.056)*(.72+.56*grain),barnacle*.85);
 	// Under water the rock keeps its own grain under a green-brown weed tint,
 	// so submerged heads do not collapse into one flat teal polygon.
-	float under=(1.-smoothstep(-.55,-.08,wp.y+ragg*.25))*wet;
+	float under=(1.-smoothstep(-.55,-.08,wp.y))*wet;
 	vec3 weed_tint=mix(vec3(.18,.27,.13),vec3(.30,.24,.12),smoothstep(.30,.70,grain));
 	col=mix(col,col*weed_tint*(.70+.90*scan_lum+.30*grain),under*.88);
 	float wet_gloss=wet*(1.-.75*algae)*(1.-.6*under);
