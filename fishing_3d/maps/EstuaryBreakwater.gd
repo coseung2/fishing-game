@@ -248,8 +248,8 @@ func _breakwater_scan()->void:
 	wall.name="SolbaramCastSeawall"
 	if scanned:preload("res://maps/photoreal/harbour/HarbourConcreteWear.gd").encrust(self,[[wall.mesh,[wall.transform]]])
 	tool=Mesher.surface()
-	Harbour.cast(tool,Vector3(.42,DECK-.30,0),4.62,.312,HEAD_Z-2.0,far,3.75,12,.018)
-	Timber.put(self,tool,deck)
+	Harbour.cast(tool,Vector3(.42,DECK-.30,0),4.62,.312,HEAD_Z-2.0,far,3.75,12,.018,true,{},DECK)
+	Timber.put(self,tool,deck).name='SolbaramWalkDeck'
 	tool=Mesher.surface()
 	Harbour.cast(tool,Vector3(-2.25,DECK-.30,0),.92,1.52,HEAD_Z-2.0,far,7.5,13,.06)
 	Harbour.cast(tool,Vector3(-1.62,DECK-.02,0),.42,.40,HEAD_Z-2.0,far,7.5,14,.04)

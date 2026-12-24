@@ -233,25 +233,31 @@ static func armour(from: float, to: float, line: Callable, rows: Array, size: fl
 ## A pier or breakwater cast in lengths along z: each length its own block, not
 ## quite in line with the next, with an open joint between and worn arrises.
 ## `across` and `height` are its section, `at` the middle of its foot at z 0.
-static func cast(tool:SurfaceTool,at:Vector3,across:float,height:float,from:float,to:float,length:float,seed_value:int,bevel:=.035,chipped:=true,report:Dictionary={}) -> void:
+static func cast(tool:SurfaceTool,at:Vector3,across:float,height:float,from:float,to:float,length:float,seed_value:int,bevel:=.035,chipped:=true,report:Dictionary={},level_top:float=INF) -> void:
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=seed_value
 	var z:=from
 	var prev:=Transform3D.IDENTITY
 	var have_prev:=false
 	var rounded:=chipped and seed_value in [11,12,13,14,21,22,31]
+	var levelled:=is_finite(level_top)
+	var centre_y:=level_top-height*.5 if levelled else at.y+height*.5
 	while z<to-.05:
 		var long:=minf(length*rng.randf_range(.98,1.02),to-z)
 		if to-z-long<length*.3:long=to-z
 		var yaw:=rng.randfn(0.,.0016)
 		var roll:=rng.randfn(0.,.0022)
-		var lean:=Basis(Vector3.UP,clampf(yaw,-.0005,.0005) if rounded else yaw)*Basis(Vector3.BACK,roll)
-		var pose:=Transform3D(lean,at+Vector3(rng.randfn(0.,.008),height*.5+rng.randfn(0.,.006),z+long*.5))
+		var lean:=Basis(Vector3.UP,clampf(yaw,-.0005,.0005) if rounded else yaw)*Basis(Vector3.BACK,0. if levelled else roll)
+		# Retain the exact random draws; a walk deck has no slab-to-slab roll/height drift.
+		var dx:=rng.randfn(0.,.008)
+		var dy:=rng.randfn(0.,.006)
+		var origin:=Vector3(at.x+dx,centre_y,at.z+z+long*.5) if levelled else at+Vector3(dx,height*.5+dy,z+long*.5)
+		var pose:=Transform3D(lean,origin)
 		var gap:=.015+.002*sin(z*1.7) if rounded else .022
 		var size:=Vector3(across,height,long-gap)
 		if rounded:
 			if have_prev:
-				var fill:=CastWear.joint_fill(tool,at+Vector3(0.,height*.5,z),across,height,prev,pose)
+				var fill:=CastWear.joint_fill(tool,Vector3(at.x,centre_y,at.z+z) if levelled else at+Vector3(0.,height*.5,z),across,height,prev,pose)
 				if report.has('fillers'):report.fillers.append(fill)
 			CastWear.chip_block(tool,pose,size,seed_value*100+roundi(z*10.),bevel)
 		else:Timber.piece(tool,pose,size,bevel)
