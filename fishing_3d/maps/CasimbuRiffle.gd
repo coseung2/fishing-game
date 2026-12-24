@@ -22,6 +22,7 @@ var _outer_ridges
 const CasimbuGrass=preload('res://maps/photoreal/CasimbuGrass.gd')
 const CasimbuGround=preload('res://maps/photoreal/CasimbuGround.gd')
 const CasimbuBedStones=preload('res://maps/photoreal/CasimbuBedStones.gd')
+const CasimbuRapidsBed=preload('res://maps/photoreal/CasimbuRapidsBed.gd')
 const CasimbuProps=preload('res://maps/photoreal/CasimbuProps.gd')
 const WornStone=preload('res://maps/photoreal/WornStone.gd')
 const CasimbuCanoe=preload('res://maps/photoreal/CasimbuCanoe.gd')
@@ -356,18 +357,33 @@ func rapids():
 		var y=height(x,z)+r*.3
 		rocks.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.4,.55,1.1)*r),Vector3(x,y,z)))
 		if y>-.2 and _build_randf()<.4: foam_at.append(Vector3(x,0,z+r*.9))
-	boulders(rocks,black)
+	var shaped_rapids:=false
+	if scanned: shaped_rapids=CasimbuRapidsBed.add(self,rocks,black)
+	else: boulders(rocks,black)
 	# White water tearing off behind the rocks, and a broad run between them.
 	for p in foam_at:
 		var patch=QuadMesh.new()
 		patch.size=Vector2(_build_randf_range(1.6,3.2),_build_randf_range(3,6))
-		var o=draw_mesh(self,patch,p+Vector3(0,.03,patch.size.y*.4),_white(1.1,.62,.9,{'speed':1.1,'foam':.75,'opacity':.85,'stretch':Vector2(2,2.4),'body':.15,'fade_y':1.0}))
-		o.rotation=Vector3(-PI/2,_build_randf_range(-.25,.25),0)
+		var turn:=_build_randf_range(-.25,.25)
+		# Keep the construction stream's exact original consumption even
+		# where the scanned groove's foam replaces this broad patch.
+		var centre:Vector3=p+Vector3(0,.03,patch.size.y*.4)
+		var mat:Material=_white(1.1,.62,.9,{'speed':1.1,'foam':.75,'opacity':.85,'stretch':Vector2(2,2.4),'body':.15,'fade_y':1.0})
+		if shaped_rapids:
+			CasimbuRapidsBed.keep_outer_foam(self,patch,centre,turn,mat)
+			continue
+		var o=draw_mesh(self,patch,centre,mat)
+		o.rotation=Vector3(-PI/2,turn,0)
 		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for z in [-33.0,-27.0,-21.0]:
 		var strip=QuadMesh.new()
 		strip.size=Vector2(hw(z)*1.9,7)
-		var o=draw_mesh(self,strip,Vector3(cx(z),.022,z),_white(1.0,.34,.8,{'speed':1.0,'foam':.5,'opacity':.6,'stretch':Vector2(6,2.5),'body':.1,'fade_y':1.0}))
+		var centre:=Vector3(cx(z),.022,z)
+		var mat:Material=_white(1.0,.34,.8,{'speed':1.0,'foam':.5,'opacity':.6,'stretch':Vector2(6,2.5),'body':.1,'fade_y':1.0})
+		if shaped_rapids:
+			CasimbuRapidsBed.keep_outer_foam(self,strip,centre,0.,mat)
+			continue
+		var o=draw_mesh(self,strip,centre,mat)
 		o.rotation.x=-PI/2
 		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Stones scattered on the clear bed of the pool, seen from the shelf.
