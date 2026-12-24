@@ -143,6 +143,25 @@ static func water(world,grid: Dictionary,x: float,fall_z: float,ledge: float) ->
 			const COLS:=8
 			const ROWS:=28
 			var uv_width:=3.2 if stream_id==0 else 2.4
+			# Each strand is thrown clear on one arc, just far enough out to pass
+			# whatever juts below it: followed step by step, the rock would put
+			# the same crook in every strand.
+			var throw:=PackedFloat32Array()
+			for i in COLS+1:
+				var far:=.75+.10*layer
+				var start:=-INF
+				for j in ROWS+1:
+					var t:=float(j)/ROWS
+					var y:=lerpf(ledge-.10,-.05,t*t*.35+t*.65)
+					var px:=x+float(desc[0])+float(desc[1])*(0.90+0.20*t)*(float(i)/COLS-.5)
+					var here:=_near(grid,px,y,1)
+					if j<=2: start=maxf(start,maxf(fall_z-1.4+t*.4,here+.10+layer*.12 if is_finite(here) else -INF))
+					elif is_finite(here): far=maxf(far,(here+.10+layer*.12-start)/sqrt(t))
+				throw.append(minf(far,2.6))
+			for pass_id in 2:
+				var even:=throw.duplicate()
+				for i in COLS+1: even[i]=(throw[maxi(i-1,0)]+throw[i]*2.0+throw[mini(i+1,COLS)])*.25
+				throw=even
 			for i in COLS+1:
 				var line:=[]
 				var lead:=-INF
@@ -156,12 +175,12 @@ static func water(world,grid: Dictionary,x: float,fall_z: float,ledge: float) ->
 					var px:=x+float(desc[0])+wide*(float(i)/COLS-.5)+.07*sin(t*5.0+stream_id)*t
 					var here:=_near(grid,px,y,1)
 					lead=maxf(lead,fall_z-1.4+t*.4)
-					if is_finite(here): lead=maxf(lead,here+.10+layer*.12)
+					if is_finite(here) and j<=2: lead=maxf(lead,here+.10+layer*.12)
 					lead+=.012
 					# Off the lip it is thrown clear and falls free; only what juts out
 					# past that breaks it.
 					if j==2: lip=lead
-					if j>2: lead=maxf(lead,lip+(1.05+.10*layer)*sqrt(t)+.10*sin(i*2.3+stream_id*1.7+t*4.0)*t)
+					if j>2: lead=lip+throw[i]*sqrt(t)+.10*sin(i*2.3+stream_id*1.7+t*4.0)*t
 					var p:=Vector3(px,y,lead)
 					if j>0: run+=p.distance_to(old)
 					old=p

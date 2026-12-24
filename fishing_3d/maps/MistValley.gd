@@ -929,7 +929,7 @@ func _photoreal_mist():
 		# surface whitens the transparent water next to the bank, a hard
 		# line along the shore.
 		volumes.add(self, Vector3(cx(z), 1.25, z), Vector3(maxf(hw(z)*2.0+3.0, 12.0), 2.6, 30),
-			{'density': .040, 'scale': .22, 'drift': Vector3(.05, .02, .09), 'glow': .40, 'edge': .8, 'ragged': 1.0})
+			{'density': .022, 'scale': .30, 'drift': Vector3(.05, .02, .09), 'glow': .40, 'edge': .8, 'ragged': 1.0})
 	for i in 5:
 		var z=-70+i*35
 		volumes.add(self, Vector3(cx(z), 15+i%2*5, z), Vector3(150, 10, 40),

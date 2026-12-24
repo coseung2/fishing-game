@@ -15,7 +15,8 @@ float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*n(p);p=p*2.03+17.1;a
 float veil(vec2 p, float fall, float t) {
 	// Falling water speeds up: its marks draw out as it goes.
 	float run = sqrt(max(fall, 0.0) + 0.25) * 2.2 - t;
-	float sway = (n(vec2(p.x * 0.5 + salt, run * 0.4)) - 0.5) * 0.5 * fall / drop;
+	float sway = (n(vec2(p.x * 0.5 + salt, run * 0.4)) - 0.5) * 0.9 * fall / drop;
+	sway += (n(vec2(p.x * 1.9 + salt * 2.0, run * 0.9)) - 0.5) * 0.35 * fall / drop;
 	float x = p.x + sway;
 	float strands = fbm(vec2(x * 2.6 + salt, run * 0.32));
 	float threads = fbm(vec2(x * 11.0 + salt * 3.0, run * 0.85));

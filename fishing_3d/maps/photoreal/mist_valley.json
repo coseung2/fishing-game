@@ -1,12 +1,12 @@
 {
   "place": "mist_valley",
   "ground": {
-    "main": "forest_ground_04",
+    "main": "forest_leaves_03",
     "alt": "dry_river_pebbles",
-    "uv": 0.62,
+    "uv": 0.36,
     "alt_uv": 0.62,
-    "saturation": 0.5,
-    "gain": 2.7,
+    "saturation": 0.62,
+    "gain": 2.5,
     "alt_gain": 1.15
   },
   "stone": "mossy_rock",

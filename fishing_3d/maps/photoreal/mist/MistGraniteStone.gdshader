@@ -117,7 +117,21 @@ void fragment() {
 	float aged = fbm(wp * vec3(0.38, 0.9, 0.38) + vec3(17.0));
 	float runs = fbm(vec3(wp.x * 1.7, wp.y * 0.22, wp.z * 1.7) + vec3(5.0));
 	granite_dry *= mix(0.36, 0.72, smoothstep(0.30, 0.68, aged)) * mix(0.62, 1.0, smoothstep(0.32, 0.55, runs));
-	albedo = mix((albedo / granite_luma) * granite_dry, vec3(granite_dry) * vec3(1.05, 0.985, 0.95), 0.40);
+	// Joints: two sets of steep cracks and the sheets the face peels off in,
+	// each line wandering, some of them closed.
+	vec3 jp = wp + 0.35 * (vec3(fbm(wp * 0.9), fbm(wp * 0.9 + vec3(9.0)), fbm(wp * 0.9 + vec3(23.0))) - 0.5);
+	float open_here = smoothstep(0.35, 0.6, fbm(wp * 0.7 + vec3(61.0)));
+	float ja = abs(fract((jp.x * 0.83 + jp.z * 0.55) * 0.52) - 0.5) / 0.52;
+	float jb = abs(fract((jp.x * -0.42 + jp.z * 0.91) * 0.31 + 0.37) - 0.5) / 0.31;
+	float js = abs(fract((jp.y + 0.13 * jp.x) * 1.15) - 0.5) / 1.15;
+	float crack = min(min(ja, jb), js + 0.03);
+	float wide = max(length(fwidth(wp)) * 0.8, 0.018);
+	granite_dry *= mix(1.0, mix(0.30, 1.0, smoothstep(wide, wide * 2.6 + 0.02, crack)), 0.45 + 0.55 * open_here);
+	granite_dry *= mix(0.72, 1.0, smoothstep(0.0, 0.32, crack));
+	// Black tide of lichen over the waterline, and speckled grain close by.
+	granite_dry *= mix(0.42, 1.0, smoothstep(0.10, 0.62, wp.y - water_y + 0.5 * (fbm(wp * 1.3 + vec3(77.0)) - 0.5)));
+	granite_dry *= 0.82 + 0.36 * vn(wp * 46.0);
+	albedo = mix((albedo / granite_luma) * granite_dry, vec3(granite_dry) * vec3(1.07, 0.985, 0.94), 0.40);
 	albedo = mix(albedo, albedo * vec3(0.80, 0.88, 0.66), 0.7 * smoothstep(0.50, 0.70, fbm(wp * 1.6 + vec3(41.0))));
 	vec3 arm = tri(arm_scan, p, w);
 	if (canopy > 0.0) {
