@@ -87,7 +87,9 @@ func build():
 	footbridge()
 	pavilion()
 	riverbed()
+	if dress!=null: preload('res://maps/photoreal/mist/MistGraniteLandform.gd').prepare(self)
 	woods()
+	if dress!=null: preload('res://maps/photoreal/mist/MistPlantSeat.gd').finish(self)
 	if dress!=null: preload('res://maps/photoreal/mist/MistGraniteLandform.gd').build(self)
 	if dress!=null: preload('res://maps/photoreal/mist/MistLedgeRoots.gd').build(self)
 	var air={
@@ -668,7 +670,7 @@ func woods():
 ## Early summer has closed over the slopes: ferns, brambles and saplings in
 ## beds of three to seven, thick under the wood and thin on the steepest ground.
 func _slopes()->void:
-	var Cover:=load('res://maps/photoreal/ScanCover.gd')
+	var Cover:=load('res://maps/photoreal/mist/MistPlantSeat.gd')
 	var local:=RandomNumberGenerator.new()
 	local.seed=71993
 	var beds:={'fern':[],'shrub':[],'grass':[],'herb':[]}

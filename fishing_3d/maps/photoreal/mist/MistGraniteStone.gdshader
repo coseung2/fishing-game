@@ -125,14 +125,29 @@ void fragment() {
 	float jb = abs(fract((jp.x * -0.42 + jp.z * 0.91) * 0.31 + 0.37) - 0.5) / 0.31;
 	float js = abs(fract((jp.y + 0.13 * jp.x) * 1.15) - 0.5) / 1.15;
 	float crack = min(min(ja, jb), js + 0.03);
-	float wide = max(length(fwidth(wp)) * 1.1, 0.032);
-	granite_dry *= mix(1.0, mix(0.16, 1.0, smoothstep(wide, wide * 2.6 + 0.02, crack)), 0.45 + 0.55 * open_here);
+	float footprint = max(length(fwidth(wp)), 0.0001);
+	float wide = max(footprint * 1.1, 0.032);
+	// Real geometric ledges carry the large silhouette. This shallow bevel
+	// is only the intervening microfracture relief in the scanned material.
+	float fracture = smoothstep(wide, wide * 2.6 + 0.02, crack);
+	granite_dry *= mix(1.0, mix(0.16, 1.0, fracture), 0.45 + 0.55 * open_here);
 	granite_dry *= mix(0.72, 1.0, smoothstep(0.0, 0.32, crack));
 	// Black tide of lichen over the waterline, and speckled grain close by.
 	granite_dry *= mix(0.42, 1.0, smoothstep(0.10, 0.62, wp.y - water_y + 0.5 * (fbm(wp * 1.3 + vec3(77.0)) - 0.5)));
 	granite_dry *= (0.82 + 0.36 * vn(wp * 46.0)) * mix(0.78, 1.18, vn(wp * vec3(5.0, 2.2, 5.0)));
 	albedo = mix((albedo / granite_luma) * granite_dry, vec3(granite_dry) * mix(vec3(0.98, 1.0, 0.98), vec3(1.16, 0.97, 0.88), smoothstep(0.40, 0.66, fbm(wp * 0.8 + vec3(91.0)))), 0.55);
 	albedo = mix(albedo, albedo * vec3(0.80, 0.88, 0.66), 0.7 * smoothstep(0.50, 0.70, fbm(wp * 1.6 + vec3(41.0))));
+	// Interlocking pale quartz, rose feldspar and dark mica. The original
+	// scan remains the reflectance/relief source. Only mineral ratios vary;
+	// use world-space anisotropic grain and fade before subpixel aliasing.
+	float grain_visibility = 1.0 - smoothstep(0.018, 0.075, footprint);
+	float mineral = vn(wp * vec3(18.0, 24.0, 19.0) + vec3(117.0));
+	float small_grain = vn(wp * vec3(39.0, 34.0, 42.0) + vec3(27.0));
+	float quartz = smoothstep(0.61, 0.80, mineral) * smoothstep(0.27, 0.64, small_grain);
+	float feldspar = smoothstep(0.42, 0.60, mineral) * (1.0 - smoothstep(0.60, 0.72, mineral)) * smoothstep(0.45, 0.72, vn(wp * 13.0 + vec3(13.0)));
+	float mica = 1.0 - smoothstep(0.22, 0.37, mineral);
+	vec3 mineral_tint = vec3(1.0) + quartz * vec3(0.62, 0.70, 0.73) + feldspar * vec3(0.40, 0.06, 0.015) - mica * vec3(0.46, 0.43, 0.39);
+	albedo *= mix(vec3(1.0), mineral_tint, grain_visibility);
 	vec3 arm = tri(arm_scan, p, w);
 	if (canopy > 0.0) {
 		// Old river rock: paler where it dries in the sun, stained in drifts, and
@@ -145,6 +160,21 @@ void fragment() {
 		albedo *= mix(0.42, 1.0, smoothstep(0.0, 0.028, line));
 	}
 	vec3 relief = tri_normal(p, n, w);
+	// Convert the bounded joint-height derivative to a world normal.
+	// Distant crack lines retain color but have no unstable fine slope.
+	float fracture_height = fracture * 0.025 * open_here * (1.0 - smoothstep(0.035, 0.15, footprint));
+	vec3 sigma_x = dFdx(wp);
+	vec3 sigma_y = dFdy(wp);
+	vec3 rx = cross(sigma_y, n);
+	vec3 ry = cross(n, sigma_x);
+	float jac = dot(sigma_x, rx);
+	float hx = dFdx(fracture_height);
+	float hy = dFdy(fracture_height);
+	if (abs(jac) > 0.00000001) {
+		vec3 slope = (rx * hx + ry * hy) / jac;
+		slope *= min(1.0, 0.42 / max(length(slope), 0.0001));
+		relief = normalize(relief - slope);
+	}
 
 	// The wet band's top: ragged from wicking, rising and falling with the
 	// lapping water.
@@ -153,6 +183,10 @@ void fragment() {
 	float above = wp.y - water_y;
 	float top = wet_height + ragged + wash;
 	float soaked = 1.0 - smoothstep(top - 0.12, top + 0.04, above);
+	// Porous cliff feet stay damp where the runoff follows joints. The
+	// irregular capillary band is a restrained extension, never a ruler.
+	float joint_wick = (1.0 - fracture) * open_here * (1.0 - smoothstep(top + 0.04, top + 0.48, above));
+	soaked = max(soaked, 0.48 * joint_wick);
 	// Drips run down steep faces from the band's top, in narrow streaks.
 	float steep = 1.0 - smoothstep(0.35, 0.7, abs(n.y));
 	float streak = smoothstep(0.6, 0.82, vn(vec3(wp.x * 7.0, wp.y * 0.6, wp.z * 7.0)));
@@ -169,10 +203,10 @@ void fragment() {
 	float lum = dot(albedo, vec3(0.299, 0.587, 0.114));
 	vec3 saturated = mix(vec3(lum), albedo, 1.15);
 	vec3 dark = saturated * mix(1.0, 0.38, porosity);
-	float film = algae * (1.0 - 0.7 * smoothstep(0.0, -0.06, above)) * soaked * (1.0 - smoothstep(-0.25, 0.0, above - top + 0.1)) * smoothstep(0.35, 0.7, fbm(wp * 1.6 + vec3(5.0)));
+	float film = algae * (1.0 - 0.7 * (1.0 - smoothstep(-0.06, 0.0, above))) * soaked * (1.0 - smoothstep(-0.25, 0.0, above - top + 0.1)) * smoothstep(0.35, 0.7, fbm(wp * 1.6 + vec3(5.0)));
 	dark = mix(dark, vec3(0.06, 0.075, 0.035), film * 0.7);
 	// Under the water it is the water that darkens a stone.
-	float drowned = smoothstep(0.0, -0.06, above);
+	float drowned = (1.0 - smoothstep(-0.06, 0.0, above));
 	ALBEDO = mix(albedo, dark, wet * mix(1.0, 0.45, drowned)) * mix(1.0, 1.0 + 0.35 * canopy, drowned);
 
 	// A water film smooths the surface and hides the fine relief.

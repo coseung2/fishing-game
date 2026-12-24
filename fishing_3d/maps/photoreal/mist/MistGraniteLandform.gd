@@ -11,9 +11,9 @@ const FLOOR_RISE:=.030
 const WATER_CAP:=-.125
 const CENTRAL_CLEAR:=4.2
 const SEED:=70421917
-const POOL_POLY:=[Vector2(-.8,-26.5),Vector2(3.2,-28.0),Vector2(8.0,-26.4),Vector2(10.3,-19.0),Vector2(10.7,-10.5),Vector2(8.6,-2.7),Vector2(5.4,3.0),Vector2(.8,4.0),Vector2(-.8,1.0)]
+const POOL_POLY:=[Vector2(-.8,-26.5),Vector2(3.2,-28.0),Vector2(10.8,-26.4),Vector2(10.3,-19.0),Vector2(10.7,-10.5),Vector2(8.6,-2.7),Vector2(5.4,3.0),Vector2(.8,4.0),Vector2(-.8,1.0)]
 const POOL_SEEDS:=[Vector2(.7,-24.0),Vector2(4.8,-25.4),Vector2(7.5,-21.4),Vector2(1.1,-18.1),Vector2(5.1,-16.5),Vector2(8.2,-13.1),Vector2(.9,-11.7),Vector2(4.9,-8.8),Vector2(7.7,-6.1),Vector2(.8,-4.3),Vector2(4.1,-1.7),Vector2(1.0,.9)]
-const FLANK_POLY:=[Vector2(1.6,-39.0),Vector2(7.5,-40.2),Vector2(13.8,-37.5),Vector2(15.0,-32.5),Vector2(11.8,-26.7),Vector2(6.3,-24.7),Vector2(1.6,-26.4)]
+const FLANK_POLY:=[Vector2(1.6,-39.0),Vector2(7.5,-40.2),Vector2(13.8,-37.5),Vector2(15.0,-32.5),Vector2(11.8,-26.7),Vector2(10.5,-24.7),Vector2(1.6,-26.4)]
 const FLANK_SEEDS:=[Vector2(3.2,-37.9),Vector2(7.4,-37.5),Vector2(11.9,-35.8),Vector2(2.9,-33.7),Vector2(7.1,-33.2),Vector2(11.8,-30.9),Vector2(3.4,-28.8),Vector2(7.2,-27.4)]
 
 static func _clip(poly:Array[Vector2],normal:Vector2,limit:float)->Array[Vector2]:
@@ -95,7 +95,7 @@ static func _cap(world,p:Vector3)->float:
 static func _ground(world,x:float,z:float)->float:
 	return float(world.drawn_height(x,z))
 
-static func _top_point(world,q:Vector2,side:float,own:Vector2,origin_h:float,dip:float,salt:float,flank:bool)->Vector3:
+static func _top_point(world,q:Vector2,side:float,own:Vector2,origin_h:float,dip:float,salt:float,flank:bool,angular:=false)->Vector3:
 	var x:=_shore_x(world,q,side)
 	var base:=_ground(world,x,q.y)
 	var slope:=_slope(world,x,q.y)
@@ -107,6 +107,18 @@ static func _top_point(world,q:Vector2,side:float,own:Vector2,origin_h:float,dip
 	if flank or slope>1.02:
 		above+=smoothstep(1.02,1.75,slope)*(.26+.23*sin(q.x*.37+q.y*.51+salt)*sin(q.x*.37+q.y*.51+salt))
 	var p:=Vector3(x,maxf(base+above,minf(plane,base+above+.11)),q.y)
+	if angular:
+		# Coherent angular sheet edges rather than the previous sinusoidal
+		# swelling. Each geological cell gets a different shifted strike;
+		# only sufficiently steep old slope may show 3D relief.
+		var phase:=q.x*.77+q.y*.24+.45*sin(salt*.71)
+		var u:=fposmod(phase,1.0)
+		var lip:=minf(u,1.-u)
+		var relief:=clampf((.22-lip)*3.5,0.,.62)
+		var steep:=smoothstep(1.03,1.65,slope)
+		var tier:=clampf((plane-base)*.35+.22,-.12,.24)
+		above=.022+rough+steep*(.14+tier+relief)
+		p.y=base+maxf(.005,above)
 	p.y=minf(p.y,_cap(world,p))
 	# Leave the main/secondary waterfall streams and their foam untouched.
 	if flank and absf(p.x-world.cx(-35.0))<CENTRAL_CLEAR and p.z<-26.0:
@@ -193,7 +205,7 @@ static func _outward_normals(mesh:ArrayMesh)->ArrayMesh:
 ## is at least .3m thick; exposed high sides occur only where the original
 ## slope is not a valid floor. The shoulder meets adjacent cells under
 ## their recessed, varied joints rather than forming repeating shelves.
-static func _mass(world,poly:Array[Vector2],own:Vector2,side:float,flank:bool,salt:int)->Dictionary:
+static func _mass(world,poly:Array[Vector2],own:Vector2,side:float,flank:bool,salt:int,angular:=false)->Dictionary:
 	if poly.size()<3 or absf(_poly_area(poly))<2.5:return {}
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=SEED+salt
@@ -218,10 +230,10 @@ static func _mass(world,poly:Array[Vector2],own:Vector2,side:float,flank:bool,sa
 	var center_x:=_shore_x(world,own,side)
 	var center_h:=_ground(world,center_x,own.y)
 	var verts:Array[Vector3]=[]
-	verts.append(_top_point(world,own,side,own,center_h,dip,float(salt),flank))
+	verts.append(_top_point(world,own,side,own,center_h,dip,float(salt),flank,angular))
 	for i in range(1,rings+1):
 		for p in perimeter:
-			verts.append(_top_point(world,own.lerp(p,float(i)/rings),side,own,center_h,dip,float(salt),flank))
+			verts.append(_top_point(world,own.lerp(p,float(i)/rings),side,own,center_h,dip,float(salt),flank,angular))
 	# Domain orientation varies with bank side; choose top clockwise in
 	# world X/Z. All side/bottom topology uses the same orientation.
 	var faces:Array=[]
@@ -325,11 +337,11 @@ static func plan(world)->Array:
 				if domains.size()>1:
 					own=Vector2.ZERO
 					for q in section:own+=q/section.size()
-				var mass:=_mass(world,section,own,side,flank,region*101+i+503*j)
+				var mass:=_mass(world,section,own,side,flank,region*101+i+503*j,true)
 				if not mass.is_empty():out.append(mass)
 	return out
 
-static func build(world)->Node3D:
+static func _material(world)->ShaderMaterial:
 	if not world.scanned:return null
 	var material:=Fidelity.wet_scan_material("seaside_rock",.46,Color.WHITE,0.,.18,.30,.08)
 	if material==null:return null
@@ -341,12 +353,28 @@ static func build(world)->Node3D:
 	material.shader=preload("res://maps/photoreal/mist/MistGraniteStone.gdshader")
 	var uniforms:={"albedo_scan":scans.albedo,"normal_scan":scans.normal,"arm_scan":scans.arm,"scale":.46,"tint":Color.WHITE,"water_y":0.,"wet_height":.18,"porosity":.30,"algae":.08,"normal_depth":1.2,"canopy":.8,"lap":.03}
 	for key in uniforms:material.set_shader_parameter(key,uniforms[key])
+	return material
+
+# Prepare only the private mesh payload before foliage batching. No nodes
+# are attached early, no shared state, and original build order is preserved.
+static func prepare(world)->void:
+	var material:=_material(world)
+	if material==null:return
+	world.set_meta('mist_granite_prepared',{'parts':baked_parts(world),'material':material})
+
+static func build(world)->Node3D:
+	if world.has_meta('mist_granite_prepared'):
+		var ready:Dictionary=world.get_meta('mist_granite_prepared')
+		world.remove_meta('mist_granite_prepared')
+		return attach(world,ready.parts,ready.material)
+	var material:=_material(world)
+	if material==null:return null
 	return attach(world,baked_parts(world),material)
 
 # Packed arrays are exactly the format supported by MapBase.keep/BakePlaces;
 # no Object serialization and no new runtime dependency. Bump this part
 # name whenever the geometry recipe changes, and rebake mist_valley.
-const CACHE_PART:="mist_granite_landform_v1"
+const CACHE_PART:="mist_granite_landform_v2"
 static func pack(parts:Array)->Array:
 	var payload:=[]
 	for part:Dictionary in parts:payload.append(part.mesh.surface_get_arrays(0))

@@ -19,6 +19,7 @@ class Dress extends "res://maps/photoreal/ScanDress.gd":
 		_rng.state=laid.rng
 		MistStoneBudget.stones(place,soil,laid.rows)
 	func _spread(id:String,poses:Array,near:float,far:float,shade:=false,hard:=0.0)->void:
+		if hard==0.0:poses=preload('res://maps/photoreal/mist/MistPlantSeat.gd').seat(place,id,poses)
 		if MistCoverBudget.handles(id,hard):
 			MistCoverBudget.spread(place,id,poses,near,far,shade)
 			return
