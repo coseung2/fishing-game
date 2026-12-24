@@ -20,7 +20,11 @@ float veil(vec2 p, float fall, float t) {
 	float strands = fbm(vec2(x * 2.6 + salt, run * 0.32));
 	float threads = fbm(vec2(x * 11.0 + salt * 3.0, run * 0.85));
 	float beads = fbm(vec2(x * 24.0, run * 2.6 + 9.0));
-	return strands * 0.52 + threads * 0.33 + beads * 0.22;
+	// It comes in gouts: thrown lumps that tear the strands across, small at the
+	// lip and wide and ragged by the foot.
+	float down = clamp(fall / drop, 0.0, 1.0);
+	float gouts = fbm(vec2(x * 1.5 + salt * 5.0 + 0.8 * n(vec2(x * 3.0, run)), run * 1.25)) * 0.62 + fbm(vec2(x * 4.3, run * 2.1 + 31.0)) * 0.42;
+	return mix(strands * 0.52 + threads * 0.33 + beads * 0.22, gouts * 0.72 + threads * 0.12 + beads * 0.24, smoothstep(0.02, 0.55, down) * 0.72);
 }
 void fragment() {
 	float fall = UV.y;
@@ -30,7 +34,7 @@ void fragment() {
 	// Where the lip lets it through: a few broad tongues, dry rock between.
 	float tongue = smoothstep(0.30, 0.56, fbm(vec2(UV.x * 1.05 + salt * 1.7, 3.0 + share * 0.9)) + 0.10 * share);
 	float side = smoothstep(0.0, 0.9, UV.x) * (1.0 - smoothstep(wide - 0.9, wide, UV.x));
-	float white = smoothstep(mix(0.60, 0.36, share), mix(0.86, 0.66, share), v);
+	float white = smoothstep(mix(0.54, 0.24, share), mix(0.84, 0.58, share), v);
 	float body = mix(0.42, 0.20, share);
 	float a = max(white, body * smoothstep(0.30, 0.55, v)) * tongue * side * cover;
 	a *= smoothstep(-0.05, 0.35, fall);

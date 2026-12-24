@@ -41,8 +41,8 @@ func _bank(a: float, off: float) -> Vector3: return world.round_shore(a, off)
 
 
 func _set_shoals() -> void:
-	var near := _fish('fry', 'l0', 'minnow', Vector3(.36, .34, .22), .11, .14)
-	var far := _fish('fry', 'l1', 'minnow', Vector3(.36, .34, .22), .11, .14)
+	var near := _fish('fry', 'l0', 'minnow', Vector3(.19, .20, .15), .11, .14)
+	var far := _fish('fry', 'l1', 'minnow', Vector3(.19, .20, .15), .11, .14)
 	for at: Vector2 in slack:
 		var path := PackedVector3Array()
 		for i in 40:

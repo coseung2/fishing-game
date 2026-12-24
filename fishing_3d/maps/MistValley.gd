@@ -225,7 +225,7 @@ func _cascade()->void:
 		var o=draw_mesh(self,st.commit(),Vector3.ZERO,shaded('res://maps/photoreal/Cascade.gdshader',{'drop':LEDGE+1.0,'wide':w,'salt':layer*23.7,'speed':3.2+layer*.5,'cover':1.0-layer*.25}))
 		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	load('res://maps/photoreal/MistVolumes.gd').add(self,Vector3(x,2.2,FALL_Z+4.8),Vector3(w+3.5,5.0,7.0),
-		{'density':.30,'scale':.45,'drift':Vector3(.03,.45,.12),'tint':Color('eef4f2'),'pool':.75,'edge':.6,'glow':.6},true)
+		{'density':.52,'scale':.45,'drift':Vector3(.03,.45,.12),'tint':Color('eef4f2'),'pool':.75,'edge':.6,'glow':.6},true)
 
 func falls():
 	if dress!=null:
@@ -629,7 +629,7 @@ func _tree_spots()->Array:
 		var up:=smoothstep(14.0,34.0,d)
 		var kind:=1 if pick<lerpf(.52,.34,up) else (3 if pick<lerpf(.74,.46,up) else (0 if pick<.80 else 2))
 		# On a slope the downhill side of the foot has farther to reach.
-		var at:=Vector3(x,height(x,z)-.35-sunk_foot(x,z)*h*.14,z)
+		var at:=Vector3(x,height(x,z)-.35,z)
 		groups[kind].append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3.ONE*h),at))
 		if d<24.0 and absf(z)<80.0: solid(at+Vector3.UP*2.0,Vector3(.34,5,.34))
 	return groups
@@ -703,7 +703,8 @@ func trail(x:float,z:float,_d:float)->float:
 func kit_path(x:float,z:float)->bool:
 	return trail(x,z,0.0)<1.2
 func sunk_foot(x:float,z:float)->float:
-	return clampf(Vector2(height(x+1.0,z)-height(x-1.0,z),height(x,z+1.0)-height(x,z-1.0)).length()*.5*.28,0.0,.5)
+	var steep:=Vector2(height(x+1.0,z)-height(x-1.0,z),height(x,z+1.0)-height(x,z-1.0)).length()*.5
+	return minf(.10+maxf(steep-.05,0.0)*1.15,1.1)
 ## Gravel bars inside the bends.
 func open_gravel(x:float,z:float)->float:
 	var side:=signf(x-cx(z))
@@ -769,8 +770,8 @@ func set_boulders()->Array:
 		var side:=1.0 if i%5<3 else -1.0
 		var x:=cx(z)+side*(hw(z)+rng.randf_range(6.5,19.0))
 		if not kit_clear(x,z,2.6) or trail(x,z,0.0)<2.4 or Vector2(x-8.5,z+22.5).length()<4.5: continue
-		out.append([['moss_a','grey_a','grey_b'][i%3],x,z,rng.randf_range(.7,1.7),.80+.6*sunk_foot(x,z)])
-		if i%2==0: out.append([['moss_b','grey_b'][i%4/2],x+rng.randf_range(-1.8,1.8),z+rng.randf_range(-1.8,1.8),rng.randf_range(.35,.8),.66+.5*sunk_foot(x,z)])
+		out.append([['moss_a','grey_a','grey_b'][i%3],x,z,rng.randf_range(.7,1.7),.76+.18*sunk_foot(x,z)])
+		if i%2==0: out.append([['moss_b','grey_b'][i%4/2],x+rng.randf_range(-1.8,1.8),z+rng.randf_range(-1.8,1.8),rng.randf_range(.35,.8),.62+.16*sunk_foot(x,z)])
 	for i in 46:
 		var z:=rng.randf_range(6.0,92.0)
 		if absf(z-BRIDGE_Z)<3.0: continue
