@@ -363,7 +363,9 @@ static func _riprap(w) -> void:
 			var up := Vector3(0, 1, -.42 if z > 22.5 else 0.0).normalized()
 			var b := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3(rng.randfn(), rng.randfn() * .5, rng.randfn()).normalized(), rng.randfn(0.0, .55)) * Basis(Vector3.UP, rng.randf() * TAU)
 			b = b.scaled_local(Vector3(s, s * rng.randf_range(.62, .95), s * rng.randf_range(.72, 1.05)))
-			var p := Vector3(x, Shape.height(x, z) + s * rng.randf_range(-.18, .05), z)
+			# The foot of the slope lies in the mud: stones settle deeper the nearer the flat.
+			var sunk := lerpf(.34, .02, smoothstep(21.4, 23.6, z))
+			var p := Vector3(x, Shape.height(x, z) + s * rng.randf_range(-.18, .05) - sunk * (.6 + .4 * s), z)
 			out.append_array([b.x.x, b.y.x, b.z.x, p.x, b.x.y, b.y.y, b.z.y, p.y, b.x.z, b.y.z, b.z.z, p.z])
 		return out)
 	for k in 3:
@@ -816,7 +818,10 @@ static func _inland(w) -> void:
 			Mesher.rod(wires, path, .009, 6)
 	var wire_mat := ShaderMaterial.new()
 	wire_mat.shader = load('res://maps/photoreal/TidalWire.gdshader')
-	_put(w, wires, wire_mat)
+	# Thin cables only come out as a dotted line in the shadow map; the poles
+	# and the sluice cast their own.
+	var cables := _put(w, wires, wire_mat)
+	cables.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var pines := [[], [], []]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5220
@@ -857,7 +862,7 @@ static func ridge(long: float, high: float, seed_value: int) -> ArrayMesh:
 			var across := sin(minf(v * 1.12, 1.0) * PI * .5)
 			var spur := .20 * noise.get_noise_2d(x / long * 16.0, v * 1.4 + 20.0) * (1.0 - v)
 			# Forest canopy and rocky knolls roughen the nearer ridges.
-			var tree := .034 * noise.get_noise_2d(x / long * 70.0, v * 5.0) + .020 * noise.get_noise_2d(x / long * 180.0, v * 11.0)
+			var tree := .052 * noise.get_noise_2d(x / long * 70.0, v * 5.0) + .030 * noise.get_noise_2d(x / long * 180.0, v * 11.0)
 			row.append(Vector3(x, high * maxf(crest * clampf(across + spur, 0.0, 1.1) + tree * ends, 0.0) * 1.35, (1.0 - v) * long * .16))
 		rows.append(row)
 	return Timber.skin(rows)

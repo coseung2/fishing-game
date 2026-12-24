@@ -12,7 +12,7 @@ const FOLIAGE := 'res://maps/photoreal/TidalPlant.gdshader'
 ## The leaves' reds, sRGB: foot, body, tip. Two thirds of the seepweed stand
 ## carries the magenta-purple of Suaeda japonica late in October (#8E3048),
 ## a quarter is brown-red and the rest has gone yellow-green.
-const REDS := [['3a1028', '8e2c5a', '9c3566'], ['341026', '802a54', '94305f'], ['32201c', '6e3a34', '844a44'], ['32401d', '5f7234', '7e8540']]
+const REDS := [['321622', '7a3844', '843b5e'], ['2d1624', '6f3249', '7e3754'], ['2f211d', '633f39', '75504a'], ['394628', '58673c', '737a48']]
 ## How each kind grows: stems, height, spread, how upright its twigs are.
 const HABITS := [[13, .30, .14, 1.0], [15, .36, .13, 1.15], [11, .28, .16, .85], [12, .33, .15, .95]]
 const DRY := ['57503e', '8f8262', 'b9ab8c']
@@ -107,14 +107,14 @@ static func _seepweed(w) -> void:
 				if m <= 0.0 or not _root(x, z): continue
 				# Patches a few metres wide, thickening to shoulder to shoulder
 				# inside and breaking up into seedlings at the edges and strays.
-				var stand := Shape.n(x * .115 + 7.0, z * .115 + 3.0) * .58 + Shape.n(x * .34 + 21.0, z * .34 + 11.0) * .27 + Shape.n(x * 1.1 + 3.0, z * 1.1) * .15
-				stand += .10 * (m - .6)
+				var stand := Shape.n(x * .12 + 7.0, z * .12 + 3.0) * .44 + Shape.n(x * .37 + 21.0, z * .37 + 11.0) * .30 + Shape.n(x * 1.25 + 3.0, z * 1.25) * .26
+				stand += .09 * (m - .6)
 				var core := smoothstep(.40, .49, stand)
-				var fringe := smoothstep(.34, .40, stand) * (1.0 - core)
-				if dice > core * .68 + fringe * .26 + .002: continue
+				var fringe := smoothstep(.33, .40, stand) * (1.0 - core)
+				if dice > core * .60 + fringe * .22 + .002: continue
 				var age := Shape.n(x * .27 + 19.0, z * .27 + 3.0)
-				var size := lerpf(.55, 1.05, luck) * lerpf(.75, 1.45, age) if luck > .30 else lerpf(.18, .45, luck / .30)
-				if core < .3 and pick < .8: size *= lerpf(.30, .62, luck)
+				var size := lerpf(.55, 1.05, luck) * lerpf(.75, 1.45, age) if luck > .42 else lerpf(.14, .42, luck / .42)
+				if core < .3 and pick < .8: size *= lerpf(.28, .60, luck)
 				if core >= .3 and luck > .97: size = 1.75
 				# Four kinds in broad drifts: magenta most, then brown-red, then yellow-green.
 				var zone := Shape.n(x * .10 + 5.0, z * .10 + 9.0) * .72 + Shape.n(x * .43 + 2.0, z * .43 + 7.0) * .28

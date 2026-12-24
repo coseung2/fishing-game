@@ -21,6 +21,9 @@ static func dress(land: MeshInstance3D) -> ShaderMaterial:
 		m.set_shader_parameter(pair[0] + '_normal', load('res://assets/photoreal/%s_nor.webp' % pair[1]))
 	Shape.runs.generate_mipmaps()
 	m.set_shader_parameter('runs', ImageTexture.create_from_image(Shape.runs))
+	if Shape.rills != null:
+		Shape.rills.generate_mipmaps()
+		m.set_shader_parameter('rills_map', ImageTexture.create_from_image(Shape.rills))
 	land.material_override = m
 	land.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return m

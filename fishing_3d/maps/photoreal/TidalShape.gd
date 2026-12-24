@@ -75,16 +75,23 @@ static func bed(x: float, z: float) -> float:
 	var tread := (floorf(q) + smoothstep(.25, .97, fposmod(q, 1.0)) - stray) * .13
 	var y := -.012 + lerpf(rise, tread, .30 * smoothstep(.50, .70, n(x * .13 + 31.0, z * .13 + 31.0)) * bank)
 	# Small lumps are held off near the water, so the shore is one clean step
-	# rather than a sheet of half-flooded mud.
-	var quiet := smoothstep(.12, .60, d)
+	# rather than a sheet of half-flooded mud. Its steepness and height change
+	# along the bank: here it crumbles in slumped blocks, there it shelves out.
+	var sw := lerpf(.26, .88, smoothstep(.25, .75, n(x * .23 + 47.0, z * .23 + 13.0)))
+	var quiet := smoothstep(sw * .32, sw * 1.7, d)
 	y += ((n(x * .55 + 40.0, z * .55 + 40.0) - .5) * .034 + (n(x * 1.9 + 40.0, z * 1.9 + 40.0) - .5) * .022 * smoothstep(-1.0, 1.0, s) * (1.0 - smoothstep(6.0, 12.0, d))) * quiet
 	y += .14 * smoothstep(7.0, 45.0, d) + (n(x * .06, z * .06) - .5) * .12 * smoothstep(4.0, 12.0, d)
 	# Roughness of 5 to 15 cm breaks the smooth humps and the lips of channels.
 	y += ((n(x * .58 + 17.0, z * .58 + 43.0) - .5) * .105 + (n(x * 1.21 + 71.0, z * 1.21 + 9.0) - .5) * .065 + (n(x * 2.35 + 3.0, z * 2.35 + 29.0) - .5) * .030) * smoothstep(.45, 1.5, d)
+	# Slumped blocks of bank that have given way, and notches bitten back behind them.
+	var band := smoothstep(.04, .28, d) * (1.0 - smoothstep(.45, 1.35, d))
+	y += (.075 + .05 * n(x * 4.1 + 9.0, z * 4.1 + 31.0)) * smoothstep(.55, .77, n(x * 2.3 + 13.0, z * 2.3 + 57.0) * .6 + n(x * 5.1 + 3.0, z * 5.1 + 4.0) * .4) * band
+	y -= .028 * smoothstep(.58, .80, n(x * .83 + 57.0, z * .83 + 23.0) * .65 + n(x * 2.6 + 7.0, z * 2.6) * .35) * band
 	y += scar(x, z, s)
 	# Shallow pans that the ebb leaves full.
 	y -= .055 * smoothstep(.66, .84, n(x * .15 + 110.0, z * .19 + 23.0) * .75 + n(x * .62 + 5.0, z * .62 + 90.0) * .25) * smoothstep(3.0, 6.0, d) * (1.0 - smoothstep(19.0, 21.0, z))
-	return lerpf(-.112, y + .135, smoothstep(0.0, .40, d))
+	var lift := lerpf(.12, .19, n(x * .14 + 5.0, z * .14 + 71.0))
+	return lerpf(-.112, y + lift, smoothstep(0.0, sw, d))
 
 
 ## Where the bank has torn and slid a little: two low ledges with sharp lips
@@ -132,7 +139,7 @@ static func cut(x: float, z: float) -> float:
 	var c := lerpf(lerpf(_cut[i], _cut[i + 1], u), lerpf(_cut[i + RUNS_WIDE], _cut[i + RUNS_WIDE + 1], u), v)
 	# The lip breaks off sharp and ragged instead of rounding over, wandering
 	# in and out a few centimetres so no channel edge runs smooth.
-	var cut_out := c * smoothstep(.030, .046, c + (n(x * 1.3 + 4.0, z * 1.3 + 9.0) - .5) * .055 + (n(x * 3.1, z * 3.1 + 5.0) - .5) * .034) if c > 0.0 else c
+	var cut_out := c * smoothstep(.022, .062, c + (n(x * 1.3 + 4.0, z * 1.3 + 9.0) - .5) * .055 + (n(x * 3.1, z * 3.1 + 5.0) - .5) * .034) if c > 0.0 else c
 	# Runnels shallow out as they meet the creek, so no low shard of mud is
 	# left cut off between two mouths at the waterline.
 	return cut_out * smoothstep(.25, 1.8, shore(x, z))
@@ -187,11 +194,12 @@ static func _network() -> Array:
 			var at := Vector2(cx(z) + side * (half_width(z) + .2), z)
 			_grow(all, taken, rng, at, (0.0 if side > 0.0 else PI) + rng.randf_range(-.5, .5), long, lerpf(.65, 1.9, (long - 12.0) / 50.0) * rng.randf_range(.8, 1.25), -.10, 0, side)
 			z -= rng.randf_range(5.0, 13.0)
-		# Short rills that only drain the bank itself.
+		# Short rills that only drain the bank itself: varied in heading and
+		# length, never a row of parallel scratches.
 		z = 11.0
 		while z > -100.0:
-			_grow(all, taken, rng, Vector2(cx(z) + side * (half_width(z) + .2), z), (0.0 if side > 0.0 else PI) + rng.randf_range(-.6, .6), rng.randf_range(3.0, 13.0), rng.randf_range(.14, .46), -.06, 2, side)
-			z -= rng.randf_range(.7, 3.6)
+			_grow(all, taken, rng, Vector2(cx(z) + side * (half_width(z) + .2), z), (0.0 if side > 0.0 else PI) + rng.randf_range(-1.1, 1.1), rng.randf_range(2.0, 8.0), rng.randf_range(.10, .32), -.045, 2, side)
+			z -= rng.randf_range(1.6, 5.5)
 	return all
 
 
@@ -432,6 +440,144 @@ static func _pools(cuts: PackedFloat32Array) -> PackedFloat32Array:
 			var v := fz - int(fz)
 			out[j * RUNS_WIDE + i] = lerpf(lerpf(wet[c], wet[c + 1], u), lerpf(wet[c + WIDE], wet[c + WIDE + 1], u), v)
 	return out
+
+
+# --- Fine branching rills and footprints -----------------------------------------------
+# A high-resolution map for the flats by the sluice, where the eye looks down on
+# the mud from close by. R: depth of a rill or footprint (m / 0.03), G: raised
+# rim of displaced mud (m / 0.012), B: wet film lying in a footprint. Rills are
+# grown downstream from the terrain's own slope and fork as they go; a branch
+# that meets another stops there, so no groove ever closes into a ring.
+
+const RILL_AT := Vector2(-52.0, -46.0)
+const RILL_SPAN := Vector2(104.0, 78.0)
+const RILL_CELL := .03
+static var rills: Image
+
+
+static func lay_rills(made: Array) -> void:
+	if made.size() < 3: return
+	rills = Image.create_from_data(int(made[1]), int(made[2]), false, Image.FORMAT_RGB8, made[0])
+
+
+static func rills_made() -> Array:
+	var w := int(RILL_SPAN.x / RILL_CELL)
+	var h := int(RILL_SPAN.y / RILL_CELL)
+	var buf := PackedByteArray()
+	buf.resize(w * h * 3)
+	buf.fill(0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 521071
+	for i in 2000:
+		var x := rng.randf_range(RILL_AT.x + 2.0, RILL_AT.x + RILL_SPAN.x - 2.0)
+		var z := rng.randf_range(RILL_AT.y + 2.0, RILL_AT.y + RILL_SPAN.y - 2.0)
+		var dice := rng.randf()
+		var length := rng.randf_range(3.0, 10.0)
+		var half := rng.randf_range(.024, .056)
+		var deep := rng.randf_range(.010, .022)
+		if z > 21.2: continue
+		if shore(x, z) < 1.2: continue
+		if absf(x) < 4.4 and z > 13.5: continue
+		var patch := n(x * .17 + 41.0, z * .17 + 13.0) * .62 + n(x * .55 + 9.0, z * .55 + 71.0) * .38
+		if patch < .42 or dice > .9 or marsh(x, z) > .45: continue
+		_grow_rill(buf, w, h, rng, Vector2(x, z), 0, length, half, deep, 0)
+	# A line of footprints left in the wet mud beside the plank walk's landing.
+	var way := Vector2(.52, -.85).normalized()
+	var side := Vector2(-way.y, way.x)
+	for k in 10:
+		var at := Vector2(12.6, 9.6) + way * (k * .60) + side * (.095 if k % 2 == 0 else -.095)
+		if shore(at.x, at.y) < .9: break
+		_ripple_print(buf, w, h, at, way, .14, .056, .012, k)
+	return [buf, w, h]
+
+
+## The way water runs over this flat: into the creek from its banks and out to
+## sea down the tidal flat, never up hill.
+static func _flow(x: float, z: float) -> Vector2:
+	var near := smoothstep(-25.0, 8.0, z)
+	var across := (cx(z) - x)
+	var v := Vector2(signf(across) * minf(absf(across), 4.0), 0.0) * lerpf(.20, .85, near) + Vector2(0.0, -1.0) * lerpf(.95, .40, near)
+	return v.normalized()
+
+
+static func _grow_rill(buf: PackedByteArray, w: int, h: int, rng: RandomNumberGenerator, from: Vector2, order: int, length: float, half: float, deep: float, guard: int, bias: float = 0.0) -> void:
+	const STEP := .06
+	var p := from
+	# Wind either side of the way the water runs, bending gently back into it.
+	# The swing is slow (a couple of metres round) so no rill ever curls up.
+	var sway := rng.randf_range(.20, .55) * (1.0 if rng.randf() < .5 else -1.0)
+	var freq := rng.randf_range(.28, .64)
+	var odd := rng.randf() * TAU
+	var drift := bias + rng.randf_range(-.2, .2)
+	var heading := _flow(p.x, p.y).angle() + drift
+	var steps := int(length / STEP)
+	for k in steps:
+		var t := k / float(steps)
+		var ang := _flow(p.x, p.y).angle() + drift + sin(odd + k * STEP * freq) * sway * (.4 + .6 * t)
+		heading = lerp_angle(heading, ang, .16)
+		drift *= .996
+		p += Vector2(cos(heading), sin(heading)) * STEP
+		if p.x < RILL_AT.x + 1.0 or p.x > RILL_AT.x + RILL_SPAN.x - 1.0 or p.y < RILL_AT.y + 1.0 or p.y > 21.2: break
+		if shore(p.x, p.y) < .55 or (absf(p.x) < 4.4 and p.y > 13.5): break
+		if k >= guard:
+			var ci := int((p.x - RILL_AT.x) / RILL_CELL)
+			var cj := int((p.y - RILL_AT.y) / RILL_CELL)
+			if ci < 0 or cj < 0 or ci >= w or cj >= h: break
+			if buf[(cj * w + ci) * 3] > 30: break
+		var grow := smoothstep(0.0, .14, t) * (1.0 - .4 * t * t)
+		_stamp_rill(buf, w, h, p - Vector2(cos(heading), sin(heading)) * STEP, p, half * (.5 + .5 * t), deep * grow)
+		if order < 2 and k > 6 and rng.randf() < .026 + .028 * t:
+			var hand := 1.0 if rng.randf() < .5 else -1.0
+			_grow_rill(buf, w, h, rng, p, order + 1, length * (1.0 - t) * rng.randf_range(.4, .75) + .8, half * .60, deep * .75, 9, hand * rng.randf_range(.35, .8))
+
+
+static func _stamp_rill(buf: PackedByteArray, w: int, h: int, p0: Vector2, p1: Vector2, half: float, deep: float) -> void:
+	# One capsule along the step, so a rill is one groove and never a row of dots.
+	var ax := (p0.x - RILL_AT.x) / RILL_CELL
+	var az := (p0.y - RILL_AT.y) / RILL_CELL
+	var bx := (p1.x - RILL_AT.x) / RILL_CELL
+	var bz := (p1.y - RILL_AT.y) / RILL_CELL
+	var dx0 := bx - ax
+	var dz0 := bz - az
+	var len2 := maxf(dx0 * dx0 + dz0 * dz0, 1e-6)
+	# Never narrower than the grid can hold, or a narrow rill breaks into beads.
+	var rad := maxf(half, .0235)
+	var r := int(ceil(1.9 * rad / RILL_CELL)) + 1
+	for j in range(maxi(int(minf(az, bz)) - r, 0), mini(int(maxf(az, bz)) + r + 1, h)):
+		for i in range(maxi(int(minf(ax, bx)) - r, 0), mini(int(maxf(ax, bx)) + r + 1, w)):
+			var t := clampf(((i + .5 - ax) * dx0 + (j + .5 - az) * dz0) / len2, 0.0, 1.0)
+			var q := Vector2(i + .5 - ax - dx0 * t, j + .5 - az - dz0 * t).length() * RILL_CELL / rad
+			var k := (j * w + i) * 3
+			if q < 1.0:
+				var val := int(clampf(deep * (1.0 - q * q) * 255.0 / .03, 0.0, 255.0))
+				if val > buf[k]: buf[k] = val
+			elif q < 1.85:
+				var rim := int(clampf(deep * .30 * (1.0 - absf(q - 1.4) / .45) * 255.0 / .012, 0.0, 255.0))
+				if rim > buf[k + 1]: buf[k + 1] = rim
+
+
+static func _ripple_print(buf: PackedByteArray, w: int, h: int, at: Vector2, way: Vector2, long_half: float, wide_half: float, deep: float, nth: int) -> void:
+	var side := Vector2(-way.y, way.x)
+	var r := int(ceil(long_half * 1.9 / RILL_CELL)) + 1
+	var ci := (at.x - RILL_AT.x) / RILL_CELL
+	var cj := (at.y - RILL_AT.y) / RILL_CELL
+	for j in range(maxi(int(cj) - r, 0), mini(int(cj) + r + 1, h)):
+		for i in range(maxi(int(ci) - r, 0), mini(int(ci) + r + 1, w)):
+			var dx := (i + .5 - ci) * RILL_CELL
+			var dz := (j + .5 - cj) * RILL_CELL
+			var u := (dx * way.x + dz * way.y) / long_half
+			var v := (dx * side.x + dz * side.y) / wide_half
+			# A foot is narrower at the heel (u < 0) than across the ball of it.
+			v /= lerpf(.72, 1.06, smoothstep(-.9, .5, u))
+			var q := sqrt(u * u + v * v)
+			var k := (j * w + i) * 3
+			if q < 1.0:
+				var val := int(clampf(deep * (1.0 - pow(q, 2.4)) * 255.0 / .03, 0.0, 255.0))
+				if val > buf[k]: buf[k] = val
+				if q < .70: buf[k + 2] = maxi(buf[k + 2], 235)
+			elif q < 1.75:
+				var rim := int(clampf(deep * .34 * (1.0 - absf(q - 1.35) / .40) * 255.0 / .012, 0.0, 255.0))
+				if rim > buf[k + 1]: buf[k + 1] = rim
 
 
 static func marsh(x: float, z: float) -> float:

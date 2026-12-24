@@ -224,7 +224,6 @@ static func spans(w,pairs:Array)->void:
 			var tool:=Mesher.surface()
 			for entry in cells[cell]:
 				_span(tool,entry,tier==0)
-				_algae(tool,entry,tier==0)
 			# Mesh coordinates are local to cell so visibility ranges evaluate
 			# each cell rather than all at the world's origin.
 			var mesh:=Mesher.finish(tool)

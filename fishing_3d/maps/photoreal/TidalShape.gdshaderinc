@@ -35,9 +35,9 @@ float tidal_lip(float c, vec2 p, float soft) {
 	// The lip breaks off sharp and ragged instead of rounding over.
 	if (c <= 0.0) return c;
 	// No finer than the mesh can hold, or its cells show as teeth.
-	float wide = 0.008 + 0.07 * min(soft, 0.36);
+	float wide = 0.018 + 0.10 * min(soft, 0.36);
 	float torn = (n(p * 1.3 + vec2(4.0, 9.0)) - 0.5) * 0.055 + (n(p * 3.1 + vec2(0.0, 5.0)) - 0.5) * 0.034 + (soft > 0.0 ? 0.0 : (n(p * 9.7) - 0.5) * 0.018 + (n(p * 23.0) - 0.5) * 0.008);
-	return c * smoothstep(0.038 - wide, 0.038 + wide, c + torn);
+	return c * smoothstep(0.044 - wide, 0.044 + wide, c + torn);
 }
 
 float tidal_cut(vec2 p, float soft) {
@@ -86,12 +86,18 @@ float tidal_height(vec2 p, float soft) {
 	float tread = (floor(q) + smoothstep(0.25, 0.97, fract(q)) - stray) * 0.13;
 	float y = -0.012 + mix(rise, tread, 0.30 * smoothstep(0.50, 0.70, n(p * 0.13 + 31.0)) * bank);
 	// Small lumps are held off near the water, so the shore is one clean step
-	// rather than a sheet of half-flooded mud.
-	float quiet = smoothstep(0.12, 0.60, d);
+	// rather than a sheet of half-flooded mud. Its steepness and height change
+	// along the bank: here it crumbles in slumped blocks, there it shelves out.
+	float sw = mix(0.26, 0.88, smoothstep(0.25, 0.75, n(p * 0.23 + vec2(47.0, 13.0))));
+	float quiet = smoothstep(sw * 0.32, sw * 1.7, d);
 	y += ((n(p * 0.55 + 40.0) - 0.5) * 0.034 + (n(p * 1.9 + 40.0) - 0.5) * 0.022 * smoothstep(-1.0, 1.0, s) * (1.0 - smoothstep(6.0, 12.0, d))) * quiet;
 	y += 0.14 * smoothstep(7.0, 45.0, d) + (n(p * 0.06) - 0.5) * 0.12 * smoothstep(4.0, 12.0, d);
 	// Roughness of 5 to 15 cm breaks the smooth humps and the lips of channels.
 	y += ((n(p * 0.58 + vec2(17.0, 43.0)) - 0.5) * 0.105 + (n(p * 1.21 + vec2(71.0, 9.0)) - 0.5) * 0.065 + (n(p * 2.35 + vec2(3.0, 29.0)) - 0.5) * 0.030) * smoothstep(0.45, 1.5, d);
+	// Slumped blocks of bank that have given way, and notches bitten back behind them.
+	float band = smoothstep(0.04, 0.28, d) * (1.0 - smoothstep(0.45, 1.35, d));
+	y += (0.075 + 0.05 * n(p * 4.1 + vec2(9.0, 31.0))) * smoothstep(0.55, 0.77, n(p * 2.3 + vec2(13.0, 57.0)) * 0.6 + n(p * 5.1 + vec2(3.0, 4.0)) * 0.4) * band;
+	y -= 0.028 * smoothstep(0.58, 0.80, n(p * 0.83 + vec2(57.0, 23.0)) * 0.65 + n(p * 2.6 + vec2(7.0, 0.0)) * 0.35) * band;
 	if (s > 0.15 && s < 12.0) {
 		// Low ledges with sharp lips where the bank has torn and slid.
 		float v = n(p * 0.42 + vec2(71.0, 8.0)) * 0.66 + n(p * 1.5 + vec2(2.0, 47.0)) * 0.25 + n(p * 5.5 + vec2(0.0, 19.0)) * 0.09;
@@ -99,7 +105,8 @@ float tidal_height(vec2 p, float soft) {
 		y += (0.045 - 0.055 * smoothstep(0.49 - w, 0.52 + w, v) - 0.050 * smoothstep(0.60 - w, 0.63 + w, v)) * smoothstep(0.15, 1.0, s) * (1.0 - smoothstep(7.0, 12.0, s));
 	}
 	y -= 0.055 * smoothstep(0.66, 0.84, n(p * vec2(0.15, 0.19) + vec2(110.0, 23.0)) * 0.75 + n(p * 0.62 + vec2(5.0, 90.0)) * 0.25) * smoothstep(3.0, 6.0, d) * (1.0 - smoothstep(19.0, 21.0, p.y));
-	y = max(mix(-0.112, y + 0.135, smoothstep(0.0, 0.40, d)) - tidal_cut(p, soft), -0.112);
+	float lift = mix(0.12, 0.19, n(p * 0.14 + vec2(5.0, 71.0)));
+	y = max(mix(-0.112, y + lift, smoothstep(0.0, sw, d)) - tidal_cut(p, soft), -0.112);
 	if (p.y > 22.0) y = max(y, smoothstep(22.0, 30.0, p.y) * DIKE_TOP - smoothstep(38.0, 44.0, p.y) * (DIKE_TOP - 1.0));
 	return y;
 }
