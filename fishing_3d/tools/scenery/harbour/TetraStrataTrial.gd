@@ -100,13 +100,13 @@ func hit_report(groups:Array,eye:Vector3,view:Basis,roi:Rect2,step:int)->Diction
 					var world_h:Vector3=g.pose*h
 					var dist:=eye.distance_to(world_h)
 					if dist<best:
-						best=dist;result={'id':g.id,'y':world_h.y,'tri':i}
+						best=dist;result={'id':g.id,'y':world_h.y,'tri':i,'variant':g.get('variant',0)}
 			if result.is_empty():continue
 			hits+=1;seen[result.id]=true
 			if result.y<0.:wet+=1
 			else:dry+=1
 			if result.tri<84:core+=1
-			elif (result.tri-84)%220>=200:cap+=1
+			elif result.variant==0 and (result.tri-84)%220>=200:cap+=1
 	return {'hits':hits,'wet':wet,'dry':dry,'units':seen.size(),'core':core,'caps':cap}
 
 func run():
@@ -153,24 +153,36 @@ func run():
 	east.append_array(Harbour.armour(0.,10.,func(a:float)->Array:
 		var t:=a/10.*PI*1.1-PI*.5;var out:=Vector3(sin(t),0,-cos(t))
 		return [Vector3(w.EAST_X,0,-32.)+out*Vector3(3.,0,2.4),out],[[.3,.9],[2.2,-.3],[4.,-1.8]],1.5,44))
-	var groups:Array=[];var total:=0
+	var groups:Array=[];var total:=0;var tetra_tris:=0
 	for k in 4:
-		var node:MultiMeshInstance3D=w.get_node('HarbourTetraWest_'+str(k) if k<3 else 'HarbourTetraEast')
-		var mm:=node.multimesh
-		var topo:=topology(mm.mesh,'tetra'+str(k),1)
-		ck(topo.tris==964,'tetra budget not exact')
-		var f:=faces(mm.mesh)
+		var base:='HarbourTetraWest_'+str(k) if k<3 else 'HarbourTetraEast'
 		var target:Array=east if k==3 else []
 		if k<3:
 			for j in range(k,west.size(),3):target.append(west[j])
-		ck(target.size()==mm.instance_count,'tetra count changed')
-		for j in mm.instance_count:
-			var pose:Transform3D=node.get_meta('source_poses')[j]
-			ck(pose.is_equal_approx(target[j]),'tetra source transform changed')
-			if DisplayServer.get_name()!='headless':ck(mm.get_instance_transform(j).is_equal_approx(pose),'GPU instance transform differs')
-			groups.append({'id':str(k)+'_'+str(j),'pose':pose,'faces':f})
-		total+=mm.instance_count
-		print('TETRA_GROUP ',k,' units=',mm.instance_count,' topo=',topo)
+		var seen:={}
+		for node in w.get_children():
+			if not node is MultiMeshInstance3D or node.get_meta('source_base','')!=base:continue
+			var mm:MultiMesh=node.multimesh
+			var v:int=node.get_meta('tetra_variant')
+			var topo:=topology(mm.mesh,str(node.name),1)
+			ck(topo.tris==[964,982,982,1000][v],'tetra variant budget not exact')
+			var f:=faces(mm.mesh)
+			var source:Array=node.get_meta('source_poses');var ids:Array=node.get_meta('source_indices')
+			var styles:Array=node.get_meta('source_custom')
+			ck(source.size()==mm.instance_count and ids.size()==mm.instance_count and styles.size()==mm.instance_count and mm.use_custom_data,'variant source metadata count')
+			for j in mm.instance_count:
+				var original:int=ids[j]
+				var pose:Transform3D=source[j]
+				ck(not seen.has(original) and original>=0 and original<target.size(),'tetra source index duplicate/out of range')
+				seen[original]=true
+				ck(pose.is_equal_approx(target[original]),'tetra source transform changed')
+				if DisplayServer.get_name()!='headless':ck(mm.get_instance_transform(j).is_equal_approx(pose),'GPU instance transform differs')
+				groups.append({'id':str(k)+'_'+str(original),'pose':pose,'faces':f,'variant':v})
+			total+=mm.instance_count
+			tetra_tris+=mm.instance_count*topo.tris
+			print('TETRA_GROUP ',k,' variant=',v,' units=',mm.instance_count,' topo=',topo)
+		ck(seen.size()==target.size(),'tetra source count changed')
+	ck(total==307 and tetra_tris<=307000,'tetra total count/budget')
 	var rock_tris:=0;var rock_shells:=0;var projected:=0;var projected_meshes:=0;var supports:=0
 	var bview:=basis(-3.,96.);var sizes:Array[float]=[];var bands:={};var rock_groups:Array=[];var wet:=0;var group_ids:={}
 	for node in w.get_children():
@@ -207,5 +219,5 @@ func run():
 	print('BEACH meshes=',rock_groups.size(),' tris=',rock_tris,' shells=',rock_shells,' embedded vertices=',supports,' ROI meshes=',projected_meshes,' vertices=',projected,' RNG=',end_rng)
 	print('SEA_ROI ',hit_report(groups,Vector3(-.6,3.62,-16),basis(-16.,62.),Rect2(0,520,800,370),40))
 	print('END_ROI ',hit_report(groups,Vector3(-2.2,4.5,-22),basis(-34.,52.),Rect2(1228,312,67,38),5))
-	print('TetraStrataTrial checks=',checks,' errors=',errors,' tetra units=',total,' total tetra tris=',total*964,' beach tris=',rock_tris,' colliders=',before_colliders,' (geometry and ray projection only; RTX unverified)')
+	print('TetraStrataTrial checks=',checks,' errors=',errors,' tetra units=',total,' total tetra tris=',tetra_tris,' beach tris=',rock_tris,' colliders=',before_colliders,' (geometry and ray projection only; RTX unverified)')
 	w.queue_free();await process_frame;quit(1 if errors else 0)

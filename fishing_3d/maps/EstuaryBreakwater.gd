@@ -369,9 +369,7 @@ func tetrapods():
 		var shapes:=[[],[],[]]
 		for i in poses.size(): shapes[i%3].append(poses[i])
 		for k in 3:
-			var unit:MultiMeshInstance3D=batch(Harbour.tetrapod(60+k),shapes[k],Harbour.tetrapod_concrete(Color(['77756d','686962','858179'][k]),60+k))
-			unit.name='HarbourTetraWest_'+str(k)
-			unit.set_meta('source_poses',shapes[k].duplicate())
+			preload('res://maps/photoreal/harbour/HarbourTetra.gd').batch_variants(self,shapes[k],Color(['77756d','686962','858179'][k]),60+k,'HarbourTetraWest_'+str(k))
 		return
 	var poses=[]
 	var z=ROOT_Z-1
@@ -463,9 +461,7 @@ func east_breakwater():
 			var t:=a/10.0*PI*1.1-PI*.5
 			var out:=Vector3(sin(t),0,-cos(t))
 			return [Vector3(EAST_X,0,-32.0)+out*Vector3(3.0,0,2.4),out],[[.3,.9],[2.2,-.3],[4.0,-1.8]],1.5,44))
-		var armour_node:MultiMeshInstance3D=batch(Harbour.tetrapod(63),units,Harbour.tetrapod_concrete(Color('777670'),63))
-		armour_node.name='HarbourTetraEast'
-		armour_node.set_meta('source_poses',units.duplicate())
+		preload('res://maps/photoreal/harbour/HarbourTetra.gd').batch_variants(self,units,Color('777670'),63,'HarbourTetraEast')
 		return
 	slab(Transform3D(Basis(),Vector3(EAST_X,(DECK-6)*.5,(ROOT_Z-30)*.5)),Vector3(4.4,DECK+6,length),concrete)
 	lighthouse(Vector3(EAST_X,DECK,-31),Color('f2efe8'))

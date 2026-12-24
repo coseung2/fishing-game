@@ -11,10 +11,12 @@ uniform sampler2D detail_arm:filter_linear_mipmap_anisotropic,repeat_enable;
 varying vec3 wp;
 varying vec3 wn;
 varying vec3 unit_origin;
+varying flat vec4 armour_style;
 void vertex(){
 	wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	wn=normalize((MODEL_MATRIX*vec4(NORMAL,0.)).xyz);
 	unit_origin=MODEL_MATRIX[3].xyz;
+	armour_style=INSTANCE_CUSTOM;
 }
 float h(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float vn(vec3 p){
@@ -29,6 +31,8 @@ void fragment(){
 	vec3 n=normalize(wn);
 	vec3 weights=pow(abs(n),vec3(4.));weights/=max(dot(weights,vec3(1.)),.0001);
 	vec3 p=wp+vec3(seed_value*.37,0.,seed_value*.71);
+	float style_on=step(.5,armour_style.w);
+	p+=vec3(armour_style.z*5.7,0.,armour_style.z*9.1)*style_on;
 	float broad=fbm(p*.48),grain=fbm(p*5.);
 	vec3 dry=base_color*(.83+.35*broad)*(.92+.16*grain);
 	float rough=.91;
@@ -37,7 +41,7 @@ void fragment(){
 		float lum=dot(tri(detail_albedo,dp,weights),vec3(.299,.587,.114));
 		dry=mix(dry,base_color*(.40+1.85*lum)*(.85+.30*broad),detail_mix);
 		vec3 arm=tri(detail_arm,dp,weights);
-		AO=mix(1.,arm.r,detail_mix);AO_LIGHT_AFFECT=.3;
+		AO=mix(1.,arm.r,detail_mix)*mix(.75,1.,COLOR.r);AO_LIGHT_AFFECT=.3;
 		rough=mix(rough,arm.g,detail_mix);
 		vec3 tx=texture(detail_normal,dp.zy).rgb*2.-1.;
 		vec3 ty=texture(detail_normal,dp.xz).rgb*2.-1.;
@@ -48,13 +52,16 @@ void fragment(){
 		vec3 nn=normalize(tx.zyx*weights.x+ty.xzy*weights.y+tz.xyz*weights.z);
 		NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(nn,0.)).xyz,.70*detail_mix));
 	}
+	if(detail_mix<=.01)AO=mix(.75,1.,COLOR.r);
 	float rag=(fbm(vec3(wp.x*.8,4.,wp.z*.8))-.5)*.30;
+	rag+=mix(-.14,.18,armour_style.y)*style_on;
 	float wet=1.-smoothstep(.18,.58,wp.y-rag);
 	float inter=1.-smoothstep(.08,.35,wp.y-rag);
 	float under=1.-smoothstep(-.55,-.08,wp.y);
 	float salt=smoothstep(.33,.57,wp.y-rag)*(1.-smoothstep(.60,.95,wp.y-rag));
 	float tone=h(floor(unit_origin*4.));
 	dry*=mix(.84,1.12,tone)*mix(vec3(.93,.95,.98),vec3(1.06,.99,.91),tone);
+	dry*=mix(1.,mix(.90,1.10,armour_style.x),style_on);
 	float dirt=smoothstep(.41,.78,fbm(p*vec3(2.4,.6,2.4)));
 	dry*=1.-.42*dirt;
 	// Rain runs down it: dark tears below every edge, and soot in the pits.
@@ -64,6 +71,7 @@ void fragment(){
 	dry=mix(dry,dry*1.16,salt*.36);
 	// This harbour's sun is strong: pale concrete would burn out to white.
 	dry*=.60;
+	dry*=mix(.55,1.,COLOR.r);
 	vec3 damp=dry*vec3(.50,.49,.47);
 	vec3 col=mix(dry,damp,wet);
 	// Between the tides mussels and weed grow over it, thick below and ending

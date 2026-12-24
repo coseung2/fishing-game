@@ -8,15 +8,44 @@ const DIRECTIONS:=[Vector3.UP,Vector3(.943,-.333,0),Vector3(-.471,-.333,.816),Ve
 # (axis .36, radius .395). Coplanar ring caps excluded; 84 side triangles.
 const CORE:=[Vector3i(47,20,46),Vector3i(74,39,20),Vector3i(26,41,25),Vector3i(40,26,27),Vector3i(40,41,26),Vector3i(21,46,20),Vector3i(38,76,37),Vector3i(77,37,76),Vector3i(73,20,47),Vector3i(73,74,20),Vector3i(61,16,60),Vector3i(14,62,63),Vector3i(14,63,13),Vector3i(79,60,34),Vector3i(79,34,35),Vector3i(79,35,78),Vector3i(33,34,60),Vector3i(10,53,54),Vector3i(10,67,53),Vector3i(45,46,21),Vector3i(24,43,23),Vector3i(42,25,41),Vector3i(42,24,25),Vector3i(42,43,24),Vector3i(75,76,38),Vector3i(75,38,39),Vector3i(75,39,74),Vector3i(36,37,77),Vector3i(36,77,78),Vector3i(36,78,35),Vector3i(15,62,14),Vector3i(15,61,62),Vector3i(15,16,61),Vector3i(12,65,11),Vector3i(66,11,65),Vector3i(66,10,11),Vector3i(66,67,10),Vector3i(64,13,63),Vector3i(64,12,13),Vector3i(64,65,12),Vector3i(58,59,5),Vector3i(58,5,6),Vector3i(58,6,57),Vector3i(3,40,27),Vector3i(17,60,16),Vector3i(17,33,60),Vector3i(7,57,6),Vector3i(9,10,54),Vector3i(9,54,55),Vector3i(9,55,8),Vector3i(22,45,21),Vector3i(44,23,43),Vector3i(44,22,23),Vector3i(44,45,22),Vector3i(4,5,59),Vector3i(4,59,40),Vector3i(4,40,3),Vector3i(56,57,7),Vector3i(56,7,8),Vector3i(56,8,55),Vector3i(48,72,73),Vector3i(48,73,47),Vector3i(50,69,70),Vector3i(50,51,69),Vector3i(71,48,49),Vector3i(71,72,48),Vector3i(71,49,50),Vector3i(71,50,70),Vector3i(68,52,53),Vector3i(68,53,67),Vector3i(68,51,52),Vector3i(68,69,51),Vector3i(3,27,28),Vector3i(3,28,2),Vector3i(19,30,31),Vector3i(19,0,30),Vector3i(19,31,32),Vector3i(19,32,18),Vector3i(17,32,33),Vector3i(17,18,32),Vector3i(29,30,0),Vector3i(29,0,1),Vector3i(29,2,28),Vector3i(29,1,2)]
 
-static func _tri(tool:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,expect:Vector3,group:int)->void:
+static func _tri(tool:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,expect:Vector3,group:int,shade:=1.)->void:
 	var n:=(c-a).cross(b-a)
 	if n.length_squared()<1.e-12:return
 	tool.set_smooth_group(group)
+	tool.set_color(Color(shade,1.,1.,1.))
 	tool.add_vertex(a)
 	tool.add_vertex(c if n.dot(expect)<0. else b)
 	tool.add_vertex(b if n.dot(expect)<0. else c)
 
-static func mesh(seed_value:int)->ArrayMesh:
+static func _fracture_slice(ring:PackedVector3Array,j:int,k:int,axis:Vector3,damage:bool,phase:float)->Array[Vector3]:
+	var a:Vector3=ring[k];var b:Vector3=ring[(k+1)%SIDES]
+	var row:Array[Vector3]=[a]
+	if damage and j in [2,3,4]:
+		var u:float=.49+.15*sin(phase+j*1.23)
+		var deep:float=(.006+.004*absf(sin(phase+j*.9)))*(1. if j==3 else .65)
+		for c in 3:
+			var f:float=u+(c-1)*.047
+			var p:Vector3=a.lerp(b,f)
+			var out:Vector3=(p-axis*p.dot(axis)).normalized()
+			if c==1:p-=out*deep
+			row.append(p)
+	row.append(b);return row
+static func _fracture_patch(tool:SurfaceTool,lo:Array[Vector3],hi:Array[Vector3],expect:Vector3,group:int)->void:
+	if lo.size()==hi.size():
+		for i in lo.size()-1:
+			var inside:bool=lo.size()==5 and i in [1,2]
+			var g:int=group+100 if inside else group
+			var shade:float=.58 if inside else 1.
+			_tri(tool,lo[i],hi[i+1],hi[i],expect,g,shade)
+			_tri(tool,lo[i],lo[i+1],hi[i+1],expect,g,shade)
+	elif lo.size()==2:
+		_tri(tool,lo[0],lo[1],hi[-1],expect,group)
+		for i in hi.size()-1:_tri(tool,lo[0],hi[i+1],hi[i],expect,group+100 if i in [1,2] else group,.70 if i in [1,2] else 1.)
+	else:
+		_tri(tool,lo[0],hi[1],hi[0],expect,group)
+		for i in lo.size()-1:_tri(tool,lo[i],lo[i+1],hi[1],expect,group+100 if i in [1,2] else group,.70 if i in [1,2] else 1.)
+
+static func mesh(seed_value:int,variant:int=0)->ArrayMesh:
 	var core:=PackedVector3Array()
 	var legs:Array=[]
 	var ends:=[]
@@ -27,6 +56,9 @@ static func mesh(seed_value:int)->ArrayMesh:
 		var basis:=Basis(Quaternion(Vector3.UP,axis))
 		var shortness:=.91+.09*(.5+.5*sin(seed_value*1.7+l*.91))
 		var rows:Array=[]
+		var chip_leg:int=posmod(seed_value+variant*3,4)
+		var chipped:bool=variant>=1 and (l==chip_leg or (variant>=2 and l==(chip_leg+2)%4))
+		var chip_col:int=posmod(seed_value*13+variant*7+l*11,SIDES)
 		for j in axial.size():
 			var t:float=.36+(axial[j]-.36)*shortness
 			var ring:=PackedVector3Array()
@@ -36,7 +68,14 @@ static func mesh(seed_value:int)->ArrayMesh:
 				var r:float=radii[j]
 				if j>0:r+=.004*sin(a*3.+l+seed_value)+.003*cos(a*5.+seed_value*.8)+.006*sin(seed_value*2.1+l*1.5+j)
 				if j==axial.size()-1:r-=.018*smoothstep(.78,.98,sin(k*1.6+seed_value+l))
-				var p:=basis*Vector3(cos(a)*r,t,sin(a)*r)
+				var depth:float=0.
+				if chipped and j>=4:
+					var delta:float=absf(float(posmod(k-chip_col+(SIDES>>1),SIDES))-SIDES*.5)
+					var weight:float=1.-smoothstep(.25,2.2,delta)
+					depth=(.026+.016*variant)*weight
+					r-=depth*(.38 if j==4 else 1.)
+				var at:float=t-depth*(.20 if j==4 else .60)
+				var p:=basis*Vector3(cos(a)*r,at,sin(a)*r)
 				ring.append(p)
 				if j==0:core.append(p)
 			rows.append(ring)
@@ -50,14 +89,23 @@ static func mesh(seed_value:int)->ArrayMesh:
 	for l in legs.size():
 		var axis:Vector3=DIRECTIONS[l].normalized()
 		var rows:Array=legs[l]
+		var crack_leg:int=posmod(seed_value+variant*3,4)
+		var fractured:bool=(variant>=1 and l==crack_leg) or (variant>=3 and l==(crack_leg+2)%4)
+		var crack_col:int=posmod(seed_value*17+variant*9+l*5,SIDES)
+		var phase:float=seed_value*1.37+variant*2.17+l*.73
 		for j in rows.size()-1:
 			for k in SIDES:
 				var q:=(k+1)%SIDES
 				var a:Vector3=rows[j][k];var b:Vector3=rows[j+1][q];var c:Vector3=rows[j+1][k];var d:Vector3=rows[j][q]
 				var center:=(a+b+c+d)*.25
 				var expect:=center-axis*center.dot(axis)+axis*.12
-				_tri(tool,a,b,c,expect,0 if j<4 else 1)
-				_tri(tool,a,d,b,expect,0 if j<4 else 1)
+				var group:int=0 if j<4 else 1
+				if fractured and k==crack_col and j in [1,2,3,4]:
+					var lo:Array[Vector3]=_fracture_slice(rows[j],j,k,axis,true,phase)
+					var hi:Array[Vector3]=_fracture_slice(rows[j+1],j+1,k,axis,true,phase)
+					_fracture_patch(tool,lo,hi,expect,group)
+				else:
+					_tri(tool,a,b,c,expect,group);_tri(tool,a,d,b,expect,group)
 		var cap:PackedVector3Array=rows[-1]
 		for k in SIDES:
 			_tri(tool,cap[k],cap[(k+1)%SIDES],ends[l],axis,2)
@@ -77,3 +125,23 @@ static func material(tint:Color,seed_value:int)->ShaderMaterial:
 		m.set_shader_parameter('detail_arm',scan.arm)
 		m.set_shader_parameter('detail_mix',.85)
 	return m
+
+## Deterministic local variation, same source world transforms and seed.
+static func batch_variants(world,poses:Array,tint:Color,seed_value:int,label:String)->void:
+	var rng:=RandomNumberGenerator.new();rng.seed=919372+seed_value*2317
+	var groups:Array=[[],[],[],[]];var styles:Array=[[],[],[],[]];var indices:Array=[[],[],[],[]]
+	for i in poses.size():
+		var shape:int=rng.randi_range(0,3)
+		groups[shape].append(poses[i]);indices[shape].append(i)
+		styles[shape].append(Color(rng.randf(),rng.randf(),rng.randf(),1.))
+	var mat:=material(tint,seed_value)
+	for k in 4:
+		if groups[k].is_empty():continue
+		var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.use_custom_data=true
+		mm.mesh=mesh(seed_value,k);mm.instance_count=groups[k].size()
+		for i in groups[k].size():
+			mm.set_instance_transform(i,groups[k][i]);mm.set_instance_custom_data(i,styles[k][i])
+		var node:=MultiMeshInstance3D.new();node.multimesh=mm;node.material_override=mat
+		node.name=label if k==0 else label+'_v'+str(k)
+		node.set_meta('source_poses',groups[k].duplicate());node.set_meta('source_indices',indices[k].duplicate());node.set_meta('source_custom',styles[k].duplicate());node.set_meta('source_base',label);node.set_meta('source_seed',seed_value);node.set_meta('tetra_variant',k)
+		world.add_child(node)
