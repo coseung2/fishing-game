@@ -125,8 +125,8 @@ void fragment() {
 	float jb = abs(fract((jp.x * -0.42 + jp.z * 0.91) * 0.31 + 0.37) - 0.5) / 0.31;
 	float js = abs(fract((jp.y + 0.13 * jp.x) * 1.15) - 0.5) / 1.15;
 	float crack = min(min(ja, jb), js + 0.03);
-	float wide = max(length(fwidth(wp)) * 0.8, 0.018);
-	granite_dry *= mix(1.0, mix(0.30, 1.0, smoothstep(wide, wide * 2.6 + 0.02, crack)), 0.45 + 0.55 * open_here);
+	float wide = max(length(fwidth(wp)) * 1.1, 0.032);
+	granite_dry *= mix(1.0, mix(0.16, 1.0, smoothstep(wide, wide * 2.6 + 0.02, crack)), 0.45 + 0.55 * open_here);
 	granite_dry *= mix(0.72, 1.0, smoothstep(0.0, 0.32, crack));
 	// Black tide of lichen over the waterline, and speckled grain close by.
 	granite_dry *= mix(0.42, 1.0, smoothstep(0.10, 0.62, wp.y - water_y + 0.5 * (fbm(wp * 1.3 + vec3(77.0)) - 0.5)));

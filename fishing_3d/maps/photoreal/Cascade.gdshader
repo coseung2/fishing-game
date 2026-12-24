@@ -37,7 +37,7 @@ void fragment() {
 	// Its edges are thrown strands, not a hem.
 	float hem = min(UV.x, wide - UV.x) + (n(vec2(UV.x * 5.0 + salt, sqrt(fall + 0.25) * 3.0 - t * 0.5)) - 0.55) * (0.5 + 0.9 * share) + (n(vec2(UV.x * 17.0, sqrt(fall + 0.25) * 7.0 - t)) - 0.5) * 0.35;
 	float side = smoothstep(0.0, 0.7, hem);
-	float white = smoothstep(mix(0.54, 0.24, share), mix(0.84, 0.58, share), v);
+	float white = smoothstep(mix(0.54, 0.34, share), mix(0.84, 0.66, share), v);
 	float body = mix(0.42, 0.20, share);
 	float a = max(white, body * smoothstep(0.30, 0.55, v)) * tongue * side * cover;
 	a *= smoothstep(0.05, 0.9, fall);

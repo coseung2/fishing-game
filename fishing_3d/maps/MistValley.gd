@@ -107,7 +107,7 @@ func build():
 		air['ambient']=Color('b9c8cc')
 		air['ambient_energy']=.78
 		air['fog_color']=Color('c3cfd1')
-		air['sun_color']=Color('fff0d8')
+		air['sun_color']=Color('ffe3bb')
 		air['sun_energy']=1.05
 	weather(air)
 	if dress!=null:
@@ -178,7 +178,7 @@ func _cascade()->void:
 		if not by[id].is_empty(): cover.spread(self,id,by[id],24.0,110.0,id!='grass')
 	# The stream above.
 	var upper:=PlaneMesh.new()
-	upper.size=Vector2(hw(FALL_Z)*2.0+4.0,60)
+	upper.size=Vector2(w,60)
 	var stream=shaded('res://maps/Stream.gdshader',{'speed':.35,'foam':.15,'opacity':.96,'stretch':Vector2(10,14),'water_color':Color('1f322c')})
 	draw_mesh(self,upper,Vector3(x,LEDGE-.15,FALL_Z-31.4),stream).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Narrow main cascade and two secondary runnels over the new mass.

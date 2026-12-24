@@ -157,7 +157,12 @@ static func water(world,grid: Dictionary,x: float,fall_z: float,ledge: float) ->
 					var here:=_near(grid,px,y,1)
 					if j<=2: start=maxf(start,maxf(fall_z-1.4+t*.4,here+.10+layer*.12 if is_finite(here) else -INF))
 					elif is_finite(here): far=maxf(far,(here+.10+layer*.12-start)/sqrt(t))
-				throw.append(minf(far,2.6))
+				throw.append(minf(far,3.4))
+			# The sheet hangs together: no strand far behind its neighbours,
+			# where a block would cut it off square.
+			var most:=0.0
+			for far:float in throw: most=maxf(most,far)
+			for i in COLS+1: throw[i]=lerpf(throw[i],most,.85)
 			for pass_id in 2:
 				var even:=throw.duplicate()
 				for i in COLS+1: even[i]=(throw[maxi(i-1,0)]+throw[i]*2.0+throw[mini(i+1,COLS)])*.25

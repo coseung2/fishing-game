@@ -3,10 +3,10 @@
   "ground": {
     "main": "forest_leaves_03",
     "alt": "dry_river_pebbles",
-    "uv": 0.36,
+    "uv": 0.72,
     "alt_uv": 0.62,
-    "saturation": 0.62,
-    "gain": 2.5,
+    "saturation": 0.42,
+    "gain": 3.0,
     "alt_gain": 1.15
   },
   "stone": "mossy_rock",
@@ -120,11 +120,11 @@
     "fog": 0.0026,
     "haze": 0.15,
     "fog_sky": 0.25,
-    "fill": 1.0,
+    "fill": 1.4,
     "exposure": 1.42,
     "contrast": 1.08,
     "saturation": 1.04,
-    "sun_energy": 3.0,
+    "sun_energy": 3.9,
     "sun_scatter": 0.2,
     "murk": 0.35,
     "clarity": 1.25,
@@ -164,7 +164,7 @@
     ],
     "wave_strength": 0.6,
     "vfog_length": 110.0,
-    "night": 3.0,
+    "night": 4.0,
     "moon": [
       24,
       34
