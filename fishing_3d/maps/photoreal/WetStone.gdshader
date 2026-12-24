@@ -114,7 +114,9 @@ void fragment() {
 		albedo = mix(albedo, albedo * vec3(1.18, 1.0, 0.78), smoothstep(0.45, 0.75, fbm(wp * 1.1 + vec3(31.0))));
 		albedo *= mix(1.0, 1.35, smoothstep(0.35, 0.9, n.y) * smoothstep(0.05, 0.5, wp.y - water_y));
 		float line = abs(vn(wp * vec3(0.9, 1.6, 0.9) + 0.35 * fbm(wp * 3.0)) - 0.5);
-		albedo *= mix(0.42, 1.0, smoothstep(0.0, 0.028, line));
+		// Deep in places and closed in others, with a worn shoulder to it.
+		float gape = smoothstep(0.40, 0.66, vn(wp * 1.7 + vec3(53.0)));
+		albedo *= mix(1.0, mix(0.50, 1.0, smoothstep(0.0, 0.010 + 0.030 * gape, line)), gape) * mix(1.0, 0.86, gape * (1.0 - smoothstep(0.0, 0.11, line)));
 	}
 	vec3 relief = tri_normal(p, n, w);
 
@@ -140,11 +142,18 @@ void fragment() {
 	// more saturated, with a film of algae low down.
 	float lum = dot(albedo, vec3(0.299, 0.587, 0.114));
 	vec3 saturated = mix(vec3(lum), albedo, 1.15);
-	vec3 dark = saturated * mix(1.0, 0.38, porosity);
+	vec3 dark = saturated * mix(1.0, 0.38, porosity * (1.0 - 0.45 * canopy));
 	float film = algae * (1.0 - mix(0.7, 1.0, canopy) * smoothstep(0.02, -0.02, above)) * soaked * (1.0 - smoothstep(-0.25, 0.0, above - top + 0.1)) * smoothstep(0.35, 0.7, fbm(wp * 1.6 + vec3(5.0)));
 	dark = mix(dark, vec3(0.06, 0.075, 0.035), film * 0.7);
 	// Under the water it is the water that darkens a stone.
 	float drowned = smoothstep(0.02, -0.02, above);
+	if (canopy > 0.0) {
+		// Under water a stone wears what the river lays on it: fine sand over
+		// its back and in its hollows, bare on the sides the current scours.
+		float laid = smoothstep(0.25, 0.85, n.y) * smoothstep(0.30, 0.62, fbm(wp * 2.3 + vec3(3.0)) * 0.7 + 0.3 * arm.r) * smoothstep(-0.04, -0.30, above);
+		vec3 sand = vec3(0.34, 0.265, 0.165) * (0.75 + 0.5 * fbm(wp * 14.0));
+		albedo = mix(albedo, mix(albedo * mix(1.0, 1.45, smoothstep(0.0, -0.25, above)), sand, 0.46 * laid), drowned * canopy);
+	}
 	ALBEDO = mix(albedo, dark, wet * mix(1.0, mix(0.45, 0.0, canopy), drowned)) * mix(1.0, 1.0 + 0.2 * canopy, drowned);
 
 	// A water film smooths the surface and hides the fine relief.
