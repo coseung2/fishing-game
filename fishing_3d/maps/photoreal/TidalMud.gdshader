@@ -257,7 +257,7 @@ void fragment() {
 	// ground tilts nothing stands but the wet in its smallest hollows.
 	float top = bare + m0;
 	float deep = tidal_pool(p) - 0.006 - top;
-	float level = mix(-0.018, 0.0005, smoothstep(0.30, 1.0, soaked)) - 0.030 * smoothstep(0.0006, 0.005, 1.0 - macro.y);
+	float level = mix(-0.018, 0.0042, smoothstep(0.30, 1.0, soaked)) - 0.030 * smoothstep(0.0006, 0.005, 1.0 - macro.y);
 	// Nor on the banks: the crown of a hump is level too, and drains first.
 	level -= 0.040 * (1.0 - smoothstep(8.0, 15.0, d)) + 0.040 * smoothstep(0.004, 0.02, tidal_cut(p, 2.0));
 	float film = max(smoothstep(0.0, 0.012 + soft, deep), smoothstep(-soft, soft, level - m0) * (1.0 - 0.75 * marsh)) * (1.0 - hole * step(deep, 0.0));
@@ -274,7 +274,7 @@ void fragment() {
 	// crowns, dark ground between, and the last sheets of water below.
 	float dried = smoothstep(0.47, 0.60, n(p * 0.42 + 91.0) * 0.50 + n(p * 1.7 + 17.0) * 0.27 + n(p * 6.3 + 6.0) * 0.13 + n(p * 19.0) * 0.10 + 3.0 * clamp(m0, -0.02, 0.02) + 0.10 * drained - 0.06 * seep) * (1.0 - rain_wet) * smoothstep(0.10, 0.30, wp.y);
 	damp = mix(max(damp, 0.62), damp * 0.35, dried);
-	vec3 mud = mix(dry_mud * 1.12, wet_mud * 0.92, clamp(0.12 + 0.88 * damp, 0.0, 1.0));
+	vec3 mud = mix(dry_mud * 1.34, wet_mud * 0.80, clamp(0.12 + 0.88 * damp, 0.0, 1.0));
 	mud *= (0.80 + 0.42 * patchy) * mix(1.0, clamp(grit, 0.45, 1.7), 0.45 + 0.30 * crumb);
 	mud = mix(mud, diatoms * (0.75 + 0.4 * patchy), 0.34 * smoothstep(0.52, 0.72, n(p * 0.17 + 80.0)) * (1.0 - film));
 	// Crests dry first and pale; hollows keep the dark.
@@ -311,10 +311,10 @@ void fragment() {
 	float rim = 1.0 - smoothstep(wet_level, wet_level + wet_edge + 0.05, wp.y);
 	// Above it a wider band still dark from the last hour.
 	float last_hour = 1.0 - smoothstep(0.045, 0.085, wp.y + 0.09 * (n(p * 0.9 + 9.0) - 0.5) + 0.05 * (n(p * 4.7 + 2.0) - 0.5) + 0.02 * (n(p * 17.0) - 0.5));
-	mud *= 1.0 - 0.40 * last_hour * (1.0 - land_near(p.y));
+	mud *= 1.0 - 0.20 * last_hour * (1.0 - land_near(p.y));
 	rough = mix(rough, 0.34, last_hour * 0.8);
 	shine = mix(shine, 0.5, last_hour);
-	mud *= mix(1.0, 0.80, rim);
+	mud *= mix(1.0, 0.90, rim);
 	rough = mix(rough, min(rough, wet_gloss), rim);
 	if (swash > 0.0) {
 		vec2 last = swash_last(p, swell_time);
