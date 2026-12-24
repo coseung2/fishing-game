@@ -17,7 +17,7 @@ var failures := 0
 const FUJI_PLACE := 'fuji_lake'
 const FUJI_BINGEO := 10
 const FUJI_ORDINARY_ROWS := [1,4,5,8,FUJI_BINGEO]
-const FUJI_ORDINARY_WEIGHTS := [0,2,0,0,3,2,0,0,2,0,1]
+const FUJI_ORDINARY_WEIGHTS := [0,2,0,0,2,2,0,0,2,0,5]
 var fuji_checks := 0
 var fuji_failures := 0
 

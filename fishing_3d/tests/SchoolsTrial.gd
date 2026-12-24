@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Schools: 18 checks, 0 failures
+## CI: Schools: 22 checks, 0 failures
 ## The reservoir's schools: the same water at the same hour gives the same few
 ## kinds, another bank or hour gives others, and no kind is shut out.
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/SchoolsTrial.gd
@@ -145,7 +145,21 @@ func run() -> void:
 	while not schools.about(bass): schools.turn(schools.day + 1)
 	var on_the_day := [f._species_odds("lure", "lure", true)[bass], f._species_odds("minnow", "float", true)[bass]]
 	for i in 2: check(out_of_day[i] > 0.0 and out_of_day[i] < on_the_day[i] * .1, "a bass that is away seldom takes %s: %.3f to %.3f" % [["a lure", "a bait at the edge"][i], out_of_day[i], on_the_day[i]])
-	check(g.travel("fuji_lake"), "travel away")
+	# The lake under Fuji has its own: its few kinds are all about every day, and
+	# the reservoir comes back from there as it was.
+	schools.settle(g.w, f.catalog, f.species_weights, 100)
+	var home := [schools.stations.duplicate(true), schools.kept("day").duplicate(true), schools.shares(0.0, 12.0, "day")]
+	check(g.travel("fuji_lake") and schools.smelt != null, "travel to the lake under Fuji")
+	var five: Array = range(f.species_weights.size()).filter(func(row): return f.species_weights[row] > 0)
+	var missing := 0
+	for day in range(100, 110):
+		schools.turn(day)
+		for row in five: missing += int(not schools.about(row, "night"))
+	check(five.size() == 5 and missing == 0, "its five kinds are there on any day")
+	check(g.travel("sanbit_reservoir") and schools.smelt == null, "and back")
+	schools.settle(g.w, f.catalog, f.species_weights, 100)
+	check([schools.stations, schools.kept("day"), schools.shares(0.0, 12.0, "day")] == home, "the reservoir keeps its own schools")
+	check(g.travel("mist_valley"), "travel away")
 	check(schools.about(0) and schools.about(0, "night"), "and no roster elsewhere")
 	f.bail_open = true
 	f.click(true, g.p, g.w)
