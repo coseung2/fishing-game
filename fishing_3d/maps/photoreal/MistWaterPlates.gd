@@ -221,6 +221,7 @@ static func replace(world,before:Dictionary,material:Material,source:Dictionary)
 		if not groups.has(key):groups[key]={}
 		groups[key][level]=child
 	var accepted:Array=[]
+	var drowned:ShaderMaterial
 	for key in groups:
 		var g:Dictionary=groups[key]
 		if not (g.has(0) and g.has(1) and g.has(2)):continue
@@ -244,13 +245,13 @@ static func replace(world,before:Dictionary,material:Material,source:Dictionary)
 			var node:=MeshInstance3D.new()
 			node.name='MistWaterPlate_%d'%report.replaced
 			node.mesh=result.mesh;node.material_override=material;node.transform=result.transform;node.visibility_range_end=170.
-			# The actual source at (2.86,36.53) is a fully drowned
-			# opaque rock behind WaterReal, not a translucent mesh. A
-			# small warm mute is private to its material; water unchanged.
-			if result.row.artifact==1 and material is ShaderMaterial:
-				var muted:ShaderMaterial=material.duplicate()
-				muted.set_shader_parameter('tint',Color(1.,.86,.80))
-				node.material_override=muted
+			# A stone that never comes up wears the same dark silt as the bed
+			# round it: bare granite there shone through as a pale green lump.
+			if result.row.ground+result.row.size.y*.75<.02 and material is ShaderMaterial:
+				if drowned==null:
+					drowned=material.duplicate()
+					drowned.set_shader_parameter('tint',Color(.46,.39,.33))
+				node.material_override=drowned
 			node.gi_mode=GeometryInstance3D.GI_MODE_STATIC
 			world.add_child(node)
 			report.rows.append(result.row);accepted.append(result.row);report.replaced+=1;remove[i]=true

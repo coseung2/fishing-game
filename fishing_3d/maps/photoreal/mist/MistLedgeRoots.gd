@@ -185,7 +185,9 @@ static func build(world)->Node3D:
 	var rows:Dictionary=world.keep(CACHE_PART,_payload.bind(world))
 	var holder:=Node3D.new();holder.name='MistLedgeRoots';world.add_child(holder)
 	var tris:=0
-	for key:String in ['ledges','roots']:
+	# The ledges are kept but not set up: on the far slope they read as thin
+	# plates stuck to it (blind review, 24 December 2026).
+	for key:String in ['roots']:
 		for arr:Array in rows[key]:
 			var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
 			var inst:=MeshInstance3D.new();inst.mesh=mesh;inst.material_override=rock if key=='ledges' else bark
