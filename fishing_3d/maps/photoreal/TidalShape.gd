@@ -77,7 +77,7 @@ static func bed(x: float, z: float) -> float:
 	# The creek's bank is a sharp low step, its foot strewn with the clods of
 	# mud that have given way below it. The line wanders in and out at arm's
 	# length, never two paces the same way.
-	var sw := lerpf(.12, .36, smoothstep(.18, .82, n(x * .19 + 47.0, z * .19 + 13.0) * .65 + n(x * .55 + 3.0, z * .55 + 71.0) * .35))
+	var sw := lerpf(.55, 1.80, smoothstep(.18, .82, n(x * .19 + 47.0, z * .19 + 13.0) * .65 + n(x * .55 + 3.0, z * .55 + 71.0) * .35))
 	var jag := (n(x * .61 + 13.0, z * .61 + 7.0) - .5) * .28 + (n(x * 1.45 + 3.0, z * 1.45 + 11.0) - .5) * .10
 	var dj := d + jag
 	var quiet := smoothstep(sw * .28, sw * 1.6, dj)
@@ -90,8 +90,11 @@ static func bed(x: float, z: float) -> float:
 	var band := smoothstep(.03, .22, dj) * (1.0 - smoothstep(.35, 1.5, dj))
 	y += (.032 + .055 * n(x * 3.7 + 9.0, z * 3.7 + 31.0)) * smoothstep(.48, .72, n(x * 1.7 + 13.0, z * 1.7 + 57.0) * .62 + n(x * 4.3 + 3.0, z * 4.3 + 4.0) * .38) * band
 	y -= .030 * smoothstep(.52, .76, n(x * .71 + 57.0, z * .71 + 23.0) * .60 + n(x * 2.2 + 7.0, z * 2.2) * .40) * band
-	var foot_band := smoothstep(-.10, .02, d) * (1.0 - smoothstep(.16, .52, d)) * smoothstep(.36, .66, n(x * .47 + 5.0, z * .47 + 19.0))
-	y += ((n(x * 1.35 + 17.0, z * 1.35 + 29.0) - .5) * .10 + (n(x * 3.1 + 11.0, z * 3.1 + 7.0) - .5) * .05) * foot_band
+	# Slumped clods along the waterline, scattered over the wet band.
+	var shore_band := smoothstep(-.15, .03, d) * (1.0 - smoothstep(.45, 1.65, d))
+	var clod := smoothstep(.46, .66, n(x * .95 + 13.0, z * .95 + 7.0) * .62 + n(x * 2.4 + 5.0, z * 2.4 + 11.0) * .38)
+	y += ((n(x * 1.35 + 17.0, z * 1.35 + 29.0) - .5) * .12 + (n(x * 3.6 + 11.0, z * 3.6 + 7.0) - .5) * .06) * clod * shore_band
+	y -= .018 * smoothstep(.55, .78, n(x * 1.6 + 3.0, z * 1.6 + 19.0)) * shore_band
 	# Shallow pans that the ebb leaves full.
 	y -= .016 * smoothstep(.66, .84, n(x * .15 + 110.0, z * .19 + 23.0) * .75 + n(x * .62 + 5.0, z * .62 + 90.0) * .25) * smoothstep(3.0, 6.0, d) * (1.0 - smoothstep(19.0, 21.0, z))
 	var lift := lerpf(.045, .085, n(x * .17 + 5.0, z * .17 + 71.0))
@@ -152,13 +155,36 @@ static func cut(x: float, z: float) -> float:
 	var fx := (x - RUNS_AT.x) / RUNS_CELL - .5
 	var fz := (z - RUNS_AT.y) / RUNS_CELL - .5
 	if fx < 0.0 or fz < 0.0 or fx >= RUNS_WIDE - 1 or fz >= RUNS_DOWN - 1: return 0.0
-	var i := int(fz) * RUNS_WIDE + int(fx)
-	var u := fx - floorf(fx)
-	var v := fz - floorf(fz)
-	var c := lerpf(lerpf(_cut[i], _cut[i + 1], u), lerpf(_cut[i + RUNS_WIDE], _cut[i + RUNS_WIDE + 1], u), v)
+	# Smooth bicubic B-spline read of the cut grid (same weights as the shader):
+	# a bilinear (or single-tap) read leaves stair-step stitches along runnel lips.
+	var bx := int(floorf(fx))
+	var by := int(floorf(fz))
+	var gx := fx - bx
+	var gy := fz - by
+	var w0 := (1.0 - gx) * (1.0 - gx) * (1.0 - gx) / 6.0
+	var w1 := (3.0 * gx * gx * gx - 6.0 * gx * gx + 4.0) / 6.0
+	var w2 := (-3.0 * gx * gx * gx + 3.0 * gx * gx + 3.0 * gx + 1.0) / 6.0
+	var w3 := gx * gx * gx / 6.0
+	var h0 := (1.0 - gy) * (1.0 - gy) * (1.0 - gy) / 6.0
+	var h1 := (3.0 * gy * gy * gy - 6.0 * gy * gy + 4.0) / 6.0
+	var h2 := (-3.0 * gy * gy * gy + 3.0 * gy * gy + 3.0 * gy + 1.0) / 6.0
+	var h3 := gy * gy * gy / 6.0
+	var ix0 := clampi(bx - 1, 0, RUNS_WIDE - 1)
+	var ix1 := clampi(bx, 0, RUNS_WIDE - 1)
+	var ix2 := clampi(bx + 1, 0, RUNS_WIDE - 1)
+	var ix3 := clampi(bx + 2, 0, RUNS_WIDE - 1)
+	var iy0 := clampi(by - 1, 0, RUNS_DOWN - 1) * RUNS_WIDE
+	var iy1 := clampi(by, 0, RUNS_DOWN - 1) * RUNS_WIDE
+	var iy2 := clampi(by + 1, 0, RUNS_DOWN - 1) * RUNS_WIDE
+	var iy3 := clampi(by + 2, 0, RUNS_DOWN - 1) * RUNS_WIDE
+	var r0 := w0 * _cut[iy0 + ix0] + w1 * _cut[iy0 + ix1] + w2 * _cut[iy0 + ix2] + w3 * _cut[iy0 + ix3]
+	var r1 := w0 * _cut[iy1 + ix0] + w1 * _cut[iy1 + ix1] + w2 * _cut[iy1 + ix2] + w3 * _cut[iy1 + ix3]
+	var r2 := w0 * _cut[iy2 + ix0] + w1 * _cut[iy2 + ix1] + w2 * _cut[iy2 + ix2] + w3 * _cut[iy2 + ix3]
+	var r3 := w0 * _cut[iy3 + ix0] + w1 * _cut[iy3 + ix1] + w2 * _cut[iy3 + ix2] + w3 * _cut[iy3 + ix3]
+	var c := h0 * r0 + h1 * r1 + h2 * r2 + h3 * r3
 	# The lip breaks off sharp and ragged instead of rounding over, wandering
 	# in and out a few centimetres so no channel edge runs smooth.
-	var cut_out := c * smoothstep(.018, .092, c + (n(x * 1.3 + 4.0, z * 1.3 + 9.0) - .5) * .030 + (n(x * 3.1, z * 3.1 + 5.0) - .5) * .018) if c > 0.0 else c
+	var cut_out := c * smoothstep(.012, .160, c + (n(x * 1.3 + 4.0, z * 1.3 + 9.0) - .5) * .030 + (n(x * 3.1, z * 3.1 + 5.0) - .5) * .018) if c > 0.0 else c
 	# Runnels shallow out as they meet the creek, so no low shard of mud is
 	# left cut off between two mouths at the waterline.
 	return cut_out * smoothstep(.25, 1.8, shore(x, z))
@@ -191,8 +217,10 @@ static func work_out(pools: bool) -> Array:
 		var level := _pools(smooth)
 		var both := PackedFloat32Array()
 		both.resize(raw.size() * 2)
+		# The texture holds the same smoothed cut grid as _cut, so the shader's
+		# bicubic read and cut() agree everywhere, narrow rills included.
 		for i in raw.size():
-			both[i * 2] = raw[i]
+			both[i * 2] = smooth[i]
 			both[i * 2 + 1] = level[i]
 		var image := Image.create_from_data(RUNS_WIDE, RUNS_DOWN, false, Image.FORMAT_RGF, both.to_byte_array())
 		image.convert(Image.FORMAT_RGH)
@@ -213,12 +241,8 @@ static func _network() -> Array:
 			var at := Vector2(cx(z) + side * (half_width(z) + .2), z)
 			_grow(all, taken, rng, at, (0.0 if side > 0.0 else PI) + rng.randf_range(-.5, .5), long, lerpf(.65, 1.9, (long - 12.0) / 50.0) * rng.randf_range(.8, 1.25), -.10, 0, side)
 			z -= rng.randf_range(5.0, 13.0)
-		# Short rills that only drain the bank itself: varied in heading and
-		# length, never a row of parallel scratches.
-		z = 11.0
-		while z > -100.0:
-			_grow(all, taken, rng, Vector2(cx(z) + side * (half_width(z) + .2), z), (0.0 if side > 0.0 else PI) + rng.randf_range(-1.1, 1.1), rng.randf_range(2.0, 8.0), rng.randf_range(.10, .32), -.045, 2, side)
-			z -= rng.randf_range(1.6, 5.5)
+		# No thin short runnels here: anything narrower than the mesh cannot
+		# be carved into it without stitching the ground into dotted seams.
 	return all
 
 
@@ -520,8 +544,8 @@ static func _billow(x: float, z: float) -> float:
 
 static func _rill_thr(x: float, z: float) -> float:
 	var d := shore(x, z)
-	var t := lerpf(9.0, 18.0, smoothstep(20.0, 50.0, d))
-	if marsh(x, z) > .3: t *= 2.0
+	var t := lerpf(12.0, 26.0, smoothstep(20.0, 50.0, d))
+	if marsh(x, z) > .3: t *= 1.8
 	return t
 
 
@@ -560,11 +584,12 @@ static func rills_made() -> Array:
 			var h := height(x, z)
 			var sh := shore(x, z)
 			zz[idx] = h + (_billow(x, z) if sh > 1.0 else 0.0)
-			if sh < 1.2 or i == 0 or j == 0 or i == FW - 1 or j == FH - 1: out[idx] = 1
+			if sh < 1.2: out[idx] = 1
 	# Priority flood: fill every hollow to its rim, tiny slope kept so all drain.
 	var seen := PackedByteArray(); seen.resize(N)
 	var fill := PackedFloat32Array(); fill.resize(N)
 	var lev := PackedFloat32Array(); lev.resize(N)
+	var par := PackedInt32Array(); par.resize(N); par.fill(-1)
 	var hk := PackedFloat32Array(); hk.resize(N + 8)
 	var hv := PackedInt32Array(); hv.resize(N + 8)
 	var hn := 0
@@ -593,8 +618,10 @@ static func rills_made() -> Array:
 			var nk := maxf(zz[ni], ck + 1e-4)
 			fill[ni] = nk - zz[ni]
 			lev[ni] = nk
+			par[ni] = ci
 			hn = _hpush(hk, hv, hn, nk, ni)
-	# Steepest descent receiver and drainage area, high to low.
+	# Steepest descent receiver and drainage area, high to low. Every cell has
+	# a way out through the flood parent, so no branch ever ends inland.
 	var rout := PackedFloat32Array(); rout.resize(N)
 	for idx in N:
 		rout[idx] = lev[idx] + (n(xs[idx] * .43 + 11.0, zs[idx] * .43 + 5.0) - .5) * .0007
@@ -620,48 +647,122 @@ static func rills_made() -> Array:
 			if sl > bslope:
 				bslope = sl
 				best = ni
+		if best < 0: best = par[idx]
 		recv[idx] = best
 	for ii in N:
 		var idx: int = ord[ii]
 		var r := recv[idx]
 		if r >= 0: acc[r] += acc[idx]
-	# Cells that carry a rill; sources are cells no rill cell drains into.
+	# Keep only the biggest trunks that reach an outlet and carry at least two
+	# tributaries; everything else is dropped.
 	var rmask := PackedByteArray(); rmask.resize(N)
-	var thr := PackedFloat32Array(); thr.resize(N)
-	for idx in N:
-		var t := _rill_thr(xs[idx], zs[idx])
-		thr[idx] = t
-		if shore(xs[idx], zs[idx]) > .25 and acc[idx] >= t and out[idx] == 0:
-			rmask[idx] = 1
-	var inflow := PackedByteArray(); inflow.resize(N)
-	for idx in N:
-		if rmask[idx] == 0: continue
-		var r := recv[idx]
-		if r >= 0 and rmask[r] == 1: inflow[r] = 1
-	# Trace every branch from its source down to where it joins or ends.
+	var comp := PackedInt32Array(); comp.resize(N); comp.fill(-1)
 	var chains := []
+	var chosen: Array = []
+	for sc: float in [1.0, .75, .58, .45, .34, 1.3]:
+		rmask.fill(0)
+		for idx in N:
+			if shore(xs[idx], zs[idx]) > .25 and out[idx] == 0 and acc[idx] >= _rill_thr(xs[idx], zs[idx]) * sc:
+				rmask[idx] = 1
+		comp.fill(-1)
+		var comps := []
+		var stack := PackedInt32Array(); stack.resize(N)
+		for idx in N:
+			if rmask[idx] == 0 or comp[idx] >= 0: continue
+			var top := 0
+			stack[top] = idx; top += 1
+			comp[idx] = idx
+			var cells := []
+			var maxa := 0.0
+			var maxc := idx
+			while top > 0:
+				top -= 1
+				var c := stack[top]
+				cells.append(c)
+				if acc[c] > maxa:
+					maxa = acc[c]; maxc = c
+				var cx := c % FW
+				var cy := c / FW
+				for k in range(8):
+					var nx: int = cx + dxs[k]
+					var ny: int = cy + dzs[k]
+					if nx < 0 or ny < 0 or nx >= FW or ny >= FH: continue
+					var ni: int = ny * FW + nx
+					if rmask[ni] == 0 or comp[ni] >= 0: continue
+					comp[ni] = idx
+					stack[top] = ni; top += 1
+			# Follow the biggest cell down: it must reach an exit.
+			var cur := maxc
+			var hits := false
+			var guard := 0
+			while cur >= 0 and guard < N:
+				guard += 1
+				if out[cur] == 1:
+					hits = true; break
+				cur = recv[cur]
+			if not hits: continue
+			var inflow := {}
+			for c in cells:
+				var r := recv[c]
+				if r >= 0 and rmask[r] == 1: inflow[r] = 1
+			var sources := 0
+			for c in cells:
+				if not inflow.has(c):
+					# A source whose walk down to the outlet is long enough.
+					var q: int = int(c)
+					var ln := 0
+					while q >= 0 and ln < 4000:
+						ln += 1
+						if out[q] == 1: break
+						q = recv[q]
+					if ln >= 3: sources += 1
+			if sources < 3: continue
+			comps.append([maxa, idx, cells])
+		comps.sort_custom(func(a, b): return a[0] > b[0])
+		var keep_n := mini(comps.size(), 12)
+		if keep_n >= 8:
+			chosen = comps.slice(0, keep_n)
+			break
+	# Trace complete branches of the chosen trunks from source to outlet.
+	var kept := {}
+	for kc in chosen: kept[kc[1]] = true
+	comp.fill(-1)
 	var total_len := 0.0
+	var rc := 0
+	# Label the chosen cells for tracing.
+	for kc in chosen:
+		for c in kc[2]: comp[c] = kc[1]
+	var inflow2 := PackedByteArray(); inflow2.resize(N)
 	for idx in N:
-		if rmask[idx] == 0 or inflow[idx] == 1: continue
+		if comp[idx] < 0: continue
+		var r := recv[idx]
+		if r >= 0 and comp[r] >= 0: inflow2[r] = 1
+	for idx in N:
+		if comp[idx] < 0 or inflow2[idx] == 1: continue
 		var pts := []
 		var vals := []
 		var cur := idx
 		var guard := 0
-		while cur >= 0 and guard < 3000:
+		while cur >= 0 and guard < 4000:
 			guard += 1
 			pts.append(Vector2(xs[cur], zs[cur]))
 			vals.append(acc[cur])
+			if out[cur] == 1: break
 			var r := recv[cur]
-			if r >= 0 and out[r] == 1:
+			if r < 0: break
+			if comp[r] < 0:
 				pts.append(Vector2(xs[r], zs[r]))
 				vals.append(acc[r])
 				break
-			cur = r if (r >= 0 and rmask[r] == 1) else -1
-		if pts.size() < 2: continue
+			cur = r
+		if pts.size() < 3: continue
 		var ch := _chaikin(pts, vals, 3)
 		chains.append(ch)
 		for i in pts.size() - 1:
 			total_len += (pts[i + 1] as Vector2).distance_to(pts[i])
+	var ch_cells := 0
+	for idx in N:
+		if comp[idx] >= 0: ch_cells += 1
 	# Paint the chains into the high-resolution map at RILL_CELL.
 	var w := int(RILL_SPAN.x / RILL_CELL)
 	var h := int(RILL_SPAN.y / RILL_CELL)
@@ -680,20 +781,21 @@ static func rills_made() -> Array:
 		for i in pts.size():
 			var q: Vector2 = pts[i]
 			var A: float = vals[i]
-			var aw := clampf(.085 * pow(A, .42), .07, .70)
-			var ad := clampf(.012 * pow(A, .40), .012, .105)
+			var down := smoothstep(12.0, 260.0, A)
+			var aw := clampf(.25 + .65 * down, .25, .9)
+			var ad := clampf(.045 + .085 * down, .04, .13)
 			var t0 := _rill_thr(q.x, q.y)
-			ad *= smoothstep(t0, t0 * 1.9, A)
+			ad *= smoothstep(t0 * .6, t0 * 1.6, A)
 			var along := s + float(i) * .01
-			aw *= .80 + .40 * n(along * .8 + seed, 7.1)
-			ad *= .80 + .40 * n(along * 1.1 + seed, 3.7)
+			aw *= .84 + .32 * n(along * .7 + seed, 7.1)
+			ad *= .84 + .32 * n(along * 1.1 + seed, 3.7)
 			var turn := 0.0
 			if i > 0 and i < pts.size() - 1:
 				var d0: Vector2 = (pts[i] as Vector2) - (pts[i - 1] as Vector2)
 				var d1: Vector2 = (pts[i + 1] as Vector2) - (pts[i] as Vector2)
 				if d0.length() > 1e-4 and d1.length() > 1e-4:
 					turn = clampf(d0.normalized().cross(d1.normalized()) * 2.4, -.45, .45)
-			wp.append(q); ww.append(maxf(aw, .07)); wd.append(maxf(ad, 0.0)); wt.append(turn)
+			wp.append(q); ww.append(clampf(aw, .25, .9)); wd.append(maxf(ad, 0.0)); wt.append(turn)
 		for i in pts.size() - 1:
 			var a0: Vector2 = wp[i]
 			var b0: Vector2 = wp[i + 1]
@@ -722,20 +824,22 @@ static func rills_made() -> Array:
 					var side := signf(seg.cross(off))
 					if side != 0.0: half *= 1.0 + turn * side
 					if dist >= half: continue
-					var prof := lerpf(d0v, d1v, tt) * (1.0 - (dist / half) * (dist / half))
+					var prof := lerpf(d0v, d1v, tt) * (1.0 - dist / half)
+					prof *= smoothstep(0.0, .10, 1.0 - dist / half)
 					var val := int(clampf(prof * 255.0 / .20, 0.0, 255.0))
 					var k := (j * w + ii) * 3
 					if val > buf[k]: buf[k] = val
-	# Pools: every filled hollow 1.5 cm or more deep, 0.15 to 6 m^2, one flat level.
-	var comp := PackedInt32Array(); comp.resize(N); comp.fill(-1)
+	# Pools from the same fill: shallow hollows of 6 mm or more, 0.15 to 10 m^2,
+	# each one flat. Their coverage is painted with smooth bilinear weights.
+	var pcomp := PackedInt32Array(); pcomp.resize(N); pcomp.fill(-1)
 	var pool_area := 0.0
 	var pool_n := 0
 	var stack := PackedInt32Array(); stack.resize(N)
 	for idx in N:
-		if comp[idx] >= 0 or fill[idx] < .015: continue
+		if pcomp[idx] >= 0 or fill[idx] < .007: continue
 		var top := 0
 		stack[top] = idx; top += 1
-		comp[idx] = idx
+		pcomp[idx] = idx
 		var cells := []
 		while top > 0:
 			top -= 1
@@ -743,26 +847,24 @@ static func rills_made() -> Array:
 			cells.append(c)
 			var cx := c % FW
 			var cy := c / FW
-			var ddx := PackedInt32Array([1, -1, 0, 0])
-			var ddz := PackedInt32Array([0, 0, 1, -1])
 			for k in range(4):
-				var nx: int = cx + ddx[k]
-				var ny: int = cy + ddz[k]
+				var nx: int = cx + (1 if k == 0 else (-1 if k == 1 else 0))
+				var ny: int = cy + (1 if k == 2 else (-1 if k == 3 else 0))
 				if nx < 0 or ny < 0 or nx >= FW or ny >= FH: continue
 				var ni: int = ny * FW + nx
-				if comp[ni] >= 0 or fill[ni] < .015: continue
-				comp[ni] = idx
+				if pcomp[ni] >= 0 or fill[ni] < .007: continue
+				pcomp[ni] = idx
 				stack[top] = ni; top += 1
 		var area := cells.size() * FLOW_CELL * FLOW_CELL
-		if area < .15 or area > 6.0: continue
+		if area < .35 or area > 14.0: continue
+		pcomp[idx] = idx
+		for c in cells: pcomp[c] = idx
 		pool_area += area
 		pool_n += 1
 		var lv := 9999.0
 		for c in cells:
 			lv = minf(lv, lev[c])
 		var encg := int(clampf((lv + .12) / .60 * 255.0, 0.0, 255.0))
-		# Paint the pool through bilinear coverage of its cells, so its rim is a
-		# smooth water line that the high ground then clips, never a square block.
 		var x0 := 1e9
 		var x1 := -1e9
 		var z0 := 1e9
@@ -794,17 +896,15 @@ static func rills_made() -> Array:
 					for dzx in range(2):
 						var bx := ix + dzx
 						if bx < 0 or bx >= FW: continue
-						if comp[by * FW + bx] == idx:
+						if pcomp[by * FW + bx] == idx:
 							cov += wy * (ux if dzx == 1 else 1.0 - ux)
 				if cov <= .01: continue
 				var k := (j * w + ii) * 3
 				buf[k + 1] = encg
 				buf[k + 2] = int(clampf(cov * 255.0, 0.0, 255.0))
-	var rc := 0
-	for idx in N:
-		if rmask[idx] == 1: rc += 1
-	var ul := rc * FLOW_CELL * 1.12
-	rill_stats = {'chains': chains.size(), 'length': total_len, 'uniq': ul, 'dens': ul / (RILL_SPAN.x * RILL_SPAN.y), 'pools': pool_n, 'pool_area': pool_area}
+	# Note pools painted after rills can cover R only if overlapping? leave R.
+	var ul := ch_cells * FLOW_CELL * 1.12
+	rill_stats = {'chains': chains.size(), 'trunks': chosen.size(), 'length': total_len, 'uniq': ul, 'dens': ul / (RILL_SPAN.x * RILL_SPAN.y), 'pools': pool_n, 'pool_area': pool_area}
 	return [buf, w, h]
 
 

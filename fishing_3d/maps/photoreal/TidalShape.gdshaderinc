@@ -36,15 +36,26 @@ float tidal_lip(float c, vec2 p, float soft) {
 	// formula as TidalShape.gd cut(), independent of the mesh's soft level.
 	if (c <= 0.0) return c;
 	float torn = (n(p * 1.3 + vec2(4.0, 9.0)) - 0.5) * 0.030 + (n(p * 3.1 + vec2(0.0, 5.0)) - 0.5) * 0.018;
-	return c * smoothstep(0.018, 0.092, c + torn);
+	return c * smoothstep(0.012, 0.160, c + torn);
 }
 
 float tidal_cut(vec2 p, float soft) {
 	vec2 uv = (p - RUNS_AT) / RUNS_SPAN;
 	if (uv.x < 0.002 || uv.y < 0.002 || uv.x > 0.998 || uv.y > 0.998) return 0.0;
-	// One bilinear read, exactly as TidalShape.gd reads its cut grid: the same
-	// height at every point whichever mesh ring or soft level is drawing it.
-	float cut0 = textureLod(runs, uv, 0.0).r;
+	// Smooth bicubic B-spline read, the same weights as TidalShape.gd cut():
+	// the same height whichever mesh ring draws it, without lip stair steps.
+	vec2 tc = uv * RUNS_CELLS - 0.5;
+	vec2 b = floor(tc);
+	vec2 f = tc - b;
+	vec4 wx = vec4((1.0 - f.x) * (1.0 - f.x) * (1.0 - f.x), 3.0 * f.x * f.x * f.x - 6.0 * f.x * f.x + 4.0, -3.0 * f.x * f.x * f.x + 3.0 * f.x * f.x + 3.0 * f.x + 1.0, f.x * f.x * f.x) / 6.0;
+	vec4 wy = vec4((1.0 - f.y) * (1.0 - f.y) * (1.0 - f.y), 3.0 * f.y * f.y * f.y - 6.0 * f.y * f.y + 4.0, -3.0 * f.y * f.y * f.y + 3.0 * f.y * f.y + 3.0 * f.y + 1.0, f.y * f.y * f.y) / 6.0;
+	float cut0 = 0.0;
+	for (int j = 0; j < 4; j++) {
+		for (int i = 0; i < 4; i++) {
+			vec2 u = (b + vec2(float(i) - 1.0, float(j) - 1.0) + 0.5) / RUNS_CELLS;
+			cut0 += wx[i] * wy[j] * textureLod(runs, clamp(u, vec2(0.001), vec2(0.999)), 0.0).r;
+		}
+	}
 	return tidal_lip(cut0, p, soft) * smoothstep(0.25, 1.8, tidal_shore(p));
 }
 
@@ -58,7 +69,7 @@ float tidal_pool(vec2 p) {
 // Height of the ground over mid-tide water, as MapBase's height(). The mud
 // comes down in coves and spits to a shelf under a hand of water; a float
 // lies only past the creek's own edge, where tidal_shore() is 0.
-float tidal_height(vec2 p, float soft) {
+float tidal_height_k(vec2 p, float soft, float ck) {
 	float d = tidal_shore(p);
 	if (d < 0.0) {
 		float brink = mix(0.2, 1.9, smoothstep(0.25, 0.75, n(p * 0.16 + vec2(13.0, 5.0)))) + (n(p * 0.6 + vec2(0.0, 80.0)) - 0.5) * 2.2 + (n(p * 1.9 + vec2(0.0, 33.0)) - 0.5) * 0.9;
@@ -78,7 +89,7 @@ float tidal_height(vec2 p, float soft) {
 	// The creek's bank is a sharp low step, its foot strewn with the clods of
 	// mud that have given way below it. The line wanders in and out at arm's
 	// length, never two paces the same way.
-	float sw = mix(0.12, 0.36, smoothstep(0.18, 0.82, n(p * 0.19 + vec2(47.0, 13.0)) * 0.65 + n(p * 0.55 + vec2(3.0, 71.0)) * 0.35));
+	float sw = mix(0.55, 1.80, smoothstep(0.18, 0.82, n(p * 0.19 + vec2(47.0, 13.0)) * 0.65 + n(p * 0.55 + vec2(3.0, 71.0)) * 0.35));
 	float jag = (n(p * 0.61 + vec2(13.0, 7.0)) - 0.5) * 0.28 + (n(p * 1.45 + vec2(3.0, 11.0)) - 0.5) * 0.10;
 	float dj = d + jag;
 	float quiet = smoothstep(sw * 0.28, sw * 1.6, dj);
@@ -91,14 +102,17 @@ float tidal_height(vec2 p, float soft) {
 	float band = smoothstep(0.03, 0.22, dj) * (1.0 - smoothstep(0.35, 1.5, dj));
 	y += (0.032 + 0.055 * n(p * 3.7 + vec2(9.0, 31.0))) * smoothstep(0.48, 0.72, n(p * 1.7 + vec2(13.0, 57.0)) * 0.62 + n(p * 4.3 + vec2(3.0, 4.0)) * 0.38) * band;
 	y -= 0.030 * smoothstep(0.52, 0.76, n(p * 0.71 + vec2(57.0, 23.0)) * 0.60 + n(p * 2.2 + vec2(7.0, 0.0)) * 0.40) * band;
-	float foot_band = smoothstep(-0.10, 0.02, d) * (1.0 - smoothstep(0.16, 0.52, d)) * smoothstep(0.36, 0.66, n(p * 0.47 + vec2(5.0, 19.0)));
-	y += ((n(p * 1.35 + vec2(17.0, 29.0)) - 0.5) * 0.10 + (n(p * 3.1 + vec2(11.0, 7.0)) - 0.5) * 0.05) * foot_band;
+	// Slumped clods along the waterline, scattered over the wet band.
+	float shore_band = smoothstep(-0.15, 0.03, d) * (1.0 - smoothstep(0.45, 1.65, d));
+	float clod = smoothstep(0.46, 0.66, n(p * 0.95 + vec2(13.0, 7.0)) * 0.62 + n(p * 2.4 + vec2(5.0, 11.0)) * 0.38);
+	y += ((n(p * 1.35 + vec2(17.0, 29.0)) - 0.5) * 0.12 + (n(p * 3.6 + vec2(11.0, 7.0)) - 0.5) * 0.06) * clod * shore_band;
+	y -= 0.018 * smoothstep(0.55, 0.78, n(p * 1.6 + vec2(3.0, 19.0))) * shore_band;
 	y -= 0.016 * smoothstep(0.66, 0.84, n(p * vec2(0.15, 0.19) + vec2(110.0, 23.0)) * 0.75 + n(p * 0.62 + vec2(5.0, 90.0)) * 0.25) * smoothstep(3.0, 6.0, d) * (1.0 - smoothstep(19.0, 21.0, p.y));
 	float lift = mix(0.045, 0.085, n(p * 0.17 + vec2(5.0, 71.0)));
 	// Nothing outside a cut runnel lies below the tide: the flat's lowest mud
 	// stays a hand above the water, so no chain of shallows beads along a contour.
 	float base = mix(-0.112, max(y + lift, 0.085), smoothstep(0.0, sw, dj));
-	float c = tidal_cut(p, soft);
+	float c = ck > 0.0 ? tidal_cut(p, soft) * ck : 0.0;
 	float fl = mix(-0.112, 0.092, smoothstep(0.35, 0.9, d));
 	float rem = base - fl;
 	y = base - c;
@@ -107,6 +121,10 @@ float tidal_height(vec2 p, float soft) {
 	if (p.y > 22.0) y = max(y, smoothstep(22.0, 30.0, p.y) * DIKE_TOP - smoothstep(38.0, 44.0, p.y) * (DIKE_TOP - 1.0));
 	return y;
 }
+
+float tidal_height(vec2 p, float soft) { return tidal_height_k(p, soft, 1.0); }
+// The ground with no runnel cut in it (smooth base for screen-space normals).
+float tidal_height_plain(vec2 p) { return tidal_height_k(p, 0.30, 0.0); }
 
 // Where seepweed stands, 0 to 1: broken patches on the high flat along the
 // dike, thinning out into it, and here and there down the creek's levees.

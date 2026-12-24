@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Tidal flat: 23 checks, 0 failures
+## CI: Tidal flat: 24 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/TidalFlatTrial.gd
 ## The creek down the middle of the mudflat takes a float all the way out,
@@ -52,6 +52,31 @@ func run() -> void:
 		var pz := 3.0 + dz
 		worst = maxf(worst, absf(map.drawn_height(px, pz) - map.height(px, pz)))
 	check(worst <= 0.02, 'drawn ground under the feet matches walking height (max %.3f m)' % worst)
+	# The shader's bicubic read of the cut map, ported to GDScript reading the
+	# texture the shader gets, agrees with cut(): no narrow-rill disagreement.
+	var Shape = preload('res://maps/photoreal/TidalShape.gd')
+	if Shape.runs == null: Shape.lay(Shape.work_out(true))
+	var cworst := 0.0
+	for i in 60:
+		var sx := -40.0 + fposmod(float(i) * 13.7, 80.0)
+		var sz := -60.0 + fposmod(float(i) * 7.3, 90.0)
+		var uv := Vector2((sx - Shape.RUNS_AT.x) / (Shape.RUNS_WIDE * Shape.RUNS_CELL), (sz - Shape.RUNS_AT.y) / (Shape.RUNS_DOWN * Shape.RUNS_CELL))
+		if uv.x < 0.002 or uv.y < 0.002 or uv.x > 0.998 or uv.y > 0.998: continue
+		var tc := Vector2(uv.x * Shape.RUNS_WIDE, uv.y * Shape.RUNS_DOWN) - Vector2(.5, .5)
+		var b := tc.floor()
+		var f := tc - b
+		var wx := [pow(1.0 - f.x, 3.0), 3.0 * f.x * f.x * f.x - 6.0 * f.x * f.x + 4.0, -3.0 * f.x * f.x * f.x + 3.0 * f.x * f.x + 3.0 * f.x + 1.0, f.x * f.x * f.x]
+		var wy := [pow(1.0 - f.y, 3.0), 3.0 * f.y * f.y * f.y - 6.0 * f.y * f.y + 4.0, -3.0 * f.y * f.y * f.y + 3.0 * f.y * f.y + 3.0 * f.y + 1.0, f.y * f.y * f.y]
+		var c0 := 0.0
+		for qy in 4:
+			var ry := clampi(int(b.y) + qy - 1, 0, Shape.RUNS_DOWN - 1)
+			for qx in 4:
+				var rx := clampi(int(b.x) + qx - 1, 0, Shape.RUNS_WIDE - 1)
+				c0 += wx[qx] * wy[qy] * Shape.runs.get_pixel(rx, ry).r / 36.0
+		var torn := (Shape.n(sx * 1.3 + 4.0, sz * 1.3 + 9.0) - .5) * .030 + (Shape.n(sx * 3.1, sz * 3.1 + 5.0) - .5) * .018
+		var lip := (c0 * smoothstep(.012, .160, c0 + torn) if c0 > 0.0 else c0) * smoothstep(.25, 1.8, Shape.shore(sx, sz))
+		cworst = maxf(cworst, absf(lip - Shape.cut(sx, sz)))
+	check(cworst <= 0.006, 'shader-style bicubic cut read matches cut() (max %.4f m)' % cworst)
 	# Beyond the flats the open sea is water again.
 	check(map.shore(0, map.SEA_Z - 10.0) < 0.0, 'open sea beyond the flats')
 	map.queue_free()
