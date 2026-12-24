@@ -113,145 +113,56 @@ static func _clear(p:Vector2,radius:float,occupied:Array)->bool:
 	for old:Vector3 in occupied:
 		if p.distance_to(Vector2(old.x,old.y))<(radius+old.z)*.74:return false
 	return true
-# A fractured, tabular granite prism. Corresponding corners survive through
-# the strata: true angular joint faces, thin recessed horizontal seams and
-# a broad irregular summit, never a smooth radial dome.
-static func _fractured(world,pose:Transform3D,span:Vector2,low:float,high:float,key:int)->ArrayMesh:
-	var rng:=RandomNumberGenerator.new();rng.seed=key*919+77
-	var ring:Array[Vector2]=[]
-	var n:=8
-	for i in n:
-		var angle:=TAU*float(i)/n+rng.randf_range(-.13,.13)
-		ring.append(Vector2(cos(angle)*span.x*.5,sin(angle)*span.y*.5)*rng.randf_range(.83,1.0))
-	var lift:Array[float]=[]
-	for i in n:lift.append(rng.randf_range(-.16,.12)*(high-low))
-	# Chip each corner inward by a different amount. Two corners per old
-	# vertex keep the existing conservative footprint and break planar slabs.
-	var corners:=ring.duplicate()
-	var old_lift:=lift.duplicate()
-	ring.clear();lift.clear()
-	for i in n:
-		var prev:=(i+n-1)%n
-		var next:=(i+1)%n
-		var a:=rng.randf_range(.09,.30);var b:=rng.randf_range(.06,.24)
-		ring.append(corners[i].lerp(corners[prev],a))
-		ring.append(corners[i].lerp(corners[next],b))
-		lift.append(lerpf(old_lift[i],old_lift[prev],a))
-		lift.append(lerpf(old_lift[i],old_lift[next],b))
-	n=ring.size()
-	var rows:Array=[]
-	for j in 8:
-		var t:float=[0.,.12,.43,.46,.50,.81,.93,1.][j]
-		var width:float=[.75,1.,.94,.87,.98,.91,.82,.70][j]
-		var row:Array[Vector3]=[]
-		for i in n:
-			# A few corners lose extra material along one stratum, not an
-			# all-over noisy normal. No outward displacement.
-			var chipped:=1.-(.06+.07*absf(sin(float(key+i*17+j*11))))*float((i+j*3)%5==0)
-			var point:=ring[i]*width*chipped+Vector2(.10*t*span.x,-.08*t*span.y)
-			var y:float=lerpf(low,high,t)+lift[i]*t
-			var wp:=pose*Vector3(point.x,0.,point.y)
-			if j==0:y=minf(y,world.drawn_height(wp.x,wp.z)-pose.origin.y-.12)
-			row.append(Vector3(point.x,y,point.y))
-		rows.append(row)
-	var st:=Mesher.surface()
-	for i in n:
-		var k:=(i+1)%n
-		_flat(st,Vector3(0.,low-.18,0.),rows[0][k],rows[0][i])
-		for j in rows.size()-1:
-			_flat(st,rows[j][i],rows[j][k],rows[j+1][k])
-			_flat(st,rows[j][i],rows[j+1][k],rows[j+1][i])
-		_flat(st,Vector3(.10*span.x,high,-.08*span.y),rows[-1][i],rows[-1][k])
-	return Mesher.finish(st)
 
-static func _flat(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3)->void:
-	var n:Vector3=(c-a).cross(b-a).normalized()
-	var axis:int=n.abs().max_axis_index()
-	for p:Vector3 in [a,b,c]:
-		var uv:=Vector2(p.z,p.y) if axis==0 else (Vector2(p.x,p.z) if axis==1 else Vector2(p.x,p.y))
-		Mesher._vert(st,p,n,uv)
+## Three low reefs that run out of the sand into the sea: a scanned shore of
+## rock, pressed flat, with scanned boulders lying against it. The stone is
+## one dark wet-footed scan, so what lies together reads as one rock.
+const REEF:=preload('res://assets/models/coast_rocks_01.glb')
+const LOOSE:=[preload('res://assets/photoreal/nature/boulder_wet.glb'),preload('res://assets/photoreal/nature/slab_moss.glb'),preload('res://assets/photoreal/nature/boulder_moss.glb')]
 
-static func _grant(world,p:Vector2,span:Vector2,rot:float,top:float,key:int)->Dictionary:
-	var pose:=Transform3D(Basis(Vector3.UP,rot),Vector3(p.x,0.,p.y))
-	# Grid sample including the entire conservative rectangular footprint.
-	var bed_min:=INF
-	for i in 13:
-		for j in 13:
-			var wp:=pose*Vector3(span.x*(i/12.-.5)*1.25,0.,span.y*(j/12.-.5)*1.25)
-			var h:float=world.drawn_height(wp.x,wp.z)
-			if h> -float(world.wade)-.06 or wp.z>world.zs(wp.x)-.30:return {}
-			if wp.x< -103. or wp.x> -13.:return {}
-			bed_min=minf(bed_min,h)
-	var mesh:=_fractured(world,pose,span,bed_min-.15,top,key)
-	var low:=INF;var high:=-INF
-	for v:Vector3 in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
-		var wp:=pose*v;var h:float=world.drawn_height(wp.x,wp.z)
-		if h> -float(world.wade)-.06 or wp.z>world.zs(wp.x)-.30:return {}
-		low=minf(low,wp.y-h);high=maxf(high,wp.y)
-	if low>-.10:return {}
-	return {'pose':pose,'mesh':mesh,'span':span,'key':key,'high':high,'buried':low,'bed_min':bed_min}
+static func _mesh_of(scene:PackedScene)->Mesh:
+	var it:Node=scene.instantiate()
+	var mesh:Mesh=(it if it is MeshInstance3D else it.find_children('*','MeshInstance3D',true,false)[0]).mesh
+	it.free()
+	return mesh
 
-# Scoped beach surface: direct bindings ensure the scan remains available
-# under the headless test as well as Forward+.
-static func _granite_material()->ShaderMaterial:
-	var m:=ShaderMaterial.new()
-	m.shader=preload('res://maps/photoreal/harbour/HarbourBeachGranite.gdshader')
-	m.set_shader_parameter('scan_albedo',preload('res://assets/photoreal/seaside_rock_diff.webp'))
-	m.set_shader_parameter('scan_normal',preload('res://assets/photoreal/seaside_rock_nor.webp'))
-	m.set_shader_parameter('scan_arm',preload('res://assets/photoreal/seaside_rock_arm.webp'))
-	return m
-
-static func _plant_mass(world,piece:Dictionary,gi:int,k:int,mat:ShaderMaterial)->void:
+static func _lay(world,mesh:Mesh,how:Transform3D,mat:Material,called:String)->void:
 	var node:=MeshInstance3D.new()
-	node.mesh=piece.mesh;node.transform=piece.pose;node.material_override=mat
-	node.name='SolbaramBeachCrest_%d_%d'%[gi,k]
-	node.set_meta('crest_group',gi);node.set_meta('source_size',piece.span)
-	node.set_meta('source_seed',piece.key);node.set_meta('crest_y',piece.high)
-	node.set_meta('bed_min',piece.bed_min);node.set_meta('buried_m',piece.buried)
+	node.mesh=mesh;node.transform=how;node.material_override=mat;node.name=called
 	world.add_child(node)
 
 static func crest_groups(world,occupied:Array)->Dictionary:
-	var groups:Array=[];var made:=0;var chips:=0
-	# Alongshore cells are equal length, independent of any camera.
+	var mat:Material=load('res://maps/Fidelity.gd').wet_scan_material('seaside_rock',.42,Color(.40,.37,.33),0.,.55,.70,.55)
+	var reef:=_mesh_of(REEF)
+	var loose:=[]
+	for one:PackedScene in LOOSE:loose.append(_mesh_of(one))
+	var stones:=0
 	for gi in 3:
 		var rng:=RandomNumberGenerator.new();rng.seed=991271+gi*5309
-		var lo:=lerpf(-100.,-14.,gi/3.)
-		var hi:=lerpf(-100.,-14.,(gi+1)/3.)
-		var pieces:Array=[];var centre:=Vector2.ZERO
-		for attempt in 80:
-			var x:=rng.randf_range(lo+4.8,hi-4.8)
-			var d:=rng.randf_range(2.5,4.3)
-			centre=Vector2(x,float(world.zs(x))-d)
-			var yaw:=rng.randf_range(-.30,.30)
-			var trial:Array=[]
-			# Three touching but distinct strata, common strike; opposing joint
-			# faces approach within a few centimetres, not repeated silhouettes.
-			for k in 3:
-				var p:=centre+Vector2([-2.35,0.,2.30][k],[-.10,.22,-.55][k]).rotated(-yaw)
-				var span:=Vector2([2.65,3.25,2.68][k],rng.randf_range(1.5,2.15))
-				var top:float=[rng.randf_range(1.,1.4),rng.randf_range(1.65,2.05),rng.randf_range(1.12,1.55)][k]
-				var piece:=_grant(world,p,span,yaw+rng.randf_range(-.08,.08),top,12400+gi*1000+attempt*4+k)
-				if piece.is_empty() or not _clear(p,span.length()*.43,occupied):break
-				trial.append(piece)
-			if trial.size()==3:pieces=trial;break
-		if pieces.is_empty():groups.append(0);continue
-		var mat:=_granite_material()
-		for k in pieces.size():
-			_plant_mass(world,pieces[k],gi,k,mat);made+=1
-			var p:Vector3=pieces[k].pose.origin
-			occupied.append(Vector3(p.x,p.z,1.25))
-		groups.append(pieces.size())
-		# Chip apron on the safe wet side; 20–60 cm graded fragments.
-		for k in 35:
-			var p:=centre+Vector2(rng.randf_range(-4.5,4.5),rng.randf_range(-2.7,1.5))
-			var span:=Vector2(rng.randf_range(.20,.60),rng.randf_range(.18,.39))
-			if not _clear(p,span.length()*.6,occupied):continue
-			var bed:float=world.drawn_height(p.x,p.y)
-			var piece:=_grant(world,p,span,rng.randf()*TAU,bed+span.x*.62,19000+gi*100+k)
-			if piece.is_empty():continue
-			_plant_mass(world,piece,gi,k+3,mat)
-			var node:Node=world.get_child(world.get_child_count()-1)
-			node.name='SolbaramBeachChip_%d_%d'%[gi,k]
-			occupied.append(Vector3(p.x,p.y,span.length()*.6));chips+=1
-	var report:={'groups':groups,'count':made,'chips':chips,'seed':991271}
+		var x:=lerpf(-92.,-22.,(gi+rng.randf_range(.3,.7))/3.)
+		# Across the edge of the water: a third of it on the sand.
+		var at:=Vector2(x,float(world.zs(x))-rng.randf_range(2.6,3.4))
+		var wide:=rng.randf_range(.19,.25)
+		var box:=reef.get_aabb()
+		var tall:=rng.randf_range(.33,.40)
+		var bed:=INF
+		for k in 24:
+			var q:=at+Vector2.from_angle(TAU*k/24.)*box.size.z*wide*.45
+			bed=minf(bed,float(world.drawn_height(q.x,q.y)))
+		var how:=Transform3D(Basis(Vector3.UP,rng.randf_range(-.35,.35)+PI*float(gi%2)).scaled_local(Vector3(wide,tall,wide)),Vector3.ZERO)
+		var mid:=how*box.get_center()
+		how.origin=Vector3(at.x-mid.x,maxf(bed,-.75)-box.position.y*tall+.22,at.y-mid.z)
+		_lay(world,reef,how,mat,'SolbaramReef_%d'%gi)
+		occupied.append(Vector3(at.x,at.y,box.size.z*wide*.5))
+		for k in 22:
+			var p:=at+Vector2(rng.randf_range(-1.,1.)*box.size.x*wide*.55,rng.randf_range(-.62,.40)*box.size.z*wide)
+			var mesh:Mesh=loose[rng.randi()%loose.size()]
+			var b:=mesh.get_aabb()
+			var across:=lerpf(.7,3.4,pow(rng.randf(),1.7))
+			var high:=across*rng.randf_range(.38,.58)
+			var turned:=Basis.from_euler(Vector3(rng.randf_range(-.16,.16),rng.randf()*TAU,rng.randf_range(-.16,.16)))
+			var set_:=Transform3D(turned.scaled_local(Vector3(across/b.size.x,high/b.size.y,across*rng.randf_range(.6,.95)/b.size.z)),Vector3(p.x,0.,p.y))
+			set_.origin.y=float(world.drawn_height(p.x,p.y))-b.position.y*high/b.size.y+(.30 if Vector2(p.x-at.x,(p.y-at.y)*1.6).length()<box.size.x*wide*.30 else 0.)-high*rng.randf_range(.12,.30)
+			_lay(world,mesh,set_,mat,'SolbaramReefStone_%d_%d'%[gi,k]);stones+=1
+	var report:={'groups':3,'stones':stones,'seed':991271}
 	world.set_meta('solbaram_beach_crests',report);return report
