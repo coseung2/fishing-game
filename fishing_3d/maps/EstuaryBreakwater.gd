@@ -12,6 +12,7 @@ const EAST_X:=40.0
 const RockKit:=preload('res://maps/RockKit.gd')
 const Harbour:=preload('res://maps/photoreal/Harbour.gd')
 const Fishery:=preload('res://maps/photoreal/harbour/HarbourFisheryArchitecture.gd')
+const ChannelLetters:=preload('res://maps/photoreal/harbour/HarbourChannelLetters.gd')
 const Timber:=preload('res://maps/photoreal/Timber.gd')
 const Mesher:=preload('res://assets/AquariumMeshes.gd')
 
@@ -555,9 +556,10 @@ func _hall()->void:
 	var office_rng:=RandomNumberGenerator.new();office_rng.seed=5
 	var office_storey:=office_rng.randf_range(2.75,3.05)
 	var office_openings:=Fishery.shell(shell_tools,office_xf,Vector2(18.4,7.2),1,office_storey,0)
-	var office_sign:=Vector3(0,office_storey-.22,3.68)
-	Fishery.sign_board(shell_tools,office_xf,office_sign,Vector2(9.2,.46))
-	_sign('솔바람항 수산물 위판장',office_xf*(office_sign+Vector3(0,0,.040)),.33,Color('06122e'))
+	var office_sign:=Vector3(0,office_storey-.425,3.735)
+	var office_sign_size:=Vector2(9.2,.82)
+	Fishery.sign_board(shell_tools,office_xf,office_sign,office_sign_size)
+	_channel_sign('솔바람항 위판장',office_xf,office_sign,office_sign_size,Color('06122e'))
 	var piloti:=Fishery.workfloor(shell_tools,Transform3D(Basis(),Vector3(17.4,1.30,z)))
 	_fishery_put(shell_tools,'AuctionHall')
 	set_meta('fishery_hall_openings',office_openings)
@@ -570,7 +572,10 @@ func _hall()->void:
 func _sign(text:String,at:Vector3,high:float,ink:Color,yaw:=PI)->void:
 	var l:=Label3D.new()
 	l.text=text
-	l.font=preload('res://Gowun.ttf')
+	var bold:=FontVariation.new()
+	bold.base_font=preload('res://Gowun.ttf')
+	bold.variation_embolden=.8
+	l.font=bold
 	l.font_size=96
 	l.pixel_size=high/96.0
 	l.modulate=ink
@@ -580,6 +585,25 @@ func _sign(text:String,at:Vector3,high:float,ink:Color,yaw:=PI)->void:
 	l.rotation.y=yaw
 	l.position=at
 	add_child(l)
+
+## Solid channel lettering, depth-tested on the actual sign plate, never
+## billboarded. Scale by actual glyph geometry, not font em/line-box height.
+func _channel_sign(text:String,at:Transform3D,center:Vector3,size:Vector2,ink:Color)->void:
+	var letters:=ChannelLetters.build(text)
+	if letters==null:return
+	var front:=center+Vector3(0,0,.0345)
+	var material:=StandardMaterial3D.new()
+	material.albedo_color=ink
+	material.roughness=.69
+	var instance:=MeshInstance3D.new()
+	instance.name='Fishery_ChannelLetters'
+	instance.mesh=letters
+	instance.material_override=material
+	instance.transform=at*Transform3D(Basis(),front)
+	instance.set_meta('channel_text',text)
+	instance.set_meta('channel_board',at*Transform3D(Basis(),center))
+	instance.set_meta('channel_size',size)
+	add_child(instance)
 
 func _house_tools()->Dictionary:
 	var out:={}
@@ -666,9 +690,12 @@ func _village_scan()->void:
 				var local_rng:=RandomNumberGenerator.new();local_rng.seed=200+n
 				var storey:=local_rng.randf_range(2.75,3.05)
 				var openings:=Fishery.shell(cooperative_tools,house_xf,Vector2(w,d),storeys,storey,1)
-				var board:=Vector3(0,storey-.24,d*.5+.08)
-				Fishery.sign_board(cooperative_tools,house_xf,board,Vector2(minf(w*.75,6.4),.46))
-				_sign('솔바람 수산협동조합',house_xf*(board+Vector3(0,0,.040)),.30,Color('183044'),turn)
+				# Keep the entire mounted sign in front of the upper-storey slab fascia
+				# (outer face at d/2+.13). Existing bracket still enters the wall.
+				var board:=Vector3(0,storey-.425,d*.5+.12)
+				var board_size:=Vector2(minf(w*.75,6.4),.82)
+				Fishery.sign_board(cooperative_tools,house_xf,board,board_size)
+				_channel_sign('솔바람 수협',house_xf,board,board_size,Color('183044'))
 				_fishery_put(cooperative_tools,'Cooperative')
 				set_meta('fishery_cooperative_openings',openings)
 			else:
