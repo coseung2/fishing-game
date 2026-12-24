@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bobgusp2untn"
-path.s3tc="res://.godot/imported/tissue_diff.webp-c4461dfc5a28efa77a11d44f7476f393.s3tc.ctex"
-path.etc2="res://.godot/imported/tissue_diff.webp-c4461dfc5a28efa77a11d44f7476f393.etc2.ctex"
+uid="uid://c7u48f8ruxf0w"
+path.bptc="res://.godot/imported/oak_near_nt.webp-d9e068d2613742cb5cf328b68264858c.bptc.ctex"
+path.astc="res://.godot/imported/oak_near_nt.webp-d9e068d2613742cb5cf328b68264858c.astc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,18 +12,18 @@ metadata={
 
 [deps]
 
-source_file="res://assets/photoreal/cypress/trees/tissue_diff.webp"
-dest_files=["res://.godot/imported/tissue_diff.webp-c4461dfc5a28efa77a11d44f7476f393.s3tc.ctex", "res://.godot/imported/tissue_diff.webp-c4461dfc5a28efa77a11d44f7476f393.etc2.ctex"]
+source_file="res://assets/photoreal/cypress/trees/oak_near_nt.webp"
+dest_files=["res://.godot/imported/oak_near_nt.webp-d9e068d2613742cb5cf328b68264858c.bptc.ctex", "res://.godot/imported/oak_near_nt.webp-d9e068d2613742cb5cf328b68264858c.astc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=2
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

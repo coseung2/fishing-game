@@ -152,7 +152,50 @@ static func apply(world,land:MeshInstance3D) -> Node3D:
 	for i in KINDS.size():
 		var key:String=KINDS[i]
 		_batch(holder,key,d[key],models[key],aqu if i<2 else emergent,RANGES[i],key=="cattail" or key=="sedge" or key=="lily")
+	understory(world)
 	return skin
+
+## The wood's floor back from the water: ferns, saplings and shrubs standing in
+## leaf litter and dead branches, thickest under the oaks' edge. Its own seed.
+static func understory(world) -> void:
+	var cover := load("res://maps/photoreal/ScanCover.gd")
+	if not cover.ready(): return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = SEED + 211
+	var by := {"fern":[],"shrub":[],"herb":[],"grass":[],"branch":[]}
+	for site in 1500:
+		var a := rng.randf()*TAU
+		var back := 1.8 + 52.0*pow(rng.randf(),1.15)
+		var mid := _point(world,a,back)
+		var pick := rng.randf()
+		var kind := "fern" if pick<.40 else ("shrub" if pick<.66 else ("herb" if pick<.80 else ("grass" if pick<.94 else "branch")))
+		var many:int = {"fern":7,"shrub":3,"herb":5,"grass":6,"branch":1}[kind]
+		for j in rng.randi_range(maxi(1,many-3),many):
+			var p := mid + Vector2(rng.randfn(0.,1.25),rng.randfn(0.,1.25))
+			var size:float = rng.randf_range(.75,1.35)*{"fern":1.25,"shrub":1.05,"herb":1.2,"grass":1.1,"branch":1.0}[kind]
+			var yaw := rng.randf()*TAU
+			if maxf(absf(p.x),absf(p.y))>98.0 or _bank(world,p)<1.4 or _hard(p,.7) or not _clear_trunks(world,p,.25): continue
+			by[kind].append(_pose(p,float(world.drawn_height(p.x,p.y))-.02,size,yaw,rng.randf_range(.85,1.15)))
+	var before:int = world.get_child_count()
+	cover.spread(world,"fern",by.fern,14.,100.)
+	cover.spread(world,"shrub",by.shrub,15.,120.,true)
+	cover.spread(world,"herb",by.herb,12.,84.)
+	cover.spread(world,"grass",by.grass,11.,70.)
+	cover.spread(world,"branch",by.branch,14.,50.)
+	# The same scans in midsummer: the reservoir wears them turning in October.
+	var summer := {}
+	for i in range(before,world.get_child_count()):
+		var node := world.get_child(i) as GeometryInstance3D
+		var id := str(node.name).get_slice("_",1)
+		if not id in ["fern","shrub","herb","grass"]: continue
+		if not summer.has(id):
+			var m:ShaderMaterial = cover.skin(world,id).duplicate()
+			m.set_shader_parameter("season",0.)
+			m.set_shader_parameter("tint_a",Color("dcecc0"))
+			m.set_shader_parameter("tint_b",Color("a8c890"))
+			m.set_shader_parameter("gain",.62 if id=="shrub" else .74)
+			summer[id]=world.windy(m)
+		node.material_override=summer[id]
 
 static func forms() -> Dictionary:
 	var result:={}

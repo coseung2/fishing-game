@@ -11,6 +11,9 @@ import numpy as np
 ROOT = pathlib.Path(__file__).resolve().parents[4]  # fishing_3d
 DEST = ROOT / 'assets/photoreal/cypress/props'
 MATS = ('deck','pile','siding','trim','roof','galvanised','iron','rope','glass','bulb','filament','mesh','enamel','signwood')
+# Boards cut from the plank scan (weathered_brown_planks, 1.8 m, 13 planks across).
+PLANKED = ('deck','siding','trim','signwood')
+PLANK_TILE = 1.8
 PI = math.pi
 X, Y, Z = np.eye(3)
 def v(a): return np.asarray(a, dtype=float)
@@ -39,10 +42,11 @@ class Model:
         self.parts+=1
         # Different patches of the scan; same immutable recipe on every bake.
         self.uv0=np.array(((self.parts*.61803399)%1,(self.parts*.75487767)%1))
+        self.row=(self.parts*5)%13
         self._part_faces=[]
         self.ranges.append(self._part_faces)
     def tri(self,mat,ps,us,out,ns=None):
-        ps=np.array(ps); us=np.array(us)+self.uv0
+        ps=np.array(ps); us=np.array(us)+(self.uv0*(1.,0.) if mat in PLANKED else self.uv0)
         flat=np.cross(ps[1]-ps[0],ps[2]-ps[0]); area=np.linalg.norm(flat)
         if area < 1e-12: raise ValueError(f'{self.name} {mat}: zero triangle')
         order=[0,1,2]
@@ -75,6 +79,7 @@ class Model:
                 dirs=[pts[0]-centers[j],pts[1]-centers[j],pts[2]-centers[j+1],pts[3]-centers[j+1]]
                 out=sum(dirs)
                 uv=np.array([(per[i],lengths[j]),(per[i+1],lengths[j]),(per[i+1],lengths[j+1]),(per[i],lengths[j+1])])*uv_scale
+                if mat in PLANKED: uv=self.plank(uv,per[i:i+2] if cols==8 else (per[0],per[-1]))
                 # For lobed caps/profile steps point normals along the geometry, not outward vertically by fiat.
                 face_n=np.cross(pts[1]-pts[0],pts[3]-pts[0])
                 if np.linalg.norm(face_n)<1e-9: face_n=np.cross(pts[2]-pts[0],pts[3]-pts[0])
@@ -87,7 +92,14 @@ class Model:
             for i in range(cols):
                 p=[centers[j],rs[j,i],rs[j,(i+1)%cols]]
                 uv=[[.0,.0]]+[[np.dot(q-centers[j],ax)*uv_scale,np.dot(q-centers[j],ay)*uv_scale] for q in p[1:]]
+                if mat in PLANKED: uv=[(q[0]/PLANK_TILE,np.clip(q[1]/PLANK_TILE,-.030,.030)+self.row/13.) for q in uv]
                 self.tri(mat,p,uv,normal)
+    def plank(self,uv,face):
+        """Each modelled board is one board of the scan: its 13 planks run along
+        the picture's U, so a board's length goes to U and every face keeps
+        inside a single plank, clear of the painted joints."""
+        middle=(face[0]+face[1])*.5; wide=max(1e-6,face[1]-face[0]); k=min(1./PLANK_TILE,.062/wide)
+        return np.stack((uv[:,1]/PLANK_TILE,(uv[:,0]-middle)*k+self.row/13.),axis=1)
     def sweep(self,mat,path,size,bevel=.012,round_n=0,up=Y,uv=1.,smooth=False):
         p=np.array(path,float); sizes=sections(size,len(p)); rs=[]
         tangents=np.array([unit(p[min(j+1,len(p)-1)]-p[max(j-1,0)]) for j in range(len(p))])
@@ -535,11 +547,11 @@ def main():
     p.add_argument('--out',type=pathlib.Path,default=DEST)
     p.add_argument('--only',choices=['catwalk','pile','landing','boathouse','bait_shop','jon','painter_link'])
     args=p.parse_args(); args.out.mkdir(parents=True,exist_ok=True)
-    woods={'deck','pile','rope','signwood'}
+    woods={'deck','rope',*PLANKED}
     metal={'roof','galvanised','iron','enamel','filament'}
     rows=[]
     for mat in MATS:
-        scan='weathered_brown_planks' if mat in woods else ('worn_corrugated_iron' if mat=='roof' else 'green_metal_rust' if mat in metal else 'weathered_plank_siding')
+        scan='rough_wood' if mat=='pile' else 'weathered_brown_planks' if mat in woods else ('worn_corrugated_iron' if mat=='roof' else 'green_metal_rust' if mat in metal else 'weathered_brown_planks')
         rows.append(f'newmtl cypress_{mat}\nKd .60 .57 .51\nNs 40\nmap_Kd ../../{scan}_diff.webp\nnorm ../../{scan}_nor.webp\nmap_Pr -imfchan g ../../{scan}_arm.webp')
     (args.out/'marina_slots.mtl').write_text('\n\n'.join(rows)+'\n',encoding='ascii')
     for fn in (catwalk,piled,landing,boathouse,bait_shop,jon,painter_link):

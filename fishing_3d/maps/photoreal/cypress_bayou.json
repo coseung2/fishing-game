@@ -6,8 +6,8 @@
     "uv": 0.2,
     "alt_uv": 0.16,
     "saturation": 0.78,
-    "gain": 1.16,
-    "alt_gain": 1.18
+    "gain": 3.4,
+    "alt_gain": 0.402
   },
   "rock_variety": 7,
   "mirror_clip": true,

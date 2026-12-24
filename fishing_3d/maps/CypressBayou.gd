@@ -77,6 +77,9 @@ func set_audible(on:bool):
 
 func _photoreal_air(env:Environment,o:Dictionary):
 	super._photoreal_air(env,o)
+	# A thousand crowns over crowns: at 8192 filling the sun's shadow maps took
+	# longer than the wood itself, and dappled leaf shade shows no difference.
+	_shadow_atlas=4096
 	# WeatherLook learns this photographed sky, not the plain sky, at setup.
 	BayouRidges.sky(self,env,o)
 

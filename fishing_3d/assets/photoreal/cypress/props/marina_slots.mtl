@@ -8,23 +8,23 @@ map_Pr -imfchan g ../../weathered_brown_planks_arm.webp
 newmtl cypress_pile
 Kd .60 .57 .51
 Ns 40
-map_Kd ../../weathered_brown_planks_diff.webp
-norm ../../weathered_brown_planks_nor.webp
-map_Pr -imfchan g ../../weathered_brown_planks_arm.webp
+map_Kd ../../rough_wood_diff.webp
+norm ../../rough_wood_nor.webp
+map_Pr -imfchan g ../../rough_wood_arm.webp
 
 newmtl cypress_siding
 Kd .60 .57 .51
 Ns 40
-map_Kd ../../weathered_plank_siding_diff.webp
-norm ../../weathered_plank_siding_nor.webp
-map_Pr -imfchan g ../../weathered_plank_siding_arm.webp
+map_Kd ../../weathered_brown_planks_diff.webp
+norm ../../weathered_brown_planks_nor.webp
+map_Pr -imfchan g ../../weathered_brown_planks_arm.webp
 
 newmtl cypress_trim
 Kd .60 .57 .51
 Ns 40
-map_Kd ../../weathered_plank_siding_diff.webp
-norm ../../weathered_plank_siding_nor.webp
-map_Pr -imfchan g ../../weathered_plank_siding_arm.webp
+map_Kd ../../weathered_brown_planks_diff.webp
+norm ../../weathered_brown_planks_nor.webp
+map_Pr -imfchan g ../../weathered_brown_planks_arm.webp
 
 newmtl cypress_roof
 Kd .60 .57 .51
@@ -57,16 +57,16 @@ map_Pr -imfchan g ../../weathered_brown_planks_arm.webp
 newmtl cypress_glass
 Kd .60 .57 .51
 Ns 40
-map_Kd ../../weathered_plank_siding_diff.webp
-norm ../../weathered_plank_siding_nor.webp
-map_Pr -imfchan g ../../weathered_plank_siding_arm.webp
+map_Kd ../../weathered_brown_planks_diff.webp
+norm ../../weathered_brown_planks_nor.webp
+map_Pr -imfchan g ../../weathered_brown_planks_arm.webp
 
 newmtl cypress_bulb
 Kd .60 .57 .51
 Ns 40
-map_Kd ../../weathered_plank_siding_diff.webp
-norm ../../weathered_plank_siding_nor.webp
-map_Pr -imfchan g ../../weathered_plank_siding_arm.webp
+map_Kd ../../weathered_brown_planks_diff.webp
+norm ../../weathered_brown_planks_nor.webp
+map_Pr -imfchan g ../../weathered_brown_planks_arm.webp
 
 newmtl cypress_filament
 Kd .60 .57 .51
@@ -78,9 +78,9 @@ map_Pr -imfchan g ../../green_metal_rust_arm.webp
 newmtl cypress_mesh
 Kd .60 .57 .51
 Ns 40
-map_Kd ../../weathered_plank_siding_diff.webp
-norm ../../weathered_plank_siding_nor.webp
-map_Pr -imfchan g ../../weathered_plank_siding_arm.webp
+map_Kd ../../weathered_brown_planks_diff.webp
+norm ../../weathered_brown_planks_nor.webp
+map_Pr -imfchan g ../../weathered_brown_planks_arm.webp
 
 newmtl cypress_enamel
 Kd .60 .57 .51

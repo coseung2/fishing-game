@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Offline original Caddo canopy models. Right-handed Y-up, lengths in metres.
-Draw order, bough attachments and shoot cohorts are shared across all four LOD.
-Numpy + Pillow only; no session, model download or add-on at runtime."""
+Trunks and limbs are solid; leaves and moss are photographed sprays (leaves.py,
+run first) hung as small cards on the same limbs at all four distances."""
 from pathlib import Path
 from dataclasses import dataclass,field
-import argparse,json,struct,math,hashlib,random
+import argparse,json,struct,math,hashlib,random,sys
 import numpy as np
-from PIL import Image
 HOME=Path(__file__).resolve().parents[4]
+sys.path.insert(0,str(HOME/'tools/scenery/sprays'))
+from sprays import Cards,Openness
 OUT=HOME/'assets/photoreal/cypress/trees'
 SEEDS={'bald_fluted':184903,'bald_fork':184921,'water_oak':44173}
 TAU=2*math.pi
@@ -103,7 +104,7 @@ class Surface:
   self.n=n[ids]/np.maximum(np.linalg.norm(n[ids],axis=1)[:,None],1e-14)
 
 def tube(s,b,L,oak=False,moss=False,sides=0):
- geom=([32,14,9,6,4],[22,10,7,4,3],[15,7,5,4,0],[10,4,3,0,0])[L][b.order] if not moss else [5,4,3,3][L]
+ geom=([32,14,9,6,4],[22,10,6,4,0],[15,7,5,4,0],[10,4,3,0,0])[L][b.order] if not moss else [5,4,3,3][L]
  if sides:geom=sides
  if not geom:return
  q,r=b.q,b.r;i=b.id
@@ -135,145 +136,128 @@ def tube(s,b,L,oak=False,moss=False,sides=0):
    if end==0:s.face(center,row[k+1],row[k])
    else:s.face(center,row[k],row[k+1])
 
-def frond(s,sp,L,oak,scale=1.):
- """Closed bilateral spray whose sawtooth sections follow a curling rachis. The
- folds, not a plane or alpha-test image, expose both the top and the underside."""
- p,d,rt=sp.p,sp.d,sp.side;up=unit(np.cross(d,rt));rt=unit(np.cross(up,d))
- n=(9 if not oak else 7) if L==0 else (5 if L==1 else 3)
- lng=sp.reach*scale;width=sp.wide*scale*(1 if L==0 else .98 if L==1 else .97);ii=sp.id
- pal0,pal1=((48,71,44),(116,144,82)) if not oak else ((39,60,37),(99,126,69))
- pig=mix(lin(pal0),lin(pal1),sp.shade);rows=[]
- begin=s.vert(p,(.51,.99),pig*.66)
- for j in range(n):
-  t=(j+.64)/(n+.23);base=p+d*t*lng+up*lng*(.14*math.sin(t*math.pi)-.087*t*t)+rt*(sp.twist*lng*t*t)
-  half=math.sin(math.pi*t)**(.70 if oak else .88)*(1.0 if oak else 1.0+.16*(1.-t))
-  if oak:half*=.6+.7*t # short water-oak leaves broaden distally; not ground-maples.
-  notch=(.80 if oak else .29) if j%2==0 and L<2 else 1.
-  rr=rt*width*half;uu=up*(.12+.055*key(ii*4+j))*width*half
-  row=[]
-  for edge,point in enumerate([base+rr*notch*(.86+.23*key(j+ii))-.33*uu,base+uu+rt*width*.07,base-rr*(1 if j%2==0 else notch)*(.88+.18*key(ii+3*j+.3))-.31*uu,base-.75*uu]):
-   row.append(s.vert(point,([(1,.5-t*.44),(.50,.5-t*.44),(0,.5-t*.44),(.48,.5-t*.44)][edge]),pig*(.86+.20*t+.11*(edge==1))))
-  rows.append(row)
- end=s.vert(p+d*lng+rt*(sp.twist*lng)-up*lng*.105,(.50,.08),pig*1.10)
- for k in range(4):
-  s.face(begin,rows[0][(k+1)%4],rows[0][k]);s.face(end,rows[-1][k],rows[-1][(k+1)%4])
- for a,b in zip(rows,rows[1:]):
-  for k in range(4):s.quad(a[k],a[(k+1)%4],b[k],b[(k+1)%4])
+# --- Leaves and moss: photographed sprays (leaves.py) hung as small cards --------
+# The wood above is what it always was. Everything below draws from its own
+# seeds, so no limb, twig or old moss anchor moves.
 
-def leaflets(s,sp,oak):
- """Actual individual blades on terminal branchlets. Rest of a massive mature crown
- is represented by collective modeled sprays, not by disproportionately enlarged needles."""
- rt,d=sp.side,sp.d;up=unit(np.cross(d,rt));ii=sp.id
- if oak:
-  for k in range(4):
-   t=.27+.17*k;sense=-1 if k%2 else 1;edge=unit(d*.38+sense*rt*.77+up*(.23-.48*key(ii+k)))
-   short=sp.reach*(.085+.042*key(ii+k+.2));pt=sp.p+d*(t*sp.reach)+up*sp.reach*(.14*math.sin(t*math.pi)-.087*t*t)+rt*(sp.twist*sp.reach*t*t)
-   frond(s,Spray(pt,edge,unit(np.cross(up,edge)),short,short*.30,key(ii+k+.3)*.13,sp.shade,k+ii),1,True)
+def spray_at(sp,t):
+ """Where the twig of a spray passes, 0..1 along it."""
+ up=np.cross(sp.d,sp.side)
+ return sp.p+sp.d*t*sp.reach*.83+Y*.06*math.sin(t*math.pi)
+
+def level(sp,t):return unit(sp.d*mix(1.,.8,t)-Y*.10*t)
+
+def leaf_cards(tree,oak,L,book):
+ """L0 hangs single sprays (.6 m) all along the twigs, L1 half as many and
+ larger; farther off whole leafy branch ends (1.2-2 m) take their place."""
+ rng=random.Random(SEEDS['water_oak' if oak else 'bald_fork']+100+L);R=rng.uniform
+ kind=book['oak' if oak else 'cypress'];page=kind['near' if L<2 else 'far'];cells=list(page['cells'].values());w,tall=page['metres']
+ out=Cards()
+ def hang(at,way,size,flat=.6,**more):
+  # Bayou cypress holds its sprays out in level tiers; oak twigs turn every way.
+  k=flat if not oak else flat*1.7
+  up=unit(Y+np.array((R(-k,k),R(-.2,.2),R(-k,k))))
+  out.card(at,way,up,w*size,tall*size,rng.choice(cells),rng.random(),flip=rng.random()<.5,**more)
+ arms=[b for b in tree.wood if b.order==3];limbs=[b for b in tree.wood if b.order in (1,2)]
+ if L==0:
+  n=10 if oak else 12
+  for fan in tree.fans:
+   for sp in fan:
+    for i in range(n):
+     t=.10+.90*i/(n-1);s=-1 if (i+sp.id)%2 else 1
+     way=level(sp,t) if i==n-1 else unit(level(sp,t)*R(.45,1.)+sp.side*s*R(.55,1.05)+Y*(R(-.34,.20) if not oak else R(-.35,.55)))
+     hang(spray_at(sp,t),way,R(.68,1.02)*(1.08-.22*t),rows=2,droop=R(.04,.24) if not oak else R(0,.12),fold=R(.08,.34))
+  for b in arms:
+   a=unit(b.q[-1]-b.q[0]);side=unit(np.cross(a,Y))
+   for i in range(5):
+    t=.12+.20*i+R(-.05,.05);s=-1 if i%2 else 1
+    hang(on(b.q,t),unit(a*R(.2,.9)+side*s*R(.6,1.)+Y*R(-.25,.35)),R(.55,.9),rows=2,droop=R(.05,.2),fold=R(.1,.3))
+  for b in limbs:
+   a=unit(b.q[-1]-b.q[0]);side=unit(np.cross(a,Y))
+   for i in range(7):
+    t=.42+.095*i;s=-1 if i%2 else 1
+    hang(on(b.q,t),unit(a*R(.2,.8)+side*s*R(.5,1.)+Y*R(-.1,.6)),R(.5,.85),rows=2,droop=R(.05,.2),fold=R(.1,.3))
+ elif L==1:
+  for fan in tree.fans:
+   for sp in fan:
+    for i in range(5):
+     t=.10+.225*i;k=-1 if (i+sp.id)%2 else 1
+     way=level(sp,t) if i==4 else unit(level(sp,t)*R(.5,1.)+sp.side*k*R(.55,1.05)+Y*(R(-.34,.20) if not oak else R(-.35,.55)))
+     hang(spray_at(sp,t),way,R(1.08,1.42)*(1.08-.18*t),rows=1,droop=.10,fold=R(.12,.34))
+  for b in arms:
+   a=unit(b.q[-1]-b.q[0]);side=unit(np.cross(a,Y))
+   for i in range(2):hang(on(b.q,.2+.4*i),unit(a*R(.3,.9)+side*(1 if i else -1)*R(.6,1.)+Y*R(-.2,.35)),R(1.,1.3),rows=1,fold=R(.1,.3))
+  for b in limbs:
+   a=unit(b.q[-1]-b.q[0]);side=unit(np.cross(a,Y))
+   for i in range(3):hang(on(b.q,.5+.22*i),unit(a*R(.2,.8)+side*(1 if i%2 else -1)*R(.5,1.)+Y*R(-.1,.6)),R(.95,1.25),rows=1,fold=R(.1,.3))
+ elif L==2:
+  for fan in tree.fans:
+   for sp in fan:
+    hang(spray_at(sp,.0),level(sp,.5),sp.reach*1.02/tall*R(.92,1.08),flat=.9,rows=1,fold=.34)
+    hang(spray_at(sp,R(.25,.5)),unit(level(sp,.4)*.6+sp.side*(1 if sp.id%2 else -1)*R(.6,1.)+Y*R(-.25,.35)),sp.reach*.72/tall*R(.9,1.1),flat=1.1,rows=1,fold=.34)
+  for b in arms:hang(on(b.q,.2),unit(b.q[-1]-b.q[0]+Y*R(-.1,.4)),R(.62,.8),flat=1.1,rows=1,fold=.34)
  else:
-  # Each feathered terminal is a branchlet with ALTERNATE linear leaves appearing
-  # in two ranks (not paired pine needles). Real blades 12–23mm at unit scale.
-  scale=sp.reach;start=sp.p+d*scale*.84+up*scale*.002+rt*sp.twist*scale*.69
-  stalk=unit(d*.62+rt*(.54 if ii%2 else -.54)+up*.03);lat=unit(np.cross(up,stalk));lng=.129
-  # Correct attachment: primary spray at t=.84 has this actual centre.
-  t=.84;start=sp.p+d*(t*scale)+up*scale*(.14*math.sin(t*math.pi)-.087*t*t)+rt*(sp.twist*scale*t*t)
-  tube(s,Bough(np.array([start,start+stalk*lng]),np.array([.0018,.0007]),4,ii),0,False,True)
-  pig=mix(lin((54,83,44)),lin((111,142,73)),sp.shade)
-  for k in range(11):
-   point=start+stalk*lng*((k+.5)/12.);sign=-1 if k%2 else 1
-   leaf=unit(stalk*(.30+.15*k/11)+sign*lat+up*(.10*math.sin(k)));lm=.012+.011*key(ii*11+k)
-   radial=unit(np.cross(leaf,up));up2=unit(np.cross(leaf,radial));mid=point+leaf*lm*.41;ring=[]
-   for v2 in [radial*.00115,up2*.00051,-radial*.00115,-up2*.00042]:
-    ring.append(s.vert(mid+v2,(.5,.38),pig))
-   a=s.vert(point,(.45,.8),pig*.82);b=s.vert(point+leaf*lm,(.5,.1),pig*1.12)
-   for j in range(4):
-    s.face(a,ring[(j+1)%4],ring[j]);s.face(b,ring[j],ring[(j+1)%4])
+  for fan in tree.fans:
+   for g in (fan[::2],fan[1::2]):
+    sp=g[0];d=unit(sum(q.d for q in g));hang(np.mean([q.p for q in g],0)-d*.15,d,(1.16 if not oak else 1.08)*R(.9,1.08),flat=1.,rows=1,fold=.36);hang(spray_at(g[-1],.35),unit(g[-1].side*R(-1,1)+d*.5+Y*R(-.1,.5)),(.78 if not oak else .74)*R(.9,1.1),flat=1.2,rows=1,fold=.36)
+ return out
 
-def canopy(s,fan,L,oak):
- if L<3:
-  for sp in fan:
-   frond(s,sp,L,oak)
-   # Off-axis branchlets break the sweep into several depths, not a solid mound.
-   for j in range(3 if L<2 else 1):
-    side=(-1 if (sp.id+j)%2 else 1);t=.27+.27*j;up=unit(np.cross(sp.d,sp.side));p=sp.p+sp.d*(t*sp.reach)+up*sp.reach*(.14*math.sin(t*math.pi)-.087*t*t)+sp.side*sp.twist*sp.reach*t*t
-    d=unit(sp.d*.52+side*sp.side*.78+up*(.15-.28*key(sp.id+j)));rt=unit(np.cross(up+side*.24*sp.side,d))
-    child=Spray(p,d,rt,sp.reach*(.54 if not oak else .65),sp.wide*(.52 if not oak else .68),sp.twist*.6,sp.shade,sp.id*7+j)
-    frond(s,child,min(2,L+1),oak)
-   if L==0 and sp.id%3==0:leaflets(s,sp,oak)
-
-
-def compact(s,fan,L,oak):
- # Real non-coplanar point clouds of the same leafy terminal shoots. Radial
- # support follows the asymmetric authored tips, not a sphere around the crown.
- groups=[[q] for q in fan] if L==2 else [fan[::2],fan[1::2]]
- for group in groups:
-  src=Surface()
-  for q in group:
-   frond(src,q,2,oak)
-   for j in range(3):
-    side=-1 if (q.id+j)%2 else 1;t=.27+.27*j;up=unit(np.cross(q.d,q.side))
-    p=q.p+q.d*(t*q.reach)+up*q.reach*(.14*math.sin(t*math.pi)-.087*t*t)+q.side*q.twist*q.reach*t*t
-    d=unit(q.d*.52+side*q.side*.78+up*(.15-.28*key(q.id+j)));rt=unit(np.cross(up+side*.24*q.side,d))
-    frond(src,Spray(p,d,rt,q.reach*(.54 if not oak else .65),q.wide*(.52 if not oak else .68),q.twist*.6,q.shade,q.id*7+j),2,oak)
-  xyz=np.asarray(src.p);mid=(xyz.min(axis=0)+xyz.max(axis=0))*.5;q=xyz-mid;_,e=np.linalg.eigh(q.T@q);d=e[:,2];rt=e[:,1]
-  if np.dot(d,group[-1].d)<0:d=-d
-  if rt[np.argmax(abs(rt))]<0:rt=-rt
-  n=unit(np.cross(d,rt));uv=np.column_stack((q@d,q@rt));height=q@n;ext=np.max(np.abs(uv),axis=0).clip(.001)
-  nr=8 if L==2 else 6; dirs=np.column_stack((np.cos(np.arange(nr)*TAU/nr),np.sin(np.arange(nr)*TAU/nr)))
-  # Elliptic support over actual convex extremities; notches between outer tips.
-  rng=key(group[0].id+.34); norm=uv/ext;ring=[]
-  pg=mix(lin((45,69,42)),lin((112,141,78)),np.mean([q.shade for q in group]))
-  k0=group[0].id
-  for j,way in enumerate(dirs):
-   radius=max(.1,np.quantile(norm@way,.983));gain=(1.20 if L==2 else 1.25)*(1 if j%2==0 else .84+.11*key(k0+j))
-   loc=way*radius*ext*gain
-   ring.append(s.vert(mid+d*loc[0]+rt*loc[1]+n*(key(k0*3+j)-.5)*np.ptp(height)*.16,(.5+.47*way[0],.5+.46*way[1]),pg*(.89+.18*key(j+4*k0))))
-  top=s.vert(mid+n*np.quantile(height,.988),(0.48,.45),pg*1.12);bot=s.vert(mid+n*np.quantile(height,.012),(.50,.48),pg*.81)
-  for j in range(nr):s.face(top,ring[j],ring[(j+1)%nr]);s.face(bot,ring[(j+1)%nr],ring[j])
-
-def hanging(k,L):return not ((L==3 and k%4!=1) or (L==2 and k%3!=1))
-
-def moss(s,g,L):
- # Clumped, split, bowing Tillandsia stems; no vertical quads. All secondary
- # cords start inside a primary cord; a primary penetrates the precise curved host limb.
- k=g.id;tall=g.long;start=g.p
- if not hanging(k,L):return
- nx=3 if L==0 else 2 if L==1 else 2 if L==2 else 1
- for i in range(nx):
-  sway=h((k*.93+i*2.39996)%TAU);spread=g.spread*(.52+.88*key(k*7+i));ff=.64+.32*key(k+21*i);rad=(.0155 if L<2 else .022 if L==2 else .031)*(1.14 if i==0 else 1.)
-  q=[start]
-  for j in range(1,8 if L<2 else 5 if L==2 else 4):
-   f=j/(7 if L<2 else 4 if L==2 else 3)
-   q.append(start-Y*(tall*ff*f)+sway*spread*(.52*math.sin(f*math.pi*2+i*.25)*f+f*.72)+g.side*spread*.70*math.sin(f*8+k*.33)*f)
-  b=Bough(np.asarray(q),np.array([mix(rad,rad*.26,n/(len(q)-1)) for n in range(len(q))]),2,k*40+i)
-  tube(s,b,L,moss=True)
-  for j in range(2 if L<2 else 0):
-   off=on(b.q,.29+.31*j);side=h(k+.91+i*1.48+j*1.77);ln=tall*(.14+.21*key(4*k+i+j));end=off-Y*ln+side*spread*.35
-   tube(s,Bough(np.asarray([off,off-Y*ln*.37+side*spread*.42,end]),np.array([rad*.64,rad*.46,rad*.19]),2,k*217+i*3+j),L,moss=True)
-
-def tree_level(tree,oak,L):
- parts=[Surface(),Surface(),Surface()]
- retained={}
- for g in tree.beards:
-  if hanging(g.id,L):
-   retained[g.host]=max(g.t,retained.get(g.host,0.))
-   host=tree.wood[g.host]
-   assert np.linalg.norm(g.p-on(host.q,g.t)) < float(on(host.r,g.t))*.43, 'moss root must lie inside its actual supporting bough'
+def drapes(tree,oak):
+ """Where moss hangs: the old anchors, then all along the limbs and arms."""
+ rng=random.Random(44+len(tree.wood));R=rng.uniform;spots=[]
+ for g in tree.beards:spots.append((g.p,g.side,g.long,g.host))
  for b in tree.wood:
-  skip_arm=b.order==3 and (L==3 or (L==2 and b.id%2))
-  if skip_arm:
-   if b.id in retained:
-    # Truncate the *same* curved arm just past the last surviving suspension
-    # point. Never leave a far bromeliad hanging from an eliminated branch.
-    t=min(1.,retained[b.id]+.045);ix=int(t*(len(b.q)-1))
-    q=np.concatenate((b.q[:ix+1],on(b.q,t)[None,:]));r=np.append(b.r[:ix+1],on(b.r,t))
-    tube(parts[0],Bough(q,r,3,b.id),L,oak,sides=4)
-   continue
-  tube(parts[0],b,L,oak)
+  if b.order not in (1,2,3):continue
+  run=float(np.sum(np.linalg.norm(np.diff(b.q,axis=0),axis=1)));a=unit(b.q[-1]-b.q[0]);n=int(run/(.44 if b.order==3 else .34))
+  heavy=R(.35,1.1)
+  for i in range(n):
+   t=(.16 if b.order==3 else .30)+.82*(i+rng.random())/max(1,n)
+   if t>.98 or rng.random()>.78:continue
+   spots.append((on(b.q,t)-Y*float(on(b.r,t))*.5,unit(a+np.cross(a,Y)*R(-.8,.8)),R(.62,1.9)*heavy+.25,b.id))
+ for sp in (s for fan in tree.fans for s in fan):
+  if rng.random()<(.42 if not oak else .30):spots.append((spray_at(sp,R(.2,.8)),unit(sp.d+sp.side*R(-1,1)),R(.35,1.05),-1))
+ rng.shuffle(spots);return spots
+
+def moss_cards(tree,oak,L,book):
+ page=book['moss']['near'];cells=list(page['cells'].values());w,tall=page['metres'];out=Cards()
+ rng=random.Random(91);keep=[1.,.8,.42,.16][L];grow=[1.,1.08,1.36,1.9][L]
+ spots=drapes(tree,oak)
+ for i,(at,side,long,_) in enumerate(spots[:int(len(spots)*keep)]):
+  cell=cells[rng.randrange(len(cells))];wide=w*rng.uniform(.62,1.05)*(.7+.3*min(1.,long))*grow
+  face=unit(np.cross(side,Y)+Y*1e-4);curl=rng.uniform(-.35,.35)
+  # Keyed evenly, so that SprayLeaf's `share` thins a tree's moss without holes.
+  own=((i*.61803399)%1.)
+  out.drape(at,side,face,wide,long,cell,own,curl,rows=[4,3,2,1][L],flip=rng.random()<.5)
+ return out
+
+def tree_level(tree,oak,L,book,seen,crown):
+ wood=Surface()
+ for b in tree.wood:
+  if b.order==3 and (L==3 or (L==2 and b.id%2)):continue
+  tube(wood,b,L,oak)
+ wood.calc()
+ centre,radii=crown
+ return [wood,leaf_cards(tree,oak,L,book).finish(centre,radii,seen),moss_cards(tree,oak,L,book).finish(centre,radii,seen,out=.5,lift=.15,flat=.6)]
+
+def shade_mesh(tree,oak):
+ """What casts the tree's shadow: its limbs and solid leaf shapes that let as
+ much sun through as the cards do. No texture (maps/photoreal/SprayShade)."""
+ rng=random.Random(17);R=rng.uniform;s=Surface()
+ for b in tree.wood:
+  if b.order<3:tube(s,b,3,oak,sides=6 if b.order==0 else 3)
  for fan in tree.fans:
-  (canopy if L<2 else compact)(parts[1],fan,L,oak)
- for beard in tree.beards:moss(parts[2],beard,L)
- for part in parts:part.calc()
- return parts
+  for sp in fan:
+   for i in range(2):
+    t=.10+.55*i+R(0,.3);k=-1 if (i+sp.id)%2 else 1
+    way=unit(level(sp,t)*R(.5,1.)+sp.side*k*R(.3,1.)+Y*R(-.35,.3));side=unit(np.cross(way,unit(Y+np.array((R(-.8,.8),0,R(-.8,.8))))))
+    a=spray_at(sp,t);long=R(.85,1.35);wide=R(.15,.25);c=np.ones(3)
+    ix=[s.vert(q,(0,0),c) for q in (a,a+way*long*R(.4,.65)-side*wide,a+way*long,a+way*long*R(.4,.65)+side*wide)]
+    s.face(ix[0],ix[1],ix[2]);s.face(ix[0],ix[2],ix[3])
+ s.calc();return s
+
+def crown_of(tree,oak,book):
+ near=leaf_cards(tree,oak,0,book);mid=np.array(near.mid);fill=book['oak' if oak else 'cypress']['near']['fill'];fill=sum(fill.values())/len(fill)
+ centre=np.median(mid,axis=0);return Openness(mid,np.array(near.area)*fill),(centre,np.maximum(np.std(mid,axis=0)*1.9,.5))
 
 def knee_level(L):
  s=Surface()
@@ -283,7 +267,7 @@ def knee_level(L):
 
 class GLB:
     def __init__(self,kind):
-        self.buf=bytearray();self.j={'asset':{'version':'2.0','generator':'Caddo bayside grow.py 1.0'},'scene':0,'scenes':[{'name':kind,'nodes':[]}],'nodes':[],'meshes':[],'bufferViews':[],'accessors':[],'materials':[{'name':x,'pbrMetallicRoughness':{'metallicFactor':0.,'roughnessFactor':.87},'doubleSided':False} for x in (('Bark',) if kind=='knee' else ('Bark','Foliage','Beard'))],'extras':{'seed':SEEDS.get(kind,184907),'metres':True,'levels':'Render exactly one of L0-L3, except during complementary dissolve.'}}
+        self.buf=bytearray();self.j={'asset':{'version':'2.0','generator':'Caddo bayside grow.py 2.0'},'scene':0,'scenes':[{'name':kind,'nodes':[]}],'nodes':[],'meshes':[],'bufferViews':[],'accessors':[],'materials':[{'name':x,'pbrMetallicRoughness':{'metallicFactor':0.,'roughnessFactor':.87},'doubleSided':x!='Bark'} for x in (('Bark',) if kind=='knee' else ('Bark','Foliage','Beard'))],'extras':{'seed':SEEDS.get(kind,184907),'metres':True,'levels':'Render exactly one of L0-L3, except during complementary dissolve.'}}
     def accessor(self,ar,typ,type_,target,mm=False,normed=False):
         while len(self.buf)%4:self.buf.append(0)
         view=len(self.j['bufferViews']);self.j['bufferViews'].append({'buffer':0,'byteOffset':len(self.buf),'byteLength':ar.nbytes,'target':target}); self.buf.extend(ar.tobytes())
@@ -291,36 +275,29 @@ class GLB:
         if mm:a.update({'min':ar.min(axis=0).tolist(),'max':ar.max(axis=0).tolist()})
         if normed:a['normalized']=True
         self.j['accessors'].append(a);return len(self.j['accessors'])-1
-    def add(self,lv,ss):
+    def add(self,name,ss):
         prim=[]
         for mat,s in enumerate(ss):
-            p=np.array(s.p,dtype='<f4');n=np.array(s.n,dtype='<f4');uv=np.array(s.uv,dtype='<f4'); col=np.clip(np.rint(np.array(s.c)*255),0,255).astype('u1'); col=np.column_stack((col,np.full(len(col),255,np.uint8)))
+            p=np.array(s.p,dtype='<f4');n=np.array(s.n,dtype='<f4');uv=np.array(s.uv,dtype='<f4'); col=np.clip(np.rint(np.array(s.c)[:,:3]*255),0,255).astype('u1'); col=np.column_stack((col,np.full(len(col),255,np.uint8)))
             idx=np.array(s.f,dtype='<u2' if len(p)<=65535 else '<u4').flatten(); att={'POSITION':self.accessor(p,5126,'VEC3',34962,True),'NORMAL':self.accessor(n,5126,'VEC3',34962),'TEXCOORD_0':self.accessor(uv,5126,'VEC2',34962),'COLOR_0':self.accessor(col,5121,'VEC4',34962,normed=True)}
             prim.append({'attributes':att,'indices':self.accessor(idx,5123 if idx.itemsize==2 else 5125,'SCALAR',34963),'material':mat})
-        self.j['meshes'].append({'name':'l%d'%lv,'primitives':prim});self.j['nodes'].append({'name':'l%d'%lv,'mesh':lv});self.j['scenes'][0]['nodes'].append(lv)
+        at=len(self.j['meshes']);self.j['meshes'].append({'name':name,'primitives':prim});self.j['nodes'].append({'name':name,'mesh':at});self.j['scenes'][0]['nodes'].append(at)
     def save(self,path):
         while len(self.buf)%4:self.buf.append(0)
         self.j['buffers']=[{'byteLength':len(self.buf)}]; js=json.dumps(self.j,separators=(',',':'),ensure_ascii=True).encode();js+=b' '*(-len(js)%4); full=struct.pack('<4sII',b'glTF',2,28+len(js)+len(self.buf))+struct.pack('<I4s',len(js),b'JSON')+js+struct.pack('<I4s',len(self.buf),b'BIN\0')+self.buf;path.write_bytes(full)
 
 
-def tissue(out):
- # Fine cuticle ridges & fine trichome/cuticle roughness. No alpha or silhouettes.
- y,x=np.mgrid[:256,:256];u=x/256.;v=y/256.;rng=np.random.default_rng(184913)
- n=rng.normal(0,1,u.shape);fine=.48*np.sin(2*math.pi*(u*19+.11*np.sin(2*math.pi*v*3)))+.21*np.cos(2*math.pi*(u*43+v*2))+.03*n
- co=204+10*fine+4*np.sin(2*math.pi*(v*3+u))+2*n
- dy,dx=np.gradient(fine);N=np.stack((-dx*1.28,-dy*1.28,np.ones_like(u)),-1);N/=np.linalg.norm(N,axis=2)[:,:,None]
- rough=np.clip(195+10*fine+2*n,0,255)
- for nm,arr in [('tissue_diff',np.stack((co,co*.995,co*.954),-1)),('tissue_nra',np.stack((N[:,:,0]*127.5+127.5,N[:,:,1]*127.5+127.5,rough),-1))]:
-  Image.fromarray(np.round(arr).clip(0,255).astype('uint8')).save(out/(nm+'.webp'),lossless=True,method=6)
 def main():
  a=argparse.ArgumentParser();a.add_argument('--out',type=Path,default=OUT);a.add_argument('--one',choices=[*SEEDS,'knee']);args=a.parse_args();out=args.out
- out.mkdir(parents=True,exist_ok=True);tissue(out);record={}
+ out.mkdir(parents=True,exist_ok=True);record={};book=json.loads((out/'sprays.json').read_text())
  for id in ([args.one] if args.one else [*SEEDS,'knee']):
-  g=GLB(id);tree,oak=skeleton(id) if id!='knee' else (None,False);levels=[]
+  g=GLB(id);tree,oak=skeleton(id) if id!='knee' else (None,False);levels=[];cards=[]
+  if tree:seen,crown=crown_of(tree,oak,book)
   for L in range(4):
-   parts=tree_level(tree,oak,L) if tree else knee_level(L);levels.append([len(s.f) for s in parts]);g.add(L,parts)
-   print(id,L,levels[-1],flush=True)
+   parts=tree_level(tree,oak,L,book,seen,crown) if tree else knee_level(L);levels.append([len(s.f) for s in parts]);cards.append([len(s.mid) for s in parts[1:]]);g.add('l%d'%L,parts)
+   print(id,L,levels[-1],cards[-1],flush=True)
+  if tree:g.add('shade',[shade_mesh(tree,oak)])
   path=out/(id+'.glb');g.save(path)
-  record[id]={'seed':SEEDS.get(id,184907),'triangles_bark_foliage_beard':levels,'host_boughs':len(tree.wood) if tree else 0,'moss_host_anchors':len(tree.beards) if tree else 0,'retained_moss_roots_each_lod':[sum(hanging(b.id,L) for b in tree.beards) for L in range(4)] if tree else [0]*4,'retained_host_limbs_each_lod':[len({b.host for b in tree.beards if hanging(b.id,L)}) for L in range(4)] if tree else [0]*4,'max_moss_host_offset_m':round(max((np.linalg.norm(b.p-on(tree.wood[b.host].q,b.t)) for b in tree.beards),default=0),3) if tree else 0,'bytes':path.stat().st_size,'sha256':sha(path)}
- if not args.one:(out/'bake.json').write_text(json.dumps({'generator':'grow.py 1.0','assets':record,'tissue':{n:sha(out/(n+'.webp')) for n in ('tissue_diff','tissue_nra')}},indent=2)+'\n')
+  record[id]={'seed':SEEDS.get(id,184907),'triangles_bark_foliage_beard':levels,'leaf_and_moss_cards':cards,'host_boughs':len(tree.wood) if tree else 0,'moss_host_anchors':len(tree.beards) if tree else 0,'bytes':path.stat().st_size,'sha256':sha(path)}
+ if not args.one:(out/'bake.json').write_text(json.dumps({'generator':'grow.py 2.0','assets':record,'sprays':{q.name:sha(q) for q in sorted(out.glob('*_color.webp'))+sorted(out.glob('*_nt.webp'))}},indent=2)+'\n')
 if __name__=='__main__':main()

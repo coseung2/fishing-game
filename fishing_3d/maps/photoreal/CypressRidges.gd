@@ -3,6 +3,7 @@ extends RefCounted
 ## square, with separate flooded, bank and dry-shelf woodland. No collision,
 ## no casting data, no changes to the lake terrain or to its RNG stream.
 
+const Trees := preload('res://maps/photoreal/CypressTrees.gd')
 const DIR := 'res://assets/photoreal/cypress/ridges/'
 const PHOTO := 'res://assets/photoreal/'
 const INNER := 100.0
@@ -73,17 +74,14 @@ static func _soil() -> ShaderMaterial:
 		mat.set_shader_parameter(key,load(PHOTO+'mud_forest_'+suffix+'.webp'))
 	return mat
 
-static func _forest(kind:int) -> ShaderMaterial:
-	var mat := ShaderMaterial.new()
-	mat.shader=load(DIR+'FloodplainForest.gdshader')
-	var needles: bool = kind==0 or kind==3
-	var id: String = ('pine' if kind==3 else 'cedar') if needles else 'oak'
-	mat.set_shader_parameter('leaves',load(PHOTO+'nature/'+id+'_leaf_color.webp'))
-	mat.set_shader_parameter('foliage_relief',load(PHOTO+'nature/'+id+'_leaf_normal.webp'))
-	mat.set_shader_parameter('wood',load(PHOTO+'nature/'+id+'_bark_color.webp'))
-	mat.set_shader_parameter('canopy_dark',Color(['394633','334437','344731','334639'][kind]))
-	mat.set_shader_parameter('canopy_light',Color(['728155','62794d','66824f','62774e'][kind]))
-	return mat
+## The bayou's own trees at their far meshes, so the backdrop is the same wood
+## as the shore before it. Tupelo stands in with the oak's broad crown, pine
+## with the reservoir's scanned one. [mesh, its height]
+static func _tree(world,kind:int,near:bool) -> Array:
+	if kind==3:
+		var scans := load('res://maps/photoreal/ScanTrees.gd')
+		return [scans.meshes(world,'pine_a')[2],scans.height('pine_a')]
+	return Trees.far(world,['bald_fluted','water_oak','water_oak'][kind],near)
 
 static func _edge(side:int,t:float,r:float)->Vector2:
 	match side:
@@ -182,17 +180,13 @@ static func stands(world, im:Image) -> Array:
 				rows.append([kind,edge<147.,pose,band,tall])
 	return rows
 
-static func _plant(group:Node3D, rows:Array, prefabs:Node)->bool:
+static func _plant(world:Node3D, group:Node3D, rows:Array)->bool:
 	var mesh_table:={};var batches:={}
 	for k in TYPES.size():
-		var mat:=_forest(k)
-		for detailed:bool in [false,true]:
-			var key:=Vector2i(k,int(detailed))
-			var nm: String=TYPES[k]+'_'+('grove' if detailed else 'distant')
-			var item:=prefabs.find_child(nm,true,false) as MeshInstance3D
-			if item==null or item.mesh==null: return false
-			var mesh:=item.mesh.duplicate() as ArrayMesh;mesh.surface_set_material(0,mat)
-			mesh_table[key]=mesh
+		for near:bool in [false,true]:
+			var made:=_tree(world,k,near)
+			if made.is_empty() or made[0]==null: return false
+			mesh_table[Vector2i(k,int(near))]=[made[0],float(NOMINAL[k])/float(made[1])]
 	for row:Array in rows:
 		var t:Transform3D=row[2];var p:=t.origin
 		var sector:=wrapi(floori((atan2(p.x,-p.z)+PI+PI/SECTORS)/(TAU/SECTORS)),0,SECTORS)
@@ -204,9 +198,11 @@ static func _plant(group:Node3D, rows:Array, prefabs:Node)->bool:
 		for pose:Transform3D in batches[key]: at+=pose.origin
 		at=(at/float(batches[key].size())).snapped(Vector3.ONE); at.y=0.
 		var mm:=MultiMesh.new(); mm.transform_format=MultiMesh.TRANSFORM_3D
-		mm.mesh=mesh_table[Vector2i(key.x,key.y)];mm.instance_count=batches[key].size()
+		var made:Array=mesh_table[Vector2i(key.x,key.y)]
+		mm.use_custom_data=true;mm.mesh=made[0];mm.instance_count=batches[key].size()
 		for i in mm.instance_count:
-			var t:Transform3D=batches[key][i]; t.origin-=at;mm.set_instance_transform(i,t)
+			var t:Transform3D=batches[key][i]; t.basis*=float(made[1]); t.origin-=at;mm.set_instance_transform(i,t)
+			mm.set_instance_custom_data(i,Color(fposmod(t.origin.x*.37,1.),fposmod(t.origin.z*.41,1.),0,1))
 		var node:=MultiMeshInstance3D.new();node.position=at;node.multimesh=mm
 		node.layers=1;node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.name='LeveeGrove_%d_%d_%d'%[key.x,key.y,key.z]
@@ -253,21 +249,21 @@ static func water_finish(water:MeshInstance3D) -> void:
 	mat.set_shader_parameter('absorb',Vector3(.36,.41,.80))
 	mat.set_shader_parameter('refraction',.075)
 	mat.set_shader_parameter('silt',.54)
+	# Leaves an eighth of a pixel wide: the small mirror needs its samples to
+	# show crowns with air in them, not solid blots.
+	var glass:=water.get_parent()
+	if glass!=null and glass.get('reflection') is SubViewport: glass.reflection.msaa_3d=Viewport.MSAA_4X
 
 ## Call once after weather(air), instead of the generic mountain strip.
 ## Returns false without attaching a partially built scene if a PCK is bad.
 static func build(world:Node3D) -> bool:
 	if world.get_node_or_null('CaddoFloodplain')!=null: return true
 	var im:=_image()
-	var lib:=load(DIR+'bottomland_forms.glb') as PackedScene
-	if im==null or im.get_size()!=Vector2i(257,257) or lib==null:
+	if im==null or im.get_size()!=Vector2i(257,257):
 		push_error('Caddo floodplain data missing');return false
 	var group:=Node3D.new();group.name='CaddoFloodplain'
-	var prefabs:=lib.instantiate()
 	var rows:=stands(world,im)
-	var ok:=_plant(group,rows,prefabs)
-	prefabs.free()
-	if not ok: group.free();push_error('Caddo floodplain mesh missing');return false
+	if not _plant(world,group,rows): group.free();push_error('Caddo floodplain mesh missing');return false
 	_apron(world,im,group,_soil())
 	world.add_child(group)
 	return true

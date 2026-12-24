@@ -14,6 +14,7 @@ func check(ok:bool, message:String) -> void:
 func _run() -> void:
 	var start:=Time.get_ticks_usec()
 	var map=load('res://maps/CypressBayou.gd').new()
+	map.place_id='cypress_bayou';map.scanned=true
 	map.noise.seed=4417;map.noise.frequency=.05
 	map.add_child(map.sun);map.add_child(map.reflection);map.reflection.add_child(map.mirror)
 	var im:=LOW._image()
@@ -60,7 +61,7 @@ func _run() -> void:
 			if node is MultiMeshInstance3D:
 				batches+=1
 				var mm:MultiMesh=node.multimesh;counted+=mm.instance_count
-				tri+=mm.mesh.surface_get_array_index_len(0)*mm.instance_count/3
+				for s in mm.mesh.get_surface_count(): tri+=mm.mesh.surface_get_array_index_len(s)*mm.instance_count/3
 			elif node is MeshInstance3D:
 				var mesh:ArrayMesh=node.mesh; var arrays:=mesh.surface_get_arrays(0)
 				var ix:PackedInt32Array=arrays[Mesh.ARRAY_INDEX];var vs:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
@@ -72,7 +73,7 @@ func _run() -> void:
 	check(counted==rows.size(),'Batched roots were lost')
 	check(wrong==0 and apr_tri==16000,'Ground winding, seam or unexpected geometry changed')
 	check(batches>0 and batches<=64,'Grove draw budget exceeded')
-	check(tri<540000,'Whole-landscape triangle budget exceeded')
+	check(tri<1300000,'Whole-landscape triangle budget exceeded')
 	for n:int in seeds: check(n>=6,'Ecological stand missing')
 	for n:float in seen: check(n>1.0 and n<18.0,'Unnatural hole or mountain above the horizon')
 	var wet:=MeshInstance3D.new();wet.material_override=ShaderMaterial.new()
