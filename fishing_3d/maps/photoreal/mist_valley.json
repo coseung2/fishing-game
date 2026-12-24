@@ -96,7 +96,7 @@
     "seed": 552107,
     "wet_rim": 0.07,
     "caustics": 0.25,
-    "swash": 0.0,
+    "swash": 0.02,
     "cover": [],
     "rocks": {
       "count": 0,
