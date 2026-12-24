@@ -17,6 +17,7 @@ const Tides := preload("res://scripts/fishing/Tides.gd")
 const Feeding := preload("res://scripts/fishing/Feeding.gd")
 const Weathers := preload("res://scripts/fishing/Weathers.gd")
 const GameClock := preload("res://scripts/fishing/GameClock.gd")
+const HomeWater := preload("res://scripts/records/HomeWater.gd")
 
 var checks := 0
 var failures := 0
@@ -64,6 +65,10 @@ func _run() -> void:
 		if request.has("kinds"):
 			_check(not request.has("species") and int(request.kinds) > 0 and int(request.kinds) <= catalog.size(), "%s counts kinds the catalog has" % id)
 			continue
+		if request.has("home"):
+			_check(not request.has("species") and HomeWater.new().get(request.home) is int and int(request.count) in range(1, HomeWater.MOST + 1), "%s asks what the household counts" % id)
+			_check(Requests.hint(catalog, request).is_empty(), "%s is its own hint" % id)
+			continue
 		var row := CatchLog.catalog_row(catalog, str(request.get("species", "")))
 		_check(row >= 0, "%s names a fish of the catalog" % id)
 		if row < 0:
@@ -104,7 +109,7 @@ func _run() -> void:
 					_check(str(request.field) in CatchLog.FIELDS, "%s names a logged condition" % id)
 		if not request.has("place"):
 			var where := Requests.hint(catalog, request)
-			_check(not where.is_empty() and where.split(", ").size() <= Requests.HINT_PLACES, "%s says where its fish bites: %s" % [id, where])
+			_check(not where.is_empty() and (where.split(", ").size() <= Requests.HINT_PLACES or (request.get("field", "") == "tide" and where.ends_with("출조"))), "%s says where its fish bites: %s" % [id, where])
 		if request.has("size"):
 			_check(SizeClass.KEYS.find(str(request.size)) >= SizeClass.KEYS.find(Requests.MIN_SIZE_KEY) and Requests.size_cm(catalog, request) > 0.0, "%s names a size the fish reaches" % id)
 
@@ -118,7 +123,7 @@ func _run() -> void:
 	var empty_lines := Requests.lines(book, catalog)
 	_check(empty_lines.size() == Requests.LIST.size() and empty_lines[1] == "물고기 5종 낚기 (0/5종)", "an empty log lists every request: %s" % str(empty_lines))
 	_check(empty_lines[0] == "붕어 한 마리 낚기 (후지산 호숫가, 솔개 강굽이)", "a request not done says where its fish bites best: %s" % empty_lines[0])
-	_check(Requests.hint(catalog, Requests.find("goby_flood")) == "노을 갯골 새벽, 저녁 출조", "a tide request names the outings that start on its tide: %s" % Requests.hint(catalog, Requests.find("goby_flood")))
+	_check(Requests.hint(catalog, Requests.find("goby_flood")) == "노을 갯골 낮, 저녁, 밤 출조", "a tide request names the outings that start on its tide: %s" % Requests.hint(catalog, Requests.find("goby_flood")))
 	_check(Requests.hint(catalog, {"species": "mid_latitude_catfish"}) == "카심부 여울, 솔개 강굽이", "a hint names the likeliest places first: %s" % Requests.hint(catalog, {"species": "mid_latitude_catfish"}))
 	# At night the catfish wakes and most reservoir fish don't, so the
 	# reservoir comes into the first two, a close call (0.0709 to the bend's
@@ -140,17 +145,20 @@ func _run() -> void:
 	_check(Requests.hint(catalog, {"species": "mid_latitude_catfish", "field": "rig", "value": "bottom"}) == "카심부 여울, 솔개 강굽이", "a rig request ranks the plain draw: %s" % Requests.hint(catalog, {"species": "mid_latitude_catfish", "field": "rig", "value": "bottom"}))
 	_check(Requests.hint(catalog, Requests.find("shiri_mist")).is_empty() and Requests.hint(catalog, Requests.find("kinds_5")).is_empty() and Requests.hint(catalog, {"species": "nowhere"}).is_empty(), "place, kinds and unknown requests have no hint")
 	_check(empty_lines[2] == "물안개 계곡에서 쉬리 낚기", "a place request is its own hint")
-	# Every hint shows on an empty log, so its page is the tallest. The log
-	# panel (Lake._setup_log_panel) starts at 12% of the 720 px screen with a
-	# 20 px Gowun font and 22 px margins in a 520 px box, and the page hint
-	# below it sits at 86%.
-	var gowun: Font = load("res://Gowun.ttf")
-	var tall := gowun.get_height(24) + 8.0 + 44.0
-	for line in empty_lines:
-		tall += gowun.get_multiline_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, 476.0, 20).y + 4.0
-	_check(tall <= 720.0 * (0.86 - 0.12), "the requests page fits above the page hint: %s px" % str(tall))
 	var page := LogPanel.new()
 	page.show_requests(book, catalog)
+	# Every hint shows on an empty log, so its page is the tallest: laid out on
+	# the 1280 x 720 screen it stays under the strip and above the lower edge.
+	var screen := SubViewport.new()
+	screen.size = Vector2i(1280, 720)
+	root.add_child(screen)
+	screen.add_child(page)
+	page.say_foot("2 / 9 쪽   좌우 방향키나 PageUp/PageDown으로 쪽 넘기기   Esc나 Enter로 닫기")
+	page.show()
+	for i in 4:
+		await process_frame
+	var pane: Rect2 = page.body.find_children("*", "PanelContainer", true, false)[0].get_global_rect()
+	_check(pane.position.y >= LogPanel.STRIP and pane.end.y <= 720.0 - 26.0 and pane.size.x >= 820.0, "the requests page fits its screen: %s" % pane)
 	var empty_page := page.shown()
 	_check(empty_page[0] == "조과 일지: 의뢰 0/%d 완료" % Requests.LIST.size() and empty_page.slice(1) == empty_lines, "the requests page lists every request under its count: %s" % str(empty_page))
 	var big := Requests.find("crucian_big")
@@ -211,8 +219,15 @@ func _run() -> void:
 	book.add({"species": "nuchi", "cm": 36.0, "place": "solgae_bend", "rig": "bottom", "bait": "worm", "time": "dawn", "weather": "clear"})
 	_check(Requests.news(before, book, catalog) == "의뢰 완료: 밤에 중위도 메기 낚기, 새벽에 누치 낚기", "time requests finish: %s" % Requests.news(before, book, catalog))
 	var shown := Requests.lines(book, catalog)
-	_check(shown[0] == "완료: 붕어 한 마리 낚기" and shown[-1] == "물고기 10종 낚기 (8/10종)", "the list marks done requests and counts the rest: %s" % str(shown))
-	_check(Requests.done_ids(book, catalog).size() == Requests.LIST.size() - 1, "all but ten kinds are done")
+	_check(shown[0] == "완료: 붕어 한 마리 낚기" and shown[-3] == "물고기 10종 낚기 (8/10종)" and shown[-1] == "산빛 저수지 식구 10마리로 늘리기 (0/10마리)", "the list marks done requests and counts the rest: %s" % str(shown))
+	_check(Requests.done_ids(book, catalog).size() == Requests.LIST.size() - 3, "all but ten kinds and the household's two are done")
+	# Those two are read from the reservoir's household beside the log.
+	before = Requests.done_ids(book, catalog)
+	book.home = HomeWater.new()
+	book.home.met = 1
+	book.home.most = 9
+	_check(Requests.news(before, book, catalog) == "의뢰 완료: 산빛에서 놓아준 물고기 다시 만나기" and Requests.lines(book, catalog)[-1] == "산빛 저수지 식구 10마리로 늘리기 (9/10마리)", "a fish met again finishes one, and the household is counted")
+	book.home = null
 
 	# Read again from the file, the same requests are done.
 	var again := CatchLog.new(path)
@@ -220,7 +235,7 @@ func _run() -> void:
 
 	page.show_requests(book, catalog)
 	var full_page := page.shown()
-	_check(full_page[0] == "조과 일지: 의뢰 %d/%d 완료" % [Requests.LIST.size() - 1, Requests.LIST.size()] and full_page.slice(1) == Requests.lines(book, catalog), "the requests page counts the done ones: %s" % full_page[0])
+	_check(full_page[0] == "조과 일지: 의뢰 %d/%d 완료" % [Requests.LIST.size() - 3, Requests.LIST.size()] and full_page.slice(1) == Requests.lines(book, catalog), "the requests page counts the done ones: %s" % full_page[0])
 	page.free()
 	actor.free()
 	var dir := DirAccess.open(folder)

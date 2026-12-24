@@ -9,6 +9,11 @@ var checks := 0
 var failures := 0
 
 
+class Place extends Node3D:
+	var env := Environment.new()
+	var skies = null
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -23,6 +28,7 @@ func _check(ok: bool, what: String) -> void:
 func _run() -> void:
 	_who_sings()
 	_one_weather()
+	_settings_by_night()
 	var lake = load("res://Lake.tscn").instantiate()
 	lake.save_path = "user://lake-life-%s.json" % Time.get_ticks_usec()
 	root.add_child(lake)
@@ -51,6 +57,27 @@ func _who_sings() -> void:
 	for call in Life.CALLS:
 		for k in int(call.takes): _check(ResourceLoader.exists(Life.AUDIO + Life.take(call.id, k) + ".ogg"), "recorded: " + Life.take(call.id, k))
 		for period in ["dawn", "day", "dusk", "night"]: _check(call.gap.has(period), "%s knows %s" % [call.id, period])
+
+
+## The settings page writes the place's own colour; the night keeps its share.
+func _settings_by_night() -> void:
+	var g = load("res://scripts/save/Graphics.gd").new()
+	var place := Place.new()
+	place.skies = load("res://maps/photoreal/WeatherLook.gd").new()
+	place.skies.env = place.env
+	var holder := WorldEnvironment.new()
+	holder.environment = place.env
+	place.add_child(holder)
+	place.skies._base = {"colour": 1.2}
+	place.skies.now = place.skies.state("night", "clear")
+	place.env.adjustment_saturation = 1.2 * place.skies.now.colour
+	g.apply(null, place)
+	_check(is_equal_approx(place.env.adjustment_saturation, 1.2 * place.skies.now.colour), "a setting changed by night leaves the night its colour: %.2f" % place.env.adjustment_saturation)
+	place.skies.now = place.skies.state("day", "clear")
+	g.apply(null, place)
+	_check(is_equal_approx(place.env.adjustment_saturation, 1.2), "and the day after its own: %.2f" % place.env.adjustment_saturation)
+	place.skies.free()
+	place.free()
 
 
 ## The photoreal tier's single weather: clear day changes nothing, and each

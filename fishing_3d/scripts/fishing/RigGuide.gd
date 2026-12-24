@@ -1,5 +1,5 @@
 extends RefCounted
-## Which fish of this place a rig suits, told when Z changes the rig. The
+## Which fish of this place a rig suits, on its card of the tackle page (Z). The
 ## guide reads the same odds the bite draw uses (BiteModel with the bait on
 ## the hook and the rig's column and bait), so it names the fish the player
 ## will actually meet here, never fish that live elsewhere.
@@ -13,7 +13,7 @@ extends RefCounted
 ## A rig that raises no fish says few fish suit it only where it really
 ## lowers their odds; otherwise the rig's own hint stands.
 ## Spots and each place's way of fishing (Styles) are left out: they depend on
-## where the line lands, which is told on landing.
+## where the line lands, and the lodge's page lists them.
 
 const BiteModel = preload("res://scripts/fishing/BiteModel.gd")
 const Rigs = preload("res://scripts/fishing/Rigs.gd")
@@ -66,7 +66,7 @@ static func read(catalog: Array, place_weights: Variant, rig_id: String, traits:
 	return {"named": named, "raised": raised.size(), "lowered": lowered}
 
 
-## The guide line for the Z notice, or "" to keep the rig's own hint.
+## The guide line for the rig's card, or "" to keep the rig's own hint.
 static func line(catalog: Array, place_weights: Variant, rig_id: String, traits: Dictionary, bait: String = "") -> String:
 	var seen := read(catalog, place_weights, rig_id, traits, bait)
 	var rows: Array = seen.named

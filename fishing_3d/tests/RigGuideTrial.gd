@@ -1,13 +1,14 @@
 extends SceneTree
 ## CI: (?m)^RIG_GUIDE_TRIAL: [1-9]\d* checks, 0 failures$
-## Z names the fish of this place that the new rig suits on the bait the
-## player has chosen: only fish that live here, only fish the rig makes bite
+## The rig's card on the tackle page (Z) names the fish of this place that the
+## rig suits on the bait the player has chosen: only fish that live here, only fish the rig makes bite
 ## more readily than the plain float on the same bait (the plain float names
 ## the most likely ones), most likely first, three at most, and never a fish
 ## picked out of several that are all as likely. Where those are all the rig
 ## suits, a column rig speaks of its column. A rig that suits no fish says
 ## few fish suit it only where it lowers their odds. While a shop hands out
-## the bait, the lure is fished on the plain float and Z says so.
+## the bait, the lure is fished on the plain float, and picking it says so;
+## no other change of rig says anything.
 ## No scene, map, weather node, shop wallet or save file is opened.
 const BiteModel := preload("res://scripts/fishing/BiteModel.gd")
 const Rigs := preload("res://scripts/fishing/Rigs.gd")
@@ -131,14 +132,13 @@ func _run() -> void:
 	_check(RigGuide.line(catalog, riffle, "float_shallow", traits, "worm") == RigGuide.FEW, "the riffle's shallow float says few fish suit it")
 	_check(RigGuide.line(catalog, riffle, Rigs.DEFAULT, traits, "worm").ends_with("많이 물어요"), "the riffle's plain float names its fish")
 
-	# The Z notice carries the guide for the bait chosen, or the rig's own words.
+	# The card speaks for the bait chosen, and the change itself says nothing.
 	actor.species_weights = breakwater
 	actor.bait = 0
 	actor.minnow_equipped = false
 	_check(actor._guide_bait() == "worm", "the guide reads the worm chosen with B")
 	_check(actor.set_rig("bottom"), "bottom rig set at the breakwater")
-	var expected_line := RigGuide.line(catalog, breakwater, "bottom", traits, "worm")
-	_check(notices.size() == 1 and notices[-1] == "채비: %s. %s" % [Rigs.info("bottom").title, Rigs.info("bottom").hint if expected_line.is_empty() else expected_line], "Z at the breakwater speaks for the worm")
+	_check(notices.is_empty(), "the bottom rig is picked without a word: %s" % str(notices))
 	actor.minnow_equipped = true
 	_check(actor._guide_bait() == "minnow", "the guide reads the minnow chosen with N")
 	actor.minnow_equipped = false
@@ -148,16 +148,13 @@ func _run() -> void:
 	# A lure picked while the shop hands out bait is fished on the plain float.
 	_check(_guide(actor, "lure") == Rigs.DEFAULT and _guide(actor, "bottom") == "bottom", "the shop's bait keeps the lure on the plain float only")
 	actor.set_rig("lure")
-	var shop_line := RigGuide.line(catalog, breakwater, Rigs.DEFAULT, traits, "shrimp")
-	var shop_notice := "채비: %s. %s" % [Rigs.info("lure").title, Angler.SHOP_BAIT_ON_LURE + ("" if shop_line.is_empty() else "  " + shop_line)]
-	_check(notices[-1] == shop_notice, "Z on the lure with a shop bait speaks for the plain float: %s" % str(notices[-1]))
+	_check(notices == [Angler.SHOP_BAIT_ON_LURE], "the lure with a shop bait says it is fished on the plain float, once: %s" % str(notices))
 	_check(actor.rig == "lure", "the lure stays chosen for casts the shop leaves free")
 	actor._free_bait = true
 	_check(actor._guide_bait() == "worm", "a free cast goes back to the bait chosen with B")
 	_check(_guide(actor, "lure") == "lure", "a free cast fishes the lure")
 	actor.set_rig("lure")
-	var lure_line := RigGuide.line(catalog, breakwater, "lure", traits, "worm")
-	_check(notices[-1] == "채비: %s. %s" % [Rigs.info("lure").title, Rigs.info("lure").hint if lure_line.is_empty() else lure_line], "Z on the lure with a free cast speaks for the lure")
+	_check(notices.size() == 1, "the lure on a free cast is picked without a word: %s" % str(notices))
 	# The guide and the cast pick the same rig for every rig and bait source:
 	# [managed cast, free bait]. Outside a managed cast the free-bait flag
 	# changes nothing; inside one, only the shop's paid bait keeps the lure
@@ -173,13 +170,10 @@ func _run() -> void:
 	actor._free_bait = false
 	actor.species_weights = sanbit
 	_check(actor.set_rig(Rigs.DEFAULT), "plain float set at Sanbit")
-	var sanbit_line := RigGuide.line(catalog, sanbit, Rigs.DEFAULT, traits, "worm")
-	_check(notices[-1] == "채비: %s. %s" % [Rigs.info(Rigs.DEFAULT).title, Rigs.info(Rigs.DEFAULT).hint if sanbit_line.is_empty() else sanbit_line], "Z at Sanbit follows the guide")
 	actor.species_weights = riffle
 	actor.set_rig("float_deep")
-	_check(notices[-1] == "채비: %s. %s" % [Rigs.info("float_deep").title, Rigs.info("float_deep").hint], "Z keeps a rig's own words where it changes no odds")
 	actor.set_rig("float_shallow")
-	_check(str(notices[-1]).ends_with("드물어요"), "Z tells when a rig lowers the fish here")
+	_check(notices.size() == 1, "no other rig says anything as it is picked: %s" % str(notices))
 
 	actor.free()
 	print("RIG_GUIDE_TRIAL: %d checks, %d failures" % [checks, failures])

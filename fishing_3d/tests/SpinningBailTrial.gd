@@ -201,7 +201,7 @@ func _cast() -> bool:
 	lake.f.coming = 0.0
 	lake.f.timer = maxf(lake.f.timer, -0.02)
 	if not (await _until("bite", 120)): return false
-	_check(lake.f.phase == "bite" and not lake.f.held and lake.bite_pointer_hint() == "지금 눌러 감기",
+	_check(lake.f.phase == "bite" and not lake.f.held and lake.strike_words() == "챔질",
 			"the wait stays unheld until a bite")
 	lake.f.timer = maxf(lake.f.timer, lake.f.strike_window().x + 0.02)
 	return true
@@ -298,7 +298,7 @@ func _touch_loop() -> bool:
 	if not (await _until("bite", 120)): return false
 	f.timer = maxf(f.timer, f.strike_window().x + 0.02)
 	_pair(CENTER, true)
-	_check(f.phase == "bite" and not f.held and lake.bite_pointer_hint() == "지금 떼서 챔질",
+	_check(f.phase == "bite" and not f.held and lake.strike_words() == "떼면 챔질",
 			"touch down is pending strike")
 	_pair(CENTER, false)
 	_check(f.phase == "fight" and not f.held and not f.tech.winding and not lake.pointer.down,

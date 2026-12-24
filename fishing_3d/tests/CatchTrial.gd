@@ -158,7 +158,7 @@ func review_recovery(a,path):
 	key(a,KEY_Y)
 	if a.screen!='release' or not a.pending.is_empty() or a.card.visible: return 40
 	a.landing._process(1.2)
-	if a.screen!='play' or a.landing.specimen!=null or a.message.text!='기록 없이 방생했어요.': return 41
+	if a.screen!='play' or a.landing.specimen!=null or not a.message.text.begins_with('기록 없이 방생했어요.'): return 41
 	if FileAccess.get_file_as_string(path)!='malformed replacement': return 42
 	if FileAccess.get_sha256(path+'.bak')!=saved_backup or FileAccess.file_exists(path+'.tmp'): return 43
 	if a.records!=original or a.tank.get_children()!=residents: return 44

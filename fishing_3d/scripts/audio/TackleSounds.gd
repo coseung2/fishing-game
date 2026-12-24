@@ -12,6 +12,8 @@ extends RefCounted
 ## - RUN: line pouring off the open spool after a cast, slower and slower.
 ## - CREAK: line and leader singing near what they can take.
 ## - TAKE: the same when it has it, and its weight comes on.
+## - WELL: the taut line humming once, for a strike in time, a turned fish or a
+##   pump that brought its line in.
 ## A spool counter (begin/feed) turns the fight's line length into those
 ## clicks, so the ratchet speeds up with the winding and the drag with the run.
 
@@ -28,6 +30,7 @@ const TAP := &"tap"
 const TAKE := &"take"
 const RUN := &"run"
 const CREAK := &"creak"
+const WELL := &"well"
 ## Metres of line per ratchet click while winding, and per drag click while
 ## a fish takes line.
 const REEL_STEP := 0.35
@@ -45,6 +48,7 @@ const SHAPE := {
 	TAKE: [0.6, 0.30],
 	RUN: [0.34, 2.53],
 	CREAK: [0.36, 0.34],
+	WELL: [0.3, 0.26],
 }
 
 var _last := NAN
@@ -153,6 +157,9 @@ static func clip(kind: StringName) -> AudioStreamWAV:
 				var catching := .55 + .45 * signf(sin(TAU * 31.0 * t + 2.0 * sin(TAU * 7.0 * t)))
 				low = lerpf(low, noise, .30)
 				wave = (sin(TAU * rise) + .45 * sin(TAU * rise * 2.02) + .22 * sin(TAU * rise * 3.05) + .5 * low) * catching * pow(sin(PI * u), .7)
+			WELL:
+				# Plucked once: a soft note and the fifth over it, gone at once.
+				wave = minf(1.0, t * 140.0) * exp(-t * 15.0) * (sin(TAU * 587.0 * t) + 0.45 * sin(TAU * 880.5 * t) * exp(-t * 9.0) + 0.15 * sin(TAU * 1174.0 * t) * exp(-t * 30.0))
 			BEEP:
 				wave = (sin(TAU * 1720.0 * t) + 0.22 * sin(TAU * 5160.0 * t)) * minf(1.0, t * 400.0) * minf(1.0, (0.085 - t) * 200.0)
 		var edge := minf(1.0, t * 2000.0) * minf(1.0, (frames - i - 1) / 60.0)
