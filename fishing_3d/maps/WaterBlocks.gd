@@ -451,10 +451,12 @@ func bends(a: Vector3, b: Vector3, kept := {}) -> PackedVector3Array:
 
 ## Where this stretch of a line goes into something, or INF. The end of the line
 ## may be a finger deep in what it lies on, but not on the far side of anything.
+## (A cut, open mesh has no inside, and is not seen from behind.)
 func meets(from: Vector3, to: Vector3, ends := true, mask := ALL) -> Vector3:
 	var hit := _hit(from, to, mask)
 	if hit.is_empty(): return Vector3.INF
-	if ends and to.distance_to(hit.position) <= .101 and _hit(to, to.move_toward(from, .11), mask).is_empty(): return Vector3.INF
+	if ends and to.distance_to(hit.position) <= .101 and _hit(to, to.move_toward(from, .11), mask).is_empty() \
+			and PhysicsServer3D.shape_get_type(PhysicsServer3D.body_get_shape(hit.rid, hit.shape)) != PhysicsServer3D.SHAPE_CONCAVE_POLYGON: return Vector3.INF
 	return hit.position
 
 

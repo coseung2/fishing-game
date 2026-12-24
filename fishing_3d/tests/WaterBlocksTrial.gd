@@ -206,6 +206,16 @@ func run() -> void:
 	check(not stones.clears(PackedVector3Array([Vector3(-61, 1, 0), Vector3(-60.5, 1, 0), Vector3(-60, 1, 0)])), "nor by the belly of it")
 	check(stones.meets(Vector3(-60.4, 1, 0), Vector3(-60, 1, 0)) != Vector3.INF, "nor by one too short to hang")
 	check(stones.bends(Vector3(-70, 1, 0), Vector3(-60.05, 1, 0), {}).is_empty(), "but it may end in it")
+	# One open sheet of a cut mesh, seen from the front only: its far side is not its inside.
+	var sheet := ConcavePolygonShape3D.new()
+	sheet.set_faces(PackedVector3Array([Vector3(0, -1, -1), Vector3(0, 1, -1), Vector3(0, 1, 1), Vector3(0, -1, -1), Vector3(0, 1, 1), Vector3(0, -1, 1)]))
+	plate.shape = sheet
+	for turned: float in [0.0, PI]:
+		thin.rotation.y = turned
+		for i in 3: await physics_frame
+		var ahead: Dictionary = stones._hit(Vector3(-70, 1, 0), Vector3(-60, 1, 0))
+		if ahead.is_empty(): continue
+		check(stones.meets(Vector3(-70, 1, 0), Vector3(-60, 1, 0)) != Vector3.INF, "nor through one open sheet, turned %.1f" % turned)
 	thin.free()
 	for i in 3: await physics_frame
 
