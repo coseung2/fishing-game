@@ -45,33 +45,32 @@ void fragment(){
         float bow=1.0-smoothstep(-2.05,-1.25,local_at.z);
         float hull_wear=abrasion*clamp(max(near_water,bow*.85),0.,1.);
         bare+=vec3(.085,.090,.088)*hull_wear;
-        // Green-brown algae slime band hugs the waterline and hangs below it,
-        // torn into ragged tongues along the hull.
-        float tide=smoothstep(-.21,.015,world_at.y)*(1.-smoothstep(.03,.105,world_at.y));
+        // Green-brown algae slime band 4-9 cm tall just above the waterline,
+        // broken into ragged tongues; a darker wet film hangs just below.
+        float band=.045+.040*(.5+.5*sin(world_at.x*3.1+world_at.z*4.3));
         float torn=sin(world_at.x*8.7+world_at.z*5.9)+.55*sin(world_at.x*2.3+world_at.z*11.1)+.30*sin(world_at.x*21.0+world_at.z*17.0);
-        float algae=tide*mix(.28,.98,smoothstep(-.45,.55,torn));
-        bare=mix(bare,vec3(.070,.100,.044),algae*.82);
+        float tide=smoothstep(-.012,.010,world_at.y)*(1.-smoothstep(.012,band,torn*.006+world_at.y));
+        float algae=tide*mix(.32,1.0,smoothstep(-.45,.55,torn));
+        bare=mix(bare,vec3(.070,.084,.040),algae*.84);
+        bare*=mix(vec3(1.),vec3(.76,.78,.72),1.-smoothstep(-.07,-.005,world_at.y));
         // Dried silt and lake mud splash just above the tide mark.
-        float mud=smoothstep(.02,.09,world_at.y)*(1.-smoothstep(.12,.30,world_at.y));
+        float mud=smoothstep(.02,.07,world_at.y)*(1.-smoothstep(.09,.20,world_at.y));
         mud*=smoothstep(.30,.78,sin(world_at.x*6.3+world_at.z*8.1)*.5+.5);
         bare=mix(bare,vec3(.095,.076,.048),mud*.58);
-        // Shallow bilge water pooled on the flat inner floor (local y=-.17),
-        // irregular so the ribs and bare alloy still show round its edge.
+        // Inner floor: matte dried silt and dirt over the alloy plate, never a
+        // reflective blue pool poking through the hull.
         float bfh=abs(local_at.y+.17);
-        // One connected shallow pool across the inner floor, smooth edge, no
-        // speckles poking through the plate.
-        vec2 q=vec2(local_at.x/.37,(local_at.z-.16)/.88);
-        float bilge=(1.-smoothstep(.030,.075,bfh))*smoothstep(.04,.26,1.-dot(q,q));
-        vec3 pool=vec3(.024,.034,.028)*(.78+.35*grey(src));
-        vec3 outc=mix(bare*mix(vec3(1.),vec3(.70,.72,.66),wet*.6),pool,bilge*.94);
-        ALBEDO=outc;
+        float floor_in=(1.-smoothstep(.045,.095,bfh))*(1.-smoothstep(.34,.46,abs(local_at.x)))*(1.-smoothstep(.90,1.14,abs(local_at.z-.06)));
+        float silt=floor_in*(.58+.42*smoothstep(.20,.70,sin(local_at.x*17.+local_at.z*7.)*sin(local_at.z*9.-local_at.x*4.)*.5+.5));
+        bare=mix(bare,vec3(.095,.076,.050)*(.78+.35*grey(src)),silt*.90);
+        ALBEDO=bare*mix(vec3(1.),vec3(.70,.72,.66),wet*.6);
         ROUGHNESS=clamp(mix(.51,.40,hull_wear)+.10*oxide+.16*algae-.06*wet,.38,.78);
-        ROUGHNESS=mix(ROUGHNESS,.055,bilge*.92);
+        ROUGHNESS=mix(ROUGHNESS,.94,silt*.95);
         METALLIC=clamp(.68*(1.-oxide*.5)*(1.-algae*.72),.12,.86);
-        METALLIC=mix(METALLIC,.02,bilge*.95);
-        SPECULAR=mix(.42,.82,bilge);
+        METALLIC=mix(METALLIC,.0,silt*.98);
+        SPECULAR=mix(.42,.04,silt*.96);
         NORMAL_MAP=detail;
-        NORMAL_MAP_DEPTH=mix(.42,.06,bilge);
+        NORMAL_MAP_DEPTH=mix(.42,.34,silt*.8);
         AO=mix(.72,1.,arm.r);
     }else if(finish_kind==1){
         ALBEDO=mix(vec3(.20,.21,.22),vec3(.37,.38,.39),arm.r)*mix(.92,1.0,abrasion);

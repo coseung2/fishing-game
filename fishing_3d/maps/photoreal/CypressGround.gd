@@ -379,10 +379,11 @@ static func understory(world,skin=null) -> void:
 		if lit_rng.randf() > .16+.84*smoothstep(-.16,.52,blot): continue
 		var y := float(world.drawn_height(p.x,p.y))
 		if y<.03 or y>8.0: continue
-		litter_poses.append(_pose(p,y,lit_rng.randf_range(.40,.86),lit_rng.randf()*TAU,lit_rng.randf_range(.86,1.14)))
+		litter_poses.append(_pose(p,y,lit_rng.randf_range(.26,1.02),lit_rng.randf()*TAU,lit_rng.randf_range(.82,1.18)))
 	var leaf_spots := [[Vector2(5.65,37.65),3.7,95], [Vector2(6.15,37.0),1.35,50],
 		[Vector2(1.4,48.6),4.6,240], [Vector2(-9.0,-3.5),5.6,540], [Vector2(-13.5,-2.0),4.6,130],
-		[Vector2(-28.5,29.8),3.4,360], [Vector2(-27.2,29.4),2.9,200], [Vector2(-25.6,28.2),2.1,100]]
+		[Vector2(-28.5,29.8),3.4,190], [Vector2(-27.2,29.4),2.9,95], [Vector2(-25.6,28.2),2.1,45],
+		[Vector2(10.65,22.75),2.1,150], [Vector2(11.95,22.35),1.7,95]]
 	for spec in leaf_spots:
 		var ctr:Vector2 = spec[0]
 		var rad:float = spec[1]
@@ -392,7 +393,7 @@ static func understory(world,skin=null) -> void:
 			if p.x>6.95 and p.x<15.0 and p.y>39.0 and p.y<46.5: continue
 			var y := float(world.drawn_height(p.x,p.y))
 			if y < -.07 or y > 8.0: continue
-			litter_poses.append(_pose(p,y,lit_rng.randf_range(.40,.86),lit_rng.randf()*TAU,lit_rng.randf_range(.86,1.14)))
+			litter_poses.append(_pose(p,y,lit_rng.randf_range(.26,1.02),lit_rng.randf()*TAU,lit_rng.randf_range(.82,1.18)))
 	# Twigs and exposed roots. Bait foot gets twigs only: root-cluster scans
 	# stood proud of the litter there as a floating brown lump. Far hill and
 	# left bank get small, half-buried root clusters among their twigs.
@@ -405,6 +406,25 @@ static func understory(world,skin=null) -> void:
 		var y := float(world.drawn_height(p.x,p.y))
 		if y<.03 or y>4.5: continue
 		by.branch.append(_pose(p,y-.055,twig_rng.randf_range(.28,.48),twig_rng.randf()*TAU,twig_rng.randf_range(.85,1.1)))
+	# Lily bank: sparse wet leaf wrack and a few exposed roots on the bare mud.
+	for k in 18:
+		var p := Vector2(10.7,22.75)+Vector2.from_angle(twig_rng.randf()*TAU)*sqrt(twig_rng.randf())*2.6
+		if not _clear_trunks(world,p,.20): continue
+		var y := float(world.drawn_height(p.x,p.y))
+		if y<0.02 or y>1.2: continue
+		if k%2==0:
+			by.roots.append(_pose(p,y-.11,twig_rng.randf_range(.16,.28),twig_rng.randf()*TAU,twig_rng.randf_range(.8,1.1)))
+		else:
+			by.branch.append(_pose(p,y-.07,twig_rng.randf_range(.26,.46),twig_rng.randf()*TAU,twig_rng.randf_range(.8,1.1)))
+	# Low shrubs thicken on the bait hill so bare mud reads as brush.
+	var bh_rng:=RandomNumberGenerator.new(); bh_rng.seed=SEED+1499
+	for p0:Vector2 in [Vector2(1.4,48.6),Vector2(0.4,49.8),Vector2(2.6,47.8),Vector2(-0.5,48.2),Vector2(2.2,50.2),Vector2(1.1,47.2)]:
+		for k in 26:
+			var p:=p0+Vector2.from_angle(bh_rng.randf()*TAU)*sqrt(bh_rng.randf())*3.1
+			if not _clear_trunks(world,p,.05): continue
+			var y:=float(world.drawn_height(p.x,p.y))
+			if y<1.4 or y>5.4: continue
+			by.shrub.append(_pose(p,y-.04,bh_rng.randf_range(.95,1.72),bh_rng.randf()*TAU,bh_rng.randf_range(.84,1.1)))
 	# West bank: half-buried roots, low shrubs and three storm-fallen logs.
 	for center:Vector2 in [Vector2(-28.5,29.8),Vector2(-27.2,29.4)]:
 		for k in 16:
@@ -429,7 +449,7 @@ static func understory(world,skin=null) -> void:
 		var lp:Vector2=spec[0]
 		var ly:=float(world.drawn_height(lp.x,lp.y))
 		if ly>-.1:
-			by.branch.append(_pose(lp,ly-.02,float(spec[1]),float(spec[2]),.72))
+			by.branch.append(_pose(lp,ly-.15,float(spec[1]),float(spec[2]),.72))
 	for center:Vector2 in [Vector2(0.8,49.5),Vector2(-9.0,-3.5),Vector2(-13.5,-2.0),Vector2(2.7,41.3)]:
 		for k in 24:
 			var p := center+Vector2.from_angle(twig_rng.randf()*TAU)*sqrt(twig_rng.randf())*4.8
@@ -440,7 +460,7 @@ static func understory(world,skin=null) -> void:
 			if k%3==0:
 				by.roots.append(_pose(p,y-.11,twig_rng.randf_range(.16,.26),twig_rng.randf()*TAU,twig_rng.randf_range(.8,1.1)))
 			else:
-				by.branch.append(_pose(p,y-.04,twig_rng.randf_range(.28,.56),twig_rng.randf()*TAU,twig_rng.randf_range(.8,1.1)))
+				by.branch.append(_pose(p,y-.09,twig_rng.randf_range(.28,.56),twig_rng.randf()*TAU,twig_rng.randf_range(.8,1.1)))
 	if not litter_poses.is_empty() and skin!=null:
 		cover.spread(world,"litter",litter_poses,9.0,30.0,true)
 		var lm:ShaderMaterial=cover.skin(world,"litter")

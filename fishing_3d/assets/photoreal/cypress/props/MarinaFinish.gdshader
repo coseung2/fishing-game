@@ -22,6 +22,9 @@ uniform float weather_base = 0.0;
 uniform float weather_eave = 3.0;
 varying vec3 world_at;
 varying vec3 world_n;
+float mhash(vec2 p){ vec3 q=fract(p.xyx*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float mnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mhash(i),mhash(i+vec2(1.,0.)),f.x),mix(mhash(i+vec2(0.,1.)),mhash(i+vec2(1.,1.)),f.x),f.y); }
+float mfbm(vec2 p){ return mnoise(p)*.56+mnoise(p*2.17+7.3)*.29+mnoise(p*4.61-2.1)*.15; }
 void vertex() {
     world_at = (MODEL_MATRIX * vec4(VERTEX,1.0)).xyz;
     world_n = normalize(mat3(MODEL_MATRIX) * NORMAL);
@@ -71,18 +74,21 @@ void fragment() {
     if (weather>0.0 && abs(world_n.y)<.88) {
         float wh=world_at.y-weather_base;
         float along=world_at.x*.92+world_at.z*1.08;
-        float rag=sin(world_at.x*9.3+world_at.z*7.1)*.045+sin(world_at.x*23.+world_at.z*17.)*.018;
-        float mud=1.-smoothstep(.36+rag,.66+rag,wh);
-        mud*=.74+.26*(sin(world_at.x*15.+world_at.z*11.)*.5+.5);
-        base*=mix(vec3(1.),vec3(.36,.31,.23),mud*.92);
+        // Each long clapboard carries its own broad brightness (+-12%).
+        float brow=floor((world_at.y-weather_base)/.1765);
+        base*=1.0+(mhash(vec2(brow,floor(along*.50)+11.))*2.-1.)*.12;
+        // One fbm+speck threshold for both silt splash and sparse rain runnels,
+        // no ruled period; the boundary wanders across the lower boards.
+        float wn=mfbm(vec2(along*2.3,world_at.y*1.1)+vec2(4.7,1.2));
+        float sp=mhash(floor(vec2(along*21.,world_at.y*17.)));
+        float nz=wn*.78+sp*.22;
+        float mud=1.-smoothstep(.44+.14*(wn-.5),.72+.14*(wn-.5),wh);
+        mud*=smoothstep(.34,.62,nz);
+        base*=mix(vec3(1.),vec3(.43,.33,.20),mud*.86);
         float t=clamp((weather_eave-world_at.y)/max(weather_eave-weather_base,.1),0.,1.);
-        // Sparse irregular runnels: two incommensurate spatial bands thresholded
-        // into broken streaks, never a regular vertical ruling across the claps.
-        float wa=sin(along*6.3+sin(world_at.y*1.35)*1.7+sin(along*2.7)*.9)*.5+.5;
-        float wb=sin(along*17.9+world_at.y*2.1+sin(along*5.1)*1.3)*.5+.5;
-        float line=smoothstep(.76,.94,wa)*smoothstep(.55,.84,wb);
-        line*=smoothstep(-.03,.12,t)*(1.-smoothstep(.82,1.03,t));
-        base*=mix(vec3(1.),vec3(.60,.59,.53),line*.74);
+        float blot=smoothstep(.58,.72,wn*.76+sp*.24+.08*smoothstep(.15,1.4,t));
+        blot*=smoothstep(-.03,.12,t)*(1.-smoothstep(.82,1.03,t));
+        base*=mix(vec3(1.),vec3(.58,.56,.50),blot*.74);
     }
     ALBEDO = base*mix(vec3(1.),vec3(.68,.72,.60),max(wet,damp*.4));
     // Under a roof: occlusion in the AO channel, not a flat albedo darkening.
@@ -97,13 +103,16 @@ void fragment() {
         float foot= smoothstep(floor_y-.25,floor_y+.05,world_at.y)*(1.-smoothstep(floor_y+.15,floor_y+.75,world_at.y));
         shelter_under=under;
         float wall=under*(1.-smoothstep(.35,.85,abs(world_n.y)));
-        shelter_occ=mix(1.0,.58,under)*(1.0-.26*wall)*(1.0-.30*foot);
+        // Colour multiply .45 inside the roof shade, the same on floor, beams
+        // and inner walls; the contact rim and eave shadow stay readable.
+        ALBEDO*=mix(1.0,.45,under);
+        shelter_occ=mix(1.0,.84,under)*(1.0-.10*wall)*(1.0-.28*foot);
     }
     NORMAL_MAP=texture(normal_scan,uv).rgb;
     NORMAL_MAP_DEPTH=relief;
     ROUGHNESS=clamp(rough_floor+(1.-rough_floor)*arm.g,.12,.98)*(1.-.19*max(wet,damp*.5));
     AO=mix(1.,arm.r,.84)*shelter_occ;
-    AO_LIGHT_AFFECT=mix(0.2,0.56,shelter_under);
+    AO_LIGHT_AFFECT=mix(0.2,0.42,shelter_under);
     // Only the water's mirrored camera sees this fill, standing in for the
     // lake's reflected light on wet undersides; real night wood emits nothing.
     if (CAMERA_POSITION_WORLD.y<0.0) {

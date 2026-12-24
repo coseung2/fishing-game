@@ -258,32 +258,55 @@ class Painter extends MultiMeshInstance3D:
 		visibility_range_end=75.
 		visibility_range_end_margin=6.
 		cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# One short line laid in a figure eight round the cleat bar, its end
+		# draping onto the deck boards instead of a donut ring.
+		var hitch:=MeshInstance3D.new()
+		hitch.name='Caddo_MooringHitch'
+		hitch.mesh=_hitch_mesh()
+		hitch.material_override=rope_mat
+		hitch.position=bollard
+		hitch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(hitch)
 		_sync()
 	static func _hitch_mesh() -> ArrayMesh:
-		# A short line wound twice around the cleat bar (helix along Z), not
-		# torus rings left hanging in the air.
+		# A real tube following two crossed turns around the cleat bar (axis Z)
+		# and a short tail that drops to the deck and curls over it.
+		var pts:Array=[]; var n1:=44
+		for i in n1+1:
+			var t:=float(i)/n1
+			var a:=TAU*2.0*t
+			var z:=.064*sin(a)
+			var rad:=.052+.007*cos(a*2.0)
+			pts.append(Vector3(cos(a)*rad,sin(a)*rad,z))
+		var lastp:Vector3=pts[pts.size()-1]
+		for i in range(1,22):
+			var t:=float(i)/21.0
+			var p:=lastp.lerp(Vector3(-.145,-.092,-.045),t)
+			p.x-=.050*sin(t*PI)
+			p.z-=.030*sin(t*PI*1.3)
+			p.y+=.018*sin(t*PI)
+			pts.append(p)
 		var st:=SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		st.set_smooth_group(0)
-		var steps:=40; var sides:=7; var major:=.050; var tube:=.0115
+		var sides:=7; var tube:=.0115
 		for pass_i in 2:
-			var zspan:=.110
-			for i in steps+1:
-				var f:=float(i)/steps
-				var a:=TAU*2.0*f
-				var ctr:=Vector3(cos(a)*major,sin(a)*major,-zspan*.5+zspan*f)
-				var tang:=Vector3(-sin(a)*major,cos(a)*major,zspan/(TAU*2.0)).normalized()
-				var rad:=Vector3(cos(a),sin(a),0.)
-				var side:=tang.cross(rad).normalized()
+			for i in pts.size():
+				var p1:Vector3=pts[maxi(0,i-1)]
+				var p2:Vector3=pts[mini(pts.size()-1,i+1)]
+				var tang:Vector3=(p2-p1).normalized()
+				var ref:=Vector3(0,0,1) if absf(tang.z)<.86 else Vector3(0,1,0)
+				var b1:=tang.cross(ref).normalized()
+				var b2:=tang.cross(b1).normalized()
+				var ctr:Vector3=pts[i]
 				for j in sides:
-					var t:=TAU*j/sides
-					var n:=rad*cos(t)+side*sin(t)
-					var p:=ctr+n*tube
+					var t:=TAU*float(j)/sides
+					var n:Vector3=(b1*cos(t)+b2*sin(t)).normalized()
 					if pass_i==1: n=-n
 					st.set_normal(n)
-					st.set_uv(Vector2(f,float(j)/sides))
-					st.add_vertex(p)
-			for i in steps:
+					st.set_uv(Vector2(float(i)/pts.size(),float(j)/sides))
+					st.add_vertex(ctr+(b1*cos(t)+b2*sin(t))*tube)
+			for i in pts.size()-1:
 				for j in sides:
 					var a:=i*sides+j
 					var c:=(i+1)*sides+j

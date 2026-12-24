@@ -127,6 +127,11 @@ func _photoreal_air(env:Environment,o:Dictionary):
 	# longer than the wood itself, and dappled leaf shade shows no difference.
 	_shadow_atlas=4096
 	if sun!=null: sun.shadow_blur=.72
+	# A faint far mist and soft shafts between crowns through the existing
+	# volumetric density and sun fog energy only; reflections and water stay clear.
+	env.volumetric_fog_density=maxf(env.volumetric_fog_density,.00029)
+	env.volumetric_fog_anisotropy=.64
+	if sun!=null: sun.light_volumetric_fog_energy=1.5
 	# WeatherLook learns this photographed sky, not the plain sky, at setup.
 	BayouRidges.sky(self,env,o)
 
@@ -263,7 +268,7 @@ func cypresses():
 			var knee_scale:float=_build_randf_range(.5,1.4)
 			if scanned:
 				# Light catches these only where the actual lake bed is shallow.
-				knee_at.y=drawn_height(knee_at.x,knee_at.z)-.16
+				knee_at.y=drawn_height(knee_at.x,knee_at.z)-.36
 				if knee_at.y<-.87 or knee_at.y>.22: continue
 				if absf(knee_at.x)<6 and knee_at.z>-36 and knee_at.z<7: continue
 				# No knee right under an eye on the bank or in the water: a
@@ -274,8 +279,8 @@ func cypresses():
 				if too_near: continue
 			# An uneven cluster: short fat lumps, tall pinched ones, leaning
 			# each way. Same draw count as before so later trees do not move.
-			var kw:=.86+.62*fposmod(knee_scale*1.73,1.0)
-			var kd:=.80+.56*fposmod(knee_scale*2.91+knee_turn*.13,1.0)
+			var kw:=.98+.68*fposmod(knee_scale*1.73,1.0)
+			var kd:=.92+.60*fposmod(knee_scale*2.91+knee_turn*.13,1.0)
 			var kh:=.20+1.32*pow(fposmod(knee_scale*2.17+knee_turn*.07,1.0),1.15)
 			var kb:=Basis(Vector3.UP,knee_turn)*Basis(Vector3.RIGHT,.30*sin(knee_turn*1.9)+.12*cos(knee_turn*3.1))*Basis(Vector3.FORWARD,.30*cos(knee_turn*2.3)+.10*sin(knee_turn*2.7))
 			knees.append(Transform3D(kb*Basis.from_scale(Vector3(kw,kh,kd)),knee_at))

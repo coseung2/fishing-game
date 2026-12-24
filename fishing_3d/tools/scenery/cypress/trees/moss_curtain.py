@@ -105,6 +105,8 @@ for name in SEEDS:
         for j in range(n):
             if t>.93: break
             p=on(b.q,min(t,.93)); rad=float(on(b.r,min(t,.93)))
+            if rad<.015 or rad>.070:
+                t+=step*r.uniform(.85,1.15)/run; continue
             down=unit(-Y+axis*np.dot(Y,axis)); down=unit(down - axis*np.dot(down,axis)) if abs(np.dot(down,axis))>.99 else down
             top=p+down*rad*.70
             groups.append({'host':b.id,'t':round(min(t,.93),6),'top':np.round(top,6).tolist(),'centre':np.round(p,6).tolist(),'radius':round(rad,6),'axis':np.round(axis,6).tolist(),

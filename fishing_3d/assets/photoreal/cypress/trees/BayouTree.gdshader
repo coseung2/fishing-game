@@ -74,12 +74,29 @@ void vertex() {
             float kk=clamp((VERTEX.y+.20)/max(model_height+.20,.3),0.,1.);
             float knuckle=1.+.19*sin(ka*4.+ks)+.11*sin(ka*7.-ks*1.7+VERTEX.y*4.2)+.07*cos(ka*2.+VERTEX.y*8.+ks);
             float crown=1.+.24*smoothstep(.50,.92,kk);
-            VERTEX.xz*=knuckle*crown;
+            VERTEX.xz*=knuckle*crown*(1.0+.34*(1.-smoothstep(-.18,.12,VERTEX.y)));
             VERTEX.y+=.035*sin(ka*3.+ks)*sin(kk*PI);
         }
         // Ten per cent of the big cypress have a storm-flattened crown.
         if (INSTANCE_CUSTOM.z>.5 && model_height>5.0) {
             VERTEX.y=min(VERTEX.y,model_height*.80);
+        }
+        // Five per cent are broken dead snags: lower limbs stay as broken
+        // stubs; upper limbs shorten into a ragged, split crown rather than a
+        // thick cut cone.
+        if (INSTANCE_CUSTOM.w>.5 && model_height>5.0) {
+            float ph=per_root.x*3.7+per_root.y*2.1;
+            float da=atan(VERTEX.z,VERTEX.x);
+            float cut=model_height*(.40+.08*per_root.x)+.028*model_height*sin(da*3.+ph*2.0);
+            if (VERTEX.y>cut) {
+                // Keep the trunk crown, but draw the long upper boughs in to
+                // short broken limb stubs at staggered heights.
+                float rmax=.70+.55*(.5+.5*sin(da*3.+ph*1.7));
+                float rr=length(VERTEX.xz);
+                if (rr>rmax) VERTEX.xz*=rmax/max(rr,.001);
+                VERTEX.y=cut+.16+.26*(.5+.5*sin(da*2.+ph))+.12*(.5+.5*sin(da*5.-ph));
+            }
+            else { VERTEX.y=min(VERTEX.y,cut); }
         }
     }
     world_p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
