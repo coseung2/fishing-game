@@ -35,19 +35,20 @@ vec3 tri_normal(sampler2D tex,vec3 q,vec3 n) {
 void fragment() {
 	if(CAMERA_POSITION_WORLD.y<0.0&&wp.y<0.0)discard;
 	vec3 n=normalize(wn);
-	// Horizontal strata: noise stretched along the height, so the cliff reads
-	// in ledges rather than one vertical grain dragged down the face.
-	float strata=fbm3(vec3(wp.x*.010+11.,wp.y*.34,wp.z*.010));
-	float seam=smoothstep(.50,.66,fbm3(vec3(wp.x*.015-4.,wp.y*.58,wp.z*.015)));
-	// Evergreen scrub holds ledges and horizontal bands, not every flute.
-	float hold=texture(soil_albedo,wp.xz*.011+wp.y*.007).g+texture(soil_albedo,wp.zy*.031).g*.6;
-	float veg_band=smoothstep(.40,.56,fbm3(vec3(wp.x*.014+7.,wp.y*.27,wp.z*.014)));
+	// Beds dip obliquely and wander in thickness: shear the height coordinate
+	// along x/z, then warp it so no horizontal stripe ever rings the island.
+	float warp=fbm3(vec3(wp.x*.024+3.,wp.y*.045,wp.z*.024-7.))*5.5;
+	float sl=wp.y+.44*wp.x-.27*wp.z+warp;
+	float strata=fbm3(vec3(wp.x*.012+11.,sl*.17,wp.z*.012+5.));
+	float seam=smoothstep(.50,.66,fbm3(vec3(wp.x*.018-4.,sl*.28+2.,wp.z*.018+7.)));
+	float hold=texture(soil_albedo,wp.xz*.011+sl*.006).g+texture(soil_albedo,wp.zy*.031).g*.6;
+	float veg_band=smoothstep(.40,.56,fbm3(vec3(wp.x*.016+7.,sl*.15+4.,wp.z*.016-3.)));
 	float crown=smoothstep(24.,42.,wp.y);
 	float green=max(COLOR.r*mix(.55,1.,crown)+.20*smoothstep(.33,.58,fbm3(vec3(wp.x*.014+7.,wp.y*.27,wp.z*.014)))*smoothstep(5.,19.,wp.y)*(1.-seam*.5),smoothstep(.08,.50,n.y+hold*.8-.12)*smoothstep(3.,10.,wp.y)*veg_band*.95);
 	vec3 fine=wp*.31;
 	vec3 broad=wp*.067;
 	vec3 rock=mix(triplanar(rock_albedo,fine,n),triplanar(rock_albedo,broad,n),.42);
-	rock*=mix(.38,1.28,smoothstep(.20,.78,strata));
+	rock*=mix(.50,1.24,smoothstep(.20,.78,strata));
 	rock=mix(rock,rock*.28,seam*.80);
 	vec3 soil=triplanar(soil_albedo,wp*.20,n);
 	float rust=clamp((COLOR.g-.28)*.85,0.,.32)*smoothstep(2.,20.,wp.y);

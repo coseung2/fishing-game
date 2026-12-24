@@ -231,7 +231,11 @@ void fragment(){
 	float belt_face=mix(.35,1.,smoothstep(.25,.7,wn.y));
 	float patch1=smoothstep(.26,.60,fbm(wp*vec3(1.8,1.0,1.8)+41.));
 	float patch2=smoothstep(.40,.66,fbm(wp*vec3(2.4,1.2,2.4)+7.));
-	float algae=belt*patch1*(.35+.65*belt_face)*(.7+.3*grain);
+	// Break the belt in the same film_at way as the dry crusts, so a whole
+	// head top never carries one flat painted green film.
+	float mfilm=fbm(wp*6.4+3.)*.58+fbm(wp*23.+7.)*.28+fbm(wp*70.+2.)*.14+.12*(COLOR.r-.30);
+	float mpatch=smoothstep(.34,.54,mfilm);
+	float algae=belt*patch1*(.28+.72*mpatch)*(.35+.65*belt_face)*(.7+.3*grain);
 	float bspecks=smoothstep(.80,.88,vn(wp*82.))*smoothstep(.50,.72,vn(wp*13.+3.));
 	float barnacle=bspecks*belt*patch2*barnacles*(.25+.75*belt_face);
 	float up=clamp(wn.y,0.,1.);
@@ -244,9 +248,9 @@ void fragment(){
 	col=mix(col,lichen_col,li*.18);
 	col=mix(col,vec3(.052,.053,.050)*(.75+.5*grain),drums*.16*smoothstep(.98,1.45,hb)*(.35+.65*up));
 	col=mix(col,col*mix(.72,.66,drums),wet*(1.-.5*algae));
-	vec3 algae_col=mix(vec3(.010,.014,.007),vec3(.024,.021,.010),smoothstep(.35,.65,grain));
-	col=mix(col,algae_col*(.72+.65*grain),algae*.52);
-	col=mix(col,mix(vec3(.010,.013,.007),vec3(.022,.019,.010),smoothstep(.3,.7,grain)),belt*patch1*.10);
+	vec3 algae_col=mix(vec3(.011,.013,.010),vec3(.024,.023,.017),smoothstep(.35,.65,grain));
+	col=mix(col,algae_col*(.72+.65*grain),algae*.44);
+	col=mix(col,mix(vec3(.011,.012,.010),vec3(.022,.021,.016),smoothstep(.3,.7,grain)),belt*patch1*mpatch*.09);
 	col=mix(col,vec3(.090,.086,.076)*(.75+.5*grain),barnacle*.26);
 	col=mix(col,vec3(.15,.14,.12)*(.75+.5*grain),barnacle*.12);
 	// Three ragged film_at layers on dry rock: grey-white crustose lichen on
@@ -289,7 +293,7 @@ void fragment(){
 	// Far sea rocks at night are exposed to the full moon and read pale next
 	// to the shaded foreground; calm only those materials (night_calm).
 	float night_n=1.-smoothstep(.08,.35,dot(day_light,vec3(.3,.6,.1)));
-	col*=mix(1.,.22,night_calm*night_n);
+	col*=mix(1.,.40,night_calm*night_n);
 	ALBEDO=col;
 	// Damp rock catches light softly; only the tideline band is glossier, and
 	// even there it stays stone, not foil.
