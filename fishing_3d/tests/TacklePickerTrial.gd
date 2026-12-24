@@ -139,7 +139,7 @@ func run() -> void:
 	check(baits.map(func(o: Dictionary) -> String: return o.id) == Baits.ORDER + [Baits.LIVE], "every bait here and the live fish are listed")
 	var paste_at := option("paste")
 	check(paste_at >= 0 and not baits[paste_at].owned and not baits[paste_at].selectable, "a bait not bought cannot be picked")
-	check(baits[paste_at].about == "관리소에서 사요", "and says where to buy it")
+	check(baits[paste_at].about == "산빛 저수지 관리소에서 사요", "and says where to buy it")
 	var corn_at := option("corn")
 	check(corn_at >= 0 and baits[corn_at].owned and baits[corn_at].selectable and baits[corn_at].about == Baits.HINTS["corn"] and baits[corn_at].extra == "남음 5번", "a bought bait shows its hint and how many are left")
 	check(not page.choose_index(paste_at) and f.chosen_bait() == "worm", "picking an unbought bait changes nothing")
@@ -198,7 +198,7 @@ func run() -> void:
 	var hook7 := option(7)
 	var hook9 := option(9)
 	check(hook7 >= 0 and hooks[hook7].owned and hooks[hook7].selectable and hooks[hook7].extra == "버티는 무게 %s" % Hooks.made_for(7), "a bought hook shows what it holds")
-	check(hook9 >= 0 and not hooks[hook9].owned and not hooks[hook9].selectable and hooks[hook9].about == "관리소에서 사요", "an unbought hook cannot be picked and says where to buy it")
+	check(hook9 >= 0 and not hooks[hook9].owned and not hooks[hook9].selectable and hooks[hook9].about == "산빛 저수지 관리소에서 사요", "an unbought hook cannot be picked and says where to buy it")
 	check(not page.choose_index(hook9) and f.hook_size == Hooks.DEFAULT, "picking an unbought hook changes nothing")
 	await process_frame
 	var rect: Rect2 = page._cards[hook7].press.get_global_rect()

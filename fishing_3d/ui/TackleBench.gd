@@ -28,6 +28,7 @@ const CELL_OF := {&"hook": 4, &"rig": 5, &"bait": 6, &"alarm": 7}
 ## How much of its picture a hook fills, so that a bigger one looks bigger.
 const HOOK_FILLS := {3: .46, 5: .56, 7: .66, 9: .80, 12: 1.0}
 const Baits := preload("res://scripts/fishing/Baits.gd")
+const BUY_WHERE := "산빛 저수지 관리소에서 사요"
 const ALARMS := {BiteAlarm.NONE: "초릿대만 보고 입질을 읽어요", BiteAlarm.BELL: "내려놓은 낚싯대 끝에서 울려요",
 	BiteAlarm.ALARM: "줄이 움직이면 소리와 불빛으로 알려요", BiteAlarm.WIRELESS: "멀리 걸어가도 수신기가 울려요"}
 
@@ -271,7 +272,7 @@ func figures(row: Array) -> Array:
 		var called: String = "내구도" if row[2].size() == 1 else TackleWear.PARTS[part]
 		out.append([called, _percent(left), Kit.CREAM if left >= .6 else Kit.worn(left)])
 	if row[0] in [&"rig", &"bait", &"alarm"]: out = [["", _hint(row[0])]]
-	if row[0] == &"bait" and f.rig != "lure" and f.counts_bait() and f.chosen_bait() != f.purse.FREE:
+	if row[0] == &"bait" and f.rig != "lure" and f.counted(f.chosen_bait()):
 		out.push_front(["남음", "%d번" % f.purse.left(f.chosen_bait())])
 	return out
 
@@ -308,7 +309,7 @@ func _options(kind: StringName) -> Array:
 				var st: Dictionary = base.duplicate()
 				st["hook"] = size
 				st["fill"] = HOOK_FILLS[size]
-				out.append({"id": size, "title": "%d호 바늘" % size, "about": Hooks.HINTS[size] if owned else "관리소에서 사요",
+				out.append({"id": size, "title": "%d호 바늘" % size, "about": Hooks.HINTS[size] if owned else BUY_WHERE,
 					"extra": "버티는 무게 %s" % Hooks.made_for(size), "state": st,
 					"owned": owned, "selectable": owned and f.rig != "lure" and _ashore(), "chosen": f.hook_size == size})
 		&"rig":
@@ -331,9 +332,9 @@ func _options(kind: StringName) -> Array:
 					var owned: bool = f.has_bait(id)
 					var about: String = Baits.HINTS[id]
 					if not free: about = "관리소에서 고른 미끼를 써요"
-					elif not owned: about = "작은 물고기를 보관하면 담겨요" if id == Baits.LIVE else "관리소에서 사요"
+					elif not owned: about = "작은 물고기를 보관하면 담겨요" if id == Baits.LIVE else BUY_WHERE
 					var extra := ""
-					if owned and free and f.counts_bait() and id != f.purse.FREE:
+					if owned and free and f.counted(id):
 						extra = "남음 %d번" % f.purse.left(id)
 					var st: Dictionary = base.duplicate()
 					st["bait"] = id

@@ -3,7 +3,8 @@ render_mode cull_back;
 // Skin of the soft baits (assets/HookBait.gd), worked out in the bait's own
 // space so a small mesh still carries grains, cracks and wrinkles.
 // kind 0: kneaded meal; 1: maggot, vertex alpha is how much gut shows
-// through; 2: maize kernel, vertex alpha is the germ.
+// through; 2: maize kernel, vertex alpha is the germ; 3: chum, breadcrumb
+// and green laver kneaded with krill.
 uniform int kind = 0;
 
 varying vec3 at; // mm
@@ -52,6 +53,7 @@ float height(vec3 p) {
 		return .055 * smoothstep(.55, .0, grains(p * 2.1 + 11.0).x) + .16 * fbm(p * 2.6) + .10 * fbm(p * 6.0)
 			+ .40 * fbm(p * .34) - .05 * crack_at(p);
 	}
+	if (kind == 3) return .30 * smoothstep(.6, .0, grains(p * .85 + 5.0).x) + .30 * fbm(p * 1.1) + .10 * fbm(p * 4.0);
 	if (kind == 1) return .05 * noise(p * 4.0) + .10 * fbm(p * 1.1);
 	return .16 * fbm(p * .55) + .05 * fbm(p * vec3(1.5, 1.5, .8));
 }
@@ -84,6 +86,18 @@ void fragment() {
 		float wet = smoothstep(.36, .58, fbm(at * .22 + 40.0));
 		ALBEDO = c * mix(1.0, .66, wet);
 		ROUGHNESS = mix(.88, .34, wet);
+		SPECULAR = mix(.25, .5, wet);
+	} else if (kind == 3) {
+		vec3 bit = grains(at * .85 + 5.0);
+		vec3 fine = grains(at * 2.6 + 31.0);
+		vec3 crumb = mix(vec3(.400, .265, .130), vec3(.600, .455, .265), smoothstep(.25, .75, fbm(at * .5)));
+		// Laver in green flakes, and the red of krill broken into it.
+		vec3 c = mix(crumb, bit.z < .16 ? vec3(.090, .120, .030) : bit.z < .30 ? vec3(.520, .150, .085) : bit.z > .86 ? vec3(.700, .590, .400) : crumb, smoothstep(.60, .30, bit.x));
+		c = mix(c, vec3(.070, .100, .028), step(fine.z, .14) * smoothstep(.55, .25, fine.x));
+		c *= mix(.62, 1.10, fbm(at * 2.4 + 9.0)) * mix(.60, 1.0, smoothstep(.0, .22, bit.y));
+		float wet = smoothstep(.40, .60, fbm(at * .30 + 12.0));
+		ALBEDO = c * mix(1.0, .74, wet);
+		ROUGHNESS = mix(.80, .30, wet);
 		SPECULAR = mix(.25, .5, wet);
 	} else if (kind == 1) {
 		float blotch = fbm(at * 1.1);

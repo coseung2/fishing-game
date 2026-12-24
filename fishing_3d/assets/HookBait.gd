@@ -226,6 +226,7 @@ static func build(kind: String, size: int, fish: Callable) -> Node3D:
 					var c := Color("a98f5e").lerp(Color("d3c294"), pow(ring.call(u), .5)).lerp(Color("4a2c14"), smoothstep(.95, .99, u) * .9).srgb_to_linear()
 					c.a = smoothstep(.12, .26, u) * smoothstep(.72, .50, u)
 					return c)
+		"chum": load("res://assets/Krill.gd").heap(made)
 		"corn":
 			var hull := _soft(2)
 			# Three kernels side by side: a flat wedge, dented at the crown, the
