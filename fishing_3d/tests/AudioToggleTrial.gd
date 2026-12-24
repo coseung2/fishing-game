@@ -148,9 +148,12 @@ func run() -> void:
 
 	check(lake.records.is_empty() and lake.tank.get_child_count() == initial_tank_children, "audio actions create no catch record or tank resident")
 	var directory := DirAccess.open(folder)
-	check(directory != null and directory.get_files() == PackedStringArray(["settings.cfg"]) and directory.get_directories().is_empty(),
-		"nothing but the settings was written")
+	# The fish let go above stays in the reservoir (HomeWater), in a file of its own.
+	var ledger: String = lake.home.path.get_file()
+	check(directory != null and directory.get_files() == PackedStringArray([ledger, "settings.cfg"]) and directory.get_directories().is_empty(),
+		"nothing but the settings and the fish let go was written")
 	directory.remove("settings.cfg")
+	directory.remove(ledger)
 	directory = null
 
 	# Drain playback stops before freeing the scene so Dummy shuts down cleanly.

@@ -273,9 +273,10 @@ func exercise_new_species(path: String) -> void:
 	for id in range(GOLDEN_COUNT, species_count):
 		var cm := species_height(id)
 		# A protected kind is met and let go.
-		var place := "release" if Protected.is_kind(lake.f.catalog[id]) else "bag"
+		var place := "release" if Protected.why(lake.f.catalog[id], cm) != "" else "bag"
 		result(id, cm)
 		tap(KEY_2 if place == "release" else KEY_1)
+		if lake.screen == "release": lake.landing._process(1.2)
 		expected_records += 1
 		# Row 9+ goes to the separate v2 history; the book reads both.
 		check(lake.screen == "play" and lake.catch_view().size() == expected_records
@@ -323,6 +324,8 @@ func run() -> void:
 		if FileAccess.file_exists(extended): DirAccess.remove_absolute(extended)
 		var purse: String = path.get_basename() + ".purse-v1.json" + suffix
 		if FileAccess.file_exists(purse): DirAccess.remove_absolute(purse)
+		var household: String = path.get_basename() + ".reservoir-v1.json" + suffix
+		if FileAccess.file_exists(household): DirAccess.remove_absolute(household)
 	check(DirAccess.remove_absolute(folder) == OK, "remove trial directory")
 	var extra := species_count - GOLDEN_COUNT
 	var expected_checks: int = GOLDEN_CHECKS + (10 * extra + 7 if extra > 0 else 0)

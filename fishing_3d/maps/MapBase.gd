@@ -163,30 +163,31 @@ func build_travel_sign() -> void:
 	root.position=at.position
 	root.rotation.y=at.yaw
 	add_child(root)
-	var wood=material('704d3b')
-	var post:=BoxMesh.new()
-	post.size=Vector3(.1,2.9,.1)
-	draw_mesh(root,post,Vector3(0,-.15,0),wood)
-	# The board turns to face the arrival spot (local -x, slightly behind).
+	# Knee to waist high, so it stands beside the view and not in it.
+	var wood:Material=Fidelity.scan_material('weathered_brown_planks',.9,Color('b9a58c')) if scanned else null
+	if wood==null: wood=material('704d3b')
+	var stake:=[Vector2(0,-1.6),Vector2(.034,-1.6),Vector2(.036,.2),Vector2(.032,.86),Vector2(.027,.895),Vector2(.014,.91),Vector2(0,.912)]
+	Props.lathe(root,Vector3.ZERO,stake,wood,18,Vector3(.02,0,-.025))
+	# The boards turn to face the arrival spot (local -x, slightly behind).
 	var board:=Node3D.new()
-	board.position=Vector3(0,1.18,0)
+	board.position=Vector3(0,.70,0)
 	board.rotation.y=atan2(-1.25,.35)
 	root.add_child(board)
-	var plank:=BoxMesh.new()
-	plank.size=Vector3(.98,.44,.06)
-	draw_mesh(board,plank,Vector3.ZERO,wood)
-	for side in [0.0,PI]:
+	Props.rounded(board,Vector3(.012,.058,.047),Vector3(.60,.112,.024),.007,wood,Vector3(0,0,.012),8)
+	Props.rounded(board,Vector3(-.006,-.062,.047),Vector3(.57,.112,.024),.007,wood,Vector3(0,0,-.010),8)
+	for y in [.058,-.062]: Props.lathe(board,Vector3(0,y,.058),[Vector2(0,.004),Vector2(.006,.003),Vector2(.008,0)],material('3b3632'),10,Vector3(PI*.5,0,0))
+	for k in 2:
 		var caption:=Label3D.new()
 		caption.font=preload('res://Gowun.ttf')
-		caption.font_size=30
-		caption.pixel_size=.0036
+		caption.font_size=64
+		caption.pixel_size=.00135
 		caption.double_sided=false
-		caption.modulate=Color('fff1cd')
-		caption.outline_modulate=Color('243632')
-		caption.outline_size=6
-		caption.text='다른 낚시터\nE'
-		caption.rotation.y=side
-		caption.position=Vector3(0,0,.06 if side==0.0 else -.06)
+		caption.shaded=true
+		caption.modulate=Color('efe4c6')
+		caption.outline_size=0
+		caption.text=['다른','낚시터'][k]
+		caption.position=Vector3([-.15,.10][k],[.060,-.060][k],.0605)
+		caption.rotation.z=[.012,-.010][k]
 		board.add_child(caption)
 	travel_sign_at=at.position
 
@@ -678,8 +679,16 @@ func weather(o:Dictionary):
 	mirror.far=o.get('mirror_far',4000.0)
 	m.set_shader_parameter('surface',reflection.get_texture())
 	if scanned and not real: m.set_shader_parameter('photoreal',1.0)
-	if scanned: _photoreal_air(env,o)
+	if scanned:
+		_photoreal_air(env,o)
+		skies=preload('res://maps/photoreal/WeatherLook.gd').new()
+		skies.setup(self,env)
 	return env
+
+## One weather for sky, light, wind, water, ground and rain (photoreal tier).
+var skies=null
+## Materials that take no light, dimmed with the hour.
+var unlit:Array[StandardMaterial3D]=[]
 
 ## Photoreal tier: a real mountain from a baked elevation grid
 ## (tools/scenery/dem_bake.py writes assets/photoreal/<dem>_dem.bin/.json).
@@ -1072,6 +1081,12 @@ func prop(id,pos:Vector3,angle:=0.0):
 func lathe(profile:Array,segments:=16,mat=null,cap:=true)->ArrayMesh:
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Which side is out: the outline closed along the axis runs one way round
+	# when it is drawn from the foot up, the other way when from the top down.
+	var round_way:=0.0
+	for k in profile.size()-1: round_way+=profile[k].x*profile[k+1].y-profile[k+1].x*profile[k].y
+	round_way+=profile[-1].x*profile[-1].y-profile[0].x*profile[0].y
+	var up:=round_way>=0.0
 	for k in profile.size()-1:
 		var a:Vector2=profile[k]
 		var b:Vector2=profile[k+1]
@@ -1082,7 +1097,7 @@ func lathe(profile:Array,segments:=16,mat=null,cap:=true)->ArrayMesh:
 			var p01=Vector3(cos(t1)*a.x,a.y,sin(t1)*a.x)
 			var p10=Vector3(cos(t0)*b.x,b.y,sin(t0)*b.x)
 			var p11=Vector3(cos(t1)*b.x,b.y,sin(t1)*b.x)
-			for v in [p00,p10,p11,p00,p11,p01]:
+			for v in ([p00,p11,p10,p00,p01,p11] if up else [p00,p10,p11,p00,p11,p01]):
 				st.set_uv(Vector2(float(s)/segments,v.y))
 				st.add_vertex(v)
 	if cap:
@@ -1090,7 +1105,9 @@ func lathe(profile:Array,segments:=16,mat=null,cap:=true)->ArrayMesh:
 		for s in segments:
 			var t0=TAU*s/segments
 			var t1=TAU*(s+1)/segments
-			for v in [Vector3(0,top.y,0),Vector3(cos(t1)*top.x,top.y,sin(t1)*top.x),Vector3(cos(t0)*top.x,top.y,sin(t0)*top.x)]:
+			var c0:=Vector3(cos(t0)*top.x,top.y,sin(t0)*top.x)
+			var c1:=Vector3(cos(t1)*top.x,top.y,sin(t1)*top.x)
+			for v in ([Vector3(0,top.y,0),c0,c1] if up else [Vector3(0,top.y,0),c1,c0]):
 				st.add_vertex(v)
 	st.generate_normals()
 	var mesh=st.commit()
@@ -1569,7 +1586,8 @@ func gust_db(at:Vector3)->float:
 	return (wind_gust(at)-.45)*gust*16.0
 ## The game's hour and weather, and the rod's tip while it is still (else
 ## INF). Lake passes them on every played frame; a place with animals listens.
-func hear(_period:String,_weather:String,_rod_tip:=Vector3.INF)->void: pass
+func hear(period:String,weather_id:String,_rod_tip:=Vector3.INF)->void:
+	if skies!=null: skies.want(period,weather_id)
 ## What can be heard here now, by name, for the lodge's page.
 func heard(_period:String,_weather:String)->PackedStringArray: return PackedStringArray()
 func _sound(dt:float):
@@ -1672,6 +1690,7 @@ func ridges(center:Vector3,radius:float,a0:float,a1:float,top:float,hex:String,j
 	m.vertex_color_use_as_albedo=true
 	m.vertex_color_is_srgb=true
 	m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	unlit.append(m)
 	m.disable_fog=true
 	m.cull_mode=BaseMaterial3D.CULL_DISABLED
 	var o=draw_mesh(self,st.commit(),Vector3.ZERO,m)
@@ -1756,6 +1775,7 @@ func _ridges_lit(center:Vector3,radius:float,a0:float,a1:float,top:float,jag:flo
 	var ref:=Color(.13,.19,.12)
 	m.set_shader_parameter('forest_tint',Vector3(clampf(hill.r/ref.r*.5+.5,.5,1.8),clampf(hill.g/ref.g*.5+.5,.5,1.8),clampf(hill.b/ref.b*.5+.5,.5,1.8)))
 	m.set_shader_parameter('ground_air',false)
+	m.set_shader_parameter('hides',clampf(radius/400.0,.3,1.0))
 	m.set_shader_parameter('canopy',1.0)
 	var o:=MeshInstance3D.new()
 	o.mesh=mesh

@@ -4,6 +4,7 @@ const SizeClass=preload('res://scripts/data/SizeClass.gd')
 const Protected=preload('res://scripts/data/Protected.gd')
 const FONT=preload('res://Gowun.ttf')
 const BOLD=preload('res://ui/BoldFont.tres')
+const HomeWater=preload('res://scripts/records/HomeWater.gd')
 var game
 var dragging=false
 var hover=-1
@@ -14,6 +15,8 @@ var confirming_unrecorded=false
 var active_record=false
 ## True when no catch of this species was seen before this one.
 var first_species=false
+## One of the reservoir's household met again (HomeWater.meets), or {}.
+var again:={}
 var snap_name=''
 var previous_save_uncertain := false
 var _shop_rewards := Vector2i.ZERO
@@ -21,9 +24,10 @@ func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_IGNORE
 	hide()
-func open(best,first:=false):
+func open(best,first:=false,known:={}):
 	active_record=best
 	first_species=first
+	again=known
 	dragging=false
 	note=''
 	_shop_rewards=Vector2i.ZERO
@@ -76,6 +80,12 @@ func _draw():
 	label_at(x,82,fish.name,44,Color.WHITE,BOLD)
 	var weight='%.2f kg'%(r.grams/1000.) if r.grams>=1000 else '%d g'%r.grams
 	label_at(x,120,'%s  /  %.1f cm'%[weight,r.cm],22,Kit.CREAM)
+	if not again.is_empty():
+		var told:=HomeWater.story(again)
+		var wide:=FONT.get_string_size(told,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+44
+		draw_style_box(Kit.skin('tin'),Rect2(x-wide*.5,136,wide,60))
+		label_at(x,159,'다시 만난 물고기',17,Kit.GOLD,BOLD)
+		label_at(x,184,told,17,Kit.CREAM)
 	var news:=headline()
 	var figures:=[[SizeClass.NAMES[grade],'크기',grade==SizeClass.TROPHY],[rarity,'희귀도',fish.rarity=='rare']]
 	if news!='': figures.append([news,'새 기록',true])
@@ -87,7 +97,7 @@ func _draw():
 		option(confirmation_rect(1),'기록 없이 방생','Y',hover==1)
 		return
 	if note!='': label_at(x,size.y-114,note,16,Kit.INK_WARM)
-	elif _must_go(): label_at(x,size.y-114,'보호종이라 놓아줘요',16,Kit.CREAM)
+	elif _must_go(): label_at(x,size.y-114,Protected.why(fish,r.cm),16,Kit.CREAM)
 	var gains:=[_shop_rewards.x,0,_shop_rewards.y,0]
 	for i in 4:
 		if not offers(i): continue
@@ -154,9 +164,9 @@ func handle(e):
 			game.landing.zoom=clampf(game.landing.zoom*(1.11 if e.button_index==4 else .9),.55,1.85)
 	if choice==3: photo()
 	elif offers(choice): game.decide(['bag','release','tank'][choice])
-## A protected kind goes back, whatever the angler would like.
+## Some fish go back, whatever the angler would like.
 func _must_go() -> bool:
-	return Protected.is_kind(game.f.catalog[int(game.pending.id)])
+	return Protected.why(game.f.catalog[int(game.pending.id)],game.pending.cm)!=''
 func offers(i: int) -> bool:
 	return i>=0 and (i in [1,3] or not _must_go())
 func photo():

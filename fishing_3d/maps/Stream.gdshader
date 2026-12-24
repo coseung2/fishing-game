@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
+// The hour's light on what draws itself unlit: 1 on a clear day (WeatherLook.gd).
+global uniform vec3 day_light;
 // White water running along UV.y: waterfalls, riffles and the upper stream.
 uniform vec3 water_color : source_color = vec3(0.20, 0.32, 0.31);
 uniform vec3 foam_color : source_color = vec3(0.93, 0.96, 0.95);
@@ -24,6 +26,6 @@ void fragment() {
 	float ends = smoothstep(0.0, 0.3, UV.y) * (1.0 - smoothstep(0.7, 1.0, UV.y));
 	float soft = smoothstep(0.0, 0.3, UV.x) * (1.0 - smoothstep(0.7, 1.0, UV.x));
 	edge = mix(edge, soft * ends, fade_y);
-	ALBEDO = mix(water_color, foam_color, white);
+	ALBEDO = mix(water_color, foam_color, white) * day_light;
 	ALPHA = opacity * edge * mix(0.55 * body, 1.0, white);
 }

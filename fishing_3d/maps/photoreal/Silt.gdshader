@@ -4,6 +4,8 @@ shader_type spatial;
 // round the water the eye looks at. Drawn before the water, so the surface
 // bends, tints and softens it like everything else down there.
 render_mode unshaded, cull_disabled, shadows_disabled;
+// The hour's light on what draws itself unlit: 1 on a clear day (WeatherLook.gd).
+global uniform vec3 day_light;
 uniform vec3 middle = vec3(0.0);
 uniform float span = 9.0;
 varying float glow;
@@ -29,5 +31,5 @@ void vertex() {
 void fragment() {
 	vec2 q = UV * 2.0 - 1.0;
 	if (dot(q, q) > 1.0) discard;
-	ALBEDO = vec3(0.20, 0.22, 0.13) * glow;
+	ALBEDO = vec3(0.20, 0.22, 0.13) * glow * day_light;
 }

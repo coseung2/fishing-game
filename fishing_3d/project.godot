@@ -15,6 +15,14 @@ rain_wet={
 "type": "float",
 "value": 0.0
 }
+day_light={
+"type": "vec3",
+"value": Vector3(1, 1, 1)
+}
+far_air={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 [rendering]
 renderer/rendering_method="forward_plus"
 textures/vram_compression/import_etc2_astc=true

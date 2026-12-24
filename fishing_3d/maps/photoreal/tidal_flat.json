@@ -90,7 +90,7 @@
     "concrete_wall_004": "concrete_wall_006",
     "concrete_floor_worn_001": "concrete_wall_006"
   },
-  "air": {
+  "air": { "base_period": "dusk",
     "vfog": 0.00015,
     "fill": 0.6,
     "haze": 0.1,
