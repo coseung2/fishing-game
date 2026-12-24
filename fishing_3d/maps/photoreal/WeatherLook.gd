@@ -113,7 +113,7 @@ static func _light_of(painted: ShaderMaterial) -> float:
 func _learn() -> void:
 	_base = {'sun': world.sun.light_energy, 'warm': world.sun.light_color, 'turn': world.sun.rotation_degrees, 'fog': env.fog_density,
 		'air': env.fog_light_color, 'haze_sky': env.fog_sky_affect, 'exposure': env.tonemap_exposure, 'colour': env.adjustment_saturation, 'bounce': env.ambient_light_energy, 'energy': _photo.energy_multiplier if _photo != null else 1.0,
-		'night': float(world.look.get('air', {}).get('night', 1.0)), 'fill': env.ambient_light_color, 'gust': world.gust, 'deck': .60 if _photo != null else _light_of(_sky)}
+		'night': float(world.look.get('air', {}).get('night', 1.0)), 'moon': world.look.get('air', {}).get('moon'), 'fill': env.ambient_light_color, 'gust': world.gust, 'deck': .60 if _photo != null else _light_of(_sky)}
 
 
 ## The colour the place keeps at noon, whatever the hour has taken from it now.
@@ -135,7 +135,9 @@ static func state(period: String, weather: String, base_period := 'day') -> Dict
 	var h: Dictionary = _since(HOURS.get(period, HOURS.day), HOURS.get(base_period, HOURS.day))
 	var s: Dictionary = SKIES.get(weather, SKIES.clear)
 	var out := {'sun': h.sun * s.sun, 'sky': h.sky * s.sky, 'warm': h.warm, 'tint': h.tint, 'glow': h.glow * s.glow, 'air': h.air, 'yaw': h.yaw,
-		'exposure': h.exposure, 'dome': h.dome, 'colour': h.colour, 'stars': h.stars * (1.0 - s.deck), 'fog': maxf(h.fog, 1.0) * s.fog if s.fog < 30.0 else s.fog * (1.0 + .08 * h.fog)}
+		'exposure': h.exposure, 'dome': h.dome, 'colour': h.colour, 'moon': 1.0 if period == 'night' else 0.0,
+		# Fog and low cloud hide them all: the card they are on is not in the fog.
+		'stars': h.stars * (1.0 - smoothstep(0.0, .5, s.deck)), 'fog': maxf(h.fog, 1.0) * s.fog if s.fog < 30.0 else s.fog * (1.0 + .08 * h.fog)}
 	for k in ['deck', 'haze_sky', 'wind', 'wet', 'rain']: out[k] = s[k]
 	return out
 
@@ -195,13 +197,25 @@ func _process(dt: float) -> void:
 	_apply(_sky_wait <= 0.0 or now == goal)
 
 
+## Where the light comes from now. A place open enough for it names, in its air's
+## "moon", how far to the side of the angler's own view the moon stands (degrees)
+## and how high: over the water before them, it lays its path on it.
+func _light_turn() -> Vector3:
+	var turn: Vector3 = _base.turn + Vector3(0, now.yaw, 0)
+	if _base.moon == null or now.moon <= 0.0: return turn
+	var facing := rad_to_deg(float(world.spawn().get('yaw', 0.0)))
+	var over := Vector3(-float(_base.moon[1]), facing + 180.0 + float(_base.moon[0]), 0)
+	var k := smoothstep(0.0, 1.0, now.moon)
+	return Vector3(lerpf(turn.x, over.x, k), turn.y + rad_to_deg(angle_difference(deg_to_rad(turn.y), deg_to_rad(over.y))) * k, turn.z * (1.0 - k))
+
+
 ## sky: also redraw the sky, whose light on everything has to be gathered
 ## again; a few times a second is plenty while it changes.
 func _apply(sky: bool) -> void:
 	var sun: DirectionalLight3D = world.sun
 	sun.light_energy = _base.sun * now.sun
 	sun.light_color = _base.warm * now.warm
-	sun.rotation_degrees = _base.turn + Vector3(0, now.yaw, 0)
+	sun.rotation_degrees = _light_turn()
 	# So much air more than a clear day's, the same in every place.
 	env.fog_density = _base.fog + minf(_base.fog, AIR) * (now.fog - 1.0)
 	env.fog_light_color = _base.air * now.air * lerpf(1.0, .72, now.rain)
@@ -212,10 +226,13 @@ func _apply(sky: bool) -> void:
 	# "night" in the place's air says how much more it is given then.
 	var dark := 1.0 - smoothstep(.10, .45, now.sky)
 	env.ambient_light_energy *= lerpf(1.0, _base.night * 2.2, dark)
+	# With the moon before them all they see is its shaded side.
+	if _base.moon != null: env.ambient_light_energy *= lerpf(1.0, 1.35, now.moon)
 	# The darkened dome still gives the light it did.
 	if env.ambient_light_source == Environment.AMBIENT_SOURCE_SKY: env.ambient_light_energy *= lerpf(1.0, 1.0 / maxf(now.dome, .1), env.ambient_light_sky_contribution)
 	env.adjustment_saturation = _base.colour * now.colour
-	env.ambient_light_color = _base.fill * now.tint if env.ambient_light_source == Environment.AMBIENT_SOURCE_COLOR else _base.fill
+	# (Leaf-green light thrown back by a wood is as blue as the rest by night.)
+	env.ambient_light_color = _base.fill * now.tint if env.ambient_light_source == Environment.AMBIENT_SOURCE_COLOR else _base.fill.lerp(Color.WHITE * _base.fill.get_luminance() * now.tint, dark)
 	# Each place's own breeze, freshened or stilled.
 	world.set_wind(world.wind_dir, _base.gust * now.wind / float(SKIES.clear.wind))
 	if world.get('leaf_shade') != null:
@@ -232,7 +249,7 @@ func _apply(sky: bool) -> void:
 	water.set_shader_parameter('sunlight', _base.sun / 1.45 * now.sun)
 	# The lake's own colour is lit like everything else.
 	# (Never quite black: the eye finds water by night from what sky it holds.)
-	water.set_shader_parameter('daylight', clampf(.12 * now.sun + .88 * now.sky + .16 * dark, .02, 1.0))
+	water.set_shader_parameter('daylight', clampf(.12 * now.sun + .88 * now.sky + .05 * dark, .02, 1.0))
 	# (The mirror's picture was exposed for the hour already, and is again on screen.)
 	# Dark water, tuned down against a bright day, gives the night sky back whole.
 	for part in ['reflect_far', 'reflect_near']:
@@ -244,7 +261,10 @@ func _apply(sky: bool) -> void:
 	_rain_mat.set_shader_parameter('amount', now.rain)
 	_rain_mat.set_shader_parameter('light', Vector3(.62, .68, .72) * lerpf(.10, 1.0, clampf(now.sky, 0.0, 1.0)))
 	_stars.visible = now.stars > .01
-	(_stars.material_override as ShaderMaterial).set_shader_parameter('stars', now.stars)
+	var heaven := _stars.material_override as ShaderMaterial
+	heaven.set_shader_parameter('stars', now.stars)
+	heaven.set_shader_parameter('moon', now.moon * now.stars if _base.moon != null else 0.0)
+	heaven.set_shader_parameter('to_moon', sun.global_basis.z)
 	if not sky or _sky == null: return
 	_sky_wait = .25
 	# Clear day keeps the photograph's own material, untouched.
