@@ -69,9 +69,16 @@ const WIDE := Vector2(5, 6.5)
 const WIDE_GREAT := Vector2(6.5, 8)
 ## Metres a second they move on.
 const PACE := Vector2(.5, .9)
-## From the stern to where they pass, at the middle of their feeding.
+## The boat's original berth on the sea: the map's own origin, not wherever the
+## boat has gone. Every boil is laid out in these sea coordinates, so a day's
+## boils stay where they were while the boat drives to them or away.
+const BERTH := Vector2(0.0, 0.0)
+## From the berth to where they pass, at the middle of their feeding (m):
+## inside a cast of the boat at her berth.
 const PASS := Vector2(13, 21)
-## They go round the boat in a wide bow, so much wider than they are off.
+## The rest stand this far from the berth: a run out by boat, 80 to 500 m.
+const FAR := Vector2(80, 500)
+## They go round the berth in a wide bow, so much wider than they are off.
 const BOW := 1.6
 
 var now := {"stage": CALM}
@@ -113,7 +120,8 @@ static func quiet_share(minute: float) -> float:
 
 
 ## A day's boils over this water: {start, find, feed, sink, great, wide, pace,
-## at, way, turn}, times in seconds of play from midnight.
+## at, way, turn, near}, times in seconds of play from midnight. They take
+## turns: one inside a cast of the berth, then one far out at sea.
 static func plan(world: Object, day: int) -> Array:
 	var out: Array = []
 	var dice := RandomNumberGenerator.new()
@@ -132,29 +140,32 @@ static func plan(world: Object, day: int) -> Array:
 			"sink": dice.randf_range(SINK.x, SINK.y), "great": great, "wide": dice.randf_range(wide.x, wide.y),
 			"pace": dice.randf_range(PACE.x, PACE.y), "cut": 0.0}
 		one["half"] = one.find + one.feed * .5
-		_lay(world, one, dice)
+		_lay(world, one, dice, out.size() % 2 == 0)
 		out.append(one)
 		clock += one.find + one.feed + one.sink + dice.randf_range(QUIET.x, QUIET.y) * quiet_share(minute)
 	return out
 
 
-## Finds a boil its way over the water: past the angler's end of the boat most
-## often, and clear of the hull and of all that stands in the sea.
-static func _lay(world: Object, one: Dictionary, dice: RandomNumberGenerator) -> void:
-	var stern: Vector3 = world.call("spawn").position
+## Finds a boil its way over the sea: in the sea's own coordinates from the
+## boat's berth, never off where the boat now lies. `near` lays it within a
+## cast of the berth, past the angler's end of the boat most often; else it
+## stands 80 to 500 m out. Both are clear of the hull at her berth, the islet
+## and all that stands in the sea.
+static func _lay(world: Object, one: Dictionary, dice: RandomNumberGenerator, near: bool) -> void:
 	for attempt in 24:
-		var turn := dice.randf_range(-1.2, 1.2) if dice.randf() < .75 else dice.randf_range(-PI, PI)
-		var off := dice.randf_range(PASS.x, PASS.y)
+		var turn := dice.randf_range(-1.2, 1.2) if near and dice.randf() < .75 else dice.randf_range(-PI, PI)
+		var off := dice.randf_range(PASS.x, PASS.y) if near else dice.randf_range(FAR.x, FAR.y)
 		var hand := 1.0 if dice.randf() < .5 else -1.0
 		# The last tries go straight astern, where there is always room.
-		if attempt > 20:
+		if near and attempt > 20:
 			turn = 0.0
 			off = PASS.y
 		var out := Vector2(sin(turn), cos(turn))
-		one["at"] = Vector2(stern.x, stern.z) + out * off
+		one["at"] = BERTH + out * off
 		one["way"] = Vector2(out.y, -out.x) * hand
 		one["turn"] = -out
 		one["bow"] = off * BOW
+		one["near"] = near
 		if _clear(world, one): return
 
 

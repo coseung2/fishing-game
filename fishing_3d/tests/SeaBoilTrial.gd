@@ -15,6 +15,7 @@ const GameClock := preload("res://scripts/fishing/GameClock.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
 const CatchLog := preload("res://scripts/records/CatchLog.gd")
 const SeaBirds := preload("res://maps/photoreal/SeaBirds.gd")
+const Angling := preload("res://Angling.gd")
 const DAYS := 40
 
 var checks := 0
@@ -92,19 +93,35 @@ func where_all_is_alike() -> void:
 
 func the_day() -> void:
 	var near := 0
+	var far := 0
 	var seen := 0
+	var near_seen := 0
+	var in_cast := 0
 	var great := 0
 	var all := 0
 	var spans := {"slack": [0.0, 0], "run": [0.0, 0], "run at dawn or dusk": [0.0, 0]}
 	var busy := 0.0
 	var light := 0.0
+	var reach: float = Angling.reach_of(1.0)
 	for day in DAYS:
 		var boils: Array = Boils.plan(map, day)
 		check(var_to_str(boils) == var_to_str(Boils.plan(map, day)), "day %d is laid out the same again" % day)
 		all += boils.size()
 		var last := 0.0
+		var here := 0
 		for one: Dictionary in boils:
 			if one.great: great += 1
+			# Laid out in the sea's own coordinates: from the boat's berth, not
+			# from where she lies, so a near one is inside a cast of her and the
+			# rest stand 80 to 500 m out at sea.
+			var off: float = (one.at as Vector2).distance_to(Boils.BERTH)
+			if one.near:
+				near += 1
+				here += 1
+				check(off >= Boils.PASS.x and off <= Boils.PASS.y and off <= reach, "day %d: a boil inside a cast stands %.1f m from the berth" % [day, off])
+			else:
+				far += 1
+				check(off >= Boils.FAR.x and off <= Boils.FAR.y, "day %d: a far boil stands %.1f m from the berth" % [day, off])
 			var minute: float = one.start / Boils.SECONDS
 			check(one.start >= last and GameClock.period_at(minute) != "night", "one at a time, and none begins by night")
 			last = one.start + one.find + one.feed + one.sink
@@ -118,11 +135,13 @@ func the_day() -> void:
 				blocked = blocked or map.cast_blocked(flat(what.at)) or Boils.off_boat(what.at) < one.wide
 				if what.stage == Boils.FEEDING:
 					seen += 1
-					var off: float = what.at.distance_to(Vector2(map.spawn().position.x, map.spawn().position.z))
-					if off >= 10.0 and off <= 26.0: near += 1
+					if one.near:
+						near_seen += 1
+						if what.at.distance_to(Boils.BERTH) <= reach: in_cast += 1
 				t += 5.0
 			check(not blocked, "it keeps clear of the boat and the reef")
 			check(Boils.state(one, last - one.start + .1).stage == Boils.CALM, "and then it is over")
+		check(here > 0 and here < boils.size(), "day %d has boils inside a cast and out at sea: %d of %d" % [day, here, boils.size()])
 		var m := 300.0
 		while m < 1170.0:
 			var swift: bool = Tides.stage_at("open_sea", m) in ["flood", "ebb"]
@@ -134,12 +153,13 @@ func the_day() -> void:
 				for one: Dictionary in boils:
 					if one.start >= m * Boils.SECONDS and one.start < (m + 1.0) * Boils.SECONDS: spans[kind][1] += 1
 			m += 1.0
-	check(near * 2 >= seen, "most of the feeding is within a cast of the stern: %d of %d" % [near, seen])
+	check(near >= all * .4 and far >= all * .4, "about half the day's boils stand inside a cast and half out at sea: %d near, %d far" % [near, far])
+	check(in_cast * 2 >= near_seen, "most of a near boil's feeding is within a cast of the berth: %d of %d" % [in_cast, near_seen])
 	check(absf(great / float(all) - .25) < .06, "a quarter have a great flock: %.2f" % (great / float(all)))
 	var five := {}
 	for kind: String in spans: five[kind] = spans[kind][1] * 300.0 / spans[kind][0]
 	check(five.slack >= .8 and five.slack < five.run and five.run < five["run at dawn or dusk"], "oftener in running water, oftenest at either end of the day: %s" % five)
-	print("SEA_BOIL boils in five minutes by day, slack water %.2f, running %.2f, running at dawn or dusk %.2f; feeding %.0f%% of the light; within 10-26 m of the stern %.0f%%; great %.0f%%" % [five.slack, five.run, five["run at dawn or dusk"], 100.0 * busy / light, 100.0 * near / seen, 100.0 * great / all])
+	print("SEA_BOIL boils in five minutes by day, slack water %.2f, running %.2f, running at dawn or dusk %.2f; feeding %.0f%% of the light; near %.0f%%, far %.0f%% (80-500 m); near feeding within a cast of the berth %.0f%%; great %.0f%%" % [five.slack, five.run, five["run at dawn or dusk"], 100.0 * busy / light, 100.0 * near / all, 100.0 * far / all, 100.0 * in_cast / maxf(near_seen, 1.0), 100.0 * great / all])
 
 
 func the_bites() -> void:
