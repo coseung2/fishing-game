@@ -1156,13 +1156,7 @@ func _turn_view(delta: Vector2):
 ## down to the foot of the ladder again. No words say so.
 func _helm_toggle() -> bool:
 	if not w.has_method('helm_step'): return false
-	if _helm_up:
-		_helm_up=false
-		p.position=w.helm_ladder_at()
-		p.velocity=Vector3.ZERO
-		p.clear_walk_recovery()
-		p.reset_physics_interpolation()
-		return true
+	if _helm_up: return leave_helm()
 	if f.phase in ['charge','flight','retrieve','fight','land'] or f.held: return false
 	if not w.helm_ladder_near(p.global_position): return false
 	if camp.seated(): camp.stand_up()
@@ -1172,6 +1166,17 @@ func _helm_toggle() -> bool:
 	p.position=w.helm_stand_at()
 	p.rotation.y=w.helm.yaw
 	p.eye.rotation.x=-.08
+	p.reset_physics_interpolation()
+	return true
+
+## Down from the upper helm to the foot of her ladder on deck again. A rod
+## taken from the stern holder brings the angler down here too (Camp._take).
+func leave_helm() -> bool:
+	if not _helm_up: return false
+	_helm_up=false
+	p.position=w.helm_ladder_at()
+	p.velocity=Vector3.ZERO
+	p.clear_walk_recovery()
 	p.reset_physics_interpolation()
 	return true
 
@@ -1185,8 +1190,8 @@ func _helm_lines_blocked() -> bool:
 	return false
 
 ## A lure riding on its stern holder is the one line the boat can pull (Troll).
-func _trolling_slot(_slot: int) -> bool:
-	return false
+func _trolling_slot(slot: int) -> bool:
+	return camp.trolls[slot] != null
 
 ## The boat drove a step: the sea shifted past her by `move` (sea metres),
 ## and the deck turned `turn` rad about her centre. Angler, stance, lay and

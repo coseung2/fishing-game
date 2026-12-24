@@ -41,6 +41,8 @@ const REV_SPEED := 1.4
 ## from EDGE_SLOW metres inside the edge her way out is cut smoothly to
 ## nothing, so she can turn or back away but never drive past it.
 const STOP_M := 1.0
+## The lever left when a trolling rod is taken up: a slow way (Troll, OpenSea.helm_calm).
+const LOW_LEVER := .12
 const SLOW_M := 45.0
 const BOAT_R := 8.0
 const EDGE_SLOW := 80.0

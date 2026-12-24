@@ -32,6 +32,10 @@ const HELM_LADDER:=Vector3(1.45,DECK,5.30)
 const HELM_FLOOR:=Vector3(0.0,DECK+2.3,4.10)
 const HELM_EYE:=Vector3(0.0,DECK+2.3+1.59,4.10)
 const HELM_WHEEL:=Vector3(0.0,DECK+2.3+1.05,3.55)
+## Where a lure rod's stand points aft over the stern while trolling (Troll):
+## on deck inside the stern rail, a little apart for each rod slot.
+const TROLL_HOLDER:=Vector3(1.45,DECK,STERN_Z-.52)
+const TROLL_APART:=.48
 
 const RockKit=preload('res://maps/RockKit.gd')
 const Helm=preload('res://scripts/fishing/Helm.gd')
@@ -320,6 +324,18 @@ func helm_reset(at:=Vector2.ZERO,heading:=0.0)->void:
 	helm.yaw=wrapf(heading,-PI,PI)
 	_apply_boat()
 
+## Taking a trolling rod drops her to a slow way: the lever is eased back.
+func helm_calm()->void:
+	helm.throttle=minf(helm.throttle,Helm.LOW_LEVER)
+
+## The stand's place for a rod trolling from the stern holder, by slot: on
+## deck inside the stern rail, pointing aft over the water.
+func troll_holder(slot:int=0)->Transform3D:
+	var local:=TROLL_HOLDER+Vector3(-TROLL_APART*clampf(float(slot),0.0,2.0),0.0,0.0)
+	var aft:=Vector3(sin(helm.yaw),0.0,cos(helm.yaw))
+	var right:=aft.cross(Vector3.UP)
+	return Transform3D(Basis(right,right.cross(aft),-aft),_boat_point(local))
+
 ## For the wake and the spray (not made here): where she lies, her bow's way,
 ## her speed (m/s and knots) and her way through the sea, in sea coordinates.
 func boat_at()->Vector2:
@@ -342,7 +358,10 @@ func _apply_boat()->void:
 		_sea_water.set_shader_parameter('sea_offset',helm.pos)
 		_sea_water.set_shader_parameter('hull_way',Vector2(-sin(helm.yaw),-cos(helm.yaw)))
 	var sign_node:=get_node_or_null('TravelSign') as Node3D
-	if sign_node!=null: travel_sign_at=sign_node.global_position
+	if sign_node!=null:
+		sign_node.position=_boat_point(TRAVEL_SIGN)
+		sign_node.rotation.y=TRAVEL_YAW+helm.yaw
+		travel_sign_at=sign_node.global_position
 
 ## The west swell is fixed in the sea: the water shader adds the boat's offset
 ## too, so a world point asks in the sea's own coordinates.
@@ -350,12 +369,13 @@ func swell_at(x:float,z:float,t:float=-1.0)->float:
 	return super.swell_at(x+helm.pos.x,z+helm.pos.y,t)
 
 ## The wooden travel sign rides on the boat: it turns with her deck.
-func build_travel_sign()->void:
-	super()
-	var sign_node:=get_node_or_null('TravelSign') as Node3D
-	if sign_node!=null:
-		_to_visual(sign_node)
-		travel_sign_at=sign_node.global_position
+## The travel sign stands on the stern deck and turns with her (the boat
+## stays at the origin while the sea shifts past, so it is placed in her
+## frame each time _apply_boat runs).
+const TRAVEL_SIGN:=Vector3(-.65,DECK+.04,6.65)
+const TRAVEL_YAW:=PI
+func travel_sign()->Dictionary:
+	return {'position':_boat_point(TRAVEL_SIGN),'yaw':wrapf(TRAVEL_YAW+helm.yaw,-PI,PI)}
 var _lamps:=0.0
 var _lights:=[]
 ## The light of a row of squid lamps, dark till the evening.

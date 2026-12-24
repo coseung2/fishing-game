@@ -269,6 +269,13 @@ func landed(at: Vector3, from: Vector3, column: String, lure: bool, period: Stri
 	return _said(_how, at, column, period)
 
 
+## The boat drove through the middle of it while trolling: they go down sooner
+## (Troll.spook says how many seconds).
+func spooked(seconds: float) -> void:
+	if now.stage == FEEDING and now.has("one") and seconds > 0.0:
+		now.one.cut += minf(seconds, float(now.left))
+
+
 ## A lure on its way back: it may have come among the fish since it landed.
 func worked(at: Vector3, column: String, period: String) -> Dictionary:
 	var how := lies(now, at, column)
