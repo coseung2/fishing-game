@@ -489,16 +489,6 @@ void fragment() {
 	float breakup = smoothstep(0.35, 0.75, n(drift * 2.6 + vec2(TIME * 0.3, 0.0)) * 0.7 + n(drift * 7.1 - TIME * 0.2) * 0.3);
 	float band = 1.0 - smoothstep(0.01, 0.12 + 0.1 * lap + 0.08 * rising, thick);
 	if (lake > 0.0) breakup *= smoothstep(0.52, 0.8, n(wp.xz * 1.3 + 40.0));
-	// A sea that breaks on rock (shore_foam above 1): the white water reaches
-	// out over the drowned ledges, in lace that opens and closes, not a rim.
-	if (shore_foam > 1.0) {
-		vec2 torn = wp.xz + 0.22 * vec2(n(wp.xz * 2.1 + TIME * 0.23), n(wp.xz * 2.3 - TIME * 0.19));
-		float lace = n(torn * 5.5 + TIME * 0.12) * 0.42 + n(torn * 13.0 - TIME * 0.21) * 0.33 + n(torn * 31.0 + TIME * 0.35) * 0.25;
-		float reach = 0.35 + 1.3 * smoothstep(0.35, 0.8, n(wp.xz * 0.45 + TIME * 0.11)) * (0.5 + 0.5 * lap);
-		float shallow_here = 1.0 - smoothstep(0.02, reach, thick);
-		band = shallow_here;
-		breakup = smoothstep(0.54 - 0.22 * shallow_here, 0.84 - 0.20 * shallow_here, lace) * 0.42;
-	}
 	float foam = band * breakup * lap * shore_foam * 2.0 * (swash > 0.0 ? 0.75 + 0.6 * rising : 1.0);
 	color = mix(color, vec3(0.82, 0.84, 0.82) * scene_light, clamp(foam, 0.0, 0.85));
 	if (running > 0.0) {

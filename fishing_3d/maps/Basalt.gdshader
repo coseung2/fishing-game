@@ -20,15 +20,6 @@ uniform float detail_scale = 0.35;
 uniform sampler2D detail_albedo : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D detail_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D detail_arm : filter_linear_mipmap, repeat_enable;
-// Sea level where rock reaches down through it: the water's mirror looks up
-// from below and must not see what is under the water (Ground.gdshader).
-uniform float mirror_level = -10000.0;
-// How thickly barnacles sit in the wet band.
-uniform float barnacles = 1.0;
-// Columnar lava (Columns.gd): how far each prism has its own shade (COLOR.r),
-// and how rusty the rock weathers above the spray.
-uniform float drums = 0.0;
-uniform float rust = 0.0;
 varying vec3 wp;
 varying vec3 wn;
 void vertex(){
@@ -61,16 +52,15 @@ vec3 tri(sampler2D s,vec3 p,vec3 n){
 	return texture(s,p.zy).rgb*w.x+texture(s,p.xz).rgb*w.y+texture(s,p.xy).rgb*w.z;
 }
 void fragment(){
-	if(CAMERA_POSITION_WORLD.y<mirror_level&&wp.y<mirror_level)discard;
 	float grain=fbm(wp*3.1);
 	float broad=fbm(wp*.35);
 	vec3 col=base_color*(.72+.5*grain)*(.85+.3*broad);
 	// Gas holes: dark round pits with a lighter rim.
 	// Gas holes of mixed sizes, scattered unevenly: some patches dense, some bare.
 	float patchy=smoothstep(.35,.65,fbm(wp*.9+4.));
-	float pit=drums>0.?min(pits(wp*33.),pits(wp*14.+2.)*1.45):min(pits(wp*13.),pits(wp*5.3+2.)*1.6);
+	float pit=min(pits(wp*13.),pits(wp*5.3+2.)*1.6);
 	float hole=(1.-smoothstep(.1,.22,pit))*vesicles*patchy;
-	float rim=(1.-smoothstep(.22,.3,pit))*(1.-hole)*vesicles*patchy*(1.-drums);
+	float rim=(1.-smoothstep(.22,.3,pit))*(1.-hole)*vesicles*patchy;
 	col*=1.-hole*.6;
 	col+=rim*.04;
 	float rough_scan=.92;
@@ -88,17 +78,10 @@ void fragment(){
 		vec3 nw=tri_normal(dp,dn);
 		NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(nw,0.)).xyz,detail_mix));
 	}
-	// The scan has no gas holes of its own: cut them into it.
-	col*=1.-hole*.62*detail_mix;
-	ROUGHNESS=1.;
 	float above=wp.y-wet_line;
-	// Fresh basalt is all but black and its dust is grey: more contrast, less brown.
-	col*=mix(1.,.42+.50*COLOR.r,drums);
-	col=mix(col,vec3(dot(col,vec3(.3,.6,.1)))*vec3(.97,1.,1.04),.6*drums);
-	col=mix(col,col*vec3(1.55,1.16,.86)+vec3(.012,.004,0.),rust*smoothstep(.6,1.8,above)*smoothstep(.35,.62,fbm(wp*.7+21.)));
 	// Wet band: darker and glossy, with barnacles near its top.
 	float wet=(1.-smoothstep(-.15,.25,above));
-	float barnacle=(1.-smoothstep(.17,.27,pits(wp*26.+3.)))*smoothstep(.46,.58,fbm(wp*1.9+13.))*smoothstep(-1.2,-.2,above)*wet;
+	float barnacle=step(.86,h(floor(wp*22.)))*smoothstep(-1.2,-.2,above)*wet;
 	// Salt-bleached band just above the swell, then lichen on upward faces.
 	float salt=smoothstep(-.1,.4,above)*(1.-smoothstep(.6,1.6,above));
 	float up=clamp(wn.y,0.,1.);
@@ -106,13 +89,9 @@ void fragment(){
 	vec3 lichen_col=mix(vec3(.78,.74,.62),vec3(.78,.46,.18),step(.62,fbm(wp*2.3)));
 	col=mix(col,col*1.2+vec3(.02),salt*.3);
 	col=mix(col,lichen_col,li*.75);
-	col=mix(col,col*mix(.55,.42,drums),wet);
-	col=mix(col,vec3(.30,.29,.26),barnacle*.5*barnacles);
-	// Under water the rock wears a brown turf of weed and has no gloss.
-	float under=(1.-smoothstep(-.55,-.08,above))*wet;
-	col=mix(col,vec3(.020,.021,.015)*(.5+broad),under*.8);
+	col=mix(col,col*.55,wet);
+	col=mix(col,vec3(.82,.8,.74),barnacle*.8);
 	ALBEDO=col;
-	ROUGHNESS=mix(mix(rough_scan,mix(.44,.58,drums),wet*(1.-barnacle)),.95,under);
-	// Dry lava has no sheen: at .35 the sky's light on it outshone its own black.
-	SPECULAR=mix(mix(.35,.07,drums),mix(.5,.2,drums),wet)*(1.-.9*under);
+	ROUGHNESS=mix(rough_scan,.28,wet*(1.-barnacle));
+	SPECULAR=mix(.35,.6,wet);
 }

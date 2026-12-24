@@ -26,11 +26,6 @@ extends RefCounted
 ##   soaked 1                     how light the ground is where the water has just been
 ##   hill_look {uniform: value}   the hills' own (ForestHill.gdshader)
 ##   under 0                      young growth between the hills' nearer trees
-##   thick 0                      more grass and fern on the wood's floor, up to about .4
-##   inland 34                    how far from the water things grow, m
-##   ferns true                   false where turf takes the ferns' place
-##   deadwood true, boulders true whether stumps and loose rocks lie about
-##   moss 1                       how many of the moss pads on the ground stay
 ##   leaves 1                     how much of the wood's leaf is down: 1 late October
 ##   gravel 130                   tries at a loose stone per square metre of waterline
 ##   wood {seed 404, young 7719, reach 62, slope [x0, z0, x1, z1], turning {id: share}}
@@ -284,14 +279,11 @@ func cover() -> void:
 	_green(float(rows.get('green', 0.0)))
 	_sow(stand)
 	if soil != null: _plant_feet()
-	for id in rows.get('without', []): _sets[id] = []
 	for row in [['grass', 'bank', 17.0, 115.0], ['grass', 'grass', 15.0, 105.0], ['meadow', 'meadow', 17.0, 90.0], ['fern', 'fern', 20.0, 85.0],
 			['herb', 'herb', 13.0, 46.0], ['dock', 'dock', 12.0, 34.0], ['shrub', 'shrub', 20.0, 130.0, true], ['branch', 'branch', 14.0, 42.0]]:
 		_spread(row[0], _sets[row[1]], row[2], row[3], row.size() > 4)
 	# Leaves and weeds take their height from the relief ground's own map;
 	# without it they would hang in the air, so they are left out.
-	var pads := float(rows.get('moss', 1.0))
-	if pads < 1.0: _sets.weed_moss = _sets.weed_moss.slice(0, int(_sets.weed_moss.size() * pads))
 	var down := float(rows.get('leaves', 1.0))
 	if down < 1.0: _sets.litter = range(int(_sets.litter.size() * down)).map(func(i: int) -> Transform3D: return _sets.litter[int(i / down)])
 	if rows.has('flat'): _sets.litter = _sets.litter.map(func(t: Transform3D) -> Transform3D: return t.scaled_local(Vector3(1, float(rows.flat), 1) * lerpf(.5, 1.12, fposmod(sin(t.origin.x * 41.3 + t.origin.z * 17.9) * 4375.5, 1.0))))
@@ -305,8 +297,8 @@ func cover() -> void:
 				soil.dress(Cover.skin(place, id))
 				_spread(id, _sets[id], 7.0, 26.0 if id != 'weed_moss' else 20.0, id != 'weed_moss')
 		_scatter_stones(stand)
-	if rows.get('deadwood', true): _deadwood()
-	if rows.get('boulders', true): _boulders()
+	_deadwood()
+	_boulders()
 	_sets.clear()
 
 
@@ -338,7 +330,7 @@ func _sow(stand: FastNoiseLite) -> void:
 				if d > -.1 and stand.get_noise_2d(x * 1.3 + 55.0, z * 1.3) > -.08 and _rng.randf() < .42:
 					for k in _rng.randi_range(2, 4): _put('weed_sedge', x + _rng.randfn(0.0, .16), z + _rng.randfn(0.0, .16), _rng.randf_range(1.2, 2.1), .02)
 				if d > .05 and _rng.randf() < .22: _put('weed_moss', x, z, _rng.randf_range(.7, 1.5), .0)
-			if d < .35 or d > float(rows.get('inland', 34.0)): continue
+			if d < .35 or d > 34.0: continue
 			if not place.kit_clear(x, z, .3):
 				# The yard round a building: no beds of plants, but the same
 				# leaves and twigs blow over it as everywhere.
@@ -374,9 +366,8 @@ func _sow(stand: FastNoiseLite) -> void:
 				if d > 1.3 and _rng.randf() < .022 + maxf(lush, 0.0) * .06: _put('shrub', x, z, lerpf(.5, .95, size), .08)
 			else:
 				var shade := smoothstep(9.0, 26.0, d)
-				var thick := float(rows.get('thick', 0.0))
-				if roll < lerpf(.5, .17, shade) + lush * .35 + thick * .4: _put('grass', x, z, lerpf(.5, 1.0, size))
-				elif roll < lerpf(.56, .27, shade) + maxf(-lush, 0.0) * .5 + thick: _put('fern' if rows.get('ferns', true) else ('meadow' if size < .3 else 'grass'), x, z, lerpf(.75, 1.45, size) * (1.0 if rows.get('ferns', true) else .62))
+				if roll < lerpf(.5, .17, shade) + lush * .35: _put('grass', x, z, lerpf(.5, 1.0, size))
+				elif roll < lerpf(.56, .27, shade) + maxf(-lush, 0.0) * .5: _put('fern', x, z, lerpf(.75, 1.45, size))
 				elif roll < .62: _put('herb', x, z, lerpf(.6, 1.1, size))
 				if _rng.randf() < lerpf(.05, .016, shade) + maxf(lush, 0.0) * .05: _put('shrub', x, z, lerpf(.65, 1.15, size), .08)
 				elif _rng.randf() < .02: _put('branch', x, z, lerpf(.7, 1.4, size), -.02)

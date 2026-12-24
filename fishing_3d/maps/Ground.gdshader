@@ -60,8 +60,6 @@ uniform float steep=0.;
 // How much dry ground shines. The engine's own .5 veils a slope that faces a
 // low sun in grey violet; damp and rain bring it back.
 uniform float sheen:hint_range(0.,1.)=.5;
-// The bare ground's own sheen where it is not the turf's (below 0: the same).
-uniform float alt_sheen=-1.;
 varying vec3 wp;
 varying vec3 wn;
 vec4 ground_scan(sampler2D scan,float scale,vec3 w){
@@ -130,7 +128,7 @@ void fragment(){
 	ALBEDO=mix(s,m,w)*tint*hollow;
 	NORMAL_MAP=mix(ground_scan(alt_normal,alt_scale,side).rgb,ground_scan(main_normal,main_scale,side).rgb,w);
 	ROUGHNESS=mix(.93,.97,w);
-	SPECULAR=alt_sheen<0.?sheen:mix(alt_sheen,sheen,max(w,1.-smoothstep(-.3,0.,wp.y)));
+	SPECULAR=sheen;
 	if(use_arm){
 		vec3 arm=mix(ground_scan(alt_arm,alt_scale,side).rgb,ground_scan(main_arm,main_scale,side).rgb,w);
 		AO=arm.r;
