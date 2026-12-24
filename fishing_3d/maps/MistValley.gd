@@ -89,6 +89,7 @@ func build():
 	riverbed()
 	woods()
 	if dress!=null: preload('res://maps/photoreal/mist/MistGraniteLandform.gd').build(self)
+	if dress!=null: preload('res://maps/photoreal/mist/MistLedgeRoots.gd').build(self)
 	var air={
 		'horizon':Vector3(.80,.84,.83),'zenith':Vector3(.42,.56,.66),
 		'cloud_light':Vector3(.9,.91,.89),'cloud_dark':Vector3(.6,.66,.7),'cover':Vector2(.2,.62),
