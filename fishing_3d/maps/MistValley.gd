@@ -239,11 +239,11 @@ func falls():
 func spawn_rock():
 	# A broad, flat granite shelf the angler fishes from.
 	if dress!=null:
-		var Plate:=preload('res://maps/photoreal/mist/MistAnglerPlate.gd')
+		var Timber:=load('res://maps/photoreal/Timber.gd')
 		var worn:Material=Fidelity.wet_scan_material('mossy_rock',.42,Color('c9c0cc'),0.0,.22)
 		if worn==null: worn=stone(Color('c2beb2'))
-		draw_mesh(self,Plate.mesh_for(0),Vector3(14.3,-.90,-6.4),worn)
-		draw_mesh(self,Plate.mesh_for(1),Vector3(12.3,-.82,-5.0),worn)
+		draw_mesh(self,Timber.outcrop(Vector3(5.4,1.5,4.7),5,.80),Vector3(14.3,-.90,-6.4),worn)
+		draw_mesh(self,Timber.outcrop(Vector3(3.0,1.2,3.2),11,.74),Vector3(12.3,-.82,-5.0),worn)
 		solid_at(Transform3D(Basis(Vector3.UP,.3),Vector3(14.4,.28,-6.4)),Vector3(4.2,.64,3.6))
 		solid_at(Transform3D(Basis(Vector3.UP,-.2),Vector3(12.5,.18,-5.3)),Vector3(2.4,.4,2.6))
 		prop('tackle_box',Vector3(15.3,.6,-7.4),.4)
