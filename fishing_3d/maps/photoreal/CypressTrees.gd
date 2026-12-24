@@ -3,6 +3,7 @@ extends RefCounted
 ## changes, global RNG use, named-place reroll, camera query or viewport access.
 ## Trunks and limbs are solid; leaves and moss are photographed sprays hung on
 ## the same limbs (tools/scenery/cypress/trees/leaves.py, grow.py).
+const ROOTS:=preload('res://maps/photoreal/CypressRootShapes.gd')
 const DIR:='res://assets/photoreal/cypress/trees/'
 const SHADER:=preload('res://assets/photoreal/cypress/trees/BayouTree.gdshader')
 const LEAF:=preload('res://maps/photoreal/SprayLeaf.gdshader')
@@ -118,13 +119,13 @@ static func _emit(world,id:String,trees:Array)->void:
 		var out:=scene.find_child('l%d'%i,true,false) as MeshInstance3D
 		assert(out!=null && out.mesh is ArrayMesh,'Missing Caddo LOD: '+id+str(i))
 		if out==null or not out.mesh is ArrayMesh:scene.free();return
-		raw.append(out.mesh)
+		raw.append(ROOTS.tree(out.mesh,id))
 	var high:=raw[0].get_aabb().end.y
 	for lv in 4:
 		_batch(world,id+'_l'+str(lv),_finish(world,raw[lv],id,lv,high,LEVELS[lv],false),trees,LEVELS[lv],[9.,11.,16.,24.][lv],EYE if lv<2 else BOTH,OFF)
 	var near:=Vector4(-1,1,LEVELS[2].x,LEVELS[2].y)
 	_batch(world,id+'_mirror',_finish(world,raw[2],id,2,high,near,true),trees,near,20.,BOTH,OFF)
-	var caster:=(scene.find_child('shade',true,false) as MeshInstance3D).mesh.duplicate(false) as ArrayMesh
+	var caster:=ROOTS.tree((scene.find_child('shade',true,false) as MeshInstance3D).mesh,id).duplicate(false) as ArrayMesh
 	var dark:=ShaderMaterial.new()
 	dark.shader=CASTER
 	dark.set_shader_parameter('model_height',high)
@@ -141,18 +142,20 @@ static func wet(world,poses:Array,knees:Array)->void:
 		trees[posmod(floori(pose.origin.x*3.31)+floori(pose.origin.z*5.27),2)].append(tr)
 	for s in 2:_emit(world,['bald_fluted','bald_fork'][s],trees[s])
 	if knees.is_empty():return
-	var pack:=load(DIR+'knee.glb') as PackedScene
-	assert(pack!=null,'Missing Caddo knee')
-	if not pack:return
-	var scene:=pack.instantiate()
-	for i in 2:
-		var lv:=1 if i==0 else 3;var r:=Vector4(-1,1,24,4) if i==0 else Vector4(24,4,92,6)
-		var m: ArrayMesh=(scene.find_child('l%d'%lv,true,false) as MeshInstance3D).mesh
-		_batch(world,'knee_l'+str(lv),_finish(world,m,'knee',lv,.8,r,false),knees,r,13.,BOTH,OFF)
-	var r:=Vector4(-1,1,45,2)
-	var m:ArrayMesh=(scene.find_child('l3',true,false) as MeshInstance3D).mesh
-	_batch(world,'knee_shade',_finish(world,m,'knee',3,.8,Vector4(-1,1,-1,1),false),knees,r,13.,EYE,SHADE)
-	scene.free()
+	# Keep exact original knee anchors/scales. Six round-lobed sealed meshes
+	# replace the single taper, with the same shade/mirror/material contracts.
+	var variants:Array=[]
+	for i in ROOTS.VARIANTS:variants.append([])
+	for pose:Transform3D in knees:variants[ROOTS.variant(pose)].append(pose)
+	for kind in ROOTS.VARIANTS:
+		if variants[kind].is_empty():continue
+		for i in 2:
+			var lv:=1 if i==0 else 3;var r:=Vector4(-1,1,24,4) if i==0 else Vector4(24,4,92,6)
+			var m:=ROOTS.knee(kind,i==0)
+			_batch(world,'knee_v%d_l%d'%[kind,lv],_finish(world,m,'knee',lv,.8,r,false),variants[kind],r,13.,BOTH,OFF)
+		var r:=Vector4(-1,1,45,2)
+		var m:=ROOTS.knee(kind,false)
+		_batch(world,'knee_v%d_shade'%kind,_finish(world,m,'knee',3,.8,Vector4(-1,1,-1,1),false),variants[kind],r,13.,EYE,SHADE)
 
 static func inland(world,poses:Array)->void:
 	var trees:=[]
@@ -168,7 +171,7 @@ static func far(world,id:String,near:bool)->Array:
 	var scene:=asset.instantiate()
 	var high:float=(scene.find_child('l0',true,false) as MeshInstance3D).mesh.get_aabb().end.y
 	var level:=2 if near else 3
-	var full:=_finish(world,(scene.find_child('l%d'%level,true,false) as MeshInstance3D).mesh,id,level,high,Vector4(-1,1,-1,1),false)
+	var full:=_finish(world,ROOTS.tree((scene.find_child('l%d'%level,true,false) as MeshInstance3D).mesh,id),id,level,high,Vector4(-1,1,-1,1),false)
 	scene.free()
 	full.surface_remove(2)
 	return [full,high]

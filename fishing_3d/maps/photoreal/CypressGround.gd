@@ -151,9 +151,18 @@ static func apply(world,land:MeshInstance3D) -> Node3D:
 	emergent.shader=preload("res://assets/photoreal/cypress/ground/CypressMarsh.gdshader")
 	world.windy(emergent)
 	var models:=forms()
+	# Only aquatic form meshes are replaced. Keep the exact old plan,
+	# tiling/LOD placement, mirror layers, physics and emergent vegetation.
+	var floating=preload("res://maps/photoreal/CypressFloatingPlants.gd").forms()
+	models["lily"]=floating.lily
+	models["duckweed"]=floating.duckweed
+	var duck:=ShaderMaterial.new()
+	duck.shader=preload("res://assets/photoreal/cypress/ground/CypressDuckweed.gdshader")
+	duck.set_shader_parameter("fronds",load(HERE+"duckweed_detail.webp"))
+	world.windy(duck)
 	for i in KINDS.size():
 		var key:String=KINDS[i]
-		_batch(holder,key,d[key],models[key],aqu if i<2 else emergent,RANGES[i],key=="cattail" or key=="sedge" or key=="lily")
+		_batch(holder,key,d[key],models[key],(duck if key=="duckweed" else aqu) if i<2 else emergent,RANGES[i],key=="cattail" or key=="sedge" or key=="lily")
 	understory(world)
 	return skin
 
