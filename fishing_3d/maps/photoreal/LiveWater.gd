@@ -259,7 +259,7 @@ func expect(drops: Array) -> void:
 func height_at(at: Vector3) -> float:
 	_ask = Vector2(at.x, at.z)
 	# Not what was heard of another place, or of where the float lay before.
-	if not ready_to_run or _rest <= 0.0 or _card.told_at.distance_to(_ask) > .25: return 0.0
+	if not ready_to_run or _rest <= 0.0 or _cell_of(_ask).x < 0 or _card.told_at.distance_to(_ask) > .25: return 0.0
 	return _card.told
 
 
@@ -366,29 +366,35 @@ func _survey() -> void:
 static func _row(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3, wide: float) -> PackedByteArray:
 	var row := PackedByteArray()
 	row.resize(ROWS)
-	var edges: Array = []
-	for x: float in _hits(space, a, b): edges.append([x, 1])
-	for x: float in _hits(space, b, a): edges.append([x, -1])
-	edges.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
-	# How many things the row begins inside of. A ray sees none of them: a solid
-	# shape is asked, and a shell tells by being left more often than entered.
+	var into := _hits(space, a, b)
+	var out := _hits(space, b, a)
+	# A solid shape can be asked whether a point lies in it: once between each
+	# two places where the ray met anything. Two that share a face, one inside
+	# another, or one longer than the row are all told right this way.
+	var marks: Array[float] = [a.x, b.x]
+	for hit: Array in into + out: marks.append(hit[0])
+	marks.sort()
 	var point := PhysicsPointQueryParameters3D.new()
-	point.position = a
-	var deep := space.intersect_point(point).size()
-	var count := 0
-	var least := 0
-	for e: Array in edges:
-		count += e[1]
-		least = mini(least, count)
-	deep = maxi(deep, -least)
-	var start := a.x if deep > 0 else INF
-	for e: Array in edges:
-		deep += e[1]
-		if deep > 0 and start == INF: start = e[0]
-		elif deep <= 0 and start < INF:
-			_fill(row, start - a.x, e[0] - a.x, wide)
-			start = INF
-	if start < INF: _fill(row, start - a.x, b.x - a.x, wide)
+	for i in marks.size() - 1:
+		if marks[i + 1] - marks[i] < .005: continue
+		point.position = Vector3((marks[i] + marks[i + 1]) * .5, a.y, a.z)
+		if not space.intersect_point(point, 1).is_empty(): _fill(row, marks[i] - a.x, marks[i + 1] - a.x, wide)
+	# A shell (a mesh, a ground) has no inside to ask after: each is gone into
+	# and out of in turn, and one first met on the way out held the row's start.
+	var shells := {}
+	for hit: Array in into:
+		if hit[1] != null: shells.get_or_add(hit[1], []).append([hit[0], 1])
+	for hit: Array in out:
+		if hit[1] != null: shells.get_or_add(hit[1], []).append([hit[0], -1])
+	for edges: Array in shells.values():
+		edges.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
+		var start := a.x if edges[0][1] == -1 else INF
+		for e: Array in edges:
+			if e[1] == 1: start = minf(start, e[0])
+			elif start < INF:
+				_fill(row, start - a.x, e[0] - a.x, wide)
+				start = INF
+		if start < INF: _fill(row, start - a.x, b.x - a.x, wide)
 	return row
 
 
@@ -396,6 +402,7 @@ static func _fill(row: PackedByteArray, from: float, to: float, wide: float) -> 
 	for i in range(clampi(roundi(from / wide), 0, ROWS), clampi(maxi(roundi(to / wide), roundi(from / wide) + 1), 0, ROWS)): row[i] = 255
 
 
+## Where a ray goes into things, and which shell it was (null for a solid).
 static func _hits(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3) -> Array:
 	var found: Array = []
 	var ray := PhysicsRayQueryParameters3D.create(a, b)
@@ -404,7 +411,9 @@ static func _hits(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3) -> A
 	for i in 24:
 		var hit := space.intersect_ray(ray)
 		if hit.is_empty(): break
-		found.append(hit.position.x)
+		var shape := PhysicsServer3D.body_get_shape(hit.rid, hit.shape)
+		var hollow := PhysicsServer3D.shape_get_type(shape) in [PhysicsServer3D.SHAPE_CONCAVE_POLYGON, PhysicsServer3D.SHAPE_HEIGHTMAP]
+		found.append([hit.position.x, [hit.rid, hit.shape] if hollow else null])
 		ray.from = hit.position + way * .04
 		if (b - ray.from).dot(way) <= 0.0: break
 	return found

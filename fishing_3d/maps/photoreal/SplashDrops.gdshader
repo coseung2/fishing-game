@@ -9,6 +9,7 @@ shader_type particles;
 // (github.com/dxu/water-shader-lab, spray.mjs).
 render_mode disable_velocity, disable_force;
 const int BIG = 14;
+const int ALL = 110; // As Splash.gd's DROPS_ALL.
 uniform vec4 given[14]; // bearing, moment it leaves, metres a second up, out
 uniform vec3 from = vec3(0.0);
 uniform float base = 0.08;
@@ -23,6 +24,9 @@ uniform float loose = 0.0; // 1 for water shaken off in the air: every way at on
 float hash(uint i, float k) { return fract(sin(float(i) * 12.9898 + k * 78.233 + seed * 3.17) * 43758.5453); }
 
 void start() {
+	// Only as many as were asked for, the given ones first.
+	if (float(INDEX) >= AMOUNT_RATIO * float(ALL)) { ACTIVE = false; }
+	else {
 	uint i = INDEX;
 	float a = hash(i, 1.0) * TAU;
 	float leave = hash(i, 2.0) * feed;
@@ -47,6 +51,7 @@ void start() {
 	TRANSFORM[3].xyz = from;
 	COLOR = vec4(1.0, 1.0, 1.0, 0.0);
 	ACTIVE = true;
+	}
 }
 
 void process() {

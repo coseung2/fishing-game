@@ -19,7 +19,8 @@ const FOAM := "res://maps/photoreal/SplashFoam.gdshader"
 const SPRAY := "res://maps/photoreal/SplashSpray.gdshader"
 const SHEET := "res://maps/photoreal/SplashSheet.gdshader"
 const DROPS := "res://maps/photoreal/SplashDrops.gdshader"
-const BIG := 14 # As in SplashDrops.gdshader.
+const BIG := 14 # As in SplashDrops.gdshader,
+const DROPS_ALL := 110 # and so is this.
 const LEAST_SHEET := .09 # Under this it only spits.
 const RockKit := preload("res://maps/RockKit.gd")
 const FOAM_LIFE := 2.6
@@ -40,7 +41,7 @@ func _init() -> void:
 	var dot := RockKit.puff()
 	var wall := _wall()
 	for i in POOL:
-		var drops := _emitter(_drop_process(), _drop_pass(dot), 110, 1.3)
+		var drops := _emitter(_drop_process(), _drop_pass(dot), DROPS_ALL, 1.3)
 		# Each drop faces the camera and stretches along its flight.
 		drops.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
 		_drops.append(drops)
@@ -155,7 +156,7 @@ func _throw(i: int, at: Vector3, force: float, share: float, on_water: bool) -> 
 	numbers.age = 0.0
 	for key: String in numbers: film.set_shader_parameter(key, numbers[key])
 	var map = get_parent()
-	if map != null and map.get("_live") != null: map._live.expect(falls.slice(0, clampi(roundi(BIG * share * 1.6), 2, BIG)))
+	if map != null and map.get("_live") != null: map._live.expect(falls.slice(0, mini(ceili(DROPS_ALL * drops.amount_ratio), BIG)))
 
 
 ## The same parts drawn once at `at`, wherever that is.

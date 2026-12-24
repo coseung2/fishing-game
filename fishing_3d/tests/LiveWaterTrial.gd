@@ -113,6 +113,32 @@ func run() -> void:
 	var both: PackedByteArray = Live._row(space, Vector3(-12.8, .02, 80), Vector3(12.8, .02, 80), .1)
 	ok(both[90] == 255 and both[128] == 255 and both[146] == 255 and both[84] == 0 and both[152] == 0, "two things across each other are not one")
 
+	# Two that share the face they are gone into by, and a shell of triangles.
+	for box: Array in [[Vector3(1, 0, 100), Vector3(2, 2, 2)], [Vector3(2, 0, 100), Vector3(4, 2, 2)]]:
+		var body := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		shape.shape.size = box[1]
+		body.add_child(shape)
+		body.position = box[0]
+		root.add_child(body)
+	for far: Array in [[120.0, 3.0], [140.0, 40.0]]:
+		var shell := StaticBody3D.new()
+		var skin := CollisionShape3D.new()
+		var solid := BoxMesh.new()
+		solid.size = Vector3(far[1], 2, 2)
+		skin.shape = solid.create_trimesh_shape()
+		shell.add_child(skin)
+		shell.position = Vector3(12.0 if far[1] > 9.0 else 0.0, 0, far[0])
+		root.add_child(shell)
+	for i in 3: await physics_frame
+	var shared: PackedByteArray = Live._row(space, Vector3(-12.8, .02, 100), Vector3(12.8, .02, 100), .1)
+	ok(shared[60] == 0 and shared[124] == 0 and shared[132] == 255 and shared[160] == 255 and shared[172] == 0, "two things that share a face are not told right")
+	var hollow: PackedByteArray = Live._row(space, Vector3(-12.8, .02, 120), Vector3(12.8, .02, 120), .1)
+	ok(hollow[108] == 0 and hollow[118] == 255 and hollow[138] == 255 and hollow[148] == 0, "a shell of triangles is not told right")
+	var bank: PackedByteArray = Live._row(space, Vector3(-12.8, .02, 140), Vector3(12.8, .02, 140), .1)
+	ok(bank[40] == 0 and bank[52] == 255 and bank[255] == 255, "a shell that runs out of the row is not told right")
+
 	# On a stream at 120 frames a second: a ring already on the card must go
 	# down with the water, smoothly, however the square is carried about.
 	live._strikes.clear()
@@ -153,6 +179,12 @@ func run() -> void:
 	live._card.told = .03
 	live._card.told_at = Vector2(5, 5)
 	ok(live.height_at(Vector3(5.1, 0, 5)) == .03 and live.height_at(Vector3(9, 0, 5)) == 0.0, "a float is lifted by what was heard elsewhere")
+	live._origin = Vector2i.ONE * 512
+	live._card.told_at = Vector2(5, 5)
+	ok(live.height_at(Vector3(5.1, 0, 5)) == 0.0, "a float outside the square is lifted by an old answer")
 	live.free()
+	var drops: String = load("res://maps/photoreal/SplashDrops.gdshader").code
+	var splash := load("res://maps/photoreal/Splash.gd") as GDScript
+	ok(drops.contains("const int ALL = %d;" % splash.DROPS_ALL) and drops.contains("const int BIG = %d;" % splash.BIG) and drops.contains("AMOUNT_RATIO"), "the drops' shader and Splash.gd count differently")
 	if wrong == 0: print("LIVE WATER PASS %d checks" % checks)
 	quit(1 if wrong else 0)
