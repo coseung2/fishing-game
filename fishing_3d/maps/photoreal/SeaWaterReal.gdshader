@@ -231,7 +231,9 @@ void fragment() {
 	float unseen = sea.z * wave_strength * wave_strength + 0.012 * near_rip * near_rip;
 	if (swell > 0.0) {
 		float e = 0.6;
-		grad += swell * vec2(
+		// The long low swell is made readable on screen: its broad slopes tilt
+		// the reflected sky and glints more than the small chop around them.
+		grad += 2.10 * swell * vec2(
 			swell_shape(ocean + vec2(e, 0.0), swell_time) - swell_shape(ocean - vec2(e, 0.0), swell_time),
 			swell_shape(ocean + vec2(0.0, e), swell_time) - swell_shape(ocean - vec2(0.0, e), swell_time)) / (2.0 * e);
 	}
@@ -286,7 +288,7 @@ void fragment() {
 	vec3 shallow_c = lin(shallow) * daylight;
 	vec3 sigma = absorb * mix(3.0, 1.0, clamp(murk, 0.0, 1.0)) / max(clarity, 0.08);
 	// Light comes up through the thin backs of the waves leaning our way.
-	float lit_back = clamp(0.5 + 1.6 * dot(grad, view_dir.xz) + 0.35 * swell_shape(ocean, swell_time), 0.0, 1.0);
+	float lit_back = clamp(0.5 + 1.6 * dot(grad, view_dir.xz) + 0.74 * swell_shape(ocean, swell_time), 0.0, 1.0);
 	vec3 water_c = mix(deep_c, shallow_c, lit_back * lit_back * 0.8);
 	// The wavelets too fine to draw each bend it their own way, and the more
 	// the deeper it lies: a fish two metres down has no hard edge.
@@ -408,43 +410,52 @@ void fragment() {
 		float reach = rock.w * mix(4.5, 2.2, side * 0.5 + 0.5) * (0.35 + 0.85 * surge);
 		float amount = 1.0 - smoothstep(-0.4, reach, off);
 		white = max(white, lace(to * 0.55, amount * (0.36 + 0.28 * surge)));
-		// Old foam stretched down the current.
-		vec2 lee = vec2(dot(to, run_to), dot(to, vec2(-run_to.y, run_to.x)));
-		float tail = smoothstep(0.0, rock.z, lee.x) * exp(-lee.x / (rock.z * 2.4)) * exp(-pow(lee.y / (rock.z * 0.95), 2.0));
-		white = max(white, 0.6 * lace(vec2(lee.x * 0.22, lee.y * 0.8) + 7.0, tail * 0.42));
+		// Old foam stretched down the current from a big reef only: a small
+		// buoy leaves no lone white streak on the water.
+		if (rock.z > 2.0) {
+			vec2 lee = vec2(dot(to, run_to), dot(to, vec2(-run_to.y, run_to.x)));
+			float tail = smoothstep(0.0, rock.z, lee.x) * exp(-lee.x / (rock.z * 2.4)) * exp(-pow(lee.y / (rock.z * 0.95), 2.0));
+			white = max(white, 0.45 * lace(vec2(lee.x * 0.22, lee.y * 0.8) + 7.0, tail * 0.36));
+		}
 	}
 	if (hull.x > 0.0) {
 		// Her hull is at the world's origin and turns on her helm: measure the
 		// point in the boat's frame, bow the way hull_way points.
 		float along_f = dot(wp.xz, hull_way);
-		float side = dot(wp.xz, vec2(-hull_way.y, hull_way.x));
-		float bow_f = -hull.y, stern_f = -hull.z;
-		float along = clamp((bow_f - along_f) / (bow_f - stern_f), 0.0, 1.0);
-		float beam = hull.x * (1.0 - pow(1.0 - smoothstep(0.0, 0.5, along), 2.2));
-		float off = max(abs(side) - beam, max(along_f - bow_f, stern_f - along_f));
-		if (off < 5.0) {
+		// The same outline the mirror and the dark water use: foam hugs the
+		// real hull, not a wider box round it.
+		float off = off_own(wp.xz);
+		if (off < 3.0) {
 			// A wet, breathing band at her side and a broken lapping lace that
 			// opens and closes along her, never a solid white line.
-			float slap = 0.5 + 0.5 * sin(TIME * 1.35 - along_f * 1.25 + 3.6 * n(ocean * 0.6));
-			float reach = 0.25 + 0.95 * slap * (0.62 + 0.38 * n(ocean * 0.75 + 3.0));
-			wet_band = max(wet_band, 1.0 - smoothstep(0.0, reach * 1.35, off));
-			float lap_wave = sin(along_f * 2.4 + TIME * 1.15 + 1.8 * sin(along_f * 0.85 - TIME * 0.45));
-			float broken = smoothstep(-0.05, 0.55, lap_wave);
-			float edge_foam = 1.0 - smoothstep(0.03, 0.32 + 0.55 * broken, off);
-			white = max(white, (0.30 + 0.55 * broken) * edge_foam * (0.55 + 0.45 * lace(ocean * 3.4 + vec2(off * 2.0, 0.0), 0.62)));
+			// Narrow wet band and small, ragged foam only at the hull's own
+			// waterline; broken by noise, never repeating plates or dashes.
+			float lap = 0.5 + 0.5 * sin(TIME * 1.05 - along_f * 0.85 + 2.4 * n(ocean * 0.5));
+			float reach = 0.12 + 0.38 * lap * (0.60 + 0.40 * n(ocean * 0.75 + 3.0));
+			wet_band = max(wet_band, 1.0 - smoothstep(0.0, reach, off));
+			float ragged = n(ocean * 1.15 + vec2(0.0, TIME * 0.10));
+			float edge_foam = 1.0 - smoothstep(0.02, 0.15 + 0.28 * smoothstep(0.25, 0.72, ragged), off);
+			float fn = n(ocean * 2.3 + vec2(off * 1.8, TIME * 0.22));
+			float fn2 = n(ocean * 5.2 - vec2(TIME * 0.32, off * 3.0) + 4.0);
+			float foam = smoothstep(0.42, 0.68, fn * 0.62 + fn2 * 0.38 + 0.08 * edge_foam);
+			float lace_v = lace(ocean * 5.6 + vec2(off * 3.0, TIME * 0.25), 0.55 * edge_foam + 0.16);
+			white = max(white, 0.42 * edge_foam * foam * (0.30 + 0.70 * lace_v));
 		}
 	}
 	// Here and there a wave tips over, out where the boat gives it no lee.
-	float crest = smoothstep(0.84, 0.93, n(ocean * vec2(0.13, 0.17) - run_to * TIME * 0.42)) * smoothstep(0.10, 0.24, dot(sea.xy, -run_to) + 0.05 * heave);
-	white = max(white, crest * 0.30 * smoothstep(14.0, 34.0, eye_distance) * lace(ocean * 2.6, 0.50) * wave_strength);
+	float crest = smoothstep(0.87, 0.95, n(ocean * vec2(0.13, 0.17) - run_to * TIME * 0.42)) * smoothstep(0.10, 0.24, dot(sea.xy, -run_to) + 0.05 * heave);
+	white = max(white, crest * 0.16 * smoothstep(14.0, 34.0, eye_distance) * lace(ocean * 2.6, 0.46) * wave_strength);
 	// Where the water meets a hull, a rock or a buoy: a dark lapping wet band
 	// with gaps of lace that open and close as the swell passes.
 	float lap = 0.5 + 0.5 * sin(TIME * 1.35 + 1.7 * n(ocean * 0.55) + 0.8 * heave);
 	wet_band = max(wet_band, (1.0 - smoothstep(0.0, 0.70, thick)) * (0.55 + 0.45 * lap));
 	if (thick < 2.4) {
+		// Only close objects get this contact lace: far islands must not wear
+		// white foam shards at their feet.
+		float near_shore = 1.0 - smoothstep(120.0, 320.0, eye_distance);
 		float gap = n(ocean * 1.15 + vec2(TIME * 0.27, -TIME * 0.19));
 		float broken = smoothstep(0.38 + 0.22 * lap, 0.70 + 0.18 * lap, gap);
-		white = max(white, shore_foam * 0.62 * broken * lace(ocean * 2.3 + 5.0, (0.35 + 0.4 * lap) * (1.0 - smoothstep(0.15, 1.9, thick))));
+		white = max(white, shore_foam * 0.62 * near_shore * broken * lace(ocean * 2.3 + 5.0, (0.35 + 0.4 * lap) * (1.0 - smoothstep(0.15, 1.9, thick))));
 	}
 	if (boil.w > 0.004) {
 		// Torn to bits where they break it, in thin lace between and behind.

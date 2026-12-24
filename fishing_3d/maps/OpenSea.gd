@@ -253,6 +253,8 @@ func _process(dt:float)->void:
 	# sun glints and the islands' warm side on the same way.
 	if _sea_water!=null:
 		_sea_water.set_shader_parameter('sun_way',Basis.from_euler(sun.rotation).z)
+	# She rides the same long swell as the buoys and the other boats.
+	_apply_boat()
 	# The engine's note follows her revs; at rest it fades out.
 	if _engine!=null:
 		var rev:float=helm.rev
@@ -371,7 +373,21 @@ func boat_velocity()->Vector2:
 func _apply_boat()->void:
 	if _boat_body!=null: _boat_body.rotation.y=helm.yaw
 	if _boat_visual!=null:
-		_boat_visual.rotation=Vector3(helm.bow_lift/7.0,helm.yaw,helm.heel)
+		var pitch:=helm.bow_lift/7.0
+		var roll:=helm.heel
+		var heave:=0.0
+		if swell>0.0:
+			var fwd:=Basis(Vector3.UP,helm.yaw)*Vector3(0,0,-1)
+			var rgt:=Basis(Vector3.UP,helm.yaw)*Vector3(1,0,0)
+			var hf:=swell_at(fwd.x*4.2,fwd.z*4.2)
+			var ha:=swell_at(-fwd.x*4.2,-fwd.z*4.2)
+			var hr:=swell_at(rgt.x*2.1,rgt.z*2.1)
+			var hl:=swell_at(-rgt.x*2.1,-rgt.z*2.1)
+			pitch+=atan((hf-ha)/8.4)
+			roll+=atan((hr-hl)/4.2)
+			heave=(hf+ha+hr+hl)*.25
+		_boat_visual.rotation=Vector3(pitch,helm.yaw,roll)
+		_boat_visual.position.y=heave
 	if sea_root!=null: sea_root.position=Vector3(-helm.pos.x,0.0,-helm.pos.y)
 	if _sea_water!=null:
 		_sea_water.set_shader_parameter('sea_offset',helm.pos)
@@ -416,9 +432,9 @@ var _lights:=[]
 func _lamp_light(parent:Node3D,at:Vector3,full:float,reach:float)->void:
 	var o:=OmniLight3D.new()
 	o.position=at
-	o.light_color=Color('ffdca6')
+	o.light_color=Color('ffd79a')
 	o.omni_range=reach
-	o.omni_attenuation=1.0
+	o.omni_attenuation=1.05
 	o.light_size=.6
 	o.visible=false
 	o.set_meta('full',full)
@@ -426,6 +442,20 @@ func _lamp_light(parent:Node3D,at:Vector3,full:float,reach:float)->void:
 	o.visible=_lamps>0.0
 	o.light_energy=_lamps*full
 	_lights.append(o)
+	# The lamp glass itself is visible as the light's source: a small globe
+	# on the existing lamp node, lit with the rest of the boat's bulbs.
+	if _finishes.has('bulb'):
+		var orb:=MeshInstance3D.new()
+		var ball:=SphereMesh.new()
+		ball.radius=.055
+		ball.height=.11
+		ball.radial_segments=12
+		ball.rings=6
+		orb.mesh=ball
+		orb.material_override=_finishes.bulb
+		orb.position=at
+		orb.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(orb)
 
 const Offshore:=preload('res://maps/photoreal/OffshoreRock.gd')
 ## The islands: x, z, length, height, which way they lie, shape, how many
@@ -554,12 +584,12 @@ func _reef_light(at:Vector3)->void:
 	# The lantern's own light: the existing lamp shines out at night.
 	var lantern:=OmniLight3D.new()
 	lantern.position=Vector3(0,6.05,0)
-	lantern.light_color=Color('ffd79a')
+	lantern.light_color=Color('ffd391')
 	lantern.omni_range=72.0
 	lantern.omni_attenuation=1.0
 	lantern.light_size=.8
 	lantern.visible=false
-	lantern.set_meta('full',45.0)
+	lantern.set_meta('full',38.0)
 	root.add_child(lantern)
 	_lights.append(lantern)
 
@@ -681,10 +711,10 @@ func _own_boat()->void:
 	_finishes=CharterBoat.finishes(self)
 	CharterBoat.hang(own,keep('own_boat',func()->Dictionary: return CharterBoat.shape(true)),_finishes)
 	_fenders(own,[-2.6,.3,3.2,5.9])
-	for side in [-1.0,1.0]: _lamp_light(own,Vector3(2.0*side,4.0,3.0),5.5,21.0)
+	for side in [-1.0,1.0]: _lamp_light(own,Vector3(2.0*side,4.0,3.0),2.4,20.0)
 	# The aft lamp under the roof edge throws its light on the stern deck and
 	# rail, and the roof lights spill down the sides.
-	_lamp_light(own,Vector3(0,4.4,5.4),8.0,21.0)
+	_lamp_light(own,Vector3(0,4.4,5.4),3.4,20.0)
 	_names(own,'푸른여호','여 수')
 	var rod:=_tackle()
 	var at:Array=CharterBoat.holders()

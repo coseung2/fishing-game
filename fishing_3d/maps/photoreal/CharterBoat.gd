@@ -891,8 +891,7 @@ func _deck_gear() -> void:
 	for k in 17: bail.append(pail + Vector3(0, .30, 0) + Basis(Vector3.RIGHT, 1.25) * Vector3(cos(PI * k / 16.0) * .166, sin(PI * k / 16.0) * .166, 0))
 	rod('steel', bail, .0032, 6)
 	# Mooring line flaked down in the quarter, its end made fast.
-	_coil('rope', Vector3(1.80, DECK + .012, 6.92), .15, 6, .0105, [Vector3(1.98, DECK + .014, 6.93), Vector3(2.12, DECK + .013, 6.90), Vector3(2.24, DECK + .013, 6.84), Vector3(2.30, DECK + .013, 6.78)])
-	rod('rope', [Vector3(2.285, DECK + .013, 6.796), Vector3(2.325, DECK + .013, 6.768)], .0122, 12)
+	_coil('rope', Vector3(1.80, DECK + .012, 6.92), .15, 6, .0105, [Vector3(1.98, DECK + .014, 6.93), Vector3(2.12, DECK + .013, 6.90), Vector3(2.24, DECK + .013, 6.84), Vector3(2.18, DECK + .011, 6.80), Vector3(2.02, DECK + .008, 6.85), Vector3(1.88, DECK + .006, 6.90), Vector3(1.80, DECK + .007, 6.93)])
 	_coil('line', Vector3(-.72, DECK + .014, -4.75), .22, 5, .013, [Vector3(-.46, DECK + .030, -4.93), Vector3(-.34, DECK + .014, -4.98), Vector3(-.12, DECK + .013, -4.93), Vector3(.10, DECK + .013, -4.80), Vector3(.24, DECK + .013, -4.84), Vector3(.33, DECK + .013, -4.98)])
 	# Its end is whipped, and lies where it was dropped.
 	rod('rope', [Vector3(.312, DECK + .013, -4.952), Vector3(.332, DECK + .013, -4.984)], .0148, 12)
@@ -952,10 +951,10 @@ func _deck_gear() -> void:
 	for k in range(1, 12):
 		var u := k / 12.0
 		wraps.append(drum.lerp(Vector3(0, over + .015, BOW - .06), u) + Vector3(.05 * sin(u * PI), -.92 * u * (1.0 - u), 0))
-	# Over the stem roller the anchor line hangs slack, sags out from the bow
-	# and then dives steeply once under the surface: no length skims the waves
-	# where it would show as broken dashes from above.
-	wraps.append_array([Vector3(0, over + .015, BOW - .06), Vector3(0, over - .05, BOW - .20), Vector3(0, 1.25, BOW - .40), Vector3(0, .82, BOW - .68), Vector3(0, .55, BOW - .95), Vector3(0, .42, BOW - 1.18), Vector3(0, .36, BOW - 1.32), Vector3(0, .10, BOW - 1.40), Vector3(0, -.30, BOW - 1.45), Vector3(0, -.9, BOW - 1.55), Vector3(0, -1.8, BOW - 1.8)])
+	# Over the stem roller the anchor line hangs slack, sags smoothly out from
+	# the bow and dives once just under the surface; it is cut off below the
+	# waterline so no long length shows through the water as a bright teal loop.
+	wraps.append_array([Vector3(0, over + .015, BOW - .06), Vector3(0, over - .09, BOW - .24), Vector3(0, 1.22, BOW - .56), Vector3(0, .86, BOW - .90), Vector3(0, .58, BOW - 1.20), Vector3(0, .32, BOW - 1.46), Vector3(0, .12, BOW - 1.62), Vector3(0, -.10, BOW - 1.69)])
 	rod('rope', Array(bent(wraps, .045)), .014, 12)
 	for s: float in [-1.0, 1.0]: box('steel', Vector3(.055 * s, over - .02, BOW + .06), Vector3(.012, .13, .34), .004)
 	turned('steel', Vector3(-.05, over - .02, BOW - .06), [Vector2(.036, 0), Vector2(.024, .03), Vector2(.022, .05), Vector2(.024, .07), Vector2(.036, .10)], 18, Basis(Vector3.BACK, -PI * .5))

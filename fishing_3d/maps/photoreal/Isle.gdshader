@@ -5,7 +5,7 @@ shader_type spatial;
 // island: the distance sets how much of it is left and the rest is the sky's
 // horizon colour (brighter and yellower toward the sun). Rock and forest are
 // projected on the three faces so cliffs never show stretched vertical grain.
-render_mode specular_schlick_ggx, cull_back, fog_disabled;
+render_mode specular_schlick_ggx, cull_disabled, fog_disabled;
 global uniform vec4 far_air;
 global uniform vec3 day_light;
 uniform vec3 sun_way = vec3(0.0, 0.6, 0.8);
@@ -67,14 +67,14 @@ void fragment() {
 	float bed = w.x * strata(wp.z, wp.y) + w.z * strata(wp.x, wp.y)
 		+ w.y * (n3(vec3(wp.x * 0.055, wp.z * 0.055, 5.0)) * 0.58 + n3(vec3(wp.x * 0.16, wp.z * 0.16, 3.0)) * 0.42);
 	float block = tri3(wp, 0.12, w) * 0.6 + tri3(wp, 0.37, w) * 0.4;
-	vec3 rock = vec3(0.135, 0.124, 0.105) * mix(0.75, 1.10, COLOR.g) * mix(0.78, 1.15, bed) * mix(0.88, 1.12, block);
+	vec3 rock = vec3(0.050, 0.045, 0.036) * mix(0.80, 1.05, COLOR.g) * mix(0.84, 1.06, bed) * mix(0.92, 1.08, block);
 	// The bare rock band at the waterline: its height changes all round the
 	// shore, so its width is never a level rule.
 	float shore_low = n3(vec3(wp.x * 0.032, wp.z * 0.032, 11.0)) * 0.6 + n3(vec3(wp.x * 0.09, wp.z * 0.09, 27.0)) * 0.4;
 	float shore_mid = tri3(wp, 0.14, w);
-	float band_h = mix(2.0, 17.0, smoothstep(0.25, 0.78, shore_low));
+	float band_h = mix(2.0, 13.0, smoothstep(0.25, 0.78, shore_low));
 	float band = 1.0 - smoothstep(band_h * 0.55, band_h, wp.y + 5.5 * (shore_mid - 0.5));
-	rock *= mix(0.90, 1.24, band);
+	rock *= mix(0.96, 1.10, band);
 	float joint = smoothstep(0.64, 0.70, tri3(wp, 0.21, w) * 0.55 + tri3(wp, 0.55, w) * 0.45);
 	rock *= mix(1.06, 0.68, joint);
 
@@ -88,7 +88,7 @@ void fragment() {
 	float wood = smoothstep(0.24, 0.66, COLOR.r + 0.16 * (clump - 0.5));
 	wood *= 1.0 - smoothstep(0.15, 0.85, band) * 0.94;
 	float ribs = smoothstep(0.66, 0.80, tri3(wp, 0.17, w) + 0.12 * n3(wp * vec3(0.03, 0.02, 0.03) + 4.0));
-	wood *= 1.0 - ribs * 0.32;
+	wood *= 1.0 - ribs * 0.12;
 	vec3 col = mix(rock, forest, wood);
 	// Dark wet rock at the irregular foot.
 	float wetline = 1.0 - smoothstep(0.0, 1.5 + 1.2 * n3(vec3(wp.x * 0.3, wp.z * 0.3, 2.0)), wp.y + 0.7 * (shore_mid - 0.5));
