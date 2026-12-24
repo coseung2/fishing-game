@@ -12,6 +12,7 @@
   },
   "rock": "seaside_rock",
   "air": {
+    "moon": [19, 27],
     "halo_note": "sunny south-coast daylight; sky colours are linear for Forward+",
     "vfog": 0.0,
     "fill": 0.36,
