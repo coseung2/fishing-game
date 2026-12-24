@@ -583,7 +583,7 @@ func _house_tools()->Dictionary:
 	for id in ['wall','trim','glass','roof','steel','seal','shutter','pipe','frame','oxide','arch_band','arch_glass','arch_curtain','arch_lit','arch_stain','arch_tank']: out[id]=Mesher.surface()
 	return out
 func _house_put(tools:Dictionary,wall:Material,roof:Material)->void:
-	var by:={'wall':wall,'trim':paint('f2efe8',.5),'glass':preload('res://maps/photoreal/harbour/HarbourFacade.gd').glazing(),'roof':roof,'steel':paint('6d7378',.5,.6),'seal':paint('252a2a',.88),'shutter':Timber.finish('green_metal_rust',.55,Color('8a9991'),.79),'pipe':paint('a9a89f',.76,.08),'frame':preload('res://maps/photoreal/harbour/HarbourFacade.gd').frame_material(),'oxide':Timber.finish('rusty_metal_02',.9,Color('75614c'),.85)}
+	var by:={'wall':wall,'trim':paint('b5b2aa',.5),'glass':preload('res://maps/photoreal/harbour/HarbourFacade.gd').glazing(),'roof':roof,'steel':paint('6d7378',.5,.6),'seal':paint('252a2a',.88),'shutter':Timber.finish('green_metal_rust',.55,Color('8a9991'),.79),'pipe':paint('a9a89f',.76,.08),'frame':preload('res://maps/photoreal/harbour/HarbourFacade.gd').frame_material(),'oxide':Timber.finish('rusty_metal_02',.9,Color('75614c'),.85)}
 	var glass:=ShaderMaterial.new()
 	glass.shader=preload('res://maps/photoreal/harbour/HarbourBuildingGlass.gdshader')
 	var stain:=ShaderMaterial.new()
@@ -611,10 +611,10 @@ func _fishery_put(tools:Dictionary,kind:String)->void:
 	var water:=StandardMaterial3D.new();water.albedo_color=Color(.10,.25,.23,.64)
 	water.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;water.roughness=.12;water.metallic_specular=.75
 	var by:Dictionary={
-		'wall':Harbour.wall(Color('c5c5bb'),.42),
+		'wall':Harbour.wall(Color('918f85'),.42),
 		'tile':Timber.finish('concrete_wall_006',.72,Color('aeb8b2'),.76),
 		'trim':Harbour.wall(Color('5886a1'),.20),
-		'glass':glass,'frame':paint('b7bdbb',.45,.25),'seal':paint('333b3d',.92),
+		'glass':glass,'frame':paint('868c8a',.45,.25),'seal':paint('333b3d',.92),
 		'roof':surface('corrugated_iron_02',.6,Color('7fa9d8')),
 		'steel':Timber.finish('rusty_metal_02',.45,Color('778180'),.67),
 		'pipe':paint('969f9c',.62,.25),'stainless':paint('b7c1be',.28,.54),

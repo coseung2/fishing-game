@@ -638,10 +638,10 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 	rng.seed = seed_value
 	var root := Node3D.new()
 	world.add_child(root)
-	var white: Material = world.paint('f1efe8', .5)
+	var white: Material = world.paint('b7b5ae', .5)
 	var band: Material = world.paint(trim, .5)
 	var deck: Material = world.paint('8b8f8c', .8)
-	var steel: Material = world.paint('d9d6cc', .6)
+	var steel: Material = world.paint('a5a298', .6)
 	var dark: Material = world.paint('1d2a33', .15, .3)
 	var long := rng.randf_range(8.6, 10.2)
 	var beam := long * .30

@@ -69,5 +69,6 @@ void fragment(){
 		vec3 nn=normalize(mix(n,normalize(tx.zyx*w.x+ty.xzy*w.y+tz.xyz*w.z),scan_mix));
 		NORMAL=normalize((VIEW_MATRIX*vec4(bx*nn.x+by*nn.y+bz*nn.z,0.)).xyz);
 	}
-	ALBEDO=c;ROUGHNESS=clamp(rough,.21,.82);METALLIC=0.;SPECULAR=.42;
+	// (White gelcoat is .55 to .6 in full sun here; more only burns out.)
+	ALBEDO=c*.62;ROUGHNESS=clamp(rough,.21,.82);METALLIC=0.;SPECULAR=.42;
 }

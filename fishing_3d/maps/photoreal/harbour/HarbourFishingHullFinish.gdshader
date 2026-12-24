@@ -97,5 +97,6 @@ void fragment(){
 	float shell=1.-smoothstep(.13,.30,length(grains.yz));
 	float shell_band=(1.-smoothstep(.08,.15,lp.y))*smoothstep(-.16,-.05,lp.y);
 	c=mix(c,c*.70+vec3(.095,.075,.05),shell*shell_band*colony*side*.68*(1.-smoothstep(.012,.035,length(fwidth(lp)))));
-	ALBEDO=c;ROUGHNESS=clamp(rough,.21,.82);METALLIC=0.;SPECULAR=.42;
+	// (White gelcoat is .55 to .6 in full sun here; more only burns out.)
+	ALBEDO=c*.62;ROUGHNESS=clamp(rough,.21,.82);METALLIC=0.;SPECULAR=.42;
 }
