@@ -75,7 +75,7 @@ void fragment(){
 	// On the flanks it hangs in runs from the shoulder; on top it lies in the grain.
 	float runny=fbm(p*vec3(5.2,.55,5.2)+31.);
 	float speck=fbm(p*23.+3.);
-	float film_at=mix(fbm(p*1.1+5.),runny,.62*steep)+.42*(speck-.5)+.20*(vn(p*70.)-.5)+.20*(1.-smoothstep(.1,1.9,wp.y-wet_top))+.16*(tone-.5);
+	float film_at=mix(fbm(p*1.1+5.),runny,.62*steep)+.42*(speck-.5)+.20*(vn(p*70.)-.5)+.20*(1.-smoothstep(.1,1.9,wp.y-wet_top))+.34*(tone-.5)+.30*(vn(p*.42+9.)-.5);
 	float film=smoothstep(.40,.74,film_at);
 	dry=mix(dry,dry*vec3(.30,.305,.29),film);
 	// Air holes left by the casting, and the odd hairline.

@@ -42,7 +42,7 @@ void fragment(){
  float coat=hs(vec3(floor((wp.y+.10*fb(wp*1.7))/1.83),3.,anchor.x*.1));
  c*=mix(.90,1.07,coat);
  float drips=smoothstep(.44,.72,fb(vec3(a*r*5.5,wp.y*.22,anchor.x))+.10*(fb(wp*vec3(16.,3.,16.))-.5));
- drips*=vertical*(.30+.70*exp(-max(drop,0.)*.28))*step(0.,drop+.3);
+ drips*=vertical*(.30+.70*exp(-max(drop,0.)*.28))*smoothstep(.9,1.6,drop)*smoothstep(.30,.62,fb(vec3(wp.x*2.3,wp.y*.9,wp.z*2.3)+55.));
  c=mix(c,c*vec3(.50,.47,.44),drips*.95);
  float splash=(1.-smoothstep(.3,3.4,wp.y+1.1*(fb(wp*vec3(2.1,.8,2.1))-.5)))*vertical;
  c=mix(c,mix(c*.72,vec3(.20,.19,.17),.24),splash*.85);

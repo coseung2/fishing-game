@@ -173,7 +173,7 @@
     "vfog": 0.0,
     "fog": 0.001,
     "haze": 0.15,
-    "fill": 0.4,
+    "fill": 0.62,
     "sun_color": "fffaf2",
     "sun_energy": 4.6,
     "exposure": 1.05,
