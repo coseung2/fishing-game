@@ -115,7 +115,16 @@ static func height(x: float, z: float) -> float:
 	# never shows through them as angular sheets; only their mouths by the
 	# creek reach down to the water.
 	var floor_y := lerpf(-.112, .092, smoothstep(.35, .9, shore(x, z)))
-	y = maxf(y - cut(x, z), floor_y)
+	# Soft floor: a deep runnel rounds into its bed instead of flattening onto
+	# the tide floor and leaving a grey, walled ditch beside the creek.
+	var rem := y - floor_y
+	var c := cut(x, z)
+	var y2 := y - c
+	if rem > 1e-4 and c > rem:
+		y2 = floor_y + rem * rem / c
+	elif rem <= 1e-4:
+		y2 = maxf(y2, floor_y)
+	y = y2
 	if z > 22.0: y = maxf(y, smoothstep(22.0, 30.0, z) * DIKE_TOP - smoothstep(38.0, 44.0, z) * (DIKE_TOP - 1.0))
 	return y
 
@@ -452,18 +461,19 @@ static func _pools(cuts: PackedFloat32Array) -> PackedFloat32Array:
 	return out
 
 
-# --- Fine branching rills and footprints -----------------------------------------------
-# A high-resolution map for the flats by the sluice, where the eye looks down on
-# the mud from close by. R: depth of a rill or footprint (m / 0.20), G: raised
-# rim of displaced mud (m / 0.04), B: wet film lying in a footprint. Read in
-# TidalMud.gdshader: t.r * 0.20, t.g * 0.04. Rills are
-# grown downstream from the terrain's own slope and fork as they go; a branch
-# that meets another stops there, so no groove ever closes into a ring.
+# --- Rills and pools from the flat's own drainage -------------------------------------
+# Each cell keeps a share of the rain: a priority flood fills every hollow and
+# gives every cell a way down to the creek or the sea; drainage area gathered
+# from high ground to low draws the gullies as one branching tree with no
+# crossings. Painted once at bake time into rills: R depth / 0.20 m, G pool
+# level ((m + 0.12) / 0.60), B pool mask.
 
 const RILL_AT := Vector2(-52.0, -46.0)
 const RILL_SPAN := Vector2(104.0, 78.0)
-const RILL_CELL := .04
+const RILL_CELL := .05
+const FLOW_CELL := .25
 static var rills: Image
+static var rill_stats := {}
 
 
 static func lay_rills(made: Array) -> void:
@@ -471,151 +481,331 @@ static func lay_rills(made: Array) -> void:
 	rills = Image.create_from_data(int(made[1]), int(made[2]), false, Image.FORMAT_RGB8, made[0])
 
 
+static func _hpush(k: PackedFloat32Array, v: PackedInt32Array, n: int, key: float, val: int) -> int:
+	k[n] = key
+	v[n] = val
+	var i := n
+	while i > 0:
+		var p := (i - 1) >> 1
+		if k[p] <= k[i]: break
+		var tk := k[p]; k[p] = k[i]; k[i] = tk
+		var tv := v[p]; v[p] = v[i]; v[i] = tv
+		i = p
+	return n + 1
+
+
+static func _hpop(k: PackedFloat32Array, v: PackedInt32Array, n: int) -> Array:
+	n -= 1
+	var rk := k[0]
+	var rv := v[0]
+	k[0] = k[n]
+	v[0] = v[n]
+	var i := 0
+	while true:
+		var l := i * 2 + 1
+		var r := l + 1
+		var sm := i
+		if l < n and k[l] < k[sm]: sm = l
+		if r < n and k[r] < k[sm]: sm = r
+		if sm == i: break
+		var tk := k[sm]; k[sm] = k[i]; k[i] = tk
+		var tv := v[sm]; v[sm] = v[i]; v[i] = tv
+		i = sm
+	return [rk, rv, n]
+
+
+static func _billow(x: float, z: float) -> float:
+	return (n(x / 9.0 + 13.0, z / 9.0 + 7.0) - .5) * .040 + (n(x / 4.0 + 31.0, z / 4.0 + 5.0) - .5) * .026 + (n(x / 1.8 + 7.0, z / 1.8 + 19.0) - .5) * .014 + (n(x / .8 + 3.0, z / .8 + 29.0) - .5) * .006
+
+
+static func _rill_thr(x: float, z: float) -> float:
+	var d := shore(x, z)
+	var t := lerpf(9.0, 18.0, smoothstep(20.0, 50.0, d))
+	if marsh(x, z) > .3: t *= 2.0
+	return t
+
+
+static func _chaikin(pts: Array, vals: Array, times: int) -> Array:
+	for it in times:
+		var np := [pts[0]]
+		var nv := [vals[0]]
+		for i in pts.size() - 1:
+			var p0: Vector2 = pts[i]
+			var p1: Vector2 = pts[i + 1]
+			np.append(p0.lerp(p1, .25))
+			np.append(p0.lerp(p1, .75))
+			nv.append(lerpf(vals[i], vals[i + 1], .25))
+			nv.append(lerpf(vals[i], vals[i + 1], .75))
+		np.append(pts[pts.size() - 1])
+		nv.append(vals[vals.size() - 1])
+		pts = np
+		vals = nv
+	return [pts, vals]
+
+
 static func rills_made() -> Array:
+	const FW := int(RILL_SPAN.x / FLOW_CELL)
+	const FH := int(RILL_SPAN.y / FLOW_CELL)
+	var N := FW * FH
+	var zz := PackedFloat32Array(); zz.resize(N)
+	var out := PackedByteArray(); out.resize(N)
+	var xs := PackedFloat32Array(); xs.resize(N)
+	var zs := PackedFloat32Array(); zs.resize(N)
+	for j in FH:
+		for i in FW:
+			var idx := j * FW + i
+			var x := RILL_AT.x + (i + .5) * FLOW_CELL
+			var z := RILL_AT.y + (j + .5) * FLOW_CELL
+			xs[idx] = x; zs[idx] = z
+			var h := height(x, z)
+			var sh := shore(x, z)
+			zz[idx] = h + (_billow(x, z) if sh > 1.0 else 0.0)
+			if sh < 1.2 or i == 0 or j == 0 or i == FW - 1 or j == FH - 1: out[idx] = 1
+	# Priority flood: fill every hollow to its rim, tiny slope kept so all drain.
+	var seen := PackedByteArray(); seen.resize(N)
+	var fill := PackedFloat32Array(); fill.resize(N)
+	var lev := PackedFloat32Array(); lev.resize(N)
+	var hk := PackedFloat32Array(); hk.resize(N + 8)
+	var hv := PackedInt32Array(); hv.resize(N + 8)
+	var hn := 0
+	for idx in N:
+		if out[idx] == 1:
+			seen[idx] = 1
+			lev[idx] = zz[idx]
+			hn = _hpush(hk, hv, hn, zz[idx], idx)
+	var dxs := PackedInt32Array([1, -1, 0, 0, 1, 1, -1, -1])
+	var dzs := PackedInt32Array([0, 0, 1, -1, 1, -1, 1, -1])
+	var dis := PackedFloat32Array([1.0, 1.0, 1.0, 1.0, 1.4142, 1.4142, 1.4142, 1.4142])
+	while hn > 0:
+		var top := _hpop(hk, hv, hn)
+		var ck: float = top[0]
+		var ci: int = top[1]
+		hn = top[2]
+		var cx := ci % FW
+		var cy := ci / FW
+		for k in range(8):
+			var nx: int = cx + dxs[k]
+			var ny: int = cy + dzs[k]
+			if nx < 0 or ny < 0 or nx >= FW or ny >= FH: continue
+			var ni: int = ny * FW + nx
+			if seen[ni] == 1: continue
+			seen[ni] = 1
+			var nk := maxf(zz[ni], ck + 1e-4)
+			fill[ni] = nk - zz[ni]
+			lev[ni] = nk
+			hn = _hpush(hk, hv, hn, nk, ni)
+	# Steepest descent receiver and drainage area, high to low.
+	var rout := PackedFloat32Array(); rout.resize(N)
+	for idx in N:
+		rout[idx] = lev[idx] + (n(xs[idx] * .43 + 11.0, zs[idx] * .43 + 5.0) - .5) * .0007
+	var recv := PackedInt32Array(); recv.resize(N); recv.fill(-1)
+	var ord := []
+	ord.resize(N)
+	for i in N: ord[i] = i
+	ord.sort_custom(func(a, b): return rout[a] > rout[b])
+	var acc := PackedFloat32Array(); acc.resize(N); acc.fill(FLOW_CELL * FLOW_CELL)
+	for ii in N:
+		var idx: int = ord[ii]
+		if out[idx] == 1: continue
+		var cx := idx % FW
+		var cy := idx / FW
+		var best := -1
+		var bslope := 0.0
+		for k in range(8):
+			var nx: int = cx + dxs[k]
+			var ny: int = cy + dzs[k]
+			if nx < 0 or ny < 0 or nx >= FW or ny >= FH: continue
+			var ni: int = ny * FW + nx
+			var sl: float = (rout[idx] - rout[ni]) / dis[k]
+			if sl > bslope:
+				bslope = sl
+				best = ni
+		recv[idx] = best
+	for ii in N:
+		var idx: int = ord[ii]
+		var r := recv[idx]
+		if r >= 0: acc[r] += acc[idx]
+	# Cells that carry a rill; sources are cells no rill cell drains into.
+	var rmask := PackedByteArray(); rmask.resize(N)
+	var thr := PackedFloat32Array(); thr.resize(N)
+	for idx in N:
+		var t := _rill_thr(xs[idx], zs[idx])
+		thr[idx] = t
+		if shore(xs[idx], zs[idx]) > .25 and acc[idx] >= t and out[idx] == 0:
+			rmask[idx] = 1
+	var inflow := PackedByteArray(); inflow.resize(N)
+	for idx in N:
+		if rmask[idx] == 0: continue
+		var r := recv[idx]
+		if r >= 0 and rmask[r] == 1: inflow[r] = 1
+	# Trace every branch from its source down to where it joins or ends.
+	var chains := []
+	var total_len := 0.0
+	for idx in N:
+		if rmask[idx] == 0 or inflow[idx] == 1: continue
+		var pts := []
+		var vals := []
+		var cur := idx
+		var guard := 0
+		while cur >= 0 and guard < 3000:
+			guard += 1
+			pts.append(Vector2(xs[cur], zs[cur]))
+			vals.append(acc[cur])
+			var r := recv[cur]
+			if r >= 0 and out[r] == 1:
+				pts.append(Vector2(xs[r], zs[r]))
+				vals.append(acc[r])
+				break
+			cur = r if (r >= 0 and rmask[r] == 1) else -1
+		if pts.size() < 2: continue
+		var ch := _chaikin(pts, vals, 3)
+		chains.append(ch)
+		for i in pts.size() - 1:
+			total_len += (pts[i + 1] as Vector2).distance_to(pts[i])
+	# Paint the chains into the high-resolution map at RILL_CELL.
 	var w := int(RILL_SPAN.x / RILL_CELL)
 	var h := int(RILL_SPAN.y / RILL_CELL)
 	var buf := PackedByteArray()
 	buf.resize(w * h * 3)
 	buf.fill(0)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 521071
-	# Every lookout gets its own thick gullies 8 to 22 m ahead: 0.3 to 1 m
-	# across, 10 to 18 cm deep, each forking into several 0.1 to 0.3 m rills.
-	var looks := [[-10.5, 6.0, 24.0], [-24.0, -28.0, -20.0], [0.0, 19.2, -62.0], [13.0, -26.0, 40.0],
-		[-17.0, 13.0, 70.0], [-8.4, 9.0, 48.0], [-12.0, 3.0, 30.0], [17.0, 12.0, -30.0],
-		[9.0, 2.0, 52.0], [-20.0, -26.0, 14.0]]
-	for lk: Array in looks:
-		var yaw: float = deg_to_rad(lk[2])
-		var fwd := Vector2(-sin(yaw), -cos(yaw))
-		var side := Vector2(-fwd.y, fwd.x)
-		var placed := 0
-		for j in 12:
-			var dist: float = 6.5 + float(j % 4) * 4.5 + rng.randf_range(-1.0, 1.0)
-			var lat: float = [-11.0, -5.5, 0.0, 5.0, 10.0][j % 5] + rng.randf_range(-1.4, 1.4)
-			var at := Vector2(lk[0], lk[1]) + fwd * dist + side * lat
-			if at.y > 20.8 or shore(at.x, at.y) < 1.3: continue
-			if absf(at.x) < 4.8 and at.y > 13.0: continue
-			_grow_rill(buf, w, h, rng, at, 0, rng.randf_range(10.0, 17.0), rng.randf_range(.17, .38), rng.randf_range(.11, .18), 0)
-			placed += 1
-			if placed >= 4: break
-	# And a scatter over the rest of the flat, never combed straight.
-	for i in 170:
-		var x := rng.randf_range(RILL_AT.x + 2.0, RILL_AT.x + RILL_SPAN.x - 2.0)
-		var z := rng.randf_range(RILL_AT.y + 2.0, RILL_AT.y + RILL_SPAN.y - 2.0)
-		if z > 21.2 or shore(x, z) < 1.0: continue
-		if absf(x) < 4.8 and z > 13.0: continue
-		if rng.randf() > .70: continue
-		_grow_rill(buf, w, h, rng, Vector2(x, z), 0, rng.randf_range(8.0, 15.0), rng.randf_range(.14, .34), rng.randf_range(.10, .16), 0)
-	# A line of footprints left in the wet mud beside the plank walk's landing:
-	# never evenly paced, never the same depth twice.
-	var way := Vector2(.52, -.85).normalized()
-	var side := Vector2(-way.y, way.x)
-	var at := Vector2(12.6, 9.6)
-	for k in 11:
-		if shore(at.x, at.y) < .9: break
-		var dir := (way + side * rng.randf_range(-.18, .18)).normalized()
-		_ripple_print(buf, w, h, at, dir, rng.randf_range(.15, .21), rng.randf_range(.075, .105), rng.randf_range(.025, .055), k)
-		at += way * rng.randf_range(.36, .86) + side * ((.085 if k % 2 == 0 else -.085) + rng.randf_range(-.04, .04))
+	for ci in chains.size():
+		var pts: Array = chains[ci][0]
+		var vals: Array = chains[ci][1]
+		var seed := float(ci) * 1.7 + 3.0
+		var wp := PackedVector2Array()
+		var ww := PackedFloat32Array()
+		var wd := PackedFloat32Array()
+		var wt := PackedFloat32Array()
+		var s := 0.0
+		for i in pts.size():
+			var q: Vector2 = pts[i]
+			var A: float = vals[i]
+			var aw := clampf(.085 * pow(A, .42), .07, .70)
+			var ad := clampf(.012 * pow(A, .40), .012, .105)
+			var t0 := _rill_thr(q.x, q.y)
+			ad *= smoothstep(t0, t0 * 1.9, A)
+			var along := s + float(i) * .01
+			aw *= .80 + .40 * n(along * .8 + seed, 7.1)
+			ad *= .80 + .40 * n(along * 1.1 + seed, 3.7)
+			var turn := 0.0
+			if i > 0 and i < pts.size() - 1:
+				var d0: Vector2 = (pts[i] as Vector2) - (pts[i - 1] as Vector2)
+				var d1: Vector2 = (pts[i + 1] as Vector2) - (pts[i] as Vector2)
+				if d0.length() > 1e-4 and d1.length() > 1e-4:
+					turn = clampf(d0.normalized().cross(d1.normalized()) * 2.4, -.45, .45)
+			wp.append(q); ww.append(maxf(aw, .07)); wd.append(maxf(ad, 0.0)); wt.append(turn)
+		for i in pts.size() - 1:
+			var a0: Vector2 = wp[i]
+			var b0: Vector2 = wp[i + 1]
+			if a0.distance_to(b0) < 1e-4: continue
+			var w0 := ww[i]; var w1 := ww[i + 1]
+			var d0v := wd[i]; var d1v := wd[i + 1]
+			if maxf(d0v, d1v) < .0015: continue
+			var mn := Vector2(minf(a0.x, b0.x), minf(a0.y, b0.y)) - Vector2(.48, .48)
+			var mx := Vector2(maxf(a0.x, b0.x), maxf(a0.y, b0.y)) + Vector2(.48, .48)
+			var i0 := maxi(int((mn.x - RILL_AT.x) / RILL_CELL), 0)
+			var i1 := mini(int((mx.x - RILL_AT.x) / RILL_CELL), w - 1)
+			var j0 := maxi(int((mn.y - RILL_AT.y) / RILL_CELL), 0)
+			var j1 := mini(int((mx.y - RILL_AT.y) / RILL_CELL), h - 1)
+			var seg := b0 - a0
+			var len2 := maxf(seg.length_squared(), 1e-9)
+			var turn := (wt[i] + wt[i + 1]) * .5
+			for j in range(j0, j1 + 1):
+				var pz := RILL_AT.y + (j + .5) * RILL_CELL
+				for ii in range(i0, i1 + 1):
+					var px := RILL_AT.x + (ii + .5) * RILL_CELL
+					var rel := Vector2(px, pz) - a0
+					var tt := clampf(rel.dot(seg) / len2, 0.0, 1.0)
+					var off := rel - seg * tt
+					var dist := off.length()
+					var half := lerpf(w0, w1, tt) * .5
+					var side := signf(seg.cross(off))
+					if side != 0.0: half *= 1.0 + turn * side
+					if dist >= half: continue
+					var prof := lerpf(d0v, d1v, tt) * (1.0 - (dist / half) * (dist / half))
+					var val := int(clampf(prof * 255.0 / .20, 0.0, 255.0))
+					var k := (j * w + ii) * 3
+					if val > buf[k]: buf[k] = val
+	# Pools: every filled hollow 1.5 cm or more deep, 0.15 to 6 m^2, one flat level.
+	var comp := PackedInt32Array(); comp.resize(N); comp.fill(-1)
+	var pool_area := 0.0
+	var pool_n := 0
+	var stack := PackedInt32Array(); stack.resize(N)
+	for idx in N:
+		if comp[idx] >= 0 or fill[idx] < .015: continue
+		var top := 0
+		stack[top] = idx; top += 1
+		comp[idx] = idx
+		var cells := []
+		while top > 0:
+			top -= 1
+			var c := stack[top]
+			cells.append(c)
+			var cx := c % FW
+			var cy := c / FW
+			var ddx := PackedInt32Array([1, -1, 0, 0])
+			var ddz := PackedInt32Array([0, 0, 1, -1])
+			for k in range(4):
+				var nx: int = cx + ddx[k]
+				var ny: int = cy + ddz[k]
+				if nx < 0 or ny < 0 or nx >= FW or ny >= FH: continue
+				var ni: int = ny * FW + nx
+				if comp[ni] >= 0 or fill[ni] < .015: continue
+				comp[ni] = idx
+				stack[top] = ni; top += 1
+		var area := cells.size() * FLOW_CELL * FLOW_CELL
+		if area < .15 or area > 6.0: continue
+		pool_area += area
+		pool_n += 1
+		var lv := 9999.0
+		for c in cells:
+			lv = minf(lv, lev[c])
+		var encg := int(clampf((lv + .12) / .60 * 255.0, 0.0, 255.0))
+		# Paint the pool through bilinear coverage of its cells, so its rim is a
+		# smooth water line that the high ground then clips, never a square block.
+		var x0 := 1e9
+		var x1 := -1e9
+		var z0 := 1e9
+		var z1 := -1e9
+		for c in cells:
+			var cx: int = int(c) % FW
+			var cy: int = int(c) / FW
+			x0 = minf(x0, RILL_AT.x + cx * FLOW_CELL)
+			x1 = maxf(x1, RILL_AT.x + (cx + 1) * FLOW_CELL)
+			z0 = minf(z0, RILL_AT.y + cy * FLOW_CELL)
+			z1 = maxf(z1, RILL_AT.y + (cy + 1) * FLOW_CELL)
+		for j in range(int((z0 - FLOW_CELL - RILL_AT.y) / RILL_CELL), int((z1 + FLOW_CELL - RILL_AT.y) / RILL_CELL) + 1):
+			if j < 0 or j >= h: continue
+			var pz := RILL_AT.y + (j + .5) * RILL_CELL
+			var fz := (pz - RILL_AT.y) / FLOW_CELL - .5
+			var jz := int(floorf(fz))
+			var uz := fz - jz
+			for ii in range(int((x0 - FLOW_CELL - RILL_AT.x) / RILL_CELL), int((x1 + FLOW_CELL - RILL_AT.x) / RILL_CELL) + 1):
+				if ii < 0 or ii >= w: continue
+				var px := RILL_AT.x + (ii + .5) * RILL_CELL
+				var fx := (px - RILL_AT.x) / FLOW_CELL - .5
+				var ix := int(floorf(fx))
+				var ux := fx - ix
+				var cov := 0.0
+				for dzy in range(2):
+					var by := jz + dzy
+					if by < 0 or by >= FH: continue
+					var wy := (uz if dzy == 1 else 1.0 - uz)
+					for dzx in range(2):
+						var bx := ix + dzx
+						if bx < 0 or bx >= FW: continue
+						if comp[by * FW + bx] == idx:
+							cov += wy * (ux if dzx == 1 else 1.0 - ux)
+				if cov <= .01: continue
+				var k := (j * w + ii) * 3
+				buf[k + 1] = encg
+				buf[k + 2] = int(clampf(cov * 255.0, 0.0, 255.0))
+	var rc := 0
+	for idx in N:
+		if rmask[idx] == 1: rc += 1
+	var ul := rc * FLOW_CELL * 1.12
+	rill_stats = {'chains': chains.size(), 'length': total_len, 'uniq': ul, 'dens': ul / (RILL_SPAN.x * RILL_SPAN.y), 'pools': pool_n, 'pool_area': pool_area}
 	return [buf, w, h]
-
-
-## The way water runs over this flat: into the creek from its banks and out to
-## sea down the tidal flat, never up hill.
-static func _flow(x: float, z: float) -> Vector2:
-	var near := smoothstep(-25.0, 8.0, z)
-	var across := (cx(z) - x)
-	# Rills run down toward the creek's bank in winding threads, bending with
-	# the ground so one flat is never combed with parallel straight grooves.
-	var bend := n(x * .33 + 7.0, z * .33 + 19.0) - .5
-	var v := Vector2(signf(across) * minf(absf(across), 6.0), 0.0) * lerpf(.55, 1.0, near) + Vector2(0.0, -1.0) * lerpf(.85, .35, near)
-	v += Vector2(bend * 1.3, (n(x * .47 + 3.0, z * .41 + 5.0) - .5) * .9)
-	return v.normalized()
-
-
-static func _grow_rill(buf: PackedByteArray, w: int, h: int, rng: RandomNumberGenerator, from: Vector2, order: int, length: float, half: float, deep: float, guard: int, bias: float = 0.0) -> void:
-	const STEP := .06
-	var p := from
-	# Wind either side of the way the water runs, bending gently back into it.
-	# The swing is slow (a couple of metres round) so no rill ever curls up.
-	var sway := rng.randf_range(.22, .55) * (1.0 if rng.randf() < .5 else -1.0)
-	var freq := rng.randf_range(.26, .60)
-	var odd := rng.randf() * TAU
-	var drift := bias + rng.randf_range(-.18, .18)
-	var heading := _flow(p.x, p.y).angle() + drift
-	var steps := int(length / STEP)
-	for k in steps:
-		var t := k / float(steps)
-		var ang := _flow(p.x, p.y).angle() + drift + sin(odd + k * STEP * freq) * sway * (.4 + .6 * t)
-		heading = lerp_angle(heading, ang, .16)
-		drift *= .996
-		p += Vector2(cos(heading), sin(heading)) * STEP
-		if p.x < RILL_AT.x + 1.0 or p.x > RILL_AT.x + RILL_SPAN.x - 1.0 or p.y < RILL_AT.y + 1.0 or p.y > 21.2: break
-		if shore(p.x, p.y) < .55 or (absf(p.x) < 4.8 and p.y > 13.0): break
-		if k >= maxi(guard, 4):
-			# Stop when a groove already lies just ahead, never on our own trail.
-			var q := p + Vector2(cos(heading), sin(heading)) * .45
-			var ci := int((q.x - RILL_AT.x) / RILL_CELL)
-			var cj := int((q.y - RILL_AT.y) / RILL_CELL)
-			if ci < 0 or cj < 0 or ci >= w or cj >= h: break
-			if buf[(cj * w + ci) * 3] > 35: break
-		var grow := smoothstep(0.0, .10, t) * (1.0 - .35 * t * t)
-		var wmod := .58 + .84 * n(p.x * .8 + 11.0, p.y * .8 + 7.0)
-		var dmod := .66 + .68 * n(p.x * 2.4 + 23.0, p.y * 2.4 + 5.0)
-		_stamp_rill(buf, w, h, p - Vector2(cos(heading), sin(heading)) * STEP, p, half * (.55 + .45 * t) * wmod, deep * grow * dmod)
-		if order < 2 and k > 10 and rng.randf() < .020 + .020 * t:
-			var hand := 1.0 if rng.randf() < .5 else -1.0
-			var bhalf: float = clampf(half * rng.randf_range(.34, .50), .055, .145)
-			var bdeep: float = clampf(deep * rng.randf_range(.45, .70), .06, .11)
-			_grow_rill(buf, w, h, rng, p, order + 1, length * (1.0 - t) * rng.randf_range(.42, .78) + 1.5, bhalf, bdeep, 9, hand * rng.randf_range(.28, .62))
-
-
-static func _stamp_rill(buf: PackedByteArray, w: int, h: int, p0: Vector2, p1: Vector2, half: float, deep: float) -> void:
-	# One capsule along the step, so a rill is one groove and never a row of dots.
-	var ax := (p0.x - RILL_AT.x) / RILL_CELL
-	var az := (p0.y - RILL_AT.y) / RILL_CELL
-	var bx := (p1.x - RILL_AT.x) / RILL_CELL
-	var bz := (p1.y - RILL_AT.y) / RILL_CELL
-	var dx0 := bx - ax
-	var dz0 := bz - az
-	var len2 := maxf(dx0 * dx0 + dz0 * dz0, 1e-6)
-	# Never narrower than the grid can hold, or a narrow rill breaks into beads.
-	var rad := maxf(half, .065)
-	var r := int(ceil(1.9 * rad / RILL_CELL)) + 1
-	for j in range(maxi(int(minf(az, bz)) - r, 0), mini(int(maxf(az, bz)) + r + 1, h)):
-		for i in range(maxi(int(minf(ax, bx)) - r, 0), mini(int(maxf(ax, bx)) + r + 1, w)):
-			var t := clampf(((i + .5 - ax) * dx0 + (j + .5 - az) * dz0) / len2, 0.0, 1.0)
-			var q := Vector2(i + .5 - ax - dx0 * t, j + .5 - az - dz0 * t).length() * RILL_CELL / rad
-			var k := (j * w + i) * 3
-			if q < 1.0:
-				var val := int(clampf(deep * (1.0 - q * q) * 255.0 / .20, 0.0, 255.0)) # R: metres / 0.20
-				if val > buf[k]: buf[k] = val
-			elif q < 1.85:
-				var rim := int(clampf(deep * .12 * (1.0 - absf(q - 1.4) / .45) * 255.0 / .04, 0.0, 255.0))
-				if rim > buf[k + 1]: buf[k + 1] = rim
-
-
-static func _ripple_print(buf: PackedByteArray, w: int, h: int, at: Vector2, way: Vector2, long_half: float, wide_half: float, deep: float, nth: int) -> void:
-	var side := Vector2(-way.y, way.x)
-	var r := int(ceil(long_half * 1.9 / RILL_CELL)) + 1
-	var ci := (at.x - RILL_AT.x) / RILL_CELL
-	var cj := (at.y - RILL_AT.y) / RILL_CELL
-	for j in range(maxi(int(cj) - r, 0), mini(int(cj) + r + 1, h)):
-		for i in range(maxi(int(ci) - r, 0), mini(int(ci) + r + 1, w)):
-			var dx := (i + .5 - ci) * RILL_CELL
-			var dz := (j + .5 - cj) * RILL_CELL
-			var u := (dx * way.x + dz * way.y) / long_half
-			var v := (dx * side.x + dz * side.y) / wide_half
-			# A foot is narrower at the heel (u < 0) than across the ball of it.
-			v /= lerpf(.72, 1.06, smoothstep(-.9, .5, u))
-			var q := sqrt(u * u + v * v)
-			var k := (j * w + i) * 3
-			if q < 1.0:
-				var val := int(clampf(deep * (1.0 - pow(q, 2.4)) * 255.0 / .20, 0.0, 255.0))
-				if val > buf[k]: buf[k] = val
-				if q < .70: buf[k + 2] = maxi(buf[k + 2], 235)
-			elif q < 1.75:
-				var rim := int(clampf(deep * .20 * (1.0 - absf(q - 1.35) / .40) * 255.0 / .04, 0.0, 255.0))
-				if rim > buf[k + 1]: buf[k + 1] = rim
 
 
 static func marsh(x: float, z: float) -> float:

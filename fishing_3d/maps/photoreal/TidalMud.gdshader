@@ -92,23 +92,29 @@ float lumps(vec2 p, float y) {
 	return r + (line > 0.0 ? line * ((n(p * 6.1 + n(p * 2.0) * 2.0) - 0.5) * 0.022 + (n(p * 14.0 + 3.0) - 0.5) * 0.010) : 0.0);
 }
 
-// Fine branching rills and footprints baked for the flats (x depth metres, y
-// raised rim metres, z wet film in a footprint).
+// Flow-made rills and pools baked for the flats (x rill depth / 0.20 m,
+// y pool level ((m + 0.12) / 0.60), z pool mask).
 const vec2 RILL_AT = vec2(-52.0, -46.0);
 const vec2 RILL_SPAN = vec2(104.0, 78.0);
-vec3 rill_at(vec2 p, float px) {
-	vec2 uv = (p - RILL_AT) / RILL_SPAN;
-	if (uv.x < 0.004 || uv.y < 0.004 || uv.x > 0.996 || uv.y > 0.996) return vec3(0.0);
-	vec3 t = texture(rills_map, uv, 0.5).rgb;
+vec2 rill_uv(vec2 p) {
+	return (p - RILL_AT) / RILL_SPAN;
+}
+float rill_at(vec2 p, float px) {
+	vec2 uv = rill_uv(p);
+	if (uv.x < 0.004 || uv.y < 0.004 || uv.x > 0.996 || uv.y > 0.996) return 0.0;
+	float r = texture(rills_map, uv, 0.5).r;
 	float edge = smoothstep(0.0, 0.05, min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)));
 	float fade = 1.0 - smoothstep(0.024, 0.065, px);
-	return vec3(t.r * 0.20, t.g * 0.04, t.b) * (edge * fade);
+	return r * 0.20 * edge * fade;
 }
 
-// The water's own level, read straight from the baked hollow (one flat height
-// per pool, never wandered per vertex) so its face holds one plane to the sky.
-float pool_at(vec2 p) {
-	return tidal_pool(p);
+// A pool from the same fill that shaped the gullies: one flat level per pool
+// (x metres) and its mask (y). Its face holds one plane to the sky.
+vec2 pool_at(vec2 p) {
+	vec2 uv = rill_uv(p);
+	if (uv.x < 0.002 || uv.y < 0.002 || uv.x > 0.998 || uv.y > 0.998) return vec2(-9.0, 0.0);
+	vec3 t = texture(rills_map, uv, 0.0).rgb;
+	return vec2(t.g * 0.60 - 0.12, t.b);
 }
 
 // Burrows 1 to 5 cm across, elliptical and ragged. Each stays well inside its
@@ -299,16 +305,16 @@ void fragment() {
 		small += n_wave - n_grain * 0.0012;
 	}
 	float hole = extra.x;
-	vec3 rill = rill_at(p, px);
-	// Thick gullies 0.2 to 1 m wide and 5 to 18 cm deep: a smooth slope read
+	float rill = rill_at(p, px);
+	// Flow gullies 7 to 70 cm wide and 1 to 10 cm deep: a smooth slope read
 	// over a hand's width of mud, so their walls catch the low sun without a
 	// texel ladder, and their beds stay dark and wet.
 	float re = clamp(px * 2.5, 0.04, 0.35);
-	float rgx = (rill_at(p + vec2(re, 0.0), px).x - rill.x) / re;
-	float rgz = (rill_at(p + vec2(0.0, re), px).x - rill.x) / re;
+	float rgx = (rill_at(p + vec2(re, 0.0), px) - rill) / re;
+	float rgz = (rill_at(p + vec2(0.0, re), px) - rill) / re;
 	vec2 rgrad = clamp(vec2(rgx, rgz), vec2(-.52), vec2(.52));
-	float rill_w = smoothstep(0.015, 0.085, rill.x);
-	m0 -= rill.x * 0.75;
+	float rill_w = smoothstep(0.004, 0.045, rill);
+	m0 -= rill * 0.75;
 	float mh = soft_h + small;
 	vec2 rise = vec2(dFdx(mh), dFdy(mh));
 	vec2 tilt = vec2(0.0);
@@ -335,27 +341,24 @@ void fragment() {
 	// in the flat's hollows: a tilt holds no sheet of water. The ground under
 	// the film is read from the broad surface, so one pool keeps one height.
 	float top = y0;
-	float deep = pool_at(p) - 0.012 - top;
-	float pool_flat = 1.0 - smoothstep(0.011, 0.036, 1.0 - macro.y);
+	vec2 pool = pool_at(p);
+	float deep = pool.x - 0.004 - top;
+	float pmask = smoothstep(0.06, 0.34, pool.y);
+	float pool_flat = 1.0 - smoothstep(0.04, 0.10, 1.0 - macro.y);
 	float aa = clamp(px * 0.45, 0.0010, 0.0045);
-	float film = smoothstep(-aa, aa, deep) * pool_flat * (1.0 - hole * step(deep, 0.0));
+	float film = smoothstep(-aa, aa, deep) * pmask * pool_flat * (1.0 - hole * step(deep, 0.0));
 	// Under the creek nothing shines: the water over it does that.
 	float drowned = 1.0 - smoothstep(-0.008, 0.004, wp.y);
 	film *= 1.0 - drowned;
-	// No ribbon of puddles painted along the tide line.
-	film *= smoothstep(0.10, 0.85, d);
-	// The mud round a pool stays dark a good way up from it, a wet margin on
-	// the low ground only.
-	float seep = exp(-max(-deep, 0.0) * 34.0) * step(-1.0, deep) * pool_flat;
-	float wet_pool = smoothstep(-0.14, -0.03, deep) * (1.0 - smoothstep(-0.002, 0.004, deep)) * pool_flat;
+	// The mud round a pool keeps only a hand's wet margin, 5 to 10 cm; no wide
+	// matte stain spreading out into the flat.
+	float seep = 0.0;
+	float wet_pool = smoothstep(-0.10, -0.045, deep) * (1.0 - smoothstep(-0.005, 0.002, deep)) * pmask * pool_flat;
 	// The film thins to nothing at its rim: bottom shows through there, and it
 	// takes the sky's colour more strongly at a grazing angle.
 	float film_alpha = film * mix(0.30, 1.0, smoothstep(0.004, 0.045, deep));
 	float fres_film = 0.02 + 0.98 * pow(1.0 - clamp(dot(v, vec3(0.0, 1.0, 0.0)), 0.0, 1.0), 5.0);
 	film = max(film, rain_wet * smoothstep(-0.004, 0.004, 0.002 - m0) * 0.8);
-	// Footprints keep a little water in the pressed hollow.
-	film = max(film, rill.z * 0.85 * (1.0 - drowned));
-	film_alpha = max(film_alpha, film * smoothstep(0.0, 0.5, rill.z) * 0.8);
 	// Gravel under the riprap, turf over the dike and the reclaimed land.
 	float land = smoothstep(22.2, 23.5, p.y + (n(p * 1.9) - 0.5) * 1.4);
 	// The last tide left a wet margin up the bank: dark at the water and drying
@@ -368,7 +371,7 @@ void fragment() {
 
 	float patchy = n(p * 0.31 + 4.0) * 0.65 + n(p * 1.23) * 0.35;
 	float dry_skin = smoothstep(0.42, 0.84, n(p * 0.42 + 91.0) * 0.65 + n(p * 1.7 + 17.0) * 0.35 + 2.2 * clamp(m0, -0.02, 0.02) + 0.08 * drained);
-	float damp = clamp(soaked + 0.26 * (patchy - 0.5) + 0.60 * seep + 0.40 * wet_pool + 0.40 * rill.z + 0.28 * smoothstep(0.0, 0.006, rill.x), 0.0, 1.0);
+	float damp = clamp(soaked + 0.26 * (patchy - 0.5) + 0.50 * wet_pool + 0.24 * smoothstep(0.0, 0.012, rill), 0.0, 1.0);
 	damp = max(damp, wet_base);
 	damp = mix(damp, damp * 0.52, dry_skin * (1.0 - rain_wet) * smoothstep(0.18, 0.65, wp.y));
 	vec3 mud = mix(dry_mud * 1.08, wet_mud * 0.96, clamp(0.05 + 0.95 * damp, 0.0, 1.0));
@@ -390,14 +393,11 @@ void fragment() {
 	mud = mix(mud, dry_mud * 0.80, 0.06 * n_grain * (1.0 - film) * (0.4 + 0.6 * (1.0 - damp)));
 	mud = mix(mud, dry_mud * (0.80 + 0.30 * n(p * 61.0)), 0.09 * extra.z * (1.0 - film));
 	mud = mix(mud, mud * 0.18, hole);
-	// Gully beds hold a ribbon of water over the middle half of their width;
-	// their edges are wet slumped mud.
-	float rill_water = smoothstep(0.075, 0.115, rill.x) * (1.0 - land);
-	float rill_crumb = smoothstep(0.0, .012, rill.x) * (1.0 - smoothstep(.015, .065, rill.x));
-	rill_crumb *= .5 + .5 * n(p * 21.0 + 3.0);
-	mud *= 1.0 - 0.42 * rill_w * (1.0 - film);
-	mud = mix(mud, wet_mud * 0.25, 0.72 * rill_w * (1.0 - film));
-	mud = mix(mud, dry_mud * 0.82, 0.30 * rill_crumb * (1.0 - film));
+	// Gullies deeper than 5 cm hold a thin ribbon of water over the middle
+	// half of their bed; their walls are wet slumped mud, no raised pale rim.
+	float rill_water = smoothstep(0.050, 0.064, rill) * (1.0 - land);
+	mud *= 1.0 - 0.26 * rill_w * (1.0 - film);
+	mud = mix(mud, wet_mud * 0.48, 0.52 * rill_w * (1.0 - film));
 	// Under and between the seepweed, and the whole patch from far away.
 	float red = marsh * mix(0.05, 0.80, smoothstep(30.0, 90.0, eye_distance));
 	mud = mix(mud, seepweed * (0.55 + 0.75 * patchy), red);
@@ -422,9 +422,9 @@ void fragment() {
 	float ws_r = mix(0.25, 0.14, n(p * 0.41 + 7.0));
 	rough = mix(rough, ws_r, wet_sheet * (1.0 - film) * 0.85);
 	shine = mix(shine, 0.30, wet_sheet * (1.0 - film) * 0.65);
-	rough = mix(rough, 0.34, rill_water * (1.0 - film));
-	shine = mix(shine, 0.18, rill_water * (1.0 - film) * 0.7);
-	mud = mix(mud, water_dark, rill_water * (1.0 - film) * 0.82);
+	rough = mix(rough, 0.38, rill_water * (1.0 - film));
+	shine = mix(shine, 0.16, rill_water * (1.0 - film) * 0.65);
+	mud = mix(mud, water_dark, rill_water * (1.0 - film) * 0.72);
 	vec3 water_sky = (sky_fill * 1.25 + sun_glint * 0.012) * vec3(0.55, 0.68, 0.90);
 
 	rough = mix(rough, 0.66, rill_w * (1.0 - film));
@@ -484,6 +484,6 @@ void fragment() {
 	EMISSION = mud * sky_fill * (0.35 + 0.65 * steep) * (1.0 - 0.8 * hole) * (1.0 - 0.9 * film_alpha) * (1.0 - land);
 	EMISSION += water_sky * fres_film * film_alpha * 0.60 * (1.0 - land) * (1.0 - drowned);
 	EMISSION += water_sky * (0.035 + 0.09 * fres_film) * wet_sheet * 0.45 * (1.0 - film_alpha) * (1.0 - land) * (1.0 - drowned);
-	EMISSION += water_sky * fres_film * rill_water * 0.15 * (1.0 - film_alpha) * (1.0 - land) * (1.0 - drowned);
+	EMISSION += water_sky * fres_film * rill_water * 0.11 * (1.0 - film_alpha) * (1.0 - land) * (1.0 - drowned);
 	EMISSION += sun_glint * min(lobe * fresnel * seen, 14.0) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under);
 }

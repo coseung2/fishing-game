@@ -97,7 +97,13 @@ float tidal_height(vec2 p, float soft) {
 	float lift = mix(0.045, 0.085, n(p * 0.17 + vec2(5.0, 71.0)));
 	// Nothing outside a cut runnel lies below the tide: the flat's lowest mud
 	// stays a hand above the water, so no chain of shallows beads along a contour.
-	y = max(mix(-0.112, max(y + lift, 0.085), smoothstep(0.0, sw, dj)) - tidal_cut(p, soft), mix(-0.112, 0.092, smoothstep(0.35, 0.9, d)));
+	float base = mix(-0.112, max(y + lift, 0.085), smoothstep(0.0, sw, dj));
+	float c = tidal_cut(p, soft);
+	float fl = mix(-0.112, 0.092, smoothstep(0.35, 0.9, d));
+	float rem = base - fl;
+	y = base - c;
+	if (rem > 0.0001 && c > rem) y = fl + rem * rem / c;
+	else if (rem <= 0.0001) y = max(y, fl);
 	if (p.y > 22.0) y = max(y, smoothstep(22.0, 30.0, p.y) * DIKE_TOP - smoothstep(38.0, 44.0, p.y) * (DIKE_TOP - 1.0));
 	return y;
 }
