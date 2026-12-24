@@ -5,7 +5,23 @@ const N:=24
 # colliders, terrain feet and LODs; no other map uses this subclass.
 class Dress extends "res://maps/photoreal/ScanDress.gd":
 	var plate_sources:Dictionary={}
+	const MistCoverBudget=preload("res://maps/photoreal/mist/MistCoverBudget.gd")
+	const MistStoneBudget=preload("res://maps/photoreal/mist/MistStoneBudget.gd")
+	const MistTreeBudget=preload("res://maps/photoreal/MistTreeBudget.gd")
+	func wood(groups:Array)->void:
+		super.wood(groups)
+		MistTreeBudget.install(place)
+	func _scatter_stones(stand:FastNoiseLite)->void:
+		# Exact original cache contract and RNG state. Only renderer batching differs.
+		var laid:Dictionary=place.keep('stones',func()->Dictionary:
+			var spots:Array=soil.bed_stones(_stone_spots(stand),_rng)
+			return {'rows':spots,'rng':_rng.state})
+		_rng.state=laid.rng
+		MistStoneBudget.stones(place,soil,laid.rows)
 	func _spread(id:String,poses:Array,near:float,far:float,shade:=false,hard:=0.0)->void:
+		if MistCoverBudget.handles(id,hard):
+			MistCoverBudget.spread(place,id,poses,near,far,shade)
+			return
 		if hard==.45 and id in ["moss_a","moss_b","grey_a","grey_b"]:
 			var kinds:=Cover.forms(place,id)
 			if not kinds.is_empty():

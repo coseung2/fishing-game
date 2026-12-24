@@ -32,7 +32,8 @@ float froth(vec2 p, float t) {
 		float big = n(q * vec2(1.3, 0.55)) * 0.62 + n(q * vec2(3.1, 1.4) + 4.0) * 0.38;
 		float net = lace(q * vec2(5.5, 3.4)) * 0.55 + lace(q * vec2(12.0, 8.0) + 3.0) * 0.45;
 		float w = smoothstep(1.0 - cover, 1.28 - cover * 0.7, big + (net - 0.5) * 0.55);
-		w *= mix(0.55, 1.0, n(q * 34.0));
+		// Lace: holes in it everywhere but where it is thickest.
+		w *= smoothstep(mix(0.62, 0.15, w), mix(0.86, 0.45, w), net) * mix(0.45, 1.0, n(q * 34.0));
 		sum += w * (1.0 - abs(life * 2.0 - 1.0));
 	}
 	return sum;
