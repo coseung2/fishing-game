@@ -18,11 +18,13 @@ var real_size=.5
 var _tug_surface:TugSurfaceCue
 ## The others that came up on the same line (Angling.strung), above it.
 var more: Array[Node3D]=[]
-## The room between two hooks of the branched rig (m), and how large each fish
-## is shown when there are one, two or three of them to look at.
+## The room between two hooks of the branched rig (m), how large each fish
+## is shown when there are one, two or three of them to look at, and how far
+## the string is raised above the grade tiles.
 const APART:=.15
 const SHOWN:=[1.0,.80,.66]
-const STACK:=.34
+const STACK:=.30
+const LIFT:=.05
 func setup(lake):
 	game=lake
 	net=Net.build()
@@ -313,7 +315,8 @@ func lift():
 		one.set_meta('from',one.transform)
 ## Where the k-th fish of the string is looked at, the longest at the bottom.
 func _place_of(k:int)->Vector3:
-	return Vector3(0,.04+STACK*SHOWN[more.size()]*(k-more.size()*.5),-.95)
+	var lift:=LIFT if not more.is_empty() else 0.0
+	return Vector3(0,.04+lift+STACK*SHOWN[more.size()]*(k-more.size()*.5),-.95)
 func settle():
 	_stand_out(true)
 	game.present()

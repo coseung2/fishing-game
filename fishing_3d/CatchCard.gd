@@ -101,7 +101,7 @@ func _draw():
 		option(confirmation_rect(1),'기록 없이 방생','Y',hover==1)
 		return
 	if note!='': label_at(x,size.y-114,note,16,Kit.INK_WARM)
-	elif _must_go(): label_at(x,size.y-114,Protected.why(fish,r.cm),16,Kit.CREAM)
+	elif _must_go(): label_at(x,size.y-114,_why_to_go(),16,Kit.CREAM)
 	var gains:=[_shop_rewards.x,0,_shop_rewards.y,0]
 	for i in 4:
 		if not offers(i): continue
@@ -168,9 +168,12 @@ func handle(e):
 			game.landing.zoom=clampf(game.landing.zoom*(1.11 if e.button_index==4 else .9),.55,1.85)
 	if choice==3: photo()
 	elif offers(choice): game.decide(['bag','release','tank'][choice])
-## Some fish go back, whatever the angler would like.
+## Some fish go back, whatever the angler would like: one protected or too
+## small fish sends the whole string back, since one choice is made for it.
 func _must_go() -> bool:
-	return Protected.why(game.f.catalog[int(game.pending.id)],game.pending.cm)!=''
+	return _why_to_go()!=''
+func _why_to_go() -> String:
+	return Protected.why_any(game.f.catalog[int(game.pending.id)],[game.pending.cm]+game.strung.map(func(one): return one.cm))
 func offers(i: int) -> bool:
 	return i>=0 and (i in [1,3] or not _must_go())
 func photo():

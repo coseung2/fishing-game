@@ -118,12 +118,21 @@ func _run() -> void:
 			actor.spot_conditions = {"spot": rule.spots[0]}
 			if rule.has("tides"): actor.bite_conditions["tide"] = rule.tides[0]
 			var plain: Array = _plain(actor, place)
+			var plain_odds: Array = _plain_odds(actor, place)
 			actor._spot_place = place
 			var styled: Array = actor._species_pool("worm")
+			var styled_odds: Array = actor._species_odds("worm", actor.rig, true)
+			var top := 0.0
+			for species_id in rule.species: top = maxf(top, float(rule.species[species_id]))
 			for species_id in rule.species:
 				var row := _row_of(catalog, species_id)
+				var factor := float(rule.species[species_id])
 				if listed > 1:
-					_check(_share(styled, row) > _share(plain, row), "%s: %s bites more readily on %s in %s at %s" % [place, species_id, rig, rule.spots[0], when])
+					_check(is_equal_approx(styled_odds[row], plain_odds[row] * factor), "%s: %s takes the rule's x%.1f on %s in %s at %s" % [place, species_id, factor, rig, rule.spots[0], when])
+					# A rule that puts one fish first raises the rest in its odds
+					# too, though the first may take the larger share of the draw.
+					if is_equal_approx(factor, top):
+						_check(_share(styled, row) > _share(plain, row), "%s: %s bites more readily on %s in %s at %s" % [place, species_id, rig, rule.spots[0], when])
 				else:
 					_check(styled.has(row) and _share(styled, row) == 1.0, "%s: its one fish still bites" % place)
 			actor.spot_conditions = {}
@@ -191,9 +200,14 @@ func _run() -> void:
 ## The draw here without the place's way: rig, spot, hour and, where bait is
 ## told apart, taste.
 func _plain(actor: Node, place: String) -> Array:
+	return BiteModel.pool(_plain_odds(actor, place))
+
+
+## The weights of the plain draw, before they are pooled into choices.
+func _plain_odds(actor: Node, place: String) -> Array:
 	var conditions: Dictionary = actor.bite_conditions.duplicate()
 	conditions.merge(actor.spot_conditions, true)
 	conditions.merge(Rigs.conditions(actor.rig), true)
 	if conditions.get("spot", "") == "shallows": conditions.erase("column")
 	if place in Baits.TOLD_AT and actor.rig != "lure": conditions.merge(actor._taste_condition("worm", true))
-	return BiteModel.pool(BiteModel.odds(actor.catalog, actor.species_weights, "worm", conditions, actor._bite_traits))
+	return BiteModel.odds(actor.catalog, actor.species_weights, "worm", conditions, actor._bite_traits)

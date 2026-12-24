@@ -93,8 +93,8 @@ const STYLES := {
 		"tip": "깊은 물에 빙어 떼가 돌아다녀요. 잔교와 산책로를 걸어 잔물결이 이는 떼를 찾고, 그 위에 빙어 채비를 내리면 한 번에 세 마리까지 올라와요. 떼가 떠나면 따라가요",
 		"rules": [
 			{"columns": ["mid"], "spots": ["deep"],
-				"species": {"bingeo": 2.4},
-				"hint": "빙어 떼가 돌아다녀요"},
+				"species": {"bingeo": 2.4, "mid_latitude_trout_or_salmon": 1.4},
+				"hint": "깊은 곳 중층에 빙어 떼가 있어요"},
 		],
 	},
 	"amazon_blackwater": {

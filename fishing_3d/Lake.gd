@@ -502,7 +502,7 @@ func _ring_catch_news(kind: StringName) -> void:
 	if audible and chime.stream!=null: chime.play()
 func decide(place):
 	if screen!='result' or pending.is_empty() or card.confirming_unrecorded or place not in ['bag','tank','release']: return
-	if place!='release' and Protected.why(f.catalog[int(pending.id)],pending.cm)!='': return
+	if place!='release' and Protected.why_any(f.catalog[int(pending.id)],[pending.cm]+strung.map(func(one): return one.cm))!='': return
 	if ExtendedCollectionStore.is_extended(int(pending.id)):
 		_decide_extended(place)
 		return

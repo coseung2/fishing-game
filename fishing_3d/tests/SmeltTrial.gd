@@ -302,6 +302,12 @@ func water() -> void:
 			for id in ["mid_latitude_carp", "mid_latitude_trout_or_salmon", "crucian_carp", "bluegill"]: check(float(odds[row_of(id)]) > 0.0, "%s still bites" % id)
 	print("SMELT share of the bites: branched rig and maggots %.0f%% over a shoal, %.0f%% away; plain float and worm %.0f%%, %.0f%%" % [share[[true, Rigs.STRING.rig]] * 100.0, share[[false, Rigs.STRING.rig]] * 100.0, share[[true, "float"]] * 100.0, share[[false, "float"]] * 100.0])
 	check(share[[true, Rigs.STRING.rig]] > .9 and share[[true, "float"]] > .8 and share[[false, "float"]] < .1, "a shoal is what bites where it is, and hardly anywhere else")
+	# Bait tastes are told here too: maggots above worms, among the lake's baits.
+	f.spot_conditions = {"spot": "deep"}
+	check(f._tells_baits() and f.bait_count() == f.baits.size(), "baits are told apart at Fuji: %d" % f.bait_count())
+	var with_maggot: Array = f._species_odds("maggot", "float_deep", true)
+	var with_worm: Array = f._species_odds("worm", "float_deep", true)
+	check(with_maggot[bingeo] > with_worm[bingeo] * 2.0, "and maggots are for smelt: %.2f to %.2f" % [with_maggot[bingeo], with_worm[bingeo]])
 	f.spot_conditions = {}
 	await process_frame
 

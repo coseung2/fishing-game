@@ -115,6 +115,13 @@ func run() -> void:
 	await process_frame
 	check(g.travel(PLACE), "to the cypress lake")
 	var world = g.w
+	# The bayou's own shares: its catfish raised, the sunfish kept for the day.
+	var shares_table := {"channel_catfish": 4, "blue_catfish": 2, "flathead_catfish": 2, "bluegill": 4, "redear_sunfish": 4,
+		"largemouth_bass": 3, "black_crappie": 3, "white_crappie": 3, "warmouth": 3, "mid_latitude_carp": 2,
+		"alligator_gar": 1, "bowfin": 2, "chain_pickerel": 2, "freshwater_drum": 2, "spotted_gar": 2}
+	var wrong_shares: Array = shares_table.keys().filter(func(id: String) -> bool: return int(g.f.species_weights[row_of(id)]) != int(shares_table[id]))
+	check(wrong_shares.is_empty() and g.f.species_weights.filter(func(w): return int(w) > 0).size() == shares_table.size(),
+		"the bayou weights match the table: %s" % str(wrong_shares))
 
 	# The water by its trees.
 	var around := {"sunken": 0, "other": 0}
