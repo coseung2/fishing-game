@@ -5,6 +5,7 @@ extends SceneTree
 ## (Baits, Angling._taste_condition). Elsewhere worm, shrimp and live fish stay.
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/BaitsTrial.gd
 const Baits := preload("res://scripts/fishing/Baits.gd")
+const MapCatalog := preload("res://maps/MapCatalog.gd")
 const PERIODS := ["dawn", "day", "dusk", "night"]
 const CELL_BAIT := 6
 var checks := 0
@@ -78,8 +79,11 @@ func run() -> void:
 	var here := []
 	for i in f.catalog.size():
 		if i < f.species_weights.size() and f.species_weights[i] > 0: here.append(f.catalog[i].species_id)
-	check(here.size() == Baits.TASTE.size() and here.all(func(id): return Baits.TASTE.has(id)), "every kind of the reservoir has its taste")
-	check(Baits.TASTE.values().all(func(row): return row.size() == Baits.ORDER.size() + 1 and row.any(func(v): return v >= 1)), "and a bait it likes best")
+	check(here.all(func(id): return Baits.TASTE.has(id)), "every kind of the reservoir has its taste")
+	var creek: Array = f.catalog.filter(func(row): return f.catalog.find(row) < MapCatalog.find("tidal_flat").species.size() and MapCatalog.find("tidal_flat").species[f.catalog.find(row)] > 0).map(func(row): return row.species_id)
+	check(Baits.TASTE.keys().all(func(id): return id in here or id in creek), "and no kind is told apart that no such water holds")
+	check(creek.all(func(id): return Baits.TASTE.has(id)), "every kind of the creek has its taste: %s" % str(creek.filter(func(id): return not Baits.TASTE.has(id))))
+	check(Baits.TASTE.values().all(func(row): return row.size() == Baits.ORDER.size() + 1) and here.all(func(id): return Baits.TASTE[id].any(func(v): return v >= 1)), "and a bait it likes best")
 	for word in [Baits.WORDS, Baits.HINTS, Baits.TOLD]:
 		check((Baits.ORDER + [Baits.LIVE]).all(func(id): return word.has(id)), "every bait is spoken of")
 

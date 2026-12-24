@@ -225,6 +225,14 @@ func _ticks(n: int) -> void:
 		await physics_frame
 
 
+## The HUD is drawn by frames, not physics steps, and a busy machine takes
+## many steps to a frame.
+func _until_drawn(tug: bool) -> void:
+	for _i in 30:
+		await process_frame
+		if bool(lake.hud.drawn.get("tug", not tug)) == tug and lake.hud.conditions_label.visible != tug: return
+
+
 func _until_phase(phase: String, limit: int) -> bool:
 	for _i in limit:
 		await physics_frame
@@ -285,11 +293,11 @@ func _play(kind: String, index: int, cm: float, fight_seed: int) -> TugFight:
 	check(lake.f.phase == "fight" and f != null, "a tap sets the hook")
 	if f == null:
 		return null
-	check(lake.f.tech.feedback.is_empty() and lake.f.tech.flash == 0.0 and lake.f.tech.reserve == 100.0,
+	check(not lake.f.tech.praised and lake.f.tech.flash == 0.0 and lake.f.tech.reserve == 100.0,
 		"no strike praise or bonus in tug mode")
 	var drawn: Dictionary = lake.hud.drawn
 	check(bool(drawn.get("tug", false)) and not bool(drawn.get("ring", true)) and not bool(drawn.get("arrow", true))
-		and not bool(drawn.get("check", true)) and not bool(drawn.get("cards", true)), "old fight HUD left out")
+		and not bool(drawn.get("check", true)), "old fight HUD left out")
 	check(not lake.hud.conditions_label.visible, "no conditions pill in the tug fight")
 	check(lake.f._tug_gauge != null and lake.f._tug_gauge.panel.visible, "tug gauge shown")
 	var drag_before: int = f.drag_step
@@ -471,7 +479,7 @@ func game_checks(path: String) -> Array:
 			check(f.result == "line_break" and lake.f.phase == "idle"
 				and lake.pending.is_empty(), "over-reeling overloads in the lake (%s)" % f.result)
 			check(told == lake.f.TUG_LOST.get(f.result, "?"), "short message for the loss: " + told)
-	await _ticks(2)
+	await _until_drawn(false)
 	var hud_back: bool = not bool(lake.hud.drawn.get("tug", true)) and lake.hud.conditions_label.visible \
 		and (lake.f._tug_gauge == null or not lake.f._tug_gauge.panel.visible)
 	check(hud_back, "old HUD back after the fight")

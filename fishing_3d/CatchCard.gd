@@ -3,6 +3,7 @@ const Kit=preload('res://ui/Kit.gd')
 const SizeClass=preload('res://scripts/data/SizeClass.gd')
 const FONT=preload('res://Gowun.ttf')
 const BOLD=preload('res://ui/BoldFont.tres')
+const HomeWater=preload('res://scripts/records/HomeWater.gd')
 var game
 var dragging=false
 var hover=-1
@@ -13,6 +14,8 @@ var confirming_unrecorded=false
 var active_record=false
 ## True when no catch of this species was seen before this one.
 var first_species=false
+## One of the reservoir's household met again (HomeWater.meets), or {}.
+var again:={}
 var snap_name=''
 var previous_save_uncertain := false
 var _shop_rewards := Vector2i.ZERO
@@ -20,9 +23,10 @@ func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_IGNORE
 	hide()
-func open(best,first:=false):
+func open(best,first:=false,known:={}):
 	active_record=best
 	first_species=first
+	again=known
 	dragging=false
 	note=''
 	_shop_rewards=Vector2i.ZERO
@@ -75,6 +79,12 @@ func _draw():
 	label_at(x,82,fish.name,44,Color.WHITE,BOLD)
 	var weight='%.2f kg'%(r.grams/1000.) if r.grams>=1000 else '%d g'%r.grams
 	label_at(x,120,'%s  /  %.1f cm'%[weight,r.cm],22,Kit.CREAM)
+	if not again.is_empty():
+		var told:=HomeWater.story(again)
+		var wide:=FONT.get_string_size(told,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+44
+		draw_style_box(Kit.skin('tin'),Rect2(x-wide*.5,136,wide,60))
+		label_at(x,159,'다시 만난 물고기',17,Kit.GOLD,BOLD)
+		label_at(x,184,told,17,Kit.CREAM)
 	var news:=headline()
 	var figures:=[[SizeClass.NAMES[grade],'크기',grade==SizeClass.TROPHY],[rarity,'희귀도',fish.rarity=='rare']]
 	if news!='': figures.append([news,'새 기록',true])
@@ -159,7 +169,7 @@ func photo():
 	var image=get_viewport().get_texture().get_image()
 	snap_name='Sanbit-%d-%d.png'%[int(game.pending.id),Time.get_ticks_msec()]
 	var path=OS.get_system_dir(OS.SYSTEM_DIR_PICTURES).path_join(snap_name)
-	note='사진 폴더에 저장했습니다' if image.save_png(path)==OK else '사진 저장 실패'
+	note='사진 폴더에 저장했어요' if image.save_png(path)==OK else '사진을 저장하지 못했어요'
 	busy=false
 	show()
 	queue_redraw()

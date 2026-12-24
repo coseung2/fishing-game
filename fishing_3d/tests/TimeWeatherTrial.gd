@@ -4,11 +4,11 @@ extends SceneTree
 ## feeding tables (Feeding) shape bites without changing the start of an
 ## outing: at the default hour in clear weather every pool is the old one.
 ## The lake runs both only on the play screen, hands them to the rod only at
-## rest, and says when the part of the day or the weather changes. Every save
+## rest, and shows a new hour or weather in the corner line without a notice.
+## Every save
 ## lives in a fresh user:// folder that the test removes.
 
 const LAKE := preload("res://Lake.tscn")
-const LAKE_SCRIPT := preload("res://Lake.gd")
 const GameClock := preload("res://scripts/fishing/GameClock.gd")
 const Weathers := preload("res://scripts/fishing/Weathers.gd")
 const Feeding := preload("res://scripts/fishing/Feeding.gd")
@@ -209,6 +209,9 @@ func lake_checks(folder: String) -> void:
 	lake.aquarium_save_path = folder.path_join("decor.json")
 	lake._shop_profile_dir = folder
 	root.add_child(lake)
+	# A new angler sets out at dawn (FirstOutingTrial); this one at nine.
+	lake.clock.start_outing("day")
+	lake._sync_bite_conditions()
 	lake.set_process(false)
 	lake.set_physics_process(false)
 	lake.landing.set_process(false)
@@ -226,7 +229,7 @@ func lake_checks(folder: String) -> void:
 	lake._later_notices.clear()
 	lake._tick_conditions(10.0)
 	check(f.bite_conditions.time == "dusk" and lake.conditions_text().begins_with("오후 5:31  저녁"), "evening reaches the rod: %s" % lake.conditions_text())
-	check(lake._later_notices.has(LAKE_SCRIPT.PERIOD_NEWS[GameClock.DUSK]), "the evening is announced")
+	check(lake._later_notices.is_empty(), "no notice of the evening: %s" % str(lake._later_notices))
 
 	lake.clock.set_minute(1169.0)
 	f.phase = "wait"
@@ -247,7 +250,7 @@ func lake_checks(folder: String) -> void:
 		if lake.weather.current != before:
 			turned = true
 			break
-	check(turned and lake._later_notices.has("날씨가 바뀌었어요: %s" % Weathers.word(lake.weather.current)), "a change of weather is announced: %s" % str(lake._later_notices))
+	check(turned and lake._later_notices.is_empty() and lake.conditions_text().ends_with(Weathers.word(lake.weather.current)), "a change of weather shows in the corner line only: %s %s" % [lake.conditions_text(), lake._later_notices])
 	check(f.bite_conditions.weather == lake.weather.current, "the rod takes the new weather")
 
 	lake.weather.current = Weathers.FOG
@@ -267,11 +270,10 @@ func lake_checks(folder: String) -> void:
 	lake.clock.start_outing(GameClock.DAY)
 	lake._sync_bite_conditions()
 	lake._later_notices.clear()
-	lake._later_notices.append(LAKE_SCRIPT.PERIOD_NEWS[GameClock.DUSK])
 	lake._later_notices.append("다른 소식")
 	check(lake.choose_outing(1), "a step at rest is taken")
 	check(lake.clock.period() == "dusk" and lake.clock.text() == "오후 5:50" and f.bite_conditions.time == "dusk", "a step later starts the outing in the evening: %s" % lake.conditions_text())
-	check(lake._later_notices.size() == 1 and lake._later_notices[0] == "다른 소식", "a step drops the news of a period: %s" % str(lake._later_notices))
+	check(lake._later_notices.size() == 1 and lake._later_notices[0] == "다른 소식", "a step keeps other news waiting and adds none: %s" % str(lake._later_notices))
 	var hour_text: String = lake.picker.hour.text
 	check(hour_text.begins_with("시간대 저녁") and hour_text.contains(lake.clock.text()) and hour_text.contains("[ ↑ ↓ ]") and not lake.picker.earlier.disabled, "the picker shows the period and hour now: %s" % lake.picker.hour.text)
 	check(lake.picker.earlier.custom_minimum_size.x >= 44.0 and lake.picker.earlier.custom_minimum_size.y >= 44.0, "the hour arrows are big enough to tap")

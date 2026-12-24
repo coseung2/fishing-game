@@ -75,6 +75,9 @@ func lake_checks(folder: String) -> void:
 	lake.aquarium_save_path = folder.path_join("decor.json")
 	lake._shop_profile_dir = folder
 	root.add_child(lake)
+	# A new angler sets out at dawn (FirstOutingTrial); this one at nine.
+	lake.clock.start_outing("day")
+	lake._sync_bite_conditions()
 	lake.set_process(false)
 	lake.set_physics_process(false)
 	lake.landing.set_process(false)
