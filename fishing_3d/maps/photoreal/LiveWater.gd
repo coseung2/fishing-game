@@ -170,9 +170,19 @@ func strike(at: Vector3, force: float) -> void:
 	if not ready_to_run or force <= 0.0: return
 	_look_at(Vector2(at.x, at.z), force)
 	var f := clampf(force, .01, 1.6)
-	_strikes.append([Vector2(at.x, at.z), .050 + .085 * sqrt(f), .0034 * pow(f, .50), 0.0, .21 + .13 * sqrt(f)])
+	var k := _wider(at)
+	_strikes.append([Vector2(at.x, at.z), (.050 + .085 * sqrt(f)) * k, .0034 * pow(f, .50) * k, 0.0, (.21 + .13 * sqrt(f)) * k])
 	if _strikes.size() > PUSHES / 2: _strikes.pop_front()
 	_rest = QUIET
+
+
+## Far off, a hand's length of ripple lies under one row of the screen and is
+## gone, though an eye on the bank still sees the rings go out. So the farther a
+## strike is from the eye the broader its rings, up to two and a half times.
+func _wider(at: Vector3) -> float:
+	var eye := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if eye == null: return 1.0
+	return clampf(eye.global_position.distance_to(at) / 5.0, 1.0, 2.6)
 
 
 ## Something was drawn through the surface from one place to another: water piles
