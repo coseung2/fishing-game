@@ -112,7 +112,13 @@ void fragment() {
 	// scan variation and the original normal/ARM and wet-film response.
 	float granite_luma=max(dot(albedo,vec3(.2126,.7152,.0722)),.006);
 	float granite_dry=clamp(.25*pow(granite_luma/.051,.70),.055,.63);
-	albedo=mix((albedo/granite_luma)*granite_dry,vec3(granite_dry)*vec3(1.035,.985,.99),.55);
+	// Weathered: about half as bright as a fresh face, greyer with lichen in
+	// broad drifts, darker down the joints and where rain runs off the slope.
+	float aged = fbm(wp * vec3(0.38, 0.9, 0.38) + vec3(17.0));
+	float runs = fbm(vec3(wp.x * 1.7, wp.y * 0.22, wp.z * 1.7) + vec3(5.0));
+	granite_dry *= mix(0.36, 0.72, smoothstep(0.30, 0.68, aged)) * mix(0.62, 1.0, smoothstep(0.32, 0.55, runs));
+	albedo = mix((albedo / granite_luma) * granite_dry, vec3(granite_dry) * vec3(1.05, 0.985, 0.95), 0.40);
+	albedo = mix(albedo, albedo * vec3(0.80, 0.88, 0.66), 0.7 * smoothstep(0.50, 0.70, fbm(wp * 1.6 + vec3(41.0))));
 	vec3 arm = tri(arm_scan, p, w);
 	if (canopy > 0.0) {
 		// Old river rock: paler where it dries in the sun, stained in drifts, and
