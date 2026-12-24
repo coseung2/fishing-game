@@ -21,8 +21,11 @@ const Rigs := preload("res://scripts/fishing/Rigs.gd")
 const Spots := preload("res://scripts/fishing/Spots.gd")
 const Feeding := preload("res://scripts/fishing/Feeding.gd")
 const GameClock := preload("res://scripts/fishing/GameClock.gd")
+const Smelt := preload("res://scripts/fishing/Smelt.gd")
 
-const PLACES := ["sanbit_reservoir"]
+## At the lake under Fuji the smelt keep no station: they go about in shoals of
+## their own (Smelt). So few kinds live there that all are about every day.
+const PLACES := ["sanbit_reservoir", Smelt.PLACE]
 ## Metres between stations, the shallowest water that holds one, and how far
 ## the next stations still lend a fish.
 const APART := 8.0
@@ -48,6 +51,11 @@ const LARGE_CM := 30.0
 const LARGE_DEPTH := 1.0
 
 var day := 0
+## The outing's clock, which the smelt go by (Lake keeps it).
+var minute := 0.0
+## The lake's shoals of smelt, or null where there are none.
+var smelt: Smelt = null
+var _smelt_row := -1
 ## [Vector2 at, kind of water, depth]
 var stations: Array = []
 var _rows: Array = []
@@ -62,34 +70,52 @@ static func enabled(place: String) -> bool:
 	return place in PLACES
 
 
+## Whether a place keeps station schools (Sanbit). Fuji has only the shoals of
+## smelt (Smelt), so the station rules stay off there everywhere.
+static func stations_at(place: String) -> bool:
+	return place in PLACES and place != Smelt.PLACE
+
+
 ## Leaves a place: no stations, and nothing of them among the bite tables.
 func forget(traits: Dictionary) -> void:
+	smelt = null
 	stations.clear()
 	_rows.clear()
 	_kept.clear()
 	_about.clear()
-	for id: String in traits: (traits[id] as Dictionary).erase("school")
+	for id: String in traits:
+		(traits[id] as Dictionary).erase("school")
+		(traits[id] as Dictionary).erase("smelt")
 
 
 ## Lays out the stations of a place. `weights` names the rows that live there.
+## The lake under Fuji keeps no stations: only its shoals of smelt are settled.
 func settle(world: Object, catalog: Array, weights: Array, on_day: int, half := 44.0) -> void:
 	stations.clear()
 	_rows.clear()
 	_catalog = catalog
+	smelt = Smelt.new(world, on_day) if str(world.get("place_id")) == Smelt.PLACE else null
+	_smelt_row = -1
 	for i in catalog.size():
-		if i < weights.size() and float(weights[i]) > 0.0: _rows.append(i)
-	var across := int(ceil(half / APART))
-	for ix in range(-across, across + 1):
-		for iz in range(-across, across + 1):
-			# Every other row stands between the last one's.
-			var at := Vector2(ix * APART + (APART * .5 if posmod(iz, 2) == 1 else 0.0), iz * APART * .87)
-			var depth := -float(world.call("height", at.x, at.y))
-			if depth < SHALLOWEST: continue
-			stations.append([at, Spots.classify(world, Vector3(at.x, 0, at.y)), depth])
+		if i >= weights.size() or float(weights[i]) <= 0.0: continue
+		if smelt != null:
+			if str(_of(i, "species_id", "")) == Smelt.KIND: _smelt_row = i
+			continue
+		_rows.append(i)
+	if smelt == null:
+		var across := int(ceil(half / APART))
+		for ix in range(-across, across + 1):
+			for iz in range(-across, across + 1):
+				# Every other row stands between the last one's.
+				var at := Vector2(ix * APART + (APART * .5 if posmod(iz, 2) == 1 else 0.0), iz * APART * .87)
+				var depth := -float(world.call("height", at.x, at.y))
+				if depth < SHALLOWEST: continue
+				stations.append([at, Spots.classify(world, Vector3(at.x, 0, at.y)), depth])
 	turn(on_day)
 	# All of the day now, while the place is being made ready: worked out at the
 	# first cast it would be felt as a hitch.
-	for period: String in GameClock.PERIODS: kept(period)
+	if not stations.is_empty():
+		for period: String in GameClock.PERIODS: kept(period)
 
 
 ## Another day over the same water. Each part of it is laid out when it is
@@ -98,6 +124,7 @@ func turn(on_day: int) -> void:
 	day = on_day
 	_kept.clear()
 	_about.clear()
+	if smelt != null: smelt.turn(on_day)
 	for row: int in _rows:
 		if _out(row): _about[row] = true
 
@@ -118,7 +145,7 @@ func _out(row: int) -> bool:
 ## Whether a kind can be met today, and at this hour if one is given. Always
 ## where there are no schools.
 func about(row: int, period := "") -> bool:
-	if stations.is_empty(): return true
+	if stations.is_empty() or smelt != null: return true
 	if not _about.has(row): return false
 	return period.is_empty() or _of(row, "rarity", "common") != "rare" or _awake(row, period) > 1.0
 
@@ -156,6 +183,7 @@ func _lay_out(period: String) -> Array:
 	keepers.resize(stations.size())
 	keepers.fill(-1)
 	var here := _rows.filter(func(row: int) -> bool: return about(row, period))
+	if here.is_empty() or stations.is_empty(): return []
 	var order := here.duplicate()
 	var turn := {"rare": 0, "uncommon": 1, "common": 2}
 	order.sort_custom(func(a: int, b: int) -> bool:
@@ -219,7 +247,10 @@ func station_at(x: float, z: float) -> int:
 
 
 ## row -> how much likelier it takes a cast here now. Empty where no school is.
+## At Fuji only the smelt row has a share, the same wherever the float lands.
 func shares(x: float, z: float, period: String) -> Dictionary:
+	if smelt != null:
+		return {_smelt_row: Smelt.AMONG if among(x, z) else Smelt.ELSEWHERE} if _smelt_row >= 0 else {}
 	var here := station_at(x, z)
 	if here < 0: return {}
 	var laid := kept(period)
@@ -233,9 +264,22 @@ func shares(x: float, z: float, period: String) -> Dictionary:
 	return out
 
 
-## Puts the shares among the bite tables under "school", for the condition
-## {"school": "here"}. False where there is nothing to say.
+## Whether a cast here now comes down among the smelt.
+func among(x: float, z: float) -> bool:
+	return smelt != null and smelt.over(x, z, minute) >= 0
+
+
+## Puts the shares among the bite tables. At Sanbit under "school" for the
+## condition {"school": "here"}; at Fuji the smelt's own "smelt" share rides on
+## {"smelt": "among" | "away"}, one for the shoal and one for the rest of the
+## lake, so no other kind, hook or bait rule is touched there.
 func tell(traits: Dictionary, x: float, z: float, period: String) -> bool:
+	if smelt != null:
+		if _smelt_row < 0: return false
+		var id := str(_of(_smelt_row, "species_id", ""))
+		if not traits.has(id): traits[id] = {}
+		traits[id]["smelt"] = {"among": Smelt.AMONG, "away": Smelt.ELSEWHERE}
+		return true
 	var now := shares(x, z, period)
 	for row: int in now:
 		var id := str(_of(row, "species_id", ""))
