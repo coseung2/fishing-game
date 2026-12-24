@@ -369,7 +369,13 @@ func among_rocks() -> void:
 		if gear.hung_line.is_empty(): continue
 		sagged += 1
 		met += int(not gear._bending.is_empty())
-		cut += int(not stones.clears(gear.hung_line))
+		# Looked at afresh, to the very end, not by the game's own rule.
+		var line: PackedVector3Array = gear.hung_line
+		for k in line.size() - 1:
+			var hit: Dictionary = stones._hit(line[k], line[k + 1], stones.LAYER)
+			if hit.is_empty() or (k == line.size() - 2 and (stones.inside(line[k + 1]) or hit.position.distance_to(line[k + 1]) < .002)): continue
+			cut += 1
+			break
 	check(sagged > 60 and met > 5 and cut == 0, "the drawn line is clear of the rocks: %d of %d through, %d bent" % [cut, sagged, met])
 	f.reel_up()
 	f.clung = Bycatch.of("slider", dice())

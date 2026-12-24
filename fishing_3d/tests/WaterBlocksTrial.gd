@@ -184,6 +184,31 @@ func run() -> void:
 	stones.bends(Vector3(-60, 2.4, 10), Vector3(-60, -1, -5), shut_off)
 	check(shut_off.is_empty(), "and is whole again when the way is")
 
+	# A thing no thicker than a finger, a hand's breadth before the end: the line
+	# is not let through it, however near the end or short it is.
+	var thin := StaticBody3D.new()
+	thin.collision_layer = Blocks.LAYER
+	var plate := CollisionShape3D.new()
+	plate.shape = BoxShape3D.new()
+	plate.shape.size = Vector3(.02, 12, 12)
+	thin.add_child(plate)
+	thin.position = Vector3(-60.05, 1, 0)
+	world.add_child(thin)
+	for i in 3: await physics_frame
+	for from: Vector3 in [Vector3(-70, 1, 0), Vector3(-60.3, 1, 0), Vector3(-60.2, 1.1, 0)]:
+		var by_plate := {}
+		var bent: PackedVector3Array = stones.bends(from, Vector3(-60, 1, 0), by_plate)
+		var whole := PackedVector3Array([from]) + bent
+		if not by_plate.has("stops"): whole.append(Vector3(-60, 1, 0))
+		var crosses := false
+		for k in whole.size() - 1: crosses = crosses or (whole[k].x < -60.061 and whole[k + 1].x > -60.039)
+		check(not bent.is_empty() and not crosses, "nothing thin is gone through at the end: %s %s" % [whole, by_plate])
+	check(not stones.clears(PackedVector3Array([Vector3(-61, 1, 0), Vector3(-60.5, 1, 0), Vector3(-60, 1, 0)])), "nor by the belly of it")
+	check(stones.meets(Vector3(-60.4, 1, 0), Vector3(-60, 1, 0)) != Vector3.INF, "nor by one too short to hang")
+	check(stones.bends(Vector3(-70, 1, 0), Vector3(-60.05, 1, 0), {}).is_empty(), "but it may end in it")
+	thin.free()
+	for i in 3: await physics_frame
+
 	# Many stones of many sizes: no line through any, however it has to be laid.
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 11

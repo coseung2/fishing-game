@@ -420,13 +420,10 @@ func bends(a: Vector3, b: Vector3, kept := {}) -> PackedVector3Array:
 	var none := PackedVector3Array()
 	var chord := b - a
 	var long := chord.length()
-	if long < .5: return none
+	if long < .02 or count == 0: return none
 	var way := chord / long
-	# What it ends on may lie against a stone.
-	var last := b - way * .10
 	_under = []
-	var first := _hit(a, last)
-	if first.is_empty():
+	if meets(a, b) == Vector3.INF:
 		kept.clear()
 		return none
 	# Nor is it kept from its end by the unseen box one walks on, when that end is in it.
@@ -434,8 +431,8 @@ func bends(a: Vector3, b: Vector3, kept := {}) -> PackedVector3Array:
 		var lid := _hit(b + Vector3.UP * 4.0, b)
 		if lid.is_empty() or lid.collider.collision_layer & LAYER: break
 		_under.append(lid.rid)
-	first = _hit(a, last)
-	if first.is_empty():
+	var first := _hit(a, b)
+	if meets(a, b) == Vector3.INF:
 		_under = []
 		kept.clear()
 		return none
@@ -443,7 +440,7 @@ func bends(a: Vector3, b: Vector3, kept := {}) -> PackedVector3Array:
 	kept.erase("stops")
 	var whole := PackedVector3Array([a]) + out + PackedVector3Array([b])
 	for i in whole.size() - 1:
-		var met := _met(whole[i], whole[i + 1], i == whole.size() - 2)
+		var met := meets(whole[i], whole[i + 1], i == whole.size() - 2)
 		if met == Vector3.INF: continue
 		kept.stops = true
 		out = whole.slice(1, i + 1) + PackedVector3Array([met])
@@ -453,22 +450,19 @@ func bends(a: Vector3, b: Vector3, kept := {}) -> PackedVector3Array:
 
 
 ## Where this stretch of a line goes into something, or INF. The end of the line
-## may be in what it lies on, but not on the far side of it.
-func _met(from: Vector3, to: Vector3, ends: bool) -> Vector3:
-	var hit := _hit(from, to)
+## may be a finger deep in what it lies on, but not on the far side of anything.
+func meets(from: Vector3, to: Vector3, ends := true, mask := ALL) -> Vector3:
+	var hit := _hit(from, to, mask)
 	if hit.is_empty(): return Vector3.INF
-	if ends and to.distance_to(hit.position) <= .101 and _hit(to, from).is_empty(): return Vector3.INF
+	if ends and to.distance_to(hit.position) <= .101 and _hit(to, to.move_toward(from, .11), mask).is_empty(): return Vector3.INF
 	return hit.position
 
 
-## Whether a line hanging along these points is clear of every stone, but for
-## the last of it, which may lie on one.
+## Whether a line hanging along these points is clear of every stone.
 func clears(points: PackedVector3Array) -> bool:
 	if count == 0: return true
 	for i in points.size() - 1:
-		var to := points[i + 1]
-		if i == points.size() - 2: to = to.move_toward(points[i], .10)
-		if not _hit(points[i], to, LAYER).is_empty(): return false
+		if meets(points[i], points[i + 1], i == points.size() - 2, LAYER) != Vector3.INF: return false
 	return true
 
 

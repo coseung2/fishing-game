@@ -526,8 +526,10 @@ func _draw_up(f, dt: float) -> void:
 func connect_hanging_line(end: Vector3, surface: float) -> void:
 	var start := tip.global_position
 	var chord := end - start
+	var stones = world.get('blocks') if world != null else null
 	if chord.length() < .3 or chord.cross(Vector3.UP).length() < .05:
-		connect_line(end)
+		var met: Vector3 = stones.meets(start, end) if stones != null else Vector3.INF
+		connect_line(end if met == Vector3.INF else met)
 		return
 	# It goes into the water once, and from there straight to what is on it.
 	var into := 1.0
@@ -551,7 +553,6 @@ func connect_hanging_line(end: Vector3, surface: float) -> void:
 			out.append(at)
 		return out
 	var centres: PackedVector3Array = hung.call(hang)
-	var stones = world.get('blocks') if world != null else null
 	if stones != null:
 		var bent: PackedVector3Array = stones.bends(start, end, _bending)
 		if not bent.is_empty():
@@ -568,6 +569,8 @@ func connect_hanging_line(end: Vector3, surface: float) -> void:
 				if stones.clears(hung.call(mid)): low = mid
 				else: high = mid
 			centres = hung.call(low)
+			# Humming it may still touch: then drawn straight, which is clear.
+			if not stones.clears(centres): centres = _laid(start, PackedVector3Array(), end)
 	hung_line = centres
 	var last := centres.size() - 1
 	# Never finer than a thread one can follow by eye out to the float.
