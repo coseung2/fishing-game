@@ -154,3 +154,59 @@
 - Mongabay(2022), 「To save the Amazon, scientists are listening to its rich sounds」, <https://news.mongabay.com/2022/10/to-save-the-amazon-scientists-are-listening-to-its-rich-sounds>
 - Howells 외, 「Temporal patterns of Amazonian insect acoustic activity」, <https://e-space.mmu.ac.uk/640363>
 - 해 높이: 위 좌표로 근사식 계산(이 문서 작성 중).
+
+## 2026-12-24 로컬 합의 및 복구 추가 기록
+
+로컬과 합의한 실사 방향은 싱구–타파조스 유역의 10월 건기,
+오전 8–10시 맑은 날이다. 가상의 카심부 스팟이며 특정 실존 지점의 정확한
+복원이 아니다. 담수 호수나 네그루 홍차색 물과 명확히 구분한다.
+
+### 실사 레퍼런스 (링크만, 사진 파일이나 파생 텍스처는 커밋하지 않음)
+
+- [Sawakuchi et al. 2015, Fig. 2(c)](https://sd.copernicus.org/articles/20/21/2015/sd-20-21-2015.pdf#page=3), 2014년 11월 건기 현장 촬영, CC BY 3.0. 볼타 그란지의 댐 건설 전 암반 급류. 암반의 판상 균열, 물길과 흰 포말의 불규칙함이 기준이다. 논문 [출처/라이선스](https://sd.copernicus.org/articles/20/21/2015/).
+- 같은 Fig. 2(a), CC BY 3.0. 하상에 형성된 숲 섬의 형태, 지면–줄기 접지와 실제 수관 층 높이 참고.
+- 같은 Fig. 2(d), CC BY 3.0. 볼타 그란지 아래 넓은 수로와 소형 배의 풍경. 물색/배 크기 보조이며, 급류가 있는 장소와 동일하다고 보지 않는다.
+- [Canoas no Rio Xingu, Cleiton Rone](https://commons.wikimedia.org/wiki/File:Canoas_no_Rio_Xingu.JPG), 2014-05-02, CC BY-SA 3.0. 싱구강 연안의 실제 계류 카누 참고. 사진은 10월 건기의 증거로 사용하지 않는다.
+- [Alter do Chao, Estado do Para, Brazil, JorgeFromBrazil](https://commons.wikimedia.org/wiki/File:Alter_do_Chao,_Estado_do_Para,_Brazil.jpg), 2021-08-23 10:40, CC BY-SA 4.0. 타파조스강 하류 모래톱의 물–모래 색 및 밝기 참고. 싱구 상류 급류의 동일 지점/시점 자료가 아니다.
+
+### 고정 카메라
+
+`fishing_3d/tools/scenery/look/views/casimbu_riffle.json`, 1920×1080,
+FOV70, day:clear. 절대 눈높이(낚시 선반의 충돌 위), 나머지는 look.gd의
+stand(실제로 그리는 땅 위 1.62m) 형식이다. 출발 시점의 yaw/pitch는 이전
+검수 요청 좌표를 그대로 사용했다. 이번 복구에서 실제 Walker 접근/충돌 기준은
+`tools/scenery/casimbu/ViewTrial.gd`로 재측정한다.
+
+큰 차이 우선순위(기존 소스 구조에 따른 가설, RTX 전후 검수에서 판정):
+1. 급류 흰 거품과 암반 요철, 투명한 깊은 소가 한 물줄기로 읽히는지.
+2. 마른 모래와 젖은 모래의 물금, 입체 돌 및 선반 접지.
+3. 쉼터·카누·낚시 선반이 낚시 기능을 설명하고 실제 규모/재질인지.
+4. 숲의 가는 가지/줄기·자연스러운 그늘, 원거리 능선과 접지.
+5. 관찰 가능한 어군 경로가 뚜렷하며 미끼를 진행 방향 앞에 두는 근거가 되는지.
+
+### 게임상 장소의 이유
+
+다른 장소와 확실히 다른 일은 맑은 소에서 움직이는 어군을 눈으로 찾고 앞쪽에
+캐스팅하는 것이다. 어군 위에 떨어뜨리면 흩어진다는 규칙 및 실제 입질은 로컬
+규칙 엔진 담당이며, 이 시각 작업은 규칙을 구현하지 않는다. 동쪽 암반 선반은
+관찰·캐스팅 장소, 건너편 캠프·카누는 여울과 강 주변 생활상의 시각적 증거다.
+여기에서 어군 이동을 예측하는 기술을 익혀 네그루 힘겨루기에 나아간다.
+
+`CasimbuSightFeatures.gd`가 지도 공간의 세 관찰자리, 세 어종(붉은 피라냐,
+피콕배스, 탐바키)의 40점 폐곡선, 어군 수와 주기, 실제 수심, 수면 아래 어체 중심,
+카탈로그 선호 수심을 데이터로 제공한다. 낚이는 어종/배치·시각 어체와 실제 고기
+연동은 로컬이 확정한다. 시각 판정 및 프레임 수치는 별도 RTX 비교까지 HOLD.
+
+복구 1차 수치 점검: Godot 4.6.1에서 기존 `height/shore/cast_blocked`
+소스와 동일한 수심/정적 차단식으로 세 어종 960개 샘플에서 3,840/3,840
+통과했다. 물기둥의 최소~최대 수심은 붉은 피라냐 1.187~1.699 m,
+피콕배스 1.914~2.326 m, 탐바키 2.324~2.541 m이다. 이는 카탈로그 1 m
+최소 수심과 부합하는 설계다. 섬의 생성 스내그, 충돌·보행, 실제 화면의
+수중 식별과 룰 검증은 별도 전체 게임 테스트 대상이다.
+
+카메라 복구 보행 예비 확인: 원본 `MapBase._ground_shape(220,1,.6)` 및
+선반 3개 `solid_at`를 독립 Godot 4.6.1 씬에 그대로 구성하고 실제
+`Walker.gd` 캡슐을 이동시켜 plain 11시점 바닥·보행 11/11을 확인했다.
+이 검증은 나무 및 소품 전체 충돌체를 아직 합치지 않은 지형·선반 조건에
+한정된다. 전체 게임의 plain/scanned 보행과 실제 시각 품질 판정을 대체하지
+않는다.

@@ -60,6 +60,9 @@ uniform float clarity = 1.0;
 // Metres of water over which the shore turns from wet line to water body.
 uniform float shore_fade = 1.4;
 uniform float shore_foam = 0.35;
+// How far the surface climbs whatever stands in it (0 leaves it flat): a
+// stone, a post or a hull is ringed by a thin line that turns to the sky.
+uniform float meniscus = 0.0;
 // Scales the wind chop (places set calmer values in their spec air).
 uniform float wave_strength = 1.0;
 // Light lost per metre of clear water, red first (pure water absorbs red
@@ -316,6 +319,25 @@ void fragment() {
 	}
 
 	if (rain > 0.0) grad += rain_gradient(wp.xz, px) + (rain * 0.10) * vec2(n(wp.xz * 9.0 + TIME * 7.0) - 0.5, n(wp.zx * 9.0 - TIME * 7.0) - 0.5);
+	// The curl of the water where it meets something steep. A gravel shore,
+	// lying nearly flat, has none.
+	float cling = 0.0;
+	float curl = 0.0;
+	if (meniscus > 0.0 && px < 0.05) {
+		vec4 stood = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(bed_depth, SCREEN_UV).r, 1.0);
+		vec3 at = (INV_VIEW_MATRIX * vec4(stood.xyz / stood.w, 1.0)).xyz;
+		vec3 face = cross(dFdx(at), dFdy(at));
+		float steep = smoothstep(0.06, 0.30, 1.0 - abs(face.y) / max(length(face), 1e-7));
+		vec2 to = at.xz - wp.xz;
+		float gap = length(to);
+		float wide = max(0.026, px * 1.8);
+		float near_it = steep * meniscus * (1.0 - smoothstep(0.02, 0.05, px));
+		float climb = near_it * (1.0 - smoothstep(0.0, wide, gap));
+		grad += to / max(gap, 1e-4) * climb * climb * 1.1;
+		// Thick and thin along its length, and broken here and there.
+		curl = climb * smoothstep(0.22, 0.62, n(wp.xz * 7.0 + vec2(TIME * 0.21, 0.0)) * 0.6 + n(wp.xz * 23.0 - TIME * 0.13) * 0.4);
+		cling = near_it * (1.0 - smoothstep(wide * 0.6, wide * 0.6 + 0.09, gap)) * (1.0 - climb);
+	}
 	vec3 nw = normalize(vec3(-grad.x, 1.0, -grad.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 	// The ripples' tilt alone, in view space, for bending what is seen
@@ -531,6 +553,9 @@ void fragment() {
 	}
 	float wet = (1.0 - smoothstep(0.0, shore_fade * 0.25, thick)) * (1.0 - band);
 	color *= 1.0 - 0.12 * wet;
+	color *= 1.0 - 0.45 * cling;
+	// The curl takes its light from the open sky overhead, whichever way it lies.
+	color = mix(color, vec3(0.74, 0.80, 0.82) * scene_light, curl * 0.09);
 
 	ALBEDO = vec3(0.0);
 	EMISSION = color;
