@@ -189,6 +189,10 @@ void vertex() {
 			// Each mesh tucks its rim under the next one out.
 			float reach = part < 0.9 ? close_reach : part < 1.5 ? reaches.x : (part < 2.5 ? reaches.y : (part < 3.5 ? reaches.z : reaches.w));
 			if (max(off.x, off.y) > reach - 0.02) y -= 0.06;
+			// And turns down at its own hole: where it lies the higher of the two
+			// there is a face of mud between them, never a slit.
+			float inner = part < 0.9 ? -1.0 : part < 1.5 ? close_reach - 0.05 : (part < 2.5 ? reaches.x - 0.1 : (part < 3.5 ? reaches.y - 0.25 : reaches.z - 0.3));
+			if (max(off.x, off.y) < inner) y -= 0.3;
 		}
 		VERTEX.y = y - MODEL_MATRIX[3].y;
 		wp.y = y;
@@ -206,10 +210,10 @@ void fragment() {
 	if (!mirrored) {
 		// The coarser mesh leaves a hole where a finer one lies.
 		if (part < 0.5 && away < reaches.w - 0.5) discard;
-		if (part > 3.5 && part < 4.5 && away < reaches.z - 0.3) discard;
-		if (part > 2.5 && part < 3.5 && away < reaches.y - 0.25) discard;
-		if (part > 1.5 && part < 2.5 && away < reaches.x - 0.1) discard;
-		if (part > 0.9 && part < 1.5 && away < close_reach - 0.05) discard;
+		if (part > 3.5 && part < 4.5 && away < reaches.z - 1.1) discard;
+		if (part > 2.5 && part < 3.5 && away < reaches.y - 0.65) discard;
+		if (part > 1.5 && part < 2.5 && away < reaches.x - 0.26) discard;
+		if (part > 0.9 && part < 1.5 && away < close_reach - 0.13) discard;
 	}
 	if (part > 4.5 && max(abs(p.x), abs(p.y)) < 119.8) discard;
 	if (part > 4.5 && part < 5.5 && p.y > 20.0 && p.y < 48.0) discard; // The dike's own strip.

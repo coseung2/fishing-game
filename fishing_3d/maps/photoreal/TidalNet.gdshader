@@ -6,7 +6,7 @@ shader_type spatial;
 render_mode cull_disabled, blend_mix, depth_draw_opaque;
 uniform vec3 cord : source_color = vec3(0.20, 0.21, 0.19);
 uniform vec3 weed : source_color = vec3(0.115, 0.125, 0.065);
-uniform float mesh_size = 0.055;
+uniform float mesh_size = 0.030;
 varying flat float odd;
 
 float hash(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -24,11 +24,11 @@ void fragment() {
 	vec2 q = vec2(p.x + p.y * 0.62, p.x - p.y * 0.62);
 	vec2 px = max(fwidth(q), vec2(0.0001));
 	vec2 near = min(fract(q), 1.0 - fract(q));
-	vec2 line = 1.0 - smoothstep(vec2(0.030), vec2(0.030) + px, near);
+	vec2 line = 1.0 - smoothstep(vec2(0.024), vec2(0.024) + px, near);
 	float knot = 1.0 - smoothstep(0.07, 0.10 + px.x, length(near));
 	float drawn = max(max(line.x, line.y), knot);
 	float far = smoothstep(0.25, 0.9, max(px.x, px.y));
-	float cover = mix(drawn, 0.26, far);
+	float cover = mix(drawn, 0.20, far);
 	float torn = smoothstep(0.30, 0.42, noise(UV * vec2(2.1, 2.7) + odd) + 0.35 * COLOR.r);
 	float rag = smoothstep(0.60, 0.72, noise(UV * vec2(7.0, 3.0) + odd * 2.0) * 0.6 + noise(UV * vec2(31.0, 9.0)) * 0.4 + 0.10 * (1.0 - COLOR.r));
 	cover = max(cover * torn, rag * 0.93 * torn);
