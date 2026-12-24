@@ -1190,7 +1190,7 @@ func _show_helm_keys() -> void:
 	helm_keys.visible=true
 	helm_keys.size=helm_keys.get_combined_minimum_size()
 	var vp:=get_viewport().get_visible_rect().size
-	helm_keys.position=Vector2((vp.x-helm_keys.size.x)*.5,vp.y*.76+17.0-helm_keys.size.y*.5).round()
+	helm_keys.position=Vector2((vp.x-helm_keys.size.x)*.5,vp.y*.812-helm_keys.size.y*.5).round()
 
 ## How this pointer strikes: a free one also drags the view, so it strikes as it
 ## lets go.
