@@ -33,6 +33,12 @@ const TOP := .42
 const TINT := Vector3(1.0, 1.0, .94)
 const WATER := Vector3(.0, .013, .040)
 const SEE_M := 60.0
+## Rings on the water over a band: how many at once, how many a second from one
+## cast's band to a full one, seconds each lasts and how wide it grows (m).
+const RINGS := 72
+const RING_RATE := Vector2(10.0, 30.0)
+const RING_S := Vector2(1.5, 2.4)
+const RING_M := Vector2(.35, 1.15)
 
 var game
 ## By name: {at: Vector3, shown (0 to 1), want, yaw, beat, nodes}.
@@ -53,6 +59,11 @@ var _clock := 0.0
 var _over := Vector2.ZERO
 ## Frames still to be drawn out of sight (arrive).
 var _warm := 0
+## The rings: their node, when each dies on _clock, the next to use, and the wait.
+var _rings: MultiMeshInstance3D
+var _ring_ends: PackedFloat32Array = []
+var _ring_next := 0
+var _ring_due := 0.0
 ## Shapes made once: krill, crumb and one school's mesh to a kind of fish.
 var _shapes := {}
 
@@ -81,6 +92,7 @@ func tick(dt: float) -> void:
 	_sink(dt)
 	_gather(dt)
 	_stir(dt)
+	_worry(dt)
 
 
 ## Makes all of it as the place is reached and draws it for a few frames under
@@ -88,6 +100,7 @@ func tick(dt: float) -> void:
 func arrive() -> void:
 	if not Fidelity.photoreal() or not Chum.FLOWING.has(game.map_id): return
 	while _clouds.size() < CLOUDS: _clouds.append(_cloud())
+	_make_rings()
 	for id: String in schools:
 		if schools[id].nodes.is_empty(): schools[id].nodes = [_school(KINDS[id])]
 	var eye: Camera3D = game.p.eye
@@ -120,6 +133,7 @@ func _put_away() -> void:
 	_up = 0.0
 	for cloud in _clouds: cloud.band = {}
 	for id: String in schools: schools[id].shown = 0.0
+	for i in _ring_ends.size(): _end_ring(i)
 
 
 # --- The chum itself -----------------------------------------------------------------
@@ -371,6 +385,65 @@ func _stir(dt: float) -> void:
 		_cue.feet = _dice.randf_range(1.6, 4.5)
 		_break(Vector2(feet_at.x, feet_at.z) + Vector2.from_angle(_dice.randf() * TAU) * _dice.randf() * 1.1,
 			_dice.randf_range(.07, .12), .18)
+
+
+## The water over a feeding band will not lie still: rings run into one another
+## there from the first cast on, more and wider as more fish come.
+func _worry(dt: float) -> void:
+	if not Fidelity.photoreal(): return
+	if _rings == null: _make_rings()
+	_rings.position = Vector3.ZERO
+	_rings.visible = true
+	var look: ShaderMaterial = _rings.material_override
+	look.set_shader_parameter(&"now", fposmod(_clock, 64.0))
+	look.set_shader_parameter(&"swell", game.w.swell)
+	look.set_shader_parameter(&"swell_time", game.w._clock)
+	for i in _ring_ends.size():
+		if _ring_ends[i] > 0.0 and _ring_ends[i] <= _clock: _end_ring(i)
+	if _active.is_empty(): return
+	# Far off the water is seen edge on and the rings close up: they stand out more there.
+	var far := smoothstep(14.0, 26.0, Vector2(game.p.position.x, game.p.position.z).distance_to(_over))
+	_ring_due -= dt
+	while _ring_due <= 0.0:
+		_ring_due += _dice.randf_range(.5, 1.5) / lerpf(RING_RATE.x, RING_RATE.y, _strength)
+		var p := _over + Vector2.from_angle(_dice.randf() * TAU) * sqrt(_dice.randf()) * lerpf(1.2, 2.5, _strength)
+		if float(game.w.height(p.x, p.y)) > -.12: continue
+		var lasts := _dice.randf_range(RING_S.x, RING_S.y)
+		var wide := _dice.randf_range(RING_M.x, RING_M.y) * lerpf(.85, 1.15, _strength) * (1.0 + .25 * far)
+		var mm := _rings.multimesh
+		mm.set_instance_transform(_ring_next, Transform3D(Basis.from_scale(Vector3(wide, 1, wide)), Vector3(p.x, .035, p.y)))
+		mm.set_instance_custom_data(_ring_next, Color(fposmod(_clock, 64.0), _dice.randf_range(.55, 1.0) * lerpf(.75, 1.0, _strength) * (1.0 + .5 * far), 1.0 / lasts, 0))
+		_ring_ends[_ring_next] = _clock + lasts
+		_ring_next = (_ring_next + 1) % RINGS
+
+
+func _end_ring(i: int) -> void:
+	_ring_ends[i] = 0.0
+	_rings.multimesh.set_instance_custom_data(i, Color(0, 0, 1, 0))
+
+
+func _make_rings() -> void:
+	if _rings != null: return
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(2, 2)
+	plane.subdivide_width = 3
+	plane.subdivide_depth = 3
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = plane
+	mm.instance_count = RINGS
+	_rings = MultiMeshInstance3D.new()
+	_rings.multimesh = mm
+	var look := ShaderMaterial.new()
+	look.shader = preload("res://maps/photoreal/FeedRings.gdshader")
+	_rings.material_override = look
+	_rings.layers = UNSEEN
+	_rings.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_rings.custom_aabb = AABB(Vector3(-200, -5, -200), Vector3(400, 10, 400))
+	add_child(_rings)
+	_ring_ends.resize(RINGS)
+	for i in RINGS: _end_ring(i)
 
 
 ## A little water thrown up at p. The shoals of the place are not to bolt from
