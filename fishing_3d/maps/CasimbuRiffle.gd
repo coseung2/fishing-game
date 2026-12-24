@@ -16,6 +16,7 @@ const LEDGE:=.9
 const SHELF:=Vector3(17.6,.3,-.4)
 const TURTLE_ROCK:=Vector3(11.0,0,-16.0)
 const CAMP_Z:=6.0
+const CasimbuFalls=preload('res://maps/photoreal/CasimbuFalls.gd')
 const CasimbuShelfRock=preload('res://maps/photoreal/CasimbuShelfRock.gd')
 const CasimbuOuterRidges=preload('res://maps/photoreal/CasimbuOuterRidges.gd')
 var _outer_ridges
@@ -240,10 +241,17 @@ func pedral():
 			var r=_build_randf_range(1.0,2.1)
 			ledge.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,.75,1.1)*r),Vector3(x,LEDGE*.55+_build_randf_range(-.25,.25),FALL_Z+_build_randf_range(-1.2,1.2))))
 		x+=_build_randf_range(.9,1.6)
-	boulders(ledge,black)
+	# The scanned pedral uses one continuous closed rock surface. The
+	# original random draws above stay in place, even without its old rocks.
+	if not scanned: boulders(ledge,black)
 	for c in chutes:
 		var cxz=cx(FALL_Z)+c
 		var w=_build_randf_range(2.2,3.2)
+		if scanned:
+			# Smaller water-level spray, at the original chute axes.
+			load('res://maps/photoreal/MistVolumes.gd').add(self, Vector3(cxz,.48,FALL_Z+2.4),Vector3(w*.73,.72,2.4),
+				{'density':.16,'scale':.3,'drift':Vector3(.03,.24,.05),'tint':Color('f2f6f2'),'pool':.4,'edge':.65,'glow':.27},true)
+			continue
 		for layer in 2:
 			var sheet=QuadMesh.new()
 			sheet.size=Vector2(w-layer*.6,LEDGE+.5)
@@ -255,15 +263,11 @@ func pedral():
 		churn.size=Vector2(w+2.2,4.5)
 		var ch=draw_mesh(self,churn,Vector3(cxz,.03,FALL_Z+3.6),shaded('res://maps/Stream.gdshader',{'speed':.7,'foam':.9,'opacity':.78,'stretch':Vector2(3,2.5)}))
 		ch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if scanned:
-			# Photoreal tier: lit spray volume, kept off the water surface.
-			load('res://maps/photoreal/MistVolumes.gd').add(self, Vector3(cxz, 1.0, FALL_Z + 2.4), Vector3(w + 1.5, 1.5, 2.6),
-				{'density': .16, 'scale': .55, 'drift': Vector3(.03, .4, .05), 'tint': Color('f2f6f2'), 'pool': .5, 'edge': .6, 'glow': .8}, true)
-			continue
 		var spray=QuadMesh.new()
 		spray.size=Vector2(w+2,2.2)
 		var sp=draw_mesh(self,spray,Vector3(cxz,.9,FALL_Z+2.4),shaded('res://maps/Mist.gdshader',{'density':.42,'scale':.3,'drift':Vector2(.03,-.4),'tint':Color('f2f6f2')}))
 		sp.rotation.x=-.1
+	if scanned: CasimbuFalls.add(self,FALL_Z,cx(FALL_Z),hw(FALL_Z),stone(black))
 
 ## The angler's shelf: a broad black slab worn smooth by floods, with the
 ## gear a day's fishing leaves on it.
