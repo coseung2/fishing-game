@@ -116,6 +116,7 @@ const STICKS := .007
 const CLIMB := 1.4
 const DROP := 3.5
 const GIVEN_UP := 14.0
+const UNDER := 7.0
 var stuck := false
 var _on_stone := false
 var _tries := 0
@@ -290,6 +291,8 @@ func step(dt: float, reel: bool, feet: Vector3, world: Object, fast := false, sp
 	if moved.length() > .0005: heading = heading.lerp(moved.normalized(), 1.0 - exp(-dt * 9.0)).normalized()
 	# Nothing it could climb or go round for so long: the angler has it lifted out.
 	home = left < HOME or (reel and bed < .07) or _no_nearer > GIVEN_UP
+	# Nor is it wound in under the deck: at its edge it comes up.
+	if reel and not home and left < UNDER and stones != null: home = stones.covered(at)
 	return EAGER * life * dt
 
 

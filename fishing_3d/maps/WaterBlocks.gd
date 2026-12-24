@@ -367,6 +367,11 @@ func beneath(at: Vector3) -> float:
 	return -INF if hit.is_empty() else float(hit.position.y)
 
 
+## Whether something is overhead: a deck one stands on.
+func covered(at: Vector3) -> bool:
+	return not _hit(at + Vector3.UP * .1, at + Vector3.UP * 4.0).is_empty()
+
+
 ## How high something drawn this way has to ride to be over what lies here and
 ## just ahead and behind: up a slope before a wall, and down one after it. What it cannot climb is left out.
 func crest(at: Vector3, way: Vector3, climbs := CLIMBS) -> float:
@@ -462,7 +467,7 @@ func _way_round(a: Vector3, b: Vector3, way: Vector3, long: float, first: Dictio
 	if not best.is_empty(): return best
 	kept.erase("way")
 	# None was found. Not looked for again at once, unless it was only the one it had.
-	if held < 0: kept.rest = 8
+	if held < 0: kept.rest = 30
 	return _over_all(a, b, long)
 
 
