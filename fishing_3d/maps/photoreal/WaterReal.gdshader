@@ -184,8 +184,8 @@ vec3 caustic_gobo_volume(vec3 enter, vec3 bed_w, vec3 sigma, vec3 wave_normal,
 		float ridge = smoothstep(0.0, 0.20, excess);
 		// Independent broad noise breaks a continuous net into sparse,
 		// flowing patches. At least one soft gate must be open; no grid.
-		float patch = smoothstep(0.60, 0.80, n(q * 0.42 + vec2(TIME * 0.07, 8.3)));
-		float mask = ridge * patch;
+		float mask_patch = smoothstep(0.60, 0.80, n(q * 0.42 + vec2(TIME * 0.07, 8.3)));
+		float mask = ridge * mask_patch;
 		vec3 att = exp(-(sigma + vec3(0.14)) * (s + sun_path));
 		// Conservative strongest segment, not additive accumulation of
 		// multiple sheets. This retains the background gravel contrast.
