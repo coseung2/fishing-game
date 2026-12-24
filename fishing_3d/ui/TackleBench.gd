@@ -236,12 +236,21 @@ func spec(id: StringName) -> String:
 		&"rod": return "%d번 낚싯대" % (maxi(game.camp.hand, 0) + 1)
 		&"reel": return "소형 스피닝 릴"
 		&"line": return "강화 원줄" if _strong() else "기본 원줄"
-		&"leader": return "루어 직결" if f.rig == "lure" else "%d호 바늘 목줄" % f.hook_size
-		&"hook": return "루어 바늘" if f.rig == "lure" else "%d호 바늘" % f.hook_size
+		&"leader": return "루어 직결" if f.rig == "lure" else "%d호 바늘 목줄" % _hook()
+		&"hook": return "루어 바늘" if f.rig == "lure" else "%d호 가지바늘" % _hook() if _strings() else "%d호 바늘" % f.hook_size
 		&"rig": return str(Rigs.info(f.rig).title)
 		&"bait": return "루어" if f.rig == "lure" else Baits.WORDS[f.chosen_bait()]
 		&"alarm": return BiteAlarm.TITLES[f.alarm]
 	return ""
+
+
+## Whether the branched rig is on in its own lake, with hooks of its own.
+func _strings() -> bool:
+	return Rigs.strings(game.f.rig, game.map_id)
+
+
+func _hook() -> int:
+	return Rigs.STRING.hook if _strings() else game.f.hook_size
 
 
 func _strong() -> bool:
@@ -257,7 +266,7 @@ func figures(row: Array) -> Array:
 		&"reel": out = [["최대 드래그", "6.1 kgf"]]
 		&"line": out = [["강도", "%.1f kgf" % (float(f._cast_loadout.line_strength) * .03)]]
 		&"leader":
-			if f.rig != "lure": out = [["거뜬한 무게", "%s" % Hooks.made_for(f.hook_size)]]
+			if f.rig != "lure": out = [["거뜬한 무게", "%s" % Hooks.made_for(_hook())]]
 	for part: int in row[2]:
 		var left := _left(part)
 		var called: String = "내구도" if row[2].size() == 1 else TackleWear.PARTS[part]
@@ -275,8 +284,8 @@ func _hint(id: StringName) -> String:
 		&"reel": return "줄이 빨리 풀릴수록 드래그 패드가 닳아요"
 		&"line": return "감고 풀 때마다 조금씩 쓸려요"
 		&"leader": return "바늘 크기에 맞춰 굵기가 정해져요. 버거운 물고기를 만나면 상해요"
-		&"hook": return "" if f.rig == "lure" else Hooks.HINTS[f.hook_size]
-		&"rig": return str(Rigs.info(f.rig).hint)
+		&"hook": return "" if f.rig == "lure" else Hooks.HINTS[_hook()]
+		&"rig": return Rigs.STRING.here if _strings() else str(Rigs.info(f.rig).hint)
 		&"bait":
 			if f.rig == "lure": return "루어에는 미끼를 달지 않아요"
 			return Baits.HINTS[f.chosen_bait()] if _bait_is_free() else "관리소에서 고른 미끼를 써요"
@@ -344,6 +353,9 @@ func _options(kind: StringName) -> Array:
 func _rig_about(id: String) -> String:
 	var f = game.f
 	var about: Dictionary = Rigs.info(id)
+	# The branched rig is for one lake: its card says what it does there, and
+	# elsewhere where to take it, for it fishes there as the deep float does.
+	if id == Rigs.STRING.rig: return Rigs.STRING.here if Rigs.strings(id, game.map_id) else str(about.hint)
 	var cast_rig: String = f._guide_rig(id, str(about.bait))
 	var here := RigGuide.line(f.catalog, f.species_weights, cast_rig, f._bite_traits, f._guide_bait()) if f.catalog is Array else ""
 	if cast_rig != id: here = f.SHOP_BAIT_ON_LURE + ("" if here.is_empty() else "  " + here)

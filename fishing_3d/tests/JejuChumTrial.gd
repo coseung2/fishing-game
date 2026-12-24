@@ -27,7 +27,6 @@ const EBB := 760.0
 const LOW := 340.0
 const FAKE_WORLD := """extends RefCounted
 var place_id := "jeju_rocks"
-var last_rise := {}
 var spot := "dropoff"
 func spot_at(_x: float, _z: float) -> String:
 	return spot

@@ -349,20 +349,21 @@ func _fish(skin: String) -> ArrayMesh:
 ## and harder the more have come; at the feet the fry dimple it. A band that is
 ## still sinking, or too rich, shows nothing. This is what the next cast is
 ## aimed by, so it is where the band is and not where its fish lag behind it,
-## and strong enough to be made out twenty metres off.
+## and strong enough to be made out twenty metres off. As the opaleye come up
+## the water is broken in twos and threes, which is what a shallow float is for.
 func _stir(dt: float) -> void:
 	for id: String in _cue: _cue[id] -= dt
 	if _cue.band <= 0.0 and not _active.is_empty():
 		var s := _strength
 		var up := _up
-		var weight := maxf(s, up * .5)
+		var weight := minf(1.0, s + up * .25)
 		_cue.band = _dice.randf_range(lerpf(2.4, .40, weight), lerpf(3.4, .85, weight))
-		var spread := lerpf(1.0, 1.8, maxf(s, up * .7))
+		var spread := lerpf(1.0, 1.8, minf(1.0, s + up * .25))
 		var by := Vector2.from_angle(_dice.randf() * TAU) * sqrt(_dice.randf()) * spread
 		var force := _dice.randf_range(lerpf(.32, .56, s) + .05 * up, lerpf(.44, .76, s) + .07 * up)
 		var share := lerpf(.55, .95, s)
 		_break(_over + by, force, share)
-		if s >= .5 and _dice.randf() < lerpf(.25, .65, (s - .5) / .5):
+		if up > 0.0 and _dice.randf() < lerpf(.35, .85, up):
 			var by2 := Vector2.from_angle(_dice.randf() * TAU) * sqrt(_dice.randf()) * spread
 			_after(_dice.randf_range(.08, .25), _over + by2, force * .7, share * .85)
 	if _cue.feet <= 0.0 and schools.feet.shown > .25:

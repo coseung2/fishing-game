@@ -31,7 +31,7 @@ const NEGRO := [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 ## Carp, bluegill and largemouth bass from the reservoir rows, then the bayou's own 12.
 const CYPRESS := [0,2,0,0,0,0,0,0,4,0,0,0,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 	0,0,0,0,0,0,0,0,0,0,0,0,
-	1,3,1,2,2,2,1,2,4,2,3,3]
+	1,3,2,2,2,4,2,2,4,2,3,3]
 ## Sea bass and trout from the reservoir rows, then the breakwater's own 16.
 const BREAKWATER := [0,0,0,4,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -64,8 +64,8 @@ const PLACES := [
 	{'id':'mist_valley','title':'물안개 계곡','region':'한국 강원도 산간 계곡','about':'폭포와 자갈 여울이 이어지는 산간 계곡.\n물안개가 자주 끼고 맑은 물에 산천어와 쉬리가 살아요.','script':'res://maps/MistValley.gd','species':MIST},
 	{'id':'solgae_bend','title':'솔개 강굽이','region':'한국 강원도 산간 개울','about':'굽이굽이 휘도는 맑은 개울.\n여울을 건너 굽이마다 숨은 꺽지와 쏘가리를 루어로 찾아다녀요.','script':'res://maps/SolgaeBend.gd','species':SOLGAE},
 	{'id':'estuary_breakwater','title':'솔바람항 방파제','region':'한국 동해 하구 방파제','about':'강이 바다와 만나는 동해 항구의 방파제.\n테트라포드 앞 골과 바깥 바다에 바다 어종이 찾아와요.','script':'res://maps/EstuaryBreakwater.gd','species':BREAKWATER},
-	{'id':'cypress_bayou','title':'낙우송 호수','region':'미국 남부 늪지 호수','about':'낙우송과 스패니시 모스가 드리운 남부 늪지 호수.\n배스와 크래피, 메기가 숨어 살아요.','script':'res://maps/CypressBayou.gd','species':CYPRESS},
-	{'id':'fuji_lake','title':'후지산 호숫가','region':'일본 야마나시 후지오호','about':'후지산을 마주한 가을 호숫가.\n잔잔한 물과 단풍, 사찰 풍경 속에 송어와 빙어가 살아요.','script':'res://maps/FujiLake.gd','species':[0,2,0,0,3,2,0,0,2,0,1]},
+	{'id':'cypress_bayou','title':'낙우송 호수','region':'미국 남부 늪지 호수','about':'낙우송과 스패니시 모스가 드리운 남부 늪지 호수.\n낮에는 크래피와 배스가, 밤에는 메기 세 종이 물어요.','script':'res://maps/CypressBayou.gd','species':CYPRESS},
+	{'id':'fuji_lake','title':'후지산 호숫가','region':'일본 야마나시 후지오호','about':'후지산을 마주한 가을 호숫가.\n단풍이 비치는 깊은 물에 빙어가 떼 지어 다니고, 송어도 살아요.','script':'res://maps/FujiLake.gd','species':[0,2,0,0,2,2,0,0,2,0,5]},
 	{'id':'amazon_blackwater','title':'아마존 네그루강','region':'브라질 아마존 흑수 강','about':'숲이 비치는 검은 물이 흐르는 아마존 강.\n피라냐와 아로와나 같은 열대 어종이 모여요.','script':'res://maps/AmazonBlackwater.gd','species':NEGRO},
 	{'id':'casimbu_riffle','title':'카심부 여울','region':'브라질 싱구강 상류','about':'바위 턱을 넘어 맑은 물이 고이는 상류 여울.\n초록빛 소와 흰 모래톱이 어우러진 열대 청류예요.','script':'res://maps/CasimbuRiffle.gd','species':[0,0,1,0,0,0,0,0,0]},
 	{'id':'tidal_flat','title':'노을 갯골','region':'한국 서해 갯벌 하구','about':'노을이 내려앉는 서해 갯벌의 갯골.\n물때에 따라 망둑어와 숭어가 오르내려요.','script':'res://maps/TidalFlat.gd','species':TIDAL},

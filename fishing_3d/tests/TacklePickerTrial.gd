@@ -76,6 +76,8 @@ func choose_cell(key: Key, cell: int, id: Variant) -> bool:
 
 func rig_about(f, id: String) -> String:
 	var about: Dictionary = Rigs.info(id)
+	# The branched rig's card says which lake it is for, and there what it does.
+	if id == Rigs.STRING.rig: return Rigs.STRING.here if g.map_id == Rigs.STRING.place else str(about.hint)
 	var cast_rig: String = f._guide_rig(id, str(about.bait))
 	var here: String = RigGuide.line(f.catalog, f.species_weights, cast_rig, f._bite_traits, f._guide_bait()) if f.catalog is Array else ""
 	if cast_rig != id: here = f.SHOP_BAIT_ON_LURE + ("" if here.is_empty() else "  " + here)

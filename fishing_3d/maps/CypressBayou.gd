@@ -58,6 +58,18 @@ func cast_blocked(target:Vector3)->bool:
 	for t in _trunks:
 		if Vector2(target.x-t.x,target.z-t.z).length()<t.y+.6: return true
 	return false
+## Named water, read from the trees as they stand and the bed under them: the
+## ring round a flooded trunk, and the shallow ledge along the bank. Cypress
+## stand out in open water here, so a drowned foot is as good as a fallen log.
+const TREE_RING:=2.5
+const TREE_DEEP:=.7
+const LEDGE:=Vector2(.45,1.35)
+func spot_at(x:float,z:float)->String:
+	var deep:=-float(height(x,z))
+	if deep>=TREE_DEEP:
+		for t in _trunks:
+			if Vector2(x-t.x,z-t.z).length()<=t.y+TREE_RING: return 'sunken'
+	return 'edge' if deep>=LEDGE.x and deep<=LEDGE.y else ''
 func ambience()->Dictionary:
 	return {'birds':-17.0,'wind':-27.0,'shore':-11.0,
 		'birds_stream':'res://maps/audio/bayou.ogg','shore_stream':'res://maps/audio/lapping.ogg'}
