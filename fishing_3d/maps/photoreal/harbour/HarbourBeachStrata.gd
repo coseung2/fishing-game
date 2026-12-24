@@ -114,11 +114,11 @@ static func _clear(p:Vector2,radius:float,occupied:Array)->bool:
 		if p.distance_to(Vector2(old.x,old.y))<(radius+old.z)*.74:return false
 	return true
 
-## Three low reefs that run out of the sand into the sea: a scanned shore of
-## rock, pressed flat, with scanned boulders lying against it. The stone is
-## one dark wet-footed scan, so what lies together reads as one rock.
-const REEF:=preload('res://assets/models/coast_rocks_01.glb')
-const LOOSE:=[preload('res://assets/photoreal/nature/boulder_wet.glb'),preload('res://assets/photoreal/nature/slab_moss.glb'),preload('res://assets/photoreal/nature/boulder_moss.glb')]
+## Three low reefs that run out of the sand into the sea: scanned boulders
+## pressed flat and leaning on one another, the great ones in the middle and
+## broken ones round them. The stone is one dark scan, so what lies together
+## reads as one rock.
+const LOOSE:=[preload('res://assets/photoreal/nature/slab_moss.glb'),preload('res://assets/photoreal/nature/boulder_wet.glb'),preload('res://assets/photoreal/nature/boulder_moss.glb')]
 
 static func _mesh_of(scene:PackedScene)->Mesh:
 	var it:Node=scene.instantiate()
@@ -126,43 +126,36 @@ static func _mesh_of(scene:PackedScene)->Mesh:
 	it.free()
 	return mesh
 
-static func _lay(world,mesh:Mesh,how:Transform3D,mat:Material,called:String)->void:
-	var node:=MeshInstance3D.new()
-	node.mesh=mesh;node.transform=how;node.material_override=mat;node.name=called
-	world.add_child(node)
-
 static func crest_groups(world,occupied:Array)->Dictionary:
-	var mat:Material=load('res://maps/Fidelity.gd').wet_scan_material('seaside_rock',.42,Color(.40,.37,.33),0.,.55,.70,.55)
-	var reef:=_mesh_of(REEF)
+	var mat:Material=load('res://maps/Fidelity.gd').wet_scan_material('seaside_rock',.62,Color(.46,.42,.37),0.,.34,.62,.35)
+	# Damp, not lacquered, and dull where it is always under.
+	if mat is ShaderMaterial:mat.set_shader_parameter('canopy',.85)
 	var loose:=[]
 	for one:PackedScene in LOOSE:loose.append(_mesh_of(one))
 	var stones:=0
 	for gi in 3:
 		var rng:=RandomNumberGenerator.new();rng.seed=991271+gi*5309
 		var x:=lerpf(-92.,-22.,(gi+rng.randf_range(.3,.7))/3.)
-		# Across the edge of the water: a third of it on the sand.
-		var at:=Vector2(x,float(world.zs(x))-rng.randf_range(2.6,3.4))
-		var wide:=rng.randf_range(.19,.25)
-		var box:=reef.get_aabb()
-		var tall:=rng.randf_range(.33,.40)
-		var bed:=INF
-		for k in 24:
-			var q:=at+Vector2.from_angle(TAU*k/24.)*box.size.z*wide*.45
-			bed=minf(bed,float(world.drawn_height(q.x,q.y)))
-		var how:=Transform3D(Basis(Vector3.UP,rng.randf_range(-.35,.35)+PI*float(gi%2)).scaled_local(Vector3(wide,tall,wide)),Vector3.ZERO)
-		var mid:=how*box.get_center()
-		how.origin=Vector3(at.x-mid.x,maxf(bed,-.75)-box.position.y*tall+.22,at.y-mid.z)
-		_lay(world,reef,how,mat,'SolbaramReef_%d'%gi)
-		occupied.append(Vector3(at.x,at.y,box.size.z*wide*.5))
-		for k in 22:
-			var p:=at+Vector2(rng.randf_range(-1.,1.)*box.size.x*wide*.55,rng.randf_range(-.62,.40)*box.size.z*wide)
-			var mesh:Mesh=loose[rng.randi()%loose.size()]
+		# Its line runs out from the edge of the water, a little along the shore.
+		var at:=Vector2(x,float(world.zs(x))-rng.randf_range(1.8,2.6))
+		var run:=Vector2(rng.randf_range(.75,1.)*(1. if gi%2 else -1.),-rng.randf_range(.25,.55)).normalized()
+		occupied.append(Vector3(at.x,at.y,5.5))
+		for k in 46:
+			var big:=k<9
+			var along:=rng.randf_range(-5.2,5.2) if big else rng.randfn(0.,4.)
+			var off:=rng.randfn(0.,.75 if big else 1.7)
+			var p:=at+run*along+run.orthogonal()*off
+			if p.y>float(world.zs(p.x))+.9:continue
+			var mesh:Mesh=loose[rng.randi()%(2 if big else 3)]
 			var b:=mesh.get_aabb()
-			var across:=lerpf(.7,3.4,pow(rng.randf(),1.7))
-			var high:=across*rng.randf_range(.38,.58)
-			var turned:=Basis.from_euler(Vector3(rng.randf_range(-.16,.16),rng.randf()*TAU,rng.randf_range(-.16,.16)))
-			var set_:=Transform3D(turned.scaled_local(Vector3(across/b.size.x,high/b.size.y,across*rng.randf_range(.6,.95)/b.size.z)),Vector3(p.x,0.,p.y))
-			set_.origin.y=float(world.drawn_height(p.x,p.y))-b.position.y*high/b.size.y+(.30 if Vector2(p.x-at.x,(p.y-at.y)*1.6).length()<box.size.x*wide*.30 else 0.)-high*rng.randf_range(.12,.30)
-			_lay(world,mesh,set_,mat,'SolbaramReefStone_%d_%d'%[gi,k]);stones+=1
+			var across:=rng.randf_range(2.4,4.4)*(1.-.07*absf(along)) if big else lerpf(.3,1.5,pow(rng.randf(),1.8))
+			var high:=across*(rng.randf_range(.34,.50) if big else rng.randf_range(.45,.75))
+			var turned:=Basis.from_euler(Vector3(rng.randf_range(-.22,.22),rng.randf()*TAU,rng.randf_range(-.22,.22)))
+			var how:=Transform3D(turned.scaled_local(Vector3(across/b.size.x,high/b.size.y,across*rng.randf_range(.6,.95)/b.size.z)),Vector3(p.x,0.,p.y))
+			how.origin.y=maxf(float(world.drawn_height(p.x,p.y)),-.55)-b.position.y*high/b.size.y-high*rng.randf_range(.16,.34)
+			var node:=MeshInstance3D.new()
+			node.mesh=mesh;node.transform=how;node.material_override=mat
+			node.name='SolbaramReefStone_%d_%d'%[gi,k]
+			world.add_child(node);stones+=1
 	var report:={'groups':3,'stones':stones,'seed':991271}
 	world.set_meta('solbaram_beach_crests',report);return report
