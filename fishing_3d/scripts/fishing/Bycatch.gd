@@ -11,6 +11,18 @@ extends RefCounted
 const KINDS := {
 	"mussel": {"name": "홍합 덩어리", "model": "MusselClump", "every": 3, "seed": -1, "size": Vector2(.12, .20), "kg": Vector2(.3, 1.5),
 		"lift": .62, "pace": .50, "pull": Vector2.ZERO, "lets_go": .10, "stays": 0.0, "bait": 3},
+	"kelp": {"name": "미역", "model": "SeaweedClump", "every": 3, "seed": 0, "size": Vector2(.25, .45), "kg": Vector2(.15, .8),
+		"lift": .46, "pace": .55, "pull": Vector2.ZERO, "lets_go": .22, "stays": 0.0, "bait": 0},
+	"green_laver": {"name": "파래 뭉치", "model": "SeaweedClump", "every": 3, "seed": 1, "size": Vector2(.15, .32), "kg": Vector2(.08, .4),
+		"lift": .36, "pace": .62, "pull": Vector2.ZERO, "lets_go": .28, "stays": 0.0, "bait": 0},
+	"hornwort": {"name": "붕어마름", "model": "SeaweedClump", "every": 3, "seed": 2, "size": Vector2(.18, .40), "kg": Vector2(.06, .4),
+		"lift": .34, "pace": .62, "pull": Vector2.ZERO, "lets_go": .28, "stays": 0.0, "bait": 0},
+	"amur_starfish": {"name": "아무르불가사리", "model": "Starfish", "every": 2, "seed": 0, "size": Vector2(.12, .24), "kg": Vector2(.06, .35),
+		"lift": .30, "pace": .70, "pull": Vector2.ZERO, "lets_go": 0.0, "stays": 0.0, "bait": 0},
+	"bat_star": {"name": "별불가사리", "model": "Starfish", "every": 2, "seed": 1, "size": Vector2(.06, .12), "kg": Vector2(.03, .12),
+		"lift": .22, "pace": .75, "pull": Vector2.ZERO, "lets_go": 0.0, "stays": 0.0, "bait": 0},
+	"river_mussel": {"name": "말조개", "model": "FreshwaterMussel", "every": 3, "seed": -1, "size": Vector2(.06, .12), "kg": Vector2(.04, .22),
+		"lift": .26, "pace": .72, "pull": Vector2.ZERO, "lets_go": .16, "stays": 0.0, "bait": 3},
 	"mud_crab": {"name": "칠게", "model": "Crab", "every": 2, "seed": 0, "size": Vector2(.030, .042), "kg": Vector2(.02, .05),
 		"lift": .20, "pace": .75, "pull": Vector2(1.0, .22), "lets_go": .30, "stays": 14.0, "bait": 1},
 	"swimming_crab": {"name": "민꽃게", "model": "Crab", "every": 2, "seed": 1, "size": Vector2(.07, .11), "kg": Vector2(.08, .28),
@@ -23,7 +35,15 @@ const KINDS := {
 		"lift": .74, "pace": .38, "pull": Vector2(5.0, 2.1), "lets_go": .08, "stays": 20.0, "bait": 0},
 }
 ## Per place: what clings, and what walks up, each with its share.
-const CLINGS := {"estuary_breakwater": {"mussel": 1.0}}
+const CLINGS := {
+	"estuary_breakwater": {"mussel": .40, "kelp": .20, "amur_starfish": .16, "bat_star": .12},
+	"open_sea": {"amur_starfish": .25, "bat_star": .15},
+	"jeju_rocks": {"kelp": .45, "bat_star": .12},
+	"tidal_flat": {"green_laver": .60},
+	"sanbit_reservoir": {"hornwort": .45, "river_mussel": .25},
+	"cypress_bayou": {"hornwort": .55},
+	"fuji_lake": {"hornwort": .55},
+}
 const WALKS := {
 	"estuary_breakwater": {"swimming_crab": 1.0},
 	"tidal_flat": {"mud_crab": 1.0},

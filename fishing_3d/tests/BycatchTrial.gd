@@ -47,7 +47,11 @@ func rates() -> void:
 	check(plain * 4 < fine, "corn on open ground draws few: %d against %d" % [plain, fine])
 	for i in 2000:
 		check_quiet(Bycatch.walk("tidal_flat", "bottom", "worm", "edge", 12.0, d) == null and Bycatch.walk("tidal_flat", "wakasagi", "worm", "edge", 40.0, d) == null
-			and Bycatch.walk("mist_valley", "bottom", "worm", "edge", 40.0, d) == null and Bycatch.cling("tidal_flat", "bottom", "edge", d) == null, "none where it has no business")
+			and Bycatch.walk("mist_valley", "bottom", "worm", "edge", 40.0, d) == null and Bycatch.cling("solgae_bend", "bottom", "edge", d) == null, "none where it has no business")
+	for place: String in Bycatch.CLINGS:
+		var up := 0
+		for i in 20000: up += int(Bycatch.cling(place, "bottom", "edge", d) != null)
+		check(up / 200.0 >= 5.0 and up / 200.0 <= 20.0, "%s: %.1f in a hundred empty rigs" % [place, up / 200.0])
 	for id: String in Bycatch.KINDS:
 		var row: Dictionary = Bycatch.KINDS[id]
 		var gone := 0
@@ -59,7 +63,7 @@ func rates() -> void:
 			one.t = i * .07
 			check_quiet(one.load_now() >= 0.0 and one.load_now() < 1.2 and one.moved().is_finite() and one.pulls() >= 0.0 and one.pulls() <= 1.0, id + " pulls within reason")
 		check(absf(gone / 400.0 - row.lets_go) < .07, "%s lets go %.2f of the time" % [id, gone / 400.0])
-		check(Bycatch.of(id, d).choices(true).size() >= 2 or id == "", id + " has something to be done with it")
+		check(Bycatch.of(id, d).choices(true).size() >= 1, id + " has something to be done with it")
 
 
 var _said := {}
@@ -116,7 +120,7 @@ func reel_in(id: String) -> void:
 	f.visitor.goes = 2.0
 	f._visit_in = 0.0
 	# What only clings is met as the rig is wound in.
-	if id != "mussel": step(60)
+	if float(Bycatch.KINDS[id].stays) > 0.0: step(60)
 	f.reel_up()
 
 
@@ -137,13 +141,17 @@ func play() -> void:
 	step(60 * 16)
 	check(f.visitor == null and f.phase in ["wait", "bite"], "left alone it goes away again")
 
-	for id: String in ["mussel", "swimming_crab", "snapping_turtle", "slider", "tracaja", "mud_crab"]:
+	for id: String in Bycatch.KINDS:
 		reel_in(id)
 		var fish: int = f.index
 		check(f.phase == "retrieve" and f.clung != null and f.in_s >= 2.2 and f.in_s <= 10.0, "%s is on, %.1f s to the bank" % [id, f.in_s])
 		step(5)
-		OS.delay_msec(900)
-		step(1)
+		# Another thread makes it; the headless trial does not wait at sixty a second.
+		for i in 100:
+			if lake.haul.body != null: break
+			OS.delay_msec(100)
+			RenderingServer.force_sync()
+			lake.haul.follow(DT)
 		check(lake.haul.body != null, id + " is seen on the line")
 		var bent: float = lake.gear.nod
 		step(40)

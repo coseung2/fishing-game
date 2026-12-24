@@ -64,8 +64,17 @@ func follow(dt: float) -> void:
 		game.w.splash_burst(Vector3(at.x, swell, at.z), clampf(.16 + thing.size * .6, .16, .4), .3)
 
 
-func _made() -> void:
+## Until the other thread is done. It may itself be waiting for the renderer to
+## take a shader from it, which only this one can let happen.
+func _wait() -> void:
+	while not WorkerThreadPool.is_task_completed(_task):
+		RenderingServer.force_sync()
+		OS.delay_msec(1)
 	WorkerThreadPool.wait_for_task_completion(_task)
+
+
+func _made() -> void:
+	_wait()
 	_task = -1
 	body = _making[0]
 	_making = []
@@ -78,7 +87,7 @@ func _exit_tree() -> void:
 
 func clear() -> void:
 	if _task >= 0:
-		WorkerThreadPool.wait_for_task_completion(_task)
+		_wait()
 		_task = -1
 		if _making[0] != null: _making[0].free()
 		_making = []
@@ -122,6 +131,8 @@ func _process(dt: float) -> void:
 	var far := clampf(thing.size * 3.1, .19, .95)
 	var turn := Basis(Vector3.UP, 2.55 + _turn + .10 * sin(_shown * .7)) * Basis(Vector3.BACK, 0.0)
 	turn = Basis(Vector3.RIGHT, .34) * turn
+	# What is not alive hangs from the hook; a starfish shows its back.
+	if not thing.alive(): turn = Basis(Vector3.UP, (PI * .5 if thing.row().model == "Starfish" else .5) + _turn + .12 * sin(_shown * .7)) * Basis(Vector3.BACK, PI * .5)
 	var middle := turn * Vector3(-thing.size * (.5 if thing.turtle() else .42), 0, 0)
 	var held := Transform3D(turn, Vector3(0, .03 * far, -far) - middle)
 	body.transform = _from.interpolate_with(held, v)

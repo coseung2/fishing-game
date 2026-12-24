@@ -54,7 +54,7 @@ func run() -> void:
 	f.visitor = Bycatch.of(args[1], dice)
 	f.visitor.goes = 2.0
 	f._visit_in = 0.0
-	if args[1] != "mussel": await frames(120, 12)
+	if float(f.visitor.row().stays) > 0.0: await frames(120, 12)
 	f.reel_up()
 	var from := Time.get_ticks_usec()
 	lake.haul.follow(.016)

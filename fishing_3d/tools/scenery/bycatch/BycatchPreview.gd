@@ -23,7 +23,7 @@ func run():
 	for l:Array in [[Vector3(-38,-35,0),Color('fff4e5'),2.4],[Vector3(-25,145,0),Color('a9c3e1'),.85],[Vector3(-60,45,0),Color('ffffff'),.45]]:
 		var sun:=DirectionalLight3D.new();sun.rotation_degrees=l[0];sun.light_color=l[1];sun.light_energy=l[2];sun.shadow_enabled=l[2]>2.;bench.add_child(sun)
 	var eye:=Camera3D.new();bench.add_child(eye);eye.current=true;eye.fov=38.;eye.near=.002;eye.far=20.
-	var wanted:Array=['MusselClump','Crab','Turtle'] if args.size()<2 else Array(args[1].split(','))
+	var wanted:Array=['MusselClump','Crab','Turtle','SeaweedClump','Starfish','FreshwaterMussel'] if args.size()<2 else Array(args[1].split(','))
 	for asset:String in wanted:
 		var source=load('res://assets/bycatch/'+asset+'.gd')
 		var specs:Array=[]
@@ -31,6 +31,9 @@ func run():
 			'MusselClump':specs=[[60,.12],[61,.16],[62,.20]]
 			'Crab':specs=[[60,.04],[61,.12]]
 			'Turtle':specs=[[60,.20],[61,.30],[62,.40]]
+			'SeaweedClump':specs=[[60,.18],[61,.24],[62,.32]]
+			'Starfish':specs=[[60,.20],[61,.16]]
+			'FreshwaterMussel':specs=[[60,.06],[61,.09],[62,.12]]
 		for spec:Array in specs:
 			var obj:Node3D=source.build(spec[0],spec[1]);bench.add_child(obj)
 			var modes:Array=['lifted','swim'] if obj.has_method('set_lifted') else ['caught']

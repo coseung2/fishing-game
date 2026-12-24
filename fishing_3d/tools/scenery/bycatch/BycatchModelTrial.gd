@@ -87,8 +87,8 @@ func _pick_part(g:Dictionary,words:Array)->Dictionary:
 	return {}
 func _run_one(asset:String,seed_value:int,size:float,motion:bool)->Dictionary:
 	var script=load('res://assets/bycatch/'+asset+'.gd')
-	ck(script!=null,asset+' missing source')
-	if script==null:return {}
+	ck(script!=null and script.has_method('build'),asset+' missing or invalid build source')
+	if script==null or not script.has_method('build'):return {}
 	seed(73651);var ref:=randi();var after:=randi()
 	seed(73651);ck(randi()==ref,asset+' global RNG baseline')
 	var node:Node3D=script.build(seed_value,size)
@@ -135,25 +135,31 @@ func _run_one(asset:String,seed_value:int,size:float,motion:bool)->Dictionary:
 	if asset=='MusselClump':ck(absf(maxf(maxf(b.size.x,b.size.y),b.size.z)-size)<size*.07,asset+' clump max span differs')
 	elif asset=='Crab':ck(absf(body_rect.z-size)<size*.01,asset+' carapace width differs')
 	elif asset=='Turtle':ck(absf(body_rect.x-size)<size*.015,asset+' shell length differs')
+	elif asset in ['SeaweedClump','Starfish','FreshwaterMussel']:ck(absf(maxf(maxf(b.size.x,b.size.y),b.size.z)-size)<size*.075,asset+' declared span differs')
 	var info:={'asset':asset,'seed':seed_value,'size_m':size,'variant':str(node.get_meta('variant','unknown')),'meshes':g.meshes.size(),'tris':mtri,'bbox':str(b),'body_part_bbox':str(body_rect),'hook':str(g.hooks),'max_joint_changes':max_moved,'max_local_hinges':max_local,'sha256':digest}
 	print('BYCATCH_MODEL ',JSON.stringify(info))
 	node.free()
 	return info
 func run():
 	var args:=OS.get_cmdline_user_args()
-	var wanted:Array=['MusselClump','Crab','Turtle'] if args.is_empty() else Array(args)
-	var result:Array=[]
+	var wanted:Array=['MusselClump','Crab','Turtle','SeaweedClump','Starfish','FreshwaterMussel'] if args.is_empty() else Array(args)
+	var result:Array=[];var expected_count:=0
 	for asset:String in wanted:
 		var specs:Array=[]
 		match asset:
 			'MusselClump':specs=[[60,.12,false],[61,.16,false],[62,.20,false]]
 			'Crab':specs=[[60,.04,true],[61,.12,true]]
 			'Turtle':specs=[[60,.20,true],[61,.30,true],[62,.40,true]]
+			'SeaweedClump':specs=[[60,.18,true],[61,.24,true],[62,.32,true]]
+			'Starfish':specs=[[60,.20,false],[61,.16,false]]
+			'FreshwaterMussel':specs=[[60,.06,false],[61,.09,false],[62,.12,false]]
+		expected_count+=specs.size()
 		var hashes:={}
 		for spec in specs:
 			var r:=_run_one(asset,spec[0],spec[1],spec[2])
 			if r.is_empty():continue
 			ck(not hashes.has(r.sha256),asset+' same variant geometry')
 			hashes[r.sha256]=true;result.append(r)
+	ck(result.size()==expected_count and expected_count>0,'missing requested models')
 	print('BYCATCH_TRIAL checks=',checks,' failures=',failures,' models=',result.size(),' (geometry, articulation and seed only; no RTX)')
 	quit(1 if failures else 0)
