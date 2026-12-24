@@ -2147,6 +2147,8 @@ func doorway(_x:float,_z:float,_wide:float)->bool:
 	return false
 ## How much deeper a tree stands than the ground at its middle: a trunk on a
 ## steep slope has its lower side in the soil too.
+## Of a tree this tall, how many times that.
+func sunk_by(_tall:float)->float: return 1.0
 func sunk_foot(_x:float,_z:float)->float:
 	return 0.0
 ## 0 to 1: a bar of open gravel, bare of soil and nearly of plants.

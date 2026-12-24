@@ -639,6 +639,7 @@ func woods():
 		dress.wood(_tree_spots())
 		waterside_kit()
 		dress.cover()
+		_slopes()
 		dress.turn(0.0)
 		return
 	var poses=[]
@@ -692,6 +693,33 @@ func woods():
 		# and oaks on the banks (maps/photoreal/mist_valley.json).
 		waterside_kit()
 
+## Early summer has closed over the slopes: ferns, brambles and saplings in
+## beds of three to seven, thick under the wood and thin on the steepest ground.
+func _slopes()->void:
+	var Cover:=load('res://maps/photoreal/ScanCover.gd')
+	var local:=RandomNumberGenerator.new()
+	local.seed=71993
+	var beds:={'fern':[],'shrub':[],'grass':[],'herb':[]}
+	for i in 4000:
+		var x:=local.randf_range(-92.0,92.0)
+		var z:=local.randf_range(-92.0,92.0)
+		var d:float=shore(x,z)
+		if d<3.2 or d>62.0 or trail(x,z,d)<1.9 or not kit_clear(x,z,1.0) or on_boulder(x,z): continue
+		if Vector2(x-14.3,z+6.4).length()<4.0: continue
+		var pick:=local.randf()
+		var own:=noise.get_noise_2d(x*1.6+210.0,z*1.6)
+		var id:='fern' if own+pick*.7<.30 else ('shrub' if pick>.46 else ('herb' if pick>.24 else 'grass'))
+		if d>30.0 and id!='shrub': id='shrub' if pick<.6 else 'fern'
+		for k in local.randi_range(3,7 if id!='shrub' else 4):
+			var at:=Vector2(x,z)+Vector2(local.randfn(0.0,.75),local.randfn(0.0,.75))
+			if shore(at.x,at.y)<2.6 or trail(at.x,at.y,d)<1.4 or on_boulder(at.x,at.y): continue
+			var size:=local.randf_range(.5,1.6)*float({'fern':1.15,'shrub':.95,'grass':.8,'herb':.9}[id])
+			beds[id].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(size*local.randf_range(.9,1.2),size,size*local.randf_range(.9,1.2))),Vector3(at.x,float(drawn_height(at.x,at.y))-.05,at.y)))
+	Cover.spread(self,'fern',beds.fern,13.0,72.0)
+	Cover.spread(self,'shrub',beds.shrub,14.0,110.0,true)
+	Cover.spread(self,'grass',beds.grass,11.0,48.0)
+	Cover.spread(self,'herb',beds.herb,11.0,44.0)
+
 # --- What the dresser asks ------------------------------------------------------
 
 ## A trodden way along the east bank, from the falls' foot past the rock, the
@@ -702,6 +730,8 @@ func trail(x:float,z:float,_d:float)->float:
 	return absf(x-line)
 func kit_path(x:float,z:float)->bool:
 	return trail(x,z,0.0)<1.2
+## A thick old stem reaches farther out over the slope than a sapling.
+func sunk_by(tall:float)->float: return clampf(tall/8.0,.5,2.1)
 func sunk_foot(x:float,z:float)->float:
 	var steep:=Vector2(height(x+1.0,z)-height(x-1.0,z),height(x,z+1.0)-height(x,z-1.0)).length()*.5
 	return minf(.10+maxf(steep-.05,0.0)*1.15,1.1)

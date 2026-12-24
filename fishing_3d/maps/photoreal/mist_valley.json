@@ -1,12 +1,12 @@
 {
   "place": "mist_valley",
   "ground": {
-    "main": "forest_leaves_03",
+    "main": "forest_ground_04",
     "alt": "dry_river_pebbles",
     "uv": 0.62,
     "alt_uv": 0.62,
-    "saturation": 0.42,
-    "gain": 3.6,
+    "saturation": 0.5,
+    "gain": 2.7,
     "alt_gain": 1.15
   },
   "stone": "mossy_rock",
@@ -186,15 +186,15 @@
         "fir_b": 0.0
       }
     },
-    "leaves": 0.18,
+    "leaves": 0.05,
     "green": 1.0,
-    "soil": "93b88f",
+    "soil": "7c9a6e",
     "gravel_tint": "7d868c",
     "stony": true,
     "flat": 0.3,
     "shade": 0.12,
     "soaked": 0.5,
-    "moss": 0.35,
+    "moss": 0.2,
     "hills": [
       "sanbit_hills",
       100.0,
@@ -205,7 +205,7 @@
       "broad_a": 0.0,
       "broad_b": 0.0
     },
-    "under": 0.6,
+    "under": 1.0,
     "hill_look": {
       "crisp": 0.8,
       "turned": [

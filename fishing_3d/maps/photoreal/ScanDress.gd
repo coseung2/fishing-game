@@ -176,7 +176,7 @@ func wood(groups: Array) -> void:
 			# The low forked scan is an old tree already at seven metres.
 			if id == 'broad_b': tall = minf(tall, 6.8)
 			var wide := lerpf(.9, 1.18, fposmod(own * 7.31, 1.0))
-			poses[id].append(Transform3D(Basis(t.basis.get_rotation_quaternion()).scaled(Vector3(wide, 1, wide) * tall), t.origin + Vector3.UP * (.22 - place.sunk_foot(t.origin.x, t.origin.z))))
+			poses[id].append(Transform3D(Basis(t.basis.get_rotation_quaternion()).scaled(Vector3(wide, 1, wide) * tall), t.origin + Vector3.UP * (.22 - place.sunk_foot(t.origin.x, t.origin.z) * place.sunk_by(tall))))
 	_grow(poses, stand, own_rows)
 	if soil != null:
 		for id in poses:
@@ -215,7 +215,7 @@ func _grow(poses: Dictionary, stand: FastNoiseLite, own_rows: Dictionary) -> voi
 		var tall := lerpf(.9, 3.1, roll * roll) * (1.0 if d > 3.5 else .7)
 		var id := 'broad_a' if pick < .62 or beside else ('broad_b' if pick < .72 or d < 7.0 else ('fir_b' if pick < .88 else 'pine_b'))
 		var broad := lerpf(1.15, 1.9, fposmod(pick * 7.0, 1.0)) if id.begins_with('broad') else 1.1
-		poses[id].append(Transform3D(Basis(Vector3.UP, spun).scaled(Vector3(broad, 1, broad) * tall), Vector3(x, place.height(x, z) - .05 - place.sunk_foot(x, z), z)))
+		poses[id].append(Transform3D(Basis(Vector3.UP, spun).scaled(Vector3(broad, 1, broad) * tall), Vector3(x, place.height(x, z) - .05 - place.sunk_foot(x, z) * place.sunk_by(tall), z)))
 	# Round the far water they lean out over it, so the bank is leaves down to
 	# the waterline, with gaps to stand and cast from.
 	for i in 5200:
@@ -236,7 +236,7 @@ func _grow(poses: Dictionary, stand: FastNoiseLite, own_rows: Dictionary) -> voi
 		# Toward the light over the water.
 		var out: Vector3 = place.toward_water(x, z)
 		var lean := Basis(out.cross(Vector3.UP).normalized(), -.28 if wet else -.06)
-		poses[id].append(Transform3D(lean * Basis(Vector3.UP, spun).scaled(Vector3(broad, 1, broad) * tall), Vector3(x, place.height(x, z) - .12 - place.sunk_foot(x, z), z)))
+		poses[id].append(Transform3D(lean * Basis(Vector3.UP, spun).scaled(Vector3(broad, 1, broad) * tall), Vector3(x, place.height(x, z) - .12 - place.sunk_foot(x, z) * place.sunk_by(tall), z)))
 	# Saplings and brush all up the far slope, over what was bare ground.
 	var slope: Array = own_rows.get('slope', [])
 	if slope.is_empty(): return
