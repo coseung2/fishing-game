@@ -79,6 +79,15 @@ uniform float caustics = 0.0;
 // The sun's strength (its light energy; MapBase.weather() passes it), which
 // the caustics follow: none without a sun.
 uniform float sunlight = 1.0;
+
+// Experimental, independent light-shaft gobo: optical scatter through the
+// visible water column, never a decal or a light projected onto dry land.
+// 0 is the original water; WeatherLook enables only the clear-river pilot.
+uniform float gobo_alpha : hint_range(0.0, 0.5) = 0.0;
+uniform float gobo_blur : hint_range(0.05, 0.35) = 0.14;
+uniform float gobo_sun = 0.0;
+uniform vec3 gobo_to_sun = vec3(0.0, 1.0, 0.0);
+uniform vec3 gobo_sun_color = vec3(1.0);
 // How far the water's edge falls back below its rest level between laps, in
 // metres (0 still). The surface stays where it is drawn; per pixel the water
 // is taken that much thinner where the lap has it lower, so the bank shows
@@ -122,6 +131,55 @@ float caustic_net(vec2 p, float t, float aa) {
 	}
 	float w = 0.16 + aa;
 	return (0.16 / w) * (1.0 - smoothstep(0.0, w, d2 - d1));
+}
+
+// Soft, projected water-surface caustic as a gobo in the light volume.
+// Midpoint samples stop at the first opaque refracted hit (no shafts through
+// the bed). Trace each back up the *refracted sun direction*; all samples on
+// the same ray share the same moving net, rather than painting lines on the
+// screen or on the bed. Existing caustics remain completely independent.
+// We approximate single scattering with an additive, bounded contribution.
+// No shadow-map access in this spatial fragment: the unmodified lit bed is
+// used only as a conservative sun-visibility proxy. No world fog/light cost.
+vec3 caustic_gobo_volume(vec3 enter, vec3 bed_w, vec3 sigma, vec3 wave_normal,
+		vec2 run, float px, float thick_r, float bed_luma) {
+	float below = enter.y - bed_w.y;
+	float path_len = length(bed_w - enter);
+	// Guard invalid/above-water samples and leave wet line/meniscus alone.
+	if (!(below > 0.12 && below < 12.0 && path_len > 0.2 && path_len < 24.0)) {
+		return vec3(0.0);
+	}
+	float span = min(min(path_len, thick_r), 4.8);
+	// Refract from air into fresh water (n = 1.333); small local wave tilt
+	// comes from the actual water shading, not a second ripple clock.
+	vec3 sun_normal = normalize(mix(vec3(0.0, 1.0, 0.0), wave_normal, 0.28));
+	vec3 up_ray = -refract(-normalize(gobo_to_sun), sun_normal, 0.75019);
+	if (up_ray.y < 0.25) {
+		return vec3(0.0);
+	}
+	vec3 along = (bed_w - enter) / path_len;
+	float step_len = span * 0.25;
+	vec3 scatter = vec3(0.0);
+	for (int i = 0; i < 4; i++) {
+		float s = (float(i) + 0.5) * step_len;
+		vec3 at = enter + along * s;
+		float d = max(enter.y - at.y, 0.0);
+		float sun_path = d / up_ray.y;
+		// World intersection on the water surface; same flow and phase as
+		// the bed net. The broadened kernel is a cheap analytic blur that
+		// loses fine contrast with depth, rather than a sharp grid.
+		vec2 q = at.xz + up_ray.xz * sun_path - flow * TIME * 0.6 + run * sin(TIME * 0.9) * 0.4;
+		float blur = clamp(gobo_blur, 0.05, 0.35) + px * 1.725 + 0.055 * d;
+		float mask = caustic_net(q * 1.15, TIME * 0.9, blur);
+		// Light travels down from surface then back along the view ray.
+		vec3 att = exp(-(sigma + vec3(0.14)) * (s + sun_path));
+		scatter += att * mask * step_len;
+	}
+	float shoreline = smoothstep(0.12, 0.45, below) * smoothstep(0.2, 0.65, span);
+	float visible_sun = smoothstep(0.015, 0.19, bed_luma);
+	// Natural sunlight scattered by water, not an opaque coloured beam.
+	vec3 tint = clamp(gobo_sun_color, vec3(0.0), vec3(1.0)) * vec3(0.74, 0.93, 1.0);
+	return scatter * tint * shoreline * visible_sun * 0.24;
 }
 
 // Crossing wind-wave trains (the same bearings and lengths as
@@ -446,6 +504,26 @@ void fragment() {
 	}
 	// No mirror right at the waterline, where the plane meets the ground.
 	float edge = smoothstep(0.0, 0.06, thick);
+	// Only visible, near, sunlit clear water receives the gobo. Strong
+	// white water, rain, an overcast/night sun, grazing/distant pixels and
+	// shallow wet edges lose it smoothly. The base (including the original
+	// caustic intensity, reflection, foam and wet line) is unchanged at 0.
+	if (gobo_alpha > 0.0 && gobo_sun > 0.0) {
+		float gobo = clamp(gobo_alpha, 0.0, 0.5) * clamp(gobo_sun, 0.0, 1.3);
+		gobo *= smoothstep(0.15, 0.45, gobo_to_sun.y);
+		gobo *= smoothstep(0.85, 1.45, clarity) * smoothstep(0.65, 1.0, murk);
+		gobo *= (1.0 - smoothstep(0.6, 1.6, quick)) * (1.0 - smoothstep(0.15, 0.65, torn_up));
+		gobo *= 1.0 - smoothstep(0.1, 0.6, rain);
+		gobo *= (1.0 - smoothstep(8.0, 24.0, eye_distance)) * (1.0 - smoothstep(0.06, 0.18, px));
+		if (gobo > 0.001 && thick_r > 0.2 && thick_r < 24.0 && cos_i > 0.12) {
+			vec3 gobo_bed = (INV_VIEW_MATRIX * vec4(bed_r.xyz, 1.0)).xyz;
+			vec3 original_bed = textureLod(screen_tex, uv_r, min(silt * thick_r, 3.0)).rgb;
+			float bed_luma = dot(original_bed, vec3(0.2126, 0.7152, 0.0722));
+			vec3 shafts = caustic_gobo_volume(wp - vec3(0.0, drop, 0.0), gobo_bed, sigma, nw, run, px, thick_r, bed_luma);
+			// Bounded positive radiance; preserve the unlit/reflection image.
+			under += min(shafts * gobo, vec3(0.045));
+		}
+	}
 	vec3 color = mix(under, refl, fresnel * edge);
 
 	// Foam laps where the water thins to nothing, breaking up with noise,

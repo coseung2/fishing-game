@@ -47,6 +47,11 @@ var _rain_mat: ShaderMaterial
 var _stars: MeshInstance3D
 var _key := ''
 var _sky_wait := 0.0
+## A one-place water-shaft pilot. Kept out of MapBase and the baked map specs
+## until the actual same-camera comparison has passed. Other places opt out.
+const GOBO_PILOT_PLACE := 'casimbu_riffle'
+const GOBO_PILOT_ALPHA := .26
+var _gobo_water: ShaderMaterial
 
 
 func setup(place, environment: Environment) -> void:
@@ -99,6 +104,35 @@ func setup(place, environment: Environment) -> void:
 	_clear = state(_made_at, 'clear', _made_at)
 	goal = _clear.duplicate()
 	now = goal.duplicate()
+	_setup_gobo()
+
+
+## Independent of the bed caustic: no legacy shader parameter, no new
+## lighting pass, and no changes to geometry/physics or baked place data.
+func _setup_gobo() -> void:
+	var m := world.water.material_override as ShaderMaterial
+	if m == null or m.shader == null or m.shader.resource_path != 'res://maps/photoreal/WaterReal.gdshader': return
+	_gobo_water = m
+	# Optional future look override is read without changing the current
+	# map JSON/bake. Clear-river pilot only; all other maps default to 0.
+	var custom: Variant = world.look.get('caustic_gobo')
+	var spec: Dictionary = custom if custom is Dictionary else {}
+	m.set_shader_parameter('gobo_alpha', clampf(float(spec.get('alpha', GOBO_PILOT_ALPHA if world.place_id == GOBO_PILOT_PLACE else 0.0)), 0.0, .5))
+	m.set_shader_parameter('gobo_blur', clampf(float(spec.get('blur', .14)), .05, .35))
+	_apply_gobo_light(world.sun, now)
+
+
+func _apply_gobo_light(sun: DirectionalLight3D, state_: Dictionary) -> void:
+	if _gobo_water == null: return
+	# The moon uses the same DirectionalLight3D in WeatherLook; it must not
+	# masquerade as sun shafts. State changes ease with the other weather.
+	var clear_sun := clampf(sun.light_energy / 1.45, 0.0, 1.3) * (1.0 - clampf(float(state_.moon), 0.0, 1.0)) * (1.0 - smoothstep(.1, .6, float(state_.deck)))
+	_gobo_water.set_shader_parameter('gobo_sun', clear_sun)
+	# setup() can run off-tree. Local sun basis matches the map's world axes,
+	# as in MapBase's leaf-shade lighting; no global transform needed.
+	_gobo_water.set_shader_parameter('gobo_to_sun', Basis.from_euler(sun.rotation).z)
+	var tint := sun.light_color.srgb_to_linear()
+	_gobo_water.set_shader_parameter('gobo_sun_color', Vector3(tint.r, tint.g, tint.b))
 
 
 ## How bright a painted sky is on the whole, for the cloud that closes it.
@@ -246,6 +280,7 @@ func _apply(sky: bool) -> void:
 	var water: ShaderMaterial = world.water.material_override
 	water.set_shader_parameter('rain', now.rain)
 	water.set_shader_parameter('sunlight', _base.sun / 1.45 * now.sun)
+	_apply_gobo_light(sun, now)
 	# The lake's own colour is lit like everything else.
 	# (Never quite black: the eye finds water by night from what sky it holds.)
 	water.set_shader_parameter('daylight', clampf(.12 * now.sun + .88 * now.sky + .08 * dark, .02, 1.0))

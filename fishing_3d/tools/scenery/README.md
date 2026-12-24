@@ -148,3 +148,9 @@ blender -b --python tools/scenery/life/creatures.py -- .
 ### 처음 한 번 튀는 프레임
 
 물보라, 물고기, UI 재질처럼 플레이 중 처음 쓰는 것은 `scripts/Warmup.gd`가 장소에 도착할 때 땅속에서 한 번 그려 준비합니다. 물고기는 찌를 기다리는 동안 뒤에서 불러옵니다. 새 효과를 더하면 멈춘 화면의 중앙값만 보지 말고, 걷고 던지고 올리는 동안의 가장 느린 프레임도 잽니다.
+
+
+### 수중 햇살 gobo 시험 (카심부 파일럿)
+
+- `WeatherLook`이 clear-river 파일럿 `casimbu_riffle`에서만 `gobo_alpha=.26`, `gobo_blur=.14`를 켠다. 나머지 장소는 `gobo_alpha=0`이다. 기존 `caustics`(바닥에 맺힌 빛 그물)와 별개인 Forward+ 수중 단일 산란 연출이다. 실제 광선 추적/그림자 맵은 아니므로 기본 바닥 밝기로 그늘을 보수적으로 약화한다. 수면 굴절 방향·흐름·시간·기존 caustic net을 공유하고, 얕은 물선·탁수·거품/급류·원거리·흐림·비·밤에서 약해지거나 꺼진다. 굴절로 먼저 만난 불투명 깊이까지만 적분하며, 양수 빛만 더하므로 원래 물을 어둡게 하지 않는다.
+- 동일 프레임 A/B: 기존 `water_ab_probe.gd`에 `gobo=0.26 period=day weather=clear`를 넣으면 C0/C1이 **gobo_alpha 0/.26만** 달라지며, 원래 caustics는 그대로다. 예: `godot --rendering-method forward_plus --audio-driver Dummy --fixed-fps 60 --path fishing_3d --script fishing_3d/tools/scenery/water_ab_probe.gd ++ casimbu_riffle builds/captures/casimbu-gobo.png gobo=0.26 period=day weather=clear from=0.4 to=1.0` (실기 위치는 `eye=... yaw=... pitch=...`로 고정). `gobo`를 생략하면 기존 바닥 caustic A/B 그대로. `WATER_GOBO`에 실제 alpha/blur/태양값과 방향, `WATER_AB`에 수면 전체의 signed mean/peak/최대 음수 변화/마른땅 변화/2단계 이상 밝아진 비율을 기록한다. 비·밤·다른 장소 기본값 off, 물선과 물 밖 변화/암전 없음, A/A 대비 노이즈·강도·반사 유지, 1080p 고정 카메라와 움직임, p95를 로컬 RTX에서 따로 확인한다. 소프트웨어 렌더러와 헤드리스 체크는 시각 승인 불가. 기존 맵 JSON과 MapBase 미수정이므로 독립 베이크 변경은 없다.
