@@ -158,6 +158,8 @@ func follow(dt:float):
 		jumping=point.y>0
 		ripple(Vector3(point.x,0,point.z))
 	_swim(point,dt)
+	game.w.pass_water(&'fish',point,point.y,real_size*.28,dt)
+	_stir(point,point.y,dt)
 	_hang()
 	if f.tug!=null:
 		if _tug_surface==null:
@@ -168,6 +170,18 @@ func follow(dt:float):
 		_tug_surface.step(dt,f.tug.mode,f.tug.fz,f.tug.reach(),real_at,f.hook,game.w)
 	elif _tug_surface!=null:
 		_tug_surface.clear()
+## A hooked fish near the top beats with its tail and rolls, and the water over
+## it heaves: broader for a long fish, livelier for a fresh one, less the deeper.
+var _stir_at:=.3
+func _stir(at:Vector3,under:float,dt:float)->void:
+	_stir_at-=dt
+	if _stir_at>0.0 or under>.05: return
+	_stir_at=randf_range(.35,.85)
+	var near:=1.0-smoothstep(.08,.55,-under)
+	if near<=.02: return
+	var life:=clampf(float(game.f.state.get('stamina',60.0))/100.0,.5,1.0)
+	var back:Vector3=specimen.global_basis.x.normalized()*real_size*-.35
+	game.w.touch_water(at+Vector3(back.x,0,back.z),clampf(real_size*1.1,.12,.8)*life*near)
 ## A few kinds jump, now and then: up and down again as anything thrown is.
 func _jump(dt:float)->float:
 	var f=game.f
@@ -283,6 +297,9 @@ func _beside_bank(dt:float)->void:
 	else: game.gear.reach(at,0.0)
 	specimen.position=at
 	specimen.rotation=turn
+	game.w.pass_water(&'fish',at,at.y-swell,real_size*.28,dt)
+	if f.raised<=.1: _stir(at,at.y-swell,dt)
+	if net.visible: game.w.pass_water(&'net',net.global_position,net.global_position.y-swell,.26,dt)
 	_carried=at
 	_hang()
 ## The fish is in the hand or in the net: it is brought before the eyes at once.

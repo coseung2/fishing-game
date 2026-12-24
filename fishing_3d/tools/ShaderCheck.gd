@@ -95,6 +95,14 @@ func _initialize() -> void:
 			fogs.append(volume)
 			root3d.add_child(volume)
 			drawn += 1
+		elif mode == Shader.MODE_PARTICLES and method == "forward_plus":
+			var spray := GPUParticles3D.new()
+			spray.amount = 16
+			spray.process_material = material
+			spray.draw_pass_1 = QuadMesh.new()
+			spray.position = Vector3(0, 0, 1)
+			root3d.add_child(spray)
+			drawn += 1
 		elif mode == Shader.MODE_CANVAS_ITEM:
 			# Small, so the quads behind stay in view.
 			var tile := ColorRect.new()
