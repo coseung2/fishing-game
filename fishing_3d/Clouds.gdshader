@@ -13,5 +13,5 @@ void sky(){
  for(int i=0;i<5;i++){v+=n(p)*a;p=mat2(vec2(1.77,1.1),vec2(-1.1,1.77))*p;a*=.49;}
  vec3 sky=mix(horizon,zenith,smoothstep(.01,.64,y));
  vec3 cloud=mix(cloud_light,cloud_dark,smoothstep(.41,.84,v));
- COLOR=weathered(mix(sky,cloud,smoothstep(cover.x,cover.y,v)*smoothstep(.02,.15,y))*energy,EYEDIR,AT_CUBEMAP_PASS);
+ COLOR=weathered(mix(sky,cloud,smoothstep(cover.x,cover.y,v)*smoothstep(.02,.15,y))*energy,EYEDIR);
 }
