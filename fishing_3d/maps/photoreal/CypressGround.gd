@@ -86,7 +86,7 @@ static func plan(world) -> Dictionary:
 		var direction := Vector2.from_angle(a+PI*.5+rng.randf_range(-.40,.40))
 		for j in rng.randi_range(9,18):
 			var p := at+direction*rng.randfn(0.,1.85)+direction.orthogonal()*rng.randfn(0.,.63)
-			var scale := rng.randf_range(.71,1.24)
+			var scale := rng.randf_range(.54,.93) if type=="cattail" else rng.randf_range(.71,1.24)
 			var y:=float(world.drawn_height(p.x,p.y))
 			if _hard(p,scale*.57) or not _clear_trunks(world,p,scale*.41): continue
 			if type=="cattail" and (y<-.61 or y>.28): continue

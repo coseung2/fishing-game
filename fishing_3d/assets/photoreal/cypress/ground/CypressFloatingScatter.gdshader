@@ -25,7 +25,7 @@ void fragment() {
 	if (organ > .74 && organ < .90) {
 		// ~1 cm cells across the 7.5 cm carrier tile: jittered oval fronds,
 		// random palette (duckweed green to grey-green salvinia), no grid lines.
-		vec2 g = UV * 6.5;
+		vec2 g = UV * 4.4;
 		vec2 cell = floor(g);
 		vec2 f = fract(g) - .5;
 		float h = hash(cell + root_xz * 7.3);
@@ -36,12 +36,12 @@ void fragment() {
 		float ca = cos(ang), sa = sin(ang);
 		rf = vec2(ca * rf.x - sa * rf.y, sa * rf.x + ca * rf.y);
 		float rad = length(rf);
-		float fp = max(fwidth(UV).x, fwidth(UV).y) * 6.5;
+		float fp = max(fwidth(UV).x, fwidth(UV).y) * 4.4;
 		float dense = smoothstep(.55, 1.9, fp);
 		float exists = step(.15, h2);
-		float leaf = 1.0 - smoothstep(.29, .46, rad);
+		float leaf = 1.0 - smoothstep(.27, .43, rad);
 		float mott = noise(on_water * 2.3 + root_xz * 1.7) * .55 + noise(on_water * 7.1) * .45;
-		float cover = mix(exists * leaf, .84 + .12 * mott, dense);
+		float cover = mix(exists * leaf, .82 + .12 * mott, dense);
 		if (cover < mix(.40, .56, dense)) discard;
 		vec3 dark = vec3(.022, .052, .012);
 		vec3 mid = vec3(.062, .112, .032);

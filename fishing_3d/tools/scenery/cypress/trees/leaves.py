@@ -176,7 +176,7 @@ def moss_drape(rng, wide, tall):
         centres.append(cx)
         spread = R(.065, .105) * wide
         reach = R(.72, 1.0)
-        strands = rng.randint(9, 12)
+        strands = rng.randint(15, 20)
         # Broad twisted mat around the branch over the whole lock.
         for w in range(2):
             ya = tall - .012 - w * .036
@@ -215,7 +215,7 @@ def moss_drape(rng, wide, tall):
                 q = [a, a + way * leaf * .5 + bend * .15, a + way * leaf * .92 + bend * .6]
                 p.twig(q, .0017, .0009, c * R(.82, 1.16))
     # Loose strands wandering across neighbouring locks bind them into a sheet.
-    for _ in range(locks + 2):
+    for _ in range(locks + 5):
         l = rng.randrange(max(1, len(centres) - 1))
         xa, xb = centres[l], centres[min(l + 1, len(centres) - 1)]
         if xb < xa: xa, xb = xb, xa
