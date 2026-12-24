@@ -29,9 +29,13 @@ const WHOLE := 4.0
 const MOST_FACES := 24000
 const BUDGET_US := 1500
 const MOST := 900
+const FOREVER := 1 << 62
 
 var count := 0
 var ready_all := false
+var _unread: Array = []
+var _nth := 0
+var _from := Vector3.ZERO
 var _queue: Array = []
 var _hulls := {}
 var _ways := PackedVector3Array()
@@ -55,7 +59,8 @@ func gather(world: Node3D) -> void:
 		var y := 1.0 - 2.0 * (i + .5) / WAYS
 		var turn := i * 2.39996
 		_ways.append(Vector3(cos(turn) * sqrt(1.0 - y * y), y, sin(turn) * sqrt(1.0 - y * y)))
-	var at: Vector3 = world.spawn().get("position", Vector3.ZERO) if world.has_method("spawn") else Vector3.ZERO
+	_from = world.spawn().get("position", Vector3.ZERO) if world.has_method("spawn") else Vector3.ZERO
+	var known := {}
 	for n: GeometryInstance3D in world.find_children("*", "GeometryInstance3D", true, false):
 		if not n.visible: continue
 		var mesh: Mesh = n.mesh if n is MeshInstance3D else (n.multimesh.mesh if n is MultiMeshInstance3D and n.multimesh != null else null)
@@ -63,24 +68,70 @@ func gather(world: Node3D) -> void:
 		var mat := n.material_override
 		if mat == null and n is MeshInstance3D: mat = n.get_surface_override_material(0)
 		if mat == null: mat = mesh.surface_get_material(0)
-		if not hard(mat): continue
-		var box := mesh.get_aabb()
-		if n is MeshInstance3D: _ask(mesh, box, n.global_transform, at, true)
+		if not known.has(mat): known[mat] = hard(mat)
+		# The far meshes and the shadows are the same stones once more.
+		if known[mat] and n.visibility_range_begin <= 0.0 and n.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY: _unread.append(n)
+
+
+## What lays many of one mesh leaves word of where they went, in the node's own
+## space: transforms, or the renderer's numbers, sixteen to each. Asking the
+## renderer instead means waiting for it.
+static func laid(n: MultiMeshInstance3D, poses: Variant) -> void: n.set_meta(&"laid", poses)
+
+
+## Reads on where the rocks stand, within the frame's time.
+func _read_on(until: int) -> void:
+	while not _unread.is_empty() and Time.get_ticks_usec() < until:
+		var n: GeometryInstance3D = _unread[-1]
+		if n is MeshInstance3D:
+			if is_instance_valid(n): _ask(n.mesh, n.mesh.get_aabb(), n.global_transform, true)
+			_unread.pop_back()
+			continue
 		# Without a renderer nobody knows where the many of one mesh stand.
-		elif DisplayServer.get_name() != "headless":
-			for i in n.multimesh.instance_count if n.multimesh.visible_instance_count < 0 else n.multimesh.visible_instance_count:
-				_ask(mesh, box, n.global_transform * n.multimesh.get_instance_transform(i), at, false)
-	_queue.sort_custom(func(a: Array, b: Array) -> bool: return a[3] < b[3])
-	if _queue.size() > MOST: _queue.resize(MOST)
+		if (DisplayServer.get_name() == "headless" and not n.has_meta(&"laid")) or not _near(n):
+			_unread.pop_back()
+			continue
+		var many: MultiMesh = n.multimesh
+		var all := many.instance_count if many.visible_instance_count < 0 else many.visible_instance_count
+		var word: Variant = n.get_meta(&"laid", null)
+		if word is Array: all = mini(all, word.size())
+		var box := many.mesh.get_aabb()
+		var small := pow(LEAST / box.size.length(), 2.0)
+		while _nth < all and (_nth % 64 != 0 or Time.get_ticks_usec() < until):
+			var how: Transform3D
+			if word is Array: how = word[_nth]
+			elif word is PackedFloat32Array:
+				var k := _nth * 16
+				how = Transform3D(Vector3(word[k], word[k + 4], word[k + 8]), Vector3(word[k + 1], word[k + 5], word[k + 9]), Vector3(word[k + 2], word[k + 6], word[k + 10]), Vector3(word[k + 3], word[k + 7], word[k + 11]))
+			else: how = many.get_instance_transform(_nth)
+			_nth += 1
+			if maxf(how.basis.x.length_squared(), maxf(how.basis.y.length_squared(), how.basis.z.length_squared())) >= small:
+				_ask(many.mesh, box, n.global_transform * how, false)
+		if _nth < all: return
+		_nth = 0
+		_unread.pop_back()
+	if _unread.is_empty():
+		_queue.sort_custom(func(a: Array, b: Array) -> bool: return a[3] < b[3])
+		if _queue.size() > MOST: _queue.resize(MOST)
 
 
-func _ask(mesh: Mesh, box: AABB, how: Transform3D, at: Vector3, alone: bool) -> void:
+## Whether any of the many may be in the way: told by the box round them all,
+## since asking where each one stands takes longer.
+func _near(n: MultiMeshInstance3D) -> bool:
+	var one := n.multimesh.mesh.get_aabb().size
+	if maxf(one.x, maxf(one.y, one.z)) < LEAST * .4: return false # Gravel, at any size it is laid in.
+	var here := n.global_transform * n.get_aabb()
+	var far := Vector2(_from.x - clampf(_from.x, here.position.x, here.end.x), _from.z - clampf(_from.z, here.position.z, here.end.z)).length()
+	return far <= REACH and here.end.y >= DEEPEST and here.position.y <= (_from.y + ON_BANK if far < CLOSE else HIGHEST)
+
+
+func _ask(mesh: Mesh, box: AABB, how: Transform3D, alone: bool) -> void:
 	var here := how * box
 	var span := maxf(here.size.x, maxf(here.size.y, here.size.z))
 	if span < LEAST or here.end.y < DEEPEST: return
 	var c := here.get_center()
-	var far := maxf(0.0, Vector2(c.x - at.x, c.z - at.z).length() - span * .5)
-	if far > REACH or here.position.y > (at.y + ON_BANK if far < CLOSE else HIGHEST): return
+	var far := maxf(0.0, Vector2(c.x - _from.x, c.z - _from.z).length() - span * .5)
+	if far > REACH or here.position.y > (_from.y + ON_BANK if far < CLOSE else HIGHEST): return
 	if span < WHOLE and far >= CLOSE:
 		# Lying in the bed it is ground already.
 		var bed: float = _world.height(c.x, c.z)
@@ -90,6 +141,9 @@ func _ask(mesh: Mesh, box: AABB, how: Transform3D, at: Vector3, alone: bool) -> 
 
 func _process(_dt: float) -> void:
 	var until := Time.get_ticks_usec() + BUDGET_US
+	if not _unread.is_empty():
+		_read_on(until)
+		return
 	while not _queue.is_empty() and Time.get_ticks_usec() < until: _make(_queue.pop_front())
 	if _queue.is_empty():
 		ready_all = true
@@ -99,6 +153,7 @@ func _process(_dt: float) -> void:
 
 ## All at once (trials, films).
 func finish() -> void:
+	while not _unread.is_empty(): _read_on(FOREVER)
 	while not _queue.is_empty(): _make(_queue.pop_front())
 	ready_all = true
 	set_process(false)
@@ -244,6 +299,7 @@ const ROOM := .02
 const WIDE := 3.0
 var _over := -1
 var _rest := 0
+var _wide := WIDE
 ## Where a line drawn tight from `a` to `b` bends, and lies on what is between:
 ## over it or round either side, whichever is shortest, and the same way until
 ## it is clear again. Empty when nothing is in the way.
@@ -267,12 +323,18 @@ func bends(a: Vector3, b: Vector3) -> PackedVector3Array:
 		_rest -= 1
 		return none
 	var side := way.cross(Vector3.UP).normalized()
-	var ways := [side.cross(way).normalized(), side, -side]
+	var up := side.cross(way).normalized()
+	var ways := [up, side, -side, (up + side).normalized(), (up - side).normalized(), -up]
 	var best := none
 	var least := INF
-	for k in 3 if _over < 0 else 1:
+	for k in ways.size() if _over < 0 else 1:
+		if k == 3 and not best.is_empty(): break # The odd ways only when none of the plain ones is clear.
 		var turn: int = k if _over < 0 else _over
+		_wide = WIDE
 		var path := _taut(a, b, way, ways[turn], from, to, long)
+		if path.is_empty():
+			_wide = WIDE * .3 # Something else may stand farther out on that side.
+			path = _taut(a, b, way, ways[turn], from, to, long)
 		if path.is_empty(): continue
 		var length := a.distance_to(path[0]) + path[-1].distance_to(b)
 		for i in path.size() - 1: length += path[i].distance_to(path[i + 1])
@@ -322,9 +384,9 @@ func _taut(a: Vector3, b: Vector3, way: Vector3, up: Vector3, from: float, to: f
 ## How far what is in the way goes to this side of the straight line at `on`.
 ## False when it goes too far for the line to get past there.
 func _feel(points: Array[Vector2], on: Vector3, way: Vector3, up: Vector3, a: Vector3) -> bool:
-	var hit := _hit(on + up * WIDE, on)
+	var hit := _hit(on + up * _wide, on)
 	if hit.is_empty(): return true
 	var h := up.dot(hit.position - on)
-	if h > WIDE - .05: return false
+	if h > _wide - .05: return false
 	points.append(Vector2(way.dot(on - a), h + ROOM))
 	return true

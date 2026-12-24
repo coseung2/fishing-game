@@ -68,6 +68,7 @@ func run() -> void:
 	stones = Blocks.new()
 	world.add_child(stones)
 	stones.gather(world)
+	stones._read_on(stones.FOREVER)
 	check(stones._queue.size() == 2, "only what is hard and near and in the water is taken: %d" % stones._queue.size())
 	stones.finish()
 	world.blocks = stones

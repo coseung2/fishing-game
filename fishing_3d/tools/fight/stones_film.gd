@@ -22,13 +22,17 @@ func run() -> void:
 	for i in 30: await process_frame
 	var t := Time.get_ticks_usec()
 	var stones = lake.w.ready_blocks(lake.p)
-	print("STONES %s gathered in %.1f ms, %d to make" % [args[0], (Time.get_ticks_usec() - t) / 1000.0, stones._queue.size()])
+	print("STONES %s listed in %.1f ms, %d meshes to read" % [args[0], (Time.get_ticks_usec() - t) / 1000.0, stones._unread.size()])
 	lake.menu("play")
 	var frames := 0
+	var waits: Array[float] = []
 	while not stones.ready_all and frames < 2000:
+		var began := Time.get_ticks_usec()
 		await process_frame
+		waits.append((Time.get_ticks_usec() - began) / 1000.0)
 		frames += 1
-	print("STONES %d made in %d frames" % [stones.count, frames])
+	waits.sort()
+	print("STONES %d made in %d frames, median %.1f ms, longest %.1f ms" % [stones.count, frames, waits[waits.size() / 2], waits[-1]])
 	lake._landed_once = true
 	lake.f.log_landed(5, 20.0)
 	# The nearest stone before the angler that the line can be thrown past.
@@ -86,8 +90,8 @@ func run() -> void:
 		var bent = stones.bends(lake.gear.tip.global_position, f.bob)
 		var path: PackedVector3Array = PackedVector3Array([lake.gear.tip.global_position]) + bent + PackedVector3Array([f.bob])
 		var cut := 0
-		for k in path.size() - 1: cut += int(not stones._hit(path[k], path[k + 1].lerp(path[k], .03)).is_empty())
-		if cut > 0: print("STONES cut %03d" % shot)
+		for k in path.size() - 1: cut += int(not stones._hit(path[k], path[k + 1].lerp(path[k], .03), stones.LAYER).is_empty())
+		if cut > 0: print("STONES cut %03d %s" % [shot, path])
 		if shot % 4 == 0: print("STONES %03d lure %s, stone top there %.2f, %d bends" % [shot, f.bob, stones.top(f.bob.x, f.bob.z), bent.size()])
 		shot += 1
 	took.sort()

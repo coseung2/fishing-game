@@ -9,6 +9,7 @@ extends Node3D
 ##   cast_blocked(p)  water that must not be fished (under a pier, a rock)
 ##   spawn / reset    where the angler stands and looks on arrival and on R
 ##   species_weights  relative odds per catalog row, from MapCatalog; [] keeps the old pool
+const WaterBlocks := preload('res://maps/WaterBlocks.gd')
 const Props=preload('res://assets/Props.gd')
 const MapCatalog=preload('res://maps/MapCatalog.gd')
 const Spots=preload('res://scripts/fishing/Spots.gd')
@@ -355,6 +356,7 @@ func batch(geo,poses,mat):
 	var node=MultiMeshInstance3D.new()
 	node.multimesh=mm
 	node.material_override=mat
+	if WaterBlocks.hard(mat if mat!=null else geo.surface_get_material(0)): WaterBlocks.laid(node,poses.duplicate())
 	add_child(node)
 	return node
 func reflect_lake(cam):

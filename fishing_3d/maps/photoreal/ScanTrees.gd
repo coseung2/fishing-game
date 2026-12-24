@@ -4,6 +4,7 @@ extends RefCounted
 ## sprays photographed from its real needles or leaves. Four meshes per tree
 ## take over from each other with distance; the farthest is still a solid
 ## tree, never a camera-facing sheet.
+const WaterBlocks := preload('res://maps/WaterBlocks.gd')
 
 const DIR := 'res://assets/photoreal/trees/'
 const SHADER := 'res://maps/photoreal/TreeScan.gdshader'
@@ -115,6 +116,7 @@ static func _batch(world, mesh: Mesh, poses: Array, at: Vector3, unit: float, na
 	node.multimesh = mm
 	node.position = at
 	node.name = name
+	WaterBlocks.laid(node, poses.map(func(t: Transform3D) -> Transform3D: return Transform3D(t.basis * unit, t.origin - at)))
 	world.add_child(node)
 	return node
 
