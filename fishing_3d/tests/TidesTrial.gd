@@ -3,8 +3,8 @@ extends SceneTree
 ## The tide at the four sea places (Tides): low water, the flood, high water
 ## and the ebb, read from the game clock with each place's own offset. It moves
 ## the bite odds of the fish that feed with it but never which fish a place
-## can give, the lake hands it to the rod only at rest, the HUD line names it,
-## and a new stage is announced. Freshwater places have no tide at all. Every
+## can give, the lake hands it to the rod only at rest, and the HUD line names
+## it without a notice. Freshwater places have no tide at all. Every
 ## save lives in a fresh user:// folder that the test removes.
 
 const LAKE := preload("res://Lake.tscn")
@@ -52,10 +52,14 @@ func row_of(catalog: Array, species_id: String) -> int:
 
 
 func stage_checks() -> void:
-	var flat := {0.0: "low", 59.9: "low", 60.0: "flood", 359.9: "flood", 360.0: "high", 419.9: "high", 420.0: "ebb", 719.9: "ebb", 720.0: "low", 780.0: "flood", -1.0: "ebb", 1439.9: "ebb"}
+	var flat := {290.0: "low", 349.9: "low", 350.0: "flood", 649.9: "flood", 650.0: "high", 709.9: "high", 710.0: "ebb", 1009.9: "ebb", 1010.0: "low", 1070.0: "flood", 289.0: "ebb"}
 	for at in flat:
 		check(Tides.stage_at("tidal_flat", at) == flat[at], "the creek at minute %s is %s: %s" % [str(at), flat[at], Tides.stage_at("tidal_flat", at)])
-	check(Tides.stage_at("estuary_breakwater", 119.9) == "ebb" and Tides.stage_at("estuary_breakwater", 120.0) == "low" and Tides.stage_at("estuary_breakwater", 180.0) == "flood", "the breakwater turns two hours after the creek")
+	check(Tides.stage_at("estuary_breakwater", 119.9) == "ebb" and Tides.stage_at("estuary_breakwater", 120.0) == "low" and Tides.stage_at("estuary_breakwater", 180.0) == "flood", "the breakwater turns by its own clock")
+	check(Tides.stage_at("tidal_flat", float(GameClock.OUTING_STARTS.dusk)) == "flood" and Tides.stage_at("tidal_flat", float(GameClock.OUTING_STARTS.dusk) - 1.0) == "low", "the water comes into the creek as the evening outing starts")
+	var runs := {1069.0: "", 1070.0: "first_flood", 1189.0: "first_flood", 1190.0: "", 650.0: "", 859.0: "", 860.0: "last_ebb", 1009.0: "last_ebb"}
+	for at in runs: check(Tides.run_at("tidal_flat", at) == runs[at], "at %s the run is '%s': %s" % [str(at), runs[at], Tides.run_at("tidal_flat", at)])
+	check(Tides.run_at("sanbit_reservoir", 1070.0) == "" and Tides.run_at("tidal_flat", NAN) == "", "no run without a tide")
 	check(Tides.stage_at("open_sea", 540.0) == "ebb" and Tides.stage_at("jeju_rocks", 540.0) == "flood" and Tides.stage_at("estuary_breakwater", 540.0) == "ebb", "at nine the rocks are on the flood, the boat and the breakwater on the ebb")
 	var boat := {}
 	for period_id in ["dawn", "day", "dusk"]:
@@ -74,7 +78,7 @@ func stage_checks() -> void:
 		check(not Tides.has_tide(place_id) and Tides.stage_at(place_id, 540.0) == "", "%s has no tide" % place_id)
 	check(Tides.stage_at("tidal_flat", NAN) == "" and Tides.stage_at("tidal_flat", INF) == "", "a minute that is not a number has no tide")
 	for stage in Tides.STAGES:
-		check(not Tides.word(stage).is_empty() and Tides.NEWS.has(stage) and str(Tides.NEWS[stage]).contains(Tides.word(stage)), "%s has a word and news that names it" % stage)
+		check(not Tides.word(stage).is_empty(), "%s has a word" % stage)
 	check(Tides.word("") == "" and Tides.word("storm") == "", "no tide has no word")
 	for place_id in Tides.PLACES:
 		check(not MapCatalog.find(place_id).is_empty(), "%s is a real place" % place_id)
@@ -113,6 +117,11 @@ func trait_checks(catalog: Array) -> void:
 	var low := BiteModel.condition_factor(catalog[goby], {"tide": "low"}, traits)
 	var flood := BiteModel.condition_factor(catalog[goby], {"tide": "flood"}, traits)
 	check(flood > low and low > 0.0, "%s bites more on the flood than at low water: %s against %s" % [goby_id, str(flood), str(low)])
+	var first := BiteModel.condition_factor(catalog[goby], {"tide": "flood", "run": "first_flood"}, traits)
+	var gone := BiteModel.condition_factor(catalog[goby], {"tide": "ebb", "run": "last_ebb"}, traits)
+	check(first > flood and first > gone * 2.0, "the first of the flood is best and the last of the ebb slow: %s, %s, %s" % [first, flood, gone])
+	var skipper := row_of(catalog, "jjangttungeo")
+	check(BiteModel.condition_factor(catalog[skipper], {"tide": "low"}, traits) > BiteModel.condition_factor(catalog[skipper], {"tide": "flood"}, traits), "a skipper feeds on the bare mud")
 	check(is_equal_approx(BiteModel.condition_factor(catalog[goby], {"time": "day"}, traits), BiteModel.condition_factor(catalog[goby], {"time": "day", "storm": "x"}, traits)), "a missing tide leaves the odds alone")
 	var carp := row_of(catalog, "crucian_carp")
 	check(is_equal_approx(BiteModel.condition_factor(catalog[carp], {"tide": "low"}, traits), 1.0), "the tide does nothing to a fish with no table")
@@ -138,24 +147,21 @@ func lake_checks(folder: String) -> void:
 	check(f._bite_traits.has(goby_id) and f._bite_traits[goby_id].has("tide"), "the rod knows how the tide moves %s" % goby_id)
 
 	check(lake.travel("tidal_flat"), "the lake travels to the creek")
-	check(f.bite_conditions.get("tide") == "ebb" and lake.tide_here() == "ebb", "at nine the creek is on the ebb: %s" % str(f.bite_conditions))
-	check(lake.conditions_text().ends_with("  날물") and lake.conditions_text().split("  ").size() == 4, "the HUD line names the tide: %s" % lake.conditions_text())
+	check(f.bite_conditions.get("tide") == "flood" and lake.tide_here() == "flood", "at nine the creek is on the flood: %s" % str(f.bite_conditions))
+	check(lake.conditions_text().ends_with("  들물") and lake.conditions_text().split("  ").size() == 4, "the HUD line names the tide: %s" % lake.conditions_text())
 	var goby_row := -1
 	for row in f.catalog.size():
 		if str(f.catalog[row].get("species_id", "")) == goby_id:
 			goby_row = row
-	check(goby_row >= 0 and f._catch_entry(goby_row, 12.0).get("tide", "") == "ebb", "a catch at the creek is logged with its tide")
+	check(goby_row >= 0 and f._catch_entry(goby_row, 12.0).get("tide", "") == "flood", "a catch at the creek is logged with its tide")
 
-	lake.clock.set_minute(719.0)
+	lake.clock.set_minute(1009.0)
 	lake._later_notices.clear()
 	lake._tick_conditions(10.0)
 	check(f.bite_conditions.tide == "low" and lake.conditions_text().ends_with("  간조"), "low water reaches the rod: %s" % lake.conditions_text())
-	check(lake._later_notices.has(Tides.NEWS.low), "low water is announced: %s" % str(lake._later_notices))
-	lake._later_notices.clear()
-	lake._tick_conditions(10.0)
-	check(lake._later_notices.is_empty(), "the same stage is not announced twice: %s" % str(lake._later_notices))
+	check(lake._later_notices.is_empty(), "no notice of low water: %s" % str(lake._later_notices))
 
-	lake.clock.set_minute(779.0)
+	lake.clock.set_minute(1069.0)
 	f.phase = "wait"
 	lake._tick_conditions(10.0)
 	check(f.bite_conditions.tide == "low" and lake.tide_here() == "flood", "a cast keeps the tide it was thrown in")
@@ -165,10 +171,9 @@ func lake_checks(folder: String) -> void:
 	check(f.bite_conditions.tide == "flood" and lake.conditions_text().ends_with("  들물"), "the rod at rest takes the flood: %s" % lake.conditions_text())
 
 	lake._later_notices.clear()
-	lake._later_notices.append(Tides.NEWS.high)
 	lake._later_notices.append("다른 소식")
 	check(lake.choose_outing(1), "a step at rest is taken")
-	check(lake._later_notices.size() == 1 and lake._later_notices[0] == "다른 소식", "a step drops the news of a tide: %s" % str(lake._later_notices))
+	check(lake._later_notices.size() == 1 and lake._later_notices[0] == "다른 소식", "a step keeps other news waiting and adds none: %s" % str(lake._later_notices))
 	check(f.bite_conditions.get("tide") == lake.tide_here() and not lake.tide_here().is_empty(), "the new hour's tide reaches the rod")
 
 	lake.screen = "play"
@@ -182,15 +187,10 @@ func lake_checks(folder: String) -> void:
 	check(lake.picker.hour.text.contains("  %s  " % Tides.word(lake.tide_here())) and lake.picker.hour.text.contains("[ ↑ ↓ ]"), "the outing picker names the tide at a sea place: %s" % lake.picker.hour.text)
 
 	lake.notify("다른 소식")
-	lake._drop_notices([Tides.NEWS.ebb])
-	check(lake.expire > 0.0 and lake.message.text == "다른 소식", "other news on screen stays up")
-	lake.notify(Tides.NEWS.ebb)
 	lake._later_notices.clear()
-	lake._later_notices.append(Tides.NEWS.ebb)
-	lake._later_notices.append("다른 소식")
+	lake._later_notices.append("또 다른 소식")
 	check(lake.travel("open_sea"), "the lake travels to the boat")
-	check(lake._later_notices.size() == 1 and lake._later_notices[0] == "다른 소식", "news of the creek's tide stays at the creek: %s" % str(lake._later_notices))
-	check(not (lake.expire > 0.0 and lake.message.text == Tides.NEWS.ebb), "the creek's tide news on screen goes away on the trip")
+	check(lake._later_notices.size() == 1 and lake.expire > 0.0 and lake.message.text == "다른 소식", "news on screen and waiting outlives the trip: %s" % str(lake._later_notices))
 	check(f.bite_conditions.get("tide") == Tides.stage_at("open_sea", lake.clock.minute), "the boat's own tide reaches the rod")
 
 	check(lake.travel("sanbit_reservoir"), "the lake travels home")

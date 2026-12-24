@@ -5,6 +5,7 @@ extends SceneTree
 ## not at the journal, to exercise the real card, failed save, disposition and reload.
 
 const LAKE := preload("res://Lake.tscn")
+const Protected := preload("res://scripts/data/Protected.gd")
 const SHRIMP := "새우 미끼: 지렁이보다 큰 물고기를 노려요"
 const WORM := "지렁이 미끼: 무엇이든 무난하게 물어요"
 const GOLDEN_COUNT := 9
@@ -271,12 +272,15 @@ func exercise_new_species(path: String) -> void:
 	var expected_records := 4
 	for id in range(GOLDEN_COUNT, species_count):
 		var cm := species_height(id)
+		# A protected kind is met and let go.
+		var place := "release" if Protected.why(lake.f.catalog[id], cm) != "" else "bag"
 		result(id, cm)
-		tap(KEY_1)
+		tap(KEY_2 if place == "release" else KEY_1)
+		if lake.screen == "release": lake.landing._process(1.2)
 		expected_records += 1
 		# Row 9+ goes to the separate v2 history; the book reads both.
 		check(lake.screen == "play" and lake.catch_view().size() == expected_records
-			and int(lake.catch_view().back().get("id", -1)) == id and lake.catch_view().back().get("place") == "bag"
+			and int(lake.catch_view().back().get("id", -1)) == id and lake.catch_view().back().get("place") == place
 			and lake.records.size() == 4,
 			"new species recorded %d" % id)
 		discovered += 1
@@ -320,6 +324,8 @@ func run() -> void:
 		if FileAccess.file_exists(extended): DirAccess.remove_absolute(extended)
 		var purse: String = path.get_basename() + ".purse-v1.json" + suffix
 		if FileAccess.file_exists(purse): DirAccess.remove_absolute(purse)
+		var household: String = path.get_basename() + ".reservoir-v1.json" + suffix
+		if FileAccess.file_exists(household): DirAccess.remove_absolute(household)
 	check(DirAccess.remove_absolute(folder) == OK, "remove trial directory")
 	var extra := species_count - GOLDEN_COUNT
 	var expected_checks: int = GOLDEN_CHECKS + (10 * extra + 7 if extra > 0 else 0)

@@ -63,8 +63,11 @@ const MOMENTS := {
 	"fight": [[["icon:mouse_left"], "감기"], [["icon:mouse_right"], "대 당기기"], [["Shift", "icon:mouse_left"], "빨리 감기"]],
 }
 
+## Listed too while it is dark and the torch is out.
+const TORCH := [["5"], "손전등"]
+
 var game
-var _said := ""
+var _said := []
 var _lines := VBoxContainer.new()
 
 
@@ -94,30 +97,46 @@ func moment() -> String:
 	return "lure" if f.spin != null else "wait"
 
 
+## The lines that fit now. What the first lesson's cue says already is not
+## said twice.
+func now_lines() -> Array:
+	var lines: Array = MOMENTS[moment()].duplicate()
+	if game.clock.period() == "night" and not game.p.torch.on: lines.append(TORCH)
+	var cue: Array = game.lesson.line
+	return lines.filter(func(line: Array) -> bool: return cue.is_empty() or line[0] != cue[0]) + ALWAYS
+
+
 func follow(shown: bool) -> void:
 	visible = shown
 	if not shown: return
-	var now := moment()
+	var now := now_lines()
 	if now == _said: return
 	_said = now
 	for old in _lines.get_children():
 		_lines.remove_child(old)
 		old.queue_free()
-	for line: Array in MOMENTS[now] + ALWAYS:
+	for line: Array in now:
 		_lines.add_child(row(line, 17, 26))
 	set_anchors_and_offsets_preset(PRESET_CENTER_RIGHT, PRESET_MODE_MINSIZE, 36)
 
 
 ## The caps and pictures of one line, then what they do.
 static func row(line: Array, size: int, side: float) -> HBoxContainer:
-	var made := HBoxContainer.new()
-	made.mouse_filter = MOUSE_FILTER_IGNORE
-	made.add_theme_constant_override(&"separation", 5)
+	var made := caps(line[0], size, side)
 	var said := Kit.words(Label.new(), size)
 	said.add_theme_font_override(&"font", Kit.FONT)
 	said.text = line[1]
 	said.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	for key: String in line[0]:
+	made.add_child(said)
+	return made
+
+
+## The keys alone: a cap for each name, a picture for each "icon:".
+static func caps(keys: Array, size: int, side: float) -> HBoxContainer:
+	var made := HBoxContainer.new()
+	made.mouse_filter = MOUSE_FILTER_IGNORE
+	made.add_theme_constant_override(&"separation", 5)
+	for key: String in keys:
 		if key.begins_with("icon:"):
 			var pic := TextureRect.new()
 			pic.texture = Kit.icon(key.trim_prefix("icon:"))
@@ -138,7 +157,6 @@ static func row(line: Array, size: int, side: float) -> HBoxContainer:
 		word.add_theme_color_override(&"font_color", Kit.CREAM)
 		cap.add_child(word)
 		made.add_child(cap)
-	made.add_child(said)
 	return made
 
 

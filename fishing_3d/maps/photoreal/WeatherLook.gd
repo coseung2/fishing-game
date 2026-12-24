@@ -101,6 +101,18 @@ func _learn() -> void:
 		'night': float(world.look.get('air', {}).get('night', 1.0)), 'fill': env.ambient_light_color, 'gust': world.gust, 'deck': .60 if _photo != null else _light_of(_sky)}
 
 
+## The colour the place keeps at noon, whatever the hour has taken from it now.
+func colour_by_day() -> float:
+	return _base.colour if not _base.is_empty() else env.adjustment_saturation
+
+
+## The settings page has written the place's own colour over the hour's (Graphics).
+func recolour(by_day: float) -> void:
+	if _base.is_empty(): return
+	_base.colour = by_day
+	env.adjustment_saturation = by_day * now.colour
+
+
 ## The whole state for an hour and a weather, as a change from the light the
 ## place is built in: a clear day, or the hour its air names as "base_period"
 ## (a place made at sunset is already in its evening light).
