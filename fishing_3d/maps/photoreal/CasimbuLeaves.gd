@@ -252,18 +252,21 @@ static func thicket(world) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 440117
 	var bins := {}
-	for i in 9000:
-		var x := rng.randf_range(-118.0, 118.0)
-		var z := rng.randf_range(-118.0, 118.0)
+	for i in 11500:
+		# The last of them close the bend above the falls, where one looks
+		# straight up the river into the bank.
+		var bend := i >= 9000
+		var x := rng.randf_range(-118.0, 118.0) if not bend else rng.randf_range(-75.0, 30.0)
+		var z := rng.randf_range(-118.0, 118.0) if not bend else rng.randf_range(-118.0, -44.0)
 		var d: float = world.shore(x, z)
 		var beach: float = world._beach(x, z)
-		if d < 5.0 + beach * 10.5 or d > 34.0 + beach * 10.0: continue
+		if d < (5.0 if not bend else 1.0) + beach * 10.5 or d > (34.0 if not bend else 20.0) + beach * 10.0: continue
 		# The bank the angler walks stays open.
 		if Vector2(x - world.SHELF.x, z - world.SHELF.z).length() < 17.0: continue
 		# In clumps, thinning as the shade deepens.
 		var clump := sin(x * .31 + sin(z * .17) * 2.0) * sin(z * .27 + sin(x * .13) * 2.0)
-		if clump < rng.randf_range(-1.2, .25) + d * .008: continue
-		var high := rng.randf_range(1.3, 3.2) * (1.0 + .5 * maxf(0.0, clump))
+		if not bend and clump < rng.randf_range(-1.2, .25) + d * .008: continue
+		var high := (rng.randf_range(1.3, 3.2) + (d * .09 if bend else 0.0)) * (1.0 + .5 * maxf(0.0, clump))
 		var tile := Vector3i(floori(x / 24.0), rng.randi() % 3, floori(z / 24.0))
 		if not bins.has(tile): bins[tile] = []
 		var pivot := Vector3((tile.x + .5) * 24.0, 0, (tile.z + .5) * 24.0)

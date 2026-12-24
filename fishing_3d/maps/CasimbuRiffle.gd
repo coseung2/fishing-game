@@ -22,6 +22,7 @@ var _outer_ridges
 const CasimbuGrass=preload('res://maps/photoreal/CasimbuGrass.gd')
 const CasimbuGround=preload('res://maps/photoreal/CasimbuGround.gd')
 const CasimbuProps=preload('res://maps/photoreal/CasimbuProps.gd')
+const WornStone=preload('res://maps/photoreal/WornStone.gd')
 const CasimbuCanoe=preload('res://maps/photoreal/CasimbuCanoe.gd')
 const CasimbuTrees=preload('res://maps/photoreal/CasimbuTrees.gd')
 const CasimbuTurtleBody=preload('res://maps/photoreal/CasimbuTurtleBody.gd')
@@ -156,7 +157,10 @@ func build():
 	ridges(Vector3(0,0,0),310,-PI,PI,38,'5c7457',.4,180,11.0)
 	life()
 	waterside_kit()
-	if scanned: CasimbuGround.scatter(self,_soil)
+	if scanned:
+		CasimbuGround.scatter(self,_soil)
+		# Clear water over tawny stone: green only where it is deep.
+		water.material_override.set_shader_parameter('absorb',Vector3(.30,.13,.22))
 	Props.release()
 
 ## The ground alone, so the kit sheet (tools/scenery/place_kit_preview.gd)
@@ -242,9 +246,9 @@ func pedral():
 			var r=_build_randf_range(1.0,2.1)
 			ledge.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,.75,1.1)*r),Vector3(x,LEDGE*.55+_build_randf_range(-.25,.25),FALL_Z+_build_randf_range(-1.2,1.2))))
 		x+=_build_randf_range(.9,1.6)
-	# The scanned pedral uses one continuous closed rock surface. The
-	# original random draws above stay in place, even without its old rocks.
-	if not scanned: boulders(ledge,black)
+	# The scanned pedral is one continuous rock; worn blocks lie along its lip
+	# and break its line.
+	boulders(ledge,black)
 	for c in chutes:
 		var cxz=cx(FALL_Z)+c
 		var w=_build_randf_range(2.2,3.2)
@@ -268,7 +272,7 @@ func pedral():
 		spray.size=Vector2(w+2,2.2)
 		var sp=draw_mesh(self,spray,Vector3(cxz,.9,FALL_Z+2.4),shaded('res://maps/Mist.gdshader',{'density':.42,'scale':.3,'drift':Vector2(.03,-.4),'tint':Color('f2f6f2')}))
 		sp.rotation.x=-.1
-	if scanned: CasimbuFalls.add(self,FALL_Z,cx(FALL_Z),hw(FALL_Z),stone(black))
+	if scanned: CasimbuFalls.add(self,FALL_Z,cx(FALL_Z),hw(FALL_Z),WornStone.finish(Color('a08672'),.46,.8,.10))
 
 ## The angler's shelf: a broad black slab worn smooth by floods, with the
 ## gear a day's fishing leaves on it.
@@ -278,7 +282,7 @@ func shelf():
 		# One flood-worn outcrop with two lower ones run into it. What is stood on
 		# is still the three plain boxes.
 		var Timber:=load('res://maps/photoreal/Timber.gd')
-		var worn:Material=Fidelity.wet_scan_material('seaside_rock',.46,Color('c4a184'),0.0,.30)
+		var worn:Material=WornStone.finish(Color('c4a184'),.46,.8,.16)
 		if worn==null: worn=rock
 		for one:Array in [
 				[Transform3D(Basis(Vector3.UP,.25),SHELF),Vector3(5.4,.6,4.4),Vector3(6.4,1.8,5.3),SHELF.y+.3,17,.84],
@@ -293,10 +297,15 @@ func shelf():
 		slab(Transform3D(Basis(Vector3.UP,.5).rotated(Vector3.RIGHT,.06),SHELF+Vector3(1.6,.08,-2.6)),Vector3(3.2,.6,2.6),rock)
 	# Weathered rocks at the shelf's edges; the low ones go under at the waterline.
 	var kinds=['rock_07','rock_09','boulder_01','rock_moss_set_01']
+	var round_about:=[]
 	for i in 9:
 		var a=-1.2+i*.62+_build_randf_range(-.2,.2)
 		var p=SHELF+Vector3(cos(a)*_build_randf_range(3.2,4.4),_build_randf_range(-.6,-.2),sin(a)*_build_randf_range(2.8,3.8))
-		scenery(kinds[i%kinds.size()],p,_build_randf_range(1.2,2.4),_build_randf()*TAU,120)
+		var span:=_build_randf_range(1.2,2.4)
+		var turn:=_build_randf()*TAU
+		if not scanned: scenery(kinds[i%kinds.size()],p,span,turn,120)
+		else: round_about.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.1,.62,.9)*span*.5),Vector3(p.x,maxf(p.y,height(p.x,p.z)+span*.12),p.z)))
+	if scanned: boulders(round_about,Color('5a4f45'))
 	var top=SHELF.y+.3
 	prop('tackle_box',SHELF+Vector3(1.1,.3,1.3),.5)
 	prop('bucket',SHELF+Vector3(1.8,.3,.2))
@@ -313,6 +322,24 @@ func shelf():
 		CasimbuProps.shelf(self,visual)
 		CasimbuCanoe.moor(self,canoe,visual)
 	else: box(Vector3(15.0,.4,7.6),Vector3(.1,1.2,.1),PLANKS[5])
+
+## Broken water lying on the river; plain is what the headless tier draws.
+func _white(speed:float,cover:float,opacity:float,plain:Dictionary)->Material:
+	if not scanned: return shaded('res://maps/Stream.gdshader',plain)
+	return shaded('res://maps/photoreal/RiffleFoam.gdshader',{'speed':speed,'cover':cover,'opacity':opacity})
+
+## The river's own rocks are worn round; the shared kit's are split ones.
+func boulders(poses:Array,tint:=Color('897e70')):
+	if not scanned: return super.boulders(poses,tint)
+	var kinds:=[]
+	for k in 6: kinds.append([])
+	for i in poses.size(): kinds[i%6].append(poses[i])
+	var last
+	var small:bool=poses.size()>600
+	for k in 6:
+		if kinds[k].is_empty(): continue
+		last=batch(WornStone.of(k,small),seated(kinds[k]),WornStone.finish(tint.lerp(Color("f4dfc6"),.88),.6,.8,.13))
+	return last
 
 ## White water between boulders below the falls, and riffles downstream.
 func rapids():
@@ -332,13 +359,13 @@ func rapids():
 	for p in foam_at:
 		var patch=QuadMesh.new()
 		patch.size=Vector2(_build_randf_range(1.6,3.2),_build_randf_range(3,6))
-		var o=draw_mesh(self,patch,p+Vector3(0,.03,patch.size.y*.4),shaded('res://maps/Stream.gdshader',{'speed':1.1,'foam':.75,'opacity':.85,'stretch':Vector2(2,2.4),'body':.15,'fade_y':1.0}))
+		var o=draw_mesh(self,patch,p+Vector3(0,.03,patch.size.y*.4),_white(1.1,.62,.9,{'speed':1.1,'foam':.75,'opacity':.85,'stretch':Vector2(2,2.4),'body':.15,'fade_y':1.0}))
 		o.rotation=Vector3(-PI/2,_build_randf_range(-.25,.25),0)
 		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for z in [-33.0,-27.0,-21.0]:
 		var strip=QuadMesh.new()
 		strip.size=Vector2(hw(z)*1.9,7)
-		var o=draw_mesh(self,strip,Vector3(cx(z),.022,z),shaded('res://maps/Stream.gdshader',{'speed':1.0,'foam':.5,'opacity':.6,'stretch':Vector2(6,2.5),'body':.1,'fade_y':1.0}))
+		var o=draw_mesh(self,strip,Vector3(cx(z),.022,z),_white(1.0,.34,.8,{'speed':1.0,'foam':.5,'opacity':.6,'stretch':Vector2(6,2.5),'body':.1,'fade_y':1.0}))
 		o.rotation.x=-PI/2
 		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Stones scattered on the clear bed of the pool, seen from the shelf.
@@ -354,7 +381,7 @@ func rapids():
 		for k in 3:
 			var strip=QuadMesh.new()
 			strip.size=Vector2(_build_randf_range(5,9),_build_randf_range(4,7))
-			var o=draw_mesh(self,strip,Vector3(cx(z)+(k-1)*hw(z)*.55+_build_randf_range(-2,2),.025,z+_build_randf_range(-2,2)),shaded('res://maps/Stream.gdshader',{'speed':.85,'foam':.45,'opacity':.6,'stretch':Vector2(3,2),'body':.15,'fade_y':1.0}))
+			var o=draw_mesh(self,strip,Vector3(cx(z)+(k-1)*hw(z)*.55+_build_randf_range(-2,2),.025,z+_build_randf_range(-2,2)),_white(.85,.30,.75,{'speed':.85,'foam':.45,'opacity':.6,'stretch':Vector2(3,2),'body':.15,'fade_y':1.0}))
 			o.rotation=Vector3(-PI/2,_build_randf_range(-.2,.2),0)
 			o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# The turtles' basking rock in the pool.
@@ -777,10 +804,10 @@ func shoal():
 	_shoal=MultiMeshInstance3D.new()
 	_shoal.multimesh=mm
 	var m=StandardMaterial3D.new()
-	m.albedo_color=Color('b9c4bc')
-	m.metallic=.5
-	m.roughness=.35
-	m.emission_enabled=true
+	m.albedo_color=Color('b9c4bc') if not scanned else Color('4f5a45')
+	m.metallic=.5 if not scanned else .15
+	m.roughness=.35 if not scanned else .5
+	m.emission_enabled=not scanned
 	m.emission=Color('2a3a36')
 	_shoal.material_override=m
 	_shoal.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -39,6 +39,11 @@ uniform float normal_depth = 1.2;
 // How strongly the lapping water moves the wet line.
 uniform float lap = 0.05;
 
+// How much of the horizon the stone mirrors is wood and bank and not sky
+// (0 open water). Without it a wet rock at the foot of a forest is rimmed
+// white all round, like glass.
+uniform float canopy = 0.0;
+
 varying vec3 wp;
 varying vec3 wn;
 
@@ -129,11 +134,16 @@ void fragment() {
 
 	// A water film smooths the surface and hides the fine relief.
 	float rough = arm.g;
-	ROUGHNESS = mix(rough, mix(0.22, 0.05, max(pool, soaked * 0.6)), wet);
+	ROUGHNESS = mix(rough, mix(mix(0.22, 0.40, canopy), mix(0.05, 0.18, canopy), max(pool, soaked * 0.6)), wet);
 	METALLIC = 0.0;
 	SPECULAR = mix(0.5, 0.55, wet);
 	AO = arm.r;
 	AO_LIGHT_AFFECT = 0.3;
-	vec3 nw = normalize(mix(relief, n, wet * mix(0.45, 0.9, pool)));
+	vec3 nw = normalize(mix(relief, n, wet * mix(0.45, 0.9, pool) * (1.0 - 0.6 * canopy)));
+	if (canopy > 0.0) {
+		vec3 to_eye = normalize(CAMERA_POSITION_WORLD - wp);
+		float sky = smoothstep(0.15, 0.85, reflect(-to_eye, nw).y);
+		SPECULAR *= mix(1.0, mix(0.12, 0.9, sky), canopy);
+	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 }

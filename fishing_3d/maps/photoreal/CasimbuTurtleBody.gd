@@ -1,6 +1,7 @@
 extends RefCounted
 ## Local Casimbu tracajá, actual 0.36m closed shell/body. No behaviour,
 ## motion RNG, collision, cast or root placement ownership in this module.
+const WornStone := preload('res://maps/photoreal/WornStone.gd')
 const RockKit=preload("res://maps/RockKit.gd")
 const SHELL_LENGTH:=.36
 const SHELL_HEIGHT:=.126
@@ -124,20 +125,9 @@ static func _leg(rear:bool,sign_value:float,delta:float,tuck:=0.)->ArrayMesh:
 static func support_triangles(world,poses:Array)->PackedVector3Array:
 	var out:=PackedVector3Array()
 	if world.scanned and world.stone_scan!="":
-		var n:=clampi(int(world.look.get("rock_variety",3)),1,12)
+		# The rock CasimbuRiffle.boulders draws for them.
 		for i in poses.size():
-			var xf:Transform3D=poses[i]
-			if n>3:
-				var h:=fposmod(sin(xf.origin.x*12.9898+xf.origin.z*78.233)*43758.5453,1.0)
-				var h2:=fposmod(sin(xf.origin.z*39.346+xf.origin.x*11.135)*24634.6345,1.0)
-				var b:=xf.basis.rotated(Vector3.UP,(h-.5)*TAU).rotated(Vector3.RIGHT,(fposmod(h*7.13,1.0)-.5)*.32)
-				xf=Transform3D(b.scaled(Vector3.ONE*(.84+.32*h2)),xf.origin)
-			xf=world.seated([xf])[0]
-			var k:=i%n
-			var jag:float=.22 if n<=3 else .2+.03*(k%3)
-			var bench:float=.18 if n<=3 else .15+.04*(k%4)
-			var mesh:=RockKit.rock(900+k,jag,bench,4,true)
-			_append_triangles(out,mesh,xf)
+			_append_triangles(out,WornStone.of(i%6),world.seated([poses[i]])[0])
 	else:
 		var rock:=SphereMesh.new();rock.radial_segments=8;rock.rings=4
 		for xf:Transform3D in poses:_append_triangles(out,rock,xf)
