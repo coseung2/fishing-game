@@ -329,6 +329,7 @@ func _species_odds(bait_name: String, rig_id: String, hooked: bool) -> Array:
 	# Shallow water is shallow at every depth, so no rig reaches a column there.
 	if conditions.get('spot','')=='shallows':
 		conditions.erase('column')
+	conditions=Spots.with_rise_column(conditions)
 	# Each place's own way of fishing (Styles) needs the column and spot together.
 	var style:=Styles.condition(_spot_place,conditions)
 	if not style.is_empty():
@@ -721,6 +722,8 @@ func click(pressed,player,world):
 		phase='fight'
 		cast_yaw=atan2(cast_from.x-target.x,cast_from.z-target.z)
 		hook=target
+		# A bait hooked there also startles the fish behind the stone: its lie empties too.
+		if spin==null and world!=null and world.has_method('taken'): world.taken(target.x,target.z)
 		spin=null
 		if player!=null: _last_eye=player.eye.global_transform
 		hooked_cm=SizeClass.length_for(index,randf())
@@ -785,7 +788,7 @@ func _work_lure(dt:float,player,world)->bool:
 	if drawn<0: return false
 	# With no hunter about, one that is elsewhere seldom comes after all.
 	if not schools.about(drawn,str(bite_conditions.get('time',''))) and randf()>=2.0*Schools.AWAY: return false
-	var keen: float=Spinning.LureMoves.likes(catalog[drawn].species_id,spin.move)*Feeding.lure_hour(catalog[drawn].species_id,str(bite_conditions.get('time','')))
+	var keen: float=Spinning.LureMoves.likes(catalog[drawn].species_id,spin.move)*Feeding.lure_hour(catalog[drawn].species_id,str(bite_conditions.get('time','')),_spot_place,str(spot_conditions.get('spot','')))
 	if randf()>=keen:
 		# Only a knock on it: there is a fish here, and this is not how it
 		# wants the lure.
