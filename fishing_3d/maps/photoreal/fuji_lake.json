@@ -90,7 +90,7 @@
   "kit": {
     "seed": 37760,
     "wet_rim": 0.22,
-    "caustics": 0.2,
+    "caustics": 0.08,
     "swash": 0.035,
     "cover": [
       [
