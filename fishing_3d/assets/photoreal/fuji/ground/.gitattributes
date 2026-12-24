@@ -1,0 +1,2 @@
+susuki.glb filter=lfs diff=lfs merge=lfs -text
+foot_nature.glb filter=lfs diff=lfs merge=lfs -text

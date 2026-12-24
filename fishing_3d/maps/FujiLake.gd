@@ -6,6 +6,20 @@ extends 'res://maps/MapBase.gd'
 ## island with a torii in the shallows; rental rowboats wait at a wooden
 ## jetty; black pines and red maples line the shore.
 
+const FujiIsland := preload('res://assets/photoreal/fuji/ground/FujiIsland.gd')
+const FujiGround := preload('res://assets/photoreal/fuji/ground/FujiGround.gd')
+const FujiTrees := preload('res://assets/photoreal/fuji/trees/FujiTrees.gd')
+const FujiRidges := preload('res://assets/photoreal/fuji/ridges/FujiRidges.gd')
+const Waterfront := preload('res://assets/photoreal/fuji/props/FujiWaterfront.gd')
+const ShoreLife := preload('res://assets/photoreal/fuji/audio_life/FujiShoreLife.gd')
+const FujiLeafFall := preload('res://assets/photoreal/fuji/drift/FujiLeafFall.gd')
+
+var _waterfront := Waterfront.new()
+var _shore_life: ShoreLife
+var _lanterns: Array[OmniLight3D] = []
+var _wick: ShaderMaterial
+var _lantern_period := ''
+
 const CENTER:=Vector3(0,0,-74)
 const WALK:=1.0
 const FUJI:=Vector3(-40,0,-372)
@@ -18,9 +32,8 @@ const ISLAND_CLEAR:=9.0
 const TORII_CLEAR:=3.0
 ## Half the width of the built ground (ground(220, 1.1)).
 const GROUND_HALF:=121.0
-## Photoreal tier: 2K scans for the bridge's, shrine's, jetty's and rowboats'
-## repeated flat wood and vermilion/black paint colours (merged into
-## look.paint in _ready; the web tier keeps its flat materials).
+## Per-place paint bindings remain available for the anglers' portable gear.
+## The architectural models supply their own directional joinery/granite scans.
 const PAINTS={
 	'855841':{'scan':'weathered_brown_planks','scale':.45,'tint':.32,'rough':.87},
 	'704d3b':{'scan':'weathered_brown_planks','scale':.45,'tint':.28,'rough':.86},
@@ -78,10 +91,28 @@ func cast_blocked(target:Vector3)->bool:
 	if Vector2(target.x,target.z).distance_to(ISLAND)<ISLAND_CLEAR: return true
 	if absf(target.x-30)<3 and target.z>-12: return true
 	if Vector2(target.x-TORII.x,target.z-TORII.z).length()<TORII_CLEAR: return true
-	if absf(target.x+24)<3 and target.z>-1: return true
+	if absf(target.x-JETTY.x)<3 and target.z>JETTY.z-7: return true
 	return false
 func ambience()->Dictionary:
-	return {'birds':-20.0,'wind':-25.0,'shore':-13.0,'shore_stream':'res://maps/audio/lapping.ogg'}
+	return ShoreLife.beds()
+
+func hear(period: String, weather_id: String, rod_tip := Vector3.INF) -> void:
+	super.hear(period, weather_id, rod_tip)
+	if _shore_life: _shore_life.hear(period, weather_id)
+	if period != _lantern_period: _light_lanterns(period)
+
+func heard(period: String, weather_id: String) -> PackedStringArray:
+	return ShoreLife.heard_here(period, weather_id)
+
+func set_audible(on: bool) -> void:
+	super.set_audible(on)
+	if on and _shore_life:
+		# The two retired looping emitters each used a motion draw on unmute.
+		# Keep the shared rise/boat schedule; our wildlife and heels use private RNGs.
+		motion_rng.randf()
+		motion_rng.randf()
+	if _shore_life: _shore_life.power(on)
+
 
 const TORII:=Vector3(27,0,-25)
 
@@ -107,10 +138,12 @@ func build():
 		'mirror_far':4000.0,
 	})
 	fuji()
-	# Wooded hills round the lake, lower ones in front of the mountain.
-	ridges(CENTER,210,-PI*.95,-PI*.25,46,'40553c',.6,140,1.0)
-	ridges(CENTER,210,PI*.25,PI*.95,52,'3f533b',.6,140,7.0)
-	ridges(Vector3(0,0,-60),230,-PI*.3,PI*.3,20,'34472f',.5,120,13.0)
+	# The surveyed catchment joins outside the playable land. The mountain's
+	# own summit DEM above is untouched; plain/headless still has its backdrop.
+	if not scanned or not FujiRidges.build(self):
+		ridges(CENTER,210,-PI*.95,-PI*.25,46,'40553c',.6,140,1.0)
+		ridges(CENTER,210,PI*.25,PI*.95,52,'3f533b',.6,140,7.0)
+		ridges(Vector3(0,0,-60),230,-PI*.3,PI*.3,20,'34472f',.5,120,13.0)
 	life()
 	Props.release()
 
@@ -118,8 +151,9 @@ func build():
 func terrain():
 	noise.seed=2236
 	noise.frequency=.05
-	ground(220,1.1,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'),.25,.55,
+	var land: MeshInstance3D = ground(220,1.1,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'),.25,.55,
 		[preload('res://assets/materials/bicolour_gravel_diff.webp'),preload('res://assets/materials/bicolour_gravel_nor.webp'),.5,1.7])
+	if scanned: FujiGround.apply(self, land)  # Visual displacement; original walk triangles remain authoritative.
 
 ## The mountain: a concave cone, snow on its upper third in streaks down its
 ## gullies, darker volcanic rock below. Vertex colours carry the shading.
@@ -140,8 +174,10 @@ func fuji():
 		# horizon here, so the mountain rises straight out of those hills.
 		var floor_m:=float(look.get('fuji_floor',1300.0))
 		var scale:=tan(rise)*far/(3745.0-floor_m)
-		if dem_mountain('fuji',eye+dir*far,scale,floor_m,eye,Vector2(2600,16700),12.0,1,
-				look.get('fuji',{}))!=null:
+		var summit:=dem_mountain('fuji',eye+dir*far,scale,floor_m,eye,Vector2(2600,16700),12.0,1,
+				look.get('fuji',{}))
+		if summit!=null:
+			FujiRidges.finish_summit(summit)
 			return
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -190,24 +226,28 @@ func fuji():
 	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func embankment():
-	var granite=surface('concrete_wall_004',.5,Color('c9c4b8'))
-	var paving=surface('concrete_floor_worn_001',.35,Color('cfc9bc'))
-	# The wall's face follows the shore, in short straight runs.
-	var x=-46.0
-	while x<26:
-		var z0=_shore_z(x)
-		var z1=_shore_z(x+4)
-		var mid=Vector3(x+2,WALK-1.3,(z0+z1)*.5)
-		var yaw=atan2(z1-z0,4.0)
-		slab(Transform3D(Basis(Vector3.UP,-yaw),mid),Vector3(4.05,2.6,.9),granite,false)
-		slab(Transform3D(Basis(Vector3.UP,-yaw),mid+Vector3(0,1.32,.0)),Vector3(4.1,.12,1.1),paving,false)
-		x+=4
+	# Render-only shore treatment; neither tier owns a walking or casting collider here.
+	if scanned:
+		FujiGround.embankment(self)
+	else:
+		var granite=surface('concrete_wall_004',.5,Color('c9c4b8'))
+		var paving=surface('concrete_floor_worn_001',.35,Color('cfc9bc'))
+		# The wall's face follows the shore, in short straight runs.
+		var x=-46.0
+		while x<26:
+			var z0=_shore_z(x)
+			var z1=_shore_z(x+4)
+			var mid=Vector3(x+2,WALK-1.3,(z0+z1)*.5)
+			var yaw=atan2(z1-z0,4.0)
+			slab(Transform3D(Basis(Vector3.UP,-yaw),mid),Vector3(4.05,2.6,.9),granite,false)
+			slab(Transform3D(Basis(Vector3.UP,-yaw),mid+Vector3(0,1.32,.0)),Vector3(4.1,.12,1.1),paving,false)
+			x+=4
 	# Stone lanterns (toro) along the promenade.
 	for lx in [-38.0,-22.0,-8.0,8.0,21.0]:
 		toro(Vector3(lx,WALK,_shore_z(lx)+2.6))
 	# Benches and anglers' things.
-	scenery('painted_wooden_bench',Vector3(-14,WALK,_shore_z(-14)+3.6),1.6,PI,90)
-	scenery('painted_wooden_bench',Vector3(14,WALK,_shore_z(14)+3.6),1.6,PI,90)
+	_waterfront.bench(self,Vector3(-14,WALK,_shore_z(-14)+3.6))
+	_waterfront.bench(self,Vector3(14,WALK,_shore_z(14)+3.6))
 	prop('rod_pod',Vector3(-2.2,WALK,_shore_z(-2.2)+.9),0.0)
 	prop('ice_box',Vector3(-4.6,WALK,13.4),.2)
 	prop('fold_chair',Vector3(-1.7,WALK,13.6),.3)
@@ -219,126 +259,100 @@ func _shore_z(x:float)->float:
 	while z>-10 and shore(x,z)>0: z-=.25
 	return z+.25
 
-func toro(at:Vector3):
-	var stone_mat=paint('a29d92',.95)
-	draw_mesh(self,lathe([Vector2(.42,0),Vector2(.42,.22),Vector2(.18,.3),Vector2(.14,1.0),Vector2(.3,1.06),Vector2(.32,1.18)],8,stone_mat),at,null)
-	var box_m=BoxMesh.new()
-	box_m.size=Vector3(.46,.44,.46)
-	draw_mesh(self,box_m,at+Vector3(0,1.42,0),stone_mat)
-	var light=BoxMesh.new()
-	light.size=Vector3(.3,.24,.48)
-	draw_mesh(self,light,at+Vector3(0,1.44,0),glow('ffd8a0',.6))
-	draw_mesh(self,lathe([Vector2(.5,0),Vector2(.44,.08),Vector2(.16,.32),Vector2(.06,.42),Vector2(.09,.5),Vector2(0,.58)],6,stone_mat),at+Vector3(0,1.64,0),null)
-	solid(at+Vector3(0,.9,0),Vector3(.6,1.8,.6))
+func toro(at: Vector3) -> void:
+	var lantern := _waterfront.place(self, &'lantern', at)
+	solid(at + Vector3(0,.9,0), Vector3(.6,1.8,.6))
+	if not scanned: return
+	if _wick == null:
+		for s in lantern.mesh.get_surface_count():
+			var finish := lantern.get_surface_override_material(s) as ShaderMaterial
+			if finish != null and finish.resource_name == 'Fuji_wick':
+				_wick = finish
+				_wick.set_shader_parameter('ember', .03)
+				break
+	# Small oil light inside the physically open chamber. No shadow-map cost;
+	# daytime and distant lanterns never add lights to the cluster.
+	var lamp := OmniLight3D.new()
+	lamp.name = "OilLight"
+	lamp.position = Vector3(0,1.32,0)
+	lamp.light_color = Color('ffbf79')
+	lamp.omni_range = 1.75
+	lamp.shadow_enabled = false
+	lamp.distance_fade_enabled = true
+	lamp.distance_fade_begin = 12.
+	lamp.distance_fade_length = 6.
+	lamp.visible = false
+	lantern.add_child(lamp)
+	_lanterns.append(lamp)
+
+func _light_lanterns(period: String) -> void:
+	_lantern_period = period
+	var amount := 0.
+	match period:
+		'dawn': amount = .18
+		'dusk': amount = .52
+		'night': amount = .65
+	if _wick != null: _wick.set_shader_parameter('ember', .03 + amount * 2.1)
+	for lamp in _lanterns:
+		lamp.light_energy = amount
+		lamp.visible = amount > 0.
 
 func shrine_island():
-	var red=paint('c23b22',.55)
-	var black=paint('1d1b1a',.6)
-	# Taiko bridge: a high arch of planks from the promenade to the island.
-	var steps=18
+	# On the unscanned tier, creating the old plank palettes advanced the same
+	# private stream that later sets boulder, mooring and forest positions.
+	# Warm those materials in their original order without drawing old meshes.
+	if not scanned: material(PLANKS[1])
+	_waterfront.place(self, &'bridge', Vector3(30,WALK,-1))
+	# The 18 original tilted tread colliders stay in the same poses. The
+	# seventy real visual deck planks follow that arch, not vice versa.
+	var steps = 18
 	for i in steps:
-		var t=(i+.5)/steps
-		var z=lerpf(9.0,-11.0,t)
-		var y=WALK-.1+sin(t*PI)*1.6
-		var slope=cos(t*PI)*1.6*PI/20.0
-		slab(Transform3D(Basis(Vector3.RIGHT,slope),Vector3(30,y,z)),Vector3(2.4,.14,20.0/steps+.05),material(PLANKS[1]))
-		if i%3==0:
-			for x in [-1.25,1.25]:
-				box(Vector3(30+x,y+.5,z),Vector3(.12,1.0,.12),'c23b22',false)
+		var t = (i+.5)/steps
+		var z = lerpf(9.0,-11.0,t)
+		var y = WALK-.1+sin(t*PI)*1.6
+		var slope = cos(t*PI)*1.6*PI/20.0
+		var deck = solid_at(Transform3D(Basis(Vector3.RIGHT,slope),Vector3(30,y,z)),
+				Vector3(2.4,.14,20.0/steps+.05))
+		deck.set_meta(&'footstep_surface', &'wood')
 	for x in [-1.25,1.25]:
-		var pts=[]
-		for i in 25:
-			var t=i/24.0
-			pts.append(Vector3(30+x,WALK+.9+sin(t*PI)*1.6,lerpf(9,-11,t)))
-		for i in 24:
-			var a:Vector3=pts[i]
-			var b:Vector3=pts[i+1]
-			var rail=BoxMesh.new()
-			rail.size=Vector3(.1,.1,a.distance_to(b)+.02)
-			var o=draw_mesh(self,rail,(a+b)*.5,red)
-			o.look_at_from_position((a+b)*.5,b,Vector3.UP)
 		solid(Vector3(30+x,WALK+1.4,-1),Vector3(.15,1.6,20))
-	for z in [3.0,-5.0]:
-		for x in [-1.1,1.1]:
-			var leg=CylinderMesh.new()
-			leg.top_radius=.12
-			leg.bottom_radius=.14
-			leg.height=3.2
-			draw_mesh(self,leg,Vector3(30+x,0,z),red)
 	# The island: rocks, a stone path, a small shrine with a copper roof.
 	var rocks=[]
 	for i in 26:
 		var a=_build_randf()*TAU
 		rocks.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,.7,1.1)*_build_randf_range(.6,1.4)),Vector3(ISLAND.x+cos(a)*7.4,_build_randf_range(-.4,.3),ISLAND.y+sin(a)*7.4)))
-	boulders(rocks,Color('8b857a'))
+	if not scanned or not FujiIsland.add(self,rocks): boulders(rocks,Color('8b857a'))
 	var shrine=Vector3(36,height(36,-21),-21)
-	slab(Transform3D(Basis(),shrine+Vector3(0,.3,0)),Vector3(3.2,.6,2.8),stone(Color('aaa496'),false))
-	slab(Transform3D(Basis(),shrine+Vector3(0,1.6,0)),Vector3(2.2,2.0,1.8),material(PLANKS[9]))
-	var roof=surface('rusty_metal_03',.6,Color('5f9a86'))
-	for side in [-1.0,1.0]:
-		slab(Transform3D(Basis(Vector3.FORWARD,side*.55),shrine+Vector3(side*.85,2.95,0)),Vector3(2.0,.1,2.9),roof,false)
-	var ridge_cap=BoxMesh.new()
-	ridge_cap.size=Vector3(.2,.2,3.0)
-	draw_mesh(self,ridge_cap,shrine+Vector3(0,3.45,0),black)
+	if not scanned: material(PLANKS[9])
+	_waterfront.place(self, &'shrine', shrine)
+	solid(shrine+Vector3(0,.3,0),Vector3(3.2,.6,2.8))
+	solid(shrine+Vector3(0,1.6,0),Vector3(2.2,2.0,1.8))
 	scenery('wooden_lantern_01',shrine+Vector3(-1.8,.6,-1.6),.55)
 	scenery('wooden_lantern_01',shrine+Vector3(1.8,.6,-1.6),.55)
-	torii(TORII,PI*.15)
+	_waterfront.place(self, &'torii', TORII, PI*.15)
 
-func torii(at:Vector3,yaw:float):
-	var root=Node3D.new()
-	add_child(root)
-	root.position=at
-	root.rotation.y=yaw
-	var red=paint('d0401f',.5)
-	var black=paint('1c1b1b',.55)
-	for x in [-2.1,2.1]:
-		var pillar=CylinderMesh.new()
-		pillar.top_radius=.26
-		pillar.bottom_radius=.3
-		pillar.height=6.2
-		var o=draw_mesh(root,pillar,Vector3(x,2.4,0),red)
-		o.rotation.z=-signf(x)*.03
-		var base=CylinderMesh.new()
-		base.top_radius=.34
-		base.bottom_radius=.36
-		base.height=1.2
-		draw_mesh(root,base,Vector3(x,-.4,0),black)
-	var nuki=BoxMesh.new()
-	nuki.size=Vector3(5.6,.36,.3)
-	draw_mesh(root,nuki,Vector3(0,4.3,0),red)
-	var gakuzuka=BoxMesh.new()
-	gakuzuka.size=Vector3(.3,.8,.26)
-	draw_mesh(root,gakuzuka,Vector3(0,4.9,0),red)
-	# Kasagi: the top lintel, its ends sweeping up.
-	for i in 9:
-		var t=(i-4)/4.0
-		var piece=BoxMesh.new()
-		piece.size=Vector3(.86,.42,.5)
-		var o=draw_mesh(root,piece,Vector3(t*3.4,5.55+t*t*.32,0),red)
-		o.rotation.z=t*.18
-		var cap=BoxMesh.new()
-		cap.size=Vector3(.88,.16,.62)
-		var c=draw_mesh(root,cap,Vector3(t*3.4,5.84+t*t*.34,0),black)
-		c.rotation.z=t*.18
-
+## The boat hire's jetty: its middle. The landward end sits on the bank's edge
+## stones, so one walks out on it level from the promenade to the boats.
+const JETTY:=Vector3(-24,WALK-.03,3.25)
 func jetty():
-	var plank=material(PLANKS[0])
-	slab(Transform3D(Basis(),Vector3(-24,WALK-.35,0)),Vector3(2.2,.14,12),plank)
-	var post=CylinderMesh.new()
-	post.top_radius=.09
-	post.bottom_radius=.1
-	post.height=2.6
-	var posts=[]
-	for z in [-5.5,-2.5,.5,3.5]:
-		for x in [-1.0,1.0]: posts.append(Transform3D(Basis(),Vector3(-24+x,-.6,z)))
-	batch(post,posts,material(PLANKS[5]))
+	if not scanned:
+		material(PLANKS[0])
+		material(PLANKS[5])
+		material(PLANKS[3])
+	var origin := JETTY
+	_waterfront.place(self, &'pier', origin)
+	# The floor runs on over the edge stones to the promenade: the ground under
+	# them falls away to the water.
+	var deck = solid_at(Transform3D(Basis(),origin+Vector3(0,0,.6)),Vector3(2.2,.14,13.2))
+	deck.set_meta(&'footstep_surface', &'wood')
 	for i in 3:
-		var b=boat('row')
-		b.position=Vector3(-26.6+(i%2)*5.2,0,-4+i*3.2)
-		b.rotation.y=PI*.5+_build_randf_range(-.1,.1)
+		# Clear the edge of the 2.2 m deck and the 3.7 m yawed hull.
+		# The float path, orientation draw and cast rules are unchanged.
+		var mooring := _waterfront.mooring_at(i,origin)
+		var b := _waterfront.place(self, &'rowboat', mooring, PI*.5+_build_randf_range(-.1,.1))
 		float_on_water(b,.6)
 	# A lone angler rowing a slow circuit far out on the lake.
-	var rower=boat('row')
+	var rower := _waterfront.place(self, &'rowboat')
 	sail(rower,[Vector3(-30,0,-60),Vector3(10,0,-82),Vector3(50,0,-70),Vector3(30,0,-110),Vector3(-20,0,-118),Vector3(-50,0,-90)],.9,.3)
 
 func woods():
@@ -346,43 +360,48 @@ func woods():
 	var maples=[]
 	var autumn_red=[]
 	var autumn_gold=[]
+	var promenade_pines=[]
 	var leaves_at=[]
 	for i in 2600:
 		var x=_build_randf_range(-110,110)
 		var z=_build_randf_range(-110,110)
 		var s=shore(x,z)
 		if s<3 or (z>-12 and s<16 and absf(x)<50) or _on_island(x,z): continue
-		var y=height(x,z)
-		var tr=Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*_build_randf_range(7,13)),Vector3(x,y-.3,z))
+		var y = drawn_height(x,z) if scanned else height(x,z)-.3
+		var tr=Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*_build_randf_range(7,13)),Vector3(x,y,z))
 		if _build_randf()<.38: maples.append(tr)
 		else: pines.append(tr)
 	# Specimen trees along the promenade.
 	for lx in [-44.0,-31.0,-16.0,-6.0,12.0,24.0]:
 		var tr=Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*_build_randf_range(6,8)),Vector3(lx,WALK-.2,_shore_z(lx)+7))
 		if int(lx)%2!=0:
-			pines.append(tr)
-		else:
-			leaves_at.append(tr.origin)
 			if scanned:
-				# Broadleaf scans on the two banks, rather than recoloured pine
-				# sprays on close specimens. Keep the authored promenade roots.
+				tr.origin.y = drawn_height(lx, tr.origin.z)
+				promenade_pines.append(tr)
+			else:
+				pines.append(tr)
+		else:
+			leaves_at.append(tr)
+			if scanned:
+				# Preserve the authored promenade anchors and their leaf drift.
 				var specimen:Transform3D=tr
-				specimen.origin.y=drawn_height(lx,tr.origin.z)-.05
+				specimen.origin.y=drawn_height(lx,tr.origin.z)
 				if lx<0.0: autumn_red.append(specimen)
 				else: autumn_gold.append(specimen)
 			else:
 				maples.append(tr)
-	crowns(pines,Vector3(.5,.62,.5),[0,2] if scanned else [1,2],'3d2e25')
-	crowns(maples,Vector3(1.15,.57,.32) if scanned else Vector3(1.25,.55,.3),[1,3] if scanned else [0,3],'4a3328')
 	if scanned:
-		crowns(autumn_red,Vector3(1.42,.43,.24),[1],'4a3328')
-		crowns(autumn_gold,Vector3(1.20,.70,.30),[3],'4a3328')
+		FujiTrees.plant(self, pines, maples, autumn_red, autumn_gold, promenade_pines)
+	else:
+		crowns(pines,Vector3(.5,.62,.5),[1,2],'3d2e25')
+		crowns(maples,Vector3(1.25,.55,.3),[0,3],'4a3328')
 	for p in leaves_at:
-		drift('leaves',p+Vector3(0,.3,0),Vector3(3,.6,3),26,{'color_a':Color('c4361c'),'color_b':Color('e0862a'),'fall_height':5.5,'fall_speed':.5,'size':.05})
+		# Keep each tree’s original yaw and scale for its leaf tips; plant uses the same 26 × 3 motion draws.
+		FujiLeafFall.plant(self,p)
 	if scanned:
 		# Photoreal tier: WeedsJS-style lakeside bands by shore distance:
 		# dry meadow grass up the bank, a shorter damp fringe at the water's
-		# edge and pale susuki plumes standing just behind it. The angler's
+		# edge. The new ground pass grows physical susuki culms behind it. The angler's
 		# promenade and casting lane (south shore, z > -12) stay clear.
 		# Near meadow grass is distance-culled (Grassworks).
 		var meadow=[]
@@ -401,7 +420,8 @@ func woods():
 			var s=shore(p.x,p.z)
 			if s<-.35 or s>2.2: continue
 			fringe.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.35).scaled(Vector3.ONE*_build_randf_range(.35,.8)),Vector3(p.x,height(p.x,p.z)+.1,p.z)))
-		var susuki=[]
+		# The new susuki uses its own seed. Consume only the old successful
+		# placement draws so all subsequent construction keeps its original state.
 		for i in 900:
 			var a=_build_randf()*TAU
 			var v=Vector2(cos(a)*100,sin(a)*84)*(lake_radius(a)+_build_randf_range(.0,.05))
@@ -409,14 +429,16 @@ func woods():
 			if p.z>-12 or _on_island(p.x,p.z): continue
 			var s=shore(p.x,p.z)
 			if s<.3 or s>3.5: continue
-			susuki.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.35).scaled(Vector3.ONE*_build_randf_range(.8,1.5)),Vector3(p.x,height(p.x,p.z)+.5,p.z)))
+			_build_randf()
+			_build_randf()
+			_build_randf_range(.8,1.5)
 		var gn=reeds(meadow,'5d6a3a','8a8550',.022,1.4)
 		gn.visibility_range_end=50.0
 		gn.visibility_range_end_margin=6.0
 		# Swap the smooth wild-shore stripe for distinct seed-head islands.
 		# Preserve the construction rolls above, and let the existing kit
 		# supply the sparse fringe outside of these islands.
-		_wild_shore_colonies(fringe, susuki)
+		_wild_shore_colonies(fringe)
 		waterside_kit()
 	else:
 		var grass=[]
@@ -434,34 +456,28 @@ func woods():
 			susuki.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.35).scaled(Vector3.ONE*_build_randf_range(.8,1.5)),Vector3(p.x,height(p.x,p.z)+.5,p.z)))
 		reeds(susuki,'9a8a5a','e6dcc0',.02,1.0)
 
-## Small susuki islands land just behind shallows, away from both
-## the scenic promenade and the shrines/boat approaches. Wetland supplies
-## textured, arching leaves and real seed heads, with its usual mid LOD.
-func _wild_shore_colonies(fringe:Array,susuki:Array)->void:
-	var wetland=load('res://maps/photoreal/Wetland.gd')
-	if wetland==null: return
-	var batch_defs:=[['tussock', fringe, 0.0, 2.2, .39, 36],['reeds_b', susuki, .35, 3.5, .31, 26]]
-	for item in batch_defs:
-		var poses:=[]
-		for src:Transform3D in item[1]:
-			var at:=Vector2(src.origin.x,src.origin.z)
-			var d:=float(shore(at.x,at.y))
-			if d<float(item[2]) or d>float(item[3]) or not kit_clear(at.x,at.y,2.4): continue
-			var patch:=sin(at.x*.20+at.y*.12)*cos(at.y*.27-at.x*.09)
-			if patch<float(item[4]): continue
-			var root:=drawn_height(at.x,at.y)
-			if root<-.025: continue
-			var usable:=true
-			for previous:Transform3D in poses:
-				if Vector2(previous.origin.x,previous.origin.z).distance_squared_to(at)<.95:
-					usable=false
-					break
-			if not usable: continue
-			var yaw:=atan2(src.basis.z.x,src.basis.z.z)
-			var scale:=clampf(src.basis.x.length(),.53,.85)
-			poses.append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*scale),Vector3(at.x,root-.04,at.y)))
-			if poses.size()>=int(item[5]): break
-		wetland.batch_cover(self,item[0],poses,76.0)
+## Short damp fringe only. FujiGround owns the tall flowering plumes.
+func _wild_shore_colonies(fringe: Array) -> void:
+	var poses := []
+	for src: Transform3D in fringe:
+		var at := Vector2(src.origin.x,src.origin.z)
+		var d := float(shore(at.x,at.y))
+		if d < 0. or d > 2.2 or not kit_clear(at.x,at.y,2.4): continue
+		var patch := sin(at.x*.20+at.y*.12)*cos(at.y*.27-at.x*.09)
+		if patch < .39: continue
+		var root := drawn_height(at.x,at.y)
+		if root < -.025: continue
+		var usable := true
+		for previous: Transform3D in poses:
+			if Vector2(previous.origin.x,previous.origin.z).distance_squared_to(at)<.95:
+				usable=false
+				break
+		if not usable: continue
+		var yaw := atan2(src.basis.z.x,src.basis.z.z)
+		var width := clampf(src.basis.x.length(),.53,.85)
+		poses.append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*width),Vector3(at.x,root-.04,at.y)))
+		if poses.size()>=36: break
+	preload('res://maps/photoreal/Wetland.gd').batch_cover(self, 'tussock', poses, 76.0)
 
 ## The nature kit goes round the wild shores: at an angle round the lake,
 ## out from its edge by about the distance wanted (a little further, since
@@ -483,7 +499,10 @@ func life():
 	flock(Vector3(-30,12,30),14,5,.9,Color('1a1a1c'),Color('0c0c0d'),4.4)
 	drift('motes',Vector3(-4,3,4),Vector3(12,2.5,8),40,{'blink':0.0,'color':Color('fff4dc'),'size':.02,'wander':.8,'rise':.6,'strength':.35})
 	fish_rises(scan_rise_spots(100,3.0,-.8),11.0,.22,Color('6a7466'))
-	# A bush warbler in the trees behind; a temple bell somewhere across the water.
-	emitter('res://maps/audio/uguisu.ogg',Vector3(-10,6,28),14,-4.0,90)
+	# Keep the original bite-relevant rise model above and the distant temple bell;
+	# use one field-recorded shore bed, rather than adding a second loop at spawn.
+	if audible: motion_rng.randf()  # Replaces the retired bird loop's original start offset.
 	now_and_then('res://maps/audio/bell.ogg',Vector3(80,10,-120),45.0,95.0,70.0,-2.0)
-	emitter('res://maps/audio/lapping.ogg',Vector3(-3,.2,10),4,-10.0,25)
+	if audible: motion_rng.randf()  # Replaces the retired shore loop's original start offset.
+	_shore_life = ShoreLife.new()
+	_shore_life.setup(self)

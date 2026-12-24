@@ -1,0 +1,146 @@
+{
+	"instanced_batches": 1607,
+	"method": "Geometry bounds + configured visibility ranges + 1920x1080 70 degree vertical FOV; counts before shader discard, not RTX, timing or occlusion. Shadow numbers are a single-radius upper bound, not cascade counts.",
+	"peak_main_candidates": 8000934,
+	"result": "HOLD – 3M exceeded",
+	"tree_instances": {
+		"grove_kuromatsu": 861,
+		"grove_momiji": 520,
+		"hero_kuromatsu": 1,
+		"hero_momiji": 5
+	},
+	"viewpoints": {
+		"bridge_approach": {
+			"main_candidate_limit": 3000000,
+			"main_candidates": 1580978,
+			"main_grove": 1494608,
+			"main_hero": 86370,
+			"main_plus_mirror_plus_single_shadow_bound": 6738922,
+			"main_proxy": 10922,
+			"main_surface_draw_candidates": 144,
+			"mirror_candidates": 1522426,
+			"over_budget": false,
+			"shadow_single_72m_bound": 3635518
+		},
+		"gravel_down": {
+			"main_candidate_limit": 3000000,
+			"main_candidates": 172740,
+			"main_grove": 0,
+			"main_hero": 172740,
+			"main_plus_mirror_plus_single_shadow_bound": 4257696,
+			"main_proxy": 21844,
+			"main_surface_draw_candidates": 8,
+			"mirror_candidates": 141090,
+			"over_budget": false,
+			"shadow_single_72m_bound": 3943866
+		},
+		"jetty_shallows": {
+			"main_candidate_limit": 3000000,
+			"main_candidates": 1098038,
+			"main_grove": 1098038,
+			"main_hero": 0,
+			"main_plus_mirror_plus_single_shadow_bound": 5693174,
+			"main_proxy": 0,
+			"main_surface_draw_candidates": 116,
+			"mirror_candidates": 1357078,
+			"over_budget": false,
+			"shadow_single_72m_bound": 3238058
+		},
+		"maple_crown": {
+			"main_candidate_limit": 3000000,
+			"main_candidates": 8000934,
+			"main_grove": 7828194,
+			"main_hero": 172740,
+			"main_plus_mirror_plus_single_shadow_bound": 11583788,
+			"main_proxy": 21844,
+			"main_surface_draw_candidates": 632,
+			"mirror_candidates": 0,
+			"over_budget": true,
+			"shadow_single_72m_bound": 3582854
+		},
+		"maple_root": {
+			"main_candidate_limit": 3000000,
+			"main_candidates": 1599778,
+			"main_grove": 1214964,
+			"main_hero": 384814,
+			"main_plus_mirror_plus_single_shadow_bound": 7424742,
+			"main_proxy": 43688,
+			"main_surface_draw_candidates": 122,
+			"mirror_candidates": 1802898,
+			"over_budget": false,
+			"shadow_single_72m_bound": 4022066
+		},
+		"pine_root": {
+			"main_candidate_limit": 3000000,
+			"main_candidates": 1870124,
+			"main_grove": 1692880,
+			"main_hero": 177244,
+			"main_plus_mirror_plus_single_shadow_bound": 7951486,
+			"main_proxy": 21322,
+			"main_surface_draw_candidates": 178,
+			"mirror_candidates": 2229184,
+			"over_budget": false,
+			"shadow_single_72m_bound": 3852178
+		},
+		"ridge_reflection": {
+			"main_candidate_limit": 3000000,
+			"main_candidates": 806992,
+			"main_grove": 720622,
+			"main_hero": 86370,
+			"main_plus_mirror_plus_single_shadow_bound": 5018942,
+			"main_proxy": 10922,
+			"main_surface_draw_candidates": 86,
+			"mirror_candidates": 731544,
+			"over_budget": false,
+			"shadow_single_72m_bound": 3480406
+		},
+		"spawn_front": {
+			"main_candidate_limit": 3000000,
+			"main_candidates": 519122,
+			"main_grove": 432752,
+			"main_hero": 86370,
+			"main_plus_mirror_plus_single_shadow_bound": 4717100,
+			"main_proxy": 10922,
+			"main_surface_draw_candidates": 62,
+			"mirror_candidates": 463744,
+			"over_budget": false,
+			"shadow_single_72m_bound": 3734234
+		},
+		"spawn_left": {
+			"main_candidate_limit": 3000000,
+			"main_candidates": 2079866,
+			"main_grove": 1690548,
+			"main_hero": 389318,
+			"main_plus_mirror_plus_single_shadow_bound": 7722600,
+			"main_proxy": 43166,
+			"main_surface_draw_candidates": 170,
+			"mirror_candidates": 1908500,
+			"over_budget": false,
+			"shadow_single_72m_bound": 3734234
+		},
+		"spawn_right": {
+			"main_candidate_limit": 3000000,
+			"main_candidates": 1562228,
+			"main_grove": 1303118,
+			"main_hero": 259110,
+			"main_plus_mirror_plus_single_shadow_bound": 6672202,
+			"main_proxy": 32766,
+			"main_surface_draw_candidates": 126,
+			"mirror_candidates": 1375740,
+			"over_budget": false,
+			"shadow_single_72m_bound": 3734234
+		},
+		"stone_lantern": {
+			"main_candidate_limit": 3000000,
+			"main_candidates": 1521458,
+			"main_grove": 1424688,
+			"main_hero": 96770,
+			"main_plus_mirror_plus_single_shadow_bound": 6663798,
+			"main_proxy": 21322,
+			"main_surface_draw_candidates": 154,
+			"mirror_candidates": 1635962,
+			"over_budget": false,
+			"shadow_single_72m_bound": 3506378
+		}
+	}
+}

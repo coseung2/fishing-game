@@ -143,7 +143,7 @@ python -I tools/scenery/produce.py cypress_bayou --rebake
 ## 후지산 실제 지형과 사진 하늘
 
 - `fuji_dem.bin`·`fuji_dem.json`: 후지산 정상 중심 28 km 사각 영역의 고도(지점당 uint16, 0.1 m, 기준 700 m). AWS Open Data Terrain Tiles(Terrarium, z12 ≈ 30 m; SRTM·GMTED2010·ETOPO1·각국 DEM, 출처 표기 조건)에서 `python -I tools/scenery/dem_bake.py fuji`로 구움. 타일 캐시는 `~/Sanbit-originals/dem`.
-- `sky_kloofendal_38d_partly_cloudy_puresky.hdr`: Poly Haven 4K HDR(CC0, 2026-12-22에 2K에서 교체), 해 고도 37.9°, 파노라마 방위 35.95°. `maps/photoreal/fuji_lake.json`의 `hdri_yaw` 122°로 돌려 해가 장소의 해 방향(22°)에 오게 함. 산빛 저수지도 같은 파일을 쓴다(`hdri_yaw` 86°).
+- `sky_kloofendal_38d_partly_cloudy_puresky.hdr`: Poly Haven 4K HDR(CC0, 2026-12-22에 2K에서 교체), 해 고도 37.9°, 파노라마 방위 35.95°. `maps/photoreal/fuji_lake.json`의 `hdri_yaw` 57.8°로 돌려 해가 장소의 해 방향(22°)에 오게 함. 산빛 저수지도 같은 파일을 쓴다(`hdri_yaw` 86°).
 
 ## 자연물 키트 (`nature/`)
 
@@ -311,3 +311,52 @@ Poly Haven CC0 모델을 원거리까지 입체로 쓰도록 가공한 것이다
 | photoreal/forest_ground_04_disp_1k.png | 1548354 | d96e043c2b97120897b53414be520fd6a1ac6dcbb29b06f90ac4acff9c1e85df |
 | photoreal/forest_ground_04_nor_gl_2k.jpg | 5288849 | b37ac799ed410976541e0011c246fca254e74eaa3f096ae7a7d74178db5a6d9b |
 | photoreal/forest_leaves_03_disp_1k.png | 1729426 | 8ac25913e5a0aaf904083d67a4df763d4c60efd0595ee7331d9e6e92db1ea5dd |
+
+## 후지산 호숫가 전용 자산(2026-12-23)
+
+기존 빛·수면·물리·카탈로그 공용 파일에는 손대지 않고 후지 전용 변환본만 추적한다. 원본과 라이선스·시드·변환 방법·검증 및 바이트/SHA-256은 각 분야 README에 기록.
+- [일본단풍·흑송](../../tools/scenery/fuji/trees/README.md) — 원본 절차 형상, 기존 CC0 수피.
+- [자갈·낙엽·스스키](../../tools/scenery/fuji/ground/README.md) — Poly Haven CC0 변위 원본 및 기존 3D 스캔, 자체 억새.
+- [후지 호안 구조물](../../tools/scenery/fuji/props/README.md) — 원본 절차 메시 및 기존 CC0 스캔.
+- [가와구치코 DEM 및 능선](../../tools/scenery/fuji/ridges/README.md), [타일 체크섬](../../tools/scenery/fuji/ridges/tiles.sha256) — AWS Terrain Tiles, 스케일·재표본화.
+- [후지 음향](../../tools/scenery/fuji/audio_life/README.md), [변환본 체크섬](../../tools/scenery/fuji/audio_life/SHA256SUMS) — CC BY 4.0 물소리와 CC0 발소리 (편집), 기존 음향 재사용.
+
+게임용 변환본 체크섬(원본은 각 README 참조):
+
+| 파일 | 바이트 | SHA-256 |
+|---|---:|---|
+| fuji/audio_life/gravel_1.wav | 13164 | 8edffe8aeedb1840a54c8a8e3c74c84d581db0f11f24cce4daf8f1bba281aebf |
+| fuji/audio_life/gravel_2.wav | 13420 | dc3dab25633b8ce96c6f58305a9f32e38e44774ceb53c2fbeed8f2b98a2bef3a |
+| fuji/audio_life/gravel_3.wav | 13676 | b13b4fe06753c61174b92093baff8684eb2bc57cf0552f21bce588549c9268d2 |
+| fuji/audio_life/gravel_4.wav | 13932 | bf1a05e70b9acb59e9ed5ff7a3cf2d62ce5d3b59ee235a91d8f22770107ca471 |
+| fuji/audio_life/leaves_1.wav | 13164 | ad3dbb4b6fadd3ad796695788e40192556656db969d24303a37070b771a80e88 |
+| fuji/audio_life/leaves_2.wav | 13420 | 196f4c2a3a0c11773ee62250de8b3c3fb162803f062c2d7f5ca9db5f3f2e2576 |
+| fuji/audio_life/leaves_3.wav | 13676 | f91287c410560bd716c0fe6fb308f2006643c2389acb344a36f6774ed221ba70 |
+| fuji/audio_life/leaves_4.wav | 13932 | 25493520a2b3c33ab53103cfbd1f72f2c67fd83255c3b076e7a89d4bca281bbe |
+| fuji/audio_life/shore.ogg | 198215 | 075f9f91aabe8c0441368ecad3121ffaa7a20489f10791feefe4bc0cb7188717 |
+| fuji/ground/bicolour_gravel_height.webp | 908494 | 893cbf34ea41df7c958620ee42b52b0ccbfe2a1ab47863fe2fd7af7fb8f6bb7f |
+| fuji/ground/forest_leaves_02_height.webp | 418260 | b0c21a17917e22a10df98e6338dd4f86b0db5eac62596d0ed21a25948c088af6 |
+| fuji/ground/susuki.glb | 1677024 | 3d5650da5bcfe77a0efff31c375fd70121d021120351ccf5e823898808c62f7d |
+| fuji/props/bridge.obj | 905975 | e7b33b2f51113772b65fdf14a2230dc86be5f013f12108e6c6874b16a165eec1 |
+| fuji/props/fuji_slots.mtl | 1080 | 9373846e54e092ab5c441656a70263a4235cb1b65dc000fc03d270c0d583e422 |
+| fuji/props/lantern.obj | 132097 | afeb8bddc12805d8d04fe1d89f290725963b1e7af1c9c73ce369cc062e228b98 |
+| fuji/props/pier.obj | 455321 | cf55f46023ec32b32b024c5e36d99f2461f0f501337110665467bf0e2d48c534 |
+| fuji/props/rowboat.obj | 771500 | 526c358777c5b1cbc26241426537ff653dba149331e4f5c0be6ab1cc499d0008 |
+| fuji/props/shrine.obj | 1055229 | be0cf741843b6b5359430367b389b2dcdb803b817f8acb60de3b270f4feb173c |
+| fuji/props/torii.obj | 260587 | fd460d638c82f94fb3677597913f5a9dbe1e460d16135c1c068af487df38e1cd |
+| fuji/ridges/kawaguchi_relief.png | 61701 | 25282a055551fcc1dd10e6471a7e4d69cc5528ffd3ace1bfe260e770540dbc7d |
+| fuji/ridges/stand_microrelief.webp | 310182 | f87f0eb28138d825f747347cb6bbb45211b3946472588e3396f2074eda9c007e |
+| fuji/trees/kuromatsu.glb | 7391960 | 01f9f26751f5dfeaad22a6d667cb9ecb34e4d4964984ed29b8c830b49effee14 |
+| fuji/trees/momiji.glb | 7631580 | 4a8129c12a3c593ee40a742e703b4de80dc10787aebf1d115f4da9b24ce56c0d |
+| fuji/trees/tissue_diff.webp | 91958 | a1bd0ab78be05d8de6f12eed0ce1051bfb9ad0506f4fe8a1e48a6e27bef00c8f |
+| fuji/trees/tissue_nra.webp | 258330 | 3eace3ff1954fce8cc1910348f052e2d25b0b0921b61a4a911aaafac585e15e1 |
+
+## Fuji Lake #251 follow-up (granite and contact cover)
+Source links, bytes, SHA-256 and recipes: [ground README](../../tools/scenery/fuji/ground/README.md#251-후지-호안등롱숲-바닥-rtx-지적-후속). Japanese Stone Wall (Charlotte Baglioni, Dario Barresi, Rico Cilliers) and Moss 01 (Rob Tuytel), Poly Haven CC0.
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| fuji/ground/bank_granite_color.webp | 248680 | 48d61f6504a822ceb0eb7d95c02973d74225b298c7f413b202631b3603038067 |
+| fuji/ground/bank_granite_normal.webp | 312636 | d78bff40b2d172e42f67bf4ec924670081f1760e1d682d6bd51bc39681e08d52 |
+| fuji/ground/bank_granite_arm.webp | 168566 | 694920ecd621f97ca1a6a11169e069d6965d0c554aad5c4b8c59cab2e0e126d6 |
+| fuji/ground/foot_nature.glb | 2035076 | 0e050ac1e31ec6cb8375e7ca459ed2c92a311891bcaa54f8bc6fbac6530f027c |

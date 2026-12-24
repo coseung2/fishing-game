@@ -1,0 +1,110 @@
+{
+  "generator": "grow.py 4.0",
+  "species": {
+    "momiji": {
+      "seed": 43191,
+      "skeleton_branches": 1901,
+      "terminal_shoots": 1530,
+      "bark_foliage_triangles": [
+        [
+          30568,
+          396144
+        ],
+        [
+          27094,
+          295840
+        ],
+        [
+          15344,
+          85680
+        ],
+        [
+          15106,
+          67320
+        ],
+        [
+          7184,
+          18360
+        ],
+        [
+          6946,
+          12240
+        ]
+      ],
+      "bytes": 73676532,
+      "sha256": "6d17e56ed64f5636e9daf6aa171876c62f9a0a4bebbcd81eb4a5be0c36bec3fe",
+      "dense_source_sha256": "faaff153f654ba5ced44b58cef13d6050b035bd40e7f1c3d5f5188fd81871fb0",
+      "grove_near_mid_far_triangles": [
+        [
+          4776,
+          9216
+        ],
+        [
+          3170,
+          4824
+        ],
+        [
+          334,
+          408
+        ]
+      ],
+      "grove_atlas_sha256": "90c33905989e68422a300a4d37964ff0055792dbd463aecb6fa1a3a1974cd2a3",
+      "grove_transition_atlas_sha256": "58e8fca0b533fde2d9cdbfdb60068f85d2250b2fc16892c83ae95713132842dd",
+      "density_source_sha256": "880add5ed5a77a89027aac5b7618fad8e017affc87afeb4306b2ce45f239e41d"
+    },
+    "kuromatsu": {
+      "seed": 17437,
+      "skeleton_branches": 828,
+      "terminal_shoots": 480,
+      "bark_foliage_triangles": [
+        [
+          21632,
+          63360
+        ],
+        [
+          16320,
+          40320
+        ],
+        [
+          6944,
+          12000
+        ],
+        [
+          6120,
+          8800
+        ]
+      ],
+      "bytes": 13663296,
+      "sha256": "48c35d367484c3acffc5f9ed4a8649dc0c8563940d6300e14f2c50ee2e94fab0",
+      "dense_source_sha256": "f94bd838b631b61952a024809e8614fecede215db3651ed84e24d5c72fd1a08f",
+      "grove_near_mid_far_triangles": [
+        [
+          5984,
+          7800
+        ],
+        [
+          3894,
+          4100
+        ],
+        [
+          168,
+          384
+        ]
+      ],
+      "grove_atlas_sha256": "8d10fee3461be4d2a6de792f6d1f2d62faa112a617a854d2f58e8b54e48bf5c2",
+      "grove_transition_atlas_sha256": "4be1aad863ad4726d98f99ee1efdb44f9963a23dc3f839310436efb5eb54c851",
+      "density_source_sha256": "94f8a745aa82648a5a62c1e8e4baa8b2164021388b35252d795d9ecc93712265"
+    }
+  },
+  "tissue_sha256": {
+    "tissue_diff.webp": "a1bd0ab78be05d8de6f12eed0ce1051bfb9ad0506f4fe8a1e48a6e27bef00c8f",
+    "tissue_nra.webp": "3eace3ff1954fce8cc1910348f052e2d25b0b0921b61a4a911aaafac585e15e1"
+  },
+  "grove_generator": "grove.py 1.0",
+  "hero_refine_generator": "hero_refine.py 1.0",
+  "grove_density_generator": "grove_density.py 1.0",
+  "grove_density_caps": [
+    14000,
+    8000
+  ]
+}

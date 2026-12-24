@@ -1,0 +1,234 @@
+{
+  "candidate": "chosen hybrid after visual-hold comparisons",
+  "approval": "engineering 11/11 3M gate and 504/504 TreeTrial pass; visual HOLD; RTX unverified",
+  "repro": [
+    "grow.py --out DIR",
+    "grove.py --assets DIR",
+    "hero_refine.py --assets DIR",
+    "grove_transition.py --assets DIR"
+  ],
+  "files": [
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/FujiTrees.gd",
+      "bytes": 8858,
+      "sha256": "ade73ee87d29818e5af12a23afe61aeee81306cabd96c0e2a8c3b46d2e8538cd",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/FujiTree.gdshader",
+      "bytes": 4253,
+      "sha256": "2e4e0f59b53aeea90d9e9d28f16422dcc0e8ad0e56ea46b218bbeb377870ff46",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/FujiFar.gdshader",
+      "bytes": 2247,
+      "sha256": "8c6dfa5a4309f2738c040ab8e128ef21e412b8d52d83cf0c0d24784ab8ae8d43",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/FujiFar.gdshader.uid",
+      "bytes": 19,
+      "sha256": "36ca665b620356b7225cb9e7fb66137124fd763cc21be7d0d20d31ffda71ed52",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/momiji.glb",
+      "bytes": 71939896,
+      "sha256": "880add5ed5a77a89027aac5b7618fad8e017affc87afeb4306b2ce45f239e41d",
+      "raw_binary": true
+    },
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/kuromatsu.glb",
+      "bytes": 12072020,
+      "sha256": "94f8a745aa82648a5a62c1e8e4baa8b2164021388b35252d795d9ecc93712265",
+      "raw_binary": true
+    },
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/bake.json",
+      "bytes": 2402,
+      "sha256": "161cf24885ba5aee7ee1a83aafef444dacbe0db38218829974f8c2717b0744b2",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/grove_bake.json",
+      "bytes": 295613,
+      "sha256": "968adfa9b241526b61f274812a010001226588f684d2f30beb906d5d419545d4",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/grove_momiji_rgba.webp",
+      "bytes": 495602,
+      "sha256": "90c33905989e68422a300a4d37964ff0055792dbd463aecb6fa1a3a1974cd2a3",
+      "raw_binary": true
+    },
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/grove_momiji_rgba.webp.import",
+      "bytes": 985,
+      "sha256": "9892fe7579b1bf7259d8583aa29b38ce31ff9b99bf7ffd2cf0075bebe6d1cdda",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/grove_momiji_transition_rgba.webp",
+      "bytes": 41320,
+      "sha256": "a502a1142c90ce477a8cf6a1c075006992a2f74af12b3e639085019942ac9476",
+      "raw_binary": true
+    },
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/grove_momiji_transition_rgba.webp.import",
+      "bytes": 1019,
+      "sha256": "6a77daa9d62a6057bf56fd148a6cf25747b5369993fda8e6c225f6993bac8d50",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/grove_kuromatsu_rgba.webp",
+      "bytes": 544970,
+      "sha256": "8d10fee3461be4d2a6de792f6d1f2d62faa112a617a854d2f58e8b54e48bf5c2",
+      "raw_binary": true
+    },
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/grove_kuromatsu_rgba.webp.import",
+      "bytes": 994,
+      "sha256": "234e1baacf323bc9a4f4a4c6d90ee2d9f7417047517a97744e31aa287189ee67",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/grove_kuromatsu_transition_rgba.webp",
+      "bytes": 107100,
+      "sha256": "9ab0a6bc517c326f34350d0e268dc1fbc2e4b4e2ae1b6d911cf6af74021f9e55",
+      "raw_binary": true
+    },
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/grove_kuromatsu_transition_rgba.webp.import",
+      "bytes": 1028,
+      "sha256": "9804b7cb897f91f395cb7d6ddf2bf4e858228ae1efff39bf20ee45ca168ac372",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/README.md",
+      "bytes": 19025,
+      "sha256": "54ddd244c3bcf130ae344f0dfadd985fa6b8caba3fac27ee3a20e9163251736f",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/StandBudget.gd",
+      "bytes": 8801,
+      "sha256": "8c8b3997ee43d0b140a562cd0118640b36370b7e643bfda1b0e6624e4b73ae21",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/TreeTrial.gd",
+      "bytes": 8754,
+      "sha256": "651eab0e8ff7c23a2d3675a4d8e625e1efe85bdc2a129d4ca145cbb867ffbc43",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/check.py",
+      "bytes": 13852,
+      "sha256": "025cecf690276bccd8ff9c7b3ae3f855feee71abca9f1a0894b0b377525fdc05",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/grow.py",
+      "bytes": 33422,
+      "sha256": "295cf095456753776116fe506d533c03c841107c3049d0e02f8dda39ecd611ab",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/shell_audit.py",
+      "bytes": 6657,
+      "sha256": "d86732d4d374bd680d35c1ba85c327c408aae52b870df3bb1cfa5efd4dbfc8c3",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/grove.py",
+      "bytes": 11174,
+      "sha256": "7314823e7c822558b63b15fc7ef8a52aac814059695ffaceb8268a960f75fd20",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/grove_transition.py",
+      "bytes": 4630,
+      "sha256": "bd53b5fd3192101b5374fa6b93a05ff8063d249157525f54aeb6a078765e4820",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/hero_refine.py",
+      "bytes": 4408,
+      "sha256": "28074d0669aff58489788901f7b70efac3d73985b0cce284e20ed8769f8b5295",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/grove_check.py",
+      "bytes": 5820,
+      "sha256": "3ebeeb9080bd12cb68474b337d37841f8a729595e695710d9d7c3f256ab46ddc",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/stand_budget_dense_hold.json",
+      "bytes": 10642,
+      "sha256": "5eb4ba82b40eba68969e0c210485340a0ca5f33b1b8fc6ee1518661c28fea17e",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/geometry_checks_dense_hold.json",
+      "bytes": 33071,
+      "sha256": "003959c18e11be04e2c1738cb570b7163b18f769d715fec13664ac23046c6602",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/stand_budget_grove_budget_pass_visual_hold.json",
+      "bytes": 11376,
+      "sha256": "18ec12878711057f8f9b7a8ad05e4d1a2d5a9f641026e4ef22504325b7855bf4",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/grove_coverage_budget_pass_visual_hold.json",
+      "bytes": 17156,
+      "sha256": "adedcd42cf1a8823421a25a6aeac8c6abe78e949285d80368e830c69d7cbdf70",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/stand_budget_cluster_budget_pass_visual_hold.json",
+      "bytes": 13228,
+      "sha256": "3cb7d5ba4c072df43a082d7629b181ff6f518f6ba30d9cc59861e9e21314ae19",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/grove_coverage_cluster_budget_pass_visual_hold.json",
+      "bytes": 21350,
+      "sha256": "4d1fa68d7d3f02cba35bb7eeb5c4087ac1e96ab2ec8fa1f27aa2d187221f739f",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/terrain_occlusion_diagnostic.json",
+      "bytes": 13292,
+      "sha256": "96308b9ee46a52339aed3597e133f00fd5531602d86983fbbbeaa19b5bb8550a",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/stand_budget_hybrid.json",
+      "bytes": 13269,
+      "sha256": "68e73e729ff852c5f0cfa0c4e7d536d8fb678687406572f0bf5c544c1130dead",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/geometry_checks_hybrid.json",
+      "bytes": 10979,
+      "sha256": "99d018f85de38e6bc196db9201282921beaccfc1a8182d57ce8e85bc59fec56c",
+      "raw_binary": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/grove_coverage_hybrid.json",
+      "bytes": 21328,
+      "sha256": "128569402c5a128617273e1d7e96b891e360f9b3d52c567664112a6f89761f0c",
+      "raw_binary": false
+    }
+  ],
+  "pending_report": null,
+  "visual_hold": "all 18 grove transition groups fail unchanged \u00b18%/IoU .8; exact mask report included; no RTX approval",
+  "tree_source_baseline": "294144c3b3062e7091676f60295be6058a37bb80",
+  "integrated_candidate_parent": "fc84eea003faad27807900702dae5e91316cc519",
+  "source_tree_baseline": "294144c3b3062e7091676f60295be6058a37bb80",
+  "integrated_parent": "fc84eea003faad27807900702dae5e91316cc519"
+}

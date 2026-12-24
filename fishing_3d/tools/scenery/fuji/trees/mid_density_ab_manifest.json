@@ -1,0 +1,110 @@
+{
+  "exact_parent": "d417a0be0c95a103562ca2ce5aac57f415db48b1",
+  "candidate": "mid-density actual grove 14k/8k with height-adaptive far face coverage",
+  "visual": "HOLD pending Local 1080p real median\u226420ms, p95/VRAM, same 11 camera & movement; new 25% CPU area test PASS, old stricter mask and 3M CPU gate FAIL exactly as documented",
+  "unchanged_baseline": "hero, close, far actual mesh arrays and dense atlas; .import sidecars and shader UID unchanged",
+  "files": [
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/momiji.glb",
+      "bytes": 73676532,
+      "sha256": "6d17e56ed64f5636e9daf6aa171876c62f9a0a4bebbcd81eb4a5be0c36bec3fe",
+      "raw_lfs": true
+    },
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/kuromatsu.glb",
+      "bytes": 13663296,
+      "sha256": "48c35d367484c3acffc5f9ed4a8649dc0c8563940d6300e14f2c50ee2e94fab0",
+      "raw_lfs": true
+    },
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/grove_momiji_transition_rgba.webp",
+      "bytes": 201246,
+      "sha256": "58e8fca0b533fde2d9cdbfdb60068f85d2250b2fc16892c83ae95713132842dd",
+      "raw_lfs": true
+    },
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/grove_kuromatsu_transition_rgba.webp",
+      "bytes": 399064,
+      "sha256": "4be1aad863ad4726d98f99ee1efdb44f9963a23dc3f839310436efb5eb54c851",
+      "raw_lfs": true
+    },
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/FujiFar.gdshader",
+      "bytes": 3335,
+      "sha256": "730de5f1766a6072863376e463ff5b07c9600b35396290082acbb7e346d9b94a",
+      "raw_lfs": false
+    },
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/bake.json",
+      "bytes": 2706,
+      "sha256": "dd29adac41310e5fb28e2175ea04bc359b70e772b091c09a0a761ba42403a4ae",
+      "raw_lfs": false
+    },
+    {
+      "path": "fishing_3d/assets/photoreal/fuji/trees/grove_bake.json",
+      "bytes": 298363,
+      "sha256": "7a0cec140e97fe2e1f70b8ea64fb60d8dacc12fff7811ae75fc0f17e1ea1b8af",
+      "raw_lfs": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/TreeTrial.gd",
+      "bytes": 8791,
+      "sha256": "cd352018d0170046f0ce326a2083e9ae1c442ab448dcbb10b12d88b1a22500db",
+      "raw_lfs": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/grove_check.py",
+      "bytes": 6981,
+      "sha256": "438d98aaf8078cd9314b6ef4ce80b433a51e58c5faf413544561c425b7387452",
+      "raw_lfs": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/grove_density.py",
+      "bytes": 3787,
+      "sha256": "943d2957da4718cd76560efa5819963c4565f0a0141e9f129531dfbe6d9bdb8e",
+      "raw_lfs": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/grove_density_check.py",
+      "bytes": 3511,
+      "sha256": "c434afabbbfd39633beae8b7a8cc563151f4a2a04b5bbde94183530e9f0e9b95",
+      "raw_lfs": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/geometry_checks_mid_density_ab.json",
+      "bytes": 4945,
+      "sha256": "5f87445f7d9abcc83778edc12accdbe1bf1679f62cf82f5aa2ddaf56adb2909f",
+      "raw_lfs": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/grove_coverage_mid_density_unweighted.json",
+      "bytes": 21332,
+      "sha256": "141f96ad930bcef4f99215382e2d030215d694b27808d640540b5c551b30821c",
+      "raw_lfs": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/grove_far_adaptive_diagnostic.json",
+      "bytes": 3708,
+      "sha256": "e03dd594ec0c3c791264db05d5654b150a50327c488b447c4f3950215623c192",
+      "raw_lfs": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/grove_coverage_mid_density_ab.json",
+      "bytes": 22064,
+      "sha256": "0590582abd33674cc32f8a5763ad8d6077a84b30e3b7e5768412e0264253b541",
+      "raw_lfs": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/stand_budget_mid_density_ab.json",
+      "bytes": 13305,
+      "sha256": "8a8140bfda36a612af435d19365e7a5bf423adeca20f040f18acb238dfde627b",
+      "raw_lfs": false
+    },
+    {
+      "path": "fishing_3d/tools/scenery/fuji/trees/MID_DENSITY_AB.md",
+      "bytes": 3062,
+      "sha256": "7ffd1a59c852bc6d759d2b7188d18dc6bb3f517fd9838cd43d3c59fbb1df98dd",
+      "raw_lfs": false
+    }
+  ]
+}

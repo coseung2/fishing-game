@@ -1,0 +1,55 @@
+newmtl fuji_cedar
+Kd .57 .40 .28
+Ns 45
+map_Kd ../../rough_wood_diff.webp
+norm ../../rough_wood_nor.webp
+map_Pr -imfchan g ../../rough_wood_arm.webp
+
+newmtl fuji_vermilion
+Kd .67 .23 .14
+Ns 45
+map_Kd ../../rough_wood_diff.webp
+norm ../../rough_wood_nor.webp
+map_Pr -imfchan g ../../rough_wood_arm.webp
+
+newmtl fuji_soot
+Kd .23 .20 .16
+Ns 45
+map_Kd ../../rough_wood_diff.webp
+norm ../../rough_wood_nor.webp
+map_Pr -imfchan g ../../rough_wood_arm.webp
+
+newmtl fuji_granite
+Kd .61 .60 .54
+Ns 45
+map_Kd ../../mossy_rock_diff.webp
+norm ../../mossy_rock_nor.webp
+map_Pr -imfchan g ../../mossy_rock_arm.webp
+
+newmtl fuji_copper
+Kd .36 .48 .42
+Ns 45
+map_Kd ../../green_metal_rust_diff.webp
+norm ../../green_metal_rust_nor.webp
+map_Pr -imfchan g ../../green_metal_rust_arm.webp
+
+newmtl fuji_iron
+Kd .23 .23 .20
+Ns 45
+map_Kd ../../green_metal_rust_diff.webp
+norm ../../green_metal_rust_nor.webp
+map_Pr -imfchan g ../../green_metal_rust_arm.webp
+
+newmtl fuji_wick
+Kd 1 .76 .36
+Ns 45
+map_Kd ../../rough_wood_diff.webp
+norm ../../rough_wood_nor.webp
+map_Pr -imfchan g ../../rough_wood_arm.webp
+
+newmtl fuji_lantern_moss
+Kd .27 .31 .19
+Ns 45
+map_Kd ../../mossy_rock_diff.webp
+norm ../../mossy_rock_nor.webp
+map_Pr -imfchan g ../../mossy_rock_arm.webp
