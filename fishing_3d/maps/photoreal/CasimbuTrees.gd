@@ -7,6 +7,7 @@ const TILE := 24.0
 const DISTANCES := [0.0, 27.0, 55.0, 92.0, 0.0]
 const BARK := 'jolcham_oak_bark_01'
 const Fidelity := preload('res://maps/Fidelity.gd')
+const RootBase := preload('res://maps/photoreal/CasimbuRootBase.gd')
 
 static func _material(world, palm:=false) -> Material:
 	var mat := Fidelity.scan_material(BARK, .68 if palm else .46, Color('c4b9a4') if palm else Color('b6a993'))
@@ -134,7 +135,7 @@ static func _wood(variant: int, tall: bool, lod: int) -> ArrayMesh:
 	# Root ring remains at original buried base. The flare ends well below
 	# chest height; collision dimensions remain owned by CasimbuRiffle.
 	var center := PackedVector3Array([source[0],source[0]+Vector3.UP*.012,source[0]+Vector3.UP*.028,source[0]+Vector3.UP*.058])
-	var radii: Array = [0.023,.021,.016,.0135] if tall else [.019,.016,.013,.0115]
+	var radii: Array = RootBase.radii(tall)
 	for j in range(1,source.size()):
 		center.append(source[j])
 		radii.append(lerpf(.012 if tall else .0105,.0012,pow(float(j)/11.0,.85)))
@@ -166,6 +167,25 @@ static func _tile(world, poses: Array, variant: int, tall: bool, tile: Vector2i,
 		if lod==0:
 			batch.set_meta('leaf_sockets',attachments(variant,tall))
 			batch.set_meta('tree_poses',local_poses.duplicate())
+	# Actual terrain-gated roots have their own sparse draw. Never split or
+	# change the original gallery nodes/pose lists used by Local leaf assembly.
+	var rooted:Array=[]
+	var contacts:=RootBase.support_samples(variant,tall)
+	if not contacts.is_empty():
+		for pose:Transform3D in poses:
+			if RootBase.eligible(world,pose,contacts):
+				rooted.append(Transform3D(pose.basis,pose.origin-pivot))
+	if not rooted.is_empty():
+		for lod in 4:
+			var roots:MultiMeshInstance3D=world.batch(RootBase.mesh(variant,tall,lod),rooted,mat)
+			roots.position=pivot
+			roots.name='CasimbuButtress_%s_v%d_%d_%d_l%d'%['emergent' if tall else 'gallery',variant,tile.x,tile.y,lod]
+			roots.visibility_range_begin=DISTANCES[lod]
+			roots.visibility_range_end=DISTANCES[lod+1]
+			roots.set_meta('root_variant',variant)
+			roots.set_meta('root_tall',tall)
+			roots.set_meta('root_lod',lod)
+			if lod==0:roots.set_meta('root_poses',rooted.duplicate())
 
 static func gallery(world, crowns_at: Array, tall: Array) -> void:
 	var mat := _material(world)
