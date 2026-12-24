@@ -97,18 +97,18 @@ static func geometry()->Dictionary:
 	result["plastron"]=_finish(pl)
 	var head:=_surface()
 	# Neck overlaps shell front; head and neck form one closed solid.
-	_loft(head,PackedVector3Array([Vector3(0,.042,-.126),Vector3(0,.044,-.175),Vector3(0,.055,-.207),Vector3(0,.061,-.251),Vector3(0,.057,-.277)]),[.020,.026,.033,.027,.012],[.017,.023,.024,.020,.010],12,Color('596047'))
+	_loft(head,PackedVector3Array([Vector3(0,.042,-.126),Vector3(0,.059,-.176),Vector3(0,.086,-.221),Vector3(0,.102,-.269),Vector3(0,.094,-.304)]),[.020,.025,.030,.031,.012],[.017,.020,.021,.023,.010],12,Color('596047'))
 	result["head_neck"]=_finish(head)
 	for rear:bool in [false,true]:
 		for sign_value:float in [-1.,1.]:
 			result[('hind' if rear else 'fore')+('_left' if sign_value<0 else '_right')]=_leg(rear,sign_value,0.)
 	var tail:=_surface()
-	_loft(tail,PackedVector3Array([Vector3(0,.024,.122),Vector3(.008,.018,.176),Vector3(.014,.011,.208),Vector3(.018,.005,.239)]),[.018,.013,.007,.0025],[.013,.010,.005,.002],10,Color('555b40'))
+	_loft(tail,PackedVector3Array([Vector3(0,.024,.122),Vector3(.008,.030,.176),Vector3(.022,.030,.214),Vector3(.035,.025,.249)]),[.018,.013,.007,.0025],[.013,.010,.005,.002],10,Color('555b40'))
 	result["tail"]=_finish(tail)
 	# Small real yellow scales on the head, not floating spheres.
 	for sign_value:float in [-1.,1.]:
 		var dot:=_surface()
-		_loft(dot,PackedVector3Array([Vector3(sign_value*.021,.067,-.231),Vector3(sign_value*.030,.073,-.235),Vector3(sign_value*.035,.074,-.238)]),[.004,.007,.003],[.003,.005,.002],8,Color('c9b24b'))
+		_loft(dot,PackedVector3Array([Vector3(sign_value*.025,.108,-.256),Vector3(sign_value*.031,.111,-.262),Vector3(sign_value*.033,.110,-.270)]),[.004,.007,.003],[.003,.005,.002],8,Color('c9b24b'))
 		result["head_mark_left" if sign_value<0 else "head_mark_right"]=_finish(dot)
 	return result
 
@@ -117,8 +117,9 @@ static func geometry()->Dictionary:
 static func _leg(rear:bool,sign_value:float,delta:float,tuck:=0.)->ArrayMesh:
 	var limb:=_surface()
 	var z:=.105 if rear else -.10
-	var dz:=.020 if rear else -.028
-	_loft(limb,PackedVector3Array([Vector3(sign_value*.072,.030,z),Vector3(sign_value*(.117-tuck*.20),.018+delta*.35,z+dz*.35),Vector3(sign_value*(.157-tuck*.72),.010+delta*.83,z+dz),Vector3(sign_value*(.177-tuck),.007+delta,z+dz*1.25)]),[.018,.021,.023,.012],[.014,.013,.009,.006],10,Color('535940'))
+	var dz:=.020 if rear else -.039
+	var reach:=0.0 if rear else .012
+	_loft(limb,PackedVector3Array([Vector3(sign_value*.072,.030,z),Vector3(sign_value*(.117+reach*.25-tuck*.20),.018+delta*.35,z+dz*.35),Vector3(sign_value*(.157+reach*.75-tuck*.72),.010+delta*.83,z+dz),Vector3(sign_value*(.177+reach-tuck),.007+delta,z+dz*1.25)]),[.018,.021,.023,.012],[.014,.013,.009,.006],10,Color('535940'))
 	return _finish(limb)
 
 # Exact render geometry of the map's existing two basking boulders.
@@ -255,12 +256,33 @@ static func build(world,root:Node3D,home:Vector3,yaw:float,support:PackedVector3
 	var belly:=PackedVector3Array()
 	for v:Vector3 in meshes["plastron"].surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 		if v.y<=.011:belly.append(v)
+	# A resting tracaja is a side-on silhouette from the bank, not a
+	# round rock. Choose the nearest anatomical 3/4 orientation to
+	# the existing motion heading. Only the child visual rotates;
+	# actual root/home/slide path and RNG remain unchanged.
+	var bank:=Vector3(17.3,2.22,0.)-home
+	var facing:=atan2(-bank.x,-bank.z)
+	var a:=wrapf(facing+deg_to_rad(60.)-yaw,-PI,PI)
+	var b:=wrapf(facing-deg_to_rad(60.)-yaw,-PI,PI)
+	var yaw_delta:=a if absf(a)<absf(b) else b
+	var visual_rot:=Basis(Vector3.UP,yaw_delta)
 	var rot:=Basis(Vector3.UP,yaw)
 	var grid:=_index(tri)
-	var fit:=_fit(belly,home,rot,grid)
+	var fit:=_fit(belly,home,rot*visual_rot,grid)
+	# A rock saddle can hide one entire side. If the nearest pose
+	# spans more than 25mm of belly relief, try the opposite 3/4
+	# side and retain it only when actual contact fit improves.
+	if float(fit.get("max_gap",INF))>.025:
+		var alternate:=b if yaw_delta==a else a
+		var alternate_rot:=Basis(Vector3.UP,alternate)
+		var alternate_fit:=_fit(belly,home,rot*alternate_rot,grid)
+		if alternate_fit.score<fit.score:
+			yaw_delta=alternate
+			visual_rot=alternate_rot
+			fit=alternate_fit
 	var fitted:=fit.has("local")
 	if fitted:
-		visual.basis=fit.local
+		visual.basis=visual_rot*fit.local
 		visual.position.y=fit.offset
 	elif is_finite(surface):visual.position.y=surface-home.y+.001
 	var leg_report:={}
@@ -282,6 +304,7 @@ static func build(world,root:Node3D,home:Vector3,yaw:float,support:PackedVector3
 		var role:int=0 if name=="carapace" else (1 if name=="plastron" else (3 if name.begins_with("head_mark_") else 2))
 		var node:=MeshInstance3D.new();node.name=name;node.mesh=meshes[name];node.material_override=finishes[role]
 		visual.add_child(node)
+	visual.set_meta("basking_yaw_offset",yaw_delta)
 	visual.set_meta("support_height",surface)
 	visual.set_meta("belly_offset",visual.position.y)
 	visual.set_meta("shell_length_m",SHELL_LENGTH)

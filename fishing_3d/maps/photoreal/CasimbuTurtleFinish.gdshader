@@ -106,7 +106,7 @@ void carapace(vec3 p, out vec3 color, out float rough, out float height, out flo
 	color*=0.92+0.16*fine;
 	// Very narrow, age-muted lower yellow edge, not a neon stripe.
 	float lower_band=margin*(1.0-smoothstep(0.022,0.041,p.y))*smoothstep(0.011,0.020,p.y);
-	color=mix(color,vec3(0.155,0.116,0.053)*(0.64+0.36*cloud),lower_band*0.68*(1.0-0.55*seam));
+	color=mix(color,vec3(0.215,0.151,0.068)*(0.68+0.32*cloud),lower_band*0.86*(1.0-0.55*seam));
 	rough=clamp(0.78+0.13*cloud+0.10*mud+0.035*seam,0.76,0.99);
 	height=0.00034*cloud+0.00013*fine-0.00058*seam-0.00020*growth;
 	ao=clamp(1.0-0.28*seam-0.07*growth,0.60,1.0);
@@ -142,7 +142,7 @@ void skin(vec3 p, vec3 n, bool mark, out vec3 color, out float rough, out float 
 	float cloud=value_noise(p*64.0);
 	float fine=value_noise(p*410.0);
 	float dark=value_noise(p*30.0+vec3(1.0,12.0,0.0));
-	color=mix(vec3(0.044,0.040,0.035),vec3(0.099,0.085,0.067),cloud*0.75+dark*0.25);
+	color=mix(vec3(0.054,0.062,0.037),vec3(0.116,0.125,0.075),cloud*0.75+dark*0.25);
 	// Yellow is confined to actual existing closed head-mark geometry.
 	if (mark) {
 		color=mix(vec3(0.24,0.17,0.039),vec3(0.38,0.28,0.075),cloud);
