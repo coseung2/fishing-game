@@ -89,8 +89,11 @@ float tidal_height(vec2 p, float soft) {
 	// The creek's bank is a sharp low step, its foot strewn with the clods of
 	// mud that have given way below it. The line wanders in and out at arm's
 	// length, never two paces the same way.
-	float sw = mix(0.08, 0.30, smoothstep(0.18, 0.82, n(p * 0.19 + vec2(47.0, 13.0)) * 0.65 + n(p * 0.55 + vec2(3.0, 71.0)) * 0.35));
-	float jag = (n(p * 0.86 + vec2(13.0, 7.0)) - 0.5) * 0.34 + (n(p * 2.4 + vec2(3.0, 11.0)) - 0.5) * 0.16;
+	float sw = mix(0.12, 0.36, smoothstep(0.18, 0.82, n(p * 0.19 + vec2(47.0, 13.0)) * 0.65 + n(p * 0.55 + vec2(3.0, 71.0)) * 0.35));
+	// Coarse rings cannot hold a steep bank in two cells; let the bank fold
+	// softer there so its rim reads as a round crumbled edge, not saw teeth.
+	float sw_m = soft >= 0.3 ? max(sw, soft * 0.95) : sw;
+	float jag = (n(p * 0.61 + vec2(13.0, 7.0)) - 0.5) * 0.28 + (n(p * 1.45 + vec2(3.0, 11.0)) - 0.5) * 0.10;
 	float dj = d + jag;
 	float quiet = smoothstep(sw * 0.28, sw * 1.6, dj);
 	y += ((n(p * 0.55 + 40.0) - 0.5) * 0.026 + (n(p * 1.9 + 40.0) - 0.5) * 0.018 * smoothstep(-1.0, 1.0, s) * (1.0 - smoothstep(6.0, 12.0, dj))) * quiet;
@@ -114,7 +117,7 @@ float tidal_height(vec2 p, float soft) {
 	float lift = mix(0.045, 0.085, n(p * 0.17 + vec2(5.0, 71.0)));
 	// Nothing outside a cut runnel lies below the tide: the flat's lowest mud
 	// stays a hand above the water, so no chain of shallows beads along a contour.
-	y = max(mix(-0.112, max(y + lift, 0.085), smoothstep(0.0, sw, dj)) - tidal_cut(p, soft), -0.112);
+	y = max(mix(-0.112, max(y + lift, 0.085), smoothstep(0.0, sw_m, dj)) - tidal_cut(p, soft), mix(-0.112, 0.092, smoothstep(0.35, 0.9, d)));
 	if (p.y > 22.0) y = max(y, smoothstep(22.0, 30.0, p.y) * DIKE_TOP - smoothstep(38.0, 44.0, p.y) * (DIKE_TOP - 1.0));
 	return y;
 }

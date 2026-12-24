@@ -77,8 +77,8 @@ static func bed(x: float, z: float) -> float:
 	# The creek's bank is a sharp low step, its foot strewn with the clods of
 	# mud that have given way below it. The line wanders in and out at arm's
 	# length, never two paces the same way.
-	var sw := lerpf(.08, .30, smoothstep(.18, .82, n(x * .19 + 47.0, z * .19 + 13.0) * .65 + n(x * .55 + 3.0, z * .55 + 71.0) * .35))
-	var jag := (n(x * .86 + 13.0, z * .86 + 7.0) - .5) * .34 + (n(x * 2.4 + 3.0, z * 2.4 + 11.0) - .5) * .16
+	var sw := lerpf(.12, .36, smoothstep(.18, .82, n(x * .19 + 47.0, z * .19 + 13.0) * .65 + n(x * .55 + 3.0, z * .55 + 71.0) * .35))
+	var jag := (n(x * .61 + 13.0, z * .61 + 7.0) - .5) * .28 + (n(x * 1.45 + 3.0, z * 1.45 + 11.0) - .5) * .10
 	var dj := d + jag
 	var quiet := smoothstep(sw * .28, sw * 1.6, dj)
 	y += ((n(x * .55 + 40.0, z * .55 + 40.0) - .5) * .026 + (n(x * 1.9 + 40.0, z * 1.9 + 40.0) - .5) * .018 * smoothstep(-1.0, 1.0, s) * (1.0 - smoothstep(6.0, 12.0, dj))) * quiet
@@ -112,7 +112,11 @@ static func scar(x: float, z: float, s: float) -> float:
 static func height(x: float, z: float) -> float:
 	var y := bed(x, z)
 	if y <= -.12: return y
-	y = maxf(y - cut(x, z), -.112)
+	# Cut runnels on the flat stay just above the tide, so the open water plane
+	# never shows through them as angular sheets; only their mouths by the
+	# creek reach down to the water.
+	var floor_y := .092 if shore(x, z) > 0.8 else -.112
+	y = maxf(y - cut(x, z), floor_y)
 	if z > 22.0: y = maxf(y, smoothstep(22.0, 30.0, z) * DIKE_TOP - smoothstep(38.0, 44.0, z) * (DIKE_TOP - 1.0))
 	return y
 
@@ -458,7 +462,7 @@ static func _pools(cuts: PackedFloat32Array) -> PackedFloat32Array:
 
 const RILL_AT := Vector2(-52.0, -46.0)
 const RILL_SPAN := Vector2(104.0, 78.0)
-const RILL_CELL := .03
+const RILL_CELL := .04
 static var rills: Image
 
 
@@ -475,18 +479,21 @@ static func rills_made() -> Array:
 	buf.fill(0)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 521071
-	for i in 4200:
+	# Three to five hundred main gullies, two tenths to a metre across and five
+	# to eighteen centimetres deep, forking like tree branches as they gather
+	# the flat's water down toward the creek.
+	for i in 450:
 		var x := rng.randf_range(RILL_AT.x + 2.0, RILL_AT.x + RILL_SPAN.x - 2.0)
 		var z := rng.randf_range(RILL_AT.y + 2.0, RILL_AT.y + RILL_SPAN.y - 2.0)
 		var dice := rng.randf()
-		var length := rng.randf_range(2.0, 7.0)
-		var half := rng.randf_range(.034, .098)
-		var deep := rng.randf_range(.030, .090)
-		if z > 21.2: continue
-		if shore(x, z) < .55: continue
-		if absf(x) < 4.4 and z > 13.5: continue
-		var patch := n(x * .17 + 41.0, z * .17 + 13.0) * .62 + n(x * .55 + 9.0, z * .55 + 71.0) * .38
-		if patch < .24 or dice > .94 or marsh(x, z) > .72: continue
+		var length := rng.randf_range(7.0, 18.0)
+		var half := rng.randf_range(.10, .46)
+		var deep := rng.randf_range(.05, .17)
+		if z > 21.2 or dice > .96: continue
+		if shore(x, z) < 1.0: continue
+		if absf(x) < 4.8 and z > 13.0: continue
+		var patch := n(x * .13 + 41.0, z * .13 + 13.0) * .60 + n(x * .41 + 9.0, z * .41 + 71.0) * .40
+		if patch < .10 or marsh(x, z) > .92: continue
 		_grow_rill(buf, w, h, rng, Vector2(x, z), 0, length, half, deep, 0)
 	# A line of footprints left in the wet mud beside the plank walk's landing:
 	# never evenly paced, never the same depth twice.
@@ -496,7 +503,7 @@ static func rills_made() -> Array:
 	for k in 11:
 		if shore(at.x, at.y) < .9: break
 		var dir := (way + side * rng.randf_range(-.18, .18)).normalized()
-		_ripple_print(buf, w, h, at, dir, rng.randf_range(.13, .19), rng.randf_range(.066, .090), rng.randf_range(.014, .032), k)
+		_ripple_print(buf, w, h, at, dir, rng.randf_range(.15, .21), rng.randf_range(.075, .105), rng.randf_range(.025, .055), k)
 		at += way * rng.randf_range(.36, .86) + side * ((.085 if k % 2 == 0 else -.085) + rng.randf_range(-.04, .04))
 	return [buf, w, h]
 
@@ -532,17 +539,17 @@ static func _grow_rill(buf: PackedByteArray, w: int, h: int, rng: RandomNumberGe
 		drift *= .996
 		p += Vector2(cos(heading), sin(heading)) * STEP
 		if p.x < RILL_AT.x + 1.0 or p.x > RILL_AT.x + RILL_SPAN.x - 1.0 or p.y < RILL_AT.y + 1.0 or p.y > 21.2: break
-		if shore(p.x, p.y) < .35 or (absf(p.x) < 4.4 and p.y > 13.5): break
+		if shore(p.x, p.y) < .55 or (absf(p.x) < 4.8 and p.y > 13.0): break
 		if k >= guard:
 			var ci := int((p.x - RILL_AT.x) / RILL_CELL)
 			var cj := int((p.y - RILL_AT.y) / RILL_CELL)
 			if ci < 0 or cj < 0 or ci >= w or cj >= h: break
-			if buf[(cj * w + ci) * 3] > 30: break
-		var grow := smoothstep(0.0, .14, t) * (1.0 - .4 * t * t)
-		_stamp_rill(buf, w, h, p - Vector2(cos(heading), sin(heading)) * STEP, p, half * (.5 + .5 * t), deep * grow)
-		if order < 2 and k > 5 and rng.randf() < .050 + .050 * t:
+			if buf[(cj * w + ci) * 3] > 35: break
+		var grow := smoothstep(0.0, .10, t) * (1.0 - .35 * t * t)
+		_stamp_rill(buf, w, h, p - Vector2(cos(heading), sin(heading)) * STEP, p, half * (.55 + .45 * t), deep * grow)
+		if order < 2 and k > 10 and rng.randf() < .040 + .060 * t:
 			var hand := 1.0 if rng.randf() < .5 else -1.0
-			_grow_rill(buf, w, h, rng, p, order + 1, length * (1.0 - t) * rng.randf_range(.4, .75) + .7, half * .62, deep * .72, 9, hand * rng.randf_range(.26, .60))
+			_grow_rill(buf, w, h, rng, p, order + 1, length * (1.0 - t) * rng.randf_range(.42, .78) + 1.5, half * .68, deep * .72, 9, hand * rng.randf_range(.28, .62))
 
 
 static func _stamp_rill(buf: PackedByteArray, w: int, h: int, p0: Vector2, p1: Vector2, half: float, deep: float) -> void:
@@ -555,7 +562,7 @@ static func _stamp_rill(buf: PackedByteArray, w: int, h: int, p0: Vector2, p1: V
 	var dz0 := bz - az
 	var len2 := maxf(dx0 * dx0 + dz0 * dz0, 1e-6)
 	# Never narrower than the grid can hold, or a narrow rill breaks into beads.
-	var rad := maxf(half, .028)
+	var rad := maxf(half, .10)
 	var r := int(ceil(1.9 * rad / RILL_CELL)) + 1
 	for j in range(maxi(int(minf(az, bz)) - r, 0), mini(int(maxf(az, bz)) + r + 1, h)):
 		for i in range(maxi(int(minf(ax, bx)) - r, 0), mini(int(maxf(ax, bx)) + r + 1, w)):
@@ -563,10 +570,10 @@ static func _stamp_rill(buf: PackedByteArray, w: int, h: int, p0: Vector2, p1: V
 			var q := Vector2(i + .5 - ax - dx0 * t, j + .5 - az - dz0 * t).length() * RILL_CELL / rad
 			var k := (j * w + i) * 3
 			if q < 1.0:
-				var val := int(clampf(deep * (1.0 - q * q) * 255.0 / .10, 0.0, 255.0))
+				var val := int(clampf(deep * (1.0 - q * q) * 255.0 / .20, 0.0, 255.0))
 				if val > buf[k]: buf[k] = val
 			elif q < 1.85:
-				var rim := int(clampf(deep * .15 * (1.0 - absf(q - 1.4) / .45) * 255.0 / .04, 0.0, 255.0))
+				var rim := int(clampf(deep * .12 * (1.0 - absf(q - 1.4) / .45) * 255.0 / .04, 0.0, 255.0))
 				if rim > buf[k + 1]: buf[k + 1] = rim
 
 
@@ -586,11 +593,11 @@ static func _ripple_print(buf: PackedByteArray, w: int, h: int, at: Vector2, way
 			var q := sqrt(u * u + v * v)
 			var k := (j * w + i) * 3
 			if q < 1.0:
-				var val := int(clampf(deep * (1.0 - pow(q, 2.4)) * 255.0 / .10, 0.0, 255.0))
+				var val := int(clampf(deep * (1.0 - pow(q, 2.4)) * 255.0 / .20, 0.0, 255.0))
 				if val > buf[k]: buf[k] = val
 				if q < .70: buf[k + 2] = maxi(buf[k + 2], 235)
 			elif q < 1.75:
-				var rim := int(clampf(deep * .34 * (1.0 - absf(q - 1.35) / .40) * 255.0 / .04, 0.0, 255.0))
+				var rim := int(clampf(deep * .20 * (1.0 - absf(q - 1.35) / .40) * 255.0 / .04, 0.0, 255.0))
 				if rim > buf[k + 1]: buf[k + 1] = rim
 
 
