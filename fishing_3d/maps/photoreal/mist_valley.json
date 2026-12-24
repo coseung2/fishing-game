@@ -137,7 +137,7 @@
       58.0
     ],
     "agx": true,
-    "ambient_energy": 1.45,
+    "ambient_energy": 2.0,
     "bounce": "8fa67c",
     "bounce_share": 0.32,
     "bounce_energy": 4.8,
@@ -164,7 +164,7 @@
     ],
     "wave_strength": 0.6,
     "vfog_length": 110.0,
-    "night": 4.0,
+    "night": 5.0,
     "moon": [
       24,
       34

@@ -180,7 +180,7 @@ func _cascade()->void:
 	var upper:=PlaneMesh.new()
 	upper.size=Vector2(w,60)
 	var stream=shaded('res://maps/Stream.gdshader',{'speed':.35,'foam':.15,'opacity':.96,'stretch':Vector2(10,14),'water_color':Color('1f322c')})
-	draw_mesh(self,upper,Vector3(x,LEDGE-.15,FALL_Z-31.4),stream).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	draw_mesh(self,upper,Vector3(x,LEDGE-.17,FALL_Z-32.3),stream).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Narrow main cascade and two secondary runnels over the new mass.
 	var feet:PackedVector3Array=Cliff.water(self,cliff.grid,x,FALL_Z,LEDGE)
 	# Where it comes down the pool boils, and strings of bubbles run out of it.
@@ -800,7 +800,7 @@ func set_boulders()->Array:
 		var z:=rng.randf_range(6.0,92.0)
 		if absf(z-BRIDGE_Z)<3.0: continue
 		var x:=cx(z)+rng.randf_range(-.85,.85)*hw(z)
-		out.append([['moss_a','grey_a','grey_b','grey_a'][i%4],x,z,rng.randf_range(.35,1.05),.4])
+		out.append([['grey_b','grey_a','grey_b','grey_a'][i%4],x,z,rng.randf_range(.35,1.05),.4])
 	return out
 
 ## The nature kit along the stream below the falls: a point a little way up

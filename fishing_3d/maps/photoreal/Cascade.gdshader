@@ -40,7 +40,7 @@ void fragment() {
 	float white = smoothstep(mix(0.54, 0.34, share), mix(0.84, 0.66, share), v);
 	float body = mix(0.42, 0.20, share);
 	float a = max(white, body * smoothstep(0.30, 0.55, v)) * tongue * side * cover;
-	a *= smoothstep(0.05, 0.9, fall);
+	a *= smoothstep(0.0, 0.45, fall);
 	float e = 0.03;
 	float slope = (veil(UV + vec2(e, 0.0), fall, t) - v) / e;
 	NORMAL = normalize(NORMAL - TANGENT * slope * 0.10);
