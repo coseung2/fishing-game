@@ -7,6 +7,7 @@ extends Node3D
 ##
 ## The fine mesh never goes under the terrain mesh, so walking, collision and
 ## everything placed by drawn_height() stay as they are.
+const WaterBlocks := preload('res://maps/WaterBlocks.gd')
 
 const Trees := preload('res://maps/photoreal/ScanTrees.gd')
 const DIR := 'res://assets/photoreal/'
@@ -250,5 +251,6 @@ func stones(world, rows: Array) -> void:
 			node.layers = Trees.EYE_LAYER
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if l == 3 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if l < 3: node.visibility_range_begin = RANGES[l][0]
+			if l == 0: WaterBlocks.laid(node, row[3])
 			node.visibility_range_end = RANGES[l][1] if l < 3 else 15.0
 			world.add_child(node)
