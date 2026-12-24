@@ -390,7 +390,7 @@ func lighthouse(at:Vector3,body:Color):
 	if scanned:
 		solid(at+Vector3(0,.6,0),Vector3(3.6,1.2,3.6))
 		solid(at+Vector3(0,5,0),Vector3(2.2,8,2.2))
-		_beacons.append(Harbour.light(self,at,8.4,Harbour.wall(Color('8e1509') if body.r>body.g*2.0 else Color('b9b7b1'),.42),Harbour.wall(Color('b9b7b1'),.36),Harbour.sea_concrete(Color('6a6862'),.4),paint('6d7378',.5,.6),glow('ffb39a' if body.r>body.g*2.0 else 'b6ffd2',2.6)))
+		_beacons.append(Harbour.light(self,at,8.4,preload('res://maps/photoreal/harbour/HarbourLightPaint.gd').material(at,Color('8e1509') if body.r>body.g*2.0 else Color('b9b7b1')),preload('res://maps/photoreal/harbour/HarbourLightPaint.gd').material(at,Color('b9b7b1')),Harbour.sea_concrete(Color('6a6862'),.4),paint('6d7378',.5,.6),glow('ffb39a' if body.r>body.g*2.0 else 'b6ffd2',2.6)))
 		return
 	var paint_body=paint(body.to_html(false),.55)
 	var white=paint('f2efe8',.5)
