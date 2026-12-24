@@ -138,7 +138,7 @@ var clock=GameClock.new()
 var weather=Weathers.new()
 const ExtendedCollectionStore=preload('res://scripts/save/ExtendedCollectionStore.gd')
 const SizeClass=preload('res://scripts/data/SizeClass.gd')
-const Protected=preload('res://scripts/data/Protected.gd')
+const SizeLimit=preload('res://scripts/data/SizeLimit.gd')
 const Feeding=preload('res://scripts/fishing/Feeding.gd')
 const SanbitCatchProfile=preload('res://scripts/data/SanbitCatchProfile.gd')
 var journal
@@ -489,7 +489,7 @@ func _ring_catch_news(kind: StringName) -> void:
 	if audible and chime.stream!=null: chime.play()
 func decide(place):
 	if screen!='result' or pending.is_empty() or card.confirming_unrecorded or place not in ['bag','tank','release']: return
-	if place!='release' and Protected.why(f.catalog[int(pending.id)],pending.cm)!='': return
+	if place!='release' and SizeLimit.why(f.catalog[int(pending.id)],pending.cm)!='': return
 	if ExtendedCollectionStore.is_extended(int(pending.id)):
 		_decide_extended(place)
 		return
@@ -1726,7 +1726,7 @@ func _wants_to_walk() -> bool:
 
 ## Chummed water shows itself: a small splash and ring near one of the spots
 ## holding at least half strength, every 6-14 s. Its own dice, so the bite
-## stream never moves, and last_rise is never touched.
+## stream never moves, and rises are never touched.
 func _tend_ground_cue(dt: float) -> void:
 	if map_id not in Groundbait.PLACES: return
 	_ground_cue -= dt

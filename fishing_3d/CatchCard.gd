@@ -1,7 +1,7 @@
 extends Control
 const Kit=preload('res://ui/Kit.gd')
 const SizeClass=preload('res://scripts/data/SizeClass.gd')
-const Protected=preload('res://scripts/data/Protected.gd')
+const SizeLimit=preload('res://scripts/data/SizeLimit.gd')
 const FONT=preload('res://Gowun.ttf')
 const BOLD=preload('res://ui/BoldFont.tres')
 const HomeWater=preload('res://scripts/records/HomeWater.gd')
@@ -97,7 +97,7 @@ func _draw():
 		option(confirmation_rect(1),'기록 없이 방생','Y',hover==1)
 		return
 	if note!='': label_at(x,size.y-114,note,16,Kit.INK_WARM)
-	elif _must_go(): label_at(x,size.y-114,Protected.why(fish,r.cm),16,Kit.CREAM)
+	elif _must_go(): label_at(x,size.y-114,SizeLimit.why(fish,r.cm),16,Kit.CREAM)
 	var gains:=[_shop_rewards.x,0,_shop_rewards.y,0]
 	for i in 4:
 		if not offers(i): continue
@@ -164,9 +164,9 @@ func handle(e):
 			game.landing.zoom=clampf(game.landing.zoom*(1.11 if e.button_index==4 else .9),.55,1.85)
 	if choice==3: photo()
 	elif offers(choice): game.decide(['bag','release','tank'][choice])
-## Some fish go back, whatever the angler would like.
+## Too small to keep goes back, whatever the angler would like.
 func _must_go() -> bool:
-	return Protected.why(game.f.catalog[int(game.pending.id)],game.pending.cm)!=''
+	return SizeLimit.why(game.f.catalog[int(game.pending.id)],game.pending.cm)!=''
 func offers(i: int) -> bool:
 	return i>=0 and (i in [1,3] or not _must_go())
 func photo():

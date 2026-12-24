@@ -12,7 +12,7 @@ const SizeClass := preload("res://scripts/data/SizeClass.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
 const FAKE_WORLD := """extends RefCounted
 var place_id := "nowhere"
-var last_rise := {}
+var rises := []
 func shore(_x: float, z: float) -> float:
 	return -z
 func height(_x: float, _z: float) -> float:
