@@ -178,6 +178,19 @@ static func understory(world) -> void:
 			var yaw := rng.randf()*TAU
 			if maxf(absf(p.x),absf(p.y))>98.0 or _bank(world,p)<1.4 or _hard(p,.7) or not _clear_trunks(world,p,.25): continue
 			by[kind].append(_pose(p,float(world.drawn_height(p.x,p.y))-.02,size,yaw,rng.randf_range(.85,1.15)))
+	# Buttonbush and swamp privet crowd the water's edge in clumps, waist high
+	# here and over a man's head there, with gaps between: from across the lake
+	# the bare foot of the bank was a ruled line behind a row of posts.
+	for site in 340:
+		var a := rng.randf()*TAU
+		var stand := rng.randf()
+		if fposmod(sin(floorf(a*17.0)*91.7)*437.5,1.0)<.34: continue
+		for j in rng.randi_range(2,6):
+			var p := _point(world,a+rng.randfn(0.,.022),.35+4.2*pow(rng.randf(),1.6))
+			if maxf(absf(p.x),absf(p.y))>98.0 or _bank(world,p)<.25 or _hard(p,1.6) or not _clear_trunks(world,p,.1): continue
+			if Vector2(p.x,p.y-24.0).length()<44.0: continue # Not where anyone walks or casts.
+			var pose := _pose(p,float(world.drawn_height(p.x,p.y))-.05,lerpf(1.2,2.9,stand*rng.randf_range(.6,1.)),rng.randf()*TAU,rng.randf_range(.9,1.25))
+			by["shrub" if rng.randf()<.8 else "fern"].append(pose)
 	var before:int = world.get_child_count()
 	cover.spread(world,"fern",by.fern,14.,100.)
 	cover.spread(world,"shrub",by.shrub,15.,120.,true)
