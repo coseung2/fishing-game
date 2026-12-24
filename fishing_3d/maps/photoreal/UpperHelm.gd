@@ -95,12 +95,25 @@ static func _pipe(p:Node3D,n:String,points:Array,r:float,m:Material,sides:=12) -
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rings:Array=[]
 	var norms:Array=[]
+	var previous_f:=Vector3.ZERO
+	var u:=Vector3.ZERO
 	for i in points.size():
 		var f:Vector3=(points[mini(i+1,points.size()-1)]-points[maxi(i-1,0)]).normalized()
-		var u:=f.cross(Vector3.UP)
-		if u.length_squared()<.001: u=f.cross(Vector3.RIGHT)
+		if i==0:
+			u=f.cross(Vector3.UP)
+			if u.length_squared()<.001: u=f.cross(Vector3.RIGHT)
+		else:
+			# Transport the previous ring's frame by the shortest tangent
+			# rotation. Choosing a fresh world axis at each station flipped
+			# the nearly vertical port canopy poles by 180 degrees at the bend.
+			# In the exact antiparallel case the previous radial is already
+			# perpendicular to both tangents and defines the turn axis.
+			if previous_f.dot(f)>-.99999:
+				u=Quaternion(previous_f,f)*u
+			u-=f*u.dot(f)
 		u=u.normalized()
 		var v:=f.cross(u).normalized()
+		previous_f=f
 		var ring:Array=[]
 		var normal:Array=[]
 		for j in sides:
@@ -265,7 +278,11 @@ static func build(parent:Node3D,roof_origin:=ROOT_DEFAULT,main_deck_y:=MAIN_DECK
 	# Sloped gelcoat control pod and dark flush cockpit panel. The stand faces bow.
 	_round(root,"TaperedLowerPedestal",Vector3(.1,.35,-1.24),Vector3(1.13,.63,.48),.086,gel)
 	_round(root,"HelmConsole",Vector3(.1,.84,-1.23),Vector3(1.42,.58,.63),.12,gel)
-	var panel:=_round(root,"InsetInstrumentPanel",Vector3(.1,1.13,-.90),Vector3(1.27,.39,.06),.026,dark)
+	# Keep the shared non-slip/rubber finishes unchanged: only the dashboard
+	# uses finer three-times-density leather grain on all PBR channels.
+	var dashboard:=dark.duplicate() as StandardMaterial3D
+	dashboard.uv1_scale=dark.uv1_scale*3.0
+	var panel:=_round(root,"InsetInstrumentPanel",Vector3(.1,1.13,-.90),Vector3(1.27,.39,.06),.026,dashboard)
 	panel.rotation.x=-.453
 	var wheel:=_pivot(root,"Wheel",WHEEL_PIVOT,WHEEL_AXIS)
 	wheel.rotation.x=-.453
