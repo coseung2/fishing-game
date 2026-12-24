@@ -96,6 +96,15 @@ func _one_weather() -> void:
 	_check(rain.wet == 1.0 and rain.rain == 1.0 and rain.wind > clear.wind and rain.sun < .2, "rain wets, blows and darkens")
 	_check(look.state("day", "fog").fog > 20.0 and look.state("day", "fog").wind < clear.wind, "fog lies thick on still air")
 	_check(look.state("night", "clear").stars == 1.0 and look.state("night", "rain").stars == 0.0, "stars only through a clear night")
+	_check(look.state("night", "overcast").stars == 0.0 and look.state("night", "fog").stars == 0.0, "none through cloud or fog")
+	# A place built in its evening light: its evening is untouched, and its
+	# night as much darker than noon as anywhere's.
+	var evening: Dictionary = look.state("dusk", "clear", "dusk")
+	_check(is_equal_approx(evening.sun, 1.0) and is_equal_approx(evening.sky, 1.0) and is_zero_approx(evening.yaw), "an evening place keeps its evening")
+	var late: Dictionary = look.state("night", "clear", "dusk")
+	var dusk: Dictionary = look.HOURS.dusk
+	for k in ["sun", "sky"]: _check(is_equal_approx(late[k] * dusk[k], look.HOURS.night[k]), "and its night is night: " + k)
+	_check(late.sky < .3 and late.moon == 1.0 and evening.moon == 0.0, "dark, with a moon")
 
 
 func _sound(world, life) -> void:

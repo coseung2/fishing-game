@@ -132,7 +132,7 @@ func recolour(by_day: float) -> void:
 ## place is built in: a clear day, or the hour its air names as "base_period"
 ## (a place made at sunset is already in its evening light).
 static func state(period: String, weather: String, base_period := 'day') -> Dictionary:
-	var h: Dictionary = _since(HOURS.get(period, HOURS.day), HOURS.get(base_period, HOURS.day))
+	var h: Dictionary = _since(HOURS.get(period, HOURS.day), HOURS.get(base_period, HOURS.day), period == 'night')
 	var s: Dictionary = SKIES.get(weather, SKIES.clear)
 	var out := {'sun': h.sun * s.sun, 'sky': h.sky * s.sky, 'warm': h.warm, 'tint': h.tint, 'glow': h.glow * s.glow, 'air': h.air, 'yaw': h.yaw,
 		'exposure': h.exposure, 'dome': h.dome, 'colour': h.colour, 'moon': 1.0 if period == 'night' else 0.0,
@@ -145,9 +145,8 @@ static func state(period: String, weather: String, base_period := 'day') -> Dict
 ## How much of the way back from its own hour a place goes: its spec is seldom
 ## as deep in the evening as HOURS has it.
 const AWAY := .6
-static func _since(h: Dictionary, b: Dictionary) -> Dictionary:
+static func _since(h: Dictionary, b: Dictionary, deep := false) -> Dictionary:
 	if b == HOURS.day: return h
-	var deep := h == HOURS.night
 	var out := h.duplicate()
 	for k in ['sun', 'sky', 'exposure', 'fog', 'dome', 'colour']: out[k] = pow(h[k] / b[k], AWAY)
 	# Night is as dark there as anywhere. Such a place is exposed for its evening
