@@ -39,6 +39,26 @@ void fragment(){
         ROUGHNESS=mix(clamp(.50+.36*data.g,.62,.94),.43+.10*data.g,wet);
         SPECULAR=mix(.085,.20,wet);
         NORMAL_MAP_DEPTH=mix(.68,.49,wet);
+        // Casimbu main river is physically at y=0, no swell displacement.
+        // World position follows actual moving hull, never its local datum.
+        if(!beached){
+            float y=world_at.y;
+            float film_top=clamp(.044+.009*(1.-2.*data.r)+.007*sin(local_at.z*4.7+data.r*5.),.030,.060);
+            float film=1.-smoothstep(.006,film_top,y);
+            // Slight edge contrast only on the hull below the real intersection.
+            float meniscus=(1.-smoothstep(.004,.024,-y))*step(y,0.);
+            float submerged=(1.-smoothstep(-.042,-.005,y));
+            float bio=submerged*smoothstep(.40,.72,data.r*.55+(1.-light)*.45);
+            vec3 damp=bare*mix(vec3(1.),vec3(.54,.58,.55),film);
+            damp*=mix(vec3(1.),vec3(.80,.87,.73),bio*.32);
+            damp*=mix(vec3(1.),vec3(.88,.91,.89),meniscus*.66);
+            ALBEDO=damp;
+            ROUGHNESS=mix(clamp(.50+.36*data.g,.62,.94),.42+.10*data.g,film);
+            ROUGHNESS=mix(ROUGHNESS,.35+.10*data.g,meniscus*.42);
+            SPECULAR=mix(.085,.22,film);
+            SPECULAR=mix(SPECULAR,.26,meniscus*.40);
+            NORMAL_MAP_DEPTH=mix(.68,.46,film);
+        }
     } else if(part_kind==6){
         ALBEDO=scan*vec3(.66,.68,.63);
         ROUGHNESS=clamp(.42+.46*data.g,.56,.95);

@@ -134,7 +134,7 @@ func build():
 		'cloud_light':Vector3(1,1,.99),'cloud_dark':Vector3(.7,.74,.8),'cover':Vector2(.52,.78),
 		'ambient':Color('cfd8c8'),'ambient_energy':.82,
 		'fog':.0036,'fog_sky':.3,'fog_color':Color('c6d0c6'),'sun_scatter':.1,
-		'sun_angle':Vector3(-40,124,0),'sun_color':Color('ffe2b6'),'sun_energy':2.1,
+		'sun_angle':Vector3(-40,124,0),'sun_color':Color('fff1dc') if scanned else Color('ffe2b6'),'sun_energy':2.9 if scanned else 2.1,
 		'deep':Vector3(.02,.1,.115),'shallow':Vector3(.07,.21,.2),
 		'reflect_far':Vector3(.9,.94,.92),'reflect_near':Vector3(.78,.86,.82),
 		'murk':1.2,'clarity':1.9,'flow':Vector2(0,.3),'water_size':220.0,
@@ -165,6 +165,9 @@ func build():
 		CasimbuGround.scatter(self,_soil)
 		# Clear water over tawny stone: green only where it is deep.
 		water.material_override.set_shader_parameter('absorb',Vector3(.24,.165,.25))
+		# Its pools throw the wood back in torn slivers, as the lake's water does.
+		water.material_override.set_shader_parameter('lake',1.2)
+		water.material_override.set_shader_parameter('rise_broken',1.)
 		# A whole wood casts these shadows, every leaf cut out per pixel, and the
 		# lower the sun the more of it each pixel of the map passes through.
 		_shadow_atlas=4096
@@ -451,7 +454,7 @@ func islands():
 			if not scanned: scenery(['shrub_02','shrub_04'][k],at,span,yaw,120)
 			_snags.append(Vector3(at.x,at.z,span*.5+.3))
 	boulders(rocks,Color('3a3631'))
-	if scanned: CasimbuForestLayers.island_plants(self,rocks,shrubs)
+	if scanned: preload("res://maps/photoreal/CasimbuIslandShrubs.gd").add(self,rocks,shrubs)
 	else: crowns(shrubs,Vector3(.62,.78,.5),[1,2],'4a3c30')
 
 ## The far beach: a longtail canoe drawn up, a blue tarp over a hammock,
@@ -728,7 +731,8 @@ var _flutters:=[]
 
 func life():
 	# White-banded swallows low over the pool, macaws high, vultures higher.
-	flock(Vector3(cx(-2),2.4,-2),13,7,.38,Color('20283c'),Color('f1f1ee'),9.0)
+	var low_swallow=flock(Vector3(cx(-2),2.4,-2),13,7,.38,Color('20283c'),Color('f1f1ee'),9.0)
+	if scanned:preload('res://maps/photoreal/CasimbuSwallow.gd').replace(low_swallow)
 	flock(Vector3(-10,24,-40),50,2,1.6,Color('c8262a'),Color('2a5bb0'),3.6)
 	flock(Vector3(20,34,-10),70,4,1.2,Color('2a2a2a'),Color('101010'),4.6)
 	fish_rises(scan_rise_spots(95,2.5,-.6),8.0,.4,Color('7a7b62'))

@@ -88,10 +88,6 @@ uniform float sunlight = 1.0;
 // through at the edge. On a bank sloping 1 in 5 the edge moves five times as
 // far across the ground.
 uniform float swash = 0.0;
-// A low sun painted in the sky (none: the lamp's own specular serves): where
-// it stands and its light, thrown back by every ripple that faces it.
-uniform vec3 glint_to = vec3(0.0, 0.17, -0.98);
-uniform vec3 glint = vec3(0.0);
 
 // The colours above are authored for Compatibility's sRGB output.
 vec3 lin(vec3 c) {
@@ -180,10 +176,9 @@ vec2 fine_gradient(vec2 x, float t, float px) {
 // short, broken ripples, ruffled where a breath of wind touches down and
 // glassy between. x, y: slope; z: how ruffled it is here.
 uniform float lake = 0.0;
-// How much of the picture a lake's thinnest water still gives back close by.
-uniform float shallow_mirror = 0.42;
-// The small wind chop laid over a lake's broken ripples (0 none).
-uniform float chop = 0.0;
+// 1: where a fish has risen the ring is faint, broken by the ripples and soon
+// gone, as on running water. 0 keeps the clean ring of a still lake.
+uniform float rise_broken = 0.0;
 // How soft things grow with every metre of water in front of them (0 off):
 // silt scatters their light, so what lies deep has no hard edge.
 uniform float silt = 0.0;
@@ -256,7 +251,6 @@ void fragment() {
 	if (lake > 0.0) {
 		vec3 calm = lake_gradient(drift, px);
 		grad = calm.xy * lake;
-		if (chop > 0.0) grad += (fine_gradient(drift, t, px) + 0.35 * wind_gradient(drift * 1.7, t, px * 1.7)) * chop * mix(0.35, 1.0, calm.z);
 		ruffled = calm.z;
 	} else {
 		grad = wind_gradient(drift, t, px) * wave_strength + fine_gradient(drift, t, px) * wave_strength;
@@ -313,9 +307,12 @@ void fragment() {
 	if (risen.w > 0.0) {
 		vec2 to_rise = wp.xz - risen.xy;
 		float r = length(to_rise);
+		// The other ripples push it out of true and break it here and there.
+		r += (n(wp.xz * 1.4 + 5.0) - 0.5) * 0.30 * min(risen.z, 2.0) * rise_broken;
 		float off = r - risen.z * 0.62;
-		float left = (1.0 - smoothstep(0.4, 4.0, risen.z)) * risen.w * (1.0 - live);
-		grad += to_rise / max(r, 0.001) * (cos(off * 11.0) * 11.0 - 2.0 * sign(off) * sin(off * 11.0)) * exp(-abs(off) * 2.0) * 0.0085 * left * smoothstep(0.0, 0.35, r) * (1.0 - smoothstep(0.05, 0.22, px));
+		float left = (1.0 - smoothstep(0.4, mix(4.0, 2.4, rise_broken), risen.z)) * risen.w * (1.0 - live) * mix(1.0, smoothstep(0.30, 0.75, n(wp.xz * 0.9 - TIME * 0.2)), rise_broken);
+		float tight = mix(11.0, 7.0, rise_broken);
+		grad += to_rise / max(r, 0.001) * (cos(off * tight) * tight - 2.0 * sign(off) * sin(off * tight)) * exp(-abs(off) * 2.0) * mix(0.0085, 0.0024, rise_broken) * left * smoothstep(0.0, 0.35, r) * (1.0 - smoothstep(0.05, 0.22, px));
 	}
 
 	if (rain > 0.0) grad += rain_gradient(wp.xz, px) + (rain * 0.10) * vec2(n(wp.xz * 9.0 + TIME * 7.0) - 0.5, n(wp.zx * 9.0 - TIME * 7.0) - 0.5);
@@ -497,7 +494,7 @@ void fragment() {
 	refl *= mix(reflect_far, reflect_near, near_water);
 	// Close by and shallow, the eye goes to the stones and not to the picture.
 	if (lake > 0.0) {
-		refl *= mix(1.0, mix(shallow_mirror, 1.0, smoothstep(0.25, 1.9, thick_r)), 1.0 - smoothstep(7.0, 20.0, eye_distance));
+		refl *= mix(1.0, mix(0.42, 1.0, smoothstep(0.25, 1.9, thick_r)), 1.0 - smoothstep(7.0, 20.0, eye_distance));
 	}
 	// No mirror right at the waterline, where the plane meets the ground.
 	float edge = smoothstep(0.0, 0.06, thick);
@@ -542,14 +539,6 @@ void fragment() {
 		float lit = max(scene_light, 0.62 * clamp(sunlight, 0.0, 1.0));
 		color = mix(color, vec3(0.80, 0.84, 0.84) * lit, clamp(broken * mix(0.36, 1.0, bubbles), 0.0, 0.85));
 		foam = max(foam, broken);
-	}
-	if (glint.r > 0.0) {
-		vec3 half_way = normalize(glint_to - view_dir);
-		float a = 0.045 + 0.10 * smoothstep(4.0, 60.0, eye_distance);
-		float facing = max(dot(nw, half_way), 0.0);
-		float lobe = a * a / (3.1416 * pow(facing * facing * (a * a - 1.0) + 1.0, 2.0));
-		float back = WATER_F0 + (1.0 - WATER_F0) * pow(1.0 - max(dot(-view_dir, half_way), 0.0), 5.0);
-		color += glint * min(lobe * back / max(4.0 * cos_i, 0.12), 24.0) * edge * (1.0 - clamp(foam, 0.0, 1.0));
 	}
 	float wet = (1.0 - smoothstep(0.0, shore_fade * 0.25, thick)) * (1.0 - band);
 	color *= 1.0 - 0.12 * wet;
