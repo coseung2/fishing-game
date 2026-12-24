@@ -1,10 +1,14 @@
 extends SceneTree
-## CI: Open sea: 68 checks, 0 failures
+## CI: Open sea: 76 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/OpenSeaTrial.gd
 ## The boat is the only floor: the angler stands on its stern deck, the deck
 ## is walled by bulwarks, and the water all round is deep and open while the
-## hull itself refuses a float. There is no shore anywhere.
+## hull itself refuses a float. There is no shore anywhere. One real cast from
+## the boat checks that open-sea bycatch and the line's water blocks run too.
+const LAKE := preload("res://Lake.tscn")
+const Bycatch := preload("res://scripts/fishing/Bycatch.gd")
+const DT := 1.0 / 60.0
 
 var checks := 0
 var failures := 0
@@ -120,5 +124,74 @@ func run() -> void:
 	check(base_top - highest >= .4 and base_top - lowest <= 1.2, 'the reef light base shows .4-1.2 m above the rock all round (%.2f-%.2f m)' % [base_top - highest, base_top - lowest])
 	map.queue_free()
 	await process_frame
+	await cast_on_boat()
 	print('Open sea: %d checks, %d failures' % [checks, failures])
 	quit(1 if failures else 0)
+
+## One throw from the boat on the open sea: the line goes out over the water,
+## a starfish clings in open_sea, the line and rig come back finite through the
+## map's water blocks, and the bycatch is let go from the deck. Uses a scratch
+## profile only, never a real save.
+func cast_on_boat() -> void:
+	var folder := OS.get_user_data_dir().path_join("open-sea-trial-%d" % OS.get_process_id())
+	DirAccess.make_dir_recursive_absolute(folder)
+	var lake = LAKE.instantiate()
+	lake.save_path = folder.path_join("save.json")
+	lake.aquarium_save_path = folder.path_join("decor.json")
+	lake._shop_profile_dir = folder
+	root.add_child(lake)
+	lake.set_process(false)
+	lake.set_physics_process(false)
+	lake.landing.set_process(false)
+	lake.haul.set_process(false)
+	await process_frame
+	var f = lake.f
+	f.log_landed(5, 20.0)
+	lake._landed_once = true
+	check(lake.travel("open_sea") and lake.map_id == "open_sea", 'a fishing trip boards the boat on the open sea')
+	await process_frame
+	f.set_rig("bottom")
+	lake.menu("play")
+	f.cancel()
+	f.bail_open = true
+	f.click(true, lake.p, lake.w)
+	f.tick(.7, lake.p)
+	f.click(false, lake.p, lake.w)
+	seed(5)
+	for i in 600:
+		if f.phase != "flight": break
+		f.tick(DT, lake.p, lake.gear.tip.global_position, lake.w)
+	check(f.phase == "wait" and f.bob.is_finite() and open_water(lake.w, f.bob), 'one cast goes out over the open water from the boat')
+	check(lake.w.get("blocks") != null, 'the boat prepares water blocks for the line')
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var one = null
+	for k in 200:
+		one = Bycatch.cling("open_sea", "bottom", "edge", rng)
+		if one != null: break
+	check(one != null and one.kind in ["amur_starfish", "bat_star"], 'an open-sea bycatch comes from the boat list')
+	f.visitor = one
+	if one != null: one.goes = 2.0
+	f._visit_in = 0.0
+	f.reel_up()
+	check(f.phase == "retrieve" and f.clung != null and f.in_s >= 2.2 and f.in_s <= 10.0, 'the bycatch hangs on the line over the boat')
+	var finite := true
+	var steps := 0
+	while lake.screen == "play" and f.phase == "retrieve" and steps < 700:
+		f.tick(DT, lake.p, lake.gear.tip.global_position, lake.w)
+		lake.gear.update_gear(f, DT)
+		lake.haul.follow(DT)
+		steps += 1
+		finite = finite and f.bob.is_finite()
+		for q in lake.gear.hung_line: finite = finite and (q as Vector3).is_finite()
+	check(finite and steps > 30, 'the line and bycatch come in without a bad point')
+	check(lake.screen == "haul" and lake.haul.thing != null, 'the bycatch is brought up on the boat')
+	if lake.screen == "haul":
+		lake.haul._choose(0)
+	check(lake.screen == "play", 'the bycatch is let go and the deck is back')
+	f.cancel()
+	lake.haul.clear()
+	lake.free()
+	await process_frame
+	for file in DirAccess.get_files_at(folder): DirAccess.remove_absolute(folder.path_join(file))
+	DirAccess.remove_absolute(folder)
