@@ -1,7 +1,7 @@
 extends SceneTree
 ## Draws the hotbar and book icons of the baits that have a model but no
 ## picture of their own (ui/art/icon_*.png) from those models (HookBait).
-## godot --path . --rendering-method forward_plus --script tools/ui/BaitIcons.gd   (then --import)
+## godot --path . --rendering-method forward_plus --script tools/ui/BaitIcons.gd [++ bait...]   (then --import)
 const Items := preload("res://assets/TackleItems.gd")
 const SIZE := 192
 
@@ -23,7 +23,7 @@ func run() -> void:
 	eye.projection = Camera3D.PROJECTION_ORTHOGONAL
 	eye.current = true
 	for i in 12: await process_frame
-	for bait: String in ["paste", "maggot", "corn"]:
+	for bait: String in (OS.get_cmdline_user_args() if not OS.get_cmdline_user_args().is_empty() else PackedStringArray(["paste", "maggot", "corn", "chum"])):
 		var item := Items.build(&"bait", {"rig": "float", "hook": 7, "alarm": "bell", "worn": 0.0, "bait": bait, "strong": false}, Callable())
 		view.add_child(item)
 		Items.frame(eye, item, &"bait", 1.0, Vector2(.99, .99))

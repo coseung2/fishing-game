@@ -26,7 +26,7 @@ const STOOL_HIGH := .44
 ## Everything of a cast that belongs to the rod rather than to the angler.
 const OF_THE_ROD := ['phase', 'timer', 'target', 'start', 'bob', 'index', 'power', 'bail_open', 'stance', 'cast_from',
 	'cast_depth_m', 'spot_conditions', '_spot_place', '_cast_bait', '_cast_spotted', '_cast_rig', '_managed_cast',
-	'_free_bait', '_cast_loadout', 'rig', 'hook_size', 'bait', '_spent', 'minnow_equipped', 'alarm', 'drops', 'gathered', 'story', '_startled', 'coming', 'robbed', 'troll_boil']
+	'_free_bait', '_cast_loadout', 'rig', 'hook_size', 'bait', '_spent', 'minnow_equipped', 'alarm', 'drops', 'gathered', 'chum_read', 'story', '_startled', 'coming', 'robbed', 'troll_boil']
 
 var game
 ## The slot of the rod in the hand, or -1 with empty hands.
@@ -181,6 +181,15 @@ func _kept() -> Dictionary:
 	var kept := {}
 	for key in OF_THE_ROD: kept[key] = game.f.get(key)
 	return kept
+
+
+## Another water has its own baits (Baits.at_place): every rod put away keeps
+## the one it had, if it is had there.
+func learn_baits(list: Array) -> void:
+	if game == null: return # The first place, before there are rods.
+	for cast in casts:
+		if cast != null: cast.kept.bait = game.f.Baits.kept(game.f.baits, cast.kept.bait, list)
+	game.f.learn_baits(list)
 
 
 ## The hands are free: Angling idles with nothing out.

@@ -561,7 +561,7 @@ func _bait_now() -> Array:
 	var id:String=f.chosen_bait()
 	# How many casts are left of a bait that is bought or caught.
 	var left:=''
-	if f.counts_bait() and id!=f.purse.FREE:
+	if f.counted(id):
 		left=' %d' % f.purse.left(id) if f.purse.left(id)>0 else ' 마지막'
 	return [id,f.Baits.WORDS[id]+left]
 

@@ -10,6 +10,7 @@
   "rock": "seaside_rock",
   "air": {
     "halo_note": "late August, hazy bright afternoon, a quarter to four; sky colours are linear for Forward+",
+    "moon": [-24, 25],
     "vfog": 0.0,
     "agx": true,
     "exposure": 1.12,

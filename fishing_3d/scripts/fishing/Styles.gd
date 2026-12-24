@@ -141,11 +141,11 @@ const STYLES := {
 	},
 	"jeju_rocks": {
 		"title": "갯바위 찌낚시",
-		"tip": "갯바위 가장자리를 중층 찌로 흘리면 벵에돔과 자리돔이, 깊어지는 골 바닥에 바닥 채비를 넣으면 돌돔과 참돔이 잘 물어요",
+		"tip": "크릴과 밑밥을 달면 밑밥이 물살에 흘러요. 30초쯤 뒤 그 띠가 흘러간 자리에 깊은 찌를 이어 던지면 벵에돔이 모이고, 떠오르면 얕은 찌로 바꿔요. 발밑에 짧게 던져 두면 잡어가 거기 묶여요",
 		"rules": [
 			{"columns": ["mid"], "spots": ["edge", "dropoff"],
-				"species": {"bengedom": 1.8, "jaridom": 1.6, "benjari": 1.6},
-				"hint": "벵에돔과 자리돔이 잘 물어요"},
+				"species": {"bengedom": 1.8, "benjari": 1.6},
+				"hint": "벵에돔과 벤자리가 잘 물어요"},
 			{"columns": ["bottom"], "spots": ["dropoff", "deep"],
 				"species": {"doldom": 1.8, "chamdom": 1.6, "jabari": 1.6},
 				"hint": "돌돔과 참돔이 잘 물어요"},

@@ -59,6 +59,8 @@ var _cast_loadout:=ShopCatalog.free_loadout()
 var power=0.0
 ## Held with Shift, a cast winds up past the full swing: 1.0 is 100%.
 const POWER_CAST := 1.3
+## Seconds of holding the cast to wind up to full power.
+const CHARGE_S := 1.35
 var power_cast:=false
 func power_limit() -> float: return POWER_CAST if power_cast else 1.0
 var initial=0.0
@@ -217,6 +219,23 @@ var troll_boil:={}
 var ground=Groundbait.new()
 ## What the water gathered for this cast's wait (Groundbait), 0 to 1.
 var gathered:=0.0
+## Chum that runs with the tide (Chum), and what this cast met of it.
+const Chum=preload('res://scripts/fishing/Chum.gd')
+var chum=Chum.new()
+var chum_read:={}
+
+## Reads what earlier casts left here, then throws this one's own in after it.
+func _chum_in(bait_name:String)->void:
+	chum_read=chum.read(target)
+	gathered=Chum.gathered(chum_read)
+	if chum_read.get("kind", "")=="band" and float(chum_read.get("near", 0.0))>=1.0 and not chum_read.get("over", false):
+		chum.synced.append(target)
+	if bait_name!=Baits.CHUM_BAIT or not has_bait(bait_name): return
+	chum.feed(target,Chum.at_feet(target,cast_from,reach_of(power)),chum_read)
+	if purse==null: return
+	purse.use(bait_name)
+	_spent=bait_name
+	if purse.left(bait_name)==0: notice.emit('%s 미끼를 다 썼어요' % Baits.WORDS[bait_name])
 ## The place this cast is fished at.
 var _spot_place:=''
 ## The lure in the water (Spinning), null for every other rig and until it lands.
@@ -274,7 +293,7 @@ func _tells_baits()->bool:
 
 ## The baits to be had at this place, by their place in `baits`.
 func bait_count()->int:
-	return Baits.EVERYWHERE if schools.stations.is_empty() else baits.size()
+	return Baits.EVERYWHERE if schools.stations.is_empty() and baits!=Baits.SEA else baits.size()
 
 ## What has been earned and bought (Purse), or null where everything is free.
 var purse=null
@@ -285,8 +304,12 @@ var _spent:=''
 func counts_bait()->bool:
 	return purse!=null and not schools.stations.is_empty()
 
+## Whether this bait goes by the cast here. Krill and chum always do.
+func counted(id:String)->bool:
+	return purse!=null and id!=purse.FREE and (counts_bait() or id==Baits.CHUM_BAIT)
+
 func has_bait(id:String)->bool:
-	return not counts_bait() or purse.has_bait(id) or (id==_spent and phase not in ['idle','charge','flight'])
+	return not counted(id) or purse.has_bait(id) or (id==_spent and phase not in ['idle','charge','flight'])
 
 func has_hook(size:int)->bool:
 	return purse==null or purse.has_hook(size)
@@ -307,6 +330,12 @@ func next_bait()->void:
 	for i in bait_count():
 		bait=(bait+1)%bait_count()
 		if has_bait(str(baits[bait])): return
+
+## Another water has its own baits: the one that was on stays if it is had there.
+func learn_baits(list:Array)->void:
+	if list==baits: return
+	bait=Baits.kept(baits,bait,list)
+	baits=list
 
 ## Another hook and the leader that goes with it, with nothing in the water.
 func set_hook(size:int)->bool:
@@ -356,7 +385,7 @@ func _species_odds(bait_name: String, rig_id: String, hooked: bool) -> Array:
 	if hooked:
 		conditions.merge(_hook_condition(rig_id),true)
 		conditions.merge(_taste_condition(bait_name,rig_id!='lure' and _tells_baits()),true)
-	return _thin(BiteModel.odds(catalog,species_weights,bait_name,conditions,_bite_traits))
+	return _thin(Chum.weigh(BiteModel.odds(catalog,species_weights,bait_name,conditions,_bite_traits),catalog,chum_read,conditions))
 
 ## How well hook and bait suit the fish about, 0 to 1: their odds against the
 ## odds were every one of them to take both gladly.
@@ -479,6 +508,7 @@ func _tug_wheel_input(e: InputEvent) -> bool:
 ## bait is never spent unused, and that cast is fished on the plain float.
 func _bite_bait(chosen: String) -> String:
 	_cast_rig=rig
+	chosen=Baits.on_hook(chosen)
 	var rig_bait: String=Rigs.info(rig).bait
 	if rig_bait.is_empty():
 		return chosen
@@ -607,6 +637,7 @@ func cancel(msg=''):
 	spot_conditions={}
 	troll_boil={}
 	gathered=0.0
+	chum_read={}
 	story=null
 	coming=0.0
 	_startled=0
@@ -998,6 +1029,12 @@ func _tell_bite(again: int) -> void:
 	if learning(): story.ends=FloatBite.TAKE
 	# One hook is picked bare; the next one up has it.
 	elif story.ends==FloatBite.STRIP and Rigs.strings(_cast_rig,_spot_place): story.ends=FloatBite.TAKE
+	else:
+		# The fry in a chum band may be at the hook before the fish is.
+		var robbing:=Chum.robbing(chum_read)
+		if robbing>0.0 and randf()<robbing:
+			story=FloatBite.of('jaridom',10.0,target,again,casts_made)
+			story.ends=FloatBite.STRIP
 	coming=story.lead
 
 ## The float on the water, and what the fish does to it.
@@ -1027,11 +1064,12 @@ func _wait_for_bite() -> float:
 			var hour := str(bite_conditions.get('time','day'))
 			return randf_range(20.0,48.0)*(1.0-.6*gathered)*float(BOTTOM_WAIT_TIME.get(hour,1.0))*quiet
 		return randf_range(11.0,34.0)*(1.0-.35*gathered)*quiet
-	return randf_range(11.0,34.0)*quiet
+	return randf_range(11.0,34.0)*quiet*Chum.wait_share(chum_read)
 
 ## Places where landing a cast the place's way draws the fish's size twice.
 const SIZE_REWARD_PLACES := ['sanbit_reservoir','solgae_bend']
 func _size_reward() -> bool:
+	if Chum.FLOWING.has(_spot_place): return Chum.big(chum_read,str(bite_conditions.get('tide','')),str(catalog[index].species_id),str(Rigs.info(_cast_rig).column))
 	if _spot_place not in SIZE_REWARD_PLACES: return false
 	var id: String=spot_conditions.get('spot',Spots.OPEN)
 	var column: String='' if id=='shallows' else str(Rigs.info(_cast_rig).column)
@@ -1044,7 +1082,7 @@ func tick(dt,player,tip=null,world=null):
 	# A bite waits until the rod is in the hand.
 	if phase=='bite' and hands_full>0.0: timer=0.0
 	match phase:
-		'charge': power=minf(timer/1.35,power_limit())
+		'charge': power=minf(timer/CHARGE_S,power_limit())
 		'flight':
 			if timer<=RELEASE_S and tip!=null: start=tip
 			var t=flown()
@@ -1068,6 +1106,7 @@ func tick(dt,player,tip=null,world=null):
 				if _spot_place in Groundbait.PLACES and _cast_rig!='lure':
 					gathered=ground.gathered(target)
 					ground.feed(target,float(Baits.CHUM.get(bite_bait,1.0)))
+				elif Chum.FLOWING.has(_spot_place) and _cast_rig!='lure': _chum_in(bait_name)
 				timer=-_wait_for_bite()
 				if boils!=null: spot_conditions.merge(boils.landed(_sea_at(world,target),_sea_at(world,start),str(Rigs.info(_cast_rig).column),_cast_rig=='lure',str(bite_conditions.get('time','day'))),true)
 				var drawn:=_draw_species(bite_bait,_cast_rig)
@@ -1155,6 +1194,7 @@ func tick(dt,player,tip=null,world=null):
 				'caught':
 					_to_bank(player,world)
 					if phase=='land' and _spot_place in Groundbait.PLACES and _cast_rig!='lure': ground.landed(target)
+					elif phase=='land' and Chum.FLOWING.has(_spot_place) and _cast_rig!='lure': chum.landed(target)
 				'line_break': cancel('줄이 끊어졌어요. 장력이 높아지면 버튼을 놓아요')
 				'slack_lost': cancel('줄이 느슨해져 놓쳤어요')
 	_tug_hud()
