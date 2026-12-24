@@ -84,6 +84,7 @@ func burst(at: Vector3, force := 1.0, share := 1.0, foam := true) -> void:
 	look.set_shader_parameter("age", 0.0)
 	look.set_shader_parameter("swell", _swell())
 	look.set_shader_parameter("swell_time", _swell_clock())
+	look.set_shader_parameter("sea_offset", _sea_offset())
 	patch.visible = true
 	_ages[i] = 0.0
 
@@ -110,20 +111,32 @@ func _process(delta: float) -> void:
 			_foams[i].visible = false
 
 
+## The place this splash belongs to: the map itself, or the sea that shifts
+## past the boat under it (OpenSea).
+func _map() -> Node:
+	var node := get_parent()
+	while node != null:
+		if node.has_method("swell_at"):
+			return node
+		node = node.get_parent()
+	return null
+
+
 ## Height of the water at x, z: the sea swell where the place has one, else 0.
 ## swell_at runs on the place's clock, which the photoreal water's swell
 ## follows too (MapBase sets its swell_time), so the drops start on the
 ## surface as it is drawn now.
 func _water_y(x: float, z: float) -> float:
-	var map = get_parent()
-	if map != null and map.has_method("swell_at"):
-		return map.swell_at(x, z)
-	return 0.0
+	var map = _map()
+	if map == null:
+		return 0.0
+	var at := to_global(Vector3(x, 0, z))
+	return map.swell_at(at.x, at.z)
 
 
 ## The place's swell clock (0 where there is none), for the foam's swell_time.
 func _swell_clock() -> float:
-	var map = get_parent()
+	var map = _map()
 	if map != null and map.has_method("swell_clock"):
 		return map.swell_clock()
 	return 0.0
@@ -131,10 +144,18 @@ func _swell_clock() -> float:
 
 ## The place's swell, for the foam to ride (0 on still water).
 func _swell() -> float:
-	var map = get_parent()
+	var map = _map()
 	if map != null and "swell" in map:
 		return float(map.swell)
 	return 0.0
+
+
+## The sea's own coordinates against the world's, for the foam's swell.
+func _sea_offset() -> Vector2:
+	var map = _map()
+	if map != null and map.has_method("sea_shift"):
+		return map.sea_shift()
+	return Vector2.ZERO
 
 
 func _emitter(process: ParticleProcessMaterial, pass_mesh: Mesh, amount: int, life: float) -> GPUParticles3D:

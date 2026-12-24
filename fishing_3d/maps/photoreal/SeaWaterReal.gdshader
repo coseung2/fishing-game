@@ -65,6 +65,13 @@ uniform vec4 close_lie[8];
 uniform vec4 boil = vec4(0.0);
 uniform vec2 boil_way = vec2(0.0, 1.0);
 
+// The sea shifts past the boat (OpenSea.gd): the sea's own coordinates of a
+// surface point are its world x, z plus this. Zero where the two are one.
+uniform vec2 sea_offset = vec2(0.0);
+// Which way the hull under the angler points in the world (x, z); its bow at
+// -z at rest.
+uniform vec2 hull_way = vec2(0.0, -1.0);
+
 // Metres from a point of the water to such a thing's side.
 float off_thing(int i, vec2 at) {
 	vec2 to = at - close_by[i].xy;
@@ -74,6 +81,24 @@ float off_thing(int i, vec2 at) {
 	float fore = clamp((-along / close_lie[i].z - 0.1) / 0.9, 0.0, 1.0);
 	float wide = close_by[i].z * (i == 1 || i == 2 ? 1.0 : 1.0 - fore * fore);
 	return length(max(vec2(abs(along) - close_lie[i].z, abs(side) - wide), vec2(0.0)));
+}
+
+// The same for the boat at the world's origin, which turns on its helm: `p`
+// is a world point, so it is measured in the boat's own frame (close_by[0]
+// and close_lie[0] keep her breadth and length, her lying way against +z).
+float off_own(vec2 p) {
+	vec2 way = -hull_way;
+	vec2 to = p - hull_way * (-close_by[0].y);
+	float along = dot(to, way), side = dot(to, vec2(-way.y, way.x));
+	float fore = clamp((-along / close_lie[0].z - 0.1) / 0.9, 0.0, 1.0);
+	float wide = close_by[0].z * (1.0 - fore * fore);
+	return length(max(vec2(abs(along) - close_lie[0].z, abs(side) - wide), vec2(0.0)));
+}
+
+// A world point's distance to thing `i`: the boat is at the origin, the rest
+// lie in the sea's own coordinates.
+float off_any(int i, vec2 p, vec2 off) {
+	return i == 0 ? off_own(p) : off_thing(i, p + off);
 }
 
 vec3 lin(vec3 c) {
@@ -144,7 +169,7 @@ void lay(inout vec3 sum, vec2 x, float size, float turn, float pace, float tall)
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	if (swell > 0.0) {
-		float s = swell * swell_shape(wp.xz, swell_time);
+		float s = swell * swell_shape(wp.xz + sea_offset, swell_time);
 		VERTEX.y += s;
 		wp.y += s;
 	}
@@ -170,24 +195,28 @@ void fragment() {
 	float eye_distance = length(from_eye);
 	vec3 view_dir = from_eye / max(eye_distance, 0.0001);
 	float px = max(length(fwidth(wp.xz)), 0.0005);
+	// The sea's own coordinates: what is fixed in the sea (its waves, swell,
+	// rocks and boils) is read there. The bobber's ring and the fish rising
+	// stay round the angler, in the world's.
+	vec2 ocean = wp.xz + sea_offset;
 
 	// Breaths of wind darken the sea in patches and leave slicks between.
-	float puff = n(wp.xz * 0.021 - run_to * TIME * 0.05) * 0.6 + n(wp.xz * 0.067 - run_to * TIME * 0.11 + 9.0) * 0.4;
+	float puff = n(ocean * 0.021 - run_to * TIME * 0.05) * 0.6 + n(ocean * 0.067 - run_to * TIME * 0.11 + 9.0) * 0.4;
 	float ruffle = mix(0.62, 1.28, smoothstep(0.30, 0.72, puff));
 	vec3 sea = vec3(0.0);
-	lay(sea, wp.xz, 71.0, 0.10, 3.4, 0.040);
-	lay(sea, wp.xz, 47.0, -0.52, 2.8, 0.030);
-	lay(sea, wp.xz, 18.3, 0.55, 1.75, 0.047);
-	lay(sea, wp.xz, 11.7, -0.72, 1.35, 0.047 * ruffle);
-	lay(sea, wp.xz, 4.9, 0.85, 0.90, 0.088 * ruffle);
-	lay(sea, wp.xz, 1.43, -1.05, 0.50, 0.118 * ruffle * ruffle);
+	lay(sea, ocean, 71.0, 0.10, 3.4, 0.040);
+	lay(sea, ocean, 47.0, -0.52, 2.8, 0.030);
+	lay(sea, ocean, 18.3, 0.55, 1.75, 0.047);
+	lay(sea, ocean, 11.7, -0.72, 1.35, 0.047 * ruffle);
+	lay(sea, ocean, 4.9, 0.85, 0.90, 0.088 * ruffle);
+	lay(sea, ocean, 1.43, -1.05, 0.50, 0.118 * ruffle * ruffle);
 	vec2 grad = sea.xy * wave_strength;
 	float unseen = sea.z * wave_strength * wave_strength;
 	if (swell > 0.0) {
 		float e = 0.6;
 		grad += swell * vec2(
-			swell_shape(wp.xz + vec2(e, 0.0), swell_time) - swell_shape(wp.xz - vec2(e, 0.0), swell_time),
-			swell_shape(wp.xz + vec2(0.0, e), swell_time) - swell_shape(wp.xz - vec2(0.0, e), swell_time)) / (2.0 * e);
+			swell_shape(ocean + vec2(e, 0.0), swell_time) - swell_shape(ocean - vec2(e, 0.0), swell_time),
+			swell_shape(ocean + vec2(0.0, e), swell_time) - swell_shape(ocean - vec2(0.0, e), swell_time)) / (2.0 * e);
 	}
 	// The bobber's ring and the last fish to rise, as in WaterReal.
 	vec2 to_ring = wp.xz - ring.xy;
@@ -204,17 +233,17 @@ void fragment() {
 		grad += to_rise / max(r, 0.001) * (cos(off * 11.0) * 11.0 - 2.0 * sign(off) * sin(off * 11.0)) * exp(-abs(off) * 2.0) * 0.011 * left * smoothstep(0.0, 0.35, r) * (1.0 - smoothstep(0.05, 0.22, px));
 	}
 	if (rain > 0.0) {
-		grad += rain_gradient(wp.xz, px);
+		grad += rain_gradient(ocean, px);
 		unseen += 0.012 * rain;
 	}
 	float seethe = 0.0, thrown_up = 0.0, stale = 0.0;
 	if (boil.w > 0.004) {
-		vec2 to = wp.xz - boil.xy;
-		float ragged = 0.55 * (n(wp.xz * 0.42 + TIME * 0.23) - 0.5) + 0.30 * (n(wp.xz * 1.3 - TIME * 0.31) - 0.5);
+		vec2 to = ocean - boil.xy;
+		float ragged = 0.55 * (n(ocean * 0.42 + TIME * 0.23) - 0.5) + 0.30 * (n(ocean * 1.3 - TIME * 0.31) - 0.5);
 		float out_ = length(to) / boil.z + ragged;
 		seethe = boil.w * (1.0 - smoothstep(0.45, 1.08, out_));
 		if (seethe > 0.004) {
-			vec3 s = seething(wp.xz, seethe, px);
+			vec3 s = seething(ocean, seethe, px);
 			grad += s.xy;
 			thrown_up = s.z;
 			unseen += 0.030 * seethe;
@@ -240,7 +269,7 @@ void fragment() {
 	vec3 shallow_c = lin(shallow) * daylight;
 	vec3 sigma = absorb * mix(3.0, 1.0, clamp(murk, 0.0, 1.0)) / max(clarity, 0.08);
 	// Light comes up through the thin backs of the waves leaning our way.
-	float lit_back = clamp(0.5 + 1.6 * dot(grad, view_dir.xz) + 0.35 * swell_shape(wp.xz, swell_time), 0.0, 1.0);
+	float lit_back = clamp(0.5 + 1.6 * dot(grad, view_dir.xz) + 0.35 * swell_shape(ocean, swell_time), 0.0, 1.0);
 	vec3 water_c = mix(deep_c, shallow_c, lit_back * lit_back * 0.8);
 	// The wavelets too fine to draw each bend it their own way, and the more
 	// the deeper it lies: a fish two metres down has no hard edge.
@@ -268,12 +297,12 @@ void fragment() {
 	vec2 ahead = normalize(view_dir.xz + vec2(1e-5));
 	for (int i = 0; i < 8; i++) {
 		if (close_by[i].z <= 0.0) continue;
-		float d = off_thing(i, wp.xz);
+		float d = off_any(i, wp.xz, sea_offset);
 		float shade_far = close_by[i].w;
 		dark = max(dark, exp(-d * 2.2 / shade_far));
 		if (d > 60.0) continue;
 		// Does the ray come to it, going on over the water?
-		float hit = min(off_thing(i, wp.xz + ahead * d), min(off_thing(i, wp.xz + ahead * (d * 1.5 + 0.5)), off_thing(i, wp.xz + ahead * (d * 2.4 + 1.0))));
+		float hit = min(off_any(i, wp.xz + ahead * d, sea_offset), min(off_any(i, wp.xz + ahead * (d * 1.5 + 0.5), sea_offset), off_any(i, wp.xz + ahead * (d * 2.4 + 1.0), sea_offset)));
 		reach = min(reach, mix(1e4, d + 0.4, 1.0 - smoothstep(0.0, 1.6 + 0.8 * d, hit)));
 	}
 	float turned = reach / (reach + eye_distance * 0.55);
@@ -316,11 +345,11 @@ void fragment() {
 		+ texture(surface, vec2(0.25, 0.7)).rgb + texture(surface, vec2(0.75, 0.7)).rgb) * 0.25;
 	float scene_light = clamp(dot(lin(sky_avg), vec3(0.2126, 0.7152, 0.0722)) * 1.7 + 0.03, 0.03, 1.2);
 	float white = 0.0;
-	float heave = swell_shape(wp.xz, swell_time);
+	float heave = swell_shape(ocean, swell_time);
 	for (int i = 0; i < 6; i++) {
 		vec4 rock = rocks[i];
 		if (rock.w <= 0.0) continue;
-		vec2 to = wp.xz - rock.xy;
+		vec2 to = ocean - rock.xy;
 		float far = length(to);
 		if (far > rock.z * 3.2 + 14.0) continue;
 		float a = atan(to.y, to.x);
@@ -344,32 +373,37 @@ void fragment() {
 		white = max(white, 0.6 * lace(vec2(lee.x * 0.22, lee.y * 0.8) + 7.0, tail * 0.42));
 	}
 	if (hull.x > 0.0) {
-		float along = clamp((wp.z - hull.y) / (hull.z - hull.y), 0.0, 1.0);
+		// Her hull is at the world's origin and turns on her helm: measure the
+		// point in the boat's frame, bow the way hull_way points.
+		float along_f = dot(wp.xz, hull_way);
+		float side = dot(wp.xz, vec2(-hull_way.y, hull_way.x));
+		float bow_f = -hull.y, stern_f = -hull.z;
+		float along = clamp((bow_f - along_f) / (bow_f - stern_f), 0.0, 1.0);
 		float beam = hull.x * (1.0 - pow(1.0 - smoothstep(0.0, 0.5, along), 2.2));
-		float off = max(abs(wp.x) - beam, max(hull.y - wp.z, wp.z - hull.z));
+		float off = max(abs(side) - beam, max(along_f - bow_f, stern_f - along_f));
 		if (off < 5.0) {
-			float slap = 0.5 + 0.5 * sin(TIME * 1.7 + wp.z * 0.9 + 3.0 * n(wp.xz * 0.5));
-			float froth = 1.0 - smoothstep(0.0, 0.14 + 0.95 * slap * n(vec2(wp.z * 0.8, TIME * 0.5)), off);
-			white = max(white, 0.80 * lace(wp.xz * 2.2, froth * 0.70));
+			float slap = 0.5 + 0.5 * sin(TIME * 1.7 - along_f * 0.9 + 3.0 * n(ocean * 0.5));
+			float froth = 1.0 - smoothstep(0.0, 0.14 + 0.95 * slap * n(vec2(-along_f * 0.8, TIME * 0.5)), off);
+			white = max(white, 0.80 * lace(ocean * 2.2, froth * 0.70));
 		}
 	}
 	// Here and there a wave tips over, out where the boat gives it no lee.
-	float crest = smoothstep(0.80, 0.90, n(wp.xz * vec2(0.13, 0.17) - run_to * TIME * 0.42)) * smoothstep(0.10, 0.24, dot(sea.xy, -run_to) + 0.05 * heave);
-	white = max(white, crest * 0.50 * smoothstep(14.0, 34.0, eye_distance) * lace(wp.xz * 2.4, 0.56) * wave_strength);
+	float crest = smoothstep(0.80, 0.90, n(ocean * vec2(0.13, 0.17) - run_to * TIME * 0.42)) * smoothstep(0.10, 0.24, dot(sea.xy, -run_to) + 0.05 * heave);
+	white = max(white, crest * 0.50 * smoothstep(14.0, 34.0, eye_distance) * lace(ocean * 2.4, 0.56) * wave_strength);
 	// Where the water meets a hull, a rock or a buoy: it slaps up in a narrow
 	// broken line, and washes off it in lace as far as the last wave threw it.
 	if (thick < 2.4) {
-		float slap = n(wp.xz * 0.9 + vec2(TIME * 0.31, -TIME * 0.23));
-		float line = (1.0 - smoothstep(0.03, 0.12 + 0.36 * slap, thick)) * smoothstep(0.30, 0.62, n(wp.xz * 6.0 + TIME * 0.4));
+		float slap = n(ocean * 0.9 + vec2(TIME * 0.31, -TIME * 0.23));
+		float line = (1.0 - smoothstep(0.03, 0.12 + 0.36 * slap, thick)) * smoothstep(0.30, 0.62, n(ocean * 6.0 + TIME * 0.4));
 		float wash = (1.0 - smoothstep(0.0, 0.6 + 2.2 * slap * slap, thick)) * smoothstep(0.20, 0.6, slap);
-		white = max(white, shore_foam * max(1.25 * line, 1.25 * lace(wp.xz * 1.9, wash * 0.62)));
+		white = max(white, shore_foam * max(1.25 * line, 1.25 * lace(ocean * 1.9, wash * 0.62)));
 	}
 	if (boil.w > 0.004) {
 		// Torn to bits where they break it, in thin lace between and behind.
-		float torn = n(wp.xz * 9.0 + TIME * 1.1) * 0.55 + n(wp.xz * 23.0 - TIME * 1.7) * 0.45;
+		float torn = n(ocean * 9.0 + TIME * 1.1) * 0.55 + n(ocean * 23.0 - TIME * 1.7) * 0.45;
 		white = max(white, 0.95 * smoothstep(0.22, 0.62, thrown_up * (0.45 + 1.1 * torn)));
-		white = max(white, 0.72 * lace(wp.xz * 1.7 + boil_way * TIME * 0.12, 0.58 * seethe));
-		white = max(white, 0.50 * lace(wp.xz * 0.9, 0.50 * stale));
+		white = max(white, 0.72 * lace(ocean * 1.7 + boil_way * TIME * 0.12, 0.58 * seethe));
+		white = max(white, 0.50 * lace(ocean * 0.9, 0.50 * stale));
 	}
 	white = clamp(white, 0.0, 0.92);
 	color = mix(color, vec3(0.80, 0.83, 0.84) * scene_light, white);

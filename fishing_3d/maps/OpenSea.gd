@@ -22,8 +22,19 @@ const REEF_DEPTH:=26.0
 const BED_DEPTH:=40.0
 ## The rock islet with its light, out on the reef's edge.
 const ISLET:=Vector3(-62,0,-95)
+## The boat is held this far from her berth (m): her way out is cut to nothing
+## with 80 m still to go, so she never drives off the sea.
+const EDGE_M:=1500.0
+## The upper helm, no model yet: the foot of its ladder on deck, the floor and
+## the eye at the wheel, and the wheel itself, in the boat's own frame (bow
+## toward -z). A model later hangs on these.
+const HELM_LADDER:=Vector3(1.45,DECK,5.30)
+const HELM_FLOOR:=Vector3(0.0,DECK+2.3,4.10)
+const HELM_EYE:=Vector3(0.0,DECK+2.3+1.59,4.10)
+const HELM_WHEEL:=Vector3(0.0,DECK+2.3+1.05,3.55)
 
 const RockKit=preload('res://maps/RockKit.gd')
+const Helm=preload('res://scripts/fishing/Helm.gd')
 
 ## Where the light comes from, in degrees: the sun stands over the starboard
 ## quarter, forty degrees up, as it does here at a quarter to four in late
@@ -50,15 +61,21 @@ func ground_color(x,z)->Color:
 	var c:=Color('5c6a62').lerp(Color('7a7c66'),.5+.5*n)
 	return Color(c.r,c.g,c.b,1)
 
+const SPAWN_POS:=Vector3(.6,DECK+.04,6.3)
+const SPAWN_YAW:=PI
 func spawn()->Dictionary:
-	# At the stern rail, facing aft over the open water.
-	return {'position':Vector3(.6,DECK+.04,6.3),'yaw':PI,'pitch':-.18}
+	# At the stern rail, facing aft over the open water; she turns on her helm,
+	# so the deck's own place turns with her.
+	return {'position':_boat_point(SPAWN_POS),'yaw':SPAWN_YAW+helm.yaw,'pitch':-.18}
 func reset_point()->Dictionary:
 	return spawn()
 func cast_blocked(target:Vector3)->bool:
-	# The hull itself, with a little room for its flare, and the islet.
-	if Vector2(target.x-ISLET.x,target.z-ISLET.z).length()<16.0: return true
-	return absf(target.x)<HALF_BEAM+.8 and target.z>BOW_Z-1.5 and target.z<STERN_Z+.6
+	# The hull wherever she lies, with a little room for its flare, and the
+	# islet where it stands in the shifted sea.
+	var islet:=Vector2(ISLET.x,ISLET.z)-helm.pos
+	if Vector2(target.x,target.z).distance_to(islet)<16.0: return true
+	var local:=Basis(Vector3.UP,-helm.yaw)*target
+	return absf(local.x)<HALF_BEAM+.8 and local.z>BOW_Z-1.5 and local.z<STERN_Z+.6
 func ambience()->Dictionary:
 	return {'birds':-24.0,'wind':-16.0,'shore':-13.0,
 		'birds_stream':'res://maps/audio/gulls.ogg','shore_stream':'res://maps/audio/lapping.ogg'}
@@ -68,9 +85,22 @@ func build():
 	_seed_construction(70211)
 	noise.seed=7021
 	noise.frequency=.05
+	# The boat and the deck the angler stands on stay at the origin; the sea
+	# (everything fixed in the water) shifts past her as she sails.
+	_boat_visual=Node3D.new()
+	_boat_visual.name='Boat'
+	add_child(_boat_visual)
+	_boat_body=Node3D.new()
+	_boat_body.name='BoatBody'
+	add_child(_boat_body)
+	sea_root=Node3D.new()
+	sea_root.name='Sea'
+	add_child(sea_root)
+	_obstacle_list=_obstacles()
 	# She lies to her anchor, bow into the breeze.
 	set_wind(Vector2(.24,.97),.7)
 	ground(220,7.0,preload('res://nature/rocky_terrain_02Diffuse.webp'),preload('res://nature/rocky_terrain_02nor_gl.webp'),.12,.4)
+	_to_sea(_land)
 	charter_boat()
 	deck_gear()
 	other_boat()
@@ -94,6 +124,7 @@ func build():
 		_islands()
 		life()
 		Props.release()
+		_apply_boat()
 		return
 	# Islands low on the horizon, as off the south coast.
 	ridges(Vector3.ZERO,520,-PI*.95,-PI*.55,34,'5a6c66',.55,120,2.0)
@@ -101,6 +132,32 @@ func build():
 	ridges(Vector3.ZERO,580,PI*.3,PI*.6,28,'5e7068',.6,120,11.0)
 	life()
 	Props.release()
+	_apply_boat()
+
+var sea_root:Node3D
+var _boat_visual:Node3D
+var _boat_body:Node3D
+var _sea_water:ShaderMaterial
+var _engine:AudioStreamPlayer3D
+var _obstacle_list:Array=[]
+var helm:=Helm.new()
+
+## Where sea things stand: the sea that shifts past the boat, so every island,
+## buoy, other boat, bird, boil and sea sound keeps its own place in the sea.
+func sea_parent()->Node3D:
+	return sea_root if sea_root!=null else self
+
+func _to_sea(node:Node)->Node:
+	if node!=null and node.get_parent()!=sea_root:
+		if node.get_parent()!=null: node.get_parent().remove_child(node)
+		sea_root.add_child(node)
+	return node
+
+func _to_visual(node:Node)->Node:
+	if node!=null and node.get_parent()!=_boat_visual:
+		if node.get_parent()!=null: node.get_parent().remove_child(node)
+		_boat_visual.add_child(node)
+	return node
 
 ## Photoreal tier: the damp late-August air, its sky, and the open sea under it.
 func _open_air(env:Environment)->void:
@@ -153,6 +210,7 @@ func _open_air(env:Environment)->void:
 	# On so small a wet deck the screen has little to mirror but its own edges:
 	# dark shapes with nothing standing over them.
 	env.ssr_enabled=false
+	_sea_water=m
 
 var living
 func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
@@ -172,6 +230,11 @@ func heard(period:String,weather_id:String)->PackedStringArray:
 ## In a sea fog there is nothing beyond the reef head.
 func _process(dt:float)->void:
 	super._process(dt)
+	# The engine's note follows her revs; at rest it fades out.
+	if _engine!=null:
+		var rev:float=helm.rev
+		_engine.pitch_scale=lerpf(.72,1.38,rev)
+		_engine.volume_db=lerpf(-60.0,-11.0,rev)
 	if scanned and living!=null:
 		var day=(water.material_override as ShaderMaterial).get_shader_parameter('daylight')
 		living.daylight(1.0 if day==null else float(day))
@@ -179,6 +242,120 @@ func _process(dt:float)->void:
 	var clear:bool=skies.now.get('fog',1.0)<20.0
 	if _isles[0].visible!=clear:
 		for o in _isles: o.visible=clear
+
+# --- The helm -----------------------------------------------------------------
+# The boat turns at the origin (deck, angler and all) while the sea shifts
+# past her; what is in the sea keeps its own coordinates (sea_root).
+
+## The sea's own coordinates of a point of the world the angler sees, and the
+## boat's place in them (her berth is the sea's origin).
+func sea_at(x:float,z:float)->Vector2:
+	return Vector2(x,z)+helm.pos
+func sea_origin()->Vector2:
+	return helm.pos
+func sea_shift()->Vector2:
+	return helm.pos
+
+func _obstacles()->Array:
+	var out:=[[Vector2(ISLET.x,ISLET.z),17.0],[Vector2(WEST_MARK.x,WEST_MARK.z),1.4]]
+	for q in FLEET: out.append([Vector2(q[0].x,q[0].z),6.5*float(q[2])])
+	return out
+
+## Whether a point of the sea's own water is taken: the islet, the reef buoy,
+## another boat where she lies, or the boat's own berth.
+func sea_blocked(x:float,z:float)->bool:
+	if Vector2(x-ISLET.x,z-ISLET.z).length()<16.0: return true
+	if Vector2(x-WEST_MARK.x,z-WEST_MARK.z).length()<2.5: return true
+	for q in FLEET:
+		if _in_hull(x-q[0].x,z-q[0].z,q[1],HALF_BEAM*q[2]+1.5,BOW_Z*q[2]-1.5,STERN_Z*q[2]+1.5): return true
+	return _in_hull(x,z,0.0,HALF_BEAM+.8,BOW_Z-1.5,STERN_Z+.6)
+
+static func _in_hull(x:float,z:float,yaw:float,beam:float,bow:float,stern:float)->bool:
+	var p:=Basis(Vector3.UP,-yaw)*Vector3(x,0,z)
+	return absf(p.x)<beam and p.z>bow and p.z<stern
+
+func _boat_point(local:Vector3)->Vector3:
+	return Basis(Vector3.UP,helm.yaw)*local
+
+## The foot of the upper helm's ladder on deck, in the world the angler walks.
+func helm_ladder_at()->Vector3:
+	var p:=_boat_point(HELM_LADDER)
+	return Vector3(p.x,DECK+.04,p.z)
+## Where the angler stands and has their eye at the upper helm.
+func helm_stand_at()->Vector3:
+	return _boat_point(HELM_FLOOR)
+func helm_eye_at()->Vector3:
+	return _boat_point(HELM_EYE)
+func helm_eye_height()->float:
+	return HELM_EYE.y-HELM_FLOOR.y
+## True with the angler's feet at the foot of the helm's ladder on deck.
+func helm_ladder_near(at:Vector3)->bool:
+	var d:=at-_boat_point(HELM_LADDER)
+	return Vector2(d.x,d.z).length()<=1.25 and absf(d.y)<=.35
+
+## Drives the boat a step: W/S push the lever, A/D the rudder; with neither
+## held she keeps her way and her rudder comes back. Returns how the world
+## she carries moved: {turn: rad about the origin, move: Vector2 of the
+## boat's own metres in the sea}.
+func helm_step(dt:float,throttle_in:float=0.0,steer_in:float=0.0)->Dictionary:
+	var was:=helm.pos
+	var yaw_was:=helm.yaw
+	helm.step(dt,throttle_in,steer_in,_obstacle_list,EDGE_M)
+	var turn:=helm.yaw-yaw_was
+	var move:=helm.pos-was
+	_apply_boat()
+	return {'turn':turn,'move':move}
+
+## Puts the boat at a place of the sea facing `heading` (tests and resets).
+func helm_place(at:Vector2,heading:=0.0)->void:
+	helm.pos=at
+	helm.yaw=wrapf(heading,-PI,PI)
+	helm.turn_rate=0.0
+	_apply_boat()
+
+## A fresh helm at her berth (her throttle, way and rudder as on arrival).
+func helm_reset(at:=Vector2.ZERO,heading:=0.0)->void:
+	helm=Helm.new()
+	helm.pos=at
+	helm.yaw=wrapf(heading,-PI,PI)
+	_apply_boat()
+
+## For the wake and the spray (not made here): where she lies, her bow's way,
+## her speed (m/s and knots) and her way through the sea, in sea coordinates.
+func boat_at()->Vector2:
+	return helm.pos
+func boat_forward()->Vector2:
+	return helm.forward()
+func boat_speed()->float:
+	return helm.speed
+func boat_knots()->float:
+	return helm.speed_knots()
+func boat_velocity()->Vector2:
+	return helm.velocity()
+
+func _apply_boat()->void:
+	if _boat_body!=null: _boat_body.rotation.y=helm.yaw
+	if _boat_visual!=null:
+		_boat_visual.rotation=Vector3(helm.bow_lift/7.0,helm.yaw,helm.heel)
+	if sea_root!=null: sea_root.position=Vector3(-helm.pos.x,0.0,-helm.pos.y)
+	if _sea_water!=null:
+		_sea_water.set_shader_parameter('sea_offset',helm.pos)
+		_sea_water.set_shader_parameter('hull_way',Vector2(-sin(helm.yaw),-cos(helm.yaw)))
+	var sign_node:=get_node_or_null('TravelSign') as Node3D
+	if sign_node!=null: travel_sign_at=sign_node.global_position
+
+## The west swell is fixed in the sea: the water shader adds the boat's offset
+## too, so a world point asks in the sea's own coordinates.
+func swell_at(x:float,z:float,t:float=-1.0)->float:
+	return super.swell_at(x+helm.pos.x,z+helm.pos.y,t)
+
+## The wooden travel sign rides on the boat: it turns with her deck.
+func build_travel_sign()->void:
+	super()
+	var sign_node:=get_node_or_null('TravelSign') as Node3D
+	if sign_node!=null:
+		_to_visual(sign_node)
+		travel_sign_at=sign_node.global_position
 var _lamps:=0.0
 var _lights:=[]
 ## The light of a row of squid lamps, dark till the evening.
@@ -208,7 +385,7 @@ func _islands()->void:
 		var q:Array=ISLES[i]
 		var mesh:=ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,keep('isle_%d'%i,func()->Array: return Offshore.island(q[2],q[3],q[5],q[7],q[6])))
-		var o:MeshInstance3D=draw_mesh(self,mesh,Vector3(q[0],0,q[1]),m)
+		var o:MeshInstance3D=draw_mesh(sea_root,mesh,Vector3(q[0],0,q[1]),m)
 		o.rotation.y=q[4]
 		_isles.append(o)
 		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -220,7 +397,7 @@ func _fleet()->void:
 	var parts:Dictionary=keep('fleet',func()->Dictionary: return CharterBoat.shape(false))
 	for q in FLEET:
 		var root:=Node3D.new()
-		add_child(root)
+		sea_root.add_child(root)
 		root.position=q[0]
 		root.rotation.y=q[1]
 		var inner:=Node3D.new()
@@ -248,14 +425,14 @@ func _reef_head()->void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	var grain:=Fidelity.scan('seaside_rock')
 	var joints:=Fidelity.scan('dark_rock')
-	draw_mesh(self,mesh,ISLET,shaded('res://maps/photoreal/ReefRock.gdshader',{'grain_colour':grain.albedo,'grain_relief':grain.normal,
+	draw_mesh(sea_root,mesh,ISLET,shaded('res://maps/photoreal/ReefRock.gdshader',{'grain_colour':grain.albedo,'grain_relief':grain.normal,
 		'joint_colour':joints.albedo,'joint_relief':joints.normal,'lichen_colour':Fidelity.scan('mossy_rock').albedo,
 		'beds':Offshore.DIP,'swell':float(look.get('air',{}).get('swell',.3)),'mirror_level':0.0}))
 	_skirt=Offshore.foot(arrays[Mesh.ARRAY_VERTEX])
 	# It breaks where the swell comes from.
 	var weather_side:=int(fposmod(atan2(-wind_dir.y,-wind_dir.x)/TAU,1.0)*48.0)
 	var spray:=RockKit.spray(ISLET+Vector3(-wind_dir.x,0,-wind_dir.y)*(_skirt[weather_side]-.3)+Vector3(0,.1,0),1.15)
-	add_child(spray)
+	sea_root.add_child(spray)
 	_reef_light(ISLET+Vector3(2.7,7.6,.3))
 
 func _reef_light(at:Vector3)->void:
@@ -280,7 +457,7 @@ func _reef_light(at:Vector3)->void:
 	for name in tool.tools: parts[name]=CharterBoat.Mesher.finish(tool.tools[name]).surface_get_arrays(0)
 	var root:=Node3D.new()
 	root.position=at
-	add_child(root)
+	sea_root.add_child(root)
 	var grey:ShaderMaterial=_finishes.white.duplicate()
 	grey.set_shader_parameter('paint',Color('8d8a80'))
 	grey.set_shader_parameter('floor_y',-1.0)
@@ -322,7 +499,7 @@ func _west_mark()->void:
 	var parts:={}
 	for name in tool.tools: parts[name]=CharterBoat.Mesher.finish(tool.tools[name]).surface_get_arrays(0)
 	var root:=Node3D.new()
-	add_child(root)
+	sea_root.add_child(root)
 	root.position=WEST_MARK-Vector3(0,.08,0)
 	var yellow:ShaderMaterial=_finishes.hull.duplicate()
 	for pair in [['paint',Color('c79a1c')],['band_paint',Color('c79a1c')],['bottom_paint',Color('3a3320')],['drain_every',50.0],['drain_at',90.0],['load_line',.16],['drips',2.0],['edges',Vector2(-.45,1.98)],['rust',.85],['floor_y',.9],['gloss',.5]]: yellow.set_shader_parameter(pair[0],pair[1])
@@ -338,9 +515,12 @@ func charter_boat():
 	if scanned: _own_boat()
 	else:
 		var boat_root:Node3D=load('res://assets/models/charter_boat.glb').instantiate()
-		add_child(boat_root)
+		_boat_visual.add_child(boat_root)
 		_weather(boat_root)
-	# The angler walks on the deck and is kept aboard by the bulwarks.
+	# The engine's own loop at her stern: the helm's revs set its note.
+	_engine=emitter('res://maps/audio/engine.ogg',Vector3(0,1.0,5.4),6.0,-80.0,60.0,_boat_visual)
+	# The angler walks on the deck and is kept aboard by the bulwarks. Deck
+	# and bulwark collision turn with the boat (the body below the visual).
 	# Deck and bulwark collision follow the hull's taper toward the bow, in
 	# short lengths, so the angler can neither walk off the narrow foredeck
 	# nor stand outside the hull.
@@ -352,24 +532,26 @@ func charter_boat():
 		var zb:=lerpf(HULL_STERN,HULL_BOW,t1)
 		var half:=minf(_beam(t0),_beam(t1))-.12
 		if half<.3: break
-		solid(Vector3(0,DECK-.15,(za+zb)*.5),Vector3(half*2.0,.3,absf(zb-za)+.02))
+		solid(Vector3(0,DECK-.15,(za+zb)*.5),Vector3(half*2.0,.3,absf(zb-za)+.02),&"",_boat_body)
 		for side in [-1.0,1.0]:
 			var wall:=Basis(Vector3.UP,atan2(side*(_beam(t1)-_beam(t0)),zb-za))
-			solid_at(Transform3D(wall,Vector3(side*(half+.06),DECK+.7,(za+zb)*.5)),Vector3(.12,1.4,absf(zb-za)+.05))
+			solid_at(Transform3D(wall,Vector3(side*(half+.06),DECK+.7,(za+zb)*.5)),Vector3(.12,1.4,absf(zb-za)+.05),_boat_body)
 		if i==n-1 or minf(_beam(float(i+2)/n),_beam(t1))-.12<.3:
-			solid(Vector3(0,DECK+.7,zb),Vector3(half*2.0+.2,1.4,.12))
-	solid(Vector3(0,DECK+.7,STERN_Z+.06),Vector3(HALF_BEAM*2.0+.2,1.4,.12))
+			solid(Vector3(0,DECK+.7,zb),Vector3(half*2.0+.2,1.4,.12),&"",_boat_body)
+	solid(Vector3(0,DECK+.7,STERN_Z+.06),Vector3(HALF_BEAM*2.0+.2,1.4,.12),&"",_boat_body)
 	# The cabin blocks the middle of the deck; narrower than the beam by more
-	# than a person each side, so the angler can walk past it to the bow.
-	solid(Vector3(0,DECK+1.4,2.7),Vector3(2.9,2.8,3.8))
+	# than a person each side, so the angler can walk past it to the bow. Its
+	# flat top is the floor of the upper helm the angler climbs to.
+	solid(Vector3(0,DECK+1.15,2.7),Vector3(2.9,2.3,3.8),&"",_boat_body)
 	if scanned: return
 	var c:=Vector3(0,DECK,2.7)
 	for x in [-.35,.35]:
 		var lamp:=SphereMesh.new()
 		lamp.radius=.08
 		lamp.height=.16
-		draw_mesh(self,lamp,c+Vector3(x,4.2,.9),glow('fff3d6',.5))
-	flag(c+Vector3(0,4.6,.9),0.0,Vector2(.8,.5),Color('d8262c'),Color('f2d23a'),4.0)
+		draw_mesh(_boat_visual,lamp,c+Vector3(x,4.2,.9),glow('fff3d6',.5))
+	var flag_o=flag(c+Vector3(0,4.6,.9),0.0,Vector2(.8,.5),Color('d8262c'),Color('f2d23a'),4.0)
+	_to_visual(flag_o)
 	for side in [-1.0,1.0]:
 		var name_plate:=Label3D.new()
 		name_plate.font=preload('res://Gowun.ttf')
@@ -381,7 +563,7 @@ func charter_boat():
 		name_plate.double_sided=false
 		name_plate.position=c+Vector3(side*1.48,1.05,0)
 		name_plate.rotation.y=PI*.5*side
-		add_child(name_plate)
+		_boat_visual.add_child(name_plate)
 	# A rod holder rail along the stern, as on charter boats.
 	var holder=CylinderMesh.new()
 	holder.top_radius=.035
@@ -390,7 +572,7 @@ func charter_boat():
 	var holders=[]
 	for i in 6:
 		holders.append(Transform3D(Basis(Vector3.RIGHT,.5),Vector3(-1.8+i*.72,DECK+.95,STERN_Z-.05)))
-	batch(holder,holders,paint('c9ccd0',.3,.7))
+	batch(holder,holders,paint('c9ccd0',.3,.7),_boat_visual)
 
 const CharterBoat:=preload('res://maps/photoreal/CharterBoat.gd')
 var _finishes:={}
@@ -398,7 +580,7 @@ var _finishes:={}
 func _own_boat()->void:
 	var own:=Node3D.new()
 	own.name='CharterBoat'
-	add_child(own)
+	_boat_visual.add_child(own)
 	_finishes=CharterBoat.finishes(self)
 	CharterBoat.hang(own,keep('own_boat',func()->Dictionary: return CharterBoat.shape(true)),_finishes)
 	_fenders(own,[-2.6,.3,3.2,5.9])
@@ -421,6 +603,7 @@ func _own_boat()->void:
 		var o:Node3D=scenery(q[0],q[1],q[2],q[3],40)
 		o.position=q[1]
 		_out_of_mirror(o)
+		_to_visual(o)
 	# Between the window and the door, clear of both.
 	_hang_up(own,'lifebuoy',Transform3D(Basis.IDENTITY,Vector3(-.25,DECK+1.73,4.655)),.66)
 	_hang_up(own,'life_jacket',Transform3D(Basis(Vector3.UP,.10)*Basis(Vector3.RIGHT,.08),Vector3(1.24,DECK+.86,4.73)),.62)
@@ -586,17 +769,17 @@ func _weather(root:Node):
 
 ## Coolers, a bait tray and a life ring on the stern deck.
 func deck_gear():
-	solid(Vector3(-1.5,DECK+.23,6.4),Vector3(.7,.45,.45))
+	solid(Vector3(-1.5,DECK+.23,6.4),Vector3(.7,.45,.45),&"",_boat_body)
 	if scanned: return
-	scenery('plastic_crate_01',Vector3(-1.5,DECK,5.2),.55,.4,40)
-	scenery('lifebuoy',Vector3(HALF_BEAM-.1,DECK+.55,4.2),.7,PI*.5,40)
-	scenery('metal_toolbox',Vector3(1.6,DECK,4.6),.5,.2,40)
+	_to_visual(scenery('plastic_crate_01',Vector3(-1.5,DECK,5.2),.55,.4,40))
+	_to_visual(scenery('lifebuoy',Vector3(HALF_BEAM-.1,DECK+.55,4.2),.7,PI*.5,40))
+	_to_visual(scenery('metal_toolbox',Vector3(1.6,DECK,4.6),.5,.2,40))
 	var cooler=BoxMesh.new()
 	cooler.size=Vector3(.7,.45,.45)
-	draw_mesh(self,cooler,Vector3(-1.5,DECK+.23,6.4),paint('d94b3a',.5))
+	draw_mesh(_boat_visual,cooler,Vector3(-1.5,DECK+.23,6.4),paint('d94b3a',.5))
 	var lid=BoxMesh.new()
 	lid.size=Vector3(.72,.06,.47)
-	draw_mesh(self,lid,Vector3(-1.5,DECK+.48,6.4),paint('f2f0ea',.5))
+	draw_mesh(_boat_visual,lid,Vector3(-1.5,DECK+.48,6.4),paint('f2f0ea',.5))
 
 ## A second boat working the same reef a little way off, riding the swell.
 func other_boat():
@@ -604,14 +787,17 @@ func other_boat():
 		_fleet()
 		return
 	var b:=boat('fishing','b83a33')
+	_to_sea(b)
 	b.position=Vector3(-46,0,-62)
 	b.rotation.y=.9
 	float_on_water(b,1.0)
 	var c:=boat('fishing','2f8a5e')
+	_to_sea(c)
 	c.position=Vector3(70,0,-140)
 	c.rotation.y=-1.3
 	float_on_water(c,1.0)
 	var d:=boat('fishing','e0a82e')
+	_to_sea(d)
 	d.position=Vector3(140,0,60)
 	d.rotation.y=2.4
 	float_on_water(d,1.0)
@@ -632,10 +818,10 @@ func life():
 		_boil.setup(self,_birds)
 		fish_rises(scan_rise_spots(45,3.0,-5.0),RISES,.45,Color('51606a'))
 		# The nearest of the others keeps her engine turning over.
-		emitter('res://maps/audio/engine.ogg',Vector3(-46,1,-62),7.0,-16.0,160.0)
+		emitter('res://maps/audio/engine.ogg',Vector3(-46,1,-62),7.0,-16.0,160.0,sea_root)
 		return
-	flock(Vector3(0,14,16),14,5,1.0,Color('efeeea'),Color('2b2b2e'),5.0)
-	flock(Vector3(30,10,-30),30,3,.8,Color('e4e6e8'),Color('333336'),6.0)
+	_to_sea(flock(Vector3(0,14,16),14,5,1.0,Color('efeeea'),Color('2b2b2e'),5.0))
+	_to_sea(flock(Vector3(30,10,-30),30,3,.8,Color('e4e6e8'),Color('333336'),6.0))
 	drift('motes',Vector3(0,2.0,12),Vector3(14,1.5,14),30,{'blink':0.0,'color':Color('ffffff'),'size':.016,'wander':.9,'rise':.2,'strength':.35})
 	fish_rises(scan_rise_spots(45,3.0,-5.0),RISES,.45,Color('51606a'))
 
@@ -663,18 +849,18 @@ func rods():
 		var lean:=Basis(Vector3.RIGHT,.5)
 		var butt:=Vector3(x,DECK+.8,STERN_Z-.15)
 		poses.append(Transform3D(lean,butt+lean*Vector3(0,1.3,0)))
-	batch(rod,poses,paint('1d2226',.4))
+	batch(rod,poses,paint('1d2226',.4),_boat_visual)
 
 ## White water round the hull where the swell slaps it, and spray off the
 ## bow in the bigger seas.
 func wake():
 	if scanned: return # The water draws its own (SeaWaterReal.gdshader).
 	var ring:=RockKit.foam_ring(1.0,.45,48,3.0)
-	var o=draw_mesh(self,ring,Vector3(0,.06,0),shaded('res://maps/Foam.gdshader',{'length_m':30.0,'strength':.45}))
+	var o=draw_mesh(_boat_visual,ring,Vector3(0,.06,0),shaded('res://maps/Foam.gdshader',{'length_m':30.0,'strength':.45}))
 	o.scale=Vector3(HALF_BEAM+.4,1,(STERN_Z-BOW_Z)*.5+.4)
 	o.position.z=(STERN_Z+BOW_Z)*.5
 	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(RockKit.spray(Vector3(0,.4,BOW_Z-.8),1.2))
+	_boat_visual.add_child(RockKit.spray(Vector3(0,.4,BOW_Z-.8),1.2))
 	rods()
 
 ## A rock islet on the reef's edge: black rock stacks, foam round its foot
@@ -693,19 +879,19 @@ func islet():
 		var s:=local.randf_range(4.0,10.0)*(1.0-r/16.0)
 		poses[k%3].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s,s*(.7+local.randf()*.6),s)),ISLET+Vector3(cos(a)*r,local.randf_range(-1.5,s*.15),sin(a)*r)))
 	var m:=RockKit.stone_material(Color('2c2b2a'),.5,.3,.6)
-	for k in 3: batch(shapes[k],poses[k],m)
-	var foam=draw_mesh(self,RockKit.foam_ring(12.0,3.5,48,1.0),ISLET+Vector3(0,.06,0),shaded('res://maps/Foam.gdshader',{'length_m':60.0}))
+	for k in 3: batch(shapes[k],poses[k],m,sea_root)
+	var foam=draw_mesh(sea_root,RockKit.foam_ring(12.0,3.5,48,1.0),ISLET+Vector3(0,.06,0),shaded('res://maps/Foam.gdshader',{'length_m':60.0}))
 	foam.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(RockKit.spray(ISLET+Vector3(9,.6,6),3.0))
+	sea_root.add_child(RockKit.spray(ISLET+Vector3(9,.6,6),3.0))
 	var white=paint('f1efe9',.5)
 	var tower:=lathe([Vector2(1.2,0),Vector2(1.0,1.0),Vector2(.85,6.0),Vector2(1.05,6.2),Vector2(1.05,6.5),Vector2(.6,6.6),Vector2(.6,7.5),Vector2(0,8.0)],16,white)
-	draw_mesh(self,tower,ISLET+Vector3(0,5.5,0),white)
+	draw_mesh(sea_root,tower,ISLET+Vector3(0,5.5,0),white)
 	var lamp:=CylinderMesh.new()
 	lamp.top_radius=.5
 	lamp.bottom_radius=.5
 	lamp.height=.8
-	draw_mesh(self,lamp,ISLET+Vector3(0,12.6,0),glow('ffe2a8',.8))
-	flock(ISLET+Vector3(0,14,0),18,5,1.0,Color('efeeea'),Color('2b2b2e'),5.0)
+	draw_mesh(sea_root,lamp,ISLET+Vector3(0,12.6,0),glow('ffe2a8',.8))
+	_to_sea(flock(ISLET+Vector3(0,14,0),18,5,1.0,Color('efeeea'),Color('2b2b2e'),5.0))
 
 ## A yellow and black reef marker riding the swell.
 func reef_buoy():
@@ -713,7 +899,7 @@ func reef_buoy():
 		_west_mark()
 		return
 	var root:=Node3D.new()
-	add_child(root)
+	sea_root.add_child(root)
 	root.position=Vector3(28,0,-38)
 	var body:=lathe([Vector2(.9,-.5),Vector2(1.0,0),Vector2(.7,.6),Vector2(.25,1.2),Vector2(.25,3.2),Vector2(0,3.3)],12,null)
 	draw_mesh(root,body,Vector3.ZERO,paint('e6c021',.5))
@@ -730,5 +916,5 @@ func reef_buoy():
 		var o=draw_mesh(root,cone,Vector3(0,3.6+k*.55,0),paint('1c1c1e',.5))
 		o.rotation.x=0.0 if k==0 else PI
 	float_on_water(root,1.0)
-	var foam=draw_mesh(self,RockKit.foam_ring(1.1,.8,24,2.0),Vector3(28,.06,-38),shaded('res://maps/Foam.gdshader',{'length_m':6.0,'strength':.7}))
+	var foam=draw_mesh(sea_root,RockKit.foam_ring(1.1,.8,24,2.0),Vector3(28,.06,-38),shaded('res://maps/Foam.gdshader',{'length_m':6.0,'strength':.7}))
 	foam.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

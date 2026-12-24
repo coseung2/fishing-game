@@ -49,7 +49,8 @@ func setup(place: Node3D, gulls: Array, low: int) -> void:
 	name = 'SeaBirds'
 	_place = place
 	_dice.seed = 88213
-	place.add_child(self)
+	var home: Node3D = place.call('sea_parent') if place.has_method('sea_parent') else place
+	home.add_child(self)
 	_track.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_track.frequency = .05
 	var rng := RandomNumberGenerator.new()
@@ -101,7 +102,10 @@ func watch(sea: Dictionary) -> void:
 	_sea = sea
 
 
-func _water(x: float, z: float) -> float: return _place.swell_at(x, z)
+func _water(x: float, z: float) -> float:
+	# Stored in the sea's own coordinates, which shift past the boat.
+	var at: Vector3 = to_global(Vector3(x, 0, z))
+	return _place.swell_at(at.x, at.z)
 
 
 ## The shearwaters by a step of time.
@@ -218,7 +222,7 @@ func _process(dt: float) -> void:
 			var level := Vector3(b.vel.x, 0, b.vel.z)
 			var facing := Vector3(-sin(b.yaw), 0, -cos(b.yaw)) if b.mood == SIT or level.length() < .2 else (b.vel as Vector3 if b.mood == PLUNGE else level + Vector3.UP * clampf(b.vel.y, -1.6, 1.6)).normalized()
 			var pose := Basis.looking_at(facing, Vector3.UP if absf(facing.y) < .98 else Vector3.RIGHT) * Basis(Vector3.FORWARD, b.lean if b.mood == FLY else 0.0)
-			var far := 1.0 - smoothstep(85.0, 115.0, eye.distance_to(b.pos))
+			var far := 1.0 - smoothstep(85.0, 115.0, eye.distance_to(to_global(b.pos)))
 			if b.mood == UNDER: far = 0.0
 			_mm.shearwater.set_instance_transform(i, Transform3D(pose.scaled(Vector3.ONE * b.size * maxf(far, .001)), b.pos if far > 0.0 else Vector3(0, -60, 0)))
 			_mm.shearwater.set_instance_custom_data(i, Color(b.work, fposmod(b.seed, 1.0), b.fold, 0))
@@ -232,7 +236,7 @@ func _process(dt: float) -> void:
 		var turn := Basis.looking_at(v.normalized(), Vector3.UP) * Basis(Vector3.FORWARD, lean)
 		# Far off a bird is less than a pixel, and shows as a black speck where
 		# its wing's tip happens to fall: past that it is not drawn.
-		var seen := 1.0 - smoothstep(75.0, 110.0, eye.distance_to(p))
+		var seen := 1.0 - smoothstep(75.0, 110.0, eye.distance_to(to_global(p)))
 		_mm[b.kind].set_instance_transform(i, Transform3D(turn.scaled(Vector3.ONE * b.size * maxf(seen, .001)), p))
 		# A gull rows a while and hangs a while.
 		var work := smoothstep(-.05, .35, _track.get_noise_2d(_clock * 3.0, b.seed + 800.0) + clampf(v.y * .16, -.2, .3))

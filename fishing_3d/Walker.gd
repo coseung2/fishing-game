@@ -62,6 +62,14 @@ func look(delta: Vector2):
 	var k = .001 if zoom else .0024
 	rotate_y(-delta.x*k)
 	eye.rotation.x = clampf(eye.rotation.x-delta.y*k,-1.43,1.43)
+## The deck carried the angler round the boat's centre: feet, heading and the
+## last sure footing all turn with it.
+func carried(turn: float) -> void:
+	if turn == 0.0: return
+	var b := Basis(Vector3.UP, turn)
+	global_position = b * global_position
+	rotation.y += turn
+	if _walk_anchor.is_finite(): _walk_anchor = b * _walk_anchor
 func step(dt, can_walk, stance = null):
 	if wait_for_keys and not _controls_down(): wait_for_keys = false
 	if seated: can_walk = false

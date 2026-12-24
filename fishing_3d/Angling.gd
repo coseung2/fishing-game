@@ -651,6 +651,29 @@ func _open_water(from: Vector3, dir: Vector3, far: float, world) -> Vector3:
 	wide.y=0
 	return wide
 
+## Where the sea is shifted past the boat (open sea), a point of the world the
+## angler sees in the sea's own coordinates; the same point elsewhere.
+func _sea_at(world, at: Vector3) -> Vector3:
+	if world != null and world.has_method('sea_at'):
+		var p: Vector2 = world.call('sea_at', at.x, at.z)
+		return Vector3(p.x, at.y, p.y)
+	return at
+
+## The boat carried the deck round the sea's origin by `turn` and shifted it
+## past the sea by `shift`: the angler turns with the deck, and a cast out
+## lies in the sea, so its places shift with it.
+func carried(turn: float, shift: Vector2) -> void:
+	if turn != 0.0 and phase in ['wait', 'bite', 'retrieve', 'fight', 'land']:
+		stance = Basis(Vector3.UP, turn) * stance
+	if shift != Vector2.ZERO and phase in ['flight', 'wait', 'bite', 'retrieve', 'fight', 'land']:
+		var d := Vector3(-shift.x, 0.0, -shift.y)
+		start += d
+		target += d
+		bob += d
+		hook += d
+		in_from += d
+		if phase in ['fight', 'land']: bank_at += d
+
 ## Seconds until the hands have the rod again (Camp).
 var hands_full:=0.0
 
@@ -780,7 +803,7 @@ func _work_lure(dt:float,player,world)->bool:
 		chance*=float(world.lie_at(bob.x,bob.z))
 		# Every pass teaches them a little.
 		world.disturb(bob.x,bob.z,.022*dt)
-	var sea: Dictionary={} if boils==null else boils.worked(bob,str(Rigs.info(_cast_rig).column),str(bite_conditions.get('time','day')))
+	var sea: Dictionary={} if boils==null else boils.worked(_sea_at(world,bob),str(Rigs.info(_cast_rig).column),str(bite_conditions.get('time','day')))
 	if boils!=null: chance*=Boils.eager(sea)
 	if randf()>=chance: return false
 	spot_conditions=Spots.conditions(world,bob,Time.get_ticks_msec())
@@ -991,7 +1014,7 @@ func tick(dt,player,tip=null,world=null):
 					gathered=ground.gathered(target)
 					ground.feed(target,float(Baits.CHUM.get(bite_bait,1.0)))
 				timer=-_wait_for_bite()
-				if boils!=null: spot_conditions.merge(boils.landed(target,start,str(Rigs.info(_cast_rig).column),_cast_rig=='lure',str(bite_conditions.get('time','day'))),true)
+				if boils!=null: spot_conditions.merge(boils.landed(_sea_at(world,target),_sea_at(world,start),str(Rigs.info(_cast_rig).column),_cast_rig=='lure',str(bite_conditions.get('time','day'))),true)
 				var drawn:=_draw_species(bite_bait,_cast_rig)
 				if drawn<0:
 					keep_bait()

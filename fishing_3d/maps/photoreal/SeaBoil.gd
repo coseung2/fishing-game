@@ -35,13 +35,15 @@ var _plops: Array[AudioStreamPlayer3D] = []
 func setup(place: Node3D, birds: Node3D) -> void:
 	name = 'SeaBoil'
 	_place = place
-	place.add_child(self)
+	# In the sea's own coordinates (it shifts past the boat, OpenSea).
+	var side: Node3D = place.call('sea_parent') if place.has_method('sea_parent') else place
+	side.add_child(self)
 	_water = place.water.material_override
 	_dice.seed = 51107
 	for i in SETS:
 		# They ride the place's swell, so they stand under it and not under this.
 		var set_ := Splash.new()
-		place.add_child(set_)
+		side.add_child(set_)
 		_drops.append(set_)
 	var weights: Array = place.species_weights().duplicate()
 	for i in weights.size(): weights[i] = 1 if _is(i, 'busiri') else 0
@@ -62,10 +64,10 @@ func setup(place: Node3D, birds: Node3D) -> void:
 	birds.struck.connect(func(at: Vector3, force: float) -> void:
 		_splash(at, force)
 		if force > .3: _plop(at, -13.0))
-	_hiss = place.emitter(AUDIO + 'riffle.ogg', Vector3.ZERO, 7.0, -80.0, 120.0)
+	_hiss = place.emitter(AUDIO + 'riffle.ogg', Vector3.ZERO, 7.0, -80.0, 120.0, side)
 	_hiss.pitch_scale = 1.25
 	# The brown birds' voice is lower than a gull's and hoarse.
-	_cries = place.emitter(AUDIO + 'gulls.ogg', Vector3.ZERO, 9.0, -80.0, 140.0)
+	_cries = place.emitter(AUDIO + 'gulls.ogg', Vector3.ZERO, 9.0, -80.0, 140.0, side)
 	_cries.pitch_scale = .72
 	for i in 3:
 		var plop := AudioStreamPlayer3D.new()
@@ -158,7 +160,8 @@ func _fly(i: int, dt: float) -> void:
 	var u: float = leap.t
 	var p: Vector3 = leap.from + leap.way * u * leap.run
 	var y: float = leap.up * u - 4.9 * u * u
-	_leapers[i].position = Vector3(p.x, y - .10 + _place.swell_at(p.x, p.z), p.z)
+	var at: Vector3 = to_global(Vector3(p.x, 0, p.z))
+	_leapers[i].position = Vector3(p.x, y - .10 + _place.swell_at(at.x, at.z), p.z)
 	_leapers[i].basis = Basis.looking_at(leap.way * leap.run + Vector3.UP * (leap.up - 9.8 * u)) * Basis.from_scale(Vector3(.32, .36, 1.0) * leap.long)
 	if y < -.12 and u > .1:
 		_splash(p, .72)

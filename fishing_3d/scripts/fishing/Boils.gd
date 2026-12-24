@@ -87,6 +87,9 @@ var boils: Array = []
 var _world: Object
 var _day := -1
 var _how := "off"
+## Where the boat lies in the sea's own coordinates: her lamps are round her,
+## not round her berth.
+var _boat := BERTH
 
 
 static func enabled(place: String) -> bool:
@@ -174,12 +177,19 @@ static func _clear(world: Object, one: Dictionary) -> bool:
 	var t := 0.0
 	while t <= whole:
 		var at := place_of(one, t)
-		if off_boat(at) < one.wide + 1.0 or world.call("cast_blocked", Vector3(at.x, 0, at.y)): return false
+		if off_boat(at) < one.wide + 1.0 or _blocked(world, at): return false
 		for k in 4:
 			var rim := at + Vector2.from_angle(k * PI * .5) * float(one.wide)
-			if world.call("cast_blocked", Vector3(rim.x, 0, rim.y)) or float(world.call("height", rim.x, rim.y)) > -4.0: return false
+			if _blocked(world, rim) or float(world.call("height", rim.x, rim.y)) > -4.0: return false
 		t += 4.0
 	return true
+
+
+## Whether a point of the sea's own water is taken (open sea knows its islet,
+## buoy and other boats: sea_blocked); older places answer for casts alone.
+static func _blocked(world: Object, at: Vector2) -> bool:
+	if world.has_method("sea_blocked"): return world.call("sea_blocked", at.x, at.y)
+	return world.call("cast_blocked", Vector3(at.x, 0, at.y))
 
 
 ## Where a boil is, so many seconds after it began.
@@ -236,6 +246,10 @@ func turn(world: Object, day: int, minute: float) -> void:
 		_day = day
 		_world = world
 		boils = plan(world, day)
+	_boat = BERTH
+	if world != null and world.has_method("sea_origin"):
+		var at = world.call("sea_origin")
+		if at is Vector2: _boat = at
 	now = {"stage": CALM}
 	for one: Dictionary in boils:
 		var since: float = minute * SECONDS - one.start
@@ -267,8 +281,13 @@ func _said(how: String, at: Vector3, column: String, period: String) -> Dictiona
 	# On the bottom only a school that has gone down is met.
 	if column == "bottom" and how != "sunk": how = "bottom"
 	var out := {"boil": ("great " + how) if now.get("great", false) and how != "bottom" else how}
-	if period == GameClock.NIGHT and column == "mid" and off_boat(Vector2(at.x, at.z)) <= LAMP_M: out["lamp"] = "lit"
+	if period == GameClock.NIGHT and column == "mid" and off_boat_at(Vector2(at.x, at.z), _boat) <= LAMP_M: out["lamp"] = "lit"
 	return out
+
+
+## Metres from a point of the sea to the boat's side with the boat at `origin`.
+static func off_boat_at(at: Vector2, origin: Vector2) -> float:
+	return (at - origin).distance_to((at - origin).clamp(BOAT.position, BOAT.end))
 
 
 ## How much readier a worked lure is taken there. Only hunters come after one,

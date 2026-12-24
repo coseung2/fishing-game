@@ -201,6 +201,25 @@ func in_reach(slot: int) -> bool:
 	return Vector2(d.x, d.z).length() <= REACH
 
 
+## The boat carried the deck round the sea's origin by `turn` and shifted the
+## sea past it by `shift`: a stand turns with the deck, while the float of a
+## line still out lies in the sea and shifts with it.
+func carried(turn: float, shift: Vector2) -> void:
+	var b := Basis(Vector3.UP, turn)
+	var d := Vector3(-shift.x, 0.0, -shift.y)
+	for slot in SLOTS:
+		var stand: Node3D = stands[slot]
+		if stand != null and turn != 0.0:
+			stand.global_transform = Transform3D(b * stand.global_basis, b * stand.global_position)
+		var cast = casts[slot]
+		if cast != null and cast.out() and shift != Vector2.ZERO:
+			cast.target += d
+			cast.start += d
+			cast.bob += d
+			for key in ['target', 'start', 'bob']:
+				if cast.kept.has(key): cast.kept[key] = cast.kept[key] + d
+
+
 func _lay(slot: int) -> bool:
 	var cast = LaidCast.of(_kept())
 	var at = _place_for(slot, cast.target)
