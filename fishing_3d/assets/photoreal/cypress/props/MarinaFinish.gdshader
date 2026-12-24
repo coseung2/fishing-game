@@ -1,6 +1,7 @@
 // renderer: forward_plus
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
+global uniform vec3 day_light;
 uniform sampler2D albedo_scan : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_scan : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D arm_scan : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -26,6 +27,8 @@ void fragment() {
     float rubbed = clamp((arm.g-.54)*.36 + (1.-arm.r)*.28,0.,.30);
     vec3 coated = paint.rgb * (.68+.64*sqrt(max(lum,0.)));
     vec3 base = mix(bare,coated,coverage*(1.-rubbed));
+    // The scan has a few pitch-black knots; keep them as shadowed grain, not holes.
+    base = max(base, vec3(.045,.041,.035));
     // Boards are cut from different planks of the same weathered scan.
     float row = mod(floor(UV.y*13.0+.001),13.0);
     float own = fract(sin((row+1.37)*12.9898)*43758.5453);
@@ -44,11 +47,19 @@ void fragment() {
     float wet = wicks*(1.-smoothstep(-.035,wick_level,world_at.y));
     float damp = 0.;
     if (stains>0.) {
-        float n = sin(world_at.x*.91+world_at.z*1.37)+.5*sin(world_at.x*2.7-world_at.z*1.9)+.35*sin(world_at.z*7.3+world_at.x*3.1);
-        damp = stains*smoothstep(.12,.72,n*.5+.5);
-        base *= mix(1.,.76,damp);
+        // Blotchy damp patches, never long ruled stripes across the deck.
+        float a = sin(world_at.x*2.1+sin(world_at.z*1.7)*2.2)*sin(world_at.z*2.7+sin(world_at.x*1.3)*1.8);
+        float b = sin(world_at.x*6.1-world_at.z*5.3+2.0)*sin(world_at.z*7.7+world_at.x*4.3);
+        float n = a*.7+b*.3;
+        damp = stains*smoothstep(.15,.78,n*.5+.5);
+        base *= mix(1.,.84,damp);
     }
     ALBEDO = base*mix(vec3(1.),vec3(.68,.72,.60),max(wet,damp*.4));
+    float night = 1.0-smoothstep(.25,.75,dot(day_light,vec3(.333)));
+    // Wicks mark wet piles, whose mirrored undersides would otherwise read as
+    // black pillars in the night water; lift only those.
+    float glow=mix(.17,.95,wicks);
+    EMISSION = base*vec3(.11,.14,.18)*night*glow;
     // Under a roof: the deck, beams and the foot of each post sit in the
     // building's own shade instead of full open-sky light.
     if (shelter>0.0) {
@@ -56,7 +67,7 @@ void fragment() {
         under*= smoothstep(-5.4,-4.0,world_at.x)*(1.-smoothstep(4.0,5.4,world_at.x));
         under*= smoothstep(-5.2,-3.6,world_at.z)*(1.-smoothstep(7.0,8.6,world_at.z));
         float foot= smoothstep(floor_y-.25,floor_y+.05,world_at.y)*(1.-smoothstep(floor_y+.15,floor_y+.75,world_at.y));
-        ALBEDO*= mix(1.0,.62,under)*(1.0-.25*foot);
+        ALBEDO*= mix(1.0,.48,under)*(1.0-.25*foot);
     }
     NORMAL_MAP=texture(normal_scan,uv).rgb;
     NORMAL_MAP_DEPTH=relief;

@@ -36,15 +36,33 @@ void vertex() {
         vec2 sway=wind_sway(root,model_height*scale_y,TIME,9.2)*min(model_height*scale_y*.075,1.45)*u*u;
         // Same field on limbs, moss roots and tips; no detached clumps.
         VERTEX+=inverse(mat3(MODEL_MATRIX))*vec3(sway.x,-dot(sway,sway)*.12,sway.y);
-        // Asymmetric buttress walls and deep flutes low on the wet bole.
+        // Asymmetric buttress walls and deep flutes low on the wet bole. The
+        // old regular cone is pulled in between uneven radiating fins, so the
+        // foot reads as a broken stand of walls rather than a turned cone.
         if (water_stem && model_height>5.0) {
-            float low=1.0-smoothstep(2.2,4.6,VERTEX.y);
             float ang=atan(VERTEX.z,VERTEX.x);
             float ph=per_root.x*3.7+per_root.y*2.1;
-            float drift=ang+.10*sin(VERTEX.y*.8+ph);
-            float lobes=.24*cos(2.0*drift+ph)+.15*cos(3.0*drift+4.1-ph*.7)+.075*cos(5.0*drift+1.3+ph);
-            float buttress=clamp(low,0.,1.)*(.55+.45*cos(VERTEX.y*.55+ph));
-            VERTEX.xz*=1.0+lobes*buttress;
+            float warp=ang+.14*sin(ang*2.+ph*1.3)+.05*sin(VERTEX.y*.7+ph);
+            float fin=max(0.,cos(warp*3.+ph));
+            float fin2=max(0.,cos(warp*5.-ph*1.7));
+            float ridge=pow(fin,2.6)+.60*pow(fin2,4.0)+.16*max(0.,sin(ang*7.+VERTEX.y*.6+ph));
+            float reach=4.0+.9*sin(ang*2.+ph*2.0);
+            float low=1.0-smoothstep(.15,reach,VERTEX.y);
+            float core=1.0-smoothstep(2.2,5.0,VERTEX.y);
+            float height_mod=.64+.36*cos(VERTEX.y*.55+ph*.8);
+            float lean=pow(.5+.5*cos(ang+ph*1.9+.25*sin(ang*2.)),2.5);
+            VERTEX.xz*=1.0-.42*core+low*(.92*ridge+.66*lean)*height_mod+.035*core*sin(ang*7.+VERTEX.y+ph);
+        } else if (water_stem) {
+            // Cypress knees: break the single smooth cone into uneven, leaning
+            // lumps with fat shoulders and a crooked crown.
+            float h=clamp(VERTEX.y/model_height,0.,1.);
+            float ang=atan(VERTEX.z,VERTEX.x);
+            float ph=per_root.x*5.7+per_root.y*3.3;
+            float lump=.55*sin(ang*2.+ph)+.35*sin(ang*3.-ph*1.9)+.20*sin(ang*5.+ph*2.3);
+            VERTEX.xz*=1.0+(.30*lump+.10)*mix(1.,.45,h)*(.72+.28*sin(h*4.6+ph*.7));
+            VERTEX.x+=model_height*(.22*sin(ph*1.4)-.10*cos(ang*2.+ph))*h*h;
+            VERTEX.z+=model_height*(.19*cos(ph*1.9)+.09*sin(ang*3.-ph))*h*h;
+            VERTEX.y*=1.0+.11*sin(ang*2.+ph*1.5);
         }
     }
     world_p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
@@ -75,5 +93,5 @@ void fragment() {
     // A gentle sky-and-bounce fill on shaded bark, so grooves stay readable
     // under the canopy without lifting the sky, fog or sunlit wood.
     float nightfill=1.0-smoothstep(.14,.52,dot(day_light,vec3(.333)));
-    EMISSION=bark*COLOR.rgb*tone*(vec3(.105,.112,.105)*day_light+vec3(.045,.055,.050)*nightfill)*(1.-wash*.55);
+    EMISSION=bark*COLOR.rgb*tone*(vec3(.105,.112,.105)*day_light+vec3(.150,.178,.190)*nightfill)*(1.-wash*.55);
 }

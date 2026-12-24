@@ -7,7 +7,8 @@ shader_type spatial;
 //   - the normals point out of the crown, so a tree is lit as one volume;
 //   - blue of the second texture: how much light comes through (leaf 1, twig 0).
 render_mode cull_disabled, alpha_to_coverage;
-global uniform float rain_wet; // 0 dry, 1 soaked: WeatherLook.gd
+global uniform float rain_wet;
+global uniform vec3 day_light; // 0 dry, 1 soaked: WeatherLook.gd
 #include "res://maps/Wind.gdshaderinc"
 uniform int tissue = 1; // 1 leaves on a twig, 2 a hanging drape
 uniform bool green = false; // the drape is a leafy vine, not grey moss
@@ -96,7 +97,15 @@ void fragment() {
 	NORMAL_MAP_DEPTH = moss ? 0.35 : 0.6;
 	ALBEDO = base * mix(0.62, 1.0, smoothstep(0.1, 0.8, open)) * mix(1.0, 0.8, rain_wet);
 	// Moss keeps its grey-green reading even when the canopy behind it is in shade.
-	if (moss) EMISSION = vec3(0.095, 0.105, 0.078) * (0.55 + 0.45 * nt.b) * mix(0.65, 1.0, smoothstep(0.1, 0.8, open));
+	float lit=dot(day_light,vec3(0.333));
+	float night=1.0-smoothstep(0.25,0.75,lit);
+	if (moss) EMISSION = vec3(0.095, 0.105, 0.078) * (0.55 + 0.45 * nt.b) * mix(0.65, 1.0, smoothstep(0.1, 0.8, open)) * mix(1.0, 0.16, night);
+	if (!moss) {
+		// By night leaves lose the sunlit mint cast and read as dark blue-grey silhouettes.
+		vec3 nleaf = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.26) * vec3(0.34, 0.43, 0.56);
+		ALBEDO = mix(ALBEDO, nleaf, night * 0.88);
+		BACKLIGHT *= mix(1.0, 0.30, night);
+	}
 	BACKLIGHT = base * nt.b * through * mix(0.45, 1.0, open) * (moss ? vec3(0.30, 0.32, 0.22) : vec3(0.82, 0.90, 0.38));
 	ROUGHNESS = mix(mix(0.76, 0.46, waxy), 0.40, rain_wet);
 	SPECULAR = mix(0.08 + 0.26 * waxy, 0.30, rain_wet) * open;

@@ -46,7 +46,7 @@
     "clarity": 0.27,
     "murk": 0.73,
     "shore_fade": 1.35,
-    "shore_foam": 0.06,
+    "shore_foam": 0.0,
     "wave_strength": 0.58,
     "reflect_far": [0.84, 0.87, 0.89],
     "reflect_near": [0.58, 0.61, 0.55],

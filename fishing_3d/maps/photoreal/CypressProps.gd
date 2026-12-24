@@ -203,12 +203,12 @@ func bait_shop(w) -> void:
 	_warm(w,4)
 	# Two short boards either side of the porch corner post that crosses the
 	# sign from the shoreline view, so every letter stays readable.
-	for part in [['BAIT &',1.38],['TACKLE',-1.42]]:
+	for part in [['BAIT &',1.42],['TACKLE',-1.74]]:
 		var sign:=Label3D.new()
 		sign.name='BaitAndTackle_'+str(part[0]).replace(' ','')
 		sign.text=part[0]
 		sign.font_size=88
-		sign.pixel_size=.0048
+		sign.pixel_size=.0041
 		sign.modulate=Color('eadfc7')
 		sign.outline_size=0
 		sign.position=base+Vector3(float(part[1]),d+2.55,-1.574)
@@ -244,10 +244,10 @@ class Painter extends MultiMeshInstance3D:
 		# Knotted rope ends: a doubled loop at the pier cleat and the bow eye.
 		var knot:=_knot_mesh()
 		var cleat_knot:=MeshInstance3D.new()
-		cleat_knot.mesh=knot
+		cleat_knot.mesh=_knot_mesh(.050,.012,.016)
 		cleat_knot.material_override=rope_mat
-		cleat_knot.position=bollard+Vector3(0,.025,0)
-		cleat_knot.rotation_degrees=Vector3(18,25,10)
+		cleat_knot.position=bollard
+		cleat_knot.rotation_degrees=Vector3(90,0,0)
 		cleat_knot.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(cleat_knot)
 		var eye_knot:=MeshInstance3D.new()
@@ -259,11 +259,11 @@ class Painter extends MultiMeshInstance3D:
 		eye_knot.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(eye_knot)
 		_sync()
-	static func _knot_mesh() -> ArrayMesh:
+	static func _knot_mesh(major:=.026,tube:=.011,step:=.006) -> ArrayMesh:
 		var st:=SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		st.set_smooth_group(0)
-		var loops:=[[Basis.IDENTITY,0.], [Basis.from_euler(Vector3(1.1,.5,.3)),.006]]
+		var loops:=[[Basis.IDENTITY,0.], [Basis.from_euler(Vector3(1.1,.5,.3)),step]]
 		for lp in loops:
 			var b:Basis=lp[0]
 			var off:Vector3=Vector3(0,float(lp[1]),0)
@@ -273,8 +273,8 @@ class Painter extends MultiMeshInstance3D:
 				var a:=TAU*i/rings
 				for j in sides:
 					var t:=TAU*j/sides
-					var rad:=.026+.011*cos(t)
-					var p:=Vector3(cos(a)*rad,.011*sin(t),sin(a)*rad)
+					var rad:=major+tube*cos(t)
+					var p:=Vector3(cos(a)*rad,tube*sin(t),sin(a)*rad)
 					var n:=Vector3(cos(a)*cos(t),sin(t),sin(a)*cos(t))
 					st.set_normal((b*n).normalized())
 					st.set_uv(Vector2(float(i)/rings,float(j)/sides))
@@ -301,8 +301,8 @@ class Painter extends MultiMeshInstance3D:
 				var a:=TAU*i/rings
 				for j in sides:
 					var t:=TAU*j/sides
-					var rad:=.026+.011*cos(t)
-					var p:=Vector3(cos(a)*rad,.011*sin(t),sin(a)*rad)
+					var rad:=major+tube*cos(t)
+					var p:=Vector3(cos(a)*rad,tube*sin(t),sin(a)*rad)
 					var n:=Vector3(cos(a)*cos(t),sin(t),sin(a)*cos(t))
 					st2.set_normal((b*(-n)).normalized())
 					st2.set_uv(Vector2(float(i)/rings,float(j)/sides))

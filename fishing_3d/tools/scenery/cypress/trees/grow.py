@@ -236,7 +236,7 @@ def drapes(tree,oak):
   for i in range(n):
    t=(.16 if b.order==3 else .30)+.82*(i+rng.random())/max(1,n)
    if t>.98 or rng.random()>.78:continue
-   spots.append((on(b.q,t)-Y*float(on(b.r,t))*.5,unit(a+np.cross(a,Y)*R(-.8,.8)),R(.42,1.32)*heavy+.16,b.id))
+   spots.append((on(b.q,t)-Y*float(on(b.r,t))*.5,unit(a+np.cross(a,Y)*R(-.8,.8)),R(.55,1.50)*heavy+.24,b.id))
  for sp in (s for fan in tree.fans for s in fan):
   if rng.random()<(.42 if not oak else .30):spots.append((spray_at(sp,R(.2,.8)),unit(sp.d+sp.side*R(-1,1)),R(.35,1.05),-1))
  rng.shuffle(spots);return spots
@@ -246,7 +246,7 @@ def moss_cards(tree,oak,L,book):
  rng=random.Random(91);keep=[1.,.8,.42,.16][L];grow=[1.,1.08,1.36,1.9][L]
  spots=drapes(tree,oak)
  for i,(at,side,long,_) in enumerate(spots[:int(len(spots)*keep)]):
-  cell=cells[rng.randrange(len(cells))];wide=w*rng.uniform(.55,.92)*(.75+.25*min(1.,long))*grow
+  cell=cells[rng.randrange(len(cells))];wide=w*rng.uniform(.75,1.18)*(.72+.28*min(1.,long))*grow
   face=unit(np.cross(side,Y)+Y*1e-4);curl=rng.uniform(-.35,.35)
   # Keyed evenly, so that SprayLeaf's `share` thins a tree's moss without holes.
   own=((i*.61803399)%1.)

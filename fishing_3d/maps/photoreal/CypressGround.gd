@@ -195,10 +195,10 @@ static func apply(world,land:MeshInstance3D) -> Node3D:
 	soil.set_shader_parameter("sheen",.18)
 	soil.set_shader_parameter("steep",.27)
 	soil.set_shader_parameter("wet_level",.13)
-	soil.set_shader_parameter("wet_breakup",.17)
-	soil.set_shader_parameter("wet_edge",.10)
-	soil.set_shader_parameter("wet_gloss",.30)
-	soil.set_shader_parameter("wet_shine",.16)
+	soil.set_shader_parameter("wet_breakup",.46)
+	soil.set_shader_parameter("wet_edge",.18)
+	soil.set_shader_parameter("wet_gloss",.65)
+	soil.set_shader_parameter("wet_shine",.0)
 	var holder := Node3D.new()
 	holder.name="CypressShoreDressing"
 	world.add_child(holder)
@@ -299,19 +299,19 @@ static func understory(world,skin=null) -> void:
 	var yard := RandomNumberGenerator.new()
 	yard.seed = SEED + 307
 	var yard_cells := {}
-	var yard_cap := {"grass":340,"herb":100,"fern":45,"shrub":55,"roots":12,"branch":20}
+	var yard_cap := {"grass":420,"herb":140,"fern":120,"shrub":155,"roots":0,"branch":32}
 	var yard_n := {}
-	for site in 6500:
-		if yard_n.get("grass",0)>=yard_cap.grass and yard_n.get("herb",0)>=yard_cap.herb and yard_n.get("fern",0)>=yard_cap.fern and yard_n.get("shrub",0)>=yard_cap.shrub and yard_n.get("roots",0)>=yard_cap.roots and yard_n.get("branch",0)>=yard_cap.branch: break
-		var p := Vector2(yard.randf_range(1.2,20.8),yard.randf_range(33.6,51.2))
+	for site in 9500:
+		if yard_n.get("grass",0)>=yard_cap.grass and yard_n.get("herb",0)>=yard_cap.herb and yard_n.get("fern",0)>=yard_cap.fern and yard_n.get("shrub",0)>=yard_cap.shrub and yard_n.get("roots",0)>=0 and yard_n.get("branch",0)>=yard_cap.branch: break
+		var p := Vector2(yard.randf_range(1.2,24.5),yard.randf_range(33.6,56.0))
 		if p.x>7.2 and p.x<14.8 and p.y>39.1 and p.y<46.2: continue
 		if p.x>9.55 and p.x<12.45 and p.y>38.4 and p.y<39.5: continue
 		if p.x>9.45 and p.x<12.55 and p.y>33.0 and p.y<38.5: continue
 		if _bank(world,p)<.8: continue
 		var y:=float(world.drawn_height(p.x,p.y))
-		if y<.02 or y>2.2 or not _clear_trunks(world,p,.26): continue
+		if y<.02 or y>5.6 or not _clear_trunks(world,p,.26): continue
 		var pick := yard.randf()
-		var kind := "grass" if pick<.48 else ("herb" if pick<.68 else ("fern" if pick<.79 else ("shrub" if pick<.91 else ("roots" if pick<.96 else "branch"))))
+		var kind := "grass" if pick<.48 else ("herb" if pick<.68 else ("fern" if pick<.79 else ("shrub" if pick<.92 else "branch")))
 		if yard_n.get(kind,0)>=int(yard_cap[kind]): continue
 		var size := yard.randf_range(.50,1.30) if kind=="grass" else (yard.randf_range(.8,1.45) if kind=="herb" else (yard.randf_range(.7,1.25) if kind=="fern" else (yard.randf_range(.45,.85) if kind=="shrub" else (yard.randf_range(.22,.40) if kind=="roots" else yard.randf_range(.55,1.0)))))
 		var spacing:float = {"grass":.34,"herb":.28,"fern":.55,"shrub":.62,"roots":1.15,"branch":.8}[kind]
@@ -325,10 +325,10 @@ static func understory(world,skin=null) -> void:
 	var shore := RandomNumberGenerator.new()
 	shore.seed = SEED + 509
 	var shore_cells := {}
-	var shore_cap := {"grass":140,"fern":55,"shrub":26,"branch":44,"roots":12}
+	var shore_cap := {"grass":150,"fern":65,"shrub":34,"branch":56,"roots":0}
 	var shore_n := {}
 	for site in 1400:
-		if shore_n.get("grass",0)>=shore_cap.grass and shore_n.get("fern",0)>=shore_cap.fern and shore_n.get("shrub",0)>=shore_cap.shrub and shore_n.get("branch",0)>=shore_cap.branch and shore_n.get("roots",0)>=shore_cap.roots: break
+		if shore_n.get("grass",0)>=shore_cap.grass and shore_n.get("fern",0)>=shore_cap.fern and shore_n.get("shrub",0)>=shore_cap.shrub and shore_n.get("branch",0)>=shore_cap.branch and shore_n.get("roots",0)>=0: break
 		var a := shore.randf()*TAU
 		var at := _point(world,a,shore.randf_range(-.32,.55))
 		var p := at+Vector2.from_angle(shore.randf()*TAU)*shore.randf_range(0.,.85)
@@ -336,7 +336,7 @@ static func understory(world,skin=null) -> void:
 		var y := float(world.drawn_height(p.x,p.y))
 		if y<-.26 or y>.50: continue
 		var pick := shore.randf()
-		var kind := "branch" if pick<.20 else ("roots" if pick<.27 else ("shrub" if pick<.42 else ("fern" if pick<.63 else "grass")))
+		var kind := "branch" if pick<.24 else ("shrub" if pick<.44 else ("fern" if pick<.66 else "grass"))
 		if shore_n.get(kind,0)>=int(shore_cap[kind]): continue
 		var size := shore.randf_range(.42,.95) if kind=="grass" else (shore.randf_range(.55,.95) if kind=="fern" else (shore.randf_range(.42,.80) if kind=="shrub" else (shore.randf_range(.45,.85) if kind=="branch" else shore.randf_range(.20,.34))))
 		var spacing:float = {"grass":.30,"fern":.48,"shrub":.75,"branch":.55,"roots":.85}[kind]
@@ -344,6 +344,32 @@ static func understory(world,skin=null) -> void:
 		shore_n[kind] = int(shore_n.get(kind,0))+1
 		var lift := -.02 if y>0.02 else -.05
 		by[kind].append(_pose(p,y+lift,size,shore.randf()*TAU,shore.randf_range(.82,1.15)))
+	# Fallen leaf litter mats on the bare hills: dense in the bait yard and
+	# along the back banks, dressed with the relief ground so they hug it.
+	var lit_rng := RandomNumberGenerator.new()
+	lit_rng.seed = SEED + 907
+	var litter_poses:Array = []
+	for site in 2600:
+		if litter_poses.size()>=880: break
+		var p:Vector2
+		if site%2==0:
+			p = Vector2(lit_rng.randf_range(1.0,25.0),lit_rng.randf_range(33.0,58.0))
+			if p.x>6.8 and p.x<15.2 and p.y>38.8 and p.y<46.6: continue
+		else:
+			p = _point(world,lit_rng.randf()*TAU,lit_rng.randf_range(.3,24.0))
+		if maxf(absf(p.x),absf(p.y))>96.0 or _hard(p,.28) or not _clear_trunks(world,p,.20): continue
+		var y := float(world.drawn_height(p.x,p.y))
+		if y<.03 or y>8.0: continue
+		litter_poses.append(_pose(p,y,lit_rng.randf_range(.45,1.0),lit_rng.randf()*TAU,lit_rng.randf_range(.9,1.1)))
+	if not litter_poses.is_empty() and skin!=null:
+		cover.spread(world,"litter",litter_poses,9.0,30.0,true)
+		var lm:Material=cover.skin(world,"litter")
+		if lm is ShaderMaterial:
+			skin.dress(lm)
+			if (lm as ShaderMaterial).next_pass is ShaderMaterial:
+				var ls:ShaderMaterial=(lm as ShaderMaterial).next_pass
+				skin.dress(ls)
+				world.leaf_shade=ls
 	var before:int = world.get_child_count()
 	cover.spread(world,"fern",by.fern,14.,100.)
 	cover.spread(world,"shrub",by.shrub,15.,120.,true)
