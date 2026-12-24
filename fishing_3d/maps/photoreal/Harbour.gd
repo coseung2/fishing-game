@@ -119,7 +119,7 @@ static func quay_things(world, at: Vector3, seed_value: int) -> void:
 	var noise:=DockGear.net_noise(seed_value+3)
 	var net:=MeshInstance3D.new()
 	net.mesh=DockGear.net_body(net_size,noise)
-	net.material_override=DockGear.finish(Color('35453d' if seed_value%2 else '364752'),.88,1.)
+	net.material_override=DockGear.net_material(Color('597765' if seed_value%2 else '657e91'))
 	net.position=at+Vector3(rng.randf_range(1.6,2.6),.0,rng.randf_range(-.4,.6))
 	net.visibility_range_end=90.
 	net.name='DockNetHeap_%d'%seed_value
@@ -734,7 +734,7 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 	var net_size:=Vector3(1.25,.34,.9)
 	var net_noise:=DockGear.net_noise(seed_value+5)
 	heap.mesh=DockGear.net_body(net_size,net_noise)
-	heap.material_override=DockGear.finish(colour.darkened(.38),.88,1.)
+	heap.material_override=DockGear.net_material(colour)
 	heap.name='FishingNetHeap'
 	root.add_child(heap)
 	DockGear.add_twine(heap,net_size,net_noise,colour,16,12)

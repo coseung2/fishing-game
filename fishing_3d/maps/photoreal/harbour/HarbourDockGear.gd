@@ -38,12 +38,37 @@ static func net_noise(seed_value:int)->FastNoiseLite:
 
 static func net_point(size:Vector3,noise:FastNoiseLite,a:float,u:float)->Vector3:
 	var way:=Vector2.from_angle(a)
-	var hem:=1.+.22*noise.get_noise_2dv(way*1.6)
-	var valley:=.46+.30*noise.get_noise_2dv(way*u*3.8+Vector2(9,3))+.23*cos(a*3.+u*4.)*u
-	var mound:=pow(1.-u*u,.7)*(valley+.55*exp(-pow((u-.44)/.23,2.))*(.5+.5*sin(a*2.+u*6.)))
-	mound=lerpf(.78,mound,smoothstep(0.,.15,u))
-	var fold:=.17*sin(a*11.+5.*noise.get_noise_2dv(way*u*2.2)+u*3.)+.07*sin(a*23.-u*6.)
-	return Vector3(way.x*u*hem*size.x*.5,maxf(.014,mound+fold*u*(1.25-u)*2.)*size.y,way.y*u*hem*size.z*.5)
+	var hem:=1.+.18*noise.get_noise_2dv(way*1.6)
+	var ridge:=.10*cos(a*3.+u*2.1)+.08*sin(a*5.-u*3.7)
+	# A slack heap with broad sagging lobes. Avoid radial knife-edge folds.
+	var mound:=pow(maxf(0.,1.-u*u),.84)*(.67+.17*noise.get_noise_2dv(way*u*2.2+Vector2(9,3))+ridge*u)
+	var sag:=.09*sin(a*4.+u*4.5)*sin(u*PI)
+	mound=lerpf(.66,mound,smoothstep(0.,.17,u))
+	return Vector3(way.x*u*hem*size.x*.5,maxf(.018,mound+sag)*size.y,way.y*u*hem*size.z*.5)
+
+static func _net_normal(size:Vector3,noise:FastNoiseLite,p:Vector3)->Vector3:
+	var q:=Vector2(p.x/maxf(.1,size.x*.5),p.z/maxf(.1,size.z*.5))
+	if q.length()<.04:return Vector3.UP
+	var a:=q.angle()
+	var hem:=1.+.18*noise.get_noise_2dv(Vector2.from_angle(a)*1.6)
+	var u:=clampf(q.length()/hem,.01,.995)
+	var across:=net_point(size,noise,a+.009,u)-net_point(size,noise,a-.009,u)
+	var along:=net_point(size,noise,a,minf(1.,u+.009))-net_point(size,noise,a,maxf(0.,u-.009))
+	var n:=across.cross(along).normalized()
+	if n.y<0.:n=-n
+	return n if n.length_squared()>.8 else Vector3.UP
+
+static func _net_tri(tool:SurfaceTool,size:Vector3,noise:FastNoiseLite,a:Vector3,b:Vector3,c:Vector3)->void:
+	var normal:=(c-a).cross(b-a)
+	if normal.length_squared()<1.e-14:return
+	var ps:Array=[a,b,c] if normal.y>=0. else [a,c,b]
+	for p:Vector3 in ps:Mesher._vert(tool,p,_net_normal(size,noise,p),Vector2(p.x,p.z))
+
+static func net_material(colour:Color)->ShaderMaterial:
+	var m:=ShaderMaterial.new()
+	m.shader=preload('res://maps/photoreal/harbour/HarbourNetWeave.gdshader')
+	m.set_shader_parameter('pigment',colour)
+	return m
 
 static func _surface_tri(tool:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,expect:Vector3)->void:
 	var n:=(c-a).cross(b-a)
@@ -58,14 +83,14 @@ static func net_body(size:Vector3,noise:FastNoiseLite)->ArrayMesh:
 	var tool:=Mesher.surface();var prev:=PackedVector3Array()
 	for i in 64:prev.append(net_point(size,noise,TAU*i/64.,.0625))
 	var center:=net_point(size,noise,0.,0.)
-	for i in 64:_surface_tri(tool,center,prev[i],prev[(i+1)%64],Vector3.UP)
+	for i in 64:_net_tri(tool,size,noise,center,prev[i],prev[(i+1)%64])
 	for j in range(2,17):
 		var row:=PackedVector3Array()
 		for i in 64:row.append(net_point(size,noise,TAU*i/64.,j/16.))
 		for i in 64:
 			var q:=(i+1)%64
-			_surface_tri(tool,prev[i],row[i],row[q],Vector3.UP)
-			_surface_tri(tool,prev[i],row[q],prev[q],Vector3.UP)
+			_net_tri(tool,size,noise,prev[i],row[i],row[q])
+			_net_tri(tool,size,noise,prev[i],row[q],prev[q])
 		prev=row
 	# The former plane ends were open. Bottom meets the deck, not floating.
 	var bottom:=PackedVector3Array()
@@ -105,7 +130,13 @@ static func _tube(tool:SurfaceTool,path:PackedVector3Array,r:float,sides:=5)->vo
 		for k in sides:
 			_surface_tri(tool,path[end],rows[end][k][0],rows[end][(k+1)%sides][0],toward)
 
-static func add_twine(root:Node3D,size:Vector3,noise:FastNoiseLite,colour:Color, cords:=36, steps:=20)->void:
+static func add_twine(root:Node3D,size:Vector3,noise:FastNoiseLite,colour:Color, cords:=20, steps:=20)->void:
+	# Two genuine layers: coarse cutout strands over a lower packed layer.
+	var under:=MeshInstance3D.new()
+	under.name='NetPackedLayers'
+	under.mesh=net_body(Vector3(size.x*.91,size.y*.60,size.z*.91),noise)
+	under.material_override=finish(colour.darkened(.45),.95,1.)
+	root.add_child(under)
 	var tool:=Mesher.surface()
 	for sign_value:float in [-1.,1.]:
 		for j in cords:
@@ -294,13 +325,27 @@ static func cart(world,at:Vector3)->Node3D:
 ## Rope wrapped round the actual hall support, then a small grounded coil.
 static func post_coil(world,post:Vector3)->MeshInstance3D:
 	var path:=PackedVector3Array()
+	# Existing actual .24m hall column; knot stays on its surface.
 	for k in 49:
 		var f:=float(k)/48.;var a:=f*TAU*1.5
 		path.append(Vector3(post.x+cos(a)*.248,lerpf(1.414,1.308,f),post.z+sin(a)*.248))
-	var center:=Vector3(post.x-.376,1.308,post.z)
-	for k in range(1,65):
-		var f:=float(k)/64.;var a:=-f*TAU*2.;var r:=lerpf(.128,.040,f)*(1.+.14*sin(a*3.)*sin(f*PI))
-		path.append(center+Vector3(cos(a)*r,0.,sin(a)*r))
+	var center:=Vector3(post.x-.52,1.308,post.z)
+	# Loose flattened asymmetrical loops, with continuous end from the post.
+	for k in range(1,97):
+		var f:=float(k)/96.;var a:=-f*TAU*1.65
+		var r:=lerpf(.272,.078,f)*(1.+.21*sin(a*2.1)*sin(f*PI)+.10*sin(a*3.)*sin(f*PI))
+		var wz:=r*sin(a)*(.61+.15*cos(a*1.8))
+		var wx:=r*cos(a)-.035*sin(f*PI)
+		path.append(center+Vector3(wx,.016*pow(sin(f*PI),2.),wz))
+	# Short grounded free end, away from the shaft; no detached rings.
+	var last:=path[-1]
+	var tangent:=(last-path[-2])*Vector3(1.,0.,1.)
+	tangent=tangent.normalized()
+	for k in range(1,13):
+		var f:=k/12.
+		var lead:=last+tangent*f*.14+Vector3(tangent.z,0.,-tangent.x)*sin(f*PI)*.035
+		lead.y=lerpf(last.y,1.308,f)
+		path.append(lead)
 	var tool:=Mesher.surface();_tube(tool,path,.008,8)
 	var o:=Timber.put(world,tool,finish(Color('817450'),.88,1.),Transform3D.IDENTITY,45.)
 	o.name='QuayHallPostCoil';o.set_meta('rope_path',path);o.set_meta('ground_y',1.30)
