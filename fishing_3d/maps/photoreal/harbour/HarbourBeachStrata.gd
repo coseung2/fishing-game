@@ -13,7 +13,7 @@ static func _emit(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,metric:Vector3)->
 		var uv:=Vector2(p.z,p.y) if axis==0 else (Vector2(p.x,p.z) if axis==1 else Vector2(p.x,p.y))
 		Mesher._vert(st,p,norm,uv)
 
-static func boulder_mesh(world,pose:Transform3D,size:Vector3,seed_value:int)->ArrayMesh:
+static func boulder_mesh(world,pose:Transform3D,size:Vector3,seed_value:int,top_limit:float=.48)->ArrayMesh:
 	var rng:=RandomNumberGenerator.new();rng.seed=seed_value*919+77
 	var noise:=FastNoiseLite.new();noise.seed=seed_value;noise.frequency=1.;noise.fractal_octaves=2
 	var count:int=20+(seed_value%4)*2
@@ -37,13 +37,13 @@ static func boulder_mesh(world,pose:Transform3D,size:Vector3,seed_value:int)->Ar
 			var relief:float=(.085*sin(a*2.+phase+j*.6)+.055*noise.get_noise_2d(cos(a)*2.7+j,sin(a)*3.1))*ry*profile[j].y
 			var yy:float=ry*h+relief
 			if j==0:yy=minf(yy,float(world.drawn_height(wp.x,wp.z))-pose.origin.y-.055)
-			yy=minf(yy,.48-pose.origin.y)
+			yy=minf(yy,top_limit-pose.origin.y)
 			row.append(Vector3(xx,yy,zz))
 		rows.append(row)
 	var low:=Vector3(-lean.x*rx,-ry,-lean.y*rz)
 	var wp_low:=pose*low
 	low.y=minf(low.y,float(world.drawn_height(wp_low.x,wp_low.z))-pose.origin.y-.10)
-	var peak:=Vector3(lean.x*rx*.95,minf(ry,.48-pose.origin.y),lean.y*rz*.95)
+	var peak:=Vector3(lean.x*rx*.95,minf(ry,top_limit-pose.origin.y),lean.y*rz*.95)
 	var st:=Mesher.surface()
 	for i in count:
 		var k:int=(i+1)%count
@@ -95,3 +95,71 @@ static func cluster(world,x:float,off:float,wide:float,turned:float,group:int,oc
 		node.name='SolbaramBeachBoulder_%02d_%d'%[group,k]
 		node.set_meta('source_size',size);node.set_meta('source_seed',key);node.set_meta('beach_group',group);node.set_meta('source_anchor',Vector4(x,off,wide,turned));node.set_meta('embed_m',bed-center_y+size.y*.5)
 		world.add_child(node)
+
+## Additional far, low-tide stone crests. Independent seed, original
+## boulders and physical shore remain untouched.
+static func _crest_pixel(p:Vector3)->Vector2:
+	var rel:=Basis.from_euler(Vector3(deg_to_rad(-3.),deg_to_rad(96.),0.)).inverse()*(p-Vector3(-14.,2.6,43.))
+	if rel.z>=-.1:return Vector2.INF
+	var f:=tan(deg_to_rad(70.)*.5)
+	return Vector2(960.+540.*rel.x/(-rel.z*f),540.-540.*rel.y/(-rel.z*f))
+static func _wet_foot(world,p:Vector2,radius:float)->Dictionary:
+	var bed:float=world.drawn_height(p.x,p.y)
+	var top:=bed
+	var ok:bool=bed<=-float(world.wade)-.06 and p.y<=world.zs(p.x)-.30
+	for r:float in [.5,1.]:
+		for i in 16:
+			var q:=p+Vector2.from_angle(TAU*i/16.)*radius*r
+			var h:float=world.drawn_height(q.x,q.y)
+			bed=minf(bed,h);top=maxf(top,h)
+			if h> -float(world.wade)-.06 or q.y>world.zs(q.x)-.30:ok=false
+	return {'ok':ok,'bed_min':bed,'bed_max':top}
+static func _clear(p:Vector2,radius:float,occupied:Array)->bool:
+	for old:Vector3 in occupied:
+		if p.distance_to(Vector2(old.x,old.y))<(radius+old.z)*.74:return false
+	return true
+static func crest_groups(world,occupied:Array)->Dictionary:
+	var anchors:Array[Vector2]=[Vector2(-82.5,2.55),Vector2(-70.2,3.10),Vector2(-59.7,2.40)]
+	var pockets:Array=[
+		[Vector4(-.35,.10,3.3,1.00),Vector4(2.50,-.18,2.1,.64),Vector4(-2.30,.84,1.7,.51)],
+		[Vector4(.60,-.10,3.4,1.02),Vector4(-2.35,-.44,2.2,.72),Vector4(1.90,1.08,1.65,.50)],
+		[Vector4(-.45,.02,3.1,.96),Vector4(2.08,.42,2.0,.60),Vector4(-2.63,1.05,1.6,.49)]]
+	var groups:Array=[];var made:=0
+	for gi in anchors.size():
+		var rng:=RandomNumberGenerator.new();rng.seed=991271+gi*5309
+		var accepted:=0
+		for k in pockets[gi].size():
+			var slot:Vector4=pockets[gi][k]
+			var span:float=slot.z;var radius:=span*.63
+			for attempt in 32:
+				var jitter:=Vector2.ZERO if attempt==0 else Vector2(rng.randf_range(-1.8,1.8),rng.randf_range(-.56,.72))
+				var x:=anchors[gi].x+slot.x+jitter.x;var d:=anchors[gi].y+slot.y+jitter.y
+				var p:=Vector2(x,float(world.zs(x))-d)
+				if x< -89. or x> -55. or d<.75 or not _clear(p,radius,occupied):continue
+				var foot:=_wet_foot(world,p,radius)
+				if not foot.ok:continue
+				var thick:=slot.w-float(foot.bed_min)+.14
+				if thick>span*1.12:continue
+				var size:=Vector3(span,thick,span*rng.randf_range(.70,.96))
+				var center:=Vector3(p.x,slot.w-thick*.5,p.y)
+				var pose:=Transform3D(Basis(Vector3.UP,rng.randf()*TAU),center)
+				var key:int=12400+gi*1000+k*64+attempt
+				var mesh:=boulder_mesh(world,pose,size,key,slot.w)
+				var vertices:PackedVector3Array=mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+				var highest:=-INF;var buried:=INF;var px:=Vector2.INF;var good:=true
+				for v:Vector3 in vertices:
+					var wp:=pose*v;var bed:float=world.drawn_height(wp.x,wp.z)
+					buried=minf(buried,wp.y-bed)
+					if wp.y>highest:highest=wp.y;px=_crest_pixel(wp)
+					if bed> -float(world.wade)-.06 or wp.z>world.zs(wp.x)-.30:good=false;break
+				if not good or buried>-.05 or absf(highest-slot.w)>.002 or not Rect2(1060,503,150,64).has_point(px):continue
+				var material:=RockKit.stone_material(Color('555750').lerp(Color('686258'),rng.randf()),rng.randf_range(.18,.34),.10,.018,'seaside_rock',rng.randf_range(.72,.95))
+				material.set_shader_parameter('mirror_level',0.);material.set_shader_parameter('barnacles',0.)
+				var n:=MeshInstance3D.new();n.mesh=mesh;n.transform=pose;n.material_override=material
+				n.name='SolbaramBeachCrest_%d_%d'%[gi,k]
+				n.set_meta('crest_group',gi);n.set_meta('source_size',size);n.set_meta('source_seed',key);n.set_meta('crest_y',highest);n.set_meta('bed_min',foot.bed_min);n.set_meta('buried_m',buried);n.set_meta('crest_pixel',px)
+				world.add_child(n);occupied.append(Vector3(p.x,p.y,radius))
+				accepted+=1;made+=1;break
+		groups.append(accepted)
+	var report:={'groups':groups,'count':made,'seed':991271,'peak_range':[.49,1.02]}
+	world.set_meta('solbaram_beach_crests',report);return report

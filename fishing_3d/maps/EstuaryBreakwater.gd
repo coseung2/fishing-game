@@ -67,6 +67,11 @@ func ground_color(x,z)->Color:
 	var to_grass:float
 	if x<-4:
 		sand=Color('ead9b4').lerp(Color('dccaa3'),.5+n*.5)
+		if scanned:
+			var region:=smoothstep(-112.,-100.,x)*(1.-smoothstep(-42.,-30.,x))
+			var wet_top:=2.35+.42*sin(x*.44)+.22*noise.get_noise_2d(x*.8,17.)
+			var wet:=region*(1.-smoothstep(.28,wet_top,d))
+			sand=sand.lerp(sand*Color(.88,.85,.81),wet)
 		to_grass=smoothstep(9,15,d)
 	else:
 		sand=Color('b4b0a6')*(.95+.06*n)
@@ -703,6 +708,7 @@ func beach():
 			# scatters irregular wet boulders in cross-shore clusters.
 			preload('res://maps/photoreal/harbour/HarbourBeachStrata.gd').cluster(self,x,off,wide,turned,i,stone_occupied)
 		else: scenery(['coast_rocks_01','rock_07','rock_09'][i%3],Vector3(x,-.2,zs(x)-off),wide,turned,140)
+	if scanned:preload('res://maps/photoreal/harbour/HarbourBeachStrata.gd').crest_groups(self,stone_occupied)
 	# Reeds along the stream mouth.
 	var mouth=[]
 	for i in 900:
