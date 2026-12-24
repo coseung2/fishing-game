@@ -75,8 +75,9 @@ func run()->void:
 	sizes.sort()
 	var p5:float=sizes[int((sizes.size()-1)*.05)]
 	var p95:float=sizes[int((sizes.size()-1)*.95)]
-	check(p95/p5>=3.,'diameter P95/P5')
-	check(base_count>0 and min_burial>=.149 and max_burial<=.251,'base burial fraction')
+	# Rule 2026-12-24: angular field stones 20-50 cm, bearing on each other.
+	check(p5>=.17 and p95<=.53 and p95/p5>=2.3,'diameter P5-P95 20-50 cm')
+	check(base_count>0 and min_burial>=.199 and max_burial<=.301,'base burial fraction')
 	check(through>0 and blocked>0,'real light gaps')
 	print('DRYWALL stones=',sizes.size(),' p5=',p5,' p95=',p95,' ratio=',p95/p5,' basal=',base_count,' burial=',min_burial,'..',max_burial,' rays open/solid=',through,'/',blocked,' old/new tris=',old_tri,'/',new_tri,' checks=',checks,' errors=',failures)
 	if is_instance_valid(world):

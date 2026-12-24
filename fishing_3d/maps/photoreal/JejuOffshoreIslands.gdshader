@@ -8,6 +8,11 @@ uniform sampler2D soil_normal : hint_normal, filter_linear_mipmap_anisotropic, r
 uniform sampler2D soil_arm : filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 wp;
 varying vec3 wn;
+float h3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float vn3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+	return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),
+		mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm3(vec3 p){float s=0.,a=.5;for(int k=0;k<3;k++){s+=a*vn3(p);p*=2.03;a*=.5;}return s;}
 void vertex() {
 	wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	wn=normalize(MODEL_NORMAL_MATRIX*NORMAL);
@@ -30,12 +35,20 @@ vec3 tri_normal(sampler2D tex,vec3 q,vec3 n) {
 void fragment() {
 	if(CAMERA_POSITION_WORLD.y<0.0&&wp.y<0.0)discard;
 	vec3 n=normalize(wn);
-	// Evergreen scrub holds every ledge that is not sheer, down to the spray.
+	// Horizontal strata: noise stretched along the height, so the cliff reads
+	// in ledges rather than one vertical grain dragged down the face.
+	float strata=fbm3(vec3(wp.x*.016+11.,wp.y*.24,wp.z*.016));
+	float seam=smoothstep(.54,.72,fbm3(vec3(wp.x*.022-4.,wp.y*.45,wp.z*.022)));
+	// Evergreen scrub holds ledges and horizontal bands, not every flute.
 	float hold=texture(soil_albedo,wp.xz*.011+wp.y*.007).g+texture(soil_albedo,wp.zy*.031).g*.6;
-	float green=max(COLOR.r,smoothstep(.20,.62,n.y+hold*.9-.12)*smoothstep(5.,13.,wp.y)*.92);
+	float veg_band=smoothstep(.36,.56,fbm3(vec3(wp.x*.022+7.,wp.y*.18,wp.z*.022)));
+	float crown=smoothstep(26.,44.,wp.y);
+	float green=max(COLOR.r*mix(.55,1.,crown)+.22*smoothstep(.33,.58,fbm3(vec3(wp.x*.020+7.,wp.y*.15,wp.z*.020)))*smoothstep(6.,22.,wp.y)*(1.-seam*.5),smoothstep(.08,.50,n.y+hold*.8-.12)*smoothstep(4.,12.,wp.y)*veg_band*.95);
 	vec3 fine=wp*.31;
 	vec3 broad=wp*.067;
 	vec3 rock=mix(triplanar(rock_albedo,fine,n),triplanar(rock_albedo,broad,n),.42);
+	rock*=mix(.58,1.26,smoothstep(.25,.75,strata));
+	rock=mix(rock,rock*.44,seam*.68);
 	vec3 soil=triplanar(soil_albedo,wp*.20,n);
 	float rust=clamp((COLOR.g-.28)*.85,0.,.32)*smoothstep(2.,20.,wp.y);
 	vec3 basalt=rock*mix(vec3(.54,.57,.62),vec3(.76,.56,.38),rust);
@@ -48,5 +61,5 @@ void fragment() {
 	SPECULAR=.22;
 	METALLIC=0.;
 	vec3 detail=mix(tri_normal(rock_normal,fine,n),tri_normal(soil_normal,wp*.20,n),green);
-	NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(normalize(detail),0.)).xyz,.52));
+	NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(normalize(detail),0.)).xyz,.42));
 }

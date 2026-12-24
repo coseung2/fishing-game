@@ -47,8 +47,8 @@ static func land_rows(radius: float, height: float, seed_value: int) -> Array:
 	var rows := baseline(radius,height,seed_value)
 	var n := _noise(seed_value+1773)
 	# Exposed faces only. Preserve the last rings exactly so the sea crossing
-	# and original reach remain unchanged. Use incoherent strata boundaries,
-	# rather than an identical vertical radial profile on each azimuth.
+	# and original reach remain unchanged. Horizontal strata terraces, worn
+	# back in layers rather than fluted up and down the cliff.
 	for j in range(1,RINGS):
 		var s := _s(j)
 		var before: PackedVector3Array = rows[j]
@@ -61,16 +61,25 @@ static func land_rows(radius: float, height: float, seed_value: int) -> Array:
 			var a := TAU * i / ROUND
 			var way := Vector2(cos(a),sin(a))
 			var cliff_weight := smoothstep(.48,.76,s)*(1.0-smoothstep(.91,.965,s))*smoothstep(2.8,8.0,p.y)
-			var strata_phase := (p.y/height)*5.1 + .16*n.get_noise_2dv(way*4.3+Vector2(5,8))
-			var layer := floorf(strata_phase) + smoothstep(.10,.76,fposmod(strata_phase,1.0))
-			var bench := (layer-strata_phase) * (height/5.1) * .56
-			var broken := n.get_noise_3d(way.x*12.0,way.y*12.0,p.y*.075)
-			var columns := n.get_noise_2dv(way*27.0)
-			# Keep the existing radial ordering (no folds/overlapping rings).
-			var radial_limit: float = minf(_s(j)-_s(j-1),_s(j+1)-_s(j))*radius*.13
-			var dx := (columns*.68+broken*.32)*radial_limit*cliff_weight
-			var elev := clampf((bench + broken*1.7 + columns*.7)*cliff_weight,-3.0,3.0)
-			after.append(p + Vector3(way.x*dx*1.25,elev,way.y*dx*.85))
+			# Six broad horizontal ledges, wandering a little with azimuth.
+			var phase := (p.y/height)*6.2 + .22*n.get_noise_2dv(way*3.1+Vector2(5,8)) + .07*n.get_noise_2dv(way*9.0+Vector2(1,2))
+			var frac := fposmod(phase,1.0)
+			var layer := floorf(phase) + smoothstep(.18,.46,frac)
+			var bench := (layer-phase) * (height/6.2) * .60
+			# Fracture runs in horizontal beds, not vertical flutes.
+			var broken := n.get_noise_3d(way.x*5.2,way.y*5.2,p.y*.36)
+			var columns := n.get_noise_2dv(way*17.0)
+			var radial_limit: float = minf(_s(j)-_s(j-1),_s(j+1)-_s(j))*radius*.45
+			# Shelves poke out at the top of each ledge; risers sit back.
+			var shelf := smoothstep(.08,.24,frac)*(1.0-smoothstep(.28,.60,frac))
+			var dx := (shelf+columns*.08+broken*.06)*radial_limit*cliff_weight
+			var elev := clampf((bench + broken*1.5 + columns*.30)*cliff_weight,-3.0,3.0)
+			# Each bed is staggered sideways from the one below, so the old
+			# vertical buttress flutes break into separate blocks.
+			var layer_id := floorf(phase)
+			var stagger := n.get_noise_2dv(way*11.0+Vector2(layer_id*13.7,layer_id*5.3))
+			var tangent := Vector2(-way.y,way.x) * stagger * 1.7 * cliff_weight
+			after.append(p + Vector3(way.x*dx*1.25+tangent.x,elev,way.y*dx*.85+tangent.y))
 		rows[j] = after
 	return rows
 
@@ -111,11 +120,14 @@ static func terrain_mesh(rows:Array, height:float, seed_value:int)->ArrayMesh:
 		var normal := _normal(f[0],f[1],f[2])
 		for p:Vector3 in [f[0],f[1],f[2]]:
 			var smooth_normal:Vector3 = sums[p].normalized()
+			# Evergreen lies in horizontal bands and on gentler ledges, not in
+			# every vertical buttress; soften cliff shading towards the
+			# rounded mass instead of striping the whole height.
+			var band := smoothstep(.42,.58, n.get_noise_3d(p.x*.025+7.0,p.y*.30,p.z*.025))
 			var green := smoothstep(.55,.86,smooth_normal.y + .17*n.get_noise_2d(p.x*.1,p.z*.1))*smoothstep(7.0,height*.5,p.y)
-			# On sheer rock retain actual individual facets. On the crown keep
-			# the original soft slope, no noisy flat-shaded terrain.
-			var shade_normal := normal.lerp(smooth_normal,green*.92).normalized()
-			if f[3] or shade_normal.dot(normal)<.15: shade_normal=normal
+			green *= .35+.65*band
+			var shade_normal := normal.lerp(smooth_normal,maxf(green*.92,.55)).normalized()
+			if f[3] or shade_normal.dot(normal)<.05: shade_normal=normal
 			st.set_normal(shade_normal)
 			st.set_color(Color(green,.5+.5*n.get_noise_3d(p.x*.12,p.y*.10,p.z*.12),1,1))
 			st.add_vertex(p)
@@ -213,9 +225,9 @@ static func talus(rows:Array,seed_value:int)->Dictionary:
 	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var stones:=0
-	for attempt in 240:
-		if stones>=60:break
-		var j:=rng.randi_range(33,41)
+	for attempt in 460:
+		if stones>=112:break
+		var j:=rng.randi_range(20,41)
 		var i:=rng.randi_range(0,ROUND-1)
 		var k:=(i+1)%ROUND
 		var a:Vector3=rows[j][i]
@@ -223,10 +235,10 @@ static func talus(rows:Array,seed_value:int)->Dictionary:
 		var c:Vector3=rows[j+1][k]
 		var p:=a*.30+b*.34+c*.36
 		var up:=_normal(a,b,c).y
-		if p.y<3.6 or up<.33 or up>.88:continue
-		var radius:=rng.randf_range(.9,2.7)
-		var h:=rng.randf_range(.85,2.6)
-		# Embed into the parent slope. Never add a new submerged silhouette.
+		if p.y<3.6 or up<.27 or up>.90:continue
+		var radius:=rng.randf_range(.8,2.5)
+		var h:=rng.randf_range(.75,2.2)
+		# Talus lies in bands along the ledges, embedded in the parent slope.
 		_rock(st,p-Vector3(0,h*.32,0),radius,h,rng.randf()*TAU,rng)
 		stones+=1
 	if stones==0:return {"mesh":null,"stones":0}
