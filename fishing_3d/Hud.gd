@@ -15,15 +15,12 @@ var conditions_label:=Label.new()
 ## The place's name over that line, and a picture of the weather beside both.
 var place_label:=Label.new()
 var weather_icon:=TextureRect.new()
-## Left and right click cards beside the line gauge, while a fish bites or pulls.
 var _mouse_left:Texture2D=load('res://ui/art/icon_mouse_left.png')
 var _mouse_right:Texture2D=load('res://ui/art/icon_mouse_right.png')
 const FightModel=preload('res://scripts/fishing/FightModel.gd')
 var _spool:Texture2D=load('res://ui/art/icon_line.png')
 var _hooked_ms:=-1
 var disc:=Kit.skin('disc')
-var card_box:=Kit.skin('wood')
-var card_lit:=Kit.skin('leather',Color(1.25,1.2,1.1))
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_IGNORE
@@ -112,8 +109,8 @@ func arrow(c,d):
 	line(c-d*16,tip,WHITE,4)
 	for s in [-1,1]: line(tip,tip-d*12+d.orthogonal()*10*s,WHITE,4)
 ## What the last frame drew of the bite and fight teaching, for the UI preview's input check:
-## the lesson's cards, mouse and words, and the timing ring, the move arrow and
-## the check mark. "tug" is true where the tug fight left all of them out.
+## the timing ring, the mouse in it, the move arrow and the check mark. "tug" is
+## true where the tug fight left all of them out.
 var drawn:={}
 func _draw():
 	if not game: return
@@ -132,19 +129,14 @@ func _draw():
 	# and only the line's own tightness is shown.
 	var teach: bool=game.needs_lesson()
 	var lesson: bool=phase in ['bite','fight','land'] and teach
-	drawn={'phase':phase,'lesson':lesson,'cards':false,'ring_mouse':false,'words':false,'line':false,'fish':false,'ring':false,'arrow':false,'check':false,'tug':false}
+	drawn={'phase':phase,'lesson':lesson,'ring_mouse':false,'line':false,'fish':false,'ring':false,'arrow':false,'check':false,'tug':false}
 	if phase=='idle':
-		var offered: bool=game._can_open_shop()
 		if game.expire>0:
-			if offered: bottom.y=size.y-34
+			if game._can_open_shop(): bottom.y=size.y-34
 			var msg=game.message.text
 			var w=FONT.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x+48
 			draw_style_box(box,Rect2(bottom-Vector2(w/2,22),Vector2(w,46)))
 			text(bottom,msg,21)
-		elif not offered and teach:
-			draw_style_box(disc,Rect2(bottom-Vector2(27,27),Vector2(54,54)))
-			if game.w.shore(game.p.position.x,game.p.position.z)>6: text(bottom,'R')
-			else: mouse(bottom,SEA)
 		return
 	if phase=='charge':
 		# A ring at the foot of the screen fills clockwise, the percent inside
@@ -185,12 +177,9 @@ func _draw():
 		# A lure's own drag, so that a knock or a take is seen as a jump in it.
 		if f.spin!=null and phase in ['wait','bite']: tension_bar(f.line_tension(),f.line_limit(),t,false,true)
 	# The tug fight (Angling.tug_mode) has no strike window and no timed moves,
-	# so no ring, arrow, check or cards at the bite or in the fight, even in the
-	# first lesson: its own gauge (TugGauge) draws the fight, and the lesson
-	# line gives the keys.
-	if phase=='land':
-		if teach: action_cards(bottom,false,f.pulling,'감기','들어 올리기')
-		return
+	# so no ring, arrow or check at the bite or in the fight, even in the first
+	# lesson: its own gauge (TugGauge) draws the fight.
+	if phase=='land': return
 	if (phase=='bite' and f.tug_mode) or (phase=='fight' and f.tug!=null):
 		drawn["tug"]=true
 		return
@@ -204,23 +193,11 @@ func _draw():
 			var v=fmod(t*.72+i*.5,1.)
 			draw_arc(marker,13+28*v,0,TAU,52,Color(WHITE,1-v),2,true)
 	# Wound on, a lure sets its own hook: nothing to be told then.
+	# One ring round the float, closing as the time to strike runs out.
 	if phase=='bite' and not (f.spin!=null and f.held):
 		var v=1-f.timer/f.strike_window().y
-		var q=marker-Vector2(0,60)
-		draw_style_box(disc,Rect2(q-Vector2(32,32),Vector2(64,64)))
-		arc(q,34,v,RED if v<.32 else SUN,7)
-		mouse(q,WHITE)
-		drawn["ring_mouse"]=true
+		arc(marker,34,v,RED if v<.32 else SUN,6)
 		drawn["ring"]=true
-		draw_arc(q,41+sin(t*11)*5,0,TAU,70,WHITE,2,true)
-		var wording: String = game.bite_pointer_hint()
-		var width: float = FONT.get_string_size(wording,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+36
-		var cue=Vector2(clampf(q.x,width*.5+8,size.x-width*.5-8),q.y+58)
-		draw_style_box(box,Rect2(cue-Vector2(width*.5,20),Vector2(width,40)))
-		text(cue,wording,19)
-		drawn["words"]=true
-		var pulse: float=.5+.5*sin(t*9)
-		action_cards(bottom,pulse>.5,false,'챔질','찌 보기')
 	if phase!='fight': return
 	var tech=f.tech
 	var tension=clampf(f.state.tension/f.line_limit(),0,1)
@@ -256,7 +233,6 @@ func _draw():
 		line(check+Vector2(-7,0),check+Vector2(-2,5),WHITE,3)
 		line(check+Vector2(-2,5),check+Vector2(8,-6),WHITE,3)
 		drawn["check"]=true
-	action_cards(bottom,tech.winding,f.pulling,'감기','당기기')
 
 ## How tight the line is: one straight bar across the bottom that fills to the
 ## right. Its right end is what the weakest part of the tackle holds; the
@@ -332,20 +308,3 @@ func fish_mark(clear_of_words:bool) -> void:
 	shape.append(shape[0])
 	draw_polyline(shape,Color(FISH_GREY,grown),1.2,true)
 	drawn['fish']=true
-
-## A card for each mouse button on either side of the bar, lit while that
-## button does something. Only the first lesson shows them.
-func action_cards(bottom:Vector2, left_on:bool, right_on:bool, left_word:String, right_word:String) -> void:
-	var side:=96.0
-	# Above the row of number keys, whose last slot reaches the left card.
-	var o:=bottom-Vector2(0,133)
-	var spots:=[[Rect2(o+Vector2(-BAR_LONG*.5-side-24,0),Vector2(side,side)),_mouse_left,left_on,left_word],
-		[Rect2(o+Vector2(BAR_LONG*.5+24,0),Vector2(side,side)),_mouse_right,right_on,right_word]]
-	for spot in spots:
-		var r:Rect2=spot[0]
-		draw_style_box(disc,r)
-		draw_style_box(card_lit if spot[2] else card_box,r)
-		var art:Texture2D=spot[1]
-		if art!=null: draw_texture_rect(art,Rect2(r.position+Vector2((side-60)*.5,10),Vector2(60,60)),false,Color(1,1,1,1 if spot[2] else .62))
-		text(r.position+Vector2(side*.5,side-15),spot[3],16)
-	drawn["cards"]=true

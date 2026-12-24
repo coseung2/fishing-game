@@ -23,7 +23,8 @@ const Weathers = preload("res://scripts/fishing/Weathers.gd")
 ## In the order they are shown. Keys: species (a catalog id), and at most one
 ## of place (caught there), field + value (learned under that condition),
 ## size (a SizeClass key, caught at least that big), or kinds alone (this many
-## kinds of fish caught).
+## kinds of fish caught), or home + count alone (a figure of the reservoir's
+## household, HomeWater, that has come to this many).
 const LIST := [
 	{"id": "crucian_first", "title": "붕어 한 마리 낚기", "species": "crucian_carp"},
 	{"id": "kinds_5", "title": "물고기 5종 낚기", "kinds": 5},
@@ -36,6 +37,8 @@ const LIST := [
 	{"id": "catfish_night", "title": "밤에 중위도 메기 낚기", "species": "mid_latitude_catfish", "field": "time", "value": "night"},
 	{"id": "nuchi_dawn", "title": "새벽에 누치 낚기", "species": "nuchi", "field": "time", "value": "dawn"},
 	{"id": "kinds_10", "title": "물고기 10종 낚기", "kinds": 10},
+	{"id": "home_again", "title": "산빛에서 놓아준 물고기 다시 만나기", "home": "met", "count": 1},
+	{"id": "home_10", "title": "산빛 저수지 식구 10마리로 늘리기", "home": "most", "count": 10},
 ]
 
 ## A size request asks at least this size; smaller keys are not size requests.
@@ -74,9 +77,16 @@ static func title(catalog: Array, request: Dictionary) -> String:
 	return str(request.title) if cm <= 0.0 else "%s (%.1fcm 이상)" % [request.title, cm]
 
 
+## How far a household request has come; 0 without a household.
+static func home_count(book: CatchLog, request: Dictionary) -> int:
+	return 0 if book.home == null else mini(int(book.home.get(request.home)), int(request.count))
+
+
 static func done(book: CatchLog, catalog: Array, request: Dictionary) -> bool:
 	if request.has("kinds"):
 		return book.species().size() >= int(request.kinds)
+	if request.has("home"):
+		return home_count(book, request) >= int(request.count)
 	var fish := str(request.get("species", ""))
 	var top := book.best(fish)
 	if top.is_empty():
@@ -112,6 +122,8 @@ static func lines(book: CatchLog, catalog: Array) -> PackedStringArray:
 			line = "%s: %s" % [DONE_WORD, line]
 		elif request.has("kinds"):
 			line += " (%d/%d종)" % [mini(book.species().size(), int(request.kinds)), int(request.kinds)]
+		elif int(request.get("count", 0)) > 1:
+			line += " (%d/%d마리)" % [home_count(book, request), int(request.count)]
 		else:
 			var where := hint(catalog, request)
 			if not where.is_empty():

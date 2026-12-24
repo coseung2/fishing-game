@@ -1,8 +1,10 @@
 extends Control
 const Kit=preload('res://ui/Kit.gd')
 const SizeClass=preload('res://scripts/data/SizeClass.gd')
+const Protected=preload('res://scripts/data/Protected.gd')
 const FONT=preload('res://Gowun.ttf')
 const BOLD=preload('res://ui/BoldFont.tres')
+const HomeWater=preload('res://scripts/records/HomeWater.gd')
 var game
 var dragging=false
 var hover=-1
@@ -13,6 +15,8 @@ var confirming_unrecorded=false
 var active_record=false
 ## True when no catch of this species was seen before this one.
 var first_species=false
+## One of the reservoir's household met again (HomeWater.meets), or {}.
+var again:={}
 var snap_name=''
 var previous_save_uncertain := false
 var _shop_rewards := Vector2i.ZERO
@@ -20,9 +24,10 @@ func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_IGNORE
 	hide()
-func open(best,first:=false):
+func open(best,first:=false,known:={}):
 	active_record=best
 	first_species=first
+	again=known
 	dragging=false
 	note=''
 	_shop_rewards=Vector2i.ZERO
@@ -75,6 +80,12 @@ func _draw():
 	label_at(x,82,fish.name,44,Color.WHITE,BOLD)
 	var weight='%.2f kg'%(r.grams/1000.) if r.grams>=1000 else '%d g'%r.grams
 	label_at(x,120,'%s  /  %.1f cm'%[weight,r.cm],22,Kit.CREAM)
+	if not again.is_empty():
+		var told:=HomeWater.story(again)
+		var wide:=FONT.get_string_size(told,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+44
+		draw_style_box(Kit.skin('tin'),Rect2(x-wide*.5,136,wide,60))
+		label_at(x,159,'다시 만난 물고기',17,Kit.GOLD,BOLD)
+		label_at(x,184,told,17,Kit.CREAM)
 	var news:=headline()
 	var figures:=[[SizeClass.NAMES[grade],'크기',grade==SizeClass.TROPHY],[rarity,'희귀도',fish.rarity=='rare']]
 	if news!='': figures.append([news,'새 기록',true])
@@ -86,8 +97,10 @@ func _draw():
 		option(confirmation_rect(1),'기록 없이 방생','Y',hover==1)
 		return
 	if note!='': label_at(x,size.y-114,note,16,Kit.INK_WARM)
+	elif _must_go(): label_at(x,size.y-114,Protected.why(fish,r.cm),16,Kit.CREAM)
 	var gains:=[_shop_rewards.x,0,_shop_rewards.y,0]
 	for i in 4:
+		if not offers(i): continue
 		option(rect(i),['보관하기','풀어주기','수족관에 넣기','사진 찍기'][i],['1','2','3','P'][i],hover==i,'  +%d점'%gains[i] if gains[i]>0 else '')
 	if can_release_unrecorded:
 		draw_style_box(Kit.skin('leather' if hover==4 else 'wood'),unrecorded_rect())
@@ -130,7 +143,7 @@ func handle(e):
 	if e is InputEventMouseMotion:
 		hover=4 if can_release_unrecorded and unrecorded_rect().has_point(e.position) else -1
 		for i in 4:
-			if rect(i).has_point(e.position): hover=i
+			if offers(i) and rect(i).has_point(e.position): hover=i
 		if dragging:
 			game.landing.angle.x+=e.relative.x*.009
 			game.landing.angle.y=clampf(game.landing.angle.y+e.relative.y*.008,-1.4,1.4)
@@ -143,14 +156,19 @@ func handle(e):
 			dragging=e.pressed
 			if e.pressed:
 				for i in 4:
-					if rect(i).has_point(e.position): choice=i
+					if offers(i) and rect(i).has_point(e.position): choice=i
 				if e.double_click:
 					game.landing.zoom=1
 					game.landing.angle=Vector2.ZERO
 		if e.pressed and e.button_index in [4,5]:
 			game.landing.zoom=clampf(game.landing.zoom*(1.11 if e.button_index==4 else .9),.55,1.85)
 	if choice==3: photo()
-	elif choice>=0: game.decide(['bag','release','tank'][choice])
+	elif offers(choice): game.decide(['bag','release','tank'][choice])
+## Some fish go back, whatever the angler would like.
+func _must_go() -> bool:
+	return Protected.why(game.f.catalog[int(game.pending.id)],game.pending.cm)!=''
+func offers(i: int) -> bool:
+	return i>=0 and (i in [1,3] or not _must_go())
 func photo():
 	busy=true
 	dragging=false
@@ -159,7 +177,7 @@ func photo():
 	var image=get_viewport().get_texture().get_image()
 	snap_name='Sanbit-%d-%d.png'%[int(game.pending.id),Time.get_ticks_msec()]
 	var path=OS.get_system_dir(OS.SYSTEM_DIR_PICTURES).path_join(snap_name)
-	note='사진 폴더에 저장했습니다' if image.save_png(path)==OK else '사진 저장 실패'
+	note='사진 폴더에 저장했어요' if image.save_png(path)==OK else '사진을 저장하지 못했어요'
 	busy=false
 	show()
 	queue_redraw()

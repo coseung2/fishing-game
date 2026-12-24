@@ -83,13 +83,12 @@ func _run() -> void:
 		var teach: bool = stage == "lesson"
 		var ok: bool = before == "bite" and after == "fight" \
 			and bite.get("lesson", false) == teach and fight.get("lesson", false) == teach \
-			and bite.get("cards", false) == teach and bite.get("ring_mouse", false) == teach \
-			and bite.get("words", false) == teach \
-			and fight.get("cards", false) == teach and fight.get("ring_mouse", false) == teach
-		print("UI_INPUT %s bite: lesson=%d cards=%d ring_mouse=%d words=%d | left click at %s: %s->%s | fight: lesson=%d cards=%d ring_mouse=%d | %s" % [
-			stage, int(bite.get("lesson", false)), int(bite.get("cards", false)), int(bite.get("ring_mouse", false)), int(bite.get("words", false)),
+			and bite.get("ring", false) == teach and not bite.get("ring_mouse", false) \
+			and fight.get("ring_mouse", false) == teach
+		print("UI_INPUT %s bite: lesson=%d ring=%d ring_mouse=%d | left click at %s: %s->%s | fight: lesson=%d ring_mouse=%d | %s" % [
+			stage, int(bite.get("lesson", false)), int(bite.get("ring", false)), int(bite.get("ring_mouse", false)),
 			centre, before, after,
-			int(fight.get("lesson", false)), int(fight.get("cards", false)), int(fight.get("ring_mouse", false)),
+			int(fight.get("lesson", false)), int(fight.get("ring_mouse", false)),
 			"OK" if ok else "FAILED"])
 		if ok: proved += 1
 		lake.f.cancel()

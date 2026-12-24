@@ -12,8 +12,11 @@ var reserve=100.0
 var stored=0.0
 var offset=0.0
 var dive=0.0
-var feedback=''
 var flash=0.0
+## Something was just done well; whoever sounds it (Lake) takes it back.
+var praised:=false
+## The line this pump stored is coming in and has been praised.
+var _pumped:=false
 var responses=0
 var recovery=false
 var pattern=[]
@@ -40,10 +43,10 @@ func begin(species,perfect):
 	reserve=62 if species.difficulty<20 else 100
 	if perfect:
 		reserve-=12
-		praise('정확한 챔질')
+		praise()
 	next_move()
-func praise(text):
-	feedback=text
+func praise():
+	praised=true
 	flash=1.05
 func next_move():
 	move=pattern[step%pattern.size()]
@@ -74,22 +77,18 @@ func resolve_pull(dt,state,held,assisted,steer,raise_rod,slip,line_delta=0.0):
 	var load=0.0
 	var lost=0.0
 	var gain=0.0
-	var label=''
 	match move:
 		'side':
 			correct=side*heading<-.58 and not slip and not raise_rod
-			label='방향 전환'
 			if not correct:
 				lost=6.0+maxf(0,side*heading)*5
 				load=9.0
 		'run':
 			correct=slip and not raise_rod
-			label='돌진 흡수'
 			lost=1.5 if correct else 11.0
 			load=-31 if correct else 19
 		'dive':
 			correct=lift>.65 and not slip
-			label='잠수 저지'
 			load=3 if correct else 13
 			lost=0 if correct else 8
 	if correct and not recovery:
@@ -99,7 +98,7 @@ func resolve_pull(dt,state,held,assisted,steer,raise_rod,slip,line_delta=0.0):
 			responses+=1
 			reserve-=12
 			state.tension=maxf(24,state.tension-19)
-			praise(label+' 성공')
+			praise()
 			move='rest'
 			window=1.85
 			recovery=true
@@ -107,9 +106,14 @@ func resolve_pull(dt,state,held,assisted,steer,raise_rod,slip,line_delta=0.0):
 	# Raising under load stores line only during a dive or a lull. Lower and reel to collect it.
 	if raise_rod and not reel and not slip and move in ['dive','rest'] and state.tension>16:
 		stored=minf(7,stored+dt*10*lift)
+		_pumped=false
 	elif reel and stored>0:
 		gain=minf(stored/dt,19)
-		if stored>=4: praise('펌핑 회수')
+		if stored>=4:
+			flash=1.05
+			# Once a pump, though its line takes several steps to come in.
+			if not _pumped: praise()
+			_pumped=true
 		stored=maxf(0,stored-gain*dt)
 	else: stored=maxf(0,stored-dt*5)
 	if slip and move!='run':

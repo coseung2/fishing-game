@@ -27,6 +27,9 @@ const SAVE_FAILED := "기록: 조과 일지를 저장하지 못했어요. 이번
 
 var notice := ""
 var load_error: Error = OK
+## The reservoir's household (HomeWater), which some requests read beside the
+## log, or null. It has a file of its own; the log never touches it.
+var home = null
 var _path: String
 var _data := _blank()
 ## The primary file as this log last read or wrote it, "" when there is none.

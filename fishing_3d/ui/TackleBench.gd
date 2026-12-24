@@ -184,7 +184,7 @@ func turn(step: int) -> void:
 		&"hook":
 			var had := _hooks()
 			if f.rig != "lure": f.set_hook(had[posmod(had.find(f.hook_size) + step, had.size())])
-		&"rig": f.rig = Rigs.ORDER[posmod(Rigs.ORDER.find(f.rig) + step, Rigs.ORDER.size())]
+		&"rig": _fit_rig(Rigs.ORDER[posmod(Rigs.ORDER.find(f.rig) + step, Rigs.ORDER.size())])
 		&"bait":
 			if _bait_is_free():
 				var had := _baits()
@@ -196,6 +196,14 @@ func turn(step: int) -> void:
 		_: return
 	_say("")
 	refresh()
+
+
+## Another rig on the line. What was waiting to be said of the lure on the water
+## (Angling.set_rig) goes with the lure.
+func _fit_rig(id: String) -> bool:
+	if not game.f.set_rig(id): return false
+	if id != "lure" and game.message.text == game.f.SHOP_BAIT_ON_LURE: game.expire = 0.0
+	return true
 
 
 ## The hooks in the box, and the baits there are here, the live fish last.
@@ -391,8 +399,7 @@ func choose_index(i: int) -> bool:
 		&"hook":
 			if not f.set_hook(entry.id): return false
 		&"rig":
-			if not Rigs.valid(entry.id): return false
-			f.rig = str(entry.id)
+			if not _fit_rig(str(entry.id)): return false
 		&"bait":
 			var id: String = str(entry.id)
 			if id == Baits.LIVE:
