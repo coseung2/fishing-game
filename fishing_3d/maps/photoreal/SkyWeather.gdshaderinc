@@ -7,7 +7,6 @@ uniform vec3 deck_colour = vec3(0.5);
 uniform vec3 glow = vec3(0.0);
 // Toward the sun, on the horizon, in world space.
 uniform vec3 glow_to = vec3(0.0, 0.0, -1.0);
-uniform float stars = 0.0;
 
 float h1(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float n3(vec3 p) {
@@ -17,7 +16,7 @@ float n3(vec3 p) {
 		mix(mix(h1(i + vec3(0, 0, 1)), h1(i + vec3(1, 0, 1)), f.x), mix(h1(i + vec3(0, 1, 1)), h1(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
 
-vec3 weathered(vec3 c, vec3 dir, bool gathering) {
+vec3 weathered(vec3 c, vec3 dir) {
 	float up = max(dir.y, 0.0);
 	if (deck > 0.0) {
 		// Low cloud: heavy rolls overhead, drawn together toward the horizon.
@@ -29,12 +28,5 @@ vec3 weathered(vec3 c, vec3 dir, bool gathering) {
 	c *= tint;
 	float toward = max(dot(normalize(dir * vec3(1.0, 1.6, 1.0)), glow_to), 0.0);
 	c += glow * (0.35 * exp(-up * 7.0) + (0.9 * pow(toward, 4.0) + 1.6 * pow(toward, 26.0)) * exp(-up * 3.2)) * (0.55 + 0.45 * dot(c, vec3(1.2)));
-	if (stars > 0.0 && dir.y > 0.0 && !gathering) {
-		vec3 q = dir * 210.0;
-		vec3 cell = floor(q);
-		float s = h1(cell);
-		float d = length(fract(q) - 0.5);
-		c += vec3(0.9, 0.95, 1.0) * step(0.9965, s) * smoothstep(0.42, 0.05, d) * (0.25 + 0.75 * h1(cell + 7.0)) * stars * smoothstep(0.0, 0.25, up);
-	}
 	return c;
 }
