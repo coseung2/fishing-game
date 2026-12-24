@@ -50,6 +50,10 @@ func _material(slot: String) -> Material:
 	_finishes[slot] = m
 	return m
 
+## The bulbs' wires after dark: `lit` 0 by day, 1 at night.
+func glow(lit: float) -> void:
+	(_material('filament') as ShaderMaterial).set_shader_parameter('ember',SURFACES.filament[7]*(1.+5.*lit))
+
 func mesh(kind: String) -> ArrayMesh:
 	if _meshes.has(kind): return _meshes[kind]
 	var original := load(DIR+kind+'.obj') as ArrayMesh
@@ -108,7 +112,8 @@ func pier(w) -> void:
 	var z := 34.0
 	while z > -1:
 		for x in [-1.1,1.1]:
-			poses.append(Transform3D(Basis(Vector3.FORWARD,w._build_randf_range(-.03,.03)),Vector3(x,deck-1.3,z)))
+			# Under the boathouse the heads are cut off below its floor.
+			poses.append(Transform3D(Basis(Vector3.FORWARD,w._build_randf_range(-.03,.03)),Vector3(x,deck-(1.3 if z>8.3 else 1.78),z)))
 		z -= 2.4
 	_warm(w,5)
 	var piles := MultiMesh.new()

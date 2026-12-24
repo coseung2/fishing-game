@@ -69,6 +69,29 @@ func ambience()->Dictionary:
 func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 	super.hear(period,weather_id,rod_tip)
 	if is_instance_valid(_habitat): _habitat.hear(period,weather_id)
+	var lit:float={'night':1.0,'dusk':.35}.get(period,0.0)
+	if is_equal_approx(lit,_lit): return
+	_lit=lit
+	_marina.glow(lit)
+	for lamp:OmniLight3D in _lamps:
+		lamp.visible=lit>0.0
+		lamp.light_energy=lit*lamp.get_meta('full')
+
+## The catfish are fished for all night: the string of bulbs over the landing
+## and the one on the bait shop's porch are lit from the evening on.
+var _lamps:Array[OmniLight3D]=[]
+var _lit:=0.0
+func _lamp_light(at:Vector3,full:float,reach:float)->void:
+	var o:=OmniLight3D.new()
+	o.position=at
+	o.light_color=Color('ffb765')
+	o.omni_range=reach
+	o.omni_attenuation=1.25
+	o.light_size=.25
+	o.visible=false
+	o.set_meta('full',full)
+	add_child(o)
+	_lamps.append(o)
 func heard(period:String,weather_id:String)->PackedStringArray:
 	return BayouLife.heard_here(period,weather_id)
 func set_audible(on:bool):
@@ -128,6 +151,9 @@ func build():
 		BayouRidges.water_finish(water)
 		BayouRidges.build(self)
 	else: ridges(CENTER,250,-PI,PI,14,'4f5a36',.4,160,5.0)
+	if scanned:
+		for x in [-2.6,0.0,2.6]: _lamp_light(Vector3(x,DECK+2.3,.85),.75,9.0)
+		_lamp_light(Vector3(11,height(11,43)+3.3,40.6),1.0,10.0)
 	life()
 	Props.release()
 
