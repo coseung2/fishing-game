@@ -195,15 +195,11 @@ void fragment(){
 	float rust_patch=fbm(wp*vec3(.13,.08,.13)+21.)*.70+broad*.30;
 	float rust_mask=smoothstep(.46,.62,rust_patch);
 	col=mix(col,mix(col*vec3(1.46,1.14,.90),col*vec3(1.32,1.09,.92)+vec3(.006,.002,0.),drums),rust*rust_mask*.92*smoothstep(.65,1.7,above));
-	// Where feet and weather go: a dark skin in ragged drifts, with old spills
-	// of bait and ink let into it, thinner where it is trodden.
+	// Where feet and weather go: a dark skin in ragged drifts, heavy in some
+	// stretches and all but gone in others.
 	if(stain>0.){
 		float skin=fbm(wp*vec3(.62,.5,.62)+53.)+.40*(fbm(wp*17.+3.)-.5)+.18*(vn(wp*66.)-.5)+.10*(wn.y-.5);
-		col*=mix(vec3(1.),vec3(.52,.515,.50),smoothstep(.46,.76,skin)*.85);
-		vec2 spill_cell=floor(wp.xz*.55);vec2 spill_at=(spill_cell+.25+.5*vec2(vn(vec3(spill_cell*7.3,1.)),vn(vec3(spill_cell*5.1,9.))))/.55;
-		float spill_r=length(wp.xz-spill_at)+.30*(fbm(wp*3.7)-.5)+.09*(fbm(wp*19.)-.5);
-		float spill=(1.-smoothstep(.13,.24,spill_r))*step(.62,vn(vec3(spill_cell*3.7,4.)))*smoothstep(.9,.98,wn.y);
-		col*=mix(vec3(1.),vec3(.42,.38,.34),spill*.8);
+		col*=mix(vec3(1.),vec3(.52,.515,.50),smoothstep(.46,.80,skin)*mix(.15,.95,smoothstep(.36,.66,fbm(wp*vec3(.13,.1,.13)+81.))));
 	}
 	// All wall, armour and quay contact share one bounded world tide mask.
 	float wet_top=harbour_wet_width(wp);

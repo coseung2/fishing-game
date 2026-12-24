@@ -635,6 +635,9 @@ func _fishery_put(tools:Dictionary,kind:String)->void:
 	lamp.emission_enabled=true;lamp.emission=Color('e5efe8');lamp.emission_energy_multiplier=.55
 	var inside:=StandardMaterial3D.new();inside.vertex_color_use_as_albedo=true;inside.roughness=.91
 	inside.albedo_color=Color('c1bdb4')
+	var soffit:=ShaderMaterial.new()
+	soffit.shader=preload('res://maps/photoreal/harbour/HarbourSoffit.gdshader')
+	soffit.set_shader_parameter('centre',Vector2(17.4,ROOT_Z+7.4))
 	var water:=StandardMaterial3D.new();water.albedo_color=Color(.10,.25,.23,.64)
 	water.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;water.roughness=.12;water.metallic_specular=.75
 	var by:Dictionary={
@@ -645,7 +648,7 @@ func _fishery_put(tools:Dictionary,kind:String)->void:
 		'roof':surface('corrugated_iron_02',.6,Color('7fa9d8')),
 		'steel':Timber.finish('rusty_metal_02',.45,Color('778180'),.67),
 		'pipe':paint('969f9c',.62,.25),'stainless':paint('b7c1be',.28,.54),
-		'interior':inside,'lit':lamp,'tank':Timber.finish('green_metal_rust',.6,Color('527973'),.68),
+		'interior':soffit if kind=='AuctionHall' else inside,'lit':lamp,'tank':Timber.finish('green_metal_rust',.6,Color('527973'),.68),
 		'water':water,'sign':paint('e5ebe6',.55),'shutter':paint('9bada8',.75),'oxide':Timber.finish('rusty_metal_02',.6,Color('79634d'),.85)}
 	for id:String in tools:
 		var ar:Array=tools[id].commit_to_arrays()

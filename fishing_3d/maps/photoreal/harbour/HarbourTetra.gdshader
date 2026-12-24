@@ -76,8 +76,10 @@ void fragment(){
 	float runny=fbm(p*vec3(5.2,.55,5.2)+31.);
 	float speck=fbm(p*23.+3.);
 	float film_at=mix(fbm(p*1.1+5.),runny,.62*steep)+.42*(speck-.5)+.20*(vn(p*70.)-.5)+.20*(1.-smoothstep(.1,1.9,wp.y-wet_top))+.34*(tone-.5)+.30*(vn(p*.42+9.)-.5);
-	float film=smoothstep(.40,.74,film_at);
-	dry=mix(dry,dry*vec3(.30,.305,.29),film);
+	// Mostly a slow greying; only its thickest part is the black skin itself.
+	float film=smoothstep(.10,.95,film_at);
+	dry=mix(dry,dry*vec3(.56,.57,.56),film);
+	dry=mix(dry,dry*vec3(.62,.62,.60),smoothstep(.62,.84,film_at));
 	// Air holes left by the casting, and the odd hairline.
 	float holes=smoothstep(.77,.86,vn(p*88.))*smoothstep(.35,.65,vn(p*3.1+19.));
 	float hair=1.-smoothstep(.0,.016,abs(vn(p*vec3(1.9,1.4,1.9)+61.)-.5));
@@ -119,7 +121,7 @@ void fragment(){
 	float barnacle=harbour_shell_band(wp)*harbour_shell_dots(wp,n)*smoothstep(.32,.64,fbm(wp*vec3(3.3,2.4,3.3)+13.))*.75;
 	vec3 algae_tint=mix(vec3(.34,.60,.27),vec3(.48,.38,.19),smoothstep(.30,.70,grain));
 	col=mix(col,col*algae_tint,algae*.88);
-	col=mix(col,col*.72+vec3(.11,.086,.056)*(.72+.56*grain),barnacle*.85);
+	col=mix(col,col*.72+vec3(.11,.086,.056)*(.72+.56*grain)*mix(.12,1.,smoothstep(-.12,.10,wp.y)),barnacle*.60);
 	vec3 weed=mix(vec3(.008,.010,.003),vec3(.016,.010,.004),smoothstep(.35,.65,fbm(p*2.2)))*(.6+.8*fbm(p*19.));
 	col=mix(col,weed*mix(1.,.45,1.-smoothstep(-1.4,-.2,wp.y)),under*.95);
 	// What is always under is grown over, and lit it would glow through the water.
