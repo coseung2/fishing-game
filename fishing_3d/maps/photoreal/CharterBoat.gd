@@ -723,49 +723,56 @@ func _roof(full: bool) -> void:
 	box('trim', Vector3(0, y + .045, 2.62), Vector3(3.22, .09, 4.44), .034)
 	box('white', Vector3(0, y + .100, 2.62), Vector3(3.06, .030, 4.28), .012)
 	y += .115
-	# Roof rail.
+	# The upper helm's radar arch stands on the roof's aft edge, behind the
+	# canopy and clear of the ladder opening: two legs and a top beam, with
+	# the radar on its shelf, the crosstree and whips, the horn and the
+	# steaming light above the canopy.
+	var arch_z := 4.70
+	var arch_y := 5.92
 	for s: float in [-1.0, 1.0]:
-		var rail := bent([Vector3(1.40 * s, y, .72), Vector3(1.40 * s, y + .22, .76), Vector3(1.40 * s, y + .25, 1.1), Vector3(1.40 * s, y + .25, 4.1), Vector3(1.40 * s, y + .22, 4.44), Vector3(1.40 * s, y, 4.48)], .08)
-		rod('steel', Array(rail), .015, 10 if full else 6)
-		for z: float in [1.7, 2.6, 3.5]: rod('steel', [Vector3(1.40 * s, y, z), Vector3(1.40 * s, y + .25, z)], .012, 8)
-	# The mast: two legs and a crosstree, with the steaming light, the radar on
-	# its shelf, whip aerials, a horn and a searchlight.
-	for s: float in [-1.0, 1.0]: rod('white', [Vector3(.34 * s, y, 2.95), Vector3(.10 * s, y + 1.55, 2.70)], .030, 14)
-	rod('white', [Vector3(0, y + 1.50, 2.70), Vector3(0, y + 2.45, 2.62)], .026, 14)
-	rod('white', [Vector3(-.78, y + 1.42, 2.70), Vector3(.78, y + 1.42, 2.70)], .020, 12)
-	box('white', Vector3(0, y + .92, 2.55), Vector3(.50, .03, .56), .010)
+		box('steel', Vector3(.56 * s, y + .008, arch_z), Vector3(.13, .016, .12), .006)
+		rod('white', [Vector3(.56 * s, y, arch_z), Vector3(.50 * s, arch_y, arch_z)], .045, 14)
+	rod('white', [Vector3(-.52, arch_y, arch_z), Vector3(.52, arch_y, arch_z)], .045, 14)
+	box('white', Vector3(0, arch_y + .015, arch_z), Vector3(.50, .03, .56), .010)
 	# The radar's dome, smooth all over.
 	var dome := []
 	for q: Vector2 in [Vector2(.14, 0), Vector2(.17, .022), Vector2(.27, .040), Vector2(.305, .060), Vector2(.312, .092), Vector2(.312, .130), Vector2(.306, .160), Vector2(.290, .188), Vector2(.262, .211), Vector2(.222, .229), Vector2(.170, .241), Vector2(.110, .249), Vector2(.050, .253), Vector2(.001, .254)]:
 		var ring := PackedVector3Array()
-		for k in 45: ring.append(Vector3(cos(k * TAU / 44.0) * q.x, y + .935 + q.y, 2.50 + sin(k * TAU / 44.0) * q.x))
+		for k in 45: ring.append(Vector3(cos(k * TAU / 44.0) * q.x, arch_y + .03 + q.y, arch_z + sin(k * TAU / 44.0) * q.x))
 		dome.append(ring)
-	sheet(to('pale'), dome, func(p: Vector3) -> Vector3: return p - Vector3(0, y + 1.04, 2.50))
-	turned('plastic', Vector3(0, y + 2.45, 2.62), [Vector2(.040, 0), Vector2(.040, .02), Vector2(.032, .025), Vector2(.032, .095), Vector2(.040, .10), Vector2(.036, .12), Vector2(.0, .125)], 18)
-	for q: Array in [[-.70, 2.70, 2.35, .06], [.70, 2.70, 2.9, -.04], [-1.18, 4.2, 2.6, .05], [1.12, 3.9, 1.9, -.03]]:
-		var foot := Vector3(q[0], y + (1.42 if absf(q[0]) == .70 else 0.0), q[1])
+	sheet(to('pale'), dome, func(p: Vector3) -> Vector3: return p - Vector3(0, arch_y + .135, arch_z))
+	# The crosstree on two short posts above the dome, with the whip aerials
+	# and the steaming light.
+	var tree_y := arch_y + .34
+	for s: float in [-1.0, 1.0]: rod('white', [Vector3(.45 * s, arch_y + .03, arch_z), Vector3(.45 * s, tree_y, arch_z)], .020, 10)
+	rod('white', [Vector3(-.95, tree_y, arch_z), Vector3(.95, tree_y, arch_z)], .020, 12)
+	turned('plastic', Vector3(0, tree_y + .02, arch_z), [Vector2(.040, 0), Vector2(.040, .02), Vector2(.032, .025), Vector2(.032, .095), Vector2(.040, .10), Vector2(.036, .12), Vector2(.0, .125)], 18)
+	for q: Array in [[-.90, 2.6, .05], [-.70, 2.35, .06], [.70, 2.9, -.04], [.90, 1.9, -.03]]:
+		var foot := Vector3(q[0], tree_y + .02, arch_z)
 		turned('plastic', foot, [Vector2(.024, 0), Vector2(.024, .05), Vector2(.014, .07), Vector2(.012, .16)], 12)
 		for k in 6:
 			var ends := []
-			for e: float in [k / 6.0, (k + .5) / 6.0, (k + 1.02) / 6.0]: ends.append(foot + Vector3(q[3] * e * e * 3.0, .12 + q[2] * e, .10 * e * e))
+			for e: float in [k / 6.0, (k + .5) / 6.0, (k + 1.02) / 6.0]: ends.append(foot + Vector3(q[2] * e * e * 3.0, .12 + q[1] * e, .10 * e * e))
 			rod('pale', ends, lerpf(.0085, .0026, k / 5.0), 8)
-	turned('pale', Vector3(-.36, y, 3.7), [Vector2(.05, 0), Vector2(.045, .02), Vector2(.02, .03), Vector2(.02, .13), Vector2(.085, .15), Vector2(.09, .175), Vector2(.075, .21), Vector2(.0, .225)], 24)
-	# A life raft in its canister, strapped to its cradle.
-	var raft := Vector3(.78, y + .26, 3.55)
-	var lie := Basis(Vector3.RIGHT, PI * .5)
-	turned('pale', raft + Vector3(0, 0, -.52), [Vector2(.0, 0), Vector2(.13, .006), Vector2(.205, .05), Vector2(.222, .10), Vector2(.222, .49), Vector2(.236, .495), Vector2(.236, .545), Vector2(.222, .55), Vector2(.222, .94), Vector2(.205, .99), Vector2(.13, 1.034), Vector2(.0, 1.04)], 34, lie)
-	for z: float in [-.30, .30]:
-		box('white', raft + Vector3(0, -.19, z), Vector3(.44, .12, .06), .012)
+	# The horn on the arch's top beam.
+	turned('pale', Vector3(-.32, arch_y + .045, arch_z), [Vector2(.05, 0), Vector2(.045, .02), Vector2(.02, .03), Vector2(.02, .13), Vector2(.085, .15), Vector2(.09, .175), Vector2(.075, .21), Vector2(.0, .225)], 24)
+	# A life raft in its canister, strapped to its cradle on the forward roof
+	# ahead of the console, lying across her and low enough not to block the view.
+	var raft := Vector3(0, y + .328, .86)
+	var lie := Basis(Vector3.BACK, -PI * .5)
+	turned('pale', raft + Vector3(-.52, 0, 0), [Vector2(.0, 0), Vector2(.13, .006), Vector2(.205, .05), Vector2(.222, .10), Vector2(.222, .49), Vector2(.236, .495), Vector2(.236, .545), Vector2(.222, .55), Vector2(.222, .94), Vector2(.205, .99), Vector2(.13, 1.034), Vector2(.0, 1.04)], 34, lie)
+	for x: float in [-.30, .30]:
+		box('white', raft + Vector3(x, -.19, 0), Vector3(.06, .12, .44), .012)
 		var strap := []
-		for k in 21: strap.append(raft + Vector3(cos(PI * (k / 20.0)) * .228, sin(PI * (k / 20.0)) * .228, z))
+		for k in 21: strap.append(raft + Vector3(x, sin(PI * (k / 20.0)) * .228, cos(PI * (k / 20.0)) * .228))
 		rod('plastic', strap, .009, 6)
 	# The lamps that draw hairtail and squid at night, on a bar down each side.
 	for s: float in [-1.0, 1.0]:
 		var bar := Vector3(1.70 * s, y + .30, 0)
 		rod('steel', [bar + Vector3(0, 0, .55), bar + Vector3(0, 0, 4.75)], .017, 10)
-		for z: float in [.9, 2.7, 4.5]:
-			# Each bracket: an arm off the roof rail and a strut up from the eave.
-			rod('steel', [Vector3(1.40 * s, y + .22, z), bar + Vector3(0, 0, z)], .015, 8)
+		for z: float in [.9, 2.7, 4.36]:
+			# Each bracket: an arm off the upper helm's side rail and a strut up from the eave.
+			rod('steel', [Vector3(1.39 * s, y + .46, z), bar + Vector3(0, 0, z)], .015, 8)
 			rod('steel', [Vector3(1.47 * s, y - .02, z), bar + Vector3(0, -.01, z)], .015, 8)
 			box('steel', Vector3(1.47 * s, y - .008, z), Vector3(.075, .010, .075), .003)
 		for k in 5:
@@ -794,8 +801,8 @@ func _roof(full: bool) -> void:
 			rod('plastic', Array(bent(loom, .06)), .011, 7)
 			for k in 7: turned('alloy', bar + Vector3(-.010 * s, -.006, .72 + k * .62), [Vector2(.024, 0), Vector2(.031, 0), Vector2(.031, .010), Vector2(.024, .010)], 14, Basis(Vector3.RIGHT, PI * .5))
 	if full:
-		# Cable from the lamps down the mast, clipped to the roof.
-		for s: float in [-1.0, 1.0]: rod('plastic', Array(bent([Vector3(1.70 * s, y + .31, 2.7), Vector3(1.35 * s, y + .20, 2.72), Vector3(1.0 * s, y + .015, 2.80), Vector3(.5 * s, y + .015, 2.86), Vector3(.30 * s, y + .05, 2.93)], .04)), .009, 6)
+		# Cable from the lamps along the roof edge and across to the radar arch.
+		for s: float in [-1.0, 1.0]: rod('plastic', Array(bent([Vector3(1.70 * s, y + .31, 2.7), Vector3(1.50 * s, y + .06, 2.72), Vector3(1.48 * s, y + .03, 3.2), Vector3(1.48 * s, y + .03, 4.2), Vector3(1.48 * s, y + .03, arch_z), Vector3(1.30 * s, y + .09, arch_z + .02), Vector3(.62 * s, y + .09, arch_z + .02), Vector3(.55 * s, y + .30, arch_z)], .04)), .009, 6)
 
 
 # --- On deck ---------------------------------------------------------------------

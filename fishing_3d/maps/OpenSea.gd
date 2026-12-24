@@ -25,20 +25,25 @@ const ISLET:=Vector3(-62,0,-95)
 ## The boat is held this far from her berth (m): her way out is cut to nothing
 ## with 80 m still to go, so she never drives off the sea.
 const EDGE_M:=1500.0
-## The upper helm, no model yet: the foot of its ladder on deck, the floor and
-## the eye at the wheel, and the wheel itself, in the boat's own frame (bow
-## toward -z). A model later hangs on these.
-const HELM_LADDER:=Vector3(1.45,DECK,5.30)
-const HELM_FLOOR:=Vector3(0.0,DECK+2.3,4.10)
-const HELM_EYE:=Vector3(0.0,DECK+2.3+1.59,4.10)
-const HELM_WHEEL:=Vector3(0.0,DECK+2.3+1.05,3.55)
+## The upper helm's places come from the model kit itself (UpperHelm.get_anchors),
+## in the boat's own frame: the ladder foot on deck, the floor and eye at the
+## stand, the wheel. Set in _init so the kit and the game share one set of numbers.
+var _anchors:Dictionary={}
+var HELM_LADDER:=Vector3.ZERO
+var HELM_FLOOR:=Vector3.ZERO
+var HELM_EYE:=Vector3.ZERO
+var HELM_WHEEL:=Vector3.ZERO
 ## Where a lure rod's stand points aft over the stern while trolling (Troll):
 ## on deck inside the stern rail, a little apart for each rod slot.
 const TROLL_HOLDER:=Vector3(1.45,DECK,STERN_Z-.52)
 const TROLL_APART:=.48
+## How far the wheel turns at full rudder (rad) and the lever at full ahead.
+const WHEEL_TURN:=2.2
+const LEVER_TURN:=.55
 
 const RockKit=preload('res://maps/RockKit.gd')
 const Helm=preload('res://scripts/fishing/Helm.gd')
+const UpperHelm=preload('res://maps/photoreal/UpperHelm.gd')
 
 ## Where the light comes from, in degrees: the sun stands over the starboard
 ## quarter, forty degrees up, as it does here at a quarter to four in late
@@ -51,6 +56,11 @@ func _init():
 	super()
 	walk_radius=9.0
 	view_far=SEA_FAR+200.0
+	_anchors=UpperHelm.get_anchors(UpperHelm.ROOT_DEFAULT,DECK)
+	HELM_LADDER=_anchors.ladder_foot
+	HELM_FLOOR=_anchors.stand
+	HELM_EYE=_anchors.eye
+	HELM_WHEEL=_anchors.wheel_pivot
 
 ## There is no land anywhere: everything is sea, far from any waterline.
 func shore(x,z):
@@ -143,6 +153,7 @@ var _boat_visual:Node3D
 var _boat_body:Node3D
 var _sea_water:ShaderMaterial
 var _engine:AudioStreamPlayer3D
+var _upper_helm:Node3D
 var _obstacle_list:Array=[]
 var helm:=Helm.new()
 
@@ -295,7 +306,7 @@ func helm_eye_height()->float:
 ## True with the angler's feet at the foot of the helm's ladder on deck.
 func helm_ladder_near(at:Vector3)->bool:
 	var d:=at-_boat_point(HELM_LADDER)
-	return Vector2(d.x,d.z).length()<=1.25 and absf(d.y)<=.35
+	return Vector2(d.x,d.z).length()<=1.0 and absf(d.y)<=.35
 
 ## Drives the boat a step: W/S push the lever, A/D the rudder; with neither
 ## held she keeps her way and her rudder comes back. Returns how the world
@@ -362,6 +373,21 @@ func _apply_boat()->void:
 		sign_node.position=_boat_point(TRAVEL_SIGN)
 		sign_node.rotation.y=TRAVEL_YAW+helm.yaw
 		travel_sign_at=sign_node.global_position
+	_apply_helm_controls()
+
+## The upper helm's wheel, lever and dials follow the helm's state: the wheel
+## turns with the rudder, the lever with the throttle, the speed dial with her
+## way in knots and the RPM dial with her revs.
+func _apply_helm_controls()->void:
+	if _upper_helm==null: return
+	var wheel:=_upper_helm.get_node_or_null('Wheel') as Node3D
+	if wheel!=null: wheel.rotation.z=-helm.rudder*WHEEL_TURN
+	var lever:=_upper_helm.get_node_or_null('ThrottleLever') as Node3D
+	if lever!=null: lever.rotation.x=-helm.throttle*LEVER_TURN
+	var speed_needle:=_upper_helm.get_node_or_null('SpeedGauge/Needle') as Node3D
+	if speed_needle!=null: speed_needle.rotation.z=deg_to_rad(220.0-260.0*clampf(helm.speed_knots()/Helm.AHEAD_KN,0.0,1.0))
+	var rpm_needle:=_upper_helm.get_node_or_null('RPMGauge/Needle') as Node3D
+	if rpm_needle!=null: rpm_needle.rotation.z=deg_to_rad(220.0-260.0*clampf(helm.rev,0.0,1.0))
 
 ## The west swell is fixed in the sea: the water shader adds the boat's offset
 ## too, so a world point asks in the sea's own coordinates.
@@ -537,6 +563,8 @@ func charter_boat():
 		var boat_root:Node3D=load('res://assets/models/charter_boat.glb').instantiate()
 		_boat_visual.add_child(boat_root)
 		_weather(boat_root)
+	# The upper helm stands on the wheelhouse roof and turns and leans with her.
+	_upper_helm=UpperHelm.build(_boat_visual,UpperHelm.ROOT_DEFAULT,DECK)
 	# The engine's own loop at her stern: the helm's revs set its note.
 	_engine=emitter('res://maps/audio/engine.ogg',Vector3(0,1.0,5.4),6.0,-80.0,60.0,_boat_visual)
 	# The angler walks on the deck and is kept aboard by the bulwarks. Deck
@@ -561,8 +589,8 @@ func charter_boat():
 	solid(Vector3(0,DECK+.7,STERN_Z+.06),Vector3(HALF_BEAM*2.0+.2,1.4,.12),&"",_boat_body)
 	# The cabin blocks the middle of the deck; narrower than the beam by more
 	# than a person each side, so the angler can walk past it to the bow. Its
-	# flat top is the floor of the upper helm the angler climbs to.
-	solid(Vector3(0,DECK+1.15,2.7),Vector3(2.9,2.3,3.8),&"",_boat_body)
+	# flat top is the upper helm's platform floor (UpperHelm's non-slip platform).
+	solid(Vector3(0,DECK+(HELM_FLOOR.y-DECK)*.5,2.59),Vector3(2.85,HELM_FLOOR.y-DECK,3.97),&"",_boat_body)
 	if scanned: return
 	var c:=Vector3(0,DECK,2.7)
 	for x in [-.35,.35]:

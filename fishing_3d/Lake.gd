@@ -1166,6 +1166,8 @@ func _helm_toggle() -> bool:
 	p.position=w.helm_stand_at()
 	p.rotation.y=w.helm.yaw
 	p.eye.rotation.x=-.08
+	p.eye_height=w.helm_eye_height()
+	p.eye.position.y=p.eye_height
 	p.reset_physics_interpolation()
 	return true
 
@@ -1176,6 +1178,7 @@ func leave_helm() -> bool:
 	_helm_up=false
 	p.position=w.helm_ladder_at()
 	p.velocity=Vector3.ZERO
+	p.eye_height=p.EYE_HEIGHT
 	p.clear_walk_recovery()
 	p.reset_physics_interpolation()
 	return true
@@ -1625,6 +1628,7 @@ func _input(e):
 				f.cancel()
 				camp.stand_up()
 				_helm_up=false
+				p.eye_height=p.EYE_HEIGHT
 				_stand(w.reset_point())
 			KEY_G:
 				# For development, as K is: the weather is a bite condition.
@@ -2039,6 +2043,9 @@ func _stand(at: Dictionary) -> void:
 func _near_travel_sign() -> bool:
 	if screen!='play' or f.phase!='idle' or f.held or not w.travel_sign_at.is_finite():
 		return false
+	# The ladder foot stands near the sign: there E climbs the helm.
+	if w.has_method('helm_ladder_near') and w.helm_ladder_near(p.global_position):
+		return false
 	var d:Vector3=p.global_position-w.travel_sign_at
 	return Vector2(d.x,d.z).length()<1.9 and absf(d.y)<1.4
 
@@ -2085,6 +2092,7 @@ func _sign_prompt_tapped(e: InputEvent) -> bool:
 
 func _arrive() -> void:
 	_helm_up=false
+	p.eye_height=p.EYE_HEIGHT
 	w.build_travel_sign()
 	# A place may stand something far beyond the usual view (the photoreal
 	# tier's real mountains); the eye then sees that far. 0 keeps 420.
@@ -2167,6 +2175,7 @@ func travel(id: String) -> bool:
 	_travel_to=''
 	if id==map_id: return true
 	_helm_up=false
+	p.eye_height=p.EYE_HEIGHT
 	_reset_hand()
 	if f.phase in ['wait','bite']: f.keep_bait()
 	f.cancel()

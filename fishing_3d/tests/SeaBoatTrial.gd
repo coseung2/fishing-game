@@ -12,6 +12,7 @@ extends SceneTree
 const LAKE := preload("res://Lake.tscn")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
 const Helm := preload("res://scripts/fishing/Helm.gd")
+const UpperHelm := preload("res://maps/photoreal/UpperHelm.gd")
 const Boils := preload("res://scripts/fishing/Boils.gd")
 const LaidCast := preload("res://scripts/fishing/LaidCast.gd")
 const DT := 1.0 / 60.0
@@ -132,6 +133,44 @@ func map_drive() -> void:
 	root.add_child(map)
 	await process_frame
 	check(map.get("helm") is Helm and map.sea_parent() == map.get("sea_root"), "the open sea has a helm and its sea side")
+	# The upper helm model stands on the roof under the boat's visual, and the
+	# game's ladder, floor, eye and wheel are the kit's own anchors.
+	var kit: Dictionary = UpperHelm.get_anchors(UpperHelm.ROOT_DEFAULT, map.DECK)
+	check(map._upper_helm != null and map._upper_helm.get_parent() == map._boat_visual, "the upper helm hangs under the boat's visual")
+	check(map._upper_helm.position.is_equal_approx(UpperHelm.ROOT_DEFAULT), "the upper helm stands on the wheelhouse roof")
+	check(map.HELM_LADDER.is_equal_approx(kit.ladder_foot) and map.HELM_FLOOR.is_equal_approx(kit.stand) and map.HELM_EYE.is_equal_approx(kit.eye) and map.HELM_WHEEL.is_equal_approx(kit.wheel_pivot), "the helm's places come from UpperHelm.get_anchors")
+	check(absf(map.HELM_LADDER.x + .94) < 1e-6 and absf(map.HELM_LADDER.z - 5.35) < 1e-6 and absf(map.HELM_LADDER.y - map.DECK) < 1e-6, "the ladder foot is on deck at x -0.94: %s" % str(map.HELM_LADDER))
+	check(absf(map.helm_eye_height() - UpperHelm.EYE_HEIGHT) < 1e-6, "the eye stands %.2f m over the helm floor" % map.helm_eye_height())
+	check(map.helm_stand_at().distance_to(Vector3(.10, map.DECK + 2.383, 2.87)) < .01, "the angler stands on the platform at the wheel: %s" % str(map.helm_stand_at()))
+	check(map.helm_ladder_near(Vector3(-.94, map.DECK + .04, 5.35)) and not map.helm_ladder_near(Vector3(-.65, map.DECK + .04, 6.65)), "the ladder's reach is round the new ladder, not the travel sign")
+	# The wheel, lever and dials follow the helm's state.
+	var wheel: Node3D = map._upper_helm.get_node("Wheel")
+	var lever: Node3D = map._upper_helm.get_node("ThrottleLever")
+	var speed_needle: Node3D = map._upper_helm.get_node("SpeedGauge/Needle")
+	var rpm_needle: Node3D = map._upper_helm.get_node("RPMGauge/Needle")
+	var wheel_tilt: float = wheel.rotation.x
+	map.helm_reset()
+	map.helm.rudder = 1.0
+	map.helm.throttle = 1.0
+	map.helm.speed = Helm.AHEAD
+	map.helm.rev = 1.0
+	map._apply_boat()
+	check(absf(wheel.rotation.z + map.WHEEL_TURN) < 1e-5 and absf(wheel.rotation.x - wheel_tilt) < 1e-6, "full starboard rudder turns the wheel: %.2f rad, base tilt kept" % wheel.rotation.z)
+	check(absf(lever.rotation.x + map.LEVER_TURN) < 1e-5, "full ahead pushes the lever forward: %.2f rad" % lever.rotation.x)
+	check(absf(speed_needle.rotation.z - deg_to_rad(-40.0)) < 1e-4, "14 knots reads full on the speed dial: %.1f deg" % rad_to_deg(speed_needle.rotation.z))
+	check(absf(rpm_needle.rotation.z - deg_to_rad(-40.0)) < 1e-4, "full revs reads full on the RPM dial: %.1f deg" % rad_to_deg(rpm_needle.rotation.z))
+	map.helm.rudder = -.5
+	map.helm.throttle = -.5
+	map.helm.speed = Helm.AHEAD * .5
+	map.helm.rev = .5
+	map._apply_boat()
+	check(absf(wheel.rotation.z - map.WHEEL_TURN * .5) < 1e-5 and absf(lever.rotation.x - map.LEVER_TURN * .5) < 1e-5, "half port and half astern turn the wheel and lever the other way")
+	check(absf(speed_needle.rotation.z - deg_to_rad(90.0)) < 1e-4 and absf(rpm_needle.rotation.z - deg_to_rad(90.0)) < 1e-4, "7 knots and half revs read half on the dials: %.1f deg" % rad_to_deg(speed_needle.rotation.z))
+	map.helm.speed = -2.3
+	map.helm.rev = 0.0
+	map._apply_boat()
+	check(absf(speed_needle.rotation.z - deg_to_rad(220.0)) < 1e-4 and absf(rpm_needle.rotation.z - deg_to_rad(220.0)) < 1e-4, "astern and stopped rest at the dials' zero")
+	map.helm_reset()
 	# Driving ahead turns the hull and moves the sea the other way.
 	map.helm_reset()
 	map.helm.throttle = 1.0
@@ -251,12 +290,18 @@ func lake_checks() -> void:
 	check(w.helm_ladder_near(p.global_position), "the ladder foot is on deck where the angler stands")
 	check(Vector2(w.helm_ladder_at().x, w.helm_ladder_at().z).length() < p.bound, "the ladder foot lies inside the angler's bound")
 	check(not lake._near_travel_sign(), "the ladder foot is clear of the travel sign")
+	check(absf(w.helm_ladder_at().x + .94) < 1e-5 and absf(w.helm_ladder_at().z - 5.35) < 1e-5, "the ladder foot is the kit's new ladder at x -0.94: %s" % str(w.helm_ladder_at()))
+	check(not w.helm_ladder_near(Vector3(-.65, w.DECK + .04, 6.65)), "the travel sign is outside the ladder's reach")
+	lake.p.position = Vector3(-.65, w.DECK + .04, 6.65)
+	check(lake._near_travel_sign(), "the travel sign still answers E by itself")
+	lake.p.position = w.helm_ladder_at()
+	lake.p.velocity = Vector3.ZERO
 	tap(KEY_E)
 	check(lake._helm_up, "E at the foot of the ladder climbs to the helm")
 	check(p.global_position.distance_to(w.helm_stand_at()) < .05, "the angler stands at the helm's floor")
-	check(p.eye.global_position.distance_to(w.helm_eye_at()) < .05, "the eye is at the helm's height: %.2f m" % p.eye.global_position.y)
+	check(p.eye.global_position.distance_to(w.helm_eye_at()) < .02, "the eye is at the helm's height: %.2f m" % p.eye.global_position.y)
 	check(absf(angle_difference(p.rotation.y, w.helm.yaw)) < .01, "facing the bow at the helm")
-	check(absf(w.HELM_EYE.y - w.HELM_FLOOR.y - 1.59) < 1e-4 and w.HELM_WHEEL.z < w.HELM_EYE.z, "the helm's wheel stands ahead of the angler's eye")
+	check(absf(w.HELM_EYE.y - w.HELM_FLOOR.y - UpperHelm.EYE_HEIGHT) < 1e-4 and w.HELM_WHEEL.z < w.HELM_EYE.z, "the helm's wheel stands ahead of the angler's eye")
 
 	# W/D drive her: throttle up, rudder over to starboard; the angler at the
 	# helm is carried around the origin with the deck.
@@ -279,7 +324,15 @@ func lake_checks() -> void:
 	check(is_equal_approx(w._boat_body.rotation.y, w.helm.yaw) and w.sea_root.position.is_equal_approx(sea_want), "the hull's body and the sea follow the helm")
 	check(w.helm.pos.length() > .08 and w.helm.rev > .2, "she moves out and her engine turns over")
 	check(w._engine != null and w._engine.pitch_scale > .9 and w._engine.volume_db > -60.0, "the engine's note follows her revs: pitch %.2f, %.0f dB" % [w._engine.pitch_scale, w._engine.volume_db])
-	print("SEA_BOAT helm at sea: %.2f kn, %.1f deg in 2 s, engine pitch %.2f %.0f dB" % [w.helm.speed_knots(), rad_to_deg(dyaw), w._engine.pitch_scale, w._engine.volume_db])
+	# The wheel, lever and dials moved with the keys she was driven by.
+	var helm_wheel: Node3D = w._upper_helm.get_node("Wheel")
+	var helm_lever: Node3D = w._upper_helm.get_node("ThrottleLever")
+	var helm_speed: Node3D = w._upper_helm.get_node("SpeedGauge/Needle")
+	var helm_rpm: Node3D = w._upper_helm.get_node("RPMGauge/Needle")
+	check(helm_wheel.rotation.z < -.1 and helm_lever.rotation.x < -.1, "W and D turned the lever and the wheel: %.2f, %.2f rad" % [helm_lever.rotation.x, helm_wheel.rotation.z])
+	check(helm_speed.rotation.z < deg_to_rad(200.0) and helm_rpm.rotation.z < deg_to_rad(200.0), "the speed and RPM needles rose with her way and revs: %.1f, %.1f deg" % [rad_to_deg(helm_speed.rotation.z), rad_to_deg(helm_rpm.rotation.z)])
+	check(w._upper_helm.global_transform.basis.is_equal_approx(w._boat_visual.global_transform.basis), "the upper helm turns and leans with the boat")
+	print("SEA_BOAT helm at sea: %.2f kn, %.1f deg in 2 s, engine pitch %.2f %.0f dB, wheel %.2f rad, lever %.2f rad, dials %.1f/%.1f deg" % [w.helm.speed_knots(), rad_to_deg(dyaw), w._engine.pitch_scale, w._engine.volume_db, helm_wheel.rotation.z, helm_lever.rotation.x, rad_to_deg(helm_speed.rotation.z), rad_to_deg(helm_rpm.rotation.z)])
 
 	# E climbs down to the foot of the ladder on deck again.
 	tap(KEY_E)

@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: (?m)^UpperHelmTrial: [1-9]\d* checks, 0 failures
 const Helm=preload("res://maps/photoreal/UpperHelm.gd")
 var failures:=0
 var checks:=0

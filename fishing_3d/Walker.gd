@@ -6,6 +6,10 @@ var stride := 0.0
 var zoom := false
 const CAST_RADIUS := 1.2
 const WALK_WATER_LIMIT := -.04
+## The eye's height over the feet on foot, and the height it is set to at the
+## upper helm (UpperHelm's eye anchor).
+const EYE_HEIGHT := 1.59
+var eye_height := EYE_HEIGHT
 ## How deep the place lets the angler wade (m); water drags at the legs.
 var wade := .04
 const SUBMERGED_STALL_TIME := .15
@@ -119,5 +123,5 @@ func step(dt, can_walk, stance = null):
 		if planted: apply_floor_snap()
 	if footsteps.enabled: footsteps.travel(self, old, dir, grounded, dt)
 	if is_on_floor(): stride += position.distance_to(old)*2.7
-	eye.position.y = lerpf(eye.position.y,(1.14 if seated else (1.12 if Input.is_key_pressed(KEY_C) else 1.59))+sin(stride)*.026,dt*11)
+	eye.position.y = lerpf(eye.position.y,(1.14 if seated else (1.12 if Input.is_key_pressed(KEY_C) else eye_height))+sin(stride)*.026,dt*11)
 	eye.fov = lerpf(eye.fov,39 if zoom else 68,dt*10)

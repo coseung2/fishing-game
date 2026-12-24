@@ -336,16 +336,18 @@ func lake_checks() -> void:
 		lake.camp.tick(.05)
 	check(cast.phase == "wait" and not cast.kept.get("robbed", false), "late, it is gone and the lure trails on")
 	check(lake.camp.trolls[0] != null and lake.camp.laid(0) and stand.visible, "the rod keeps trolling after a miss")
-	# Take the rod on a take: she drops to a slow way and the angler comes
-	# down from the helm; it ends in the usual fight with this fish.
+	# The angler climbs down from the helm to the ladder foot, then takes the
+	# rod from the stern holder: she drops to a slow way and the fight begins.
 	check(lake.camp._troll_bite(0), "another take")
 	var bite_idx: int = cast.kept.index
 	var before_kn: float = w.helm.speed_knots()
+	tap(KEY_E)
+	check(not lake._helm_up and lake.p.global_position.distance_to(w.helm_ladder_at()) < .05, "E climbs down to the ladder foot on deck")
+	check(lake.camp.in_reach(0), "the stern holder is within reach from the ladder foot")
 	lake.camp.press(0)
 	check(lake.camp.hand == 0 and lake.camp.trolls[0] == null and lake.camp.laid_count() == 0, "the rod is taken up from the stern holder")
 	check(lake.f.phase == "bite" and lake.f.index == bite_idx and lake.f.spin == null and lake.f.story == null, "the fish is on the rod in hand")
 	check(lake.f.rig == "lure" and lake.f._cast_rig == "lure", "it fights as a lure fish")
-	check(not lake._helm_up and lake.p.global_position.distance_to(w.helm_ladder_at()) < .05, "the angler is brought down from the helm to fight")
 	check(w.helm.throttle <= Helm.LOW_LEVER + 1e-6, "the lever drops to a slow way: %.2f" % w.helm.throttle)
 	for i in 120:
 		await tick(lake)
