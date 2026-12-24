@@ -117,21 +117,15 @@ func _gap_floor(x:float,z:float)->float:
 	# to the column rim and the lawn (within 1-2 cm) so the grass edge is a
 	# continuous ramp, never a recessed trench.
 	var rough:=.010*noise.get_noise_2d(x*6.0,z*6.0)+.005*noise.get_noise_2d(x*17.0,z*17.0)
-	# On land the whole floor is one continuous matte bed of soil and fine
-	# gravel filled up to the column heads (just above the low plates, so the
-	# low slab heads are buried and no puddle or island plateau remains),
-	# easing down to the lawn at the grass edge. Off the land / under water
-	# the old deep cracks stay.
-	var turf:=_turf(x,z)
-	var low:=drawn_height(x,z)-GAP_DROP+rough
-	var land_k:=smoothstep(-.10,.40,coast(x,z))
-	var land_top:=drawn_height(x,z)+lerpf(.055,.018,smoothstep(.72,.90,turf))+rough*.35
-	var fill:=lerpf(low,land_top,land_k)
-	var cd:=JejuColumns.collapse_drop(x,z)
-	# In the two collapsed hollows the floor drops back to the deep base so
-	# the lowered heads still stand proud of it.
-	if cd>0.001: fill=lerpf(fill,low,smoothstep(0.0,.22,cd))
-	return fill-cd
+	var cut:=_edge_cut_at(x,z)
+	# Raise the floor both inside the cut band and anywhere close inland from
+	# the shore, so an isolated missing head or noisy turf lobe near the grass
+	# can never expose a recessed trench beside the lawn.
+	var ramp:=maxf(smoothstep(cut-.30,cut-.02,_turf(x,z)),smoothstep(6.0,9.2,coast(x,z)))
+	# Past the last heads it dips under the lawn, which grows out over it along
+	# a wandering line rather than ending at the edge of a mesh.
+	var under:=.13*smoothstep(.56,.86,_turf(x,z)+.16*noise.get_noise_2d(x*5.3+9.0,z*5.3)+.07*noise.get_noise_2d(x*19.0,z*19.0))
+	return lerpf(drawn_height(x,z)-GAP_DROP+rough,drawn_height(x,z)-.012+rough*.4,ramp)-under
 
 ## Lower only what is drawn of the terrain under the rock strip: the ground's
 ## collision mesh was already made from the unlowered shape, so the walker's
@@ -152,10 +146,9 @@ func _sink_rock_ground()->void:
 			if drop>0.01: pts[i].y-=drop
 			continue
 		var buried:=_turf(p.x,p.z)
-		var m:=1.0-smoothstep(.78,.92,buried)
-		var drop:=JejuColumns.collapse_drop(p.x,p.z)
-		if m<=0.0 and drop<=0.001: continue
-		pts[i]=Vector3(p.x,p.y-.32*m-drop,p.z)
+		var m:=1.0-smoothstep(.44,.66,buried)
+		if m<=0.0: continue
+		pts[i]=Vector3(p.x,p.y-.32*m,p.z)
 	arr[Mesh.ARRAY_VERTEX]=pts
 	var mesh:=ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
@@ -164,7 +157,7 @@ func _sink_rock_ground()->void:
 ## One continuous dark-grey floor under the whole rock strip, from the
 ## waterline up to where the turf takes over.
 func _gap_keep(x:float,z:float)->float:
-	if coast(x,z)<-.05 or _turf(x,z)>.90: return 0.0
+	if coast(x,z)<-.05 or _turf(x,z)>.985: return 0.0
 	return 1.0
 
 func height(x,z):
@@ -202,8 +195,8 @@ func ground_color(x,z)->Color:
 		# A worn strip of dry straw and bare soil where the turf gives way to rock.
 		# Rock -> fine gravel -> soil -> sparse dry grass -> lawn over 2-5 m.
 		t=t.lerp(t*Color(.82,.80,.76),smoothstep(.02,.15,to_grass)*(1.-smoothstep(.20,.36,to_grass))*.90)
-		t=t.lerp(t*Color(1.36,.92,.62),smoothstep(.20,.36,to_grass)*(1.-smoothstep(.46,.66,to_grass))*.95)
-		t=t.lerp(t*Color(1.25,1.0,.72),smoothstep(.46,.64,to_grass)*(1.-smoothstep(.72,.90,to_grass))*.65)
+		t=t.lerp(t*Color(1.02,.86,.70),smoothstep(.20,.36,to_grass)*(1.-smoothstep(.46,.66,to_grass))*.95)
+		t=t.lerp(t*Color(1.04,.95,.80),smoothstep(.46,.64,to_grass)*(1.-smoothstep(.72,.90,to_grass))*.65)
 		return Color(t.r,t.g,t.b,to_grass)
 	var c:=rock.lerp(grass,to_grass)
 	return Color(c.r,c.g,c.b,to_grass)
@@ -246,7 +239,6 @@ func _group_top(x:float,z:float)->float:
 	return clampf(roundf(g*2.8),-2.0,2.0)*.24
 
 func _column_top(x:float,z:float)->float:
-	if JejuColumns.near_blank(x,z): return -INF
 	var d:=coast(x,z)
 	var on:=shelf(x,z)
 	# Columns run in under the turf; only the last strip by the grass edge is
@@ -307,7 +299,7 @@ func heard(period:String,weather_id:String)->PackedStringArray:
 ## Every column reaches at least .32 m below the floor under it, so no head
 ## floats on a ledge or above the water; the audit keeps what was generated.
 func _column_foot(x:float,z:float)->float:
-	return minf(float(height(x,z)),drawn_height(x,z))-.32-JejuColumns.collapse_drop(x,z)
+	return minf(float(height(x,z)),drawn_height(x,z))-.32
 
 func column_footings()->Array:
 	if not _column_bottoms.is_empty(): return _column_bottoms
@@ -569,28 +561,14 @@ func _boundary_gravel()->void:
 		if z==INF: continue
 		var keep_b:=smoothstep(-.20,.30,noise.get_noise_2d(x*.32+7.0,z*.32-3.0))
 		if local.randf()>keep_b: continue
-		for i in local.randi_range(8,18):
+		for i in local.randi_range(4,11):
 			var px:=x+local.randf_range(-.45,.45)
 			var pz:=z+local.randf_range(-.9,1.5)
 			var tt:=_turf(px,pz)
 			if tt<.05 or tt>.94: continue
 			var s:=local.randf_range(.022,.070)*(1.0-.35*absf(pz-z-0.3))
 			var b:=Basis(Vector3.UP,local.randf()*TAU)*Basis(Vector3.RIGHT,local.randf_range(-.3,.3)).scaled(Vector3(s*1.3,s*.62,s))
-			var gy:=_gap_floor(px,pz) if tt<.90 else drawn_height(px,pz)
-			poses.append(Transform3D(b,Vector3(px,gy+s*.12,pz)))
-	for spot: Array in JejuColumns.BLANKS:
-		var c: Vector2 = spot[0]
-		var br: float = spot[1]
-		for i in 46:
-			var a:=local.randf()*TAU
-			var rr:=sqrt(local.randf())*br*1.05
-			var px:=c.x+cos(a)*rr
-			var pz:=c.y+sin(a)*rr
-			var tt:=_turf(px,pz)
-			if tt>.92: continue
-			var s:=local.randf_range(.028,.085)
-			var b:=Basis(Vector3.UP,local.randf()*TAU)*Basis(Vector3.RIGHT,local.randf_range(-.35,.35)).scaled(Vector3(s*1.25,s*.6,s))
-			poses.append(Transform3D(b,Vector3(px,_gap_floor(px,pz)+s*.14,pz)))
+			poses.append(Transform3D(b,Vector3(px,drawn_height(px,pz)+s*.12,pz)))
 	if not poses.is_empty(): batch(pebble,poses,mat).visibility_range_end=46.0
 
 ## A few mixed-size piles of fallen basalt on the rock, resting in the

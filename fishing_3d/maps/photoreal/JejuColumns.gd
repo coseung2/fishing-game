@@ -9,57 +9,21 @@ extends RefCounted
 ## Every kept cell is a prism with a dished top, chipped corners, a bevel
 ## under the rim and drums that shift sideways at horizontal joints.
 
-# Four crossing fractures (9-20 cm open joints) that cut across one another
-# on the platform, breaking the pavement into big joint-bounded blocks.
-const FRACTURE_GAPS := [.16, .11, .20, .09]
+# Six big fractures 5-24 cm wide, spaced 3-8 m apart across the whole floor.
+const FRACTURE_GAPS := [.24, .07, .15, .05, .19, .11]
 const FRACTURES := [
-	[Vector2(-34.0, -2.6), Vector2(36.0, 4.6)],
-	[Vector2(-10.0, 9.5), Vector2(6.0, -10.0)],
-	[Vector2(-20.0, 8.0), Vector2(24.0, -7.5)],
-	[Vector2(18.0, 8.5), Vector2(-16.0, -8.5)],
+	[Vector2(-10.2, 8.8), Vector2(-7.0, -6.8)],
+	[Vector2(-4.6, 9.2), Vector2(-1.0, -7.0)],
+	[Vector2(2.4, 9.0), Vector2(5.2, -6.8)],
+	[Vector2(9.0, 8.0), Vector2(7.0, -6.0)],
+	[Vector2(14.8, 7.0), Vector2(17.8, -4.0)],
+	[Vector2(-17.0, 5.0), Vector2(-14.0, -4.5)],
 ]
 const HOLES := [
 	# Missing columns on the seaward apron become tidal pools in the swell.
 	Vector2(7.0, -4.4), Vector2(-7.2, -10.6),
 	Vector2(16.5, -2.3), Vector2(-16.0, -9.8),
 ]
-# Two places where the columns have dropped 1.0-1.5 m into the sea cave below:
-# x, z, radius, drop. Both stay off the walking line and out of the lawn.
-const COLLAPSES := [
-	[Vector2(-5.0, -1.0), 2.1, 1.25],
-	[Vector2(6.0, 0.8), 1.8, 1.45],
-]
-# Low isolated slab heads that sat proud of the fill: removed outright.
-const BLANKS := [
-	[Vector2(19.45, 9.50), 1.30],
-	[Vector2(1.25, -1.05), 1.20],
-]
-
-
-static func near_blank(x: float, z: float) -> bool:
-	var p := Vector2(x, z)
-	for b: Array in BLANKS:
-		if p.distance_to(b[0]) < float(b[1]): return true
-	return false
-
-
-static func collapse_drop(x: float, z: float) -> float:
-	var p := Vector2(x, z)
-	var drop := 0.0
-	for c: Array in COLLAPSES:
-		var r: float = c[1]
-		var d := p.distance_to(c[0])
-		if d < r:
-			var dep: float = c[2]
-			drop = maxf(drop, dep * (1.0 - smoothstep(r * .45, r, d)))
-	return drop
-
-
-## Warped 5 m group cell: large and small column-head patches are 3-7 m across.
-static func _clump_cell(p: Vector2) -> Vector2i:
-	var wx := p.x + 1.1 * sin(p.y * .55 + 1.7)
-	var wy := p.y + 1.1 * sin(p.x * .48 - .6)
-	return Vector2i(floori(wx / 5.2), floori(wy / 5.2))
 
 
 static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed_value: int, tight: Callable = Callable(), audit: Array = []) -> Array:
@@ -125,7 +89,7 @@ static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed
 	for idx in sites.size():
 		var at0: Vector2 = sites[idx]
 		if at0.x < area.position.x or at0.x >= area.end.x or at0.y < area.position.y or at0.y >= area.end.y: continue
-		if _near_hole(at0) or near_blank(at0.x, at0.y): continue
+		if _near_hole(at0): continue
 		var top0: float = top.call(at0.x, at0.y)
 		if top0 == -INF: continue
 		if not tights[idx] and _chance(idx, 0, 33, seed_value) < .03:
@@ -153,7 +117,7 @@ static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed
 		var at1: Vector2 = sites[idx]
 		var base1: float = top.call(at1.x, at1.y)
 		var step1 := _step_at(at1, seed_value) if not tights[idx] else .04
-		highs[idx] = base1 + step1 - collapse_drop(at1.x, at1.y)
+		highs[idx] = base1 + step1
 	for _pass in 2:
 		for idx in sites.size():
 			if not alive[idx]: continue
@@ -215,11 +179,9 @@ static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed
 		var own := .05 + .45 * _chance(idx, 0, 3, seed_value)
 		var glued := false
 		var high: float = float(highs[idx])
-		var clump := _clump_cell(at)
-		var ta := _chance(clump.x, clump.y, 54, seed_value) * TAU
-		var tm := lerpf(.052, .140, _chance(clump.x, clump.y, 55, seed_value))
-		var jit := Vector2(_chance(idx, 0, 56, seed_value) - .5, _chance(idx, 0, 57, seed_value) - .5) * .012
-		var tilt := Vector2(cos(ta), sin(ta)) * tm + jit
+		var ta := _chance(idx, 0, 51, seed_value) * TAU
+		var tm := lerpf(.017, .087, _chance(idx, 0, 52, seed_value))
+		var tilt := Vector2(cos(ta), sin(ta)) * tm
 		var down: float = minf(foot.call(at.x, at.y), high - .3)
 		audit.append([at, down, high])
 		var worn := .34 + .66 * _chance(idx, 0, 10, seed_value)
@@ -244,15 +206,18 @@ static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed
 	return arrays
 
 
-## Local column diameter (metres): whole patches carry either big heads
-## (0.8-1.1 m across) or small ones (0.3-0.5 m), with the patch 3-7 m wide.
+## Local column diameter (metres) in broad clusters, not uniform noise.
 static func _size_at(p: Vector2, seed_value: int) -> float:
-	var c := _clump_cell(p)
-	var pick := _chance(c.x, c.y, 53, seed_value)
-	var vary := _chance(c.x, c.y, 58, seed_value)
-	if pick < .36:
-		return lerpf(.30, .50, vary)
-	return lerpf(.80, 1.10, vary)
+	var s := float(seed_value % 17) * .37
+	var f := .62 * sin(p.x * .265 + s * .7) + .38 * sin(p.y * .33 - s * .41) + .24 * sin(p.x * .71 - p.y * .53 + s * .13)
+	# 25 cm to 1.1 m: the smallest heads gather in patches of their own.
+	if f < -.50: return .25
+	if f < -.35: return .35
+	if f < -.18: return .45
+	if f < .05: return .60
+	if f < .55: return .72
+	if f < .88: return .82
+	return .90
 
 
 static func _glue_at(p: Vector2, seed_value: int) -> bool:

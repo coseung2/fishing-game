@@ -1,8 +1,11 @@
 shader_type spatial;
+// RockKit.skin winds its faces downward: culled, this floor was never seen
+// and the sunken lawn under it showed as a brown trench.
+render_mode cull_disabled;
 // Gap floor between Jeju column heads: black sand, basalt gravel and
 // shallow pools of standing water. World-space, small scale, for the cracks.
-uniform vec3 sand : source_color = vec3(0.125, 0.122, 0.116);
-uniform vec3 gravel : source_color = vec3(0.235, 0.23, 0.22);
+uniform vec3 sand : source_color = vec3(0.072, 0.066, 0.058);
+uniform vec3 gravel : source_color = vec3(0.115, 0.112, 0.106);
 uniform vec3 pool : source_color = vec3(0.13, 0.17, 0.17);
 varying vec3 wp;
 
@@ -40,14 +43,15 @@ float height_at(vec2 p){
 void vertex(){wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
 void fragment(){
 	float broad=fbm2(wp.xz*.75+vec2(3.,11.));
-	float stones_mix=smoothstep(.12,.42,broad);
+	// Stones lie in drifts with bare soil between them.
+	float stones_mix=smoothstep(.40,.60,broad+.25*(noise2(wp.xz*3.1)-.5));
 	vec2 small=pebbles(wp.xz*15.);
 	float small_stone=(1.-smoothstep(.22,.44,small.x))*stones_mix;
 	vec2 big=pebbles(wp.xz*7.+vec2(5.3,1.1));
-	float big_stone=(1.-smoothstep(.24,.48,big.x))*(.35+.65*broad);
+	float big_stone=(1.-smoothstep(.24,.48,big.x))*(.25+.75*stones_mix)*step(.45,big.y);
 	float grit=small_stone+big_stone;
 	vec3 col=sand*(.72+.5*noise2(wp.xz*63.))*(.8+.3*fbm2(wp.xz*4.5));
-	vec3 stone=gravel*(.65+.7*small.y)*(.8+.4*fbm2(wp.xz*9.));
+	vec3 stone=gravel*(.45+1.1*small.y*small.y)*(.8+.4*fbm2(wp.xz*9.));
 	col=mix(col,stone,clamp(grit*1.05,0.,1.));
 	// Dry straw and bare soil mottle the raised soil band between the column
 	// edge and the lawn; no standing pools, so it never reads as a brown pit.
