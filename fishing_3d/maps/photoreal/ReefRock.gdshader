@@ -62,6 +62,14 @@ void fragment() {
 	// crack bands or stripes across the rounded surface.
 	col *= mix(0.55, 1.0, smoothstep(0.12, 0.80, sound));
 	col *= mix(0.88, 1.06, clamp(COLOR.b * 1.4, 0.0, 1.0));
+	// Bedding runs straight through every block: the same slightly tilted
+	// beds cross the flat fracture faces, each stratum its own tone and the
+	// bedding plane a thin dark seam wherever it passes.
+	float bed_phase = bq.y / 0.82 + 0.52 * (fbm3(vec3(bq.x * 0.27, 0.0, bq.z * 0.27)) - 0.5);
+	float bed_frac = fract(bed_phase);
+	float bed_seam = 1.0 - smoothstep(0.0, 0.085, min(bed_frac, 1.0 - bed_frac));
+	col *= 0.90 + 0.16 * h1(vec3(floor(bed_phase), 0.0, 13.0));
+	col *= mix(1.0, 0.56, bed_seam * smoothstep(-0.4, 0.25, sound));
 
 	// The intertidal belts ride up and down in broken patches of different
 	// widths all round the rock, never as level dark rings.
@@ -91,7 +99,7 @@ void fragment() {
 	float shell = smoothstep(0.45, 0.85, over) * (1.0 - smoothstep(1.8, 2.5, over)) * p2;
 	col = mix(col, vec3(0.235, 0.225, 0.190) * (0.45 + 0.9 * cone), shell * 0.70);
 	float slime = smoothstep(0.15, 0.55, over) * (1.0 - smoothstep(1.1, 1.7, over)) * p3;
-	col = mix(col, vec3(0.034, 0.048, 0.018) * (0.5 + 1.0 * n3(wp * 8.0)), slime * 0.62);
+	col = mix(col, vec3(0.034, 0.048, 0.018) * (0.5 + 1.0 * n3(wp * 8.0)), slime * 0.46);
 	float tuft = n3(wp * vec3(10.5, 7.0, 10.5)) * 0.6 + n3(wp * vec3(24.0, 16.0, 24.0)) * 0.4;
 	float weed = (1.0 - smoothstep(0.20, 0.80, over + 0.50 * (tuft - 0.5))) * mix(0.58, 1.0, p4);
 	col = mix(col, mix(vec3(0.012, 0.010, 0.004), vec3(0.036, 0.028, 0.010), tuft * tuft), weed * 0.86);
@@ -101,8 +109,10 @@ void fragment() {
 	float reach = 0.55 + swell * swell_shape(wp.xz, swell_time) + 0.9 * (n3(vec3(wp.xz * 0.45, floor(swell_time * 0.3))) - 0.5) + 0.45 * (n3(vec3(wp.xz * 1.7, floor(swell_time * 0.45) + 3.0)) - 0.5);
 	float wet = max(rain_wet, 1.0 - smoothstep(reach, reach + 1.15, wp.y + .35 * (tide_m + .5 * tide_big)));
 	float wet_break = smoothstep(.28, .72, fbm3(wp * vec3(.85, .6, .85) + 91.0));
-	col = mix(col, mix(col * vec3(.34, .38, .31), vec3(.026, .038, .022), wet_break * .45) + vec3(.002, .006, .003), wet * 0.82);
-	rough = mix(rough, 0.22, wet * 0.95);
+	col = mix(col, mix(col * vec3(.30, .34, .28), vec3(.016, .026, .014), wet_break * .42), wet * 0.86);
+	// Soaked rock is dark glass: low roughness so it carries a sky and lamp
+	// sheen over the barnacles rather than reading as matte wet paint.
+	rough = mix(rough, 0.09, wet * 0.96);
 	// Under the surface the rock is a dark, neutral mass: the water then reads
 	// depth there, not a bright teal blotch or a stretched brown reflection.
 	float under = 1.0 - smoothstep(-0.22, 0.38, wp.y);
@@ -119,7 +129,7 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(nn + tilt - nn * dot(tilt, nn)), 0.0)).xyz);
 	ALBEDO = col;
 	ROUGHNESS = rough;
-	SPECULAR = mix(0.08, 0.45, max(weed * 0.7, wet)) * smoothstep(-0.15, 0.25, wp.y);
+	SPECULAR = mix(0.08, mix(0.45, 0.85, clamp(wet, 0.0, 1.0)), max(weed * 0.7, wet * 0.95)) * smoothstep(-0.15, 0.25, wp.y);
 	AO = mix(0.28, 1.0, COLOR.r) * mix(0.55, 1.0, sound);
 	AO_LIGHT_AFFECT = 0.25;
 }

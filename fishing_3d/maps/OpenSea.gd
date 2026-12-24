@@ -564,24 +564,25 @@ func _reef_light(at:Vector3)->void:
 	var tool:=CharterBoat.new()
 	var white:='white'
 	tool.turned('grey',Vector3(0,-2.2,0),[Vector2(2.1,-2.6),Vector2(2.05,.9),Vector2(1.95,1.0),Vector2(1.75,1.0),Vector2(1.75,2.05),Vector2(1.66,2.2),Vector2(0,2.2)],32)
-	# Concrete footing flared out of the pedestal and bitten irregularly into
-	# the rock, its lower edge broken where the coral rock swallowed it.
-	var foot_rows:=[]; var foot_tints:=[]
-	for j in 13:
-		var t:=j/12.0
-		var ring:=PackedVector3Array(); var tone:=PackedColorArray()
-		var y:=lerpf(-3.12,-1.55,t)
-		for k in 41:
-			var a:=TAU*(k%40)/40.0
-			var taper:=1.0-.18*t+.16*smoothstep(.0,.25,t)
-			var wob:=1.0+.055*sin(a*3.0+1.1)+.035*sin(a*7.0-.7)
-			var r:=lerpf(2.30,1.66,t)*taper*wob
-			var chip:=1.0-t
-			var yy:=y+chip*chip*(-.20*sin(a*5.0+.8)-.11*sin(a*2.3)-.05*sin(a*11.0))
-			ring.append(Vector3(cos(a)*r,yy,sin(a)*r))
-			tone.append(Color(clampf(-yy/3.2,0.0,1.0),1,1))
-		foot_rows.append(ring); foot_tints.append(tone)
-	CharterBoat.sheet(tool.to('footing'),foot_rows,func(p:Vector3)->Vector3:return Vector3(p.x,0.0,p.z).normalized(),foot_tints)
+	# Concrete footing: an octagonal cast plinth with three shutter lifts,
+	# crisp 45-degree chamfers and reveal grooves. Only its foot, where the
+	# rock swallowed it, breaks irregularly; the rest stays straight and flat.
+	var foot_rows:=[]
+	var lifts:=[[-3.06,2.40],[-2.58,2.40],[-2.56,2.355],[-2.36,2.355],[-2.34,2.305],[-1.92,2.305],[-1.90,2.255],[-1.44,2.255],[-1.195,2.00],[-1.19,1.42]]
+	var apothemScale:=1.0/cos(PI/8.0)
+	for j in lifts.size():
+		var ring:=PackedVector3Array()
+		var y0:float=lifts[j][0]; var w0:float=lifts[j][1]
+		for k in 9:
+			var q:=k%8
+			var a:=PI/8.0+float(q)*PI/4.0
+			var w:=w0; var y:=y0
+			if j==0:
+				w*=1.0+.022*sin(float(q)*2.3+.7)
+				y+=-.095*maxf(0.0,sin(float(q)*2.7+.4))+.04*sin(float(q)*5.1+1.9)
+			ring.append(Vector3(cos(a)*w*apothemScale,y,sin(a)*w*apothemScale))
+		foot_rows.append(ring)
+	CharterBoat.sheet(tool.to('footing'),foot_rows,func(p:Vector3)->Vector3:return Vector3(p.x,maxf(p.y+1.55,0.0)*3.0,p.z))
 	tool.turned(white,Vector3.ZERO,[Vector2(1.02,0),Vector2(.96,.10),Vector2(.80,3.2),Vector2(.70,5.1),Vector2(.74,5.2),Vector2(1.04,5.36),Vector2(1.08,5.42),Vector2(1.08,5.56),Vector2(1.03,5.60),Vector2(0,5.60)],32)
 	tool.turned(white,Vector3(0,5.6,0),[Vector2(.42,0),Vector2(.42,.42),Vector2(.38,.47),Vector2(0,.47)],24)
 	tool.turned('bulb',Vector3(0,6.07,0),[Vector2(.20,0),Vector2(.24,.06),Vector2(.24,.40),Vector2(.17,.50),Vector2(0,.53)],20)
@@ -633,14 +634,14 @@ func _reef_light(at:Vector3)->void:
 	chalk.set_shader_parameter('rust',.9)
 	chalk.set_shader_parameter('night_keep',1.0)
 	var footing:ShaderMaterial=grey.duplicate()
-	footing.set_shader_parameter('paint',Color('7c786d'))
-	footing.set_shader_parameter('inside',1.0)
-	footing.set_shader_parameter('gloss',.58)
-	footing.set_shader_parameter('floor_y',-3.15)
-	footing.set_shader_parameter('dirt',1.35)
-	footing.set_shader_parameter('runs',1.25)
-	footing.set_shader_parameter('rust',.9)
-	footing.set_shader_parameter('wear',1.2)
+	footing.set_shader_parameter('paint',Color('8c897f'))
+	footing.set_shader_parameter('gloss',.62)
+	footing.set_shader_parameter('floor_y',-3.10)
+	footing.set_shader_parameter('dirt',.9)
+	footing.set_shader_parameter('runs',.2)
+	footing.set_shader_parameter('rust',.12)
+	footing.set_shader_parameter('wear',.6)
+	footing.set_shader_parameter('drips',0.0)
 	var door_paint:ShaderMaterial=_finishes.white.duplicate()
 	door_paint.set_shader_parameter('paint',Color('62757c'))
 	door_paint.set_shader_parameter('floor_y',0.0)

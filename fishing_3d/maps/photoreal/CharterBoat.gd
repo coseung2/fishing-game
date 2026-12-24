@@ -205,7 +205,7 @@ static func hull_point(st: Array, v: float) -> Vector3:
 static func rim(inset: float, steps := 58, low := 0.0) -> Array:
 	var st := stations(steps)
 	var line := PackedVector3Array()
-	for s: Array in st: line.append(hull_point(s, girth(s[1], low * (sheer(s[1]) - DECK - .045)) if low > 0.0 else 0.0))
+	for s: Array in st: line.append(hull_point(s, girth(s[1], low * (sheer(s[1]) - DECK)) if low > 0.0 else 0.0))
 	var out := []
 	for i in line.size():
 		var way := line[mini(i + 1, line.size() - 1)] - line[maxi(i - 1, 0)]
@@ -492,10 +492,10 @@ func _hull(full: bool) -> void:
 				up.x = -up.x
 				face = Basis(fore, up, fore.cross(up))
 			var in_ := face.z * (1.0 if face.z.x * s < 0.0 else -1.0)
+			# The opening is a dark barred recess: the frame and backing, no
+			# small free-standing bars or bolt heads to read as loose pieces.
 			box('plastic', middle + in_ * .002, Vector3(.250, .092, .010), .004, face)
 			for q: Array in [[Vector3(0, .055, 0), Vector3(.290, .020, .024)], [Vector3(0, -.055, 0), Vector3(.290, .020, .024)], [Vector3(.135, 0, 0), Vector3(.020, .095, .024)], [Vector3(-.135, 0, 0), Vector3(.020, .095, .024)]]: box('alloy', middle + face * q[0] + in_ * .006, q[1], .004, face)
-			for k: float in [-.045, .045]: rod('alloy', [middle + face * Vector3(k, -.050, 0) + in_ * .012, middle + face * Vector3(k, .050, 0) + in_ * .012], .0055, 8)
-			for k: float in [-.135, .135]: turned('steel', middle + face * Vector3(k, .055, 0) + in_ * .018, [Vector2(.006, 0), Vector2(.006, .003), Vector2(.0, .005)], 6, Basis(face.x, in_, face.x.cross(in_)))
 
 
 ## A point of the bulwark's inner face on the starboard side, `up` over the deck.
@@ -845,19 +845,17 @@ func _deck_gear() -> void:
 		var foot := -(RAIL - .040) / h.basis.y.y
 		turned('steel', h.origin, [Vector2(.0205, foot), Vector2(.0215, foot), Vector2(.0215, .125), Vector2(.026, .135), Vector2(.0275, .145), Vector2(.025, .152), Vector2(.0195, .148), Vector2(.0195, foot + .01)], 22, h.basis)
 		turned('rubber', h.origin, [Vector2(.024, .128), Vector2(.030, .135), Vector2(.031, .150), Vector2(.022, .158)], 20, h.basis)
-		# The socket: a sleeve round the tube's foot on a plate with four bolts.
+		# The socket: a sleeve round the tube's foot on a plain plate. No loose
+		# bolt heads to read as debris from above.
 		var stand := h.origin + h.basis.y * foot
 		var level := Basis(Vector3(h.basis.z.x, 0, h.basis.z.z).normalized().cross(Vector3.UP) * -1.0, Vector3.UP, Vector3(h.basis.z.x, 0, h.basis.z.z).normalized())
 		turned('steel', stand, [Vector2(.0220, -.012), Vector2(.0275, -.012), Vector2(.0265, .040), Vector2(.0245, .045), Vector2(.0215, .045)], 22, h.basis)
 		box('steel', Vector3(stand.x, stand.y - .007, stand.z), Vector3(.105, .009, .078), .0035, level)
-		for bx: float in [-1.0, 1.0]:
-			for bz: float in [-1.0, 1.0]: turned('alloy', stand + level * Vector3(.040 * bx, -.003, .027 * bz), [Vector2(.0065, 0), Vector2(.0065, .005), Vector2(.0, .007)], 6)
 		# The clamp: a collar on the tube, a collar on the rail, a block between.
 		turned('alloy', h.origin, [Vector2(.0215, -.022), Vector2(.0275, -.022), Vector2(.0285, -.016), Vector2(.0285, .016), Vector2(.0275, .022), Vector2(.0215, .022)], 22, h.basis)
 		var rail := h.origin + level.z * OFF_RAIL
 		turned('alloy', rail, [Vector2(.0190, -.026), Vector2(.0245, -.026), Vector2(.0255, -.020), Vector2(.0255, .020), Vector2(.0245, .026), Vector2(.0190, .026)], 20, Basis(level.y, level.x, -level.z))
 		box('alloy', h.origin + level.z * OFF_RAIL * .5, Vector3(.034, .036, .018), .004, level)
-		for k: float in [-1.0, 1.0]: turned('steel', rail + level * Vector3(.013 * k, 0, .022), [Vector2(.0065, 0), Vector2(.0065, .008), Vector2(.0, .010)], 6, level * Basis(Vector3.RIGHT, PI * .5))
 	# Cleats on the cap.
 	for q: Array in [[6.75, -1], [6.75, 1], [-3.9, -1], [-3.9, 1]]:
 		var t := along(q[0])
