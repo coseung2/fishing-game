@@ -35,6 +35,11 @@ uniform float rust = 0.0;
 // Jeju column heads: COLOR.b marks the flat inner dish that stands full of water.
 uniform float puddles = 0.0;
 uniform sampler2D quay_marks : filter_linear_mipmap,repeat_disable;
+// Civil layer is opt-in only for SolbaramQuayApron; all previous wear is preserved.
+uniform float quay_civil_enabled=0.;
+uniform vec4 quay_drain_x=vec4(7.8,14.8,24.8,33.8);
+uniform float quay_drain_z=35.30;
+
 // Marks are local to the actual Solbaram apron, no geometry or collision changes.
 varying vec3 wp;
 varying vec3 wn;
@@ -78,6 +83,13 @@ vec3 tri(sampler2D s,vec3 p,vec3 n){
 	return texture(s,p.zy).rgb*w.x+texture(s,p.xz).rgb*w.y+texture(s,p.xy).rgb*w.z;
 }
 #include "res://maps/photoreal/harbour/HarbourContactTide.gdshaderinc"
+
+float quay_box_sdf(vec2 p,vec2 center,vec2 halfsize){
+	vec2 q=abs(p-center)-halfsize;
+	return length(max(q,vec2(0.)))+min(max(q.x,q.y),0.);
+}
+float quay_line(float d,float halfwidth,float aa){return smoothstep(-aa,aa,d+halfwidth)-smoothstep(-aa,aa,d-halfwidth);}
+float quay_patch(float d,float aa){return 1.-smoothstep(-aa,aa,d);}
 void fragment(){
 	if(CAMERA_POSITION_WORLD.y<mirror_level&&wp.y<mirror_level)discard;
 	float grain=fbm(wp*3.1);
@@ -239,6 +251,59 @@ void fragment(){
 			ROUGHNESS=mix(ROUGHNESS,.27,oil*.78);
 			SPECULAR=max(SPECULAR,max(.34*damp,.43*oil));
 			NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz,max(damp*.17,oil*.28)));
+			if(quay_civil_enabled>0.5){
+				vec2 p=wp.xz;
+				float aa=clamp(max(length(dFdx(p)),length(dFdy(p)))*.5,.0007,.12);
+				// 4m x 4m poured bays: a regularly sawed transverse and
+				// longitudinal layout. The mitred apron perimeter is not painted black.
+				float jx=abs(mod(p.x+4.,4.)-2.);
+				float jz=abs(p.y-38.);
+				float jd=min(jx,jz);
+				float edge=fbm(vec3(p*17.,4.));
+				float joint=quay_line(jd+.002*(edge-.5),.008,aa)*(.72+.28*edge);
+				float worn=quay_line(jd,.030+.012*edge,aa)*(1.-joint);
+				// Sealed repairs where past slab distress reached a joint;
+				// same original concrete scan, small differences in aggregate colour.
+				float rep=min(quay_box_sdf(p,vec2(10.,38.0),vec2(1.10,.72)),
+					min(quay_box_sdf(p,vec2(30.,38.0),vec2(.88,.98)),quay_box_sdf(p,vec2(18.,35.25),vec2(.64,.38))));
+				rep+=(edge-.5)*.019;
+				float patch=quay_patch(rep,aa);
+				float patchedge=quay_line(rep,.007,aa);
+				ALBEDO=mix(ALBEDO,ALBEDO*vec3(1.10,1.085,1.045),patch*.54);
+				ALBEDO*=1.-worn*.17;
+				ALBEDO*=1.-max(joint*.75,patchedge*.56);
+				ROUGHNESS=mix(ROUGHNESS,.90,max(joint,patch*.34));
+				// Seaward edge of the working strip. Segment ends exclude bollard paths;
+				// unrestored yellow paint is weathered, not a luminous traffic line.
+				float work=quay_line(p.y-35.76,.045,aa);
+				work*=quay_patch(quay_box_sdf(p,vec2(19.0,35.76),vec2(15.,.08)),aa);
+				work*=smoothstep(.38,.48,abs(mod(p.x+4.5,7.)-3.5));
+				work*=smoothstep(.23,.54,fbm(vec3(p*12.,16.)));
+				// One parallel vehicle lay-by at the clear eastern end: 6 x 2m.
+				// No stalls in the sorting-floor or 2m breakwater approach.
+				float park=quay_line(quay_box_sdf(p,vec2(38.2,40.25),vec2(3.,1.)),.04,aa);
+				park*=smoothstep(.18,.55,fbm(vec3(p*14.,7.)));
+				float paint_wear=1.-max(oil*.82,damp*.38);
+				ALBEDO=mix(ALBEDO,vec3(.41,.32,.095)*(.68+.32*grain),work*paint_wear*.57);
+				ALBEDO=mix(ALBEDO,vec3(.56,.55,.49)*(.72+.28*grain),park*paint_wear*.58);
+				ROUGHNESS=mix(ROUGHNESS,.75,max(work,park)*.4);
+				// Real cast-iron bars sit above these dark slots. No physical cut
+				// through the slab (unchanged original collision/height).
+				float dx=min(min(abs(p.x-quay_drain_x.x),abs(p.x-quay_drain_x.y)),
+					min(abs(p.x-quay_drain_x.z),abs(p.x-quay_drain_x.w)));
+				float slot=quay_patch(quay_box_sdf(vec2(dx,p.y),vec2(0.,quay_drain_z),vec2(.468,.208)),aa);
+				float drain_d=length(vec2(dx*.56,p.y-quay_drain_z));
+				float drain_edge=(1.-smoothstep(.26,.68,drain_d))*(.48+.52*edge);
+				ALBEDO=mix(ALBEDO,ALBEDO*vec3(.72,.76,.72),drain_edge*.45);
+				ALBEDO=mix(ALBEDO,vec3(.024,.026,.023)*( .76+.24*grain),slot*.97);
+				ROUGHNESS=mix(ROUGHNESS,.82,slot);
+				// Subtle recessed sealant normal, no vertex displacement.
+				float recess=joint*.0018+patchedge*.0012;
+				vec3 ac=dFdx(VERTEX),al=dFdy(VERTEX);
+				vec3 r1=cross(al,NORMAL),r2=cross(NORMAL,ac);
+				float det=dot(ac,r1);
+				if(abs(det)>1e-8)NORMAL=normalize(abs(det)*NORMAL+sign(det)*(dFdx(recess)*r1+dFdy(recess)*r2));
+			}
 		}
 	}
 }

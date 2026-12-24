@@ -509,6 +509,7 @@ func quay():
 		preload('res://maps/photoreal/harbour/HarbourDockGear.gd').post_coil(self,Vector3(17.4,1.28,38.5))
 		apron.name='SolbaramQuayApron'
 		apron.material_override=preload('res://maps/photoreal/harbour/HarbourQuayMarks.gd').material(Vector2(20.34,38.15))
+		preload('res://maps/photoreal/harbour/HarbourQuayCivil.gd').add(apron)
 		var lines:=Mesher.surface()
 		for tie:Array in [[5.2,6.0],[13.0,13.0],[16.6,13.1],[24.4,27.0],[27.8,27.1],[35.6,34.0]]: Harbour.rope(lines,Vector3(tie[0],1.05,ROOT_Z-1.7),Vector3(tie[1],1.66,ROOT_Z+.9),.14,.016)
 		Timber.put(self,lines,paint('8d8258',.95),Transform3D.IDENTITY,90.0)
