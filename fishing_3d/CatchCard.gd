@@ -77,9 +77,13 @@ func _draw():
 	var fish=game.f.catalog[int(r.id)]
 	var rarity={'common':'일반','uncommon':'고급','rare':'희귀'}.get(fish.rarity,'일반')
 	var grade=SizeClass.of(int(r.id),r.cm)
-	label_at(x,82,fish.name,44,Color.WHITE,BOLD)
-	var weight='%.2f kg'%(r.grams/1000.) if r.grams>=1000 else '%d g'%r.grams
-	label_at(x,120,'%s  /  %.1f cm'%[weight,r.cm],22,Kit.CREAM)
+	# Several from one line are shown together and put away by one choice.
+	var all: Array=[r]+game.strung
+	label_at(x,82,fish.name+('  %d마리'%all.size() if all.size()>1 else ''),44,Color.WHITE,BOLD)
+	var grams: int=all.reduce(func(sum,one): return sum+int(one.grams),0)
+	var weight='%.2f kg'%(grams/1000.) if grams>=1000 else '%d g'%grams
+	if all.size()>1: weight='모두 '+weight
+	label_at(x,120,'%s  /  %s cm'%[weight,' · '.join(all.map(func(one): return '%.1f'%one.cm))],22,Kit.CREAM)
 	if not again.is_empty():
 		var told:=HomeWater.story(again)
 		var wide:=FONT.get_string_size(told,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+44
@@ -97,7 +101,7 @@ func _draw():
 		option(confirmation_rect(1),'기록 없이 방생','Y',hover==1)
 		return
 	if note!='': label_at(x,size.y-114,note,16,Kit.INK_WARM)
-	elif _must_go(): label_at(x,size.y-114,SizeLimit.why(fish,r.cm),16,Kit.CREAM)
+	elif _must_go(): label_at(x,size.y-114,_why_to_go(),16,Kit.CREAM)
 	var gains:=[_shop_rewards.x,0,_shop_rewards.y,0]
 	for i in 4:
 		if not offers(i): continue
@@ -164,9 +168,12 @@ func handle(e):
 			game.landing.zoom=clampf(game.landing.zoom*(1.11 if e.button_index==4 else .9),.55,1.85)
 	if choice==3: photo()
 	elif offers(choice): game.decide(['bag','release','tank'][choice])
-## Too small to keep goes back, whatever the angler would like.
+## Too small to keep goes back, whatever the angler would like: one too small
+## fish sends the whole string back, since one choice is made for it.
 func _must_go() -> bool:
-	return SizeLimit.why(game.f.catalog[int(game.pending.id)],game.pending.cm)!=''
+	return _why_to_go()!=''
+func _why_to_go() -> String:
+	return SizeLimit.why_any(game.f.catalog[int(game.pending.id)],[game.pending.cm]+game.strung.map(func(one): return one.cm))
 func offers(i: int) -> bool:
 	return i>=0 and (i in [1,3] or not _must_go())
 func photo():

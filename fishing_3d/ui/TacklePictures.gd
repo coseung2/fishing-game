@@ -14,7 +14,7 @@ var _eye: Camera3D
 
 static func key_of(id: StringName, state: Dictionary) -> String:
 	match id:
-		&"rig": return "rig:lure" if state.rig == "lure" else "rig:float"
+		&"rig": return "rig:%s" % (state.rig if state.rig in ["lure", "wakasagi"] else "float")
 		&"bait": return "bait:%s" % ("lure" if state.rig == "lure" else state.bait)
 		&"alarm": return "alarm:%s" % state.alarm
 		&"line": return "line:%s" % state.strong
@@ -53,6 +53,7 @@ func _work() -> void:
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	while not _queue.is_empty():
 		var job: Array = _queue[0]
+		if job[1] == &"rig": job[2]["bold"] = 2.2
 		var item := Items.build(job[1], job[2], job[3])
 		_view.add_child(item)
 		# A thing as thin as a rod or a hook would be a hair at this size.
