@@ -315,7 +315,7 @@ Poly Haven CC0 모델을 원거리까지 입체로 쓰도록 가공한 것이다
 
 ## Caddo Lake / Cypress Bayou (2026-12-23)
 
-Sources and provenance: [trees scan](cypress/trees/scan.json), [ground](../../tools/scenery/cypress/ground/README.md), [ridges](../../tools/scenery/cypress/ridges/README.md), [life](../../tools/scenery/cypress/life/README.md), [props](../../tools/scenery/cypress/props/README.md). The records include source URLs, sizes, SHA-256 and transformations; Credits.txt includes the CC BY attribution. Reference photographs are not shipped. The foliage/moss color and normal/transmission atlas WebPs are original procedural outputs of `tools/scenery/cypress/trees/leaves.py` (fixed seed 184913; atlas sizes/cells in `cypress/trees/sprays.json`), not scans of reference photographs. Tree meshes are the original `grow.py` recipe with per-model seeds and hashes in `cypress/trees/bake.json`; the existing external bark scans remain separately attributed. Deleted prior landscape/foliage outputs are no longer runtime assets.
+Sources and provenance: [trees scan](cypress/trees/scan.json), [ground](../../tools/scenery/cypress/ground/README.md), [ridges](../../tools/scenery/cypress/ridges/README.md), [life](../../tools/scenery/cypress/life/README.md), [props](../../tools/scenery/cypress/props/README.md). The records include source URLs, sizes, SHA-256 and transformations; Credits.txt includes the CC BY attribution. Reference photographs are not shipped. The foliage/moss color and normal/transmission atlas WebPs are original procedural outputs of `tools/scenery/cypress/trees/leaves.py` (fixed seed 184913; atlas sizes/cells in `cypress/trees/sprays.json`), and the current `moss_curtain_color/nt.webp` atlases of `tools/scenery/cypress/trees/moss_curtain.py` (fixed seed 17612025), not scans of reference photographs. Tree meshes are the original `grow.py` recipe with per-model seeds and hashes in `cypress/trees/bake.json`; the existing external bark scans remain separately attributed. Deleted prior landscape/foliage outputs are no longer runtime assets.
 
 | Runtime asset | Bytes | SHA-256 |
 | --- | ---: | --- |
@@ -337,7 +337,7 @@ Sources and provenance: [trees scan](cypress/trees/scan.json), [ground](../../to
 | cypress/life/plank_2.wav | 18028 | 12accea99ddb27a64b89d15d1579035ed6ab38565b93233b4301e4666df320d8 |
 | cypress/life/plank_3.wav | 16492 | c3f7ee275994adb1ff2d0a8c224d3e9755a27d411648a1992e618c12956fb6c5 |
 | cypress/life/plank_4.wav | 17068 | d9b879e51d01e886d4f912d1cf05bd9816d5352dc286401369e7a07f91b21d75 |
-| cypress/props/bait_shop.obj | 3665364 | 6b5502e05e5e12e0a608b9c28261d987df94b8193facbba2624f39c27454f5c1 |
+| cypress/props/bait_shop.obj | 3665364 | b324dfac6e42d3f2ec6f57fee9f118c9b0db98caa4b8ac9b2075665ad3d3bd04 |
 | cypress/props/boathouse.obj | 1553954 | 84a3d7e76644b5de727246d1d6e533da3c53c8ecf0314446a631c271b9d3513e |
 | cypress/props/catwalk.obj | 1523646 | 30c32bfa24d68b7856b0da268aa0a1815e7f47cc0a4b6cc89aa5712f07ba4f08 |
 | cypress/props/jon.obj | 903017 | f09d1f09aa58eb9b06e8f305a1dc15b0db47ed046ac172c697cdfec22864ca3c |
@@ -359,6 +359,8 @@ Sources and provenance: [trees scan](cypress/trees/scan.json), [ground](../../to
 | cypress/trees/knee.glb | 32968 | 4b8bbac40fb67758c2c0ac9b2840ccd829d2ca7b4d99bd36fe3245e75a89f032 |
 | cypress/trees/moss_color.webp | 577582 | 7c702375f5a036f46747311d250c5170a3e7a40cba95f683f1420eb9445e65cb |
 | cypress/trees/moss_nt.webp | 640938 | d7412c16b57dc100795a8c405b009d22eb48cdda27b1b0645d0ff2048205c32d |
+| cypress/trees/moss_curtain_nt.webp | 264672 | 2a6eeee18bb32bcffea20dd024eebe92fcafb59d6f136e0289cb74175c2c4cf1 |
+| cypress/trees/moss_curtain_color.webp | 3891040 | 4999355614baf236ce7d7e115f6dc2de80ae2fe2c3f48ff506931e20c906b889 |
 | cypress/trees/oak_far_color.webp | 166688 | 7cac5867c909551f864e107605a856873cf406383f24b8251d9002eec23c22ba |
 | cypress/trees/oak_far_nt.webp | 259002 | 04ed71d5eefd6e865d4f301d6e0079a828da39df4a96e82bf543ba33695a0473 |
 | cypress/trees/oak_near_color.webp | 192124 | fe30348cbf420c7e9ad678749678d86a99e9b1a3c9b3f0d97a858b69f53d26fd |

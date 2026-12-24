@@ -62,7 +62,8 @@ void vertex() {
 		if (tissue == 2) {
 			// A drape swings like a pendulum, its foot farthest.
 			vec2 w = normalize(wind_dir);
-			float swing = (0.35 * g + 0.22 * sin(TIME * (1.1 + 0.5 * COLOR.b) + phase)) * gust * COLOR.g * COLOR.g;
+			float rhythm = green ? (0.35 * g + 0.22 * sin(TIME * (1.1 + 0.5 * COLOR.b) + phase)) : (0.16 * g + 0.10 * sin(TIME * (0.46 + 0.20 * COLOR.b) + phase));
+			float swing = rhythm * gust * COLOR.g * COLOR.g;
 			move += vec3(w.x, 0.0, w.y) * swing + vec3(-w.y, 0.0, w.x) * swing * 0.4 * sin(TIME * 0.7 + phase * 2.0);
 		} else {
 			float bough = wind_bough(at, COLOR.b, root, TIME) * COLOR.g * 0.05;
@@ -78,18 +79,18 @@ void fragment() {
 	int low = int(mip);
 	vec4 leaf = texture(base_map, UV);
 	ALPHA = clamp(leaf.a * mix(keep[low], keep[low + 1], fract(mip)), 0.0, 1.0);
-	ALPHA_SCISSOR_THRESHOLD = 0.4;
+	// Moss uses wider mip coverage compensation, particularly beyond 40m.
+	bool moss = tissue == 2 && !green;
+	ALPHA_SCISSOR_THRESHOLD = moss ? 0.34 : 0.4;
 	ALPHA_ANTIALIASING_EDGE = 0.3;
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(base_map, 0));
 	vec3 nt = texture(relief_map, UV).rgb;
 	vec2 slope = nt.rg * 2.0 - 1.0;
 	float open = COLOR.r;
-	bool moss = tissue == 2 && !green;
-	// Spanish moss is grey with a green cast, not straw; warmer where only the sky's blue reaches it.
-	if (moss) leaf.rgb = mix(vec3(dot(leaf.rgb, vec3(0.3, 0.59, 0.11))), leaf.rgb, 0.50) * vec3(0.58, 0.64, 0.48) * mix(vec3(1.0, 0.98, 0.90), vec3(1.0), open);
+
 	vec3 base = leaf.rgb * mix(vec3(1.0), mix(tint_a, tint_b, own.x), nt.b) * gain;
 	// No two trees, and no two sprays, are the same green.
-	base *= mix(0.82, 1.16, own.y) * (0.86 + 0.28 * COLOR.b);
+	base *= moss ? mix(0.94, 1.06, own.y) : mix(0.82, 1.16, own.y) * (0.86 + 0.28 * COLOR.b);
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 	// Leaves are thin: one seen from below still glows with the sky above it.
 	NORMAL = normalize(mix(NORMAL, sky_up, 0.5 * smoothstep(0.35, -0.5, dot(NORMAL, sky_up))));
@@ -100,9 +101,10 @@ void fragment() {
 	float lit=dot(day_light,vec3(0.333));
 	float night=1.0-smoothstep(0.25,0.75,lit);
 	if (moss) {
-		// Day moss keeps a faint grey-green lift; at night it takes the moon's
-		// blue-grey with saturation cut 60%, and emits nothing of its own.
-		EMISSION = vec3(0.085, 0.095, 0.070) * (0.55 + 0.45 * nt.b) * mix(0.65, 1.0, smoothstep(0.1, 0.8, open)) * (1.0 - night);
+		// Grey-green moss reflects existing light only. At night reduce
+		// saturation 60%; no self illumination at any time.
+		EMISSION = vec3(0.0);
+		ALBEDO = clamp(base, vec3(0.12), vec3(0.32)) * mix(0.77, 1.0, open) * mix(1.0, 0.82, rain_wet);
 		float lum=dot(ALBEDO, vec3(0.3, 0.59, 0.11));
 		ALBEDO = mix(vec3(lum), ALBEDO, mix(1.0, 0.40, night)) * mix(1.0, 0.70, night);
 	}
@@ -111,9 +113,9 @@ void fragment() {
 		vec3 nleaf = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.26) * vec3(0.34, 0.43, 0.56);
 		ALBEDO = mix(ALBEDO, nleaf, night * 0.88);
 	}
-	BACKLIGHT = base * nt.b * through * mix(0.45, 1.0, open) * (moss ? vec3(0.44, 0.47, 0.32) : vec3(0.82, 0.90, 0.38)) * (moss ? mix(1.0, 0.45, night) : mix(1.0, 0.30, night));
+	BACKLIGHT = base * nt.b * through * mix(0.45, 1.0, open) * (moss ? vec3(0.24, 0.28, 0.23) : vec3(0.82, 0.90, 0.38)) * (moss ? mix(1.0, 0.45, night) : mix(1.0, 0.30, night));
 	ROUGHNESS = mix(mix(0.76, 0.46, waxy), 0.40, rain_wet);
 	SPECULAR = mix(0.08 + 0.26 * waxy, 0.30, rain_wet) * open;
-	AO = moss ? mix(0.38, 1.0, open) : open;
+	AO = moss ? mix(0.46, 1.0, open) : open;
 	AO_LIGHT_AFFECT = moss ? 0.55 : 0.2;
 }

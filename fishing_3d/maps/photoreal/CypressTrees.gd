@@ -3,6 +3,7 @@ extends RefCounted
 ## changes, global RNG use, named-place reroll, camera query or viewport access.
 ## Trunks and limbs are solid; leaves and moss are photographed sprays hung on
 ## the same limbs (tools/scenery/cypress/trees/leaves.py, grow.py).
+const MOSS_CURTAIN:=preload('res://maps/photoreal/CypressMossCurtain.gd')
 const ROOTS:=preload('res://maps/photoreal/CypressRootShapes.gd')
 const DIR:='res://assets/photoreal/cypress/trees/'
 const SHADER:=preload('res://assets/photoreal/cypress/trees/BayouTree.gdshader')
@@ -25,18 +26,18 @@ static func _leaf(world,id:String,moss:bool,level:int,high:float,r:Vector4,mirro
 	if _book.is_empty(): _book=JSON.parse_string(FileAccess.get_file_as_string(DIR+'sprays.json'))
 	var plant:='oak' if id=='water_oak' else 'cypress'
 	var page:='near' if level<2 or moss else 'far'
-	var stem:=DIR+('moss' if moss else plant+'_'+page)
+	var stem:=DIR+('moss_curtain' if moss else plant+'_'+page)
 	var spec:Dictionary=LEAVES[plant]
 	var mat:=ShaderMaterial.new()
 	mat.shader=LEAF
 	mat.set_shader_parameter('tissue',2 if moss else 1)
 	mat.set_shader_parameter('base_map',load(stem+'_color.webp'))
 	mat.set_shader_parameter('relief_map',load(stem+'_nt.webp'))
-	mat.set_shader_parameter('keep',PackedFloat32Array(_book['moss' if moss else plant][page].keep))
+	mat.set_shader_parameter('keep',PackedFloat32Array(_book['moss_curtain' if moss else plant][page].keep))
 	mat.set_shader_parameter('model_height',high)
 	mat.set_shader_parameter('mirror_only',mirror)
 	mat.set_shader_parameter('ranges',r)
-	if moss: mat.set_shader_parameter('share',spec.moss)
+	if moss: mat.set_shader_parameter('share',Vector2(.2,1.0))
 	else:
 		mat.set_shader_parameter('tint_a',Color(spec.tint[0]))
 		mat.set_shader_parameter('tint_b',Color(spec.tint[1]))
@@ -65,6 +66,13 @@ static func _finish(world,src:ArrayMesh,id:String,level:int,high:float,r:Vector4
 		var orig:=m.surface_get_material(s)
 		var key:=orig.resource_name.to_lower() if orig else 'bark'
 		m.surface_set_material(s,_bark(world,id,high,r,mirror,tone) if key.begins_with('bark') else _leaf(world,id,key.begins_with('beard'),level,high,r,mirror,tone))
+	# Original bark and leaf surfaces are untouched. Replace only beard cards
+	# from the separate, compact moss anchor bake; the old GLB stays intact.
+	if m.get_surface_count()==3 and _book.has('moss_curtain') and _book.moss_curtain.hosts.has(id):
+		var material:=m.surface_get_material(2)
+		m.surface_remove(2)
+		var hosts:Dictionary=_book.moss_curtain.hosts[id]
+		MOSS_CURTAIN.append(m,hosts.groups,_book.moss_curtain.near.cells,level,material)
 	return m
 
 static func _cells(poses:Array,tile:float)->Dictionary:
