@@ -5,6 +5,7 @@ extends RefCounted
 const DIR := 'res://assets/photoreal/cypress/props/'
 const SCANS := 'res://assets/photoreal/'
 const FINISH := preload('res://assets/photoreal/cypress/props/MarinaFinish.gdshader')
+const JON_FINISH := preload('res://assets/photoreal/cypress/props/JonFinish.gdshader')
 const GLASS := preload('res://assets/photoreal/cypress/props/MarinaPane.gdshader')
 const SCREEN := preload('res://assets/photoreal/cypress/props/WovenScreen.gdshader')
 # scan, tint, coverage, normal gain, roughness floor, metal, capillarity, emission, UV/metre
@@ -50,6 +51,26 @@ func _material(slot: String) -> Material:
 	_finishes[slot] = m
 	return m
 
+## Jon rendering only: no re-use of the boathouse's painted green metal
+## material, no material or mesh cache mutation on another assembly.
+func _jon_material(slot: String) -> ShaderMaterial:
+	var key := 'jon:'+slot
+	if _finishes.has(key): return _finishes[key]
+	var levels := {'galvanised':0,'iron':1,'enamel':2,'jon_cowl':3,'jon_rubber':4}
+	assert(levels.has(slot),'Unknown jon finish '+slot)
+	var mode: int = levels[slot]
+	var scan := SCANS+('rusty_metal_02' if mode==0 else 'green_metal_rust')
+	var m := ShaderMaterial.new()
+	m.resource_name='CaddoJon_'+slot
+	m.shader=JON_FINISH
+	m.set_shader_parameter('finish_kind',mode)
+	m.set_shader_parameter('albedo_scan',load(scan+'_diff.webp'))
+	m.set_shader_parameter('normal_scan',load(scan+'_nor.webp'))
+	m.set_shader_parameter('arm_scan',load(scan+'_arm.webp'))
+	m.set_shader_parameter('wear_scan',load(SCANS+'rusty_metal_02_diff.webp'))
+	_finishes[key]=m
+	return m
+
 ## The bulbs' wires after dark: `lit` 0 by day, 1 at night.
 func glow(lit: float) -> void:
 	(_material('filament') as ShaderMaterial).set_shader_parameter('ember',SURFACES.filament[7]*(1.+5.*lit))
@@ -65,7 +86,7 @@ func mesh(kind: String) -> ArrayMesh:
 		if not SURFACES.has(name) and not name in ['glass','bulb','mesh']:
 			var imported := original.surface_get_material(s)
 			if imported: name=imported.resource_name.trim_prefix('cypress_')
-		out.surface_set_material(s, _material(name))
+		out.surface_set_material(s, _jon_material(name) if kind=='jon' else _material(name))
 	_meshes[kind] = out
 	return out
 

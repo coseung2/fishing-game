@@ -95,3 +95,17 @@ Ns 40
 map_Kd ../../weathered_brown_planks_diff.webp
 norm ../../weathered_brown_planks_nor.webp
 map_Pr -imfchan g ../../weathered_brown_planks_arm.webp
+
+newmtl cypress_jon_cowl
+Kd .60 .57 .51
+Ns 40
+map_Kd ../../green_metal_rust_diff.webp
+norm ../../green_metal_rust_nor.webp
+map_Pr -imfchan g ../../green_metal_rust_arm.webp
+
+newmtl cypress_jon_rubber
+Kd .60 .57 .51
+Ns 40
+map_Kd ../../green_metal_rust_diff.webp
+norm ../../green_metal_rust_nor.webp
+map_Pr -imfchan g ../../green_metal_rust_arm.webp

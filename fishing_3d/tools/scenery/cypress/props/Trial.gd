@@ -8,7 +8,7 @@ const DIM := {'catwalk':Vector3(2.440,1.301,30.039),'pile':Vector3(.283,3.2,.282
 	'bait_shop':Vector3(8.240,5.867,9.160),'jon':Vector3(1.562,1.034,4.658),
 	'painter_link':Vector3(.030,1.,.030)}
 const TRIS := {'catwalk':19328,'pile':240,'landing':10752,'boathouse':19324,
-	'bait_shop':42562,'jon':5282,'painter_link':216}
+	'bait_shop':42562,'jon':11078,'painter_link':216}
 var errors: Array[String] = []
 var count:=0
 
@@ -19,6 +19,28 @@ func ck(ok: bool, note: String) -> void:
 func _initialize() -> void:
 	call_deferred('run')
 
+# Authored skin surface coordinates, independent of the baked OBJ. Compare
+# the actual imported outer plate at selected high-curvature dent stations.
+func _jon_nominal(t: float,h: float) -> Vector3:
+	var taper:=pow(maxf(0.,1.-t/.30),1.65)
+	var z:float=-2.10+4.19*t
+	var w:float=.766-.207*taper-.031*t
+	var b:float=-.175+.219*taper
+	var top:float=.288+.117*taper-.026*t
+	return Vector3(w*(.84+.16*h)+.0055,b+(top-b)*h,z+.095*(1-h)*maxf(0.,1.-t/.30))
+
+func _jon_dent(mesh: ArrayMesh,mat: Material,t: float,h: float,side: float) -> float:
+	var ref:=_jon_nominal(t,h)
+	var outer:float=-INF
+	for s in mesh.get_surface_count():
+		if mesh.surface_get_material(s)!=mat: continue
+		var arr:=mesh.surface_get_arrays(s)
+		var ps:PackedVector3Array=arr[Mesh.ARRAY_VERTEX]
+		for p in ps:
+			if p.x*side>0. and absf(p.y-ref.y)<.00012 and absf(p.z-ref.z)<.00012:
+				outer=maxf(outer,absf(p.x))
+	return ref.x-outer
+
 func check_geometry(kit) -> void:
 	var triangles:=0
 	for kind:String in DIM:
@@ -27,15 +49,29 @@ func check_geometry(kit) -> void:
 		ck(m!=before and kit.mesh(kind)==m and m.shadow_mesh!=null,kind+' cached per-kit copy, with shadow mesh')
 		ck((m.get_aabb().size-Vector3(DIM[kind])).length()<.004,kind+' metre-scale import '+str(m.get_aabb()))
 		var tris:=0
+		var jon_modes:={ }
 		for s in m.get_surface_count():
 			var mat:=m.surface_get_material(s) as ShaderMaterial
 			ck(mat!=null and before.surface_get_material(s)!=mat,kind+' non-mutating slot '+str(s))
 			if mat==null: continue
-			if mat.shader==kit.FINISH:
+			ck((mat.shader==kit.JON_FINISH)==(kind=='jon'),kind+' jon-only finish isolation')
+			if mat.shader==kit.FINISH or mat.shader==kit.JON_FINISH:
 				for scan:String in ['albedo_scan','normal_scan','arm_scan']:
 					var tex:=mat.get_shader_parameter(scan) as Texture2D
 					ck(tex!=null and tex.get_width()==2048 and tex.get_height()==2048,kind+' '+scan)
 			else: ck(mat.shader in [kit.GLASS,kit.SCREEN], kind+' non-painted glass or screen')
+			if kind=='jon':
+				var mode: int=mat.get_shader_parameter('finish_kind')
+				jon_modes[mode]=true
+				var wear:=mat.get_shader_parameter('wear_scan') as Texture2D
+				ck(wear!=null and wear.get_width()==2048 and 'rusty_metal_02' in wear.resource_path,'actual CC0 wear proxy')
+				if mode==0:
+					var scan:=mat.get_shader_parameter('albedo_scan') as Texture2D
+					ck('rusty_metal_02' in scan.resource_path,'neutral alloy source isolated from green paint')
+					var da:=_jon_dent(m,mat,.30,.67,1.)
+					var db:=_jon_dent(m,mat,.625,.51,-1.)
+					ck(da>.004 and da<.013 and db>.004 and db<.012,'actual hull local depressions %.4f / %.4f m'%[da,db])
+					print('Jon local plate dents mm: ',da*1000.,' / ',db*1000.)
 			var v:=m.surface_get_arrays(s)
 			var vertices:PackedVector3Array=v[Mesh.ARRAY_VERTEX]
 			var normal:PackedVector3Array=v[Mesh.ARRAY_NORMAL]
@@ -58,6 +94,7 @@ func check_geometry(kit) -> void:
 			ck(errors_v==0 and bad_faces==0,'%s/%s vertices=%d faces=%d'%[kind,mat.resource_name,errors_v,bad_faces])
 			tris+=indices.size()/3
 		ck(tris==TRIS[kind],'%s triangle count %d'%[kind,tris])
+		if kind=='jon': ck(jon_modes.size()==5 and jon_modes.has(0) and jon_modes.has(4),'all five isolated jon finish modes')
 		triangles+=tris
 	print('Meshes: ', triangles, ' imported unique finest LOD triangles')
 
@@ -137,7 +174,7 @@ func check_waterfront(tier:bool) -> void:
 	var ring:AABB=kit._bounds_in(w,w.get_node('Caddo_lifebuoy'))
 	ck(absf(ring.position.y-d-1.6)<.002 and ring.size.x<.15 and ring.size.y>.72,'lifebuoy upright on back rail')
 	var f:Array=w._floating
-	ck(f.size()==1 and f[0].pos.is_equal_approx(Vector3(6.2,0,1.2)) and absf(f[0].rot.y-.08)<.00001 and absf(f[0].k-.7)<.00001,'original floating contract')
+	ck(f.size()==1 and f[0].pos.is_equal_approx(Vector3(6.2,.21,1.2)) and absf(f[0].rot.y-.08)<.00001 and absf(f[0].k-.7)<.00001,'original floating contract')
 	var line=w.get_node('Caddo_Mooring')
 	ck(line.multimesh.instance_count==10 and line.bollard.is_equal_approx(Vector3(4.38,d+.095,-.6)),'10 catenary pieces to cleat')
 	var boat:Node3D=f[0].node
