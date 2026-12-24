@@ -315,7 +315,7 @@ Poly Haven CC0 모델을 원거리까지 입체로 쓰도록 가공한 것이다
 
 ## Caddo Lake / Cypress Bayou (2026-12-23)
 
-Sources and provenance: [trees scan](cypress/trees/scan.json), [ground](../../tools/scenery/cypress/ground/README.md), [ridges](../../tools/scenery/cypress/ridges/README.md), [life](../../tools/scenery/cypress/life/README.md), [props](../../tools/scenery/cypress/props/README.md). The records include source URLs, sizes, SHA-256 and transformations; Credits.txt includes the CC BY attribution. Reference photographs are not shipped.
+Sources and provenance: [trees scan](cypress/trees/scan.json), [ground](../../tools/scenery/cypress/ground/README.md), [ridges](../../tools/scenery/cypress/ridges/README.md), [life](../../tools/scenery/cypress/life/README.md), [props](../../tools/scenery/cypress/props/README.md). The records include source URLs, sizes, SHA-256 and transformations; Credits.txt includes the CC BY attribution. Reference photographs are not shipped. The 10 foliage/moss color and normal/transmission atlas WebPs are original procedural outputs of `tools/scenery/cypress/trees/leaves.py` (fixed seed 184913; atlas sizes/cells in `cypress/trees/sprays.json`), not scans of reference photographs. Tree meshes are the original `grow.py` recipe with per-model seeds and hashes in `cypress/trees/bake.json`; the existing external bark scans remain separately attributed. Deleted prior landscape/foliage outputs are no longer runtime assets.
 
 | Runtime asset | Bytes | SHA-256 |
 | --- | ---: | --- |
@@ -337,23 +337,30 @@ Sources and provenance: [trees scan](cypress/trees/scan.json), [ground](../../to
 | cypress/life/plank_2.wav | 18028 | 12accea99ddb27a64b89d15d1579035ed6ab38565b93233b4301e4666df320d8 |
 | cypress/life/plank_3.wav | 16492 | c3f7ee275994adb1ff2d0a8c224d3e9755a27d411648a1992e618c12956fb6c5 |
 | cypress/life/plank_4.wav | 17068 | d9b879e51d01e886d4f912d1cf05bd9816d5352dc286401369e7a07f91b21d75 |
-| cypress/props/bait_shop.obj | 3628896 | 012f25ae789128bbdb007fbd2f450be188b4dc9e64711e41496fd18e49260a6b |
-| cypress/props/boathouse.obj | 1558329 | 3e0786a9b2a233bc9083800716e59b1f6d12cba3297bfed3cda37fe2706342c6 |
-| cypress/props/catwalk.obj | 1575145 | f7b9ccaf1420bfedfdb00f736eaad8916819f6a3ec1729ccd5a1509b68af890a |
-| cypress/props/jon.obj | 390870 | 517aaa17979dff52ab1e3f585141f95ca64a77621968f308d0c62b4212bd4e5b |
-| cypress/props/landing.obj | 863304 | ce5e01497a1a8e67291f0f6cee5a71c20d3e65ba244b1fa5c9a52c9378c48d93 |
-| cypress/props/marina_slots.mtl | 2558 | 8dcbda5d8cf2df06c5ffb443c801716cd597d5207e29ad6d20b8e9057305f2ce |
+| cypress/props/bait_shop.obj | 3664890 | 26ccdd40709e2aab2f846ed4f979394565b0a1b94097b3f49def8c1e346ab76c |
+| cypress/props/boathouse.obj | 1553954 | 84a3d7e76644b5de727246d1d6e533da3c53c8ecf0314446a631c271b9d3513e |
+| cypress/props/catwalk.obj | 1524196 | 9bf2f3fae5e7f3d6e26b867514910585f722b5cfb47f8f2ceca12a52048c194d |
+| cypress/props/jon.obj | 903017 | f09d1f09aa58eb9b06e8f305a1dc15b0db47ed046ac172c697cdfec22864ca3c |
+| cypress/props/landing.obj | 843139 | fd02361178521bcf6e61e9590f50c4eed48f56fefa54c7b151ee41da2760cf5b |
+| cypress/props/marina_slots.mtl | 2870 | 5585090e3b8d0ac1e0e7535726fdf394385e856765db9340fc95c850e62009ee |
 | cypress/props/painter_link.obj | 11003 | 306f7ac89ec75a654337dba3f93b31b8e68180a347568eb2a91ef4ed5a61f409 |
 | cypress/props/pile.obj | 19473 | f1641df97b888628b7fc9cd85ecf6bcfbac9574e16a5338a1449f1194746705e |
 | cypress/ridges/autumn_field_puresky_2k.hdr | 4374736 | c54d0b38c90417419f83ed695c56f47675565536b0d3aa9a023a7472a70ed844 |
-| cypress/ridges/bottomland_forms.glb | 217484 | e916b5594641e03f90165a6a20b1f46d1dd77a7c57c4b97cef4c3ebe41feb4aa |
 | cypress/ridges/caddo_bare_earth.png | 25454 | 44042225452a55512e3249dcbdbb37705e58add57d7dd917e6b2c51153b04319 |
-| cypress/trees/bald_fluted.glb | 7213296 | 42e82b7b48692810899979a974cbf760122b72ee2da46cd17dedfd41f13029f0 |
-| cypress/trees/bald_fork.glb | 7240860 | 4b01b39171db6320fe946eb82073ecd34e8e6500dac92a0c112b1fc6e8dd0c04 |
+| cypress/trees/bald_fluted.glb | 5404304 | 050519262eff821c0ee87a8cf40d41b841b1be9ea99b4671e9663b20daf3de91 |
+| cypress/trees/bald_fork.glb | 5437976 | 18c37e7afebb39342c83cff089a6fae5dce6bbfda30882a9725d56fd0041e45f |
 | cypress/trees/bark_arm.webp | 285474 | aa29724f99626d1a52b81cf6e42ee03e42a102a16485b09bf4d6a61363e001bc |
 | cypress/trees/bark_diff.webp | 1114974 | 2b91772ba2aa931aa27e80d69ba8356baa925345fc4bb0a64269b0497110897d |
 | cypress/trees/bark_nor.webp | 2297944 | 4caa5cd7b07e89fe005c1b4d856a6a554440c0000363392ad35fd6a72ffdf79e |
-| cypress/trees/knee.glb | 32968 | dfd1102335806ccde0b8e7574f0c7592fea21a9a17510ef2ca65f98f6e76d4b9 |
-| cypress/trees/tissue_diff.webp | 42196 | f0b3a0eaa18a3744800a5909b85ee07ed4793df54c554ca2d65e3a309d45ca83 |
-| cypress/trees/tissue_nra.webp | 102586 | 31da4b48d010fbbb8cb08ac203ad58256796db2b1737d9ecd35cbdfb43241912 |
-| cypress/trees/water_oak.glb | 5155220 | 8e68e73b2acb1a992d218579dd7688c0dda7b9d422b749c50323d2109abf6e60 |
+| cypress/trees/cypress_far_color.webp | 204524 | 604cc75b8fc0506cadf7d3cd42521a89687a96a15d0cf18cf76309b11f18010f |
+| cypress/trees/cypress_far_nt.webp | 239086 | e794e6245bb28cf96713d33f0f2d6d3effd0f561e78ade3dab09e2e6c396226c |
+| cypress/trees/cypress_near_color.webp | 425518 | 7925c5bfeae5420dd443bfdee02a40f4bb9e9676abba3f39ccdbf9ec75f7e77a |
+| cypress/trees/cypress_near_nt.webp | 340200 | c98b5892a21a24e787feb0ed33bc70a536c207b7c14a419e4fc33f6d38c54f6f |
+| cypress/trees/knee.glb | 32968 | 4b8bbac40fb67758c2c0ac9b2840ccd829d2ca7b4d99bd36fe3245e75a89f032 |
+| cypress/trees/moss_color.webp | 1247172 | eecc82d0694e60d68091b75a173180655185ffa18b76e605ee0cf34dc57a756d |
+| cypress/trees/moss_nt.webp | 1246980 | b99afeab80ae96fd06d438184da7dc3a0c01cb1107b7ec79de778e2bc07d32ac |
+| cypress/trees/oak_far_color.webp | 166688 | 7cac5867c909551f864e107605a856873cf406383f24b8251d9002eec23c22ba |
+| cypress/trees/oak_far_nt.webp | 259002 | 04ed71d5eefd6e865d4f301d6e0079a828da39df4a96e82bf543ba33695a0473 |
+| cypress/trees/oak_near_color.webp | 192124 | fe30348cbf420c7e9ad678749678d86a99e9b1a3c9b3f0d97a858b69f53d26fd |
+| cypress/trees/oak_near_nt.webp | 338356 | a24440cd0fbb4e61d9bcd203548066e5f7fc7aed4ca68927bfa06e46aaaf089f |
+| cypress/trees/water_oak.glb | 4117936 | 10c604a4cea7e7de69412bebb3118f281ecc8bf9c4ed56b295f1de6e50d5b05b |
