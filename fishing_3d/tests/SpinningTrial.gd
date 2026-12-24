@@ -82,6 +82,7 @@ func run() -> void:
 		casts += 1
 	check(casts >= 1 and casts < 12, 'a lie cast over again and again goes quiet (%d casts)' % casts)
 	w._fresh[0] = [0.0, Time.get_ticks_msec() - 120000]
+	w._empty.erase(0)
 	check(absf(w.freshness(0) - .5) < .05, 'and comes back with rest')
 
 	# What comes up the line: the lure's own drag, a knock, and a take, each

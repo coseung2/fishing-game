@@ -71,11 +71,28 @@ static func group_of(species_id: String) -> String:
 ## Lure takes by hour: the night group comes in the dark, the rest by day.
 const LURE_NIGHT := {"dawn": 1.0, "day": .8, "dusk": 1.2, "night": 1.3}
 const LURE_REST := {"dawn": 1.3, "day": 1.0, "dusk": 1.3, "night": .45}
+## A place's own lure hour, overriding the group at a named spot: at the bend
+## the mandarin fish hunts the riffles after dark.
+const LURE_AT := {"solgae_bend": {"riffle": {"night": {"mandarin_fish": 1.3}}}}
 
 
 ## How readily a fish takes a lure at `time`; no time or an unknown one is 1.
-static func lure_hour(species_id: String, time: String) -> float:
+static func lure_hour(species_id: String, time: String, place: String = "", spot: String = "") -> float:
 	if time == "":
 		return 1.0
+	var place_at: Dictionary = LURE_AT.get(place, {})
+	var spot_at: Dictionary = place_at.get(spot, {})
+	var hour_at: Dictionary = spot_at.get(time, {})
+	if hour_at.has(species_id):
+		return float(hour_at[species_id])
 	var table: Dictionary = LURE_NIGHT if species_id in GROUPS.night.species else LURE_REST
 	return float(table.get(time, 1.0))
+
+
+## How long the water waits between rises, against the place's own pace: in the
+## mountain stream the flies hatch as the sun goes down, and before it is up.
+const RISES := {"mist_valley": {"dusk": .33, "dawn": .55, "day": 1.35, "night": 3.5}}
+
+
+static func rise_share(place: String, period: String) -> float:
+	return float(RISES.get(place, {}).get(period, 1.0))
