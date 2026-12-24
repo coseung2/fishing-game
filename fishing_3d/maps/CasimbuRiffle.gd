@@ -18,6 +18,7 @@ const TURTLE_ROCK:=Vector3(11.0,0,-16.0)
 const CAMP_Z:=6.0
 const CasimbuFalls=preload('res://maps/photoreal/CasimbuFalls.gd')
 const CasimbuOuterRidges=preload('res://maps/photoreal/CasimbuOuterRidges.gd')
+const CasimbuForestLayers=preload('res://maps/photoreal/CasimbuForestLayers.gd')
 var _outer_ridges
 const CasimbuGrass=preload('res://maps/photoreal/CasimbuGrass.gd')
 const CasimbuGround=preload('res://maps/photoreal/CasimbuGround.gd')
@@ -154,6 +155,7 @@ func build():
 		Leaves.castanheira(self)
 		Leaves.thicket(self)
 		Leaves.floor_cover(self)
+		CasimbuForestLayers.far_layers(self,_outer_ridges)
 	# Low forested hills of the Brazilian shield, beyond the river.
 	ridges(Vector3(0,0,0),240,-PI,PI,24,'47613c',.3,180,3.0)
 	ridges(Vector3(0,0,0),310,-PI,PI,38,'5c7457',.4,180,11.0)
@@ -443,10 +445,12 @@ func islands():
 		for k in 2:
 			var at=Vector3(cxz+_build_randf_range(-2,2),.4,c.z+_build_randf_range(-1.5,1.5))
 			var span=_build_randf_range(1.6,2.6)
-			scenery(['shrub_02','shrub_04'][k],at,span,_build_randf()*TAU,120)
+			var yaw:=_build_randf()*TAU
+			if not scanned: scenery(['shrub_02','shrub_04'][k],at,span,yaw,120)
 			_snags.append(Vector3(at.x,at.z,span*.5+.3))
 	boulders(rocks,Color('3a3631'))
-	crowns(shrubs,Vector3(.62,.78,.5),[1,2],'4a3c30')
+	if scanned: CasimbuForestLayers.island_plants(self,rocks,shrubs)
+	else: crowns(shrubs,Vector3(.62,.78,.5),[1,2],'4a3c30')
 
 ## The far beach: a longtail canoe drawn up, a blue tarp over a hammock,
 ## a fire of driftwood with a pot on its stones.
