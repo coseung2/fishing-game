@@ -179,9 +179,9 @@ func ground_color(x,z)->Color:
 		var t:=Color(shade,shade,shade*1.05).lerp(Color(.60,.86,.40),to_grass)
 		# A worn strip of dry straw and bare soil where the turf gives way to rock.
 		# Rock -> fine gravel -> soil -> sparse dry grass -> lawn over 2-5 m.
-		t=t.lerp(t*Color(.90,.88,.83),smoothstep(.03,.14,to_grass)*(1.-smoothstep(.20,.34,to_grass))*.78)
-		t=t.lerp(t*Color(1.30,.94,.66),smoothstep(.20,.34,to_grass)*(1.-smoothstep(.45,.64,to_grass))*.88)
-		t=t.lerp(t*Color(1.18,.96,.70),smoothstep(.45,.62,to_grass)*(1.-smoothstep(.70,.88,to_grass))*.55)
+		t=t.lerp(t*Color(.82,.80,.76),smoothstep(.02,.15,to_grass)*(1.-smoothstep(.20,.36,to_grass))*.90)
+		t=t.lerp(t*Color(1.36,.92,.62),smoothstep(.20,.36,to_grass)*(1.-smoothstep(.46,.66,to_grass))*.95)
+		t=t.lerp(t*Color(1.25,1.0,.72),smoothstep(.46,.64,to_grass)*(1.-smoothstep(.72,.90,to_grass))*.65)
 		return Color(t.r,t.g,t.b,to_grass)
 	var c:=rock.lerp(grass,to_grass)
 	return Color(c.r,c.g,c.b,to_grass)
@@ -230,12 +230,12 @@ func _column_top(x:float,z:float)->float:
 	# left to soil and sand. The cutoff wanders with a finer noise so the edge
 	# is a broken, lobed boundary rather than a drawn contour.
 	var buried:=_turf(x,z)
-	var edge_cut:=clampf(.79+.10*noise.get_noise_2d(x*7.2+55.0,z*7.2-17.0),.68,.88)
-	# Where the columns stop, the drawn ground is back at full height, so the
-	# missing heads expose soil and grass, never a dark pit. A ragged high-
-	# frequency edge plus isolated low lobes inside the turf break the line.
+	var edge_cut:=clampf(.20+.08*noise.get_noise_2d(x*7.2+55.0,z*7.2-17.0),.12,.28)
+	# Where the columns stop, the missing heads expose the dark fine gravel
+	# and soil floor in a 2-5 m band before the lawn takes over. A ragged
+	# high-frequency edge plus isolated low lobes inside the band break the line.
 	if buried>edge_cut:
-		if buried<.92 and noise.get_noise_2d(x*2.6+11.0,z*2.6-7.0)>.42:
+		if buried<.42 and noise.get_noise_2d(x*2.6+11.0,z*2.6-7.0)>.42:
 			return drawn_height(x,z)+.022+.005*sin(x*5.3+z*3.7)
 		return -INF
 	if d>=0.0:
@@ -265,7 +265,7 @@ func _dim_boats(night:bool)->void:
 	if _boats.is_empty(): return
 	if _boat_dim==null:
 		_boat_dim=StandardMaterial3D.new()
-		_boat_dim.albedo_color=Color(0.0,0.0,0.0,.62)
+		_boat_dim.albedo_color=Color(0.0,0.0,0.0,.70)
 		_boat_dim.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 		_boat_dim.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 		_boat_dim.cull_mode=BaseMaterial3D.CULL_DISABLED
@@ -303,6 +303,7 @@ func _columns()->void:
 	rock.set_shader_parameter('barnacles',1.0)
 	rock.set_shader_parameter('drums',1.0)
 	rock.set_shader_parameter('rust',.95)
+	rock.set_shader_parameter('column_tone',1.0)
 	var farrock:=_lava_mat(Color('363739'),.45,1.0,.04,'dark_rock',.55)
 	farrock.set_shader_parameter('mirror_level',0.0)
 	farrock.set_shader_parameter('barnacles',1.0)
@@ -713,7 +714,6 @@ func build():
 		_columns()
 		_boundary_gravel()
 		_fracture_gravel()
-		_talus_piles()
 	else:
 		shelf_rocks()
 		yeo_rocks()
@@ -757,7 +757,7 @@ func build():
 		sea.set_shader_parameter('surf_map',ImageTexture.create_from_image(Image.create_from_data(SURF_W,SURF_D,false,Image.FORMAT_R8,keep('surf',_surf_map))))
 		sea.set_shader_parameter('surf_at',Vector4(SURF_X*.5-.25,SURF_Z*.5-.25,SURF_W*.5,SURF_D*.5))
 		# Keep the foam lace to the rock contact (0.2-1 m), not arcs far out.
-		sea.set_shader_parameter('surf_far',2.0)
+		sea.set_shader_parameter('surf_far',1.8)
 	# Islands out to sea; behind, Hallasan's long slope and its cones (oreum).
 	var far1:='3f5a52'; var far2:='52675f'; var hala:='5a6b5b'
 	var cone1:='4f6440'; var cone2:='4b5f3e'; var cone3:='56683f'
@@ -1059,7 +1059,8 @@ func _low_grass_pose(x:float,z:float,rng:RandomNumberGenerator,wide:=1.0)->Trans
 	var sx:=rng.randf_range(1.5,4.0)*wide
 	var sy:=rng.randf_range(.34,.64)
 	var b:=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(sx,sy,sx))
-	return Transform3D(b,Vector3(x,drawn_height(x,z)-.01,z))
+	var gy:=_gap_floor(x,z) if _turf(x,z)<.90 else drawn_height(x,z)
+	return Transform3D(b,Vector3(x,gy-.01,z))
 
 func _fields_scanned():
 	var wetland=load('res://maps/photoreal/Wetland.gd')
@@ -1115,7 +1116,7 @@ func _fields_scanned():
 			# Large blotches make clusters and bare patches, never a ribbon.
 			var dens:=smoothstep(-.16,.34,noise.get_noise_2d(tx*.11+31.0,tz*.11-9.0))
 			if edge.randf()>dens*.92: continue
-			var y:=drawn_height(tx,tz)
+			var y:=_gap_floor(tx,tz) if tt<.90 else drawn_height(tx,tz)
 			if edge.randf()<.84:
 				field_grass.append(_low_grass_pose(tx,tz,edge,edge.randf_range(.65,1.3)))
 			else:
@@ -1142,22 +1143,6 @@ func _fields_scanned():
 			if shelf(tx,tz)>.05 or _turf(tx,tz)<.16 or drawn_height(tx,tz)<.45: continue
 			field_grass.append(_low_grass_pose(tx,tz,lowrng,lowrng.randf_range(.55,1.3)))
 		if field_grass.size()>2800: break
-	if preload('res://maps/photoreal/ScanCover.gd').ready():
-		var vrng:=RandomNumberGenerator.new()
-		vrng.seed=64271
-		var vines:Array=[]
-		for i in 4200:
-			var x:=vrng.randf_range(-72.0,72.0)
-			var z:=vrng.randf_range(12.0,76.0)
-			if shelf(x,z)>.04 or _turf(x,z)<.24 or drawn_height(x,z)<.85: continue
-			if _field_sight(x,z) or (absf(x)<2.8 and z<17.0): continue
-			var blot:=smoothstep(.02,.42,noise.get_noise_2d(x*.09-21.0,z*.09+17.0))
-			if blot<.14 or vrng.randf()>blot*.46: continue
-			if vines.size()>=220: break
-			var scx:=vrng.randf_range(1.3,2.5)
-			vines.append(Transform3D(Basis(Vector3.UP,vrng.randf()*TAU).scaled(Vector3(scx,vrng.randf_range(.10,.20),scx*vrng.randf_range(.8,1.2))),Vector3(x,drawn_height(x,z)+.02,z)))
-		if not vines.is_empty():
-			preload('res://maps/photoreal/ScanCover.gd').spread(self,'shrub',vines,11.0,56.0,true)
 	wetland.batch_cover(self,'grass',field_grass,114.0)
 	var shrubs:=['shrub_01','shrub_02','shrub_03','shrub_04']
 	for i in 54:

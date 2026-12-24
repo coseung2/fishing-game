@@ -179,8 +179,9 @@ static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed
 		var own := .05 + .45 * _chance(idx, 0, 3, seed_value)
 		var glued := false
 		var high: float = float(highs[idx])
-		var tilt := _tilt_at(at, seed_value) + Vector2(_chance(idx, 0, 4, seed_value) - .5, _chance(idx, 0, 5, seed_value) - .5) * .004
-		if tilt.length() > .050: tilt = tilt.normalized() * .050
+		var ta := _chance(idx, 0, 51, seed_value) * TAU
+		var tm := lerpf(.017, .087, _chance(idx, 0, 52, seed_value))
+		var tilt := Vector2(cos(ta), sin(ta)) * tm
 		var down: float = minf(foot.call(at.x, at.y), high - .3)
 		audit.append([at, down, high])
 		var worn := .34 + .66 * _chance(idx, 0, 10, seed_value)
@@ -370,7 +371,8 @@ static func block_mesh(seed_value: int, length: float, radius: float, sides: int
 
 static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colours: PackedColorArray, indices: PackedInt32Array, at: Vector2, poly: PackedVector2Array, high: float, down: float, tilt: Vector2, own: float, serial: int, seed_value: int, worn: float, glued: bool, cap_bottom:=false, can_pool:=false) -> void:
 	var n := poly.size()
-	var shade := Color(own, 1, 0)
+	var tone := _chance(serial, 0, 46, seed_value)
+	var shade := Color(own, 1, 0, tone)
 	# Dished top 3-6 cm deep; a few percent of land heads hold a small standing
 	# pool (COLOR.b into JejuBasalt). Glued weathered heads keep a much flatter
 	# top so their overlap hides the seam.
@@ -383,14 +385,14 @@ static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colo
 		slant = Vector2(cos(sa), sin(sa)) * lerpf(.12, .26, _chance(serial, 0, 37, seed_value))
 	var dished := _chance(serial, 0, 41, seed_value) < .28
 	var dish := lerpf(.006, .016, worn) + (lerpf(.012, .042, _chance(serial, 0, 40, seed_value)) if dished else 0.0)
-	var bigbreak := (not glued) and _chance(serial, 0, 38, seed_value) < .25
+	var bigbreak := (not glued) and _chance(serial, 0, 38, seed_value) < .28
 	var bk1 := int(_chance(serial, 0, 39, seed_value) * n) % n
 	var bk2 := (bk1 + 1) % n if _chance(serial, 0, 42, seed_value) < .38 else -1
 	var rin := (.48 if puddle else .60) + .07 * _chance(serial, 0, 22, seed_value)
 	var centre_y := high - dish
 	var first := points.size()
 	var pool_dir := Vector2(cos(_chance(serial, 0, 23, seed_value) * TAU), sin(_chance(serial, 0, 24, seed_value) * TAU))
-	var pcol := Color(own, 1, 0)
+	var pcol := Color(own, 1, 0, tone)
 	points.append(Vector3(at.x, centre_y, at.y))
 	normals.append(Vector3(-tilt.x * .6, 1, -tilt.y * .6).normalized())
 	colours.append(pcol)
@@ -400,7 +402,7 @@ static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colo
 		var iy := centre_y + .002 + dish * .38 + q.dot(tilt + slant)
 		points.append(Vector3(at.x + q.x, iy, at.y + q.y))
 		normals.append(Vector3(q.normalized().x * .25 - tilt.x, 1, q.normalized().y * .25 - tilt.y).normalized())
-		colours.append(Color(own, 1, 0))
+		colours.append(Color(own, 1, 0, tone))
 	var rim_q: Array[Vector2] = []
 	var rim_y: Array[float] = []
 	var shoulder_y: Array[float] = []
@@ -415,13 +417,13 @@ static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colo
 		drop = minf(drop, .014)
 		var cut_m := 0.0
 		if bigbreak:
-			if k == bk1: cut_m = .05 + .15 * _chance(serial + k * 53, 0, 43, seed_value)
-			elif k == bk2: cut_m = .03 + .08 * _chance(serial + k * 53, 0, 43, seed_value)
+			if k == bk1: cut_m = .08 + .17 * _chance(serial + k * 53, 0, 43, seed_value)
+			elif k == bk2: cut_m = .04 + .10 * _chance(serial + k * 53, 0, 43, seed_value)
 		var q := p * shrink
 		if cut_m > 0.0:
 			var plen := maxf(p.length(), .05)
-			q = p * clampf(1.0 - cut_m / plen, .35, .95)
-			drop += cut_m * .28
+			q = p * clampf(1.0 - cut_m / plen, .25, .95)
+			drop += cut_m * .35
 		var ry := high + q.dot(tilt + slant) - drop
 		rim_q.append(q)
 		rim_y.append(ry)
@@ -463,14 +465,14 @@ static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colo
 			var yy := shoulder_y[k] if e == 0 else shoulder_y[(k + 1) % n]
 			points.append(Vector3(at.x + p.x, yy, at.y + p.y))
 			normals.append((face + Vector3(p.normalized().x, 0, p.normalized().y) * .35).normalized())
-			colours.append(Color(own, 1, 0))
+			colours.append(Color(own, 1, 0, tone))
 		for m in levels.size():
 			for e in 2:
 				var p := (a if e == 0 else b) * float(slips[m]) + (shifts[m] as Vector2)
 				points.append(Vector3(at.x + p.x, float(levels[m]), at.y + p.y))
 				var rad := (a if e == 0 else b).normalized()
 				normals.append((face + Vector3(rad.x, 0, rad.y) * .32).normalized())
-				colours.append(Color(own, .82 if m > 0 else 1.0, 0))
+				colours.append(Color(own, .82 if m > 0 else 1.0, 0, tone))
 		var rings := levels.size() + 2
 		for m in rings - 1:
 			var c := from + m * 2
@@ -489,12 +491,12 @@ static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colo
 		var dn := Vector3(0, -1, 0)
 		points.append(Vector3(at.x, bot_y, at.y))
 		normals.append(dn)
-		colours.append(Color(own, .8, 0))
+		colours.append(Color(own, .8, 0, tone))
 		for k in n:
 			var p := poly[k] * bot_slip + bot_shift
 			points.append(Vector3(at.x + p.x, bot_y, at.y + p.y))
 			normals.append(dn)
-			colours.append(Color(own, .8, 0))
+			colours.append(Color(own, .8, 0, tone))
 		for k in n:
 			var l := (k + 1) % n
 			var c0 := points[bc]
