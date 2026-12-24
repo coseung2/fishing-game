@@ -1,0 +1,208 @@
+{
+  "checks": 62,
+  "failures": 0,
+  "support_triangles": 2176,
+  "turtles": [
+    {
+      "belly_offset": -0.221623033285141,
+      "fit": {
+        "legs": {
+          "fore_left": {
+            "delta": 0.02,
+            "foot_gap": 0.00293925542935641,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          },
+          "fore_right": {
+            "delta": -0.015,
+            "foot_gap": 0.00419766872347025,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          },
+          "hind_left": {
+            "delta": -0.005,
+            "foot_gap": 0.00407009177633855,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          },
+          "hind_right": {
+            "delta": 0.025,
+            "foot_gap": 0.00688719855116138,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          }
+        },
+        "max_gap": 0.0521237914630258,
+        "median_gap": 0.0132111123749062,
+        "pitch": -0.0523598775598299,
+        "roll": -0.226892802759263
+      },
+      "hits": 60,
+      "home": "(10.45, 0.3, -16.25)",
+      "legs": {
+        "fore_left": {
+          "foot_gap": 0.00293925542935641,
+          "foot_hits": 33,
+          "min_gap": 0.00268029859572214,
+          "volume": 7.50533680123529e-05
+        },
+        "fore_right": {
+          "foot_gap": 0.00419765382230906,
+          "foot_hits": 31,
+          "min_gap": 0.00419765382230906,
+          "volume": 7.93837513507848e-05
+        },
+        "hind_left": {
+          "foot_gap": 0.00407009177633855,
+          "foot_hits": 33,
+          "min_gap": 0.00407009177633855,
+          "volume": 7.56184799683978e-05
+        },
+        "hind_right": {
+          "foot_gap": 0.00688719855116138,
+          "foot_hits": 33,
+          "min_gap": 0.00688719855116138,
+          "volume": 7.31588976729351e-05
+        }
+      },
+      "max_gap": 0.0521237769182703,
+      "median_gap": 0.0132111127313119,
+      "min_gap": 0.00100003419494976,
+      "yaw": 2.03465437889099
+    },
+    {
+      "belly_offset": -0.258848279714584,
+      "fit": {
+        "legs": {
+          "fore_left": {
+            "delta": 0.005,
+            "foot_gap": 0.00453573691496523,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          },
+          "fore_right": {
+            "delta": -0.02,
+            "foot_gap": 0.0138871958651782,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          },
+          "hind_left": {
+            "delta": 0.005,
+            "foot_gap": 0.000786856555433438,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          },
+          "hind_right": {
+            "delta": 0.015,
+            "foot_gap": 0.00556205137026425,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          }
+        },
+        "max_gap": 0.0263041543589507,
+        "median_gap": 0.0137379025533543,
+        "pitch": 0.0349065850398866,
+        "roll": -0.0174532925199433
+      },
+      "hits": 60,
+      "home": "(11.05, 0.38, -15.85)",
+      "legs": {
+        "fore_left": {
+          "foot_gap": 0.00453573691496523,
+          "foot_hits": 33,
+          "min_gap": 0.00453573691496523,
+          "volume": 7.6037423696107e-05
+        },
+        "fore_right": {
+          "foot_gap": 0.0138871958651782,
+          "foot_hits": 31,
+          "min_gap": 0.00162455815573542,
+          "volume": 8.05661483506507e-05
+        },
+        "hind_left": {
+          "foot_gap": 0.000786856555433438,
+          "foot_hits": 33,
+          "min_gap": 0.000786856555433438,
+          "volume": 7.41787031680966e-05
+        },
+        "hind_right": {
+          "foot_gap": 0.00556205137026425,
+          "foot_hits": 33,
+          "min_gap": 0.000743111357908374,
+          "volume": 7.33551664400996e-05
+        }
+      },
+      "max_gap": 0.0263041614731473,
+      "median_gap": 0.0137379096675509,
+      "min_gap": 0.00100000711419662,
+      "yaw": 0.937709212303162
+    },
+    {
+      "belly_offset": -0.209940925240517,
+      "fit": {
+        "legs": {
+          "fore_left": {
+            "delta": -0.005,
+            "foot_gap": 0.00301691452017895,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          },
+          "fore_right": {
+            "delta": -0.02,
+            "foot_gap": 0.000998333498448092,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          },
+          "hind_left": {
+            "delta": -0.025,
+            "foot_gap": 0.00410568875039952,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          },
+          "hind_right": {
+            "delta": 0.065,
+            "foot_gap": 4.02592325263185e-05,
+            "max_penetration": 0.0,
+            "tuck": 0.01
+          }
+        },
+        "max_gap": 0.0426022608895665,
+        "median_gap": 0.0266501170438171,
+        "pitch": 0.349065850398866,
+        "roll": -0.0349065850398866
+      },
+      "hits": 60,
+      "home": "(11.65, 0.28, -16.1)",
+      "legs": {
+        "fore_left": {
+          "foot_gap": 0.00301690706959835,
+          "foot_hits": 31,
+          "min_gap": 0.00262953773779147,
+          "volume": 7.74434697632387e-05
+        },
+        "fore_right": {
+          "foot_gap": 0.000998333498448092,
+          "foot_hits": 31,
+          "min_gap": 0.000998333498448092,
+          "volume": 8.05661483506507e-05
+        },
+        "hind_left": {
+          "foot_gap": 0.00410568129981892,
+          "foot_hits": 30,
+          "min_gap": 0.000599995965079028,
+          "volume": 8.01769924692053e-05
+        },
+        "hind_right": {
+          "foot_gap": 4.02666831069154e-05,
+          "foot_hits": 32,
+          "min_gap": 4.02666831069154e-05,
+          "volume": 7.28803709080239e-05
+        }
+      },
+      "max_gap": 0.0426022494357732,
+      "median_gap": 0.0266501055900239,
+      "min_gap": 0.00100001834852911,
+      "yaw": 2.72664213180542
+    }
+  ]
+}

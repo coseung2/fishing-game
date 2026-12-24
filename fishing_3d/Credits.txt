@@ -267,6 +267,8 @@ https://polyhaven.com/a/denim_fabric
 https://polyhaven.com/a/poly_wool_herringbone
 https://polyhaven.com/a/rough_wood
 
+Tropical leaf sprays (assets/photoreal/tropical): original work of this project, drawn leaf by leaf by tools/scenery/tropical/leaves.py. No photograph is used.
+
 Splash sheet and drops (maps/photoreal/SplashSheet.gdshader, SplashDrops.gdshader): the lip that rolls over, the bright edge of a tear and the shape and drag of the drops adapted from water-shader-lab, David Xu (@wobsobby). The repository has no licence file; the author offers it in the post that announces it: "grab the source for you and your agents to play with and make your own!" (24 December 2026)
 https://x.com/wobsobby/status/2135856472932368562
 https://github.com/dxu/water-shader-lab
