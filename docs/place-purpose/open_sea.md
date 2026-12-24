@@ -69,14 +69,14 @@
 |---|---|---|
 | 자리 | 육지가 없어 `shore()`가 늘 -40이고, 배 둘레 수심은 23~29 m다. `Spots.classify`는 얕은 물(1.2 m)도 가장자리(5 m)도 아니고, 바닥 노이즈는 `build()`가 `noise.frequency=.05`로 두고(`fishing_3d/maps/OpenSea.gd:58-59`) `height()`가 `x*.08`을 넘겨 실제 배율이 x × .004로 아주 완만하다. 2.5 m 사이 수심 차가 0.6 m(`STEEP_M`)에 못 미쳐 `dropoff`도 나오지 않는다. 그래서 **어디에 던져도 `deep`**이다(피클이 같은 식으로 계산해 선미 8방향 12·20·26 m 24곳 모두 `deep`, 2.5 m 사이 수심 차 최대 약 0.15 m를 확인) | `fishing_3d/maps/OpenSea.gd:27-33`, `fishing_3d/scripts/fishing/Spots.gd:35-45`, `:71-92` |
 | 방식 | 두 규칙(바닥 `deep, dropoff` → 옥돔·눈볼대·참조기 1.8, 중층 `deep, dropoff` → 방어·부시리 1.8, 삼치 1.6)이 바다 전체에서 늘 맞는다. 채비만 고르면 되고 **어디·언제는 상관없다** | `fishing_3d/scripts/fishing/Styles.gd:110-121` |
-| 라이징 | −45~45 m 정사각 격자(3 m 간격, 수심 5 m보다 깊은 곳) 중 카메라 앞 7~34 m에 드는 무작위 자리에서 평균 **약 7초마다** 하나(`rise_every` 6.0에 0.8초를 더한 지수 간격, 맞는 자리가 없으면 더 뜸함)(뛰어오름 45 %). 가까이 던지면 수면 2.0, 중층 1.5배(4.5 m, 8초 안). 무리가 아니라 매번 다른 자리라 따라갈 것이 없고, 너무 잦아 신호가 아니라 배경이 된다 | `fishing_3d/maps/OpenSea.gd:286`, `fishing_3d/maps/MapBase.gd:1410-1437`, `:1465-1515`, `fishing_3d/scripts/fishing/Spots.gd:57-60`, `:95-116` |
+| 라이징 | −45~45 m 정사각 격자(3 m 간격, 수심 5 m보다 깊은 곳) 중 카메라 앞 7~29 m에 드는 무작위 자리에서 평균 **약 7초마다** 하나(`rise_every` 6.0에 0.8초를 더한 지수 간격, 맞는 자리가 없으면 더 뜸함)(뛰어오름 45 %). 가까이 던지면 수면 2.0, 중층 1.5배(4.5 m, 최근 8초 안의 솟음). 무리가 아니라 매번 다른 자리라 따라갈 것이 없고, 너무 잦아 신호가 아니라 배경이 된다 | `fishing_3d/maps/OpenSea.gd:286`, `fishing_3d/maps/MapBase.gd`, `fishing_3d/scripts/fishing/Spots.gd` |
 | 새 | 선미 위 (0, 14, 16)에 반경 14 m, 5마리. 먼 쪽 (30, 10, -30)에 반경 30 m, 3마리. 고기와 상관없이 늘 같은 자리에서 돈다. 색도 흰 갈매기다 | `fishing_3d/maps/OpenSea.gd:282-284`, `fishing_3d/maps/MapBase.gd:1302-1331` |
 | 어군 | 산빛 저수지만 켜져 있다 | `fishing_3d/scripts/fishing/Schools.gd:25` |
 | 시간·물때 | 회유어(삼치·방어·부시리·잿방어·고등어·전갱이)는 새벽·저녁 1.6, 밤 0.7. 먼바다 물때 오프셋 700분이라 새벽 출조는 들물, 낮은 날물, 저녁은 만조. 회유어 물때표는 들물·날물 1.5 | `fishing_3d/scripts/fishing/Feeding.gd:26-33`, `fishing_3d/scripts/fishing/Tides.gd:36-50`, `fishing_3d/scripts/fishing/GameClock.gd:22-26` |
 | 의뢰 | 먼바다 의뢰가 없다 | `fishing_3d/scripts/records/Requests.gd:28-40`, `fishing_3d/scripts/shop/Purse.gd:31-32` |
 | 어종 | 19종. 회유어(수면·중층): 고등어, 전갱이, 방어, 부시리, 참다랑어, 돛새치, 가다랑어, 잿방어, 만새기, 삼치, 갈치, 불볼락. 바닥: 조피볼락, 참조기, 대구, 민어, 명태, 눈볼대, 옥돔 | `fishing_3d/maps/MapCatalog.gd:55-57`, `:72`, `fishing_3d/scripts/fishing/Rigs.gd:155-170`, `:103`, `:106`, `:107` |
 
-던질 수 있는 거리는 3~26 m, 힘껏 던지면 약 30 m다(`fishing_3d/Angling.gd:644-650`). 라이징은 눈에서 7~34 m에 서므로(`fishing_3d/maps/MapBase.gd:1504`) 신호를 사거리 안에 둘 수 있다.
+던질 수 있는 거리는 3~26 m, 힘껏 던지면 약 30 m다(`fishing_3d/Angling.gd:644-650`). 라이징은 눈에서 7~29 m에 서므로(`fishing_3d/maps/MapBase.gd` `RISE_FAR`) 파워 투척 사거리 안에 둘 수 있다.
 
 ### 4.2 규칙: 새떼 아래 보일
 

@@ -58,8 +58,9 @@ const BY_COLUMN := {
 const RISE_M := 4.5
 const RISE_MSEC := 8000
 const RISE := {"surface": 2.0, "mid": 1.5, "bottom": 1.0}
-## Kinds that lie in midwater but come up for flies: a rise is one of them.
-const RISERS := {"sancheoneo": 4.0}
+## Kinds that lie in midwater but come up for flies: at a rise they are read
+## as fish of this column, with its column and rise factors.
+const RISE_AS := {"sancheoneo": "surface"}
 
 
 static func enabled(world: Object) -> bool:
@@ -94,14 +95,30 @@ static func classify(world: Object, at: Vector3) -> String:
 	return OPEN
 
 
-## True when the place's last rise was close to `at` and recent.
+## True when the place's nearest rise in the last RISE_MSEC was close to `at`.
 static func rise_near(world: Object, at: Vector3, now_msec: int) -> bool:
-	var last: Variant = world.get("last_rise")
-	if not last is Dictionary or not (last as Dictionary).has("at"):
+	var list: Variant = world.get("rises")
+	if not list is Array:
 		return false
-	var p: Vector3 = last["at"]
-	var age := now_msec - int(last.get("msec", -RISE_MSEC - 1))
-	return age >= 0 and age <= RISE_MSEC and Vector2(p.x - at.x, p.z - at.z).length() <= RISE_M
+	var nearest := INF
+	for one in list:
+		if not one is Dictionary or not (one as Dictionary).has("at"):
+			continue
+		var p: Vector3 = one["at"]
+		var age := now_msec - int(one.get("msec", -RISE_MSEC - 1))
+		if age >= 0 and age <= RISE_MSEC:
+			nearest = minf(nearest, Vector2(p.x - at.x, p.z - at.z).length())
+	return nearest <= RISE_M
+
+
+## Conditions with the rig's column added for a rise, so the kinds that rise
+## are weighed as the fish they come up as.
+static func with_rise_column(conditions: Dictionary) -> Dictionary:
+	if conditions.get("rise", "") != "near" or not conditions.has("column"):
+		return conditions
+	var out := conditions.duplicate()
+	out["rise_column"] = str(conditions["column"])
+	return out
 
 
 ## Bite conditions for a cast landing at `at`. Empty where spots are off, and
@@ -118,12 +135,19 @@ static func conditions(world: Object, at: Vector3, now_msec: int) -> Dictionary:
 	return out
 
 
-## species_id -> {"spot": table, "rise": table} for BiteModel.
+## species_id -> {"spot": table, "rise": table, "rise_column": table} for BiteModel.
 static func bite_traits() -> Dictionary:
 	var out := {}
 	for species_id in Rigs.FEEDS:
 		var column: String = Rigs.FEEDS[species_id]
-		out[species_id] = {"spot": BY_COLUMN[column].duplicate(), "rise": {"near": RISERS.get(species_id, RISE[column])}}
+		var at_rise: String = RISE_AS.get(species_id, column)
+		var own: Dictionary = {"spot": BY_COLUMN[column].duplicate(), "rise": {"near": RISE[at_rise]}}
+		if at_rise != column:
+			var shift := {}
+			for at in Rigs.COLUMNS:
+				shift[at] = Rigs.column_factor(at_rise, at) / Rigs.column_factor(column, at)
+			own["rise_column"] = shift
+		out[species_id] = own
 	return out
 
 
