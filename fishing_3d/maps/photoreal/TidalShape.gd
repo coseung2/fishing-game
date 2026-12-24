@@ -77,20 +77,20 @@ static func bed(x: float, z: float) -> float:
 	# Small lumps are held off near the water, so the shore is one clean step
 	# rather than a sheet of half-flooded mud. Its steepness and height change
 	# along the bank: here it crumbles in slumped blocks, there it shelves out.
-	var sw := lerpf(.26, .88, smoothstep(.25, .75, n(x * .23 + 47.0, z * .23 + 13.0)))
-	var quiet := smoothstep(sw * .32, sw * 1.7, d)
+	var sw := lerpf(.20, 1.45, smoothstep(.18, .82, n(x * .19 + 47.0, z * .19 + 13.0) * .65 + n(x * .55 + 3.0, z * .55 + 71.0) * .35))
+	var quiet := smoothstep(sw * .28, sw * 1.6, d)
 	y += ((n(x * .55 + 40.0, z * .55 + 40.0) - .5) * .034 + (n(x * 1.9 + 40.0, z * 1.9 + 40.0) - .5) * .022 * smoothstep(-1.0, 1.0, s) * (1.0 - smoothstep(6.0, 12.0, d))) * quiet
 	y += .14 * smoothstep(7.0, 45.0, d) + (n(x * .06, z * .06) - .5) * .12 * smoothstep(4.0, 12.0, d)
 	# Roughness of 5 to 15 cm breaks the smooth humps and the lips of channels.
 	y += ((n(x * .58 + 17.0, z * .58 + 43.0) - .5) * .105 + (n(x * 1.21 + 71.0, z * 1.21 + 9.0) - .5) * .065 + (n(x * 2.35 + 3.0, z * 2.35 + 29.0) - .5) * .030) * smoothstep(.45, 1.5, d)
 	# Slumped blocks of bank that have given way, and notches bitten back behind them.
-	var band := smoothstep(.04, .28, d) * (1.0 - smoothstep(.45, 1.35, d))
-	y += (.075 + .05 * n(x * 4.1 + 9.0, z * 4.1 + 31.0)) * smoothstep(.55, .77, n(x * 2.3 + 13.0, z * 2.3 + 57.0) * .6 + n(x * 5.1 + 3.0, z * 5.1 + 4.0) * .4) * band
-	y -= .028 * smoothstep(.58, .80, n(x * .83 + 57.0, z * .83 + 23.0) * .65 + n(x * 2.6 + 7.0, z * 2.6) * .35) * band
+	var band := smoothstep(.03, .22, d) * (1.0 - smoothstep(.35, 1.5, d))
+	y += (.06 + .10 * n(x * 3.7 + 9.0, z * 3.7 + 31.0)) * smoothstep(.50, .74, n(x * 1.7 + 13.0, z * 1.7 + 57.0) * .62 + n(x * 4.3 + 3.0, z * 4.3 + 4.0) * .38) * band
+	y -= .05 * smoothstep(.54, .78, n(x * .71 + 57.0, z * .71 + 23.0) * .60 + n(x * 2.2 + 7.0, z * 2.2) * .40) * band
 	y += scar(x, z, s)
 	# Shallow pans that the ebb leaves full.
 	y -= .055 * smoothstep(.66, .84, n(x * .15 + 110.0, z * .19 + 23.0) * .75 + n(x * .62 + 5.0, z * .62 + 90.0) * .25) * smoothstep(3.0, 6.0, d) * (1.0 - smoothstep(19.0, 21.0, z))
-	var lift := lerpf(.12, .19, n(x * .14 + 5.0, z * .14 + 71.0))
+	var lift := lerpf(.14, .30, n(x * .17 + 5.0, z * .17 + 71.0))
 	return lerpf(-.112, y + lift, smoothstep(0.0, sw, d))
 
 
@@ -468,18 +468,18 @@ static func rills_made() -> Array:
 	buf.fill(0)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 521071
-	for i in 2000:
+	for i in 2600:
 		var x := rng.randf_range(RILL_AT.x + 2.0, RILL_AT.x + RILL_SPAN.x - 2.0)
 		var z := rng.randf_range(RILL_AT.y + 2.0, RILL_AT.y + RILL_SPAN.y - 2.0)
 		var dice := rng.randf()
 		var length := rng.randf_range(3.0, 10.0)
-		var half := rng.randf_range(.024, .056)
-		var deep := rng.randf_range(.010, .022)
+		var half := rng.randf_range(.024, .060)
+		var deep := rng.randf_range(.011, .025)
 		if z > 21.2: continue
-		if shore(x, z) < 1.2: continue
+		if shore(x, z) < .55: continue
 		if absf(x) < 4.4 and z > 13.5: continue
 		var patch := n(x * .17 + 41.0, z * .17 + 13.0) * .62 + n(x * .55 + 9.0, z * .55 + 71.0) * .38
-		if patch < .42 or dice > .9 or marsh(x, z) > .45: continue
+		if patch < .36 or dice > .92 or marsh(x, z) > .5: continue
 		_grow_rill(buf, w, h, rng, Vector2(x, z), 0, length, half, deep, 0)
 	# A line of footprints left in the wet mud beside the plank walk's landing.
 	var way := Vector2(.52, -.85).normalized()
@@ -518,7 +518,7 @@ static func _grow_rill(buf: PackedByteArray, w: int, h: int, rng: RandomNumberGe
 		drift *= .996
 		p += Vector2(cos(heading), sin(heading)) * STEP
 		if p.x < RILL_AT.x + 1.0 or p.x > RILL_AT.x + RILL_SPAN.x - 1.0 or p.y < RILL_AT.y + 1.0 or p.y > 21.2: break
-		if shore(p.x, p.y) < .55 or (absf(p.x) < 4.4 and p.y > 13.5): break
+		if shore(p.x, p.y) < .35 or (absf(p.x) < 4.4 and p.y > 13.5): break
 		if k >= guard:
 			var ci := int((p.x - RILL_AT.x) / RILL_CELL)
 			var cj := int((p.y - RILL_AT.y) / RILL_CELL)

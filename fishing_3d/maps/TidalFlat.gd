@@ -25,7 +25,7 @@ const APRON_TOP:=1.1
 const DIKE_TOP:=3.2
 ## The lamp's bearing. The sun is painted on the same bearing, lower: a lamp
 ## as low as an evening sun would lose every shadow that ties things down.
-const SUN_YAW:=168.0
+const SUN_YAW:=230.0
 
 func _init():
 	super()
@@ -87,24 +87,27 @@ func build():
 	Works.build(self)
 	if scanned: Plants.build(self)
 	var env:Environment=weather({'sky_light':true,
-		'horizon':Vector3(1.0,.74,.52),'zenith':Vector3(.32,.42,.66),
-		'cloud_light':Vector3(1.0,.78,.58),'cloud_dark':Vector3(.42,.42,.46),'cover':Vector2(.28,.64),
-		'ambient':Color('d4bfa6'),'ambient_energy':.74,
-		'fog':.0045,'fog_sky':.5,'fog_color':Color('a99a94'),'sun_scatter':.12,
-		'sun_angle':Vector3(-26,SUN_YAW,0),'sun_color':Color('ffd0a2'),'sun_energy':1.15,
+		'horizon':Vector3(1.0,.62,.34),'zenith':Vector3(.26,.34,.58),
+		'cloud_light':Vector3(1.0,.68,.42),'cloud_dark':Vector3(.34,.32,.40),'cover':Vector2(.24,.58),
+		'ambient':Color('c4ab92'),'ambient_energy':.55,
+		'fog':.0050,'fog_sky':.52,'fog_color':Color('c09a84'),'sun_scatter':.16,
+		'sun_angle':Vector3(-10,SUN_YAW,0),'sun_color':Color('ffb26a'),'sun_energy':1.9,
 		'deep':Vector3(.04,.05,.05),'shallow':Vector3(.08,.08,.075),
-		'reflect_far':Vector3(.86,.66,.48),'reflect_near':Vector3(.3,.3,.31),
+		'reflect_far':Vector3(.90,.64,.42),'reflect_near':Vector3(.3,.3,.31),
 		'murk':.6,'clarity':.15,'water_size':6400.0,
-		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.05,'white':5.0,'bloom':.3,'bloom_threshold':.9,
+		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.02,'white':5.0,'bloom':.3,'bloom_threshold':.9,
 		'mirror_far':5200.0,
 	})
 	if scanned: _evening(env)
 	life()
+	_shadow_atlas=4096
 	var had:=get_child_count()
 	waterside_kit()
 	# The kit's tufts are midsummer green; here the year is nearly out.
 	for i in range(had,get_child_count()):
-		if get_child(i) is GeometryInstance3D: get_child(i).set_instance_shader_parameter('season',.9)
+		if get_child(i) is GeometryInstance3D:
+			get_child(i).set_instance_shader_parameter('season',.9)
+			get_child(i).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if scanned:
 		Plants.own_tufts(self,get_children().slice(had))
 		preload('res://maps/photoreal/TidalMud.gd').settle(_mud)
@@ -140,6 +143,7 @@ var _told:=[]
 ## dawn, high by day.
 func _sun_way()->Vector3:
 	var lamp:=Basis.from_euler(sun.rotation).z
+	if _hour.dark>0.5: return lamp.normalized()
 	var up:=deg_to_rad(lerpf(9.5,33.0,_hour.noon))
 	return (Vector3(lamp.x,0,lamp.z).normalized()*cos(up)+Vector3.UP*sin(up)).normalized()
 
@@ -208,11 +212,13 @@ func _tell()->void:
 			var v:Variant=_sky.get_shader_parameter(k)
 			if v!=null: m.set_shader_parameter(k,v)
 	var now:Dictionary=skies.now
-	var strong:float=clampf(1.0-now.deck*1.15,0.0,1.0)*(1.0-_hour.dark)*now.sky
-	var light:=Vector3(1.0,.60,.30).lerp(Vector3(1.0,.93,.82),_hour.noon)*strong
+	var clear:float=clampf(1.0-now.deck*1.15,0.0,1.0)*now.sky
+	var light:Vector3=Vector3(1.0,.56,.26).lerp(Vector3(1.0,.90,.78),_hour.noon)*clear*(1.0-_hour.dark)
+	# The moon lays its own path on the water and the wet mud.
+	light+=Vector3(.56,.68,.95)*clear*_hour.dark*1.8
 	_mud.set_shader_parameter('sun_to',to)
 	_mud.set_shader_parameter('sun_glint',light*2.6)
-	_mud.set_shader_parameter('sky_fill',Vector3(.34,.36,.46).lerp(Vector3(.40,.46,.56),_hour.noon)*now.sky*(1.0-.93*_hour.dark))
+	_mud.set_shader_parameter('sky_fill',(Vector3(.34,.36,.46).lerp(Vector3(.40,.46,.56),_hour.noon)*(1.0-.93*_hour.dark)+Vector3(.10,.13,.20)*_hour.dark)*now.sky)
 	# Silt throws back the light it gets: at night that is little, and blue.
 	var lit:Dictionary=look.air
 	for k in ['deep','shallow']:
@@ -220,6 +226,7 @@ func _tell()->void:
 		water.material_override.set_shader_parameter(k,c.lerp(Vector3(.30,.38,.52)*c.y*1.5,_hour.dark))
 	water.material_override.set_shader_parameter('glint_to',to)
 	water.material_override.set_shader_parameter('glint',light*2.2)
+	if living!=null and living.has_method('set_night'): living.set_night(_hour.dark>.5)
 
 var living
 func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
@@ -293,6 +300,12 @@ func kit_clear(x:float,z:float,margin:float)->bool:
 	if height(x,z)<.06 or Shape.cut(x,z)>.04: return false
 	var stand:Dictionary=spawn()
 	if Vector2(x-stand.position.x,z-stand.position.z).length()<KIT_ROOM+margin: return false
+	# Leave the close look at the west bank head clear of stalks that would
+	# cross it as bare rods in the air.
+	if Vector2(x+11.0,z-2.0).length()<2.4: return false
+	# The marsh and crabs looks cross this piece of bank: no long blades lying
+	# across the mud there.
+	if x < -8.0 and z > 5.0 and z < 15.0: return false
 	return not (absf(x)<3.6+margin and z>FRONT-.5-margin)
 
 ## What lives here (TidalLife.gd), gulls over the flats and mullet rolling in

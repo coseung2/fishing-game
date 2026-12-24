@@ -51,8 +51,8 @@ static func _concrete(w) -> ShaderMaterial:
 	return coat(w, 'concrete_wall_006', Color('90949a'), {'scale': .42, 'painted': .72, 'panels': 1.8, 'weed_top': .34, 'silt': .55, 'silt_top': .62, 'rough': .95, 'shine': .16, 'relief': 1.4})
 
 
-static func _steel(w, colour: Color, rust := .35) -> ShaderMaterial:
-	return coat(w, 'rusty_metal_02', colour, {'scale': 1.6, 'painted': .96, 'rust': rust, 'rough': .52, 'shine': .42, 'relief': .5})
+static func _steel(w, colour: Color, rust := .35, painted := .96) -> ShaderMaterial:
+	return coat(w, 'rusty_metal_02', colour, {'scale': 1.6, 'painted': painted, 'rust': rust, 'rough': .52, 'shine': .42, 'relief': .5})
 
 
 static func _wood(w, scan := 'weathered_brown_planks', tint := Color('b4aca0'), more := {}) -> ShaderMaterial:
@@ -125,7 +125,7 @@ static func _sluice(w) -> void:
 			Timber.piece(leaf, Transform3D(Basis(), Vector3(0, APRON_TOP + y, 25.53)), Vector3(5.1, .022, .16), .003)
 			Timber.piece(leaf, Transform3D(Basis(), Vector3(0, APRON_TOP + y, 25.455)), Vector3(5.1, .11, .018), .003)
 		for i in 7: Timber.piece(leaf, Transform3D(Basis(), Vector3(-2.4 + i * .8, APRON_TOP + 1.18, 25.55)), Vector3(.018, 2.3, .12), .003)
-		_put(w, leaf, _steel(w, Color('4a5f63'), .62))
+		_put(w, leaf, _steel(w, Color('7d9794'), .10, .86))
 		var hoist := Mesher.surface()
 		Timber.piece(hoist, Transform3D(Basis(), Vector3(0, APRON_TOP + 3.23, 25.6)), Vector3(.62, .64, .52), .05)
 		Timber.piece(hoist, Transform3D(Basis(), Vector3(.46, APRON_TOP + 3.30, 25.6)), Vector3(.34, .30, .30), .04)
@@ -133,7 +133,7 @@ static func _sluice(w) -> void:
 		for x: float in [-1.9, 1.9]:
 			Timber.piece(hoist, Transform3D(Basis(), Vector3(x, APRON_TOP + 3.02, 25.6)), Vector3(.30, .22, .34), .02)
 		Mesher.rod(hoist, PackedVector3Array([Vector3(-1.9, APRON_TOP + 3.09, 25.6), Vector3(1.9, APRON_TOP + 3.09, 25.6)]), .035, 10)
-		_put(w, hoist, _steel(w, Color('5f7a6c'), .30))
+		_put(w, hoist, _steel(w, Color('738c7e'), .12))
 		# A hand wheel on the gearbox and the screw below the deck.
 		var iron := Mesher.surface()
 		var ring := PackedVector3Array()

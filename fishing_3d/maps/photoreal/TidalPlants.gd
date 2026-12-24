@@ -15,8 +15,8 @@ const FOLIAGE := 'res://maps/photoreal/TidalPlant.gdshader'
 const REDS := [['321622', '7a3844', '843b5e'], ['2d1624', '6f3249', '7e3754'], ['2f211d', '633f39', '75504a'], ['394628', '58673c', '737a48']]
 ## How each kind grows: stems, height, spread, how upright its twigs are.
 const HABITS := [[13, .30, .14, 1.0], [15, .36, .13, 1.15], [11, .28, .16, .85], [12, .33, .15, .95]]
-const DRY := ['57503e', '8f8262', 'b9ab8c']
-const HAY := ['47432f', '7b7352', 'a89c74']
+const DRY := ['443d2c', '756646', '968257']
+const HAY := ['383423', '62583a', '83744e']
 ## Islands of reed: x, z, reach, how many clumps.
 const REEDS := [[-15.5, 18.6, 2.6, 60], [-27.0, 12.5, 4.0, 110], [-43.0, 17.5, 5.0, 150], [-62.0, 9.0, 5.0, 110], [-33.0, -3.0, 2.4, 40],
 	[14.2, 19.4, 2.0, 44], [18.0, 15.0, 2.2, 46], [35.0, 15.5, 4.2, 120], [49.0, 9.5, 4.6, 120], [63.0, 17.0, 5.0, 120], [41.0, -4.0, 2.6, 44], [-78.0, 16.0, 6.0, 120], [80.0, 12.0, 6.0, 110]]
@@ -133,7 +133,7 @@ static func _seepweed(w) -> void:
 			if int(spots[i + 5]) != k: continue
 			var s := spots[i + 4]
 			poses.append(Transform3D(Basis(Vector3.UP, spots[i + 3]).scaled(Vector3(s * 1.15, s, s * 1.15)), Vector3(spots[i], spots[i + 1], spots[i + 2])))
-		Works.field(w, levels, [7.0, 18.0, 120.0], poses, _skin(w, .40, Color(.10, .025, .03), 1.8, Color('b4aab0')), 8.0)
+		Works.field(w, levels, [7.0, 18.0, 120.0], poses, _skin(w, .40, Color(.10, .025, .03), 1.8, Color('b4aab0')), 8.0, false)
 
 
 static func _root(x: float, z: float) -> bool:
@@ -332,7 +332,7 @@ static func _reeds(w) -> void:
 	var cane := _skin(w, 1.95, Color(.17, .145, .10), 1.3)
 	for b: PackedFloat32Array in sets:
 		for i in range(0, b.size(), 5): Mud.stand(b[i], b[i + 2], .30 * b[i + 4] + .10, .55)
-	for k in 3: Works.field(w, [_reed(60 + k, false), _reed(60 + k, true)], [11.0, 170.0], posed.call(sets[0], k, 3), cane, 12.0)
+	for k in 3: Works.field(w, [_reed(60 + k, false), _reed(60 + k, true)], [11.0, 170.0], posed.call(sets[0], k, 3), cane, 12.0, false)
 	for k in 4: Works.field(w, [_hay(k, false), _hay(k, true)], [10.0, 90.0], posed.call(sets[1], k, 4), _skin(w, .55, Color(.14, .125, .07), 1.4), 14.0, false)
 
 

@@ -236,6 +236,7 @@ static func spans(w,pairs:Array)->void:
 			var n:=MeshInstance3D.new()
 			n.name="TidalKnotNetNear" if tier==0 else "TidalKnotNetFar"
 			n.mesh=local_mesh;n.material_override=mat;n.position=centre
+			n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if tier==0:n.visibility_range_end=42.0
 			else:n.visibility_range_begin=42.0
 			w.add_child(n)

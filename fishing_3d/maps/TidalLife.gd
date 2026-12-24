@@ -84,6 +84,14 @@ func setup(place) -> void:
 	_set_skippers()
 
 
+## After dark the day birds are down: nothing white stands out on the flats.
+func set_night(on: bool) -> void:
+	for n: Node in world.find_children("*", "MultiMeshInstance3D", true, false):
+		var m: MultiMeshInstance3D = n
+		if m.material_override is ShaderMaterial and (m.material_override as ShaderMaterial).shader.resource_path.ends_with("TidalBird.gdshader"):
+			m.visible = not on
+
+
 # --- Sounds worked out here ------------------------------------------------------
 
 static func _sound(seconds: float, wave: Callable) -> AudioStreamWAV:
