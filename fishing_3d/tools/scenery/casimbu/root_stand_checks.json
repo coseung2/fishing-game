@@ -1,0 +1,84 @@
+{
+  "actual_roots": 5023,
+  "batches": 4204,
+  "branch_errors": 0,
+  "eligible_rooted_trees": 2111,
+  "floating_contacts": 0,
+  "floating_tips": 0,
+  "lower_ring_contacts": 114994,
+  "max_contact_above_terrain_m": -0.0155174521714798,
+  "max_tip_above_terrain_m": -0.0539280938974116,
+  "max_trunk_seat_error_m": 2.67169671275269e-06,
+  "peak_new": 1974572,
+  "peak_old": 1865424,
+  "same_branch_indexed_vertices": 11174436,
+  "tip_checks": 5227,
+  "views": {
+    "camp_across": {
+      "added": 85232,
+      "new": 1343432,
+      "old": 1258200,
+      "pct": 6.77412176124622
+    },
+    "canoe_edge": {
+      "added": 84780,
+      "new": 1328004,
+      "old": 1243224,
+      "pct": 6.81936642149765
+    },
+    "downstream_islands": {
+      "added": 71272,
+      "new": 1383556,
+      "old": 1312284,
+      "pct": 5.43114142975149
+    },
+    "east_gallery": {
+      "added": 109148,
+      "new": 1974572,
+      "old": 1865424,
+      "pct": 5.85110945286434
+    },
+    "left": {
+      "added": 67340,
+      "new": 1585832,
+      "old": 1518492,
+      "pct": 4.43466281020908
+    },
+    "pedral": {
+      "added": 54748,
+      "new": 1521820,
+      "old": 1467072,
+      "pct": 3.73178685163373
+    },
+    "pool_near": {
+      "added": 17144,
+      "new": 495920,
+      "old": 478776,
+      "pct": 3.58079770080372
+    },
+    "right": {
+      "added": 78324,
+      "new": 1183224,
+      "old": 1104900,
+      "pct": 7.08878631550367
+    },
+    "sight_cast": {
+      "added": 82104,
+      "new": 1334112,
+      "old": 1252008,
+      "pct": 6.55778557325512
+    },
+    "spawn": {
+      "added": 62460,
+      "new": 1122660,
+      "old": 1060200,
+      "pct": 5.89134125636672
+    },
+    "upstream_riffle": {
+      "added": 54404,
+      "new": 1053320,
+      "old": 998916,
+      "pct": 5.44630379331195
+    }
+  }
+}

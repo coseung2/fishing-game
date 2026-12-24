@@ -1,0 +1,70 @@
+{
+  "dugout": {
+    "parts": 13,
+    "triangles": 6296,
+    "slots": 6,
+    "bytes": 546541,
+    "sha256": "ce14264ea4fbad6c1ecc7343bea40262744e16fe0bd2b3bf420dcfb9d7f31b77",
+    "bounds": [
+      [
+        -0.452209,
+        -0.135,
+        -2.6
+      ],
+      [
+        0.449655,
+        0.437,
+        2.6
+      ]
+    ],
+    "volume_m3": 0.35657328127675664
+  },
+  "hydrostatic_estimate": {
+    "shell_wood_m3": 0.30306145504188664,
+    "displacement_at_y0_m3": 0.18128998281653544,
+    "midsection_wall_beam_m": 0.9,
+    "mid_hollow_depth_m": 0.342,
+    "nominal_draft_m": 0.135,
+    "rim_freeboard_m": 0.27
+  },
+  "rope_link": {
+    "parts": 1,
+    "triangles": 216,
+    "slots": 1,
+    "bytes": 14188,
+    "sha256": "a02adc537d999a7f7f610a00e5e9b3e039ca4976f6b949d38a4443de4ede1385",
+    "bounds": [
+      [
+        -0.0098,
+        -0.5,
+        -0.0098
+      ],
+      [
+        0.0098,
+        0.5,
+        0.0098
+      ]
+    ],
+    "volume_m3": 0.00021759500000000006
+  },
+  "mooring_stake": {
+    "parts": 1,
+    "triangles": 80,
+    "slots": 1,
+    "bytes": 6087,
+    "sha256": "0a252e05cd07e80b23dfc7015b40dde3960324594da91453b465c394efed0cbb",
+    "bounds": [
+      [
+        -0.028468,
+        -0.081753,
+        -0.027494
+      ],
+      [
+        0.028672,
+        0.236856,
+        0.033494
+      ]
+    ],
+    "volume_m3": 0.0006128037299342993
+  }
+}
