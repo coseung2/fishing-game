@@ -91,6 +91,8 @@ func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 	if sun!=null:
 		sun.shadow_enabled = true
 		sun.shadow_opacity = 0.0 if period == 'night' else 1.0
+		# The mist takes the morning sun in shafts; the moon only silvers it.
+		sun.light_volumetric_fog_energy = .7 if period == 'night' else 2.6
 	if is_instance_valid(_habitat): _habitat.hear(period,weather_id)
 	var lit:float={'night':1.0,'dusk':.35}.get(period,0.0)
 	if is_equal_approx(lit,_lit): return
@@ -129,11 +131,23 @@ func _photoreal_air(env:Environment,o:Dictionary):
 	if sun!=null: sun.shadow_blur=.72
 	# A faint far mist and soft shafts between crowns through the existing
 	# volumetric density and sun fog energy only; reflections and water stay clear.
-	env.volumetric_fog_density=maxf(env.volumetric_fog_density,.00029)
+	env.volumetric_fog_density=maxf(env.volumetric_fog_density,.0007)
 	env.volumetric_fog_anisotropy=.64
-	if sun!=null: sun.light_volumetric_fog_energy=1.5
+	if sun!=null: sun.light_volumetric_fog_energy=2.6
 	# WeatherLook learns this photographed sky, not the plain sky, at setup.
 	BayouRidges.sky(self,env,o)
+	# Under a closed canopy the light comes from few places: what is roofed,
+	# rooted or stacked keeps its shade, or the wood reads as cut paper.
+	env.ssao_intensity=2.6
+	env.ssao_radius=1.25
+	env.ssao_light_affect=.35
+	# Morning mist lies on the open water well off the landing, knee deep and torn.
+	if get_node_or_null('BayouMist')==null:
+		var mist:=Node3D.new()
+		mist.name='BayouMist'
+		add_child(mist)
+		for lie:Array in [[Vector3(-14,.62,-52),Vector3(84,1.25,44)],[Vector3(-66,.62,-6),Vector3(52,1.25,60)],[Vector3(58,.62,-14),Vector3(46,1.25,60)]]:
+			load('res://maps/photoreal/MistVolumes.gd').add(mist,lie[0],lie[1],{'density':.030,'scale':.07,'pool':.95,'edge':.95,'glow':.28,'drift':Vector3(.012,0,.006)})
 
 var _trunks:PackedVector3Array=PackedVector3Array()
 

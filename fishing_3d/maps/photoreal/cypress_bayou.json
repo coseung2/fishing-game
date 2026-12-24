@@ -32,9 +32,9 @@
   "air": {
     "base_period": "dusk", "night": 0.9, "moon": [-8, 14],
     "agx": true,
-    "sun_energy": 1.68,
+    "sun_energy": 2.5,
     "sky_energy": 1.0,
-    "bayou_bounce": 1.85,
+    "bayou_bounce": 1.15,
     "vfog": 0.00018,
     "fill": 0.83,
     "haze": 0.35,
