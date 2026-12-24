@@ -40,5 +40,5 @@ void fragment() {
 	float room = smoothstep(0.0, 0.12, VERTEX.z - behind.z / behind.w);
 	ALBEDO = vec3(0.86, 0.90, 0.92);
 	ROUGHNESS = 1.0;
-	ALPHA = clamp(body * (haze * n(p * 4.0 + own * 2.0) * 1.6 + bead * 0.5), 0.0, 1.0) * fade * room;
+	ALPHA = clamp(body * (haze * n(p * 4.0 + own * 2.0) * 1.6 + bead * 0.26), 0.0, 1.0) * fade * room;
 }

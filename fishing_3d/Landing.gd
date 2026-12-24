@@ -158,6 +158,7 @@ func follow(dt:float):
 		jumping=point.y>0
 		ripple(Vector3(point.x,0,point.z))
 	_swim(point,dt)
+	game.w.pass_water(&'fish',point,point.y,real_size*.22,dt)
 	_hang()
 	if f.tug!=null:
 		if _tug_surface==null:
@@ -283,6 +284,8 @@ func _beside_bank(dt:float)->void:
 	else: game.gear.reach(at,0.0)
 	specimen.position=at
 	specimen.rotation=turn
+	game.w.pass_water(&'fish',at,at.y-swell,real_size*.25,dt)
+	if net.visible: game.w.pass_water(&'net',net.global_position,net.global_position.y-swell,.26,dt)
 	_carried=at
 	_hang()
 ## The fish is in the hand or in the net: it is brought before the eyes at once.

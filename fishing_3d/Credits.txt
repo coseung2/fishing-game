@@ -266,3 +266,6 @@ Sleeve cloth (assets/photoreal/hands/sleeve_*): Denim Fabric; glove wool: Poly W
 https://polyhaven.com/a/denim_fabric
 https://polyhaven.com/a/poly_wool_herringbone
 https://polyhaven.com/a/rough_wood
+
+Splash sheet and drops (maps/photoreal/SplashSheet.gdshader, SplashDrops.gdshader) and the meniscus of WaterReal.gdshader: parts adapted from water-shader-lab, David Xu (@wobsobby). The repository carries no licence file; the author published it for others to take and make their own: https://x.com/wobsobby/status/2135856472932368562 (24 December 2026)
+https://github.com/dxu/water-shader-lab
