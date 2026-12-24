@@ -232,7 +232,7 @@ void fragment(){
 	float patch1=smoothstep(.26,.60,fbm(wp*vec3(1.8,1.0,1.8)+41.));
 	float patch2=smoothstep(.40,.66,fbm(wp*vec3(2.4,1.2,2.4)+7.));
 	float algae=belt*patch1*(.35+.65*belt_face)*(.7+.3*grain);
-	float bspecks=smoothstep(.72,.84,vn(wp*41.))*smoothstep(.35,.65,vn(wp*13.+3.));
+	float bspecks=smoothstep(.80,.88,vn(wp*82.))*smoothstep(.50,.72,vn(wp*13.+3.));
 	float barnacle=bspecks*belt*patch2*barnacles*(.25+.75*belt_face);
 	float up=clamp(wn.y,0.,1.);
 	// Faint oxide on dry faces only, no strong warm wash.

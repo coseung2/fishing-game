@@ -107,10 +107,22 @@ func shelf(x:float,z:float)->float:
 ## corner and its bevel stay at least 10 cm above it).
 const GAP_DROP:=.19
 
+func _edge_cut_at(x:float,z:float)->float:
+	# Inland turf fraction where the columns stop and the soil band begins.
+	return clampf(.20+.08*noise.get_noise_2d(x*7.2+55.0,z*7.2-17.0),.12,.28)
+
 func _gap_floor(x:float,z:float)->float:
 	# Black-grey sand, a little uneven, under the columns; the shader adds
-	# the gravel and the pools.
-	return drawn_height(x,z)-GAP_DROP+.010*noise.get_noise_2d(x*6.0,z*6.0)+.005*noise.get_noise_2d(x*17.0,z*17.0)
+	# the gravel and the pools. Inside the exposed soil band the floor climbs
+	# to the column rim and the lawn (within 1-2 cm) so the grass edge is a
+	# continuous ramp, never a recessed trench.
+	var rough:=.010*noise.get_noise_2d(x*6.0,z*6.0)+.005*noise.get_noise_2d(x*17.0,z*17.0)
+	var cut:=_edge_cut_at(x,z)
+	# Raise the floor both inside the cut band and anywhere close inland from
+	# the shore, so an isolated missing head or noisy turf lobe near the grass
+	# can never expose a recessed trench beside the lawn.
+	var ramp:=maxf(smoothstep(cut-.30,cut-.02,_turf(x,z)),smoothstep(6.0,9.2,coast(x,z)))
+	return lerpf(drawn_height(x,z)-GAP_DROP+rough,drawn_height(x,z)-.012+rough*.4,ramp)
 
 ## Lower only what is drawn of the terrain under the rock strip: the ground's
 ## collision mesh was already made from the unlowered shape, so the walker's
@@ -230,13 +242,10 @@ func _column_top(x:float,z:float)->float:
 	# left to soil and sand. The cutoff wanders with a finer noise so the edge
 	# is a broken, lobed boundary rather than a drawn contour.
 	var buried:=_turf(x,z)
-	var edge_cut:=clampf(.20+.08*noise.get_noise_2d(x*7.2+55.0,z*7.2-17.0),.12,.28)
-	# Where the columns stop, the missing heads expose the dark fine gravel
-	# and soil floor in a 2-5 m band before the lawn takes over. A ragged
-	# high-frequency edge plus isolated low lobes inside the band break the line.
+	var edge_cut:=_edge_cut_at(x,z)
+	# Where the columns stop, the missing heads expose the raised fine gravel
+	# and soil band in a 2-5 m strip before the lawn takes over.
 	if buried>edge_cut:
-		if buried<.42 and noise.get_noise_2d(x*2.6+11.0,z*2.6-7.0)>.42:
-			return drawn_height(x,z)+.022+.005*sin(x*5.3+z*3.7)
 		return -INF
 	if d>=0.0:
 		# On land every cell is a head just over the drawn ground (whose
@@ -261,8 +270,11 @@ func _column_top(x:float,z:float)->float:
 var living
 var _boats:Array=[]
 var _boat_dim:StandardMaterial3D
+var _boat_dim_night:=-1
 func _dim_boats(night:bool)->void:
 	if _boats.is_empty(): return
+	if _boat_dim_night==int(night): return
+	_boat_dim_night=int(night)
 	if _boat_dim==null:
 		_boat_dim=StandardMaterial3D.new()
 		_boat_dim.albedo_color=Color(0.0,0.0,0.0,.70)
@@ -712,6 +724,7 @@ func build():
 			_land.material_override.set_shader_parameter('alt_sheen',.06)
 		_sink_rock_ground()
 		_columns()
+		_gap_floor_scanned()
 		_boundary_gravel()
 		_fracture_gravel()
 	else:
@@ -842,6 +855,14 @@ func shelf_rocks():
 		var lift:=.012
 		var floor_mesh:=RockKit.skin(func(x,z): return height(x,z),func(x,z): return shelf(x,z) if height(x,z)>LEDGE_TOP-.25 else 0.0,Vector2(-8,POINT_Z-1),Vector2(8,POINT_Z+10),.25,lift)
 		draw_mesh(self,floor_mesh,Vector3.ZERO,_lava_mat(Color('1e1e21'),.35,1.0,.55,'dark_rock'))
+
+## The raised fine-gravel and soil floor of the rock strip. In the scanned
+## tier the shelf surface is the column paving itself, so the gap floor has to
+## be drawn separately; without it the lowered terrain showed as a brown trench
+## where the columns stop at the lawn.
+func _gap_floor_scanned()->void:
+	var gap_mesh:=RockKit.skin(func(x,z): return _gap_floor(x,z),_gap_keep,Vector2(-82,POINT_Z-15),Vector2(88,36),.5,0.0)
+	draw_mesh(self,gap_mesh,Vector3.ZERO,shaded('res://maps/photoreal/JejuGapFloor.gdshader',{}))
 
 ## Jagged black rocks crowding the waterline both ways from the point, some
 ## standing out in the water, a second, smaller row up the shore.
@@ -1056,8 +1077,10 @@ func fields():
 ## A low coastal grass clump: Wetland's meadow tuft flattened into a wide,
 ## low dome so blades lean outward instead of standing as reeds.
 func _low_grass_pose(x:float,z:float,rng:RandomNumberGenerator,wide:=1.0)->Transform3D:
-	var sx:=rng.randf_range(1.5,4.0)*wide
-	var sy:=rng.randf_range(.34,.64)
+	# Keep the horizontal stretch moderate: over-wide scales turn the
+	# meadow blades into broad ribbon leaves up close on the coast.
+	var sx:=rng.randf_range(1.05,2.45)*wide
+	var sy:=rng.randf_range(.28,.52)
 	var b:=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(sx,sy,sx))
 	var gy:=_gap_floor(x,z) if _turf(x,z)<.90 else drawn_height(x,z)
 	return Transform3D(b,Vector3(x,gy-.01,z))
@@ -1118,14 +1141,12 @@ func _fields_scanned():
 			if edge.randf()>dens*.92: continue
 			var y:=_gap_floor(tx,tz) if tt<.90 else drawn_height(tx,tz)
 			if edge.randf()<.84:
-				field_grass.append(_low_grass_pose(tx,tz,edge,edge.randf_range(.65,1.3)))
-			else:
-				low_shrubs.append([Vector3(tx,y-.04,tz),edge.randf_range(.30,.66),edge.randf()*TAU])
+				field_grass.append(_low_grass_pose(tx,tz,edge,edge.randf_range(.45,.78)))
 	# Low coastal clumps and creeping leafy mats in large irregular blotches:
 	# density runs from bare soil to full cover, never rows or ribbons.
 	var lowrng:=RandomNumberGenerator.new()
 	lowrng.seed=64270
-	for i in 8000:
+	for i in 11000:
 		var x:=lowrng.randf_range(-78.0,78.0)
 		var z:=lowrng.randf_range(8.0,82.0)
 		if shelf(x,z)>.05 or _turf(x,z)<.20 or drawn_height(x,z)<.55: continue
@@ -1142,8 +1163,7 @@ func _fields_scanned():
 			var tz:=z+lowrng.randf_range(-1.8,1.8)
 			if shelf(tx,tz)>.05 or _turf(tx,tz)<.16 or drawn_height(tx,tz)<.45: continue
 			field_grass.append(_low_grass_pose(tx,tz,lowrng,lowrng.randf_range(.55,1.3)))
-		if field_grass.size()>2800: break
-	wetland.batch_cover(self,'grass',field_grass,114.0)
+		if field_grass.size()>3600: break
 	var shrubs:=['shrub_01','shrub_02','shrub_03','shrub_04']
 	for i in 54:
 		var x:=local.randf_range(-68.0,68.0)
@@ -1151,9 +1171,6 @@ func _fields_scanned():
 		if not _field_root(x,z,2.4): continue
 		var p:=Vector3(x,drawn_height(x,z)-.04,z)
 		scenery(shrubs[i%shrubs.size()],p,local.randf_range(.68,1.28),local.randf()*TAU,84)
-	for i in low_shrubs.size():
-		var e:Array=low_shrubs[i]
-		scenery(shrubs[i%shrubs.size()],e[0],float(e[1]),float(e[2]),84)
 	# A few weathered basalt boulders break the bare lawn.
 	if _basalt_ready():
 		var brng:=RandomNumberGenerator.new()
@@ -1184,7 +1201,8 @@ func _fields_scanned():
 			placed+=1
 		for k in 6:
 			if not bposes[k].is_empty(): batch(_basalt.meshes[k],bposes[k],_basalt.mats['boulder_%d'%k]).visibility_range_end=112.0
-		wetland.batch_cover(self,'grass',field_grass,95.0)
+	if not field_grass.is_empty():
+		wetland.batch_cover(self,'grass',field_grass,114.0)
 	var trees:Array=[]
 	for i in 38:
 		var x:=local.randf_range(-75.0,75.0)

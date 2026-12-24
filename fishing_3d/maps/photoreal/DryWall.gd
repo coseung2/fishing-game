@@ -158,8 +158,8 @@ static func shape_jeju(from:float,to:float,line:Callable,ground:Callable,open:Ca
 			while a<hi-.045:
 				var s:=gate*1000+serial
 				var chance:=_chance(s,row,1,seed_value)
-				var wide:=lerpf(.185,.62,pow(chance,1.45))
-				if hi-a-wide<.11: wide=hi-a-.012
+				var wide:=lerpf(.15,.60,pow(chance,1.18))
+				if hi-a-wide<.12: wide=hi-a-.012
 				var b:=a+wide
 				var x:=(a+b)*.5
 				var leave:=row==5 and _chance(s,row,3,seed_value)>.56+.20*sin(x*.39+seed_value)
@@ -172,12 +172,11 @@ static func shape_jeju(from:float,to:float,line:Callable,ground:Callable,open:Ca
 					var dz:=.025*(_chance(s,row,6,seed_value)-.5)
 					var thick:=clampf(wide*lerpf(.72,.90,_chance(s,row,9,seed_value)),.14,.46)
 					_jeju_shell(pts,norms,colors,idx,line,ground,x,y,dz,wide,h,thick,s,row,seed_value)
-				# Tight joints: a few stones bite into one another so the
-				# courses bear against each other and no daylight shows.
-				var gap:=lerpf(.003,.010,_chance(s,row,5,seed_value))
-				if _chance(s,row,10,seed_value)<.35:
-					gap-=lerpf(.004,.010,_chance(s,row,11,seed_value))
-				a=b+maxf(gap,-.007)
+				# Open, dark joints (1-3 cm wide) let the 3-8 cm deep recess
+				# show; a third are pinched tighter where stones bear hard.
+				var gap:=lerpf(.009,.028,_chance(s,row,5,seed_value))
+				if _chance(s,row,10,seed_value)<.32: gap*=.42
+				a=b+gap
 				serial+=1
 	var arrays:=[]
 	arrays.resize(Mesh.ARRAY_MAX)

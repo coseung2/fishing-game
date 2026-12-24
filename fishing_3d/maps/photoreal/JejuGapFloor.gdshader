@@ -49,14 +49,17 @@ void fragment(){
 	vec3 col=sand*(.72+.5*noise2(wp.xz*63.))*(.8+.3*fbm2(wp.xz*4.5));
 	vec3 stone=gravel*(.65+.7*small.y)*(.8+.4*fbm2(wp.xz*9.));
 	col=mix(col,stone,clamp(grit,0.,1.));
-	// Shallow pools in the lowest, broad hollows, where a column has fallen out.
-	float hollow=smoothstep(.40,.56,broad);
-	float pool_y=hollow*smoothstep(.20,.52,noise2(wp.xz*2.1+vec2(9.,4.)));
-	col=mix(col,pool,pool_y*.92);
+	// Dry straw and bare soil mottle the raised soil band between the column
+	// edge and the lawn; no standing pools, so it never reads as a brown pit.
+	float straw=smoothstep(.42,.68,fbm2(wp.xz*1.8+vec2(17.,4.)));
+	col=mix(col,vec3(.235,.195,.115)*(.78+.42*fbm2(wp.xz*7.+vec2(2.,9.))),straw*.46);
+	col*=mix(vec3(.96,.95,.93),vec3(1.08,1.02,.94),smoothstep(.35,.65,fbm2(wp.xz*.55+vec2(8.,1.))));
+	// No standing pools: the raised band is dry soil, fine gravel and straw.
+	float pool_y=0.0;
 	ALBEDO=col;
-	EMISSION=col*.19;
-	ROUGHNESS=mix(.96,.07,pool_y);
-	SPECULAR=mix(.28,.62,pool_y);
+	EMISSION=col*.08;
+	ROUGHNESS=mix(.96,.34,pool_y);
+	SPECULAR=mix(.28,.46,pool_y);
 	float e=.008;
 	float h0=height_at(wp.xz);
 	float hx=height_at(wp.xz+vec2(e,0.));

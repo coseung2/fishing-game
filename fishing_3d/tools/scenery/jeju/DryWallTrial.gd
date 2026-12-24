@@ -85,8 +85,8 @@ func run()->void:
 	sizes.sort()
 	var p5:float=sizes[int((sizes.size()-1)*.05)]
 	var p95:float=sizes[int((sizes.size()-1)*.95)]
-	# Rule 2026-12-24: angular field stones 20-50 cm, bearing on each other.
-	check(p5>=.17 and p95<=.53 and p95/p5>=2.3,'diameter P5-P95 20-50 cm')
+	# Rule r30: angular field stones 15-60 cm mixed together, bearing on each other.
+	check(p5>=.15 and p95<=.60 and p95/p5>=2.0,'diameter P5-P95 15-60 cm mixed')
 	check(base_count>0 and min_burial>=.199 and max_burial<=.301,'base burial fraction')
 	check(through>0 and blocked>0,'real light gaps')
 	check(fill_tri>0,'dark inner fill')

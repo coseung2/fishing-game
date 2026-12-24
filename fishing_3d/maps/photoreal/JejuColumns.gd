@@ -370,12 +370,9 @@ static func block_mesh(seed_value: int, length: float, radius: float, sides: int
 
 
 static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colours: PackedColorArray, indices: PackedInt32Array, at: Vector2, poly: PackedVector2Array, high: float, down: float, tilt: Vector2, own: float, serial: int, seed_value: int, worn: float, glued: bool, cap_bottom:=false, can_pool:=false) -> void:
-	var n := poly.size()
+	var n0 := poly.size()
 	var tone := _chance(serial, 0, 46, seed_value)
 	var shade := Color(own, 1, 0, tone)
-	# Dished top 3-6 cm deep; a few percent of land heads hold a small standing
-	# pool (COLOR.b into JejuBasalt). Glued weathered heads keep a much flatter
-	# top so their overlap hides the seam.
 	var puddle := false
 	# Five percent of heads are broken off on a slant, one side cut well lower.
 	var broken := (not glued) and _chance(serial, 0, 35, seed_value) < .08
@@ -383,52 +380,90 @@ static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colo
 	if broken:
 		var sa := _chance(serial, 0, 36, seed_value) * TAU
 		slant = Vector2(cos(sa), sin(sa)) * lerpf(.12, .26, _chance(serial, 0, 37, seed_value))
-	var dished := _chance(serial, 0, 41, seed_value) < .28
-	var dish := lerpf(.006, .016, worn) + (lerpf(.012, .042, _chance(serial, 0, 40, seed_value)) if dished else 0.0)
+	# Every head carries a shallow dish (centre 1-4 cm low); a broken cap is
+	# also slanted so no top reads as a dead-flat saw cut.
+	var dish := lerpf(.010, .040, _chance(serial, 0, 40, seed_value)) * (.35 if glued else 1.0)
 	var bigbreak := (not glued) and _chance(serial, 0, 38, seed_value) < .28
-	var bk1 := int(_chance(serial, 0, 39, seed_value) * n) % n
-	var bk2 := (bk1 + 1) % n if _chance(serial, 0, 42, seed_value) < .38 else -1
+	var bk1 := int(_chance(serial, 0, 39, seed_value) * n0) % n0
+	var bk2on := _chance(serial, 0, 42, seed_value) < .58
+	var bk3on := _chance(serial, 0, 44, seed_value) < .32
 	var rin := (.48 if puddle else .60) + .07 * _chance(serial, 0, 22, seed_value)
 	var centre_y := high - dish
 	var first := points.size()
 	var pool_dir := Vector2(cos(_chance(serial, 0, 23, seed_value) * TAU), sin(_chance(serial, 0, 24, seed_value) * TAU))
 	var pcol := Color(own, 1, 0, tone)
-	points.append(Vector3(at.x, centre_y, at.y))
-	normals.append(Vector3(-tilt.x * .6, 1, -tilt.y * .6).normalized())
-	colours.append(pcol)
-	for k in n:
-		var p := poly[k]
-		var q := p * rin
-		var iy := centre_y + .002 + dish * .38 + q.dot(tilt + slant)
-		points.append(Vector3(at.x + q.x, iy, at.y + q.y))
-		normals.append(Vector3(q.normalized().x * .25 - tilt.x, 1, q.normalized().y * .25 - tilt.y).normalized())
-		colours.append(Color(own, 1, 0, tone))
+	var middle := Vector2.ZERO
+	for p in poly: middle += p / n0
+	middle /= float(n0)
+	# Build one shared broken outline: every vertical corner is worn back
+	# 2-4 cm (a small chamfer facet), then the chosen big break is nibbled by
+	# 2-4 differently angled cuts so it reads as a stepped, irregular fracture
+	# rather than one big triangular plane. Top, shoulder and every drum use
+	# this same outline, so new faces carry consistent normals and shade.
+	var outline := PackedVector2Array(poly)
+	for k in n0:
+		var dirv := poly[k] - middle
+		var rlen := dirv.length()
+		if rlen < .07: continue
+		var d := lerpf(.020, .040, _chance(serial * 5 + k, 0, 47, seed_value))
+		var cutp := _cut(outline, dirv / rlen, rlen - d)
+		if cutp.size() >= 3: outline = cutp
+	if bigbreak:
+		var corners: Array[int] = [bk1]
+		if bk2on: corners.append((bk1 + 1) % n0)
+		if bk3on: corners.append((bk1 + n0 - 1) % n0)
+		for ci in corners.size():
+			var corner := poly[int(corners[ci])]
+			var rad := corner - middle
+			var rlen := rad.length()
+			if rlen < .07: continue
+			var dir0 := rad / rlen
+			var cut_m := (.08 + .17 * _chance(serial + ci * 53, 0, 43, seed_value)) if ci == 0 else (.035 + .095 * _chance(serial + ci * 53, 0, 43, seed_value))
+			var facets := 2 + int(_chance(serial + ci * 7, 0, 48, seed_value) * 3.0)
+			for f in facets:
+				var t := (float(f) + .32) / (float(facets) + .18)
+				var ang := (_chance(serial + ci * 17 + f, 0, 49, seed_value) - .5) * 1.2
+				var way := dir0.rotated(ang)
+				var depth := minf(cut_m * t, rlen * .40)
+				var cutp := _cut(outline, way, corner.dot(way) - depth)
+				if cutp.size() >= 3: outline = cutp
+	var n := outline.size()
+	if n < 3: return
 	var rim_q: Array[Vector2] = []
 	var rim_y: Array[float] = []
 	var shoulder_y: Array[float] = []
 	for k in n:
-		var p := poly[k]
+		var p := outline[k]
 		var chip := _chance(serial * 7 + k, 0, 6, seed_value)
 		var cut := 0.0
 		if chip > .46: cut = .002 + .005 * _chance(serial * 5 + k, 0, 8, seed_value)
 		var shrink := 1.0 - cut - .002 * (1.0 - worn)
 		var drop := .003 + .007 * worn + .002 * _chance(serial * 3 + k, 0, 9, seed_value)
 		if chip > .80: drop += .003 + .004 * _chance(serial + k * 11, 0, 10, seed_value)
-		drop = minf(drop, .014)
-		var cut_m := 0.0
-		if bigbreak:
-			if k == bk1: cut_m = .08 + .17 * _chance(serial + k * 53, 0, 43, seed_value)
-			elif k == bk2: cut_m = .04 + .10 * _chance(serial + k * 53, 0, 43, seed_value)
-		var q := p * shrink
-		if cut_m > 0.0:
-			var plen := maxf(p.length(), .05)
-			q = p * clampf(1.0 - cut_m / plen, .25, .95)
-			drop += cut_m * .35
+		drop = minf(drop, .016)
+		var plen := maxf(p.length(), .05)
+		# Worn arris: the upper rim sits 2-4 cm inside the face, then steps
+		# out to the shoulder just below so the top edge is rounded, not sharp.
+		var arris := lerpf(.020, .040, _chance(serial * 9 + k, 0, 50, seed_value))
+		var q := p * shrink * clampf(1.0 - arris / plen, .82, .985)
 		var ry := high + q.dot(tilt + slant) - drop
 		rim_q.append(q)
 		rim_y.append(ry)
 		shoulder_y.append(ry - (.006 + .009 * _chance(serial + k * 13, 0, 12, seed_value)))
-		points.append(Vector3(at.x + q.x, ry, at.y + q.y))
+	# centre and inner ring of the dished top
+	points.append(Vector3(at.x, centre_y, at.y))
+	normals.append(Vector3(-tilt.x * .6, 1, -tilt.y * .6).normalized())
+	colours.append(pcol)
+	for k in n:
+		var p := outline[k]
+		var q := p * rin
+		var iy := centre_y + .002 + dish * .38 + q.dot(tilt + slant)
+		points.append(Vector3(at.x + q.x, iy, at.y + q.y))
+		normals.append(Vector3(q.normalized().x * .25 - tilt.x, 1, q.normalized().y * .25 - tilt.y).normalized())
+		colours.append(Color(own, 1, 0, tone))
+	for k in n:
+		var q := rim_q[k]
+		points.append(Vector3(at.x + q.x, rim_y[k], at.y + q.y))
 		normals.append(Vector3(q.normalized().x * .55 - tilt.x * .5, .85, q.normalized().y * .55 - tilt.y * .5).normalized())
 		colours.append(shade)
 	for k in n:
@@ -448,8 +483,8 @@ static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colo
 		slips.append(1.0 + .030 * sin(own * 17.3 + serial * .031 + idx * 1.9))
 		shifts.append(Vector2(sin(own * 13.7 + idx * 2.1 + serial * .07), cos(own * 9.1 + idx * 1.7 + serial * .05)) * .012)
 	for k in n:
-		var a := poly[k]
-		var b := poly[(k + 1) % n]
+		var a := outline[k]
+		var b := outline[(k + 1) % n]
 		var way := Vector2(b.y - a.y, a.x - b.x).normalized()
 		if way.dot(a + b) < 0.0: way = -way
 		var face := Vector3(way.x, .04, way.y).normalized()
@@ -493,7 +528,7 @@ static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colo
 		normals.append(dn)
 		colours.append(Color(own, .8, 0, tone))
 		for k in n:
-			var p := poly[k] * bot_slip + bot_shift
+			var p := outline[k] * bot_slip + bot_shift
 			points.append(Vector3(at.x + p.x, bot_y, at.y + p.y))
 			normals.append(dn)
 			colours.append(Color(own, .8, 0, tone))

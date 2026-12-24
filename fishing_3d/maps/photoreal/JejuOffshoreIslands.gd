@@ -85,22 +85,28 @@ static func land_rows(radius: float, height: float, seed_value: int) -> Array:
 			var a := TAU * i / ROUND
 			var way := Vector2(cos(a),sin(a))
 			var cliff_weight := smoothstep(.48,.76,s)*(1.0-smoothstep(.91,.965,s))*smoothstep(2.8,8.0,p.y)
-			# Broad horizontal ledges, wandering a little with azimuth; each bed
-			# steps out or back as a whole, so the cliff reads in beds.
-			var phase := (p.y/height)*5.2 + .20*n.get_noise_2dv(way*3.1+Vector2(5,8)) + .06*n.get_noise_2dv(way*9.0+Vector2(1,2))
+			# Beds dip obliquely around the cliff and wander in thickness, so
+			# no unbroken horizontal stripe rings the island. Each bed steps
+			# out or back as a whole, staggered sideways from the one below.
+			var azimuth := atan2(way.y,way.x)
+			var dip := 1.35*sin(azimuth + seed_value*.7) + .55*sin(azimuth*2.3 - seed_value*.4) + .30*azimuth
+			var phase := (p.y/height)*4.9 + dip + .48*n.get_noise_2dv(way*3.1+Vector2(5,8)) + .16*n.get_noise_2dv(way*9.0+Vector2(1,2))
 			var frac := fposmod(phase,1.0)
 			var layer := floorf(phase) + smoothstep(.14,.42,frac)
-			var bench := (layer-phase) * (height/5.2) * .86
-			# Fracture runs in horizontal beds, not vertical flutes.
+			var bench := (layer-phase) * (height/4.9) * .78
+			# Fracture beds are sheared diagonally and broken into irregular
+			# blocks; a gully cuts down across them at the same slant.
 			var layer_id := floorf(phase)
-			var broken := n.get_noise_3d(way.x*4.2,way.y*4.2,layer_id*2.3+p.y*.08)
-			var columns := n.get_noise_2dv(way*9.0+Vector2(layer_id*7.1,layer_id*3.3))
+			var broken := n.get_noise_3d(way.x*4.2+way.y*2.6+layer_id*.9,way.y*4.2-way.x*2.6,p.y*.075+layer_id*2.1)
+			var columns := n.get_noise_2dv(way*9.0+Vector2(layer_id*7.1+azimuth*1.4,layer_id*3.3))
+			var gully := smoothstep(.56,.82,n.get_noise_3d(way.x*3.7+way.y*2.2+p.y*.020,p.y*.15,way.y*3.7-way.x*2.2-p.y*.012))
+			broken -= gully * .85
 			var radial_limit: float = minf(_s(j)-_s(j-1),_s(j+1)-_s(j))*radius*.50
 			# Shelves poke out at the top of each ledge; risers sit back.
 			var shelf := smoothstep(.05,.19,frac)*(1.0-smoothstep(.32,.62,frac))
 			var bed_step := n.get_noise_2dv(Vector2(layer_id*11.3+seed_value,layer_id*4.9))
-			var dx := (shelf*1.0+bed_step*.22+columns*.05+broken*.06)*radial_limit*cliff_weight
-			var elev := clampf((bench + broken*1.9 + columns*.34)*cliff_weight,-3.4,3.4)
+			var dx := (shelf*.72+bed_step*.20+columns*.05+broken*.10)*radial_limit*cliff_weight
+			var elev := clampf((bench*.74 + broken*2.1 + columns*.34)*cliff_weight,-3.6,3.6)
 			# Each bed is staggered sideways from the one below, so the old
 			# vertical buttress flutes break into separate blocks.
 			var stagger := n.get_noise_2dv(way*8.0+Vector2(layer_id*13.7,layer_id*5.3))
