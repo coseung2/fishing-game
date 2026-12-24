@@ -30,7 +30,9 @@ vec3 tri_normal(sampler2D tex,vec3 q,vec3 n) {
 void fragment() {
 	if(CAMERA_POSITION_WORLD.y<0.0&&wp.y<0.0)discard;
 	vec3 n=normalize(wn);
-	float green=COLOR.r;
+	// Evergreen scrub holds every ledge that is not sheer, down to the spray.
+	float hold=texture(soil_albedo,wp.xz*.011+wp.y*.007).g+texture(soil_albedo,wp.zy*.031).g*.6;
+	float green=max(COLOR.r,smoothstep(.20,.62,n.y+hold*.9-.12)*smoothstep(5.,13.,wp.y)*.92);
 	vec3 fine=wp*.31;
 	vec3 broad=wp*.067;
 	vec3 rock=mix(triplanar(rock_albedo,fine,n),triplanar(rock_albedo,broad,n),.42);
@@ -39,7 +41,7 @@ void fragment() {
 	vec3 basalt=rock*mix(vec3(.54,.57,.62),vec3(.76,.56,.38),rust);
 	// Soil/litter scan is a proxy for the evergreen slope surface, not leaf cards.
 	vec3 grass=soil*vec3(.51,.70,.42);
-	ALBEDO=mix(basalt,grass,green);
+	ALBEDO=mix(basalt*vec3(.50,.50,.52),grass*vec3(.55,.62,.50),green);
 	vec3 arm=mix(triplanar(rock_arm,fine,n),triplanar(soil_arm,wp*.20,n),green);
 	AO=mix(.75,1.,arm.r);
 	ROUGHNESS=clamp(arm.g,.69,1.);

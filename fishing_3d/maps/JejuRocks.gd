@@ -195,11 +195,11 @@ func heard(period:String,weather_id:String)->PackedStringArray:
 
 # Dry basalt gives back near a tenth of the light; darker, and its shade was a hole.
 func _columns()->void:
-	var rock:=RockKit.stone_material(Color('525150'),.55,1.0,.22,'dark_rock',.55)
+	var rock:=RockKit.stone_material(Color('454341'),.55,1.0,.22,'dark_rock',.55)
 	rock.set_shader_parameter('mirror_level',0.0)
 	rock.set_shader_parameter('barnacles',.0)
 	rock.set_shader_parameter('drums',1.0)
-	rock.set_shader_parameter('rust',.26)
+	rock.set_shader_parameter('rust',.75)
 	var foot:=func(x:float,z:float)->float: return minf(float(height(x,z)),0.0)-.5
 	for k in range(-1,6):
 		var area:=Rect2(-62.5+k*25.0,-24.0,25.0,58.0)
@@ -252,9 +252,9 @@ static func _wall_z(wall:int,x:float)->float:
 ## Drums the storms have thrown up: short lengths of column lying as they
 ## fell, in ones and threes behind the shelf and along the benches.
 func _drums()->void:
-	var rock:=RockKit.stone_material(Color('525150'),.55,1.0,.3,'dark_rock',.55)
+	var rock:=RockKit.stone_material(Color('454341'),.55,1.0,.3,'dark_rock',.55)
 	rock.set_shader_parameter('mirror_level',0.0)
-	rock.set_shader_parameter('rust',.26)
+	rock.set_shader_parameter('rust',.75)
 	rock.set_shader_parameter('drums',1.0)
 	var local:=RandomNumberGenerator.new()
 	local.seed=64197
@@ -273,18 +273,42 @@ func _drums()->void:
 	# Shingle and broken lava down in the cracks, where the floor under the
 	# columns shows between them.
 	var grit:=[[],[],[]]
-	for i in 9000:
-		var near:=i<4000
+	for i in 3600:
+		var near:=i<1500
 		var x:=local.randf_range(-7.0,7.0) if near else local.randf_range(-42.0,42.0)
 		var z:=local.randf_range(-11.0,4.0) if near else local.randf_range(-12.0,26.0)
 		if coast(x,z)<.3 or _turf(x,z)>.6: continue
-		var s:=.05+.20*pow(local.randf(),2.6)
+		var s:=.04+.08*pow(local.randf(),2.4)
 		grit[i%3].append(Transform3D(Basis(Vector3(local.randf()-.5,local.randf(),local.randf()-.5).normalized(),local.randf()*TAU).scaled(Vector3(s*1.2,s*.8,s)),Vector3(x,drawn_height(x,z)+s*.12,z)))
 	for k in 3: batch(JejuSmallShapes.grit_mesh(k) if scanned else RockKit.rock(720+k,.26,.12,2),grit[k],rock).visibility_range_end=45.0
+	_clinker(local,rock)
 	for k in 4:
 		var mesh:=ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,Columns.shape(Rect2(-.3,-.26,.55,.45),.56,func(_x:float,_z:float)->float: return .32,func(_x:float,_z:float)->float: return -.38,700+k*5))
 		batch(mesh,poses[k],rock)
+
+## Not all of the flow cooled into columns: its rough crust lies over them in
+## lumps and low banks, sunk half into the joints, and breaks up the paving.
+func _clinker(local:RandomNumberGenerator,rock:Material)->void:
+	if not _basalt_ready(): return
+	var poses:=[[],[],[],[],[],[]]
+	for i in 3400:
+		var x:=local.randf_range(-60.0,60.0)
+		var z:=local.randf_range(-11.0,32.0)
+		var d:=coast(x,z)
+		if d<.2 or _turf(x,z)>.8: continue
+		var bank:=noise.get_noise_2d(x*3.4+140.0,z*3.4)
+		if bank<.07: continue
+		# Where the angler stands and walks in, only what a boot steps over.
+		var way:=minf(Vector2(x,z-POINT_Z).length()-3.4,INF)
+		var path:=absf(x)<2.4 and z<16.0
+		if way<0.0 or path: continue
+		var s:=local.randf_range(.35,.8)+1.5*maxf(0.0,bank-.2)*local.randf()
+		if shelf(x,z)>.05: s=minf(s,.62)
+		var y:=maxf(drawn_height(x,z),_column_top(x,z))
+		poses[local.randi()%6].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU)*Basis(Vector3.RIGHT,local.randf_range(-.5,.5)).scaled(Vector3(s*1.35,s*.75,s*1.1)),Vector3(x,y-s*.10,z)))
+		if s>.75: solid(Vector3(x,y+s*.1,z),Vector3(s,s*.5,s*.9))
+	for k in 6: batch(_basalt.meshes[k],seated(poses[k],SEAT),rock)
 
 ## The turf and the pines behind it: black pines in a broken windbreak along
 ## the rise, bent a little inland, with camellia and spindle under them.
@@ -318,7 +342,7 @@ func build():
 		else: _shapes.append(RockKit.rock(640+s,.30+.04*s,.15+.06*(s%3)))
 	if scanned:
 		_basalt=RockKit.basalt_rocks()
-		for id in _basalt.get('mats',{}): _basalt.mats[id].albedo_color=Color('8f8d8c')
+		for id in _basalt.get('mats',{}): _basalt.mats[id].albedo_color=Color('6e6a67')
 	# Alpha 1 is the grassy fields inland; alpha 0 the basalt and the sea bed.
 	# Photoreal tier: scanned grass inland and the same basalt scan as the
 	# rocks and the shelf, so the shelf melts into the shore around it.

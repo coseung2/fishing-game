@@ -576,10 +576,12 @@ void fragment() {
 		float froth = smoothstep(mix(0.93, 0.26, thick_foam), mix(1.05, 0.56, thick_foam), net) * smoothstep(0.0, 0.10, thick_foam);
 		float fizz = 0.55 + 0.45 * smoothstep(0.25, 0.70, n(wp.xz * 37.0 + TIME * 0.6) * 0.6 + n(wp.xz * 83.0) * 0.4);
 		// Too far to see its threads: their share of white.
-		froth = mix(froth, thick_foam * 0.62, smoothstep(0.05, 0.25, px));
+		// But torn into rags still, or it lies round a far rock like a beach.
+		float rags = smoothstep(0.40, 0.66, n(slid * 0.62 + TIME * 0.05) * 0.6 + n(slid * 1.55 - TIME * 0.08) * 0.4);
+		froth = mix(froth, thick_foam * thick_foam * 0.95 * rags, smoothstep(0.02, 0.10, px));
 		foam = max(foam, froth * mix(fizz, 0.8, smoothstep(0.006, 0.03, px)) * (0.55 + 0.45 * thick_foam));
 		// And the water it has beaten air into stays pale round it.
-		color = mix(color, vec3(0.30, 0.46, 0.46) * scene_light, 0.42 * thick_foam);
+		color = mix(color, vec3(0.30, 0.46, 0.46) * scene_light, 0.42 * thick_foam * mix(1.0, 0.25 + 0.75 * rags, smoothstep(0.02, 0.10, px)));
 	}
 	color = mix(color, vec3(0.82, 0.84, 0.82) * scene_light, clamp(foam, 0.0, 0.85));
 	if (running > 0.0) {

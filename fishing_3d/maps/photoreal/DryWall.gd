@@ -165,26 +165,36 @@ static func _jeju_shell(pts:PackedVector3Array,norms:PackedVector3Array,colors:P
 	var near:=Vector2(x,line.call(x)).length()<52.0
 	var n: int=(12 if width>.43 else 8) if near else (8 if width>.43 else 6)
 	var ys: Array=[.07,.22,.5,.78,.93] if near and width>.43 else ([.09,.27,.5,.73,.91] if near else [.16,.5,.84])
-	var scales: Array=[.58,.88,1.,.88,.58] if near else [.70,1.,.70]
+	var scales: Array=([.80,.97,1.,.97,.78] if width>.43 else [.80,.97,1.,.96,.78]) if near else [.84,1.,.82]
 	var own:=_chance(serial,row,12,seed_value)
 	var shade:=Color(own,1,1)
 	var base_z:float=line.call(x)+dz
 	var base_y:float=ground.call(x,base_z)+bottom
 	var heart:=Vector3(x,base_y+h*.5,base_z)
+	# Field stone breaks along planes: each is a squarish lump with a few of its
+	# corners knocked off flat, never a cobble rolled round by the sea.
+	var breaks:=[]
+	for q in 7:
+		var way:=Vector3(_chance(serial+q*13,row,31,seed_value)-.5,(_chance(serial+q*13,row,32,seed_value)-.5)*.8,_chance(serial+q*13,row,33,seed_value)-.5).normalized()
+		breaks.append(Plane(way,lerpf(.75,1.06,_chance(serial+q*13,row,34,seed_value))))
 	pts.append(Vector3(x,base_y,base_z))
 	for k in ys.size():
 		for j in n:
 			var angle:=TAU*j/n
-			var c:=cos(angle)
-			var sn:=sin(angle)
+			var c:=signf(cos(angle))*pow(absf(cos(angle)),.52)
+			var sn:=signf(sin(angle))*pow(absf(sin(angle)),.52)
 			var radius:float=scales[k]
 			var weather:=.94+.045*sin(angle*3.+own*TAU+k*.6)+.025*sin(angle*5.-own*8.+k*1.1)
 			var pit:=.0
 			if absf(sn)>.65 and k>0 and k<4 and _chance(serial+j*37,row+k*17,13,seed_value)>.71:
 				pit=minf(.010,depth*.055)
-			var px:=x+c*width*.5*radius*minf(weather,1.)
-			var pz:float=line.call(px)+dz+sn*(depth*.5*radius*weather-pit)
-			var py:float=ground.call(px,pz)+bottom+h*ys[k]+.011*sin(angle*2.+own*TAU)*sin(PI*ys[k])
+			var local:=Vector3(c*radius*minf(weather,1.),ys[k]*2.-1.,sn*radius*weather)
+			for q: Plane in breaks:
+				var over:=q.distance_to(local)
+				if over>0.: local-=q.normal*over
+			var px:=x+local.x*width*.5
+			var pz:float=line.call(px)+dz+local.z*depth*.5-signf(sn)*pit
+			var py:float=ground.call(px,pz)+bottom+h*(local.y*.5+.5)+.011*sin(angle*2.+own*TAU)*sin(PI*ys[k])
 			pts.append(Vector3(px,py,pz))
 	var end:=pts.size()
 	pts.append(Vector3(x,base_y+h,base_z))
@@ -230,3 +240,15 @@ static func _jeju_shell(pts:PackedVector3Array,norms:PackedVector3Array,colors:P
 		norms[b]+=v
 		norms[c]+=v
 	for i in range(start,end+1): norms[i]=norms[i].normalized()
+	if not near: return
+	# Broken faces meet at an edge that catches the light, so they keep their own.
+	var faces:=idx.slice(face_start,idx.size())
+	idx.resize(face_start)
+	for i in range(0,faces.size(),3):
+		var flat: Vector3=(pts[faces[i+2]]-pts[faces[i]]).cross(pts[faces[i+1]]-pts[faces[i]]).normalized()
+		for q in 3:
+			var v: int=faces[i+q]
+			idx.append(pts.size())
+			pts.append(pts[v])
+			norms.append(norms[v].lerp(flat,.72).normalized())
+			colors.append(shade)

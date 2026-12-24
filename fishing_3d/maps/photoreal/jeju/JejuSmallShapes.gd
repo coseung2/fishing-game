@@ -53,6 +53,11 @@ static func grit_mesh(kind: int) -> ArrayMesh:
 			var r := 0.5 + 0.035*cos(3.0*a+phase)*cos(latitude) + 0.025*sin(2.0*a-latitude+phase)
 			var p := Vector3(cos(a)*cos(latitude),sin(latitude),sin(a)*cos(latitude))*r
 			p *= Vector3(1.0+0.06*sin(phase),0.84+0.07*cos(phase),0.94+0.05*cos(phase+1.0))
+			# Chips off the columns: broken along planes, not rolled into balls.
+			for q in 8:
+				var way := Vector3(sin(q*2.4+phase*3.1),1.9*(q+.5)/8.0-.95,cos(q*2.4+phase*3.1)).normalized()
+				var over := p.dot(way)-(.27+.11*(.5+.5*sin(q*5.3+phase*7.0)))
+				if over>0.0: p -= way*over
 			row.append(p)
 		rows.append(row)
 	var bottom := Vector3(0,-0.5*(0.84+0.07*cos(phase)),0)

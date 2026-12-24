@@ -39,7 +39,12 @@ func run()->void:
 			var old:Array=Wall.shape(begin,begin+25.,line,ground,open,300+wall)
 			var p:PackedVector3Array=arr[Mesh.ARRAY_VERTEX]
 			var n:PackedVector3Array=arr[Mesh.ARRAY_NORMAL]
-			var ids:PackedInt32Array=arr[Mesh.ARRAY_INDEX]
+			# Broken faces keep their own corners: a stone is welded back into one
+			# shell by place before it is judged. COLOR.r is each stone's own.
+			var welded:=weld(p,n,arr[Mesh.ARRAY_COLOR],arr[Mesh.ARRAY_INDEX])
+			p=welded[0]
+			n=welded[1]
+			var ids:PackedInt32Array=welded[2]
 			old_tri+=floori(old[Mesh.ARRAY_INDEX].size()/3.)
 			new_tri+=floori(ids.size()/3.)
 			var face_start:=0
@@ -78,6 +83,23 @@ func run()->void:
 		world.queue_free()
 		await process_frame
 	quit(1 if failures else 0)
+func weld(p:PackedVector3Array,n:PackedVector3Array,c:PackedColorArray,ids:PackedInt32Array)->Array:
+	var points:=PackedVector3Array()
+	var normals:=PackedVector3Array()
+	var out:=PackedInt32Array()
+	var known:={}
+	var stone:=-1.
+	for i in ids:
+		if c[i].r!=stone:
+			stone=c[i].r
+			known={}
+		if not known.has(p[i]):
+			known[p[i]]=points.size()
+			points.append(p[i])
+			normals.append(Vector3.ZERO)
+		normals[known[p[i]]]+=n[i]
+		out.append(known[p[i]])
+	return [points,normals,out]
 func check_shell(p:PackedVector3Array,n:PackedVector3Array,ids:PackedInt32Array,first:int,last:int,open:Callable)->void:
 	var edges:={}
 	var direction:={}

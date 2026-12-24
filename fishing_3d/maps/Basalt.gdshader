@@ -70,7 +70,7 @@ void fragment(){
 	vec3 col=base_color*(.72+.5*grain)*(.85+.3*broad);
 	// Gas holes: dark round pits with a lighter rim.
 	// Gas holes of mixed sizes, scattered unevenly: some patches dense, some bare.
-	float patchy=smoothstep(.35,.65,fbm(wp*.9+4.));
+	float patchy=mix(smoothstep(.35,.65,fbm(wp*.9+4.)),smoothstep(.22,.50,fbm(wp*.9+4.)),step(.001,drums));
 	float pit=drums>0.?min(pits(wp*33.),pits(wp*14.+2.)*1.45):min(pits(wp*13.),pits(wp*5.3+2.)*1.6);
 	float hole=(1.-smoothstep(.1,.22,pit))*vesicles*patchy;
 	float rim=(1.-smoothstep(.22,.3,pit))*(1.-hole)*vesicles*patchy*(1.-drums);
@@ -85,6 +85,8 @@ void fragment(){
 		// Keep the map's colour, take the scan's light and dark.
 		float lum=dot(dc,vec3(.299,.587,.114));
 		scan_lum=lum;
+		// The scan is veined with pale quartz, and basalt never is.
+		lum=mix(lum,min(lum,.17)+max(lum-.17,0.)*.22,drums);
 		col=mix(col,base_color*(.35+2.6*lum)*(.85+.3*broad),detail_mix);
 		vec3 arm=tri(detail_arm,dp,dn);
 		AO=mix(1.,arm.r,detail_mix);
@@ -94,6 +96,15 @@ void fragment(){
 		NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(nw,0.)).xyz,detail_mix));
 	}
 	// The scan has no gas holes of its own: cut them into it.
+	if(drums>0.){
+		float near_eye=1.-smoothstep(5.,16.,length(VERTEX));
+		float deep=(1.-smoothstep(.06,.26,pit))*vesicles*patchy*near_eye;
+		vec3 across=dFdx(VERTEX),along=dFdy(VERTEX);
+		vec3 r1=cross(along,NORMAL),r2=cross(NORMAL,across);
+		float det=dot(across,r1);
+		vec3 slope=sign(det)*(dFdx(deep)*r1+dFdy(deep)*r2);
+		NORMAL=normalize(abs(det)*NORMAL+slope*.006*drums);
+	}
 	col*=1.-hole*.62*detail_mix;
 	ROUGHNESS=1.;
 	float above=wp.y-wet_line;
@@ -128,7 +139,7 @@ void fragment(){
 		col=mix(col,vec3(.215,.212,.190)*(.6+.8*blot),drums*.32*top*smoothstep(.46,.68,blot)*smoothstep(.40,.60,worn)*smoothstep(.5,1.1,above));
 	}
 	col=mix(col,vec3(dot(col,vec3(.3,.6,.1)))*vec3(.97,1.,1.04),.6*drums);
-	col=mix(col,col*vec3(1.55,1.16,.86)+vec3(.012,.004,0.),rust*smoothstep(.6,1.8,above)*smoothstep(.35,.62,fbm(wp*.7+21.)));
+	col=mix(col,col*mix(vec3(1.55,1.16,.86),vec3(1.75,1.12,.80),drums)+vec3(.012,.004,0.),rust*smoothstep(.6,1.8,above)*smoothstep(mix(.35,.44,drums),mix(.62,.60,drums),fbm(wp*.7+21.)));
 	// Wet band: darker and glossy, with barnacles near its top.
 	float wet=(1.-smoothstep(-.15,.25,above));
 	float barnacle=(1.-smoothstep(.17,.27,pits(wp*26.+3.)))*smoothstep(.46,.58,fbm(wp*1.9+13.))*smoothstep(-1.2,-.2,above)*wet;
