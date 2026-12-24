@@ -5,6 +5,7 @@ shader_type spatial;
 // them. The paint has gone through to the pale resin where people stand, it is
 // brown with old bait where it is not scrubbed, and it is never quite dry.
 global uniform float rain_wet;
+global uniform vec3 day_light;
 
 uniform vec3 paint : source_color = vec3(0.36, 0.435, 0.44);
 uniform vec3 resin : source_color = vec3(0.52, 0.52, 0.47);
@@ -32,11 +33,12 @@ void fragment() {
 	float px = max(length(fwidth(q)), 0.0004);
 	// COLOR.r: metres in from the bulwark, up to one.
 	float in_from_edge = COLOR.r;
-	// Panels between smooth margins.
-	vec2 panel = vec2(0.92, 1.18);
+	// Fewer, larger panels with a faint margin: the deck reads as one working
+	// surface, not a tile grid.
+	vec2 panel = vec2(1.62, 2.08);
 	vec2 cell = (q + vec2(0.46, 0.2)) / panel;
 	vec2 to = (0.5 - abs(fract(cell) - 0.5)) * panel;
-	float margin = smoothstep(0.026, 0.032, min(min(to.x, to.y), in_from_edge - 0.06));
+	float margin = smoothstep(0.018, 0.024, min(min(to.x, to.y), in_from_edge - 0.05));
 	float own = h1(floor(cell));
 
 	// Sand in the paint.
@@ -47,10 +49,15 @@ void fragment() {
 
 	float broad = fbm(q * 1.7 + 11.0);
 	float patches = fbm(q * 5.3 + 2.0);
-	vec3 base = paint * (0.86 + 0.16 * own) * (0.82 + 0.34 * broad);
-	base *= mix(1.0, 0.80 + 0.40 * grit, margin * near);
-	base = mix(base * 1.08, base, margin);
-	float rough = mix(0.46, 0.88, margin);
+	vec3 base = paint * (0.93 + 0.10 * own) * (0.84 + 0.30 * broad);
+	base *= mix(1.0, 0.84 + 0.32 * grit, margin * near);
+	base = mix(base * 1.04, base, margin);
+	float rough = mix(0.50, 0.84, margin);
+	// Boots go along the side decks, out of the door and across the stern.
+	float side_trail = (1.0 - smoothstep(0.18, 0.58, abs(abs(q.x) - 1.72))) * smoothstep(-3.6, -1.8, q.y) * (1.0 - smoothstep(3.8, 4.6, q.y));
+	float door_trail = (1.0 - smoothstep(0.22, 0.80, abs(q.x - 0.45))) * smoothstep(4.7, 5.05, q.y) * (1.0 - smoothstep(6.4, 7.05, q.y));
+	float stern_trail = (1.0 - smoothstep(0.22, 0.85, abs(q.y - 6.35))) * smoothstep(0.15, 0.80, abs(q.x)) * (1.0 - smoothstep(1.4, 2.1, abs(q.x)));
+	float trail = clamp(max(side_trail, max(door_trail, stern_trail)), 0.0, 1.0);
 
 	// Gone through where people stand.
 	float feet = 0.0;
@@ -59,7 +66,7 @@ void fragment() {
 		vec2 d = (q - worn[i].xy) / worn[i].zw;
 		feet = max(feet, exp(-dot(d, d)));
 	}
-	float bare = feet * 0.44 + 0.34 * fbm(q * 9.0 + 31.0) + 0.24 * fbm(q * 34.0) + 0.16 * fbm(q * 110.0);
+	float bare = feet * 0.44 + trail * 0.34 * (0.72 + 0.55 * fbm(q * 7.0 + 13.0)) + 0.27 * fbm(q * 9.0 + 31.0) + 0.19 * fbm(q * 34.0) + 0.12 * fbm(q * 110.0);
 	float through = smoothstep(0.60, 0.74, bare);
 	base = mix(base, base * 0.80, smoothstep(0.50, 0.60, bare) * (1.0 - through) * margin * 0.7);
 	base = mix(base, resin * (0.72 + 0.45 * patches) * (0.85 + 0.3 * grit), through * margin * 0.62);
@@ -72,7 +79,7 @@ void fragment() {
 
 	// Dirt: thick along the bulwark, in the panel margins, and old bait.
 	float gutter = exp(-in_from_edge * 9.0);
-	float dirt = clamp(gutter * (0.5 + 0.9 * patches) + (1.0 - margin) * 0.40 * broad + 0.55 * smoothstep(0.52, 0.72, fbm(q * 2.6 + 50.0)), 0.0, 1.0);
+	float dirt = clamp(gutter * (0.5 + 0.9 * patches) + (1.0 - margin) * 0.16 * broad + 0.50 * smoothstep(0.52, 0.72, fbm(q * 2.6 + 50.0)) * (1.0 - 0.55 * trail), 0.0, 1.0) * (1.0 - 0.30 * trail);
 	base = mix(base, base * vec3(0.44, 0.39, 0.31), dirt * 0.80);
 	float bait = smoothstep(0.69, 0.75, fbm(q * 4.1 + 77.0)) * smoothstep(0.4, 0.6, broad);
 	base = mix(base, base * vec3(0.52, 0.30, 0.22), bait * 0.55);
@@ -92,10 +99,10 @@ void fragment() {
 	// The lip of each panel.
 	vec2 way = to.x < to.y ? vec2(sign(fract(cell.x) - 0.5), 0.0) : vec2(0.0, sign(fract(cell.y) - 0.5));
 	float lip = smoothstep(0.022, 0.029, min(to.x, to.y)) * (1.0 - smoothstep(0.031, 0.038, min(to.x, to.y)));
-	lean += way * lip * 0.55 * (1.0 - smoothstep(0.004, 0.014, px));
+	lean += way * lip * 0.24 * (1.0 - smoothstep(0.004, 0.014, px));
 	lean *= 1.0 - 0.96 * pool;
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(normalize(vec3(-lean.x, 1.0, -lean.y)), 0.0)).xyz);
-	ALBEDO = base;
+	ALBEDO = base * clamp(day_light * 2.5, vec3(0.22), vec3(1.0));
 	ROUGHNESS = rough;
 	// Close under the bulwark what it would mirror is the wall and not the sky.
 	SPECULAR = mix(0.30, 0.38, damp) * (1.0 - 0.85 * exp(-in_from_edge * 2.6));

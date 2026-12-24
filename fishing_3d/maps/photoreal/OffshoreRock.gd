@@ -69,7 +69,12 @@ static func island(long: float, high: float, seed_value: int, sheer := .30, summ
 			if n.y < 0.0: n = -n
 			var p := points[j * wide + i]
 			var rough := noise.get_noise_3d(p.x * .035, p.y * .06, p.z * .035)
-			var green := smoothstep(.50, .74, n.y + .30 * rough) * smoothstep(9.0, 22.0, p.y + 14.0 * rough)
+			# Evergreen cover above a pale rock band at the waterline; steep
+			# faces and the foot stay rock, the crown is forest.
+			var band := smoothstep(2.0, 8.0, p.y + 3.5 * rough)
+			var slope := smoothstep(-0.10, 0.38, n.y + .22 * rough + .10)
+			var patch := smoothstep(-0.30, 0.30, noise.get_noise_3d(p.x * .012 + p.y * .02, p.y * .10, p.z * .012))
+			var green := clampf(band * lerpf(0.72, 1.0, slope) * (0.72 + 0.28 * patch), 0.0, 1.0)
 			normals.append(n)
 			colours.append(Color(green, .5 + .5 * noise.get_noise_3d(p.x * .012 + p.y * .02, p.y * .10, p.z * .012), 0, 1))
 	var indices := PackedInt32Array()

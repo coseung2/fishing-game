@@ -200,18 +200,33 @@ void fragment() {
 	// stay round the angler, in the world's.
 	vec2 ocean = wp.xz + sea_offset;
 
-	// Breaths of wind darken the sea in patches and leave slicks between.
-	float puff = n(ocean * 0.021 - run_to * TIME * 0.05) * 0.6 + n(ocean * 0.067 - run_to * TIME * 0.11 + 9.0) * 0.4;
-	float ruffle = mix(0.62, 1.28, smoothstep(0.30, 0.72, puff));
+	// Wind streaks: long bands down the wind are roughened, the slicks between
+	// them left smooth; low waves of 10 to 30 m carry ripples and this texture.
+	vec2 wind = normalize(run_to + vec2(1e-5));
+	vec2 across = vec2(-wind.y, wind.x);
+	vec2 wf = vec2(dot(ocean, wind), dot(ocean, across));
+	float streak = n(wf * vec2(0.026, 0.15) - vec2(TIME * 0.035, TIME * 0.012)) * 0.62
+		+ n(wf * vec2(0.064, 0.36) - vec2(TIME * 0.055, 0.0) + 7.3) * 0.38;
+	float ruffle = mix(0.44, 1.42, smoothstep(0.30, 0.70, streak));
 	vec3 sea = vec3(0.0);
-	lay(sea, ocean, 71.0, 0.10, 3.4, 0.040);
-	lay(sea, ocean, 47.0, -0.52, 2.8, 0.030);
-	lay(sea, ocean, 18.3, 0.55, 1.75, 0.047);
-	lay(sea, ocean, 11.7, -0.72, 1.35, 0.047 * ruffle);
-	lay(sea, ocean, 4.9, 0.85, 0.90, 0.088 * ruffle);
-	lay(sea, ocean, 1.43, -1.05, 0.50, 0.118 * ruffle * ruffle);
-	vec2 grad = sea.xy * wave_strength;
-	float unseen = sea.z * wave_strength * wave_strength;
+	lay(sea, ocean, 43.0, 0.10, 3.0, 0.020);
+	lay(sea, ocean, 28.0, -0.42, 2.2, 0.036);
+	lay(sea, ocean, 18.3, 0.55, 1.75, 0.046 * mix(0.85, 1.12, ruffle));
+	lay(sea, ocean, 11.7, -0.72, 1.35, 0.050 * ruffle);
+	lay(sea, ocean, 5.0, 0.85, 0.90, 0.070 * ruffle);
+	lay(sea, ocean, 2.1, -1.0, 0.55, 0.070 * ruffle);
+	lay(sea, ocean, 0.82, 0.35, 0.34, 0.040 * ruffle * (1.0 - smoothstep(24.0, 110.0, eye_distance)));
+	// Near the eye the tile's own ripples can stretch along the view; a little
+	// isotropic chop breaks them up into fine, round wavelets.
+	float near_rip = (1.0 - smoothstep(8.0, 60.0, eye_distance)) * ruffle * wave_strength;
+	vec2 rp = ocean * 2.7 + vec2(TIME * 0.45, -TIME * 0.31);
+	float r0 = n(rp);
+	vec2 rg = vec2(n(rp + vec2(0.08, 0.0)) - r0, n(rp + vec2(0.0, 0.08)) - r0) / 0.08;
+	vec2 rp2 = ocean * 6.1 + vec2(-TIME * 0.50, TIME * 0.37) + 11.0;
+	float r1 = n(rp2);
+	rg += vec2(n(rp2 + vec2(0.06, 0.0)) - r1, n(rp2 + vec2(0.0, 0.06)) - r1) / 0.06 * 0.55;
+	vec2 grad = sea.xy * wave_strength + rg * 0.032 * near_rip;
+	float unseen = sea.z * wave_strength * wave_strength + 0.012 * near_rip * near_rip;
 	if (swell > 0.0) {
 		float e = 0.6;
 		grad += swell * vec2(
@@ -305,7 +320,10 @@ void fragment() {
 		float hit = min(off_any(i, wp.xz + ahead * d, sea_offset), min(off_any(i, wp.xz + ahead * (d * 1.5 + 0.5), sea_offset), off_any(i, wp.xz + ahead * (d * 2.4 + 1.0), sea_offset)));
 		reach = min(reach, mix(1e4, d + 0.4, 1.0 - smoothstep(0.0, 1.6 + 0.8 * d, hit)));
 	}
-	float turned = reach / (reach + eye_distance * 0.55);
+	// Near rocks, hull or buoy the mirror is kept nearly straight, so their
+	// reflection is not smeared down the wave into moss-like vertical streaks.
+	float near_mirror = 1.0 - smoothstep(0.0, 70.0, reach);
+	float turned = reach / (reach + eye_distance * mix(0.55, 0.05, near_mirror));
 	vec4 straight_v = VIEW_MATRIX * vec4(view_dir, 0.0);
 	vec4 straight_c = PROJECTION_MATRIX * vec4(straight_v.xy, min(straight_v.z, -0.12), 1.0);
 	vec2 straight = straight_c.xy / straight_c.w * 0.5 + 0.5;
@@ -345,6 +363,7 @@ void fragment() {
 		+ texture(surface, vec2(0.25, 0.7)).rgb + texture(surface, vec2(0.75, 0.7)).rgb) * 0.25;
 	float scene_light = clamp(dot(lin(sky_avg), vec3(0.2126, 0.7152, 0.0722)) * 1.7 + 0.03, 0.03, 1.2);
 	float white = 0.0;
+	float wet_band = 0.0;
 	float heave = swell_shape(ocean, swell_time);
 	for (int i = 0; i < 6; i++) {
 		vec4 rock = rocks[i];
@@ -382,21 +401,26 @@ void fragment() {
 		float beam = hull.x * (1.0 - pow(1.0 - smoothstep(0.0, 0.5, along), 2.2));
 		float off = max(abs(side) - beam, max(along_f - bow_f, stern_f - along_f));
 		if (off < 5.0) {
-			float slap = 0.5 + 0.5 * sin(TIME * 1.7 - along_f * 0.9 + 3.0 * n(ocean * 0.5));
-			float froth = 1.0 - smoothstep(0.0, 0.14 + 0.95 * slap * n(vec2(-along_f * 0.8, TIME * 0.5)), off);
-			white = max(white, 0.80 * lace(ocean * 2.2, froth * 0.70));
+			// A wet, breathing band at her side and only broken lace in it,
+			// never a solid white line or flying white shards.
+			float slap = 0.5 + 0.5 * sin(TIME * 1.7 - along_f * 0.9 + 3.6 * n(ocean * 0.6));
+			float reach = 0.16 + 0.50 * slap * (0.55 + 0.45 * n(ocean * 0.75 + 3.0));
+			wet_band = max(wet_band, 1.0 - smoothstep(0.0, reach, off));
+			float froth = (1.0 - smoothstep(0.0, reach, off)) * smoothstep(0.38, 0.74, n(vec2(-along_f * 0.62, TIME * 0.46) + ocean * 0.35));
+			white = max(white, 0.30 * lace(ocean * 2.8, froth * 0.58));
 		}
 	}
 	// Here and there a wave tips over, out where the boat gives it no lee.
-	float crest = smoothstep(0.80, 0.90, n(ocean * vec2(0.13, 0.17) - run_to * TIME * 0.42)) * smoothstep(0.10, 0.24, dot(sea.xy, -run_to) + 0.05 * heave);
-	white = max(white, crest * 0.50 * smoothstep(14.0, 34.0, eye_distance) * lace(ocean * 2.4, 0.56) * wave_strength);
-	// Where the water meets a hull, a rock or a buoy: it slaps up in a narrow
-	// broken line, and washes off it in lace as far as the last wave threw it.
+	float crest = smoothstep(0.84, 0.93, n(ocean * vec2(0.13, 0.17) - run_to * TIME * 0.42)) * smoothstep(0.10, 0.24, dot(sea.xy, -run_to) + 0.05 * heave);
+	white = max(white, crest * 0.30 * smoothstep(14.0, 34.0, eye_distance) * lace(ocean * 2.6, 0.50) * wave_strength);
+	// Where the water meets a hull, a rock or a buoy: a dark lapping wet band
+	// with gaps of lace that open and close as the swell passes.
+	float lap = 0.5 + 0.5 * sin(TIME * 1.35 + 1.7 * n(ocean * 0.55) + 0.8 * heave);
+	wet_band = max(wet_band, (1.0 - smoothstep(0.0, 0.70, thick)) * (0.55 + 0.45 * lap));
 	if (thick < 2.4) {
-		float slap = n(ocean * 0.9 + vec2(TIME * 0.31, -TIME * 0.23));
-		float line = (1.0 - smoothstep(0.03, 0.12 + 0.36 * slap, thick)) * smoothstep(0.30, 0.62, n(ocean * 6.0 + TIME * 0.4));
-		float wash = (1.0 - smoothstep(0.0, 0.6 + 2.2 * slap * slap, thick)) * smoothstep(0.20, 0.6, slap);
-		white = max(white, shore_foam * max(1.25 * line, 1.25 * lace(ocean * 1.9, wash * 0.62)));
+		float gap = n(ocean * 1.15 + vec2(TIME * 0.27, -TIME * 0.19));
+		float broken = smoothstep(0.38 + 0.22 * lap, 0.70 + 0.18 * lap, gap);
+		white = max(white, shore_foam * 0.62 * broken * lace(ocean * 2.3 + 5.0, (0.35 + 0.4 * lap) * (1.0 - smoothstep(0.15, 1.9, thick))));
 	}
 	if (boil.w > 0.004) {
 		// Torn to bits where they break it, in thin lace between and behind.
@@ -405,6 +429,8 @@ void fragment() {
 		white = max(white, 0.72 * lace(ocean * 1.7 + boil_way * TIME * 0.12, 0.58 * seethe));
 		white = max(white, 0.50 * lace(ocean * 0.9, 0.50 * stale));
 	}
+	// The wet band at every waterline: darker and glassier water, still no line.
+	color *= mix(vec3(1.0), vec3(0.72, 0.78, 0.82), clamp(wet_band, 0.0, 1.0) * 0.55);
 	white = clamp(white, 0.0, 0.92);
 	color = mix(color, vec3(0.80, 0.83, 0.84) * scene_light, white);
 

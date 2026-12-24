@@ -4,6 +4,7 @@ shader_type spatial;
 // wing. INSTANCE_CUSTOM: how hard it is beating, its own place in the beat,
 // how far its wings are folded, and how far off it is (1: a dark silhouette).
 render_mode cull_disabled, fog_disabled;
+global uniform vec3 day_light;
 uniform float elbow = 0.25;
 uniform float beat = 3.3;
 varying float v_far;
@@ -40,9 +41,11 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = mix(COLOR.rgb, vec3(0.008, 0.007, 0.0065), v_far);
+	// At night a bird is a dark shape against the water, not a white lamp.
+	vec3 dim = clamp(day_light * 2.2, vec3(0.14), vec3(1.0));
+	ALBEDO = mix(COLOR.rgb * dim, vec3(0.008, 0.007, 0.0065), v_far);
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.2 * (1.0 - v_far);
 	if (!FRONT_FACING) NORMAL = -NORMAL;
-	BACKLIGHT = COLOR.rgb * 0.25 * (1.0 - v_far);
+	BACKLIGHT = COLOR.rgb * 0.25 * (1.0 - v_far) * dim;
 }

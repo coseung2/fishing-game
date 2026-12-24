@@ -19,7 +19,7 @@
     "bloom": 0.08,
     "sun_energy": 3.7,
     "haze": 1.0,
-    "fog": 0.0009,
+    "fog": 0.00048,
     "fog_sky": 0.0,
     "sun_scatter": 0.0,
     "swell": 0.3,

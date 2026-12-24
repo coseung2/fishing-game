@@ -83,28 +83,34 @@ void fragment() {
 	float cone = n3(wp * 34.0);
 	float shell = smoothstep(0.80, 1.00, over) * (1.0 - smoothstep(1.45, 1.80, over)) * smoothstep(0.44, 0.60, fbm3(wp * 2.6 + 12.0));
 	col = mix(col, vec3(0.215, 0.205, 0.175) * (0.45 + 0.9 * cone), shell * 0.70);
-	// Green slime, then bladder wrack and gulfweed in tufts down into the water.
+	// Green slime, then bladder wrack and gulfweed in rounded tufts down into
+	// the water; not drawn out in long vertical moss streaks.
 	float slime = smoothstep(0.45, 0.70, over) * (1.0 - smoothstep(0.85, 1.15, over));
-	col = mix(col, vec3(0.050, 0.062, 0.020) * (0.5 + 1.1 * n3(wp * 9.0)), slime * 0.80);
-	float tuft = n3(wp * vec3(11.0, 3.5, 11.0)) * 0.6 + n3(wp * vec3(27.0, 6.0, 27.0)) * 0.4;
+	col = mix(col, vec3(0.036, 0.048, 0.018) * (0.5 + 1.0 * n3(wp * 8.0)), slime * 0.58);
+	float tuft = n3(wp * vec3(10.5, 7.0, 10.5)) * 0.6 + n3(wp * vec3(24.0, 16.0, 24.0)) * 0.4;
 	float weed = 1.0 - smoothstep(0.42, 0.72, over + 0.35 * (tuft - 0.5));
-	col = mix(col, mix(vec3(0.012, 0.010, 0.004), vec3(0.042, 0.031, 0.011), tuft * tuft), weed * 0.94);
+	col = mix(col, mix(vec3(0.012, 0.010, 0.004), vec3(0.036, 0.028, 0.010), tuft * tuft), weed * 0.88);
 
 	// Wet as far up as the last swell has reached, and dripping dry above it.
 	float reach = 0.55 + swell * swell_shape(wp.xz, swell_time) + 0.55 * n3(vec3(wp.xz * 0.9, floor(swell_time * 0.35)));
 	float wet = max(rain_wet, 1.0 - smoothstep(reach, reach + 0.75, wp.y));
 	col *= mix(1.0, 0.55, wet * (1.0 - 0.6 * weed));
 	rough = mix(rough, 0.34, wet * 0.85);
+	// Under the surface the rock is a dark, neutral mass: the water then reads
+	// depth there, not a bright teal blotch or a stretched brown reflection.
+	float under = 1.0 - smoothstep(-0.22, 0.38, wp.y);
+	col = mix(col, vec3(0.010, 0.014, 0.014), under * 0.80);
+	rough = mix(rough, 0.70, under);
 
 	vec3 tilt = lean(grain_relief, wp * 0.55, w) * 0.85;
 	tilt += transpose(beds) * lean(joint_relief, bq * 0.21, bw) * 0.9;
 	float e = 0.02;
 	tilt += (vec3(n3((wp + vec3(e, 0, 0)) * 34.0), n3((wp + vec3(0, e, 0)) * 34.0), n3((wp + vec3(0, 0, e)) * 34.0)) - cone) * shell * -0.9;
-	tilt += (vec3(n3((wp + vec3(e, 0, 0)) * vec3(27, 6, 27)), 0.0, n3((wp + vec3(0, 0, e)) * vec3(27, 6, 27))) - n3(wp * vec3(27, 6, 27))) * weed * -1.6;
+	tilt += (vec3(n3((wp + vec3(e, 0, 0)) * vec3(24, 16, 24)), 0.0, n3((wp + vec3(0, 0, e)) * vec3(24, 16, 24))) - n3(wp * vec3(24, 16, 24))) * weed * -1.1;
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(nn + tilt - nn * dot(tilt, nn)), 0.0)).xyz);
 	ALBEDO = col;
 	ROUGHNESS = rough;
-	SPECULAR = mix(0.08, 0.45, max(weed * 0.7, wet)) * smoothstep(-0.3, 0.0, wp.y);
+	SPECULAR = mix(0.08, 0.45, max(weed * 0.7, wet)) * smoothstep(-0.15, 0.25, wp.y);
 	AO = mix(0.28, 1.0, COLOR.r) * mix(0.55, 1.0, sound);
 	AO_LIGHT_AFFECT = 0.25;
 }

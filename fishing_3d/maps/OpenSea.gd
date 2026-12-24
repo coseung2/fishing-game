@@ -408,7 +408,7 @@ var _lights:=[]
 func _lamp_light(parent:Node3D,at:Vector3,full:float,reach:float)->void:
 	var o:=OmniLight3D.new()
 	o.position=at
-	o.light_color=Color('e6f1ff')
+	o.light_color=Color('fff0d8')
 	o.omni_range=reach
 	o.omni_attenuation=1.1
 	o.light_size=.6
@@ -496,8 +496,14 @@ func _reef_light(at:Vector3)->void:
 		var ring:=[]
 		for k in 26: ring.append(Vector3(cos(k*TAU/24.0),y,sin(k*TAU/24.0)))
 		tool.rod('steel',ring,.020,6)
-	# The door, a ladder to it, and the panel that charges the lamp.
-	tool.box('plastic',Vector3(.62,1.0,.72),Vector3(.62,1.7,.07),.03,Basis(Vector3.UP,.72))
+	# The door, a ladder to it, and the panel that charges the lamp. The door
+	# is a painted steel door with a glazed upper light and a brass knob, not a
+	# black slab.
+	var door_basis:=Basis(Vector3.UP,.72)
+	tool.box('pale',Vector3(.62,1.0,.72),Vector3(.60,1.66,.06),.03,door_basis)
+	tool.box('grey',Vector3(.62,.50,.752),Vector3(.44,.36,.018),.012,door_basis)
+	tool.box('glass',Vector3(.62,1.32,.752),Vector3(.34,.40,.012),.012,door_basis)
+	tool.box('brass',Vector3(.56,.95,.758),Vector3(.035,.05,.03),.006,door_basis)
 	tool.box('plastic',Vector3(0,6.15,1.12),Vector3(.9,.62,.04),.01,Basis(Vector3.RIGHT,-.7))
 	var parts:={}
 	for name in tool.tools: parts[name]=CharterBoat.Mesher.finish(tool.tools[name]).surface_get_arrays(0)
@@ -632,8 +638,10 @@ func _own_boat()->void:
 	_finishes=CharterBoat.finishes(self)
 	CharterBoat.hang(own,keep('own_boat',func()->Dictionary: return CharterBoat.shape(true)),_finishes)
 	_fenders(own,[-2.6,.3,3.2,5.9])
-	for side in [-1.0,1.0]: _lamp_light(own,Vector3(2.0*side,4.0,3.0),1.3,16.0)
-	_lamp_light(own,Vector3(0,4.4,5.4),.9,15.0)
+	for side in [-1.0,1.0]: _lamp_light(own,Vector3(2.0*side,4.0,3.0),2.0,18.0)
+	# The aft lamp under the roof edge throws its light on the stern deck and
+	# rail, and the roof lights spill down the sides.
+	_lamp_light(own,Vector3(0,4.4,5.4),3.4,19.0)
 	_names(own,'푸른여호','여 수')
 	var rod:=_tackle()
 	var at:Array=CharterBoat.holders()

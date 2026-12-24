@@ -239,7 +239,7 @@ static func build(parent:Node3D,roof_origin:=ROOT_DEFAULT,main_deck_y:=MAIN_DECK
 	root.position=roof_origin
 	parent.add_child(root)
 	var gel:=_material(Color("d9e1df"),.55,.0,11,.065,.8)
-	var steel:=_material(Color("9ba6ad"),.38,.83,12,.11,.35)
+	var steel:=_material(Color("9ba6ad"),.42,.83,12,.035,.10)
 	var dark:=_material(Color("202a32"),.72,.05,13,.17,1.1)
 	var blue:=_material(Color("1c4668"),.82,.0,14,.21,1.5)
 	var cream:=_material(Color("deddd0"),.76,.0,15,.15,.9)
@@ -250,7 +250,10 @@ static func build(parent:Node3D,roof_origin:=ROOT_DEFAULT,main_deck_y:=MAIN_DECK
 	# Ladder aft port: 7 evenly spaced broad treads on continuous kicked rails.
 	for side in [-1.0,1.0]:
 		var x:float=LADDER_FOOT_XZ.x+side*.23
-		_pipe(root,"LadderRail",[Vector3(x,deck_y+.04,2.73),Vector3(x,-.22,2.11),Vector3(x,.10,1.96),Vector3(x,.94,1.82),Vector3(x,.98,1.63)],.025,steel)
+		# A welded foot plate on the deck under each rail, so the ladder stands
+		# on the deck and not just above it.
+		_round(root,"LadderFoot",Vector3(x,deck_y+.012,2.73),Vector3(.095,.024,.10),.010,steel)
+		_pipe(root,"LadderRail",[Vector3(x,deck_y+.022,2.73),Vector3(x,-.22,2.11),Vector3(x,.10,1.96),Vector3(x,.94,1.82),Vector3(x,.98,1.63)],.025,steel)
 		# Mounts attach below the aft glazing and at the roof trim, never
 		# through the aft window. Lower bracket ends at the aft wall face.
 		var y:float=deck_y+.20

@@ -6,6 +6,7 @@ shader_type spatial;
 // fittings, dirt where the deck is hosed against a wall, scuffs at hand and
 // knee. All of it is worked out in the boat's own metres (CharterBoat.gd).
 global uniform float rain_wet;
+global uniform vec3 day_light;
 
 uniform vec3 paint : source_color = vec3(0.80, 0.80, 0.77);
 uniform float gloss = 0.34;
@@ -191,13 +192,16 @@ void fragment() {
 		rough = mix(rough, 0.8, clamp(weep, 0.0, 1.0));
 	}
 	if (metal > 0.0) {
-		// Stainless: drawn fine, a little tea-stained, dulled by hands and salt.
-		float grain = n2(vec2(dot(p, vec3(310.0, 290.0, 330.0)), 2.0)) * (1.0 - smoothstep(0.0003, 0.0011, px));
-		float dull = fbm(vec2(p.x + p.z, p.y) * 7.0);
-		base *= 0.94 + 0.05 * grain + 0.05 * dull;
-		rough = mix(rough, 0.46, smoothstep(0.4, 0.75, dull) * 0.6) + 0.05 * grain;
+		// Stainless and aluminium: a faint brushed grain along the part, not a
+		// field of dots; a little tea-stain and hand polish.
+		vec2 brush = vec2(upright > 0.5 ? p.y * 3.2 : dot(p.xz, vec2(2.0, 1.7)), dot(p, vec3(62.0, 10.0, 62.0)));
+		float grain = n2(brush) * 0.72 + n2(brush * vec2(2.4, 0.40) + 7.0) * 0.28;
+		grain = (grain - 0.5) * 2.0 * (1.0 - smoothstep(0.0010, 0.0038, px));
+		float dull = fbm(vec2(p.x + p.z, p.y) * 5.0);
+		base *= 0.975 + 0.045 * grain + 0.035 * dull;
+		rough = mix(rough, 0.46, smoothstep(0.4, 0.75, dull) * 0.5) + 0.035 * grain;
 		float tea = smoothstep(0.66, 0.82, fbm(vec2(p.x - p.z, p.y * 1.3) * 19.0 + 5.0)) * rust;
-		base = mix(base, base * vec3(0.72, 0.52, 0.34), tea * 0.6);
+		base = mix(base, base * vec3(0.72, 0.52, 0.34), tea * 0.55);
 	}
 	// Hosed dirt where wall meets deck, hands and knees above it.
 	float up = p.y - floor_y;
@@ -226,7 +230,7 @@ void fragment() {
 		// Polished where it is rubbed and wiped, dead flat where it is not.
 		rough = clamp(rough + (fbm(at * 2.1 + 70.0) - 0.48) * 0.75 + dark * 0.18, 0.14, 0.95);
 		// Salt dried on it in clouds and in drops.
-		float salt = 0.35 * smoothstep(0.52, 0.80, fbm(at * vec2(1.3, 2.4) + 90.0)) + smoothstep(0.62, 0.80, n2(at * 150.0)) * smoothstep(0.42, 0.62, fbm(at * 3.7 + 21.0)) * (1.0 - smoothstep(0.001, 0.005, px));
+		float salt = 0.35 * smoothstep(0.52, 0.80, fbm(at * vec2(1.3, 2.4) + 90.0)) + smoothstep(0.62, 0.80, n2(at * 150.0)) * smoothstep(0.42, 0.62, fbm(at * 3.7 + 21.0)) * (1.0 - smoothstep(0.001, 0.005, px)) * (1.0 - 0.75 * metal);
 		base = mix(base, vec3(0.56, 0.57, 0.56), clamp(salt, 0.0, 1.0) * 0.34 * wear);
 		rough = mix(rough, 0.88, clamp(salt, 0.0, 1.0) * 0.7);
 		// Scratched by boxes, buckles and hooks, some down to the grey under it.
@@ -235,7 +239,7 @@ void fragment() {
 		base = mix(base, base * 1.25, cut.y * (1.0 - cut.x) * 0.5);
 		rough = mix(rough, 0.8, cut.x);
 		// Chips along the edges, rust-lipped.
-		float chip = smoothstep(0.76, 0.785, n2(at * 41.0 + side_seed) * 0.6 + n2(at * 117.0) * 0.4) * smoothstep(0.60, 0.70, fbm(at * 1.9 + 33.0));
+		float chip = smoothstep(0.76, 0.785, n2(at * 41.0 + side_seed) * 0.6 + n2(at * 117.0) * 0.4) * smoothstep(0.60, 0.70, fbm(at * 1.9 + 33.0)) * (1.0 - 0.65 * metal);
 		base = mix(base, vec3(0.22, 0.17, 0.12), chip * 0.75);
 		if (drips > 1.5) {
 			// The sides are of sheets, their joints sealed and gone black.
@@ -258,9 +262,23 @@ void fragment() {
 		rough = 0.92;
 	}
 
+	// Gelcoat keeps a changing sheen: where it is wiped or worn it is glossier,
+	// where it has gone chalky the reflection flattens out.
+	if (metal < 0.5 && rope < 0.5) {
+		float sheen = fbm(at * vec2(0.85, 2.2) + side_seed + 120.0);
+		base *= 0.965 + 0.075 * sheen;
+		rough = clamp(rough + (sheen - 0.5) * 0.24, 0.08, 0.95);
+	}
+	// What lies under the waterline is dark, wet and colourless, so the water
+	// does not read it as a bright teal blotch.
+	float under = (1.0 - smoothstep(-0.28, 0.14, world_y)) * (1.0 - rope);
+	base = mix(base, vec3(0.012, 0.017, 0.018), under * 0.82);
 	float wet = max(rain_wet, hull * (1.0 - smoothstep(0.02, 0.10 + 0.22 * n2(vec2(wall.x * 1.7, TIME * 0.4)), p.y - load_line)));
 	base *= mix(1.0, 0.74, wet * (1.0 - metal));
 	rough = mix(rough, 0.16, wet * 0.8);
+	// At night the boat's paint and metal sink with the hour instead of
+	// shining on their own; the lamps are what light her then.
+	base *= clamp(day_light * 2.4, vec3(0.20), vec3(1.0));
 	ALBEDO = base;
 	METALLIC = metallic;
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
