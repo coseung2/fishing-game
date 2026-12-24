@@ -33,7 +33,7 @@ const RIGS := {
 ## shoal that takes several at once. It does that only for its own fish in its
 ## own lake, on hooks of its own; anywhere else it fishes as the deep float.
 const STRING := {"rig": "wakasagi", "place": "fuji_lake", "species": "bingeo", "hook": 3,
-	"here": "빙어가 한 번에 세 마리까지 올라와요. 구더기를 가장 좋아해요"}
+	"here": "빙어가 한 번에 세 마리까지 올라와요"}
 ## One fish up to the first of these rolls, two up to the second, else three.
 const TOGETHER := [.50, .85]
 

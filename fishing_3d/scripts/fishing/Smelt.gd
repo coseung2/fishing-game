@@ -68,12 +68,12 @@ func turn(day: int) -> void:
 
 
 func _first(day: int, k: int) -> Vector2:
-	return waters[k][hash([day, k, "first"]) % waters[k].size()]
+	return waters[k][posmod(hash([day, k, "first"]), waters[k].size())]
 
 
 static func _next(from: Vector2, mine: PackedVector2Array, roll: int) -> Vector2:
 	var near := Array(mine).filter(func(at: Vector2) -> bool: return at.distance_to(from) >= NEXT.x and at.distance_to(from) <= NEXT.y)
-	return from if near.is_empty() else near[roll % near.size()]
+	return from if near.is_empty() else near[posmod(roll, near.size())]
 
 
 ## Where a shoal is at a game minute. They do not all move at once.

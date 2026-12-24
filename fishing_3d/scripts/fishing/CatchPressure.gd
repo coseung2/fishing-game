@@ -48,9 +48,9 @@ func _on_strike(_distance: float) -> void:
 	# holds out for its weight and frays it (Angling._fray), and its size and
 	# spirit wear the leader too in place of a snap in the first seconds. A lure
 	# is tied on as strong a leader as it needs.
-	if rod.Schools.enabled(rod._spot_place) and rod._cast_rig != 'lure':
+	if rod.Schools.stations_at(rod._spot_place) and rod._cast_rig != 'lure':
 		var kg := float(rod.catalog[rod.index].get('grams_per_cm3', 0.0)) * pow(rod.hooked_cm, 3) * .001
-		var over := minf(3.4, rod.Hooks.outmatched(rod.hook_on(), kg))
+		var over := minf(3.4, rod.Hooks.outmatched(rod.hook_size, kg))
 		rod.state['fray'] = FRAY * minf(3.4, over + .3 * rod.tech.pressure)
 		rod.state['leader_new'] = limits.leader
 		# Only a fish too heavy for it leaves its mark on the leader afterwards.

@@ -62,7 +62,8 @@ func _cloud(meshes: Array, k: int) -> void:
 			node.multimesh.set_instance_transform(i, slot)
 			node.multimesh.set_instance_custom_data(i, own)
 	nodes[0].visibility_range_end = 8.0
-	nodes[1].visibility_range_begin = 8.0
+	# Overlap the two cuts a little so the shoal does not pop as it is approached.
+	nodes[1].visibility_range_begin = 6.0
 	nodes[1].visibility_range_end = 60.0
 	_shoals.append({"nodes": nodes, "k": k, "at": Vector3.INF, "yaw": rng.randf() * TAU, "beat": rng.randf() * 9.0, "seed": rng.randf() * TAU, "next": 0.0})
 

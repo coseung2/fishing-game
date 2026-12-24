@@ -339,6 +339,7 @@ func _species_odds(bait_name: String, rig_id: String, hooked: bool) -> Array:
 	# Shallow water is shallow at every depth, so no rig reaches a column there.
 	if conditions.get('spot','')=='shallows':
 		conditions.erase('column')
+	conditions=Spots.with_rise_column(conditions)
 	# Each place's own way of fishing (Styles) needs the column and spot together.
 	var style:=Styles.condition(_spot_place,conditions)
 	if not style.is_empty():
@@ -660,15 +661,19 @@ func _open_water(from: Vector3, dir: Vector3, far: float, world) -> Vector3:
 ## Seconds until the hands have the rod again (Camp).
 var hands_full:=0.0
 
-## Whose water the line comes down in (Schools), and whether it is among the
-## smelt, which come at once.
+## Whose water the line comes down in (Schools), whether it is among the
+## smelt, which come at once, and whether a shoal is there at all.
 func _read_schools(world,at:Vector3)->void:
 	spot_conditions.erase('school')
 	spot_conditions.erase('shoal')
+	spot_conditions.erase('smelt')
 	if not Schools.enabled(str(world.get('place_id'))): return
 	if not schools.tell(_bite_traits,at.x,at.z,str(bite_conditions.get('time','day'))): return
+	if schools.smelt != null:
+		spot_conditions['smelt'] = 'among' if schools.among(at.x,at.z) else 'away'
+		if spot_conditions['smelt'] == 'among': spot_conditions['shoal'] = 'here'
+		return
 	spot_conditions['school']='here'
-	if schools.among(at.x,at.z): spot_conditions['shoal']='here'
 
 ## Several small mouths at once: the rest of the string, shorter than the one
 ## that is fought and shown.
@@ -755,6 +760,8 @@ func click(pressed,player,world):
 		phase='fight'
 		cast_yaw=atan2(cast_from.x-target.x,cast_from.z-target.z)
 		hook=target
+		# A bait hooked there also startles the fish behind the stone: its lie empties too.
+		if spin==null and world!=null and world.has_method('taken'): world.taken(target.x,target.z)
 		spin=null
 		if player!=null: _last_eye=player.eye.global_transform
 		hooked_cm=SizeClass.length_for(index,randf())
@@ -820,7 +827,7 @@ func _work_lure(dt:float,player,world)->bool:
 	if drawn<0: return false
 	# With no hunter about, one that is elsewhere seldom comes after all.
 	if not schools.about(drawn,str(bite_conditions.get('time',''))) and randf()>=2.0*Schools.AWAY: return false
-	var keen: float=Spinning.LureMoves.likes(catalog[drawn].species_id,spin.move)*Feeding.lure_hour(catalog[drawn].species_id,str(bite_conditions.get('time','')))
+	var keen: float=Spinning.LureMoves.likes(catalog[drawn].species_id,spin.move)*Feeding.lure_hour(catalog[drawn].species_id,str(bite_conditions.get('time','')),_spot_place,str(spot_conditions.get('spot','')))
 	if randf()>=keen:
 		# Only a knock on it: there is a fish here, and this is not how it
 		# wants the lure.
@@ -976,8 +983,8 @@ const SHOAL_WAIT:=Vector2(1.5,5.0)
 func _wait_for_bite() -> float:
 	if spot_conditions.has('shoal'): return randf_range(SHOAL_WAIT.x,SHOAL_WAIT.y)
 	if learning(): return randf_range(6.0,10.0)
-	# Water with no smelt in it is as good as empty to hooks made for them.
-	var quiet:=EMPTY_WATER if Schools.enabled(_spot_place) and (not spot_conditions.has('school') or Rigs.strings(_cast_rig,_spot_place)) else 1.0
+	# Only station water is waited on longer when its schools are empty.
+	var quiet:=EMPTY_WATER if Schools.stations_at(_spot_place) and not spot_conditions.has('school') else 1.0
 	if _spot_place in Groundbait.PLACES:
 		if _cast_rig=='bottom':
 			var hour := str(bite_conditions.get('time','day'))
@@ -1116,7 +1123,7 @@ func tick(dt,player,tip=null,world=null):
 
 ## The leader's strength against the first hook's, where hooks are told apart.
 func _leader_share()->float:
-	return Hooks.LEADER[hook_on()]/Hooks.LEADER[Hooks.DEFAULT] if Schools.enabled(_spot_place) else 1.0
+	return Hooks.LEADER[hook_size]/Hooks.LEADER[Hooks.DEFAULT] if Schools.stations_at(_spot_place) else 1.0
 
 ## A fish too heavy for its leader wears it as long as the line is worked hard;
 ## what is left shows as the end of the tension bar. Set at the strike

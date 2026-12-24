@@ -153,7 +153,7 @@ func hour(among: bool, rig: String, bait: String) -> Dictionary:
 func land(longs: Array) -> void:
 	f.index = bingeo
 	f._cast_rig = Rigs.STRING.rig
-	f._cast_bait = "maggot"
+	f._cast_bait = "worm"
 	f._spot_place = PLACE
 	f._cast_spotted = true
 	f.spot_conditions = {"spot": "deep"}
@@ -250,10 +250,11 @@ func water() -> void:
 			reached += int(Vector2(from.x, from.z).distance_to(at) <= f.FAR_M - 2.0)
 	check(deep == all, "all of it is deep, where the lake's way of fishing holds: %d of %d" % [deep, all])
 	check(reached == all, "and within an ordinary cast of the promenade: %d of %d" % [reached, all])
-	var told := 0
-	for own: PackedVector2Array in smelt.waters:
-		for at in own: told += int(f.schools.station_at(at.x, at.y) >= 0)
-	check(told == all, "and all of it is water with fish of its own: %d of %d" % [told, all])
+	check(f.schools.stations.is_empty() and f.schools._rows.is_empty(), "Fuji keeps no station schools")
+	var rows: Dictionary = f.schools.shares(0.0, 12.0, "day")
+	check(rows.size() == 1 and rows.has(bingeo), "only the smelt share is left there: %s" % str(rows))
+	for id in ["mid_latitude_carp", "mid_latitude_trout_or_salmon", "crucian_carp", "bluegill"]:
+		check(not f._bite_traits[id].has("school") and not f._bite_traits[id].has("smelt"), "%s has no station weight at Fuji" % id)
 	var jetty := Vector2(-24.0, -6.0)
 	check(Spots.classify(g.w, Vector3(-24, 0, -9.5)) == "deep" and not g.w.cast_blocked(Vector3(-24, 0, -9.5)), "off the jetty's end it is deep and open")
 	# A day of their going about.
@@ -295,21 +296,89 @@ func water() -> void:
 		if not among: at = Array(smelt.waters[0]).filter(func(one: Vector2) -> bool: return range(Smelt.SHOALS).all(func(k: int) -> bool: return smelt.at(k, f.schools.minute).distance_to(one) > 9.0))[0]
 		f.spot_conditions = Spots.conditions(g.w, Vector3(at.x, 0, at.y), 1 << 30)
 		f._read_schools(g.w, Vector3(at.x, 0, at.y))
-		check(f.spot_conditions.has("shoal") == among, "a cast is told whether it lies among them")
+		check(f.spot_conditions.has("shoal") == among and f.spot_conditions.get("smelt", "") == ("among" if among else "away"), "a cast is told whether it lies among them")
 		for rig: String in [Rigs.STRING.rig, "float"]:
-			var odds: Array = f._species_odds("maggot" if rig != "float" else "worm", rig, true)
+			var odds: Array = f._species_odds("worm", rig, true)
 			share[[among, rig]] = float(odds[bingeo]) / odds.reduce(func(sum: float, one: float) -> float: return sum + one, 0.0)
 			for id in ["mid_latitude_carp", "mid_latitude_trout_or_salmon", "crucian_carp", "bluegill"]: check(float(odds[row_of(id)]) > 0.0, "%s still bites" % id)
-	print("SMELT share of the bites: branched rig and maggots %.0f%% over a shoal, %.0f%% away; plain float and worm %.0f%%, %.0f%%" % [share[[true, Rigs.STRING.rig]] * 100.0, share[[false, Rigs.STRING.rig]] * 100.0, share[[true, "float"]] * 100.0, share[[false, "float"]] * 100.0])
+	print("SMELT share of the bites: branched rig and worm %.0f%% over a shoal, %.0f%% away; plain float and worm %.0f%%, %.0f%%" % [share[[true, Rigs.STRING.rig]] * 100.0, share[[false, Rigs.STRING.rig]] * 100.0, share[[true, "float"]] * 100.0, share[[false, "float"]] * 100.0])
 	check(share[[true, Rigs.STRING.rig]] > .9 and share[[true, "float"]] > .8 and share[[false, "float"]] < .1, "a shoal is what bites where it is, and hardly anywhere else")
-	# Bait tastes are told here too: maggots above worms, among the lake's baits.
+	# Outside a shoal the smelt's ELSEWHERE share rides on every castable cell.
+	swept()
+	# Fuji keeps the free worm and shrimp of other non-school waters.
 	f.spot_conditions = {"spot": "deep"}
-	check(f._tells_baits() and f.bait_count() == f.baits.size(), "baits are told apart at Fuji: %d" % f.bait_count())
-	var with_maggot: Array = f._species_odds("maggot", "float_deep", true)
-	var with_worm: Array = f._species_odds("worm", "float_deep", true)
-	check(with_maggot[bingeo] > with_worm[bingeo] * 2.0, "and maggots are for smelt: %.2f to %.2f" % [with_maggot[bingeo], with_worm[bingeo]])
+	check(not f._tells_baits() and f.bait_count() == 2 and not f.counts_bait(), "Fuji keeps other waters' free baits: %d baits" % f.bait_count())
+	f.bait = f.baits.find("maggot")
+	check(f.chosen_bait() == "worm", "and no bought bait is put on there: %s" % f.chosen_bait())
+	f.bait = 0
 	f.spot_conditions = {}
 	await process_frame
+
+
+## Every water cell a float can reach at Fuji: from a place the angler can
+## stand within the walk radius, within an ordinary cast.
+func reachable_water() -> Array:
+	var bound: float = g.w.walk_radius
+	var far: float = f.reach_of(1.0)
+	var stands := {}
+	var edge := int(ceil(bound / 2.0)) * 2
+	var x := -edge
+	while x <= edge:
+		var z := -edge
+		while z <= edge:
+			if Vector2(x, z).length() <= bound and g.w.height(x, z) >= 0.0:
+				stands[Vector2i(x / 2, z / 2)] = Vector2(x, z)
+			z += 2
+		x += 2
+	for z in range(-6, 7): stands[Vector2i(-12, roundi(float(z) / 2.0))] = Vector2(-24.0, float(z))
+	var out: Array[Vector2] = []
+	var span := edge + int(ceil(far / 2.0)) * 2
+	var reach := int(ceil(far))
+	x = -span
+	while x <= span:
+		var zz := -span
+		while zz <= span:
+			if g.w.height(x, zz) <= -.12 and not g.w.cast_blocked(Vector3(x, 0, zz)):
+				var ok := false
+				var dx := -reach
+				while dx <= reach and not ok:
+					var dz := -reach
+					while dz <= reach and not ok:
+						var key := Vector2i((x + dx) / 2, (zz + dz) / 2)
+						if stands.has(key) and (stands[key] as Vector2).distance_to(Vector2(x, zz)) <= far: ok = true
+						dz += 2
+					dx += 2
+				if ok: out.append(Vector2(x, zz))
+			zz += 2
+		x += 2
+	return out
+
+
+## Sweep all of it: the smelt condition must be told everywhere, AMONG or
+## ELSEWHERE, and ELSEWHERE must be on the smelt's odds away from shoals.
+func swept() -> void:
+	var water := reachable_water()
+	check(water.size() > 500, "the sweep covers the lake the angler can cast on: %d cells" % water.size())
+	var missed := 0
+	var wrong := 0
+	var beyond := 0
+	for at: Vector2 in water:
+		f.spot_conditions = Spots.conditions(g.w, Vector3(at.x, 0, at.y), 1 << 30)
+		f._read_schools(g.w, Vector3(at.x, 0, at.y))
+		var among: bool = f.schools.among(at.x, at.y)
+		if f.spot_conditions.get("smelt", "") != ("among" if among else "away") or f.spot_conditions.has("shoal") != among: missed += 1
+		if Vector2(at.x, at.y).length() > 60.0: beyond += 1
+		if not among:
+			var with_share: Array = f._species_odds("worm", "float", true)
+			f.spot_conditions.erase("smelt")
+			var plain: Array = f._species_odds("worm", "float", true)
+			f.spot_conditions["smelt"] = "away"
+			if not is_equal_approx(with_share[bingeo], plain[bingeo] * Smelt.ELSEWHERE): wrong += 1
+	print("SMELT reachable water sweep: %d cells, %d beyond 60 m, %d in a shoal" % [water.size(), beyond, water.filter(func(at: Vector2) -> bool: return f.schools.among(at.x, at.y)).size()])
+	check(missed == 0, "every castable cell says the smelt's shoal state: %d missed" % missed)
+	check(wrong == 0, "and every cell away from a shoal takes ELSEWHERE x%.2f: %d wrong" % [Smelt.ELSEWHERE, wrong])
+	check(beyond > 100, "the sweep goes past the old station grid: %d beyond 60 m" % beyond)
+	f.spot_conditions = {}
 
 
 func string() -> void:
@@ -356,14 +425,20 @@ func string() -> void:
 
 func hours() -> void:
 	if f.catch_log.species().is_empty(): f.catch_log.add({"species": "bluegill", "cm": 15.0, "place": PLACE})
-	var over := hour(true, Rigs.STRING.rig, "maggot")
-	var away := hour(false, Rigs.STRING.rig, "maggot")
+	# Away from a shoal the wait is the plain 11~34 s, with no empty-water 1.6x.
+	f._spot_place = PLACE
+	f.spot_conditions = {}
+	var shortest := 999.0
+	var longest := 0.0
+	for i in 200:
+		var waited: float = f._wait_for_bite()
+		shortest = minf(shortest, waited)
+		longest = maxf(longest, waited)
+	check(shortest >= 11.0 and longest <= 34.0 and longest > 20.0, "away from a shoal the wait is %.1f~%.1f s" % [shortest, longest])
+	var over := hour(true, Rigs.STRING.rig, "worm")
+	var away := hour(false, Rigs.STRING.rig, "worm")
 	var plain := hour(true, "float", "worm")
-	# Maggots are bought at the reservoir's lodge; worms are always there.
-	var worm := hour(true, Rigs.STRING.rig, "worm")
-	print("SMELT an hour with the branched rig and only worms over the shoals: %s" % worm)
-	check(worm.smelt > 60, "nobody without maggots has come for nothing: %d" % worm.smelt)
-	print("SMELT an hour with the branched rig and maggots over the shoals: %s" % over)
+	print("SMELT an hour with the branched rig over the shoals: %s" % over)
 	print("SMELT an hour with the same away from them: %s" % away)
 	print("SMELT an hour over the shoals with the plain float and a worm: %s" % plain)
 	check(over.smelt > 100, "over the shoals they come by the dozen: %d" % over.smelt)
@@ -397,7 +472,7 @@ func records(folder: String) -> void:
 		check(purse.points == had[2] + worth + asked, "paid once each: %d, %d, %d" % [had[2], worth, purse.points])
 		await process_frame
 	var last: Dictionary = f.catch_log.recent()[-1]
-	check(last.cm == 8.6 and last.rig == Rigs.STRING.rig and last.place == PLACE and last.bait == "maggot" and last.spot == "deep", "the log knows how each was caught: %s" % last)
+	check(last.cm == 8.6 and last.rig == Rigs.STRING.rig and last.place == PLACE and last.bait == "worm" and last.spot == "deep", "the log knows how each was caught: %s" % last)
 	# One alone is as it always was.
 	land([10.4])
 	g.decide("bag")

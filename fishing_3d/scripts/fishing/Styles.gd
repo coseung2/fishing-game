@@ -33,7 +33,7 @@ const STYLES := {
 	},
 	"solgae_bend": {
 		"title": "굽이 따라 루어낚시",
-		"tip": "바위마다 임자가 하나예요. 낚고 나면 비니 다음 바위로 걸어가요. 낮에는 바위 뒤 꺽지와 둑 밑 쏘가리를, 밤에는 여울로 나온 쏘가리를 루어로 노려요",
+		"tip": "바위 뒤와 둑 밑에는 임자가 하나씩 있어요. 한 번 걸리면 놀라 그 자리는 비니 다음 자리로 걸어가요. 낮에는 바위 뒤 꺽지와 둑 밑 쏘가리를, 밤에는 여울로 나온 쏘가리를 루어로 노려요",
 		"rules": [
 			{"columns": ["mid"], "spots": ["boulder"], "times": ["day", "dawn", "dusk"],
 				"species": {"kkeokji": 2.6, "mandarin_fish": 1.6, "eolrukdongsari": 1.5},
@@ -45,7 +45,7 @@ const STYLES := {
 				"species": {"pale_chub": 3.0},
 				"hint": "피라미가 떼로 쫓아와요"},
 			{"columns": ["mid"], "spots": ["riffle"], "times": ["night"],
-				"species": {"mandarin_fish": 3.2},
+				"species": {"mandarin_fish": 4.0},
 				"hint": "쏘가리가 여울로 사냥을 나왔어요"},
 			{"columns": ["mid"], "spots": ["undercut", "deep"], "times": ["night"],
 				"species": {"mandarin_fish": 2.2},

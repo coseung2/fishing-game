@@ -1,7 +1,7 @@
 extends Control
 const Kit=preload('res://ui/Kit.gd')
 const SizeClass=preload('res://scripts/data/SizeClass.gd')
-const Protected=preload('res://scripts/data/Protected.gd')
+const SizeLimit=preload('res://scripts/data/SizeLimit.gd')
 const FONT=preload('res://Gowun.ttf')
 const BOLD=preload('res://ui/BoldFont.tres')
 const HomeWater=preload('res://scripts/records/HomeWater.gd')
@@ -168,12 +168,12 @@ func handle(e):
 			game.landing.zoom=clampf(game.landing.zoom*(1.11 if e.button_index==4 else .9),.55,1.85)
 	if choice==3: photo()
 	elif offers(choice): game.decide(['bag','release','tank'][choice])
-## Some fish go back, whatever the angler would like: one protected or too
-## small fish sends the whole string back, since one choice is made for it.
+## Too small to keep goes back, whatever the angler would like: one too small
+## fish sends the whole string back, since one choice is made for it.
 func _must_go() -> bool:
 	return _why_to_go()!=''
 func _why_to_go() -> String:
-	return Protected.why_any(game.f.catalog[int(game.pending.id)],[game.pending.cm]+game.strung.map(func(one): return one.cm))
+	return SizeLimit.why_any(game.f.catalog[int(game.pending.id)],[game.pending.cm]+game.strung.map(func(one): return one.cm))
 func offers(i: int) -> bool:
 	return i>=0 and (i in [1,3] or not _must_go())
 func photo():
