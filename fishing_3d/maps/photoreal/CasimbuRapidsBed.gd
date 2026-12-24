@@ -90,9 +90,24 @@ static func _shelf(x:float,z:float)->float:
 ## cast-blocked reach are lowered into the continuous rock mass. Never
 ## expand a source footprint or move its contact. Larger erratic boulders
 ## remain as real, varied-height landmarks above the worn plates.
+static func _terrace(x:float,z:float)->float:
+	var u:=x+.83*sin(z*.35)+.31*sin(z*.91+x*.19)
+	var v:=z+.75*sin(x*.32)+.26*sin(x*1.05+z*.18)
+	var s:=v*.44+u*.18+.43*sin(u*.44)+.19*sin(v*.93-u*.25)
+	var course:=floorf(s)
+	var tread:=s-course
+	var dip:=.025*sin(u*.31+course*.92)
+	var ledge:=.22+.11*sin(course*1.84)+.055*sin(u*.57+course*.8)
+	var rise:=.09+.045*sin(u*.93+course*2.1)
+	var crown:=ledge+rise*smoothstep(.11,.28,tread)-rise*.76*smoothstep(.79,.98,tread)
+	var joint:=absf(sin(u*.71-v*.18+.56*sin(v*.37)+.18*sin(v*1.11)))
+	var opened:=1.-smoothstep(.035,.12,joint)
+	var split:=opened*(.045+.035*smoothstep(-.4,.7,sin(v*.71+u*.31)))
+	return clampf(crown+dip-split+.009*sin(u*3.7+v*2.1),.025,.455)
+
 static func _settle_plate(world,xf:Transform3D,box:AABB,mask:PackedByteArray,x0:float,dx:float,dz:float,nx:int,nz:int)->Dictionary:
 	var a:=xf*box
-	if a.end.z>=-21.0 or a.position.z<=Z0+.5 or a.end.y>.60 or a.size.y>1.45 or a.end.y<-.16:return {}
+	if a.end.z>=-21.0 or a.position.z<=Z0+.5 or a.end.y>.87 or a.size.y>1.82 or a.end.y<-.16:return {}
 	if not _outside(a,mask,x0,dx,dz,nx,nz):return {}
 	if _shelf(xf.origin.x,xf.origin.z)<.12:return {}
 	for x in [a.position.x,a.end.x,xf.origin.x]:
@@ -100,7 +115,7 @@ static func _settle_plate(world,xf:Transform3D,box:AABB,mask:PackedByteArray,x0:
 			if world.shore(x,z)>-1.1 or maxf(world.height(x,z),world.drawn_height(x,z))>-.14:return {}
 	# Shrink world Y only, preserving horizontal placement and the exact
 	# lowest support plane. This cannot increase the occupied surface.
-	var h:=.48+.19*(.5+.5*sin(xf.origin.x*1.7+xf.origin.z*.93))
+	var h:=.36+.23*(.5+.5*sin(xf.origin.x*1.7+xf.origin.z*.93))
 	var t:=xf
 	t.basis=xf.basis.scaled(Vector3(1.,h,1.))
 	var after:=t*box
@@ -278,6 +293,9 @@ static func geometry(world,poses:Array)->Dictionary:
 				channel=minf(channel,smoothstep(wet_width,wet_width+.64,distance))
 			var target:=_shelf(x,z)
 			var strength:=bank*support*ends*channel
+			var core:=smoothstep(.63,.90,strength)*(1.-smoothstep(-.38,-.29,depth))*(1.-smoothstep(-23.5,-22.0,z))
+			var bench:=_terrace(x,z)
+			target=lerpf(target,maxf(target*.86,bench),core)
 			var y:=lerpf(buried,target,strength)
 			if mask[at]!=0:y=buried
 			if is_finite(rocks[at]):
@@ -287,7 +305,7 @@ static func geometry(world,poses:Array)->Dictionary:
 				# their crowns may be swallowed by the plate while the large
 				# boulders remain exposed. No circular depression per stone.
 				var recessed:=minf(y,rocks[at]-.055)
-				var merge:=smoothstep(.48,.88,strength)*(1.-smoothstep(-23.0,-21.0,z))
+				var merge:=maxf(smoothstep(.48,.88,strength)*(1.-smoothstep(-23.0,-21.0,z)),core)
 				y=lerpf(recessed,y,merge)
 			# At and downstream of the castable boundary the old end fade
 			# already puts geometry entirely below the original surface.
