@@ -39,9 +39,11 @@ static func net_noise(seed_value:int)->FastNoiseLite:
 static func net_point(size:Vector3,noise:FastNoiseLite,a:float,u:float)->Vector3:
 	var way:=Vector2.from_angle(a)
 	var hem:=1.+.22*noise.get_noise_2dv(way*1.6)
-	var mound:=pow(1.-u*u,.8)*(1.+.55*noise.get_noise_2dv(way*u*1.5+Vector2(9,3)))
-	var fold:=.1*sin(a*11.+5.*noise.get_noise_2dv(way*u*2.2)+u*3.)+.05*sin(a*23.-u*6.)
-	return Vector3(way.x*u*hem*size.x*.5,maxf(.0,mound+fold*u*(1.25-u)*2.)*size.y,way.y*u*hem*size.z*.5)
+	var valley:=.46+.30*noise.get_noise_2dv(way*u*3.8+Vector2(9,3))+.23*cos(a*3.+u*4.)*u
+	var mound:=pow(1.-u*u,.7)*(valley+.55*exp(-pow((u-.44)/.23,2.))*(.5+.5*sin(a*2.+u*6.)))
+	mound=lerpf(.78,mound,smoothstep(0.,.15,u))
+	var fold:=.17*sin(a*11.+5.*noise.get_noise_2dv(way*u*2.2)+u*3.)+.07*sin(a*23.-u*6.)
+	return Vector3(way.x*u*hem*size.x*.5,maxf(.014,mound+fold*u*(1.25-u)*2.)*size.y,way.y*u*hem*size.z*.5)
 
 static func _surface_tri(tool:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,expect:Vector3)->void:
 	var n:=(c-a).cross(b-a)
@@ -103,14 +105,14 @@ static func _tube(tool:SurfaceTool,path:PackedVector3Array,r:float,sides:=5)->vo
 		for k in sides:
 			_surface_tri(tool,path[end],rows[end][k][0],rows[end][(k+1)%sides][0],toward)
 
-static func add_twine(root:Node3D,size:Vector3,noise:FastNoiseLite,colour:Color)->void:
+static func add_twine(root:Node3D,size:Vector3,noise:FastNoiseLite,colour:Color, cords:=36, steps:=20)->void:
 	var tool:=Mesher.surface()
 	for sign_value:float in [-1.,1.]:
-		for j in 36:
+		for j in cords:
 			var path:=PackedVector3Array()
-			for k in 21:
-				var u:=lerpf(.08,1.,k/20.)
-				var a:=TAU*(j+(.5 if sign_value>0. else 0.))/36.+sign_value*u*.95+.025*sin(u*TAU*2.+j*.71)
+			for k in steps+1:
+				var u:=lerpf(.08,1.,float(k)/steps)
+				var a:=TAU*(j+(.5 if sign_value>0. else 0.))/float(cords)+sign_value*u*.95+.025*sin(u*TAU*2.+j*.71)
 				var p:=net_point(size,noise,a,u)
 				var n:=(net_point(size,noise,a+.012,u)-net_point(size,noise,a-.012,u)).cross(net_point(size,noise,a,minf(1.,u+.012))-net_point(size,noise,a,maxf(0.,u-.012))).normalized()
 				if not n.is_finite() or n.length_squared()<.01:n=Vector3.UP
@@ -297,9 +299,62 @@ static func post_coil(world,post:Vector3)->MeshInstance3D:
 		path.append(Vector3(post.x+cos(a)*.248,lerpf(1.414,1.308,f),post.z+sin(a)*.248))
 	var center:=Vector3(post.x-.376,1.308,post.z)
 	for k in range(1,65):
-		var f:=float(k)/64.;var a:=-f*TAU*2.;var r:=lerpf(.128,.040,f)
+		var f:=float(k)/64.;var a:=-f*TAU*2.;var r:=lerpf(.128,.040,f)*(1.+.14*sin(a*3.)*sin(f*PI))
 		path.append(center+Vector3(cos(a)*r,0.,sin(a)*r))
 	var tool:=Mesher.surface();_tube(tool,path,.008,8)
 	var o:=Timber.put(world,tool,finish(Color('817450'),.88,1.),Transform3D.IDENTITY,45.)
 	o.name='QuayHallPostCoil';o.set_meta('rope_path',path);o.set_meta('ground_y',1.30)
 	return o
+
+## Slack rope is laid in flattened, offset loops on the work deck.
+## Ends are continuous and the lowest swept tube touches the deck.
+static func slack_rope(at:Vector3, radius:float, length_turns:float, seed_value:int, thick:float)->PackedVector3Array:
+	var path:=PackedVector3Array()
+	var phase:=float(posmod(seed_value,17))*.37
+	for k in 145:
+		var u:=float(k)/144.
+		var a:=u*TAU*length_turns+phase
+		var r:=radius*(1.-.36*u)*(.89+.07*sin(a*2.+phase)+.04*cos(a*3.-u*7.))
+		var wander:=Vector2(.12*sin(u*TAU*1.7+phase),.09*cos(u*TAU*2.3))
+		var q:=Vector2(cos(a),sin(a))*r+radius*wander
+		var y:=thick+u*thick*5.+thick*.2*sin(a*2.)*u
+		path.append(at+Vector3(q.x,y,q.y*lerpf(.73,1.,.5+.5*cos(phase))))
+	# Free end from the outer loop lies on the same support plane.
+	var first:=path[0]-at
+	var lead:=Vector2(path[0].x-path[1].x,path[0].z-path[1].z).normalized()
+	var side:=lead.orthogonal()
+	for i in range(6,0,-1):
+		var t:=float(i)/6.
+		var q:=Vector2(first.x,first.z)+lead*t*radius*.76+side*(1.-cos(t*PI))*.5*radius*.11
+		path.insert(0,at+Vector3(q.x,thick,q.y))
+	return path
+
+## Consistent oriented sweep: the up frame cannot flip between close turns.
+static func rope_mesh(tool:SurfaceTool,path:PackedVector3Array,radius:float,sides:int)->void:
+	var rings:Array=[]
+	var run:=0.
+	for i in path.size():
+		if i>0:run+=path[i].distance_to(path[i-1])
+		var f:=(path[mini(i+1,path.size()-1)]-path[maxi(i-1,0)]).normalized()
+		var u:=(Vector3.UP-f*Vector3.UP.dot(f)).normalized()
+		var v:=f.cross(u).normalized()
+		var ring:Array=[]
+		for k in sides:
+			var a:=TAU*k/sides
+			var n:=u*cos(a)+v*sin(a)
+			ring.append([path[i]+n*radius,n,Vector2(a*radius,run)])
+		rings.append(ring)
+	for i in rings.size()-1:
+		for j in sides:
+			var q:=(j+1)%sides
+			for a:Array in [rings[i][j],rings[i+1][j],rings[i+1][q],rings[i][j],rings[i+1][q],rings[i][q]]:
+				Mesher._vert(tool,a[0],a[1],a[2])
+	for end:int in [0,path.size()-1]:
+		var norm:=(path[end]-path[1 if end==0 else end-1]).normalized()
+		for j in sides:
+			var q:=(j+1)%sides
+			var a:Vector3=rings[end][j][0]
+			var b:Vector3=rings[end][q][0]
+			Mesher._vert(tool,path[end],norm,Vector2.ZERO)
+			Mesher._vert(tool,a if end==0 else b,norm,Vector2.ZERO)
+			Mesher._vert(tool,b if end==0 else a,norm,Vector2.ZERO)

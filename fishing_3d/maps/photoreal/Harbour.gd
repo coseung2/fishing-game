@@ -146,12 +146,8 @@ static func quay_things(world, at: Vector3, seed_value: int) -> void:
 	Timber.put(world,ties,DockGear.finish(Color('95845d'),.89,1.),Transform3D.IDENTITY,60.).name='DockFloatTies_%d'%seed_value
 	var coil := Mesher.surface()
 	var middle := at + Vector3(-2.2, .03, rng.randf_range(-.3, .5))
-	var ring := PackedVector3Array()
-	for k in 150: ring.append(middle + Vector3(cos(k * .32) * (.34 - k * .0006), k * .0016, sin(k * .32) * (.34 - k * .0006)))
-	Timber.pole(coil, ring, .018, .018, 9, 6, .0)
-	# Free end remains continuous with the lowest coil, lying on the apron.
-	var tail:=PackedVector3Array([ring[0],middle+Vector3(.41,-.009,.07),middle+Vector3(.53,-.012,.14),middle+Vector3(.67,-.012,.15),middle+Vector3(.78,-.012,.11),middle+Vector3(.85,-.012,.04)])
-	Timber.pole(coil,tail,.018,.018,10,6,.0)
+	var ring:=DockGear.slack_rope(middle-Vector3.UP*.03,.48,4.2,seed_value,.023)
+	DockGear.rope_mesh(coil,ring,.023,8)
 	Timber.put(world,coil,DockGear.finish(Color('8d8258'),.9,1.),Transform3D.IDENTITY,60.).name='DockRope_%d'%seed_value
 	net.set_meta('source_crates',crates)
 	net.set_meta('source_net_size',net_size)
@@ -594,12 +590,9 @@ static func _boat_gear(world,root:Node3D,long:float,beam:float,steel:Material)->
 	Timber.put(root,tool,steel).name='FishingLineHaulerFrame'
 	var drum:MeshInstance3D=world.draw_mesh(root,world.lathe([Vector2(0,-.17),Vector2(.13,-.17),Vector2(.13,-.13),Vector2(.09,-.115),Vector2(.09,.115),Vector2(.13,.13),Vector2(.13,.17),Vector2(0,.17)],24,null),p+Vector3(0,.39,0),steel)
 	drum.rotation.z=PI*.5;drum.name='FishingLineHaulerDrum'
-	var path:=PackedVector3Array()
-	var at:=Vector3(-.21*beam,.502,.08*long)
-	for k in 61:
-		var t:=k/60.;var a:=t*TAU*3.;var r:=lerpf(.08,.22,t)
-		path.append(at+Vector3(cos(a)*r,0,sin(a)*r))
-	Timber.pole(rope_tool,path,.012,.012,9,6,.0)
+	var at:=Vector3(-.21*beam,.49,.08*long)
+	var path:=DockGear.slack_rope(at,.25,3.1,roundi(long*103.),.014)
+	DockGear.rope_mesh(rope_tool,path,.014,7)
 	Timber.put(root,rope_tool,world.paint('8d8258',.95)).name='FishingRopeCoil'
 static func _crate(tool:SurfaceTool,pose:Transform3D)->void:
 	Facade.box(tool,pose,Vector3(0,-.103,0),Vector3(.58,.024,.40))
@@ -736,11 +729,15 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 		_crate(box,pose)
 		Timber.put(root,box,world.paint(crates[k%3].to_html(false),.7),Transform3D.IDENTITY,90.).name='FishingOpenCrate_%d'%k
 	var heap := MeshInstance3D.new()
-	heap.mesh = _heap(Vector3(1.25, .34, .9), seed_value + 5)
 	heap.position = Vector3(-beam * .08, .49, long * .40)
-	var net := _net(Color('3f8f78') if rng.randf() < .5 else Color('5f6f8f'))
-	heap.material_override = net
+	var colour:=Color('3f8f78') if rng.randf() < .5 else Color('5f6f8f')
+	var net_size:=Vector3(1.25,.34,.9)
+	var net_noise:=DockGear.net_noise(seed_value+5)
+	heap.mesh=DockGear.net_body(net_size,net_noise)
+	heap.material_override=DockGear.finish(colour.darkened(.38),.88,1.)
+	heap.name='FishingNetHeap'
 	root.add_child(heap)
+	DockGear.add_twine(heap,net_size,net_noise,colour,16,12)
 	world.flag(Vector3(0, 5.1, house_z + .8), 0.0, Vector2(.75, .5), [Color('1f5bb5'), Color('d9d6cc'), Color('b23a2e'), Color('2f8a6e')][seed_value % 4], Color('f4f2ec'), [0.0, 0.0, 1.0][seed_value % 3]).reparent(root, false)
 	# A black work buoy or two hung over the side, and rust from the scuppers is in the paint.
 	for s: float in [-1.0, 1.0]:

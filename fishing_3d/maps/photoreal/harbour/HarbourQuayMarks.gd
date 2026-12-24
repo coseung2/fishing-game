@@ -74,6 +74,15 @@ static func raster(oil_anchor:Vector2=Vector2(20.34,38.15))->Dictionary:
 	for row:Array in [[Vector2(16.04,34.65),Vector2(.27,.56),.52],[Vector2(16.46,35.08),Vector2(.18,.33),.38],[Vector2(17.06,38.45),Vector2(.22,.36),.46],[Vector2(17.37,37.99),Vector2(.12,.24),.28]]:
 		_stamp(img,row[0],Vector2(.65,.76),row[1],1,row[2],roundi(row[0].x*89.+row[0].y*11.))
 		records.append([row[0],1])
+	# Washdown from every working sorting station, flowing toward the quay edge.
+	# Existing station world positions, not a camera crop.
+	for i in 4:
+		var station:=Vector2([7.0,12.4,24.6,32.8][i],36.6+.5*(i%2))
+		for j in 8:
+			var f:=float(j)/7.
+			var p:=station+Vector2(.32*sin(j*1.7+i),-f*1.8)
+			_stamp(img,p,Vector2(.12,-1.),Vector2(.38+.28*(1.-f),.55),1,.62-.24*f,912+i*47+j)
+			records.append([p,1])
 	# Grease can/axle service beside the actual parked cart, not arbitrary
 	# oil around the crates. Small oily drips and two worked-in patches.
 	for row:Array in [[Vector2(-.12,.06),Vector2(.13,.24),.65],[Vector2(.08,-.10),Vector2(.10,.16),.49],[Vector2(.28,.16),Vector2(.045,.09),.36],[Vector2(-.40,.17),Vector2(.035,.06),.27],[Vector2(-.26,-.18),Vector2(.035,.080),.33],[Vector2(.18,-.22),Vector2(.025,.045),.28]]:

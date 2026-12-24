@@ -40,12 +40,22 @@ void fragment(){
 	float anchor=exp(-near_fender*near_fender*100.);
 	float streak=anchor*(1.-smoothstep(.37,.72,lp.y))*(.22+.78*vn(p*vec3(8.,1.8,36.)));
 	float uneven=smoothstep(.34,.75,fbm(p*vec3(3.,11.,2.5)));
+	// Sea exposure is evaluated in the boat's frame at actual fender stations.
+	float side=clamp(abs(n.x)*1.6,0.,1.);
+	float vertical=lp.y-(.50+.07*sin(lp.z*1.2+boat_seed));
+	float scuff=exp(-near_fender*near_fender*9.-vertical*vertical*13.)*side;
+	float rust_veins=smoothstep(.42,.74,fbm(p*vec3(13.,2.2,44.)))*anchor*side*(1.-smoothstep(.28,.86,lp.y))*smoothstep(.02,.13,lp.y);
+	float tide_grime=(1.-smoothstep(.06,.24,abs(lp.y-.10+.028*(grain-.5))))*side*smoothstep(.27,.66,fbm(p*vec3(11.,6.,2.4)));
+
 	vec3 c=mix(bottom_paint.rgb,pigment.rgb,smoothstep(.07,.13,lp.y+.012*(grain-.5)));
 	c*=mix(.9,1.04,grain);
 	c=mix(c,c*vec3(.53,.61,.59),wet*.42);
 	c=mix(c,c*vec3(.60,.40,.28),streak*.68*uneven);
 	c=mix(c,vec3(.69,.67,.59),salt);
-	float rough=.55+.15*uneven-.16*wet;
+	c=mix(c,c*vec3(.46,.30,.17),rust_veins*.74);
+	c=mix(c,mix(c*.60,vec3(.10,.09,.075),.4),scuff*(.30+.40*uneven));
+	c=mix(c,c*vec3(.40,.47,.39),tide_grime*.42);
+	float rough=.55+.15*uneven-.16*wet+.14*scuff+.10*rust_veins;
 	if(scan_mix>0.){
 		vec3 dp=lp*.8;
 		float lum=dot(tri(gelcoat,dp,w),vec3(.299,.587,.114));
