@@ -306,7 +306,7 @@ void fragment() {
 	float re = clamp(px * 2.5, 0.04, 0.35);
 	float rgx = (rill_at(p + vec2(re, 0.0), px).x - rill.x) / re;
 	float rgz = (rill_at(p + vec2(0.0, re), px).x - rill.x) / re;
-	vec2 rgrad = clamp(vec2(rgx, rgz), vec2(-1.3), vec2(1.3));
+	vec2 rgrad = clamp(vec2(rgx, rgz), vec2(-.95), vec2(.95));
 	float rill_w = smoothstep(0.015, 0.085, rill.x);
 	m0 -= rill.x * 0.75;
 	float mh = soft_h + small;
@@ -392,7 +392,7 @@ void fragment() {
 	mud = mix(mud, mud * 0.18, hole);
 	// Gully beds hold a ribbon of water over the middle half of their width;
 	// their edges are wet slumped mud.
-	float rill_water = smoothstep(0.085, 0.125, rill.x) * (1.0 - land);
+	float rill_water = smoothstep(0.075, 0.115, rill.x) * (1.0 - land);
 	mud *= 1.0 - 0.42 * rill_w * (1.0 - film);
 	mud = mix(mud, wet_mud * 0.25, 0.72 * rill_w * (1.0 - film));
 	// Under and between the seepweed, and the whole patch from far away.
@@ -421,7 +421,7 @@ void fragment() {
 	shine = mix(shine, 0.30, wet_sheet * (1.0 - film) * 0.65);
 	rough = mix(rough, 0.05, rill_water * (1.0 - film));
 	shine = mix(shine, 0.45, rill_water * (1.0 - film) * 0.8);
-	mud = mix(mud, water_dark, rill_water * (1.0 - film) * 0.85);
+	mud = mix(mud, water_dark, rill_water * (1.0 - film) * 0.82);
 	vec3 water_sky = (sky_fill * 1.25 + sun_glint * 0.012) * vec3(0.55, 0.68, 0.90);
 
 	rough = mix(rough, 0.32, rill_w * (1.0 - film));
@@ -481,6 +481,6 @@ void fragment() {
 	EMISSION = mud * sky_fill * (0.35 + 0.65 * steep) * (1.0 - 0.8 * hole) * (1.0 - 0.9 * film_alpha) * (1.0 - land);
 	EMISSION += water_sky * fres_film * film_alpha * 0.60 * (1.0 - land) * (1.0 - drowned);
 	EMISSION += water_sky * (0.035 + 0.09 * fres_film) * wet_sheet * 0.45 * (1.0 - film_alpha) * (1.0 - land) * (1.0 - drowned);
-	EMISSION += water_sky * fres_film * rill_water * 0.75 * (1.0 - film_alpha) * (1.0 - land) * (1.0 - drowned);
+	EMISSION += water_sky * fres_film * rill_water * 0.40 * (1.0 - film_alpha) * (1.0 - land) * (1.0 - drowned);
 	EMISSION += sun_glint * min(lobe * fresnel * seen, 14.0) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under);
 }
