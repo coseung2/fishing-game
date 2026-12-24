@@ -56,18 +56,27 @@ void fragment(){
 	float tone=h(floor(unit_origin*4.));
 	dry*=mix(.84,1.12,tone)*mix(vec3(.93,.95,.98),vec3(1.06,.99,.91),tone);
 	float dirt=smoothstep(.41,.78,fbm(p*vec3(2.4,.6,2.4)));
-	dry*=1.-.25*dirt;
+	dry*=1.-.42*dirt;
+	// Rain runs down it: dark tears below every edge, and soot in the pits.
+	float runs=smoothstep(.50,.80,vn(vec3(wp.x*3.4,wp.y*.35,wp.z*3.4)))*(1.-smoothstep(.35,.8,abs(n.y)));
+	dry*=1.-.38*runs*smoothstep(.2,.6,broad);
+	dry*=.86+.28*fbm(p*17.);
 	dry=mix(dry,dry*1.16,salt*.36);
+	// This harbour's sun is strong: pale concrete would burn out to white.
+	dry*=.60;
 	vec3 damp=dry*vec3(.50,.49,.47);
-	vec3 mud=damp*vec3(.72,.70,.66);
-	// Only restrained intertidal olive crust; deeper concrete is neutral and
-	// WaterReal provides actual water-body attenuation and colour.
-	float growth=inter*(1.-under)*smoothstep(.42,.72,fbm(p*vec3(4.,1.1,4.)));
 	vec3 col=mix(dry,damp,wet);
-	col=mix(col,mud,under*.66);
-	col=mix(col,col*vec3(.85,.90,.75),growth*.32);
+	// Between the tides mussels and weed grow over it, thick below and ending
+	// raggedly above; under the water it is all weed. Bare pale concrete down
+	// there would shine through the water like a lamp.
+	float line=wp.y-rag*1.6-.26*(fbm(p*vec3(1.7,.8,1.7)+31.)-.5);
+	float crust=(1.-smoothstep(.22,.62,line))*smoothstep(.34,.62,.5*fbm(p*vec3(6.,4.,6.))+.5*fbm(p*23.)+.45*(1.-smoothstep(-.1,.45,line)));
+	vec3 shells=mix(vec3(.004,.0045,.006),vec3(.020,.018,.013),smoothstep(.3,.7,fbm(p*31.)));
+	vec3 weed=mix(vec3(.008,.010,.003),vec3(.016,.010,.004),smoothstep(.35,.65,fbm(p*2.2)))*(.6+.8*fbm(p*19.));
+	col=mix(col,mix(shells,weed,.25+.5*fbm(p*7.1+9.)),crust*.93);
+	col=mix(col,weed*mix(1.,.45,1.-smoothstep(-1.4,-.2,wp.y)),under*.95);
 	ALBEDO=col;
 	ROUGHNESS=mix(clamp(rough,.65,.96),.48,wet);
-	ROUGHNESS=mix(ROUGHNESS,.90,under);
+	ROUGHNESS=mix(mix(ROUGHNESS,.55,crust),.90,under);
 	SPECULAR=mix(.28,.20,wet)*(1.-.7*under);METALLIC=0.;
 }
