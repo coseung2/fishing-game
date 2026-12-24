@@ -24,6 +24,7 @@ const CasimbuGround=preload('res://maps/photoreal/CasimbuGround.gd')
 const CasimbuProps=preload('res://maps/photoreal/CasimbuProps.gd')
 const CasimbuCanoe=preload('res://maps/photoreal/CasimbuCanoe.gd')
 const CasimbuTrees=preload('res://maps/photoreal/CasimbuTrees.gd')
+const CasimbuTurtleBody=preload('res://maps/photoreal/CasimbuTurtleBody.gd')
 const SightFeatures=preload('res://maps/photoreal/CasimbuSightFeatures.gd')
 ## Photoreal tier: 2K scans for the camp's and canoes' repeated flat wood
 ## colours (merged into look.paint in _ready; the look has no paint keys and
@@ -357,8 +358,10 @@ func rapids():
 			o.rotation=Vector3(-PI/2,_build_randf_range(-.2,.2),0)
 			o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# The turtles' basking rock in the pool.
-	boulders([Transform3D(Basis(Vector3.UP,.7).scaled(Vector3(1.6,.5,1.2)*1.3),TURTLE_ROCK+Vector3(0,-.05,0)),
-		Transform3D(Basis(Vector3.UP,1.9).scaled(Vector3(1.3,.55,1.1)*1.1),TURTLE_ROCK+Vector3(1.1,-.2,.6))],Color('4a443d'))
+	var basking_rocks:Array=[Transform3D(Basis(Vector3.UP,.7).scaled(Vector3(1.6,.5,1.2)*1.3),TURTLE_ROCK+Vector3(0,-.05,0)),
+		Transform3D(Basis(Vector3.UP,1.9).scaled(Vector3(1.3,.55,1.1)*1.1),TURTLE_ROCK+Vector3(1.1,-.2,.6))]
+	boulders(basking_rocks,Color('4a443d'))
+	if scanned:_turtle_support=CasimbuTurtleBody.support_triangles(self,basking_rocks)
 
 ## Rock islands downstream, grown over with shrubs that flood each wet season.
 var _islands:=[Vector3(-4,0,36),Vector3(6,0,52),Vector3(-6,0,66),Vector3(3,0,82)]
@@ -662,6 +665,7 @@ func castanheira(at:Vector3):
 # --- Life ------------------------------------------------------------------
 
 var _turtles:=[]
+var _turtle_support:=PackedVector3Array()
 var _shoal:MultiMeshInstance3D
 var _shoal_fish:=[]
 var _flutter:MultiMeshInstance3D
@@ -699,27 +703,30 @@ func turtles():
 		var p=TURTLE_ROCK+spots[i]+Vector3(0,.3,0)
 		t.position=p
 		t.rotation.y=_build_randf()*TAU
-		var shell=SphereMesh.new()
-		shell.radius=.2
-		shell.height=.16
-		var s=draw_mesh(t,shell,Vector3(0,.05,0),shell_m)
-		s.scale=Vector3(1,1,1.25)
-		var plastron=CylinderMesh.new()
-		plastron.top_radius=.19
-		plastron.bottom_radius=.17
-		plastron.height=.04
-		var pl=draw_mesh(t,plastron,Vector3(0,.0,0),skin_m)
-		pl.scale=Vector3(1,1,1.25)
-		var head=SphereMesh.new()
-		head.radius=.055
-		head.height=.1
-		var hd=draw_mesh(t,head,Vector3(0,.06,-.31),skin_m)
-		hd.scale=Vector3(1,.9,1.4)
-		# The yellow spots on a young tracajá's head.
-		var dot=SphereMesh.new()
-		dot.radius=.018
-		dot.height=.036
-		for sx in [-1,1]: draw_mesh(t,dot,Vector3(sx*.035,.09,-.33),spot_m)
+		if scanned:
+			CasimbuTurtleBody.build(self,t,p,t.rotation.y,_turtle_support)
+		else:
+			var shell=SphereMesh.new()
+			shell.radius=.2
+			shell.height=.16
+			var s=draw_mesh(t,shell,Vector3(0,.05,0),shell_m)
+			s.scale=Vector3(1,1,1.25)
+			var plastron=CylinderMesh.new()
+			plastron.top_radius=.19
+			plastron.bottom_radius=.17
+			plastron.height=.04
+			var pl=draw_mesh(t,plastron,Vector3(0,.0,0),skin_m)
+			pl.scale=Vector3(1,1,1.25)
+			var head=SphereMesh.new()
+			head.radius=.055
+			head.height=.1
+			var hd=draw_mesh(t,head,Vector3(0,.06,-.31),skin_m)
+			hd.scale=Vector3(1,.9,1.4)
+			# The yellow spots on a young tracajá's head.
+			var dot=SphereMesh.new()
+			dot.radius=.018
+			dot.height=.036
+			for sx in [-1,1]: draw_mesh(t,dot,Vector3(sx*.035,.09,-.33),spot_m)
 		_turtles.append({'node':t,'home':p,'away':0.0,'next':motion_rng.randf_range(25,70),'slide':-1.0})
 
 func _turtle(dt:float):

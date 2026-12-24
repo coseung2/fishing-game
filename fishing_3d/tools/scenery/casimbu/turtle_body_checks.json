@@ -1,0 +1,89 @@
+{
+  "checks": 51,
+  "failures": 0,
+  "meshes": {
+    "carapace": {
+      "bad_edges": 0,
+      "degenerate": 0,
+      "opposing": 0,
+      "size": "(0.248, 0.126, 0.36)",
+      "triangles": 512,
+      "volume": 0.00544485984778476
+    },
+    "fore_left": {
+      "bad_edges": 0,
+      "degenerate": 0,
+      "opposing": 0,
+      "size": "(0.114704, 0.052854, 0.058495)",
+      "triangles": 80,
+      "volume": 7.66677051918426e-05
+    },
+    "fore_right": {
+      "bad_edges": 0,
+      "degenerate": 0,
+      "opposing": 0,
+      "size": "(0.114704, 0.052854, 0.058495)",
+      "triangles": 80,
+      "volume": 7.6638776439116e-05
+    },
+    "head_mark_left": {
+      "bad_edges": 0,
+      "degenerate": 0,
+      "opposing": 0,
+      "size": "(0.017888, 0.014531, 0.012079)",
+      "triangles": 48,
+      "volume": 1.03199739953652e-06
+    },
+    "head_mark_right": {
+      "bad_edges": 0,
+      "degenerate": 0,
+      "opposing": 0,
+      "size": "(0.017888, 0.014531, 0.012079)",
+      "triangles": 48,
+      "volume": 1.03030352723484e-06
+    },
+    "head_neck": {
+      "bad_edges": 0,
+      "degenerate": 0,
+      "opposing": 0,
+      "size": "(0.066, 0.059701, 0.153214)",
+      "triangles": 120,
+      "volume": 0.000249129815832324
+    },
+    "hind_left": {
+      "bad_edges": 0,
+      "degenerate": 0,
+      "opposing": 0,
+      "size": "(0.113292, 0.055134, 0.047534)",
+      "triangles": 80,
+      "volume": 7.48245111026335e-05
+    },
+    "hind_right": {
+      "bad_edges": 0,
+      "degenerate": 0,
+      "opposing": 0,
+      "size": "(0.113292, 0.055134, 0.047534)",
+      "triangles": 80,
+      "volume": 7.48327462739932e-05
+    },
+    "plastron": {
+      "bad_edges": 0,
+      "degenerate": 0,
+      "opposing": 0,
+      "size": "(0.216, 0.02, 0.29)",
+      "triangles": 128,
+      "volume": 0.000733588796530664
+    },
+    "tail": {
+      "bad_edges": 0,
+      "degenerate": 0,
+      "opposing": 0,
+      "size": "(0.038724, 0.033255, 0.120428)",
+      "triangles": 80,
+      "volume": 3.81941409652124e-05
+    }
+  },
+  "ratio": 0.349999991721577,
+  "shell_height_m": 0.126000002026558,
+  "shell_length_m": 0.360000014305115
+}
