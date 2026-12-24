@@ -107,7 +107,8 @@
       "weed_stems",
       "dock",
       "herb",
-      "shrub"
+      "shrub",
+      "branch"
     ]
   },
   "mirror_width": 1280

@@ -47,21 +47,22 @@ void fragment() {
 	vec3 fine=wp*.31;
 	vec3 broad=wp*.067;
 	vec3 rock=mix(triplanar(rock_albedo,fine,n),triplanar(rock_albedo,broad,n),.42);
-	rock*=mix(.46,1.36,smoothstep(.22,.78,strata));
-	rock=mix(rock,rock*.38,seam*.76);
+	rock*=mix(.38,1.28,smoothstep(.20,.78,strata));
+	rock=mix(rock,rock*.28,seam*.80);
 	vec3 soil=triplanar(soil_albedo,wp*.20,n);
 	float rust=clamp((COLOR.g-.28)*.85,0.,.32)*smoothstep(2.,20.,wp.y);
-	vec3 basalt=rock*mix(vec3(.54,.57,.62),vec3(.76,.56,.38),rust);
+	vec3 basalt=rock*mix(vec3(.27,.29,.33),vec3(.44,.33,.23),rust);
 	// Soil/litter scan is a proxy for the evergreen slope surface, not leaf cards.
-	vec3 grass=soil*vec3(.51,.70,.42);
-	vec3 lit=mix(basalt*vec3(.50,.50,.52),grass*vec3(.55,.62,.50),green);
+	vec3 grass=soil*vec3(.34,.47,.25);
+	vec3 lit=mix(basalt*vec3(.50,.50,.52),grass*vec3(.70,.78,.52),green);
 	vec3 arm=mix(triplanar(rock_arm,fine,n),triplanar(soil_arm,wp*.20,n),green);
-	AO=mix(.75,1.,arm.r);
-	// Sea air: distant islands lose contrast and take the horizon's blue-grey.
-	float aerial=smoothstep(380.,1400.,distance(wp,CAMERA_POSITION_WORLD));
-	vec3 haze=vec3(.16,.215,.27);
-	ALBEDO=mix(lit,haze,aerial*.30);
-	ROUGHNESS=clamp(mix(arm.g,.94,aerial),.69,1.);
+	AO=mix(.72,1.,arm.r);
+	// Sea air: distant islands lose a little contrast toward the horizon, but
+	// stay dark volcanic rock, not white snow.
+	float aerial=smoothstep(420.,1700.,distance(wp,CAMERA_POSITION_WORLD));
+	vec3 haze=vec3(.055,.068,.080);
+	ALBEDO=mix(lit,haze,aerial*.15);
+	ROUGHNESS=clamp(mix(arm.g,.94,aerial*.6),.69,1.);
 	SPECULAR=.22*(1.-.55*aerial);
 	METALLIC=0.;
 	vec3 detail=mix(tri_normal(rock_normal,fine,n),tri_normal(soil_normal,wp*.20,n),green);

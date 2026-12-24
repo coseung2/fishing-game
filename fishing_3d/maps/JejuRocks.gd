@@ -118,7 +118,7 @@ func _sink_rock_ground()->void:
 		if absf(p.x)>98.0 or p.z<-35.0 or p.z>45.0: continue
 		if coast(p.x,p.z)<-.2: continue
 		var buried:=_turf(p.x,p.z)
-		var m:=1.0-smoothstep(.50,.70,buried)
+		var m:=1.0-smoothstep(.78,.92,buried)
 		if m<=0.0: continue
 		pts[i]=Vector3(p.x,p.y-.32*m,p.z)
 	arr[Mesh.ARRAY_VERTEX]=pts
@@ -129,7 +129,7 @@ func _sink_rock_ground()->void:
 ## One continuous dark-grey floor under the whole rock strip, from the
 ## waterline up to where the turf takes over.
 func _gap_keep(x:float,z:float)->float:
-	if coast(x,z)<-.05 or _turf(x,z)>.68: return 0.0
+	if coast(x,z)<-.05 or _turf(x,z)>.90: return 0.0
 	return 1.0
 
 func height(x,z):
@@ -239,7 +239,7 @@ func heard(period:String,weather_id:String)->PackedStringArray:
 
 # Dry basalt gives back near a tenth of the light; darker, and its shade was a hole.
 func _columns()->void:
-	var rock:=RockKit.stone_material(Color('363535'),.55,1.0,.22,'dark_rock',.55)
+	var rock:=RockKit.stone_material(Color('363535'),.55,1.0,.08,'dark_rock',.55)
 	rock.set_shader_parameter('mirror_level',0.0)
 	rock.set_shader_parameter('barnacles',1.0)
 	rock.set_shader_parameter('drums',1.0)
@@ -276,6 +276,15 @@ func _columns()->void:
 			var at:=Vector2(rng.randfn(0.0,s[2]*.28),rng.randfn(0.0,s[2]*.28))
 			pines['pine_a' if k%2 else 'pine_b'].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*rng.randf_range(1.9,3.3)),Vector3(s[0]+at.x,s[3]*.90,s[1]+at.y)))
 	load('res://maps/photoreal/ScanTrees.gd').plant(self,pines)
+	# The stack pines stay out of the water mirror: their proxy patches read as
+	# floating green shards on the sea in steep/top-down views.
+	for child in get_children():
+		if not String(child.name).begins_with('ScanTreeMirror_'): continue
+		var at3:Vector3=(child as Node3D).position
+		for s:Array in STACKS:
+			if Vector2(at3.x-s[0],at3.z-s[1]).length()<14.0:
+				(child as Node3D).visible=false
+				break
 
 ## Rocks standing in the sea along the coast: x, radius, z.
 var _sea_rocks:=PackedVector3Array()
@@ -306,7 +315,7 @@ static func _wall_z(wall:int,x:float)->float:
 ## Drums the storms have thrown up: short lengths of column lying as they
 ## fell, in ones and threes behind the shelf and along the benches.
 func _drums()->void:
-	var rock:=RockKit.stone_material(Color('363535'),.55,1.0,.3,'dark_rock',.55)
+	var rock:=RockKit.stone_material(Color('363535'),.55,1.0,.12,'dark_rock',.55)
 	rock.set_shader_parameter('mirror_level',0.0)
 	rock.set_shader_parameter('rust',.95)
 	rock.set_shader_parameter('drums',1.0)
@@ -445,6 +454,27 @@ func _green()->void:
 	load('res://maps/photoreal/ScanTrees.gd').plant(self,poses)
 	dress.cover()
 
+func _hide_foliage_mirrors(node:Node)->void:
+	for child in node.get_children():
+		if child is GeometryInstance3D:
+			var geo:=child as GeometryInstance3D
+			if String(geo.name).begins_with('ScanTreeMirror_'):
+				geo.visible=false
+			else:
+				var mat:Material=geo.material_override
+				if mat==null:
+					var mesh:Mesh=null
+					if geo is MeshInstance3D: mesh=(geo as MeshInstance3D).mesh
+					elif geo is MultiMeshInstance3D:
+						var mm:MultiMesh=(geo as MultiMeshInstance3D).multimesh
+						if mm!=null: mesh=mm.mesh
+					if mesh!=null and mesh.get_surface_count()>0: mat=mesh.surface_get_material(0)
+				if mat is ShaderMaterial:
+					var path:String=(mat as ShaderMaterial).shader.resource_path
+					if path.ends_with('NatureFoliage.gdshader') or path.ends_with('Blade.gdshader') or path.ends_with('TreeScan.gdshader') or path.ends_with('GroundLeaf.gdshader') or path.ends_with('Weed.gdshader') or path.ends_with('LeafShade.gdshader') or String(geo.name).begins_with('ScanTreeShade_'):
+						geo.layers=2
+		_hide_foliage_mirrors(child)
+
 func build():
 	Props.bind_place(self,PAINTS)
 	_seed_construction(64091)
@@ -479,6 +509,11 @@ func build():
 	stone_walls()
 	if scanned: _green()
 	else: fields()
+	if scanned:
+		# Tree mirrors and foliage must not throw detached green pieces over the
+		# sea (steep views and the water mirror show them as floating shards).
+		# Mirrors are hidden; foliage itself moves to the main-camera-only layer.
+		_hide_foliage_mirrors(self)
 	light()
 	diver_floats()
 	boats()
@@ -654,7 +689,7 @@ func yeo_rocks():
 ## How far every half metre of sea is from rock that stands out of it, for the
 ## water to break on (WaterReal.gdshader, surf_map).
 func _surf_map()->PackedByteArray:
-	const FAR:=16
+	const FAR:=10
 	var out:=PackedByteArray()
 	out.resize(SURF_W*SURF_D)
 	out.fill(255)
@@ -689,48 +724,13 @@ func _surf_map()->PackedByteArray:
 				if far<out[b*SURF_W+a]: out[b*SURF_W+a]=far
 	return out
 
-## White water with a visible width, clinging to the sea stacks, the reefs
-## and the outer edge of the column apron. The water shader's own surf map is
-## kept too, but the foam sheets read at every range and never float free.
-func _surf_scanned()->void:
-	var foam:=shaded('res://maps/photoreal/JejuFoam.gdshader',{'length_m':26.0,'strength':1.0})
-	for r in YEO:
-		# The reef's above-water crown reaches about 3.8 m, so the collar starts
-		# just outside it and spreads over the surrounding water.
-		var o=draw_mesh(self,RockKit.foam_ring(3.9,2.4,56,r.x),Vector3(r.x,.22,r.z),foam)
-		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for s:Array in STACKS:
-		var o=draw_mesh(self,RockKit.foam_ring(s[2]*1.24,3.0,72,s[0]),Vector3(s[0],.22,s[1]),foam)
-		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for r in _sea_rocks:
-		var o=draw_mesh(self,RockKit.foam_ring(r.y*.96,1.8,32,r.x*1.7),Vector3(r.x,.22,r.z),foam)
-		o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# The outer edge of the apron columns, x by x, with froth running seaward.
-	var pts:=PackedVector3Array()
-	var outs:=PackedVector3Array()
-	var x:=-80.0
-	while x<=80.0:
-		var z0:=zs(x)
-		var zz:=z0
-		while zz>z0-5.0:
-			if _column_top(x,zz)==-INF: break
-			zz-=.12
-		pts.append(Vector3(x,.22,zz-.05))
-		var slope:=(zs(x+.6)-zs(x-.6))/1.2
-		outs.append(Vector3(slope,0,-1.0).normalized())
-		x+=.8
-	var band=draw_mesh(self,RockKit.foam_band(pts,outs,3.2),Vector3.ZERO,foam)
-	band.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
 ## White water: foam rings round each yeo and round the rocks standing in the
 ## sea, and a band of surf along the whole waterline, all pulsing with the
 ## swell, plus spray thrown up where the biggest seas hit.
 func surf():
-	# On the photoreal tier the water itself breaks on every rock (_surf_map),
-	# and white-water sheets with real width hug the reefs and the apron edge.
-	if scanned:
-		_surf_scanned()
-		return
+	# On the photoreal tier the water itself breaks on every rock (_surf_map
+	# and shore_foam): no separate foam sheets over the water.
+	if scanned: return
 	var foam:=shaded('res://maps/Foam.gdshader',{'length_m':30.0,'strength':1.0})
 	for r in YEO:
 		var o=draw_mesh(self,RockKit.foam_ring(2.6,1.6,40,r.x),Vector3(r.x,.06,r.z),foam)
@@ -880,10 +880,10 @@ func _fields_scanned():
 	var low_shrubs:Array=[]
 	var ex:=-68.0
 	while ex<68.0:
-		ex+=edge.randf_range(.8,1.7)
+		ex+=edge.randf_range(.65,1.40)
 		var ez:=_edge_z(ex)
 		if ez==INF: continue
-		for k in edge.randi_range(5,10):
+		for k in edge.randi_range(6,11):
 			var tx:=ex+edge.randf_range(-1.4,1.4)
 			var tz:=ez+edge.randf_range(-1.5,1.8)
 			var tt:=_turf(tx,tz)
@@ -894,14 +894,14 @@ func _fields_scanned():
 			if not wall_clear: continue
 			var y:=drawn_height(tx,tz)
 			var pick:=edge.randf()
-			if pick<.40:
+			if pick<.34:
 				var sc:=edge.randf_range(.55,.98)
 				silver.append(Transform3D(Basis(Vector3.UP,edge.randf()*TAU).scaled(Vector3(sc,sc*.92,sc)),Vector3(tx,y-.05,tz)))
-			elif pick<.78:
+			elif pick<.68:
 				var sc:=edge.randf_range(.40,.78)
 				field_grass.append(Transform3D(Basis(Vector3.UP,edge.randf()*TAU).scaled(Vector3.ONE*sc),Vector3(tx,y-.045,tz)))
 			else:
-				low_shrubs.append([Vector3(tx,y-.04,tz),edge.randf_range(.52,.98),edge.randf()*TAU])
+				low_shrubs.append([Vector3(tx,y-.04,tz),edge.randf_range(.55,1.12),edge.randf()*TAU])
 	wetland.batch_cover(self,'grass',field_grass,114.0)
 	wetland.batch_cover(self,'reeds_b',silver,96.0)
 	var shrubs:=['shrub_01','shrub_02','shrub_03','shrub_04']
@@ -984,17 +984,28 @@ func boats():
 	b.rotation.y=-.6
 	float_on_water(b,1.0)
 
-## A bait bucket and boots on the shelf.
+## A bait bucket and boots on the shelf, seated on whatever step their column
+## cluster stands at so raised ground never swallows them.
 func gear():
-	if scanned: JejuSmallShapes.place_bucket(self,Vector3(-1.5,LEDGE_TOP+.16,POINT_Z+7.4),.4)
-	else: scenery('wooden_bucket_01',Vector3(-1.5,LEDGE_TOP+.16,POINT_Z+7.4),.36,.4)
-	scenery('rubber_boots',Vector3(-2.6,LEDGE_TOP+.13,POINT_Z+7.6),.36,.6)
+	var bx:=-1.5
+	var bz:=POINT_Z+7.4
+	var by:=drawn_height(bx,bz)+.022+float(JejuColumns._step_at(Vector2(bx,bz),66))-.025
+	if scanned:
+		var bucket:Node3D=JejuSmallShapes.place_bucket(self,Vector3(bx,by,bz),.4)
+		bucket.position.y=by
+	else: scenery('wooden_bucket_01',Vector3(bx,by,bz),.36,.4)
+	var sx:=-2.6
+	var sz:=POINT_Z+7.6
+	var sy:=drawn_height(sx,sz)+.13+float(JejuColumns._step_at(Vector2(sx,sz),66))
+	scenery('rubber_boots',Vector3(sx,sy,sz),.36,.6)
 
 ## Gulls on the wind, cormorants low over the yeo, spray drifting off the
 ## rocks, and fish breaking over the drop-off.
 func life():
 	living=preload('res://maps/SeaLife.gd').new()
-	living.clouds=[[-3.5,-14.5,2.4,1.1,60],[4.5,-15.5,2.8,1.4,70],[10.0,-8.5,2.0,.9,46],[-12.5,-10.0,2.2,1.0,50],[-16.0,-28.5,2.6,1.3,54],[13.0,-34.5,2.6,1.3,54]]
+	# Schools hang further off the drop and out of the steep near-water views,
+	# where their silhouettes read as detached green pieces on the sea.
+	living.clouds=[[-16.0,-28.5,2.6,1.3,54],[13.0,-34.5,2.6,1.3,54],[-28.0,-32.0,2.4,1.1,48]]
 	living.setup(self)
 	flock(Vector3(0,18,-20) if not scanned else Vector3(-14,26,-62),26,6,1.0,Color('efeeea'),Color('2b2b2e'),5.0)
 	if not scanned: flock(Vector3(-10,4,-30),14,3,1.2,Color('202224'),Color('101112'),6.5)

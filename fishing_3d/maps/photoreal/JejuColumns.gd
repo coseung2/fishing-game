@@ -152,12 +152,13 @@ static func _glue_at(p: Vector2, seed_value: int) -> bool:
 	return g > .20
 
 
-## Cluster step height in 6 cm bands from 0 to 24 cm.
+## Cluster step height in 16 cm bands: 0, 20, 36 or 50 cm, so neighbouring
+## groups stand in clear 20-50 cm steps.
 static func _step_at(p: Vector2, seed_value: int) -> float:
 	var s := float(seed_value % 11) * .41
 	var f := .55 * sin(p.x * .17 + 1.1 + s) + .40 * sin(p.y * .21 - .7) + .20 * sin((p.x + p.y) * .31 + 2.0)
-	var lv := floori(clampf((f + 1.15) / 2.3, 0.0, .9999) * 5.0)
-	return float(lv) * .06
+	var lv := floori(clampf((f + 1.15) / 2.3, 0.0, .9999) * 4.0)
+	return [0.0, .20, .36, .50][lv]
 
 
 ## Cluster tilt (radians, about 1-2.5 degrees), shared across a group.
@@ -195,7 +196,7 @@ static func _split(poly: PackedVector2Array, at: Vector2) -> Array:
 			var d := p.dot(n)
 			lo = minf(lo, d)
 			hi = maxf(hi, d)
-		var g := .015
+		var g := .022
 		if c <= lo + g or c >= hi - g: continue
 		var pa := _cut(poly, n, c - g)
 		var pb := _cut(poly, -n, -(c + g))

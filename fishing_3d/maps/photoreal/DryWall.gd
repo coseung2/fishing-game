@@ -194,11 +194,11 @@ static func _jeju_shell(pts:PackedVector3Array,norms:PackedVector3Array,colors:P
 	# Each field stone gets its own side count, squareness and ring profile, so
 	# no two stones along a wall repeat the same rounded lump.
 	var pick:=_chance(serial,row,14,seed_value)
-	var n:int=(5+int(pick*4.0)) if near else (5+int(pick*2.0))
-	var square:=.38+.15*_chance(serial,row,15,seed_value)
-	var ys: Array=[.07,.30,.62,.92] if near else [.16,.5,.84]
-	var scales: Array=[.80,.97,1.,.84] if near else [.84,1.,.82]
-	for k in scales.size(): scales[k]=float(scales[k])*(.88+.15*_chance(serial,row+k*3,16,seed_value))
+	var n:int=(4+int(pick*4.0)) if near else (5+int(pick*2.0))
+	var square:=.26+.12*_chance(serial,row,15,seed_value)
+	var ys: Array=[.06,.29,.62,.93] if near else [.14,.5,.85]
+	var scales: Array=[.76,.95,1.,.83] if near else [.80,1.,.82]
+	for k in scales.size(): scales[k]=float(scales[k])*(.84+.20*_chance(serial,row+k*3,16,seed_value))
 	var own:=_chance(serial,row,12,seed_value)
 	var shade:=Color(own,1,1)
 	var base_z:float=line.call(x)+dz
@@ -208,7 +208,7 @@ static func _jeju_shell(pts:PackedVector3Array,norms:PackedVector3Array,colors:P
 	var breaks:=[]
 	for q in 7:
 		var way:=Vector3(_chance(serial+q*13,row,31,seed_value)-.5,(_chance(serial+q*13,row,32,seed_value)-.5)*.8,_chance(serial+q*13,row,33,seed_value)-.5).normalized()
-		breaks.append(Plane(way,lerpf(.76,1.09,_chance(serial+q*13,row,34,seed_value))))
+		breaks.append(Plane(way,lerpf(.75,1.08,_chance(serial+q*13,row,34,seed_value))))
 	pts.append(Vector3(x,base_y,base_z))
 	for k in ys.size():
 		for j in n:
