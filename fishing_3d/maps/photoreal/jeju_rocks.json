@@ -26,7 +26,7 @@
     "clarity": 1.00,
     "murk": 0.26,
     "shore_fade": 1.0,
-    "shore_foam": 0.95,
+    "shore_foam": 0.0,
     "horizon": [
       0.3,
       0.48,
@@ -76,7 +76,8 @@
     "agx": true,
     "sky_energy": 0.9,
     "bounce_share": 0.32,
-    "bounce_energy": 3.8,
+    "bounce_energy": 12.0,
+    "night": 0.23,
     "hdri_yaw": 277.8,
     "hdri_sun": [
       38.0,

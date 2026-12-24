@@ -204,7 +204,7 @@ static func _jeju_shell(pts:PackedVector3Array,norms:PackedVector3Array,colors:P
 		scales[k]=float(scales[k])*(.84+.20*_chance(serial,row+k*3,16,seed_value))
 		ys[k]=clampf(float(ys[k])*(.92+.12*_chance(serial,row+k*4,18,seed_value)),.02,.98)
 	var own:=_chance(serial,row,12,seed_value)
-	var shade:=Color(own,1,1)
+	var shade:=Color(own,1,0)
 	var base_z:float=line.call(x)+dz
 	var base_y:float=ground.call(x,base_z)+bottom
 	# Field stone breaks along planes: each is a squarish lump with a few of its

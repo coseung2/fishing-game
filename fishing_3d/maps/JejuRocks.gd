@@ -173,7 +173,7 @@ func ground_color(x,z)->Color:
 		var t:=Color(shade,shade,shade*1.05).lerp(Color(.60,.86,.40),to_grass)
 		# A worn strip of dry straw and bare soil where the turf gives way to rock.
 		var band:=smoothstep(.06,.32,to_grass)*(1.-smoothstep(.52,.82,to_grass))
-		t=t.lerp(t*Color(1.32,.94,.64),band*.50)
+		t=t.lerp(t*Color(1.42,.96,.62),band*.72)
 		return Color(t.r,t.g,t.b,to_grass)
 	var c:=rock.lerp(grass,to_grass)
 	return Color(c.r,c.g,c.b,to_grass)
@@ -380,7 +380,7 @@ func _edge_gravel()->void:
 	var local:=RandomNumberGenerator.new()
 	local.seed=64221
 	var poses:Array=[[],[]]
-	var pebble:=RockKit.rock(722,.13,.05,3)
+	var pebble:=RockKit.rock(722,.24,.10,2,true)
 	var mat:=_lava_mat(Color('111214'),.4,1.0,.0,'dark_rock',.45)
 	mat.set_shader_parameter('detail_mix',.05)
 	var x:=-66.0
@@ -388,9 +388,9 @@ func _edge_gravel()->void:
 		x+=local.randf_range(.65,1.35)
 		var z:=_edge_z(x)
 		if z==INF: continue
-		for i in local.randi_range(5,11):
+		for i in local.randi_range(8,15):
 			var a:=local.randf()*TAU
-			var r:=local.randf_range(0.0,1.35)
+			var r:=local.randf_range(0.0,1.45)
 			var px:=x+cos(a)*r*1.3
 			var pz:=z+local.randf_range(-1.6,1.4)
 			if _turf(px,pz)>.97: continue
@@ -405,7 +405,7 @@ func _edge_gravel()->void:
 			if _turf(px,pz)>.72 or _column_top(px,pz)==-INF: continue
 			var kk:=clampi(floori((px+62.5)/25.0),-1,5)
 			var st:=float(JejuColumns._step_at(Vector2(px,pz),64+kk))
-			var s:=local.randf_range(.035,.105)
+			var s:=local.randf_range(.030,.085)
 			var b:=Basis(Vector3.UP,local.randf()*TAU)*Basis(Vector3.RIGHT,local.randf_range(-.5,.5)).scaled(Vector3(s*1.3,s*.65,s))
 			poses[i&1].append(Transform3D(b,Vector3(px,drawn_height(px,pz)+.022+st-s*.25,pz)))
 	for k in 2:
@@ -590,7 +590,7 @@ func build():
 		'reflect_far':Vector3(.18,.40,.42),'reflect_near':Vector3(.20,.44,.33),
 		'swell':.2,'murk':.26,'clarity':1.0,'water_size':1200.0,
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.08,'white':6.0,'bloom':.16,
-		'mirror_far':2600.0,'vfog':0.0,'shore_fade':1.0,'shore_foam':.95,
+		'mirror_far':2600.0,'vfog':0.0,'shore_fade':1.0,'shore_foam':0.0,
 	}
 	if scanned:
 		# Photoreal tier: clear coastal daylight; the sky, ambient and fog take
@@ -604,7 +604,7 @@ func build():
 		sea.set_shader_parameter('surf_map',ImageTexture.create_from_image(Image.create_from_data(SURF_W,SURF_D,false,Image.FORMAT_R8,keep('surf',_surf_map))))
 		sea.set_shader_parameter('surf_at',Vector4(SURF_X*.5-.25,SURF_Z*.5-.25,SURF_W*.5,SURF_D*.5))
 		# Keep the foam lace to the rock contact (0.2-1 m), not arcs far out.
-		sea.set_shader_parameter('surf_far',12.0)
+		sea.set_shader_parameter('surf_far',45.0)
 	# Islands out to sea; behind, Hallasan's long slope and its cones (oreum).
 	var far1:='3f5a52'; var far2:='52675f'; var hala:='5a6b5b'
 	var cone1:='4f6440'; var cone2:='4b5f3e'; var cone3:='56683f'
@@ -1063,10 +1063,6 @@ func gear():
 		var bucket:Node3D=JejuSmallShapes.place_bucket(self,Vector3(bx,by,bz),.4)
 		bucket.position.y=by
 	else: scenery('wooden_bucket_01',Vector3(bx,by,bz),.36,.4)
-	var sx:=-2.6
-	var sz:=POINT_Z+7.6
-	var sy:=drawn_height(sx,sz)+.13+float(JejuColumns._step_at(Vector2(sx,sz),66))
-	scenery('rubber_boots',Vector3(sx,sy,sz),.36,.6)
 
 ## Gulls on the wind, cormorants low over the yeo, spray drifting off the
 ## rocks, and fish breaking over the drop-off.
