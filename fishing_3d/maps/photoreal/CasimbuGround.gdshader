@@ -71,7 +71,8 @@ vec4 ground_regions(vec2 p){
 }
 float litter_share(vec2 p){
     float patch=.5+.24*sin(p.x*.31+p.y*.28)+.16*sin(p.x*1.63-p.y*.92+1.3)+.10*sin(p.x*3.9+p.y*3.3);
-    return mix(.13,.49,smoothstep(.28,.76,patch));
+    // At the end of the dry season the wood has dropped half its leaves.
+    return mix(.48,.93,smoothstep(.22,.66,patch));
 }
 // Photoreal tier only: packed AO (R) and roughness (G) of each scan.
 uniform bool use_arm=false;
@@ -198,7 +199,8 @@ void fragment(){
         sum+=regions.x;
     }
     if(regions.y>.001){
-        col+=regions.y*ground_scan(beach_albedo,beach_scale,side,dx,dy).rgb*mineral_tint*mix(1.,hollow,.24);
+        // Warm river sand, and dark where the falling river has only just left it.
+        col+=regions.y*ground_scan(beach_albedo,beach_scale,side,dx,dy).rgb*mineral_tint*vec3(1.0,.87,.70)*mix(1.,hollow,.24);
         normal_sum+=regions.y*ground_scan(beach_normal,beach_scale,side,dx,dy).rgb;
         material_arm+=regions.y*ground_scan(beach_arm,beach_scale,side,dx,dy).rgb;
         sum+=regions.y;
@@ -226,6 +228,14 @@ void fragment(){
         AO_LIGHT_AFFECT=mix(.35,.22,forest);
         ROUGHNESS=arm.g;
     }
+	{
+		float away=shore_distance(wp.xz);
+		float reach=1.7+1.5*wet_noise(wp.xz*.23)+.5*wet_noise(wp.xz*1.3);
+		float damp=(1.-smoothstep(reach*.35,reach,away))*smoothstep(-.4,.05,away);
+		ALBEDO*=mix(1.,.46,damp*regions.y);
+		ALBEDO*=mix(1.,.72,damp*(regions.z+regions.w));
+		ROUGHNESS=mix(ROUGHNESS,.52,damp*regions.y*.8);
+	}
 	if(wet_level>0.){
 		float top=wet_level;
 		float soak=0.;

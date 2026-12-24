@@ -288,3 +288,29 @@ static func thicket(world) -> void:
 	for tile: Vector3i in bins:
 		var pivot := Vector3((tile.x + .5) * 24.0, 0, (tile.z + .5) * 24.0)
 		for level in 2: _hang(world, meshes[tile.y][level], skins[tile.y][level], bins[tile], pivot, 'CasimbuThicket_%d_%d_%d_%d' % [tile.x, tile.z, tile.y, level], [near, away][level], BOTH if level else EYE)
+
+
+## What stands on the wood's floor on the angler's own bank: ferns, seedlings,
+## fallen branches, thickest where the big trees leave a little light.
+static func floor_cover(world) -> void:
+	var cover := load('res://maps/photoreal/ScanCover.gd')
+	if not cover.ready(): return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 440213
+	var by := {'fern': [], 'shrub': [], 'herb': [], 'branch': []}
+	for i in 5200:
+		var x := rng.randf_range(-70.0, 70.0)
+		var z := rng.randf_range(-70.0, 70.0)
+		var d: float = world.shore(x, z)
+		if d < 4.2 + world._beach(x, z) * 11.0 or d > 40.0: continue
+		if Vector2(x - world.SHELF.x, z - world.SHELF.z).length() < 6.5: continue
+		var pick := rng.randf()
+		var id := 'fern' if pick < .34 else ('shrub' if pick < .62 else ('herb' if pick < .84 else 'branch'))
+		for k in (1 if id == 'branch' else rng.randi_range(2, 6)):
+			var at := Vector2(x + rng.randfn(0, .8), z + rng.randfn(0, .8))
+			var size := rng.randf_range(.55, 1.5) * float({'fern': 1.2, 'shrub': 1.0, 'herb': 1.1, 'branch': 1.0}[id])
+			by[id].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * size), Vector3(at.x, world.drawn_height(at.x, at.y) - .04, at.y)))
+	cover.spread(world, 'fern', by.fern, 13.0, 70.0)
+	cover.spread(world, 'shrub', by.shrub, 14.0, 90.0, true)
+	cover.spread(world, 'herb', by.herb, 11.0, 46.0)
+	cover.spread(world, 'branch', by.branch, 12.0, 40.0)

@@ -148,6 +148,7 @@ func build():
 		Leaves.palms(self)
 		Leaves.castanheira(self)
 		Leaves.thicket(self)
+		Leaves.floor_cover(self)
 	# Low forested hills of the Brazilian shield, beyond the river.
 	ridges(Vector3(0,0,0),240,-PI,PI,24,'47613c',.3,180,3.0)
 	ridges(Vector3(0,0,0),310,-PI,PI,38,'5c7457',.4,180,11.0)
@@ -256,8 +257,8 @@ func pedral():
 		ch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if scanned:
 			# Photoreal tier: lit spray volume, kept off the water surface.
-			load('res://maps/photoreal/MistVolumes.gd').add(self, Vector3(cxz, 1.7, FALL_Z + 2.4), Vector3(w + 2.5, 2.6, 3.2),
-				{'density': .5, 'scale': .4, 'drift': Vector3(.03, .4, .05), 'tint': Color('f2f6f2'), 'pool': .5, 'edge': .6, 'glow': .8}, true)
+			load('res://maps/photoreal/MistVolumes.gd').add(self, Vector3(cxz, 1.0, FALL_Z + 2.4), Vector3(w + 1.5, 1.5, 2.6),
+				{'density': .16, 'scale': .55, 'drift': Vector3(.03, .4, .05), 'tint': Color('f2f6f2'), 'pool': .5, 'edge': .6, 'glow': .8}, true)
 			continue
 		var spray=QuadMesh.new()
 		spray.size=Vector2(w+2,2.2)

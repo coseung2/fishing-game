@@ -6,7 +6,7 @@
   "stone": "dark_rock",
   "rock": "dark_rock",
   "trees": {"set": "tropics", "models": ["island_tree_01", "island_tree_02", "searsia_lucida", "jacaranda_tree"]},
-  "air": {"vfog": 0.001, "haze": 0.45, "fill": 0.66, "wave_strength": 0.55,
+  "air": {"vfog": 0.0002, "haze": 0.22, "fill": 0.6, "contrast": 1.12, "saturation": 1.05, "night": 2.6, "moon": [-20, 31], "wave_strength": 0.55,
           "reflect_far": [0.58, 0.68, 0.64], "reflect_near": [0.52, 0.62, 0.58],
           "deep": [0.016, 0.09, 0.105], "shallow": [0.055, 0.185, 0.175],
           "shore_fade": 1.0, "shore_foam": 0.24}
