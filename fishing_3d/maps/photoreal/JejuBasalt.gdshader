@@ -188,11 +188,10 @@ void fragment(){
 		col=mix(col,vec3(.105,.102,.090)*(.6+.8*blot),drums*.26*top*smoothstep(.46,.68,blot)*smoothstep(.40,.60,worn)*smoothstep(.5,1.1,above));
 	}
 	col=mix(col,vec3(dot(col,vec3(.3,.6,.1)))*vec3(.97,1.,1.04),.6*drums);
-	// Vertical drum faces: only a touch of lift in the base colour; the
-	// readable fill and relief come from the sky fill and micro normal below,
-	// never from regular dark bands across the shafts.
+	// Vertical drum faces: weathered a little paler than the walked-on tops, in
+	// the albedo only. No emission here: it flattens the shade and glows at night.
 	float vertical=1.-smoothstep(.20,.75,abs(wn.y));
-	col*=1.+.10*vertical*drums;
+	col*=1.+.9*vertical*drums*(.7+.6*fbm(wp*vec3(1.6,.9,1.6)+27.));
 	// Broad red-brown weathering over several slabs, feathered into the grey
 	// with mid-scale mottling so brown and grey districts run into each other.
 	float rust_patch=fbm(wp*vec3(.075,.05,.075)+21.)*.50+fbm(wp*vec3(.19,.12,.19)+5.)*.28+broad*.14+.09*(fbm(wp*vec3(.55,.35,.55)+61.)-.5);
@@ -202,7 +201,7 @@ void fragment(){
 	col=mix(col,mix(col*vec3(1.34,1.00,.78),col*vec3(1.20,.94,.78)+vec3(.004,.002,0.),drums),rust*rust_mask*.68*smoothstep(.85,1.85,wp.y-wet_line));
 	// Wet strip: dark and only gently glossy, its top wandering 0.4-0.9 m above
 	// the tide line; below it green-brown algae and barnacles round the water.
-	col=min(col,vec3(.036));
+	col=.13*(vec3(1.)-exp(-col/.13)); // a soft shoulder, so that the grain stays
 	float wet_top=wet_line+.22+ragg;
 	float wet=1.-smoothstep(wet_top-.24,wet_top,wp.y);
 	float tide=1.-smoothstep(.10,.32,wp.y+ragg*.5);
@@ -238,9 +237,6 @@ void fragment(){
 	col=mix(col,vec3(.014,.020,.015)*(.7+.7*grain),under*.94);
 	float wet_gloss=wet*(1.-.75*algae)*(1.-.6*under);
 	ALBEDO=col;
-	// Soft sky/bounce fill on vertical drum faces (independent of bright scan
-	// specks, so no cream-white faces): joints and relief read in shade.
-	EMISSION=base_color*.72*vertical*drums*(1.-under)*(1.-.55*wet);
 	// Damp rock catches light softly; only the tideline band is glossier, and
 	// even there it stays stone, not foil.
 	ROUGHNESS=mix(mix(rough_scan,mix(.62,.72,drums),algae),mix(.78,.84,drums),wet_gloss);
