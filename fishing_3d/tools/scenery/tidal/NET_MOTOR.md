@@ -1,0 +1,7 @@
+# 갯골: 그물·선외기 개선
+- 기준 91381bea468d241657dd14197f430337fe289663. 기존 배치 RNG(52101), 사라지거나 부러진 말뚝, 기둥 자체의 모델·포즈, 횟수, 모든 지형/충돌/캐스트/배 좌표를 보존해야 한다. 호출자가 실제 위치의 양 끝 머릿줄 부착점을 전달한다.
+- 새 그물은 닫힌 입체 줄과 매듭이다. 처음에는 머릿줄이 말뚝을 감싸고, 가운데는 처져 있고, 밑줄은 TidalShape.height 기준 6~30mm 위에 바짝 붙는다. 일부 가까운 해초는 두께 있는 굴곡 잎과 진짜 접지로 표현. 동일 앵커를 유지하는 두 geometry LOD. 고정 배치와 물때 규칙은 변경 없음.
+- 배의 기존 가짜 그물 융기판은 세 겹 실제 열린 그물과 부자줄에 연결된 부자로 바꾼다. 기존 통/선체/닻줄은 유지한다.
+- 선외기의 기존 lathe(leg, Vector3.ZERO...)가 선체 원점에 남는 문제를 없앰. 트랜섬의 실제 후미면/윗변에 닿는 두 클램프, 체결 볼트, 공통 회전축, 기어 케이싱·스케그·3날 프로펠러 및 전선. 엔진은 동일 회전기준을 공유한다. 전선은 완만한 두 cubic Bézier로 굽히고 굽힘 반경 50mm 이상(전선 반경 8mm)을 시험한다. 상표 없이 오래 쓰인 한국 연안 작업선 표현.
+- 출처: 기존 docs/references/tidal_flat.md E [KOCIS Jeungdo 6285142409](https://commons.wikimedia.org/wiki/File:KOCIS_Jeungdo_(Jeung_Island),_near_Mokpo_City_(6285142409).jpg) (Korea.net/KOCIS, CC BY-SA 2.0) 말뚝 그물 배치·펄 관찰. A/B [Gochang tidal flat 01](https://commons.wikimedia.org/wiki/File:Gochang_tidal_flat_01.jpg) / [02](https://commons.wikimedia.org/wiki/File:Gochang_tidal_flat_02.jpg) 문화재청 KOGL1, G [Koreanmudsledge](https://commons.wikimedia.org/wiki/File:Koreanmudsledge.jpg) Dagamja CC BY-SA 4.0. 기존 문서의 실물 치수 불확실성 유지. 사진 자체를 복사하거나 에셋에 사용하지 않았다. 재질은 기존 Poly Haven CC0 rough_wood / rusty_metal_02 / concrete_wall_007 세트와 TidalCoat 셰이더; 해시는 기존 SOURCES.md. TidalCord는 자체 절차 재질, 신규 바이너리 없음.
+- NetMotorTrial은 양 끝 앵커/수백 곳 펄 접지, 노멀과 위치/재질 검사. 실제 1080p RTX 동일 구도 성능과 시각은 승인 전 별도 확인. 그물 끝을 드러내고 잠기는 장면 및 두 척의 선외기 근접 컷 포함.
