@@ -70,18 +70,44 @@ const PLAN_ROUTES := [[11, 10, 9, 8, 7, 118, 229, 340, 451, 562, 673, 784, 895, 
 const PLAN_ORIGINS := [Vector3(-14.524731,-0.033074,-21.446705),Vector3(-14.133567,0.119903,-22.758749),Vector3(-2.901355,-0.059948,-26.877527),Vector3(2.758300,-0.094875,-27.674561),Vector3(-9.762673,-0.108637,-34.316135),Vector3(0.966803,-0.003250,-25.882381),Vector3(-10.222585,-0.031352,-28.591026),Vector3(-13.372254,-0.079793,-25.157022),Vector3(-4.487928,-0.085082,-31.777590),Vector3(0.857396,-0.464342,-20.087904),Vector3(-11.469671,-0.165716,-35.055000),Vector3(0.424846,0.017575,-25.861837),Vector3(2.325487,-0.335244,-21.735212),Vector3(-13.528997,0.021324,-24.893757),Vector3(-9.216634,-0.013561,-28.365570),Vector3(5.641976,-0.123895,-24.415979),Vector3(-8.180153,-0.188038,-26.088995),Vector3(-8.663717,-0.036975,-27.477303),Vector3(1.479458,-0.012089,-32.383621),Vector3(2.564530,0.114801,-29.931044),Vector3(-13.842429,0.096622,-17.741934),Vector3(-4.013447,-0.254481,-29.277205),Vector3(-7.318624,-0.211568,-30.401031),Vector3(-9.967119,-0.092249,-31.770340),Vector3(-15.172775,0.063096,-21.436277),Vector3(-10.356075,0.028456,-21.755383),Vector3(-11.843935,0.115367,-27.411360),Vector3(1.887940,0.065602,-33.482563),Vector3(5.452868,0.186569,-29.950706),Vector3(-0.620524,-0.114932,-26.646973),Vector3(1.228718,-0.186696,-33.430351),Vector3(0.071240,-0.134661,-30.740602),Vector3(-1.186392,-0.276786,-25.439146),Vector3(-3.211732,-0.268503,-31.263271),Vector3(0.497972,-0.475098,-18.587589),Vector3(5.210239,0.154319,-32.715302),Vector3(1.448735,-0.830373,-17.664349),Vector3(-11.598523,-0.175039,-32.526073),Vector3(-10.051439,-0.232567,-26.115803),Vector3(4.057880,-0.026780,-24.994928),Vector3(-10.099720,-0.229966,-19.697769),Vector3(-11.927790,-0.157763,-20.267365),Vector3(-14.385259,-0.036736,-33.084522),Vector3(1.340828,-0.208492,-27.897732),Vector3(-5.435272,-0.097603,-31.737928),Vector3(0.268925,-0.487796,-19.120663),Vector3(0.936329,-0.138930,-29.852846),Vector3(-5.119048,-0.283102,-32.505024),Vector3(-9.085292,-0.234958,-27.210909),Vector3(8.363280,0.296884,-28.357534),Vector3(-2.226937,-0.355547,-26.227930),Vector3(-10.460150,-0.238422,-34.291279),Vector3(-4.508059,-0.092030,-29.799479),Vector3(-0.021874,-0.051119,-34.965801),Vector3(7.776574,-0.108304,-21.213043),Vector3(-1.382962,-0.232520,-31.382349),Vector3(-1.545854,-0.108776,-27.778530),Vector3(-0.017553,-0.166645,-22.569490),Vector3(0.162203,-0.162388,-25.961979),Vector3(-6.734952,-0.247452,-31.775330),Vector3(-9.139618,-0.205941,-26.215195),Vector3(4.904271,-0.446175,-19.719730),Vector3(7.964331,-0.116595,-19.101103),Vector3(9.446224,-0.155063,-18.605246),Vector3(-14.157816,-0.087599,-19.628654),Vector3(0.353780,-0.172025,-24.385990),Vector3(5.606772,0.316419,-33.083897),Vector3(-10.972643,-0.181366,-27.703739),Vector3(8.922700,-0.196255,-17.519869),Vector3(-6.198396,-0.642255,-19.174583),Vector3(1.224870,-0.544329,-18.865156),Vector3(-9.541810,-0.105374,-23.501116),Vector3(5.685797,-0.560008,-17.798668),Vector3(6.368443,0.248081,-33.376797),Vector3(-6.090134,-0.185278,-24.475914),Vector3(6.639342,0.254452,-28.321415),Vector3(-8.574384,-0.433632,-20.081480),Vector3(-3.273489,-0.122837,-23.691494),Vector3(7.777940,0.129812,-20.892033),Vector3(-4.921068,-0.066798,-30.907646),Vector3(-10.776564,-0.235794,-27.273937),Vector3(-13.187336,0.037387,-22.486851),Vector3(-8.681372,-0.286727,-31.920876),Vector3(-2.628870,-0.065189,-25.967300),Vector3(1.165439,-0.151650,-27.885500),Vector3(-4.574707,-0.091909,-25.662045),Vector3(8.172049,-0.069142,-18.651031),Vector3(0.913295,-0.157497,-23.651060),Vector3(-7.359200,-0.191605,-25.927401),Vector3(-11.918365,-0.189932,-25.032816),Vector3(1.942603,-0.307651,-24.865557),Vector3(-12.697162,0.101175,-34.992119),Vector3(-5.952668,-0.404126,-20.223345),Vector3(-6.231965,-0.185808,-26.376793),Vector3(-3.798453,-0.454044,-19.964994),Vector3(-11.267036,-0.112859,-24.439720),Vector3(5.840244,-0.148926,-21.285006),Vector3(3.975014,0.002266,-25.583036),Vector3(-12.411801,0.123369,-29.543362),Vector3(-7.065943,-0.162933,-29.658333),Vector3(9.487719,-0.143210,-18.824875),Vector3(-4.116235,-0.575725,-20.456413),Vector3(-8.649902,-0.217578,-25.814270),Vector3(-15.225732,0.162413,-31.386110),Vector3(-8.195561,-0.173211,-27.196371),Vector3(-12.876425,-0.042936,-19.293158),Vector3(-7.806223,-0.260742,-32.204247),Vector3(-9.159661,-0.396373,-18.243193),Vector3(-9.060617,-0.311053,-25.284086),Vector3(2.084781,-0.079137,-21.701126),Vector3(-9.254045,-0.268257,-24.515871),Vector3(0.718680,-0.038690,-34.237808),Vector3(10.121078,0.082150,-19.056404),Vector3(-7.044958,-0.320497,-26.298256),Vector3(-8.020434,-0.041441,-22.333586),Vector3(-13.096553,-0.064230,-19.641970),Vector3(-4.051699,-0.121628,-26.159592),Vector3(-2.887532,-0.031238,-26.380316),Vector3(-8.304380,-0.134806,-34.462761),Vector3(3.049200,0.038807,-29.554218),Vector3(-11.942674,-0.007233,-25.956123),Vector3(3.543231,-0.359808,-20.420643),Vector3(8.140547,0.175056,-23.945530),Vector3(2.366033,-0.899430,-17.807594),Vector3(0.138683,-0.286143,-20.937922),Vector3(-8.675041,-0.545685,-17.398125),Vector3(1.847504,-0.078244,-27.822083),Vector3(6.323575,0.027964,-23.120852),Vector3(9.260120,0.215899,-22.088369),Vector3(3.617997,0.007842,-30.411554),Vector3(-13.773641,0.218271,-24.463089),Vector3(2.235447,-0.240612,-20.904024),Vector3(6.247113,0.108645,-33.952332),Vector3(-6.295499,-0.098988,-22.500814),Vector3(4.819613,0.295621,-30.669640),Vector3(-7.329824,-0.363849,-19.290445),Vector3(-6.889200,-0.278466,-23.555786),Vector3(2.259244,-0.250654,-23.074165),Vector3(-0.950007,0.008040,-31.456802),Vector3(-4.318229,-0.283843,-28.323809),Vector3(-0.306286,-0.533429,-19.700853),Vector3(3.421627,0.141737,-28.213327),Vector3(-10.311872,-0.393807,-17.617558),Vector3(10.175801,-0.123662,-17.869011),Vector3(3.290878,-0.068803,-35.242836),Vector3(6.995984,-0.123373,-24.869551),Vector3(1.519579,0.093478,-29.730844),Vector3(10.344492,0.025061,-17.306644),Vector3(-6.779548,-0.627342,-17.136927),Vector3(-9.654974,-0.300099,-18.388884),Vector3(7.245969,0.119561,-29.843111),Vector3(-6.860714,-0.050566,-28.964106),Vector3(-2.686930,-0.166720,-23.521513),Vector3(2.663802,-0.182619,-21.915674),Vector3(8.021052,0.290334,-34.090179),Vector3(-2.460591,-0.378330,-22.549849),Vector3(-13.773000,-0.123485,-18.082575),Vector3(1.495304,-0.008413,-33.772503),Vector3(-9.627087,-0.218293,-30.699669),Vector3(-3.058595,-0.900905,-17.101290),Vector3(-1.200299,-0.195536,-23.137495),Vector3(7.714740,-0.053098,-25.776289),Vector3(6.100777,0.356065,-33.959743),Vector3(-4.008170,-0.198390,-33.777840),Vector3(-9.327027,-0.264850,-22.717922),Vector3(5.221938,-0.422831,-19.811695),Vector3(-11.881738,0.052717,-30.348200),Vector3(-3.186614,-0.281937,-33.570343),Vector3(-2.254256,-0.119059,-35.076958),Vector3(-0.284098,-0.250675,-28.331417),Vector3(-3.736360,-0.088355,-25.139843),Vector3(-10.388476,-0.063777,-21.715303),Vector3(-11.732563,0.020657,-35.404671),Vector3(-4.286337,-0.377782,-23.659580),Vector3(5.635602,-0.000626,-24.384487),Vector3(1.763441,-0.027784,-22.653933),Vector3(-7.991269,-0.234607,-33.690567),Vector3(-10.485200,-0.161171,-34.182854),Vector3(-8.432495,-0.288265,-28.039093),Vector3(-14.416041,0.032733,-20.082380),Vector3(-9.731214,-0.210203,-26.044226),Vector3(2.642931,-0.163296,-22.919081),Vector3(6.827640,0.055754,-34.778042),Vector3(7.908026,0.088669,-23.707010),Vector3(7.170131,-0.113400,-23.154665),Vector3(-5.515574,-0.336582,-24.883986),Vector3(1.000697,-0.309360,-22.415743),Vector3(-11.426097,-0.223681,-21.047842),Vector3(-4.768348,-0.176019,-31.274158),Vector3(-15.525297,0.119627,-25.647659),Vector3(0.423362,-0.046309,-29.661646),Vector3(-8.682825,-0.456365,-20.366724),Vector3(8.276146,0.269204,-27.842661),Vector3(-15.064631,0.227877,-33.702869),Vector3(-4.669292,-0.116125,-27.858919),Vector3(-1.586190,-0.093771,-31.066723),Vector3(-14.959949,0.067563,-19.778461),Vector3(6.478746,0.041537,-33.498112),Vector3(-11.775346,-0.077522,-26.734615),Vector3(-0.754601,-0.049557,-28.695007),Vector3(4.730174,0.093590,-31.786930),Vector3(-14.086001,-0.081531,-23.282553),Vector3(-9.660014,-0.183107,-29.244694),Vector3(4.691794,0.117141,-28.146242),Vector3(1.955204,-0.416858,-20.928974),Vector3(5.983800,-0.183344,-19.155766),Vector3(-10.471452,-0.116118,-30.928263),Vector3(6.682540,-0.267602,-19.713848),Vector3(-5.389793,-0.053114,-30.448935),Vector3(4.732848,-0.148302,-27.065550),Vector3(3.158317,-0.394800,-21.116430),Vector3(3.624096,-0.243654,-21.748056),Vector3(6.700326,0.327700,-29.850821),Vector3(-2.613474,-0.181678,-32.887672),Vector3(-6.911459,-0.222105,-27.564974),Vector3(-12.028044,0.042198,-25.070051),Vector3(7.799793,0.089049,-34.989002),Vector3(-8.318868,-0.207613,-25.665386),Vector3(-6.967628,-0.177706,-24.288084),Vector3(-4.922784,-0.324064,-22.026102),Vector3(2.738327,0.026292,-31.897274),Vector3(9.640790,-0.187988,-17.508278),Vector3(7.428312,0.224568,-31.927187),Vector3(5.070974,-0.211816,-19.884108),Vector3(-8.698658,-0.282879,-35.113853),Vector3(6.987259,0.337937,-34.567680),Vector3(-7.629846,-0.250479,-27.800011),Vector3(0.531555,-0.203308,-23.576017),Vector3(2.221315,-0.846970,-17.411606),Vector3(5.568089,-0.513075,-17.838852)]
 
 static func _shelf(x:float,z:float)->float:
-	# A line of geological joints with several displaced, rounded flats; no
-	# uniform cross-river lip. Three scales of actual mesh variation.
-	var u:=x+.78*sin(z*.37)+.30*sin(z*.92+.8)
-	var v:=z+.85*sin(x*.44+z*.18)+.24*sin(x*1.43)
-	var field:=.52+.23*sin(u*.48+v*.13)+.17*sin(v*.68-u*.20)+.09*sin(u*1.14+v*.84)
-	var q:=clampf(field,0.0,.999)
-	var band:=floorf(q*5.0)
-	var frac:=q*5.0-band
-	var terrace:=(band+smoothstep(.68,.96,frac))/5.0
-	var seam:=1.0-smoothstep(.02,.23,absf(sin(u*.77-v*.48+.7)))
-	var rip:=.022*sin(u*4.6+v*2.3)+.013*sin(u*9.8-v*5.1)
-	return clampf(-.105+.59*terrace-.09*seam+rip,-.19,.492)
+	# Weathered fault plates, long on the channel axis. Broad flat crowns
+	# at distinct levels, with crooked, much narrower recessed fractures.
+	var u:=x+1.06*sin(z*.31)+.37*sin(z*.89+.8)
+	var v:=z+1.16*sin(x*.36+z*.18)+.28*sin(x*1.13)
+	var field:=.57+.27*sin(u*.34+v*.09)+.21*sin(v*.48-u*.12)+.10*sin(u*.81+v*.56)
+	var q:=clampf(field,0.,.999)
+	var level:=floorf(q*4.)
+	var f:=q*4.-level
+	var heights:=[.015,.18,.33,.46,.47]
+	var flat:float=lerpf(heights[int(level)],heights[int(level)+1],smoothstep(.78,.97,f))
+	var seam_a:=1.-smoothstep(.035,.17,absf(sin(u*.63-v*.33+.7)))
+	var seam_b:=1.-smoothstep(.025,.13,absf(sin(v*.46+u*.19+1.2)))
+	var seam:=maxf(seam_a*.105,seam_b*.075)
+	var ripple:=.012*sin(u*3.7+v*1.9)+.006*sin(u*9.8-v*5.1)
+	return clampf(flat-seam+ripple,-.13,.485)
+
+## Only small, rounded shoulders already wholly inside the upstream
+## cast-blocked reach are lowered into the continuous rock mass. Never
+## expand a source footprint or move its contact. Larger erratic boulders
+## remain as real, varied-height landmarks above the worn plates.
+static func _settle_plate(world,xf:Transform3D,box:AABB,mask:PackedByteArray,x0:float,dx:float,dz:float,nx:int,nz:int)->Dictionary:
+	var a:=xf*box
+	if a.end.z>=-21.0 or a.position.z<=Z0+.5 or a.end.y>.60 or a.size.y>1.45 or a.end.y<-.16:return {}
+	if not _outside(a,mask,x0,dx,dz,nx,nz):return {}
+	if _shelf(xf.origin.x,xf.origin.z)<.12:return {}
+	for x in [a.position.x,a.end.x,xf.origin.x]:
+		for z in [a.position.z,a.end.z,xf.origin.z]:
+			if world.shore(x,z)>-1.1 or maxf(world.height(x,z),world.drawn_height(x,z))>-.14:return {}
+	# Shrink world Y only, preserving horizontal placement and the exact
+	# lowest support plane. This cannot increase the occupied surface.
+	var h:=.48+.19*(.5+.5*sin(xf.origin.x*1.7+xf.origin.z*.93))
+	var t:=xf
+	t.basis=xf.basis.scaled(Vector3(1.,h,1.))
+	var after:=t*box
+	t.origin.y+=a.position.y-after.position.y
+	after=t*box
+	if after.end.y>a.end.y+.0001:return {}
+	return {"xf":t,"ratio":h,"old_top":a.end.y,"new_top":after.end.y}
 
 ## Conservative physical clearance: the required corridor is five x
 ## samples by three longitudinal samples. Retain all nonblocking poses
@@ -193,6 +219,18 @@ static func geometry(world,poses:Array)->Dictionary:
 			moved+=1
 			if result.scale<.999:scaled+=1
 			max_shift=maxf(max_shift,result.shift)
+	var settled:=0
+	var settled_rows:Array=[]
+	for i in transforms.size():
+		if transforms[i]==null:continue
+		var result:=_settle_plate(world,transforms[i],meshes[i%6].get_aabb(),mask,x0,dx,dz,nx,nz)
+		if result.is_empty():continue
+		if transforms[i]==old[i]:
+			kept-=1
+			moved+=1
+		transforms[i]=result.xf
+		settled+=1
+		settled_rows.append({"index":i,"ratio":result.ratio,"old_top":result.old_top,"new_top":result.new_top})
 	var rocks:=_rocks(transforms,x0,dx,dz,nx,nz)
 	# Check the actual retained/transformed triangles before adding any
 	# candidate mesh or batches. The original source remains fallback.
@@ -239,12 +277,20 @@ static func geometry(world,poses:Array)->Dictionary:
 				var wet_width:=.60+.17*sin(z*.76+id*1.8)+.09*sin(z*1.51-id)
 				channel=minf(channel,smoothstep(wet_width,wet_width+.64,distance))
 			var target:=_shelf(x,z)
-			var y:=lerpf(buried,target,bank*support*ends*channel)
+			var strength:=bank*support*ends*channel
+			var y:=lerpf(buried,target,strength)
 			if mask[at]!=0:y=buried
 			if is_finite(rocks[at]):
-				# Preserve each original rock's visible top, including
-				# submerged shapes, rather than painting a slab over it.
-				y=minf(y,rocks[at]-.055)
+				# Outboard, channel and downstream guard remain identical.
+				# In the strong, deeply submerged-source plate cores the
+				# geological mass continues through rounded minor stones:
+				# their crowns may be swallowed by the plate while the large
+				# boulders remain exposed. No circular depression per stone.
+				var recessed:=minf(y,rocks[at]-.055)
+				var merge:=smoothstep(.48,.88,strength)*(1.-smoothstep(-23.0,-21.0,z))
+				y=lerpf(recessed,y,merge)
+			# At and downstream of the castable boundary the old end fade
+			# already puts geometry entirely below the original surface.
 			top[at]=Vector3(x,minf(y,.5),z)
 	var verts:=top.duplicate()
 	for i in top.size():
@@ -268,7 +314,7 @@ static func geometry(world,poses:Array)->Dictionary:
 		var a:=edge[k]
 		var b:=edge[(k+1)%edge.size()]
 		faces.append_array([b,a,a+count,b,a+count,b+count])
-	return {"valid":true,"top":top,"verts":verts,"faces":faces,"base":base,"raw":raw,"rocks":rocks,"routes":routes,"mask":mask,"transforms":transforms,"original":old,"movement":{"kept":kept,"moved":moved,"scaled":scaled,"omitted":omitted,"max_shift":max_shift},"nx":nx,"nz":nz,"x0":x0,"dx":dx,"dz":dz}
+	return {"valid":true,"top":top,"verts":verts,"faces":faces,"base":base,"raw":raw,"rocks":rocks,"routes":routes,"mask":mask,"transforms":transforms,"source":poses.duplicate(),"original":old,"movement":{"kept":kept,"moved":moved,"scaled":scaled,"omitted":omitted,"max_shift":max_shift,"settled":settled,"settled_rows":settled_rows},"nx":nx,"nz":nz,"x0":x0,"dx":dx,"dz":dz}
 
 static func mesh(data:Dictionary)->ArrayMesh:
 	var points:PackedVector3Array=data.verts
