@@ -181,7 +181,12 @@ func _cascade()->void:
 	var stream=shaded('res://maps/Stream.gdshader',{'speed':.35,'foam':.15,'opacity':.92,'stretch':Vector2(10,14),'water_color':Color('2c4a46')})
 	draw_mesh(self,upper,Vector3(x,LEDGE-.15,FALL_Z-31.4),stream).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Narrow main cascade and two secondary runnels over the new mass.
-	Cliff.water(self,cliff.grid,x,FALL_Z,LEDGE)
+	var feet:PackedVector3Array=Cliff.water(self,cliff.grid,x,FALL_Z,LEDGE)
+	# Where it comes down the pool boils, and strings of bubbles run out of it.
+	for i in feet.size():
+		var big:=3.6 if i==0 else 1.8
+		_foam(Vector3(feet[i].x,.034+.004*i,feet[i].z+big*.30),Vector2(big*1.15,big),.78,.8,.95)
+		_foam(Vector3(feet[i].x+.3*i,.026+.004*i,feet[i].z+big*1.15),Vector2(big*1.5,big*2.3),.36,.55,.8)
 	load('res://maps/photoreal/MistVolumes.gd').add(self,Vector3(x,2.2,FALL_Z+4.8),Vector3(w+3.5,5.0,7.0),
 		{'density':.52,'scale':.45,'drift':Vector3(.03,.45,.12),'tint':Color('eef4f2'),'pool':.75,'edge':.6,'glow':.6},true)
 
@@ -462,6 +467,13 @@ func riverbed():
 		_bank_rocks.append(Vector3(x,size,z))
 		scenery(['rock_moss_set_01','rock_moss_set_02','boulder_01','rock_07','rock_09'][i%5],Vector3(x,height(x,z)-.15,z),size,_build_randf()*TAU)
 
+## Broken water lying on the stream (RiffleFoam): middle, metres across and along.
+func _foam(at:Vector3,size:Vector2,cover:float,speed:float,opacity:float)->void:
+	var plane:=PlaneMesh.new()
+	plane.size=size
+	var o:MeshInstance3D=draw_mesh(self,plane,at,shaded('res://maps/photoreal/RiffleFoam.gdshader',{'cover':cover,'speed':speed,'opacity':opacity}))
+	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 func _riffle(z:float):
 	# Photoreal tier riffle: three narrow braided ribbons that follow the
 	# channel's waterline instead of a rectangle laid across the banks; the
@@ -505,8 +517,7 @@ func _riffle_ribbon(z:float,off:float,wscale:float,half:float,salt:float):
 				st.set_uv(v[1])
 				st.add_vertex(v[0])
 	st.generate_normals()
-	var o=draw_mesh(self,st.commit(),Vector3.ZERO,shaded('res://maps/Stream.gdshader',{
-		'speed':.95,'foam':.28,'opacity':.28,'stretch':Vector2(5.0,2.0),'body':.18,'fade_y':1.0}))
+	var o=draw_mesh(self,st.commit(),Vector3.ZERO,shaded('res://maps/photoreal/RiffleFoam.gdshader',{'cover':.40,'speed':1.0,'opacity':.75}))
 	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	o.extra_cull_margin=.5
 
@@ -596,7 +607,9 @@ func woods():
 		var plate_before:Dictionary=Plates.snapshot(self)
 		dress.cover()
 		_slopes()
-		Plates.replace(self,plate_before,Fidelity.wet_scan_material('seaside_rock',.52,Color.WHITE,0.,.22),dress.plate_sources)
+		var granite:Material=Fidelity.wet_scan_material('seaside_rock',.52,Color.WHITE,0.,.22)
+		if granite is ShaderMaterial: granite.set_shader_parameter('canopy',.8)
+		Plates.replace(self,plate_before,granite,dress.plate_sources)
 		dress.turn(0.0)
 		return
 	var poses=[]
@@ -657,7 +670,7 @@ func _slopes()->void:
 	var local:=RandomNumberGenerator.new()
 	local.seed=71993
 	var beds:={'fern':[],'shrub':[],'grass':[],'herb':[]}
-	for i in 4000:
+	for i in 7500:
 		var x:=local.randf_range(-92.0,92.0)
 		var z:=local.randf_range(-92.0,92.0)
 		var d:float=shore(x,z)
@@ -667,11 +680,30 @@ func _slopes()->void:
 		var own:=noise.get_noise_2d(x*1.6+210.0,z*1.6)
 		var id:='fern' if own+pick*.7<.30 else ('shrub' if pick>.46 else ('herb' if pick>.24 else 'grass'))
 		if d>30.0 and id!='shrub': id='shrub' if pick<.6 else 'fern'
+		if i>=4000 and (d>30.0 or id=='shrub'): id='fern' if d>14.0 else 'grass'
+		if i>=4000 and d>44.0: continue
 		for k in local.randi_range(3,7 if id!='shrub' else 4):
 			var at:=Vector2(x,z)+Vector2(local.randfn(0.0,.75),local.randfn(0.0,.75))
 			if shore(at.x,at.y)<2.6 or trail(at.x,at.y,d)<1.4 or on_boulder(at.x,at.y): continue
 			var size:=local.randf_range(.5,1.6)*float({'fern':1.15,'shrub':.95,'grass':.8,'herb':.9}[id])
 			beds[id].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(size*local.randf_range(.9,1.2),size,size*local.randf_range(.9,1.2))),Vector3(at.x,float(drawn_height(at.x,at.y))-.05,at.y)))
+	# Low green over what would be bare earth beside the way and round the terrace.
+	beds['meadow']=[]
+	for i in 9200:
+		var x:=local.randf_range(-40.0,46.0)
+		var z:=local.randf_range(-46.0,62.0)
+		if i>=5200:
+			# Closest where one stands and looks.
+			var off:=Vector2.from_angle(local.randf()*TAU)*15.0*sqrt(local.randf())
+			x=ANGLER_ROCK.x+off.x
+			z=ANGLER_ROCK.y-4.0+off.y
+		var d:float=shore(x,z)
+		if d<1.7 or d>24.0 or trail(x,z,d)<.32+.25*noise.get_noise_2d(x*4.0,z*4.0) or open_gravel(x,z)>.45 or yard(x,z)<.35 or on_boulder(x,z): continue
+		if Vector2(x-14.3,z+6.4).length()<2.4 or absf(z-BRIDGE_Z)<1.1 and d<4.0: continue
+		var id:='meadow' if local.randf()<.55 else ('grass' if local.randf()<.6 else 'herb')
+		var size:=local.randf_range(.45,1.1)
+		beds[id].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3.ONE*size),Vector3(x,float(drawn_height(x,z))-.04,z)))
+	Cover.spread(self,'meadow',beds.meadow,10.0,42.0)
 	Cover.spread(self,'fern',beds.fern,13.0,72.0)
 	Cover.spread(self,'shrub',beds.shrub,14.0,110.0,true)
 	Cover.spread(self,'grass',beds.grass,11.0,48.0)

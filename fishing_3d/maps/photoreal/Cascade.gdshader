@@ -33,15 +33,17 @@ void fragment() {
 	float v = veil(UV, fall, t);
 	// Where the lip lets it through: a few broad tongues, dry rock between.
 	float tongue = smoothstep(0.30, 0.56, fbm(vec2(UV.x * 1.05 + salt * 1.7, 3.0 + share * 0.9)) + 0.10 * share);
-	float side = smoothstep(0.0, 0.9, UV.x) * (1.0 - smoothstep(wide - 0.9, wide, UV.x));
+	// Its edges are thrown strands, not a hem.
+	float hem = min(UV.x, wide - UV.x) + (n(vec2(UV.x * 5.0 + salt, sqrt(fall + 0.25) * 3.0 - t * 0.5)) - 0.55) * (0.5 + 0.9 * share) + (n(vec2(UV.x * 17.0, sqrt(fall + 0.25) * 7.0 - t)) - 0.5) * 0.35;
+	float side = smoothstep(0.0, 0.7, hem);
 	float white = smoothstep(mix(0.54, 0.24, share), mix(0.84, 0.58, share), v);
 	float body = mix(0.42, 0.20, share);
 	float a = max(white, body * smoothstep(0.30, 0.55, v)) * tongue * side * cover;
-	a *= smoothstep(-0.05, 0.35, fall);
+	a *= smoothstep(0.05, 0.9, fall);
 	float e = 0.03;
 	float slope = (veil(UV + vec2(e, 0.0), fall, t) - v) / e;
 	NORMAL = normalize(NORMAL - TANGENT * slope * 0.10);
-	ALBEDO = mix(vec3(0.20, 0.27, 0.25), vec3(0.86, 0.90, 0.90), white);
+	ALBEDO = mix(vec3(0.20, 0.27, 0.25), vec3(0.74, 0.79, 0.79), white * (0.72 + 0.28 * n(UV * vec2(9.0, 2.0) - vec2(0.0, t))));
 	BACKLIGHT = vec3(0.35, 0.40, 0.40) * white;
 	ROUGHNESS = mix(0.12, 0.7, white);
 	SPECULAR = 0.4;

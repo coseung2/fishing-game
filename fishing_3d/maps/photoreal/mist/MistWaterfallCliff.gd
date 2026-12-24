@@ -4,7 +4,7 @@ extends RefCounted
 ## front slabs continue upstream into the original hill.
 const CELL := 0.25
 const BACK := 5.0
-const STREAMS := [[-0.20,1.24],[-1.70,0.36],[1.52,0.43]]
+const STREAMS := [[-0.20,2.5],[-2.05,0.95],[1.75,1.15]]
 
 static func _front_grid(mesh: Mesh, grid: Dictionary) -> void:
 	var ar := mesh.surface_get_arrays(0)
@@ -131,7 +131,9 @@ static func build(world,face: MeshInstance3D,center_x: float,fall_z: float,foot:
 ## Retain the existing cascade material/spray pipeline. Real channels have
 ## separate geometrical widths; UV width is adjusted to preserve the existing
 ## shader's .9m fade without changing the shared shader.
-static func water(world,grid: Dictionary,x: float,fall_z: float,ledge: float) -> void:
+## Returns where each stream comes down.
+static func water(world,grid: Dictionary,x: float,fall_z: float,ledge: float) -> PackedVector3Array:
+	var feet:=PackedVector3Array()
 	for stream_id in STREAMS.size():
 		var desc:Array=STREAMS[stream_id]
 		for layer in (2 if stream_id==0 else 1):
@@ -160,6 +162,7 @@ static func water(world,grid: Dictionary,x: float,fall_z: float,ledge: float) ->
 					old=p
 					line.append([p,Vector2(float(i)/COLS*uv_width,run)])
 				points.append(line)
+			if layer==0: feet.append(points[COLS/2][ROWS][0])
 			for i in COLS:
 				for j in ROWS:
 					for c:Array in [points[i][j],points[i+1][j],points[i+1][j+1],points[i][j],points[i+1][j+1],points[i][j+1]]:
@@ -171,3 +174,4 @@ static func water(world,grid: Dictionary,x: float,fall_z: float,ledge: float) ->
 			var node=world.draw_mesh(world,st.commit(),Vector3.ZERO,world.shaded('res://maps/photoreal/Cascade.gdshader',{'drop':ledge+1.0,'wide':uv_width,'salt':stream_id*47.4+layer*23.7,'speed':3.2+layer*.5,'cover':1.0-layer*.25}))
 			node.name="MistCascade_%d_%d"%[stream_id,layer]
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return feet

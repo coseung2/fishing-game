@@ -164,7 +164,11 @@
     ],
     "wave_strength": 0.6,
     "vfog_length": 110.0,
-    "night": 3.0
+    "night": 3.0,
+    "moon": [
+      24,
+      34
+    ]
   },
   "dress": {
     "seed": 20261224,
@@ -186,7 +190,7 @@
         "fir_b": 0.0
       }
     },
-    "leaves": 0.05,
+    "leaves": 0.0,
     "green": 1.0,
     "soil": "7c9a6e",
     "gravel_tint": "7d868c",
@@ -194,7 +198,7 @@
     "flat": 0.3,
     "shade": 0.12,
     "soaked": 0.5,
-    "moss": 0.2,
+    "moss": 0.0,
     "hills": [
       "sanbit_hills",
       100.0,
