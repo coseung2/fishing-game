@@ -39,6 +39,7 @@ func run():
 	for id:String in view: budget[id]=[0,0]
 	var near_count:=0
 	var mid_count:=0
+	var mirror_count:=0
 	var min_gap:=INF
 	var max_gap:=-INF
 	var mesh_forms:Array=Grass.forms()
@@ -51,8 +52,13 @@ func run():
 		var total:int=mm.instance_count*int(m.triangles)
 		if m.level==0: near_count+=mm.instance_count
 		else: mid_count+=mm.instance_count
+		check(n.layers==(1 if m.reflecting else 4),"exact eye/mirror mask")
+		check(not m.reflecting or m.level==1,"mirror uses original mid only")
+		if m.reflecting: mirror_count+=mm.instance_count
 		for row:Dictionary in m.rows:
 			var tf:Transform3D=row.pose
+			var expected_mirror:bool=m.level==1 and (m.band==0 or (m.band==1 and float(world.shore(tf.origin.x,tf.origin.z))-2.5*float(row.radius)<=3.0))
+			check(m.reflecting==expected_mirror,"actual shore footprint mirror eligibility")
 			var form:Dictionary=mesh_forms[row.variant][m.level]
 			check(tf.basis.determinant()>0.0,"non-degenerate basis, correct winding")
 			check(Vector2(tf.origin.x-row.root.x,tf.origin.z-row.root.z).length()<.00001,"old root XZ unchanged")
@@ -78,11 +84,15 @@ func run():
 			if v.size()>2: eye.y=world.drawn_height(eye.x,eye.z)+1.62
 			for k in 2:
 				var camera:=eye
-				if k==1: camera.y=-camera.y
+				if k==1:
+					if (n.layers&1)==0: continue
+					camera.y=-camera.y
 				var d:float=camera.distance_to(m.centre)
 				if d>=n.visibility_range_begin and d<=n.visibility_range_end:
 					budget[id][k]+=total
 	check(near_count==placed and mid_count==placed,"two levels, one matching pose each")
+	check(mirror_count>0 and mirror_count<placed,"shoreline reflection retained, inland excluded")
+	print("grass mirror pose count ",mirror_count," / ",placed)
 	for id:String in budget:
 		var a:Array=budget[id]
 		print("grass geometry ",id," main+mirror conservative no frustum ",a[0],"+",a[1],"=",a[0]+a[1])

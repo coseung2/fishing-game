@@ -6,6 +6,7 @@ extends RefCounted
 const DIR := 'res://assets/photoreal/tropical/'
 const LEAF := preload('res://maps/photoreal/SprayLeaf.gdshader')
 const Trees := preload('res://maps/photoreal/CasimbuTrees.gd')
+const LeafRanges := preload('res://maps/photoreal/CasimbuLeafRanges.gd')
 ## Seen by the eye alone, and by the water's mirror too.
 const EYE := 4
 const BOTH := 1
@@ -106,12 +107,24 @@ static func _crown(sockets: Array, plant: String, level: int, metre: float, seed
 	return st.commit()
 
 
-static func _hang(world, mesh: ArrayMesh, skin: Material, poses: Array, pivot: Vector3, label: String, reach: Vector4, layers: int, shade := false) -> void:
-	var dressed := mesh.duplicate() as ArrayMesh
-	dressed.surface_set_material(0, skin)
+static func _hang(world, mesh: ArrayMesh, skin: Material, poses: Array, pivot: Vector3, label: String, reach: Vector4, layers: int, shade := false, allow_split := true) -> void:
+	# The two nearest gallery tiers have the highest triangle cost. Split
+	# only dense 24m batches into up to four 12m groups, keeping transforms
+	# and shader seeds byte-for-byte. Never split sparse/far proxy draws.
+	if allow_split and poses.size()>=8 and label.begins_with('CasimbuGallery_') and (label.ends_with('_leaves_0') or label.ends_with('_leaves_1')):
+		var groups := LeafRanges.partition(poses)
+		if groups.size()>1:
+			var suffix := label.right(9)
+			var stem := label.left(-9)
+			for k: Vector2i in groups:
+				_hang(world,mesh,skin,groups[k],pivot,stem+'_s%d_%d'%[k.x,k.y]+suffix,reach,layers,shade,false)
+			return
+	# All crown/frond/stalk meshes have exactly one surface. Share their
+	# geometry resources across batches and bind the same skin per node,
+	# rather than duplicating identical arrays for each tile/subtile.
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = dressed
+	mm.mesh = mesh
 	mm.instance_count = poses.size()
 	var pad := 0.0
 	for i in poses.size():
@@ -119,6 +132,7 @@ static func _hang(world, mesh: ArrayMesh, skin: Material, poses: Array, pivot: V
 		pad = maxf(pad, Vector2(poses[i].origin.x, poses[i].origin.z).length())
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = mm
+	node.material_override = skin
 	node.name = label
 	node.position = pivot
 	node.layers = layers
@@ -127,6 +141,11 @@ static func _hang(world, mesh: ArrayMesh, skin: Material, poses: Array, pivot: V
 	if reach.x >= 0.0: node.visibility_range_begin = maxf(0.0, reach.x - reach.y - pad - 14.0)
 	if reach.z >= 0.0: node.visibility_range_end = reach.z + reach.w + pad + 14.0
 	world.add_child(node)
+	# The shader knows the actual root distance in each viewport. Replace
+	# loose tile-plus-14m bounds with conservative exact root-to-AABB bounds.
+	# Non-leaf stalks and unbounded hero crowns keep their original behavior.
+	if skin is ShaderMaterial and (label.begins_with('CasimbuGallery_') or label.begins_with('CasimbuFrond_')):
+		LeafRanges.configure(node,poses,reach)
 
 
 ## What grows on each of the four gallery skeletons and on the tall ones.
@@ -145,15 +164,15 @@ static func gallery(world) -> void:
 		var kind: Array = KINDS[(v + 2) % 4] if tall else KINDS[v]
 		var metre: float = kind[2] / (27.0 if tall else 15.2)
 		var poses: Array = node.get_meta('tree_poses')
-		for level in 6:
-			# 4: the third mesh for the mirror, near by; 5: what casts the shade.
-			var form: int = [0, 1, 2, 3, 2, 2][level]
-			var reach: Vector4 = LEVELS[level] if level < 4 else (Vector4(-1, 1, LEVELS[2].x, LEVELS[2].y) if level == 4 else Vector4(-1, 1, 72, 3))
+		for level in 7:
+			# 4: mirror proxy; 5: original near shade; 6: far shade only.
+			var form: int = [0, 1, 2, 3, 2, 2, 3][level]
+			var reach: Vector4 = LEVELS[level] if level < 4 else [Vector4(-1, 1, LEVELS[2].x, LEVELS[2].y), Vector4(-1, 1, 54, 3), Vector4(54, 3, 72, 3)][level-4]
 			var key := '%d_%s_%d' % [v, tall, form]
 			if not meshes.has(key): meshes[key] = _crown(node.get_meta('leaf_sockets'), kind[0], form, metre, v + (10 if tall else 0))
 			var dress := '%d_%s_%d' % [v, tall, level]
 			if not skins.has(dress): skins[dress] = _skin(world, kind[0], form >= 2, 1.0, reach, kind[1], level == 4)
-			_hang(world, meshes[key], skins[dress], poses, node.position, '%s_leaves_%d' % [node.name, level], reach, EYE if level < 2 or level == 5 else BOTH, level == 5)
+			_hang(world, meshes[key], skins[dress], poses, node.position, '%s_leaves_%d' % [node.name, level], reach, EYE if level < 2 or level >= 5 else BOTH, level >= 5)
 
 
 ## Babaçu: stiff plumes six metres long, two rows of leaflets off one stalk that
@@ -313,7 +332,8 @@ static func floor_cover(world) -> void:
 			var at := Vector2(x + rng.randfn(0, .8), z + rng.randfn(0, .8))
 			var size := rng.randf_range(.55, 1.5) * float({'fern': 1.2, 'shrub': 1.0, 'herb': 1.1, 'branch': 1.0}[id])
 			by[id].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * size), Vector3(at.x, world.drawn_height(at.x, at.y) - .04, at.y)))
-	cover.spread(world, 'fern', by.fern, 13.0, 70.0)
-	cover.spread(world, 'shrub', by.shrub, 14.0, 90.0, true)
-	cover.spread(world, 'herb', by.herb, 11.0, 46.0)
+	var budget := preload('res://maps/photoreal/CasimbuFloorBudget.gd')
+	budget.spread(world, 'fern', by.fern, 13.0, 70.0)
+	budget.spread(world, 'shrub', by.shrub, 14.0, 90.0, true)
+	budget.spread(world, 'herb', by.herb, 11.0, 46.0)
 	cover.spread(world, 'branch', by.branch, 12.0, 40.0)

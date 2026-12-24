@@ -149,7 +149,10 @@ static func install(map, bands:Array) -> Dictionary:
 				results.skipped[row.skip]=int(results.skipped.get(row.skip,0))+1
 				continue
 			var p:Transform3D=row.pose
-			var key:=Vector3i(floori(p.origin.x/CELL),row.variant,floori(p.origin.z/CELL))
+			# Preserve every source pose. Split only by potential shoreline reflection.
+			# The 2.5 footprint multiplier is the existing conservative shore gradient.
+			var reflect:=band==0 or (band==1 and float(map.shore(p.origin.x,p.origin.z))-2.5*float(row.radius)<=3.0)
+			var key:=Vector3i(floori(p.origin.x/CELL),int(row.variant)+(3 if reflect else 0),floori(p.origin.z/CELL))
 			if not groups.has(key): groups[key]=[]
 			groups[key].append(row)
 			placed+=1
@@ -157,8 +160,10 @@ static func install(map, bands:Array) -> Dictionary:
 		var mat:=material(map,band)
 		for key:Vector3i in groups:
 			var group:Array=groups[key]
+			var variant:=key.y%3
+			var reflect:=key.y>=3
 			for level in 2:
-				var info:Dictionary=forms()[key.y][level]
+				var info:Dictionary=forms()[variant][level]
 				var mm:=MultiMesh.new()
 				mm.transform_format=MultiMesh.TRANSFORM_3D
 				mm.mesh=info.mesh
@@ -178,15 +183,17 @@ static func install(map, bands:Array) -> Dictionary:
 				node.position=at
 				node.name="%s_%d_%d_v%d_L%d"%[NAMES[band],key.x,key.z,key.y,level]
 				node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				# Main camera sees both layers; the existing mirror sees bit 1 only.
+				node.layers=1 if level==1 and reflect else 4
 				node.extra_cull_margin=.45
 				var centre:=at+bounds.get_center()
 				var pad:=.65
 				for row:Dictionary in group:
 					pad=maxf(pad,centre.distance_to(row.pose.origin)+.65)
-				if level==1: node.visibility_range_begin=maxf(0.0,SPLIT-HALF_OVERLAP-pad)
+				if level==1: node.visibility_range_begin=0.0 if reflect else maxf(0.0,SPLIT-HALF_OVERLAP-pad)
 				node.visibility_range_end=(SPLIT+HALF_OVERLAP if level==0 else LIMITS[band])+pad
 				node.set_instance_shader_parameter("cover_lod",Vector3(SPLIT,LIMITS[band],-1.0 if level==0 else 1.0))
-				node.set_meta("casimbu_grass",{"band":band,"level":level,"triangles":info.triangles,"pad":pad,"centre":centre,"rows":group})
+				node.set_meta("casimbu_grass",{"band":band,"level":level,"triangles":info.triangles,"pad":pad,"centre":centre,"reflecting":reflect and level==1,"rows":group})
 				map.add_child(node)
 	results["rng_unchanged"]=((map._construction_rng==null or construction_state==map._construction_rng.state) and motion_state==map.motion_rng.state)
 	return results

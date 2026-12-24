@@ -21,6 +21,7 @@ const CasimbuOuterRidges=preload('res://maps/photoreal/CasimbuOuterRidges.gd')
 var _outer_ridges
 const CasimbuGrass=preload('res://maps/photoreal/CasimbuGrass.gd')
 const CasimbuGround=preload('res://maps/photoreal/CasimbuGround.gd')
+const CasimbuBedStones=preload('res://maps/photoreal/CasimbuBedStones.gd')
 const CasimbuProps=preload('res://maps/photoreal/CasimbuProps.gd')
 const WornStone=preload('res://maps/photoreal/WornStone.gd')
 const CasimbuCanoe=preload('res://maps/photoreal/CasimbuCanoe.gd')
@@ -376,7 +377,7 @@ func rapids():
 		var d=shore(x,z)
 		if d>2.5 or d<-6 or Vector2(x-SHELF.x,z-SHELF.z).length()<3.2: continue
 		bed.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,.5,1)*_build_randf_range(.1,.45)),Vector3(x,height(x,z)-.03,z)))
-	boulders(bed,Color('a89c86'))
+	CasimbuBedStones.add(self,bed,Color('a89c86'))
 	for z in [30.0,44.0,57.0,72.0]:
 		for k in 3:
 			var strip=QuadMesh.new()

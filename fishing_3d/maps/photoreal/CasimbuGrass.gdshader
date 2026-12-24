@@ -22,6 +22,9 @@ void vertex() {
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * vec3(push.x, -dot(push,push)*0.50, push.y);
 	float d = distance(root, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
 	float mid = smoothstep(cover_lod.x - 3.0, cover_lod.x + 3.0, d);
+	// The water mirror camera is below the y=0 surface. Its only
+	// visible grass level is the original mid mesh; avoid a near hole.
+	if (CAMERA_POSITION_WORLD.y < -0.015) mid = 1.0;
 	cover = cover_lod.z < 0.0 ? 1.0-mid : mid*(1.0-smoothstep(cover_lod.y-8.0,cover_lod.y,d));
 	variation = wind_own(root.xz).x;
 }
