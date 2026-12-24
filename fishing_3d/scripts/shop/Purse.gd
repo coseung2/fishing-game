@@ -48,6 +48,8 @@ var paid: Array[String] = []
 ## one string. A fish without its mark is still owed for: after a write that
 ## failed, or a game closed in between. A record cut short and mended later
 ## brings back fish that are marked already.
+## The last haul that was paid for in bait (BycatchBook.owed): each once.
+var hauls_paid := 0
 var settled := {}
 var notice := ""
 var path := ""
@@ -232,6 +234,19 @@ func give_back(id: String) -> void:
 	_dirty = true
 
 
+## Bait made of what came up (Haul), once for each: the count and the mark that
+## it was paid are written as one. How much went in, or -1 when it could not be
+## written and is still owed.
+func pay_haul(serial: int, id: String, n: int) -> int:
+	if locked: return -1
+	if serial <= hauls_paid: return 0
+	var before := _data()
+	var room := clampi(MOST - left(id), 0, n)
+	bait[id] = left(id) + room
+	hauls_paid = serial
+	return room if _settled(before) else -1
+
+
 ## False while there is still something to write. It tries again after a while,
 ## or at once with `now`, when the game is about to close.
 func flush(now := false) -> bool:
@@ -251,7 +266,7 @@ func _wrote() -> bool:
 
 func _data() -> Dictionary:
 	return {"version": 1, "points": points, "bait": bait.duplicate(), "hooks": hooks.duplicate(), "paid": paid.duplicate(),
-		"settled": settled.duplicate()}
+		"settled": settled.duplicate(), "hauls_paid": hauls_paid}
 
 
 func _take(from: Dictionary) -> void:
@@ -261,6 +276,7 @@ func _take(from: Dictionary) -> void:
 	hooks.assign(from.hooks.map(func(size: Variant) -> int: return int(size)))
 	paid.assign(from.paid)
 	settled = from.get("settled", {}).duplicate()
+	hauls_paid = int(from.get("hauls_paid", 0))
 
 
 ## Keeps the change if it could be written, else goes back to how it was.
@@ -304,7 +320,7 @@ static func _read(at: String) -> Dictionary:
 	if not d.hooks.any(func(size: Variant) -> bool: return int(size) == Hooks.DEFAULT): return {}
 	for id: Variant in d.paid:
 		if not (id is String and REQUESTS.has(id)): return {}
-	if not d.get("settled", {}) is Dictionary: return {}
+	if not d.get("settled", {}) is Dictionary or not _whole(d.get("hauls_paid", 0), 1000000000): return {}
 	for kind: Variant in d.get("settled", {}):
 		var marks: Variant = d.settled[kind]
 		if not (kind is String and marks is String and marks.length() % MARK == 0): return {}

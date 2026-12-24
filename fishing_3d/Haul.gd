@@ -21,6 +21,8 @@ var _dragging := false
 ## The model while another thread builds it.
 var _task := -1
 var _making: Array = []
+## Models nobody waits for any more, still being built: [task, making].
+var _left: Array = []
 
 
 func setup(lake) -> void:
@@ -81,15 +83,30 @@ func _made() -> void:
 	if body != null: add_child(body)
 
 
+## Only at the very end is anything waited for.
 func _exit_tree() -> void:
 	clear()
+	while not _left.is_empty(): _sweep(true)
 
 
+## Puts away the models that were finished too late.
+func _sweep(now := false) -> void:
+	for one: Array in _left.duplicate():
+		if now:
+			_task = one[0]
+			_wait()
+			_task = -1
+		elif not WorkerThreadPool.is_task_completed(one[0]): continue
+		else: WorkerThreadPool.wait_for_task_completion(one[0])
+		if one[1][0] != null: one[1][0].free()
+		_left.erase(one)
+
+
+## At once: a model still being built is left to itself.
 func clear() -> void:
 	if _task >= 0:
-		_wait()
+		_left.append([_task, _making])
 		_task = -1
-		if _making[0] != null: _making[0].free()
 		_making = []
 	if is_instance_valid(body): body.queue_free()
 	body = null
@@ -99,7 +116,7 @@ func clear() -> void:
 
 
 ## It is in: brought before the eyes, with what can be done with it.
-func show_up(one: Bycatch, first: bool, baits: bool) -> void:
+func show_up(one: Bycatch, first: bool, baits: bool, keeps := true) -> void:
 	if _task >= 0: _made()
 	if body == null:
 		body = one.build()
@@ -107,7 +124,7 @@ func show_up(one: Bycatch, first: bool, baits: bool) -> void:
 		body.global_position = game.gear.tip.global_position
 	thing = one
 	_first = first
-	_choices = thing.choices(baits)
+	_choices = thing.choices(baits, keeps)
 	_shown = 0.0
 	_turn = 0.0
 	_hover = -1
@@ -123,6 +140,7 @@ func show_up(one: Bycatch, first: bool, baits: bool) -> void:
 
 
 func _process(dt: float) -> void:
+	if not _left.is_empty(): _sweep()
 	if game == null or game.screen != "haul" or body == null: return
 	_shown += dt
 	thing.t += dt

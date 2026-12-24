@@ -90,6 +90,34 @@ func book(folder: String) -> void:
 	broken.note(crab)
 	check(broken.locked and broken.notice != "" and broken.flush(true) and FileAccess.get_file_as_string(path) == "{\"version\": 1, \"seen\": 3}", "a file that cannot be read is left as it is")
 
+	check(not broken.note(crab) and broken.seen == {} and broken.owed.is_empty(), "and nothing is said to be kept in it")
+	paid_once(folder)
+
+
+## Bait made of what came up is had once, wherever the game is closed in between.
+func paid_once(folder: String) -> void:
+	var Purse := load("res://scripts/shop/Purse.gd")
+	var book_path := folder.path_join("two.bycatch-v1.json")
+	var purse_path := folder.path_join("two.purse-v1.json")
+	var ledger := Book.new(book_path)
+	ledger.owe(1, "shrimp", 3)
+	check(ledger.flush(true), "it is owed on paper first")
+	# Closed before the purse had it.
+	ledger = Book.new(book_path)
+	var purse = Purse.new(purse_path)
+	check(ledger.owed.size() == 1 and purse.pay_haul(1, "shrimp", 3) == 3, "and paid at the next start")
+	# Closed after the purse had it and before it was struck out.
+	ledger = Book.new(book_path)
+	purse = Purse.new(purse_path)
+	check(ledger.owed.size() == 1 and purse.pay_haul(1, "shrimp", 3) == 0 and purse.left("shrimp") == 3, "but not twice")
+	ledger.struck_out(1)
+	check(ledger.flush(true) and Book.new(book_path).owed.is_empty(), "then it is struck out")
+	purse.bait["shrimp"] = Purse.MOST - 1
+	check(purse.pay_haul(2, "shrimp", 3) == 1 and purse.left("shrimp") == Purse.MOST, "a full box takes what goes in")
+	# A purse that cannot be written gives nothing, and it stays owed.
+	var nowhere = Purse.new(folder.path_join("no such folder/three.purse-v1.json"))
+	check(nowhere.pay_haul(3, "shrimp", 3) == -1 and nowhere.left("shrimp") == 0 and nowhere.hauls_paid == 0, "unwritten, it is still owed")
+
 
 # --- In the game ----------------------------------------------------------------------
 
@@ -175,6 +203,37 @@ func play() -> void:
 		throw(99)
 		check(f.index == fish and -f.timer <= left + .01 and f._owed.is_empty(), "and has it")
 
+	# Put away at once while its model is still being made, and nothing stays behind.
+	reel_in("snapping_turtle")
+	step(2)
+	var began := Time.get_ticks_usec()
+	lake.haul.clear()
+	var took := (Time.get_ticks_usec() - began) / 1000.0
+	check(took < 8.0 and lake.haul.body == null and lake.haul.thing == null, "it is put away in %.1f ms" % took)
+	f.cancel()
+	for i in 200:
+		lake.haul._process(DT)
+		if lake.haul._left.is_empty(): break
+		OS.delay_msec(50)
+		RenderingServer.force_sync()
+	check(lake.haul._left.is_empty(), "and the late model with it")
+
+	# A fish that was kept waiting is had once, whichever rod is taken up, and a
+	# visitor does not stay with a rod that is put away.
+	f._owed = {"index": 7, "left": 5.0, "at": "elsewhere/float/worm"}
+	throw(21)
+	check(not f._owed.is_empty(), "another kind of cast leaves it waiting")
+	f._owed.at = f._cast_like()
+	f.visitor = Bycatch.of("mud_crab", dice())
+	var kept: Dictionary = lake.camp._kept()
+	check(not kept.has("_owed") and not kept.has("visitor"), "neither is put away with the rod")
+	throw(22)
+	check(f._owed.is_empty() and f.index == 7, "and the next like it has the fish")
+	throw(23)
+	check(f._owed.is_empty(), "once")
+	f.cancel()
+	await among_rocks()
+
 	# One that lets go leaves an empty line, not a card.
 	reel_in("mud_crab")
 	f.clung.goes = .6
@@ -201,6 +260,68 @@ func play() -> void:
 	f.catch_log = log
 
 
+## The rig and a hooked fish are never seen inside a rock, on any step.
+func among_rocks() -> void:
+	throw(31)
+	var way: Vector3 = ((f.bob - lake.p.position) * Vector3(1, 0, 1)).normalized()
+	var across := way.cross(Vector3.UP)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load("res://assets/photoreal/mossy_rock_diff.webp")
+	var far: float = Vector2(f.bob.x - lake.p.position.x, f.bob.z - lake.p.position.z).length()
+	var set_ := []
+	for one: Array in [[.70, 0.0, .9], [.55, .5, .6], [.55, -.7, 2.6], [.40, .1, .35], [.28, -.2, .8]]:
+		var node := MeshInstance3D.new()
+		node.mesh = SphereMesh.new()
+		node.material_override = mat
+		var at: Vector3 = lake.p.position + way * far * one[0] + across * one[1]
+		node.transform = Transform3D(Basis.from_scale(Vector3(1.6, 2.0 * (one[2] + 1.0), 1.4)), Vector3(at.x, -1.0, at.z))
+		lake.w.add_child(node)
+		set_.append(node)
+	if lake.w.blocks != null: lake.w.blocks.free()
+	lake.w.blocks = null
+	var stones = lake.w.ready_blocks(lake.p)
+	stones.near(lake.p.position)
+	stones.finish()
+	for i in 3: await physics_frame
+	check(stones.count >= 4, "the rocks stand there: %d" % stones.count)
+	f.reel_up()
+	f.clung = Bycatch.of("slider", dice())
+	f.clung.goes = 2.0
+	var inside := 0
+	var steps := 0
+	while lake.screen == "play" and f.phase == "retrieve" and steps < 1200:
+		f.tick(DT, lake.p, lake.gear.tip.global_position, lake.w)
+		steps += 1
+		if f.phase == "retrieve": inside += int(stones.inside(f.bob + Vector3.UP * .06))
+	check(steps > 60 and inside == 0, "a rig comes in over the rocks: %d of %d steps in one" % [inside, steps])
+	if lake.screen == "haul": lake.haul._choose(0)
+	var landing = lake.landing
+	landing.real_size = .4
+	for lane: float in [-.7, 0.0, .5]:
+		landing._seen_at = Vector3.INF
+		landing._shut_in = 0.0
+		landing._over = false
+		landing._round = [0]
+		var hits := 0
+		var was := Vector3.INF
+		var last := Vector3.ZERO
+		for i in 1100:
+			var part := clampf(i / 700.0, 0.0, 1.0)
+			var at: Vector3 = lake.p.position + way * far * lerpf(1.0, .15, part) + across * (lane + .4 * sin(i * .03))
+			last = Vector3(at.x, -.3, at.z)
+			var seen: Vector3 = landing._kept_out(last, DT)
+			hits += int(stones.inside(seen + Vector3.UP * .06))
+			if was != Vector3.INF: hits += int(not stones._hit(was, seen, stones.LAYER).is_empty())
+			was = seen
+		check(hits == 0, "a fish swims round them along %.1f: %d steps in one" % [lane, hits])
+		check(Vector2(was.x - last.x, was.z - last.z).length() < .8 or stones.stands(last.x, last.z), "and is where it should be at the end: %.2f m off" % Vector2(was.x - last.x, was.z - last.z).length())
+	landing.clear_fish()
+	for node in set_: node.free()
+	stones.free()
+	lake.w.blocks = null
+	lake.menu("play")
+
+
 func run() -> void:
 	var folder := OS.get_user_data_dir().path_join("bycatch-trial-%d" % OS.get_process_id())
 	DirAccess.make_dir_recursive_absolute(folder)
@@ -218,7 +339,7 @@ func run() -> void:
 	await process_frame
 	f = lake.f
 	f.log_landed(5, 20.0)
-	play()
+	await play()
 	lake.free()
 	for file in DirAccess.get_files_at(folder): DirAccess.remove_absolute(folder.path_join(file))
 	DirAccess.remove_absolute(folder)

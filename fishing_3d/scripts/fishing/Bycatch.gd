@@ -164,8 +164,8 @@ func weight_text() -> String:
 
 ## What can be done with it, as [key id, words]; the first is the one that
 ## leaves nothing behind.
-func choices(baits: bool) -> Array:
+func choices(baits: bool, keeps := true) -> Array:
 	var out := [["go", "놓아주기" if alive() else "떼어 내기"]]
 	if baits and int(row().bait) > 0: out.append(["bait", "미끼로 쓰기"])
-	elif turtle(): out.append(["keep", "데려가기"])
+	elif turtle() and keeps: out.append(["keep", "데려가기"])
 	return out
