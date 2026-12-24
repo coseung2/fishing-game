@@ -16,6 +16,10 @@ const LEDGE:=.9
 const SHELF:=Vector3(17.6,.3,-.4)
 const TURTLE_ROCK:=Vector3(11.0,0,-16.0)
 const CAMP_Z:=6.0
+const CasimbuShelfRock=preload('res://maps/photoreal/CasimbuShelfRock.gd')
+const CasimbuOuterRidges=preload('res://maps/photoreal/CasimbuOuterRidges.gd')
+var _outer_ridges
+const CasimbuGrass=preload('res://maps/photoreal/CasimbuGrass.gd')
 const CasimbuGround=preload('res://maps/photoreal/CasimbuGround.gd')
 const CasimbuProps=preload('res://maps/photoreal/CasimbuProps.gd')
 const CasimbuTrees=preload('res://maps/photoreal/CasimbuTrees.gd')
@@ -135,6 +139,7 @@ func build():
 	rapids()
 	islands()
 	beach_camp()
+	if scanned: _outer_ridges=CasimbuOuterRidges.add(self)
 	forest()
 	castanheira(Vector3(-46,0,-22))
 	# Low forested hills of the Brazilian shield, beyond the river.
@@ -257,9 +262,14 @@ func pedral():
 ## gear a day's fishing leaves on it.
 func shelf():
 	var rock=stone(Color('6b6258'))
-	slab(Transform3D(Basis(Vector3.UP,.25),SHELF),Vector3(5.4,.6,4.4),rock)
-	slab(Transform3D(Basis(Vector3.UP,-.3).rotated(Vector3.FORWARD,-.05),SHELF+Vector3(-2.2,-.12,1.6)),Vector3(2.8,.5,2.4),rock)
-	slab(Transform3D(Basis(Vector3.UP,.5).rotated(Vector3.RIGHT,.06),SHELF+Vector3(1.6,.08,-2.6)),Vector3(3.2,.6,2.6),rock)
+	if scanned:
+		CasimbuShelfRock.replace_visual(self,Transform3D(Basis(Vector3.UP,.25),SHELF),Vector3(5.4,.6,4.4),rock, 0)
+		CasimbuShelfRock.replace_visual(self,Transform3D(Basis(Vector3.UP,-.3).rotated(Vector3.FORWARD,-.05),SHELF+Vector3(-2.2,-.12,1.6)),Vector3(2.8,.5,2.4),rock, 1)
+		CasimbuShelfRock.replace_visual(self,Transform3D(Basis(Vector3.UP,.5).rotated(Vector3.RIGHT,.06),SHELF+Vector3(1.6,.08,-2.6)),Vector3(3.2,.6,2.6),rock, 2)
+	else:
+		slab(Transform3D(Basis(Vector3.UP,.25),SHELF),Vector3(5.4,.6,4.4),rock)
+		slab(Transform3D(Basis(Vector3.UP,-.3).rotated(Vector3.FORWARD,-.05),SHELF+Vector3(-2.2,-.12,1.6)),Vector3(2.8,.5,2.4),rock)
+		slab(Transform3D(Basis(Vector3.UP,.5).rotated(Vector3.RIGHT,.06),SHELF+Vector3(1.6,.08,-2.6)),Vector3(3.2,.6,2.6),rock)
 	# Weathered rocks at the shelf's edges; the low ones go under at the waterline.
 	var kinds=['rock_07','rock_09','boulder_01','rock_moss_set_01']
 	for i in 9:
@@ -470,7 +480,12 @@ func forest():
 		if _build_randf()<.05: tall.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.4,1,1.4)*_build_randf_range(22,27)),Vector3(x,y-.4,z)))
 		if d<26 and Vector2(x-SHELF.x,z-SHELF.z).length()<34: solid(Vector3(x,y+2,z),Vector3(.4,5,.4))
 	# The high gallery canopy is broadleaf; babaçu have their own lower tier.
-	if scanned: CasimbuTrees.gallery(self,crowns_at,tall)
+	if scanned:
+		if _outer_ridges!=null:
+			var rooted:Array=_outer_ridges.seat(self,crowns_at)
+			rooted.append_array(_outer_ridges.outer_forest(self))
+			CasimbuTrees.gallery(self,rooted,_outer_ridges.seat(self,tall))
+		else: CasimbuTrees.gallery(self,crowns_at,tall)
 	else:
 		crowns(crowns_at,Vector3(.59,.75,.46) if scanned else Vector3(.6,.78,.5),[1,3] if scanned else [0,1,3],'5a4535')
 		crowns(tall,Vector3(.65,.78,.49) if scanned else Vector3(.66,.8,.54),[1,3] if scanned else [0,3],'6a5644')
@@ -514,16 +529,8 @@ func forest():
 		# The waterside kit's clumps stand where these would (_in_clump).
 		edge=edge.filter(func(t): return not _in_clump(t.origin.x,t.origin.z))
 		bank=bank.filter(func(t): return not _in_clump(t.origin.x,t.origin.z))
-		var en=reeds(edge,'52613a','8b874f',.028,1.6)
-		en.name='PedralMoistTufts'
-		var bn=reeds(bank,'625c36','a59a61',.03,1.45)
-		bn.name='PedralDryBankGrass'
-		bn.visibility_range_end=70.0
-		bn.visibility_range_end_margin=8.0
-		var mn=reeds(meadow,'59623a','918858',.03,1.4)
-		mn.name='PedralGalleryFringe'
-		mn.visibility_range_end=55.0
-		mn.visibility_range_end_margin=6.0
+		var grass_report = CasimbuGrass.install(self,[edge,bank,meadow])
+		set_meta('casimbu_grass_report',grass_report)
 		var plants=['fern_02','shrub_01','shrub_03','grass_medium_01','weed_plant_02','root_cluster_01']
 		var local=RandomNumberGenerator.new()
 		local.seed=2211
