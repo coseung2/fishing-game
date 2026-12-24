@@ -8,21 +8,21 @@ const FINISH := preload('res://assets/photoreal/cypress/props/MarinaFinish.gdsha
 const JON_FINISH := preload('res://assets/photoreal/cypress/props/JonFinish.gdshader')
 const GLASS := preload('res://assets/photoreal/cypress/props/MarinaPane.gdshader')
 const SCREEN := preload('res://assets/photoreal/cypress/props/WovenScreen.gdshader')
-# scan, tint, coverage, normal gain, roughness floor, metal, capillarity, emission, UV/metre
+# scan, tint, coverage, normal gain, roughness floor, metal, capillarity, emission, UV/metre, board tone, damp stains
 # (1, 1 on boards: the model already lays each on one plank of the scan)
-const MATERIAL_KEYS := ['coverage','relief','rough_floor','metal','wicks','ember','repeat_m']
+const MATERIAL_KEYS := ['coverage','relief','rough_floor','metal','wicks','ember','repeat_m','planks','stains']
 const SURFACES := {
-	'deck':['weathered_brown_planks','99806a',.24,.74,.53,0.,.3,0.,Vector2(1.,1.)],
-	'pile':['rough_wood','756650',.30,.92,.57,0.,1.,0.,Vector2(.80,.42)],
-	'siding':['weathered_brown_planks','cbc8ab',.72,.61,.54,0.,0.,0.,Vector2(1.,1.)],
-	'trim':['weathered_brown_planks','52604e',.83,.48,.46,0.,0.,0.,Vector2(1.,1.)],
-	'roof':['worn_corrugated_iron','657c69',.54,.28,.37,.62,0.,0.,Vector2(1.,1.)],
-	'galvanised':['green_metal_rust','a4aaa5',.90,.27,.27,.78,.65,0.,Vector2(.86,.90)],
-	'iron':['green_metal_rust','434841',.77,.42,.44,.57,.55,0.,Vector2(1.65,1.29)],
-	'rope':['weathered_brown_planks','baa37a',.93,.21,.67,0.,.56,0.,Vector2(1.32,3.2)],
-	'filament':['green_metal_rust','ffc47c',.98,.06,.31,.26,0.,2.25,Vector2(1.,1.)],
-	'enamel':['green_metal_rust','6d786e',.86,.28,.35,.43,.3,0.,Vector2(.87,.91)],
-	'signwood':['weathered_brown_planks','783f31',.88,.54,.55,0.,0.,0.,Vector2(1.,1.)]}
+	'deck':['weathered_brown_planks','877560',.62,.62,.58,0.,.3,0.,Vector2(1.,1.),.15,.55],
+	'pile':['rough_wood','756650',.30,.92,.57,0.,1.,0.,Vector2(.80,.42),0.,.35],
+	'siding':['weathered_brown_planks','cbc8ab',.72,.61,.54,0.,0.,0.,Vector2(1.,1.),0.,0.],
+	'trim':['weathered_brown_planks','52604e',.83,.48,.46,0.,0.,0.,Vector2(1.,1.),0.,0.],
+	'roof':['worn_corrugated_iron','657c69',.54,.28,.37,.62,0.,0.,Vector2(1.,1.),0.,0.],
+	'galvanised':['green_metal_rust','a4aaa5',.90,.27,.27,.78,.65,0.,Vector2(.86,.90),0.,0.],
+	'iron':['green_metal_rust','434841',.77,.42,.44,.57,.55,0.,Vector2(1.65,1.29),0.,0.],
+	'rope':['weathered_brown_planks','baa37a',.93,.21,.67,0.,.56,0.,Vector2(1.32,3.2),0.,0.],
+	'filament':['green_metal_rust','ffc47c',.98,.06,.31,.26,0.,2.25,Vector2(1.,1.),0.,0.],
+	'enamel':['green_metal_rust','6d786e',.86,.28,.35,.43,.3,0.,Vector2(.87,.91),0.,0.],
+	'signwood':['weathered_brown_planks','783f31',.88,.54,.55,0.,0.,0.,Vector2(1.,1.),0.,0.]}
 var _meshes: Dictionary = {}
 var _finishes: Dictionary = {}
 

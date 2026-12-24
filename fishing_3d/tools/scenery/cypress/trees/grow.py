@@ -65,16 +65,23 @@ def skeleton(name):
  for i in range(nprim):
   t=i/(nprim-1);ang=i*2.399963+R(-.27,.27)+offset;d=h(ang);side=h(ang+math.pi/2)
   parent=forks[i%len(forks)] if i%3==1 and t>.20 else trunk
-  root=on(parent.q,.19+.78*t) if parent is not trunk else on(base,.525+.455*t)
+  pt=.19+.66*t if parent is not trunk else .525+.455*t
+  root=on(parent.q,pt) if parent is not trunk else on(base,pt)
   span=(2.15+2.72*math.sin(.15+2.55*t))*R(.86,1.13)
   if oak:span*=1.03
   rise=(.43+(.78+2.36*(1-t))*(1 if oak else .88))*R(.55,1.22)
   if i in (0,3) and not oak:rise*=.43
   sway=R(-.85,.82);j=mix(root,root+d*span+Y*rise,.41)+sway*side*.32-Y*R(.22,.59)
-  b=p.branch([root,j,root+d*span*.75+Y*rise*.65+side*sway,root+d*span+Y*rise+side*sway*.86],np.array([1,.76,.43,.10])*R(.12,.23)*(1-.23*t),2)
+  # A bough never starts thicker than the limb that carries it, so its root
+  # ring stays inside the parent or fork instead of showing as a cut stump.
+  thick=R(.095,.17)*(1-.23*t)
+  if parent is not trunk:thick=min(thick,float(on(parent.r,pt))*.78)
+  b=p.branch([root,j,root+d*span*.75+Y*rise*.65+side*sway,root+d*span+Y*rise+side*sway*.86],
+   np.array([1.,.62,.26,.03])*thick,2)
   for k in range(ns):
    frac=.26+.70*(k+.25)/ns+R(-.037,.038); st=on(b.q,frac);sg=(-1 if k%2 else 1);dv=unit(d*R(.38,.77)+side*sg*R(.63,1.13));spread=R(.83,1.79)*(1-.20*t);lift=R(.26,1.20) if oak else R(-.28,1.12)
-   arm=p.branch([st,st+dv*spread*.46+Y*lift*.23,st+dv*spread+Y*lift+d*.15],[.066,.043,.011],3)
+   arm_r=min(.058,float(on(b.r,frac))*.80)
+   arm=p.branch([st,st+dv*spread*.46+Y*lift*.23,st+dv*spread+Y*lift+d*.15],np.array([1.,.64,.20])*arm_r,3)
    if k>0 and (2*k+i)%4==0 and (not oak or i%3!=1):
     # Nearby roots spaced ALONG a real branch, not a single floating knot or a
     # circlet randomly placed round the trunk. Long central filaments + short fringe.
@@ -173,7 +180,7 @@ def leaf_cards(tree,oak,L,book):
   out.card(at,way,up,w*size,tall*size,rng.choice(cells),rng.random(),flip=rng.random()<.5,**more)
  arms=[b for b in tree.wood if b.order==3];limbs=[b for b in tree.wood if b.order in (1,2)]
  if L==0:
-  n=10 if oak else 12
+  n=9 if oak else 9
   for fan in tree.fans:
    for sp in fan:
     for i in range(n):
@@ -182,37 +189,38 @@ def leaf_cards(tree,oak,L,book):
      hang(spray_at(sp,t),way,R(.68,1.02)*(1.08-.22*t),rows=2,droop=R(.04,.24) if not oak else R(0,.12),fold=R(.08,.34))
   for b in arms:
    a=unit(b.q[-1]-b.q[0]);side=unit(np.cross(a,Y))
-   for i in range(5):
-    t=.12+.20*i+R(-.05,.05);s=-1 if i%2 else 1
+   for i in range(4):
+    t=.12+.24*i+R(-.05,.05);s=-1 if i%2 else 1
     hang(on(b.q,t),unit(a*R(.2,.9)+side*s*R(.6,1.)+Y*R(-.25,.35)),R(.55,.9),rows=2,droop=R(.05,.2),fold=R(.1,.3))
   for b in limbs:
    a=unit(b.q[-1]-b.q[0]);side=unit(np.cross(a,Y))
-   for i in range(7):
-    t=.42+.095*i;s=-1 if i%2 else 1
+   for i in range(5):
+    t=.45+.11*i;s=-1 if i%2 else 1
     hang(on(b.q,t),unit(a*R(.2,.8)+side*s*R(.5,1.)+Y*R(-.1,.6)),R(.5,.85),rows=2,droop=R(.05,.2),fold=R(.1,.3))
  elif L==1:
   for fan in tree.fans:
    for sp in fan:
-    for i in range(5):
-     t=.10+.225*i;k=-1 if (i+sp.id)%2 else 1
-     way=level(sp,t) if i==4 else unit(level(sp,t)*R(.5,1.)+sp.side*k*R(.55,1.05)+Y*(R(-.34,.20) if not oak else R(-.35,.55)))
+    for i in range(4):
+     t=.10+.28*i;k=-1 if (i+sp.id)%2 else 1
+     way=level(sp,t) if i==3 else unit(level(sp,t)*R(.5,1.)+sp.side*k*R(.55,1.05)+Y*(R(-.34,.20) if not oak else R(-.35,.55)))
      hang(spray_at(sp,t),way,R(1.08,1.42)*(1.08-.18*t),rows=1,droop=.10,fold=R(.12,.34))
   for b in arms:
    a=unit(b.q[-1]-b.q[0]);side=unit(np.cross(a,Y))
    for i in range(2):hang(on(b.q,.2+.4*i),unit(a*R(.3,.9)+side*(1 if i else -1)*R(.6,1.)+Y*R(-.2,.35)),R(1.,1.3),rows=1,fold=R(.1,.3))
   for b in limbs:
    a=unit(b.q[-1]-b.q[0]);side=unit(np.cross(a,Y))
-   for i in range(3):hang(on(b.q,.5+.22*i),unit(a*R(.2,.8)+side*(1 if i%2 else -1)*R(.5,1.)+Y*R(-.1,.6)),R(.95,1.25),rows=1,fold=R(.1,.3))
+   for i in range(2):hang(on(b.q,.5+.28*i),unit(a*R(.2,.8)+side*(1 if i%2 else -1)*R(.5,1.)+Y*R(-.1,.6)),R(.95,1.25),rows=1,fold=R(.1,.3))
  elif L==2:
   for fan in tree.fans:
    for sp in fan:
     hang(spray_at(sp,.0),level(sp,.5),sp.reach*1.02/tall*R(.92,1.08),flat=.9,rows=1,fold=.34)
-    hang(spray_at(sp,R(.25,.5)),unit(level(sp,.4)*.6+sp.side*(1 if sp.id%2 else -1)*R(.6,1.)+Y*R(-.25,.35)),sp.reach*.72/tall*R(.9,1.1),flat=1.1,rows=1,fold=.34)
+    if sp.id%2==0: hang(spray_at(sp,R(.25,.5)),unit(level(sp,.4)*.6+sp.side*(1 if sp.id%2 else -1)*R(.6,1.)+Y*R(-.25,.35)),sp.reach*.63/tall*R(.9,1.1),flat=1.1,rows=1,fold=.34)
   for b in arms:hang(on(b.q,.2),unit(b.q[-1]-b.q[0]+Y*R(-.1,.4)),R(.62,.8),flat=1.1,rows=1,fold=.34)
  else:
   for fan in tree.fans:
-   for g in (fan[::2],fan[1::2]):
-    sp=g[0];d=unit(sum(q.d for q in g));hang(np.mean([q.p for q in g],0)-d*.15,d,(1.16 if not oak else 1.08)*R(.9,1.08),flat=1.,rows=1,fold=.36);hang(spray_at(g[-1],.35),unit(g[-1].side*R(-1,1)+d*.5+Y*R(-.1,.5)),(.78 if not oak else .74)*R(.9,1.1),flat=1.2,rows=1,fold=.36)
+   for gi,g in enumerate((fan[::2],fan[1::2])):
+    sp=g[0];d=unit(sum(q.d for q in g));hang(np.mean([q.p for q in g],0)-d*.15,d,(1.16 if not oak else 1.08)*R(.9,1.08),flat=1.,rows=1,fold=.36)
+    if gi==0: hang(spray_at(g[-1],.35),unit(g[-1].side*R(-1,1)+d*.5+Y*R(-.1,.5)),(.78 if not oak else .74)*R(.9,1.1),flat=1.2,rows=1,fold=.36)
  return out
 
 def drapes(tree,oak):

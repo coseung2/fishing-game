@@ -41,11 +41,11 @@ godot --headless --audio-driver Dummy --fixed-fps 60 --path . --script res://too
 
 | 메시 | 닫힌 부품 수 | LOD0 삼각형 | SHA-256 앞 16자리 |
 |---|---:|---:|---|
-| catwalk | 356 | 19,328 | f7b9ccaf1420bfed |
+| catwalk | 356 | 19,328 | 30c32bfa24d68b78 |
 | pile | 1 | 240 | f1641df97b888628 |
-| landing | 177 | 10,752 | ce5e01497a1a8e67 |
+| landing | 177 | 10,752 | e9787d3a38e7dbe2 |
 | boathouse | 168 | 19,324 | 3e0786a9b2a233bc |
-| bait_shop | 458 | 42,562 | 012f25ae789128bb |
+| bait_shop | 458 | 42,562 | e03e30a91403a1b3 |
 | jon | 76 | 5,282 | 517aaa17979dff52 |
 | painter_link | 1 | 216 | 306f7ac89ec75a65 |
 | **고유 메시 합** | **1,237** | **97,704** | 인스턴스 재사용 전 |

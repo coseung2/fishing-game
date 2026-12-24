@@ -13,7 +13,6 @@ uniform bool mirror_only = false;
 uniform float model_height = 20.0;
 // start metres, blend half-width, end metres, blend half-width. -1 = unbounded.
 uniform vec4 ranges=vec4(-1.,1.,-1.,1.);
-varying flat vec2 weights;
 varying flat vec2 per_root;
 varying vec3 world_p;
 varying float root_height;
@@ -23,10 +22,12 @@ void vertex() {
     root_height=root.y;
     float scale_y=length(MODEL_MATRIX[1].xyz);
     float d=distance(root,MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
-    weights.x=ranges.x<0. ? 1. : smoothstep(ranges.x-ranges.y,ranges.x+ranges.y,d);
-    weights.y=ranges.z<0. ? 0. : smoothstep(ranges.z-ranges.w,ranges.z+ranges.w,d);
+    // Each tree changes LOD at one exact distance. No two trunk meshes are
+    // ever drawn over one another, so no dither or dot fringe shows on edges.
+    float come=ranges.x<0.?1.:(d>=ranges.x?1.:0.);
+    float keep=ranges.z<0.?1.:(d<ranges.z?1.:0.);
     per_root=INSTANCE_CUSTOM.rg;
-    if ((mirror_only && CAMERA_POSITION_WORLD.y>=0.) || weights.x<=0. || weights.y>=1.) {
+    if ((mirror_only && CAMERA_POSITION_WORLD.y>=0.) || come<.5 || keep<.5) {
         VERTEX=vec3(0.);
     } else {
         float u=clamp(VERTEX.y/model_height,0.,1.);
@@ -37,10 +38,6 @@ void vertex() {
     world_p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 }
 void fragment() {
-    if (weights.x<1. || weights.y>0.) {
-        float pick=fract(52.9829189*fract(dot(floor(FRAGCOORD.xy),vec2(.06711056,.00583715))));
-        if (pick>=weights.x || pick<weights.y) discard;
-    }
     // The lake camera is mirrored below y=0. Submerged flutes must not
     // occlude it; ordinary eye shots keep the underwater stem and all geometry.
     if (water_stem && CAMERA_POSITION_WORLD.y<-.01 && world_p.y<-.018) discard;
@@ -51,11 +48,13 @@ void fragment() {
     vec3 arm=texture(orm_map,UV).rgb;
     float bleached=dot(texel,vec3(.2126,.7152,.0722));
     // Weathered grey on some, still red where the bark has stripped on others.
-    vec3 bark=mix(vec3(bleached)*vec3(1.05,.99,.90),texel,mix(.16,.62,per_root.x*per_root.x))*mix(.82,1.10,per_root.y);
-    float lip=-.026+sin(world_p.x*3.7+world_p.z*1.8)*.032+sin(world_p.z*11.3+world_p.x*6.7)*.016+(arm.r-.65)*.085+per_root.y*.11;
-    float wash=water_stem ? (1.-smoothstep(lip,lip+.21,world_p.y))*(1.-smoothstep(.15,.40,root_height)) : 0.;
+    vec3 bark=mix(vec3(bleached)*vec3(1.05,.99,.90),texel,mix(.26,.66,per_root.x*per_root.x))*mix(.86,1.12,per_root.y);
+    // A broken dark water mark climbs 20-40 cm up every wet stem and piling.
+    float lip=.14+sin(world_p.x*3.7+world_p.z*1.8)*.045+sin(world_p.z*11.3+world_p.x*6.7)*.03+(arm.r-.65)*.05+per_root.y*.05;
+    float wash=water_stem ? (1.-smoothstep(lip,lip+.22,world_p.y))*(1.-smoothstep(.15,.40,root_height)) : 0.;
     // The stain follows the world water level, not a fixed height up each trunk.
-    ALBEDO=bark*COLOR.rgb*mix(vec3(.94, .95, .92),vec3(.45,.49,.43),wash)*(1.-wet*.17);
-    AO=mix(1.,arm.r,.72);ROUGHNESS=clamp(mix(.61,.96,arm.g)-wash*.22-wet*.13,.44,.97);
+    ALBEDO=bark*COLOR.rgb*mix(vec3(.94, .95, .92),vec3(.40,.45,.35),wash)*(1.-wet*.17);
+    // Grooves stay readable in deep shade without lifting the sunlit bark.
+    AO=mix(1.,arm.r,.50);AO_LIGHT_AFFECT=.15;ROUGHNESS=clamp(mix(.61,.96,arm.g)-wash*.22-wet*.13,.44,.97);
     NORMAL_MAP_DEPTH=water_stem?.85:.52;SPECULAR=mix(.075,.20,wash);
 }

@@ -206,11 +206,13 @@ def skin(m, mat, grid, normal, thickness, uv=None):
 
 def boards(m,xl,xr,z0,z1,top,wanted,offset=0):
     """Equal end fill, independently bevelled edges, alternating worn ends and
-    tiny camber. The original collision top is unchanged to < 2 mm."""
+    small camber. Each board sits 1-2 cm above or below its neighbours on the
+    visual deck; the original collision top is unchanged."""
     n=max(1,round((z1-z0)/wanted))
     for j in range(n):
         z=z0+(j+.5)*(z1-z0)/n; width=(z1-z0)/n-.0048
-        y=top-.034 + .0012*math.sin(j*1.91+offset)
+        dy=.0075*math.sin(j*3.17+offset*2.1)+.0040*math.cos(j*1.37+offset*.7)
+        y=top-.034 + dy + .0012*math.sin(j*1.91+offset)
         dx=.0025*math.sin(j*2.67)
         # The 9 m T-head is laid with staggered splices, not impossible 9 m planks.
         seam=(xl+xr)*.5+.58*math.sin(j*1.8+.17) if xr-xl>6 else None

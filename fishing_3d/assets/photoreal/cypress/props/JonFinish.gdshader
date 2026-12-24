@@ -33,16 +33,27 @@ void fragment(){
     float wet=1.0-smoothstep(-.025,edge,world_at.y);
     float oldline=(1.0-smoothstep(-.09,-.045,local_at.y))*(.18+.60*oxide);
     if(finish_kind==0){
-        vec3 bare=mix(vec3(.52,.55,.57),vec3(.77,.79,.80),clamp(.53+grey(src)*.73,0.0,1.0));
-        bare*=mix(1.04,.86,oxide);
-        bare=mix(bare,vec3(.82,.84,.85),abrasion*.32);
-        ALBEDO=bare*mix(vec3(1.),vec3(.67,.69,.64),max(wet*.59,oldline*.43));
-        ROUGHNESS=clamp(.38+.32*arm.g+.14*oxide-.11*abrasion-.13*wet,.32,.72);
-        METALLIC=clamp(.93-.18*oxide-.12*oldline,.66,.97);
-        SPECULAR=.38;
+        // Matte aluminium, near #8A8F8C in the evening light. The scanned
+        // wear only modulates the neutral alloy; no green paint is claimed.
+        float grain=clamp(.35+grey(src)*.75,0.,1.);
+        vec3 bare=vec3(.150,.160,.154)*mix(.82,1.22,grain);
+        bare*=mix(1.03,.84,oxide);
+        bare=mix(bare,bare*vec3(.76,.74,.68),oxide*.55);
+        // Long scratches lifted by the sky instead of broad bright bands.
+        bare+=vec3(.085,.090,.088)*abrasion;
+        // Green algae tide mark in the first 20 cm above the water, torn open
+        // along the hull so it reads as a living waterline, not a painted line.
+        float tide=smoothstep(-.015,.03,world_at.y)*(1.-smoothstep(.075,.21,world_at.y));
+        float torn=sin(world_at.x*8.7+world_at.z*5.9)+.55*sin(world_at.x*2.3+world_at.z*11.1)+.28*sin(world_at.x*21.0+world_at.z*17.0);
+        float algae=tide*mix(.38,1.,smoothstep(-.45,.55,torn));
+        bare=mix(bare,vec3(.055,.085,.040),algae*.82);
+        ALBEDO=bare*mix(vec3(1.),vec3(.70,.72,.66),wet*.6);
+        ROUGHNESS=clamp(mix(.51,.40,abrasion)+.10*oxide+.16*algae-.06*wet,.38,.78);
+        METALLIC=clamp(.68*(1.-oxide*.5)*(1.-algae*.88),.12,.86);
+        SPECULAR=.42;
         NORMAL_MAP=detail;
-        NORMAL_MAP_DEPTH=.38;
-        AO=mix(.67,1.,arm.r);
+        NORMAL_MAP_DEPTH=.42;
+        AO=mix(.72,1.,arm.r);
     }else if(finish_kind==1){
         ALBEDO=mix(vec3(.20,.21,.22),vec3(.37,.38,.39),arm.r)*mix(.92,1.0,abrasion);
         METALLIC=.76; ROUGHNESS=clamp(.43+.37*arm.g-.10*wet,.42,.83);
