@@ -19,7 +19,7 @@ const STEP := 1.0 / 60.0
 ## Metres a second: a ripple of a hand's length.
 const SPEED := .80
 ## What is left of the motion after each step.
-const KEEP := .9915
+const KEEP := .989
 const SLACK := 5.0 # The square follows once the fishing is this far off middle.
 const SNAP := 16 # Cells it moves by.
 const PUSHES := 40 # Most places pressed in one step.
@@ -125,6 +125,7 @@ var _origin := Vector2i.ZERO # The square's first cell, in cells of the world.
 var _moved := Vector2i.ZERO
 var _placed := false
 var _late := 0.0
+var _gone := 0.0 # Metres drawn so far.
 var _drift := Vector2.ZERO # Of the whole square down the stream, in cells, under one.
 var _rest := 0.0
 var _strikes: Array = [] # [at, radius, strength, age, period]
@@ -186,9 +187,13 @@ func draw_through(from: Vector2, to: Vector2, broad: float, share := 1.0) -> voi
 	var parts := clampi(ceili(far / .03), 1, 6)
 	var each := WAKE * far / parts * clampf(broad / .10, .6, 2.4) * share
 	for i in parts:
-		var at := from.lerp(to, (i + 1.0) / parts)
-		_once.append([at + way * wide * .7, wide, -each * .8])
-		_once.append([at - way * wide * .7, wide, each])
+		# Nothing goes quite straight or presses quite evenly: it rolls from side
+		# to side and digs in and lets go, and the V behind it breaks up.
+		_gone += far / parts
+		var at := from.lerp(to, (i + 1.0) / parts) + way.orthogonal() * wide * (.55 * sin(_gone * 19.0) + .35 * sin(_gone * 43.0 + 1.3))
+		var dug := each * (1.0 + .55 * sin(_gone * 11.0 + .7) + .40 * sin(_gone * 29.0))
+		_once.append([at + way * wide * .7, wide, -dug * .8])
+		_once.append([at - way * wide * .7, wide, dug])
 	_rest = QUIET
 
 
