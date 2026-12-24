@@ -447,7 +447,10 @@ func east_breakwater():
 		var tool:=Mesher.surface()
 		Harbour.cast(tool,Vector3(EAST_X,-8.0,0),4.4,9.96,-30.0,ROOT_Z+.4,7.5,21,.05)
 		Harbour.cast(tool,Vector3(EAST_X+1.75,DECK-.05,0),.8,1.15,-28.5,ROOT_Z+.4,7.5,22,.05)
-		Timber.put(self,tool,Harbour.cast_concrete(Color('625f59'),.38))
+		var east_wall_material:=Harbour.cast_concrete(Color('625f59'),.38)
+		east_wall_material.set_shader_parameter('inner_wall_fill',1.0)
+		var east_wall:=Timber.put(self,tool,east_wall_material)
+		east_wall.name='SolbaramCastEastWall'
 		solid(Vector3(EAST_X,(DECK-6)*.5,(ROOT_Z-30)*.5),Vector3(4.4,DECK+6,length))
 		lighthouse(Vector3(EAST_X-.3,DECK,-31),Color('f2efe8'))
 		var units:=Harbour.armour(-ROOT_Z+2.0,34.0,func(a:float)->Array: return [Vector3(EAST_X+3.4,0,-a),Vector3(1,0,0)],[[.3,1.0],[2.2,.3],[4.1,-1.1],[5.8,-2.6]],1.5,43)

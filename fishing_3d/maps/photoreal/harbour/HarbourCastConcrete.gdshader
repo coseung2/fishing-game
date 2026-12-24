@@ -32,6 +32,10 @@ uniform float drums = 0.0;
 // run down it and lain on it.
 uniform float stain = 0.0;
 uniform float rust = 0.0;
+// Only east wall material opts in; original geometry normals exclude seaward sides.
+uniform float inner_wall_fill : hint_range(0.0,1.0) = 0.0;
+global uniform vec3 day_light;
+global uniform float rain_wet;
 // Jeju column heads: COLOR.b marks the flat inner dish that stands full of water.
 uniform float puddles = 0.0;
 varying vec3 wp;
@@ -77,6 +81,7 @@ vec3 tri(sampler2D s,vec3 p,vec3 n){
 }
 void fragment(){
 	if(CAMERA_POSITION_WORLD.y<mirror_level&&wp.y<mirror_level)discard;
+	float inner_face=clamp(inner_wall_fill,0.0,1.0)*smoothstep(.30,.90,-normalize(wn).x);
 	float grain=fbm(wp*3.1);
 	float broad=fbm(wp*.35);
 	vec3 col=base_color*(.72+.5*grain)*(.85+.3*broad);
@@ -171,6 +176,7 @@ void fragment(){
 		col*=.90+.20*h(floor(wp*260.));
 		// Weed and slime from under the swell to a ragged line above it.
 		float slime=1.-smoothstep(-.05,.34,wp.y-.34*fbm(vec3(wp.x*1.6,2.,wp.z*1.6))-.12*fbm(wp*6.));
+		slime*=1.0-inner_face*smoothstep(.24,.48,wp.y);
 		col=mix(col,vec3(.030,.042,.018)*(.6+.9*fbm(wp*5.)),stain*slime*.92*step(-40.,wet_line));
 	}
 	// Fresh basalt is all but black and its dust is grey: more contrast, less brown.
@@ -192,7 +198,7 @@ void fragment(){
 	col=mix(col,mix(col*vec3(1.46,1.14,.90),col*vec3(1.32,1.09,.92)+vec3(.006,.002,0.),drums),rust*rust_mask*.92*smoothstep(.65,1.7,above));
 	// Wet strip: dark and slightly glossy, its top wandering 0.4-0.9 m above
 	// the tide line; below it green-brown algae and barnacles round the water.
-	float wet_top=wet_line+.14+ragg;
+	float wet_top=mix(wet_line+.14+ragg,.29+ragg*.55,inner_face);
 	float wet=1.-smoothstep(wet_top-.18,wet_top,wp.y);
 	float tide=1.-smoothstep(.10,.32,wp.y+ragg*.5);
 	float low=smoothstep(-.35,-.05,wp.y+ragg*.3);
@@ -220,7 +226,18 @@ void fragment(){
 	float pb=COLOR.b+.28*(fbm(wp*vec3(17.,13.,17.))-.5);
 	float puddle=puddles*smoothstep(.28,.62,pb)*smoothstep(.12,.40,normalize(wn).y);
 	col=mix(col,vec3(.014,.018,.020),puddle*.60);
-	ALBEDO=col*mix(.60,.78,wet)*mix(vec3(1.),COLOR.rgb,.65);
+	float cast_gain=mix(mix(.60,.78,wet),mix(.90,.78,wet),inner_face);
+	vec3 joint_tint=mix(vec3(1.),COLOR.rgb,.65);
+	ALBEDO=col*cast_gain*joint_tint;
+	// Weak broad reflected daylight, never self-lit at night or submerged.
+	if(inner_face>0.001){
+		vec3 sky_fill=clamp(day_light,vec3(0.0),vec3(1.0));
+		float daylight_fill=smoothstep(.16,.70,dot(sky_fill,vec3(.2126,.7152,.0722)));
+		daylight_fill*=1.0-smoothstep(.10,.80,rain_wet);
+		float height_fill=smoothstep(.04,.23,wp.y)*(1.0-.55*smoothstep(.25,3.2,wp.y));
+		float bounce=inner_face*daylight_fill*height_fill*(1.0-.75*wet)*.14;
+		EMISSION=min(col*joint_tint*vec3(.75,.91,1.0)*sky_fill*bounce,vec3(.022));
+	}
 	ROUGHNESS=mix(mix(rough_scan,mix(.52,.64,drums),algae),mix(.22,.30,drums),wet_gloss);
 	ROUGHNESS=mix(ROUGHNESS,.96,under);
 	ROUGHNESS=mix(ROUGHNESS,.55,puddle);

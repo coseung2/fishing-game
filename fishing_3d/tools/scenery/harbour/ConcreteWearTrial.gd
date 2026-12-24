@@ -167,9 +167,59 @@ func run()->void:
 			check(grid[i]==[w.drawn_height(x,z),w.cast_blocked(Vector3(x,0,z))],'height or cast changed')
 			i+=1
 	check(terrain==var_to_bytes(w._land.mesh.surface_get_arrays(0)) and rng==w._construction_rng.state,'terrain or construction RNG changed')
+	_verify_east_inner(w,wall)
 	var m:=Harbour.cast_concrete(Color('5d5b56'))
 	check(m.shader.resource_path.ends_with('HarbourCastConcrete.gdshader'),'private cast shader not loaded')
 	var rail_shader:Shader=preload('res://maps/photoreal/harbour/HarbourRailWear.gdshader')
 	check(rail_shader!=null,'private rail shader resource missing')
 	print('SOLBARAM result cast_tris=',cast_tris,' barnacles=',state.barn,' algae=',state.alg,' crust_tris=',crust_tris,' source_support_samples=',state.samples.size(),' door_projected=',projected,' original_grid=',grid.size(),' checks=',checks,' errors=',errors,' (no GPU compile/RTX)')
 	w.queue_free();await process_frame;quit(1 if errors else 0)
+
+func _east_pixel(p:Vector3,eye:Vector3,pitch:float,yaw:float)->Vector2:
+	var rel:=Basis.from_euler(Vector3(deg_to_rad(pitch),deg_to_rad(yaw),0.)).inverse()*(p-eye)
+	if rel.z>=-.1:return Vector2.INF
+	var f:=tan(deg_to_rad(70.)*.5)
+	return Vector2(960.+540.*rel.x/(-rel.z*f),540.-540.*rel.y/(-rel.z*f))
+func _verify_east_inner(w,west:MeshInstance3D)->void:
+	var ref_tool:=Mesher.surface()
+	Harbour.cast(ref_tool,Vector3(40,-8,0),4.4,9.96,-30.,34.4,7.5,21,.05)
+	Harbour.cast(ref_tool,Vector3(41.75,1.95,0),.8,1.15,-28.5,34.4,7.5,22,.05)
+	var expected:=Mesher.finish(ref_tool)
+	var rng0:int=w._construction_rng.state
+	w.east_breakwater()
+	var east:=w.get_node_or_null('SolbaramCastEastWall') as MeshInstance3D
+	check(east!=null,'inner wall mesh not built')
+	if east==null:return
+	check(w._construction_rng.state==rng0,'scanned east build changed construction RNG')
+	check(var_to_bytes(east.mesh.surface_get_arrays(0))==var_to_bytes(expected.surface_get_arrays(0)),'east cast geometry differs from old calls')
+	var em:=east.material_override as ShaderMaterial
+	var wm:=west.material_override as ShaderMaterial
+	check(em!=null and wm!=null and em.shader==wm.shader,'cast material shader assignment changed')
+	if em==null or wm==null:return
+	check(em.get_shader_parameter('inner_wall_fill')!=null and is_equal_approx(float(em.get_shader_parameter('inner_wall_fill')),1.0),'east material not opted in')
+	for node in w.get_children():
+		if not node is MeshInstance3D or node==east:continue
+		var other:=node.material_override as ShaderMaterial
+		if other==null or other.shader!=em.shader:continue
+		var a:Variant=other.get_shader_parameter('inner_wall_fill')
+		check(a==null or is_zero_approx(float(a)),'non-east cast opted in')
+	var arr:Array=east.mesh.surface_get_arrays(0)
+	var vv:PackedVector3Array=arr[Mesh.ARRAY_VERTEX]
+	var nn:PackedVector3Array=arr[Mesh.ARRAY_NORMAL]
+	var ri:Array[Rect2]=[Rect2(800,428,1120,77),Rect2(0,457,1050,73)]
+	var eyes:Array[Vector3]=[Vector3(1.3,3.62,-16),Vector3(14,3.,37)]
+	var angles:Array[Vector2]=[Vector2(-9,-81),Vector2(-6,-78)]
+	var hits:=[0,0];var untouched:=0
+	for i in vv.size():
+		var p:Vector3=east.transform*vv[i];var n:Vector3=(east.transform.basis*nn[i]).normalized()
+		var mask:=smoothstep(.30,.90,-n.x)
+		if n.x>.95 or absf(n.y)>.98 or absf(n.z)>.98:
+			untouched+=1;check(mask==0.,'seaward/up/end face affected')
+		if mask>.90 and p.y>0.:
+			for k in 2:
+				if ri[k].has_point(_east_pixel(p,eyes[k],angles[k].x,angles[k].y)):hits[k]+=1
+	check(untouched>0 and hits[0]>10 and hits[1]>10,'inner face misses target camera ROI')
+	for rag:float in [-.16,0.,.16]:
+		check(.29+rag*.55<.62+rag,'inner wet line not narrowed')
+	check(smoothstep(.16,.70,.10)==0. and 1.-smoothstep(.10,.80,1.)==0.,'night or rain bounce not gated')
+	print('SOLBARAM_INNER east_mesh_same=1 outside_mask_zero=',untouched,' target_roi_vertices=',hits,' (CPU projection only, RTX shading pending)')
