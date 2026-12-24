@@ -6,16 +6,16 @@ const STEP:=1.1
 const GRID:=221
 const FIELD:=768
 static func amount(s:float,x:float,z:float) -> float:
-	var slow:=1.04*sin(x*.41+.91*sin(z*.29))+.59*cos(z*.91+x*.65)
+	var slow:=1.56*sin(x*.29+1.17*sin(z*.37))+.83*cos(z*.73+x*.41)
 	var worn:=.28*sin(x*1.77-z*1.26)+.14*cos(x*3.6+z*2.45)
-	return smoothstep(-.41,.44,s-9.58+slow+worn)
+	return smoothstep(-1.07,1.02,s-9.58+slow+worn)
 static func tint(old:Color,s:float,x:float,z:float) -> Color:
 	if z< -3. or s<5.65 or s>13.7:return old
 	var fade:=smoothstep(-54.,-47.,x)*(1.-smoothstep(39.,47.,x))
 	if fade==0.:return old
 	var w:=lerpf(old.a,amount(s,x,z),fade)
 	var change:=w-old.a
-	return Color(clampf(old.r-.38*change,0.,1.),clampf(old.g-.31*change,0.,1.),clampf(old.b-.53*change,0.,1.),w)
+	return Color(clampf(old.r-.24*change,0.,1.),clampf(old.g-.22*change,0.,1.),clampf(old.b-.31*change,0.,1.),w)
 static func dress(w,land:MeshInstance3D,holder:Node3D) -> void:
 	var src:=land.mesh.surface_get_arrays(0)
 	var cols:PackedColorArray=src[Mesh.ARRAY_COLOR]

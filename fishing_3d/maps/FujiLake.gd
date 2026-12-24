@@ -173,8 +173,10 @@ func fuji():
 		# horizon here, so the mountain rises straight out of those hills.
 		var floor_m:=float(look.get('fuji_floor',1300.0))
 		var scale:=tan(rise)*far/(3745.0-floor_m)
-		if dem_mountain('fuji',eye+dir*far,scale,floor_m,eye,Vector2(2600,16700),12.0,1,
-				look.get('fuji',{}))!=null:
+		var summit:=dem_mountain('fuji',eye+dir*far,scale,floor_m,eye,Vector2(2600,16700),12.0,1,
+				look.get('fuji',{}))
+		if summit!=null:
+			FujiRidges.finish_summit(summit)
 			return
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -338,7 +340,9 @@ func jetty():
 	var deck = solid_at(Transform3D(Basis(),origin),Vector3(2.2,.14,12))
 	deck.set_meta(&'footstep_surface', &'wood')
 	for i in 3:
-		var mooring := Vector3(-26.6+(i%2)*5.2,0,-4+i*3.2)
+		# Clear the edge of the 2.2 m deck and the 3.7 m yawed hull.
+		# The float path, orientation draw and cast rules are unchanged.
+		var mooring := Vector3(-27.20+(i%2)*6.40,0,-4+i*3.2)
 		var b := _waterfront.place(self, &'rowboat', mooring, PI*.5+_build_randf_range(-.1,.1))
 		float_on_water(b,.6)
 	# A lone angler rowing a slow circuit far out on the lake.

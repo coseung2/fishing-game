@@ -2,7 +2,6 @@ extends RefCounted
 ## Fuji-only visual dressing. Reuses the existing, *unmodified* triangle surface,
 ## casts, body, walk grid and RNG. World positions use (x,z) in metres.
 const Patch = preload('res://maps/photoreal/GroundPatch.gd')
-const SOURCES := 'res://assets/photoreal/understory/'
 const HERE := 'res://assets/photoreal/fuji/ground/'
 const SEED := 3776412
 const LITTER := 'fuji/ground/forest_leaves_02'
@@ -39,17 +38,6 @@ static func apply(world, land: MeshInstance3D) -> Node3D:
 	r.seed = SEED + 43
 	if not recipe.stones.is_empty():
 		skin.stones(holder, skin.bed_stones(recipe.stones, r))
-	var leaf := ShaderMaterial.new()
-	leaf.shader = load('res://maps/photoreal/GroundLeaf.gdshader')
-	leaf.set_shader_parameter('colour', load(SOURCES + 'fallen_color.webp'))
-	leaf.set_shader_parameter('relief', load(SOURCES + 'fallen_normal.webp'))
-	var under := ShaderMaterial.new()
-	under.shader = load('res://maps/photoreal/LeafShade.gdshader')
-	under.set_shader_parameter('colour', load(SOURCES + 'fallen_color.webp'))
-	leaf.next_pass = under
-	skin.dress(leaf)
-	skin.dress(under)
-	world.leaf_shade = under
 	var moss := ShaderMaterial.new()
 	moss.shader = load(HERE+'FujiCushion.gdshader')
 	skin.dress(moss)
@@ -59,9 +47,26 @@ static func apply(world, land: MeshInstance3D) -> Node3D:
 	world.windy(plume)
 	# Mattes are local: two visiting places never overwrite each other's soil
 	# textures, foot maps, ground eye or leaf-shade projection.
-	_instance(holder, 'Leaf', recipe.leaves, _forms(SOURCES+'litter.glb','%d_l%d',2), leaf, [7.,24.], false)
+	# Existing scattered oak atlas is the wrong species beneath Acer.
+	# Use the map's established closed five-/seven-lobed blade mesh and
+	# its exact tissue atlas, both shared only within Fuji.
+	var maple:=ShaderMaterial.new()
+	maple.shader=preload(HERE+'FujiMapleLitter.gdshader')
+	maple.set_shader_parameter('tissue',load('res://assets/photoreal/fuji/trees/tissue_diff.webp'))
+	maple.set_shader_parameter('surface_detail',load('res://assets/photoreal/fuji/trees/tissue_nra.webp'))
+	skin.dress(maple)
+	var shade:=ShaderMaterial.new()
+	shade.shader=preload(HERE+'FujiMapleContact.gdshader')
+	skin.dress(shade)
+	maple.next_pass=shade
+	world.leaf_shade=shade
+	var blade=preload('res://assets/photoreal/fuji/drift/MomijiBlade.gd')
+	var m5:Mesh=blade.make(false)
+	var m7:Mesh=blade.make(true)
+	var maple_meshes:=[[m5,m5],[m7,m5]]
+	_instance(holder, 'Leaf', recipe.leaves, maple_meshes, maple, [7.,24.],false)
 	_instance(holder, 'Moss', recipe.moss, _forms(HERE+'foot_nature.glb','moss_%d_l%d',3), moss, [4.2,10.,18.], true)
-	_instance(holder, 'Drift', recipe.single, _forms(HERE+'foot_nature.glb','single_%d_l%d',2), leaf,[4.2,11.5],false)
+	_instance(holder, 'Drift', recipe.single, maple_meshes, maple,[4.2,11.5],false)
 	_instance(holder, 'Susuki', recipe.susuki, _forms(HERE+'susuki.glb','susuki_%d_l%d',3), plume, [7.,22.,64.], true)
 	return skin
 

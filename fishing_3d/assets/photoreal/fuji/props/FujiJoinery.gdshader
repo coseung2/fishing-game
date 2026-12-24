@@ -20,6 +20,9 @@ void vertex() {
 }
 
 void fragment() {
+    // Lake camera mirror: submerged pile fragments cannot occlude dry
+    // reflected bridge/jetty; above-water wet grain stays visible.
+    if (CAMERA_POSITION_WORLD.y < -0.015 && height_over_lake < -0.001) discard;
     vec2 uv = UV * repeats_per_metre;
     vec3 scan = texture(grain, uv).rgb;
     vec3 detail = texture(arm, uv).rgb;
@@ -32,12 +35,12 @@ void fragment() {
     // The published Fuji waterline is y=0. A broken, narrow wicking band on
     // piles, gate feet and hulls; no global tint of the shrine or bridge.
     float damp = 1.0 - smoothstep(-0.035, 0.075 + detail.r*0.065, height_over_lake);
-    ALBEDO = mix(bare, painted, coat) * (1.0 - 0.19*damp);
+    ALBEDO = mix(bare, painted, coat) * (1.0 - 0.26*damp);
     NORMAL_MAP = texture(relief, uv).rgb;
     NORMAL_MAP_DEPTH = normal_depth;
     AO = mix(1.0, detail.r, 0.82);
-    ROUGHNESS = clamp(rough_floor + (1.0-rough_floor)*detail.g, 0.20, 0.97) * (1.0 - 0.16*damp);
+    ROUGHNESS = clamp(rough_floor + (1.0-rough_floor)*detail.g, 0.20, 0.97) * (1.0 - 0.04*damp);
     METALLIC = metal * (0.65 + 0.35*detail.b);
-    SPECULAR = mix(0.24, 0.40, metal);
+    SPECULAR = mix(mix(0.18, 0.36, metal), 0.09, damp);
     EMISSION = pigment.rgb * ember * (0.87+0.13*detail.r);
 }

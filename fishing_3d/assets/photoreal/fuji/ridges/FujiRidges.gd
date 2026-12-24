@@ -167,7 +167,7 @@ static func _stand_poses(world, data: Dictionary) -> Dictionary:
 		var phase := rng.randf()
 		for i in around:
 			var angle := (i+phase+rng.randf_range(-.42,.42))*TAU/around
-			var root := _root_at(data, angle, offset+rng.randf_range(-.40,.40)*spacing)
+			var root := _root_at(data, angle, offset+(rng.randf_range(-.48,.48)+.37*sin(angle*11.7+offset*.13))*spacing)
 			var at: Vector3=root[0]
 			if at.y<.65 or (offset<85 and float(world.shore(at.x,at.z))<1.8): continue
 			var front := smoothstep(-.62,.62,cos(angle))
@@ -180,11 +180,11 @@ static func _stand_poses(world, data: Dictionary) -> Dictionary:
 			var sector:=floori(fposmod(angle,TAU)*SECTORS/TAU)
 			var key:="%s:%d:%d" % [id,level,sector]
 			if not poses.has(key): poses[key]=[]
-			var tall:=rng.randf_range(5.2,10.4)*lerpf(1.0,.77,smoothstep(75,350,offset))
+			var tall:=rng.randf_range(4.4,11.7)*lerpf(1.0,.77,smoothstep(75,350,offset))
 			var size:=Vector3(rng.randf_range(.87,1.22),1,rng.randf_range(.83,1.14))*tall
 			var basis:=Basis(Vector3.UP,rng.randf()*TAU) * Basis.from_scale(size)
 			poses[key].append(Transform3D(basis,at-Vector3(0,.16,0)))
-		offset+=spacing
+		offset+=spacing*(.83+.34*rng.randf())
 	return poses
 
 static func _groves(world, parent: Node3D, poses: Dictionary) -> Dictionary:
@@ -216,3 +216,17 @@ static func _groves(world, parent: Node3D, poses: Dictionary) -> Dictionary:
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(node)
 	return counts
+
+## Same DEM, normal field, pose, metre-scale, and time-of-day parameters.
+## Only this summit instance receives the Fuji-specific material variant.
+static func finish_summit(summit:MeshInstance3D) -> void:
+	var current:ShaderMaterial=summit.material_override
+	if current==null:return
+	var params:Dictionary={}
+	for key:String in ['hides','haze','air_base','air_top','snow_line','tree_line','autumn','unit_m','ground_air','canopy','forest_tint']:
+		params[key]=current.get_shader_parameter(key)
+	var material:=ShaderMaterial.new()
+	material.shader=preload("res://assets/photoreal/fuji/ridges/FujiSummit.gdshader")
+	for key:String in params:
+		if params[key]!=null:material.set_shader_parameter(key,params[key])
+	summit.material_override=material

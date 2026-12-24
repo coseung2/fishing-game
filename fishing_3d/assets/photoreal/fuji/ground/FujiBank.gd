@@ -27,7 +27,23 @@ static func design(w) -> Dictionary:
 			var z:float=(lo+hi)*.5
 			if float(w.shore(x,z))>0.:hi=z
 			else:lo=z
-		d.edge.append((lo+hi)*.5)
+		# The coarse terrain triangles span the abrupt height jump at
+		# the authored waterline. Fit the masonry toe to the DRAWN
+		# triangle rather than letting its gravel face cross the wall.
+		var rim: float=(lo+hi)*.5
+		var toe:=rim
+		for q in 20:
+			var zz:=rim-.05*(q+1)
+			if float(w.drawn_height(x,zz))<=-.56:
+				toe=zz
+				break
+			toe=zz
+		d.edge.append(toe)
+	# Keep the surveyed plan smooth across adjacent .5 m samples without
+	# allowing averaging to move a toe inland through a protruding triangle.
+	var raw:PackedFloat32Array=d.edge.duplicate()
+	for i in range(1,raw.size()-1):
+		d.edge[i]=minf(raw[i],(raw[i-1]+2.*raw[i]+raw[i+1])*.25)
 	for row in 6:
 		var x:=LO
 		while x<HI-.001:
@@ -118,11 +134,11 @@ static func _block(st:SurfaceTool,rim:PackedFloat32Array,b:Array) -> void:
 	var dye:=Color(s,1,.5,(r.randi()%4+.5)/4.)
 	var phase:=r.randf()*TAU
 	var loosen:=r.randf_range(.006,.014)
-	var reach:=r.randf_range(-.034,.026)
-	var back:=r.randf_range(.50,.63)
+	var reach:=r.randf_range(-.061,.046)
+	var back:=r.randf_range(1.28,1.43)
 	var slip:=r.randf_range(.004,.016)
 	var chip_i:=r.randi_range(0,CONTOUR.size()-1)
-	var chip:=r.randf_range(.022,.067)
+	var chip:=r.randf_range(.027,.083)
 	var offset:=Vector2(r.randf()*7.,r.randf()*9.)
 	var rings:=[]
 	for j in RING_T.size():
@@ -175,8 +191,8 @@ static func _core(st:SurfaceTool,rim:PackedFloat32Array,x:float,y:float) -> void
 	var f1:=Vector3(y,-1.79,edge(rim,y)-.39)
 	var t0:=Vector3(x,_level(6,x)-.078,edge(rim,x)-.39)
 	var t1:=Vector3(y,_level(6,y)-.078,edge(rim,y)-.39)
-	var b0:=t0+Vector3(0,-.006,1.0)
-	var b1:=t1+Vector3(0,-.006,1.0)
+	var b0:=t0+Vector3(0,-.006,1.9)
+	var b1:=t1+Vector3(0,-.006,1.9)
 	var norm:=Vector3((edge(rim,y)-edge(rim,x))/dx,0,-1.).normalized()
 	_quad(st,_vertex(f0,norm,dye),_vertex(f1,norm,dye),_vertex(t1,norm,dye),_vertex(t0,norm,dye),uv)
 	_quad(st,_vertex(t0,Vector3.UP,dye),_vertex(t1,Vector3.UP,dye),_vertex(b1,Vector3.UP,dye),_vertex(b0,Vector3.UP,dye),uv)

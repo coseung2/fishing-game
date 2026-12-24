@@ -72,3 +72,8 @@ godot --headless --audio-driver Dummy --script res://tools/scenery/fuji/ground/B
 통합: `FujiLake.embankment()`에서 스캔 티어만 `FujiGround.embankment(self)`를 호출한다. 기존 `terrain()`의 `FujiGround.apply(self,land)`는 그대로다. 무작위 배치 전용 시드만 쓰고 지형·충돌·투척·스폰에는 쓰지 않는다.
 
 Godot 4.6.1 headless: 기존 지면 395/395, 새 호안 2,900/2,900. 0.25m 간격에서 수평 6단 및 덮개 수직 3열, 총 2,592개 레이가 전부 호안 메시와 만났다. 석재 61,548삼각형 기준 뒤집힌 면 0, 산책로·투척·스폰·콜라이더·기본 지면/색/RNG 불변. 고정 pine_root 6m 내 낱잎 35, bridge_approach 7m 내 23개. 이 검사는 CPU 구조 검증일 뿐 RTX 화면이나 p95·VRAM 측정이 아니다. 다음 고정 RTX 시점: `spawn_right`, `ridge_reflection`, `maple_root`, `stone_lantern`, `pine_root`, `bridge_approach`.
+
+### v3 호안 및 낙엽
+- 실제 1.1m 삼각면의 `drawn_height()`를 0.5m 간격 호안별로 샘플하여 돌 앞에 자갈 등고면이 튀어나오는 문제를 수정했다. 물쪽 toe가 원래의 양자화된 `_shore_z()` 기준 최대 1.250318m 이동하며 넓힌 돌·뒷채움은 기존 지면에 시각적으로 이어진다. 독립 Godot 4.6.1 수식 검사(원본 높이·해안·삼각 보간 함수, 수정된 Bank 디자인) 실제 렌더 지면의 전면 288점 최대 높이 −0.516064m, 589개 폐쇄 컴포넌트의 용접 정점 edge pairing·양의 체적 전부 통과. 실제 전체 프로젝트 시험과 RTX 캡처는 별도로 필요하다.
+- 반복 미세 노멀 간격은 18cm에서 34–54cm로 분산해 격자감을 낮추고 노멀 깊이를 줄였다. 숲 경계는 폭·위상이 달라진 가로로 부서지는 침엽수/활엽수 숲 바닥 띠. 낙엽은 기존 MomijiBlade의 실제 5/7갈래 닫힌 3D 몸체와 후지 전용 재질·접지 그림자를 쓴다(기존 참나무 공용 낙엽 카드 대신).
+- 기존 보행/높이/캐스트/충돌/RNG는 변경하지 않는다. 시각 승인은 로컬 RTX 동일 시점 블라인드 재검토 대기.

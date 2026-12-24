@@ -62,6 +62,13 @@ func _trial() -> void:
 	for id in ['Leaf','Moss','Susuki']:
 		var at:=set_.find_children(id+'*','MultiMeshInstance3D',true,false)
 		check(not at.is_empty(),id+' has no imported forms')
+	# No oak atlas or crossed-card leaf clusters under the named maples.
+	for node:MultiMeshInstance3D in set_.find_children('Leaf*','MultiMeshInstance3D',true,false):
+		var mat:=node.material_override as ShaderMaterial
+		check(mat!=null and mat.shader.resource_path.ends_with("FujiMapleLitter.gdshader"),"maple ground species material")
+		var next:=mat.next_pass as ShaderMaterial if mat!=null else null
+		check(next!=null and next.shader.resource_path.ends_with("FujiMapleContact.gdshader"),"maple geometry contact pass")
+		check(node.multimesh.mesh.get_aabb().size.y>.003,"maple leaf curled thickness")
 	var buds:=Ground._forms(Ground.HERE+'susuki.glb','susuki_%d_l%d',3)
 	check(buds.size()==3,'susuki species variations missing')
 	for group:Array in buds:

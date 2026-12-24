@@ -6,8 +6,8 @@ const BOUNDS := {
 	&'lantern': [Vector3(.95,2.2,.95),Vector3(1.02,2.27,1.02)],
 	&'torii': [Vector3(7.55,7.22,.6),Vector3(7.76,7.35,.75)],
 	&'shrine': [Vector3(3.42,3.49,2.9),Vector3(3.53,3.60,3.08)],
-	&'bridge': [Vector3(2.59,5.27,19.97),Vector3(2.70,5.42,20.10)],
-	&'pier': [Vector3(2.16,2.59,11.96),Vector3(2.25,2.67,12.03)],
+	&'bridge': [Vector3(2.59,6.75,19.97),Vector3(2.70,6.95,20.10)],
+	&'pier': [Vector3(2.16,3.49,11.96),Vector3(2.25,3.57,12.03)],
 	&'rowboat': [Vector3(1.58,.78,3.65),Vector3(1.66,.86,3.73)]
 }
 var failures: Array[String] = []
@@ -38,6 +38,13 @@ func run() -> void:
 		var hi: Vector3 = BOUNDS[kind][1]
 		check(ext.x>=lo.x and ext.y>=lo.y and ext.z>=lo.z and ext.x<=hi.x and ext.y<=hi.y and ext.z<=hi.z,
 				'%s metre limits %s' % [kind,ext])
+		if kind==&'rowboat':
+			# Every allowed mooring yaw, conservative full AABB against
+			# deck edge. Original random draws and game cast checks stay.
+			for i in 21:
+				var yaw:=PI*.5-.1+i*.01
+				var rotated:=Transform3D(Basis(Vector3.UP,yaw),Vector3.ZERO)*mesh.get_aabb()
+				check(3.20-1.11-maxf(-rotated.position.x,rotated.end.x)>.12,"rowboat overlaps pier at allowed yaw")
 		var local_tris := 0
 		for i in mesh.get_surface_count():
 			var data := mesh.surface_get_arrays(i)

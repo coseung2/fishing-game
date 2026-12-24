@@ -34,7 +34,7 @@ godot --headless --path fishing_3d --audio-driver Dummy --script res://tools/sce
 - `shrine`: `(36,height(36,-21),-21)`. 원래 3.2×.6×2.8 기초(+.3), 2.2×2×1.8 본체(+1.6) 충돌과 양옆 스캔 등 2개는 유지한다.
 - `bridge`: `(30,WALK,-1)`. 원래 데크 18개 각 `t=(i+.5)/18`, `z=lerp(9,-11,t)`, `y=WALK-.1+1.6*sin(t*PI)`, X 회전 `cos(t*PI)*1.6*PI/20`, size `(2.4,.14,20/18+.05)`. 물리쪽엔 `solid_at(xf,size)`만 쓰고 양쪽 난간 박스 `(30±1.25,WALK+1.4,-1)`, size `(.15,1.6,20)`를 유지한다. 발소리 태그는 데크 몸체만 `wood`.
 - `pier`: 원점 `(-24,WALK-.35,0)`. 같은 원점에 size (2.2,.14,12) → `solid_at(...).set_meta(&"footstep_surface",&"wood")`. 지주는 충돌을 만들지 않는다.
-- `rowboat`: 원래 세 자리 `(-26.6,0,-4),(-21.4,0,-.8),(-26.6,0,2.4)`, 같은 yaw 난수 3회, `float_on_water(b,.6)`. 네 번째도 반환된 메시를 원래 `sail(…, .9,.3)`에 그대로 넣는다. 침수 판단·물보라·진행 순서를 바꾸지 않는다.
+- `rowboat`: 세 자리 `(-27.20,0,-4),(-20.80,0,-.8),(-27.20,0,2.4)`로 잔교와 선체를 이격(기존 자리에서 물 방향 .60m), 같은 yaw 난수 3회, `float_on_water(b,.6)`. 네 번째도 반환된 메시를 원래 `sail(…, .9,.3)`에 그대로 넣는다. 침수 판단·물보라·진행 순서를 바꾸지 않는다.
 
 ## 출처와 라이선스
 
@@ -45,3 +45,6 @@ godot --headless --path fishing_3d --audio-driver Dummy --script res://tools/sce
 원본 [painted_wooden_bench](https://polyhaven.com/a/painted_wooden_bench) 스캔 형상에 후지에서만 [weathered_brown_planks](https://polyhaven.com/a/weathered_brown_planks)의 2K 나뭇결·노멀·ARM을 사용한다(둘 다 Poly Haven CC0, 이미 Credits에 기록). 원본 색 아틀라스에는 짙은 적색이 프레임 전체에 들어 있었다. 옛 색은 결합부와 마모의 밝기 기준으로만 소량 남기고, 좌판·등받이에 가로 결, 다리에는 세로 결을 입힌다. 원본 노멀과 금속·거칠기 마스크의 작은 고정물은 그대로 읽는다. 목재 2K WebP SHA 앞 16자리(색/노멀/ARM): `85946452cc89eaf9` / `b6b861ce47021c45` / `226851b17645bc1d`. 원본 GLB `bcd5d644b10ca078` (630 삼각형). 새 바이너리 없음.
 
 `_waterfront.bench(self, Vector3(x,WALK,_shore_z(x)+3.6))`를 x=−14/+14에서 각각 한 번 호출한다. 내부에서 원래의 `scenery(...,1.6,PI,90)`를 그대로 사용하며 공용 모델·재질의 원본을 변경하지 않는다. 실제 밑면의 네 위치만 기존 GroundPatch에 작은 자국을 남긴다. 벤치 전체 아래에 검은 판이나 추가 충돌을 넣지 않는다. Godot 4.6.1 `--headless --audio-driver Dummy --script res://tools/scenery/fuji/props/BenchTrial.gd`: 두 티어 90/90, 대표 발바닥과 기존 지면의 차이 0.00~1.14 mm, 원본 배치·충돌·RNG 일치. 이는 실제 렌더 프레임·조명·그림자 품질 판정이 아니다. 정확한 눈 `(-11,2.62,16)`, 회전 `(-53°,5°,0°)`의 `gravel_down` RTX 원본과 동일 조명으로 전후 대조한다.
+
+- v3: 잔교/교각 아래를 바닥까지 연장한 새 생성 메시, 물 아래 반사 패스 클리핑 및 젖은 목재 정반사 억제. 실제 RTX 동일 시점 승인 대기.
+- v3 충돌/캐스트: 기존 `cast_blocked()`는 섬·다리·도리이·잔교(|x+24|<3, z>−1)만 검사하고 세 계류선/원경 배는 검사하지 않는다. 이번에도 배는 렌더 전용 float이며 기존 제한이 바뀌지 않는다. 원래와 동일한 ±.10rad yaw·난수 호출 수를 유지했다. 실제 rowboat.obj AABB를 2,001개 허용 각도로 회전시켰을 때 잔교 시각 바깥선(중심에서 1.11m)에 대한 최소 이격 0.148717m.

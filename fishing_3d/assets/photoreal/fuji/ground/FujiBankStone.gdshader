@@ -21,7 +21,7 @@ void fragment(){
 	// Clip just the underwater *fragment* in the reflected-camera pass.
 	// A block straddling the surface keeps the reflected portion that is dry.
 	if(CAMERA_POSITION_WORLD.y<-.015 && wp.y<-.001) discard;
-	vec2 local=UV/.18;
+	vec2 local=UV/mix(.34,.54,variant);
 	vec2 uv=tile*.5+vec2(.0625)+fract(local)*.375;
 	vec2 dx=dFdx(local)*.375;vec2 dy=dFdy(local)*.375;
 	vec3 stone=textureGrad(grain,uv,dx,dy).rgb;
@@ -32,8 +32,8 @@ void fragment(){
 	float level=.114+.035*sin(wp.x*1.27+wp.z*.52)+.029*sin(wp.x*3.17+wp.z*1.27);
 	float wet=1.-smoothstep(level-.055,level+.10,wp.y);
 	float r=max(wet,rain_wet*.77);
-	ALBEDO=stone*mix(vec3(.82,.84,.85),vec3(1.12,1.03,.90),oxid)*mix(.83,1.12,variant)*mix(.61,1.,core)*mix(vec3(1.),vec3(.53,.57,.60),r);
-	NORMAL_MAP=micro_n;NORMAL_MAP_DEPTH=mix(.67,.42,r);
+	ALBEDO=stone*mix(vec3(.78,.80,.81),vec3(1.04,.98,.89),oxid)*mix(.74,1.03,variant)*mix(.61,1.,core)*mix(vec3(1.),vec3(.53,.57,.60),r);
+	NORMAL_MAP=micro_n;NORMAL_MAP_DEPTH=mix(.43,.33,r);
 	AO=mix(.53,1.,arm.r)*mix(.74,1.,core);
 	ROUGHNESS=mix(clamp(.42+.54*arm.g,.65,.97),.39+.12*arm.g,r);
 	SPECULAR=mix(dry_specular,.29,r);

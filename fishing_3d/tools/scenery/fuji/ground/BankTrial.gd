@@ -120,6 +120,16 @@ func _trial()->void:
 			facing=1
 	check(bad==0 and total<110000,"winding/batch geometry budget")
 	var rays:=0
+	# The visibly landward-facing gravel/grain must not remain in front
+	# of the masonry on the above-water face at the authored shoreline.
+	var max_intrusion:=-INF
+	for i in 288:
+		var x:=Bank.LO+.125+i*.25
+		var toe:=Bank.edge(design.edge,x)
+		var h:float=w.drawn_height(x,toe-.49)
+		max_intrusion=maxf(max_intrusion,h)
+		check(h<-.10,"drawn gravel extends in front of bank at x=%f height=%f"%[x,h])
+	print("FUJI_BANK_FACE max_ground_height_at_front=",max_intrusion)
 	for i in 288:
 		var x:=Bank.LO+.125+i*.25
 		var z:=Bank.edge(design.edge,x)
