@@ -437,10 +437,6 @@ static func house(tools: Dictionary, at: Transform3D, size: Vector2, floors: int
 					Timber.piece(tools.steel, turn * Transform3D(Basis(), Vector3(x, mid, deep - .185)), Vector3(wide, head - sill, .05), .008)
 					Timber.piece(tools.trim, turn * Transform3D(Basis(), Vector3(x, head + .12, deep + .28)), Vector3(wide + .7, .10, .72), .02)
 					continue
-				Timber.piece(tools.glass, turn * Transform3D(Basis(), Vector3(x, mid, deep - .205)), Vector3(wide, head - sill, .02), .002)
-				for s: float in [-1.0, 0.0, 1.0]: Timber.piece(tools.trim, turn * Transform3D(Basis(), Vector3(x + s * (wide * .5 - .02), mid, deep - .10)), Vector3(.05, head - sill, .06), .006)
-				for y: float in [sill + .02, head - .02]: Timber.piece(tools.trim, turn * Transform3D(Basis(), Vector3(x, low + y, deep - .10)), Vector3(wide, .05, .06), .006)
-				Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x, low + sill - .03, deep + .02)), Vector3(wide + .16, .06, .14), .01)
 				var has_ac:=rng.randf()<.16
 				Facade.window(tools,turn,x,low,sill,head,wide,bay,deep,seed_value,side,f,b,has_ac)
 			if f > 0: Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(0, low + .02, deep + .03)), Vector3(long + .06, .16, .10), .015)
@@ -597,6 +593,25 @@ static func _crate(tool:SurfaceTool,pose:Transform3D)->void:
 
 ## A 9 m fishing boat: white moulded hull with its painted strake, a low
 ## wheelhouse aft, line hauler, lamps on the frame, crates, nets and flags.
+## Recessed wheelhouse joinery builds the four actual cabin sides. The
+## dark backing is opaque; no fabricated transparent interior/refraction.
+static func _boat_windows(root:Node3D,house_z:float,beam:float,seed_value:int,white:Material)->void:
+	var tools:Dictionary={}
+	for id:String in ['glass','frame','seal']:tools[id]=Mesher.surface()
+	for side in 4:
+		var turn:=Transform3D(Basis(Vector3.UP,float(side)*PI*.5),Vector3(0.,0.,house_z))
+		var w:=beam*.60 if side%2==0 else 2.
+		var deep:=1. if side%2==0 else beam*.30
+		Facade.glazed_opening(tools,turn,0.,1.86,.60,w,deep,2 if side%2==0 else 3,seed_value+side,.056)
+		if side==2:
+			for sign_x:float in [-1.,1.]:
+				var a:=Vector3(sign_x*w*.25,1.58,deep-.018)
+				var b:=a+Vector3(sign_x*.13,.25,-.026)
+				Facade.rod(tools.seal,turn,a,b,.008,6)
+				Facade.rod(tools.seal,turn,b-Vector3(.10,.035,0.),b+Vector3(.10,.035,0.),.009,6)
+	Timber.put(root,tools.glass,Facade.glazing()).name='WheelhouseGlazing'
+	Timber.put(root,tools.frame,white).name='WheelhouseFrames'
+	Timber.put(root,tools.seal,Facade.gasket_material()).name='WheelhouseGaskets'
 static func boat(world, trim: String, seed_value: int) -> Node3D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
@@ -657,13 +672,9 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 	var house_z := long * .20
 	var cab := Mesher.surface()
 	Timber.piece(cab, Transform3D(Basis(), Vector3(0, 1.02, house_z)), Vector3(beam * .60, 1.12, 2.0), .07)
-	for x: float in [-1.0, 1.0]:
-		for z: float in [-.93, -.05, .93]: Timber.piece(cab, Transform3D(Basis(), Vector3(x * beam * .27, 1.86, house_z + z)), Vector3(.10, .62, .12), .02)
 	Timber.piece(cab, Transform3D(Basis(Vector3.RIGHT, .02), Vector3(0, 2.21, house_z + .02)), Vector3(beam * .68, .10, 2.35), .045)
 	Timber.put(root, cab, white)
-	var panes := Mesher.surface()
-	Timber.piece(panes, Transform3D(Basis(), Vector3(0, 1.86, house_z)), Vector3(beam * .56, .60, 1.84), .02)
-	Timber.put(root, panes, dark)
+	_boat_windows(root,house_z,beam,seed_value,white)
 	var belt := Mesher.surface()
 	Timber.piece(belt, Transform3D(Basis(), Vector3(0, 1.50, house_z)), Vector3(beam * .61, .09, 2.02), .02)
 	Timber.put(root, belt, band)

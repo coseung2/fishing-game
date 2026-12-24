@@ -573,10 +573,10 @@ func _sign(text:String,at:Vector3,high:float,ink:Color,yaw:=PI)->void:
 
 func _house_tools()->Dictionary:
 	var out:={}
-	for id in ['wall','trim','glass','roof','steel','seal','shutter','pipe']: out[id]=Mesher.surface()
+	for id in ['wall','trim','glass','roof','steel','seal','shutter','pipe','frame','oxide']: out[id]=Mesher.surface()
 	return out
 func _house_put(tools:Dictionary,wall:Material,roof:Material)->void:
-	var by:={'wall':wall,'trim':paint('f2efe8',.5),'glass':paint('2a3439',.2,.2),'roof':roof,'steel':paint('6d7378',.5,.6),'seal':paint('252a2a',.88),'shutter':Timber.finish('green_metal_rust',.55,Color('8a9991'),.79),'pipe':paint('a9a89f',.76,.08)}
+	var by:={'wall':wall,'trim':paint('f2efe8',.5),'glass':preload('res://maps/photoreal/harbour/HarbourFacade.gd').glazing(),'roof':roof,'steel':paint('6d7378',.5,.6),'seal':paint('252a2a',.88),'shutter':Timber.finish('green_metal_rust',.55,Color('8a9991'),.79),'pipe':paint('a9a89f',.76,.08),'frame':preload('res://maps/photoreal/harbour/HarbourFacade.gd').frame_material(),'oxide':Timber.finish('rusty_metal_02',.9,Color('75614c'),.85)}
 	for id:String in tools:
 		var arrays:Array=tools[id].commit_to_arrays()
 		if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX]==null or arrays[Mesh.ARRAY_VERTEX].is_empty():continue

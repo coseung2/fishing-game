@@ -2,7 +2,7 @@ extends RefCounted
 ## Small coastal building joinery in actual facade-local metres.
 ## Low-sided cylinders and boxes avoid high bevel overdraw; no RNG.
 const Mesher=preload('res://assets/AquariumMeshes.gd')
-static func _append(tool:SurfaceTool,mesh:Mesh,tf:Transform3D)->void:
+static func _append(tool:SurfaceTool,mesh:Mesh,tf:Transform3D,tint:=Color.WHITE)->void:
 	var ar:=mesh.surface_get_arrays(0)
 	var v:PackedVector3Array=ar[Mesh.ARRAY_VERTEX]
 	var n:PackedVector3Array=ar[Mesh.ARRAY_NORMAL]
@@ -11,11 +11,11 @@ static func _append(tool:SurfaceTool,mesh:Mesh,tf:Transform3D)->void:
 	var ct:=ix.size() if not ix.is_empty() else v.size()
 	for i in ct:
 		var j:int=ix[i] if not ix.is_empty() else i
-		Mesher._vert(tool,tf*v[j],(tf.basis*n[j]).normalized(),uv[j])
-static func box(tool:SurfaceTool,at:Transform3D,p:Vector3,size:Vector3,basis:=Basis.IDENTITY)->void:
+		Mesher._vert(tool,tf*v[j],(tf.basis*n[j]).normalized(),uv[j],tint)
+static func box(tool:SurfaceTool,at:Transform3D,p:Vector3,size:Vector3,basis:=Basis.IDENTITY,tint:=Color.WHITE)->void:
 	var m:=BoxMesh.new()
 	m.size=size
-	_append(tool,m,at*Transform3D(basis,p))
+	_append(tool,m,at*Transform3D(basis,p),tint)
 static func rod(tool:SurfaceTool,at:Transform3D,a:Vector3,b:Vector3,radius:float,sides:=8)->void:
 	var v:=b-a
 	if v.length_squared()<1e-8:return
@@ -27,15 +27,49 @@ static func rod(tool:SurfaceTool,at:Transform3D,a:Vector3,b:Vector3,radius:float
 	m.top_radius=radius;m.bottom_radius=radius;m.height=v.length()
 	m.radial_segments=sides;m.rings=0
 	_append(tool,m,at*Transform3D(Basis(x,y,z),(a+b)*.5))
+## Closed individual glazing panes, not a transparent solid box.
+static func glazing()->StandardMaterial3D:
+	var m:=StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo=true
+	m.roughness=.23
+	m.metallic=0.
+	m.metallic_specular=.68
+	return m
+static func frame_material()->StandardMaterial3D:
+	var m:=StandardMaterial3D.new()
+	m.albedo_color=Color('b4b8b2')
+	m.roughness=.46
+	m.metallic=.18
+	return m
+static func gasket_material()->StandardMaterial3D:
+	var m:=StandardMaterial3D.new()
+	m.albedo_color=Color('202729')
+	m.roughness=.83
+	m.metallic_specular=.18
+	return m
+static func glazed_opening(tools:Dictionary,turn:Transform3D,x:float,y:float,h:float,w:float,deep:float,count:int,style:int,recess:float)->void:
+	var pitch:=w/float(count)
+	var bar:=.044
+	box(tools.seal,turn,Vector3(x,y,deep-recess-.024),Vector3(w,h,.025))
+	for k in count:
+		var px:=x-w*.5+(float(k)+.5)*pitch
+		var tint:Color=[Color('26343b'),Color('35454a'),Color('263a3c'),Color('43504f')][posmod(style+k*3,4)]
+		box(tools.glass,turn,Vector3(px,y,deep-recess),Vector3(pitch-bar-.008,h-.094,.012),Basis.IDENTITY,tint.srgb_to_linear())
+		for edge:float in [-1.,1.]:
+			box(tools.seal,turn,Vector3(px+edge*(pitch*.5-.023),y,deep-recess+.01),Vector3(.014,h-.06,.018))
+			box(tools.seal,turn,Vector3(px,y+edge*(h*.5-.041),deep-recess+.01),Vector3(pitch-.055,.014,.018))
+	for k in count+1:
+		var jx:=clampf(x-w*.5+float(k)*pitch,x-w*.5+bar*.5,x+w*.5-bar*.5)
+		box(tools.frame,turn,Vector3(jx,y,deep-recess*.5+.004),Vector3(bar,h,recess+.012))
+	for edge:float in [-1.,1.]:
+		box(tools.frame,turn,Vector3(x,y+edge*(h*.5-bar*.5),deep-recess*.5+.004),Vector3(w-bar*2.,bar,recess+.012))
 static func window(tools:Dictionary,turn:Transform3D,x:float,low:float,sill:float,head:float,wide:float,bay:float,deep:float,seed_value:int,side:int,floor_no:int,bay_no:int,has_ac:bool)->void:
 	var mid:=low+(sill+head)*.5
 	var h:=head-sill
-	for edge:float in [-1.,1.]:
-		box(tools.seal,turn,Vector3(x+edge*(wide*.5-.025),mid,deep-.176),Vector3(.032,h-.06,.025))
-		box(tools.seal,turn,Vector3(x,mid+edge*(h*.5-.025),deep-.176),Vector3(wide-.06,.028,.025))
-	for edge:float in [-1.,1.]:box(tools.steel,turn,Vector3(x+edge*wide*.255,mid,deep-.14),Vector3(.024,h-.1,.032))
-	box(tools.trim,turn,Vector3(x,mid-.04,deep-.105),Vector3(wide-.04,.038,.04))
 	var style:=posmod(seed_value*31+side*17+floor_no*13+bay_no*7,11)
+	glazed_opening(tools,turn,x,mid,h,wide,deep-.04,2,style,.155)
+	box(tools.wall,turn,Vector3(x,low+sill-.044,deep-.02),Vector3(wide+.15,.07,.25),Basis(Vector3.RIGHT,.085))
+	box(tools.frame,turn,Vector3(x,low+sill-.081,deep+.103),Vector3(wide+.11,.025,.025))
 	if style in [0,1,2] and wide>.8:
 		var sign_x:float=-1.0 if style==1 else 1.0
 		var panel_w:=wide*.42
@@ -67,7 +101,7 @@ static func window(tools:Dictionary,turn:Transform3D,x:float,low:float,sill:floa
 		for dx:float in [-.28,.28]:
 			box(tools.steel,turn,Vector3(ax+dx,ay-.29,deep+.14),Vector3(.042,.044,.32))
 			box(tools.steel,turn,Vector3(ax+dx,ay-.42,deep+.024),Vector3(.042,.26,.055))
-			rod(tools.steel,turn,Vector3(ax+dx,ay-.51,deep+.04),Vector3(ax+dx,ay-.285,deep+.27),.018,6)
+			rod(tools.oxide,turn,Vector3(ax+dx,ay-.51,deep+.04),Vector3(ax+dx,ay-.285,deep+.27),.018,6)
 		var pipe_x:=ax+.39
 		rod(tools.pipe,turn,Vector3(pipe_x,ay-.15,deep+.19),Vector3(pipe_x+.10,ay-.15,deep+.095),.025)
 		rod(tools.pipe,turn,Vector3(pipe_x+.10,ay-.15,deep+.095),Vector3(pipe_x+.10,mid-.12,deep+.095),.025)
@@ -80,5 +114,5 @@ static func rain_pipe(tools:Dictionary,turn:Transform3D,long:float,deep:float,ta
 	rod(tools.pipe,turn,Vector3(x,tall-.18,z),Vector3(x,tall+.03,deep+.02),.044,10)
 	rod(tools.pipe,turn,Vector3(x,.26,z),Vector3(x,.15,z+.22),.044,10)
 	for i in range(1,int(tall/1.55)+1):
-		box(tools.steel,turn,Vector3(x,i*1.55,deep+.035),Vector3(.15,.035,.067))
+		box(tools.oxide if posmod(seed_value+i,4)==0 else tools.steel,turn,Vector3(x,i*1.55,deep+.035),Vector3(.15,.035,.067))
 		rod(tools.pipe,turn,Vector3(x,i*1.55-.035,z),Vector3(x,i*1.55+.035,z),.048,10)
