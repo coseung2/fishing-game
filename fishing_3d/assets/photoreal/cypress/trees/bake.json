@@ -7,46 +7,46 @@
         [
           21260,
           39400,
-          19184
+          21792
         ],
         [
           6520,
           8840,
-          10356
+          11772
         ],
         [
           2662,
           2400,
-          3640
+          4128
         ],
         [
           720,
           1440,
-          668
+          756
         ]
       ],
       "leaf_and_moss_cards": [
         [
           4925,
-          1199
+          1362
         ],
         [
           2210,
-          863
+          981
         ],
         [
           600,
-          455
+          516
         ],
         [
           360,
-          167
+          189
         ]
       ],
       "host_boughs": 626,
       "moss_host_anchors": 72,
-      "bytes": 5102544,
-      "sha256": "783c9f62cd8950e7330893992fc98118fba6777943d8dc4a383bc35792172a73"
+      "bytes": 5293660,
+      "sha256": "83142124d7b2c6ad9784f3132dd7a22a66d6c2d5e2df2d9a2848cf7dfac00f82"
     },
     "bald_fork": {
       "seed": 184921,
@@ -54,46 +54,46 @@
         [
           21400,
           39440,
-          18800
+          22416
         ],
         [
           6620,
           8848,
-          10152
+          12096
         ],
         [
           3308,
           2400,
-          3568
+          4248
         ],
         [
           744,
           1440,
-          656
+          780
         ]
       ],
       "leaf_and_moss_cards": [
         [
           4930,
-          1175
+          1401
         ],
         [
           2212,
-          846
+          1008
         ],
         [
           600,
-          446
+          531
         ],
         [
           360,
-          164
+          195
         ]
       ],
       "host_boughs": 627,
       "moss_host_anchors": 72,
-      "bytes": 5104688,
-      "sha256": "61b1a5bf0ee322f15ba5d6b932631b206bc3a4a483b60ec0bf86d77260364682"
+      "bytes": 5369140,
+      "sha256": "2a8fce2e62b585cbef58d55a9e52ed13b653210f03aba64742d07f58e2897d43"
     },
     "water_oak": {
       "seed": 44173,
@@ -101,46 +101,46 @@
         [
           17460,
           32280,
-          17248
+          20064
         ],
         [
           5280,
           7224,
-          9312
+          10836
         ],
         [
           2410,
           1920,
-          3272
+          3816
         ],
         [
           672,
           960,
-          600
+          696
         ]
       ],
       "leaf_and_moss_cards": [
         [
           4035,
-          1078
+          1254
         ],
         [
           1806,
-          776
+          903
         ],
         [
           480,
-          409
+          477
         ],
         [
           240,
-          150
+          174
         ]
       ],
       "host_boughs": 504,
       "moss_host_anchors": 22,
-      "bytes": 4284552,
-      "sha256": "0d54afd9b291dec14ac7297c7ba5869016e27f809ae3e1e94ef121f8f7f38407"
+      "bytes": 4491556,
+      "sha256": "85e2995c8d840b6813a6b9a527751953bb3424126ef4dff3a3c4b7a7f6115dce"
     },
     "knee": {
       "seed": 184907,
@@ -173,12 +173,12 @@
   "sprays": {
     "cypress_far_color.webp": "604cc75b8fc0506cadf7d3cd42521a89687a96a15d0cf18cf76309b11f18010f",
     "cypress_near_color.webp": "7925c5bfeae5420dd443bfdee02a40f4bb9e9676abba3f39ccdbf9ec75f7e77a",
-    "moss_color.webp": "14d5a87b4ead406c5dc7e6c02133aa4b6b80fb5ae93f5ecdd9299907814f6628",
+    "moss_color.webp": "7c702375f5a036f46747311d250c5170a3e7a40cba95f683f1420eb9445e65cb",
     "oak_far_color.webp": "7cac5867c909551f864e107605a856873cf406383f24b8251d9002eec23c22ba",
     "oak_near_color.webp": "fe30348cbf420c7e9ad678749678d86a99e9b1a3c9b3f0d97a858b69f53d26fd",
     "cypress_far_nt.webp": "e794e6245bb28cf96713d33f0f2d6d3effd0f561e78ade3dab09e2e6c396226c",
     "cypress_near_nt.webp": "c98b5892a21a24e787feb0ed33bc70a536c207b7c14a419e4fc33f6d38c54f6f",
-    "moss_nt.webp": "1b03eb3c8286ee17053b790211c951df4957a975e71003020a40743341198e49",
+    "moss_nt.webp": "d7412c16b57dc100795a8c405b009d22eb48cdda27b1b0645d0ff2048205c32d",
     "oak_far_nt.webp": "04ed71d5eefd6e865d4f301d6e0079a828da39df4a96e82bf543ba33695a0473",
     "oak_near_nt.webp": "a24440cd0fbb4e61d9bcd203548066e5f7fc7aed4ca68927bfa06e46aaaf089f"
   }

@@ -32,13 +32,13 @@ void fragment() {
 	float light = dot(c.rgb, vec3(0.3, 0.59, 0.11));
 	// Faded to wet umber and tape-brown, keeping only a hint of the scan's red.
 	vec3 base = mix(c.rgb, vec3(light) * vec3(1.02, 0.80, 0.58), 0.78);
-	base *= vec3(0.66, 0.55, 0.43);
-	base *= mix(0.80, 1.06, fract(pick * 13.3));
+	base *= vec3(0.54, 0.46, 0.37);
+	base *= mix(0.76, 1.08, fract(pick * 13.3));
 	base = mix(base, base * vec3(0.88, 0.82, 0.72), smoothstep(0.35, 1.0, fract(pick * 7.7)));
 	if (!FRONT_FACING) base = mix(base, vec3(dot(base, vec3(0.34))), 0.35);
 	float shade = mix(0.58, 1.0, smoothstep(0.25, 0.75, open));
 	float wet = clamp(max(rain_wet, soak), 0.0, 1.0);
-	ALBEDO = base * shade * mix(1.0, 0.70, wet);
+	ALBEDO = base * shade * mix(1.0, 0.60, wet);
 	BACKLIGHT = ALBEDO * 0.22;
 	AO = shade;
 	AO_LIGHT_AFFECT = 0.15;

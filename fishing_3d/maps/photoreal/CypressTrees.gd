@@ -6,7 +6,7 @@ extends RefCounted
 const ROOTS:=preload('res://maps/photoreal/CypressRootShapes.gd')
 const DIR:='res://assets/photoreal/cypress/trees/'
 const SHADER:=preload('res://assets/photoreal/cypress/trees/BayouTree.gdshader')
-const LEAF:=preload('res://maps/photoreal/SprayLeaf.gdshader')
+const LEAF:=preload('res://maps/photoreal/CypressSprayLeaf.gdshader')
 const CASTER:=preload('res://maps/photoreal/SprayShade.gdshader')
 const EYE:=4
 const BOTH:=1

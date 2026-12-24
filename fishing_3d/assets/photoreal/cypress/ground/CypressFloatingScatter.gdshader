@@ -16,7 +16,12 @@ float noise(vec2 p) {
 
 void vertex() {
 	organ = COLOR.a;
-	on_water = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// Clumps ride the ripples a few millimetres up and down instead of lying
+	// as a decal glued to the water plane.
+	at.y += .0055 * sin(TIME * 1.15 + at.x * 3.3 + at.z * 4.7) + .0025 * sin(TIME * .72 - at.x * 5.1 + at.z * 2.9);
+	VERTEX = (inverse(MODEL_MATRIX) * vec4(at, 1.0)).xyz;
+	on_water = at.xz;
 	root_xz = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xz;
 }
 
@@ -41,7 +46,11 @@ void fragment() {
 		float exists = step(.15, h2);
 		float leaf = 1.0 - smoothstep(.27, .43, rad);
 		float mott = noise(on_water * 2.3 + root_xz * 1.7) * .55 + noise(on_water * 7.1) * .45;
-		float cover = mix(exists * leaf, .82 + .12 * mott, dense);
+		// Fringes break into isolated fronds instead of a cut-out decal edge.
+		float patcht = smoothstep(.36, .58, mott);
+		float loose = step(.34, h2) * step(.22, hash(cell + 9.3));
+		float fringe = mix(loose, 1.0, patcht);
+		float cover = mix(exists * leaf * fringe, .82 + .12 * mott, dense);
 		if (cover < mix(.40, .56, dense)) discard;
 		vec3 dark = vec3(.022, .052, .012);
 		vec3 mid = vec3(.062, .112, .032);

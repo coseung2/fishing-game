@@ -38,13 +38,16 @@ void fragment() {
     float own = fract(sin((row+1.37)*12.9898)*43758.5453);
     base *= 1.+planks*(own*2.-1.);
     // Recessed iron nail heads in pairs near both edges of each deck board;
-    // only on board tops, and metric-small so they read as heads, not bars.
+    // only on board tops. Width and length are separate metric axes, so each
+    // head is a ~1.2 cm disc, never a strip ruled along the plank.
     if (planks>0.05 && coverage<0.85 && world_n.y>.82) {
+        const float BOARD_W=.14;
         float ruv = fract(UV.y*13.0+.001);
-        float along = fract(world_at.z*1.22+.11);
-        float edge_n = step(abs(ruv-.23),.055)+step(abs(ruv-.77),.055);
-        float nail = edge_n*(1.-smoothstep(.006,.014,abs(along-.5)));
-        base *= mix(1.0,.48,clamp(nail,0.,1.));
+        float du = min(abs(ruv-.23),abs(ruv-.77))*BOARD_W;
+        float along = fract(world_at.z*1.10+.11);
+        float dv = (along-.5)/1.10;
+        float nail = 1.-smoothstep(.0046,.0062,sqrt(du*du+dv*dv));
+        base *= mix(1.0,.50,nail);
     }
     // The real lake datum is y=0. A broken dark water mark climbs 20-40 cm
     // up every wet pile and post, not to dry shirts, sign or roof materials.
@@ -60,19 +63,29 @@ void fragment() {
         base *= mix(1.,.84,damp);
     }
     ALBEDO = base*mix(vec3(1.),vec3(.68,.72,.60),max(wet,damp*.4));
-    // Under a roof: the deck, beams and the foot of each post sit in the
-    // building's own shade instead of full open-sky light.
+    // Under a roof: occlusion in the AO channel, not a flat albedo darkening;
+    // the wood grain and direct light keep their contrast.
+    float shelter_under=0.0;
+    float shelter_occ=1.0;
     if (shelter>0.0) {
         float under= (1.-smoothstep(3.2,4.2,world_at.y));
         under*= smoothstep(-5.4,-4.0,world_at.x)*(1.-smoothstep(4.0,5.4,world_at.x));
         under*= smoothstep(-5.2,-3.6,world_at.z)*(1.-smoothstep(7.0,8.6,world_at.z));
         float foot= smoothstep(floor_y-.25,floor_y+.05,world_at.y)*(1.-smoothstep(floor_y+.15,floor_y+.75,world_at.y));
-        ALBEDO*= mix(1.0,.40,under)*(1.0-.28*foot);
+        shelter_under=under;
+        shelter_occ=mix(1.0,.46,under)*(1.0-.36*foot);
     }
     NORMAL_MAP=texture(normal_scan,uv).rgb;
     NORMAL_MAP_DEPTH=relief;
     ROUGHNESS=clamp(rough_floor+(1.-rough_floor)*arm.g,.12,.98)*(1.-.19*max(wet,damp*.5));
-    AO=mix(1.,arm.r,.84);
+    AO=mix(1.,arm.r,.84)*shelter_occ;
+    AO_LIGHT_AFFECT=mix(0.2,0.62,shelter_under);
+    // Only the water's mirrored camera sees this fill, standing in for the
+    // lake's reflected light on wet undersides; real night wood emits nothing.
+    if (CAMERA_POSITION_WORLD.y<0.0) {
+        float night=1.0-smoothstep(.25,.75,dot(day_light,vec3(.333)));
+        EMISSION+=base*vec3(.10,.13,.16)*night*mix(.35,.78,wicks)*(1.-shelter_under);
+    }
     METALLIC=metal*(.61+.39*arm.b);
     SPECULAR=.23+.18*metal;
     EMISSION=paint.rgb*ember*(.89+.11*arm.r);

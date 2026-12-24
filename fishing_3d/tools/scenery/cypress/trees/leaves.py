@@ -162,77 +162,85 @@ def bough(rng, sprays, wide, tall, size, layers, spread):
 
 
 def moss_drape(rng, wide, tall):
-    """Tillandsia usneoides: grey-green moss hanging as one ragged curtain.
-    A broad wrapped crown over the limb, then locks of tangled strands that
-    merge and lean into each other, joined by looping cross strands and tiny
-    curled leaves. Air shows only through the weave, not as separate threads."""
+    """Tillandsia usneoides cell: separate grey-green strands in loose clumps,
+    kept inside the cell with transparent margins so a card never shows a cut
+    edge. Each strand varies along its length and carries broken curls."""
     R = rng.uniform
     p = Plate()
-    dull, pale = linear((72, 78, 62)), linear((112, 118, 97))
-    locks = rng.randint(4, 5)
+    dull, pale = linear((72, 78, 62)), linear((108, 114, 94))
+    locks = rng.randint(3, 4)
     centres = []
+    xmax, xmin = .36 * wide, -.36 * wide
+    top0 = tall - .055
     for lock in range(locks):
-        cx = ((lock + .5) / locks - .5) * .80 * wide + R(-.03, .03) * wide
+        cx = ((lock + .5) / locks - .5) * .58 * wide + R(-.02, .02) * wide
         centres.append(cx)
-        spread = R(.065, .105) * wide
-        reach = R(.72, 1.0)
-        strands = rng.randint(15, 20)
-        # Broad twisted mat around the branch over the whole lock.
+        spread = R(.045, .072) * wide
+        reach = R(.58, .98)
+        strands = rng.randint(11, 16)
+        # Twisted crown over the limb, well inside the cell margin.
         for w in range(2):
-            ya = tall - .012 - w * .036
+            ya = top0 - w * .030
             wrap = []
             for k in range(13):
                 t = k / 12.
-                x0 = cx - .90 * spread
-                x1 = cx + .90 * spread
-                wrap.append(np.array((mix(x0, x1, t), ya - .022 * math.sin(t * math.pi * 3 + w * 1.2) + .006 * math.sin(t * 17 + w),
-                                      .028 * math.sin(t * math.pi * 2 + w * 1.7))))
-            p.twig(wrap, R(.0030, .0040), .0022, mix(dull, pale, R(.3, .65)))
+                x0 = max(xmin, cx - .72 * spread)
+                x1 = min(xmax, cx + .72 * spread)
+                wrap.append(np.array((mix(x0, x1, t), ya - .019 * math.sin(t * math.pi * 3 + w * 1.2) + .005 * math.sin(t * 17 + w),
+                                      .022 * math.sin(t * math.pi * 2 + w * 1.7))))
+            p.twig(wrap, R(.0025, .0033), .0019, mix(dull, pale, R(.3, .65)) * R(.75, 1.15))
         for i in range(strands):
             x0 = cx + rng.gauss(0, spread)
-            x0 = max(-.48 * wide, min(.48 * wide, x0))
-            long = tall * .94 * min(1., reach * R(.66, 1.0) + (R(0, .14) if rng.random() < .25 else 0.))
-            lean = R(-.10, .10) * wide
-            x1 = max(-.49 * wide, min(.49 * wide, x0 + lean))
+            x0 = max(xmin, min(xmax, x0))
+            long = tall * .88 * min(1., reach * R(.55, 1.0) + (R(0, .12) if rng.random() < .22 else 0.))
+            lean = R(-.06, .06) * wide
+            x1 = max(xmin, min(xmax, x0 + lean))
             ph, ph2 = R(0, TAU), R(0, TAU)
-            z = R(-.055, .055)
+            z = R(-.045, .045)
             steps = max(8, int(long / .026))
             path = []
             for k in range(steps + 1):
                 t = k / steps
-                y = tall - .012 - long * t
-                taper = 1. - .30 * t
-                x = x0 + (x1 - x0) * t ** 1.35 + (.015 * math.sin(t * 7.5 + ph) + .010 * math.sin(t * 15.0 + ph2)) * taper * min(1, t * 4)
-                path.append(np.array((x, y, z + .018 * math.sin(t * 6.3 + ph2) * taper)))
+                y = top0 - long * t
+                taper = 1. - .28 * t
+                x = x0 + (x1 - x0) * t ** 1.3 + (.010 * math.sin(t * 7.5 + ph) + .007 * math.sin(t * 15.0 + ph2)) * taper * min(1, t * 4)
+                path.append(np.array((max(xmin, min(xmax, x)), y, z + .014 * math.sin(t * 6.3 + ph2) * taper)))
             c = mix(dull, pale, np.clip(rng.gauss(.42, .23) + z * 5, 0, 1))
-            thick = R(.0017, .0028)
-            p.twig(path, thick, thick * .62, c)
+            thick = R(.0016, .0025)
+            # Piecewise strand tone: .6 to 1.3x along the same hanging lock.
+            gate = [R(.60, 1.30) for _ in range(3)]
+            gate[1] = max(.60, min(1.30, gate[0] * R(.78, 1.22)))
+            gate[2] = max(.60, min(1.30, gate[1] * R(.78, 1.22)))
+            for g in range(3):
+                k0 = steps * g // 3
+                k1 = steps * (g + 1) // 3
+                if k1 > k0:
+                    p.twig(path[k0:min(len(path), k1 + 1)], thick, thick * .62, c * gate[g])
             for k in range(1, steps + 1):
                 a = along(path, (k - rng.random()) / steps)
-                way = unit(np.array((R(-1.3, 1.3), R(-1.2, .15), R(-.45, .45))))
-                leaf = R(.010, .024)
+                way = unit(np.array((R(-1.2, 1.2), R(-1.2, .15), R(-.40, .40))))
+                leaf = R(.008, .020)
                 bend = np.array((R(-.55, .55), -.5, 0)) * leaf
                 q = [a, a + way * leaf * .5 + bend * .15, a + way * leaf * .92 + bend * .6]
-                p.twig(q, .0017, .0009, c * R(.82, 1.16))
-    # Loose strands wandering across neighbouring locks bind them into a sheet.
-    for _ in range(locks + 5):
+                p.twig(q, .0015, .0008, c * R(.62, 1.30))
+    # A few wandering strands bind neighbouring locks into a clump.
+    for _ in range(max(1, locks)):
         l = rng.randrange(max(1, len(centres) - 1))
         xa, xb = centres[l], centres[min(l + 1, len(centres) - 1)]
         if xb < xa: xa, xb = xb, xa
-        y0 = tall * R(.45, .92)
-        drop = tall * R(.12, .34)
-        x0, x1 = xa + R(-.05, .12) * wide, xb + R(-.12, .05) * wide
+        y0 = tall * R(.42, .86)
+        drop = tall * R(.10, .26)
+        x0, x1 = max(xmin, xa + R(-.03, .07) * wide), min(xmax, xb + R(-.07, .03) * wide)
         ph = R(0, TAU)
         pts = []
         steps = max(6, int((abs(x1 - x0) + drop) / .028))
         for k in range(steps + 1):
             t = k / steps
-            x = mix(x0, x1, t) + .032 * wide * math.sin(t * math.pi * 2)
-            y = y0 - drop * t + .040 * math.sin(t * math.pi * 3 + ph)
-            pts.append(np.array((x, y, R(-.04, .04) + .015 * math.sin(t * 9 + ph))))
-        p.twig(pts, R(.0014, .0022), .0015, mix(dull, pale, R(.3, .7)))
+            x = max(xmin, min(xmax, mix(x0, x1, t) + .018 * wide * math.sin(t * math.pi * 2)))
+            y = y0 - drop * t + .032 * math.sin(t * math.pi * 3 + ph)
+            pts.append(np.array((x, max(.10, min(top0, y)), R(-.03, .03) + .012 * math.sin(t * 9 + ph))))
+        p.twig(pts, R(.0013, .0020), .0013, mix(dull, pale, R(.3, .7)) * R(.75, 1.22))
     return p
-
 
 def main():
     a = argparse.ArgumentParser()

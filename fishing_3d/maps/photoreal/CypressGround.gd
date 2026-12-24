@@ -7,6 +7,9 @@ const HERE := "res://assets/photoreal/cypress/ground/"
 const MAIN := "cypress/ground/mud_forest"
 const ALT := "cypress/ground/brown_mud_02"
 const SEED := 18490703
+const BAIT_FOOT := Vector2(5.9,36.9)
+const EAST_EYE := Vector2(32.0,26.0)
+const EAST_BLOCK := Vector2(44.13,27.5)
 const OX := Vector2(0.,-24.)
 const PEBBLE := [Color("645e4f"), Color("868174"), Color("847a68"), Color("565447"), Color("736f63")]
 const LEE := [Vector2(7.4,17.6),Vector2(8.4,16.2),Vector2(-14.,-9.),Vector2(-17.,-17.),Vector2(-15.,-24.),Vector2(-8.8,-33.),Vector2(14.5,-11.),Vector2(16.,-19.),
@@ -86,8 +89,12 @@ static func plan(world) -> Dictionary:
 		var direction := Vector2.from_angle(a+PI*.5+rng.randf_range(-.40,.40))
 		for j in rng.randi_range(9,18):
 			var p := at+direction*rng.randfn(0.,1.85)+direction.orthogonal()*rng.randfn(0.,.63)
-			var scale := rng.randf_range(.54,.93) if type=="cattail" else rng.randf_range(.71,1.24)
+			var scale := rng.randf_range(.71,1.24)
 			var y:=float(world.drawn_height(p.x,p.y))
+			if type=="cattail":
+				var eb:=EAST_BLOCK-EAST_EYE
+				var et:=clampf((p-EAST_EYE).dot(eb)/eb.length_squared(),0.,1.)
+				if p.distance_to(EAST_EYE+eb*et)<3.4: continue
 			if _hard(p,scale*.57) or not _clear_trunks(world,p,scale*.41): continue
 			if type=="cattail" and (y<-.61 or y>.28): continue
 			if type=="sedge" and (y<-.23 or y>.69): continue
@@ -255,7 +262,7 @@ static func understory(world,skin=null) -> void:
 		var many:int = {"fern":7,"shrub":3,"herb":5,"grass":6,"branch":1}[kind]
 		for j in rng.randi_range(maxi(1,many-3),many):
 			var p := mid + Vector2(rng.randfn(0.,1.25),rng.randfn(0.,1.25))
-			if p.distance_to(Vector2(5.9,36.9))<2.7: continue
+			if kind=="branch" and p.distance_to(BAIT_FOOT)<2.4: continue
 			var size:float = rng.randf_range(.75,1.35)*{"fern":1.25,"shrub":1.05,"herb":1.2,"grass":1.1,"branch":1.0}[kind]
 			var yaw := rng.randf()*TAU
 			if maxf(absf(p.x),absf(p.y))>98.0 or _bank(world,p)<1.4 or _hard(p,.7) or not _clear_trunks(world,p,.25): continue
@@ -300,10 +307,10 @@ static func understory(world,skin=null) -> void:
 	var yard := RandomNumberGenerator.new()
 	yard.seed = SEED + 307
 	var yard_cells := {}
-	var yard_cap := {"grass":390,"herb":130,"fern":105,"shrub":150,"roots":0,"branch":34}
+	var yard_cap := {"grass":390,"herb":130,"fern":105,"shrub":150,"roots":12,"branch":34}
 	var yard_n := {}
 	for site in 9500:
-		if yard_n.get("grass",0)>=yard_cap.grass and yard_n.get("herb",0)>=yard_cap.herb and yard_n.get("fern",0)>=yard_cap.fern and yard_n.get("shrub",0)>=yard_cap.shrub and yard_n.get("roots",0)>=0 and yard_n.get("branch",0)>=yard_cap.branch: break
+		if yard_n.get("grass",0)>=yard_cap.grass and yard_n.get("herb",0)>=yard_cap.herb and yard_n.get("fern",0)>=yard_cap.fern and yard_n.get("shrub",0)>=yard_cap.shrub and yard_n.get("roots",0)>=yard_cap.roots and yard_n.get("branch",0)>=yard_cap.branch: break
 		var p := Vector2(yard.randf_range(1.2,24.5),yard.randf_range(33.6,56.0))
 		if p.x>7.2 and p.x<14.8 and p.y>39.1 and p.y<46.2: continue
 		if p.x>9.55 and p.x<12.45 and p.y>38.4 and p.y<39.5: continue
@@ -312,13 +319,14 @@ static func understory(world,skin=null) -> void:
 		var y:=float(world.drawn_height(p.x,p.y))
 		if y<.02 or y>5.6 or not _clear_trunks(world,p,.26): continue
 		var pick := yard.randf()
-		var kind := "grass" if pick<.48 else ("herb" if pick<.68 else ("fern" if pick<.79 else ("shrub" if pick<.92 else "branch")))
+		var kind := "grass" if pick<.48 else ("herb" if pick<.68 else ("fern" if pick<.79 else ("shrub" if pick<.90 else ("roots" if pick<.95 else "branch"))))
+		if kind=="branch" and p.distance_to(BAIT_FOOT)<2.2: continue
 		if yard_n.get(kind,0)>=int(yard_cap[kind]): continue
 		var size := yard.randf_range(.50,1.30) if kind=="grass" else (yard.randf_range(.8,1.45) if kind=="herb" else (yard.randf_range(.7,1.25) if kind=="fern" else (yard.randf_range(.45,.85) if kind=="shrub" else (yard.randf_range(.22,.40) if kind=="roots" else yard.randf_range(.55,1.0)))))
 		var spacing:float = {"grass":.34,"herb":.28,"fern":.55,"shrub":.62,"roots":1.15,"branch":.8}[kind]
 		if not _spread_ok(yard_cells,p,spacing): continue
 		yard_n[kind] = int(yard_n.get(kind,0))+1
-		var lift := -.07 if kind=="roots" else (-.03 if kind=="branch" else -.02)
+		var lift := -.11 if kind=="roots" else (-.055 if kind=="branch" else -.02)
 		var pose := _pose(p,y+lift,size,yard.randf()*TAU,yard.randf_range(.85,1.15))
 		by[kind].append(pose)
 	# Shore band: low shrubs, wet sedge/grass, fallen twigs and roots along
@@ -350,18 +358,53 @@ static func understory(world,skin=null) -> void:
 	var lit_rng := RandomNumberGenerator.new()
 	lit_rng.seed = SEED + 907
 	var litter_poses:Array = []
-	for site in 3000:
-		if litter_poses.size()>=930: break
+	for site in 2900:
+		if litter_poses.size()>=850: break
 		var p:Vector2
 		if site%2==0:
 			p = Vector2(lit_rng.randf_range(1.0,25.0),lit_rng.randf_range(33.0,58.0))
 			if p.x>6.8 and p.x<15.2 and p.y>38.8 and p.y<46.6: continue
 		else:
 			p = _point(world,lit_rng.randf()*TAU,lit_rng.randf_range(.3,24.0))
-		if maxf(absf(p.x),absf(p.y))>96.0 or _hard(p,.28) or not _clear_trunks(world,p,.20): continue
+		if maxf(absf(p.x),absf(p.y))>96.0 or not _clear_trunks(world,p,.20): continue
+		if p.x>6.95 and p.x<15.0 and p.y>39.0 and p.y<46.5: continue
 		var y := float(world.drawn_height(p.x,p.y))
-		if y<.03 or y>8.0 or p.distance_to(Vector2(5.9,36.9))<1.8: continue
-		litter_poses.append(_pose(p,y,lit_rng.randf_range(.30,.66),lit_rng.randf()*TAU,lit_rng.randf_range(.86,1.14)))
+		if y<.03 or y>8.0: continue
+		litter_poses.append(_pose(p,y,lit_rng.randf_range(.28,.60),lit_rng.randf()*TAU,lit_rng.randf_range(.86,1.14)))
+	# Wet leaf mats thicken at the bait foot and over the shallow bay floor.
+	var leaf_spots := [[Vector2(5.65,37.65), 3.7, 95], [Vector2(6.15,37.0), 1.35, 55], [Vector2(-18.1,-6.0), 7.8, 220]]
+	for spec in leaf_spots:
+		var ctr:Vector2 = spec[0]
+		var rad:float = spec[1]
+		for k in int(spec[2]):
+			var p := ctr+Vector2.from_angle(lit_rng.randf()*TAU)*rad*sqrt(lit_rng.randf())
+			if maxf(absf(p.x),absf(p.y))>96.0 or not _clear_trunks(world,p,.20): continue
+			if p.x>6.95 and p.x<15.0 and p.y>39.0 and p.y<46.5: continue
+			var y := float(world.drawn_height(p.x,p.y))
+			if y < -3.6 or y > 8.0: continue
+			litter_poses.append(_pose(p,y,lit_rng.randf_range(.46,.92),lit_rng.randf()*TAU,lit_rng.randf_range(.86,1.14)))
+	# Twigs and exposed root scans grounded on the bait foot and shallow floor.
+	var twig_rng := RandomNumberGenerator.new()
+	twig_rng.seed = SEED + 977
+	for k in 20:
+		var p := Vector2(5.8,37.45)+Vector2.from_angle(twig_rng.randf()*TAU)*sqrt(twig_rng.randf())*2.5
+		if not _clear_trunks(world,p,.20): continue
+		if p.x>6.95 and p.x<15.0 and p.y>39.0 and p.y<46.5: continue
+		var y := float(world.drawn_height(p.x,p.y))
+		if y<.03 or y>4.5: continue
+		if k%2==0:
+			by.branch.append(_pose(p,y-.06,twig_rng.randf_range(.30,.50),twig_rng.randf()*TAU,twig_rng.randf_range(.85,1.1)))
+		else:
+			by.roots.append(_pose(p,y-.07,twig_rng.randf_range(.22,.36),twig_rng.randf()*TAU,twig_rng.randf_range(.85,1.1)))
+	for k in 70:
+		var p := Vector2(-18.1,-6.0)+Vector2.from_angle(twig_rng.randf()*TAU)*sqrt(twig_rng.randf())*8.5
+		if not _clear_trunks(world,p,.24): continue
+		var y := float(world.drawn_height(p.x,p.y))
+		if y < -3.4 or y > -.04: continue
+		if k%3==0:
+			by.roots.append(_pose(p,y+.01,twig_rng.randf_range(.18,.32),twig_rng.randf()*TAU,twig_rng.randf_range(.8,1.1)))
+		else:
+			by.branch.append(_pose(p,y+.02,twig_rng.randf_range(.35,.62),twig_rng.randf()*TAU,twig_rng.randf_range(.8,1.1)))
 	if not litter_poses.is_empty() and skin!=null:
 		cover.spread(world,"litter",litter_poses,9.0,30.0,true)
 		var lm:ShaderMaterial=cover.skin(world,"litter")
@@ -372,11 +415,10 @@ static func understory(world,skin=null) -> void:
 			if col!=null: lm.set_shader_parameter("colour",col)
 			if rel!=null: lm.set_shader_parameter("relief",rel)
 			skin.dress(lm)
+			# Keep the original LeafShade next_pass so fallen leaves shade the
+			# floor scan; WeatherLook's to_sun/sunlit uniforms belong to it.
 			if lm.next_pass is ShaderMaterial:
 				var ls:ShaderMaterial=lm.next_pass
-				ls.shader=lm.shader
-				if col!=null: ls.set_shader_parameter("colour",col)
-				if rel!=null: ls.set_shader_parameter("relief",rel)
 				skin.dress(ls)
 				world.leaf_shade=ls
 	var before:int = world.get_child_count()

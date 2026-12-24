@@ -467,9 +467,9 @@ def bait_shop():
     for cx in (-2.3,2.3): portal(m,cx,front,1.545,1.28,1.11)
     # Rough board and charred edge follow the painted sign; the map retains
     # its original brandless BAIT & TACKLE label as readable real type.
-    m.sweep('signwood',[(-2.50,2.543,-1.53),(-2.43,2.545,-1.53),(-0.63,2.54,-1.53),(-0.56,2.543,-1.53)],
+    m.sweep('signwood',[(-2.50,2.543,-1.53),(-2.43,2.545,-1.53),(-0.79,2.54,-1.53),(-0.72,2.543,-1.53)],
             [(.044,.52),(.055,.58),(.055,.574),(.042,.54)],bevel=.013)
-    for x in (-2.30,-.76):
+    for x in (-2.30,-.92):
         m.sweep('iron',[(x,2.59,-1.555),(x,2.59,-1.568)],(.027,.027),round_n=7)
     # Behind both windows there is a real dim room, including shelves,
     # angling floats and wooden bins. No emissive plates masquerade as glass.

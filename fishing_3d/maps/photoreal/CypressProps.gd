@@ -203,7 +203,7 @@ func bait_shop(w) -> void:
 	_warm(w,4)
 	# Two short boards either side of the porch corner post that crosses the
 	# sign from the shoreline view, so every letter stays readable.
-	for part in [['BAIT &',-1.70,0.10],['TACKLE',-1.70,-0.12]]:
+	for part in [['BAIT &',-1.76,0.10],['TACKLE',-1.76,-0.12]]:
 		var sign:=Label3D.new()
 		sign.name='BaitAndTackle_'+str(part[0]).replace(' ','')
 		sign.text=part[0]
@@ -241,7 +241,49 @@ class Painter extends MultiMeshInstance3D:
 		visibility_range_end=75.
 		visibility_range_end_margin=6.
 		cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Two tilted turns crossing over the cleat bar, the way a mooring is
+		# made fast in a figure eight; it stays on the cleat, not around the boat.
+		var hitch:=MeshInstance3D.new()
+		hitch.name='Caddo_MooringHitch'
+		hitch.mesh=_hitch_mesh()
+		hitch.material_override=rope_mat
+		hitch.position=bollard
+		hitch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(hitch)
 		_sync()
+	static func _hitch_mesh() -> ArrayMesh:
+		var st:=SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_smooth_group(0)
+		for pass_i in 2:
+			for lp in [[-.046,.58], [.046,-.58]]:
+				var b:=Basis(Vector3.UP,float(lp[1]))*Basis(Vector3.RIGHT,PI*.5)
+				var off:=Vector3(0,0,float(lp[0]))
+				var rings:=14; var sides:=6; var major:=.054; var tube:=.0125
+				for i in rings:
+					var a:=TAU*i/rings
+					for j in sides:
+						var t:=TAU*j/sides
+						var rad:=major+tube*cos(t)
+						var pt:=Vector3(cos(a)*rad,tube*sin(t),sin(a)*rad)
+						var n:=Vector3(cos(a)*cos(t),sin(t),sin(a)*cos(t))
+						if pass_i==1: pt=-pt; n=-n
+						st.set_normal((b*n).normalized())
+						st.set_uv(Vector2(float(i)/rings,float(j)/sides))
+						st.add_vertex(b*pt+off)
+				for i in rings:
+					for j in sides:
+						var a:=i*sides+j
+						var c:=((i+1)%rings)*sides+j
+						var d:=((i+1)%rings)*sides+(j+1)%sides
+						var e:=i*sides+(j+1)%sides
+						if pass_i==0:
+							st.add_index(a); st.add_index(c); st.add_index(d)
+							st.add_index(a); st.add_index(d); st.add_index(e)
+						else:
+							st.add_index(a); st.add_index(d); st.add_index(c)
+							st.add_index(a); st.add_index(e); st.add_index(d)
+		return st.commit()
 	static func _knot_mesh(major:=.026,tube:=.011,step:=.006) -> ArrayMesh:
 		var st:=SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
