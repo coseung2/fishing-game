@@ -278,3 +278,9 @@ Caddo Lake / Cypress Bayou:
 - Great Egret (Ardea alba alba) call by Stanislas Wroza, XC779171, CC BY 4.0, https://xeno-canto.org/779171 ; https://creativecommons.org/licenses/by/4.0/ ; edited, filtered, trimmed, level adjusted and re-encoded. European conspecific proxy.
 - Walk on Pontoon and Steps in the Mud, Joseph SARDIN, CC0: https://bigsoundbank.com/walk-on-pontoon-s1845.html ; https://bigsoundbank.com/steps-in-the-mud-s0495.html
 - All Cypress-specific meshes and foliage/animal geometry are original procedural models; source recipes in tools/scenery/cypress/. Reference photos are for comparison only and are not distributed.
+
+Tropical leaf sprays (assets/photoreal/tropical): original work of this project, drawn leaf by leaf by tools/scenery/tropical/leaves.py. No photograph is used.
+
+Splash sheet and drops (maps/photoreal/SplashSheet.gdshader, SplashDrops.gdshader): the lip that rolls over, the bright edge of a tear and the shape and drag of the drops adapted from water-shader-lab, David Xu (@wobsobby). The repository has no licence file; the author offers it in the post that announces it: "grab the source for you and your agents to play with and make your own!" (24 December 2026)
+https://x.com/wobsobby/status/2135856472932368562
+https://github.com/dxu/water-shader-lab

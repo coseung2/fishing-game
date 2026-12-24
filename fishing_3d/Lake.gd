@@ -1688,6 +1688,8 @@ func _physics_process(dt):
 	f.ground.tick(dt)
 	chum_drift.tick(dt)
 	f.tick(dt,p,gear.tip.global_position,w)
+	# Wading, the legs push a wake before them.
+	if p.position.y<-.04: w.pass_water(&'legs',p.position,0.0,.15,dt)
 	if w.has_method('tread'): w.tread(p.position,Vector2(p.velocity.x,p.velocity.z).length(),dt)
 	if screen!='play': return
 	var sanbit := _sanbit_weather_world()
@@ -1704,6 +1706,7 @@ func _physics_process(dt):
 	if f.phase in ['fight','land'] and last==f.phase and ring_time>(.55 if f.phase=='fight' else 1.1):
 		ring_at=f.bob
 		ring_time=0.0
+		w.touch_water(f.bob,.03)
 	if (last=='flight' and f.phase=='wait') or (last=='wait' and f.phase=='bite') or (last=='fight' and f.phase=='idle'):
 		ring_at=f.bob
 		ring_time=0.0
@@ -1712,6 +1715,7 @@ func _physics_process(dt):
 			w.water.material_override.set_shader_parameter('bite_ring', last == 'wait')
 		# Photoreal: a little water thrown up where the float lands or is taken.
 		if last!='fight': _throw_water(contact,last)
+		else: w.touch_water(contact,.06)
 		if audible:
 			splash.position=contact
 			splash.volume_db=-15 if last=='wait' else -6
@@ -1719,6 +1723,7 @@ func _physics_process(dt):
 			# A take that throws no water is not heard either.
 			if last!='wait' or f.story==null or f.story.splash()>0.0: splash.play()
 	if f.spin!=null and f.spin.splash>0.0 and f.phase=='wait': _lure_breaks(f.spin.splash)
+	if f.phase in ['wait','bite','retrieve'] and last==f.phase: w.pass_water(&'rig',f.bob,f.bob.y,.05,dt)
 	_tackle_sounds(last)
 	_tend_ground_cue(dt)
 	_tend_schools(dt)
@@ -1844,6 +1849,7 @@ func _throw_water(at: Vector3, last: String) -> void:
 	# Taken off the top, a lure goes down in a boil.
 	elif last=='wait' and f.spin!=null: force=lerpf(.42,.0,clampf(-f.spin.at.y/.6,0.0,1.0))
 	if force>0.0: w.splash_burst(at,force,.3)
+	else: w.touch_water(at,.05)
 
 ## A lure on the surface: a spit of water at each tap, a trail behind a fast one.
 func _lure_breaks(how: float) -> void:
