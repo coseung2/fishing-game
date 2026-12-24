@@ -133,7 +133,7 @@ func build():
 		'cloud_light':Vector3(1,1,.99),'cloud_dark':Vector3(.7,.74,.8),'cover':Vector2(.52,.78),
 		'ambient':Color('cfd8c8'),'ambient_energy':.82,
 		'fog':.0036,'fog_sky':.3,'fog_color':Color('c6d0c6'),'sun_scatter':.1,
-		'sun_angle':Vector3(-52,124,0),'sun_color':Color('fff3dc'),'sun_energy':1.32,
+		'sun_angle':Vector3(-40,124,0),'sun_color':Color('ffe2b6'),'sun_energy':2.1,
 		'deep':Vector3(.02,.1,.115),'shallow':Vector3(.07,.21,.2),
 		'reflect_far':Vector3(.9,.94,.92),'reflect_near':Vector3(.78,.86,.82),
 		'murk':1.2,'clarity':1.9,'flow':Vector2(0,.3),'water_size':220.0,
@@ -163,6 +163,10 @@ func build():
 		CasimbuGround.scatter(self,_soil)
 		# Clear water over tawny stone: green only where it is deep.
 		water.material_override.set_shader_parameter('absorb',Vector3(.24,.165,.25))
+		# A whole wood casts these shadows, every leaf cut out per pixel, and the
+		# lower the sun the more of it each pixel of the map passes through.
+		_shadow_atlas=4096
+		sun.directional_shadow_max_distance=58
 	Props.release()
 
 ## The ground alone, so the kit sheet (tools/scenery/place_kit_preview.gd)
