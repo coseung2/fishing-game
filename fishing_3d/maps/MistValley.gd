@@ -131,7 +131,7 @@ func terrain():
 	noise.seed=5521
 	noise.frequency=.05
 	stone_scan='mossy_rock'
-	if scanned and dress==null: dress=preload('res://maps/photoreal/ScanDress.gd').new(self)
+	if scanned and dress==null: dress=preload('res://maps/photoreal/MistWaterPlates.gd').Dress.new(self)
 	if dress!=null and dress.lay(200,'forest_leaves_03','dry_river_pebbles',.36,.62,Vector2(.07,.055)): return
 	if scan_ground(200,1.0,'forest_leaves_02','dry_river_pebbles',.3,.32)==null:
 		ground(200,1.0,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'))
@@ -596,8 +596,11 @@ func woods():
 	if dress!=null:
 		dress.wood(_tree_spots())
 		waterside_kit()
+		var Plates:=preload('res://maps/photoreal/MistWaterPlates.gd')
+		var plate_before:Dictionary=Plates.snapshot(self)
 		dress.cover()
 		_slopes()
+		Plates.replace(self,plate_before,Fidelity.wet_scan_material('seaside_rock',.52,Color.WHITE,0.,.22),dress.plate_sources)
 		dress.turn(0.0)
 		return
 	var poses=[]
