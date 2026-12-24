@@ -45,6 +45,22 @@ void fragment() {
 	float front = smoothstep(reach + 0.06 + wobble * 0.2, reach + wobble * 0.2, UV.y);
 	float lace = sn(vec2(x * 1.3, UV.y * 18.0 - TIME * 0.6)) * sn(vec2(x * 0.5 + 9.0, UV.y * 7.0));
 	float foam = front * smoothstep(0.18, 0.5, lace + (1.0 - abs(UV.y - reach) * 6.0) * 0.4) * white;
+	if (on_swell > 0.0) {
+		// Seen close: a ragged thin lip at the front, and behind it a net of
+		// bubbles that opens into holes and thins away toward the sea.
+		vec2 m = vec2(x, UV.y * 7.0);
+		float lip = reach * 7.0 + (sn(vec2(x * 0.33, 11.0)) - 0.5) * 0.9 + (sn(vec2(x * 1.6, 23.0)) - 0.5) * 0.28 + (sn(vec2(x * 6.0, 31.0)) - 0.5) * 0.07;
+		float back = lip - m.y;
+		vec2 slid = m + vec2(0.0, -reach * 3.2);
+		slid += (vec2(sn(m * 1.1 + 3.0), sn(m * 1.1 + 47.0)) - 0.5) * 0.7;
+		float net = max(1.0 - abs(2.0 * sn(slid * 1.9) - 1.0) * 1.0, (1.0 - abs(2.0 * sn(slid * 4.6 + 13.0) - 1.0)) * 0.94);
+		net += (sn(slid * 17.0) - 0.5) * 0.16;
+		float patchy = smoothstep(0.25, 0.75, sn(vec2(x * 0.16, 5.0) + vec2(0.0, m.y * 0.12)));
+		float open = mix(0.52, 1.02, clamp(back / mix(1.1, 3.4, patchy), 0.0, 1.0));
+		float lacy = smoothstep(open, open + 0.16, net) * step(0.0, back) * white;
+		float edge = smoothstep(0.0, 0.03, back) * (1.0 - smoothstep(0.05, 0.05 + 0.20 * sn(vec2(x * 2.3, 71.0)), back)) * smoothstep(0.2, 0.5, sn(vec2(x * 3.1, 83.0)) + 0.3 * patchy);
+		foam = mix(foam, clamp(lacy * 0.86 + edge * 0.8, 0.0, 1.0) * 0.72, on_swell);
+	}
 	float wet = smoothstep(reach + wet_width, reach, UV.y) * 0.35;
 	ALBEDO = mix(wet_color, foam_color, clamp(foam * 1.4, 0.0, 1.0)) * day_light;
 	ALPHA = clamp(foam + wet * (1.0 - foam), 0.0, 1.0) * smoothstep(0.0, 0.05, UV.y) * (1.-smoothstep(0.85,1.0, UV.y));

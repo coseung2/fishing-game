@@ -70,9 +70,11 @@ func ground_color(x,z)->Color:
 		sand=Color('ead9b4').lerp(Color('dccaa3'),.5+n*.5)
 		if scanned:
 			var region:=smoothstep(-115.,-103.,x)*(1.-smoothstep(-15.,-7.,x))
-			var wet_top:=2.80+.36*sin(x*.44)+.18*noise.get_noise_2d(x*.8,17.)
-			var wet:=region*(1.-smoothstep(.28,wet_top,d))
-			sand=sand.lerp(sand*Color(.78,.75,.70),wet)
+			# Granite sand, paler and greyer than river sand, in broad drifts.
+			sand=Color('d9d2c2').lerp(Color('b9b2a3'),clampf(.5+1.1*noise.get_noise_2d(x*.55+40.,z*.9),0.,1.))
+			var wet_top:=2.50+1.3*noise.get_noise_2d(x*1.1,17.)+.5*noise.get_noise_2d(x*4.,31.)
+			var wet:=region*(1.-smoothstep(wet_top*.55,wet_top,d))
+			sand=sand.lerp(sand*Color(.52,.50,.47),wet)
 		to_grass=smoothstep(9,15,d)
 	else:
 		sand=Color('b4b0a6')*(.95+.06*n)

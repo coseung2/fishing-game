@@ -3,7 +3,7 @@
   "kit": {
     "seed": 3133711,
     "swash": 0.045,
-    "wet_rim": 0.3,
+    "wet_rim": 0.42,
     "cover": [
       [
         "tussock",
@@ -32,7 +32,7 @@
     "alt_uv": 0.3,
     "saturation": 0.5,
     "gain": 0.85,
-    "alt_gain": 1.05
+    "alt_gain": 0.84
   },
   "trees": {
     "set": "impostor",
