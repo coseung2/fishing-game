@@ -33,5 +33,5 @@ void sky() {
 	vec3 air = low_air * (1.0 + 0.34 * side * side) * mix(vec3(1.0), aureole, 0.35 * side);
 	float thick = exp(-up / haze_high) * 0.985;
 	c = mix(c, air, thick);
-	COLOR = weathered(c * energy, EYEDIR, AT_CUBEMAP_PASS);
+	COLOR = weathered(c * energy, EYEDIR);
 }

@@ -44,6 +44,7 @@ var _base := {}
 var _made_at := 'day'
 var _rain: MultiMeshInstance3D
 var _rain_mat: ShaderMaterial
+var _stars: MeshInstance3D
 var _key := ''
 var _sky_wait := 0.0
 
@@ -53,6 +54,20 @@ func setup(place, environment: Environment) -> void:
 	world = place
 	env = environment
 	world.add_child(self)
+	_stars = MeshInstance3D.new()
+	var card := QuadMesh.new()
+	card.size = Vector2(2, 2)
+	_stars.mesh = card
+	var twinkle := ShaderMaterial.new()
+	twinkle.shader = load('res://maps/photoreal/StarField.gdshader')
+	twinkle.render_priority = -128
+	_stars.material_override = twinkle
+	_stars.custom_aabb = AABB(Vector3.ONE * -9000, Vector3.ONE * 18000)
+	_stars.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# The mirror's camera sees the first layer only.
+	_stars.layers = 2
+	_stars.visible = false
+	add_child(_stars)
 	var was := env.sky.sky_material as PanoramaSkyMaterial
 	var painted := env.sky.sky_material as ShaderMaterial
 	_photo = was
@@ -130,8 +145,13 @@ static func state(period: String, weather: String, base_period := 'day') -> Dict
 const AWAY := .6
 static func _since(h: Dictionary, b: Dictionary) -> Dictionary:
 	if b == HOURS.day: return h
+	var deep := h == HOURS.night
 	var out := h.duplicate()
 	for k in ['sun', 'sky', 'exposure', 'fog', 'dome', 'colour']: out[k] = pow(h[k] / b[k], AWAY)
+	# Night is as dark there as anywhere. Such a place is exposed for its evening
+	# as others are for noon, and part of the way back was a day with stars.
+	if deep:
+		for k in ['sun', 'sky', 'exposure', 'dome']: out[k] = h[k]
 	for k in ['warm', 'tint', 'air']: out[k] = Color(pow(h[k].r / b[k].r, AWAY), pow(h[k].g / b[k].g, AWAY), pow(h[k].b / b[k].b, AWAY))
 	out.glow = Color(maxf(0.0, h.glow.r - b.glow.r), maxf(0.0, h.glow.g - b.glow.g), maxf(0.0, h.glow.b - b.glow.b))
 	out.yaw = h.yaw - b.yaw
@@ -213,15 +233,18 @@ func _apply(sky: bool) -> void:
 	# The lake's own colour is lit like everything else.
 	# (Never quite black: the eye finds water by night from what sky it holds.)
 	water.set_shader_parameter('daylight', clampf(.12 * now.sun + .88 * now.sky + .16 * dark, .02, 1.0))
+	# (The mirror's picture was exposed for the hour already, and is again on screen.)
 	# Dark water, tuned down against a bright day, gives the night sky back whole.
 	for part in ['reflect_far', 'reflect_near']:
 		if not _base.has(part): _base[part] = water.get_shader_parameter(part)
-		if _base[part] is Vector3: water.set_shader_parameter(part, (_base[part] as Vector3).lerp((_base[part] as Vector3).max(Vector3(1.1, 1.12, 1.15)), dark))
+		if _base[part] is Vector3: water.set_shader_parameter(part, (_base[part] as Vector3).lerp((_base[part] as Vector3).max(Vector3(1.1, 1.12, 1.15)), dark) / maxf(1.0, now.exposure))
 	# Day birds go to roost.
 	for flight: Dictionary in world._flocks: flight.node.visible = now.sky > .22
 	_rain.visible = now.rain > .02
 	_rain_mat.set_shader_parameter('amount', now.rain)
 	_rain_mat.set_shader_parameter('light', Vector3(.62, .68, .72) * lerpf(.10, 1.0, clampf(now.sky, 0.0, 1.0)))
+	_stars.visible = now.stars > .01
+	(_stars.material_override as ShaderMaterial).set_shader_parameter('stars', now.stars)
 	if not sky or _sky == null: return
 	_sky_wait = .25
 	# Clear day keeps the photograph's own material, untouched.
@@ -235,7 +258,6 @@ func _apply(sky: bool) -> void:
 	_sky.set_shader_parameter('glow', Vector3(now.glow.r, now.glow.g, now.glow.b))
 	var to: Vector3 = sun.global_basis.z
 	_sky.set_shader_parameter('glow_to', Vector3(to.x, .10, to.z).normalized())
-	_sky.set_shader_parameter('stars', now.stars)
 	if env.sky.sky_material != _sky: env.sky.sky_material = _sky
 
 
