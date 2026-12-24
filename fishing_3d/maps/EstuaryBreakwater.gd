@@ -570,10 +570,22 @@ func _sign(text:String,at:Vector3,high:float,ink:Color,yaw:=PI)->void:
 
 func _house_tools()->Dictionary:
 	var out:={}
-	for id in ['wall','trim','glass','roof','steel','seal','shutter','pipe','frame','oxide']: out[id]=Mesher.surface()
+	for id in ['wall','trim','glass','roof','steel','seal','shutter','pipe','frame','oxide','arch_band','arch_glass','arch_curtain','arch_lit','arch_stain','arch_tank']: out[id]=Mesher.surface()
 	return out
 func _house_put(tools:Dictionary,wall:Material,roof:Material)->void:
 	var by:={'wall':wall,'trim':paint('f2efe8',.5),'glass':preload('res://maps/photoreal/harbour/HarbourFacade.gd').glazing(),'roof':roof,'steel':paint('6d7378',.5,.6),'seal':paint('252a2a',.88),'shutter':Timber.finish('green_metal_rust',.55,Color('8a9991'),.79),'pipe':paint('a9a89f',.76,.08),'frame':preload('res://maps/photoreal/harbour/HarbourFacade.gd').frame_material(),'oxide':Timber.finish('rusty_metal_02',.9,Color('75614c'),.85)}
+	var glass:=ShaderMaterial.new()
+	glass.shader=preload('res://maps/photoreal/harbour/HarbourBuildingGlass.gdshader')
+	var stain:=ShaderMaterial.new()
+	stain.shader=preload('res://maps/photoreal/harbour/HarbourBuildingStain.gdshader')
+	var curtain:=StandardMaterial3D.new()
+	curtain.vertex_color_use_as_albedo=true;curtain.roughness=.85
+	var lit:=StandardMaterial3D.new()
+	lit.vertex_color_use_as_albedo=true;lit.roughness=.85
+	lit.emission_enabled=true;lit.emission=Color('e7d3aa');lit.emission_energy_multiplier=.30
+	var band:=Harbour.wall(Color('b3b0a6'),.72)
+	var tank:=Timber.finish('green_metal_rust',.6,Color('6d8279'),.62)
+	by.merge({'arch_band':band,'arch_glass':glass,'arch_curtain':curtain,'arch_lit':lit,'arch_stain':stain,'arch_tank':tank})
 	for id:String in tools:
 		var arrays:Array=tools[id].commit_to_arrays()
 		if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX]==null or arrays[Mesh.ARRAY_VERTEX].is_empty():continue

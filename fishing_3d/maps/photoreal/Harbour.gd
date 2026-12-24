@@ -419,7 +419,11 @@ static func house(tools: Dictionary, at: Transform3D, size: Vector2, floors: int
 				var wide := minf(bay * .56, 1.75)
 				var sill := .95
 				var head := 2.25
-				if b == door:
+				var street_shop:bool=tools.has('arch_band') and seed_value>=200 and side==0 and f==0 and b==posmod(seed_value,bays)
+				if street_shop:
+					wide=minf(bay-.3,2.4)
+					sill=.05
+				elif b == door:
 					wide = 1.05
 					sill = .05
 				elif side % 2 == 1 and rng.randf() < .45: wide = 0.0
@@ -433,13 +437,20 @@ static func house(tools: Dictionary, at: Transform3D, size: Vector2, floors: int
 				Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x, low + (head + storey) * .5, z)), Vector3(bay, storey - head, .24), .004)
 				for s: float in [-1.0, 1.0]: Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x + s * (wide + bay) * .25, low + (sill + head) * .5, z)), Vector3((bay - wide) * .5, head - sill, .24), .004)
 				var mid := low + (sill + head) * .5
-				if b == door:
+				if b == door or street_shop:
+					if street_shop:rng.randf() # Preserve original per-window AC draw.
+					if tools.has('arch_band'):
+						Facade.doorfront(tools,turn,x,sill,head,wide,deep,seed_value+side)
+						continue
 					Timber.piece(tools.steel, turn * Transform3D(Basis(), Vector3(x, mid, deep - .185)), Vector3(wide, head - sill, .05), .008)
 					Timber.piece(tools.trim, turn * Transform3D(Basis(), Vector3(x, head + .12, deep + .28)), Vector3(wide + .7, .10, .72), .02)
 					continue
 				var has_ac:=rng.randf()<.16
 				Facade.window(tools,turn,x,low,sill,head,wide,bay,deep,seed_value,side,f,b,has_ac)
-			if f > 0: Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(0, low + .02, deep + .03)), Vector3(long + .06, .16, .10), .015)
+			if f > 0:
+				if tools.has('arch_band'):Facade.mass_band(tools,turn,long,deep,low,seed_value)
+				else:Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(0, low + .02, deep + .03)), Vector3(long + .06, .16, .10), .015)
+		if tools.has('arch_stain') and seed_value!=5:Facade.base_stain(tools,turn,long,deep)
 		if side%2==0:Facade.rain_pipe(tools,turn,long,deep,tall,seed_value,side)
 	if gable:
 		var rise := size.y * rng.randf_range(.20, .27)
@@ -462,7 +473,12 @@ static func house(tools: Dictionary, at: Transform3D, size: Vector2, floors: int
 		for s: float in [-1.0, 1.0]:
 			put.call('wall', Vector3(0, tall + .45, s * (size.y * .5 - .05)), Vector3(size.x + .1, .82, .16), .02)
 			put.call('wall', Vector3(s * (size.x * .5 - .05), tall + .45, 0), Vector3(.16, .82, size.y - .1), .02)
-		if rng.randf() < .7: put.call('roof', Vector3(rng.randf_range(-.25, .25) * size.x, tall + 1.0, rng.randf_range(-.2, .2) * size.y), Vector3(1.3, 1.5, 1.3), .35)
+		var tank:=rng.randf()<.7
+		var tx:=0.;var tz:=0.
+		if tank:
+			tx=rng.randf_range(-.25,.25)*size.x;tz=rng.randf_range(-.2,.2)*size.y
+		if tools.has('arch_band'):Facade.flat_roof(tools,at,size,tall,seed_value,tank,tx,tz)
+		elif tank:put.call('roof',Vector3(tx,tall+1.0,tz),Vector3(1.3,1.5,1.3),.35)
 		put.call('wall', Vector3(size.x * .28, tall + 1.2, -size.y * .22), Vector3(2.2, 2.3, 2.4), .03)
 
 

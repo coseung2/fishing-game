@@ -54,7 +54,7 @@ static func glazed_opening(tools:Dictionary,turn:Transform3D,x:float,y:float,h:f
 	for k in count:
 		var px:=x-w*.5+(float(k)+.5)*pitch
 		var tint:Color=[Color('26343b'),Color('35454a'),Color('263a3c'),Color('43504f')][posmod(style+k*3,4)]
-		box(tools.glass,turn,Vector3(px,y,deep-recess),Vector3(pitch-bar-.008,h-.094,.012),Basis.IDENTITY,tint.srgb_to_linear())
+		box(tools.get('arch_glass',tools.glass),turn,Vector3(px,y,deep-recess),Vector3(pitch-bar-.008,h-.094,.012),Basis.IDENTITY,tint.srgb_to_linear())
 		for edge:float in [-1.,1.]:
 			box(tools.seal,turn,Vector3(px+edge*(pitch*.5-.023),y,deep-recess+.01),Vector3(.014,h-.06,.018))
 			box(tools.seal,turn,Vector3(px,y+edge*(h*.5-.041),deep-recess+.01),Vector3(pitch-.055,.014,.018))
@@ -68,6 +68,7 @@ static func window(tools:Dictionary,turn:Transform3D,x:float,low:float,sill:floa
 	var h:=head-sill
 	var style:=posmod(seed_value*31+side*17+floor_no*13+bay_no*7,11)
 	glazed_opening(tools,turn,x,mid,h,wide,deep-.04,2,style,.155)
+	if tools.has('arch_glass'):window_arch(tools,turn,x,low,sill,head,wide,deep,style)
 	box(tools.wall,turn,Vector3(x,low+sill-.044,deep-.02),Vector3(wide+.15,.07,.25),Basis(Vector3.RIGHT,.085))
 	box(tools.frame,turn,Vector3(x,low+sill-.081,deep+.103),Vector3(wide+.11,.025,.025))
 	if style in [0,1,2] and wide>.8:
@@ -116,3 +117,118 @@ static func rain_pipe(tools:Dictionary,turn:Transform3D,long:float,deep:float,ta
 	for i in range(1,int(tall/1.55)+1):
 		box(tools.oxide if posmod(seed_value+i,4)==0 else tools.steel,turn,Vector3(x,i*1.55,deep+.035),Vector3(.15,.035,.067))
 		rod(tools.pipe,turn,Vector3(x,i*1.55-.035,z),Vector3(x,i*1.55+.035,z),.048,10)
+
+## Large-scale joinery and service architecture. Dimensions are facade-local;
+## no screen coordinates, no global RNG or new collision shapes.
+static func mass_band(tools:Dictionary,turn:Transform3D,long:float,deep:float,low:float,seed_value:int)->void:
+	var tone:=.82 if seed_value%2==0 else .67
+	box(tools.arch_band,turn,Vector3(0,low+.07,deep+.065),Vector3(long+.16,.30,.21),Basis.IDENTITY,Color(tone,tone,tone))
+	box(tools.arch_band,turn,Vector3(0,low+.25,deep+.11),Vector3(long+.28,.065,.32))
+	box(tools.arch_band,turn,Vector3(0,low-.10,deep+.072),Vector3(long+.14,.045,.17))
+
+static func doorfront(tools:Dictionary,turn:Transform3D,x:float,sill:float,head:float,wide:float,deep:float,style:int)->void:
+	var h:=head-sill
+	var mid:=(head+sill)*.5
+	if style%2==0:
+		# Recessed shutter on the actual opening, separate guide channels.
+		var ct:=maxi(3,int(h/.096))
+		for i in ct:
+			var yy:=sill+(i+.5)*h/ct
+			box(tools.shutter,turn,Vector3(x,yy,deep-.146),Vector3(wide-.04,h/ct*.85,.055))
+		for dx:float in [-1.,1.]:
+			box(tools.frame,turn,Vector3(x+dx*(wide*.5-.02),mid,deep-.095),Vector3(.06,h,.10))
+		box(tools.arch_band,turn,Vector3(x,head-.06,deep+.045),Vector3(wide+.14,.18,.23))
+	else:
+		# Framed actual sliding entry, lower kick panels.
+		for dx:float in [-1.,1.]:
+			var xx:=x+dx*wide*.25
+			box(tools.arch_glass,turn,Vector3(xx,mid+.13,deep-.141),Vector3(wide*.47,h-.44,.012),Basis.IDENTITY,Color('7b8d8b').srgb_to_linear())
+			box(tools.shutter,turn,Vector3(xx,sill+.14,deep-.125),Vector3(wide*.47,.27,.038))
+		for xx:float in [x-wide*.5,x,x+wide*.5]:
+			box(tools.frame,turn,Vector3(xx,mid,deep-.09),Vector3(.036,h,.09))
+	# Overhead awning, twin braces anchored above the occupied ground path.
+	var z:=deep+.31
+	box(tools.roof,turn,Vector3(x,head+.17,z),Vector3(wide+.82,.09,.84),Basis(Vector3.RIGHT,.13))
+	for xx:float in [x-wide*.44,x+wide*.44]:
+		rod(tools.steel,turn,Vector3(xx,head+.50,deep+.04),Vector3(xx,head+.16,deep+.66),.023)
+	box(tools.arch_band,turn,Vector3(x,head+.08,deep+.69),Vector3(wide+.80,.15,.055))
+
+static func window_arch(tools:Dictionary,turn:Transform3D,x:float,low:float,sill:float,head:float,wide:float,deep:float,style:int)->void:
+	var mid:=low+(sill+head)*.5
+	var h:=head-sill
+	# Curtains sit behind each recessed pane, visible through genuine glazing.
+	var curtain:=Color('b7aa91') if style%3==0 else (Color('b9c4bc') if style%3==1 else Color('8f8a81'))
+	var part:=.42 if style%4==0 else (.22 if style%4==1 else .12)
+	for sign_x:float in [-1.,1.]:
+		var cx:=x+sign_x*(wide*.5-wide*part*.5)
+		for j in 5:
+			var px:=cx+wide*part*((j+.5)/5.-.5)
+			box(tools.arch_curtain,turn,Vector3(px,mid,deep-.226+float(j%2)*.006),Vector3(wide*part/5.,h-.10,.008),Basis.IDENTITY,curtain.srgb_to_linear())
+	# Casement partially open on selected bays; within sill/trim projection.
+	if style%5==0:
+		var axis:=Basis(Vector3.UP,.37)
+		var px:=x-wide*.25
+		box(tools.arch_glass,turn,Vector3(px,mid,deep-.079),Vector3(wide*.43,h-.12,.012),axis,Color('8d9c9c').srgb_to_linear())
+		for dx:float in [-1.,1.]:
+			var off:=axis*Vector3(dx*wide*.215,0,0)
+			box(tools.frame,turn,Vector3(px,mid,deep-.079)+off,Vector3(.035,h-.08,.035),axis)
+	# Recessed backing variation: warm/neutral interior panel, not uniform cyan.
+	var tint:=Color('dbc9a0') if style%6==0 else Color('565c59')
+	box(tools.arch_lit if style%6==0 else tools.arch_curtain,turn,Vector3(x,mid,deep-.239),Vector3(wide-.10,h-.10,.006),Basis.IDENTITY,tint.srgb_to_linear())
+	# Drain stain immediately under sill, with irregular per-window width/depth.
+	var drop:=.27+float(style%4)*.075
+	box(tools.arch_stain,turn,Vector3(x,low+sill-drop*.5-.10,deep+.002),Vector3(wide*.74,drop,.006),Basis.IDENTITY,Color(.33,.34,.31,.66))
+
+static func base_stain(tools:Dictionary,turn:Transform3D,long:float,deep:float)->void:
+	box(tools.arch_stain,turn,Vector3(0,.19,deep+.004),Vector3(long-.05,.42,.007),Basis.IDENTITY,Color(.30,.31,.27,.76))
+
+static func flat_roof(tools:Dictionary,at:Transform3D,size:Vector2,tall:float,seed_value:int,has_tank:bool,tank_x:float,tank_z:float)->void:
+	# Overhanging concrete slab with drip edge. No new obstruction on ground.
+	var y:=tall+.12
+	box(tools.arch_band,at,Vector3(0,y,0),Vector3(size.x+.62,.17,size.y+.62))
+	# Safety railing on the high parapet, continuous posts at metre scale.
+	for side in 4:
+		var turn:=at*Transform3D(Basis(Vector3.UP,side*PI*.5),Vector3.ZERO)
+		var long:=size.x if side%2==0 else size.y
+		var deep:=(size.y if side%2==0 else size.x)*.5-.12
+		var ct:=maxi(2,ceili(long/1.5))
+		for k in range(1,ct):
+			var x:=-long*.5+k*long/ct
+			rod(tools.steel,turn,Vector3(x,tall+.83,deep),Vector3(x,tall+1.10,deep),.022)
+		for yy:float in [tall+.91,tall+1.10]:
+			rod(tools.steel,turn,Vector3(-long*.5+.10,yy,deep),Vector3(long*.5-.10,yy,deep),.019)
+	# Closed ribbed water tank on elevated steel feet, in former roof box site.
+	if has_tank:
+		var x:=clampf(tank_x,-size.x*.16,size.x*.16);var z:=clampf(tank_z,-size.y*.19,size.y*.19)
+		var c:=Vector3(x,tall+.12,z)
+		for dx:float in [-.38,.38]:
+			for dz:float in [-.38,.38]:
+				box(tools.steel,at,c+Vector3(dx,.20,dz),Vector3(.07,.40,.07))
+		box(tools.steel,at,c+Vector3(0,.38,0),Vector3(1.12,.08,1.12))
+		rod(tools.arch_tank,at,c+Vector3(0,.42,0),c+Vector3(0,1.55,0),.61,20)
+		for i in 5:
+			rod(tools.arch_tank,at,c+Vector3(0,.49+i*.235,0),c+Vector3(0,.53+i*.235,0),.635,20)
+		rod(tools.arch_tank,at,c+Vector3(0,1.54,0),c+Vector3(0,1.64,0),.49,20)
+		rod(tools.pipe,at,c+Vector3(.60,.55,0),c+Vector3(.81,.55,0),.033)
+		rod(tools.pipe,at,c+Vector3(.81,.55,0),c+Vector3(.81,.02,0),.033)
+	# Roof service stair to access cabin, within the original roof footprint.
+	var sx:=size.x*.28;var cabin_z:=-size.y*.22
+	var start_z:=cabin_z+1.21
+	var run:=minf(size.y*.5-.30-start_z,2.1)
+	if run>.75:
+		var ct:=10
+		for i in ct:
+			var yy:float=tall+.13+(ct-i)*.215
+			var zz:float=start_z+(i+.5)*run/ct
+			box(tools.arch_band,at,Vector3(sx,yy,zz),Vector3(.77,.18,run/ct+.025))
+		for sign_x:float in [-1.,1.]:
+			rod(tools.steel,at,Vector3(sx+sign_x*.30,tall+2.11,start_z),Vector3(sx+sign_x*.30,tall+.17,start_z+run),.09,8)
+			rod(tools.steel,at,Vector3(sx+sign_x*.41,tall+2.87,start_z),Vector3(sx+sign_x*.41,tall+.89,start_z+run),.023)
+			for i in [1,5,9]:
+				var yy:float=tall+.13+(ct-i)*.215
+				var zz:float=start_z+(i+.5)*run/ct
+				rod(tools.steel,at,Vector3(sx+sign_x*.41,yy,zz),Vector3(sx+sign_x*.41,yy+.76,zz),.021)
+	var mast:=Vector3(-size.x*.30,tall+.12,-size.y*.23)
+	rod(tools.steel,at,mast,mast+Vector3.UP*2.6,.032)
+	for h:float in [1.85,2.28,2.55]:
+		rod(tools.steel,at,mast+Vector3(-.49,h,0),mast+Vector3(.49,h,0),.012)
