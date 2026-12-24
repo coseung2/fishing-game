@@ -54,7 +54,7 @@ func run()->void:
 				var h:=Turtle.height_at(support,q.x,q.z)
 				if is_finite(h):
 					all_gap=minf(all_gap,q.y-h)
-					if absf(v.x)>.148-float(body.get_meta("rock_fit").legs.get(str(child.name),{}).get("tuck",0.)):
+					if absf(v.x)>.127-float(body.get_meta("rock_fit").legs.get(str(child.name),{}).get("tuck",0.)):
 						foot_gap=minf(foot_gap,q.y-h);foot_hits+=1
 			legs[str(child.name)]={"min_gap":all_gap,"foot_gap":foot_gap,"foot_hits":foot_hits,"volume":volume}
 			ck(all_gap>=-.003,"dynamic leg no major penetration")

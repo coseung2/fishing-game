@@ -97,18 +97,18 @@ static func geometry()->Dictionary:
 	result["plastron"]=_finish(pl)
 	var head:=_surface()
 	# Neck overlaps shell front; head and neck form one closed solid.
-	_loft(head,PackedVector3Array([Vector3(0,.042,-.126),Vector3(0,.059,-.176),Vector3(0,.086,-.221),Vector3(0,.102,-.269),Vector3(0,.094,-.304)]),[.020,.025,.030,.031,.012],[.017,.020,.021,.023,.010],12,Color('596047'))
+	_loft(head,PackedVector3Array([Vector3(0,.042,-.126),Vector3(0,.054,-.164),Vector3(0,.067,-.185),Vector3(0,.076,-.207),Vector3(0,.069,-.226)]),[.020,.023,.027,.028,.010],[.017,.019,.020,.021,.009],12,Color('596047'))
 	result["head_neck"]=_finish(head)
 	for rear:bool in [false,true]:
 		for sign_value:float in [-1.,1.]:
 			result[('hind' if rear else 'fore')+('_left' if sign_value<0 else '_right')]=_leg(rear,sign_value,0.)
 	var tail:=_surface()
-	_loft(tail,PackedVector3Array([Vector3(0,.024,.122),Vector3(.008,.030,.176),Vector3(.022,.030,.214),Vector3(.035,.025,.249)]),[.018,.013,.007,.0025],[.013,.010,.005,.002],10,Color('555b40'))
+	_loft(tail,PackedVector3Array([Vector3(0,.024,.122),Vector3(.005,.030,.163),Vector3(.012,.030,.187),Vector3(.018,.025,.207)]),[.018,.013,.007,.0025],[.013,.010,.005,.002],10,Color('555b40'))
 	result["tail"]=_finish(tail)
 	# Small real yellow scales on the head, not floating spheres.
 	for sign_value:float in [-1.,1.]:
 		var dot:=_surface()
-		_loft(dot,PackedVector3Array([Vector3(sign_value*.025,.108,-.256),Vector3(sign_value*.031,.111,-.262),Vector3(sign_value*.033,.110,-.270)]),[.004,.007,.003],[.003,.005,.002],8,Color('c9b24b'))
+		_loft(dot,PackedVector3Array([Vector3(sign_value*.023,.073,-.196),Vector3(sign_value*.027,.077,-.202),Vector3(sign_value*.025,.074,-.209)]),[.004,.007,.003],[.003,.005,.002],8,Color('c9b24b'))
 		result["head_mark_left" if sign_value<0 else "head_mark_right"]=_finish(dot)
 	return result
 
@@ -118,8 +118,8 @@ static func _leg(rear:bool,sign_value:float,delta:float,tuck:=0.)->ArrayMesh:
 	var limb:=_surface()
 	var z:=.105 if rear else -.10
 	var dz:=.020 if rear else -.039
-	var reach:=0.0 if rear else .012
-	_loft(limb,PackedVector3Array([Vector3(sign_value*.072,.030,z),Vector3(sign_value*(.117+reach*.25-tuck*.20),.018+delta*.35,z+dz*.35),Vector3(sign_value*(.157+reach*.75-tuck*.72),.010+delta*.83,z+dz),Vector3(sign_value*(.177+reach-tuck),.007+delta,z+dz*1.25)]),[.018,.021,.023,.012],[.014,.013,.009,.006],10,Color('535940'))
+	var reach:=0.0 if rear else .006
+	_loft(limb,PackedVector3Array([Vector3(sign_value*.072,.030,z),Vector3(sign_value*(.105+reach*.25-tuck*.20),.018+delta*.35,z+dz*.35),Vector3(sign_value*(.136+reach*.75-tuck*.72),.010+delta*.83,z+dz),Vector3(sign_value*(.150+reach-tuck),.007+delta,z+dz*1.25)]),[.018,.021,.023,.012],[.014,.013,.009,.006],10,Color('535940'))
 	return _finish(limb)
 
 # Exact render geometry of the map's existing two basking boulders.
@@ -225,7 +225,7 @@ static func _leg_fit(rear:bool,sign_value:float,home:Vector3,basis:Basis,grid:Di
 	var all:=_offsets(vertices,home,basis,grid)
 	var sole:=PackedVector3Array()
 	for v in vertices:
-		if absf(v.x)>.148-tuck:sole.append(v)
+		if absf(v.x)>.127-tuck:sole.append(v)
 	var foot:=_offsets(sole,home,basis,grid)
 	if all.is_empty() or foot.is_empty():return {"score":INF}
 	var penetration:=maxf(0.,all.max())

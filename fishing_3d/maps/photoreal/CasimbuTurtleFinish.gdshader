@@ -100,13 +100,13 @@ void carapace(vec3 p, out vec3 color, out float rough, out float height, out flo
 	float mud=dust*(0.40+0.60*low_side);
 	// Values here are linear reflectances: dark umber / gray olive,
 	// rather than green paint. Nonmetallic rough keratin.
-	color=mix(vec3(0.032,0.026,0.018),vec3(0.075,0.059,0.038),0.3*plate+0.7*cloud);
-	color=mix(color,vec3(0.12,0.085,0.047),mud*0.75);
+	color=mix(vec3(0.033,0.037,0.023),vec3(0.075,0.080,0.047),0.3*plate+0.7*cloud);
+	color=mix(color,vec3(0.090,0.080,0.045),mud*0.75);
 	color*=1.0-0.48*seam-0.16*growth;
 	color*=0.92+0.16*fine;
 	// Very narrow, age-muted lower yellow edge, not a neon stripe.
-	float lower_band=margin*(1.0-smoothstep(0.022,0.041,p.y))*smoothstep(0.011,0.020,p.y);
-	color=mix(color,vec3(0.215,0.151,0.068)*(0.68+0.32*cloud),lower_band*0.86*(1.0-0.55*seam));
+	float lower_band=margin*(1.0-smoothstep(0.030,0.048,p.y))*smoothstep(0.011,0.020,p.y);
+	color=mix(color,vec3(0.220,0.170,0.075)*(0.68+0.32*cloud),lower_band*0.86*(1.0-0.55*seam));
 	rough=clamp(0.78+0.13*cloud+0.10*mud+0.035*seam,0.76,0.99);
 	height=0.00034*cloud+0.00013*fine-0.00058*seam-0.00020*growth;
 	ao=clamp(1.0-0.28*seam-0.07*growth,0.60,1.0);
@@ -142,7 +142,7 @@ void skin(vec3 p, vec3 n, bool mark, out vec3 color, out float rough, out float 
 	float cloud=value_noise(p*64.0);
 	float fine=value_noise(p*410.0);
 	float dark=value_noise(p*30.0+vec3(1.0,12.0,0.0));
-	color=mix(vec3(0.054,0.062,0.037),vec3(0.116,0.125,0.075),cloud*0.75+dark*0.25);
+	color=mix(vec3(0.035,0.040,0.024),vec3(0.066,0.075,0.044),cloud*0.75+dark*0.25);
 	// Yellow is confined to actual existing closed head-mark geometry.
 	if (mark) {
 		color=mix(vec3(0.24,0.17,0.039),vec3(0.38,0.28,0.075),cloud);

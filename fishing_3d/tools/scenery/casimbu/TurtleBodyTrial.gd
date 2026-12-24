@@ -35,6 +35,31 @@ func _initialize()->void:
 		ck(bad_edges==0,name+" closed manifold")
 		ck(opposite==0,name+" winding/normal")
 		summary[name]={"triangles":idx.size()/3,"volume":volume,"bad_edges":bad_edges,"degenerate":deg,"opposing":opposite,"size":str(m.get_aabb().size)}
+	var overall:AABB=meshes["carapace"].get_aabb()
+	for part in meshes.values(): overall=overall.merge(part.get_aabb())
+	ck(overall.size.z>=.35 and overall.size.z<=.45,"overall turtle length 35–45cm")
+	ck(overall.size.x<=.35,"tucked limb span <=35cm")
+	print("TURTLE_PROFILE extent=",overall.size)
+	# Actual head scale shells must both enter the skin and remain visible,
+	# not float beyond it. Probe the outward head boundary at each mark vertex.
+	var head:Array=meshes["head_neck"].surface_get_arrays(0)
+	var hp:PackedVector3Array=head[Mesh.ARRAY_VERTEX]
+	var hi:PackedInt32Array=head[Mesh.ARRAY_INDEX]
+	for side:float in [-1.,1.]:
+		var mark:ArrayMesh=meshes["head_mark_left" if side<0. else "head_mark_right"]
+		var mp:PackedVector3Array=mark.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var embedded:=0;var exposed:=0;var missed:=0;var high_gap:=0.
+		for v in mp:
+			var bound:float=-INF
+			for i in range(0,hi.size(),3):
+				var hit=Geometry3D.ray_intersects_triangle(Vector3(side,v.y,v.z),Vector3(-side,0,0),hp[hi[i]],hp[hi[i+1]],hp[hi[i+2]])
+				if hit!=null:bound=maxf(bound,hit.x*side)
+			if not is_finite(bound):missed+=1;continue
+			var gap:=v.x*side-bound
+			if gap<=0.:embedded+=1
+			else:exposed+=1;high_gap=maxf(high_gap,gap)
+		ck(embedded>0 and exposed>0 and missed==0 and high_gap<.008,"head scale attached and visible")
+		print("TURTLE_MARK side=",side," embedded=",embedded," exposed=",exposed," max_gap=",high_gap)
 	var shell:ArrayMesh=meshes["carapace"]
 	var b:=shell.get_aabb()
 	ck(b.size.z>=.30 and b.size.z<=.40,"actual shell length")
