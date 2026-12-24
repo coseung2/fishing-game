@@ -79,7 +79,7 @@ float far_height(vec2 p) {
 // beyond it uses 0.17 so its lips are not smeared across whole triangles.
 float lay(vec2 p) {
 	if (part > 4.5) return far_height(p);
-	return tidal_height(p, part < 0.5 || part > 3.5 ? 1.4 : (part > 2.5 ? 0.5 : (part > 1.5 ? 0.36 : (part > 0.9 ? 0.17 : 0.30))));
+	return tidal_height(p, 0.30);
 }
 
 // The broad lumps the nearest meshes carry themselves.
@@ -225,13 +225,10 @@ void vertex() {
 			float e = part < 1.5 ? 0.03 : (part < 2.5 ? 0.06 : 0.14);
 			form = normalize(vec3(y - lay(wp.xz + vec2(e, 0.0)), e, y - lay(wp.xz + vec2(0.0, e))));
 			vec2 off = abs(wp.xz - eye_at);
-			if (part < 0.9) {
-				float whole = 1.0 - smoothstep(0.70, 0.97, max(off.x, off.y) / close_reach);
-				// Cells are about 1.5 cm: only the broad lumps go into the
-				// ground mesh; ripples, rills, holes and grain are drawn per
-				// pixel, or the mesh itself would kink and its normals stipple.
-				y += lumps(wp.xz, bare) * whole;
-			} else if (part < 2.5) y += lumps(wp.xz, bare);
+			// Cells are about 1.5 cm: only the broad lumps go into the
+			// ground mesh; ripples, rills, holes and grain are drawn per
+			// pixel, or the mesh itself would kink and its normals stipple.
+			if (part < 2.5) y += lumps(wp.xz, bare);
 			// Each mesh tucks its rim under the next one out.
 			float reach = part < 0.9 ? close_reach : part < 1.5 ? reaches.x : (part < 2.5 ? reaches.y : (part < 3.5 ? reaches.z : reaches.w));
 			if (max(off.x, off.y) > reach - 0.02) y -= 0.06;
@@ -338,13 +335,15 @@ void fragment() {
 	// in the flat's hollows: a tilt holds no sheet of water. The ground under
 	// the film is read from the broad surface, so one pool keeps one height.
 	float top = y0;
-	float deep = pool_at(p) - 0.026 - top;
-	float pool_flat = 1.0 - smoothstep(0.010, 0.032, 1.0 - macro.y);
+	float deep = pool_at(p) - 0.012 - top;
+	float pool_flat = 1.0 - smoothstep(0.011, 0.036, 1.0 - macro.y);
 	float aa = clamp(px * 0.45, 0.0010, 0.0045);
 	float film = smoothstep(-aa, aa, deep) * pool_flat * (1.0 - hole * step(deep, 0.0));
 	// Under the creek nothing shines: the water over it does that.
 	float drowned = 1.0 - smoothstep(-0.008, 0.004, wp.y);
 	film *= 1.0 - drowned;
+	// No ribbon of puddles painted along the tide line.
+	film *= smoothstep(0.10, 0.85, d);
 	// The mud round a pool stays dark a good way up from it, a wet margin on
 	// the low ground only.
 	float seep = exp(-max(-deep, 0.0) * 34.0) * step(-1.0, deep) * pool_flat;
@@ -375,18 +374,25 @@ void fragment() {
 	vec3 mud = mix(dry_mud * 1.08, wet_mud * 0.96, clamp(0.05 + 0.95 * damp, 0.0, 1.0));
 	mud *= (0.88 + 0.26 * patchy) * mix(1.0, clamp(grit, 0.42, 1.75), 0.45 + 0.30 * crumb);
 	mud = mix(mud, diatoms * (0.75 + 0.4 * patchy), 0.14 * smoothstep(0.52, 0.72, n(p * 0.17 + 80.0)) * (1.0 - film));
+	// A quarter to a third of the flat still glistens: thin wet sheets with a
+	// low rough sheen, showing the sky darkly rather than glazed white.
+	float wet_sheet = smoothstep(0.54, 0.69, n(p * 0.075 + 13.0) * 0.62 + n(p * 0.22 + 5.0) * 0.38) * (1.0 - land);
+	mud = mix(mud, mud * 0.62, wet_sheet * 0.88);
 	// Crests dry first and pale; hollows keep the dark.
 	mud *= 1.0 + clamp(m0 * 16.0, -0.22, 0.20) * (1.0 - smoothstep(0.02, 0.10, px));
 	// Freshly torn mud on a bank's face is greyer, in faint beds as it was laid.
 	float steep = smoothstep(0.03, 0.18, 1.0 - macro.y);
 	float beds = n(vec2(wp.y * 34.0, p.x * 0.7 + p.y * 0.2) + 3.0);
-	mud = mix(mud, wet_mud * vec3(0.98, 1.01, 1.06) * (0.80 + 0.45 * beds) * (0.8 + 0.4 * patchy), 0.42 * steep);
+	mud = mix(mud, wet_mud * (0.80 + 0.45 * beds) * (0.8 + 0.4 * patchy), 0.10 * steep);
 	// Pellet heaps dry paler; a burrow is dark inside, its rim pale and pressed.
 	mud *= 1.0 - 0.30 * n_crack * dry_skin * (1.0 - film);
 	mud = mix(mud, dry_mud * 1.10, 0.10 * n_grain * (1.0 - film));
 	mud = mix(mud, dry_mud * 0.80, 0.06 * n_grain * (1.0 - film) * (0.4 + 0.6 * (1.0 - damp)));
 	mud = mix(mud, dry_mud * (0.80 + 0.30 * n(p * 61.0)), 0.09 * extra.z * (1.0 - film));
 	mud = mix(mud, mud * 0.18, hole);
+	// Gully beds hold a ribbon of water over the middle half of their width;
+	// their edges are wet slumped mud.
+	float rill_water = smoothstep(0.085, 0.125, rill.x) * (1.0 - land);
 	mud *= 1.0 - 0.42 * rill_w * (1.0 - film);
 	mud = mix(mud, wet_mud * 0.25, 0.72 * rill_w * (1.0 - film));
 	// Under and between the seepweed, and the whole patch from far away.
@@ -410,7 +416,13 @@ void fragment() {
 	mud = mix(mud, wet_mud * 0.78, 0.22 * wet_pool * (1.0 - film));
 	rough = mix(rough, 0.95, film);
 	shine = mix(shine, 0.0, film);
-	vec3 water_sky = sky_fill * 1.65 + sun_glint * 0.020;
+	float ws_r = mix(0.25, 0.14, n(p * 0.41 + 7.0));
+	rough = mix(rough, ws_r, wet_sheet * (1.0 - film) * 0.85);
+	shine = mix(shine, 0.30, wet_sheet * (1.0 - film) * 0.65);
+	rough = mix(rough, 0.05, rill_water * (1.0 - film));
+	shine = mix(shine, 0.45, rill_water * (1.0 - film) * 0.8);
+	mud = mix(mud, water_dark, rill_water * (1.0 - film) * 0.85);
+	vec3 water_sky = (sky_fill * 1.25 + sun_glint * 0.012) * vec3(0.55, 0.68, 0.90);
 
 	rough = mix(rough, 0.32, rill_w * (1.0 - film));
 	shine = mix(shine, 0.50, rill_w * (1.0 - film) * 0.6);
@@ -467,6 +479,8 @@ void fragment() {
 	// A runnel's shaded wall is lit by the open sky over it and by the bright
 	// mud across from it, which the ambient light alone leaves out.
 	EMISSION = mud * sky_fill * (0.35 + 0.65 * steep) * (1.0 - 0.8 * hole) * (1.0 - 0.9 * film_alpha) * (1.0 - land);
-	EMISSION += water_sky * fres_film * film_alpha * 1.15 * (1.0 - land) * (1.0 - drowned);
+	EMISSION += water_sky * fres_film * film_alpha * 0.60 * (1.0 - land) * (1.0 - drowned);
+	EMISSION += water_sky * (0.035 + 0.09 * fres_film) * wet_sheet * 0.45 * (1.0 - film_alpha) * (1.0 - land) * (1.0 - drowned);
+	EMISSION += water_sky * fres_film * rill_water * 0.75 * (1.0 - film_alpha) * (1.0 - land) * (1.0 - drowned);
 	EMISSION += sun_glint * min(lobe * fresnel * seen, 14.0) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under);
 }

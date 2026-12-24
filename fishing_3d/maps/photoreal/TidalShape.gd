@@ -92,7 +92,6 @@ static func bed(x: float, z: float) -> float:
 	y -= .030 * smoothstep(.52, .76, n(x * .71 + 57.0, z * .71 + 23.0) * .60 + n(x * 2.2 + 7.0, z * 2.2) * .40) * band
 	var foot_band := smoothstep(-.10, .02, d) * (1.0 - smoothstep(.16, .52, d)) * smoothstep(.36, .66, n(x * .47 + 5.0, z * .47 + 19.0))
 	y += ((n(x * 1.35 + 17.0, z * 1.35 + 29.0) - .5) * .10 + (n(x * 3.1 + 11.0, z * 3.1 + 7.0) - .5) * .05) * foot_band
-	y += scar(x, z, s) * .3
 	# Shallow pans that the ebb leaves full.
 	y -= .016 * smoothstep(.66, .84, n(x * .15 + 110.0, z * .19 + 23.0) * .75 + n(x * .62 + 5.0, z * .62 + 90.0) * .25) * smoothstep(3.0, 6.0, d) * (1.0 - smoothstep(19.0, 21.0, z))
 	var lift := lerpf(.045, .085, n(x * .17 + 5.0, z * .17 + 71.0))
@@ -115,7 +114,7 @@ static func height(x: float, z: float) -> float:
 	# Cut runnels on the flat stay just above the tide, so the open water plane
 	# never shows through them as angular sheets; only their mouths by the
 	# creek reach down to the water.
-	var floor_y := .092 if shore(x, z) > 0.8 else -.112
+	var floor_y := lerpf(-.112, .092, smoothstep(.35, .9, shore(x, z)))
 	y = maxf(y - cut(x, z), floor_y)
 	if z > 22.0: y = maxf(y, smoothstep(22.0, 30.0, z) * DIKE_TOP - smoothstep(38.0, 44.0, z) * (DIKE_TOP - 1.0))
 	return y
@@ -150,7 +149,7 @@ static func cut(x: float, z: float) -> float:
 	var c := lerpf(lerpf(_cut[i], _cut[i + 1], u), lerpf(_cut[i + RUNS_WIDE], _cut[i + RUNS_WIDE + 1], u), v)
 	# The lip breaks off sharp and ragged instead of rounding over, wandering
 	# in and out a few centimetres so no channel edge runs smooth.
-	var cut_out := c * smoothstep(.036, .060, c + (n(x * 1.3 + 4.0, z * 1.3 + 9.0) - .5) * .030 + (n(x * 3.1, z * 3.1 + 5.0) - .5) * .018) if c > 0.0 else c
+	var cut_out := c * smoothstep(.018, .092, c + (n(x * 1.3 + 4.0, z * 1.3 + 9.0) - .5) * .030 + (n(x * 3.1, z * 3.1 + 5.0) - .5) * .018) if c > 0.0 else c
 	# Runnels shallow out as they meet the creek, so no low shard of mud is
 	# left cut off between two mouths at the waterline.
 	return cut_out * smoothstep(.25, 1.8, shore(x, z))
@@ -455,8 +454,9 @@ static func _pools(cuts: PackedFloat32Array) -> PackedFloat32Array:
 
 # --- Fine branching rills and footprints -----------------------------------------------
 # A high-resolution map for the flats by the sluice, where the eye looks down on
-# the mud from close by. R: depth of a rill or footprint (m / 0.03), G: raised
-# rim of displaced mud (m / 0.012), B: wet film lying in a footprint. Rills are
+# the mud from close by. R: depth of a rill or footprint (m / 0.20), G: raised
+# rim of displaced mud (m / 0.04), B: wet film lying in a footprint. Read in
+# TidalMud.gdshader: t.r * 0.20, t.g * 0.04. Rills are
 # grown downstream from the terrain's own slope and fork as they go; a branch
 # that meets another stops there, so no groove ever closes into a ring.
 
@@ -479,22 +479,33 @@ static func rills_made() -> Array:
 	buf.fill(0)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 521071
-	# Three to five hundred main gullies, two tenths to a metre across and five
-	# to eighteen centimetres deep, forking like tree branches as they gather
-	# the flat's water down toward the creek.
-	for i in 450:
+	# Every lookout gets its own thick gullies 8 to 22 m ahead: 0.3 to 1 m
+	# across, 10 to 18 cm deep, each forking into several 0.1 to 0.3 m rills.
+	var looks := [[-10.5, 6.0, 24.0], [-24.0, -28.0, -20.0], [0.0, 19.2, -62.0], [13.0, -26.0, 40.0],
+		[-17.0, 13.0, 70.0], [-8.4, 9.0, 48.0], [-12.0, 3.0, 30.0], [17.0, 12.0, -30.0],
+		[9.0, 2.0, 52.0], [-20.0, -26.0, 14.0]]
+	for lk: Array in looks:
+		var yaw: float = deg_to_rad(lk[2])
+		var fwd := Vector2(-sin(yaw), -cos(yaw))
+		var side := Vector2(-fwd.y, fwd.x)
+		var placed := 0
+		for j in 12:
+			var dist: float = 6.5 + float(j % 4) * 4.5 + rng.randf_range(-1.0, 1.0)
+			var lat: float = [-11.0, -5.5, 0.0, 5.0, 10.0][j % 5] + rng.randf_range(-1.4, 1.4)
+			var at := Vector2(lk[0], lk[1]) + fwd * dist + side * lat
+			if at.y > 20.8 or shore(at.x, at.y) < 1.3: continue
+			if absf(at.x) < 4.8 and at.y > 13.0: continue
+			_grow_rill(buf, w, h, rng, at, 0, rng.randf_range(10.0, 17.0), rng.randf_range(.17, .38), rng.randf_range(.11, .18), 0)
+			placed += 1
+			if placed >= 4: break
+	# And a scatter over the rest of the flat, never combed straight.
+	for i in 170:
 		var x := rng.randf_range(RILL_AT.x + 2.0, RILL_AT.x + RILL_SPAN.x - 2.0)
 		var z := rng.randf_range(RILL_AT.y + 2.0, RILL_AT.y + RILL_SPAN.y - 2.0)
-		var dice := rng.randf()
-		var length := rng.randf_range(7.0, 18.0)
-		var half := rng.randf_range(.10, .46)
-		var deep := rng.randf_range(.05, .17)
-		if z > 21.2 or dice > .96: continue
-		if shore(x, z) < 1.0: continue
+		if z > 21.2 or shore(x, z) < 1.0: continue
 		if absf(x) < 4.8 and z > 13.0: continue
-		var patch := n(x * .13 + 41.0, z * .13 + 13.0) * .60 + n(x * .41 + 9.0, z * .41 + 71.0) * .40
-		if patch < .10 or marsh(x, z) > .92: continue
-		_grow_rill(buf, w, h, rng, Vector2(x, z), 0, length, half, deep, 0)
+		if rng.randf() > .70: continue
+		_grow_rill(buf, w, h, rng, Vector2(x, z), 0, rng.randf_range(8.0, 15.0), rng.randf_range(.14, .34), rng.randf_range(.10, .16), 0)
 	# A line of footprints left in the wet mud beside the plank walk's landing:
 	# never evenly paced, never the same depth twice.
 	var way := Vector2(.52, -.85).normalized()
@@ -540,16 +551,20 @@ static func _grow_rill(buf: PackedByteArray, w: int, h: int, rng: RandomNumberGe
 		p += Vector2(cos(heading), sin(heading)) * STEP
 		if p.x < RILL_AT.x + 1.0 or p.x > RILL_AT.x + RILL_SPAN.x - 1.0 or p.y < RILL_AT.y + 1.0 or p.y > 21.2: break
 		if shore(p.x, p.y) < .55 or (absf(p.x) < 4.8 and p.y > 13.0): break
-		if k >= guard:
-			var ci := int((p.x - RILL_AT.x) / RILL_CELL)
-			var cj := int((p.y - RILL_AT.y) / RILL_CELL)
+		if k >= maxi(guard, 4):
+			# Stop when a groove already lies just ahead, never on our own trail.
+			var q := p + Vector2(cos(heading), sin(heading)) * .45
+			var ci := int((q.x - RILL_AT.x) / RILL_CELL)
+			var cj := int((q.y - RILL_AT.y) / RILL_CELL)
 			if ci < 0 or cj < 0 or ci >= w or cj >= h: break
 			if buf[(cj * w + ci) * 3] > 35: break
 		var grow := smoothstep(0.0, .10, t) * (1.0 - .35 * t * t)
 		_stamp_rill(buf, w, h, p - Vector2(cos(heading), sin(heading)) * STEP, p, half * (.55 + .45 * t), deep * grow)
-		if order < 2 and k > 10 and rng.randf() < .040 + .060 * t:
+		if order < 2 and k > 10 and rng.randf() < .020 + .020 * t:
 			var hand := 1.0 if rng.randf() < .5 else -1.0
-			_grow_rill(buf, w, h, rng, p, order + 1, length * (1.0 - t) * rng.randf_range(.42, .78) + 1.5, half * .68, deep * .72, 9, hand * rng.randf_range(.28, .62))
+			var bhalf: float = clampf(half * rng.randf_range(.34, .50), .055, .145)
+			var bdeep: float = clampf(deep * rng.randf_range(.45, .70), .06, .11)
+			_grow_rill(buf, w, h, rng, p, order + 1, length * (1.0 - t) * rng.randf_range(.42, .78) + 1.5, bhalf, bdeep, 9, hand * rng.randf_range(.28, .62))
 
 
 static func _stamp_rill(buf: PackedByteArray, w: int, h: int, p0: Vector2, p1: Vector2, half: float, deep: float) -> void:
@@ -562,7 +577,7 @@ static func _stamp_rill(buf: PackedByteArray, w: int, h: int, p0: Vector2, p1: V
 	var dz0 := bz - az
 	var len2 := maxf(dx0 * dx0 + dz0 * dz0, 1e-6)
 	# Never narrower than the grid can hold, or a narrow rill breaks into beads.
-	var rad := maxf(half, .10)
+	var rad := maxf(half, .065)
 	var r := int(ceil(1.9 * rad / RILL_CELL)) + 1
 	for j in range(maxi(int(minf(az, bz)) - r, 0), mini(int(maxf(az, bz)) + r + 1, h)):
 		for i in range(maxi(int(minf(ax, bx)) - r, 0), mini(int(maxf(ax, bx)) + r + 1, w)):
@@ -570,7 +585,7 @@ static func _stamp_rill(buf: PackedByteArray, w: int, h: int, p0: Vector2, p1: V
 			var q := Vector2(i + .5 - ax - dx0 * t, j + .5 - az - dz0 * t).length() * RILL_CELL / rad
 			var k := (j * w + i) * 3
 			if q < 1.0:
-				var val := int(clampf(deep * (1.0 - q * q) * 255.0 / .20, 0.0, 255.0))
+				var val := int(clampf(deep * (1.0 - q * q) * 255.0 / .20, 0.0, 255.0)) # R: metres / 0.20
 				if val > buf[k]: buf[k] = val
 			elif q < 1.85:
 				var rim := int(clampf(deep * .12 * (1.0 - absf(q - 1.4) / .45) * 255.0 / .04, 0.0, 255.0))

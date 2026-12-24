@@ -32,30 +32,19 @@ const vec2 RUNS_CELLS = vec2(1200.0, 810.0);
 
 // `soft` is the level of detail for a mesh too coarse to hold them, 0 none.
 float tidal_lip(float c, vec2 p, float soft) {
-	// The lip breaks off sharp and ragged instead of rounding over.
+	// The lip breaks off over a 35 degree bank, wandering in and out; the same
+	// formula as TidalShape.gd cut(), independent of the mesh's soft level.
 	if (c <= 0.0) return c;
-	// No finer than the mesh can hold, or its cells show as teeth.
-	float wide = 0.010 + 0.055 * min(soft, 0.36);
-	float torn = (n(p * 1.3 + vec2(4.0, 9.0)) - 0.5) * 0.030 + (n(p * 3.1 + vec2(0.0, 5.0)) - 0.5) * 0.018 + (soft > 0.0 ? 0.0 : (n(p * 9.7) - 0.5) * 0.014 + (n(p * 23.0) - 0.5) * 0.006);
-	return c * smoothstep(0.050 - wide, 0.050 + wide, c + torn);
+	float torn = (n(p * 1.3 + vec2(4.0, 9.0)) - 0.5) * 0.030 + (n(p * 3.1 + vec2(0.0, 5.0)) - 0.5) * 0.018;
+	return c * smoothstep(0.018, 0.092, c + torn);
 }
 
 float tidal_cut(vec2 p, float soft) {
 	vec2 uv = (p - RUNS_AT) / RUNS_SPAN;
 	if (uv.x < 0.002 || uv.y < 0.002 || uv.x > 0.998 || uv.y > 0.998) return 0.0;
-	if (soft > 0.4) return tidal_lip(textureLod(runs, uv, soft).r, p, soft) * smoothstep(0.25, 1.8, tidal_shore(p));
-	// A cubic B-spline out of four reads: no cell shows on a wet wall.
-	vec2 c = uv * RUNS_CELLS - 0.5;
-	vec2 i = floor(c), f = c - i;
-	vec2 g = 1.0 - f;
-	vec2 w0 = g * g * g / 6.0, w3 = f * f * f / 6.0;
-	vec2 w1 = 2.0 / 3.0 - 0.5 * f * f * (2.0 - f), w2 = 1.0 - w0 - w1 - w3;
-	vec2 a = w0 + w1, b = w2 + w3;
-	vec2 pa = (i - 0.5 + w1 / a) / RUNS_CELLS, pb = (i + 1.5 + w3 / b) / RUNS_CELLS;
-	float cut0 = (textureLod(runs, pa, 0.0).r * a.x + textureLod(runs, vec2(pb.x, pa.y), 0.0).r * b.x) * a.y
-		+ (textureLod(runs, vec2(pa.x, pb.y), 0.0).r * a.x + textureLod(runs, pb, 0.0).r * b.x) * b.y;
-	// Runnels shallow out as they meet the creek, so no low shard of mud is
-	// left cut off between two mouths at the waterline.
+	// One bilinear read, exactly as TidalShape.gd reads its cut grid: the same
+	// height at every point whichever mesh ring or soft level is drawing it.
+	float cut0 = textureLod(runs, uv, 0.0).r;
 	return tidal_lip(cut0, p, soft) * smoothstep(0.25, 1.8, tidal_shore(p));
 }
 
@@ -90,9 +79,6 @@ float tidal_height(vec2 p, float soft) {
 	// mud that have given way below it. The line wanders in and out at arm's
 	// length, never two paces the same way.
 	float sw = mix(0.12, 0.36, smoothstep(0.18, 0.82, n(p * 0.19 + vec2(47.0, 13.0)) * 0.65 + n(p * 0.55 + vec2(3.0, 71.0)) * 0.35));
-	// Coarse rings cannot hold a steep bank in two cells; let the bank fold
-	// softer there so its rim reads as a round crumbled edge, not saw teeth.
-	float sw_m = soft >= 0.3 ? max(sw, soft * 0.95) : sw;
 	float jag = (n(p * 0.61 + vec2(13.0, 7.0)) - 0.5) * 0.28 + (n(p * 1.45 + vec2(3.0, 11.0)) - 0.5) * 0.10;
 	float dj = d + jag;
 	float quiet = smoothstep(sw * 0.28, sw * 1.6, dj);
@@ -107,17 +93,11 @@ float tidal_height(vec2 p, float soft) {
 	y -= 0.030 * smoothstep(0.52, 0.76, n(p * 0.71 + vec2(57.0, 23.0)) * 0.60 + n(p * 2.2 + vec2(7.0, 0.0)) * 0.40) * band;
 	float foot_band = smoothstep(-0.10, 0.02, d) * (1.0 - smoothstep(0.16, 0.52, d)) * smoothstep(0.36, 0.66, n(p * 0.47 + vec2(5.0, 19.0)));
 	y += ((n(p * 1.35 + vec2(17.0, 29.0)) - 0.5) * 0.10 + (n(p * 3.1 + vec2(11.0, 7.0)) - 0.5) * 0.05) * foot_band;
-	if (s > 0.15 && s < 12.0) {
-		// Low ledges with sharp lips where the bank has torn and slid.
-		float v = n(p * 0.42 + vec2(71.0, 8.0)) * 0.66 + n(p * 1.5 + vec2(2.0, 47.0)) * 0.25 + n(p * 5.5 + vec2(0.0, 19.0)) * 0.09;
-		float w = 0.05 * min(soft, 1.0);
-		y += ((0.045 - 0.055 * smoothstep(0.49 - w, 0.52 + w, v) - 0.050 * smoothstep(0.60 - w, 0.63 + w, v)) * smoothstep(0.15, 1.0, s) * (1.0 - smoothstep(7.0, 12.0, s))) * 0.3;
-	}
 	y -= 0.016 * smoothstep(0.66, 0.84, n(p * vec2(0.15, 0.19) + vec2(110.0, 23.0)) * 0.75 + n(p * 0.62 + vec2(5.0, 90.0)) * 0.25) * smoothstep(3.0, 6.0, d) * (1.0 - smoothstep(19.0, 21.0, p.y));
 	float lift = mix(0.045, 0.085, n(p * 0.17 + vec2(5.0, 71.0)));
 	// Nothing outside a cut runnel lies below the tide: the flat's lowest mud
 	// stays a hand above the water, so no chain of shallows beads along a contour.
-	y = max(mix(-0.112, max(y + lift, 0.085), smoothstep(0.0, sw_m, dj)) - tidal_cut(p, soft), mix(-0.112, 0.092, smoothstep(0.35, 0.9, d)));
+	y = max(mix(-0.112, max(y + lift, 0.085), smoothstep(0.0, sw, dj)) - tidal_cut(p, soft), mix(-0.112, 0.092, smoothstep(0.35, 0.9, d)));
 	if (p.y > 22.0) y = max(y, smoothstep(22.0, 30.0, p.y) * DIKE_TOP - smoothstep(38.0, 44.0, p.y) * (DIKE_TOP - 1.0));
 	return y;
 }

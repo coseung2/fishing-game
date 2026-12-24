@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Tidal flat: 22 checks, 0 failures
+## CI: Tidal flat: 23 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/TidalFlatTrial.gd
 ## The creek down the middle of the mudflat takes a float all the way out,
@@ -42,6 +42,16 @@ func run() -> void:
 	var at: Vector3 = map.spawn().position
 	check(map.shore(at.x, at.z) <= 6.0 and at.y > map.APRON_TOP, 'spawn on the apron at the creek head')
 	check(map.creek(map.cx(map.HEAD_Z), map.HEAD_Z - 1.0) < 0.0, 'the creek reaches the sluice')
+	# What the eye draws under the feet on the mud stays within 2 cm of what
+	# the angler walks on: the height function is the same for every mesh ring.
+	var worst := 0.0
+	for i in 25:
+		var dx := (i % 5 - 2) * 0.8
+		var dz := (i / 5 - 2) * 0.8
+		var px := -12.0 + dx
+		var pz := 3.0 + dz
+		worst = maxf(worst, absf(map.drawn_height(px, pz) - map.height(px, pz)))
+	check(worst <= 0.02, 'drawn ground under the feet matches walking height (max %.3f m)' % worst)
 	# Beyond the flats the open sea is water again.
 	check(map.shore(0, map.SEA_Z - 10.0) < 0.0, 'open sea beyond the flats')
 	map.queue_free()

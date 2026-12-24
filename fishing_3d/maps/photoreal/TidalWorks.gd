@@ -769,23 +769,40 @@ static func _walk(w) -> void:
 		bay += 1
 		t += 2.52
 	# The handrail: posts let into the edge, a cap you can lean on, one rail below.
-	# Leave an opening on both sides where the dike stand looks out (26, 9),
-	# 2.5 m ahead of it, so no rail crosses the water view.
+	# At the dike lookout (26, 9) the rail on the near side opens for 2.5 m
+	# ahead; the opening closes on dressed posts with a slanted brace down to
+	# the deck, so no plank or bar ends in mid-air.
+	var look_local: Vector3 = turn.inverse() * (Vector3(26.0, 0.0, 9.0) - mid)
+	var gap_side: float = signf(look_local.x)
+	var gap_t: float = look_local.z
+	var gap_half: float = sqrt(maxf(0.25, 4.7 * 4.7 - pow(absf(look_local.x) - .90, 2.0)))
 	for side: float in [-1.0, 1.0]:
+		var opened: bool = side == gap_side
 		t = -LONG * .5 + .1
 		while t <= LONG * .5:
-			var p := mid + turn * Vector3(side * .90, .36, t)
-			if Vector2(p.x - 26.0, p.z - 9.0).length() >= 3.6:
+			if not opened or t < gap_t - gap_half + .2 or t > gap_t + gap_half - .2:
+				var p := mid + turn * Vector3(side * .90, .36, t)
 				Timber.piece(frame, Transform3D(turn * Basis(Vector3.RIGHT, rng.randfn(0.0, .012)) * Basis(Vector3.BACK, rng.randfn(0.0, .014)), p), Vector3(.075, 1.12, .075), .008)
 			t += 2.036
+		if opened:
+			for end_t: float in [gap_t - gap_half, gap_t + gap_half]:
+				var ep := mid + turn * Vector3(side * .90, .36, end_t)
+				Timber.piece(frame, Transform3D(turn, ep), Vector3(.10, 1.24, .10), .010)
+				var inward: float = 1.45 if end_t < gap_t else -1.45
+				var high := mid + turn * Vector3(side * .90, .86, end_t)
+				var low := mid + turn * Vector3(side * .84, .10, end_t + inward)
+				var run := low - high
+				var along := Basis.looking_at(run.normalized(), Vector3.UP)
+				Timber.piece(frame, Transform3D(along, (low + high) * .5), Vector3(.065, .070, run.length()), .007)
 		var at := -LONG * .5
 		while at < LONG * .5 - .1:
-			var c := mid + turn * Vector3(side * .90, 0, at + 2.036)
-			var d := Vector2(c.x - 26.0, c.z - 9.0).length()
-			if d < 4.6: at += 4.0725 / 3.0; continue
-			var sag := rng.randfn(0.0, .006)
-			Timber.piece(frame, Transform3D(turn * Basis(Vector3.RIGHT, sag * .5), mid + turn * Vector3(side * .90, .935, at + 2.036)), Vector3(.115, .036, 4.06), .008)
-			Timber.piece(frame, Transform3D(turn * Basis(Vector3.RIGHT, -sag), mid + turn * Vector3(side * .855, .50, at + 2.036)), Vector3(.030, .088, 4.06), .006)
+			var c0 := at
+			var c1 := at + 4.0725
+			var in_gap: bool = opened and c1 > gap_t - gap_half - .3 and c0 < gap_t + gap_half + .3
+			if not in_gap:
+				var sag := rng.randfn(0.0, .006)
+				Timber.piece(frame, Transform3D(turn * Basis(Vector3.RIGHT, sag * .5), mid + turn * Vector3(side * .90, .935, at + 2.036)), Vector3(.115, .036, 4.06), .008)
+				Timber.piece(frame, Transform3D(turn * Basis(Vector3.RIGHT, -sag), mid + turn * Vector3(side * .855, .50, at + 2.036)), Vector3(.030, .088, 4.06), .006)
 			at += 4.0725
 	_put(w, posts, _wood(w, 'rough_wood', Color('6f6a62'), {'scale': 1.1, 'painted': .7, 'relief': 1.6, 'silt': .9, 'silt_top': 1.0}))
 	_put(w, frame, _wood(w, 'rough_wood', Color('a39c92'), {'scale': .62, 'turned': 1.0, 'painted': 0.0, 'relief': 1.4, 'worn': 1.0, 'silt': .8, 'silt_top': .98}))
