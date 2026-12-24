@@ -168,7 +168,7 @@ func _run() -> void:
 	var most := int(options.get('frames', '100000'))
 	var test_gobo := options.has('gobo')
 	var feature := 'gobo_alpha' if test_gobo else 'caustics'
-	var strength := float(options.get('gobo', '0.26')) if test_gobo else float(options.get('caustics', '0.8'))
+	var strength := float(options.get('gobo', '0.16')) if test_gobo else float(options.get('caustics', '0.8'))
 	var wh := str(options.get('size', '1920x1080')).split('x')
 	var size := Vector2i(int(wh[0]), int(wh[1]))
 
@@ -397,7 +397,7 @@ func _run() -> void:
 		var extra := ""
 		if test_gobo:
 			var rays := _gobo_diff(shots[3], shots[2], grid, cols)
-			extra += " gobo_mean=%.3f gobo_peak=%.1f gobo_negative=%.1f gobo_dry_max=%.1f gobo_lit=%.3f" % [rays[0], rays[1], rays[2], rays[3], rays[4]]
+			extra += " gobo_mean=%.3f gobo_peak=%.1f gobo_negative=%.1f gobo_dry_max=%.1f gobo_lit=%.3f gobo_changed=%.3f gobo_dark_frac=%.3f" % [rays[0], rays[1], rays[2], rays[3], rays[4], rays[5], rays[6]]
 		for k in rects.size():
 			var box := PackedFloat32Array()
 			var box_gap := PackedFloat32Array()
@@ -703,11 +703,15 @@ func _lift(on: Image, off: Image, grid: PackedByteArray, cols: int) -> Vector2:
 
 ## Signed C1 minus C0 over all visible water, not just the shallow region.
 ## Peak rise, greatest negative channel delta, maximum dry delta and share
-## of water lifted by >= 2/255. Compare against same-frame A/A baseline.
+## of water lifted by >= 2/255. Also report any >= 1/255 channel changed
+## water occupancy and the fraction with a negative channel >= 2/255.
+## Compare against same-frame A/A baseline; no visual approval in this probe.
 func _gobo_diff(on: Image, off: Image, grid: PackedByteArray, cols: int) -> Array[float]:
 	var sum := 0.0
 	var count := 0
 	var lit := 0
+	var changed := 0
+	var dark := 0
 	var peak := 0.0
 	var negative := 0.0
 	var dry_max := 0.0
@@ -723,10 +727,13 @@ func _gobo_diff(on: Image, off: Image, grid: PackedByteArray, cols: int) -> Arra
 		sum += y
 		var up := maxf(d.r, maxf(d.g, d.b)) * 255.0
 		peak = maxf(peak, up)
-		negative = maxf(negative, -minf(d.r, minf(d.g, d.b)) * 255.0)
+		var down := -minf(d.r, minf(d.g, d.b)) * 255.0
+		negative = maxf(negative, down)
+		if maxf(up, down) >= .99: changed += 1
+		if down >= 1.99: dark += 1
 		if y >= 2.0: lit += 1
 		count += 1
-	return [sum / maxf(count, 1), peak, negative, dry_max, float(lit) / maxf(count, 1)]
+	return [sum / maxf(count, 1), peak, negative, dry_max, float(lit) / maxf(count, 1), float(changed) / maxf(count, 1), float(dark) / maxf(count, 1)]
 
 
 func _four(v: PackedFloat32Array) -> String:

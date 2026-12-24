@@ -87,7 +87,7 @@ uniform float sunlight = 1.0;
 // visible water column, never a decal or a light projected onto dry land.
 // 0 is the original water; WeatherLook enables only the clear-river pilot.
 uniform float gobo_alpha : hint_range(0.0, 0.5) = 0.0;
-uniform float gobo_blur : hint_range(0.05, 0.35) = 0.14;
+uniform float gobo_blur : hint_range(0.05, 0.08) = 0.06;
 uniform float gobo_sun = 0.0;
 uniform vec3 gobo_to_sun = vec3(0.0, 1.0, 0.0);
 uniform vec3 gobo_sun_color = vec3(1.0);
@@ -137,53 +137,64 @@ float caustic_net(vec2 p, float t, float aa) {
 	return (0.16 / w) * (1.0 - smoothstep(0.0, w, d2 - d1));
 }
 
-// Soft, projected water-surface caustic as a gobo in the light volume.
-// Midpoint samples stop at the first opaque refracted hit (no shafts through
-// the bed). Trace each back up the *refracted sun direction*; all samples on
-// the same ray share the same moving net, rather than painting lines on the
-// screen or on the bed. Existing caustics remain completely independent.
-// We approximate single scattering with an additive, bounded contribution.
-// No shadow-map access in this spatial fragment: the unmodified lit bed is
-// used only as a conservative sun-visibility proxy. No world fog/light cost.
+// Sparse, projected water-surface caustic gobo. Stop at the first opaque
+// refracted hit and trace each midpoint back up the *refracted sun direction*.
+// The original bed net remains independent. Select its narrowest bright ridges
+// and break them into patches; keep only the strongest shaft segment instead
+// of summing a broad light haze through the whole view ray. This is a bounded
+// optical approximation, not shadow-map ray tracing. The original lit bed
+// is only a conservative sun-visibility proxy; no extra texture read.
 vec3 caustic_gobo_volume(vec3 enter, vec3 bed_w, vec3 sigma, vec3 wave_normal,
 		vec2 run, float px, float thick_r, float bed_luma) {
 	float below = enter.y - bed_w.y;
 	float path_len = length(bed_w - enter);
-	// Guard invalid/above-water samples and leave wet line/meniscus alone.
-	if (!(below > 0.12 && below < 12.0 && path_len > 0.2 && path_len < 24.0)) {
+	// Do not cover the gravel, the meniscus or any water shallower than
+	// 1.2m. Deep or long rays disappear gradually before the invalid guard.
+	if (!(below > 1.2 && below < 7.0 && path_len > 0.2 && path_len < 80.0)) {
 		return vec3(0.0);
 	}
-	float span = min(min(path_len, thick_r), 4.8);
-	// Refract from air into fresh water (n = 1.333); small local wave tilt
-	// comes from the actual water shading, not a second ripple clock.
+	float depth_gate = smoothstep(1.2, 2.0, below) * (1.0 - smoothstep(4.0, 7.0, below));
+	depth_gate *= 1.0 - smoothstep(18.0, 30.0, path_len);
+	if (depth_gate <= 0.0) {
+		return vec3(0.0);
+	}
+	float span = min(min(path_len, thick_r), 5.6);
 	vec3 sun_normal = normalize(mix(vec3(0.0, 1.0, 0.0), wave_normal, 0.28));
 	vec3 up_ray = -refract(-normalize(gobo_to_sun), sun_normal, 0.75019);
 	if (up_ray.y < 0.25) {
 		return vec3(0.0);
 	}
 	vec3 along = (bed_w - enter) / path_len;
-	float step_len = span * 0.25;
+	// Leave the immediate top layer alone: it is not a white surface band.
+	float start = min(0.30 / max(-along.y, 0.04), span * 0.40);
+	float step_len = (span - start) * 0.25;
 	vec3 scatter = vec3(0.0);
 	for (int i = 0; i < 4; i++) {
-		float s = (float(i) + 0.5) * step_len;
+		float s = start + (float(i) + 0.5) * step_len;
 		vec3 at = enter + along * s;
 		float d = max(enter.y - at.y, 0.0);
 		float sun_path = d / up_ray.y;
-		// World intersection on the water surface; same flow and phase as
-		// the bed net. The broadened kernel is a cheap analytic blur that
-		// loses fine contrast with depth, rather than a sharp grid.
+		// World intersection on the surface, same flow and phase as the bed.
 		vec2 q = at.xz + up_ray.xz * sun_path - flow * TIME * 0.6 + run * sin(TIME * 0.9) * 0.4;
-		float blur = clamp(gobo_blur, 0.05, 0.35) + px * 1.725 + 0.055 * d;
-		float mask = caustic_net(q * 1.15, TIME * 0.9, blur);
-		// Light travels down from surface then back along the view ray.
+		float blur = clamp(gobo_blur, 0.05, 0.08) + px * 1.725 + 0.025 * d;
+		// Normalize the existing net's AA amplitude to [0,1]. Subtract
+		// its baseline and keep only the ridge, never the broad halo.
+		float line = clamp(caustic_net(q * 1.15, TIME * 0.9, blur) * ((0.16 + blur) / 0.16), 0.0, 1.0);
+		float excess = max(line - 0.78, 0.0);
+		float ridge = smoothstep(0.0, 0.20, excess);
+		// Independent broad noise breaks a continuous net into sparse,
+		// flowing patches. At least one soft gate must be open; no grid.
+		float patch = smoothstep(0.60, 0.80, n(q * 0.42 + vec2(TIME * 0.07, 8.3)));
+		float mask = ridge * patch;
 		vec3 att = exp(-(sigma + vec3(0.14)) * (s + sun_path));
-		scatter += att * mask * step_len;
+		// Conservative strongest segment, not additive accumulation of
+		// multiple sheets. This retains the background gravel contrast.
+		scatter = max(scatter, att * mask * step_len);
 	}
-	float shoreline = smoothstep(0.12, 0.45, below) * smoothstep(0.2, 0.65, span);
 	float visible_sun = smoothstep(0.015, 0.19, bed_luma);
-	// Natural sunlight scattered by water, not an opaque coloured beam.
-	vec3 tint = clamp(gobo_sun_color, vec3(0.0), vec3(1.0)) * vec3(0.74, 0.93, 1.0);
-	return scatter * tint * shoreline * visible_sun * 0.24;
+	// Nearly neutral sun tint; the water path already supplies absorption.
+	vec3 tint = mix(vec3(1.0), clamp(gobo_sun_color, vec3(0.0), vec3(1.0)), 0.35) * vec3(0.97, 0.99, 1.0);
+	return scatter * tint * depth_gate * visible_sun * 0.24;
 }
 
 // Crossing wind-wave trains (the same bearings and lengths as
@@ -563,16 +574,24 @@ void fragment() {
 	// caustic intensity, reflection, foam and wet line) is unchanged at 0.
 	if (gobo_alpha > 0.0 && gobo_sun > 0.0) {
 		float gobo = clamp(gobo_alpha, 0.0, 0.5) * clamp(gobo_sun, 0.0, 1.3);
-		gobo *= smoothstep(0.15, 0.45, gobo_to_sun.y);
+		gobo *= smoothstep(0.15, 0.45, gobo_to_sun.y) * (1.0 - smoothstep(0.72, 0.96, gobo_to_sun.y));
+		// Forward scattering reads best obliquely toward the sun. Away,
+		// overhead, or looking straight down, leave the original water.
+		vec2 eye_az = view_dir.xz / max(length(view_dir.xz), 0.001);
+		vec2 sun_az = gobo_to_sun.xz / max(length(gobo_to_sun.xz), 0.001);
+		float down = max(-view_dir.y, 0.0);
+		gobo *= smoothstep(0.15, 0.88, dot(eye_az, sun_az));
+		gobo *= smoothstep(0.035, 0.13, down) * (1.0 - smoothstep(0.28, 0.46, down));
+		gobo *= smoothstep(0.10, 0.26, cos_i);
 		gobo *= smoothstep(0.85, 1.45, clarity) * smoothstep(0.65, 1.0, murk);
 		gobo *= (1.0 - smoothstep(0.6, 1.6, quick)) * (1.0 - smoothstep(0.15, 0.65, torn_up));
 		gobo *= 1.0 - smoothstep(0.1, 0.6, rain);
 		gobo *= (1.0 - smoothstep(8.0, 24.0, eye_distance)) * (1.0 - smoothstep(0.06, 0.18, px));
-		if (gobo > 0.001 && thick_r > 0.2 && thick_r < 24.0 && cos_i > 0.12) {
+		if (gobo > 0.001 && thick_r > 0.2 && thick_r < 80.0) {
 			vec3 gobo_bed = (INV_VIEW_MATRIX * vec4(bed_r.xyz, 1.0)).xyz;
 			vec3 shafts = caustic_gobo_volume(wp - vec3(0.0, drop, 0.0), gobo_bed, sigma, nw, run, px, thick_r, gobo_bed_luma);
 			// Bounded positive radiance; preserve the unlit/reflection image.
-			under += min(shafts * gobo, vec3(0.045));
+			under += clamp(shafts * gobo, vec3(0.0), vec3(0.018));
 		}
 	}
 	vec3 color = mix(under, refl, fresnel * edge);

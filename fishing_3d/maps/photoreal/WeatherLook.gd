@@ -50,7 +50,7 @@ var _sky_wait := 0.0
 ## A one-place water-shaft pilot. Kept out of MapBase and the baked map specs
 ## until the actual same-camera comparison has passed. Other places opt out.
 const GOBO_PILOT_PLACE := 'casimbu_riffle'
-const GOBO_PILOT_ALPHA := .26
+const GOBO_PILOT_ALPHA := .16
 var _gobo_water: ShaderMaterial
 
 
@@ -118,7 +118,7 @@ func _setup_gobo() -> void:
 	var custom: Variant = world.look.get('caustic_gobo')
 	var spec: Dictionary = custom if custom is Dictionary else {}
 	m.set_shader_parameter('gobo_alpha', clampf(float(spec.get('alpha', GOBO_PILOT_ALPHA if world.place_id == GOBO_PILOT_PLACE else 0.0)), 0.0, .5))
-	m.set_shader_parameter('gobo_blur', clampf(float(spec.get('blur', .14)), .05, .35))
+	m.set_shader_parameter('gobo_blur', clampf(float(spec.get('blur', .06)), .05, .08))
 	_apply_gobo_light(world.sun, now)
 
 
