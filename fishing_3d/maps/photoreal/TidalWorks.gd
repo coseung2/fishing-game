@@ -808,20 +808,8 @@ static func _inland(w) -> void:
 		tops.append(own)
 	_put(w, poles, coat(w, 'concrete_wall_006', Color('8f8c85'), {'scale': .5, 'painted': .7, 'rough': .95, 'shine': .12}))
 	_put(w, irons, _steel(w, Color('8b8d8a'), .4))
-	var wires := Mesher.surface()
-	for i in tops.size() - 1:
-		for k in 4:
-			var path := PackedVector3Array()
-			for s in 15:
-				var t := s / 14.0
-				path.append((tops[i][k] as Vector3).lerp(tops[i + 1][k], t) - Vector3(0, (.75 + .12 * k) * 4.0 * t * (1.0 - t), 0))
-			Mesher.rod(wires, path, .009, 6)
-	var wire_mat := ShaderMaterial.new()
-	wire_mat.shader = load('res://maps/photoreal/TidalWire.gdshader')
-	# Thin cables only come out as a dotted line in the shadow map; the poles
-	# and the sluice cast their own.
-	var cables := _put(w, wires, wire_mat)
-	cables.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# The old slack wires are left out: at .009 they read in the water as a
+	# bright thread lying across the pools and mud, not as a cable.
 	var pines := [[], [], []]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5220

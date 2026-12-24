@@ -213,11 +213,12 @@ func _tell()->void:
 			if v!=null: m.set_shader_parameter(k,v)
 	var now:Dictionary=skies.now
 	var clear:float=clampf(1.0-now.deck*1.15,0.0,1.0)*now.sky
-	var light:Vector3=Vector3(1.0,.56,.26).lerp(Vector3(1.0,.90,.78),_hour.noon)*clear*(1.0-_hour.dark)
+	var day_light:Vector3=Vector3(1.0,.56,.26).lerp(Vector3(1.0,.90,.78),_hour.noon)*clear*(1.0-_hour.dark)
 	# The moon lays its own path on the water and the wet mud.
-	light+=Vector3(.56,.68,.95)*clear*_hour.dark*1.8
+	var moon_light:Vector3=Vector3(.56,.68,.95)*clear*_hour.dark*1.7
+	var light:Vector3=day_light+moon_light
 	_mud.set_shader_parameter('sun_to',to)
-	_mud.set_shader_parameter('sun_glint',light*2.6)
+	_mud.set_shader_parameter('sun_glint',(day_light+moon_light*.5)*2.6)
 	_mud.set_shader_parameter('sky_fill',(Vector3(.34,.36,.46).lerp(Vector3(.40,.46,.56),_hour.noon)*(1.0-.93*_hour.dark)+Vector3(.10,.13,.20)*_hour.dark)*now.sky)
 	# Silt throws back the light it gets: at night that is little, and blue.
 	var lit:Dictionary=look.air
@@ -294,18 +295,19 @@ func kit_keep(piece:String,at:Vector2,scale:float)->bool:
 	_kit_used[cell]=used+area
 	return true
 ## Only on the stretch, clear of where the angler stands and of the apron.
+## The close look's foreground at the west bank head, and the piece of that
+## bank the marsh and crabs looks cross, stay clear of tall kit stalks that
+## would read as bare rods or fallen blades: [x, z, radius] and [x0, z0, x1, z1].
+const KIT_NEAR_CLEAR := Vector3(-11.0, 2.0, 2.4)
+const KIT_WEST_CLEAR := Rect2(-60.0, 5.0, 52.0, 10.0)
 func kit_clear(x:float,z:float,margin:float)->bool:
 	if z<KIT_FROM or z>KIT_TO: return false
 	# On mud the tide has left, not on the shelf under water or down a runnel.
 	if height(x,z)<.06 or Shape.cut(x,z)>.04: return false
 	var stand:Dictionary=spawn()
 	if Vector2(x-stand.position.x,z-stand.position.z).length()<KIT_ROOM+margin: return false
-	# Leave the close look at the west bank head clear of stalks that would
-	# cross it as bare rods in the air.
-	if Vector2(x+11.0,z-2.0).length()<2.4: return false
-	# The marsh and crabs looks cross this piece of bank: no long blades lying
-	# across the mud there.
-	if x < -8.0 and z > 5.0 and z < 15.0: return false
+	if Vector2(x-KIT_NEAR_CLEAR.x,z-KIT_NEAR_CLEAR.y).length()<KIT_NEAR_CLEAR.z: return false
+	if KIT_WEST_CLEAR.has_point(Vector2(x,z)): return false
 	return not (absf(x)<3.6+margin and z>FRONT-.5-margin)
 
 ## What lives here (TidalLife.gd), gulls over the flats and mullet rolling in

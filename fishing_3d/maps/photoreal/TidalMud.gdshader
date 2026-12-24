@@ -19,8 +19,8 @@ uniform sampler2D turf_normal : hint_normal, filter_linear_mipmap_anisotropic, r
 // A scan of real mud, for the grain no function has.
 uniform sampler2D mud_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D mud_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec3 wet_mud : source_color = vec3(0.215, 0.200, 0.175);
-uniform vec3 dry_mud : source_color = vec3(0.430, 0.400, 0.360);
+uniform vec3 wet_mud : source_color = vec3(0.225, 0.220, 0.210);
+uniform vec3 dry_mud : source_color = vec3(0.500, 0.480, 0.450);
 uniform vec3 diatoms : source_color = vec3(0.420, 0.340, 0.215);
 uniform vec3 seepweed : source_color = vec3(0.330, 0.135, 0.130);
 // Toward the evening sun as the sky paints it, and its light on wet mud.
@@ -75,6 +75,8 @@ float far_height(vec2 p) {
 	return mix(y, sea, t * (1.0 - smoothstep(19.0, 21.5, p.y)));
 }
 
+// A close mesh of 1.25 cm cells holds the runnel lip at 0.30; the 4 cm ring
+// beyond it uses 0.17 so its lips are not smeared across whole triangles.
 float lay(vec2 p) {
 	if (part > 4.5) return far_height(p);
 	return tidal_height(p, part < 0.5 || part > 3.5 ? 1.4 : (part > 2.5 ? 0.5 : (part > 1.5 ? 0.36 : (part > 0.9 ? 0.17 : 0.30))));
@@ -189,8 +191,9 @@ float closeup(vec2 p, float y, float slope, float px, out vec3 extra) {
 		// The rim of mud pressed up round the hole, smooth and trodden down,
 		// broken off where the crab dug to one side.
 		float ring = exp(-max(big.y, 0.0) / (0.009 + big.z * 0.65)) * (1.0 - big.x) * step(big.y, 1.0);
-		ring *= clamp(0.35 + 0.95 * n(p * 4.3 + 11.0), 0.0, 1.25);
-		r += ring * 0.004 * close;
+		// Only an arc of the pushed-up rim survives where the crab was working.
+		ring *= smoothstep(0.30, 0.62, n(p * 3.7 + 11.0));
+		r += ring * 0.003 * close;
 		// Crabs heap their pellets in little piles here and there, and by their
 		// holes, never over the hole itself.
 		float heap = smoothstep(0.52, 0.80, n(p * 1.45 + 51.0) * 0.55 + n(p * 0.62 + 9.0) * 0.30 + 0.15 * crowd + 0.08 * ring);
@@ -253,7 +256,7 @@ void fragment() {
 		if (part > 3.5 && part < 4.5 && away < reaches.z - 0.02) discard;
 		if (part > 2.5 && part < 3.5 && away < reaches.y - 0.02) discard;
 		if (part > 1.5 && part < 2.5 && away < reaches.x - 0.02) discard;
-		if (part > 0.9 && part < 1.5 && away < close_reach - 0.02) discard;
+		if (part > 0.9 && part < 1.5 && away < close_reach - 0.10) discard;
 	}
 	if (part > 4.5 && max(abs(p.x), abs(p.y)) < 119.95) discard;
 	if (part > 4.5 && part < 5.5 && p.y > 20.0 && p.y < 48.0) discard; // The dike's own strip.
@@ -263,9 +266,14 @@ void fragment() {
 	float y0 = lay(p);
 	vec3 macro = normalize(form);
 	if (part < 0.9 || part > 3.5) { // Finer than their cells: read the normal from the height itself, never the triangles.
-		float e = clamp(px * 0.7, 0.05, 1.2);
-		macro = normalize(vec3(y0 - lay(p + vec2(e, 0.0)), e, y0 - lay(p + vec2(0.0, e))));
+		float e_m = clamp(px * 0.7, 0.04, 1.2);
+		macro = normalize(vec3(y0 - lay(p + vec2(e_m, 0.0)), e_m, y0 - lay(p + vec2(0.0, e_m))));
 		macro = normalize(mix(macro, vec3(0.0, 1.0, 0.0), smoothstep(0.4, 3.0, px)));
+		if (part < 0.9) {
+			// Meet the next ring's own normal at the seam so no line shows there.
+			float r = max(abs(p.x - eye_at.x), abs(p.y - eye_at.y)) / max(close_reach, 0.001);
+			macro = normalize(mix(macro, normalize(form), smoothstep(0.72, 0.90, r)));
+		}
 	}
 	float d = edge_d;
 	float slope = smoothstep(0.02, 0.14, 1.0 - macro.y);
@@ -293,7 +301,7 @@ void fragment() {
 	// The scan's grain is finer than a pixel at arm's length from the mud: it
 	// only shows as scan dots there, so let the relief carry the very near view.
 	float scan = smoothstep(0.0008, 0.0030, px);
-	float crumb = mix(0.12, 0.50, smoothstep(0.30, 0.72, n(p * 0.7 + 33.0) * 0.6 + n(p * 2.9 + 4.0) * 0.4 + 0.35 * slope));
+	float crumb = mix(0.20, 0.64, smoothstep(0.30, 0.72, n(p * 0.7 + 33.0) * 0.6 + n(p * 2.9 + 4.0) * 0.4 + 0.35 * slope));
 	tilt += mix(ga, gb, lay_b) * vec2(1.0, -1.0) * crumb * scan;
 	float grit = dot(mix(texture(mud_albedo, pa).rgb, texture(mud_albedo, pb).rgb, lay_b), vec3(0.3, 0.59, 0.11)) / 0.10;
 	grit = mix(1.0, grit, scan);
@@ -308,7 +316,7 @@ void fragment() {
 	// in the flat's hollows: a tilt holds no sheet of water.
 	float top = y0 + m0;
 	float deep = pool_at(p) - 0.006 - top;
-	float pool_flat = 1.0 - smoothstep(0.045, 0.11, 1.0 - macro.y);
+	float pool_flat = 1.0 - smoothstep(0.018, 0.055, 1.0 - macro.y);
 	float aa = clamp(px * 0.7, 0.0008, 0.005);
 	float film = smoothstep(-aa, aa, deep) * pool_flat * (1.0 - hole * step(deep, 0.0));
 	// Under the creek nothing shines: the water over it does that.
@@ -347,8 +355,8 @@ void fragment() {
 	mud = mix(mud, wet_mud * vec3(0.98, 1.01, 1.06) * (0.80 + 0.45 * beds) * (0.8 + 0.4 * patchy), 0.42 * steep);
 	// Pellet heaps dry paler; a burrow is dark inside, its rim pale and pressed.
 	mud = mix(mud, dry_mud * (0.80 + 0.30 * n(p * 61.0)), 0.14 * extra.z * (1.0 - film));
-	mud = mix(mud, dry_mud * 1.06, 0.18 * extra.y * (1.0 - film));
-	mud = mix(mud, mud * 0.38, hole);
+	mud = mix(mud, dry_mud * 1.06, 0.12 * extra.y * (1.0 - film));
+	mud = mix(mud, mud * 0.32, hole);
 	mud *= 1.0 - 0.14 * smoothstep(0.0008, 0.006, rill.x) * (1.0 - film);
 	// Under and between the seepweed, and the whole patch from far away.
 	float red = marsh * mix(0.05, 0.80, smoothstep(30.0, 90.0, eye_distance));
@@ -367,14 +375,14 @@ void fragment() {
 	// deeper pools hold cloudier water.
 	mud *= mix(1.0, 0.48 + 0.30 * patchy + clamp(m0 * 9.0, -0.16, 0.16), film);
 	mud = mix(mud, wet_mud * vec3(1.02, 0.99, 0.93), film * smoothstep(0.01, 0.12, deep) * 0.50);
-	rough = mix(rough, 0.015 + clamp(px * 0.35, 0.0, 0.10), film);
+	rough = mix(rough, 0.030 + clamp(px * 0.40, 0.0, 0.12), film);
 	shine = mix(shine, 0.55, film);
 
 	// Wet at the water's edge: the dark toe dries up the bank by degrees, matt
 	// and soft, without a polished line shining along the shore.
-	mud *= 1.0 - 0.08 * wet_base * (1.0 - land);
-	rough = mix(rough, 0.46, wet_base * 0.5);
-	shine = mix(shine, 0.34, wet_base * 0.55);
+	mud *= 1.0 - 0.12 * wet_base * (1.0 - land);
+	rough = mix(rough, 0.56, wet_base * 0.5);
+	shine = mix(shine, 0.26, wet_base * 0.55);
 	if (swash > 0.0) {
 		vec2 last = swash_last(p, swell_time);
 		float now = swash_rest + swash * swash_height(p, swell_time);

@@ -35,9 +35,9 @@ float tidal_lip(float c, vec2 p, float soft) {
 	// The lip breaks off sharp and ragged instead of rounding over.
 	if (c <= 0.0) return c;
 	// No finer than the mesh can hold, or its cells show as teeth.
-	float wide = 0.018 + 0.10 * min(soft, 0.36);
-	float torn = (n(p * 1.3 + vec2(4.0, 9.0)) - 0.5) * 0.055 + (n(p * 3.1 + vec2(0.0, 5.0)) - 0.5) * 0.034 + (soft > 0.0 ? 0.0 : (n(p * 9.7) - 0.5) * 0.018 + (n(p * 23.0) - 0.5) * 0.008);
-	return c * smoothstep(0.044 - wide, 0.044 + wide, c + torn);
+	float wide = 0.026 + 0.10 * min(soft, 0.36);
+	float torn = (n(p * 1.3 + vec2(4.0, 9.0)) - 0.5) * 0.040 + (n(p * 3.1 + vec2(0.0, 5.0)) - 0.5) * 0.026 + (soft > 0.0 ? 0.0 : (n(p * 9.7) - 0.5) * 0.014 + (n(p * 23.0) - 0.5) * 0.006);
+	return c * smoothstep(0.050 - wide, 0.050 + wide, c + torn);
 }
 
 float tidal_cut(vec2 p, float soft) {
@@ -79,7 +79,10 @@ float tidal_height(vec2 p, float soft) {
 	float cove = max(0.0, 5.6 * n(p * 0.083 + vec2(3.0, 9.0)) + 2.0 * n(p * 0.27 + vec2(51.0, 0.0)) + 0.7 * n(p * 0.93 + vec2(0.0, 27.0)) - 2.7);
 	float s = d - cove;
 	float t = clamp(s / mix(4.5, 11.0, n(p * 0.05 + vec2(77.0, 0.0))), 0.0, 1.0);
-	float rise = s < 0.0 ? -0.09 * (1.0 - exp(s * 0.8)) : 0.64 * t * (2.0 - t);
+	float rise = s < 0.0 ? -0.09 * (1.0 - exp(s * 0.8)) : 0.54 * t * (2.0 - t);
+	// Low mounds, broken by smaller dips so they are not cast in one mould.
+	rise += (n(p * 0.31 + vec2(12.0, 7.0)) - 0.5) * 0.12 * smoothstep(0.1, 0.8, d);
+	if (s < 0.0) rise += 0.04 * n(p * 1.7 + vec2(3.0, 11.0)) * smoothstep(0.0, 0.5, d);
 	float bank = (1.0 - smoothstep(6.0, 11.0, s)) * smoothstep(0.1, 0.8, s);
 	float stray = (n(p * 0.21 + 60.0) - 0.5) * 2.6 + (n(p * 0.9 + 14.0) - 0.5) * 0.9;
 	float q = rise / 0.13 + stray;
@@ -96,8 +99,8 @@ float tidal_height(vec2 p, float soft) {
 	y += ((n(p * 0.58 + vec2(17.0, 43.0)) - 0.5) * 0.105 + (n(p * 1.21 + vec2(71.0, 9.0)) - 0.5) * 0.065 + (n(p * 2.35 + vec2(3.0, 29.0)) - 0.5) * 0.030) * smoothstep(0.45, 1.5, d);
 	// Slumped blocks of bank that have given way, and notches bitten back behind them.
 	float band = smoothstep(0.03, 0.22, d) * (1.0 - smoothstep(0.35, 1.5, d));
-	y += (0.06 + 0.10 * n(p * 3.7 + vec2(9.0, 31.0))) * smoothstep(0.50, 0.74, n(p * 1.7 + vec2(13.0, 57.0)) * 0.62 + n(p * 4.3 + vec2(3.0, 4.0)) * 0.38) * band;
-	y -= 0.05 * smoothstep(0.54, 0.78, n(p * 0.71 + vec2(57.0, 23.0)) * 0.60 + n(p * 2.2 + vec2(7.0, 0.0)) * 0.40) * band;
+	y += (0.08 + 0.13 * n(p * 3.7 + vec2(9.0, 31.0))) * smoothstep(0.48, 0.72, n(p * 1.7 + vec2(13.0, 57.0)) * 0.62 + n(p * 4.3 + vec2(3.0, 4.0)) * 0.38) * band;
+	y -= 0.075 * smoothstep(0.52, 0.76, n(p * 0.71 + vec2(57.0, 23.0)) * 0.60 + n(p * 2.2 + vec2(7.0, 0.0)) * 0.40) * band;
 	if (s > 0.15 && s < 12.0) {
 		// Low ledges with sharp lips where the bank has torn and slid.
 		float v = n(p * 0.42 + vec2(71.0, 8.0)) * 0.66 + n(p * 1.5 + vec2(2.0, 47.0)) * 0.25 + n(p * 5.5 + vec2(0.0, 19.0)) * 0.09;

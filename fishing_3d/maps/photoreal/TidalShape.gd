@@ -66,8 +66,11 @@ static func bed(x: float, z: float) -> float:
 	var cove := maxf(0.0, 5.6 * n(x * .083 + 3.0, z * .083 + 9.0) + 2.0 * n(x * .27 + 51.0, z * .27) + .7 * n(x * .93, z * .93 + 27.0) - 2.7)
 	var s := d - cove
 	var t := clampf(s / lerpf(4.5, 11.0, n(x * .05 + 77.0, z * .05)), 0.0, 1.0)
-	var rise := .64 * t * (2.0 - t)
+	var rise := .54 * t * (2.0 - t)
 	if s < 0.0: rise = -.09 * (1.0 - exp(s * .8))
+	# Low mounds, broken by smaller dips so they are not cast in one mould.
+	rise += (n(x * .31 + 12.0, z * .31 + 7.0) - .5) * .12 * smoothstep(.1, .8, d)
+	if s < 0.0: rise += .04 * n(x * 1.7 + 3.0, z * 1.7 + 11.0) * smoothstep(0.0, .5, d)
 	# Here and there the bank has let go in soft steps.
 	var bank := (1.0 - smoothstep(6.0, 11.0, s)) * smoothstep(.1, .8, s)
 	var stray := (n(x * .21 + 60.0, z * .21 + 60.0) - .5) * 2.6 + (n(x * .9 + 14.0, z * .9 + 14.0) - .5) * .9
@@ -85,8 +88,8 @@ static func bed(x: float, z: float) -> float:
 	y += ((n(x * .58 + 17.0, z * .58 + 43.0) - .5) * .105 + (n(x * 1.21 + 71.0, z * 1.21 + 9.0) - .5) * .065 + (n(x * 2.35 + 3.0, z * 2.35 + 29.0) - .5) * .030) * smoothstep(.45, 1.5, d)
 	# Slumped blocks of bank that have given way, and notches bitten back behind them.
 	var band := smoothstep(.03, .22, d) * (1.0 - smoothstep(.35, 1.5, d))
-	y += (.06 + .10 * n(x * 3.7 + 9.0, z * 3.7 + 31.0)) * smoothstep(.50, .74, n(x * 1.7 + 13.0, z * 1.7 + 57.0) * .62 + n(x * 4.3 + 3.0, z * 4.3 + 4.0) * .38) * band
-	y -= .05 * smoothstep(.54, .78, n(x * .71 + 57.0, z * .71 + 23.0) * .60 + n(x * 2.2 + 7.0, z * 2.2) * .40) * band
+	y += (.08 + .13 * n(x * 3.7 + 9.0, z * 3.7 + 31.0)) * smoothstep(.48, .72, n(x * 1.7 + 13.0, z * 1.7 + 57.0) * .62 + n(x * 4.3 + 3.0, z * 4.3 + 4.0) * .38) * band
+	y -= .075 * smoothstep(.52, .76, n(x * .71 + 57.0, z * .71 + 23.0) * .60 + n(x * 2.2 + 7.0, z * 2.2) * .40) * band
 	y += scar(x, z, s)
 	# Shallow pans that the ebb leaves full.
 	y -= .055 * smoothstep(.66, .84, n(x * .15 + 110.0, z * .19 + 23.0) * .75 + n(x * .62 + 5.0, z * .62 + 90.0) * .25) * smoothstep(3.0, 6.0, d) * (1.0 - smoothstep(19.0, 21.0, z))
@@ -139,7 +142,7 @@ static func cut(x: float, z: float) -> float:
 	var c := lerpf(lerpf(_cut[i], _cut[i + 1], u), lerpf(_cut[i + RUNS_WIDE], _cut[i + RUNS_WIDE + 1], u), v)
 	# The lip breaks off sharp and ragged instead of rounding over, wandering
 	# in and out a few centimetres so no channel edge runs smooth.
-	var cut_out := c * smoothstep(.022, .062, c + (n(x * 1.3 + 4.0, z * 1.3 + 9.0) - .5) * .055 + (n(x * 3.1, z * 3.1 + 5.0) - .5) * .034) if c > 0.0 else c
+	var cut_out := c * smoothstep(.030, .070, c + (n(x * 1.3 + 4.0, z * 1.3 + 9.0) - .5) * .040 + (n(x * 3.1, z * 3.1 + 5.0) - .5) * .026) if c > 0.0 else c
 	# Runnels shallow out as they meet the creek, so no low shard of mud is
 	# left cut off between two mouths at the waterline.
 	return cut_out * smoothstep(.25, 1.8, shore(x, z))

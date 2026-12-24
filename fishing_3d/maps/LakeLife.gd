@@ -42,6 +42,7 @@ const BEARINGS := 256
 var calls: Array = CALLS
 ## And which of the looping beds.
 var beds: Array = BEDS.keys()
+
 var world
 var rng := RandomNumberGenerator.new()
 var period := 'day'
@@ -333,7 +334,7 @@ func _clear_way(path: PackedVector3Array, deep: float) -> PackedVector3Array:
 				var p := path[i].lerp(path[k], j)
 				if world.height(p.x, p.z) < p.y - .07: continue
 				clear = false
-				for e in [i, k]: path[e] = _swum(path[e] + _inward(path[e]) * .12, deep)
+				for e in [i, k]: path[e] = _swum(path[e] - Vector3(path[e].x, 0, path[e].z).normalized() * .12, deep)
 		if clear: break
 	return path
 
@@ -464,14 +465,9 @@ func _set_skaters() -> void:
 	node.visibility_range_end = 0.0
 	_skater_mm = node.multimesh
 	for i in _skater_mm.instance_count:
-		var home := _skater_home(i)
+		var home := _bank([.13, -.14, .3, -.33, .7, -.8][i % 6] + rng.randf_range(-.04, .04), rng.randf_range(-3.2, -.7))
+		if i % 3 == 0: home = Vector3([-2.4, 2.5][i % 2] + rng.randf_range(-.6, .6), 0, rng.randf_range(24.0, 34.0))
 		_skaters.append({'home': home, 'at': home, 'v': Vector3.ZERO, 'yaw': rng.randf() * TAU, 'next': rng.randf() * 2.0, 'size': rng.randf_range(.018, .025)})
-
-
-func _skater_home(i: int) -> Vector3:
-	var home := _bank([.13, -.14, .3, -.33, .7, -.8][i % 6] + rng.randf_range(-.04, .04), rng.randf_range(-3.2, -.7))
-	if i % 3 == 0: home = Vector3([-2.4, 2.5][i % 2] + rng.randf_range(-.6, .6), 0, rng.randf_range(24.0, 34.0))
-	return home
 
 
 func _skate(dt: float) -> void:
@@ -493,22 +489,16 @@ func _skate(dt: float) -> void:
 		_skater_mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, k.yaw).scaled(Vector3.ONE * k.size), k.at + Vector3.UP * .004))
 
 
-## Where darters sit, and the open water they keep coming back over.
-var hunt := Vector3(0, 0, 31)
-var darter_tints := {'abdomen': Vector3(.20, .012, .004), 'thorax': Vector3(.085, .036, .012), 'eye': Vector3(.055, .010, .005)}
-func _set_perches() -> void:
+func _set_darters() -> void:
 	for j in 6:
 		for x in [-1.38, 1.38]: _perches.append(Vector3(x, 1.405, 23.3 + 3.0 * j))
 	for a in [.12, -.13, .2, -.22, .34, -.36]: _perches.append(_bank(a, -.3) + Vector3.UP * .8)
-
-
-func _set_darters() -> void:
-	_set_perches()
 	var body: ArrayMesh = _shape('dragonfly', 'body').duplicate()
+	var tints := {'abdomen': Vector3(.20, .012, .004), 'thorax': Vector3(.085, .036, .012), 'eye': Vector3(.055, .010, .005)}
 	for i in body.get_surface_count():
 		var m := ShaderMaterial.new()
 		m.shader = load('res://maps/photoreal/Dragonfly.gdshader')
-		m.set_shader_parameter('colour', darter_tints.get(body.surface_get_material(i).resource_name, Vector3(.3, .05, .02)))
+		m.set_shader_parameter('colour', tints.get(body.surface_get_material(i).resource_name, Vector3(.3, .05, .02)))
 		body.surface_set_material(i, m)
 	var wings: ArrayMesh = _shape('dragonfly', 'wings').duplicate()
 	var film := ShaderMaterial.new()
@@ -544,7 +534,7 @@ func _dart(dt: float) -> void:
 				if d.goal.distance_to(d.at) > 14.0 or _darters.any(func(o): return o != d and o.perch and o.goal.distance_to(d.goal) < .3): d.perch = false
 			if not d.perch and not d.rod:
 				d.goal = d.at + Vector3(rng.randf_range(-4.0, 4.0), 0, rng.randf_range(-4.0, 4.0))
-				d.goal = d.goal.lerp(hunt, .18)
+				d.goal = d.goal.lerp(Vector3(0, 0, 31), .18)
 				d.goal.y = rng.randf_range(.45, 1.9)
 			d.next = rng.randf_range(6.0, 16.0) if d.perch else rng.randf_range(.8, 3.6)
 		var to: Vector3 = d.goal - d.at
@@ -634,10 +624,6 @@ func _set_deep() -> void:
 		cover.spread(world, kind, beds[kind], 8.0, 24.0)
 		for i in range(had, world.get_child_count()):
 			if world.get_child(i) is GeometryInstance3D: world.get_child(i).layers = 2
-	_set_silt()
-
-
-func _set_silt() -> void:
 	var speck := QuadMesh.new()
 	speck.size = Vector2(2, 2)
 	_silt = ShaderMaterial.new()
@@ -656,7 +642,7 @@ func _stir(dt: float) -> void:
 	var bank := _from_water(_seen)
 	if _frog_rest <= 0.0 and _speed > .8 and bank < 2.6 and bank > -.5:
 		_frog_rest = rng.randf_range(16.0, 45.0)
-		var at := _bank(_bearing(_seen) + rng.randf_range(-.07, .07), -.7)
+		var at := _bank(atan2(_seen.x, _seen.z) + rng.randf_range(-.07, .07), -.7)
 		_ring(at, .6, .8, 1.8)
 		say('frog_plop', at, -8.0)
 		startle(at, .4)
@@ -687,9 +673,9 @@ func _process(dt: float) -> void:
 	_skate(dt)
 	_dart(dt)
 	for m in _leaf_mats: m.set_shader_parameter('eye', _seen)
-	if cam != null and _silt != null:
+	if cam != null:
 		# Round the patch of water in front of the eye, which is where it looks.
 		var ahead := -cam.global_basis.z
 		_silt.set_shader_parameter('middle', _seen + Vector3(ahead.x, 0, ahead.z) * 3.2)
 	# Leaves come down under the trees, hardly any out on the open lake.
-	if _falling != null: _falling.visible_instance_count = int(_falling.instance_count * clampf(remap(_from_water(_seen), -14.0, 3.0, .15, 1.0), .15, 1.0))
+	_falling.visible_instance_count = int(_falling.instance_count * clampf(remap(_from_water(_seen), -14.0, 3.0, .15, 1.0), .15, 1.0))
