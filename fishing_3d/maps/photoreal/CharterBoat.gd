@@ -705,9 +705,9 @@ func _wall_gear() -> void:
 	turned('brass', wall + Vector3(-1.32, .530, .085), [Vector2(.0, 0), Vector2(.0165, 0), Vector2(.0165, .030), Vector2(.0, .031)], 14)
 	# A wall plate and a stout J-hook over the coil's top loop, so the hose
 	# visibly hangs on it instead of floating against the wall.
-	box('steel', wall + Vector3(-1.06, 1.10, .018), Vector3(.13, .16, .028), .006)
-	rod('steel', Array(bent([wall + Vector3(-1.06, 1.15, .02), wall + Vector3(-1.06, 1.17, .10), wall + Vector3(-1.06, 1.13, .18), wall + Vector3(-1.06, 1.06, .205), wall + Vector3(-1.06, .99, .19)], .035)), .019, 12)
-	rod('steel', Array(bent([wall + Vector3(-1.26, .99, .035), wall + Vector3(-1.26, 1.01, .12), wall + Vector3(-1.06, 1.02, .15), wall + Vector3(-.86, 1.01, .12), wall + Vector3(-.86, .99, .035)], .05)), .016, 10)
+	box('steel', wall + Vector3(-1.06, 1.10, .014), Vector3(.09, .12, .020), .005)
+	rod('steel', Array(bent([wall + Vector3(-1.06, 1.14, .015), wall + Vector3(-1.06, 1.16, .08), wall + Vector3(-1.06, 1.125, .15), wall + Vector3(-1.06, 1.06, .175), wall + Vector3(-1.06, .995, .16)], .03)), .0075, 10)
+	rod('steel', Array(bent([wall + Vector3(-1.24, .99, .025), wall + Vector3(-1.24, 1.005, .085), wall + Vector3(-1.06, 1.01, .115), wall + Vector3(-.88, 1.005, .085), wall + Vector3(-.88, .99, .025)], .045)), .0060, 8)
 	rod('steel', [wall + Vector3(-1.32, .06, .03), wall + Vector3(-1.32, .52, .03), wall + Vector3(-1.32, .56, .07)], .013, 10)
 	turned('red', wall + Vector3(-1.32, .57, .03), [Vector2(.004, 0), Vector2(.026, .003), Vector2(.026, .010), Vector2(.0, .012)], 12)
 	# A socket box with its conduit up to the roof, and a flood lamp.
@@ -891,7 +891,8 @@ func _deck_gear() -> void:
 	for k in 17: bail.append(pail + Vector3(0, .30, 0) + Basis(Vector3.RIGHT, 1.25) * Vector3(cos(PI * k / 16.0) * .166, sin(PI * k / 16.0) * .166, 0))
 	rod('steel', bail, .0032, 6)
 	# Mooring line flaked down in the quarter, its end made fast.
-	_coil('rope', Vector3(1.80, DECK + .012, 6.92), .15, 6, .0105, [Vector3(1.95, DECK + .025, 6.96), Vector3(2.04, DECK + .30, 6.95), Vector3(2.12, DECK + .62, 6.90), Vector3(2.16, DECK + .80, 6.84), Vector3(2.18, DECK + .845, 6.92), Vector3(2.185, DECK + .79, 6.99), Vector3(2.16, DECK + .46, 6.99), Vector3(2.12, DECK + .16, 6.96), Vector3(2.08, DECK + .03, 6.92), Vector3(2.04, DECK + .014, 6.88), Vector3(2.06, DECK + .014, 6.84)])
+	_coil('rope', Vector3(1.80, DECK + .012, 6.92), .15, 6, .0105, [Vector3(1.98, DECK + .014, 6.93), Vector3(2.12, DECK + .013, 6.90), Vector3(2.24, DECK + .013, 6.84), Vector3(2.30, DECK + .013, 6.78)])
+	rod('rope', [Vector3(2.285, DECK + .013, 6.796), Vector3(2.325, DECK + .013, 6.768)], .0122, 12)
 	_coil('line', Vector3(-.72, DECK + .014, -4.75), .22, 5, .013, [Vector3(-.46, DECK + .030, -4.93), Vector3(-.34, DECK + .014, -4.98), Vector3(-.12, DECK + .013, -4.93), Vector3(.10, DECK + .013, -4.80), Vector3(.24, DECK + .013, -4.84), Vector3(.33, DECK + .013, -4.98)])
 	# Its end is whipped, and lies where it was dropped.
 	rod('rope', [Vector3(.312, DECK + .013, -4.952), Vector3(.332, DECK + .013, -4.984)], .0148, 12)
@@ -951,9 +952,10 @@ func _deck_gear() -> void:
 	for k in range(1, 12):
 		var u := k / 12.0
 		wraps.append(drum.lerp(Vector3(0, over + .015, BOW - .06), u) + Vector3(.05 * sin(u * PI), -.92 * u * (1.0 - u), 0))
-	# Over the stem roller the anchor line hangs slack: down off the roller,
-	# then a long sagging curve that meets the water well ahead of the bow.
-	wraps.append_array([Vector3(0, over + .015, BOW - .06), Vector3(0, over - .04, BOW - .20), Vector3(0, over - .22, BOW - .42), Vector3(0, .92, BOW - .78), Vector3(0, .42, BOW - 1.35), Vector3(0, .14, BOW - 2.15), Vector3(0, .03, BOW - 3.25), Vector3(0, -.02, BOW - 4.6), Vector3(0, -.06, BOW - 5.8)])
+	# Over the stem roller the anchor line hangs slack, sags out from the bow
+	# and then dives steeply once under the surface: no length skims the waves
+	# where it would show as broken dashes from above.
+	wraps.append_array([Vector3(0, over + .015, BOW - .06), Vector3(0, over - .05, BOW - .20), Vector3(0, 1.25, BOW - .40), Vector3(0, .82, BOW - .68), Vector3(0, .55, BOW - .95), Vector3(0, .42, BOW - 1.18), Vector3(0, .36, BOW - 1.32), Vector3(0, .10, BOW - 1.40), Vector3(0, -.30, BOW - 1.45), Vector3(0, -.9, BOW - 1.55), Vector3(0, -1.8, BOW - 1.8)])
 	rod('rope', Array(bent(wraps, .045)), .014, 12)
 	for s: float in [-1.0, 1.0]: box('steel', Vector3(.055 * s, over - .02, BOW + .06), Vector3(.012, .13, .34), .004)
 	turned('steel', Vector3(-.05, over - .02, BOW - .06), [Vector2(.036, 0), Vector2(.024, .03), Vector2(.022, .05), Vector2(.024, .07), Vector2(.036, .10)], 18, Basis(Vector3.BACK, -PI * .5))

@@ -23,7 +23,12 @@ static func island(long: float, high: float, seed_value: int, sheer := .30, summ
 	for k in summits:
 		var along := lerpf(-.62, .62, k / float(summits - 1)) if summits > 1 else -.16
 		tops.append(Vector4(along + rng.randf_range(-.5, .5) / maxf(summits, 3.0) * .6, rng.randf_range(-.14, .14), 1.0 if k == chief else rng.randf_range(.30, .74), minf(rng.randf_range(1.2, 2.1) / maxf(summits, 3.0), .55)))
-	if summits == 1: tops.append(Vector4(.42, .05, .38, .34))
+	if summits == 1:
+		# Not a cone: a long asymmetric ridge with one high shoulder, a broken
+		# middle summit and a low tail.
+		tops = [Vector4(-.34 + rng.randf_range(-.06, .06), .02, .93, .44),
+			Vector4(.10 + rng.randf_range(-.05, .05), -.04, 1.0, .36),
+			Vector4(.43, .08, .50, .29), Vector4(-.59, -.05, .30, .21)]
 	var span := Vector2(long * .5, long * .23)
 	var land := func(q: Vector2) -> float:
 		var h := 0.0

@@ -71,6 +71,8 @@ uniform vec2 sea_offset = vec2(0.0);
 // Which way the hull under the angler points in the world (x, z); its bow at
 // -z at rest.
 uniform vec2 hull_way = vec2(0.0, -1.0);
+// Which way the sun stands in the world (x, y, z), for breaking its road into glints.
+uniform vec3 sun_way = vec3(0.0, 0.6, 0.8);
 
 // Metres from a point of the water to such a thing's side.
 float off_thing(int i, vec2 at) {
@@ -335,7 +337,7 @@ void fragment() {
 	const float AT[10] = float[](-1.35, -0.97, -0.59, -0.21, 0.17, 0.55, 0.93, 1.31, 1.69, 2.07);
 	const float HOW[10] = float[](0.40, 0.62, 0.84, 0.98, 0.99, 0.86, 0.65, 0.42, 0.24, 0.12);
 	for (int i = 0; i < 10; i++) {
-		vec2 g = grad - back * AT[i] * spread;
+		vec2 g = grad - back * AT[i] * spread * 0.58;
 		vec3 face = normalize(vec3(-g.x, 1.0, -g.y));
 		float seen = dot(face, -view_dir);
 		float w = HOW[i] * max(seen, 0.004);
@@ -348,15 +350,35 @@ void fragment() {
 		vec4 clip = PROJECTION_MATRIX * vec4(v.xy, min(v.z, -0.12), 1.0);
 		vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
 		uv = mix(straight, vec2(uv.x, 1.0 - uv.y), turned);
-		thrown += lin(texture(surface, clamp(uv, vec2(0.003), vec2(0.997))).rgb) * w * f;
+		vec3 mir = lin(texture(surface, clamp(uv, vec2(0.003), vec2(0.997))).rgb);
+		// Keep the sky's own picture; the sun's road is made below on the wave
+		// faces themselves, not taken from a blown-out mirror highlight.
+		mir = min(mir, vec3(1.15));
+		thrown += mir * w * f;
 		share += w * f;
 		weight += w;
 	}
 	thrown /= weight;
 	share /= weight;
 	float near_water = 1.0 - smoothstep(8.0, 60.0, eye_distance);
+	// The sun's road is made here, facet by facet: a tight lobe on the waves
+	// that actually turn the sun to the eye. Near it breaks into separate
+	// sparkles, far it is only a narrow silver band; never a white plate.
+	vec3 sun_dir = normalize(sun_way);
+	float sun_ndoth = max(dot(nw, normalize(sun_dir - view_dir)), 0.0);
+	float sun_rough = clamp(sqrt(unseen * 0.5) + 0.052, 0.045, 0.62);
+	float sun_exp = clamp(2.0 / (sun_rough * sun_rough) - 2.0, 4.0, 210.0);
+	float sun_spec = pow(sun_ndoth, sun_exp);
+	float sun_fres = WATER_F0 + (1.0 - WATER_F0) * pow(1.0 - clamp(dot(nw, -view_dir), 0.0, 1.0), 5.0);
+	float twinkle = n(ocean * vec2(5.3, 6.1) + vec2(TIME * 0.9, -TIME * 1.1)) * 0.55
+		+ n(ocean * vec2(12.0, 14.0) - vec2(TIME * 1.6, TIME * 0.8)) * 0.45;
+	float spark = mix(0.50, 1.0, smoothstep(0.26, 0.70, twinkle));
+	float sun_day = smoothstep(0.25, 0.8, daylight);
+	vec3 sun_col = mix(vec3(0.78, 0.86, 1.0), vec3(1.0, 0.94, 0.84), sun_day);
+	vec3 glint_c = sun_col * sun_spec * sun_fres * mix(2.3, 5.2, sun_day) * spark * mix(1.1, 0.9, near_water);
 	// Under a hull's side or a rock's the sea looks up at it and not at the sky.
-	vec3 color = (under * (1.0 - share) * (1.0 - 0.45 * dark) + thrown * mix(reflect_far, reflect_near, near_water) * (1.0 - 0.35 * dark));
+	vec3 color = (under * (1.0 - share) * (1.0 - 0.45 * dark)
+		+ (thrown + glint_c) * mix(reflect_far, reflect_near, near_water) * (1.0 - 0.35 * dark));
 
 	// --- White water.
 	vec3 sky_avg = (texture(surface, vec2(0.25, 0.3)).rgb + texture(surface, vec2(0.75, 0.3)).rgb
@@ -401,13 +423,15 @@ void fragment() {
 		float beam = hull.x * (1.0 - pow(1.0 - smoothstep(0.0, 0.5, along), 2.2));
 		float off = max(abs(side) - beam, max(along_f - bow_f, stern_f - along_f));
 		if (off < 5.0) {
-			// A wet, breathing band at her side and only broken lace in it,
-			// never a solid white line or flying white shards.
-			float slap = 0.5 + 0.5 * sin(TIME * 1.7 - along_f * 0.9 + 3.6 * n(ocean * 0.6));
-			float reach = 0.16 + 0.50 * slap * (0.55 + 0.45 * n(ocean * 0.75 + 3.0));
-			wet_band = max(wet_band, 1.0 - smoothstep(0.0, reach, off));
-			float froth = (1.0 - smoothstep(0.0, reach, off)) * smoothstep(0.38, 0.74, n(vec2(-along_f * 0.62, TIME * 0.46) + ocean * 0.35));
-			white = max(white, 0.30 * lace(ocean * 2.8, froth * 0.58));
+			// A wet, breathing band at her side and a broken lapping lace that
+			// opens and closes along her, never a solid white line.
+			float slap = 0.5 + 0.5 * sin(TIME * 1.35 - along_f * 1.25 + 3.6 * n(ocean * 0.6));
+			float reach = 0.25 + 0.95 * slap * (0.62 + 0.38 * n(ocean * 0.75 + 3.0));
+			wet_band = max(wet_band, 1.0 - smoothstep(0.0, reach * 1.35, off));
+			float lap_wave = sin(along_f * 2.4 + TIME * 1.15 + 1.8 * sin(along_f * 0.85 - TIME * 0.45));
+			float broken = smoothstep(-0.05, 0.55, lap_wave);
+			float edge_foam = 1.0 - smoothstep(0.03, 0.32 + 0.55 * broken, off);
+			white = max(white, (0.30 + 0.55 * broken) * edge_foam * (0.55 + 0.45 * lace(ocean * 3.4 + vec2(off * 2.0, 0.0), 0.62)));
 		}
 	}
 	// Here and there a wave tips over, out where the boat gives it no lee.
@@ -430,16 +454,19 @@ void fragment() {
 		white = max(white, 0.50 * lace(ocean * 0.9, 0.50 * stale));
 	}
 	// The wet band at every waterline: darker and glassier water, still no line.
-	color *= mix(vec3(1.0), vec3(0.72, 0.78, 0.82), clamp(wet_band, 0.0, 1.0) * 0.55);
+	color *= mix(vec3(1.0), vec3(0.40, 0.50, 0.56), clamp(wet_band, 0.0, 1.0) * 0.88);
 	white = clamp(white, 0.0, 0.92);
 	color = mix(color, vec3(0.80, 0.83, 0.84) * scene_light, white);
+	// No reflected patch may leave as a flat white plate: keep a soft ceiling.
+	float top_lum = dot(color, vec3(0.2126, 0.7152, 0.0722));
+	color *= min(1.0, 0.50 / max(top_lum, 1e-4));
 
 	ALBEDO = vec3(0.0);
 	EMISSION = color;
 	METALLIC = 0.0;
-	SPECULAR = 0.5 * (1.0 - white) * smoothstep(0.0, 0.06, thick);
-	// GGX's alpha is the slope spread times the root of two, and Godot squares
-	// its roughness to get it.
-	ROUGHNESS = clamp(sqrt(sqrt(unseen + pow(roughness, 4.0))), 0.0, 1.0);
+	// A weak, tight GGX lobe carries the narrow sun path; the broad silver
+	// road and separate sparkles are already in the emission above.
+	SPECULAR = 0.045 * (1.0 - white) * smoothstep(0.0, 0.06, thick);
+	ROUGHNESS = clamp(sqrt(sqrt(unseen + pow(roughness, 4.0))), 0.03, 1.0) * 0.72;
 	ALPHA = 1.0;
 }

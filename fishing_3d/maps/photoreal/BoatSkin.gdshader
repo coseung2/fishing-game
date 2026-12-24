@@ -42,6 +42,8 @@ uniform float load_line = 0.30;
 uniform float inside = 0.0;
 // The water's mirror must not see what is under the water.
 uniform float mirror_level = -10000.0;
+// Lighthouse and station lights keep their paint in the moon's own light.
+uniform float night_keep = 0.0;
 
 varying vec3 p;
 varying vec3 ln;
@@ -135,13 +137,13 @@ void fragment() {
 	vec3 up_wall = upright > 0.5 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
 	float px = max(length(fwidth(at)), 0.0003);
 	vec2 e = vec2(0.02, 0.0);
-	vec2 lean = vec2(fbm((at + e.xy) * 3.1) - fbm((at - e.xy) * 3.1), fbm((at + e.yx) * 3.1) - fbm((at - e.yx) * 3.1)) * 0.26;
+	vec2 lean = vec2(fbm((at + e.xy) * 3.1) - fbm((at - e.xy) * 3.1), fbm((at + e.yx) * 3.1) - fbm((at - e.yx) * 3.1)) * 0.36;
 	vec2 q2 = at * 260.0;
-	lean += vec2(n2(q2 + vec2(0.5, 0.0)) - n2(q2 - vec2(0.5, 0.0)), n2(q2 + vec2(0.0, 0.5)) - n2(q2 - vec2(0.0, 0.5))) * 0.05 * (1.0 - smoothstep(0.0012, 0.005, px)) * (1.0 + inside);
+	lean += vec2(n2(q2 + vec2(0.5, 0.0)) - n2(q2 - vec2(0.5, 0.0)), n2(q2 + vec2(0.0, 0.5)) - n2(q2 - vec2(0.0, 0.5))) * 0.07 * (1.0 - smoothstep(0.0012, 0.005, px)) * (1.0 + inside);
 	if (rope < 0.5) NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(normalize(nn - (along_wall * lean.x + up_wall * lean.y) * (1.0 - 0.7 * metal)), 0.0)).xyz);
 	// Rubs and knocks: short, level more often than not, few.
-	float rub = smoothstep(0.76, 0.86, n2(vec2(at.x * 5.0 + at.y * 1.7, at.y * 61.0 + side_seed))) * smoothstep(0.62, 0.74, n2(at * 2.3 + side_seed + 11.0));
-	base = mix(base, base * vec3(0.62, 0.60, 0.56), rub * 0.30 * dirt * (1.0 - metal));
+	float rub = smoothstep(0.74, 0.85, n2(vec2(at.x * 5.0 + at.y * 1.7, at.y * 61.0 + side_seed))) * smoothstep(0.58, 0.72, n2(at * 2.3 + side_seed + 11.0));
+	base = mix(base, base * vec3(0.60, 0.58, 0.53), rub * 0.44 * dirt * (1.0 - metal));
 
 	float from_edge = COLOR.r * 2.5;
 	float below = from_edge - 0.52 * hull - 0.03;
@@ -149,26 +151,45 @@ void fragment() {
 	if (drips > 0.5) {
 		float strong = drip(wall.x, below, 0.13, 0.26 * runs, side_seed) + 0.8 * drip(wall.x, below, 0.31, 0.45 * runs, side_seed + 31.0) + 0.7 * drip(wall.x + 0.07, below, 0.19, 0.22 * runs, side_seed + 57.0);
 		strong = clamp(strong, 0.0, 1.0) * upright;
-		base = mix(base, base * vec3(0.60, 0.56, 0.47), strong * 0.80);
-		rough = mix(rough, 0.72, strong * 0.5);
+		base = mix(base, base * vec3(0.58, 0.54, 0.45), strong * 0.86);
+		rough = mix(rough, 0.74, strong * 0.55);
+		// Salt runs beside the dirty water, pale and dry where the edge dries.
+		float salt_run = clamp((drip(wall.x + 0.11, below, 0.23, 0.44 * runs, side_seed + 113.0) + 0.7 * drip(wall.x + 0.03, below, 0.41, 0.30 * runs, side_seed + 127.0)) * upright, 0.0, 1.0);
+		base = mix(base, vec3(0.70, 0.71, 0.69), salt_run * 0.30);
+		rough = mix(rough, 0.92, salt_run * 0.65);
 		// Broad, faint washes under them.
-		float wash = smoothstep(0.45, 0.8, fbm(vec2(wall.x * 2.6 + side_seed, wall.y * 0.45))) * upright;
-		base = mix(base, base * vec3(0.86, 0.84, 0.78), wash * runs * 0.5);
+		float wash = smoothstep(0.42, 0.78, fbm(vec2(wall.x * 2.6 + side_seed, wall.y * 0.45))) * upright;
+		base = mix(base, base * vec3(0.84, 0.82, 0.75), wash * runs * 0.62);
+		// Darker creep at the very foot of the wall.
+		float foot_shadow = exp(-max(p.y - floor_y, 0.0) * 14.0) * upright;
+		base *= 1.0 - 0.30 * foot_shadow * (0.5 + 0.5 * fbm(wall * vec2(6.0, 2.0)));
 	}
 	if (inside > 0.5) {
 		// A joint where two mouldings meet, now and then, filled and painted over.
 		float seam = abs(fract((wall.x + 0.6) / 2.44) - 0.5) * 2.44;
-		float joint = (1.0 - smoothstep(0.0015, 0.0045, 1.22 - seam)) * upright;
-		base *= 1.0 - 0.32 * joint;
-		base *= 0.93 + 0.12 * h1(vec2(floor((wall.x + 1.82) / 2.44), side_seed));
+		float joint = (1.0 - smoothstep(0.0035, 0.011, 1.22 - seam)) * upright;
+		base *= 1.0 - 0.48 * joint;
+		base *= 1.0 - 0.30 * (1.0 - smoothstep(0.0, 0.085, 1.22 - seam)) * upright * (0.45 + 0.55 * fbm(vec2(wall.x * 2.3, wall.y * 0.8) + side_seed));
+		base *= 0.90 + 0.18 * h1(vec2(floor((wall.x + 1.82) / 2.44), side_seed));
 		// Dried tide of deck water along the foot, thick by the scuppers.
 		float up_ = p.y - floor_y;
 		float gate = exp(-pow(abs(fract((p.z - drain_at) / drain_every + 0.5) - 0.5) * drain_every / 0.24, 2.0)) * facing_x;
 		float tide = 0.05 + 0.13 * n2(vec2(wall.x * 1.9, side_seed)) + 0.05 * n2(vec2(wall.x * 9.0, 4.0)) + 0.07 * gate;
 		float foot = (1.0 - smoothstep(tide * 0.15, tide * 1.15, up_)) * (0.45 + 0.75 * fbm(wall * vec2(11.0, 17.0)));
 		float line = (1.0 - smoothstep(0.0, 0.022, abs(up_ - tide * 0.9))) * 0.16 * n2(wall * vec2(8.0, 3.0));
-		base = mix(base, base * vec3(0.44, 0.38, 0.28), clamp(foot * (0.70 + 0.5 * gate) + line, 0.0, 1.0) * upright);
-		rough = mix(rough, 0.85, foot);
+		base = mix(base, base * vec3(0.42, 0.36, 0.26), clamp(foot * (0.85 + 0.55 * gate) + line, 0.0, 1.0) * upright);
+		// A pale salt tide just over the dirty one, and the dark deck seam.
+		float salt_tide = (1.0 - smoothstep(0.0, 0.045, abs(up_ - tide * 1.15 - 0.025))) * (0.45 + 0.55 * n2(wall * vec2(5.0, 6.0)));
+		base = mix(base, vec3(0.68, 0.69, 0.67), clamp(salt_tide, 0.0, 1.0) * 0.44 * upright);
+		rough = mix(rough, 0.9, salt_tide * 0.6);
+		float deck_seam = (1.0 - smoothstep(0.0, 0.05, up_)) * upright;
+		base *= 1.0 - 0.34 * deck_seam * (0.5 + 0.5 * n2(wall * vec2(7.0, 3.0)));
+		// Where hands and lines lean on the inside of the bulwark.
+		float hb = p.y - floor_y;
+		float hand_in = exp(-pow((hb - 0.74) / 0.18, 2.0)) * upright * smoothstep(0.22, 0.70, fbm(wall * vec2(5.5, 3.2) + side_seed + 17.0));
+		base = mix(base, base * vec3(0.66, 0.62, 0.54), hand_in * 0.58 * dirt);
+		rough = mix(rough, 0.64, hand_in * 0.45);
+		rough = mix(rough, 0.86, foot);
 	}
 	// Under each scupper a broad brown fan, and slime at the waterline.
 	if (hull > 0.5) {
@@ -184,6 +205,16 @@ void fragment() {
 		float beard = 1.0 - smoothstep(-0.16, 0.02 + 0.10 * n2(vec2(wall.x * 7.0, 2.0)), over);
 		base = mix(base, vec3(0.020, 0.026, 0.013) * (0.6 + 0.8 * fbm(vec2(wall.x * 23.0, p.y * 7.0))), beard * 0.72);
 		rough = mix(rough, 0.62, slime);
+		// The wet strip the swell keeps lapping at her side: uneven height,
+		// dark and glossy, with dried salt just above it.
+		float slosh = 0.5 + 0.5 * sin(p.z * 1.45 + TIME * 1.15 + 2.6 * n2(vec2(wall.x * 0.8 + TIME * 0.12, 2.0)));
+		float wet_up = 0.10 + 0.30 * slosh * (0.55 + 0.45 * n2(vec2(wall.x * 1.6, 4.0)));
+		float hull_wet = (1.0 - smoothstep(wet_up, wet_up + 0.18, world_y)) * upright;
+		base = mix(base, base * vec3(0.50, 0.58, 0.58), hull_wet * 0.92);
+		rough = mix(rough, 0.06, hull_wet * 0.95);
+		float salt_rim = (1.0 - smoothstep(0.0, 0.065, abs(world_y - (wet_up + 0.19)))) * upright * (0.45 + 0.55 * n2(vec2(wall.x * 6.0, 5.0)));
+		base = mix(base, vec3(0.74, 0.75, 0.73), clamp(salt_rim, 0.0, 1.0) * 0.55);
+		rough = mix(rough, 0.92, salt_rim * 0.7);
 	}
 	// Rust weeps from the fittings along the edge.
 	if (rust > 0.0 && drips > 0.5) {
@@ -207,9 +238,15 @@ void fragment() {
 	float up = p.y - floor_y;
 	float splash = exp(-max(up, 0.0) * 11.0) * smoothstep(-0.05, 0.02, up) * upright * (1.0 - hull);
 	float grime = clamp(splash * (0.35 + 1.0 * fbm(wall * vec2(7.0, 4.0) + side_seed)), 0.0, 1.0);
-	float touched = smoothstep(0.60, 0.78, fbm(wall * vec2(2.1, 1.7) + side_seed + 40.0)) * upright;
-	base = mix(base, base * vec3(0.38, 0.34, 0.27), grime * dirt);
-	base = mix(base, base * vec3(0.74, 0.70, 0.62), touched * dirt * 0.62);
+	float touched = smoothstep(0.58, 0.76, fbm(wall * vec2(2.1, 1.7) + side_seed + 40.0)) * upright;
+	base = mix(base, base * vec3(0.36, 0.32, 0.25), grime * dirt);
+	base = mix(base, base * vec3(0.72, 0.68, 0.59), touched * dirt * 0.66);
+	// Hands, knees and lines rub a dirty band on the upright walls.
+	float hand_h = exp(-pow((p.y - (floor_y + 0.98)) / 0.30, 2.0)) * upright * (1.0 - inside);
+	float hand_wear = smoothstep(0.34, 0.72, fbm(wall * vec2(3.0, 2.2) + side_seed + 23.0)) * hand_h;
+	base = mix(base, base * vec3(0.66, 0.62, 0.54), hand_wear * 0.50 * dirt);
+	base = mix(base, base * 1.09, hand_wear * 0.18 * (0.5 + 0.5 * fbm(wall * 8.0)));
+	rough = mix(rough, 0.58, hand_wear * 0.45);
 	// Years of it, worked into the whole.
 	base = mix(base, base * vec3(0.82, 0.80, 0.74), dirt * 0.5 * smoothstep(0.35, 0.7, fbm(at * vec2(3.3, 1.1) + side_seed + 61.0)) * (1.0 - metal));
 	rough = mix(rough, 0.8, max(grime, touched * 0.5) * dirt);
@@ -228,11 +265,11 @@ void fragment() {
 		base *= mix(vec3(1.0), vec3(0.70, 0.67, 0.60), speck * wear * 0.05);
 		base = mix(base, base * vec3(0.92, 0.66, 0.42), red * rust * wear * 0.30 * upright);
 		// Polished where it is rubbed and wiped, dead flat where it is not.
-		rough = clamp(rough + (fbm(at * 2.1 + 70.0) - 0.48) * 0.75 + dark * 0.18, 0.14, 0.95);
+		rough = clamp(rough + (fbm(at * 2.1 + 70.0) - 0.48) * 1.0 + dark * 0.24 + (fbm(at * 5.7 + 14.0) - 0.5) * 0.26, 0.12, 0.95);
 		// Salt dried on it in clouds and in drops.
-		float salt = 0.35 * smoothstep(0.52, 0.80, fbm(at * vec2(1.3, 2.4) + 90.0)) + smoothstep(0.62, 0.80, n2(at * 150.0)) * smoothstep(0.42, 0.62, fbm(at * 3.7 + 21.0)) * (1.0 - smoothstep(0.001, 0.005, px)) * (1.0 - 0.75 * metal);
-		base = mix(base, vec3(0.56, 0.57, 0.56), clamp(salt, 0.0, 1.0) * 0.34 * wear);
-		rough = mix(rough, 0.88, clamp(salt, 0.0, 1.0) * 0.7);
+		float salt = 0.45 * smoothstep(0.50, 0.78, fbm(at * vec2(1.3, 2.4) + 90.0)) + smoothstep(0.60, 0.78, n2(at * 150.0)) * smoothstep(0.42, 0.62, fbm(at * 3.7 + 21.0)) * (1.0 - smoothstep(0.001, 0.005, px)) * (1.0 - 0.75 * metal);
+		base = mix(base, vec3(0.66, 0.67, 0.66), clamp(salt, 0.0, 1.0) * 0.42 * wear);
+		rough = mix(rough, 0.9, clamp(salt, 0.0, 1.0) * 0.75);
 		// Scratched by boxes, buckles and hooks, some down to the grey under it.
 		vec2 cut = max(scratch(at, 0.21, 0.42 * wear, side_seed, px), scratch(at + 0.37, 0.47, 0.55 * wear, side_seed + 40.0, px));
 		base = mix(base, vec3(0.105, 0.10, 0.09), cut.x * 0.72);
@@ -244,9 +281,9 @@ void fragment() {
 		if (drips > 1.5) {
 			// The sides are of sheets, their joints sealed and gone black.
 			float joint = abs(fract(wall.x / 1.22 + 0.37) - 0.5) * 1.22;
-			float seal = (1.0 - smoothstep(0.0022, 0.0050, 0.61 - joint)) * upright;
-			base = mix(base, vec3(0.060, 0.058, 0.052), seal * 0.62);
-			base *= 1.0 - 0.20 * (1.0 - smoothstep(0.0, 0.045, 0.61 - joint)) * upright * (0.4 + fbm(vec2(wall.y * 3.0, 7.0)));
+			float seal = (1.0 - smoothstep(0.0035, 0.0105, 0.61 - joint)) * upright;
+			base = mix(base, vec3(0.050, 0.048, 0.042), seal * 0.78);
+			base *= 1.0 - 0.34 * (1.0 - smoothstep(0.0, 0.075, 0.61 - joint)) * upright * (0.45 + fbm(vec2(wall.y * 3.0, 7.0)));
 			// Black along the eave, green where the wall never dries.
 			float eave = exp(-max(floor_y + edges.y - p.y, 0.0) * 9.0) * step(p.y, floor_y + edges.y) * upright;
 			base *= mix(vec3(1.0), vec3(0.42, 0.40, 0.34), eave * (0.4 + 0.7 * fbm(vec2(wall.x * 5.0, 3.0))));
@@ -278,7 +315,7 @@ void fragment() {
 	rough = mix(rough, 0.16, wet * 0.8);
 	// At night the boat's paint and metal sink with the hour instead of
 	// shining on their own; the lamps are what light her then.
-	base *= clamp(day_light * 2.4, vec3(0.20), vec3(1.0));
+	base *= mix(clamp(day_light * 2.4, vec3(0.20), vec3(1.0)), vec3(1.0), night_keep);
 	ALBEDO = base;
 	METALLIC = metallic;
 	ROUGHNESS = clamp(rough, 0.05, 1.0);

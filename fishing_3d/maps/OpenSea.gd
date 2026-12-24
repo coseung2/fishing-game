@@ -205,6 +205,7 @@ func _open_air(env:Environment)->void:
 	m.shader=load('res://maps/photoreal/SeaWaterReal.gdshader')
 	m.set_shader_parameter('waves',waves.texture(keep('waves',waves.tile)))
 	m.set_shader_parameter('run_to',wind_dir)
+	m.set_shader_parameter('sun_way',Basis.from_euler(sun.rotation).z)
 	m.set_shader_parameter('hull',Vector3(HALF_BEAM+.02,HULL_BOW+.9,HULL_STERN))
 	# The reef head, and the buoy the current drags past.
 	var breaking:=PackedVector4Array([Vector4(ISLET.x,ISLET.z,9.4,.85),Vector4(WEST_MARK.x,WEST_MARK.z,1.05,.30)])
@@ -228,23 +229,30 @@ func _open_air(env:Environment)->void:
 	_sea_water=m
 
 var living
-func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
-	super.hear(period,weather_id,rod_tip)
-	if living==null: return
-	living.hear(period,weather_id)
-	# Hairtail come to the lamps after dark.
-	var lit:float={'night':1.0,'dusk':.45}.get(period,0.0)
-	if is_equal_approx(lit,_lamps): return
+func _show_lamps(lit:float)->void:
 	_lamps=lit
-	(_finishes.bulb as ShaderMaterial).set_shader_parameter('lit',lit*1.8)
+	if not _finishes.is_empty() and _finishes.has('bulb'):
+		(_finishes.bulb as ShaderMaterial).set_shader_parameter('lit',lit*1.8)
 	for lamp in _lights:
 		lamp.visible=lit>0.0
-		lamp.light_energy=lit*lamp.get_meta('full')
+		lamp.light_energy=lit*float(lamp.get_meta('full'))
+func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
+	super.hear(period,weather_id,rod_tip)
+	# Hairtail come to the lamps after dark, and the boat and lighthouse lamps
+	# light what stands round them (before any living thing needs telling).
+	var lit:float={'night':1.0,'dusk':.45}.get(period,0.0)
+	if not is_equal_approx(lit,_lamps): _show_lamps(lit)
+	if living==null: return
+	living.hear(period,weather_id)
 func heard(period:String,weather_id:String)->PackedStringArray:
 	return living.heard(period,weather_id) if living!=null else PackedStringArray()
 ## In a sea fog there is nothing beyond the reef head.
 func _process(dt:float)->void:
 	super._process(dt)
+	# The sun (or the moon at night) moves round the sky: keep the water's
+	# sun glints and the islands' warm side on the same way.
+	if _sea_water!=null:
+		_sea_water.set_shader_parameter('sun_way',Basis.from_euler(sun.rotation).z)
 	# The engine's note follows her revs; at rest it fades out.
 	if _engine!=null:
 		var rev:float=helm.rev
@@ -408,13 +416,15 @@ var _lights:=[]
 func _lamp_light(parent:Node3D,at:Vector3,full:float,reach:float)->void:
 	var o:=OmniLight3D.new()
 	o.position=at
-	o.light_color=Color('fff0d8')
+	o.light_color=Color('ffdca6')
 	o.omni_range=reach
-	o.omni_attenuation=1.1
+	o.omni_attenuation=1.0
 	o.light_size=.6
 	o.visible=false
 	o.set_meta('full',full)
 	parent.add_child(o)
+	o.visible=_lamps>0.0
+	o.light_energy=_lamps*full
 	_lights.append(o)
 
 const Offshore:=preload('res://maps/photoreal/OffshoreRock.gd')
@@ -426,7 +436,7 @@ const Offshore:=preload('res://maps/photoreal/OffshoreRock.gd')
 const ISLES:=[[760.0,1090.0,700.0,104.0,.35,11,2,.34],[300.0,2500.0,560.0,150.0,-.2,27,1,.16],[-1400.0,2050.0,1100.0,128.0,-.6,31,4,.42],[-1180.0,180.0,300.0,56.0,1.3,47,2,.34],[-1150.0,-2500.0,1500.0,265.0,.1,53,3,.14],[118.0,-1050.0,210.0,40.0,.5,61,2,.50],[1350.0,-560.0,460.0,66.0,1.5,71,3,.26],[3300.0,2600.0,4200.0,250.0,-.7,83,7,.05],[2100.0,-3600.0,4600.0,270.0,.2,97,8,.05]]
 var _isles:=[]
 func _islands()->void:
-	var m:=shaded('res://maps/photoreal/Isle.gdshader')
+	var m:=shaded('res://maps/photoreal/Isle.gdshader',{'sun_way':Basis.from_euler(sun.rotation).z})
 	for i in ISLES.size():
 		var q:Array=ISLES[i]
 		var mesh:=ArrayMesh.new()
@@ -496,14 +506,29 @@ func _reef_light(at:Vector3)->void:
 		var ring:=[]
 		for k in 26: ring.append(Vector3(cos(k*TAU/24.0),y,sin(k*TAU/24.0)))
 		tool.rod('steel',ring,.020,6)
-	# The door, a ladder to it, and the panel that charges the lamp. The door
-	# is a painted steel door with a glazed upper light and a brass knob, not a
-	# black slab.
-	var door_basis:=Basis(Vector3.UP,.72)
-	tool.box('pale',Vector3(.62,1.0,.72),Vector3(.60,1.66,.06),.03,door_basis)
-	tool.box('grey',Vector3(.62,.50,.752),Vector3(.44,.36,.018),.012,door_basis)
-	tool.box('glass',Vector3(.62,1.32,.752),Vector3(.34,.40,.012),.012,door_basis)
-	tool.box('brass',Vector3(.56,.95,.758),Vector3(.035,.05,.03),.006,door_basis)
+	# The doorway sits 25 cm back inside a projecting frame, with a stone
+	# threshold and a step below it, so the door is set into the tower wall and
+	# not stuck on it. The panel that charges the lamp stands above.
+	var door_yaw:=.72
+	var door_basis:=Basis(Vector3.UP,door_yaw)
+	var out_n:=Vector3(sin(door_yaw),0,cos(door_yaw))
+	var along_t:=Vector3(cos(door_yaw),0,-sin(door_yaw))
+	var door_y:=1.03
+	var face_r:=.93
+	var frame_r:=1.06
+	var frame_front:=1.23
+	# Jambs and lintel: the deep reveal around the leaf.
+	for side in [-1.0,1.0]:
+		tool.box('grey',out_n*frame_r+along_t*(.36*side)+Vector3(0,1.08,0),Vector3(.12,1.74,.34),.012,door_basis)
+	tool.box('grey',out_n*frame_r+Vector3(0,1.94,0),Vector3(.86,.13,.34),.012,door_basis)
+	# Threshold slab and a lower step down to the plinth.
+	tool.box('grey',out_n*1.06+Vector3(0,.165,0),Vector3(.84,.11,.46),.012,door_basis)
+	tool.box('grey',out_n*1.14+Vector3(0,.055,0),Vector3(1.00,.11,.64),.012,door_basis)
+	# The leaf itself, set back inside the frame (front face 0.27 m behind it).
+	tool.box('door',out_n*.91+Vector3(0,door_y,0),Vector3(.58,1.62,.04),.020,door_basis)
+	tool.box('grey',out_n*.936+Vector3(0,.58,0),Vector3(.40,.36,.014),.010,door_basis)
+	tool.box('glass',out_n*.936+Vector3(0,1.34,0),Vector3(.32,.40,.014),.010,door_basis)
+	tool.box('brass',out_n*.948+along_t*.20+Vector3(0,.99,0),Vector3(.035,.05,.035),.008,door_basis)
 	tool.box('plastic',Vector3(0,6.15,1.12),Vector3(.9,.62,.04),.01,Basis(Vector3.RIGHT,-.7))
 	var parts:={}
 	for name in tool.tools: parts[name]=CharterBoat.Mesher.finish(tool.tools[name]).surface_get_arrays(0)
@@ -514,11 +539,29 @@ func _reef_light(at:Vector3)->void:
 	grey.set_shader_parameter('paint',Color('8d8a80'))
 	grey.set_shader_parameter('floor_y',-1.0)
 	grey.set_shader_parameter('edges',Vector2(-.4,.6))
+	grey.set_shader_parameter('night_keep',1.0)
 	var chalk:ShaderMaterial=_finishes.white.duplicate()
 	chalk.set_shader_parameter('floor_y',0.0)
 	chalk.set_shader_parameter('edges',Vector2(2.7,5.2))
 	chalk.set_shader_parameter('rust',.9)
-	CharterBoat.hang(root,parts,_finishes,{'grey':grey,white:chalk})
+	chalk.set_shader_parameter('night_keep',1.0)
+	var door_paint:ShaderMaterial=_finishes.white.duplicate()
+	door_paint.set_shader_parameter('paint',Color('62757c'))
+	door_paint.set_shader_parameter('floor_y',0.0)
+	door_paint.set_shader_parameter('edges',Vector2(1.3,2.0))
+	door_paint.set_shader_parameter('night_keep',1.0)
+	CharterBoat.hang(root,parts,_finishes,{'grey':grey,white:chalk,'door':door_paint})
+	# The lantern's own light: the existing lamp shines out at night.
+	var lantern:=OmniLight3D.new()
+	lantern.position=Vector3(0,6.05,0)
+	lantern.light_color=Color('ffd79a')
+	lantern.omni_range=72.0
+	lantern.omni_attenuation=1.0
+	lantern.light_size=.8
+	lantern.visible=false
+	lantern.set_meta('full',45.0)
+	root.add_child(lantern)
+	_lights.append(lantern)
 
 ## A west cardinal buoy on the reef's edge: yellow, black, yellow, two cones
 ## point to point, a lantern and its panels, weed at the waterline.
@@ -638,10 +681,10 @@ func _own_boat()->void:
 	_finishes=CharterBoat.finishes(self)
 	CharterBoat.hang(own,keep('own_boat',func()->Dictionary: return CharterBoat.shape(true)),_finishes)
 	_fenders(own,[-2.6,.3,3.2,5.9])
-	for side in [-1.0,1.0]: _lamp_light(own,Vector3(2.0*side,4.0,3.0),2.0,18.0)
+	for side in [-1.0,1.0]: _lamp_light(own,Vector3(2.0*side,4.0,3.0),5.5,21.0)
 	# The aft lamp under the roof edge throws its light on the stern deck and
 	# rail, and the roof lights spill down the sides.
-	_lamp_light(own,Vector3(0,4.4,5.4),3.4,19.0)
+	_lamp_light(own,Vector3(0,4.4,5.4),8.0,21.0)
 	_names(own,'푸른여호','여 수')
 	var rod:=_tackle()
 	var at:Array=CharterBoat.holders()
@@ -696,13 +739,13 @@ func _fenders(parent:Node3D,zs:Array)->void:
 		o.material_override=tyre.get_active_material(0)
 		o.transform=Transform3D(Basis(Vector3.BACK,side*.05)*Basis(Vector3.UP,PI*.5*side+.05*sin(i*3.1))*Basis(Vector3.BACK,i*1.3).scaled(Vector3.ONE*(.96+.05*sin(i*4.7))),Vector3((on.x+.085)*side,on.y,on.z))
 		parent.add_child(o)
-		for off in [-.05,.05]:
-			# Three turns round the rail, and over the capping's edge.
-			var tied:=[]
-			for k in 37:
-				var a:=k*TAU/12.0
-				tied.append(Vector3((up.x-.055+cos(a)*.0275)*side,up.y+.05+CharterBoat.RAIL+sin(a)*.0275,z+off*(1.0+.012*k)))
-			CharterBoat.Mesher.rod(ropes,CharterBoat.bent(tied+[Vector3((up.x+.030)*side,up.y+.20,z+off),Vector3((up.x+.052)*side,up.y+.09,z+off),Vector3((up.x+.055)*side,up.y+.02,z+off),Vector3((on.x+.17)*side,on.y+.30,z+off*.5),Vector3((on.x+.19)*side,on.y+.19,z),Vector3((on.x+.10)*side,on.y+.175,z)],.03),.0085,8)
+		# One short rope per tyre on the far side only: up from the tyre to the
+		# underside of the capping, where it is made fast out of sight. Nothing
+		# is coiled round the rail or left hanging on deck.
+		var tied:=[Vector3((on.x+.10)*side,on.y+.175,z),Vector3((on.x+.19)*side,on.y+.19,z),
+			Vector3((on.x+.17)*side,on.y+.30,z),Vector3((up.x+.055)*side,up.y+.02,z),
+			Vector3((up.x+.038)*side,up.y+.09,z)]
+		CharterBoat.Mesher.rod(ropes,CharterBoat.bent(tied,.03),.0085,8)
 	CharterBoat.hang(parent,{'fender_ropes':CharterBoat.Mesher.finish(ropes).surface_get_arrays(0)},{'fender_ropes':_finishes.rope})
 	scene.free()
 

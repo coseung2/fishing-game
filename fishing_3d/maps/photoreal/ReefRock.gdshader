@@ -30,6 +30,22 @@ float n3(vec3 p) {
 float fbm3(vec3 p) { return n3(p) * 0.53 + n3(p * 2.1 + 5.0) * 0.27 + n3(p * 4.3 + 9.0) * 0.13 + n3(p * 8.9) * 0.07; }
 
 vec3 three(sampler2D tex, vec3 q, vec3 w) { return texture(tex, q.zy).rgb * w.x + texture(tex, q.xz).rgb * w.y + texture(tex, q.xy).rgb * w.z; }
+// A cell's border length (x) and its own tone (y), for angular joint blocks.
+vec2 voro(vec2 q) {
+	vec2 g = floor(q), f = fract(q);
+	float d1 = 9.0, d2 = 9.0, id = 0.0;
+	for (int j = -1; j <= 1; j++) {
+		for (int i = -1; i <= 1; i++) {
+			vec2 o = vec2(float(i), float(j));
+			vec2 h = fract(sin(vec2(dot(g + o, vec2(127.1, 311.7)), dot(g + o, vec2(269.5, 183.3)))) * 43758.5453);
+			vec2 r = o + 0.12 + 0.76 * h - f;
+			float d = dot(r, r);
+			if (d < d1) { d2 = d1; d1 = d; id = h.x; }
+			else if (d < d2) { d2 = d; }
+		}
+	}
+	return vec2(sqrt(d2) - sqrt(d1), id);
+}
 // The tilt a scan's relief gives a surface facing n, in the frame q is in.
 vec3 lean(sampler2D tex, vec3 q, vec3 w) {
 	vec2 x = texture(tex, q.zy).xy * 2.0 - 1.0, y = texture(tex, q.xz).xy * 2.0 - 1.0, z = texture(tex, q.xy).xy * 2.0 - 1.0;
@@ -56,16 +72,29 @@ void fragment() {
 	float coarse = dot(three(grain_colour, wp * 0.13 + 0.37, w), vec3(0.3333)) / 0.053;
 	// The jointed scan is near black with pale seams: the seams are the cracks.
 	float seams = smoothstep(0.014, 0.040, dot(three(joint_colour, bq * 0.21, bw), vec3(0.3333)));
+	// Angular joint blocks on the three faces: dark crack borders and each
+	// block its own tone, breaking up the rounded crag.
+	vec2 vx = voro(vec2(bq.z, bq.y) * vec2(0.60, 0.92));
+	vec2 vz = voro(vec2(bq.x, bq.y) * vec2(0.60, 0.92));
+	vec2 vt = voro(bq.xz * 0.60);
+	float edge = bw.x * vx.x + bw.z * vz.x + bw.y * vt.x;
+	float bid = bw.x * vx.y + bw.z * vz.y + bw.y * vt.y;
+	float crack = 1.0 - smoothstep(0.018, 0.095, edge);
+	float facet = mix(0.82, 1.18, bid);
 	float broad = fbm3(wp * 0.42);
 	vec3 col = stone * stone * mix(0.62, 1.12, COLOR.b);
 	col = mix(col, col * vec3(1.10, 0.96, 0.80), smoothstep(0.45, 0.75, fbm3(wp * 0.27 + 30.0)) * 0.6);
 	col *= clamp(0.35 + 0.65 * fine, 0.3, 2.2) * mix(0.75, 1.2, clamp(coarse - 0.4, 0.0, 1.0)) * (0.62 + 0.75 * broad);
-	col *= mix(1.0, 0.50, seams);
+	col *= mix(1.0, 0.50, seams) * mix(1.0, 0.38, crack) * facet;
 	// Black lichen and old damp in every crack, spreading out of it.
-	float damp = (1.0 - smoothstep(0.25, 0.95, sound + 0.35 * (broad - 0.5)));
+	float damp = max(1.0 - smoothstep(0.25, 0.95, sound + 0.35 * (broad - 0.5)), crack * 0.8);
 	col *= mix(1.0, 0.34, damp);
 
-	float over = wp.y + 1.1 * (fbm3(wp * vec3(0.55, 0.25, 0.55) + 60.0) - 0.5) - 0.35 * (1.0 - COLOR.r);
+	// The intertidal belts ride up and down with an irregular, broken edge,
+	// not a tidy level line.
+	float tide_w = fbm3(wp * vec3(0.24, 0.14, 0.24) + 60.0) - 0.5;
+	float tide_m = n3(wp * vec3(1.15, 0.75, 1.15) + 23.0) - 0.5;
+	float over = wp.y + 2.2 * tide_w + 0.65 * tide_m - 0.35 * (1.0 - COLOR.r);
 	float rough = 0.93;
 	// Where only spray comes: lichen in grey-green and orange rosettes.
 	vec3 crust = three(lichen_colour, wp * 0.36, w);
@@ -92,10 +121,10 @@ void fragment() {
 	col = mix(col, mix(vec3(0.012, 0.010, 0.004), vec3(0.036, 0.028, 0.010), tuft * tuft), weed * 0.88);
 
 	// Wet as far up as the last swell has reached, and dripping dry above it.
-	float reach = 0.55 + swell * swell_shape(wp.xz, swell_time) + 0.55 * n3(vec3(wp.xz * 0.9, floor(swell_time * 0.35)));
+	float reach = 0.55 + swell * swell_shape(wp.xz, swell_time) + 0.9 * (n3(vec3(wp.xz * 0.45, floor(swell_time * 0.3))) - 0.5) + 0.45 * (n3(vec3(wp.xz * 1.7, floor(swell_time * 0.45) + 3.0)) - 0.5);
 	float wet = max(rain_wet, 1.0 - smoothstep(reach, reach + 0.75, wp.y));
-	col *= mix(1.0, 0.55, wet * (1.0 - 0.6 * weed));
-	rough = mix(rough, 0.34, wet * 0.85);
+	col *= mix(1.0, 0.48, wet * (1.0 - 0.6 * weed));
+	rough = mix(rough, 0.30, wet * 0.9);
 	// Under the surface the rock is a dark, neutral mass: the water then reads
 	// depth there, not a bright teal blotch or a stretched brown reflection.
 	float under = 1.0 - smoothstep(-0.22, 0.38, wp.y);
@@ -103,7 +132,9 @@ void fragment() {
 	rough = mix(rough, 0.70, under);
 
 	vec3 tilt = lean(grain_relief, wp * 0.55, w) * 0.85;
-	tilt += transpose(beds) * lean(joint_relief, bq * 0.21, bw) * 0.9;
+	tilt += transpose(beds) * lean(joint_relief, bq * 0.21, bw) * 1.15;
+	// Blocks tilt their own way: bevel the joined faces.
+	tilt += (vec3(vx.y, vz.y, vt.y) - 0.5) * 0.26;
 	float e = 0.02;
 	tilt += (vec3(n3((wp + vec3(e, 0, 0)) * 34.0), n3((wp + vec3(0, e, 0)) * 34.0), n3((wp + vec3(0, 0, e)) * 34.0)) - cone) * shell * -0.9;
 	tilt += (vec3(n3((wp + vec3(e, 0, 0)) * vec3(24, 16, 24)), 0.0, n3((wp + vec3(0, 0, e)) * vec3(24, 16, 24))) - n3(wp * vec3(24, 16, 24))) * weed * -1.1;
