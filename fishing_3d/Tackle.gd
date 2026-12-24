@@ -333,6 +333,8 @@ func update_gear(f, dt := 0.0):
 		# Only the render anchor rides the swell; bite timing stays in Angling.
 		if f.phase == 'flight': surface *= smoothstep(.88, 1.0, travel)
 		elif f.phase == 'retrieve': surface *= 1.0 - f.brought_in()
+		# A float lifts on each ring that goes under it.
+		elif f.phase in ['wait', 'bite'] and world.has_method('ripple_at'): surface += clampf(world.ripple_at(f.bob), -.04, .04)
 		var spin = f.get('spin')
 		var spun: bool = spin != null or (f.phase in ['flight', 'fight', 'land'] and f.get('rig') == 'lure' and f.casts_lure())
 		_float.visible = not spun

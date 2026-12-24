@@ -97,6 +97,7 @@ vec3 lin(vec3 c) {
 
 #include "res://maps/Swell.gdshaderinc"
 #include "res://maps/Swash.gdshaderinc"
+#include "res://maps/photoreal/LiveWater.gdshaderinc"
 
 // The caustic net: the edges of a drifting Voronoi pattern (where the two
 // nearest cell points are equally near), sharpened into thin bright lines.
@@ -288,20 +289,29 @@ void fragment() {
 	}
 	// The bobber's ring (Lake sets `ring`: centre x, z and its age), with the
 	// shorter, weaker disturbance when a fish takes the float.
+	// Within reach of the fishing the water itself carries these (LiveWater.gd).
+	float live = live_here(wp.xz);
+	vec4 moved = vec4(0.0);
+	vec2 away = normalize(from_eye.xz + vec2(1e-5));
+	float deep_px = max(abs(dot(dFdx(wp.xz), away)), abs(dot(dFdy(wp.xz), away)));
+	if (live > 0.0) {
+		moved = live_water(wp.xz, away * deep_px) * live;
+		grad += moved.rg;
+	}
 	vec2 to_ring = wp.xz - ring.xy;
 	float ring_r = length(to_ring);
 	float dist = ring_r - ring.z * (bite_ring ? 0.74 : 1.23);
 	float ring_fade = 1.0 - smoothstep(0.0, bite_ring ? 1.25 : 3.0, ring.z);
 	if (bite_ring) ring_fade *= 0.56;
 	float ring_slope = (cos(dist * 21.0) * 21.0 - 3.0 * sign(dist) * sin(dist * 21.0)) * exp(-abs(dist) * 3.0) * 0.0035 * ring_fade;
-	grad += to_ring / max(ring_r, 0.001) * ring_slope;
+	grad += to_ring / max(ring_r, 0.001) * ring_slope * (1.0 - live);
 
 	// Where a fish has just risen: a wider, softer set of the same.
 	if (risen.w > 0.0) {
 		vec2 to_rise = wp.xz - risen.xy;
 		float r = length(to_rise);
 		float off = r - risen.z * 0.62;
-		float left = (1.0 - smoothstep(0.4, 4.0, risen.z)) * risen.w;
+		float left = (1.0 - smoothstep(0.4, 4.0, risen.z)) * risen.w * (1.0 - live);
 		grad += to_rise / max(r, 0.001) * (cos(off * 11.0) * 11.0 - 2.0 * sign(off) * sin(off * 11.0)) * exp(-abs(off) * 2.0) * 0.0085 * left * smoothstep(0.0, 0.35, r) * (1.0 - smoothstep(0.05, 0.22, px));
 	}
 
@@ -388,6 +398,12 @@ void fragment() {
 		}
 	}
 
+	// A crest gathers the sun on the bed below it and a trough spreads it.
+	if (live > 0.0) {
+		float under_it = clamp(wp.y - (INV_VIEW_MATRIX * vec4(bed_r.xyz, 1.0)).y, 0.0, 1.6);
+		behind *= mix(1.0, clamp(1.0 / max(1.0 + moved.b * 0.16 * under_it, 0.4), 0.65, 1.8), clamp(sunlight, 0.0, 1.0) * smoothstep(0.02, 0.15, under_it));
+	}
+
 	// Beer-Lambert along the path through the water, toward the water's own
 	// colour: shallow tint near the top, deep tint as the light runs out.
 	vec3 sigma = absorb * mix(3.0, 1.0, clamp(murk, 0.0, 1.0)) / max(clarity, 0.08);
@@ -399,6 +415,14 @@ void fragment() {
 	// The mirror image, bent by the ripples; the near water keeps its own
 	// reflection tint, as Water.gdshader's colours were tuned.
 	vec2 uv_m = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + tilt * mirror_wobble / (1.0 + eye_distance * 0.015);
+	if (live > 0.0) {
+		// A ring's flanks are broad enough to be seen turning the picture: twice
+		// their own tilt up and down, and much less from side to side.
+		vec2 lean = (VIEW_MATRIX * vec4(-moved.r, 0.0, -moved.g, 0.0)).xy;
+		float along = dot(moved.rg, normalize(from_eye.xz + vec2(1e-5)));
+		// (It gives way softly, so a steep flank does not tear the picture.)
+		uv_m += vec2(lean.x * 0.12 / (1.0 + abs(lean.x) * 2.0), along * 0.80 / (1.0 + abs(along) * 5.5));
+	}
 	vec3 refl = lin(texture(surface, clamp(uv_m, vec2(0.002), vec2(0.998))).rgb);
 	if (lake > 0.0) {
 		// Ripples too fine to draw still pull a reflection out downward.
