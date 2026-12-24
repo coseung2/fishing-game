@@ -134,27 +134,152 @@ static func seat_float(size:Vector3,noise:FastNoiseLite,target:Vector2)->Vector3
 			if d<near:near=d;best=p
 	return best
 
+## Cart-local closed engineering shapes. They use actual metre-profile
+## UVs, not painted tyre/rim holes or disconnected bent rods.
+static func _cart_face(tool:SurfaceTool,a:Array,b:Array,c:Array)->void:
+	var pa:Vector3=a[0];var pb:Vector3=b[0];var pc:Vector3=c[0]
+	var want:Vector3=a[1]+b[1]+c[1]
+	var order:Array=[a,b,c] if (pc-pa).cross(pb-pa).dot(want)>0. else [a,c,b]
+	for v:Array in order:Mesher._vert(tool,v[0],v[1],v[2])
+
+static func _cart_revolve(tool:SurfaceTool,profile:Array,segments:int,centre:=Vector3.ZERO,tread:=false)->void:
+	var area:=0.
+	var distance:=PackedFloat32Array([0.])
+	for k in profile.size():
+		var a:Vector2=profile[k];var b:Vector2=profile[(k+1)%profile.size()]
+		area+=a.cross(b)
+		distance.append(distance[k]+a.distance_to(b))
+	var rows:Array=[]
+	for i in segments+1:
+		var theta:=TAU*(i%segments)/segments
+		var way:=Vector3(0.,cos(theta),sin(theta))
+		var row:Array=[]
+		for k in profile.size()+1:
+			var j:=k%profile.size();var a:Vector2=profile[j]
+			var prev:Vector2=profile[posmod(j-1,profile.size())];var next:Vector2=profile[(j+1)%profile.size()]
+			var tangent:Vector2=(next-prev).normalized()
+			var pn:=Vector2(tangent.y,-tangent.x)*signf(area)
+			var n:=(Vector3.RIGHT*pn.x+way*pn.y).normalized()
+			var r:=a.y
+			# Two staggered tread channels, physical recesses in rubber.
+			# At least one shoulder stays at max radius at the deck contact.
+			if tread and ((j in [5,6] and (i%segments)%4==2) or (j in [8,9] and (i%segments)%4==0)):
+				r-=.0045
+			row.append([centre+Vector3(a.x,r*way.y,r*way.z),n,Vector2(TAU*float(i)/segments*a.y,distance[k])])
+		rows.append(row)
+	for i in segments:
+		for j in profile.size():
+			_cart_face(tool,rows[i][j],rows[i+1][j],rows[i+1][j+1])
+			_cart_face(tool,rows[i][j],rows[i+1][j+1],rows[i][j+1])
+
+static func _cart_pipe(tool:SurfaceTool,path:PackedVector3Array,radius:float,plane_normal:Vector3,sides:=12)->void:
+	var rings:Array=[]
+	var run:=0.
+	for i in path.size():
+		if i>0:run+=path[i].distance_to(path[i-1])
+		var f:=(path[mini(i+1,path.size()-1)]-path[maxi(i-1,0)]).normalized()
+		var u:=(plane_normal-f*plane_normal.dot(f)).normalized()
+		var v:=f.cross(u).normalized()
+		var row:Array=[]
+		for j in sides+1:
+			var a:=TAU*(j%sides)/sides
+			var n:=u*cos(a)+v*sin(a)
+			row.append([path[i]+radius*n,n,Vector2(radius*TAU*j/sides,run)])
+		rings.append(row)
+	for i in path.size()-1:
+		for j in sides:
+			_cart_face(tool,rings[i][j],rings[i+1][j],rings[i+1][j+1])
+			_cart_face(tool,rings[i][j],rings[i+1][j+1],rings[i][j+1])
+	for end in [0,path.size()-1]:
+		var n:=(path[end]-path[1 if end==0 else end-1]).normalized()
+		for j in sides:
+			var a:Vector3=rings[end][j][0];var b:Vector3=rings[end][j+1][0]
+			_cart_face(tool,[path[end],n,Vector2(.5,.5)],[a,n,Vector2(a.x-path[end].x,a.y-path[end].y)],[b,n,Vector2(b.x-path[end].x,b.y-path[end].y)])
+
+static func _cart_tyre()->ArrayMesh:
+	var t:=Mesher.surface()
+	_cart_revolve(t,[Vector2(-.038,.076),Vector2(-.038,.095),Vector2(-.044,.109),Vector2(-.045,.125),Vector2(-.038,.137),Vector2(-.025,.144),Vector2(-.011,.145),Vector2(0,.142),Vector2(.011,.145),Vector2(.025,.144),Vector2(.038,.137),Vector2(.045,.125),Vector2(.044,.109),Vector2(.038,.095),Vector2(.038,.076)],40,Vector3.ZERO,true)
+	return Mesher.finish(t)
+
+static func _cart_rim()->ArrayMesh:
+	var t:=Mesher.surface()
+	_cart_revolve(t,[Vector2(-.046,.018),Vector2(-.046,.043),Vector2(-.032,.052),Vector2(-.028,.070),Vector2(-.038,.078),Vector2(-.029,.084),Vector2(.029,.084),Vector2(.038,.078),Vector2(.028,.070),Vector2(.032,.052),Vector2(.046,.043),Vector2(.046,.018)],32)
+	return Mesher.finish(t)
+
+static func _cart_handle_path()->PackedVector3Array:
+	var up:=Vector3(0.,.96,.28).normalized()
+	var base:=Vector3(0.,.31,.405)
+	var left:=PackedVector3Array()
+	for j in 9:left.append(base+Vector3(-.27,0.,0.)+up*(.69*j/8.))
+	for j in range(1,9):
+		var a:=PI*.5*j/8.
+		left.append(base+Vector3(-.15-.12*cos(a),0.,0.)+up*(.69+.12*sin(a)))
+	var path:=left.duplicate()
+	for x:float in [-.10,-.05,0.,.05,.10]:path.append(base+Vector3(x,0.,0.)+up*.81)
+	for j in range(left.size()-1,-1,-1):
+		var p:=left[j];p.x=-p.x;path.append(p)
+	return path
+
+static func _cart_handle()->ArrayMesh:
+	var t:=Mesher.surface()
+	var up:=Vector3(0.,.96,.28).normalized()
+	_cart_pipe(t,_cart_handle_path(),.022,Vector3(0.,-up.z,up.y),12)
+	return Mesher.finish(t)
+
+static func _cart_mesh(parent:Node3D,name:String,mesh:Mesh,material:Material,at:=Vector3.ZERO)->MeshInstance3D:
+	var n:=MeshInstance3D.new();n.name=name;n.mesh=mesh;n.material_override=material;n.position=at
+	n.gi_mode=GeometryInstance3D.GI_MODE_STATIC
+	parent.add_child(n)
+	return n
+
 static func cart(world,at:Vector3)->Node3D:
 	var node:=Node3D.new();world.add_child(node);node.name='SolbaramIceCart';node.position=at;node.rotation.y=.12
 	var steel:=Mesher.surface();var rubber:=Mesher.surface();var cooler:=Mesher.surface();var lid:=Mesher.surface()
+	var frame_mat:=Timber.finish('rusty_metal_02',4.8,Color('74796d'),.68)
+	frame_mat.metallic=.64;frame_mat.normal_scale=.75
+	var rim_mat:=Timber.finish('rusty_metal_02',5.5,Color('777b75'),.61)
+	rim_mat.metallic=.72;rim_mat.normal_scale=.65
+	var tyre_mat:=finish(Color('282924'),.93)
+	var stud_mat:=Timber.finish('rusty_metal_02',5.5,Color('9a978a'),.66)
+	stud_mat.metallic=.64;stud_mat.normal_scale=.58
+	var tyre_mesh:=_cart_tyre();var rim_mesh:=_cart_rim()
 	for z:float in [-.29,.29]:
 		F.rod(steel,Transform3D.IDENTITY,Vector3(-.445,.145,z),Vector3(.445,.145,z),.018,8)
 		for x:float in [-.39,.39]:
-			var wheel:MeshInstance3D=world.draw_mesh(node,world.lathe([Vector2(0,-.036),Vector2(.115,-.036),Vector2(.139,-.027),Vector2(.145,-.018),Vector2(.145,.018),Vector2(.139,.027),Vector2(.115,.036),Vector2(0,.036)],24,null),Vector3(x,.145,z),finish(Color('292a28'),.91))
-			wheel.rotation.z=-PI*.5;wheel.name='CartWheel_%d_%d'%[int(z>0.),int(x>0.)]
-			var hub:MeshInstance3D=world.draw_mesh(node,world.lathe([Vector2(0,-.043),Vector2(.052,-.043),Vector2(.052,.043),Vector2(0,.043)],16,null),Vector3(x,.145,z),finish(Color('77746c'),.57,0.,.40))
-			hub.rotation.z=-PI*.5
+			var suffix:='%d_%d'%[int(z>0.),int(x>0.)]
+			var center:=Vector3(x,.145,z)
+			_cart_mesh(node,'CartWheel_'+suffix,tyre_mesh,tyre_mat,center)
+			_cart_mesh(node,'CartRim_'+suffix,rim_mesh,rim_mat,center)
+			var studs:=Mesher.surface()
+			var side:=signf(x)
+			# Four real hexagonal lug heads on the outward dish; central
+			# axle nut is an independent hex, not a painted circle.
+			for j in 4:
+				var a:=TAU*j/4.
+				var p:=Vector3(side*.043,.035*cos(a),.035*sin(a))
+				F.rod(studs,Transform3D.IDENTITY,p,p+Vector3(side*.008,0.,0.),.008,6)
+			F.rod(studs,Transform3D.IDENTITY,Vector3(side*.039,0.,0.),Vector3(side*.055,0.,0.),.021,6)
+			_cart_mesh(node,'CartStuds_'+suffix,Mesher.finish(studs),stud_mat,center)
 			F.box(steel,Transform3D.IDENTITY,Vector3(x*.78,.224,z),Vector3(.045,.15,.080))
+			# Real bearing saddle and its pair of bracket fasteners.
+			F.box(steel,Transform3D.IDENTITY,Vector3(x*.78,.171,z),Vector3(.060,.043,.060))
+			for zz:float in [-.023,.023]:
+				F.rod(steel,Transform3D.IDENTITY,Vector3(x*.78,.258,z+zz),Vector3(x*.78,.267,z+zz),.009,6)
 	for x:float in [-.34,.34]:F.box(steel,Transform3D.IDENTITY,Vector3(x,.29,0),Vector3(.045,.06,.86))
 	for z:float in [-.39,.39]:F.box(steel,Transform3D.IDENTITY,Vector3(0,.29,z),Vector3(.74,.06,.045))
 	for i in 5:F.box(steel,Transform3D.IDENTITY,Vector3(-.28+i*.14,.32,0),Vector3(.132,.04,.80))
-	for x:float in [-.27,.27]:F.rod(steel,Transform3D.IDENTITY,Vector3(x,.31,.41),Vector3(x,1.10,.62),.022,8)
-	F.rod(rubber,Transform3D.IDENTITY,Vector3(-.27,1.10,.62),Vector3(.27,1.10,.62),.029,10)
+	_cart_mesh(node,'CartContinuousHandle',_cart_handle(),frame_mat)
+	var top:=Vector3(0.,.31,.405)+Vector3(0.,.96,.28).normalized()*.81
+	_cart_pipe(rubber,PackedVector3Array([top+Vector3(-.145,0.,0.),top+Vector3(.145,0.,0.)]),.029,Vector3.UP,14)
 	Timber.piece(cooler,Transform3D(Basis(),Vector3(0,.485,-.095)),Vector3(.60,.29,.43),.025)
 	Timber.piece(lid,Transform3D(Basis(),Vector3(0,.6475,-.095)),Vector3(.63,.035,.46),.015)
 	for x:float in [-.312,.312]:F.box(rubber,Transform3D.IDENTITY,Vector3(x,.54,-.095),Vector3(.025,.055,.16))
+	for x:float in [-.205,.205]:
+		# Physical back hinge and front latch, no alteration of cooler pose.
+		F.rod(steel,Transform3D.IDENTITY,Vector3(x-.025,.638,-.327),Vector3(x+.025,.638,-.327),.008,8)
+		F.box(steel,Transform3D.IDENTITY,Vector3(x,.619,.132),Vector3(.032,.035,.013))
 	F.rod(rubber,Transform3D.IDENTITY,Vector3(.30,.405,-.05),Vector3(.327,.405,-.05),.025,12)
-	Timber.put(node,steel,Timber.finish('rusty_metal_02',1.2,Color('706d63'),.72)).name='CartFrame'
+	Timber.put(node,steel,frame_mat).name='CartFrame'
 	Timber.put(node,rubber,finish(Color('2b2c27'),.88)).name='CartGrip'
 	Timber.put(node,cooler,finish(Color('d1d3c9'),.61)).name='CartCooler'
 	Timber.put(node,lid,finish(Color('9caab0'),.55)).name='CartCoolerLid'
