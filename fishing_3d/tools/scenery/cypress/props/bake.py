@@ -420,19 +420,31 @@ def bait_shop():
         sheet_roof(m,(0,4.11,.80),.426,3.11,8.24,False,s,9)
     for xx in (-3.91,-2.62,-1.31,0.,1.31,2.62,3.91):
         for s in (-1,1):
-            m.rail('deck',(xx,4.03,.8),(xx,2.74,.8+3.07*s),.106,.141,.012)
+            # In front they stop at the wall: the porch has rafters of its own.
+            r=3.07 if s>0 else 2.36
+            m.rail('deck',(xx,4.03,.8),(xx,4.03-1.29*r/3.07,.8+r*s),.106,.141,.012)
+    # Barge boards close the gables' stepped shiplap against the sheets.
+    for side in (-1,1):
+        for s in (-1,1):
+            m.rail('trim',(3.715*side,3.985,.8),(3.715*side,3.985-.426*2.36,.8+2.36*s),.045,.19,.008)
+    # A boarded ceiling: nobody sees the roof from the porch.
+    for j in range(20):
+        zz=-1.39+j*.229
+        m.rail('siding',(-3.62,2.955,zz),(3.62,2.955,zz),.226,.022,.004)
     # Single falling porch roof (different pitch from the main gable).
     for panel in range(10):
         a=-3.84+.768*panel
         xs=np.linspace(a,a+.768+(.006 if panel<9 else 0.),43)
-        zs=(-1.79,-2.1,-3.02,-3.84)
-        gr=[[(x,2.908+.172*(z+1.79)+.0095*math.cos(x*2*PI/.122)+(.005*max(0.,min(1.,(x-a-.746)/.022)) if panel<9 else 0.),z) for x in xs] for z in zs]
+        zs=(-1.55,-2.1,-3.02,-3.84)
+        gr=[[(x,2.70+.172*(z+2.31)+.0095*math.cos(x*2*PI/.122)+(.005*max(0.,min(1.,(x-a-.746)/.022)) if panel<9 else 0.),z) for x in xs] for z in zs]
         skin(m,'roof',gr,Y,.004)
-    m.rail('trim',(-3.77,2.536,-3.69),(3.77,2.536,-3.69),.117,.119,.012)
+    for xx in (-3.62,-2.62,-1.31,0.,1.31,2.62,3.62):
+        m.rail('deck',(xx,2.757,-1.57),(xx,2.388,-3.72),.072,.098,.010)
+    m.rail('trim',(-3.77,2.281,-3.65),(3.77,2.281,-3.65),.117,.119,.012)
     for x in (-3.5,3.5):
-        m.sweep('trim',[(x,-.035,-3.6),(x,.19,-3.6),(x,2.54,-3.6)],[(.153,.154),(.145,.148),(.134,.14)],bevel=.014)
-        m.rail('deck',(x,2.08,-3.60),(x-.57*math.copysign(1,x),2.535,-3.6),.076,.089,.011)
-        m.rail('deck',(x,2.08,-3.59),(x,2.67,-2.89),.076,.089,.011)
+        m.sweep('trim',[(x,-.035,-3.6),(x,.19,-3.6),(x,2.24,-3.6)],[(.153,.154),(.145,.148),(.134,.14)],bevel=.014)
+        m.rail('deck',(x,1.80,-3.60),(x-.57*math.copysign(1,x),2.245,-3.6),.076,.089,.011)
+        m.rail('deck',(x,1.80,-3.59),(x,2.46,-2.89),.076,.089,.011)
     # Shop door: tongue-and-groove lower panel and screen insert held in
     # a milled wood frame. Screen holes use fine perspective-filtered coverage.
     for xx in (-.49,.49):

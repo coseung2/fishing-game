@@ -98,7 +98,7 @@ static func _light_of(painted: ShaderMaterial) -> float:
 func _learn() -> void:
 	_base = {'sun': world.sun.light_energy, 'warm': world.sun.light_color, 'turn': world.sun.rotation_degrees, 'fog': env.fog_density,
 		'air': env.fog_light_color, 'haze_sky': env.fog_sky_affect, 'exposure': env.tonemap_exposure, 'colour': env.adjustment_saturation, 'bounce': env.ambient_light_energy, 'energy': _photo.energy_multiplier if _photo != null else 1.0,
-		'night': float(world.look.get('air', {}).get('night', 1.0)), 'fill': env.ambient_light_color, 'gust': world.gust, 'deck': .60 if _photo != null else _light_of(_sky)}
+		'night': float(world.look.get('air', {}).get('night', 1.0)), 'night_exposure': float(world.look.get('air', {}).get('night_exposure', 1.0)), 'fill': env.ambient_light_color, 'gust': world.gust, 'deck': .60 if _photo != null else _light_of(_sky)}
 
 
 ## The colour the place keeps at noon, whatever the hour has taken from it now.
@@ -192,6 +192,8 @@ func _apply(sky: bool) -> void:
 	# "night" in the place's air says how much more it is given then.
 	var dark := 1.0 - smoothstep(.10, .45, now.sky)
 	env.ambient_light_energy *= lerpf(1.0, _base.night * 2.2, dark)
+	# And one shot bright for its shade is held darker: "night_exposure".
+	env.tonemap_exposure *= lerpf(1.0, _base.night_exposure, dark)
 	# The darkened dome still gives the light it did.
 	if env.ambient_light_source == Environment.AMBIENT_SOURCE_SKY: env.ambient_light_energy *= lerpf(1.0, 1.0 / maxf(now.dome, .1), env.ambient_light_sky_contribution)
 	env.adjustment_saturation = _base.colour * now.colour
