@@ -98,6 +98,9 @@ void vertex() {
 }
 
 void fragment() {
+	// The mirror looks up from under the water (it lacks the eye's own layer,
+	// ScanTrees.EYE_LAYER): what stands below the surface is not in it.
+	if (canopy > 0.0 && (CAMERA_VISIBLE_LAYERS & 4u) == 0u && wp.y < water_y - 0.03) discard;
 	vec3 n = normalize(wn);
 	vec3 w = tri_weights(n);
 	vec3 p = wp * scale;
@@ -130,13 +133,18 @@ void fragment() {
 	vec3 dark = saturated * mix(1.0, 0.38, porosity);
 	float film = algae * soaked * (1.0 - smoothstep(-0.25, 0.0, above - top + 0.1)) * smoothstep(0.35, 0.7, fbm(wp * 1.6 + vec3(5.0)));
 	dark = mix(dark, vec3(0.06, 0.075, 0.035), film * 0.7);
-	ALBEDO = mix(albedo, dark, wet);
+	// Under the water it is the water that darkens a stone.
+	float drowned = smoothstep(0.0, -0.06, above);
+	ALBEDO = mix(albedo, dark, wet * mix(1.0, 0.45, drowned));
 
 	// A water film smooths the surface and hides the fine relief.
 	float rough = arm.g;
 	ROUGHNESS = mix(rough, mix(mix(0.22, 0.40, canopy), mix(0.05, 0.18, canopy), max(pool, soaked * 0.6)), wet);
 	METALLIC = 0.0;
 	SPECULAR = mix(0.5, 0.55, wet);
+	// Under the water there is no film of it to shine: the surface above does that.
+	ROUGHNESS = mix(ROUGHNESS, 0.85, drowned);
+	SPECULAR = mix(SPECULAR, 0.05, drowned);
 	AO = arm.r;
 	AO_LIGHT_AFFECT = 0.3;
 	vec3 nw = normalize(mix(relief, n, wet * mix(0.45, 0.9, pool) * (1.0 - 0.6 * canopy)));

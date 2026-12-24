@@ -10,7 +10,8 @@ uniform float speed = 1.1;
 uniform float cover = 0.45;
 uniform float opacity = 0.85;
 varying vec3 wp;
-varying vec2 way;
+// Where the river runs, on the ground.
+uniform vec2 way = vec2(0.0, 1.0);
 
 float h(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + 1.0), f.x), f.y); }
@@ -18,8 +19,6 @@ float lace(vec2 p) { return 1.0 - abs(2.0 * n(p) - 1.0); }
 
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	// Downstream on the ground, whichever way the patch was turned.
-	way = normalize((MODEL_MATRIX * vec4(0.0, -1.0, 0.0, 0.0)).xz + vec2(0.0001));
 }
 
 float froth(vec2 p, float t) {
