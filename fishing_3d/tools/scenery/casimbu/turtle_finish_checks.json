@@ -1,0 +1,318 @@
+{
+  "baseline_file_sha": "e0aeb26599825059c43c95a68fdf71bcd96b1fe2ac8fe06c9c791c5963464b8a",
+  "checks": 150,
+  "compile_note": "Headless dummy: shader resource load/material assignment, not GPU compile.",
+  "failures": 0,
+  "renderer": "forward_plus",
+  "same_construction_rng": true,
+  "same_motion_rng": true,
+  "support_triangles": 1248,
+  "turtles": [
+    {
+      "components": {
+        "carapace": {
+          "role": 0,
+          "sha_after": "66d785d803304de54a2865ba4af645f9afa500b0adee9de9b96ace73fd27cb00",
+          "sha_before": "66d785d803304de54a2865ba4af645f9afa500b0adee9de9b96ace73fd27cb00",
+          "tris": 512
+        },
+        "fore_left": {
+          "role": 2,
+          "sha_after": "cc399a2502cdecf752461c22bb3906dd8b6b3a9d9f3ebe71a1decc9fd0624ee6",
+          "sha_before": "cc399a2502cdecf752461c22bb3906dd8b6b3a9d9f3ebe71a1decc9fd0624ee6",
+          "tris": 80
+        },
+        "fore_right": {
+          "role": 2,
+          "sha_after": "b90c509f317d1bfc5a2667cd4bf5fd44b8142ef2663e835cb6628414b6216c10",
+          "sha_before": "b90c509f317d1bfc5a2667cd4bf5fd44b8142ef2663e835cb6628414b6216c10",
+          "tris": 80
+        },
+        "head_mark_left": {
+          "role": 3,
+          "sha_after": "d036c32614695fdd7a51f932ebacf5cab0777a5ff3f9f1cffdb5b94149c3bb90",
+          "sha_before": "d036c32614695fdd7a51f932ebacf5cab0777a5ff3f9f1cffdb5b94149c3bb90",
+          "tris": 48
+        },
+        "head_mark_right": {
+          "role": 3,
+          "sha_after": "60f738ca640a97a8be1b60f0bc76b4b8b592bc628c20dfba0db6ddeb041f5617",
+          "sha_before": "60f738ca640a97a8be1b60f0bc76b4b8b592bc628c20dfba0db6ddeb041f5617",
+          "tris": 48
+        },
+        "head_neck": {
+          "role": 2,
+          "sha_after": "c08e7116b25bd061c3ef39d744f16700acc38ba9ad154a62d31abfc43cafe47e",
+          "sha_before": "c08e7116b25bd061c3ef39d744f16700acc38ba9ad154a62d31abfc43cafe47e",
+          "tris": 120
+        },
+        "hind_left": {
+          "role": 2,
+          "sha_after": "db3caf6eb463165b640e16b0f24eb87731a209583c762bf9b11ce46dc693e511",
+          "sha_before": "db3caf6eb463165b640e16b0f24eb87731a209583c762bf9b11ce46dc693e511",
+          "tris": 80
+        },
+        "hind_right": {
+          "role": 2,
+          "sha_after": "f45d8663a9ea93c7c81cfeef535382f377ace69c91c5bde3dfe3111f6d331913",
+          "sha_before": "f45d8663a9ea93c7c81cfeef535382f377ace69c91c5bde3dfe3111f6d331913",
+          "tris": 80
+        },
+        "plastron": {
+          "role": 1,
+          "sha_after": "ec6a1ab029020880fb0fbcfe39fdf665089d7596b9120b90b1d990c0fd0a94a2",
+          "sha_before": "ec6a1ab029020880fb0fbcfe39fdf665089d7596b9120b90b1d990c0fd0a94a2",
+          "tris": 128
+        },
+        "tail": {
+          "role": 2,
+          "sha_after": "8b0b017337bbf6c2566ad89db74da6825e4a6100f0a826b3fbfa6bc51ce6a43a",
+          "sha_before": "8b0b017337bbf6c2566ad89db74da6825e4a6100f0a826b3fbfa6bc51ce6a43a",
+          "tris": 80
+        }
+      },
+      "home": "(10.45, 0.3, -16.25)",
+      "rock_fit": {
+        "legs": {
+          "fore_left": {
+            "delta": -0.025,
+            "foot_gap": 0.00472169010220516,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          },
+          "fore_right": {
+            "delta": 0.0,
+            "foot_gap": 0.00383532007687098,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          },
+          "hind_left": {
+            "delta": 0.015,
+            "foot_gap": 0.00413159701799126,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          },
+          "hind_right": {
+            "delta": -0.005,
+            "foot_gap": 0.00396086711200958,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          }
+        },
+        "max_gap": 0.0210053436403653,
+        "median_gap": 0.00845391995057398,
+        "pitch": -0.0523598775598299,
+        "roll": -0.174532925199433
+      },
+      "seating": "[X: (0.984808, -0.17341, 0.009088), Y: (0.173648, 0.983458, -0.051541), Z: (0.0, 0.052336, 0.99863), O: (0.0, -0.042306, 0.0)]",
+      "yaw": 2.03465437889099
+    },
+    {
+      "components": {
+        "carapace": {
+          "role": 0,
+          "sha_after": "66d785d803304de54a2865ba4af645f9afa500b0adee9de9b96ace73fd27cb00",
+          "sha_before": "66d785d803304de54a2865ba4af645f9afa500b0adee9de9b96ace73fd27cb00",
+          "tris": 512
+        },
+        "fore_left": {
+          "role": 2,
+          "sha_after": "f625a17ac877e576c127ec4216be76f9f6440f2c0b0a345d920c7087a8d5c149",
+          "sha_before": "f625a17ac877e576c127ec4216be76f9f6440f2c0b0a345d920c7087a8d5c149",
+          "tris": 80
+        },
+        "fore_right": {
+          "role": 2,
+          "sha_after": "1445da5c1de1515a3d59200805ec078c93caf586ac139352fe7c671468e2240a",
+          "sha_before": "1445da5c1de1515a3d59200805ec078c93caf586ac139352fe7c671468e2240a",
+          "tris": 80
+        },
+        "head_mark_left": {
+          "role": 3,
+          "sha_after": "d036c32614695fdd7a51f932ebacf5cab0777a5ff3f9f1cffdb5b94149c3bb90",
+          "sha_before": "d036c32614695fdd7a51f932ebacf5cab0777a5ff3f9f1cffdb5b94149c3bb90",
+          "tris": 48
+        },
+        "head_mark_right": {
+          "role": 3,
+          "sha_after": "60f738ca640a97a8be1b60f0bc76b4b8b592bc628c20dfba0db6ddeb041f5617",
+          "sha_before": "60f738ca640a97a8be1b60f0bc76b4b8b592bc628c20dfba0db6ddeb041f5617",
+          "tris": 48
+        },
+        "head_neck": {
+          "role": 2,
+          "sha_after": "c08e7116b25bd061c3ef39d744f16700acc38ba9ad154a62d31abfc43cafe47e",
+          "sha_before": "c08e7116b25bd061c3ef39d744f16700acc38ba9ad154a62d31abfc43cafe47e",
+          "tris": 120
+        },
+        "hind_left": {
+          "role": 2,
+          "sha_after": "95c3a4d6d715ed0b926d77fcbf93cbab46d1d72cf0733d02716fdc9af760adc5",
+          "sha_before": "95c3a4d6d715ed0b926d77fcbf93cbab46d1d72cf0733d02716fdc9af760adc5",
+          "tris": 80
+        },
+        "hind_right": {
+          "role": 2,
+          "sha_after": "c70ae5da722b4444242487a8f262ee9d740f7913244105925709d20dfe73527b",
+          "sha_before": "c70ae5da722b4444242487a8f262ee9d740f7913244105925709d20dfe73527b",
+          "tris": 80
+        },
+        "plastron": {
+          "role": 1,
+          "sha_after": "ec6a1ab029020880fb0fbcfe39fdf665089d7596b9120b90b1d990c0fd0a94a2",
+          "sha_before": "ec6a1ab029020880fb0fbcfe39fdf665089d7596b9120b90b1d990c0fd0a94a2",
+          "tris": 128
+        },
+        "tail": {
+          "role": 2,
+          "sha_after": "8b0b017337bbf6c2566ad89db74da6825e4a6100f0a826b3fbfa6bc51ce6a43a",
+          "sha_before": "8b0b017337bbf6c2566ad89db74da6825e4a6100f0a826b3fbfa6bc51ce6a43a",
+          "tris": 80
+        }
+      },
+      "home": "(11.05, 0.38, -15.85)",
+      "rock_fit": {
+        "legs": {
+          "fore_left": {
+            "delta": -0.01,
+            "foot_gap": 0.00123931947520406,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          },
+          "fore_right": {
+            "delta": 0.005,
+            "foot_gap": 0.00247763018682839,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          },
+          "hind_left": {
+            "delta": 0.005,
+            "foot_gap": 0.00318893147375082,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          },
+          "hind_right": {
+            "delta": 0.0,
+            "foot_gap": 2.3957366806715e-05,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          }
+        },
+        "max_gap": 0.0205133738244227,
+        "median_gap": 0.0129875731500209,
+        "pitch": -0.20943951023932,
+        "roll": -0.0523598775598299
+      },
+      "seating": "[X: (0.99863, -0.051192, 0.010881), Y: (0.052336, 0.976807, -0.207627), Z: (0.0, 0.207912, 0.978148), O: (0.0, 0.017519, 0.0)]",
+      "yaw": 0.937709212303162
+    },
+    {
+      "components": {
+        "carapace": {
+          "role": 0,
+          "sha_after": "66d785d803304de54a2865ba4af645f9afa500b0adee9de9b96ace73fd27cb00",
+          "sha_before": "66d785d803304de54a2865ba4af645f9afa500b0adee9de9b96ace73fd27cb00",
+          "tris": 512
+        },
+        "fore_left": {
+          "role": 2,
+          "sha_after": "62b0872550fdcc20ed2734d9928642fe9684497a6ace5b36c829d49b8e8bf289",
+          "sha_before": "62b0872550fdcc20ed2734d9928642fe9684497a6ace5b36c829d49b8e8bf289",
+          "tris": 80
+        },
+        "fore_right": {
+          "role": 2,
+          "sha_after": "b6bb8a182169168a478d7cac8a5a08477cb66155bcb374289a769974e2636198",
+          "sha_before": "b6bb8a182169168a478d7cac8a5a08477cb66155bcb374289a769974e2636198",
+          "tris": 80
+        },
+        "head_mark_left": {
+          "role": 3,
+          "sha_after": "d036c32614695fdd7a51f932ebacf5cab0777a5ff3f9f1cffdb5b94149c3bb90",
+          "sha_before": "d036c32614695fdd7a51f932ebacf5cab0777a5ff3f9f1cffdb5b94149c3bb90",
+          "tris": 48
+        },
+        "head_mark_right": {
+          "role": 3,
+          "sha_after": "60f738ca640a97a8be1b60f0bc76b4b8b592bc628c20dfba0db6ddeb041f5617",
+          "sha_before": "60f738ca640a97a8be1b60f0bc76b4b8b592bc628c20dfba0db6ddeb041f5617",
+          "tris": 48
+        },
+        "head_neck": {
+          "role": 2,
+          "sha_after": "c08e7116b25bd061c3ef39d744f16700acc38ba9ad154a62d31abfc43cafe47e",
+          "sha_before": "c08e7116b25bd061c3ef39d744f16700acc38ba9ad154a62d31abfc43cafe47e",
+          "tris": 120
+        },
+        "hind_left": {
+          "role": 2,
+          "sha_after": "95c3a4d6d715ed0b926d77fcbf93cbab46d1d72cf0733d02716fdc9af760adc5",
+          "sha_before": "95c3a4d6d715ed0b926d77fcbf93cbab46d1d72cf0733d02716fdc9af760adc5",
+          "tris": 80
+        },
+        "hind_right": {
+          "role": 2,
+          "sha_after": "62f065e880c440429c588fef5f4609a220e3047e4ae7ad5c91c1cc1c15ae8ff6",
+          "sha_before": "62f065e880c440429c588fef5f4609a220e3047e4ae7ad5c91c1cc1c15ae8ff6",
+          "tris": 80
+        },
+        "plastron": {
+          "role": 1,
+          "sha_after": "ec6a1ab029020880fb0fbcfe39fdf665089d7596b9120b90b1d990c0fd0a94a2",
+          "sha_before": "ec6a1ab029020880fb0fbcfe39fdf665089d7596b9120b90b1d990c0fd0a94a2",
+          "tris": 128
+        },
+        "tail": {
+          "role": 2,
+          "sha_after": "8b0b017337bbf6c2566ad89db74da6825e4a6100f0a826b3fbfa6bc51ce6a43a",
+          "sha_before": "8b0b017337bbf6c2566ad89db74da6825e4a6100f0a826b3fbfa6bc51ce6a43a",
+          "tris": 80
+        }
+      },
+      "home": "(11.65, 0.28, -16.1)",
+      "rock_fit": {
+        "legs": {
+          "fore_left": {
+            "delta": 0.0,
+            "foot_gap": 0.00326891066537544,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          },
+          "fore_right": {
+            "delta": 0.01,
+            "foot_gap": 0.00422820012944031,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          },
+          "hind_left": {
+            "delta": 0.005,
+            "foot_gap": 0.00178821993495593,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          },
+          "hind_right": {
+            "delta": 0.005,
+            "foot_gap": 0.00128399273479018,
+            "max_penetration": 0.0,
+            "tuck": 0.0
+          }
+        },
+        "max_gap": 0.0184110568232744,
+        "median_gap": 0.00827970229950414,
+        "pitch": 0.226892802759263,
+        "roll": 0.0174532925199433
+      },
+      "seating": "[X: (0.999848, 0.017005, 0.003926), Y: (-0.017452, 0.974222, 0.224917), Z: (0.0, -0.224951, 0.97437), O: (0.0, 0.045235, 0.0)]",
+      "yaw": 2.72664213180542
+    }
+  ],
+  "shader_source_sha256": "d2ecb26cb88435c910bb9071aad8b7f9fe152b17132c39fd70207fa83bfddd99",
+  "source_lint": "balanced delimiters; opaque/cull_back/depth_draw_opaque; no ALPHA/refraction, screen/depth sample or emission; physical roughness/AO/normal and metal0/specular0.12",
+  "actual_forward_plus_compile": "NOT VERIFIED: Xvfb local unix listener unavailable; Vulkan loader and Mesa packages present but actual display creation failed.",
+  "rtx_visual": "HOLD",
+  "render_harness_gdscript_parse": "passed headless expected exit2 before rendering (real display required)",
+  "base": "134e59b74b30a693d0a2543afc09df064e605140",
+  "prior_base": "fb0947d32a7d02166f2c129e2d93d39a7b275cee",
+  "prior_body_byte_identical": true,
+  "preserved_latest_changes": "CasimbuRapidsBed.gd, CasimbuRiffle.gd, MapBase.gd, WaterReal.gdshader, casimbu_riffle.json, keys.json and other upstream paths unchanged relative to new base"
+}

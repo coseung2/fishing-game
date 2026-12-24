@@ -6,6 +6,7 @@ const RockKit=preload("res://maps/RockKit.gd")
 const SHELL_LENGTH:=.36
 const SHELL_HEIGHT:=.126
 const SHELL_BASE:=.015
+const TurtleFinish=preload("res://maps/photoreal/CasimbuTurtleFinish.gdshader")
 
 static func _surface()->SurfaceTool:
 	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES);return st
@@ -271,10 +272,15 @@ static func build(world,root:Node3D,home:Vector3,yaw:float,support:PackedVector3
 				if leg.has("mesh"):
 					meshes[name]=leg.mesh
 					leg_report[name]={"delta":leg.delta,"tuck":leg.tuck,"foot_gap":leg.foot_gap,"max_penetration":leg.max_penetration}
-	var skin=StandardMaterial3D.new();skin.vertex_color_use_as_albedo=true;skin.vertex_color_is_srgb=true;skin.roughness=.83;skin.metallic_specular=.08
-	var shell=skin.duplicate();shell.roughness=.63
+	var finishes:Array[ShaderMaterial]=[]
+	for role in 4:
+		var mat:=ShaderMaterial.new()
+		mat.shader=TurtleFinish
+		mat.set_shader_parameter("surface_role",role)
+		finishes.append(mat)
 	for name in meshes:
-		var node:=MeshInstance3D.new();node.name=name;node.mesh=meshes[name];node.material_override=shell if name=="carapace" else skin
+		var role:int=0 if name=="carapace" else (1 if name=="plastron" else (3 if name.begins_with("head_mark_") else 2))
+		var node:=MeshInstance3D.new();node.name=name;node.mesh=meshes[name];node.material_override=finishes[role]
 		visual.add_child(node)
 	visual.set_meta("support_height",surface)
 	visual.set_meta("belly_offset",visual.position.y)
