@@ -306,7 +306,7 @@ void fragment() {
 	float re = clamp(px * 2.5, 0.04, 0.35);
 	float rgx = (rill_at(p + vec2(re, 0.0), px).x - rill.x) / re;
 	float rgz = (rill_at(p + vec2(0.0, re), px).x - rill.x) / re;
-	vec2 rgrad = clamp(vec2(rgx, rgz), vec2(-.95), vec2(.95));
+	vec2 rgrad = clamp(vec2(rgx, rgz), vec2(-.52), vec2(.52));
 	float rill_w = smoothstep(0.015, 0.085, rill.x);
 	m0 -= rill.x * 0.75;
 	float mh = soft_h + small;
@@ -393,8 +393,11 @@ void fragment() {
 	// Gully beds hold a ribbon of water over the middle half of their width;
 	// their edges are wet slumped mud.
 	float rill_water = smoothstep(0.075, 0.115, rill.x) * (1.0 - land);
+	float rill_crumb = smoothstep(0.0, .012, rill.x) * (1.0 - smoothstep(.015, .065, rill.x));
+	rill_crumb *= .5 + .5 * n(p * 21.0 + 3.0);
 	mud *= 1.0 - 0.42 * rill_w * (1.0 - film);
 	mud = mix(mud, wet_mud * 0.25, 0.72 * rill_w * (1.0 - film));
+	mud = mix(mud, dry_mud * 0.82, 0.30 * rill_crumb * (1.0 - film));
 	// Under and between the seepweed, and the whole patch from far away.
 	float red = marsh * mix(0.05, 0.80, smoothstep(30.0, 90.0, eye_distance));
 	mud = mix(mud, seepweed * (0.55 + 0.75 * patchy), red);
@@ -419,12 +422,12 @@ void fragment() {
 	float ws_r = mix(0.25, 0.14, n(p * 0.41 + 7.0));
 	rough = mix(rough, ws_r, wet_sheet * (1.0 - film) * 0.85);
 	shine = mix(shine, 0.30, wet_sheet * (1.0 - film) * 0.65);
-	rough = mix(rough, 0.05, rill_water * (1.0 - film));
-	shine = mix(shine, 0.45, rill_water * (1.0 - film) * 0.8);
+	rough = mix(rough, 0.14, rill_water * (1.0 - film));
+	shine = mix(shine, 0.26, rill_water * (1.0 - film) * 0.7);
 	mud = mix(mud, water_dark, rill_water * (1.0 - film) * 0.82);
 	vec3 water_sky = (sky_fill * 1.25 + sun_glint * 0.012) * vec3(0.55, 0.68, 0.90);
 
-	rough = mix(rough, 0.32, rill_w * (1.0 - film));
+	rough = mix(rough, 0.46, rill_w * (1.0 - film));
 	shine = mix(shine, 0.50, rill_w * (1.0 - film) * 0.6);
 	// Wet at the water's edge: the dark toe dries up the bank by degrees, matt
 	// and soft, without a polished line shining along the shore. Its width
@@ -481,6 +484,6 @@ void fragment() {
 	EMISSION = mud * sky_fill * (0.35 + 0.65 * steep) * (1.0 - 0.8 * hole) * (1.0 - 0.9 * film_alpha) * (1.0 - land);
 	EMISSION += water_sky * fres_film * film_alpha * 0.60 * (1.0 - land) * (1.0 - drowned);
 	EMISSION += water_sky * (0.035 + 0.09 * fres_film) * wet_sheet * 0.45 * (1.0 - film_alpha) * (1.0 - land) * (1.0 - drowned);
-	EMISSION += water_sky * fres_film * rill_water * 0.40 * (1.0 - film_alpha) * (1.0 - land) * (1.0 - drowned);
+	EMISSION += water_sky * fres_film * rill_water * 0.24 * (1.0 - film_alpha) * (1.0 - land) * (1.0 - drowned);
 	EMISSION += sun_glint * min(lobe * fresnel * seen, 14.0) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under);
 }

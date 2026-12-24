@@ -559,8 +559,8 @@ static func _grow_rill(buf: PackedByteArray, w: int, h: int, rng: RandomNumberGe
 			if ci < 0 or cj < 0 or ci >= w or cj >= h: break
 			if buf[(cj * w + ci) * 3] > 35: break
 		var grow := smoothstep(0.0, .10, t) * (1.0 - .35 * t * t)
-		var wmod := .70 + .60 * n(p.x * .8 + 11.0, p.y * .8 + 7.0)
-		var dmod := .76 + .48 * n(p.x * 1.3 + 23.0, p.y * 1.3 + 5.0)
+		var wmod := .58 + .84 * n(p.x * .8 + 11.0, p.y * .8 + 7.0)
+		var dmod := .66 + .68 * n(p.x * 2.4 + 23.0, p.y * 2.4 + 5.0)
 		_stamp_rill(buf, w, h, p - Vector2(cos(heading), sin(heading)) * STEP, p, half * (.55 + .45 * t) * wmod, deep * grow * dmod)
 		if order < 2 and k > 10 and rng.randf() < .020 + .020 * t:
 			var hand := 1.0 if rng.randf() < .5 else -1.0
@@ -586,7 +586,7 @@ static func _stamp_rill(buf: PackedByteArray, w: int, h: int, p0: Vector2, p1: V
 			var t := clampf(((i + .5 - ax) * dx0 + (j + .5 - az) * dz0) / len2, 0.0, 1.0)
 			var q := Vector2(i + .5 - ax - dx0 * t, j + .5 - az - dz0 * t).length() * RILL_CELL / rad
 			var wp := RILL_AT + Vector2(i + .5, j + .5) * RILL_CELL
-			q *= .78 + .44 * n(wp.x * 2.3 + 5.0, wp.y * 2.3 + 9.0)
+			q *= .64 + .72 * n(wp.x * 4.7 + 5.0, wp.y * 4.7 + 9.0)
 			var k := (j * w + i) * 3
 			if q < 1.0:
 				var val := int(clampf(deep * (1.0 - q * q) * 255.0 / .20, 0.0, 255.0)) # R: metres / 0.20
