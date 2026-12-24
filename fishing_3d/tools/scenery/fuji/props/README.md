@@ -33,7 +33,7 @@ godot --headless --path fishing_3d --audio-driver Dummy --script res://tools/sce
 - `torii`: `TORII=(27,0,-25)`, yaw = `PI*.15`, 별도 충돌 없음.
 - `shrine`: `(36,height(36,-21),-21)`. 원래 3.2×.6×2.8 기초(+.3), 2.2×2×1.8 본체(+1.6) 충돌과 양옆 스캔 등 2개는 유지한다.
 - `bridge`: `(30,WALK,-1)`. 원래 데크 18개 각 `t=(i+.5)/18`, `z=lerp(9,-11,t)`, `y=WALK-.1+1.6*sin(t*PI)`, X 회전 `cos(t*PI)*1.6*PI/20`, size `(2.4,.14,20/18+.05)`. 물리쪽엔 `solid_at(xf,size)`만 쓰고 양쪽 난간 박스 `(30±1.25,WALK+1.4,-1)`, size `(.15,1.6,20)`를 유지한다. 발소리 태그는 데크 몸체만 `wood`.
-- `pier`: 원점 `(-24,WALK-.35,0)`. 같은 원점에 size (2.2,.14,12) → `solid_at(...).set_meta(&"footstep_surface",&"wood")`. 지주는 충돌을 만들지 않는다.
+- `pier`: 원점 `FujiLake.JETTY`(육지 쪽 끝이 호안 돌에 얹힘). 같은 원점에 size (2.2,.14,12) → `solid_at(...).set_meta(&"footstep_surface",&"wood")`. 지주는 충돌을 만들지 않는다.
 - `rowboat`: 세 자리 `(-27.20,0,-4),(-20.80,0,-.8),(-27.20,0,2.4)`로 잔교와 선체를 이격(기존 자리에서 물 방향 .60m), 같은 yaw 난수 3회, `float_on_water(b,.6)`. 네 번째도 반환된 메시를 원래 `sail(…, .9,.3)`에 그대로 넣는다. 침수 판단·물보라·진행 순서를 바꾸지 않는다.
 
 ## 출처와 라이선스

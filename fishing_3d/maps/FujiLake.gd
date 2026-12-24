@@ -90,7 +90,7 @@ func cast_blocked(target:Vector3)->bool:
 	if Vector2(target.x,target.z).distance_to(ISLAND)<ISLAND_CLEAR: return true
 	if absf(target.x-30)<3 and target.z>-12: return true
 	if Vector2(target.x-TORII.x,target.z-TORII.z).length()<TORII_CLEAR: return true
-	if absf(target.x+24)<3 and target.z>-1: return true
+	if absf(target.x-JETTY.x)<3 and target.z>JETTY.z-7: return true
 	return false
 func ambience()->Dictionary:
 	return ShoreLife.beds()
@@ -330,19 +330,24 @@ func shrine_island():
 	scenery('wooden_lantern_01',shrine+Vector3(1.8,.6,-1.6),.55)
 	_waterfront.place(self, &'torii', TORII, PI*.15)
 
+## The boat hire's jetty: its middle. The landward end sits on the bank's edge
+## stones, so one walks out on it level from the promenade to the boats.
+const JETTY:=Vector3(-24,WALK-.03,3.25)
 func jetty():
 	if not scanned:
 		material(PLANKS[0])
 		material(PLANKS[5])
 		material(PLANKS[3])
-	var origin := Vector3(-24,WALK-.35,0)
+	var origin := JETTY
 	_waterfront.place(self, &'pier', origin)
-	var deck = solid_at(Transform3D(Basis(),origin),Vector3(2.2,.14,12))
+	# The floor runs on over the edge stones to the promenade: the ground under
+	# them falls away to the water.
+	var deck = solid_at(Transform3D(Basis(),origin+Vector3(0,0,.6)),Vector3(2.2,.14,13.2))
 	deck.set_meta(&'footstep_surface', &'wood')
 	for i in 3:
 		# Clear the edge of the 2.2 m deck and the 3.7 m yawed hull.
 		# The float path, orientation draw and cast rules are unchanged.
-		var mooring := Vector3(-27.20+(i%2)*6.40,0,-4+i*3.2)
+		var mooring := Vector3(-27.20+(i%2)*6.40,0,JETTY.z-4+i*3.2)
 		var b := _waterfront.place(self, &'rowboat', mooring, PI*.5+_build_randf_range(-.1,.1))
 		float_on_water(b,.6)
 	# A lone angler rowing a slow circuit far out on the lake.
