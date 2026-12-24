@@ -244,6 +244,7 @@
     "distressed_painted_planks": "weathered_brown_planks"
   },
   "air": {
+    "moon": [-13, 27],
     "vfog": 0.0,
     "fog": 0.0021,
     "haze": 0.05,
