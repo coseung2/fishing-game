@@ -10,6 +10,9 @@ extends 'res://maps/MapBase.gd'
 ## long slope and its parasitic cones fill the sky behind.
 
 const RockKit=preload('res://maps/RockKit.gd')
+const JejuSmallShapes=preload('res://maps/photoreal/jeju/JejuSmallShapes.gd')
+const JejuSeaStacks=preload('res://maps/photoreal/JejuSeaStacks.gd')
+const JejuOffshoreIslands=preload('res://maps/photoreal/JejuOffshoreIslands.gd')
 
 ## The shelf at the point's tip, and how far the point reaches out to sea.
 const LEDGE_TOP:=1.55
@@ -207,26 +210,14 @@ func _columns()->void:
 	# The reefs offshore: bundles of the same columns, worn to a crown.
 	for i in YEO.size():
 		var r:Vector3=YEO[i]
-		var top:=func(x:float,z:float)->float:
-			var off:=Vector2(x-r.x,z-r.z)
-			var out:float=off.length()/(3.3+noise.get_noise_2d(x*2.0,z*2.0)*2.2)
-			if out>1.25: return -INF
-			var own:=fposmod(sin(x*127.1+z*311.7)*43758.5453,1.0)
-			return floorf(((2.7-i*.3)*(1.0-pow(out,2.4))+own*.45-.15)/.3)*.3
-		Columns.put(self,keep('yeo_%d'%i,func()->Array: return Columns.shape(Rect2(r.x-5.0,r.z-5.0,10,10),.58,top,func(_x,_z): return -3.0,90+i)),rock)
+		Columns.put(self,keep('yeo_bundle_v2_%d'%i,func()->Array: return JejuSeaStacks.yeo(r,i)),rock)
 	# Stacks the sea has left standing, pines on their heads.
 	var pines:={'pine_a':[],'pine_b':[]}
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=6411
 	for i in STACKS.size():
 		var s:Array=STACKS[i]
-		var top:=func(x:float,z:float)->float:
-			var off:=Vector2(x-s[0],z-s[1])
-			var out:float=off.length()/(s[2]*(1.0+noise.get_noise_2d(x*.8,z*.8)*.6))
-			if out>1.35: return -INF
-			var own:=fposmod(sin(x*127.1+z*311.7)*43758.5453,1.0)
-			return s[3]*(1.0-pow(minf(out,1.35)/1.18,3.2))*(.80+own*.24)+own*1.6-.8
-		Columns.put(self,keep('stack_%d'%i,func()->Array: return Columns.shape(Rect2(s[0]-9.0,s[1]-9.0,18,18),1.35,top,func(_x,_z): return -4.0,120+i)),rock)
+		Columns.put(self,keep('stack_bundle_v2_%d'%i,func()->Array: return JejuSeaStacks.stack(s,i)),rock)
 		for k in 13-i*4:
 			var at:=Vector2(rng.randfn(0.0,s[2]*.28),rng.randfn(0.0,s[2]*.28))
 			pines['pine_a' if k%2 else 'pine_b'].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*rng.randf_range(1.9,3.3)),Vector3(s[0]+at.x,s[3]*.90,s[1]+at.y)))
@@ -289,7 +280,7 @@ func _drums()->void:
 		if coast(x,z)<.3 or _turf(x,z)>.6: continue
 		var s:=.05+.20*pow(local.randf(),2.6)
 		grit[i%3].append(Transform3D(Basis(Vector3(local.randf()-.5,local.randf(),local.randf()-.5).normalized(),local.randf()*TAU).scaled(Vector3(s*1.2,s*.8,s)),Vector3(x,drawn_height(x,z)+s*.12,z)))
-	for k in 3: batch(RockKit.rock(720+k,.26,.12,2),grit[k],rock).visibility_range_end=45.0
+	for k in 3: batch(JejuSmallShapes.grit_mesh(k) if scanned else RockKit.rock(720+k,.26,.12,2),grit[k],rock).visibility_range_end=45.0
 	for k in 4:
 		var mesh:=ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,Columns.shape(Rect2(-.3,-.26,.55,.45),.56,func(_x:float,_z:float)->float: return .32,func(_x:float,_z:float)->float: return -.38,700+k*5))
@@ -387,9 +378,9 @@ func build():
 		hala_r=980.0; hala_top=150.0; hala_jag=.38
 	if scanned:
 		# Beomseom, Munseom and Seopseom off Seogwipo: sheer, green on top.
-		Columns.island(self,Vector3(-430,0,-560),82.0,74.0,11)
-		Columns.island(self,Vector3(300,0,-820),74.0,66.0,23)
-		Columns.island(self,Vector3(560,0,-470),66.0,58.0,37)
+		JejuOffshoreIslands.add(self,Vector3(-430,0,-560),82.0,74.0,11)
+		JejuOffshoreIslands.add(self,Vector3(300,0,-820),74.0,66.0,23)
+		JejuOffshoreIslands.add(self,Vector3(560,0,-470),66.0,58.0,37)
 	else:
 		ridges(Vector3.ZERO,420,-PI*.75,-PI*.62,46,far1,.7,90,3.0)
 		ridges(Vector3.ZERO,560,-PI*.36,-PI*.28,30,far2,.6,70,8.0)
@@ -618,7 +609,8 @@ func stone_walls():
 		for wall in 5:
 			for part in 6:
 				var from:=-75.0+part*25.0
-				var o:MeshInstance3D=Columns.put(self,keep('wall_%d_%d'%[wall,part],func()->Array: return preload('res://maps/photoreal/DryWall.gd').shape(from,from+25.0,func(px:float)->float: return _wall_z(wall,px),drawn_height,func(px:float)->bool: return fposmod(px+wall*17.0,30.0)<=2.6,300+wall)),lava)
+				var o:MeshInstance3D=Columns.put(self,keep('wall_v2_%d_%d'%[wall,part],func()->Array: return preload('res://maps/photoreal/DryWall.gd').shape_jeju(from,from+25.0,func(px:float)->float: return _wall_z(wall,px),drawn_height,func(px:float)->bool: return fposmod(px+wall*17.0,30.0)<=2.6,300+wall)),lava)
+				o.name='JejuBatdam_%d_%d'%[wall,part]
 				o.visibility_range_end=150.0
 		return
 	var m:=RockKit.stone_material(Color('25262a'),-5.0,1.0,.55,'dark_rock')
@@ -764,7 +756,8 @@ func boats():
 
 ## A bait bucket and boots on the shelf.
 func gear():
-	scenery('wooden_bucket_01',Vector3(-1.5,LEDGE_TOP+.16,POINT_Z+7.4),.36,.4)
+	if scanned: JejuSmallShapes.place_bucket(self,Vector3(-1.5,LEDGE_TOP+.16,POINT_Z+7.4),.4)
+	else: scenery('wooden_bucket_01',Vector3(-1.5,LEDGE_TOP+.16,POINT_Z+7.4),.36,.4)
 	scenery('rubber_boots',Vector3(-2.6,LEDGE_TOP+.13,POINT_Z+7.6),.36,.6)
 
 ## Gulls on the wind, cormorants low over the yeo, spray drifting off the

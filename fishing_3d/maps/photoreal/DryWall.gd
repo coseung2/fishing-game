@@ -112,3 +112,121 @@ static func _cut(poly: PackedVector2Array, way: Vector2, far: float) -> PackedVe
 
 static func _chance(i: int, j: int, salt: int, seed_value: int) -> float:
 	return fposmod(sin(float(i * 127 + j * 311 + salt * 74 + seed_value * 13)) * 43758.5453, 1.0)
+
+
+## Jeju-only batdam. The original shape() remains for all other callers.
+## Independently seeded stone intervals are generated in global wall space;
+## tile ownership follows the stone centre, never duplicate boundary stones.
+static func shape_jeju(from:float,to:float,line:Callable,ground:Callable,open:Callable,seed_value:int)->Array:
+	var pts:=PackedVector3Array()
+	var norms:=PackedVector3Array()
+	var colors:=PackedColorArray()
+	var idx:=PackedInt32Array()
+	var wall:=seed_value-300
+	var widths:=[Vector2(.44,.76),Vector2(.29,.58),Vector2(.23,.48),Vector2(.16,.33),Vector2(.13,.29)]
+	var heights:=[.36,.29,.24,.21,.16]
+	var levels:=[0.,.25,.49,.69,.85]
+	for gate in range(-6,7):
+		var lo:=maxf(-75.,30.*gate-17.*wall+2.6)
+		var hi:=minf(75.,30.*(gate+1)-17.*wall)
+		if hi-lo<.03 or hi<from-.8 or lo>to+.8: continue
+		for row in 5:
+			var a:=lo+.012
+			var serial:=0
+			while a<hi-.045:
+				var s:=gate*1000+serial
+				var chance:=_chance(s,row,1,seed_value)
+				var wide:=lerpf(widths[row].x,widths[row].y,chance)
+				if hi-a-wide<.11: wide=hi-a-.012
+				var b:=a+wide
+				var x:=(a+b)*.5
+				var leave:=row==4 and _chance(s,row,3,seed_value)>.48+.22*sin(x*.39+seed_value)
+				if row==3 and _chance(s,row,4,seed_value)>.96: leave=true
+				if x>=from and x<to and wide>=.085 and not leave and not open.call(x):
+					var h:float=heights[row]*lerpf(.88,1.13,_chance(s,row,7,seed_value))
+					var embed:=h*lerpf(.15,.25,_chance(s,row,8,seed_value)) if row==0 else 0.
+					var y:float=levels[row]-embed+(0. if row==0 else .027*sin(x*1.4+row*2.1))
+					var dz:=.025*(_chance(s,row,6,seed_value)-.5)
+					var thick:=minf(wide*.91,lerpf(.46,.56,_chance(s,row,9,seed_value)))*(1.-row*.035)
+					_jeju_shell(pts,norms,colors,idx,line,ground,x,y,dz,wide,h,thick,s,row,seed_value)
+				a=b+lerpf(.009,.024,_chance(s,row,5,seed_value))
+				serial+=1
+	var arrays:=[]
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=pts
+	arrays[Mesh.ARRAY_NORMAL]=norms
+	arrays[Mesh.ARRAY_COLOR]=colors
+	arrays[Mesh.ARRAY_INDEX]=idx
+	return arrays
+
+static func _jeju_shell(pts:PackedVector3Array,norms:PackedVector3Array,colors:PackedColorArray,idx:PackedInt32Array,line:Callable,ground:Callable,x:float,bottom:float,dz:float,width:float,h:float,depth:float,serial:int,row:int,seed_value:int)->void:
+	var start:=pts.size()
+	var face_start:=idx.size()
+	var near:=Vector2(x,line.call(x)).length()<52.0
+	var n: int=(12 if width>.43 else 8) if near else (8 if width>.43 else 6)
+	var ys: Array=[.07,.22,.5,.78,.93] if near and width>.43 else ([.09,.27,.5,.73,.91] if near else [.16,.5,.84])
+	var scales: Array=[.58,.88,1.,.88,.58] if near else [.70,1.,.70]
+	var own:=_chance(serial,row,12,seed_value)
+	var shade:=Color(own,1,1)
+	var base_z:float=line.call(x)+dz
+	var base_y:float=ground.call(x,base_z)+bottom
+	var heart:=Vector3(x,base_y+h*.5,base_z)
+	pts.append(Vector3(x,base_y,base_z))
+	for k in ys.size():
+		for j in n:
+			var angle:=TAU*j/n
+			var c:=cos(angle)
+			var sn:=sin(angle)
+			var radius:float=scales[k]
+			var weather:=.94+.045*sin(angle*3.+own*TAU+k*.6)+.025*sin(angle*5.-own*8.+k*1.1)
+			var pit:=.0
+			if absf(sn)>.65 and k>0 and k<4 and _chance(serial+j*37,row+k*17,13,seed_value)>.71:
+				pit=minf(.010,depth*.055)
+			var px:=x+c*width*.5*radius*minf(weather,1.)
+			var pz:float=line.call(px)+dz+sn*(depth*.5*radius*weather-pit)
+			var py:float=ground.call(px,pz)+bottom+h*ys[k]+.011*sin(angle*2.+own*TAU)*sin(PI*ys[k])
+			pts.append(Vector3(px,py,pz))
+	var end:=pts.size()
+	pts.append(Vector3(x,base_y+h,base_z))
+	for j in n:
+		var next:=(j+1)%n
+		_face(pts,idx,start,start+1+j,start+1+next,heart)
+		for k in ys.size()-1:
+			var a:=start+1+k*n+j
+			var b:=start+1+k*n+next
+			_face(pts,idx,a,a+n,b+n,heart)
+			_face(pts,idx,a,b+n,b,heart)
+		_face(pts,idx,end,end-n+j,end-n+next,heart)
+	if near and width>.33:
+		var original:=idx.slice(face_start,idx.size())
+		idx.resize(face_start)
+		var pores:=0
+		for f in range(0,original.size(),3):
+			var a:=original[f];var b:=original[f+1];var c:=original[f+2]
+			var v:Vector3=(pts[c]-pts[a]).cross(pts[b]-pts[a])
+			var edge:=maxf(pts[a].distance_to(pts[b]),maxf(pts[b].distance_to(pts[c]),pts[c].distance_to(pts[a])))
+			var area:=v.length()*.5
+			if pores>=2 or area<.0015 or absf(v.normalized().z)<.55 or _chance(serial+f,row,29,seed_value)<.88:
+				idx.append_array([a,b,c]);continue
+			var q:Vector3=(pts[a]+pts[b]+pts[c])/3.
+			var frac:=clampf(.025/edge,.10,.45)
+			var ia:=pts.size();pts.append(q.lerp(pts[a],frac))
+			var ib:=pts.size();pts.append(q.lerp(pts[b],frac))
+			var ic:=pts.size();pts.append(q.lerp(pts[c],frac))
+			var pit_center:=pts.size()
+			pts.append(q-v.normalized()*minf(.007,.18*frac*sqrt(area)))
+			idx.append_array([a,b,ib,a,ib,ia,b,c,ic,b,ic,ib,c,a,ia,c,ia,ic,ia,ib,pit_center,ib,ic,pit_center,ic,ia,pit_center])
+			pores+=1
+		end=pts.size()-1
+	for i in range(start,end+1):
+		norms.append(Vector3.ZERO)
+		colors.append(shade)
+	for i in range(face_start,idx.size(),3):
+		var a:=idx[i]
+		var b:=idx[i+1]
+		var c:=idx[i+2]
+		var v:Vector3=(pts[c]-pts[a]).cross(pts[b]-pts[a])
+		norms[a]+=v
+		norms[b]+=v
+		norms[c]+=v
+	for i in range(start,end+1): norms[i]=norms[i].normalized()
