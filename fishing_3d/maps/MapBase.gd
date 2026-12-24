@@ -342,7 +342,9 @@ func batch(geo,poses,mat):
 	return node
 func reflect_lake(cam):
 	var size=get_viewport().get_visible_rect().size
-	var width=640 if sun.shadow_enabled else 384
+	# The outlines of trees and ridges show in it, so it is two thirds as wide
+	# as a full picture: at 640 they came apart in steps ("mirror_width").
+	var width=int(look.get('mirror_width',1280 if scanned else 640)) if sun.shadow_enabled else 384
 	var resolution=Vector2i(width,maxi(144,roundi(width*size.y/size.x)))
 	if reflection.size!=resolution: reflection.size=resolution
 	mirror.fov=cam.fov
