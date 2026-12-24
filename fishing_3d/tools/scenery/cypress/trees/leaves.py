@@ -162,40 +162,52 @@ def bough(rng, sprays, wide, tall, size, layers, spread):
 
 
 def moss_drape(rng, wide, tall):
-    """Tillandsia usneoides: loose bundles of thin grey-green stems, each a
-    chain of small curls, with air between the threads."""
+    """Tillandsia usneoides: grey-green thread locks wrapped over the branch
+    at the top, then falling in clumps of different lengths, each a curled
+    strand with tiny bent leaves. Air between the locks, not inside a card."""
     R = rng.uniform
     p = Plate()
-    dull, pale = linear((104, 114, 98)), linear((172, 180, 162))
-    tails = [(R(-.42, .42) * wide, R(.32, 1.)) for _ in range(rng.randint(5, 7))]
-    tails.append((R(-.1, .1) * wide, 1.))
-    for i in range(58):
-        x0 = rng.gauss(0, .21) * wide
-        x0 = max(-.44 * wide, min(.44 * wide, x0))
-        tail, reach = min(tails, key=lambda q: abs(q[0] - x0) + R(0, .10) * wide)
-        long = tall * .97 * reach * (1 - (rng.random() ** 1.3) * .84)
-        x1 = mix(x0, tail, R(.70, .98))
-        x0 = mix(x0, tail, .32)
-        ph, ph2 = R(0, TAU), R(0, TAU)
-        z = R(-.05, .05)
-        steps = max(6, int(long / .030))
-        path = []
-        for k in range(steps + 1):
-            t = k / steps
-            y = tall - .01 - long * t
-            x = mix(x0, x1, t ** .8) + (.010 * math.sin(k * .83 + ph) + .006 * math.sin(k * 2.1 + ph2)) * min(1, t * 6)
-            path.append(np.array((x, y, z + .012 * math.sin(k * .7 + ph2))))
-        c = mix(dull, pale, np.clip(rng.gauss(.5, .24) + z * 5, 0, 1))
-        thick = R(.0017, .0030)
-        p.twig(path, thick, thick * .55, c)
-        # The curling leaves along each stem, small enough to read as a thread.
-        for k in range(1, steps + 1):
-            a = along(path, (k - rng.random()) / steps)
-            way = unit(np.array((R(-1, 1), R(-1.1, .25), R(-.4, .4))))
-            leaf = R(.012, .030)
-            bend = np.array((R(-.5, .5), -.45, 0)) * leaf
-            q = [a, a + way * leaf * .5 + bend * .15, a + way * leaf * .9 + bend * .6]
-            p.twig(q, .0018, .0008, c * R(.82, 1.2))
+    dull, pale = linear((92, 100, 82)), linear((146, 152, 126))
+    locks = rng.randint(7, 9)
+    for lock in range(locks):
+        cx = ((lock + .5) / locks - .5) * .78 * wide + R(-.025, .025) * wide
+        spread = R(.035, .075) * wide
+        reach = R(.38, .98)
+        strands = rng.randint(5, 8)
+        # Short twisted wraps around the branch at the lock head.
+        for w in range(2):
+            ya = tall - .015 - w * .028
+            wrap = []
+            for k in range(9):
+                t = k / 8.
+                wrap.append(np.array((cx + (t - .5) * R(.11, .16) * wide, ya - .018 * math.sin(t * math.pi * 2 + w), .020 * math.sin(t * math.pi * 2 + w))))
+            p.twig(wrap, R(.0026, .0034), .0019, mix(dull, pale, R(.25, .65)))
+        for i in range(strands):
+            x0 = cx + rng.gauss(0, spread)
+            x0 = max(-.45 * wide, min(.45 * wide, x0))
+            # Strands in one lock share a length band; a few trail longer.
+            long = tall * .95 * min(1., reach * R(.78, 1.04) + (R(0, .12) if rng.random() < .25 else 0.))
+            x1 = cx + (x0 - cx) * R(.25, .75) + R(-.025, .025) * wide
+            ph, ph2 = R(0, TAU), R(0, TAU)
+            z = R(-.045, .045)
+            steps = max(6, int(long / .028))
+            path = []
+            for k in range(steps + 1):
+                t = k / steps
+                y = tall - .01 - long * t
+                taper = 1. - .35 * t
+                x = mix(x0, x1, t ** .75) + (.008 * math.sin(k * .79 + ph) + .004 * math.sin(k * 2.0 + ph2)) * taper * min(1, t * 5)
+                path.append(np.array((x, y, z + .010 * math.sin(k * .61 + ph2) * taper)))
+            c = mix(dull, pale, np.clip(rng.gauss(.48, .23) + z * 5, 0, 1))
+            thick = R(.0015, .0025)
+            p.twig(path, thick, thick * .62, c)
+            for k in range(1, steps + 1):
+                a = along(path, (k - rng.random()) / steps)
+                way = unit(np.array((R(-1, 1), R(-1.2, .15), R(-.35, .35))))
+                leaf = R(.009, .022)
+                bend = np.array((R(-.45, .45), -.5, 0)) * leaf
+                q = [a, a + way * leaf * .5 + bend * .15, a + way * leaf * .92 + bend * .6]
+                p.twig(q, .0016, .0008, c * R(.82, 1.16))
     return p
 
 

@@ -86,6 +86,9 @@ func ambience()->Dictionary:
 	return BayouLife.beds()
 func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 	super.hear(period,weather_id,rod_tip)
+	# Moonlight is a soft fill, not a hard key: crisp leaf and bough shadows
+	# on the landing boards read as dark handprints at night.
+	if sun!=null: sun.shadow_enabled = period != 'night'
 	if is_instance_valid(_habitat): _habitat.hear(period,weather_id)
 	var lit:float={'night':1.0,'dusk':.35}.get(period,0.0)
 	if is_equal_approx(lit,_lit): return
@@ -260,7 +263,13 @@ func cypresses():
 				knee_at.y=drawn_height(knee_at.x,knee_at.z)-.1
 				if knee_at.y<-.87 or knee_at.y>.22: continue
 				if absf(knee_at.x)<6 and knee_at.z>-36 and knee_at.z<7: continue
-			knees.append(Transform3D(Basis(Vector3.UP,knee_turn).scaled(Vector3(1,knee_scale,1)),knee_at))
+			# An uneven cluster: short fat lumps, tall pinched ones, leaning
+			# each way. Same draw count as before so later trees do not move.
+			var kw:=.72+.62*fposmod(knee_scale*1.73,1.0)
+			var kd:=.72+.62*fposmod(knee_scale*2.91+knee_turn*.13,1.0)
+			var kh:=.55+.95*fposmod(knee_scale*2.17,1.0)
+			var kb:=Basis(Vector3.UP,knee_turn)*Basis(Vector3.RIGHT,.17*sin(knee_turn*1.9))*Basis(Vector3.FORWARD,.17*cos(knee_turn*2.3))
+			knees.append(Transform3D(kb*Basis.from_scale(Vector3(kw,kh,kd)),knee_at))
 		count+=1
 	if scanned:
 		BayouTrees.wet(self,full,knees)
@@ -334,6 +343,12 @@ func _pines(spots:PackedVector2Array)->void:
 		var z:=rng.randf_range(-86.0,86.0)
 		if shore(x,z)<7.2: continue
 		if Vector2(x-11.0,z-43.0).length()<11.0 or (absf(x)<7.0 and z>30.0 and z<50.0): continue
+		# Close pines show ragged hanging needles; keep them behind the wood
+		# that frames the bait shop, forest depth and east curtain views.
+		if Vector2(x-11.0,z-43.0).length()<24.0: continue
+		if Vector2(x-32.0,z-26.0).length()<21.0: continue
+		if Vector2(x+20.0,z-37.0).length()<24.0: continue
+		if Vector2(x+29.0,z-31.0).length()<22.0: continue
 		var p:=Vector2(x,z)
 		var c:=Vector2i(floori(p.x/3.0),floori(p.y/3.0))
 		var free:=true
@@ -385,7 +400,18 @@ func _pines(spots:PackedVector2Array)->void:
 		var a=_build_randf()*TAU
 		var r=radius_at(a)-_build_randf_range(1,6)
 		var p=CENTER+Vector3(cos(a)*r,0,sin(a)*r)
-		scenery(['dead_tree_trunk','dead_tree_trunk_02'][i%2],Vector3(p.x,-.35,p.z),_build_randf_range(4,7),_build_randf()*TAU,120)
+		var snag:Node3D=scenery(['dead_tree_trunk','dead_tree_trunk_02'][i%2],Vector3(p.x,-.35,p.z),_build_randf_range(4,7),_build_randf()*TAU,120)
+		_weather_snag(snag)
+## A dead snag by the water wears grey-brown bark and a dark wet waterline.
+func _weather_snag(node:Node)->void:
+	for mi:MeshInstance3D in node.find_children('*','MeshInstance3D',true,false):
+		var src:=mi.get_active_material(0) as BaseMaterial3D
+		if src==null or mi.mesh.get_surface_count()!=1:continue
+		var m:=ShaderMaterial.new()
+		m.shader=preload("res://assets/photoreal/cypress/props/CypressWetWood.gdshader")
+		if src.albedo_texture!=null:m.set_shader_parameter('albedo_scan',src.albedo_texture)
+		if src.normal_texture!=null:m.set_shader_parameter('normal_scan',src.normal_texture)
+		mi.material_override=m
 
 ## The original plain tier alone retains the old strands.
 func _bayou_moss(poses:Array)->void:

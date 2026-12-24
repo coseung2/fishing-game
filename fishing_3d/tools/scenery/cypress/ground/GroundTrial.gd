@@ -58,7 +58,8 @@ func _trial() -> void:
 	var near_lily:=0
 	var near_duck:=0
 	for id:String in G.KINDS:
-		check(d[id].size()>24 and d[id].size()<370,id+" density target")
+		# Duckweed now scatters as many 10-60 cm clumps along the edges.
+		check(d[id].size()>24 and d[id].size()<(700 if id=="duckweed" else 370),id+" density target")
 		for pose:Transform3D in d[id]:
 			var o:=pose.origin
 			var p:=Vector2(o.x,o.z)

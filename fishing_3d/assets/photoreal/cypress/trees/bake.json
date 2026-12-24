@@ -45,8 +45,8 @@
       ],
       "host_boughs": 626,
       "moss_host_anchors": 72,
-      "bytes": 4535280,
-      "sha256": "64a808782e5a05d6bbbcf138ffb1a532efed1ad979e287ce4095cbfed725fe56"
+      "bytes": 4535276,
+      "sha256": "95c0bdda5ceaa2732070838d07d3dbc772dc4b775ebb9936b85b6329d5e0ac85"
     },
     "bald_fork": {
       "seed": 184921,
@@ -92,8 +92,8 @@
       ],
       "host_boughs": 627,
       "moss_host_anchors": 72,
-      "bytes": 4567848,
-      "sha256": "d82f4c298c2eae1385ffdc32fec5bf2da942ef29d20af5a87748c896c8327291"
+      "bytes": 4567844,
+      "sha256": "0c1a4f04d23253fe5ffc40416d67ffa25107704d0ff90289838669c9d94bda96"
     },
     "water_oak": {
       "seed": 44173,
@@ -140,7 +140,7 @@
       "host_boughs": 504,
       "moss_host_anchors": 22,
       "bytes": 3701576,
-      "sha256": "ae8a61ae0b8b692853532d503c5594710795327835c7018b606f18585ac9592e"
+      "sha256": "4741d7e6b43fb6a9a1fc3eccda84811c15732dd0fc2f2b01bec1aa982e6286a9"
     },
     "knee": {
       "seed": 184907,
@@ -173,12 +173,12 @@
   "sprays": {
     "cypress_far_color.webp": "604cc75b8fc0506cadf7d3cd42521a89687a96a15d0cf18cf76309b11f18010f",
     "cypress_near_color.webp": "7925c5bfeae5420dd443bfdee02a40f4bb9e9676abba3f39ccdbf9ec75f7e77a",
-    "moss_color.webp": "7c7f332aa3c95330c6da6d751c04309f9da692aeeb5de1b0378be1b3caa7ce7e",
+    "moss_color.webp": "e735c5b2f3aedc01c0fa7f8225849c2deb2cb67119be1936ee07f4e60fdde212",
     "oak_far_color.webp": "7cac5867c909551f864e107605a856873cf406383f24b8251d9002eec23c22ba",
     "oak_near_color.webp": "fe30348cbf420c7e9ad678749678d86a99e9b1a3c9b3f0d97a858b69f53d26fd",
     "cypress_far_nt.webp": "e794e6245bb28cf96713d33f0f2d6d3effd0f561e78ade3dab09e2e6c396226c",
     "cypress_near_nt.webp": "c98b5892a21a24e787feb0ed33bc70a536c207b7c14a419e4fc33f6d38c54f6f",
-    "moss_nt.webp": "32c7c8ceb4d52267653c4fe651b08894c0d274a01432b247ba4e4f665ae0aabd",
+    "moss_nt.webp": "ce543805a8748444ed6a5fbe7fe7f5f966936e32f04b7790675ec4c1faf4ffa8",
     "oak_far_nt.webp": "04ed71d5eefd6e865d4f301d6e0079a828da39df4a96e82bf543ba33695a0473",
     "oak_near_nt.webp": "a24440cd0fbb4e61d9bcd203548066e5f7fc7aed4ca68927bfa06e46aaaf089f"
   }

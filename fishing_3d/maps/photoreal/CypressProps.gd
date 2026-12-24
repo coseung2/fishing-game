@@ -12,8 +12,8 @@ const SCREEN := preload('res://assets/photoreal/cypress/props/WovenScreen.gdshad
 # (1, 1 on boards: the model already lays each on one plank of the scan)
 const MATERIAL_KEYS := ['coverage','relief','rough_floor','metal','wicks','ember','repeat_m','planks','stains']
 const SURFACES := {
-	'deck':['weathered_brown_planks','877560',.62,.62,.58,0.,.3,0.,Vector2(1.,1.),.15,.55],
-	'pile':['rough_wood','756650',.30,.92,.57,0.,1.,0.,Vector2(.80,.42),0.,.35],
+	'deck':['weathered_brown_planks','857664',.62,.62,.60,0.,.3,0.,Vector2(1.,1.),.24,.68],
+	'pile':['rough_wood','756650',.30,.92,.57,0.,1.,0.,Vector2(.80,.42),0.,.45],
 	'siding':['weathered_brown_planks','cbc8ab',.72,.61,.54,0.,0.,0.,Vector2(1.,1.),0.,0.],
 	'trim':['weathered_brown_planks','52604e',.83,.48,.46,0.,0.,0.,Vector2(1.,1.),0.,0.],
 	'roof':['worn_corrugated_iron','657c69',.54,.28,.37,.62,0.,0.,Vector2(1.,1.),0.,0.],
@@ -156,19 +156,30 @@ func pier(w) -> void:
 	_on(w,'folding_wooden_stool',Vector3(-.4,deck,-.9),.55,.8)
 	_on(w,'metal_jerrycan',Vector3(3.6,deck,-1.5),.45,.2)
 
+func _shelter(node:MeshInstance3D, floor_y:float) -> void:
+	for s in node.mesh.get_surface_count():
+		var mat:=node.mesh.surface_get_material(s) as ShaderMaterial
+		if mat==null: continue
+		var dup:=mat.duplicate() as ShaderMaterial
+		dup.set_shader_parameter('shelter',1.0)
+		dup.set_shader_parameter('floor_y',floor_y)
+		node.set_surface_override_material(s,dup)
+
 func boathouse(w) -> void:
 	var d: float = w.DECK
 	_warm(w,7)
-	place(w,'landing',Vector3(0,d,0))
+	var landing:=place(w,'landing',Vector3(0,d,0))
+	_shelter(landing,d)
 	_floor(w,Vector3(0,d-.06,1.5),Vector3(9,.12,9))
 	_warm(w,5)
-	place(w,'boathouse',Vector3(0,d,0))
+	var house:=place(w,'boathouse',Vector3(0,d,0))
+	_shelter(house,d)
 	for x in [-4.3,4.3]:
 		for z in [1.2,3.6,6.]: w.solid(Vector3(x,d+1.5,z),Vector3(.2,3,.2))
 	var jon := place(w,'jon',Vector3(6.2,.21,1.2),.08)
 	w.float_on_water(jon,.7)
 	var line := Painter.new()
-	line.fit(jon,Vector3(4.38,d+.095,-.6),mesh('painter_link'))
+	line.fit(jon,Vector3(4.38,d+.095,-.6),mesh('painter_link'),_material('rope'))
 	w.add_child(line)
 	var jacket:=_on(w,'life_jacket',Vector3(-3.6,d,4.8),.6,.4)
 	var crate:=_on(w,'wooden_crate_01',Vector3(-3.4,d,4.9),.7,.1)
@@ -190,16 +201,19 @@ func bait_shop(w) -> void:
 	_warm(w,2)
 	_floor(w,base+Vector3(0,d,-.4),Vector3(7.6,.14,7))
 	_warm(w,4)
-	var sign:=Label3D.new()
-	sign.name='BaitAndTackle'
-	sign.text='BAIT & TACKLE'
-	sign.font_size=96
-	sign.pixel_size=.006
-	sign.modulate=Color('eadfc7')
-	sign.outline_size=0
-	sign.position=base+Vector3(0,d+2.55,-1.574)
-	sign.rotation.y=PI
-	w.add_child(sign)
+	# Two short boards either side of the porch corner post that crosses the
+	# sign from the shoreline view, so every letter stays readable.
+	for part in [['BAIT &',1.38],['TACKLE',-1.42]]:
+		var sign:=Label3D.new()
+		sign.name='BaitAndTackle_'+str(part[0]).replace(' ','')
+		sign.text=part[0]
+		sign.font_size=88
+		sign.pixel_size=.0048
+		sign.modulate=Color('eadfc7')
+		sign.outline_size=0
+		sign.position=base+Vector3(float(part[1]),d+2.55,-1.574)
+		sign.rotation.y=PI
+		w.add_child(sign)
 	_warm(w,3)
 	for i in 4:
 		_floor(w,base+Vector3(0,y+.12+i*.25,-4.1-(3-i)*.32),Vector3(1.6,.1,.34))
@@ -216,7 +230,7 @@ class Painter extends MultiMeshInstance3D:
 	var bollard: Vector3
 	var _acc := 0.0
 	var last_eye := Vector3.INF
-	func fit(node: Node3D, anchor: Vector3, link: Mesh) -> void:
+	func fit(node: Node3D, anchor: Vector3, link: Mesh, rope_mat: Material) -> void:
 		name='Caddo_Mooring'
 		boat=node
 		bollard=anchor
@@ -227,7 +241,83 @@ class Painter extends MultiMeshInstance3D:
 		visibility_range_end=75.
 		visibility_range_end_margin=6.
 		cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Knotted rope ends: a doubled loop at the pier cleat and the bow eye.
+		var knot:=_knot_mesh()
+		var cleat_knot:=MeshInstance3D.new()
+		cleat_knot.mesh=knot
+		cleat_knot.material_override=rope_mat
+		cleat_knot.position=bollard+Vector3(0,.025,0)
+		cleat_knot.rotation_degrees=Vector3(18,25,10)
+		cleat_knot.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(cleat_knot)
+		var eye_knot:=MeshInstance3D.new()
+		eye_knot.mesh=knot
+		eye_knot.material_override=rope_mat
+		eye_knot.position=Vector3(0,.235,-2.106)
+		eye_knot.rotation_degrees=Vector3(74,10,42)
+		eye_knot.scale=Vector3(.85,.85,.85)
+		eye_knot.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(eye_knot)
 		_sync()
+	static func _knot_mesh() -> ArrayMesh:
+		var st:=SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_smooth_group(0)
+		var loops:=[[Basis.IDENTITY,0.], [Basis.from_euler(Vector3(1.1,.5,.3)),.006]]
+		for lp in loops:
+			var b:Basis=lp[0]
+			var off:Vector3=Vector3(0,float(lp[1]),0)
+			var rings:=10
+			var sides:=6
+			for i in rings:
+				var a:=TAU*i/rings
+				for j in sides:
+					var t:=TAU*j/sides
+					var rad:=.026+.011*cos(t)
+					var p:=Vector3(cos(a)*rad,.011*sin(t),sin(a)*rad)
+					var n:=Vector3(cos(a)*cos(t),sin(t),sin(a)*cos(t))
+					st.set_normal((b*n).normalized())
+					st.set_uv(Vector2(float(i)/rings,float(j)/sides))
+					st.add_vertex(b*p+off)
+			for i in rings:
+				for j in sides:
+					var a:=i*sides+j
+					var c:=((i+1)%rings)*sides+j
+					var d:=((i+1)%rings)*sides+(j+1)%sides
+					var e:=i*sides+(j+1)%sides
+					st.add_index(a);st.add_index(c);st.add_index(d)
+					st.add_index(a);st.add_index(d);st.add_index(e)
+		var m:=st.commit()
+		# Rope material is single-sided; duplicate the winding so the knot is solid all round.
+		var st2:=SurfaceTool.new()
+		st2.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st2.set_smooth_group(0)
+		for lp in loops:
+			var b:Basis=lp[0]
+			var off:Vector3=Vector3(0,float(lp[1]),0)
+			var rings:=10
+			var sides:=6
+			for i in rings:
+				var a:=TAU*i/rings
+				for j in sides:
+					var t:=TAU*j/sides
+					var rad:=.026+.011*cos(t)
+					var p:=Vector3(cos(a)*rad,.011*sin(t),sin(a)*rad)
+					var n:=Vector3(cos(a)*cos(t),sin(t),sin(a)*cos(t))
+					st2.set_normal((b*(-n)).normalized())
+					st2.set_uv(Vector2(float(i)/rings,float(j)/sides))
+					st2.add_vertex(b*p+off)
+			for i in rings:
+				for j in sides:
+					var a:=i*sides+j
+					var c:=((i+1)%rings)*sides+j
+					var d:=((i+1)%rings)*sides+(j+1)%sides
+					var e:=i*sides+(j+1)%sides
+					st2.add_index(a);st2.add_index(d);st2.add_index(c)
+					st2.add_index(a);st2.add_index(e);st2.add_index(d)
+		var m2:=st2.commit()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,m2.surface_get_arrays(0))
+		return m
 	func _process(dt: float) -> void:
 		_acc+=dt
 		if _acc >= .1:

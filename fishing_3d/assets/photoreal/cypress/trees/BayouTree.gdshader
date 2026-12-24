@@ -36,6 +36,16 @@ void vertex() {
         vec2 sway=wind_sway(root,model_height*scale_y,TIME,9.2)*min(model_height*scale_y*.075,1.45)*u*u;
         // Same field on limbs, moss roots and tips; no detached clumps.
         VERTEX+=inverse(mat3(MODEL_MATRIX))*vec3(sway.x,-dot(sway,sway)*.12,sway.y);
+        // Asymmetric buttress walls and deep flutes low on the wet bole.
+        if (water_stem && model_height>5.0) {
+            float low=1.0-smoothstep(2.2,4.6,VERTEX.y);
+            float ang=atan(VERTEX.z,VERTEX.x);
+            float ph=per_root.x*3.7+per_root.y*2.1;
+            float drift=ang+.10*sin(VERTEX.y*.8+ph);
+            float lobes=.24*cos(2.0*drift+ph)+.15*cos(3.0*drift+4.1-ph*.7)+.075*cos(5.0*drift+1.3+ph);
+            float buttress=clamp(low,0.,1.)*(.55+.45*cos(VERTEX.y*.55+ph));
+            VERTEX.xz*=1.0+lobes*buttress;
+        }
     }
     world_p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 }
@@ -50,15 +60,20 @@ void fragment() {
     vec3 arm=texture(orm_map,UV).rgb;
     float bleached=dot(texel,vec3(.2126,.7152,.0722));
     // Weathered grey on some, still red where the bark has stripped on others.
-    vec3 bark=mix(vec3(bleached)*vec3(1.08,1.02,.93),texel,mix(.26,.66,per_root.x*per_root.x))*mix(1.02,1.25,per_root.y);    // A broken dark water mark climbs 20-40 cm up every wet stem and piling.
-    float lip=.14+sin(world_p.x*3.7+world_p.z*1.8)*.045+sin(world_p.z*11.3+world_p.x*6.7)*.03+(arm.r-.65)*.05+per_root.y*.05;
-    float wash=water_stem ? (1.-smoothstep(lip,lip+.22,world_p.y))*(1.-smoothstep(.15,.40,root_height)) : 0.;
+    vec3 bark=mix(vec3(bleached)*vec3(1.08,1.02,.93),texel,mix(.26,.66,per_root.x*per_root.x))*mix(1.02,1.25,per_root.y);    // A broken dark water mark climbs 20-40 cm up every wet stem and piling,
+    // with a thin moss collar just above it.
+    float lip=.20+sin(world_p.x*3.7+world_p.z*1.8)*.055+sin(world_p.z*11.3+world_p.x*6.7)*.035+(arm.r-.65)*.06+per_root.y*.05;
+    float stem_dry=1.-smoothstep(.15,.40,root_height);
+    float wash=water_stem ? (1.-smoothstep(lip,lip+.20,world_p.y))*stem_dry : 0.;
+    float moss_band=water_stem ? smoothstep(lip+.02,lip+.09,world_p.y)*(1.-smoothstep(lip+.16,lip+.33,world_p.y))*stem_dry*(.35+.65*smoothstep(.35,.78,arm.g)) : 0.;
     // The stain follows the world water level, not a fixed height up each trunk.
     ALBEDO=bark*COLOR.rgb*tone*mix(vec3(.94, .95, .92),vec3(.33,.39,.29),wash)*(1.-wet*.17);
+    ALBEDO=mix(ALBEDO,bark*COLOR.rgb*tone*vec3(.43,.49,.33),moss_band*.55);
     // Grooves stay readable in deep shade without lifting the sunlit bark.
     AO=mix(1.,arm.r,.40);AO_LIGHT_AFFECT=.15;ROUGHNESS=clamp(mix(.61,.96,arm.g)-wash*.22-wet*.13,.44,.97);
     NORMAL_MAP_DEPTH=water_stem?.85:.52;SPECULAR=mix(.075,.20,wash);
     // A gentle sky-and-bounce fill on shaded bark, so grooves stay readable
     // under the canopy without lifting the sky, fog or sunlit wood.
-    EMISSION=bark*COLOR.rgb*tone*vec3(.105,.112,.105)*day_light*(1.-wash*.55);
+    float nightfill=1.0-smoothstep(.14,.52,dot(day_light,vec3(.333)));
+    EMISSION=bark*COLOR.rgb*tone*(vec3(.105,.112,.105)*day_light+vec3(.045,.055,.050)*nightfill)*(1.-wash*.55);
 }

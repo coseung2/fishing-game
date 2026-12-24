@@ -13,7 +13,7 @@ const LEE := [Vector2(7.4,17.6),Vector2(8.4,16.2),Vector2(-14.,-9.),Vector2(-17.
 	Vector2(13.,-24.),Vector2(8.4,-35.),Vector2(-8.,4.),Vector2(11.,9.),Vector2(-8.,17.),Vector2(8.,21.),Vector2(-10.,28.),Vector2(12.,26.)]
 const KINDS := ["lily","duckweed","cattail","sedge","grass"]
 # Distance in metres from a batch centre (tiles are 6 m, not the map origin).
-const RANGES := [[4.5,10.,50.],[3.,8.,42.],[12.,30.,77.],[8.,21.,51.],[6.,17.,40.]]
+const RANGES := [[4.5,10.,50.],[2.6,5.2,42.],[12.,30.,77.],[8.,21.,51.],[6.,17.,40.]]
 
 static func _bank(world, p:Vector2) -> float:
 	var v := p - OX
@@ -111,22 +111,23 @@ static func plan(world) -> Dictionary:
 			var wet := -float(world.drawn_height(p.x,p.y))
 			if wet<.23 or wet>3.05: continue
 			var type := "lily" if (i<2 or i%4==0 or (i%4!=1 and rng.randf()<.36)) and wet<2.62 else "duckweed"
-			var scale := rng.randf_range(.83,1.22) if type=="lily" else rng.randf_range(.85,1.35)
+			var scale := rng.randf_range(.68,1.35) if type=="lily" else rng.randf_range(.26,.58)
 			var radius := scale*.69
 			if _channel(p,radius) or not _clear_trunks(world,p,radius): continue
-			if not _spread_ok(wet_cells,p,scale*(.40 if type=="lily" else .36)):continue
+			if not _spread_ok(wet_cells,p,scale*(.40 if type=="lily" else .20)):continue
 			d[type].append(_pose(p,.006+rng.randf_range(.0,.0018),scale,rng.randf()*TAU))
 	# A second, denser pass wraps the shallows that the cast lanes leave free:
 	# mats along the water's edge and rings around the standing trees. It has
 	# its own RNG so the original colonies above keep their exact places.
 	var cover_rng := RandomNumberGenerator.new()
 	cover_rng.seed = SEED + 911
-	var target := 368
+	var lily_target := 368
+	var duck_target := 600
 	# The shallow embayment the bank view looks across: dense lily and duckweed
 	# drifts, still stopping at the cast lane, trunks and the bank's wet foot.
 	var focus:Array=[[Vector2(6.6,18.5),4.4],[Vector2(9.05,14.1),4.2],[Vector2(8.4,16.2),4.6],[Vector2(8.0,21.0),4.0],[Vector2(10.8,12.2),4.0]]
-	var focus_l := mini(target,d.lily.size()+64)
-	var focus_d := mini(target,d.duckweed.size()+64)
+	var focus_l := mini(lily_target,d.lily.size()+64)
+	var focus_d := mini(duck_target,d.duckweed.size()+64)
 	for site:Array in focus:
 		var at:Vector2=site[0]
 		for j in 60:
@@ -137,13 +138,13 @@ static func plan(world) -> Dictionary:
 			var type := "lily" if cover_rng.randf()<.48 and wet<2.62 else "duckweed"
 			if d[type].size()>=(focus_l if type=="lily" else focus_d): type = "duckweed" if type=="lily" else "lily"
 			if d[type].size()>=(focus_l if type=="lily" else focus_d): continue
-			var scale := cover_rng.randf_range(.88,1.25) if type=="lily" else cover_rng.randf_range(.9,1.38)
+			var scale := cover_rng.randf_range(.68,1.35) if type=="lily" else cover_rng.randf_range(.24,.56)
 			var radius := scale*.69
 			if _channel(p,radius) or not _clear_trunks(world,p,radius): continue
-			if not _spread_ok(wet_cells,p,scale*(.30 if type=="lily" else .27)):continue
+			if not _spread_ok(wet_cells,p,scale*(.30 if type=="lily" else .19)):continue
 			d[type].append(_pose(p,.006+cover_rng.randf_range(.0,.0018),scale,cover_rng.randf()*TAU))
-	var ring_l := mini(target,d.lily.size()+72)
-	var ring_d := mini(target,d.duckweed.size()+72)
+	var ring_l := mini(lily_target,d.lily.size()+72)
+	var ring_d := mini(duck_target,d.duckweed.size()+72)
 	var rings := Array(world._trunks).duplicate()
 	for t:Vector3 in rings:
 		if d.lily.size()>=ring_l and d.duckweed.size()>=ring_d: break
@@ -159,28 +160,29 @@ static func plan(world) -> Dictionary:
 			var type := "lily" if cover_rng.randf()<.60 and wet<2.62 else "duckweed"
 			if d[type].size()>= (ring_l if type=="lily" else ring_d): type = "duckweed" if type=="lily" else "lily"
 			if d[type].size()>= (ring_l if type=="lily" else ring_d): continue
-			var scale := cover_rng.randf_range(.86,1.24) if type=="lily" else cover_rng.randf_range(.9,1.38)
+			var scale := cover_rng.randf_range(.68,1.35) if type=="lily" else cover_rng.randf_range(.24,.56)
 			var radius := scale*.69
 			if _channel(p,radius) or not _clear_trunks(world,p,radius): continue
-			if not _spread_ok(wet_cells,p,scale*(.32 if type=="lily" else .30)):continue
+			if not _spread_ok(wet_cells,p,scale*(.32 if type=="lily" else .20)):continue
 			d[type].append(_pose(p,.006+cover_rng.randf_range(.0,.0018),scale,cover_rng.randf()*TAU))
-	for site in 64:
-		if d.lily.size()>=target and d.duckweed.size()>=target: break
-		var a := (float(site)+cover_rng.randf_range(-.35,.35))/64.0*TAU
+	for site in 150:
+		if d.lily.size()>=lily_target and d.duckweed.size()>=duck_target: break
+		var a := (float(site)+cover_rng.randf_range(-.4,.4))/150.0*TAU
 		var at := _point(world,a,-cover_rng.randf_range(.55,3.8))
 		var tangent := Vector2.from_angle(a+PI*.5+cover_rng.randf_range(-.3,.3))
-		for j in cover_rng.randi_range(8,14):
-			if d.lily.size()>=target and d.duckweed.size()>=target: break
-			var p := at+tangent*cover_rng.randfn(0.,1.85)+tangent.orthogonal()*cover_rng.randfn(0.,.62)
+		for j in cover_rng.randi_range(10,16):
+			if d.lily.size()>=lily_target and d.duckweed.size()>=duck_target: break
+			var p := at+tangent*cover_rng.randfn(0.,2.1)+tangent.orthogonal()*cover_rng.randfn(0.,.72)
 			var wet := -float(world.drawn_height(p.x,p.y))
 			if wet<.23 or wet>3.05: continue
 			var type := "lily" if cover_rng.randf()<.56 and wet<2.62 else "duckweed"
-			if d[type].size()>=target: type = "duckweed" if type=="lily" else "lily"
-			if d[type].size()>=target: continue
-			var scale := cover_rng.randf_range(.86,1.24) if type=="lily" else cover_rng.randf_range(.9,1.38)
+			var cap_now := lily_target if type=="lily" else duck_target
+			if d[type].size()>=cap_now: type = "duckweed" if type=="lily" else "lily"
+			if d[type].size()>=(lily_target if type=="lily" else duck_target): continue
+			var scale := cover_rng.randf_range(.68,1.35) if type=="lily" else cover_rng.randf_range(.24,.56)
 			var radius := scale*.69
 			if _channel(p,radius) or not _clear_trunks(world,p,radius): continue
-			if not _spread_ok(wet_cells,p,scale*(.32 if type=="lily" else .30)):continue
+			if not _spread_ok(wet_cells,p,scale*(.32 if type=="lily" else .20)):continue
 			d[type].append(_pose(p,.006+cover_rng.randf_range(.0,.0018),scale,cover_rng.randf()*TAU))
 	return d
 
@@ -193,10 +195,10 @@ static func apply(world,land:MeshInstance3D) -> Node3D:
 	soil.set_shader_parameter("sheen",.18)
 	soil.set_shader_parameter("steep",.27)
 	soil.set_shader_parameter("wet_level",.13)
-	soil.set_shader_parameter("wet_breakup",.13)
+	soil.set_shader_parameter("wet_breakup",.17)
 	soil.set_shader_parameter("wet_edge",.10)
-	soil.set_shader_parameter("wet_gloss",.80)
-	soil.set_shader_parameter("wet_shine",.0)
+	soil.set_shader_parameter("wet_gloss",.30)
+	soil.set_shader_parameter("wet_shine",.16)
 	var holder := Node3D.new()
 	holder.name="CypressShoreDressing"
 	world.add_child(holder)
@@ -225,8 +227,7 @@ static func apply(world,land:MeshInstance3D) -> Node3D:
 	models["lily"]=floating.lily
 	models["duckweed"]=floating.duckweed
 	var duck:=ShaderMaterial.new()
-	duck.shader=preload("res://assets/photoreal/cypress/ground/CypressDuckweed.gdshader")
-	duck.set_shader_parameter("fronds",load(HERE+"duckweed_detail.webp"))
+	duck.shader=preload("res://assets/photoreal/cypress/ground/CypressFloatingScatter.gdshader")
 	world.windy(duck)
 	for i in KINDS.size():
 		var key:String=KINDS[i]
@@ -258,17 +259,38 @@ static func understory(world,skin=null) -> void:
 			var yaw := rng.randf()*TAU
 			if maxf(absf(p.x),absf(p.y))>98.0 or _bank(world,p)<1.4 or _hard(p,.7) or not _clear_trunks(world,p,.25): continue
 			by[kind].append(_pose(p,float(world.drawn_height(p.x,p.y))-.02,size,yaw,rng.randf_range(.85,1.15)))
+	# Low hillside cover outside the walk/cast clearing: ferns, low shrubs,
+	# grass and herbs on the raised back banks, where the far shore was bare
+	# mud between trunks. Mostly seen at distance, so the light mesh carries it.
+	var hill := RandomNumberGenerator.new()
+	hill.seed = SEED + 433
+	var hill_n := {"fern":0,"shrub":0,"grass":0,"herb":0}
+	var hill_cells := {}
+	for site in 1800:
+		if hill_n.fern>=230 and hill_n.shrub>=100 and hill_n.grass>=300 and hill_n.herb>=110: break
+		var p := _point(world,hill.randf()*TAU,hill.randf_range(.7,21.0))
+		if maxf(absf(p.x),absf(p.y))>98.0 or Vector2(p.x,p.y-24.0).length()<37.0 or _hard(p,.55) or not _clear_trunks(world,p,.22): continue
+		var y := float(world.drawn_height(p.x,p.y))
+		if y<.18 or y>3.4 or _bank(world,p)<.5: continue
+		var pick := hill.randf()
+		var kind := "fern" if pick<.36 else ("shrub" if pick<.55 else ("grass" if pick<.86 else "herb"))
+		var cap:Dictionary = {"fern":230,"shrub":100,"grass":300,"herb":110}
+		if hill_n[kind]>=int(cap[kind]): continue
+		if not _spread_ok(hill_cells,p,.42): continue
+		hill_n[kind]+=1
+		var size := hill.randf_range(.52,.95) if kind=="grass" else (hill.randf_range(.62,1.0) if kind=="fern" else (hill.randf_range(.30,.55) if kind=="shrub" else hill.randf_range(.6,.95)))
+		by[kind].append(_pose(p,y-.02,size,hill.randf()*TAU,hill.randf_range(.85,1.15)))
 	# Buttonbush and swamp privet crowd the water's edge in clumps, waist high
 	# here and over a man's head there, with gaps between: from across the lake
 	# the bare foot of the bank was a ruled line behind a row of posts.
-	for site in 340:
+	for site in 420:
 		var a := rng.randf()*TAU
 		var stand := rng.randf()
 		if fposmod(sin(floorf(a*17.0)*91.7)*437.5,1.0)<.34: continue
 		for j in rng.randi_range(2,6):
 			var p := _point(world,a+rng.randfn(0.,.022),.35+4.2*pow(rng.randf(),1.6))
 			if maxf(absf(p.x),absf(p.y))>98.0 or _bank(world,p)<.25 or _hard(p,1.6) or not _clear_trunks(world,p,.1): continue
-			if Vector2(p.x,p.y-24.0).length()<44.0: continue # Not where anyone walks or casts.
+			if Vector2(p.x,p.y-24.0).length()<34.0: continue # Not where anyone walks or casts.
 			var pose := _pose(p,float(world.drawn_height(p.x,p.y))-.05,lerpf(1.2,2.9,stand*rng.randf_range(.6,1.)),rng.randf()*TAU,rng.randf_range(.9,1.25))
 			by["shrub" if rng.randf()<.8 else "fern"].append(pose)
 	# The bait shop yard: short grass, herbs, ferns, young shrubs and exposed
@@ -277,7 +299,7 @@ static func understory(world,skin=null) -> void:
 	var yard := RandomNumberGenerator.new()
 	yard.seed = SEED + 307
 	var yard_cells := {}
-	var yard_cap := {"grass":340,"herb":100,"fern":45,"shrub":55,"roots":15,"branch":20}
+	var yard_cap := {"grass":340,"herb":100,"fern":45,"shrub":55,"roots":12,"branch":20}
 	var yard_n := {}
 	for site in 6500:
 		if yard_n.get("grass",0)>=yard_cap.grass and yard_n.get("herb",0)>=yard_cap.herb and yard_n.get("fern",0)>=yard_cap.fern and yard_n.get("shrub",0)>=yard_cap.shrub and yard_n.get("roots",0)>=yard_cap.roots and yard_n.get("branch",0)>=yard_cap.branch: break
@@ -291,13 +313,37 @@ static func understory(world,skin=null) -> void:
 		var pick := yard.randf()
 		var kind := "grass" if pick<.48 else ("herb" if pick<.68 else ("fern" if pick<.79 else ("shrub" if pick<.91 else ("roots" if pick<.96 else "branch"))))
 		if yard_n.get(kind,0)>=int(yard_cap[kind]): continue
-		var size := yard.randf_range(.50,1.30) if kind=="grass" else (yard.randf_range(.8,1.45) if kind=="herb" else (yard.randf_range(.7,1.25) if kind=="fern" else (yard.randf_range(.45,.85) if kind=="shrub" else (yard.randf_range(.32,.55) if kind=="roots" else yard.randf_range(.55,1.0)))))
+		var size := yard.randf_range(.50,1.30) if kind=="grass" else (yard.randf_range(.8,1.45) if kind=="herb" else (yard.randf_range(.7,1.25) if kind=="fern" else (yard.randf_range(.45,.85) if kind=="shrub" else (yard.randf_range(.22,.40) if kind=="roots" else yard.randf_range(.55,1.0)))))
 		var spacing:float = {"grass":.34,"herb":.28,"fern":.55,"shrub":.62,"roots":1.15,"branch":.8}[kind]
 		if not _spread_ok(yard_cells,p,spacing): continue
 		yard_n[kind] = int(yard_n.get(kind,0))+1
-		var lift := -.10 if kind=="roots" else (-.03 if kind=="branch" else -.02)
+		var lift := -.07 if kind=="roots" else (-.03 if kind=="branch" else -.02)
 		var pose := _pose(p,y+lift,size,yard.randf()*TAU,yard.randf_range(.85,1.15))
 		by[kind].append(pose)
+	# Shore band: low shrubs, wet sedge/grass, fallen twigs and roots along
+	# the muddy foot of the bank; skips piers, lanes and the shop clearing.
+	var shore := RandomNumberGenerator.new()
+	shore.seed = SEED + 509
+	var shore_cells := {}
+	var shore_cap := {"grass":140,"fern":55,"shrub":26,"branch":44,"roots":12}
+	var shore_n := {}
+	for site in 1400:
+		if shore_n.get("grass",0)>=shore_cap.grass and shore_n.get("fern",0)>=shore_cap.fern and shore_n.get("shrub",0)>=shore_cap.shrub and shore_n.get("branch",0)>=shore_cap.branch and shore_n.get("roots",0)>=shore_cap.roots: break
+		var a := shore.randf()*TAU
+		var at := _point(world,a,shore.randf_range(-.32,.55))
+		var p := at+Vector2.from_angle(shore.randf()*TAU)*shore.randf_range(0.,.85)
+		if maxf(absf(p.x),absf(p.y))>98.0 or _hard(p,.45) or not _clear_trunks(world,p,.18): continue
+		var y := float(world.drawn_height(p.x,p.y))
+		if y<-.26 or y>.50: continue
+		var pick := shore.randf()
+		var kind := "branch" if pick<.20 else ("roots" if pick<.27 else ("shrub" if pick<.42 else ("fern" if pick<.63 else "grass")))
+		if shore_n.get(kind,0)>=int(shore_cap[kind]): continue
+		var size := shore.randf_range(.42,.95) if kind=="grass" else (shore.randf_range(.55,.95) if kind=="fern" else (shore.randf_range(.42,.80) if kind=="shrub" else (shore.randf_range(.45,.85) if kind=="branch" else shore.randf_range(.20,.34))))
+		var spacing:float = {"grass":.30,"fern":.48,"shrub":.75,"branch":.55,"roots":.85}[kind]
+		if not _spread_ok(shore_cells,p,spacing): continue
+		shore_n[kind] = int(shore_n.get(kind,0))+1
+		var lift := -.02 if y>0.02 else -.05
+		by[kind].append(_pose(p,y+lift,size,shore.randf()*TAU,shore.randf_range(.82,1.15)))
 	var before:int = world.get_child_count()
 	cover.spread(world,"fern",by.fern,14.,100.)
 	cover.spread(world,"shrub",by.shrub,15.,120.,true)
@@ -305,6 +351,15 @@ static func understory(world,skin=null) -> void:
 	cover.spread(world,"grass",by.grass,11.,70.)
 	cover.spread(world,"branch",by.branch,14.,50.)
 	cover.spread(world,"roots",by.roots,13.,62.)
+	# Root clusters and dead branches: weathered grey-brown, not raw orange scan.
+	var dead_mat:StandardMaterial3D = (cover.skin(world,"roots") as StandardMaterial3D).duplicate()
+	dead_mat.albedo_color = Color(.46,.42,.35)
+	dead_mat.roughness = .96
+	for i in range(before,world.get_child_count()):
+		var node := world.get_child(i) as GeometryInstance3D
+		if node==null: continue
+		var id := str(node.name).get_slice("_",1)
+		if id=="roots" or id=="branch": node.material_override = dead_mat
 	# The same scans in midsummer: the reservoir wears them turning in October.
 	var summer := {}
 	for i in range(before,world.get_child_count()):

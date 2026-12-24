@@ -85,7 +85,7 @@ void fragment() {
 	float open = COLOR.r;
 	bool moss = tissue == 2 && !green;
 	// Spanish moss is grey with a green cast, not straw; warmer where only the sky's blue reaches it.
-	if (moss) leaf.rgb = mix(vec3(dot(leaf.rgb, vec3(0.3, 0.59, 0.11))), leaf.rgb, 0.55) * vec3(0.84, 0.87, 0.78) * mix(vec3(1.0, 0.98, 0.90), vec3(1.0), open);
+	if (moss) leaf.rgb = mix(vec3(dot(leaf.rgb, vec3(0.3, 0.59, 0.11))), leaf.rgb, 0.50) * vec3(0.58, 0.64, 0.48) * mix(vec3(1.0, 0.98, 0.90), vec3(1.0), open);
 	vec3 base = leaf.rgb * mix(vec3(1.0), mix(tint_a, tint_b, own.x), nt.b) * gain;
 	// No two trees, and no two sprays, are the same green.
 	base *= mix(0.82, 1.16, own.y) * (0.86 + 0.28 * COLOR.b);
@@ -95,7 +95,9 @@ void fragment() {
 	NORMAL_MAP = vec3(nt.rg, 0.5 + 0.5 * sqrt(max(0.0, 1.0 - dot(slope, slope))));
 	NORMAL_MAP_DEPTH = moss ? 0.35 : 0.6;
 	ALBEDO = base * mix(0.62, 1.0, smoothstep(0.1, 0.8, open)) * mix(1.0, 0.8, rain_wet);
-	BACKLIGHT = base * nt.b * through * mix(0.45, 1.0, open) * (moss ? vec3(0.42, 0.40, 0.32) : vec3(0.82, 0.90, 0.38));
+	// Moss keeps its grey-green reading even when the canopy behind it is in shade.
+	if (moss) EMISSION = vec3(0.095, 0.105, 0.078) * (0.55 + 0.45 * nt.b) * mix(0.65, 1.0, smoothstep(0.1, 0.8, open));
+	BACKLIGHT = base * nt.b * through * mix(0.45, 1.0, open) * (moss ? vec3(0.30, 0.32, 0.22) : vec3(0.82, 0.90, 0.38));
 	ROUGHNESS = mix(mix(0.76, 0.46, waxy), 0.40, rain_wet);
 	SPECULAR = mix(0.08 + 0.26 * waxy, 0.30, rain_wet) * open;
 	AO = open;

@@ -5,6 +5,7 @@ render_mode cull_back;
 uniform sampler2D fronds : filter_linear_mipmap_anisotropic, repeat_enable;
 varying flat float organ;
 varying vec2 on_water;
+varying vec2 root_xz;
 
 float hash(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise(vec2 p) {
@@ -16,6 +17,7 @@ float noise(vec2 p) {
 void vertex() {
 	organ = COLOR.a;
 	on_water = (MODEL_MATRIX * vec4(VERTEX,1.)).xz;
+	root_xz = (MODEL_MATRIX * vec4(0.0,0.0,0.0,1.0)).xz;
 	// The water surface is still. Only a protruding flower nods in gusts.
 	if (organ > .28 && organ < .72) {
 		vec3 wp = (MODEL_MATRIX * vec4(VERTEX,1.)).xyz;
@@ -49,14 +51,28 @@ void fragment() {
 		float phase = UV.x*16.0 + .32*sin(UV.y*4.8);
 		float dw = max(fwidth(phase),.006);
 		float mid = (1.-smoothstep(.018,.036+dw,abs(fract(phase+.5)-.5))) * (1.-smoothstep(.16,.46,dw));
-		float edge = smoothstep(.78,1.,UV.y);
-		c = c * (.90 + .14*UV.y - .09*edge) + vec3(.014,.024,.005)*mid;
-		rough = .35 + .17*mid + .09*edge;
+		float edge = smoothstep(.74,1.,UV.y);
+		// Each pad gets its own olive/green/brown tone; rolled rims and older
+		// pads dry out to ochre-brown instead of mirroring the sky as white.
+		float own = hash(root_xz * 3.7);
+		float age = noise(on_water * .47 + root_xz * 1.3);
+		vec3 leaf = c * mix(vec3(.78,.92,.72), vec3(1.28,.94,.62), step(.58,own));
+		leaf = mix(leaf, vec3(.058,.040,.015), smoothstep(.52,.86,age) * .55);
+		float dry = edge * (0.25 + .75*smoothstep(.35,.8,noise(on_water*2.1+1.7)));
+		leaf = mix(leaf, vec3(.050,.033,.012), dry * .85);
+		c = leaf * (.86 + .14*UV.y) + vec3(.010,.018,.004)*mid;
+		rough = .62 + .12*mid + .12*edge;
+		spec = .075;
+		BACKLIGHT = leaf * .04;
 	} else if (organ < .70) {
 		float seam = 1.0-smoothstep(.045,.16+fwidth(UV.x),abs(UV.x-.5));
-		c *= .93+.08*seam+.035*UV.y;
+		float own = hash(root_xz * 5.1);
+		// Mostly yellow Nuphar cups, some pale cream-white flowers.
+		vec3 white = vec3(.58,.55,.46);
+		c = mix(c, white, step(.46, own) * .82) * (.93+.08*seam+.035*UV.y);
 		BACKLIGHT = c*.19;
 		rough = .58;
+		spec = .18;
 	} else {
 		rough = .64;
 	}

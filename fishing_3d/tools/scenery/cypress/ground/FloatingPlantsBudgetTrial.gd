@@ -23,7 +23,7 @@ func run()->void:
 		z-=2.4
 	w.cypresses()
 	var d:=G.plan(w)
-	assert(d.lily.size()==368 and d.duckweed.size()==368,'dense margin and tree-ring plan')
+	assert(d.lily.size()==368 and d.duckweed.size()==600,'dense margin and tree-ring plan')
 	var sh:Shader=preload('res://assets/photoreal/cypress/ground/CypressDuckweed.gdshader')
 	var names:=[]
 	for u in sh.get_shader_uniform_list(false):names.append(str(u.name))

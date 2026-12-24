@@ -14,6 +14,8 @@ uniform float ember : hint_range(0,4) = 0.0;
 uniform vec2 repeat_m = vec2(0.85);
 uniform float planks : hint_range(0,0.35) = 0.0;
 uniform float stains : hint_range(0,1) = 0.0;
+uniform float shelter = 0.0;
+uniform float floor_y = 1.4;
 varying vec3 world_at;
 void vertex() { world_at = (MODEL_MATRIX * vec4(VERTEX,1.0)).xyz; }
 void fragment() {
@@ -28,6 +30,14 @@ void fragment() {
     float row = mod(floor(UV.y*13.0+.001),13.0);
     float own = fract(sin((row+1.37)*12.9898)*43758.5453);
     base *= 1.+planks*(own*2.-1.);
+    // Dark iron deck nails in pairs near both edges of each board.
+    if (planks>0.05 && coverage<0.85) {
+        float ruv = fract(UV.y*13.0+.001);
+        float along = fract(world_at.z*.82+.11);
+        float edge_n = step(abs(ruv-.23),.065)+step(abs(ruv-.77),.065);
+        float nail = edge_n*(1.-smoothstep(.020,.050,abs(along-.5)));
+        base *= mix(1.0,.40,clamp(nail,0.,1.));
+    }
     // The real lake datum is y=0. A broken dark water mark climbs 20-40 cm
     // up every wet pile and post, not to dry shirts, sign or roof materials.
     float wick_level=.17+.13*arm.r+.035*sin(4.1*world_at.x+2.7*world_at.z);
@@ -39,6 +49,15 @@ void fragment() {
         base *= mix(1.,.76,damp);
     }
     ALBEDO = base*mix(vec3(1.),vec3(.68,.72,.60),max(wet,damp*.4));
+    // Under a roof: the deck, beams and the foot of each post sit in the
+    // building's own shade instead of full open-sky light.
+    if (shelter>0.0) {
+        float under= (1.-smoothstep(3.2,4.2,world_at.y));
+        under*= smoothstep(-5.4,-4.0,world_at.x)*(1.-smoothstep(4.0,5.4,world_at.x));
+        under*= smoothstep(-5.2,-3.6,world_at.z)*(1.-smoothstep(7.0,8.6,world_at.z));
+        float foot= smoothstep(floor_y-.25,floor_y+.05,world_at.y)*(1.-smoothstep(floor_y+.15,floor_y+.75,world_at.y));
+        ALBEDO*= mix(1.0,.62,under)*(1.0-.25*foot);
+    }
     NORMAL_MAP=texture(normal_scan,uv).rgb;
     NORMAL_MAP_DEPTH=relief;
     ROUGHNESS=clamp(rough_floor+(1.-rough_floor)*arm.g,.12,.98)*(1.-.19*max(wet,damp*.5));
