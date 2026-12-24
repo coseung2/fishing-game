@@ -242,7 +242,15 @@ func casting(folder: String) -> void:
 	var lies: Vector2 = actor.chum.bands[0].at
 	pass_time(actor.chum, 60.0)
 	check(actor.chum.bands.size() == 1 and actor.chum.bands[0].at == lies, "and does not run")
-	check(Chum.at_feet(Vector3(0, 0, -4.9), Vector3.ZERO) and not Chum.at_feet(Vector3(0, 0, -5.2), Vector3.ZERO) and Chum.at_feet(Vector3(0, 0, -8), Vector3.ZERO, 3.0), "five metres, or a short throw carried to the water")
+	check(Chum.FEET_M == 7.5 and Chum.at_feet(Vector3(0, 0, -7.4), Vector3.ZERO) and not Chum.at_feet(Vector3(0, 0, -7.6), Vector3.ZERO) and Chum.at_feet(Vector3(0, 0, -8), Vector3.ZERO, 3.0), "seven and a half metres, or a short throw carried to the water")
+	check(actor.reach_of(.3 / actor.CHARGE_S) <= Chum.FEET_M and actor.reach_of(.33 / actor.CHARGE_S) > Chum.FEET_M, "holding the cast a third of a second reaches the feet: %.2f m" % [actor.reach_of(.3 / actor.CHARGE_S)])
+	actor.chum.clear()
+	actor.chum.feed(Vector3(0, 0, -20))
+	actor.chum.bands[0].age = 30.0
+	actor.target = Vector3(0, 0, -20)
+	actor._chum_in("worm")
+	check(actor.chum.synced.size() == 1 and actor.chum.synced[0] == actor.target, "a cast in step is noted for a wordless reply")
+	actor.chum.clear()
 	actor.notice.disconnect(listen)
 	actor.cancel()
 	actor.chum.clear()
@@ -518,6 +526,11 @@ func at_the_rocks(folder: String) -> void:
 	band.adds = 3
 	rest.call(8.0)
 	check(drift.schools.risen.want == 0.0 and drift.schools.risen.at.y < -2.0, "and gone down from too much: %s" % [drift.schools.risen])
+	drift._touches.clear()
+	f.chum.synced.append(Vector3(0, 0, -16))
+	lake._physics_process(step)
+	check(drift._touches.size() == 2, "a synced cast queues two small replies round the float")
+	drift._touches.clear()
 	check(said.is_empty(), "nothing of it is written: %s" % [said])
 	check(lake.travel("sanbit_reservoir"), "home again")
 	check(f.baits == Baits.ORDER and f.chosen_bait() == "worm" and laid.kept.bait == 0 and f.chum.bands.is_empty(), "with the reservoir's baits, and no chum")

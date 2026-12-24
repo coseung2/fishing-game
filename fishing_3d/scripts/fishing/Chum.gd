@@ -39,8 +39,9 @@ const TOO_MANY := 3
 const IN_M := 2.0
 const OUT_M := 4.0
 ## Chum put in no farther than this from the angler stays at the feet (m), and
-## holds the small fry off bands no farther than the other.
-const FEET_M := 5.0
+## holds the small fry off bands no farther than the other. Seven and a half
+## metres leaves a charge of about a third of a second to reach the shore.
+const FEET_M := 7.5
 ## The backwash sets chum at the feet off the rocks, this fast (m/s), as far as
 ## water this deep (m), and there it stays.
 const WASH := .35
@@ -64,6 +65,8 @@ const LAND_ADD := .1
 var bands: Array[Dictionary] = []
 ## Where chum has gone in since they were last asked for (ChumDrift).
 var thrown: Array[Dictionary] = []
+## Casts whose float came down in step with a band, for ChumDrift's wordless reply.
+var synced: Array[Vector3] = []
 
 
 ## Metres a second the tide runs there at a game minute, along x and z.
@@ -165,6 +168,7 @@ func landed(at: Vector3) -> void:
 func clear() -> void:
 	bands.clear()
 	thrown.clear()
+	synced.clear()
 
 
 # --- What it does to the bites -----------------------------------------------------

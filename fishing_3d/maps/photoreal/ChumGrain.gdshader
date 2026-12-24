@@ -7,11 +7,12 @@ shader_type spatial;
 // INSTANCE_CUSTOM: which ladle and when, how fast it sinks, phase, turn.
 render_mode cull_disabled;
 uniform vec3 water = vec3(0.0, 0.013, 0.040);
-uniform float haze = 0.42;
+uniform float haze = 0.30;
 instance uniform vec3 centre = vec3(0.0);
 instance uniform float age = 0.0;
 instance uniform vec2 from = vec2(0.0);
 instance uniform float bed = 6.0;
+instance uniform float strength = 1.0;
 const float FLY = 0.8;
 varying float deep;
 varying vec3 at;
@@ -43,9 +44,10 @@ void vertex() {
 		place.xz += from * (1.0 - u) * 0.8;
 		place.y += 1.9 * (1.0 - u * u) + 0.5 * u * (1.0 - u);
 	}
-	float there = step(-FLY, t) * (1.0 - smoothstep(34.0, 41.0, age));
+	float span = mix(0.75, 1.35, clamp(strength, 0.0, 1.0));
+	float there = step(-FLY, t) * smoothstep(0.0, 0.10, strength);
 	mat3 lie = turned(normalize(vec3(own.w - 0.5, own.z - 0.5, 0.31)), age * mix(0.5, 1.7, own.w) * (t < 0.0 ? 5.0 : 1.0) + own.z * 6.28);
-	vec3 p = lie * mat3(MODEL_MATRIX) * VERTEX * there;
+	vec3 p = lie * mat3(MODEL_MATRIX) * VERTEX * (there * span);
 	vec3 world = centre + place + p;
 	deep = max(centre.y - world.y, 0.0);
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(world, 1.0)).xyz;
@@ -55,10 +57,11 @@ void vertex() {
 float hash(vec3 p) { return fract(sin(dot(floor(p), vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 
 void fragment() {
-	float clear = exp(-deep * haze);
-	vec3 c = COLOR.rgb * mix(0.72, 1.15, hash(at * 1.6));
+	float w = clamp(strength, 0.0, 1.0);
+	float clear = exp(-deep * haze * mix(1.15, 0.55, w));
+	vec3 c = COLOR.rgb * mix(0.75, 1.20, w) * mix(0.72, 1.15, hash(at * 1.6));
 	ALBEDO = c * clear;
-	EMISSION = water * (1.0 - clear);
+	EMISSION = water * (1.0 - clear) * mix(1.0, 0.35, w);
 	BACKLIGHT = c * 0.45 * clear;
 	ROUGHNESS = 0.32;
 	SPECULAR = 0.45 * clear;

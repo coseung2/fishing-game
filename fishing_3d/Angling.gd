@@ -59,6 +59,8 @@ var _cast_loadout:=ShopCatalog.free_loadout()
 var power=0.0
 ## Held with Shift, a cast winds up past the full swing: 1.0 is 100%.
 const POWER_CAST := 1.3
+## Seconds of holding the cast to wind up to full power.
+const CHARGE_S := 1.35
 var power_cast:=false
 func power_limit() -> float: return POWER_CAST if power_cast else 1.0
 var initial=0.0
@@ -217,6 +219,8 @@ var chum_read:={}
 func _chum_in(bait_name:String)->void:
 	chum_read=chum.read(target)
 	gathered=Chum.gathered(chum_read)
+	if chum_read.get("kind", "")=="band" and float(chum_read.get("near", 0.0))>=1.0:
+		chum.synced.append(target)
 	if bait_name!=Baits.CHUM_BAIT or not has_bait(bait_name): return
 	chum.feed(target,Chum.at_feet(target,cast_from,reach_of(power)),chum_read)
 	if purse==null: return
@@ -990,7 +994,7 @@ func tick(dt,player,tip=null,world=null):
 	# A bite waits until the rod is in the hand.
 	if phase=='bite' and hands_full>0.0: timer=0.0
 	match phase:
-		'charge': power=minf(timer/1.35,power_limit())
+		'charge': power=minf(timer/CHARGE_S,power_limit())
 		'flight':
 			if timer<=RELEASE_S and tip!=null: start=tip
 			var t=flown()
