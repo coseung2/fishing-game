@@ -279,7 +279,13 @@ func update_gear(f, dt := 0.0):
 			var up_:=smoothstep(0.0,.13,f.timer)*(1.0-smoothstep(.55,1.25,f.timer))
 			rod.rotation.x+=.50*up_+.07*(1.0-f.brought_in())
 			nod=.10+.55*exp(-f.timer*7.0)*smoothstep(0.0,.05,f.timer)
-			if dt>0.0 and f.timer>.25 and f.timer<f.in_s: reel.wind(dt*1.7)
+			var on = f.get('clung')
+			if on != null:
+				# Something is on it: the rod stays bent, and leans back against it.
+				var heavy: float = on.load_now() * smoothstep(0.0, .5, f.timer) * (1.0 - .45 * smoothstep(.85, 1.0, f.brought_in()))
+				rod.rotation.x += .16 * heavy
+				nod = maxf(nod, heavy * .95)
+			if dt>0.0 and f.timer>.25 and f.timer<f.in_s: reel.wind(dt*(1.7 if on == null else 1.7 * float(on.row().pace) * (1.0 - .7 * on.pulls())))
 		bend=_no_further(nod,f.bob)
 	if f.phase=='flight':
 		cast_heading=((f.target-f.start)*Vector3(1,0,1)).normalized()
@@ -480,6 +486,8 @@ func _no_further(bend: float, end: Vector3) -> float:
 ## stand's clock for a rod that lies there.
 static func _pull(f) -> float:
 	if f is LaidCast: return f.tug()
+	var guest = f.get('visitor') if f is Node else null
+	if guest != null and guest.t > 0.0: return guest.tug()
 	var story = f.get('story') if f is Node else null
 	return story.tug(f.told()) if story != null else LaidCast.tug_at(f.phase, f.timer, _dropping(f))
 
@@ -497,7 +505,7 @@ func _draw_up(f, dt: float) -> void:
 		if _dropping(f): loose = 1.5
 		else: loose = (.30 if f.phase == 'bite' else .62) * (1.0 - smoothstep(.0, .45, _pull(f)))
 	elif f.phase == 'flight': loose = 0.0
-	elif f.phase == 'retrieve': loose = .18
+	elif f.phase == 'retrieve': loose = .18 if f.get('clung') == null else 0.0
 	# Drawn up at once, let down slowly.
 	slack = move_toward(slack, loose, dt * (9.0 if loose < slack else 1.6)) if dt > 0.0 else loose
 	_shiver += dt

@@ -87,6 +87,8 @@ var shade=ColorRect.new()
 var expire=0.0
 var warmup=preload('res://scripts/Warmup.gd').new()
 var landing=preload('res://Landing.gd').new()
+var haul:=preload('res://Haul.gd').new()
+var odd_book:=BycatchBook.new()
 var card=preload('res://CatchCard.gd').new()
 var pending={}
 const CatchJournal=preload('res://scripts/save/CatchJournal.gd')
@@ -95,6 +97,7 @@ const CatchLogPanel=preload('res://scripts/records/CatchLogPanel.gd')
 const Requests=preload('res://scripts/records/Requests.gd')
 const FirstLesson=preload('res://scripts/fishing/FirstLesson.gd')
 const HomeWater=preload('res://scripts/records/HomeWater.gd')
+const BycatchBook:=preload('res://scripts/records/BycatchBook.gd')
 ## The fish let go in the reservoir, and what they bring to its shores.
 var home=HomeWater.new()
 var home_life=preload('res://scripts/fishing/HomeLife.gd').new()
@@ -231,11 +234,13 @@ func _ready():
 	chum_drift.setup(self)
 	f.equipment.load_for(save_path)
 	add_child(landing)
+	add_child(haul)
 	landing.setup(self)
 	add_child(warmup)
 	warmup.setup(self)
 	warmup.arrive()
 	f.landed.connect(landed)
+	f.hauled.connect(_hauled)
 	f.notice.connect(_angling_notice)
 	f.request_done.connect(_ring_request)
 	f.struck.connect(_on_struck)
@@ -304,12 +309,16 @@ func _ready():
 	sign_prompt.hide()
 	card.game=self
 	ui.add_child(card)
+	haul.setup(self)
+	ui.add_child(haul.card)
 	_setup_log_panel()
 	journal=CatchJournal.new(save_path,_v1_species())
 	records=journal.records
 	_load_collection()
 	# Named after this save, so each save keeps its own log.
 	f.catch_log=CatchLog.new(CatchLog.path_for(save_path))
+	odd_book=BycatchBook.new(BycatchBook.path_for(save_path))
+	if odd_book.notice!='': _later_notices.append(odd_book.notice)
 	home=HomeWater.new(HomeWater.path_for(save_path))
 	_turn_home()
 	home.leave_kept(catch_view())
@@ -428,6 +437,23 @@ func landed(i,cm):
 	_put=[]
 	menu('lift')
 	landing.lift()
+## Something that is no fish has come up (Bycatch): it is looked at like a catch,
+## and written in a book of its own.
+func _hauled(thing)->void:
+	var first:bool=odd_book.note(thing)
+	menu('haul')
+	haul.show_up(thing,first,f.purse!=null and not f.purse.locked)
+
+func haul_done(thing,what:String)->void:
+	if what=='keep': odd_book.keep(thing,map_id,_day_out()/64)
+	elif what=='bait':
+		for i in int(thing.row().bait): f.purse.give_back('shrimp')
+		notify('새우 미끼 +%d'%int(thing.row().bait))
+	if not odd_book.flush(true): _later_notices.append(BycatchBook.UNSAVED)
+	menu('play',true)
+	var back:Vector3=f.target.lerp(p.position,.65)
+	if what=='go': w.splash_burst(Vector3(back.x,0,back.z),.10+minf(.2,thing.size*.5),.3)
+
 func present():
 	var best=0.0
 	var seen=false
@@ -725,7 +751,7 @@ func choose_outing(step: int) -> bool:
 	picker.refresh()
 	return true
 func _angling_notice(text: String) -> void:
-	if screen in ['lift','release','result']:
+	if screen in ['lift','release','result','haul']:
 		_later_notices.append(text)
 	else:
 		notify(text)
@@ -793,7 +819,7 @@ func menu(next, capture_click=false):
 	hint.offset_top=0
 	hint.add_theme_font_size_override('font_size',21)
 	match screen:
-		'lift','release','result','shop':
+		'lift','release','result','haul','shop':
 			title.hide()
 			hint.hide()
 			shade.hide()
@@ -1534,9 +1560,10 @@ func _input(e):
 		_pointer_touch=e.device==InputEvent.DEVICE_ID_EMULATION
 	elif e is InputEventMouseMotion and e.device!=InputEvent.DEVICE_ID_EMULATION:
 		_pointer_touch=false
-	if screen in ['lift','release','result']:
+	if screen in ['lift','release','result','haul']:
 		if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_M: toggle_sound()
 		if screen=='result': card.handle(e)
+		elif screen=='haul': haul.handle(e)
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode==KEY_ESCAPE:
@@ -1673,6 +1700,7 @@ func _exit_tree():
 		f.equipment.flush()
 		if f.purse!=null: f.purse.flush(true)
 		home.flush(true)
+		odd_book.flush(true)
 	_drop_ahead()
 	pointer.stop()
 
@@ -1700,7 +1728,9 @@ func _physics_process(dt):
 			var weather_epoch := sanbit.sanbit_weather_play_epoch()
 			sanbit.advance_sanbit_weather(dt,weather_epoch)
 	if f.phase=='idle' and f.purse!=null: _mind_purse()
-	if f.phase=='idle': home.flush()
+	if f.phase=='idle':
+		home.flush()
+		odd_book.flush()
 	ring_time+=dt
 	# Where a hooked fish draws the line about, the water is never still.
 	if f.phase in ['fight','land'] and last==f.phase and ring_time>(.55 if f.phase=='fight' else 1.1):
@@ -1744,6 +1774,7 @@ func _physics_process(dt):
 	camp.show_hands(dt)
 	camp.tick(dt)
 	landing.follow(dt)
+	haul.follow(dt)
 	expire-=dt
 	_tick_conditions(dt)
 	_next_later_notice()
@@ -1885,6 +1916,7 @@ func _tackle_sounds(last:String) -> void:
 	if f.felt!=StringName():
 		if f.felt==&'cast': _line_out()
 		elif f.felt==&'net': w.splash_burst(f.bob,.22,.3)
+		elif f.felt==&'slip': w.splash_burst(Vector3(f.bob.x,w.swell_at(f.bob.x,f.bob.z),f.bob.z),.16,.25)
 		elif f.felt==&'knock':
 			# The float being tried: a ring goes out from it, and nothing is heard.
 			ring_at=f.bob
@@ -2108,7 +2140,7 @@ func choose_place(step: int) -> void:
 ## Replaces the world with another place. Refused while a fish is being
 ## landed or decided, so a catch is never carried between places.
 func travel(id: String) -> bool:
-	if MapCatalog.find(id).is_empty() or not pending.is_empty() or screen in ['lift','release','result']:
+	if MapCatalog.find(id).is_empty() or not pending.is_empty() or screen in ['lift','release','result','haul']:
 		_travel_to=''
 		return false
 	_travel_to=''
