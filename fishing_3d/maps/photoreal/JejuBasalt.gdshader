@@ -195,13 +195,13 @@ void fragment(){
 	// Vertical drum faces: the shaded ones are weathered paler in the albedo
 	// only (no emission, nothing glows at night); sunlit ones keep their cap.
 	float vertical=1.-smoothstep(.15,.65,abs(wn.y));
-	col*=1.+2.2*vertical*drums*(.85+.5*fbm(wp*vec3(1.6,.9,1.6)+27.));
+	col*=1.+1.05*vertical*drums*(.6+.8*fbm(wp*vec3(1.6,.9,1.6)+27.));
 	// Horizontal break-lines on the shaft sides (r16 hcut, softened). Each
 	// head gets its own phase (COLOR.r) plus a wandering noise offset, so the
 	// joints never line up across neighbours into a grid.
 	float hj=abs(fract(wp.y*.96+COLOR.r*2.3+fbm(wp*vec3(.55,.28,.55)+13.)*1.2)-.5);
 	float hcut=(1.-smoothstep(.03,.09,hj))*vertical*drums;
-	col*=1.-.44*hcut;
+	col*=1.-.44*hcut*(1.-smoothstep(14.,40.,length(VERTEX))); // far off they would draw a grid
 	// Broad red-brown weathering over several slabs at once (the stronger
 	// r16 coverage), feathered into the grey with mid-scale mottling.
 	float rust_patch=fbm(wp*vec3(.075,.05,.075)+21.)*.70+broad*.30;
@@ -247,21 +247,23 @@ void fragment(){
 	float wet_gloss=wet*(1.-.75*algae)*(1.-.6*under);
 	// A little standing water in the dished heads of low, worn columns:
 	// dark and quiet, only a few percent of heads.
-	float pb=COLOR.b*.78+.22*fbm(wp*vec3(7.,5.,7.)+3.);
-	float puddle=drums*smoothstep(.42,.68,pb)*smoothstep(.35,.70,wn.y)*(1.-under);
-	col=mix(col,vec3(.017,.021,.019),puddle*.84);
+	float pb=COLOR.b*.50+.50*fbm(wp*vec3(3.1,2.,3.1)+3.);
+	float level_top=drums*smoothstep(.55,.85,wn.y)*(1.-under)*step(.001,COLOR.b)*(1.-smoothstep(16.,30.,length(VERTEX)));
+	float puddle=smoothstep(.60,.64,pb)*level_top;
+	col*=1.-.45*smoothstep(.46,.60,pb)*level_top; // damp round it
+	col=mix(col,vec3(.010,.012,.010),puddle*.8);
 	// Only the brightest dry stone loses its warm cast, so a sun-facing face
 	// reads as neutral grey rock, not a cream slab.
 	float hl=dot(col,vec3(.3,.6,.1));
-	col=mix(col,vec3(hl),smoothstep(.018,.045,hl)*.85*(1.-wet));
+	col=mix(col,vec3(hl),smoothstep(.03,.07,hl)*.5*(1.-wet));
 	ALBEDO=col;
 	// Damp rock catches light softly; only the tideline band is glossier, and
 	// even there it stays stone, not foil.
 	ROUGHNESS=mix(mix(max(rough_scan,.72),mix(.62,.72,drums),algae),mix(.78,.84,drums),wet_gloss);
 	ROUGHNESS=mix(ROUGHNESS,.96,under);
-	ROUGHNESS=mix(ROUGHNESS,.16,puddle);
+	ROUGHNESS=mix(ROUGHNESS,.05,puddle);
 	SPECULAR=mix(mix(.12,.025,drums),mix(.10,.08,drums),wet_gloss)*(1.-.85*under);
-	SPECULAR=mix(SPECULAR,.32,puddle);
-	NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz,puddle*.65));
+	SPECULAR=mix(SPECULAR,.5,puddle);
+	NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz,puddle*.97));
 	if(stain>0.)SPECULAR=mix(.12,.3,wet)*(1.-under);
 }
