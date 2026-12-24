@@ -10,9 +10,11 @@ uniform sampler2D detail_normal:hint_normal,filter_linear_mipmap_anisotropic,rep
 uniform sampler2D detail_arm:filter_linear_mipmap_anisotropic,repeat_enable;
 varying vec3 wp;
 varying vec3 wn;
+varying vec3 unit_local;
 varying vec3 unit_origin;
 varying flat vec4 armour_style;
 void vertex(){
+	unit_local=VERTEX;
 	wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	wn=normalize((MODEL_MATRIX*vec4(NORMAL,0.)).xyz);
 	unit_origin=MODEL_MATRIX[3].xyz;
@@ -70,6 +72,25 @@ void fragment(){
 	// Broken corners reveal sand and 4–15 mm coarse aggregate; only the
 	// geometrically recessed/chipped surfaces carry this vertex mask.
 	float exposed=1.-smoothstep(.45,.95,COLOR.g);
+	// Former cap triangles had a constant .78 shade and .45 exposure,
+	// including the shared centre. Actual chipped rim is continuous now.
+	// The four Fudo leg axes below match the exact geometry; projection
+	// confines exposure to the rim and organic aggregate breaks up its edge.
+	if(COLOR.b<.5){
+		vec3 cap_axis=vec3(0.,1.,0.);
+		vec3 aa=normalize(vec3(.943,-.333,0.));
+		vec3 bb=normalize(vec3(-.471,-.333,.816));
+		vec3 cc=normalize(vec3(-.471,-.333,-.816));
+		if(dot(unit_local,aa)>dot(unit_local,cap_axis))cap_axis=aa;
+		if(dot(unit_local,bb)>dot(unit_local,cap_axis))cap_axis=bb;
+		if(dot(unit_local,cc)>dot(unit_local,cap_axis))cap_axis=cc;
+		float radial=length(unit_local-cap_axis*dot(unit_local,cap_axis));
+		float rag=fbm(p*24.+vec3(13.,7.,2.));
+		float damage=1.-smoothstep(.70,.995,COLOR.g);
+		float rim=smoothstep(.082,.143,radial+.024*(rag-.5));
+		float broken=smoothstep(.10,.68,damage+.32*(rag-.5));
+		exposed=damage*rim*broken;
+	}
 	float grit=smoothstep(.48,.78,vn(p*95.))*smoothstep(.35,.63,vn(p*35.));
 	dry=mix(dry,dry*mix(.70,1.32,grit),exposed*.72);
 	rough=mix(rough,max(.83,rough),exposed*.55);

@@ -26,8 +26,16 @@ static func _surface_slice(ring:PackedVector3Array,j:int,k:int,axis:Vector3,kind
 	var active:bool=(kind==1 and j in [1,2,3,4]) or (kind==2 and j in [2,3,4])
 	if active:
 		var u:float=.50 if kind==1 else .49+.15*sin(phase+j*1.23)
-		var half:float=.033 if kind==1 else .047
-		var depth:float=-.0045 if kind==1 else (.006+.004*absf(sin(phase+j*.9)))*(1. if j==3 else .65)
+		# A physical mould flash width in model metres, not fraction of a
+		# tapering chord. Existing instance scale 1.455–1.669 makes 18–27 mm.
+		var width:float=.0125+.0035*(.5+.5*sin(phase+k*.73+j*1.07))
+		var half:float=width*.5/a.distance_to(b) if kind==1 else .047
+		# Worn segments retain the same triangulation but return to the
+		# actual casting plane: each longitudinal mould seam has a lost ridge.
+		var worn_ring:=1+posmod(roundi(phase*113.)+k*7,4)
+		var wear:float=0. if j==worn_ring else .55+.45*absf(sin(phase+j*1.37+k*.21))
+		var rise:float=(.0009+.00045*absf(cos(phase+k*.89+j*.61)))*wear
+		var depth:float=-rise if kind==1 else (.006+.004*absf(sin(phase+j*.9)))*(1. if j==3 else .65)
 		for c in 3:
 			var f:float=u+(c-1)*half
 			var p:Vector3=a.lerp(b,f)
@@ -39,16 +47,19 @@ static func _fracture_patch(tool:SurfaceTool,lo:Array[Vector3],hi:Array[Vector3]
 	if lo.size()==hi.size():
 		for i in lo.size()-1:
 			var inside:bool=lo.size()==5 and i in [1,2]
-			var g:int=group+100 if inside else group
-			var shade:float=(.96 if kind==1 else .58 if kind==2 else .72) if inside else 1.
+			# Shallow flash has the surrounding panel's smoothing group and
+			# exact same vertex colour / scanned material. Recessed cracks retain
+			# their original independent fracture shading.
+			var g:int=group+100 if inside and kind!=1 else group
+			var shade:float=(.58 if kind==2 else .72) if inside and kind!=1 else 1.
 			_tri(tool,lo[i],hi[i+1],hi[i],expect,g,shade)
 			_tri(tool,lo[i],lo[i+1],hi[i+1],expect,g,shade)
 	elif lo.size()==2:
 		_tri(tool,lo[0],lo[1],hi[-1],expect,group)
-		for i in hi.size()-1:_tri(tool,lo[0],hi[i+1],hi[i],expect,group+100 if i in [1,2] else group,(.96 if kind==1 else .70) if i in [1,2] else 1.)
+		for i in hi.size()-1:_tri(tool,lo[0],hi[i+1],hi[i],expect,group+100 if i in [1,2] and kind!=1 else group,.70 if i in [1,2] and kind!=1 else 1.)
 	else:
 		_tri(tool,lo[0],hi[1],hi[0],expect,group)
-		for i in lo.size()-1:_tri(tool,lo[i],lo[i+1],hi[1],expect,group+100 if i in [1,2] else group,(.96 if kind==1 else .70) if i in [1,2] else 1.)
+		for i in lo.size()-1:_tri(tool,lo[i],lo[i+1],hi[1],expect,group+100 if i in [1,2] and kind!=1 else group,.70 if i in [1,2] and kind!=1 else 1.)
 
 # Local air void in a mould panel: a small recessed pocket, not a
 # stretched crack. External edges coincide with the ordinary quad.
@@ -65,6 +76,28 @@ static func _pore(tool:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,d:Vector3,expec
 		_tri(tool,outer[j],outer[k],ring[k],expect,group)
 		_tri(tool,outer[j],ring[k],ring[j],expect,group)
 		_tri(tool,ring[j],ring[k],center,expect,group+100,.72)
+
+# Cap mask: continuous per-point rim damage, no triangle-wide R/AO shade.
+# B=0 identifies cap for the spatial radial/noise mask; B=1 is existing body.
+static func _cap_color(k:int,l:int,seed_value:int,variant:int)->Color:
+	var chip_leg:int=posmod(seed_value+variant*3,4)
+	var chipped:bool=variant>=1 and (l==chip_leg or (variant>=2 and l==(chip_leg+2)%4))
+	var chip_col:int=posmod(seed_value*13+variant*7+l*11,SIDES)
+	var damage:float=absf(float(posmod(k-chip_col+(SIDES>>1),SIDES))-SIDES*.5)
+	var w:float=(1.-smoothstep(.25,2.2,damage)) if chipped else 0.
+	return Color(1.,lerpf(1.,.46,w),0.,1.)
+
+static func _cap_tri(tool:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,expect:Vector3,ca:Color,cb:Color)->void:
+	var n:=(c-a).cross(b-a)
+	if n.length_squared()<1.e-12:return
+	tool.set_smooth_group(2)
+	tool.set_color(ca);tool.add_vertex(a)
+	if n.dot(expect)<0.:
+		tool.set_color(Color(1.,1.,0.,1.));tool.add_vertex(c)
+		tool.set_color(cb);tool.add_vertex(b)
+	else:
+		tool.set_color(cb);tool.add_vertex(b)
+		tool.set_color(Color(1.,1.,0.,1.));tool.add_vertex(c)
 
 static func mesh(seed_value:int,variant:int=0)->ArrayMesh:
 	var core:=PackedVector3Array()
@@ -145,9 +178,8 @@ static func mesh(seed_value:int,variant:int=0)->ArrayMesh:
 
 		var cap:PackedVector3Array=rows[-1]
 		for k in SIDES:
-			var damage:float=absf(float(posmod(k-posmod(seed_value*13+variant*7+l*11,SIDES)+(SIDES>>1),SIDES))-SIDES*.5)
-			var worn:bool=variant>0 and l==posmod(seed_value+variant*3,4) and damage<2.1
-			_tri(tool,cap[k],cap[(k+1)%SIDES],ends[l],axis,2,.78 if worn else 1.)
+			var nxt:=(k+1)%SIDES
+			_cap_tri(tool,cap[k],cap[nxt],ends[l],axis,_cap_color(k,l,seed_value,variant),_cap_color(nxt,l,seed_value,variant))
 	tool.generate_normals()
 	tool.index()
 	return tool.commit()
