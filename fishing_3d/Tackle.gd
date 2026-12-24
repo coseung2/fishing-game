@@ -71,6 +71,11 @@ var _shiver := 0.0
 ## The slack line's lowest hang, by its length and at most (m).
 const HANG := Vector2(.085, 1.5)
 const LINE_SECTIONS := 18
+## Which way this rod's line goes round what is between (WaterBlocks.bends).
+var _bending := {}
+var _bending_of := -1
+## The points the slack line was last drawn through, in the world.
+var hung_line := PackedVector3Array()
 
 ## `bare`: a rod with nobody holding it (Camp).
 func setup(w,cam,bare:=false):
@@ -265,8 +270,9 @@ func update_gear(f, dt := 0.0):
 			# The rod swept up and back with the lure on it.
 			rod.rotation.x += spin.drawn * .62
 			pull_ += spin.drawn * .30 + spin.tapped() * .38
+			if spin.stuck: pull_ = spin.load
 			nod = lerpf(nod, pull_, 1.0 - exp(-dt * (40.0 if spin.knocked < .4 else 16.0))) if dt > 0.0 else pull_
-			if dt > 0.0 and spin.winding: reel.wind(crank_dt)
+			if dt > 0.0 and spin.winding and not spin.stuck: reel.wind(crank_dt)
 		elif spin != null and f.phase == 'bite':
 			# It has it: the tip is hauled down and the crank all but stops.
 			rod.rotation.x += spin.drawn * .62
@@ -279,7 +285,13 @@ func update_gear(f, dt := 0.0):
 			var up_:=smoothstep(0.0,.13,f.timer)*(1.0-smoothstep(.55,1.25,f.timer))
 			rod.rotation.x+=.50*up_+.07*(1.0-f.brought_in())
 			nod=.10+.55*exp(-f.timer*7.0)*smoothstep(0.0,.05,f.timer)
-			if dt>0.0 and f.timer>.25 and f.timer<f.in_s: reel.wind(dt*1.7)
+			var on = f.get('clung')
+			if on != null:
+				# Something is on it: the rod stays bent, and leans back against it.
+				var heavy: float = on.load_now() * smoothstep(0.0, .5, f.timer) * (1.0 - .45 * smoothstep(.85, 1.0, f.brought_in()))
+				rod.rotation.x += .16 * heavy
+				nod = maxf(nod, heavy * .95)
+			if dt>0.0 and f.timer>.25 and f.timer<f.in_s: reel.wind(dt*(1.7 if on == null else 1.7 * float(on.row().pace) * (1.0 - .7 * on.pulls())))
 		bend=_no_further(nod,f.bob)
 	if f.phase=='flight':
 		cast_heading=((f.target-f.start)*Vector3(1,0,1)).normalized()
@@ -333,6 +345,8 @@ func update_gear(f, dt := 0.0):
 		# Only the render anchor rides the swell; bite timing stays in Angling.
 		if f.phase == 'flight': surface *= smoothstep(.88, 1.0, travel)
 		elif f.phase == 'retrieve': surface *= 1.0 - f.brought_in()
+		# A float lifts on each ring that goes under it.
+		elif f.phase in ['wait', 'bite'] and world.has_method('ripple_at'): surface += clampf(world.ripple_at(f.bob), -.04, .04)
 		var spin = f.get('spin')
 		var spun: bool = spin != null or (f.phase in ['flight', 'fight', 'land'] and f.get('rig') == 'lure' and f.casts_lure())
 		_float.visible = not spun
@@ -478,12 +492,19 @@ func _no_further(bend: float, end: Vector3) -> float:
 ## stand's clock for a rod that lies there.
 static func _pull(f) -> float:
 	if f is LaidCast: return f.tug()
+	var guest = f.get('visitor') if f is Node else null
+	if guest != null and guest.t > 0.0: return guest.tug()
 	var story = f.get('story') if f is Node else null
 	return story.tug(f.told()) if story != null else LaidCast.tug_at(f.phase, f.timer, _dropping(f))
 
 ## How the line hangs now, from what pulls at it.
 func _draw_up(f, dt: float) -> void:
 	var loose := 1.0
+	# Another cast finds its own way.
+	var cast_now: Variant = f.get('casts_made') if f is Object else null
+	if cast_now is int and cast_now != _bending_of:
+		_bending_of = cast_now
+		_bending.clear()
 	strain = 0.0
 	if f.phase in ['fight', 'land']:
 		var limit: float = _limit(f)
@@ -495,7 +516,7 @@ func _draw_up(f, dt: float) -> void:
 		if _dropping(f): loose = 1.5
 		else: loose = (.30 if f.phase == 'bite' else .62) * (1.0 - smoothstep(.0, .45, _pull(f)))
 	elif f.phase == 'flight': loose = 0.0
-	elif f.phase == 'retrieve': loose = .18
+	elif f.phase == 'retrieve': loose = .18 if f.get('clung') == null else 0.0
 	# Drawn up at once, let down slowly.
 	slack = move_toward(slack, loose, dt * (9.0 if loose < slack else 1.6)) if dt > 0.0 else loose
 	_shiver += dt
@@ -505,8 +526,10 @@ func _draw_up(f, dt: float) -> void:
 func connect_hanging_line(end: Vector3, surface: float) -> void:
 	var start := tip.global_position
 	var chord := end - start
+	var stones = world.get('blocks') if world != null else null
 	if chord.length() < .3 or chord.cross(Vector3.UP).length() < .05:
-		connect_line(end)
+		var met: Vector3 = stones.meets(start, end) if stones != null else Vector3.INF
+		connect_line(end if met == Vector3.INF else met)
 		return
 	# It goes into the water once, and from there straight to what is on it.
 	var into := 1.0
@@ -519,22 +542,45 @@ func connect_hanging_line(end: Vector3, surface: float) -> void:
 	var side := chord.cross(Vector3.UP).normalized()
 	var local := global_transform.affine_inverse()
 	var turn := global_basis.transposed()
-	var centres := PackedVector3Array()
-	for i in LINE_SECTIONS + 1:
-		var part := minf(1.0, float(i) / above)
-		var at := start.lerp(entry, part) + Vector3.DOWN * (4.0 * hang * part * (1.0 - part))
-		if i > above: at = entry.lerp(end, float(i - above) / (LINE_SECTIONS - above))
-		var u := float(i) / LINE_SECTIONS
-		if strain > 0.0: at += side * (.010 * strain * sin(PI * u) * sin(_shiver * 95.0 + u * 5.0))
-		centres.append(at)
+	var hung := func(low: float) -> PackedVector3Array:
+		var out := PackedVector3Array()
+		for i in LINE_SECTIONS + 1:
+			var part := minf(1.0, float(i) / above)
+			var at := start.lerp(entry, part) + Vector3.DOWN * (4.0 * low * part * (1.0 - part))
+			if i > above: at = entry.lerp(end, float(i - above) / (LINE_SECTIONS - above))
+			var u := float(i) / LINE_SECTIONS
+			if strain > 0.0: at += side * (.010 * strain * sin(PI * u) * sin(_shiver * 95.0 + u * 5.0))
+			out.append(at)
+		return out
+	var centres: PackedVector3Array = hung.call(hang)
+	if stones != null:
+		var bent: PackedVector3Array = stones.bends(start, end, _bending)
+		if not bent.is_empty():
+			if _bending.has('stops'):
+				end = bent[-1]
+				bent.resize(bent.size() - 1)
+			centres = _laid(start, bent, end)
+		elif not stones.clears(centres):
+			# Its belly rests on a rock: it hangs as low as that lets it.
+			var low := 0.0
+			var high := hang
+			for i in 5:
+				var mid := (low + high) * .5
+				if stones.clears(hung.call(mid)): low = mid
+				else: high = mid
+			centres = hung.call(low)
+			# Humming it may still touch: then drawn straight, which is clear.
+			if not stones.clears(centres): centres = _laid(start, PackedVector3Array(), end)
+	hung_line = centres
+	var last := centres.size() - 1
 	# Never finer than a thread one can follow by eye out to the float.
 	var eye := get_viewport().get_camera_3d()
 	var thick := PackedFloat32Array()
 	for at in centres: thick.append(.0015 if eye == null else maxf(.0015, eye.global_position.distance_to(at) * .00040))
 	var positions := PackedVector3Array()
 	var normals := PackedVector3Array()
-	for i in LINE_SECTIONS + 1:
-		var tangent := (centres[mini(i + 1, LINE_SECTIONS)] - centres[maxi(i - 1, 0)]).normalized()
+	for i in last + 1:
+		var tangent := (centres[mini(i + 1, last)] - centres[maxi(i - 1, 0)]).normalized()
 		var across := tangent.cross(side)
 		for j in CAST_LINE_SIDES:
 			var a := TAU * j / CAST_LINE_SIDES
@@ -543,7 +589,7 @@ func connect_hanging_line(end: Vector3, surface: float) -> void:
 			normals.append(turn * normal)
 	cast_line.clear_surfaces()
 	cast_line.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in LINE_SECTIONS:
+	for i in last:
 		for j in CAST_LINE_SIDES:
 			var a := i * CAST_LINE_SIDES + j
 			var b := i * CAST_LINE_SIDES + (j + 1) % CAST_LINE_SIDES
@@ -555,6 +601,18 @@ func connect_hanging_line(end: Vector3, surface: float) -> void:
 		line.transform = Transform3D.IDENTITY
 		line.mesh = cast_line
 	line.show()
+
+## The line's sections laid from one end to the other over the points it bends
+## at, each of them kept, however many they are.
+static func _laid(from: Vector3, over: PackedVector3Array, to: Vector3) -> PackedVector3Array:
+	var path := PackedVector3Array([from]) + over + PackedVector3Array([to])
+	while path.size() < LINE_SECTIONS + 1:
+		var longest := 0
+		for i in path.size() - 1:
+			if path[i].distance_squared_to(path[i + 1]) > path[longest].distance_squared_to(path[longest + 1]): longest = i
+		path.insert(longest + 1, (path[longest] + path[longest + 1]) * .5)
+	return path
+
 
 func connect_line(end):
 	if line.mesh!=straight_line: line.mesh=straight_line

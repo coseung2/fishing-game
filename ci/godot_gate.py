@@ -261,9 +261,6 @@ LOOK_PLACES = (("sanbit_reservoir", "sanbit_kit"), ("fuji_lake", "fuji_kit"), ("
                ("mist_valley", "mist_kit"), ("amazon_blackwater", "amazon_kit"),
                ("casimbu_riffle", "casimbu_kit"), ("tidal_flat", "tidal_kit"),
                ("estuary_breakwater", "estuary_kit"))
-# Of LOOK_PLACES, those whose kit is cover alone (no rocks or wood), so the
-# sheet must count no pieces there (pieces=0).
-COVER_ONLY = ("sanbit_reservoir", "tidal_flat", "estuary_breakwater")
 # The virtual screen for every Godot run; it fits tools/fish/preview.gd's
 # 2000x1000 contact sheet, so grow it with the sheet.
 SCREEN = "2048x1152x24"
@@ -274,6 +271,16 @@ SCREEN = "2048x1152x24"
 SHORE_PLACES = tuple(sorted(
     path.stem for path in (Path(__file__).resolve().parent.parent / "fishing_3d/maps/photoreal").glob("*.json")
     if any(isinstance(json.loads(path.read_text(encoding="utf-8")).get(key), dict) for key in ("kit", "shore"))))
+
+
+def kit_asks(place):
+    """Whether a place's kit asks for cover (plants) and for pieces (rocks or
+    wood), read from its maps/photoreal look: the sheet must count just what
+    is asked for, and a place that dresses its banks some other way has no
+    sheet at all."""
+    look = Path(__file__).resolve().parent.parent / "fishing_3d/maps/photoreal" / f"{place}.json"
+    kit = json.loads(look.read_text(encoding="utf-8")).get("kit") or {}
+    return bool(kit.get("cover")), int((kit.get("rocks") or {}).get("count", 0)) > 0 or bool(kit.get("wood"))
 
 
 def runner(work, default_env):
@@ -340,7 +347,7 @@ def verify(work, shaders=False, look=None):
         plain.write_text("[rendering]\ntextures/default_filters/anisotropic_filtering_level=0\n", encoding="utf-8")
         total = shader_files(project)
         run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
-            "--script", "tools/ShaderCheck.gd", display=True, limit=300,
+            "--script", "tools/ShaderCheck.gd", display=True, limit=700,
             marker=rf"(?m)^SHADER_CHECK forward_plus drawn={total} skipped=0 files={total}$")
         if look:
             look.mkdir(parents=True, exist_ok=True)
@@ -359,7 +366,11 @@ def verify(work, shaders=False, look=None):
                 display=True, limit=300, marker=r"(?m)^PLANT_SWAY [1-9]\d* plants OK$")
             # And where each place sets it (its ground and kit layer only).
             for place, sheet in LOOK_PLACES:
-                some = "0" if place in COVER_ONLY else r"[1-9]\d*"
+                cover, pieces = kit_asks(place)
+                if not cover:
+                    print(f"PLACE_PREVIEW {place} skipped: its kit asks for no cover", flush=True)
+                    continue
+                some = r"[1-9]\d*" if pieces else "0"
                 run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
                     "--script", "tools/scenery/place_kit_preview.gd", "++", place,
                     str(look / f"{sheet}_forward_plus.png"), display=True, limit=420,

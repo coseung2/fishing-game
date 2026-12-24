@@ -69,6 +69,7 @@ func create_fish():
 	specimen.feel(&'fight')
 	jumping=false
 	_was=f.bob
+	_seen_at=Vector3.INF
 	_nose=Vector3.ZERO
 	_pose=0.0
 	_leap_at=randf_range(2.5,6.0)
@@ -120,6 +121,10 @@ func _stand_out(on: bool):
 	_veil.visible=on
 func clear_fish():
 	_stand_out(false)
+	_seen_at=Vector3.INF
+	_shut_in=0.0
+	_over=false
+	_round=[0]
 	if _tug_surface!=null: _tug_surface.clear()
 	if is_instance_valid(specimen): specimen.queue_free()
 	specimen=null
@@ -139,6 +144,43 @@ var _leap:=-1.0
 const LEAPS:=1.3
 const LEAPS_M:=.55
 const GRAVITY:=9.8
+## Where the fish is seen, kept round what stands in the water: the fight itself
+## knows only how far off it is and which way (TugFight).
+var _seen_at:=Vector3.INF
+var _meant:=Vector3.ZERO
+var _round:=[0]
+var _shut_in:=0.0
+var _over:=false
+func _kept_out(point:Vector3,dt:float)->Vector3:
+	var stones=game.w.get('blocks')
+	if stones==null: return point
+	const FLAT:=Vector3(1,0,1)
+	if _seen_at==Vector3.INF:
+		_seen_at=point+stones.aside(point,game.p.position,Vector3.ZERO)
+		_meant=point
+	var gap:Vector3=(point-_seen_at)*FLAT
+	# It keeps up with where it should be, and swims after that when it was held up.
+	var step:float=((point-_meant)*FLAT).length()+dt*minf(3.5,1.0+3.0*gap.length())
+	_meant=point
+	# Shut in by rocks, it is hauled over them.
+	_shut_in=_shut_in+dt if gap.length()>1.2 else maxf(0.0,_shut_in-dt)
+	if _shut_in>2.0: _over=true
+	var over:=_over
+	var to:Vector3=stones.along(_seen_at,_seen_at+gap.limit_length(step),.12+real_size*.2,_round,stones.CLIMBS if over else stones.BLOCKED)
+	var high:float=stones.crest(to,((to-_seen_at)*FLAT).normalized(),stones.CLIMBS if over else stones.BLOCKED)
+	if not over: high=maxf(high,minf(stones.beneath(Vector3(to.x,point.y,to.z)),stones.BLOCKED-.001))
+	if over and high<stones.BLOCKED:
+		_over=false
+		_shut_in=0.0
+	var from:=_seen_at
+	point.x=to.x
+	point.z=to.z
+	if over: point.y=maxf(point.y,high+real_size*.16)
+	elif high<stones.BLOCKED: point.y=maxf(point.y,minf(high+real_size*.16,-.05))
+	# An edge on the very way there: up or down first, and on with the next step.
+	point=stones.clear_step(from,point)
+	_seen_at=point
+	return point
 func follow(dt:float):
 	var f=game.f
 	if f.phase not in ['fight','land']:
@@ -153,11 +195,15 @@ func follow(dt:float):
 	else:
 		var far_ratio=clampf(f.state.distance/f.initial,0,1)
 		point.y=-.065-far_ratio*.34-f._sunk*.73
+	# Round what stands out of the water, and over what lies under it.
+	point=_kept_out(point,dt)
 	point.y+=_jump(dt)
 	if (point.y>0)!=jumping:
 		jumping=point.y>0
 		ripple(Vector3(point.x,0,point.z))
 	_swim(point,dt)
+	game.w.pass_water(&'fish',point,point.y,real_size*.28,dt)
+	_stir(point,point.y,dt)
 	_hang()
 	if f.tug!=null:
 		if _tug_surface==null:
@@ -168,6 +214,18 @@ func follow(dt:float):
 		_tug_surface.step(dt,f.tug.mode,f.tug.fz,f.tug.reach(),real_at,f.hook,game.w)
 	elif _tug_surface!=null:
 		_tug_surface.clear()
+## A hooked fish near the top beats with its tail and rolls, and the water over
+## it heaves: broader for a long fish, livelier for a fresh one, less the deeper.
+var _stir_at:=.3
+func _stir(at:Vector3,under:float,dt:float)->void:
+	_stir_at-=dt
+	if _stir_at>0.0 or under>.05: return
+	_stir_at=randf_range(.35,.85)
+	var near:=1.0-smoothstep(.08,.55,-under)
+	if near<=.02: return
+	var life:=clampf(float(game.f.state.get('stamina',60.0))/100.0,.5,1.0)
+	var back:Vector3=specimen.global_basis.x.normalized()*real_size*-.35
+	game.w.touch_water(at+Vector3(back.x,0,back.z),clampf(real_size*1.1,.12,.8)*life*near)
 ## A few kinds jump, now and then: up and down again as anything thrown is.
 func _jump(dt:float)->float:
 	var f=game.f
@@ -283,6 +341,9 @@ func _beside_bank(dt:float)->void:
 	else: game.gear.reach(at,0.0)
 	specimen.position=at
 	specimen.rotation=turn
+	game.w.pass_water(&'fish',at,at.y-swell,real_size*.28,dt)
+	if f.raised<=.1: _stir(at,at.y-swell,dt)
+	if net.visible: game.w.pass_water(&'net',net.global_position,net.global_position.y-swell,.26,dt)
 	_carried=at
 	_hang()
 ## The fish is in the hand or in the net: it is brought before the eyes at once.

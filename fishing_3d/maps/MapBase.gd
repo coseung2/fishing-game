@@ -9,6 +9,7 @@ extends Node3D
 ##   cast_blocked(p)  water that must not be fished (under a pier, a rock)
 ##   spawn / reset    where the angler stands and looks on arrival and on R
 ##   species_weights  relative odds per catalog row, from MapCatalog; [] keeps the old pool
+const WaterBlocks := preload('res://maps/WaterBlocks.gd')
 const Props=preload('res://assets/Props.gd')
 const MapCatalog=preload('res://maps/MapCatalog.gd')
 const Spots=preload('res://scripts/fishing/Spots.gd')
@@ -91,6 +92,23 @@ func _ready():
 	if _view_msaa>=0 and view:
 		view.msaa_3d=_view_msaa as Viewport.MSAA
 		view.screen_space_aa=Viewport.SCREEN_SPACE_AA_SMAA
+
+## What stands in the water (WaterBlocks), once a line is to be drawn through
+## it: a place only looked at has none.
+var blocks:Node3D
+func ready_blocks(angler:CollisionObject3D=null)->Node3D:
+	if blocks==null:
+		blocks=load('res://maps/WaterBlocks.gd').new()
+		blocks.name='WaterBlocks'
+		add_child(blocks)
+		blocks.gather(self)
+	if angler!=null: blocks.leave_out(angler)
+	return blocks
+
+## The bed with what lies on it, as a lure meets it.
+func bed_at(x:float,z:float)->float:
+	var bed:=float(height(x,z))
+	return bed if blocks==null else maxf(bed,blocks.top(x,z))
 
 ## A new flock holds whatever was in memory until it is first moved: nothing
 ## is drawn of it before that.
@@ -339,6 +357,7 @@ func batch(geo,poses,mat):
 	var node=MultiMeshInstance3D.new()
 	node.multimesh=mm
 	node.material_override=mat
+	if WaterBlocks.hard(mat if mat!=null else geo.surface_get_material(0)): WaterBlocks.laid(node,poses.duplicate())
 	add_child(node)
 	return node
 func reflect_lake(cam):
@@ -649,10 +668,11 @@ func weather(o:Dictionary):
 	# ripples (transparent, depth_draw_never) must draw after it even when
 	# their centre lies further from the camera than the water's.
 	if real: m.render_priority=-1
+	if real and _live==null: _live=_live_water(m)
 	# Its swell runs on this place's clock (swell_time), set each frame, on
 	# both tiers.
 	if o.get('swell',0.0)>0.0: _swell_mats.append(m)
-	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam','wave_strength']:
+	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam','meniscus','mirror_wobble','wave_strength']:
 		if o.has(k): m.set_shader_parameter(k,_shader_value(o[k]))
 	if real and float(o.get('sea',0.0))>0.0:
 		var spectrum=load('res://maps/photoreal/SeaWaves.gd')
@@ -1486,6 +1506,7 @@ var _risen:=Vector4(0,0,9,0)
 func _ring_at(p:Vector3,scale:=1.0):
 	if scanned and water!=null and water.material_override is ShaderMaterial and water.material_override.shader.resource_path.ends_with('WaterReal.gdshader'):
 		_risen=Vector4(p.x,p.z,0.0,scale)
+		if _live!=null: _live.strike(p,.10*scale)
 		return
 	for o in _rings:
 		var m:ShaderMaterial=o.material_override
@@ -1620,6 +1641,26 @@ func _sound(dt:float):
 ## Returns false off that tier, where callers keep their own splash.
 const SPLASH:='res://maps/photoreal/Splash.gd'
 var _splash_fx # maps/photoreal/Splash.gd, built on first use.
+## The part of the water that answers to what touches it (LiveWater.gd), or null.
+const LIVE_WATER:='res://maps/photoreal/LiveWater.gd'
+var _live
+func _live_water(m:ShaderMaterial):
+	var made=load(LIVE_WATER).new()
+	if not made.setup(m):
+		made.free()
+		return null
+	add_child(made)
+	return made
+## A ring on the water where something touched it and threw none up.
+func touch_water(at:Vector3,force:float)->void:
+	if _live!=null: _live.strike(at,force)
+## What moves at the surface, told where it is each step: `under` is its height
+## over the water as it lies there, `broad` how wide it is (LiveWater.passing).
+func pass_water(key:StringName,at:Vector3,under:float,broad:float,dt:float)->void:
+	if _live!=null: _live.passing(key,at,under,broad,dt)
+## How much the rings lift the water at a point, for what floats on it.
+func ripple_at(at:Vector3)->float:
+	return _live.height_at(at) if _live!=null else 0.0
 ## Something broke the surface at a point (LakeLife's fry bolt from it).
 signal splashed(at:Vector3,force:float)
 ## Draws one splash at `at`, somewhere out of sight, so the first real one does
@@ -1633,6 +1674,7 @@ func warm_splash(at:Vector3)->void:
 func splash_burst(at:Vector3,force:=1.0,share:=1.0,foam:=true)->bool:
 	splashed.emit(at,force)
 	if not scanned or not ResourceLoader.exists(SPLASH): return false
+	if foam and _live!=null and at.y<swell_at(at.x,at.z)+.3: _live.strike(at,force)
 	if _splash_fx==null:
 		_splash_fx=load(SPLASH).new()
 		add_child(_splash_fx)
