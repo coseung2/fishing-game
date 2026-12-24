@@ -81,7 +81,7 @@ static func _tree(world,kind:int,near:bool) -> Array:
 	if kind==3:
 		var scans := load('res://maps/photoreal/ScanTrees.gd')
 		return [scans.meshes(world,'pine_a')[2],scans.height('pine_a')]
-	return Trees.far(world,['bald_fluted','water_oak','water_oak'][kind],near)
+	return Trees.far(world,['bald_fluted','water_oak','water_oak'][kind],near,.88 if kind==0 else .74)
 
 static func _edge(side:int,t:float,r:float)->Vector2:
 	match side:
@@ -221,9 +221,12 @@ static func sky(world, env:Environment, options:Dictionary) -> void:
 	env.sky.sky_material=material
 	env.sky_rotation=Vector3(0.,deg_to_rad(SKY_YAW),0.)
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution=.84
-	env.ambient_light_color=Color('bcc7bf')
+	env.ambient_light_sky_contribution=.86
+	env.ambient_light_color=Color('c6d0c8')
 	env.ambient_light_energy=float(options.get('bayou_bounce',1.48))
+	# Shaded bark keeps its grooves readable without flattening the sunlit wood.
+	env.ssao_intensity=minf(env.ssao_intensity,1.0)
+	env.ssil_intensity=maxf(env.ssil_intensity,2.0)
 	env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
 	env.fog_light_color=Color('c5d0ca')
 	env.volumetric_fog_albedo=env.fog_light_color

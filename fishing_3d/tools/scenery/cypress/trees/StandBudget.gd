@@ -68,7 +68,7 @@ func _run() -> void:
 		if knee:
 			if tag.ends_with('_l1'):count.knees+=nn
 		elif tag.ends_with('_l0'):
-			count['inland' if tag.begins_with('water_oak') else 'wet']+=nn
+			count['inland' if n.has_meta(&'cypress_inland') else 'wet']+=nn
 		if shadow && not knee:count.shade+=nn
 		var tri:=triangle_count(n.multimesh.mesh)*nn;var box:=Transform3D(Basis(),n.position)*n.custom_aabb
 		batches.append([box.get_center(),box.size*.5,tri,n.visibility_range_begin,n.visibility_range_end,n.layers,shadow,proxy,n.multimesh.mesh.get_surface_count(),knee])

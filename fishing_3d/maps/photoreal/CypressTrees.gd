@@ -21,7 +21,7 @@ const LEAVES:={
 }
 static var _book:Dictionary={}
 
-static func _leaf(world,id:String,moss:bool,level:int,high:float,r:Vector4,mirror:bool)->ShaderMaterial:
+static func _leaf(world,id:String,moss:bool,level:int,high:float,r:Vector4,mirror:bool,tone:=1.0)->ShaderMaterial:
 	if _book.is_empty(): _book=JSON.parse_string(FileAccess.get_file_as_string(DIR+'sprays.json'))
 	var plant:='oak' if id=='water_oak' else 'cypress'
 	var page:='near' if level<2 or moss else 'far'
@@ -40,30 +40,31 @@ static func _leaf(world,id:String,moss:bool,level:int,high:float,r:Vector4,mirro
 	else:
 		mat.set_shader_parameter('tint_a',Color(spec.tint[0]))
 		mat.set_shader_parameter('tint_b',Color(spec.tint[1]))
-		mat.set_shader_parameter('gain',spec.gain)
+		mat.set_shader_parameter('gain',spec.gain*tone)
 		mat.set_shader_parameter('through',spec.through)
 		mat.set_shader_parameter('waxy',spec.waxy)
 	return world.windy(mat)
 
-static func _bark(world,id:String,high:float,r:Vector4,mirror:bool)->ShaderMaterial:
+static func _bark(world,id:String,high:float,r:Vector4,mirror:bool,tone:=1.0)->ShaderMaterial:
 	var mat:=ShaderMaterial.new()
 	mat.shader=SHADER
 	mat.set_shader_parameter('water_stem',id!='water_oak')
 	mat.set_shader_parameter('mirror_only',mirror)
 	mat.set_shader_parameter('model_height',high)
 	mat.set_shader_parameter('ranges',r)
+	mat.set_shader_parameter('tone',tone)
 	var prefix:=DIR+'bark' if id!='water_oak' else 'res://assets/photoreal/jolcham_oak_bark_01'
 	mat.set_shader_parameter('base_map',load(prefix+'_diff.webp'))
 	mat.set_shader_parameter('relief_map',load(prefix+'_nor.webp'))
 	mat.set_shader_parameter('orm_map',load(prefix+'_arm.webp'))
 	return world.windy(mat)
 
-static func _finish(world,src:ArrayMesh,id:String,level:int,high:float,r:Vector4,mirror:bool)->ArrayMesh:
+static func _finish(world,src:ArrayMesh,id:String,level:int,high:float,r:Vector4,mirror:bool,tone:=1.0)->ArrayMesh:
 	var m:=src.duplicate(false) as ArrayMesh
 	for s in m.get_surface_count():
 		var orig:=m.surface_get_material(s)
 		var key:=orig.resource_name.to_lower() if orig else 'bark'
-		m.surface_set_material(s,_bark(world,id,high,r,mirror) if key.begins_with('bark') else _leaf(world,id,key.begins_with('beard'),level,high,r,mirror))
+		m.surface_set_material(s,_bark(world,id,high,r,mirror,tone) if key.begins_with('bark') else _leaf(world,id,key.begins_with('beard'),level,high,r,mirror,tone))
 	return m
 
 static func _cells(poses:Array,tile:float)->Dictionary:
@@ -76,7 +77,7 @@ static func _cells(poses:Array,tile:float)->Dictionary:
 		result[cell].append(pose)
 	return result
 
-static func _batch(world,label:String,mmesh:ArrayMesh,trees:Array,r:Vector4,tile:float,layer:int,shade:int)->void:
+static func _batch(world,label:String,mmesh:ArrayMesh,trees:Array,r:Vector4,tile:float,layer:int,shade:int,inland:=false)->void:
 	var bound:=mmesh.get_aabb()
 	var bins:=_cells(trees,tile)
 	for cell:Vector2i in bins:
@@ -100,6 +101,7 @@ static func _batch(world,label:String,mmesh:ArrayMesh,trees:Array,r:Vector4,tile
 		n.name='CypressTree_%s_%d_%d'%[label,cell.x,cell.y]
 		n.position=centre;n.layers=layer;n.multimesh=mm;n.custom_aabb=mm.custom_aabb;n.cast_shadow=shade
 		n.set_meta(&'cypress_pass',label)
+		if inland:n.set_meta(&'cypress_inland',true)
 		if r.x>=0.:n.visibility_range_begin=maxf(0.,r.x-r.y-pad-.18)
 		if r.z>=0.:n.visibility_range_end=r.z+r.w+pad+.18
 		world.add_child(n)
@@ -108,7 +110,7 @@ static func _batch(world,label:String,mmesh:ArrayMesh,trees:Array,r:Vector4,tile
 ## enough to serve the lake's mirror too, which takes the third mesh for the
 ## trees close by. One shadow pass,
 ## from a mesh of its own.
-static func _emit(world,id:String,trees:Array)->void:
+static func _emit(world,id:String,trees:Array,inland:=false,tone:=1.0)->void:
 	if trees.is_empty():return
 	var asset:=load(DIR+id+'.glb') as PackedScene
 	assert(asset!=null, 'Missing Caddo model: '+id)
@@ -122,15 +124,15 @@ static func _emit(world,id:String,trees:Array)->void:
 		raw.append(ROOTS.tree(out.mesh,id))
 	var high:=raw[0].get_aabb().end.y
 	for lv in 4:
-		_batch(world,id+'_l'+str(lv),_finish(world,raw[lv],id,lv,high,LEVELS[lv],false),trees,LEVELS[lv],[9.,11.,16.,24.][lv],EYE if lv<2 else BOTH,OFF)
+		_batch(world,id+'_l'+str(lv),_finish(world,raw[lv],id,lv,high,LEVELS[lv],false,tone),trees,LEVELS[lv],[9.,11.,16.,24.][lv],EYE if lv<2 else BOTH,OFF,inland)
 	var near:=Vector4(-1,1,LEVELS[2].x,LEVELS[2].y)
-	_batch(world,id+'_mirror',_finish(world,raw[2],id,2,high,near,true),trees,near,20.,BOTH,OFF)
+	_batch(world,id+'_mirror',_finish(world,raw[2],id,2,high,near,true,tone),trees,near,20.,BOTH,OFF,inland)
 	var caster:=ROOTS.tree((scene.find_child('shade',true,false) as MeshInstance3D).mesh,id).duplicate(false) as ArrayMesh
 	var dark:=ShaderMaterial.new()
 	dark.shader=CASTER
 	dark.set_shader_parameter('model_height',high)
 	caster.surface_set_material(0,world.windy(dark))
-	_batch(world,id+'_shade',caster,trees,Vector4(-1,1,72,3),20.,EYE,SHADE)
+	_batch(world,id+'_shade',caster,trees,Vector4(-1,1,72,3),20.,EYE,SHADE,inland)
 	scene.free()
 
 static func wet(world,poses:Array,knees:Array)->void:
@@ -157,21 +159,26 @@ static func wet(world,poses:Array,knees:Array)->void:
 		var m:=ROOTS.knee(kind,false)
 		_batch(world,'knee_v%d_shade'%kind,_finish(world,m,'knee',3,.8,Vector4(-1,1,-1,1),false),variants[kind],r,13.,EYE,SHADE)
 
-static func inland(world,poses:Array)->void:
+static func inland(world,poses:Array,tone:=.86)->void:
 	var trees:=[]
 	for pose:Transform3D in poses:
 		trees.append(Transform3D(pose.basis*(1./15.8),pose.origin+Vector3.UP*.26))
-	_emit(world,'water_oak',trees)
+	_emit(world,'water_oak',trees,true,tone)
+
+## Dry-shore cypress: the same boles, crowns and moss as the wet stand, only
+## less green than the lake's lit crowns, for the dark forest wall behind.
+static func inland_grove(world,id:String,poses:Array,tone:=.80)->void:
+	_emit(world,id,poses,true,tone)
 
 ## One far mesh for a wood nobody walks in (CypressRidges): drawn at any
 ## distance, without its moss. [mesh, height]
-static func far(world,id:String,near:bool)->Array:
+static func far(world,id:String,near:bool,tone:=1.0)->Array:
 	var asset:=load(DIR+id+'.glb') as PackedScene
 	if not asset:return []
 	var scene:=asset.instantiate()
 	var high:float=(scene.find_child('l0',true,false) as MeshInstance3D).mesh.get_aabb().end.y
 	var level:=2 if near else 3
-	var full:=_finish(world,ROOTS.tree((scene.find_child('l%d'%level,true,false) as MeshInstance3D).mesh,id),id,level,high,Vector4(-1,1,-1,1),false)
+	var full:=_finish(world,ROOTS.tree((scene.find_child('l%d'%level,true,false) as MeshInstance3D).mesh,id),id,level,high,Vector4(-1,1,-1,1),false,tone)
 	scene.free()
 	full.surface_remove(2)
 	return [full,high]

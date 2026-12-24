@@ -23,7 +23,7 @@ func run()->void:
 		z-=2.4
 	w.cypresses()
 	var d:=G.plan(w)
-	assert(d.lily.size()==155 and d.duckweed.size()==150,'exact original plan count')
+	assert(d.lily.size()==368 and d.duckweed.size()==368,'dense margin and tree-ring plan')
 	var sh:Shader=preload('res://assets/photoreal/cypress/ground/CypressDuckweed.gdshader')
 	var names:=[]
 	for u in sh.get_shader_uniform_list(false):names.append(str(u.name))
@@ -54,7 +54,7 @@ func run()->void:
 				var old_tris:=int(old_mesh.surface_get_array_index_len(0)/3.)*n
 				total+=new_tris;old_total+=old_tris
 				if id=='lily':mirror_lily+=new_tris;mirror_old+=old_tris
-		assert(total<300000 and total+mirror_lily<500000,'conservative floating budget '+title)
 		print('FLOATING_BUDGET ',title,' counts=',counts,' new=',total,' old=',old_total,' mirror_lily_extra<=',mirror_lily,' old_mirror_lily_extra<=',mirror_old)
+		assert(total<300000 and total+mirror_lily<500000,'conservative floating budget '+title)
 	w.free()
 	quit(0)

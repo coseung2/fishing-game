@@ -41,15 +41,15 @@ void fragment(){
         bare=mix(bare,bare*vec3(.76,.74,.68),oxide*.55);
         // Long scratches lifted by the sky instead of broad bright bands.
         bare+=vec3(.085,.090,.088)*abrasion;
-        // Green algae tide mark in the first 20 cm above the water, torn open
+        // Green algae tide mark in the first 10 cm above the water, torn open
         // along the hull so it reads as a living waterline, not a painted line.
-        float tide=smoothstep(-.015,.03,world_at.y)*(1.-smoothstep(.075,.21,world_at.y));
+        float tide=smoothstep(-.008,.018,world_at.y)*(1.-smoothstep(.04,.115,world_at.y));
         float torn=sin(world_at.x*8.7+world_at.z*5.9)+.55*sin(world_at.x*2.3+world_at.z*11.1)+.28*sin(world_at.x*21.0+world_at.z*17.0);
-        float algae=tide*mix(.38,1.,smoothstep(-.45,.55,torn));
-        bare=mix(bare,vec3(.055,.085,.040),algae*.82);
+        float algae=tide*mix(.22,.95,smoothstep(-.45,.55,torn));
+        bare=mix(bare,vec3(.092,.115,.060),algae*.72);
         ALBEDO=bare*mix(vec3(1.),vec3(.70,.72,.66),wet*.6);
         ROUGHNESS=clamp(mix(.51,.40,abrasion)+.10*oxide+.16*algae-.06*wet,.38,.78);
-        METALLIC=clamp(.68*(1.-oxide*.5)*(1.-algae*.88),.12,.86);
+        METALLIC=clamp(.68*(1.-oxide*.5)*(1.-algae*.72),.12,.86);
         SPECULAR=.42;
         NORMAL_MAP=detail;
         NORMAL_MAP_DEPTH=.42;

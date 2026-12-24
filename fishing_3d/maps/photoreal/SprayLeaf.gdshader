@@ -85,7 +85,7 @@ void fragment() {
 	float open = COLOR.r;
 	bool moss = tissue == 2 && !green;
 	// Spanish moss is grey with a green cast, not straw; warmer where only the sky's blue reaches it.
-	if (moss) leaf.rgb = mix(vec3(dot(leaf.rgb, vec3(0.3, 0.59, 0.11))), leaf.rgb, 0.55) * vec3(0.85, 0.90, 0.86) * mix(vec3(1.0, 0.98, 0.90), vec3(1.0), open);
+	if (moss) leaf.rgb = mix(vec3(dot(leaf.rgb, vec3(0.3, 0.59, 0.11))), leaf.rgb, 0.55) * vec3(0.84, 0.87, 0.78) * mix(vec3(1.0, 0.98, 0.90), vec3(1.0), open);
 	vec3 base = leaf.rgb * mix(vec3(1.0), mix(tint_a, tint_b, own.x), nt.b) * gain;
 	// No two trees, and no two sprays, are the same green.
 	base *= mix(0.82, 1.16, own.y) * (0.86 + 0.28 * COLOR.b);

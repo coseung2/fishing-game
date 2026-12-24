@@ -54,7 +54,11 @@ func ground_color(x,z)->Color:
 			out=Color(out.r*(1.0-.4*damp),out.g*(1.0-.37*damp),out.b*(1.0-.36*damp),out.a)
 		return out
 	var land=Color('677a3c').lerp(Color('86843f'),.5+n*.5)*(.95+.08*n)
-	if scanned: land=Color(land.r*.9,land.g*1.02,land.b*.84)
+	if scanned:
+		# Warm wet alluvium; the neutral bank scan keeps the grain with a little
+		# warm tint instead of the main scan's deep orange.
+		land=Color('f4e0cc').lerp(Color('dfcdb8'),.5+n*.5)*(.97+.06*n)
+		return Color(land.r,land.g,land.b,0.0)
 	return land
 func spawn()->Dictionary:
 	return {'position':Vector3(.4,DECK+.62,-1.6),'yaw':.18,'pitch':-.1}
@@ -260,27 +264,80 @@ func cypresses():
 		batch(knee,knees,bark)
 
 func shoreline():
-	# Live oaks and pines inland, with moss in the oaks.
+	# Inland wood: old broadleaf positions now carry dark cypress and pines,
+	# with fewer oaks and every crown held dimmer so the far bank reads as a
+	# deep-green wall instead of pale repeated trunks.
 	var oaks=[]
 	var moss_at=[]
+	var cypress_a=[]
+	var cypress_b=[]
+	var spots=PackedVector2Array()
 	for i in 1500:
 		var x=_build_randf_range(-99,99)
 		var z=_build_randf_range(-99,99)
 		if shore(x,z)<6 or Vector2(x-11,z-43).length()<9 or (absf(x)<5 and z>30 and z<50): continue
 		var h=_build_randf_range(7,13)
 		var y=height(x,z)
-		# Photoreal tier: the baked broadleaf cells are short in their atlas
-		# cell, so they are stood taller to read as full live oaks.
-		oaks.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,1,1.3)*h*(1.65 if scanned else 1.0)),Vector3(x,y-.3,z)))
+		var turn:=_build_randf()*TAU
+		if scanned:
+			spots.append(Vector2(x,z))
+			var own:=fposmod(sin(x*12.9898+z*78.233)*43758.5453,1.0)
+			var tall:float=float(h)*1.65*1.12
+			if own<.75:
+				var tr:=Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(.98,tall/20.72,.98)),Vector3(x,y-.3,z))
+				if posmod(i,2)==0: cypress_a.append(tr)
+				else: cypress_b.append(tr)
+			else:
+				oaks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.3,1,1.3)*h*1.65),Vector3(x,y-.3,z)))
+		else:
+			oaks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.3,1,1.3)*h),Vector3(x,y-.3,z)))
 		if _build_randf()<.35:
 			for m in 3:
-				var turn:=_build_randf()*TAU;var size_y:=_build_randf_range(1.5,2.8)
+				var mturn:=_build_randf()*TAU;var size_y:=_build_randf_range(1.5,2.8)
 				var dx:=_build_randf_range(-2,2);var dz:=_build_randf_range(-2,2)
-				if not scanned: moss_at.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1,size_y,1)),Vector3(x+dx,y+h*.45,z+dz)))
-	if scanned: BayouTrees.inland(self,oaks)
+				if not scanned: moss_at.append(Transform3D(Basis(Vector3.UP,mturn).scaled(Vector3(1,size_y,1)),Vector3(x+dx,y+h*.45,z+dz)))
+	if scanned:
+		BayouTrees.inland(self,oaks,.58)
+		BayouTrees.inland_grove(self,'bald_fluted',cypress_a,.80)
+		BayouTrees.inland_grove(self,'bald_fork',cypress_b,.80)
+		_pines(spots)
 	else:
 		crowns(oaks,Vector3(.66,.72,.5),[0,1,3])
 		_bayou_moss(moss_at)
+
+## Taller dark pines standing in the inland wood, behind the old trunk ring.
+## Private RNG: the map's own construction stream is untouched.
+func _pines(spots:PackedVector2Array)->void:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=7319
+	var cells:={}
+	for p:Vector2 in spots:
+		var c:=Vector2i(floori(p.x/3.0),floori(p.y/3.0))
+		if not cells.has(c): cells[c]=[]
+		cells[c].append(p)
+	var pines:={'pine_a':[],'pine_b':[]}
+	for i in 2400:
+		if pines.pine_a.size()+pines.pine_b.size()>=220: break
+		var x:=rng.randf_range(-86.0,86.0)
+		var z:=rng.randf_range(-86.0,86.0)
+		if shore(x,z)<7.2: continue
+		if Vector2(x-11.0,z-43.0).length()<11.0 or (absf(x)<7.0 and z>30.0 and z<50.0): continue
+		var p:=Vector2(x,z)
+		var c:=Vector2i(floori(p.x/3.0),floori(p.y/3.0))
+		var free:=true
+		for oy in range(-1,2):
+			for ox in range(-1,2):
+				for q:Vector2 in cells.get(c+Vector2i(ox,oy),[]):
+					if p.distance_squared_to(q)<8.41: free=false
+		if not free: continue
+		if not cells.has(c): cells[c]=[]
+		cells[c].append(p)
+		var tall:float=rng.randf_range(13.0,19.0)
+		var wide:float=rng.randf_range(.88,1.14)
+		var yaw:float=rng.randf()*TAU
+		var id:='pine_a' if rng.randf()<.62 else 'pine_b'
+		pines[id].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(wide,tall,wide)),Vector3(x,height(x,z)-.22,z)))
+	load('res://maps/photoreal/ScanTrees.gd').plant(self,pines)
 	# Cattails and sedge along the waterline, lily pads in the shallows.
 	var reeds_at=[]
 	var heads=[]

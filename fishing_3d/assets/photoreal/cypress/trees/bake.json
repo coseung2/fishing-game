@@ -7,12 +7,12 @@
         [
           21260,
           39400,
-          10928
+          10896
         ],
         [
           6520,
           8840,
-          6552
+          6528
         ],
         [
           2662,
@@ -22,16 +22,63 @@
         [
           720,
           1440,
-          436
+          432
         ]
       ],
       "leaf_and_moss_cards": [
         [
           4925,
-          683
+          681
         ],
         [
           2210,
+          544
+        ],
+        [
+          840,
+          286
+        ],
+        [
+          360,
+          108
+        ]
+      ],
+      "host_boughs": 626,
+      "moss_host_anchors": 72,
+      "bytes": 4592880,
+      "sha256": "ece396f9e09740ce3a2f20386abe63b89083c3f7acc066eb0ebf2b7e5a867031"
+    },
+    "bald_fork": {
+      "seed": 184921,
+      "triangles_bark_foliage_beard": [
+        [
+          21400,
+          39440,
+          10928
+        ],
+        [
+          6620,
+          8848,
+          6552
+        ],
+        [
+          3308,
+          3360,
+          2288
+        ],
+        [
+          744,
+          1440,
+          436
+        ]
+      ],
+      "leaf_and_moss_cards": [
+        [
+          4930,
+          683
+        ],
+        [
+          2212,
           546
         ],
         [
@@ -43,57 +90,10 @@
           109
         ]
       ],
-      "host_boughs": 626,
-      "moss_host_anchors": 72,
-      "bytes": 4597780,
-      "sha256": "c9505f579151e6af8ff0794e8232c50e6399def5d7c6735d2a39cd3ade8f29d6"
-    },
-    "bald_fork": {
-      "seed": 184921,
-      "triangles_bark_foliage_beard": [
-        [
-          21400,
-          39440,
-          10960
-        ],
-        [
-          6620,
-          8848,
-          6576
-        ],
-        [
-          3308,
-          3360,
-          2296
-        ],
-        [
-          744,
-          1440,
-          436
-        ]
-      ],
-      "leaf_and_moss_cards": [
-        [
-          4930,
-          685
-        ],
-        [
-          2212,
-          548
-        ],
-        [
-          840,
-          287
-        ],
-        [
-          360,
-          109
-        ]
-      ],
       "host_boughs": 627,
       "moss_host_anchors": 72,
-      "bytes": 4630476,
-      "sha256": "415d5b010348311c8a3ed2e18d7cd16a2053a74522ff0b16adde25554a4bccf4"
+      "bytes": 4625448,
+      "sha256": "0fc206d1e858ba27c43a0a76dd405cd2a7b505a62d87cf31e8d19e697b21576c"
     },
     "water_oak": {
       "seed": 44173,
@@ -139,8 +139,8 @@
       ],
       "host_boughs": 504,
       "moss_host_anchors": 22,
-      "bytes": 3753536,
-      "sha256": "186d7bf62400087ea7f225f57fadda60a12a4931b782f5d41c35c091da3a5d67"
+      "bytes": 3749580,
+      "sha256": "d51dab62f6d41febd439f3b23e48aa6836e23e0d8c2c9c1165bd528c90d5151c"
     },
     "knee": {
       "seed": 184907,
@@ -173,12 +173,12 @@
   "sprays": {
     "cypress_far_color.webp": "604cc75b8fc0506cadf7d3cd42521a89687a96a15d0cf18cf76309b11f18010f",
     "cypress_near_color.webp": "7925c5bfeae5420dd443bfdee02a40f4bb9e9676abba3f39ccdbf9ec75f7e77a",
-    "moss_color.webp": "8a7b20f9549861a93b6a9eb80220cf28e3f407ff982dc6029a3fe82538649237",
+    "moss_color.webp": "7c7f332aa3c95330c6da6d751c04309f9da692aeeb5de1b0378be1b3caa7ce7e",
     "oak_far_color.webp": "7cac5867c909551f864e107605a856873cf406383f24b8251d9002eec23c22ba",
     "oak_near_color.webp": "fe30348cbf420c7e9ad678749678d86a99e9b1a3c9b3f0d97a858b69f53d26fd",
     "cypress_far_nt.webp": "e794e6245bb28cf96713d33f0f2d6d3effd0f561e78ade3dab09e2e6c396226c",
     "cypress_near_nt.webp": "c98b5892a21a24e787feb0ed33bc70a536c207b7c14a419e4fc33f6d38c54f6f",
-    "moss_nt.webp": "dbfb01a24e49c64eeaa26247ee6223c0e9f09fd03a3fc28ecda329ec9629d651",
+    "moss_nt.webp": "32c7c8ceb4d52267653c4fe651b08894c0d274a01432b247ba4e4f665ae0aabd",
     "oak_far_nt.webp": "04ed71d5eefd6e865d4f301d6e0079a828da39df4a96e82bf543ba33695a0473",
     "oak_near_nt.webp": "a24440cd0fbb4e61d9bcd203548066e5f7fc7aed4ca68927bfa06e46aaaf089f"
   }

@@ -169,7 +169,7 @@ def moss_drape(rng, wide, tall):
     dull, pale = linear((104, 114, 98)), linear((172, 180, 162))
     tails = [(R(-.42, .42) * wide, R(.32, 1.)) for _ in range(rng.randint(5, 7))]
     tails.append((R(-.1, .1) * wide, 1.))
-    for i in range(46):
+    for i in range(58):
         x0 = rng.gauss(0, .21) * wide
         x0 = max(-.44 * wide, min(.44 * wide, x0))
         tail, reach = min(tails, key=lambda q: abs(q[0] - x0) + R(0, .10) * wide)
@@ -186,16 +186,16 @@ def moss_drape(rng, wide, tall):
             x = mix(x0, x1, t ** .8) + (.010 * math.sin(k * .83 + ph) + .006 * math.sin(k * 2.1 + ph2)) * min(1, t * 6)
             path.append(np.array((x, y, z + .012 * math.sin(k * .7 + ph2))))
         c = mix(dull, pale, np.clip(rng.gauss(.5, .24) + z * 5, 0, 1))
-        thick = R(.0014, .0025)
+        thick = R(.0017, .0030)
         p.twig(path, thick, thick * .55, c)
         # The curling leaves along each stem, small enough to read as a thread.
         for k in range(1, steps + 1):
             a = along(path, (k - rng.random()) / steps)
             way = unit(np.array((R(-1, 1), R(-1.1, .25), R(-.4, .4))))
-            leaf = R(.011, .028)
+            leaf = R(.012, .030)
             bend = np.array((R(-.5, .5), -.45, 0)) * leaf
             q = [a, a + way * leaf * .5 + bend * .15, a + way * leaf * .9 + bend * .6]
-            p.twig(q, .0015, .0007, c * R(.82, 1.2))
+            p.twig(q, .0018, .0008, c * R(.82, 1.2))
     return p
 
 

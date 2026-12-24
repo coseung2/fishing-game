@@ -70,14 +70,14 @@ def skeleton(name):
   span=(2.15+2.72*math.sin(.15+2.55*t))*R(.86,1.13)
   if oak:span*=1.03
   rise=(.43+(.78+2.36*(1-t))*(1 if oak else .88))*R(.55,1.22)
-  if i in (0,3) and not oak:rise*=.43
+  if i in (0,3) and not oak:rise*=.72
   sway=R(-.85,.82);j=mix(root,root+d*span+Y*rise,.41)+sway*side*.32-Y*R(.22,.59)
   # A bough never starts thicker than the limb that carries it, so its root
   # ring stays inside the parent or fork instead of showing as a cut stump.
-  thick=R(.095,.17)*(1-.23*t)
+  thick=R(.045,.085)*(1-.23*t)
   if parent is not trunk:thick=min(thick,float(on(parent.r,pt))*.78)
   b=p.branch([root,j,root+d*span*.75+Y*rise*.65+side*sway,root+d*span+Y*rise+side*sway*.86],
-   np.array([1.,.62,.26,.03])*thick,2)
+   np.array([1.,.56,.22,.022])*thick,2)
   for k in range(ns):
    frac=.26+.70*(k+.25)/ns+R(-.037,.038); st=on(b.q,frac);sg=(-1 if k%2 else 1);dv=unit(d*R(.38,.77)+side*sg*R(.63,1.13));spread=R(.83,1.79)*(1-.20*t);lift=R(.26,1.20) if oak else R(-.28,1.12)
    arm_r=min(.058,float(on(b.r,frac))*.80)
@@ -264,8 +264,11 @@ def shade_mesh(tree,oak):
  """What casts the tree's shadow: its limbs and solid leaf shapes that let as
  much sun through as the cards do. No texture (maps/photoreal/SprayShade)."""
  rng=random.Random(17);R=rng.uniform;s=Surface()
+ # Low boughs near the bole are already inside the shade of the trunk and low
+ # fans; leaving them out of the caster keeps their short root shadow from
+ # reading as a cut stump on the trunk face.
  for b in tree.wood:
-  if b.order<3:tube(s,b,3,oak,sides=6 if b.order==0 else 3)
+  if b.order<3 and not (b.order==2 and b.q[0][1]<6.8):tube(s,b,3,oak,sides=6 if b.order==0 else 3)
  for fan in tree.fans:
   for sp in fan:
    for i in range(2):

@@ -34,7 +34,7 @@
     "agx": true,
     "sun_energy": 1.68,
     "sky_energy": 1.0,
-    "bayou_bounce": 1.48,
+    "bayou_bounce": 1.85,
     "vfog": 0.00018,
     "fill": 0.83,
     "haze": 0.35,
@@ -49,7 +49,7 @@
     "shore_foam": 0.06,
     "wave_strength": 0.58,
     "reflect_far": [0.84, 0.87, 0.89],
-    "reflect_near": [0.58, 0.61, 0.55],
+    "reflect_near": [3.0, 3.1, 2.85],
     "shallow": [0.205, 0.221, 0.142],
     "deep": [0.102, 0.117, 0.075]
   }
