@@ -514,7 +514,7 @@ void fragment() {
 	color *= 1.0 - 0.12 * wet;
 	color *= 1.0 - 0.45 * cling;
 	// The curl takes its light from the open sky overhead, whichever way it lies.
-	color = mix(color, vec3(0.74, 0.80, 0.82) * scene_light, curl * 0.42);
+	color = mix(color, vec3(0.74, 0.80, 0.82) * scene_light, curl * 0.09);
 
 	ALBEDO = vec3(0.0);
 	EMISSION = color;

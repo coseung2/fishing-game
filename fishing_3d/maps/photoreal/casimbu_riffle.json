@@ -1,13 +1,13 @@
 {
   "place": "casimbu_riffle",
   "mirror_clip": true,
-  "kit": {"seed": 5281711, "wet_rim": 0.25, "swash": 0.02, "cover": [["reeds_b", 0.05, 0.6, 12, 0.4, 0.65], ["tussock", -0.2, 0.6, 10, 0.55, 0.8], ["grass", 0.6, 2.0, 14, 0.7, 1.0]], "rocks": {"count": 0, "pieces": ["boulder_wet", "boulder_moss"], "d": [-0.4, 0.6], "tall": [0.5, 0.8]}, "cover_range": 90},
+  "kit": {"seed": 5281711, "wet_rim": 0.25, "swash": 0.02, "cover": [["grass", 0.25, 2.0, 16, 0.6, 1.0]], "rocks": {"count": 0, "pieces": ["boulder_wet", "boulder_moss"], "d": [-0.4, 0.6], "tall": [0.5, 0.8]}, "cover_range": 90},
   "ground": {"main": "forest_leaves_03", "alt": "sandy_gravel", "uv": 0.28, "alt_uv": 0.34, "saturation": 0.95, "gain": 1.3, "alt_gain": 1.45},
   "stone": "dark_rock",
   "rock": "dark_rock",
   "trees": {"set": "tropics", "models": ["island_tree_01", "island_tree_02", "searsia_lucida", "jacaranda_tree"]},
-  "air": {"vfog": 0.0002, "haze": 0.22, "fill": 1.0, "contrast": 1.12, "saturation": 1.05, "night": 2.6, "moon": [-20, 31], "wave_strength": 0.85,
+  "air": {"vfog": 0.0002, "haze": 0.22, "fill": 1.55, "contrast": 1.12, "saturation": 1.05, "night": 2.6, "moon": [-20, 31], "wave_strength": 0.85,
           "reflect_far": [0.72, 0.70, 0.66], "reflect_near": [0.60, 0.58, 0.54],
           "deep": [0.02, 0.056, 0.048], "shallow": [0.105, 0.15, 0.098],
-          "shore_fade": 1.0, "shore_foam": 0.03, "meniscus": 1.0}
+          "shore_fade": 1.0, "shore_foam": 0.03, "meniscus": 1.0, "mirror_wobble": 0.075}
 }
