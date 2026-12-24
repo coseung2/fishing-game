@@ -84,7 +84,8 @@ void fragment() {
 	vec2 slope = nt.rg * 2.0 - 1.0;
 	float open = COLOR.r;
 	bool moss = tissue == 2 && !green;
-	if (moss) leaf.rgb *= mix(vec3(1.0, 0.94, 0.66), vec3(1.0), open); // the shade's blue sky
+	// Spanish moss is grey with a green cast, not straw; warmer where only the sky's blue reaches it.
+	if (moss) leaf.rgb = mix(vec3(dot(leaf.rgb, vec3(0.3, 0.59, 0.11))), leaf.rgb, 0.55) * vec3(0.72, 0.80, 0.70) * mix(vec3(1.0, 0.95, 0.74), vec3(1.0), open);
 	vec3 base = leaf.rgb * mix(vec3(1.0), mix(tint_a, tint_b, own.x), nt.b) * gain;
 	// No two trees, and no two sprays, are the same green.
 	base *= mix(0.82, 1.16, own.y) * (0.86 + 0.28 * COLOR.b);

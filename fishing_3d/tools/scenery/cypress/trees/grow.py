@@ -22,6 +22,16 @@ def on(q,t):
  t=max(0.,min(.9999999,t))*(len(q)-1);i=int(t);return mix(q[i],q[i+1],t-i)
 def lin(rgb):
  a=np.array(rgb)/255.;return np.where(a>.04045,((a+.055)/1.055)**2.4,a/12.92)
+def bent(q,r):
+ # A limb leaves the bole and turns up over a hand's breadth, never at a corner:
+ # square, its elbow was a sawn stump to whoever stood under it.
+ q=np.array(q,float);r=np.array(r,float)
+ for _ in range(2):
+  a=[q[0]];b=[r[0]]
+  for i in range(len(q)-1):
+   for t in ((.25,.75) if 0<i<len(q)-2 else (.75,) if i==0 else (.25,)):a.append(mix(q[i],q[i+1],t));b.append(mix(r[i],r[i+1],t))
+  q=np.array(a+[q[-1]]);r=np.array(b+[r[-1]])
+ return q,r
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 
 @dataclass
@@ -34,6 +44,7 @@ class Beard: p:np.ndarray;side:np.ndarray;long:float;spread:float;id:int;host:in
 class Tree:
  wood:list=field(default_factory=list);fans:list=field(default_factory=list);beards:list=field(default_factory=list)
  def branch(self,q,r,o):
+  if o in (1,2) and len(q)==4:q,r=bent(q,r)
   b=Bough(np.array(q),np.array(r),o,len(self.wood));self.wood.append(b);return b
 
 def skeleton(name):
@@ -108,7 +119,9 @@ def tube(s,b,L,oak=False,moss=False,sides=0):
  if sides:geom=sides
  if not geom:return
  q,r=b.q,b.r;i=b.id
- if L>=2 and len(q)>6:
+ if L>=2 and b.order in (1,2) and len(q)>4:
+  ids=np.unique(np.round(np.linspace(0,len(q)-1,5 if L==2 else 4)).astype(int));q=q[ids];r=r[ids]
+ elif L>=2 and len(q)>6:
   ids=([0,1,3,5,6,8,10,len(q)-1] if L==2 else [0,1,4,6,9,len(q)-1]);ids=sorted(set(j for j in ids if j<len(q)));q=q[ids];r=r[ids]
  if L>=2 and len(q)==4 and b.order!=2:q=q[[0,2,3]];r=r[[0,2,3]]
  rings=[];last=None; travel=0.;turn=key(i+3)*TAU;tiling=max(1,round(TAU*r[0]/1.9))

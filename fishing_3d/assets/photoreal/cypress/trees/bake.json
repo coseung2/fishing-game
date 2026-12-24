@@ -5,22 +5,22 @@
       "seed": 184903,
       "triangles_bark_foliage_beard": [
         [
-          18668,
+          21260,
           52280,
           10928
         ],
         [
-          4792,
+          6520,
           10860,
           6552
         ],
         [
-          2422,
+          2662,
           4320,
           2288
         ],
         [
-          736,
+          720,
           1920,
           436
         ]
@@ -45,29 +45,29 @@
       ],
       "host_boughs": 626,
       "moss_host_anchors": 72,
-      "bytes": 5284448,
-      "sha256": "ec6c2652e50127f19c3b3c1463ecb69a13bbf5db920e5a748fa271340f56bc8f"
+      "bytes": 5404304,
+      "sha256": "050519262eff821c0ee87a8cf40d41b841b1be9ea99b4671e9663b20daf3de91"
     },
     "bald_fork": {
       "seed": 184921,
       "triangles_bark_foliage_beard": [
         [
-          18808,
+          21400,
           52336,
-          10944
+          10960
         ],
         [
-          4892,
+          6620,
           10872,
-          6564
+          6576
         ],
         [
-          3068,
+          3308,
           4320,
           2296
         ],
         [
-          776,
+          744,
           1920,
           436
         ]
@@ -75,11 +75,11 @@
       "leaf_and_moss_cards": [
         [
           6542,
-          684
+          685
         ],
         [
           2718,
-          547
+          548
         ],
         [
           1080,
@@ -92,29 +92,29 @@
       ],
       "host_boughs": 627,
       "moss_host_anchors": 72,
-      "bytes": 5317808,
-      "sha256": "76c41fdf24c6ee97c5c0f37fc7d6476c5354cb3d95c0fbb29aa26be63864829b"
+      "bytes": 5437976,
+      "sha256": "18c37e7afebb39342c83cff089a6fae5dce6bbfda30882a9725d56fd0041e45f"
     },
     "water_oak": {
       "seed": 44173,
       "triangles_bark_foliage_beard": [
         [
-          15300,
+          17460,
           36488,
           8848
         ],
         [
-          3840,
+          5280,
           8916,
           5304
         ],
         [
-          2210,
+          2410,
           3520,
           1856
         ],
         [
-          720,
+          672,
           1280,
           352
         ]
@@ -139,8 +139,8 @@
       ],
       "host_boughs": 504,
       "moss_host_anchors": 22,
-      "bytes": 4019828,
-      "sha256": "b7e58f0c75c06bfba86ba49450b0f2e09e40162f426a972f4f065fc24dfe824e"
+      "bytes": 4117936,
+      "sha256": "10c604a4cea7e7de69412bebb3118f281ecc8bf9c4ed56b295f1de6e50d5b05b"
     },
     "knee": {
       "seed": 184907,
