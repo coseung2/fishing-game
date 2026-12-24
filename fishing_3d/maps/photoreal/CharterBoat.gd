@@ -70,6 +70,10 @@ static func hang(parent: Node3D, parts: Dictionary, mats: Dictionary, own := {})
 		o.material_override = own.get(name, mats.get(name))
 		if not name in ['hull', 'white', 'trim', 'glass']: o.layers = 2
 		if name in ['glass', 'bulb']: o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# The bulwark's moulded frames cast a many-lobed shadow across its own
+		# inner sheet that reads as a leaf fluttering there; its softly shaped
+		# foot and eave shading comes from the shader and the capping instead.
+		if name == 'bulwark': o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(o)
 
 
@@ -478,9 +482,9 @@ func _hull(full: bool) -> void:
 	for i in steps + 1:
 		var t := lerpf(.985, (WALL + .035) / (STERN - BOW), i / float(steps))
 		var brim := side(t, girth(t, sheer(t) - DECK))
-		var edge := maxf(brim.x - WALL - .012, .012)
+		var edge := maxf(brim.x - WALL + .026, .012)
 		var round_ := brim.z - (STERN - corner)
-		if round_ > 0.0: edge = minf(edge, beam(0.0) - corner + sqrt(maxf(pow(corner - WALL - .012, 2.0) - round_ * round_, .0)))
+		if round_ > 0.0: edge = minf(edge, beam(0.0) - corner + sqrt(maxf(pow(corner - WALL + .026, 2.0) - round_ * round_, .0)))
 		var row := PackedVector3Array()
 		var tint := []
 		for k in 17:
@@ -491,6 +495,13 @@ func _hull(full: bool) -> void:
 		floor_rows.append(row)
 		floor_tints.append(tint)
 	sheet(to('deck'), floor_rows, func(_p: Vector3) -> Vector3: return Vector3.UP, floor_tints)
+	# A continuous 2 cm half-round moulding along the wall's foot, half sunk into
+	# the bulwark and the deck, closes the seam all the way round.
+	var cove := []
+	for r: Array in rim(WALL + .012, steps, 1.0):
+		var out: Vector3 = r[1]
+		cove.append([r[0] - out * .014 + Vector3.DOWN * .002, out, r[2]])
+	sweep(to('bulwark'), cove, oval(Vector2(.020, .020), 12, .85))
 	if not full: return
 	# Freeing ports through the side at deck level: a drain hole outside, a
 	# framed and barred slot inside.
@@ -582,6 +593,17 @@ func _frames(steps: int) -> void:
 			tints.append(tint)
 		var inward: Vector3 = -(levels[4][i][1] as Vector3)
 		sheet(to('bulwark'), rows, func(_p: Vector3) -> Vector3: return inward, tints)
+		# Its two fastenings, one under the capping and one on the foot, are what
+		# the rust runs and the dirt start from.
+		for kk: int in [1, 7]:
+			var aa: Array = levels[kk][i]
+			var bb: Array = levels[kk][i + 1]
+			var bat: Vector3 = (aa[0] as Vector3).lerp(bb[0], f)
+			var bout: Vector3 = ((aa[1] as Vector3).lerp(bb[1], f)).normalized()
+			var bside := Vector3(-bout.z, 0, bout.x)
+			var bfoot := 1.0 + .5 * smoothstep(.80, 1.0, kk / 8.0)
+			var axis := Basis(bside, -bout, bside.cross(-bout)).orthonormalized()
+			turned('alloy', bat - bout * (.038 * bfoot), [Vector2(.0, 0), Vector2(.009, 0), Vector2(.009, .0028), Vector2(.0062, .0058), Vector2(.0, .0064)], 8, axis)
 
 
 func _rails(full: bool) -> void:
@@ -616,6 +638,37 @@ func _rails(full: bool) -> void:
 
 # --- The wheelhouse ------------------------------------------------------------------
 
+## A wheelhouse wall laid in 3-4 overlapping sheets: each stands 1.5-4.5 mm
+## proud of the next, so its joint is a shallow physical step edge and shadow,
+## never a thin drawn seam line.
+func stepped_wall(o: Vector3, u: Vector3, n: Vector3, holes: Array, spans: Array, height: float) -> void:
+	var long: float = spans[-1][1]
+	panel('white', 'inner', o, u, Vector3.UP, Vector2(long, height), holes, n)
+	for q: Array in spans:
+		var a: float = q[0]
+		var b: float = q[1]
+		var d: float = q[2]
+		var hs := []
+		for h: Rect2 in holes:
+			if h.position.x >= a - .001 and h.end.x <= b + .001:
+				hs.append(Rect2(h.position.x - a, h.position.y, h.size.x, h.size.y))
+		panel('white', 'inner', o + u * a + n * d, u, Vector3.UP, Vector2(b - a, height), hs, n, d + .020)
+		# Close each panel's top, foot and side edges back down to the sheet behind.
+		var w := to('white')
+		quad(w, o + u * a + Vector3.UP * height + n * d, o + u * b + Vector3.UP * height + n * d, o + u * b + Vector3.UP * height, o + u * a + Vector3.UP * height, Vector3.UP)
+		quad(w, o + u * a + n * d, o + u * b + n * d, o + u * b, o + u * a, Vector3.DOWN)
+		quad(w, o + u * a + n * d, o + u * a + Vector3.UP * height + n * d, o + u * a + Vector3.UP * height, o + u * a, -u)
+		quad(w, o + u * b + n * d, o + u * b + Vector3.UP * height + n * d, o + u * b + Vector3.UP * height, o + u * b, u)
+
+
+## The four small screws that fix a window frame at its rounded corners; the
+## damp runs on the paint start from these real fastenings.
+func wall_screw(o: Vector3, u: Vector3, v: Vector3, n: Vector3, h: Rect2, inset := .015) -> void:
+	for sx: float in [h.position.x + inset, h.end.x - inset]:
+		for sy: float in [h.position.y + inset, h.end.y - inset]:
+			turned('alloy', o + u * sx + v * sy + n * .012, [Vector2(.0, 0), Vector2(.0072, 0), Vector2(.0072, .0028), Vector2(.0048, .0052), Vector2(.0, .0056)], 8, Basis(u, n, u.cross(n)).orthonormalized())
+
+
 func _house(full: bool) -> void:
 	var y := DECK
 	var c := .09
@@ -626,7 +679,7 @@ func _house(full: bool) -> void:
 		var o := Vector3(HOUSE_X * s, y, HOUSE_AFT - c)
 		var u := Vector3(0, 0, -1)
 		var holes := [Rect2(.30, 1.24, 1.02, .66), Rect2(1.50, 1.24, 1.02, .66), Rect2(2.70, 1.24, .66, .66)]
-		panel('white', 'inner', o, u, Vector3.UP, Vector2(long, HOUSE_H), holes, Vector3(s, 0, 0))
+		stepped_wall(o, u, Vector3(s, 0, 0), holes, [[0.0, .156, .0080], [.156, 1.376, .0022], [1.376, 2.596, .0060], [2.596, long, .0030]], HOUSE_H)
 		for h: Rect2 in holes:
 			pane(o, u, Vector3.UP, h, Vector3(s, 0, 0))
 			frame('rubber', o, u, Vector3.UP, h, Vector3(s, 0, 0), .013, .004, .06, .002)
@@ -636,18 +689,11 @@ func _house(full: bool) -> void:
 			box('alloy', o + u * .81 + Vector3(s * -.012, 1.57, 0), Vector3(.022, .66, .035), .004)
 			box('alloy', o + u * 2.01 + Vector3(s * -.012, 1.57, 0), Vector3(.022, .66, .035), .004)
 			rod('white', [o + u * .2 + Vector3(s * .012, 2.0, 0), o + u * 3.45 + Vector3(s * .012, 2.03, 0)], .012, 8)
-			# Crisp 10-12 mm lapped sheet joins: the sheet edge stands 6 mm proud
-			# and a silicone bead fills the step, so the joint reads by its real
-			# shadow and bead rather than a painted line. The side panels meet
-			# at the three seams; the aft wall has its own joints clear of the
-			# door and lamp.
-			for jz: float in [4.36, 3.14, 1.92]:
-				box('white', Vector3(HOUSE_X * s + s * .003, y + HOUSE_H * .5, jz), Vector3(.006, HOUSE_H - .06, .012), .0015)
-				rod('silicone', [Vector3(HOUSE_X * s + s * .0062, y + .018, jz + .0062), Vector3(HOUSE_X * s + s * .0062, y + HOUSE_H - .022, jz + .0062)], .0045, 10)
-			if s > 0.0:
-				for jx: float in [-1.30, -0.30, 0.09, 1.31]:
-					box('white', Vector3(jx, y + HOUSE_H * .5, HOUSE_AFT + .003), Vector3(.012, HOUSE_H - .06, .006), .0015)
-					rod('silicone', [Vector3(jx + .0062, y + .018, HOUSE_AFT + .0062), Vector3(jx + .0062, y + HOUSE_H - .022, HOUSE_AFT + .0062)], .0045, 10)
+			# The sheets meet as shallow panel steps (made above): the paint has
+			# no glued-on vertical seam beads. Each window frame is screwed at its
+			# four rounded corners.
+			for h: Rect2 in holes:
+				wall_screw(o, u, Vector3.UP, Vector3(s, 0, 0), h, .015)
 			var bar := Vector3(HOUSE_X * s + s * .055, y + 1.08, 0)
 			rod('steel', [bar + Vector3(0, 0, 1.2), bar + Vector3(0, 0, 4.25)], .014)
 			for z: float in [1.3, 2.7, 4.15]: rod('steel', [bar + Vector3(-s * .06, 0, z), bar + Vector3(0, 0, z)], .011, 8)
@@ -656,9 +702,10 @@ func _house(full: bool) -> void:
 	var ao := Vector3(-HOUSE_X + c, y, HOUSE_AFT)
 	var door := Rect2(1.52, .09, .74, 1.86)
 	var light := Rect2(.18, 1.30, .60, .50)
-	panel('white', 'inner', ao, Vector3.RIGHT, Vector3.UP, Vector2(wide, HOUSE_H), [door, light], Vector3.BACK)
+	stepped_wall(ao, Vector3.RIGHT, Vector3.BACK, [door, light], [[0.0, .066, .0070], [.066, 1.066, .0022], [1.066, 1.456, .0075], [1.456, wide, .0032]], HOUSE_H)
 	pane(ao, Vector3.RIGHT, Vector3.UP, light, Vector3.BACK)
 	frame('rubber', ao, Vector3.RIGHT, Vector3.UP, light, Vector3.BACK, .013, .004, .06)
+	wall_screw(ao, Vector3.RIGHT, Vector3.UP, Vector3.BACK, light, .018)
 	var leaf := ao + Vector3(door.position.x, door.position.y, -.022)
 	var pane_hole := Rect2(.15, 1.02, .44, .62)
 	panel('pale', 'inner', leaf, Vector3.RIGHT, Vector3.UP, door.size, [pane_hole], Vector3.BACK, .03)
@@ -945,7 +992,9 @@ func _deck_gear() -> void:
 	for k in 17: bail.append(pail + Vector3(0, .30, 0) + Basis(Vector3.RIGHT, 1.25) * Vector3(cos(PI * k / 16.0) * .166, sin(PI * k / 16.0) * .166, 0))
 	rod('steel', bail, .0032, 6)
 	# Mooring line flaked down in the quarter, its end made fast.
-	_coil('rope', Vector3(1.80, DECK + .012, 6.92), .15, 6, .0105, [Vector3(1.98, DECK + .014, 6.93), Vector3(2.12, DECK + .013, 6.90), Vector3(2.24, DECK + .013, 6.84), Vector3(2.18, DECK + .011, 6.80), Vector3(2.02, DECK + .008, 6.85), Vector3(1.88, DECK + .006, 6.90), Vector3(1.80, DECK + .007, 6.93)])
+	# The mooring line is one unbroken loop, flaked down and made fast: no loose
+	# cut end lying on the deck.
+	_coil('rope', Vector3(1.80, DECK + .012, 6.92), .15, 6, .0105, [Vector3(1.98, DECK + .014, 6.93), Vector3(2.12, DECK + .013, 6.90), Vector3(2.24, DECK + .013, 6.84), Vector3(2.18, DECK + .011, 6.80), Vector3(2.02, DECK + .008, 6.85), Vector3(1.88, DECK + .006, 6.90), Vector3(1.80, DECK + .007, 6.93)], true)
 	_coil('line', Vector3(-.72, DECK + .014, -4.75), .22, 5, .013, [Vector3(-.46, DECK + .030, -4.93), Vector3(-.34, DECK + .014, -4.98), Vector3(-.12, DECK + .013, -4.93), Vector3(.10, DECK + .013, -4.80), Vector3(.24, DECK + .013, -4.84), Vector3(.33, DECK + .013, -4.98)])
 	# Its end is whipped, and lies where it was dropped.
 	rod('rope', [Vector3(.312, DECK + .013, -4.952), Vector3(.332, DECK + .013, -4.984)], .0148, 12)
@@ -1025,8 +1074,9 @@ static func holders() -> Array:
 	return out
 
 
-## Rope thrown down in a coil, its end led away through `on`.
-func _coil(name: String, at: Vector3, r: float, turns: int, thick: float, on: Array) -> void:
+## Rope thrown down in a coil, its end led away through `on`. Closed folds the
+## tail back into the coil's own first lay, leaving no visible cut end.
+func _coil(name: String, at: Vector3, r: float, turns: int, thick: float, on: Array, closed := false) -> void:
 	var path := []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(at.x * 100.0) + 77
@@ -1037,4 +1087,7 @@ func _coil(name: String, at: Vector3, r: float, turns: int, thick: float, on: Ar
 			var a := TAU * k / 20.0
 			path.append(at + off + Vector3(cos(a) * wide, lap * thick * 1.15 + .004 * sin(a * 2.0 + lap), sin(a) * wide * .86))
 	path.append_array(on)
+	if closed and path.size() > 2:
+		path.append(path[0])
+		path.append(path[1])
 	rod(name, Array(bent(path, .04)), thick, 10)

@@ -484,23 +484,27 @@ void fragment() {
 		// The real waterline plan: foam and the lapping wet band hug the hull
 		// herself, not a wider box round her.
 		float off = off_hull(wp.xz);
-		if (off < 1.0) {
-			// A narrow wet band breathing with the swell, and broken pieces of
-			// fine foam that open and close along her side, their reach ragged
-			// from a hand's width to half a metre so a low eye sees the gaps.
-			float h_lap = 0.5 + 0.5 * sin(TIME * 0.95 - along_f * 0.55 + 2.0 * n(ocean * 0.38));
-			float h_reach = 0.055 + 0.095 * h_lap * (0.55 + 0.45 * n(ocean * 0.65 + 3.0));
+		if (off < 0.42) {
+			// Hull-section coordinates: along her side and out from the paint.
+			// Every noise below is continuous in these two, so the froth tears
+			// into little runs along the hull, never into square plates.
+			vec2 hc = vec2(along_f, off);
+			float h_lap = 0.5 + 0.5 * sin(TIME * 0.95 - along_f * 0.62 + 2.0 * n(ocean * 0.38));
+			// A dark wet breath of water clings to her side 5-12 cm and falls.
+			float h_reach = 0.055 + 0.055 * h_lap * (0.55 + 0.45 * n(ocean * 0.65 + 3.0));
 			wet_band = max(wet_band, 1.0 - smoothstep(0.0, h_reach, off));
-			float reach = 0.09 + 0.60 * smoothstep(0.25, 0.80, n(ocean * 0.55 + vec2(TIME * 0.06, 5.0)));
-			float edge = 1.0 - smoothstep(0.0, reach, off);
-			// Broken pieces with real gaps between them: the patches open along
-			// her side, thin to lace and close again, never a ribbon.
-			float gap = smoothstep(0.47, 0.56, n(ocean * 1.20 + vec2(TIME * 0.10, 3.0)))
-				* (1.0 - smoothstep(0.62, 0.72, n(ocean * 2.1 + vec2(0.0, TIME * 0.07) + 9.0)));
-			float lace_p = 0.40 + 0.60 * smoothstep(0.36, 0.62, n(ocean * 6.5 + vec2(TIME * 0.22, 0.0)) * 0.60
-				+ n(ocean * 15.0 - vec2(TIME * 0.30, 1.0)) * 0.40);
+			// Broken lace against the paint: its reach breathes between 3 and
+			// 25 cm out, with runs opening and closing along her length and the
+			// froth itself broken to fine 3-9 cm flecks with clear gaps between.
+			float breath = smoothstep(0.28, 0.80, n(ocean * 0.72 + vec2(-TIME * 0.05, 5.3)));
+			float reach = mix(0.03, 0.25, breath) * (0.55 + 0.45 * h_lap);
+			reach = clamp(reach + 0.025 * (n(hc * vec2(1.6, 9.0) + vec2(TIME * 0.09, 1.7)) - 0.5), 0.03, 0.25);
+			float edge = 1.0 - smoothstep(reach * 0.55, reach, off + 0.018 * (n(hc * vec2(4.2, 23.0) + vec2(TIME * 0.11, 2.0)) - 0.5));
+			float run = n(hc * vec2(3.1, 1.1) + vec2(TIME * 0.08, 1.3)) * 0.62 + n(hc * vec2(7.7, 0.7) + vec2(-TIME * 0.06, 4.1)) * 0.38;
+			float gap = smoothstep(0.40, 0.58, run);
+			float lace_p = smoothstep(0.30, 0.62, n(hc * vec2(11.0, 31.0) + vec2(TIME * 0.14, 0.0)) * 0.55 + n(hc * vec2(27.0, 74.0) - vec2(TIME * 0.18, 1.0)) * 0.45);
 			float froth = edge * gap * lace_p;
-			white = max(white, 0.95 * froth);
+			white = max(white, 0.90 * froth);
 		}
 	}
 	// Here and there a wave tips over, out where the boat gives it no lee.

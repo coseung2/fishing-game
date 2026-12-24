@@ -461,15 +461,19 @@ func _stern_lamp(parent:Node3D)->void:
 	tool.rod('steel',[Vector3(x,foot_y+.02,z),Vector3(x,2.26,z)],.012,12)
 	tool.turned('alloy',Vector3(x,2.25,z),[Vector2(.018,0),Vector2(.018,.022),Vector2(.030,.032),Vector2(.052,.042),Vector2(.060,.074),Vector2(.050,.100),Vector2(.036,.112),Vector2(.0,.114)],18)
 	tool.turned('brass',Vector3(x,2.35,z),[Vector2(.020,0),Vector2(.020,.020),Vector2(.0,.028)],12)
-	tool.turned('bulb',Vector3(x,2.33,z),[Vector2(.0,0),Vector2(.038,.004),Vector2(.048,.028),Vector2(.046,.072),Vector2(.035,.100),Vector2(.026,.114),Vector2(.0,.118)],20)
-	# Enamel cowl seated over the globe rim and held by three brass stays
-	# from the housing; one continuous support from pole to cowl.
-	tool.turned('pale',Vector3(x,2.50,z),[Vector2(.090,-.052),Vector2(.093,-.047),Vector2(.075,-.012),Vector2(.052,.012),Vector2(.034,.020),Vector2(.030,.034),Vector2(.0,.036)],24)
+	tool.turned('bulb', Vector3(x,2.33,z), [Vector2(.0,0), Vector2(.024,.001), Vector2(.038,.006), Vector2(.046,.018), Vector2(.048,.032), Vector2(.047,.052), Vector2(.043,.074), Vector2(.035,.098), Vector2(.026,.114), Vector2(.0,.118)], 28)
+	# A pressed enamel shade with a soft bell profile and a smooth round
+	# crown, held by three brass stays; no hard cone faces.
+	tool.turned('pale', Vector3(x,2.50,z), [Vector2(.090,-.052),Vector2(.093,-.050),Vector2(.092,-.043),Vector2(.087,-.033),Vector2(.079,-.022),Vector2(.069,-.011),Vector2(.058,-.001),Vector2(.048,.008),Vector2(.040,.016),Vector2(.034,.025),Vector2(.031,.035),Vector2(.026,.043),Vector2(.018,.047),Vector2(.0,.049)], 48)
 	for k in 3:
 		var a:=TAU*(k/3.0)+.52
 		var way:=Vector3(cos(a),0,sin(a))
-		tool.rod('brass',Array(CharterBoat.bent([Vector3(x,2.31,z)+way*.056,Vector3(x,2.375,z)+way*.075,Vector3(x,2.43,z)+way*.086,Vector3(x,2.462,z)+way*.086],.02)),.0046,6)
-	tool.turned('brass',Vector3(x,2.536,z),[Vector2(.020,0),Vector2(.020,.010),Vector2(.010,.020),Vector2(.0,.022)],12)
+		var stay:=[]
+		for j in 7:
+			var t:=j/6.0
+			stay.append(Vector3(x,lerpf(2.31,2.462,t)+.013*sin(t*PI),z)+way*(.056+.030*sin(t*PI*.86)))
+		tool.rod('brass',stay,.0042,8)
+	tool.turned('brass',Vector3(x,2.536,z),[Vector2(.020,0),Vector2(.020,.010),Vector2(.010,.020),Vector2(.0,.022)],18)
 	# Cable leaves the housing underside, runs down the pole and enters the
 	# capping below its face: no bare end hanging in the air.
 	tool.rod('plastic',Array(CharterBoat.bent([Vector3(x,2.252,z+.018),Vector3(x+.010,2.22,z+.026),Vector3(x+.024,2.12,z+.030),Vector3(x+.016,1.98,z+.020),Vector3(x+.009,1.87,z+.030),Vector3(x+.045,1.78,z+.040),Vector3(x+.095,1.730,z+.020)],.035)),.0065,6)
@@ -793,9 +797,12 @@ func _own_boat()->void:
 	CharterBoat.hang(own,keep('own_boat',func()->Dictionary: return CharterBoat.shape(true)),_finishes)
 	_fenders(own,[-2.6,.3,3.2,5.9])
 	for side in [-1.0,1.0]: _lamp_light(own,Vector3(2.0*side,4.0,3.0),1.6,20.0)
-	# The aft lamp under the roof edge throws its light on the stern deck and
-	# rail, and the roof lights spill down the sides.
-	_lamp_light(own,Vector3(0,4.4,5.4),1.3,20.0)
+	# The aft deck lamp under the roof eave throws a broad soft pool down the
+	# stern deck, rail and the inside of the bulwark, not only the capping.
+	_lamp_light(own,Vector3(0,3.18,5.90),3.2,11.0)
+	# The two flood lamps on the after wall fill the inner stern bulwark.
+	for fx in [-.62, 1.02]:
+		_lamp_light(own,Vector3(fx,3.02,4.78),0.95,8.0,0.0,1.35)
 	_stern_lamp(own)
 	_names(own,'푸른여호','여 수')
 	var rod:=_tackle()
