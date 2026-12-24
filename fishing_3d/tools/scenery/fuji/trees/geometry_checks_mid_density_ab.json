@@ -1,0 +1,178 @@
+{
+  "momiji": {
+    "source_sha256": "880add5ed5a77a89027aac5b7618fad8e017affc87afeb4306b2ce45f239e41d",
+    "candidate_sha256": "6d17e56ed64f5636e9daf6aa171876c62f9a0a4bebbcd81eb4a5be0c36bec3fe",
+    "unchanged_actual_meshes": {
+      "l0": true,
+      "l1": true,
+      "l2": true,
+      "l3": true,
+      "grove_l2": true,
+      "grove_l5": true
+    },
+    "near_mid": {
+      "grove_l3": {
+        "units": 1536,
+        "nested": true,
+        "socket": {
+          "count": 1536,
+          "unbracketed_sockets": 0,
+          "max_bracket_distance_m": 0.00471,
+          "first_unbracketed_ids": []
+        },
+        "topology": [
+          {
+            "triangles": 4776,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 9216,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "min_signed_volume_model_m3": 9.90351560147573e-07,
+        "nonpositive": 0,
+        "physical_leaf_world_6_13m": [
+          0.05015305116095273,
+          0.05795833355833087
+        ],
+        "pigments_dark_red_red_orange_green": [
+          334,
+          556,
+          498,
+          148
+        ],
+        "linear_G_R_median": 0.0974665710655748
+      },
+      "grove_l4": {
+        "units": 804,
+        "nested": true,
+        "socket": {
+          "count": 804,
+          "unbracketed_sockets": 0,
+          "max_bracket_distance_m": 0.00471,
+          "first_unbracketed_ids": []
+        },
+        "topology": [
+          {
+            "triangles": 3170,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 4824,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "min_signed_volume_model_m3": 9.90351560147573e-07,
+        "nonpositive": 0,
+        "physical_leaf_world_6_13m": [
+          0.05015305116095273,
+          0.05795833355833087
+        ],
+        "pigments_dark_red_red_orange_green": [
+          170,
+          288,
+          284,
+          62
+        ],
+        "linear_G_R_median": 0.0974665710655748
+      }
+    }
+  },
+  "kuromatsu": {
+    "source_sha256": "94f8a745aa82648a5a62c1e8e4baa8b2164021388b35252d795d9ecc93712265",
+    "candidate_sha256": "48c35d367484c3acffc5f9ed4a8649dc0c8563940d6300e14f2c50ee2e94fab0",
+    "unchanged_actual_meshes": {
+      "l0": true,
+      "l1": true,
+      "l2": true,
+      "l3": true,
+      "grove_l2": true,
+      "grove_l5": true
+    },
+    "near_mid": {
+      "grove_l3": {
+        "units": 1950,
+        "nested": true,
+        "socket": {
+          "count": 1950,
+          "unbracketed_sockets": 0,
+          "max_bracket_distance_m": 0.00521,
+          "first_unbracketed_ids": []
+        },
+        "topology": [
+          {
+            "triangles": 5984,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 7800,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "min_signed_volume_model_m3": 5.858922052429338e-07,
+        "nonpositive": 0,
+        "physical_leaf_world_6_13m": null,
+        "pigments_dark_red_red_orange_green": null,
+        "linear_G_R_median": null
+      },
+      "grove_l4": {
+        "units": 1025,
+        "nested": true,
+        "socket": {
+          "count": 1025,
+          "unbracketed_sockets": 0,
+          "max_bracket_distance_m": 0.00521,
+          "first_unbracketed_ids": []
+        },
+        "topology": [
+          {
+            "triangles": 3894,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          },
+          {
+            "triangles": 4100,
+            "degenerate": 0,
+            "unpaired_edges": 0,
+            "nonmanifold_edges": 0,
+            "edge_winding_errors": 0,
+            "opposing_normal_fraction": 0.0
+          }
+        ],
+        "min_signed_volume_model_m3": 5.858922052429338e-07,
+        "nonpositive": 0,
+        "physical_leaf_world_6_13m": null,
+        "pigments_dark_red_red_orange_green": null,
+        "linear_G_R_median": null
+      }
+    }
+  }
+}

@@ -12,6 +12,9 @@ uniform float model_height=7.0;
 uniform vec4 ranges=vec4(-1,1,-1,1);
 varying flat vec2 lod_weight;
 varying flat float far_mix;
+varying flat vec3 far_face_normal;
+varying flat vec3 far_local_view;
+varying flat float far_height_mix;
 void vertex(){
  vec3 root=MODEL_MATRIX[3].xyz;
  float s=length(MODEL_MATRIX[1].xyz);
@@ -21,6 +24,12 @@ void vertex(){
  weights.y = ranges.z < 0.0 ? 0.0 : smoothstep(ranges.z-ranges.w,ranges.z+ranges.w,d);
  lod_weight = weights;
  far_mix = smoothstep(75.0,135.0,d);
+ // Actual far envelope view direction in specimen space. The atlas was
+ // baked from nominal 10m real source; larger tree instances need smoothly
+ // normalized secondary face coverage, not a camera-specific visibility hack.
+ far_face_normal = NORMAL;
+ far_local_view = normalize(inverse(mat3(MODEL_MATRIX))*(CAMERA_POSITION_WORLD-root));
+ far_height_mix = smoothstep(7.0,13.0,s*model_height);
  if((mirror_only&&CAMERA_POSITION_WORLD.y>=0.0)||weights.x<=0.0||weights.y>=1.0){VERTEX=vec3(0.0);}
  else{
   float fraction=clamp(VERTEX.y/model_height,0.0,1.0);
@@ -40,6 +49,14 @@ void fragment(){
  vec4 dense = texture(atlas_map,UV);
  float select_dense = fract(52.9829189*fract(dot(floor(UV*1024.0),vec2(.06711056,.00583715))));
  vec4 leaf = select_dense < far_mix ? dense : sparse;
+ vec3 components = abs(far_local_view);
+ float primary = max(components.x,max(components.y,components.z));
+ float secondary = components.x+components.y+components.z-primary-min(components.x,min(components.y,components.z));
+ float facing = max(0.0,dot(far_face_normal,far_local_view));
+ float normalized_face = min(1.0,sqrt(facing/max(primary,.0001))*(1.0-.30*secondary/max(primary,.0001)));
+ float face_weight = mix(1.0,normalized_face,far_height_mix);
+ float select_face = fract(52.9829189*fract(dot(floor(UV*1024.0),vec2(.109561,.037227))+13.73));
+ if(select_face>=face_weight)discard;
  ALBEDO=leaf.rgb*(1.0-.10*clamp(rain_wet,0.,1.));
  ALPHA=leaf.a;
  ALPHA_SCISSOR_THRESHOLD=.32;

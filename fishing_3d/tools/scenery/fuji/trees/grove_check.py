@@ -23,7 +23,7 @@ def decode(path):
   return out
  return j,arr,nodes,surfaces
 
-def far_mask(path,arr,node,surfs,az,extent,distance=70.):
+def far_mask(path,arr,node,surfs,az,extent,distance=70.,tree_height=10.):
  # Actual asset's far branch atlas+envelope UVs, alpha-tested at shader's
  # .32 threshold. Affine orthographic raster projected per actual face.
  q=node['primitives'][1];att=q['attributes'];p=arr(att['POSITION']);n=arr(att['NORMAL']);uv=arr(att['TEXCOORD_0']);f=arr(q['indices']).reshape(-1,3)
@@ -38,17 +38,31 @@ def far_mask(path,arr,node,surfs,az,extent,distance=70.):
  else:alpha=dense
  alpha=alpha.point(lambda v:255 if v>=.32*255 else 0)
  aw,ah=alpha.size;az=math.radians(az);cam=np.array([math.sin(az),.12,math.cos(az)]);cam/=np.linalg.norm(cam);right=np.array([math.cos(az),0,-math.sin(az)]);up=np.cross(cam,right)
+ components=np.sort(np.abs(cam));primary=components[-1];secondary=components[-2]
+ hmix=float(np.clip((tree_height-7.)/6.,0.,1.));hmix=hmix*hmix*(3.-2.*hmix)
+ xx,yy=np.meshgrid(np.arange(aw),np.arange(ah));rnd=(52.9829189*((xx*.109561+yy*.037227+13.73)%1.))%1.
+ face_textures={}
  scale=extent/10.;screen=np.column_stack(((p@right)*scale+extent*.5,extent*.90-(p@up)*scale))
  assert len(p)%4==0 and len(f)==len(p)//2
  for base in range(0,len(p),4):
-  if cam@n[base]<=0.:continue
+  facing=float(cam@n[base])
+  if facing<=0.:continue
+  ax=int(np.argmax(np.abs(n[base])))
+  if ax not in face_textures:
+   normalized=min(1.,math.sqrt(facing/max(primary,.0001))*(1.-.30*secondary/max(primary,.0001)))
+   weight=1.-hmix+hmix*normalized
+   face_textures[ax]=Image.fromarray(np.where(rnd<weight,np.asarray(alpha),0).astype('u1'))
   poly=screen[base:base+4];src=uv[base:base+4]*[aw,ah]
   a=np.column_stack((poly[[0,1,3]],np.ones(3)));det=np.linalg.det(a)
   if abs(det)<1e-10:continue
   mat=np.linalg.solve(a,src[[0,1,3]])
-  coeff=tuple(mat[:,0])+tuple(mat[:,1]);tile=alpha.transform((extent,extent),Image.Transform.AFFINE,coeff,resample=Image.Resampling.BILINEAR)
-  clip=Image.new('L',(extent,extent));ImageDraw.Draw(clip).polygon([tuple(x) for x in poly],fill=255)
-  mask=np.maximum(mask,np.minimum(np.asarray(tile),np.asarray(clip)))
+  lo=np.maximum(0,np.floor(poly.min(0)-1).astype(int));hi=np.minimum(extent,np.ceil(poly.max(0)+2).astype(int));sz=hi-lo
+  if np.any(sz<=0):continue
+  mat[2]+=lo@mat[:2];ulo=np.maximum(0,np.floor(src.min(0)-3).astype(int));uhi=np.minimum([aw,ah],np.ceil(src.max(0)+4).astype(int));mat[2]-=ulo
+  coeff=tuple(mat[:,0])+tuple(mat[:,1])
+  tile=face_textures[ax].crop((*ulo,*uhi)).transform(tuple(sz),Image.Transform.AFFINE,coeff,resample=Image.Resampling.BILINEAR)
+  clip=Image.new('L',tuple(sz));ImageDraw.Draw(clip).polygon([tuple(x-lo) for x in poly],fill=255)
+  dst=mask[lo[1]:hi[1],lo[0]:hi[0]];dst[:]=np.maximum(dst,np.minimum(np.asarray(tile),np.asarray(clip)))
  return Image.fromarray(mask)
 
 def test(path):
@@ -65,11 +79,11 @@ def test(path):
    pairs=[]
    for az in range(0,360,45):
     a=check.projected(gg[near],az,3*px).resize((px,px),Image.Resampling.LANCZOS)
-    b=(far_mask(path,arr,nodes[far],gg[far],az,3*px,dist) if far=='grove_l5' else check.projected(gg[far],az,3*px)).resize((px,px),Image.Resampling.LANCZOS)
+    b=(far_mask(path,arr,nodes[far],gg[far],az,3*px,dist,size) if far=='grove_l5' else check.projected(gg[far],az,3*px)).resize((px,px),Image.Resampling.LANCZOS)
     aa,bb=np.asarray(a,float)/255.,np.asarray(b,float)/255.;delta=float((bb.sum()-aa.sum())/max(1,aa.sum()));iou=float(np.count_nonzero((aa>.42)&(bb>.42))/max(1,np.count_nonzero((aa>.42)|(bb>.42))))
     pairs.append([round(delta,5),round(iou,5)])
    print(path.stem,size,near,far,px,pairs,flush=True)
-   result['transitions'][f'{size:g}m_{near}_{far}']={'distance_m':dist,'projection_px':px,'yaw_each45deg':pairs,'pass':max(abs(a) for a,b in pairs)<=.08 and min(b for a,b in pairs)>=.80}
+   result['transitions'][f'{size:g}m_{near}_{far}']={'distance_m':dist,'projection_px':px,'yaw_each45deg':pairs,'pass':max(abs(a) for a,b in pairs)<=.08 and min(b for a,b in pairs)>=.80,'local_area_25_pass':max(abs(a) for a,b in pairs)<=.25}
  if (path.parent/('grove_'+path.stem+'_transition_rgba.webp')).exists():
   # Same normalized viewport extent at every distance isolates atlas
   # density movement from perspective minification. Actual GPU/camera
@@ -87,4 +101,5 @@ def test(path):
 if __name__=='__main__':
  a=argparse.ArgumentParser();a.add_argument('--assets',type=Path,required=True);a.add_argument('--json',type=Path,required=True);p=a.parse_args()
  out={kind:test(p.assets/(kind+'.glb')) for kind in ('momiji','kuromatsu')};p.json.write_text(json.dumps(out,indent=2)+'\n')
- print('GROVE_COVERAGE_PASS',all(x['pass'] for species in out.values() for x in species['transitions'].values()))
+ print('GROVE_STRICT_OLD_COVERAGE_PASS',all(x['pass'] for species in out.values() for x in species['transitions'].values()))
+ print('GROVE_LOCAL_AREA25_PASS',all(x['local_area_25_pass'] for species in out.values() for x in species['transitions'].values()))

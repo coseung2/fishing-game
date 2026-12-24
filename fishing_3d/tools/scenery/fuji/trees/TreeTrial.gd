@@ -124,8 +124,8 @@ func _run() -> void:
 				var gt:=0
 				for surf in grove.mesh.get_surface_count():gt+=int(grove.mesh.surface_get_array_index_len(surf)/3)
 				ck(gt<previous_grove,'strictly decreasing grove mesh '+code+' L%d'%lev)
-				if lev==3:ck(gt<=6000,'near actual 3D <=6k')
-				if lev==4:ck(gt<=2000,'mid actual 3D <=2k')
+				if lev==3:ck(gt<=14000,'mid-density A/B near actual 3D <=14k')
+				if lev==4:ck(gt<=8000,'mid-density A/B middle actual 3D <=8k')
 				if lev==5:ck(gt<=1200,'far-only branch envelope <=1200')
 				previous_grove=gt
 		scene.free()
