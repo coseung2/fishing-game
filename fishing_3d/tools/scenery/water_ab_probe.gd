@@ -1,7 +1,7 @@
 extends SceneTree
 ## Same-frame A/A and caustics check of the photoreal water, in the game's own
 ## light and from a given eye, on Forward+.
-## godot --rendering-method forward_plus --audio-driver Dummy --fixed-fps 60 --path . --script tools/scenery/water_ab_probe.gd ++ <place id> <output.png> [eye=<x>,<y>,<z>] [yaw=<deg>] [pitch=<deg>] [fov=<deg>] [size=<w>x<h>] [on=clock|time] (spans=<from>-<to>,... | from=<s> to=<s>) [roi=<name>:<x0>,<y0>,<x1>,<y1> ...] [sheet=<frames>] [keep=<folder>] [keep_views=4|5] [skip=0|1] [frames=<n>] [caustics=<strength>]
+## godot --rendering-method forward_plus --audio-driver Dummy --fixed-fps 60 --path . --script tools/scenery/water_ab_probe.gd ++ <place id> <output.png> [eye=<x>,<y>,<z>] [yaw=<deg>] [pitch=<deg>] [fov=<deg>] [size=<w>x<h>] [on=clock|time] (spans=<from>-<to>,... | from=<s> to=<s>) [roi=<name>:<x0>,<y0>,<x1>,<y1> ...] [sheet=<frames>] [keep=<folder>] [keep_views=4|5] [skip=0|1] [frames=<n>] [caustics=<strength>] [gobo=<alpha>] [period=day|dawn|dusk|night] [weather=clear|overcast|rain|fog]
 ## Builds the place whole, as the game builds it (MapCatalog.create, with its
 ## weather, sun, sky and the photoreal tier's air), and lets it run as in the
 ## game. The eye is the one given (the camera's world position in metres, its
@@ -19,6 +19,8 @@ extends SceneTree
 ##       difference has to beat);
 ##   C0: the same water with the caustics off;
 ##   C1: the same water with the caustics at `caustics` (0.8 unless given);
+## With gobo=<alpha>, C0/C1 instead differ only in gobo_alpha (0/value),
+## retaining both original bed-caustic strengths and other water parameters.
 ##   N: no water at all, so the pixels the water covers can be told.
 ## The place's water itself moves to render layer 14 and the copies are on
 ## 11 to 13, layers nothing else in the game uses and the mirror (layer 1)
@@ -107,7 +109,7 @@ const NONE := 0
 const WATER := 1
 const SHALLOW_WATER := 2
 const DRY := 3
-const KNOWN := ['eye', 'yaw', 'pitch', 'fov', 'size', 'on', 'spans', 'from', 'to', 'roi', 'sheet', 'keep', 'keep_views', 'skip', 'frames', 'caustics']
+const KNOWN := ['eye', 'yaw', 'pitch', 'fov', 'size', 'on', 'spans', 'from', 'to', 'roi', 'sheet', 'keep', 'keep_views', 'skip', 'frames', 'caustics', 'gobo', 'period', 'weather']
 ## Rows to one PNG (a 1080p view's cells are 180 high; 16384 is the most).
 const ROWS := 80
 ## The views' names, in the order they are drawn.
@@ -133,7 +135,7 @@ func _run() -> void:
 		else:
 			args.append(arg)
 	if args.size() != 2 or not _valid(options) or not _valid_boxes(boxes):
-		printerr("Pass <place id> <output.png> and optionally eye=<x>,<y>,<z> yaw=<deg> pitch=<deg> fov=<deg> size=<w>x<h> on=clock|time spans=<from>-<to>,... from=<s> to=<s> roi=<name>:<x0>,<y0>,<x1>,<y1> sheet=<frames> keep=<folder> keep_views=4|5 skip=0|1 frames=<n> caustics=<strength>")
+		printerr("Pass <place id> <output.png> and optionally eye=<x>,<y>,<z> yaw=<deg> pitch=<deg> fov=<deg> size=<w>x<h> on=clock|time spans=<from>-<to>,... from=<s> to=<s> roi=<name>:<x0>,<y0>,<x1>,<y1> sheet=<frames> keep=<folder> keep_views=4|5 skip=0|1 frames=<n> caustics=<strength> gobo=<alpha> period=<day|dawn|dusk|night> weather=<clear|overcast|rain|fog>")
 		quit(2)
 		return
 	var id: String = args[0]
@@ -164,7 +166,9 @@ func _run() -> void:
 	var keep_a2 := str(options.get('keep_views', '4')) == '5'
 	var skip := str(options.get('skip', '0')) == '1'
 	var most := int(options.get('frames', '100000'))
-	var strength := float(options.get('caustics', '0.8'))
+	var test_gobo := options.has('gobo')
+	var feature := 'gobo_alpha' if test_gobo else 'caustics'
+	var strength := float(options.get('gobo', '0.26')) if test_gobo else float(options.get('caustics', '0.8'))
 	var wh := str(options.get('size', '1920x1080')).split('x')
 	var size := Vector2i(int(wh[0]), int(wh[1]))
 
@@ -180,6 +184,10 @@ func _run() -> void:
 		quit(1)
 		return
 	root.add_child(world)
+	# Apply a fixed hour/weather before cloning shader materials. It is
+	# taken immediately by WeatherLook on its first call.
+	if (options.has('period') or options.has('weather')) and world.skies != null:
+		world.skies.want(str(options.get('period', 'day')), str(options.get('weather', 'clear')))
 	var water := world.water as MeshInstance3D
 	var mat := water.material_override as ShaderMaterial if water else null
 	if mat == null or mat.shader == null or not mat.shader.resource_path.ends_with('WaterReal.gdshader'):
@@ -187,15 +195,17 @@ func _run() -> void:
 		quit(1)
 		return
 
+	if test_gobo:
+		print("WATER_GOBO %s alpha=%s test=%f blur=%s sun=%s direction=%s" % [id, str(mat.get_shader_parameter('gobo_alpha')), strength, str(mat.get_shader_parameter('gobo_blur')), str(mat.get_shader_parameter('gobo_sun')), str(mat.get_shader_parameter('gobo_to_sun'))])
 	# The copies: the same mesh and place, each with its own material on its
 	# own layer, on the place's clock like the water itself.
 	for k in LAYERS.size():
 		var copy := water.duplicate() as MeshInstance3D
 		var m := mat.duplicate() as ShaderMaterial
 		if k == 1:
-			m.set_shader_parameter('caustics', 0.0)
+			m.set_shader_parameter(feature, 0.0)
 		elif k == 2:
-			m.set_shader_parameter('caustics', strength)
+			m.set_shader_parameter(feature, strength)
 		copy.material_override = m
 		copy.layers = 1 << (LAYERS[k] - 1)
 		water.get_parent().add_child(copy)
@@ -385,6 +395,9 @@ func _run() -> void:
 		var aa := _diff(shots[0], shots[1], size)
 		var lift := _lift(shots[3], shots[2], grid, cols)
 		var extra := ""
+		if test_gobo:
+			var rays := _gobo_diff(shots[3], shots[2], grid, cols)
+			extra += " gobo_mean=%.3f gobo_peak=%.1f gobo_negative=%.1f gobo_dry_max=%.1f gobo_lit=%.3f" % [rays[0], rays[1], rays[2], rays[3], rays[4]]
 		for k in rects.size():
 			var box := PackedFloat32Array()
 			var box_gap := PackedFloat32Array()
@@ -546,6 +559,15 @@ func _valid(options: Dictionary) -> bool:
 						return false
 			'roi':
 				pass
+			'gobo':
+				if not value.is_valid_float() or float(value) < 0.0 or float(value) > 0.5:
+					return false
+			'period':
+				if not value in ['day', 'dawn', 'dusk', 'night']:
+					return false
+			'weather':
+				if not value in ['clear', 'overcast', 'rain', 'fog']:
+					return false
 			'keep_views':
 				if not value in ['4', '5']:
 					return false
@@ -677,6 +699,34 @@ func _lift(on: Image, off: Image, grid: PackedByteArray, cols: int) -> Vector2:
 			lit += 1
 		count += 1
 	return Vector2(sum / maxf(count, 1), float(lit) / maxf(count, 1))
+
+
+## Signed C1 minus C0 over all visible water, not just the shallow region.
+## Peak rise, greatest negative channel delta, maximum dry delta and share
+## of water lifted by >= 2/255. Compare against same-frame A/A baseline.
+func _gobo_diff(on: Image, off: Image, grid: PackedByteArray, cols: int) -> Array[float]:
+	var sum := 0.0
+	var count := 0
+	var lit := 0
+	var peak := 0.0
+	var negative := 0.0
+	var dry_max := 0.0
+	for j in grid.size():
+		var code: int = grid[j]
+		if code == NONE: continue
+		var px := Vector2i((j % cols) * GRID, (j / cols) * GRID)
+		var d := (on.get_pixelv(px) - off.get_pixelv(px))
+		if code == DRY:
+			dry_max = maxf(dry_max, _gap(on, off, px))
+			continue
+		var y := (d.r * .2126 + d.g * .7152 + d.b * .0722) * 255.0
+		sum += y
+		var up := maxf(d.r, maxf(d.g, d.b)) * 255.0
+		peak = maxf(peak, up)
+		negative = maxf(negative, -minf(d.r, minf(d.g, d.b)) * 255.0)
+		if y >= 2.0: lit += 1
+		count += 1
+	return [sum / maxf(count, 1), peak, negative, dry_max, float(lit) / maxf(count, 1)]
 
 
 func _four(v: PackedFloat32Array) -> String:
