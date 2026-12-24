@@ -290,6 +290,11 @@ void fragment() {
 		float ruffle = mix(0.62, 1.28, smoothstep(0.30, 0.72, puff));
 		float inside = shelter.y > shelter.x ? smoothstep(-3.0, 5.0, wp.x - shelter.x) * smoothstep(-3.0, 5.0, shelter.y - wp.x) * smoothstep(-8.0, 14.0, wp.z - shelter.z) * smoothstep(-3.0, 5.0, shelter.w - wp.z) : 0.0;
 		float open = mix(1.0, 0.16, inside);
+		// Behind the walls the water stands: silt and weed bloom make it a dull
+		// green, in drifts, and paler along the quays.
+		float drifts = 0.72 + 0.56 * n(wp.xz * 0.045 + vec2(3.0, TIME * 0.01)) + 0.18 * (n(wp.xz * 0.19) - 0.5);
+		deep_c = mix(deep_c, vec3(0.030, 0.052, 0.040) * drifts * daylight, inside * 0.88);
+		shallow_c = mix(shallow_c, vec3(0.060, 0.092, 0.062) * drifts * daylight, inside * 0.80);
 		vec3 sum = vec3(0.0);
 		lay(sum, px, wp.xz, 71.0, 0.10, 3.4, 0.040 * open);
 		lay(sum, px, wp.xz, 47.0, -0.52, 2.8, 0.030 * open);

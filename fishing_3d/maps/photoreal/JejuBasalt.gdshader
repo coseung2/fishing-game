@@ -150,7 +150,7 @@ void fragment(){
 		vec3 r1=cross(along,NORMAL),r2=cross(NORMAL,across);
 		float det=dot(across,r1);
 		vec3 slope=sign(det)*(dFdx(hole)*r1+dFdy(hole)*r2);
-		NORMAL=normalize(abs(det)*NORMAL+slope*.018*near_eye*drums);
+		NORMAL=normalize(abs(det)*NORMAL+slope*.009*near_eye*drums);
 		AO=mix(AO,AO*(1.-hole*.38),clamp(drums,0.,1.));
 	}
 	col*=1.-hole*.62*detail_mix*(1.-clamp(drums,0.,1.));
@@ -196,6 +196,10 @@ void fragment(){
 	// only (no emission, nothing glows at night); sunlit ones keep their cap.
 	float vertical=1.-smoothstep(.15,.65,abs(wn.y));
 	col*=1.+1.05*vertical*drums*(.6+.8*fbm(wp*vec3(1.6,.9,1.6)+27.));
+	// Close to, a broken face is all pores and grit, not a cast one.
+	float close=drums*vertical*(1.-smoothstep(5.,18.,length(VERTEX)));
+	col*=1.+close*((fbm(wp*vec3(11.,9.,11.)+3.)-.47)*.95+(vn(wp*47.)-.5)*.40);
+	col*=1.-close*.55*hole;
 	// Horizontal break-lines on the shaft sides (r16 hcut, softened). Each
 	// head gets its own phase (COLOR.r) plus a wandering noise offset, so the
 	// joints never line up across neighbours into a grid.
@@ -245,13 +249,13 @@ void fragment(){
 	vec3 weed_tint=mix(vec3(.12,.16,.11),vec3(.15,.13,.09),smoothstep(.30,.70,grain));
 	col=mix(col,vec3(.014,.020,.015)*(.7+.7*grain),under*.94);
 	float wet_gloss=wet*(1.-.75*algae)*(1.-.6*under);
-	// A little standing water in the dished heads of low, worn columns:
-	// dark and quiet, only a few percent of heads.
+	// Damp left in the dished heads of low, worn columns: dark and quiet. Not
+	// open water: against the sun so small a pool is only a white scrap.
 	float pb=COLOR.b*.50+.50*fbm(wp*vec3(3.1,2.,3.1)+3.);
 	float level_top=drums*smoothstep(.55,.85,wn.y)*(1.-under)*step(.001,COLOR.b)*(1.-smoothstep(16.,30.,length(VERTEX)));
-	float puddle=smoothstep(.60,.64,pb)*level_top;
+	float puddle=smoothstep(.52,.68,pb)*level_top;
 	col*=1.-.45*smoothstep(.46,.60,pb)*level_top; // damp round it
-	col=mix(col,vec3(.010,.012,.010),puddle*.8);
+	col=mix(col,col*.55,puddle);
 	// Only the brightest dry stone loses its warm cast, so a sun-facing face
 	// reads as neutral grey rock, not a cream slab.
 	float hl=dot(col,vec3(.3,.6,.1));
@@ -261,9 +265,8 @@ void fragment(){
 	// even there it stays stone, not foil.
 	ROUGHNESS=mix(mix(max(rough_scan,.72),mix(.62,.72,drums),algae),mix(.78,.84,drums),wet_gloss);
 	ROUGHNESS=mix(ROUGHNESS,.96,under);
-	ROUGHNESS=mix(ROUGHNESS,.05,puddle);
+	ROUGHNESS=mix(ROUGHNESS,.58,puddle);
 	SPECULAR=mix(mix(.12,.025,drums),mix(.10,.08,drums),wet_gloss)*(1.-.85*under);
-	SPECULAR=mix(SPECULAR,.5,puddle);
-	NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz,puddle*.97));
+	SPECULAR=mix(SPECULAR,.10,puddle);
 	if(stain>0.)SPECULAR=mix(.12,.3,wet)*(1.-under);
 }
