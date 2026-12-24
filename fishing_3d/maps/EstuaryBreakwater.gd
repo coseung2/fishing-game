@@ -687,27 +687,16 @@ func beach():
 		var z=zs(x)+bank
 		grass.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.6).scaled(Vector3.ONE*_build_randf_range(.25,.6)),Vector3(x,height(x,z)+.1,z)))
 	_beach_grass(grass,['8d9455','cfc98a',.02,1.3])
+	var stone_occupied:Array=[]
 	for i in 10:
 		var x=_build_randf_range(-100,-14)
 		var off:=_build_randf_range(1,6)
 		var wide:=_build_randf_range(1.5,3.5)
 		var turned:=_build_randf()*TAU
 		if scanned:
-			# A shelf of ledges off the sand, low and weedy, in threes.
-			for k in 3:
-				var rock:=RockKit.stone_material(Color('79766d'),.35,.18,.12,'seaside_rock',.72)
-				rock.set_shader_parameter('mirror_level',0.0)
-				rock.set_shader_parameter('barnacles',.0)
-				var ledge:=MeshInstance3D.new()
-				var pos:=Vector3(x+cos(turned+k*2.1)*wide*.8,-.55+.1*k,zs(x)-off-sin(turned+k*2.1)*wide*.5)
-				var pose:=Transform3D(Basis(Vector3.UP,turned+k),pos)
-				ledge.mesh=preload('res://maps/photoreal/harbour/HarbourBeachStrata.gd').mesh(self,pose,Vector3(wide*(1.5-.3*k),wide*.42,wide*(1.1-.2*k)),500+i*3+k)
-				ledge.material_override=rock
-				ledge.transform=pose
-				ledge.name='SolbaramBeachStrata_%02d_%d'%[i,k]
-				ledge.set_meta('source_size',Vector3(wide*(1.5-.3*k),wide*.42,wide*(1.1-.2*k)))
-				ledge.set_meta('source_seed',500+i*3+k)
-				add_child(ledge)
+			# The original ten anchor draws are unchanged; the local seed
+			# scatters irregular wet boulders in cross-shore clusters.
+			preload('res://maps/photoreal/harbour/HarbourBeachStrata.gd').cluster(self,x,off,wide,turned,i,stone_occupied)
 		else: scenery(['coast_rocks_01','rock_07','rock_09'][i%3],Vector3(x,-.2,zs(x)-off),wide,turned,140)
 	# Reeds along the stream mouth.
 	var mouth=[]

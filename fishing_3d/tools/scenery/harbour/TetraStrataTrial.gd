@@ -67,9 +67,7 @@ func expected_beach(w)->Array:
 	var result:Array=[]
 	for i in 10:
 		var x:float=w._build_randf_range(-100,-14);var off:float=w._build_randf_range(1,6);var wide:float=w._build_randf_range(1.5,3.5);var turned:float=w._build_randf()*TAU
-		for k in 3:
-			var pos:=Vector3(x+cos(turned+k*2.1)*wide*.8,-.55+.1*k,w.zs(x)-off-sin(turned+k*2.1)*wide*.5)
-			result.append({'pose':Transform3D(Basis(Vector3.UP,turned+k),pos),'size':Vector3(wide*(1.5-.3*k),wide*.42,wide*(1.1-.2*k)),'seed':500+i*3+k})
+		result.append(Vector4(x,off,wide,turned))
 	for i in 900:
 		w._build_randf_range(36,110);w._build_randf_range(-.3,1.8);w._build_randf();w._build_randf();w._build_randf_range(.6,1.4)
 	return result
@@ -174,32 +172,39 @@ func run():
 		total+=mm.instance_count
 		print('TETRA_GROUP ',k,' units=',mm.instance_count,' topo=',topo)
 	var rock_tris:=0;var rock_shells:=0;var projected:=0;var projected_meshes:=0;var supports:=0
-	var bview:=basis(-3.,96.)
-	for i in expected.size():
-		var node:MeshInstance3D=w.get_node('SolbaramBeachStrata_%02d_%d'%[i/3,i%3])
-		var ex:Dictionary=expected[i];var size:Vector3=ex.size;var seed_value:int=ex.seed
-		ck(node.transform.is_equal_approx(ex.pose),'beach pose mismatch')
+	var bview:=basis(-3.,96.);var sizes:Array[float]=[];var bands:={};var rock_groups:Array=[];var wet:=0;var group_ids:={}
+	for node in w.get_children():
+		if not node is MeshInstance3D or not String(node.name).begins_with('SolbaramBeachBoulder_'):continue
+		var group:int=node.get_meta('beach_group')
+		ck(group>=0 and group<expected.size() and (node.get_meta('source_anchor') as Vector4).is_equal_approx(expected[group]),'original anchor changed')
 		ck(node.find_children('*','CollisionObject3D',true,false).is_empty(),'beach rock added collider')
-		ck(node.get_meta('source_size')==size and node.get_meta('source_seed')==seed_value,'beach source size mismatch')
-		var t:=topology(node.mesh,'beach'+str(i),3);rock_tris+=t.tris;rock_shells+=t.shells
-		var hit:=false
+		group_ids[group]=true
+		var t:=topology(node.mesh,String(node.name),1);rock_tris+=t.tris;rock_shells+=t.shells
+		var box:AABB=node.mesh.get_aabb()
+		var span:=maxf(box.size.x,box.size.z);sizes.append(span)
+		ck(span>=.27 and span<=2.5,'actual boulder horizontal size out of range '+str(span))
+		var d:float=w.zs(node.position.x)-node.position.z
+		bands[floori(d)]=true
+		ck(d>.35,'rock on accessible dry land')
+		var hit:=false;var buried:=0;var crosses:bool=box.position.y+node.position.y<0. and box.end.y+node.position.y>0.
+		if crosses:wet+=1
 		for v:Vector3 in node.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
-			ck(v.y<=size.y+.0001,'beach cap exceeds original height')
-			var flat:=Vector2(v.x/(size.x*.5),v.z/(size.z*.5))
-			ck(flat.length()<=.901,'beach outside old plan')
-			for k in 7:
-				var angle:=TAU*(k+.4*sin(k*5.3+seed_value))/7.
-				ck(flat.dot(Vector2(cos(angle),sin(angle)))<=.90*(.86+.12*sin(k*9.1+seed_value))+.001,'beach joint extent')
-			var wp:=node.transform*v
-			if wp.y<=w.drawn_height(wp.x,wp.z)-.09:supports+=1
-			if v.y>.12 and Rect2(1075,515,570,90).has_point(pixel(wp,Vector3(-14,2.6,43),bview)):
+			var wp:Vector3=node.transform*v
+			ck(wp.y<=.4801,'crown too tall')
+			if wp.y<=w.drawn_height(wp.x,wp.z)-.050:buried+=1;supports+=1
+			if Rect2(1080,515,550,90).has_point(pixel(wp,Vector3(-14,2.6,43),bview)):
 				hit=true;projected+=1
+		ck(buried>10,'actual buried base missing')
 		if hit:projected_meshes+=1
-	ck(rock_shells==90 and supports>90 and projected_meshes>0,'beach actual support/ROI missing')
+		rock_groups.append({'id':String(node.name),'pose':node.transform,'faces':faces(node.mesh)})
+	ck(rock_shells>=25 and group_ids.size()>=8 and supports>90 and projected_meshes>0 and bands.size()>=3,'beach actual support/ROI/scatter missing')
+	sizes.sort()
+	print('BEACH_BOUNDS actual sizes=',[sizes[0],sizes[-1]],' groups=',group_ids.size(),' cross shore bands=',bands.keys(),' wet-crossing rocks=',wet)
+	print('BEACH_ROI ',hit_report(rock_groups,Vector3(-14,2.6,43),bview,Rect2(1080,515,550,90),8))
 	for x in range(-15,46):
 		for z in range(-64,58):ck(grid[(x+15)*122+(z+64)]==[w.drawn_height(x,z),w.cast_blocked(Vector3(x,0,z))],'terrain/cast changed')
 	ck(land==var_to_bytes(w._land.mesh.surface_get_arrays(0)),'terrain bytes changed')
-	print('BEACH meshes=',expected.size(),' tris=',rock_tris,' shells=',rock_shells,' embedded vertices=',supports,' ROI meshes=',projected_meshes,' vertices=',projected,' RNG=',end_rng)
+	print('BEACH meshes=',rock_groups.size(),' tris=',rock_tris,' shells=',rock_shells,' embedded vertices=',supports,' ROI meshes=',projected_meshes,' vertices=',projected,' RNG=',end_rng)
 	print('SEA_ROI ',hit_report(groups,Vector3(-.6,3.62,-16),basis(-16.,62.),Rect2(0,520,800,370),40))
 	print('END_ROI ',hit_report(groups,Vector3(-2.2,4.5,-22),basis(-34.,52.),Rect2(1228,312,67,38),5))
 	print('TetraStrataTrial checks=',checks,' errors=',errors,' tetra units=',total,' total tetra tris=',total*964,' beach tris=',rock_tris,' colliders=',before_colliders,' (geometry and ray projection only; RTX unverified)')
