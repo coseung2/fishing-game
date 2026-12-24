@@ -124,6 +124,8 @@ func drift() -> void:
 	check(went.call(FLOOD).length() >= 4.0 and went.call(FLOOD).length() <= 6.0, "thirty seconds of flood take it 4 to 6 m: %s" % went.call(FLOOD))
 	check(is_equal_approx(went.call(HARD).length(), 1.5 * went.call(FLOOD).length()), "half as far again where it runs hard: %s" % went.call(HARD))
 	check(went.call(EBB).dot(went.call(FLOOD)) < 0.0, "the ebb takes it the other way")
+	check(went.call(FLOOD).x < -4.0 and absf(went.call(FLOOD).y) < .5, "the flood takes it west along the rocks: %s" % went.call(FLOOD))
+	check(went.call(EBB).x > 4.0 and absf(went.call(EBB).y) < .5, "and the ebb east: %s" % went.call(EBB))
 	check(went.call(HIGH).length() < .5 and went.call(LOW).length() < .5, "slack water leaves it")
 	var chum := Chum.new()
 	chum.feed(Vector3(0, 0, -20))
@@ -294,6 +296,7 @@ func fry() -> void:
 		check(share(met(.66), rig, small) > 0.0, "though some always come")
 	check(share({"kind": "feet", "near": 1.0, "strength": .22, "over": false, "held": 1.0}, "float_deep", small) > 1.6 * share({}, "float_deep", small), "a float at the feet has the fry")
 	check(Chum.robbing(met(.88)) > Chum.robbing(met(.22)) and Chum.robbing(met(.88, 1.0)) == 0.0 and Chum.robbing({}) == 0.0, "a stronger band is robbed more, and not with chum at the feet")
+	check(is_equal_approx(Chum.wait_share({"kind": "feet", "near": 1.0, "strength": .66, "over": false, "held": 1.0}), 1.0), "chum at the feet shortens no wait")
 	var bare := func(held: float) -> float:
 		var stolen := 0
 		for i in 1200:
@@ -326,6 +329,7 @@ func sizes() -> void:
 	for minute in [HIGH, LOW]:
 		check(twice.call(met(.44), minute, "bengedom", "float_deep") and twice.call(met(.44), minute, "gamseongdom", "bottom"), "at slack water in step, the big ones")
 		check(not twice.call({}, minute, "bengedom", "float_deep") and not twice.call(met(.44), minute, "jaridom", "float_deep"), "not out of step, nor other kinds")
+		check(not twice.call({"kind": "band", "near": .5, "strength": .44, "over": false, "held": 0.0}, minute, "bengedom", "float_deep"), "nor beside the band")
 	check(not twice.call(met(.44), FLOOD, "bengedom", "float_deep") and not twice.call(met(.6), HARD, "bengedom", "float_shallow"), "on the flood once")
 	check(twice.call(met(.93), FLOOD, "bengedom", "float_shallow") and not twice.call(met(.93), FLOOD, "bengedom", "float_deep"), "but on top of a full band")
 	actor._spot_place = "sanbit_reservoir"

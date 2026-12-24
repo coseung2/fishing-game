@@ -169,9 +169,9 @@ func clear() -> void:
 
 # --- What it does to the bites -----------------------------------------------------
 
-## The wait's share that is left.
+## The wait's share that is left when the float is in step with a band.
 static func wait_share(seen: Dictionary) -> float:
-	if seen.is_empty(): return 1.0
+	if seen.get("kind", "") != "band": return 1.0
 	return 1.0 - float(seen.near) * lerpf(SOONER.x, SOONER.y, float(seen.strength)) * (.5 if seen.over else 1.0)
 
 
@@ -224,6 +224,6 @@ static func robbing(seen: Dictionary) -> float:
 ## Whether a fish of this kind is drawn for size twice: opaleye and black bream
 ## in step with a band at slack water, and opaleye taken on top of a full one.
 static func big(seen: Dictionary, stage: String, species_id: String, column: String) -> bool:
-	if seen.get("kind", "") != "band" or float(seen.near) < .5: return false
+	if seen.get("kind", "") != "band" or float(seen.near) < 1.0: return false
 	if stage in [Tides.HIGH, Tides.LOW] and species_id in [OPALEYE, BREAM]: return true
 	return species_id == OPALEYE and column == "surface" and not seen.over and float(seen.strength) >= FULL
