@@ -161,7 +161,7 @@ func build():
 	if scanned:
 		CasimbuGround.scatter(self,_soil)
 		# Clear water over tawny stone: green only where it is deep.
-		water.material_override.set_shader_parameter('absorb',Vector3(.30,.13,.22))
+		water.material_override.set_shader_parameter('absorb',Vector3(.24,.165,.25))
 	Props.release()
 
 ## The ground alone, so the kit sheet (tools/scenery/place_kit_preview.gd)
@@ -283,7 +283,7 @@ func shelf():
 		# One flood-worn outcrop with two lower ones run into it. What is stood on
 		# is still the three plain boxes.
 		var Timber:=load('res://maps/photoreal/Timber.gd')
-		var worn:Material=WornStone.finish(Color('c4a184'),.46,.8,.16)
+		var worn:Material=WornStone.finish(Color('bdb0a0'),.46,.8,.16)
 		for one:Array in [
 				[Transform3D(Basis(Vector3.UP,.25),SHELF),Vector3(5.4,.6,4.4),Vector3(6.4,1.8,5.3),SHELF.y+.3,17,.84],
 				[Transform3D(Basis(Vector3.UP,-.3).rotated(Vector3.FORWARD,-.05),SHELF+Vector3(-2.2,-.12,1.6)),Vector3(2.8,.5,2.4),Vector3(3.8,1.5,3.4),SHELF.y+.13,23,.76],
@@ -333,7 +333,7 @@ func boulders(poses:Array,tint:=Color('897e70')):
 	if not scanned: return super.boulders(poses,tint)
 	var kinds:=[]
 	for k in 6: kinds.append([])
-	for i in poses.size(): kinds[i%6].append(poses[i])
+	for i in poses.size(): kinds[i%6].append(WornStone.lie(poses[i]))
 	var last
 	var small:bool=poses.size()>600
 	for k in 6:

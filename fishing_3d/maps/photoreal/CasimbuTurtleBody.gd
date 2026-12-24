@@ -127,7 +127,7 @@ static func support_triangles(world,poses:Array)->PackedVector3Array:
 	if world.scanned and world.stone_scan!="":
 		# The rock CasimbuRiffle.boulders draws for them.
 		for i in poses.size():
-			_append_triangles(out,WornStone.of(i%6),world.seated([poses[i]])[0])
+			_append_triangles(out,WornStone.of(i%6),world.seated([WornStone.lie(poses[i])])[0])
 	else:
 		var rock:=SphereMesh.new();rock.radial_segments=8;rock.rings=4
 		for xf:Transform3D in poses:_append_triangles(out,rock,xf)

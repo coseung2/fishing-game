@@ -10,6 +10,18 @@ static func of(k: int, small := false) -> ArrayMesh:
 	return mesh(300 + k, 4.0 + k * .8, 14 if small else 24, 8 if small else 14)
 
 
+## How a stone lies: no two of a size, some of them half buried slabs and some
+## stood up, whatever flat pose it was asked for in.
+static func lie(xf: Transform3D) -> Transform3D:
+	var h := fposmod(sin(xf.origin.x * 12.9898 + xf.origin.z * 78.233) * 43758.5453, 1.0)
+	var own := fposmod(h * 57.31, 1.0)
+	var big := lerpf(.62, 1.15, h) + 1.1 * pow(own, 7.0)
+	var up := lerpf(1.15, 2.0, fposmod(h * 13.7, 1.0))
+	var b := xf.basis.scaled(Vector3(big, big * up, big))
+	# Sunk by what it gained, less a little.
+	return Transform3D(b, xf.origin - Vector3.UP * (b.y.length() - xf.basis.y.length()) * .55)
+
+
 ## corner: how sharp what is left of the edges is (3 a cobble, 9 a fresh block).
 static func mesh(seed_value: int, corner := 6.0, round := 22, rings := 13) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()

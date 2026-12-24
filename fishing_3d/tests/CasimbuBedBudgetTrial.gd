@@ -25,7 +25,7 @@ func run():
 	w.scanned=true
 	w.stone_scan="dark_rock"
 	Bed.add(w,poses,tint)
-	var seat:Array=w.seated(poses)
+	var seat:Array=w.seated(poses.map(Bed.WornStone.lie))
 	var laid:=0
 	for node in w.get_children():
 		if not node.has_meta("casimbu_bed"):continue

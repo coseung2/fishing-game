@@ -106,6 +106,16 @@ void fragment() {
 	vec3 p = wp * scale;
 	vec3 albedo = tri(albedo_scan, p, w) * tint.rgb;
 	vec3 arm = tri(arm_scan, p, w);
+	if (canopy > 0.0) {
+		// Old river rock: paler where it dries in the sun, stained in drifts, and
+		// cracked along a few lines that run on through it.
+		float drift = fbm(wp * 0.55 + vec3(11.0));
+		albedo *= mix(0.72, 1.42, smoothstep(0.28, 0.68, drift));
+		albedo = mix(albedo, albedo * vec3(1.18, 1.0, 0.78), smoothstep(0.45, 0.75, fbm(wp * 1.1 + vec3(31.0))));
+		albedo *= mix(1.0, 1.35, smoothstep(0.35, 0.9, n.y) * smoothstep(0.05, 0.5, wp.y - water_y));
+		float line = abs(vn(wp * vec3(0.9, 1.6, 0.9) + 0.35 * fbm(wp * 3.0)) - 0.5);
+		albedo *= mix(0.42, 1.0, smoothstep(0.0, 0.028, line));
+	}
 	vec3 relief = tri_normal(p, n, w);
 
 	// The wet band's top: ragged from wicking, rising and falling with the
@@ -131,11 +141,11 @@ void fragment() {
 	float lum = dot(albedo, vec3(0.299, 0.587, 0.114));
 	vec3 saturated = mix(vec3(lum), albedo, 1.15);
 	vec3 dark = saturated * mix(1.0, 0.38, porosity);
-	float film = algae * soaked * (1.0 - smoothstep(-0.25, 0.0, above - top + 0.1)) * smoothstep(0.35, 0.7, fbm(wp * 1.6 + vec3(5.0)));
+	float film = algae * (1.0 - 0.7 * smoothstep(0.0, -0.06, above)) * soaked * (1.0 - smoothstep(-0.25, 0.0, above - top + 0.1)) * smoothstep(0.35, 0.7, fbm(wp * 1.6 + vec3(5.0)));
 	dark = mix(dark, vec3(0.06, 0.075, 0.035), film * 0.7);
 	// Under the water it is the water that darkens a stone.
 	float drowned = smoothstep(0.0, -0.06, above);
-	ALBEDO = mix(albedo, dark, wet * mix(1.0, 0.45, drowned));
+	ALBEDO = mix(albedo, dark, wet * mix(1.0, 0.45, drowned)) * mix(1.0, 1.0 + 0.35 * canopy, drowned);
 
 	// A water film smooths the surface and hides the fine relief.
 	float rough = arm.g;

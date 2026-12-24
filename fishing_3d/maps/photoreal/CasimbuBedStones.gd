@@ -13,7 +13,7 @@ static func add(world, poses:Array, tint:Color) -> void:
 	var n:=6
 	var kinds:Array=[]
 	for k in n:kinds.append([])
-	for i in poses.size():kinds[i%n].append(poses[i])
+	for i in poses.size():kinds[i%n].append(WornStone.lie(poses[i]))
 	var skin:Material=WornStone.river(tint)
 	for k in n:
 		if kinds[k].is_empty():continue
