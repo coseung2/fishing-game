@@ -360,11 +360,7 @@ func pavilion():
 	var c=Vector3(20,1.6,4)
 	var granite=stone(Color('b2ada2'))
 	if dress!=null:
-		var Timber:=load('res://maps/photoreal/Timber.gd')
-		var blocks:SurfaceTool=Timber.Mesher.surface()
-		Timber.masonry(blocks,c+Vector3(0,-.25,0),Vector3(5,.95,5),.32,91)
-		for i in 3: Timber.masonry(blocks,Vector3(c.x-2.66-i*.34,c.y-.3,c.z),Vector3(.60,1.0-i*.23,1.8),.5,95+i)
-		Timber.put(self,blocks,Fidelity.scan_material('seaside_rock',.55,Color.WHITE))
+		preload('res://maps/photoreal/MistPavilionStone.gd').build(self,c,Fidelity.scan_material('seaside_rock',.55,Color.WHITE))
 		solid_at(Transform3D(Basis(),c+Vector3(0,.35,0)),Vector3(5,.7,5))
 		for i in 3: solid(Vector3(c.x-2.6-i*.34,c.y+.58-i*.23,c.z),Vector3(.36,.24,1.8))
 	for i in (0 if dress!=null else 1): slab(Transform3D(Basis(),c+Vector3(0,.35,0)),Vector3(5,.7,5),granite)
