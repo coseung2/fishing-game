@@ -6,6 +6,10 @@ var stride := 0.0
 var zoom := false
 const CAST_RADIUS := 1.2
 const WALK_WATER_LIMIT := -.04
+## The eye's height over the feet on foot, and the height it is set to at the
+## upper helm (UpperHelm's eye anchor).
+const EYE_HEIGHT := 1.59
+var eye_height := EYE_HEIGHT
 ## How deep the place lets the angler wade (m); water drags at the legs.
 var wade := .04
 const SUBMERGED_STALL_TIME := .15
@@ -62,6 +66,14 @@ func look(delta: Vector2):
 	var k = .001 if zoom else .0024
 	rotate_y(-delta.x*k)
 	eye.rotation.x = clampf(eye.rotation.x-delta.y*k,-1.43,1.43)
+## The deck carried the angler round the boat's centre: feet, heading and the
+## last sure footing all turn with it.
+func carried(turn: float) -> void:
+	if turn == 0.0: return
+	var b := Basis(Vector3.UP, turn)
+	global_position = b * global_position
+	rotation.y += turn
+	if _walk_anchor.is_finite(): _walk_anchor = b * _walk_anchor
 func step(dt, can_walk, stance = null):
 	if wait_for_keys and not _controls_down(): wait_for_keys = false
 	if seated: can_walk = false
@@ -111,5 +123,5 @@ func step(dt, can_walk, stance = null):
 		if planted: apply_floor_snap()
 	if footsteps.enabled: footsteps.travel(self, old, dir, grounded, dt)
 	if is_on_floor(): stride += position.distance_to(old)*2.7
-	eye.position.y = lerpf(eye.position.y,(1.14 if seated else (1.12 if Input.is_key_pressed(KEY_C) else 1.59))+sin(stride)*.026,dt*11)
+	eye.position.y = lerpf(eye.position.y,(1.14 if seated else (1.12 if Input.is_key_pressed(KEY_C) else eye_height))+sin(stride)*.026,dt*11)
 	eye.fov = lerpf(eye.fov,39 if zoom else 68,dt*10)
