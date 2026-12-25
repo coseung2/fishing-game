@@ -984,8 +984,8 @@ static func rills_made() -> Array:
 			cxsum += hx; czsum += hz
 		var ccx0 := cxsum / cells.size()
 		var czz0 := czsum / cells.size()
-		# Keep the creek view's foreground clear of the dark close pit.
-		if Vector2(ccx0 - 13.0, czz0 + 26.0).length() < 2.8: continue
+		# A skin of water too thin to mirror anything only reads as a dark pit.
+		if hi + .016 - lo < .030: continue
 		cands.append([cells, hi + .016, hi, ccx0, czz0, hi - lo])
 	var P := cands.size()
 	var scores := PackedFloat32Array(); scores.resize(P)

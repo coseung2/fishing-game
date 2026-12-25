@@ -135,12 +135,6 @@ float rill_at(vec2 p, float px) {
 	float edge = smoothstep(0.0, 0.05, min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)));
 	return max(sum, 0.0) * 0.20 * edge;
 }
-// A pool from the same fill that shaped the gullies: level, mask, rill depth.
-vec3 pool_at(vec2 p, float px) {
-	vec2 uv = rill_uv(p);
-	if (uv.x < 0.002 || uv.y < 0.002 || uv.x > 0.998 || uv.y > 0.998) return vec3(0.0);
-	return textureLod(rills_map, uv, clamp(rill_lod(px) - 0.8, 0.0, 6.0)).rgb;
-}
 
 // Burrows 1 to 5 cm across, elliptical and ragged. Each stays well inside its
 // cell (so no edge ever cuts it square) and its mouth is bitten out of round.
@@ -392,7 +386,7 @@ void fragment() {
 	float wind = smoothstep(0.52, 0.76, n(p * 0.42 + 11.0) * 0.62 + n(p * 1.35 + 5.0) * 0.38);
 	float night_k = 1.0 - 0.7 * night_wet;
 	float wband = smoothstep(-0.005, 0.0, pdepth); // 3-20 cm dark wet rim
-	// 0-2.5 cm: the mud shows 70% -> 0%; the mirror grows in with depth.
+	// 0-4 cm: the mud shows 82% -> 0%; the mirror grows in over 1.5-4 cm.
 	float d25 = clamp(pdepth / 0.040, 0.0, 1.0);
 	float wfilm = smoothstep(0.015, 0.040, pdepth);
 	float refl_k = clamp(pdepth / 0.030, 0.0, 1.0);
@@ -457,7 +451,7 @@ void fragment() {
 	// Slick in the water and where it has just drained; matt and pale dry.
 	vec3 water_dark = vec3(0.012, 0.015, 0.020);
 	// Pool depth zones: -20..0 mm dark wet rim; 0..6 mm wet mud; 6..25 mm
-	// shallow water showing the mud; 25 mm and deeper a mirror.
+	// shallow water showing the mud; 40 mm and deeper a mirror.
 	vec3 base_mud = mud;
 	vec3 wet_m = base_mud * 0.55;
 	float show = 0.82 * (1.0 - d25);
@@ -507,7 +501,11 @@ void fragment() {
 	float sky_up = smoothstep(0.02, 0.42, clamp(rdir.y, 0.0, 1.0));
 	rdir = normalize(rdir + vec3(wv.x, wv.y * 0.55, 0.0) * mix(0.06, 0.16, wind) * clamp(pdepth / 0.020, 0.0, 1.0));
 	sky_up = smoothstep(0.02, 0.36, clamp(rdir.y, 0.0, 1.0));
-	vec3 sky_refl = mix(sky_horizon * 1.05, sky_zenith * 0.65, sky_up) * 0.75;
+	// The sky is bright only on the sun's side: water looked across toward the
+	// other quarter gives back its dusk, blue-grey and half as light.
+	float sunward = 0.5 + 0.5 * dot(normalize(rdir.xz + vec2(1e-5)), normalize(sun_to.xz + vec2(1e-5)));
+	vec3 low_sky = mix(sky_horizon * vec3(0.50, 0.55, 0.68), sky_horizon * 1.05, smoothstep(0.45, 1.0, sunward));
+	vec3 sky_refl = mix(low_sky, sky_zenith * 0.65, sky_up) * 0.75;
 	// Thin water over mud is never a clean mirror: scum, algal film and the bed
 	// itself take the shine off in patches, most toward the edges.
 	float dull = smoothstep(0.40, 0.66, n(p * 0.80 + 17.0) * 0.55 + n(p * vec2(2.3, 3.4) + 41.0) * 0.30 + n(p * 9.0) * 0.15);

@@ -97,100 +97,11 @@ static func _shell() -> ArrayMesh:
 	return st.commit()
 
 
-static func _track() -> ArrayMesh:
-	# Three-toed wader print: a small dark mark with three lines fanning forward.
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var ink := Color(.075, .062, .050)
-	for toe in 3:
-		var ang := (toe - 1) * .50
-		var dir := Vector3(sin(ang), 0, -cos(ang))
-		var side := Vector3(dir.z, 0, -dir.x)
-		var base := Vector3.ZERO
-		var tip := dir * (1.0 if toe == 1 else .80)
-		var w := .16
-		for tri in [[base - side * w, base + side * w, tip], [base - side * w, tip, base + side * w]]:
-			for q: Vector3 in tri:
-				st.set_color(ink)
-				st.add_vertex(q)
-	st.generate_normals()
-	return st.commit()
-
-
-static func _strand() -> ArrayMesh:
-	# A thread of washed-up weed: a thin wandering ribbon, half buried.
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var tint := Color(.15, .17, .085)
-	var seg := 9
-	var w := .055
-	var pts := []
-	for i in seg + 1:
-		var t := float(i) / seg
-		var z := (t - .5) * 1.0
-		var x := sin(t * 4.4) * .18 + sin(t * 9.0) * .05
-		var y := .015 + .012 * sin(t * PI) + sin(t * 7.0) * .006
-		pts.append(Vector3(x, y, z))
-	for i in seg:
-		var a: Vector3 = pts[i]
-		var b: Vector3 = pts[i + 1]
-		var taper := sin((float(i) + .5) / seg * PI)
-		var half := Vector3(w * taper, 0, 0)
-		for tri in [[a - half, b - half, a + half], [b - half, b + half, a + half]]:
-			for q: Vector3 in tri:
-				st.set_color(tint)
-				st.add_vertex(q)
-	st.generate_normals()
-	return st.commit()
-
-
-static func _ripple() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var wet := Color(.22, .19, .16)
-	var nx := 3
-	var nz := 20
-	var pts := []
-	for j in nz + 1:
-		var u := float(j) / nz
-		for i in nx + 1:
-			var v := float(i) / nx
-			var x := (v - .5) * .40
-			var z := u * .72
-			var env := sin(u * PI)
-			var y := .55 + .45 * cos(TAU * z / .06)
-			pts.append([Vector3(x, (y - .5) * env, z), wet * (0.72 + .28 * y)])
-	for j in nz:
-		for i in nx:
-			var a: Array = pts[j * (nx + 1) + i]
-			var b: Array = pts[j * (nx + 1) + i + 1]
-			var c: Array = pts[(j + 1) * (nx + 1) + i]
-			var d: Array = pts[(j + 1) * (nx + 1) + i + 1]
-			for tri in [[a, c, b], [b, c, d]]:
-				for q in tri:
-					st.set_color(q[1])
-					st.add_vertex(q[0])
-	st.generate_normals()
-	return st.commit()
-
-
-static func plus_minus(step: int) -> float:
-	return .045 if step % 2 == 0 else -.045
-
-
-static func _water_depth(x: float, z: float) -> float:
-	if Shape.pool_field.is_empty() or Shape.ground_field.is_empty(): return -1.0
-	var w := 1040; var h := 780
-	var i := clampi(int((x - Shape.RILL_AT.x) / .10), 0, w - 1)
-	var j := clampi(int((z - Shape.RILL_AT.y) / .10), 0, h - 1)
-	var k := j * w + i
-	return Shape.pool_field[k] - Shape.ground_field[k]
-
-
 static func _free(life, x: float, z: float) -> bool:
 	if x < -75.0 or x > 75.0 or z < -55.0 or z > 21.8: return false
 	if Shape.bed(x, z) < .072: return false
 	if Shape.shore(x, z) < 0.8: return false
+	if Shape.cut(x, z) > .035: return false # Not in a runnel, where they would hang over its bed.
 	return true
 
 
@@ -235,7 +146,7 @@ static func build(life) -> void:
 					var pz := hz + sin(pa) * pr
 					if not _free(life, px, pz): continue
 					var ps := rng.randf_range(.0020, .0040)
-					pellets.append([Vector3(px, Shape.bed(px, pz) + ps * .55, pz), rng.randf() * TAU, ps])
+					pellets.append([Vector3(px, Shape.height(px, pz) + ps * .55, pz), rng.randf() * TAU, ps])
 			for sh in rng.randi_range(0, 2):
 				var sa := rng.randf() * TAU
 				var sr := rng.randf_range(.3, 2.4)
@@ -243,7 +154,6 @@ static func build(life) -> void:
 				var sz := cz + sin(sa) * sr
 				if not _free(life, sx, sz): continue
 				shells.append([Vector3(sx, Shape.height(sx, sz) - .004, sz), rng.randf() * TAU, rng.randf_range(.015, .030)])
-	# A few strands of weed washed up near the clusters, lying flat.
 	var kinds := [[_hole(), holes, 'burrow', Color(.030, .028, .025), .45, .95], [_pellet(), pellets, 'pellet', Color(.27, .23, .19), .80, .90], [_shell(), shells, 'shell', Color(.58, .55, .49), 1.0, .10]]
 	for spec: Array in kinds:
 		var poses: Array = spec[1]
