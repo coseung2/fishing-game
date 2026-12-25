@@ -61,12 +61,17 @@ void fragment() {
 			float mist = val(vec3(wp.x*17., wp.y*23., wp.z*17.) + 8.1);
 			// Cement spray coat: fine aggregate over coarser trowelled clouds.
 			albedo *= mix(1.0, (.74 + .42*spray)*(.86 + .26*mist), near*upright);
-			// Hairline cracks: sparse wandering ridges, mostly on the upper wall.
-			float c1 = abs(val(vec3(lx*1.30, ly*.42, 3.1)) - .5);
-			float c2 = abs(val(vec3(lx*4.2 + 7., ly*1.50, 9.3)) - .5);
-			float crack = max(1.0 - smoothstep(.006,.024,c1), .72*(1.0 - smoothstep(.004,.018,c2)));
-			crack *= smoothstep(.20,.52, val(vec3(lx*.55, ly*.38, 17.3)));
-			albedo = mix(albedo, albedo*.25, crack*near*.88*upright);
+			// Soft trowel mottling and rain wash instead of outline-like contours.
+			float mottle = val(vec3(wp.x*3.7, wp.y*2.1, wp.z*3.7) + 11.);
+			albedo *= mix(1.0, .84 + .30*mottle, near*upright*.40);
+			float wash = smoothstep(.55,.82, val(vec3(lx*2.3, ly*.50, 27.)));
+			albedo = mix(albedo, albedo*.80, wash*near*.28*upright);
+			// Short, broken hairline cracks high on the wall; no long loops.
+			float c1 = abs(val(vec3(lx*5.2, ly*4.4, 3.1)) - .5);
+			float c2 = abs(val(vec3(lx*11.0 + 7., ly*9.5, 9.3)) - .5);
+			float gate = smoothstep(.62,.78, val(vec3(lx*3.1, ly*2.7, 17.3)));
+			float crack = max(1.0 - smoothstep(.002,.011,c1), .55*(1.0 - smoothstep(.002,.009,c2)))*gate;
+			albedo = mix(albedo, albedo*.38, crack*near*.62*upright);
 			// Damp mineral trail below the three typical sill bands.
 			float sill = 0.0;
 			for(int k=0;k<3;k++) {
@@ -91,7 +96,11 @@ void fragment() {
 	// The transparent glass is separate. About one window in three is lit.
 	float warm = 1.0 - step(.05,abs(COLOR.a-.25));
 	float cool = 1.0 - step(.05,abs(COLOR.a-.75));
-	EMISSION = (vec3(.90,.61,.31)*warm + vec3(.72,.86,1.0)*cool)*night*.55;
+	// Room backs carry pane UVs: the middle of the room glows, the frame edge stays dark.
+	float edge = smoothstep(.02,.18,UV.x)*smoothstep(.02,.18,1.0-UV.x)*smoothstep(.02,.16,UV.y)*smoothstep(.02,.16,1.0-UV.y);
+	float room_tone = .40 + .60*edge;
+	room_tone *= .78 + .22*val(wp*3.3+19.);
+	EMISSION = (vec3(.95,.62,.30)*warm + vec3(.70,.84,.98)*cool)*night*.60*room_tone;
 	ROUGHNESS = clamp(.77 + (streak-.5)*.17 + near_mask*(grain-.5)*.08 - metal_mix*.23,.39,.95);
 	METALLIC = metal_mix*(.70+.26*broad);
 	SPECULAR = .32 + .19*metal_mix;
