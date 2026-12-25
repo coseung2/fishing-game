@@ -728,7 +728,7 @@ func _night_lights()->void:
 		Timber.piece(fitting,Transform3D(Basis(),foot+Vector3(.03,.055,0)),Vector3(.13,.025,.30),.008)
 		Timber.piece(fitting,Transform3D(Basis(),foot+Vector3(-.005,0,0)),Vector3(.03,.15,.27),.008)
 		_lights.append(_lamp(foot+Vector3(.045,-.005,0),Color('ffc98f'),2.0,10.0,.038,1.30,8))
-	Timber.put(self,fitting,paint('30363a',.72,.25)).name='ParapetLamps'
+	Timber.put(self,fitting,paint('6d7378',.5,.6)).name='ParapetLamps'
 	for light:Array in [[Vector3(0,DECK+10.62,HEAD_Z),Color('ff3a26')],[Vector3(EAST_X-.3,DECK+10.62,-31),Color('38ff9a')]]:
 		var o:=_lamp(light[0]+Vector3(0,.0,0),light[1],9.0,46.0,0.0,1.25,6)
 		_beacon_lamps.append(o)

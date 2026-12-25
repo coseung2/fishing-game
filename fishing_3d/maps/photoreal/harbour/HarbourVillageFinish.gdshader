@@ -96,11 +96,7 @@ void fragment() {
 	// The transparent glass is separate. About one window in three is lit.
 	float warm = 1.0 - step(.05,abs(COLOR.a-.25));
 	float cool = 1.0 - step(.05,abs(COLOR.a-.75));
-	// Room backs carry pane UVs: the middle of the room glows, the frame edge stays dark.
-	float edge = smoothstep(.02,.18,UV.x)*smoothstep(.02,.18,1.0-UV.x)*smoothstep(.02,.16,UV.y)*smoothstep(.02,.16,1.0-UV.y);
-	float room_tone = .40 + .60*edge;
-	room_tone *= .78 + .22*val(wp*3.3+19.);
-	EMISSION = (vec3(.95,.62,.30)*warm + vec3(.70,.84,.98)*cool)*night*.60*room_tone;
+	EMISSION = (vec3(.90,.61,.31)*warm + vec3(.72,.86,1.0)*cool)*night*.55;
 	ROUGHNESS = clamp(.77 + (streak-.5)*.17 + near_mask*(grain-.5)*.08 - metal_mix*.23,.39,.95);
 	METALLIC = metal_mix*(.70+.26*broad);
 	SPECULAR = .32 + .19*metal_mix;
