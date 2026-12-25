@@ -1007,4 +1007,11 @@ func finish(world: Node3D) -> Dictionary:
 		"masonry_kit_active": _masonry_kit_active,
 	}
 	world.set_meta("harbour_village_batch_stats", stats)
+	# Optional fixed, decorative quay kit. Do not consume placement RNG, replace
+	# bollards, attach to boats, or add a collision body. finish runs off-tree.
+	var iron_path := "res://assets/photoreal/harbour_quay_iron/QuayIronFitments.tscn"
+	if world.has_node("SolbaramQuayApron") and not world.has_node("QuayIronFitments") and ResourceLoader.exists(iron_path):
+		var iron := load(iron_path) as PackedScene
+		if iron != null:
+			world.add_child(iron.instantiate())
 	return stats

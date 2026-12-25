@@ -1,0 +1,111 @@
+{
+  "base": "af2d0042d1df3c517a487d1c5098ff5b7b24876f",
+  "axes": "model +Y up, +Z waterward; scene -Z toward water",
+  "anchors": [
+    {
+      "anchor": "WestAccess",
+      "model": "quay_ladder",
+      "origin_xyz": [
+        3.14,
+        1.3,
+        33.98077
+      ],
+      "rotation_y_deg": 180.0,
+      "lod_boundaries_m": [
+        0.0,
+        5.5,
+        16.0,
+        61.0
+      ],
+      "nearest_fender_dx": 1.06,
+      "wall_block_range_x": [
+        -2.4,
+        3.53835067749023
+      ]
+    },
+    {
+      "anchor": "OvalWest",
+      "model": "oval_eye",
+      "origin_xyz": [
+        7.84,
+        0.8,
+        33.977141
+      ],
+      "rotation_y_deg": 180.0,
+      "lod_boundaries_m": [
+        0.0,
+        3.9,
+        12.0,
+        49.0
+      ],
+      "nearest_fender_dx": 0.833,
+      "wall_block_range_x": [
+        3.53835067749023,
+        9.61076316833496
+      ]
+    },
+    {
+      "anchor": "PinWest",
+      "model": "pin_d",
+      "origin_xyz": [
+        14.7,
+        0.85,
+        33.962412
+      ],
+      "rotation_y_deg": 180.0,
+      "lod_boundaries_m": [
+        0.0,
+        3.9,
+        12.0,
+        49.0
+      ],
+      "nearest_fender_dx": 0.8032,
+      "wall_block_range_x": [
+        9.61076316833496,
+        15.6911593437195
+      ]
+    },
+    {
+      "anchor": "OvalEast",
+      "model": "oval_eye",
+      "origin_xyz": [
+        26.0,
+        0.77,
+        33.960999
+      ],
+      "rotation_y_deg": 180.0,
+      "lod_boundaries_m": [
+        0.0,
+        3.9,
+        12.0,
+        49.0
+      ],
+      "nearest_fender_dx": 0.8753,
+      "wall_block_range_x": [
+        21.7656217575073,
+        27.6638855695725
+      ]
+    },
+    {
+      "anchor": "PinEast",
+      "model": "pin_d",
+      "origin_xyz": [
+        33.03,
+        0.83,
+        33.988611
+      ],
+      "rotation_y_deg": 180.0,
+      "lod_boundaries_m": [
+        0.0,
+        3.9,
+        12.0,
+        49.0
+      ],
+      "nearest_fender_dx": 0.9017,
+      "wall_block_range_x": [
+        27.6638855695725,
+        33.7227432489395
+      ]
+    }
+  ]
+}
