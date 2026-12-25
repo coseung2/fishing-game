@@ -667,10 +667,10 @@ func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 func _apply_water_night()->void:
 	if _water_mat==null: return
 	if _lamps>.9:
-		_water_mat.set_shader_parameter('deep',Vector3(.135,.155,.17))
-		_water_mat.set_shader_parameter('shallow',Vector3(.145,.16,.17))
-		_water_mat.set_shader_parameter('reflect_far',Vector3(2.4,2.45,2.5))
-		_water_mat.set_shader_parameter('reflect_near',Vector3(.45,.50,.55))
+		_water_mat.set_shader_parameter('deep',Vector3(.16,.18,.20))
+		_water_mat.set_shader_parameter('shallow',Vector3(.175,.195,.21))
+		_water_mat.set_shader_parameter('reflect_far',Vector3(2.7,2.75,2.8))
+		_water_mat.set_shader_parameter('reflect_near',Vector3(.55,.60,.65))
 		_water_mat.set_shader_parameter('mirror_wobble',.012)
 		_water_mat.set_shader_parameter('daylight',.45)
 		# At night the basin loses its painted green drifts and follows the open
@@ -727,7 +727,7 @@ func _night_lights()->void:
 		Timber.piece(fitting,Transform3D(Basis(),foot+Vector3(.03,.055,0)),Vector3(.13,.025,.30),.008)
 		Timber.piece(fitting,Transform3D(Basis(),foot+Vector3(-.005,0,0)),Vector3(.03,.15,.27),.008)
 		_lights.append(_lamp(foot+Vector3(.045,-.005,0),Color('ffc98f'),2.0,10.0,.038,1.30,8))
-	Timber.put(self,fitting,paint('6d7378',.5,.6)).name='ParapetLamps'
+	Timber.put(self,fitting,paint('30363a',.72,.25)).name='ParapetLamps'
 	for light:Array in [[Vector3(0,DECK+10.62,HEAD_Z),Color('ff3a26')],[Vector3(EAST_X-.3,DECK+10.62,-31),Color('38ff9a')]]:
 		var o:=_lamp(light[0]+Vector3(0,.0,0),light[1],9.0,46.0,0.0,1.25,6)
 		_beacon_lamps.append(o)
