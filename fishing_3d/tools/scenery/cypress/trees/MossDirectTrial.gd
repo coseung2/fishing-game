@@ -39,9 +39,10 @@ func _initialize()->void:
 				pmin=minf(pmin,total);pmax=maxf(pmax,total)
 			checks+=1
 			if pmin/pmax<.85:errors+=1
-			var rows:int=[5,3,2,2][l];var cards:int=[7,7,4,3][l]
-			for k in g.groups.size():
-				var q:Dictionary=g.groups[k];var c:=Vector3(q.centre[0],q.centre[1],q.centre[2]);var axis:=Vector3(q.axis[0],q.axis[1],q.axis[2])
+			var rows:int=[5,3,2,2][l];var cards:int=[7,6,3,3][l]
+			var ngroups:int=g.groups.size() if l<2 else (g.groups.size()+1)/2
+			for k in ngroups:
+				var q:Dictionary=g.groups[k*2] if l>=2 else g.groups[k];var c:=Vector3(q.centre[0],q.centre[1],q.centre[2]);var axis:=Vector3(q.axis[0],q.axis[1],q.axis[2])
 				for i in cards:
 					var first:int=(k*cards+i)*(rows+1)*3
 					for j in 3:

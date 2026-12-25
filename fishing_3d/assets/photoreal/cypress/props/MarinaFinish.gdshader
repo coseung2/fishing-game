@@ -50,9 +50,14 @@ void fragment() {
         const float BOARD_W=.14;
         float ruv = fract(UV.y*13.0+.001);
         float du = min(abs(ruv-.23),abs(ruv-.77))*BOARD_W;
-        float along = fract(world_at.z*1.10+.11);
-        float dv = (along-.5)/1.10;
-        float nail = 1.-smoothstep(.0046,.0062,sqrt(du*du+dv*dv));
+        // Board direction in world xz comes from the UV.y width gradient, so
+        // nails sit as round 8 mm heads on both width and length axes.
+        vec2 gw=dFdx(world_at.xz)*dFdx(UV.y)+dFdy(world_at.xz)*dFdy(UV.y);
+        vec2 wd=normalize(gw+vec2(1e-5));
+        vec2 ad=vec2(-wd.y,wd.x);
+        float along=dot(world_at.xz,ad);
+        float dv=abs(fract(along/.90+.5)-.5)*.90;
+        float nail=1.-smoothstep(.0032,.0048,sqrt(du*du+dv*dv));
         base *= mix(1.0,.50,nail);
     }
     // The real lake datum is y=0. A broken dark water mark climbs 20-40 cm
@@ -80,18 +85,13 @@ void fragment() {
         float brow=floor(wh/.1765);
         float btone=mnoise(vec2(along*.33+brow*9.7,brow*4.3))*2.-1.;
         base*=1.+.12*btone;
-        // Narrow vertical runnels only: 1-6 cm wide and 20-120 cm long, from
-        // the eave underside and from the wet lower edge, each fading out.
-        float colA=smoothstep(.60,.74,mnoise(vec2(along*31.,9.1))*.62+mnoise(vec2(along*14.,2.7))*.38);
-        float lenA=.20+.90*mnoise(vec2(along*43.,5.3));
+        // Sparse vertical runnels only from eave nail spots: one third as
+        // many, with strongly varied spacing, width and 20-120 cm length.
+        float colA=smoothstep(.70,.86,mnoise(vec2(along*21.,9.1))*.55+mnoise(vec2(along*7.3,2.7))*.45);
+        float lenA=.20+1.0*mnoise(vec2(along*27.,5.3));
         float tA=clamp(top/max(lenA,.12),0.,1.);
-        float dripA=colA*smoothstep(-.01,.035,top)*(1.-smoothstep(.55,1.0,tA))*(1.-.55*tA);
-        float colB=smoothstep(.60,.74,mnoise(vec2(along*37.,21.7))*.62+mnoise(vec2(along*16.3,4.9))*.38);
-        float lenB=.20+.90*mnoise(vec2(along*47.,13.1));
-        float tB=clamp(wh/max(lenB,.12),0.,1.);
-        float dripB=colB*smoothstep(-.004,.030,wh)*(1.-smoothstep(.55,1.0,tB))*(1.-.55*tB);
-        base*=mix(vec3(1.),vec3(.64,.62,.54),dripA*.72);
-        base*=mix(vec3(1.),vec3(.48,.40,.29),dripB*.78);
+        float dripA=colA*smoothstep(-.004,.012,top)*(1.-smoothstep(.52,1.0,tA))*(1.-.62*tA);
+        base*=mix(vec3(1.),vec3(.60,.59,.52),dripA*.76);
     }
     ALBEDO = base*mix(vec3(1.),vec3(.68,.72,.60),max(wet,damp*.4));
     // Under a roof: occlusion in the AO channel, not a flat albedo darkening.
@@ -123,11 +123,12 @@ void fragment() {
     AO_LIGHT_AFFECT=mix(0.2,0.55,shelter_under);
     // Only the water's mirrored camera sees this fill, standing in for the
     // lake's reflected light on wet undersides; real night wood emits nothing.
+    vec3 emis=paint.rgb*ember*(.89+.11*arm.r);
     if (CAMERA_POSITION_WORLD.y<0.0) {
         float night=1.0-smoothstep(.25,.75,dot(day_light,vec3(.333)));
-        EMISSION+=base*vec3(.95,1.10,1.25)*night*mix(.72,1.05,wicks)*(1.-.22*shelter_under);
+        emis+=base*vec3(.95,1.10,1.25)*night*mix(.72,1.05,wicks)*(1.-.22*shelter_under);
     }
     METALLIC=metal*(.61+.39*arm.b);
     SPECULAR=.23+.18*metal;
-    EMISSION=paint.rgb*ember*(.89+.11*arm.r);
+    EMISSION=emis;
 }

@@ -41,10 +41,11 @@ void fragment() {
 	float light = dot(c.rgb, vec3(0.3, 0.59, 0.11));
 	// Five leaf tones from grey-brown through red-brown to black soaked leaf,
 	// keeping the scan's veins as luminance variation.
-	vec3 t0=vec3(.060,.043,.027), t1=vec3(.073,.053,.033), t2=vec3(.086,.062,.039), t3=vec3(.099,.071,.045), t4=vec3(.110,.079,.050);
+	vec3 t0=vec3(.068,.0544,.0394), t1=vec3(.082,.0656,.0476), t2=vec3(.096,.0768,.0557), t3=vec3(.110,.0880,.0638), t4=vec3(.125,.1000,.0725);
 	float ps=fract(pick*5.0); int pi=int(floor(ps));
 	vec3 lc=pi==0?mix(t0,t1,fract(ps)):pi==1?mix(t1,t2,fract(ps)):pi==2?mix(t2,t3,fract(ps)):pi==3?mix(t3,t4,fract(ps)):t4;
-	vec3 base=lc*(.78+.48*light);
+	// Less red, saturation cut 35%: R:G:B = 1:.80:.58.
+	vec3 base=lc*(.90+.42*light);
 	base *= mix(0.88,1.10,fract(pick*13.3));
 	if (!FRONT_FACING) base = mix(base, vec3(dot(base, vec3(0.34))), 0.35);
 	// Large blotched bare patches on the west bank let 25-45% of the soil show.
@@ -58,13 +59,15 @@ void fragment() {
 	float wet = clamp(max(rain_wet, soak), 0.0, 1.0);
 	// Low shore leaves within ~0.8 m of the lake level are soaked dark.
 	float shore = 1.0-smoothstep(0.18,0.86,world_xz.y);
-	vec3 wetcol=base*vec3(1.,.72,.45);
+	// Wet sheen patches after rain; the soaked shore edge stays at x.55.
+	float sheen=smoothstep(.55,.80,lfbm(world_xz.xz*.85+vec2(8.3,2.1)));
+	vec3 wetcol=base*mix(1.0,.82,sheen);
 	ALBEDO = wetcol * shade * mix(1.0, 0.86, wet) * mix(1.0, .55, shore);
 	BACKLIGHT = ALBEDO * 0.08;
 	AO = shade;
 	AO_LIGHT_AFFECT = 0.15;
-	ROUGHNESS = mix(0.86, 0.62, wet);
-	SPECULAR = 0.0;
+	ROUGHNESS = mix(mix(0.86, 0.62, wet), 0.30, sheen*.85);
+	SPECULAR = 0.045*sheen*(1.0-shore);
 	NORMAL_MAP = texture(relief, UV).rgb;
 	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.42));
 }

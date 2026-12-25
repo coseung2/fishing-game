@@ -377,13 +377,14 @@ static func understory(world,skin=null) -> void:
 		# Big irregular drifts and bare gaps, not an even carpet.
 		var blot:=sin(p.x*.31+sin(p.y*.23)*2.2)*sin(p.y*.37+sin(p.x*.19)*2.1)
 		if lit_rng.randf() > .16+.84*smoothstep(-.16,.52,blot): continue
+		if p.distance_to(Vector2(-27.42,29.42))<.36: continue
 		var y := float(world.drawn_height(p.x,p.y))
 		if y<.03 or y>8.0: continue
 		litter_poses.append(_pose(p,y,lit_rng.randf_range(.26,1.02),lit_rng.randf()*TAU,lit_rng.randf_range(.82,1.18)))
-	var leaf_spots := [[Vector2(5.65,37.65),3.7,140], [Vector2(6.15,37.0),1.35,75],
-		[Vector2(1.4,48.6),4.6,240], [Vector2(-9.0,-3.5),5.6,540], [Vector2(-13.5,-2.0),4.6,130],
-		[Vector2(-28.5,29.8),3.4,520], [Vector2(-27.2,29.4),2.9,260], [Vector2(-25.6,28.2),2.1,120],
-		[Vector2(10.65,22.75),2.1,280], [Vector2(11.95,22.35),1.7,170]]
+	var leaf_spots := [[Vector2(5.65,37.65),3.7,68], [Vector2(6.15,37.0),1.35,38],
+		[Vector2(1.4,48.6),4.6,120], [Vector2(-9.0,-3.5),5.6,270], [Vector2(-13.5,-2.0),4.6,68],
+		[Vector2(-28.5,29.8),3.4,260], [Vector2(-27.2,29.4),2.9,132], [Vector2(-25.6,28.2),2.1,62],
+		[Vector2(10.65,22.75),2.1,142], [Vector2(11.95,22.35),1.7,88]]
 	for spec in leaf_spots:
 		var ctr:Vector2 = spec[0]
 		var rad:float = spec[1]
@@ -394,11 +395,12 @@ static func understory(world,skin=null) -> void:
 			var base:Vector2 = sub[lit_rng.randi_range(0,4)] if k%5!=0 else ctr+Vector2.from_angle(lit_rng.randf()*TAU)*rad*sqrt(lit_rng.randf())
 			var p:=base+Vector2(lit_rng.randfn(0.,rad*.19),lit_rng.randfn(0.,rad*.19))
 			if p.distance_to(ctr)>rad*1.22: continue
+			if p.distance_to(Vector2(-27.42,29.42))<.36: continue
 			if maxf(absf(p.x),absf(p.y))>96.0 or not _clear_trunks(world,p,.20): continue
 			if p.x>6.95 and p.x<15.0 and p.y>39.0 and p.y<46.5: continue
 			var y := float(world.drawn_height(p.x,p.y))
 			if y < -.07 or y > 8.0: continue
-			litter_poses.append(_pose(p,y,lit_rng.randf_range(.13,.51),lit_rng.randf()*TAU,lit_rng.randf_range(.82,1.18)))
+			litter_poses.append(_pose(p,y,lit_rng.randf_range(.34,.98),lit_rng.randf()*TAU,lit_rng.randf_range(.82,1.18)))
 	# Twigs and exposed roots. Bait foot gets twigs only: root-cluster scans
 	# stood proud of the litter there as a floating brown lump. Far hill and
 	# left bank get small, half-buried root clusters among their twigs.
@@ -411,16 +413,6 @@ static func understory(world,skin=null) -> void:
 		var y := float(world.drawn_height(p.x,p.y))
 		if y<.03 or y>4.5: continue
 		by.branch.append(_pose(p,y-.055,twig_rng.randf_range(.28,.48),twig_rng.randf()*TAU,twig_rng.randf_range(.85,1.1)))
-	# Lily bank: sparse wet leaf wrack and a few exposed roots on the bare mud.
-	for k in 18:
-		var p := Vector2(10.7,22.75)+Vector2.from_angle(twig_rng.randf()*TAU)*sqrt(twig_rng.randf())*2.6
-		if not _clear_trunks(world,p,.20): continue
-		var y := float(world.drawn_height(p.x,p.y))
-		if y<0.02 or y>1.2: continue
-		if k%2==0:
-			by.roots.append(_pose(p,y-.11,twig_rng.randf_range(.16,.28),twig_rng.randf()*TAU,twig_rng.randf_range(.8,1.1)))
-		else:
-			by.branch.append(_pose(p,y-.07,twig_rng.randf_range(.26,.46),twig_rng.randf()*TAU,twig_rng.randf_range(.8,1.1)))
 	# Low shrubs thicken on the bait hill so bare mud reads as brush.
 	var bh_rng:=RandomNumberGenerator.new(); bh_rng.seed=SEED+1499
 	for p0:Vector2 in [Vector2(1.4,48.6),Vector2(0.4,49.8),Vector2(2.6,47.8),Vector2(-0.5,48.2),Vector2(2.2,50.2),Vector2(1.1,47.2)]:
@@ -442,6 +434,16 @@ static func understory(world,skin=null) -> void:
 				by.roots.append(_pose(p,y-.12,twig_rng.randf_range(.18,.30),twig_rng.randf()*TAU,twig_rng.randf_range(.8,1.1)))
 			else:
 				by.shrub.append(_pose(p,y-.03,twig_rng.randf_range(.46,.82),twig_rng.randf()*TAU,twig_rng.randf_range(.8,1.1)))
+	# Left view far bank: thick shrubs and young trees hide the bare mud hill.
+	var lb_rng:=RandomNumberGenerator.new(); lb_rng.seed=SEED+1777
+	for p0:Vector2 in [Vector2(-9.2,-4.2),Vector2(-14.5,-5.5),Vector2(-19.0,-7.0),Vector2(-6.5,-6.5),Vector2(-4.0,-5.0),Vector2(-11.5,-2.5),Vector2(-17.0,-3.0)]:
+		for k in 24:
+			var p:=p0+Vector2.from_angle(lb_rng.randf()*TAU)*sqrt(lb_rng.randf())*4.6
+			if p.distance_to(Vector2(.4,-1.6))<7.0 or not _clear_trunks(world,p,.05): continue
+			if p.x<-34 or p.x>2 or p.y<-18 or p.y>8: continue
+			var y:=float(world.drawn_height(p.x,p.y))
+			if y<0.04 or y>5.2: continue
+			by.shrub.append(_pose(p,y-.04,lb_rng.randf_range(1.15,2.75),lb_rng.randf()*TAU,lb_rng.randf_range(.88,1.15)))
 	# A handful of low shrubs frame the west bank's leaf floor.
 	var ws_rng:=RandomNumberGenerator.new(); ws_rng.seed=SEED+1301
 	for p0:Vector2 in [Vector2(-29.9,30.2),Vector2(-28.8,30.35),Vector2(-27.6,30.05),Vector2(-26.7,29.45),

@@ -45,14 +45,21 @@ void fragment(){
         float bow=1.0-smoothstep(-2.05,-1.25,local_at.z);
         float hull_wear=abrasion*clamp(max(near_water,bow*.85),0.,1.);
         bare+=vec3(.085,.090,.088)*hull_wear;
-        // Green-brown algae slime band 4-9 cm tall just above the waterline,
-        // broken into ragged tongues; a darker wet film hangs just below.
-        float band=.045+.040*(.5+.5*sin(world_at.x*3.1+world_at.z*4.3));
+        // Clear green-brown algae band 5-12 cm above the waterline at half
+        // the hull's value, torn by tongues; a wet film hangs just below.
+        float band=.050+.070*(.5+.5*sin(world_at.x*3.1+world_at.z*4.3));
         float torn=sin(world_at.x*8.7+world_at.z*5.9)+.55*sin(world_at.x*2.3+world_at.z*11.1)+.30*sin(world_at.x*21.0+world_at.z*17.0);
-        float tide=smoothstep(-.012,.010,world_at.y)*(1.-smoothstep(.012,band,torn*.006+world_at.y));
-        float algae=tide*mix(.32,1.0,smoothstep(-.45,.55,torn));
-        bare=mix(bare,vec3(.070,.084,.040),algae*.84);
+        float tide=smoothstep(-.008,.008,world_at.y)*(1.-smoothstep(.015,band,torn*.006+world_at.y));
+        float algae=tide*mix(.42,1.0,smoothstep(-.45,.55,torn));
+        bare=mix(bare,bare*vec3(.44,.58,.36),algae*.97);
         bare*=mix(vec3(1.),vec3(.76,.78,.72),1.-smoothstep(-.07,-.005,world_at.y));
+        // 10-20 bright aluminium scrape lines along the exposed hull side.
+        float sline=local_at.y*27.0+local_at.z*1.8+sin(local_at.z*3.7)*.5+(local_at.x>0.?1.9:0.);
+        float scell=floor(sline);
+        float sfr=fract(sline)-.5;
+        float shas=step(.30,fract(sin(scell*12.9898+(local_at.x>0.?4.1:9.7))*43758.5));
+        float scratch=(1.-smoothstep(.07,.22,abs(sfr)))*shas;
+        scratch*=smoothstep(-.12,-.04,local_at.y)*(1.-smoothstep(.15,.29,local_at.y))*smoothstep(.24,.36,abs(local_at.x));
         // Dried silt and lake mud splash just above the tide mark.
         float mud=smoothstep(.02,.07,world_at.y)*(1.-smoothstep(.09,.20,world_at.y));
         mud*=smoothstep(.30,.78,sin(world_at.x*6.3+world_at.z*8.1)*.5+.5);
@@ -62,8 +69,15 @@ void fragment(){
         float bfh=abs(local_at.y+.17);
         float floor_in=(1.-smoothstep(.045,.095,bfh))*(1.-smoothstep(.34,.46,abs(local_at.x)))*(1.-smoothstep(.90,1.14,abs(local_at.z-.06)));
         float silt=floor_in*(.58+.42*smoothstep(.20,.70,sin(local_at.x*17.+local_at.z*7.)*sin(local_at.z*9.-local_at.x*4.)*.5+.5));
+        float rim=floor_in*(1.-smoothstep(.04,.16,min(.40-abs(local_at.x),.96-abs(local_at.z-.06))));
+        silt=max(silt,rim*.95);
         bare=mix(bare,vec3(.095,.076,.050)*(.78+.35*grey(src)),silt*.90);
-        ALBEDO=bare*mix(vec3(1.),vec3(.70,.72,.66),wet*.6);
+        bare=mix(bare,vec3(.058,.047,.032),rim*.65);
+        // Keep the tide band and scrape lines clear of the wet darkening.
+        vec3 lit=bare*mix(vec3(1.),vec3(.70,.72,.66),wet*.55);
+        lit=mix(lit,vec3(.104,.120,.054),algae*.95);
+        lit=mix(lit,vec3(.56,.59,.58),scratch*.88);
+        ALBEDO=lit;
         ROUGHNESS=clamp(mix(.51,.40,hull_wear)+.10*oxide+.16*algae-.06*wet,.38,.78);
         ROUGHNESS=mix(ROUGHNESS,.94,silt*.95);
         METALLIC=clamp(.68*(1.-oxide*.5)*(1.-algae*.72),.12,.86);

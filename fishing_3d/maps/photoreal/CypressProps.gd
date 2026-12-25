@@ -279,12 +279,18 @@ class Painter extends MultiMeshInstance3D:
 			var rad:=.052+.007*cos(a*2.0)
 			pts.append(Vector3(cos(a)*rad,sin(a)*rad,z))
 		var lastp:Vector3=pts[pts.size()-1]
-		for i in range(1,22):
-			var t:=float(i)/21.0
-			var p:=lastp.lerp(Vector3(-.145,-.092,-.045),t)
-			p.x-=.050*sin(t*PI)
-			p.z-=.030*sin(t*PI*1.3)
-			p.y+=.018*sin(t*PI)
+		# Drop beside the cleat, then lay the tail flat across the boards.
+		var touch:=Vector3(-.045,-.0955,-.015)
+		for i in range(1,8):
+			var t:=float(i)/7.0
+			var p:=lastp.lerp(touch,t)
+			p.x-=.012*sin(t*PI)
+			pts.append(p)
+		for i in range(1,20):
+			var t:=float(i)/19.0
+			var p:=Vector3(-.045,-.0955,-.015).lerp(Vector3(-.235,-.0965,-.050),t)
+			p.z+=.030*sin(t*PI*1.2)+.007*sin(t*TAU*2.0)
+			p.y=-.0955
 			pts.append(p)
 		var st:=SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)

@@ -12,8 +12,14 @@ static func append(mesh:ArrayMesh,groups:Array,cells:Dictionary,level:int,materi
 	var colors:=PackedColorArray()
 	var idx:=PackedInt32Array()
 	var rows:int=[5,3,2,2][level]
-	var cards:int=[7,7,4,3][level]
-	for g:Dictionary in groups:
+	var cards:int=[7,6,3,3][level]
+	# Far trees carry only every other clump so their total card count falls.
+	var active:Array=groups
+	if level>=2:
+		active=[]
+		for gi in groups.size():
+			if gi%2==0: active.append(groups[gi])
+	for g:Dictionary in active:
 		var top:=_v(g.top)
 		var axis:=_v(g.axis)
 		var r:float=g.radius
@@ -33,7 +39,7 @@ static func append(mesh:ArrayMesh,groups:Array,cells:Dictionary,level:int,materi
 			var flip:=rng.randf()<.5
 			if i>=cards:continue
 			# Fewer far cards; a small widening keeps their silhouette.
-			if cards<7: wide*=1.22
+			if cards<5: wide*=1.45
 			var start:=verts.size()
 			for j in rows+1:
 				var t:=float(j)/float(rows)

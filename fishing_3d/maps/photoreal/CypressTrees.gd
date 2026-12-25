@@ -37,7 +37,7 @@ static func _leaf(world,id:String,moss:bool,level:int,high:float,r:Vector4,mirro
 	mat.set_shader_parameter('model_height',high)
 	mat.set_shader_parameter('mirror_only',mirror)
 	mat.set_shader_parameter('ranges',r)
-	if moss: mat.set_shader_parameter('share',Vector2(.15,1.0))
+	if moss: mat.set_shader_parameter('share',Vector2(.45,1.0))
 	else:
 		mat.set_shader_parameter('tint_a',Color(spec.tint[0]))
 		mat.set_shader_parameter('tint_b',Color(spec.tint[1]))
@@ -160,6 +160,7 @@ static func wet(world,poses:Array,knees:Array)->void:
 		var tr:=Transform3D(lean*pose.basis*Basis.from_scale(Vector3(thick,1.0,thick))*(1./13.),pose.origin+Vector3.UP*.37)
 		trees[posmod(floori(pose.origin.x*3.31)+floori(pose.origin.z*5.27),2)].append(tr)
 	for s in 2:_emit(world,['bald_fluted','bald_fork'][s],trees[s])
+	if world!=null and str(world.get('place_id'))=='cypress_bayou': knees=[]
 	if knees.is_empty():return
 	# Keep exact original knee anchors/scales. Six round-lobed sealed meshes
 	# replace the single taper, with the same shade/mirror/material contracts.
