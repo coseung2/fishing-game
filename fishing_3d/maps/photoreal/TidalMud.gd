@@ -24,6 +24,7 @@ static func dress(land: MeshInstance3D) -> ShaderMaterial:
 	if Shape.rills != null:
 		Shape.rills.generate_mipmaps()
 		m.set_shader_parameter('rills_map', ImageTexture.create_from_image(Shape.rills))
+		if Shape.pools != null: m.set_shader_parameter('pool_map', ImageTexture.create_from_image(Shape.pools))
 	if Shape.flat_n != null:
 		Shape.flat_n.generate_mipmaps()
 		m.set_shader_parameter('flat_n_map', ImageTexture.create_from_image(Shape.flat_n))

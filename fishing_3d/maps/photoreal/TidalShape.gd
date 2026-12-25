@@ -504,6 +504,29 @@ static func lay_flat_n(made: Array) -> void:
 	flat_n = Image.create_from_data(int(made[1]), int(made[2]), false, Image.FORMAT_RGB8, made[0])
 
 
+## Low-frequency ground only (no roughness, clods or cuts), for smooth field clamping.
+static func _soft_h(x: float, z: float) -> float:
+	var d := shore(x, z)
+	# The land formula continues flat under the water too, so the floor has no
+	# steep seabed shelf to tear the field at the shore.
+	var cove := maxf(0.0, 5.6 * n(x * .083 + 3.0, z * .083 + 9.0) + 2.0 * n(x * .27 + 51.0, z * .27) + .7 * n(x * .93, z * .93 + 27.0) - 2.7)
+	var s := d - cove
+	var t := clampf(s / lerpf(4.5, 11.0, n(x * .05 + 77.0, z * .05)), 0.0, 1.0)
+	var rise := .16 * t * (2.0 - t)
+	if s < 0.0: rise = -.09 * (1.0 - exp(s * .8))
+	rise += (n(x * .31 + 12.0, z * .31 + 7.0) - .5) * .036 * smoothstep(.1, .8, d)
+	if s < 0.0: rise += .012 * n(x * 1.7 + 3.0, z * 1.7 + 11.0) * smoothstep(0.0, .5, d)
+	var y := -.012 + rise
+	var sw := lerpf(.55, 1.80, smoothstep(.18, .82, n(x * .19 + 47.0, z * .19 + 13.0) * .65 + n(x * .55 + 3.0, z * .55 + 71.0) * .35))
+	var jag := (n(x * .61 + 13.0, z * .61 + 7.0) - .5) * .28 + (n(x * 1.45 + 3.0, z * 1.45 + 11.0) - .5) * .10
+	var dj := d + jag
+	var quiet := smoothstep(sw * .28, sw * 1.6, dj)
+	y += ((n(x * .55 + 40.0, z * .55 + 40.0) - .5) * .026 + (n(x * 1.9 + 40.0, z * 1.9 + 40.0) - .5) * .018 * smoothstep(-1.0, 1.0, s) * (1.0 - smoothstep(6.0, 12.0, dj))) * quiet
+	y += .035 * smoothstep(7.0, 45.0, d) + (n(x * .06, z * .06) - .5) * .034 * smoothstep(4.0, 12.0, d)
+	var lift := lerpf(.045, .085, n(x * .17 + 5.0, z * .17 + 71.0))
+	return lerpf(-.112, maxf(y + lift, .085), smoothstep(0.0, sw, dj))
+
+
 static func _base_h(x: float, z: float) -> float:
 	var b := bed(x, z)
 	var fl := lerpf(-.112, .092, smoothstep(.35, .9, shore(x, z)))
@@ -536,6 +559,7 @@ static func flat_n_made() -> Array:
 
 
 static var rills: Image
+static var pools: Image
 static var rill_stats := {}
 static var pool_levels := PackedFloat32Array()
 
@@ -543,6 +567,10 @@ static var pool_levels := PackedFloat32Array()
 static func lay_rills(made: Array) -> void:
 	if made.size() < 3: return
 	rills = Image.create_from_data(int(made[1]), int(made[2]), false, Image.FORMAT_RGB8, made[0])
+	if made.size() >= 6:
+		pools = Image.create_from_data(int(made[4]), int(made[5]), false, Image.FORMAT_RF, made[3])
+		# Half float filters linearly on every GPU; 32-bit float does not.
+		pools.convert(Image.FORMAT_RH)
 
 
 static func _hpush(k: PackedFloat32Array, v: PackedInt32Array, n: int, key: float, val: int) -> int:
@@ -885,9 +913,9 @@ static func rills_made() -> Array:
 					var val := int(clampf(prof * 255.0 / .20, 0.0, 255.0))
 					var k := (j * w + ii) * 3
 					if val > buf[k]: buf[k] = val
-	# Pools from the same fill: hollows of 7 mm or more, 0.30 to 8 m^2, never
-	# over a rill bed 3 cm or deeper. Their level is painted over a 1.5 m halo so
-	# the shader can draw the -20..0 mm wet rim and water line from depth alone.
+	# Candidate pools from the same fill: hollows of 7 mm or more, 0.30 to 8 m^2,
+	# never over a rill bed 3 cm or deeper. Keep 60% of them, preferring deeper
+	# hollows near rills and near other pools so they gather along low ground.
 	var rblk := PackedByteArray(); rblk.resize(N); rblk.fill(0)
 	for idx in N:
 		var cx0: int = idx % FW
@@ -902,12 +930,8 @@ static func rills_made() -> Array:
 				mx = maxi(mx, buf[(jj * w + ii2) * 3])
 		if mx >= 39: rblk[idx] = 1
 	var pcomp := PackedInt32Array(); pcomp.resize(N); pcomp.fill(-1)
-	var dmark := PackedInt32Array(); dmark.resize(N); dmark.fill(-1)
-	var ptag := 0
-	var pool_area := 0.0
-	var pool_n := 0
-	pool_levels = PackedFloat32Array()
 	var stack := PackedInt32Array(); stack.resize(N)
+	var cands := []
 	for idx in N:
 		if pcomp[idx] >= 0 or fill[idx] < .007 or rblk[idx] == 1: continue
 		var top := 0
@@ -930,23 +954,9 @@ static func rills_made() -> Array:
 				stack[top] = ni; top += 1
 		var area := cells.size() * FLOW_CELL * FLOW_CELL
 		if area < .30 or area > 8.0: continue
-		pcomp[idx] = idx
 		for c in cells: pcomp[c] = idx
-		pool_area += area
-		pool_n += 1
-		ptag += 1
-		for c in cells:
-			var mcx: int = int(c) % FW
-			var mcy: int = int(c) / FW
-			for oy in range(-6, 7):
-				for ox in range(-6, 7):
-					var mx2 := mcx + ox
-					var my2 := mcy + oy
-					if mx2 >= 0 and my2 >= 0 and mx2 < FW and my2 < FH:
-						dmark[my2 * FW + mx2] = ptag
-		# One level per pool, from the ground that is actually drawn (no _billow):
-		# a shallow rim 1.6 cm over the highest cell of the hollow.
 		var hi := -999.0
+		var lo := 999.0
 		var cxsum := 0.0
 		var czsum := 0.0
 		for c in cells:
@@ -954,57 +964,147 @@ static func rills_made() -> Array:
 			var ccz: int = int(c) / FW
 			var hx := RILL_AT.x + (ccx + .5) * FLOW_CELL
 			var hz := RILL_AT.y + (ccz + .5) * FLOW_CELL
-			hi = maxf(hi, height(hx, hz))
+			var hh := height(hx, hz)
+			hi = maxf(hi, hh); lo = minf(lo, hh)
 			cxsum += hx; czsum += hz
-		var lv := hi + .016
-		pool_levels.append_array([cxsum / cells.size(), czsum / cells.size(), lv, hi])
-		var encg := int(clampf((lv + .12) / .60 * 255.0, 0.0, 255.0))
-		var x0 := 1e9
-		var x1 := -1e9
-		var z0 := 1e9
-		var z1 := -1e9
-		for c in cells:
-			var cx: int = int(c) % FW
-			var cy: int = int(c) / FW
-			x0 = minf(x0, RILL_AT.x + cx * FLOW_CELL)
-			x1 = maxf(x1, RILL_AT.x + (cx + 1) * FLOW_CELL)
-			z0 = minf(z0, RILL_AT.y + cy * FLOW_CELL)
-			z1 = maxf(z1, RILL_AT.y + (cy + 1) * FLOW_CELL)
-		var ex := 6.0 * FLOW_CELL
-		for j in range(int((z0 - ex - RILL_AT.y) / RILL_CELL), int((z1 + ex - RILL_AT.y) / RILL_CELL) + 1):
-			if j < 0 or j >= h: continue
-			var pz := RILL_AT.y + (j + .5) * RILL_CELL
-			var fz := (pz - RILL_AT.y) / FLOW_CELL - .5
-			var jz := int(floorf(fz))
-			var uz := fz - jz
-			var fcz := int(floorf((pz - RILL_AT.y) / FLOW_CELL))
-			for ii in range(int((x0 - ex - RILL_AT.x) / RILL_CELL), int((x1 + ex - RILL_AT.x) / RILL_CELL) + 1):
-				if ii < 0 or ii >= w: continue
-				var px := RILL_AT.x + (ii + .5) * RILL_CELL
-				var fx := (px - RILL_AT.x) / FLOW_CELL - .5
-				var ix := int(floorf(fx))
-				var ux := fx - ix
-				var fcx := int(floorf((px - RILL_AT.x) / FLOW_CELL))
-				var in_halo := fcx >= 0 and fcz >= 0 and fcx < FW and fcz < FH and dmark[fcz * FW + fcx] == ptag
-				var cov := 0.0
-				for dzy in range(2):
-					var by := jz + dzy
-					if by < 0 or by >= FH: continue
-					var wy := (uz if dzy == 1 else 1.0 - uz)
-					for dzx in range(2):
-						var bx := ix + dzx
-						if bx < 0 or bx >= FW: continue
-						if pcomp[by * FW + bx] == idx:
-							cov += wy * (ux if dzx == 1 else 1.0 - ux)
-				if not in_halo and cov <= .01: continue
-				var k := (j * w + ii) * 3
-				if buf[k] >= 39: continue
-				buf[k + 1] = encg
-				if cov > .01: buf[k + 2] = int(clampf(cov * 255.0, 0.0, 255.0))
-	# Note pools painted after rills can cover R only if overlapping? leave R.
+		cands.append([cells, hi + .016, hi, cxsum / cells.size(), czsum / cells.size(), hi - lo])
+	var P := cands.size()
+	var scores := PackedFloat32Array(); scores.resize(P)
+	for i in P:
+		var c: Array = cands[i]
+		var cxx: float = c[3]
+		var czz: float = c[4]
+		var cl := 0
+		for q in P:
+			if q == i: continue
+			var o: Array = cands[q]
+			if Vector2(float(o[3]) - cxx, float(o[4]) - czz).length() < 4.0: cl += 1
+		var icx := int((cxx - RILL_AT.x) / FLOW_CELL)
+		var icz := int((czz - RILL_AT.y) / FLOW_CELL)
+		var rl := 0
+		for oy in range(-6, 7):
+			for ox in range(-6, 7):
+				var nx2 := icx + ox
+				var ny2 := icz + oy
+				if nx2 >= 0 and ny2 >= 0 and nx2 < FW and ny2 < FH and rblk[ny2 * FW + nx2] == 1:
+					rl = 1
+		scores[i] = float(c[5]) / .06 + 0.25 * minf(float(cl), 8.0) + float(rl)
+	var order: Array = range(P)
+	order.sort_custom(func(a,b): return scores[a] > scores[b])
+	var keep_n := int(ceil(P * .60))
+	var pkept := []
+	var pool_area := 0.0
+	var pool_n := pkept.size()
+	pool_n = keep_n
+	pool_levels = PackedFloat32Array()
+	for k in keep_n:
+		var d: Array = cands[order[k]]
+		pkept.append(d)
+		pool_area += (d[0] as Array).size() * FLOW_CELL * FLOW_CELL
+		pool_levels.append_array([d[3], d[4], d[1], d[2]])
+	# Continuous level field, 10 cm cells as an RF image. level(x) is the upper
+	# envelope of cones falling 8 cm/m from each pool, clamped smoothly to the
+	# ground less 6 cm, so there is no painted edge anywhere.
+	const PC := .10
+	var pw := int(round(RILL_SPAN.x / PC))
+	var ph := int(round(RILL_SPAN.y / PC))
+	# Smooth floor on a 0.25 m grid, bilinear to the 10 cm field.
+	var sf := PackedFloat32Array(); sf.resize(FW * FH)
+	for j in FH:
+		for i in FW:
+			sf[j * FW + i] = _soft_h(RILL_AT.x + (i + .5) * FLOW_CELL, RILL_AT.y + (j + .5) * FLOW_CELL) - .08
+	# Widen the clamp floor so even the shore ramp stays under a 1.2 cm step.
+	for sp in 8:
+		var tmp := sf.duplicate()
+		for j in FH:
+			for i in FW:
+				var sm := 0.0
+				for oy in range(-2, 3):
+					var by := clampi(j + oy, 0, FH - 1)
+					for ox in range(-2, 3):
+						sm += sf[by * FW + clampi(i + ox, 0, FW - 1)]
+				tmp[j * FW + i] = sm / 25.0
+		sf = tmp
+	var field := PackedFloat32Array(); field.resize(pw * ph)
+	for j in ph:
+		var pz := RILL_AT.y + (j + .5) * PC
+		var fz := (pz - RILL_AT.y) / FLOW_CELL - .5
+		var jz := int(floorf(fz))
+		var uz := clampf(fz - jz, 0.0, 1.0)
+		for i in pw:
+			var px := RILL_AT.x + (i + .5) * PC
+			var fx := (px - RILL_AT.x) / FLOW_CELL - .5
+			var ix := int(floorf(fx))
+			var ux := clampf(fx - ix, 0.0, 1.0)
+			var fl := 0.0
+			for dzy in range(2):
+				var by := clampi(jz + dzy, 0, FH - 1)
+				var wy := (uz if dzy == 1 else 1.0 - uz)
+				for dzx in range(2):
+					var bx := clampi(ix + dzx, 0, FW - 1)
+					fl += wy * (ux if dzx == 1 else 1.0 - ux) * sf[by * FW + bx]
+			field[j * pw + i] = fl
+	# Upper envelope of cones (8 cm/m fall beyond each pool's 0.15 m water
+	# margin) by max-heap Dijkstra over the 10 cm grid; no cut-off anywhere.
+	var phk := PackedFloat32Array(); phk.resize(pw * ph)
+	var phv := PackedInt32Array(); phv.resize(pw * ph)
+	var phn := 0
+	for d in pkept:
+		var cells: Array = d[0]
+		var lv: float = d[1]
+		for q in cells.size():
+			var c: int = cells[q]
+			var ccx: int = c % FW
+			var ccz: int = c / FW
+			var hx := RILL_AT.x + (ccx + .5) * FLOW_CELL
+			var hz := RILL_AT.y + (ccz + .5) * FLOW_CELL
+			var i0 := maxi(0, int(floorf((hx - .275 - RILL_AT.x) / PC)))
+			var i1 := mini(pw - 1, int(ceilf((hx + .275 - RILL_AT.x) / PC)))
+			var j0 := maxi(0, int(floorf((hz - .275 - RILL_AT.y) / PC)))
+			var j1 := mini(ph - 1, int(ceilf((hz + .275 - RILL_AT.y) / PC)))
+			for j in range(j0, j1 + 1):
+				var pz := RILL_AT.y + (j + .5) * PC
+				var dz := maxf(absf(pz - hz) - .125, 0.0)
+				for ii in range(i0, i1 + 1):
+					var px := RILL_AT.x + (ii + .5) * PC
+					var dx := maxf(absf(px - hx) - .125, 0.0)
+					if dx * dx + dz * dz > .0225: continue
+					var kk := j * pw + ii
+					if lv > field[kk]:
+						field[kk] = lv
+						phn = _hpush(phk, phv, phn, lv, kk)
+	while phn > 0:
+		var res: Array = _hpop(phk, phv, phn)
+		phn = int(res[2])
+		var val: float = res[0]
+		var kk: int = res[1]
+		if val < field[kk] - 1e-6: continue
+		var jj := kk / pw
+		var ii := kk - jj * pw
+		var nv := val - .008
+		if ii + 1 < pw:
+			var nk := kk + 1
+			if nv > field[nk] + 1e-7:
+				field[nk] = nv
+				phn = _hpush(phk, phv, phn, nv, nk)
+		if ii > 0:
+			var nk := kk - 1
+			if nv > field[nk] + 1e-7:
+				field[nk] = nv
+				phn = _hpush(phk, phv, phn, nv, nk)
+		if jj + 1 < ph:
+			var nk := kk + pw
+			if nv > field[nk] + 1e-7:
+				field[nk] = nv
+				phn = _hpush(phk, phv, phn, nv, nk)
+		if jj > 0:
+			var nk := kk - pw
+			if nv > field[nk] + 1e-7:
+				field[nk] = nv
+				phn = _hpush(phk, phv, phn, nv, nk)
 	var ul := ch_cells * FLOW_CELL * 1.12
-	rill_stats = {'chains': chains.size(), 'trunks': chosen.size(), 'length': total_len, 'uniq': ul, 'dens': ul / (RILL_SPAN.x * RILL_SPAN.y), 'pools': pool_n, 'pool_area': pool_area}
-	return [buf, w, h]
+	rill_stats = {'chains': chains.size(), 'trunks': chosen.size(), 'length': total_len, 'uniq': ul, 'dens': ul / (RILL_SPAN.x * RILL_SPAN.y), 'pools': pool_n, 'pool_area': pool_area, 'cands': P}
+	return [buf, w, h, field.to_byte_array(), pw, ph]
 
 
 static func marsh(x: float, z: float) -> float:

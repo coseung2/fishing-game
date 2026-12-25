@@ -63,23 +63,35 @@ static func _pellet() -> ArrayMesh:
 
 
 static func _shell() -> ArrayMesh:
+	# A convex scallop fan: 16 segments round its rim, ribs radiating from the
+	# hinge, top rising to a dome. Lies half buried, never a square plate.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var pale := Color(.66, .59, .47)
-	var hinge := Vector3(0, .02, 0)
-	var seg := 9
-	var pts := []
-	for i in seg + 1:
-		var u := float(i) / seg
-		var a := lerpf(-1.05, 1.05, u)
-		var wob := 1.0 + .10 * sin(u * PI * 5.0)
-		pts.append(Vector3(sin(a) * wob, .16 + .34 * cos(a) * wob, -cos(a) * wob))
+	var pale := Color(.62, .59, .53)
+	var seg := 16
+	var rings := [.16, .40, .68, .90, 1.0]
+	var hinge := Vector3(0, .03, 0)
+	var pt := func(a: float, r: float) -> Vector3:
+		var wob := 1.0 + .045 * sin(a * 11.0)
+		var y := .40 * sin(r * PI * .5) * (.82 + .18 * cos(a * 2.5)) + .050 * sin(a * 10.0) * r
+		return Vector3(sin(a) * r * wob, y, cos(a) * r * wob)
 	for i in seg:
-		var p0: Vector3 = pts[i]
-		var p1: Vector3 = pts[i + 1]
-		for tri in [[hinge, p0, p1], [hinge, p1, p0]]:
-			for q in tri:
-				st.set_color(pale * (.86 + .18 * absf(sin(q.x * 9.0))))
+		var a0 := lerpf(-1.22, 1.22, float(i) / seg)
+		var a1 := lerpf(-1.22, 1.22, float(i + 1) / seg)
+		var q0: Vector3 = pt.call(a0, rings[0])
+		var q1: Vector3 = pt.call(a1, rings[0])
+		for tri in [[hinge, q0, q1]]:
+			for q: Vector3 in tri:
+				st.set_color(pale * (.90 + .10 * cos(a0 * 8.0)))
+				st.add_vertex(q)
+		for j in rings.size() - 1:
+			var p00: Vector3 = pt.call(a0, rings[j])
+			var p01: Vector3 = pt.call(a1, rings[j])
+			var p10: Vector3 = pt.call(a0, rings[j + 1])
+			var p11: Vector3 = pt.call(a1, rings[j + 1])
+			var tone := .86 + .14 * cos(a0 * 8.0 + j * .7)
+			for q: Vector3 in [p00, p10, p01, p10, p11, p01]:
+				st.set_color(pale * tone)
 				st.add_vertex(q)
 	st.generate_normals()
 	return st.commit()
@@ -161,14 +173,14 @@ static func build(life) -> void:
 					if not _free(life, px, pz): continue
 					var ps := rng.randf_range(.0015, .0040)
 					pellets.append([Vector3(px, Shape.bed(px, pz) + ps * .55, pz), rng.randf() * TAU, ps])
-			for sh in rng.randi_range(2, 5):
+			for sh in rng.randi_range(0, 2):
 				var sa := rng.randf() * TAU
 				var sr := rng.randf_range(.3, 2.4)
 				var sx := cx + cos(sa) * sr
 				var sz := cz + sin(sa) * sr
 				if not _free(life, sx, sz): continue
 				shells.append([Vector3(sx, Shape.height(sx, sz) - .004, sz), rng.randf() * TAU, rng.randf_range(.015, .030)])
-	var kinds := [[_hole(), holes, 'burrow', Color(.060, .047, .038), .45], [_pellet(), pellets, 'pellet', Color(.34, .28, .22), .80], [_shell(), shells, 'shell', Color(.80, .77, .70), 1.0]]
+	var kinds := [[_hole(), holes, 'burrow', Color(.060, .047, .038), .45], [_pellet(), pellets, 'pellet', Color(.34, .28, .22), .80], [_shell(), shells, 'shell', Color(.58, .55, .49), 1.0]]
 	for spec: Array in kinds:
 		var poses: Array = spec[1]
 		if poses.is_empty(): continue

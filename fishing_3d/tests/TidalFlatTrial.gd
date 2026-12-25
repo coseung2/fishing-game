@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Tidal flat: 25 checks, 0 failures
+## CI: Tidal flat: 26 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/TidalFlatTrial.gd
 ## The creek down the middle of the mudflat takes a float all the way out,
@@ -85,7 +85,25 @@ func run() -> void:
 		var lv: float = Shape.pool_levels[i * 4 + 2]
 		var hi0: float = Shape.pool_levels[i * 4 + 3]
 		worst_pool = maxf(worst_pool, absf((lv - hi0) - .016))
-	check(pool_n >= 200 and worst_pool <= 0.001, 'each pool holds one baked level over its drawn ground (%d pools, worst %.4f m)' % [pool_n, worst_pool])
+	check(pool_n >= 100 and worst_pool <= 0.001, 'each pool holds one baked level over its drawn ground (%d pools, worst %.4f m)' % [pool_n, worst_pool])
+	# The baked level field must be continuous: no neighbour step over 1.2 cm.
+	var pf: PackedFloat32Array = Shape.pools.get_data().to_float32_array()
+	var pw: int = Shape.pools.get_width()
+	var ph: int = Shape.pools.get_height()
+	var bad_pf := 0
+	var worst_pf := 0.0
+	for j in ph:
+		for i in pw:
+			var a := pf[j * pw + i]
+			if i + 1 < pw:
+				var d1 := absf(pf[j * pw + i + 1] - a)
+				worst_pf = maxf(worst_pf, d1)
+				if d1 > 0.012: bad_pf += 1
+			if j + 1 < ph:
+				var d2 := absf(pf[(j + 1) * pw + i] - a)
+				worst_pf = maxf(worst_pf, d2)
+				if d2 > 0.012: bad_pf += 1
+	check(bad_pf == 0, 'pool level field continuous (worst %.4f m, %d steps > 1.2 cm)' % [worst_pf, bad_pf])
 	# Beyond the flats the open sea is water again.
 	check(map.shore(0, map.SEA_Z - 10.0) < 0.0, 'open sea beyond the flats')
 	map.queue_free()

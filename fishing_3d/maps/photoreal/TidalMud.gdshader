@@ -44,6 +44,8 @@ uniform float close_reach = 0.0;
 uniform sampler2D stands : hint_default_black, filter_linear_mipmap, repeat_disable;
 // Fine branching rills and footprints for the flats round the sluice (TidalShape.rills_made).
 uniform sampler2D rills_map : hint_default_black, filter_linear_mipmap, repeat_disable;
+// Continuous pool level field, metres, 10 cm cells (TidalShape pools_made).
+uniform sampler2D pool_map : hint_default_black, filter_linear, repeat_disable;
 // Smooth base-height gradient (TidalShape.flat_n_made), one tap for the macro normal.
 uniform sampler2D flat_n_map : hint_default_black, filter_linear_mipmap, repeat_disable;
 // 0 the terrain, 0.75 the patch under the eye, 1 to 4 the meshes round the eye, 5 the flats far out.
@@ -366,10 +368,10 @@ void fragment() {
 	// in the flat's hollows: a tilt holds no sheet of water. The ground under
 	// the film is read from the broad surface, so one pool keeps one height.
 	float top = y0;
-	vec3 pk = pool_at(p, px);
-	// Depth from the baked pool level and the same ground height this shader
-	// draws: no mask, no fwidth cut. A 5 mm fbm breaks the water line.
-	float level = pk.g * 0.60 - 0.12;
+	// Continuous level field, bilinearly read at the same 10 cm cells it was
+	// baked on; no painted edges or masks.
+	vec2 puv = clamp((p - RILL_AT) / RILL_SPAN, vec2(0.0), vec2(1.0));
+	float level = texture(pool_map, puv).r;
 	float pfbm = (n(p * 1.9 + vec2(7.0, 3.0)) - 0.5) * 0.007 + (n(p * 5.1 + vec2(2.0, 11.0)) - 0.5) * 0.003;
 	float pdepth = level - top + pfbm;
 	float wband = smoothstep(-0.020, 0.0, pdepth); // -20..0 mm dark wet rim and above
