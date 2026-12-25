@@ -1030,9 +1030,12 @@ func _hall()->void:
 	set_meta('fishery_piloti',piloti)
 	for k in 6: Timber.piece(tools.steel,Transform3D(Basis(),Vector3(28.4+k*1.0,y+1.7,z-2.6+5.2*(k%2))),Vector3(.09,3.4,.09),.01)
 	# Thick eave: the sorting-floor roof keeps the same top plane and ridges but
-	# now has a 14 cm corrugated edge plus a steel fascia band around its rim.
-	Timber.piece(tools.roof,Transform3D(Basis(Vector3.RIGHT,.07),Vector3(31.0,y+3.46,z)),Vector3(6.6,.14,7.4),.012)
-	Timber.piece(tools.steel,Transform3D(Basis(Vector3.RIGHT,.07),Vector3(31.0,y+3.41,z)),Vector3(6.72,.10,7.52),.012)
+	# now has a 14 cm corrugated edge and a steel fascia frame round its rim.
+	var roof_pose:=Transform3D(Basis(Vector3.RIGHT,.07),Vector3(31.0,y+3.46,z))
+	Timber.piece(tools.roof,roof_pose,Vector3(6.6,.14,7.4),.012)
+	for side:float in [-1.0,1.0]:
+		Timber.piece(tools.steel,roof_pose*Transform3D(Basis(),Vector3(0,-.04,side*3.73)),Vector3(6.72,.12,.06),.008)
+		Timber.piece(tools.steel,roof_pose*Transform3D(Basis(),Vector3(side*3.33,-.04,0)),Vector3(.06,.12,7.52),.008)
 	for k in 21: Timber.piece(tools.roof,Transform3D(Basis(Vector3.RIGHT,.07),Vector3(27.8+k*.32,y+3.55,z)),Vector3(.05,.04,7.4),.012)
 	_house_put(tools,Harbour.wall(Color('86898a')),surface('corrugated_iron_02',.6,Color('7fa9d8')))
 
