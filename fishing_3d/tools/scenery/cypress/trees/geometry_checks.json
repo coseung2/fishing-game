@@ -1,0 +1,116 @@
+{
+ "bald_fluted": {
+  "wood": {
+   "l0": {
+    "open_or_turned_edges": 0,
+    "against_normals": 0.0,
+    "volume_m3": 13.414
+   },
+   "l1": {
+    "open_or_turned_edges": 0,
+    "against_normals": 0.0,
+    "volume_m3": 12.897
+   },
+   "l2": {
+    "open_or_turned_edges": 0,
+    "against_normals": 0.0,
+    "volume_m3": 12.61
+   },
+   "l3": {
+    "open_or_turned_edges": 0,
+    "against_normals": 0.0,
+    "volume_m3": 12.318
+   }
+  },
+  "covered_m2": [
+   61.7,
+   59.74,
+   67.41,
+   71.32
+  ]
+ },
+ "bald_fork": {
+  "wood": {
+   "l0": {
+    "open_or_turned_edges": 0,
+    "against_normals": 0.0,
+    "volume_m3": 13.613
+   },
+   "l1": {
+    "open_or_turned_edges": 0,
+    "against_normals": 0.0,
+    "volume_m3": 13.078
+   },
+   "l2": {
+    "open_or_turned_edges": 0,
+    "against_normals": 0.0,
+    "volume_m3": 12.79
+   },
+   "l3": {
+    "open_or_turned_edges": 0,
+    "against_normals": 0.0,
+    "volume_m3": 12.325
+   }
+  },
+  "covered_m2": [
+   61.14,
+   59.02,
+   66.85,
+   69.97
+  ]
+ },
+ "water_oak": {
+  "wood": {
+   "l0": {
+    "open_or_turned_edges": 0,
+    "against_normals": 0.0,
+    "volume_m3": 5.975
+   },
+   "l1": {
+    "open_or_turned_edges": 0,
+    "against_normals": 0.0,
+    "volume_m3": 5.542
+   },
+   "l2": {
+    "open_or_turned_edges": 0,
+    "against_normals": 0.0,
+    "volume_m3": 5.272
+   },
+   "l3": {
+    "open_or_turned_edges": 0,
+    "against_normals": 0.0,
+    "volume_m3": 4.377
+   }
+  },
+  "covered_m2": [
+   53.21,
+   52.8,
+   55.33,
+   53.97
+  ]
+ },
+ "knee": {
+  "wood": {
+   "l0": {
+    "open_or_turned_edges": 0,
+    "against_normals": 0.0,
+    "volume_m3": 0.078
+   },
+   "l1": {
+    "open_or_turned_edges": 0,
+    "against_normals": 0.0,
+    "volume_m3": 0.077
+   },
+   "l2": {
+    "open_or_turned_edges": 0,
+    "against_normals": 0.0,
+    "volume_m3": 0.075
+   },
+   "l3": {
+    "open_or_turned_edges": 0,
+    "against_normals": 0.0,
+    "volume_m3": 0.068
+   }
+  }
+ }
+}

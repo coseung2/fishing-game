@@ -1,0 +1,202 @@
+extends RefCounted
+## Original Caddo poses in; bounded, branch-anchored clumps out. No physics
+## changes, global RNG use, named-place reroll, camera query or viewport access.
+## Trunks and limbs are solid; leaves and moss are photographed sprays hung on
+## the same limbs (tools/scenery/cypress/trees/leaves.py, grow.py).
+const MOSS_CURTAIN:=preload('res://maps/photoreal/CypressMossCurtain.gd')
+const ROOTS:=preload('res://maps/photoreal/CypressRootShapes.gd')
+const DIR:='res://assets/photoreal/cypress/trees/'
+const SHADER:=preload('res://assets/photoreal/cypress/trees/BayouTree.gdshader')
+const LEAF:=preload('res://maps/photoreal/CypressSprayLeaf.gdshader')
+const CASTER:=preload('res://maps/photoreal/SprayShade.gdshader')
+const EYE:=4
+const BOTH:=1
+const OFF:=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+const SHADE:=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+## Where each of the four meshes begins and ends: metres from the eye, with the
+## half width of the dissolve.
+const LEVELS:Array[Vector4]=[Vector4(-1,1,22,1.4),Vector4(22,1.4,54,3),Vector4(54,3,100,6),Vector4(100,6,-1,1)]
+const LEAVES:={
+	'cypress':{'tint':['ffffff','e6f0d0'],'gain':1.0,'through':1.0,'waxy':0.0,'moss':Vector2(.5,1.0)},
+	'oak':{'tint':['ffffff','dfe8cf'],'gain':1.0,'through':.75,'waxy':.5,'moss':Vector2(-.6,.9)},
+}
+static var _book:Dictionary={}
+
+static func _leaf(world,id:String,moss:bool,level:int,high:float,r:Vector4,mirror:bool,tone:=1.0)->ShaderMaterial:
+	if _book.is_empty(): _book=JSON.parse_string(FileAccess.get_file_as_string(DIR+'sprays.json'))
+	var plant:='oak' if id=='water_oak' else 'cypress'
+	var page:='near' if level<2 or moss else 'far'
+	var stem:=DIR+('moss_curtain' if moss else plant+'_'+page)
+	var spec:Dictionary=LEAVES[plant]
+	var mat:=ShaderMaterial.new()
+	mat.shader=LEAF
+	mat.set_shader_parameter('tissue',2 if moss else 1)
+	mat.set_shader_parameter('base_map',load(stem+'_color.webp'))
+	mat.set_shader_parameter('relief_map',load(stem+'_nt.webp'))
+	mat.set_shader_parameter('keep',PackedFloat32Array(_book['moss_curtain' if moss else plant][page].keep))
+	mat.set_shader_parameter('model_height',high)
+	mat.set_shader_parameter('mirror_only',mirror)
+	mat.set_shader_parameter('ranges',r)
+	if moss: mat.set_shader_parameter('share',Vector2(.45,1.0))
+	else:
+		mat.set_shader_parameter('tint_a',Color(spec.tint[0]))
+		mat.set_shader_parameter('tint_b',Color(spec.tint[1]))
+		mat.set_shader_parameter('gain',spec.gain*tone)
+		mat.set_shader_parameter('through',spec.through)
+		mat.set_shader_parameter('waxy',spec.waxy)
+	return world.windy(mat)
+
+static func _bark(world,id:String,high:float,r:Vector4,mirror:bool,tone:=1.0)->ShaderMaterial:
+	var mat:=ShaderMaterial.new()
+	mat.shader=SHADER
+	mat.set_shader_parameter('water_stem',id!='water_oak')
+	mat.set_shader_parameter('mirror_only',mirror)
+	mat.set_shader_parameter('model_height',high)
+	mat.set_shader_parameter('ranges',r)
+	mat.set_shader_parameter('tone',tone)
+	var prefix:=DIR+'bark' if id!='water_oak' else 'res://assets/photoreal/jolcham_oak_bark_01'
+	mat.set_shader_parameter('base_map',load(prefix+'_diff.webp'))
+	mat.set_shader_parameter('relief_map',load(prefix+'_nor.webp'))
+	mat.set_shader_parameter('orm_map',load(prefix+'_arm.webp'))
+	return world.windy(mat)
+
+static func _finish(world,src:ArrayMesh,id:String,level:int,high:float,r:Vector4,mirror:bool,tone:=1.0)->ArrayMesh:
+	var m:=src.duplicate(false) as ArrayMesh
+	for s in m.get_surface_count():
+		var orig:=m.surface_get_material(s)
+		var key:=orig.resource_name.to_lower() if orig else 'bark'
+		m.surface_set_material(s,_bark(world,id,high,r,mirror,tone) if key.begins_with('bark') else _leaf(world,id,key.begins_with('beard'),level,high,r,mirror,tone))
+	# Original bark and leaf surfaces are untouched. Replace only beard cards
+	# from the separate, compact moss anchor bake; the old GLB stays intact.
+	if m.get_surface_count()==3 and _book.has('moss_curtain') and _book.moss_curtain.hosts.has(id):
+		var material:=m.surface_get_material(2)
+		m.surface_remove(2)
+		var hosts:Dictionary=_book.moss_curtain.hosts[id]
+		MOSS_CURTAIN.append(m,hosts.groups,_book.moss_curtain.near.cells,level,material)
+	return m
+
+static func _cells(poses:Array,tile:float)->Dictionary:
+	var result:={}
+	for i in poses.size():
+		var pose:Transform3D=poses[i]
+		var p:=pose.origin
+		var cell:=Vector2i(i,0) if tile<=0. else Vector2i(floori(p.x/tile),floori(p.z/tile))
+		if not result.has(cell):result[cell]=[]
+		result[cell].append(pose)
+	return result
+
+static func _batch(world,label:String,mmesh:ArrayMesh,trees:Array,r:Vector4,tile:float,layer:int,shade:int,inland:=false)->void:
+	var bound:=mmesh.get_aabb()
+	var bins:=_cells(trees,tile)
+	for cell:Vector2i in bins:
+		var pos:Array=bins[cell];var box:=AABB()
+		for j in pos.size():
+			var xf:Transform3D=pos[j]
+			var b:=xf*bound
+			box=b if j==0 else box.merge(b)
+		box=box.grow(.23)
+		var centre:=box.get_center();var mm:=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D;mm.use_custom_data=true;mm.mesh=mmesh
+		mm.instance_count=pos.size();mm.custom_aabb=AABB(box.position-centre,box.size);var pad:=0.
+		for k in pos.size():
+			var tr:Transform3D=pos[k];var pt:=tr.origin
+			pad=maxf(pad,pt.distance_to(centre))
+			mm.set_instance_transform(k,Transform3D(tr.basis,pt-centre))
+			var tone:=fposmod(sin(pt.x*6.13+pt.z*13.27)*5135.9,1.)
+			var stain:=fposmod(sin(pt.z*5.49+pt.x*.81)*4815.2,1.)
+			var flat:=1.0 if fposmod(sin(pt.x*4.31+pt.z*7.73)*43758.5,1.0)<.10 else 0.0
+			var dead:=0.0
+			mm.set_instance_custom_data(k,Color(tone,stain,flat,dead))
+		var n:=MultiMeshInstance3D.new()
+		n.name='CypressTree_%s_%d_%d'%[label,cell.x,cell.y]
+		n.position=centre;n.layers=layer;n.multimesh=mm;n.custom_aabb=mm.custom_aabb;n.cast_shadow=shade
+		n.set_meta(&'cypress_pass',label)
+		if inland:n.set_meta(&'cypress_inland',true)
+		if r.x>=0.:n.visibility_range_begin=maxf(0.,r.x-r.y-pad-.18)
+		if r.z>=0.:n.visibility_range_end=r.z+r.w+pad+.18
+		world.add_child(n)
+
+## The near and middle meshes are for the eye alone. The far ones are light
+## enough to serve the lake's mirror too, which takes the third mesh for the
+## trees close by. One shadow pass,
+## from a mesh of its own.
+static func _emit(world,id:String,trees:Array,inland:=false,tone:=1.0)->void:
+	if trees.is_empty():return
+	var asset:=load(DIR+id+'.glb') as PackedScene
+	assert(asset!=null, 'Missing Caddo model: '+id)
+	if not asset:return
+	var scene:=asset.instantiate()
+	var raw:Array[ArrayMesh]=[]
+	for i in 4:
+		var out:=scene.find_child('l%d'%i,true,false) as MeshInstance3D
+		assert(out!=null && out.mesh is ArrayMesh,'Missing Caddo LOD: '+id+str(i))
+		if out==null or not out.mesh is ArrayMesh:scene.free();return
+		raw.append(ROOTS.tree(out.mesh,id))
+	var high:=raw[0].get_aabb().end.y
+	for lv in 4:
+		_batch(world,id+'_l'+str(lv),_finish(world,raw[lv],id,lv,high,LEVELS[lv],false,tone),trees,LEVELS[lv],[9.,11.,16.,24.][lv],EYE if lv<2 else BOTH,OFF,inland)
+	var near:=Vector4(-1,1,LEVELS[2].x,LEVELS[2].y)
+	_batch(world,id+'_mirror',_finish(world,raw[2],id,2,high,near,true,tone),trees,near,20.,BOTH,OFF,inland)
+	var caster:=ROOTS.tree((scene.find_child('shade',true,false) as MeshInstance3D).mesh,id).duplicate(false) as ArrayMesh
+	var dark:=ShaderMaterial.new()
+	dark.shader=CASTER
+	dark.set_shader_parameter('model_height',high)
+	caster.surface_set_material(0,world.windy(dark))
+	_batch(world,id+'_shade',caster,trees,Vector4(-1,1,72,3),20.,EYE,SHADE,inland)
+	scene.free()
+
+static func wet(world,poses:Array,knees:Array)->void:
+	var trees:=[[],[]]
+	for pose:Transform3D in poses:
+		# Former normalized crown stood on a below-ground -.4 m pivot; real stem
+		# starts within .03 m of the same lake bed. XZ, azimuth and relative size stay.
+		# Each tree leans its own 0-6 degrees around the root, carrying limbs,
+		# leaves and moss together as one solid.
+		var h1:=fposmod(sin(pose.origin.x*3.17+pose.origin.z*5.43)*43758.5,1.0)
+		var h2:=fposmod(sin(pose.origin.x*7.13+pose.origin.z*2.71)*9183.1,1.0)
+		var lean:=Basis(Vector3(cos(h2*TAU),0.,sin(h2*TAU)),deg_to_rad(8.0)*h1)
+		var h3:=fposmod(sin(pose.origin.x*2.03+pose.origin.z*9.11)*3719.3,1.0)
+		var thick:=.5+1.1*h3
+		var tr:=Transform3D(lean*pose.basis*Basis.from_scale(Vector3(thick,1.0,thick))*(1./13.),pose.origin+Vector3.UP*.37)
+		trees[posmod(floori(pose.origin.x*3.31)+floori(pose.origin.z*5.27),2)].append(tr)
+	for s in 2:_emit(world,['bald_fluted','bald_fork'][s],trees[s])
+	if world!=null and str(world.get('place_id'))=='cypress_bayou': knees=[]
+	if knees.is_empty():return
+	# Keep exact original knee anchors/scales. Six round-lobed sealed meshes
+	# replace the single taper, with the same shade/mirror/material contracts.
+	var variants:Array=[]
+	for i in ROOTS.VARIANTS:variants.append([])
+	for pose:Transform3D in knees:variants[ROOTS.variant(pose)].append(pose)
+	for kind in ROOTS.VARIANTS:
+		if variants[kind].is_empty():continue
+		for i in 2:
+			var lv:=1 if i==0 else 3;var r:=Vector4(-1,1,24,4) if i==0 else Vector4(24,4,92,6)
+			var m:=ROOTS.knee(kind,i==0)
+			_batch(world,'knee_v%d_l%d'%[kind,lv],_finish(world,m,'knee',lv,.8,r,false),variants[kind],r,13.,BOTH,OFF)
+		var r:=Vector4(-1,1,45,2)
+		var m:=ROOTS.knee(kind,false)
+		_batch(world,'knee_v%d_shade'%kind,_finish(world,m,'knee',3,.8,Vector4(-1,1,-1,1),false),variants[kind],r,13.,EYE,SHADE)
+
+static func inland(world,poses:Array,tone:=.86)->void:
+	var trees:=[]
+	for pose:Transform3D in poses:
+		trees.append(Transform3D(pose.basis*(1./15.8),pose.origin+Vector3.UP*.26))
+	_emit(world,'water_oak',trees,true,tone)
+
+## Dry-shore cypress: the same boles, crowns and moss as the wet stand, only
+## less green than the lake's lit crowns, for the dark forest wall behind.
+static func inland_grove(world,id:String,poses:Array,tone:=.80)->void:
+	_emit(world,id,poses,true,tone)
+
+## One far mesh for a wood nobody walks in (CypressRidges): drawn at any
+## distance, without its moss. [mesh, height]
+static func far(world,id:String,near:bool,tone:=1.0)->Array:
+	var asset:=load(DIR+id+'.glb') as PackedScene
+	if not asset:return []
+	var scene:=asset.instantiate()
+	var high:float=(scene.find_child('l0',true,false) as MeshInstance3D).mesh.get_aabb().end.y
+	var level:=2 if near else 3
+	var full:=_finish(world,ROOTS.tree((scene.find_child('l%d'%level,true,false) as MeshInstance3D).mesh,id),id,level,high,Vector4(-1,1,-1,1),false,tone)
+	scene.free()
+	full.surface_remove(2)
+	return [full,high]

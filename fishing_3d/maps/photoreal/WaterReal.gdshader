@@ -1,4 +1,5 @@
 shader_type spatial;
+global uniform vec3 day_light;
 // renderer: forward_plus
 // Photoreal tier water (Forward+ only). MapBase swaps this in for
 // res://Water.gdshader when the place is scanned; the web exports exclude
@@ -199,6 +200,8 @@ uniform float silt = 0.0;
 uniform float rain = 0.0;
 // How bright the hour is, for the light the water itself gives back.
 uniform float daylight = 1.0;
+uniform float night_spec = 1.0;
+uniform float night_reflect = 1.0;
 vec3 lake_gradient(vec2 x, float px) {
 	vec2 along = normalize(WIND);
 	mat2 turn = mat2(vec2(along.x, -along.y), vec2(along.y, along.x));
@@ -567,6 +570,8 @@ void fragment() {
 	}
 	float near_water = 1.0 - smoothstep(6.0, 24.0, eye_distance);
 	refl *= mix(reflect_far, reflect_near, near_water);
+	float night_glint2 = 1.0 - smoothstep(0.25, 0.75, dot(day_light, vec3(0.333)));
+	refl *= mix(1.0, night_reflect, night_glint2);
 	// Close by and shallow, the eye goes to the stones and not to the picture.
 	if (lake > 0.0) {
 		refl *= mix(1.0, mix(0.42, 1.0, smoothstep(0.25, 1.9, thick_r)), 1.0 - smoothstep(7.0, 20.0, eye_distance));
@@ -692,7 +697,8 @@ void fragment() {
 	EMISSION = color;
 	METALLIC = 0.0;
 	// Moving water breaks the sun up instead of holding it in one spot.
-	SPECULAR = mix(0.5, 0.012, clamp(running, 0.0, 1.0)) * (1.0 - clamp(foam, 0.0, 1.0)) * edge;
+	float night_glint = 1.0 - smoothstep(0.25, 0.75, dot(day_light, vec3(0.333)));
+	SPECULAR = mix(0.5, 0.012, clamp(running, 0.0, 1.0)) * (1.0 - clamp(foam, 0.0, 1.0)) * edge * mix(1.0, night_spec, night_glint);
 	ROUGHNESS = (sea > 0.0 ? clamp(sqrt(sqrt(unseen + pow(roughness, 4.0))), 0.0, 1.0) : roughness) + 0.25 * clamp(foam, 0.0, 1.0);
 	ALPHA = 1.0;
 }

@@ -1,0 +1,2 @@
+# Map-local binary models; recursive matcher covers all subdirectories.
+**/*.glb filter=lfs diff=lfs merge=lfs -text

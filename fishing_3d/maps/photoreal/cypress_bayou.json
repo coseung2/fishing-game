@@ -6,19 +6,11 @@
     "uv": 0.2,
     "alt_uv": 0.16,
     "saturation": 0.78,
-    "gain": 1.16,
-    "alt_gain": 1.18
+    "gain": 3.4,
+    "alt_gain": 0.402
   },
   "rock_variety": 7,
-  "trees": {
-    "set": "bayou",
-    "models": [
-      "fir_tree_01",
-      "island_tree_01",
-      "fir_sapling_medium",
-      "island_tree_02"
-    ]
-  },
+  "mirror_clip": true,
   "paint": {
     "b3a796": {"scan": "jolcham_oak_bark_01", "scale": 0.42, "tint": 0.3, "rough": 0.95},
     "80543b": {"scan": "weathered_brown_planks", "scale": 0.4, "tint": 0.32, "rough": 0.86},
@@ -37,26 +29,28 @@
     "corrugated_iron_02": "worn_corrugated_iron",
     "distressed_painted_planks": "weathered_plank_siding"
   },
-  "air": { "base_period": "dusk",
-    "vfog": 0.00025,
-    "fill": 0.7,
-    "haze": 0.28,
-    "fog": 0.0026,
-    "exposure": 1.12,
-    "contrast": 1.06,
-    "saturation": 1.14,
-    "bloom": 0.14,
-    "clarity": 0.16,
-    "murk": 0.95,
-    "shore_fade": 1.4,
-    "shore_foam": 0.22,
-    "horizon": [0.62, 0.42, 0.24],
-    "zenith": [0.07, 0.16, 0.34],
-    "cloud_light": [0.85, 0.62, 0.38],
-    "cloud_dark": [0.19, 0.14, 0.17],
-    "reflect_far": [0.34, 0.29, 0.18],
-    "reflect_near": [0.16, 0.145, 0.10],
-    "shallow": [0.20, 0.18, 0.10],
-    "deep": [0.085, 0.08, 0.045]
+  "air": {
+    "base_period": "dusk", "night": 0.9, "moon": [-8, 14],
+    "agx": true,
+    "sun_energy": 2.5,
+    "sky_energy": 1.0,
+    "bayou_bounce": 1.15,
+    "vfog": 0.00018,
+    "fill": 0.83,
+    "haze": 0.35,
+    "fog": 0.0023,
+    "exposure": 1.35,
+    "contrast": 1.04,
+    "saturation": 0.97,
+    "bloom": 0.10,
+    "clarity": 0.27,
+    "murk": 0.73,
+    "shore_fade": 1.35,
+    "shore_foam": 0.0,
+    "wave_strength": 0.58,
+    "reflect_far": [0.84, 0.87, 0.89],
+    "reflect_near": [0.58, 0.61, 0.55],
+    "shallow": [0.205, 0.221, 0.142],
+    "deep": [0.102, 0.117, 0.075]
   }
 }

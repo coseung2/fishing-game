@@ -1,0 +1,185 @@
+{
+  "generator": "grow.py 2.0",
+  "assets": {
+    "bald_fluted": {
+      "seed": 184903,
+      "triangles_bark_foliage_beard": [
+        [
+          21260,
+          39400,
+          21792
+        ],
+        [
+          6520,
+          8840,
+          11772
+        ],
+        [
+          2662,
+          2400,
+          4128
+        ],
+        [
+          720,
+          1440,
+          756
+        ]
+      ],
+      "leaf_and_moss_cards": [
+        [
+          4925,
+          1362
+        ],
+        [
+          2210,
+          981
+        ],
+        [
+          600,
+          516
+        ],
+        [
+          360,
+          189
+        ]
+      ],
+      "host_boughs": 626,
+      "moss_host_anchors": 72,
+      "bytes": 5293660,
+      "sha256": "83142124d7b2c6ad9784f3132dd7a22a66d6c2d5e2df2d9a2848cf7dfac00f82"
+    },
+    "bald_fork": {
+      "seed": 184921,
+      "triangles_bark_foliage_beard": [
+        [
+          21400,
+          39440,
+          22416
+        ],
+        [
+          6620,
+          8848,
+          12096
+        ],
+        [
+          3308,
+          2400,
+          4248
+        ],
+        [
+          744,
+          1440,
+          780
+        ]
+      ],
+      "leaf_and_moss_cards": [
+        [
+          4930,
+          1401
+        ],
+        [
+          2212,
+          1008
+        ],
+        [
+          600,
+          531
+        ],
+        [
+          360,
+          195
+        ]
+      ],
+      "host_boughs": 627,
+      "moss_host_anchors": 72,
+      "bytes": 5369140,
+      "sha256": "2a8fce2e62b585cbef58d55a9e52ed13b653210f03aba64742d07f58e2897d43"
+    },
+    "water_oak": {
+      "seed": 44173,
+      "triangles_bark_foliage_beard": [
+        [
+          17460,
+          32280,
+          20064
+        ],
+        [
+          5280,
+          7224,
+          10836
+        ],
+        [
+          2410,
+          1920,
+          3816
+        ],
+        [
+          672,
+          960,
+          696
+        ]
+      ],
+      "leaf_and_moss_cards": [
+        [
+          4035,
+          1254
+        ],
+        [
+          1806,
+          903
+        ],
+        [
+          480,
+          477
+        ],
+        [
+          240,
+          174
+        ]
+      ],
+      "host_boughs": 504,
+      "moss_host_anchors": 22,
+      "bytes": 4491556,
+      "sha256": "85e2995c8d840b6813a6b9a527751953bb3424126ef4dff3a3c4b7a7f6115dce"
+    },
+    "knee": {
+      "seed": 184907,
+      "triangles_bark_foliage_beard": [
+        [
+          512
+        ],
+        [
+          352
+        ],
+        [
+          180
+        ],
+        [
+          100
+        ]
+      ],
+      "leaf_and_moss_cards": [
+        [],
+        [],
+        [],
+        []
+      ],
+      "host_boughs": 0,
+      "moss_host_anchors": 0,
+      "bytes": 32968,
+      "sha256": "4b8bbac40fb67758c2c0ac9b2840ccd829d2ca7b4d99bd36fe3245e75a89f032"
+    }
+  },
+  "sprays": {
+    "cypress_far_color.webp": "604cc75b8fc0506cadf7d3cd42521a89687a96a15d0cf18cf76309b11f18010f",
+    "cypress_near_color.webp": "7925c5bfeae5420dd443bfdee02a40f4bb9e9676abba3f39ccdbf9ec75f7e77a",
+    "moss_color.webp": "7c702375f5a036f46747311d250c5170a3e7a40cba95f683f1420eb9445e65cb",
+    "oak_far_color.webp": "7cac5867c909551f864e107605a856873cf406383f24b8251d9002eec23c22ba",
+    "oak_near_color.webp": "fe30348cbf420c7e9ad678749678d86a99e9b1a3c9b3f0d97a858b69f53d26fd",
+    "cypress_far_nt.webp": "e794e6245bb28cf96713d33f0f2d6d3effd0f561e78ade3dab09e2e6c396226c",
+    "cypress_near_nt.webp": "c98b5892a21a24e787feb0ed33bc70a536c207b7c14a419e4fc33f6d38c54f6f",
+    "moss_nt.webp": "d7412c16b57dc100795a8c405b009d22eb48cdda27b1b0645d0ff2048205c32d",
+    "oak_far_nt.webp": "04ed71d5eefd6e865d4f301d6e0079a828da39df4a96e82bf543ba33695a0473",
+    "oak_near_nt.webp": "a24440cd0fbb4e61d9bcd203548066e5f7fc7aed4ca68927bfa06e46aaaf089f"
+  }
+}

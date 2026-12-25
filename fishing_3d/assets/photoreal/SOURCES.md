@@ -312,6 +312,61 @@ Poly Haven CC0 모델을 원거리까지 입체로 쓰도록 가공한 것이다
 | photoreal/forest_ground_04_nor_gl_2k.jpg | 5288849 | b37ac799ed410976541e0011c246fca254e74eaa3f096ae7a7d74178db5a6d9b |
 | photoreal/forest_leaves_03_disp_1k.png | 1729426 | 8ac25913e5a0aaf904083d67a4df763d4c60efd0595ee7331d9e6e92db1ea5dd |
 
+
+## Caddo Lake / Cypress Bayou (2026-12-23)
+
+Sources and provenance: [trees scan](cypress/trees/scan.json), [ground](../../tools/scenery/cypress/ground/README.md), [ridges](../../tools/scenery/cypress/ridges/README.md), [life](../../tools/scenery/cypress/life/README.md), [props](../../tools/scenery/cypress/props/README.md). The records include source URLs, sizes, SHA-256 and transformations; Credits.txt includes the CC BY attribution. Reference photographs are not shipped. The foliage/moss color and normal/transmission atlas WebPs are original procedural outputs of `tools/scenery/cypress/trees/leaves.py` (fixed seed 184913; atlas sizes/cells in `cypress/trees/sprays.json`), and the current `moss_curtain_color/nt.webp` atlases of `tools/scenery/cypress/trees/moss_curtain.py` (fixed seed 17612025), not scans of reference photographs. Tree meshes are the original `grow.py` recipe with per-model seeds and hashes in `cypress/trees/bake.json`; the existing external bark scans remain separately attributed. Deleted prior landscape/foliage outputs are no longer runtime assets.
+
+| Runtime asset | Bytes | SHA-256 |
+| --- | ---: | --- |
+| cypress/ground/brown_mud_02_height.webp | 393558 | 2c3a8cdd5fb95455780543bdc0bf9cab5a58494df63909c8db5d3e20b7c7fd4b |
+| cypress/ground/duckweed_detail.webp | 141596 | 77d1a889cc05832e9171594c0a0d55af57b9788488ba0ccbb2d644a05d4eea47 |
+| cypress/ground/mud_forest_height.webp | 610274 | 1f1f2d033d8d5d4cf911583835d712ed31c7ca2f351c4798f4e507855854af4e |
+| cypress/ground/summer_aquatics.glb | 1937580 | 881e8caece5ab374d0b4ef56aee7e131d16733efd10cc4e910abdf6c88e113b7 |
+| cypress/life/bullfrog_1.ogg | 11872 | 2db41313de5f7981768dbe0c8741db065dd46b854076645eee51c9f6d0cc694b |
+| cypress/life/bullfrog_2.ogg | 26216 | 370edb1f8d22e3b4573bc1bc9ea59226af93b549d5af9a1aa79fa98bb230525f |
+| cypress/life/egret_pass.ogg | 24065 | 9efafdc11a5fc7bde6fcaf8613e3c8324c28968042435d17a9be4388e822c55e |
+| cypress/life/katydids.ogg | 279825 | 71f5c0ca2c5540ac41767c85d2aa9aead37d1957eb617341690da54d97b7a447 |
+| cypress/life/mud_1.wav | 20204 | 2cac0c7789be4cfdc2c17618696617e514da14d2374c741ba0deace418a764dd |
+| cypress/life/mud_2.wav | 19436 | 02214af435019315913a17ec77da6f83bb4f571298335539e8197bf8ec500e03 |
+| cypress/life/mud_3.wav | 21164 | e00883d96128594d3e3948cacfbeca5446aa23b970a8b5f181b9a4e129b0cba3 |
+| cypress/life/mud_4.wav | 20076 | c210f37033f1a5ea9ed1a59651ffdcf30f06071860ef4639aa177f439563740f |
+| cypress/life/open_water.ogg | 280206 | 55388dc33bca0eefe6ea3792b5cb05cf4e55f1273aca7510cd57a3924a241999 |
+| cypress/life/piles.ogg | 216891 | ef2918b5ec3bdecb4607f9a54f5257639474b9a548a6c2e967a6f3a589834094 |
+| cypress/life/plank_1.wav | 16108 | e643ce34ef1883e9073cf9d249686491e12ef9d0a40f75d720c3578db0170586 |
+| cypress/life/plank_2.wav | 18028 | 12accea99ddb27a64b89d15d1579035ed6ab38565b93233b4301e4666df320d8 |
+| cypress/life/plank_3.wav | 16492 | c3f7ee275994adb1ff2d0a8c224d3e9755a27d411648a1992e618c12956fb6c5 |
+| cypress/life/plank_4.wav | 17068 | d9b879e51d01e886d4f912d1cf05bd9816d5352dc286401369e7a07f91b21d75 |
+| cypress/props/bait_shop.obj | 3716823 | 6ab9ec82b9938b94ae31df977659956389cf8776057ae252d1af18ce6cef9cf2 |
+| cypress/props/boathouse.obj | 1553954 | 84a3d7e76644b5de727246d1d6e533da3c53c8ecf0314446a631c271b9d3513e |
+| cypress/props/catwalk.obj | 1523646 | 30c32bfa24d68b7856b0da268aa0a1815e7f47cc0a4b6cc89aa5712f07ba4f08 |
+| cypress/props/jon.obj | 903017 | f09d1f09aa58eb9b06e8f305a1dc15b0db47ed046ac172c697cdfec22864ca3c |
+| cypress/props/landing.obj | 842847 | e9787d3a38e7dbe2c223b0c78201e6a3d400bd08bd813ed8f42ca1d056a865d8 |
+| cypress/props/marina_slots.mtl | 2870 | 5585090e3b8d0ac1e0e7535726fdf394385e856765db9340fc95c850e62009ee |
+| cypress/props/painter_link.obj | 11003 | 306f7ac89ec75a654337dba3f93b31b8e68180a347568eb2a91ef4ed5a61f409 |
+| cypress/props/pile.obj | 19473 | f1641df97b888628b7fc9cd85ecf6bcfbac9574e16a5338a1449f1194746705e |
+| cypress/ridges/autumn_field_puresky_2k.hdr | 4374736 | c54d0b38c90417419f83ed695c56f47675565536b0d3aa9a023a7472a70ed844 |
+| cypress/ridges/caddo_bare_earth.png | 25454 | 44042225452a55512e3249dcbdbb37705e58add57d7dd917e6b2c51153b04319 |
+| cypress/trees/bald_fluted.glb | 5293660 | 83142124d7b2c6ad9784f3132dd7a22a66d6c2d5e2df2d9a2848cf7dfac00f82 |
+| cypress/trees/bald_fork.glb | 5369140 | 2a8fce2e62b585cbef58d55a9e52ed13b653210f03aba64742d07f58e2897d43 |
+| cypress/trees/bark_arm.webp | 285474 | aa29724f99626d1a52b81cf6e42ee03e42a102a16485b09bf4d6a61363e001bc |
+| cypress/trees/bark_diff.webp | 1114974 | 2b91772ba2aa931aa27e80d69ba8356baa925345fc4bb0a64269b0497110897d |
+| cypress/trees/bark_nor.webp | 2297944 | 4caa5cd7b07e89fe005c1b4d856a6a554440c0000363392ad35fd6a72ffdf79e |
+| cypress/trees/cypress_far_color.webp | 204524 | 604cc75b8fc0506cadf7d3cd42521a89687a96a15d0cf18cf76309b11f18010f |
+| cypress/trees/cypress_far_nt.webp | 239086 | e794e6245bb28cf96713d33f0f2d6d3effd0f561e78ade3dab09e2e6c396226c |
+| cypress/trees/cypress_near_color.webp | 425518 | 7925c5bfeae5420dd443bfdee02a40f4bb9e9676abba3f39ccdbf9ec75f7e77a |
+| cypress/trees/cypress_near_nt.webp | 340200 | c98b5892a21a24e787feb0ed33bc70a536c207b7c14a419e4fc33f6d38c54f6f |
+| cypress/trees/knee.glb | 32968 | 4b8bbac40fb67758c2c0ac9b2840ccd829d2ca7b4d99bd36fe3245e75a89f032 |
+| cypress/trees/moss_color.webp | 577582 | 7c702375f5a036f46747311d250c5170a3e7a40cba95f683f1420eb9445e65cb |
+| cypress/trees/moss_nt.webp | 640938 | d7412c16b57dc100795a8c405b009d22eb48cdda27b1b0645d0ff2048205c32d |
+| cypress/trees/moss_curtain_nt.webp | 264672 | 2a6eeee18bb32bcffea20dd024eebe92fcafb59d6f136e0289cb74175c2c4cf1 |
+| cypress/trees/moss_curtain_color.webp | 3891040 | 4999355614baf236ce7d7e115f6dc2de80ae2fe2c3f48ff506931e20c906b889 |
+| cypress/trees/oak_far_color.webp | 166688 | 7cac5867c909551f864e107605a856873cf406383f24b8251d9002eec23c22ba |
+| cypress/trees/oak_far_nt.webp | 259002 | 04ed71d5eefd6e865d4f301d6e0079a828da39df4a96e82bf543ba33695a0473 |
+| cypress/trees/oak_near_color.webp | 192124 | fe30348cbf420c7e9ad678749678d86a99e9b1a3c9b3f0d97a858b69f53d26fd |
+| cypress/trees/oak_near_nt.webp | 338356 | a24440cd0fbb4e61d9bcd203548066e5f7fc7aed4ca68927bfa06e46aaaf089f |
+| cypress/trees/water_oak.glb | 4491556 | 85e2995c8d840b6813a6b9a527751953bb3424126ef4dff3a3c4b7a7f6115dce |
+
 ## 연안 어선 (`boats/`)
 
 직접 제작(2026-12-25). Blender 5.2.1에서 `tools/blender/harbour_skiff.py`로 모델과 마모 맵(R 가려짐, G 닳은 모서리)을 만든다. 외부 모델·텍스처는 쓰지 않았다. 형태는 `docs/references/estuary_breakwater.md`의 E 사진을 참고했고 상표는 넣지 않았다. 작업 순서는 Blender Agent Skills(EL4CTEO, MIT, 04fbfe6f)의 hardsurface 문서를 참고했다(코드는 쓰지 않음).
