@@ -213,7 +213,8 @@ void fragment(){
 	float salt=smoothstep(.0,.25,wp.y-wet_top)*(1.-smoothstep(.25,1.0,wp.y-wet_top));
 	float up=clamp(wn.y,0.,1.);
 	float li=lichen*smoothstep(1.0,2.6,wp.y-wet_line)*smoothstep(.55,.8,fbm(wp*1.7+9.))*(.4+.6*up);
-	vec3 lichen_col=mix(vec3(.78,.74,.62),vec3(.78,.46,.18),step(.62,fbm(wp*2.3)));
+	li*=smoothstep(.40,.62,fbm(wp*13.+5.))*.8; // Crusts of a few centimetres, never a sheet.
+	vec3 lichen_col=mix(vec3(.78,.74,.62),vec3(.78,.46,.18),smoothstep(.56,.72,fbm(wp*2.3)));
 	col=mix(col,col*1.2+vec3(.02),salt*.25);
 	col=mix(col,lichen_col,li*.7);
 	col=mix(col,col*vec3(.43,.45,.41),wet);
@@ -251,6 +252,18 @@ void fragment(){
 			ROUGHNESS=mix(ROUGHNESS,.27,oil*.78);
 			SPECULAR=max(SPECULAR,max(.34*damp,.43*oil));
 			NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz,max(damp*.17,oil*.28)));
+			// Fish boxes are hosed down at the edge and the water finds its way
+			// back; carts have worn their two dark lines past the hall.
+			float hosed=smoothstep(.50,.64,fbm(vec3(wp.x*.42,8.,wp.z*.75))+.16*(fbm(vec3(wp.xz*3.1,5.))-.5)+.16*(1.-smoothstep(34.6,37.4,wp.z)))*(1.-smoothstep(37.6,39.4,wp.z));
+			float carts=0.;
+			for(int k=0;k<3;k++){
+				float way=36.9+.55*float(k)+.9*sin(wp.x*(.11+.03*float(k))+2.1*float(k));
+				float off_=abs(abs(wp.z-way)-.29);
+				carts=max(carts,(1.-smoothstep(.018,.050,off_+.03*(fbm(vec3(wp.xz*6.,float(k)))-.5)))*smoothstep(.38,.62,fbm(vec3(wp.x*.8,float(k)*7.,wp.z*2.))));
+			}
+			ALBEDO*=mix(vec3(1.),vec3(.60,.62,.62),hosed*.80);
+			ALBEDO*=1.-.30*carts;
+			ROUGHNESS=mix(ROUGHNESS,.46,hosed*.7);
 			if(quay_civil_enabled>0.5){
 				vec2 p=wp.xz;
 				float aa=clamp(max(length(dFdx(p)),length(dFdy(p)))*.5,.0007,.12);

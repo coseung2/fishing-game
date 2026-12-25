@@ -380,7 +380,6 @@ func _pitches()->void:
 	Angler.put(self,'bait_box',Vector3(2.10,DECK,-18.55),.35,3.0)
 	Angler.put(self,'rod_case',Vector3(-.95,DECK,-19.3),.07,4.0)
 	Angler.put(self,'flask',Vector3(1.78,DECK,-17.72),.4,5.0)
-	Angler.put(self,'towel',Vector3(2.55+.02*sin(-17.6*3.1),DECK+1.02,-17.6),0.0,6.0)
 	Angler.put(self,'bait_box',Vector3(2.05,DECK,-43.4),-.25,7.0,{'eva':'31343a','scoop':'c0b9a4'})
 	Angler.put(self,'ice_box',Vector3(1.50,DECK,-44.3),1.75,8.0,{'lid':'8f9390','shell':'54666f'})
 	Angler.put(self,'rod_case',Vector3(1.72,DECK,-41.9),.16,9.0,{'cloth':'23291f'})
@@ -451,7 +450,7 @@ func _note_armour(units:Array)->void:
 		for way:Vector3 in preload('res://maps/photoreal/harbour/HarbourTetra.gd').DIRECTIONS:
 			for t:float in [0.0,.25,.5,.75,1.0]:
 				var p:=unit*(way*t)
-				if absf(p.y)<.42: _awash.append(Vector3(p.x,p.z,lerpf(.62,.42,t)*(1.0-absf(p.y)*.9)))
+				if p.y>-.12 and p.y<.42: _awash.append(Vector3(p.x,p.z,lerpf(.62,.42,t)*(1.0-absf(p.y)*.9)))
 
 const SURF_STEP:=.25
 const SURF_X:=-16.0
@@ -992,6 +991,7 @@ func _village_scan()->void:
 func village():
 	if scanned:
 		_village_scan()
+		_gardens()
 		return
 	# Low concrete houses with coloured metal roofs, as on the east coast.
 	var walls=['efece4','e8e2d2','dfe6e8','f1e9dc','e6e1d7']
@@ -1018,6 +1018,20 @@ func village():
 			k+=1
 	for i in 6:
 		scenery('modular_electricity_poles',Vector3(-6+i*9,height(-6+i*9,44.5),44.5),8.5,0,150)
+
+## Persimmons, fig and hedge that people have let grow between their walls.
+func _gardens()->void:
+	var rng:=RandomNumberGenerator.new();rng.seed=60117
+	for lot:Rect2 in _lots:
+		if lot.position.y<44.0: continue
+		for corner:Vector2 in [Vector2(lot.position.x-.1,lot.position.y+.5),Vector2(lot.end.x+.1,lot.position.y+.9),Vector2(lot.position.x-.2,lot.end.y-.4),Vector2(lot.end.x+.2,lot.end.y-.6)]:
+			if rng.randf()<.38: continue
+			var clear:=true
+			for other:Rect2 in _lots:
+				if other!=lot and other.grow(-.9).has_point(corner): clear=false
+			if not clear: continue
+			var id:String=['shrub_01','shrub_02','shrub_03','shrub_04'][rng.randi()%4]
+			scenery(id,Vector3(corner.x,height(corner.x,corner.y),corner.y),rng.randf_range(1.5,3.4),rng.randf()*TAU,130.0)
 
 func beach():
 	# Surf rolls up the sand west of the breakwater.

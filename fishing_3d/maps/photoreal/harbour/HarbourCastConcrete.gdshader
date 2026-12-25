@@ -220,7 +220,8 @@ void fragment(){
 	float salt=smoothstep(.0,.25,wp.y-wet_top)*(1.-smoothstep(.25,1.0,wp.y-wet_top));
 	float up=clamp(wn.y,0.,1.);
 	float li=lichen*smoothstep(1.0,2.6,wp.y-wet_line)*smoothstep(.55,.8,fbm(wp*1.7+9.))*(.4+.6*up);
-	vec3 lichen_col=mix(vec3(.78,.74,.62),vec3(.78,.46,.18),step(.62,fbm(wp*2.3)));
+	li*=smoothstep(.40,.62,fbm(wp*13.+5.))*.8; // Crusts of a few centimetres, never a sheet.
+	vec3 lichen_col=mix(vec3(.78,.74,.62),vec3(.78,.46,.18),smoothstep(.56,.72,fbm(wp*2.3)));
 	col=mix(col,col*1.2+vec3(.02),salt*.25);
 	col=mix(col,lichen_col,li*.7);
 	col=mix(col,col*vec3(.43,.45,.41),wet);
