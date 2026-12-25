@@ -263,6 +263,17 @@ void vertex() {
 			// Each mesh tucks its rim under the next one out.
 			float reach = part < 0.9 ? close_reach : part < 1.5 ? reaches.x : (part < 2.5 ? reaches.y : (part < 3.5 ? reaches.z : reaches.w));
 			if (max(off.x, off.y) > reach - 0.02) y -= 0.06;
+			else {
+				// Standing water is flat: the mesh is filled up to it. Left to its bed,
+				// a runnel's steep sides showed as facets and the creek's own surface
+				// came up through the deep ones in pale scraps.
+				vec2 at = (wp.xz - RILL_AT) / RILL_SPAN;
+				vec2 in_by = min(wp.xz - RILL_AT, RILL_AT + RILL_SPAN - wp.xz);
+				if (min(in_by.x, in_by.y) > 4.0) {
+					float stands_at = textureLod(pool_map, at, 0.0).r;
+					y = mix(y, max(y, stands_at), smoothstep(0.5, 1.5, edge_d));
+				}
+			}
 		}
 		VERTEX.y = y - MODEL_MATRIX[3].y;
 		wp.y = y;
@@ -391,6 +402,8 @@ void fragment() {
 	// Burrow mouths inside water are filled by the water.
 	hole *= 1.0 - smoothstep(-0.004, 0.002, pdepth);
 	float drowned = 1.0 - smoothstep(-0.008, 0.004, y0);
+	// (A runnel's bed may lie below the creek's level and still hold its own water.)
+	drowned *= 1.0 - wband * smoothstep(0.5, 1.5, edge_d);
 	float film = wband * (1.0 - drowned);
 	float film_alpha = film;
 	float wet_pool = wband * (1.0 - smoothstep(-0.002, 0.002, pdepth));
@@ -483,15 +496,22 @@ void fragment() {
 	vec3 water_sky = (sky_fill * 1.25 + sun_glint * 0.012) * vec3(0.55, 0.68, 0.90);
 	// Quiet wavelets (6-20 cm, slope .01-.03) shake the sky reflection; only
 	// the 1-3 m wind patches turn the mirror rough.
-	vec2 wv = vec2(sin(p.x * 52.0 + n(p * 0.9 + 3.0) * 5.0 + swell_time * 1.1), sin(p.y * 46.0 + n(p * 1.1 + 7.0) * 5.0 - swell_time * 0.9));
-	wv += 0.55 * vec2(sin((p.x + p.y) * 71.0 + n(p * 1.7 + 2.0) * 4.0), sin((p.x - p.y) * 61.0 + n(p * 1.3 + 8.0) * 4.0));
+	vec2 drift_w = vec2(swell_time * 0.045, swell_time * 0.03);
+	vec2 wa = p * mat2(vec2(0.82, 0.57), vec2(-0.57, 0.82));
+	vec2 wv = vec2(n(wa * vec2(3.1, 7.3) + drift_w * 5.0), n(p * vec2(6.1, 3.7) - drift_w * 6.0 + 31.0)) - 0.5;
+	wv += 0.6 * (vec2(n(p * 13.0 + drift_w * 14.0 + 5.0), n(wa * 15.0 - drift_w * 12.0 + 47.0)) - 0.5) * (1.0 - smoothstep(0.012, 0.05, px));
+	wv *= 1.5 * mix(0.35, 1.0, smoothstep(0.30, 0.66, n(p * 0.55 + 71.0)));
 	vec2 wslope = wv * mix(0.012, 0.030, wind) * clamp(pdepth / 0.020, 0.0, 1.0);
 	vec3 wn = normalize(vec3(-wslope.x, 1.0, -wslope.y));
 	vec3 rdir = reflect(-v, wn);
 	float sky_up = smoothstep(0.02, 0.42, clamp(rdir.y, 0.0, 1.0));
 	rdir = normalize(rdir + vec3(wv.x, wv.y * 0.55, 0.0) * mix(0.06, 0.16, wind) * clamp(pdepth / 0.020, 0.0, 1.0));
 	sky_up = smoothstep(0.02, 0.36, clamp(rdir.y, 0.0, 1.0));
-	vec3 sky_refl = mix(sky_horizon * 1.35, sky_zenith * 0.65, sky_up) * 0.75;
+	vec3 sky_refl = mix(sky_horizon * 1.05, sky_zenith * 0.65, sky_up) * 0.75;
+	// Thin water over mud is never a clean mirror: scum, algal film and the bed
+	// itself take the shine off in patches, most toward the edges.
+	float dull = smoothstep(0.40, 0.66, n(p * 0.80 + 17.0) * 0.55 + n(p * vec2(2.3, 3.4) + 41.0) * 0.30 + n(p * 9.0) * 0.15);
+	sky_refl *= mix(1.0, 0.62, dull * (1.0 - 0.45 * smoothstep(0.03, 0.12, pdepth)));
 	// Wet at the water's edge: the dark toe dries up the bank by degrees, matt
 	// and soft, without a polished line shining along the shore. Its width
 	// varies along the bank.
