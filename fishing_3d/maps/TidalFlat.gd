@@ -23,11 +23,13 @@ const FRONT:=17.0
 const APRON_TOP:=1.1
 ## The dike crest behind the apron.
 const DIKE_TOP:=3.2
-## By day the lamp rises with the painted sun and whitens, the sky fill on the
-## mud drops to a neutral fill, and the sky's ambient light is held down so
-## the warm sun, not blue sky light, gives the mud its grey-brown colour.
+## By day the lamp rises with the painted sun and takes daylight's colour (its
+## base is the low evening sun, so WeatherLook's shared day fix leaves it
+## orange here), the sky fill on the mud drops to a neutral fill, and the
+## sky's ambient light is held down so the sun, not blue sky light, gives the
+## mud its grey-brown colour. The day's thinner air comes from WeatherLook.
 const DAY_SUN_UP:=33.0
-const DAY_SUN_COLOUR:=Color(0.99, 0.94, 0.86)
+const DAY_SUN_COLOUR:=Color(0.99, 0.94, 0.87)
 const DAY_AMBIENT:=0.55
 const DAY_SKY_AMBIENT:=0.42
 const DAY_FILL:=Vector3(0.13, 0.125, 0.115)
@@ -300,6 +302,9 @@ func _tell()->void:
 	# mud grey-brown. (WeatherLook is left as it is; this map only overrides its
 	# own lamp and environment for the day.)
 	if _hour.noon>0.0:
+		# WeatherLook leaves the lamp at the evening's ten degrees and (its own
+		# base being the low orange sun) orange at noon; by day it rises with
+		# the painted sun and takes daylight's colour.
 		var turn:Vector3=sun.rotation_degrees
 		turn.x=-lerpf(9.5,DAY_SUN_UP,_hour.noon)
 		sun.rotation_degrees=turn

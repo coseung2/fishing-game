@@ -659,7 +659,7 @@ void fragment() {
 	// By day the open sky is bright: wet faces give its blue-grey back only as
 	// the view rakes across them; looked down on, they keep their own colour.
 	float day_graze = smoothstep(0.42, 0.92, 1.0 - clamp(v.y, 0.0, 1.0));
-	shine *= mix(1.0, mix(0.10, 1.0, day_graze), day_k * clamp(wet_base + wet_sheet + wband + wfilm + 0.6 * rill_w, 0.0, 1.0));
+	shine *= mix(1.0, mix(0.28, 1.0, day_graze), day_k * clamp(wet_base + wet_sheet + wband + wfilm + 0.6 * rill_w, 0.0, 1.0));
 	if (swash > 0.0) {
 		vec2 last = swash_last(p, swell_time);
 		float now = swash_rest + swash * swash_height(p, swell_time);
