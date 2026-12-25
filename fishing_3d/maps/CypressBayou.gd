@@ -199,6 +199,7 @@ func build():
 		'reflect_far':Vector3(1.0,.8,.62),'reflect_near':Vector3(.86,.72,.56),
 		'murk':.45,'clarity':.6,'water_size':360.0,
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.05,'white':5.0,'bloom':.32,'bloom_threshold':.9,
+		'night':.55,'night_sun':.40,'night_exposure':.70,
 	}
 	if scanned:
 		# Photoreal tier: the sky fills the shade cool and the haze turns paler,
@@ -211,15 +212,29 @@ func build():
 		air['sun_energy']=1.22
 		air['fog_sky']=.34
 	weather(air)
+	# WeatherLook reads the place's air through look.air; expose the runtime
+	# dict (with the night dimming keys) so this place's night settings apply.
+	var la:Dictionary=air.duplicate()
+	if look.has('air') and look.air is Dictionary: la.merge(look.air,true)
+	look['air']=la
 	if scanned:
 		BayouRidges.water_finish(water)
+		water.material_override.set_shader_parameter('night_spec',.30)
+		water.material_override.set_shader_parameter('night_reflect',.62)
 		BayouRidges.build(self)
 	else: ridges(CENTER,250,-PI,PI,14,'4f5a36',.4,160,5.0)
 	if scanned:
-		for x in [-2.6,0.0,2.6]: _lamp_light(Vector3(x,DECK+2.3,.85),.75,9.0)
-		_lamp_light(Vector3(11,height(11,43)+3.3,40.6),1.0,10.0)
+		for x in [-2.6,0.0,2.6]: _lamp_light(Vector3(x,DECK+2.3,.85),2.2,7.0)
+		_lamp_light(Vector3(11,height(11,43)+3.3,40.6),2.5,8.0)
 	life()
 	Props.release()
+	# The weather hour can be heard before build() makes the lamps and the
+	# weather materials; apply that state now so night starts lit/matte.
+	if _lit > 0.0:
+		_marina.glow(_lit)
+		for lamp: OmniLight3D in _lamps:
+			lamp.visible=true
+			lamp.light_energy=_lit*lamp.get_meta('full')
 
 # The original three construction slots and colliders; also tag actual
 # wood underfoot rather than guessing a footstep material from coordinates.

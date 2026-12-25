@@ -74,6 +74,8 @@ func _jon_material(slot: String) -> ShaderMaterial:
 ## The bulbs' wires after dark: `lit` 0 by day, 1 at night.
 func glow(lit: float) -> void:
 	(_material('filament') as ShaderMaterial).set_shader_parameter('ember',SURFACES.filament[7]*(1.+5.*lit))
+	for m: ShaderMaterial in _weather_mats:
+		if is_instance_valid(m): m.set_shader_parameter('quiet_night',lit)
 
 func mesh(kind: String) -> ArrayMesh:
 	if _meshes.has(kind): return _meshes[kind]
@@ -201,14 +203,20 @@ func _shelter(node:MeshInstance3D, floor_y:float) -> void:
 		dup.set_shader_parameter('floor_y',floor_y)
 		node.set_surface_override_material(s,dup)
 
+var _weather_mats:Array[ShaderMaterial]=[]
 func _weather(node:MeshInstance3D, base_y:float, eave_y:float) -> void:
 	for s in node.mesh.get_surface_count():
 		var mat:=node.mesh.surface_get_material(s) as ShaderMaterial
-		if mat==null or mat.shader!=FINISH or mat.resource_name!='Bayou_siding': continue
+		if mat==null or mat.shader!=FINISH: continue
 		var dup:=mat.duplicate() as ShaderMaterial
-		dup.set_shader_parameter('weather',1.0)
-		dup.set_shader_parameter('weather_base',base_y)
-		dup.set_shader_parameter('weather_eave',eave_y)
+		if mat.resource_name=='Bayou_siding':
+			dup.set_shader_parameter('weather',1.0)
+			dup.set_shader_parameter('weather_base',base_y)
+			dup.set_shader_parameter('weather_eave',eave_y)
+		# Metal nails and trim on this wall reflect the bright night sky as
+		# white dashes; at night this shop's wood and fasteners go matte.
+		dup.set_shader_parameter('quiet_night',0.0)
+		_weather_mats.append(dup)
 		node.set_surface_override_material(s,dup)
 
 func boathouse(w) -> void:
@@ -311,25 +319,51 @@ class Painter extends MultiMeshInstance3D:
 		for i in range(1,steps+1):
 			var t:=float(i)/float(steps)
 			out.append(a.lerp(mid,t).lerp(mid.lerp(b,t),t))
+	static func _smooth_path(ctrl:Array, step:=.012) -> Array:
+		var out:Array=[]
+		for i in ctrl.size()-1:
+			var p0:Vector3=ctrl[maxi(0,i-1)]; var p1:Vector3=ctrl[i]
+			var p2:Vector3=ctrl[i+1]; var p3:Vector3=ctrl[mini(ctrl.size()-1,i+2)]
+			var seg:float=p1.distance_to(p2)
+			var n:=maxi(2,int(ceil(seg/step)))
+			for k in n+(1 if i==ctrl.size()-2 else 0):
+				var t:=float(k)/float(n)
+				var q:=0.5*((2.*p1)+(-p0+p2)*t+(2.*p0-5.*p1+4.*p2-p3)*t*t+(-p0+3.*p1-3.*p2+p3)*t*t*t)
+				out.append(q)
+		return out
 	static func _hitch_centerline() -> Array:
-		var pts:Array=[]
-		_ring_pts(pts,-.002,0.,.0345,.0345,0.,TAU,24,false)
-		var r1:=.036;var ry1:=.041;var cy2:=-.035;var hz:=.098
-		_bridge_pts(pts,pts[pts.size()-1],Vector3(r1,cy2,hz),.042)
-		_ring_pts(pts,cy2,hz,r1,ry1,0.,TAU,22,true)
-		_bridge_pts(pts,pts[pts.size()-1],Vector3(-r1,cy2,-hz),.060)
-		_ring_pts(pts,cy2,-hz,r1,ry1,PI,PI+TAU,22,true)
-		_bridge_pts(pts,pts[pts.size()-1],Vector3(r1,cy2+.002,hz+.002),.062)
-		_ring_pts(pts,cy2+.002,hz+.002,r1,ry1+.001,0.,TAU,22,true)
-		var r3:=.031;var ry3:=.034;var cy3:=-.026;var hz3:=.086
-		_bridge_pts(pts,pts[pts.size()-1],Vector3(-r3,cy3,-hz3),.054)
-		_ring_pts(pts,cy3,-hz3,r3,ry3,PI,PI+TAU,22,true)
-		return pts
+		# One line from the bow: under the front horn, diagonally over the
+		# body barrel to the rear horn, back diagonally over the barrel to the
+		# front horn (one X), then ~40 cm slack laid on the deck boards.
+		var ctrl:Array=[
+			Vector3(0.,0.,0.),
+			Vector3(.005,-.040,.050),
+			Vector3(-.026,-.060,.082),
+			Vector3(.026,-.060,.082),
+			Vector3(.020,.020,.050),
+			Vector3(.024,.048,0.),
+			Vector3(.020,.020,-.050),
+			Vector3(.026,-.060,-.082),
+			Vector3(-.026,-.060,-.082),
+			Vector3(-.020,.024,-.048),
+			Vector3(0.,.071,0.),
+			Vector3(-.020,.028,.048),
+			Vector3(-.024,.046,.082),
+			Vector3(-.004,-.010,.100),
+			Vector3(.020,-.074,.118),
+			Vector3(.060,-.083,.150),
+			Vector3(.120,-.083,.140),
+			Vector3(.170,-.083,.185),
+			Vector3(.225,-.083,.215),
+			Vector3(.290,-.083,.190),
+			Vector3(.345,-.083,.215),
+			Vector3(.410,-.083,.245)
+		]
+		return _smooth_path(ctrl,.012)
 	static func _hitch_mesh() -> ArrayMesh:
-		# One line: a full turn round the cleat body beneath the horns, then two
-		# figure-eights (+Z horn, -Z horn, twice), the last loop pressed flatter
-		# against the cleat body. Radii follow the 1.25x cleat: the bar half
-		# section + tube is ~.033, the horn loops .036-.041.
+		# One continuous line: X across the cleat barrel once, then a 40 cm
+		# loose tail on the boards. The tail lies at deck height (local y~-.083)
+		# beside the anchor, so the whole tie reads as a single rope.
 		var pts:Array=_hitch_centerline()
 		var st:=SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)

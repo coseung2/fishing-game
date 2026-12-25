@@ -52,8 +52,12 @@ void fragment(){
         float under=1.-smoothstep(-.72,-.28,world_n.y);
         under*=1.-smoothstep(.38,.50,abs(local_at.x));
         float side=clamp(smoothstep(.40,.50,abs(local_at.x))*smoothstep(-.30,-.22,local_at.y),0.,1.);
+        // Inner hull faces point toward the boat centre; keep them matte and
+        // neutral so the night lake does not turn the cabin into brown boards.
         float bfh=abs(local_at.y+.17);
         float floor_in=(1.-smoothstep(.045,.095,bfh))*(1.-smoothstep(.55,.68,abs(local_at.x)))*(1.-smoothstep(1.86,2.12,abs(local_at.z-.06)));
+        float inward=dot(normalize(world_n.xz+vec2(1e-5)),-normalize(local_at.xz+vec2(1e-5)));
+        float inside=smoothstep(.05,.35,inward)*(1.-under)*(1.-floor_in);
         // Hull bottom sits just above world water (node y .21, sole local y
         // -.176): the waterline band must use this local hull datum, not
         // world_at.y, or it falls below the mesh and vanishes.
@@ -108,6 +112,7 @@ void fragment(){
         vec3 floor_col=mix(vec3(.102,.093,.082),vec3(.078,.072,.066),clamp(max(rim*.7,puddle),0.,1.))*(.76+.34*grey(src));
         lit=mix(lit,floor_col,floor_in);
         lit=mix(lit,bare,under);
+        lit=mix(lit,vec3(.100,.105,.102),inside*.60);
         ALBEDO=lit;
         float rough=clamp(mix(.51,.40,hull_wear)+.10*oxide+.16*algae-.06*wet,.38,.78);
         rough=mix(rough,.94,silt*.95);
@@ -117,6 +122,9 @@ void fragment(){
         METALLIC=clamp(.68*(1.-oxide*.5)*(1.-algae*.72),.12,.86);
         METALLIC=mix(METALLIC,.0,silt*.98);
         SPECULAR=mix(.42,.025,silt*.96);
+        METALLIC=mix(METALLIC,.03,inside);
+        ROUGHNESS=mix(ROUGHNESS,.86,inside);
+        SPECULAR=mix(SPECULAR,.12,inside);
         NORMAL_MAP=detail;
         NORMAL_MAP_DEPTH=mix(.42,.34,silt*.8);
         AO=mix(.72,1.,arm.r);

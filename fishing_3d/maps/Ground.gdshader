@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 global uniform float rain_wet; // 0 dry, 1 soaked: WeatherLook.gd
+global uniform vec3 day_light;
 // Terrain with two ground textures, chosen per vertex: vertex alpha 1 shows
 // the main texture, alpha 0 the second (sand, gravel, paving). Both are
 // projected in world space and tinted by the baked vertex colour and AO.
@@ -21,6 +22,7 @@ uniform float alt_gain=1.8;
 uniform float alt_saturation=1.0;
 uniform float main_saturation=1.0;
 uniform float foot_gain=1.0;
+uniform float night_soil=0.0;
 // Photoreal tier only: packed AO (R) and roughness (G) of each scan.
 uniform bool use_arm=false;
 // How much of the map's ground colour tints the scans (0 grey, 1 full)
@@ -176,5 +178,12 @@ void fragment(){
 		float off=smoothstep(9.,40.,-VERTEX.z);
 		SPECULAR=mix(SPECULAR,mix(.5,.10,off),rain_wet);
 		ROUGHNESS=mix(ROUGHNESS,mix(mix(.55,.22,smoothstep(.6,.2,hollow)),.8,off),rain_wet);
+	}
+	if(night_soil>0.0){
+		float night=1.-smoothstep(.25,.75,dot(day_light,vec3(.333)));
+		float k=night*night_soil;
+		ALBEDO*=mix(1.,.82,k);
+		SPECULAR*=mix(1.,.35,k);
+		ROUGHNESS=mix(ROUGHNESS,max(ROUGHNESS,.75),k);
 	}
 }

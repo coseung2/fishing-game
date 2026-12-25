@@ -20,6 +20,7 @@ uniform float floor_y = 1.4;
 uniform float weather = 0.0;
 uniform float weather_base = 0.0;
 uniform float weather_eave = 3.0;
+uniform float quiet_night = 0.0;
 varying vec3 world_at;
 varying vec3 world_n;
 float mhash(vec2 p){ vec3 q=fract(p.xyx*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -73,97 +74,18 @@ void fragment() {
         damp = stains*smoothstep(.15,.78,n*.5+.5);
         base *= mix(1.,.84,damp);
     }
-    // Exterior bait-shop wall weather, multiplied over the scan/paint only so
-    // the wood grain and plank joints stay intact: lower 60 cm of lake mud
-    // with a torn top edge, and narrow rain runnels below the eave.
+    // Exterior bait-shop wall: r20 paint with only a gentle bottom-to-top
+    // darkening (.80 at the foot to 1.0 above 90 cm, no contour), a +-6% tone
+    // per board, and a faint 1 cm shadow under each clapboard seam.
     if (weather>0.0 && abs(world_n.y)<.88) {
         float wh=world_at.y-weather_base;
-        float along=world_at.x*.92+world_at.z*1.08;
-        float top=weather_eave-world_at.y;
-        float brow=floor(wh/.1765);
         float rwh=fract(wh/.1765);
-        float btone=mnoise(vec2(along*.33+brow*9.7,brow*4.3))*2.-1.;
-        base*=1.+.10*btone;
-        // Lower 0-55 cm: low-frequency dirt wash (20-60 cm patches) is the main
-        // layer; bottom multiplies albedo ~.55, fading upward, with a fbm
-        // boundary moving +-20 cm.
-        float low_edge=.56+.20*(mfbm(vec2(along*1.15+2.7,wh*.7+1.9))*2.-1.);
-        float low=1.-smoothstep(low_edge-.06,low_edge+.06,wh);
-        float lb=mnoise(vec2(along*2.1+4.2,wh*2.6+1.1));
-        vec3 low_tint=mix(vec3(.22,.18,.14),vec3(.10,.082,.064),lb);
-        base=mix(base,base*low_tint,low);
-        // Eave 0-90 cm: grey-brown low-frequency cloud blotches up to .62x.
-        float eave_band=1.-smoothstep(.15,1.25,top);
-        float n0=mnoise(vec2(along*1.55+1.3,wh*2.0+5.1))*.68+mnoise(vec2(along*.62+7.1,wh*1.1+2.3))*.32;
-        float cloud=smoothstep(.22,.68,n0);
-        base=mix(base,base*mix(vec3(.32,.28,.23),vec3(.15,.125,.10),cloud),eave_band*cloud);
-        // <=10 irregular drips on the visible east and south faces: 3-10 cm
-        // wide, 20-70 cm long, different strengths .75-.9x; jittered anchors.
-        float dmask=1.;
-        if (world_n.x>.55 || world_n.z<-.55) {
-            float coord=world_n.x>.55 ? world_at.z : world_at.x;
-            float c0=world_n.x>.55 ? 40.2 : 7.4;
-            float c1=world_n.x>.55 ? 45.8 : 14.6;
-            for (int di=0;di<5;di++){
-                float df=float(di);
-                float ha=mhash(vec2(df,4.1+floor(world_at.z*.01)));
-                float hb=mhash(vec2(df,9.3));
-                float hc=mhash(vec2(df,14.7));
-                float hd=mhash(vec2(df,21.1));
-                float anchor=c0+.04+(c1-c0-.08)*fract(ha+df*.317);
-                float dx=abs(coord-anchor);
-                float wid=.015+.035*hb;
-                float start=.25+.22*hc;
-                float len=.20+.50*hd;
-                float dd=top-start;
-                float m=(1.-smoothstep(wid*.2,wid,dx))*smoothstep(-.006,.015,dd)*(1.-smoothstep(.55,1.,clamp(dd/max(len,.1),0.,1.)));
-                float str=.75+.15*mhash(vec2(df,29.3));
-                dmask=min(dmask,mix(1.,str*.32,m));
-            }
-        }
-        base*=dmask;
-        // Board seam dirt and south-face paint fade.
-        float seam=min(1.,(1.-smoothstep(0.,.045,rwh))+(1.-smoothstep(0.,.045,1.-rwh)));
-        float warped=along+.07*sin(along*1.7+wh*1.1);
-        base*=dmask;
-        base*=1.-.62*seam*(.65+.35*mnoise(vec2(along*2.1,brow*3.7)));
-        float south=smoothstep(.55,.85,-world_n.z);
-        float chalk=dot(base,vec3(.333));
-        base=mix(base,mix(vec3(chalk),base,.55)*1.12,south*.28);
-        // Rusted eave nails: small heads; only 20% weep a short stain <= .25 opacity.
-        float nc=floor(warped*2.05);
-        float nj=.16+.68*mhash(vec2(nc,7.7));
-        float ndist=abs(fract(warped*2.05)-nj)/2.05;
-        float ny=top-(.26+.16*mhash(vec2(nc,13.1)));
-        float ndot=1.-smoothstep(.0042,.0068,length(vec2(ndist,ny)));
-        float nsel=step(.80,mhash(vec2(nc,23.3)));
-        float nwidth=.0018+.0032*mhash(vec2(nc,27.1));
-        float nlen=.03+.12*mhash(vec2(nc,19.4));
-        float nrun=nsel*(1.-smoothstep(nwidth*.25,nwidth,ndist))*smoothstep(-.003,.007,ny)*(1.-smoothstep(.45,1.,clamp(ny/max(nlen,.02),0.,1.)));
-        float rust=max(ndot*.72,nrun*.25);
-        base=mix(base,vec3(.24,.12,.06)*(.78+.35*lum),rust);
-        // Secondary: lower 0-55 cm mud speckle (2-10 mm) at <= .35 opacity,
-        // sparser upward.
-        if (wh<.56) {
-            float up=clamp(wh/.55,0.,1.);
-            float prob=mix(.72,.06,up);
-            vec2 sc=vec2(along*13.,wh*12.);
-            vec2 ci=floor(sc);
-            float h1=mhash(ci+vec2(3.1,7.7));
-            float h2=mhash(ci+vec2(11.3,2.9));
-            float h3=mhash(ci+vec2(5.7,17.1));
-            float h4=mhash(ci+vec2(19.3,8.3));
-            vec2 ctr=ci+vec2(.2+.6*h1,.2+.6*h2);
-            vec2 q=(sc-ctr)/vec2(13.,12.);
-            float r=mix(.0015,.0050,h3);
-            float splat=step(1.-prob,h4)*(1.-smoothstep(r*.65,r,length(q)));
-            base=mix(base,vec3(.30,.24,.17),splat*.35);
-        }
-        // Moss only on clapboard seams in the lower 25 cm, at half saturation.
-        float moss_low=1.-smoothstep(.20,.29,wh);
-        float moss_patch=smoothstep(.28,.68,mnoise(vec2(along*2.4+4.1,wh*3.2)));
-        float moss_amt=moss_low*seam*moss_patch;
-        base=mix(base,base*vec3(.64,.66,.55),moss_amt*.55);
+        float brow=floor(wh/.1765);
+        float along=world_at.x*.92+world_at.z*1.08;
+        base *= 1.+.06*(mnoise(vec2(along*.33+brow*9.7,brow*4.3))*2.-1.);
+        base *= .80+.20*smoothstep(0.,1.25,wh);
+        float below_seam=smoothstep(.930,.955,rwh)*(1.-smoothstep(.985,1.,rwh));
+        base *= 1.-.20*below_seam;
     }
     ALBEDO = base*mix(vec3(1.),vec3(.68,.72,.60),max(wet,damp*.4));
     // Under a roof: occlusion in the AO channel, not a flat albedo darkening.
@@ -202,5 +124,15 @@ void fragment() {
     }
     METALLIC=metal*(.61+.39*arm.b);
     SPECULAR=.23+.18*metal;
+    if (weather>0.0) {
+        ROUGHNESS=max(ROUGHNESS,.78);
+        SPECULAR=min(SPECULAR,.06);
+    }
+    if (quiet_night>0.001) {
+        float night=clamp(quiet_night,0.,1.);
+        METALLIC*=1.-night;
+        ROUGHNESS=mix(ROUGHNESS,1.,night*.55);
+        SPECULAR*=mix(1.,.0,night);
+    }
     EMISSION=emis;
 }
