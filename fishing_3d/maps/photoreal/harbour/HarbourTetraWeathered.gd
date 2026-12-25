@@ -82,6 +82,10 @@ static func batch_if_available(world: Node, poses: Array, tint_material: ShaderM
 		styles.append(Color(rng.randf(), rng.randf(), rng.randf(), 1.0))
 		var pose: Transform3D = poses[i]
 		var shape := variant_for(pose, seed_value)
+		# Low armour at the water line keeps an intact support limb: the broken
+		# leg variant left one arm reaching out with nothing beneath it.
+		if pose.origin.y < .8 and shape == 2:
+			shape = 0
 		var c := Vector3i(shape, floori(pose.origin.x / CHUNK), floori(pose.origin.z / CHUNK))
 		if not groups.has(c):
 			groups[c] = []
