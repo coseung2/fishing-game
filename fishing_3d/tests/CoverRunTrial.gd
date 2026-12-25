@@ -9,8 +9,9 @@ extends SceneTree
 ## loses, far/adult/other fish or the first-fish lesson have no window, and
 ## the scraping/trunk/lean cues play. Finally 100 simulated fights each for
 ## weak, middle and strong rigs are printed for three input habits: holding
-## the button, letting go near the red tension zone, and the same reaction
-## 0.5 s late, without tuning to a target (no target exists in the spec).
+## the button, letting go near the red tension zone, the same reaction 0.5 s
+## late, and hands off for the first 1 s or 2 s of the window before holding
+## again, without tuning to a target (no target exists in the spec).
 const CoverRun := preload("res://scripts/fishing/CoverRun.gd")
 const SizeClass := preload("res://scripts/data/SizeClass.gd")
 const Technique := preload("res://Technique.gd")
@@ -330,7 +331,9 @@ func _simulate(label: String, rig: String, line: float, hook: int, wire := false
 		var holding := true
 		var seen: Array[float] = []
 		while t < 45.0 and f.phase == "fight":
-			if policy == "hold":
+			if policy in ["pause_1s", "pause_2s"]:
+				f.held = t >= (1.0 if policy == "pause_1s" else 2.0)
+			elif policy == "hold":
 				f.held = true
 			else:
 				var ratio: float = float(f.state.get("tension", 0.0)) / maxf(f.line_limit(), 1.0)
@@ -370,9 +373,10 @@ func _report_sims() -> void:
 	# The current ladder has two lines (102, 108) and hook sizes; wire does
 	# not stop the forest rule. These three sets are the weak, middle and
 	# best-equipped float rod available now, not invented tiers. Each set is
-	# run with the buttons held, with the near-red release habit, and with the
-	# same habit reacting 0.5 s late.
-	for policy in ["hold", "red_guard", "red_late"]:
+	# run with the buttons held, with the near-red release habit, with the
+	# same habit reacting 0.5 s late, and with the hands off for the first 1 or
+	# 2 seconds of the window before holding again.
+	for policy in ["hold", "red_guard", "red_late", "pause_1s", "pause_2s"]:
 		_simulate("weak", "float", 102.0, 5, false, policy)
 		_simulate("mid", "float", 108.0, 7, false, policy)
 		_simulate("strong", "float", 108.0, 12, true, policy)
