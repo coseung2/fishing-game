@@ -120,12 +120,11 @@ func _run() -> void:
 	_check(empty_lines.size() == Requests.LIST.size() and empty_lines[1] == "물고기 5종 낚기 (0/5종)", "an empty log lists every request: %s" % str(empty_lines))
 	_check(empty_lines[0] == "붕어 한 마리 낚기 (후지산 호숫가, 솔개 강굽이)", "a request not done says where its fish bites best: %s" % empty_lines[0])
 	_check(Requests.hint(catalog, Requests.find("goby_flood")) == "노을 갯골 낮, 저녁, 밤 출조", "a tide request names the outings that start on its tide: %s" % Requests.hint(catalog, Requests.find("goby_flood")))
-	_check(Requests.hint(catalog, {"species": "mid_latitude_catfish"}) == "카심부 여울, 솔개 강굽이", "a hint names the likeliest places first: %s" % Requests.hint(catalog, {"species": "mid_latitude_catfish"}))
-	# At night the catfish wakes and most reservoir fish don't, so the
-	# reservoir comes into the first two, a close call (0.0709 to the bend's
-	# 0.0694); the check asks only that it is there.
+	_check(Requests.hint(catalog, {"species": "mid_latitude_catfish"}) == "솔개 강굽이, 산빛 저수지", "a hint names the likeliest places first: %s" % Requests.hint(catalog, {"species": "mid_latitude_catfish"}))
+	# At night the catfish wakes in the reservoir, where it is one fish of many,
+	# so it leads there; the check asks only that the bend is named next.
 	var night_hint := Requests.hint(catalog, Requests.find("catfish_night"))
-	_check(night_hint.begins_with("카심부 여울, ") and "산빛 저수지" in night_hint.split(", "), "a time request ranks places under its own time: %s" % night_hint)
+	_check(night_hint.begins_with("산빛 저수지, ") and "솔개 강굽이" in night_hint.split(", "), "a time request ranks places under its own time: %s" % night_hint)
 	# Fog never comes to the Casimbu riffle, so a fog request leaves it out. No
 	# two places change over in the rain as the tables are, so the rain is made to
 	# put the sunfish off for a moment: then the bayou, full of them, overtakes
@@ -144,7 +143,7 @@ func _run() -> void:
 	_check(not Weathers.possible("casimbu_riffle", "fog") and fog_hint == "솔개 강굽이, 산빛 저수지", "a weather request names only places where that weather comes: %s" % fog_hint)
 	_check(Requests.condition_traits() == Requests.condition_traits() and Requests.condition_traits().has("munjeolmangduk") and Requests.condition_traits().mid_latitude_catfish.has("weather"), "the condition tables hold time, weather and tide")
 	_check(Requests.hint(catalog, Requests.find("nuchi_dawn")) == "솔개 강굽이, 산빛 저수지", "the dawn nuchi hint names its river and the reservoir: %s" % Requests.hint(catalog, Requests.find("nuchi_dawn")))
-	_check(Requests.hint(catalog, {"species": "mid_latitude_catfish", "field": "rig", "value": "bottom"}) == "카심부 여울, 솔개 강굽이", "a rig request ranks the plain draw: %s" % Requests.hint(catalog, {"species": "mid_latitude_catfish", "field": "rig", "value": "bottom"}))
+	_check(Requests.hint(catalog, {"species": "mid_latitude_catfish", "field": "rig", "value": "bottom"}) == "솔개 강굽이, 산빛 저수지", "a rig request ranks the plain draw: %s" % Requests.hint(catalog, {"species": "mid_latitude_catfish", "field": "rig", "value": "bottom"}))
 	_check(Requests.hint(catalog, Requests.find("shiri_mist")).is_empty() and Requests.hint(catalog, Requests.find("kinds_5")).is_empty() and Requests.hint(catalog, {"species": "nowhere"}).is_empty(), "place, kinds and unknown requests have no hint")
 	_check(empty_lines[2] == "물안개 계곡에서 쉬리 낚기", "a place request is its own hint")
 	var page := LogPanel.new()
