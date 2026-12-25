@@ -239,6 +239,9 @@ void fragment(){
 		float bounce=inner_face*daylight_fill*height_fill*(1.0-.75*wet)*.46;
 		EMISSION=min(col*joint_tint*vec3(.86,.95,1.0)*sky_fill*bounce,vec3(.075));
 	}
+	// Out of the moon a wall still has the whole night sky before it.
+	float moonlit=1.-smoothstep(.10,.45,dot(clamp(day_light,vec3(0.),vec3(1.)),vec3(.2126,.7152,.0722)));
+	EMISSION+=col*vec3(.55,.70,1.)*moonlit*.030*(.55+.45*normalize(wn).y);
 	ROUGHNESS=mix(mix(rough_scan,mix(.52,.64,drums),algae),mix(.22,.30,drums),wet_gloss);
 	ROUGHNESS=mix(ROUGHNESS,.96,under);
 	ROUGHNESS=mix(ROUGHNESS,.55,puddle);

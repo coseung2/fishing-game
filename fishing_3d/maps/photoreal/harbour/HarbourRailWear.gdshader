@@ -66,7 +66,7 @@ void fragment(){
 	ALBEDO=mix(mix(enamel,groundcoat,primer),oxidized,corrosion);
 	// By moonlight the eye keeps the shape and loses the paint's colour.
 	float moonlit=1.-smoothstep(.10,.45,dot(clamp(day_light,vec3(0.),vec3(1.)),vec3(.2126,.7152,.0722)));
-	ALBEDO=mix(ALBEDO,vec3(dot(ALBEDO,vec3(.3,.59,.11)))*vec3(.62,.70,.80)*.55,moonlit*.80);
+	ALBEDO=mix(ALBEDO,vec3(dot(ALBEDO,vec3(.3,.59,.11)))*vec3(.62,.70,.80)*.42,moonlit*.52);
 	ROUGHNESS=clamp(mix(.65+.19*chalk+.045*micro,.81+.13*macro,primer)+.035*flaked,0.,1.);
 	ROUGHNESS=mix(ROUGHNESS,clamp(arm.g,.77,.99),corrosion);
 	METALLIC=0.;

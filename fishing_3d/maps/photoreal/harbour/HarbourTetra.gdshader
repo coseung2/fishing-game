@@ -115,7 +115,15 @@ void fragment(){
 	dry*=.60;
 	dry*=mix(.55,1.,COLOR.r);
 	vec3 damp=dry*vec3(.43,.45,.41);
+	// Above the tide's own line the swell throws spray: some blocks stand wet to
+	// the shoulder while the next has dried, and it runs down in fingers.
+	float thrown=.42+1.25*smoothstep(.30,.72,fbm(wp*vec3(.38,.0,.38)+63.))+.55*(fbm(p*vec3(3.6,.5,3.6)+11.)-.5)+.25*(speck-.5);
+	float spray=1.-smoothstep(thrown-.30,thrown+.08,wp.y);
+	wet=max(wet,spray*.86);
 	vec3 col=mix(dry,damp,wet);
+	// Black tide-line lichen and slime between the tide and the spray.
+	float tar=spray*(1.-smoothstep(wet_top+.05,wet_top+.60,wp.y+.35*(runny-.5)))*smoothstep(.30,.62,fbm(p*5.5+47.));
+	col=mix(col,col*vec3(.50,.53,.47),tar*.8);
 	// Identical world wet boundary; material tint remains tied to scan.
 	float algae=harbour_algae_band(wp)*smoothstep(.23,.57,fbm(wp*vec3(2.0,1.35,2.0)+41.));
 	float barnacle=harbour_shell_band(wp)*harbour_shell_dots(wp,n)*smoothstep(.32,.64,fbm(wp*vec3(3.3,2.4,3.3)+13.))*.75;

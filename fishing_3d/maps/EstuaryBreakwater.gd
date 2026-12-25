@@ -137,6 +137,11 @@ func build():
 		# Coastal water loses its blue as well as its red: pale sand and stone
 		# under a metre of it go olive and dim, never turquoise.
 		water.material_override.set_shader_parameter('absorb',Vector3(.62,.235,.25))
+		# The swell breaks on the armour and laps the walls.
+		var froth:=Image.create_from_data(SURF_W,SURF_D,false,Image.FORMAT_R8,keep('surf',_surf_map))
+		water.material_override.set_shader_parameter('surf_map',ImageTexture.create_from_image(froth))
+		water.material_override.set_shader_parameter('surf_at',Vector4(SURF_X,SURF_Z,SURF_W*SURF_STEP,SURF_D*SURF_STEP))
+		water.material_override.set_shader_parameter('surf_far',SURF_FAR)
 	if scanned:
 		# The coast range: long wooded spurs, bluer the further back.
 		var island:=preload('res://maps/photoreal/Columns.gd')
@@ -385,6 +390,7 @@ func tetrapods():
 			var t:=a/13.5*PI*1.12-PI*.62
 			var out:=Vector3(sin(t),0,-cos(t))
 			return [Vector3(0,0,HEAD_Z-1.6)+out*Vector3(3.4,0,2.6),out],rows,1.62,42))
+		_note_armour(poses)
 		var shapes:=[[],[],[]]
 		for i in poses.size(): shapes[i%3].append(poses[i])
 		for k in 3:
@@ -404,6 +410,46 @@ func tetrapods():
 		var r=_build_randf_range(3.6,7)
 		poses.append(Transform3D(Basis.from_euler(Vector3(_build_randf()*TAU,_build_randf()*TAU,_build_randf()*TAU)),Vector3(sin(a)*r,_build_randf_range(-.6,1.2),HEAD_Z-2-cos(a)*r*.7)))
 	batch(tetrapod_mesh(),poses,surface('concrete_wall_004',.45,Color('c7c3b9')))
+
+## Where the armour's legs cut the water: x, z and how thick.
+var _awash:Array[Vector3]=[]
+func _note_armour(units:Array)->void:
+	for unit:Transform3D in units:
+		for way:Vector3 in preload('res://maps/photoreal/harbour/HarbourTetra.gd').DIRECTIONS:
+			for t:float in [0.0,.25,.5,.75,1.0]:
+				var p:=unit*(way*t)
+				if absf(p.y)<.42: _awash.append(Vector3(p.x,p.z,lerpf(.62,.42,t)*(1.0-absf(p.y)*.9)))
+
+const SURF_STEP:=.25
+const SURF_X:=-16.0
+const SURF_Z:=-74.0
+const SURF_W:=272
+const SURF_D:=440
+const SURF_FAR:=6.0
+## How far each quarter metre of the sea is from what breaks it, up to
+## SURF_FAR (WaterReal.gdshader, surf_map). The basin behind the breakwaters is
+## quiet: its walls count as further off than they are.
+func _surf_map()->PackedByteArray:
+	var far:=PackedFloat32Array()
+	far.resize(SURF_W*SURF_D);far.fill(SURF_FAR)
+	var span:=ceili(4.0/SURF_STEP)
+	for r:Vector3 in _awash:
+		var ci:=roundi((r.x-SURF_X)/SURF_STEP);var cj:=roundi((r.y-SURF_Z)/SURF_STEP)
+		for j in range(maxi(0,cj-span),mini(SURF_D,cj+span+1)):
+			for i in range(maxi(0,ci-span),mini(SURF_W,ci+span+1)):
+				var d:=Vector2(SURF_X+(i+.5)*SURF_STEP-r.x,SURF_Z+(j+.5)*SURF_STEP-r.y).length()-r.z
+				if d<far[j*SURF_W+i]: far[j*SURF_W+i]=maxf(d,0.0)
+	var out:=PackedByteArray();out.resize(far.size())
+	for j in SURF_D:
+		for i in SURF_W:
+			var x:=SURF_X+(i+.5)*SURF_STEP;var z:=SURF_Z+(j+.5)*SURF_STEP
+			var d:float=far[j*SURF_W+i]
+			for wall:Rect2 in [Rect2(-2.7,HEAD_Z-2.0,5.4,ROOT_Z-HEAD_Z+2.6),Rect2(EAST_X-2.2,-30.0,4.4,ROOT_Z+30.4)]:
+				var off:=Vector2(maxf(maxf(wall.position.x-x,x-wall.end.x),0.0),maxf(maxf(wall.position.y-z,z-wall.end.y),0.0)).length()
+				d=minf(d,off+.35)
+			if x>2.4 and x<EAST_X-1.9: d+=2.1*smoothstep(-38.0,-26.0,z)
+			out[j*SURF_W+i]=clampi(roundi(d/SURF_FAR*255.0),0,255)
+	return out
 
 func lighthouse(at:Vector3,body:Color):
 	if scanned:
@@ -459,16 +505,19 @@ var _beacons=[]
 func _process(dt):
 	super(dt)
 	# The harbour lights turn four seconds about, two lit and two dark, the
-	# lamp taking a breath to come up and to die.
-	var beat:=fmod(_clock,4.0)
-	var lit:=smoothstep(0.0,.22,beat)*(1.0-smoothstep(1.85,2.15,beat))
-	for b in _beacons: b.visible=lit>.05
-	for lamp:OmniLight3D in _beacon_lamps:
-		lamp.visible=_lamps>0.0 and lit>.02
+	# lamp taking a breath to come up and to die. The red answers the green, so
+	# the harbour mouth always shows one of them.
+	for k in _beacons.size():
+		var beat:=fmod(_clock+2.0*k,4.0)
+		var lit:=smoothstep(0.0,.22,beat)*(1.0-smoothstep(1.85,2.15,beat))
+		_beacons[k].visible=lit>.05
+		if k>=_beacon_lamps.size(): continue
+		var on:=_lamps>0.0 and lit>.02
+		var lamp:=_beacon_lamps[k]
+		lamp.visible=on
 		lamp.light_energy=_lamps*lit*float(lamp.get_meta('full'))
-	for halo:MeshInstance3D in _halos:
-		halo.visible=_lamps>0.0 and lit>.02
-		(halo.material_override as ShaderMaterial).set_shader_parameter('power',_lamps*lit)
+		_halos[k].visible=on
+		(_halos[k].material_override as ShaderMaterial).set_shader_parameter('power',_lamps*lit)
 	if _fleet!=null and _lamps>0.0: _fleet.position.y=.35*sin(_clock*.7)
 
 # --- After dark ---------------------------------------------------------------
@@ -517,6 +566,14 @@ func _night_lights()->void:
 	for x:float in [11.0,17.4,23.8]: _lights.append(_lamp(Vector3(x,4.35,ROOT_Z+7.2),Color('dcebe4'),2.2,9.5))
 	for at:Vector3 in [Vector3(10.6,3.0,ROOT_Z-2.05),Vector3(21.4,2.6,ROOT_Z-5.35)]: _lights.append(_lamp(at,Color('ffd9a0'),1.6,8.0,.05))
 	for at:Vector3 in [Vector3(2.0,4.4,46.6),Vector3(38.5,4.2,46.4)]: _lights.append(_lamp(at,Color('ffcf96'),2.4,11.0,.07))
+	# Low lamps let into the parapet, to walk home by.
+	var fitting:=Mesher.surface()
+	for z:float in [24.0,8.0,-8.0,-24.0,-40.0]:
+		var foot:=Vector3(-1.79,DECK+.86,z)
+		Timber.piece(fitting,Transform3D(Basis(),foot+Vector3(.03,.055,0)),Vector3(.13,.025,.30),.008)
+		Timber.piece(fitting,Transform3D(Basis(),foot+Vector3(-.005,0,0)),Vector3(.03,.15,.27),.008)
+		_lights.append(_lamp(foot+Vector3(.045,-.005,0),Color('ffc27a'),1.5,8.5,.038))
+	Timber.put(self,fitting,paint('6d7378',.5,.6)).name='ParapetLamps'
 	for light:Array in [[Vector3(0,DECK+10.62,HEAD_Z),Color('ff3a26')],[Vector3(EAST_X-.3,DECK+10.62,-31),Color('38ff9a')]]:
 		var o:=_lamp(light[0]+Vector3(0,.0,0),light[1],9.0,46.0)
 		_beacon_lamps.append(o)
@@ -536,8 +593,9 @@ func _night_lights()->void:
 	var rng:=RandomNumberGenerator.new();rng.seed=5521
 	var poses:Array[Transform3D]=[]
 	for boat in 11:
-		var way:=lerpf(-.95,1.10,(boat+rng.randf_range(.15,.85))/11.0)
-		var off:=rng.randf_range(255.0,385.0)
+		var ground:float=[-.86,-.80,-.71,-.30,-.24,.02,.33,.37,.44,.78,1.02][boat]
+		var way:=ground+rng.randf_range(-.025,.025)
+		var off:=lerpf(215.0,395.0,pow(rng.randf(),.55))
 		var hull:=Vector3(sin(way)*off,0,-cos(way)*off)
 		var turn:=Basis(Vector3.UP,-way+rng.randf_range(-.7,.7))
 		var lamps:=rng.randi_range(4,10)
@@ -577,6 +635,7 @@ func east_breakwater():
 			var t:=a/10.0*PI*1.1-PI*.5
 			var out:=Vector3(sin(t),0,-cos(t))
 			return [Vector3(EAST_X,0,-32.0)+out*Vector3(3.0,0,2.4),out],[[.3,.9],[2.2,-.3],[4.0,-1.8]],1.5,44))
+		_note_armour(units)
 		preload('res://maps/photoreal/harbour/HarbourTetra.gd').batch_variants(self,units,Color('777670'),63,'HarbourTetraEast')
 		return
 	slab(Transform3D(Basis(),Vector3(EAST_X,(DECK-6)*.5,(ROOT_Z-30)*.5)),Vector3(4.4,DECK+6,length),concrete)
