@@ -561,6 +561,8 @@ static func flat_n_made() -> Array:
 static var rills: Image
 static var pools: Image
 static var pool_field := PackedFloat32Array()
+static var grounds: Image
+static var ground_field := PackedFloat32Array()
 static var rill_stats := {}
 static var pool_levels := PackedFloat32Array()
 
@@ -573,6 +575,10 @@ static func lay_rills(made: Array) -> void:
 		pools = Image.create_from_data(int(made[4]), int(made[5]), false, Image.FORMAT_RF, made[3])
 		# Half float filters linearly on every GPU; 32-bit float does not.
 		pools.convert(Image.FORMAT_RH)
+	if made.size() >= 9:
+		ground_field = (made[6] as PackedByteArray).to_float32_array()
+		grounds = Image.create_from_data(int(made[7]), int(made[8]), false, Image.FORMAT_RF, made[6])
+		grounds.convert(Image.FORMAT_RH)
 
 
 static func _hpush(k: PackedFloat32Array, v: PackedInt32Array, n: int, key: float, val: int) -> int:
@@ -1014,7 +1020,7 @@ static func rills_made() -> Array:
 	var sf := PackedFloat32Array(); sf.resize(FW * FH)
 	for j in FH:
 		for i in FW:
-			sf[j * FW + i] = _soft_h(RILL_AT.x + (i + .5) * FLOW_CELL, RILL_AT.y + (j + .5) * FLOW_CELL) - .08
+			sf[j * FW + i] = _soft_h(RILL_AT.x + (i + .5) * FLOW_CELL, RILL_AT.y + (j + .5) * FLOW_CELL) - .055
 	# Widen the clamp floor so even the shore ramp stays under a 1.2 cm step.
 	for sp in 8:
 		var tmp := sf.duplicate()
@@ -1104,9 +1110,48 @@ static func rills_made() -> Array:
 			if nv > field[nk] + 1e-7:
 				field[nk] = nv
 				phn = _hpush(phk, phv, phn, nv, nk)
+	# Ground as the shader sees it: drawn height on a 0.25 m grid, bilinear to
+	# 10 cm, less the rill bed depth painted in R, so rills hold water by
+	# depth = level - ground with no separate water mask.
+	var bh := PackedFloat32Array(); bh.resize(FW * FH)
+	for j in FH:
+		for i in FW:
+			bh[j * FW + i] = height(RILL_AT.x + (i + .5) * FLOW_CELL, RILL_AT.y + (j + .5) * FLOW_CELL)
+	var gfield := PackedFloat32Array(); gfield.resize(pw * ph)
+	for j in ph:
+		var pz := RILL_AT.y + (j + .5) * PC
+		var fz := (pz - RILL_AT.y) / FLOW_CELL - .5
+		var jz := int(floorf(fz))
+		var uz := clampf(fz - jz, 0.0, 1.0)
+		var rz := (pz - RILL_AT.y) / RILL_CELL - .5
+		var jr := int(floorf(rz))
+		var ur := clampf(rz - jr, 0.0, 1.0)
+		for i in pw:
+			var px := RILL_AT.x + (i + .5) * PC
+			var fx := (px - RILL_AT.x) / FLOW_CELL - .5
+			var ix := int(floorf(fx))
+			var ux := clampf(fx - ix, 0.0, 1.0)
+			var base := 0.0
+			for dzy in range(2):
+				var by := clampi(jz + dzy, 0, FH - 1)
+				var wy := (uz if dzy == 1 else 1.0 - uz)
+				for dzx in range(2):
+					var bx := clampi(ix + dzx, 0, FW - 1)
+					base += wy * (ux if dzx == 1 else 1.0 - ux) * bh[by * FW + bx]
+			var rx := (px - RILL_AT.x) / RILL_CELL - .5
+			var ir := int(floorf(rx))
+			var uxr := clampf(rx - ir, 0.0, 1.0)
+			var rd := 0.0
+			for dzy in range(2):
+				var jy := clampi(jr + dzy, 0, h - 1)
+				var wy := (ur if dzy == 1 else 1.0 - ur)
+				for dzx in range(2):
+					var ix2 := clampi(ir + dzx, 0, w - 1)
+					rd += wy * (uxr if dzx == 1 else 1.0 - uxr) * float(buf[(jy * w + ix2) * 3])
+			gfield[j * pw + i] = base - rd * (0.20 / 255.0)
 	var ul := ch_cells * FLOW_CELL * 1.12
 	rill_stats = {'chains': chains.size(), 'trunks': chosen.size(), 'length': total_len, 'uniq': ul, 'dens': ul / (RILL_SPAN.x * RILL_SPAN.y), 'pools': pool_n, 'pool_area': pool_area, 'cands': P}
-	return [buf, w, h, field.to_byte_array(), pw, ph]
+	return [buf, w, h, field.to_byte_array(), pw, ph, gfield.to_byte_array(), pw, ph]
 
 
 static func marsh(x: float, z: float) -> float:

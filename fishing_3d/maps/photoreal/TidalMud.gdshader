@@ -27,6 +27,7 @@ uniform vec3 seepweed : source_color = vec3(0.330, 0.135, 0.130);
 uniform vec3 sun_to = vec3(0.2, 0.17, -0.96);
 uniform vec3 sun_glint = vec3(0.0);
 uniform vec3 sky_fill = vec3(0.0);
+uniform float night_wet = 0.0;
 uniform vec3 sky_horizon = vec3(0.80, 0.50, 0.30);
 uniform vec3 sky_zenith = vec3(0.25, 0.33, 0.55);
 // What MapBase sets on every ground: the mirror's clip, the wet rim, the laps.
@@ -46,6 +47,7 @@ uniform sampler2D stands : hint_default_black, filter_linear_mipmap, repeat_disa
 uniform sampler2D rills_map : hint_default_black, filter_linear_mipmap, repeat_disable;
 // Continuous pool level field, metres, 10 cm cells (TidalShape pools_made).
 uniform sampler2D pool_map : hint_default_black, filter_linear, repeat_disable;
+uniform sampler2D ground_map : hint_default_black, filter_linear, repeat_disable;
 // Smooth base-height gradient (TidalShape.flat_n_made), one tap for the macro normal.
 uniform sampler2D flat_n_map : hint_default_black, filter_linear_mipmap, repeat_disable;
 // 0 the terrain, 0.75 the patch under the eye, 1 to 4 the meshes round the eye, 5 the flats far out.
@@ -332,9 +334,8 @@ void fragment() {
 	float rill_raw = rill_at(p, px);
 	// A rill narrower than 2.5 cells of the mesh drawing it is never carved
 	// into the ground: it keeps only colour, wetness and a soft normal.
-	float step_m = part < 0.5 ? 0.60 : (part < 1.5 ? 0.04 : (part < 2.5 ? 0.08 : (part < 3.5 ? 0.20 : (part < 4.5 ? 0.40 : 5.0))));
 	float w_est = clamp(0.15 + 14.7 * (rill_raw - 0.06), 0.15, 1.40);
-	float depth_soft = smoothstep(2.2 * step_m, 3.0 * step_m, w_est);
+	float depth_soft = smoothstep(2.4 * max(px, 0.02), 3.4 * max(px, 0.02), w_est);
 	float rill = rill_raw * depth_soft;
 	float re = clamp(px * 2.5, 0.04, 0.35);
 	float rgx = (rill_at(p + vec2(re, 0.0), px) - rill_raw) / re;
@@ -367,13 +368,14 @@ void fragment() {
 	// Pools lie dead level, at the height their lowest rim lets them, and only
 	// in the flat's hollows: a tilt holds no sheet of water. The ground under
 	// the film is read from the broad surface, so one pool keeps one height.
-	float top = y0;
 	// Continuous level field, bilinearly read at the same 10 cm cells it was
 	// baked on; no painted edges or masks.
 	vec2 puv = clamp((p - RILL_AT) / RILL_SPAN, vec2(0.0), vec2(1.0));
 	float level = texture(pool_map, puv).r;
+	float ground = texture(ground_map, puv).r;
 	float pfbm = (n(p * 1.9 + vec2(7.0, 3.0)) - 0.5) * 0.007 + (n(p * 5.1 + vec2(2.0, 11.0)) - 0.5) * 0.003;
-	float pdepth = level - top + pfbm;
+	float pdepth = level - ground + pfbm;
+	float night_k = 1.0 - 0.5 * night_wet;
 	float wband = smoothstep(-0.020, 0.0, pdepth); // -20..0 mm dark wet rim and above
 	float wfilm = smoothstep(0.006, 0.025, pdepth); // 6..25 mm shallow water, then mirror
 	float refl_k = clamp(pdepth / 0.025, 0.0, 1.0);
@@ -423,7 +425,7 @@ void fragment() {
 	mud = mix(mud, mud * 0.18, hole);
 	// Gullies deeper than 5 cm hold a thin ribbon of water over the middle
 	// half of their bed; their walls are wet slumped mud, no raised pale rim.
-	float rill_water = smoothstep(0.045, 0.058, rill) * (1.0 - land) * (1.0 - 0.35 * smoothstep(0.015, 0.050, px));
+	float rill_water = 0.0; // rill water now comes from the depth field alone
 	mud = mix(mud, wet_mud * 0.45, 0.50 * wet_pool * (1.0 - film));
 	mud *= 1.0 - 0.22 * rill_w * (1.0 - film);
 	mud = mix(mud, wet_mud * 0.55, 0.48 * rill_w * (1.0 - film));
@@ -472,7 +474,7 @@ void fragment() {
 	// varies along the bank.
 	mud *= 1.0 - 0.20 * wet_base * (1.0 - land);
 	rough = mix(rough, 0.34, wet_base * 0.65);
-	shine = mix(shine, 0.46, wet_base * 0.75);
+	shine = mix(shine, 0.46 * night_k, wet_base * 0.75);
 	if (swash > 0.0) {
 		vec2 last = swash_last(p, swell_time);
 		float now = swash_rest + swash * swash_height(p, swell_time);
@@ -521,7 +523,7 @@ void fragment() {
 	// mud across from it, which the ambient light alone leaves out.
 	EMISSION = mud * sky_fill * (0.35 + 0.65 * steep) * (1.0 - 0.8 * hole) * (1.0 - 0.9 * wband) * (1.0 - land);
 	EMISSION += sky_refl * fres_film * refl_k * wband * (1.0 - land) * (1.0 - drowned);
-	EMISSION += water_sky * (0.05 + 0.10 * fres_film) * wet_sheet * 0.62 * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
+	EMISSION += water_sky * (0.05 + 0.10 * fres_film) * wet_sheet * 0.62 * night_k * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
 	EMISSION += water_sky * fres_film * rill_water * 0.11 * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
-	EMISSION += sun_glint * min(lobe * fresnel * seen, 14.0) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under) * (1.0 - 0.95 * wband);
+	EMISSION += sun_glint * min(lobe * fresnel * seen, 14.0) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under) * (1.0 - 0.95 * wband) * mix(1.0, night_k, 0.7);
 }

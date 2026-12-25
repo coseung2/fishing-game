@@ -97,6 +97,53 @@ static func _shell() -> ArrayMesh:
 	return st.commit()
 
 
+static func _track() -> ArrayMesh:
+	# Three-toed wader print: a small dark mark with three lines fanning forward.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ink := Color(.075, .062, .050)
+	for toe in 3:
+		var ang := (toe - 1) * .50
+		var dir := Vector3(sin(ang), 0, -cos(ang))
+		var side := Vector3(dir.z, 0, -dir.x)
+		var base := Vector3.ZERO
+		var tip := dir * (1.0 if toe == 1 else .80)
+		var w := .16
+		for tri in [[base - side * w, base + side * w, tip], [base - side * w, tip, base + side * w]]:
+			for q: Vector3 in tri:
+				st.set_color(ink)
+				st.add_vertex(q)
+	st.generate_normals()
+	return st.commit()
+
+
+static func _strand() -> ArrayMesh:
+	# A thread of washed-up weed: a thin wandering ribbon, half buried.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tint := Color(.15, .17, .085)
+	var seg := 9
+	var w := .055
+	var pts := []
+	for i in seg + 1:
+		var t := float(i) / seg
+		var z := (t - .5) * 1.0
+		var x := sin(t * 4.4) * .18 + sin(t * 9.0) * .05
+		var y := .16 + .10 * sin(t * PI) + sin(t * 7.0) * .035
+		pts.append(Vector3(x, y, z))
+	for i in seg:
+		var a: Vector3 = pts[i]
+		var b: Vector3 = pts[i + 1]
+		var taper := sin((float(i) + .5) / seg * PI)
+		var half := Vector3(w * taper, 0, 0)
+		for tri in [[a - half, b - half, a + half], [b - half, b + half, a + half]]:
+			for q: Vector3 in tri:
+				st.set_color(tint)
+				st.add_vertex(q)
+	st.generate_normals()
+	return st.commit()
+
+
 static func _ripple() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -127,6 +174,10 @@ static func _ripple() -> ArrayMesh:
 	return st.commit()
 
 
+static func plus_minus(step: int) -> float:
+	return .045 if step % 2 == 0 else -.045
+
+
 static func _free(life, x: float, z: float) -> bool:
 	if x < -75.0 or x > 75.0 or z < -55.0 or z > 21.8: return false
 	if Shape.bed(x, z) < .072: return false
@@ -140,20 +191,25 @@ static func build(life) -> void:
 	var holes := []
 	var pellets := []
 	var shells := []
+	var tracks := []
+	var strands := []
 	for spot: Array in SPOTS:
 		var yaw := deg_to_rad(float(spot[2]))
 		var fwd := Vector2(-sin(yaw), -cos(yaw))
-		var want := rng.randi_range(7, 10)
+		var want := rng.randi_range(9, 12)
 		var made := 0
 		var tries := 0
-		while made < want and tries < 120:
+		var is_birds := float(spot[0]) < -23.0 and float(spot[1]) < -27.0
+		while made < want and tries < 220:
 			tries += 1
-			var dist := lerpf(1.7, 8.4, (made + rng.randf()) / float(want))
+			var dist := lerpf(1.4, 6.0, (made + rng.randf()) / float(want))
 			var side := deg_to_rad(rng.randf_range(-36.0, 36.0))
 			var dir := fwd.rotated(side)
 			var cx: float = float(spot[0]) + dir.x * dist
 			var cz: float = float(spot[1]) + dir.y * dist
 			if not _free(life, cx, cz): continue
+			# Clear the cluster of stray dots that stood out on the birds view.
+			if is_birds and Vector2(cx + 24.5, cz + 32.3).length() < 2.7: continue
 			made += 1
 			var n := rng.randi_range(5, 9)
 			for h in n:
@@ -164,14 +220,14 @@ static func build(life) -> void:
 				if not _free(life, hx, hz): continue
 				var rad := rng.randf_range(.0045, .0195)
 				holes.append([Vector3(hx, Shape.height(hx, hz) + .0015, hz), rng.randf() * TAU, rad])
-				var pn := rng.randi_range(40, 90)
+				var pn := rng.randi_range(45, 95)
 				for p in pn:
 					var pa := rng.randf() * TAU
-					var pr := rng.randf_range(.045, .25)
+					var pr := rng.randf_range(.125, .25)
 					var px := hx + cos(pa) * pr
 					var pz := hz + sin(pa) * pr
 					if not _free(life, px, pz): continue
-					var ps := rng.randf_range(.0015, .0040)
+					var ps := rng.randf_range(.0030, .0050)
 					pellets.append([Vector3(px, Shape.bed(px, pz) + ps * .55, pz), rng.randf() * TAU, ps])
 			for sh in rng.randi_range(0, 2):
 				var sa := rng.randf() * TAU
@@ -180,7 +236,26 @@ static func build(life) -> void:
 				var sz := cz + sin(sa) * sr
 				if not _free(life, sx, sz): continue
 				shells.append([Vector3(sx, Shape.height(sx, sz) - .004, sz), rng.randf() * TAU, rng.randf_range(.015, .030)])
-	var kinds := [[_hole(), holes, 'burrow', Color(.060, .047, .038), .45], [_pellet(), pellets, 'pellet', Color(.34, .28, .22), .80], [_shell(), shells, 'shell', Color(.58, .55, .49), 1.0]]
+	# Three wader track lines across the mud, stride 12 cm; and a few strands
+	# of weed washed up near the clusters.
+	for si in [2, 8, 7]:
+		var sp: Array = SPOTS[si]
+		var tyaw := deg_to_rad(float(sp[2]))
+		var tfwd := Vector2(-sin(tyaw), -cos(tyaw))
+		var base := Vector2(float(sp[0]), float(sp[1])) + tfwd * 2.2 + tfwd.rotated(PI * .5) * rng.randf_range(-.5, .5)
+		for step in 16:
+			var p := base + tfwd * (.12 * step) + tfwd.rotated(PI * .5) * (sin(step * .9) * .06 + (plus_minus(step)))
+			if not _free(life, p.x, p.y): continue
+			tracks.append([Vector3(p.x, Shape.height(p.x, p.y) + .0012, p.y), tyaw + PI + (0.18 if step % 2 == 0 else -0.18), rng.randf_range(.026, .034)])
+	for st in 8:
+		var si2: int = [2, 7, 8, 8, 2, 7, 6, 3][st]
+		var sp2: Array = SPOTS[si2]
+		var syaw := deg_to_rad(float(sp2[2]))
+		var sfwd := Vector2(-sin(syaw), -cos(syaw))
+		var at2 := Vector2(float(sp2[0]), float(sp2[1])) + sfwd.rotated(deg_to_rad(rng.randf_range(-35.0, 35.0))) * rng.randf_range(1.8, 5.5)
+		if not _free(life, at2.x, at2.y): continue
+		strands.append([Vector3(at2.x, Shape.height(at2.x, at2.y) + .0015, at2.y), rng.randf() * TAU, rng.randf_range(.16, .34)])
+	var kinds := [[_hole(), holes, 'burrow', Color(.060, .047, .038), .45], [_pellet(), pellets, 'pellet', Color(.22, .18, .14), .80], [_shell(), shells, 'shell', Color(.58, .55, .49), 1.0], [_track(), tracks, 'track', Color(.16, .13, .10), .80], [_strand(), strands, 'strand', Color(.15, .17, .09), .60]]
 	for spec: Array in kinds:
 		var poses: Array = spec[1]
 		if poses.is_empty(): continue
