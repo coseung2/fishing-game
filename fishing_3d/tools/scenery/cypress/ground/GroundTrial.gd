@@ -121,6 +121,35 @@ func _trial() -> void:
 				var m:Mesh=node.multimesh.mesh
 				tris_est+=node.multimesh.instance_count*int(m.surface_get_array_index_len(0)/3.)
 	check(tris_est<310000 and draw_est<150,"spawn plant geometry budget")
-	print("CYPRESS_GROUND checks=%d failed=%d root_posts=%d pebbles=%d wet=%d lily=%d duck=%d cattail=%d sedge=%d grass=%d lily_view_near=%d/%d imported_meshes=%d lod_nodes=%d spawn_distance_only_batches=%d tris=%d spacing_mm=%.3f"%( [tested,failed,d.feet.size(),d.stones.size(),wet,d.lily.size(),d.duckweed.size(),d.cattail.size(),d.sedge.size(),d.grass.size(),near_lily,near_duck,45,lodnodes,draw_est,tris_est,spacing*1000.]))
+	# Leaf litter cards: laid to the ground normal (<=12 deg), lifted 0-6 mm,
+	# four corners following drawn_height, and a counted set of cards over 45 deg.
+	var leaf_cards:=0;var leaf_over45:=0;var leaf_over12:=0;var leaf_lift:=0;var leaf_corner:=0;var leaf_max_tilt:=0.;var leaf_max_lift:=-9.;var leaf_max_corner:=-9.
+	for node:MultiMeshInstance3D in w.find_children("ScanCover_litter_*","MultiMeshInstance3D",false,false):
+		var mm:MultiMesh=node.multimesh
+		for i in mm.instance_count:
+			var xf:=node.transform*mm.get_instance_transform(i)
+			var p:=Vector2(xf.origin.x,xf.origin.z)
+			var n:=xf.basis.y.normalized()
+			var gn:=G._ground_normal(w,p)
+			var ang:=rad_to_deg(acos(clampf(n.dot(gn),-1.,1.)))
+			leaf_cards+=1;leaf_max_tilt=maxf(leaf_max_tilt,ang)
+			if ang>45.:leaf_over45+=1
+			if ang>12.5:leaf_over12+=1
+			var lift:=xf.origin.y-float(w.drawn_height(p.x,p.y))
+			leaf_max_lift=maxf(leaf_max_lift,lift)
+			if lift<-.001 or lift>.006:leaf_lift+=1
+			var ab:=mm.mesh.get_aabb()
+			for sx in [-1.,1.]:
+				for sz in [-1.,1.]:
+					var cp:=xf*Vector3(ab.position.x+(0. if sx<0. else ab.size.x),0.,ab.position.z+(0. if sz<0. else ab.size.z))
+					var dh:=cp.y-float(w.drawn_height(cp.x,cp.z))
+					leaf_max_corner=maxf(leaf_max_corner,dh)
+					if dh>.010 or dh<-.035:leaf_corner+=1
+	check(leaf_cards>100,"leaf litter cards missing")
+	check(leaf_over45==0,"leaf litter over 45 deg: %d of %d"%[leaf_over45,leaf_cards])
+	check(leaf_over12==0,"leaf litter over 12 deg from ground normal: %d"%leaf_over12)
+	check(leaf_lift==0,"leaf litter floating/sunk: %d"%leaf_lift)
+	check(leaf_corner==0,"leaf litter corner off ground: %d"%leaf_corner)
+	print("CYPRESS_GROUND checks=%d failed=%d root_posts=%d pebbles=%d wet=%d lily=%d duck=%d cattail=%d sedge=%d grass=%d lily_view_near=%d/%d imported_meshes=%d lod_nodes=%d spawn_distance_only_batches=%d tris=%d spacing_mm=%.3f leaves=%d leaf_over45=%d leaf_max_tilt=%.1f leaf_max_lift=%.4f leaf_max_corner=%.4f"%( [tested,failed,d.feet.size(),d.stones.size(),wet,d.lily.size(),d.duckweed.size(),d.cattail.size(),d.sedge.size(),d.grass.size(),near_lily,near_duck,45,lodnodes,draw_est,tris_est,spacing*1000.,leaf_cards,leaf_over45,leaf_max_tilt,leaf_max_lift,leaf_max_corner]))
 	w.free()
 	quit(1 if failed else 0)

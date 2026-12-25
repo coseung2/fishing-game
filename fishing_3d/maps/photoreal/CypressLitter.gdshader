@@ -19,16 +19,16 @@ float lfbm(vec2 p) { return lnoise(p)*.56+lnoise(p*2.17+7.3)*.29+lnoise(p*4.61-2
 
 void vertex() {
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 base = MODEL_MATRIX[3].xyz;
+	vec3 n = normalize(MODEL_MATRIX[1].xyz);
+	// Keep the scanned leaf relief within a few millimetres of the laid ground
+	// plane; only the outer ~1 cm of a card may curl up slightly.
+	float h = dot(at - base, n);
+	float rr = length(VERTEX.xz);
+	float edge = smoothstep(.78, .92, rr);
+	float flat_h = clamp(h * .25, -.0015, .0035) + edge * .0018;
+	at += n * (flat_h - h);
 	world_xz = at;
-	float size = length(MODEL_MATRIX[1].xyz);
-	// Hug the ground relief; higher banks sit a little proud of the coarse
-	// sample so the far drifts read over the low ground mesh instead of being
-	// swallowed by it.
-	float gb=ground_base(at.xz);
-	at.y = gb + 0.018 + ground_lift(at.xz, 3.0) + smoothstep(1.75,2.35,gb)*0.26 + VERTEX.y * size;
-	// Individual leaves curl up/down a little per card so drifts are not a flat carpet.
-	float ch=fract(sin(dot(MODEL_MATRIX[3].xz,vec2(12.9898,78.233)))*43758.5453);
-	at.y += (VERTEX.x*VERTEX.x + VERTEX.z*VERTEX.z) * size * mix(-0.55,0.85,ch);
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(at, 1.0)).xyz;
 	open = COLOR.r;
 	own = vec2(COLOR.b, rand(floor(MODEL_MATRIX[3].xz * 9.0)));
@@ -42,30 +42,28 @@ void fragment() {
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(colour, 0));
 	float pick = fract(own.x + own.y);
 	float light = dot(c.rgb, vec3(0.3, 0.59, 0.11));
-	// Five leaf tones from grey-brown through red-brown to black soaked leaf,
-	// keeping the scan's veins as luminance variation.
-	vec3 t0=vec3(.068,.0544,.0394), t1=vec3(.082,.0656,.0476), t2=vec3(.096,.0768,.0557), t3=vec3(.110,.0880,.0638), t4=vec3(.125,.1000,.0725);
+	// Five cypress litter tones: yellow-brown through red-brown; only soaked
+	// leaves go dark. The scan's veins stay as luminance variation.
+	vec3 t0=vec3(.128,.100,.058), t1=vec3(.150,.106,.056), t2=vec3(.172,.112,.060), t3=vec3(.150,.092,.050), t4=vec3(.108,.070,.043);
 	float ps=fract(pick*5.0); int pi=int(floor(ps));
 	vec3 lc=pi==0?mix(t0,t1,fract(ps)):pi==1?mix(t1,t2,fract(ps)):pi==2?mix(t2,t3,fract(ps)):pi==3?mix(t3,t4,fract(ps)):t4;
-	// Less red, saturation cut 35%: R:G:B = 1:.80:.58.
-	vec3 base=lc*(.90+.42*light);
+	vec3 base=lc*(.94+.36*light);
 	base *= mix(0.88,1.10,fract(pick*13.3));
-	if (!FRONT_FACING) base = mix(base, vec3(dot(base, vec3(0.34))), 0.35);
 	// Large blotched bare patches on the west bank let 25-45% of the soil show.
 	float west=1.0-smoothstep(-21.5,-18.0,world_xz.x);
 	if (west>.55) {
 		float blot=lfbm(world_xz.xz*.62+vec2(3.1,1.7));
 		float speck=lhash(floor(world_xz.xz*19.0));
-		if (blot*.86+speck*.14 < .37) discard;
+		if (blot*.90+speck*.10 < .40) discard;
 	}
-	float shade = mix(0.58, 1.0, smoothstep(0.25, 0.75, open));
+	float shade = mix(0.76, 1.0, smoothstep(0.25, 0.75, open));
 	float wet = clamp(max(rain_wet, soak), 0.0, 1.0);
 	// Low shore leaves within ~0.8 m of the lake level are soaked dark.
 	float shore = 1.0-smoothstep(0.18,0.86,world_xz.y);
 	// Wet sheen patches after rain; the soaked shore edge stays at x.55.
 	float sheen=smoothstep(.55,.80,lfbm(world_xz.xz*.85+vec2(8.3,2.1)));
-	vec3 wetcol=base*mix(1.0,.82,sheen);
-	ALBEDO = wetcol * shade * mix(1.0, 0.86, wet) * mix(1.0, .55, shore);
+	vec3 wetcol=base*mix(1.0,.86,sheen);
+	ALBEDO = wetcol * shade * mix(1.0, 0.90, wet) * mix(1.0, .62, shore);
 	BACKLIGHT = ALBEDO * 0.08;
 	AO = shade;
 	AO_LIGHT_AFFECT = 0.15;
@@ -73,4 +71,5 @@ void fragment() {
 	SPECULAR = 0.045*sheen*(1.0-shore);
 	NORMAL_MAP = texture(relief, UV).rgb;
 	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.42));
+	if (!FRONT_FACING) NORMAL = -NORMAL;
 }
