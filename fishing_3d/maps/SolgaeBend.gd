@@ -400,7 +400,7 @@ func taken(x: float, z: float) -> void:
 	_fresh[home] = [left, Time.get_ticks_msec()]
 
 ## Feet on the bank: running by, or wading close, puts them down.
-func tread(at: Vector3, speed: float, dt: float) -> void:
+func tread(at: Vector3, speed: float, dt: float, _low := false, _line_out := false) -> void:
 	if speed < .5: return
 	var loud := (.05 if at.y < -.05 else 0.0) + (.10 if speed > 3.6 else 0.0)
 	if loud > 0.0: disturb(at.x, at.z, loud * dt)
