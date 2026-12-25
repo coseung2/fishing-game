@@ -54,13 +54,10 @@ void fragment() {
 	if (fract(pick*7.31)<.14) lc=mix(lc,vec3(.170,.072,.032),.85);
 	vec3 base=lc*(.70+.95*light);
 	base *= mix(0.88,1.10,fract(pick*13.3));
-	// Large blotched bare patches on the west bank let 25-45% of the soil show.
-	float west=1.0-smoothstep(-21.5,-18.0,world_xz.x);
-	if (west>.55) {
-		float blot=lfbm(world_xz.xz*.62+vec2(3.1,1.7));
-		float speck=lhash(floor(world_xz.xz*19.0));
-		if (blot*.90+speck*.10 < .40) discard;
-	}
+	// Blotched bare patches let a third of the soil show, everywhere alike.
+	float blot=lfbm(world_xz.xz*.62+vec2(3.1,1.7));
+	float speck=lhash(floor(world_xz.xz*19.0));
+	if (blot*.90+speck*.10 < .36) discard;
 	float shade = mix(0.76, 1.0, smoothstep(0.25, 0.75, open));
 	float wet = clamp(max(rain_wet, soak), 0.0, 1.0);
 	// Low shore leaves within ~0.8 m of the lake level are soaked dark.
