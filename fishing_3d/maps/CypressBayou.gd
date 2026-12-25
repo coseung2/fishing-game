@@ -12,6 +12,7 @@ const DECK:=.9
 const BayouTrees := preload('res://maps/photoreal/CypressTrees.gd')
 const BayouGround := preload('res://maps/photoreal/CypressGround.gd')
 const BayouRidges := preload('res://maps/photoreal/CypressRidges.gd')
+const LooseRoots := preload('res://maps/photoreal/CypressLooseRoots.gd')
 const BayouLife := preload('res://maps/photoreal/CypressLife.gd')
 var _marina := preload('res://maps/photoreal/CypressProps.gd').new()
 var _habitat:BayouLife
@@ -392,6 +393,7 @@ func shoreline():
 	var cypress_a=[]
 	var cypress_b=[]
 	var spots=PackedVector2Array()
+	var feet=[]
 	for i in 1500:
 		var x=_build_randf_range(-99,99)
 		var z=_build_randf_range(-99,99)
@@ -408,11 +410,13 @@ func shoreline():
 				# The bole draws in again at its very foot, made to stand under
 				# water: on land it is set down to where it is widest.
 				var tr:=Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(.98,tall/20.72,.98)),Vector3(x,y-1.25*tall/20.72,z))
+				feet.append(Vector3(x,1.02,z))
 				if posmod(i,2)==0: cypress_a.append(tr)
 				else: cypress_b.append(tr)
 			else:
 				# The oak's foot spreads in one flat cone: under the soil but for its top.
 				oaks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.3,1,1.3)*h*1.65),Vector3(x,y-.3-.45*h*1.65/15.8,z)))
+				feet.append(Vector3(x,.72*h*1.65/15.8,z))
 		else:
 			oaks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.3,1,1.3)*h),Vector3(x,y-.3,z)))
 		if _build_randf()<.35:
@@ -425,6 +429,7 @@ func shoreline():
 		BayouTrees.inland_grove(self,'bald_fluted',cypress_a,.80)
 		BayouTrees.inland_grove(self,'bald_fork',cypress_b,.80)
 		_pines(spots)
+		LooseRoots.plant(self,feet)
 	else:
 		crowns(oaks,Vector3(.66,.72,.5),[0,1,3])
 		_bayou_moss(moss_at)
