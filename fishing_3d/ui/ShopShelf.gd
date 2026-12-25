@@ -1,7 +1,8 @@
 extends VBoxContainer
 ## The goods at the lodge (StationShop's shop tab): bags of bait on the left,
-## hooks with their leaders on the right, and the angler's points above. What
-## is had and what it costs are the purse's (Purse); this only shows and asks.
+## hooks with their leaders and the wire leader on the right, and the angler's
+## points above. What is had and what it costs are the purse's (Purse); this
+## only shows and asks.
 
 const Kit := preload("res://ui/Kit.gd")
 const Purse := preload("res://scripts/shop/Purse.gd")
@@ -10,6 +11,7 @@ const Baits := preload("res://scripts/fishing/Baits.gd")
 const Pictures := preload("res://ui/TacklePictures.gd")
 const BAGS := ["paste", "maggot", "corn", "shrimp", "chum"]
 const SIZES := [3, 7, 9, 12]
+const WIRE := "wire"
 ## One line each: who takes it.
 const ABOUT := {"paste": "붕어와 잉어. 물고기를 모아요", "maggot": "빙어와 몰개 같은 작은 물고기",
 	"corn": "잉어와 초어. 입질은 더뎌요", "shrimp": "메기와 배스, 쏘가리", "chum": "제주 갯바위. 물살에 태워 흘려요",
@@ -41,6 +43,7 @@ func open(of: Purse, hook := 0) -> void:
 	purse = of
 	_worn = hook
 	for size: int in SIZES: _pictures.want(&"hook", _state(size), Callable())
+	_pictures.want(&"leader", _leader_state(), Callable())
 	if purse.locked: say("지갑 파일을 읽지 못해 지금은 살 수 없어요. 원본은 그대로 두었어요", true)
 	else: say("")
 
@@ -55,13 +58,22 @@ static func _state(size: int) -> Dictionary:
 	return {"rig": "float", "hook": size, "fill": FILLS[size]}
 
 
+static func _leader_state() -> Dictionary:
+	return {"rig": "float", "hook": 5, "worn": 0.0, "wire": true}
+
+
 func buy(id: Variant) -> void:
 	if purse == null: return
-	var why: String = purse.buy_bag(id) if id is String else purse.buy_hook(id)
+	var why: String
+	if id is String and id == WIRE: why = purse.buy_wire()
+	elif id is String: why = purse.buy_bag(id)
+	else: why = purse.buy_hook(id)
 	if why != "":
 		say(why, true)
 		return
-	say("%s %d번 쓸 만큼 담았어요" % [Baits.WORDS[id], Purse.BAG] if id is String else "%d호 바늘과 목줄을 샀어요" % id)
+	if id is String and id == WIRE: say("와이어 목줄을 샀어요")
+	elif id is String: say("%s %d번 쓸 만큼 담았어요" % [Baits.WORDS[id], Purse.BAG])
+	else: say("%d호 바늘과 목줄을 샀어요" % id)
 
 
 func refresh() -> void:
@@ -70,7 +82,13 @@ func refresh() -> void:
 	for id: Variant in _rows:
 		var row: Dictionary = _rows[id]
 		var cost: int
-		if id is String:
+		if id is String and id == WIRE:
+			cost = Purse.WIRE_PRICE
+			var has_wire: bool = purse.has_wire()
+			row.had.text = "" if not has_wire else "쓰는 중" if purse.wire_fitted() else "가지고 있음"
+			row.buy.visible = not has_wire
+			row.buy.disabled = purse.locked or purse.points < cost
+		elif id is String:
 			cost = Purse.BAG_PRICES[id]
 			row.had.text = "%d번 남음" % purse.left(id) if purse.left(id) > 0 else ""
 			row.buy.visible = true
@@ -120,6 +138,7 @@ func _build() -> void:
 	halves.add_child(box)
 	for size: int in SIZES:
 		box.add_child(_row(size, "%d호 바늘" % size, "%s, %s까지 버텨요" % [ABOUT[size], Hooks.made_for(size)], null, Pictures.key_of(&"hook", _state(size))))
+	box.add_child(_row(WIRE, "와이어 목줄", "이빨에 끊기지 않아요. 다른 고기는 덜 물어요", null, Pictures.key_of(&"leader", _leader_state())))
 
 
 func _column(title: String) -> VBoxContainer:
