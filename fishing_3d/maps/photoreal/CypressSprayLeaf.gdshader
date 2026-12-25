@@ -119,8 +119,9 @@ void fragment() {
 	// fills the whole card and it stands there as a single lobed leaf. From
 	// there as many grains of it are left out as it lets light through.
 	float fine = fine_far * smoothstep(1.2, 2.6, mip);
-	float open_share = clamp(texture(base_map, UV, -0.8).a * (moss ? ALPHA / max(leaf.a, 0.02) * 0.8 : 1.15), 0.0, 1.0);
-	float grain = clamp(grain_of(in_crown, max(length(fwidth(in_crown)) * 0.6, 0.0015)), 0.04, 0.97);
+	float open_share = clamp(texture(base_map, UV, -0.8).a * (moss ? ALPHA / max(leaf.a, 0.02) * 1.25 : 1.15), 0.0, 1.0);
+	// (Moss is left out thread by thread, long ways, not in dots.)
+	float grain = clamp(grain_of(in_crown * (moss ? vec3(1.0, 0.11, 1.0) : vec3(1.0)), max(length(fwidth(in_crown)) * 0.6, 0.0015)), 0.04, 0.97);
 	ALPHA = mix(ALPHA, open_share, fine);
 	ALPHA_SCISSOR_THRESHOLD = mix(moss ? 0.34 : 0.4, grain, fine);
 	ALPHA_ANTIALIASING_EDGE = 0.3;
@@ -136,7 +137,9 @@ void fragment() {
 	// Leaves are thin: one seen from below still glows with the sky above it.
 	NORMAL = normalize(mix(NORMAL, sky_up, 0.5 * smoothstep(0.35, -0.5, dot(NORMAL, sky_up))));
 	NORMAL_MAP = vec3(nt.rg, 0.5 + 0.5 * sqrt(max(0.0, 1.0 - dot(slope, slope))));
-	NORMAL_MAP_DEPTH = moss ? 0.35 : 0.6;
+	// A drape has no front and back: threads all round it take the light alike.
+	if (moss) NORMAL = normalize(mix(NORMAL, normalize(sky_up + vec3(0.0, 0.0, 0.8)), 0.65));
+	NORMAL_MAP_DEPTH = moss ? 0.12 : 0.6;
 	ALBEDO = base * mix(0.55, 1.0, smoothstep(0.20, 0.85, open)) * mix(1.0, 0.8, rain_wet);
 	// Moss keeps its grey-green reading even when the canopy behind it is in shade.
 	float lit=dot(day_light,vec3(0.333));

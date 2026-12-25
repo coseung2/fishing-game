@@ -70,7 +70,11 @@ func ground_color(x,z)->Color:
 		land=Color('f4e0cc').lerp(Color('dfcdb8'),.5+n*.5)*(.97+.06*n)
 		# Older leaves lie dark and matted in the hollows, this year's pale on top.
 		land*=lerpf(.70,1.04,smoothstep(-.30,.34,noise.get_noise_2d(x*2.7+40.0,z*2.7+210.0)))
-		return Color(land.r,land.g,land.b,_fallen(x,z))
+		# Back in the wood nobody treads: the litter closes over the soil, and
+		# years of it have gone dark underneath.
+		var deep:=smoothstep(9.0,30.0,s)
+		land*=lerpf(1.0,.74,deep)
+		return Color(land.r,land.g,land.b,lerpf(_fallen(x,z),.94,deep*.75))
 	return land
 func spawn()->Dictionary:
 	return {'position':Vector3(.4,DECK+.62,-1.6),'yaw':.18,'pitch':-.1}
