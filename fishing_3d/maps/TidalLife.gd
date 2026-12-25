@@ -69,7 +69,9 @@ func _bank(a: float, off: float) -> Vector3:
 	var z := clampf(a * 9.0 if absf(a) < 2.0 else a, -90.0, 12.0)
 	return Vector3(Shape.cx(z) + side * (Shape.half_width(z) + absf(off) + 2.0), .8, z)
 func _set_shoals() -> void: pass
-## The tidal flat draws no expanding target-rings on its shallow film.
+## The tidal flat draws no expanding target-rings on its shallow film. The
+## base _stir() raises rings directly, so stop it here as well.
+func _stir(_dt: float) -> void: pass
 func _ring(_p: Vector3, _size: float, _strong: float, _seconds: float) -> void: pass
 func _set_skaters() -> void: pass
 func _skate(_dt: float) -> void: pass
