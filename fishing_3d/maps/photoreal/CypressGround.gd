@@ -457,9 +457,9 @@ static func understory(world,skin=null) -> void:
 	brush.seed = SEED + 1777
 	var brush_cells := {}
 	var brush_n := {"shrub":0,"branch":0,"roots":0}
-	const BRUSH_CAP := {"shrub":640,"branch":380,"roots":80}
-	for site in 20000:
-		var p := _point(world,brush.randf()*TAU,.25+24.0*pow(brush.randf(),1.7))
+	const BRUSH_CAP := {"shrub":640,"branch":620,"roots":80}
+	for site in 26000:
+		var p := _point(world,brush.randf()*TAU,.25+36.0*pow(brush.randf(),1.5))
 		var pick := brush.randf()
 		if brush_n.shrub>=BRUSH_CAP.shrub and brush_n.branch>=BRUSH_CAP.branch and brush_n.roots>=BRUSH_CAP.roots: break
 		var kind := "shrub" if pick<.62 else ("branch" if pick<.92 else "roots")
@@ -467,7 +467,7 @@ static func understory(world,skin=null) -> void:
 		if maxf(absf(p.x),absf(p.y))>74.0 or _hard(p,.4) or not _clear_trunks(world,p,.22): continue
 		if p.x>6.4 and p.x<15.6 and p.y>36.6 and p.y<47.0: continue # the shop, its steps and porch
 		var y := float(world.drawn_height(p.x,p.y))
-		if y<.05 or y>5.4: continue
+		if y<.05 or y>11.0: continue
 		var thick := _lfbm(p*.16+Vector2(8.7,2.9))
 		if brush.randf()>smoothstep(.36,.62,thick+(.10 if y<.9 else 0.)): continue
 		if not _spread_ok(brush_cells,p,.62 if kind=="shrub" else .8): continue
@@ -475,7 +475,13 @@ static func understory(world,skin=null) -> void:
 		if kind=="shrub":
 			# Low by the water, waist high and more up the slope.
 			var size := lerpf(.62,1.55,smoothstep(.2,1.8,y))*brush.randf_range(.8,1.35)
-			by.shrub.append(_pose(p,y-.04,size,brush.randf()*TAU,brush.randf_range(.84,1.12)))
+			# Not one kind of sapling everywhere: ferns in the damp noise, tall herbs
+			# where it is open, and saplings from knee to well over head height.
+			var sort := _lfbm(p*.31+Vector2(21.0,5.0))+brush.randf_range(-.12,.12)
+			var turn := brush.randf()*TAU
+			if sort<.44: by.fern.append(_pose(p,y-.03,brush.randf_range(.8,1.7),turn,brush.randf_range(.85,1.1)))
+			elif sort>.60: by.herb.append(_pose(p,y-.03,brush.randf_range(.8,1.5),turn,brush.randf_range(.85,1.15)))
+			else: by.shrub.append(_pose(p,y-.04,size*brush.randf_range(.65,1.45),turn,brush.randf_range(.84,1.12)))
 		elif kind=="branch":
 			by.branch.append(_pose(p,y-.07,brush.randf_range(.20,.60),brush.randf()*TAU,brush.randf_range(.8,1.1)))
 		else:

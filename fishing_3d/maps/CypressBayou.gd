@@ -33,7 +33,7 @@ func height(x,z):
 	return h+smoothstep(2,10,s)*noise.get_noise_2d(x*.7,z*.7)*.5
 ## How thick last year's leaves lie: deep drifts with bare trodden mud between.
 func _fallen(x:float,z:float)->float:
-	return smoothstep(-.34,.26,noise.get_noise_2d(x*1.1+310.0,z*1.1-170.0)+.35*noise.get_noise_2d(x*4.0-90.0,z*4.0+60.0))
+	return .94*smoothstep(-.42,.34,noise.get_noise_2d(x*1.1+310.0,z*1.1-170.0)+.55*noise.get_noise_2d(x*4.6-90.0,z*4.6+60.0))
 
 func ground_color(x,z)->Color:
 	var v=Vector2(x-CENTER.x,z-CENTER.z)
@@ -62,6 +62,8 @@ func ground_color(x,z)->Color:
 		# Warm wet alluvium; the neutral bank scan keeps the grain with a little
 		# warm tint instead of the main scan's deep orange.
 		land=Color('f4e0cc').lerp(Color('dfcdb8'),.5+n*.5)*(.97+.06*n)
+		# Older leaves lie dark and matted in the hollows, this year's pale on top.
+		land*=lerpf(.70,1.04,smoothstep(-.30,.34,noise.get_noise_2d(x*2.7+40.0,z*2.7+210.0)))
 		return Color(land.r,land.g,land.b,_fallen(x,z))
 	return land
 func spawn()->Dictionary:
@@ -398,7 +400,8 @@ func shoreline():
 				if posmod(i,2)==0: cypress_a.append(tr)
 				else: cypress_b.append(tr)
 			else:
-				oaks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.3,1,1.3)*h*1.65),Vector3(x,y-.3,z)))
+				# The oak's foot spreads in one flat cone: under the soil but for its top.
+				oaks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.3,1,1.3)*h*1.65),Vector3(x,y-.3-.45*h*1.65/15.8,z)))
 		else:
 			oaks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.3,1,1.3)*h),Vector3(x,y-.3,z)))
 		if _build_randf()<.35:
@@ -435,16 +438,13 @@ func _pines(spots:PackedVector2Array)->void:
 	var pines:={'pine_a':[],'pine_b':[]}
 	for i in 2400:
 		if pines.pine_a.size()+pines.pine_b.size()>=220: break
-		var x:=rng.randf_range(-86.0,86.0)
-		var z:=rng.randf_range(-86.0,86.0)
+		var x:=rng.randf_range(-97.0,97.0)
+		var z:=rng.randf_range(-97.0,97.0)
+		# Only past where one can walk: near by, their dead boughs hang at eye
+		# height and read as torn paper.
+		if x*x+z*z<pow(walk_radius+7.0,2.0): continue
 		if shore(x,z)<7.2: continue
 		if Vector2(x-11.0,z-43.0).length()<11.0 or (absf(x)<7.0 and z>30.0 and z<50.0): continue
-		# Close pines show ragged hanging needles; keep them behind the wood
-		# that frames the bait shop, forest depth and east curtain views.
-		if Vector2(x-11.0,z-43.0).length()<24.0: continue
-		if Vector2(x-32.0,z-26.0).length()<21.0: continue
-		if Vector2(x+20.0,z-37.0).length()<24.0: continue
-		if Vector2(x+29.0,z-31.0).length()<22.0: continue
 		var p:=Vector2(x,z)
 		var c:=Vector2i(floori(p.x/3.0),floori(p.y/3.0))
 		var free:=true

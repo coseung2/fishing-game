@@ -31,7 +31,8 @@ static func _root_point(p:Vector3,kind:int)->Vector3:
 	if target>.98:target=.98+.12*(1.0-exp(-(target-.98)/.12))
 	# Only the bole is reshaped. A low bough's far end drawn in to it as well
 	# left the bough stretched between the two like a leaning pole.
-	target=lerpf(target,r,smoothstep(1.02,1.35,r))
+	# The roots' own tips, lower down, do stay drawn in: loose they are flat fins.
+	target=lerpf(target,r,smoothstep(1.02,1.35,r)*smoothstep(1.5,2.3,p.y))
 	var result:=p
 	result.x*=target/r
 	result.z*=target/r
