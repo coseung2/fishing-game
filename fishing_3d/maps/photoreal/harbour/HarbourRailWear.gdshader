@@ -7,6 +7,7 @@ uniform sampler2D rust_scan : source_color, filter_linear_mipmap_anisotropic, re
 uniform sampler2D normal_scan : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D arm_scan : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 pigment : source_color = vec4(0.89,0.76,0.16,1.0);
+global uniform vec3 day_light;
 uniform float deck_y = 2.0;
 uniform float first_post_z = 32.0;
 varying vec3 wp;
@@ -63,6 +64,9 @@ void fragment(){
 	vec3 groundcoat=vec3(.152,.103,.050)*(0.82+macro*.27);
 	vec3 oxidized=oxide*vec3(.63,.49,.35);
 	ALBEDO=mix(mix(enamel,groundcoat,primer),oxidized,corrosion);
+	// By moonlight the eye keeps the shape and loses the paint's colour.
+	float moonlit=1.-smoothstep(.10,.45,dot(clamp(day_light,vec3(0.),vec3(1.)),vec3(.2126,.7152,.0722)));
+	ALBEDO=mix(ALBEDO,vec3(dot(ALBEDO,vec3(.3,.59,.11)))*vec3(.62,.70,.80)*.55,moonlit*.80);
 	ROUGHNESS=clamp(mix(.65+.19*chalk+.045*micro,.81+.13*macro,primer)+.035*flaked,0.,1.);
 	ROUGHNESS=mix(ROUGHNESS,clamp(arm.g,.77,.99),corrosion);
 	METALLIC=0.;

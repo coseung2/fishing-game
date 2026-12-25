@@ -133,6 +133,10 @@ func build():
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.1,'white':6.0,'bloom':.18,
 		'mirror_far':2000.0,
 	})
+	if scanned and water!=null and water.material_override is ShaderMaterial:
+		# Coastal water loses its blue as well as its red: pale sand and stone
+		# under a metre of it go olive and dim, never turquoise.
+		water.material_override.set_shader_parameter('absorb',Vector3(.62,.235,.25))
 	if scanned:
 		# The coast range: long wooded spurs, bluer the further back.
 		var island:=preload('res://maps/photoreal/Columns.gd')
@@ -147,6 +151,7 @@ func build():
 		ridges(Vector3(0,0,0),330,PI*.55,PI*1.45,70,'5d7064',.6,140,3.0)
 		ridges(Vector3(0,0,0),250,PI*.62,PI*1.3,38,'4f6355',.5,120,9.0)
 	life()
+	_night_lights()
 	waterside_kit()
 	_lay_beach_grass()
 	Props.release()
@@ -453,9 +458,106 @@ func lighthouse(at:Vector3,body:Color):
 var _beacons=[]
 func _process(dt):
 	super(dt)
-	# The harbour light flashes every four seconds, as Korean port lights do.
-	var on=fmod(_clock,4.0)<.6
-	for b in _beacons: b.visible=on
+	# The harbour lights turn four seconds about, two lit and two dark, the
+	# lamp taking a breath to come up and to die.
+	var beat:=fmod(_clock,4.0)
+	var lit:=smoothstep(0.0,.22,beat)*(1.0-smoothstep(1.85,2.15,beat))
+	for b in _beacons: b.visible=lit>.05
+	for lamp:OmniLight3D in _beacon_lamps:
+		lamp.visible=_lamps>0.0 and lit>.02
+		lamp.light_energy=_lamps*lit*float(lamp.get_meta('full'))
+	for halo:MeshInstance3D in _halos:
+		halo.visible=_lamps>0.0 and lit>.02
+		(halo.material_override as ShaderMaterial).set_shader_parameter('power',_lamps*lit)
+	if _fleet!=null and _lamps>0.0: _fleet.position.y=.35*sin(_clock*.7)
+
+# --- After dark ---------------------------------------------------------------
+var _lamps:=0.0
+var _lights:Array[OmniLight3D]=[]
+var _beacon_lamps:Array[OmniLight3D]=[]
+var _halos:Array[MeshInstance3D]=[]
+var _bulbs:StandardMaterial3D
+var _fleet:Node3D
+
+func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
+	super.hear(period,weather_id,rod_tip)
+	var lit:float={'night':1.0,'dusk':.55,'dawn':.35}.get(period,0.0)
+	if not is_equal_approx(lit,_lamps): _show_lamps(lit)
+
+func _show_lamps(lit:float)->void:
+	_lamps=lit
+	for lamp in _lights:
+		lamp.visible=lit>0.0
+		lamp.light_energy=lit*float(lamp.get_meta('full'))
+	if _bulbs!=null: _bulbs.emission_energy_multiplier=9.0*lit
+	if _fleet!=null: _fleet.visible=lit>0.0
+
+## A lamp that is dark till the evening, and the bulb it shines from.
+func _lamp(at:Vector3,colour:Color,full:float,reach:float,bulb:=0.0)->OmniLight3D:
+	var o:=OmniLight3D.new()
+	o.position=at;o.light_color=colour;o.omni_range=reach;o.omni_attenuation=1.25
+	o.light_size=.25;o.visible=false;o.set_meta('full',full)
+	add_child(o)
+	if bulb>0.0:
+		if _bulbs==null:
+			_bulbs=StandardMaterial3D.new()
+			_bulbs.albedo_color=Color(.72,.70,.64);_bulbs.roughness=.35
+			_bulbs.emission_enabled=true;_bulbs.emission=Color('ffc888');_bulbs.emission_energy_multiplier=0.0
+		var orb:=SphereMesh.new()
+		orb.radius=bulb;orb.height=bulb*2.0;orb.radial_segments=16;orb.rings=8
+		draw_mesh(self,orb,at,_bulbs).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return o
+
+## The port's lights: the red and the green on the breakwater heads, sodium
+## lamps along the quay, tubes under the auction hall, a lamp left on aboard,
+## and out on the horizon the squid boats, lit like a street.
+func _night_lights()->void:
+	if not scanned: return
+	for x:float in [3.0,15.0,30.0]: _lights.append(_lamp(Vector3(x,1.2+4.62,ROOT_Z+7.6),Color('ffb765'),5.5,19.0,.11))
+	for x:float in [11.0,17.4,23.8]: _lights.append(_lamp(Vector3(x,4.35,ROOT_Z+7.2),Color('dcebe4'),2.2,9.5))
+	for at:Vector3 in [Vector3(10.6,3.0,ROOT_Z-2.05),Vector3(21.4,2.6,ROOT_Z-5.35)]: _lights.append(_lamp(at,Color('ffd9a0'),1.6,8.0,.05))
+	for at:Vector3 in [Vector3(2.0,4.4,46.6),Vector3(38.5,4.2,46.4)]: _lights.append(_lamp(at,Color('ffcf96'),2.4,11.0,.07))
+	for light:Array in [[Vector3(0,DECK+10.62,HEAD_Z),Color('ff3a26')],[Vector3(EAST_X-.3,DECK+10.62,-31),Color('38ff9a')]]:
+		var o:=_lamp(light[0]+Vector3(0,.0,0),light[1],9.0,46.0)
+		_beacon_lamps.append(o)
+		var glare:=QuadMesh.new();glare.size=Vector2(7.5,7.5)
+		var m:=ShaderMaterial.new()
+		m.shader=preload('res://maps/photoreal/harbour/HarbourLampHalo.gdshader')
+		m.set_shader_parameter('colour',light[1])
+		var halo:MeshInstance3D=draw_mesh(self,glare,light[0],m)
+		halo.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;halo.visible=false
+		_halos.append(halo)
+	_fleet=Node3D.new();_fleet.name='SquidFleet';_fleet.visible=false
+	add_child(_fleet)
+	var string:=MultiMesh.new()
+	string.transform_format=MultiMesh.TRANSFORM_3D
+	var globe:=SphereMesh.new();globe.radius=.62;globe.height=1.24;globe.radial_segments=8;globe.rings=4
+	string.mesh=globe
+	var rng:=RandomNumberGenerator.new();rng.seed=5521
+	var poses:Array[Transform3D]=[]
+	for boat in 11:
+		var way:=lerpf(-.95,1.10,(boat+rng.randf_range(.15,.85))/11.0)
+		var off:=rng.randf_range(255.0,385.0)
+		var hull:=Vector3(sin(way)*off,0,-cos(way)*off)
+		var turn:=Basis(Vector3.UP,-way+rng.randf_range(-.7,.7))
+		var lamps:=rng.randi_range(4,10)
+		var apart:=rng.randf_range(.85,1.55)
+		var up:=rng.randf_range(3.6,5.2)
+		for k in lamps:
+			if rng.randf()<.10: continue # a bulb out
+			var t:=k-(lamps-1)*.5
+			poses.append(Transform3D(Basis().scaled(Vector3.ONE*rng.randf_range(.34,.72)),hull+turn*Vector3(t*apart,up-.03*t*t+rng.randf_range(-.08,.08),0)))
+		poses.append(Transform3D(Basis().scaled(Vector3.ONE*.30),hull+turn*Vector3(-lamps*.5*apart,up+2.2,0)))
+	string.instance_count=poses.size()
+	for k in poses.size(): string.set_instance_transform(k,poses[k])
+	var glare:=StandardMaterial3D.new()
+	glare.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	glare.albedo_color=Color(1.0,.93,.80)*5.0
+	glare.disable_fog=true
+	var row:=MultiMeshInstance3D.new()
+	row.multimesh=string;row.material_override=glare;row.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fleet.add_child(row)
+	_show_lamps(_lamps)
 
 func east_breakwater():
 	var concrete=surface('concrete_wall_004',.35,Color('d5d2ca'))
