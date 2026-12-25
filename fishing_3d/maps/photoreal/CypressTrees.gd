@@ -58,6 +58,7 @@ static func _bark(world,id:String,high:float,r:Vector4,mirror:bool,tone:=1.0,mod
 	mat.shader=SHADER
 	mat.set_shader_parameter('water_stem',id!='water_oak')
 	mat.set_shader_parameter('modeled_bole',modeled)
+	mat.set_shader_parameter('foot_wrap',1.25 if modeled and id=='water_oak' else 0.0)
 	mat.set_shader_parameter('mirror_only',mirror)
 	mat.set_shader_parameter('model_height',high)
 	mat.set_shader_parameter('ranges',r)

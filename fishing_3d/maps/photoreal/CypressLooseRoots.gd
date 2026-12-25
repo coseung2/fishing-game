@@ -135,7 +135,7 @@ static func _knees(world, laid: Dictionary, dice: RandomNumberGenerator, at: Vec
 		if y < -.42 or y > .10 or Ground._channel(p, .4): continue
 		if not Ground._clear_trunks(world, p, .3): continue
 		var kind := dice.randi_range(0, 3)
-		var tall := dice.randf_range(.7, 1.35)
+		var tall := lerpf(.42, 1.3, pow(dice.randf(), 1.7)) # many low ones, a few tall
 		var basis := Basis(Vector3.UP, dice.randf() * TAU) * Basis.from_scale(Vector3(tall * .9, tall, tall * .9))
 		laid['knee_0%d' % (kind + 1)].append(Transform3D(basis, Vector3(p.x, y - .04, p.y)))
 		# On soil that can be walked it stops a boot.

@@ -250,6 +250,7 @@ func build():
 		# A drowned foot just under the surface would else stand in a dull brown
 		# skirt where the mirror breaks off.
 		water.material_override.set_shader_parameter('shallow_mirror',.86)
+		water.material_override.set_shader_parameter('seen_most',.11)
 		water.material_override.set_shader_parameter('night_reflect',.74)
 		BayouRidges.build(self)
 	else: ridges(CENTER,250,-PI,PI,14,'4f5a36',.4,160,5.0)

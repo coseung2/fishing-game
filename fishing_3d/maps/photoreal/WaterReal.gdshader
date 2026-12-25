@@ -199,6 +199,8 @@ uniform float lake = 0.0;
 uniform float rise_broken = 0.0;
 // How much of the picture a lake's thinnest water still gives back close by.
 uniform float shallow_mirror = 0.42;
+// The brightest a thing under water may look, of the scene's light; 0: no limit.
+uniform float seen_most = 0.0;
 // The small wind chop laid over a lake's broken ripples (0 none).
 uniform float chop = 0.0;
 // How soft things grow with every metre of water in front of them (0 off):
@@ -506,6 +508,13 @@ void fragment() {
 	if (live > 0.0) {
 		float under_it = clamp(wp.y - (INV_VIEW_MATRIX * vec4(bed_r.xyz, 1.0)).y, 0.0, 1.6);
 		behind *= mix(1.0, clamp(1.0 / max(1.0 + moved.b * 0.16 * under_it, 0.4), 0.65, 1.8), clamp(sunlight, 0.0, 1.0) * smoothstep(0.02, 0.15, under_it));
+	}
+
+	// The mist before a drowned foot is in this picture already, and brown
+	// water would stain that white light tan: no brighter than a lit bed.
+	if (seen_most > 0.0) {
+		float seen = dot(behind, vec3(0.2126, 0.7152, 0.0722));
+		behind *= min(1.0, seen_most * scene_light / max(seen, 0.0001));
 	}
 
 	// Beer-Lambert along the path through the water, toward the water's own
