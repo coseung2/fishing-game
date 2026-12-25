@@ -17,7 +17,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	var all_tris := 0
-	for kind in ["arch", "knee"]:
+	for kind in ["knee"]:
 		for i in range(1, 5):
 			var pair_tris := 0
 			var bounds: Array[AABB] = []

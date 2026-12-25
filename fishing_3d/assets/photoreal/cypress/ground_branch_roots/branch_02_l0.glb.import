@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://fg3kfxja1m5k"
-path="res://.godot/imported/arch_03_l0.glb-baeafc9d34c302407310f0b2a7953316.scn"
+uid="uid://duwjv5uxmp504"
+path="res://.godot/imported/branch_02_l0.glb-45bcd99a1cf4bac5f4e69b44cedc5a8d.scn"
 
 [deps]
 
-source_file="res://assets/photoreal/cypress/loose_roots/arch_03_l0.glb"
-dest_files=["res://.godot/imported/arch_03_l0.glb-baeafc9d34c302407310f0b2a7953316.scn"]
+source_file="res://assets/photoreal/cypress/ground_branch_roots/branch_02_l0.glb"
+dest_files=["res://.godot/imported/branch_02_l0.glb-45bcd99a1cf4bac5f4e69b44cedc5a8d.scn"]
 
 [params]
 
@@ -41,8 +41,8 @@ _subresources={
 "materials": {
 "Bark": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://assets/photoreal/cypress/loose_roots/RootBark.tres",
-"use_external/path": "res://assets/photoreal/cypress/loose_roots/RootBark.tres"
+"use_external/fallback_path": "res://assets/photoreal/cypress/ground_branch_roots/BranchRootBark.tres",
+"use_external/path": "res://assets/photoreal/cypress/ground_branch_roots/BranchRootBark.tres"
 }
 }
 }

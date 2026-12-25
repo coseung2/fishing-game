@@ -1,0 +1,344 @@
+{
+  "models": [
+    {
+      "file": "branch_01_l0.glb",
+      "sha256": "ded3bf8ba7d4f89507c0e1f8582a9215b358a61c29c713b034bcc68c0f74b207",
+      "triangles": 1350,
+      "volume_m3": 0.07729,
+      "size_m": [
+        2.1481,
+        0.3048,
+        0.7929
+      ],
+      "basal_y_m": -0.1784,
+      "crest_y_m": 0.1264,
+      "base_section_w_low_high_m": [
+        0.3056,
+        -0.178,
+        0.1258
+      ],
+      "central_section_w_low_high_m": [
+        0.1384,
+        -0.092,
+        0.0793
+      ],
+      "buried_taper_sections_w_low_high_m": [
+        [
+          0.0531,
+          -0.089,
+          -0.0127
+        ],
+        [
+          0.0529,
+          -0.0932,
+          -0.0194
+        ]
+      ],
+      "splits": 1,
+      "min_normal_cos": 0.5973
+    },
+    {
+      "file": "branch_01_l1.glb",
+      "sha256": "6cb9c2697abddd9b36d5f61c4be6c81f8ec7b408d66144afcda9a69cb893207b",
+      "triangles": 430,
+      "volume_m3": 0.076354,
+      "size_m": [
+        2.1506,
+        0.31,
+        0.7929
+      ],
+      "basal_y_m": -0.1805,
+      "crest_y_m": 0.1296,
+      "base_section_w_low_high_m": [
+        0.3036,
+        -0.1775,
+        0.1272
+      ],
+      "central_section_w_low_high_m": [
+        0.1397,
+        -0.0945,
+        0.077
+      ],
+      "buried_taper_sections_w_low_high_m": [
+        [
+          0.0565,
+          -0.0934,
+          -0.0137
+        ],
+        [
+          0.0544,
+          -0.0952,
+          -0.0208
+        ]
+      ],
+      "splits": 1,
+      "min_normal_cos": 0.5487
+    },
+    {
+      "file": "branch_02_l0.glb",
+      "sha256": "51b7891d713d5135f1ee9647097c217ebcc5d08e96cf7d5c1e6d38b30a415a39",
+      "triangles": 1350,
+      "volume_m3": 0.119418,
+      "size_m": [
+        2.4026,
+        0.3431,
+        1.2756
+      ],
+      "basal_y_m": -0.2047,
+      "crest_y_m": 0.1383,
+      "base_section_w_low_high_m": [
+        0.3424,
+        -0.1733,
+        0.1379
+      ],
+      "central_section_w_low_high_m": [
+        0.2759,
+        -0.1065,
+        0.09
+      ],
+      "buried_taper_sections_w_low_high_m": [
+        [
+          0.0475,
+          -0.0843,
+          -0.0228
+        ],
+        [
+          0.0474,
+          -0.0915,
+          -0.0328
+        ],
+        [
+          0.0449,
+          -0.0888,
+          -0.0246
+        ]
+      ],
+      "splits": 2,
+      "min_normal_cos": 0.2524
+    },
+    {
+      "file": "branch_02_l1.glb",
+      "sha256": "68436b995f7d5699d938e44c1df91e4bfdf181825de883f5da6e35cd0d321ff2",
+      "triangles": 430,
+      "volume_m3": 0.117914,
+      "size_m": [
+        2.4067,
+        0.3468,
+        1.272
+      ],
+      "basal_y_m": -0.2059,
+      "crest_y_m": 0.1409,
+      "base_section_w_low_high_m": [
+        0.3444,
+        -0.1732,
+        0.1402
+      ],
+      "central_section_w_low_high_m": [
+        0.2768,
+        -0.1066,
+        0.0866
+      ],
+      "buried_taper_sections_w_low_high_m": [
+        [
+          0.0435,
+          -0.0882,
+          -0.023
+        ],
+        [
+          0.0426,
+          -0.0882,
+          -0.0335
+        ],
+        [
+          0.0463,
+          -0.0858,
+          -0.0223
+        ]
+      ],
+      "splits": 2,
+      "min_normal_cos": 0.4638
+    },
+    {
+      "file": "branch_03_l0.glb",
+      "sha256": "133fff0cc35cc575629f2997251280e8e99125477fa11522682ae555acbeda0c",
+      "triangles": 1350,
+      "volume_m3": 0.090967,
+      "size_m": [
+        2.7686,
+        0.2941,
+        1.1117
+      ],
+      "basal_y_m": -0.1655,
+      "crest_y_m": 0.1286,
+      "base_section_w_low_high_m": [
+        0.2637,
+        -0.1597,
+        0.112
+      ],
+      "central_section_w_low_high_m": [
+        0.1377,
+        -0.1048,
+        0.0786
+      ],
+      "buried_taper_sections_w_low_high_m": [
+        [
+          0.0467,
+          -0.0887,
+          -0.0262
+        ],
+        [
+          0.0494,
+          -0.09,
+          -0.0233
+        ]
+      ],
+      "splits": 1,
+      "min_normal_cos": 0.6113
+    },
+    {
+      "file": "branch_03_l1.glb",
+      "sha256": "918a99994e63b50cdd760f589bf77231ace5c524f3206f9dea003422e062c23c",
+      "triangles": 430,
+      "volume_m3": 0.089784,
+      "size_m": [
+        2.7696,
+        0.2969,
+        1.1176
+      ],
+      "basal_y_m": -0.1646,
+      "crest_y_m": 0.1323,
+      "base_section_w_low_high_m": [
+        0.2652,
+        -0.1602,
+        0.114
+      ],
+      "central_section_w_low_high_m": [
+        0.1368,
+        -0.1054,
+        0.0795
+      ],
+      "buried_taper_sections_w_low_high_m": [
+        [
+          0.0505,
+          -0.0915,
+          -0.0265
+        ],
+        [
+          0.0515,
+          -0.0929,
+          -0.021
+        ]
+      ],
+      "splits": 1,
+      "min_normal_cos": 0.5419
+    },
+    {
+      "file": "branch_04_l0.glb",
+      "sha256": "4a1ca448d9b1d1aeb69edab32f12fbc31b529485859a7f6d243b020a85d2660a",
+      "triangles": 1350,
+      "volume_m3": 0.112227,
+      "size_m": [
+        2.7319,
+        0.3161,
+        1.3881
+      ],
+      "basal_y_m": -0.1845,
+      "crest_y_m": 0.1316,
+      "base_section_w_low_high_m": [
+        0.3027,
+        -0.1697,
+        0.1277
+      ],
+      "central_section_w_low_high_m": [
+        0.1603,
+        -0.1183,
+        0.0944
+      ],
+      "buried_taper_sections_w_low_high_m": [
+        [
+          0.0516,
+          -0.0905,
+          -0.0203
+        ],
+        [
+          0.051,
+          -0.0896,
+          -0.0282
+        ],
+        [
+          0.0488,
+          -0.0875,
+          -0.0257
+        ]
+      ],
+      "splits": 2,
+      "min_normal_cos": 0.5224
+    },
+    {
+      "file": "branch_04_l1.glb",
+      "sha256": "d9ef9303a0b5b398a1bb4bc065a225f02a71283a28a3660430c75e06ba3ce9a6",
+      "triangles": 430,
+      "volume_m3": 0.110461,
+      "size_m": [
+        2.7302,
+        0.3126,
+        1.3885
+      ],
+      "basal_y_m": -0.1835,
+      "crest_y_m": 0.1291,
+      "base_section_w_low_high_m": [
+        0.3022,
+        -0.1707,
+        0.1289
+      ],
+      "central_section_w_low_high_m": [
+        0.1611,
+        -0.1169,
+        0.0961
+      ],
+      "buried_taper_sections_w_low_high_m": [
+        [
+          0.062,
+          -0.0905,
+          -0.0199
+        ],
+        [
+          0.0506,
+          -0.0899,
+          -0.026
+        ],
+        [
+          0.0525,
+          -0.0842,
+          -0.0291
+        ]
+      ],
+      "splits": 2,
+      "min_normal_cos": 0.471
+    }
+  ],
+  "pairs": [
+    {
+      "pair": "branch_01",
+      "lod_iou_min": 0.946,
+      "lod_iou_mean": 0.9685
+    },
+    {
+      "pair": "branch_02",
+      "lod_iou_min": 0.953,
+      "lod_iou_mean": 0.9652
+    },
+    {
+      "pair": "branch_03",
+      "lod_iou_min": 0.9398,
+      "lod_iou_mean": 0.9606
+    },
+    {
+      "pair": "branch_04",
+      "lod_iou_min": 0.9417,
+      "lod_iou_mean": 0.9582
+    }
+  ],
+  "direction_samples_per_pair": 18,
+  "topology": "8/8 one component, closed two-manifold, Euler=2; positive volume, nondegenerate position/UV faces, outward normal agreement"
+}

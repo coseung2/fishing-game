@@ -180,18 +180,46 @@ static func _form_at(tr:Transform3D,id:String,available:int)->int:
 		if (mask&(1<<i))!=0:return i
 	return 2 # Unreachable: the bin plan covers each member's physical mask.
 
-static func _emit(world,id:String,trees:Array,inland:=false,tone:=1.0)->void:
-	if trees.is_empty():return
-	if not _has_forms(id):
-		_emit_form(world,id,trees,inland,tone,-1,{})
-		return
-	var groups:=[[],[],[]];var bins:={}
+## Which of the three feet each of these trees stands on.
+static func forms(id:String,trees:Array)->PackedInt32Array:
+	var bins:={};var out:=PackedInt32Array()
 	for tr:Transform3D in trees:
 		var cell:=_patch(tr)
 		bins[cell]=int(bins.get(cell,0))|(1<<_allowed(tr,id))
 	for cell:Vector2i in bins:
 		bins[cell]=_patch_options(bins[cell],posmod(hash(cell),BASAL_FORMS))
-	for tr:Transform3D in trees:groups[_form_at(tr,id,bins[_patch(tr)])].append(tr)
+	for tr:Transform3D in trees:out.append(_form_at(tr,id,bins[_patch(tr)]))
+	return out
+
+const GIRTH_BINS:=36
+const GIRTH_STEP:=.2
+## The bark's reach from the axis in the model's own metres, by height above its
+## pivot and by angle, so that a root can be set against the real foot.
+static func girth(id:String,form:int)->Array:
+	var scene:=(load(_modeled(id,form)) as PackedScene).instantiate()
+	var at:PackedVector3Array=(scene.find_child('l0',true,false) as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	scene.free()
+	var rows:=[]
+	for k in 20:
+		var row:=PackedFloat32Array();row.resize(GIRTH_BINS);rows.append(row)
+	for p in at:
+		var k:=floori(p.y/GIRTH_STEP)
+		if k<0 or k>=20:continue
+		var a:=posmod(floori(atan2(p.z,p.x)/TAU*GIRTH_BINS),GIRTH_BINS)
+		rows[k][a]=maxf(rows[k][a],Vector2(p.x,p.z).length())
+	return rows
+
+static func _emit(world,id:String,trees:Array,inland:=false,tone:=1.0)->void:
+	if trees.is_empty():return
+	# The bell-footed cypress is shaped for a tree standing on soil. Out in the
+	# lake the water cuts it at the widest and it reads as a pumpkin: those keep
+	# the old bole.
+	if not _has_forms(id) or not (inland or id=='water_oak'):
+		_emit_form(world,id,trees,inland,tone,-1,{})
+		return
+	var groups:=[[],[],[]]
+	var picked:=forms(id,trees)
+	for i in trees.size():groups[picked[i]].append(trees[i])
 	var palette:={}
 	for v in BASAL_FORMS:
 		if not groups[v].is_empty():_emit_form(world,id,groups[v],inland,tone,v,palette)
@@ -267,11 +295,40 @@ static func inland(world,poses:Array,tone:=.86)->void:
 	for pose:Transform3D in poses:
 		trees.append(Transform3D(pose.basis*(1./15.8),pose.origin+Vector3.UP*.26))
 	_emit(world,'water_oak',trees,true,tone)
+	_firm(world,'water_oak',trees)
+
+## Nobody walks through a tree. As thick as its bark is at the waist, so that
+## one can still step in among the buttresses.
+static func _firm(world,id:String,trees:Array)->void:
+	if not _has_forms(id):return
+	var girths:=[girth(id,0),girth(id,1),girth(id,2)]
+	var picked:=forms(id,trees)
+	var body:=StaticBody3D.new();body.name='Boles_'+id
+	for i in trees.size():
+		var tr:Transform3D=trees[i];var at:=Vector2(tr.origin.x,tr.origin.z)
+		if at.length()>float(world.walk_radius)+3.0:continue
+		var soil:float=world.drawn_height(at.x,at.y)
+		var rows:Array=girths[picked[i]]
+		var k:=clampi(floori((soil+1.1-tr.origin.y)/tr.basis.y.length()/GIRTH_STEP),0,rows.size()-1)
+		var sum:=0.0;var n:=0
+		while k>=0 and n<8:
+			sum=0.0;n=0
+			for r:float in rows[k]:
+				if r>0.0:sum+=r;n+=1
+			k-=1
+		if n==0:continue
+		var shape:=CylinderShape3D.new()
+		shape.radius=sum/n*tr.basis.x.length();shape.height=5.0
+		var node:=CollisionShape3D.new();node.shape=shape
+		node.position=Vector3(at.x,soil+1.7,at.y)
+		body.add_child(node)
+	world.add_child(body)
 
 ## Dry-shore cypress: the same boles, crowns and moss as the wet stand, only
 ## less green than the lake's lit crowns, for the dark forest wall behind.
 static func inland_grove(world,id:String,poses:Array,tone:=.80)->void:
 	_emit(world,id,poses,true,tone)
+	_firm(world,id,poses)
 
 ## One far mesh for a wood nobody walks in (CypressRidges): drawn at any
 ## distance, without its moss. [mesh, height]

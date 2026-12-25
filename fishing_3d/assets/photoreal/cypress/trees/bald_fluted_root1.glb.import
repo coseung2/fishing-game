@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dx5bh08ubfvri"
-path="res://.godot/imported/arch_04_l1.glb-076bd0fb5988b31043de47799181d707.scn"
+uid="uid://be7h0nane5b7i"
+path="res://.godot/imported/bald_fluted_root1.glb-c02d7d37cba3cc19a1c8c4ed98d7977a.scn"
 
 [deps]
 
-source_file="res://assets/photoreal/cypress/loose_roots/arch_04_l1.glb"
-dest_files=["res://.godot/imported/arch_04_l1.glb-076bd0fb5988b31043de47799181d707.scn"]
+source_file="res://assets/photoreal/cypress/trees/bald_fluted_root1.glb"
+dest_files=["res://.godot/imported/bald_fluted_root1.glb-c02d7d37cba3cc19a1c8c4ed98d7977a.scn"]
 
 [params]
 
@@ -26,9 +26,9 @@ meshes/generate_lods=false
 meshes/create_shadow_meshes=true
 meshes/light_baking=0
 meshes/lightmap_texel_size=0.2
-meshes/force_disable_compression=true
+meshes/force_disable_compression=false
 skins/use_named_skins=true
-animation/import=false
+animation/import=true
 animation/fps=30
 animation/trimming=false
 animation/remove_immutable_tracks=true
@@ -37,14 +37,6 @@ import_script/path=""
 materials/extract=0
 materials/extract_format=0
 materials/extract_path=""
-_subresources={
-"materials": {
-"Bark": {
-"use_external/enabled": true,
-"use_external/fallback_path": "res://assets/photoreal/cypress/loose_roots/RootBark.tres",
-"use_external/path": "res://assets/photoreal/cypress/loose_roots/RootBark.tres"
-}
-}
-}
+_subresources={}
 gltf/naming_version=2
 gltf/embedded_image_handling=1
