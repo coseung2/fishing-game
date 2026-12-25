@@ -69,7 +69,7 @@ func run()->void:
 				continue
 			var gable:=r.randf()<.42
 			var storeys:=1 if gable else r.randi_range(2,3)
-			r.randfn(0.,.03);expected+=1;n+=1
+			r.randfn(0.,.03);expected+=1 if row==0 else 2;n+=1
 			x+=wi+r.randf_range(1.2,3.4)
 	var b1:int=w.find_children('*','CollisionObject3D',true,false).size()
 	check(b1-b0==expected,'actual hall/village collider count differs')

@@ -81,10 +81,12 @@ func ground_color(x,z)->Color:
 		to_grass=smoothstep(9,15,d)
 	else:
 		sand=Color('b4b0a6')*(.95+.06*n)
-		to_grass=smoothstep(72,80,z)
+		to_grass=smoothstep(56,66,z)*.9+.1*smoothstep(72,80,z)
 	var river=absf(x-54)-7.0
 	if river<4: to_grass=minf(to_grass,smoothstep(0,4,river))
-	if scanned: grass=grass.lerp(Color('5f6b45'),.75).darkened(.12*n) # Needles, moss and shade under the wood.
+	if scanned:
+		grass=grass.lerp(Color('5f6b45'),.75).darkened(.12*n) # Needles, moss and shade under the wood.
+		if x>-10.0: grass=grass.lerp(Color('4a5233'),.8*smoothstep(70.0,84.0,z))
 	var c=sand.lerp(grass,to_grass)
 	return Color(c.r,c.g,c.b,to_grass)
 func spawn()->Dictionary:
@@ -139,7 +141,7 @@ func build():
 			var off:=smoothstep(180.0,700.0,Vector2(hill[0],hill[1]).length())
 			var cloth:=ridge.material_override as StandardMaterial3D
 			if cloth==null: cloth=ridge.mesh.surface_get_material(0) as StandardMaterial3D
-			if cloth!=null: cloth.albedo_color=Color(1.15,1.12,1.35).lerp(Color(2.0,2.35,3.7),off)
+			if cloth!=null: cloth.albedo_color=Color(2.05,1.95,2.95).lerp(Color(3.3,3.5,6.9),off)
 	else:
 		ridges(Vector3(0,0,0),330,PI*.55,PI*1.45,70,'5d7064',.6,140,3.0)
 		ridges(Vector3(0,0,0),250,PI*.62,PI*1.3,38,'4f6355',.5,120,9.0)
@@ -685,13 +687,37 @@ func _village_board(tools:Dictionary,at:Transform3D,size:Vector2,serial:int,turn
 	Timber.piece(tools.trim,at*Transform3D(Basis(),Vector3(0,2.48,z+.05)),Vector3(width,.27,.018),.004)
 	_sign(text,at*Vector3(0,2.48,z+.064),.18,Color('183044'),turn)
 
+## A house on the slope stands on a yard held up by a wall: the wall, its
+## coping, and a low parapet with a gap for the steps.
+func _yard(tool:SurfaceTool,at:Vector3,w:float,d:float)->void:
+	var front:=at.z-d*.5-1.9
+	var low:=minf(height(at.x-w*.5,front),height(at.x+w*.5,front))-.5
+	var high:=at.y+.04-low
+	Timber.piece(tool,Transform3D(Basis(),Vector3(at.x,low+high*.5,front+1.05)),Vector3(w+.9,high,2.1),.03)
+	Timber.piece(tool,Transform3D(Basis(),Vector3(at.x,at.y+.09,front+.09)),Vector3(w+1.0,.12,.30),.02)
+	Timber.piece(tool,Transform3D(Basis(),Vector3(at.x-w*.16,at.y+.42,front+.10)),Vector3(w*.62,.60,.13),.02)
+	solid(Vector3(at.x,low+high*.5,front+1.05),Vector3(w+.9,high,2.1))
+	# The side walls run back into the hill beside the house.
+	for side:float in [-1.0,1.0]:
+		Timber.piece(tool,Transform3D(Basis(),Vector3(at.x+side*(w*.5+.36),at.y+.55,at.z)),Vector3(.18,2.6,d+1.2),.02)
+
+## A lane of concrete steps between two houses, from one row to the next.
+func _steps(tool:SurfaceTool,x:float,z:float,wide:float)->void:
+	for k in 22:
+		var at_z:=z+k*.43
+		Timber.piece(tool,Transform3D(Basis(),Vector3(x,height(x,at_z)-.10,at_z)),Vector3(wide,.40,.46),.015)
+
 ## The village: three rows up the slope, most of them flat-roofed and two or
 ## three storeys, some old houses under coloured metal roofs.
 func _village_scan()->void:
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=9014
-	var walls:=['efece4','e8e2d2','dfe6e8','f1e9dc','e6e1d7']
-	var roofs:=['8fb2dc','e0967a','7fb8a8','c98a86']
+	# Painted once and long since faded: cream, sea green, ochre, blue, and one
+	# never painted at all.
+	var walls:=['ece4d0','b9cdc2','d9b98a','a9bccb','a39f95']
+	var roofs:=['5f86b4','b8694c','4f8b7b','8d5a52']
+	var masonry:=Mesher.surface()
+	var lanes:=Mesher.surface()
 	var sets:=[]
 	for i in 5: sets.append(_house_tools())
 	var n:=0
@@ -699,6 +725,7 @@ func _village_scan()->void:
 	_lots.clear()
 	for row in 5:
 		var x:=-7.0+row*3.0
+		var last_end:=INF
 		while x<EAST_X+4.0:
 			var w:=rng.randf_range(6.0,10.5)
 			var d:=rng.randf_range(6.0,7.6)
@@ -712,7 +739,12 @@ func _village_scan()->void:
 			_lots.append(Rect2(at.x-w*.5-1.4,at.z-d*.5-2.2,w+2.8,d+3.4))
 			var gable:=rng.randf()<.42
 			var storeys:=1 if gable else rng.randi_range(2,3)
+			# Up the lanes stand the low old houses; the tall ones face the quay.
+			if row>1: storeys=mini(storeys,2 if row==2 else 1+n%2)
 			var turn:=PI+rng.randfn(0.0,.03)
+			if row>0: _yard(masonry,at,w,d)
+			if row>0 and at.x-w*.5-last_end>1.0 and at.x-w*.5-last_end<9.0: _steps(lanes,(at.x-w*.5+last_end)*.5,at.z-d*.5-2.4,minf(at.x-w*.5-last_end-.35,1.7))
+			last_end=at.x+w*.5
 			var house_xf:=Transform3D(Basis(Vector3.UP,turn),at)
 			if row==0 and not gable and not cooperative_done:
 				cooperative_done=true
@@ -728,7 +760,13 @@ func _village_scan()->void:
 				_channel_sign('솔바람 수협',house_xf,board,board_size,Color('183044'))
 				# The cooperative's mark: small before its name, large over the roof line.
 				_coop_mark(house_xf*Transform3D(Basis(),board+Vector3(-2.06,0,.033)),.33)
-				_coop_mark(house_xf*Transform3D(Basis(),Vector3(0,storeys*storey+1.02,d*.5+.05)),.72)
+				# On a galvanised frame standing on the roof slab, backed by a pan.
+				var crest:=Vector3(0,storeys*storey+1.42,d*.5-.30)
+				_coop_mark(house_xf*Transform3D(Basis(),crest+Vector3(0,0,.07)),.72)
+				for leg:float in [-.46,.46]:
+					Timber.piece(cooperative_tools.steel,house_xf*Transform3D(Basis(),crest+Vector3(leg,-.62,-.05)),Vector3(.06,1.7,.06),.008)
+					Timber.piece(cooperative_tools.steel,house_xf*Transform3D(Basis(Vector3.RIGHT,.62),crest+Vector3(leg,-.75,-.50)),Vector3(.05,1.45,.05),.008)
+				for rail:float in [-.42,.30]: Timber.piece(cooperative_tools.steel,house_xf*Transform3D(Basis(),crest+Vector3(0,rail,-.05)),Vector3(1.10,.05,.05),.008)
 				_fishery_put(cooperative_tools,'Cooperative')
 				set_meta('fishery_cooperative_openings',openings)
 			else:
@@ -738,6 +776,8 @@ func _village_scan()->void:
 			solid(at+Vector3(0,storeys*1.5,0),Vector3(w,storeys*3.0+1.0,d))
 			x+=w+rng.randf_range(1.2,3.4)
 			n+=1
+	Timber.put(self,masonry,RockKitScan.stone_material(Color("8b877c"),-60.0,.0,.0,'concrete_wall_007',.8)).name='VillageYards'
+	Timber.put(self,lanes,Harbour.wall(Color('8f8c84'),.75)).name='VillageLanes'
 	for i in 5: _house_put(sets[i],Harbour.wall(Color(walls[i]).darkened(.36)),surface('corrugated_iron_02',.6,Color(roofs[i%4])))
 	var posts:=Mesher.surface()
 	var wires:=Mesher.surface()
@@ -863,7 +903,7 @@ func _woods()->void:
 		var x:=rng.randf_range(-24.0,147.0)
 		var z:=rng.randf_range(58.0,147.0)
 		if absf(x-STREAM_X)<9.0 and z<118.0: continue
-		if x<EAST_X+8.0 and z<104.0 and rng.randf()>.15+.5*smoothstep(88.0,104.0,z): continue
+		if x<EAST_X+8.0 and z<104.0 and rng.randf()>.42+.4*smoothstep(88.0,104.0,z): continue
 		if x>=EAST_X+8.0 and z<70.0 and rng.randf()>smoothstep(52.0,70.0,z): continue
 		if _built_on(x,z): continue
 		var stand:=noise.get_noise_2d(x*.9+300.0,z*.9)
