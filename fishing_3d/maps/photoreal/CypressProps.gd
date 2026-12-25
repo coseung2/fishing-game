@@ -333,43 +333,34 @@ class Painter extends MultiMeshInstance3D:
 				out.append(q)
 		return out
 	static func _hitch_centerline() -> Array:
-		# One line from the bow: under the front horn, diagonally over the
-		# body barrel to the rear horn, back diagonally over the barrel to the
-		# front horn (one X), then ~40 cm slack laid on the deck boards.
-		var ctrl:Array=[
-			Vector3(0.,0.,0.),
-			Vector3(.005,-.040,.050),
-			Vector3(-.026,-.060,.082),
-			Vector3(.026,-.060,.082),
-			Vector3(.020,.020,.050),
-			Vector3(.024,.048,0.),
-			Vector3(.020,.020,-.050),
-			Vector3(.026,-.060,-.082),
-			Vector3(-.026,-.060,-.082),
-			Vector3(-.020,.024,-.048),
-			Vector3(0.,.071,0.),
-			Vector3(-.020,.028,.048),
-			Vector3(-.024,.046,.082),
-			Vector3(-.004,-.010,.100),
-			Vector3(.020,-.074,.118),
-			Vector3(.060,-.083,.150),
-			Vector3(.120,-.083,.140),
-			Vector3(.170,-.083,.185),
-			Vector3(.225,-.083,.215),
-			Vector3(.290,-.083,.190),
-			Vector3(.345,-.083,.215),
-			Vector3(.410,-.083,.245)
+		# One simple cleat hitch: from the boat line, one turn round the front
+		# horn, once across the middle of the barrel, one turn round the rear
+		# horn, then ~40 cm of slack lying on the deck toward the dock centre
+		# (-X), never out over the water.
+		var pts:Array=[Vector3(0.,-.004,0.),Vector3(.008,-.008,.022),Vector3(.014,-.014,.042),Vector3(.024,-.024,.068),Vector3(.030,-.030,.082),Vector3(.039,-.035,.098)]
+		_ring_pts(pts,-.035,.098,.039,.044,0.,TAU,18,true)
+		_bridge_pts(pts,pts[pts.size()-1],Vector3(.039,-.035,-.098),.077,12)
+		_ring_pts(pts,-.035,-.098,.039,.044,0.,TAU,18,true)
+		var tail:Array=[
+			pts[pts.size()-1],
+			Vector3(.020,-.062,-.112),Vector3(-.010,-.083,-.132),
+			Vector3(-.055,-.089,-.120),Vector3(-.110,-.089,-.142),
+			Vector3(-.170,-.089,-.116),Vector3(-.230,-.089,-.140),
+			Vector3(-.300,-.089,-.120),Vector3(-.370,-.089,-.136)
 		]
-		return _smooth_path(ctrl,.012)
+		var tp:Array=_smooth_path(tail,.012)
+		for i in range(1,tp.size()): pts.append(tp[i])
+		return pts
 	static func _hitch_mesh() -> ArrayMesh:
-		# One continuous line: X across the cleat barrel once, then a 40 cm
-		# loose tail on the boards. The tail lies at deck height (local y~-.083)
-		# beside the anchor, so the whole tie reads as a single rope.
+		# One continuous 12 mm line, finer twist, one 40 cm tail on the deck.
 		var pts:Array=_hitch_centerline()
 		var st:=SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		st.set_smooth_group(0)
-		var sides:=7; var tube:=.0115
+		var sides:=7; var tube:=.0062
+		var arc:=0.0
+		for i in range(1,pts.size()): arc+=(pts[i] as Vector3).distance_to(pts[i-1])
+		var acc:=0.0
 		for pass_i in 2:
 			for i in pts.size():
 				var p1:Vector3=pts[maxi(0,i-1)]
@@ -379,12 +370,13 @@ class Painter extends MultiMeshInstance3D:
 				var b1:=tang.cross(ref).normalized()
 				var b2:=tang.cross(b1).normalized()
 				var ctr:Vector3=pts[i]
+				if i>0: acc+=(pts[i] as Vector3).distance_to(pts[i-1])
 				for j in sides:
 					var t:=TAU*float(j)/sides
 					var n:Vector3=(b1*cos(t)+b2*sin(t)).normalized()
 					if pass_i==1: n=-n
 					st.set_normal(n)
-					st.set_uv(Vector2(float(i)/pts.size(),float(j)/sides))
+					st.set_uv(Vector2(acc/.034,float(j)/sides))
 					st.add_vertex(ctr+(b1*cos(t)+b2*sin(t))*tube)
 			for i in pts.size()-1:
 				for j in sides:

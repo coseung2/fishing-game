@@ -110,9 +110,9 @@ var _lit:=0.0
 func _lamp_light(at:Vector3,full:float,reach:float)->void:
 	var o:=OmniLight3D.new()
 	o.position=at
-	o.light_color=Color('ffb765')
+	o.light_color=Color('ffd3a6')
 	o.omni_range=reach
-	o.omni_attenuation=1.25
+	o.omni_attenuation=2.8
 	o.light_size=.25
 	o.visible=false
 	o.set_meta('full',full)
@@ -219,13 +219,13 @@ func build():
 	look['air']=la
 	if scanned:
 		BayouRidges.water_finish(water)
-		water.material_override.set_shader_parameter('night_spec',.30)
-		water.material_override.set_shader_parameter('night_reflect',.62)
+		water.material_override.set_shader_parameter('night_spec',.16)
+		water.material_override.set_shader_parameter('night_reflect',.74)
 		BayouRidges.build(self)
 	else: ridges(CENTER,250,-PI,PI,14,'4f5a36',.4,160,5.0)
 	if scanned:
-		for x in [-2.6,0.0,2.6]: _lamp_light(Vector3(x,DECK+2.3,.85),2.2,7.0)
-		_lamp_light(Vector3(11,height(11,43)+3.3,40.6),2.5,8.0)
+		for x in [-2.6,0.0,2.6]: _lamp_light(Vector3(x,DECK+2.3,.85),2.0,5.5)
+		_lamp_light(Vector3(11,height(11,43)+3.3,40.6),2.6,7.0)
 	life()
 	Props.release()
 	# The weather hour can be heard before build() makes the lamps and the
