@@ -65,4 +65,5 @@ static func add(apron:MeshInstance3D)->MeshInstance3D:
 	mat.set_shader_parameter("quay_drain_x",DRAIN_X)
 	mat.set_shader_parameter("quay_drain_z",DRAIN_Z)
 	mat.set_meta("civil_layout",{"apron":Vector2(44.,8.),"world_surface_y":apron.position.y+y,"drain_x":DRAIN_X,"drain_z":DRAIN_Z,"drain_size":SIZE,"grate_top_offset":TOP_OFFSET})
+	preload("res://maps/photoreal/harbour/HarbourQuayWork.gd").add(apron)
 	return m

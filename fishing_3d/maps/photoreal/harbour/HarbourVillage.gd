@@ -1,0 +1,783 @@
+extends RefCounted
+## Solbaram: static hill-village kit. Use this ONLY for _village_scan rows 1..4.
+## The quay's storefronts, cooperative, auction hall, lot RNG and gardens stay
+## in EstuaryBreakwater.gd. This is a placement proposal, not a map replacement:
+## see tools/scenery/harbour_village/INTEGRATION.md for the minimal call site.
+##
+## Batches combine imported, indexed triangle meshes by finish, NOT by house.
+## No runtime visibility overlap or per-house draw submission. Row 1 uses the
+## near geometry; rows 2..4 use the low geometry. This is static staging, not a
+## camera-distance LOD system. Check actual play camera and Windows Forward+.
+
+const GlassShader := preload("res://maps/photoreal/harbour/HarbourBuildingGlass.gdshader")
+const ROOT := "res://assets/photoreal/harbour_village/"
+const WINDOW_ROOT := "res://assets/photoreal/harbour_village_windows/"
+const FINISH_SHADER := "res://maps/photoreal/harbour/HarbourVillageFinish.gdshader"
+const HOUSE_IDS := ["tile_courtyard", "tin_lean_to", "stair_slab", "corner_balcony", "tank_roof"]
+const MODULE_IDS := ["stone_retaining", "cast_retaining", "alley_steps"]
+const HOUSE_SIZE := {
+	"tile_courtyard": Vector2(8.4, 6.6),
+	"tin_lean_to": Vector2(7.0, 6.2),
+	"stair_slab": Vector2(8.8, 6.8),
+	"corner_balcony": Vector2(9.3, 7.1),
+	"tank_roof": Vector2(9.8, 7.4),
+}
+const WALL_COLORS := ["e4d7bd", "a3c0d3", "d7b5ae", "b5b2a7"]
+const ROOF_PALETTES := {
+	"tile_blue": {"paint": "6f8fa8"},
+	"tile_orange": {"paint": "a9735c"},
+	"tile_slate": {"paint": "535c60"},
+	"tin_green": {"paint": "5f7d6f"},
+	"tin_rust": {"paint": "6b7866"},
+	"slab_grey": {"paint": "8a877d"},
+	"slab_green": {"paint": "648176"},
+	"tank_grey": {"paint": "8a877d", "accent": "c9ab52"},
+	"tank_green": {"paint": "648176", "accent": "c9ab52"},
+}
+const RETAIN_WIDTH := 4.0
+const RETAIN_HEIGHT := 1.35
+const RETAIN_DEPTH := 0.70
+const STEP_WIDTH := 1.4
+const STEP_LENGTH := 4.08
+const STEP_RISE := 1.80
+
+
+class Batch:
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+
+	# Preserve indexed geometry and linear vertex colours. The inverse transpose
+	# is needed: lot width/depth and retaining height scale independently.
+	# roof carries paint (linear albedo) and optional accent; painted roofs use
+	# alpha 0 so the finish shader keeps their colour. window_states mark room
+	# backs: 1 warm bulb, 2 cool fluorescent.
+	func append(arrays: Array, pose: Transform3D, roof: Dictionary = {}, room_groups: Array = [], window_states: Array = [], wall_detail: bool = false) -> void:
+		var vs: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var ns: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var ts: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var cs := PackedColorArray()
+		if arrays[Mesh.ARRAY_COLOR] != null:
+			cs = arrays[Mesh.ARRAY_COLOR]
+		var ix := PackedInt32Array()
+		if arrays[Mesh.ARRAY_INDEX] != null:
+			ix = arrays[Mesh.ARRAY_INDEX]
+		var first := vertices.size()
+		var count := vs.size()
+		var normal_matrix := pose.basis.inverse().transposed()
+		vertices.resize(first + count)
+		normals.resize(first + count)
+		uvs.resize(first + count)
+		colors.resize(first + count)
+		var paint: Color = roof.get("paint", Color(-1., -1., -1., -1.))
+		var accent: Color = roof.get("accent", Color(-1., -1., -1., -1.))
+		var ref_lum: float = maxf(float(roof.get("ref", .1)), .001)
+		for i in count:
+			var wp: Vector3 = pose * vs[i]
+			vertices[first + i] = wp
+			normals[first + i] = (normal_matrix * ns[i]).normalized()
+			uvs[first + i] = Vector2(wp.x - pose.origin.x, wp.y - pose.origin.y) if wall_detail else ts[i]
+			var c: Color = cs[i] if cs.size() == count else Color.WHITE
+			if not roof.is_empty():
+				var lum := c.r * .2126 + c.g * .7152 + c.b * .0722
+				var base := paint
+				var scale := clampf(lum / ref_lum, .52, 1.45)
+				if accent.r >= 0. and c.r < .19 and c.g > .19 and c.g - c.r > .05 and c.g > c.b + .01:
+					base = accent
+					scale = clampf(lum / .21, .82, 1.18)
+				colors[first + i] = Color(base.r * scale, base.g * scale, base.b * scale, 0.)
+			else:
+				colors[first + i] = c
+		if not room_groups.is_empty() and not window_states.is_empty():
+			for gi in mini(room_groups.size(), window_states.size()):
+				var state: int = int(window_states[gi])
+				if state <= 0:
+					continue
+				var a: float = .25 if state == 1 else .75
+				for vi: int in room_groups[gi]:
+					var cc := colors[first + vi]
+					cc.a = a
+					colors[first + vi] = cc
+		var offset := indices.size()
+		if ix.is_empty():
+			indices.resize(offset + count)
+			for i in count:
+				indices[offset + i] = first + i
+		else:
+			indices.resize(offset + ix.size())
+			for i in ix.size():
+				indices[offset + i] = first + ix[i]
+
+	func as_mesh() -> ArrayMesh:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		arrays[Mesh.ARRAY_COLOR] = colors
+		arrays[Mesh.ARRAY_INDEX] = indices
+		var result := ArrayMesh.new()
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		return result
+
+
+var _assets: Dictionary = {}
+var _batches: Dictionary = {}
+var _material_cache: Dictionary = {}
+var _finish_shader: Shader
+var _ready := false
+var _finished := false
+var _house_count := 0
+var _module_count := 0
+var _near_count := 0
+var _far_count := 0
+var _style_history: Array[Dictionary] = []
+var _lights_warm := 0
+var _lights_cool := 0
+var _window_kit_active := false
+
+
+## Validate all files BEFORE changing any placement. A false result lets the
+## caller retain the complete baseline layout. No partially imported village.
+func prepare() -> bool:
+	if _ready:
+		return true
+	if not ResourceLoader.exists(FINISH_SHADER):
+		push_warning("HarbourVillage: finish shader is missing; using baseline village")
+		return false
+	_finish_shader = load(FINISH_SHADER) as Shader
+	if _finish_shader == null:
+		return false
+	for id: String in HOUSE_IDS:
+		for lod: String in ["near", "far"]:
+			if not _load_asset(id, lod, true):
+				_assets.clear()
+				break
+		if _assets.is_empty():
+			break
+	_window_kit_active = _assets.size() == HOUSE_IDS.size() * 2
+	if not _window_kit_active:
+		_assets.clear()
+		push_warning("HarbourVillage: complete marked window kit unavailable; retaining original houses")
+	var required_ids: Array = MODULE_IDS if _window_kit_active else HOUSE_IDS + MODULE_IDS
+	for id: String in required_ids:
+		for lod: String in ["near", "far"]:
+			if not _load_asset(id, lod):
+				push_warning("HarbourVillage: missing/invalid %s_%s; using baseline village" % [id, lod])
+				_assets.clear()
+				return false
+	_ready = true
+	return true
+
+
+func _load_asset(id: String, lod: String, window_kit := false) -> bool:
+	var key := id + "_" + lod
+	var path := (WINDOW_ROOT if window_kit else ROOT) + key + ".glb"
+	if not ResourceLoader.exists(path):
+		return false
+	var scene := load(path) as PackedScene
+	if scene == null:
+		return false
+	var root := scene.instantiate()
+	var slices: Array[Dictionary] = []
+	var ok := _collect(root, Transform3D.IDENTITY, slices)
+	root.free()
+	if not ok or slices.is_empty():
+		return false
+	var bounds := AABB()
+	var first := true
+	var tags: Dictionary = {}
+	var triangles := 0
+	for slice: Dictionary in slices:
+		var arrays: Array = slice["arrays"]
+		var pose: Transform3D = slice["pose"]
+		var vs: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for v in vs:
+			var p: Vector3 = pose * v
+			if first:
+				bounds = AABB(p, Vector3.ZERO)
+				first = false
+			else:
+				bounds = bounds.expand(p)
+		tags[slice["tag"]] = true
+		var ix := PackedInt32Array()
+		if arrays[Mesh.ARRAY_INDEX] != null:
+			ix = arrays[Mesh.ARRAY_INDEX]
+		triangles += floori(float(vs.size() if ix.is_empty() else ix.size()) / 3.0)
+	if triangles == 0 or triangles > (15000 if lod == "near" else 2000) or tags.size() > 4:
+		return false
+	if HOUSE_SIZE.has(id):
+		if not tags.has("wall") or not tags.has("roof") or not tags.has("joinery") or not tags.has("glass"):
+			return false
+		var nominal: Vector2 = HOUSE_SIZE[id]
+		if not is_equal_approx(bounds.position.y, 0.0) and absf(bounds.position.y) > .15:
+			return false
+		if absf(bounds.size.x - nominal.x) > .20 or absf(bounds.size.z - nominal.y) > .20:
+			return false
+	var roof_ref := .1
+	var wall_ref := .3
+	for slice: Dictionary in slices:
+		if slice["tag"] in ["roof", "wall"]:
+			var cols: PackedColorArray = slice["arrays"][Mesh.ARRAY_COLOR]
+			var total := 0.
+			for c in cols:
+				total += c.r * .2126 + c.g * .7152 + c.b * .0722
+			if not cols.is_empty():
+				if slice["tag"] == "roof":
+					roof_ref = total / float(cols.size())
+				else:
+					wall_ref = total / float(cols.size())
+	var room_groups: Array = []
+	if HOUSE_SIZE.has(id):
+		var marker := _marked_window_groups(slices)
+		if not marker["ok"] or (window_kit and not marker["present"]):
+			push_warning("HarbourVillage: invalid explicit room markers in " + key)
+			return false
+		room_groups = marker["groups"] if marker["present"] else _window_groups(slices)
+	_assets[key] = {"slices": slices, "height": bounds.end.y, "bounds": bounds, "triangles": triangles, "roof_ref": roof_ref, "wall_ref": wall_ref, "room_groups": room_groups}
+	return true
+
+
+func _tri_indices(arrays: Array) -> PackedInt32Array:
+	if arrays[Mesh.ARRAY_INDEX] != null:
+		return arrays[Mesh.ARRAY_INDEX]
+	var ix := PackedInt32Array()
+	var count: int = (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	ix.resize(count)
+	for i in count:
+		ix[i] = i
+	return ix
+
+
+## Explicit room-back vertices are authored in TEXCOORD_1 by the window kit:
+## U=(zero-based stable room id+1)/256, V=.375 (or .625 after V-flip).
+## Every other vertex has UV2=(0,0); only the single joinery surface may
+## contain markers. Imported UV2 avoids glTF COLOR alpha stripping. The
+## marker is consumed before batching, leaving the existing .25/.75 alpha
+## lighting and roof alpha-zero paint contract unchanged.
+func _marked_window_groups(slices: Array) -> Dictionary:
+	var groups: Dictionary = {}
+	var marked_surface_count := 0
+	for slice: Dictionary in slices:
+		var arrays: Array = slice["arrays"]
+		if arrays[Mesh.ARRAY_TEX_UV2] == null:
+			continue
+		var uv2: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+		var vs: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		if uv2.size() != vs.size():
+			return {"ok": false, "present": true, "groups": []}
+		var owner: Dictionary = {}
+		for i in uv2.size():
+			var uv := uv2[i]
+			# A GLB exporter or importer can invert V. Both marker heights
+			# are unambiguous, and the U encodes the unchanged room id.
+			if absf(uv.y - .375) > .001 and absf(uv.y - .625) > .001:
+				continue
+			var encoded := roundi(uv.x * 256.0)
+			if slice["tag"] != "joinery" or encoded < 1 or encoded > 255 or absf(uv.x * 256.0 - encoded) > .01:
+				return {"ok": false, "present": true, "groups": []}
+			var id := encoded - 1
+			if not groups.has(id):
+				groups[id] = []
+			(groups[id] as Array).append(i)
+			owner[i] = id
+		if owner.is_empty():
+			continue
+		marked_surface_count += 1
+		if marked_surface_count > 1:
+			return {"ok": false, "present": true, "groups": []}
+		# No shared vertices or mixed IDs on a triangle: emission is
+		# intentionally confined to the authored opaque back wall.
+		var ix := _tri_indices(arrays)
+		var used: Dictionary = {}
+		for k in range(0, ix.size(), 3):
+			var a: int = int(owner.get(ix[k], -1))
+			var b: int = int(owner.get(ix[k + 1], -1))
+			var c: int = int(owner.get(ix[k + 2], -1))
+			if a == -1 and b == -1 and c == -1:
+				continue
+			if a != b or b != c:
+				return {"ok": false, "present": true, "groups": []}
+			used[ix[k]] = true
+			used[ix[k + 1]] = true
+			used[ix[k + 2]] = true
+		if used.size() != owner.size():
+			return {"ok": false, "present": true, "groups": []}
+	if groups.is_empty():
+		return {"ok": true, "present": false, "groups": []}
+	var ordered: Array = []
+	for id in groups.size():
+		if not groups.has(id) or (groups[id] as Array).size() < 3:
+			return {"ok": false, "present": true, "groups": []}
+		ordered.append(groups[id])
+	return {"ok": true, "present": true, "groups": ordered}
+
+
+## Legacy room backs are the dark joinery quads 0.30 m behind a glass pane. The GLB
+## stores VEC3 colours, so their original alpha marker was lost; recover the
+## window groups from geometry once per asset, then choose lights per house.
+func _window_groups(slices: Array) -> Array:
+	var glass: Array = []
+	for slice: Dictionary in slices:
+		if slice["tag"] != "glass":
+			continue
+		var arrays: Array = slice["arrays"]
+		var vs: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var ix := _tri_indices(arrays)
+		for k in range(0, ix.size(), 3):
+			var p0: Vector3 = vs[ix[k]]
+			var p1: Vector3 = vs[ix[k + 1]]
+			var p2: Vector3 = vs[ix[k + 2]]
+			var face := (p1 - p0).cross(p2 - p0)
+			var length := face.length()
+			if length < 1e-7:
+				continue
+			glass.append({"c": (p0 + p1 + p2) / 3., "n": face / length})
+	var groups: Array = []
+	if glass.is_empty():
+		return groups
+	var owner: Dictionary = {}
+	for slice: Dictionary in slices:
+		if slice["tag"] != "joinery":
+			continue
+		var arrays: Array = slice["arrays"]
+		var vs: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var cs: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		if cs.size() != vs.size():
+			continue
+		var ix := _tri_indices(arrays)
+		for k in range(0, ix.size(), 3):
+			var ia: int = ix[k]
+			var ib: int = ix[k + 1]
+			var ic: int = ix[k + 2]
+			var p0: Vector3 = vs[ia]
+			var p1: Vector3 = vs[ib]
+			var p2: Vector3 = vs[ic]
+			var face := (p1 - p0).cross(p2 - p0)
+			var length := face.length()
+			if length < 1e-7:
+				continue
+			var n := face / length
+			if absf(n.y) >= .15 or length * .5 < .15:
+				continue
+			var lum := 0.
+			for vi: int in [ia, ib, ic]:
+				lum += cs[vi].r * .2126 + cs[vi].g * .7152 + cs[vi].b * .0722
+			if lum / 3. > .25:
+				continue
+			var c: Vector3 = (p0 + p1 + p2) / 3.
+			var matched := false
+			for pane: Dictionary in glass:
+				if absf(n.dot(pane["n"])) <= .985:
+					continue
+				var diff: Vector3 = pane["c"] - c
+				var d: float = diff.dot(n)
+				if absf(d) < .20 or absf(d) > .48:
+					continue
+				if (diff - n * d).length() < 1.2:
+					matched = true
+					break
+			if not matched:
+				continue
+			var gi := -1
+			for vi: int in [ia, ib, ic]:
+				if owner.has(vi):
+					gi = int(owner[vi])
+					break
+			if gi < 0:
+				gi = groups.size()
+				groups.append([])
+			for vi: int in [ia, ib, ic]:
+				if not owner.has(vi):
+					owner[vi] = gi
+					(groups[gi] as Array).append(vi)
+	return groups
+
+
+func _collect(node: Node, parent_pose: Transform3D, result: Array[Dictionary]) -> bool:
+	var pose := parent_pose
+	if node is Node3D:
+		pose = parent_pose * (node as Node3D).transform
+	if node is MeshInstance3D:
+		var mesh := (node as MeshInstance3D).mesh as ArrayMesh
+		if mesh == null:
+			return false
+		for surface in mesh.get_surface_count():
+			if mesh.surface_get_primitive_type(surface) != Mesh.PRIMITIVE_TRIANGLES:
+				return false
+			var material := mesh.surface_get_material(surface)
+			var tag := material.resource_name.to_lower() if material != null else ""
+			if not tag in ["wall", "roof", "joinery", "glass"]:
+				tag = mesh.surface_get_name(surface).to_lower()
+			if not tag in ["wall", "roof", "joinery", "glass"]:
+				push_warning("HarbourVillage: unrecognised surface finish '%s'" % tag)
+				return false
+			var arrays := mesh.surface_get_arrays(surface)
+			var vs: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			if vs.is_empty() or arrays[Mesh.ARRAY_NORMAL] == null or arrays[Mesh.ARRAY_TEX_UV] == null:
+				return false
+			if arrays[Mesh.ARRAY_NORMAL].size() != vs.size() or arrays[Mesh.ARRAY_TEX_UV].size() != vs.size():
+				return false
+			var ix := PackedInt32Array()
+			if arrays[Mesh.ARRAY_INDEX] != null:
+				ix = arrays[Mesh.ARRAY_INDEX]
+			if (vs.size() if ix.is_empty() else ix.size()) % 3 != 0:
+				return false
+			result.append({"tag": tag, "arrays": arrays, "pose": pose})
+	for child in node.get_children():
+		if not _collect(child, pose, result):
+			return false
+	return true
+
+
+func _bucket(key: String) -> Batch:
+	if not _batches.has(key):
+		_batches[key] = Batch.new()
+	return _batches[key] as Batch
+
+
+func _append(id: String, lod: String, pose: Transform3D, serial: int, wall_idx: int = -1, roof_style: String = "", window_states: Array = []) -> void:
+	var entry: Dictionary = _assets[id + "_" + lod]
+	var house := wall_idx >= 0 and HOUSE_SIZE.has(id)
+	for slice: Dictionary in entry["slices"]:
+		var tag: String = slice["tag"]
+		var child_pose: Transform3D = slice["pose"]
+		if house:
+			if tag == "wall":
+				_bucket("wall").append(slice["arrays"], pose * child_pose, _wall_paint(WALL_COLORS[wall_idx], float(entry["wall_ref"])), [], [], true)
+			elif tag == "roof":
+				_bucket("roof").append(slice["arrays"], pose * child_pose, _roof_paint(roof_style, float(entry["roof_ref"])))
+			elif tag == "joinery":
+				_bucket("joinery").append(slice["arrays"], pose * child_pose, {}, entry["room_groups"], window_states)
+			else:
+				_bucket(tag).append(slice["arrays"], pose * child_pose)
+		else:
+			_bucket(tag).append(slice["arrays"], pose * child_pose)
+
+
+func _roof_paint(style: String, ref_luminance: float) -> Dictionary:
+	var spec: Dictionary = ROOF_PALETTES.get(style, ROOF_PALETTES["slab_grey"])
+	var out := {"paint": Color(String(spec["paint"])).srgb_to_linear(), "ref": ref_luminance}
+	if spec.has("accent"):
+		out["accent"] = Color(String(spec["accent"])).srgb_to_linear()
+	return out
+
+
+func _wall_paint(hex: String, ref_luminance: float) -> Dictionary:
+	return {"paint": Color(hex).srgb_to_linear(), "ref": ref_luminance}
+
+
+static func _hash_mix(salt: int, a: int, b: int) -> int:
+	var h: int = (salt * 73856093 + a * 19349663 + b * 83492791) & 0x7fffffff
+	h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff
+	return (h ^ (h >> 16)) & 0x7fffffff
+
+
+static func _hash_pick(salt: int, a: int, b: int, count: int) -> int:
+	return posmod(_hash_mix(salt, a, b), count)
+
+
+static func _roof_candidates(id: String) -> Array[String]:
+	match id:
+		"tile_courtyard":
+			return ["tile_blue", "tile_orange", "tile_slate"]
+		"tin_lean_to":
+			return ["tin_green", "tin_rust"]
+		"tank_roof":
+			return ["tank_grey", "tank_green"]
+		_:
+			return ["slab_grey", "slab_green"]
+
+
+func _avoid_wall(idx: int, pos: Vector2) -> int:
+	for attempt in WALL_COLORS.size():
+		var candidate := (idx + attempt) % WALL_COLORS.size()
+		var clash := false
+		for old: Dictionary in _style_history:
+			if int(old["wall"]) == candidate and Vector2(old["pos"]).distance_to(pos) < 15.0:
+				clash = true
+				break
+		if not clash:
+			return candidate
+	return idx
+
+
+func _avoid_roof(style: String, pos: Vector2, choices: Array[String]) -> String:
+	var start := choices.find(style)
+	if start < 0:
+		return style
+	for attempt in choices.size():
+		var candidate: String = choices[(start + attempt) % choices.size()]
+		var clash := false
+		for old: Dictionary in _style_history:
+			if String(old["roof"]) == candidate and Vector2(old["pos"]).distance_to(pos) < 15.0:
+				clash = true
+				break
+		if not clash:
+			return candidate
+	return style
+
+
+func _window_states(id: String, lod: String, serial: int, row: int) -> Array:
+	var groups: Array = _assets[id + "_" + lod]["room_groups"]
+	var states: Array = []
+	states.resize(groups.size())
+	states.fill(0)
+	if groups.is_empty():
+		return states
+	var lit_count := maxi(1, floori((groups.size() + 1) / 3.))
+	var order: Array[int] = []
+	for i in groups.size():
+		order.append(i)
+	order.sort_custom(func(a: int, b: int) -> bool:
+		var sa := _hash_mix(57, serial, row * 31 + a)
+		var sb := _hash_mix(57, serial, row * 31 + b)
+		return a < b if sa == sb else sa > sb
+	)
+	var base_style := _hash_pick(83, serial, row, 2)
+	for k in mini(lit_count, order.size()):
+		var wi: int = order[k]
+		states[wi] = 1 + ((base_style + k) % 2)
+	return states
+
+
+static func _variant(row: int, serial: int, gable: bool, storeys: int) -> String:
+	# Do not consume the map's layout RNG. Vary old roof types and flat homes,
+	# keeping one-storey houses low farther uphill; 3-storey draws get the
+	# stepped rooftop-room type rather than a third full-width box.
+	if gable or storeys <= 1:
+		return HOUSE_IDS[posmod(serial + row, 2)]
+	if storeys >= 3:
+		return "tank_roof"
+	return HOUSE_IDS[2 + posmod(serial + row * 2, 3)]
+
+
+static func _lod(row: int) -> String:
+	return "near" if row == 1 else "far"
+
+
+## A flat, cut-and-retained hillside pad. Baseline _village_scan measures
+## height at the downhill facade; beyond z=54 the rear is ~0.43 m/m higher.
+## Leave the lot rectangle unchanged, but prevent a low house sinking into
+## uphill ground. The actual land is untouched; the terrace hides the slope.
+func pad_position(world, at: Vector3, w: float, d: float) -> Vector3:
+	if not _ready:
+		return at
+	var y := at.y
+	for dx: float in [-w * .46, 0.0, w * .46]:
+		for dz: float in [-d * .48, 0.0, d * .48]:
+			y = maxf(y, float(world.height(at.x + dx, at.z + dz)) - .035)
+	return Vector3(at.x, y, at.z)
+
+
+## Return the selected asset's roof height, for a collision box proposal.
+func house_height(row: int, serial: int, gable: bool, storeys: int) -> float:
+	if not _ready or row <= 0:
+		return storeys * 3.0 + 1.0
+	return float(_assets[_variant(row, serial, gable, storeys) + "_" + _lod(row)]["height"])
+
+
+func add_house(pose: Transform3D, size: Vector2, row: int, serial: int, gable: bool, storeys: int) -> bool:
+	if not _ready or _finished or row <= 0:
+		return false
+	var id := _variant(row, serial, gable, storeys)
+	var lod := _lod(row)
+	var nominal: Vector2 = HOUSE_SIZE[id]
+	var basis := pose.basis * Basis.from_scale(Vector3(size.x / nominal.x, 1.0, size.y / nominal.y))
+	var pos := Vector2(pose.origin.x, pose.origin.z)
+	var wall_idx := _avoid_wall(_hash_pick(11, serial, row, WALL_COLORS.size()), pos)
+	var choices := _roof_candidates(id)
+	var roof_style := _avoid_roof(choices[_hash_pick(29, serial, row, choices.size())], pos, choices)
+	var window_states := _window_states(id, lod, serial, row)
+	for state: int in window_states:
+		if state == 1:
+			_lights_warm += 1
+		elif state == 2:
+			_lights_cool += 1
+	_append(id, lod, Transform3D(basis, pose.origin), serial, wall_idx, roof_style, window_states)
+	_style_history.append({"pos": pos, "wall": wall_idx, "roof": roof_style})
+	_house_count += 1
+	if lod == "near":
+		_near_count += 1
+	else:
+		_far_count += 1
+	return true
+
+
+func _retaining(id: String, lod: String, center: Vector3, yaw: float, span: float, tall: float, serial: int) -> void:
+	if tall < .12 or span < .15:
+		return
+	# A mortar backing fills the deep joints between the scanned stones.
+	var prot := Basis(Vector3.UP, yaw)
+	var pv := PackedVector3Array()
+	var pn := PackedVector3Array()
+	var pc := PackedColorArray()
+	var pi := PackedInt32Array()
+	var zback := 0.30
+	var corners := [Vector3(-span*.5,-.10,zback), Vector3(span*.5,-.10,zback), Vector3(span*.5,tall+.05,zback), Vector3(-span*.5,tall+.05,zback)]
+	for c: Vector3 in corners:
+		pv.append(center + prot * c)
+		pn.append(prot * Vector3(0.0, 0.0, 1.0))
+		pc.append(Color(.30,.27,.225,0.0))
+	for idx: int in [0,2,1,0,3,2, 0,1,2,0,2,3]:
+		pi.append(idx)
+	var muv := PackedVector2Array()
+	muv.resize(pv.size())
+	var ma := []
+	ma.resize(Mesh.ARRAY_MAX)
+	ma[Mesh.ARRAY_VERTEX] = pv
+	ma[Mesh.ARRAY_NORMAL] = pn
+	ma[Mesh.ARRAY_TEX_UV] = muv
+	ma[Mesh.ARRAY_COLOR] = pc
+	ma[Mesh.ARRAY_INDEX] = pi
+	_bucket("roof").append(ma, Transform3D.IDENTITY, {}, [], [])
+	# A tall hillside wall is courses, not giant vertically stretched rocks.
+	# Courses overlap very slightly to avoid a light gap where modules meet.
+	var columns := maxi(1, roundi(span / RETAIN_WIDTH))
+	var levels := maxi(1, ceili(tall / 1.7))
+	var width := span / columns
+	var rise := tall / levels
+	var rotation := Basis(Vector3.UP, yaw)
+	for j in columns:
+		for k in levels:
+			var dx := -span * .5 + width * (j + .5)
+			var p := center + rotation * Vector3(dx, 0.0, 0.0) + Vector3.UP * (rise * k)
+			var scale := Vector3(width / RETAIN_WIDTH, (rise + (.014 if k < levels - 1 else 0.0)) / RETAIN_HEIGHT, 1.0)
+			_append(id, lod, Transform3D(rotation * Basis.from_scale(scale), p), serial)
+			_module_count += 1
+
+
+func _yard_top(at: Vector3, w: float, front: float, rear: float) -> void:
+	# One continuous textured apron above the natural slope. House base is
+	# 2cm above it. This is a real top surface, no placeholder boxes.
+	var x0 := at.x - w * .5 - .43
+	var x1 := at.x + w * .5 + .43
+	var y := at.y - .02
+	var vs := PackedVector3Array([Vector3(x0,y,front),Vector3(x1,y,front),Vector3(x1,y,rear),Vector3(x0,y,rear)])
+	var ns := PackedVector3Array([Vector3.UP,Vector3.UP,Vector3.UP,Vector3.UP])
+	var uv := PackedVector2Array()
+	for v in vs:
+		uv.append(Vector2(v.x, v.z))
+	var c := Color(.30, .285, .255, 1.0)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vs
+	arrays[Mesh.ARRAY_NORMAL] = ns
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_COLOR] = PackedColorArray([c,c,c,c])
+	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0,1,2,0,2,3])
+	_bucket("roof").append(arrays, Transform3D.IDENTITY)
+
+
+## Retain each raised pad on downhill and side edges. Old _yard collision
+## remains a coarse block; do not turn decorative drains/planters into colliders.
+func add_yard(world, at: Vector3, w: float, d: float, row: int, serial: int) -> bool:
+	if not _ready or _finished or row <= 0:
+		return false
+	var front := at.z - d * .5 - 1.9
+	var rear := at.z + d * .5 + .45
+	var lod := _lod(row)
+	var id: String = MODULE_IDS[posmod(serial + row, 2)]
+	var span := w + .88
+	var low := minf(float(world.height(at.x - w * .5, front)), float(world.height(at.x + w * .5, front))) - .12
+	var high := maxf(.15, at.y - low)
+	_retaining(id, lod, Vector3(at.x, low, front + RETAIN_DEPTH * .5), PI, span, high, serial)
+	_yard_top(at, w, front + RETAIN_DEPTH * .5, rear)
+	world.solid(Vector3(at.x, low + high * .5, front + 1.05), Vector3(w + .9, high, 2.1))
+	# Return walls recede into the hill in short retaining sections, so the
+	# sides taper with actual terrain rather than enclosing every pad in cubes.
+	var run := rear - front - RETAIN_DEPTH
+	var segments := maxi(1, roundi(run / 3.8))
+	var length := run / segments
+	for side: float in [-1.0, 1.0]:
+		var x := at.x + side * (w * .5 + .43 - RETAIN_DEPTH * .5)
+		for j in segments:
+			var z0 := front + RETAIN_DEPTH + length * j
+			var z1 := z0 + length
+			var b := minf(float(world.height(x,z0)), float(world.height(x,z1))) - .09
+			_retaining(id, lod, Vector3(x,b,(z0+z1)*.5), side*PI*.5, length, at.y-b, serial)
+	return true
+
+
+## Two 12-tread flights replace the original 22 decorative steps; sample
+## terrain rise at the start/end of each so rails and treads sit on the hill.
+## Module front points +Z locally, so PI rotation runs uphill toward +world Z.
+## Baseline steps are decorative; no new physics collision is added here.
+func add_steps(world, x: float, z: float, wide: float, row: int, serial: int) -> bool:
+	if not _ready or _finished or row <= 0:
+		return false
+	var total := 22.0 * .43
+	var lod := _lod(row)
+	var flight := total * .5
+	# A shallow slope still gets usable-sized risers; if terrain turns level,
+	# leave the original lane so it does not become an unnatural staircase.
+	var middle := float(world.height(x, z + flight))
+	var bottom := float(world.height(x,z))
+	var top := float(world.height(x,z + total))
+	if minf(middle-bottom,top-middle) < .36:
+		return false
+	for i in 2:
+		var z0 := z + flight * i
+		var y0 := bottom if i == 0 else middle
+		var y1 := middle if i == 0 else top
+		var scale := Vector3(wide / STEP_WIDTH, (y1-y0) / STEP_RISE, flight / STEP_LENGTH)
+		var center := Vector3(x, y0 - .035, z0 + flight * .5)
+		_append("alley_steps", lod, Transform3D(Basis(Vector3.UP,PI) * Basis.from_scale(scale), center), serial)
+		_module_count += 1
+	return true
+
+
+func _material(key: String) -> Material:
+	if _material_cache.has(key):
+		return _material_cache[key]
+	var material: Material
+	if key == "glass":
+		var glass := ShaderMaterial.new()
+		glass.shader = GlassShader
+		material = glass
+	else:
+		var finish := ShaderMaterial.new()
+		finish.shader = _finish_shader
+		finish.set_shader_parameter("metal_mix", .28 if key == "joinery" else (0.0 if key == "wall" else .15))
+		if key == "wall":
+			finish.set_shader_parameter("wall_mix", 1.0)
+			finish.set_shader_parameter("near_detail", 1.0)
+		material = finish
+	_material_cache[key] = material
+	return material
+
+
+## Seal the batch once AFTER the nested row/lot loops. Walls, roofs, joinery
+## and glass: at most four visible mesh surfaces before renderer passes.
+## Row 0's _house_put batches remain as in baseline.
+func finish(world: Node3D) -> Dictionary:
+	if not _ready or _finished:
+		return {}
+	_finished = true
+	var triangles := 0
+	var calls := 0
+	var keys := _batches.keys()
+	keys.sort()
+	for key: String in keys:
+		var b := _batches[key] as Batch
+		if b.indices.is_empty():
+			continue
+		var instance := MeshInstance3D.new()
+		instance.name = "HarbourVillageBatch_" + key
+		instance.mesh = b.as_mesh()
+		instance.material_override = _material(key)
+		instance.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+		instance.visibility_range_end = 260.0
+		world.add_child(instance)
+		triangles += floori(float(b.indices.size()) / 3.0)
+		calls += 1
+	var stats := {
+		"houses": _house_count, "near": _near_count, "far": _far_count,
+		"modules": _module_count, "surfaces": calls, "triangles": triangles,
+		"lights_warm": _lights_warm, "lights_cool": _lights_cool,
+		"window_kit_active": _window_kit_active,
+	}
+	world.set_meta("harbour_village_batch_stats", stats)
+	return stats

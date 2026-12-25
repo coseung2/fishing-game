@@ -1,0 +1,103 @@
+{
+  "nominal": {
+    "x_width": 0.92,
+    "y_height": 1.52,
+    "z_length": 7.5,
+    "front": "-X",
+    "base": "Y=0"
+  },
+  "variants": {
+    "cast_joint": {
+      "near": {
+        "triangles": 4496,
+        "materials": [
+          "concrete"
+        ]
+      },
+      "far": {
+        "triangles": 1138,
+        "materials": [
+          "concrete"
+        ]
+      }
+    },
+    "spall_rebar": {
+      "near": {
+        "triangles": 4784,
+        "materials": [
+          "concrete",
+          "oxide"
+        ]
+      },
+      "far": {
+        "triangles": 998,
+        "materials": [
+          "concrete",
+          "oxide"
+        ]
+      }
+    },
+    "drain_stain": {
+      "near": {
+        "triangles": 3200,
+        "materials": [
+          "concrete"
+        ]
+      },
+      "far": {
+        "triangles": 1450,
+        "materials": [
+          "concrete"
+        ]
+      }
+    },
+    "mortar_patch": {
+      "near": {
+        "triangles": 2918,
+        "materials": [
+          "concrete"
+        ]
+      },
+      "far": {
+        "triangles": 1724,
+        "materials": [
+          "concrete"
+        ]
+      }
+    },
+    "marine_band": {
+      "near": {
+        "triangles": 4994,
+        "materials": [
+          "concrete",
+          "bio"
+        ]
+      },
+      "far": {
+        "triangles": 1118,
+        "materials": [
+          "concrete",
+          "bio"
+        ]
+      }
+    },
+    "mixed_weather": {
+      "near": {
+        "triangles": 5558,
+        "materials": [
+          "concrete",
+          "oxide",
+          "bio"
+        ]
+      },
+      "far": {
+        "triangles": 1822,
+        "materials": [
+          "concrete",
+          "oxide",
+          "bio"
+        ]
+      }
+    }
+  }
+}

@@ -2118,6 +2118,7 @@ func _shore_ground()->void:
 		# Damp, not polished: at the shallow angles of a bank seen from the
 		# water a lower roughness mirrors the sky and the rim reads silver.
 		if spec.has('wet_gloss'): gm.set_shader_parameter('wet_gloss',float(spec.wet_gloss))
+		if spec.has('wet_shine'): gm.set_shader_parameter('wet_shine',float(spec.wet_shine))
 		# A place whose wet band is a flat line rather than a wandering one
 		# (the tidal flat: wet_breakup 0) can set its width too.
 		if spec.has('wet_edge'): gm.set_shader_parameter('wet_edge',float(spec.wet_edge))

@@ -140,12 +140,16 @@ func run()->void:
 	if state.barn>0:crust_tris+=closure(Mesher.finish(barn),'barnacle')
 	if state.alg>0:crust_tris+=closure(Mesher.finish(alg),'algae')
 	check(crust_tris*3<300000,'crust pass budget excessive')
+	var zmin:=INF;var zmax:=-INF;var zbins:={}
 	for row:Array in state.samples:
 		var at:Vector3=row[0];var n:Vector3=row[1];var r:float=row[2];var a:Vector3=row[3];var b:Vector3=row[4];var c:Vector3=row[5]
 		var edge:=INF
 		for pair:Array in [[a,b],[b,c],[c,a]]:edge=minf(edge,at.distance_to(Geometry3D.get_closest_point_to_segment(at,pair[0],pair[1])))
-		check(absf(n.dot(at-a))<.0001 and r*1.12<edge+.0001 and Wear._near_sea_roi(at),'growth not actually supported by source triangle')
+		check(absf(n.dot(at-a))<.0001 and r*1.12<edge+.0001,'growth not actually supported by source triangle')
 		check(at.y>=-.12 and at.y<=.58 and n.x<-.1,'growth outside cast wet band')
+		check(Wear._joint_weight(at,edge)+Wear._drain_weight(at)+Wear._tide_weight(at)>0.0,'weathering has no structural rule')
+		zmin=minf(zmin,at.z);zmax=maxf(zmax,at.z);zbins[floori((at.z+58.)/8.)]=true
+	check(zmax-zmin>60. and zbins.size()>=9,'crust not spread over the whole wall')
 	check(base_bytes==var_to_bytes(wall.mesh.surface_get_arrays(0)),'underlying cast mesh mutated')
 	check(bodies==w.find_children('*','CollisionObject3D',true,false).size(),'cast cosmetic hook added collider')
 	var old_nodes:int=w.get_child_count()

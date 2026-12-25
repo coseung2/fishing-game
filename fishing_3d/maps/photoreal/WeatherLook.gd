@@ -113,7 +113,7 @@ static func _light_of(painted: ShaderMaterial) -> float:
 func _learn() -> void:
 	_base = {'sun': world.sun.light_energy, 'warm': world.sun.light_color, 'turn': world.sun.rotation_degrees, 'fog': env.fog_density,
 		'air': env.fog_light_color, 'haze_sky': env.fog_sky_affect, 'exposure': env.tonemap_exposure, 'colour': env.adjustment_saturation, 'bounce': env.ambient_light_energy, 'energy': _photo.energy_multiplier if _photo != null else 1.0,
-		'night': float(world.look.get('air', {}).get('night', 1.0)), 'night_sun': float(world.look.get('air', {}).get('night_sun', 1.0)), 'night_exposure': float(world.look.get('air', {}).get('night_exposure', 1.0)), 'moon': world.look.get('air', {}).get('moon'), 'fill': env.ambient_light_color, 'gust': world.gust, 'deck': .60 if _photo != null else _light_of(_sky)}
+		'night': float(world.look.get('air', {}).get('night', 1.0)), 'night_sun': float(world.look.get('air', {}).get('night_sun', 1.0)), 'night_exposure': float(world.look.get('air', {}).get('night_exposure', 1.0)), 'night_sky': float(world.look.get('air', {}).get('night_sky', 1.0)), 'moon': world.look.get('air', {}).get('moon'), 'fill': env.ambient_light_color, 'gust': world.gust, 'deck': .60 if _photo != null else _light_of(_sky)}
 
 
 ## The colour the place keeps at noon, whatever the hour has taken from it now.
@@ -272,7 +272,7 @@ func _apply(sky: bool) -> void:
 	if now == _clear and _photo != null:
 		if env.sky.sky_material != _photo: env.sky.sky_material = _photo
 		return
-	_sky.set_shader_parameter('energy', _base.energy * now.sky * now.dome)
+	_sky.set_shader_parameter('energy', _base.energy * now.sky * now.dome * lerpf(1.0, _base.get('night_sky', 1.0), 1.0 - smoothstep(.10, .45, now.sky)))
 	_sky.set_shader_parameter('tint', Vector3(now.tint.r, now.tint.g, now.tint.b))
 	_sky.set_shader_parameter('deck', now.deck)
 	_sky.set_shader_parameter('deck_colour', Vector3(.60, .64, .68) / .60 * _base.deck * _base.energy * now.sky * now.dome)
